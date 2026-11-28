@@ -3,6 +3,7 @@
 #include <gb/cgb.h>
 #include "core/types.h"
 #include "game/map_slides.h"
+#include "render/intro_data.h"
 #include "game/player.h"
 #include "game/powerup.h"
 #include "game/run_state.h"
@@ -24,21 +25,35 @@ static const u8 map_hero_mini[5][16] = {
 // Slideshow: a map cell that holds two or more icons shows each in turn,
 // half a second apiece (#264). Overlays are small marks stamped on top of a
 // node (rift diamond, Veil coin); they are re-stamped after every turn.
-#define SLIDE_CELLS  6
+//
+// WRAM is nearly full: the stack grows down from 0xE000 into whatever the
+// linker placed last, and the deepest room paths already reach ~240 bytes.
+// So this state costs no new WRAM. It borrows intro_pal, which only the
+// intro cutscene uses and which the intro rewrites whenever it starts; the
+// Compass cannot be open during it.
+#define SLIDE_CELLS  5
 #define SLIDE_ICONS  4
 #define SLIDE_FRAMES 30
-#define OVERLAYS     4
+#define OVERLAYS     3
 u8 map_slide_n;
 u8 map_slide_phase;
-static u8 slide_clock;
-static u8 slide_x[SLIDE_CELLS], slide_y[SLIDE_CELLS], slide_len[SLIDE_CELLS];
-static u8 slide_icon[SLIDE_CELLS][SLIDE_ICONS];
-static u8 slide_attr[SLIDE_CELLS][SLIDE_ICONS];
-static u8 cell_x, cell_y, cell_n;
-static u8 cell_icon[SLIDE_ICONS], cell_attr[SLIDE_ICONS];
-static u8 overlay_n;
-static u8 overlay_x[OVERLAYS], overlay_y[OVERLAYS];
-static u8 overlay_tile[OVERLAYS], overlay_attr[OVERLAYS];
+struct slide_cell {
+    u8 x, y, len;
+    u8 icon[SLIDE_ICONS];
+    u8 attr1;                   // palette of a one-tile landmark under the hero
+};
+struct slide_state {
+    // cell[map_slide_n] is the one being built; it joins the show only if
+    // it ends up with two or more icons, so one extra slot stays spare.
+    struct slide_cell cell[SLIDE_CELLS + 1];
+    u8 clock;
+    u8 overlay_n;
+    u8 overlay_x[OVERLAYS], overlay_y[OVERLAYS];
+    u8 overlay_tile[OVERLAYS], overlay_attr[OVERLAYS];
+};
+typedef char slide_state_fits[(sizeof(struct slide_state) <= sizeof(intro_pal)) ? 1 : -1];
+#define ST (*(struct slide_state *)intro_pal)
+#define CUR (ST.cell[map_slide_n])
 
 static void put_attr(u8 x, u8 y, u8 tile, u8 attr) {
     VBK_REG = 0; set_bkg_tiles(x, y, 1, 1, &tile);
@@ -79,8 +94,8 @@ void map_marks_begin(void) BANKED {
     u8 c = player.class_id < 5 ? player.class_id : 0;
     map_slide_n = 0;
     map_slide_phase = 0;
-    slide_clock = 0;
-    overlay_n = 0;
+    ST.clock = 0;
+    ST.overlay_n = 0;
     VBK_REG = 0;
     // The LCD is off here, so OBJ VRAM reads directly. (GBDK's
     // get_sprite_data would add a library routine to the full home bank.)
@@ -99,36 +114,34 @@ void map_marks_begin(void) BANKED {
     palette_bg_load(7, pal);
 }
 
-static void cell_begin(u8 x, u8 y) {
-    cell_x = x;
-    cell_y = y;
-    cell_n = 0;
+// Palette of a cell's icon: big dungeon icons and the hero carry their own.
+static u8 icon_attr(const struct slide_cell *c, u8 icon) {
+    if (is_big(icon)) return big_attr(icon);
+    if (icon == BGT_MAP_HERE) return 7;
+    return c->attr1;
 }
 
-static void cell_add(u8 icon, u8 attr) {
-    u8 k;
-    for (k = 0; k < cell_n; ++k) if (cell_icon[k] == icon) return;
-    if (cell_n >= SLIDE_ICONS) return;
-    cell_icon[cell_n] = icon;
-    cell_attr[cell_n] = attr;
-    cell_n++;
+static void cell_begin(u8 x, u8 y) {
+    CUR.x = x;
+    CUR.y = y;
+    CUR.len = 0;
+}
+
+static void cell_add(u8 icon) {
+    u8 k, n = CUR.len;
+    for (k = 0; k < n; ++k) if (CUR.icon[k] == icon) return;
+    if (n >= SLIDE_ICONS) return;
+    CUR.icon[n] = icon;
+    CUR.len = (u8)(n + 1);
 }
 
 // First icon to draw now; two or more also join the slideshow.
 static u8 cell_end(u8 fallback) {
-    u8 k;
-    if (!cell_n) return fallback;
-    if (cell_n >= 2 && map_slide_n < SLIDE_CELLS) {
-        slide_x[map_slide_n] = cell_x;
-        slide_y[map_slide_n] = cell_y;
-        slide_len[map_slide_n] = cell_n;
-        for (k = 0; k < cell_n; ++k) {
-            slide_icon[map_slide_n][k] = cell_icon[k];
-            slide_attr[map_slide_n][k] = cell_attr[k];
-        }
-        map_slide_n++;
-    }
-    return cell_icon[0];
+    u8 first;
+    if (!CUR.len) return fallback;
+    first = CUR.icon[0];
+    if (CUR.len >= 2 && map_slide_n < SLIDE_CELLS) map_slide_n++;
+    return first;
 }
 
 // Every icon dungeon cell i holds. flags: 1 seen, 2 boss hint, 4 unclaimed
@@ -136,16 +149,16 @@ static u8 cell_end(u8 fallback) {
 // precedence, so a cell's first slide is what the static map used to show.
 u8 map_dungeon_node_icon(u8 i, u8 here, u8 goal, u8 flags, u8 x, u8 y) BANKED {
     cell_begin(x, y);
-    if (i == here) cell_add(BGT_MAP_BIG_HERE, 7);
+    if (i == here) cell_add(BGT_MAP_BIG_HERE);
     if (flags & 1) {
         if ((i == run_state_dungeon_shop_cell()
                 && run_state_dungeon_cell_visited(i))
             || powerup_shrine_map_mark(i))
-            cell_add(BGT_MAP_BIG_SHOP, BGPAL_SHOP);
+            cell_add(BGT_MAP_BIG_SHOP);
     }
-    if (flags & 4) cell_add(BGT_MAP_BIG_CACHE, BGPAL_DOOR);
-    if (flags & 2) cell_add(BGT_MAP_BIG_BOSS, BGPAL_CRACK);
-    if (i == goal) cell_add(BGT_MAP_BIG_GOAL, BGPAL_CRYSTAL);
+    if (flags & 4) cell_add(BGT_MAP_BIG_CACHE);
+    if (flags & 2) cell_add(BGT_MAP_BIG_BOSS);
+    if (i == goal) cell_add(BGT_MAP_BIG_GOAL);
     return cell_end(BGT_MAP_BIG_ROOM);
 }
 
@@ -153,39 +166,43 @@ u8 map_dungeon_node_icon(u8 i, u8 here, u8 goal, u8 flags, u8 x, u8 y) BANKED {
 // cell would show without the hero; a real landmark shares the cell.
 u8 map_here_over(u8 x, u8 y, u8 under, u8 under_attr) BANKED {
     cell_begin(x, y);
-    cell_add(BGT_MAP_HERE, 7);
+    cell_add(BGT_MAP_HERE);
+    CUR.attr1 = under_attr;
     if (under != BGT_MAP_ROOM && under != BGT_MAP_UNKNOWN
         && under != BGT_MAP_HERE && !(under & 0x80))
-        cell_add(under, under_attr);
+        cell_add(under);
     return cell_end(BGT_MAP_HERE);
 }
 
 // A small mark stamped over a node. Remembered so a slide turn cannot
 // erase it.
 void map_overlay_put(u8 x, u8 y, u8 tile, u8 attr) BANKED {
+    u8 n = ST.overlay_n;
     put_attr(x, y, tile, attr);
-    if (overlay_n >= OVERLAYS) return;
-    overlay_x[overlay_n] = x;
-    overlay_y[overlay_n] = y;
-    overlay_tile[overlay_n] = tile;
-    overlay_attr[overlay_n] = attr;
-    overlay_n++;
+    if (n >= OVERLAYS) return;
+    ST.overlay_x[n] = x;
+    ST.overlay_y[n] = y;
+    ST.overlay_tile[n] = tile;
+    ST.overlay_attr[n] = attr;
+    ST.overlay_n = (u8)(n + 1);
 }
 
 void map_slide_tick(void) BANKED {
     u8 c, k;
     if (!map_slide_n) return;
-    if (++slide_clock < SLIDE_FRAMES) return;
-    slide_clock = 0;
+    if (++ST.clock < SLIDE_FRAMES) return;
+    ST.clock = 0;
     map_slide_phase++;
     // Start at the top of VBlank so a node never shows a new tile on its
     // old palette for a frame.
     wait_vbl_done();
     for (c = 0; c < map_slide_n; ++c) {
-        k = (u8)(map_slide_phase % slide_len[c]);
-        draw_icon(slide_x[c], slide_y[c], slide_icon[c][k], slide_attr[c][k]);
+        const struct slide_cell *s = &ST.cell[c];
+        k = s->icon[(u8)(map_slide_phase % s->len)];
+        draw_icon(s->x, s->y, k, icon_attr(s, k));
     }
-    for (c = 0; c < overlay_n; ++c)
-        put_attr(overlay_x[c], overlay_y[c], overlay_tile[c], overlay_attr[c]);
+    for (c = 0; c < ST.overlay_n; ++c)
+        put_attr(ST.overlay_x[c], ST.overlay_y[c], ST.overlay_tile[c],
+            ST.overlay_attr[c]);
 }
 
