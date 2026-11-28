@@ -42,6 +42,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/bomb_wall.h"
 #include "game/vignette.h"
 #include "game/room.h"
+#include "game/law_lock.h"
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
 #include "game/run_state.h"
@@ -1333,6 +1334,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         keys &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN);
         pressed &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN);
     }
+    // Pushing into a closed Law gate names it on the HUD (#271).
+    if (law_lock_closed_dirs && (keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN)))
+        law_lock_bump(keys);
     // A law altar is a contextual world action. Resolve it before ordinary
     // A fire so a deliberate switch press does not also spend Will or launch
     // a stray attack into the reshaping architecture.

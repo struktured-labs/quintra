@@ -90,7 +90,9 @@ u8 law_lock_attr_at(u8 x, u8 y) BANKED;
 // a charted altar node's lower half in the active colour; the LAW legend.
 u8 law_lock_edge_attr(u8 a, u8 b) BANKED;
 void law_lock_map_altar(u8 x, u8 y, u8 cell) BANKED;
-void law_lock_map_legend(void) BANKED;
+// law_lock_hint.c (bank 31): the Compass key and the closed-gate bump cue.
+void law_lock_map_key(void) BANKED;
+void law_lock_bump(u8 keys) BANKED;
 // Product-graph route from `start` toward `target` in the current state.
 // Returns the first doorway or DIR_NONE; law_lock_waypoint is the altar the
 // route must flip at first (or `target` when no flip is needed).

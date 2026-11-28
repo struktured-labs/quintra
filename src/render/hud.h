@@ -68,6 +68,8 @@ enum {
     NW_ASST, NW_BLOOM, NW_WINGS, NW_MATES,
     // Will cap raised by a Waygear tool (#208). Appended: ids above are stable.
     NW_WILLUP,
+    // Pushing into a closed Law gate (#271). Appended: ids above are stable.
+    NW_LAW,
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).
