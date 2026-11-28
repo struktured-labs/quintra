@@ -1,4 +1,4 @@
-#pragma bank 8
+#pragma bank 23
 
 #include "game/player.h"
 #include "game/room.h"
