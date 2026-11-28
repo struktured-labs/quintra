@@ -221,7 +221,7 @@ void inventory_enter(void) {
         ? status_player_effective_stat(QSTATUS_STAT_LCK) : player.lck));
     gotoxy(9, 7); text_u16((u16)player.coins);
     gotoxy(13, 7); text_write("W ");
-    text_u16(player.will_level); putchar('/'); text_u16(WILL_LEVEL_CAP);
+    text_u16(player.will_level); text_putc('/'); text_u16(WILL_LEVEL_CAP);
 
     gotoxy(1, 9); text_write("A");
     gotoxy(5, 9); write_field(item_name_by_index(player.starter_weapon), 13);

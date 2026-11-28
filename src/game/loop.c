@@ -1,5 +1,6 @@
 #include <gb/gb.h>
 
+#include "render/text.h"
 #include "core/rng.h"
 #include "input/input.h"
 #include "audio/audio.h"
@@ -94,6 +95,8 @@ void loop_switch(screen_id_t next) {
     screen_map(cur);
     if (screens[cur].exit) screens[cur].exit();
     loop_current_screen = next;
+    // The next screen may reload the tiles the punctuation marks borrow.
+    text_glyph_have = 0;
     screen_map(next);
     if (screens[next].enter) screens[next].enter();
 }
