@@ -26,6 +26,7 @@
 #include "game/enemy_def.h"
 
 u8 player_status_kind;
+u8 status_apply_req;
 void status_effect(u8 kind,u8 palette,i16 x,i16 y) BANKED;
 u8 player_status_ticks;
 u8 enemy_status_kind[MAX_ENTITIES];
@@ -77,7 +78,7 @@ extern u8 hud_notice_ticks;
 static u8 player_status_aux;
 static u8 confusion_mode;
 static u8 confusion_streak;
-u8 confusion_immune;
+u16 confusion_immune;
 static u8 inversion_tie;
 static ppos_t bleed_last_x;
 static ppos_t bleed_last_y;
@@ -155,7 +156,7 @@ static u8 status_duration(u8 kind) {
         case QSTATUS_SLOW:      return 90;
         case QSTATUS_STOP:      return 14;  // brief, fair hard disable
         case QSTATUS_BLIND:     return 75;
-        case QSTATUS_CONFUSION: return 24;
+        case QSTATUS_CONFUSION: return STATUS_CONFUSION_MEAN_TICKS; // player overwrites with a roll
         case QSTATUS_MUTE:      return 75;
         case QSTATUS_BRITTLE:   return 75;
         case QSTATUS_BLEED:     return 60;  // 8 seconds (was 12)
@@ -205,6 +206,7 @@ void status_clear_enemies(void) BANKED {
 }
 
 void status_reset_all(void) BANKED {
+    status_apply_req = 0;
     status_clear_enemies();
     player_status_kind = QSTATUS_NONE;
     player_status_ticks = 0;
@@ -220,7 +222,7 @@ void status_reset_all(void) BANKED {
 
 void status_player_cure(void) BANKED {
     u8 was_blind = (player_status_kind == QSTATUS_BLIND);
-    if (player_status_kind == QSTATUS_CONFUSION) confusion_immune = 240;
+    if (player_status_kind == QSTATUS_CONFUSION) confusion_immune = STATUS_CONFUSION_IMMUNE_FRAMES;
     player_status_kind = QSTATUS_NONE;
     player_status_ticks = 0;
     player_status_aux = 0;
@@ -235,6 +237,31 @@ void status_player_refresh_visual(void) BANKED {
         room_status_blind_visual(1);
 }
 
+static u8 confusion_roll_ticks(void) {
+    // Two uniform [0, 75] rolls, signed around the 10 s mean, then
+    // clamped to [3 s, 20 s]. That is a cheap integer triangle
+    // peaked at 10 s; the 3 s floor only slightly raises the mean
+    // (about 10.05 s at 60 Hz). Easy keeps the same shape at 3/5,
+    // still never below 3 s (mean then about 6.1 s, cap 12 s).
+    u8 r1 = rng_range(STATUS_CONFUSION_MEAN_TICKS + 1);
+    u8 r2 = rng_range(STATUS_CONFUSION_MEAN_TICKS + 1);
+    u8 ticks;
+    if (r2 > (u8)(STATUS_CONFUSION_MEAN_TICKS + r1))
+        ticks = 0;
+    else
+        ticks = (u8)(STATUS_CONFUSION_MEAN_TICKS + r1 - r2);
+    if (ticks < STATUS_CONFUSION_MIN_TICKS)
+        ticks = STATUS_CONFUSION_MIN_TICKS;
+    if (ticks > STATUS_CONFUSION_MAX_TICKS)
+        ticks = STATUS_CONFUSION_MAX_TICKS;
+    if (RUN_IS_EASY()) {
+        ticks = (u8)((u16)(ticks * 3u + 2u) / 5u);
+        if (ticks < STATUS_CONFUSION_MIN_TICKS)
+            ticks = STATUS_CONFUSION_MIN_TICKS;
+    }
+    return ticks;
+}
+
 void status_player_apply(u8 kind, u8 ticks) BANKED {
     u8 was_blind;
     if (kind == QSTATUS_NONE || kind >= QSTATUS_COUNT) return;
@@ -245,16 +272,16 @@ void status_player_apply(u8 kind, u8 ticks) BANKED {
     // present, but halve hostile duration so one unlucky proc cannot erase a
     // long test run after the initiating enemy is already gone.
     if (kind == QSTATUS_CONFUSION && confusion_immune) return;
-    if (RUN_IS_EASY() && kind != QSTATUS_REGEN && kind != QSTATUS_HASTE)
-        ticks = (u8)((ticks + 1) >> 1);
+    ticks = status_resist_adjust(kind, ticks);
+    if (ticks == 0xFF) return;
     if (kind == QSTATUS_CONFUSION) {
-        ticks = RUN_IS_EASY() ? 16 : 24;
+        ticks = confusion_roll_ticks();
         // Horizontal mirror or full reverse only; never reshuffle.
         confusion_mode = (rng_next_u8() & 1) ? 1 : 2;
         confusion_streak = 0;
     }
     if (player_status_kind == QSTATUS_CONFUSION && kind != QSTATUS_CONFUSION)
-        confusion_immune = 240;
+        confusion_immune = STATUS_CONFUSION_IMMUNE_FRAMES;
     player_status_kind = kind;
     player_status_ticks = ticks;
     player_status_aux = 0;
@@ -346,14 +373,11 @@ void status_try_hostile_hit(u8 hostile_idx) BANKED {
             : QSTATUS_NONE)
         : status_hostile_kind_for_enemy(e->ai_data[0]);
     if (kind == QSTATUS_NONE || kind >= QSTATUS_COUNT) return;
-    if (kind == QSTATUS_CONFUSION) {
-        if (confusion_immune) return;
-        chance = RUN_IS_EASY() ? 10 : 25;
-    } else {
-        chance = RUN_IS_EASY() ? 16 : 42;
-        if ((e->type == ENT_ENEMY && (e->flags & EF_RARE))
-            || (e->type == ENT_PROJECTILE && (e->ai_data[5] & 0x80))) chance = 100;
-    }
+    if (kind == QSTATUS_CONFUSION && confusion_immune) return;
+    chance = status_hostile_proc_chance(
+        kind,
+        (u8)((e->type == ENT_ENEMY && (e->flags & EF_RARE))
+             || (e->type == ENT_PROJECTILE && (e->ai_data[5] & 0x80))));
     if (rng_range(100) >= chance) return;
     if (kind == QSTATUS_CURSE) {
         // Gloam Leeches seed a room-scale hex instead of occupying the short
@@ -464,6 +488,12 @@ u8 status_player_effective_stat(u8 stat) BANKED {
     values[2] = player.spd;
     values[3] = player.lck;
     if (stat >= 4) return 0;
+    // Pokemon-style Burn: half attack while it lasts. ATK 1 stays 1 so
+    // a weak starting swing is not erased; ATK 0 stays 0.
+    if (player_status_kind == QSTATUS_BURN && stat == QSTATUS_STAT_ATK) {
+        if (values[0] > 1) values[0] >>= 1;
+        return curse_adjust_stat(stat, values[0]);
+    }
     if (player_status_kind != QSTATUS_INVERSION)
         return curse_adjust_stat(stat, values[stat]);
     hi = lo = (u8)(inversion_tie & 3);
@@ -477,17 +507,21 @@ u8 status_player_effective_stat(u8 stat) BANKED {
     return curse_adjust_stat(stat, values[stat]);
 }
 
-// One damage-over-time tick. A condition never takes the last half-heart:
-// at the floor the tick only re-names itself, or, with an Antidote carried,
-// the vial breaks and cures so the champion is not left pinned at half a
-// heart. Every tick re-shows the condition so the drain is never silent.
+// One damage-over-time tick. Burn never takes the last half-heart: a
+// hit, not Burn, ends a run. Poison and Bleed can kill. At 1 HP a
+// carried Antidote still breaks and cures any of the three. Every tick
+// re-shows the condition so the drain is never silent.
 // Returns 0 when the condition was cured (the caller must stop).
 static u8 player_status_damage(void) {
     u8 kind = player_status_kind;
     if (player.hp <= 1) {
         if (antidote_try_rescue()) return 0;
-        hud_show_status(kind);
-        return 1;
+        if (kind == QSTATUS_BURN || player.hp == 0) {
+            hud_show_status(kind);
+            return 1;
+        }
+        // Poison and Bleed: fall through and take the last half-heart.
+        // room.c sees hp == 0 after this tick and takes the normal death path.
     }
     player.hp--;
     player.iframes = player.iframes < 8 ? 8 : player.iframes;
@@ -539,14 +573,6 @@ void status_update_enemy_condition(u8 idx) BANKED {
 }
 
 
-void status_tick_gate(void) BANKED {
-    if (player_status_kind != QSTATUS_NONE || status_enemy_active
-        || powerup_id || powerup_world_live || confusion_immune)
-        status_tick();
-    else
-        status_clock++;
-}
-
 void status_tick(void) BANKED {
     if (confusion_immune) confusion_immune--;
     powerup_tick_cooldown();
@@ -596,7 +622,7 @@ void status_tick(void) BANKED {
             status_effect(kind,status_palette(kind),player.x+4,player.y+2);
         if (player_status_ticks == 0) {
             u8 was_blind = (kind == QSTATUS_BLIND);
-            if (kind == QSTATUS_CONFUSION) confusion_immune = 240;
+            if (kind == QSTATUS_CONFUSION) confusion_immune = STATUS_CONFUSION_IMMUNE_FRAMES;
             player_status_kind = QSTATUS_NONE;
             player_status_aux = 0;
             confusion_streak = 0;

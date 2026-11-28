@@ -11,6 +11,7 @@
 #include "game/prism_toggle.h"
 #include "game/procgen.h"
 #include "game/puzzle.h"
+#include "game/rime_room.h"
 #include "game/secret_merchant.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -257,6 +258,13 @@ static void prepare_phase_switch(u8 bit, u32 seed) {
     // Body-width cardinal lanes so every authored graph edge stays usable.
     floor_rect(1, 7, ROOM_W - 2, 3);
     floor_rect(9, 1, 3, ROOM_H - 2);
+    // North plates sit at (4,7) and (12,7). puzzle_update_player samples
+    // (player.x+8, player.y+12), so the 12px feet box occupies the row
+    // above those tiles. KEEP's portcullis is authored on row 6 and used
+    // to leave both north plates unreachable on foot (#235). Clear a
+    // body-wide apron there; the south plates already sit on the road.
+    floor_rect(3, 6, 3, 1);
+    floor_rect(11, 6, 3, 1);
     room_puzzle_visual_y = 8;
     room_puzzle_phase_bit = bit;
     /* Fold the 32-bit seed here so the banked prepare does not pay
@@ -330,11 +338,15 @@ void puzzle_prepare_room(void) BANKED {
     rune_cancel_flash();
     puzzle_contact = 0;
     secret_merchant_room_ready();
+    rime_live = 0;
+    room_freeze_beats = 0;
+    rime_cell = 0xFF;
     if (run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter)
         || procgen_current_room_is_boss || run_state.secret_pending
         || run_state_is_shop() || run_state_is_sanctuary()) return;
 
     local = run_state_dungeon_local();
+    rime_cell = rime_pick_cell();
     seed = procgen_room_seed(run_state.run_seed, run_state.biome_id,
                             run_state.room_counter);
 
@@ -357,6 +369,11 @@ void puzzle_prepare_room(void) BANKED {
         // and the optional third Warden. A disguised secret's clearing apron
         // must not erase a Mire pool, Frost vault, Temple colonnade, or other
         // lore fixture. Ordinary courts still provide ample fuzzy secrets.
+        // M1: the optional Rime chamber (Verdant Hollow only).
+        if (local == rime_cell && rime_prepare()) {
+            room_puzzle_kind = PUZZLE_RIME_ROOM;
+            return;
+        }
         if (secret_merchant_prepare_host()) return;
         if (local == 2 || local == 5 || local == 8 || local == 11
             || local == 15 || local == 17 || local == 23) return;
@@ -575,6 +592,10 @@ u8 puzzle_update_player(void) BANKED {
     u8 ty = (u8)((player.y + 12) >> 3);
     tick_rune_flash();
     rune_echo_tick();
+    if (room_puzzle_kind == PUZZLE_RIME_ROOM) {
+        rime_tick();
+        return 0;
+    }
     if (room_puzzle_kind == PUZZLE_RUNE_SEQUENCE && room_puzzle_locked)
         return update_sequence(tx, ty);
     if (room_puzzle_kind == PUZZLE_PHASE_SWITCH)

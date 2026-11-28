@@ -13,6 +13,7 @@
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/powerup.h"
+#include "game/wolfkin_sword.h"
 #include "game/procgen.h"
 #include "game/projectile.h"
 #include "game/room.h"
@@ -48,11 +49,6 @@ static u8 volley_tag;
 static u8 volley_boss_hits;
 static u8 last_volley;
 
-static const u8 face_tile[POWERUP_COUNT] = {
-    0, SPR_ITEM_WARD_CHARM, SPR_ITEM_MANA_GEM, SPR_HEART,
-    SPR_FX_SWING, SPR_SURGE_ORB, SPR_FX_SPEAR, SPR_ITEM_BLAST_SEED,
-    SPR_FX_IMPACT
-};
 static const u8 face_pal[POWERUP_COUNT] = {
     0, 0x01, 0x06, 0x07, 0x02, 0x05, 0x04, 0x04, 0x01
 };
@@ -121,17 +117,23 @@ static void shuffle_faces(u8 min_id, u8 max_id, u8 want) {
     }
 }
 
-static void apply_face(entity_t *e, u8 id) {
-    if (id == POWERUP_NONE || id >= POWERUP_COUNT) return;
-    e->ai_data[1] = id;
-    e->ai_data[2] = id;     // latched visible face (lock rule)
-    e->sprite_tile = face_tile[id];
-    e->palette = (roulette_lock && roulette_lock < ROULETTE_LOCK_FRAMES
-        && (roulette_lock & 1)) ? 0x00 : face_pal[id];
+
+// A merchant room: the dungeon shop cell, a town, or any room with wares on
+// its floor (the hidden Veil stall, a Riftwild trader). The cycling Capsule
+// never appears among merchandise (#262).
+static u8 merchant_room(void) {
+    u8 i;
+    if (run_state_is_shop()
+        || run_state_room_is_town(run_state.room_counter)) return 1;
+    for (i = 0; i < MAX_ENTITIES; ++i)
+        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_PICKUP
+            && entities[i].ai_data[0] == PICKUP_SHOP) return 1;
+    return 0;
 }
 
 u8 powerup_spawn_roulette(fix8_t x, fix8_t y, u8 flags) BANKED {
     u8 idx, want;
+    if (merchant_room()) return 0xFF;
     if (flags & ROULETTE_UNCOMMON)
         shuffle_faces(POWERUP_FORMATION, POWERUP_WINGMATES, 5);
     else {
@@ -147,7 +149,9 @@ u8 powerup_spawn_roulette(fix8_t x, fix8_t y, u8 flags) BANKED {
     entities[idx].hitbox = 0x88;
     entities[idx].state_timer = 255;
     entities[idx].state = 0;
-    apply_face(&entities[idx], roulette_faces[0]);
+    powerup_roulette_apply_face(&entities[idx], roulette_faces[0], 0);
+    powerup_roulette_clear_fx();
+    powerup_roulette_fxflags = RF_FRAME;
     powerup_note_drop();
     powerup_world_live = 1;
     return idx;
@@ -175,7 +179,8 @@ static void roulette_tick_one(entity_t *e, u8 idx) {
         else if (dy < -1) e->y = (ppos_t)(e->y - FIX8(1));
     }
     if (roulette_lock) {
-        apply_face(e, e->ai_data[2]);
+        powerup_roulette_apply_face(e, e->ai_data[2], roulette_lock);
+        powerup_roulette_tick_fx(0, 1, roulette_lock);
         roulette_lock++;
         if (roulette_lock > ROULETTE_LOCK_FRAMES) {
             u8 id = e->ai_data[2];
@@ -191,6 +196,7 @@ static void roulette_tick_one(entity_t *e, u8 idx) {
             }
             entity_kill(idx);
             roulette_slot = 0xFF;
+            powerup_roulette_clear_fx();
             refresh_world_live();
         }
         return;
@@ -204,10 +210,15 @@ static void roulette_tick_one(entity_t *e, u8 idx) {
         e->state = 0;
         roulette_index++;
         if (roulette_index >= roulette_count) roulette_index = 0;
-        apply_face(e, roulette_faces[roulette_index]);
+        powerup_roulette_apply_face(e, roulette_faces[roulette_index], 0);
+        powerup_roulette_tick_fx(1, 0, 0);
     } else {
         // Keep the latched face in ai_data[2] matching the visible tile.
+        // A 1-frame white flash is visual only; the reward stays this face.
         e->ai_data[2] = e->ai_data[1];
+        powerup_roulette_tick_fx(0, 0, e->state);
+        if (e->state + 1 >= period)
+            powerup_roulette_apply_face(e, e->ai_data[1], 1);
     }
     (void)idx;
 }
@@ -225,7 +236,8 @@ u8 powerup_roulette_try_lock(u8 idx) BANKED {
         roulette_lock = 1;
         roulette_slot = idx;
         sfx_play(SFX_TICK);
-        apply_face(e, e->ai_data[2]);
+        powerup_roulette_apply_face(e, e->ai_data[2], roulette_lock);
+        powerup_roulette_tick_fx(0, 1, roulette_lock);
     }
     return 0;
 }
@@ -256,6 +268,7 @@ static void world_tick(void) {
     if (!any) {
         roulette_lock = 0;
         roulette_slot = 0xFF;
+        powerup_roulette_clear_fx();
     }
 }
 
@@ -382,16 +395,16 @@ void powerup_on_primary_fire(u8 primary, u8 dir, u8 damage) BANKED {
     dmg = half_dmg(damage);
 
     if (id == POWERUP_LONGREACH) {
-        u8 hb = s->hitbox;
-        u8 w = (u8)((hb >> 4) & 0x0F);
-        u8 h = (u8)(hb & 0x0F);
-        w = (u8)(w << 1); if (w > 0x0F) w = 0x0F;
-        h = (u8)(h << 1); if (h > 0x0F) h = 0x0F;
-        s->hitbox = (u8)((w << 4) | h);
-        // 4x area is the hitbox; +50% travel only if the shot actually moves.
-        // A stationary Wolfkin claw must not become a lingering melee wall.
-        if (s->vx || s->vy)
-            s->state_timer = (u8)(s->state_timer + (s->state_timer >> 1));
+        if (!(player.class_id == 0 && s->ai_data[6] == PROJ_AUX_WOLFKIN_FANG)) {
+            u8 hb = s->hitbox;
+            u8 w = (u8)((hb >> 4) & 0x0F);
+            u8 h = (u8)(hb & 0x0F);
+            w = (u8)(w << 1); if (w > 0x0F) w = 0x0F;
+            h = (u8)(h << 1); if (h > 0x0F) h = 0x0F;
+            s->hitbox = (u8)((w << 4) | h);
+            if (s->vx || s->vy)
+                s->state_timer = (u8)(s->state_timer + (s->state_timer >> 1));
+        }
     }
 
     if (id == POWERUP_FORMATION && free_slots() > 8) {
@@ -408,14 +421,14 @@ void powerup_on_primary_fire(u8 primary, u8 dir, u8 damage) BANKED {
             if (spd) ttl = (u8)(24 / spd); if (ttl < 4) ttl = 4;
         }
         if (player.class_id == 0) {
-            // Wolfkin: two extra short arcs at ±45°.
-            u8 d1 = (u8)((dir + 1) & 7);
-            u8 d2 = (u8)((dir + 7) & 7);
-            u8 a = copy_from(primary, x, y,
-                (i8)(dir8_dx[d1] * 3), (i8)(dir8_dy[d1] * 3), dmg, 12);
-            u8 b = copy_from(primary, x, y,
-                (i8)(dir8_dx[d2] * 3), (i8)(dir8_dy[d2] * 3), dmg, 12);
-            (void)a; (void)b;
+            /* Longblade: two 2-damage beams at ±45°, ttl 28, 1 OAM each. */
+            u8 ttl = 28;
+            u8 a = wolfkin_beam_spawn((i16)player.x + 4, (i16)player.y + 4,
+                (u8)((dir + 1) & 7), 2, ttl, PROJ_AUX_SWORD_PU);
+            u8 b = wolfkin_beam_spawn((i16)player.x + 4, (i16)player.y + 4,
+                (u8)((dir + 7) & 7), 2, ttl, PROJ_AUX_SWORD_PU);
+            if (a != 0xFF) entities[a].ai_data[3] |= PROJ_FLAG_PU_COPY;
+            if (b != 0xFF) entities[b].ai_data[3] |= PROJ_FLAG_PU_COPY;
         } else {
             u8 a = copy_from(primary, (i16)(x + ox), (i16)(y + oy),
                 s->vx, s->vy, dmg, ttl);
@@ -430,13 +443,15 @@ void powerup_on_primary_fire(u8 primary, u8 dir, u8 damage) BANKED {
 
     if (id == POWERUP_HALO && (fire_count % 3) == 0 && free_slots() > 10) {
         if (player.class_id == 0) {
-            // Wolfkin: one spin-slash hitbox, 12 frames.
-            u8 idx = copy_from(primary, (i16)player.x, (i16)player.y,
-                0, 0, dmg, 12);
-            if (idx != 0xFF) {
-                entities[idx].hitbox = 0xFF;
-                entities[idx].vx = 0;
-                entities[idx].vy = 0;
+            /* 4-way ring, alternating cardinals then diagonals. */
+            static u8 halo_diag;
+            u8 i, base = halo_diag ? 1 : 0;
+            halo_diag = (u8)(halo_diag ? 0 : 1);
+            for (i = 0; i < 4; ++i) {
+                u8 d = (u8)((base + (u8)(i << 1)) & 7);
+                u8 idx = wolfkin_beam_spawn((i16)player.x + 4, (i16)player.y + 4,
+                    d, 2, 28, PROJ_AUX_SWORD_PU);
+                if (idx != 0xFF) entities[idx].ai_data[3] |= PROJ_FLAG_PU_COPY;
             }
         } else {
             for (i = 0; i < 8; ++i) {
@@ -477,7 +492,12 @@ void powerup_on_primary_fire(u8 primary, u8 dir, u8 damage) BANKED {
                 continue;
             bx = FIX8_TO_INT(entities[b].x);
             by = FIX8_TO_INT(entities[b].y);
-            copy_from(primary, bx, by, s->vx, s->vy, dmg, s->state_timer);
+            if (player.class_id == 0) {
+                u8 idx = wolfkin_beam_spawn(bx, by, dir, 2, 28, PROJ_AUX_SWORD_PU);
+                if (idx != 0xFF) entities[idx].ai_data[3] |= PROJ_FLAG_PU_COPY;
+            } else {
+                copy_from(primary, bx, by, s->vx, s->vy, dmg, s->state_timer);
+            }
         }
     }
 }
@@ -645,6 +665,12 @@ static u8 shrine_reserved_cell(u8 cell) {
     if (cell == run_state.mission_warden_cell) return 1;
     if (cell == run_state.mission_waystone_cell) return 1;
     if (cell == run_state.mission_deep_warden_cell) return 1;
+    // The merchant keeps the shop: the shrine's Roulette sits at the room
+    // centre, on the shelf row, and about 7% of early dungeons used to seat
+    // it there (#262). The Veil host cell stays eligible: its own room has
+    // no wares, and powerup_spawn_roulette() refuses the stall inside it.
+    // (Resolving the host cell here costs a visible room-entry hitch.)
+    if (cell == run_state_dungeon_shop_cell()) return 1;
     return 0;
 }
 

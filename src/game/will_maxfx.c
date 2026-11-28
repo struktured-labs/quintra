@@ -8,6 +8,7 @@
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
+#include "game/cinder_big.h"
 #include "game/rare_enemy.h"
 #include "game/loop.h"
 #include "game/picsean_vortex.h"
@@ -651,6 +652,11 @@ static void blade_pos(u8 k, u8 t, i16 *x, i16 *y) {
 static void corvin_tick(u8 t) {
     u8 k;
     i16 x, y;
+    // blade_pos (two signed /12 plus multiplies) depends only on k, t and
+    // fx_*; the hit sweep and the draw below used to compute it twice.
+    static i16 bpx[4], bpy[4];
+    if (t < 44)
+        for (k = 0; k < 4; ++k) blade_pos(k, t, &bpx[k], &bpy[k]);
     if (t < 32) eat_shots(fx_kx, fx_ky, 18, 0);
     if (t <= 20 || (t >= 28 && t < 40)) {
         // Fan-out sweep and the snap flight: one feather hit per body. The
@@ -659,7 +665,7 @@ static void corvin_tick(u8 t) {
         u8 i, step = (t >= 28) ? 1 : 4;
         for (k = 0; k < 4; ++k) {
             entity_t *e;
-            blade_pos(k, t, &x, &y);
+            x = bpx[k]; y = bpy[k];
             for (i = (step == 1) ? 0 : (u8)(t & 3), e = &entities[i];
                  i < MAX_ENTITIES; i += step, e += step) {
                 if (!is_body(e) || MASK_HAS(hit_a, i)) continue;
@@ -733,8 +739,7 @@ static void corvin_tick(u8 t) {
         for (k = 0; k < 4; ++k) {
             u8 tile = (t >= 20 && t < 28 && ((t >> 1) & 1))
                 ? FX_T(1) : WILL_MAXFX_TILE;
-            blade_pos(k, t, &x, &y);
-            put(k, x, y, tile, diag_prop[k]);
+            put(k, bpx[k], bpy[k], tile, diag_prop[k]);
         }
     }
 }
@@ -928,8 +933,14 @@ void will_maxfx_tick(void) BANKED {
 }
 
 void will_maxfx_draw(void) BANKED {
-    // put(0..3) always occupies the legacy tail at 32..35, zeros included,
-    // so hide_all / fx_end clear those four slots.
-    memcpy((u8 *)&shadow_OAM[WILL_MAXFX_OAM_LO], fx_oam,
-        (size_t)((u16)WILL_MAXFX_OAM_N << 2));
+    // Cinder Rex can own 32..35: leave its cels alone where no FX is lit.
+    if (cinder_pack_active) {
+        u8 k;
+        const u8 *src = fx_oam;
+        u8 *dst = (u8 *)&shadow_OAM[WILL_MAXFX_OAM_LO];
+        for (k = 0; k < WILL_MAXFX_OAM_N; ++k, src += 4, dst += 4)
+            if (*src) memcpy(dst, src, 4);
+        return;
+    }
+    memcpy(&shadow_OAM[WILL_MAXFX_OAM_LO], fx_oam, sizeof(fx_oam));
 }

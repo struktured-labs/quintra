@@ -33,11 +33,13 @@ void new_monsters_foyer_warp(void) BANKED;
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/projectile.h"
+#include "game/wolfkin_sword.h"
 void secondary_fire(u8 dir,u8 moving,u8 damage) BANKED;
 void magic_input(u8 keys, u8 pressed, u8 damage) BANKED;
 void secondary_cooldown_tick(void) BANKED;
 void stage_event_resolve_fall(void) BANKED;
 #include "game/puzzle.h"
+#include "game/bomb_wall.h"
 #include "game/vignette.h"
 #include "game/room.h"
 #include "game/secret_merchant.h"
@@ -56,6 +58,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "render/hud.h"
 #include "render/palette.h"
 #include "render/tiles.h"
+#include "render/gate_boulder.h"
 
 void tiles_load_switch_pressed(void) BANKED;
 #include "content.h"
@@ -651,7 +654,9 @@ u8 room_elemental_tile(u8 tx, u8 ty, u8 element) BANKED {
     } else if ((element & 4) && room_puzzle_kind == PUZZLE_PHASE_SWITCH
                && RUNE_IS_PLATE_TILE(tile)) {
         significant = 1;
-        puzzle_phase_switch_zap();
+        // Unsolved: one plate press. After the phrase is earned, zap
+        // remains the remote close/reopen tool (even if currently shut).
+        puzzle_phase_switch_hit(tx, ty);
     } else if ((element & 4) && tile == BGT_SWITCH) {
         significant = 1;
         if (dungeon_law_try_toggle_at(tx, ty)) {
@@ -675,6 +680,7 @@ u8 room_elemental_tile(u8 tx, u8 ty, u8 element) BANKED {
 static u8 attr_for_tile(u8 t) {
     switch (t) {
         case BGT_WALL:
+        case BGT_WALL_BOMB:
         case BGT_ARROW_TRAP:
         case BGT_PILLAR:
         case BGT_ROOF:
@@ -1006,7 +1012,9 @@ void room_enter(void) {
     palette_obj_load(5, coin_palette);
     palette_obj_load(7, orc_palette);
 
+    gate_boulder_room_reset();
     tiles_load_dungeon_bg();              // authored dungeon tileset (slot 0 = void)
+    tiles_apply_passable_boulder();
     tiles_load_switch_pressed();
     tiles_load_boss_cue_bg();             // unmistakable sanctuary threshold
     // District, directive, and return-echo cards share this tiny alphabet.
@@ -1132,6 +1140,7 @@ void room_enter(void) {
     secret_door_x = secret_door_y = 0xFF;
     secret_door_x2 = secret_door_y2 = 0xFF;
     puzzle_prepare_room_role();
+    bomb_wall_prepare_room();
     dungeon_law_apply_room(0);
     stage_event_prepare_room();
     dungeon_director_activate();
@@ -1220,7 +1229,9 @@ static u8 room_enemy_table_hp(u8 eid) {
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
     DISPLAY_OFF;
+    room_respawn_bypass = 1;
     procgen_generate_current_room();
+    room_respawn_bypass = 0;
     room_draw_tilemap();
     place_player_sprite();
     hud_redraw_all();
@@ -1742,7 +1753,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             && w->p2 == PROJ_SPIKE) ? 1 : 0;
         u8 max_fired = 0;
         u8 muted = STATUS_PLAYER_MUTED() ? 1 : 0;
-        u8 effective_atk = STATUS_PLAYER_INVERTED()
+        u8 effective_atk = STATUS_PLAYER_ATK_MODIFIED()
             ? status_player_effective_stat(QSTATUS_STAT_ATK) : player.atk;
         u8 chord = ((keys & (J_A | J_B)) == (J_A | J_B)
             && (pressed & (J_A | J_B))) ? 1 : 0;
@@ -1815,7 +1826,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     player.will_charge = 0;
                     player.will_level = 0;
                     player.fire_cooldown = player_fire_delay(w->p0);
-                    if (wolfkin_melee) {
+                    if (player.class_id == 0) {
                         dash_timer = 9;
                         dash_cd = 45;
                         dash_dx = dir8_dx[dir];
@@ -1834,35 +1845,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // never requires button mashing. Weapon swaps keep their authored
         // projectile behaviour.
         if (wolfkin_melee && !(keys & J_B)) {
-            if ((keys & J_A) && !max_fired) {
-                u8 dir = room_input_dir8(keys, player.facing);
-                // A held A is a deliberate physical combo, not a
-                // button-mashing tax: one contact arc every 24 frames.
-                if (player.fire_cooldown == 0) {
-                    u8 dmg = (u8)(w->p1 + effective_atk);
-                    u8 shot;
-                    if (room_weapon_surge_ticks) dmg++;
-                    // Fang Claw: a slow contact arc held at arm length
-                    // (projectile.c), never a travelling shot. Pays for the
-                    // missing reach with +2 damage, 3 bodies and knockback.
-                    dmg = (u8)(dmg + 2);
-                    g_fang_claw = 1;
-                    shot = projectile_spawn_player(
-                        dir8_dx[dir], dir8_dy[dir], dmg, PROJ_SPIKE);
-                    g_fang_claw = 0;
-                    if (room_weapon_surge_ticks && shot != 0xFF)
-                        entities[shot].hp++;
-                    if (shot != 0xFF
-                        && !(keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN))) {
-                        // Neutral A sweeps a wider close arc while retaining
-                        // one hitbox, so bosses cannot be blendered.
-                        entities[shot].hitbox = 0xCC;
-                    }
-                    if (shot != 0xFF && !muted) player.will_charge = 0;
-                    powerup_echo_primary(shot, dir, dmg);
-                    player.fire_cooldown = player_fire_delay(w->p0);
-                }
-            }
+            if ((keys & J_A) && !max_fired)
+                wolfkin_sword_try_fire(keys, effective_atk, w->p1, w->p0, muted);
         } else if ((keys & J_A) && !(keys & J_B) && !max_fired) {
             // The ranged path shares the same contextual TALK edge. Checking
             // it before the cooldown gate means a resident always answers,
@@ -1926,6 +1910,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // B: hero magic (tap = attack spell, hold = ward) or the selected
         // tool. Runs after the A+B chord, which always wins.
         magic_input(keys, pressed, (u8)(w->p1+1+effective_atk));
+        gate_boulder_tick((u8)(keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN)));
         if (player.active_charge) secondary_cooldown_tick();
         if (room_transform_ticks > 0 && (run_clock_fraction & 7) == 0) {
             room_transform_ticks--;
@@ -1983,6 +1968,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // Conditions advance only during live room play. Their damage lands
     // before combat's death check, so poison/burn/bleed share the same fall
     // beat as bullets and hazards instead of hard-cutting to GAME OVER.
+    // Burn still stops at one half-heart; Poison and Bleed can reach 0.
     // The gate lives in bank 13 so bank 1 stays on its emergency floor.
     // Idle frames only increment the free-running clock; the 32-slot scan
     // still runs only when a status, power-up, roulette, or immunity is live.
@@ -2027,7 +2013,35 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // while HOLD and ELITE can release the exits with optional enemies
         // still alive. This makes the room verb mechanical, not a label over
         // another extermination encounter.
-        alive = dungeon_director_update(alive);
+        {
+            u8 raw_alive = alive;
+            alive = dungeon_director_update(alive);
+            // A deep (or early) Warden room that empties without the tagged
+            // kill must not hold the sanctuary/progress door forever. The
+            // spawn-ensure path is the real fix; this bit is the last net.
+            // Warden cells already skip director verbs, but still require a
+            // true empty room (pre- and post-director) and the same role
+            // exclusions as procgen_ensure_required_warden.
+            if (!raw_alive && !alive && !run_state.world_mode
+                && !RUN_ROOM_IS_TOWN(run_state.room_counter)
+                && !run_state_is_boss_room() && !run_state_is_shop()
+                && !run_state_is_sanctuary()
+                && run_state.mission_ready == MISSION_GRAPH_READY) {
+                u8 wlocal = run_state_dungeon_local();
+                if (wlocal == run_state.mission_deep_warden_cell)
+                    run_state.dungeon_phase |= RUN_DEEP_WARDEN_BIT;
+                if (wlocal == run_state.mission_warden_cell)
+                    run_state.dungeon_puzzles |= RUN_WARDEN_BOON_BIT;
+            } else if (!raw_alive && !alive && run_state.world_mode
+                       && hostiles_prev != 0) {
+                // Require a real clear of hostiles seen this visit so a
+                // poked world_screen or a first empty frame cannot wake
+                // the gate. A missing Warden with leftover pack still
+                // trips this after the last body falls; the ensure path
+                // covers a completely empty generate.
+                waygear_clear_guard_if_field_empty();
+            }
+        }
         if (room_encounter_complete && room_combat_sealed) {
             u8 hunt_complete = room_encounter_kind == ENCOUNTER_HUNT;
             pickup_settle_pending_boon();
@@ -2093,6 +2107,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 sfx_play(SFX_CLEAR);
             }
             if (run_state.rooms_cleared < 255) run_state.rooms_cleared++;
+            run_state_record_room_clear();
             if (player.mp < player.mp_max) {
                 player.mp++;
                 hud_redraw_mp();
@@ -2249,6 +2264,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             || room_world_height > ROOM_VIEW_H_PX);
         u8 source_world_mode = run_state.world_mode;
         u8 seamless_wide = 0;
+        u8 from_boss_world = 0;
         if (player.y <= 0) {
             dir = DIR_N; tx = (u8)((player.x + 8) >> 3); ty = 0;
         } else if (player.y >= (ppos_t)(room_world_height - 16)) {
@@ -2411,7 +2427,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     } else if (run_state_was_cleared_boss()) {
                         // A defeated dungeon opens into a nonlinear overworld;
                         // locate its authored dungeon gate to begin the next.
+                        // entered_from must not keep the dungeon door: that
+                        // would place the hero on a field edge (DIR_W lands
+                        // at (224, 60) on a wide screen) instead of the
+                        // carved center apron (#236).
                         run_state_begin_world();
+                        from_boss_world = 1;
                     } else if (run_state.secret_pending == 1) {
                         // Generate the cache over the current graph cell.
                         // procgen promotes state 1 to persistent state 2.
@@ -2424,7 +2445,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                             run_state.room_counter = neighbor;
                     }
                 }
-                run_state.entered_from = dir;
+                run_state.entered_from = from_boss_world ? DIR_NONE : dir;
                 curse_advance_room();
                 if (!source_world_mode) sfx_play(SFX_DOOR);
                 if (run_state_is_boss_room()) {

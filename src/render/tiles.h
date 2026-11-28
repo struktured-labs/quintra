@@ -25,10 +25,15 @@
 // Merchant proximity offer icons. These live only on the WINDOW HUD, so the
 // dungeon tilemap never interprets them as terrain.
 #define HUD_AEGIS_PIPS  124 // window-only 1/2/3 charge pips; rewritten on change
-// Equipped-B HUD box. High slots stay free of room tiles; pack frames
-// start at 0xF6 and waygear at 0xF2, so these only live while the window is shown.
-#define HUD_B_LETTER    0xF0
-#define HUD_B_ICON      0xF1
+// Equipped-B HUD box. These two tiles live in VRAM bank 1, so the window
+// cells that show them carry HUD_B_ATTR. Bank 0 has no free pair: BG tiles
+// 128..255 are the same VRAM as OBJ tiles 128..255, and the old 0xF0/0xF1
+// slots were Vespine's powered-up stride strip (OBJ 240/241), so every HUD
+// redraw drew a gold "B" on her legs (#253). Bank 1 BG tiles below 128 are
+// used up to 98 (Riftwild art, Hexa, Sun Lattice, Leybeam, Cinder fire).
+#define HUD_B_LETTER    126
+#define HUD_B_ICON      127
+#define HUD_B_ATTR      0x0F // HUD palette 7 | VRAM bank 1
 #define HUD_OFFER_HEAL   40
 #define HUD_OFFER_RELIC  41
 #define HUD_OFFER_VITAL  42
@@ -117,6 +122,12 @@
 #define BGT_MAP_LABEL_G 69
 #define BGT_MAP_LABEL_L 70
 #define BGT_MAP_LABEL_B 71
+// Dungeon-only subtle bomb-only crack (#173). SELECT overwrites this slot
+// with the Compass legend letter B (BGT_MAP_LABEL_B). tiles_load_dungeon_bg
+// restores the bomb-wall pattern when play resumes. Solid by default
+// (outside room_tile_walkable ranges). Distinct from boulder gate slots
+// 100-104 reserved for #172.
+#define BGT_WALL_BOMB   71
 
 // Combat-time HUD alphabet extensions temporarily reuse map-only slots. The
 // Compass reloads its own glyph atlas; returning to play reloads these.
@@ -188,6 +199,10 @@
 // room atlas is restored after closing SELECT, so five visually explicit
 // Zelda-like barriers cost no additional BG tile address space.
 #define BGT_GATE_BOULDER 100 // Sauran or Titan Glove
+// Open art identity. Gameplay keeps slot 100 and swaps VRAM when the
+// hero can pass. Reserved so #173 (bomb-only wall) does not claim it.
+// Never written into room_tilemap.
+#define BGT_GATE_BOULDER_OPEN 133
 #define BGT_GATE_WATER   101 // Picsean or Tide Raft
 #define BGT_GATE_CHASM   102 // Corvin or Rift Hook
 #define BGT_GATE_THORNS  103 // Wolfkin only
@@ -374,6 +389,31 @@
 #define SPR_ITEM_MORNINGSTAR 239
 #define SPR_ITEM_BOMB_BAG    240 // distinct from relic SPR_ITEM_RIFT_BOMB
 #define SPR_ITEM_MORNINGSTAR_BIG 241 // 16x16 head, tiles 241-244 bank 1
+// Player-bomb Will FX live in bank 1 at 188-191, in the gap after magic
+// tiles (160-175, bank 1) and before WILL_MAXFX (200-203, bank 1).
+// Bank 0 at 180-199 is class hurt; Facet Ram occupies 242-249 in bank 0
+// only, but these effects stay off that index range so a leftover VBK=1
+// cannot clobber them. 188 is a vertical `)` arc (E/W), 189 a horizontal
+// cap (N/S), 190 a NE corner; X/Y flips close a ring. 191 is a fragment.
+// SPR_BOMB_FX_* already include S_BANK; fx_spawn and the 8x8 draw path
+// write that prop byte straight into shadow OAM.
+#define SPR_BOMB_WAVE          188
+#define SPR_BOMB_WAVE_H        189
+#define SPR_BOMB_WAVE_CORNER   190
+#define SPR_BOMB_FRAG          191
+// Roulette capsule FX and four replacement faces. Bank 1 only, in the
+// gap after bomb-wave 188-191 and before WILL_MAXFX 200-203.
+#define SPR_ROULETTE_FRAME       192
+#define SPR_ROULETTE_SMEAR       193
+#define SPR_ROULETTE_SPARK_A     194
+#define SPR_ROULETTE_SPARK_B     195
+#define SPR_ROULETTE_FACE_FORM   196
+#define SPR_ROULETTE_FACE_HALO   197
+#define SPR_ROULETTE_FACE_REACH  198
+#define SPR_ROULETTE_FACE_WING   199
+#define SPR_ROULETTE_PROP        0x0D // coin gold (pal 5) | VRAM bank 1
+#define SPR_BOMB_FX_PROP       12  // heart red  | VRAM bank 1
+#define SPR_BOMB_FX_GOLD       13  // coin gold  | VRAM bank 1 (max Will)
 #define SPR_MORNINGSTAR_PROP 13  // coin gold | VRAM bank 1
 #define SPR_BOMB_BAG_PROP    12  // heart red  | VRAM bank 1
 #define SPR_BOMB_BAG_FLASH   13  // coin gold  | VRAM bank 1 (fuse warning)
@@ -445,6 +485,7 @@ extern const u8 hud_tiles[][16];
 
 void tiles_load_pickup_sprites(void) BANKED;
 void tiles_load_item_sprites(void) BANKED;
+void tiles_load_roulette_fx(void) BANKED;
 void tiles_load_town_big_sprites(void) BANKED;
 void tiles_load_companion_sprite(void) BANKED;
 void tiles_load_town_waykeeper_sprite(void) BANKED;

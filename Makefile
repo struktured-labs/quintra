@@ -181,6 +181,8 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_melee_visual.py
 	$(PYBOY_RUN) scripts/test_corvin_murder_capacity.py
 	uv run --quiet --with pyboy python scripts/test_wolfkin_forms.py
+	$(PYBOY_RUN) scripts/test_wolfkin_longsword.py
+	$(PYBOY_RUN) scripts/test_class_status_resist.py
 	$(PYBOY_RUN) scripts/test_attack_relics.py
 	$(PYBOY_RUN) scripts/test_attack_physics_relics.py
 	$(PYBOY_RUN) scripts/test_pickup_feedback.py
@@ -193,8 +195,10 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_picsean_tide_vortex.py
 	$(PYBOY_RUN) scripts/test_will_max_v2.py
 	$(PYBOY_RUN) scripts/test_sauran_aftershock.py
+	$(PYBOY_RUN) scripts/test_corvin_max_will_pickup.py
 	$(PYBOY_RUN) scripts/test_serpent_tail_shield.py
 	$(PYBOY_RUN) scripts/test_will_sfx.py
+	$(PYBOY_RUN) scripts/test_will_cap_notice.py
 	$(PYBOY_RUN) scripts/test_will_b_weapons.py
 	$(PYBOY_RUN) scripts/test_enemy_patterns.py
 	$(PYBOY_RUN) scripts/test_magic.py
@@ -212,6 +216,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_performance.py
 	uv run --quiet --with pyboy python scripts/test_run_clock.py
 	uv run --quiet --with pyboy python scripts/test_compass_map.py
+	$(PYBOY_RUN) scripts/test_compass_rift_link.py
 	uv run --quiet --with pyboy python scripts/test_merchant_map.py
 	$(PYBOY_RUN) scripts/test_quest_guidance.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_riftwild_mission.py
@@ -236,11 +241,17 @@ verify: all check-balance-bot
 	python3 scripts/test_playtest_report.py
 	$(PYBOY_RUN) scripts/test_stage_states.py
 	$(PYBOY_RUN) scripts/test_sram_compat.py
+	$(PYBOY_RUN) scripts/test_hero_win_crowns.py
 	$(PYBOY_RUN) scripts/test_sram_garbage_boot.py
 	python3 scripts/make_mgba_states.py \
 		--rom "$(BINDIR)/$(PROJECT).gbc" --out "$(MGBA_STATE_SMOKE_OUT)" \
 		--mgba "$(MGBA_BIN)" --difficulty easy
 	$(PYBOY_RUN) scripts/test_puzzles.py
+	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
+	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
+	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
+	$(PYBOY_RUN) scripts/test_plate_reachability.py
+	$(PYBOY_RUN) scripts/test_boss_exit_landing.py
 	$(PYBOY_RUN) scripts/test_prism_toggle.py
 	$(PYBOY_RUN) scripts/test_law_lock.py
 	$(PYBOY_RUN) scripts/test_hidden_secrets.py
@@ -258,6 +269,9 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_colossal_cinder.py
 	$(PYBOY_RUN) scripts/test_cinder_big.py
 	$(PYBOY_RUN) scripts/test_cinder_absorb.py
+	$(PYBOY_RUN) scripts/test_cinder_phase_heal.py
+	$(PYBOY_RUN) scripts/test_cinder_hit_feedback.py
+	$(PYBOY_RUN) scripts/test_cinder_kill_hearts.py
 	$(PYBOY_RUN) scripts/test_colossal_spider.py
 	$(PYBOY_RUN) scripts/test_colossal_mire.py
 	$(PYBOY_RUN) scripts/test_mire_roots.py
@@ -272,6 +286,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_boss_drop_persist.py
 	uv run --quiet --with pyboy python scripts/test_convergence_boss_cap.py
 	uv run --quiet --with pyboy python scripts/test_convergence_transform.py
+	$(PYBOY_RUN) scripts/test_ascended_walk_tiles.py
 	uv run --quiet --with pyboy python scripts/test_enemy_identity.py
 	$(PYBOY_RUN) scripts/test_medium_cinder.py
 	$(PYBOY_RUN) scripts/test_reinforcement_caller.py
@@ -315,12 +330,14 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_title_cold_obj_palettes.py
 	$(PYBOY_RUN) scripts/test_corner_slide.py
 	$(PYBOY_RUN) scripts/test_waygear_layout.py
+	$(PYBOY_RUN) scripts/test_boulder_refuse.py
 	$(PYBOY_RUN) scripts/test_water_ride.py
 	$(PYBOY_RUN) scripts/test_auto_waygear.py
 	$(PYBOY_RUN) scripts/test_meta_saturation.py
 	uv run --quiet --with pyboy python scripts/test_damage_hud.py
 	uv run --quiet --with pyboy python scripts/test_corvin_hp_bar.py
 	uv run --quiet --with pyboy python scripts/test_heart_pickup.py
+	$(PYBOY_RUN) scripts/test_text_plus.py
 	$(PYBOY_RUN) scripts/test_pickup_reachability.py
 	uv run --quiet --with pyboy python scripts/test_unlock_feedback.py
 	uv run --quiet --with pyboy python scripts/test_vampiric_sigil.py
@@ -331,9 +348,11 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_powerup_phase2.py
 	$(PYBOY_RUN) scripts/test_powerup_roulette.py
 	$(PYBOY_RUN) scripts/test_powerup_shrine.py
+	$(PYBOY_RUN) scripts/test_no_roulette_in_merchant_rooms.py
 	$(PYBOY_RUN) scripts/test_confusion.py
 	bash scripts/test_miniboss_escorts.sh $(BINDIR)/$(PROJECT).gbc
 	uv run --quiet --with pyboy python scripts/test_miniboss_spawn_reach.py
+	uv run --quiet --with pyboy python scripts/test_riftwild_guard_spawn.py
 	$(PYBOY_RUN) scripts/test_trap_boss_unstick.py
 	bash scripts/test_rift_sigil_pathing.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_sigil_sanctuary_return.sh $(BINDIR)/$(PROJECT).gbc

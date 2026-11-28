@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-quintra-build="__QUINTRA_WEB_VERSION__" data-quintra-commit="__QUINTRA_GIT_COMMIT__" data-quintra-symbols="__QUINTRA_TELEMETRY_SYMBOLS__">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#090b12">
-    <title>Quintra — Game Boy Color browser beta</title>
+    <title>Quintra — __QUINTRA_WEB_VERSION__</title>
     <link rel="icon" href="media/cover.png" type="image/png">
     <link rel="stylesheet" href="player.css?v=__QUINTRA_WEB_VERSION__">
   </head>
@@ -14,6 +14,7 @@
         <div>
           <p class="eyebrow">A real Game Boy Color cartridge</p>
           <h1>QUINTRA</h1>
+          <p class="build-id">__QUINTRA_WEB_VERSION__ · __QUINTRA_GIT_COMMIT__</p>
         </div>
         <p class="status" id="status" role="status">Preparing cartridge…</p>
       </header>
@@ -61,6 +62,7 @@
         <button id="export-save" type="button" disabled>Export save</button>
         <button id="import-save" type="button" disabled>Import save</button>
         <input id="save-file" type="file" accept=".sav,application/octet-stream" hidden>
+        <button id="export-stats" type="button" hidden title="Opt-in play stats kept only in this browser (?telemetry=1)">Export stats</button>
       </section>
 
       <div class="player-extras">

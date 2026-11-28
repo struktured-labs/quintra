@@ -75,8 +75,11 @@ static u8 spawn_shop_ware(u8 px, u8 py, u8 ware, u8 price) {
     return idx;
 }
 
-#define ANTIDOTE_TOWN_X 152
-#define ANTIDOTE_TOWN_Y 64
+// Beside the apothecary, clear of the east door. It used to sit at (152, 64),
+// the very tiles the hero arrives on from the village square, so every
+// visit to the forge quarter began by walking into the Antidote (#281).
+#define ANTIDOTE_TOWN_X 72
+#define ANTIDOTE_TOWN_Y 104
 #define RIFT_TRADER_X   128
 #define RIFT_TRADER_Y   20
 // Beside the keeper, never between the east-west trail and the keeper:
@@ -303,6 +306,8 @@ static u8 spawn_reachable_enemy(u8 eid, u8 preferred_x, u8 preferred_y) {
 // conditional-flow precision when the full miniboss setup lives in that scope.
 void treasure_cache_prepare(void) BANKED;
 
+// Mirrored in procgen_warden.c (bank 16) for the post-population ensure
+// path. Bank 4 cannot grow enough to export this helper.
 static void configure_sentinel_miniboss(u8 idx, u8 stage) {
     static const u8 mb_pal[5] = { 0x06, 0x07, 0x00, 0x04, 0x03 };
     u8 mb_pow = (stage < 9) ? stage : 8;

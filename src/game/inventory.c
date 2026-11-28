@@ -97,7 +97,7 @@ static const char *active_tip_by_id(u16 id) {
     if (id == ITEM_ID_BOOMERANG) return "STUN AND FETCH";
     if (id == ITEM_ID_HOOKSHOT) return "LATCH AND PULL";
     if (id == ITEM_ID_MORNINGSTAR) return "SWING AROUND YOU";
-    if (id == ITEM_ID_BOMBS) return "1 MP THROW OR DROP";
+    if (id == ITEM_ID_BOMBS) return "2 MP THROW OR DROP";
     return (id >= 10 && id < 15) ? active_tips[id - 10] : "SEE SIG";
 }
 
@@ -106,7 +106,7 @@ static const char *item_name_by_index(u8 index) {
 }
 
 static void write_field(const char *s, u8 width) {
-    while (width && *s) { putchar(*s++); width--; }
+    while (width && *s) { text_putc(*s++); width--; }
     while (width--) putchar(' ');
 }
 
@@ -180,7 +180,7 @@ void inventory_enter(void) {
     // The run's difficulty stays visible even when the vitals label is
     // busy naming a status, curse, or boost.
     gotoxy(13, 13); text_write(RUN_IS_EASY() ? " EASY " : "NORMAL");
-    gotoxy(1, 17); text_write("A TOOL  SEL B KIT");
+    gotoxy(1, 17); text_write("A TOOL  SEL+B KIT");
     inventory_prepare_sprites();
 
     gotoxy(4, 1); write_field(class_name(player.class_id), 7);
@@ -211,7 +211,7 @@ void inventory_enter(void) {
     text_write("/"); text_u16((u16)player.hp_max);
     gotoxy(11, 5); text_write("MP "); text_u16((u16)player.mp);
     text_write("/"); text_u16((u16)player.mp_max);
-    gotoxy(1, 6); text_write("ATK "); text_u16((u16)(STATUS_PLAYER_INVERTED()
+    gotoxy(1, 6); text_write("ATK "); text_u16((u16)(STATUS_PLAYER_ATK_MODIFIED()
         ? status_player_effective_stat(QSTATUS_STAT_ATK) : player.atk));
     gotoxy(7, 6); text_write("DEF "); text_u16((u16)(STATUS_PLAYER_INVERTED()
         ? status_player_effective_stat(QSTATUS_STAT_DEF) : player.def));

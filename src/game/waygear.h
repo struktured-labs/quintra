@@ -20,10 +20,15 @@ enum {
 #define WAYGEAR_BIT(g) ((u8)(1u << (g)))
 
 // Innate abilities and every owned implement remain active together.
+#define WAYGEAR_CAN_PASS_BOULDER() ( \
+    player.class_id == 1 \
+    || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_GLOVE)))
+
+#define WAYGEAR_BOULDER_ATTR() \
+    (WAYGEAR_CAN_PASS_BOULDER() ? BGPAL_CRACK : BGPAL_WALL)
+
 #define WAYGEAR_TILE_PASSABLE(t) ( \
-    ((t) == BGT_GATE_BOULDER \
-        && (player.class_id == 1 \
-            || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_GLOVE)))) \
+    ((t) == BGT_GATE_BOULDER && WAYGEAR_CAN_PASS_BOULDER()) \
     || (((t) == BGT_GATE_WATER || (t) == BGT_WILD_WATER) \
         && (player.class_id == 3 \
             || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_RAFT)))) \
@@ -35,5 +40,13 @@ enum {
 
 u8 waygear_grant(u8 gear) BANKED;
 void waygear_prepare_world_field(void) BANKED;
+// Last-net for a Riftwild guard field that emptied without a tagged
+// Sentinel / Bellwarden kill: set the region bit and restore a missed
+// implement on the cleared pedestal so the gate can still wake (#242, #245).
+void waygear_clear_guard_if_field_empty(void) BANKED;
+// Visit-local: 1 if this Riftwild guard field finished population without
+// a tagged Warden. The clear-room net honors it so transit cheats that
+// wipe a spawned Warden cannot wake the gate.
+extern u8 world_guard_unrepaired;
 
 #endif

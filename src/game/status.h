@@ -44,7 +44,18 @@ enum {
 };
 
 extern u8 player_status_kind;
-extern u8 confusion_immune;
+// Confusion uses the shared 8-frame status beat. At 60 Hz that is
+// 23 beats = 3.067 s, 75 = 10 s, 150 = 20 s. Player applications roll
+// a triangular duration around 10 s, then clamp to this range. Easy
+// keeps the same shape at 3/5 scale, still never below 3 s.
+#define STATUS_CONFUSION_MIN_TICKS  23
+#define STATUS_CONFUSION_MEAN_TICKS 75
+#define STATUS_CONFUSION_MAX_TICKS  150
+// 600 frames = 10 s at 60 Hz. Long enough that a new proc cannot
+// chain back to back even after a short roll. u16 because 600 does
+// not fit in a byte.
+#define STATUS_CONFUSION_IMMUNE_FRAMES 600
+extern u16 confusion_immune;
 extern u8 player_status_ticks;
 extern u8 enemy_status_kind[MAX_ENTITIES];
 extern u8 enemy_status_ticks[MAX_ENTITIES];
@@ -69,6 +80,11 @@ void status_player_cure(void) BANKED;
 void status_player_refresh_visual(void) BANKED;
 void status_draw_pack_label(void) BANKED;
 void status_player_apply(u8 kind, u8 ticks) BANKED;
+// 0 = idle. Tests (and only tests) write a QSTATUS_* kind here;
+// status_tick consumes it as a forced status_player_apply(kind, 0).
+extern u8 status_apply_req;
+extern const u8 status_class_resist_kind[5];
+u8 status_resist_adjust(u8 kind, u8 ticks) BANKED;
 void status_enemy_apply(u8 idx, u8 kind, u8 ticks) BANKED;
 
 // Called only on successful combat contacts; these select authored effects,
@@ -76,6 +92,10 @@ void status_enemy_apply(u8 idx, u8 kind, u8 ticks) BANKED;
 void status_try_player_shot(u8 enemy_idx, u8 shot_idx) BANKED;
 void status_try_hostile_hit(u8 hostile_idx) BANKED;
 u8 status_hostile_kind_for_enemy(u8 enemy_id) BANKED;
+// Chance 0-100 for a hostile status landing. guaranteed is 1 for rare
+// enemies and flagged 100% shots. Lives in bank 24 so bank 13 stays
+// under the emergency floor.
+u8 status_hostile_proc_chance(u8 kind, u8 guaranteed) BANKED;
 
 // Active-room clock and adaptive control filter.
 void status_tick(void) BANKED;
@@ -104,11 +124,20 @@ u8 status_player_effective_stat(u8 stat) BANKED;
     (player_status_kind == QSTATUS_HASTE)
 #define STATUS_PLAYER_INVERTED() \
     (player_status_kind == QSTATUS_INVERSION)
+#define STATUS_PLAYER_BURNED() \
+    (player_status_kind == QSTATUS_BURN)
+// Burn and Rift Inversion are the only conditions that rewrite ATK
+// through status_player_effective_stat. A far call is paid only then.
+#define STATUS_PLAYER_ATK_MODIFIED() \
+    (STATUS_PLAYER_INVERTED() || STATUS_PLAYER_BURNED())
 
-// Damage-over-time conditions. None of them takes the last half-heart on
-// its own (a hit, not a condition, ends a run), and the Antidote cures all
-// three. Regen and Haste are the only boons; everything else is harm and
-// gets a reminder while it lasts and a CURED card when it ends.
+// Damage-over-time conditions. Standing rule: Burn never takes the
+// last half-heart on its own (a hit, not Burn, ends a run). Poison
+// and Bleed can kill. Burn also halves attack while it lasts, never
+// below 1. The Antidote cures all three; at 1 HP a carried vial still
+// breaks and cures before the tick. Regen and Haste are the only
+// boons; everything else is harm and gets a reminder while it lasts
+// and a CURED card when it ends.
 #define STATUS_KIND_IS_DOT(k) \
     ((k) == QSTATUS_POISON || (k) == QSTATUS_BURN || (k) == QSTATUS_BLEED)
 #define STATUS_PLAYER_DOT() STATUS_KIND_IS_DOT(player_status_kind)
@@ -118,5 +147,11 @@ u8 status_player_effective_stat(u8 stat) BANKED;
 #define STATUS_BLEED_STRIDE 128
 // Burn: one half-heart every this many eight-frame beats.
 #define STATUS_BURN_PERIOD  12
+// Cinder Maw / Cinder Kite Burn proc, as a percent. Trimmed below the
+// generic hostile chance (16 Easy / 42 Normal) so Ember rooms stay
+// dangerous without dominating deaths. Kept nonzero so Burn still
+// appears. Easy is scaled in proportion to the Normal trim.
+#define STATUS_BURN_PROC_NORMAL  12
+#define STATUS_BURN_PROC_EASY    5
 
 #endif

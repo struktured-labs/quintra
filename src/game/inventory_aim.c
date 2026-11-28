@@ -109,7 +109,7 @@ static const char *item_tip(u8 id) {
     if (id == ITEM_ID_BOOMERANG) return "STUN AND FETCH";
     if (id == ITEM_ID_HOOKSHOT) return "LATCH AND PULL";
     if (id == ITEM_ID_MORNINGSTAR) return "SWING AROUND YOU";
-    if (id == ITEM_ID_BOMBS) return "1 MP THROW OR DROP";
+    if (id == ITEM_ID_BOMBS) return "2 MP THROW OR DROP";
     switch (id) {
         case 10: return "HOLD: FLAME WARD";
         case 11: return "HOLD: STONESKIN";
@@ -141,7 +141,7 @@ static u8 item_tile(u8 id, u8 *prop) {
 }
 
 static void write_field(const char *s, u8 width) {
-    while (width && *s) { putchar(*s++); width--; }
+    while (width && *s) { text_putc(*s++); width--; }
     while (width--) putchar(' ');
 }
 

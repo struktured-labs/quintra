@@ -15,6 +15,13 @@ local LR = assert(tonumber(os.getenv("QUINTRA_LARGE_ROOM_ADDR")))
 local CLASS_ID = assert(tonumber(os.getenv("QUINTRA_STATE_CLASS")))
 local CHAMPION = assert(os.getenv("QUINTRA_STATE_CHAMPION"))
 local DIFFICULTY = assert(os.getenv("QUINTRA_STATE_DIFFICULTY"))
+local ENTRY_ROOMS = {}
+do
+    local raw = os.getenv("QUINTRA_ENTRY_ROOMS") or ""
+    for token in string.gmatch(raw, "[^,]+") do
+        ENTRY_ROOMS[#ENTRY_ROOMS + 1] = assert(tonumber(token))
+    end
+end
 local EASY = DIFFICULTY == "easy"
 
 local KEY_A, KEY_SELECT, KEY_START = 0x01, 0x04, 0x08
@@ -145,6 +152,13 @@ end
 tick(240)
 hold(KEY_START, 2)
 tick(25)
+-- The power-on lore intro and title attract can absorb the first START;
+-- keep pressing it like a player until the class selector (screen 2) opens.
+for _ = 1, 30 do
+    if emu:read8(LS) == 2 then break end
+    hold(KEY_START, 2)
+    tick(30)
+end
 for _ = 1, CLASS_ID do
     hold(KEY_DOWN, 2)
     tick(5)
@@ -155,6 +169,13 @@ if EASY then
 end
 hold(KEY_A, 2)
 tick(80)
+-- A new run opens on the stage-1 foyer vignette (screen 6). A skips it;
+-- START would carry into the room as a Map press.
+for _ = 1, 20 do
+    if emu:read8(LS) == SCREEN_ROOM then break end
+    if emu:read8(LS) == 6 then hold(KEY_A, 2) end
+    tick(40)
+end
 if emu:read8(LS) ~= SCREEN_ROOM or emu:read8(PL) ~= CLASS_ID then
     error("could not boot selected champion into the dungeon")
 end
@@ -178,7 +199,7 @@ local function restore_player(stage)
             spd = math.min(9, spd + 1)
         else
             atk = math.min(15, atk + 1)
-            hp_max = math.min(30, hp_max + 1)
+            hp_max = math.min(16, hp_max + 1)
         end
     end
     emu:write8(PL + 1, hp_max)
@@ -259,6 +280,12 @@ local function enter_dungeon(target, stage, qualified, normalize_scroll)
     tick(2)
     clear_entities()
     reset_run(stage)
+    -- Mirror boot_to_stage: this fixture begins after the leg's mandatory
+    -- Warden, which the Riftwild gate checks via run_state + 47 (#204).
+    do
+        local step = (stage == 0) and 0 or ((stage - 1) % 3)
+        emu:write8(RS + 47, 0x80 | (1 << (2 + step)))
+    end
     if qualified then qualify_stage(stage) end
     emu:write8(RS + 1, target - 1)
     emu:write8(RS + 17, 1)
@@ -275,9 +302,9 @@ local function enter_dungeon(target, stage, qualified, normalize_scroll)
     end
     if emu:read8(RS + 1) ~= target or emu:read8(RS + 17) ~= 0 then
         error(string.format(
-            "could not enter stage=%d room=%d (actual room=%d world=%d screen=%d x=%d y=%d)",
+            "could not enter stage=%d room=%d (actual room=%d world=%d screen=%d x=%d y=%d ui=%d)",
             stage + 1, target, emu:read8(RS + 1), emu:read8(RS + 17),
-            emu:read8(RS + 18), emu:read8(PL + 9), emu:read8(PL + 11)))
+            emu:read8(RS + 18), emu:read8(PL + 9), emu:read8(PL + 11), emu:read8(LS)))
     end
     if qualified then qualify_stage(stage) end
     mark_seen(target - STAGE_START[stage + 1])
@@ -394,7 +421,10 @@ local function save_checkpoint(checkpoint, human_stage, stage, after_stage)
 end
 
 for stage = 0, 8 do
-    local entry = stage == 0 and 1 or STAGE_START[stage + 1]
+    local entry = ENTRY_ROOMS[stage + 1]
+    if not entry then
+        error("QUINTRA_ENTRY_ROOMS missing seeded entry for stage " .. (stage + 1))
+    end
     enter_dungeon(entry, stage, false)
     save_checkpoint("entry", stage + 1, stage)
 
