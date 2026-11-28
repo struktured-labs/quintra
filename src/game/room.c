@@ -321,7 +321,10 @@ static u8 room_state_has_shop_wares(void) {
 
 static void room_refresh_shop_wares(void) {
     room_has_shop_wares = room_state_has_shop_wares();
+    // A secret room may hold the Veil Trader, who answers A like any
+    // merchant (#295). An ordinary cache has nobody near, so A still fires.
     room_has_speakers = run_state.world_mode || room_has_shop_wares
+        || run_state.secret_pending
         || (!run_state.world_mode && !run_state_is_boss_room()
             && (run_state_dungeon_local() == 5
                 || run_state_dungeon_local() == 11
