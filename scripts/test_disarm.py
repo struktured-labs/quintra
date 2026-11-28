@@ -3,7 +3,7 @@
 
 
 from pyboy import PyBoy
-from quintra_vignettes import mute_after_class_select
+from quintra_vignettes import mute_after_class_select, reach_title
 from test_will_max import (
     PLAYER, SCREEN, ROM, clear_arena, player_shots, put16, addr, press,
 )
@@ -42,11 +42,10 @@ def until_screen(pb, value, limit):
 def boot_room(class_id):
     """Reach the first room with the foyer vignette muted (not the tight boot())."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
-    if until_screen(pb, INTRO, 600) < 0 and pb.memory[SCREEN] != TITLE:
-        raise AssertionError(f"did not reach intro/title, screen={pb.memory[SCREEN]}")
-    pb.tick(30)
-    press(pb, "start")
-    assert until_screen(pb, TITLE, 2400) >= 0, f"did not reach title, screen={pb.memory[SCREEN]}"
+    # Power-on lands on the intro or straight on the title (CI skips the
+    # intro); reach_title handles both.
+    reach_title(pb, ROM)
+    assert pb.memory[SCREEN] == TITLE, f"did not reach title, screen={pb.memory[SCREEN]}"
     pb.tick(30)
     press(pb, "start")
     assert until_screen(pb, CLASS_SELECT, 400) >= 0, (
