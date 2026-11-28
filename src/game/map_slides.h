@@ -2,7 +2,7 @@
 #define QUINTRA_GAME_MAP_SLIDES_H
 #include "core/types.h"
 
-// Compass hero icons and the multi-icon slideshow (#264). Pinned to bank 31
+// Compass hero icons and the multi-icon slideshow (#264). Pinned to bank 24
 // so the Compass's own banks (7, 17) keep their layout and headroom.
 // Compass entry: hero icons in the hero's palette; clears the slideshow.
 void map_marks_begin(void) BANKED;
