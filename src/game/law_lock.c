@@ -204,12 +204,6 @@ void law_lock_map_altar(u8 x, u8 y, u8 cell) BANKED {
     law_map_put((u8)(x + 1), (u8)(y + 1), BGT_MAP_BIG_ROOM + 3, attr);
 }
 
-void law_lock_map_legend(void) BANKED {
-    u8 attr = law_map_attr(law_state());
-    law_map_put(16, 16, BGT_AREA_L, attr);
-    law_map_put(17, 16, BGT_AREA_A, attr);
-    law_map_put(18, 16, BGT_AREA_W, attr);
-}
 
 u8 law_lock_route(u8 start, u8 target) BANKED {
     u8 first;

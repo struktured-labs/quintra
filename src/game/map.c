@@ -351,7 +351,7 @@ static void draw_dungeon_grid(void) {
     map_draw_dungeon_legend();
     // "LAW" in the colour of the active state: corridors of the same colour
     // are open now, the others wait for an altar.
-    if (law) law_lock_map_legend();
+    if (law) law_lock_map_key();
 }
 
 // Towns are a fixed, legible respite between procedural regions. Unlike a
