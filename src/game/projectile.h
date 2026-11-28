@@ -61,6 +61,7 @@ extern u8 g_fang_claw;
 // The cache is refreshed on purchase, new-run reset, and SRAM resume.
 extern u8 g_player_ricochet;
 extern u8 g_player_attack_traits;
+void projectile_apply_attack_traits(entity_t *e) BANKED;
 void projectile_sync_player_relics(void) BANKED;
 
 // ai_data[4] is visual-only for player projectiles. Physical sword/spear

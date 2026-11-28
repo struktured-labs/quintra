@@ -181,6 +181,7 @@ void wolfkin_sword_update(entity_t *e) BANKED {
     }
 }
 
+
 static u8 spawn_seg(u8 dir, u8 slash, u8 seg, u8 dmg, u8 life) {
     u8 idx = entity_spawn(ENT_PROJECTILE);
     entity_t *e;
@@ -202,6 +203,7 @@ static u8 spawn_seg(u8 dir, u8 slash, u8 seg, u8 dmg, u8 life) {
     e->sprite_tile = SPR_SWORD_BASE;
     place_seg(e, dir, slash, seg, 0);
     if (g_player_ricochet) e->ai_data[3] |= PROJ_FLAG_RICOCHET;
+    projectile_apply_attack_traits(e);
     return idx;
 }
 
@@ -229,6 +231,7 @@ u8 wolfkin_beam_spawn(i16 x, i16 y, u8 dir, u8 dmg, u8 ttl, u8 aux) BANKED {
     e->ai_data[5] = 0xFF;
     if (dx < 0) e->ai_data[4] |= PROJ_VIS_FLIP_X;
     if (dy > 0) e->ai_data[4] |= PROJ_VIS_FLIP_Y;
+    projectile_apply_attack_traits(e);
     return idx;
 }
 

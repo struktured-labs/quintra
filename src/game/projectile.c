@@ -132,21 +132,7 @@ u8 projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED {
     e->ai_data[3] = g_player_ricochet ? PROJ_FLAG_RICOCHET : 0;
     if (g_player_attack_traits & ATTACK_TRAIT_SPLASH)
         e->ai_data[3] |= PROJ_FLAG_SPLASH;
-    // Run relics mutate the actual attack silhouette and travel, not only a
-    // number in the Pack. PowerStone broadens every weapon one pixel per
-    // side; Swift Fang visibly accelerates its trajectory; VampSigil stains
-    // it red to connect the strike with its fifth-kill healing contract.
-    if ((g_player_attack_traits & ATTACK_TRAIT_POWER)
-        && e->hitbox <= 0xAA) e->hitbox = (u8)(e->hitbox + 0x11);
-    if (g_player_attack_traits & ATTACK_TRAIT_SWIFT) {
-        if (e->vx > 0) e->vx++;
-        else if (e->vx < 0) e->vx--;
-        if (e->vy > 0) e->vy++;
-        else if (e->vy < 0) e->vy--;
-        e->palette = 5;
-    }
-    if (g_player_attack_traits & (ATTACK_TRAIT_POWER | ATTACK_TRAIT_BLOOD))
-        e->palette = 4;
+    projectile_apply_attack_traits(e);
     // A long-lived physical arc used to re-hit one overlapping body on the
     // next collision sweep, so Fang's nominal two-target cleave silently
     // became two full hits on the same enemy. Remember its last body slot;
