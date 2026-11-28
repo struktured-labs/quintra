@@ -6,8 +6,8 @@
 #include <gb/gb.h>
 #include "core/types.h"
 
-// 8 hearts = 16 half-hearts. Sauran starts at seven hearts, leaving room for
-// procedural Iron Heart / Vampiric Sigil upgrades like every other vessel.
+// 8 hearts = 16 half-hearts. Sauran already starts at the cap (16). Other
+// vessels have room for procedural Iron Heart / Vampiric Sigil upgrades.
 #define HUD_MAX_HEARTS 8
 #define HP_CAP        16     // half-hearts; enforced on all HP gains
 
@@ -66,6 +66,8 @@ enum {
     NW_AEGIS, NW_BLOCK3, NW_LIMIT, NW_FREEMP, NW_MEND, NW_REGEN, NW_ENDED,
     NW_FORM, NW_COPIES, NW_HALO, NW_RING8, NW_REACH, NW_AREA4,
     NW_ASST, NW_BLOOM, NW_WINGS, NW_MATES,
+    // Will cap raised by a Waygear tool (#208). Appended: ids above are stable.
+    NW_WILLUP,
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).

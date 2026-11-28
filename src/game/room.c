@@ -1969,6 +1969,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // Conditions advance only during live room play. Their damage lands
     // before combat's death check, so poison/burn/bleed share the same fall
     // beat as bullets and hazards instead of hard-cutting to GAME OVER.
+    // Burn still stops at one half-heart; Poison and Bleed can reach 0.
     // The gate lives in bank 13 so bank 1 stays on its emergency floor.
     // Idle frames only increment the free-running clock; the 32-slot scan
     // still runs only when a status, power-up, roulette, or immunity is live.
@@ -2015,7 +2016,35 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // while HOLD and ELITE can release the exits with optional enemies
         // still alive. This makes the room verb mechanical, not a label over
         // another extermination encounter.
-        alive = dungeon_director_update(alive);
+        {
+            u8 raw_alive = alive;
+            alive = dungeon_director_update(alive);
+            // A deep (or early) Warden room that empties without the tagged
+            // kill must not hold the sanctuary/progress door forever. The
+            // spawn-ensure path is the real fix; this bit is the last net.
+            // Warden cells already skip director verbs, but still require a
+            // true empty room (pre- and post-director) and the same role
+            // exclusions as procgen_ensure_required_warden.
+            if (!raw_alive && !alive && !run_state.world_mode
+                && !RUN_ROOM_IS_TOWN(run_state.room_counter)
+                && !run_state_is_boss_room() && !run_state_is_shop()
+                && !run_state_is_sanctuary()
+                && run_state.mission_ready == MISSION_GRAPH_READY) {
+                u8 wlocal = run_state_dungeon_local();
+                if (wlocal == run_state.mission_deep_warden_cell)
+                    run_state.dungeon_phase |= RUN_DEEP_WARDEN_BIT;
+                if (wlocal == run_state.mission_warden_cell)
+                    run_state.dungeon_puzzles |= RUN_WARDEN_BOON_BIT;
+            } else if (!raw_alive && !alive && run_state.world_mode
+                       && hostiles_prev != 0) {
+                // Require a real clear of hostiles seen this visit so a
+                // poked world_screen or a first empty frame cannot wake
+                // the gate. A missing Warden with leftover pack still
+                // trips this after the last body falls; the ensure path
+                // covers a completely empty generate.
+                waygear_clear_guard_if_field_empty();
+            }
+        }
         if (room_encounter_complete && room_combat_sealed) {
             u8 hunt_complete = room_encounter_kind == ENCOUNTER_HUNT;
             pickup_settle_pending_boon();
@@ -2238,6 +2267,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             || room_world_height > ROOM_VIEW_H_PX);
         u8 source_world_mode = run_state.world_mode;
         u8 seamless_wide = 0;
+        u8 from_boss_world = 0;
         if (player.y <= 0) {
             dir = DIR_N; tx = (u8)((player.x + 8) >> 3); ty = 0;
         } else if (player.y >= (ppos_t)(room_world_height - 16)) {
@@ -2400,7 +2430,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     } else if (run_state_was_cleared_boss()) {
                         // A defeated dungeon opens into a nonlinear overworld;
                         // locate its authored dungeon gate to begin the next.
+                        // entered_from must not keep the dungeon door: that
+                        // would place the hero on a field edge (DIR_W lands
+                        // at (224, 60) on a wide screen) instead of the
+                        // carved center apron (#236).
                         run_state_begin_world();
+                        from_boss_world = 1;
                     } else if (run_state.secret_pending == 1) {
                         // Generate the cache over the current graph cell.
                         // procgen promotes state 1 to persistent state 2.
@@ -2413,7 +2448,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                             run_state.room_counter = neighbor;
                     }
                 }
-                run_state.entered_from = dir;
+                run_state.entered_from = from_boss_world ? DIR_NONE : dir;
                 curse_advance_room();
                 if (!source_world_mode) sfx_play(SFX_DOOR);
                 if (run_state_is_boss_room()) {

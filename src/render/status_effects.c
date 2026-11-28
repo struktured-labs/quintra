@@ -1,4 +1,4 @@
-#pragma bank 16
+#pragma bank 27
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include "game/entity.h"
