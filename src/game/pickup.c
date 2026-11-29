@@ -609,6 +609,10 @@ static u8 apply_item_effects(u8 item_idx) {
     // copies keeps the ten passive families inside the 16-slot inventory so a
     // late guaranteed boss relic cannot apply its stats and then vanish
     // without being registered for its lasting mechanic.
+    if (ITEM_IS_KEY(it->id)) {
+        player.waygear_owned |= KEY_ITEM_BIT(it->id);
+        k = 0;
+    } else
     for (k = 0; k < INVENTORY_SLOTS; ++k) {
         if (player.inventory[k] == (u8)it->id) break;
     }
@@ -687,6 +691,7 @@ static u8 apply_item_effects_by_id(u16 item_id) {
 
 static u8 player_has_item(u8 item_id) {
     u8 i;
+    if (ITEM_IS_KEY(item_id)) return PLAYER_HAS_KEY(item_id) ? 1 : 0;
     for (i = 0; i < INVENTORY_SLOTS; ++i)
         if (player.inventory[i] == item_id) return 1;
     return 0;
@@ -702,6 +707,13 @@ static u8 player_has_inventory_space(void) {
 static void grant_special_item(u8 item_id) {
     u8 i;
     if (player_has_item(item_id)) return;
+    if (ITEM_IS_KEY(item_id)) {
+        // A key item is owned, not carried: no Pack slot (#302).
+        player.waygear_owned |= KEY_ITEM_BIT(item_id);
+        hud_show_item(item_id);
+        room_refresh_player_appearance(1);
+        return;
+    }
     for (i = 0; i < INVENTORY_SLOTS; ++i) {
         if (player.inventory[i] == 0xFF) {
             player.inventory[i] = item_id;
@@ -1124,9 +1136,7 @@ u8 pickup_check_player_collision(void) BANKED {
                         || ((ware == WARE_GLASS || ware == WARE_PHOENIX
                                 || ware == WARE_ECHO || ware == WARE_RICOCHET
                                 || ware == WARE_THORN || ware == WARE_DRUM
-                                || ware == WARE_FLASK || ware == WARE_BLAST
-                                || ware == WARE_BOOMERANG || ware == WARE_HOOKSHOT
-                                || ware == WARE_MORNINGSTAR || ware == WARE_BOMBS)
+                                || ware == WARE_FLASK || ware == WARE_BLAST)
                             && !player_has_inventory_space())) {
                         if (refuse_cue(i)) {
                             if (ware == WARE_HEART) {

@@ -128,6 +128,16 @@ u8 sram_load_run(void) BANKED {
         player.will_level = WILL_LEVEL_CAP;
     if (player.will_level >= WILL_LEVEL_CAP) player.will_charge = WILL_MAX;
     else if (player.will_charge >= WILL_NEXT_MAX) player.will_charge = 0;
+    // Key items left the Pack (#302). An older suspend still has the B
+    // tools in slots: lift them out so they are owned and the slots free.
+    {
+        u8 k;
+        for (k = 0; k < INVENTORY_SLOTS; ++k) {
+            if (!ITEM_IS_KEY(player.inventory[k])) continue;
+            player.waygear_owned |= KEY_ITEM_BIT(player.inventory[k]);
+            player.inventory[k] = 0xFF;
+        }
+    }
     projectile_sync_player_relics();
     return 1;
 }

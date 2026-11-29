@@ -34,6 +34,10 @@ static u8 ware_owned(u8 ware) {
         : ware == WARE_BOMBS ? ITEM_ID_BOMBS : 0xFF;
     u8 i;
     if (item == 0xFF) return 0;
+    // Key items are owned bits, not Pack slots (#302). Every id from the
+    // Boomerang up is one; the shift lands its bit (0x10 << (id - 45)) on 1.
+    if (item >= KEY_ITEM_FIRST)
+        return (u8)(player.waygear_owned >> (u8)(item - (KEY_ITEM_FIRST - 4u))) & 1u;
     for (i = 0; i < INVENTORY_SLOTS; ++i)
         if (player.inventory[i] == item) return 1;
     return 0;

@@ -169,6 +169,7 @@ void hud_show_curse(u8 kind) BANKED {
 
 static u8 carries(u8 id) {
     u8 i;
+    if (ITEM_IS_KEY(id)) return PLAYER_HAS_KEY(id) ? 1 : 0;
     for (i = 0; i < INVENTORY_SLOTS; ++i)
         if (player.inventory[i] == id) return 1;
     return 0;

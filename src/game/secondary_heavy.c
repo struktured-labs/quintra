@@ -194,9 +194,8 @@ u8 secondary_heavy_fire(u8 dir,u8 moving) BANKED {
     u8 tier;
     entity_t *e;
     if (player.active_charge || (bomb && !POWERUP_FREE_MP() && player.mp < BOMB_MP_COST)) return 0;
-    for (i=0;i<INVENTORY_SLOTS;++i)
-        if (player.inventory[i]==player.active_item) break;
-    if (i==INVENTORY_SLOTS) return 0;
+    if (!ITEM_IS_KEY(player.active_item)
+        || !PLAYER_HAS_KEY(player.active_item)) return 0;
     for (i=0;i<MAX_ENTITIES;++i)
         if (entities[i].type==ENT_PROJECTILE && (entities[i].flags&EF_ACTIVE)
             && (entities[i].ai_data[6]==PROJ_AUX_MORNINGSTAR

@@ -456,7 +456,8 @@ static u8 refuse(u8 code) {
             || (run_state.rift_caves & RIFT_CAVE_ARMED)) ? 2 : 0;
     if (code < SM_BOMB_BAG)
         return VEIL_HAS(code - SM_CHARM) ? 3 : 0;
-    if (code == SM_BOMB_BAG && inventory_count(ITEM_ID_BOMBS)) return 3;
+    if (code == SM_BOMB_BAG)
+        return PLAYER_HAS_KEY(ITEM_ID_BOMBS) ? 3 : 0;   // key item: no slot
     if (code == SM_REARM_WELL) return RUN_RIFTWELL_USED() ? 0 : 3;
     return inventory_count(0xFF) ? 0 : 4;
 }
@@ -504,7 +505,8 @@ static void deliver(u8 code) {
         return;
     }
     if (code == SM_BOMB_BAG) {
-        inventory_add(ITEM_ID_BOMBS);
+        player.waygear_owned |= KEY_ITEM_BIT(ITEM_ID_BOMBS);
+        hud_show_item(ITEM_ID_BOMBS);
         projectile_sync_player_relics();
         hud_show_secondary(1);
     } else if (code == SM_RIFT_BOMB) inventory_add(ITEM_ID_RIFT_BOMB);
@@ -1037,7 +1039,7 @@ void secret_cave_build_room(void) BANKED {
                 shelf(112, 56, (u8)(SM_CHARM + VEIL_WAYFARER_BELL + r),
                     charm_price[VEIL_WAYFARER_BELL + r]);
         } else if (kind == SECRET_KIND_BLAST) {
-            if (inventory_count(ITEM_ID_BOMBS)) shelf(112, 56, SM_RIFT_BOMB, 20);
+            if (PLAYER_HAS_KEY(ITEM_ID_BOMBS)) shelf(112, 56, SM_RIFT_BOMB, 20);
             else shelf(112, 56, SM_BOMB_BAG, 30);
         } else {
             if (!inventory_count(ITEM_ID_ECHO_CHIME))
