@@ -303,6 +303,7 @@ u8 wolfkin_sword_fire(u8 dir, u8 slash, u8 damage) BANKED {
         if (free < n) return 0xFF;
     }
     sword_hit_n = 0;
+    sword_vane_n = 0;
     first = 0xFF;
     for (i = 0; i < n; ++i) {
         shot = spawn_seg(dir, slash, i, damage, life);

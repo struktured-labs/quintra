@@ -43,5 +43,7 @@ u8   wolfkin_sword_live(const entity_t *e) BANKED;
 u8   wolfkin_beam_spawn(i16 x, i16 y, u8 dir, u8 dmg, u8 ttl, u8 aux) BANKED;
 
 void sword_touch_tiles(entity_t *e, u8 dir) BANKED;
+// Vanes this swing has already turned; cleared when a swing starts.
+extern u8 sword_vane_n;
 
 #endif

@@ -12,6 +12,26 @@
 /* The blade is parented, so projectile_update_one skips traveling wall
  * despawn. Still interact with tiles the hitbox overlaps: a swing that
  * visually covers a crystal, pot, or Helio Vane must affect it. */
+
+/* One swing turns a Helio Vane once. The blade overlaps a vane for many
+ * frames (spin 21, stab 10) and the vane's own debounce is 8, so without
+ * this a single swing flipped it two or three times. wolfkin_sword_fire
+ * clears the list; every vane in reach still turns, each exactly once. */
+#define SWING_VANES 4
+u8 sword_vane_n;
+static u8 sword_vane_x[SWING_VANES], sword_vane_y[SWING_VANES];
+
+static void strike_vane_once(u8 tx, u8 ty) {
+    u8 i;
+    for (i = 0; i < sword_vane_n; ++i)
+        if (sword_vane_x[i] == tx && sword_vane_y[i] == ty) return;
+    if (sword_vane_n >= SWING_VANES) return;
+    if (!sun_lattice_strike(tx, ty)) return;
+    sword_vane_x[sword_vane_n] = tx;
+    sword_vane_y[sword_vane_n] = ty;
+    sword_vane_n++;
+}
+
 void sword_touch_tiles(entity_t *e, u8 dir) BANKED {
     i16 px = (i16)e->x, py = (i16)e->y;
     u8 w = (u8)(e->hitbox >> 4);
@@ -37,7 +57,7 @@ void sword_touch_tiles(entity_t *e, u8 dir) BANKED {
         if (t == BGT_CRYSTAL) room_break_crystal(tx, ty);
         else if (t == BGT_POT) room_break_pot(tx, ty);
         else if (t == BGT_PILLAR && room_puzzle_kind == PUZZLE_SUN_LATTICE)
-            sun_lattice_strike(tx, ty);
+            strike_vane_once(tx, ty);
     }
 }
 
