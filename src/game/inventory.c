@@ -138,7 +138,7 @@ static void inventory_help_enter(void) {
 
     gotoxy(1, 14); text_write("WEAPONS: ORB + A");
     gotoxy(1, 15); text_write(vignette_cutscenes_off()
-        ? "L R CUTSCENES OFF" : "L R CUTSCENES ONCE");
+        ? "A  CUTSCENES OFF" : "A  CUTSCENES ONCE");
     gotoxy(1, 16); text_write("SEL PACK B RETURN");
 
     palette_bg_fill_attrs(0);
@@ -280,7 +280,10 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
                 inventory_enter();
                 return SCREEN_SELF;
             }
-            if (pressed & (J_LEFT | J_RIGHT)) {
+            // A only. This used to be LEFT/RIGHT, which a stray d-pad press
+            // while paging the Pack flipped for good: the setting is in the
+            // lifetime save, so stage vignettes then never played again (#303).
+            if (pressed & J_A) {
                 vignette_toggle_cutscenes();
                 sfx_play(SFX_TICK);
                 inventory_help_enter();
