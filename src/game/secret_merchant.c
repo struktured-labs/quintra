@@ -705,7 +705,7 @@ static void crimson(void) {
     u8 want = VEIL_HAS(VEIL_CRIMSON_PACT)
         && (u8)(player.hp << 1) <= player.hp_max && player.hp;
     if (want && !(run_state.veil_charms & VEIL_CRIMSON_APPLIED)) {
-        if (player.atk >= 15) return;
+        if (player.atk >= PLAYER_ATK_MAX) return;
         player.atk++;
         run_state.veil_charms |= VEIL_CRIMSON_APPLIED;
         fx_spawn(SPR_FX_IMPACT, 0x04, (i16)player.x, (i16)player.y - 4, 16);

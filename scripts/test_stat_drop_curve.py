@@ -3,8 +3,9 @@
 
 Asserts pickup_map_stat_relic identity at full weights, the high-taper
 Swift/LCK rules, class and boon tables, and that a thorough Normal
-explorer run no longer near-maxes by stage 2 while still reaching
-near-max around stage 6-7. Does not need a ROM.
+explorer run no longer near-maxes by stage 2, that no stat is maxed by
+stage 3, and that the median run has not capped before stage 6 (#275).
+Does not need a ROM.
 """
 from __future__ import annotations
 
@@ -13,7 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sim_stat_drop_curve import (
-    ATK_CAP, BASE_ATK, BASE_SPD, BOON_POOL, NAMES, POOLS, SPD_CAP,
+    ATK_CAP, BASE_ATK, BASE_SPD, BOON_POOL, DEF_CAP, LCK_CAP, NAMES, POOLS,
+    SPD_CAP,
     boon_relic, map_stat_relic, relic_deltas, relic_weights, simulate_run,
     SPEED, POWER, SWIFT, LUCKY, HUNTER, BLOOD,
 )
@@ -105,20 +107,62 @@ def test_explorer_curve():
         assert m2s >= BASE_SPD[cid], (name, "s2 spd stingy", m2s)
         assert r2 <= 0.10, (name, "near-max ATK by stage 2", r2, m2a)
         assert m2a <= ATK_CAP - 3, (name, "s2 atk too high", m2a)
-        # By stage 6-7 a thorough explorer is near the cap on ATK
-        # (Vespine, the fastest starter, may already be there; Picsean is
-        # the slowest and only has to be clearly on the way).
-        if cid == 4:
-            assert m6a >= 13.0 and r6 >= 0.70, (name, m6a, r6)
-        elif cid == 3:
-            assert m6a >= 11.0 and r6 >= 0.35, (name, m6a, r6)
+        # ATK still grows through the middle of the run (#275 raised the cap
+        # to 20): by stage 6 a thorough explorer has gained well over half of
+        # what there is to gain, but the median run is not near the cap yet.
+        if cid == 3:
+            assert m6a >= 11.0, (name, m6a)
         else:
-            assert m6a >= 12.0 and r6 >= 0.50, (name, m6a, r6)
+            assert m6a >= 12.0, (name, m6a)
+        assert r6 <= 0.50, (name, "median run near the ATK cap by stage 6", r6)
         # SPD must not be capped by stage 2 for anyone.
         assert sum(1 for v in s2_spd if v >= SPD_CAP - 2) / n <= 0.15, (
             name, "near-max SPD by stage 2", m2s)
         print(f"  {name:<10} S2 {m2a:.1f}/{m2s:.1f} (near ATK {100*r2:.0f}%)  "
               f"S6 {m6a:.1f}/{m6s:.1f} (near ATK {100*r6:.0f}%)")
+
+
+def test_no_cap_by_stage_three():
+    """Carmelo's rule (#275): no stat is maxed by stage 3 of 9, and the
+    median run has not capped ATK or LCK before stage 6. DEF's cap is still
+    10 here; it is only required not to be capped by stage 3 in the median
+    run until the hybrid DEF formula raises it."""
+    n = 300
+    for cid, name in enumerate(NAMES):
+        runs = [simulate_run(cid, seed=12000 + i * 13 + cid) for i in range(n)]
+        s3 = [r[3] for r in runs]
+        s6 = [r[6] for r in runs]
+        atk3 = sum(1 for s in s3 if s.atk >= ATK_CAP) / n
+        lck3 = sum(1 for s in s3 if s.lck >= LCK_CAP) / n
+        def3 = sum(1 for s in s3 if s.defense >= DEF_CAP) / n
+        spd3 = sum(1 for s in s3 if s.spd >= SPD_CAP) / n
+        atk6 = sum(1 for s in s6 if s.atk >= ATK_CAP) / n
+        lck6 = sum(1 for s in s6 if s.lck >= LCK_CAP) / n
+        assert atk3 <= 0.02 and lck3 <= 0.02 and spd3 <= 0.02, (
+            name, "a stat is maxed by stage 3", atk3, lck3, spd3)
+        assert def3 <= 0.50, (name, "median run caps DEF by stage 3", def3)
+        assert atk6 <= 0.50 and lck6 <= 0.55, (
+            name, "median run capped before stage 6", atk6, lck6)
+        print(f"  {name:<10} at cap  S3 ATK {100*atk3:.0f}% DEF {100*def3:.0f}% "
+              f"LCK {100*lck3:.0f}%   S6 ATK {100*atk6:.0f}% LCK {100*lck6:.0f}%")
+
+
+def test_new_tapers():
+    # LCK has a middle step now, and DEF tapers on what was earned.
+    w = relic_weights(atk=4, spd=6, lck=3, base_atk=4, base_spd=6)
+    assert w[LUCKY - 10] == 2 and w[HUNTER - 10] == 2
+    w = relic_weights(atk=4, spd=6, lck=0, base_atk=4, base_spd=6, def_raised=2)
+    assert w[13 - 10] == 2 and w[16 - 10] == 2, w        # Tough Skin, Ward Charm
+    w = relic_weights(atk=4, spd=6, lck=0, base_atk=4, base_spd=6, def_raised=4)
+    assert w[13 - 10] == 1 and w[16 - 10] == 1, w
+    # Ward Charm follows whichever of its two lines is further along.
+    w = relic_weights(atk=4, spd=6, lck=6, base_atk=4, base_spd=6, def_raised=0)
+    assert w[16 - 10] == 1 and w[13 - 10] == 4
+    # Boons for a deep line become sustain.
+    assert boon_relic(1) == 13 and boon_relic(1, def_raised=4) == 10
+    assert boon_relic(2) == 14 and boon_relic(2, lck=6) == 15
+    assert boon_relic(4) == 16 and boon_relic(4, def_raised=4) == 15
+    assert boon_relic(4, lck=6) == 15 and boon_relic(0, 9, 9) == 10
 
 
 def main():
@@ -127,6 +171,8 @@ def main():
     test_high_taper_rules()
     test_tables()
     test_explorer_curve()
+    test_new_tapers()
+    test_no_cap_by_stage_three()
     print("[stat-drop-curve] PASS identity, tapers, tables, explorer curve")
 
 

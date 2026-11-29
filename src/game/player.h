@@ -24,6 +24,12 @@
 // collision-checked pixel at a time, so a higher cap cannot tunnel walls.
 // Every run-earned SPD source clamps here.
 #define PLAYER_SPD_MAX  12
+// Stat caps (#275). ATK and LCK run to 20 so they keep growing through the
+// late stages. DEF stays at 10 while a hit still takes "incoming - DEF":
+// at 20 every hit would be the minimum. It rises with the hybrid formula.
+#define PLAYER_ATK_MAX  20
+#define PLAYER_DEF_MAX  10
+#define PLAYER_LCK_MAX  20
 // The slowest starting SPD. Will charge and signature-cooldown bonuses are
 // measured from here, so lowering the starters did not slow Will.
 #define PLAYER_SPD_WILL_BASE 4

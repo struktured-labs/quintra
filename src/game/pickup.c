@@ -576,10 +576,10 @@ static u8 item_would_change_stats(u8 item_idx) {
         if (ef->kind != EFFECT_STAT_BOOST) continue;
         if ((ef->d0 == STAT_HP && player.hp_max < HP_CAP)
             || (ef->d0 == STAT_MP && player.mp_max < 20)
-            || (ef->d0 == STAT_ATK && player.atk < 15)
-            || (ef->d0 == STAT_DEF && player.def < 10)
+            || (ef->d0 == STAT_ATK && player.atk < PLAYER_ATK_MAX)
+            || (ef->d0 == STAT_DEF && player.def < PLAYER_DEF_MAX)
             || (ef->d0 == STAT_SPD && player.spd < PLAYER_SPD_MAX)
-            || (ef->d0 == STAT_LCK && player.lck < 10)) return 1;
+            || (ef->d0 == STAT_LCK && player.lck < PLAYER_LCK_MAX)) return 1;
     }
     return 0;
 }
@@ -647,12 +647,12 @@ static u8 apply_item_effects(u8 item_idx) {
                 break;
             case STAT_ATK:
                 before = player.atk;
-                player.atk = add_capped(player.atk, ef->d1, 15);
+                player.atk = add_capped(player.atk, ef->d1, PLAYER_ATK_MAX);
                 hud_show_stat_gain(STAT_ATK, (u8)(player.atk - before));
                 break;
             case STAT_DEF:
                 before = player.def;
-                player.def = add_capped(player.def, ef->d1, 10);
+                player.def = add_capped(player.def, ef->d1, PLAYER_DEF_MAX);
                 hud_show_stat_gain(STAT_DEF, (u8)(player.def - before));
                 break;
             case STAT_SPD:
@@ -662,7 +662,7 @@ static u8 apply_item_effects(u8 item_idx) {
                 break;
             case STAT_LCK:
                 before = player.lck;
-                player.lck = add_capped(player.lck, ef->d1, 10);
+                player.lck = add_capped(player.lck, ef->d1, PLAYER_LCK_MAX);
                 hud_show_stat_gain(STAT_LCK, (u8)(player.lck - before));
                 break;
         }
@@ -745,10 +745,10 @@ static u8 item_first_capped_stat(u8 item_idx) {
         if (ef->kind != EFFECT_STAT_BOOST) continue;
         if ((ef->d0 == STAT_HP && player.hp_max >= HP_CAP)
             || (ef->d0 == STAT_MP && player.mp_max >= 20)
-            || (ef->d0 == STAT_ATK && player.atk >= 15)
-            || (ef->d0 == STAT_DEF && player.def >= 10)
+            || (ef->d0 == STAT_ATK && player.atk >= PLAYER_ATK_MAX)
+            || (ef->d0 == STAT_DEF && player.def >= PLAYER_DEF_MAX)
             || (ef->d0 == STAT_SPD && player.spd >= PLAYER_SPD_MAX)
-            || (ef->d0 == STAT_LCK && player.lck >= 10)) return ef->d0;
+            || (ef->d0 == STAT_LCK && player.lck >= PLAYER_LCK_MAX)) return ef->d0;
     }
     return 0xFF;
 }
@@ -797,7 +797,7 @@ static u8 refuse_capped_item(u8 i, u8 item_idx) {
 // Glass Fang's pact, taken up (+2 ATK, +1 SPD, -2 max HP) or laid down.
 void pickup_glass_fang_pact(u8 on) BANKED {
     if (on) {
-        player.atk = add_capped(player.atk, 2, 15);
+        player.atk = add_capped(player.atk, 2, PLAYER_ATK_MAX);
         player.spd = add_capped(player.spd, 1, PLAYER_SPD_MAX);
         player.hp_max = (u8)(player.hp_max - 2);
     } else {
@@ -1000,7 +1000,7 @@ u8 pickup_check_player_collision(void) BANKED {
                     u8 fate = (u8)rng_range(8);
                     if (fate == 0) {
                         u8 before = player.atk;
-                        player.atk = add_capped(player.atk, 1, 15);
+                        player.atk = add_capped(player.atk, 1, PLAYER_ATK_MAX);
                         if (player.atk != before)
                             hud_show_stat_gain(STAT_ATK, 1);
                         else {
@@ -1024,7 +1024,7 @@ u8 pickup_check_player_collision(void) BANKED {
                         if (player.curse_flags) curse_cleanse();
                         else {
                             u8 before = player.lck;
-                            player.lck = add_capped(player.lck, 1, 10);
+                            player.lck = add_capped(player.lck, 1, PLAYER_LCK_MAX);
                             hud_show_stat_gain(STAT_LCK,
                                 (u8)(player.lck - before));
                             sfx_play_reward(SFX_REWARD_RELIC);
@@ -1147,9 +1147,9 @@ u8 pickup_check_player_collision(void) BANKED {
                                 || STATUS_PLAYER_HEALING_BLOCKED()))
                         || item_stat_blocked
                         || (ware == WARE_BIG && player.hp_max >= HP_CAP)
-                        || (ware == WARE_FORGE && player.atk >= 15)
+                        || (ware == WARE_FORGE && player.atk >= PLAYER_ATK_MAX)
                         || (ware == WARE_RUNE && player.mp_max >= 20)
-                        || (ware == WARE_VAMP && player.atk >= 15
+                        || (ware == WARE_VAMP && player.atk >= PLAYER_ATK_MAX
                             && player.hp_max >= HP_CAP)
                         || (ware == WARE_VAMP
                             && !player_has_item(ITEM_ID_BLOOD_SIGIL)
@@ -1258,7 +1258,7 @@ u8 pickup_check_player_collision(void) BANKED {
                             {
                                 u8 old_atk = player.atk;
                                 u8 old_spd = player.spd;
-                                player.atk = add_capped(player.atk, 2, 15);
+                                player.atk = add_capped(player.atk, 2, PLAYER_ATK_MAX);
                                 player.spd = add_capped(player.spd, 1, PLAYER_SPD_MAX);
                                 hud_show_stat_gain(STAT_ATK,
                                     (u8)(player.atk - old_atk));

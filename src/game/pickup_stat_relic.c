@@ -20,12 +20,25 @@
 #define ATK_HIGH 5
 #define SPD_EARNED_MID 1
 #define SPD_ABS_HIGH 8
+#define LCK_MID 3
 #define LCK_HIGH 6
+// DEF follows the same shape as ATK, on DEF earned above the starting line
+// (#275): #142 tapered ATK, SPD and LCK but left Tough Skin and Ward Charm
+// at full weight, so DEF reached its cap by stage 3.
+#define DEF_MID 2
+#define DEF_HIGH 4
 
 // Iron Heart, Tough Skin, Lucky Coin, Mana Gem, Ward Charm. No stacking
 // ATK/SPD, and Hunter's Eye stays off this list so LCK cannot cap mid-run
 // from boons alone.
 static const u8 boon_pool[5] = { 10, 13, 14, 15, 16 };
+
+static u8 def_raised(void) {
+    u8 id = player.class_id < 5 ? player.class_id : 0;
+    u8 base = classes[id].base_stats.def;
+    if (RUN_IS_EASY()) base = (u8)(base + EASY_DEF_BONUS);
+    return (player.def > base) ? (u8)(player.def - base) : 0;
+}
 
 static void stat_raised(u8 *atk_r, u8 *spd_r) {
     u8 id = player.class_id < 5 ? player.class_id : 0;
@@ -40,19 +53,24 @@ static void stat_raised(u8 *atk_r, u8 *spd_r) {
 
 u8 pickup_map_stat_relic(u8 r) BANKED {
     u8 w[10];
-    u8 i, atk_r, spd_r, atk_w, spd_w, lck_w;
+    u8 i, atk_r, spd_r, def_r, atk_w, spd_w, lck_w, def_w;
     u16 total, slot, acc;
 
     stat_raised(&atk_r, &spd_r);
     atk_w = (atk_r >= ATK_HIGH) ? W_HIGH : (atk_r >= ATK_MID) ? W_MID : W_FULL;
     spd_w = (player.spd >= SPD_ABS_HIGH) ? W_HIGH
         : (spd_r >= SPD_EARNED_MID) ? W_MID : W_FULL;
-    lck_w = (player.lck >= LCK_HIGH) ? W_HIGH : W_FULL;
+    lck_w = (player.lck >= LCK_HIGH) ? W_HIGH
+        : (player.lck >= LCK_MID) ? W_MID : W_FULL;
+    def_r = def_raised();
+    def_w = (def_r >= DEF_HIGH) ? W_HIGH : (def_r >= DEF_MID) ? W_MID : W_FULL;
 
     for (i = 0; i < 10; ++i) w[i] = W_FULL;
     w[1] = spd_w;              /* Speed Ring */
     w[2] = atk_w;              /* Power Stone */
+    w[3] = def_w;              /* Tough Skin */
     w[4] = lck_w;              /* Lucky Coin */
+    w[6] = (def_w < lck_w) ? def_w : lck_w;   /* Ward Charm: DEF and LCK */
     w[8] = lck_w;              /* Hunter's Eye */
     w[9] = atk_w;              /* Blood Sigil */
     /* Swift Fang grants ATK and SPD; drop it entirely once either line is
@@ -80,6 +98,15 @@ u8 pickup_roll_stat_relic(void) BANKED {
 }
 
 u8 pickup_boon_relic(u8 roll) BANKED {
+    u8 id;
+    u8 def_deep = (def_raised() >= DEF_HIGH);
+    u8 lck_deep = (player.lck >= LCK_HIGH);
     while (roll >= 5) roll = (u8)(roll - 5);
-    return boon_pool[roll];
+    id = boon_pool[roll];
+    // A boon for a line already deep in its taper becomes sustain (#275):
+    // Tough Skin -> Iron Heart, Lucky Coin and Ward Charm -> Mana Gem.
+    if (id == 13 && def_deep) return 10;
+    if (id == 14 && lck_deep) return 15;
+    if (id == 16 && (def_deep || lck_deep)) return 15;
+    return id;
 }
