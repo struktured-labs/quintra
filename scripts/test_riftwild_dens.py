@@ -471,7 +471,15 @@ def chime(frames):
     press_until(pb, "start", 9)
     tick(pb, 20)
     pb.button("right"); tick(pb, 20)
-    press_until(pb, "a", 5)
+    # A tap uses the selected tool on release; holding A drops it (#300).
+    pb.button_press("a")
+    tick(pb, 4)
+    pb.button_release("a")
+    for _ in range(120):
+        pb.tick()
+        if pb.memory[SCREEN] == 5:
+            break
+    assert pb.memory[SCREEN] == 5, "a tap of A did not use the tool"
     tick(pb, 30)
     assert pb.memory[RS + RS_SHADOW] & 0x20 and not pb.memory[RS + RS_XXHI] & 0x20, \
         "Echo Chime did not record the hint state"

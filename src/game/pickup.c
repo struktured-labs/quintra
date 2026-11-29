@@ -794,6 +794,20 @@ static u8 refuse_capped_item(u8 i, u8 item_idx) {
 }
 
 
+// Glass Fang's pact, taken up (+2 ATK, +1 SPD, -2 max HP) or laid down.
+void pickup_glass_fang_pact(u8 on) BANKED {
+    if (on) {
+        player.atk = add_capped(player.atk, 2, 15);
+        player.spd = add_capped(player.spd, 1, PLAYER_SPD_MAX);
+        player.hp_max = (u8)(player.hp_max - 2);
+    } else {
+        player.atk = (player.atk > 3) ? (u8)(player.atk - 2) : 1;
+        if (player.spd > 1) player.spd--;
+        player.hp_max = add_capped(player.hp_max, 2, HP_CAP);
+    }
+    if (player.hp > player.hp_max) player.hp = player.hp_max;
+}
+
 u8 pickup_check_player_collision(void) BANKED {
     u8 i;
     u8 any = 0;
@@ -954,11 +968,28 @@ u8 pickup_check_player_collision(void) BANKED {
                 case PICKUP_ROULETTE:
                     if (powerup_try_collect(i)) { any = 1; continue; }
                     break;
+                case PICKUP_DROPPED:
+                    if (!player_has_inventory_space()) {
+                        refuse_no_room(i);
+                        any = 1;
+                        continue;
+                    }
+                    if (entities[i].ai_data[1] == ITEM_ID_GLASS_FANG) {
+                        if (player.hp_max <= 2) {
+                            if (refuse_cue(i)) hud_show_word(NW_LOWHP);
+                            any = 1;
+                            continue;
+                        }
+                        pickup_glass_fang_pact(1);
+                    }
+                    grant_special_item(entities[i].ai_data[1]);
+                    sfx_play_reward(SFX_REWARD_RELIC);
+                    break;
                 case PICKUP_ANTIDOTE:
                     // A full pouch leaves the vial on the floor (it never
                     // expires) rather than silently eating it.
                     if (!antidote_collect(0)) {
-                        refuse_no_room(i);
+                        if (refuse_cue(i)) hud_show_word(NW_POUCH);
                         any = 1;
                         continue;
                     }
@@ -1359,4 +1390,15 @@ u8 pickup_check_player_collision(void) BANKED {
         }
     }
     return any;
+}
+
+// Give a Pack item (back) by id: used when a dropped item cannot be placed.
+// Lives here because the grant paths are this file's statics (#300).
+void pickup_regrant(u8 id) BANKED {
+    u8 k;
+    for (k = 0; k < N_ITEMS; ++k)
+        if ((u8)items[k].id == id) { apply_item_effects(k); return; }
+    if (id == ITEM_ID_ANTIDOTE) { antidote_grant(); return; }
+    if (id == ITEM_ID_GLASS_FANG) pickup_glass_fang_pact(1);
+    grant_special_item(id);
 }

@@ -36,6 +36,10 @@
 #define PICKUP_ANTIDOTE        26 // carried Pack tool that cures Poison (enemy drop)
 #define PICKUP_POWERUP         27 // temporary power-up Capsule; ai_data[1]=POWERUP_*
 #define PICKUP_ROULETTE        28 // cycling boon capsule; face in ai_data[1]/[2]
+#define PICKUP_DROPPED         29 // relic with no items[] entry, dropped from the Pack; ai_data[1]=item id
+// A dropped item is placed one tile ahead of the hero, clear of the body, so
+// it is not taken straight back. (A per-frame "step off first" guard was
+// tried and dropped: its cost in the pickup hot path shifted frame timing.)
 
 // Room-owned secret-vault countdown. Marked loot bypasses its old individual
 // u8 lifespan and is retired together by the visible twelve-second clock.
@@ -159,6 +163,13 @@ u8   pickup_spawn_shop_tag(fix8_t x, fix8_t y) BANKED;
 void pickup_roll_drop(fix8_t x, fix8_t y) BANKED;
 // Keep a live pickup for the rest of this room visit. 0xFF is a no-op.
 void pickup_mark_persistent(u8 idx) BANKED;
+// Pack drop (#300). pickup_pack_drop takes one copy of `id` out of the Pack,
+// removes what it granted, and queues it; the room places queued drops in
+// front of the hero when the Pack closes. Returns 0 if nothing was dropped.
+u8   pickup_pack_drop(u8 id) BANKED;
+void pickup_drop_apply_pending(void) BANKED;
+void pickup_regrant(u8 id) BANKED;
+void pickup_glass_fang_pact(u8 on) BANKED;
 
 // Per-frame update (dispatch in entity_update_all)
 void pickup_update(entity_t *e, u8 idx) BANKED;
