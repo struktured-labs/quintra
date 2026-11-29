@@ -470,8 +470,7 @@ def sword_art():
     src = (Path(__file__).resolve().parent.parent
            / "src/game/wolfkin_sword_art.c").read_text()
     body = src.split("wolfkin_sword_tiles[256] = {", 1)[1].split("};", 1)[0]
-    vals = [int(v, 16) for v in body.replace("
-", " ").split(",") if v.strip()]
+    vals = [int(v, 16) for v in body.replace("\n", " ").split(",") if v.strip()]
     assert len(vals) == 256, len(vals)
     return bytes(vals)
 
@@ -499,7 +498,8 @@ def test_spin_hits_all_eight_sides_once():
         spots = pin_spots(pb, foes + [far])
         pb.memory[PLAYER + 22] = 0
         pb.button_press("a")
-        tick_pinned(pb, 1, foes, spots)
+        # PyBoy applies the press on the next tick; try_fire runs on the one after.
+        tick_pinned(pb, 2, foes, spots)
         pb.button_release("a")
         tick_pinned(pb, 1, foes, spots)
         cd = pb.memory[PLAYER + 22]
