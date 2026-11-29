@@ -259,6 +259,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_will_max_v2.py
 
+      - name: PyBoy status glyphs come from VRAM bank 1
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_status_glyph_bank.py
+
       - name: PyBoy Sauran Aftershock
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_sauran_aftershock.py
 
