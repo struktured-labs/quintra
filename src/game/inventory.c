@@ -193,7 +193,11 @@ void inventory_enter(void) {
     }
     else { gotoxy(12, 1); text_write(RUN_IS_EASY() ? "EASY" : "NORMAL"); }
     {
-        u8 s = (u8)(run_state.bosses_beaten % 9);
+        // bosses_beaten rises on the killing blow, but the cleared arena
+        // still belongs to that Colossus until its exit is crossed (same
+        // rule as room_stage()). Display only; progression is untouched.
+        u8 n = run_state.bosses_beaten;
+        if (!run_state.world_mode && run_state_was_cleared_boss()) n--;
         gotoxy(4, 2);
         if (run_state.world_mode) {
             text_write("RIFTWILD");
@@ -201,9 +205,9 @@ void inventory_enter(void) {
             text_write("VILLAGE");
         } else {
             text_write("STAGE ");
-            text_u16((u16)(run_state.bosses_beaten + 1));
+            text_u16((u16)(n + 1));
         }
-        gotoxy(1, 3); write_field(stage_names[s], 17);
+        gotoxy(1, 3); write_field(stage_names[(u8)(n % 9)], 17);
     }
     dungeon_law_draw_pack();
 
