@@ -1252,10 +1252,13 @@ void new_monsters_draw(void) BANKED {
         && !death_timer) {
         u8 sx = (u8)((u8)player.x - room_camera_x + 8);
         u8 sy = (u8)((u8)player.y - room_camera_y + 8);
-        /* Status glyph 13 at tile 237 is a star-burst; flip for a swirl. */
+        /* Status glyph 13 at tile 237 is a star-burst; flip for a swirl.
+         * The status glyphs live in VRAM bank 1 (status_effects_load), so
+         * the prop needs the bank bit: without it this drew whatever art
+         * sits at bank-0 tile 237. */
         move_sprite(38, sx, sy);
         set_sprite_tile(38, 237);
-        set_sprite_prop(38, (u8)(((sys_time >> 3) & 1) ? S_FLIPX : 0) | 6);
+        set_sprite_prop(38, (u8)(((sys_time >> 3) & 1) ? S_FLIPX : 0) | 0x0E);
         confusion_swirl_live = 1;
     } else {
         move_sprite(38, 0, 0);

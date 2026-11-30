@@ -653,8 +653,10 @@ void powerup_confusion_stars(void) BANKED {
     cy = (i16)player.y - 6;
     ph = (u8)((star_clock >> 3) & 3);
     // Orbit 8 px, 32-frame period, alternating palettes 6 and 5.
-    if (ph == 0) fx_spawn(SPR_STATUS_STAR, 6, cx + 8, cy, 8);
-    else if (ph == 2) fx_spawn(SPR_STATUS_STAR, 5, cx - 8, cy, 8);
+    // Palette | 8: the status glyphs are VRAM bank 1 tiles, like every
+    // status_effect() spawn. Without the bit these drew bank-0 tile 229.
+    if (ph == 0) fx_spawn(SPR_STATUS_STAR, 6 | 8, cx + 8, cy, 8);
+    else if (ph == 2) fx_spawn(SPR_STATUS_STAR, 5 | 8, cx - 8, cy, 8);
 }
 
 static u8 shrine_reserved_cell(u8 cell) {
