@@ -18,9 +18,10 @@ import sys
 from pathlib import Path
 
 import gen_map_hero_icons as icons
+import quintra_map_view
 from quintra_topology import STAGE_START, dungeon_size, mission_graph
 from test_compass_map import (
-    BGT_MAP_BIG_GOAL, BGT_MAP_BIG_HERE, GX, GY, addr, close_compass,
+    BGT_MAP_BIG_GOAL, BGT_MAP_BIG_HERE, addr, close_compass,
     map_tile, node_tile, open_compass,
 )
 from test_convergence_transform import boot
@@ -55,8 +56,9 @@ def attr(pb, x, y):
 
 
 def node_attr(pb, cell):
-    return {attr(pb, GX[cell] + dx, GY[cell] + dy)
-            for dx in (0, 1) for dy in (0, 1)}
+    # The view follows the hero (#328); the hero's own cell is always shown.
+    x, y = quintra_map_view.node_xy(pb, cell)
+    return {attr(pb, x + dx, y + dy) for dx in (0, 1) for dy in (0, 1)}
 
 
 def hero_contract(class_id, shots):
@@ -113,12 +115,13 @@ def slideshow_contract(shots):
         f"hero on the GOAL room should arm one slideshow cell, got "
         f"{pb.memory[SLIDE_N]}")
     want = {BGT_MAP_BIG_HERE: {7}, BGT_MAP_BIG_GOAL: {2}}
+    goal_x, goal_y = quintra_map_view.node_xy(pb, goal)
     runs, last, length, torn = [], None, 0, 0
     for frame in range(200):
         # A turn is drawn at the top of VBlank, which is exactly where the
         # emulator hands back control, so the frame of a turn can be sampled
         # half written. It is never displayed that way. Skip that one frame.
-        tile = pb.memory[0, 0x9800 + GY[goal] * 32 + GX[goal]]
+        tile = pb.memory[0, 0x9800 + goal_y * 32 + goal_x]
         if tile not in want or node_attr(pb, goal) != want[tile]:
             torn += 1
             pb.tick()

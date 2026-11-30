@@ -2,6 +2,7 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include "core/types.h"
+#include "game/map_frame.h"
 #include "game/map_marks.h"
 #include "game/map_slides.h"
 #include "game/run_state.h"
@@ -45,21 +46,30 @@ static void put_shop_key(u8 x, u8 y) {
 
 // After the tutorial dungeon, local rooms 2 and 8 own a reversible rift
 // well. Explicit stage starts make those the same Compass cells in every
-// dungeon: nodes at (7,2) and (10,5). Each known end wears a violet diamond
+// dungeon: nodes at (7,2) and (10,5) before the view shift (map_frame.h).
+// Each known end wears a violet diamond
 // in the corner of its own node that faces the other end. Once both are
 // known, a third diamond in the gap between them completes a diagonal that
 // touches both rooms. A lone diamond floating in that gap read as an
 // unexplained marker between rooms (#265), so it now needs both ends, and
 // the legend names it beside SHOP.
 void map_draw_rift_link(u8 here) BANKED {
-    u8 a = run_state_dungeon_cell_seen(2);
-    u8 b = run_state_dungeon_cell_seen(8);
+    u8 x = (u8)(7 + map_view_dx);
+    u8 y = (u8)(2 + map_view_dy);
+    // An end counts only while its node is on screen (#328).
+    u8 a = (run_state_dungeon_cell_seen(2)
+        && x <= MAP_VIEW_MAX_X && y <= MAP_VIEW_MAX_Y) ? 1 : 0;
+    u8 b = (run_state_dungeon_cell_seen(8)
+        && (u8)(x + 3) <= MAP_VIEW_MAX_X
+        && (u8)(y + 3) <= MAP_VIEW_MAX_Y) ? 1 : 0;
     // The hero's own node keeps its full YOU mark, and the key appears
     // only with a diamond to explain.
     if (!((a && here != 2) || (b && here != 8))) return;
-    if (a && here != 2) map_overlay_put(8, 3, BGT_MAP_RIFT, BGPAL_CRYSTAL);
-    if (b && here != 8) map_overlay_put(10, 5, BGT_MAP_RIFT, BGPAL_CRYSTAL);
-    if (a && b) put(9, 4, BGT_MAP_RIFT);
+    if (a && here != 2)
+        map_overlay_put((u8)(x + 1), (u8)(y + 1), BGT_MAP_RIFT, BGPAL_CRYSTAL);
+    if (b && here != 8)
+        map_overlay_put((u8)(x + 3), (u8)(y + 3), BGT_MAP_RIFT, BGPAL_CRYSTAL);
+    if (a && b) put((u8)(x + 2), (u8)(y + 2), BGT_MAP_RIFT);
     put(6, 16, BGT_MAP_RIFT);
     put(7, 16, BGT_MAP_LABEL_R);
     put(8, 16, BGT_MAP_LABEL_I);

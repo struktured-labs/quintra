@@ -5,6 +5,7 @@
 #include "game/companion.h"
 #include "game/dungeon_director.h"
 #include "game/map.h"
+#include "game/map_frame.h"
 #include "game/law_lock.h"
 #include "game/mission_graph.h"
 #include "game/room.h"
@@ -145,13 +146,6 @@ static void map_room_box(u8 x, u8 y, u8 center) {
     map_put((u8)(x + 1), (u8)(y + 1), center);
 }
 
-static void map_big_node(u8 x, u8 y, u8 base) {
-    map_put(x, y, base);
-    map_put((u8)(x + 1), y, (u8)(base + 1));
-    map_put(x, (u8)(y + 1), (u8)(base + 2));
-    map_put((u8)(x + 1), (u8)(y + 1), (u8)(base + 3));
-}
-
 static void draw_world_grid(void) {
     static const u8 wx[6] = { 1, 3, 5, 7, 9, 11 };
     static const u8 wy[6] = { 2, 4, 6, 8, 10, 12 };
@@ -209,143 +203,35 @@ static void draw_world_grid(void) {
     }
 }
 
+// Dungeon Compass framing (map_frame.h). The grid itself is drawn from
+// bank 26; the shift is worked out here, where there is room.
+u8 map_view_dx;
+u8 map_view_dy;
 
-static void draw_dungeon_grid(void) {
-    //  0 - 1 - 2 - 3 - 4 - 5
-    //                      |
-    // 11 -10 - 9 - 8 - 7 - 6
-    // |
-    // 12 -13 -14 -15 -16 -17
-    //                      |
-    // 23 -22 -21 -20 -19 -18
-    // |
-    // 24 -25 -26 -27 -28 -29
-    // Two tiles per room plus one tile per link fills a 17x14 region: nearly
-    // the complete LCD instead of a miniature left-hand diagram. The same
-    // 6x5 topology stays compressed and abstract, but a room is now a
-    // glance-readable 16x16 node with a large YOU, GOAL, or BOSS mark.
-    static const u8 gx[MAX_DUNGEON_CELLS] = {
-        1, 4, 7, 10, 13, 16,
-        16, 13, 10, 7, 4, 1,
-        1, 4, 7, 10, 13, 16,
-        16, 13, 10, 7, 4, 1,
-        1, 4, 7, 10, 13, 16
-    };
-    static const u8 gy[MAX_DUNGEON_CELLS] = {
-        2, 2, 2, 2, 2, 2,
-        5, 5, 5, 5, 5, 5,
-        8, 8, 8, 8, 8, 8,
-        11, 11, 11, 11, 11, 11,
-        14, 14, 14, 14, 14, 14
-    };
-    u8 i, j;
-    u8 size = run_state_dungeon_size();
+// First frame cell the view shows on one axis: the hero sits MAP_VIEW_LEAD
+// cells in, unless that would run the view off the frame.
+static u8 view_origin(u8 hero) {
+    u8 v = (hero < MAP_VIEW_LEAD) ? 0 : (u8)(hero - MAP_VIEW_LEAD);
+    return (v > MAP_FRAME_PAD) ? MAP_FRAME_PAD : v;
+}
+
+static void map_frame_begin(void) {
+    const u8 *seed = (const u8 *)&run_state.run_seed;
     u8 here = run_state_dungeon_cell();
-    u8 next_trial = dungeon_director_goal_cell();
-    u8 route_dir = dungeon_director_direction_from(here);
-    u8 route_next = (route_dir == DIR_NONE) ? 0xFF
-        : run_state_dungeon_cell_neighbor(here, route_dir);
-    u8 law = law_lock_active();
-    u8 cache_cell = run_state_dungeon_cache_cell();
-    u8 cache_done = (run_state.dungeon_phase
-        & RUN_FARFOLD_CACHE_BIT) ? 1 : 0;
-    // When the route must flip the Law first, its altar is the next GOAL.
-    if (law && law_lock_waypoint != 0xFF) next_trial = law_lock_waypoint;
-    for (i = 0; i < size; ++i) {
-        u8 seen = run_state_dungeon_cell_seen(i);
-        // The boss node appears once you are in the room that holds its
-        // door. The corridor to it still waits until that room is entered.
-        u8 boss_hint = (i == (u8)(size - 1)
-            && run_state_dungeon_cell_seen((u8)(size - 2)));
-        u8 icon;
-        u8 draw = (i == here || seen || (i == next_trial)
-            || boss_hint) ? 1 : 0;
-        if (!draw) continue;
-        // Every mark this cell holds: the hero, the earned GOAL, the boss
-        // hint, a charted cache, an unclaimed shrine or the visited shop.
-        // One mark is drawn as before; two or more take turns (#264).
-        icon = map_dungeon_node_icon(i, here, next_trial,
-            (u8)((seen ? 1 : 0) | (boss_hint ? 2 : 0)
-                | ((seen && i == cache_cell && !cache_done) ? 4 : 0)),
-            gx[i], gy[i]);
-        map_big_node(gx[i], gy[i], icon);
-        // A charted altar wears the current Law colour in its lower half.
-        if (law && seen && icon == BGT_MAP_BIG_ROOM)
-            law_lock_map_altar(gx[i], gy[i], i);
-    }
-    // The found Veil host wears the small coin in its node's corner (the
-    // public merchant keeps the big coin); a Chime-heard host is dim.
-    {
-        u8 v = secret_merchant_map_cell();
-        u8 c = (u8)(v & 0x7F);
-        if (v != 0xFF && c < size) {
-            map_overlay_put((u8)(gx[c] + 1), (u8)(gy[c] + 1), BGT_MAP_SHOP,
-                (v & 0x80) ? BGPAL_WALL : 5);
-        }
-    }
-    // Depth numbers appear only for rows that contain a room you have
-    // actually entered.
-    for (i = 0; i < DUNGEON_GRID_H; ++i) {
-        u8 base = (u8)(i * DUNGEON_GRID_W);
-        u8 n, show = 0;
-        if (base >= size) break;
-        for (n = 0; n < DUNGEON_GRID_W && (u8)(base + n) < size; ++n) {
-            u8 cell = (u8)(base + n);
-            if (cell == here || run_state_dungeon_cell_seen(cell)) show = 1;
-        }
-        if (show)
-            map_put(19, gy[base], (u8)(HUD_DIGIT_0 + i + 1));
-    }
-    // A corridor exists on the compass only after both rooms it joins have
-    // been entered or charted. The goal marker does not leak the path.
-    for (i = 0; i < size; ++i) {
-        u8 a_seen = run_state_dungeon_cell_seen(i);
-        for (j = (u8)(i + 1); j < size; ++j) {
-            u8 b_seen = run_state_dungeon_cell_seen(j);
-            u8 gate;
-            u8 adjacent = (gy[i] == gy[j]
-                    && (gx[i] + 3 == gx[j] || gx[j] + 3 == gx[i]))
-                || (gx[i] == gx[j]
-                    && (gy[i] + 3 == gy[j] || gy[j] + 3 == gy[i]));
-            if (!a_seen || !b_seen) continue;
-            if (!adjacent || !run_state_dungeon_cells_connected(i, j))
-                continue;
-            gate = law ? law_lock_edge_attr(i, j) : 0xFF;
-            {
-                u8 x0, y0, x1, y1, t, pal;
-                u8 route_edge = ((i == here && j == route_next)
-                    || (j == here && i == route_next));
-                // Route edge glows cyan; a Law Lock corridor wears the
-                // colour of the state that opens it; others stay plain.
-                pal = route_edge ? BGPAL_CRYSTAL
-                    : gate;
-                if (gy[i] == gy[j]) {
-                    x0 = x1 = (u8)((gx[i] < gx[j] ? gx[i] : gx[j]) + 2);
-                    y0 = gy[i];
-                    y1 = (u8)(y0 + 1);
-                    t = BGT_MAP_PATH_H;
-                } else {
-                    x0 = gx[i];
-                    x1 = (u8)(x0 + 1);
-                    y0 = y1 = (u8)((gy[i] < gy[j] ? gy[i] : gy[j]) + 2);
-                    t = BGT_MAP_PATH_V;
-                }
-                if (pal == 0xFF) {
-                    map_put(x0, y0, t);
-                    map_put(x1, y1, t);
-                } else {
-                    map_put_attr(x0, y0, t, pal);
-                    map_put_attr(x1, y1, t, pal);
-                }
-            }
-        }
-    }
-    // The rift-well link between local rooms 2 and 8 (map_marks.c).
-    if (run_state.bosses_beaten > 0 && size > 8) map_draw_rift_link(here);
-    map_draw_dungeon_legend();
-    // "LAW" in the colour of the active state: corridors of the same colour
-    // are open now, the others wait for an altar.
-    if (law) law_lock_map_key();
+    u8 row = (u8)(here / DUNGEON_GRID_W);
+    u8 col = (u8)(here % DUNGEON_GRID_W);
+    u8 h = (u8)(seed[0] ^ seed[1] ^ seed[2] ^ seed[3]);
+    u8 ox, oy;
+    // Rows snake: odd rows run east to west.
+    if (row & 1) col = (u8)((DUNGEON_GRID_W - 1) - col);
+    // Where the layout sits in the frame: one of sixteen offsets, fixed for
+    // a run's stage and different from stage to stage.
+    h ^= (u8)(h >> 4);
+    h = (u8)(h + run_state.bosses_beaten * 7);
+    ox = (u8)(h & MAP_FRAME_PAD);
+    oy = (u8)((h >> 2) & MAP_FRAME_PAD);
+    map_view_dx = (u8)((u8)(ox - view_origin((u8)(col + ox))) * 3);
+    map_view_dy = (u8)((u8)(oy - view_origin((u8)(row + oy))) * 3);
 }
 
 // Towns are a fixed, legible respite between procedural regions. Unlike a
@@ -437,9 +323,10 @@ void map_enter(void) {
     tiles_load_area_labels(); tiles_load_map_bg(); tiles_load_hud();
     map_marks_begin();
     dungeon_director_refresh_route();
+    map_frame_begin();
     map_clear_tiles();
     draw_dungeon_heading();
-    draw_dungeon_grid();
+    map_draw_dungeon_grid();
     draw_ask_prompt();
     SHOW_BKG; DISPLAY_ON;
 }

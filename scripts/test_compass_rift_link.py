@@ -18,10 +18,13 @@ from test_compass_map import (
     BGT_MAP_LABEL_T, BGT_MAP_RIFT, ROOT, addr, close_compass, map_tile,
     node_tile, open_compass,
 )
+import quintra_map_view
 from quintra_topology import STAGE_START
 from test_stage_archetypes import generated_room
 
 BGPAL_CRYSTAL = 2
+# Positions before the view shift; the view follows the hero (#328). Every
+# hero cell used here keeps rooms 2 and 8 on screen.
 MARKS = {"room2": (8, 3), "gap": (9, 4), "room8": (10, 5)}
 RIFT_KEY = [BGT_MAP_RIFT, BGT_MAP_LABEL_R, BGT_MAP_LABEL_I,
             BGT_MAP_LABEL_F, BGT_MAP_LABEL_T]
@@ -30,7 +33,11 @@ SEEN_LO, SEEN_HI = 20, 29   # run_state dungeon cells 0..7 / 8..15 seen
 
 
 def marks(pb):
-    return {name: map_tile(pb, x, y) == BGT_MAP_RIFT
+    for cell in (2, 8):
+        assert quintra_map_view.node_xy(pb, cell) is not None, (
+            f"room {cell} is off the Compass view")
+    return {name: map_tile(pb, *quintra_map_view.shifted(pb, x, y))
+            == BGT_MAP_RIFT
             for name, (x, y) in MARKS.items()}
 
 
@@ -91,7 +98,8 @@ def main():
     open_compass(pb, screen)
     assert marks(pb) == {"room2": True, "gap": True, "room8": True}, marks(pb)
     assert key(pb) == RIFT_KEY
-    for x, y in (*MARKS.values(), (6, 16)):
+    for x, y in (*(quintra_map_view.shifted(pb, *xy)
+                   for xy in MARKS.values()), (6, 16)):
         assert attr(pb, x, y) == BGPAL_CRYSTAL, (
             f"rift mark at {(x, y)} is not on the violet palette")
     pb.screen.image.save(ROOT / "tmp" / "compass-rift-link.png")

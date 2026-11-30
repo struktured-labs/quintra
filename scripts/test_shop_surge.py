@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+import quintra_map_view
 from quintra_topology import (
     STAGE_BOSS_ROOM, dungeon_cache_cell, dungeon_direction,
     dungeon_maze_neighbor, dungeon_size,
@@ -36,10 +37,6 @@ BGT_MAP_PATH_V = 54
 BGT_MAP_BIG_SHOP = 106
 BGT_MAP_BIG_UNKNOWN = 106  # retired alias of BIG_SHOP
 BGT_MAP_BIG_CACHE = 123
-MAP_GX = (1, 4, 7, 10, 13, 16, 16, 13, 10, 7, 4, 1,
-          1, 4, 7, 10, 13, 16, 16, 13, 10, 7, 4, 1,
-          1, 4, 7, 10, 13, 16)
-MAP_GY = (2,) * 6 + (5,) * 6 + (8,) * 6 + (11,) * 6 + (14,) * 6
 
 
 def compass_tile(pb, x, y):
@@ -47,7 +44,13 @@ def compass_tile(pb, x, y):
 
 
 def compass_node(pb, cell):
-    return compass_tile(pb, MAP_GX[cell], MAP_GY[cell])
+    """Node tile of a cell, or None when it is off the Compass view.
+
+    The dungeon view follows the hero (#328), so one screen no longer holds
+    the whole layout; the checks below cover the rooms that are on screen.
+    """
+    xy = quintra_map_view.node_xy(pb, cell)
+    return None if xy is None else compass_tile(pb, *xy)
 
 
 def hold_until_screen(pb, button, wanted):
@@ -65,20 +68,24 @@ def hold_until_screen(pb, button, wanted):
 
 
 def compass_links(pb, size, seed):
-    """Return (x, y, tile) for every real corridor in the opening dungeon."""
+    """Return (x, y, tile) for every real corridor with both rooms on screen.
+
+    Call with the Compass open: positions follow the view.
+    """
     links = []
     for source in range(size):
         for direction in (1, 2):
             target = dungeon_maze_neighbor(source, size, direction, seed, 0)
             if target is None:
                 continue
-            if MAP_GX[source] == MAP_GX[target]:
-                links.append((MAP_GX[source],
-                              min(MAP_GY[source], MAP_GY[target]) + 2,
-                              BGT_MAP_PATH_V))
+            a = quintra_map_view.node_xy(pb, source)
+            b = quintra_map_view.node_xy(pb, target)
+            if a is None or b is None:
+                continue
+            if a[0] == b[0]:
+                links.append((a[0], min(a[1], b[1]) + 2, BGT_MAP_PATH_V))
             else:
-                links.append((min(MAP_GX[source], MAP_GX[target]) + 2,
-                              MAP_GY[source], BGT_MAP_PATH_H))
+                links.append((min(a[0], b[0]) + 2, a[1], BGT_MAP_PATH_H))
     return links
 
 
@@ -351,12 +358,16 @@ def main():
     seed = sum(fog_pb.memory[RS + 2 + i] << (i * 8) for i in range(4))
     size = dungeon_size(0)
     cache = dungeon_cache_cell(size, seed, 0)
-    links = compass_links(fog_pb, size, seed)
     hold_until_screen(fog_pb, "select", SCREEN_MAP)
-    assert compass_node(fog_pb, cache) == BGT_VOID, \
+    links = compass_links(fog_pb, size, seed)
+    shown = [cell for cell in range(size)
+             if compass_node(fog_pb, cell) is not None]
+    assert len(shown) >= 6 and links, (
+        f"too little of the dungeon is on screen to judge the Chart: {shown}")
+    assert compass_node(fog_pb, cache) in (None, BGT_VOID), \
         "Compass revealed the unvisited cache before a Chart"
     assert sum(compass_node(fog_pb, cell) == BGT_VOID
-               for cell in range(size)) >= size // 2, \
+               for cell in shown) >= len(shown) // 2, \
         "Compass revealed most of the dungeon before a Chart"
     assert any(compass_tile(fog_pb, x, y) == BGT_VOID for x, y, _ in links), \
         "Compass drew every corridor before a Chart"
@@ -365,14 +376,13 @@ def main():
         fog_pb.tick()
     buy(fog_pb, 7)
     hold_until_screen(fog_pb, "select", SCREEN_MAP)
-    assert all(compass_node(fog_pb, cell) != BGT_VOID
-               for cell in range(size)), (
-        "purchased Chart did not reveal every room: "
-        f"{[compass_node(fog_pb, cell) for cell in range(size)]}")
+    assert all(compass_node(fog_pb, cell) != BGT_VOID for cell in shown), (
+        "purchased Chart did not reveal every room on screen: "
+        f"{[compass_node(fog_pb, cell) for cell in shown]}")
     shop = size - 3
     assert compass_node(fog_pb, shop) != BGT_MAP_BIG_SHOP, \
         "Chart revealed the merchant coin before that room was visited"
-    assert compass_node(fog_pb, cache) == BGT_MAP_BIG_CACHE, \
+    assert compass_node(fog_pb, cache) in (None, BGT_MAP_BIG_CACHE), \
         "purchased Chart did not reveal the optional cache"
     missing = [(x, y) for x, y, tile in links
                if compass_tile(fog_pb, x, y) != tile]
