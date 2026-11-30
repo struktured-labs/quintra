@@ -193,7 +193,15 @@ typedef struct {
     u8  room_clear_tag[6];
     u8  room_clear_id[6];
     u8  room_clear_seq[6];
+    // Cartographer's Chart (#283). Bit 0: this dungeon's map was revealed
+    // by a Chart, so the Compass can say so. dungeon_seen alone cannot tell
+    // a Chart from rooms the hero walked. Set when a full queued Chart is
+    // consumed at the dungeon door or one is bought inside; cleared when
+    // the dungeon ends. Appended so older suspends (size 93) load as 0.
+    u8  chart_flags;
 } run_state_t;
+
+#define RUN_CHART_ACTIVE_BIT 0x01u
 
 #define ROOM_RESPAWN_COOLDOWN 4
 #define ROOM_RESPAWN_SLOTS    6

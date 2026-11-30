@@ -121,6 +121,7 @@ void run_state_begin_world(void) BANKED {
     run_state.riftwild_shadow &= (u8)(RIFT_SHADOW_RELIC_MASK
         | RIFT_SHADOW_DEN_MASK);
     run_state.world_mode = 1;
+    run_state.chart_flags = 0;  // the Chart ends with its dungeon (#283)
     run_state.world_screen = regional_return_screen[step];
     run_state.world_return_screen = 0;
     run_state_reveal_world_cell(run_state.world_screen);
@@ -133,6 +134,13 @@ void run_state_begin_dungeon(void) BANKED {
     // Town chart knowledge intentionally survives the doorway. The prior
     // chartwright wrote directly to dungeon_seen here, so its visible
     // blessing was silently erased during the transition.
+    // A full queued route is a Chart (village or Wild); the Chartwright's
+    // free two-room scout is not. The Compass names an active Chart (#283).
+    run_state.chart_flags = ((run_state.next_dungeon_reveal
+            & run_state.next_dungeon_reveal_hi
+            & run_state.next_dungeon_reveal_xhi) == 0xFF
+        && run_state.next_dungeon_reveal_xxhi == 0x3F)
+        ? RUN_CHART_ACTIVE_BIT : 0;
     run_state.dungeon_seen = run_state.next_dungeon_reveal;
     run_state.dungeon_seen_hi = run_state.next_dungeon_reveal_hi;
     run_state.dungeon_seen_xhi = run_state.next_dungeon_reveal_xhi;
