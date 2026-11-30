@@ -64,6 +64,11 @@ def main():
         put16(pb, PL + 9, 112)
         put16(pb, PL + 11, 64)
         pb.tick()
+        # The probe can land on a frame the room-entry art loads spill
+        # into (Bloodmoon now also loads the Bubble tile). That frame runs
+        # no AI update, so give the Midge its update on the next one.
+        if pb.memory[midge + 16] == 3 and pb.memory[midge + 18] == 0:
+            pb.tick()
 
         hostile = []
         for i in range(32):

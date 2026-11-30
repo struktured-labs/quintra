@@ -45,7 +45,8 @@ void status_tick_gate(void) BANKED {
         status_player_apply(req, 0);
     }
     if (player_status_kind != QSTATUS_NONE || status_enemy_active
-        || powerup_id || powerup_world_live || confusion_immune)
+        || powerup_id || powerup_world_live || confusion_immune
+        || disarm_immune)
         status_tick();
     else
         status_clock++;
@@ -53,6 +54,7 @@ void status_tick_gate(void) BANKED {
 
 u8 status_hostile_proc_chance(u8 kind, u8 guaranteed) BANKED {
     if (kind == QSTATUS_CONFUSION) return RUN_IS_EASY() ? 10 : 25;
+    if (kind == QSTATUS_DISARM) return 100;   // a Bubble's touch always lands
     if (guaranteed) return 100;
     /* Only Cinder Maw and Cinder Kite author hostile Burn, and only on
      * the ordinary chance path (not a 100% rare/flagged shot). */
