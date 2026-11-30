@@ -11,6 +11,7 @@
 #include "game/enemy_ai.h"
 #include "game/enemy_new_ai.h"
 #include "game/hexa_boss.h"
+#include "game/late_miniboss.h"
 #include "game/enemy_mirror.h"
 #include "game/enemy_spore.h"
 #include "game/player.h"
@@ -497,6 +498,8 @@ static void boss_shot(i16 cx, i16 cy, u8 d, i8 spd, u8 dmg) {
 }
 
 static void boss_tick(entity_t *e) {
+    // Late-game 32x32 Wardens run their own table (game/late_miniboss.c).
+    if (e->ai_data[2] & LATE_MB_TAG) { late_miniboss_tick(e); return; }
     if (e->ai_data[6] == 0) e->ai_data[6] = e->hp;
     if (!(e->ai_data[3] & 1)) miniboss_anim_tick(e);
     // Hexa Dragmar owns its limbs. The shared phase driver would freeze

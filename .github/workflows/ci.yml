@@ -411,6 +411,10 @@ jobs:
             uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_$t.py
           done
 
+      - name: PyBoy late-game mini-boss framework (Gloam Reaver spawn, wind-ups, reward)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_late_minibosses.py
+
       - name: Upload ROM
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         uses: actions/upload-artifact@v4

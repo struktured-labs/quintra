@@ -4,6 +4,7 @@
 
 #include "core/types.h"
 #include "game/entity.h"
+#include "game/late_miniboss.h"
 #include "game/player.h"
 #include "game/procgen_spawn.h"
 #include "game/room.h"
@@ -78,6 +79,8 @@ void procgen_repair_enemy_spawns(void) BANKED {
             place_wide_enemy_clear(e, px, py);
     }
     procgen_ensure_required_warden();
+    // Late stages swap the Warden Sentinel for a table-driven 32x32 body.
+    late_miniboss_convert();
 }
 
 // Twenty non-overlapping, body-valid anchors span the central cross and both
