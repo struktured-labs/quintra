@@ -45,7 +45,7 @@
 
 #define RUN_RIME_SOLVED_BIT ((u8)(1u << 5))
 
-extern u8 rime_live;            // this room is the Rime chamber
+extern u8 rime_live;            // 1 Rime chamber, 2 Ember Crucible (#325)
 extern u8 rime_cell;            // chosen local cell this stage, 0xFF none
 extern u8 rime_charge;          // hero holds a Pipes charge (0/1)
 extern u8 room_freeze_beats;    // room-wide freeze clock (enemy_update gate)
@@ -58,6 +58,7 @@ u8 rime_pick_cell(void) BANKED;
 // chamber was authored here.
 u8 rime_prepare(void) BANKED;
 void rime_tick(void) BANKED;
+void rime_jagger_hazards(u8 in_lane) BANKED;
 void rime_use_pipes(void) BANKED;
 void rime_reset(void) BANKED;
 void rime_art_load(void) BANKED;

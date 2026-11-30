@@ -73,7 +73,7 @@ u8 enemy_try_step(entity_t *e, i8 dx, i8 dy) BANKED {
     if (nx < 8 || ny < 8) return 0;
     // M1 Rime chamber: ordinary enemies never wander in (one lesson only,
     // and nothing that moves may rest on the entrance or reset path).
-    if (rime_live && nx + 8 >= RIME_KEEP_X0
+    if (rime_live == 1 && nx + 8 >= RIME_KEEP_X0
         && ny + 8 >= RIME_KEEP_Y0 && ny + 8 < RIME_KEEP_Y1) return 0;
     if (nx + (ground ? 15 : ext_x) >= (i16)room_world_width
         || ny + (ground ? 15 : ext_y) >= (i16)room_world_height) return 0;
