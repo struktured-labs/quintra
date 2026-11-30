@@ -60,7 +60,7 @@ def scene(class_id):
     pb = boot(class_id)
     clear_arena(pb)
     pb.memory[addr("_entity_enemy_count")] = 0
-    pb.memory[P + 24] = ITEM_BOMBS
+    pb.memory[P + 44] |= 0x80          # Bomb Bag: key item bit (#302)
     pb.memory[P + 18] = ITEM_BOMBS
     pb.memory[P + 19] = 0
     pb.memory[P + 13] = 1  # FACE_E
@@ -80,7 +80,7 @@ def arm_mp(pb, mp, mp_max=None):
         pb.memory[P + 3] = mp_max
     pb.memory[P + 4] = mp
     pb.memory[P + 19] = 0
-    pb.memory[P + 24] = ITEM_BOMBS
+    pb.memory[P + 44] |= 0x80
     pb.memory[P + 18] = ITEM_BOMBS
 
 
@@ -155,7 +155,7 @@ class TestBombMpCost(unittest.TestCase):
         prev_live = 0
         f = 0
         while f < frames:
-            pb.memory[P + 24] = ITEM_BOMBS
+            pb.memory[P + 44] |= 0x80
             pb.memory[P + 18] = ITEM_BOMBS
             if pb.memory[P + 2] < 10:
                 pb.memory[P + 2] = 20

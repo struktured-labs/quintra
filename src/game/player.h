@@ -7,6 +7,16 @@
 #include "core/types.h"
 
 #define INVENTORY_SLOTS 16   // Phase 4-5; bumped to 64 in Phase 6+
+
+// Key items (#302): the four permanent B tools. They are owned for the run,
+// cannot be dropped, and take no Pack slot: each is one bit in the high
+// nibble of player.waygear_owned, beside the Waygear they resemble. The ids
+// are consecutive (Boomerang 45, Hookshot 46, Morningstar 47, Bomb Bag 48).
+#define KEY_ITEM_FIRST 45u
+#define KEY_ITEM_COUNT 4u
+#define ITEM_IS_KEY(id)    ((u8)((u8)(id) - KEY_ITEM_FIRST) < KEY_ITEM_COUNT)
+#define KEY_ITEM_BIT(id)   ((u8)(0x10u << ((u8)(id) - KEY_ITEM_FIRST)))
+#define PLAYER_HAS_KEY(id) (player.waygear_owned & KEY_ITEM_BIT(id))
 #define COIN_CAP        999  // HUD width and shop economy contract
 
 // SPD is a movement rate in fifths of a pixel per frame (move_acc: 5 = 1px),
@@ -53,7 +63,7 @@ typedef struct {
     // every historical field and the 43-byte Will-era suspend ABI stay put.
     u8     active_oath;
     // Ownership enables every traversal ability simultaneously.
-    u8     waygear_owned;     // WAYGEAR_BIT(*)
+    u8     waygear_owned;     // WAYGEAR_BIT(*) low nibble, KEY_ITEM_BIT(*) high
     u8     waygear_equipped;  // legacy slot retained for save ABI / menu focus
     // Long-form run afflictions. Appended to preserve every historical
     // player/debug offset and keep old suspend records forward-migratable.

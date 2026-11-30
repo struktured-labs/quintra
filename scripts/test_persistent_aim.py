@@ -299,7 +299,7 @@ def grace_and_override(pb, records):
 def secondaries_after_stagger(pb, records):
     for item in SECONDARIES:
         reset(pb)
-        pb.memory[PL + 24] = item
+        pb.memory[PL + 44] |= 0x10 << (item - 45)   # key item bit (#302)
         pb.memory[PL + 18] = item
         pb.memory[PL + 4] = max(pb.memory[PL + 4], 5)
         pb.memory[PL + 19] = 0

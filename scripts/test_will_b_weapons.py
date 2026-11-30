@@ -45,14 +45,14 @@ def shots(pb, marker):
 def set_will(pb, level, charge, waygear=0):
     pb.memory[P + LEVEL_OFFSET] = level
     pb.memory[P + WILL_OFFSET] = charge
-    pb.memory[P + WAYGEAR] = waygear
+    pb.memory[P + WAYGEAR] = (pb.memory[P + WAYGEAR] & 0xF0) | waygear  # keep key items (#302)
 
 
 def scene(item, x=72, y=64, facing=1):
     pb = boot(0)
     clear_arena(pb)
     pb.memory[addr("_entity_enemy_count")] = 0
-    pb.memory[P + 24] = item
+    pb.memory[P + 44] |= 0x10 << (item - 45)   # key item bit (#302)
     pb.memory[P + 18] = item
     pb.memory[P + 19] = 0
     pb.memory[P + 13] = facing

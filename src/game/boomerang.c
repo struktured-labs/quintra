@@ -15,10 +15,7 @@
 static const u8 boom_outbound[4] = {28, 36, 44, 56};
 
 static u8 owned(void) {
-    u8 i;
-    for (i = 0; i < INVENTORY_SLOTS; ++i)
-        if (player.inventory[i] == ITEM_ID_BOOMERANG) return 1;
-    return 0;
+    return PLAYER_HAS_KEY(ITEM_ID_BOOMERANG) ? 1 : 0;
 }
 
 static u8 fetches(u8 kind) {

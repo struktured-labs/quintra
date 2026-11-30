@@ -601,7 +601,8 @@ def main():
     boom_ware = shop_wares(boom_pb)[18]
     assert boom_pb.memory[boom_ware + 19] == 30
     buy(boom_pb, 18)
-    assert 45 in inventory(boom_pb), "Boomerang is not recorded in the run"
+    assert boom_pb.memory[PL + 44] & 0x10, "Boomerang is not recorded in the run"
+    assert 45 not in inventory(boom_pb), "the Boomerang took a Pack slot (#302)"
     assert boom_pb.memory[HNOTICE] > 0, "Boomerang purchase lacks a HUD notice"
     assert bytes(boom_pb.memory[0x9C00 + 10:0x9C00 + 16]) == bytes(
         (64, 89, 89, 87, 86, 76)), "Boomerang purchase notice is not BOOMER"

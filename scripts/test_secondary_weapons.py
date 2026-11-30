@@ -17,7 +17,7 @@ def scene(item):
     pb.memory[addr('_entity_enemy_count')]=0
     pb.memory[addr('_room_world_width')]=160
     pb.memory[addr('_room_world_height')]=136
-    pb.memory[P+24]=item
+    pb.memory[P+44]|=0x10<<(item-45)   # key item bit, not a Pack slot (#302)
     pb.memory[P+18]=item
     pb.memory[P+19]=0
     pb.memory[P+13]=1
@@ -158,7 +158,7 @@ def bomb_damage():
 def menu():
     pb=scene(45)
     try:
-        for i in range(4): pb.memory[P+24+i]=45+i
+        pb.memory[P+44]|=0xF0
         pb.memory[P+18]=10
         press(pb,'start'); pb.tick(12); press(pb,'select'); pb.tick(12)
         for item in (45,46,47,48,10):
@@ -177,7 +177,8 @@ def purchases():
             shelf=shop_wares(pb)[ware]
             assert pb.memory[shelf+19]==price
             buy(pb,ware)
-            assert item in inventory(pb),(ware,'purchase lost')
+            assert pb.memory[PL+44]&(0x10<<(item-45)),(ware,'purchase lost')
+            assert item not in inventory(pb),(ware,'key item took a Pack slot')
             coins=pb.memory[PL+16]|pb.memory[PL+17]<<8
             assert coins==99-price,(ware,coins)
         finally: pb.stop(save=False)

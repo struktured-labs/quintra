@@ -1,4 +1,4 @@
-#pragma bank 7
+#pragma bank 23
 
 #include <gb/gb.h>
 
@@ -23,6 +23,8 @@ static u8 progression_tier(void) {
     for (i = 0; i < INVENTORY_SLOTS; ++i)
         if (player.inventory[i] != 0xFF
             && player.inventory[i] != ITEM_ID_ANTIDOTE) relics++;
+    // Key items left the Pack (#302) but still count toward the look.
+    for (i = player.waygear_owned >> 4; i; i >>= 1) relics += i & 1;
     if (run_state.bosses_beaten >= 6 || relics >= 6) return 3;
     if (run_state.bosses_beaten >= 3 || relics >= 3) return 2;
     if (run_state.bosses_beaten >= 1 || relics >= 1) return 1;

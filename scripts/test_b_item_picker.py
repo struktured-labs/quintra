@@ -161,13 +161,12 @@ def icon_visible(pb, slot):
 
 
 def grant(pb, *ids):
-    # Wipe tool slots then write the requested tools into inventory[0..].
-    for i in range(16):
-        cur = pb.memory[INV0 + i]
-        if cur in (ITEM_BOOMERANG, ITEM_HOOKSHOT, ITEM_MORNINGSTAR, ITEM_BOMBS, 0xFF):
-            pb.memory[INV0 + i] = 0xFF
-    for n, item in enumerate(ids):
-        pb.memory[INV0 + n] = item
+    # The B tools are key items (#302): one bit each in the high nibble of
+    # PLAYER+44, not Pack slots. Own exactly the requested ones.
+    owned = pb.memory[PLAYER + 44] & 0x0F
+    for item in ids:
+        owned |= 0x10 << (item - ITEM_BOOMERANG)
+    pb.memory[PLAYER + 44] = owned
 
 
 def shot_live(pb, marker):

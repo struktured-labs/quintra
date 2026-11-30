@@ -42,7 +42,7 @@ def scene():
     pb = boot(0)
     clear_arena(pb)
     pb.memory[addr("_entity_enemy_count")] = 0
-    pb.memory[P + 24] = ITEM_BOMBS
+    pb.memory[P + 44] |= 0x80          # Bomb Bag: key item bit (#302)
     pb.memory[P + 18] = ITEM_BOMBS
     pb.memory[P + 19] = 0
     pb.memory[P + 13] = 1

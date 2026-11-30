@@ -12,13 +12,6 @@
 #include "game/will.h"
 #include "render/tiles.h"
 
-static u8 owns(u8 id) {
-    u8 i;
-    for (i=0; i<INVENTORY_SLOTS; ++i)
-        if (player.inventory[i]==id) return 1;
-    return 0;
-}
-
 void secondary_fire(u8 dir,u8 moving,u8 damage) BANKED {
     u8 used=0;
     if (player.active_item==ITEM_ID_HOOKSHOT) used=projectile_throw_hookshot(dir);
@@ -49,7 +42,7 @@ static const u8 hook_chain[4] = {4, 5, 6, 8};
 u8 projectile_throw_hookshot(u8 dir) BANKED {
     u8 i, tier;
     entity_t *e;
-    if (!owns(ITEM_ID_HOOKSHOT)) return 0;
+    if (!PLAYER_HAS_KEY(ITEM_ID_HOOKSHOT)) return 0;
     for (i=0; i<MAX_ENTITIES; ++i)
         if (entities[i].type==ENT_PROJECTILE && (entities[i].flags&EF_ACTIVE)
             && entities[i].ai_data[6]==PROJ_AUX_HOOKSHOT) {

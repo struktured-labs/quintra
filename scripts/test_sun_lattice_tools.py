@@ -34,7 +34,7 @@ def tool_live(pb, item):
 
 
 def equip(pb, item):
-    pb.memory[PL + 24] = item
+    pb.memory[PL + 44] |= 0x10 << (item - 45)   # key item bit (#302)
     pb.memory[PL + 18] = item
     pb.memory[PL + 19] = 0
     pb.memory[PL + 4] = max(pb.memory[PL + 4], 5)

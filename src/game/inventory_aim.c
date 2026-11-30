@@ -61,12 +61,11 @@ static u8 slot_item(u8 slot) {
     return slot == 0 ? class_item() : k_items[slot];
 }
 
+// Every B well is the class power or a key item (#302): an owned bit, not
+// a Pack slot.
 static u8 owns(u8 id) {
-    u8 i;
     if (id == class_item()) return 1;
-    for (i = 0; i < INVENTORY_SLOTS; ++i)
-        if (player.inventory[i] == id) return 1;
-    return 0;
+    return (ITEM_IS_KEY(id) && PLAYER_HAS_KEY(id)) ? 1 : 0;
 }
 
 void secondary_cycle_step(i8 dir) BANKED {
