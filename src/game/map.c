@@ -18,6 +18,7 @@
 #include "game/map_marks.h"
 #include "game/map_slides.h"
 #include "game/riftwild_mission.h"
+#include "game/map_chart.h"
 
 BANKREF(map_enter)
 
@@ -108,6 +109,9 @@ static void draw_map_heading(void) {
 static void draw_ask_prompt(void) {
     u8 kind;
     u8 pal;
+    // Every Compass page ends here, so the Chart tag (#283) rides along:
+    // one far call instead of three keeps bank 7 above its floor.
+    map_draw_chart_tag();
     if (!companion_discovered()) return;
     kind = companion_active_kind();
     pal = companion_ask_ready() ? (kind == COMPANION_HEARTH ? BGPAL_CRACK

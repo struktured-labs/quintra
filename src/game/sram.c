@@ -42,6 +42,7 @@
 #define PRE_SHRINE_RS_SIZE 69 // before power-shrine claim bits
 #define PRE_BOMB_WALL_RS_SIZE 70 // before bomb-only wall bits (#181)
 #define PRE_RESPAWN_RS_SIZE 74 // before ordinary-room respawn ring
+#define PRE_CHART_RS_SIZE 93 // before the Chart-active flag (#283)
 #define PRE_WILL_PL_SIZE 42 // player layout before the appended Will meter
 #define PRE_OATH_PL_SIZE 43 // Will-era player layout before Oath selection
 #define PRE_WAYGEAR_PL_SIZE 44 // Pack layout before permanent traversal gear
