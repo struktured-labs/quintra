@@ -8,7 +8,9 @@ Worldglass shift into Hollow), then checks:
   * the vignette screen plays (~3 s) and returns to the room,
   * A/B/START skip from frame 8,
   * play-once per run (the second entry falls back to the stage card),
-  * CUTSCENES OFF (PACK Combat Help page, LEFT/RIGHT) suppresses it,
+  * CUTSCENES OFF (PACK Combat Help page, A) suppresses it, and the d-pad
+    cannot switch it by accident (#303),
+  * one run plays the Riftwild vignette and then every later stage's,
   * every borrowed BG tile is restored after the room resumes.
 GIFs from the real ROM go to builds/vignettes-<sha8>/ (160x144 and 4x), or
 to $QUINTRA_VIGNETTE_GIF_DIR.
@@ -254,7 +256,13 @@ def cutscenes_off_contract():
         tap(pb, "select", after=20)  # Gear
         tap(pb, "select", after=20)  # Status
         tap(pb, "select", after=20)  # Combat Help
-        tap(pb, "right", after=20)
+        # The setting is in the lifetime save. A stray d-pad press while
+        # paging the Pack must not flip it (#303): only A does.
+        for key in ("left", "right", "up", "down"):
+            tap(pb, key, after=20)
+            assert not pb.memory[1, 0xA00B] & 0x04, (
+                f"{key.upper()} on the Help page switched cutscenes off")
+        tap(pb, "a", after=20)
         OUT.mkdir(parents=True, exist_ok=True)
         pb.screen.image.save(OUT / "pack-cutscenes-off.png")
         assert pb.memory[1, 0xA00B] & 0x04, "CUTSCENES OFF not saved"
@@ -266,6 +274,49 @@ def cutscenes_off_contract():
     finally:
         pb.stop(save=False)
     print("[vignettes] CUTSCENES OFF suppresses vignettes and is saved in SRAM")
+
+
+def whole_run_contract():
+    """One run: the Riftwild vignette, then every later stage still plays.
+
+    #303: after the first Riftwild entry no stage vignette played again.
+    Seen bits are per vignette, so one arrival must never spend another's.
+    """
+    pb, _ram, _room = boot_to_stage(ROM, A, 1, "normal", 0)
+    try:
+        pb.memory[SEEN] = pb.memory[SEEN + 1] = 0
+        cross_to_riftwild(pb, 1)
+        got = wait_screen(pb, (SCREEN_VIGNETTE,), 240)
+        assert got == SCREEN_VIGNETTE, f"Riftwild entry played no vignette ({got})"
+        play_through(pb, [])
+        pb.tick(60)
+        # Open and page the whole Pack with the d-pad in use, as a player
+        # looking at new Waygear does, then carry on.
+        tap(pb, "start", after=30)
+        for _ in range(5):
+            for key in ("left", "right", "up", "down"):
+                tap(pb, key, after=10)
+            tap(pb, "select", after=30)
+        tap(pb, "b", after=60)
+        assert pb.memory[SCREEN] == SCREEN_ROOM
+        assert not pb.memory[1, 0xA00B] & 0x04, "paging the Pack switched cutscenes off"
+        played = []
+        for stage, vig_id, label in ((1, VIG_STAGE_VERDANT, "Verdant Hollow"),
+                                     (2, VIG_STAGE_EMBER, "Ember Depths"),
+                                     (5, VIG_STAGE_SHADOW, "Shadow Keep")):
+            portal_into_stage(pb, stage)
+            got = wait_screen(pb, (SCREEN_VIGNETTE, SCREEN_DIALOG), 240)
+            assert got == SCREEN_VIGNETTE, (
+                f"{label} played no vignette after the Riftwild (screen {got})")
+            assert seen_byte(pb, vig_id) & (1 << (vig_id & 7))
+            spent = play_through(pb, [])
+            assert 180 <= spent <= 250, f"{label} vignette length {spent}"
+            assert pb.memory[SCREEN] == SCREEN_ROOM
+            pb.tick(80)
+            played.append(label)
+    finally:
+        pb.stop(save=False)
+    print(f"[vignettes] one run: Riftwild, then {', '.join(played)} all play")
 
 
 def cross_to_riftwild(pb, after_stage):
@@ -496,6 +547,7 @@ def main():
     skip_contract()
     start_skip_contract()
     cutscenes_off_contract()
+    whole_run_contract()
     riftwild_contract()
     print(f"[vignettes] PASS gifs in {OUT}")
 
