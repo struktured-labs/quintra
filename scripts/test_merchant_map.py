@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+import quintra_map_view
 from quintra_topology import STAGE_START, dungeon_size
 
 
@@ -31,17 +32,9 @@ BGT_MAP_LABEL_H = 101
 BGT_MAP_LABEL_O = 65
 BGT_MAP_LABEL_P = 94
 
-# Stage-1 shop is local cell 17, a 2x2 node whose top-left is (4, 11).
-GX = (1, 4, 7, 10, 13, 16,
-      16, 13, 10, 7, 4, 1,
-      1, 4, 7, 10, 13, 16,
-      16, 13, 10, 7, 4, 1,
-      1, 4, 7, 10, 13, 16)
-GY = (2, 2, 2, 2, 2, 2,
-      5, 5, 5, 5, 5, 5,
-      8, 8, 8, 8, 8, 8,
-      11, 11, 11, 11, 11, 11,
-      14, 14, 14, 14, 14, 14)
+# Stage-1 shop is local cell 17. The dungeon view follows the hero (#328),
+# so the shop is watched from two rooms west of it, where it is on screen.
+LOOKOUT = 15
 
 # run_state field offsets. dungeon_visited starts at 53; world flags at 47.
 RS_ROOM = 1
@@ -77,7 +70,9 @@ def map_tile(pb: PyBoy, x: int, y: int) -> int:
 
 
 def node_tile(pb: PyBoy, cell: int) -> int:
-    return map_tile(pb, GX[cell], GY[cell])
+    xy = quintra_map_view.node_xy(pb, cell)
+    assert xy is not None, f"cell {cell} is off the Compass view"
+    return map_tile(pb, *xy)
 
 
 def open_compass(pb: PyBoy, screen: int) -> None:
@@ -164,6 +159,7 @@ def main() -> None:
     visited_off = (RS_VISITED, RS_VISITED_HI, RS_VISITED_XHI, RS_VISITED_XXHI)
 
     # Before any visit or chart, the merchant cell is blank.
+    pb.memory[rs + RS_ROOM] = STAGE_START[0] + LOOKOUT
     open_compass(pb, screen)
     assert_shop_legend(pb)
     assert node_tile(pb, shop) == BGT_VOID, \
@@ -173,8 +169,8 @@ def main() -> None:
 
     # A Chart reveals the room identity as an ordinary square, never the coin.
     set_cell_bit(pb, rs, seen_off, visited_off, shop, seen=True, visited=False)
-    # Stay in the entry cell so HERE cannot be mistaken for the shop mark.
-    pb.memory[rs + RS_ROOM] = STAGE_START[0]
+    # Stay outside the shop so HERE cannot be mistaken for the shop mark.
+    pb.memory[rs + RS_ROOM] = STAGE_START[0] + LOOKOUT
     open_compass(pb, screen)
     assert node_tile(pb, shop) == BGT_MAP_BIG_ROOM, \
         f"charted unvisited merchant was {node_tile(pb, shop)}, not a plain room"
@@ -185,12 +181,12 @@ def main() -> None:
 
     # After a real visit, looking from another room, the gold coin is present.
     set_cell_bit(pb, rs, seen_off, visited_off, shop, seen=True, visited=True)
-    pb.memory[rs + RS_ROOM] = STAGE_START[0]
+    pb.memory[rs + RS_ROOM] = STAGE_START[0] + LOOKOUT
     open_compass(pb, screen)
     assert node_tile(pb, shop) == BGT_MAP_BIG_SHOP, \
         f"visited merchant cell was {node_tile(pb, shop)}, not the gold coin"
-    assert node_tile(pb, 0) == BGT_MAP_BIG_HERE, \
-        "entry marker was lost after the merchant visit"
+    assert node_tile(pb, LOOKOUT) == BGT_MAP_BIG_HERE, \
+        "hero marker was lost after the merchant visit"
     pb.screen.image.save(SHOTS / "merchant-map-after.png")
     close_compass(pb, screen, player)
 

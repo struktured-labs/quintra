@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+import quintra_map_view
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, dungeon_cache_cell,
     dungeon_maze_neighbor, dungeon_size, mission_graph,
@@ -76,7 +77,10 @@ def map_tile(pb: PyBoy, x: int, y: int) -> int:
 
 
 def node_tile(pb: PyBoy, cell: int) -> int:
-    return map_tile(pb, GX[cell], GY[cell])
+    # The dungeon view follows the hero (#328): ask where the cell is drawn.
+    # A cell outside the view is not drawn, which is what the player sees.
+    xy = quintra_map_view.node_xy(pb, cell)
+    return BGT_VOID if xy is None else map_tile(pb, *xy)
 
 
 def open_compass(pb: PyBoy, screen: int) -> None:

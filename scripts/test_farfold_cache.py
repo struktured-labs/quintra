@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+import quintra_map_view
 from test_stage_archetypes import generated_room
 from quintra_topology import (
     STAGE_START, dungeon_cache_cell, dungeon_maze_neighbor, dungeon_size,
@@ -23,16 +24,6 @@ SCREEN_ROOM = 5
 SCREEN_MAP = 8
 BGT_VOID = 0
 BGT_MAP_BIG_CACHE = 123
-GX = (1, 4, 7, 10, 13, 16,
-      16, 13, 10, 7, 4, 1,
-      1, 4, 7, 10, 13, 16,
-      16, 13, 10, 7, 4, 1,
-      1, 4, 7, 10, 13, 16)
-GY = (2, 2, 2, 2, 2, 2,
-      5, 5, 5, 5, 5, 5,
-      8, 8, 8, 8, 8, 8,
-      11, 11, 11, 11, 11, 11,
-      14, 14, 14, 14, 14, 14)
 
 
 def addr(name):
@@ -87,7 +78,11 @@ def farfold_entities(pb):
 
 
 def map_node(pb, cell):
-    return pb.memory[0x9800 + GY[cell] * 32 + GX[cell]]
+    # The dungeon view follows the hero (#328); callers look from a room
+    # that keeps the cell on screen.
+    xy = quintra_map_view.node_xy(pb, cell)
+    assert xy is not None, f"cell {cell} is off the Compass view"
+    return pb.memory[0x9800 + xy[1] * 32 + xy[0]]
 
 
 def open_compass(pb):
@@ -148,16 +143,27 @@ def main():
         # The optional destination is earned map knowledge: the first SELECT
         # keeps it blank, while a visited or charted cache room shows the
         # LOOT node, still semantically separate from the required GOAL.
+        # Look from the room next to the cache, so its cell is on screen,
+        # then put the hero back before the Compass closes.
+        entry_room = pb.memory[RS + 1]
+        lookout = next(
+            cell for cell in (
+                dungeon_maze_neighbor(cache, size, direction, seed, 0)
+                for direction in range(4)) if cell is not None)
+        pb.memory[RS + 1] = STAGE_START[0] + lookout
         open_compass(pb)
         assert map_node(pb, cache) == BGT_VOID, (
             f"cache cell {cache} was revealed before it was visited")
+        pb.memory[RS + 1] = entry_room
         close_compass(pb)
         seen_offset = (20, 29, 31, 33)[cache // 8]
         seen_before = pb.memory[RS + seen_offset]
         pb.memory[RS + seen_offset] = seen_before | (1 << (cache % 8))
+        pb.memory[RS + 1] = STAGE_START[0] + lookout
         open_compass(pb)
         assert map_node(pb, cache) == BGT_MAP_BIG_CACHE, (
             f"known cache cell {cache} lacks its optional LOOT node")
+        pb.memory[RS + 1] = entry_room
         close_compass(pb)
         pb.memory[RS + seen_offset] = seen_before
 
