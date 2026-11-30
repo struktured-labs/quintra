@@ -22,6 +22,7 @@
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/procgen.h"
+#include "game/crux_room.h"
 #include "game/rime_room.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -47,7 +48,7 @@ static u8 rime_art_ok;
 static u8 rime_on_plate;
 static u8 rime_inside;
 static u8 rime_pace_right;
-static i16 rime_safe_x, rime_safe_y;
+static i16 rime_safe_x, rime_safe_y;  // last stand outside the lane
 
 #define WX(lx) ((u8)(RIME_X0 + (lx)))
 #define WY(ly) ((u8)(RIME_Y0 + (ly)))
@@ -101,20 +102,39 @@ static u8 landmark(u8 c) {
 
 // Deepest legal off-role cell of Verdant Hollow. Mirrored by
 // rime_cell() in scripts/quintra_topology.py.
+static u8 rime_entry, rime_cache, rime_host;
+
+static u8 cell_free(u8 c) {
+    if (c == rime_entry || c == rime_cache || c == rime_host || landmark(c))
+        return 0;
+    // Every sixth cell may own an ambient Dungeon Law altar.
+    if ((c % 6) == 0) return 0;
+    return mission_graph_cell_is_role(c) ? 0 : 1;
+}
+
 u8 rime_pick_cell(void) BANKED {
-    u8 size, entry, cache, host, c;
-    if (run_state.world_mode || run_state.bosses_beaten != RIME_STAGE)
-        return 0xFF;
+    u8 size, c, crux;
+    // Ember Depths hosts the Crucible (#325) through the same hooks. It
+    // takes the first free side cell from 3 up instead of the deepest, so
+    // it is met early but after the two opening combat rooms; cell 1 is
+    // the fallback. Mirrored by crux_cell_candidates in quintra_topology.py.
+    crux = (run_state.bosses_beaten == CRUX_STAGE) ? 1 : 0;
+    if (run_state.world_mode
+        || (run_state.bosses_beaten != RIME_STAGE && !crux)) return 0xFF;
     mission_graph_ensure();
     size = run_state_dungeon_size();
-    entry = run_state_dungeon_entry_cell();
-    cache = run_state_dungeon_cache_cell();
-    host = secret_merchant_host_cell();
+    rime_entry = run_state_dungeon_entry_cell();
+    rime_cache = run_state_dungeon_cache_cell();
+    rime_host = secret_merchant_host_cell();
+    if (crux) {
+        // A Law Lock altar and a bomb wall both sit on the room's cross
+        // and outer walls, clear of the Crucible, so neither rules it out.
+        for (c = 3; c <= (u8)(size - 4); ++c)
+            if (cell_free(c)) return c;
+        return cell_free(1) ? 1 : 0xFF;
+    }
     for (c = (u8)(size - 4); c >= 1; --c) {
-        if (c == entry || c == cache || c == host || landmark(c)) continue;
-        // Every sixth cell may own an ambient Dungeon Law altar.
-        if ((c % 6) == 0) continue;
-        if (mission_graph_cell_is_role(c)) continue;
+        if (!cell_free(c)) continue;
         // An ambient Law altar owns this cell: the floor simply has no
         // chamber (never fall through, so the Python mirror stays exact).
         return law_lock_cell_is_altar(c) ? 0xFF : c;
@@ -152,6 +172,7 @@ static void rime_restore(void) {
 u8 rime_prepare(void) BANKED {
     u8 i, x, y;
     rime_live = 0;
+    if (run_state.bosses_beaten == CRUX_STAGE) return crux_prepare();
     if (!procgen_current_room_is_large || room_world_width < ROOM_WIDE_W_PX
         || room_world_height < ROOM_WIDE_H_PX) return 0;
     // Decline (ordinary room) if something that must persist sits in the
@@ -208,8 +229,6 @@ u8 rime_prepare(void) BANKED {
     rime_art_ok = 0;
     rime_on_plate = 0;
     rime_inside = 0;
-    rime_safe_x = player.x;
-    rime_safe_y = player.y;
     rime_live = 1;
     new_monsters_in_room = 1;
     return 1;
@@ -228,13 +247,12 @@ void rime_use_pipes(void) BANKED {
 
 void rime_reset(void) BANKED {
     if (!rime_live) return;
+    if (rime_live == 2) { crux_reset(); return; }
     rime_restore();
     // Puzzle state only: HP, MP and run-long Pack charges are untouched.
     player.x = (i16)PX(1);
     player.y = (i16)PY(RIME_ENTRY_Y);
     if (player.iframes < 45) player.iframes = 45;
-    rime_safe_x = player.x;
-    rime_safe_y = player.y;
     rime_jagger_hold = 30;
     rime_on_plate = 0;
     rime_resets++;
@@ -310,10 +328,32 @@ static void absorb_shots(void) {
     if (hit) sfx_play(SFX_TICK);
 }
 
+// Shared with the Crucible: the Jagger eats player shots, and its touch
+// costs one heart (never the last) and a shove back out of its lane.
+void rime_jagger_hazards(u8 in_lane) BANKED {
+    absorb_shots();
+    if (!in_lane) { rime_safe_x = player.x; rime_safe_y = player.y; }
+    // A frozen Jagger is a harmless statue the hero may walk through.
+    if (room_freeze_beats
+        || !hero_hits((u8)(rime_jx + 2), (u8)(rime_jy + 2), 12, 14)) return;
+    if (!player.iframes && !player.shield_timer) {
+        if (player.hp > 2) player.hp = (u8)(player.hp - 2);
+        else if (player.hp > 1) player.hp = 1;
+        player.iframes = 60;
+        sfx_play(SFX_HURT);
+        hud_redraw_hp();
+    } else if (rime_live == 1) return;
+    // In the Crucible its body always turns the hero back, hurt or not:
+    // a penned Jagger has to guard its crossing through i-frames too.
+    player.x = rime_safe_x;
+    player.y = rime_safe_y;
+}
+
 void rime_tick(void) BANKED {
-    u8 ftx, fty, inside, on_plate, in_lane;
+    u8 ftx, fty, inside, on_plate;
     if (!rime_live) return;
     if (!rime_art_ok) { rime_art_load(); rime_art_ok = 1; }
+    if (rime_live == 2) { crux_tick(); return; }
     new_monsters_in_room = 1;
     rime_frame++;
     if (room_freeze_beats && !(rime_frame & 3)) room_freeze_beats--;
@@ -348,25 +388,10 @@ void rime_tick(void) BANKED {
         && !(run_state.dungeon_puzzles & RUN_RIME_SOLVED_BIT)) solve();
 
     jagger_step(inside);
-    absorb_shots();
     if (!(rime_frame & 7)) evict_enemies();
 
-    in_lane = (inside && (i16)player.y + 15 > (i16)LANE_TOP
-        && (i16)player.y + 9 < (i16)LANE_BOT) ? 1 : 0;
-    if (!in_lane) { rime_safe_x = player.x; rime_safe_y = player.y; }
-    // A frozen Jagger is a harmless statue the hero may walk through.
-    if (!room_freeze_beats && !player.iframes && !player.shield_timer
-        && hero_hits((u8)(rime_jx + 2), (u8)(rime_jy + 2), 12, 14)) {
-        // One heart, never lethal, and a shove back to where the hero
-        // last stood outside the lane.
-        if (player.hp > 2) player.hp = (u8)(player.hp - 2);
-        else if (player.hp > 1) player.hp = 1;
-        player.iframes = 60;
-        player.x = rime_safe_x;
-        player.y = rime_safe_y;
-        sfx_play(SFX_HURT);
-        hud_redraw_hp();
-    }
+    rime_jagger_hazards((inside && (i16)player.y + 15 > (i16)LANE_TOP
+        && (i16)player.y + 9 < (i16)LANE_BOT) ? 1 : 0);
 }
 
 // Pack TOOL row entries, drawn and confirmed here so the hot Pack bank only

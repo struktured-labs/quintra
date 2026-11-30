@@ -24,7 +24,8 @@ GRIDS = ROOT / "scripts" / "rime_art_grids.json"
 BIG = (("jagger_idle", 176), ("jagger_walk", 180), ("pipes", 184), ("plate", 188))
 # Raw render file for each grid (the 16x16-grid redraws read cleanest).
 SRC = {"jagger_idle": "jagger16", "jagger_walk": "jagger16_walk", "pipes": "pipes16"}
-SMALL = (("pip", 192, "pipes"), ("glyph", 193, "plate"))
+SMALL = (("pip", 192, "pipes"), ("glyph", 193, "plate"),
+         ("key", 194, None))  # hand-drawn Crucible key (#325)
 # Per-render merge: the Jagger folds its pale rock highlights into the body
 # colour (OBJ palette 0 has no grey highlight); pipes and plate keep 3.
 DARK_T = 0.5
@@ -93,6 +94,7 @@ void rime_art_load(void) BANKED {{
 #define RIME_TILE_PLATE       188
 #define RIME_TILE_PIP         192
 #define RIME_TILE_GLYPH       193
+#define RIME_TILE_KEY         194
 
 BANKREF_EXTERN(rime_art_load)
 void rime_art_load(void) BANKED;

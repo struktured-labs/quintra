@@ -11,6 +11,7 @@
 #define RIME_TILE_PLATE       188
 #define RIME_TILE_PIP         192
 #define RIME_TILE_GLYPH       193
+#define RIME_TILE_KEY         194
 
 BANKREF_EXTERN(rime_art_load)
 void rime_art_load(void) BANKED;

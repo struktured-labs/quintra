@@ -6,6 +6,8 @@
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/pickup.h"
+#include "game/crux_room.h"
+#include "game/rime_room.h"
 #include "game/room.h"
 #include "game/puzzle.h"
 #include "game/sun_lattice.h"
@@ -31,6 +33,9 @@ void room_break_crystal(u8 tx, u8 ty) BANKED {
     if (room_tile_at_px((i16)tx << 3, (i16)ty << 3) != BGT_CRYSTAL) return;
     // Prism orbs are switches, never mana nodes: nothing shatters them.
     if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE && PRISM_IS_ORB(tx, ty)) return;
+    // The Crucible's crystals are its raised blocks (#325): a pen wall or
+    // a gate that could be shot out would undo the puzzle.
+    if (rime_live == 2 && tx >= CRUX_X0 && ty >= CRUX_Y0) return;
     breakable_set_tile(tx, ty, BGT_FLOOR, BGPAL_FLOOR);
     sfx_play(SFX_HIT);
     if (rng_next_u8() < 64)
