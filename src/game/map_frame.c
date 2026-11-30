@@ -131,7 +131,8 @@ void map_draw_dungeon_grid(void) BANKED {
         }
     }
     // Depth numbers appear only for rows that contain a room you have
-    // actually entered.
+    // actually entered. They count rows of the padded frame, not of the
+    // dungeon, so the number does not say how far the top edge is (#328).
     for (i = 0; i < DUNGEON_GRID_H; ++i) {
         u8 base = (u8)(i * DUNGEON_GRID_W);
         u8 n, show = 0;
@@ -141,7 +142,7 @@ void map_draw_dungeon_grid(void) BANKED {
             if (cell == here || run_state_dungeon_cell_seen(cell)) show = 1;
         }
         if (show && (u8)(gy[base] + dy) <= MAP_VIEW_MAX_Y)
-            map_put(19, (u8)(gy[base] + dy), (u8)(HUD_DIGIT_0 + i + 1));
+            map_put(19, (u8)(gy[base] + dy), (u8)(HUD_DIGIT_0 + map_frame_oy + i + 1));
     }
     // A corridor exists on the compass only after both rooms it joins have
     // been entered or charted. The goal marker does not leak the path.

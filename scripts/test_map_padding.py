@@ -9,9 +9,10 @@ dungeon under several run seeds:
     view has reached the edge of the frame;
   * a cell outside the dungeon and an unexplored cell inside it are the same
     tile on the same palette, and the same pixels;
-  * a revealed room, its corridors and its depth number show what they did
-    before, moved by the view shift and nothing else, whichever cell the
-    hero is in;
+  * a revealed room and its corridors show what they did before, moved by
+    the view shift and nothing else, whichever cell the hero is in;
+  * a row's depth mark is its row in the frame, so it changes with the
+    seed's vertical offset and a "1" does not mean the top of the dungeon;
   * the heading and legend stay where they were;
   * the offset follows the run seed and the stage: different seeds and
     different stages put the layout in different places.
@@ -195,7 +196,11 @@ def check_revealed(fx, seed, here, canon):
     for vr in range(mv.VIEW_ROWS):
         row = vr - shift[1] // 3
         digit = tiles[(19, mv.BASE_GY[vr])][0]
-        want = HUD_DIGIT_0 + row + 1 if row in rows else BGT_VOID
+        # Depth marks count frame rows, so they move with the seed's offset.
+        want = (HUD_DIGIT_0 + mv.depth_mark(seed, fx.stage, row)
+                if row in rows else BGT_VOID)
+        if row == 0 and row in rows:
+            canon.setdefault("top mark", {}).setdefault(digit - HUD_DIGIT_0, here)
         assert digit == want, (
             f"{tag}: depth mark beside view row {vr} is {digit}, not {want}")
     on_screen = {xy: cell for cell, xy in where.items() if xy is not None}
@@ -237,7 +242,7 @@ def check_revealed(fx, seed, here, canon):
 
 def sweep(stage, shots):
     fx = Fixture(stage, shots)
-    offsets, counts = {}, [0, 0]
+    offsets, counts, top_marks = {}, [0, 0], {}
     seeds = SEEDS if stage == 1 else SEEDS[:1]
     for seed in seeds:
         canon, positions = {}, set()
@@ -263,6 +268,7 @@ def sweep(stage, shots):
                 seen.setdefault("ox", set()).add(vc - mv.VIEW_LEAD)
             if row == 0:
                 seen.setdefault("top", set()).add(vr)
+        top_marks[seed] = set(canon.pop("top mark"))
         for key, looks in canon.items():
             looks.pop("moving", None)
             assert len(looks) <= 1, (
@@ -278,6 +284,14 @@ def sweep(stage, shots):
         f"stage {stage}: the sweep never compared an outside cell with an "
         f"unexplored one: {counts}")
     fx.stop()
+    # The dungeon's top row wears its frame row, read off the screen: one
+    # number per seed, and not the same number for every seed.
+    for seed, marks in top_marks.items():
+        assert marks == {mv.frame_offset(seed, stage)[1] + 1}, (
+            f"stage {stage} seed {seed:08x}: top row is marked {marks}")
+    if len(top_marks) > 1:
+        assert len({min(m) for m in top_marks.values()}) > 1, (
+            f"the top row's depth mark is the same for every seed: {top_marks}")
     return {seed: (min(o["ox"]), min(o["top"])) for seed, o in offsets.items()}
 
 

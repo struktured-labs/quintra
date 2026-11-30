@@ -66,6 +66,11 @@ def view_shift(pb):
             signed(pb.memory[_addr("_map_view_dy")]))
 
 
+def depth_mark(seed, stage, row):
+    """Number shown beside a layout row: its row in the frame, from 1."""
+    return row + frame_offset(seed, stage)[1] + 1
+
+
 def view_cell(pb, cell):
     """(view column, view row) of a cell, either may be off the window."""
     dx, dy = view_shift(pb)

@@ -207,6 +207,7 @@ static void draw_world_grid(void) {
 // bank 26; the shift is worked out here, where there is room.
 u8 map_view_dx;
 u8 map_view_dy;
+u8 map_frame_oy;
 
 // First frame cell the view shows on one axis: the hero sits MAP_VIEW_LEAD
 // cells in, unless that would run the view off the frame.
@@ -230,6 +231,7 @@ static void map_frame_begin(void) {
     h = (u8)(h + run_state.bosses_beaten * 7);
     ox = (u8)(h & MAP_FRAME_PAD);
     oy = (u8)((h >> 2) & MAP_FRAME_PAD);
+    map_frame_oy = oy;
     map_view_dx = (u8)((u8)(ox - view_origin((u8)(col + ox))) * 3);
     map_view_dy = (u8)((u8)(oy - view_origin((u8)(row + oy))) * 3);
 }

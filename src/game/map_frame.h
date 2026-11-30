@@ -15,6 +15,9 @@
 // shifted x is <= MAP_VIEW_MAX_X and its shifted y is <= MAP_VIEW_MAX_Y.
 extern u8 map_view_dx;
 extern u8 map_view_dy;
+// Frame row of the layout's top row (0..MAP_FRAME_PAD). Depth marks count
+// frame rows, so a "1" does not mean the dungeon's top row.
+extern u8 map_frame_oy;
 #define MAP_VIEW_MAX_X 16
 #define MAP_VIEW_MAX_Y 14
 
