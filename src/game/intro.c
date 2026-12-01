@@ -14,6 +14,7 @@
 
 #include "audio/music.h"
 #include "core/types.h"
+#include "game/spawn_reach.h"
 #include "game/attract.h"
 #include "game/class_select.h"
 #include "game/loop.h"
@@ -54,7 +55,7 @@ static u8 in_shown_k, in_shown_white, in_dirty;
 static u8 in_scx, in_scy;
 static u8 in_blk, in_blk_part;
 static u8 in_blink;
-static u16 in_cur[32];
+#define in_cur SCRATCH_INTRO_CUR   /* 32 u16, borrowed: spawn_reach.h */
 static u8 attract_next_demo;  // the cycle alternates intro and demo
 static u8 attract_demo_idx;
 

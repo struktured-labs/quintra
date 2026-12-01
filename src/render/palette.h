@@ -6,7 +6,12 @@
 #include "core/types.h"
 
 // Pack 5-bit r/g/b channels into BGR555 word (CGB native).
-#define BGR555(r,g,b)  ((u16)((((b) & 0x1F) << 10) | (((g) & 0x1F) << 5) | ((r) & 0x1F)))
+// Every operand is widened to u16 before it is combined. With plain int
+// literals SDCC 4.5.1 folds a value that fits one byte (blue 0 and green
+// 4..7, so 0x80..0xFF) as a signed char and sign-extends it: BGR555(2,5,0)
+// was emitted as 0xFFA2, a bright cyan instead of a dark green (#304).
+#define BGR555(r,g,b)  ((u16)((((u16)(b) & 0x1FU) << 10) \
+    | (((u16)(g) & 0x1FU) << 5) | ((u16)(r) & 0x1FU)))
 
 // Boss arenas share one quiet neutral floor ramp so biome-coloured bodies
 // stay readable. Fixed-bank palette data keeps it callable from room code.

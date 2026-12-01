@@ -141,7 +141,7 @@ def put16(pb, address, value):
     pb.memory[address + 1] = (value >> 8) & 0xFF
 
 
-def strike(pb, player, tilemap, x, y, changed, frames=40):
+def strike(pb, player, tilemap, x, y, changed, frames=40, hold=True):
     """Stand beside cell (x, y) and fire the primary attack into it.
 
     changed() reports success. Sides are tried in turn; each side must give
@@ -175,9 +175,14 @@ def strike(pb, player, tilemap, x, y, changed, frames=40):
             continue
         put16(pb, player + 9, px)
         put16(pb, player + 11, py)
+        # Keep the direction held: Wolfkin's standing attack is a 360-degree
+        # spin that turns every vane in reach, while an aimed stab touches
+        # only the cells ahead. The target is solid, so the body stays put.
+        # hold=False faces the cell and attacks standing still instead.
         pb.button_press(button)
         pb.tick()
-        pb.button_release(button)
+        if not hold:
+            pb.button_release(button)
         put16(pb, player + 9, px)
         put16(pb, player + 11, py)
         for i in range(frames):
@@ -188,6 +193,8 @@ def strike(pb, player, tilemap, x, y, changed, frames=40):
             pb.tick()
             if changed():
                 pb.button_release("a")
+                pb.button_release(button)
                 return button
         pb.button_release("a")
+        pb.button_release(button)
     return None
