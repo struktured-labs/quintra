@@ -78,7 +78,7 @@ static const late_mb_type_t late_mb_types[] = {
 // Which type replaces the Warden Sentinel at each bosses_beaten value.
 // 0xFF keeps that stage exactly as it was.
 static const u8 late_mb_stage_type[9] = {
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0 /* Shadow Keep */, 0xFF, 0xFF, 0xFF,
 };
 // ========================================================================
 
