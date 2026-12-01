@@ -47,6 +47,7 @@ typedef struct {
     u8 palette;       // resting OBJ palette
     u8 art;           // late_miniboss_art_load() id
     u8 tile_idle, tile_tell, tile_strike;   // bank-1 OBJ pose bases
+    u8 tile_flap;     // 8 outer ring tiles of a 2nd idle frame; 0 = none
     u8 first_delay;   // frames of pursuit before the first wind-up
     u8 n_patterns;
     late_mb_pattern_t pattern[LATE_MB_MAX_PATTERNS];   // run in order, looping
@@ -65,6 +66,7 @@ static const late_mb_type_t late_mb_types[] = {
         6,                      // palette: stage tint
         0,                      // art id
         GLOAM_TILE_IDLE, GLOAM_TILE_TELL, GLOAM_TILE_STRIKE,
+        GLOAM_TILE_FLAP,        // wingbeat while resting
         50,                     // first wind-up starts 50 frames after spawn
         3,
         {
@@ -241,6 +243,8 @@ static void marker(i16 cx, i16 cy, u8 dir, u8 dist, u8 pal) {
 void late_miniboss_draw(void) BANKED {
     static const u8 ring_c[12] = { 0, 1, 2, 3, 0, 3, 0, 3, 0, 1, 2, 3 };
     static const u8 ring_r[12] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3 };
+    // 1 + slot in the idle wingbeat's tile run, or 0: the outer columns.
+    static const u8 flap_k[12] = { 1, 0, 0, 2, 3, 4, 5, 6, 7, 0, 0, 8 };
     entity_t *e = &entities[(u8)(late_mb_live - 1)];
     u8 start = entity_oam_high, k, live = 1;
     if (start < nm_xo_hi) start = nm_xo_hi;
@@ -259,10 +263,15 @@ void late_miniboss_draw(void) BANKED {
         if ((u8)(lo + LMB_NEED) > LMB_CAP)
             lo = (entity_anim_counter & 1) ? (u8)(LMB_CAP - LMB_NEED) : LMB_CAP;
         if ((e->flags & EF_ON_SCREEN) && !(e->ai_data[7] & 1)) {
-            u8 t = (u8)(e->sprite_tile + 4);
-            for (k = 0; k < 12; ++k)
+            u8 t = (u8)(e->sprite_tile + 4), tile;
+            // Resting: beat the wings on alternate 16-frame halves.
+            u8 flap = (PHASE(e) == LATE_MB_PHASE_REST && (entity_anim_counter & 16))
+                ? late_mb_types[e->ai_data[2] & 0x0F].tile_flap : 0;
+            for (k = 0; k < 12; ++k) {
+                tile = (flap && flap_k[k]) ? (u8)(flap + flap_k[k] - 1) : (u8)(t + k);
                 put(x - 8 + (i16)(ring_c[k] << 3), y - 8 + (i16)(ring_r[k] << 3),
-                    (u8)(t + k), e->palette);
+                    tile, e->palette);
+            }
         }
         if (PHASE(e) == LATE_MB_PHASE_WINDUP && (e->flags & EF_ON_SCREEN)) {
             const late_mb_pattern_t *p = &late_mb_types[e->ai_data[2] & 0x0F]
