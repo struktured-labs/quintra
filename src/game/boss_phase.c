@@ -10,6 +10,7 @@
 #include "audio/sfx.h"
 #include "render/hud.h"
 #include "render/tiles.h"
+#include "render/reaper_anim.h"
 #include "content.h"
 
 u8 boss_phase, boss_phase_clock, boss_link_active;
@@ -17,7 +18,6 @@ u8 boss_link_pending;
 static u8 area_x, area_y;
 static u8 summon_sites;
 static u8 area_armed;
-void reaper_pose_load(u8 pose) BANKED;
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -161,10 +161,13 @@ u8 boss_phase_tick(entity_t *e) BANKED {
         for (i=0;i<MAX_ENTITIES;++i)
             if (entities[i].type == ENT_PROJECTILE && !(entities[i].flags & EF_PLAYER_PROJ)) entity_kill(i);
         boss_voice(e->ai_data[2],BOSS_VOICE_PHASE);
-        if (e->ai_data[2] == 5) { hud_show_boss_link(2); reaper_pose_load(0); }
+        if (e->ai_data[2] == 5) hud_show_boss_link(2);
     }
     boss_phase = e->x_frac - 1;
     boss_phase_clock = e->y_frac;
+    // The Reaper's picture follows its timers on every tick, including the
+    // stagger and Death Sweep ticks that return before its motion runs.
+    if (e->ai_data[2] == 5) reaper_anim_tick(e);
     if (e->x_pad) { e->x_pad--; return 1; }
     boss_phase_clock = ++e->y_frac;
     if (e->ai_data[2] == 4 && mire_roots_service(e)) hurt(2);
@@ -177,7 +180,6 @@ u8 boss_phase_tick(entity_t *e) BANKED {
             boss_voice(5,BOSS_VOICE_PHASE);
         }
         boss_link_active = linked;
-        reaper_pose_load(linked ? 2 : boss_phase_clock >= 96 && boss_phase_clock < 128 ? 1 : 0);
         if (linked) hud_show_boss_link(1);
         else if (boss_phase_clock >= 96 && boss_phase_clock < 128) hud_show_boss_link(0);
         else hud_show_boss_link(2);

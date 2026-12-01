@@ -95,8 +95,6 @@ void class_select_place_head_crown(u8 sx, u8 sy) BANKED {
                 (u8)(sy - crown_lift[id]));
 }
 
-u8 cs_row_names[HERO_TROPHY_SLOTS][20];
-u8 cs_row_stats[20];
 
 static u8 *cs_digits(u8 *p, u8 v) {
     *p++ = CS_PAL_BODY;
@@ -120,22 +118,22 @@ void class_select_attr_prepare(void) BANKED {
     // in gold (Easy) or royal (Normal+). The "> " cursor stays body white.
     // The crown itself is an OBJ on the selected preview's head.
     for (i = 0; i < HERO_TROPHY_SLOTS; ++i) {
-        memset(cs_row_names[i], CS_PAL_BODY, 20);
+        memset(cs_row_name(i), CS_PAL_BODY, 20);
         if (i == class_select_cursor)
-            memset(cs_row_names[i] + 4, CS_PAL_ACCENT, class_select_name_len);
+            memset(cs_row_name(i) + 4, CS_PAL_ACCENT, class_select_name_len);
         if (class_select_hero_wins[i]) {
             u8 pal = (class_select_hero_tier[i] >= CROWN_TIER_NORMAL)
                 ? CS_PAL_ROYAL : CS_PAL_GOLD;
             u8 w = class_select_hero_wins[i];
             u8 col = CS_COUNT_COL;
-            if (w >= 100) cs_row_names[i][col++] = pal;
-            if (w >= 10) cs_row_names[i][col++] = pal;
-            cs_row_names[i][col] = pal;
+            if (w >= 100) cs_row_name(i)[col++] = pal;
+            if (w >= 10) cs_row_name(i)[col++] = pal;
+            cs_row_name(i)[col] = pal;
         }
     }
     // Stat row, mirroring write_stats(): labels gold, digits and spaces
     // body. Built from the numbers, not read back from VRAM.
-    memset(cs_row_stats, CS_PAL_BODY, sizeof cs_row_stats);
+    memset(cs_row_stats, CS_PAL_BODY, 20);
     p = cs_label(p, 0);
     p = cs_digits(p, c->base_stats.hp_max);
     p = cs_label(p, c->base_stats.mp_max < 10);

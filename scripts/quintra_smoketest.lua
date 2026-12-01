@@ -32,6 +32,7 @@ local MUTE_ADDR = tonumber(os.getenv("QUINTRA_ATTRACT_MUTE_ADDR") or "0") or 0
 local ROW_LEN_ADDR = tonumber(os.getenv("QUINTRA_ROW_LEN_ADDR") or "0") or 0
 local ROW_PHRASE_ADDR = tonumber(os.getenv("QUINTRA_ROW_PHRASE_ADDR") or "0") or 0
 local ROW_ECHO_ADDR = tonumber(os.getenv("QUINTRA_ROW_ECHO_ADDR") or "0") or 0
+local PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
 
 local LOG_FILE = OUT_DIR .. "/debug.log"
 local log_fh = io.open(LOG_FILE, "w")
@@ -492,17 +493,22 @@ end
 -- Prism Toggle: this reachability smoke steps onto the gold seal (the
 -- melee-only solvability proof lives in quintra-procgen::prism_toggle and
 -- the live strike/seal contract in scripts/test_prism_toggle.py).
+-- The seal is solid BGT_FLOOR (tile 1) painted gold, so a 2x2 of the old
+-- pebbled FLOOR3 tile (20) no longer exists. Find PRISM_CLASS_GOAL (4)
+-- in prism_class[11][12], whose (0,0) is room tile (PRISM_X0, PRISM_Y0).
+local PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 4, 3, 12, 11
+local PRISM_CLASS_GOAL = 4
 local function solve_prism_toggle()
     if emu:read8(PLK_ADDR) == 0 then return true end
-    for y = 1, 14 do
-        for x = 1, 17 do
-            local at = TM_ADDR + y * 20 + x
-            if emu:read8(at) == 20 and emu:read8(at + 1) == 20
-                and emu:read8(at + 20) == 20 and emu:read8(at + 21) == 20 then
+    if PRISM_CLASS_ADDR == 0 or PL_ADDR == 0 then return false end
+    for y = 0, PRISM_H - 1 do
+        for x = 0, PRISM_W - 1 do
+            if emu:read8(PRISM_CLASS_ADDR + y * PRISM_W + x) == PRISM_CLASS_GOAL then
+                local rx, ry = x + PRISM_X0, y + PRISM_Y0
                 for _ = 1, 30 do
-                    emu:write8(PL_ADDR + 9, x * 8)
+                    emu:write8(PL_ADDR + 9, rx * 8)
                     emu:write8(PL_ADDR + 10, 0)
-                    emu:write8(PL_ADDR + 11, y * 8 - 4)
+                    emu:write8(PL_ADDR + 11, ry * 8 - 4)
                     emu:write8(PL_ADDR + 12, 0)
                     emu:runFrame()
                     if emu:read8(PLK_ADDR) == 0 then break end

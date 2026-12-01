@@ -2,6 +2,7 @@
 """Read native HUD tiles/palettes across Reaper link phases and menu resume."""
 import hashlib
 import json
+import re
 from pathlib import Path
 from test_reaper_link import ROM, ROOT, enter
 
@@ -51,6 +52,14 @@ def main():
     report = dict(rom_sha256=sha, script_sha256=script_sha,
                   trace=[], observed={})
     pb, a, boss = enter()
+    # The teleport tell and arrival replace the body with a fold or a wisp for
+    # a few ticks (render/reaper_anim.h). The cue poses are the standing ones.
+    loaded = re.search(r'DEF _reaper_loaded 0x([0-9A-Fa-f]+)',
+                       ROM.with_suffix('.noi').read_text())
+    loaded = int(loaded[1], 16) if loaded else None
+
+    def standing():
+        return loaded is None or pb.memory[loaded] < 4
     try:
         pl = a['_player']
         previous = None
@@ -66,7 +75,7 @@ def main():
             visible = sum(0 < pb.memory[0xFE00+i*4] < 152
                           and 0 < pb.memory[0xFE01+i*4] < 168
                           and 40 <= pb.memory[0xFE02+i*4] < 56 for i in range(40))
-            visible_streak = visible_streak+1 if visible == 16 and stable else 0
+            visible_streak = visible_streak+1 if visible == 16 and stable and standing() else 0
             report['trace'].append([frame, clock, linked, tiles, visible])
             for name, expected in ROWS.items():
                 if visible_streak < 3 or tiles != expected or name in report['observed']:
@@ -113,6 +122,11 @@ def main():
         else:
             raise AssertionError('menu resume never displayed a nonblank game frame')
         assert pb.memory[a['_loop_current_screen']] == 5 and row(pb) == ROWS['linked']
+        for _ in range(40):
+            if standing():
+                break
+            pb.memory[pl+2] = pb.memory[pl+1]
+            pb.tick()
         assert pose(pb) == report['observed']['linked']['pose'], 'menu lost linked boss pose'
         pb.screen.image.save(str(out / 'menu-resume.png'))
         report['menu_resume'] = row(pb)

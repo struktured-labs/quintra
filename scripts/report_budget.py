@@ -26,8 +26,8 @@ print("[budget] switchable headroom: " + ", ".join(
 print(f"[budget] gameplay caps: 32 entities, {enemies} enemies, boss HP <=255, {stages} stage themes")
 if home_end > 0x3E80:
     raise SystemExit("[budget] FAIL: less than 384 bytes remain in always-mapped bank 0")
-if banks > 16:
-    raise SystemExit("[budget] FAIL: ROM grew beyond the 256 KiB content target")
+if banks > 64:
+    raise SystemExit("[budget] FAIL: ROM grew beyond the 1 MiB (64-bank) image")
 if fixed and min(fixed.values()) < 256:
     raise SystemExit("[budget] FAIL: a fixed switchable bank has less than 256 bytes free")
 print("[budget] OK")

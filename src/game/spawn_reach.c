@@ -59,7 +59,9 @@ static u8 spawn_cell_open(u8 x, u8 y) {
 // unused WRAM on a linear flood is dramatically cheaper than rescanning the
 // entire tilemap until no new cell changes (the old worst case performed
 // thousands of 2x2 footprint tests before every Zelda-style slide).
-static u16 reach_queue[ROOM_W * ROOM_H];
+// Not static: this is also the only large WRAM scratch block, and screens
+// that can never overlap a room build borrow its head (see spawn_reach.h).
+u16 reach_queue[ROOM_W * ROOM_H];
 static u16 reach_tail;
 
 static void reach_enqueue(u8 x, u8 y) {

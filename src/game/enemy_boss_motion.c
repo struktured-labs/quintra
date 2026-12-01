@@ -13,6 +13,7 @@
 #include "game/room.h"
 #include "render/hud.h"
 #include "render/tiles.h"
+#include "render/reaper_anim.h"
 
 // Giant bosses own a movement identity as well as a projectile identity.
 // `vx` is a phase timer and `vy` a saved direction; these fields are unused
@@ -206,9 +207,11 @@ void boss_motion_tick(entity_t *e) BANKED {
             return;
 
         case 5: // Reaper: hunt, telegraph, then re-enter at a new flank
-            if (e->vx == 0) e->vx = 84;
+            // render/reaper_anim.c draws the tell and the arrival off this
+            // same countdown; the two share REAPER_WARP_TICKS.
+            if (e->vx == 0) e->vx = REAPER_WARP_TICKS;
             if (e->vx == 14) { e->ai_data[7] = 10; sfx_play(SFX_TICK); }
-            if (--e->vx == 0) { boss_warp_near_player(e); e->vx = 84; boss_voice(5, BOSS_VOICE_ATTACK); }
+            if (--e->vx == 0) { boss_warp_near_player(e); e->vx = REAPER_WARP_TICKS; boss_voice(5, BOSS_VOICE_ATTACK); }
             else boss_chase_tick(e, 5);
             return;
 

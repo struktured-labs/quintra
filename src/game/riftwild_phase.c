@@ -194,6 +194,10 @@ u8 riftwild_shift_execute(u8 keys, u8 pressed) BANKED {
     DISPLAY_ON;
 
     animate_shear(0, scroll_x, scroll_y);
+    // The closing shear ends on its own palette. Without this the whole
+    // field stayed in that one cyan ramp until something else reloaded the
+    // room's colours, such as a max-Will wash ending (#304).
+    riftwild_load_world_palettes(0);
     hide_shift_echo();
     SCX_REG = scroll_x;
     SCY_REG = scroll_y;
