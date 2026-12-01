@@ -1259,6 +1259,23 @@ def lattice_beams_match(pb, fixtures):
     return h | v
 
 
+# Longer than any single swing (spin 21 frames) and the 8-frame debounce.
+SWING_SETTLE = 30
+
+
+def swing_settles(pb, i, before, what):
+    """The swing that just turned vane i must not turn it again.
+
+    Stops early once the room unlocks: a solved lattice freezes its vanes.
+    """
+    for _ in range(SWING_SETTLE - 10):
+        if not pb.memory[LOCKED]:
+            return
+        pb.tick()
+        assert pb.memory[SL["_sl_ang"] + i] != before, (
+            f"one {what} swing turned vane {i} more than once")
+
+
 def solve_sun_lattice(pb, frames=None):
     """Turn the room's vanes with real strikes until every Obelisk is lit.
 
@@ -1284,6 +1301,21 @@ def solve_sun_lattice(pb, frames=None):
     # Replan after every strike: spread shots can graze a neighbouring vane,
     # exactly as they would for a player.
     turned = []
+    # One swing turns a vane once, however long the blade lingers on it: the
+    # standing attack first (Wolfkin's 21-frame spin), then every aimed one.
+    fixtures = slh.read_state(pb, SL)
+    plan = slh.solve(fixtures, tilemap(pb))
+    if plan:
+        i = plan[0]
+        before = pb.memory[SL["_sl_ang"] + i]
+        hit = slh.strike(pb, PL, TM, fixtures[i]["x"], fixtures[i]["y"],
+                         lambda: pb.memory[SL["_sl_ang"] + i] != before,
+                         hold=False)
+        assert hit, f"no standing attack could turn vane {i}"
+        for _ in range(10):
+            pb.tick()
+        lattice_beams_match(pb, slh.read_state(pb, SL))
+        swing_settles(pb, i, before, "standing")
     for _ in range(16):
         if not pb.memory[LOCKED]:
             break
@@ -1305,6 +1337,7 @@ def solve_sun_lattice(pb, frames=None):
             pb.tick()
         snap()
         lattice_beams_match(pb, slh.read_state(pb, SL))
+        swing_settles(pb, i, before, "aimed")
     plan = turned
     for _ in range(30):
         pb.tick()
