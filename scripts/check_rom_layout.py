@@ -28,6 +28,9 @@ def fail(msg):
     print(f"[layout] FAIL: {msg}")
     sys.exit(1)
 
+STACK_RESERVE_FLOOR = 384
+
+
 def main(stem):
     map_path, noi_path, rom_path = stem + ".map", stem + ".noi", stem + ".gbc"
 
@@ -66,6 +69,24 @@ def main(stem):
             fail(f"area {name} has only {fixed_headroom[bank]} bytes free -- "
                  "less than the 256-byte emergency floor")
 
+    # ---- 1b. stack reserve. The stack grows down from 0xE000 into whatever
+    # WRAM the linker did not hand out. At 280 bytes the game ran; at 267 the
+    # deepest call chains (max-Will arts, the victory screen) overwrote the
+    # last variables in memory and nothing failed at link time.
+    wram_end = 0
+    for m in re.finditer(
+        r"^(_DATA|_BSS|_INITIALIZED|_HEAP)\s+([0-9A-Fa-f]{8})\s+"
+        r"([0-9A-Fa-f]{8})\s+=", text, re.M):
+        wram_end = max(wram_end, int(m.group(2), 16) + int(m.group(3), 16))
+    if not wram_end:
+        fail("no WRAM areas found in the map -- cannot check the stack reserve")
+    stack_reserve = 0xE000 - wram_end
+    if stack_reserve < STACK_RESERVE_FLOOR:
+        fail(f"WRAM ends at 0x{wram_end:04X}: only {stack_reserve} bytes left "
+             f"for the stack, less than the {STACK_RESERVE_FLOOR}-byte floor. "
+             "Free WRAM (see the scratch borrowing in src/game/spawn_reach.h) "
+             "before adding more variables.")
+
     # ---- 2. trampoline must be in bank 0
     try:
         noi = open(noi_path).read()
@@ -96,7 +117,8 @@ def main(stem):
 
     free = ", ".join(f"bank {bank} free {size}" for bank, size in sorted(fixed_headroom.items()))
     print(f"[layout] OK: home ends 0x{worst_home_end:04X}, "
-          f"trampoline {tramp}, banks {banks}; {free}")
+          f"trampoline {tramp}, banks {banks}; {free}; "
+          f"stack reserve {stack_reserve}")
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
