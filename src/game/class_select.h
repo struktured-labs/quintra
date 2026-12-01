@@ -33,8 +33,10 @@ void        class_select_vblank_step(void) BANKED;
 // Build the page-dependent attribute rows (name, stats) after render().
 void        class_select_attr_prepare(void) BANKED;
 // Attribute rows filled by class_select_attr_prepare (bank 27).
-extern u8   cs_row_names[HERO_TROPHY_SLOTS][20];
-extern u8   cs_row_stats[20];
+#include "game/spawn_reach.h"
+// Borrowed scratch (spawn_reach.h): no WRAM of their own.
+#define cs_row_name(i) (SCRATCH_CS_ROWS + (u8)((i) * 20))
+#define cs_row_stats (SCRATCH_CS_ROWS + HERO_TROPHY_SLOTS * 20)
 void        class_select_enter(void);
 void        class_select_exit(void);
 screen_id_t class_select_tick(u8 keys, u8 pressed);
