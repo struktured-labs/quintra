@@ -22,4 +22,17 @@ u8 snap_reward_to_reachable(i16 *px, i16 *py) BANKED;
 // nearly-full pickup bank for a path used only by authored major treasure.
 void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 
+// WRAM is full: _DATA ends ~280 bytes under the stack top, and 13 more
+// bytes were enough to corrupt max-Will carriers and the victory screen
+// (scripts/check_rom_layout.py now enforces a stack reserve). The BFS queue
+// is 680 bytes that only mark_spawn_reachable touches, inside one call, so
+// screens that never build a room borrow its head instead of owning WRAM:
+//   bytes   0..63   intro.c fade buffer (in_cur)
+//   bytes  64..183  class select palette rows (cs_row_names, cs_row_stats)
+// A borrower must be rebuilt on its screen's entry and must not be read
+// while a room exists.
+extern u16 reach_queue[];
+#define SCRATCH_INTRO_CUR   (reach_queue)
+#define SCRATCH_CS_ROWS     ((u8 *)(reach_queue + 32))
+
 #endif

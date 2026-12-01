@@ -107,7 +107,7 @@ static void cs_store_rows(u8 job) {
     do {
         const u8 *src = cs_rows[r];
         if (r >= 3 && r < (u8)(3 + HERO_TROPHY_SLOTS))
-            src = cs_row_names[r - 3];
+            src = cs_row_name(r - 3);
         else if (r == 14) src = cs_row_stats;
         else if (r == 16)
             src = class_select_easy_mode ? cs_row_easy : cs_row_normal;
