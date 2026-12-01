@@ -36,6 +36,7 @@ PICKUP_HEART_HALF, PICKUP_COIN_5, PICKUP_WEAPON = 0, 2, 5
 LATE_MB_TAG = 0x10
 REST, WINDUP, ACTIVE = 0, 1, 2
 TILE_IDLE, TILE_TELL, TILE_STRIKE = 88, 104, 40
+TILE_FLAP, N_FLAP = 120, 8      # idle wingbeat: 8 outer ring tiles
 SEED = 0xCAFE1234
 RUN_WARDEN_BOON_BIT, RUN_DEEP_WARDEN_BIT = 1 << 3, 1 << 7
 
@@ -134,8 +135,15 @@ def oam(pb):
 
 
 def ring_tiles_on_screen(pb, base):
+    def ring(t):
+        return base + 4 <= t < base + 16 or (
+            base == TILE_IDLE and TILE_FLAP <= t < TILE_FLAP + N_FLAP)
+    return sum(1 for y, _x, t, p in oam(pb) if y and p & 0x08 and ring(t))
+
+
+def flap_tiles_on_screen(pb):
     return sum(1 for y, _x, t, p in oam(pb)
-               if y and p & 0x08 and base + 4 <= t < base + 16)
+               if y and p & 0x08 and TILE_FLAP <= t < TILE_FLAP + N_FLAP)
 
 
 def markers_on_screen(pb, pal):
@@ -208,7 +216,7 @@ def check_spawn(pb, hp):
 def art_bytes():
     data = [int(b, 16) for b in re.findall(r"0x([0-9A-F]{2})", ART.split("{", 1)[1]
                                            .split("};", 1)[0])]
-    assert len(data) == 768
+    assert len(data) == 768 + N_FLAP * 16
     return data
 
 
@@ -218,6 +226,10 @@ def check_art(pb, when):
         got = [pb.memory[1, 0x8000 + base * 16 + i] for i in range(256)]
         assert got == want[n * 256:(n + 1) * 256], (
             f"bank-1 OBJ tiles {base}..{base + 15} are not the Reaver art {when}")
+    got = [pb.memory[1, 0x8000 + TILE_FLAP * 16 + i] for i in range(N_FLAP * 16)]
+    assert got == want[768:], (
+        f"bank-1 OBJ tiles {TILE_FLAP}..{TILE_FLAP + N_FLAP - 1} are not the "
+        f"Reaver wingbeat {when}")
 
 
 def check_patterns(pb, e, tiles, out):
@@ -228,6 +240,7 @@ def check_patterns(pb, e, tiles, out):
     hx, hy = bx + 56, by          # hero due east, on the dash lane
     seen = {}
     hurt = {"shot": False, "dash": False}
+    beat = set()                  # wingbeat frames seen while resting
     state = dict(prev=REST, w_start=None, a_start=None, pos=None, shots=set(),
                  tell_frames=0, ring_frames=0, fired=None, moved=0)
     pb.memory[PL + 2] = pb.memory[PL + 1]
@@ -311,15 +324,21 @@ def check_patterns(pb, e, tiles, out):
                 hurt["shot"] = True
         if s["prev"] == ACTIVE and now == REST and PATTERNS[pat]["kind"] == "DASH":
             assert s["moved"] >= 24, f"dash only travelled {s['moved']} px"
+        if now == REST and pb.memory[e + 12] == TILE_IDLE:
+            n = flap_tiles_on_screen(pb)
+            if ring_tiles_on_screen(pb, TILE_IDLE) == 12 and n in (0, N_FLAP):
+                if n not in beat:
+                    shot(pb, "idle" if not n else "idle_wingbeat", out)
+                beat.add(n)
         if frame == 20:
             assert pb.memory[e + 12] == TILE_IDLE, "no idle pose at rest"
             assert ring_tiles_on_screen(pb, TILE_IDLE) == 12, "idle ring missing"
-            shot(pb, "idle", out)
         s["prev"] = now
         if len(seen) == len(PATTERNS) and all(hurt.values()) and now == REST \
                 and len(shot_done) == len(PATTERNS):
             break
     assert set(seen) == {"DASH", "RING", "FAN"}, f"patterns entered: {seen}"
+    assert beat == {0, N_FLAP}, f"idle wingbeat frames seen at rest: {beat}"
     assert hurt["shot"], "no Reaver projectile hurt the hero"
     assert hurt["dash"], "the dash did not hurt the hero"
     return seen
@@ -403,7 +422,8 @@ def main():
     pb.tick(4)
     assert not pb.memory[LIVE], "late_mb_live survived the kill"
     assert not any(ring_tiles_on_screen(pb, b)
-                   for b in (TILE_IDLE, TILE_TELL, TILE_STRIKE)), (
+                   for b in (TILE_IDLE, TILE_TELL, TILE_STRIKE)) \
+        and not flap_tiles_on_screen(pb), (
         "ring sprites left on screen after the kill")
     shot(pb, "defeated_reward", out)
     pb.stop(save=False)
