@@ -53,6 +53,9 @@ OBJS = $(SRCS:%.c=$(OBJDIR)/%.o)
 # assignment heuristic depends on absolute checkout paths and changed hashes.
 # DO NOT add -Wm-yo<n>: a fixed bank count suppresses the auto sizing and
 # collapses all banked code back into banks 0-1 (silent boot-breakage).
+# The ROM is 1 MiB (64 banks). Banks 1-31 are full; pin new files to bank 32
+# and up with `#pragma bank N`. The auto sizing picks the 64-bank image from
+# the highest bank used, and scripts/check_cartridge.py expects that size.
 LCCFLAGS  = -Wa-l -Wl-m -Wl-j
 LCCFLAGS += -autobank
 LCCFLAGS += -Wm-yt0x1B          # MBC5 + RAM + BATTERY (set via makebin header byte)

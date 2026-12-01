@@ -271,6 +271,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_status_glyph_bank.py
 
+      - name: PyBoy Worldglass shift keeps each reality's palettes
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_shift_palettes.py
+
       - name: PyBoy Sauran Aftershock
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_sauran_aftershock.py
 
@@ -369,6 +373,10 @@ jobs:
       - name: PyBoy Reaper pose
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_reaper_pose.py
+
+      - name: PyBoy Reaper animation
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_reaper_animation.py
 
       - name: PyBoy Sun Lattice Hookshot and Morningstar
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
