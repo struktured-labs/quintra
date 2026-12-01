@@ -1,4 +1,4 @@
-#pragma bank 26
+#pragma bank 33
 // Dropping Pack items (#300). Kept out of pickup.c: bank 5 has no room.
 
 #include <gb/gb.h>
