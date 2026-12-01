@@ -1329,10 +1329,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     }
     // Screen controls stay trustworthy; only in-world movement/actions are
     // slowed, stopped, or adaptively remapped by an active condition.
-    if (player_status_kind == QSTATUS_STOP
-        || player_status_kind == QSTATUS_SLOW
-        || player_status_kind == QSTATUS_CONFUSION
-        || player_status_kind == QSTATUS_DISARM)
+    // The filter itself ignores every status but Slow, Stop, Confusion and
+    // Disarm, so one range test here is enough (and keeps bank 1's floor).
+    if (player_status_kind >= QSTATUS_SLOW)
         status_player_filter_input(&keys, &pressed);
     if (new_monsters_in_room && vault_hand_holding) {
         keys &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN);

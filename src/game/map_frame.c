@@ -1,4 +1,4 @@
-#pragma bank 26
+#pragma bank 10
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include "core/types.h"
