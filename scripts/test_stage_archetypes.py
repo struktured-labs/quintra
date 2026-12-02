@@ -79,7 +79,11 @@ def archetype_sample_cell(stage, seed, preferred=4):
     roles.add(veil_host_cell(seed, stage))
     # The optional M1 Rime chamber carves the south-east corner.
     roles |= rime_reserved_cells(seed, stage)
-    for cell in (preferred, 4, 6, 10, 12, 13, 14, 16, 18, 20, 22, 24, 25, 26):
+    # The authored preference order first, then every other cell: with
+    # seed-first roles (#78) a seed can claim the whole preferred list.
+    order = (preferred, 4, 6, 10, 12, 13, 14, 16, 18, 20, 22, 24, 25, 26)
+    order += tuple(c for c in range(1, dungeon_size(stage)) if c not in order)
+    for cell in order:
         if cell >= dungeon_size(stage) - 3 or cell in roles or cell == 15:
             continue
         room_seed = (seed ^ (((STAGE_START[stage] + cell) * 0x9E3779B9)
