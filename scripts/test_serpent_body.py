@@ -12,6 +12,19 @@ ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get('QUINTRA_TEST_ROM', ROOT / 'rom/working/quintra.gbc'))
 
 
+def tail_palettes():
+    source = (ROOT / 'src/game/serpent_shield.c').read_text()
+    table = re.search(r'tail_palettes\[3\]\[4\] = \{(.*?)\};', source, re.S)[1]
+    rows = re.findall(r'\{([^}]*)\}', table)
+    return [[int(v, 16) for v in re.findall(r'0x[0-9A-Fa-f]+', row)] for row in rows]
+
+
+def body_art():
+    source = (ROOT / 'src/render/serpent_body.c').read_text()
+    table = re.search(r'body_art\[144\] = \{(.*?)\};', source, re.S)[1]
+    return bytes(int(v, 16) for v in re.findall(r'0x[0-9A-Fa-f]+', table))
+
+
 def attrs(pb):
     pb.memory[0xFF4F] = 1
     result = list(pb.memory[0x9800:0x9A20])
@@ -70,15 +83,16 @@ def main():
         pb.memory[0xFF68] = palette_index
         palette = [palette_bytes[i] | palette_bytes[i+1] << 8 for i in range(0, 8, 2)]
         report['body_palette'] = palette
-        assert palette == [6 | 7<<5 | 10<<10, 9 | 1<<5 | 4<<10,
-                           23 | 3<<5 | 6<<10, 31 | 13<<5 | 10<<10], 'body lost blood-red palette'
+        # Since #106 the plated-tail shield owns BG slot 6: plated, slack
+        # (shield down) and the white block flash, re-asserted every 32
+        # frames (game/serpent_shield.c tail_palettes).
+        assert palette in tail_palettes(), ('body lost its coil palette', palette)
         colors = [(tile_art[row] >> bit & 1) | ((tile_art[row+1] >> bit & 1) << 1)
                   for row in range(0, 144, 2) for bit in range(8)]
         report['body_pixel_counts'] = [colors.count(color) for color in range(4)]
-        assert colors[:64].count(3) == 4 and colors[:64].count(1) == 4, 'missing lit and shaded dorsal scales'
-        assert colors[:320].count(0) == 0, 'holes inside body or straight edges'
-        assert [colors[i*64:(i+1)*64].count(0) for i in range(5,9)] == [3]*4, 'missing rounded outer corners'
-        assert colors.count(2) >= 350, 'body texture overwhelms the broad base shade'
+        # #106 replaced the scaled coil with nine armoured shield-plate
+        # edge tiles. The VRAM atlas must be exactly that authored art.
+        assert tile_art == body_art(), 'coil atlas differs from serpent_body.c body_art'
         for button in ('start', 'b'):
             pb.button(button)
             pb.tick(90)
