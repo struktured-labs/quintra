@@ -381,6 +381,11 @@ void ending_start(u8 kind, u8 flags) BANKED {
     ending_flags = flags;
     ending_frame = 0;
 
+    // A room palette heal armed in the kill's last frames would rewrite BG
+    // slots 0-4 from the arena's shadow over the sky ramp (vignette.c and
+    // class_select.c disarm it the same way).
+    palette_bg_pending_commit = 0;
+    palette_bg_dirty = 0;
     VBK_REG = 0;
     set_bkg_data(ENDING_BG_FIRST, ENDING_BG_COUNT, ending_bg_tiles);
     set_bkg_tiles(0, 0, 20, 18, ending_map);
