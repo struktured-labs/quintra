@@ -80,9 +80,18 @@ def entity(pb, slot, kind, x, y, hp=20, vx=0, vy=0, player_shot=False):
 
 
 def chord(pb, settle=8):
+    # Hold until the main loop has run five frames with the chord down. The
+    # fixture pokes bosses_beaten, so the first lookup of the stage's foyer
+    # cell after it is a cold solve that holds the loop for ~40 frames; a
+    # fixed five-frame press used to end before the cartridge saw it.
+    frame = addr("_loop_frame_counter")
+    start = get16(pb, frame)
     pb.button_press("a")
     pb.button_press("b")
-    pb.tick(5)
+    for _ in range(120):
+        pb.tick()
+        if (get16(pb, frame) - start) & 0xFFFF >= 5:
+            break
     pb.button_release("a")
     pb.button_release("b")
     pb.tick(settle)

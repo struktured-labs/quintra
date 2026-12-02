@@ -255,6 +255,26 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_attack_relics.py
 
+      - name: PyBoy Surge Spark across the five A weapons
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_surge.py
+
+      - name: PyBoy Blast Seed, Echo fractal and Rift Lens shots
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_attack_physics_relics.py
+
+      - name: PyBoy spells, wards and Wolfkin contact hit
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_magic.py
+
+      - name: PyBoy nine Oath arts
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oath_arts.py
+
+      - name: PyBoy stage events (roots, furnace, arrows, floors)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_stage_events.py
+
       - name: PyBoy per-hero identity ailment resists
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_class_status_resist.py
