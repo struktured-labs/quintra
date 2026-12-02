@@ -971,8 +971,11 @@ static void place_player_sprite(void) {
 }
 
 static void room_draw_major_reward_tableau(void) {
+    // Centred over the 16x16 hero with a 3-4 px gap (#313). At +7 the icon's
+    // bottom row sat one pixel above the head, so it merged into Vespine's
+    // antennae and the raised hands and read as beside the head.
     u8 icon_x = (u8)((i16)player.x - room_camera_x + 12);
-    u8 icon_y = (u8)((i16)player.y - room_camera_y + 7
+    u8 icon_y = (u8)((i16)player.y - room_camera_y + 4
         + ((room_major_reward_pending & 0x10) ? 0 : 1));
     // Freeze actors exactly where the Sigil was claimed, but retain the live
     // room as the backdrop. The current class's raised-arm atlas occupies its
