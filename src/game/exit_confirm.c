@@ -49,7 +49,10 @@ static void put_line(u8 row, const char *a, const char *b, u8 pal) {
     for (s = a; *s; ++s) ++len;
     for (s = b; *s; ++s) ++len;
     if (len > 20) len = 20;
-    for (i = 0; i < 20; ++i) cells[i] = pal;
+    // Bit 7: BG-over-OBJ priority. The room's residents stand where the
+    // window rises, so the letters draw over them; only blank cells show
+    // a sprite behind.
+    for (i = 0; i < 20; ++i) cells[i] = (u8)(pal | 0x80);
     VBK_REG = 1; set_win_tiles(0, row, 20, 1, cells);
     for (i = 0; i < 20; ++i) cells[i] = HUD_BLANK;
     start = (u8)((20 - len) >> 1);
@@ -73,6 +76,17 @@ static const char *destination(void) {
 }
 
 static void draw(u8 armed) {
+    // Raised to WY 112, the HUD row now crosses the square's lower
+    // residents. Give its cells BG priority too so they stay on top; the
+    // next hud_init (room entry) rewrites the row's attributes.
+    u8 hud[20], i;
+    VBK_REG = 1;
+    for (i = 0; i < 20; ++i) {
+        while (STAT_REG & STATF_BUSY) {}
+        hud[i] = (u8)(((volatile u8 *)0x9C00)[i] | 0x80);
+    }
+    set_win_tiles(0, 0, 20, 1, hud);
+    VBK_REG = 0;
     put_line(1, "LEAVE ", !(exit_confirm & EC_PORTAL) ? "VILLAGE"
         : RUN_RIFTWILD_IS_HOLLOW() ? "HOLLOW" : "RIFTWILD", PAL_TEXT);
     put_line(2, "ENTER ", destination(), PAL_TEXT);
