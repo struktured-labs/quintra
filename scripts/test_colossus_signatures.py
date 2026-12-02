@@ -43,6 +43,13 @@ def main():
         captures.append(record)
         try:
             clear_disposable(pb)
+            # Some arenas (Bloodmoon) spend longer than enter_boss's fixed
+            # settle before the boss's first tick latches its max HP.
+            for _ in range(240):
+                if pb.memory[boss + 23] > 1:
+                    break
+                pb.tick()
+            clear_disposable(pb)
             maximum = pb.memory[boss + 23]
             assert maximum > 1, f"stage {stage + 1} never captured max HP"
             if stage == 2:
