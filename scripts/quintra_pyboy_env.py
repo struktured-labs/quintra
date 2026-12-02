@@ -64,7 +64,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
              "_room_world_extension", "_room_world_bottom",
              "_room_world_width", "_room_world_height",
              "_room_camera_x", "_room_camera_y",
-             "_loop_current_screen", "_input_keys", "_input_pressed")
+             "_loop_current_screen", "_input_keys", "_input_pressed",
+             "_loop_frame_counter")
     result: dict[str, int] = {}
     for name in names:
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -169,10 +170,34 @@ class QuintraPyBoyEnv:
             self._tick(8)
         self.pb.button("a")
         self._tick(60)
+        self._wait_room_live()
         obs = self.observe()
         self._remember(obs)
         self.episode_frames = 0
         return obs
+
+    def _wait_room_live(self, limit: int = 600) -> None:
+        """Return once the room loop is running and reading the pad.
+
+        A new run's first room finishes its setup (foyer entry cell and
+        Law Lock graph among it) some frames after the screen changes.
+        Until loop_run ticks, controller input is not read, so the first
+        steps of an episode were silently dropped.
+        """
+        assert self.pb is not None
+        counter = self.addrs["_loop_frame_counter"]
+        mem = self.pb.memory
+        last = mem[counter]
+        advances = 0
+        for _ in range(limit):
+            self.pb.tick()
+            now = mem[counter]
+            if now != last:
+                advances += 1
+                if advances >= 2:
+                    return
+            last = now
+        raise RuntimeError("room loop never started after class select")
 
     def load_state(self, state_path: Path | str, *, require_manifest: bool = True) -> dict[str, Any]:
         """Restore an external PyBoy checkpoint and begin observing from it.

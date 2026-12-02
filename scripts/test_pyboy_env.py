@@ -13,6 +13,7 @@ from quintra_pyboy_env import (
     QuintraPyBoyEnv,
 )
 from run_pyboy_checkpoints import WALKABLE, controller_action
+from quintra_topology import STAGE_START, dungeon_entry_cell, dungeon_size
 
 
 def main():
@@ -107,7 +108,11 @@ def main():
 
         second_episode = env.reset(4)
         assert second_episode["screen"] == 5 and second_episode["class_id"] == 4
-        assert second_episode["room"] == 0 and second_episode["score"] == 0, \
+        # A fresh run starts on its seeded foyer (#78), not room 0.
+        rs = env.addrs["_run_state"]
+        seed = sum(env.pb.memory[rs + 2 + i] << (8 * i) for i in range(4))
+        foyer = STAGE_START[0] + dungeon_entry_cell(dungeon_size(0), seed, 0)
+        assert second_episode["room"] == foyer and second_episode["score"] == 0, \
             "reset leaked a previous run into the next episode"
 
         easy_episode = env.reset(0, difficulty="easy")
