@@ -25,6 +25,17 @@ def clear_projectiles(pb):
             pb.memory[entity] = pb.memory[entity + 1] = 0
 
 
+def await_boss_max(pb, boss):
+    """boss_tick records max HP in ai_data[6] on the boss's first update,
+    which lands some frames after enter_boss returns. Reading it earlier
+    gives 0."""
+    for _ in range(120):
+        if pb.memory[boss + 23]:
+            return pb.memory[boss + 23]
+        pb.tick()
+    raise AssertionError("Void Lord never ran its first update")
+
+
 def resolve_collapse(x, y, safe_slot, easy=False):
     pb, boss = enter_boss(8, keep_open=True)
     clear_projectiles(pb)
@@ -79,7 +90,7 @@ def main():
     # The final boss also recovers one HP on a deliberately slow independent
     # clock. Drive the last beat and prove both the heal and hard max cap.
     pb, boss = enter_boss(8, keep_open=True)
-    maximum = pb.memory[boss + 23]
+    maximum = await_boss_max(pb, boss)
     pb.memory[boss + 14] = maximum - 2
     pb.memory[boss + 11] = 179
     for _ in range(4):
@@ -101,7 +112,7 @@ def main():
     # Use a fresh encounter for the cap check so a forced near-max heal cannot
     # share an emulator handoff frame with the following synthetic write.
     pb, boss = enter_boss(8, keep_open=True)
-    maximum = pb.memory[boss + 23]
+    maximum = await_boss_max(pb, boss)
     pb.memory[boss + 14] = maximum
     pb.memory[boss + 11] = 179
     for _ in range(30):
