@@ -108,6 +108,12 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_new_game_start.py
 
+      - name: PyBoy procgen C/Rust parity (reference tilemap vs ROM WRAM)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: |
+          cargo build --release --locked -p quintra-procgen --bin procgen-dump
+          uv run --quiet --with "pyboy==2.7.0" python scripts/test_procgen_parity.py
+
       - name: PyBoy new specialists (Wizrobe, Hand, Brute, Dart, Leybeam, Fuse Hurler)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: |
