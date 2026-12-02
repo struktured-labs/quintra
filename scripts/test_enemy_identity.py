@@ -114,6 +114,9 @@ def main():
     assert "sprite_for_enemy" not in SPAWN_SOURCE
     assert "palette_for_enemy" not in SPAWN_SOURCE
     room_source = (ROOT / "src/game/room.c").read_text()
+    # The per-room specialist art loads moved from room.c into the room
+    # setup path in room_music.c (room_load_dynamic_fx_identity).
+    room_source += (ROOT / "src/game/room_music.c").read_text()
     assert "tiles_load_dread_bell_sprite" in room_source
     assert "tiles_load_dusk_midge_sprite" in room_source
     assert "tiles_load_sunwheel_sprite" in room_source
@@ -174,27 +177,21 @@ def main():
     # mutate run_state halfway through a running room to fabricate a stage
     # transition: that can bypass the banked handoff being tested.  Instead
     # pin the authored routing and generated tile declaration directly.
-    assert "if (room_stage() == 1) tiles_load_vine_coil_sprite();" in room_source
+    # Stage-specific specialist art is a switch on the destination stage.
+    assert "case 1: tiles_load_vine_coil_sprite(); break;" in room_source
     assert "sprite_enemy_vine_coil" in SPRITE_SOURCE
 
     # The opening shop remains two cells before its boss, after the Waystone,
     # both Wardens, and the expanded maze route.
     shop_room = STAGE_BOSS_ROOM[0] - 2
-    pb.memory[addr("_run_state") + 1] = shop_room - 1
-    pb.memory[addr("_run_state") + 17] = 1
-    pb.memory[addr("_run_state") + 18] = 8
-    put16(pb, addr("_player") + 9, 72)
-    put16(pb, addr("_player") + 11, 60)
-    pb.memory[addr("_room_tilemap") + 9 * 20 + 10] = 34
-    for _ in range(30):
-        pb.tick()
-        if pb.memory[addr("_run_state") + 1] == shop_room:
-            break
+    # Portal tiles are mission-branch links now, not a next-room shortcut,
+    # so enter the merchant through a real maze edge from its generated
+    # predecessor (the shared room-generation fixture).
+    from test_stage_archetypes import generated_room
+    pb.stop(save=False)
+    pb = generated_room(0, 0xCAFE1234, local_room=shop_room, keep_running=True)
     assert pb.memory[addr("_run_state") + 1] == shop_room, (
-        "could not enter merchant room: "
-        f"room={pb.memory[addr('_run_state') + 1]} "
-        f"player={pb.memory[addr('_player') + 9]},{pb.memory[addr('_player') + 11]}"
-    )
+        f"could not enter merchant room: room={pb.memory[addr('_run_state') + 1]}")
     entities = addr("_entities")
     merchant_count = 0
     for _ in range(60):
@@ -773,13 +770,19 @@ def main():
         pb.tick()
         if pb.memory[bell + 18]:
             break
-    peal = []
-    for i in range(1, 32):
-        ep = entities + i * 28
-        if pb.memory[ep] == 1 and pb.memory[ep + 1] & 1:
-            vx, vy = pb.memory[ep + 10], pb.memory[ep + 11]
-            peal.append((vx - 256 if vx >= 128 else vx,
-                         vy - 256 if vy >= 128 else vy))
+    # The peal is spread over two consecutive frames (four shots each), so
+    # collect for a few frames rather than sampling the first half only.
+    for _ in range(3):
+        peal = []
+        for i in range(1, 32):
+            ep = entities + i * 28
+            if pb.memory[ep] == 1 and pb.memory[ep + 1] & 1:
+                vx, vy = pb.memory[ep + 10], pb.memory[ep + 11]
+                peal.append((vx - 256 if vx >= 128 else vx,
+                             vy - 256 if vy >= 128 else vy))
+        if len(set(peal)) >= 8:
+            break
+        pb.tick()
     assert set(peal) == {
         (3, 0), (3, 3), (0, 3), (-3, 3),
         (-3, 0), (-3, -3), (0, -3), (3, -3),
@@ -846,13 +849,18 @@ def main():
     assert pb.memory[skitter + 7] < 72, (
         f"Prism Skitter did not take a tangential orbit step: "
         f"{pb.memory[skitter + 3]},{pb.memory[skitter + 7]}")
-    skitter_pair = []
-    for i in range(1, 32):
-        ep = entities + i * 28
-        if pb.memory[ep] == 1 and pb.memory[ep + 1] & 1:
-            vx, vy = pb.memory[ep + 10], pb.memory[ep + 11]
-            skitter_pair.append((vx - 256 if vx >= 128 else vx,
-                                 vy - 256 if vy >= 128 else vy))
+    # Its pair can land on the update after the orbit step; poll briefly.
+    for _ in range(4):
+        skitter_pair = []
+        for i in range(1, 32):
+            ep = entities + i * 28
+            if pb.memory[ep] == 1 and pb.memory[ep + 1] & 1:
+                vx, vy = pb.memory[ep + 10], pb.memory[ep + 11]
+                skitter_pair.append((vx - 256 if vx >= 128 else vx,
+                                     vy - 256 if vy >= 128 else vy))
+        if skitter_pair:
+            break
+        pb.tick()
     assert set(skitter_pair) == {(0, -2), (0, 2)}, (
         f"Prism Skitter opposite pair drifted: {skitter_pair}")
     pb.stop(save=False)
