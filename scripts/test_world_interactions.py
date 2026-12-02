@@ -18,9 +18,9 @@ def addr(name):
     return int(m.group(1), 16)
 
 
-PLAYER, ENTITIES, SCREEN, TILEMAP, RUN, PUZZLE, PHASE_BIT = map(addr, (
+PLAYER, ENTITIES, SCREEN, TILEMAP, RUN, PUZZLE = map(addr, (
     "_player", "_entities", "_loop_current_screen", "_room_tilemap",
-    "_run_state", "_room_puzzle_kind", "_room_puzzle_phase_bit"))
+    "_run_state", "_room_puzzle_kind"))
 
 
 def press(pb, button, held=5, released=6):
@@ -91,26 +91,13 @@ def main():
     terrain_probe(pb, tile=39, element=1, expected=23)
     terrain_probe(pb, tile=31, element=2, expected=19)
 
-    # Lightning throws a phase switch from range. Aether Lattice switches
-    # are note plates (BGT_NOTE_0.., matching their voiced pitch).
-    clear_entities(pb)
-    pb.memory[PUZZLE] = 3
-    pb.memory[PHASE_BIT] = 1
-    pb.memory[RUN + 28] = 0
-    pb.memory[TILEMAP + 8 * 20 + 10] = 111  # BGT_NOTE_0
-    projectile(pb, 0, True, 80, 64, element=4)
-    pb.tick(10)
-    assert pb.memory[RUN + 28] & 1, "lightning did not toggle remote phase state"
-    # Tile mutation waits for real VBlank.  Let the banked helper return and
-    # retire its original slot before reusing slot zero for the next fixture.
-    pb.tick(20)
+    # Lightning on an Aether rune row is a single plate press until the
+    # phrase is earned, then a remote close/reopen (rune_row.c). The old
+    # one-zap toggle asserted here is the bug test_puzzles now guards
+    # against, with a real generated row, so that contract lives there.
 
     # Heavy hostile fire destroys its own cover rather than dying harmlessly.
     clear_entities(pb)
-    # The preceding remote-switch fixture deliberately leaves the room in a
-    # live phase-puzzle mode.  Retire that authored rule before substituting a
-    # pot into the same coordinate or the normal puzzle tick may restore the
-    # phase tile while this independent interaction is under observation.
     pb.memory[PUZZLE] = 0
     pb.memory[TILEMAP + 8 * 20 + 10] = 32  # BGT_POT
     # Fixtures are injected asynchronously into a running ROM.  If this lands

@@ -19,6 +19,7 @@ MUSIC_FORM = addr("_music_form_step")
 MUSIC_PATTERN = addr("_music_pattern_row")
 MUSIC_MOTIF = addr("_music_motif")
 ROOM_REWARD = addr("_room_major_reward_pending")
+FRAME = addr("_loop_frame_counter")
 
 
 def hostiles(pb):
@@ -29,9 +30,17 @@ def hostiles(pb):
 
 def shift(pb):
     """Press the chord together and let the 56-frame shear transaction end."""
+    # Hold the chord until the main loop has run with it down. A fixture's
+    # WRAM pokes can cost a cold topology solve that stalls the loop for
+    # tens of frames, and a one-frame chord inside it is never sampled.
     pb.button_press("select")
     pb.button_press("b")
-    pb.tick()
+    start = pb.memory[FRAME] | (pb.memory[FRAME + 1] << 8)
+    for _ in range(240):
+        pb.tick()
+        now = pb.memory[FRAME] | (pb.memory[FRAME + 1] << 8)
+        if ((now - start) & 0xFFFF) >= 2:
+            break
     pb.button_release("select")
     pb.button_release("b")
     for _ in range(110):

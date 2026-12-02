@@ -65,9 +65,15 @@ def wait_room_live(pb, limit=1800):
 
 def boot(class_id):
     pb = PyBoy(str(ROM), window="null", cgb=True)
-    assert until_screen(pb, INTRO, 600) >= 0, "did not reach the intro"
-    pb.tick(30)
-    press(pb, "start")
+    # The test sitecustomize mutes the lore intro (CLAUDE.md), so power-on
+    # usually lands on the title; QUINTRA_KEEP_INTRO=1 still shows it.
+    for _ in range(600):
+        if pb.memory[SCREEN] in (INTRO, TITLE):
+            break
+        pb.tick()
+    if pb.memory[SCREEN] == INTRO:
+        pb.tick(30)
+        press(pb, "start")
     assert until_screen(pb, TITLE, 2400) >= 0, "did not reach the title"
     pb.tick(30)
     press(pb, "start")

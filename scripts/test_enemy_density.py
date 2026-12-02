@@ -28,8 +28,12 @@ def main():
     # contract. Signature 1 is now an additional Stage-1 wave encounter (its
     # deliberately halved opening and second formation are covered by the
     # director suite), while trap/hold openings likewise own different bands.
-    for seed in (0xCAFE1234, 0xCAFE123C, 0xCAFE1244, 0xCAFE124C):
-        generated_room(0, seed, probe=count_hostiles)
+    # generated_room's default sample cell now moves with the seed's roles,
+    # and seed-first puzzles (push seal, sun lattice, ...) can claim local 4
+    # with a 4-body puzzle opening. Pin local 4 and four seeds whose local 4
+    # is an ordinary court.
+    for seed in (0xCAFE123C, 0xCAFE124C, 0xCAFE1254, 0xCAFE125C):
+        generated_room(0, seed, local_room=4, probe=count_hostiles)
 
     assert len(counts) == 4
     assert min(counts) >= 14 and max(counts) <= 18, (
@@ -54,7 +58,9 @@ def main():
     # Void's late-stage bonus can produce 18 bodies. Every one must retain a
     # distinct physical anchor rather than the last two wrapping over a
     # 16-slot formation table.
-    generated_room(8, 0xCAFE1234, probe=collect_late_positions)
+    # Pin an ordinary 18-body Void court (local 2 for this seed); the default
+    # sample cell moves with the seed's roles and can land on a 14-body one.
+    generated_room(8, 0xCAFE1234, local_room=2, probe=collect_late_positions)
     assert len(late_positions[0]) >= 16, late_positions[0]
     assert len(set(late_positions[0])) == len(late_positions[0]), (
         f"late wide encounter stacked bodies: {late_positions[0]}")
