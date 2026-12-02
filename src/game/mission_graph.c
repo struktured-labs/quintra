@@ -179,7 +179,7 @@ u8 run_state_is_miniboss(void) BANKED {
         || local == run_state.mission_deep_warden_cell) ? 1 : 0;
 }
 
-u8 run_state_dungeon_cache_cell(void) BANKED {
+static u8 cache_cell_solve(void) {
     u8 size = run_state_dungeon_size();
     u8 cell = (u8)(size - 4);
     mission_graph_ensure();
@@ -199,4 +199,25 @@ u8 run_state_dungeon_cache_cell(void) BANKED {
     for (cell = 1; cell < (u8)(size - 3); ++cell)
         if (!mission_graph_cell_is_role(cell)) return cell;
     return 1;
+}
+
+/* The cache cell is a pure function of (run_seed, bosses_beaten): the maze,
+ * its size and the mission roles all derive from them. Solving it costs up
+ * to ~100 banked neighbour probes, and a room entry asks for it many times
+ * (18 calls entering the Void Lord arena, an 84-frame freeze with the
+ * music held and then lurching forward). Memoize it per seed and stage, as
+ * run_state_dungeon_entry_cell already does. The tag stores
+ * bosses_beaten + 1 so zeroed WRAM reads as empty. */
+static u32 cache_cell_seed;
+static u8 cache_cell_tag;
+static u8 cache_cell_value;
+
+u8 run_state_dungeon_cache_cell(void) BANKED {
+    if (cache_cell_tag != (u8)(run_state.bosses_beaten + 1)
+        || cache_cell_seed != run_state.run_seed) {
+        cache_cell_value = cache_cell_solve();
+        cache_cell_seed = run_state.run_seed;
+        cache_cell_tag = (u8)(run_state.bosses_beaten + 1);
+    }
+    return cache_cell_value;
 }
