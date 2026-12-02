@@ -98,7 +98,7 @@ def capture_tier(tier, name, level, charge, waygear):
             gif_path, save_all=True, append_images=imgs[1:],
             duration=80, loop=0, optimize=False,
         )
-    pb.stop()
+    pb.stop(save=False)
     print("wrote", still_path, gif_path, "nframes", len(imgs), flush=True)
 
 

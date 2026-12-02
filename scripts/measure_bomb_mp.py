@@ -214,7 +214,7 @@ def measure_regen_only(class_id, seconds=30):
             gains += mp - prev
             ticks.append(f)
         prev = mp
-    pb.stop()
+    pb.stop(save=False)
     intervals = [b - a for a, b in zip(ticks, ticks[1:])]
     avg = (sum(intervals) / len(intervals)) if intervals else None
     return {
@@ -249,7 +249,7 @@ def measure_spam(class_id, seconds, cost, crystals=0, mp_max=None):
                 left += 1
     result["crystals_left"] = left
     result["crystals_broken"] = (crystals - left) if crystals else 0
-    pb.stop()
+    pb.stop(save=False)
     return result
 
 
