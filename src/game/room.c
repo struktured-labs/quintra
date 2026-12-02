@@ -971,8 +971,10 @@ static void place_player_sprite(void) {
 }
 
 static void room_draw_major_reward_tableau(void) {
+    // Centred over the 16x16 hero, with a 4-5 px gap above the raised arms
+    // so it reads as held overhead rather than beside the ears (#313).
     u8 icon_x = (u8)((i16)player.x - room_camera_x + 12);
-    u8 icon_y = (u8)((i16)player.y - room_camera_y + 7
+    u8 icon_y = (u8)((i16)player.y - room_camera_y + 4
         + ((room_major_reward_pending & 0x10) ? 0 : 1));
     // Freeze actors exactly where the Sigil was claimed, but retain the live
     // room as the backdrop. The current class's raised-arm atlas occupies its
@@ -980,7 +982,9 @@ static void room_draw_major_reward_tableau(void) {
     entity_draw_all();
     place_player_sprite();
     set_sprite_tile(OAM_MAJOR_REWARD_ICON, room_major_reward_icon);
-    set_sprite_prop(OAM_MAJOR_REWARD_ICON, 0x06);
+    // Coin gold (OBJ 5) is the same on every stage. OBJ 6 is stage-tinted:
+    // on Bloodmoon it drew the key red on the red floor, invisible (#313).
+    set_sprite_prop(OAM_MAJOR_REWARD_ICON, 0x05);
     move_sprite(OAM_MAJOR_REWARD_ICON, icon_x, icon_y);
 }
 
