@@ -102,8 +102,10 @@ u8 sram_load_run(void) BANKED {
         run_state.mission_ready = 0;
     }
     run_state_ensure_dungeon_law();
+    // Same bound as oath_arts.c unlocked_count(): N Colossi unlock arts
+    // 0..N, so the newest legal index equals bosses_beaten.
     if (player.active_oath >= BOSSES_TO_WIN
-        || player.active_oath >= run_state.bosses_beaten)
+        || player.active_oath > run_state.bosses_beaten)
         player.active_oath = 0;
     if (saved_pl <= PRE_WAYGEAR_PL_SIZE) {
         player.waygear_owned = 0;
