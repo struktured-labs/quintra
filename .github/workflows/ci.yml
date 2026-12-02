@@ -155,6 +155,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_suspend.py
 
+      - name: PyBoy Spirit Compass (hero-following view, earned marks, 30-room grid)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_compass_map.py
+
       - name: PyBoy title sprite leak
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_title_sprite_leak.py
