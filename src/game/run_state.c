@@ -69,8 +69,14 @@ u8 run_state_is_shop(void) {
         && run_state_dungeon_local() == run_state_dungeon_shop_cell()) ? 1 : 0;
 }
 
+// The three regional villages: after stages 3 and 6, and Dawn's Verge just
+// past the Void Lord's arena (220), reached through the post-victory Riftwild
+// gate. run_state_enter_from_world only steps to room_counter + 1 when that
+// room is a town, so dropping 221 here sends the post-win gate straight back
+// into the Void Sanctum and leaves the third village unreachable.
 u8 run_state_room_is_town(u8 room_counter) {
-    return (room_counter == 63 || room_counter == 136) ? 1 : 0;
+    return (room_counter == 63 || room_counter == 136
+        || room_counter == 221) ? 1 : 0;
 }
 
 u16 run_state_enemies_killed_total(void) {
