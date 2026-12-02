@@ -62,8 +62,16 @@ static u8 dungeon_fold_col(u8 upper_row) {
 u8 run_state_dungeon_cell_neighbor(u8 local, u8 dir) BANKED {
     u8 row, offset, col, old_row, next;
     if (local >= run_state_dungeon_size()) return 0xFF;
-    row = (u8)(local / DUNGEON_GRID_W);
-    offset = (u8)(local % DUNGEON_GRID_W);
+    // local < 30, so at most five subtractions. SDCC promotes `/` and `%`
+    // here to the 16-bit software __divuint/__moduint loops, and graph walks
+    // call this ~240 times per doorway: the two divides alone cost about a
+    // dozen frames of every same-stage transition.
+    row = 0;
+    offset = local;
+    while (offset >= DUNGEON_GRID_W) {
+        offset = (u8)(offset - DUNGEON_GRID_W);
+        row++;
+    }
     col = (row & 1) ? (u8)((DUNGEON_GRID_W - 1) - offset) : offset;
     old_row = row;
     if (dir == DIR_N) {
