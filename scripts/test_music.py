@@ -6,7 +6,7 @@ from pathlib import Path
 from pyboy import PyBoy
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, VILLAGE_ROOM, dungeon_direction,
-    dungeon_size,
+    dungeon_entry_room, dungeon_maze_neighbor, dungeon_size,
 )
 from make_stage_states import (
     advance_to_village, boot_to_stage, select_rom_topology, symbol_addresses,
@@ -195,14 +195,23 @@ def stage_door_keeps_phrase():
     pb.memory[MUSIC_FORM_STEP] = 5
     pb.memory[MUSIC_PATTERN_ROW] = 8
     # The opening room is a real scrolling field. Its east threshold is at
-    # the 31x31 perimeter, not the former x=152 viewport seam.
+    # the 31x31 perimeter, not the former x=152 viewport seam. Since #78 the
+    # run starts at a seeded cell, so the east room comes from the maze
+    # topology rather than being room 1.
+    seed = int.from_bytes(bytes(pb.memory[RS + 2:RS + 6]), "little")
+    start = pb.memory[RS + 1]
+    east = dungeon_maze_neighbor(start, dungeon_size(0), 1, seed, 0)
+    assert east is not None, (
+        f"boot seed {seed:#x} starts in cell {start}, which has no east door")
     put16(pb, PL + 9, pb.memory[WORLD_W] - 16)
     put16(pb, PL + 11, 60)
     for _ in range(80):
         pb.tick()
-        if pb.memory[RS + 1] == 1:
+        if pb.memory[RS + 1] == east:
             break
-    assert pb.memory[RS + 1] == 1, "real east door did not enter room 1"
+    assert pb.memory[RS + 1] == east, (
+        f"real east door from cell {start} did not enter cell {east} "
+        f"(room={pb.memory[RS + 1]})")
     assert pb.memory[MUSIC] == 0, "same-stage door changed exploration track"
     # 17 remains safely distinct from a reset row (0..2) across the short
     # streamed transition. This also detects an accidental stop/restart.
@@ -239,18 +248,22 @@ def village_track_handoff():
             # Arrival north is the authored continuation gate. Crossing it
             # must select the upcoming stage's own music from row zero rather
             # than allowing the village phrase to bleed into the dungeon.
+            # Since #78 the gate lands on the next stage's seeded entry room.
+            seed = int.from_bytes(bytes(pb.memory[RS + 2:RS + 6]), "little")
+            entry = dungeon_entry_room(after_stage, seed)
             put16(pb, PL + 9, 72)
             put16(pb, PL + 11, 0)
             pb.button_press("up")
             try:
                 for _ in range(120):
                     pb.tick()
-                    if pb.memory[RS + 1] == VILLAGE_ROOM[after_stage] + 1:
+                    if pb.memory[RS + 1] == entry:
                         break
             finally:
                 pb.button_release("up")
-            assert pb.memory[RS + 1] == VILLAGE_ROOM[after_stage] + 1, (
-                f"village {after_stage // 3} north gate did not enter dungeon"
+            assert pb.memory[RS + 1] == entry, (
+                f"village {after_stage // 3} north gate did not enter dungeon "
+                f"entry {entry} (room={pb.memory[RS + 1]})"
             )
             # The room counter becomes authoritative before the remainder of
             # the same emulated frame finishes its banked score load. Let the

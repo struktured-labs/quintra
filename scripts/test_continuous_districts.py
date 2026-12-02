@@ -8,14 +8,12 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from test_stage_archetypes import generated_room
 
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
 STATE = ROOT / "tmp/stage-states/quintra-stage-01-court-wolfkin-easy.pyboy"
-VERTICAL_STATE = (
-    ROOT / "tmp/stage-states/quintra-stage-01-entry-wolfkin-easy.pyboy"
-)
 NOI = ROM.with_suffix(".noi").read_text()
 
 
@@ -177,6 +175,16 @@ def cross_vertical(pb, target, y, expected_origin, expected_camera, label):
     assert_rotated_bg_matches(pb, label)
 
 
+def tap(pb, button, held=8):
+    """Hold across several cartridge polls: a wide-room loop iteration spans
+    more than one emulated frame, so a one-frame press can fall between
+    joypad reads."""
+    pb.button_press(button)
+    for _ in range(held):
+        pb.tick()
+    pb.button_release(button)
+
+
 def main():
     pb = PyBoy(str(ROM), window="null", cgb=True)
     with STATE.open("rb") as handle:
@@ -192,11 +200,11 @@ def main():
     # SELECT temporarily owns the same hardware BG map. Returning from the
     # tile-native Compass must rebuild the current 31x31 field at its rotated
     # origin, not snap the district to origin zero or expose stale map glyphs.
-    pb.button("select")
+    tap(pb, "select")
     for _ in range(30):
         pb.tick()
     assert pb.memory[SCREEN] == 8, "SELECT did not open Compass after wide seam"
-    pb.button("b")
+    tap(pb, "b")
     for _ in range(30):
         pb.tick()
     assert pb.memory[SCREEN] == 5, "Compass did not resume the wide district"
@@ -211,9 +219,9 @@ def main():
     # fold: local 1 branches south to local 10. Exercise both directions from
     # the real stage-entry checkpoint instead of assuming the obsolete 5->6
     # snake turn still exists.
-    pb = PyBoy(str(ROM), window="null", cgb=True)
-    with VERTICAL_STATE.open("rb") as handle:
-        pb.load_state(handle)
+    # Since #78 the stage-1 entry checkpoint opens at the seeded entry cell,
+    # not local 1, so walk into local 1 through a real generated edge.
+    pb = generated_room(0, 2064128163, local_room=1, keep_running=True)
     for _ in range(12):
         pb.tick()
     assert pb.memory[RS + 1] == 1
