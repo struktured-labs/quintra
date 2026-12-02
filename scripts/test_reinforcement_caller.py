@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Live-ROM contract for the one-wave Rift Cantor reinforcement caller."""
 
+import re
+from pathlib import Path
+
 from test_stage_archetypes import EN, PL, RS, TM, generated_room, put16, addr
 
 
@@ -51,11 +54,18 @@ def install_cantor(pb):
     pb.memory[e + 27] = 4
 
 
+def generated_sprite(name):
+    """16 bytes of a generated OBJ tile, so redrawn art cannot go stale here."""
+    source = (Path(__file__).resolve().parent.parent
+              / "src/render/sprites_gen.c").read_text()
+    match = re.search(rf"const u8 {name}\[16\] = \{{([^}}]*)\}}", source)
+    assert match, f"missing generated sprite {name}"
+    return bytes(int(v, 16) for v in match.group(1).split(","))
+
+
 def assert_cantor_art_loaded(pb):
-    expected = bytes((
-        0x99, 0x99, 0x42, 0x5A, 0x24, 0x3C, 0x5A, 0x66,
-        0xBD, 0xDB, 0x5A, 0x3C, 0x3C, 0x24, 0x5A, 0x42,
-    ))
+    expected = generated_sprite("sprite_enemy_rift_cantor")
+    assert expected != generated_sprite("sprite_fx_merchant")
     pb.memory[0xFF4F] = 0
     start = 0x8000 + 70 * 16
     actual = bytes(pb.memory[start + i] for i in range(16))
