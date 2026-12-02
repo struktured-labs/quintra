@@ -6,9 +6,9 @@ from pathlib import Path
 
 from pyboy import PyBoy
 
-from quintra_topology import dungeon_size
+from quintra_topology import dungeon_maze_neighbor, dungeon_size
 from test_stage_archetypes import (
-    EN, PL, ROM, RS, TM, generated_room, put16,
+    EN, PL, ROM, RS, TM, generated_room, is_ordinary_cell, put16,
 )
 
 
@@ -302,6 +302,11 @@ def main():
         # cadence, so their stale wide backing storage is outside this test.
         locals_to_check.extend(range(6, dungeon_size(stage) - 3, 6))
         for local in locals_to_check:
+            # Mission roles, the seeded foyer (#78) and the authored Rime /
+            # Crucible / Veil rooms are gated set pieces, not district
+            # courts: at this seed Ember's local 1 is the Waystone vault.
+            if not is_ordinary_cell(stage, 2064128163, local):
+                continue
             generated_room(
                 stage, 2064128163, local_room=local,
                 probe=matrix_probe(stage, local),
@@ -326,10 +331,17 @@ def main():
             pb.load_state(handle)
         for _ in range(12):
             pb.tick()
-        # Every generated fold guarantees the objective branch 1→10. It is
-        # both a real maze edge and the first named Gate→Lower boundary.
-        source, target = 1, 10
-        assert pb.memory[RS + 1] == source
+        # The checkpoint opens in the seeded foyer (#78), so take that cell's
+        # own vertical maze edge: a north/south edge always crosses a row,
+        # i.e. a named district boundary. Prefer south, else north.
+        seed = sum(pb.memory[RS + 2 + i] << (8 * i) for i in range(4))
+        size = dungeon_size(0)
+        source = pb.memory[RS + 1]
+        south = dungeon_maze_neighbor(source, size, 2, seed, 0)
+        north = dungeon_maze_neighbor(source, size, 0, seed, 0)
+        assert south is not None or north is not None, (
+            f"foyer {source} has no vertical seam (seed {seed:#x})")
+        target, edge_y = (south, 232) if south is not None else (north, 0)
 
         for slot in range(32):
             base = EN + slot * 28
@@ -343,7 +355,7 @@ def main():
         for _ in range(24):
             pb.tick()
         put16(pb, PL + 9, 72)
-        put16(pb, PL + 11, 232)
+        put16(pb, PL + 11, edge_y)
         for _ in range(180):
             pb.tick()
             if pb.memory[RS + 1] == target:
