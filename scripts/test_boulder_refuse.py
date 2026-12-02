@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Blocked rune boulders play SFX_REFUSE once per room on the first bump."""
 
+import os
 from pathlib import Path
 
-from pyboy import PyBoy
-from quintra_vignettes import mute_after_class_select
-from test_will_max import PLAYER, TILEMAP, SCREEN, ROM, clear_arena, press
-from test_will_sfx import sfx_ids
-from test_overworld import addr
+# boot() walks the real intro -> title -> class select. The sitecustomize
+# that the Makefile and CI load mutes the intro unless a test opts out.
+os.environ["QUINTRA_KEEP_INTRO"] = "1"
+from pyboy import PyBoy  # noqa: E402
+from quintra_vignettes import mute_after_class_select  # noqa: E402
+from test_will_max import PLAYER, TILEMAP, SCREEN, ROM, clear_arena, press  # noqa: E402
+from test_will_sfx import sfx_ids  # noqa: E402
+from test_overworld import addr  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parent.parent
