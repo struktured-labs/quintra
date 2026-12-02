@@ -10,6 +10,7 @@ RETURN_KIND = addr("_room_return_echo_kind")
 ENCOUNTER_KIND = addr("_room_encounter_kind")
 ENTITIES = addr("_entities")
 LABEL_TICKS = addr("_room_district_label_ticks")
+LABEL_PHASE = addr("_room_label_phase")
 BG_X = addr("_room_bg_origin_x")
 BG_Y = addr("_room_bg_origin_y")
 RS_PUZZLES = 27
@@ -53,6 +54,17 @@ def variant_contract(wanted):
         )
         assert pb.memory[LABEL_TICKS] > 0, \
             "return surprise did not publish a visible arrival card"
+        # A large district cell shows its district name first (45 frames),
+        # then the return-surprise card (room_render.c present_labels).
+        # Wait for that second card rather than reading the district name.
+        for _ in range(90):
+            if pb.memory[LABEL_PHASE] != 1:
+                break
+            pb.tick()
+        pb.tick(2)   # a freshly painted card reaches the BG map next VBlank
+        assert pb.memory[LABEL_PHASE] != 1 and pb.memory[LABEL_TICKS] > 0, (
+            "district card never handed over to the return surprise card: "
+            f"phase={pb.memory[LABEL_PHASE]} ticks={pb.memory[LABEL_TICKS]}")
         px = (pb.memory[BG_X] + 8) & 31
         py = (pb.memory[BG_Y] + 1) & 31
         width = 5 if wanted == 3 else 4
