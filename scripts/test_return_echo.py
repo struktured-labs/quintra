@@ -10,6 +10,7 @@ RETURN_KIND = addr("_room_return_echo_kind")
 ENCOUNTER_KIND = addr("_room_encounter_kind")
 ENTITIES = addr("_entities")
 LABEL_TICKS = addr("_room_district_label_ticks")
+LABEL_PHASE = addr("_room_label_phase")
 BG_X = addr("_room_bg_origin_x")
 BG_Y = addr("_room_bg_origin_y")
 RS_PUZZLES = 27
@@ -51,6 +52,16 @@ def variant_contract(wanted):
             f"variant {wanted} published encounter {pb.memory[ENCOUNTER_KIND]}, "
             f"expected {expected_encounter}"
         )
+        # A wide room shows its district card (GATE, LOWER...) first and
+        # the echo's directive card after it (room_render.c, phase 1 -> 2).
+        # The handover restores the row one frame before it draws the card.
+        if pb.memory[LABEL_PHASE] == 1:
+            for _ in range(90):
+                pb.tick()
+                if pb.memory[LABEL_PHASE] != 1:
+                    break
+            assert pb.memory[LABEL_PHASE] != 1, "district card never handed over"
+            pb.tick(2)
         assert pb.memory[LABEL_TICKS] > 0, \
             "return surprise did not publish a visible arrival card"
         px = (pb.memory[BG_X] + 8) & 31
