@@ -14,6 +14,7 @@ ROM = ROOT / "rom" / "working" / "quintra.gbc"
 BGT_DOOR = 3
 BGT_WALL_CRACK = 24
 ROOM_W = 20
+SCREEN_DIALOG = 10
 
 
 def put16(pb, address, value):
@@ -58,8 +59,13 @@ def main():
     put16(pb, player + 9, 132)
     put16(pb, player + 11, y * 8 - 4)
     pb.memory[player + 13] = 1  # FACE_E
-    pb.memory[player + 23] = 0  # fire cooldown
-    pb.button_press("a"); pb.tick(); pb.button_release("a")
+    # Shots follow the 8-way aim (dir8: 2 = east), not the facing byte.
+    aim_dir = int(re.search(
+        r"DEF _player_aim_dir 0x([0-9A-Fa-f]+)", noi).group(1), 16)
+    pb.memory[aim_dir] = 2
+    pb.memory[player + 22] = 0  # fire_cooldown (shield_timer moved it from 23)
+    # Primary fire leaves the barrel ~7 frames into a held A (measured).
+    pb.button_press("a"); pb.tick(10); pb.button_release("a")
     for _ in range(30):
         pb.tick()
     assert pb.memory[tilemap + y * ROOM_W + x] == BGT_DOOR
@@ -96,9 +102,18 @@ def main():
     # A one-second boundary must play the quiet metallic tick on noise CH4.
     # The secret-found melody owns audio briefly, so sample the next complete
     # clock boundary after its lock has retired.
-    while timer % 60 != 1 or timer > 660:
+    # A Road Echo companion can greet the hero at the cache threshold; its
+    # dialog (screen 10) pauses the hoard clock until dismissed.
+    for _ in range(1800):
+        if timer % 60 == 1 and timer <= 660:
+            break
+        if pb.memory[addrs["_loop_current_screen"]] == SCREEN_DIALOG:
+            pb.button("a", 4)
         pb.tick()
         timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
+    assert timer % 60 == 1 and timer <= 660, (
+        f"hoard clock stalled at {timer} "
+        f"(screen {pb.memory[addrs['_loop_current_screen']]})")
     pb.memory[0xFF22] = 0
     pb.tick()
     assert pb.memory[0xFF22] == 0x24 and pb.memory[0xFF21] == 0x51, \
