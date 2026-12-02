@@ -21,7 +21,7 @@ BOTTOM_H = WIDE_H - ROOM_H
 BGT_FLOOR, BGT_DOOR = 1, 3
 BGT_FLOOR2, BGT_FLOOR3 = 19, 20
 BGT_PILLAR, BGT_RUBBLE, BGT_SPIKES = 21, 23, 31
-PUZZLE_CHAMBER = 6  # PUZZLE_RIME_ROOM in src/game/puzzle.h
+PUZZLE_PRISM_TOGGLE = 6  # src/game/puzzle.h enum (PUZZLE_RIME_ROOM is 7)
 PASSABLE = {BGT_FLOOR, BGT_DOOR, BGT_FLOOR2, BGT_FLOOR3,
             BGT_RUBBLE, BGT_SPIKES, 33, 34}
 
@@ -298,11 +298,12 @@ def main():
 
     def matrix_probe(stage, local):
         def probe(pb, _tiles):
-            # Authored chambers (PUZZLE_RIME_ROOM: the Rime chamber #150 and
-            # the Crucible #325 through the same hooks) gate their own interiors with phase pillars, crystal and
-            # locks; test_crux_room / test_rime_room own that. This matrix
-            # pins archetype x depth-row composition only.
-            if pb.memory[addr("_room_puzzle_kind")] == PUZZLE_CHAMBER:
+            # A Prism Toggle room partitions its court with raised crystal
+            # until the player toggles it (stage 3 local 1 for this seed:
+            # 533 cells behind crystal). test_prism_toggle owns that puzzle;
+            # this matrix pins archetype x depth-row composition only. The
+            # Rime chamber / Crucible (kind 7) stay fully connected here.
+            if pb.memory[addr("_room_puzzle_kind")] == PUZZLE_PRISM_TOGGLE:
                 skipped_chambers.append((stage, local))
                 return
             disconnected = disconnected_bodies(field_from_memory(pb))
@@ -323,7 +324,7 @@ def main():
             )
 
     assert len(skipped_chambers) <= 1, (
-        f"matrix skipped too many puzzle chambers: {skipped_chambers}")
+        f"matrix skipped too many Prism Toggle rooms: {skipped_chambers}")
     assert len(set(fields)) == 5, "five depth bands collapsed to one field"
     for left in range(5):
         for right in range(left + 1, 5):
