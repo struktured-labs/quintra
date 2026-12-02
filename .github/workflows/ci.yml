@@ -302,6 +302,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_sram_compat.py
 
+      - name: PyBoy dungeon courts (seeded entry, full large-field expedition)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_dungeon_courts.py
+
       - name: PyBoy Compass Chart tag (queued, active, cleared, old saves)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_chart_indicator.py
