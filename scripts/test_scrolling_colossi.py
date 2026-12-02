@@ -15,9 +15,21 @@ MAX_CAMERA_X = WORLD_WIDTH - 160
 
 
 def settle_camera(pb, x):
+    """Move the hero, then wait until the eased camera stops moving.
+
+    The camera follows at under 1 px per emulated frame in these wide
+    arenas (the loop spans several frames), so a full 64 px pan can take
+    ~90 frames; a fixed 80-frame wait sampled it mid-glide.
+    """
     put16(pb, PL + 9, x)
-    for _ in range(80):
+    previous, stable = None, 0
+    for _ in range(300):
         pb.tick()
+        current = (pb.memory[CAMERA_X], pb.memory[0xFF43])
+        stable = stable + 1 if current == previous else 0
+        previous = current
+        if stable >= 20:
+            break
     return pb.memory[CAMERA_X], pb.memory[0xFF43]
 
 

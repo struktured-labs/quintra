@@ -7,6 +7,19 @@ def pos(pb, boss):
     return pb.memory[boss + 3], pb.memory[boss + 7]
 
 
+def wait_boss_live(pb, boss, frames=240):
+    """Tick until the boss's first update latches its max HP (ai_data[6]).
+
+    Some arenas (Bloodmoon) go live after enter_boss's fixed settle, and a
+    volley timer poked before that first tick is simply never read.
+    """
+    for _ in range(frames):
+        if pb.memory[boss + 23] > 1:
+            return
+        pb.tick()
+    raise AssertionError("boss never went live (max HP not latched)")
+
+
 def main():
     # Stage 2's Serpent now plays Snake: it reaches a cardinal corner, turns
     # east, and never cuts diagonally across its tightening spiral.
@@ -75,12 +88,25 @@ def main():
 
     pb.memory[cinder_pattern] = 1
     pb.memory[cinder_timer] = 0
-    press_start = sum(pb.memory[cinder_y + i] for i in range(5))
-    for _ in range(100):
-        pb.memory[PL + 15] = 255
-        pb.tick()
-    press_end = sum(pb.memory[cinder_y + i] for i in range(5))
-    assert press_end > press_start, (
+
+    # The Press first regroups the pack along the top, then descends. Step
+    # on the cart's own timer: in this wide arena the loop spans several
+    # emulated frames, so a fixed frame count undershoots the descent, and
+    # the wheel positions it starts from already sit low on the screen.
+    def run_press_until(timer):
+        for _ in range(240):
+            if pb.memory[cinder_timer] >= timer:
+                break
+            pb.memory[PL + 15] = 255
+            pb.tick()
+        assert pb.memory[cinder_pattern] == 1 and pb.memory[cinder_timer] >= timer, (
+            f"Kiln Press timer stalled at {pb.memory[cinder_timer]} "
+            f"(pattern {pb.memory[cinder_pattern]})")
+        return sum(pb.memory[cinder_y + i] for i in range(5))
+
+    press_start = run_press_until(32)   # formed along the top
+    press_end = run_press_until(92)
+    assert press_end > press_start + 60, (
         f"Kiln Press stopped advancing top to bottom: {press_start}->{press_end}")
     pb.stop(save=False)
 
@@ -136,6 +162,7 @@ def main():
     # Stage 5's Toxic Mire keeps its six mixed-speed scatter bolts, but must
     # leave a readable 34-frame lane-recovery beat after every spray.
     pb, mire = enter_boss(4, keep_open=True)
+    wait_boss_live(pb, mire)
     pb.memory[mire + 18] = 0  # boss volley timer
     for _ in range(4):
         pb.tick()
@@ -148,6 +175,7 @@ def main():
     # Hydra retains all five staggered-speed streams, but must not refill the
     # lane faster than its authored 30-frame read-and-cross beat.
     pb, hydra = enter_boss(7, keep_open=True)
+    wait_boss_live(pb, hydra)
     pb.memory[hydra + 18] = 0
     for _ in range(4):
         pb.tick()
