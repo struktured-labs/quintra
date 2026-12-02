@@ -11,6 +11,7 @@
 * Hexa Dragmar gate: a ready clear shows the sixth spark and DRAGMAR AWAITS;
   a missing gate names only the missing pieces.
 * Results come back clean: palette-0 attributes, sprites hidden.
+* No frame puts more than ten visible objects on one scanline.
 * With --baseline (a ROM built without the ending), every tile Riftwild shows
   after A descends, inside the ending's VRAM ranges, matches the baseline:
   the scene's tiles never leak into play. (Unreferenced slots are content
@@ -201,7 +202,7 @@ def test_void_ending_not_ready(cart):
         assert pb.memory[cart.beat] == 0 and cart.ef(pb) < GUARD, \
             "START inside the 20-frame guard skipped the ending"
         assert row_text(pb, 1) == "NINE COLOSSI FALL"
-        assert row_text(pb, 17) == "START SKIPS"
+        assert row_text(pb, 0).replace("#", " ").strip() == "START SKIPS", row_text(pb, 0)
         run_to(pb, cart, 60)
         save(pb, "01-approach")
         x, y = oam(pb, 8)                 # middle champion, top-left part
@@ -318,6 +319,41 @@ def test_hexa_coda(cart):
         pb.stop(save=False)
 
 
+def scanline_overflow(pb):
+    """First line where the 10-object limit would drop a VISIBLE object.
+
+    The CGB keeps the first ten objects per line in OAM order. A dropped sun
+    tile on a hill row (behind-BG priority, line >= 88) is hidden anyway.
+    """
+    objs = []
+    for i in range(40):
+        y, x, _tile, prop = (pb.memory[0xFE00 + i * 4 + k] for k in range(4))
+        if 0 < y < 160 and 0 < x < 168:
+            objs.append((i, y - 16, prop))
+    for ly in range(144):
+        on = [o for o in objs if o[1] <= ly < o[1] + 8]
+        lost = [o[0] for o in on[10:] if not (o[2] & 0x80 and ly >= 88)]
+        if lost:
+            return ly, lost
+    return None
+
+
+def test_scanline_budget(cart):
+    for label, kw, frames in (("void", {}, VOID_FRAMES),
+                              ("ready", dict(reaper=True, companion=True), VOID_FRAMES),
+                              ("hexa", dict(bosses=10, hexa=True), HEXA_FRAMES)):
+        pb = cart.boot_room()
+        try:
+            cart.offer_victory(pb, **kw)
+            while 0 < cart.ef(pb) < frames - 1:
+                bad = scanline_overflow(pb)
+                assert not bad, f"{label} frame {cart.ef(pb)}: line {bad[0]} drops objects {bad[1]}"
+                pb.tick()
+        finally:
+            pb.stop(save=False)
+    print("[ending] PASS never more than 10 visible objects on a line (CGB limit)")
+
+
 def referenced_tiles(pb):
     """(vram_bank, tile index) for every BG/window cell and every live object."""
     bg = set()
@@ -390,6 +426,7 @@ def main():
     test_void_ending_partial(cart)
     test_skips(cart)
     test_hexa_coda(cart)
+    test_scanline_budget(cart)
     if args.baseline:
         test_vram_restored(cart, Cart(args.baseline))
     print("[ending] PASS all contracts")

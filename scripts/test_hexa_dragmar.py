@@ -33,6 +33,7 @@ def addr(name):
 
 SCREEN = addr("_loop_current_screen")
 BEAT = addr("_victory_ending_beat")
+ENDING_FRAME = addr("_ending_frame")
 CLOCK = addr("_entity_anim_counter")
 HEXA_ON = addr("_hexa_boss_active")
 HEXA_CORE = addr("_hexa_core_entity")
@@ -147,7 +148,10 @@ def assert_clean_victory_attrs(pb, label, ending=False):
 
 def skip_to_results(pb):
     # The animated ending ignores START for its first 20 frames.
-    pb.tick(20)
+    for _ in range(120):
+        if pb.memory[ENDING_FRAME] >= 24:
+            break
+        pb.tick()
     press(pb, "start")
     assert pb.memory[SCREEN] == SCREEN_VICTORY
     assert pb.memory[BEAT] == 3, f"START did not reach results ({pb.memory[BEAT]})"

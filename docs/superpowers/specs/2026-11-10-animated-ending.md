@@ -1,10 +1,12 @@
-# Animated ending (spec — not implemented)
+# Animated ending (spec)
 
-Status: proposal for struktured's review. Nothing here is built yet.
-Storyboard: `/workspace/ending-mockup/` on the dev box (PNG frames at 4x
-nearest-neighbour, plus `storyboard-sheet.png`). The frames are mockups drawn
-from the real title-screen champion sprites and the real `font_min` glyphs;
-the sky, Rift, sun and sparks are placeholder art.
+Status: **built for #326** (`src/game/ending.c`, `src/render/ending_art.{c,h}`,
+`scripts/test_ending.py`). The sections below are the original proposal; the
+"As built" section at the end records where the build differs and which
+decisions it used.
+
+Storyboard (original mockup): `/workspace/ending-mockup/` on the dev box.
+Golden frames of the built ending: `evidence/ending/`.
 
 ## What exists today (beta36, `src/game/victory.c`)
 
@@ -139,3 +141,54 @@ VBlank VRAM access, not CPU:
 4. `A DESCEND` wording after either win.
 5. Optional: add `+ : ! = .` glyphs to the console font so the stats read
    `0:49`, `START=END`, `VICTORY!` (separate small change).
+
+## As built (#326)
+
+Decisions used (playtest calls of Nov 29 on #326):
+
+1. Length: 16 s Void Lord ending + 8 s Hexa coda (locked).
+2. Text: **still open**. The build uses the storyboard's six lines above;
+   swapping to the beta36 card lines is a one-table change (`void_line()` in
+   `ending.c`).
+3. Hexa: the 8 s coda (locked).
+4. `A DESCEND` kept on the results page (locked). Results reads
+   `START=END A=DESCEND` / `A=DRAGMAR` now that the punctuation glyphs exist
+   (#294).
+5. Glyphs: already shipped separately (#294).
+
+Hexa gate in the ending (locked: extra animation when unlocked, a hint when
+not; wording and placement were not locked, so these are proposals):
+
+- Gate = `dragmar_ready()` on this Void Lord clear (the same test that
+  offers `A=DRAGMAR` on results).
+- Ready: a sixth, magenta spark slips out of the seal at 9.3 s and waits over
+  the hills; rows 15-16 read `THE SIXTH SPARK / STIRS BELOW`, then
+  `DRAGMAR AWAITS`.
+- Not ready: `THE SIXTH SPARK / STILL SLEEPS`, then only the missing pieces:
+  `SECRETS HIDE ECHOES` (no Road Echo this run; it is found behind the first
+  secret wall, the title help already uses this line) and
+  `SLAY THE VOID REAPER` (no Dread Reaper kill in the Void Sanctum; the flag
+  resets per dungeon).
+
+Differences from the proposal:
+
+- Art: `gpt-image-2.6-sunburst` renders (rift, sun, hills, spark) from
+  `scripts/gen_ending_gpt.py`, quantized by `scripts/gen_ending_art.py
+  --from-gpt` into `scripts/ending_art_grids.json` (committed; raw renders
+  stay in `tmp/ending_raw/`). The sky bands are flat palette fills.
+- BG tiles: 75, in VRAM bank 0 at 49..123 (not bank 1). Those slots are
+  per-content scratch (map glyphs, colossus tiles, rune notes) that their
+  owners reload, the same contract the font's 0..48 already relied on.
+  `test_ending.py --baseline` checks that every tile Riftwild shows after
+  `A` matches a ROM without the ending.
+- OBJ: sun (3x3) and two spark poses in VRAM bank 1 at 40..50. The sun sits
+  behind BG colours 1-3, so the hills hide it until it clears them.
+- Palettes: the sunrise is a 17-step ramp of six BG palettes, written
+  straight to BCPD in VBlank, two per frame. Going through
+  `palette_bg_load()` armed the room heal and dropped a frame per step.
+- Text is drawn as whole 20-tile rows, at most two per frame, not through the
+  console (that dropped a frame at each beat change).
+- `START SKIPS` sits on row 0 (the champions walk in through the bottom).
+- Measured: 0 lag frames over the full 960 and 480 frames (ending_frame
+  advances once per emulated frame), START ignored for frames 0-19.
+- Code + data: bank 34, about 7.1 KB.

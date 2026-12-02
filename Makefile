@@ -288,6 +288,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_colossal_hydra.py
 	$(PYBOY_RUN) scripts/test_colossal_void.py
 	uv run --quiet --with pyboy python scripts/test_hexa_dragmar.py
+	python3 scripts/gen_ending_art.py --check
+	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_ending.py
 	uv run --quiet --with pyboy python scripts/test_hexa_body_art_and_contrast.py
 	uv run --quiet --with pyboy python scripts/test_void_collapse.py
 	uv run --quiet --with pyboy python scripts/test_boss_rewards.py
