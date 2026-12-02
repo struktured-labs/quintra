@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 from pyboy import PyBoy
-from quintra_topology import STAGE_BOSS_ROOM
+from quintra_topology import STAGE_BOSS_ROOM, STAGE_START, dungeon_entry_room
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -33,7 +33,7 @@ def clear_hostiles(pb):
 def hostile_count(pb):
     return sum(pb.memory[EN + i * 28] == 2 for i in range(32))
 
-def exit_at(pb, x, y, clear=True):
+def exit_at(pb, x, y, clear=True, observe=None):
     if clear: clear_hostiles(pb)
     put16(pb, PL + 9, x); put16(pb, PL + 11, y)
     assert pb.memory[PL + 9] == (x & 255) and pb.memory[PL + 11] == (y & 255)
@@ -47,13 +47,16 @@ def exit_at(pb, x, y, clear=True):
         pb.memory[PL + 2] = pb.memory[PL + 1]
         pb.memory[PL + 15] = 120
         pb.tick()
+        if observe: observe()
     # Riftwild seams now use the same streamed slide as dungeon seams. The
     # transition must settle its hardware scroll and restore OBJ afterwards;
     # otherwise a successful graph hop can look like the hero vanished.
     assert pb.memory[0xFF40] & 0x02, "Riftwild seam left sprites disabled"
     expected_x = ((pb.memory[ORIGIN_X] << 3) + pb.memory[CAMERA_X]) & 0xFF
     expected_y = ((pb.memory[ORIGIN_Y] << 3) + pb.memory[CAMERA_Y]) & 0xFF
-    for _ in range(20):
+    # The streamed seam slide can take a little over 20 frames to settle
+    # its hardware scroll (measured 20..30 on a west crossing).
+    for _ in range(60):
         if (pb.memory[0xFF43], pb.memory[0xFF42]) == (expected_x, expected_y):
             break
         pb.memory[PL + 2] = pb.memory[PL + 1]
@@ -67,6 +70,21 @@ def exit_at(pb, x, y, clear=True):
         f"Riftwild seam camera wrong: "
         f"{pb.memory[0xFF43]},{pb.memory[0xFF42]} != {expected_x},{expected_y}")
 
+def riftwild_field_hash(seed, screen, region=0):
+    """Host mirror of field_hash() in src/game/riftwild_density.c."""
+    h = (seed & 0xFFFF) ^ (seed >> 16) ^ ((screen * 0x9E37) & 0xFFFF) \
+        ^ ((region * 0x7F4B) & 0xFFFF)
+    h ^= (h << 7) & 0xFFFF
+    h ^= h >> 9
+    h ^= (h << 8) & 0xFFFF
+    return (h ^ (h >> 8)) & 0xFF
+
+
+def riftwild_field_is_quiet(seed, screen, region=0):
+    """About one field in four holds no ambient hostiles (#108)."""
+    return (riftwild_field_hash(seed, screen, region) & 0xC0) == 0
+
+
 def main():
     pb = PyBoy(str(ROM), window="null", cgb=True)
     for _ in range(240): pb.tick()
@@ -77,6 +95,19 @@ def main():
 
     # Simulate a cleared first boss and leave through its south door.
     pb.memory[RS + 1] = STAGE_BOSS_ROOM[0]; pb.memory[RS + 11] = 1
+    # This fixture inspects the arrival field's encounter spread. About one
+    # Riftwild field in four is seed-stably quiet (#108); if the boot seed
+    # makes screen 0 quiet, step to the nearest seed whose screen 0 is not.
+    # The band is 3..6 (2..5 on Easy) from the hash's low bits; every second
+    # body is relocated beyond a seam (east, then south), so the southern
+    # site needs four bodies: require low bits >= 2 on either difficulty.
+    seed = sum(pb.memory[RS + 2 + i] << (i * 8) for i in range(4))
+    boot_seed = seed
+    while (riftwild_field_is_quiet(seed, 0)
+           or (riftwild_field_hash(seed, 0) & 3) < 2):
+        seed = (seed + 1) & 0xFFFFFFFF
+    for i in range(4):
+        pb.memory[RS + 2 + i] = (seed >> (i * 8)) & 0xFF
     # The fixture rewrites the logical room to the defeated compact arena.
     # Do not retain the actual opening field's world dimensions.
     pb.memory[LARGE] = 0
@@ -88,7 +119,19 @@ def main():
     # explicitly before exercising the real cleared-boss exit transaction.
     pb.memory[TM + 16 * 20 + 9] = 3
     pb.memory[TM + 16 * 20 + 10] = 3
-    exit_at(pb, 72, 120)
+    # Hostiles wander from their spawn sites while the camera settles, so
+    # keep the farthest position each axis reached from arrival on.
+    reach = {"x": 0, "y": 0}
+
+    def observe_reach():
+        for i in range(32):
+            base = EN + i * 28
+            if pb.memory[base] == 2 and pb.memory[RS + 17] == 1:
+                reach["x"] = max(reach["x"],
+                                 pb.memory[base + 3] | pb.memory[base + 4] << 8)
+                reach["y"] = max(reach["y"],
+                                 pb.memory[base + 7] | pb.memory[base + 8] << 8)
+    exit_at(pb, 72, 120, observe=observe_reach)
     assert pb.memory[RS + 17] == 1 and pb.memory[RS + 18] == 0
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[0], \
         "overworld traversal consumed dungeon depth"
@@ -108,14 +151,23 @@ def main():
     assert pb.memory[WORLD_EXT + 9 * 11 + 10] == 36
     assert pb.memory[WORLD_BOTTOM + 13 * 31 + 9] == 36
     assert pb.memory[WORLD_BOTTOM + 13 * 31 + 10] == 36
-    assert pb.memory[WORLD_BOTTOM + 2 * 31 + 14] == pb.memory[TM + 4 * 20 + 5], \
-        "southern field lost its seed-stable landmark family"
+    # Riftwild set pieces (#114) replaced the old landmark family, a 2x2
+    # blob stamped at the same anchors in every field, and lift_old_blobs()
+    # removes it so fields stop matching. The north and south anchors must
+    # no longer carry one shared family tile.
+    wild_family = {96, 97, 98, 99}  # BGT_WILD_FLOWER/WATER/STONE/STUMP
+    north_anchor = pb.memory[TM + 4 * 20 + 5]
+    south_anchor = pb.memory[WORLD_BOTTOM + 2 * 31 + 14]
+    assert not (north_anchor == south_anchor and north_anchor in wild_family), \
+        f"retired landmark-family blob returned: {north_anchor}/{south_anchor}"
     assert pb.memory[TM + 8 * 20 + 10] == 36, "Riftwild center lacks path terrain"
     # The boss exit arrives at the actual southern edge. Follow the camera
     # north before judging the label placed in the top portion of the field.
     put16(pb, PL + 11, 60)
     pb.memory[PL + 15] = 120
-    for _ in range(64): pb.tick()
+    for _ in range(64):
+        pb.tick()
+        observe_reach()
     assert pb.memory[CAMERA_Y] == 0
     assert pb.memory[0xFF42] == ((pb.memory[ORIGIN_Y] << 3) & 0xFF)
     # The live playfield identifies the region without replacing the walkable
@@ -141,11 +193,13 @@ def main():
         bytes(pb.memory[EN + i * 28:EN + (i + 1) * 28])
         for i in range(32) if pb.memory[EN + i * 28] == 2
     ]
-    assert hostile_count(pb) > 0, "test seed produced no overworld encounter"
-    assert any(x >= 160 for x, _ in hostile_positions), \
-        f"Riftwild spawned no far-field hostile: {hostile_positions}"
-    assert any(y >= 136 for _, y in hostile_positions), \
-        f"Riftwild spawned no southern-field hostile: {hostile_positions}"
+    assert hostile_count(pb) > 0, (
+        f"non-quiet field (seed {seed:#010x}, boot {boot_seed:#010x}) "
+        f"produced no overworld encounter")
+    assert reach["x"] >= 160, \
+        f"Riftwild spawned no far-field hostile: {reach} now {hostile_positions}"
+    assert reach["y"] >= 136, \
+        f"Riftwild spawned no southern-field hostile: {reach} now {hostile_positions}"
     # Incidental knockback made this camera contract depend on the random
     # encounter.  Keep the already-inspected spawn distribution, then sample
     # the actual 248-136 southern camera bound deterministically.
@@ -228,6 +282,12 @@ def main():
     # consumed the LCD without explaining the two colored squares.
     assert bytes(pb.memory[bg + 0 * 32 + 8:bg + 0 * 32 + 11]) == bytes((87, 84, 94)), \
         "Riftwild map heading was overwritten by its top row"
+    # A cell holding two icons shows each in turn every half second (#264);
+    # here the current cell shares its slot with a gate glyph.
+    for _ in range(90):
+        if pb.memory[bg + 4 * 32 + 5] == 50:
+            break
+        pb.tick()
     assert pb.memory[bg + 4 * 32 + 5] == 50, "current cell lacks player map pin"
     assert pb.memory[bg + 12 * 32 + 1] == 52, "visited vault lacks violet glyph"
     assert pb.memory[bg + 12 * 32 + 11] == 95, \
@@ -270,13 +330,20 @@ def main():
     # that display transaction.
     for _ in range(90): pb.tick()
     assert pb.memory[RS + 17] == 0, "gate did not return to dungeon mode"
-    assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[0] + 1, \
-        "next dungeon did not advance depth"
-    assert pb.memory[RS + 20] == 1, (
-        "new dungeon map did not reset to entry cell: "
+    # The gate opens the next dungeon at its seed-chosen entry cell.
+    run_seed = sum(pb.memory[RS + 2 + i] << (i * 8) for i in range(4))
+    entry = dungeon_entry_room(1, run_seed)
+    assert pb.memory[RS + 1] == entry, (
+        f"next dungeon opened in room {pb.memory[RS + 1]}, "
+        f"seeded entry is {entry}")
+    # dungeon_seen, _hi, _xhi, _xxhi hold cells 0..7, 8..15, 16..23, 24..29.
+    seen_bytes = tuple(pb.memory[RS + off] for off in (20, 29, 31, 33))
+    seen = sum(b << (8 * i) for i, b in enumerate(seen_bytes))
+    assert seen == 1 << (entry - STAGE_START[1]), (
+        "new dungeon map did not reset to its entry cell: "
         f"room={pb.memory[RS + 1]} bosses={pb.memory[RS + 11]} "
         f"world={pb.memory[RS + 17]}/{pb.memory[RS + 18]} "
-        f"seen={tuple(pb.memory[RS + off] for off in (20, 28, 30, 32))}"
+        f"seen={seen_bytes}"
     )
     pb.stop(save=False)
     print("[overworld] PASS 248x248 field + 2D camera + visited 6x6 map -> dungeon gate")
