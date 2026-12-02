@@ -7,6 +7,7 @@
 #include "core/types.h"
 #include "game/enemy_ai.h"
 #include "game/enemy_new_ai.h"
+#include "game/foyer_floor.h"
 #include "game/enemy_new_draw.h"
 #include "game/entity.h"
 #include "game/player.h"
@@ -900,7 +901,7 @@ static void despawn_extra(u8 id, u8 keep) {
             continue;
         if (entities[i].ai_data[0] != id) continue;
         n++;
-        if (n > keep) entity_kill(i);
+        if (n > keep && !foyer_replace_specialist(i)) entity_kill(i);
     }
 }
 
@@ -1075,7 +1076,10 @@ static void basilisk_setup(void) {
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY
             || !is_basilisk(e->ai_data[0])) continue;
         if (lattice) { basilisk_to_themed(i); continue; }
-        if (kept) { entity_kill(i); continue; }
+        if (kept) {
+            if (!foyer_replace_specialist(i)) entity_kill(i);
+            continue;
+        }
         kept = 1;
         e->sprite_tile = SPR_ENEMY_LEYBEAM;   /* blank: body is drawn in OAM */
         e->hitbox = 0xFF;
