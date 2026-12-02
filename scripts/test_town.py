@@ -14,6 +14,11 @@ ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
 NOI = ROM.with_suffix(".noi").read_text()
 BGT_MAP_HERE = 50
+# Since #264/#285 the Market node shows the shared shop coin, a real mark
+# the hero shares the cell with (game/map_marks.c map_town_shop_center).
+BGT_MAP_SHOP = int(re.search(
+    r"#define BGT_MAP_SHOP\s+(\d+)",
+    (Path(__file__).resolve().parent.parent / "src/render/tiles.h").read_text())[1])
 
 
 def addr(name):
@@ -34,6 +39,16 @@ def main():
     def tick(n):
         for _ in range(n):
             pb.tick()
+
+    def await_lane(glyph, limit=240):
+        # The status lane is shared: a purchase's callouts (HEALED, HASTE,
+        # stat words) own it for 40..110 frames each before an offer can
+        # draw. Wait for the glyph rather than a fixed few frames.
+        for _ in range(limit):
+            tick(1)
+            pb.memory[0xFF4F] = 0
+            if pb.memory[0x9C00 + 12] == glyph:
+                return
 
     def entities(kind=None):
         out = []
@@ -235,7 +250,7 @@ def main():
     assert pb.memory[bg + 9 * 32 + 9] == BGT_MAP_HERE, \
         f"arrival square lacks current marker (got {pb.memory[bg + 9 * 32 + 9]})"
     assert pb.memory[bg + 9 * 32 + 3] == 37, "craft quarter lacks roof marker"
-    assert pb.memory[bg + 9 * 32 + 15] == 22, "market lacks crystal marker"
+    assert pb.memory[bg + 9 * 32 + 15] == BGT_MAP_SHOP, "market lacks shop coin marker"
     assert pb.memory[bg + 4 * 32 + 9] == 3, "town compass lacks north gate"
     pb.screen.image.save(ROOT / "tmp" / "town-tile-map.png")
     pb.button_press("b"); tick(6)
@@ -284,10 +299,15 @@ def main():
     cx, cy = pb.memory[chart_ware + 3], (pb.memory[chart_ware + 7] - 8) & 0xFF
     for off, value in ((9, cx), (10, 0), (11, cy - 24), (12, 0)):
         pb.memory[pl + off] = value
-    # The Elder's REGEN notice intentionally owns the HUD lane first. Remain
-    # near the shelf until that status callout clears and the offer takes over.
-    tick(50)
+    # The Elder's notices intentionally own the HUD lane first. Remain near
+    # the shelf until those status callouts clear and the offer takes over.
+    # Measured: HEALED 100 frames, REGEN 48, the Chartwright's notice 112,
+    # then the offer on frame 262.
     pb.memory[0xFF4F] = 0
+    for _ in range(400):
+        tick(1)
+        if pb.memory[0x9C00 + 12] == 47:
+            break
     assert pb.memory[0x9C00 + 12] == 47, \
         f"nearby Chart lacks route-map offer glyph (got {pb.memory[0x9C00 + 12]})"
     assert bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 10, 14)), \
@@ -320,8 +340,9 @@ def main():
     tick(70)
     assert pb.memory[wares[0] + 12] == 30, "heart stock lost its heart art"
     big = next(w for w in wares if pb.memory[w + 18] == 2)
-    assert pb.memory[big + 12] == 131 and pb.memory[big + 13] == 4, \
-        "Iron Heart stock lost its heart-relic silhouette"
+    # Gold since #101 (shop.c: WARE_BIG shares the item palette 5).
+    assert pb.memory[big + 12] == 131 and pb.memory[big + 13] == 5, \
+        "Iron Heart stock lost its gold heart-relic silhouette"
     surge = next(w for w in wares if pb.memory[w + 18] == 5)
     weapon = next(w for w in wares if pb.memory[w + 18] == 8)
     assert pb.memory[surge + 12] == 143 and pb.memory[surge + 13] == 6, \
@@ -370,7 +391,11 @@ def main():
         pb.memory[pl + off] = value
     tick(6)
     pb.memory[0xFF4F] = 0
-    assert pb.memory[0x9C00 + 12] == 8, "market price HUD stayed after leaving stall"
+    # The idle lane is no longer blank: cols 10..15 show the selected hero
+    # power's B readout. What must go is the offer itself, icon + coin price.
+    lane = bytes(pb.memory[0x9C00 + 12:0x9C00 + 16])
+    assert lane != bytes((40, 7, 8, 14)) and lane[1] != 7, \
+        f"market price HUD stayed after leaving stall: {list(lane)}"
 
     # The dedicated tonic has its own cyan stock sprite and lightning offer
     # glyph, so it reads as a temporary weapon burst rather than a mystery orb.
@@ -405,7 +430,9 @@ def main():
         f"unaffordable ware latch failed (type={pb.memory[ware]} "
         f"latch={pb.memory[ware + 21]})")
     icon = None
-    for _ in range(90):
+    # The Surge Tonic purchase's two callouts own the lane first (measured
+    # 40 + 106 frames); the offer returns on frame 147.
+    for _ in range(240):
         pb.memory[0xFF4F] = 0
         if pb.memory[0x9C00 + 12] == 40:
             icon = 40
@@ -437,7 +464,7 @@ def main():
     wx, wy = pb.memory[weapon + 3], (pb.memory[weapon + 7] - 8) & 0xFF
     for off, value in ((9, wx), (10, 0), (11, wy - 8), (12, 0)):
         pb.memory[pl + off] = value
-    tick(6)
+    await_lane(48)
     pb.memory[0xFF4F] = 0
     assert pb.memory[0x9C00 + 12] == 48, \
         "nearby market weapon trade lacks its blade offer glyph"
@@ -492,7 +519,7 @@ def main():
     vx, vy = pb.memory[vamp + 3], (pb.memory[vamp + 7] - 8) & 0xFF
     for off, value in ((9, vx), (10, 0), (11, vy - 24), (12, 0)):
         pb.memory[pl + off] = value
-    tick(6)
+    await_lane(46)
     pb.memory[0xFF4F] = 0
     assert pb.memory[0x9C00 + 12] == 46, \
         "nearby Vampiric Sigil lacks the fangs offer glyph"
