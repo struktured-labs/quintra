@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
-from quintra_topology import STAGE_BOSS_ROOM
+from quintra_topology import STAGE_BOSS_ROOM, STAGE_START, VILLAGE_ROOM
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -98,8 +98,12 @@ def main():
     pb.memory[rs + 12] = 1      # same boss-kill transaction opens descent
     pb.memory[rs + 46] = 2      # final regional Riftwild
     pb.memory[rs + 47] = 0x90   # region ready + third Warden cleared
-    for _ in range(20):
+    # The first room can still be playing its stage-entry card when the flags
+    # are poked (test_hexa_dragmar.offer_victory had the same 20-tick race).
+    for _ in range(240):
         pb.tick()
+        if pb.memory[screen] == 12:
+            break
     assert pb.memory[screen] == 12, "victory flag did not enter SCREEN_VICTORY"
 
     # The ending is a skippable three-tableau cutscene followed by results.
@@ -117,6 +121,17 @@ def main():
     ending_pages.append(bytes(pb.memory[0x9800:0x9C00]))
     assert len(set(ending_pages)) == 4, \
         "ending did not advance through three lore tableaux to results"
+    # A only acts on the results page, so wait for the ending to reach it.
+    beat = addr("_victory_ending_beat")
+    for _ in range(600):
+        if pb.memory[beat] == 3:
+            break
+        pb.tick()
+    assert pb.memory[beat] == 3, "ending never reached results"
+    # The beat flips before the results redraw (LCD off); let it land so the
+    # A press below is seen as a fresh edge.
+    for _ in range(12):
+        pb.tick()
 
     # victory_enter clears the resumable run in SRAM bank 0 and records the
     # win in meta bank 1. Enable cart RAM explicitly for readback.
@@ -171,6 +186,32 @@ def main():
         f"hp={pb.memory[pl + 2]} "
         f"player=({pb.memory[pl + 9]}, {pb.memory[pl + 11]})"
     )
+    assert pb.memory[rs + 1] == VILLAGE_ROOM[9]
+    # Dawn's Verge is a real village, not a renamed dungeon room: its arrival
+    # square has the elder and the same N/E/W gates as the first two.
+    for _ in range(150):
+        pb.tick()
+    # Entity kind 3 is an NPC; its role sits at +17 (7 = elder, as in
+    # test_town.entities).
+    elders = [i for i in range(32) if pb.memory[en + i * 28] == 3
+              and pb.memory[en + i * 28 + 17] == 7]
+    assert len(elders) == 1, "Dawn's Verge arrival square has no elder"
+    arrival = bytes(pb.memory[tm + i] for i in range(20 * 17))
+    assert all(arrival[c] == 3 for c in (9, 10, 8 * 20, 8 * 20 + 19)), \
+        "Dawn's Verge arrival square lacks its N/E/W gates"
+    # Its north gate carries the endless descent on into the Void Sanctum
+    # (a dungeon room of stage nine, not its sealed arena).
+    pb.memory[pl + 9], pb.memory[pl + 10] = 72, 0
+    pb.memory[pl + 11], pb.memory[pl + 12] = 0, 0
+    for _ in range(240):
+        pb.tick()
+        if pb.memory[rs + 1] != VILLAGE_ROOM[9]:
+            break
+    room = pb.memory[rs + 1]
+    assert pb.memory[rs + 17] == 0 \
+        and STAGE_START[8] <= room < STAGE_BOSS_ROOM[8], (
+        "Dawn's Verge north gate did not continue the descent: "
+        f"room={room} world={pb.memory[rs + 17]}")
     pb.stop(save=False)
 
     # A fresh cartridge session proves the advertised early-skip contract:
@@ -189,8 +230,10 @@ def main():
     skip.memory[rs + 10] = 1
     skip.memory[rs + 11] = 9
     skip.memory[rs + 12] = 1
-    for _ in range(20):
+    for _ in range(240):
         skip.tick()
+        if skip.memory[screen] == 12:
+            break
     assert skip.memory[screen] == 12, "skip fixture did not enter victory"
     tableau = bytes(skip.memory[0x9800:0x9C00])
     press(skip, "a")

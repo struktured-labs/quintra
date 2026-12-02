@@ -3,7 +3,7 @@
 GRID_W, GRID_H = 6, 5
 STAGE_START = (0, 20, 41, 64, 87, 111, 137, 163, 191)
 STAGE_BOSS_ROOM = (19, 40, 62, 86, 110, 135, 162, 190, 220)
-VILLAGE_ROOM = {3: 63, 6: 136}
+VILLAGE_ROOM = {3: 63, 6: 136, 9: 221}
 
 
 def dungeon_size(stage: int) -> int:
