@@ -10,6 +10,7 @@
 #include "game/pickup.h"
 #include "game/prism_toggle.h"
 #include "game/procgen.h"
+#include "game/pack_leader.h"
 #include "game/puzzle.h"
 #include "game/rime_room.h"
 #include "game/secret_merchant.h"
@@ -61,6 +62,8 @@ static u8 rune_pitch(u8 order_rank) {
 void puzzle_prepare_room_role(void) BANKED {
     u8 x, y;
     puzzle_prepare_room();
+    // A puzzle chamber can clear its footprint of bodies, the alpha included.
+    procgen_ensure_pack_leader();
     // Reachability uses bit 7 as scratch metadata while procgen chooses legal
     // enemy cells. Puzzle preparation is the final tilemap authoring step
     // before every full draw or streamed slide, so sanitize here as a hard

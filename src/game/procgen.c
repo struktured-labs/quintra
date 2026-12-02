@@ -17,6 +17,7 @@
 #include "game/secret_merchant.h"
 #include "game/procgen_spawn.h"
 #include "game/room.h"
+#include "game/pack_leader.h"
 #include "game/run_state.h"
 #include "game/riftwild_phase.h"
 #include "game/spawn_reach.h"
@@ -1782,28 +1783,10 @@ void procgen_generate_room_body(void) BANKED {
             // density roll (notably a three-sentry trap), leaving the stable
             // alpha ordinal beyond the actual pack. Verify the committed
             // entity table rather than trusting an attempted ordinal: every
-            // eligible three-body pack has exactly one visible leader.
-            if (has_alpha) {
-                u8 idx;
-                u8 actual = 0;
-                u8 first = 0xFF;
-                u8 has_leader = 0;
-                for (idx = 0; idx < MAX_ENTITIES; ++idx) {
-                    if (entities[idx].type != ENT_ENEMY
-                        || !(entities[idx].flags & EF_ACTIVE)) continue;
-                    if (first == 0xFF) first = idx;
-                    actual++;
-                    if (entities[idx].flags & (EF_ELITE | EF_ALPHA))
-                        has_leader = 1;
-                }
-                if (actual >= 3 && !has_leader && first != 0xFF) {
-                    entity_t *fallback = &entities[first];
-                    fallback->flags |= EF_ALPHA;
-                    fallback->palette = 0x06;
-                    fallback->hp = (u8)(fallback->hp << 1);
-                    fallback->damage = (u8)(fallback->damage + 1);
-                }
-            }
+            // eligible three-body pack has exactly one visible leader. Later
+            // passes that delete bodies re-run this check (pack_leader.c).
+            procgen_pack_leader_wanted = has_alpha;
+            procgen_ensure_pack_leader();
             if (!is_waypoint && !is_puzzle_room
                 && room_encounter_kind != ENCOUNTER_HUNT)
                 rare_enemy_prepare();

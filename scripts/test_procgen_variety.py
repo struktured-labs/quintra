@@ -10,7 +10,8 @@ from collections import defaultdict
 
 from pyboy import PyBoy
 from quintra_topology import (
-    STAGE_START, dungeon_predecessor, dungeon_size, mission_graph,
+    STAGE_START, dungeon_entry_cell, dungeon_predecessor, dungeon_size,
+    mission_graph,
 )
 from make_stage_states import cross_graph_edge, normalize_compact_source
 
@@ -72,6 +73,9 @@ def sample_stage_entry(pb, stage, seed):
     # placement is seed-first now, so a fixed local room can legitimately be
     # a three-body Warden beat rather than a baseline density sample.
     roles = set(mission_graph(dungeon_size(stage), seed, stage)["sequence"])
+    # From stage 2 on, the seed-chosen entry cell is the stage foyer, which
+    # deliberately keeps its gentler pack with no alpha (#78).
+    roles.add(dungeon_entry_cell(dungeon_size(stage), seed, stage))
     candidates = [
         cell for cell in (4, 6, 10, 12, 13, 14, 16)
         if cell < dungeon_size(stage) - 3
@@ -97,6 +101,11 @@ def sample_stage_entry(pb, stage, seed):
     # Each injection models a fresh first visit. The same emulator samples
     # all stages, so clear prior synthetic visit/hunt history explicitly.
     for offset in range(52, 57):
+        pb.memory[RS + offset] = 0
+    # Room-respawn cooldown (room_visit_seq, room_clear_tag/id/seq): a room
+    # recorded as cleared regenerates empty, so a reused emulator would
+    # sample a despawned pack plus its later WAVE reinforcements.
+    for offset in range(74, 93):
         pb.memory[RS + offset] = 0
     pb.memory[RS + 17] = 0
     pb.memory[PL + 2] = pb.memory[PL + 1]
