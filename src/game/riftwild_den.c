@@ -34,6 +34,7 @@
 #include "game/run_state.h"
 #include "game/secret_merchant.h"
 #include "game/waygear.h"
+#include "game/pack_leader.h"
 #include "input/input.h"
 #include "render/hud.h"
 #include "render/tiles.h"
@@ -641,6 +642,7 @@ void riftwild_take_portal(u8 tx, u8 ty) BANKED {
 // Room-generation entry point: dens build their own compact cave; every other
 // room (dungeon, town, Riftwild field) runs the shared procgen body.
 void procgen_generate_current_room(void) BANKED {
+    procgen_pack_leader_wanted = 0;
     if (run_state.world_mode
         && run_state.world_screen >= SECRET_CAVE_SCREEN_BASE)
         secret_cave_build_room();
@@ -650,6 +652,8 @@ void procgen_generate_current_room(void) BANKED {
     // banked call. The function no-ops unless this is the shrine cell.
     powerup_place_room_shrine();
     new_monsters_post_spawn();
+    // The species caps above can despawn the pack's alpha.
+    procgen_ensure_pack_leader();
     // Despawn after the body so tile/loot RNG stays identical; then count
     // the visit so a bounce-back stays empty. A New Monsters foyer warp
     // sets room_respawn_bypass so this room can refill without being
