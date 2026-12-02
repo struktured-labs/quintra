@@ -102,8 +102,12 @@ u8 sram_load_run(void) BANKED {
         run_state.mission_ready = 0;
     }
     run_state_ensure_dungeon_law();
+    // Shard Wake is known from the start and each Colossus unlocks one more
+    // art, so arts 0..bosses_beaten are legal (oath_arts.c unlocked_count).
+    // The old `>= bosses_beaten` bound dropped the newest art on every
+    // Continue (#320).
     if (player.active_oath >= BOSSES_TO_WIN
-        || player.active_oath >= run_state.bosses_beaten)
+        || player.active_oath > run_state.bosses_beaten)
         player.active_oath = 0;
     if (saved_pl <= PRE_WAYGEAR_PL_SIZE) {
         player.waygear_owned = 0;
