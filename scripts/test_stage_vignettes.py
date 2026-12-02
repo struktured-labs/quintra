@@ -33,6 +33,7 @@ from make_stage_states import (  # noqa: E402
 )
 from quintra_topology import STAGE_BOSS_ROOM, STAGE_START, dungeon_entry_room  # noqa: E402
 from quintra_vignettes import VIGNETTE_SEEN_OFFSET, seen_address  # noqa: E402
+from quintra_exit_confirm import confirm_exit
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc")).resolve()
@@ -125,6 +126,7 @@ def portal_into_stage(pb, stage, seed=0xF07E0011):
     put16(pb, PL + 9, 72)
     put16(pb, PL + 11, 60)
     pb.memory[TM + 9 * ROOM_W + 10] = BGT_PORTAL
+    confirm_exit(pb)   # the arch asks before it leaves the Riftwild (#282)
     for _ in range(90):
         pb.tick()
         if pb.memory[RS + 1] == target:

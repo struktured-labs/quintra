@@ -47,6 +47,18 @@ local function hold(key, frames)
     tick(3)
 end
 
+-- Village north gates and Riftwild arches ask first (#282): wait for the
+-- destination prompt (the window rises to WY 112), then A arms and A leaves.
+local function confirm_exit()
+    for _ = 1, 60 do
+        if emu:read8(0xFF4A) == 112 then break end
+        emu:runFrame()
+    end
+    if emu:read8(0xFF4A) ~= 112 then return end
+    hold(KEY_A, 3)
+    hold(KEY_A, 3)
+end
+
 local function put16(address, value)
     emu:write8(address, value % 256)
     emu:write8(address + 1, math.floor(value / 256) % 256)
@@ -294,6 +306,7 @@ local function enter_dungeon(target, stage, qualified, normalize_scroll)
     put16(PL + 9, 72)
     put16(PL + 11, 60)
     stamp_portal_apron(10, 9)
+    confirm_exit()
     for _ = 1, 150 do
         emu:runFrame()
         if emu:read8(RS + 1) == target and emu:read8(RS + 17) == 0 then
@@ -492,6 +505,7 @@ for _, after_stage in ipairs({3, 6}) do
     stamp_portal_apron(10, 8)
     put16(PL + 9, 72)
     put16(PL + 11, 52)
+    confirm_exit()
     for _ = 1, 150 do
         emu:runFrame()
         if emu:read8(RS + 1) == VILLAGE[after_stage]

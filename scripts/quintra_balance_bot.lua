@@ -367,6 +367,10 @@ enemy_seen.giant_close_frames = 0
 -- instead of continuing to route against a paused room behind the text.
 -- SCREEN_DIALOG is 10 in the cartridge's public screen enum.
 local dialog_input_phase = 0
+-- Village north gates and Riftwild arches ask first (#282). The pilot only
+-- stands on one when its route chose it, so it answers yes: A, release, A.
+-- The prompt raises the window to WY 112.
+local exit_prompt_phase = 0
 
 function debug_log(line)
     console:log(line)
@@ -420,6 +424,12 @@ function tick(keys)
         end
     else
         dialog_input_phase = 0
+    end
+    if LS ~= 0 and emu:read8(LS) == 5 and emu:read8(0xFF4A) == 112 then
+        exit_prompt_phase = (exit_prompt_phase + 1) % 8
+        keys = (exit_prompt_phase >= 1 and exit_prompt_phase <= 3) and KEY_A or 0
+    else
+        exit_prompt_phase = 0
     end
     if TRACE_OUT then
         if trace_last == nil then

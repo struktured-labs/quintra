@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_exit_confirm import confirm_exit
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, VILLAGE_ROOM, dungeon_entry_prefix_mask,
     dungeon_entry_room, dungeon_size,
@@ -62,6 +63,7 @@ def main():
     clear_hostiles()
     pb.memory[tilemap + 8 * 20 + 10] = 34
     place(72, 52)
+    confirm_exit(pb)   # the arch into the village asks first (#282)
     # The room counter flips as soon as the gate is accepted; the banked
     # village generate can lag ~100 ticks behind, as with seeded foyers.
     chartwright = None
@@ -94,6 +96,7 @@ def main():
         f"Chartwright queued {pb.memory[run_state + 25]:02x}, expected {queued:02x}"
 
     place(72, 0)
+    confirm_exit(pb)   # the north gate asks before it leaves (#282)
     expected = dungeon_entry_room(3, seed)
     for _ in range(240):
         tick(1)

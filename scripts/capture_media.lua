@@ -48,6 +48,17 @@ local function hold(key, frames)
   emu:setKeys(0); tick(3)
 end
 
+-- Village north gates and Riftwild arches ask first (#282): wait for the
+-- destination prompt (the window rises to WY 112), then A arms and A leaves.
+local function confirm_exit()
+  for _=1,60 do
+    if emu:read8(0xFF4A) == 112 then break end
+    emu:runFrame()
+  end
+  if emu:read8(0xFF4A) ~= 112 then return end
+  hold(KEY_A, 3); hold(KEY_A, 3)
+end
+
 local function room() return emu:read8(RS + 1) end
 local function put16(p, v)
   emu:write8(p, v & 255); emu:write8(p + 1, (v >> 8) & 255)
@@ -226,6 +237,7 @@ local function enter_dungeon_portal(target, stage)
   -- correctly owns the exact center tile and would replace a synthetic gate.
   emu:write8(TM + 9 * 20 + 10, 34)
   put16(PL + 9, 72); put16(PL + 11, 60)
+  confirm_exit()
   for _=1,150 do
     emu:runFrame()
     if room() == target and emu:read8(RS + 17) == 0 then break end

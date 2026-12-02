@@ -28,6 +28,7 @@ from make_stage_states import normalize_compact_source, symbol_addresses
 from quintra_topology import (
     STAGE_BOSS_ROOM, VILLAGE_ROOM, dungeon_entry_room,
 )
+from quintra_exit_confirm import confirm_exit
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -190,6 +191,7 @@ def enter_village(pb):
     clear_hostiles(pb)
     pb.memory[TILEMAP + 8 * 20 + 10] = 34
     place(pb, 72, 52)
+    confirm_exit(pb)   # the arch into the village asks first (#282)
     ware = None
     for _ in range(240):
         tick(pb, 1)
@@ -225,6 +227,7 @@ def enter_dungeon(pb):
     seed = int.from_bytes(bytes(pb.memory[RS + 2:RS + 6]), "little")
     expected = dungeon_entry_room(3, seed)
     place(pb, 72, 0)
+    confirm_exit(pb)   # the north gate asks before it leaves (#282)
     for _ in range(240):
         tick(pb, 1)
         if pb.memory[RS + RS_ROOM] == expected:

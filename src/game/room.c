@@ -64,6 +64,7 @@ void stage_event_resolve_fall(void) BANKED;
 void tiles_load_switch_pressed(void) BANKED;
 #include "content.h"
 #include "game/enemy_def.h"
+#include "game/exit_confirm.h"
 
 BANKREF(room_enter)
 
@@ -2157,6 +2158,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     {
         u8 rtx = (u8)((player.x + 8) >> 3);
         u8 rty = (u8)((player.y + 12) >> 3);
+        u8 portal_from_world;
         // Compact rooms own the overwhelmingly common hot path. Only call
         // across to streamed world storage when the feet are actually beyond
         // that core; doing two banked lookups every idle frame cost video
@@ -2172,16 +2174,10 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     FIX8((i16)rtx * 8), FIX8((i16)rty * 8));
             }
         }
-        else if (feet_tile == BGT_PORTAL) {
-            u8 portal_from_world = run_state.world_mode;
-            if (run_state.world_mode) {
-                // Arches, cave/vault stairs, and den stairs (cold bank).
-                riftwild_take_portal(rtx, rty);
-            } else {
-                u8 base = run_state_stage_start(run_state.bosses_beaten);
-                u8 local = run_state_dungeon_local();
-                run_state.room_counter = (u8)(base + ((local == 2) ? 8 : 2));
-            }
+        // An arch asks before it leaves the Riftwild (#282); the rest of
+        // the portal choice lives with that prompt in bank 33.
+        else if (feet_tile == BGT_PORTAL
+            && (portal_from_world = exit_confirm_portal(rtx, rty)) != 0xFF) {
             // A rift/stair is not a cardinal doorway. Pretending it came
             // through a random edge can spawn the hero on a destination's
             // non-existent east/south exit (notably vault 30), where the
@@ -2428,7 +2424,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                                 // from the current compass. Entering north is
                                 // a genuine dungeon transition, so consume it
                                 // here just as Riftwild cave gates do.
-                                run_state_enter_from_world();
+                                // It asks first and holds the hero at the
+                                // gate until confirmed (#282).
+                                if (!exit_confirm_door()) return SCREEN_SELF;
                             }
                         } else {
                             run_state.world_return_screen = TOWN_ARRIVAL;

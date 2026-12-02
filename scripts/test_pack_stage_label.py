@@ -16,6 +16,7 @@ from test_boss_identity import (  # noqa: E402
     EN, PL, RS, TM, SCREEN, ROOM_W, enter_boss, put16,
 )
 from make_stage_states import riftwild_gate_screen  # noqa: E402
+from quintra_exit_confirm import confirm_exit
 
 SCREEN_ROOM, SCREEN_INVENTORY, SCREEN_DIALOG = 5, 9, 10
 ENTITY_SIZE = 28
@@ -143,6 +144,7 @@ def enter_next_dungeon(pb, stage):
     put16(pb, PL + 9, 72)
     put16(pb, PL + 11, 60)
     pb.memory[TM + 9 * ROOM_W + 10] = BGT_PORTAL
+    confirm_exit(pb)   # the arch asks before it leaves the Riftwild (#282)
     for _ in range(120):
         keep_alive(pb, 1)
         if not pb.memory[RS + WORLD_MODE]:
