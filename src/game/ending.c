@@ -20,7 +20,6 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include <gbdk/console.h>
-#include <string.h>
 
 #include "core/types.h"
 #include "game/ending.h"
@@ -153,12 +152,17 @@ static void rift_show(u8 step) {
 // glyphs (space, 0-9, A-Z at tiles 0..36) over it, centred. Going through the
 // console instead (gotoxy + putchar, one VRAM wait per glyph, four rows at a
 // beat change) cost a dropped frame.
+// No memcpy/strlen: the library copies link into always-mapped bank 0,
+// which has almost no room left.
 static void text_row(u8 row, const char *s) {
     u8 buf[20];
     u8 x;
-    memcpy(buf, &ending_map[(u16)row * 20], 20);
+    const u8 *src = &ending_map[(u16)row * 20];
+    for (x = 0; x < 20; ++x) buf[x] = src[x];
     if (s) {
-        x = (u8)((20 - strlen(s)) >> 1);
+        const char *e = s;
+        while (*e) ++e;
+        x = (u8)((20 - (u8)(e - s)) >> 1);
         for (; *s && x < 20; ++s, ++x) {
             char c = *s;
             if (c >= 'A' && c <= 'Z') buf[x] = (u8)(11 + (c - 'A'));
@@ -200,8 +204,9 @@ static u8 void_text_beat(u16 f) {
     return 5;
 }
 
-// Slot k -> row: 0 the beat line, 1-2 the Hexa lines on the ground, 3 the
-// START prompt on the top row (the champions walk in through the bottom).
+// Slot k -> row: 0 the beat line, 1-2 the sixth-spark / hint lines on the
+// ground, 3 the START prompt on the top row (the champions walk in through
+// the bottom).
 #define TEXT_ROWS_ALL 0x0F
 static const u8 text_row_y[4] = { 1, 15, 16, 0 };
 
