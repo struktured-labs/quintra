@@ -119,6 +119,13 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_performance.py
 
+      - name: C/Rust procgen parity (seeded rooms vs procgen-dump)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p quintra-procgen --bin procgen-dump
+          uv run --quiet --with "pyboy==2.7.0" python scripts/test_procgen_parity.py
+
       - name: Balance smoke (stage 3 Colossus win rate, status-death share; average tier)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: |
