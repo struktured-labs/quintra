@@ -354,7 +354,11 @@ static void clear_entity(entity_t *e) {
     mire_root_u = 0;
     draw_stamp = 0;
     if (e && e->ai_data[2] == 4) {
-        if (e->ai_data[1] < 20) e->ai_data[1] = 20;
+        // ai_data[1] is the volley cooldown, but while a Colossus signature
+        // charges (ai_data[3] bit 6) it is that signature's countdown, and
+        // this runs every frame of the charge. Clamping it there pinned
+        // Miasma Bloom at 19 forever and froze the Heart at half health.
+        if (e->ai_data[1] < 20 && !(e->ai_data[3] & 0x40)) e->ai_data[1] = 20;
         e->ai_data[4] = 0;
     }
 }
