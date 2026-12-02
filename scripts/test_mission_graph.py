@@ -36,6 +36,11 @@ def generate(pb, stage, seed):
     # Enter through the real Riftwild gate so run_state_begin_dungeon clears
     # all per-stage progress before procgen asks the graph for room semantics.
     target = dungeon_entry_room(stage, seed)
+    # Let the previous case's room entry finish first. Poked too early, the
+    # room is regenerated ~20 frames later (seen on stage 2), which redraws
+    # the synthetic portal tile below as floor and builds the graph for the
+    # source room before the gate is ever crossed.
+    pb.tick(150)
     # The world gate now lands on the seeded entry. The previous counter
     # only has to avoid a village room.
     pb.memory[RS + RS_ROOM] = STAGE_START[stage] - 1 if stage else 10
@@ -59,7 +64,9 @@ def generate(pb, stage, seed):
     put16(pb, PL + 11, 60)
     pb.memory[PL + 15] = 120
     pb.memory[TM + 9 * 20 + 10] = BGT_PORTAL
-    for _ in range(240):
+    # A self-dismissing Riftwild dialog can hold the gate for ~230 frames
+    # (seen on stage 8), so allow well past that.
+    for _ in range(600):
         pb.tick()
         if pb.memory[RS + RS_ROOM] == target:
             break
