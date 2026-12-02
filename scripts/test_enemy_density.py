@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """ROM contract: early procedural combat rooms contain real pressure."""
 
-from test_stage_archetypes import EN, generated_room
+from test_stage_archetypes import EN, addr, generated_room
+
+ENCOUNTER_KIND = addr("_room_encounter_kind")
+ENCOUNTER_SKIRMISH = 0
 
 
 def main():
@@ -10,6 +13,9 @@ def main():
     late_positions = []
 
     def count_hostiles(pb, _tiles):
+        # Only a baseline skirmish belongs in this band (see below).
+        if pb.memory[ENCOUNTER_KIND] != ENCOUNTER_SKIRMISH:
+            return
         enemies = [
             EN + i * 28 for i in range(32)
             if pb.memory[EN + i * 28] == 2
@@ -28,10 +34,16 @@ def main():
     # contract. Signature 1 is now an additional Stage-1 wave encounter (its
     # deliberately halved opening and second formation are covered by the
     # director suite), while trap/hold openings likewise own different bands.
-    for seed in (0xCAFE1234, 0xCAFE123C, 0xCAFE1244, 0xCAFE124C):
-        generated_room(0, seed, probe=count_hostiles)
+    # generated_room picks the seed's ordinary wide court (no mission, puzzle
+    # or service role). Its directive is also seed-driven, so keep stepping
+    # through seeds until four baseline skirmishes have been sampled.
+    for step in range(16):
+        generated_room(0, 0xCAFE1234 + 8 * step, probe=count_hostiles)
+        if len(counts) == 4:
+            break
 
-    assert len(counts) == 4
+    assert len(counts) == 4, (
+        f"only {len(counts)} baseline skirmishes in 16 seeds: {counts}")
     assert min(counts) >= 14 and max(counts) <= 18, (
         f"Normal opening district left the 14-18 pressure band: {counts}"
     )
@@ -54,14 +66,21 @@ def main():
     # Void's late-stage bonus can produce 18 bodies. Every one must retain a
     # distinct physical anchor rather than the last two wrapping over a
     # 16-slot formation table.
-    generated_room(8, 0xCAFE1234, probe=collect_late_positions)
-    assert len(late_positions[0]) >= 16, late_positions[0]
-    assert len(set(late_positions[0])) == len(late_positions[0]), (
-        f"late wide encounter stacked bodies: {late_positions[0]}")
+    # The late band is 14..18 on Normal (seed roll), so step seeds until a
+    # court exercises the 16+ body case the formation table must not wrap.
+    for step in range(16):
+        generated_room(8, 0xCAFE1234 + 8 * step, probe=collect_late_positions)
+        if len(late_positions[-1]) >= 16:
+            break
+    assert len(late_positions[-1]) >= 16, (
+        f"no 16+ body Void court in 16 seeds: "
+        f"{[len(p) for p in late_positions]}")
+    assert len(set(late_positions[-1])) == len(late_positions[-1]), (
+        f"late wide encounter stacked bodies: {late_positions[-1]}")
 
     print(f"[enemy-density] PASS Normal early-room hostiles={counts}; "
           f"baseline openings={first_positions}; late unique="
-          f"{len(late_positions[0])}")
+          f"{len(late_positions[-1])}")
 
 
 if __name__ == "__main__":
