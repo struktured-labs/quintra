@@ -100,13 +100,17 @@ def put_fix8(pb, where, pixels):
         pb.memory[where + i] = (raw >> (i * 8)) & 0xFF
 
 
-def boot_shop(seed_low, owned=()):
+def boot_shop(seed_low, owned=(), hero=0):
     pb = PyBoy(str(ROM), window="null", cgb=True)
     for _ in range(240):
         pb.tick()
     pb.button("start")
     for _ in range(30):
         pb.tick()
+    for _ in range(hero):
+        pb.button("down")
+        for _ in range(16):
+            pb.tick()
     pb.button("a")
     for _ in range(90):
         pb.tick()
@@ -120,6 +124,11 @@ def boot_shop(seed_low, owned=()):
     pb.memory[RS + 1] = source
     pb.memory[RS + 2] = seed_low
     pb.memory[RS + 3] = pb.memory[RS + 4] = pb.memory[RS + 5] = 0
+    # The mission graph (trial, sigil, warden, ... cells) is cached per run
+    # behind run_state.mission_ready. A real run never changes its seed, so
+    # disarm the cache or the cartridge keeps the boot seed's roles, and its
+    # optional cache cell, while the host mirror uses this seed.
+    pb.memory[RS + 37] = 0
     # The synthetic predecessor is compact even though the actual opening
     # foyer is now a scrolling field.
     pb.memory[LARGE] = 0
@@ -143,8 +152,18 @@ def boot_shop(seed_low, owned=()):
         if pb.memory[RS + 1] == target:
             break
     assert pb.memory[RS + 1] == target, "could not enter seeded merchant room"
-    for _ in range(60):
+    # room_counter flips before the doorway transition ends, and the main
+    # loop holds for ~65-75 frames (more while the mission graph rebuilds).
+    # Wait until the loop has run 20 frames since then, not a fixed 60.
+    frame = addr("_loop_frame_counter")
+    start = pb.memory[frame] | pb.memory[frame + 1] << 8
+    ran = 0
+    for _ in range(300):
         pb.tick()
+        ran = ((pb.memory[frame] | pb.memory[frame + 1] << 8) - start) & 0xFFFF
+        if ran >= 20:
+            break
+    assert ran >= 20, f"merchant room never settled after the door ({ran})"
     return pb
 
 
@@ -180,6 +199,10 @@ def buy(pb, ware_kind, purse=99):
         if pb.memory[ware] == 0:
             break
     assert pb.memory[ware] == 0, f"ware {ware_kind} was not purchased"
+    # A button press in the purchase's first few frames is not taken, so
+    # let the transaction finish before the caller tries the new item.
+    for _ in range(10):
+        pb.tick()
     return ware
 
 
@@ -452,15 +475,21 @@ def main():
     buy(echo_pb, 12)
     assert 34 in inventory(echo_pb), "Echo Prism is not recorded in the run"
     clear_entities(echo_pb)
+    # The class primary may itself spawn several projectile entities (the
+    # Wolfkin swing is five), so the contract is relative: attacks one to
+    # three match the first, and the fourth adds exactly two side lanes.
+    counts = []
     for attack in range(4):
         echo_pb.memory[PL + 22] = 0
         echo_pb.button_press("a")
         for _ in range(2):
             echo_pb.tick()
         echo_pb.button_release("a")
-        count = len(player_projectiles(echo_pb))
-        assert count == (3 if attack == 3 else 1), (
-            f"Echo attack {attack + 1} emitted {count} lanes")
+        counts.append(len(player_projectiles(echo_pb)))
+        base = counts[0]
+        assert base >= 1 and counts[-1] == (base + 2 if attack == 3 else base), (
+            f"Echo attack {attack + 1} emitted {counts[-1]} entities "
+            f"(per attack so far: {counts})")
         clear_entities(echo_pb)
         for _ in range(2):
             echo_pb.tick()
@@ -505,8 +534,12 @@ def main():
     ascend_pb.stop(save=False)
 
     # Ricochet Rune gives the next physical or ranged attack exactly one
-    # visible stone rebound. Use the shop's own west wall as the fixture.
-    ricochet_pb = boot_shop(4)
+    # visible stone rebound. Use a stone placed east of the hero.
+    # Corvin's primary is a ranged shot that stops on stone (Wolfkin's swing
+    # passes through it, rune or not), and the shot aims from the held
+    # D-pad, so fire the way a player does: hold east, then press A.
+    ricochet_pb = boot_shop(4, hero=2)
+    assert ricochet_pb.memory[PL] == 2, "Ricochet fixture is not Corvin"
     buy(ricochet_pb, 13)
     assert 35 in inventory(ricochet_pb), "Ricochet Rune is not recorded"
     clear_entities(ricochet_pb)
@@ -515,16 +548,22 @@ def main():
     ricochet_pb.memory[PL + 13] = 1  # face east
     ricochet_pb.memory[PL + 22] = 0
     ricochet_pb.memory[TM + 8 * 20 + 7] = 2
+    ricochet_pb.button_press("right")
+    ricochet_pb.tick()
+    put16(ricochet_pb, PL + 9, 40)
     ricochet_pb.button_press("a")
     for _ in range(2):
         ricochet_pb.tick()
     ricochet_pb.button_release("a")
+    ricochet_pb.button_release("right")
     bounced = False
     for _ in range(20):
         ricochet_pb.tick()
-        shots = player_projectiles(ricochet_pb)
-        if shots and signed8(ricochet_pb.memory[shots[0] + 10]) < 0:
-            assert ricochet_pb.memory[shots[0] + 20] == 0
+        # The swing may spawn several entities; any one rebounding counts.
+        back = [shot for shot in player_projectiles(ricochet_pb)
+                if signed8(ricochet_pb.memory[shot + 10]) < 0]
+        if back:
+            assert ricochet_pb.memory[back[0] + 20] == 0
             bounced = True
             break
     assert bounced, "Ricochet Rune attack never returned from stone"
@@ -612,6 +651,10 @@ def main():
     put16(boom_pb, PL + 9, 64)
     put16(boom_pb, PL + 11, 64)
     boom_pb.memory[PL + 13] = 1
+    # A purchase records the key item; the player equips it as the B weapon
+    # on the Pack aim page (#302). Equip it the way test_secondary_weapons
+    # does, with B still cooling.
+    boom_pb.memory[PL + 18] = 45
     boom_pb.memory[PL + 19] = 80
     boom_pb.button_press("b")
     for _ in range(2):
