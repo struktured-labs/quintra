@@ -200,8 +200,10 @@ static u8 void_text_beat(u16 f) {
     return 5;
 }
 
-#define TEXT_ROWS_ALL 0x0F   // bit 0 row 1, bit 1 row 15, bit 2 row 16, bit 3 row 17
-static const u8 text_row_y[4] = { 1, 15, 16, 17 };
+// Slot k -> row: 0 the beat line, 1-2 the Hexa lines on the ground, 3 the
+// START prompt on the top row (the champions walk in through the bottom).
+#define TEXT_ROWS_ALL 0x0F
+static const u8 text_row_y[4] = { 1, 15, 16, 0 };
 
 // What the Void Lord ending shows on text row slot k (0..3) during beat.
 static const char *void_line(u8 beat, u8 k) {

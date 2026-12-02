@@ -136,6 +136,10 @@ def main():
             break
         pb.tick()
     assert pb.memory[beat] == 3, "animated ending never reached results"
+    # The beat flips before the results redraw (LCD off); let it land so the
+    # A press below is seen as a fresh edge.
+    for _ in range(12):
+        pb.tick()
 
     # victory_enter clears the resumable run in SRAM bank 0 and records the
     # win in meta bank 1. Read both through PyBoy's banked view (#550).
@@ -225,9 +229,13 @@ def main():
     skip.memory[rs + 12] = 1
     wait_screen(skip, screen, 12)
     assert skip.memory[screen] == 12, "skip fixture did not enter victory"
-    # START is ignored for the ending's first 20 frames.
-    for _ in range(24):
+    # START is ignored for the ending's first 20 frames (and victory_enter
+    # itself spends a few frames with the LCD off before the ending counts).
+    ending_frame = addr("_ending_frame")
+    for _ in range(120):
         skip.tick()
+        if skip.memory[ending_frame] >= 24:
+            break
     tableau = bytes(skip.memory[0x9800:0x9C00])
     press(skip, "a")
     assert skip.memory[screen] == 12, "A entered endless descent before results"
