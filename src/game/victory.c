@@ -10,6 +10,7 @@
 #include "core/types.h"
 #include "game/spawn_reach.h"
 #include "game/companion.h"
+#include "game/ending.h"
 #include "game/player.h"
 #include "game/run_state.h"
 #include "game/sram.h"
@@ -19,12 +20,11 @@
 
 BANKREF(victory_enter)
 
+// 0 = Void Lord ending playing, 4 = Hexa coda playing, 3 = results page.
 u8 victory_ending_beat;
 // Screen-only state borrows the room-build flood queue (spawn_reach.h):
-// victory_enter rebuilds all three, and the screen builds no room.
+// victory_enter rebuilds it, and the screen builds no room.
 #define pulse         (SCRATCH_VICTORY[0])
-#define spark_pose    (SCRATCH_VICTORY[1])
-#define ending_frames (*(u16 *)(SCRATCH_VICTORY + 2))
 
 static u8 dragmar_ready(void) {
     return (run_state.bosses_beaten == BOSSES_TO_WIN
@@ -45,63 +45,57 @@ static const u16 victory_palette[4] = {
 
 static u8 new_best;
 
-static void render_ending(void) {
+static void render_results(void) {
     cls();
-    gotoxy(2, 16); text_write("START SKIPS ENDING");
-
-    if (victory_ending_beat == 0) {
-        gotoxy(3, 3);  text_write("THE RIFT IS BOUND");
-        gotoxy(2, 8);  text_write("NINE COLOSSI FALL");
-        gotoxy(2, 11); text_write("FIVE SPARKS RISE");
-    } else if (victory_ending_beat == 1) {
-        gotoxy(3, 3);  text_write("THE SPIRITS WAKE");
-        gotoxy(2, 8);  text_write("FANG SCALE WING");
-        gotoxy(2, 10); text_write("FIN STING RETURN");
-    } else if (victory_ending_beat == 2) {
-        gotoxy(2, 3);  text_write("THE ROADS REMEMBER");
-        gotoxy(3, 8);  text_write("DAWN HAS A NAME");
-        gotoxy(4, 11); text_write("QUINTRA ENDURES");
-    } else if (victory_ending_beat == 4) {
-        gotoxy(1, 3);  text_write("SIX SPARKS UNBOUND");
-        gotoxy(4, 8);  text_write("DRAGMAR FALLS");
-        gotoxy(2, 11); text_write("THE SIXTH FALLS");
-    } else {
-        gotoxy(6, 2);  text_write("VICTORY!");
-        gotoxy(2, 5);  text_write("9 depths freed");
-        gotoxy(2, 8);  text_write("rooms   "); text_u16((u16)run_state.room_counter);
-        gotoxy(2, 9);  text_write("kills   "); text_u16(run_state_enemies_killed_total());
-        gotoxy(2, 10); text_write("score   "); text_u16((u16)run_state.score);
-        if (new_best & 1) text_write(" NEW!");
-        gotoxy(2, 11); text_write("best    "); text_u16(sram_meta_best());
-        gotoxy(2, 12); text_write("time    "); text_u16((u16)(run_state.run_timer / 60));
-        text_write(":"); text_digit((u8)((run_state.run_timer % 60) / 10));
-        text_digit((u8)(run_state.run_timer % 10));
-        if (new_best & 2) text_write(" FAST!");
-        gotoxy(0, 15);
-        text_write(dragmar_ready() ? "START=END A=DRAGMAR" : "START=END A=DESCEND");
-        gotoxy(2, 16); text_write("                  ");
-    }
+    gotoxy(6, 2);  text_write("VICTORY!");
+    gotoxy(2, 5);  text_write("9 depths freed");
+    gotoxy(2, 8);  text_write("rooms   "); text_u16((u16)run_state.room_counter);
+    gotoxy(2, 9);  text_write("kills   "); text_u16(run_state_enemies_killed_total());
+    gotoxy(2, 10); text_write("score   "); text_u16((u16)run_state.score);
+    if (new_best & 1) text_write(" NEW!");
+    gotoxy(2, 11); text_write("best    "); text_u16(sram_meta_best());
+    gotoxy(2, 12); text_write("time    "); text_u16((u16)(run_state.run_timer / 60));
+    text_write(":"); text_digit((u8)((run_state.run_timer % 60) / 10));
+    text_digit((u8)(run_state.run_timer % 10));
+    if (new_best & 2) text_write(" FAST!");
+    gotoxy(0, 15);
+    text_write(dragmar_ready() ? "START=END A=DRAGMAR" : "START=END A=DESCEND");
 }
 
-static void render_sparks(void) {
-    if (victory_ending_beat >= 3) return;
-    // Draw in place: font_min's blank glyph does not share the console's CGB
-    // backdrop colour, so clearing a moving row exposes ugly black bars.
-    if (spark_pose) {
-        gotoxy(4, 5); text_write("O + O + O + O");
-    } else {
-        gotoxy(4, 5); text_write("+ O + O + O +");
-    }
+static u8 ending_gate_flags(void) {
+    u8 flags = 0;
+    if (dragmar_ready()) flags |= ENDING_DRAGMAR_READY;
+    if (companion_discovered()) flags |= ENDING_HAS_ECHO;
+    if (run_state.dungeon_puzzles & RUN_REAPER_CLEARED_BIT)
+        flags |= ENDING_HAS_REAPER;
+    return flags;
+}
+
+// The animated ending has finished (or START skipped it): settle on results.
+static void show_results(void) {
+    ending_stop();
+    victory_ending_beat = 3;
+    DISPLAY_OFF;
+    VBK_REG = 0;
+    palette_bg_load(0, victory_palette);
+    palette_bg_load(7, victory_palette);
+    render_results();
+    // The ending painted its own attribute map (sky bands, hills, ground);
+    // results text uses palette 0 everywhere, as before the ending existed.
+    palette_bg_fill_attrs(0);
+    SHOW_BKG;
+    DISPLAY_ON;
 }
 
 void victory_enter(void) {
+    u8 hexa_clear;
     sram_clear_run();   // run over -> suspend save dies with it
     // Record a WIN only on the true 9th boss. Endless-descent bosses
     // (10th, 11th, ...) reopen this screen but shouldn't inflate the
     // runs/wins counters — best score still updates via later deaths.
     new_best = 0;
     {
-        u8 hexa_clear = ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
+        hexa_clear = ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
             && run_state.bosses_beaten == (u8)(BOSSES_TO_WIN + 1)) ? 1 : 0;
         if (run_state.bosses_beaten == BOSSES_TO_WIN) {
             new_best = sram_meta_record(run_state.score, 1, run_state.run_timer);
@@ -111,7 +105,6 @@ void victory_enter(void) {
             new_best = sram_meta_note_hexa(run_state.score);
             run_state.dungeon_puzzles &= (u8)~RUN_HEXA_SANCTUM_BIT;
         }
-        ending_frames = hexa_clear;
     }
     DISPLAY_OFF;
     VBK_REG = 0;
@@ -124,21 +117,23 @@ void victory_enter(void) {
     { font_t f = font_load(font_min); font_set(f); }
     cls();
 
-    pulse = 0;
     // The founding epilogue belongs to the canonical ninth-boss clear. Later
     // optional endless-descent colossi go straight to their results page.
-    victory_ending_beat = ending_frames ? 4
+    victory_ending_beat = hexa_clear ? 4
         : (run_state.bosses_beaten == BOSSES_TO_WIN) ? 0 : 3;
-    ending_frames = 0;
-    spark_pose = 0;
-    render_ending();
-    render_sparks();
+    pulse = 0;
+    if (victory_ending_beat == 3) render_results();
     // Console glyph writes touch tile ids only. The colossus arenas (Hexa
     // Dragmar's sanctum above all) leave bank-1 attribute bytes that select
     // VRAM bank 1 and the carapace palettes, which painted the old body over
     // the results and hid most label glyphs. Reset every visible cell to the
     // victory palette in VRAM bank 0, as GAME OVER already does.
     palette_bg_fill_attrs(0);
+    // The animated ending (#326) draws over that clean screen with its own
+    // tiles, attributes and palettes; show_results() restores all three.
+    if (victory_ending_beat != 3)
+        ending_start(victory_ending_beat == 4 ? ENDING_HEXA_CODA : ENDING_VOID_LORD,
+                     ending_gate_flags());
     music_play_victory();
     SHOW_BKG;
     DISPLAY_ON;
@@ -148,15 +143,12 @@ void victory_exit(void) {}
 
 screen_id_t victory_tick(u8 keys, u8 pressed) {
     keys;
-    if (pressed & J_START) {
-        if (victory_ending_beat != 3) {
-            victory_ending_beat = 3;
-            ending_frames = 0;
-            render_ending();
-            return SCREEN_SELF;
-        }
-        return SCREEN_TITLE;
+    if (victory_ending_beat != 3) {
+        // START skips (after a short guard); A waits for the results page.
+        if (ending_step(pressed)) show_results();
+        return SCREEN_SELF;
     }
+    if (pressed & J_START) return SCREEN_TITLE;
     // Endless descent keeps the run but resumes in Riftwild. Explicit stage
     // topology clamps boss identity at stage nine, so regenerating room 220
     // would simply rebuild the sealed Void arena and trap the champion.
@@ -175,27 +167,11 @@ screen_id_t victory_tick(u8 keys, u8 pressed) {
 }
 
 void victory_draw(void) {
+    // The ending owns every palette while it plays.
+    if (victory_ending_beat != 3) return;
     // Pulse color index 2 between green-yellow and pale-gold
     pulse = (u8)(pulse + 1);
     if (pulse >= 90) pulse = 0;
-
-    // Three skippable three-second epilogue tableaux, then settle on results.
-    // The five rising glyphs shift every half-second as a cheap, legible GBC
-    // animation; START and A remain responsive throughout.
-    if (victory_ending_beat < 3 || victory_ending_beat == 4) {
-        ending_frames++;
-        if (victory_ending_beat < 3 && (ending_frames % 30) == 0) {
-            spark_pose ^= 1;
-            render_sparks();
-        }
-        if (ending_frames >= 180) {
-            ending_frames = 0;
-            victory_ending_beat = (victory_ending_beat == 4)
-                ? 3 : (u8)(victory_ending_beat + 1);
-            render_ending();
-            render_sparks();
-        }
-    }
     {
         u8 phase = pulse < 45 ? pulse : (u8)(89 - pulse);
         u8 r     = (u8)(24 - (phase >> 1));
