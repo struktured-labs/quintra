@@ -47,10 +47,8 @@ void room_refresh_player_appearance(u8 celebrate) BANKED {
     u8 class_id = player.class_id < 5 ? player.class_id : 0;
     room_appearance_tier = tier;
     room_appearance_weapon = player.starter_weapon;
-    palette_obj_load(1, tier
-        ? class_obj_upgrade_palettes[class_id][tier - 1]
-        : class_obj_palettes[class_id]);
-    palette_obj_load(2, weapon_obj_palettes[weapon_palette_kind()]);
+    // Bank 7 tables: load them from bank 7, never dereference here (#347).
+    class_palette_load_hero(class_id, tier, weapon_palette_kind());
     tiles_load_weapon_sprite(player.starter_weapon);
     tiles_load_shield_sprite(class_id);
     if (celebrate && (tier_changed || weapon_changed)) {

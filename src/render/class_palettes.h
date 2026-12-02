@@ -15,5 +15,8 @@ extern const u16 class_obj_upgrade_palettes[5][3][4];
 extern const u16 weapon_obj_palettes[4][4];
 void class_palette_load_obj(u8 slot, u8 class_id) BANKED;
 void class_palette_cache_obj(u8 slot, u8 class_id) BANKED;
+// OBJ 1 = class body (tier 0) or upgrade tier 1..3, OBJ 2 = weapon palette.
+// The tables are bank 7 data: code in any other bank must use this.
+void class_palette_load_hero(u8 class_id, u8 tier, u8 weapon_kind) BANKED;
 
 #endif
