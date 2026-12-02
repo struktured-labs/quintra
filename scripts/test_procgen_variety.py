@@ -10,7 +10,8 @@ from collections import defaultdict
 
 from pyboy import PyBoy
 from quintra_topology import (
-    STAGE_START, dungeon_predecessor, dungeon_size, mission_graph,
+    STAGE_START, dungeon_cache_cell, dungeon_entry_cell, dungeon_predecessor,
+    dungeon_size, mission_graph,
 )
 from make_stage_states import cross_graph_edge, normalize_compact_source
 
@@ -44,10 +45,19 @@ COMBAT_SEALED = addr("_room_combat_sealed")
 ROOM_COMMIT = addr("_room_puzzle_kind")
 
 ROOM_ROSTER_MIXED = 0
+# PUZZLE_RIME_ROOM: the Verdant Rime chamber, or on Ember the Crucible, which
+# clears the court and runs its own encounter. Neither is a baseline court.
+PUZZLE_CHAMBER = 7
 ROOM_ROSTER_BROOD = 1
 ROOM_ROSTER_PAIR = 2
 ROOM_ROSTER_COMMAND = 3
 ROOM_FILL_SPECIALISTS = {19, 20, 21, 27, 30, 32}
+# new_monsters_post_spawn (#144) caps these species per room after procgen.
+# A brood or command pack built from one of them opens at its cap, which can
+# sit below the stage body floor. The floor check reports those separately
+# (open question in the PR, not a ruling): Veil Magus, Hex Walker, Vault
+# Hand, Bane Brute, Zag Dart, Fuse Hurler.
+NEW_SPECIES_CAP = {35: 2, 36: 3, 37: 1, 38: 1, 39: 2, 41: 2}
 
 
 def boot():
@@ -72,11 +82,27 @@ def sample_stage_entry(pb, stage, seed):
     # placement is seed-first now, so a fixed local room can legitimately be
     # a three-body Warden beat rather than a baseline density sample.
     roles = set(mission_graph(dungeon_size(stage), seed, stage)["sequence"])
+    # The seeded entry cell (#78) is the stage foyer from stage 2 on: a
+    # deliberate 13-14 body opening with no alpha. The Farfold Cache dead end
+    # adds an Orc/Crawler treasure guard on top of the roster grammar.
+    # Neither is a baseline court.
+    entry = dungeon_entry_cell(dungeon_size(stage), seed, stage)
+    cache = dungeon_cache_cell(dungeon_size(stage), seed, stage)
     candidates = [
         cell for cell in (4, 6, 10, 12, 13, 14, 16)
         if cell < dungeon_size(stage) - 3
-        and cell not in roles and cell != 15
+        and cell not in roles and cell not in (15, entry, cache)
     ]
+    if not candidates:
+        # Small Stage 1 maps can spend every preferred cell on roles; fall
+        # back to any non-landmark ordinary cell.
+        landmarks = {0, 2, 5, 8, 11, 15, 17, 23}
+        candidates = [
+            cell for cell in range(1, dungeon_size(stage) - 3)
+            if cell not in landmarks and cell not in roles
+            and cell not in (entry, cache)
+        ]
+    assert candidates, f"stage {stage + 1} seed={seed:#x} left no ordinary court"
     # Spread the twelve seed probes over several ordinary districts instead
     # of always taking the numerically first legal cell. That measures the
     # generated dungeon's collision vocabulary, not twelve recolorings of
@@ -97,6 +123,11 @@ def sample_stage_entry(pb, stage, seed):
     # Each injection models a fresh first visit. The same emulator samples
     # all stages, so clear prior synthetic visit/hunt history explicitly.
     for offset in range(52, 57):
+        pb.memory[RS + offset] = 0
+    # The harness empties each sampled room before leaving it, which the
+    # cart records as a clear; a later seed revisiting that cell would then
+    # despawn its pack on the respawn cooldown. Wipe room_clear_tag[6].
+    for offset in range(75, 81):
         pb.memory[RS + offset] = 0
     pb.memory[RS + 17] = 0
     pb.memory[PL + 2] = pb.memory[PL + 1]
@@ -161,6 +192,8 @@ def main():
     body_counts_by_stage = defaultdict(list)
     body_counts_by_kind = defaultdict(list)
     kinds_by_stage = defaultdict(list)
+    capped_brood_by_stage = defaultdict(list)
+    chamber_by_stage = defaultdict(list)
     kinds_seen = set()
     roster_grammars = defaultdict(list)
     grammars_by_stage = defaultdict(set)
@@ -178,6 +211,12 @@ def main():
                 body_counts_by_stage[stage].append(len(roster))
                 body_counts_by_kind[kind].append(len(roster))
                 kinds_by_stage[stage].append(kind)
+                capped_brood_by_stage[stage].append(
+                    grammar != ROOM_ROSTER_MIXED
+                    and roster.count(primary)
+                        == NEW_SPECIES_CAP.get(primary, -1))
+                chamber_by_stage[stage].append(
+                    pb.memory[ROOM_COMMIT] == PUZZLE_CHAMBER)
                 kinds_seen.add(kind)
                 grammars_by_stage[stage].add(grammar)
                 roster_grammars[grammar].append(
@@ -250,10 +289,15 @@ def main():
     for stage in range(9):
         expected_floor = 3 if stage == 0 else 4 if stage < 3 else 5
         baseline = [
-            count for count, kind in zip(
-                body_counts_by_stage[stage], kinds_by_stage[stage])
-            if kind in (0, 3)
+            count for count, kind, capped, chamber in zip(
+                body_counts_by_stage[stage], kinds_by_stage[stage],
+                capped_brood_by_stage[stage], chamber_by_stage[stage])
+            if kind in (0, 3) and not capped and not chamber
         ]
+        capped = sum(capped_brood_by_stage[stage])
+        if capped:
+            print(f"[procgen-variety] note: stage {stage + 1} has {capped} "
+                  "themed pack(s) held at a #144 species cap")
         assert baseline and min(baseline) >= expected_floor, (
             f"stage {stage + 1} baseline fell below {expected_floor}: {baseline}"
         )

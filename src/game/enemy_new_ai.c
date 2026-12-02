@@ -1,6 +1,7 @@
 #pragma bank 25
 
 #include "game/rime_room.h"
+#include "game/pack_alpha.h"
 #include <gb/gb.h>
 #include "audio/sfx.h"
 #include "core/rng.h"
@@ -893,15 +894,24 @@ static u8 count_id(u8 id) {
     return n;
 }
 
+// Runs after procgen promoted the pack alpha. Count the alpha first so a
+// cap culls ordinary bodies; if the alpha itself must go (keep 0), its
+// promotion passes to a survivor.
 static void despawn_extra(u8 id, u8 keep) {
-    u8 i, n = 0;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        if (!(entities[i].flags & EF_ACTIVE) || entities[i].type != ENT_ENEMY)
-            continue;
-        if (entities[i].ai_data[0] != id) continue;
-        n++;
-        if (n > keep) entity_kill(i);
+    u8 i, pass, n = 0, lost_alpha = 0;
+    for (pass = 0; pass < 2; ++pass) {
+        for (i = 0; i < MAX_ENTITIES; ++i) {
+            entity_t *e = &entities[i];
+            if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY
+                || e->ai_data[0] != id
+                || ((e->flags & EF_ALPHA) ? 0 : 1) != pass) continue;
+            if (++n > keep) {
+                if (e->flags & EF_ALPHA) lost_alpha = 1;
+                entity_kill(i);
+            }
+        }
     }
+    if (lost_alpha) enemy_pack_promote_heir();
 }
 
 static u8 stage_status_pick(void) {

@@ -32,6 +32,7 @@
 #include "game/procgen.h"
 #include "game/projectile.h"
 #include "game/puzzle.h"
+#include "game/pack_alpha.h"
 #include "game/riftwild_den.h"
 #include "game/riftwild_setpiece.h"
 #include "game/room.h"
@@ -213,7 +214,7 @@ static void strip_ordinary(void) {
 }
 
 u8 secret_merchant_prepare_host(void) BANKED {
-    u8 kind, mx, my, mx2, my2, i;
+    u8 kind, mx, my, mx2, my2, i, lost_alpha = 0;
     u8 local = run_state_dungeon_local();
     secret_merchant_host_here = 0;
     // The foyer is never the host: skip the one-time host search there so
@@ -258,9 +259,13 @@ u8 secret_merchant_prepare_host(void) BANKED {
                 && entities[i].type == ENT_ENEMY) {
                 u8 ex = (u8)((FIX8_TO_INT(entities[i].x) + 8) >> 3);
                 u8 ey = (u8)((FIX8_TO_INT(entities[i].y) + 8) >> 3);
-                if (ex >= 4 && ex <= 9 && ey >= 4 && ey <= 9) entity_kill(i);
+                if (ex >= 4 && ex <= 9 && ey >= 4 && ey <= 9) {
+                    if (entities[i].flags & EF_ALPHA) lost_alpha = 1;
+                    entity_kill(i);
+                }
             }
         }
+        if (lost_alpha) enemy_pack_promote_heir();
         for (i = 4; i <= 9; ++i) {
             room_tilemap[i][4] = room_tilemap[i][5] = BGT_FLOOR;
             room_tilemap[i][8] = room_tilemap[i][9] = BGT_FLOOR;

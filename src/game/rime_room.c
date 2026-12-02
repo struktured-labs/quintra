@@ -23,6 +23,7 @@
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/crux_room.h"
+#include "game/pack_alpha.h"
 #include "game/rime_room.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -170,7 +171,7 @@ static void rime_restore(void) {
 }
 
 u8 rime_prepare(void) BANKED {
-    u8 i, x, y;
+    u8 i, x, y, lost_alpha = 0;
     rime_live = 0;
     if (run_state.bosses_beaten == CRUX_STAGE) return crux_prepare();
     if (!procgen_current_room_is_large || room_world_width < ROOM_WIDE_W_PX
@@ -197,14 +198,20 @@ u8 rime_prepare(void) BANKED {
         // Basilisks own the same bank-1 OBJ tiles; never mix them in.
         if (e->type == ENT_ENEMY && (id == ENEMY_LEYBEAM
                 || id == ENEMY_SUN_BASILISK || id == ENEMY_NOX_BASILISK)) {
+            if (e->flags & EF_ALPHA) lost_alpha = 1;
             entity_kill(i);
             continue;
         }
         if (e->type != ENT_ENEMY && e->type != ENT_PICKUP) continue;
         ex = (u8)((e->x + 8) >> 3);
         ey = (u8)((e->y + 8) >> 3);
-        if (in_zone(ex, ey)) entity_kill(i);
+        if (in_zone(ex, ey)) {
+            if (e->type == ENT_ENEMY && (e->flags & EF_ALPHA)) lost_alpha = 1;
+            entity_kill(i);
+        }
     }
+    // The footprint sweep can remove procgen's pack alpha.
+    if (lost_alpha) enemy_pack_promote_heir();
     for (y = 0; y < RIME_H; ++y)
         for (x = 0; x < RIME_W; ++x) {
             char c = rime_layout[y][x];
