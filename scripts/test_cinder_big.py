@@ -240,6 +240,10 @@ def main():
     assert states[-1] == (0, "lit"), states
     assert all(d <= FLASH for d, st in states if st == "lit"), states
     pb.memory[F_TTL + i] = 200
+    # The 3x3 stamp pokes VRAM cell by cell with STAT waits, so in a busy
+    # boss frame its last row can land just after the frame boundary the
+    # flash loop stopped on. Burn state is not VRAM; give the paint a frame.
+    pb.tick()
     for x, y in cells:
         assert 68 <= bg(pb, 0, x, y) <= 71, f"lit flame not painted at {(x, y)}"
     left, top = tx * 8, ty * 8
