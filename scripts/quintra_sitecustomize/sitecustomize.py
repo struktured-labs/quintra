@@ -12,6 +12,7 @@ cleared WRAM) and every frame after, so the power-on lore intro and the
 title-idle attract mode never run under a fixed-frame boot script, and boot
 timing matches a build without the intro.
 test_attract_mode.py sets QUINTRA_KEEP_INTRO=1 to opt out.
+stop() never writes <rom>.ram unless the caller passes ram_file=.
 A cart copied into a temp dir without its .noi still resolves symbols
 from rom/working/quintra.noi in the worktree.
 """
@@ -116,6 +117,15 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
                 self.memory[syms["mute"]] = 1
             except Exception:
                 return
+
+        def stop(self, save=True, *args, **kwargs):
+            # A bare stop() saves cartridge RAM as <rom>.ram, and every later
+            # PyBoy boot of that ROM loads it: a stray suspend record put
+            # CONTINUE on the title and broke unrelated tests run after it.
+            # Tests that mean to keep SRAM pass ram_file=, so only those save.
+            if "ram_file" not in kwargs:
+                save = False
+            return super().stop(save, *args, **kwargs)
 
         def tick(self, *args, **kwargs):
             # Split tick(n) so a boot_room-style tick(90) cannot run

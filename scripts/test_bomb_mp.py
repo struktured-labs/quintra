@@ -91,7 +91,7 @@ class TestBombMpCost(unittest.TestCase):
         fire_right(pb)
         self.assertEqual(len(bombs_live(pb)), 1)
         self.assertEqual(pb.memory[P + 4], 10 - BOMB_MP_COST)
-        pb.stop()
+        pb.stop(save=False)
 
     def test_one_mp_cannot_throw(self):
         pb = scene(CLASS_PICSEAN)
@@ -100,7 +100,7 @@ class TestBombMpCost(unittest.TestCase):
         self.assertEqual(len(bombs_live(pb)), 0)
         self.assertEqual(pb.memory[P + 4], 1)
         self.assertEqual(pb.memory[P + 19], 0)
-        pb.stop()
+        pb.stop(save=False)
 
     def test_exactly_two_mp_throws_and_empties(self):
         pb = scene(CLASS_SAURAN)
@@ -108,7 +108,7 @@ class TestBombMpCost(unittest.TestCase):
         fire_right(pb)
         self.assertEqual(len(bombs_live(pb)), 1)
         self.assertEqual(pb.memory[P + 4], 0)
-        pb.stop()
+        pb.stop(save=False)
 
     def test_zero_mp_cannot_throw(self):
         pb = scene(CLASS_SAURAN)
@@ -116,7 +116,7 @@ class TestBombMpCost(unittest.TestCase):
         fire_right(pb)
         self.assertEqual(len(bombs_live(pb)), 0)
         self.assertEqual(pb.memory[P + 4], 0)
-        pb.stop()
+        pb.stop(save=False)
 
     def test_limitless_throws_at_zero_and_one_without_spending(self):
         pb = scene(CLASS_PICSEAN)
@@ -142,7 +142,7 @@ class TestBombMpCost(unittest.TestCase):
         fire_right(pb)
         self.assertEqual(len(bombs_live(pb)), 1)
         self.assertEqual(pb.memory[P + 4], 1)
-        pb.stop()
+        pb.stop(save=False)
 
     def test_picsean_spam_cannot_hold_the_old_cap(self):
         """Cost 2 must empty a fresh Picsean bar well before the old 41s mark
@@ -179,7 +179,7 @@ class TestBombMpCost(unittest.TestCase):
         self.assertLess(first_starve / 60.0, 20.0)
         self.assertLess(bpm, 40.0)
         self.assertGreaterEqual(thrown, 5)
-        pb.stop()
+        pb.stop(save=False)
 
 
 if __name__ == "__main__":
