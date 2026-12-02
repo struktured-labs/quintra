@@ -6,7 +6,7 @@ from pathlib import Path
 from pyboy import PyBoy
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, VILLAGE_ROOM, dungeon_direction,
-    dungeon_size,
+    dungeon_entry_cell, dungeon_maze_neighbor, dungeon_size,
 )
 from make_stage_states import (
     advance_to_village, boot_to_stage, select_rom_topology, symbol_addresses,
@@ -194,15 +194,29 @@ def stage_door_keeps_phrase():
     pb.memory[MUSIC_ROW] = 17
     pb.memory[MUSIC_FORM_STEP] = 5
     pb.memory[MUSIC_PATTERN_ROW] = 8
-    # The opening room is a real scrolling field. Its east threshold is at
-    # the 31x31 perimeter, not the former x=152 viewport seam.
-    put16(pb, PL + 9, pb.memory[WORLD_W] - 16)
-    put16(pb, PL + 11, 60)
+    # The foyer is seeded (#78), so take whichever real door the entry cell
+    # has, preferring east. The opening room is a real scrolling field: its
+    # thresholds are at the 31x31 perimeter, not the old viewport seams.
+    pb.memory[addr("_room_combat_sealed")] = 0
+    pb.memory[addr("_room_puzzle_locked")] = 0
+    seed = sum(pb.memory[RS + 2 + i] << (8 * i) for i in range(4))
+    here = pb.memory[RS + 1] - STAGE_START[0]
+    size = dungeon_size(0)
+    direction, target = next(
+        (d, n) for d in (1, 3, 2, 0)
+        for n in [dungeon_maze_neighbor(here, size, d, seed, 0)]
+        if n is not None)
+    target += STAGE_START[0]
+    put16(pb, PL + 9, {0: 72, 1: pb.memory[WORLD_W] - 16,
+                       2: 72, 3: 0}[direction])
+    put16(pb, PL + 11, {0: 0, 1: 60,
+                        2: pb.memory[WORLD_H] - 16, 3: 60}[direction])
     for _ in range(80):
         pb.tick()
-        if pb.memory[RS + 1] == 1:
+        if pb.memory[RS + 1] == target:
             break
-    assert pb.memory[RS + 1] == 1, "real east door did not enter room 1"
+    assert pb.memory[RS + 1] == target, (
+        f"real door {direction} from room {here} did not enter room {target}")
     assert pb.memory[MUSIC] == 0, "same-stage door changed exploration track"
     # 17 remains safely distinct from a reset row (0..2) across the short
     # streamed transition. This also detects an accidental stop/restart.
@@ -239,18 +253,23 @@ def village_track_handoff():
             # Arrival north is the authored continuation gate. Crossing it
             # must select the upcoming stage's own music from row zero rather
             # than allowing the village phrase to bleed into the dungeon.
+            # The gate lands on the next dungeon's seeded foyer (#78).
+            seed = sum(pb.memory[RS + 2 + i] << (8 * i) for i in range(4))
+            foyer = STAGE_START[after_stage] + dungeon_entry_cell(
+                dungeon_size(after_stage), seed, after_stage)
             put16(pb, PL + 9, 72)
             put16(pb, PL + 11, 0)
             pb.button_press("up")
             try:
                 for _ in range(120):
                     pb.tick()
-                    if pb.memory[RS + 1] == VILLAGE_ROOM[after_stage] + 1:
+                    if pb.memory[RS + 1] == foyer:
                         break
             finally:
                 pb.button_release("up")
-            assert pb.memory[RS + 1] == VILLAGE_ROOM[after_stage] + 1, (
-                f"village {after_stage // 3} north gate did not enter dungeon"
+            assert pb.memory[RS + 1] == foyer, (
+                f"village {after_stage // 3} north gate did not enter the "
+                f"dungeon foyer {foyer}: room {pb.memory[RS + 1]}"
             )
             # The room counter becomes authoritative before the remainder of
             # the same emulated frame finishes its banked score load. Let the
@@ -281,6 +300,18 @@ def live_form_frame_count(stage, boss, tempo):
         # delta before placing the score at its first authored row.
         for _ in range(60):
             tick_alive()
+        # A boss route also rewrote bosses_beaten, so its room entry rebuilds
+        # the caches keyed on it (Law Lock, entry cell). The score stalls
+        # until then and catches up past row 1 in one frame. boss_tick
+        # records max HP in ai_data[6] on the boss's first update: wait.
+        if boss:
+            bodies = [EN + i * 28 for i in range(32)
+                      if pb.memory[EN + i * 28] == 2
+                      and pb.memory[EN + i * 28 + 17] == 1]
+            for _ in range(120):
+                if not bodies or pb.memory[bodies[0] + 23]:
+                    break
+                tick_alive()
         pb.memory[MUSIC_FORM_STEP] = 0
         pb.memory[MUSIC_PATTERN_ROW] = 0
         pb.memory[MUSIC_ROW] = 0
