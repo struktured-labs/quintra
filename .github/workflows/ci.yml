@@ -370,6 +370,18 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_serpent_tail_shield.py
 
+      - name: PyBoy Colossal Serpent body and unwind
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_colossal_serpent.py
+
+      - name: PyBoy boss movement (Wheel, Kiln Press, Spider, recovery beats)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_boss_movement.py
+
+      - name: PyBoy scrolling Colossus arenas
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_scrolling_colossi.py
+
       - name: PyBoy Reaper pose
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_reaper_pose.py
