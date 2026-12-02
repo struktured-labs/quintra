@@ -12,14 +12,35 @@ HEADER = ROOT / "src" / "game" / "version.h"
 README = ROOT / "README.md"
 
 
+# src/render/text.c draws these marks from BG tiles 40.. (TEXT_GLYPH_TILE),
+# in this order; GBDK's compact font alone printed them blank.
+TEXT_MARKS = "+:=/-.?!>"
+TEXT_GLYPH_TILE = 40
+
+
+def class_select_tips(name):
+    """One of class_select.c's per-hero tip tables, in class order. The
+    pages below pin layout and colour; the wording belongs to that file."""
+    text = (ROOT / "src/game/class_select.c").read_text()
+    match = re.search(rf"{name}\[N_CLASSES\] = \{{(.*?)\}};", text, re.S)
+    assert match, f"{name} missing from class_select.c"
+    return re.findall(r'"([^"]*)"', match.group(1))
+
+
+SIGNATURE_TIPS = class_select_tips("signature_tips")
+
+
 def font_tiles(text):
-    """Encode the uppercase/digit subset exposed by GBDK's compact font."""
+    """Encode text as the cartridge's text_write draws it: the compact
+    font's letters and digits, plus text.c's punctuation glyphs."""
     result = []
     for char in text:
         if "A" <= char <= "Z":
             result.append(11 + ord(char) - ord("A"))
         elif "0" <= char <= "9":
             result.append(1 + ord(char) - ord("0"))
+        elif char in TEXT_MARKS:
+            result.append(TEXT_GLYPH_TILE + TEXT_MARKS.index(char))
         else:
             result.append(0)
     return result
@@ -38,13 +59,13 @@ def main():
     for _ in range(240):
         pb.tick()
 
-    # font_min maps digits 0..9 to tiles 1..10, punctuation to blank tile 0,
-    # and lowercase 'v' to its compact-font V glyph at tile 32.
-    expected = [32 if char == "v" else 0 if char == "." else int(char) + 1
+    # font_min maps digits 0..9 to tiles 1..10 and lowercase 'v' to its
+    # compact-font V glyph at tile 32; text.c draws the '.' separators.
+    expected = [32 if char == "v" else font_tiles(char)[0]
                 for char in version]
     records_row = 0x9800 + 16 * 32
     title_row = 0x9800 + 17 * 32
-    prompt = font_tiles("SELECT RECORDS HELP")
+    prompt = font_tiles("SELECT RECORDS+HELP")
     assert list(pb.memory[records_row + 1:records_row + 20]) == prompt, (
         "title SELECT prompt drifted"
     )
@@ -138,7 +159,7 @@ def main():
     class_rows = {
         9: "ROLE  BLADE FIGHTER",
         10: "A STAB SLASH DASH",
-        11: "B 8 SHOTS BRIEF WARD",
+        11: "B " + SIGNATURE_TIPS[0],
         12: "TRAIT FAST MOVEMENT",
         14: "HP14 MP4 AT2 DF1 SP5",
         16: "NORMAL  SEL FOR EASY",
@@ -193,35 +214,35 @@ def main():
         {
             9: "ROLE  BLADE FIGHTER",
             10: "A STAB SLASH DASH",
-            11: "B 8 SHOTS BRIEF WARD",
+            11: "B " + SIGNATURE_TIPS[0],
             12: "TRAIT FAST MOVEMENT",
             14: "HP14 MP4 AT2 DF1 SP5",
         },
         {
             9: "ROLE  ARMORED TANK",
             10: "A HEAVY TAIL STRIKE",
-            11: "B BLOCKS ALL HITS",
+            11: "B " + SIGNATURE_TIPS[1],
             12: "TRAIT HEALTH REGEN",
             14: "HP16 MP3 AT2 DF2 SP4",
         },
         {
             9: "ROLE  RANGED HUNTER",
             10: "A RETURNING FEATHER",
-            11: "B MARK RAVEN DIVES",
+            11: "B " + SIGNATURE_TIPS[2],
             12: "TRAIT SHOW ENEMY HP",
             14: "HP14 MP8 AT2 DF1 SP4",
         },
         {
             9: "ROLE  MAGIC CASTER",
             10: "A PIERCING BUBBLE",
-            11: "B 3 BUBBLES AND WARD",
+            11: "B " + SIGNATURE_TIPS[3],
             12: "TRAIT FAST MP REGEN",
             14: "HP14MP10 AT1 DF1 SP4",
         },
         {
             9: "ROLE  FAST STRIKER",
             10: "A FAST STINGER",
-            11: "B ROTATING STINGERS",
+            11: "B " + SIGNATURE_TIPS[4],
             12: "TRAIT ELEMENT POWER",
             14: "HP13 MP5 AT4 DF1 SP6",
         },
