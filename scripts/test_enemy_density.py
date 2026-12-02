@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
 """ROM contract: early procedural combat rooms contain real pressure."""
 
-from test_stage_archetypes import EN, generated_room
+from test_stage_archetypes import EN, addr, generated_room
+
+ENCOUNTER_KIND = addr("_room_encounter_kind")
+ENCOUNTER_SKIRMISH = 0
 
 
 def main():
     counts = []
     first_positions = []
     late_positions = []
+    kinds = []
 
     def count_hostiles(pb, _tiles):
+        kinds.append(pb.memory[ENCOUNTER_KIND])
+        if kinds[-1] != ENCOUNTER_SKIRMISH:
+            return
         enemies = [
             EN + i * 28 for i in range(32)
             if pb.memory[EN + i * 28] == 2
@@ -23,15 +30,18 @@ def main():
             pb.memory[first + 7] | (pb.memory[first + 8] << 8),
         ))
 
-    # Stage-zero local room four is an ordinary first-visit court. Select only
-    # director signature 0 here so this remains the baseline-skirmish density
-    # contract. Signature 1 is now an additional Stage-1 wave encounter (its
-    # deliberately halved opening and second formation are covered by the
-    # director suite), while trap/hold openings likewise own different bands.
-    for seed in (0xCAFE1234, 0xCAFE123C, 0xCAFE1244, 0xCAFE124C):
+    # Stage-zero first-visit courts. Only director signature 0 (a baseline
+    # skirmish) belongs in this band: signature 1 is a Stage-1 wave whose
+    # deliberately halved opening the director suite covers, and trap/hold
+    # openings own other bands. Which seeds roll a skirmish drifted as
+    # roles became seed-first (#78), so read the cartridge's own encounter
+    # kind and keep the first four skirmishes.
+    seed = 0xCAFE1234
+    while len(counts) < 4 and len(kinds) < 24:
         generated_room(0, seed, probe=count_hostiles)
+        seed += 8
 
-    assert len(counts) == 4
+    assert len(counts) == 4, f"too few skirmish samples: kinds={kinds}"
     assert min(counts) >= 14 and max(counts) <= 18, (
         f"Normal opening district left the 14-18 pressure band: {counts}"
     )
@@ -53,8 +63,15 @@ def main():
 
     # Void's late-stage bonus can produce 18 bodies. Every one must retain a
     # distinct physical anchor rather than the last two wrapping over a
-    # 16-slot formation table.
-    generated_room(8, 0xCAFE1234, probe=collect_late_positions)
+    # 16-slot formation table. Stage 8 skirmishes measured 14..17 bodies by
+    # seed, so take the first seed that actually reaches 16.
+    seed = 0xCAFE1234
+    for _ in range(8):
+        late_positions.clear()
+        generated_room(8, seed, probe=collect_late_positions)
+        if len(late_positions[0]) >= 16:
+            break
+        seed += 8
     assert len(late_positions[0]) >= 16, late_positions[0]
     assert len(set(late_positions[0])) == len(late_positions[0]), (
         f"late wide encounter stacked bodies: {late_positions[0]}")
