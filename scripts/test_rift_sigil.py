@@ -4,8 +4,9 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+import quintra_map_view
 from quintra_topology import (
-    STAGE_BOSS_ROOM, STAGE_START, dungeon_cell_xy, dungeon_direction,
+    STAGE_BOSS_ROOM, STAGE_START, dungeon_direction,
     dungeon_predecessor, dungeon_size, mission_graph,
 )
 
@@ -99,6 +100,30 @@ def main():
         put16(pb, PL + 11, y)
         return target
 
+    def wait_room(room, frames=240):
+        """A refused threshold holds the hero for a while before a retry."""
+        for _ in range(frames):
+            pb.tick()
+            if pb.memory[RS + 1] == room:
+                return
+
+    def gate_holds_then_opens(stage, grant, missing_msg, open_msg):
+        """Refuse the forward door until `grant()` sets the missing bit.
+
+        A refused sanctuary can rebuild and restamp its walls, so re-arm the
+        real door after it settles before judging either side."""
+        sanctuary, boss = STAGE_BOSS_ROOM[stage] - 1, STAGE_BOSS_ROOM[stage]
+        boss_door(stage)
+        pb.tick(90)
+        boss_door(stage)
+        for _ in range(60):
+            pb.tick()
+            assert pb.memory[RS + 1] == sanctuary, missing_msg
+        grant()
+        boss_door(stage)
+        wait_room(boss)
+        assert pb.memory[RS + 1] == boss, open_msg
+
     def boss_door(stage):
         compact_source()
         size = dungeon_size(stage)
@@ -176,19 +201,44 @@ def main():
         if other != ep:
             pb.memory[other] = pb.memory[other + 1] = 0
 
-    # Inspect the objective before collecting it. Move the displayed cursor
-    # away from its cell so YOU does not intentionally cover its GOAL icon.
-    pb.memory[RS + 1] = 0
-    pb.button("select")
-    for _ in range(120):
-        pb.tick()
-    assert pb.memory[SCREEN] == 8
-    pb.memory[0xFF4F] = 0
+    # Inspect the objective before collecting it. Park the displayed hero on
+    # the nearest other cell: YOU must not cover the GOAL icon, and the map
+    # view follows the hero (#328), so a far cell can sit outside it.
     bg = 0x9800
 
     def node_tile(cell):
-        col, row = dungeon_cell_xy(cell)
-        return pb.memory[bg + (2 + row * 3) * 32 + 1 + col * 3]
+        xy = quintra_map_view.node_xy(pb, cell)
+        return BGT_VOID if xy is None else pb.memory[bg + xy[1] * 32 + xy[0]]
+
+    def open_map_near(*cells):
+        """Hold SELECT with the hero beside `cells`; wait for a steady grid."""
+        def gap(a, b):
+            (ac, ar), (bc, br) = (quintra_map_view.col_row(a),
+                                  quintra_map_view.col_row(b))
+            return max(abs(ac - bc), abs(ar - br))
+        hero = min((c for c in range(dungeon_size(0)) if c not in cells),
+                   key=lambda c: (max(gap(c, t) for t in cells), c))
+        pb.memory[RS + 1] = hero
+        pb.button_press("select")
+        for _ in range(180):
+            pb.tick()
+            if pb.memory[SCREEN] == SCREEN_MAP:
+                break
+        pb.button_release("select")
+        assert pb.memory[SCREEN] == SCREEN_MAP, "SELECT did not open the map"
+        last, steady = None, 0
+        for _ in range(330):
+            pb.tick()
+            now = bytes(pb.memory[bg + y * 32 + x]
+                        for y in range(2, 16) for x in range(20))
+            steady = steady + 1 if now == last and any(now) else 0
+            last = now
+            if steady >= 8:
+                break
+        pb.memory[0xFF4F] = 0
+        return hero
+
+    open_map_near(sigil_cell)
 
     assert node_tile(sigil_cell) == BGT_MAP_BIG_GOAL, \
         "unclaimed Sigil lacks its violet 2x2 GOAL node"
@@ -254,23 +304,20 @@ def main():
     # SELECT is a graphical tile map. Move the displayed cursor one room past
     # the recovered fixture so its icon can be asserted in the room that owns
     # it, rather than at the old confusing floating center marker.
-    pb.memory[RS + 1] = 0
-    pb.button("select")
-    for _ in range(120):
-        pb.tick()
-    assert pb.memory[SCREEN] == SCREEN_MAP
-    pb.memory[0xFF4F] = 0
+    graph0 = mission_graph(dungeon_size(0), DEFAULT_SEED, 0)
+    open_map_near(sigil_cell, graph0["warden"])
 
     # The screen-filling Pocket Grid gives every room a readable 2x2 node.
     # Recovery clears the generated completed GOAL and reveals the Warden as the next
     # amber Warden trial. The tutorial has no nonlinear rift at later
     # dungeons' midpoint, and the unseen boss stays anonymous.
-    graph0 = mission_graph(dungeon_size(0), DEFAULT_SEED, 0)
     assert node_tile(sigil_cell) != BGT_MAP_BIG_GOAL, \
         "found Sigil left a stale violet GOAL node"
     assert node_tile(graph0["warden"]) == BGT_MAP_BIG_GOAL, \
         "claimed Sigil did not reveal the Warden GOAL node"
-    assert pb.memory[bg + 4 * 32 + 9] == BGT_VOID, \
+    rift_x, rift_y = quintra_map_view.shifted(pb, 9, 4)
+    assert not (0 <= rift_x < 20 and 0 <= rift_y < 18) \
+        or pb.memory[bg + rift_y * 32 + rift_x] == BGT_VOID, \
         "tutorial Compass incorrectly revealed a nonlinear Rift link"
     assert node_tile(19) == BGT_VOID, \
         "unseen boss cell leaked onto the Compass before the sanctuary"
@@ -309,7 +356,7 @@ def main():
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[0] - 1, \
         "full mission ignored the uncrossed Deep Gate"
     pb.memory[RS + RS_PUZZLES] |= 1 << 6
-    pb.tick(45)
+    wait_room(STAGE_BOSS_ROOM[0])
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[0], \
         "complete opening route did not unlock boss threshold"
 
@@ -362,8 +409,12 @@ def main():
     pb.memory[RS + RS_SIGILS] |= 2
     pb.memory[RS + RS_PUZZLES] = RUN_REQUIRED_PUZZLES
     pb.memory[RS + 28] |= RUN_REQUIRED_PHASE
-    for _ in range(45):
+    # After the refusal the hero is held at the threshold for a while; the
+    # retry crosses at about frame 89 (measured), past the old fixed 45.
+    for _ in range(240):
         pb.tick()
+        if pb.memory[RS + 1] == STAGE_BOSS_ROOM[1]:
+            break
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[1], \
         "stage-two Sigil did not unlock its boss"
 
@@ -376,14 +427,12 @@ def main():
     pb.memory[RS + RS_PUZZLES] = RUN_REQUIRED_PUZZLES & ~(1 << 7)
     pb.memory[RS + 28] = RUN_REQUIRED_PHASE
     pb.memory[SEALED] = 0
-    boss_door(2)
-    pb.tick(8)
-    assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[2] - 1, \
-        "roomier sanctuary ignored missing Waystone"
-    pb.memory[RS + RS_PUZZLES] |= 1 << 7
-    pb.tick(45)
-    assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[2], \
-        "completed Waystone did not unlock the isolated route gate"
+
+    def grant_waystone():
+        pb.memory[RS + RS_PUZZLES] |= 1 << 7
+    gate_holds_then_opens(
+        2, grant_waystone, "roomier sanctuary ignored missing Waystone",
+        "completed Waystone did not unlock the isolated route gate")
 
     # The generated deep Warden is independently required.
     clear_entities()
@@ -394,14 +443,12 @@ def main():
     pb.memory[RS + RS_PUZZLES] = RUN_REQUIRED_PUZZLES
     pb.memory[RS + 28] = 1 << 2
     pb.memory[SEALED] = 0
-    boss_door(5)
-    pb.tick(8)
-    assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[5] - 1, \
-        "fourteen-room sanctuary ignored missing deep Warden"
-    pb.memory[RS + 28] |= 1 << 7
-    pb.tick(45)
-    assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[5], \
-        "deep Warden clear did not unlock fourteen-room boss"
+
+    def grant_deep_warden():
+        pb.memory[RS + 28] |= 1 << 7
+    gate_holds_then_opens(
+        5, grant_deep_warden, "fourteen-room sanctuary ignored missing deep Warden",
+        "deep Warden clear did not unlock fourteen-room boss")
 
     # Stage three caught a historical controller stall in its Sigil room.
     # Exercise the real generated graph edge so every objective survives
@@ -412,6 +459,11 @@ def main():
     pb.memory[RS + 6] = 0xFF
     pb.memory[SEALED] = 0
     stage_three_sigil = role_door(2)
+    # Rewriting the room counter under a live boss arena makes the cartridge
+    # rebuild the source room and re-centre the hero first; settle, then arm
+    # the real door again before crossing.
+    pb.tick(90)
+    role_door(2)
     for _ in range(240):
         pb.tick()
         if pb.memory[SIGIL_STATUS] == 5:
