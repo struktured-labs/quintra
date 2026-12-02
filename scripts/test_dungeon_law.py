@@ -5,7 +5,10 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
-from quintra_topology import dungeon_maze_neighbor, dungeon_size
+from make_stage_states import cross_graph_edge, normalize_compact_source
+from quintra_topology import (
+    dungeon_maze_neighbor, dungeon_predecessor, dungeon_size,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -73,8 +76,42 @@ def clear_hostiles(pb):
             pb.memory[e] = pb.memory[e + 1] = 0
 
 
+def enter_altar_cell(pb):
+    """Walk into cell 0, the first row-opening altar cell (local % 6 == 0).
+
+    Foyers are seeded (#78), so the run rarely opens on an altar. Cross the
+    real generated edge from cell 0's maze predecessor instead.
+    """
+    if pb.memory[RS + RS_ROOM] == 0:
+        return
+    seed = sum(pb.memory[RS + RS_SEED + i] << (8 * i) for i in range(4))
+    size = dungeon_size(0)
+    source, direction = dungeon_predecessor(0, size, seed, 0)
+    for offset in range(39, 46):  # cell 0 must stay an ordinary Law court
+        if pb.memory[RS + offset] == 0:
+            pb.memory[RS + offset] = 0xFF
+    clear_hostiles(pb)
+    pb.memory[SEALED] = pb.memory[LOCKED] = 0
+    pb.memory[RS + RS_ROOM] = source
+    normalize_compact_source(pb, {name: addr(name) for name in (
+        "_procgen_current_room_is_large", "_room_world_width",
+        "_room_world_height", "_room_camera_x", "_room_camera_y")})
+    name = ("up", "right", "down", "left")[direction]
+    cross_graph_edge(pb, PL, TM, name)
+    for _ in range(180):
+        pb.memory[PL + PL_IFRAMES] = 120
+        pb.tick()
+        if pb.memory[RS + RS_ROOM] == 0:
+            break
+    pb.button_release(name)
+    assert pb.memory[RS + RS_ROOM] == 0, "could not enter the altar cell"
+    pb.tick(90)
+    clear_hostiles(pb)
+
+
 def main():
     pb = boot()
+    enter_altar_cell(pb)
     law = pb.memory[RS + RS_LAW]
     assert law & 0x40, "opening dungeon has no initialized global Law"
     assert not law & 0x80, "new dungeon did not begin in readable WAX state"
