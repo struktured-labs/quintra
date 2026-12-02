@@ -7,6 +7,7 @@
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/dungeon_director.h"
+#include "game/enemy_caps.h"
 #include "game/law_lock.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
@@ -68,6 +69,8 @@ static u8 enemy_can_fill_room(u8 id) {
         && id != ENEMY_SUN_BASILISK
         && id != ENEMY_NOX_BASILISK
         && id != ENEMY_FUSE_HURLER
+        && id != ENEMY_ZAG_DART
+        && id != ENEMY_HEX_WALKER
         && id != ENEMY_BUBBLE;
 }
 
@@ -103,6 +106,12 @@ u8 dungeon_director_pick_stage_enemy(u8 stage_raw) BANKED {
     } else {
         id = weighted_stage_enemy(stage, roll);
     }
+    // A capped species past its limit would be culled on room entry, leaving
+    // a hole in the room's population. Hand that slot to a fill species
+    // instead (no extra RNG draw, so procgen order is unchanged).
+    if (enemy_cap_reached(id))
+        id = themed_stage_enemy(stage,
+            (u8)(roll % stage_pool_n[stage]), id);
     room_roster_ordinal++;
     return id;
 }

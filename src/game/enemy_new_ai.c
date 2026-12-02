@@ -1,6 +1,7 @@
 #pragma bank 25
 
 #include "game/rime_room.h"
+#include "game/enemy_caps.h"
 #include <gb/gb.h>
 #include "audio/sfx.h"
 #include "core/rng.h"
@@ -1110,13 +1111,13 @@ void new_monsters_post_spawn(void) BANKED {
     new_monsters_in_room = 0;
     confusion_swirl_live = 0;
 
-    despawn_extra(ENEMY_VEIL_MAGUS, 2);
-    despawn_extra(ENEMY_ZAG_DART, 2);
-    despawn_extra(ENEMY_HEX_WALKER, 3);
-    despawn_extra(ENEMY_VAULT_HAND, 1);
+    despawn_extra(ENEMY_VEIL_MAGUS, ENEMY_CAP_VEIL_MAGUS);
+    despawn_extra(ENEMY_ZAG_DART, ENEMY_CAP_ZAG_DART);
+    despawn_extra(ENEMY_HEX_WALKER, ENEMY_CAP_HEX_WALKER);
+    despawn_extra(ENEMY_VAULT_HAND, ENEMY_CAP_VAULT_HAND);
     basilisk_setup();
-    despawn_extra(ENEMY_BANE_BRUTE, 1);
-    despawn_extra(ENEMY_FUSE_HURLER, 2);
+    despawn_extra(ENEMY_BANE_BRUTE, ENEMY_CAP_BANE_BRUTE);
+    despawn_extra(ENEMY_FUSE_HURLER, ENEMY_CAP_FUSE_HURLER);
 
     if (count_id(ENEMY_VAULT_HAND) && !vault_hand_may_act())
         despawn_extra(ENEMY_VAULT_HAND, 0);
