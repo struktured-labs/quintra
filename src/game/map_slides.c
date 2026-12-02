@@ -108,9 +108,18 @@ void map_marks_begin(void) BANKED {
     set_bkg_data(BGT_MAP_BIG_HERE, 4, buf);
     set_bkg_data(BGT_MAP_HERE, 1, map_hero_mini[c]);
     pal[0] = BGR555(1, 3, 2);
-    pal[1] = obj_pal_cache[1][1];
-    pal[2] = obj_pal_cache[1][2];
-    pal[3] = obj_pal_cache[1][3];
+    // Colours 1..3 come from OBJ palette RAM itself. Rooms load the hero's
+    // palette (class plus gear tier) straight into hardware with
+    // palette_obj_load, so obj_pal_cache, the menus' VBlank copy, still
+    // holds class-select colours here. The LCD is off, so OCPD reads back.
+    {
+        u8 *dst = (u8 *)&pal[1];
+        u8 k;
+        for (k = 0; k < 6; ++k) {
+            OCPS_REG = (u8)(1 * 8 + 2 + k);
+            dst[k] = OCPD_REG;
+        }
+    }
     palette_bg_load(7, pal);
 }
 
