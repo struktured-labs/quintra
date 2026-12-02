@@ -17,6 +17,7 @@ RS_MISSION_READY = 37
 MISSION_READY = 0xA5
 ENTITY_SIZE, MAX_ENTITIES = 28, 32
 BGT_PORTAL = 34
+SCREEN_DIALOG = 10
 ROOM_COMMIT = addr("_room_puzzle_kind")
 ADDRS = symbol_addresses(ROM)
 SEEDS = (0xCAFE1234, 0x51A7E001, 0xF00D739B, 0x11223344)
@@ -59,17 +60,42 @@ def generate(pb, stage, seed):
     put16(pb, PL + 11, 60)
     pb.memory[PL + 15] = 120
     pb.memory[TM + 9 * 20 + 10] = BGT_PORTAL
+    screen = addr("_loop_current_screen")
+    dialogs = 0
     for _ in range(240):
         pb.tick()
         if pb.memory[RS + RS_ROOM] == target:
             break
-    assert pb.memory[RS + RS_ROOM] == target
+        # The reused emulator can raise a Riftwild dialog on the way to the
+        # gate (screen 10). Dismiss it like a player would and keep going.
+        if pb.memory[screen] == SCREEN_DIALOG:
+            dialogs += 1
+            pb.button("a", 4)
+            pb.tick(8)
+    assert pb.memory[RS + RS_ROOM] == target, (
+        f"stage={stage} seed={seed:#x}: gate reached room "
+        f"{pb.memory[RS + RS_ROOM]}, not {target} "
+        f"(screen {pb.memory[screen]}, {dialogs} dialog(s) dismissed)")
     for _ in range(480):
         pb.tick()
         if pb.memory[ROOM_COMMIT] != 0xA5:
             break
     assert pb.memory[ROOM_COMMIT] != 0xA5
-    assert pb.memory[RS + RS_MISSION_READY] == MISSION_READY
+    # The puzzle-role sentinel can clear a few frames before the same room
+    # transaction resolves the mission graph (measured: 4 frames on stage 2,
+    # seed 0x51A7E001, while the loop is still inside the transition). Wait
+    # for the graph and for the room loop to resume before reading roles.
+    frame = addr("_loop_frame_counter")
+    streak, last = 0, None
+    for _ in range(480):
+        now = pb.memory[frame] | (pb.memory[frame + 1] << 8)
+        streak = streak + 1 if last is not None and now != last else 0
+        last = now
+        if pb.memory[RS + RS_MISSION_READY] == MISSION_READY and streak >= 4:
+            break
+        pb.tick()
+    assert pb.memory[RS + RS_MISSION_READY] == MISSION_READY, (
+        f"stage={stage} seed={seed:#x}: mission graph never resolved")
     return {
         "order": pb.memory[RS + 38],
         "trial": pb.memory[RS + 39],
