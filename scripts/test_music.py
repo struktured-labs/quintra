@@ -6,7 +6,7 @@ from pathlib import Path
 from pyboy import PyBoy
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, VILLAGE_ROOM, dungeon_direction,
-    dungeon_size,
+    dungeon_entry_room, dungeon_size,
 )
 from make_stage_states import (
     advance_to_village, boot_to_stage, select_rom_topology, symbol_addresses,
@@ -32,6 +32,7 @@ RS, PL, EN, TM, MUSIC, REQUEST, LARGE, WORLD_W, WORLD_H, CAMERA_X, CAMERA_Y = ma
            "_room_world_height", "_room_camera_x", "_room_camera_y")
 )
 MUSIC_ROW = addr("_music_row")
+FRAME_COUNTER = addr("_loop_frame_counter")
 MUSIC_FORM_STEP = addr("_music_form_step")
 MUSIC_PATTERN_ROW = addr("_music_pattern_row")
 MUSIC_MOTIF = addr("_music_motif")
@@ -183,36 +184,45 @@ def runtime_track(stage, boss, keep_emulator=False):
 
 
 def stage_door_keeps_phrase():
-    """A real same-stage doorway must not restart the sequencer at row zero."""
-    pb = boot_run()
-    for i in range(32):
-        ep = EN + i * 28
-        pb.memory[ep] = pb.memory[ep + 1] = 0
-    # Start well away from the loop boundary. The slide takes enough frames
-    # for the row to advance a little, but a mistaken `music_play_stage()`
-    # would reset it near zero instead of preserving this phrase position.
-    pb.memory[MUSIC_ROW] = 17
-    pb.memory[MUSIC_FORM_STEP] = 5
-    pb.memory[MUSIC_PATTERN_ROW] = 8
-    # The opening room is a real scrolling field. Its east threshold is at
-    # the 31x31 perimeter, not the former x=152 viewport seam.
-    put16(pb, PL + 9, pb.memory[WORLD_W] - 16)
-    put16(pb, PL + 11, 60)
-    for _ in range(80):
-        pb.tick()
-        if pb.memory[RS + 1] == 1:
-            break
-    assert pb.memory[RS + 1] == 1, "real east door did not enter room 1"
-    assert pb.memory[MUSIC] == 0, "same-stage door changed exploration track"
+    """A real same-stage doorway must not restart the sequencer at row zero.
+
+    The run no longer always opens in room 0 with an east door to room 1:
+    the entry cell and maze folds come from the run seed. Cross a real maze
+    edge from the generated predecessor into a seeded stage-1 cell, as the
+    other room-generation contracts do.
+    """
+    from test_stage_archetypes import generated_room
+
+    seed = 0xCAFE1234
+    target = 5
+    seen = {}
+
+    def prepare(pb, _addrs):
+        for i in range(32):
+            ep = EN + i * 28
+            if pb.memory[ep] == 2:
+                pb.memory[ep] = pb.memory[ep + 1] = 0
+        seen["track"] = pb.memory[MUSIC]
+        # Start well away from the loop boundary. A mistaken
+        # music_play_stage() on the seam would reset these near zero.
+        pb.memory[MUSIC_ROW] = 17
+        pb.memory[MUSIC_FORM_STEP] = 5
+        pb.memory[MUSIC_PATTERN_ROW] = 8
+
+    def inspect(pb, _tiles):
+        seen["after"] = (pb.memory[RS + 1], pb.memory[MUSIC],
+                         pb.memory[MUSIC_ROW], pb.memory[MUSIC_FORM_STEP])
+
+    generated_room(0, seed, local_room=target, pre_cross=prepare,
+                   probe=inspect)
+    room, track, row, step = seen["after"]
+    assert room == STAGE_START[0] + target, f"door entered room {room}"
+    assert seen["track"] == 0, f"stage 1 was not on its track: {seen['track']}"
+    assert track == 0, "same-stage door changed exploration track"
     # 17 remains safely distinct from a reset row (0..2) across the short
     # streamed transition. This also detects an accidental stop/restart.
-    assert pb.memory[MUSIC_ROW] >= 17, (
-        f"stage phrase restarted across door: row={pb.memory[MUSIC_ROW]}"
-    )
-    assert pb.memory[MUSIC_FORM_STEP] >= 5, (
-        f"stage form restarted across door: section={pb.memory[MUSIC_FORM_STEP]}"
-    )
-    pb.stop(save=False)
+    assert row >= 17, f"stage phrase restarted across door: row={row}"
+    assert step >= 5, f"stage form restarted across door: section={step}"
 
 
 def village_track_handoff():
@@ -239,18 +249,23 @@ def village_track_handoff():
             # Arrival north is the authored continuation gate. Crossing it
             # must select the upcoming stage's own music from row zero rather
             # than allowing the village phrase to bleed into the dungeon.
+            # The next stage opens in its seed-chosen entry cell, not
+            # always the room after the village.
+            run_seed = int.from_bytes(bytes(pb.memory[RS + 2:RS + 6]), "little")
+            entry = dungeon_entry_room(after_stage, run_seed)
             put16(pb, PL + 9, 72)
             put16(pb, PL + 11, 0)
             pb.button_press("up")
             try:
                 for _ in range(120):
                     pb.tick()
-                    if pb.memory[RS + 1] == VILLAGE_ROOM[after_stage] + 1:
+                    if pb.memory[RS + 1] == entry:
                         break
             finally:
                 pb.button_release("up")
-            assert pb.memory[RS + 1] == VILLAGE_ROOM[after_stage] + 1, (
-                f"village {after_stage // 3} north gate did not enter dungeon"
+            assert pb.memory[RS + 1] == entry, (
+                f"village {after_stage // 3} north gate did not enter dungeon "
+                f"entry room {entry} (now {pb.memory[RS + 1]})"
             )
             # The room counter becomes authoritative before the remainder of
             # the same emulated frame finishes its banked score load. Let the
@@ -281,6 +296,19 @@ def live_form_frame_count(stage, boss, tempo):
         # delta before placing the score at its first authored row.
         for _ in range(60):
             tick_alive()
+        # A heavy arena (the Void boss) can still be finishing setup here;
+        # the sequencer then catches up on the stalled VBlanks in one go and
+        # skips rows. Wait until the main loop has run 30 frames in a row.
+        streak, last = 0, None
+        for _ in range(600):
+            fc = pb.memory[FRAME_COUNTER] | (pb.memory[FRAME_COUNTER + 1] << 8)
+            streak = streak + 1 if last is not None and fc != last else 0
+            last = fc
+            if streak >= 30:
+                break
+            tick_alive()
+        else:
+            raise AssertionError("room loop never ran 30 frames in a row")
         pb.memory[MUSIC_FORM_STEP] = 0
         pb.memory[MUSIC_PATTERN_ROW] = 0
         pb.memory[MUSIC_ROW] = 0
