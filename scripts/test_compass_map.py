@@ -83,6 +83,24 @@ def node_tile(pb: PyBoy, cell: int) -> int:
     return BGT_VOID if xy is None else map_tile(pb, *xy)
 
 
+def node_at(pb: PyBoy, cell: int) -> tuple:
+    """Top-left tile of a drawn node; the cell must be inside the view."""
+    xy = quintra_map_view.node_xy(pb, cell)
+    assert xy is not None, f"cell {cell} is outside the Compass view"
+    return xy
+
+
+def link_tile_xy(pb: PyBoy, a: int, b: int) -> tuple:
+    """Tile between two adjacent drawn nodes, and the path glyph it takes."""
+    (ax, ay), (bx, by) = node_at(pb, a), node_at(pb, b)
+    if ax == bx:
+        return ax, min(ay, by) + 2, BGT_MAP_PATH_V
+    return min(ax, bx) + 2, ay, BGT_MAP_PATH_H
+
+
+_RS = addr("_run_state")
+
+
 def open_compass(pb: PyBoy, screen: int) -> None:
     """Hold SELECT until the cartridge completes the real screen handoff."""
     pb.button_press("select")
@@ -94,6 +112,14 @@ def open_compass(pb: PyBoy, screen: int) -> None:
                 # finished loading its tile atlas, attributes, and full 6x5
                 # grid. Let that transaction finish before sampling VRAM.
                 for _ in range(90):
+                    pb.tick()
+                # A cold late-stage map (all cells explored) can still be
+                # drawing; in dungeons the hero's full-size node lands last.
+                for _ in range(120):
+                    if pb.memory[_RS + 17] or any(
+                            BGT_MAP_BIG_HERE <= t < BGT_MAP_BIG_HERE + 4
+                            for t in pb.memory[0x9800:0x9800 + 18 * 32]):
+                        break
                     pb.tick()
                 return
     finally:
@@ -139,6 +165,8 @@ def main() -> None:
     assert pb.memory[screen] == SCREEN_ROOM, "could not reach a live dungeon room"
     seed = sum(pb.memory[rs + 2 + i] << (i * 8) for i in range(4))
     graph0 = mission_graph(dungeon_size(0), seed, 0)
+    # Since #78 the run starts at a seeded cell, not cell 0.
+    start = pb.memory[rs + 1] - STAGE_START[0]
     ascended_before = bytes(pb.memory[
         0x8000 + SPR_CLASS_ASCENDED_BASE * 16:
         0x8000 + (SPR_CLASS_ASCENDED_BASE + ASCENDED_TILE_COUNT) * 16])
@@ -148,16 +176,21 @@ def main() -> None:
 
     # Unvisited rooms and their doors stay blank. The current room and the
     # one earned GOAL are the only marks until you walk or buy a chart.
-    assert node_tile(pb, 0) == BGT_MAP_BIG_HERE, \
-        "Compass lost its full-size current-room node"
+    assert node_tile(pb, start) == BGT_MAP_BIG_HERE, \
+        f"Compass lost its full-size current-room node (start cell {start})"
     assert node_tile(pb, graph0["trial"]) == BGT_MAP_BIG_GOAL, \
         "Compass did not expose the generated opening Trial"
     assert node_tile(pb, graph0["sigil"]) == BGT_VOID, \
         "Compass exposed a later Sigil before the Trial"
-    assert map_tile(pb, 3, 2) == BGT_VOID, \
-        "Compass drew the unwalked path toward the active objective"
-    assert map_tile(pb, 3, 3) == BGT_VOID, \
-        "Compass route cue leaked below the unwalked path"
+    # Only the current room has been walked, so no path segment (walked or
+    # dim) may be drawn anywhere on the node lattice (rows 2..15; row 16 is
+    # the ask prompt, whose glyphs share tile ids) yet, including toward
+    # the active objective.
+    paths = [(x, y) for y in range(2, 16) for x in range(19)
+             if map_tile(pb, x, y) in (BGT_MAP_PATH_H, BGT_MAP_PATH_V,
+                                       BGT_MAP_PATH_H_DIM,
+                                       BGT_MAP_PATH_V_DIM)]
+    assert not paths, f"Compass drew unwalked paths at {paths}"
     assert node_tile(pb, 19) == BGT_VOID, \
         "Compass revealed the boss before the sanctuary was found"
     assert map_tile(pb, 0, 0) == BGT_VOID, "Compass retained text-page background"
@@ -180,31 +213,38 @@ def main() -> None:
         "Compass marked the merchant before that room was visited"
     assert sum(node_tile(pb, i) not in (BGT_VOID, BGT_MAP_BIG_HERE, BGT_MAP_BIG_GOAL)
                for i in range(20)
-               if i not in (0, graph0["trial"])) == 0, \
+               if i not in (start, graph0["trial"])) == 0, \
         "Compass still ghosts unvisited rooms"
-    assert map_tile(pb, 19, 2) == HUD_DIGIT_0 + 1, \
+    here_x, here_y = quintra_map_view.node_xy(pb, start)
+    start_row = quintra_map_view.col_row(start)[1]
+    assert map_tile(pb, 19, here_y) == HUD_DIGIT_0 + \
+        quintra_map_view.depth_mark(seed, 0, start_row), \
         "Compass hid the depth band of the room you are standing in"
-    assert tuple(map_tile(pb, 19, y) for y in (5, 8, 11)) == (
-        BGT_VOID, BGT_VOID, BGT_VOID), \
+    assert all(map_tile(pb, 19, y) == BGT_VOID
+               for y in (2, 5, 8, 11, 14) if y != here_y), \
         "Compass numbered depth bands you have not entered"
     assert node_tile(pb, 20) == BGT_VOID, \
         "opening Compass leaked an inactive late-stage node"
-    # HERE is a pin, not the former directional arrow, and owns palette 7
-    # rather than borrowing the cyan door/cache language. Pin both its small
-    # legend geometry and the live current-node attribute in cartridge VRAM.
-    expected_pin = bytes((
-        0x3C, 0x3C, 0x7E, 0x7E, 0xC3, 0xFF, 0xC3, 0xFF,
-        0x7E, 0x7E, 0x3C, 0x3C, 0x18, 0x18, 0x18, 0x18,
-    ))
+    # Since #285 the HERE marker is a one-tile hero icon in the class's own
+    # colours (map_hero_mini in map_slides.c), still on dedicated palette 7.
+    # Pin the live tile to the source table's entry for this class, and the
+    # current-node attribute in cartridge VRAM.
+    mini_src = (ROOT / "src/game/map_slides.c").read_text()
+    mini_rows = re.findall(r"\{((?:\s*0x[0-9A-Fa-f]{2},?){16})\s*\}",
+                           mini_src[mini_src.index("map_hero_mini[5][16]"):])
+    assert len(mini_rows) >= 5, "could not read map_hero_mini"
+    hero_class = pb.memory[player]
+    expected_pin = bytes(int(v, 16) for v in
+                         re.findall(r"0x([0-9A-Fa-f]{2})", mini_rows[hero_class]))
     lcdc = pb.memory[0xFF40]
     pb.memory[0xFF40] = lcdc & 0x7F
     pb.memory[0xFF4F] = 0
     tile_base = 0x8000 if lcdc & 0x10 else 0x9000
     assert bytes(pb.memory[tile_base + BGT_MAP_HERE * 16:
                            tile_base + (BGT_MAP_HERE + 1) * 16]) == expected_pin, \
-        "Compass current marker reverted from the unambiguous map pin"
+        f"Compass current marker is not class {hero_class}'s hero icon"
     pb.memory[0xFF4F] = 1
-    assert pb.memory[0x9800 + GY[0] * 32 + GX[0]] == 7, \
+    assert pb.memory[0x9800 + here_y * 32 + here_x] == 7, \
         "Compass current node lost its dedicated player palette"
     assert pb.memory[0x9800 + 17 * 32] == 7, \
         "Compass YOU key does not match the current-node palette"
@@ -254,20 +294,21 @@ def main() -> None:
     step = graph0["sigil"]
     while parents[step] != 1:
         step = parents[step]
-    if GX[step] == GX[1]:
-        link_x, link_y, link_tile = GX[1], min(GY[1], GY[step]) + 2, BGT_MAP_PATH_V
-    else:
-        link_x, link_y, link_tile = min(GX[1], GX[step]) + 2, GY[1], BGT_MAP_PATH_H
+    link_x, link_y, link_tile = link_tile_xy(pb, 1, step)
     assert map_tile(pb, link_x, link_y) == BGT_VOID, (
         f"Compass highlighted an unwalked Sigil route via {step}: "
         f"{map_tile(pb, link_x, link_y)}")
     # Explored rooms keep a filled interior. Unvisited rooms are blank, the
     # same color as the empty margin, not a dashed ghost of the maze.
     junction_image = pb.screen.image
+    # Cell 0 is visited (the poked mask); cell 10 is not. Both sit in the
+    # view that follows the hero at cell 1 (#328).
+    visited_x, visited_y = node_at(pb, 0)
+    unknown_x, unknown_y = node_at(pb, 10)
     visited_fill_rgb = junction_image.getpixel((
-        GX[0] * 8 + 2, GY[0] * 8 + 1))[:3]
+        visited_x * 8 + 2, visited_y * 8 + 1))[:3]
     unknown_fill_rgb = junction_image.getpixel((
-        GX[10] * 8 + 2, GY[10] * 8 + 1))[:3]
+        unknown_x * 8 + 2, unknown_y * 8 + 1))[:3]
     margin_rgb = junction_image.getpixel((0, 2 * 8))[:3]
     assert visited_fill_rgb != unknown_fill_rgb, (
         f"explored room lost its filled interior: "
@@ -289,23 +330,30 @@ def main() -> None:
     open_compass(pb, screen)
     assert node_tile(pb, 18) == BGT_MAP_BIG_HERE, \
         (f"sanctuary current marker is misplaced: room={pb.memory[rs + 1]} "
-         f"bosses={pb.memory[rs + 11]} tile={map_tile(pb, GX[18], GY[18])} "
+         f"bosses={pb.memory[rs + 11]} tile={node_tile(pb, 18)} "
          f"here={[(x, y) for y in range(17) for x in range(20) if map_tile(pb, x, y) == BGT_MAP_BIG_HERE]}")
     assert node_tile(pb, 19) == BGT_MAP_BIG_BOSS, \
         "Compass did not hint the boss node from the sanctuary"
-    assert map_tile(pb, 15, 11) == BGT_VOID, \
+    assert map_tile(pb, *link_tile_xy(pb, 18, 19)[:2]) == BGT_VOID, \
         "Compass connected the sanctuary to a boss room you have not entered"
     assert node_tile(pb, graph0["sigil"]) == BGT_MAP_BIG_GOAL, \
         "Compass did not place the Rift Sigil in its owning room"
-    assert node_tile(pb, 0) == BGT_MAP_BIG_ROOM, \
-        "visited room lost its square glyph"
+    # Every cell is visited here. The view follows the hero (#328), so test
+    # the first plain room the window actually shows rather than cell 0.
+    roles = {v for k, v in graph0.items() if isinstance(v, int) and k != "order"}
+    plain = next(c for c in range(18)
+                 if c not in roles
+                 and quintra_map_view.node_xy(pb, c) is not None)
+    assert node_tile(pb, plain) == BGT_MAP_BIG_ROOM, \
+        f"visited room {plain} lost its square glyph"
     vertical_links = []
     for source in range(dungeon_size(0)):
         target = dungeon_maze_neighbor(
             source, dungeon_size(0), 2, seed, 0)
-        if target is not None and source < 19 and target < 19:
-            vertical_links.append((
-                GX[source], min(GY[source], GY[target]) + 2))
+        if (target is not None and source < 19 and target < 19
+                and quintra_map_view.node_xy(pb, source) is not None
+                and quintra_map_view.node_xy(pb, target) is not None):
+            vertical_links.append(link_tile_xy(pb, source, target)[:2])
     assert len(vertical_links) >= 3, vertical_links
     assert all(map_tile(pb, x, y) == BGT_MAP_PATH_V
                for x, y in vertical_links), \
@@ -318,13 +366,14 @@ def main() -> None:
     # same palette. Each glyph's center is a color-3 pixel.
     image = pb.screen.image
     # Sample authored interior strokes rather than the common outline.
-    here_rgb = image.getpixel((GX[18] * 8 + 6, GY[18] * 8 + 6))[:3]
-    boss_rgb = image.getpixel((GX[19] * 8 + 3, GY[19] * 8 + 5))[:3]
+    here_x, here_y = node_at(pb, 18)
+    boss_x, boss_y = node_at(pb, 19)
+    sigil_x, sigil_y = node_at(pb, graph0["sigil"])
+    here_rgb = image.getpixel((here_x * 8 + 6, here_y * 8 + 6))[:3]
+    boss_rgb = image.getpixel((boss_x * 8 + 3, boss_y * 8 + 5))[:3]
     # The objective is a large centered exclamation mark. Sample its stem,
     # not the empty left interior retained inside the common node outline.
-    sigil_rgb = image.getpixel((
-        GX[graph0["sigil"]] * 8 + 6,
-        GY[graph0["sigil"]] * 8 + 5))[:3]
+    sigil_rgb = image.getpixel((sigil_x * 8 + 6, sigil_y * 8 + 5))[:3]
     assert len({here_rgb, boss_rgb, sigil_rgb}) == 3, (
         f"Compass semantic colors collapsed: here={here_rgb} "
         f"boss={boss_rgb} sigil={sigil_rgb}")
@@ -349,8 +398,11 @@ def main() -> None:
     RIFT_KEY = [BGT_MAP_RIFT, BGT_MAP_LABEL_R, BGT_MAP_LABEL_I,
                 BGT_MAP_LABEL_F, BGT_MAP_LABEL_T]
 
+    # Positions are on the old fixed grid; the view that follows the hero
+    # (#328) shifts them, so ask the cartridge's applied shift.
     def rift_marks():
-        return {name: map_tile(pb, x, y) == BGT_MAP_RIFT for name, (x, y)
+        return {name: map_tile(pb, *quintra_map_view.shifted(pb, x, y))
+                == BGT_MAP_RIFT for name, (x, y)
                 in (("room2", (8, 3)), ("gap", (9, 4)), ("room8", (10, 5)))}
 
     def rift_key():
@@ -390,7 +442,9 @@ def main() -> None:
     assert rift_key() == RIFT_KEY
     # The diamond is intentionally hollow at its exact centre; sample one of
     # its authored lit pixels rather than mistaking that hole for palette loss.
-    for x, y in ((8, 3), (9, 4), (10, 5), (6, 16)):
+    rift_tiles = [quintra_map_view.shifted(pb, x, y)
+                  for x, y in ((8, 3), (9, 4), (10, 5))] + [(6, 16)]
+    for x, y in rift_tiles:
         rift_rgb = pb.screen.image.getpixel((x * 8 + 2, y * 8 + 3))[:3]
         assert rift_rgb == sigil_rgb, (
             f"rift mark at {(x, y)} lost its violet semantic color: "
@@ -460,9 +514,16 @@ def main() -> None:
         "thirty-room Compass lost the final boss hint"
     assert map_tile(pb, 7, 0) == HUD_DIGIT_0 + 9, \
         "final Compass heading did not identify stage nine"
-    assert all(node_tile(pb, i) != BGT_VOID
-               for i in range(30)), \
-        "thirty-room Compass failed to render explored extra-byte cells"
+    # The view is a window that follows the hero (#328), so test the cells
+    # it shows. From the sanctuary it must include the fourth explored byte
+    # (cells 24..29), which is the point of this fixture.
+    shown = [i for i in range(30)
+             if quintra_map_view.node_xy(pb, i) is not None]
+    assert any(i >= 24 for i in shown) and len(shown) >= 8, \
+        f"thirty-room Compass view lost the extra-byte cells: {shown}"
+    blank = [i for i in shown if node_tile(pb, i) == BGT_VOID]
+    assert not blank, \
+        f"thirty-room Compass failed to render explored cells {blank}"
     pb.screen.image.save(ROOT / "tmp" / "compass-thirty-room.png")
 
     # Riftwild's legend shares VRAM slots 90..92 with in-play district
