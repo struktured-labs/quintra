@@ -4,7 +4,10 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
-from quintra_topology import STAGE_BOSS_ROOM
+from make_stage_states import cross_graph_edge, normalize_compact_source
+from quintra_topology import (
+    STAGE_BOSS_ROOM, STAGE_START, dungeon_predecessor, dungeon_size,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -114,6 +117,10 @@ def main():
     assert "sprite_for_enemy" not in SPAWN_SOURCE
     assert "palette_for_enemy" not in SPAWN_SOURCE
     room_source = (ROOT / "src/game/room.c").read_text()
+    # The per-room specialist OBJ loaders live in room_music.c's
+    # room_load_dynamic_fx_identity, which every room.c entry path calls.
+    assert "room_load_dynamic_fx_identity();" in room_source
+    room_source += (ROOT / "src/game/room_music.c").read_text()
     assert "tiles_load_dread_bell_sprite" in room_source
     assert "tiles_load_dusk_midge_sprite" in room_source
     assert "tiles_load_sunwheel_sprite" in room_source
@@ -174,22 +181,35 @@ def main():
     # mutate run_state halfway through a running room to fabricate a stage
     # transition: that can bypass the banked handoff being tested.  Instead
     # pin the authored routing and generated tile declaration directly.
-    assert "if (room_stage() == 1) tiles_load_vine_coil_sprite();" in room_source
+    # room_load_dynamic_fx_identity routes per-stage art through a
+    # switch on the destination stage; Vine Coil is Verdant's (stage 1) only.
+    assert "case 1: tiles_load_vine_coil_sprite(); break;" in room_source
+    assert room_source.count("tiles_load_vine_coil_sprite();") == 1
     assert "sprite_enemy_vine_coil" in SPRITE_SOURCE
 
     # The opening shop remains two cells before its boss, after the Waystone,
-    # both Wardens, and the expanded maze route.
+    # both Wardens, and the expanded maze route. Its predecessor is a seeded
+    # maze neighbour, not counter - 1, so cross that real graph edge.
+    run_state = addr("_run_state")
     shop_room = STAGE_BOSS_ROOM[0] - 2
-    pb.memory[addr("_run_state") + 1] = shop_room - 1
-    pb.memory[addr("_run_state") + 17] = 1
-    pb.memory[addr("_run_state") + 18] = 8
-    put16(pb, addr("_player") + 9, 72)
-    put16(pb, addr("_player") + 11, 60)
-    pb.memory[addr("_room_tilemap") + 9 * 20 + 10] = 34
-    for _ in range(30):
+    seed = int.from_bytes(bytes(pb.memory[run_state + 2:run_state + 6]), "little")
+    size = dungeon_size(0)
+    source, direction = dungeon_predecessor(shop_room - STAGE_START[0],
+                                            size, seed, 0)
+    clear_entities(pb, addr("_entities"))
+    pb.memory[run_state + 1] = STAGE_START[0] + source
+    pb.memory[addr("_room_puzzle_locked")] = 0
+    pb.memory[addr("_room_combat_sealed")] = 0
+    normalize_compact_source(pb, {name: addr(name) for name in (
+        "_procgen_current_room_is_large", "_room_world_width",
+        "_room_world_height", "_room_camera_x", "_room_camera_y")})
+    direction_name = ("up", "right", "down", "left")[direction]
+    cross_graph_edge(pb, addr("_player"), addr("_room_tilemap"), direction_name)
+    for _ in range(120):
         pb.tick()
-        if pb.memory[addr("_run_state") + 1] == shop_room:
+        if pb.memory[run_state + 1] == shop_room:
             break
+    pb.button_release(direction_name)
     assert pb.memory[addr("_run_state") + 1] == shop_room, (
         "could not enter merchant room: "
         f"room={pb.memory[addr('_run_state') + 1]} "
@@ -773,6 +793,15 @@ def main():
         pb.tick()
         if pb.memory[bell + 18]:
             break
+    # A dense room's game frame can span a VBlank: the bell's cadence is
+    # already re-armed while the second half of its eight-bolt ring is still
+    # being spawned. Let that game frame finish before sampling the peal.
+    loop_frames = addr("_loop_frame_counter")
+    fired_on = pb.memory[loop_frames]
+    for _ in range(8):
+        if pb.memory[loop_frames] != fired_on:
+            break
+        pb.tick()
     peal = []
     for i in range(1, 32):
         ep = entities + i * 28
@@ -819,8 +848,9 @@ def main():
 
     # Prism Skitter activates the previously-unused typed AI_SPINNER path.
     # Its job is positional rather than another dense volley: at its authored
-    # 40px ring it takes a tangential step, then rotates a sparse opposite
-    # pair. This proves both movement and projectile identity through the
+    # 40px ring it takes a tangential step, then (since #3's patterned
+    # enemies) plants and turns a one-bolt spiral, one 8-way step every eight
+    # updates. This proves both movement and projectile identity through the
     # real banked enemy dispatch, not merely generated content metadata.
     clear_entities(pb, entities)
     for i in range(20 * 17):
@@ -837,8 +867,9 @@ def main():
     pb.memory[skitter + 14] = 14
     pb.memory[skitter + 16] = 2       # orbit step on the next update
     pb.memory[skitter + 17] = 22
-    pb.memory[skitter + 18] = 0       # rotating pair immediately
-    pb.memory[skitter + 19] = 0       # first pair is N/S
+    pb.memory[skitter + 18] = 0       # start the spin immediately
+    pb.memory[skitter + 19] = 0       # first bolt points north
+    pb.memory[skitter + 20] = 0       # counter-clockwise turn
     pb.memory[skitter + 25] = 0x66
     pb.memory[skitter + 26] = 2
     pb.memory[addr("_g_hitstop")] = 0
@@ -846,15 +877,23 @@ def main():
     assert pb.memory[skitter + 7] < 72, (
         f"Prism Skitter did not take a tangential orbit step: "
         f"{pb.memory[skitter + 3]},{pb.memory[skitter + 7]}")
-    skitter_pair = []
-    for i in range(1, 32):
-        ep = entities + i * 28
-        if pb.memory[ep] == 1 and pb.memory[ep + 1] & 1:
-            vx, vy = pb.memory[ep + 10], pb.memory[ep + 11]
-            skitter_pair.append((vx - 256 if vx >= 128 else vx,
-                                 vy - 256 if vy >= 128 else vy))
-    assert set(skitter_pair) == {(0, -2), (0, 2)}, (
-        f"Prism Skitter opposite pair drifted: {skitter_pair}")
+    # On Normal outside boss rooms each bolt is a BOSS_SHOT_WAVE pellet whose
+    # 32-step angle lives in ai_data[0]; collect each new bolt once.
+    seen = {}
+    for _ in range(80):
+        pb.memory[player + 15] = 60
+        pb.tick()
+        for i in range(1, 32):
+            ep = entities + i * 28
+            if (pb.memory[ep] == 1 and pb.memory[ep + 1] & 1
+                    and pb.memory[ep + 1] & 0x80 and i not in seen):
+                seen[i] = pb.memory[ep + 17] & 31
+    spiral = list(seen.values())
+    assert len(spiral) >= 6, f"Prism Skitter spiral ran dry: {spiral}"
+    assert spiral[0] == 0, f"Prism Skitter spiral did not open north: {spiral}"
+    steps = {(b - a) & 31 for a, b in zip(spiral, spiral[1:])}
+    assert steps == {28}, (
+        f"Prism Skitter spiral stopped turning one counter-clockwise step: {spiral}")
     pb.stop(save=False)
     print("[enemy-id] PASS specialist art + "
           "guard/ram/reaper/spore/mirror/leech/lantern/bell/warden/skitter "
