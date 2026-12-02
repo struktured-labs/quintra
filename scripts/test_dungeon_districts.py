@@ -13,9 +13,6 @@ from test_stage_archetypes import (
 
 
 ROOT = Path(__file__).resolve().parent.parent
-VERTICAL_STATE = (
-    ROOT / "tmp/stage-states/quintra-stage-01-entry-wolfkin-easy.pyboy"
-)
 NOI = ROM.with_suffix(".noi").read_text()
 ROOM_W, ROOM_H = 20, 17
 WIDE_W, WIDE_H = 31, 31
@@ -24,6 +21,7 @@ BOTTOM_H = WIDE_H - ROOM_H
 BGT_FLOOR, BGT_DOOR = 1, 3
 BGT_FLOOR2, BGT_FLOOR3 = 19, 20
 BGT_PILLAR, BGT_RUBBLE, BGT_SPIKES = 21, 23, 31
+PUZZLE_CHAMBER = 6  # PUZZLE_RIME_ROOM in src/game/puzzle.h
 PASSABLE = {BGT_FLOOR, BGT_DOOR, BGT_FLOOR2, BGT_FLOOR3,
             BGT_RUBBLE, BGT_SPIKES, 33, 34}
 
@@ -95,7 +93,15 @@ def reachable_bodies(field, start=(9, 8)):
             )
         )
 
-    assert body_ok(*start)
+    if not body_ok(*start):
+        # A generated pillar can sit on the default probe point (Bloodmoon
+        # local 1 has one at (9, 9)). Flood from the nearest open body cell:
+        # a pocket still shows up as disconnected cells, from either side.
+        candidates = [(x, y) for y in range(WIDE_H - 1)
+                      for x in range(WIDE_W - 1) if body_ok(x, y)]
+        assert candidates, "field has no open body cell"
+        start = min(candidates, key=lambda p: abs(p[0] - start[0])
+                    + abs(p[1] - start[1]))
     seen = {start}
     pending = [start]
     while pending:
@@ -288,8 +294,17 @@ def main():
     # Compose every stage-specific terrain archetype with every depth row it
     # actually owns. This catches pockets created only by the overlap of two
     # individually safe procedural layers before a full campaign can find one.
+    skipped_chambers = []
+
     def matrix_probe(stage, local):
         def probe(pb, _tiles):
+            # Authored chambers (PUZZLE_RIME_ROOM: the Rime chamber #150 and
+            # the Crucible #325 through the same hooks) gate their own interiors with phase pillars, crystal and
+            # locks; test_crux_room / test_rime_room own that. This matrix
+            # pins archetype x depth-row composition only.
+            if pb.memory[addr("_room_puzzle_kind")] == PUZZLE_CHAMBER:
+                skipped_chambers.append((stage, local))
+                return
             disconnected = disconnected_bodies(field_from_memory(pb))
             assert not disconnected, (
                 f"stage {stage + 1} local {local} disconnected body cells: "
@@ -307,6 +322,8 @@ def main():
                 probe=matrix_probe(stage, local),
             )
 
+    assert len(skipped_chambers) <= 1, (
+        f"matrix skipped too many puzzle chambers: {skipped_chambers}")
     assert len(set(fields)) == 5, "five depth bands collapsed to one field"
     for left in range(5):
         for right in range(left + 1, 5):
@@ -320,12 +337,10 @@ def main():
     # Exercise an actual vertical maze seam. Row changes are the only physical
     # north/south dungeon edges, so the destination generator must leave the
     # dedicated A4→D5 boundary bell resident on CH1.
-    pb = PyBoy(str(ROM), window="null", cgb=True)
+    # Since #78 the stage-1 entry checkpoint opens at the seeded entry cell,
+    # so walk into local 1 through a real generated edge instead.
+    pb = generated_room(0, 2064128163, local_room=1, keep_running=True)
     try:
-        with VERTICAL_STATE.open("rb") as handle:
-            pb.load_state(handle)
-        for _ in range(12):
-            pb.tick()
         # Every generated fold guarantees the objective branch 1→10. It is
         # both a real maze edge and the first named Gate→Lower boundary.
         source, target = 1, 10

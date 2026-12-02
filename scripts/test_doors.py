@@ -157,6 +157,7 @@ def locked_north_holds():
     pb.memory[TM + 9] = pb.memory[TM + 10] = 3
     pb.memory[SEALED] = 1
     pb.memory[RS + 6] = 0  # north is a gated forward exit, not the return door
+    start = pb.memory[RS + 1]  # seeded entry cell since #78
     put16(pb, PL + 9, 72)
     put16(pb, PL + 11, 0)
     pb.button_press("up")
@@ -165,7 +166,7 @@ def locked_north_holds():
     y = pb.memory[PL + 11] | (pb.memory[PL + 12] << 8)
     room = pb.memory[RS + 1]
     pb.stop(save=False)
-    return room == 0 and y == 0
+    return room == start and y == 0
 
 def open_room_with_hostile_allows_exit():
     """A non-seal combat room remains fleeable even with a live hostile."""
@@ -185,12 +186,16 @@ def open_room_with_hostile_allows_exit():
     pb.memory[TM + 8 * 20 + 19] = pb.memory[TM + 9 * 20 + 19] = 3
     pb.memory[RS + 6] = 0xFF
     pb.memory[SEALED] = 0
+    # Since #78 the run starts at a seeded cell; its east door leads to the
+    # maze neighbour, not to room 1.
+    seed = sum(pb.memory[RS + 2 + i] << (8 * i) for i in range(4))
+    east = dungeon_maze_neighbor(pb.memory[RS + 1], dungeon_size(0), 1, seed, 0)
     put16(pb, PL + 9, pb.memory[WORLD_W] - 16)
     put16(pb, PL + 11, 60)
     for _ in range(8): pb.tick()
     room = pb.memory[RS + 1]
     pb.stop(save=False)
-    return room == 1
+    return east is not None and room == east
 
 def blocked_crate_north_face_holds():
     """Walking upward cannot hide the hero's head under a stationary crate."""
