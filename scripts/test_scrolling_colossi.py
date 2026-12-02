@@ -15,10 +15,20 @@ MAX_CAMERA_X = WORLD_WIDTH - 160
 
 
 def settle_camera(pb, x):
+    # Wait for the pan to finish rather than a fixed 80 frames. Measured on
+    # the Mire arena, the root cast's redraws slow the 64px pan to ~0.8px a
+    # frame, and the camera read 6 at frame 80 before it reached 0.
     put16(pb, PL + 9, x)
-    for _ in range(80):
+    still = 0
+    last = None
+    for _ in range(240):
         pb.tick()
-    return pb.memory[CAMERA_X], pb.memory[0xFF43]
+        now = (pb.memory[CAMERA_X], pb.memory[0xFF43])
+        still = still + 1 if now == last else 0
+        last = now
+        if still >= 16:
+            break
+    return last
 
 
 def main():
