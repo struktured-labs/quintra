@@ -19,6 +19,7 @@ MUSIC_FORM = addr("_music_form_step")
 MUSIC_PATTERN = addr("_music_pattern_row")
 MUSIC_MOTIF = addr("_music_motif")
 ROOM_REWARD = addr("_room_major_reward_pending")
+FRAME_COUNTER = addr("_loop_frame_counter")
 
 
 def hostiles(pb):
@@ -27,8 +28,28 @@ def hostiles(pb):
             and pb.memory[EN + slot * ENTITY_SIZE + 1] & 1]
 
 
+def settle(pb, run=4, limit=240):
+    """Wait until the main loop is ticking room frames again.
+
+    Entering the Riftwild slides the screen in place inside the transition
+    call; for about 20 frames the loop does not poll input, so a chord
+    pressed then is never seen. Wait for `run` consecutive loop frames."""
+    def fc():
+        return pb.memory[FRAME_COUNTER] | (pb.memory[FRAME_COUNTER + 1] << 8)
+    streak, last = 0, fc()
+    for _ in range(limit):
+        pb.tick()
+        now = fc()
+        streak = streak + 1 if now != last else 0
+        last = now
+        if streak >= run:
+            return
+    raise AssertionError(f"room loop did not resume within {limit} frames")
+
+
 def shift(pb):
     """Press the chord together and let the 56-frame shear transaction end."""
+    settle(pb)
     pb.button_press("select")
     pb.button_press("b")
     pb.tick()
