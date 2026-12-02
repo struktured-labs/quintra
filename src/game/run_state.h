@@ -103,7 +103,7 @@ typedef struct {
     u8  world_return_screen; // cave/vault staircase return anchor
     u8  dungeon_seen;        // bit 0..7: rooms revealed in current dungeon
     u16 world_seen;          // bit 0..15: legacy low Riftwild exploration
-    u16 rift_sigils;         // bit 0..8: stage sigil claimed this run
+    u16 rift_sigils;         // bit 0..8: stage sigils; bit 15 Reaper fell
     // Route knowledge purchased or earned in a town applies when the hero
     // next enters a dungeon, not to the town's own compass.
     u8  next_dungeon_reveal; // bit 0..7: cells to reveal on next entry
@@ -223,6 +223,13 @@ void run_state_despawn_cooled_enemies(void) BANKED;
 #define RUN_STAGE_SIGIL_BIT(stage) ((u16)(1u << ((stage) % BOSSES_TO_WIN)))
 #define RUN_TRIAL_BIT       ((u8)(1u << 0))
 #define RUN_REAPER_CLEARED_BIT ((u8)(1u << 2))
+// Run-long twin of RUN_REAPER_CLEARED_BIT (#327). dungeon_puzzles is wiped at
+// every dungeon door, so a Reaper hunt won in stages 1..8 was forgotten before
+// the Void Lord results page asked for it. Hexa spec 0.2 says "this run has
+// cleared the Stage Reaper". Stage sigils use rift_sigils bits 0..8 only, and
+// that word lives for the whole run, so bit 15 carries this without moving
+// any suspend offset. Older suspends load with it clear.
+#define RUN_REAPER_FELL_SIGIL ((u16)0x8000u)
 // Bit 7 is RUN_WAYSTONE_BIT. Hexa uses the free bit 4.
 #define RUN_HEXA_SANCTUM_BIT ((u8)(1u << 4))
 #define RUN_REAPER_HUNT_BIT    ((u8)(1u << 7))

@@ -8,7 +8,6 @@
 
 #include "audio/music.h"
 #include "core/types.h"
-#include "game/companion.h"
 #include "game/player.h"
 #include "game/run_state.h"
 #include "game/sram.h"
@@ -22,13 +21,6 @@ static u8 pulse;
 u8 victory_ending_beat;
 static u8 spark_pose;
 static u16 ending_frames;
-
-static u8 dragmar_ready(void) {
-    return (run_state.bosses_beaten == BOSSES_TO_WIN
-        && (run_state.dungeon_puzzles & RUN_REAPER_CLEARED_BIT)
-        && !(run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
-        && companion_discovered()) ? 1 : 0;
-}
 
 static const u16 victory_palette[4] = {
     BGR555( 0,  4,  2),    // 0: deep emerald
@@ -71,8 +63,9 @@ static void render_ending(void) {
         text_write(":"); text_digit((u8)((run_state.run_timer % 60) / 10));
         text_digit((u8)(run_state.run_timer % 10));
         if (new_best & 2) text_write(" FAST!");
+        victory_dragmar_hint();
         gotoxy(0, 15);
-        text_write(dragmar_ready() ? "START=END A=DRAGMAR" : "START=END A=DESCEND");
+        text_write(victory_dragmar_ready() ? "START=END A=DRAGMAR" : "START=END A=DESCEND");
         gotoxy(2, 16); text_write("                  ");
     }
 }
@@ -157,7 +150,7 @@ screen_id_t victory_tick(u8 keys, u8 pressed) {
     // A qualified Void Lord clear offers Hexa Dragmar from this same page.
     if ((pressed & J_A) && victory_ending_beat == 3) {
         run_state.victory = 0;
-        if (dragmar_ready()) {
+        if (victory_dragmar_ready()) {
             run_state.pending_unseal = 0;
             run_state.dungeon_puzzles |= RUN_HEXA_SANCTUM_BIT;
             return SCREEN_ROOM;
