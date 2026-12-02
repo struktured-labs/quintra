@@ -247,6 +247,18 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_will_wave.py
 
+      - name: PyBoy title, version and class-select copy
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_title_version.py
+
+      - name: PyBoy menu palettes and run clock
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_run_clock.py
+
+      - name: PyBoy return surprises and their arrival cards
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_return_echo.py
+
       - name: PyBoy Wolfkin Longblade (slash, stab, beam, formation shots)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_longsword.py

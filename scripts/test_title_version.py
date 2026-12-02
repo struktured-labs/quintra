@@ -10,10 +10,27 @@ ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom" / "working" / "quintra.gbc"
 HEADER = ROOT / "src" / "game" / "version.h"
 README = ROOT / "README.md"
+CLASS_SELECT = (ROOT / "src" / "game" / "class_select.c").read_text()
+
+
+def _text_marks():
+    """Punctuation text_glyph draws itself (#294): mark -> BG tile."""
+    source = (ROOT / "src" / "render" / "text.c").read_text()
+    marks = re.search(r"marks\[TEXT_GLYPHS\] = \{([^}]*)\}", source)
+    base = re.search(r"#define HUD_OFFER_HEAL\s+(\d+)",
+                     (ROOT / "src" / "render" / "tiles.h").read_text())
+    assert marks and base, "text.c / tiles.h glyph table moved"
+    chars = re.findall(r"'(.)'", marks.group(1))
+    return {char: int(base.group(1)) + i for i, char in enumerate(chars)}
+
+
+TEXT_MARKS = _text_marks()
 
 
 def font_tiles(text):
-    """Encode the uppercase/digit subset exposed by GBDK's compact font."""
+    """Encode text as the cartridge draws it: GBDK's compact font for
+    uppercase and digits, text_glyph tiles for its punctuation marks, and
+    the blank tile for anything else."""
     result = []
     for char in text:
         if "A" <= char <= "Z":
@@ -21,7 +38,7 @@ def font_tiles(text):
         elif "0" <= char <= "9":
             result.append(1 + ord(char) - ord("0"))
         else:
-            result.append(0)
+            result.append(TEXT_MARKS.get(char, 0))
     return result
 
 
@@ -38,13 +55,13 @@ def main():
     for _ in range(240):
         pb.tick()
 
-    # font_min maps digits 0..9 to tiles 1..10, punctuation to blank tile 0,
+    # font_min maps digits 0..9 to tiles 1..10, text_glyph draws ".",
     # and lowercase 'v' to its compact-font V glyph at tile 32.
-    expected = [32 if char == "v" else 0 if char == "." else int(char) + 1
+    expected = [32 if char == "v" else TEXT_MARKS[char] if char == "." else int(char) + 1
                 for char in version]
     records_row = 0x9800 + 16 * 32
     title_row = 0x9800 + 17 * 32
-    prompt = font_tiles("SELECT RECORDS HELP")
+    prompt = font_tiles("SELECT RECORDS+HELP")
     assert list(pb.memory[records_row + 1:records_row + 20]) == prompt, (
         "title SELECT prompt drifted"
     )
@@ -138,7 +155,7 @@ def main():
     class_rows = {
         9: "ROLE  BLADE FIGHTER",
         10: "A STAB SLASH DASH",
-        11: "B 8 SHOTS BRIEF WARD",
+        11: "B HOMING FIRE + WARD",
         12: "TRAIT FAST MOVEMENT",
         14: "HP14 MP4 AT2 DF1 SP5",
         16: "NORMAL  SEL FOR EASY",
@@ -189,43 +206,27 @@ def main():
     # Every hero page must fit the 20-column LCD, including the two
     # former overflows (Picsean trait, Vespine trait) and Corvin's B line
     # which can no longer rely on a missing '+' glyph.
+    # The four tip lines come from class_select.c's own tables, so a copy
+    # change cannot strand this test; what it pins is that every line
+    # renders exactly and fits. The stat lines stay pinned here.
+    tips = {name: re.findall(r'"([^"]*)"', re.search(
+        rf"{name}\[N_CLASSES\] = \{{([^}}]*)\}}", CLASS_SELECT).group(1))
+        for name in ("role_tips", "primary_tips", "signature_tips",
+                     "trait_tips")}
+    stat_rows = ['HP14 MP4 AT2 DF1 SP5', 'HP16 MP3 AT2 DF2 SP4', 'HP14 MP8 AT2 DF1 SP4', 'HP14MP10 AT1 DF1 SP4', 'HP13 MP5 AT4 DF1 SP6']
     hero_pages = [
         {
-            9: "ROLE  BLADE FIGHTER",
-            10: "A STAB SLASH DASH",
-            11: "B 8 SHOTS BRIEF WARD",
-            12: "TRAIT FAST MOVEMENT",
-            14: "HP14 MP4 AT2 DF1 SP5",
-        },
-        {
-            9: "ROLE  ARMORED TANK",
-            10: "A HEAVY TAIL STRIKE",
-            11: "B BLOCKS ALL HITS",
-            12: "TRAIT HEALTH REGEN",
-            14: "HP16 MP3 AT2 DF2 SP4",
-        },
-        {
-            9: "ROLE  RANGED HUNTER",
-            10: "A RETURNING FEATHER",
-            11: "B MARK RAVEN DIVES",
-            12: "TRAIT SHOW ENEMY HP",
-            14: "HP14 MP8 AT2 DF1 SP4",
-        },
-        {
-            9: "ROLE  MAGIC CASTER",
-            10: "A PIERCING BUBBLE",
-            11: "B 3 BUBBLES AND WARD",
-            12: "TRAIT FAST MP REGEN",
-            14: "HP14MP10 AT1 DF1 SP4",
-        },
-        {
-            9: "ROLE  FAST STRIKER",
-            10: "A FAST STINGER",
-            11: "B ROTATING STINGERS",
-            12: "TRAIT ELEMENT POWER",
-            14: "HP13 MP5 AT4 DF1 SP6",
-        },
+            9: "ROLE  " + tips["role_tips"][hero],
+            10: "A " + tips["primary_tips"][hero],
+            11: "B " + tips["signature_tips"][hero],
+            12: "TRAIT " + tips["trait_tips"][hero],
+            14: stat_rows[hero],
+        }
+        for hero in range(5)
     ]
+    for page in hero_pages:
+        for label in page.values():
+            assert len(label) <= 20, f"class-select line overflows: {label}"
     for hero, page in enumerate(hero_pages):
         if hero:
             pb.button("down")

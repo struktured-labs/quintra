@@ -12,6 +12,8 @@ ENTITIES = addr("_entities")
 LABEL_TICKS = addr("_room_district_label_ticks")
 BG_X = addr("_room_bg_origin_x")
 BG_Y = addr("_room_bg_origin_y")
+LABEL_PHASE = addr("_room_label_phase")
+PENDING_DIRECTIVE = addr("_room_pending_directive")
 RS_PUZZLES = 27
 RS_RETURN_FLAGS = 52
 RS_VISITED = 53
@@ -53,6 +55,19 @@ def variant_contract(wanted):
         )
         assert pb.memory[LABEL_TICKS] > 0, \
             "return surprise did not publish a visible arrival card"
+        # In a large room the district card (GATE, LOWER...) plays first,
+        # with the return card queued as its directive (room_render.c
+        # present_labels). Let the district card hand over before reading.
+        waited = 0
+        while (pb.memory[LABEL_PHASE] == 1 and pb.memory[PENDING_DIRECTIVE]
+               and waited < 120):
+            pb.tick()
+            waited += 1
+        if waited:
+            # The card's tiles land in VRAM a frame after the hand-over.
+            pb.tick(2)
+        assert pb.memory[LABEL_TICKS] > 0, \
+            "return surprise card never followed the district card"
         px = (pb.memory[BG_X] + 8) & 31
         py = (pb.memory[BG_Y] + 1) & 31
         width = 5 if wanted == 3 else 4
