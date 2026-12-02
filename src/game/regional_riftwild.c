@@ -128,14 +128,13 @@ void run_state_begin_world(void) BANKED {
     run_state.mission_ready = 0;
 }
 
-void run_state_begin_dungeon(void) BANKED {
-    run_state.world_mode = 0;
-    run_state.world_return_screen = TOWN_ARRIVAL;
-    // Town chart knowledge intentionally survives the doorway. The prior
-    // chartwright wrote directly to dungeon_seen here, so its visible
-    // blessing was silently erased during the transition.
-    // A full queued route is a Chart (village or Wild); the Chartwright's
-    // free two-room scout is not. The Compass names an active Chart (#283).
+// Spend the queued route knowledge on the dungeon being entered now.
+// Town chart knowledge intentionally survives the doorway. The prior
+// chartwright wrote directly to dungeon_seen here, so its visible
+// blessing was silently erased during the transition.
+// A full queued route is a Chart (village or Wild); the Chartwright's
+// free two-room scout is not. The Compass names an active Chart (#283).
+static void apply_queued_reveal(void) {
     run_state.chart_flags = ((run_state.next_dungeon_reveal
             & run_state.next_dungeon_reveal_hi
             & run_state.next_dungeon_reveal_xhi) == 0xFF
@@ -149,6 +148,20 @@ void run_state_begin_dungeon(void) BANKED {
     run_state.next_dungeon_reveal_hi = 0;
     run_state.next_dungeon_reveal_xhi = 0;
     run_state.next_dungeon_reveal_xxhi = 0;
+}
+
+void run_state_begin_dungeon(void) BANKED {
+    run_state.world_mode = 0;
+    run_state.world_return_screen = TOWN_ARRIVAL;
+    // The queued reveal is not spent here: a village door also passes
+    // through this reset, and the village is not the dungeon the Chart was
+    // bought for. run_state_enter_from_world spends it at the real
+    // dungeon entrance (#333).
+    run_state.chart_flags = 0;
+    run_state.dungeon_seen = 0;
+    run_state.dungeon_seen_hi = 0;
+    run_state.dungeon_seen_xhi = 0;
+    run_state.dungeon_seen_xxhi = 0;
     run_state.dungeon_puzzles = 0;
     run_state.bomb_walls_open = 0;
     run_state.shop_bought = 0;
@@ -169,9 +182,11 @@ void run_state_enter_from_world(void) BANKED {
     u8 next = (u8)(run_state.room_counter + 1);
     run_state_begin_dungeon();
     if (run_state_room_is_town(next)) {
+        // A Chart queued before the village waits for the north gate.
         run_state.room_counter = next;
         return;
     }
+    apply_queued_reveal();
     run_state.room_counter = (u8)(run_state_stage_start(run_state.bosses_beaten)
         + run_state_dungeon_entry_cell());
     run_state_reveal_dungeon_cell(run_state_dungeon_entry_cell());
