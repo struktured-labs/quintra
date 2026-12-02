@@ -8,6 +8,7 @@
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
+#include "game/late_miniboss.h"
 #include "game/picsean_vortex.h"
 #include "game/will_maxfx.h"
 #include "game/cinder_big.h"
@@ -664,4 +665,5 @@ void room_draw_overlays(void) BANKED {
     if (serpent_tail_active) serpent_draw();
     if (cinder_pack_active) cinder_draw();
     if (picsean_vortex_ticks) picsean_vortex_draw();
+    if (late_mb_live) late_miniboss_draw();
 }
