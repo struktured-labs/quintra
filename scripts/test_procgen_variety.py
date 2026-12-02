@@ -7,15 +7,17 @@ entity spawning, preventing a future C-side change from leaving procgen varied
 only in floor speckles.
 """
 from collections import defaultdict
+from pathlib import Path
 
 from pyboy import PyBoy
 from quintra_topology import (
-    STAGE_START, dungeon_predecessor, dungeon_size, mission_graph,
+    STAGE_START, dungeon_cache_cell, dungeon_predecessor, dungeon_size,
+    mission_graph,
 )
 from make_stage_states import cross_graph_edge, normalize_compact_source
 
 from test_stage_archetypes import (
-    EN, PL, ROM, ROOM_H, ROOM_W, RS, TM, addr, put16,
+    EN, PL, ROM, ROOM_H, ROOM_W, RS, TM, addr, is_ordinary_cell, put16,
     wait_for_generated_room,
 )
 
@@ -47,7 +49,28 @@ ROOM_ROSTER_MIXED = 0
 ROOM_ROSTER_BROOD = 1
 ROOM_ROSTER_PAIR = 2
 ROOM_ROSTER_COMMAND = 3
-ROOM_FILL_SPECIALISTS = {19, 20, 21, 27, 30, 32}
+
+
+def room_fill_specialists():
+    """Species enemy_can_fill_room keeps out of repeated roster slots.
+
+    Parsed from the director and the content ids so this mirror cannot drift:
+    a hand-kept copy here once held 6 of 17 and missed Hex Walker / Zag Dart
+    broods.
+    """
+    import re
+    root = Path(__file__).resolve().parent.parent
+    ids = dict(re.findall(r"ENEMY_(\w+): *EnemyId = EnemyId::new\((\d+)\)",
+                          (root / "content/src/ids.rs").read_text()))
+    src = (root / "src/game/dungeon_director.c").read_text()
+    body = src[src.index("static u8 enemy_can_fill_room"):]
+    body = body[:body.index("}")]
+    names = re.findall(r"id != ENEMY_(\w+)", body)
+    assert names, "enemy_can_fill_room exclusions not found"
+    return {int(ids[name]) for name in names}
+
+
+ROOM_FILL_SPECIALISTS = room_fill_specialists()
 
 
 def boot():
@@ -71,12 +94,22 @@ def sample_stage_entry(pb, stage, seed):
     # Sigil, Warden, Waystone, switch/gate, shop, or sanctuary roles. Mission
     # placement is seed-first now, so a fixed local room can legitimately be
     # a three-body Warden beat rather than a baseline density sample.
-    roles = set(mission_graph(dungeon_size(stage), seed, stage)["sequence"])
-    candidates = [
-        cell for cell in (4, 6, 10, 12, 13, 14, 16)
-        if cell < dungeon_size(stage) - 3
-        and cell not in roles and cell != 15
-    ]
+    # Seeded foyers (#78) are gentler no-alpha introductions, and the Veil
+    # host and Rime corner carve their own rooms: is_ordinary_cell excludes
+    # them along with the mission roles.
+    # The optional reliquary is not ordinary either: treasure_cache_prepare
+    # tops it up to four fixed Crawler/Orc guards, which reads as a dissolved
+    # brood.
+    cache = dungeon_cache_cell(dungeon_size(stage), seed, stage)
+    # Waypoint courts (locals 5/11/17/23) keep a gentler no-alpha patrol.
+    def ordinary(cell):
+        return (cell < dungeon_size(stage) - 3 and cell != 15
+                and cell not in (5, 11, 17, 23)
+                and cell != cache and is_ordinary_cell(stage, seed, cell))
+    candidates = [cell for cell in (4, 6, 10, 12, 13, 14, 16) if ordinary(cell)]
+    if not candidates:
+        candidates = [cell for cell in range(1, dungeon_size(stage))
+                      if ordinary(cell)]
     # Spread the twelve seed probes over several ordinary districts instead
     # of always taking the numerically first legal cell. That measures the
     # generated dungeon's collision vocabulary, not twelve recolorings of
@@ -165,30 +198,34 @@ def main():
     roster_grammars = defaultdict(list)
     grammars_by_stage = defaultdict(set)
     elite_total = 0
-    pb = boot()
-    try:
-        for stage in range(9):
-            for seed in SEEDS:
+    # One fresh emulator per sample. Chaining 108 synthetic doorway entries
+    # through one run carried state between them: stage 9 / 0xd52543e6 read
+    # a 4-body wave with no alpha when chained, but a fresh boot of the same
+    # sample builds its real room (an elite pack with one leader).
+    for stage in range(9):
+        for seed in SEEDS:
+            pb = boot()
+            try:
                 (geometry, roster, elites, kind, grammar,
                  primary, secondary) = sample_stage_entry(pb, stage, seed)
-                geometries[stage].add(geometry)
-                roster_kinds[stage].update(roster)
-                roster_signatures[stage].add(roster)
-                body_counts.append(len(roster))
-                body_counts_by_stage[stage].append(len(roster))
-                body_counts_by_kind[kind].append(len(roster))
-                kinds_by_stage[stage].append(kind)
-                kinds_seen.add(kind)
-                grammars_by_stage[stage].add(grammar)
-                roster_grammars[grammar].append(
-                    (stage, roster, primary, secondary))
-                elite_total += elites
-                if len(roster) >= 3:
-                    assert elites == 1, (
-                        f"stage {stage + 1} seed={seed:#x} grammar={grammar} "
-                        f"directive={kind} roster={roster} has {elites} alphas")
-    finally:
-        pb.stop(save=False)
+            finally:
+                pb.stop(save=False)
+            geometries[stage].add(geometry)
+            roster_kinds[stage].update(roster)
+            roster_signatures[stage].add(roster)
+            body_counts.append(len(roster))
+            body_counts_by_stage[stage].append(len(roster))
+            body_counts_by_kind[kind].append(len(roster))
+            kinds_by_stage[stage].append(kind)
+            kinds_seen.add(kind)
+            grammars_by_stage[stage].add(grammar)
+            roster_grammars[grammar].append(
+                (stage, roster, primary, secondary))
+            elite_total += elites
+            if len(roster) >= 3:
+                assert elites == 1, (
+                    f"stage {stage + 1} seed={seed:#x} grammar={grammar} "
+                    f"directive={kind} roster={roster} has {elites} alphas")
 
     for stage in range(9):
         assert len(geometries[stage]) >= 8, (

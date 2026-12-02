@@ -52,7 +52,9 @@ static u8 weighted_stage_enemy(u8 stage, u8 roll) {
 // Shard Crab's bait-and-counter contract becomes a tedious melee wall when
 // every minion owns it. They may still lead one Command pack or appear at
 // their authored weight in Mixed rooms; only the repeated primary/paired
-// species slots exclude them.
+// species slots exclude them. Every specialist that new_monsters_post_spawn
+// caps per room belongs here too: a brood of a capped species is mostly
+// over its cap.
 static u8 enemy_can_fill_room(u8 id) {
     return id != ENEMY_BRAMBLE_SPRITE
         && id != ENEMY_SHARD_CRAB
@@ -62,8 +64,10 @@ static u8 enemy_can_fill_room(u8 id) {
         && id != ENEMY_RIFT_WARDEN
         && id != ENEMY_RIFT_CANTOR
         && id != ENEMY_VEIL_MAGUS
+        && id != ENEMY_HEX_WALKER
         && id != ENEMY_VAULT_HAND
         && id != ENEMY_BANE_BRUTE
+        && id != ENEMY_ZAG_DART
         && id != ENEMY_LEYBEAM
         && id != ENEMY_SUN_BASILISK
         && id != ENEMY_NOX_BASILISK
