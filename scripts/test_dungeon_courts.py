@@ -4,7 +4,9 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
-from quintra_topology import dungeon_direction, dungeon_maze_neighbor, dungeon_size
+from quintra_topology import (
+    dungeon_direction, dungeon_entry_room, dungeon_maze_neighbor, dungeon_size,
+)
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -62,11 +64,11 @@ def settle(pb, frames=100):
         pb.tick()
 
 
-def opening_expedition(seed):
-    """Depth-first walk covering every large pre-service cell."""
+def opening_expedition(seed, start):
+    """Depth-first walk from the entry cell over every large pre-service cell."""
     size = dungeon_size(0)
     large_cells = size - 3
-    seen = {0}
+    seen = {start}
     walk = []
 
     def visit(source):
@@ -79,7 +81,7 @@ def opening_expedition(seed):
             visit(target)
             walk.append((target, source))
 
-    visit(0)
+    visit(start)
     assert seen == set(range(large_cells)), (
         f"large district graph disconnected: {sorted(set(range(large_cells)) - seen)}")
     return walk, large_cells
@@ -97,7 +99,11 @@ def main():
         # The very first playable screen establishes the dungeon's physical
         # scale instead of hiding every scrolling field behind several compact
         # thresholds.
-        assert pb.memory[RS + 1] == 0
+        # Since #78 the run starts at the seeded entry cell, not cell 0.
+        seed = sum(pb.memory[RS + 2 + i] << (i * 8) for i in range(4))
+        start = dungeon_entry_room(0, seed)
+        assert pb.memory[RS + 1] == start, (
+            f"run did not start at entry cell {start}: {pb.memory[RS + 1]}")
         assert pb.memory[LARGE] == 1
         assert (pb.memory[WORLD_W], pb.memory[WORLD_H]) == (248, 248)
 
@@ -107,8 +113,7 @@ def main():
         # roles, rather than another sparse selection of nominally large
         # rooms. The final shop, sanctuary, and Colossus remain deliberately
         # compact after this run.
-        seed = sum(pb.memory[RS + 2 + i] << (i * 8) for i in range(4))
-        route, large_cells = opening_expedition(seed)
+        route, large_cells = opening_expedition(seed, start)
         for source, target in route:
             direction = dungeon_direction(source, target)
             clear_hostiles(pb)

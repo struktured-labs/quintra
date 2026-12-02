@@ -243,6 +243,26 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_map_padding.py
 
+      - name: PyBoy dungeon Law altar and WAX/WANE across an edge
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_dungeon_law.py
+
+      - name: PyBoy doors, seals and crate boundaries
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_doors.py
+
+      - name: PyBoy dungeon districts and the archetype matrix
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_dungeon_districts.py
+
+      - name: PyBoy enemy identity art and behaviour
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_enemy_identity.py
+
+      - name: PyBoy Rift Sigil and route gates
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_rift_sigil.py
+
       - name: PyBoy Wolfkin Will wave
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_will_wave.py

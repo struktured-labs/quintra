@@ -4,7 +4,8 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
-from quintra_topology import STAGE_BOSS_ROOM
+from quintra_topology import STAGE_BOSS_ROOM, STAGE_START
+from test_stage_archetypes import generated_room
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -108,16 +109,39 @@ def wait_for_obj_tile(pb, slot, expected, frames=32):
     return actual
 
 
+BOSS_SHOT_WAVE = 1  # src/game/boss_projectile.h
+
+
+def finish_update(pb, frames=2):
+    """Tick until the main loop has completed a full update after a poke.
+
+    A wide room's loop can take longer than one emulated frame, so a single
+    pb.tick() may sample a volley halfway through its spawn loop (the Dread
+    Bell's eight-way peal read as four)."""
+    counter = addr("_loop_frame_counter")
+    def now():
+        return pb.memory[counter] | (pb.memory[counter + 1] << 8)
+    start = now()
+    for _ in range(30):
+        pb.tick()
+        if ((now() - start) & 0xFFFF) >= frames:
+            return
+    raise AssertionError("main loop did not advance")
+
+
 def main():
     assert "e->sprite_tile = def->sprite_set;" in SPAWN_SOURCE
     assert "e->palette     = def->palette;" in SPAWN_SOURCE
     assert "sprite_for_enemy" not in SPAWN_SOURCE
     assert "palette_for_enemy" not in SPAWN_SOURCE
     room_source = (ROOT / "src/game/room.c").read_text()
-    assert "tiles_load_dread_bell_sprite" in room_source
-    assert "tiles_load_dusk_midge_sprite" in room_source
-    assert "tiles_load_sunwheel_sprite" in room_source
-    assert "tiles_load_void_halo_sprite" in room_source
+    # The per-room OBJ loaders live in room_load_dynamic_fx_identity
+    # (room_music.c) since room.c was split for bank space.
+    loader_source = (ROOT / "src/game/room_music.c").read_text()
+    assert "tiles_load_dread_bell_sprite" in loader_source
+    assert "tiles_load_dusk_midge_sprite" in loader_source
+    assert "tiles_load_sunwheel_sprite" in loader_source
+    assert "tiles_load_void_halo_sprite" in loader_source
     assert "!RUN_ROOM_IS_TOWN(run_state.room_counter)" in room_source
     assert "room_state_has_shop_wares" in room_source
     # Generated content is the sole runtime identity source. Pin every roster
@@ -174,22 +198,18 @@ def main():
     # mutate run_state halfway through a running room to fabricate a stage
     # transition: that can bypass the banked handoff being tested.  Instead
     # pin the authored routing and generated tile declaration directly.
-    assert "if (room_stage() == 1) tiles_load_vine_coil_sprite();" in room_source
+    assert re.search(r"case 1:\s*tiles_load_vine_coil_sprite\(\);",
+                     loader_source), "Vine Coil no longer routed to stage 2"
     assert "sprite_enemy_vine_coil" in SPRITE_SOURCE
 
     # The opening shop remains two cells before its boss, after the Waystone,
     # both Wardens, and the expanded maze route.
+    # The Riftwild gate now opens at the seeded entry cell (#78), so cross a
+    # real generated maze edge from a combat cell into the merchant instead.
     shop_room = STAGE_BOSS_ROOM[0] - 2
-    pb.memory[addr("_run_state") + 1] = shop_room - 1
-    pb.memory[addr("_run_state") + 17] = 1
-    pb.memory[addr("_run_state") + 18] = 8
-    put16(pb, addr("_player") + 9, 72)
-    put16(pb, addr("_player") + 11, 60)
-    pb.memory[addr("_room_tilemap") + 9 * 20 + 10] = 34
-    for _ in range(30):
-        pb.tick()
-        if pb.memory[addr("_run_state") + 1] == shop_room:
-            break
+    pb.stop(save=False)
+    pb = generated_room(0, 0xCAFE1234, local_room=shop_room - STAGE_START[0],
+                        keep_running=True)
     assert pb.memory[addr("_run_state") + 1] == shop_room, (
         "could not enter merchant room: "
         f"room={pb.memory[addr('_run_state') + 1]} "
@@ -769,10 +789,7 @@ def main():
     pb.memory[bell + 18] = 0          # peal immediately
     pb.memory[bell + 25] = 0x66
     pb.memory[addr("_g_hitstop")] = 0
-    for _ in range(4):
-        pb.tick()
-        if pb.memory[bell + 18]:
-            break
+    finish_update(pb)
     peal = []
     for i in range(1, 32):
         ep = entities + i * 28
@@ -806,7 +823,7 @@ def main():
     pb.memory[warden + 18] = 0       # fan immediately
     pb.memory[warden + 25] = 0x66
     pb.memory[addr("_g_hitstop")] = 0
-    pb.tick()
+    finish_update(pb)
     fan = []
     for i in range(1, 32):
         ep = entities + i * 28
@@ -819,8 +836,8 @@ def main():
 
     # Prism Skitter activates the previously-unused typed AI_SPINNER path.
     # Its job is positional rather than another dense volley: at its authored
-    # 40px ring it takes a tangential step, then rotates a sparse opposite
-    # pair. This proves both movement and projectile identity through the
+    # 40px ring it takes a tangential step, then sweeps a rotating single
+    # shot. This proves both movement and projectile identity through the
     # real banked enemy dispatch, not merely generated content metadata.
     clear_entities(pb, entities)
     for i in range(20 * 17):
@@ -842,19 +859,31 @@ def main():
     pb.memory[skitter + 25] = 0x66
     pb.memory[skitter + 26] = 2
     pb.memory[addr("_g_hitstop")] = 0
-    pb.tick()
+    finish_update(pb)
     assert pb.memory[skitter + 7] < 72, (
         f"Prism Skitter did not take a tangential orbit step: "
         f"{pb.memory[skitter + 3]},{pb.memory[skitter + 7]}")
-    skitter_pair = []
-    for i in range(1, 32):
-        ep = entities + i * 28
-        if pb.memory[ep] == 1 and pb.memory[ep + 1] & 1:
-            vx, vy = pb.memory[ep + 10], pb.memory[ep + 11]
-            skitter_pair.append((vx - 256 if vx >= 128 else vx,
-                                 vy - 256 if vy >= 128 else vy))
-    assert set(skitter_pair) == {(0, -2), (0, 2)}, (
-        f"Prism Skitter opposite pair drifted: {skitter_pair}")
+    # Since #3 the Skitter's volley is a rotating sweep: firing opens a
+    # 64-update window that emits one Wave shot every eight updates
+    # (enemy_spinner.c -> enemy_pattern_emit), turning one dir8 step per
+    # beat. On Normal each shot is a BOSS_SHOT_WAVE whose 32-step angle is
+    # dir8 << 2, so the first beat points N (0) and the second has turned
+    # one step either way (4 or 28; a blocked orbit step flips the spin).
+    seen = {}
+    for _ in range(60):
+        for i in range(1, 32):
+            ep = entities + i * 28
+            if (pb.memory[ep] == 1 and pb.memory[ep + 1] & 1
+                    and i not in seen):
+                seen[i] = (pb.memory[ep + 17], pb.memory[ep + 18])
+        if len(seen) >= 2:
+            break
+        pb.tick()
+    sweep = [seen[i] for i in sorted(seen)]
+    assert len(sweep) >= 2 and all(p == BOSS_SHOT_WAVE for _, p in sweep), (
+        f"Prism Skitter sweep is not Wave shots: (angle, pattern) {sweep}")
+    assert sweep[0][0] == 0 and sweep[1][0] in (4, 28), (
+        f"Prism Skitter sweep drifted: (angle, pattern) {sweep}")
     pb.stop(save=False)
     print("[enemy-id] PASS specialist art + "
           "guard/ram/reaper/spore/mirror/leech/lantern/bell/warden/skitter "

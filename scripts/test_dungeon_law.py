@@ -5,7 +5,10 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
-from quintra_topology import dungeon_maze_neighbor, dungeon_size
+from quintra_topology import (
+    STAGE_START, dungeon_maze_neighbor, dungeon_size, mission_graph,
+)
+from test_stage_archetypes import generated_room
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -44,12 +47,18 @@ def press(pb, button, held=4, released=5):
 
 
 def boot():
-    pb = PyBoy(str(ROM), window="null", cgb=True)
-    pb.tick(240)
-    press(pb, "start")
-    pb.tick(30)
-    press(pb, "a")
-    pb.tick(90)
+    """Stand in a stage-1 room that carries the global Law altar.
+
+    The ambient altar sits at (3, 8) in the first cell of each Compass row
+    (local % 6 == 0, dungeon_law.c), and since #78 the run no longer starts
+    in cell 0. Cross a real generated edge into the first such cell that is
+    not a mission role (roles author puzzles, which suspend the Law)."""
+    seed = 0xCAFE1234
+    size = dungeon_size(0)
+    graph = mission_graph(size, seed, 0)
+    roles = {v for k, v in graph.items() if isinstance(v, int) and k != "order"}
+    local = next(c for c in range(0, size - 3, 6) if c not in roles)
+    pb = generated_room(0, seed, local_room=local, keep_running=True)
     assert pb.memory[SCREEN] == 5
     return pb
 
@@ -105,9 +114,11 @@ def main():
     seed = sum(pb.memory[RS + RS_SEED + i] << (8 * i) for i in range(4))
     stage = pb.memory[RS + RS_STAGE]
     size = dungeon_size(stage)
+    # Since #78 the run starts at a seeded cell; leave from where we stand.
+    here = pb.memory[RS + RS_ROOM] - STAGE_START[stage]
     target = direction = None
     for d in range(4):
-        neighbor = dungeon_maze_neighbor(0, size, d, seed, stage)
+        neighbor = dungeon_maze_neighbor(here, size, d, seed, stage)
         if neighbor is not None:
             direction, target = d, neighbor
             break
@@ -132,9 +143,11 @@ def main():
     for _ in range(180):
         pb.memory[PL + PL_IFRAMES] = 120
         pb.tick()
-        if pb.memory[RS + RS_ROOM] == target:
+        if pb.memory[RS + RS_ROOM] == STAGE_START[stage] + target:
             break
-    assert pb.memory[RS + RS_ROOM] == target, "could not cross generated edge"
+    assert pb.memory[RS + RS_ROOM] == STAGE_START[stage] + target, (
+        f"could not cross generated edge {here}->{target} "
+        f"(room={pb.memory[RS + RS_ROOM]})")
     pb.tick(40)
     assert pb.memory[RS + RS_LAW] == law, "Law reset at a room boundary"
     assert row(pb) == expected_band(material, 25), (
