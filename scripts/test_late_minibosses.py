@@ -376,6 +376,40 @@ def kill_for_reward(pb, e, expect_real_damage):
     return kinds
 
 
+def check_cold_continue(stage):
+    """Power-cycle inside a live Reaver room, then CONTINUE from the title:
+    the room-entry suspend save must bring back the Reaver, not a Sentinel,
+    with full HP and its art in VRAM."""
+    import io
+    from pyboy import PyBoy
+    from test_stage_archetypes import ROM
+    first = boot(stage)
+    check_spawn(first, HP)
+    room = first.memory[RS + 1]
+    first.tick(60)
+    first.memory[0x0000] = 0x0A          # enable cart RAM, bank 0
+    first.memory[0x4000] = 0
+    magic = bytes(first.memory[0xA000:0xA002])
+    saved_room = first.memory[0xA005 + 1]
+    first.memory[0x0000] = 0
+    assert magic == b"QS", f"no suspend save in the Reaver room ({magic!r})"
+    assert saved_room == room, f"suspend holds room {saved_room}, hero in {room}"
+    battery = io.BytesIO()
+    first.stop(save=True, ram_file=battery)
+    battery.seek(0)
+    second = PyBoy(str(ROM), window="null", cgb=True, ram_file=battery)
+    second.tick(240)
+    second.button("a")                   # title CONTINUE
+    second.tick(120)
+    assert second.memory[addr("_loop_current_screen")] == 5, (
+        "cold boot CONTINUE did not resume the room")
+    assert second.memory[RS + 1] == room, (
+        f"CONTINUE resumed room {second.memory[RS + 1]}, expected {room}")
+    check_spawn(second, HP)
+    check_art(second, "after a cold-boot CONTINUE")
+    second.stop(save=False)
+
+
 def main():
     out = None
     if len(sys.argv) > 2 and sys.argv[1] == "--captures":
@@ -446,10 +480,13 @@ def main():
         "deep Reaver kill did not set the deep-Warden seal")
     deep.stop(save=False)
 
+    check_cold_continue(stage)
+
     print("[late-minibosses] PASS other stages unchanged; Gloam Reaver in "
           f"Shadow Keep (HP {HP}, Easy {(HP + 1) // 2}); wind-ups "
           + ", ".join(f"{k} {v}f" for k, v in seen.items())
-          + "; shots and dash hurt; real shots kill; Warden reward + seals")
+          + "; shots and dash hurt; real shots kill; Warden reward + seals; "
+          "cold-boot CONTINUE respawns it")
 
 
 if __name__ == "__main__":
