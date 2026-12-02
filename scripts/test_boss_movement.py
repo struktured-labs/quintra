@@ -75,6 +75,13 @@ def main():
 
     pb.memory[cinder_pattern] = 1
     pb.memory[cinder_timer] = 0
+    # The bodies first regroup from wherever the Wheel left them (lower in
+    # the arena than the press's y=16 start) into the top line; measured,
+    # the line forms by about frame 40. Baseline there, then the press must
+    # carry it down.
+    for _ in range(40):
+        pb.memory[PL + 15] = 255
+        pb.tick()
     press_start = sum(pb.memory[cinder_y + i] for i in range(5))
     for _ in range(100):
         pb.memory[PL + 15] = 255
