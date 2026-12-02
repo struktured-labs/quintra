@@ -85,6 +85,14 @@ def chord(pb, settle=8):
     pb.tick(5)
     pb.button_release("a")
     pb.button_release("b")
+    # prepare() pokes bosses_beaten to 9, which invalidates the memoized
+    # dungeon entry cell (run_state_entry.c). The A press's law-altar check
+    # then rebuilds it, a ~45-frame BFS during which no room tick runs, and
+    # the art resolves only afterwards. Wait for the cooldown it sets.
+    for _ in range(120):
+        if pb.memory[PLAYER + PL_ACTIVE_CHARGE]:
+            break
+        pb.tick()
     pb.tick(settle)
 
 
