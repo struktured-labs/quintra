@@ -52,9 +52,24 @@ def place_player(pb, cx, cy):
     put16(pb, PL + 11, cy - 12)
 
 
-def take_hit(pb, boss, cx, cy, pattern, timer, frames=4):
+def retire_fire(pb):
+    """Let every live pool expire on the next tick (cinder_fire_tick then
+    unstamps it), so its burn cannot be read as body contact."""
+    for i in range(8):
+        if pb.memory[F_TTL + i]:
+            pb.memory[F_TTL + i] = 1
+
+
+def take_hit(pb, boss, cx, cy, pattern, timer, frames=4, contact_only=False):
+    """True if the champion at (cx, cy) loses HP within a few frames.
+
+    contact_only retires live fire pools each frame: a beat-1 hold keeps
+    Rex's fire trail burning, and a contact probe must not read a pool's
+    burn as body contact."""
     before = pb.memory[PL + HP]
     for _ in range(frames):
+        if contact_only:
+            retire_fire(pb)
         pb.memory[PL + HP] = before
         place_player(pb, cx, cy)
         pb.memory[CINDER_PATTERN] = pattern
@@ -79,6 +94,33 @@ def run_past(pb, boss, timer, hp=110):
         pb.memory[boss + 14] = hp
         keep_alive(pb, 1)
     raise AssertionError(f"boss timer stuck before {timer}")
+
+
+def take_hit_at_body(pb, boss, offset, dx, cy, pattern, timer, frames=4):
+    """Contact-only take_hit whose x follows Rex's live body edge plus dx.
+
+    Rex's logical x strides 2px while walking (rex_place), so a column
+    probe aimed from a box measured a frame earlier can land a stride off
+    the 6px inset it means to test. `offset` is logical x minus the drawn
+    box's left edge, measured once (it depends only on facing)."""
+    before = pb.memory[PL + HP]
+    for _ in range(frames):
+        retire_fire(pb)
+        body_x = (pb.memory[boss + 3] | (pb.memory[boss + 4] << 8)) - offset
+        pb.memory[PL + HP] = before
+        place_player(pb, body_x + dx, cy)
+        pb.memory[CINDER_PATTERN] = pattern
+        pb.memory[CINDER_TIMER] = timer
+        pb.memory[boss + 14] = 110
+        clear_hostiles(pb)
+        pb.memory[PL + IFRAMES] = 0
+        pb.tick()
+        if pb.memory[PL + HP] < before:
+            pb.memory[PL + HP] = before
+            pb.memory[PL + IFRAMES] = 255
+            return True
+    pb.memory[PL + IFRAMES] = 255
+    return False
 
 
 def rex_box(pb):
@@ -192,15 +234,23 @@ def main():
 
     # Contact: the body centre hurts; 2px past the drawn box never does.
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-    assert take_hit(pb, boss, cx, cy, 1, 100), "Rex body centre did not hurt"
-    assert not take_hit(pb, boss, x1 + 2, cy, 1, 100), "air beside Rex hurt"
-    assert not take_hit(pb, boss, cx, y1 + 6, 1, 100), "air below Rex's feet hurt"
+    assert take_hit(pb, boss, cx, cy, 1, 100, contact_only=True), \
+        "Rex body centre did not hurt"
+    assert not take_hit(pb, boss, x1 + 2, cy, 1, 100, contact_only=True), \
+        "air beside Rex hurt"
+    assert not take_hit(pb, boss, cx, y1 + 6, 1, 100, contact_only=True), \
+        "air below Rex's feet hurt"
     # 36x24 contact box, biased down: a dropped 8px edge column or the top
     # spikes never hurt; just inside the box does.
-    assert not take_hit(pb, boss, x0 + 5, cy, 1, 100), "Rex's left edge column hurt"
-    assert not take_hit(pb, boss, x1 - 6, cy, 1, 100), "Rex's right edge column hurt"
-    assert not take_hit(pb, boss, cx, y0 - 3, 1, 100), "Rex's top spikes hurt"
-    assert take_hit(pb, boss, x0 + 7, cy, 1, 100), "Rex contact box lost its body"
+    offset = (pb.memory[boss + 3] | (pb.memory[boss + 4] << 8)) - x0
+    assert not take_hit_at_body(pb, boss, offset, 5, cy, 1, 100), \
+        "Rex's left edge column hurt"
+    assert not take_hit_at_body(pb, boss, offset, 42, cy, 1, 100), \
+        "Rex's right edge column hurt"
+    assert not take_hit(pb, boss, cx, y0 - 3, 1, 100, contact_only=True), \
+        "Rex's top spikes hurt"
+    assert take_hit_at_body(pb, boss, offset, 7, cy, 1, 100), \
+        "Rex contact box lost its body"
     place_player(pb, 40, 112)
 
     # ---- Kiln Stomp: five 24x24 pools around the champion, painted in BG.
@@ -228,9 +278,11 @@ def main():
     # (flame, ring, flame) and then it burns.
     for j in live[1:]:
         pb.memory[F_TTL + j] = 1
-    pb.memory[F_DL + i] = FLASH + 2
+    # Start four frames before the flash: one hold() can span two cartridge
+    # updates, and a two-frame lead let the opening ring run go unsampled.
+    pb.memory[F_DL + i] = FLASH + 4
     states = []
-    for _ in range(FLASH + 2):
+    for _ in range(FLASH + 4):
         hold(pb, boss, 1, 1, 100)
         t0 = bg(pb, 0, tx + 1, ty + 1)
         states.append((pb.memory[F_DL + i], "lit" if t0 >= 68 else "ring"))
