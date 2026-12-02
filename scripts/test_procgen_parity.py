@@ -99,13 +99,14 @@ def authored_overlay_cells(seed, counter, bosses_beaten=0):
     if bosses_beaten == 0 and counter < 17:
         return set(range(ROOM_W * ROOM_H))
     if counter == 17 and bosses_beaten == 0:
-        # Four [coin][tens][ones] floor labels are shop-role presentation,
-        # applied after the shared base generator. The live merchant contract
-        # validates their exact values and all stock mechanics; parity still
-        # owns every other one of this compact room's 340 cells.
+        # Five [coin][tens][ones] floor labels are shop-role presentation,
+        # applied after the shared base generator: four shelves plus the
+        # always-stocked Antidote at column 16 (#94). The live merchant
+        # contract validates their exact values and all stock mechanics;
+        # parity still owns every other one of this compact room's 340 cells.
         return {
             10 * ROOM_W + col
-            for start in (4, 7, 10, 13)
+            for start in (4, 7, 10, 13, 16)
             for col in range(start, start + 3)
         }
     if counter == 19 and bosses_beaten == 0:
