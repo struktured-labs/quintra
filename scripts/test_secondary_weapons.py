@@ -21,6 +21,9 @@ def scene(item):
     pb.memory[P+18]=item
     pb.memory[P+19]=0
     pb.memory[P+13]=1
+    # Shots aim from the persistent 8-way heading the D-pad sets, not from
+    # the facing byte (test_persistent_aim): point it east (dir8 2) too.
+    pb.memory[addr('_player_aim_dir')]=2
     put16(pb,P+9,24); put16(pb,P+11,64)
     pb.tick(8)
     return pb
@@ -89,7 +92,8 @@ def heavy(item,marker):
             assert pb.memory[P+4]==5
         else:
             assert splash,'bomb never exploded'
-            assert pb.memory[P+4]==4,'bomb must cost exactly one MP'
+            # Bombs cost 2 MP since #169 (BOMB_MP_COST; test_bomb_mp).
+            assert pb.memory[P+4]==3,'bomb must cost exactly two MP'
             assert len(set(map(tuple,points)))==1,'neutral bomb was not dropped'
         assert not shots(pb,marker)
         records.append(dict(case=str(item),points=points,splash=splash))
@@ -126,7 +130,7 @@ def thrown_bomb():
             if live: xs.append(pb.memory[live[0]+3])
             pb.tick()
         assert xs and max(xs)-min(xs)>=24,('throw range',xs)
-        assert pb.memory[P+4]==4
+        assert pb.memory[P+4]==3,'thrown bomb must cost two MP'
         pb.memory[P+4]=0; pb.memory[P+19]=0
         fire(pb)
         assert not shots(pb,0xF7),'empty MP produced a free bomb'
