@@ -27,6 +27,7 @@ PL, EN, TM, EXT, BOTTOM, WORLD_W, WORLD_H, KIND, PHASE, REMAIN = map(addr, (
     "_room_stage_event_kind", "_room_stage_event_phase",
     "_room_stage_event_remaining",
 ))
+SURGE_TICKS = addr("_room_weapon_surge_ticks")
 
 
 def put16(pb, address, value):
@@ -57,7 +58,9 @@ def root_probe(pb, tiles):
     clear_entities(pb)
     for expected, (tx, ty) in zip((2, 1, 0), roots):
         pb.memory[PL + 22] = 0  # fire cooldown
-        put16(pb, PL + 9, tx * 8 - 17)
+        # The #197 Claw Sword stab lands from 8 px within its first frames, not
+        # from the old Fang arc's 17; stand inside its reach.
+        put16(pb, PL + 9, tx * 8 - 8)
         put16(pb, PL + 11, ty * 8 - 6)
         pb.memory[PL + 13] = 1  # FACE_E; neutral A avoids movement variance
         pb.button_press("a")
@@ -68,10 +71,14 @@ def root_probe(pb, tiles):
             f"Fang strike did not cut root at {(tx, ty)}"
         assert pb.memory[REMAIN] == expected, \
             f"root count drifted after {(tx, ty)}: {pb.memory[REMAIN]}"
+    # The Surge spawns on the last root's tile. Standing in blade reach, the
+    # hero can collect it the same frame (pickup magnetism), so a started
+    # Surge timer counts as paid as much as a Surge on the floor.
     surges = [EN + i * 28 for i in range(32)
               if pb.memory[EN + i * 28] == 3
               and pb.memory[EN + i * 28 + 17] == 14]
-    assert surges, "cutting the full root network paid no weapon surge"
+    assert surges or pb.memory[SURGE_TICKS], \
+        "cutting the full root network paid no weapon surge"
 
 
 def furnace_probe(pb, tiles):
