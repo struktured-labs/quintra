@@ -390,6 +390,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_key_items.py
 
+      - name: PyBoy drop a Pack item to free a slot at a merchant
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pack_drop.py
+
       - name: Headless mGBA smoke
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: bash scripts/test_smoke.sh rom/working/quintra.gbc

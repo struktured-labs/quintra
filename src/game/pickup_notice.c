@@ -44,6 +44,7 @@
 #define N_1 (HUD_DIGIT_0 + 1)
 #define N_3 (HUD_DIGIT_0 + 3)
 #define N_4 (HUD_DIGIT_0 + 4)
+#define N_6 (HUD_DIGIT_0 + 6)
 #define N_G BGT_AREA_G
 static const u8 notice_words[NW_COUNT][6] = {
     { N_R,N_E,N_V,N_I,N_V,N_E },          // NW_REVIVE   Phoenix Thread
@@ -68,7 +69,7 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_H,N_U,N_R,N_T,HUD_STATUS_PLUS,N_1 }, // NW_HURT1 Frail curse
     { HUD_COIN,N_M,N_A,N_X,N__,N__ },     // NW_COINMAX  purse full
     { N_O,N_W,N_N,N_E,N_D,N__ },          // NW_OWNED    unique already carried
-    { N_N,N_O,N_R,N_O,N_O,N_M },          // NW_NOROOM   Pack / pouch full
+    { N_P,N_A,N_C,N_K,N_1,N_6 },          // NW_NOROOM   all 16 Pack slots are in use
     { N_K,N_N,N_O,N_W,N_N,N__ },          // NW_KNOWN    route already charted
     { HUD_HEART_FULL,N_L,N_O,N_W,N__,N__ }, // NW_LOWHP  pact needs max HP
     { N_A,N__,N_S,N_W,N_A,N_P },          // NW_ASWAP    press A to trade
@@ -106,6 +107,7 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_M,N_A,N_T,N_E,N_S,N__ },          // NW_MATES    flank buddies
     { N_W,N_I,N_L,N_L,HUD_STATUS_PLUS,N_1 }, // NW_WILLUP one more Will tier can be stored
     { N_L,N_A,N_W,N__,N__,N__ },          // NW_LAW      closed Law gate
+    { N_V,N_I,N_A,N_L,N__,N_3 },          // NW_POUCH    three Antidotes is the limit
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -117,6 +119,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     0, 0, 0, 0, 0, 0, 7, 7, 1, 1,
     1,
     6,
+    7,
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {
@@ -203,7 +206,8 @@ void shop_refuse_explain(u8 ware) BANKED {
     if (ware == WARE_VAMP && carries(0xFF)) {
         hud_show_stat_max(STAT_ATK); return;
     }
-    hud_show_word(NW_NOROOM);   // full Pack or a full Antidote pouch
+    // Say which limit refused it: the vial pouch, or the 16 Pack slots.
+    hud_show_word(ware == WARE_ANTIDOTE ? NW_POUCH : NW_NOROOM);
 }
 
 // Iron Heart at the max-HP cap: still a heart, so if the champion is hurt

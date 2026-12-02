@@ -43,8 +43,8 @@ TEXT_FILES = ("class_select.c", "dialog.c", "gameover.c", "inventory.c",
 NOT_TEXT = "^"
 # SELECT presses from the first Pack page -> {mark: cells it must occupy}.
 PAGES = {
-    0: ("Pack", {"+": [(12, 17)], ":": [(6, 12)],
-                 "/": [(12, 2), (6, 5), (15, 5), (16, 7)]}),
+    0: ("Pack", {":": [(6, 12)],
+                 "/": [(12, 2), (6, 5), (15, 5), (16, 7), (16, 13)]}),
     2: ("Waygear", {"+": [(11, 7)], ":": [(6, 7)], "=": [(7, 5)],
                     ".": [(9, 17)]}),
     3: ("Status", {"=": [(12, 14), (12, 15)], "/": [(6, 14), (4, 15)],

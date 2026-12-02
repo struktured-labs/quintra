@@ -75,6 +75,15 @@ static const char *item_name_by_id(u16 id) {
     if (id == ITEM_ID_HOOKSHOT) return "HOOKSHOT";
     if (id == ITEM_ID_MORNINGSTAR) return "MORNINGSTAR";
     if (id == ITEM_ID_BOMBS) return "BOMB BAG";
+    // Shop relics with no generated item entry (ids 32..38), for the Pack's
+    // GEAR row (#300).
+    if (id >= ITEM_ID_GLASS_FANG && id <= ITEM_ID_MOON_FLASK) {
+        static const char *const pact_names[7] = {
+            "GLASS FANG", "PHOENIX", "ECHO PRISM", "RICOCHET",
+            "THORN CROWN", "WAR DRUM", "MOON FLASK",
+        };
+        return pact_names[id - ITEM_ID_GLASS_FANG];
+    }
     for (i = 0; i < N_ITEMS; ++i) {
         if (items[i].id == id) return items[i].name;
     }
@@ -108,6 +117,12 @@ static const char *item_name_by_index(u8 index) {
 static void write_field(const char *s, u8 width) {
     while (width && *s) { text_putc(*s++); width--; }
     while (width--) putchar(' ');
+}
+
+// The Pack's GEAR row (dungeon_tools.c) names a relic through here: the
+// name tables live in this bank.
+void inventory_write_item_name(u8 id) BANKED {
+    write_field(item_name_by_id(id), 11);
 }
 
 /* inventory_aim_enter lives in inventory_aim.c (bank 22). */
@@ -176,11 +191,10 @@ void inventory_enter(void) {
     gotoxy(5, 0); text_write(" QUINTRA ");
     gotoxy(5, 4); text_write(" VITALS ");
     gotoxy(7, 8); text_write(" ARMS ");
-    gotoxy(6, 13); text_write(" QUEST ");
+    gotoxy(2, 13); text_write(" QUEST ");
     // The run's difficulty stays visible even when the vitals label is
     // busy naming a status, curse, or boost.
-    gotoxy(13, 13); text_write(RUN_IS_EASY() ? " EASY " : "NORMAL");
-    gotoxy(1, 17); text_write("A TOOL  SEL+B KIT");
+    gotoxy(1, 17); text_write("A USE  HOLD A DROP");
     inventory_prepare_sprites();
 
     gotoxy(4, 1); write_field(class_name(player.class_id), 7);
@@ -337,6 +351,8 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
         room_request_resume();
         return SCREEN_ROOM;
     }
+    // A drop changes vitals and the slot count: draw the page afresh.
+    if (tool_action == 3) inventory_enter();
     return SCREEN_SELF;
 }
 

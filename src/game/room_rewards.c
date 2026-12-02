@@ -1,4 +1,4 @@
-#pragma bank 14
+#pragma bank 33
 // Cold major-reward and secret-vault transactions. Keeping entity scans and
 // one-shot VRAM uploads out of bank 1 protects the 60 Hz room/combat budget.
 
