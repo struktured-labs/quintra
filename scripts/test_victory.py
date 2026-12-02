@@ -102,7 +102,7 @@ def main():
         pb.tick()
     assert pb.memory[screen] == 12, "victory flag did not enter SCREEN_VICTORY"
 
-    # The ending is a skippable three-tableau cutscene followed by results.
+    # The ending is a skippable animation followed by results.
     # Compare BG tilemaps rather than palettes so this cannot pass solely from
     # the ambient colour pulse.
     ending_pages = [bytes(pb.memory[0x9800:0x9C00])]
@@ -116,7 +116,14 @@ def main():
         pb.tick()
     ending_pages.append(bytes(pb.memory[0x9800:0x9C00]))
     assert len(set(ending_pages)) == 4, \
-        "ending did not advance through three lore tableaux to results"
+        "animated ending did not change its tilemap between beats"
+    # The ending is 960 frames (#326); A only acts on the results page.
+    beat = addr("_victory_ending_beat")
+    for _ in range(600):
+        if pb.memory[beat] == 3:
+            break
+        pb.tick()
+    assert pb.memory[beat] == 3, "animated ending never reached results"
 
     # victory_enter clears the resumable run in SRAM bank 0 and records the
     # win in meta bank 1. Enable cart RAM explicitly for readback.
@@ -192,6 +199,9 @@ def main():
     for _ in range(20):
         skip.tick()
     assert skip.memory[screen] == 12, "skip fixture did not enter victory"
+    # START is ignored for the ending's first 20 frames.
+    for _ in range(24):
+        skip.tick()
     tableau = bytes(skip.memory[0x9800:0x9C00])
     press(skip, "a")
     assert skip.memory[screen] == 12, "A entered endless descent before results"
