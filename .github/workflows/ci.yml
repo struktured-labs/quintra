@@ -108,6 +108,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_new_game_start.py
 
+      - name: PyBoy Rift Sigil claim icon held above the hero, readable on every floor (#313)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_claim_icon.py
+
       - name: PyBoy new specialists (Wizrobe, Hand, Brute, Dart, Leybeam, Fuse Hurler)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: |
