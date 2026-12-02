@@ -893,6 +893,13 @@ static u8 count_id(u8 id) {
     return n;
 }
 
+static void become_species(u8 slot, u8 id);
+static u8 refill_species(void);
+
+/* A specialist over its per-room cap becomes the room's themed species
+   rather than vanishing. A one-species brood of a capped specialist (a
+   Zag Dart foyer) used to keep 2 of its 14 bodies, which broke the foyer
+   floor and could cull the pack's only alpha. */
 static void despawn_extra(u8 id, u8 keep) {
     u8 i, n = 0;
     for (i = 0; i < MAX_ENTITIES; ++i) {
@@ -900,7 +907,7 @@ static void despawn_extra(u8 id, u8 keep) {
             continue;
         if (entities[i].ai_data[0] != id) continue;
         n++;
-        if (n > keep) entity_kill(i);
+        if (n > keep) become_species(i, refill_species());
     }
 }
 
@@ -1037,17 +1044,38 @@ static u8 sun_lattice_room(void) {
    its lanes. A basilisk rolled into a light-puzzle guard pack (a Command
    room's leader or a Mixed roll) becomes the room's themed species instead:
    same slot, same position, same HP and damage bonuses, no RNG. */
+/* Themed species never need a specialist's spawn-time setup. */
+static u8 themed_usable(u8 id) {
+    return id < N_ENEMIES && !is_basilisk(id)
+        && !(id >= ENEMY_FACET_RAM && id <= ENEMY_FUSE_HURLER);
+}
+
+/* The room's primary, then its secondary, then the first plain species in
+   the stage pool. No RNG. 0xFF when the stage has none. */
+static u8 refill_species(void) {
+    u8 s = run_state.bosses_beaten % N_STAGES;
+    u8 i;
+    if (themed_usable(room_roster_primary)) return room_roster_primary;
+    if (themed_usable(room_roster_secondary)) return room_roster_secondary;
+    for (i = 0; i < stage_pool_n[s]; ++i)
+        if (themed_usable(stage_pool_ids[s][i])) return stage_pool_ids[s][i];
+    return 0xFF;
+}
+
 static void basilisk_to_themed(u8 slot) {
+    become_species(slot, themed_usable(room_roster_primary)
+        ? room_roster_primary : 0xFF);
+}
+
+/* Same slot, same position, same HP and damage bonuses. Without a usable
+   species, drop the body rather than keep a specialist over its cap. */
+static void become_species(u8 slot, u8 id) {
     entity_t *e = &entities[slot];
-    u8 id = room_roster_primary;
     const enemy_def_t *was = &enemies[e->ai_data[0]];
     const enemy_def_t *def;
     u8 hp_bonus = (u8)(e->hp - was->stats.hp);
     u8 dmg_bonus = (u8)(e->damage - was->stats.damage);
-    /* Themed species never need a specialist's spawn-time setup. Without a
-       usable one, drop the body rather than keep a beam in the room. */
-    if (id >= N_ENEMIES || is_basilisk(id)
-        || (id >= ENEMY_FACET_RAM && id <= ENEMY_FUSE_HURLER)) {
+    if (!themed_usable(id)) {
         entity_kill(slot);
         return;
     }
@@ -1075,7 +1103,7 @@ static void basilisk_setup(void) {
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY
             || !is_basilisk(e->ai_data[0])) continue;
         if (lattice) { basilisk_to_themed(i); continue; }
-        if (kept) { entity_kill(i); continue; }
+        if (kept) { become_species(i, refill_species()); continue; }
         kept = 1;
         e->sprite_tile = SPR_ENEMY_LEYBEAM;   /* blank: body is drawn in OAM */
         e->hitbox = 0xFF;
