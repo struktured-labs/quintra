@@ -319,6 +319,44 @@ def test_hexa_coda(cart):
         pb.stop(save=False)
 
 
+def test_room_heal_disarmed(cart):
+    """A palette heal armed during the kill must not repaint the sky."""
+    noi = cart.rom.with_suffix(".noi").read_text()
+    sym = lambda n: int(re.search(rf"DEF {n} 0x([0-9A-Fa-f]+)", noi).group(1), 16)
+    shadow, dirty, pending = (sym("_palette_bg_shadow"), sym("_palette_bg_dirty"),
+                              sym("_palette_bg_pending_commit"))
+    pb = cart.boot_room()
+    try:
+        rs = cart.rs
+        pb.memory[rs + 10] = 1
+        pb.memory[rs + 11] = 9
+        pb.memory[rs + 12] = 1
+        for _ in range(180):
+            pb.tick()
+            if pb.memory[cart.screen] == SCREEN_VICTORY:
+                break
+        # victory_enter has not drawn yet: queue a heal of slots 1-4 with
+        # magenta, as a Will flash in the kill's last frames would.
+        for slot in range(1, 5):
+            for c in range(4):
+                pb.memory[shadow + slot * 8 + c * 2] = 0x1F
+                pb.memory[shadow + slot * 8 + c * 2 + 1] = 0x7C
+        pb.memory[dirty] = 0x1E
+        pb.memory[pending] = 4
+        for _ in range(120):
+            pb.tick()
+            if cart.ef(pb) >= 30:
+                break
+        # Night band 1, colour 0 = BGR555(1, 1, 7).
+        night = (7 << 10) | (1 << 5) | 1
+        got = bg_pal(pb, 1)
+        assert got[0] | (got[1] << 8) == night, \
+            f"sky band 1 is {got[0] | (got[1] << 8):#06x}, not the night ramp {night:#06x}"
+        print("[ending] PASS a queued room palette heal cannot repaint the sky")
+    finally:
+        pb.stop(save=False)
+
+
 def scanline_overflow(pb):
     """First line where the 10-object limit would drop a VISIBLE object.
 
@@ -427,6 +465,7 @@ def main():
     test_skips(cart)
     test_hexa_coda(cart)
     test_scanline_budget(cart)
+    test_room_heal_disarmed(cart)
     if args.baseline:
         test_vram_restored(cart, Cart(args.baseline))
     print("[ending] PASS all contracts")
