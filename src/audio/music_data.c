@@ -27,7 +27,9 @@ static const u8 wave_shape[MUSIC_WAVE_COUNT][16] = {
 // Stable stage numbers 0..8. Mode and drum material travel with the score so
 // the home-bank player needs only the currently active five bytes.
 static const music_variant_t stage_music[MUSIC_STAGE_COUNT] = {
-    { melody,    bassline, 9,  0x40,0x63,0x40,0,0x11,0,0x0AB5,0x35,0x11,0x44 },
+    // Crystal's kit is bright 15-bit (strong) over a 7-bit rim (soft). The
+    // old low-clock 0x35 left a soft surf-like wash after fights (#192).
+    { melody,    bassline, 9,  0x40,0x63,0x40,0,0x11,0,0x0AB5,0x14,0x11,0x44 },
     { s1_melody, s1_bass,  8,  0x80,0x73,0x40,1,0x49,1,0x0AD5,0x24,0x49,0x24 },
     { s2_melody, s2_bass,  8,  0x80,0x63,0x40,1,0x49,0,0x06B5,0x34,0x51,0x28 },
     { s3_melody, s3_bass, 10,  0x40,0x52,0x20,3,0x41,1,0x0AD6,0x56,0x41,0x90 },
