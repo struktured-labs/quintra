@@ -29,7 +29,16 @@
 #define PROJ_AUX_SWORD_PU   0xED
 #endif
 
+/* ai_data[7]: bits 0-2 dir, 0x80 spin, 0x40 PROJ_FANG_TRAVEL, 0x20 MAX. */
+#define SWORD_MAX_BLADE 0x20
+
 void wolfkin_sword_load(void) BANKED;
+/* One full-Will MAX blade segment (spin!=0 loops the whirlwind, else a
+ * dive stab). Returns its slot or 0xFF. */
+u8   wolfkin_sword_spawn_max(u8 dir, u8 spin, u8 seg, u8 dmg) BANKED;
+void wolfkin_sword_tiles_load(void) BANKED;
+/* Let the dive blade cut each body again on its return leg. */
+void wolfkin_sword_latch_reset(void) BANKED;
 // Fire a slash (slash!=0) or stab in dir 0..7. Returns the first segment
 // slot, or 0xFF if none spawned. Also fires the full-heart beam and
 // projection power-up beams.

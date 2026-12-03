@@ -1,0 +1,242 @@
+#pragma bank 32
+
+#include <gb/gb.h>
+
+#include "audio/sfx.h"
+#include "core/types.h"
+#include "game/entity.h"
+#include "game/player.h"
+#include "game/projectile.h"
+#include "game/loop.h"
+#include "input/input.h"
+#include "game/room.h"
+#include "game/will_maxfx.h"
+#include "game/wolfkin_max.h"
+#include "game/wolfkin_sword.h"
+#include "render/tiles.h"
+#include "content.h"
+
+// Wolfkin full-Will MAX: Sword Dive (d-pad + A) and Whirlwind (A alone).
+// Spec: docs/superpowers/specs/2026-12-03-wolfkin-max-dive-spin.md (#438)
+
+u8 wolfkin_max_mode;
+i8 wolfkin_max_leg_dx, wolfkin_max_leg_dy;
+i16 wolfkin_max_origin_x, wolfkin_max_origin_y;
+u16 wolfkin_max_spin_ticks;
+
+static u8 blade[4];
+
+// Blade shapes match wolfkin_sword.c: stab 4 cardinal / 3 diagonal pieces,
+// spin 3 pieces plus the trailing arc.
+static u8 blade_spawn(u8 dir, u8 spin, u8 dmg) {
+    u8 n, i, j, free = 0;
+    n = (spin || !(dir & 1)) ? 4 : 3;
+    for (j = 0; j < MAX_ENTITIES; ++j)
+        if (!(entities[j].flags & EF_ACTIVE)) ++free;
+    for (i = 0; i < 4; ++i) blade[i] = 0xFF;
+    if (free < n) return 0;
+    // The MAX belongs to the champion, not the held weapon: load the blade
+    // art even after a weapon swap (reserved bank-1 OBJ 144..159).
+    wolfkin_sword_tiles_load();
+    wolfkin_sword_latch_reset();
+    sword_vane_n = 0;
+    for (i = 0; i < n; ++i) blade[i] = wolfkin_sword_spawn_max(dir, spin, i, dmg);
+    return n;
+}
+static u8 travelled;
+static i8 aim_dx, aim_dy;
+
+u8 room_step_ok(i16 x, i16 y) BANKED;
+u8 room_input_dir8(u8 keys, u8 facing) BANKED;
+
+#define PAD_MASK (J_LEFT | J_RIGHT | J_UP | J_DOWN)
+
+// room_tick masks only A/B (talk and shop latches), never the pad, so the
+// frame's input_keys (attract demos included) decides dive vs whirlwind.
+u8 wolfkin_max_pad_neutral(void) BANKED {
+    return (u8)!(input_keys & PAD_MASK);
+}
+
+// Our segment and still the same blade: a room change clears the table and
+// may hand the slot to something else, which must never be touched.
+static u8 blade_ok(u8 s) {
+    entity_t *e;
+    if (s == 0xFF) return 0;
+    e = &entities[s];
+    return (e->flags & (EF_ACTIVE | EF_PLAYER_PROJ)) == (EF_ACTIVE | EF_PLAYER_PROJ)
+        && e->type == ENT_PROJECTILE
+        && e->ai_data[6] == PROJ_AUX_WOLFKIN_FANG
+        && (e->ai_data[7] & SWORD_MAX_BLADE);
+}
+
+// Keep the blade alive another few ticks. Returns how many segments remain.
+static u8 blade_hold(void) {
+    u8 i, n = 0;
+    for (i = 0; i < 4; ++i) {
+        if (!blade_ok(blade[i])) {
+            blade[i] = 0xFF;
+            continue;
+        }
+        entities[blade[i]].state_timer = 8;
+        entities[blade[i]].hp = 200;
+        ++n;
+    }
+    return n;
+}
+
+static void blade_drop(void) {
+    u8 i;
+    for (i = 0; i < 4; ++i) {
+        if (blade_ok(blade[i])) entity_kill(blade[i]);
+        blade[i] = 0xFF;
+    }
+}
+
+static void finish(void) {
+    blade_drop();
+    if (wolfkin_max_mode == WOLFKIN_MAX_SPIN) will_maxfx_arm_lock();
+    // The dive's own i-frames (held at 3) end on landing; a larger grant
+    // earned mid-dive (Convergence, an Oath) is left to run out.
+    else if (player.iframes <= 3) player.iframes = 0;
+    wolfkin_max_mode = WOLFKIN_MAX_IDLE;
+    wolfkin_max_leg_dx = wolfkin_max_leg_dy = 0;
+    player.fire_cooldown = WOLFKIN_MAX_RECOVERY;
+}
+
+u8 wolfkin_max_begin_spin(u8 damage) BANKED {
+    u8 dmg = (u8)(damage + 2);
+    if (dmg < WOLFKIN_SPIN_DMG_MIN) dmg = WOLFKIN_SPIN_DMG_MIN;
+    if (dmg > WOLFKIN_SPIN_DMG_MAX) dmg = WOLFKIN_SPIN_DMG_MAX;
+    if (wolfkin_max_mode) blade_drop();
+    if (!blade_spawn(room_input_dir8(0, player.facing), 1, dmg)) return 0;
+    wolfkin_max_mode = WOLFKIN_MAX_SPIN;
+    wolfkin_max_spin_ticks = WOLFKIN_SPIN_MAX_TICKS;
+    room_shake(1, 8);
+    sfx_play_weapon(PROJ_SPIKE);
+    return 1;
+}
+
+void wolfkin_max_begin_dive(u8 dir, u8 damage) BANKED {
+    dir &= 7;
+    if (wolfkin_max_mode) blade_drop();
+    aim_dx = dir8_dx[dir];
+    aim_dy = dir8_dy[dir];
+    wolfkin_max_leg_dx = aim_dx;
+    wolfkin_max_leg_dy = aim_dy;
+    wolfkin_max_origin_x = (i16)player.x;
+    wolfkin_max_origin_y = (i16)player.y;
+    travelled = 0;
+    // The blade is the stab's: the same reach and art, held out for the
+    // whole round trip. Without room for it the dive still carries the fan.
+    blade_spawn(dir, 0, (u8)(damage + 6));
+    wolfkin_max_mode = WOLFKIN_MAX_OUT;
+    room_dash_timer = 0;
+    room_dash_cd = 2;
+    if (player.iframes < 3) player.iframes = 3;
+}
+
+// The dive stops short of the door band: room.c leaves the room when the
+// body reaches x<=0, y<=0 or the far edge minus 16.
+// Nor does it fly onto a rift well: room.c would regenerate the room under
+// him mid-dive.
+static u8 dive_step_ok(i16 x, i16 y) {
+    if (x < 1 || y < 1
+        || x > (i16)room_world_width - 17
+        || y > (i16)room_world_height - 17) return 0;
+    if (room_tile_at_px((i16)(x + 8), (i16)(y + 12)) == BGT_PORTAL) return 0;
+    return room_step_ok(x, y);
+}
+
+static void dive_turn(void) {
+    u8 s;
+    i16 cx = (i16)player.x + 8;
+    i16 cy = (i16)player.y + 8;
+    u8 reach = (aim_dx && aim_dy) ? 14 : 20;
+    wolfkin_max_mode = WOLFKIN_MAX_BACK;
+    wolfkin_max_leg_dx = (i8)-aim_dx;
+    wolfkin_max_leg_dy = (i8)-aim_dy;
+    // A fresh latch: the return leg cuts each body once more. Each piece
+    // also remembers its last body (combat_shot_hit): clear that as well.
+    wolfkin_sword_latch_reset();
+    for (s = 0; s < 4; ++s)
+        if (blade_ok(blade[s])) entities[blade[s]].ai_data[5] = 0xFF;
+    will_maxfx_wolfkin_turn((i16)(cx + aim_dx * (i8)reach),
+        (i16)(cy + aim_dy * (i8)reach));
+}
+
+static i8 toward(i16 v, i16 goal) {
+    return (v < goal) ? 1 : (v > goal) ? -1 : 0;
+}
+
+u8 wolfkin_max_tick(u8 keys) BANKED {
+    u8 diag, step, s;
+    if (!wolfkin_max_mode || player.class_id) return 0;
+
+    if (wolfkin_max_mode == WOLFKIN_MAX_SPIN) {
+        // Release A (FFA), the cap, or a lost blade (room change) ends it.
+        if (!(keys & J_A) || !wolfkin_max_spin_ticks || !blade_hold()) {
+            finish();
+            return 0;
+        }
+        wolfkin_max_spin_ticks--;
+        if (!((u8)wolfkin_max_spin_ticks & 15)) {
+            // One whoosh and one fresh swing latch per revolution. The
+            // controller owns the latch so a lost piece cannot freeze it.
+            sfx_play_weapon(PROJ_SPIKE);
+            wolfkin_sword_latch_reset();
+        }
+        // Three-quarter pace: room.c added SPD to the step accumulator this
+        // tick; take back a quarter (alternating 1/2 at Wolfkin's SPD 6).
+        if (keys & PAD_MASK) {
+            u8 cut = (u8)((u8)(player.spd + ((u8)loop_frame_counter & 2)) >> 2);
+            player.move_acc = (player.move_acc > cut)
+                ? (u8)(player.move_acc - cut) : 0;
+        }
+        player.fire_cooldown = 2;   // ordinary A stays sheathed
+        return 0;
+    }
+
+    // Sword Dive. Nothing hurts him for the round trip; (iframes & 4) == 0
+    // keeps the hurt flicker off while he flies.
+    blade_hold();
+    if (player.iframes < 3) player.iframes = 3;
+    player.fire_cooldown = 2;
+    room_dash_cd = 2;
+    diag = (u8)(aim_dx && aim_dy);
+    step = diag ? WOLFKIN_DIVE_STEP_DIAG : WOLFKIN_DIVE_STEP;
+    if (wolfkin_max_mode == WOLFKIN_MAX_OUT) {
+        u8 reach = diag ? WOLFKIN_DIVE_REACH_DIAG : WOLFKIN_DIVE_REACH;
+        for (s = 0; s < step; ++s) {
+            i16 nx = (i16)(player.x + aim_dx);
+            i16 ny = (i16)(player.y + aim_dy);
+            if (travelled >= reach || !dive_step_ok(nx, ny)) {
+                dive_turn();
+                break;
+            }
+            player.x = (ppos_t)nx;
+            player.y = (ppos_t)ny;
+            ++travelled;
+        }
+        if (wolfkin_max_mode == WOLFKIN_MAX_OUT && travelled >= reach)
+            dive_turn();
+        return 1;
+    }
+    // Return leg: straight back along the walked path to the exact pixel.
+    // The path was walked outbound, but a gate can close on it or the
+    // hero can be moved: still check every pixel and land where blocked.
+    for (s = 0; s < step; ++s) {
+        i16 nx = (i16)(player.x
+            + toward((i16)player.x, wolfkin_max_origin_x));
+        i16 ny = (i16)(player.y
+            + toward((i16)player.y, wolfkin_max_origin_y));
+        if (nx == (i16)player.x && ny == (i16)player.y) break;
+        if (!dive_step_ok(nx, ny)) break;
+        player.x = (ppos_t)nx;
+        player.y = (ppos_t)ny;
+    }
+    if (s < step) {
+        finish();
+        room_shake(1, 3);
+    }
+    return 1;
+}

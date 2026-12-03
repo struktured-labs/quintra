@@ -2,6 +2,11 @@
 
 Date: 2026-11-12. Status: **implemented.**
 
+> 2026-12-03 (#438): the nine-tick body dash and its front-only guard window
+> are replaced by the Sword Dive (full i-frames out and back). The wave
+> itself is unchanged and fires once at the cast. See
+> `2026-12-03-wolfkin-max-dive-spin.md`.
+
 ## Problem
 Carmelo: when Wolfkin bullrushes at full Will (the Moonfang Rush MAX), it
 feels like a big liability with no real upside. He throws himself forward

@@ -107,6 +107,12 @@ def player_shots(pb):
             and (pb.memory[ENTITIES + i * ENTITY_SIZE + 1] & 0x10)]
 
 
+def dive_blade(pb, shots):
+    """Full-Will MAX blade segments: FANG aux, parented, SWORD_MAX_BLADE."""
+    return [s for s in shots if pb.memory[s + 23] == 0xF1
+            and (pb.memory[s + 24] & 0x60) == 0x20]
+
+
 def fire_right(pb):
     # Picsean's play-side recast lock is 360 frames; fixture tests poke
     # a full Will bar and expect the MAX to fire on this press.
@@ -162,18 +168,21 @@ def main():
         assert pb.memory[PLAYER + WILL_OFFSET] < 8, (
             f"class {class_id} MAX did not spend Will")
         if class_id == 0:
-            # The Moonfang body-dash is nine logic frames; CGB double-speed
-            # means one PyBoy tick is only a half-frame, so wait it out.
+            # Right+A is the Sword Dive (#438): he flies out along the aim.
+            # CGB double-speed means one PyBoy tick is only a half-frame.
             pb.tick(16)
             after_x = pb.memory[PLAYER + 9] | (pb.memory[PLAYER + 10] << 8)
-            assert after_x > before_x + 6, "Moonfang MAX did not body-dash"
-            # Three physical claw lanes plus the Will wave's crescent
-            # (OBJ tiles 200..203; 2026-11-12 Will wave spec).
+            assert after_x > before_x + 6, "Sword Dive did not fly out"
+            # Three physical claw lanes, the Will wave's crescent (OBJ tiles
+            # 200..203; 2026-11-12 Will wave spec) and the dive's own
+            # parented stab blade.
             claws = [s for s in shots if pb.memory[s + 12] == 122]
             waves = [s for s in shots if 200 <= pb.memory[s + 12] <= 203]
+            blade = dive_blade(pb, shots)
             assert len(claws) >= 3, "Moonfang MAX stopped being a physical cleave"
             assert len(waves) == 3, "Moonfang MAX lost its Will wave"
-            assert len(claws) + len(waves) == len(shots), (
+            assert len(blade) == 4, f"Sword Dive blade has {len(blade)} pieces"
+            assert len(claws) + len(waves) + len(blade) == len(shots), (
                 "Moonfang MAX spawned an unexpected shot")
         elif class_id in (1, 2, 4):
             assert len(shots) == 1 and pb.memory[shots[0] + 23] == 0xF0, (
@@ -194,6 +203,14 @@ def main():
 
         # An ordinary primary attack spends partial Will. This is what makes
         # restraint a combat choice instead of another automatic cooldown.
+        if class_id == 0:
+            # The Sword Dive keeps A sheathed until he lands (#438).
+            mode = addr("_wolfkin_max_mode")
+            for _ in range(300):
+                if not pb.memory[mode]:
+                    break
+                pb.tick()
+            pb.tick(60)
         clear_arena(pb)
         pb.memory[PLAYER + WILL_OFFSET] = 45
         fire_right(pb)
@@ -275,7 +292,9 @@ def main():
         pb.tick(16)
         after_x = pb.memory[PLAYER + 9] | (pb.memory[PLAYER + 10] << 8)
         assert after_x > before_x + 6, (
-            f"weapon {weapon} dropped the Moonfang body-dash")
+            f"weapon {weapon} dropped the Sword Dive")
+        assert len(dive_blade(pb, shots)) == 4, (
+            f"weapon {weapon} dropped the dive blade")
         assert len(claws) >= 3, f"weapon {weapon} dropped Moonfang claws"
         assert len(waves) == 3, f"weapon {weapon} dropped the Will wave"
     pb.stop(save=False)

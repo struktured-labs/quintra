@@ -3,7 +3,7 @@
 
 from test_will_max import (
     PLAYER, ENTITIES, ENTITY_SIZE, WILL_OFFSET, LEVEL_OFFSET,
-    addr, boot, clear_arena, fire_right, player_shots, press,
+    addr, boot, clear_arena, dive_blade, fire_right, player_shots, press,
 )
 
 
@@ -95,6 +95,12 @@ def main():
             mp = pb.memory[PLAYER + 4]
             fire_right(pb)
             shots = player_shots(pb)
+            if hero == 0:
+                # The Sword Dive's parented blade (#438) is the same four
+                # pieces at every tier; the tier ladder is the fan.
+                blade = dive_blade(pb, shots)
+                assert len(blade) == 4, (hero, level, "dive blade", len(blade))
+                shots = [s for s in shots if s not in blade]
             assert hero != 0 or len(shots) > previous, (
                 hero, level, len(shots), previous)
             assert len(shots) == expected_shots[level - 1], (hero, level, len(shots))

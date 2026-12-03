@@ -230,10 +230,14 @@ def main():
         pb.memory[F_TTL + j] = 1
     pb.memory[F_DL + i] = FLASH + 2
     states = []
-    for _ in range(FLASH + 2):
+    # The pool clock can hold one value for a tick (room-loop phase), so run
+    # until it ignites rather than a fixed FLASH + 2 holds.
+    for _ in range(FLASH + 6):
         hold(pb, boss, 1, 1, 100)
         t0 = bg(pb, 0, tx + 1, ty + 1)
         states.append((pb.memory[F_DL + i], "lit" if t0 >= 68 else "ring"))
+        if states[-1][0] == 0:
+            break
     runs = [st for k, (_, st) in enumerate(states) if k == 0 or st != states[k - 1][1]]
     assert runs == ["ring", "lit", "ring", "lit"], (
         f"warning ring did not flash (flame, ring) before ignition: {states}")

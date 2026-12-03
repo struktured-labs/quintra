@@ -6,6 +6,7 @@
 
 #include "core/types.h"
 #include "core/rng.h"
+#include "game/wolfkin_max.h"
 #include "game/class_select.h"
 #include "game/loop.h"
 #include "game/pickup.h"
@@ -79,6 +80,7 @@ void run_init_enter(void) {
     // recording). Every run starts as at power-on.
     room_tap_dir = room_tap_age = room_dash_timer = room_dash_cd = 0;
     room_dash_dx = room_dash_dy = 0;
+    wolfkin_max_mode = WOLFKIN_MAX_IDLE;   // no dive/whirlwind carry-over
     room_push_dir = room_push_timer = room_run_clock_fraction = 0;
     // Enemy patterns, slow/haste beats and rare-enemy phases key off this
     // free-running counter: start every run on the same beat.

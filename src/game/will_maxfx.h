@@ -29,7 +29,8 @@
 #define WILL_MAXFX_SAURAN_TICKS  64
 #define WILL_MAXFX_VESPINE_TICKS 54
 #define WILL_MAXFX_CORVIN_TICKS  48
-#define WILL_MAXFX_WOLFKIN_TICKS 42
+// Wolfkin ends 8 ticks after the turnaround shear; this is only a safety cap.
+#define WILL_MAXFX_WOLFKIN_TICKS 120
 
 // Every starter MAX shares the Tide Vortex's 360-frame recast lock
 // (picsean_vortex_slow_charge / picsean_vortex_ready_at).
@@ -47,6 +48,8 @@ void will_maxfx_arm_lock(void) BANKED;
 // Start the class's art. dir is the dir8 index, damage the MAX damage
 // (tier already added). Returns nonzero if it committed (carrier allocated).
 u8 will_maxfx_begin(u8 class_id, u8 dir, u8 damage) BANKED;
+// Sword Dive turnaround: Cross-Rend shears at (x, y) world px (#438).
+void will_maxfx_wolfkin_turn(i16 x, i16 y) BANKED;
 // Called from picsean_vortex_tick/draw while will_maxfx_live is set.
 void will_maxfx_tick(void) BANKED;
 void will_maxfx_draw(void) BANKED;

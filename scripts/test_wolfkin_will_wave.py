@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Wolfkin's full-Will Moonfang Rush throws a wave and guards only his front.
+"""Wolfkin's full-Will Sword Dive throws the Will wave once at the cast.
 
-Spec: docs/superpowers/specs/2026-11-12-wolfkin-will-wave.md
+Specs: docs/superpowers/specs/2026-11-12-wolfkin-will-wave.md,
+docs/superpowers/specs/2026-12-03-wolfkin-max-dive-spin.md (#438)
 """
 import os
 import re
@@ -25,6 +26,7 @@ def addr(name):
 
 
 GUARD = addr("_wolfkin_wave_guard_ticks")
+MODE = addr("_wolfkin_max_mode")
 STATUS_KIND = addr("_enemy_status_kind")
 STATUS_TICKS = addr("_enemy_status_ticks")
 WAVE_TILES = range(200, 204)
@@ -131,7 +133,7 @@ def main():
     try:
         # 1) The wave is a wide, strong hit in front, and does not shove.
         arm(pb)
-        control = make_crawler(pb, 10, PX + 34, PY + 34)  # claw's 45deg lane
+        control = make_crawler(pb, 10, PX + 28, PY + 28)  # claw's 45deg lane, inside the wave's arrival
         flank = make_crawler(pb, 11, PX + 40, PY + 16)    # wave flank only
         cx, cy = ent_x(pb, control), ent_y(pb, control)
         fx, fy = ent_x(pb, flank), ent_y(pb, flank)
@@ -166,79 +168,62 @@ def main():
         check("control: the ordinary claw lane still nudges (test is live)",
               any(d != (0, 0) for d in control_hits), f"hits={control_hits}")
 
-        # 2) Frontal shield: a shot from the front is eaten during the rush.
+        # 2) The wave still eats a frontal shot, and the Sword Dive (#438)
+        # carries full i-frames for the round trip.
         arm(pb)
         shot = make_shot(pb, 12, PX + 30, PY + 8, -2, 0)
         hp = pb.memory[HP]
         fire_max(pb)
-        check("rush: no blanket i-frames", pb.memory[IFRAMES] == 0,
+        check("dive: full i-frames, no hurt flicker",
+              pb.memory[IFRAMES] > 0 and not pb.memory[IFRAMES] & 4,
               f"iframes={pb.memory[IFRAMES]}")
-        check("rush: frontal guard is up", pb.memory[GUARD] > 0)
+        check("dive: frontal wave guard is up", pb.memory[GUARD] > 0)
         pb.tick(10)
         check("shield: frontal shot absorbed",
               not (pb.memory[shot] == 1 and pb.memory[shot + 1] & 1
                    and not pb.memory[shot + 1] & 0x10)
               and pb.memory[HP] == hp, f"hp {hp}->{pb.memory[HP]}")
 
-        # 3) Frontal shield: a body met head-on during the rush deals nothing.
+        # 3) Bodies and rear/side shots cannot touch him for the whole out
+        # and back; the i-frames drop the moment he lands.
         arm(pb)
-        body = make_crawler(pb, 13, PX + 14, PY + 8)
         hp = pb.memory[HP]
         fire_max(pb)
-        # Step until the guard drops, tracking when the body dash stops.
-        xs, guard_frames = [], 0
-        for _ in range(80):
-            pb.tick()
-            xs.append(pb.memory[PLAYER + 9] | pb.memory[PLAYER + 10] << 8)
-            if pb.memory[GUARD] == 0:
+        flying = 0
+        for _ in range(240):
+            if not pb.memory[MODE]:
                 break
-            guard_frames += 1
-            assert pb.memory[HP] == hp, "frontal body contact hurt during rush"
-        check("shield: frontal body contact absorbed during the rush",
-              guard_frames > 0, f"guard frames={guard_frames}")
-        for _ in range(8):
+            x = pb.memory[PLAYER + 9] | pb.memory[PLAYER + 10] << 8
+            y = pb.memory[PLAYER + 11] | pb.memory[PLAYER + 12] << 8
+            if pb.memory[MODE] == 1:           # outbound: bodies and shots
+                make_crawler(pb, 13, x + 4, y + 8)
+                make_shot(pb, 14, x - 2, y + 8, 3, 0)
+            else:                              # return: keep the landing clean
+                for i in (13, 14):
+                    pb.memory[ENTITIES + i * ENTITY_SIZE] = 0
             pb.tick()
-            xs.append(pb.memory[PLAYER + 9] | pb.memory[PLAYER + 10] << 8)
-        moving = [i for i in range(1, len(xs)) if xs[i] != xs[i - 1]]
-        dash_end = moving[-1] if moving else 0
-        # 5) The guard is the rush and only the rush: it holds through the
-        # body dash's last step and falls on the next logic tick (room logic
-        # runs every 2-4 host frames under a MAX's load).
-        check("guard lasts exactly the rush",
-              0 < (guard_frames + 1) - (dash_end + 1) <= 6,
-              f"guard drop frame {guard_frames + 1}, last dash step {dash_end + 1}")
-        check("after rush: no leftover i-frames", pb.memory[IFRAMES] == 0,
-              f"iframes={pb.memory[IFRAMES]}")
-        put_fix8(pb, body + 2,
-                 (pb.memory[PLAYER + 9] | pb.memory[PLAYER + 10] << 8) + 6)
-        put_fix8(pb, body + 6,
-                 (pb.memory[PLAYER + 11] | pb.memory[PLAYER + 12] << 8) + 9)
+            flying += 1
+            # The landing tick itself drops the i-frames.
+            assert pb.memory[HP] == hp or not pb.memory[MODE], (
+                f"hurt mid-dive after {flying} ticks")
+            assert not pb.memory[MODE] or pb.memory[IFRAMES] & 4 == 0, (
+                "hurt flicker during the dive")
+        check("dive: untouchable for the whole round trip",
+              flying > 20 and not pb.memory[MODE], f"ticks={flying}")
+        check("after landing: no leftover dive i-frames",
+              pb.memory[IFRAMES] == 0 and pb.memory[HP] == hp,
+              f"iframes={pb.memory[IFRAMES]} hp {hp}->{pb.memory[HP]}")
+        for i in (13, 14):
+            pb.memory[ENTITIES + i * ENTITY_SIZE] = 0
+        x = pb.memory[PLAYER + 9] | pb.memory[PLAYER + 10] << 8
+        y = pb.memory[PLAYER + 11] | pb.memory[PLAYER + 12] << 8
+        body = make_crawler(pb, 13, x + 6, y + 9)
         for _ in range(12):
             pb.tick()
             if pb.memory[HP] < hp:
                 break
-        check("after rush: contact hurts", pb.memory[HP] < hp,
+        check("after landing: contact hurts", pb.memory[HP] < hp,
               f"hp {hp}->{pb.memory[HP]}")
-
-        # 4) Rear and side still hurt during the rush.
-        for label, sx, sy, vx, vy in (("rear", PX, PY + 8, 3, 0),
-                                      ("side", PX + 6, PY + 13, 3, 0)):
-            arm(pb)
-            hp = pb.memory[HP]
-            fire_max(pb)
-            # Drop the shot onto his body on each early dash frame. The
-            # dash outruns a 3 px/frame shot, so a single drop only lands
-            # if the host frame happens to end on the first dash step
-            # (it stopped doing so once the room loop got faster).
-            for _ in range(6):
-                x = pb.memory[PLAYER + 9] | pb.memory[PLAYER + 10] << 8
-                make_shot(pb, 14, x + (sx - PX), sy, vx, vy)
-                pb.tick()
-                if pb.memory[HP] < hp:
-                    break
-            check(f"shield: {label} shot hurts during the rush",
-                  pb.memory[HP] < hp and pb.memory[GUARD] > 0,
-                  f"hp {hp}->{pb.memory[HP]} guard={pb.memory[GUARD]}")
 
         # 6) Non-MAX play is unchanged: ordinary A has no wave or guard, and
         # the double-tap dodge keeps its own i-frames.
@@ -257,7 +242,7 @@ def main():
     finally:
         pb.stop(save=False)
     print("[wolfkin-will-wave] PASS wave hits wide in front without knockback; "
-          "frontal guard only during the rush; rear/side and post-rush hurt")
+          "frontal shot eaten; dive untouchable out and back; landing hurts")
 
 
 if __name__ == "__main__":

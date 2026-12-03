@@ -263,6 +263,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_will_wave.py
 
+      - name: PyBoy Wolfkin full-Will Sword Dive and Whirlwind
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_max_dive_spin.py
+
       - name: PyBoy Wolfkin Longblade (slash, stab, beam, formation shots)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_longsword.py
