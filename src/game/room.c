@@ -97,7 +97,7 @@ static u8 camera_follow_ticks;
 // Active VBlanks below one whole second. Keep this across pack/map visits so
 // menu tapping cannot erase time; g_vbl_ticks itself is cleared on re-entry so
 // time spent reading those screens remains paused.
-static u8 run_clock_fraction;
+u8 room_run_clock_fraction;
 // Secret door opened by shooting a cracked wall this room (0xFF = none).
 // File scope so the seal renderer and the unseal pass can see the same gap.
 u8 secret_door_x;
@@ -107,8 +107,8 @@ u8 secret_door_y2;   // (the wide feet box needs 16px)
 // Frames of the first Road Echo reveal before the greeting box opens.
 static u8 companion_greeting;
 // Block-push state: current lean direction + how long it's been held.
-static u8 push_dir;
-static u8 push_timer;
+u8 room_push_dir;
+u8 room_push_timer;
 // Stage-entry reveal: first room of each new stage fades in from dimmed
 // palettes over ~half a second. room_stage_seen tracks the last stage revealed.
 // 0xFF means none. Index 0 is Crystal Caverns, so a BSS zero looked like
@@ -171,13 +171,14 @@ static void room_finish_law_toggle(void) {
 u8 death_timer;
 
 // Dodge dash (double-tap a direction): a fast i-frame lunge on a short
-// cooldown. tap_dir/tap_age detect the double-tap; dash_timer runs the
-// lunge; dash_cd gates re-use.
-static u8 tap_dir;       // last freshly-pressed cardinal ('L'/'R'/'U'/'D')
-static u8 tap_age;       // frames since that press
-static u8 dash_timer;    // frames left in the current dash
-static u8 dash_cd;       // cooldown before the next dash
-static i8 dash_dx, dash_dy;
+// cooldown. room_tap_dir/room_tap_age detect the double-tap; room_dash_timer
+// runs the lunge; room_dash_cd gates re-use. Global so player_clear_fields
+// can start each champion with none of it in flight (#426).
+u8 room_tap_dir;       // last freshly-pressed cardinal ('L'/'R'/'U'/'D')
+u8 room_tap_age;       // frames since that press
+u8 room_dash_timer;    // frames left in the current dash
+u8 room_dash_cd;       // cooldown before the next dash
+i8 room_dash_dx, room_dash_dy;
 // HP loss owns a short authored recoil pose. Keep it separate from iframes:
 // room entry, shields, and a dodge dash may all grant safety without falsely
 // making the champion look injured.
@@ -277,9 +278,9 @@ void room_reset_passive_timers(void) BANKED {
 static void room_clock_consume(void) {
     u8 elapsed = g_vbl_ticks;
     g_vbl_ticks = 0;
-    run_clock_fraction = (u8)(run_clock_fraction + elapsed);
-    while (run_clock_fraction >= 60) {
-        run_clock_fraction = (u8)(run_clock_fraction - 60);
+    room_run_clock_fraction = (u8)(room_run_clock_fraction + elapsed);
+    while (room_run_clock_fraction >= 60) {
+        room_run_clock_fraction = (u8)(room_run_clock_fraction - 60);
         if (run_state.run_timer < 65535) run_state.run_timer++;
     }
 }
@@ -1095,7 +1096,7 @@ void room_enter(void) {
     // A brand-new run owns a brand-new fractional clock. Normal room changes
     // retain it so transition screens cannot shave partial seconds either.
     if (run_state.room_counter == 0 && run_state.run_timer == 0)
-        run_clock_fraction = 0;
+        room_run_clock_fraction = 0;
 
     player.iframes       = 0;
 
@@ -1497,35 +1498,35 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                   : (pressed & J_UP)    ? (u8)'U'
                   : (pressed & J_DOWN)  ? (u8)'D' : 0;
             if (td) {
-                if (td == tap_dir && tap_age <= 12
-                    && dash_cd == 0 && dash_timer == 0) {
+                if (td == room_tap_dir && room_tap_age <= 12
+                    && room_dash_cd == 0 && room_dash_timer == 0) {
                     // Front-load the same compact travel budget into six
                     // frames. The launch reads immediately without extending
                     // the dodge far enough to trivialize room geometry.
-                    dash_timer = 6;
-                    dash_cd    = 30;
+                    room_dash_timer = 6;
+                    room_dash_cd    = 30;
                     if (player.iframes < 14) player.iframes = 14;
-                    dash_dx = (td == 'L') ? -1 : (td == 'R') ? 1 : 0;
-                    dash_dy = (td == 'U') ? -1 : (td == 'D') ? 1 : 0;
-                    if (dash_dx) {
-                        if (keys & J_UP) dash_dy = -1;
-                        else if (keys & J_DOWN) dash_dy = 1;
+                    room_dash_dx = (td == 'L') ? -1 : (td == 'R') ? 1 : 0;
+                    room_dash_dy = (td == 'U') ? -1 : (td == 'D') ? 1 : 0;
+                    if (room_dash_dx) {
+                        if (keys & J_UP) room_dash_dy = -1;
+                        else if (keys & J_DOWN) room_dash_dy = 1;
                     } else {
-                        if (keys & J_LEFT) dash_dx = -1;
-                        else if (keys & J_RIGHT) dash_dx = 1;
+                        if (keys & J_LEFT) room_dash_dx = -1;
+                        else if (keys & J_RIGHT) room_dash_dx = 1;
                     }
                     sfx_play(SFX_DASH);
                     fx_spawn(SPR_FX_IMPACT, 6,
                         (i16)player.x + 4, (i16)player.y + 7, 5);
                     room_shake(1, 2);
-                    tap_dir = 0;
+                    room_tap_dir = 0;
                 } else {
-                    tap_dir = td;
-                    tap_age = 0;
+                    room_tap_dir = td;
+                    room_tap_age = 0;
                 }
             }
-            if (tap_age < 255) tap_age++;
-            if (dash_cd) dash_cd--;
+            if (room_tap_age < 255) room_tap_age++;
+            if (room_dash_cd) room_dash_cd--;
         }
 
         // While dashing, override player control with a fast wall-checked
@@ -1533,24 +1534,24 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // and bullets keep moving so the dash actually dodges them; the
         // dash's i-frames keep you safe. Normal movement + block-push are
         // neutralized below via moved/move_acc = 0.
-        if (dash_timer) {
+        if (room_dash_timer) {
             u8 s;
-            u8 launch = (dash_timer == 6);
+            u8 launch = (room_dash_timer == 6);
             // The first frame snaps five cardinal pixels (four per diagonal
             // axis), then settles to the old rate. Total reach stays near the
             // prior 20-21px dodge while its important first beat gets faster.
-            u8 dash_steps = (dash_dx && dash_dy)
+            u8 dash_steps = (room_dash_dx && room_dash_dy)
                 ? (launch ? 4 : 2) : (launch ? 5 : 3);
-            dash_timer--;
+            room_dash_timer--;
             animate_walk = 1;
             for (s = 0; s < dash_steps; ++s) {
-                if (dash_dx) {
-                    ppos_t nx = (ppos_t)(player.x + dash_dx);
+                if (room_dash_dx) {
+                    ppos_t nx = (ppos_t)(player.x + room_dash_dx);
                     if (player_step_allowed(nx, player.y))
                         player.x = nx;
                 }
-                if (dash_dy) {
-                    ppos_t ny = (ppos_t)(player.y + dash_dy);
+                if (room_dash_dy) {
+                    ppos_t ny = (ppos_t)(player.y + room_dash_dy);
                     if (player_step_allowed(player.x, ny))
                         player.y = ny;
                 }
@@ -1654,9 +1655,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     }
                 }
                 if (open) {
-                    if (push_dir == cur) push_timer++;
-                    else { push_dir = cur; push_timer = 1; }
-                    if (push_timer >= 10) {
+                    if (room_push_dir == cur) room_push_timer++;
+                    else { room_push_dir = cur; room_push_timer = 1; }
+                    if (room_push_timer >= 10) {
                         u8 pressed_switch = (u8)(room_tilemap[t1y][t1x] == BGT_SWITCH
                                               || room_tilemap[t2y][t2x] == BGT_SWITCH);
                         u8 switch_x = (room_tilemap[t1y][t1x] == BGT_SWITCH) ? t1x : t2x;
@@ -1698,15 +1699,15 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                         sfx_play(SFX_DOOR);
                         if (pressed_switch) activate_switch(switch_x, switch_y);
                         if (puzzle_on_block_moved(ox, oy)) room_unseal_doors();
-                        push_timer = 0;
+                        room_push_timer = 0;
                     }
-                } else if (push_timer) {
-                    push_timer--;
+                } else if (room_push_timer) {
+                    room_push_timer--;
                 }
                 }
-            } else if (push_timer) {
-                push_timer--;              // noise decays, never hard-resets
-                if (push_timer == 0) push_dir = DIR_NONE;
+            } else if (room_push_timer) {
+                room_push_timer--;              // noise decays, never hard-resets
+                if (room_push_timer == 0) room_push_dir = DIR_NONE;
             }
         }
 
@@ -1836,10 +1837,10 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     player.will_level = 0;
                     player.fire_cooldown = player_fire_delay(w->p0);
                     if (player.class_id == 0) {
-                        dash_timer = 9;
-                        dash_cd = 45;
-                        dash_dx = dir8_dx[dir];
-                        dash_dy = dir8_dy[dir];
+                        room_dash_timer = 9;
+                        room_dash_cd = 45;
+                        room_dash_dx = dir8_dx[dir];
+                        room_dash_dy = dir8_dy[dir];
                         // No blanket i-frames: the Will wave guards only
                         // his front, and only while this dash lasts.
                     }
@@ -1921,7 +1922,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         magic_input(keys, pressed, (u8)(w->p1+1+effective_atk));
         gate_boulder_tick((u8)(keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN)));
         if (player.active_charge) secondary_cooldown_tick();
-        if (room_transform_ticks > 0 && (run_clock_fraction & 7) == 0) {
+        if (room_transform_ticks > 0 && (room_run_clock_fraction & 7) == 0) {
             room_transform_ticks--;
             if (room_transform_ticks == 0 && !room_hurt_pose_ticks) {
                 room_player_pose_locked = 0;
@@ -1931,7 +1932,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     : SPR_CLASS_BASE;
             }
         }
-        if (room_weapon_surge_ticks > 0 && (run_clock_fraction & 7) == 0) {
+        if (room_weapon_surge_ticks > 0 && (room_run_clock_fraction & 7) == 0) {
             room_weapon_surge_ticks--;
             if ((room_weapon_surge_ticks & 0x0F) == 0)
                 fx_spawn(SPR_FX_IMPACT, 0x06, (i16)player.x + 4,

@@ -342,6 +342,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_attract_mode.py
 
+      - name: Attract demos never leave the hero stuck, and replay identically across cycles (#426)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_attract_never_stuck.py
+
       - name: WATCH INTRO on the records page (play, A/B/START skip, back to records)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_watch_intro.py

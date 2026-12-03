@@ -103,8 +103,33 @@ def on_poll(_ctx):
 
 
 pb.hook_register(0, sym("_input_poll"), on_poll, None)
-stuck = 0; lastpos = None; detour = 0; detour_k = 0; t = 0
+# The bot (#426). It used to stand still for 300+ frames shooting a wall:
+# its stuck check only counted frames with a direction held, and the
+# aligned-but-out-of-range case alternates direction and no direction, so the
+# count kept resetting. Now:
+#   - stuck = the hero has not moved 2 px in STUCK_WIN frames, whatever the
+#     keys; it triggers a detour and bans the current target for a while;
+#   - each target gets at most ENGAGE_CAP frames, then it is banned too
+#     (an enemy behind a wall or out of reach is not worth the demo time);
+#   - with no target left, the bot heads for an exit, and switches exits
+#     each time it gets stuck;
+#   - it only fires when lined up with the target it is facing.
+STUCK_WIN, ENGAGE_CAP, BAN = 30, 240, 360
+EXITS = (0x04, 0x01, 0x02, 0x08)          # up, right, left, down
+detour = 0; detour_k = 0; t = 0
+hist = []                                 # hero positions, last STUCK_WIN frames
+ban = {}                                  # entity slot -> frame the ban ends
+target = None; engaged = 0
+exit_i = 0
 hp_log = []; frames = []
+
+
+def toward(dx, dy):
+    if abs(dx) >= abs(dy):
+        return 0x02 if dx < 0 else 0x01
+    return 0x04 if dy < 0 else 0x08
+
+
 while len(rec) < N:
     # decide keys for the next frame
     k = 0
@@ -113,40 +138,51 @@ while len(rec) < N:
         en = []
         for i in range(32):
             b = EN + 28 * i
-            if m[b] == 2 and (m[b + 1] & 1):
-                en.append((s16(b + 3), s16(b + 7)))
+            if m[b] == 2 and (m[b + 1] & 1) and ban.get(i, 0) <= t:
+                en.append((i, s16(b + 3), s16(b + 7)))
         t += 1
+        hist.append((px, py))
+        if len(hist) > STUCK_WIN:
+            hist.pop(0)
+        if en:
+            slot, ex, ey = min(en, key=lambda e: abs(e[1] - px) + abs(e[2] - py))
+            if slot != target:
+                target, engaged = slot, 0
+            engaged += 1
+            if engaged > ENGAGE_CAP:
+                ban[slot] = t + BAN; target = None
+        else:
+            target = None
         if detour:
             detour -= 1; k = detour_k
-        elif en:
-            ex, ey = min(en, key=lambda e: abs(e[0] - px) + abs(e[1] - py))
+        elif en and target is not None:
             dx, dy = ex - px, ey - py
-            if abs(dx) <= 6:
-                d = 0x04 if dy < 0 else 0x08
-                k = d if abs(dy) > 36 else (0x08 if dy < 0 else 0x04) if abs(dy) < 20 else 0
-                if k == 0: k = d if (t // 12) % 3 == 0 else 0
+            if abs(dx) <= 6 or abs(dy) <= 6:
+                # Lined up: face it, keep a 20-36 px gap, fire.
+                vert = abs(dx) <= 6
+                gap = abs(dy) if vert else abs(dx)
+                d = (0x04 if dy < 0 else 0x08) if vert else (0x02 if dx < 0 else 0x01)
+                back = {0x04: 0x08, 0x08: 0x04, 0x01: 0x02, 0x02: 0x01}[d]
+                k = d if gap > 36 else back if gap < 20 else (d if (t // 12) % 3 == 0 else 0)
                 if (t // 4) % 2: k |= 0x10
-            elif abs(dy) <= 6:
-                d = 0x02 if dx < 0 else 0x01
-                k = d if abs(dx) > 36 else (0x01 if dx < 0 else 0x02) if abs(dx) < 20 else 0
-                if k == 0: k = d if (t // 12) % 3 == 0 else 0
-                if (t // 4) % 2: k |= 0x10
-            elif abs(dx) < abs(dy):
-                k = 0x02 if dx < 0 else 0x01
             else:
-                k = 0x04 if dy < 0 else 0x08
+                # Line up on the shorter axis first.
+                k = (0x02 if dx < 0 else 0x01) if abs(dx) < abs(dy) else (0x04 if dy < 0 else 0x08)
         else:
-            k = (0x02 if px > 84 else 0x01) if abs(px - 80) > 4 else 0x04
-        pos = (px, py)
-        if k & 0x0F and pos == lastpos:
-            stuck += 1
-            if stuck > 14:
-                stuck = 0; detour = 16
-                detour_k = 0x01 if (k & 0x0C) else 0x08
-                if (t // 50) % 2: detour_k = 0x02 if (k & 0x0C) else 0x04
-        else:
-            stuck = 0
-        lastpos = pos
+            e = EXITS[exit_i % 4]
+            if e in (0x04, 0x08):
+                k = toward(80 - px, 0) if abs(px - 80) > 4 else e
+            else:
+                k = toward(0, 72 - py) if abs(py - 72) > 4 else e
+        if (not detour and len(hist) == STUCK_WIN
+                and max(abs(x - hist[0][0]) + abs(y - hist[0][1]) for x, y in hist) < 2):
+            # No progress: sidestep, give up on this target, try another exit.
+            if target is not None:
+                ban[target] = t + BAN; target = None
+            exit_i += 1
+            detour = 20
+            detour_k = (0x01, 0x08, 0x02, 0x04)[(t // 7) % 4]
+            hist.clear()
         if t % 30 == 0: hp_log.append(m[PL + 2])
     setkeys(k)
     tick()

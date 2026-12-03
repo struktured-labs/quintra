@@ -420,6 +420,11 @@ static u16 demo_saved_frame;
 static u16 demo_frames;
 static u16 demo_i;
 static u8 demo_left, demo_keys, demo_prev;
+// Safety net (#426): room iterations the hero has stood on one pixel, and
+// that pixel. A demo that drifts off its recording into a wall ends early
+// instead of shooting the wall for the rest of its run.
+static u8 demo_still, demo_px, demo_py;
+#define ATTRACT_STILL_MAX 120u    // >= 2 s: a room iteration is >= 1 frame
 
 screen_id_t intro_watch(void) BANKED {
     // Replay entry (no boot settle), skip keys of the boot intro. Plays even
@@ -444,6 +449,7 @@ screen_id_t attract_begin(void) BANKED {
     demo_left = 0;
     demo_keys = 0;
     demo_prev = 0;
+    demo_still = 0;
     demo_saved_easy = class_select_easy_mode;
     demo_saved_frame = loop_frame_counter;
     class_select_easy_mode = 0;
@@ -498,6 +504,16 @@ screen_id_t attract_demo_frame(void) BANKED {
         }
         if (demo_left != 0xFF) demo_left--;
         keys = demo_keys;
+        if (scr == SCREEN_ROOM) {
+            if ((u8)player.x == demo_px && (u8)player.y == demo_py) {
+                if (++demo_still >= ATTRACT_STILL_MAX)
+                    return attract_demo_end(input_keys);
+            } else {
+                demo_still = 0;
+                demo_px = (u8)player.x;
+                demo_py = (u8)player.y;
+            }
+        }
     }
     input_keys = keys;
     input_pressed = (u8)(keys & ~demo_prev);

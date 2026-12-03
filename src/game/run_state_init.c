@@ -50,7 +50,15 @@ static void clear_run_state(void) {
 }
 
 void run_state_init(u32 seed) BANKED {
+    u8 i;
     clear_run_state();
+    // Room-clear respawn cooldowns belong to one run (#426). Left over, a
+    // new run could match a room "recently cleared" by the previous run and
+    // despawn its enemies.
+    run_state.room_visit_seq = 0;
+    for (i = 0; i < ROOM_RESPAWN_SLOTS; ++i)
+        run_state.room_clear_tag[i] = run_state.room_clear_id[i]
+            = run_state.room_clear_seq[i] = 0;
     run_state.vignette_seen = 0;
     run_state.secret_shop = 0;
     run_state.veil_charms = 0;
