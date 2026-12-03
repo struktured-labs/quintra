@@ -10,6 +10,7 @@
 #include "game/room.h"
 #include "game/puzzle.h"
 #include "game/sun_lattice.h"
+#include "game/wolfkin_max.h"
 #include "render/tiles.h"
 #include "audio/sfx.h"
 #include "content.h"
@@ -84,9 +85,17 @@ static u8 spin_step(u8 age) {
     return k > SPIN_STEPS ? SPIN_STEPS : k;
 }
 
+/* A MAX whirlwind blade has no cock-back and never ends on its own: map its
+ * running age onto one revolution (ages 4..19, steps 0..7) forever. */
+static u8 loop_age(u8 age) {
+    return (u8)(SPIN_WINDUP + 1 + ((u8)(age - 1) & 15));
+}
+
 u8 wolfkin_sword_live(const entity_t *e) BANKED {
     u8 age = e->ai_data[0];
     if (e->ai_data[7] & 0x80) {
+        if (e->ai_data[7] & SWORD_MAX_BLADE)
+            return (u8)(e->state != SPIN_SMEAR || age >= 3);
         u8 k = spin_step(age);
         if (k == 0xFF) return 0;
         /* The arc trail only exists (and only cuts) once the blade has moved. */
@@ -197,20 +206,38 @@ static void blade_tile(entity_t *e, u8 dir, u8 piece, u8 spin) {
 void wolfkin_sword_update(entity_t *e) BANKED {
     u8 dir = (u8)(e->ai_data[7] & 7);
     u8 slash = (u8)(e->ai_data[7] & 0x80);
+    u8 maxb = (u8)(e->ai_data[7] & SWORD_MAX_BLADE);
     u8 age = e->ai_data[0];
     u8 seg = e->state;
-    if (age < 0xF0) e->ai_data[0] = (u8)(age + 1);
+    u8 blank;
+    /* MAX blades wrap: 256 is a whole number of 16-age revolutions. */
+    if (age < 0xF0 || maxb) e->ai_data[0] = (u8)(age + 1);
     age = e->ai_data[0];
+    blank = (u8)(age < 3);
+    if (maxb && slash) {
+        /* Whirlwind: each body is cut again once per revolution. */
+        /* wolfkin_max.c clears the shared swing latch once per turn; each
+         * piece clears its own last-body memory here. */
+        if (!(age & 15)) e->ai_data[5] = 0xFF;
+        age = loop_age(age);
+    } else {
+        blank = (u8)(spin_step(age) == 0xFF || spin_step(age) == 0);
+    }
     place_seg(e, dir, slash, seg, age);
     sword_touch_tiles(e, slash ? spin_dir(dir, age) : dir);
     if (!slash) {
         blade_tile(e, dir, seg, 0);
+        /* Sword Dive: hits knock along the leg (away, then home). */
+        if (maxb) {
+            e->vx = wolfkin_max_leg_dx;
+            e->vy = wolfkin_max_leg_dy;
+        }
         return;
     }
     if (seg == SPIN_SMEAR) {
         u8 h = (u8)((spin_dir(dir, age) + 7) & 7);
         u8 f = 0;
-        if (spin_step(age) == 0xFF || spin_step(age) == 0) {
+        if (blank) {
             e->sprite_tile = SPR_CLAW_BLANK;
             e->ai_data[4] = 0;
             return;
@@ -336,6 +363,22 @@ u8 wolfkin_sword_fire(u8 dir, u8 slash, u8 damage) BANKED {
     }
     sfx_play_weapon(PROJ_SPIKE);
     return first;
+}
+
+/* One full-Will MAX blade segment (wolfkin_max.c owns the blade): pierce
+ * never runs out; the controller keeps it alive and kills it. */
+u8 wolfkin_sword_spawn_max(u8 dir, u8 spin, u8 seg, u8 dmg) BANKED {
+    u8 j = spawn_seg(dir, spin, seg, dmg, 8);
+    if (j != 0xFF) {
+        entities[j].ai_data[7] |= SWORD_MAX_BLADE;
+        entities[j].ai_data[3] |= PROJ_FLAG_CONVERGENCE;
+        entities[j].hp = 200;
+    }
+    return j;
+}
+
+void wolfkin_sword_latch_reset(void) BANKED {
+    sword_hit_n = 0;
 }
 
 extern u8 player_penta_aim;

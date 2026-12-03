@@ -34,6 +34,7 @@ void new_monsters_foyer_warp(void) BANKED;
 #include "game/procgen.h"
 #include "game/projectile.h"
 #include "game/wolfkin_sword.h"
+#include "game/wolfkin_max.h"
 void secondary_fire(u8 dir,u8 moving,u8 damage) BANKED;
 void magic_input(u8 keys, u8 pressed, u8 damage) BANKED;
 void secondary_cooldown_tick(void) BANKED;
@@ -536,6 +537,11 @@ static u8 player_step_allowed(i16 nx, i16 y) {
     return room_player_position_in_bounds(nx, y)
         && player_feet_blocked_at(nx, y) == 0
         && player_body_obstacles_at(nx, y) == 0;
+}
+
+// The Sword Dive (bank 32) walks the same collision contract.
+u8 room_step_ok(i16 x, i16 y) BANKED {
+    return player_step_allowed(x, y);
 }
 
 static u8 room_is_arena(void) {
@@ -1558,6 +1564,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             }
             dx = 0; dy = 0; moved = 0; player.move_acc = 0;
         }
+        // Wolfkin's full-Will Sword Dive flies him itself and the
+        // Whirlwind trims his pace (#438). No far call while idle.
+        if (wolfkin_max_mode && wolfkin_max_tick(keys)) {
+            animate_walk = 1;
+            dx = 0; dy = 0; moved = 0; player.move_acc = 0;
+        }
 
         // --- Pushable blocks: press against a block (cardinal move) and,
         //     if the tile behind it is open floor, it slides one tile.
@@ -1833,17 +1845,11 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 max_fired = will_fire_max(player.starter_weapon, dir,
                     (u8)(w->p1 + effective_atk));
                 if (max_fired) {
+                    // Wolfkin's dive/whirlwind (wolfkin_max.c) owns his
+                    // recovery and movement from here.
                     player.will_charge = 0;
                     player.will_level = 0;
                     player.fire_cooldown = player_fire_delay(w->p0);
-                    if (player.class_id == 0) {
-                        room_dash_timer = 9;
-                        room_dash_cd = 45;
-                        room_dash_dx = dir8_dx[dir];
-                        room_dash_dy = dir8_dy[dir];
-                        // No blanket i-frames: the Will wave guards only
-                        // his front, and only while this dash lasts.
-                    }
                 }
             }
         }

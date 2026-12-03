@@ -12,6 +12,7 @@
 #include "game/will.h"
 #include "game/loop.h"
 #include "game/wolfkin_wave.h"
+#include "game/wolfkin_max.h"
 #include "game/will_maxfx.h"
 #include "render/tiles.h"
 #include "content.h"
@@ -182,11 +183,14 @@ u8 will_fire_max(u8 weapon_index, u8 dir, u8 damage) BANKED {
     // Tide Vortex, or the other authored signatures.
     if (will_maxfx_locked()) return 0;
 
-    // Fang Forms — Moonfang Rush. Three steel lanes travel with a brief
-    // body-dash applied by room.c: broad enough to read as a slash, short
-    // enough to remain the game's true melee MAX. Ordinary A still follows
-    // the held implement after a swap; the MAX does not.
+    // Wolfkin's MAX splits by input (#438). A alone is the held Whirlwind;
+    // with a direction it is the Sword Dive: the Moonfang lanes and the Will
+    // wave fire once here, then wolfkin_max.c flies him out and home.
+    // Ordinary A still follows the held implement after a swap; the MAX
+    // does not.
     if (player.class_id == 0) {
+        if (wolfkin_max_pad_neutral())
+            return wolfkin_max_begin_spin(damage);
         kind = PROJ_SPIKE;
         first = max_spawn(dir8_dx[dir], dir8_dy[dir],
             (u8)(damage + 3), PROJ_SPIKE);
@@ -199,6 +203,7 @@ u8 will_fire_max(u8 weapon_index, u8 dir, u8 damage) BANKED {
         if (first != 0xFF) {
             wolfkin_wave_begin(dir, damage);
             will_maxfx_begin(0, dir, damage);   // claw scars + cross-rend
+            wolfkin_max_begin_dive(dir, damage);
         }
     // Tail Spike — Thunderline Bastion; Featherbarb — Murderstorm Eclipse.
     // Authored controllers in bank 30 own their art, sound and hits.

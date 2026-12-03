@@ -182,7 +182,11 @@ def main():
             'root wrote the logical tilemap'
 
         # Shot crosses the overlay because the logical tile is still floor.
+        # An ordinary shot: a Will bar charged during the setup would turn
+        # right+A into Wolfkin's Sword Dive (#438) and fly him off his mark.
         pb.memory[PL + 22] = 0
+        pb.memory[PL + 42] = 0     # will_charge
+        pb.memory[PL + 48] = 0     # will_level
         pb.button_press('right')
         pb.button_press('a')
         pb.tick(6)

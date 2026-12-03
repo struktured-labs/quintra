@@ -745,17 +745,40 @@ static void corvin_tick(u8 t) {
 }
 
 // ---- Wolfkin: Moonfang Cross-Rend (beat two) --------------------------------
+// The Sword Dive (wolfkin_max.c) reports its turnaround; the crescent hangs
+// there and shears WOLFKIN_SHEAR_DELAY ticks later (never before f24, so the
+// Will wave's crescent cels are gone and the art has its own tiles).
+#define WOLFKIN_SHEAR_DELAY 6
+static u8 wolfkin_shear_t(void) {
+    // fx_stop holds turn tick + 1; 0 while the hero is still flying out.
+    if (!fx_stop) return 0xFF;
+    return (u8)((fx_stop < 19 ? 18 : (u8)(fx_stop - 1)) + WOLFKIN_SHEAR_DELAY);
+}
+
+void will_maxfx_wolfkin_turn(i16 x, i16 y) BANKED {
+    if (will_maxfx_live != 1 || fx_stop) return;
+    if (x < 12) x = 12;
+    if (y < 12) y = 12;
+    if (x > (i16)room_world_width - 12) x = (i16)room_world_width - 12;
+    if (y > (i16)room_world_height - 12) y = (i16)room_world_height - 12;
+    fx_px = x;
+    fx_py = y;
+    fx_stop = (u8)(will_maxfx_t + 1);
+}
+
 static void wolfkin_tick(u8 t) {
     i16 qx = (i16)(-fx_dy * 4), qy = (i16)(fx_dx * 4);
+    u8 shear = wolfkin_shear_t();
     if (t == 6) unwash();
     if (t == 17) {
         // The Will wave's crescent cels are done (14 frames): borrow 200..203.
         set_sprite_data(WILL_MAXFX_TILE, 4, fx_tiles_wolfkin);
         palette_obj_load(2, pal_wolfkin);
     }
-    if (t == 28) palette_obj_load(2, pal_white);
-    if (t == 34) {
-        // The crescent shears inward: one more chord on each nearby body.
+    if (shear == 0xFF) goto draw;   // still flying out: no beat two yet
+    if (t == (u8)(shear - 6)) palette_obj_load(2, pal_white);
+    if (t == shear) {
+        // The crescent shears at the turnaround: one chord on each body near.
         fx_kx = fx_floor(fx_px, fx_py) ? fx_px : (i16)player.x + 8;
         fx_ky = fx_floor(fx_px, fx_py) ? fx_py : (i16)player.y + 8;
         fx_ctile = FX_T(3);
@@ -766,28 +789,30 @@ static void wolfkin_tick(u8 t) {
         fx_ch1(0x16, 0x40, 0xD3, 1800, 10);
         fx_ch4(0x81, 0x1B, 8);
     }
-    if (t == 36) palette_obj_load(2, pal_wolfkin);
-    if (t == 38) unwash();
+    if (t == (u8)(shear + 2)) palette_obj_load(2, pal_wolfkin);
+    if (t == (u8)(shear + 4)) unwash();
+draw:
     if (carrier_ok()) carrier_park();
     hide_all();
-    if (t <= 16) {
-        // Two claw scars flicker along the dash path.
+    if (t <= 16 || shear == 0xFF) {
+        // Two claw scars flicker in the dive's wake.
         if (!(t & 1)) {
-            put(0, (i16)(fx_cx + fx_dx * 14 + qx), (i16)(fx_cy + fx_dy * 14 + qy),
+            i16 hx = (i16)player.x + 8, hy = (i16)player.y + 8;
+            put(0, (i16)(hx - fx_dx * 14 + qx), (i16)(hy - fx_dy * 14 + qy),
                 SPR_FX_SWING, fx_dx < 0 ? S_FLIPX : 0);
-            put(1, (i16)(fx_cx + fx_dx * 28 - qx), (i16)(fx_cy + fx_dy * 28 - qy),
+            put(1, (i16)(hx - fx_dx * 28 - qx), (i16)(hy - fx_dy * 28 - qy),
                 SPR_FX_SWING, fx_dx < 0 ? S_FLIPX : 0);
         }
-    } else if (t < 34) {
-        // The crescent hangs at the dash apex, a crossed pair of claws.
-        u8 tile = (t >= 28) ? FX_T(1) : WILL_MAXFX_TILE;
-        if (t >= 28 || (t & 1)) {
+    } else if (t < shear) {
+        // The crescent hangs at the turnaround, a crossed pair of claws.
+        u8 tile = (t >= (u8)(shear - 6)) ? FX_T(1) : WILL_MAXFX_TILE;
+        if (t >= (u8)(shear - 6) || (t & 1)) {
             put(0, (i16)(fx_px - 3), fx_py, tile, 0);
             put(1, (i16)(fx_px + 3), fx_py, tile, S_FLIPX);
         }
     } else {
-        // f34: a 16x16 X shears closed, then shatters outward and blinks.
-        u8 s = (u8)(t - 34);
+        // The 16x16 X shears closed, then shatters outward and blinks.
+        u8 s = (u8)(t - shear);
         u8 tile = (s < 3) ? FX_T(2) : FX_T(3);
         if (s >= 3 && (t & 1)) return;
         put(0, (i16)(fx_px - 4 - s), (i16)(fx_py - 4 - s), tile, 0);
@@ -926,7 +951,11 @@ void will_maxfx_tick(void) BANKED {
             break;
         default:
             wolfkin_tick(t);
-            if (t >= WILL_MAXFX_WOLFKIN_TICKS) { fx_end(); return; }
+            if (t >= WILL_MAXFX_WOLFKIN_TICKS
+                || (fx_stop && t >= (u8)(wolfkin_shear_t() + 8))) {
+                fx_end();
+                return;
+            }
             break;
     }
     will_maxfx_t = (u8)(t + 1);
