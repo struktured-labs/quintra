@@ -79,10 +79,17 @@ void class_palette_cache_obj(u8 slot, u8 class_id) BANKED {
 // OBJ 1, weapon on OBJ 2. The tables live in this bank, so callers in other
 // banks must come through here; reading them directly from bank 23 loaded
 // whatever bank 23 holds at the same offsets (#347).
+// OBJ 1 is mirrored into obj_pal_cache[1]: the stage map's hero icon is
+// coloured from that cache, which otherwise still holds the title's spirit 0
+// (Wolfkin) after a CONTINUE, or the bare class colours once a tier is
+// earned (#427).
 void class_palette_load_hero(u8 class_id, u8 tier, u8 weapon_kind) BANKED {
+    const u16 *body;
     if (class_id >= 5) class_id = 0;
-    palette_obj_load(1, tier
+    body = tier
         ? class_obj_upgrade_palettes[class_id][tier - 1]
-        : class_obj_palettes[class_id]);
+        : class_obj_palettes[class_id];
+    memcpy(obj_pal_cache[1], body, 8);
+    palette_obj_load(1, obj_pal_cache[1]);
     palette_obj_load(2, weapon_obj_palettes[weapon_kind]);
 }
