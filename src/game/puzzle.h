@@ -38,6 +38,11 @@ extern u8 room_hidden_secret_y;
 extern u8 room_hidden_secret_x2;
 extern u8 room_hidden_secret_y2;
 extern u8 room_hidden_secret_bit;
+// #437: 1 when this visit re-authored an already-opened hidden mouth (the
+// stage's dungeon_phase bit was set before entry). Stepping through such a
+// mouth arms secret_vault_spent (room.h) so the cache is generated empty (no
+// loot farming), while companion_discover() still runs on the walk-in.
+extern u8 room_hidden_secret_restored;
 // Push Seal socket (2x2 gold plate, top-left), 0xFF when absent.
 extern u8 room_socket_x;
 extern u8 room_socket_y;

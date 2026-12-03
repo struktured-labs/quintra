@@ -29,6 +29,8 @@ u8 room_hidden_secret_y;
 u8 room_hidden_secret_x2;
 u8 room_hidden_secret_y2;
 u8 room_hidden_secret_bit;
+u8 room_hidden_secret_restored;
+u8 secret_vault_spent;
 u8 room_socket_x = 0xFF;
 u8 room_socket_y = 0xFF;
 
@@ -335,6 +337,7 @@ void puzzle_prepare_room(void) BANKED {
     room_puzzle_phase_bit = RUN_PHASE_OPEN_BIT;
     room_hidden_secret_kind = HIDDEN_SECRET_NONE;
     room_hidden_secret_bit = 0;
+    room_hidden_secret_restored = 0;
     room_socket_x = room_socket_y = 0xFF;
     room_rune_count = 0;
     room_rune_lit_mask = 0;
@@ -391,7 +394,32 @@ void puzzle_prepare_room(void) BANKED {
         // cache decline to appear; they can never recreate an already-looted
         // vault for farming after backtracking.
         room_hidden_secret_bit = RUN_HIDDEN_SECRET_BIT((u8)(seed >> 24));
-        if (run_state.dungeon_phase & room_hidden_secret_bit) return;
+        if (run_state.dungeon_phase & room_hidden_secret_bit) {
+            // #437: already opened (or walked) this stage. The parent room
+            // is regenerated on every visit and secret_door_* is WRAM, so
+            // re-author the open mouth instead of the unsolved cairn/wall:
+            // leaving by a wrong door must not erase the cache (and with it
+            // the Road Echo reveal the best ending needs). Tilemap and
+            // secret_door_* only; the full draw that follows paints it.
+            u8 mx, my, mx2, my2;
+            if (roll + 1 == HIDDEN_SECRET_PUSH) {
+                floor_rect(4, 4, 6, 6);
+                mx = 6; my = 0; mx2 = 7; my2 = 0;
+            } else if (seed & 0x200000UL) {
+                my = (u8)(2 + ((u8)(seed >> 24) % 5));
+                if (seed & 0x100000UL) my = (u8)(my + 9);
+                mx = mx2 = 0; my2 = (u8)(my + 1);
+            } else {
+                mx = (u8)(2 + ((u8)(seed >> 24) % 6));
+                if (seed & 0x100000UL) mx = (u8)(mx + 10);
+                my = my2 = 0; mx2 = (u8)(mx + 1);
+            }
+            room_tilemap[my][mx] = room_tilemap[my2][mx2] = BGT_DOOR;
+            secret_door_x = mx; secret_door_y = my;
+            secret_door_x2 = mx2; secret_door_y2 = my2;
+            room_hidden_secret_restored = 1;
+            return;
+        }
         room_hidden_secret_kind = (u8)(roll + 1);
         if (room_hidden_secret_kind == HIDDEN_SECRET_PUSH) {
             u8 i;
