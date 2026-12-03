@@ -135,6 +135,13 @@ def main():
             f"{pb.memory[heart + 23]:#x} hero "
             f"{pb.memory[PL + 9]},{pb.memory[PL + 11]} hp "
             f"{pb.memory[PL + HP]}/{pb.memory[PL + HP_MAX]}")
+        # pickup.c stores the relic in the Pack, then applies its stats a few
+        # instructions later. PyBoy's tick() can return between the two
+        # (it stops at VBlank, mid-code), so give the bonus a frame or so.
+        for _ in range(4):
+            if pb.memory[PL + HP_MAX] == 16:
+                break
+            pb.tick()
         assert pb.memory[PL + HP_MAX] == 16, f"max HP {pb.memory[PL + HP_MAX]}"
 
         # 7. A tap still uses a tool: one Rift Bomb is spent and play resumes.

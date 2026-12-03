@@ -64,7 +64,19 @@ static void palette_obj_wait_access(void) {
     }
 }
 
+// WRAM copy of the hero's OBJ 1 colours. Code that needs them back (the
+// stage vignette fades the champion from them) reads this, never OCPD:
+// WasmBoy, the itch web player, does not return palette RAM on OCPD reads,
+// so a read-back gave four identical colours, a flat silhouette (#424).
+u16 palette_obj1_shadow[4];
+
 void palette_obj_load(u8 slot, const u16 *colors) {
     palette_obj_wait_access();
     load_to_pal(1, slot, colors);
+    if (slot == 1) {
+        u8 *dst = (u8 *)palette_obj1_shadow;
+        const u8 *src = (const u8 *)colors;
+        u8 n = 8;
+        do { *dst++ = *src++; } while (--n);
+    }
 }
