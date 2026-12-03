@@ -129,8 +129,10 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             score_add(pts);
         }
         run_state_record_enemy_kill();
-        if (eid == ENEMY_STAGE_REAPER)
+        if (eid == ENEMY_STAGE_REAPER) {
             run_state.dungeon_puzzles |= RUN_REAPER_CLEARED_BIT;
+            run_state.rift_sigils |= RUN_REAPER_FELL_SIGIL;
+        }
         // Vampiric Sigil (item id 29): slow dungeon sustain.
         // Multiple copies keep their stat boosts but do not
         // multiply the heal, avoiding runaway immortality.

@@ -18,6 +18,10 @@ ENTITY = 28
 BOSSES_TO_WIN = 9
 RUN_REAPER = 1 << 2
 RUN_HEXA = 1 << 4
+# rift_sigils is the u16 at RS + 23; bit 15 is the run-long Reaper kill (#327).
+RIFT_SIGILS_HI = 24
+REAPER_FELL_HI = 0x80
+ENEMY_STAGE_REAPER = 34
 COMPANION_DISCOVERED = 0x80
 IDLE, TELEGRAPH, ACTIVE, RECOVERY = 0, 1, 2, 3
 HEXA_BG_TILE = 40
@@ -554,9 +558,104 @@ def test_hexa_kill_and_migration():
         pb.stop(save=False)
 
 
+def results_row(pb, row):
+    """Tile ids of one results-page row; column 0 is always blank there."""
+    base = 0x9C00 if pb.memory[0xFF40] & 0x08 else 0x9800
+    return [pb.memory[0, base + row * 32 + x] for x in range(20)]
+
+
+def inked(pb, row):
+    cells = results_row(pb, row)
+    return sum(1 for t in cells if t != cells[0])
+
+
+def test_reaper_kill_outlives_dungeon_door():
+    """#327: a Reaper hunt won in an early stage still counts at Void Lord.
+
+    run_state_begin_dungeon zeroes dungeon_puzzles at every dungeon door,
+    which used to erase the kill long before the results page asked.
+    """
+    pb = boot_room()
+    try:
+        # The first room spawns its roster a few frames in; recast one of
+        # those enemies as a one-HP Dread Reaper.
+        target = None
+        for _ in range(120):
+            pb.tick()
+            for i in range(1, 32):
+                base = EN + i * ENTITY
+                if pb.memory[base] == 2 and (pb.memory[base + 1] & 0x07) == 0x07:
+                    target = base
+                    break
+            if target is not None:
+                break
+        assert target is not None, "first room never spawned an enemy"
+        pb.memory[target + 17] = ENEMY_STAGE_REAPER
+        pb.memory[target + 14] = 1
+        assert not (pb.memory[RS + RIFT_SIGILS_HI] & REAPER_FELL_HI)
+        slot = None
+        for i in range(1, 32):
+            base = EN + i * ENTITY
+            if not (pb.memory[base + 1] & 1):
+                slot = base
+                break
+        assert slot is not None
+        for _ in range(60):
+            if not (pb.memory[target + 1] & 1):
+                break
+            for off in range(ENTITY):
+                pb.memory[slot + off] = 0
+            pb.memory[slot] = 1
+            pb.memory[slot + 1] = 0x13
+            for off in (3, 4, 7, 8):
+                pb.memory[slot + off] = pb.memory[target + off]
+            pb.memory[slot + 14] = 1
+            pb.memory[slot + 16] = 90
+            pb.memory[slot + 25] = 0xFF
+            pb.memory[slot + 26] = 255
+            pb.tick()
+        assert pb.memory[RS + 27] & RUN_REAPER, "Reaper kill did not set the dungeon bit"
+        assert pb.memory[RS + RIFT_SIGILS_HI] & REAPER_FELL_HI, (
+            "Reaper kill did not set the run-long bit")
+        # What the next dungeon door does to the per-dungeon byte.
+        pb.memory[RS + 27] = 0
+        offer_victory(pb, companion=True)
+        skip_to_results(pb)
+        assert inked(pb, 13) == 0, "qualified results still show the sealed hint"
+        pb.screen.image.save(ROOT / "tmp" / "hexa_results_qualified.png")
+        enter_sanctum(pb)
+        print("[hexa] PASS an early Reaper kill still offers Dragmar")
+    finally:
+        pb.stop(save=False)
+
+
+def test_results_name_what_is_missing():
+    """#327: an unqualified clear says Dragmar exists and what it needs."""
+    cases = (
+        ("both", False, False, 15),     # NEED REAPER+ECHO
+        ("reaper", False, True, 10),    # NEED REAPER
+        ("echo", True, False, 8),       # NEED ECHO
+    )
+    for label, reaper, companion, ink in cases:
+        pb = boot_room()
+        try:
+            offer_victory(pb, reaper=reaper, companion=companion)
+            skip_to_results(pb)
+            pb.tick(4)
+            assert inked(pb, 13) == 13, f"{label}: DRAGMAR SLEEPS missing"
+            got = inked(pb, 14)
+            assert got == ink, f"{label}: need line has {got} glyphs, want {ink}"
+            pb.screen.image.save(ROOT / "tmp" / f"hexa_results_need_{label}.png")
+        finally:
+            pb.stop(save=False)
+    print("[hexa] PASS unqualified results name the missing Reaper/Echo")
+
+
 def main():
     test_unlock_kill()
     test_descend_without_qualification()
+    test_reaper_kill_outlives_dungeon_door()
+    test_results_name_what_is_missing()
     test_limbs_spotlight_and_shunt()
     test_budget_and_stalls()
     test_palette_and_audio()
