@@ -422,7 +422,10 @@ static u16 demo_i;
 static u8 demo_left, demo_keys, demo_prev;
 // Safety net (#426): room iterations the hero has stood on one pixel, and
 // that pixel. A demo that drifts off its recording into a wall ends early
-// instead of shooting the wall for the rest of its run.
+// instead of shooting the wall for the rest of its run. It only fires on a
+// desync: the shipped recordings never hold still this long, in-room pauses
+// included (scripts/test_attract_never_stuck.py plays each demo three times
+// and fails if any play ends early).
 static u8 demo_still, demo_px, demo_py;
 #define ATTRACT_STILL_MAX 120u    // >= 2 s: a room iteration is >= 1 frame
 
@@ -450,6 +453,7 @@ screen_id_t attract_begin(void) BANKED {
     demo_keys = 0;
     demo_prev = 0;
     demo_still = 0;
+    demo_px = demo_py = 0xFF;   // no hero pixel seen yet this demo
     demo_saved_easy = class_select_easy_mode;
     demo_saved_frame = loop_frame_counter;
     class_select_easy_mode = 0;

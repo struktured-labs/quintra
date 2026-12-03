@@ -144,14 +144,19 @@ while len(rec) < N:
         hist.append((px, py))
         if len(hist) > STUCK_WIN:
             hist.pop(0)
-        if en:
+        while en:
             slot, ex, ey = min(en, key=lambda e: abs(e[1] - px) + abs(e[2] - py))
             if slot != target:
                 target, engaged = slot, 0
             engaged += 1
-            if engaged > ENGAGE_CAP:
-                ban[slot] = t + BAN; target = None
-        else:
+            if engaged <= ENGAGE_CAP:
+                break
+            # Time is up: ban it and re-pick from the rest this same frame,
+            # so the hero does not twitch toward an exit for one frame.
+            ban[slot] = t + BAN
+            en = [e for e in en if e[0] != slot]
+            target = None
+        if not en:
             target = None
         if detour:
             detour -= 1; k = detour_k

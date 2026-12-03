@@ -35,7 +35,11 @@ def sym(name):
 
 
 SCR, DEMO, PL = sym("_loop_current_screen"), sym("_attract_demo"), sym("_player")
-DEMO_IDX = None
+# The demo index is a static in intro.c (no .noi symbol). Each demo starts a
+# different class, so the hero's class byte (player.class_id) names the demo.
+CLASS = PL + 0
+DEMO_FRAMES = int(re.search(r"#define ATTRACT_DEMO_FRAMES (\d+)u",
+                            (ROOT / "src/game/attract_demo_data.h").read_text()).group(1))
 ROOM = 5
 STILL_MAX = 180            # PyBoy frames (3 s at 60 Hz)
 PLAYS_EACH = 3
@@ -51,15 +55,22 @@ def main():
         v = m[a] | (m[a + 1] << 8)
         return v - 65536 if v & 0x8000 else v
 
-    traces = [[tuple(p[:2]) for p in json.loads((ROOT / r).read_text())["trace"]] for r in DEMOS]
+    recs = [json.loads((ROOT / r).read_text()) for r in DEMOS]
+    traces = [[tuple(p[:2]) for p in d["trace"]] for d in recs]
+    by_class = {d["class"]: i for i, d in enumerate(recs)}
+    assert len(by_class) == len(DEMOS), "demos must start distinct classes"
     plays = []                 # per demo play: dict(idx, still_max, at, polls, drift)
     cur = {"polls": []}
 
     def on_poll(_ctx):
         # Sampled like the recorder: input_poll entry, once ROOM/DIALOG began.
-        if m[DEMO] and m[SCR] in (ROOM, 10):
+        if not m[DEMO]:
+            return
+        cur["all"] = cur.get("all", 0) + 1      # every call ATTRACT_DEMO_FRAMES counts
+        if m[SCR] in (ROOM, 10) and not cur.get("started"):
             cur["started"] = True
-        if cur.get("started") and m[DEMO]:
+            cur["class"] = m[CLASS]
+        if cur.get("started"):
             cur["polls"].append((s16(PL + 9), s16(PL + 11)))
 
     pb.hook_register(0, sym("_input_poll"), on_poll, None)
@@ -73,17 +84,22 @@ def main():
         frame += 1
         demo = m[DEMO]
         if demo and not in_demo:
-            play = {"idx": len(plays) % len(DEMOS), "still_max": 0, "at": None, "start": frame}
+            play = {"idx": None, "still_max": 0, "at": None, "start": frame}
             cur.clear(); cur["polls"] = []
             still, last = 0, None
         elif in_demo and not demo:
             n = len(cur["polls"])
-            want = traces[play["idx"]]
-            play["polls"] = n
-            play["drift"] = next((i for i in range(min(n, len(want))) if cur["polls"][i] != want[i]), None)
+            play["idx"] = by_class.get(cur.get("class"))
+            want = traces[play["idx"]] if play["idx"] is not None else []
+            play["polls"], play["all"], play["want"] = n, cur.get("all", 0), len(want)
+            # Playback is the recording's prefix: the frame budget also spends
+            # the RUN_INIT polls before the first room poll.
+            play["expect"] = DEMO_FRAMES - (play["all"] - n)
+            play["drift"] = next((i for i in range(min(n, len(want))) if cur["polls"][i] != want[i]),
+                                 None if n <= len(want) else len(want))
             plays.append(play)
             print(f"demo {play['idx']} play {len(plays)}: frames {play['start']}..{frame}, "
-                  f"{n} polls, longest still {play['still_max']} frames"
+                  f"{n} room polls of {play['all']} (recording {len(want)}), longest still {play['still_max']} frames"
                   f"{'' if play['at'] is None else ' ending at frame ' + str(play['at'])}, "
                   f"first drift from recording {play['drift']}", flush=True)
             if len(plays) >= PLAYS_EACH * len(DEMOS):
@@ -104,9 +120,9 @@ def main():
     fail = []
     if len(plays) < PLAYS_EACH * len(DEMOS):
         fail.append(f"only {len(plays)} demo plays in {LIMIT} frames")
-    seen = {p["idx"] for p in plays}
-    if seen != set(range(len(DEMOS))):
-        fail.append(f"demos played: {sorted(seen)}")
+    order = [p["idx"] for p in plays]
+    if order != [k % len(DEMOS) for k in range(len(plays))]:
+        fail.append(f"demos played in order {order}, expected them to alternate from demo 0")
     for k, p in enumerate(plays):
         if p["still_max"] > STILL_MAX:
             fail.append(f"play {k + 1} (demo {p['idx']}): hero still {p['still_max']} frames "
@@ -114,8 +130,12 @@ def main():
         if p["drift"] is not None:
             fail.append(f"play {k + 1} (demo {p['idx']}): drifted off its recording at poll "
                         f"{p['drift']} (state leaked from an earlier demo)")
-        if p["polls"] < 880:
-            fail.append(f"play {k + 1} (demo {p['idx']}): ended early after {p['polls']} polls")
+        if p["all"] != DEMO_FRAMES or p["polls"] != p["expect"]:
+            fail.append(f"play {k + 1} (demo {p['idx']}): ran {p['all']} polls ({p['polls']} in the "
+                        f"room), expected the full {DEMO_FRAMES} (ended early?)")
+        if p["polls"] > p["want"]:
+            fail.append(f"play {k + 1} (demo {p['idx']}): {p['polls']} room polls but the "
+                        f"recording has only {p['want']}")
     worst = max((p["still_max"] for p in plays), default=0)
     print(f"longest still over {len(plays)} plays: {worst} frames (limit {STILL_MAX})")
     for f in fail:
