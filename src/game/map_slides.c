@@ -87,7 +87,8 @@ static void draw_icon(u8 x, u8 y, u8 icon, u8 attr) {
 // "you" marks become the current hero: the dungeon node is the class's real
 // 16x16 sprite, copied from OBJ VRAM, and the one-tile mark is that class's
 // mini. Both wear the hero's live OBJ palette (gear tier included) over the
-// map's dark ground.
+// map's dark ground. obj_pal_cache[1] holds it because room setup loads the
+// hero through class_palette_load_hero, which mirrors OBJ 1 there (#427).
 void map_marks_begin(void) BANKED {
     u8 buf[64];
     u16 pal[4];
