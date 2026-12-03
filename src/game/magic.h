@@ -55,6 +55,8 @@ extern u8 magic_hold;          // frames B has been held (0 = not charging)
 extern u8 magic_last_spell;    // last cast spell id, 0xFF none
 extern u8 magic_casts;         // wraps; increments per successful cast
 extern u8 magic_ward_ticks;    // frames left on the live ward (pauses Will)
+// Will level (will_b_tier 0..3 = L1..L4) of the last successful cast.
+extern u8 magic_last_tier;
 extern u8 magic_ward_kind;     // spell id of the live ward
 extern u8 magic_tap_cd;        // attack-spell cooldown frames
 extern u8 magic_ward_cd;       // ward cooldown frames (after the ward ends)

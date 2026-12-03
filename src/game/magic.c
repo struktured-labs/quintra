@@ -20,6 +20,7 @@
 #include "game/rare_enemy.h"
 #include "game/room.h"
 #include "game/status.h"
+#include "game/will.h"
 #include "render/hud.h"
 #include "render/large_boss.h"
 #include "render/tiles.h"
@@ -56,6 +57,7 @@ u8 magic_tap_cd;
 u8 magic_ward_cd;
 u8 magic_cure_used;
 u8 magic_room_serial;
+u8 magic_last_tier;
 static u8 seen_serial;
 
 static u8 charging;
@@ -89,6 +91,32 @@ static const i8 ring_y[8] = { -14, -10, 0, 10, 14, 10, 0, -10 };
 static const i8 orb_x[12] = { 20, 17, 10, 0, -10, -17, -20, -17, -10, 0, 10, 17 };
 static const i8 orb_y[12] = { 0, 10, 17, 20, 17, 10, 0, -10, -17, -20, -17, -10 };
 
+// ---- Will levels (#319; 2026-11-21 max-will-levels spec section 9) ---------
+// A spell cast at will_b_tier() 0..3 (the B tools' ladder) is level L1..L4.
+// L1 is the shipped kit. Range and area grow 1.00/1.25/1.50/1.75x, damage
+// 1.00/1.15/1.30/1.45x (rounded), which reproduces the section 9.4 tables.
+// Every successful cast spends Will by the tier it was cast at:
+//   tier 0-1  the partial bar (will_charge) only
+//   tier 2    MAGIC_WILL_SPEND_MID banked levels
+//   tier 3    MAGIC_WILL_SPEND_CAP banked levels (or all that remain)
+// so one cap-full gauge buys two big casts, or a big cast and a MAX art.
+#define MAGIC_WILL_SPEND_MID 1
+#define MAGIC_WILL_SPEND_CAP 2
+static u8 lv;   // level of the cast or live spell being resolved (0..3)
+
+static u8 lv_r(u8 b) { return (u8)(b + (u8)(((u16)b * lv + 2) >> 2)); }
+static u8 lv_dmg(u8 b) { return (u8)(b + (u8)((u8)(b * 3 * lv + 10) / 20)); }
+static u8 lv_add(u8 b, u8 step) { return (u8)(b + step * lv); }
+static i16 lv_off(i8 v) {
+    return v < 0 ? -(i16)lv_r((u8)-v) : (i16)lv_r((u8)v);
+}
+
+static void will_take(void) {
+    u8 n = lv >= 3 ? MAGIC_WILL_SPEND_CAP : lv == 2 ? MAGIC_WILL_SPEND_MID : 0;
+    player.will_level = player.will_level > n ? (u8)(player.will_level - n) : 0;
+    player.will_charge = 0;
+}
+
 // ---- tracked moving spells ------------------------------------------------
 #define SHOTS 3
 static u8 shot_slot[SHOTS];
@@ -97,19 +125,20 @@ static u8 shot_dir[SHOTS];
 static u8 shot_direct[SHOTS];     // body slot the shot struck (burst skips it)
 static u8 shot_age[SHOTS];
 static u8 shot_dmg[SHOTS];
+static u8 shot_lv[SHOTS];
 static i16 shot_lx[SHOTS], shot_ly[SHOTS];
 
 // ---- strikes ----------------------------------------------------------------
-static u8 th_t, th_target, th_chain, th_dmg;
+static u8 th_t, th_target, th_chain, th_dmg, th_lv;
 static i16 th_x, th_y;
-static u8 br_t, br_step, br_dmg;
+static u8 br_t, br_step, br_dmg, br_lv;
 static i16 br_x, br_y;
 static i8 br_dx, br_dy;
 static u8 br_mask[(MAX_ENTITIES + 7) / 8];
 static u8 ring_mask[(MAX_ENTITIES + 7) / 8];
 
 // ---- wards ------------------------------------------------------------------
-static u8 wisp_live, ward_angle, ward_beat;
+static u8 wisp_live, ward_angle, ward_beat, ward_lv;
 static u8 wisp_charges[3], wisp_cd[3], wisp_fx[3];
 static u8 mirror_voice;
 
@@ -197,6 +226,14 @@ static u8 spell_damage(u8 base) {
 
 static void fx(u8 tile, u8 pal, i16 cx, i16 cy, u8 ttl) {
     fx_spawn(tile, pal, (i16)(cx - 4), (i16)(cy - 4), ttl);
+}
+
+// Spell ring tell: four cels (first 1 = diagonals, 0 = cardinals) at L1,
+// all eight from L2, on a ring that widens with the level.
+static void ring_fx(u8 tile, u8 pal, i16 x, i16 y, u8 first, u8 ttl) {
+    u8 i;
+    for (i = lv ? 0 : first; i < 8; i += lv ? 1 : 2)
+        fx(tile, pal, x + lv_off(ring_x[i]), y + lv_off(ring_y[i]), ttl);
 }
 
 // ---- transient hit carrier -----------------------------------------------------
@@ -360,6 +397,7 @@ static u8 spawn_shot(u8 kind, u8 dir, u8 dmg, u8 speed, u8 ttl, u8 pierce,
     e->ai_data[2] = 0;
     e->ai_data[3] = 0;   // spells are not relic carriers (no splash/echo)
     e->ai_data[4] = 0;
+    e->ai_data[5] = 0xFF;   // last body struck (rehit lockout, combat)
     e->ai_data[7] = (u8)(MAGIC_SHOT_TAG | kind);
     shot_slot[k] = s;
     shot_kind[k] = kind;
@@ -367,6 +405,7 @@ static u8 spawn_shot(u8 kind, u8 dir, u8 dmg, u8 speed, u8 ttl, u8 pierce,
     shot_direct[k] = 0xFF;
     shot_age[k] = 0;
     shot_dmg[k] = dmg;
+    shot_lv[k] = lv;
     shot_lx[k] = e->x + 3;
     shot_ly[k] = e->y + 3;
     return 1;
@@ -385,10 +424,15 @@ static void moonfire_burst(u8 k) {
     i16 x = shot_lx[k], y = shot_ly[k];
     memset(ring_mask, 0, sizeof(ring_mask));
     if (shot_direct[k] != 0xFF) MASK_SET(ring_mask, shot_direct[k]);
-    hit_ring(x, y, 14, ring_mask, 3, 1, 0, 0);
+    hit_ring(x, y, lv_r(14), ring_mask, lv_dmg(3), 1, 0, 0);
     fx(MAGIC_T_FLASH, 4 | BANK1, x, y, 10);
     fx(MAGIC_T_WISP, 4 | BANK1, x - 8, y - 6, 8);
     fx(MAGIC_T_WISP, 4 | BANK1, x + 8, y - 6, 8);
+    if (lv >= 2) fx(MAGIC_T_FLASH, 4 | BANK1, x, y - 10, 12);
+    if (lv >= 3) {
+        fx(MAGIC_T_WISP, 4 | BANK1, x - 12, y + 6, 10);
+        fx(MAGIC_T_WISP, 4 | BANK1, x + 12, y + 6, 10);
+    }
     v4(0xC2, 0x45, 14);
 }
 
@@ -403,14 +447,13 @@ static void hex_burst(u8 k) {
     for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
         u8 kind;
         if (!is_body(e) || MASK_HAS(ring_mask, i)) continue;
-        if (vdist(BODY_X(e) - x, BODY_Y(e) - y) > 18) continue;
+        if (vdist(BODY_X(e) - x, BODY_Y(e) - y) > lv_r(18)) continue;
         MASK_SET(ring_mask, i);
         kind = (rng_next_u8() & 1)
             ? (is_heavy(e, i) ? QSTATUS_MUTE : QSTATUS_CONFUSION) : 0;
         if (!hit_body(i, shot_dmg[k], 8, kind, 16)) break;
     }
-    for (i = 1; i < 8; i += 2)
-        fx(MAGIC_T_HEX_B, 1 | BANK1, x + ring_x[i], y + ring_y[i], 10);
+    ring_fx(MAGIC_T_HEX_B, 1 | BANK1, x, y, 1, 10);
     fx(MAGIC_T_HEX_A, 1 | BANK1, x, y, 12);
     v1(0x2F, 0x40, 0x93, 1500, 16);
 }
@@ -436,8 +479,12 @@ void magic_hit_status(u8 j, u8 i, u8 survives) BANKED {
         }
         return;
     }
+    // A piercing icicle never strikes the same body twice running.
+    shot->ai_data[5] = j;
+    lv = 0;
     for (k = 0; k < SHOTS; ++k) {
         if (shot_slot[k] != i) continue;
+        lv = shot_lv[k];
         if (shot_direct[k] == 0xFF) shot_direct[k] = j;
         shot_lx[k] = shot->x + 3;
         shot_ly[k] = shot->y + 3;
@@ -454,7 +501,7 @@ void magic_hit_status(u8 j, u8 i, u8 survives) BANKED {
                 ? QSTATUS_MUTE : QSTATUS_CONFUSION, 16);
             break;
         case SPELL_BLIZZARD:
-            status_enemy_apply(j, QSTATUS_STOP, 12);
+            status_enemy_apply(j, QSTATUS_STOP, lv_add(12, 2));
             fx(MAGIC_T_CURE, 1 | BANK1, BODY_X(ej), BODY_Y(ej) - 4, 8);
             break;
     }
@@ -465,6 +512,7 @@ static void tick_shots(u8 keys) {
     for (k = 0; k < SHOTS; ++k) {
         entity_t *e;
         if (shot_slot[k] == 0xFF) continue;
+        lv = shot_lv[k];
         if (!shot_alive(k)) {
             // Moonfire and Hex burst where they ended: a body, a wall, or
             // the end of their flight.
@@ -483,7 +531,7 @@ static void tick_shots(u8 keys) {
             // turn one 45-degree step toward it.
             if ((shot_age[k] % 3) == 0) {
                 u8 i, best = 0xFF;
-                u16 bd = 97;
+                u16 bd = (u16)lv_r(96) + 1;
                 entity_t *b = entities;
                 for (i = 0; i < MAX_ENTITIES; ++i, ++b) {
                     i16 dx, dy;
@@ -503,6 +551,8 @@ static void tick_shots(u8 keys) {
                     set_heading(e, shot_dir[k], 3);
                 }
             }
+            if (lv && (shot_age[k] & 7) == 0)
+                fx(MAGIC_T_MOTE, 4 | BANK1, shot_lx[k], shot_ly[k], 6);
         } else if (shot_kind[k] == SPELL_BLIZZARD) {
             // FFA Ice: the held D-pad steers the icicle after release.
             if ((shot_age[k] & 3) == 0 && (keys & DPAD)) {
@@ -525,8 +575,12 @@ static void tick_shots(u8 keys) {
                     e->ai_data[4] = (d == 2) ? PROJ_VIS_FLIP_X : 0;
                 }
             }
-            if ((shot_age[k] & 7) == 0)
+            if ((shot_age[k] & (lv ? 3 : 7)) == 0)
                 fx(MAGIC_T_MOTE, 1 | BANK1, shot_lx[k], shot_ly[k], 6);
+            if (lv >= 3 && (shot_age[k] & 3) == 2)
+                fx(MAGIC_T_ICE, 1 | BANK1,
+                    shot_lx[k] - dir8_dx[shot_dir[k]] * 8,
+                    shot_ly[k] - dir8_dy[shot_dir[k]] * 8, 3);
         } else {
             e->sprite_tile = (shot_age[k] & 4) ? MAGIC_T_HEX_B : MAGIC_T_HEX_A;
         }
@@ -539,12 +593,18 @@ static void bolt_column(i16 x, i16 y, u8 tall) {
     if (tall) fx(MAGIC_T_BOLT, 5 | BANK1, x, y - 24, 8);
     fx(MAGIC_T_BOLT, 5 | BANK1, x, y - 8, 10);
     fx(MAGIC_T_FLASH, 5 | BANK1, x, y, 10);
+    if (lv) fx(MAGIC_T_BOLT, 5 | BANK1, x, y - 32, 8);
+    if (lv >= 2) {
+        fx(MAGIC_T_FLASH, 5 | BANK1, x - 10, y + 2, 8);
+        fx(MAGIC_T_FLASH, 5 | BANK1, x + 10, y + 2, 8);
+    }
 }
 
 static void tick_thunder(void) {
     entity_t *t;
     if (!th_t) return;
     th_t++;
+    lv = th_lv;
     if (th_target != 0xFF) {
         t = &entities[th_target];
         if (is_body(t)) { th_x = BODY_X(t); th_y = BODY_Y(t); }
@@ -559,14 +619,15 @@ static void tick_thunder(void) {
             g_hitstop = 3;   // weight only on a real strike
         } else {
             memset(ring_mask, 0, sizeof(ring_mask));
-            hit_ring(th_x, th_y, 10, ring_mask, th_dmg, 4, QSTATUS_STOP, 10);
+            hit_ring(th_x, th_y, lv_r(10), ring_mask, th_dmg, 4, QSTATUS_STOP,
+                10);
             if (th_x >= 0 && th_y >= 0)
                 room_elemental_tile((u8)(th_x >> 3), (u8)(th_y >> 3), 4);
         }
         room_shake(1, 6);
         v4(0xF3, 0x52, 20);
         v1(0x00, 0x80, 0xF2, 380, 12);
-        th_chain = nearest_body(th_x, th_y, 48, th_target);
+        th_chain = nearest_body(th_x, th_y, lv_r(48), th_target);
     } else if (th_t == 15) {
         if (th_chain != 0xFF && is_body(&entities[th_chain])) {
             t = &entities[th_chain];
@@ -586,8 +647,10 @@ static void tick_bramble(void) {
     if (!br_t) return;
     br_t++;
     if ((u8)((br_t - 2) % 5) != 0) return;
-    if (br_step >= 4) { br_t = 0; return; }
-    dist = (u8)(16 + 14 * br_step);
+    lv = br_lv;
+    // L3-L4 add a fifth eruption on the same cursor.
+    if (br_step >= (u8)(4 + (lv >> 1))) { br_t = 0; return; }
+    dist = (u8)(lv_r(16) + lv_r(14) * br_step);
     if (br_dx && br_dy) dist = (u8)((dist * 3) >> 2);
     x = (i16)(br_x + br_dx * (i16)dist);
     y = (i16)(br_y + br_dy * (i16)dist);
@@ -603,9 +666,14 @@ static void tick_bramble(void) {
         br_t = 0;
         return;
     }
-    hit_ring(x, y, 12, br_mask, br_dmg, 16, QSTATUS_POISON, 60);
+    hit_ring(x, y, lv_r(12), br_mask, br_dmg, 16, QSTATUS_POISON, 60);
     fx(MAGIC_T_THORN_B, 7 | BANK1, x, y, 16);
     fx(MAGIC_T_THORN_A, 7 | BANK1, x + (br_dy ? 6 : 0), y + (br_dx ? 6 : 0), 12);
+    // L4's extra thorn sits on its own rows (columns on a vertical vine),
+    // clear of the pair above, and dies fast: no 10-sprite line pile-up.
+    if (lv >= 3)
+        fx(MAGIC_T_THORN_A, 7 | BANK1, x - (br_dy ? 10 : 0),
+            y - (br_dx ? 10 : 0), 6);
     v4(0x92, 0x5D, 6);
 }
 
@@ -623,17 +691,19 @@ static void wisp_fx_drop(void) {
 
 static void tick_flame_ward(void) {
     u8 k, i;
+    i16 box;
     i16 wx[3], wy[3];
     entity_t *e;
     if (!(ward_beat & 3)) ward_angle = (u8)((ward_angle + 1) % 12);
     for (k = 0; k < 3; ++k) {
         u8 idx = (u8)((ward_angle + k * 4) % 12);
-        wx[k] = (i16)(HERO_X + orb_x[idx]);
-        wy[k] = (i16)(HERO_Y + orb_y[idx]);
+        wx[k] = (i16)(HERO_X + lv_off(orb_x[idx]));
+        wy[k] = (i16)(HERO_Y + lv_off(orb_y[idx]));
         if (wisp_cd[k]) wisp_cd[k]--;
     }
     // One pass over the room with a cheap box reject around the hero: a
     // wisp eats a hostile shot it touches and sears one body at a time.
+    box = (i16)lv_r(26);
     e = entities;
     for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
         u8 shot;
@@ -645,7 +715,7 @@ static void tick_flame_ward(void) {
         else continue;
         dx = ex - HERO_X;
         dy = ey - HERO_Y;
-        if (dx < -26 || dx > 26 || dy < -26 || dy > 26) continue;
+        if (dx < -box || dx > box || dy < -box || dy > box) continue;
         for (k = 0; k < 3; ++k) {
             if (!(wisp_live & (u8)(1 << k)) || !wisp_charges[k]) continue;
             if (vdist(ex - wx[k], ey - wy[k]) > (shot ? 7 : 9)) continue;
@@ -729,18 +799,19 @@ static void tick_thorn_mirror(void) {
     if (mirror_voice) mirror_voice--;
     for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
         if (!hostile_shot(e)) continue;
-        if (vdist((i16)(e->x + 3) - HERO_X, (i16)(e->y + 3) - HERO_Y) > 14)
-            continue;
+        if (vdist((i16)(e->x + 3) - HERO_X, (i16)(e->y + 3) - HERO_Y)
+            > lv_r(14)) continue;
         reflect_shot(i);
     }
     if ((ward_beat & 7) == 0)
         fx(MAGIC_T_MIRROR, 7 | BANK1,
-            HERO_X + ((ward_beat & 8) ? 9 : -9), HERO_Y, 6);
+            HERO_X + lv_off((ward_beat & 8) ? 9 : -9), HERO_Y, 6);
 }
 
 static void tick_wards(void) {
     if (!magic_ward_ticks) return;
     ward_beat++;
+    lv = ward_lv;
     if (magic_ward_kind == SPELL_FLAME_WARD) tick_flame_ward();
     else if (magic_ward_kind == SPELL_THORN_MIRROR) tick_thorn_mirror();
     else if (magic_ward_kind == SPELL_SHADOW_VEIL && (ward_beat & 15) == 0)
@@ -759,6 +830,8 @@ static u8 mp_ok(u8 cost) {
 
 static void spend(u8 spell, u8 cost) {
     if (!POWERUP_FREE_MP()) player.mp = (u8)(player.mp - cost);
+    will_take();
+    magic_last_tier = lv;
     magic_last_spell = spell;
     magic_casts++;
     hud_redraw_mp();
@@ -769,8 +842,8 @@ static u8 cast_tap(u8 dir) {
     u8 made = 0;
     switch (c) {
         case 0:   // MOONFIRE
-            made = spawn_shot(SPELL_MOONFIRE, dir, spell_damage(4), 3, 80, 1,
-                MAGIC_T_FIRE_A);
+            made = spawn_shot(SPELL_MOONFIRE, dir, spell_damage(lv_dmg(4)), 3,
+                lv_add(80, 10), 1, MAGIC_T_FIRE_A);
             if (made) {
                 v4(0xA2, 0x36, 10);
                 v1(0x16, 0x80, 0xA2, 1450, 10);
@@ -778,14 +851,15 @@ static u8 cast_tap(u8 dir) {
             break;
         case 1:   // THUNDER
             if (th_t) break;
-            th_dmg = spell_damage(5);
-            th_target = aimed_body(dir, 104, 0xFF);
+            th_lv = lv;
+            th_dmg = spell_damage(lv_dmg(5));
+            th_target = aimed_body(dir, lv_r(104), 0xFF);
             if (th_target != 0xFF) {
                 th_x = BODY_X(&entities[th_target]);
                 th_y = BODY_Y(&entities[th_target]);
             } else {
-                th_x = (i16)(HERO_X + dir8_dx[dir] * 40);
-                th_y = (i16)(HERO_Y + dir8_dy[dir] * 40);
+                th_x = (i16)(HERO_X + dir8_dx[dir] * (i16)lv_r(40));
+                th_y = (i16)(HERO_Y + dir8_dy[dir] * (i16)lv_r(40));
             }
             th_t = 1;
             th_chain = 0xFF;
@@ -794,13 +868,15 @@ static u8 cast_tap(u8 dir) {
             made = 1;
             break;
         case 2:   // HEX
-            made = spawn_shot(SPELL_HEX, dir, spell_damage(3), 2, 32, 1,
-                MAGIC_T_HEX_A);
+            made = spawn_shot(SPELL_HEX, dir, spell_damage(lv_dmg(3)), 2,
+                lv_r(32), 1, MAGIC_T_HEX_A);
             if (made) v1(0x27, 0x40, 0x83, 1650, 10);
             break;
         case 3:   // BLIZZARD
-            made = spawn_shot(SPELL_BLIZZARD, dir, spell_damage(3), 3, 70, 2,
-                MAGIC_T_ICE);
+            // L3-L4 pierce a third body (combat's rehit lockout keeps the
+            // three hits on distinct targets).
+            made = spawn_shot(SPELL_BLIZZARD, dir, spell_damage(lv_dmg(3)), 3,
+                lv_add(70, 10), (u8)(2 + (lv >> 1)), MAGIC_T_ICE);
             if (made) v1(0x00, 0x00, 0x92, 1950, 8);
             break;
         default:  // BRAMBLE
@@ -809,7 +885,8 @@ static u8 cast_tap(u8 dir) {
             br_y = HERO_Y;
             br_dx = dir8_dx[dir];
             br_dy = dir8_dy[dir];
-            br_dmg = spell_damage(3);
+            br_lv = lv;
+            br_dmg = spell_damage(lv_dmg(3));
             memset(br_mask, 0, sizeof(br_mask));
             br_step = 0;
             br_t = 1;
@@ -824,14 +901,17 @@ static u8 cast_tap(u8 dir) {
     return made;
 }
 
+static const u8 cure_iframes[4] = { 20, 24, 24, 30 };
+
 static u8 cast_ward(void) {
     u8 c = player.class_id < 5 ? player.class_id : 0;
     u8 i;
+    ward_lv = lv;
     switch (c) {
         case 0:   // FLAME WARD
             wisp_live = 7;
             for (i = 0; i < 3; ++i) {
-                wisp_charges[i] = 2;
+                wisp_charges[i] = (u8)(2 + (lv >> 1));
                 wisp_cd[i] = 0;
                 wisp_fx[i] = 0xFF;
             }
@@ -841,24 +921,22 @@ static u8 cast_ward(void) {
             v1(0x15, 0x80, 0xB3, 1300, 14);
             break;
         case 1:   // STONESKIN + STATIC
-            player.shield_timer = 90;
+            player.shield_timer = lv_add(90, 15);
             if (player.iframes < 8) player.iframes = 8;
             memset(ring_mask, 0, sizeof(ring_mask));
-            hit_ring(HERO_X, HERO_Y, 28, ring_mask, 2, 4, QSTATUS_STOP, 8);
-            for (i = 1; i < 8; i += 2)
-                fx(MAGIC_T_FLASH, 5 | BANK1,
-                    HERO_X + ring_x[i], HERO_Y + ring_y[i], 8);
-            magic_ward_ticks = 90;
+            hit_ring(HERO_X, HERO_Y, lv_r(28), ring_mask, lv_dmg(2), 4,
+                QSTATUS_STOP, 8);
+            ring_fx(MAGIC_T_FLASH, 5 | BANK1, HERO_X, HERO_Y, 1, 8);
+            magic_ward_ticks = player.shield_timer;
             v4(0xF2, 0x66, 14);
             v1(0x00, 0xC0, 0xC2, 640, 14);
             break;
         case 2:   // SHADOW VEIL
-            status_player_apply(QSTATUS_HASTE, 20);
-            if (player.iframes < 20) player.iframes = 20;
-            eat_shots(HERO_X, HERO_Y, 20);
-            for (i = 1; i < 8; i += 2)
-                fx(MAGIC_T_VEIL, 1 | BANK1,
-                    HERO_X + ring_x[i], HERO_Y + ring_y[i], 12);
+            i = lv_add(20, 4);
+            status_player_apply(QSTATUS_HASTE, i);
+            if (player.iframes < i) player.iframes = i;
+            eat_shots(HERO_X, HERO_Y, lv_r(20));
+            ring_fx(MAGIC_T_VEIL, 1 | BANK1, HERO_X, HERO_Y, 1, 12);
             magic_ward_ticks = 160;
             v1(0x2F, 0x80, 0x72, 1900, 16);
             v4(0x51, 0x23, 12);
@@ -869,17 +947,19 @@ static u8 cast_ward(void) {
                 && player.hp < player.hp_max;
             if (magic_cure_used || (!can_heal && !harm)) return 0;
             if (can_heal) {
-                player.hp = (u8)(player.hp + 2);
+                player.hp = (u8)(player.hp + lv_dmg(2));
                 if (player.hp > player.hp_max) player.hp = player.hp_max;
             }
             if (harm) status_player_cure();
-            if (player.iframes < 20) player.iframes = 20;
+            i = cure_iframes[lv];
+            if (player.iframes < i) player.iframes = i;
             hud_redraw_hp();
             magic_cure_used = 1;
-            for (i = 0; i < 8; i += 2)
-                fx(MAGIC_T_CURE, 1 | BANK1,
-                    HERO_X + ring_x[i], HERO_Y + ring_y[i], 14);
+            ring_fx(MAGIC_T_CURE, 1 | BANK1, HERO_X, HERO_Y, 0, 14);
             fx(MAGIC_T_CURE, 1 | BANK1, HERO_X, HERO_Y - 12, 18);
+            // L2 rising motes; L4 the full sparkle column.
+            if (lv) fx(MAGIC_T_MOTE, 1 | BANK1, HERO_X, HERO_Y - 22, 16);
+            if (lv >= 3) fx(MAGIC_T_CURE, 1 | BANK1, HERO_X, HERO_Y - 32, 20);
             sfx_play(SFX_HEART);
             magic_ward_cd = 120;
             break;
@@ -990,6 +1070,7 @@ void magic_input(u8 keys, u8 pressed, u8 damage) BANKED {
         hold = magic_hold;
         charging = 0;
         magic_hold = 0;
+        lv = will_b_tier();
         if (hold >= MAGIC_HOLD_FRAMES) {
             u8 c = player.class_id < 5 ? player.class_id : 0;
             if (magic_ward_ticks || magic_ward_cd || !mp_ok(ward_cost[c])

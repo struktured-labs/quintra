@@ -104,7 +104,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
             && !wolfkin_sword_live(shot)) return 0;
         if (wolfkin_sword_already_hit(j)) return 0;
     }
-    if (shot->ai_data[6] == PROJ_AUX_WOLFKIN_FANG
+    // Fang and piercing spells (Blizzard) remember their last body.
+    if ((shot->ai_data[6] == PROJ_AUX_WOLFKIN_FANG || MAGIC_IS_SHOT(shot))
         && shot->ai_data[5] == j) return 0;
     if (eid == ENEMY_STONE_SENTINEL && ej->ai_data[3]
         && (shot->ai_data[3] & PROJ_FLAG_CONVERGENCE)) {

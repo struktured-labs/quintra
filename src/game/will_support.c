@@ -17,6 +17,8 @@ void will_charge_tick(void) BANKED {
     u8 speed;
     if (player.will_level >= WILL_LEVEL_CAP) return;
     // A live ward is protection, not restraint (as Stoneskin's shield).
+    // Since #319 the ward also pays Will once at cast; the pause stays so a
+    // 2 MP Flame Ward cannot bank a third of the gauge in safety.
     if (magic_ward_ticks) return;
     speed = STATUS_PLAYER_INVERTED()
         ? status_player_effective_stat(QSTATUS_STAT_SPD) : player.spd;
