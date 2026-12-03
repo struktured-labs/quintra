@@ -74,6 +74,15 @@ void run_init_enter(void) {
     // death_timer armed. The title hands back cleanly, but the next New Game
     // would then count that leftover beat and jump to GAME OVER in the foyer.
     death_timer = 0;
+    // Same for movement carry-over (#426): a demo can end mid-dash, and the
+    // next run then lunged on its first frame (the next demo drifted off its
+    // recording). Every run starts as at power-on.
+    room_tap_dir = room_tap_age = room_dash_timer = room_dash_cd = 0;
+    room_dash_dx = room_dash_dy = 0;
+    room_push_dir = room_push_timer = room_run_clock_fraction = 0;
+    // Enemy patterns, slow/haste beats and rare-enemy phases key off this
+    // free-running counter: start every run on the same beat.
+    entity_anim_counter = 0;
 }
 
 void run_init_exit(void) {}
