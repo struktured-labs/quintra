@@ -33,6 +33,9 @@ void bubble_tick(entity_t *e) BANKED {
     i8 dx, dy;
     u8 immortal = (e->ai_data[2] == ENEMY_AUX_BUBBLE_IMMORTAL);
 
+    /* Deflect feedback cooldown (see bubble_reject_hit). */
+    if (e->ai_data[BUBBLE_DEFLECT_CD]) e->ai_data[BUBBLE_DEFLECT_CD]--;
+
     /* Killable: bone / violet. Unkillable: red / violet, faster flash. */
     if (immortal)
         e->palette = (entity_anim_counter & 8) ? 4 : 6;
@@ -62,27 +65,6 @@ void bubble_tick(entity_t *e) BANKED {
         e->state = dir;
 }
 
-u8 bubble_reject_hit(u8 shot_idx, u8 enemy_idx) BANKED {
-    entity_t *shot;
-    entity_t *e;
-    if (shot_idx >= MAX_ENTITIES || enemy_idx >= MAX_ENTITIES) return 0;
-    e = &entities[enemy_idx];
-    if (e->ai_data[2] != ENEMY_AUX_BUBBLE_IMMORTAL) return 0;
-    shot = &entities[shot_idx];
-    /* Deflect: reverse the shot and step it out of the body so it cannot
-       immediately re-collide. Damage stays 0. */
-    shot->vx = (i8)(-shot->vx);
-    shot->vy = (i8)(-shot->vy);
-    if (shot->vx) shot->x = (ppos_t)(shot->x + shot->vx);
-    if (shot->vy) shot->y = (ppos_t)(shot->y + shot->vy);
-    if (shot->vx) shot->x = (ppos_t)(shot->x + shot->vx);
-    if (shot->vy) shot->y = (ppos_t)(shot->y + shot->vy);
-    e->ai_data[7] = 6;
-    fx_spawn(SPR_FX_IMPACT, 0,
-        FIX8_TO_INT(shot->x), FIX8_TO_INT(shot->y), 6);
-    sfx_play(SFX_TICK);
-    return 1;
-}
 
 void status_draw_pack_label(void) BANKED {
     static const char *const names[QSTATUS_COUNT] = {

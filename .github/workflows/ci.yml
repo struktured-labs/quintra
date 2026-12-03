@@ -163,6 +163,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_suspend.py
 
+      - name: PyBoy unkillable Bubble edges (all classes, deflect beat, DoT floor)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_bubble_edges.py
+
       - name: PyBoy title sprite leak
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_title_sprite_leak.py
