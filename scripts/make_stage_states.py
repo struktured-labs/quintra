@@ -20,6 +20,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_exit_confirm import confirm_exit
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, VILLAGE_ROOM, dungeon_entry_room,
     dungeon_predecessor, dungeon_size,
@@ -520,6 +521,7 @@ def advance_to_village(pyboy: PyBoy, addrs: dict[str, int],
     pyboy.memory[tilemap + 8 * ROOM_W + 10] = 34  # BGT_PORTAL
     put16(pyboy, player + 9, 72)
     put16(pyboy, player + 11, 52)
+    confirm_exit(pyboy)   # the arch asks before it leaves the Riftwild (#282)
     for _ in range(120):
         pyboy.tick()
         if pyboy.memory[rs + 1] == target and not pyboy.memory[rs + 17]:
@@ -681,6 +683,7 @@ def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
     put16(pyboy, player + 9, 72)
     put16(pyboy, player + 11, 60)
     pyboy.memory[tilemap + 9 * ROOM_W + 10] = BGT_PORTAL
+    confirm_exit(pyboy)   # the arch asks before it leaves the Riftwild (#282)
 
     for _ in range(90):
         pyboy.tick()

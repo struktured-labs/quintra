@@ -10,6 +10,7 @@
 #include "game/run_state.h"
 #include "game/will.h"
 #include "render/hud.h"
+#include "game/exit_confirm.h"
 #include "game/powerup.h"
 #include "render/palette.h"
 #include "render/tiles.h"
@@ -143,6 +144,7 @@ void hud_init(void) BANKED {
     // only the last 8 scanlines. WX=7 = window x=0.
     WY_REG = 136;
     WX_REG = 7;
+    exit_confirm = 0;   // a village exit prompt borrows these rows (#282)
     LCDC_REG |= 0x40;   // WIN map = 0x9C00 (match set_win_tiles target)
 
     hud_redraw_all();

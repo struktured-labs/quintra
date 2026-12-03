@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_exit_confirm import confirm_exit
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, VILLAGE_ROOM, dungeon_direction,
     dungeon_entry_prefix_mask, dungeon_entry_room, dungeon_predecessor,
@@ -97,6 +98,8 @@ def main():
                 pb.memory[tilemap + ty * 20 + tx] = 3
         for off, value in ((9, x), (10, 0), (11, y), (12, 0)):
             pb.memory[pl + off] = value
+        if target in VILLAGE_ROOM.values():
+            confirm_exit(pb)   # the arch into the village asks first (#282)
         # Gate transactions update the counter before the destination
         # finishes generating, especially on the village portal path.
         seen = None
@@ -119,6 +122,9 @@ def main():
         x, y = positions[direction]
         for off, value in ((9, x), (10, 0), (11, y), (12, 0)):
             pb.memory[pl + off] = value
+        if (direction == "north" and pb.memory[rs + 19] == 0
+                and pb.memory[rs + 1] in VILLAGE_ROOM.values()):
+            confirm_exit(pb)   # the village's north gate asks first (#282)
         tick(45)
 
     tick(240)

@@ -1,6 +1,8 @@
 #pragma bank 14
 
 #include <gb/gb.h>
+
+#include "game/exit_confirm.h"
 #include <gb/cgb.h>
 
 #include "core/types.h"
@@ -471,6 +473,12 @@ void hud_show_boss_link(u8 mode) BANKED {
 }
 
 void hud_tick_notice(void) BANKED {
+    // A village exit prompt stays only while the hero stands on the exit
+    // (#282). The exits run after this, so SEEN is the previous tick's.
+    if (exit_confirm) {
+        if (exit_confirm & EC_SEEN) exit_confirm &= (u8)~EC_SEEN;
+        else { WY_REG = WY_HUD; exit_confirm = 0; }
+    }
     if (!hud_notice_ticks || --hud_notice_ticks) return;
     if (queue_count) {
         u8 kind = queued_kind[queue_head];

@@ -8,6 +8,7 @@ from test_shop_surge import (
     CAMERA_X, CAMERA_Y, EN, LARGE, PL, RS, TM, WORLD_H, WORLD_W,
     boot_shop, put16,
 )
+from quintra_exit_confirm import confirm_exit
 
 NOI = Path(__file__).resolve().parent.parent.joinpath("rom/working/quintra.noi").read_text()
 
@@ -177,6 +178,7 @@ def main():
         pb.memory[TM + 9] = pb.memory[TM + 10] = 3
         put16(pb, PL + 9, 72)
         put16(pb, PL + 11, 0)
+        confirm_exit(pb)   # the north gate asks before it leaves (#282)
         for _ in range(180):
             pb.tick()
             if pb.memory[RS + SHOP_BOUGHT] == 0:

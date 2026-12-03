@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from pyboy import PyBoy
+from quintra_exit_confirm import confirm_exit
 from quintra_topology import STAGE_START, dungeon_entry_room
 from quintra_vignettes import mute_vignettes
 
@@ -65,6 +66,7 @@ def sample_foyer(pb, stage, seed):
     put16(pb, PL + 9, 72)
     put16(pb, PL + 11, 60)
     pb.memory[TM + 9 * ROOM_W + 10] = BGT_PORTAL
+    confirm_exit(pb)   # the arch asks before it leaves the Riftwild (#282)
     for _ in range(90):
         pb.tick()
         if pb.memory[RS + 1] == target:
