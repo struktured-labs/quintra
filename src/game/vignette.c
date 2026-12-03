@@ -37,7 +37,6 @@ static u8 vig_id;
 static u8 vig_file;
 static u8 vig_meta[VIG_META_SIZE];
 static u16 vig_pal[32];
-static u16 vig_hero_base[4];
 static u16 vig_hero_pal[4];
 static u8 vig_load;      // load step; VIG_LOADED once playing
 static u8 vig_t;         // frame since fade-in start
@@ -209,7 +208,7 @@ static void compose_palettes(u8 k, u8 white) {
     }
     for (i = 0; i < 4; ++i) {
         u16 c = vig_hero_k >= 4 ? VIG_BLACK
-            : mix(vig_hero_base[i], VIG_BLACK, vig_hero_k);
+            : mix(palette_obj1_shadow[i], VIG_BLACK, vig_hero_k);
         vig_hero_pal[i] = k ? mix(c, white ? VIG_WHITE : VIG_BLACK, k) : c;
     }
 }
@@ -381,15 +380,12 @@ void vignette_enter(void) {
     for (i = 0; i < 40; ++i) move_sprite(i, 0, 0);
     wait_vbl_done();
     // No room has loaded yet on the new-run foyer: palette 1 is still class
-    // select's. Load the champion's colours in this VBlank, before capture.
+    // select's. Load the champion's colours in this VBlank.
     if (vig_fresh) class_palette_load_obj(1, player.class_id);
-    // Capture the champion's OBJ palette before blacking everything out.
-    for (i = 0; i < 4; ++i) {
-        OCPS_REG = (u8)(0x08 + (i << 1));
-        vig_hero_base[i] = OCPD_REG;
-        OCPS_REG = (u8)(0x08 + (i << 1) + 1);
-        vig_hero_base[i] |= (u16)OCPD_REG << 8;
-    }
+    // The champion fades from palette_obj1_shadow, the WRAM copy of OBJ 1.
+    // It used to read OCPD back here, which WasmBoy (the itch web player)
+    // does not support: all four colours came back equal and the hero
+    // walked in as a flat silhouette (#424).
     black_palettes();
     write_bg_palettes();
     // Foyer: the champion art is class select's until now. Copy it only once
@@ -412,11 +408,8 @@ static screen_id_t vignette_finish(void) {
     hide_hero();
     hide_leaves();
     HIDE_SPRITES;
-    OCPS_REG = 0x88;
-    for (i = 0; i < 4; ++i) {
-        OCPD_REG = (u8)vig_hero_base[i];
-        OCPD_REG = (u8)(vig_hero_base[i] >> 8);
-    }
+    // Restore the champion's colours outside mode 3.
+    palette_obj_load(1, palette_obj1_shadow);
     for (i = 0; i < sizeof(vig_blank_slots); ++i)
         set_bkg_data(vig_blank_slots[i], 1, vig_zero);
     // Presentation time is not run time (same rule as the reward tableau).

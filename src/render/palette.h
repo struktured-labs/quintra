@@ -22,6 +22,9 @@ void palette_bg_load(u8 slot, const u16 *colors);
 
 // Load 4-color palette into OBJ palette slot 0..7
 void palette_obj_load(u8 slot, const u16 *colors);
+// Last colours palette_obj_load put in OBJ 1 (the hero). Read this instead
+// of OCPD: the web player's WasmBoy does not read palette RAM back (#424).
+extern u16 palette_obj1_shadow[4];
 
 // Cached OBJ palettes. Title fills this, sets palette_obj_pending_commit
 // to PALETTE_OBJ_COMMIT_PASSES, and loop_run writes the cache during
