@@ -322,6 +322,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_chart_indicator.py
 
+      - name: PyBoy Chart queued before a village survives it (#333)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_chart_village_door.py
+
       - name: PyBoy hero-select win crowns (per-hero counts, tiers, save compat)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_hero_win_crowns.py
