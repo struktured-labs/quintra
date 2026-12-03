@@ -74,3 +74,15 @@ void class_palette_cache_obj(u8 slot, u8 class_id) BANKED {
     if (class_id >= 5) class_id = 0;
     memcpy(obj_pal_cache[slot & 7], class_obj_palettes[class_id], 8);
 }
+
+// The hero's in-run look: class body (tier 0) or an earned equipment tier on
+// OBJ 1, weapon on OBJ 2. The tables live in this bank, so callers in other
+// banks must come through here; reading them directly from bank 23 loaded
+// whatever bank 23 holds at the same offsets (#347).
+void class_palette_load_hero(u8 class_id, u8 tier, u8 weapon_kind) BANKED {
+    if (class_id >= 5) class_id = 0;
+    palette_obj_load(1, tier
+        ? class_obj_upgrade_palettes[class_id][tier - 1]
+        : class_obj_palettes[class_id]);
+    palette_obj_load(2, weapon_obj_palettes[weapon_kind]);
+}

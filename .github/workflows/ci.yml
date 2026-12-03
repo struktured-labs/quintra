@@ -112,6 +112,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_warden_hiss.py
 
+      - name: PyBoy hero keeps class-select OBJ palettes into the first room, all heroes (#347)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_hero_palette_stage_start.py
+
       - name: PyBoy new specialists (Wizrobe, Hand, Brute, Dart, Leybeam, Fuse Hurler)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: |
@@ -450,6 +454,10 @@ jobs:
           for t in stage_archetypes bramble_sprite sunwheel void_halo medium_cinder farfold_cache; do
             uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_$t.py
           done
+
+      - name: PyBoy late-game mini-boss framework (Gloam Reaver spawn, wind-ups, reward)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_late_minibosses.py
 
       - name: Upload ROM
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
