@@ -88,6 +88,9 @@ def main():
         assert pb.memory[SELECTED] == 4, f"selector at {pb.memory[SELECTED]}"
         gear = row(pb, 15, 3, 19)
         assert any(b != BLANK for b in gear[5:]), "the relic has no name on the row"
+        # #301: the row shows the relic's own icon (sprite 8, Iron Heart 131).
+        assert pb.memory[0xFE00 + 8 * 4 + 2] == 131 and pb.memory[0xFE00 + 8 * 4], (
+            "the worn relic has no icon on its row")
 
         # 3. Hold A: the Iron Heart leaves the Pack and its +2 max HP with it.
         pb.button_press("a")

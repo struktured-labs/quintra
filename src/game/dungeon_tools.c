@@ -134,9 +134,13 @@ void dungeon_tools_draw_pack(void) BANKED {
     }
     gotoxy(3, 15);
     if (selected_tool >= tool_total()) {
-        text_write("GEAR ");
+        // A relic works by being carried, so the row says it is worn and
+        // shows the same icon it has on the floor (#301).
+        text_write("WORN ");
         inventory_write_item_name(selected_id());
-        move_sprite(8, 0, 0);
+        set_sprite_tile(8, pack_item_icon(selected_id()));
+        set_sprite_prop(8, 3);
+        move_sprite(8, 16, 135);
         return;
     }
     if (selected_tool >= TOOL_PIPES) {

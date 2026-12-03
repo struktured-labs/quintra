@@ -11,6 +11,7 @@
 #include "game/projectile.h"
 #include "game/room.h"
 #include "render/hud.h"
+#include "render/tiles.h"
 #include "content.h"
 
 // The Pack is its own screen, so a drop is queued there and placed when the
@@ -18,6 +19,18 @@
 #define DROP_QUEUE 4
 static u8 drop_queue[DROP_QUEUE];
 static u8 drop_n;
+
+u8 pack_item_icon(u8 id) BANKED {
+    // Stat relics 20..29 and shop relics 33..38 are contiguous in both the
+    // item ids and the OBJ sheet.
+    if (id >= 20u && id <= 29u) return (u8)(SPR_ITEM_IRON_HEART + (u8)(id - 20u));
+    if (id >= 33u && id <= 38u) return (u8)(SPR_ITEM_PHOENIX + (u8)(id - 33u));
+    if (id >= 40u && id <= 42u) return (u8)(SPR_ITEM_RIFT_BOMB + (u8)(id - 40u));
+    if (id == ITEM_ID_GLASS_FANG) return SPR_ITEM_SWIFT_FANG;
+    if (id == ITEM_ID_BLAST_SEED) return SPR_ITEM_BLAST_SEED;
+    if (id == ITEM_ID_RIFT_LENS) return SPR_ITEM_RIFT_LENS;
+    return SPR_ITEM_POWER_STONE;
+}
 
 static u8 item_index_of(u8 id) {
     u8 k;
@@ -82,6 +95,7 @@ void pickup_drop_apply_pending(void) BANKED {
             idx = pickup_spawn(PICKUP_DROPPED, x, y);
             if (idx != 0xFF) {
                 entities[idx].ai_data[1] = id;
+                entities[idx].sprite_tile = pack_item_icon(id);
                 entities[idx].palette = 0x06;   // rift violet: a pact or charm
             }
         }

@@ -169,6 +169,9 @@ void pickup_mark_persistent(u8 idx) BANKED;
 u8   pickup_pack_drop(u8 id) BANKED;
 void pickup_drop_apply_pending(void) BANKED;
 void pickup_regrant(u8 id) BANKED;
+// OBJ tile for a Pack item id (relics and consumable tools), for the Pack's
+// gear row and for a dropped item on the floor (#301).
+u8   pack_item_icon(u8 id) BANKED;
 void pickup_glass_fang_pact(u8 on) BANKED;
 
 // Per-frame update (dispatch in entity_update_all)
