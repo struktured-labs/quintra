@@ -43,6 +43,9 @@ extern u8 room_world_bottom[ROOM_WIDE_BOTTOM_ROWS][ROOM_WIDE_W_TILES];
 // and dungeon districts are 248x248 px; Colossus arenas are 224x136 px.
 extern u8 room_world_width;
 extern u8 room_world_height;
+// Last stage whose OBJ identity (OBJ 6 + stage sprites) was uploaded.
+// 0xFF forces the next room_enter to reload it.
+extern u8 room_stage_seen;
 extern u8 room_camera_x;
 extern u8 room_camera_y;
 // Physical 32x32 BG-map origin of logical world tile (0,0). Consecutive
