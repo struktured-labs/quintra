@@ -201,9 +201,9 @@ def main():
             f"class {class_id} ordinary A preserved partial Will")
         pb.stop(save=False)
 
-    # B magic is independent of the restraint economy, but Will pauses while
-    # a held ward is live (2026-11-17 magic spec): no safe MAX bought from
-    # inside a shield, and no progress already earned is lost.
+    # Since #319 a ward pays Will once at cast (a tier-1 cast clears the
+    # partial bar), and Will still pauses while the ward is live: no safe
+    # MAX bought from inside a shield. It resumes when the ward ends.
     ward_ticks = addr("_magic_ward_ticks")
     for class_id, label in ((1, "Stoneskin"), (3, "Cure"), (0, "Flame Ward")):
         pb = boot(class_id)
@@ -219,7 +219,7 @@ def main():
         pb.tick(4)
         live = pb.memory[ward_ticks]
         after_b = pb.memory[PLAYER + WILL_OFFSET]
-        assert after_b >= 60, f"{label} spent the Will meter: {after_b}"
+        assert after_b <= 4, f"{label} kept the partial Will bar: {after_b}"
         if live:
             pb.tick(20)
             assert pb.memory[PLAYER + WILL_OFFSET] == after_b, (

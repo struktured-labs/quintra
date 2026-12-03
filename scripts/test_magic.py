@@ -17,6 +17,7 @@ HOLD_FRAMES = 24
 PL_HP_MAX, PL_HP, PL_MP_MAX, PL_MP = 1, 2, 3, 4
 PL_X, PL_Y, PL_FACING, PL_IFRAMES = 9, 11, 13, 15
 PL_ITEM, PL_ACTIVE_CHARGE, PL_SHIELD, PL_WILL = 18, 19, 20, 42
+PL_ATK, PL_LCK, PL_WAYGEAR, PL_LEVEL = 5, 8, 44, 48
 RS_BOSSES = 11
 
 LAST = addr("_magic_last_spell")
@@ -26,6 +27,8 @@ TAP_CD = addr("_magic_tap_cd")
 WARD_CD = addr("_magic_ward_cd")
 CURE_USED = addr("_magic_cure_used")
 HOLD = addr("_magic_hold")
+LAST_TIER = addr("_magic_last_tier")
+PSTATUS_TICKS = addr("_player_status_ticks")
 ROOM_SERIAL = addr("_magic_room_serial")
 RUN = addr("_run_state")
 ENEMY_COUNT = addr("_entity_enemy_count")
@@ -91,6 +94,7 @@ def arena(pb, mp=None):
     pb.memory[PLAYER + PL_IFRAMES] = 250
     pb.memory[PLAYER + PL_ACTIVE_CHARGE] = 0
     pb.memory[PLAYER + PL_WILL] = 0
+    pb.memory[PLAYER + PL_LEVEL] = 0   # the shipped kit (L1) is the baseline
     pb.memory[PLAYER + PL_HP] = pb.memory[PLAYER + PL_HP_MAX]
     pb.memory[PLAYER + PL_MP] = pb.memory[PLAYER + PL_MP_MAX] if mp is None else mp
     pb.memory[TAP_CD] = pb.memory[WARD_CD] = pb.memory[WARD_TICKS] = 0
@@ -297,6 +301,208 @@ def check_spells(pb, c):
         assert signed(m[shot + 10]) > 0
 
 
+# ---- Will levels (#319) ------------------------------------------------------
+# A spell cast at will_b_tier() 0..3 is L1..L4 (2026-11-21 spec section 9.4).
+# Every cast spends Will by its tier: 0-1 the partial bar, 2 one banked level,
+# 3 (cap-full) two levels.
+WAYGEAR_CAP_BITS = {1: 0, 2: 1, 3: 3, 4: 7}
+SPENT_LEVELS = (0, 0, 1, 2)
+
+
+def seed_will(pb, tier, cap=4):
+    """Seed the live gauge so will_b_tier() reads `tier` under `cap`."""
+    m = pb.memory
+    m[PLAYER + PL_WAYGEAR] = (m[PLAYER + PL_WAYGEAR] & 0xF8) | WAYGEAR_CAP_BITS[cap]
+    level, charge = ((0, 0), (0, 45), (min(2, cap - 1), 10), (cap, 90))[tier]
+    m[PLAYER + PL_LEVEL] = level
+    m[PLAYER + PL_WILL] = charge
+    m[PLAYER + PL_LCK] = 0   # no crit noise in damage steps
+    return level
+
+
+def tier_arena(pb, tier, hero_x=72, cap=4):
+    arena(pb)
+    pb.tick()   # drop room-bound leftovers on the new serial
+    put16(pb, PLAYER + PL_X, hero_x)
+    return seed_will(pb, tier, cap)
+
+
+def check_drain(pb, c, waygear):
+    """Taps and wards spend Will by tier; a live ward drains only once."""
+    m = pb.memory
+    name = HEROES[c]
+    for tier in range(4):
+        level = tier_arena(pb, tier)
+        casts = m[CASTS]
+        tap(pb)
+        assert m[CASTS] == (casts + 1) & 0xFF, f"{name} tier {tier} tap refused"
+        assert m[LAST_TIER] == tier, f"{name} tap cast at L{m[LAST_TIER] + 1}, want L{tier + 1}"
+        want = max(0, level - SPENT_LEVELS[tier])
+        assert m[PLAYER + PL_LEVEL] == want, (
+            f"{name} tier {tier} tap left Will level {m[PLAYER + PL_LEVEL]}, want {want}")
+        assert m[PLAYER + PL_WILL] <= 6, (
+            f"{name} tier {tier} tap kept partial charge {m[PLAYER + PL_WILL]}")
+    # Cap 1: a cap-full cast spends the whole (one-level) gauge.
+    tier_arena(pb, 3, cap=1)
+    tap(pb)
+    assert m[LAST_TIER] == 3 and m[PLAYER + PL_LEVEL] == 0, f"{name} cap-1 drain"
+    # Ward at cap-full: spend once at cast, never again while it lives.
+    tier_arena(pb, 3)
+    m[PLAYER + PL_HP] = m[PLAYER + PL_HP_MAX] - 2   # Cure has work to do
+    casts = m[CASTS]
+    hold(pb)
+    assert m[CASTS] == (casts + 1) & 0xFF and m[LAST_TIER] == 3, f"{name} L4 ward"
+    assert m[PLAYER + PL_LEVEL] == 2, f"{name} ward left level {m[PLAYER + PL_LEVEL]}"
+    pb.tick(40)
+    assert m[PLAYER + PL_LEVEL] == 2, f"{name} live ward kept draining Will"
+    m[PLAYER + PL_WAYGEAR] = waygear
+
+
+def first_loss(pb, e, frames):
+    """HP lost on the first frame a body is struck (before any DoT)."""
+    m = pb.memory
+    if not run_until(pb, frames, lambda: m[e + 14] < 40):
+        return 0
+    return 40 - m[e + 14]
+
+
+def wisp_radius(pb):
+    m = pb.memory
+    hx, hy = get16(pb, PLAYER + PL_X) + 6, get16(pb, PLAYER + PL_Y) + 6
+    rs = []
+    for i in range(32):
+        e = slot(i)
+        if m[e] == 4 and m[e + 1] & 1 and m[e + 12] == 170:
+            dx = signed16(get16(pb, e + 3)) + 4 - hx
+            dy = signed16(get16(pb, e + 7)) + 4 - hy
+            rs.append(round((dx * dx + dy * dy) ** 0.5))
+    return max(rs) if rs else 0
+
+
+def signed16(v):
+    return v - 65536 if v & 0x8000 else v
+
+
+def check_levels(pb, c):
+    """Per-hero L1 vs L4 (and L2 where cheap): size, reach and damage."""
+    m = pb.memory
+    out = []
+    if c == 0:
+        loss = []
+        for tier in (0, 3):
+            tier_arena(pb, tier)
+            foe = entity(pb, 0, 2, 112, 64)
+            tap(pb)
+            loss.append(first_loss(pb, foe, 70))
+        assert 0 < loss[0] < loss[1], f"Moonfire damage L1 {loss[0]} L4 {loss[1]}"
+        out.append(f"Moonfire hit {loss[0]}->{loss[1]}")
+        radius = []
+        for tier in (0, 3):
+            tier_arena(pb, tier)
+            hold(pb, HOLD_FRAMES + 2)
+            pb.tick(2)
+            radius.append(wisp_radius(pb))
+        assert 17 <= radius[0] <= 23 and 32 <= radius[1] <= 38, (
+            f"Flame Ward orbit L1 {radius[0]} L4 {radius[1]} (want 20 / 35)")
+        out.append(f"Flame Ward orbit {radius[0]}->{radius[1]} px")
+    elif c == 1:
+        # Aim range 104 / 130 / ... : a body 120 px out is out of L1's reach.
+        hit = []
+        for tier in (0, 1, 3):
+            tier_arena(pb, tier, hero_x=16)
+            foe = entity(pb, 0, 2, 22 + 120 - 3, 64)
+            tap(pb)
+            pb.tick(16)
+            hit.append(40 - m[foe + 14])
+        assert hit[0] == 0 and hit[1] > 0 and hit[2] > hit[1], (
+            f"Thunder at 120 px: L1 {hit[0]} L2 {hit[1]} L4 {hit[2]}")
+        out.append(f"Thunder @120px {hit[0]}/{hit[1]}/{hit[2]}")
+        # Stoneskin pulse 28 -> 49 px and a longer shield.
+        res = []
+        for tier in (0, 3):
+            tier_arena(pb, tier)
+            foe = entity(pb, 0, 2, 78 + 40 - 3, 64)
+            hold(pb, HOLD_FRAMES + 2)
+            res.append((40 - m[foe + 14], m[PLAYER + PL_SHIELD]))
+        assert res[0][0] == 0 and res[1][0] > 0, f"Stoneskin pulse @40px {res}"
+        assert res[0][1] <= 90 and res[1][1] >= 120, f"Stoneskin shield {res}"
+        out.append(f"Stoneskin pulse@40 {res[0][0]}->{res[1][0]} shield "
+                   f"{res[0][1]}->{res[1][1]}")
+    elif c == 2:
+        # Hex travel 64 -> 112 px: a body 95 px out is past L1's burst.
+        hit = []
+        for tier in (0, 3):
+            tier_arena(pb, tier, hero_x=16)
+            foe = entity(pb, 0, 2, 22 + 95 - 3, 64)
+            tap(pb)
+            pb.tick(70)
+            hit.append(40 - m[foe + 14])
+        assert hit[0] == 0 and hit[1] > 0, f"Hex @95px L1 {hit[0]} L4 {hit[1]}"
+        out.append(f"Hex @95px {hit[0]}->{hit[1]}")
+        ticks = []
+        for tier in (0, 3):
+            tier_arena(pb, tier)
+            hold(pb, HOLD_FRAMES + 2)
+            ticks.append(m[PSTATUS_TICKS])
+        assert ticks[1] > ticks[0], f"Veil haste ticks L1 {ticks[0]} L4 {ticks[1]}"
+        out.append(f"Veil haste {ticks[0]}->{ticks[1]}")
+    elif c == 3:
+        # Blizzard pierces twice at L1, three times at L4. The first body
+        # takes at most two of them, so L4's third reaches the next body.
+        struck = []
+        for tier in (0, 3):
+            tier_arena(pb, tier, hero_x=16)
+            foes = [entity(pb, i, 2, 60 + 20 * i, 64) for i in range(3)]
+            tap(pb)
+            pb.tick(40)
+            struck.append(sum(1 for e in foes if m[e + 14] < 40))
+        assert struck[1] > struck[0] >= 1, f"Blizzard bodies struck L1/L4 {struck}"
+        out.append(f"Blizzard pierce {struck[0]}->{struck[1]}")
+        # One icicle lands at most two hits on one body: L1 keeps its
+        # shipped pair, and L4's third pierce never stacks on the same foe.
+        hits = []
+        for tier in (0, 3):
+            tier_arena(pb, tier, hero_x=16)
+            foe = entity(pb, 0, 2, 80, 64, hp=40)
+            tap(pb)
+            pb.tick(40)
+            per_hit = 4 + (m[PLAYER + PL_ATK] >> 1) if tier else 3 + (m[PLAYER + PL_ATK] >> 1)
+            hits.append((40 - m[foe + 14], per_hit))
+        for loss, per_hit in hits:
+            assert per_hit <= loss < 3 * per_hit, f"Blizzard one body {hits}"
+        out.append(f"Blizzard one body L1 {hits[0][0]} L4 {hits[1][0]} (max 2 hits)")
+        heal = []
+        for tier in (0, 3):
+            tier_arena(pb, tier)
+            m[PLAYER + PL_HP] = m[PLAYER + PL_HP_MAX] - 4
+            hp = m[PLAYER + PL_HP]
+            hold(pb)
+            heal.append(m[PLAYER + PL_HP] - hp)
+        assert heal == [2, 3], f"Cure heal L1/L4 {heal}"
+        out.append(f"Cure +{heal[0]}->+{heal[1]}")
+    else:
+        # Bramble reaches 58 px at L1, 128 at L4.
+        hit = []
+        for tier in (0, 3):
+            tier_arena(pb, tier, hero_x=16)
+            foe = entity(pb, 0, 2, 22 + 85 - 3, 64)
+            tap(pb)
+            pb.tick(40)
+            hit.append(40 - m[foe + 14])
+        assert hit[0] == 0 and hit[1] > 0, f"Bramble @85px L1 {hit[0]} L4 {hit[1]}"
+        out.append(f"Bramble @85px {hit[0]}->{hit[1]}")
+        # Thorn Mirror radius 14 -> 25: a still shot 20 px out.
+        flipped = []
+        for tier in (0, 3):
+            tier_arena(pb, tier)
+            shot = entity(pb, 0, 1, 78 + 20 - 3, 64 + 3, hp=1)
+            hold(pb, HOLD_FRAMES + 2)
+            flipped.append(1 if m[shot + 1] & 0x10 else 0)
+        assert flipped == [0, 1], f"Thorn Mirror @20px L1/L4 {flipped}"
+        out.append("Thorn Mirror 14->25 px")
+    print(f"[magic] {HEROES[c]} levels: " + ", ".join(out))
+
+
 def player_projectiles(pb):
     return sum(1 for i in range(32)
                if pb.memory[slot(i)] == 1 and pb.memory[slot(i) + 1] & 0x11 == 0x11)
@@ -341,6 +547,10 @@ def main():
         pb = boot(c)
         check_inputs(pb, c)
         check_spells(pb, c)
+        waygear = pb.memory[PLAYER + PL_WAYGEAR]
+        check_drain(pb, c, waygear)
+        check_levels(pb, c)
+        pb.memory[PLAYER + PL_WAYGEAR] = waygear
         if c == 0:
             check_wolfkin_claw(pb)
         pb.stop(save=False)

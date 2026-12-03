@@ -860,6 +860,42 @@ the L4 clocks (180 f charge / 360 f lock) so they cannot fire today's
 full arts twice as often at run start. HUD pips may light while
 spell scaling is still deferred; that is acceptable if QA knows.
 
+### 9.7 As shipped (#319, 2026-12-03)
+
+Carmelo's 2026-11-29 and 2026-12-03 calls replace two parts of this
+section:
+
+- **Ladder:** spell level is the live `will_b_tier()` (0..3 = L1..L4),
+  the same gauge as the B tools and MAX arts. `maxwill_level` is still
+  unbuilt and is not used.
+- **Will spend:** every successful cast pays Will by the tier it was cast
+  at (`magic.c`, `MAGIC_WILL_SPEND_MID` / `MAGIC_WILL_SPEND_CAP`): tier
+  0-1 clears the partial bar (`will_charge`), tier 2 spends one banked
+  level, tier 3 (cap-full) spends two levels or whatever is left. One
+  full gauge is two big casts, or a big cast and a MAX art. MP costs are
+  unchanged. A refused cast (no MP, cooldown, Cure with nothing to do)
+  spends nothing.
+- **Wards** pay once at cast. A live ward still pauses Will charge
+  (`will_support.c`): the pause is the "Will rewards exposure" rule, not
+  a second price, and without it a 2 MP Flame Ward banks a third of the
+  gauge in safety.
+
+Numbers follow the §9.4 tables through two helpers: range/area
+`b + round(b * tier / 4)` and damage `b + round(b * 0.15 * tier)`, which
+reproduce every table row. Durations use the explicit steps (TTL +10,
+shield +15, Veil +4, STOP +2, Cure i-frames 20/24/24/30). An icicle may
+strike its first body twice (the shipped L1 pair); after that combat
+locks that body out (`ai_data[5]`, the Fang rule in `combat_shot_hit.c`),
+so L3-L4's third hit lands on a different body.
+Tells: the L1 four-cel rings become eight cels from L2 and widen with
+the level; Moonfire trail/extra flash/wisps, a taller Thunder column with
+side flashes, a denser Blizzard trail and L4 shaft, Bramble's L4 thorn on
+its own rows (no 10-sprite line pile-up), Cure motes and column.
+`bomb_wall.c` moved from bank 31 to bank 32 to make room in `magic.c`'s
+bank. `scripts/test_magic.py` seeds each tier and checks drain and the
+L1/L4 steps for all five heroes. A+B taking in the hero's B magic (§10)
+is a separate follow-up.
+
 ## 10. Spirit Convergence takes the equipped element (t563u / t564u)
 
 Carmelo: the A+B attack should take on the equipped elemental magic

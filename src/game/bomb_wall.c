@@ -1,4 +1,4 @@
-#pragma bank 31
+#pragma bank 32
 
 #include <gb/gb.h>
 #include "game/bomb_wall.h"
