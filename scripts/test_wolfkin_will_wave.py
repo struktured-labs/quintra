@@ -133,7 +133,7 @@ def main():
     try:
         # 1) The wave is a wide, strong hit in front, and does not shove.
         arm(pb)
-        control = make_crawler(pb, 10, PX + 34, PY + 34)  # claw's 45deg lane
+        control = make_crawler(pb, 10, PX + 28, PY + 28)  # claw's 45deg lane, inside the wave's arrival
         flank = make_crawler(pb, 11, PX + 40, PY + 16)    # wave flank only
         cx, cy = ent_x(pb, control), ent_y(pb, control)
         fx, fy = ent_x(pb, flank), ent_y(pb, flank)
