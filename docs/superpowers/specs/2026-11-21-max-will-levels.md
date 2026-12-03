@@ -883,9 +883,10 @@ section:
 Numbers follow the §9.4 tables through two helpers: range/area
 `b + round(b * tier / 4)` and damage `b + round(b * 0.15 * tier)`, which
 reproduce every table row. Durations use the explicit steps (TTL +10,
-shield +15, Veil +4, STOP +2, Cure i-frames 20/24/24/30). Blizzard keeps
-the icicle's last struck body (`ai_data[5]`, the Fang rule in
-`combat_shot_hit.c`) so its L3-L4 third hit lands on a distinct body.
+shield +15, Veil +4, STOP +2, Cure i-frames 20/24/24/30). An icicle may
+strike its first body twice (the shipped L1 pair); after that combat
+locks that body out (`ai_data[5]`, the Fang rule in `combat_shot_hit.c`),
+so L3-L4's third hit lands on a different body.
 Tells: the L1 four-cel rings become eight cels from L2 and widen with
 the level; Moonfire trail/extra flash/wisps, a taller Thunder column with
 side flashes, a denser Blizzard trail and L4 shaft, Bramble's L4 thorn on

@@ -397,7 +397,8 @@ static u8 spawn_shot(u8 kind, u8 dir, u8 dmg, u8 speed, u8 ttl, u8 pierce,
     e->ai_data[2] = 0;
     e->ai_data[3] = 0;   // spells are not relic carriers (no splash/echo)
     e->ai_data[4] = 0;
-    e->ai_data[5] = 0xFF;   // last body struck (rehit lockout, combat)
+    e->ai_data[5] = 0xFF;   // locked-out body (rehit lockout, combat)
+    e->ai_data[6] = 0;      // no aux kind: combat reads this as a spell
     e->ai_data[7] = (u8)(MAGIC_SHOT_TAG | kind);
     shot_slot[k] = s;
     shot_kind[k] = kind;
@@ -479,13 +480,15 @@ void magic_hit_status(u8 j, u8 i, u8 survives) BANKED {
         }
         return;
     }
-    // A piercing icicle never strikes the same body twice running.
-    shot->ai_data[5] = j;
     lv = 0;
     for (k = 0; k < SHOTS; ++k) {
         if (shot_slot[k] != i) continue;
         lv = shot_lv[k];
+        // A piercing icicle may strike its first body twice (the shipped
+        // L1 pair); then combat locks that body out, so L3-L4's third hit
+        // lands on a different one.
         if (shot_direct[k] == 0xFF) shot_direct[k] = j;
+        else if (shot_direct[k] == j) shot->ai_data[5] = j;
         shot_lx[k] = shot->x + 3;
         shot_ly[k] = shot->y + 3;
         break;
@@ -873,8 +876,8 @@ static u8 cast_tap(u8 dir) {
             if (made) v1(0x27, 0x40, 0x83, 1650, 10);
             break;
         case 3:   // BLIZZARD
-            // L3-L4 pierce a third body (combat's rehit lockout keeps the
-            // three hits on distinct targets).
+            // L3-L4 pierce a third body (combat's rehit lockout stops the
+            // first body taking all three).
             made = spawn_shot(SPELL_BLIZZARD, dir, spell_damage(lv_dmg(3)), 3,
                 lv_add(70, 10), (u8)(2 + (lv >> 1)), MAGIC_T_ICE);
             if (made) v1(0x00, 0x00, 0x92, 1950, 8);
