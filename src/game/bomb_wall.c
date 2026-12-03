@@ -171,7 +171,8 @@ void bomb_wall_prepare_room(void) BANKED {
     local = run_state_dungeon_local();
     if (!bomb_wall_is_host(local)) return;
     if (secret_merchant_host_cell() == local) return;
-    if (room_hidden_secret_kind != HIDDEN_SECRET_NONE) return;
+    if (room_hidden_secret_kind != HIDDEN_SECRET_NONE
+        || room_hidden_secret_restored) return;
     if (!choose_pair(local, &x, &y, &x2, &y2)) return;
     strip_gold_cracks(x, y, x2, y2);
     if (local < 32 && (run_state.bomb_walls_open & (1UL << local))) {

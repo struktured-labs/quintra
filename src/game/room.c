@@ -2405,6 +2405,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     // this local alive across the seam's far calls.
                     if (companion_intro) companion_greeting = 36;
                     companion_discover();
+                    // #437: a mouth re-authored on a revisit leads to an
+                    // already-looted vault; generate it without the hoard.
+                    secret_vault_spent = room_hidden_secret_restored;
                     if (room_hidden_secret_kind == HIDDEN_SECRET_WALK)
                         run_state.dungeon_phase |= room_hidden_secret_bit;
                 }

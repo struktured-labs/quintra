@@ -314,6 +314,12 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_secret_merchants.py
 
+      - name: PyBoy hidden secrets, plus opened mouth survives leave/return and still reveals the Road Echo (#437)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: |
+          uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_hidden_secrets.py
+          uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_hidden_secret_reentry.py
+
       - name: PyBoy suspend layout compatibility
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_sram_compat.py
