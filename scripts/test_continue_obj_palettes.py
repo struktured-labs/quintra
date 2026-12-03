@@ -9,30 +9,37 @@ suspend record past that stage's foyer therefore kept OBJ 6 black: the
 stage's monsters drew as black silhouettes. A cold boot was fine because
 the 0xFF initializer forced the upload.
 
-For each hero:
-  * start a run, enter a stage-0 room with monsters (local room five, past
-    the foyer, which would otherwise force the upload) and snapshot all 8
-    OBJ palettes plus the battery's suspend record,
-  * die (HP 0) and let the cartridge play the death beat into GAME OVER,
-  * keep the suspend record in the battery (as a battery that outlived the
-    death would), press START to the title, choose CONTINUE,
-  * assert OBJ 1 is the class palette, every OBJ palette an on-screen
-    sprite uses is non-black, and all 8 match the fresh room load.
+Regressed in #58 (052207fe), when the title began caching OBJ 6 as black;
+#6 fixed only the cold-boot half.
+
+For each hero in stages 1, 5 and 9 (STAGES):
+  * start a run and enter the stage's court (local room five, past the foyer,
+    which would otherwise force the upload); snapshot all 8 OBJ palettes and
+    the battery's suspend record. This is the fresh room load,
+  * SELECT map -> back and START pack -> back (the room resume path),
+  * die (HP 0) through GAME OVER, keep the suspend record in the battery (as
+    a battery that outlived the death would), title CONTINUE,
+  * cold boot the same battery and CONTINUE from the power-on title.
+After every path: no on-screen sprite uses a black OBJ palette, all 8 OBJ
+palettes equal the fresh room load, and in stage 1 OBJ 1 is the class palette.
 
 QUINTRA_CAPTURE_DIR=<dir> saves fresh/continue screenshots per hero.
 """
+import io
 import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pyboy import PyBoy  # noqa: E402
 from make_stage_states import (  # noqa: E402
     advance_to_court, boot_to_stage, select_rom_topology, symbol_addresses)
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc")).resolve()
 CAPTURE = os.environ.get("QUINTRA_CAPTURE_DIR")
-TITLE, ROOM, GAMEOVER = 1, 5, 11
+TITLE, ROOM, MAP, INVENTORY, GAMEOVER = 1, 5, 8, 9, 11
+STAGES = (0, 4, 8)   # first, middle and last dungeon (0-based)
 HEROES = ["Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine"]
 STAGE_OBJ = 6   # boss_stage_pal: the stage's mini-boss / monster palette
 
@@ -125,24 +132,61 @@ class Emu:
             self.pb.screen.image.save(str(Path(CAPTURE) / name))
 
 
-def hero(cls, addrs):
-    name = HEROES[cls]
-    pb, _, _ = boot_to_stage(ROM, addrs, 0, "normal", cls)
+def compare(e, name, path, fresh, room, cls, stage, shot):
+    """Assert the current room's OBJ palettes equal the fresh room load."""
+    pals = e.obj_pals()
+    used = e.oam_pals()
+    e.shot(shot)
+    check(e.scr() == ROOM and e.m[e.a["_run_state"] + 1] == room,
+          f"{name}: {path} is back in room {room}")
+    if stage == 0:
+        # A fresh run has earned no upgrade tier: the class-select colours.
+        check(pals[1] == CLASS_OBJ[cls],
+              f"{name}: {path} OBJ 1 {fmt(pals[1])} is the class palette")
+    black = [s for s in used if not any(pals[s])]
+    check(not black, f"{name}: {path}: no on-screen sprite uses a black OBJ "
+                     f"palette (used {used}, black {black})")
+    stale = [s for s in range(8) if pals[s] != fresh[s]]
+    check(not stale, f"{name}: {path}: all 8 OBJ palettes equal the fresh room "
+                     f"load (differ: {[(s, fmt(pals[s]), fmt(fresh[s])) for s in stale]})")
+
+
+def run(cls, stage, addrs):
+    name = f"{HEROES[cls]} stage {stage + 1}"
+    tag = f"{HEROES[cls].lower()}-s{stage + 1}"
+    pb, _, _ = boot_to_stage(ROM, addrs, stage, "normal", cls)
     e = Emu(pb, addrs)
     try:
-        room = advance_to_court(pb, addrs, 0)
+        room = advance_to_court(pb, addrs, stage)
         e.tick(90)
         check(e.scr() == ROOM and e.m[addrs["_player"]] == cls,
-              f"{name}: run in stage-0 room {room}")
+              f"{name}: run in room {room}")
         fresh = e.obj_pals()
         used = e.oam_pals()
-        e.shot(f"{name.lower()}-fresh.png")
-        check(fresh[1] == CLASS_OBJ[cls],
-              f"{name}: fresh room OBJ 1 {fmt(fresh[1])} is the class palette")
-        check(STAGE_OBJ in used,
-              f"{name}: a monster on screen uses OBJ {STAGE_OBJ} (OAM uses {used})")
+        e.shot(f"{tag}-fresh.png")
+        check(len([s for s in used if s != 1]) >= 1,
+              f"{name}: sprites besides the hero are on screen (OAM uses {used})")
+        if stage == 0:
+            check(fresh[1] == CLASS_OBJ[cls],
+                  f"{name}: fresh room OBJ 1 {fmt(fresh[1])} is the class palette")
+            check(STAGE_OBJ in used,
+                  f"{name}: a monster on screen uses OBJ {STAGE_OBJ} (OAM uses {used})")
+        black = [s for s in used if not any(fresh[s])]
+        check(not black, f"{name}: fresh room uses no black OBJ palette ({black})")
         save = e.battery()
         check(save[:2] == b"QS", f"{name}: room entry wrote a suspend record")
+
+        # SELECT map and START pack both return through the room resume path.
+        for path, opener, screen in (("map return", "select", MAP),
+                                     ("pack return", "start", INVENTORY)):
+            e.tap(opener)
+            check(e.until(lambda: e.scr() == screen, 120), f"{name}: {path}: screen opens")
+            e.tick(40)
+            e.tap("b")
+            check(e.until(lambda: e.scr() == ROOM, 120), f"{name}: {path}: room resumes")
+            e.tick(60)
+            compare(e, name, path, fresh, room, cls, stage,
+                    f"{tag}-{path.split()[0]}.png")
 
         e.m[addrs["_player"] + 2] = 0   # HP 0: the cartridge plays its death beat
         check(e.until(lambda: e.scr() == GAMEOVER, 600), f"{name}: death reaches GAME OVER")
@@ -154,18 +198,23 @@ def hero(cls, addrs):
         e.tap("a")
         check(e.until(lambda: e.scr() == ROOM, 600), f"{name}: title CONTINUE enters the room")
         e.tick(240)
-        cont = e.obj_pals()
-        cont_used = e.oam_pals()
-        e.shot(f"{name.lower()}-continue.png")
-        check(e.m[addrs["_run_state"] + 1] == room, f"{name}: continued into room {room}")
-        check(cont[1] == CLASS_OBJ[cls],
-              f"{name}: continue OBJ 1 {fmt(cont[1])} is the class palette {fmt(CLASS_OBJ[cls])}")
-        black = [s for s in cont_used if not any(cont[s])]
-        check(not black, f"{name}: no sprite on screen uses a black OBJ palette "
-                         f"(used {cont_used}, black {black})")
-        for slot in range(8):
-            check(cont[slot] == fresh[slot],
-                  f"{name}: continue OBJ {slot} {fmt(cont[slot])} == fresh room {fmt(fresh[slot])}")
+        compare(e, name, "continue after GAME OVER", fresh, room, cls, stage,
+                f"{tag}-continue.png")
+    finally:
+        pb.stop(save=False)
+
+    # Cold boot with the same battery: power-on title CONTINUE.
+    pb = PyBoy(str(ROM), window="null", sound_emulated=False, cgb=True,
+               ram_file=io.BytesIO(save + bytes(len(save) * 3)))
+    e = Emu(pb, addrs)
+    try:
+        check(e.until(lambda: e.scr() == TITLE, 2400), f"{name}: cold boot reaches the title")
+        e.tick(90)
+        e.tap("a")
+        check(e.until(lambda: e.scr() == ROOM, 600), f"{name}: cold CONTINUE enters the room")
+        e.tick(240)
+        compare(e, name, "cold-boot continue", fresh, room, cls, stage,
+                f"{tag}-cold.png")
     finally:
         pb.stop(save=False)
 
@@ -175,8 +224,9 @@ def main():
         Path(CAPTURE).mkdir(parents=True, exist_ok=True)
     addrs = symbol_addresses(ROM)
     select_rom_topology(ROM)
-    for cls in range(len(HEROES)):
-        hero(cls, addrs)
+    for stage in STAGES:
+        for cls in range(len(HEROES)):
+            run(cls, stage, addrs)
     if FAIL:
         print(f"{len(FAIL)} failure(s)")
         sys.exit(1)
