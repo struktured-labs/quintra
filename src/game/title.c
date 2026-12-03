@@ -12,6 +12,7 @@
 #include "core/types.h"
 #include "game/attract.h"
 #include "game/loop.h"
+#include "game/room.h"
 #include "game/sram.h"
 #include "game/title.h"
 #include "game/version.h"
@@ -347,6 +348,10 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
     // Resume the suspended run (room regenerates from the saved seed +
     // counter; hud_init runs in room_enter, so RUN_INIT is skippable).
     if ((pressed & J_A) && has_save && sram_load_run()) {
+        // The title overwrote OBJ palettes and sprite tiles; force room_enter
+        // to re-upload the stage identity even if a prior (dead) run had
+        // already shown this stage (#425).
+        room_stage_seen = 0xFF;
         sfx_play(SFX_HEART);
         music_stop();
         return SCREEN_ROOM;

@@ -110,11 +110,13 @@ static u8 companion_greeting;
 static u8 push_dir;
 static u8 push_timer;
 // Stage-entry reveal: first room of each new stage fades in from dimmed
-// palettes over ~half a second. stage_seen tracks the last stage revealed.
+// palettes over ~half a second. room_stage_seen tracks the last stage revealed.
 // 0xFF means none. Index 0 is Crystal Caverns, so a BSS zero looked like
 // "already loaded" and a cold continue past that dungeon's first room
-// skipped palette 6 and the stage sprite tiles.
-static u8 stage_seen = 0xFF;
+// skipped palette 6 and the stage sprite tiles. Title CONTINUE resets it too:
+// the title rewrote OBJ 6/7 and the sprite atlas, so a warm continue after a
+// death in the same stage otherwise kept OBJ 6 black (#425).
+u8 room_stage_seen = 0xFF;
 u8 stage_fade;
 
 // Room-clear chime: hostiles seen alive this room (reset on every room
@@ -1177,9 +1179,9 @@ void room_enter(void) {
     if (run_state.room_counter
         == (u8)(run_state_stage_start(run_state.bosses_beaten)
             + run_state_dungeon_entry_cell()))
-        stage_seen = 0xFF;
-    if (room_stage() != stage_seen) {
-        stage_seen = room_stage();
+        room_stage_seen = 0xFF;
+    if (room_stage() != room_stage_seen) {
+        room_stage_seen = room_stage();
         room_load_stage_obj_identity();
         // The stage upload changes several multiplexed OBJ ranges. Restore
         // the current combat identity afterward so a streamed stage boundary
@@ -2505,9 +2507,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 // crystals, doors or pots flash in note colours (#252);
                 // room_load_environment_palettes() below lights the plates.
                 if (puzzle_note_slide_handoff() && !room_is_outdoor()
-                    && room_stage() == stage_seen) {
-                    palette_bg_load(BGPAL_CRYSTAL, stage_pal[stage_seen][2]);
-                    palette_bg_load(BGPAL_DOOR, stage_pal[stage_seen][3]);
+                    && room_stage() == room_stage_seen) {
+                    palette_bg_load(BGPAL_CRYSTAL, stage_pal[room_stage_seen][2]);
+                    palette_bg_load(BGPAL_DOOR, stage_pal[room_stage_seen][3]);
                 }
                 if (room_encounter_kind == ENCOUNTER_HUNT)
                     play_boss_music();
@@ -2523,7 +2525,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     && room_world_height <= ROOM_VIEW_H_PX
                     && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_E
                     && !procgen_current_room_is_boss
-                    && room_stage() == stage_seen) {
+                    && room_stage() == room_stage_seen) {
                     HIDE_SPRITES;
                     room_slide_east();
                 } else if (!source_was_wide
@@ -2531,7 +2533,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     && room_world_height <= ROOM_VIEW_H_PX
                     && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_W
                     && !procgen_current_room_is_boss
-                    && room_stage() == stage_seen) {
+                    && room_stage() == room_stage_seen) {
                     HIDE_SPRITES;
                     room_slide_west();
                 } else if (!source_was_wide
@@ -2539,7 +2541,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     && room_world_height <= ROOM_VIEW_H_PX
                     && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_S
                     && !procgen_current_room_is_boss
-                    && room_stage() == stage_seen) {
+                    && room_stage() == room_stage_seen) {
                     HIDE_SPRITES;
                     room_slide_south();
                 } else if (!source_was_wide
@@ -2547,7 +2549,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     && room_world_height <= ROOM_VIEW_H_PX
                     && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_N
                     && !procgen_current_room_is_boss
-                    && room_stage() == stage_seen) {
+                    && room_stage() == room_stage_seen) {
                     HIDE_SPRITES;
                     room_slide_north();
                 } else {
@@ -2588,8 +2590,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 hostiles_prev = 0;   // fresh room: re-arm the clear chime
                 // Stage-entry reveal (door path — stage changes land here
                 // after a boss kill, not via room_enter)
-                if (room_stage() != stage_seen) {
-                    stage_seen = room_stage();
+                if (room_stage() != room_stage_seen) {
+                    room_stage_seen = room_stage();
                     room_load_stage_obj_identity();
                     // Stage art is uploaded after the ordinary room refresh
                     // on this path. Reapply the phase-safe enemy/callout
