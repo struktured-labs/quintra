@@ -143,10 +143,10 @@ pub const TOUGH_SKIN: Item = Item {
 
 pub const LUCKY_COIN: Item = Item {
     id: ITEM_LUCKY_COIN, name: "Lucky Coin",
-    description: "+2 LCK. Better drops + crit chance.",
+    description: "+1 LCK. Better drops + crit chance.",
     kind: ItemKind::Passive,
     icon_sprite: SPRITE_ITEM_CLAW, palette: OBJ_PAL_ITEM_GOLD, rarity: Rarity::Rare,
-    effects: &[Effect::StatBoost { stat: Stat::Lck, delta: 2 }],
+    effects: &[Effect::StatBoost { stat: Stat::Lck, delta: 1 }],
 };
 
 pub const MANA_GEM: Item = Item {
@@ -181,10 +181,10 @@ pub const SWIFT_FANG: Item = Item {
 
 pub const HUNTERS_EYE: Item = Item {
     id: ITEM_HUNTERS_EYE, name: "HuntersEye",
-    description: "+3 LCK. Fortune favors the watcher.",
+    description: "+2 LCK. Fortune favors the watcher.",
     kind: ItemKind::Passive,
     icon_sprite: SPRITE_ITEM_CLAW, palette: OBJ_PAL_ITEM_GOLD, rarity: Rarity::Rare,
-    effects: &[Effect::StatBoost { stat: Stat::Lck, delta: 3 }],
+    effects: &[Effect::StatBoost { stat: Stat::Lck, delta: 2 }],
 };
 
 pub const BLOOD_SIGIL: Item = Item {

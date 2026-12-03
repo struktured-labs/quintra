@@ -154,21 +154,24 @@ static void powerup_roll_roulette_drop(fix8_t x, fix8_t y) {
 void pickup_roll_drop(fix8_t x, fix8_t y) BANKED {
     u8 r = rng_next_u8();
     if (RUN_IS_EASY()) {
+        // Coins 60/256 (was 107): #275. Every later band keeps its width.
         if (r < 72) pickup_spawn(PICKUP_HEART_HALF, x, y);
-        else if (r < 179) pickup_spawn(PICKUP_COIN_1, x, y);
-        else if (r < 187) pickup_spawn_item(pickup_roll_stat_relic(), x, y);
-        else if (r < 207) pickup_spawn_surge(x, y);
-        else if (r < 212) pickup_spawn_wildcard(x, y);
-        else if (r < 222) powerup_roll_capsule(x, y);
-        else if (r < 227) powerup_roll_roulette_drop(x, y);
+        else if (r < 132) pickup_spawn(PICKUP_COIN_1, x, y);
+        else if (r < 140) pickup_spawn_item(pickup_roll_stat_relic(), x, y);
+        else if (r < 160) pickup_spawn_surge(x, y);
+        else if (r < 165) pickup_spawn_wildcard(x, y);
+        else if (r < 175) powerup_roll_capsule(x, y);
+        else if (r < 180) powerup_roll_roulette_drop(x, y);
     } else {
+        // Coins 64/256 (was 115): a purse that never spent used to reach
+        // 999 by stage 6 (#275). Every later band keeps its width.
         if (r < 31) pickup_spawn(PICKUP_HEART_HALF, x, y);
-        else if (r < 146) pickup_spawn(PICKUP_COIN_1, x, y);
-        else if (r < 151) pickup_spawn_item(pickup_roll_stat_relic(), x, y);
-        else if (r < 166) pickup_spawn_surge(x, y);
-        else if (r < 176) pickup_spawn_wildcard(x, y);
-        else if (r < 184) powerup_roll_capsule(x, y);
-        else if (r < 187) powerup_roll_roulette_drop(x, y);
+        else if (r < 95) pickup_spawn(PICKUP_COIN_1, x, y);
+        else if (r < 100) pickup_spawn_item(pickup_roll_stat_relic(), x, y);
+        else if (r < 115) pickup_spawn_surge(x, y);
+        else if (r < 125) pickup_spawn_wildcard(x, y);
+        else if (r < 133) powerup_roll_capsule(x, y);
+        else if (r < 136) powerup_roll_roulette_drop(x, y);
     }
 }
 

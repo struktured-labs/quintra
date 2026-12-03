@@ -31,7 +31,7 @@ static void apply_stage_warp_progression(u8 stage) {
     for (i = 0; i < stage; ++i) {
         u8 item = rewards[i % 3];
         player.inventory[i] = item;
-        if (player.atk < 15) player.atk++;
+        if (player.atk < PLAYER_ATK_MAX) player.atk++;
         if (item == ITEM_ID_SWIFT_FANG && player.spd < PLAYER_SPD_MAX) player.spd++;
         if (item == ITEM_ID_BLOOD_SIGIL && player.hp_max < HP_CAP)
             player.hp_max++;

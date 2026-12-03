@@ -38,7 +38,7 @@ void pickup_resolve_wildcard(void) BANKED {
     u8 fate = (u8)rng_range(8);
     if (fate == 0) {
         u8 before = player.atk;
-        player.atk = wildcard_add_capped(player.atk, 1, 15);
+        player.atk = wildcard_add_capped(player.atk, 1, PLAYER_ATK_MAX);
         if (player.atk != before) hud_show_stat_gain(STAT_ATK, 1);
         else {
             player.coins = (u16)(player.coins + 15);
@@ -67,7 +67,7 @@ void pickup_resolve_wildcard(void) BANKED {
             curse_cleanse();
         } else {
             u8 before = player.lck;
-            player.lck = wildcard_add_capped(player.lck, 1, 10);
+            player.lck = wildcard_add_capped(player.lck, 1, PLAYER_LCK_MAX);
             hud_show_stat_gain(STAT_LCK, (u8)(player.lck - before));
             sfx_play_reward(SFX_REWARD_RELIC);
         }
