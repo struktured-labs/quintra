@@ -98,11 +98,15 @@ def main():
     pb.memory[rs + 12] = 1      # same boss-kill transaction opens descent
     pb.memory[rs + 46] = 2      # final regional Riftwild
     pb.memory[rs + 47] = 0x90   # region ready + third Warden cleared
-    for _ in range(20):
+    # The first room can still be playing its stage-entry card when the flags
+    # are poked (test_hexa_dragmar.offer_victory had the same 20-tick race).
+    for _ in range(240):
         pb.tick()
+        if pb.memory[screen] == 12:
+            break
     assert pb.memory[screen] == 12, "victory flag did not enter SCREEN_VICTORY"
 
-    # The ending is a skippable three-tableau cutscene followed by results.
+    # The ending is a skippable animation followed by results.
     # Compare BG tilemaps rather than palettes so this cannot pass solely from
     # the ambient colour pulse.
     ending_pages = [bytes(pb.memory[0x9800:0x9C00])]
@@ -116,7 +120,18 @@ def main():
         pb.tick()
     ending_pages.append(bytes(pb.memory[0x9800:0x9C00]))
     assert len(set(ending_pages)) == 4, \
-        "ending did not advance through three lore tableaux to results"
+        "animated ending did not change its tilemap between beats"
+    # The ending is 960 frames (#326); A only acts on the results page.
+    beat = addr("_victory_ending_beat")
+    for _ in range(600):
+        if pb.memory[beat] == 3:
+            break
+        pb.tick()
+    assert pb.memory[beat] == 3, "animated ending never reached results"
+    # The beat flips before the results redraw (LCD off); let it land so the
+    # A press below is seen as a fresh edge.
+    for _ in range(12):
+        pb.tick()
 
     # victory_enter clears the resumable run in SRAM bank 0 and records the
     # win in meta bank 1. Enable cart RAM explicitly for readback.
@@ -189,9 +204,18 @@ def main():
     skip.memory[rs + 10] = 1
     skip.memory[rs + 11] = 9
     skip.memory[rs + 12] = 1
-    for _ in range(20):
+    for _ in range(240):
         skip.tick()
+        if skip.memory[screen] == 12:
+            break
     assert skip.memory[screen] == 12, "skip fixture did not enter victory"
+    # START is ignored for the ending's first 20 frames (and victory_enter
+    # itself spends a few frames with the LCD off before the ending counts).
+    ending_frame = addr("_ending_frame")
+    for _ in range(120):
+        skip.tick()
+        if skip.memory[ending_frame] >= 24:
+            break
     tableau = bytes(skip.memory[0x9800:0x9C00])
     press(skip, "a")
     assert skip.memory[screen] == 12, "A entered endless descent before results"

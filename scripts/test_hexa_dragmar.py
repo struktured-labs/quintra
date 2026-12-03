@@ -33,6 +33,7 @@ def addr(name):
 
 SCREEN = addr("_loop_current_screen")
 BEAT = addr("_victory_ending_beat")
+ENDING_FRAME = addr("_ending_frame")
 CLOCK = addr("_entity_anim_counter")
 HEXA_ON = addr("_hexa_boss_active")
 HEXA_CORE = addr("_hexa_core_entity")
@@ -109,8 +110,18 @@ def offer_victory(pb, reaper=False, companion=False, bosses=9):
     )
 
 
-def assert_clean_victory_attrs(pb, label):
+def stale_attr(value, ending):
+    if not ending:
+        return value != 0
+    return bool(value & 0x08) or (value & 0x07) > 5
+
+
+def assert_clean_victory_attrs(pb, label, ending=False):
     """Every visible cell must use bank-0 glyphs and the victory palette.
+
+    While the animated ending (#326) plays it owns the attribute map (sky,
+    hills and ground palettes 0..5), so there only the VRAM-bank bit and the
+    Hexa carapace palettes 6/7 must be gone.
 
     The Hexa sanctum stamps bank-1 attribute bytes (VRAM bank bit 3 plus the
     carapace palettes 5/6) over most of the arena. Console text rewrites only
@@ -128,7 +139,7 @@ def assert_clean_victory_attrs(pb, label):
     stale = [
         (x, y, pb.memory[1, base + y * 32 + x])
         for y in range(18) for x in range(20)
-        if pb.memory[1, base + y * 32 + x]
+        if stale_attr(pb.memory[1, base + y * 32 + x], ending)
     ]
     assert not stale, (
         f"{label}: {len(stale)} stale CGB attribute cells, first {stale[:6]}"
@@ -136,6 +147,11 @@ def assert_clean_victory_attrs(pb, label):
 
 
 def skip_to_results(pb):
+    # The animated ending ignores START for its first 20 frames.
+    for _ in range(120):
+        if pb.memory[ENDING_FRAME] >= 24:
+            break
+        pb.tick()
     press(pb, "start")
     assert pb.memory[SCREEN] == SCREEN_VICTORY
     assert pb.memory[BEAT] == 3, f"START did not reach results ({pb.memory[BEAT]})"
@@ -217,7 +233,7 @@ def test_unlock_kill():
         wins, flags = read_wins(pb)
         assert wins == 1, f"canonical win count is {wins}"
         assert flags & 1, f"Void Lord meta flag missing ({flags:#x})"
-        assert_clean_victory_attrs(pb, "Void Lord epilogue")
+        assert_clean_victory_attrs(pb, "Void Lord epilogue", ending=True)
         skip_to_results(pb)
         assert_clean_victory_attrs(pb, "Void Lord results")
         enter_sanctum(pb)
@@ -512,7 +528,7 @@ def test_hexa_kill_and_migration():
         assert wins == wins_before, f"Hexa kill changed wins {wins_before} -> {wins}"
         assert flags & 2, f"HEXA_BEATEN missing ({flags:#x})"
         assert not (pb.memory[RS + 27] & RUN_HEXA), "sanctum bit survived the card"
-        assert_clean_victory_attrs(pb, "Hexa card")
+        assert_clean_victory_attrs(pb, "Hexa card", ending=True)
         skip_to_results(pb)
         assert_clean_victory_attrs(pb, "Hexa results")
         if ART.is_dir():
