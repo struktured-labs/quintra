@@ -325,6 +325,9 @@ void room_open_secret(u8 tx, u8 ty) BANKED {
     }
     secret_door_x = tx;   secret_door_y = ty;
     secret_door_x2 = tx2; secret_door_y2 = ty2;
+    // #437: a mouth opened live this visit leads to a fresh cache, never the
+    // emptied revisit vault, even in a room whose hidden mouth was restored.
+    room_hidden_secret_restored = 0;
     if (secret_merchant_host_here && !run_state.world_mode)
         run_state.secret_shop |= SECRET_SHOP_MOUTH;
     sfx_play(SFX_DOOR);
