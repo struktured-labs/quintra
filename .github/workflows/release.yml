@@ -29,6 +29,10 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Same as ci.yml: mute the power-on lore intro and the new-run vignette
+  # for the PyBoy release checks. Without it test_suspend reads the room
+  # bounds while the intro still owns the screen and fails (since beta64).
+  PYTHONPATH: scripts/quintra_sitecustomize
 
 jobs:
   release:
