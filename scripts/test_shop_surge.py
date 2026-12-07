@@ -470,10 +470,14 @@ def main():
     # (measured: none at once, one after a 30-frame settle).
     echo_pb.tick(30)
     for attack in range(4):
-        echo_pb.memory[PL + 22] = 0
         # A two-frame press can fall between joypad polls and never fire.
+        # The cooldown write is repeated while A is held: a PyBoy frame can
+        # end mid-loop on an overrunning update, and the game then stores
+        # its own decrement over a single write (seen: 22 after writing 0).
         echo_pb.button_press("a")
         for _ in range(6):
+            if not player_projectiles(echo_pb):
+                echo_pb.memory[PL + 22] = 0
             echo_pb.tick()
         echo_pb.button_release("a")
         count = len(player_projectiles(echo_pb))
