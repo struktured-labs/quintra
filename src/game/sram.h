@@ -12,7 +12,8 @@ void sram_save_run(void) BANKED;    // snapshot run_state + player
 u8   sram_load_run(void) BANKED;    // restore; 1 = ok, 0 = invalid/corrupt
 void sram_clear_run(void) BANKED;   // invalidate (death / victory / new run)
 // After sram_load_run copies a record into WRAM: 0 if a table-indexing or
-// world-choosing field is out of range (#540); clamps HP to the cap.
+// world-choosing field is out of range (#540), and wipes the record so the
+// title stops offering CONTINUE; clamps HP to the cap.
 u8   sram_run_fields_ok(void) BANKED;
 
 // Meta-progress (SRAM bank 1) — survives across runs. "Only knowledge

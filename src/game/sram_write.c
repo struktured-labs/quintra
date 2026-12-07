@@ -154,8 +154,10 @@ u8 sram_run_fields_ok(void) BANKED {
             || run_state.world_mode > 1
             || (run_state.world_mode
                 && run_state.world_screen >= SRAM_MAX_WORLD_SCREEN)
-            || player.hp == 0 || player.hp_max == 0)
+            || player.hp == 0 || player.hp_max == 0) {
+        sram_clear_run();
         return 0;
+    }
     // HP above the cap is harmless for play (the HUD already clamps it), so
     // clamp instead of ending a permadeath run over one byte.
     if (player.hp > player.hp_max) player.hp = player.hp_max;
