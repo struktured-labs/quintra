@@ -868,3 +868,19 @@ rotatable vane had two angles and Stage 3 started with one vane wrong.
   `lattice_needs_intent`: on the cart, two real strikes on the first lit
   vane leave every stage's lattice locked, then the solver's sequence
   unlocks it.
+
+## Span pass (issue #185, 2026-12-07)
+
+Stage 3 lattices used to huddle in one corner: two vanes on 3-tile runs gave a
+mean fixture box of 6.6 x 6.2 inside the 14 x 11 interior. Now:
+
+- **Longer runs on Stage 3.** The shortest straight segment is 6 tiles on
+  Stage 3 and 4 on Stage 4 (`SEG_MIN`, was 3 everywhere).
+- **Span gate.** A tree is accepted only if its fixtures (source, vanes,
+  pillars, sink) cover at least `SPAN_W x SPAN_H`: 11 x 8 on Stage 3,
+  10 x 6 on Stage 4, 10 x 7 from Stage 5 up. Otherwise it is re-rolled like
+  any other failed tree.
+
+Mean span is now 11.3 x 9.1 on Stage 3 and 12.3-12.7 x 9.3-10.2 later.
+Fallback layouts stay under 2.5% on every stage. C and Rust stay bit-exact
+(`test_sun_lattice_parity.py`), and `lattices_span_the_room` pins the gate.

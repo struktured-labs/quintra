@@ -72,6 +72,12 @@ static const u8 sl_fixed[7]  = { 0, 0, 0, 1, 1, 2, 2 };
 static const u8 sl_decoy[7]  = { 0, 0, 1, 1, 2, 2, 2 };
 // Fewest strikes the scramble asks for (#324): never one or two.
 static const u8 sl_min_hits[7] = { 3, 4, 4, 5, 5, 6, 6 };
+// Span (#185): shortest straight run, and the smallest fixture bounding box
+// a tree may cover, so even the two-vane Stage 3 lattice crosses the room.
+static const u8 sl_seg_min[7] = { 6, 4, 3, 3, 3, 3, 3 };
+static const u8 sl_span_w[7]  = { 11, 10, 10, 10, 10, 10, 10 };
+static const u8 sl_span_h[7]  = { 8, 6, 7, 7, 7, 7, 7 };
+static u8 sl_stage;
 
 static u8 rnd(void) {
     sl_rs ^= (u16)(sl_rs << 7);
@@ -158,7 +164,7 @@ static u8 run_branch(u8 x, u8 y, u8 d, u8 vanes, u8 term) {
         base = (u8)(rnd() % 5);
         len = 0;
         for (t = 0; t < 5; ++t) {
-            u8 cand = (u8)(3 + (u8)((u8)(base + t) % 5));
+            u8 cand = (u8)(sl_seg_min[sl_stage] + (u8)((u8)(base + t) % 5));
             if ((u8)(used + cand) <= SL_PATH_CAP && seg_ok(x, y, d, cand)) {
                 len = cand;
                 break;
@@ -229,6 +235,19 @@ static u8 build_tree(u8 s) {
         }
     }
     return 1;
+}
+
+// 1 when the tree's fixtures cover at least the stage's span box (#185).
+static u8 span_ok(u8 s) {
+    u8 i, x0 = 0xFF, y0 = 0xFF, x1 = 0, y1 = 0;
+    for (i = 0; i < sl_n; ++i) {
+        if (sl_x[i] < x0) x0 = sl_x[i];
+        if (sl_x[i] > x1) x1 = sl_x[i];
+        if (sl_y[i] < y0) y0 = sl_y[i];
+        if (sl_y[i] > y1) y1 = sl_y[i];
+    }
+    return ((u8)(x1 - x0 + 1) >= sl_span_w[s]
+        && (u8)(y1 - y0 + 1) >= sl_span_h[s]) ? 1 : 0;
 }
 
 // Hand-checked fallback (spec Layout 1, reconciled): Brazier fires East
@@ -305,9 +324,10 @@ void sl_generate(u32 seed, u8 bosses_beaten, u8 role) SL_BANKED {
     if (role) sl_rs ^= 0x5A5A;
     if (!sl_rs) sl_rs = 0xACE1;
     sl_attempts = 0;
+    sl_stage = s;
     for (;;) {
         reset_layout();
-        if (build_tree(s)) break;
+        if (build_tree(s) && span_ok(s)) break;
         if (++sl_attempts >= SL_TRIES) {
             fallback_tree();
             break;
