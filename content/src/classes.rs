@@ -36,8 +36,7 @@ pub const SAURAN: Class = Class {
     passive_perk:  PERK_HP_PLUS_2_SLOW_REGEN,
     // Scaled Hide is pre-baked into the starting stats (#207: five hearts,
     // one more than the other vessels, so the tank still starts sturdiest).
-    // A
-    // measured five-speed let the tank reset from a boss-body approach; four
+    // A measured five-speed let the tank reset from a boss-body approach; four
     // speed left its long Tail Spike recovery unable to reclaim a safe lane
     // before the next contact cycle. Stoneskin and positioning remain the
     // answer to projectile patterns, not a global enemy-stat concession.
