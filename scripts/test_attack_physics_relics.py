@@ -62,12 +62,22 @@ def fire(pb):
         if not projectiles(pb):
             break
         pb.tick()
-    pb.memory[PL + 22] = 0
-    pb.memory[PL + 42] = 0
     before = set(projectiles(pb))
     pb.button_press("right")
     pb.button_press("a")
-    pb.tick()
+    # A PyBoy frame can end mid game update when the room loop lags, and
+    # that update then writes its cached cooldown back over a poke made
+    # between frames (the 2nd Echo primary never fired on b5b6932a). Clear
+    # the cooldown and the Will charge every frame of the press until this
+    # press's own primary appears; one A edge still makes one attack.
+    made = []
+    for _ in range(4):
+        pb.memory[PL + 22] = 0
+        pb.memory[PL + 42] = 0
+        pb.tick()
+        made = [shot for shot in projectiles(pb) if shot not in before]
+        if made:
+            break
     pb.button_release("a")
     pb.button_release("right")
     pb.tick(2)
