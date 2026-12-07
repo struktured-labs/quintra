@@ -979,18 +979,27 @@ static void place_player_sprite(void) {
     water_ride_place();
 }
 
+// #313: hold the key over the head the player actually sees. It is anchored
+// to the champion's own top-left OAM entry, not to a second camera sum, and
+// placed again at the end of room_draw(): in a large room the camera keeps
+// following during the ceremony and room_draw re-projects the hero after the
+// tableau, which left the key behind, beside the head. It floats 3-4 px
+// clear of the crown so antennae, crests and ears never seem to hold it.
+static void room_place_major_reward_icon(void) {
+    set_sprite_tile(OAM_MAJOR_REWARD_ICON, room_major_reward_icon);
+    set_sprite_prop(OAM_MAJOR_REWARD_ICON, 0x06);
+    move_sprite(OAM_MAJOR_REWARD_ICON, (u8)(shadow_OAM[0].x + 4),
+        (u8)(shadow_OAM[0].y - 12
+            + ((room_major_reward_pending & 0x10) ? 0 : 1)));
+}
+
 static void room_draw_major_reward_tableau(void) {
-    u8 icon_x = (u8)((i16)player.x - room_camera_x + 12);
-    u8 icon_y = (u8)((i16)player.y - room_camera_y + 7
-        + ((room_major_reward_pending & 0x10) ? 0 : 1));
     // Freeze actors exactly where the Sigil was claimed, but retain the live
     // room as the backdrop. The current class's raised-arm atlas occupies its
     // normal four tiles until dialogue resume reloads the complete room art.
     entity_draw_all();
     place_player_sprite();
-    set_sprite_tile(OAM_MAJOR_REWARD_ICON, room_major_reward_icon);
-    set_sprite_prop(OAM_MAJOR_REWARD_ICON, 0x06);
-    move_sprite(OAM_MAJOR_REWARD_ICON, icon_x, icon_y);
+    room_place_major_reward_icon();
 }
 
 static u8 room_scroll_x(void) {
@@ -2664,6 +2673,7 @@ void room_draw(void) {
     // Serpent, Cinder pack and Tide Vortex art (one banked call keeps
     // bank 1 above its emergency floor).
     room_draw_overlays();
+    if (room_major_reward_pending) room_place_major_reward_icon();
 
     if (procgen_current_room_is_boss) VBK_REG = 0;
 
