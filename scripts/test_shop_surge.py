@@ -730,11 +730,14 @@ def main():
     boom_pb.memory[coin + 17] = 1
     boom_pb.memory[coin + 25] = 0x66
     old_coins = get16(boom_pb, PL + 16)
+    # A collected coin frees its slot, and the pickup sparkle may take that
+    # slot on the same frame: the slot holding no pickup is the signal, not
+    # the slot being empty.
     for _ in range(3):
         boom_pb.tick()
-        if boom_pb.memory[coin] == 0:
+        if boom_pb.memory[coin] != 3:
             break
-    assert boom_pb.memory[coin] == 0 and get16(boom_pb, PL + 16) == old_coins + 1, \
+    assert boom_pb.memory[coin] != 3 and get16(boom_pb, PL + 16) == old_coins + 1, \
         (f"Boomerang did not fetch loose coin: "
          f"boom={list(boom_pb.memory[boom:boom + 28])} "
          f"coin={list(boom_pb.memory[coin:coin + 28])}")
