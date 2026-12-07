@@ -1043,6 +1043,42 @@ B-hold stay as they are. Tide Vortex L4 is unchanged. Spell tap/hold
 input is unchanged.
 
 
+### 10.6 As shipped (#440, 2026-12-07)
+
+Code: `src/game/magic_conv.c` (pinned bank 32; bank 31 / `magic.c` had no
+room), hooked from `magic.c` (hit dispatch, per-frame tick, room drop, the
+chain hop through the shared hit carrier) and `room.c` (the full-MP chord
+calls `magic_convergence`). Test: `check_convergence` in
+`scripts/test_magic.py`, all five heroes at L1 and L4.
+
+Deviations from 10.2-10.4, on purpose:
+
+- **The element is present from L1.** Carmelo's lock (A+B must take in
+  the B magic, not only a tint) outranks the 10.3 L1 row. At every level
+  the eight lanes wear the hero's attack-spell art (flame / bolt / hex orb /
+  icicle / thorn, magic tiles 160-175) and the spell's direct-hit
+  condition **replaces** the generic 50% Rift Inversion roll, so L1 swaps
+  one rider for another instead of adding CC: BURN, STOP 8, CONFUSION 16
+  (MUTE on heavies), STOP 12+2/level, POISON. Will level scales the
+  residue, reach and damage exactly as 10.3 (lifetime x256/320/384/448,
+  damage x256/294/333/371 /256, L1 bit-identical).
+- **Sauran chain:** one hop per cast at every level (reach 48 px scaled by
+  level, half damage + SLOW 12), carried with `PROJ_FLAG_CONVERGENCE`.
+- **Picsean shards:** each ended lane breaks into two side shards; per-cast
+  cap 2 / 4 / 6 / 8 (L1..L4), floor-checked, one hit, half damage,
+  chord-capped.
+- **Fire / poison motes:** one cosmetic cel per beat (every 4th frame at
+  L1, every 2nd from L2), TTL 4 / 6 / 6 / 8, so at most 1 / 3 / 3 / 4 live.
+- **Palettes:** the lanes use the B spells' own `class_pal` slots, which
+  for Corvin and Picsean is pal 1 (their body palette). Only the lane cels
+  and shards use it; the ascended body is not recolored, so the "never
+  pal 1" concern (a full-duration body recolor) does not arise and no
+  palette swap/restore is needed.
+- **Will:** Convergence reads `will_b_tier()` but spends only MP, never
+  Will, and awards no cap-cast XP.
+- **Oath arts are unchanged** (10.1 / 10.5): each art already has its own
+  element, and retuning the Oath ladder stays out of scope.
+
 ### Carbon review (2026-11-21, spell-levels pass)
 
 Verdict: **ship with nits** ($0.1261; running logged total $8.3402).

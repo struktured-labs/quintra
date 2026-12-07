@@ -68,7 +68,10 @@ static u8 carrier;
 // The 0xFF sentinels are set by magic_reset, which magic_room_enter runs
 // once per power-on (New Game, Continue and attract all enter a room).
 static u8 magic_inited;
-static u8 giant_hits;
+// Colossus chord-cap budget shared by the spell carrier and one Spirit
+// Convergence burst (#440): magic_convergence zeroes it, each lane hit on a
+// Colossus counts, and the chain hop (flagged carrier) is refused at 4.
+u8 magic_conv_giant;
 static i16 hit_cx, hit_cy;       // knockback origin of the current hit batch
 
 #define DPAD (J_LEFT | J_RIGHT | J_UP | J_DOWN)
@@ -127,6 +130,9 @@ static u8 shot_age[SHOTS];
 static u8 shot_dmg[SHOTS];
 static u8 shot_lv[SHOTS];
 static i16 shot_lx[SHOTS], shot_ly[SHOTS];
+
+// Hit carrier ai_data[3] (Convergence's chain hop keeps the chord cap).
+static u8 carrier_flags;
 
 // ---- strikes ----------------------------------------------------------------
 static u8 th_t, th_target, th_chain, th_dmg, th_lv;
@@ -293,7 +299,8 @@ static u8 hit_body(u8 j, u8 dmg, u8 elem, u8 kind, u8 ticks) {
     c->vx = (i8)(dx > 0 ? 1 : dx < 0 ? -1 : 0);
     c->vy = (i8)(dy > 0 ? 1 : dy < 0 ? -1 : 0);
     c->ai_data[1] = elem;
-    combat_apply_player_shot_hit(c, carrier, ej, j, &giant_hits);
+    c->ai_data[3] = carrier_flags;
+    combat_apply_player_shot_hit(c, carrier, ej, j, &magic_conv_giant);
     if (!carrier_ok()) carrier = 0xFF;
     if (kind && (ej->flags & EF_ACTIVE) && ej->type == ENT_ENEMY)
         status_enemy_apply(j, kind, ticks);
@@ -467,6 +474,12 @@ void magic_hit_status(u8 j, u8 i, u8 survives) BANKED {
     entity_t *shot = &entities[i];
     entity_t *ej = &entities[j];
     if (!MAGIC_IS_SHOT(shot)) {
+        // Spirit Convergence lanes carry the hero's spell rider (#440).
+        // The chain hop's carrier skips the generic Inversion roll too; its
+        // SLOW comes from hit_body.
+        if ((shot->ai_data[3] & PROJ_FLAG_CONVERGENCE)
+            && (i == carrier
+                || magic_conv_hit(j, i, survives, is_heavy(ej, j)))) return;
         if (!survives) return;
         status_try_player_shot(j, i);
         // Wolfkin's Fang Claw (slow contact arc, see projectile.c) shoves
@@ -508,6 +521,20 @@ void magic_hit_status(u8 j, u8 i, u8 survives) BANKED {
             status_enemy_apply(j, QSTATUS_STOP, lv_add(12, 2));
             fx(MAGIC_T_CURE, 1 | BANK1, BODY_X(ej), BODY_Y(ej) - 4, 8);
             break;
+    }
+}
+
+// ICE points north, ICE_D north-east, ICE_H west; flips cover the rest.
+static void ice_tile(entity_t *e, u8 d) {
+    e->sprite_tile = (d & 1) ? MAGIC_T_ICE_D : MAGIC_T_ICE;
+    e->ai_data[4] = 0;
+    if (d & 1) {
+        if (d == 5 || d == 7) e->ai_data[4] |= PROJ_VIS_FLIP_X;
+        if (d == 3 || d == 5) e->ai_data[4] |= PROJ_VIS_FLIP_Y;
+    } else if (d == 4) e->ai_data[4] = PROJ_VIS_FLIP_Y;
+    else if (d == 2 || d == 6) {
+        e->sprite_tile = MAGIC_T_ICE_H;
+        e->ai_data[4] = (d == 2) ? PROJ_VIS_FLIP_X : 0;
     }
 }
 
@@ -564,21 +591,7 @@ static void tick_shots(u8 keys) {
                 shot_dir[k] = turn_toward(shot_dir[k], want);
                 set_heading(e, shot_dir[k], 3);
             }
-            {
-                u8 d = shot_dir[k];
-                // ICE points north, ICE_D north-east; flips cover the rest.
-                e->sprite_tile = (d & 1) ? MAGIC_T_ICE_D : MAGIC_T_ICE;
-                e->ai_data[4] = 0;
-                if (d & 1) {
-                    if (d == 5 || d == 7) e->ai_data[4] |= PROJ_VIS_FLIP_X;
-                    if (d == 3 || d == 5) e->ai_data[4] |= PROJ_VIS_FLIP_Y;
-                } else if (d == 4) e->ai_data[4] = PROJ_VIS_FLIP_Y;
-                else if (d == 2 || d == 6) {
-                    // ICE_H points west.
-                    e->sprite_tile = MAGIC_T_ICE_H;
-                    e->ai_data[4] = (d == 2) ? PROJ_VIS_FLIP_X : 0;
-                }
-            }
+            ice_tile(e, shot_dir[k]);
             if ((shot_age[k] & (lv ? 3 : 7)) == 0)
                 fx(MAGIC_T_MOTE, 1 | BANK1, shot_lx[k], shot_ly[k], 6);
             if (lv >= 3 && (shot_age[k] & 3) == 2)
@@ -827,6 +840,27 @@ static void tick_wards(void) {
     }
 }
 
+// ---- Spirit Convergence chain hop (#440; the lanes live in magic_conv.c) -----
+// Sauran: one hop per cast from the first body a lane struck, to the nearest
+// other body within the level's chain reach: half damage + SLOW, carried
+// under the Colossus chord cap. Returns 1 if a body was struck.
+u8 magic_conv_chain(u8 from, i16 x, i16 y, u8 dmg, u8 level) BANKED {
+    u8 t;
+    entity_t *b;
+    lv = level;
+    t = nearest_body(x, y, lv_r(48), from);
+    if (t == 0xFF) return 0;
+    b = &entities[t];
+    bolt_column(BODY_X(b), BODY_Y(b), 0);
+    hit_cx = x;
+    hit_cy = y;
+    carrier_flags = PROJ_FLAG_CONVERGENCE;
+    hit_body(t, (u8)((dmg + 1) >> 1), 4, QSTATUS_SLOW, 12);
+    carrier_flags = 0;
+    v4(0xB2, 0x43, 10);
+    return 1;
+}
+
 // ---- casting --------------------------------------------------------------------
 static u8 mp_ok(u8 cost) {
     return POWERUP_FREE_MP() || player.mp >= cost;
@@ -1017,6 +1051,7 @@ static u8 hero_power_selected(void) {
 static void drop_room_state(void) {
     u8 k;
     for (k = 0; k < SHOTS; ++k) shot_slot[k] = 0xFF;
+    magic_conv_drop();
     for (k = 0; k < 3; ++k) wisp_fx[k] = 0xFF;
     th_t = 0;
     br_t = 0;
@@ -1032,6 +1067,7 @@ static void tick_live(u8 keys) {
     if (magic_tap_cd) magic_tap_cd--;
     if (magic_ward_cd && !magic_ward_ticks) magic_ward_cd--;
     tick_shots(keys);
+    magic_conv_tick();
     tick_thunder();
     tick_bramble();
     tick_wards();

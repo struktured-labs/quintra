@@ -64,6 +64,20 @@ extern u8 magic_cure_used;     // Cure is once per room
 // entity_init_room bumps this; magic.c drops room-bound state on change.
 extern u8 magic_room_serial;
 
+// Spirit Convergence (#440): the level (will_b_tier) of the last burst and
+// how many ice shards it has produced.
+extern u8 magic_conv_tier;
+extern u8 magic_conv_shards;
+// Colossus hits this burst (lanes + chain); shards stop once it is non-zero.
+extern u8 magic_conv_giant;
+
+// Full-MP A+B: spawn the eight elemental Convergence lanes (room.c).
+// magic_conv.c (bank 32); magic.c ticks, drops and routes hits to it.
+void magic_convergence(u8 raw) BANKED;
+void magic_conv_tick(void) BANKED;
+void magic_conv_drop(void) BANKED;
+u8 magic_conv_hit(u8 j, u8 i, u8 survives, u8 heavy) BANKED;
+u8 magic_conv_chain(u8 from, i16 x, i16 y, u8 dmg, u8 level) BANKED;
 // One call per room frame from the weapon block (replaces the old B press
 // branch). Also ticks live spells.
 void magic_input(u8 keys, u8 pressed, u8 damage) BANKED;
