@@ -11,7 +11,27 @@ import subprocess
 import time
 from pathlib import Path
 
-from quintra_topology import dungeon_entry_room
+from quintra_topology import (
+    STAGE_BOSS_ROOM, STAGE_START, dungeon_direction, dungeon_entry_room,
+    dungeon_predecessor, dungeon_size,
+)
+
+SEED = 0x51A6D00D
+
+
+def stage_edges(stage: int) -> str:
+    """Real graph edges into the court, sanctuary and boss of one stage.
+
+    Returns "court_dir:sanctuary_source:sanctuary_dir:boss_dir" (local cells;
+    directions 0 up, 1 right, 2 down, 3 left), the same edges
+    make_stage_states.py crosses (#484).
+    """
+    size = dungeon_size(stage)
+    sanctuary = STAGE_BOSS_ROOM[stage] - 1 - STAGE_START[stage]
+    source, direction = dungeon_predecessor(sanctuary, size, SEED, stage)
+    return ":".join(str(v) for v in (
+        dungeon_direction(4, 5), source, direction,
+        dungeon_direction(sanctuary, sanctuary + 1)))
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,7 +50,9 @@ def symbols(rom: Path) -> dict[str, int]:
     result = {}
     for name in ("_run_state", "_player", "_entities", "_room_tilemap",
                  "_loop_current_screen", "_room_world_width",
-                 "_room_world_height", "_procgen_current_room_is_large"):
+                 "_room_world_height", "_procgen_current_room_is_large",
+                 "_room_camera_x", "_room_camera_y",
+                 "_room_puzzle_kind", "_room_puzzle_locked"):
         match = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", text)
         if not match:
             raise RuntimeError(f"missing {name} in {rom.with_suffix('.noi')}")
@@ -90,7 +112,12 @@ def launch_generator(mgba: str, rom: Path, out: Path, addrs: dict[str, int],
         "QUINTRA_STATE_DIFFICULTY": difficulty,
         # Seeded entry cells for 0x51A6D00D, matching boot_to_stage / lua reset_run.
         "QUINTRA_ENTRY_ROOMS": ",".join(
-            str(dungeon_entry_room(stage, 0x51A6D00D)) for stage in range(9)),
+            str(dungeon_entry_room(stage, SEED)) for stage in range(9)),
+        "QUINTRA_STAGE_EDGES": ",".join(stage_edges(s) for s in range(9)),
+        "QUINTRA_CAMERA_X_ADDR": str(addrs["_room_camera_x"]),
+        "QUINTRA_CAMERA_Y_ADDR": str(addrs["_room_camera_y"]),
+        "QUINTRA_PUZZLE_ADDR": str(addrs["_room_puzzle_kind"]),
+        "QUINTRA_PUZZLE_LOCK_ADDR": str(addrs["_room_puzzle_locked"]),
     })
     log_path = out / f".{champion}-{difficulty}.log"
     with log_path.open("wb", buffering=0) as log:
