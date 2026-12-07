@@ -47,33 +47,7 @@ static u8 weighted_stage_enemy(u8 stage, u8 roll) {
     return stage_pool_ids[stage][0];
 }
 
-// A whole brood of heavy ring casters would erase the readable gaps that
-// make those specialists interesting. Bramble Sprites are lane-shaping orbit
-// fighters that can shelter one another behind generated cover, while the
-// Shard Crab's bait-and-counter contract becomes a tedious melee wall when
-// every minion owns it. They may still lead one Command pack or appear at
-// their authored weight in Mixed rooms; only the repeated primary/paired
-// species slots exclude them.
-static u8 enemy_can_fill_room(u8 id) {
-    return id != ENEMY_BRAMBLE_SPRITE
-        && id != ENEMY_SHARD_CRAB
-        && id != ENEMY_FACET_RAM
-        && id != ENEMY_RUNE_LANTERN
-        && id != ENEMY_DREAD_BELL
-        && id != ENEMY_RIFT_WARDEN
-        && id != ENEMY_RIFT_CANTOR
-        && id != ENEMY_VEIL_MAGUS
-        && id != ENEMY_VAULT_HAND
-        && id != ENEMY_BANE_BRUTE
-        && id != ENEMY_LEYBEAM
-        && id != ENEMY_SUN_BASILISK
-        && id != ENEMY_NOX_BASILISK
-        && id != ENEMY_FUSE_HURLER
-        && id != ENEMY_ZAG_DART
-        && id != ENEMY_HEX_WALKER
-        && id != ENEMY_BUBBLE;
-}
-
+// enemy_can_fill_room() lives in enemy_caps.c (bank 33): bank 7 is full.
 static u8 themed_stage_enemy(u8 stage, u8 start, u8 avoid) {
     u8 i;
     for (i = 0; i < stage_pool_n[stage]; ++i) {

@@ -18,4 +18,7 @@
 // 1 when `id` is a capped species and the room already holds its cap.
 u8 enemy_cap_reached(u8 id) BANKED;
 
+// 0 for species kept out of brood/pair fill slots (see enemy_caps.c).
+u8 enemy_can_fill_room(u8 id) BANKED;
+
 #endif
