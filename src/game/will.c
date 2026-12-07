@@ -5,6 +5,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/entity.h"
+#include "enemies.h"
 #include "game/picsean_vortex.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -56,6 +57,7 @@ static u8 corvin_mark_aimed(u8 dir, u8 damage) {
         u16 score;
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
         if (!(e->flags & EF_ON_SCREEN) && !(e->ai_data[3] & 1)) continue;
+        if (ENEMY_IS_IMMORTAL_BUBBLE(e)) continue;   // #226: never a mark
         dx = (i16)(FIX8_TO_INT(e->x) + 4) - (i16)(player.x + 8);
         dy = (i16)(FIX8_TO_INT(e->y) + 4) - (i16)(player.y + 8);
         dot = (i16)(dx * dir8_dx[dir] + dy * dir8_dy[dir]);

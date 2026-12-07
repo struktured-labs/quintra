@@ -116,20 +116,25 @@ void dungeon_law_apply_room(u8 live) BANKED {
     law_lock_apply_room(live);
 }
 
+static u8 law_switch_at(u8 tx, u8 ty) {
+    if (law_lock_has_altar)
+        return tx == law_lock_altar_x && ty == law_lock_altar_y;
+    return law_room_has_switch() && tx == LAW_SWITCH_X && ty == LAW_SWITCH_Y;
+}
+
 static u8 law_try_toggle_at(u8 tx, u8 ty) {
-    if (law_lock_has_altar) {
-        if (tx != law_lock_altar_x || ty != law_lock_altar_y) return 0;
-        run_state.dungeon_law ^= DUNGEON_LAW_STATE_BIT;
-        dungeon_law_apply_room(1);
-        dungeon_law_toggle_pending = 1;
-        return 1;
-    }
-    if (!law_room_has_switch() || tx != LAW_SWITCH_X || ty != LAW_SWITCH_Y)
-        return 0;
+    if (!law_switch_at(tx, ty)) return 0;
     run_state.dungeon_law ^= DUNGEON_LAW_STATE_BIT;
-    law_apply_room(1);
+    if (law_lock_has_altar) dungeon_law_apply_room(1);
+    else law_apply_room(1);
     dungeon_law_toggle_pending = 1;
     return 1;
+}
+
+// #226: is the hero standing on the room's law altar or switch?
+u8 dungeon_law_player_at_switch(void) BANKED {
+    return law_switch_at((u8)((player.x + 8) >> 3),
+        (u8)((player.y + 12) >> 3));
 }
 
 u8 dungeon_law_try_toggle_at(u8 tx, u8 ty) BANKED {

@@ -49,6 +49,10 @@ enum {
 #define ENEMY_IS_NOTE_CRAWLER(e) \
     ((e)->ai_data[0] == ENEMY_BUBBLE \
      && (e)->ai_data[5] == ENEMY_AUX_NOTE_CRAWLER)
+// #226: an unkillable Bubble (note crawlers included). Never a homing,
+// chain, or mark target: a spell must not spend itself on it.
+#define ENEMY_IS_IMMORTAL_BUBBLE(e) \
+    ((e)->ai_data[0] == ENEMY_BUBBLE && ENEMY_IS_CLEAR_HAZARD(e))
 
 typedef struct {
     u8     type;
