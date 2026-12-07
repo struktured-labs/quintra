@@ -75,5 +75,4 @@ hits in a frame; a MAX volley at most four (its own limiter).
 
 `scripts/test_convergence_boss_cap.py` expectations move with this change:
 chord on Crystal 28 → 16 (four 4-damage hits), eight same-frame ordinary
-shots 56 → 4 on Crystal and 24 → 6 on Frost/Void, Easy Void 40 → 5. Its Void
-cases already read 0 on main (harness misses the moving core, #453).
+shots 56 → 4 on Crystal and 24 → 6 on Frost/Void, Easy Void 40 → 5.
