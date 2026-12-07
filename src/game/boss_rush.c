@@ -45,6 +45,7 @@ typedef struct {
     u16 fight_start;
     u16 split[RUSH_BOSSES];
     u32 rs;
+    u32 seed;            // shown as the run's 8-hex-digit code
 } rush_sav_t;
 #define RUSH_SRAM ((rush_sav_t *)0xA000)
 static rush_sav_t *R;
@@ -195,6 +196,7 @@ static screen_id_t start_body(void) {
     rush_active = 1;
     R->rs = ((u32)loop_frame_counter << 8) ^ 0x5EED1A2BUL;
     if (!R->rs) R->rs = 0x5EED1A2BUL;
+    R->seed = R->rs;
     R->picked = 0;
     class_select_easy_mode = 0;
     title_stage_warp = 0xFF;
@@ -269,11 +271,30 @@ static void put_time(u16 t) {
 }
 
 static void put_stats(u8 row) {
-    gotoxy(1, row);
-    text_write("HP "); text_u16(player.hp); text_write("/"); text_u16(player.hp_max);
-    text_write(" ATK "); text_u16(player.atk);
-    text_write(" DEF "); text_u16(player.def);
+    gotoxy(0, row);
+    text_write("HP"); text_u16(player.hp); text_write("/"); text_u16(player.hp_max);
+    text_write(" ATK"); text_u16(player.atk);
+    text_write(" DEF"); text_u16(player.def);
 }
+
+static void put_seed(u8 x, u8 y) {
+    u8 i;
+    u32 v = R->seed;
+    gotoxy(x, y);
+    text_write("SEED ");
+    for (i = 0; i < 8; ++i) {
+        u8 d = (u8)(v >> 28);
+        char c[2];
+        c[0] = (char)(d < 10 ? '0' + d : 'A' + d - 10);
+        c[1] = 0;
+        text_write(c);
+        v <<= 4;
+    }
+}
+
+static const char * const rush_starter_name[5] = {
+    "CLAW SWORD", "TAIL SPIKE", "FEATHERBARB", "BUBBLEBOLT", "STINGER",
+};
 
 static void render_reveal(void) {
     u8 k, row = 7;
@@ -283,7 +304,7 @@ static void render_reveal(void) {
     gotoxy(1, 5); text_write("A WEAPON ");
     if (player.starter_weapon == RUSH_IDX_FLAIL) text_write("RIFT FLAIL");
     else if (player.starter_weapon == RUSH_IDX_SPEAR) text_write("ASTRAL SPEAR");
-    else text_write("STARTER");
+    else text_write(rush_starter_name[player.class_id < 5 ? player.class_id : 0]);
     for (k = KEY_ITEM_FIRST; k < KEY_ITEM_FIRST + KEY_ITEM_COUNT; ++k)
         if (PLAYER_HAS_KEY(k)) {
             gotoxy(1, row++); text_write("+ "); text_write(card_for(k)->name);
@@ -295,6 +316,7 @@ static void render_reveal(void) {
         }
     put_stats(12);
     gotoxy(1, 14); text_write("FIRST  "); text_write(rush_boss_name[0]);
+    put_seed(1, 15);
     gotoxy(1, 16); text_write("A FIGHT  10 BOSSES");
     gotoxy(1, 17); text_write("SELECT  PICK HERO");
 }
@@ -319,7 +341,7 @@ static void render_intermission(void) {
     gotoxy(1, 5); text_write("CHOOSE ONE");
     render_cards();
     put_stats(14);
-    gotoxy(1, 15); text_write("NEXT "); text_write(rush_boss_name[R->k]);
+    gotoxy(1, 15); text_write("NEXT  "); text_write(rush_boss_name[R->k]);
     gotoxy(1, 17); text_write("UP DOWN  A TAKE");
 }
 
@@ -338,6 +360,7 @@ static void render_results(void) {
     }
     gotoxy(1, 13); text_write("TIME  "); put_time(total);
     gotoxy(1, 14); text_write("SCORE "); text_u16(run_state.score);
+    put_seed(1, 16);
     gotoxy(1, 15); text_write(rush_class_name[player.class_id < 5 ? player.class_id : 0]);
     if (R->picked) text_write(" PICKED");
     if (RUN_IS_EASY()) text_write(" EASY");
