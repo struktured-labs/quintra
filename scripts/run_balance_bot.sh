@@ -112,6 +112,12 @@ for run in "${RUN_IDS[@]}"; do
       mkdir -p "$save_dir"
       mgba_save_args=(-C "savegamePath=$save_dir")
       if [ -n "$MGBA_STATE" ]; then mgba_save_args+=(-t "$MGBA_STATE"); fi
+      # A patched mgba-headless renders video so Lua screenshots work (#206);
+      # that costs ~25% speed, so skip it unless a debug screenshot is asked
+      # for. Stock mGBA ignores the unknown key.
+      if [ -z "${QUINTRA_BOT_DEBUG_SCREEN:-}" ]; then
+        mgba_save_args+=(-C headlessVideo=0)
+      fi
       trace_env=()
       debug_env=()
       if [ -n "$TRACE_DIR" ]; then

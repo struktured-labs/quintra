@@ -1027,7 +1027,8 @@ function body_walkable(cx, cy)
         and navigation_walkable(tile_at_px(cx * 8, cy * 8))
 end
 
--- Headless mGBA can crash while taking a screenshot. For any controller
+-- Stock headless mGBA writes an empty screenshot and can then crash (#206);
+-- scripts/build_mgba_headless.sh builds the patched binary CI uses. For any controller
 -- repro, a compact tile snapshot is more useful anyway: it records the actual
 -- collision vocabulary the next policy must respect, without writing ROM/RAM
 -- or requiring a frontend.
