@@ -28,6 +28,9 @@ WARD_CD = addr("_magic_ward_cd")
 CURE_USED = addr("_magic_cure_used")
 HOLD = addr("_magic_hold")
 LAST_TIER = addr("_magic_last_tier")
+CONV_TIER = addr("_magic_conv_tier")
+CONV_SHARDS = addr("_magic_conv_shards")
+TRANSFORM = addr("_room_transform_ticks")
 PSTATUS_TICKS = addr("_player_status_ticks")
 ROOM_SERIAL = addr("_magic_room_serial")
 RUN = addr("_run_state")
@@ -537,6 +540,129 @@ def check_levels(pb, c):
     print(f"[magic] {HEROES[c]} levels: " + ", ".join(out))
 
 
+# ---- Spirit Convergence takes the hero's B magic (#440) ----------------------
+# Direct-hit rider per hero (the B attack spell's condition).
+CONV_STATUS = (ST_BURN, ST_STOP, ST_CONFUSION, ST_STOP, ST_POISON)
+MAGIC_TILES = range(160, 176)
+SKELETON = 3   # a plain body (10, the Sentry, guards against frontal hits)
+
+
+def converge(pb):
+    """Full-MP A+B, B first (A first would also swing the A weapon)."""
+    chord(pb, True)
+
+
+def lane_art(pb):
+    """(spell-art lanes, total live player shots) right now."""
+    m = pb.memory
+    art = total = 0
+    for i in range(32):
+        e = slot(i)
+        if m[e] == 1 and m[e + 1] & 0x11 == 0x11:
+            total += 1
+            if m[e + 12] in MAGIC_TILES and m[e + 13] & 0x08:
+                art += 1
+    return art, total
+
+
+def check_convergence(pb, c):
+    m = pb.memory
+    name = HEROES[c]
+    out = []
+    # Lanes wear the spell art in VRAM bank 1; a struck body takes the spell
+    # condition; damage and reach grow with the Will level.
+    loss, far_hit = [], []
+    for tier in (0, 3):
+        # Hero near the top-left: the east lane strikes `near`, the south
+        # lane must fly 75 px to reach `far` (L1 falls short, L4 lands).
+        tier_arena(pb, tier, hero_x=16)
+        put16(pb, PLAYER + PL_Y, 24)
+        near = entity(pb, 0, 2, 40, 24, enemy_id=SKELETON)
+        far = entity(pb, 1, 2, 16, 26 + 75, enemy_id=SKELETON)
+        pb.button_press("b")
+        pb.tick(2)
+        pb.button_press("a")
+        pb.tick(3)
+        art, total = lane_art(pb)
+        assert total >= 4 and art == total, (  # west lanes hit the wall
+            f"{name} L{tier + 1} Convergence lanes {art}/{total} wear spell art")
+        pb.button_release("a")
+        pb.button_release("b")
+        assert m[PLAYER + PL_MP] == 0, f"{name} Convergence did not dump MP"
+        assert m[CONV_TIER] == tier, f"{name} Convergence tier {m[CONV_TIER]}"
+        assert run_until(pb, 20, lambda: m[near + 14] < 40), f"{name} lane missed"
+        loss.append(40 - m[near + 14])
+        pb.tick(1)
+        assert m[ESTATUS] == CONV_STATUS[c], (
+            f"{name} L{tier + 1} Convergence status {m[ESTATUS]}, "
+            f"want {CONV_STATUS[c]}")
+        for _ in range(40):   # a Skeleton walks: hold `far` where it stands
+            put16(pb, far + 3, 16)
+            put16(pb, far + 7, 26 + 75)
+            pb.tick()
+        far_hit.append(40 - m[far + 14])
+        assert m[PLAYER + PL_LEVEL] == (0, 0, 0, 4)[tier], (
+            f"{name} Convergence spent Will")
+    assert loss[1] > loss[0] > 0, f"{name} Convergence damage L1/L4 {loss}"
+    assert far_hit[0] == 0 and far_hit[1] > 0, (
+        f"{name} Convergence @75px L1/L4 {far_hit}")
+    out.append(f"hit {loss[0]}->{loss[1]}, reach@75 {far_hit[0]}->{far_hit[1]}")
+
+    if c == 1:
+        # One chain hop per cast: a neighbour off every lane, half + SLOW.
+        tier_arena(pb, 0)
+        a = entity(pb, 0, 2, 100, 64, enemy_id=SKELETON)
+        b = entity(pb, 1, 2, 112, 92, enemy_id=SKELETON)
+        pb.button_press("b")
+        pb.tick(2)
+        pb.button_press("a")
+        for f in range(14):   # hold `b` off every lane
+            if f == 5:
+                pb.button_release("a")
+                pb.button_release("b")
+            put16(pb, b + 3, 112)
+            put16(pb, b + 7, 92)
+            pb.tick()
+        assert m[a + 14] < 40, "Sauran lane missed"
+        assert m[b + 14] < 40, f"Sauran chain missed: b hp {m[b + 14]}"
+        assert m[ESTATUS + 1] == ST_SLOW, f"chain status {m[ESTATUS + 1]}"
+        out.append(f"chain {40 - m[b + 14]} + SLOW")
+    elif c == 3:
+        shards = []
+        for tier in (0, 3):
+            tier_arena(pb, tier)
+            converge(pb)
+            pb.tick(40)
+            shards.append(m[CONV_SHARDS])
+        assert shards == [2, 8], f"Picsean shatter L1/L4 {shards} (want 2 / 8)"
+        out.append(f"shards {shards[0]}->{shards[1]}")
+    elif c in (0, 4):
+        motes = []
+        for tier in (0, 3):
+            tier_arena(pb, tier)
+            pb.button_press("b")
+            pb.tick(2)
+            pb.button_press("a")
+            seen = peak = 0
+            for _ in range(20):
+                pb.tick()
+                live = sum(1 for i in range(32)
+                           if m[slot(i)] == 4 and m[slot(i) + 1] & 1
+                           and m[slot(i) + 12] in (161, 171))
+                seen = max(seen, 1 if live else seen)
+                peak = max(peak, live)
+            pb.button_release("a")
+            pb.button_release("b")
+            pb.tick(10)
+            motes.append(peak)
+        assert 1 <= motes[0] <= motes[1] <= 5, f"{name} lane motes L1/L4 {motes}"
+        out.append(f"trail motes {motes[0]}->{motes[1]}")
+    # End the 18 s ascended pose so later checks see the ordinary kit.
+    m[TRANSFORM] = 1
+    pb.tick(10)
+    print(f"[magic] {name} Convergence: " + ", ".join(out))
+
+
 def player_projectiles(pb):
     return sum(1 for i in range(32)
                if pb.memory[slot(i)] == 1 and pb.memory[slot(i) + 1] & 0x11 == 0x11)
@@ -599,6 +725,8 @@ def main():
         check_drain(pb, c, waygear)
         check_levels(pb, c)
         check_will_damage(pb, c)
+        pb.memory[PLAYER + PL_WAYGEAR] = waygear
+        check_convergence(pb, c)
         pb.memory[PLAYER + PL_WAYGEAR] = waygear
         if c == 0:
             check_wolfkin_claw(pb)

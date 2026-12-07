@@ -1,0 +1,253 @@
+#pragma bank 32
+
+#include <gb/gb.h>
+
+#include "core/types.h"
+#include "game/entity.h"
+#include "game/loop.h"
+#include "game/magic.h"
+#include "game/player.h"
+#include "game/projectile.h"
+#include "game/room.h"
+#include "game/status.h"
+#include "game/will.h"
+#include "render/tiles.h"
+#include "content.h"
+
+// Spirit Convergence takes the hero's B magic (#440).
+// Spec: docs/superpowers/specs/2026-11-21-max-will-levels.md section 10.
+//
+// The shipped skeleton stays: eight PROJ_SPIKE lanes, the Colossus chord
+// cap, the MP dump, 45 i-frames, the 180 f lock and the 18 s ascended pose
+// (room.c). The lanes now wear the hero's attack-spell art and element
+// palette, and carry the spell's element instead of the generic 50% Rift
+// Inversion rider:
+//   Wolfkin  fire       Moonfire flames, burn-mote trail, BURN on a hit
+//   Sauran   lightning  bolts, STOP on a hit, one chain hop (half + SLOW)
+//   Corvin   shadow     hex orbs, CONFUSION (MUTE on heavies) on a hit
+//   Picsean  ice        icicles, STOP on a hit, ended lanes shatter
+//   Vespine  poison     thorns, poison-mote trail, POISON on a hit
+// Will level (will_b_tier, L1..L4) scales lane lifetime (reach, never
+// speed) by 256/320/384/448 and damage by 256/294/333/371 (/256). L1 is
+// bit-identical to the shipped p1 + ATK + 2 burst. Convergence spends MP
+// only, never Will, and awards no cap-cast XP.
+//
+// Lives in bank 32: magic.c (bank 31) is full. Hit dispatch, the per-frame
+// tick and the room drop are called from magic.c; the chain hop calls back
+// into magic.c's shared hit carrier.
+
+#define BANK1 0x08
+#define LANES 8
+#define SHARD_KIND 0x0F
+// Shards per cast: 2 at L1, 4 at L2, 6 at L3, 8 at L4 (spec cap 8).
+#define SHARD_CAP(l) ((u8)(2 + ((l) << 1)))
+
+// Same element palettes / masks as magic.c's B spells (VRAM bank 1 tiles).
+static const u8 conv_pal[5] = { 4 | BANK1, 5 | BANK1, 1 | BANK1,
+                                1 | BANK1, 7 | BANK1 };
+static const u8 conv_elem[5] = { 1, 4, 8, 2, 16 };
+static const u16 reach_mul[4] = { 256, 320, 384, 448 };
+static const u16 dmg_mul[4] = { 256, 294, 333, 371 };
+
+// WRAM is at its stack floor (scripts/check_rom_layout.py): keep this
+// state small. Lane ends fit a u8 (room_world_width/height are u8); the
+// frame beat is loop_frame_counter.
+u8 magic_conv_tier;     // level of the last burst (0..3 = L1..L4)
+u8 magic_conv_shards;   // ice shards spawned by the last burst
+static u8 slot_of[LANES];
+static u8 qx[LANES], qy[LANES];
+static u8 conv_dmg;
+// Sauran's chain: CHAIN_ARMED until a lane strikes, then the struck body
+// slot (hop pending), then CHAIN_DONE.
+#define CHAIN_ARMED 0xFF
+#define CHAIN_DONE  0xFE
+static u8 conv_from;
+#define conv_lv magic_conv_tier
+#define BEAT ((u8)loop_frame_counter)
+
+static u8 hero_class(void) {
+    return player.class_id < 5 ? player.class_id : 0;
+}
+
+static u8 scale(u8 v, const u16 *mul) {
+    return conv_lv ? (u8)(((u16)v * mul[conv_lv] + 128) >> 8) : v;
+}
+
+// ICE points north, ICE_D north-east, ICE_H west; flips cover the rest
+// (the same mapping as Blizzard in magic.c).
+static void ice_tile(entity_t *e, u8 d) {
+    e->sprite_tile = (d & 1) ? MAGIC_T_ICE_D : MAGIC_T_ICE;
+    e->ai_data[4] = 0;
+    if (d & 1) {
+        if (d == 5 || d == 7) e->ai_data[4] |= PROJ_VIS_FLIP_X;
+        if (d == 3 || d == 5) e->ai_data[4] |= PROJ_VIS_FLIP_Y;
+    } else if (d == 4) e->ai_data[4] = PROJ_VIS_FLIP_Y;
+    else if (d == 2 || d == 6) {
+        e->sprite_tile = MAGIC_T_ICE_H;
+        e->ai_data[4] = (d == 2) ? PROJ_VIS_FLIP_X : 0;
+    }
+}
+
+static void lane_tile(entity_t *e, u8 k) {
+    u8 c = hero_class();
+    u8 ph = BEAT & 4;
+    e->palette = conv_pal[c];
+    e->ai_data[4] = 0;
+    switch (c) {
+        case 0: e->sprite_tile = ph ? MAGIC_T_FIRE_B : MAGIC_T_FIRE_A; break;
+        case 1: e->sprite_tile = (BEAT & 2) ? MAGIC_T_FLASH : MAGIC_T_BOLT;
+            break;
+        case 2: e->sprite_tile = ph ? MAGIC_T_HEX_B : MAGIC_T_HEX_A; break;
+        case 3: ice_tile(e, k); break;   // lane k flies in dir8 k
+        default: e->sprite_tile = ph ? MAGIC_T_THORN_B : MAGIC_T_THORN_A; break;
+    }
+}
+
+void magic_conv_drop(void) BANKED {
+    u8 k;
+    for (k = 0; k < LANES; ++k) slot_of[k] = 0xFF;
+    conv_from = CHAIN_DONE;
+}
+
+// room.c's full-MP A+B: spawn the eight elemental lanes. raw is the shipped
+// p1 + ATK + 2 damage.
+void magic_convergence(u8 raw) BANKED {
+    u8 k, c = hero_class();
+    conv_lv = will_b_tier();
+    conv_dmg = scale(raw, dmg_mul);
+    conv_from = CHAIN_ARMED;
+    magic_conv_shards = 0;
+    g_shot_element = conv_elem[c];
+    for (k = 0; k < LANES; ++k) {
+        u8 s = projectile_spawn_player(dir8_dx[k], dir8_dy[k], conv_dmg,
+            PROJ_SPIKE);
+        entity_t *e;
+        slot_of[k] = s;
+        if (s == 0xFF) continue;
+        e = &entities[s];
+        e->ai_data[3] |= PROJ_FLAG_CONVERGENCE;
+        e->state_timer = scale(e->state_timer, reach_mul);
+        lane_tile(e, k);
+    }
+    // One-frame elemental flash at the dump (spec 10.2); no body recolor.
+    fx_spawn(MAGIC_T_FLASH, conv_pal[c], (i16)player.x + 2,
+        (i16)player.y + 2, 6);
+}
+
+static u8 lane_of(u8 i) {
+    u8 k;
+    for (k = 0; k < LANES; ++k) if (slot_of[k] == i) return k;
+    return 0xFF;
+}
+
+// magic_hit_status: a tracked lane struck body j. Returns 0 for anything
+// else carrying PROJ_FLAG_CONVERGENCE (Oath arts, Dungeon tools, shards),
+// which keep the ordinary status roll.
+u8 magic_conv_hit(u8 j, u8 i, u8 survives, u8 heavy) BANKED {
+    u8 c = hero_class();
+    if (lane_of(i) == 0xFF) return 0;
+    if (c == 1 && conv_from == CHAIN_ARMED) conv_from = j;
+    if (!survives) return 1;
+    switch (c) {
+        case 0: status_enemy_apply(j, QSTATUS_BURN, 0); break;
+        case 1: status_enemy_apply(j, QSTATUS_STOP, 8); break;
+        case 2:
+            status_enemy_apply(j, heavy ? QSTATUS_MUTE : QSTATUS_CONFUSION, 16);
+            break;
+        case 3: status_enemy_apply(j, QSTATUS_STOP, (u8)(12 + 2 * conv_lv));
+            break;
+        default: status_enemy_apply(j, QSTATUS_POISON, 0); break;
+    }
+    return 1;
+}
+
+static u8 lane_alive(u8 k) {
+    entity_t *e = &entities[slot_of[k]];
+    return (e->flags & (EF_ACTIVE | EF_PLAYER_PROJ))
+            == (EF_ACTIVE | EF_PLAYER_PROJ)
+        && e->type == ENT_PROJECTILE
+        && (e->ai_data[3] & PROJ_FLAG_CONVERGENCE)
+        && e->sprite_tile >= MAGIC_TILE;
+}
+
+static u8 is_floor(i16 x, i16 y) {
+    u8 t;
+    if (x < 8 || y < 8 || x > (i16)room_world_width - 8
+        || y > (i16)room_world_height - 8) return 0;
+    t = room_tile_at_px(x, y);
+    return t <= BGT_FLOOR3 && t != BGT_WALL;
+}
+
+// Picsean: a lane that ends (wall, last pierce, or range) breaks into two
+// side shards. Shards are one-hit spell-tagged bullets under the chord cap
+// and never spawn off the floor.
+static void shatter(u8 k) {
+    u8 n;
+    for (n = 2; n <= 6; n += 4) {
+        u8 d = (u8)((k + n) & 7);
+        u8 s;
+        entity_t *e;
+        i16 x = (i16)((i16)qx[k] + 3 + dir8_dx[d] * 4);
+        i16 y = (i16)((i16)qy[k] + 3 + dir8_dy[d] * 4);
+        if (magic_conv_shards >= SHARD_CAP(conv_lv) || !is_floor(x, y)) return;
+        s = projectile_spawn_player(dir8_dx[d], dir8_dy[d],
+            (u8)((conv_dmg + 1) >> 1), PROJ_BULLET);
+        if (s == 0xFF) return;
+        e = &entities[s];
+        e->x = (ppos_t)(x - 3);
+        e->y = (ppos_t)(y - 3);
+        e->state_timer = (u8)(8 + (conv_lv << 2));
+        e->hp = 1;
+        e->palette = conv_pal[3];
+        e->ai_data[3] = PROJ_FLAG_CONVERGENCE;
+        // A spell tag with no spell kind keeps the ice art (no bullet
+        // shimmer) and an empty rehit lockout.
+        e->ai_data[5] = 0xFF;
+        e->ai_data[6] = 0;
+        e->ai_data[7] = MAGIC_SHOT_TAG | SHARD_KIND;
+        ice_tile(e, d);
+        magic_conv_shards++;
+    }
+}
+
+void magic_conv_tick(void) BANKED {
+    u8 k, c = hero_class();
+    u8 ended = 0, live = 0;
+    // Pass 1: find ended lanes before a shard can reuse a freed slot.
+    for (k = 0; k < LANES; ++k) {
+        entity_t *e;
+        if (slot_of[k] == 0xFF) continue;
+        if (!lane_alive(k)) {
+            slot_of[k] = 0xFF;
+            ended |= (u8)(1u << k);
+            continue;
+        }
+        e = &entities[slot_of[k]];
+        qx[k] = (u8)e->x;
+        qy[k] = (u8)e->y;
+        lane_tile(e, k);
+        live++;
+    }
+    if (c == 3 && ended) {
+        for (k = 0; k < LANES; ++k)
+            if (ended & (u8)(1u << k)) shatter(k);
+    }
+    if (conv_from < CHAIN_DONE) {
+        entity_t *b = &entities[conv_from];
+        magic_conv_chain(conv_from, (i16)(b->x + (b->hitbox >> 5)),
+            (i16)(b->y + ((b->hitbox & 0x0F) >> 1)), conv_dmg, conv_lv);
+        conv_from = CHAIN_DONE;
+    }
+    if (!live) return;
+    // Fire and poison: purely visual lane motes (0 damage, no AABB), one
+    // cel per beat, so at most four extra cels are live at L4 (spec 10.4).
+    if (c == 0 || c == 4) {
+        u8 every = conv_lv ? 1 : 3;
+        k = (u8)((BEAT >> (conv_lv ? 1 : 2)) & 7);
+        if (!(BEAT & every) && slot_of[k] != 0xFF) {
+            entity_t *e = &entities[slot_of[k]];
+            fx_spawn(c ? MAGIC_T_MOTE : MAGIC_T_FIRE_B, conv_pal[c],
+                e->x, e->y, (u8)(conv_lv >= 3 ? 8 : conv_lv ? 6 : 4));
+        }
+    }
+}
