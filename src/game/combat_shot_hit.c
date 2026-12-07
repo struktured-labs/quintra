@@ -223,8 +223,26 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     if (ej->hp > dmg) {
         ej->hp = (u8)(ej->hp - dmg);
         ej->ai_data[7] = weak ? 7 : 4;
-        if (!(shot->ai_data[3] & PROJ_FLAG_WILL_WAVE))
-            knockback_enemy(ej, shot->vx, shot->vy, poise);
+        if (!(shot->ai_data[3] & PROJ_FLAG_WILL_WAVE)) {
+            i8 kvx = shot->vx, kvy = shot->vy;
+            /* #447: Claw Sword segments are parented to the hero and never
+             * travel (vx = vy = 0; only Sword Dive sets a leg direction).
+             * A blade hit knocks the body straight away from the hero's
+             * centre, which is the stab's aim and the spin's outward edge.
+             * The MAX Whirlwind keeps bodies in its ring for its once-per-
+             * revolution re-hit, so its blades still do not push. */
+            if (!kvx && !kvy
+                && shot->ai_data[6] == PROJ_AUX_WOLFKIN_FANG
+                && !(shot->ai_data[7] & SWORD_MAX_BLADE)) {
+                i16 ddx = (i16)(FIX8_TO_INT(ej->x) + (ej->hitbox >> 5)
+                    - (player.x + 8));
+                i16 ddy = (i16)(FIX8_TO_INT(ej->y) + ((ej->hitbox & 0x0F) >> 1)
+                    - (player.y + 8));
+                kvx = (ddx > 2) ? 1 : (ddx < -2) ? -1 : 0;
+                kvy = (ddy > 2) ? 1 : (ddy < -2) ? -1 : 0;
+            }
+            knockback_enemy(ej, kvx, kvy, poise);
+        }
         if (g_hitstop < (weak ? 2 : 1)) g_hitstop = weak ? 2 : 1;
         if (weak) {
             i16 hx = FIX8_TO_INT(ej->x) + 4;
