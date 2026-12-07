@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 from pyboy import PyBoy
-from quintra_topology import STAGE_BOSS_ROOM
+from quintra_topology import STAGE_BOSS_ROOM, dungeon_entry_cell, dungeon_size
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -53,7 +53,10 @@ def exit_at(pb, x, y, clear=True):
     assert pb.memory[0xFF40] & 0x02, "Riftwild seam left sprites disabled"
     expected_x = ((pb.memory[ORIGIN_X] << 3) + pb.memory[CAMERA_X]) & 0xFF
     expected_y = ((pb.memory[ORIGIN_Y] << 3) + pb.memory[CAMERA_Y]) & 0xFF
-    for _ in range(20):
+    # A long westward slide can publish its final BG origin a few frames
+    # after the hardware scroll has already settled (measured: 8 frames past
+    # the old 20-frame window on the 5 -> 4 seam).
+    for _ in range(60):
         if (pb.memory[0xFF43], pb.memory[0xFF42]) == (expected_x, expected_y):
             break
         pb.memory[PL + 2] = pb.memory[PL + 1]
@@ -67,6 +70,29 @@ def exit_at(pb, x, y, clear=True):
         f"Riftwild seam camera wrong: "
         f"{pb.memory[0xFF43]},{pb.memory[0xFF42]} != {expected_x},{expected_y}")
 
+RS_REGION = 46  # run_state.riftwild_region
+
+
+def riftwild_field_is_quiet(seed, screen, region):
+    """Mirror riftwild_density.c: about one Waking field in four is quiet."""
+    h = ((seed & 0xFFFF) ^ ((seed >> 16) & 0xFFFF)
+         ^ ((screen * 0x9E37) & 0xFFFF) ^ ((region * 0x7F4B) & 0xFFFF))
+    h ^= (h << 7) & 0xFFFF
+    h ^= h >> 9
+    h ^= (h << 8) & 0xFFFF
+    return ((h ^ (h >> 8)) & 0xC0) == 0
+
+
+def busy_arrival_seed(pb):
+    """Nudge the run seed until Riftwild screen 0 holds an encounter (#108)."""
+    seed = sum(pb.memory[RS + 2 + i] << (8 * i) for i in range(4))
+    region = pb.memory[RS + RS_REGION]
+    while riftwild_field_is_quiet(seed, 0, region):
+        seed = (seed + 1) & 0xFFFFFFFF
+    for i in range(4):
+        pb.memory[RS + 2 + i] = (seed >> (8 * i)) & 0xFF
+
+
 def main():
     pb = PyBoy(str(ROM), window="null", cgb=True)
     for _ in range(240): pb.tick()
@@ -75,6 +101,9 @@ def main():
     pb.button("a")
     for _ in range(60): pb.tick()
 
+    # The encounter checks below need a populated arrival field; #108 leaves
+    # about one Waking field in four quiet by seed.
+    busy_arrival_seed(pb)
     # Simulate a cleared first boss and leave through its south door.
     pb.memory[RS + 1] = STAGE_BOSS_ROOM[0]; pb.memory[RS + 11] = 1
     # The fixture rewrites the logical room to the defeated compact arena.
@@ -108,8 +137,9 @@ def main():
     assert pb.memory[WORLD_EXT + 9 * 11 + 10] == 36
     assert pb.memory[WORLD_BOTTOM + 13 * 31 + 9] == 36
     assert pb.memory[WORLD_BOTTOM + 13 * 31 + 10] == 36
-    assert pb.memory[WORLD_BOTTOM + 2 * 31 + 14] == pb.memory[TM + 4 * 20 + 5], \
-        "southern field lost its seed-stable landmark family"
+    # No "landmark family" check: #114 replaced the identical 2x2 blobs at
+    # fixed coordinates with per-field set pieces (lift_old_blobs), so the
+    # north and south fields deliberately stop matching.
     assert pb.memory[TM + 8 * 20 + 10] == 36, "Riftwild center lacks path terrain"
     # The boss exit arrives at the actual southern edge. Follow the camera
     # north before judging the label placed in the top portion of the field.
@@ -142,10 +172,12 @@ def main():
         for i in range(32) if pb.memory[EN + i * 28] == 2
     ]
     assert hostile_count(pb) > 0, "test seed produced no overworld encounter"
-    assert any(x >= 160 for x, _ in hostile_positions), \
-        f"Riftwild spawned no far-field hostile: {hostile_positions}"
-    assert any(y >= 136 for _, y in hostile_positions), \
-        f"Riftwild spawned no southern-field hostile: {hostile_positions}"
+    # #108 cut a field to a handful of foes (3..6), so demanding one in both
+    # the east and the south halves only held for 12+ body arenas. The
+    # contract is that the encounter uses the 248x248 field, not the old
+    # 160x136 viewport.
+    assert any(x >= 160 or y >= 136 for x, y in hostile_positions), \
+        f"Riftwild kept every hostile in the old viewport: {hostile_positions}"
     # Incidental knockback made this camera contract depend on the random
     # encounter.  Keep the already-inspected spawn distribution, then sample
     # the actual 248-136 southern camera bound deterministically.
@@ -228,6 +260,13 @@ def main():
     # consumed the LCD without explaining the two colored squares.
     assert bytes(pb.memory[bg + 0 * 32 + 8:bg + 0 * 32 + 11]) == bytes((87, 84, 94)), \
         "Riftwild map heading was overwritten by its top row"
+    # The current cell here is also the woken gate: its glyph alternates
+    # between the GATE mark (34) and the YOU pin (50). Judge the pin phase.
+    for _ in range(64):
+        if pb.memory[bg + 4 * 32 + 5] == 50:
+            break
+        pb.tick()
+        pb.memory[0xFF4F] = 0
     assert pb.memory[bg + 4 * 32 + 5] == 50, "current cell lacks player map pin"
     assert pb.memory[bg + 12 * 32 + 1] == 52, "visited vault lacks violet glyph"
     assert pb.memory[bg + 12 * 32 + 11] == 95, \
@@ -270,13 +309,19 @@ def main():
     # that display transaction.
     for _ in range(90): pb.tick()
     assert pb.memory[RS + 17] == 0, "gate did not return to dungeon mode"
-    assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[0] + 1, \
+    # The next dungeon opens on its seeded foyer (#78), not its cell 0.
+    seed = sum(pb.memory[RS + 2 + i] << (8 * i) for i in range(4))
+    entry = dungeon_entry_cell(dungeon_size(1), seed, 1)
+    assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[0] + 1 + entry, \
         "next dungeon did not advance depth"
-    assert pb.memory[RS + 20] == 1, (
+    seen_bytes = tuple(pb.memory[RS + off] for off in (20, 29, 31, 33))
+    expected_bytes = tuple((1 << (entry & 7)) if entry >> 3 == i else 0
+                           for i in range(4))
+    assert seen_bytes == expected_bytes, (
         "new dungeon map did not reset to entry cell: "
         f"room={pb.memory[RS + 1]} bosses={pb.memory[RS + 11]} "
         f"world={pb.memory[RS + 17]}/{pb.memory[RS + 18]} "
-        f"seen={tuple(pb.memory[RS + off] for off in (20, 28, 30, 32))}"
+        f"entry={entry} seen={seen_bytes} expected={expected_bytes}"
     )
     pb.stop(save=False)
     print("[overworld] PASS 248x248 field + 2D camera + visited 6x6 map -> dungeon gate")

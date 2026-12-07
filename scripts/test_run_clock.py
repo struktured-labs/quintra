@@ -73,10 +73,11 @@ def assert_menu_palette_contract(pb, button):
     pb.memory[0xFF40] = lcdc
     # The framed Pack deliberately uses four semantic bands: neutral body,
     # gold headings, blue equipment, and violet quest/tools. The SELECT field
-    # map uses floor/path plus violet Sigil, cool landmarks, amber Boss, and
-    # the dedicated lime/white player pin. Require the exact sets so stale
-    # room attributes cannot leak through either screen.
-    expected = {0, 1, 2, 3} if button == "start" else {0, 2, 3, 4, 7}
+    # map uses floor/path plus violet Sigil, cool landmarks, amber Boss, the
+    # gold SHOP legend key (BGPAL_SHOP 5, map_marks.c put_shop_key), and the
+    # dedicated player pin. Require the exact sets so stale room attributes
+    # cannot leak through either screen.
+    expected = {0, 1, 2, 3} if button == "start" else {0, 2, 3, 4, 5, 7}
     assert attrs == expected, (
         f"{button} menu palette contract changed: expected {expected}, got {attrs}"
     )

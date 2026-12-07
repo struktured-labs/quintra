@@ -31,6 +31,13 @@ def setup_shot(pb, address, x, y, *, convergence=False):
 
 def hit_boss(*, convergence, stage=0, easy=False):
     pb, boss = enter_boss(stage, keep_open=True)
+    # The Void Lord's first update lands 26 frames after enter_boss returns;
+    # shots placed before it measured 0 damage. boss_tick records max HP in
+    # ai_data[6] on that first update, so wait for it.
+    for _ in range(120):
+        if pb.memory[boss + 23]:
+            break
+        pb.tick()
     # Difficulty is run_state offset 26. The boss and its arena are already
     # progression-matched; switching only this public mode byte isolates the
     # late-Rift-Armor tester assist from checkpoint/player-stat differences.

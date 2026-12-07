@@ -100,13 +100,18 @@ def put_fix8(pb, where, pixels):
         pb.memory[where + i] = (raw >> (i * 8)) & 0xFF
 
 
-def boot_shop(seed_low, owned=()):
+def boot_shop(seed_low, owned=(), class_id=0):
     pb = PyBoy(str(ROM), window="null", cgb=True)
     for _ in range(240):
         pb.tick()
     pb.button("start")
     for _ in range(30):
         pb.tick()
+    for _ in range(class_id):
+        pb.button_press("down")
+        pb.tick(4)
+        pb.button_release("down")
+        pb.tick(4)
     pb.button("a")
     for _ in range(90):
         pb.tick()
@@ -120,6 +125,10 @@ def boot_shop(seed_low, owned=()):
     pb.memory[RS + 1] = source
     pb.memory[RS + 2] = seed_low
     pb.memory[RS + 3] = pb.memory[RS + 4] = pb.memory[RS + 5] = 0
+    # The mission graph is memoized behind mission_ready, not the seed.
+    # Clear it so the cartridge rebuilds roles (and the cache cell they
+    # exclude) for this seed, as test_mission_graph does.
+    pb.memory[RS + 37] = 0
     # The synthetic predecessor is compact even though the actual opening
     # foyer is now a scrolling field.
     pb.memory[LARGE] = 0
@@ -164,7 +173,8 @@ def near(pb, ware):
     # One tile above: close enough for HUD context but not a purchase overlap.
     put16(pb, PL + 9, pb.memory[ware + 3])
     put16(pb, PL + 11, (pb.memory[ware + 7] - 20) & 0xFF)
-    for _ in range(8):
+    # The shelf prompt reaches the window 13 frames after the hero arrives.
+    for _ in range(20):
         pb.tick()
     pb.memory[0xFF4F] = 0
 
@@ -175,7 +185,8 @@ def buy(pb, ware_kind, purse=99):
     pb.memory[PL + 17] = purse >> 8
     put16(pb, PL + 9, pb.memory[ware + 3])
     put16(pb, PL + 11, (pb.memory[ware + 7] - 8) & 0xFF)
-    for _ in range(12):
+    # Measured up to 12 frames once the reseeded room rebuilds its graph.
+    for _ in range(30):
         pb.tick()
         if pb.memory[ware] == 0:
             break
@@ -448,14 +459,21 @@ def main():
     # Echo Prism forks exactly the fourth primary A attack into two side
     # lanes. Clear the safe shop entities between strikes so counts describe
     # only the new attack without altering the relic's persistent cadence.
-    echo_pb = boot_shop(3)
+    # Measured on Picsean's single bubble: since #197 Wolfkin's primary is a
+    # multi-segment blade, so "one lane" no longer describes it.
+    echo_pb = boot_shop(3, class_id=3)
+    assert echo_pb.memory[PL] == 3, "Echo Prism check did not start as Picsean"
     buy(echo_pb, 12)
     assert 34 in inventory(echo_pb), "Echo Prism is not recorded in the run"
     clear_entities(echo_pb)
+    # An A press in the first frames after a purchase does not fire
+    # (measured: none at once, one after a 30-frame settle).
+    echo_pb.tick(30)
     for attack in range(4):
         echo_pb.memory[PL + 22] = 0
+        # A two-frame press can fall between joypad polls and never fire.
         echo_pb.button_press("a")
-        for _ in range(2):
+        for _ in range(6):
             echo_pb.tick()
         echo_pb.button_release("a")
         count = len(player_projectiles(echo_pb))
@@ -506,19 +524,26 @@ def main():
 
     # Ricochet Rune gives the next physical or ranged attack exactly one
     # visible stone rebound. Use the shop's own west wall as the fixture.
-    ricochet_pb = boot_shop(4)
+    # Picsean's bubble travels; #197 removed ricochet from Wolfkin's blade
+    # segments, which never leave the hero.
+    ricochet_pb = boot_shop(4, class_id=3)
+    assert ricochet_pb.memory[PL] == 3, "Ricochet check did not start as Picsean"
     buy(ricochet_pb, 13)
     assert 35 in inventory(ricochet_pb), "Ricochet Rune is not recorded"
     clear_entities(ricochet_pb)
+    ricochet_pb.tick(30)  # see the Echo Prism note on post-purchase input
     put16(ricochet_pb, PL + 9, 40)
     put16(ricochet_pb, PL + 11, 60)
     ricochet_pb.memory[PL + 13] = 1  # face east
     ricochet_pb.memory[PL + 22] = 0
     ricochet_pb.memory[TM + 8 * 20 + 7] = 2
+    # Hold east with A: the facing byte alone did not aim Picsean's shot.
+    ricochet_pb.button_press("right")
     ricochet_pb.button_press("a")
-    for _ in range(2):
+    for _ in range(6):
         ricochet_pb.tick()
     ricochet_pb.button_release("a")
+    ricochet_pb.button_release("right")
     bounced = False
     for _ in range(20):
         ricochet_pb.tick()
@@ -607,6 +632,11 @@ def main():
     assert bytes(boom_pb.memory[0x9C00 + 10:0x9C00 + 16]) == bytes(
         (64, 89, 89, 87, 86, 76)), "Boomerang purchase notice is not BOOMER"
     clear_entities(boom_pb)
+    boom_pb.tick(30)  # see the Echo Prism note on post-purchase input
+    # B casts the hero power until the Pack aim page selects another B
+    # weapon (magic.c hero_power_selected). Select the Boomerang (item 45)
+    # as test_persistent_aim does.
+    boom_pb.memory[PL + 18] = 45
     for tile in range(20 * 17):
         boom_pb.memory[TM + tile] = 1
     put16(boom_pb, PL + 9, 64)

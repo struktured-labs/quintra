@@ -83,7 +83,10 @@ def main():
                for a, b in zip(spider, spider[1:])), \
         f"Spider late phase never blinked: {spider[0]} -> {spider[-1]}"
     assert spider[-1][0] < 200, f"Spider pinned east: {spider[-1]}"
-    hydra = track(7, 400)
+    # One step per five beats across the 224px Colossus arena: measured,
+    # the first y reflection is at frame 438 and the east-wall x reflection
+    # (x=201) at frame 913, so 400 frames never reached a wall.
+    hydra = track(7, 1000)
     dx = [b[0] - a[0] for a, b in zip(hydra, hydra[1:])]
     assert any(step > 0 for step in dx) and any(step < 0 for step in dx), \
         f"Hydra late phase lost its bounce: {hydra[0]} -> {hydra[-1]}"
@@ -134,8 +137,14 @@ def main():
     assert pb.memory[PL + 2] == 80, \
         f"110px outside Event Horizon still hurt: {pb.memory[PL + 2]}"
     pb.memory[boss + 24] = 4
+    # The Void's own anchor jump re-arms this flash at 4 every 36 updates.
+    # Restart that hold so the probe measures one decay, not a jump that
+    # happens to land inside it.
+    pb.memory[boss + 16] = 0  # state_timer
+    # The flash steps down once per boss update, and a boss updates on
+    # alternate frames, so 4 -> 0 takes 8 frames: sample 10.
     seen = []
-    for _ in range(6):
+    for _ in range(10):
         pb.tick()
         seen.append(pb.memory[boss + 24])
     assert seen[0] < 4 and seen[-1] == 0, seen

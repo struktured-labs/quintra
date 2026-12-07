@@ -27,11 +27,29 @@ def hostiles(pb):
             and pb.memory[EN + slot * ENTITY_SIZE + 1] & 1]
 
 
+LOOP_FRAMES = addr("_loop_frame_counter")
+
+
+def wait_loop_live(pb, frames=2, limit=600):
+    """Tick until the game loop has run ``frames`` iterations.
+
+    A freshly entered field rebuilds with the LCD off; the loop does not
+    poll input until that finishes, so a chord pressed earlier is lost.
+    """
+    start = pb.memory[LOOP_FRAMES]
+    for _ in range(limit):
+        if (pb.memory[LOOP_FRAMES] - start) & 0xFF >= frames:
+            return
+        pb.tick()
+    raise AssertionError("room loop never resumed")
+
+
 def shift(pb):
     """Press the chord together and let the 56-frame shear transaction end."""
+    wait_loop_live(pb)
     pb.button_press("select")
     pb.button_press("b")
-    pb.tick()
+    wait_loop_live(pb, frames=1)
     pb.button_release("select")
     pb.button_release("b")
     for _ in range(110):

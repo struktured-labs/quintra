@@ -4,8 +4,9 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+import quintra_map_view
 from quintra_topology import (
-    STAGE_BOSS_ROOM, STAGE_START, dungeon_cell_xy, dungeon_direction,
+    STAGE_BOSS_ROOM, STAGE_START, dungeon_direction,
     dungeon_predecessor, dungeon_size, mission_graph,
 )
 
@@ -53,6 +54,38 @@ def put16(pb, address, value):
 def put32(pb, address, value):
     for i in range(4):
         pb.memory[address + i] = (value >> (i * 8)) & 0xFF
+
+
+def loop_frames(pb, frames=8):
+    """Tick until the main loop itself has run `frames` updates.
+
+    A poked boss count makes the next topology lookup a cold solve that holds
+    the loop for 40-80 emulated frames, so a fixed tick count after it can
+    end before the door was ever evaluated (a hold that proves nothing)."""
+    counter = addr("_loop_frame_counter")
+    def now():
+        return pb.memory[counter] | (pb.memory[counter + 1] << 8)
+    start = now()
+    for _ in range(frames + 200):
+        pb.tick()
+        if ((now() - start) & 0xFFFF) >= frames:
+            return
+    raise AssertionError("main loop did not advance")
+
+
+def wait_room(pb, room, limit=240):
+    for _ in range(limit):
+        pb.tick()
+        if pb.memory[RS + 1] == room:
+            return
+
+
+def tap(pb, button, held=8):
+    """Hold a button across several polls of a multi-frame room loop."""
+    pb.button_press(button)
+    for _ in range(held):
+        pb.tick()
+    pb.button_release(button)
 
 
 def main():
@@ -124,8 +157,7 @@ def main():
     pb.memory[RS + 28] = RUN_REQUIRED_PHASE
     pb.memory[SEALED] = 0
     boss_door(0)
-    for _ in range(8):
-        pb.tick()
+    loop_frames(pb)
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[0] - 1, \
         "missing Sigil did not hold boss threshold"
 
@@ -179,20 +211,26 @@ def main():
     # Inspect the objective before collecting it. Move the displayed cursor
     # away from its cell so YOU does not intentionally cover its GOAL icon.
     pb.memory[RS + 1] = 0
-    pb.button("select")
-    for _ in range(120):
+    # Hold SELECT across several polls: a one-frame tap can fall inside a
+    # wide room's multi-frame loop iteration and never be seen.
+    pb.button_press("select")
+    for frame in range(120):
         pb.tick()
+        if frame == 8:
+            pb.button_release("select")
     assert pb.memory[SCREEN] == 8
     pb.memory[0xFF4F] = 0
     bg = 0x9800
 
     def node_tile(cell):
-        col, row = dungeon_cell_xy(cell)
-        return pb.memory[bg + (2 + row * 3) * 32 + 1 + col * 3]
+        # The Compass window follows the hero (#328); ask the host mirror.
+        xy = quintra_map_view.node_xy(pb, cell)
+        assert xy is not None, f"cell {cell} is outside the Compass window"
+        return pb.memory[bg + xy[1] * 32 + xy[0]]
 
     assert node_tile(sigil_cell) == BGT_MAP_BIG_GOAL, \
         "unclaimed Sigil lacks its violet 2x2 GOAL node"
-    pb.button("b")
+    tap(pb, "b")
     for _ in range(30):
         pb.tick()
     assert pb.memory[SCREEN] == 5
@@ -255,7 +293,7 @@ def main():
     # the recovered fixture so its icon can be asserted in the room that owns
     # it, rather than at the old confusing floating center marker.
     pb.memory[RS + 1] = 0
-    pb.button("select")
+    tap(pb, "select")
     for _ in range(120):
         pb.tick()
     assert pb.memory[SCREEN] == SCREEN_MAP
@@ -270,12 +308,15 @@ def main():
         "found Sigil left a stale violet GOAL node"
     assert node_tile(graph0["warden"]) == BGT_MAP_BIG_GOAL, \
         "claimed Sigil did not reveal the Warden GOAL node"
-    assert pb.memory[bg + 4 * 32 + 9] == BGT_VOID, \
+    link_x, link_y = quintra_map_view.shifted(pb, 9, 4)
+    assert pb.memory[bg + link_y * 32 + link_x] == BGT_VOID, \
         "tutorial Compass incorrectly revealed a nonlinear Rift link"
-    assert node_tile(19) == BGT_VOID, \
-        "unseen boss cell leaked onto the Compass before the sanctuary"
+    # Off the hero-following window (#328) the boss cell is not drawn at all.
+    if quintra_map_view.node_xy(pb, 19) is not None:
+        assert node_tile(19) == BGT_VOID, \
+            "unseen boss cell leaked onto the Compass before the sanctuary"
     pb.screen.image.save(ROOT / "tmp" / "dungeon-tile-map.png")
-    pb.button("b")
+    tap(pb, "b")
     for _ in range(30):
         pb.tick()
     assert pb.memory[SCREEN] == 5
@@ -288,8 +329,7 @@ def main():
     pb.memory[RS + 6] = 0xFF
     pb.memory[SEALED] = 0
     boss_door(0)
-    for _ in range(8):
-        pb.tick()
+    loop_frames(pb)
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[0] - 1, \
         "claimed Sigil bypassed the missing Warden Boon"
     pb.memory[RS + RS_PUZZLES] |= 1 << 3
@@ -309,7 +349,8 @@ def main():
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[0] - 1, \
         "full mission ignored the uncrossed Deep Gate"
     pb.memory[RS + RS_PUZZLES] |= 1 << 6
-    pb.tick(45)
+    boss_door(0)  # the hold pushed the hero back; walk in again
+    wait_room(pb, STAGE_BOSS_ROOM[0])
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[0], \
         "complete opening route did not unlock boss threshold"
 
@@ -355,15 +396,18 @@ def main():
     pb.memory[RS + 6] = 0xFF
     pb.memory[SEALED] = 0
     boss_door(1)
-    for _ in range(8):
-        pb.tick()
+    loop_frames(pb)
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[1] - 1, \
         "stage-two sanctuary ignored missing Sigil"
     pb.memory[RS + RS_SIGILS] |= 2
     pb.memory[RS + RS_PUZZLES] = RUN_REQUIRED_PUZZLES
     pb.memory[RS + 28] |= RUN_REQUIRED_PHASE
-    for _ in range(45):
+    # The poked boss count makes the next topology lookup a cold solve
+    # (40-80 frames on main), so wait for the transition, not a fixed 45.
+    for _ in range(240):
         pb.tick()
+        if pb.memory[RS + 1] == STAGE_BOSS_ROOM[1]:
+            break
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[1], \
         "stage-two Sigil did not unlock its boss"
 
@@ -377,11 +421,12 @@ def main():
     pb.memory[RS + 28] = RUN_REQUIRED_PHASE
     pb.memory[SEALED] = 0
     boss_door(2)
-    pb.tick(8)
+    loop_frames(pb)
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[2] - 1, \
         "roomier sanctuary ignored missing Waystone"
     pb.memory[RS + RS_PUZZLES] |= 1 << 7
-    pb.tick(45)
+    boss_door(2)  # the hold pushed the hero back; walk in again
+    wait_room(pb, STAGE_BOSS_ROOM[2])
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[2], \
         "completed Waystone did not unlock the isolated route gate"
 
@@ -395,17 +440,30 @@ def main():
     pb.memory[RS + 28] = 1 << 2
     pb.memory[SEALED] = 0
     boss_door(5)
-    pb.tick(8)
+    loop_frames(pb)
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[5] - 1, \
         "fourteen-room sanctuary ignored missing deep Warden"
     pb.memory[RS + 28] |= 1 << 7
-    pb.tick(45)
+    boss_door(5)  # the hold pushed the hero back; walk in again
+    wait_room(pb, STAGE_BOSS_ROOM[5])
     assert pb.memory[RS + 1] == STAGE_BOSS_ROOM[5], \
         "deep Warden clear did not unlock fourteen-room boss"
 
     # Stage three caught a historical controller stall in its Sigil room.
     # Exercise the real generated graph edge so every objective survives
-    # procgen population.
+    # procgen population. Leave the stage-six Colossus arena first: a live
+    # boss arena repaints the poked threshold tiles, so start from a fresh
+    # cartridge as the dense-population case below does.
+    pb.stop(save=False)
+    pb = PyBoy(str(ROM), window="null", cgb=True)
+    for _ in range(240):
+        pb.tick()
+    pb.button("start")
+    for _ in range(30):
+        pb.tick()
+    pb.button("a")
+    for _ in range(60):
+        pb.tick()
     clear_entities()
     pb.memory[RS + RS_BOSSES] = 2
     pb.memory[RS + RS_SIGILS] &= 0xFB

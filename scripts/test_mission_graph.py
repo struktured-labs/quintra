@@ -83,12 +83,17 @@ def generate(pb, stage, seed):
 
 
 def main():
-    pb = boot()
     layouts = set()
     orders = set()
-    try:
-        for stage in range(9):
-            for seed in SEEDS:
+    # One fresh emulator per sample. Chaining 36 synthetic gate entries
+    # through one run carried state between them: one sample's destination
+    # kept mission_ready at 0, and the next never left the Riftwild. A fresh
+    # boot of each failing pair shows the real order (begin_dungeon, then
+    # the graph build, mission_ready 0xA5).
+    for stage in range(9):
+        for seed in SEEDS:
+            pb = boot()
+            try:
                 live = generate(pb, stage, seed)
                 expected = mission_graph(dungeon_size(stage), seed, stage)
                 for key in ("order", "trial", "sigil", "warden", "waystone",
@@ -114,8 +119,8 @@ def main():
                 # Stage entry reset occurs before graph build, not afterward.
                 assert pb.memory[RS + RS_PUZZLES] == 0
                 assert pb.memory[RS + RS_PHASE] == 0
-    finally:
-        pb.stop(save=False)
+            finally:
+                pb.stop(save=False)
     assert len(layouts) >= 10, f"mission layouts barely vary: {layouts}"
     assert orders == {0, 1}, f"Sigil/Warden branch never varies: {orders}"
     print("[mission-graph] PASS 36 live seed/stage graphs are distinct, "

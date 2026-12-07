@@ -126,6 +126,16 @@ def enter_boss(stage, keep_open=False):
         for i in range(32) if pb.memory[EN + i * 28 + 1] & 1
     ]
     assert boss is not None, f"stage {stage} did not spawn its large boss: {active}"
+    # The warp above rewrites bosses_beaten, which misses the Law Lock and
+    # entry-cell caches (both keyed on it), so this room entry also rebuilds
+    # them. On stage 8 the boss's first update lands 26 frames after the
+    # settle, with player input frozen until then. boss_tick records max HP
+    # in ai_data[6] on that first update: wait for it, so callers start on a
+    # live room.
+    for _ in range(120):
+        if pb.memory[boss + 23]:
+            break
+        pb.tick()
     assert pb.memory[boss + 12] == SPR_BOSS_BIG, "large boss tile slot drifted"
     assert pb.memory[boss + 20] & 1, "boss giant flag missing"
     assert pb.memory[boss + 19] == stage, "boss attack variant does not match stage"

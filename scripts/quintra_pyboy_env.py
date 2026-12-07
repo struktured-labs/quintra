@@ -64,7 +64,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
              "_room_world_extension", "_room_world_bottom",
              "_room_world_width", "_room_world_height",
              "_room_camera_x", "_room_camera_y",
-             "_loop_current_screen", "_input_keys", "_input_pressed")
+             "_loop_current_screen", "_input_keys", "_input_pressed",
+             "_loop_frame_counter")
     result: dict[str, int] = {}
     for name in names:
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -122,6 +123,22 @@ class QuintraPyBoyEnv:
             self.pb.tick()
         self.episode_frames += frames
 
+    def _wait_loop_live(self, updates: int = 2, limit: int = 600) -> None:
+        """Return once the main loop is running updates again.
+
+        Room entry (and its first topology solve) can hold the loop for
+        tens of frames after SCREEN_ROOM is published. An episode that
+        starts inside that window spends its first actions on a cartridge
+        that is not reading the pad yet."""
+        assert self.pb is not None
+        address = self.addrs["_loop_frame_counter"]
+        start = self._u16(self.pb.memory, address)
+        for _ in range(limit):
+            self._tick(1)
+            if ((self._u16(self.pb.memory, address) - start) & 0xFFFF) >= updates:
+                return
+        raise RuntimeError("main loop did not resume after room entry")
+
     def _set_action(self, mask: int) -> None:
         assert self.pb is not None
         mask &= 0x3F
@@ -169,6 +186,7 @@ class QuintraPyBoyEnv:
             self._tick(8)
         self.pb.button("a")
         self._tick(60)
+        self._wait_loop_live()
         obs = self.observe()
         self._remember(obs)
         self.episode_frames = 0

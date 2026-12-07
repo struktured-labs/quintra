@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_topology import STAGE_START, dungeon_maze_neighbor, dungeon_size
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,6 +37,25 @@ def addr(name):
     "_room_bg_origin_x", "_room_bg_origin_y", "_shadow_OAM", "_music_row",
     "_room_district_label_ticks",
 ))
+
+LOOP_FRAME = addr("_loop_frame_counter")
+
+
+def finish_seam(pb):
+    """Tick until the room loop runs again after a settled seam.
+
+    room_seam.c publishes the rotated origin and only then presents the
+    destination's arrival labels. A frame boundary can fall between the
+    two (measured: origin 1 with the previous room's GATE ticks still 113;
+    the next frame clears them to 0 because 5 and 4 share a district).
+    """
+    start = pb.memory[LOOP_FRAME]
+    for _ in range(30):
+        pb.tick()
+        if pb.memory[LOOP_FRAME] != start:
+            return
+    raise AssertionError("room loop never resumed after the seam")
+
 
 DISTRICT_LABELS = (
     (85, 84, 79, 86),          # GATE
@@ -138,6 +158,7 @@ def cross(pb, target, x, expected_origin, expected_camera, label):
     assert len(music_rows) >= 2, f"{label}: music droned during stream"
     assert pb.memory[LARGE] == 1
     assert (pb.memory[WORLD_W], pb.memory[WORLD_H]) == (248, 248)
+    finish_seam(pb)
     assert_rotated_bg_matches(pb, label)
 
 
@@ -174,15 +195,34 @@ def cross_vertical(pb, target, y, expected_origin, expected_camera, label):
     assert len(music_rows) >= 2, f"{label}: music droned during stream"
     assert pb.memory[LARGE] == 1
     assert (pb.memory[WORLD_W], pb.memory[WORLD_H]) == (248, 248)
+    finish_seam(pb)
     assert_rotated_bg_matches(pb, label)
+
+
+def settle_checkpoint(pb):
+    """Let the checkpoint finish building its room before the walk starts.
+
+    Measured on the Easy court checkpoint: the LCD stays off for 18 frames
+    after load_state while that room build completes, which the fixed
+    12-frame settle handed to cross() as a "seam blanked the LCD".
+    The checkpoint can also resume with the LCD still lit for 8 frames
+    before that build blanks it, so wait for a lit run longer than that
+    stale prefix.
+    """
+    lit = 0
+    for _ in range(240):
+        pb.tick()
+        lit = lit + 1 if pb.memory[0xFF40] & 0x80 else 0
+        if lit >= 32:
+            return
+    raise AssertionError("checkpoint room never lit the LCD")
 
 
 def main():
     pb = PyBoy(str(ROM), window="null", cgb=True)
     with STATE.open("rb") as handle:
         pb.load_state(handle)
-    for _ in range(12):
-        pb.tick()
+    settle_checkpoint(pb)
     assert pb.memory[RS + 1] == 5
     assert pb.memory[ORIGIN_X] == pb.memory[ORIGIN_Y] == 0
 
@@ -207,21 +247,36 @@ def main():
           label="east 4->5")
     pb.stop(save=False)
 
-    # The objective seam is the stable vertical member of every generated
-    # fold: local 1 branches south to local 10. Exercise both directions from
-    # the real stage-entry checkpoint instead of assuming the obsolete 5->6
-    # snake turn still exists.
+    # Exercise a vertical seam both ways from the real stage-entry
+    # checkpoint. The foyer is seed-chosen (#78), so take whichever vertical
+    # maze edge its own room has rather than assuming local 1 -> 10.
     pb = PyBoy(str(ROM), window="null", cgb=True)
     with VERTICAL_STATE.open("rb") as handle:
         pb.load_state(handle)
-    for _ in range(12):
-        pb.tick()
-    assert pb.memory[RS + 1] == 1
+    settle_checkpoint(pb)
     assert pb.memory[ORIGIN_X] == pb.memory[ORIGIN_Y] == 0
-    cross_vertical(pb, target=10, y=232, expected_origin=31,
-                   expected_camera=0, label="south 1->10")
-    cross_vertical(pb, target=1, y=0, expected_origin=0,
-                   expected_camera=112, label="north 10->1")
+    seed = sum(pb.memory[RS + 2 + i] << (8 * i) for i in range(4))
+    size = dungeon_size(0)
+    home = pb.memory[RS + 1]
+    local = home - STAGE_START[0]
+    south = dungeon_maze_neighbor(local, size, 2, seed, 0)
+    north = dungeon_maze_neighbor(local, size, 0, seed, 0)
+    assert south is not None or north is not None, (
+        f"entry checkpoint room {home} has no vertical maze edge")
+    # A 31-row field rotates the 32-row hardware map by 31 per seam:
+    # south lands at origin 31 / camera 0, north at origin 1 / camera 112.
+    if south is not None:
+        other = STAGE_START[0] + south
+        cross_vertical(pb, target=other, y=232, expected_origin=31,
+                       expected_camera=0, label=f"south {home}->{other}")
+        cross_vertical(pb, target=home, y=0, expected_origin=0,
+                       expected_camera=112, label=f"north {other}->{home}")
+    else:
+        other = STAGE_START[0] + north
+        cross_vertical(pb, target=other, y=0, expected_origin=1,
+                       expected_camera=112, label=f"north {home}->{other}")
+        cross_vertical(pb, target=home, y=232, expected_origin=0,
+                       expected_camera=0, label=f"south {other}->{home}")
     assert pb.memory[ORIGIN_X] == pb.memory[ORIGIN_Y] == 0
     pb.stop(save=False)
     print("[continuous-districts] PASS reversible wide seam, LCD/hero/music "

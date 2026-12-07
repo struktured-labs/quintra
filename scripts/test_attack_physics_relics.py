@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from pyboy import PyBoy
+from test_bubble_clear import boot_room
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -27,13 +27,18 @@ def put16(pb, where, value):
     pb.memory[where + 1] = value >> 8
 
 
+# These relics shape a travelling A shot. Wolfkin's A is now a parented
+# sword (#187, #197), whose segments do not take Blast Seed's mark, so the
+# contract runs on Vespine's straight stinger, the closest to the Fang shot
+# this was written for. Class select order: down x4 = Vespine.
+HERO = 4
+
+
 def boot():
-    pb = PyBoy(str(ROM), window="null", cgb=True)
-    pb.tick(240)
-    pb.button("start")
-    pb.tick(30)
-    pb.button("a")
-    pb.tick(80)
+    # Wait for the live room instead of fixed frame counts: a ROM change that
+    # shifts boot or room-build timing by a frame used to leave this fixture
+    # outside the room ("primary attack failed to spawn").
+    pb = boot_room(HERO)
     for i in range(20 * 17):
         pb.memory[TM + i] = 1
     return pb
@@ -116,8 +121,14 @@ def main():
             raise AssertionError(f"Echo primary {attack + 1} failed") from error
     first = [p for p in projectiles(echo) if echo.memory[p + 20] & 0x10]
     assert len(first) == 2, f"Echo first generation drifted: {len(first)}"
-    echo.tick(20)
-    children = [p for p in projectiles(echo) if echo.memory[p + 25] == 0x55]
+    # The split happens about eight frames out and the small lanes are
+    # short-lived, so take the peak over the window rather than one sample.
+    children = []
+    for _ in range(20):
+        echo.tick()
+        now = [p for p in projectiles(echo) if echo.memory[p + 25] == 0x55]
+        if len(now) > len(children):
+            children = now
     assert len(children) >= 4, f"Echo did not fractal into four lanes: {len(children)}"
     echo.tick(20)
     assert len(projectiles(echo)) <= 10, "Echo Prism recursed without a bound"
@@ -129,12 +140,15 @@ def main():
     put16(beam, PL + 9, 80)
     put16(beam, PL + 11, 64)
     beam.memory[PL + 24] = 44
-    fire(beam)
+    ordinary = fire(beam)
+    ordinary_pierce = beam.memory[ordinary + 14]
     fire(beam)
     third = fire(beam)
     assert beam.memory[third + 20] & 0x20, "Rift Lens cadence did not mark beam"
     assert beam.memory[third + 12] == 158 and beam.memory[third + 25] == 0xDD
-    assert beam.memory[third + 14] >= 6, "fat beam lost its heavy pierce body"
+    # projectile_relic.c adds four pierce to the class's own shot.
+    assert beam.memory[third + 14] >= ordinary_pierce + 4, \
+        "fat beam lost its heavy pierce body"
     beam.tick(2)
     oam_tiles = [beam.memory[0xFE02 + i * 4] for i in range(4, 40)]
     assert 158 in oam_tiles and 159 in oam_tiles, \

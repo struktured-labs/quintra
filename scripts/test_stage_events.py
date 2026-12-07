@@ -60,12 +60,16 @@ def root_probe(pb, tiles):
         put16(pb, PL + 9, tx * 8 - 17)
         put16(pb, PL + 11, ty * 8 - 6)
         pb.memory[PL + 13] = 1  # FACE_E; neutral A avoids movement variance
+        # Neutral A is Wolfkin's 360-degree spin (#197); its sweep reaches a
+        # knot one tile east around frame 20, not within the old Fang's 4.
+        # Let each spin finish before the next one starts.
         pb.button_press("a")
-        for _ in range(4):
+        for frame in range(30):
             pb.tick()
-        pb.button_release("a")
+            if frame == 3:
+                pb.button_release("a")
         assert pb.memory[TM + ty * ROOM_W + tx] != BGT_CRYSTAL, \
-            f"Fang strike did not cut root at {(tx, ty)}"
+            f"Wolfkin spin did not cut root at {(tx, ty)}"
         assert pb.memory[REMAIN] == expected, \
             f"root count drifted after {(tx, ty)}: {pb.memory[REMAIN]}"
     surges = [EN + i * 28 for i in range(32)

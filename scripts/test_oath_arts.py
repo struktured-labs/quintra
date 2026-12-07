@@ -79,10 +79,26 @@ def entity(pb, slot, kind, x, y, hp=20, vx=0, vy=0, player_shot=False):
     return e
 
 
-def chord(pb, settle=8):
+def chord(pb, settle=8, limit=120):
+    """Press A+B, then wait until the cast has resolved before settling.
+
+    prepare() rewrites bosses_beaten inside a live room. The mission graph
+    and Law Lock caches are keyed on it, and room entry normally rebuilds
+    them during the load. Here the first A press (this chord) pays for that
+    rebuild instead: the tick that casts the art runs ~45 frames (measured)
+    with the main loop stalled, so a fixed 13-frame wait checked every art
+    before it existed. A successful cast always starts the Oath cooldown;
+    wait (bounded) for that, then keep the art's own settle window.
+    """
     pb.button_press("a")
     pb.button_press("b")
-    pb.tick(5)
+    for i in range(limit):
+        if i == 5:
+            pb.button_release("a")
+            pb.button_release("b")
+        pb.tick()
+        if i >= 5 and pb.memory[PLAYER + PL_ACTIVE_CHARGE]:
+            break
     pb.button_release("a")
     pb.button_release("b")
     pb.tick(settle)
