@@ -27,9 +27,12 @@ SFX_PLAY = addr("_sfx_play")
 
 NAMES = {0: "Wolfkin", 1: "Sauran", 2: "Corvin", 3: "Picsean", 4: "Vespine"}
 # Damage on a body in the lane at Will 1, LCK 0 (spec: ~18/20/16). Wolfkin's
-# Sword Dive (#438) adds its blade's one cut per leg to the shipped ~29
-# point-blank total of lanes + wave + Cross-Rend: ~37.
-BAND = {0: (26, 46), 1: (14, 24), 2: (12, 22), 4: (16, 26)}
+# Sword Dive (#438) cuts a body once per leg on top of lanes + wave +
+# Cross-Rend (measured 8 + 8 + 9 = 25 here). The point-blank dummy used to
+# miss its home cut: the blade trailed behind him on the return and he
+# landed before it swept back over a body this close. Since #543 the blade
+# leads him home, so the spec'd second cut lands: 25 + 14 + 14 = 53.
+BAND = {0: (36, 60), 1: (14, 24), 2: (12, 22), 4: (16, 26)}
 
 
 def sfx_ids():

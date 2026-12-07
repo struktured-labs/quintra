@@ -291,6 +291,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_max_dive_spin.py
 
+      - name: PyBoy Wolfkin MAX dive turns round and the whirlwind never stalls (#543, #544)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_max_continuity.py
+
       - name: PyBoy Wolfkin Longblade (slash, stab, beam, formation shots)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_longsword.py

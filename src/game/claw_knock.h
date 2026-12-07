@@ -7,5 +7,7 @@
 // -1/0/+1. CLAW_KNOCK_NONE (0, 0) means no push.
 #define CLAW_KNOCK_NONE 0x05
 u8 claw_knock_dir(const entity_t *shot, const entity_t *ej) BANKED;
+// Nonzero for a MAX Whirlwind blade, whose hits skip hit-stop (#544).
+u8 claw_is_whirlwind(const entity_t *shot) BANKED;
 
 #endif

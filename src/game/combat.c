@@ -10,6 +10,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "core/types.h"
 #include "game/antidote.h"
 #include "game/combat.h"
+#include "game/claw_knock.h"
 #include "game/hexa_boss.h"
 #include "game/enemy_ai.h"
 #include "game/dungeon_director.h"
@@ -117,7 +118,9 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
                  FIX8_TO_INT(entities[j].x) + 4,
                  FIX8_TO_INT(entities[j].y) + 4, 10);
     }
-    if (g_hitstop < 2) g_hitstop = 2;
+    // #544: a whirlwind kill keeps the turn going (claw_knock.c).
+    if (g_hitstop < 2 && !(i < MAX_ENTITIES && claw_is_whirlwind(&entities[i])))
+        g_hitstop = 2;
     {
         if (eid < N_ENEMIES) {
             // Endless descent pays double

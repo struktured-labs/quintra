@@ -30,3 +30,11 @@ u8 claw_knock_dir(const entity_t *shot, const entity_t *ej) BANKED {
                                    + ((ej->hitbox & 0x0F) >> 1)
                                    - (player.y + 8))) << 2));
 }
+
+// #544: a MAX Whirlwind blade (wolfkin_max.c). Its cuts and kills never
+// freeze the world: the whirlwind is one continuous turn.
+u8 claw_is_whirlwind(const entity_t *shot) BANKED {
+    return (u8)(shot->ai_data[6] == PROJ_AUX_WOLFKIN_FANG
+        && (shot->ai_data[7] & (SWORD_MAX_BLADE | 0x80))
+            == (SWORD_MAX_BLADE | 0x80));
+}
