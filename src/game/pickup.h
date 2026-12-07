@@ -115,6 +115,9 @@ u8   pickup_item_sprite(u8 item_index) BANKED;
 // Guaranteed colossus reward: roll from the active champion's small, useful
 // relic pool instead of allowing a first boss to pay only a luck-sidegrade.
 u8   pickup_boss_relic_for_class(void) BANKED;
+// A Colossus's persistent spoils around (x, y): two half hearts, two coins,
+// the class relic and a heart container (#207), in that spawn order.
+void pickup_boss_spoils(fix8_t x, fix8_t y) BANKED;
 // Seed-pure counterpart used by the optional Farfold Cache. `roll` selects
 // one of the active champion's same three useful build branches.
 u8   pickup_farfold_relic_for_class(u8 roll) BANKED;
