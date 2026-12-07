@@ -552,7 +552,7 @@ static void boss_tick(entity_t *e) {
         // World Collapse's one survivable corner flickers throughout the
         // charge from the actual large-boss driver. ai_data[4] is the charge
         // flag and ai_data[5] remains the announced/resolved corner slot.
-        if ((e->ai_data[3] & 1) && e->ai_data[2] == 8 && e->ai_data[4]
+        if ((e->ai_data[3] & 1) && e->ai_data[2] == 8 && e->ai_data[4] == 1
             && (e->ai_data[1] & 7) == 0) {
             static const u8 safe_x[4] = { 20, 188, 20, 188 };
             static const u8 safe_y[4] = { 20, 20, 100, 100 };

@@ -99,8 +99,14 @@ def main():
                 maximum = pb.memory[boss+23] or pb.memory[boss+14]
                 record = dict(stage=stage, maximum=maximum, trace=[])
                 records.append(record)
-                for phase in range(3):
-                    pb.memory[boss+14] = max(1, maximum >> phase)
+                # Blood Hydra and Void Lord (stage indexes 7, 8) are four-act
+                # fights with an extra act at 3/4 health (#318).
+                if stage in (7, 8):
+                    levels = [maximum, maximum - (maximum >> 2), maximum >> 1, maximum >> 2]
+                else:
+                    levels = [maximum >> phase for phase in range(3)]
+                for phase, level in enumerate(levels):
+                    pb.memory[boss+14] = max(1, level)
                     observed = set()
                     frozen = 0
                     for frame in range(360):
