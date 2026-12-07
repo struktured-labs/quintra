@@ -223,6 +223,11 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             // item — the run's guaranteed power curve.
             pickup_mark_persistent(pickup_spawn_item(pickup_boss_relic_for_class(),
                 boss_x + FIX8(4), boss_y + FIX8(4)));
+            // ...and a heart container (#207): champions start
+            // at 3-5 hearts and climb toward the cap by stage.
+            // At the cap it mends two HP instead.
+            pickup_mark_persistent(pickup_spawn_item(ITEM_INDEX_IRON_HEART,
+                boss_x + FIX8(4), boss_y - FIX8(16)));
             // Death explosion: staggered ring of impact FX.
             // These are allowed to drop if a later effect
             // burst fills the table; the rewards are not.

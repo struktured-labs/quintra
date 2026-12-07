@@ -75,6 +75,9 @@
 
 // Stable content ids used by runtime hooks outside generated content tables.
 #define ITEM_ID_IRON_HEART    20u
+// items[] index of Iron Heart (id 20), for pickup_spawn_item(); pinned by
+// scripts/test_starting_hearts.py.
+#define ITEM_INDEX_IRON_HEART 10u
 #define ITEM_ID_SPEED_RING    21u
 #define ITEM_ID_POWER_STONE   22u
 #define ITEM_ID_MANA_GEM      25u

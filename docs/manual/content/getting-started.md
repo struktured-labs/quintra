@@ -6,7 +6,7 @@ The title shows QUINTRA, the line THE ROGUELIKE, and the five spirits. Under the
 
 Caption: Title, captured headless from the current cartridge. Nearest-neighbor. The lore line changes while you wait.
 
-![Class select on Wolfkin, Normal, seven hearts and four magic, with the blade-fighter lines](images/screen-classes.png)
+![Class select on Wolfkin, Normal, four hearts and four magic, with the blade-fighter lines](images/screen-classes.png)
 
 Caption: Class select, same capture. MODE NORMAL is the mode you are in. SELECT moves to Easy.
 

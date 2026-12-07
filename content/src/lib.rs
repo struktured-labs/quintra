@@ -80,17 +80,19 @@ mod tests {
 
     #[test]
     fn sauran_scaled_hide_includes_promised_hp_bonus() {
-        // player.c defines the passive contract as pre-baked into an
-        // eight-heart base; keep authored content from silently drifting.
-        assert_eq!(classes::SAURAN.base_stats.hp_max, 16);
+        // player.c defines the passive contract as pre-baked into his base:
+        // one heart above the other vessels (#207); keep it from drifting.
+        assert_eq!(classes::SAURAN.base_stats.hp_max, 10);
     }
 
     #[test]
     fn champion_endurance_survival_floors_do_not_drift() {
-        assert_eq!(classes::WOLFKIN.base_stats.hp_max, 14); // seven hearts, true melee
-        assert_eq!(classes::CORVIN.base_stats.hp_max, 14);  // seven hearts
-        assert_eq!(classes::PICSEAN.base_stats.hp_max, 14); // seven hearts, defensive caster
-        assert_eq!(classes::VESPINE.base_stats.hp_max, 13); // six and a half hearts
+        // #207: about half the old starts, all even (no trailing half
+        // container, #261); each Colossus heart grows them toward HP_CAP 16.
+        assert_eq!(classes::WOLFKIN.base_stats.hp_max, 8); // four hearts, true melee
+        assert_eq!(classes::CORVIN.base_stats.hp_max, 8);  // four hearts
+        assert_eq!(classes::PICSEAN.base_stats.hp_max, 8); // four hearts, defensive caster
+        assert_eq!(classes::VESPINE.base_stats.hp_max, 6); // three hearts, glass striker
     }
 
     #[test]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ROM contract: eight-heart Sauran restores one half-heart per 1,800 room frames."""
+"""ROM contract: five-heart (#207) Sauran restores one half-heart per 1,800 room frames."""
 import re
 from pathlib import Path
 
@@ -108,14 +108,14 @@ def main():
     for _ in range(240):
         pb.tick()
     enter_sauran(pb)
-    assert pb.memory[PLAYER + 1] == 16, "Sauran's eight-heart Scaled Hide base drifted"
+    assert pb.memory[PLAYER + 1] == 10, "Sauran's five-heart Scaled Hide base drifted"
 
     # Probe the real threshold edge directly. Host VBlanks are not gameplay
     # frames once a dense room overruns one LCD interval, so a wall-clock
     # 1,800-tick loop is not a valid cadence measurement.
-    pb.memory[PLAYER + 2] = 10
-    complete_regen_cycle(pb, 10, "first Scaled Hide cycle")
-    complete_regen_cycle(pb, 11, "second Scaled Hide cycle")
+    pb.memory[PLAYER + 2] = 6
+    complete_regen_cycle(pb, 6, "first Scaled Hide cycle")
+    complete_regen_cycle(pb, 7, "second Scaled Hide cycle")
 
     pb.memory[PLAYER + 2] = pb.memory[PLAYER + 1]
     set_regen(pb, 1799)
@@ -126,7 +126,7 @@ def main():
     # Advance a half-cycle, then die and start a genuine new Sauran run. The
     # new run must not inherit the old static counter and heal 900 frames
     # early. This uses the public hostile/projectile → GAMEOVER → title path.
-    pb.memory[PLAYER + 2] = 10
+    pb.memory[PLAYER + 2] = 6
     set_regen(pb, 900)
     for i in range(32 * 28):
         pb.memory[ENTITIES + i] = 0
@@ -179,8 +179,8 @@ def main():
         pb.tick()
     enter_sauran(pb)
     assert regen(pb) == 0, "new Sauran run inherited prior regen progress"
-    pb.memory[PLAYER + 2] = 10
-    complete_regen_cycle(pb, 10, "fresh-run Scaled Hide cycle")
+    pb.memory[PLAYER + 2] = 6
+    complete_regen_cycle(pb, 6, "fresh-run Scaled Hide cycle")
     pb.stop(save=False)
     print("[sauran-regen] PASS 1,800-frame cap + no cross-run timer leakage")
 
