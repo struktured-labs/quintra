@@ -311,6 +311,16 @@ def test_poison_pauses_on_closed_rex():
     enemy_active = addr("_status_enemy_active")
 
     def drive_status(frames, timer):
+        # Let Rex's vent flag follow the poked timer before poison is armed.
+        # The status clock lags the frame count in this room, so its phase
+        # drifts with unrelated per-frame work; without this a commit can
+        # land on the first frame while the previous open/closed state still
+        # holds (seen after the #314 boss bar shifted the phase).
+        for _ in range(4):
+            pb.memory[CINDER_TIMER] = timer
+            pb.memory[CINDER_PATTERN] = 1
+            pb.memory[PL + 15] = 255
+            pb.tick()
         pb.memory[pkind] = 0
         pb.memory[pticks] = 0
         pb.memory[PL + 2] = 255

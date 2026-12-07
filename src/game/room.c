@@ -20,6 +20,7 @@
 #include "game/dungeon_law.h"
 #include "game/dungeon_tools.h"
 #include "game/entity.h"
+#include "game/boss_bar.h"
 #include "game/enemy_ai.h"
 extern u8 pending_foyer_warp;
 extern u8 vault_hand_holding;
@@ -1244,15 +1245,6 @@ static u8 room_aim_from_step(i8 dx, i8 dy) {
 }
 
 
-/* SDCC lifts locals from nested blocks to the function frame.
-   A 16-byte enemy_def_t here would bloat every room_tick. */
-static u8 room_enemy_table_hp(u8 eid) {
-    enemy_def_t edef;
-    if (eid >= N_ENEMIES) return 0;
-    enemy_load_def(eid, &edef);
-    return edef.stats.hp;
-}
-
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
     DISPLAY_OFF;
@@ -2017,7 +2009,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // ---- Boss HP bar + room-clear detection in one entity sweep.
     // HUD helper caches segments so polling only writes VRAM on change.
     {
-        u8 i, found = 0, alive = 0, corvin_i = 0xFF;
+        u8 i, found = 0, alive = 0, corvin_i = 0xFF, boss_i = 0xFF;
         for (i = 0; i < MAX_ENTITIES; ++i) {
             if (!(entities[i].flags & EF_ACTIVE)) continue;
             if (entities[i].type != ENT_ENEMY)    continue;
@@ -2033,9 +2025,11 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 u8 max = entities[i].ai_data[6];
                 if (max == 0) max = entities[i].hp;
                 hud_redraw_boss(entities[i].hp, max);
+                boss_i = i;
                 found = 1;
             }
         }
+        boss_bar_track(boss_i);
         // The director resolves at the hostile-count boundary: WAVE can add
         // its second formation before the ordinary zero-enemy clear path,
         // while HOLD and ELITE can release the exits with optional enemies
@@ -2078,28 +2072,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             sfx_play_reward(SFX_REWARD_UNLOCK);
             if (hunt_complete) play_stage_music();
         }
-        // Corvin's raven sight (perk 3): with no boss around, the bar
-        // reads a regular enemy's real spawn HP. The old content-table value
-        // ignored procgen's regular-room stage bonus, making a fully healthy
-        // late enemy look already chipped and delaying each bar segment's
-        // visible loss by several true hits.
-        if (!found && player.class_id == 2 && corvin_i != 0xFF) {
-            u8 eid = entities[corvin_i].ai_data[0];
-            u8 max = room_enemy_table_hp(eid);
-            if (max) {
-                if (!run_state.world_mode
-                    && run_state_dungeon_local() < 3) {
-                    u8 st = run_state.bosses_beaten;
-                    if (st > 24) st = 24;
-                    max = (u8)(max + 1 + (u8)(st >> 1));
-                }
-                // Elites carry doubled HP — double the reference too
-                if (entities[corvin_i].flags & (EF_ELITE | EF_ALPHA))
-                    max = (u8)(max << 1);
-                hud_redraw_boss(entities[corvin_i].hp, max);
-                found = 1;
-            }
-        }
+        // Corvin's raven sight (perk 3): see boss_bar_raven (bank 32).
+        if (!found && player.class_id == 2 && corvin_i != 0xFF)
+            found = boss_bar_raven(corvin_i);
         if (!found) {
             u8 ware, price;
             hud_redraw_boss(0, 0);
