@@ -209,6 +209,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_enemy_patterns.py
 	$(PYBOY_RUN) scripts/test_magic.py
 	$(PYBOY_RUN) scripts/test_status_effects.py
+	$(PYBOY_RUN) scripts/test_stop_shatter.py
 	$(PYBOY_RUN) scripts/test_disarm.py
 	$(PYBOY_RUN) scripts/test_bubble_clear.py
 	$(PYBOY_RUN) scripts/test_note_crawlers.py

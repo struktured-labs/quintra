@@ -25,7 +25,7 @@ u8 status_resist_adjust(u8 kind, u8 ticks) BANKED {
     identity = (player.class_id < 5)
         && (kind == status_class_resist_kind[player.class_id]);
     if (identity) {
-        if (rng_range(100) < 50) return 0xFF;
+        if (rng_percent() < 50) return 0xFF;
         ticks = (u8)(ticks - (ticks >> 2));
     }
     if (RUN_IS_EASY() && kind != QSTATUS_REGEN && kind != QSTATUS_HASTE)

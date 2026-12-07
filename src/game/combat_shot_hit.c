@@ -149,7 +149,7 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         dmg = (u8)(dmg + ((dmg + 1) >> 1));
         if (player.class_id == 4) dmg++;
     }
-    if (rng_range(100)
+    if (rng_percent()
         < (u8)(status_player_effective_stat(QSTATUS_STAT_LCK) * 5))
         dmg = (u8)(dmg << 1);
     if (player.class_id == 2 && will_corvin_mark_ticks
