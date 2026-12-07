@@ -11,9 +11,10 @@
 #define BOSS_BAR_OAM_Y  18   // screen rows 2..9
 #define BOSS_BAR_OAM_X  132  // screen columns 124..155
 
+// 0 when hidden, else the fill in pixels (1..32). Doubles as the shown flag
+// so the bar costs three WRAM bytes; the stack floor is that tight.
 extern u8 boss_bar_on;
 extern u8 boss_bar_hp;
-extern u8 boss_bar_tiles[4];
 // First OAM cell the bar drew into this frame, 0xFF when it did not draw.
 extern u8 boss_bar_oam;
 

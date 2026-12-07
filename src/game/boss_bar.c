@@ -15,7 +15,6 @@
 
 u8 boss_bar_on;
 u8 boss_bar_hp;
-u8 boss_bar_tiles[4];
 u8 boss_bar_oam = 0xFF;
 
 // Nine fill tiles, uploaded each time the bar appears (bank-1 OBJ 245..253
@@ -44,7 +43,7 @@ static void load_tiles(void) {
 
 void boss_bar_track(u8 idx) BANKED {
     entity_t *e;
-    u8 cur, max, fill, k;
+    u8 cur, max, fill;
     if (idx == 0xFF || !entities[idx].hp) {
         boss_bar_on = 0;
         return;
@@ -57,18 +56,14 @@ void boss_bar_track(u8 idx) BANKED {
     if (max < cur) max = cur;
     if (!boss_bar_on) load_tiles();
     boss_bar_hp = cur;
+    // Ceil keeps a live boss at one pixel or more, so 0 still means hidden.
     fill = (u8)(((u16)cur * 32u + max - 1u) / max);
-    for (k = 0; k < 4; ++k) {
-        u8 f = fill > 8 ? 8 : fill;
-        boss_bar_tiles[k] = (u8)(BOSS_BAR_TILE + f);
-        fill = (u8)(fill - f);
-    }
-    boss_bar_on = 1;
+    boss_bar_on = fill;
 }
 
 u8 boss_bar_draw(u8 oam) BANKED {
     OAM_item_t *it;
-    u8 k;
+    u8 k, fill = boss_bar_on;
     if ((u8)(oam + 4) > entity_oam_cap) {
         boss_bar_oam = 0xFF;
         return oam;
@@ -76,9 +71,11 @@ u8 boss_bar_draw(u8 oam) BANKED {
     boss_bar_oam = oam;
     it = &shadow_OAM[oam];
     for (k = 0; k < 4; ++k, ++it) {
+        u8 f = fill > 8 ? 8 : fill;
         it->y = BOSS_BAR_OAM_Y;
         it->x = (u8)(BOSS_BAR_OAM_X + (k << 3));
-        it->tile = boss_bar_tiles[k];
+        it->tile = (u8)(BOSS_BAR_TILE + f);
+        fill = (u8)(fill - f);
         it->prop = BOSS_BAR_PROP;
     }
     return (u8)(oam + 4);
