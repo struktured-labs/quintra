@@ -71,6 +71,7 @@ enum {
     // Pushing into a closed Law gate (#271). Appended: ids above are stable.
     NW_LAW,
     NW_POUCH,   // Antidote pouch already holds its three vials (#300)
+    NW_MAXA,    // a Will tier is stored: the next A is the MAX art (#208)
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).
@@ -85,6 +86,8 @@ void hud_notice_pair(u8 kind, u8 amount) BANKED;
 // Bank 17 (pickup_notice.c): fill six word cells, return its palette code.
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED;
 void hud_show_word(u8 word) BANKED;       // 0xFF / out of range: no-op
+// Low-priority word (NW_MAXA): idle lane only, replaced by any real notice.
+void hud_show_hint(u8 word) BANKED;
 void hud_show_heal(u8 n) BANKED;          // HEAL+n (refill, not max HP)
 void hud_show_mana(u8 n) BANKED;          // MANA+n (refill, not max MP)
 void hud_show_coins(u8 n) BANKED;         // coin +nn

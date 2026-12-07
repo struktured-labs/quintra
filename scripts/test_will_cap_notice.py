@@ -6,6 +6,9 @@ with room to hold one. The Titan Glove, Tide Raft and Rift Hook each let
 the hero hold one more. That used to happen silently; the window now says
 WILL+1. The Rift Glass does not raise the cap and says nothing.
 
+Storing the first tier is the moment A becomes the MAX art; the window
+says A MAX then (and not for later tiers).
+
 The manual must describe the same thing: it used to say "You begin at
 tier 1" beside a digit that reads 0.
 """
@@ -18,6 +21,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PICKUP_WAYGEAR = 22
 WAYGEAR_OWNED = 44
 WILL_UP = (80, 77, 81, 81, 95, 10)        # W I L L + 1
+A_MAX = (84, 8, 87, 84, 66, 8)             # A _ M A X _
+WILL_CHARGE = 42
+WILL_MAX = 90
 WIN = 0x9C00
 SCREEN = addr("_loop_current_screen")
 SCREEN_ROOM = 5
@@ -66,6 +72,7 @@ def main():
     assert "You begin at tier 1" not in manual, (
         "the manual still says the Will digit begins at tier 1")
     assert "the digit reads 0" in manual and "WILL+1" in manual
+    assert "A MAX" in manual, "the manual does not explain the A MAX notice"
 
     pb = boot(0)
     clear_arena(pb)
@@ -85,9 +92,30 @@ def main():
     before = cap(pb)
     assert not grant(pb, 3), "Rift Glass said WILL+1 but does not raise the cap"
     assert cap(pb) == before == 4
+    settle(pb)
+
+    def bank(level):
+        # One frame short of the next tier, A released: it banks on its own.
+        pb.memory[PLAYER + LEVEL_OFFSET] = level
+        pb.memory[PLAYER + WILL_CHARGE] = WILL_MAX + 30 * level - 1
+        for _ in range(90):
+            pb.memory[PLAYER + 15] = 200
+            pb.tick()
+            if notice(pb) == A_MAX:
+                return True
+            if pb.memory[PLAYER + LEVEL_OFFSET] == level + 1 and _ > 60:
+                break
+        assert pb.memory[PLAYER + LEVEL_OFFSET] == level + 1, (
+            f"Will did not bank tier {level + 1}")
+        return False
+
+    assert bank(0), "storing the first Will tier did not say A MAX"
+    settle(pb)
+    assert not bank(1), "a second stored tier repeated A MAX"
     pb.stop(save=False)
     print("[will-cap-notice] PASS digit starts at 0 with cap 1; Glove, Raft "
-          "and Hook each say WILL+1 (cap 4); Glass stays quiet; manual agrees")
+          "and Hook each say WILL+1 (cap 4); Glass stays quiet; the first stored "
+          "tier says A MAX; manual agrees")
 
 
 if __name__ == "__main__":
