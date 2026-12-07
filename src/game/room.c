@@ -12,6 +12,7 @@
 #include "audio/boss_voice.h"
 #include "core/types.h"
 #include "core/rng.h"
+#include "game/continue_curtain.h"
 #include "game/combat.h"
 #include "game/companion.h"
 #include "game/curse.h"
@@ -1031,6 +1032,7 @@ u8 room_input_dir8(u8 keys, u8 facing) BANKED;
 extern u8 player_penta_aim;
 
 void room_enter(void) {
+    u8 curtain;
     g_vbl_ticks = 0;   // run clock: don't count time spent off-room
     DISPLAY_OFF;
     VBK_REG = 0;
@@ -1165,6 +1167,8 @@ void room_enter(void) {
     }
 
     hexa_boss_clear();
+    // CONTINUE: generate behind a black screen, not a white LCD-off (#511).
+    curtain = room_continue_curtain_up();
     // Procgen builds the tilemap + spawns enemies + positions player
     procgen_generate_current_room();
     arrival_sprite_grace = 60;
@@ -1184,6 +1188,7 @@ void room_enter(void) {
     procgen_repair_enemy_spawns();
     if (room_encounter_kind == ENCOUNTER_HUNT) play_boss_music();
     boss_threshold_warned = 0;
+    room_continue_curtain_down(curtain);
     room_load_environment_palettes();
     puzzle_load_note_palettes();
     room_draw_tilemap();
