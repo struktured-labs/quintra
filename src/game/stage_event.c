@@ -119,7 +119,8 @@ void stage_event_prepare_room(void) BANKED {
         || run_state_is_shop() || run_state_is_sanctuary()
         || room_encounter_kind == ENCOUNTER_HUNT
         || room_puzzle_kind != PUZZLE_NONE
-        || room_hidden_secret_kind != HIDDEN_SECRET_NONE) return;
+        || room_hidden_secret_kind != HIDDEN_SECRET_NONE
+        || room_hidden_secret_restored) return;
     local = run_state_dungeon_local();
     // Let the opening four-cell phrase establish the biome's ordinary combat
     // grammar before introducing its signature verb. Thereafter, one event

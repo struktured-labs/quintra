@@ -1183,6 +1183,8 @@ void procgen_generate_room_body(void) BANKED {
     // early-return when this is NOT also a boss room — otherwise the sealed,
     // door-less boss layout would have no boss to spawn = unrecoverable.
     if (run_state.secret_pending) {
+        u8 spent = secret_vault_spent;
+        secret_vault_spent = 0;
         run_state.secret_pending = 2;
         if (!is_boss_room) {
             u8 i;
@@ -1216,6 +1218,10 @@ void procgen_generate_room_body(void) BANKED {
             if (secret_merchant_build_stall()) return;
             // The vault: a shootable crystal ring guards the hoard —
             // crack it open or slip around the corner gaps.
+            // #437: a revisit through a restored mouth finds the vault
+            // already emptied. The Road Echo (staged by companion_spawn)
+            // still greets the hero if this is its first discovery.
+            if (spent) return;
             for (i = 7; i <= 12; ++i) {
                 room_tilemap[5][i]  = BGT_CRYSTAL;
                 room_tilemap[11][i] = BGT_CRYSTAL;
