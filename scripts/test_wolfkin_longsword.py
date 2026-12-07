@@ -522,7 +522,11 @@ def test_spin_knocks_every_side_outward():
     """#447: blade segments never travel (vx = vy = 0), so a hit used to
     apply 0 px of knockback. Each spin hit now pushes the body straight
     away from the hero: 3 px along the side it stands on, diagonals both
-    axes. Bodies are re-pinned each frame; the push is read before that."""
+    axes. Enemy AI is held (room_continue_hold, the #472 Continue hold) so
+    a body's own step cannot net against the push; knockback is applied by
+    combat, not enemy_update. Bodies are re-pinned each frame; the push is
+    read before that."""
+    hold = addr("_room_continue_hold")
     pb = boot(0)
     try:
         clear_arena(pb)
@@ -543,6 +547,7 @@ def test_spin_knocks_every_side_outward():
         for f in range(300):
             if f == 2:
                 pb.button_release("a")
+            pb.memory[hold] = 200
             for e, x, y in spots:
                 put16(pb, e + 3, x)
                 put16(pb, e + 7, y)

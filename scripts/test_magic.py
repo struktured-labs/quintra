@@ -698,9 +698,11 @@ def check_wolfkin_claw(pb):
     hero_x = get16(pb, PLAYER + PL_X)
     reach, life, pushed = 0, 0, 0
     last_x = get16(pb, near + 3)
+    hold = addr("_room_continue_hold")
     pb.button_press("right")
     pb.button_press("a")
     for f in range(30):
+        pb.memory[hold] = 200     # enemy AI holds still (#472); combat still knocks
         if f == 5:
             pb.button_release("a")
             pb.button_release("right")
@@ -722,10 +724,8 @@ def check_wolfkin_claw(pb):
     assert 0 < life <= 21, f"claw lived {life} frames"
     # #447: parented blade segments have vx = vy = 0, so a hit used to
     # knock 0 px. It now pushes the body 3 px away from the hero (east,
-    # along the stab). The Skeleton's own walk is west, toward the hero, at
-    # most 1 px a frame, so an eastward jump of 2+ px in one frame is the
-    # knockback (net of that frame's step).
-    assert pushed >= 2, f"claw knocked the light Skeleton back {pushed} px"
+    # along the stab). Enemy AI is held, so the jump is the push alone.
+    assert pushed >= 3, f"claw knocked the light Skeleton back {pushed} px"
     print(f"[magic] Wolfkin claw: {loss} dmg, reach {reach} px, {life} f, "
           f"knockback {pushed} px")
 
