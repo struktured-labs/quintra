@@ -106,16 +106,77 @@ def allowed_palettes(base):
     return out
 
 
+# SM83 instruction lengths (#461). Everything not listed is one byte; CB
+# prefixes are two.
+_LEN2 = set(range(0x06, 0x40, 8)) | {
+    0x10, 0x18, 0x20, 0x28, 0x30, 0x38, 0xC6, 0xCE, 0xD6, 0xDE, 0xE6,
+    0xEE, 0xF6, 0xFE, 0xE0, 0xF0, 0xE8, 0xF8, 0xCB}
+_LEN3 = {0x01, 0x11, 0x21, 0x31, 0x08, 0xC2, 0xC3, 0xCA, 0xD2, 0xDA,
+         0xC4, 0xCC, 0xCD, 0xD4, 0xDC, 0xEA, 0xFA}
+
+
+_INVALID = {0xD3, 0xDB, 0xDD, 0xE3, 0xE4, 0xEB, 0xEC, 0xED, 0xF4, 0xFC, 0xFD}
+
+
+def _insn_len(op):
+    return 3 if op in _LEN3 else 2 if op in _LEN2 else 1
+
+
+def _symbol_offsets():
+    """ROM offsets of every code/data symbol in the linker's .noi."""
+    offsets = []
+    for name, value in re.findall(r"DEF (\S+) 0x([0-9A-Fa-f]+)", NOI):
+        if name.startswith(("l_", "s_", "___bank_", ".")):
+            continue
+        full = int(value, 16)
+        bank, addr = full >> 16, full & 0xFFFF
+        if bank == 0 and addr < 0x4000:
+            offsets.append(addr)
+        elif 0x4000 <= addr < 0x8000:
+            offsets.append(bank * 0x4000 + addr - 0x4000)
+    return sorted(set(offsets))
+
+
+def _at_instruction_start(rom, index, starts):
+    """Decode forward from the nearest symbol in the same bank.
+
+    A raw byte match can be the operand of another instruction (#461:
+    `jp c,0x69F0` holds `F0 69`). Count it only when the instruction stream
+    from the enclosing symbol lands on it. With no symbol to anchor on, keep
+    the conservative answer and count it.
+    """
+    lo, hi = 0, len(starts)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if starts[mid] <= index:
+            lo = mid + 1
+        else:
+            hi = mid
+    if lo == 0 or starts[lo - 1] // 0x4000 != index // 0x4000:
+        return True
+    pc = starts[lo - 1]
+    while pc < index:
+        if rom[pc] in _INVALID:
+            # Decoding data (a const table, or code after one whose static
+            # function has no .noi symbol): the stream may be out of step,
+            # so keep the conservative answer rather than miss a real read.
+            return True
+        pc += _insn_len(rom[pc])
+    return pc == index
+
+
 def cram_read_sites(rom):
     """(bank, addr-after-instruction) of every palette-data read opcode."""
     pats = (b"\xf0\x69", b"\xf0\x6b", b"\xfa\x69\xff", b"\xfa\x6b\xff")
+    starts = _symbol_offsets()
     sites = []
     for pat in pats:
         i = rom.find(pat)
         while i >= 0:
             bank, off = divmod(i, 0x4000)
             addr = off + (0x4000 if bank else 0) + len(pat)
-            if addr < 0x8000 and (addr >= 0x4000 or bank == 0):
+            if (addr < 0x8000 and (addr >= 0x4000 or bank == 0)
+                    and _at_instruction_start(rom, i, starts)):
                 sites.append((bank, addr, pat.hex()))
             i = rom.find(pat, i + 1)
     return sorted(sites)
