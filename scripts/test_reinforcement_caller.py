@@ -63,13 +63,36 @@ def generated_sprite(name):
     return bytes(int(v, 16) for v in match.group(1).split(","))
 
 
+def cantor_anim_frame_b():
+    """The Cantor's second idle frame from enemy_anim_gen.c. A Cantor rolled
+    into the room re-uploads it into tile 70 on every 16-frame beat, so a
+    probe landing on that beat sees frame B rather than the base sprite."""
+    source = (Path(__file__).resolve().parent.parent
+              / "src/render/enemy_anim_gen.c").read_text()
+
+    def table(name):
+        body = re.search(rf"{name}\[\d+\] = \{{([^}}]*)\}}", source)
+        assert body, f"missing {name}"
+        return [int(v, 16) for v in body.group(1).split(",")]
+
+    atlas = table("enemy_anim_atlas")
+    unit = table("enemy_anim_unit")[ENEMY_RIFT_CANTOR]
+    tiles = table("enemy_anim_tiles")[ENEMY_RIFT_CANTOR]
+    assert unit != 0xFF and tiles == 1
+    start = (unit + tiles) * 16
+    return bytes(atlas[start:start + 16])
+
+
 def assert_cantor_art_loaded(pb):
     expected = generated_sprite("sprite_enemy_rift_cantor")
-    assert expected != generated_sprite("sprite_fx_merchant")
+    merchant = generated_sprite("sprite_fx_merchant")
+    assert expected != merchant
+    frames = {expected, cantor_anim_frame_b()}
+    assert merchant not in frames
     pb.memory[0xFF4F] = 0
     start = 0x8000 + 70 * 16
     actual = bytes(pb.memory[start + i] for i in range(16))
-    assert actual == expected, (
+    assert actual in frames, (
         f"combat room retained merchant art in Cantor slot: {actual.hex()}"
     )
 

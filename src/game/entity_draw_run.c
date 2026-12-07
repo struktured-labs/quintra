@@ -123,6 +123,8 @@ void entity_draw_run(void) BANKED __naked {
         ret z
         cp  a, #34                  ; Stage Reaper
         ret z
+        cp  a, #45                  ; lane-13 odd bodies (16x16, bank 1)
+        ret nc
         sub a, #37                  ; Vault Hand / Bane Brute
         cp  a, #2
         ret c

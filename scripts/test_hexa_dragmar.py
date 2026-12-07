@@ -258,6 +258,10 @@ def test_limbs_spotlight_and_shunt():
         clean_edge = False
         prev_spot = pb.memory[SPOT]
         prev_timers = limb_timers(pb)
+        # The boss tick can straddle a PyBoy frame: the countdowns step on
+        # one frame and the spotlight lands on the next. Compare an edge
+        # with no countdown change against the snapshot before that step.
+        base, base_timers = prev, prev_timers
         for _ in range(600):
             hold_safe(pb)
             pb.tick()
@@ -269,19 +273,23 @@ def test_limbs_spotlight_and_shunt():
             for i in range(5):
                 if states[i] != prev[i] and states[i] in visits[i]:
                     visits[i][states[i]] += 1
+            if timers != prev_timers:
+                base, base_timers = prev, prev_timers
             if prev_spot == 0xFF and spot != 0xFF:
                 spot_edges += 1
                 ok = True
+                ref, ref_timers = ((base, base_timers) if timers == prev_timers
+                                   else (prev, prev_timers))
                 for i in range(5):
                     if i == spot:
                         continue
-                    if states[i] != prev[i] or prev_timers[i] == 0:
+                    if states[i] != ref[i] or ref_timers[i] == 0:
                         continue
-                    fell = timers[i] == ((prev_timers[i] - 1) & 0xFF)
+                    fell = timers[i] == ((ref_timers[i] - 1) & 0xFF)
                     # The fairness shunt may lengthen a telegraph on the
                     # same frame. A broken limb counts down every other tick.
-                    shunted = (states[i] == TELEGRAPH and timers[i] > prev_timers[i]
-                               and (timers[i] - prev_timers[i]) % 10 == 0)
+                    shunted = (states[i] == TELEGRAPH and timers[i] > ref_timers[i]
+                               and (timers[i] - ref_timers[i]) % 10 == 0)
                     broken = states[i] == 4
                     if not (fell or shunted or broken):
                         ok = False

@@ -475,10 +475,15 @@ def main():
         # end mid-loop on an overrunning update, and the game then stores
         # its own decrement over a single write (seen: 22 after writing 0).
         echo_pb.button_press("a")
-        for _ in range(6):
+        # The press can land on either side of a gameplay-frame boundary;
+        # hold until this attack's shots exist (or a generous ceiling).
+        for _ in range(16):
             if not player_projectiles(echo_pb):
                 echo_pb.memory[PL + 22] = 0
             echo_pb.tick()
+            if player_projectiles(echo_pb):
+                echo_pb.tick()
+                break
         echo_pb.button_release("a")
         count = len(player_projectiles(echo_pb))
         assert count == (3 if attack == 3 else 1), (

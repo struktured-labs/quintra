@@ -75,6 +75,14 @@ Names are the ones in the content tables, abbreviations included. Health is the 
 - **Nox Basilisk.** Health 26. The hooded void tier: a 32-pixel beam, with a slightly longer tell. Sanctum.
 - **Fuse Hurler.** Health 12. Lobs a fused bomb that marks the edge of its blast with flashing sparks before it bursts in a big fireball, or winds up and explodes around itself if you close in. The blast deals one heart and will not finish you. Ember, Mire, Shadow. At most two in a room. Distinct from the Bomber (a walker that bursts on death) and the Mire Spore (a proximity mine).
 
+## Odd bodies (2026-12-07)
+
+Full-size bodies with strange movement and big 16-pixel shots. Each flashes before it attacks. At most two of a kind in a room.
+
+- **Cinder Hopper.** Health 18. Crouches while a shadow marks where it will land, then leaps onto that spot and throws a ring of embers. Get off the shadow. Ember, Bloodmoon.
+- **Rim Glaive.** Health 16. Crawls along the walls. When you line up with it across the room it rears up and throws a big spinning blade down the lane. The blade flies back to the thrower, so don't step into its return path. Frost.
+- **Hollow Censer.** Health 20. Drifts in a figure-eight. It stops and rings, then releases a slow orb that follows you. Three shots pop the orb. Shadow, Sanctum.
+
 ## On the roster, off the ordinary mix
 
 - **S.Sentinel.** Health 50 in the table. Walks. The same enemy id, when flagged as a giant, is how a colossus is marked. Killing the giant advances the stage. Killing a mini-boss does not.

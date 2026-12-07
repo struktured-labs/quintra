@@ -160,6 +160,14 @@ def warp_to_cinder(pb):
             boss = ep
             break
     assert boss is not None and pb.memory[CINDER_ACTIVE] == 1
+    # The boss latches its max HP (ai_data[6]) on its first tick, and the
+    # Kilnback split reads that max. Callers poke HP next, so wait for the
+    # latch instead of trusting a fixed frame count after room entry.
+    for _ in range(60):
+        if pb.memory[boss + 23]:
+            break
+        pb.tick()
+    assert pb.memory[boss + 23], "Ember boss never latched its max HP"
     pb.memory[PL + 1] = pb.memory[PL + 2] = 255
     pb.memory[PL + 15] = 255
     return boss

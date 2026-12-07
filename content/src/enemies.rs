@@ -1,6 +1,8 @@
 //! Enemy roster and stage-pool combat parameters.
 
-use quintra_content::{AiScriptId, Enemy, EnemyStats, ProjectileKind, Registry, ShotPattern};
+use quintra_content::{
+    AiScriptId, Enemy, EnemyStats, OddAttack, OddMove, ProjectileKind, Registry, ShotPattern,
+};
 
 use crate::ids::*;
 
@@ -594,6 +596,45 @@ pub const BUBBLE: Enemy = Enemy {
     drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
 };
 
+// ---- Lane-13 odd bodies: 16x16, composable Behavior AI ----
+
+pub const CINDER_HOPPER: Enemy = Enemy {
+    id: ENEMY_CINDER_HOPPER, symbol: "CINDER_HOPPER", name: "Cinder Hop",
+    sprite_set: SPRITE_ODD_SLOT_A, palette: OBJ_PAL_RED,
+    // Crouches, leaps in an arc toward the hero (a shadow marks the landing
+    // tile), lands with a ring of eight slow embers. The body stays solid mid-air.
+    stats: EnemyStats { hp: 18, damage: 2, speed: 48, score: 52, weakness: 0x02, poise: 2 },
+    ai_script: AiScriptId::Behavior {
+        movement: OddMove::Leap, attack: OddAttack::Shockwave, period: 96,
+    },
+    drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
+};
+
+pub const RIM_GLAIVE: Enemy = Enemy {
+    id: ENEMY_RIM_GLAIVE, symbol: "RIM_GLAIVE", name: "Rim Glaive",
+    sprite_set: SPRITE_ODD_SLOT_A, palette: OBJ_PAL_CRAWLER,
+    // Clings to the room rim and crawls along it. When the hero shares its
+    // row or column it rears up, then throws a 16x16 glaive that flies out
+    // and comes back.
+    stats: EnemyStats { hp: 16, damage: 2, speed: 56, score: 56, weakness: 0x01, poise: 2 },
+    ai_script: AiScriptId::Behavior {
+        movement: OddMove::WallHug, attack: OddAttack::Glaive, period: 100,
+    },
+    drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
+};
+
+pub const HOLLOW_CENSER: Enemy = Enemy {
+    id: ENEMY_HOLLOW_CENSER, symbol: "HOLLOW_CENSER", name: "H. Censer",
+    sprite_set: SPRITE_ODD_SLOT_A, palette: OBJ_PAL_MAGIC,
+    // Swings through a slow figure-8. Rings, then releases a big slow orb
+    // that steers toward the hero for three seconds; three hits pop it.
+    stats: EnemyStats { hp: 20, damage: 2, speed: 40, score: 64, weakness: 0x04, poise: 1 },
+    ai_script: AiScriptId::Behavior {
+        movement: OddMove::Figure8, attack: OddAttack::HomingOrb, period: 150,
+    },
+    drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
+};
+
 pub fn register(r: &mut Registry) {
     r.add_enemy(BLUE_CRAWLER.clone());
     r.add_enemy(STONE_SENTINEL.clone());
@@ -640,4 +681,7 @@ pub fn register(r: &mut Registry) {
     r.add_enemy(SUN_BASILISK.clone());
     r.add_enemy(NOX_BASILISK.clone());
     r.add_enemy(BUBBLE.clone());
+    r.add_enemy(CINDER_HOPPER.clone());
+    r.add_enemy(RIM_GLAIVE.clone());
+    r.add_enemy(HOLLOW_CENSER.clone());
 }

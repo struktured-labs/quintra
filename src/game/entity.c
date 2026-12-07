@@ -262,7 +262,9 @@ static u8 enemy_is_big16(const entity_t *e) {
         || eid == ENEMY_CINDER_MAW || eid == ENEMY_FACET_RAM
         || eid == ENEMY_STAGE_REAPER
         /* Vault Hand 37 and Bane Brute 38: 16x16 art and 13x13 hitboxes. */
-        || (u8)(eid - ENEMY_VAULT_HAND) < 2);
+        || (u8)(eid - ENEMY_VAULT_HAND) < 2
+        /* Lane-13 odd bodies (enemy_odd.c), bank-1 tiles. */
+        || eid >= ENEMY_CINDER_HOPPER);
 }
 
 #define ENTITY_DRAW_SX(e) \
