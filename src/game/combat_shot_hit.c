@@ -180,8 +180,14 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         // Crystal and Verdant were uncapped (up to 12 a hit); they take 4.
         u8 cap = RUN_IS_EASY() ? 5 : ej->ai_data[2] >= 2 ? 3 : 4;
         if (dmg > cap) dmg = cap;
-        // Colossus guard credit (#323): see colossus_guard.c.
-        if ((ej->ai_data[3] & 1) && colossus_guard_refuses(dmg)) guarded = 1;
+        // Colossus guard credit (#323): see colossus_guard.c. Authored
+        // volleys (Spirit Convergence, Will MAX, Oath, Howl) already obey
+        // their per-giant hit caps above, so the guard only meters ordinary
+        // fire, power-up copies included.
+        if ((ej->ai_data[3] & 1)
+            && ((shot->ai_data[3] & PROJ_FLAG_PU_COPY)
+                || !(shot->ai_data[3] & (PROJ_FLAG_CONVERGENCE | PROJ_FLAG_HOWL)))
+            && colossus_guard_refuses(dmg)) guarded = 1;
     }
     if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
         && (ej->ai_data[3] & 1)

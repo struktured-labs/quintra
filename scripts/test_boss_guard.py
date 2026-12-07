@@ -5,7 +5,8 @@ Live ROM. Each case holds the Colossus still and has the hero stand under
 its core firing every 6 frames (scripts/measure_boss_hits.py). Checks:
 
   * no single accepted hit removes more than the per-hit cap (4 on Crystal
-    and Verdant, 3 from Ember on), and no frame more than two capped hits;
+    and Verdant, 3 from Ember on), and no frame more than two capped hits
+    (four for a full-Will MAX volley, which keeps its own limiter);
   * the guard credit holds sustained damage near 8.6 HP/s, so burst kits
     (Corvin, Vespine) at max ATK, and every class's full-Will MAX spammed
     each press, need at least 15 s of free damage on the 150-HP Blood Hydra;
@@ -20,10 +21,12 @@ FLOOR_FRAMES = 15 * 60
 
 def check(stage, cls, atk, will, cap, floor=FLOOR_FRAMES, ceiling=None):
     r = measure(stage, cls, atk, will=will)
+    # Ordinary fire: two capped hits a frame at most (guard credit). A MAX
+    # volley skips the guard but its limiter allows four hits per giant.
     print(f"[boss-guard] stage {stage + 1} class {cls} atk {r['atk']} will={will}: "
           f"{r['hits']} hits, {r['frames'] / 60:.1f}s, max drop {r['max_drop']}", flush=True)
     assert r['killed'], ('boss did not die in the window', r)
-    assert r['max_drop'] <= 2 * cap, ('more than two capped hits in a frame', r)
+    assert r['max_drop'] <= (4 if will else 2) * cap, ('too many capped hits in a frame', r)
     assert r['frames'] >= floor, ('Colossus folded too fast', r)
     if ceiling:
         assert r['frames'] <= ceiling, ('guard slowed a steady hitter', r)

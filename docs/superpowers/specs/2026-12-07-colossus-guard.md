@@ -18,6 +18,9 @@ at all, so Wolfkin hit them for up to 12.
    that rate never notices. Bursts, multi-shot spreads and full-Will MAX
    spam do. Code: `src/game/colossus_guard.c` (bank 32), called from
    `combat_shot_hit.c`. Hexa Dragmar keeps its own filter and is not guarded.
+   Spirit Convergence and Will Howl lanes skip the guard: they already have
+   per-giant hit caps (4 Convergence hits, the Howl cap), and an absorbed
+   lane would still burn one of those hits.
 2. **Crystal and Verdant cap at 4 a hit** (Easy stays at 5). The Ember-on
    cap of 3 is unchanged. The cap still keys on the same Stone Sentinel
    giant test as before; only the stage-index floor moved from 2 to 0.
@@ -58,13 +61,19 @@ ATK used (stage-state progression):
 | 9 | 10 | 10 | 10 | 9 | 12 |
 
 Max ATK (15) moves nothing past the per-hit cap: Corvin on the Hydra at ATK 15
-is 17.0 s, Vespine 17.2 s. Full-Will MAX every press (Will refilled before each
-press) on the Hydra: Wolfkin 17.7 → 25.6 s, Corvin 5.5 → 18.5 s, Vespine
-14.5 → 17.5 s.
+is 17.0 s, Vespine 17.2 s. With Will refilled before every press (a MAX on
+every press, far beyond what play allows), the Hydra lasts 16.4-18.4 s for
+all five heroes. Before the guard, Corvin did it in 5.5 s.
 
 ## Tests
 
 `scripts/test_boss_guard.py` (in `make verify`): the Hydra survives at least
 15 s against Corvin and Vespine at max ATK and against each class's full-Will
 MAX every press. Wolfkin's pace on the Hydra stays at 20-26 s. Crystal at max
-ATK survives at least 20 s. No frame removes more than two capped hits.
+ATK survives at least 20 s. Ordinary fire never removes more than two capped
+hits in a frame; a MAX volley at most four (its own limiter).
+
+`scripts/test_convergence_boss_cap.py` expectations move with this change:
+chord on Crystal 28 → 16 (four 4-damage hits), eight same-frame ordinary
+shots 56 → 4 on Crystal and 24 → 6 on Frost/Void, Easy Void 40 → 5. Its Void
+cases already read 0 on main (harness misses the moving core, #453).
