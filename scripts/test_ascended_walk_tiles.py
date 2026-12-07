@@ -90,7 +90,20 @@ def hud_b_box(pb):
             for col in (10, 11)]
 
 
+NOTICE_TICKS = addr("_hud_notice_ticks")
+
+
 def assert_hud_b(pb, where):
+    # HUD notices (stat gains, and since #462 the "A MAX" hint once the
+    # first Will tier is stored) borrow the B box's columns while they run.
+    # The B letter must come back once the lane is free.
+    for _ in range(600):
+        if not pb.memory[NOTICE_TICKS]:
+            break
+        pb.memory[PLAYER + 15] = 0
+        pb.tick()
+    assert not pb.memory[NOTICE_TICKS], f"{where}: a HUD notice never ended"
+    pb.tick(2)
     (letter, lattr), (_icon, _iattr) = hud_b_box(pb)
     got = bg_tile(pb, letter, 1 if lattr & S_BANK1 else 0)
     assert got == LETTER_B, (
