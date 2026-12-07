@@ -46,6 +46,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/bomb_wall.h"
 #include "game/vignette.h"
 #include "game/room.h"
+#include "game/exit_confirm.h"
 #include "game/law_lock.h"
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
@@ -606,7 +607,8 @@ static void room_apply_pause_palettes(u8 dim) {
 }
 
 void room_status_blind_visual(u8 blind) BANKED {
-    room_apply_pause_palettes(blind ? 1 : 0);
+    // Every caller passes 0 or 1 (a literal or a comparison).
+    room_apply_pause_palettes(blind);
 }
 
 // Single-tile rewrite (tile + attr) at the top of vblank.
@@ -2187,7 +2189,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             u8 portal_from_world = run_state.world_mode;
             if (run_state.world_mode) {
                 // Arches, cave/vault stairs, and den stairs (cold bank).
-                riftwild_take_portal(rtx, rty);
+                // #282: a stage gate may hold on its confirm prompt.
+                if (riftwild_take_portal(rtx, rty)) return SCREEN_SELF;
             } else {
                 u8 base = run_state_stage_start(run_state.bosses_beaten);
                 u8 local = run_state_dungeon_local();
@@ -2442,7 +2445,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                                 // from the current compass. Entering north is
                                 // a genuine dungeon transition, so consume it
                                 // here just as Riftwild cave gates do.
-                                run_state_enter_from_world();
+                                // #282: unless the two-A prompt holds.
+                                if (run_state_leave_town()) return SCREEN_SELF;
                             }
                         } else {
                             run_state.world_return_screen = TOWN_ARRIVAL;

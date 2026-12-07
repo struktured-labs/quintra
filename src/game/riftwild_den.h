@@ -35,7 +35,7 @@ void riftwild_den_build_room(void) BANKED;
 u8 riftwild_den_portal(u8 tx, u8 ty) BANKED;
 // The complete Riftwild portal transaction (den stairs, arches, vault,
 // cave stairs). Moves world_screen; the caller regenerates the room.
-void riftwild_take_portal(u8 tx, u8 ty) BANKED;
+u8 riftwild_take_portal(u8 tx, u8 ty) BANKED;   // 1 = held (#282)
 // Heavy impact (Bomb burst, Morningstar, Rift Bomb) on a wild stone tile.
 u8 riftwild_den_strike(u8 tx, u8 ty) BANKED;
 // Rift Bomb burst centred on the hero's feet tile.

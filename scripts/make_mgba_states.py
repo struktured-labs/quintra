@@ -52,7 +52,8 @@ def symbols(rom: Path) -> dict[str, int]:
                  "_loop_current_screen", "_room_world_width",
                  "_room_world_height", "_procgen_current_room_is_large",
                  "_room_camera_x", "_room_camera_y",
-                 "_room_puzzle_kind", "_room_puzzle_locked"):
+                 "_room_puzzle_kind", "_room_puzzle_locked",
+                 "_exit_confirm_skip"):
         match = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", text)
         if not match:
             raise RuntimeError(f"missing {name} in {rom.with_suffix('.noi')}")
@@ -118,6 +119,8 @@ def launch_generator(mgba: str, rom: Path, out: Path, addrs: dict[str, int],
         "QUINTRA_CAMERA_Y_ADDR": str(addrs["_room_camera_y"]),
         "QUINTRA_PUZZLE_ADDR": str(addrs["_room_puzzle_kind"]),
         "QUINTRA_PUZZLE_LOCK_ADDR": str(addrs["_room_puzzle_locked"]),
+        # #282: scripted gates commit on contact, like the PyBoy set.
+        "QUINTRA_EXIT_SKIP_ADDR": str(addrs["_exit_confirm_skip"]),
     })
     log_path = out / f".{champion}-{difficulty}.log"
     with log_path.open("wb", buffering=0) as log:

@@ -169,6 +169,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_persistent_aim.py
 	uv run --quiet --with pyboy python scripts/test_procgen_parity.py
 	uv run --quiet --with pyboy python scripts/test_town.py
+	$(PYBOY_RUN) scripts/test_exit_confirm.py
 	$(PYBOY_RUN) scripts/test_dialogue.py
 	$(PYBOY_RUN) scripts/test_companion.py
 	$(PYBOY_RUN) scripts/test_town_compass.py
