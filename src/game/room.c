@@ -28,6 +28,7 @@ extern u8 new_monsters_in_room;
 void new_monsters_foyer_warp(void) BANKED;
 #include "game/hexa_boss.h"
 #include "game/loop.h"
+#include "game/oam_guard.h"
 #include "game/mire_roots.h"
 #include "game/oath_arts.h"
 #include "game/pickup.h"
@@ -2617,11 +2618,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
 }
 
 void room_draw(void) {
-    // Build the frame's shadow OAM with VBlank DMA held off. On a lag frame
-    // the DMA otherwise lands mid-write and shows a torn metasprite: half a
-    // 32x32 basilisk flipped, or two poses or palettes at once (#322 audit).
-    // A skipped DMA just shows the previous, whole frame for one more tick.
-    DISABLE_OAM_DMA;
+    // Shadow OAM is built with VBlank DMA held off (no torn metasprites).
+    oam_guard_begin();
     if (room_world_width > ROOM_VIEW_W_PX
         || room_world_height > ROOM_VIEW_H_PX) {
         if ((u8)player.x != camera_player_x
@@ -2655,7 +2653,7 @@ void room_draw(void) {
     // bank 1 above its emergency floor).
     room_draw_overlays();
     if (room_major_reward_pending) room_place_major_reward_icon();
-    ENABLE_OAM_DMA;
+    oam_guard_end();
 
     if (procgen_current_room_is_boss) VBK_REG = 0;
 
