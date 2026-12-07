@@ -142,12 +142,14 @@ def main():
     # happens to land inside it.
     pb.memory[boss + 16] = 0  # state_timer
     # The flash steps down once per boss update, and a boss updates on
-    # alternate frames, so 4 -> 0 takes 8 frames: sample 10.
+    # alternate frames, so 4 -> 0 takes 8 frames: sample 10. The first
+    # frame may fall before the boss's next update (the update phase moves
+    # with unrelated per-frame work), so the decay must start by frame 2.
     seen = []
     for _ in range(10):
         pb.tick()
         seen.append(pb.memory[boss + 24])
-    assert seen[0] < 4 and seen[-1] == 0, seen
+    assert seen[1] < 4 and seen[-1] == 0, seen
     assert all(seen[i] >= seen[i + 1] for i in range(len(seen) - 1))
     pb.stop(save=False)
 
