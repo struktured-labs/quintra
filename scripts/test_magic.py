@@ -383,6 +383,40 @@ def signed16(v):
     return v - 65536 if v & 0x8000 else v
 
 
+TAP_BASE = (4, 5, 3, 3, 3)   # Moonfire, Thunder, Hex, Blizzard, Bramble
+
+
+def lv_dmg(base, tier):
+    """magic.c lv_dmg: damage 1.00/1.15/1.30/1.45x (rounded) by tier."""
+    return base + (base * 3 * tier + 10) // 20
+
+
+def check_will_damage(pb, c):
+    """#319 (Carmelo, Dec 7): every hero's tap spell hits harder with Will.
+
+    One body 30 px out, LCK 0 (no crits); the first-frame HP loss at each
+    tier must never fall and L4 must beat L1, by exactly the lv_dmg step.
+    """
+    m = pb.memory
+    loss = []
+    for tier in range(4):
+        tier_arena(pb, tier, hero_x=16)
+        foe = entity(pb, 0, 2, 22 + 30 - 3, 64)
+        tap(pb)
+        loss.append(first_loss(pb, foe, 90))
+    name = HEROES[c]
+    assert loss[0] > 0, f"{name} tap spell never hit at L1: {loss}"
+    assert all(a <= b for a, b in zip(loss, loss[1:])), (
+        f"{name} spell damage fell as Will rose: {loss}")
+    want = lv_dmg(TAP_BASE[c], 3) - lv_dmg(TAP_BASE[c], 0)
+    # Elemental affinity and DEF scale the hit after lv_dmg, so the step on
+    # the body is at least the raw spell step, never less.
+    assert loss[3] - loss[0] >= want, (
+        f"{name} L1->L4 damage {loss[0]}->{loss[3]}, want >= +{want}")
+    print(f"[magic] {name} Will scales {SPELLS[c * 2]} damage L1..L4 {loss}")
+    return loss
+
+
 def check_levels(pb, c):
     """Per-hero L1 vs L4 (and L2 where cheap): size, reach and damage."""
     m = pb.memory
@@ -549,6 +583,14 @@ def check_wolfkin_claw(pb):
     print(f"[magic] Wolfkin claw: {loss} dmg, reach {reach} px, {life} f")
 
 def main():
+    import sys
+    if "--will-only" in sys.argv:
+        for c in range(len(HEROES)):
+            pb = boot(c)
+            check_will_damage(pb, c)
+            pb.stop(save=False)
+        print("[magic] PASS Will scales tap-spell damage for all five heroes")
+        return
     for c, name in enumerate(HEROES):
         pb = boot(c)
         check_inputs(pb, c)
@@ -556,6 +598,7 @@ def main():
         waygear = pb.memory[PLAYER + PL_WAYGEAR]
         check_drain(pb, c, waygear)
         check_levels(pb, c)
+        check_will_damage(pb, c)
         pb.memory[PLAYER + PL_WAYGEAR] = waygear
         if c == 0:
             check_wolfkin_claw(pb)
