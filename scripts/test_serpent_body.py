@@ -70,15 +70,22 @@ def main():
         pb.memory[0xFF68] = palette_index
         palette = [palette_bytes[i] | palette_bytes[i+1] << 8 for i in range(0, 8, 2)]
         report['body_palette'] = palette
-        assert palette == [6 | 7<<5 | 10<<10, 9 | 1<<5 | 4<<10,
-                           23 | 3<<5 | 6<<10, 31 | 13<<5 | 10<<10], 'body lost blood-red palette'
+        # Since #50 the coil shares Verdant Hollow's boss OBJ ramp with the
+        # hood (serpent_body.c; test_serpent_jaw pins the hood side).
+        assert palette == [0x0000, 0x3C6A, 0x611B, 0x3BFF], \
+            f'coil left the Verdant boss ramp: {[hex(c) for c in palette]}'
         colors = [(tile_art[row] >> bit & 1) | ((tile_art[row+1] >> bit & 1) << 1)
                   for row in range(0, 144, 2) for bit in range(8)]
         report['body_pixel_counts'] = [colors.count(color) for color in range(4)]
-        assert colors[:64].count(3) == 4 and colors[:64].count(1) == 4, 'missing lit and shaded dorsal scales'
-        assert colors[:320].count(0) == 0, 'holes inside body or straight edges'
-        assert [colors[i*64:(i+1)*64].count(0) for i in range(5,9)] == [3]*4, 'missing rounded outer corners'
-        assert colors.count(2) >= 350, 'body texture overwhelms the broad base shade'
+        # #106 replaced the hand-drawn coil with GPT Image art, so the old
+        # per-pixel heuristics (four lit scales, rounded corners) no longer
+        # describe it. Pin the upload instead: VRAM holds body_art exactly.
+        source = (ROOT / 'src/render/serpent_body.c').read_text()
+        body = re.search(r'body_art\[144\] = \{([^}]*)\}', source)
+        assert body, 'serpent_body.c lost body_art'
+        expected_art = bytes(int(v, 16) for v in re.findall(r'0x[0-9a-fA-F]+', body.group(1)))
+        assert len(expected_art) == 144
+        assert tile_art == expected_art, 'VRAM body atlas differs from body_art'
         for button in ('start', 'b'):
             pb.button(button)
             pb.tick(90)

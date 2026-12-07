@@ -3,7 +3,15 @@
 import hashlib
 import json
 from pathlib import Path
-from test_boss_identity import ROM, EN, PL, RS, enter_boss, put16
+from test_boss_identity import ROM, EN, PL, RS, addr, enter_boss, put16
+
+# boss_tick calls boss_motion_tick just before it decrements the volley
+# cooldown (ai_data[1]). Reading the cooldown there, on the first boss update
+# after the volley, gives the authored cadence exactly. A read after pb.tick()
+# can land one boss update late: the 8-shot ring frame overruns, and two
+# updates share one displayed frame (measured 57 for the authored 58).
+MOTION = addr('_boss_motion_tick')
+VOLLEY = addr('_boss_volley_tick')
 
 sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
 out = Path('builds') / f'crystal-rhythm-{sha[:8]}'
@@ -25,16 +33,29 @@ try:
                 put16(pb, boss+3, 80); put16(pb, boss+7, 48)
                 put16(pb, PL+9, 128); put16(pb, PL+11, 96)
                 warned = False
+                probe = dict(fired=False, cooldown=None)
+                def on_volley(_ctx):
+                    probe['fired'] = True
+                def on_motion(_ctx, boss=boss, probe=probe):
+                    if probe['fired'] and probe['cooldown'] is None:
+                        probe['cooldown'] = pb.memory[boss+18]
+                pb.hook_register(VOLLEY >> 16, VOLLEY & 0xFFFF, on_volley, None)
+                pb.hook_register(MOTION >> 16, MOTION & 0xFFFF, on_motion, None)
                 for frame in range(100):
                     pb.memory[PL+2] = pb.memory[PL+1]
                     pb.memory[PL+15] = 60
                     pb.tick()
                     warned |= pb.memory[boss+24] > 0
                     if pb.memory[boss+22] != volley: break
+                for _ in range(4):
+                    if probe['cooldown'] is not None: break
+                    pb.tick()
+                pb.hook_deregister(VOLLEY >> 16, VOLLEY & 0xFFFF)
+                pb.hook_deregister(MOTION >> 16, MOTION & 0xFFFF)
                 shots = [EN+i*28 for i in range(32)
                          if pb.memory[EN+i*28] == 1 and pb.memory[EN+i*28+1] & 0x80]
                 record = dict(easy=easy, volley=volley, shots=len(shots), warned=warned,
-                              cooldown=pb.memory[boss+18], angles=[pb.memory[e+17] for e in shots])
+                              cooldown=probe['cooldown'], angles=[pb.memory[e+17] for e in shots])
                 records.append(record)
                 assert len(shots) == expected, record
                 assert record['cooldown'] == (46 if easy else 58 if volley else 30), record

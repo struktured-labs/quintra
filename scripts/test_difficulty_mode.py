@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -12,6 +13,10 @@ from test_damage_hud import PL, take_hostile_hit
 
 ROOT = Path(__file__).resolve().parent.parent
 STATE_DIR = ROOT / "tmp" / "stage-states"
+NOI = (ROOT / "rom/working/quintra.noi").read_text()
+ENCOUNTER_KIND = int(
+    re.search(r"DEF _room_encounter_kind 0x([0-9A-Fa-f]+)", NOI).group(1), 16)
+ENCOUNTER_SKIRMISH, ENCOUNTER_WAVE = 0, 2  # src/game/dungeon_director.h
 
 
 def stats(env: QuintraPyBoyEnv) -> tuple[int, int, int, int, str]:
@@ -33,8 +38,9 @@ def world_signature(env: QuintraPyBoyEnv, state: Path) -> tuple[object, ...]:
         (enemy["kind"], enemy["x"], enemy["y"], enemy["hp"],
          enemy["pattern"], enemy["giant"])
         for enemy in obs["hostiles"]))
+    encounter = env.pb.memory[ENCOUNTER_KIND]
     return (obs["stage"], obs["room"], obs["world_mode"],
-            tuple(obs["tiles"]), route, hostiles)
+            tuple(obs["tiles"]), route, hostiles, encounter)
 
 
 def assert_paired_worlds_match(env: QuintraPyBoyEnv) -> int:
@@ -62,6 +68,20 @@ def assert_paired_worlds_match(env: QuintraPyBoyEnv) -> int:
         # pattern scratch byte are live AI state. Normal's larger population
         # can cross additional emulated VBlanks while a checkpoint settles,
         # so moving bodies need not retain byte-identical coordinates.
+        # Documented exception (dungeon_director.c): a Stage 1 signature-1
+        # court is a WAVE on Normal only, which opens with half a formation
+        # and sends the rest later; Easy keeps its baseline skirmish. The
+        # entry snapshot can then show Easy with more bodies, so hold Easy to
+        # its own 10..13 band and to Normal's species instead.
+        if (normal[6], easy[6]) == (ENCOUNTER_WAVE, ENCOUNTER_SKIRMISH):
+            assert normal[0] == 1 and 10 <= len(easy[5]) <= 13, \
+                f"Easy skirmish left its band at {key}: {easy[5]}"
+            assert ({enemy[0] for enemy in easy[5]}
+                    <= {enemy[0] for enemy in normal[5]}), \
+                f"Easy changed encounter species at {key}: {normal[5]} / {easy[5]}"
+            continue
+        assert normal[6] == easy[6], \
+            f"Easy changed the encounter kind at {key}: {normal[6]} / {easy[6]}"
         assert len(normal[5]) >= len(easy[5]), \
             f"Easy added encounter pressure at {key}: {normal[5]} / {easy[5]}"
         if key[3] == "court":

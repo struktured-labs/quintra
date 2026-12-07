@@ -509,23 +509,31 @@ def player_projectiles(pb):
 
 
 def check_wolfkin_claw(pb):
-    """Wolfkin's A is a contact claw: an arm-length arc, never a shot."""
+    """Wolfkin's A is the Claw Sword (#197): a contact blade, never a shot.
+
+    A with the d-pad held is the stab (9 dmg, 32 px past the body edge,
+    narrow boxes that grow out from the hand); at full hearts it also throws
+    a beam, so this check starts below full. The detailed blade contract
+    (spin on 8 sides, 48 px spin limit, stab reach/damage) lives in
+    test_wolfkin_longsword.py; here we only pin that the blade stays a
+    melee art. The hero walks forward while right is held, so the
+    untouched body sits well past stab reach plus that walk.
+    """
     m = pb.memory
     arena(pb)
     m[PLAYER + 8] = 0                       # no LCK crit noise
+    m[PLAYER + PL_HP] = m[PLAYER + PL_HP_MAX] - 2   # no full-hearts beam
     near = entity(pb, 0, 2, 92, 64, enemy_id=3)   # light Skeleton, ~6 px out
-    far = entity(pb, 1, 2, 120, 64)         # 40 px: out of claw reach
-    x0 = get16(pb, near + 3)
+    far = entity(pb, 1, 2, 152, 64)         # 80 px: past stab reach + walk
     hero_x = get16(pb, PLAYER + PL_X)
-    far_x, reach, life = x0, 0, 0
+    reach, life = 0, 0
     pb.button_press("right")
     pb.button_press("a")
-    for f in range(20):
+    for f in range(30):
         if f == 5:
             pb.button_release("a")
             pb.button_release("right")
         pb.tick()
-        far_x = max(far_x, get16(pb, near + 3))
         live = [slot(i) for i in range(31)
                 if m[slot(i)] == 1 and m[slot(i) + 1] & 0x11 == 0x11]
         if live:
@@ -534,13 +542,11 @@ def check_wolfkin_claw(pb):
             reach = max(reach, get16(pb, e + 3) + (m[e + 25] >> 4) - hero_x)
     loss = 40 - m[near + 14]
     assert loss >= 5, f"claw dealt {loss}"
-    assert m[far + 14] == 40, "claw reached a body 40 px away"
-    assert reach <= 32, f"claw hitbox reached {reach} px: a ranged shot"
-    assert life <= 8, f"claw lived {life} frames"
-    assert far_x >= x0 + 3, f"claw knockback only {far_x - x0} px"
-    print(f"[magic] Wolfkin claw: {loss} dmg, reach {reach} px, "
-          f"{life} f, knockback {far_x - x0} px")
-
+    assert m[far + 14] == 40, "claw blade reached a body 80 px away"
+    # 32 px past the body edge, plus the 8 px body and the walk.
+    assert reach <= 56, f"claw hitbox reached {reach} px: a ranged shot"
+    assert 0 < life <= 21, f"claw lived {life} frames"
+    print(f"[magic] Wolfkin claw: {loss} dmg, reach {reach} px, {life} f")
 
 def main():
     for c, name in enumerate(HEROES):

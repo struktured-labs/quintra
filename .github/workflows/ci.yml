@@ -336,6 +336,51 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_procgen_variety.py
 
+      - name: PyBoy fixture catch-up - arts, magic, surge, stage events (#395 #431 #432)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: |
+          fail=0
+          for t in attack_physics_relics magic oath_arts surge stage_events bomb_mp cinder_phase_heal; do
+            uv run --quiet --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_$t.py || { echo "::error::test_$t failed"; fail=1; }
+          done
+          exit $fail
+
+      - name: PyBoy fixture catch-up - Colossus suites (#384 #396 #397 #399 #400 #401 #416)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: |
+          fail=0
+          for t in boss_identity boss_movement boss_late_motion crystal_rhythm scrolling_colossi serpent_body colossal_serpent convergence_boss_cap; do
+            uv run --quiet --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_$t.py || { echo "::error::test_$t failed"; fail=1; }
+          done
+          exit $fail
+
+      - name: PyBoy fixture catch-up - dungeon layout and doors (#403 #411-#414 #417 #387 #402 #422)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: |
+          fail=0
+          for t in doors dungeon_courts dungeon_districts dungeon_law enemy_identity rift_sigil continuous_districts compass_map mission_graph; do
+            uv run --quiet --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_$t.py || { echo "::error::test_$t failed"; fail=1; }
+          done
+          exit $fail
+
+      - name: PyBoy fixture catch-up - world, town, music, env (#383 #385 #388-#394 #404 #406 #418-#420)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: |
+          fail=0
+          for t in boulder_refuse difficulty_mode enemy_density pyboy_env reinforcement_caller riftwild_phase world_interactions overworld town music shop_surge stage_scenery; do
+            uv run --quiet --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_$t.py || { echo "::error::test_$t failed"; fail=1; }
+          done
+          exit $fail
+
+      - name: PyBoy fixture catch-up - title, clock, return echo (#378-#380 #389)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: |
+          fail=0
+          for t in title_version run_clock return_echo; do
+            uv run --quiet --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_$t.py || { echo "::error::test_$t failed"; fail=1; }
+          done
+          exit $fail
+
       - name: PyBoy suspend layout compatibility
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_sram_compat.py

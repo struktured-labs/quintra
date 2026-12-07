@@ -79,7 +79,11 @@ def archetype_sample_cell(stage, seed, preferred=4):
     roles.add(veil_host_cell(seed, stage))
     # The optional M1 Rime chamber carves the south-east corner.
     roles |= rime_reserved_cells(seed, stage)
-    for cell in (preferred, 4, 6, 10, 12, 13, 14, 16, 18, 20, 22, 24, 25, 26):
+    # The listed cells come first so existing samples stay put; the full
+    # scan only answers seeds whose listed cells are all taken (a
+    # 21-cell Verdant fold can spend every one on roles and the Rime).
+    listed = (preferred, 4, 6, 10, 12, 13, 14, 16, 18, 20, 22, 24, 25, 26)
+    for cell in listed + tuple(range(1, dungeon_size(stage) - 3)):
         if cell >= dungeon_size(stage) - 3 or cell in roles or cell == 15:
             continue
         room_seed = (seed ^ (((STAGE_START[stage] + cell) * 0x9E3779B9)

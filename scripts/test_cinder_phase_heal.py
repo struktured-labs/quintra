@@ -201,7 +201,7 @@ def main():
         f"preview={PREVIEW}",
         flush=True,
     )
-    pb.stop()
+    pb.stop(save=False)
 
 
 if __name__ == "__main__":

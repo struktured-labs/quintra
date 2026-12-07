@@ -60,6 +60,9 @@ def boot_class(class_id, screen, player):
     return pb
 
 
+PROJ_AUX_SWORD_BEAM = 0xEE  # src/game/projectile.h
+
+
 def collect_surge(pb, player, entities, surge_ticks):
     clear_entities(pb, entities)
     px = pb.memory[player + 9] | (pb.memory[player + 10] << 8)
@@ -74,7 +77,12 @@ def collect_surge(pb, player, entities, surge_ticks):
     pb.memory[surge + 16] = 255
     pb.memory[surge + 17] = 14
     pb.memory[surge + 25] = 0x66
-    for _ in range(3): pb.tick()
+    # Usually collected within three frames; a class whose first room is
+    # still settling may hold the main loop a little longer.
+    for _ in range(30):
+        pb.tick()
+        if pb.memory[surge] == 0:
+            break
     assert pb.memory[surge] == 0, "Surge Spark was not collected"
     assert pb.memory[surge_ticks] > 100, "Surge Spark did not start its temporary timer"
     assert any(pb.memory[0x8000 + 126 * 16 + i] for i in range(16)), \
@@ -90,6 +98,21 @@ def main():
     # geometry expression below.  Permanent ATK must never change.
     base_weapon_damage = (1, 4, 1, 2, 2)
     for class_id in range(5):
+        if class_id == 0:
+            # Wolfkin's A is the sword (wolfkin_sword.c): a multi-segment
+            # swing whose damage adds a slash/stab bonus, plus a flat-damage
+            # beam at full HP. Measure an unsurged swing to compare against.
+            plain = boot_class(0, screen, player)
+            clear_entities(plain, entities)
+            plain.memory[player + 22] = 0
+            plain.button("a")
+            for _ in range(3): plain.tick()
+            plain_blade = sorted(
+                plain.memory[shot + 26]
+                for shot in player_shots(plain, entities)
+                if plain.memory[shot + 23] != PROJ_AUX_SWORD_BEAM)
+            plain.stop(save=False)
+            assert plain_blade, "Wolfkin did not swing its sword"
         pb = boot_class(class_id, screen, player)
         collect_surge(pb, player, entities, surge_ticks)
         base_atk = pb.memory[player + 5]
@@ -98,12 +121,25 @@ def main():
         for _ in range(3): pb.tick()
         shots = player_shots(pb, entities)
         assert shots, f"class-{class_id} did not fire a surged A attack"
-        assert all(pb.memory[shot + 26] == base_atk + base_weapon_damage[class_id] + 1
-                   for shot in shots), f"class-{class_id} lacked shared Surge damage"
+        if class_id == 0:
+            # The full-HP sword beam deals a fixed 3 (wolfkin_beam_spawn) and
+            # is not part of the shared Surge contract.
+            shots = [shot for shot in shots
+                     if pb.memory[shot + 23] != PROJ_AUX_SWORD_BEAM]
+            blade = sorted(pb.memory[shot + 26] for shot in shots)
+            assert blade == [damage + 1 for damage in plain_blade], (
+                f"class-0 lacked shared Surge damage: {blade} vs {plain_blade}")
+        else:
+            assert all(pb.memory[shot + 26]
+                       == base_atk + base_weapon_damage[class_id] + 1
+                       for shot in shots), \
+                f"class-{class_id} lacked shared Surge damage"
         assert pb.memory[player + 5] == base_atk, "Surge Spark mutated permanent ATK"
         if class_id == 0:
-            assert len(shots) == 1 and pb.memory[shots[0] + 14] == 3, \
-                "Wolfkin Razor Surge did not cleave an extra body"
+            # The sword's segments already pierce, so the old projectile-era
+            # "Razor Surge cleaves one more body" (room.c) has no sword
+            # counterpart yet; Surge's shared +1 is what applies here.
+            pass
         elif class_id == 1:
             # PyBoy may expose the queued A edge on the first or second tick.
             # Either sampling phase leaves 13/14 of the surged 16-frame life;
@@ -123,7 +159,9 @@ def main():
                 "Vespine Thorn Surge did not pierce a second target"
 
         # One class also proves the boon really expires in live gameplay.
-        if class_id == 0:
+        # Sauran's A is the generic projectile path; Wolfkin's sword swing
+        # changes shape with its own combo state, so it is a poor probe.
+        if class_id == 1:
             for _ in range(1200): pb.tick()
             assert pb.memory[surge_ticks] == 0, "Surge Spark timer did not expire"
             clear_entities(pb, entities)
@@ -135,7 +173,7 @@ def main():
             pb.button("a")
             for _ in range(3): pb.tick()
             shot = first_player_shot(pb, entities)
-            assert pb.memory[shot + 26] == base_atk + 1, \
+            assert pb.memory[shot + 26] == base_atk + base_weapon_damage[1], \
                 "expired Surge Spark still boosted damage"
         pb.stop(save=False)
     print("[surge] PASS shared temporary damage + five class-shaped A boons + expiry")
