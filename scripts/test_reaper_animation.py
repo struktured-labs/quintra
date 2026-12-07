@@ -19,6 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from loop_sync import SHADOW_OAM, LoopSync
 from test_boss_identity import ROM, ROOT, EN, PL, RS, enter_boss, put16
 
 NOI = ROM.with_suffix(".noi").read_text()
@@ -67,10 +68,11 @@ def expected_art(pose):
 
 
 def body_oam(pb):
-    """(y, x, tile, prop) of the Reaper's sixteen body sprites, hidden or not."""
+    """(y, x, tile, prop) of the Reaper's sixteen body sprites, hidden or not,
+    from shadow OAM: the frame the game just drew (#464)."""
     cells = []
     for i in range(4, 40):
-        y, x, tile, prop = (pb.memory[0xFE00 + i * 4 + k] for k in range(4))
+        y, x, tile, prop = (pb.memory[SHADOW_OAM + i * 4 + k] for k in range(4))
         if 40 <= tile <= 55 and not prop & 8:
             cells.append((y, x, tile, prop))
         elif 128 <= tile <= 131 and prop & 8:
@@ -109,14 +111,17 @@ def run():
     pb, boss = enter_boss(5, keep_open=True)
     frames, art = [], {}
     try:
-        for frame in range(FRAMES):
+        # One record per game-loop iteration, taken where the frame's update
+        # and draw are both finished, so a slow frame cannot tear it (#464).
+        def record_frame(pb):
             pb.memory[PL + 2] = pb.memory[PL + 1]
-            pb.tick(1, render=False, sound=False)
-            record = frame_record(pb, boss, frame)
+            record = frame_record(pb, boss, len(frames))
             frames.append(record)
             pose = record["pose"]
             if pose is not None and pose not in art:
                 art[pose] = obj_tiles(pb, 40, 16, 0).hex()
+
+        LoopSync(pb, NOI).run(FRAMES, record_frame)
         hem_bank1 = obj_tiles(pb, 128, 4, 1).hex()
 
         # Still takes damage: wait out any hit flash, then land one shot.
@@ -267,7 +272,7 @@ def check_candidate(result):
     hems, bobs, longest_still, still, previous, last_y = set(), set(), 0, 0, None, None
     for record in frames:
         shown = [c for c in record["oam"] if c[0]]
-        settled = record["y"] == last_y      # OAM trails a step by one frame
+        settled = record["y"] == last_y      # a step redraws the body next frame
         last_y = record["y"]
         if record["pose"] != REST or len(shown) != 16 or not settled:
             previous, still = None, 0
