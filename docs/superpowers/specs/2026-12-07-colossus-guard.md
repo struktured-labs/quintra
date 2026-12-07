@@ -18,9 +18,16 @@ at all, so Wolfkin hit them for up to 12.
    that rate never notices. Bursts, multi-shot spreads and full-Will MAX
    spam do. Code: `src/game/colossus_guard.c` (bank 32), called from
    `combat_shot_hit.c`. Hexa Dragmar keeps its own filter and is not guarded.
-   Spirit Convergence and Will Howl lanes skip the guard: they already have
-   per-giant hit caps (4 Convergence hits, the Howl cap), and an absorbed
-   lane would still burn one of those hits.
+   Authored volleys (Spirit Convergence, Will MAX, Oath, Howl: shots flagged
+   `PROJ_FLAG_CONVERGENCE`/`HOWL` without `PU_COPY`) skip the guard. They
+   already have per-giant hit caps (4 Convergence hits, the Howl cap), and an
+   absorbed lane would still burn one of those hits. Power-up copies carry
+   the Convergence flag too, but they are ordinary fire and stay guarded.
+   **Cinder Rex (Ember) is exempt.** Its head window already meters damage:
+   #277 measured twenty even hits a bar, open about 25% of frames. Guarding
+   it as well only lengthened the Ember fight. CI's stage 1-3 room status
+   smoke caught that: status-death lift10 rose from about 4.8 to 5.48, over
+   the 5.0 cap.
 2. **Crystal and Verdant cap at 4 a hit** (Easy stays at 5). The Ember-on
    cap of 3 is unchanged. The cap still keys on the same Stone Sentinel
    giant test as before; only the stage-index floor moved from 2 to 0.

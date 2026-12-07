@@ -183,8 +183,11 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         // Colossus guard credit (#323): see colossus_guard.c. Authored
         // volleys (Spirit Convergence, Will MAX, Oath, Howl) already obey
         // their per-giant hit caps above, so the guard only meters ordinary
-        // fire, power-up copies included.
-        if ((ej->ai_data[3] & 1)
+        // fire, power-up copies included. Cinder Rex (Ember, stage index
+        // 2) is exempt: its head window already meters damage (#277
+        // measured twenty even hits a bar), and a guard on top only
+        // lengthened the Ember fight and its status deaths.
+        if ((ej->ai_data[3] & 1) && ej->ai_data[2] != 2
             && ((shot->ai_data[3] & PROJ_FLAG_PU_COPY)
                 || !(shot->ai_data[3] & (PROJ_FLAG_CONVERGENCE | PROJ_FLAG_HOWL)))
             && colossus_guard_refuses(dmg)) guarded = 1;
