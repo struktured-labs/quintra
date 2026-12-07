@@ -44,6 +44,12 @@ static u8 aim16(const entity_t *e) {
     return (u8)((dy >= 0 ? 8 - f : f) & 15);
 }
 
+// 0 for stages 1-3, 1 for stages 4-6, 2 for stages 7-9 and the descent.
+u8 reaper_stage_tier(void) BANKED {
+    u8 s = run_state.bosses_beaten;
+    return s >= 6 ? 2 : s >= 3 ? 1 : 0;
+}
+
 void stage_reaper_release(entity_t *e) BANKED {
     u8 a = aim16(e);
     u8 side;
@@ -61,14 +67,33 @@ void stage_reaper_release(entity_t *e) BANKED {
     // one tiny projectile that can pass unnoticed. They deal ordinary
     // damage; only the clearly distinct central scythe owns the
     // cut-to-one-heart rule.
-    for (side = 0; side < 2; ++side) {
-        u8 wing;
-        if (!RUN_IS_EASY()) {
-            boss_projectile_spawn(e->x + 4, e->y + 5,
-                (u8)(((a << 1) + (side ? 28 : 4)) & 31), BOSS_SHOT_WAVE, 1, 2);
-            continue;
+    // #284: later stages ramp the cast through bullets, not raw numbers.
+    // Normal adds a +-90 degree flank pair from stage 4 and a +-135 degree
+    // rear pair from stage 7; every lane stays 45 degrees from its
+    // neighbour, so the fan is denser but its gaps remain readable. Pairs
+    // spawn inner first: when the room's projectile budget is pinched, the
+    // rear lanes are the ones that drop, and always both together.
+    if (!RUN_IS_EASY()) {
+        u8 spread, last = (u8)(4 + (reaper_stage_tier() << 2));
+        for (spread = 4; spread <= last; spread += 4) {
+            // The original +-45 degree wings keep their splitting wave; the
+            // added flank and rear lanes fly straight and never split, so
+            // they widen the cast without multiplying the shot count.
+            u8 pattern = spread == 4 ? BOSS_SHOT_WAVE : BOSS_SHOT_LANE;
+            u8 gen = spread == 4 ? 1 : 0;
+            u8 cw = boss_projectile_spawn(e->x + 4, e->y + 5,
+                (u8)(((a << 1) + spread) & 31), pattern, gen, 2);
+            if (cw == 0xFF) break;
+            if (boss_projectile_spawn(e->x + 4, e->y + 5,
+                    (u8)(((a << 1) - spread) & 31), pattern, gen, 2)
+                    == 0xFF) {
+                entity_kill(cw);   // never a lopsided fan
+                break;
+            }
         }
-        wing = (u8)((e->ai_data[4] + (side ? 7 : 1)) & 7);
+    } else for (side = 0; side < 2; ++side) {
+        u8 wing = (u8)((e->ai_data[4] + (side ? 7 : 1)) & 7);
+        // Easy keeps its original two slower side lanes.
         wing = projectile_spawn_enemy_v(
             FIX8_TO_INT(e->x) + 4, FIX8_TO_INT(e->y) + 5,
             dir8_dx[wing], dir8_dy[wing], 2);

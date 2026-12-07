@@ -6,7 +6,11 @@
 * The scythe aims at the hero when it is released, on a 16-way grid, so an
   off-axis stand-off spot is no longer outside its lane.
 * The hunt escort adds larger Facet Rams (1 Easy / 2 Normal) on top of the
-  unchanged Hornet swarm.
+  Hornet swarm.
+* #284 stage ramp, by tier (stages 1-3, 4-6, 7-9): the Normal mortal cast
+  adds a +-90 degree flank pair, then a +-135 degree rear pair (3/5/7
+  lanes; the added lanes fly straight and never split), and the Hornet
+  escort grows 6/6/7 (Easy 4/4/5). Easy keeps its three-lane cast.
 """
 import os
 
@@ -30,6 +34,16 @@ def find_scythe(pb):
 
 def signed(v):
     return v - 256 if v >= 128 else v
+
+
+def tier(stage):
+    return 2 if stage >= 6 else 1 if stage >= 3 else 0
+
+
+def hostile_shots(pb):
+    return {EN + i * 28 for i in range(32)
+            if pb.memory[EN + i * 28] == 1 and pb.memory[EN + i * 28 + 1] & 1
+            and not pb.memory[EN + i * 28 + 1] & 0x10}
 
 
 def check(easy, stage=0):
@@ -59,6 +73,13 @@ def check(easy, stage=0):
         pb.memory[target + 20] = 1          # releases next tick
         pb.memory[target + 21] = 2          # cast began facing east
         put16(pb, TIMER, 200)               # escort stays home for now
+        # Measure the pattern, not the room: retire bystanders so the
+        # projectile budget guard cannot thin the fan.
+        for i in range(32):
+            e = EN + i * 28
+            if e != target and pb.memory[e + 1] & 1:
+                pb.memory[e + 1] = 0
+        before = hostile_shots(pb)
         scythe = None
         for _ in range(3):
             pb.memory[target + 18] = 0      # hold its stalk step
@@ -69,6 +90,12 @@ def check(easy, stage=0):
             if scythe:
                 break
         assert scythe, 'Reaper never released the scythe'
+        # A busy update can span the frame boundary, so the cast may still be
+        # spawning lanes when the frame that showed the scythe ends.
+        tick(pb, 1)
+        results['lanes'] = len(hostile_shots(pb) - before)
+        lanes = 3 if easy else 3 + 2 * tier(stage)
+        assert results['lanes'] == lanes, ('mortal cast lanes', stage, results)
         results['aim'] = (signed(pb.memory[scythe + 10]),
                           signed(pb.memory[scythe + 11]))
         assert results['aim'] == (2, 1), ('scythe ignored the off-axis hero', results['aim'])
@@ -104,7 +131,8 @@ def check(easy, stage=0):
                  if pb.memory[EN + i * 28] == 2]
         results['hornets'] = kinds.count(ENEMY_HORNET)
         results['rams'] = kinds.count(ENEMY_FACET_RAM)
-        assert results['hornets'] == (4 if easy else 6), ('hornet escort changed', results)
+        hornets = (4 if easy else 6) + (tier(stage) >> 1)
+        assert results['hornets'] == hornets, ('hornet escort', stage, results)
         assert results['rams'] == (1 if easy else 2), ('missing Facet Ram escort', results)
         shot_dir = os.environ.get('QUINTRA_SHOT_DIR')
         if shot_dir:
@@ -117,7 +145,10 @@ def check(easy, stage=0):
 
 
 if __name__ == '__main__':
-    for easy in (0, 1):
-        r = check(easy)
-        print('[reaper-respec]', 'easy' if easy else 'normal', r)
-    print('[reaper-respec] PASS uncuttable scythe, 16-way release aim, Facet Ram escort')
+    for stage in (0, 3, 6):
+        for easy in (0, 1):
+            r = check(easy, stage)
+            print('[reaper-respec] stage', stage + 1,
+                  'easy' if easy else 'normal', r)
+    print('[reaper-respec] PASS uncuttable scythe, 16-way release aim, Facet Ram '
+          'escort, per-stage cast lanes and Hornet escort (#284)')

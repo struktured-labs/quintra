@@ -10,6 +10,7 @@
 #include "game/entity.h"
 #include "game/enemy_ai.h"
 #include "game/player.h"
+#include "game/reaper_cast.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/tiles.h"
@@ -34,10 +35,16 @@ u8 dungeon_return_hit_damage(u8 damage) BANKED {
 }
 
 u8 dungeon_return_spawn_swarm(void) BANKED {
-    static const i8 dx[12] = { -4, 4, 0, 0, -4, 4, -4, 4, -6, 6, 0, 0 };
-    static const i8 dy[12] = { 0, 0, -4, 4, -4, -4, 4, 4, 0, 0, -6, 6 };
+    // #284: four outer diagonals give the larger late-stage escort room.
+    static const i8 dx[16] = { -4, 4, 0, 0, -4, 4, -4, 4, -6, 6, 0, 0,
+        -6, 6, -6, 6 };
+    static const i8 dy[16] = { 0, 0, -4, 4, -4, -4, 4, 4, 0, 0, -6, 6,
+        -4, -4, 4, 4 };
     u8 i, made = 0;
-    u8 limit = RUN_IS_EASY() ? 4 : 6;
+    // #284: one more Hornet from stage 7 (Normal 6/6/7, Easy 4/4/5). The
+    // escort is the expensive part of a hunt frame: two extra Hornets cost
+    // about a fifth of the frame rate, so the ramp leans on the cast lanes.
+    u8 limit = (u8)((RUN_IS_EASY() ? 4 : 6) + (reaper_stage_tier() >> 1));
     // #315: the Reaper hunt adds larger Facet Rams on top of the Hornets.
     // Their armour is open only from behind, so the stand-off spot has to
     // move; the hunt still ends when the Reaper falls.
@@ -45,7 +52,7 @@ u8 dungeon_return_spawn_swarm(void) BANKED {
         ? (RUN_IS_EASY() ? 1 : 2) : 0));
     i16 bx = entities[room_encounter_target].x >> 3;
     i16 by = entities[room_encounter_target].y >> 3;
-    for (i = 0; i < 12 && made < total; ++i) {
+    for (i = 0; i < 16 && made < total; ++i) {
         i16 tx = bx + dx[i], ty = by + dy[i];
         i16 px = tx * 8, py = ty * 8;
         i16 ax = px - player.x, ay = py - player.y;
