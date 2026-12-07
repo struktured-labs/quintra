@@ -348,7 +348,16 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
     }
     // Resume the suspended run (room regenerates from the saved seed +
     // counter; hud_init runs in room_enter, so RUN_INIT is skippable).
-    if ((pressed & J_A) && has_save && sram_load_run()) {
+    if ((pressed & J_A) && has_save && !sram_load_run()) {
+        // The record failed its range checks and was wiped (#540). Drop the
+        // dead CONTINUE line instead of leaving an A that does nothing.
+        has_save = 0;
+        sfx_play(SFX_COIN);
+        render_title();
+        title_draw_spirits();
+        return SCREEN_SELF;
+    }
+    if ((pressed & J_A) && has_save) {
         // The title overwrote OBJ palettes and sprite tiles; force room_enter
         // to re-upload the stage identity even if a prior (dead) run had
         // already shown this stage (#425).
