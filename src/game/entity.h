@@ -42,6 +42,13 @@ enum {
 #define ENEMY_AUX_BUBBLE_IMMORTAL 0xB7
 #define ENEMY_IS_CLEAR_HAZARD(e) \
     ((e)->ai_data[2] == ENEMY_AUX_BUBBLE_IMMORTAL)
+// #316 note crawler: an immortal Bubble that also carries this tag in
+// ai_data[5] (unused by the Bubble). Shots pass through it, its contact is
+// a fixed heart plus a short DISARM, and it roams by note_crawler_tick.
+#define ENEMY_AUX_NOTE_CRAWLER 0xC5
+#define ENEMY_IS_NOTE_CRAWLER(e) \
+    ((e)->ai_data[0] == ENEMY_BUBBLE \
+     && (e)->ai_data[5] == ENEMY_AUX_NOTE_CRAWLER)
 
 typedef struct {
     u8     type;

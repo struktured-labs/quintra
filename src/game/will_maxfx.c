@@ -313,8 +313,9 @@ static void fx_hit(u8 j, u8 dmg) {
 #define BODY_Y(e) ((i16)((e)->y + (i16)(((e)->hitbox & 0x0F) >> 1)))
 
 static u8 is_body(const entity_t *e) {
+    // #316: a note crawler is not a target -- no aim, chain, or status.
     return (e->flags & (EF_ACTIVE | EF_ON_SCREEN)) == (EF_ACTIVE | EF_ON_SCREEN)
-        && e->type == ENT_ENEMY;
+        && e->type == ENT_ENEMY && !ENEMY_IS_NOTE_CRAWLER(e);
 }
 
 // Hit every on-screen body within r of (x, y) once per mask. Returns the

@@ -26,6 +26,7 @@
 #include "render/tiles.h"
 #include "content.h"
 #include "game/enemy_def.h"
+#include "game/note_crawler.h"
 
 // Per-AI scratch layout in entity_t:
 //   ai_data[0] = content enemy id (all AIs)
@@ -632,7 +633,11 @@ void enemy_update(entity_t *e, u8 idx) BANKED {
         weak_pattern_tick(e, (u8)(0x80 | idx));
     }
     if (id == ENEMY_HORNET && hornet_swarm_tick(e, idx)) return;
-    if (id == ENEMY_BUBBLE) { bubble_tick(e); return; }
+    if (id == ENEMY_BUBBLE) {
+        if (e->ai_data[5] == ENEMY_AUX_NOTE_CRAWLER) note_crawler_tick(e, idx);
+        else bubble_tick(e);
+        return;
+    }
     if (id == ENEMY_BLUE_CRAWLER
         && e->ai_data[2] == ENEMY_AUX_OOZE_FRAGMENT) {
         ooze_fragment_update(e, idx); return;

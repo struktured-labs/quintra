@@ -6,6 +6,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/entity.h"
+#include "game/note_crawler.h"
 #include "game/player.h"
 #include "game/pickup.h"
 #include "game/prism_toggle.h"
@@ -73,6 +74,8 @@ void puzzle_prepare_room_role(void) BANKED {
             room_tilemap[y][x] &= 0x7F;
     room_combat_sealed = (room_puzzle_kind != PUZZLE_NONE)
         ? 0 : puzzle_combat_seal_policy();
+    // #316: unsolved note rooms from Stage 3 get their roaming hazards.
+    note_crawler_room_prepare();
 }
 
 u8 puzzle_combat_seal_policy(void) BANKED {

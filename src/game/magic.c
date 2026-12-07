@@ -197,8 +197,9 @@ static u8 turn_toward(u8 cur, u8 want) {
 }
 
 static u8 is_body(const entity_t *e) {
+    // #316: a note crawler is not a target -- no aim, chain, or status.
     return (e->flags & (EF_ACTIVE | EF_ON_SCREEN)) == (EF_ACTIVE | EF_ON_SCREEN)
-        && e->type == ENT_ENEMY;
+        && e->type == ENT_ENEMY && !ENEMY_IS_NOTE_CRAWLER(e);
 }
 
 static u8 is_heavy(const entity_t *e, u8 j) {

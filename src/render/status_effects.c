@@ -1,4 +1,5 @@
-#pragma bank 16
+#pragma bank 33
+// Moved from bank 16 (full) to make room for the #316 crawler checks.
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include "game/entity.h"

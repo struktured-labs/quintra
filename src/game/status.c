@@ -24,6 +24,7 @@
 #include "render/tiles.h"
 #include "content.h"
 #include "game/enemy_def.h"
+#include "game/note_crawler.h"
 
 u8 player_status_kind;
 u8 status_apply_req;
@@ -62,6 +63,8 @@ u8 status_hostile_damage_taken(u8 idx) BANKED {
     u8 defense = status_player_effective_stat(QSTATUS_STAT_DEF);
     u8 incoming = entities[idx].damage;
     u8 taken;
+    // #316: a note crawler's touch is a fixed heart; armor does not soak it.
+    if (ENEMY_IS_NOTE_CRAWLER(&entities[idx])) return NOTE_CRAWLER_DAMAGE;
     if (entities[idx].type == ENT_ENEMY
         && enemy_status_kind[idx] == QSTATUS_INVERSION
         && enemy_status_aux[idx] == QSTATUS_INVERT_DAMAGE
@@ -312,6 +315,8 @@ void status_enemy_apply(u8 idx, u8 kind, u8 ticks) BANKED {
         return;
     e = &entities[idx];
     if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) return;
+    // #316: nothing freezes, slows, or turns a note crawler.
+    if (ENEMY_IS_NOTE_CRAWLER(e)) return;
     if (!ticks) ticks = status_duration(kind);
     // Elites and Colossi resist duration rather than ignoring the system.
     // Stop becomes a short stagger and Mute cannot erase an entire boss phase.
@@ -329,29 +334,6 @@ void status_enemy_apply(u8 idx, u8 kind, u8 ticks) BANKED {
     else enemy_status_aux[idx] = 0;
     e->ai_data[7] = 8;
     status_signal_at(kind, FIX8_TO_INT(e->x), FIX8_TO_INT(e->y));
-}
-
-u8 status_hostile_kind_for_enemy(u8 eid) BANKED {
-    switch (eid) {
-        case ENEMY_SHADE:          return QSTATUS_BLIND;
-        case ENEMY_WARLOCK:
-        case ENEMY_DREAD_BELL:     return QSTATUS_MUTE;
-        case ENEMY_ROPE:
-        case ENEMY_FACET_RAM:      return QSTATUS_BLEED;
-        case ENEMY_FOLD_STAR:      return QSTATUS_STOP;
-        case ENEMY_GLOAM_LEECH:    return QSTATUS_CURSE;
-        case ENEMY_CINDER_MAW:
-        case ENEMY_CINDER_KITE:    return QSTATUS_BURN;
-        case ENEMY_MIRROR_MOTH:    return QSTATUS_INVERSION;
-        case ENEMY_MIRE_SPORE:
-        case ENEMY_BRAMBLE_SPRITE: return QSTATUS_POISON;
-        case ENEMY_RUNE_LANTERN:
-        case ENEMY_DUSK_MIDGE:     return QSTATUS_CONFUSION;
-        case ENEMY_BOG_TOAD:       return QSTATUS_BRITTLE;
-        case ENEMY_FROST_LANCER:   return QSTATUS_SLOW;
-        case ENEMY_BUBBLE:         return QSTATUS_DISARM;
-        default:                   return QSTATUS_NONE;
-    }
 }
 
 void status_try_hostile_hit(u8 hostile_idx) BANKED {
@@ -373,6 +355,11 @@ void status_try_hostile_hit(u8 hostile_idx) BANKED {
     if (kind == QSTATUS_NONE || kind >= QSTATUS_COUNT) return;
     if (kind == QSTATUS_CONFUSION && confusion_immune) return;
     if (kind == QSTATUS_DISARM && disarm_immune) return;
+    // #316: a note crawler always stuns the attack, briefly.
+    if (e->type == ENT_ENEMY && ENEMY_IS_NOTE_CRAWLER(e)) {
+        status_player_apply(QSTATUS_DISARM, NOTE_CRAWLER_DISARM_TICKS);
+        return;
+    }
     chance = status_hostile_proc_chance(
         kind,
         (u8)((e->type == ENT_ENEMY && (e->flags & EF_RARE))
