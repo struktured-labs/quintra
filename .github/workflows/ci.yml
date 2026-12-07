@@ -339,6 +339,7 @@ jobs:
         run: |
           uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_hidden_secrets.py
           uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_hidden_secret_reentry.py
+          uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_sanctuary_secret_return.py
 
       - name: PyBoy procgen variety (pack alphas, roster grammar, floors)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
