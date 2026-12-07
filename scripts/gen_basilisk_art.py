@@ -9,6 +9,8 @@ scripts/basilisk_art_grids.json (colour index 0 transparent, 1 body,
   python3 scripts/gen_basilisk_art.py                 # JSON -> C
   python3 scripts/gen_basilisk_art.py --png OUT.png   # 6x preview sheet
   python3 scripts/gen_basilisk_art.py --from-gpt RAW  # re-quantize RAW/*.png -> JSON
+  python3 scripts/gen_basilisk_art.py --from-gpt-sheet t1 SHEET.png
+      # one tier from a 3-pose GPT sheet (idle | sway | fire), shared coil anchor
 
 VRAM bank-1 OBJ layout (only one tier is resident; post_spawn loads it):
   176..191 idle 32x32, 192..207 walk, 10..25 fire/charge (row-major 4x4)
@@ -243,7 +245,105 @@ def from_gpt(raw):
     GRIDS.write_text(json.dumps(g, indent=1))
 
 
+def from_gpt_sheet(tier, sheet):
+    """Quantize one tier from a three-pose GPT sheet (idle | sway | fire, left
+    to right, on a dark or white background) into g["tiers"][tier].
+
+    All three poses share one scale and one anchor (the coil's bottom centre),
+    so the base never moves between frames; only the head and tail animate.
+    Each 32x32 cell takes the majority of body / highlight / dark pixels in
+    its source block, then dark cells touching colour become the 1-px outline
+    and the rest turn transparent.
+    """
+    import numpy as np
+    from PIL import Image
+
+    a = np.array(Image.open(sheet).convert("RGB")).astype(int)
+    r, g_, b = a[..., 0], a[..., 1], a[..., 2]
+    lum = 0.30 * r + 0.59 * g_ + 0.11 * b
+    white = (a.min(-1) > 235)
+    dark = (a.max(-1) < 110) | white   # also drops the soft glow halo
+    cls = np.where(dark, 0, np.where(lum > 170, 3, 1))
+    if white.mean() > 0.3:   # white sheet: the black ink is outline, not bg
+        cls[(a.max(-1) < 70)] = 2
+    colour = cls != 0
+    colour &= ~white
+    cols = np.where((cls == 1).any(0) | (cls == 3).any(0))[0]
+    runs, s0, p0 = [], cols[0], cols[0]
+    for x in cols[1:]:
+        if x - p0 > 24:
+            runs.append((s0, p0 + 1))
+            s0 = x
+        p0 = x
+    runs.append((s0, p0 + 1))
+    runs = sorted(runs, key=lambda q: q[1] - q[0], reverse=True)[:3]
+    runs.sort()
+    if len(runs) != 3:
+        sys.exit(f"{sheet}: expected 3 poses, found {len(runs)} column runs")
+    boxes = []
+    for x0, x1 in runs:
+        m = (cls[:, x0:x1] == 1) | (cls[:, x0:x1] == 3)
+        ys, xs = np.where(m)
+        top, bot = ys.min(), ys.max() + 1
+        base = ys > bot - (bot - top) * 0.22          # the coil's lowest loop
+        ax = x0 + (xs[base].min() + xs[base].max() + 1) / 2
+        boxes.append((x0 + xs.min(), x0 + xs.max() + 1, top, bot, ax))
+    up = max(bt - tp for _, _, tp, bt, _ in boxes)
+    left = max(ax - l for l, _, _, _, ax in boxes)
+    right = max(rr - ax for _, rr, _, _, ax in boxes)
+    cell = max(up / 30.0, (left + right) / 30.0)
+    acol = 1 + left / cell + (30 - (left + right) / cell) / 2
+    out = {}
+    for pose, (x0, x1), (l, rr, tp, bt, ax) in zip(POSES, runs, boxes):
+        own = np.zeros_like(cls)
+        own[:, x0:x1] = cls[:, x0:x1]   # never sample a neighbouring pose
+        grid = np.zeros((32, 32), int)
+        ink = np.zeros((32, 32))
+        for y in range(32):
+            for x in range(32):
+                sy0 = bt - (31 - y) * cell
+                sx0 = ax + (x - acol) * cell
+                iy0, iy1 = int(round(sy0)), int(round(sy0 + cell))
+                ix0, ix1 = int(round(sx0)), int(round(sx0 + cell))
+                if iy1 <= 0 or ix1 <= 0 or iy0 >= cls.shape[0] or ix0 >= cls.shape[1]:
+                    continue
+                blk = own[max(iy0, 0):iy1, max(ix0, 0):ix1]
+                n = np.bincount(blk.ravel(), minlength=4) / max(blk.size, 1)
+                ink[y, x] = n[0] + n[2]
+                if n[1] + n[3] >= 0.45:
+                    grid[y, x] = 3 if n[3] >= n[1] else 1
+                elif n[2] >= 0.4:
+                    grid[y, x] = 2
+        o = grid.copy()
+        # Interior ink (pupil, mouth line, coil seams) thinner than a cell:
+        # keep it as outline colour when the cell is enclosed by colour.
+        for y in range(1, 31):
+            for x in range(1, 31):
+                if grid[y, x] and ink[y, x] >= 0.30 and all(
+                        grid[y + dy, x + dx] for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1))):
+                    o[y, x] = 2
+        for y in range(32):
+            for x in range(32):
+                if grid[y, x]:
+                    continue
+                near = any(grid[yy, xx] in (1, 3)
+                           for yy in range(max(0, y - 1), min(32, y + 2))
+                           for xx in range(max(0, x - 1), min(32, x + 2)))
+                if near:
+                    o[y, x] = 2
+        out[pose] = ["".join(str(int(v)) for v in row) for row in o]
+    g = json.loads(GRIDS.read_text())
+    g["tiers"][tier] = out
+    g["note"] = ("Colour indices (0 transparent, 1 body, 2 outline/dark, 3 highlight) "
+                 "quantized from gpt-image-2.6-sunburst renders by "
+                 "scripts/gen_basilisk_art.py (--from-gpt-sheet for the body tiers).")
+    GRIDS.write_text(json.dumps(g, indent=1))
+
+
 def main():
+    if len(sys.argv) > 3 and sys.argv[1] == "--from-gpt-sheet":
+        from_gpt_sheet(sys.argv[2], sys.argv[3])
+        return
     if len(sys.argv) > 2 and sys.argv[1] == "--from-gpt":
         from_gpt(sys.argv[2])
     g = json.loads(GRIDS.read_text())
