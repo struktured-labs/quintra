@@ -35,7 +35,7 @@ Verified symbols, not the draft's line numbers:
 | `room_tick` returns `SCREEN_VICTORY` | `src/game/room.c`, `pending_unseal` handling then `if (run_state.victory) return SCREEN_VICTORY`. The draft's 1989–1998 range is the rubble/portal block, not this check. |
 | Canonical win records SRAM only at exactly 9 bosses | `victory_enter` in `src/game/victory.c`. Later colossi skip the epilogue (`ending_beat = 3`). Results prompt is `START=END A=DESCEND`. |
 | Meta record is 12 bytes, checksum at `[11]` | `src/game/sram_meta.c`. Magic `QM`, version 2, best/runs/wins/best-time, checksum = sum of bytes `[3..10]` stored at `[11]`. |
-| Reaper flag | `RUN_REAPER_CLEARED_BIT` is `dungeon_puzzles` bit 2 (`src/game/run_state.h`). |
+| Reaper flag | `RUN_REAPER_CLEARED_BIT` is `dungeon_puzzles` bit 2 (`src/game/run_state.h`). That byte is zeroed at every dungeon start, so it only means "this dungeon". The run-long twin is `RUN_REAPER_RUN_BIT`, `powerup_shrines` bit 7, set by the same kill (#327). |
 | Companion discovery | Not a `companion_intro` field. `companion_intro` in `room.c` is a local. Persistence is `companion_cooldown & COMPANION_DISCOVERED_BIT` (`src/game/companion.h`). |
 | `dungeon_puzzles` bit 7 | `RUN_WAYSTONE_BIT`. It is not free. Bit 4 and bit 5 are unused. |
 | Colossus BG tiles | `BGT_COLOSSUS_VOID..BGT_COLOSSUS_HORN` is **9 tiles** (55–63), and those indices are walkable (`room_tile_walkable`). |
@@ -53,8 +53,11 @@ Verified symbols, not the draft's line numbers:
 On the results page (`victory_ending_beat == 3`) after a canonical clear
 (`bosses_beaten == BOSSES_TO_WIN`):
 
-- If `RUN_REAPER_CLEARED_BIT` is set and `companion_discovered()` is true,
-  the prompt is `START=END A=DRAGMAR`.
+- If this run cleared a Stage Reaper (`RUN_REAPER_RUN_BIT`, or
+  `RUN_REAPER_CLEARED_BIT` for suspends saved before #327) and
+  `companion_discovered()` is true, the prompt is `START=END A=DRAGMAR`.
+  The Reaper may have fallen in any of the nine dungeons; before #327 only a
+  Void Sanctum hunt counted because the per-dungeon bit was wiped.
 - Otherwise the prompt stays `START=END A=DESCEND`.
 
 `A` during a tableau does nothing, matching the current skip contract.

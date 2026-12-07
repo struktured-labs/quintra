@@ -180,6 +180,7 @@ typedef struct {
     u32 rift_caves;
     // Power shrines claimed this run. Bit 0 = this stage's dungeon shrine
     // (cleared at the next dungeon start). Bits 1..3 = Riftwild regions 0..2.
+    // Bit 7 = RUN_REAPER_RUN_BIT (a Stage Reaper fell this run; #327).
     // Appended so older suspends load as unclaimed (0).
     u8  powerup_shrines;
     // Local-cell bits 0..31: bomb-only walls opened this dungeon (#173).
@@ -223,6 +224,10 @@ void run_state_despawn_cooled_enemies(void) BANKED;
 #define RUN_STAGE_SIGIL_BIT(stage) ((u16)(1u << ((stage) % BOSSES_TO_WIN)))
 #define RUN_TRIAL_BIT       ((u8)(1u << 0))
 #define RUN_REAPER_CLEARED_BIT ((u8)(1u << 2))
+// Run-long twin of RUN_REAPER_CLEARED_BIT, kept in powerup_shrines bit 7.
+// dungeon_puzzles is wiped at every dungeon start, but the Hexa Dragmar
+// unlock asks whether this run cleared a Stage Reaper (spec 2026-11-09 §0.2).
+#define RUN_REAPER_RUN_BIT ((u8)(1u << 7))
 // Bit 7 is RUN_WAYSTONE_BIT. Hexa uses the free bit 4.
 #define RUN_HEXA_SANCTUM_BIT ((u8)(1u << 4))
 #define RUN_REAPER_HUNT_BIT    ((u8)(1u << 7))
