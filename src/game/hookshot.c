@@ -84,7 +84,7 @@ void projectile_update_hookshot(entity_t *e, u8 idx) BANKED {
                 || e->y+7>=room_world_height) { e->state=2; break; }
             tile=room_tile_at_px(e->x+3,e->y+3);
             // Sun Lattice snag-and-spin (spec Q3): a rotatable Helio Vane
-            // turns 90 degrees and the hook retracts without pulling.
+            // turns 45 degrees and the hook retracts without pulling.
             if (tile==BGT_PILLAR && room_puzzle_kind==PUZZLE_SUN_LATTICE
                 && sun_lattice_hook((u8)((e->x+3)>>3),(u8)((e->y+3)>>3))) {
                 e->state=2; break;

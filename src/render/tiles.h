@@ -111,6 +111,11 @@
    horizontal, vertical, crossing. Clear of Hexa 40..55 and bank-1 OBJ. */
 #define SUN_LATTICE_TILE       56
 #define SUN_LATTICE_TILE_COUNT 7
+/* Sun Lattice flat panes '-' and '|' (issue #324), VRAM bank 1 BG 112..113:
+   past the Riftwild pieces (64..98) and clear of HUD_B_LETTER (126). Like
+   the slots above they are reloaded whenever a lattice room is painted. */
+#define SUN_LATTICE_FLAT_TILE       112
+#define SUN_LATTICE_FLAT_TILE_COUNT 2
 
 // Compass-only 8px legend letters. Keeping these as authored BG tiles avoids
 // invoking the console/font system or turning the map back into a text page.

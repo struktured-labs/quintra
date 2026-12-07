@@ -833,3 +833,38 @@ Display only. Layouts, the trace, solvability and tile indices are unchanged.
 - Art source: `scripts/gen_sun_lattice_art.py` (hand-pixeled, `--preview`).
 - Test: `scripts/test_sun_lattice_anim.py`.
 
+
+## Intent pass (issue #324, 2026-12-07)
+
+Playtest: a lattice solved by accident after one or two strikes. Each
+rotatable vane had two angles and Stage 3 started with one vane wrong.
+
+- **Four-angle Helio Vanes.** A strike now turns a rotatable vane 45 degrees:
+  `|` -> `/` -> `-` -> `\` -> `|` (`sl_ang` 3, 0, 2, 1; `SL_NEXT_ANG`).
+  `/` and `\` reflect as before. The flat panes `-` and `|` let light graze
+  along their edge (`-` passes East/West, `|` North/South) and stop light
+  that meets their face. Fixed Vanes keep `/` or `\`. Decoys start at any of
+  the four angles. The Hookshot, Morningstar, bombs and every other strike
+  turn a vane one step, as before.
+- **Art.** Two new tiles in VRAM bank 1 BG 112..113 (`SUN_LATTICE_FLAT_TILE`),
+  drawn by `scripts/gen_sun_lattice_art.py` from the same framed glass as the
+  angled mirror and reloaded with the rest of the lattice art.
+- **Scramble.** Every rotatable path vane starts 1-3 strikes from solved
+  (Stage 3 included), the room then asks at least 3/4/4/5/5/6/6 strikes for
+  Ember..Void (`sl_min_hits`), and `short_solve()` rejects any room that is
+  lit on arrival or that any one- or two-strike sequence could light,
+  pushing a vane further back (up to 8 times) or falling back to Layout 1 at
+  six strikes. The check strikes only vanes the light reaches (`sl_touch`),
+  which is exact: a strike elsewhere changes no beam.
+- **Solver.** `solve()` (Rust) and the Python harness BFS now search angle
+  states, striking only vanes the light reaches, and return the struck
+  indices in order (a vane may repeat). Fewest strikes from arrival (2000
+  seeds, Trial): Stage 3 3-6 (mean 4.2), Stage 4 4-12 (8.0), Stage 5 4-15
+  (10.0), Stages 6-7 5-12 (8.1), Stages 8-9 6-9 (6.1).
+- **Tests.** `scripts/test_sun_lattice_parity.py` (C == Rust, solver
+  parity), Rust `scrambled_rooms_are_solvable_from_scratch` (every plan is
+  at least 3 strikes), `intended_scramble_meets_the_stage_minimum`,
+  `flat_panes_graze_and_block`, and `test_puzzles.py`'s
+  `lattice_needs_intent`: on the cart, two real strikes on the first lit
+  vane leave every stage's lattice locked, then the solver's sequence
+  unlocks it.

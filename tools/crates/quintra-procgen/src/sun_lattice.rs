@@ -36,6 +36,19 @@ const WEDGES: [u8; 7] = [0, 1, 1, 1, 1, 2, 2];
 const SUB_V: [u8; 7] = [0, 1, 1, 1, 1, 0, 0];
 const FIXED_N: [u8; 7] = [0, 0, 0, 1, 1, 2, 2];
 const DECOY: [u8; 7] = [0, 0, 1, 1, 2, 2, 2];
+/// Fewest strikes the scramble asks for (#324): never one or two.
+pub const MIN_HITS: [u8; 7] = [3, 4, 4, 5, 5, 6, 6];
+
+/// Vane angles: 0 `/`, 1 `\`, 2 `-`, 3 `|`. One strike turns a vane 45
+/// degrees: `|` -> `/` -> `-` -> `\` -> `|`.
+pub const NEXT_ANG: [u8; 4] = [2, 3, 1, 0];
+const PREV_ANG: [u8; 4] = [3, 2, 0, 1];
+const ANG_POS: [u8; 4] = [0, 2, 1, 3];
+
+/// Strikes a vane at `ang` still needs to reach `solved`.
+pub fn strikes_between(ang: u8, solved: u8) -> u8 {
+    ANG_POS[solved as usize].wrapping_sub(ANG_POS[ang as usize]) & 3
+}
 
 /// Tiles a beam passes over when tracing against a room tilemap.
 pub fn passable(t: u8) -> bool {
@@ -66,6 +79,8 @@ pub struct Trace {
     pub beam_h: Vec<(u8, u8)>,
     pub beam_v: Vec<(u8, u8)>,
     pub lit: Vec<bool>,
+    /// Rotatable vanes the light reached (reflected, grazed or stopped).
+    pub touched: Vec<bool>,
     pub solved: bool,
 }
 
@@ -301,7 +316,7 @@ pub fn generate(seed: u32, bosses_beaten: u8, role: u8) -> Lattice {
         for _ in 0..8 {
             let x = X0 + g.rnd() % 14;
             let y = Y0 + g.rnd() % 11;
-            let a = g.rnd() & 1;
+            let a = g.rnd() & 3;
             if !bit_get(&g.occ, x, y) && g.far_from_fixtures(x, y) {
                 g.add(x, y, VANE, a);
                 break;
@@ -314,35 +329,95 @@ pub fn generate(seed: u32, bosses_beaten: u8, role: u8) -> Lattice {
         g.crystal = Some((step(e.x, DX[e.ang as usize], 2), step(e.y, DY[e.ang as usize], 2)));
     }
 
-    // Only path vanes count; Stage 3 flips half (rounded up), Stage 4+ all.
-    let mut flipped: u8 = 0;
-    let want = if s != 0 { rot } else { (rot + 1) >> 1 };
+    // Every path vane starts one to three strikes from solved; the room asks
+    // for at least MIN_HITS[s]; no one- or two-strike shortcut survives.
+    let mut hits: u8 = 0;
     for i in 0..path_n {
-        if g.fx[i].kind == VANE && g.rnd() & 1 != 0 {
-            g.fx[i].ang ^= 1;
-            flipped += 1;
+        if g.fx[i].kind == VANE {
+            let want = 1 + g.rnd() % 3;
+            hits = hits.wrapping_add(want);
+            for _ in 0..want {
+                g.fx[i].ang = PREV_ANG[g.fx[i].ang as usize];
+            }
         }
     }
-    let mut i = 0;
-    while i < path_n && (flipped < want || trace(&g.fx, None).solved) {
-        if g.fx[i].kind == VANE && g.fx[i].ang == g.fx[i].solved_ang {
-            g.fx[i].ang ^= 1;
-            flipped += 1;
-        }
-        i += 1;
+    let mut k: u8 = 0;
+    while hits < MIN_HITS[s] && push_back(&mut g.fx, path_n, k) {
+        hits += 1;
+        k += 1;
     }
-    if trace(&g.fx, None).solved {
+    let mut bad = short_solve(&mut g.fx);
+    let mut k: u8 = 0;
+    while bad && k < 8 {
+        if !push_back(&mut g.fx, path_n, k) {
+            break;
+        }
+        bad = short_solve(&mut g.fx);
+        k += 1;
+    }
+    if bad {
         g.fallback();
-        g.fx[1].ang = 0;
+        // Both fallback vanes three strikes from solved: six in all.
+        g.fx[1].ang = 3;
+        g.fx[2].ang = 2;
     }
     Lattice { fixtures: g.fx, crystal: g.crystal, attempts: g.attempts }
+}
+
+fn push_back(fx: &mut [Fixture], path_n: usize, from: u8) -> bool {
+    for j in 0..path_n {
+        let i = (from as usize + j) % path_n;
+        if fx[i].kind == VANE && strikes_between(fx[i].ang, fx[i].solved_ang) < 3 {
+            fx[i].ang = PREV_ANG[fx[i].ang as usize];
+            return true;
+        }
+    }
+    false
+}
+
+/// Lit now, or lit after one or two strikes on vanes the light reaches.
+fn short_solve(fx: &mut [Fixture]) -> bool {
+    let t0 = trace(fx, None);
+    if t0.solved {
+        return true;
+    }
+    for a in 0..fx.len() {
+        if !t0.touched[a] {
+            continue;
+        }
+        let sa = fx[a].ang;
+        fx[a].ang = NEXT_ANG[sa as usize];
+        let t1 = trace(fx, None);
+        let mut hit = t1.solved;
+        for b in 0..fx.len() {
+            if hit {
+                break;
+            }
+            if !t1.touched[b] {
+                continue;
+            }
+            let sb = fx[b].ang;
+            fx[b].ang = NEXT_ANG[sb as usize];
+            hit = trace(fx, None).solved;
+            fx[b].ang = sb;
+        }
+        fx[a].ang = sa;
+        if hit {
+            return true;
+        }
+    }
+    false
 }
 
 /// Trace every beam. With `map`, rays stop on tiles that are not
 /// [`passable`] (the cart's `sl_trace(1)`); without, the open-room check
 /// the generator uses.
 pub fn trace(fx: &[Fixture], map: Option<&[[u8; MAP_W as usize]; MAP_H as usize]>) -> Trace {
-    let mut out = Trace { lit: vec![false; fx.len()], ..Trace::default() };
+    let mut out = Trace {
+        lit: vec![false; fx.len()],
+        touched: vec![false; fx.len()],
+        ..Trace::default()
+    };
     let mut q: Vec<(u8, u8, u8)> = Vec::with_capacity(QUEUE);
     for f in fx {
         if f.kind == EMITTER && q.len() < QUEUE {
@@ -361,8 +436,19 @@ pub fn trace(fx: &[Fixture], map: Option<&[[u8; MAP_W as usize]; MAP_H as usize]
             if let Some(i) = fx.iter().position(|f| f.x == x && f.y == y) {
                 let k = fx[i].kind;
                 if k == VANE || k == FIXED {
-                    d = if fx[i].ang != 0 { 3 - d } else { d ^ 1 };
-                    continue;
+                    let a = fx[i].ang;
+                    if k == VANE {
+                        out.touched[i] = true;
+                    }
+                    if a < 2 {
+                        d = if a != 0 { 3 - d } else { d ^ 1 };
+                        continue;
+                    }
+                    // Flat panes: grazed along the edge, stopped by the face.
+                    if (a == 2) == (d & 1 != 0) {
+                        continue;
+                    }
+                    break;
                 }
                 if k == BIFROST {
                     for nd in [(d + 1) & 3, (d + 3) & 3] {
@@ -420,44 +506,51 @@ pub fn harness_seed(i: u32) -> u32 {
 }
 
 
-/// Fewest vane turns that light every Obelisk, found without peeking at
-/// `solved_ang`: an exhaustive search over the rotatable vanes, smallest
-/// turn count first (ties break on the lowest fixture indices). Each turn
-/// flips a vane between `/` and `\\`, so a vane is turned at most once.
+/// Fewest strikes that light every Obelisk, as the struck fixture indices
+/// in order (a vane may repeat), found without peeking at `solved_ang`.
+/// Breadth-first over vane angles, striking only vanes the current light
+/// reaches (a strike elsewhere changes nothing, and any shortest plan can
+/// be reordered so every strike lands on a lit vane), in fixture order.
+/// `scripts/sun_lattice_harness.py` runs the same search, tie for tie.
 /// `None` means no setting of the rotatable vanes lights every Obelisk.
 pub fn solve(
     fx: &[Fixture],
     map: Option<&[[u8; MAP_W as usize]; MAP_H as usize]>,
 ) -> Option<Vec<usize>> {
-    let vanes: Vec<usize> = (0..fx.len()).filter(|&i| fx[i].kind == VANE).collect();
-    let k = vanes.len();
-    assert!(k <= 16, "{k} rotatable vanes is beyond the search budget");
-    let mut masks: Vec<u32> = (0..1u32 << k).collect();
-    masks.sort_by_key(|m| (m.count_ones(), std::cmp::Reverse(m.reverse_bits())));
+    use std::collections::{HashMap, VecDeque};
+    let start: Vec<u8> = fx.iter().map(|f| f.ang).collect();
+    let mut parent: HashMap<Vec<u8>, Option<(Vec<u8>, usize)>> = HashMap::new();
+    parent.insert(start.clone(), None);
+    let mut pending = VecDeque::from([start]);
     let mut work = fx.to_vec();
-    for m in masks {
-        for (b, &i) in vanes.iter().enumerate() {
-            work[i].ang = fx[i].ang ^ ((m >> b) & 1) as u8;
+    while let Some(angles) = pending.pop_front() {
+        for (f, &a) in work.iter_mut().zip(&angles) {
+            f.ang = a;
         }
-        if trace(&work, map).solved {
-            return Some((0..k).filter(|b| m >> b & 1 != 0).map(|b| vanes[b]).collect());
+        let t = trace(&work, map);
+        if t.solved {
+            let mut plan = Vec::new();
+            let mut at = angles;
+            while let Some(Some((prev, i))) = parent.get(&at).cloned() {
+                plan.push(i);
+                at = prev;
+            }
+            plan.reverse();
+            return Some(plan);
+        }
+        for i in 0..fx.len() {
+            if !t.touched[i] {
+                continue;
+            }
+            let mut next = angles.clone();
+            next[i] = NEXT_ANG[next[i] as usize];
+            if !parent.contains_key(&next) {
+                parent.insert(next.clone(), Some((angles.clone(), i)));
+                pending.push_back(next);
+            }
         }
     }
     None
-}
-
-/// Every setting of the rotatable vanes that lights every Obelisk.
-pub fn solution_count(fx: &[Fixture]) -> usize {
-    let vanes: Vec<usize> = (0..fx.len()).filter(|&i| fx[i].kind == VANE).collect();
-    let mut work = fx.to_vec();
-    (0..1u32 << vanes.len())
-        .filter(|m| {
-            for (b, &i) in vanes.iter().enumerate() {
-                work[i].ang = fx[i].ang ^ ((m >> b) & 1) as u8;
-            }
-            trace(&work, None).solved
-        })
-        .count()
 }
 
 #[cfg(test)]
@@ -545,20 +638,20 @@ mod tests {
                     let l = generate(harness_seed(i), stage - 1, role);
                     let plan = solve(&l.fixtures, None)
                         .unwrap_or_else(|| panic!("stage {stage} role {role} seed {i} unsolvable"));
-                    assert!(!plan.is_empty(), "stage {stage} seed {i} needs no turns");
+                    // #324: one or two lucky strikes never solve a room.
+                    assert!(plan.len() >= 3, "stage {stage} role {role} seed {i}: {plan:?}");
                     let mut f = l.fixtures.clone();
                     for &v in &plan {
-                        f[v].ang ^= 1;
+                        f[v].ang = NEXT_ANG[f[v].ang as usize];
                     }
                     assert!(trace(&f, None).solved);
-                    // The intended tree is never shorter than the plan, and
-                    // from Stage 4 the plan turns every rotatable path vane
-                    // (no shortcut) in nearly every room; see below.
-                    let intended = l
+                    // The intended tree is never shorter than the plan.
+                    let intended: usize = l
                         .fixtures
                         .iter()
-                        .filter(|f| f.kind == VANE && f.ang != f.solved_ang)
-                        .count();
+                        .filter(|f| f.kind == VANE)
+                        .map(|f| strikes_between(f.ang, f.solved_ang) as usize)
+                        .sum();
                     assert!(plan.len() <= intended, "stage {stage} seed {i}");
                 }
             }
@@ -579,6 +672,45 @@ mod tests {
         for (k, m) in means.iter().enumerate().skip(1) {
             assert!(*m >= means[0] + 0.75, "Stage {} mean {m:.2} vs Stage 3 {:.2}", k + 3, means[0]);
         }
+    }
+
+    #[test]
+    fn intended_scramble_meets_the_stage_minimum() {
+        for stage in 3..=9u8 {
+            for role in 0..2 {
+                for i in 0..400 {
+                    let l = generate(harness_seed(i), stage - 1, role);
+                    let intended: u8 = l
+                        .fixtures
+                        .iter()
+                        .filter(|f| f.kind == VANE)
+                        .map(|f| strikes_between(f.ang, f.solved_ang))
+                        .sum();
+                    let min = MIN_HITS[(stage - 3) as usize];
+                    assert!(intended >= min, "stage {stage} seed {i}: {intended} < {min}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn flat_panes_graze_and_block() {
+        // Brazier fires East along y=5 at a vane in (8, 5), Obelisk at (12, 5).
+        let mk = |ang| {
+            vec![
+                Fixture { x: 4, y: 5, kind: EMITTER, ang: 1, solved_ang: 1 },
+                Fixture { x: 8, y: 5, kind: VANE, ang, solved_ang: ang },
+                Fixture { x: 12, y: 5, kind: OBELISK, ang: 0, solved_ang: 0 },
+            ]
+        };
+        assert!(trace(&mk(2), None).solved, "'-' lets light graze East");
+        assert!(!trace(&mk(3), None).solved, "'|' stops light on its face");
+        assert!(!trace(&mk(0), None).solved && !trace(&mk(1), None).solved);
+        assert!(trace(&mk(3), None).touched[1]);
+        // One strike cycles '|' -> '/' -> '-' -> '\\' -> '|'.
+        assert_eq!([NEXT_ANG[3], NEXT_ANG[0], NEXT_ANG[2], NEXT_ANG[1]], [0, 2, 1, 3]);
+        assert_eq!(strikes_between(3, 2), 2);
+        assert_eq!(solve(&mk(3), None), Some(vec![1, 1]));
     }
 
     #[test]
