@@ -427,6 +427,8 @@ static u8 combat_cut_hostile_shot(entity_t *shot, u8 i, entity_t *ej, u8 j) {
     if (ej->type != ENT_PROJECTILE) return 0;
     if (ej->flags & EF_PLAYER_PROJ) return 0;
     if (!shot->ai_data[2]) return 0;
+    // The Reaper's warned scythe is dodged, not parried (#315).
+    if (ej->ai_data[6] == PROJ_AUX_MORTAL_SCYTHE) return 0;
     if (combat_shot_misses(ej)) return 0;
     fx_spawn(SPR_FX_IMPACT, 6,
         FIX8_TO_INT(ej->x),
