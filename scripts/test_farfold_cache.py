@@ -17,6 +17,8 @@ NOI = ROM.with_suffix(".noi").read_text()
 ENTITY_SIZE = 28
 MAX_ENTITIES = 32
 ENT_ENEMY = 2
+ENEMY_BUBBLE = 44
+ENEMY_AUX_BUBBLE_IMMORTAL = 0xB7
 ENT_PICKUP = 3
 PICKUP_FARFOLD_RELIC = 19
 RUN_FARFOLD_CACHE_BIT = 0x02
@@ -212,6 +214,20 @@ def main():
         settle(pb, 360)
         assert farfold_entities(pb) == [relic], (
             "optional relic expired before the player could explore to it")
+
+        # An unkillable Bubble (one in eight in Shadow Keep / Golden Temple
+        # pools) is avoid-only: it must not keep the relic refused (#226).
+        bubble = next(EN + slot * ENTITY_SIZE for slot in range(MAX_ENTITIES)
+                      if not pb.memory[EN + slot * ENTITY_SIZE + 1] & 1)
+        for k in range(ENTITY_SIZE):
+            pb.memory[bubble + k] = 0
+        pb.memory[bubble] = ENT_ENEMY
+        pb.memory[bubble + 1] = 0x03
+        put16(pb, bubble + 3, 40)
+        put16(pb, bubble + 7, 40)
+        pb.memory[bubble + 14] = 6
+        pb.memory[bubble + 17] = ENEMY_BUBBLE
+        pb.memory[bubble + 19] = ENEMY_AUX_BUBBLE_IMMORTAL
 
         inventory_before = bytes(pb.memory[PL + 24 + i] for i in range(16))
         put16(pb, PL + 9, 212)
