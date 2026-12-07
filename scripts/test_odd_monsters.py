@@ -27,7 +27,7 @@ STATES = ROOT / "tmp" / "stage-states"
 HOPPER, GLAIVE, CENSER = 45, 46, 47
 NAMES = {HOPPER: "cinder_hopper", GLAIVE: "rim_glaive", CENSER: "hollow_censer"}
 # stage index -> odd bodies homed there (content/src/stages.rs)
-HOMES = {HOPPER: {2, 7}, GLAIVE: {3, 6}, CENSER: {5, 8}}
+HOMES = {HOPPER: {2, 7}, GLAIVE: {3}, CENSER: {5, 8}}
 AUX_ODD = 0xF8
 FX_SHADOW = 0xD5
 P_HP, P_IFRAMES = 2, 15   # player_state_t offsets

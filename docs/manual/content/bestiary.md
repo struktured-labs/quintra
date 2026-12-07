@@ -80,7 +80,7 @@ Names are the ones in the content tables, abbreviations included. Health is the 
 Full-size bodies with strange movement and big 16-pixel shots. Each flashes before it attacks. At most two of a kind in a room.
 
 - **Cinder Hopper.** Health 18. Crouches while a shadow marks where it will land, then leaps onto that spot and throws a ring of embers. Get off the shadow. Ember, Bloodmoon.
-- **Rim Glaive.** Health 16. Crawls along the walls. When you line up with it across the room it rears up and throws a big spinning blade down the lane. The blade flies back to the thrower, so don't step into its return path. Frost, Temple.
+- **Rim Glaive.** Health 16. Crawls along the walls. When you line up with it across the room it rears up and throws a big spinning blade down the lane. The blade flies back to the thrower, so don't step into its return path. Frost.
 - **Hollow Censer.** Health 20. Drifts in a figure-eight. It stops and rings, then releases a slow orb that follows you. Three shots pop the orb. Shadow, Sanctum.
 
 ## On the roster, off the ordinary mix

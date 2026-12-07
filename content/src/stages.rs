@@ -152,8 +152,7 @@ pub const STAGES: [StageTheme; 9] = [
         // The Sunwheel makes the Temple a positioning test: it maintains a
         // compact orbit and marks a changing opposite lane, while the rest
         // of the pool preserves room for melee and counter-play lessons.
-        // Lane 13: Rim Glaive (46) is carved from the last two bands.
-        enemy_pool: &[(4, 10), (7, 13), (18, 10), (20, 15), (21, 15), (24, 10), (32, 6), (36, 8), (42, 6), (37, 3), (46, 4)],
+        enemy_pool: &[(4, 10), (7, 13), (18, 10), (20, 15), (21, 15), (24, 10), (32, 6), (36, 8), (42, 8), (37, 5)],
     },
     // 7 — Bloodmoon (crimson/black)
     StageTheme {

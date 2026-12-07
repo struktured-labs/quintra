@@ -284,7 +284,7 @@ mod tests {
     #[test]
     fn lane13_odd_bodies_live_in_their_stages_only() {
         // id -> stages that may roll it (2026-12-07 odd-monster spec).
-        let homes: [(u8, &[usize]); 3] = [(45, &[2, 7]), (46, &[3, 6]), (47, &[5, 8])];
+        let homes: [(u8, &[usize]); 3] = [(45, &[2, 7]), (46, &[3]), (47, &[5, 8])];
         for (id, want) in homes {
             for (s, stage) in stages::STAGES.iter().enumerate() {
                 let has = stage.enemy_pool.iter().any(|&(e, w)| e == id && w > 0);

@@ -53,7 +53,6 @@ void odd_art_load(u8 stage) BANKED {
         case 2: set_sprite_data(112, 8, odd_cinder_hopper); break;
         case 3: set_sprite_data(112, 8, odd_rim_glaive); break;
         case 5: set_sprite_data(112, 8, odd_hollow_censer); break;
-        case 6: set_sprite_data(112, 8, odd_rim_glaive); break;
         case 7: set_sprite_data(112, 8, odd_cinder_hopper); break;
         case 8: set_sprite_data(112, 8, odd_hollow_censer); break;
         default: break;

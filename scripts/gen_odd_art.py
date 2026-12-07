@@ -40,7 +40,6 @@ STAGE_BODIES = {
     2: ["cinder_hopper"],
     3: ["rim_glaive"],
     5: ["hollow_censer"],
-    6: ["rim_glaive"],
     7: ["cinder_hopper"],
     8: ["hollow_censer"],
 }

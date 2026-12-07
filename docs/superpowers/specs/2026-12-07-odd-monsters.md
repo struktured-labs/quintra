@@ -74,7 +74,7 @@ from bank-1 tiles. The Homing Orb also takes player shots.
 | id | name | movement | attack | stages (weight %) |
 |---|---|---|---|---|
 | 45 | Cinder Hopper | Leap | Shockwave | Ember (4), Bloodmoon (4) |
-| 46 | Rim Glaive | WallHug | Glaive | Frost (4), Golden (4) |
+| 46 | Rim Glaive | WallHug | Glaive | Frost (4) |
 | 47 | Hollow Censer | Figure8 | HomingOrb | Shadow (5), Void (4) |
 | 48 | Grave Mole | Burrow | SplitBoulder | batch 2 |
 | 49 | Glass Knight | MirrorHero | Lance | batch 2 |
@@ -112,8 +112,17 @@ Stats follow the stage curve of their neighbours (HP 14-26, damage 2, score
 CDF bands (and every seed-pinned test) keep their rolls; `MAX_POOL` /
 `STAGE_POOL_MAX` rise from 10 to 11 (the pool tables live in the home
 bank, which had 40 bytes free; 12 overflowed it). Batch 2 must either swap
-weights inside an 11-entry pool or flatten the tables to a jagged array. Crystal Caverns and Verdant Hollow are
-untouched (attract demos, fixed-roster performance fixture).
+weights inside an 11-entry pool or flatten the tables to a jagged array.
+Crystal Caverns and Verdant Hollow are untouched (attract demos,
+fixed-roster performance fixture).
+
+A pool's entry count still moves the room roster picks (`stage_pool_n`
+indexes the Command/Pair species walk), so a new entry reshuffles which
+species lead a seed's rooms. Golden Temple was meant to host the Glaive too,
+but its 11th entry moved the pinned full-campaign Waystone (seed 2064128163)
+onto a Hex Walker + Sun Basilisk Command roster. The lattice drops the
+basilisk and the Hex Walker cap of 3 thins the guard pack below 5. Golden
+keeps main's pool until that thin-room case is fixed.
 
 Caps: two of each per room at room population (reinforcement waves and
 mini-boss escorts arrive later and can add more; the two-big-shot cap still
