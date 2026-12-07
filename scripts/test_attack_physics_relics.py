@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from pyboy import PyBoy
+from test_bubble_clear import boot_room
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -35,15 +35,10 @@ HERO = 4
 
 
 def boot():
-    pb = PyBoy(str(ROM), window="null", cgb=True)
-    pb.tick(240)
-    pb.button("start")
-    pb.tick(30)
-    for _ in range(HERO):
-        pb.button("down")
-        pb.tick(16)
-    pb.button("a")
-    pb.tick(80)
+    # Wait for the live room instead of fixed frame counts: a ROM change that
+    # shifts boot or room-build timing by a frame used to leave this fixture
+    # outside the room ("primary attack failed to spawn").
+    pb = boot_room(HERO)
     for i in range(20 * 17):
         pb.memory[TM + i] = 1
     return pb

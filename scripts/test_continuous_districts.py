@@ -205,12 +205,15 @@ def settle_checkpoint(pb):
     Measured on the Easy court checkpoint: the LCD stays off for 18 frames
     after load_state while that room build completes, which the fixed
     12-frame settle handed to cross() as a "seam blanked the LCD".
+    The checkpoint can also resume with the LCD still lit for 8 frames
+    before that build blanks it, so wait for a lit run longer than that
+    stale prefix.
     """
     lit = 0
     for _ in range(240):
         pb.tick()
         lit = lit + 1 if pb.memory[0xFF40] & 0x80 else 0
-        if lit >= 8:
+        if lit >= 32:
             return
     raise AssertionError("checkpoint room never lit the LCD")
 

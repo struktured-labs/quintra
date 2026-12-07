@@ -381,10 +381,15 @@ def main():
     # its feet-anchor: close enough for the HUD context, but not a purchase.
     for off, value in ((9, wx), (10, 0), (11, wy - 8), (12, 0)):
         pb.memory[pl + off] = value
-    tick(6)
-    pb.memory[0xFF4F] = 0
+    # The context hint is drawn on a later game frame; a frame can span more
+    # than one PyBoy tick, so poll rather than sample a fixed tick.
+    for _ in range(30):
+        tick(1)
+        pb.memory[0xFF4F] = 0
+        if pb.memory[0x9C00 + 12] == 40:
+            break
     assert pb.memory[0x9C00 + 12] == 40, \
-        "nearby heart stock did not show the healing offer icon"
+        f"nearby heart stock did not show the healing offer icon: {pb.memory[0x9C00 + 12]}"
     assert bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 8, 14)), \
         "nearby heart stock did not show its $5 price beside the offer icon"
     for off, value in ((9, 16), (10, 0), (11, 16), (12, 0)):

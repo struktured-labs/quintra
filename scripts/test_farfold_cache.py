@@ -203,6 +203,10 @@ def main():
         assert not (pb.memory[RS + 28] & RUN_FARFOLD_CACHE_BIT)
         put16(pb, PL + 9, 72)
         put16(pb, PL + 11, 60)
+        # A game frame can span more than one PyBoy tick. Let the move land
+        # before the guards vanish: otherwise a pickup pass that already
+        # matched the hero on the relic finishes after the clear and takes it.
+        settle(pb, 6)
 
         clear_hostiles(pb)
         settle(pb, 360)
