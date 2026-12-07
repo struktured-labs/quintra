@@ -1,4 +1,5 @@
 #pragma bank 5
+#include "game/bark.h"
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
@@ -445,6 +446,10 @@ static void pickup_near_callout(entity_t *e, u8 palette, u8 tile) {
 }
 
 void pickup_update(entity_t *e, u8 idx) BANKED {
+    // Lore A6: speakers say one line unprompted when the hero comes near.
+    if (e->ai_data[0] == PICKUP_WAYFARER
+        || pickup_is_town_resident(e->ai_data[0]))
+        bark_update(e);
     if (e->ai_data[0] == PICKUP_WILDCARD) {
         // Violet/red/gold cycling is an explicit risk tell: this is neither
         // ordinary loot nor a guaranteed upgrade. It remains optional.

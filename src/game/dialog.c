@@ -3,6 +3,7 @@
 // stage creatures. The room is resumed rather than regenerated on exit, so a
 // conversation cannot reroll enemies, stock, secrets, or the dungeon graph.
 
+#include "game/lore_text.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include <gbdk/console.h>
@@ -33,7 +34,12 @@ u8 dialog_page;
 static u8 dialog_is_reward;
 static u8 dialog_is_stage;
 static u16 dialog_stage_ticks;
-
+// Lore A3 (lane 14): the Colossus card at its door, once per approach
+// (room.c's boss_threshold_warned). No WRAM of its own: WRAM sits at the
+// stack floor.
+#define DIALOG_BOSS_CARD 2
+#define DIALOG_BOSS_TICKS 150
+#define DIALOG_BOSS_GUARD 24   // frames before A/B/START may skip it
 static const u16 dialog_palette[4] = {
     BGR555(1, 2, 6), BGR555(7, 10, 17),
     BGR555(21, 22, 25), BGR555(31, 31, 31),
@@ -92,6 +98,10 @@ static void wayfarer_title(void) {
 }
 
 static void dialog_title(void) {
+    if (dialog_is_stage == DIALOG_BOSS_CARD) {
+        boss_card_draw(dialog_topic, 0);
+        return;
+    }
     if (dialog_is_stage) {
         text_write(dialog_topic < N_STAGES ? stage_names[dialog_topic]
             : "THE DEEP RIFT");
@@ -315,6 +325,10 @@ static void dialog_paint(void) {
     if (!dialog_is_reward) {
         gotoxy(1, 2); text_write("------------------");
     }
+    if (dialog_is_stage == DIALOG_BOSS_CARD) {
+        boss_card_draw(dialog_topic, 1);   // body + footer; bank 12 is full
+        goto shown;
+    }
     if (dialog_is_stage) {
         if (dialog_topic < 3)
             dialog_lines("THE WOUND DEEPENS", "STONE ROOT EMBER",
@@ -343,6 +357,7 @@ static void dialog_paint(void) {
     dialog_line(16, dialog_is_stage ? "^3A/B/START^0 ENTER"
         : dialog_is_reward ? "^3A/B^0 CONTINUE"
         : dialog_page ? "^3A/B^0 RETURN" : "^3A^0 NEXT   ^3B^0 RETURN");
+shown:
     SHOW_BKG;
     DISPLAY_ON;
     if (dialog_kind == PICKUP_MERCHANT && dialog_page) SHOW_SPRITES;
@@ -363,6 +378,13 @@ void dialog_prepare_reward(u8 kind, u8 topic) BANKED {
     dialog_page = 0;
     dialog_is_reward = 1;
     dialog_is_stage = 0;
+}
+
+// Lore A3: lore_text.c's boss_door() arms the Colossus card through here.
+void dialog_arm_boss(u8 stage) BANKED {
+    dialog_prepare_stage(stage);
+    dialog_is_stage = DIALOG_BOSS_CARD;
+    dialog_stage_ticks = DIALOG_BOSS_TICKS;
 }
 
 void dialog_prepare_stage(u8 stage) BANKED {
@@ -402,6 +424,10 @@ screen_id_t dialog_tick(u8 keys, u8 pressed) {
     keys;
     if (dialog_is_stage) {
         if (dialog_stage_ticks) dialog_stage_ticks--;
+        // A mashed attack must not skip a Colossus card unread.
+        if (dialog_is_stage == DIALOG_BOSS_CARD && dialog_stage_ticks
+                > DIALOG_BOSS_TICKS - DIALOG_BOSS_GUARD)
+            pressed = 0;
         if (!dialog_stage_ticks || (pressed & (J_A | J_B | J_START))) {
             room_request_resume();
             return SCREEN_ROOM;

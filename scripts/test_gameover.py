@@ -176,15 +176,13 @@ def main():
         # so no stale dungeon attribute byte can tint the score.
         bg_map = 0x9C00 if (first.memory[0xFF40] & 0x08) else 0x9800
 
+        # Banked reads: a host VBK write can split the game's own VBK=1
+        # attribute writes and turn them into tile writes.
         def row_tiles(y, x, n):
-            first.memory[0xFF4F] = 0
-            return bytes(first.memory[bg_map + y * 32 + x:bg_map + y * 32 + x + n])
+            return bytes(first.memory[0, bg_map + y * 32 + x:bg_map + y * 32 + x + n])
 
         def row_attrs(y, x, n):
-            first.memory[0xFF4F] = 1
-            out = bytes(first.memory[bg_map + y * 32 + x:bg_map + y * 32 + x + n])
-            first.memory[0xFF4F] = 0
-            return out
+            return bytes(first.memory[1, bg_map + y * 32 + x:bg_map + y * 32 + x + n])
 
         header = font_tiles("THE SPARK RETURNS")
         assert row_tiles(1, 1, len(header)) == header, "death card header missing"
@@ -214,9 +212,7 @@ def main():
             assert tile == i and attr & 0x0F == 0x09 and 0 < y < 160, \
                 f"hero OBJ {i} wrong: y={y} x={x} tile={tile} attr={attr:#x}"
         # The doubled tiles must not be blank (they come from the class atlas).
-        first.memory[0xFF4F] = 1
-        hero_bytes = bytes(first.memory[0x8000:0x8100])
-        first.memory[0xFF4F] = 0
+        hero_bytes = bytes(first.memory[1, 0x8000:0x8100])
         assert any(hero_bytes), "2x hero tiles are blank"
 
         # Input guard: a fresh A edge in the first frames must not skip the

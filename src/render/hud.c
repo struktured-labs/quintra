@@ -1,5 +1,6 @@
 #pragma bank 8
 
+#include "game/bark.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
@@ -14,6 +15,8 @@
 #include "render/palette.h"
 #include "render/tiles.h"
 #include "render/tiles.h"
+
+extern u8 room_resume_flag;   // room.c
 
 // HUD palette — bright accent (red hearts, gold coin) on dark BG
 static const u16 hud_palette[4] = {
@@ -122,6 +125,8 @@ void hud_init(void) BANKED {
     loot_seconds = 0xFF;
     hud_hp_seen = player.hp;
     hud_notice_reset();
+    // Lore A6: one bark per fresh room; a dialog resume keeps it spent.
+    if (!room_resume_flag) bark_reset();
 
     // Fill all 20 WIN tiles with blank, then set palette attribute = 7
     // (except the MP columns 8-9, which take the blue palette 6)

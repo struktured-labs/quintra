@@ -17,6 +17,7 @@
 #include "game/companion.h"
 #include "game/curse.h"
 #include "game/dialog.h"
+#include "game/lore_text.h"
 #include "game/dungeon_director.h"
 #include "game/dungeon_law.h"
 #include "game/dungeon_tools.h"
@@ -1409,8 +1410,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         }
         if (near) {
             boss_threshold_warned = 1;
-            boss_voice(room_stage(), BOSS_VOICE_DOOR);
             room_shake(1, 12);
+            // Door call + the Colossus title card (bank 34: bank 1 is full).
+            if (boss_door(room_stage())) return SCREEN_DIALOG;
         }
     }
     if (room_paused) return SCREEN_SELF;

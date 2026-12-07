@@ -114,7 +114,7 @@ static const u16 ds_obj_fx[4] = {
 };
 
 static const char *const ds_lore_generic[4] = {
-    "FIVE DEFY UNNAMING", "BELLS NAME THE LOST",
+    "FIVE DEFY UNNAMING", "BELLS KEEP NAMES",
     "REKINDLE THE DAWN", "THE WILD REMEMBERS",
 };
 static const char *const ds_lore_stage[9] = {

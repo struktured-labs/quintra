@@ -56,10 +56,10 @@ def press(pb, button, held=4, released=4):
 
 def bg_row(pb, y, x, n, attrs=False):
     base = 0x9C00 if (pb.memory[0xFF40] & 0x08) else 0x9800
-    pb.memory[0xFF4F] = 1 if attrs else 0
-    out = bytes(pb.memory[base + y * 32 + x:base + y * 32 + x + n])
-    pb.memory[0xFF4F] = 0
-    return out
+    # Banked read: a host write to VBK can land between the game's own
+    # VBK=1 attribute writes and turn them into tile writes.
+    bank = 1 if attrs else 0
+    return bytes(pb.memory[bank, base + y * 32 + x:base + y * 32 + x + n])
 
 
 def obj_palette(pb, slot):
