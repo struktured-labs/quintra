@@ -9,13 +9,18 @@ hardware.
 ## Setup
 
 - Primary: charged Analogue Pocket with the ordinary latest ROM.
-- Recovery: the four `QDEMO` ROM/save pairs produced by `make demo-kit`.
+- Recovery: the six `QDEMO` ROM/save pairs produced by `make demo-kit`
+  (Pocket layout at the kit root, MiSTer layout under `MiSTer/`, raw backups
+  under `pristine-saves/`). The hardware checklist is
+  `docs/2026-12-07-stream-demo-hardware-checklist.md`.
 - Backup: laptop, known-good wired controller, itch build, and the raw ROM.
 - Carry the current ROM hash separately and test the exact display/controller
   chain before doors open.
 
-At a `QDEMO` title, press A for **CONTINUE**. START intentionally creates a
-new run and replaces that station's prepared suspend.
+Press B to skip the lore intro, then A at the `QDEMO` title for **CONTINUE**.
+START intentionally creates a new run and replaces that station's prepared
+suspend. CONTINUE holds a blank screen for up to about 2 s while the room
+rebuilds (#511); do not press anything during it.
 
 ## Five-minute path
 
@@ -25,6 +30,9 @@ new run and replaces that station's prepared suspend.
    Boomerang, and use B during the prepared signature cooldown.
 3. Use `QDEMO 3 CRYSTAL BOSS` for the first scrolling Colossus.
 4. Use `QDEMO 4 RIFTWILD` only when exploration or the soundtrack comes up.
+5. For late-game footage, `QDEMO 8 BLOODMOON SAURAN EASY` resumes Stage 8 on
+   Easy with Sauran, and `QDEMO 8B BLOODMOON BOSS SAURAN EASY` resumes the same
+   run at the boss door.
 
 ## Recovery
 
@@ -34,6 +42,10 @@ new run and replaces that station's prepared suspend.
   time rather than debugging at the table.
 - Run ends early: offer another hero or Easy, then use a prepared station if
   they want to see a later system.
+- A station died or someone pressed START: death is permanent, so the title
+  no longer offers CONTINUE. Copy the station's save back from the kit
+  (`Saves/...` for Pocket, `MiSTer/saves/GBC/` or `pristine-saves/` for MiSTer)
+  and relaunch. `make demo-kit` proves this restore resumes the identical run.
 
 ## Useful feedback
 
