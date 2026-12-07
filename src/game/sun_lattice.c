@@ -22,6 +22,8 @@
 #define SLT_BEAM_H  (SUN_LATTICE_TILE + 4)
 #define SLT_BEAM_V  (SUN_LATTICE_TILE + 5)
 #define SLT_BEAM_X  (SUN_LATTICE_TILE + 6)
+#define SLT_FLAT_H  (SUN_LATTICE_FLAT_TILE + 0)
+#define SLT_FLAT_V  (SUN_LATTICE_FLAT_TILE + 1)
 #define SL_ATTR_BANK1 0x08
 #define SL_ATTR_HFLIP 0x20
 
@@ -44,6 +46,12 @@ static const u8 sl_tile_art[SUN_LATTICE_TILE_COUNT * 16] = {
     0xBD, 0x7E, 0xBD, 0x7E, 0x5A, 0x3C, 0x5A, 0x3C, 0x5A, 0x3C, 0x4A, 0x3C, 0x5A, 0x3C, 0x5A, 0x3C,
     // beam_x
     0xBD, 0x7E, 0x3D, 0xFE, 0xD8, 0xFF, 0xFB, 0xFF, 0xFF, 0xFF, 0xC8, 0xFF, 0x1B, 0xFC, 0xDA, 0x3C,
+};
+
+// Flat panes '-' and '|' (#324), from scripts/gen_sun_lattice_art.py.
+static const u8 sl_flat_art[SUN_LATTICE_FLAT_TILE_COUNT * 16] = {
+    0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0xFF, 0x7E, 0xFF, 0x7E, 0x81, 0x7E, 0xFF, 0x00, 0x00, 0x00,
+    0x3E, 0x00, 0x3A, 0x1C, 0x3A, 0x1C, 0x3A, 0x1C, 0x3A, 0x1C, 0x3A, 0x1C, 0x3A, 0x1C, 0x3E, 0x00,
 };
 
 static u8 old_h[SL_BITS];
@@ -75,9 +83,10 @@ static void paint_fixture(u8 i) {
     if (k == SLK_EMITTER) {
         tile = SLT_EMITTER; attr |= BGPAL_CRACK;
     } else if (k == SLK_VANE || k == SLK_FIXED) {
-        tile = SLT_VANE;
+        u8 a = sl_ang[i];
+        tile = (a == 2) ? SLT_FLAT_H : (a == 3) ? SLT_FLAT_V : SLT_VANE;
         attr |= (k == SLK_FIXED) ? BGPAL_WALL : BGPAL_CRYSTAL;
-        if (sl_ang[i]) attr |= SL_ATTR_HFLIP;
+        if (a == 1) attr |= SL_ATTR_HFLIP;
     } else if (k == SLK_BIFROST) {
         tile = SLT_BIFROST; attr |= BGPAL_CRYSTAL;
     } else {
@@ -192,6 +201,7 @@ void sun_lattice_paint_all(void) BANKED {
     if (room_puzzle_kind != PUZZLE_SUN_LATTICE) return;
     VBK_REG = 1;
     set_bkg_data(SUN_LATTICE_TILE, SUN_LATTICE_TILE_COUNT, sl_tile_art);
+    set_bkg_data(SUN_LATTICE_FLAT_TILE, SUN_LATTICE_FLAT_TILE_COUNT, sl_flat_art);
     VBK_REG = 0;
     sl_all_lit = sl_trace(1);
     for (i = 0; i < sl_n; ++i) paint_fixture(i);
@@ -212,7 +222,7 @@ static u8 spin(u8 i) {
     if (sl_kind[i] != SLK_VANE || !room_puzzle_locked) return 0;
     if (sl_deb[i]) return 1;
     sl_deb[i] = SL_DEBOUNCE;
-    sl_ang[i] ^= 1;
+    sl_ang[i] = SL_NEXT_ANG(sl_ang[i]);
     paint_fixture(i);
     sun_lattice_retrace();
     sfx_play(SFX_WEAK);
@@ -233,7 +243,7 @@ u8 sun_lattice_hook(u8 tx, u8 ty) BANKED {
     if (room_puzzle_kind != PUZZLE_SUN_LATTICE) return 0;
     i = find_fixture(tx, ty);
     if (i == 0xFF) return 0;
-    // Snag-and-spin (spec question 3): a rotatable vane turns 90 degrees
+    // Snag-and-spin (spec question 3): a rotatable vane turns 45 degrees
     // and the hook retracts. Fixed vanes, Wedges, Braziers, Obelisks and
     // a solved room's frozen vanes keep the ordinary latch-and-pull.
     return spin(i);

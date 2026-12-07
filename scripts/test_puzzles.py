@@ -1276,6 +1276,20 @@ def swing_settles(pb, i, before, what):
             f"one {what} swing turned vane {i} more than once")
 
 
+def shatter_lattice_crystal(pb):
+    """Break the Stage 3 teaching crystal if it still blocks the first run."""
+    cx, cy = pb.memory[SL["_sl_crystal_x"]], pb.memory[SL["_sl_crystal_y"]]
+    if cx == 0xFF or pb.memory[TM + cy * 20 + cx] != 22:
+        return False
+    hit = slh.strike(pb, PL, TM, cx, cy,
+                     lambda: pb.memory[TM + cy * 20 + cx] != 22)
+    assert hit, f"could not shatter the lattice crystal at {(cx, cy)}"
+    for _ in range(10):
+        pb.tick()
+    lattice_beams_match(pb, slh.read_state(pb, SL))
+    return True
+
+
 def solve_sun_lattice(pb, frames=None):
     """Turn the room's vanes with real strikes until every Obelisk is lit.
 
@@ -1289,15 +1303,8 @@ def solve_sun_lattice(pb, frames=None):
     obelisks = {i for i, f in enumerate(fixtures) if f["kind"] == slh.SLK_OBELISK}
     lit = slh.trace(fixtures, [f["ang"] for f in fixtures], tilemap(pb))[2]
     assert not obelisks <= lit, "Sun Lattice spawned already lit"
-    cx, cy = pb.memory[SL["_sl_crystal_x"]], pb.memory[SL["_sl_crystal_y"]]
-    if cx != 0xFF and pb.memory[TM + cy * 20 + cx] == 22:
-        hit = slh.strike(pb, PL, TM, cx, cy,
-                         lambda: pb.memory[TM + cy * 20 + cx] != 22)
-        assert hit, f"could not shatter the lattice crystal at {(cx, cy)}"
-        for _ in range(10):
-            pb.tick()
+    if shatter_lattice_crystal(pb):
         snap()
-        lattice_beams_match(pb, slh.read_state(pb, SL))
     # Replan after every strike: spread shots can graze a neighbouring vane,
     # exactly as they would for a player.
     turned = []
@@ -1316,7 +1323,7 @@ def solve_sun_lattice(pb, frames=None):
             pb.tick()
         lattice_beams_match(pb, slh.read_state(pb, SL))
         swing_settles(pb, i, before, "standing")
-    for _ in range(16):
+    for _ in range(48):   # up to three strikes per vane (#324)
         if not pb.memory[LOCKED]:
             break
         fixtures = slh.read_state(pb, SL)
@@ -1403,6 +1410,7 @@ def lattice_vram_contract(pb, fixtures):
     ox, oy = addr("_room_bg_origin_x"), addr("_room_bg_origin_y")
     expect = {slh.SLK_EMITTER: 56, slh.SLK_VANE: 57, slh.SLK_FIXED: 57,
               slh.SLK_BIFROST: 58, slh.SLK_OBELISK: 59}
+    flat = {2: 112, 3: 113}   # SUN_LATTICE_FLAT_TILE: '-' and '|' (#324)
 
     def cells():
         out = []
@@ -1413,10 +1421,13 @@ def lattice_vram_contract(pb, fixtures):
         return out
 
     for (tile, attr), f in zip(cells(), fixtures):
-        assert tile == expect[f["kind"]] and attr & 0x08, (
+        want = expect[f["kind"]]
+        if f["kind"] in (slh.SLK_VANE, slh.SLK_FIXED):
+            want = flat.get(f["ang"], want)
+        assert tile == want and attr & 0x08, (
             f"fixture {f} drew tile {tile} attr {attr:#x}")
         if f["kind"] in (slh.SLK_VANE, slh.SLK_FIXED):
-            assert bool(attr & 0x20) == bool(f["ang"]), "vane flip mismatch"
+            assert bool(attr & 0x20) == (f["ang"] == 1), "vane flip mismatch"
     before = cells()
     for button in ("start", "select"):
         for _ in range(2):
@@ -1463,6 +1474,38 @@ def lattice_rom_matches_rust(pb, fixtures, role):
     return seed, len(py)
 
 
+def lattice_needs_intent(pb):
+    """#324: one or two lucky strikes never light a fresh lattice.
+
+    Offline, the exact fewest-strike search on the live room (terrain
+    included) needs three or more. On the cart, two real strikes on the
+    vane the light reaches first leave the room dark and locked.
+    """
+    shatter_lattice_crystal(pb)
+    fixtures = slh.read_state(pb, SL)
+    tiles = tilemap(pb)
+    plan = slh.solve(fixtures, tiles)
+    assert plan is not None and len(plan) >= 3, (
+        f"lattice solves in {plan}: one or two strikes are enough")
+    for n in range(2):
+        fixtures = slh.read_state(pb, SL)
+        touched = set()
+        slh.trace(fixtures, [f["ang"] for f in fixtures], tilemap(pb), touched)
+        i = min(touched)
+        before = pb.memory[SL["_sl_ang"] + i]
+        hit = slh.strike(pb, PL, TM, fixtures[i]["x"], fixtures[i]["y"],
+                         lambda: pb.memory[SL["_sl_ang"] + i] != before)
+        assert hit, f"accidental strike {n + 1} could not turn vane {i}"
+        for _ in range(SWING_SETTLE):
+            pb.tick()
+        assert pb.memory[LOCKED] == 1, f"strike {n + 1} solved the lattice"
+        fixtures = slh.read_state(pb, SL)
+        assert not all(f["lit"] for f in fixtures
+                       if f["kind"] == slh.SLK_OBELISK), "Obelisks lit"
+        lattice_beams_match(pb, fixtures)
+    return len(plan)
+
+
 def sun_lattice_contract(stage, role="trial", gif=None):
     pb = enter_mission_cell(stage, role)
     bit = 1 if role == "trial" else 1 << 7
@@ -1503,6 +1546,9 @@ def sun_lattice_contract(stage, role="trial", gif=None):
     for _ in range(60):   # let the arrival label and palette fade settle
         pb.tick()
     lattice_vram_contract(pb, fixtures)
+    need = lattice_needs_intent(pb)
+    print(f"  stage {stage} {role}: needs {need} strikes; two accidental "
+          f"strikes leave it locked")
     frames = [pb.screen.image.copy()] if gif is not None else None
     plan = solve_sun_lattice(pb, frames)
     assert pb.memory[LOCKED] == 0, f"lit lattice did not unlock: plan={plan}"

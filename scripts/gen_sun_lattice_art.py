@@ -92,6 +92,25 @@ def mirror(frame):
     return rows
 
 
+def flat_h():
+    """Flat pane '-' (issue #324): the same framed glass as mirror(), laid
+    level. Light grazes along it East/West and stops on its face."""
+    rows = [[0] * 8 for _ in range(8)]
+    for x in range(8):
+        rows[2][x] = rows[6][x] = 1
+        rows[3][x] = rows[4][x] = 3
+        rows[5][x] = 2      # the darker back, as on the angled mirror
+    for y in range(1, 8):
+        rows[y][0] = rows[y][7] = 1   # mounts at both ends
+    rows[1][0] = rows[1][7] = rows[7][0] = rows[7][7] = 0
+    return rows
+
+
+def flat_v():
+    """Flat pane '|': flat_h() stood upright."""
+    return transpose(flat_h())
+
+
 def c_array(name, tiles, per_frame):
     lines = [f"static const u8 {name}[{FRAMES}][{per_frame * 16}] = {{"]
     for frame in tiles:
@@ -128,6 +147,9 @@ def main():
         return
     print("// vane (frame 0)")
     print("    " + " ".join(f"0x{b:02X}," for b in pack(mirror(0))))
+    print("// flat panes '-' and '|' (sl_flat_art in sun_lattice.c)")
+    for fn in (flat_h, flat_v):
+        print("    " + " ".join(f"0x{b:02X}," for b in pack(fn())))
     for name, fn in (("beam_h", beam_h), ("beam_v", beam_v), ("beam_x", beam_x)):
         print(f"// {name} (frame 0)")
         print("    " + " ".join(f"0x{b:02X}," for b in pack(fn(0))))

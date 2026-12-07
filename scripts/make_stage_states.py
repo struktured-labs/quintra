@@ -349,7 +349,7 @@ def _solve_sun_lattice(pyboy, addrs, player, tilemap, locked) -> None:
         slh.strike(pyboy, player, tilemap, cx, cy,
                    lambda: pyboy.memory[tilemap + cy * ROOM_W + cx] != 22)
     # Replan after each strike: spread shots can graze a neighbouring vane.
-    for _ in range(16):
+    for _ in range(48):   # up to three strikes per vane (#324)
         if not pyboy.memory[locked]:
             return
         fixtures = slh.read_state(pyboy, sym)

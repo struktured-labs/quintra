@@ -2,7 +2,7 @@
 """Sun Lattice tool contracts (PR C): Hookshot snag-and-spin, Morningstar.
 
 Spec question 3: a Hookshot that reaches a rotatable Helio Vane in an
-unsolved Sun Lattice room turns it 90 degrees and retracts without pulling
+unsolved Sun Lattice room turns it 45 degrees and retracts without pulling
 the champion. Braziers, Obelisks, Wedges, Fixed Vanes and a solved room's
 frozen vanes keep the ordinary latch-and-pull. The Morningstar's ball turns
 a vane it sweeps into.
@@ -115,7 +115,7 @@ def hook_spins_vane(pb, fixtures, tiles, frames_out=None):
             after = pb.memory[SL["_sl_ang"] + i]
             assert not tool_live(pb, HOOKSHOT), "hook never retracted"
             if after != before:
-                assert after == before ^ 1, "vane turned more than once"
+                assert after == slh.NEXT_ANG[before], "vane turned more than once"
                 assert moved == 0, f"snag-and-spin pulled the champion {moved}px"
                 tp.lattice_beams_match(pb, slh.read_state(pb, SL))
                 return i, lane + (li,)

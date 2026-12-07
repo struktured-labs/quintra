@@ -35,7 +35,8 @@ enum {
     SLK_OBELISK,       // Solar Obelisk target
 };
 
-// sl_ang: 0 = '/', 1 = '\'. Directions: 0 N, 1 E, 2 S, 3 W.
+// sl_ang: 0 = '/', 1 = '\', 2 = '-', 3 = '|' (flat panes, rotatable vanes
+// only). Directions: 0 N, 1 E, 2 S, 3 W.
 extern u8 sl_n;
 extern u8 sl_x[SL_MAX_FIX];
 extern u8 sl_y[SL_MAX_FIX];
@@ -47,7 +48,14 @@ extern u8 sl_crystal_x, sl_crystal_y; // 0xFF when the room has no blocker
 extern u8 sl_beam_h[SL_BITS];
 extern u8 sl_beam_v[SL_BITS];
 extern u8 sl_fixbits[SL_BITS];
+#define SL_TOUCH_BYTES 3          // ceil(SL_MAX_FIX / 8)
+extern u8 sl_touch[SL_TOUCH_BYTES]; // bit i: the last trace reached vane i
+#define SL_TOUCHED(b, i) ((b)[(u8)((i) >> 3)] & (u8)(1u << (u8)((i) & 7)))
 extern u8 sl_attempts;            // generator attempts used (0xFF = fallback)
+// One strike turns a vane 45 degrees: '|' -> '/' -> '-' -> '\' -> '|'.
+// A macro, not a table: sun_lattice.c and sun_lattice_gen.c sit in
+// different banks, so neither may read the other's const data.
+#define SL_NEXT_ANG(a) ((u8)((a) < 2 ? (a) + 2 : 3 - (a)))
 
 // Build the solved optical tree for this seed and stage, then scramble it.
 // role: 0 Trial, 1 Waystone; bosses_beaten: run_state.bosses_beaten.

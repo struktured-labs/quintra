@@ -19,6 +19,8 @@ PASSABLE = {1, 19, 20, 31, 33, 97, 101, 102, 103, 104, 108}
 WALKABLE = {1, 3, 7, 19, 20, 23, 31, 33, 34, *range(9, 19)}
 PILLAR = 21
 PATH_CAP, QUEUE = 32, 5
+# Vane angles 0 '/', 1 '\\', 2 '-', 3 '|'; one strike turns 45 degrees (#324).
+NEXT_ANG = (2, 3, 1, 0)
 
 
 def symbols(noi_text):
@@ -54,8 +56,11 @@ def read_bits(pb, base):
     return out
 
 
-def trace(fixtures, angles, tiles=None):
-    """Return (horizontal cells, vertical cells, lit obelisk indices)."""
+def trace(fixtures, angles, tiles=None, touched=None):
+    """Return (horizontal cells, vertical cells, lit obelisk indices).
+
+    touched, when a set, collects the rotatable vanes the light reaches.
+    """
     at = {(f["x"], f["y"]): i for i, f in enumerate(fixtures)}
     hz, vt, lit = set(), set(), set()
     queue = [(f["x"], f["y"], angles[i]) for i, f in enumerate(fixtures)
@@ -72,8 +77,16 @@ def trace(fixtures, angles, tiles=None):
                 i = at[(x, y)]
                 k = fixtures[i]["kind"]
                 if k in (SLK_VANE, SLK_FIXED):
-                    d = (3 - d) if angles[i] else (d ^ 1)
-                    continue
+                    a = angles[i]
+                    if k == SLK_VANE and touched is not None:
+                        touched.add(i)
+                    if a < 2:
+                        d = (3 - d) if a else (d ^ 1)
+                        continue
+                    # Flat pane: grazed along its edge, stopped by its face.
+                    if (a == 2) == bool(d & 1):
+                        continue
+                    break
                 if k == SLK_BIFROST:
                     for nd in ((d + 1) & 3, (d + 3) & 3):
                         if len(queue) < QUEUE:
@@ -92,19 +105,21 @@ def obelisks(fixtures):
 
 
 def solve(fixtures, tiles):
-    """Fewest vane turns that light every Obelisk, as fixture indices."""
-    vanes = [i for i, f in enumerate(fixtures) if f["kind"] == SLK_VANE]
+    """Fewest strikes that light every Obelisk, as struck fixture indices in
+    order (a vane may repeat). Same search as quintra-procgen's solve():
+    breadth-first, striking only the vanes the light reaches, in order."""
     goal = obelisks(fixtures)
     start = tuple(f["ang"] for f in fixtures)
     seen = {start}
     pending = deque([(start, ())])
     while pending:
         angles, path = pending.popleft()
-        if trace(fixtures, angles, tiles)[2] >= goal:
+        touched = set()
+        if trace(fixtures, angles, tiles, touched)[2] >= goal:
             return list(path)
-        for i in vanes:
+        for i in sorted(touched):
             nxt = list(angles)
-            nxt[i] ^= 1
+            nxt[i] = NEXT_ANG[nxt[i]]
             nxt = tuple(nxt)
             if nxt not in seen:
                 seen.add(nxt)

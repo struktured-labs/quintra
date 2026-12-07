@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 33
 // Sun Lattice generator and beam tracer. Plain C: also compiled on the host
 // (SL_HOST) by scripts/test_sun_lattice_parity.py against the Rust
 // reference in tools/crates/quintra-procgen/src/sun_lattice.rs. Every
@@ -44,7 +44,14 @@ u8 sl_crystal_x, sl_crystal_y;
 u8 sl_beam_h[SL_BITS];
 u8 sl_beam_v[SL_BITS];
 u8 sl_fixbits[SL_BITS];
+u8 sl_touch[SL_TOUCH_BYTES];
 u8 sl_attempts;
+
+// Helio Vanes turn 45 degrees a strike: '|' -> '/' -> '-' -> '\\' -> '|'.
+// sl_ang keeps 0 = '/' and 1 = '\\' (the generator's solved reflectors),
+// with 2 = '-' and 3 = '|' the flat panes (issue #324).
+static const u8 sl_prev_ang[4] = { 3, 2, 0, 1 };
+static const u8 sl_ang_pos[4]  = { 0, 2, 1, 3 };
 
 static u16 sl_rs;
 static u8 sl_occ[SL_BITS];
@@ -63,6 +70,8 @@ static const u8 sl_wedges[7] = { 0, 1, 1, 1, 1, 2, 2 };
 static const u8 sl_sub_v[7]  = { 0, 1, 1, 1, 1, 0, 0 };
 static const u8 sl_fixed[7]  = { 0, 0, 0, 1, 1, 2, 2 };
 static const u8 sl_decoy[7]  = { 0, 0, 1, 1, 2, 2, 2 };
+// Fewest strikes the scramble asks for (#324): never one or two.
+static const u8 sl_min_hits[7] = { 3, 4, 4, 5, 5, 6, 6 };
 
 static u8 rnd(void) {
     sl_rs ^= (u16)(sl_rs << 7);
@@ -237,8 +246,60 @@ static void fallback_tree(void) {
     sl_attempts = 0xFF;
 }
 
+// Strikes vane i still needs to reach its solved angle (0..3).
+static u8 strikes_left(u8 i) {
+    return (u8)((u8)(sl_ang_pos[sl_solved_ang[i]] - sl_ang_pos[sl_ang[i]]) & 3);
+}
+
+// Turn one path vane a further strike away from solved, scanning from
+// `from`. Returns 0 when every path vane already needs three strikes.
+static u8 push_back(u8 path_n, u8 from) {
+    u8 j, i;
+    for (j = 0; j < path_n; ++j) {
+        i = (u8)((u8)(from + j) % path_n);
+        if (sl_kind[i] == SLK_VANE && strikes_left(i) < 3) {
+            sl_ang[i] = sl_prev_ang[sl_ang[i]];
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 1 when the room is lit now, or one or two strikes could light it. A
+// strike on a vane the light never reaches changes nothing, so only the
+// vanes each trace touches are tried: this search is exact for depth 2.
+static u8 short_solve(void) {
+    u8 a, b, sa, sb, hit = 0;
+    u8 t1[SL_TOUCH_BYTES], t2[SL_TOUCH_BYTES];
+    if (sl_trace(0)) return 1;
+    for (a = 0; a < SL_TOUCH_BYTES; ++a) t1[a] = sl_touch[a];
+    for (a = 0; a < sl_n && !hit; ++a) {
+        if (!SL_TOUCHED(t1, a)) continue;
+        sa = sl_ang[a];
+        sl_ang[a] = SL_NEXT_ANG(sa);
+        if (sl_trace(0)) hit = 1;
+        for (b = 0; b < SL_TOUCH_BYTES; ++b) t2[b] = sl_touch[b];
+        for (b = 0; b < sl_n && !hit; ++b) {
+            if (!SL_TOUCHED(t2, b)) continue;
+            sb = sl_ang[b];
+            sl_ang[b] = SL_NEXT_ANG(sb);
+            if (sl_trace(0)) hit = 1;
+            sl_ang[b] = sb;
+        }
+        sl_ang[a] = sa;
+    }
+    return hit;
+}
+
+// The fallback room's scramble: both vanes three strikes from solved, flat
+// panes face-on to the light, so it asks six strikes (every stage minimum).
+static void fallback_scramble(void) {
+    sl_ang[1] = 3;
+    sl_ang[2] = 2;
+}
+
 void sl_generate(u32 seed, u8 bosses_beaten, u8 role) SL_BANKED {
-    u8 s, i, k, want, flipped, rot, fixed_left, path_n;
+    u8 s, i, k, want, hits, rot, fixed_left, path_n;
     s = (u8)((bosses_beaten > 8 ? 8 : bosses_beaten < 2 ? 2 : bosses_beaten) - 2);
     sl_rs = (u16)((u16)seed ^ (u16)(seed >> 16));
     if (role) sl_rs ^= 0x5A5A;
@@ -274,7 +335,7 @@ void sl_generate(u32 seed, u8 bosses_beaten, u8 role) SL_BANKED {
         for (k = 0; k < 8; ++k) {
             u8 x = (u8)(SL_X0 + rnd() % 14);
             u8 y = (u8)(SL_Y0 + rnd() % 11);
-            u8 a = (u8)(rnd() & 1);
+            u8 a = (u8)(rnd() & 3);
             if (!bit_get(sl_occ, x, y) && far_from_fixtures(x, y)) {
                 add_fixture(x, y, SLK_VANE, a);
                 sl_solved_ang[(u8)(sl_n - 1)] = a;
@@ -290,31 +351,30 @@ void sl_generate(u32 seed, u8 bosses_beaten, u8 role) SL_BANKED {
         sl_crystal_y = (u8)(sl_y[0] + sl_dy[d] * 2);
     }
 
-    // Scramble backwards from the solved tree. Only the solved path's
-    // rotatable vanes count: decoys already start at a random angle and
-    // turning them never helps. Stage 3 teaches with half of them wrong
-    // (rounded up); from Stage 4 every path vane starts wrong, so the
-    // fewest-turn solution grows with the tree instead of shrinking when
-    // late stages harden vanes into Fixed Vanes.
-    flipped = 0;
-    want = s ? rot : (u8)((rot + 1) >> 1);
+    // Scramble backwards from the solved tree (#324). Every rotatable path
+    // vane starts one to three strikes from its solved angle, and the whole
+    // room asks for at least sl_min_hits[s] strikes, so one or two lucky
+    // swings never solve it. Decoys already start at a random angle.
+    hits = 0;
     for (i = 0; i < path_n; ++i) {
-        if (sl_kind[i] == SLK_VANE && (rnd() & 1)) {
-            sl_ang[i] ^= 1;
-            flipped++;
+        if (sl_kind[i] == SLK_VANE) {
+            want = (u8)(1 + rnd() % 3);
+            hits = (u8)(hits + want);
+            for (k = 0; k < want; ++k) sl_ang[i] = sl_prev_ang[sl_ang[i]];
         }
     }
-    for (i = 0; i < path_n && (flipped < want || sl_trace(0)); ++i) {
-        if (sl_kind[i] == SLK_VANE && sl_ang[i] == sl_solved_ang[i]) {
-            sl_ang[i] ^= 1;
-            flipped++;
-        }
+    for (k = 0; hits < sl_min_hits[s] && push_back(path_n, k); ++k) hits++;
+    // A mis-turned beam can reach every Obelisk by another route, through
+    // a decoy or along a flat pane's edge. Never publish a room that is lit
+    // on arrival or that one or two strikes could light.
+    want = short_solve();
+    for (k = 0; want && k < 8; ++k) {
+        if (!push_back(path_n, k)) break;
+        want = short_solve();
     }
-    // A mis-turned beam can, very rarely, reach every Obelisk by another
-    // route. Never publish a room that is lit on arrival.
-    if (sl_trace(0)) {
+    if (want) {
         fallback_tree();
-        sl_ang[1] = 0;
+        fallback_scramble();
     }
 }
 
@@ -330,6 +390,7 @@ u8 sl_trace(u8 use_map) SL_BANKED {
     u8 qn = 0, qi, i, x, y, d, steps, all, any;
     bits_clear(sl_beam_h);
     bits_clear(sl_beam_v);
+    sl_touch[0] = sl_touch[1] = sl_touch[2] = 0;
     for (i = 0; i < sl_n; ++i) {
         sl_lit[i] = 0;
         if (sl_kind[i] == SLK_EMITTER && qn < SL_QUEUE) {
@@ -348,8 +409,18 @@ u8 sl_trace(u8 use_map) SL_BANKED {
                     if (sl_x[i] == x && sl_y[i] == y) break;
                 k = sl_kind[i];
                 if (k == SLK_VANE || k == SLK_FIXED) {
-                    d = sl_ang[i] ? (u8)(3 - d) : (u8)(d ^ 1);
-                    continue;
+                    u8 a = sl_ang[i];
+                    if (k == SLK_VANE)
+                        sl_touch[(u8)(i >> 3)] |= (u8)(1u << (u8)(i & 7));
+                    if (a < 2) {
+                        d = a ? (u8)(3 - d) : (u8)(d ^ 1);
+                        continue;
+                    }
+                    // A flat pane lets light graze along its edge ('-'
+                    // passes East/West, '|' North/South) and stops light
+                    // that meets its face.
+                    if ((a == 2) == ((d & 1) != 0)) continue;
+                    break;
                 }
                 if (k == SLK_BIFROST) {
                     if (qn < SL_QUEUE) {
