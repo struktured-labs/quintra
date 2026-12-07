@@ -1,4 +1,5 @@
-#pragma bank 24
+#pragma bank 32
+// Bank 24 is full (#423 + #333 left it 1 B under the 256 B floor).
 
 #include <gbdk/console.h>
 
