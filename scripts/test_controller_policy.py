@@ -52,7 +52,9 @@ def main() -> None:
     assert route_to_hostile(obs, enemy, 52) != 0, \
         "covered target should trigger repositioning"
 
-    obs, enemy = observation(40, 80)
+    # Wolfkin's Claw Sword stab reaches ~32 px past the body (#197), so its
+    # firing lane is 36 px: stand 30 px off the target.
+    obs, enemy = observation(40, 70)
     live = {
         "x": 40, "y": 56, "class_id": 0, "tiles": [1] * (20 * 17),
         "projectiles": [], "hostiles": [{**enemy, "giant": False}],
