@@ -106,7 +106,17 @@ def arm(pb):
 
 
 def fire_max(pb):
+    # The room tick sits out a few frames after the fixture rewrites the
+    # entity table (2 on one build, 3 on the next); an A edge that lands
+    # there is never read, and holding A then fires a plain shot that
+    # spends the Will. Hold right until the hero moves (the room logic is
+    # live), put the hero back, then press A.
     pb.button_press("right")
+    for _ in range(12):
+        pb.tick()
+        if pb.memory[PLAYER + 9] != PX:
+            break
+    put16(pb, PLAYER + 9, PX)
     pb.button_press("a")
     for _ in range(40):
         pb.tick()
