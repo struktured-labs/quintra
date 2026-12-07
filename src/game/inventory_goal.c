@@ -1,4 +1,4 @@
-#pragma bank 24
+#pragma bank 32
 
 #include <gbdk/console.h>
 
