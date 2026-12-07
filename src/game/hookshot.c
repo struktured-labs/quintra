@@ -20,6 +20,11 @@ void secondary_fire(u8 dir,u8 moving,u8 damage) BANKED {
     else if (player.active_item==ITEM_ID_MORNINGSTAR || player.active_item==ITEM_ID_BOMBS)
         used=secondary_heavy_fire(dir,moving);
     else {
+        /* Legacy (#481): magic_input only calls secondary_fire for the four
+         * tools above, so this branch is unreachable from B. The class B
+         * signatures were replaced by the hero spells (spec
+         * 2026-11-17-elemental-hero-magic.md); MAX's Raven Mark target
+         * falls back to the nearest body when no mark is live. */
         if (!STATUS_PLAYER_MUTED() && !player.active_charge && will_fire_signature(dir,damage)) {
             will_begin_signature(); used=1;
         }

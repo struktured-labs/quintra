@@ -8,7 +8,7 @@ Numbers below are the Normal start, before relics. Hearts are health divided by 
 
 Caption: Wolfkin. Fang guards flame. Blade fighter.
 
-Seven hearts. Magic 4. Attack 2. Defense 1. Speed 5. The select screen calls the role a blade fighter, the weapon “stab slash dash,” the power “8 shots brief ward,” and the trait fast movement. The content names are Longblade (Claw Sword) on A and Howl on B. Howl is an eight-way burst and a very short ward, not a room-clearing stun. Wolfkin walks thorn tiles. A movement perk sits on the class; the screen’s words for it are FAST MOVEMENT, and it adds one speed when the run starts, so Wolfkin moves as fast as Vespine.
+Seven hearts. Magic 4. Attack 2. Defense 1. Speed 5. The select screen calls the role a blade fighter, the weapon “stab slash dash,” the power “homing fire + ward,” and the trait fast movement. The content names are Longblade (Claw Sword) on A and Moonfire on B. Moonfire is the only homing spell; hold B for Flame Ward. Wolfkin walks thorn tiles. A movement perk sits on the class; the screen’s words for it are FAST MOVEMENT, and it adds one speed when the run starts, so Wolfkin moves as fast as Vespine.
 
 ## Sauran
 
@@ -16,7 +16,7 @@ Seven hearts. Magic 4. Attack 2. Defense 1. Speed 5. The select screen calls the
 
 Caption: Sauran. Scale holds stone. Armored tank.
 
-Eight hearts. Magic 3. Attack 2. Defense 2. Speed 4. Role: armored tank. Weapon: heavy tail strike, named Tail Spike, a short blow with bonus damage on the hit. Power: Stoneskin, a timed guard against shots and bodies. Trait: health regen. The slow recovery is already baked into the starting body. Sauran pushes rune boulders. The Titan Glove teaches that trick to everyone else.
+Eight hearts. Magic 3. Attack 2. Defense 2. Speed 4. Role: armored tank. Weapon: heavy tail strike, named Tail Spike, a short blow with bonus damage on the hit. Power: Thunder, a sure strike that stuns; hold for Stoneskin, a timed guard against shots and bodies. Trait: health regen. The slow recovery is already baked into the starting body. Sauran pushes rune boulders. The Titan Glove teaches that trick to everyone else.
 
 ## Corvin
 
@@ -24,7 +24,7 @@ Eight hearts. Magic 3. Attack 2. Defense 2. Speed 4. Role: armored tank. Weapon:
 
 Caption: Corvin. Wing reads shadow. Ranged hunter.
 
-Seven hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter. Weapon: returning feather, named Featherbarb. Power: Raven Mark, which marks one live foe so ravens focus it. Trait: show enemy health. Corvin crosses holes. The Rift Hook is that mercy for the other four. Low defense is the price of the returning arc. Do not stand in the pattern while you wait for the feather to come home.
+Seven hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter. Weapon: returning feather, named Featherbarb. Power: Hex, a dark burst that turns a foe's shots on its friends; hold for Shadow Veil. Trait: show enemy health. Corvin crosses holes. The Rift Hook is that mercy for the other four. Low defense is the price of the returning arc. Do not stand in the pattern while you wait for the feather to come home.
 
 ## Picsean
 
@@ -32,7 +32,7 @@ Seven hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter. Weapon
 
 Caption: Picsean. Fin remembers tide. Magic caster.
 
-Seven hearts. Magic 10. Attack 1. Defense 1. Speed 4. The lowest attack on the roster. Role: magic caster. Weapon: piercing bubble, named BubbleBolt, slow and piercing. Power: Tidal Wave, a three-bubble wall and a long guard. Trait: fast magic regen. Picsean swims. The Tide Raft is the same door for the others. Spacing is the whole class. The bolt is slow. You are not.
+Seven hearts. Magic 10. Attack 1. Defense 1. Speed 4. The lowest attack on the roster. Role: magic caster. Weapon: piercing bubble, named BubbleBolt, slow and piercing. Power: Blizzard, an icicle you steer that freezes; hold for Cure. Trait: fast magic regen. Picsean swims. The Tide Raft is the same door for the others. Spacing is the whole class. The bolt is slow. You are not.
 
 ## Vespine
 
@@ -40,4 +40,4 @@ Seven hearts. Magic 10. Attack 1. Defense 1. Speed 4. The lowest attack on the r
 
 Caption: Vespine. Sting defies rot. Fast striker.
 
-Six hearts and a half. Magic 5. Attack 4. Defense 1. Speed 6. The fastest body, and the sharpest base attack. Role: fast striker. Weapon: Stinger, a fast strike with a luck bonus on the weapon itself. Power: Swarm, rotating stingers and an attack ward. Trait: strong elements. The content perk is poison synergy. Vespine crosses vents. Close range is the danger. Swarm’s ward is there so the finish does not have to be suicidal.
+Six hearts and a half. Magic 5. Attack 4. Defense 1. Speed 6. The fastest body, and the sharpest base attack. Role: fast striker. Weapon: Stinger, a fast strike with a luck bonus on the weapon itself. Power: Bramble, a line of poison thorns; hold for Thorn Mirror. Trait: strong elements. The content perk is poison synergy. Vespine crosses vents. Close range is the danger. Thorn Mirror is there so the finish does not have to be suicidal.

@@ -28,8 +28,8 @@ three-screen village between regions and the 4×4 Riftwild overworld after a
 cleared dungeon. Each dungeon has a mini-boss, a merchant, and a Colossus
 with a HUD HP bar. Beat all 9 → VICTORY, then an optional post-win descent.
 
-Combat: A = class primary, B = the selected hero power (free, on a cooldown;
-the Pack aim page also picks a secondary B weapon), A+B = Oath at 2 MP and
+Combat: A = class primary, B = the selected hero spell (tap = attack spell,
+1 MP; hold = ward, 2 MP; the Pack aim page also picks a secondary B weapon), A+B = Oath at 2 MP and
 full-MP Spirit Convergence, plus a Will meter. DEF/LCK/elemental, hit-flash
 + hit-stop + knockback both ways, pickup magnetism, dodge-dash. SRAM bank 0
 suspends the run on room entry and clears it on death (permadeath holds);
@@ -44,7 +44,7 @@ parity check.
 
 ### Controls
 - D-pad move (double-tap a direction to dodge-dash with i-frames) · A
-  primary weapon · B selected hero power (free, cooldown) · A+B oath (2 MP)
+  primary weapon · B hero spell (tap attack 1 MP, hold ward 2 MP) · A+B oath (2 MP)
   · START pack screen · SELECT map/compass · shoot the glowing amber cracked
   walls for secrets · title: A continues a suspended run, SELECT opens
   records and help.
