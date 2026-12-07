@@ -125,8 +125,13 @@ static void lane_bar_draw(u8 cur, u8 max) {
     u8 row[4];
     if (hud_notice_ticks) return;
     if (max == 0) {
+        // Blank only a bar this function drew (0..4). 0xFF means hud_init,
+        // a notice or a power-up already cleared the lane and another owner
+        // may have redrawn it since: blanking then would erase a cached
+        // shop offer that never comes back.
+        if (hud_lane_bar_segs >= 0xFE) { hud_lane_bar_segs = 0xFE; return; }
         segs = 0xFE;
-        if (segs == hud_lane_bar_segs) return;
+        hud_lane_palette = 0xFF;   // the Will / offer writers re-assert
         for (i = 0; i < 4; ++i) row[i] = HUD_BLANK;
     } else {
         if (hud_lane_palette != 7) {
