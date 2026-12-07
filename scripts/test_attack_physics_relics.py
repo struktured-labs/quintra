@@ -65,9 +65,17 @@ def fire(pb):
     pb.memory[PL + 22] = 0
     pb.memory[PL + 42] = 0
     before = set(projectiles(pb))
+    # A room iteration can span several emulator frames, so a 1-frame tap
+    # may never be polled. Hold until the shot exists (the cooldown keeps it
+    # to one deliberate A), then release.
     pb.button_press("right")
     pb.button_press("a")
-    pb.tick()
+    made = []
+    for _ in range(8):
+        pb.tick()
+        made = [shot for shot in projectiles(pb) if shot not in before]
+        if made:
+            break
     pb.button_release("a")
     pb.button_release("right")
     pb.tick(2)
