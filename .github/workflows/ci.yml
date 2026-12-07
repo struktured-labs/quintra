@@ -354,14 +354,15 @@ jobs:
           done
           exit $fail
 
-      # test_continuous_districts and test_difficulty_mode replay
+      # test_continuous_districts, test_difficulty_mode, test_dungeon_courts
+      # and test_dungeon_districts replay
       # tmp/stage-states checkpoints (make stage-states), which this job
       # does not build, so they stay local/make-verify suites.
       - name: PyBoy fixture catch-up - dungeon layout and doors (#403 #411-#414 #417 #387 #402 #422)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: |
           fail=0
-          for t in doors dungeon_courts dungeon_districts dungeon_law enemy_identity rift_sigil compass_map mission_graph; do
+          for t in doors dungeon_law enemy_identity rift_sigil compass_map mission_graph; do
             uv run --quiet --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_$t.py || { echo "::error::test_$t failed"; fail=1; }
           done
           exit $fail

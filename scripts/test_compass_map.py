@@ -95,7 +95,7 @@ def node_tile(pb: PyBoy, cell: int) -> int:
     return BGT_VOID if xy is None else map_tile(pb, *xy)
 
 
-def open_compass(pb: PyBoy, screen: int) -> None:
+def open_compass(pb: PyBoy, screen: int, wait_lcd: bool = False) -> None:
     """Hold SELECT until the cartridge completes the real screen handoff."""
     pb.button_press("select")
     try:
@@ -107,13 +107,17 @@ def open_compass(pb: PyBoy, screen: int) -> None:
                 # grid. Let that transaction finish before sampling VRAM.
                 # It runs with the LCD off; this test's synthetic stage jumps
                 # also build the new stage's graph there, which can take
-                # well over 90 frames, so wait for the LCD first.
-                for _ in range(600):
+                # well over 90 frames, so wait for the LCD first. Opt-in:
+                # test_map_padding imports this helper and samples on the
+                # historical 90-frame settle.
+                for _ in range(600 if wait_lcd else 0):
                     if pb.memory[0xFF40] & 0x80:
                         break
                     pb.tick()
                 else:
-                    raise AssertionError("Spirit Compass never turned the LCD on")
+                    if wait_lcd:
+                        raise AssertionError(
+                            "Spirit Compass never turned the LCD on")
                 for _ in range(90):
                     pb.tick()
                 return
@@ -203,7 +207,7 @@ def main() -> None:
         0x8000 + SPR_CLASS_ASCENDED_BASE * 16:
         0x8000 + (SPR_CLASS_ASCENDED_BASE + ASCENDED_TILE_COUNT) * 16])
 
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     assert pb.memory[screen] == SCREEN_MAP, "SELECT did not enter Spirit Compass"
 
     # Unvisited rooms and their doors stay blank. The current room and the
@@ -296,7 +300,7 @@ def main() -> None:
     pb.memory[rs + 27] |= 1 << 0  # opening Trial completed
     if graph0["order"]:
         pb.memory[rs + 27] |= 1 << 3  # seed orders Warden before Sigil
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     assert node_tile(pb, 1) == BGT_MAP_BIG_HERE, \
         "Compass lost current marker at objective-wing junction"
     assert node_tile(pb, graph0["sigil"]) == BGT_MAP_BIG_GOAL, \
@@ -354,7 +358,7 @@ def main() -> None:
     pb.memory[rs + 29] = 0xFF
     pb.memory[rs + 31] = 0x07
     pb.memory[rs + 33] = 0
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     assert node_tile(pb, 18) == BGT_MAP_BIG_HERE, \
         (f"sanctuary current marker is misplaced: room={pb.memory[rs + 1]} "
          f"bosses={pb.memory[rs + 11]} tile={map_tile(pb, *quintra_map_view.shifted(pb, GX[18], GY[18]))} "
@@ -413,7 +417,7 @@ def main() -> None:
     # completed fixture.
     close_compass(pb, screen, player)
     pb.memory[rs + 23] |= 1
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     assert node_tile(pb, graph0["sigil"]) == BGT_MAP_BIG_ROOM, \
         "completed Rift Sigil remained marked as an active GOAL"
 
@@ -443,7 +447,7 @@ def main() -> None:
     pb.memory[rs + 1] = STAGE_START[1] + 2
     pb.memory[rs + 20] = 0x07    # cells 0, 1, and 2 seen
     pb.memory[rs + 29] = 0
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     assert rift_marks() == {"room2": False, "gap": False, "room8": False}, \
         f"lone rift endpoint drew a marker off its room: {rift_marks()}"
     assert node_tile(pb, 2) == BGT_MAP_BIG_HERE
@@ -452,7 +456,7 @@ def main() -> None:
     # One room away, still only one end known: the diamond sits on room 2.
     close_compass(pb, screen, player)
     pb.memory[rs + 1] = STAGE_START[1] + 1
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     assert rift_marks() == {"room2": True, "gap": False, "room8": False}, (
         f"a single known rift end must mark its own room, not the gap: "
         f"{rift_marks()} room={pb.memory[rs + 1]} "
@@ -463,7 +467,7 @@ def main() -> None:
     # Both ends known, hero elsewhere: a three-diamond diagonal joins them.
     close_compass(pb, screen, player)
     pb.memory[rs + 29] = 0x01    # cell 8 seen
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     assert rift_marks() == {"room2": True, "gap": True, "room8": True}, \
         f"Compass did not join the discovered rift shortcut: {rift_marks()}"
     assert rift_key() == RIFT_KEY
@@ -481,7 +485,7 @@ def main() -> None:
     # Standing on the far end: its node is YOU, the rest of the link stays.
     close_compass(pb, screen, player)
     pb.memory[rs + 1] = STAGE_START[1] + 8
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     assert rift_marks() == {"room2": True, "gap": True, "room8": False}, \
         f"Compass did not preserve the discovered rift shortcut: {rift_marks()}"
 
@@ -495,7 +499,7 @@ def main() -> None:
     pb.memory[rs + 23] |= 1 << 2
     pb.memory[rs + 27] = (1 << 0) | (1 << 3)
     pb.memory[rs + 28] = 0
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     graph2 = mission_graph(dungeon_size(2), seed, 2)
     assert node_tile(pb, graph2["waystone"]) == BGT_MAP_BIG_GOAL, \
         "completed first Warden did not reveal the Waystone puzzle"
@@ -508,7 +512,7 @@ def main() -> None:
     pb.memory[rs + 23] |= 1 << 5
     pb.memory[rs + 27] = (1 << 0) | (1 << 3) | (1 << 7)
     pb.memory[rs + 28] = 0
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     graph5 = mission_graph(dungeon_size(5), seed, 5)
     # A Law Lock (Stage 2+) may close a doorway on the way: the Compass then
     # names the altar the route must flip at as the next GOAL instead.
@@ -534,7 +538,7 @@ def main() -> None:
     pb.memory[rs + 29] = 0xFF
     pb.memory[rs + 31] = 0xFF
     pb.memory[rs + 33] = 0x1F
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     assert node_tile(pb, 28) == BGT_MAP_BIG_HERE, \
         f"extra-byte sanctuary marker is misplaced: {node_tile(pb, 28)} vs {BGT_MAP_BIG_HERE}, cell {pb.memory[rs + 1]}"
     assert node_tile(pb, 29) == BGT_MAP_BIG_BOSS, \
@@ -557,7 +561,7 @@ def main() -> None:
     pb.memory[rs + 18] = 0       # world_screen
     pb.memory[rs + 21] = 0xFF    # world_seen low
     pb.memory[rs + 22] = 0xFF    # world_seen high
-    open_compass(pb, screen)
+    open_compass(pb, screen, wait_lcd=True)
     assert tuple(map_tile(pb, x, 8) for x in range(14, 18)) == (
         BGT_MAP_LABEL_R, BGT_MAP_LABEL_I,
         BGT_MAP_LABEL_F, BGT_MAP_LABEL_T), \
