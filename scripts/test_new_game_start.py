@@ -141,7 +141,15 @@ def assert_room(e, label, cls, art=None):
           f"{label}: room renders ({colours} colours, top colour {top:.0%})")
     x, y = e.s16(PL + 9), e.s16(PL + 11)
     check(x >= 16 and y >= 16, f"{label}: hero spawns inside the room at ({x},{y})")
+    # I-frame blink parks the hero's OAM at (0,0) on alternate beats, and a
+    # room can land a hit right after Continue: accept any lit frame in a
+    # short window rather than one fixed sample.
     oy, ox = e.oam(0)[0], e.oam(0)[1]
+    for _ in range(24):
+        if oy > 24 + 16 or ox > 24 + 8:
+            break
+        e.tick(1)
+        oy, ox = e.oam(0)[0], e.oam(0)[1]
     check(oy > 24 + 16 or ox > 24 + 8, f"{label}: hero OAM not in the top-left corner ({ox},{oy})")
     tiles = {e.oam(i)[2] for i in range(4)}
     check(e.m[PL] == cls, f"{label}: player class is {HEROES[cls]}")
