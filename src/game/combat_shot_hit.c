@@ -67,6 +67,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
             boss_part = 1;
         if (boss_part && !powerup_copy_hit_ok()) return 0;
     }
+    // #316: a note crawler is not a target at all; every shot flies on.
+    if (ENEMY_IS_NOTE_CRAWLER(ej)) return 0;
     if (shot->ai_data[6] == PROJ_AUX_BOOMERANG) {
         if (!(ej->flags & (EF_ELITE | EF_ALPHA | EF_RARE))
             && eid != ENEMY_STONE_SENTINEL
@@ -78,8 +80,6 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         return 0;
     }
     if (eid == ENEMY_BUBBLE && ej->ai_data[2] == ENEMY_AUX_BUBBLE_IMMORTAL) {
-        // #316: a note crawler is not a target at all; the shot flies on.
-        if (ej->ai_data[5] == ENEMY_AUX_NOTE_CRAWLER) return 0;
         if (bubble_reject_hit(i, j)) return 1;
     }
     // Keep specialist rejection out of the miss scan's stack frame. The

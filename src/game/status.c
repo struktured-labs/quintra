@@ -315,6 +315,8 @@ void status_enemy_apply(u8 idx, u8 kind, u8 ticks) BANKED {
         return;
     e = &entities[idx];
     if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) return;
+    // #316: nothing freezes, slows, or turns a note crawler.
+    if (ENEMY_IS_NOTE_CRAWLER(e)) return;
     if (!ticks) ticks = status_duration(kind);
     // Elites and Colossi resist duration rather than ignoring the system.
     // Stop becomes a short stagger and Mute cannot erase an entire boss phase.

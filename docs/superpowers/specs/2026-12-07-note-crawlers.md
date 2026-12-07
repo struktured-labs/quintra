@@ -57,13 +57,19 @@ the 120-frame `disarm_immune` window after one also covers crawler touches.
   in play where the phrase is performed; a crawler that wanders out of view
   freezes until it is seen again, like any other enemy (and if the phrase was
   solved meanwhile, it puffs away on its first visible frame).
-- Shots: `combat_apply_player_shot_hit` returns 0 for a crawler before the
-  immortal Bubble's deflect.
+- Not a target (review follow-up): `combat_apply_player_shot_hit` returns 0
+  for a crawler before any shot kind (boomerang STOP included);
+  `status_enemy_apply` refuses it, so no spell, Will blast or hookshot can
+  STOP, slow or confuse it; spell/Will targeting (`is_body` in `magic.c` and
+  `will_maxfx.c`) skips it; the hookshot does not latch onto it.
+- Plates are walls unless the crawler already stands on one (a Will pylon or
+  spawn repair shoved it there); then any step is allowed so it walks off.
 - Damage: `status_hostile_damage_taken` returns `NOTE_CRAWLER_DAMAGE` (2).
 - DISARM: `status_try_hostile_hit` applies `NOTE_CRAWLER_DISARM_TICKS` (6)
   instead of the chance roll.
-- Bank 13 headroom: `status_hostile_kind_for_enemy` moved from `status.c` to
-  `status_kind.c` (bank 33).
+- Bank headroom: `status_hostile_kind_for_enemy` moved from `status.c` to
+  `status_kind.c`; `render/status_effects.c` (bank 16) and
+  `sun_lattice_art.c` (bank 30) moved whole. All three now live in bank 33.
 
 ## Test
 

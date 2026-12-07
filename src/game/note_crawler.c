@@ -67,9 +67,12 @@ static u8 on_plate(i16 x, i16 y) {
         || plate_at(x + 1, y + 6) || plate_at(x + 6, y + 6);
 }
 
+// Plates are walls -- unless something already shoved the crawler onto one
+// (a Will pylon, a spawn repair); then any step is allowed so it can leave.
 static u8 crawl_step(entity_t *e, u8 dir) {
     i8 dx = crawl_dx[dir], dy = crawl_dy[dir];
-    if (on_plate((i16)(FIX8_TO_INT(e->x) + dx), (i16)(FIX8_TO_INT(e->y) + dy)))
+    i16 x = FIX8_TO_INT(e->x), y = FIX8_TO_INT(e->y);
+    if (on_plate((i16)(x + dx), (i16)(y + dy)) && !on_plate(x, y))
         return 0;
     return enemy_try_step(e, dx, dy);
 }

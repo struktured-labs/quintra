@@ -11,8 +11,9 @@ note room (Aether Lattice switch row, still unsolved) and checks the ruling:
   * sight: with the champion on a clear row it charges along that row;
   * contact: exactly one heart even with high DEF, then DISARM for ~45
     frames (6 status ticks);
-  * shots pass through: a live player shot crosses the body, stays alive,
-    and the crawler keeps its HP; it cannot be killed;
+  * shots pass through: a live player shot and a boomerang cross the body,
+    stay alive, and leave no HP loss or status (STOP) on it;
+  * a crawler shoved onto a note plate walks back off it;
   * solving the phrase sends the crawlers away.
 """
 import sys
@@ -37,6 +38,8 @@ PUZZLE = tp.addr("_room_puzzle_kind")
 PHASE_BIT = tp.addr("_room_puzzle_phase_bit")
 STATUS_KIND = tp.addr("_player_status_kind")
 STATUS_TICKS = tp.addr("_player_status_ticks")
+STATUS_ENEMY = tp.addr("_enemy_status_kind")
+BOOMERANG = 0xF4
 DUNGEON_PHASE = 28
 PLATES_X, PLATES_Y, PLATES_N = (tp.addr("_room_rune_x"), tp.addr("_room_rune_y"),
                                 tp.addr("_room_rune_count"))
@@ -213,9 +216,7 @@ def check_contact(pb, stage):
     return frames
 
 
-def check_shot_passes(pb, stage):
-    ep = crawlers(pb)[0]
-    pb.memory[ep + 14] = 1            # one HP left: any real hit would kill
+def fire_at(pb, ep, aux=0):
     slot = next(tp.EN + i * 28 for i in range(32) if not pb.memory[tp.EN + i * 28 + 1] & 1)
     for k in range(28):
         pb.memory[slot + k] = 0
@@ -226,15 +227,48 @@ def check_shot_passes(pb, stage):
     tp.put16(pb, slot + 7, y)
     pb.memory[slot + 14] = 1          # pierce
     pb.memory[slot + 16] = 60         # lifetime
+    pb.memory[slot + 23] = aux        # ai_data[6]: shot kind
     pb.memory[slot + 25] = 0x44
     pb.memory[slot + 26] = 5          # damage
-    for _ in range(4):
+    return slot
+
+
+def check_shot_passes(pb, stage):
+    ep = crawlers(pb)[0]
+    idx = (ep - tp.EN) // 28
+    pb.memory[ep + 14] = 1            # one HP left: any real hit would kill
+    for aux, what in ((0, "a shot"), (BOOMERANG, "a boomerang")):
+        pb.memory[STATUS_ENEMY + idx] = 0
+        slot = fire_at(pb, ep, aux)
+        for _ in range(4):
+            pb.memory[tp.PL + 15] = 120
+            pb.tick()
+        assert pb.memory[ep + 1] & 1 and pb.memory[ep + 17] == ENEMY_BUBBLE, (
+            f"S{stage}: {what} killed the crawler")
+        assert pb.memory[ep + 14] == 1, f"S{stage}: {what} damaged the crawler"
+        assert pb.memory[slot + 1] & 1, (
+            f"S{stage}: {what} stopped on the crawler instead of passing")
+        assert pb.memory[STATUS_ENEMY + idx] == 0, (
+            f"S{stage}: {what} left status {pb.memory[STATUS_ENEMY + idx]} on the crawler")
+        pb.memory[slot] = pb.memory[slot + 1] = 0
+
+
+def check_plate_escape(pb, stage):
+    """Shoved onto a note plate (Will pylon, spawn repair), it walks off."""
+    ep = crawlers(pb)[0]
+    px, py = pb.memory[PLATES_X] * 8, pb.memory[PLATES_Y] * 8
+    tp.put16(pb, ep + 3, px + 1)
+    tp.put16(pb, ep + 7, py + 1)
+    pb.memory[ep + 15] &= 3
+    tp.put16(pb, tp.PL + 9, px - 40)
+    tp.put16(pb, tp.PL + 11, py - 40)
+    for _ in range(60):
         pb.memory[tp.PL + 15] = 120
         pb.tick()
-    assert pb.memory[ep + 1] & 1 and pb.memory[ep + 17] == ENEMY_BUBBLE, (
-        f"S{stage}: a shot killed the crawler")
-    assert pb.memory[ep + 14] == 1, f"S{stage}: a shot damaged the crawler"
-    assert pb.memory[slot + 1] & 1, f"S{stage}: the shot stopped on the crawler instead of passing"
+    for qx, qy in plate_boxes(pb):
+        x, y = get16(pb, ep + 3), get16(pb, ep + 7)
+        assert not (x + 6 >= qx and x + 1 < qx + 8 and y + 6 >= qy and y + 1 < qy + 8), (
+            f"S{stage}: crawler stuck on plate {(qx, qy)} at {(x, y)}")
 
 
 def check_solve_dismisses(pb, stage):
@@ -271,16 +305,17 @@ def run_stage(stage):
         check_sight(pb, stage)
         disarm = check_contact(pb, stage)
         check_shot_passes(pb, stage)
+        check_plate_escape(pb, stage)
         check_solve_dismisses(pb, stage)
         print(f"  S{stage}: {len(bodies)} crawler(s), roamed {sorted(cells.values())} cells "
               f"in 600 frames off the plates, charged on sight, 1 heart + DISARM "
-              f"{disarm}f, shot passed through, gone on solve")
+              f"{disarm}f, shot + boomerang passed through (no status), left a plate, gone on solve")
     finally:
         pb.stop(save=False)
 
 
 def main():
-    stages = [int(s) for s in sys.argv[1:]] or [3, 4, 5, 7]
+    stages = [int(s) for s in sys.argv[1:]] or [3, 4, 5, 6, 7]
     for stage in stages:
         run_stage(stage)
     print("[note-crawlers] PASS unkillable crawlers roam unsolved note rooms per the #316 ruling")

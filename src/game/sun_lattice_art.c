@@ -1,4 +1,5 @@
-#pragma bank 30
+#pragma bank 33
+// (Bank 30 is full; moved to 33 with the #316 crawler targeting checks.)
 // Sun Lattice animation frames (issue #250), kept apart from the runtime in
 // sun_lattice.c so the two can sit in different banks. Pure display.
 

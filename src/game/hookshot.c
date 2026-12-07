@@ -1,6 +1,7 @@
 #pragma bank 16
 #include <gb/gb.h>
 #include "audio/sfx.h"
+#include "enemies.h"
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/pickup.h"
@@ -101,6 +102,7 @@ void projectile_update_hookshot(entity_t *e, u8 idx) BANKED {
             }
             for (i=0; i<MAX_ENTITIES; ++i)
                 if (entities[i].type==ENT_ENEMY && (entities[i].flags&EF_ACTIVE)
+                    && !ENEMY_IS_NOTE_CRAWLER(&entities[i])
                     && aabb_overlap_ee(e,&entities[i])) {
                     e->state=1; e->ai_data[5]=i+1;
                     status_enemy_apply(i,QSTATUS_STOP,4);
