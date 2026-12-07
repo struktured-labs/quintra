@@ -34,7 +34,7 @@ from test_stage_archetypes import PL, RS, addr, generated_room
 
 SCREEN = addr("_loop_current_screen")
 SLIDE_N = addr("_map_slide_n")
-GOAL = addr("_map_view_goal")
+GOAL = addr("_reach_queue") + 184 + 9   # map_view_goal (map_frame.h)
 BGT_MAP_SHOP = 127
 SEEN = (20, 29, 31, 33)             # run_state dungeon_seen bytes, 8 cells each
 BLANK = (BGT_VOID, 0)               # an undrawn tile: void on the ground palette

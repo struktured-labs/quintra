@@ -15,15 +15,6 @@
 
 BANKREF(map_view_init)
 
-i8 map_view_vx;
-i8 map_view_vy;
-i8 map_view_lo_x, map_view_hi_x, map_view_lo_y, map_view_hi_y;
-u8 map_goal_mark_x;   // set by every grid draw (no home-bank initializer)
-u8 map_goal_mark_y;
-u8 map_frame_ox;
-u8 map_view_goal;      // telemetry: the ! cell of the last init
-u8 map_view_here;      // telemetry: the hero's cell of the last init
-
 // The ! cell: the director's next goal, or the Law altar when the route
 // must flip the Law first. 0xFF when there is none.
 u8 map_goal_cell(void) BANKED {

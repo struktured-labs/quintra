@@ -21,12 +21,11 @@ import sys
 from test_dungeon_tools import ROOT, SCREEN, addr, boot, clear_entities, press
 
 RS = addr("_run_state")
-VX, VY = addr("_map_view_vx"), addr("_map_view_vy")
-LO_X, HI_X = addr("_map_view_lo_x"), addr("_map_view_hi_x")
-LO_Y, HI_Y = addr("_map_view_lo_y"), addr("_map_view_hi_y")
-MARK_X, MARK_Y = addr("_map_goal_mark_x"), addr("_map_goal_mark_y")
-FRAME_OX, FRAME_OY = addr("_map_frame_ox"), addr("_map_frame_oy")
-GOAL, HERE = addr("_map_view_goal"), addr("_map_view_here")
+# The view state borrows reach_queue bytes 184..194 (map_frame.h).
+_S = addr("_reach_queue") + 184
+VX, VY, LO_X, HI_X, LO_Y, HI_Y = (_S + i for i in range(6))
+MARK_X, MARK_Y, FRAME_OX, GOAL, HERE = (_S + i for i in range(6, 11))
+FRAME_OY = addr("_map_frame_oy")
 ROOM, MAP = 5, 8
 GRID_W = 6
 NODE_LO, NODE_HI = 102, 126     # BGT_MAP_BIG_ROOM .. BGT_MAP_BIG_CACHE + 3

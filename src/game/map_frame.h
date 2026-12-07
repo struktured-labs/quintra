@@ -1,6 +1,7 @@
 #ifndef QUINTRA_GAME_MAP_FRAME_H
 #define QUINTRA_GAME_MAP_FRAME_H
 #include "core/types.h"
+#include "game/spawn_reach.h"
 
 // Dungeon Compass framing (#328). The 6x5 layout sits at a seed-and-stage
 // offset inside a 9x8 frame of blank cells, and the 6x5 screen is a window
@@ -32,14 +33,22 @@ extern u8 map_frame_oy;
 #define MAP_VIEW_W       6   // cells across the screen window
 #define MAP_VIEW_H       5   // cells down
 #define MAP_SCROLL_MARGIN 1
-extern i8 map_view_vx;       // view origin, frame cells
-extern i8 map_view_vy;
-extern i8 map_view_lo_x, map_view_hi_x, map_view_lo_y, map_view_hi_y;
-extern u8 map_frame_ox;      // layout column offset in the frame
-extern u8 map_view_goal;     // the ! cell when the Compass opened
-extern u8 map_view_here;     // the hero's cell when the Compass opened
-extern u8 map_goal_mark_x;   // edge ! tile position, 0xFF = goal on screen
-extern u8 map_goal_mark_y;
+// WRAM is at its stack floor, so this state owns no bytes: it borrows
+// reach_queue bytes 184..194 (SCRATCH_MAP_VIEW, spawn_reach.h). It lives
+// only while the Compass is open, and map_view_init rebuilds it on every
+// open; nothing floods reachability while the Compass is up.
+#define MAP_VIEW_S(i)   (SCRATCH_MAP_VIEW[i])
+#define map_view_vx     (*(i8 *)&MAP_VIEW_S(0))   // view origin, frame cells
+#define map_view_vy     (*(i8 *)&MAP_VIEW_S(1))
+#define map_view_lo_x   (*(i8 *)&MAP_VIEW_S(2))
+#define map_view_hi_x   (*(i8 *)&MAP_VIEW_S(3))
+#define map_view_lo_y   (*(i8 *)&MAP_VIEW_S(4))
+#define map_view_hi_y   (*(i8 *)&MAP_VIEW_S(5))
+#define map_goal_mark_x MAP_VIEW_S(6)   // edge ! tile, 0xFF = goal on screen
+#define map_goal_mark_y MAP_VIEW_S(7)
+#define map_frame_ox    MAP_VIEW_S(8)   // layout column offset in the frame
+#define map_view_goal   MAP_VIEW_S(9)   // the ! cell when the Compass opened
+#define map_view_here   MAP_VIEW_S(10)  // the hero's cell when it opened
 // From map_enter: layout offset in the frame (0..MAP_FRAME_PAD each).
 void map_view_init(u8 ox, u8 oy) BANKED;
 // From map_tick: d-pad scroll; redraws the grid and returns 1 when moved.
