@@ -3,9 +3,14 @@
 // from its seed, and room_enter used to hold the LCD off for all of it:
 // up to 1.6 s of white screen on real hardware, which reads as a crash.
 //
-// The generator (procgen through procgen_repair_enemy_spawns) only writes
-// through GBDK's STAT-waiting VRAM copiers and palette_obj_load, both safe
-// with the LCD on. So on CONTINUE that span runs with the LCD on behind a
+// The generator (procgen through procgen_repair_enemy_spawns) writes VRAM
+// only through GBDK's STAT-waiting copiers, which are safe with the LCD on.
+// Its OBJ palette loads (hero OBJ 1/2, boss shots OBJ 3) are not: the last
+// OCPD writes of palette_obj_load can miss HBlank. They are harmless only
+// because title.c forces room_stage_seen = 0xFF, so room_enter reloads the
+// stage and dynamic OBJ identity after curtain_down, LCD off. Keep that
+// reload; test_continue_curtain checks every curtain-time OBJ slot is
+// loaded again. So on CONTINUE that span runs with the LCD on behind a
 // black screen: every BG attribute points at palette 0, slot 0 is black,
 // and the window and sprites are off. The LCD goes off again for the
 // environment palettes and the tilemap draw, as before.

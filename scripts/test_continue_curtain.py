@@ -133,6 +133,21 @@ def resume(save, s, curtain):
                 pb.memory[hold] = (pb.memory[hold] + 1) & 0xFF
             code_hook(pb, s, "_room_continue_curtain_up", skip)
             code_hook(pb, s, "_room_continue_curtain_down", restore)
+        else:
+            # OBJ palette loads race HBlank with the LCD on (palette.c), so
+            # each slot loaded under the curtain must be loaded again after
+            # curtain_down, LCD off. palette_obj_load(slot, ...) has slot in A.
+            def phase_to(name):
+                return lambda _: snap.__setitem__("phase", name)
+
+            def obj_load(_):
+                if "phase" in snap and "end" not in snap:
+                    lcd_off = not pb.memory[LCDC] & LCD_ON
+                    snap.setdefault(snap["phase"], set()).add(
+                        (pb.register_file.A, lcd_off))
+            code_hook(pb, s, "_room_continue_curtain_up", phase_to("span"))
+            code_hook(pb, s, "_room_continue_curtain_down", phase_to("after"))
+            code_hook(pb, s, "_palette_obj_load", obj_load)
         code_hook(pb, s, "_status_player_refresh_visual",
                   lambda _: snap.setdefault("end", snapshot(pb, s)))
         until(pb, lambda: pb.memory[scr] == TITLE, 2400)
@@ -170,7 +185,9 @@ def resume(save, s, curtain):
             brightest = max(brightest, int(pb.screen.ndarray[:, :, :3].max()))
         return {"white": white, "longest_white": longest_white, "black": black,
                 "blank_on": blank_on, "brightest": brightest, "frame": f,
-                "end": snap.get("end")}
+                "end": snap.get("end"),
+                "obj_span": {slot for slot, _ in snap.get("span", set())},
+                "obj_after": {slot for slot, off in snap.get("after", set()) if off}}
     finally:
         pb.stop(save=False)
 
@@ -203,6 +220,11 @@ def main():
           f"white time drops from {old['white']} to {new['white'] + new['blank_on']} frames")
     check(new["frame"] <= old["frame"] + 12,
           f"the room appears at most 12 frames later (+{new['frame']} vs +{old['frame']})")
+
+    span, after = new["obj_span"], new["obj_after"]
+    check(bool(span) and span <= after,
+          f"every OBJ palette loaded under the curtain {sorted(span)} is reloaded "
+          f"LCD-off after it (reloaded {sorted(after)})")
 
     a, b = old["end"], new["end"]
     check(a is not None and b is not None, "both runs finished room_enter")
