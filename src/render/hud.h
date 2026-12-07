@@ -1,5 +1,5 @@
 // HUD — bottom-row strip rendered via the GBC WINDOW layer.
-// Shows: hearts (HP) | MP | depth | boss health | coins
+// Shows: hearts (HP) | MP | depth | Will lane | coins
 #ifndef QUINTRA_RENDER_HUD_H
 #define QUINTRA_RENDER_HUD_H
 
@@ -29,9 +29,9 @@ void hud_show_loot_timer(u8 seconds) BANKED; // secret-vault relic icon + second
 void hud_clear_loot_timer(void) BANKED;
 // Boss HP as a 4-segment bar (cols 12-15). max==0 clears the bar.
 // Caches internally: cheap to call every frame.
-void hud_redraw_boss(u8 cur, u8 max) BANKED;
-// A four-segment ready bar in the same contextual HUD lane as boss health.
-// The caller owns priority: boss and nearby-shop prompts supersede it.
+// The Will meter: a four-cell contextual HUD lane (level digit + 3 bars).
+// The caller owns priority: nearby-shop prompts supersede it. Boss HP never
+// takes this lane; it reads on the overlay bar (boss_bar.h, #556).
 void hud_redraw_action_charge(u8 cur, u8 max) BANKED;
 // Low-HP danger pulse: phase 1 flashes the heart color white-hot,
 // phase 0 restores it. Cached — safe to call every frame.

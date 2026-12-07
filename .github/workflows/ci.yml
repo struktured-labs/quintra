@@ -309,6 +309,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_max_continuity.py
 
+      - name: PyBoy one enemy meter, Will lane untouched in (mini)boss fights (#556)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_hud_single_enemy_meter.py
+
       - name: PyBoy Wolfkin Longblade (slash, stab, beam, formation shots)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_longsword.py

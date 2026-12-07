@@ -12,7 +12,10 @@
 
 Four OBJ cells at the top right of the playfield: screen x 124..155, rows
 2..9, OAM y 18 / x 132..156. They hold 32 px of fill, so the bar steps every
-1/32 of max HP (Cinder: 7.5 HP, about 2.5 hits). The HUD lane is unchanged.
+1/32 of max HP (Cinder: 7.5 HP, about 2.5 hits). It is the only enemy HP
+meter (#556): the WINDOW lane (cols 12-15) stays the Will meter in every
+fight. It used to repeat the boss as four segments over Will, which read as
+two enemy meters in a mini-boss fight.
 
 - **Art:** nine fill tiles (0..8 px) in **OBJ VRAM bank 1, 245..253**. That
   is past the last bank-1 item tile (244, Morningstar big). Uploaded on each
@@ -29,11 +32,14 @@ Four OBJ cells at the top right of the playfield: screen x 124..155, rows
   sits at 24..27, so `picsean_vortex_draw` starts after the bar
   (`boss_bar_oam`). It keeps 8 of its 12 segments while a bar shows.
 - **Source:** the existing room poll. The bar shows for a Stone Sentinel
-  (every stage Colossus and the compact dungeon miniboss) and the HUNT
-  target. Max HP is the boss's latched `ai_data[6]`. Corvin's raven sight
-  still drives only the HUD lane. The poll passes the boss index to
-  `boss_bar_track` (bank 32), which re-tiles only when HP changes and hides
-  the bar when no boss is found.
+  (every stage Colossus, the compact dungeon miniboss and the table-driven
+  late mini-bosses), the Bellwarden (stage 6+ Dread Bell mini-boss) and the
+  HUNT target. Max HP is the boss's latched `ai_data[6]`; the Bellwarden has
+  no such byte, so the bar latches the HP it first sees after a room entry
+  (`entity_init_room` hides the bar). Corvin's raven sight (perk 3) reads a
+  regular enemy on the same bar when no boss is up (#556). The poll passes
+  the index and max to `boss_bar_track` (bank 32), which re-tiles only when
+  HP or max changes and hides the bar when nothing is tracked.
 - **Bank budget:** bank 1 is at its floor. The raven-sight block and its
   table helper moved verbatim to `boss_bar_raven` (bank 32): bank 1 went
   from 277 B free to 364. Home gains one banked call (17 B left).
@@ -48,5 +54,11 @@ and the Reaper hunt. At HP max, 3/4, 1/2, 1/4 and 1 it checks:
 - a real Picsean MAX vortex during Cinder's Kilnback act draws without
   covering the bar;
 - the bar is gone after the boss.
+
+`scripts/test_hud_single_enemy_meter.py` (#556, CI and `make verify`):
+Colossus, Warden mini-boss and Bellwarden fights show the overlay while the
+WINDOW lane stays a Will digit plus three bars on palette 5; an ordinary
+room shows no enemy meter; Corvin's reveal is on the overlay.
+`test_corvin_hp_bar.py` checks the reveal's scaled max on the overlay.
 
 `QUINTRA_SHOT_DIR` saves stills.

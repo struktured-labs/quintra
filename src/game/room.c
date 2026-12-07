@@ -2021,9 +2021,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     }
 
     // ---- Boss HP bar + room-clear detection in one entity sweep.
-    // HUD helper caches segments so polling only writes VRAM on change.
+    // boss_bar caches HP so polling re-tiles only on change.
     {
-        u8 i, found = 0, alive = 0, corvin_i = 0xFF, boss_i = 0xFF;
+        u8 i, found = 0, alive = 0, corvin_i = 0xFF, boss_i = 0xFF, boss_max = 0;
         // Walk a pointer: `entities[i]` re-multiplies i by the 28-byte
         // stride on every access, which made this every-frame sweep ~half
         // of room_tick in a busy room.
@@ -2034,19 +2034,29 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             if (se->ai_data[0] == ENEMY_BUBBLE && ENEMY_IS_CLEAR_HAZARD(se)) continue;
             alive++;
             if (corvin_i == 0xFF) corvin_i = i;
-            if (!found && (se->ai_data[0] == ENEMY_STONE_SENTINEL
+            if (found) continue;
+            if (se->ai_data[0] == ENEMY_STONE_SENTINEL
                     || (room_encounter_kind == ENCOUNTER_HUNT
-                        && i == room_encounter_target))) {
+                        && i == room_encounter_target)) {
                 // ai_data[6] = remembered max HP (set on first boss tick);
-                // fall back to current hp for the very first frame.
-                u8 max = se->ai_data[6];
-                if (max == 0) max = se->hp;
-                hud_redraw_boss(se->hp, max);
+                // 0 on the very first frame, which latches current HP.
+                boss_max = se->ai_data[6];
+                boss_i = i;
+                found = 1;
+            } else if (se->ai_data[0] == ENEMY_DREAD_BELL
+                    && se->ai_data[2] == ENEMY_AUX_BELLWARDEN) {
+                // The late mini-boss has no max-HP byte: latch on sight.
                 boss_i = i;
                 found = 1;
             }
         }
-        boss_bar_track(boss_i);
+        // The overlay bar is the only enemy HP meter (#556); the WINDOW lane
+        // below stays the Will meter through (mini)boss fights.
+        // Corvin's raven sight (perk 3) reads a regular enemy on the same bar.
+        if (!found && player.class_id == 2 && corvin_i != 0xFF)
+            boss_bar_raven(corvin_i);
+        else
+            boss_bar_track(boss_i, boss_max);
         // The director resolves at the hostile-count boundary: WAVE can add
         // its second formation before the ordinary zero-enemy clear path,
         // while HOLD and ELITE can release the exits with optional enemies
@@ -2089,12 +2099,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             sfx_play_reward(SFX_REWARD_UNLOCK);
             if (hunt_complete) play_stage_music();
         }
-        // Corvin's raven sight (perk 3): see boss_bar_raven (bank 32).
-        if (!found && player.class_id == 2 && corvin_i != 0xFF)
-            found = boss_bar_raven(corvin_i);
-        if (!found) {
+        {
             u8 ware, price;
-            hud_redraw_boss(0, 0);
             if (room_has_shop_wares && pickup_nearby_shop_offer(&ware, &price)) {
                 hud_show_offer(ware, price);
                 shop_offer_visible = 1;
