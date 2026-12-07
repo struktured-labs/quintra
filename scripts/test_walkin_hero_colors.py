@@ -106,19 +106,85 @@ def allowed_palettes(base):
     return out
 
 
-def cram_read_sites(rom):
-    """(bank, addr-after-instruction) of every palette-data read opcode."""
+# SM83 instruction lengths (CB-prefixed ops are 2 bytes; the rest are 1).
+_OP2 = set(b"\x06\x0e\x16\x1e\x26\x2e\x36\x3e\x10\x18\x20\x28\x30\x38"
+           b"\xc6\xce\xd6\xde\xe6\xee\xf6\xfe\xe0\xf0\xe8\xf8\xcb")
+_OP3 = set(b"\x01\x11\x21\x31\x08\xc2\xc3\xca\xd2\xda\xc4\xcc\xcd\xd4\xdc\xea\xfa")
+# A linear decode from the nearest symbol farther back than this is not trusted.
+_DECODE_REACH = 0x1000
+
+
+def _op_len(op):
+    return 3 if op in _OP3 else 2 if op in _OP2 else 1
+
+
+def _code_starts(noi):
+    """ROM offset of every symbol in a ROM bank, sorted (decode anchors)."""
+    starts = set()
+    for m in re.finditer(r"DEF \S+ 0x([0-9A-Fa-f]+)", noi):
+        v = int(m.group(1), 16)
+        bank, addr = v >> 16, v & 0xFFFF
+        if addr < 0x4000 and bank == 0:
+            starts.add(addr)
+        elif 0x4000 <= addr < 0x8000 and bank:
+            starts.add(bank * 0x4000 + addr - 0x4000)
+    return sorted(starts)
+
+
+def _is_operand(rom, anchors, i):
+    """True only when decoding forward from the nearest preceding symbol in
+    the same bank steps OVER offset i, i.e. the matched bytes are another
+    instruction's operand (#461: `jp c,0x69F0` is DA F0 69). Anything not
+    proven an operand stays a site, so the gate never loses a real read."""
+    import bisect
+    k = bisect.bisect_right(anchors, i) - 1
+    if k < 0:
+        return False
+    pc = anchors[k]
+    if pc // 0x4000 != i // 0x4000 or i - pc > _DECODE_REACH:
+        return False
+    while pc < i:
+        pc += _op_len(rom[pc])
+    return pc != i
+
+
+def cram_read_sites(rom, noi=None):
+    """(bank, addr-after-instruction) of every palette-data read opcode.
+
+    A byte match counts unless an instruction decode proves it is the
+    operand of another instruction (#461)."""
     pats = (b"\xf0\x69", b"\xf0\x6b", b"\xfa\x69\xff", b"\xfa\x6b\xff")
+    anchors = _code_starts(NOI if noi is None else noi)
     sites = []
     for pat in pats:
         i = rom.find(pat)
         while i >= 0:
             bank, off = divmod(i, 0x4000)
             addr = off + (0x4000 if bank else 0) + len(pat)
-            if addr < 0x8000 and (addr >= 0x4000 or bank == 0):
+            if (addr < 0x8000 and (addr >= 0x4000 or bank == 0)
+                    and not _is_operand(rom, anchors, i)):
                 sites.append((bank, addr, pat.hex()))
             i = rom.find(pat, i + 1)
     return sorted(sites)
+
+
+def scan_self_test():
+    """The scan skips operands but still finds real reads (#461)."""
+    rom = bytearray(0x8000)
+    noi = "DEF _f 0xF4000\nDEF _g 0xF4100\n"
+    # bank 1: _f = sub #0x40 ; jp c,0x69F0 ; ldhl sp,#0x0C  (no read)
+    rom[0x4000:0x4007] = bytes.fromhex("d640daf069f80c")
+    # _g = ld b,#1 ; ldh a,(0x69) ; ld a,(0xFF6B)  (two real reads)
+    rom[0x4100:0x4107] = bytes.fromhex("0601f069fa6bff")
+    rom = bytes(rom)
+    # Bank-1 symbols are 0x01AAAA in a real .noi.
+    noi = noi.replace("0xF4000", "0x14000").replace("0xF4100", "0x14100")
+    got = cram_read_sites(rom, noi)
+    want = [(1, 0x4104, "f069"), (1, 0x4107, "fa6bff")]
+    assert got == want, (got, want)
+    # No symbol to decode from: stay conservative and flag the bytes.
+    assert cram_read_sites(rom, "") == sorted(
+        [(1, 0x4005, "f069"), (1, 0x4104, "f069"), (1, 0x4107, "fa6bff")])
 
 
 class Emu:
@@ -309,6 +375,7 @@ def hero(cls, sites):
 
 
 def main():
+    scan_self_test()
     rom = ROM.read_bytes()
     sites = cram_read_sites(rom)
     check(not sites, "cartridge never reads palette RAM back (BCPD/OCPD)"
