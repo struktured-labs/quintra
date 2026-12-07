@@ -21,7 +21,9 @@ COLORS = {
 def row(pb):
     bank = pb.memory[0xFF4F]
     pb.memory[0xFF4F] = 0
-    result = list(pb.memory[0x9C0A:0x9C10])
+    # #314: while the boss plate is up (WY 128) the HUD is window map row 1.
+    base = 0x9C0A + (32 if pb.memory[0xFF4A] == 128 else 0)
+    result = list(pb.memory[base:base+6])
     pb.memory[0xFF4F] = bank
     return result
 
