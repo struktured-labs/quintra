@@ -51,11 +51,26 @@ def view_origin(hero):
     return min(max(hero - VIEW_LEAD, 0), FRAME_PAD)
 
 
-def expected_shift(seed, stage, here):
-    """(dx, dy) in cells that the cartridge should apply for this state."""
+def opening_origin(hero, goal, size):
+    """Opening view origin on one axis (#436): the hero lead above, moved
+    just enough to bring the ! goal (frame cell, or None) on screen."""
+    v = view_origin(hero)
+    if goal is not None:
+        v = min(max(v, max(hero, goal) - (size - 1)), min(hero, goal))
+    return v
+
+
+def expected_shift(seed, stage, here, goal=None):
+    """(dx, dy) in cells that the cartridge should apply for this state.
+    `goal` is the ! cell (cartridge _map_view_goal); None ignores it."""
     ox, oy = frame_offset(seed, stage)
     col, row = col_row(here)
-    return ox - view_origin(col + ox), oy - view_origin(row + oy)
+    gc = gr = None
+    if goal is not None and goal < 30:
+        gc, gr = col_row(goal)
+        gc, gr = gc + ox, gr + oy
+    return (ox - opening_origin(col + ox, gc, VIEW_COLS),
+            oy - opening_origin(row + oy, gr, VIEW_ROWS))
 
 
 def view_shift(pb):
