@@ -62,16 +62,26 @@ def fire(pb):
         if not projectiles(pb):
             break
         pb.tick()
-    pb.memory[PL + 22] = 0
-    pb.memory[PL + 42] = 0
     before = set(projectiles(pb))
+    # Hold A until the shot exists, re-clearing the cooldown every frame.
+    # A PyBoy tick can end inside the game's `fire_cooldown--`
+    # read-modify-write, which then stores the old count over a single poke.
+    # The ranged branch then saw a live cooldown and the one-frame tap was
+    # lost. Where the tick lands moves with code layout, so unrelated ROM
+    # changes flipped this test (#517). A is released the frame the shot
+    # appears, so each call is still exactly one deliberate primary.
     pb.button_press("right")
     pb.button_press("a")
-    pb.tick()
+    made = []
+    for _ in range(8):
+        pb.memory[PL + 22] = 0
+        pb.memory[PL + 42] = 0
+        pb.tick()
+        made = [shot for shot in projectiles(pb) if shot not in before]
+        if made:
+            break
     pb.button_release("a")
     pb.button_release("right")
-    pb.tick(2)
-    made = [shot for shot in projectiles(pb) if shot not in before]
     assert made, "primary attack failed to spawn"
     return made[0]
 

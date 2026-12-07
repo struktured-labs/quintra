@@ -730,11 +730,15 @@ def main():
     boom_pb.memory[coin + 17] = 1
     boom_pb.memory[coin + 25] = 0x66
     old_coins = get16(boom_pb, PL + 16)
+    # The fetch credits the coin and frees its slot, and the catch's impact
+    # spark can take that slot in the very next frame. So "the slot no longer
+    # holds the coin" is the contract, not "the slot is empty" (#517).
     for _ in range(3):
         boom_pb.tick()
-        if boom_pb.memory[coin] == 0:
+        if (boom_pb.memory[coin] != 3
+                and get16(boom_pb, PL + 16) == old_coins + 1):
             break
-    assert boom_pb.memory[coin] == 0 and get16(boom_pb, PL + 16) == old_coins + 1, \
+    assert boom_pb.memory[coin] != 3 and get16(boom_pb, PL + 16) == old_coins + 1, \
         (f"Boomerang did not fetch loose coin: "
          f"boom={list(boom_pb.memory[boom:boom + 28])} "
          f"coin={list(boom_pb.memory[coin:coin + 28])}")
