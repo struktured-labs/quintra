@@ -15,6 +15,7 @@
 #define MUSIC_VILLAGE     21
 #define MUSIC_RIFTWILD    22
 #define MUSIC_HOLLOW_RIFTWILD 23
+#define MUSIC_RIFTWILD_DEN 24     // hidden mini-dungeons (#279)
 #define MUSIC_STOPPED     0xFF
 
 enum {
@@ -52,6 +53,7 @@ void music_play_boss(void);     // matching boss ids 9..17
 void music_play_village(void) BANKED;
 void music_play_riftwild(void) BANKED;
 void music_play_hollow_riftwild(void) BANKED;
+void music_play_riftwild_den(void) BANKED;
 void music_play_title(void);
 void music_play_victory(void);
 void music_play_gameover(void);
