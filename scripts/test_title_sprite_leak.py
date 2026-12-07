@@ -25,6 +25,7 @@ import tempfile
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import SUSPEND_BANK, sram_read
 from test_boss_identity import EN, PL, ROM, addr, enter_boss
 
 SCREEN = addr("_loop_current_screen")
@@ -198,19 +199,8 @@ def bg_row(pb, row, col, length):
     return bytes(pb.memory[0x9800 + row * 32 + col:0x9800 + row * 32 + col + length])
 
 
-def sram_open(pb):
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 0
-
-
-def sram_close(pb):
-    pb.memory[0x0000] = 0
-
-
 def assert_suspend_cleared(pb, label):
-    sram_open(pb)
-    magic = bytes(pb.memory[0xA000:0xA002])
-    sram_close(pb)
+    magic = sram_read(pb, SUSPEND_BANK, 0xA000, 2)
     assert magic != b"QS", f"{label} left the suspend save runnable: {magic!r}"
 
 
@@ -488,11 +478,9 @@ def continue_then_die(reference, room_reference):
         shutil.copy2(ROM, cart)
         first = PyBoy(str(cart), window="null", cgb=True)
         boot_room(first)
-        sram_open(first)
-        assert bytes(first.memory[0xA000:0xA002]) == b"QS", (
+        assert sram_read(first, SUSPEND_BANK, 0xA000, 2) == b"QS", (
             "room entry did not write a suspend save to continue from"
         )
-        sram_close(first)
         battery_io = battery.open("w+b")
         first.stop(save=True, ram_file=battery_io)
         battery_io.flush()

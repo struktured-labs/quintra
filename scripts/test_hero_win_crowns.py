@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import META_BANK, sram_read, sram_u16
 from quintra_topology import STAGE_BOSS_ROOM
 
 
@@ -55,15 +56,6 @@ def press(pb, button, held=4, released=4):
     pb.tick(released)
 
 
-def meta_open(pb, bank=1):
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = bank
-
-
-def meta_close(pb):
-    pb.memory[0x0000] = 0
-
-
 def meta_sum(data, start, end):
     return sum(data[start:end]) & 0xFF
 
@@ -76,12 +68,10 @@ def pack_tiers(tiers):
 
 
 def unpack_ext(pb):
-    meta_open(pb, 1)
-    raw = bytes(pb.memory[0xA000 + i] for i in range(23))
-    total = pb.memory[0xA007] | (pb.memory[0xA008] << 8)
-    runs = pb.memory[0xA005] | (pb.memory[0xA006] << 8)
-    best = pb.memory[0xA003] | (pb.memory[0xA004] << 8)
-    meta_close(pb)
+    raw = sram_read(pb, META_BANK, 0xA000, 23)
+    total = sram_u16(pb, META_BANK, 0xA007)
+    runs = sram_u16(pb, META_BANK, 0xA005)
+    best = sram_u16(pb, META_BANK, 0xA003)
     if len(raw) < 23 or raw[13:15] != b"C\x01" or raw[22] != meta_sum(raw, 13, 22):
         return best, runs, total, [0] * HERO_SLOTS, [0] * HERO_SLOTS, False
     bits = raw[20] | (raw[21] << 8)

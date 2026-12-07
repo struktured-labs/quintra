@@ -25,6 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pyboy import PyBoy  # noqa: E402
 from make_stage_states import new_emulator  # noqa: E402
+from quintra_sram import sram_bank, suspend_complete  # noqa: E402
 from quintra_vignettes import mute_after_class_select  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,12 +65,7 @@ def until(pb, pred, limit):
 
 
 def battery(pb):
-    m = pb.memory
-    m[0x0000] = 0x0A
-    m[0x4000] = 0
-    data = bytes(m[0xA000:0xC000])
-    m[0x0000] = 0
-    return data
+    return sram_bank(pb, 0)
 
 
 def foyer_save(s):
@@ -83,7 +79,7 @@ def foyer_save(s):
         pb.button_release("a")
         mute_after_class_select(pb, ROM, settle=0)
         until(pb, lambda: pb.memory[s["_loop_current_screen"]] == ROOM, 900)
-        until(pb, lambda: battery(pb)[:2] == b"QS", 300)
+        until(pb, lambda: suspend_complete(battery(pb)), 300)
         return battery(pb)
     finally:
         pb.stop(save=False)

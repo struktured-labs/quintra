@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import SUSPEND_BANK, sram_read
 
 SRAM_SIZE = 32 * 1024
 SCREEN_TITLE, SCREEN_ROOM, SCREEN_GAMEOVER = 1, 5, 11
@@ -91,11 +92,7 @@ def _observe(pb: PyBoy, sym: dict[str, int]) -> dict:
 
 
 def _suspend(pb: PyBoy) -> bytes:
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 0
-    record = bytes(pb.memory[0xA000:0xA000 + SUSPEND_BYTES])
-    pb.memory[0x0000] = 0
-    return record
+    return sram_read(pb, SUSPEND_BANK, 0xA000, SUSPEND_BYTES)
 
 
 def _put_fix8(pb: PyBoy, address: int, pixels: int) -> None:

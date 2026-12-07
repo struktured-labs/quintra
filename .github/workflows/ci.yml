@@ -95,6 +95,9 @@ jobs:
             Makefile
             scripts/test_suspend.py
 
+      - name: Test scripts never poke the MBC cart-RAM registers (#550)
+        run: python3 scripts/check_no_mbc_pokes.py
+
       - name: Link ROM
         id: link_rom
         run: |

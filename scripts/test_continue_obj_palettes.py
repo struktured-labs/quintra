@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pyboy import PyBoy  # noqa: E402
 from make_stage_states import (  # noqa: E402
     advance_to_court, boot_to_stage, select_rom_topology, symbol_addresses)
+from quintra_sram import sram_bank, sram_write, suspend_complete  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc")).resolve()
@@ -114,18 +115,10 @@ class Emu:
                        if 0 < self.m[0xFE00 + 4 * i] < 160})
 
     def battery(self):
-        self.m[0x0000] = 0x0A
-        self.m[0x4000] = 0
-        data = bytes(self.m[0xA000:0xC000])
-        self.m[0x0000] = 0
-        return data
+        return sram_bank(self.pb, 0)
 
     def restore_battery(self, data):
-        self.m[0x0000] = 0x0A
-        self.m[0x4000] = 0
-        for i, b in enumerate(data):
-            self.m[0xA000 + i] = b
-        self.m[0x0000] = 0
+        sram_write(self.pb, 0, 0xA000, data)
 
     def shot(self, name):
         if CAPTURE:
@@ -173,6 +166,7 @@ def run(cls, stage, addrs):
                   f"{name}: a monster on screen uses OBJ {STAGE_OBJ} (OAM uses {used})")
         black = [s for s in used if not any(fresh[s])]
         check(not black, f"{name}: fresh room uses no black OBJ palette ({black})")
+        e.until(lambda: suspend_complete(e.battery()), 300)
         save = e.battery()
         check(save[:2] == b"QS", f"{name}: room entry wrote a suspend record")
 

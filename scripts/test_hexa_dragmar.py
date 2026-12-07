@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import META_BANK, sram_byte, sram_read, sram_u16
 
 from test_boss_identity import EN, PL, RS, enter_boss
 
@@ -72,20 +73,9 @@ def boot_room():
     raise AssertionError("boot did not reach a room")
 
 
-def meta_open(pb, bank):
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = bank
-
-
-def meta_close(pb):
-    pb.memory[0x0000] = 0
-
-
 def read_wins(pb):
-    meta_open(pb, 1)
-    wins = pb.memory[0xA007] | (pb.memory[0xA008] << 8)
-    flags = pb.memory[0xA00B]
-    meta_close(pb)
+    wins = sram_u16(pb, META_BANK, 0xA007)
+    flags = sram_byte(pb, META_BANK, 0xA00B)
     return wins, flags
 
 
@@ -539,12 +529,10 @@ def test_hexa_kill_and_migration():
         pb.tick(180)
         press(pb, "select")
         pb.tick(20)
-        meta_open(pb, 1)
-        wins = pb.memory[0xA007] | (pb.memory[0xA008] << 8)
-        flags = pb.memory[0xA00B]
-        checksum = pb.memory[0xA00C]
-        total = sum(pb.memory[0xA000 + i] for i in range(12)) & 0xFF
-        meta_close(pb)
+        wins = sram_u16(pb, META_BANK, 0xA007)
+        flags = sram_byte(pb, META_BANK, 0xA00B)
+        checksum = sram_byte(pb, META_BANK, 0xA00C)
+        total = sum(sram_read(pb, META_BANK, 0xA000, 12)) & 0xFF
         assert wins == 3, f"migration changed wins to {wins}"
         assert flags & 1, "legacy win did not become VOID_LORD_CLEARED"
         assert not (flags & 2), "migration invented a Hexa badge"

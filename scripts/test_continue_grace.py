@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pyboy import PyBoy  # noqa: E402
 from make_stage_states import new_emulator, symbol_addresses  # noqa: E402
+from quintra_sram import sram_bank, suspend_complete  # noqa: E402
 from quintra_vignettes import mute_after_class_select  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,12 +54,7 @@ def until(pb, pred, limit):
 
 
 def battery(pb):
-    m = pb.memory
-    m[0x0000] = 0x0A
-    m[0x4000] = 0
-    data = bytes(m[0xA000:0xC000])
-    m[0x0000] = 0
-    return data
+    return sram_bank(pb, 0)
 
 
 def enemies(pb, a):
@@ -93,7 +89,7 @@ def run(cls, a):
         check(until(pb, lambda: pb.memory[scr] == ROOM, 900), f"{name}: New Game reaches the foyer")
         check(pb.memory[hold] == 0, f"{name}: New Game does not arm the Continue hold")
         # The suspend record lands a beat after the room appears.
-        until(pb, lambda: battery(pb)[:2] == b"QS", 300)
+        until(pb, lambda: suspend_complete(battery(pb)), 300)
         save = battery(pb)
         check(save[:2] == b"QS", f"{name}: foyer entry wrote a suspend record")
     finally:

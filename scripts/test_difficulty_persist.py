@@ -15,6 +15,7 @@ import tempfile
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import SUSPEND_BANK, sram_byte, sram_read
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -90,13 +91,10 @@ def wait_for_suspend(pb: PyBoy, expected_diff: int) -> None:
     saved = False
     for _ in range(240):
         pb.tick()
-        pb.memory[0x0000] = 0x0A
-        pb.memory[0x4000] = 0
         saved = (
-            bytes(pb.memory[0xA000:0xA002]) == b"QS"
-            and pb.memory[0xA005 + 26] == expected_diff
+            sram_read(pb, SUSPEND_BANK, 0xA000, 2) == b"QS"
+            and sram_byte(pb, SUSPEND_BANK, 0xA005 + 26) == expected_diff
         )
-        pb.memory[0x0000] = 0
         if saved:
             break
     assert saved, (

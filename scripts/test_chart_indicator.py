@@ -25,6 +25,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 from make_stage_states import normalize_compact_source, symbol_addresses
+from quintra_sram import SUSPEND_BANK, sram_byte, sram_read
 from quintra_topology import (
     STAGE_BOSS_ROOM, VILLAGE_ROOM, dungeon_entry_room,
 )
@@ -266,12 +267,9 @@ def leave_defeated_boss(pb):
 
 def saved_run(pb):
     """(run_state size, run_state bytes) of the suspend save in SRAM."""
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 0
-    size = pb.memory[0xA003]
-    data = bytes(pb.memory[0xA005:0xA005 + size])
-    magic = bytes(pb.memory[0xA000:0xA002])
-    pb.memory[0x0000] = 0
+    size = sram_byte(pb, SUSPEND_BANK, 0xA003)
+    data = sram_read(pb, SUSPEND_BANK, 0xA005, size)
+    magic = sram_read(pb, SUSPEND_BANK, 0xA000, 2)
     assert magic == b"QS", "no suspend save was written"
     return size, data
 

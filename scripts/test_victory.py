@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import META_BANK, SUSPEND_BANK, sram_byte, sram_read, sram_u16
 from quintra_topology import STAGE_BOSS_ROOM
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -119,16 +120,12 @@ def main():
         "ending did not advance through three lore tableaux to results"
 
     # victory_enter clears the resumable run in SRAM bank 0 and records the
-    # win in meta bank 1. Enable cart RAM explicitly for readback.
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 0
-    assert pb.memory[0xA000] != ord("Q"), "victory left suspend save valid"
-    pb.memory[0x4000] = 1
-    assert bytes((pb.memory[0xA000], pb.memory[0xA001])) == b"QM", \
+    # win in meta bank 1. Read both through PyBoy's banked view (#550).
+    assert sram_byte(pb, SUSPEND_BANK, 0xA000) != ord("Q"), "victory left suspend save valid"
+    assert sram_read(pb, META_BANK, 0xA000, 2) == b"QM", \
         "victory did not initialize meta records"
-    wins = pb.memory[0xA007] | (pb.memory[0xA008] << 8)
+    wins = sram_u16(pb, META_BANK, 0xA007)
     assert wins >= 1, "victory did not persist a win"
-    pb.memory[0x0000] = 0
 
     press(pb, "a")
     for _ in range(120):

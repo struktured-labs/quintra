@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import SUSPEND_BANK, sram_read
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -49,11 +50,7 @@ def press(pb, button, held=4, released=4):
 
 
 def sram(pb, lo, hi):
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 0
-    data = bytes(pb.memory[lo:hi])
-    pb.memory[0x0000] = 0
-    return data
+    return sram_read(pb, SUSPEND_BANK, lo, hi - lo)
 
 
 def sealed(image):
