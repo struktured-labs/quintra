@@ -14,6 +14,8 @@
 extern u8 boss_bar_on;
 extern u8 boss_bar_hp;
 extern u8 boss_bar_tiles[4];
+// First OAM cell the bar drew into this frame, 0xFF when it did not draw.
+extern u8 boss_bar_oam;
 
 // Room poll: idx is the live (mini)boss entity, or 0xFF to hide the bar.
 void boss_bar_track(u8 idx) BANKED;

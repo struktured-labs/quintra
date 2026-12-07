@@ -24,6 +24,10 @@ Four OBJ cells at the top right of the playfield: screen x 124..155, rows
   the bar. In the Cinder Rex phase the generic range is 4..15, so the bar
   leaves 8 cells for shots. `boss_bar_draw` skips the bar if fewer than four
   cells fit under `entity_oam_cap`.
+- **Tide Vortex:** Picsean's vortex draws after the entity pass into 24..35
+  (32..35 next to big bodies). In the Hexa and Cinder pack fights the bar
+  sits at 24..27, so `picsean_vortex_draw` starts after the bar
+  (`boss_bar_oam`). It keeps 8 of its 12 segments while a bar shows.
 - **Source:** the existing room poll. The bar shows for a Stone Sentinel
   (every stage Colossus and the compact dungeon miniboss) and the HUNT
   target. Max HP is the boss's latched `ai_data[6]`. Corvin's raven sight
@@ -41,6 +45,8 @@ and the Reaper hunt. At HP max, 3/4, 1/2, 1/4 and 1 it checks:
 - four bank-1 cells at the fixed spot;
 - fill = ceil(hp*32/max), filled left to right;
 - on Cinder, 120 → 112 HP moves the bar (#277);
+- a real Picsean MAX vortex during Cinder's Kilnback act draws without
+  covering the bar;
 - the bar is gone after the boss.
 
 `QUINTRA_SHOT_DIR` saves stills.

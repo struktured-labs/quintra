@@ -71,6 +71,32 @@ def check_stage(stage, label):
     pb, boss = enter_boss(stage, keep_open=True)
     max_hp, seen = check_bar(pb, boss, label)
     if stage == 2:
+        # The Kilnback act starts the generic cells at 24, inside the Tide
+        # Vortex range (24..35). Cast a real Picsean MAX vortex: it must
+        # draw after the bar, never over it.
+        from test_boss_identity import addr
+        pb.memory[PL + 0] = 3
+        pb.memory[PL + 42] = 90
+        pb.memory[PL + 48] = 1
+        pb.memory[addr('_picsean_vortex_slow_charge')] = 0
+        pb.button_press('right')
+        pb.button_press('a')
+        for _ in range(30):
+            tick(pb, 1)
+            if pb.memory[addr('_picsean_vortex_ticks')]:
+                break
+        pb.button_release('a')
+        pb.button_release('right')
+        drew = 0
+        for _ in range(12):
+            tick(pb, 1)
+            drew += any(pb.memory[0xFE00 + k * 4]
+                        and pb.memory[0xFE00 + k * 4 + 2] in range(200, 204)
+                        for k in range(24, 36))
+            assert len(bar_cells(pb)) == 4, ('Tide Vortex covered the bar', bar_cells(pb))
+        assert drew, 'Tide Vortex never drew; the overlap check is vacuous'
+        pb.memory[addr('_picsean_vortex_ticks')] = 0
+        tick(pb, 2)
         # #277: one 60-HP HUD segment of Cinder Rex spans eight bar steps.
         pb.memory[boss + 14] = 120
         tick(pb, 4)

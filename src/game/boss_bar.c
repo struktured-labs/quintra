@@ -16,6 +16,7 @@
 u8 boss_bar_on;
 u8 boss_bar_hp;
 u8 boss_bar_tiles[4];
+u8 boss_bar_oam = 0xFF;
 
 // Nine fill tiles, uploaded each time the bar appears (bank-1 OBJ 245..253
 // has no other owner). Row 0/7 clear, 1/6 border (colour 3), 2..5 fill:
@@ -68,7 +69,11 @@ void boss_bar_track(u8 idx) BANKED {
 u8 boss_bar_draw(u8 oam) BANKED {
     OAM_item_t *it;
     u8 k;
-    if ((u8)(oam + 4) > entity_oam_cap) return oam;
+    if ((u8)(oam + 4) > entity_oam_cap) {
+        boss_bar_oam = 0xFF;
+        return oam;
+    }
+    boss_bar_oam = oam;
     it = &shadow_OAM[oam];
     for (k = 0; k < 4; ++k, ++it) {
         it->y = BOSS_BAR_OAM_Y;
