@@ -518,6 +518,66 @@ def test_spin_hits_all_eight_sides_once():
         pb.stop(save=False)
 
 
+def test_spin_knocks_every_side_outward():
+    """#447: blade segments never travel (vx = vy = 0), so a hit used to
+    apply 0 px of knockback. Each spin hit now pushes the body straight
+    away from the hero: 3 px along the side it stands on, diagonals both
+    axes. Enemy AI is held (room_continue_hold, the #472 Continue hold) so
+    a body's own step cannot net against the push; knockback is applied by
+    combat, not enemy_update. A body is pinned until its first hit lands
+    (hp drops), then left alone and its total displacement read at the end:
+    a PyBoy tick can end between the three knockback steps, so re-pinning
+    every tick would erase the tail of a push."""
+    hold = addr("_room_continue_hold")
+    pb = boot(0)
+    try:
+        clear_arena(pb)
+        drop_hp(pb, full=False)
+        face_east(pb)
+        px, py = player_xy(pb)
+        cx, cy = px + 8, py + 8
+        sides = ((0, -1), (1, -1), (1, 0), (1, 1),
+                 (0, 1), (-1, 1), (-1, 0), (-1, -1))
+        foes = []
+        for dx, dy in sides:
+            r = 28 if (dx == 0 or dy == 0) else 19
+            foes.append(spawn_foe(pb, cx + dx * r - 4, cy + dy * r - 4, hp=20))
+        spots = pin_spots(pb, foes)
+        hit = [False] * len(foes)
+        pb.memory[PLAYER + 22] = 0
+        pb.button_press("a")
+        for f in range(300):
+            if f == 2:
+                pb.button_release("a")
+            pb.memory[hold] = 200
+            for k, (e, x, y) in enumerate(spots):
+                if not hit[k]:
+                    put16(pb, e + 3, x)
+                    put16(pb, e + 7, y)
+            pb.tick(1)
+            for k, (e, x, y) in enumerate(spots):
+                if pb.memory[e + 14] < 20:
+                    hit[k] = True
+            if f > 4 and not fang_segs(pb):
+                break
+        pb.memory[hold] = 200
+        pb.tick(2)
+        assert all(hit), f"spin missed sides {[s_ for s_, h in zip(sides, hit) if not h]}"
+        best = []
+        for k, (e, x, y) in enumerate(spots):
+            dx, dy = sides[k]
+            best.append(((signed16(get16(pb, e + 3)) - x) * dx,
+                         (signed16(get16(pb, e + 7)) - y) * dy))
+        for (dx, dy), (ox, oy) in zip(sides, best):
+            need_x = 3 if dx else 0
+            need_y = 3 if dy else 0
+            assert ox >= need_x and oy >= need_y, (
+                f"spin hit on side ({dx},{dy}) pushed outward ({ox},{oy}) px, "
+                f"want >= ({need_x},{need_y})")
+    finally:
+        pb.stop(save=False)
+
+
 def test_claw_sword_tiles_survive_events():
     """Regression: the sword used to share bank-1 OBJ 160..175 with the spell
     art, and every room entry / Pack resume turned it into spell glyphs."""
@@ -575,8 +635,9 @@ def main():
     test_sword_sprite_reach()
     test_attract_sword_sprite_reach()
     test_spin_hits_all_eight_sides_once()
+    test_spin_knocks_every_side_outward()
     test_claw_sword_tiles_survive_events()
-    print("[wolfkin-longsword] PASS slash diag, stab 9/reach, beam latch, beam tile, formation beams, sprite reach, attract reach, spin 8 sides once, reserved tiles")
+    print("[wolfkin-longsword] PASS slash diag, stab 9/reach, beam latch, beam tile, formation beams, sprite reach, attract reach, spin 8 sides once, spin knockback outward, reserved tiles")
 
 
 if __name__ == "__main__":

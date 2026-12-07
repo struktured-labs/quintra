@@ -28,6 +28,7 @@
 #include "content.h"
 #include "game/enemy_def.h"
 #include "game/colossus_guard.h"
+#include "game/claw_knock.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -223,8 +224,15 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     if (ej->hp > dmg) {
         ej->hp = (u8)(ej->hp - dmg);
         ej->ai_data[7] = weak ? 7 : 4;
-        if (!(shot->ai_data[3] & PROJ_FLAG_WILL_WAVE))
-            knockback_enemy(ej, shot->vx, shot->vy, poise);
+        if (!(shot->ai_data[3] & PROJ_FLAG_WILL_WAVE)) {
+            i8 kvx = shot->vx, kvy = shot->vy;
+            if (!kvx && !kvy) {   /* #447: see claw_knock.c */
+                u8 d = claw_knock_dir(shot, ej);
+                kvx = (i8)((d & 3) - 1);
+                kvy = (i8)((d >> 2) - 1);
+            }
+            knockback_enemy(ej, kvx, kvy, poise);
+        }
         if (g_hitstop < (weak ? 2 : 1)) g_hitstop = weak ? 2 : 1;
         if (weak) {
             i16 hx = FIX8_TO_INT(ej->x) + 4;

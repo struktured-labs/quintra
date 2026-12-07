@@ -696,10 +696,13 @@ def check_wolfkin_claw(pb):
     near = entity(pb, 0, 2, 92, 64, enemy_id=3)   # light Skeleton, ~6 px out
     far = entity(pb, 1, 2, 152, 64)         # 80 px: past stab reach + walk
     hero_x = get16(pb, PLAYER + PL_X)
-    reach, life = 0, 0
+    reach, life, pushed = 0, 0, 0
+    last_x = get16(pb, near + 3)
+    hold = addr("_room_continue_hold")
     pb.button_press("right")
     pb.button_press("a")
     for f in range(30):
+        pb.memory[hold] = 200     # enemy AI holds still (#472); combat still knocks
         if f == 5:
             pb.button_release("a")
             pb.button_release("right")
@@ -710,13 +713,21 @@ def check_wolfkin_claw(pb):
             life += 1
         for e in live:
             reach = max(reach, get16(pb, e + 3) + (m[e + 25] >> 4) - hero_x)
+        x = get16(pb, near + 3)
+        pushed = max(pushed, x - last_x)
+        last_x = x
     loss = 40 - m[near + 14]
     assert loss >= 5, f"claw dealt {loss}"
     assert m[far + 14] == 40, "claw blade reached a body 80 px away"
     # 32 px past the body edge, plus the 8 px body and the walk.
     assert reach <= 56, f"claw hitbox reached {reach} px: a ranged shot"
     assert 0 < life <= 21, f"claw lived {life} frames"
-    print(f"[magic] Wolfkin claw: {loss} dmg, reach {reach} px, {life} f")
+    # #447: parented blade segments have vx = vy = 0, so a hit used to
+    # knock 0 px. It now pushes the body 3 px away from the hero (east,
+    # along the stab). Enemy AI is held, so the jump is the push alone.
+    assert pushed >= 3, f"claw knocked the light Skeleton back {pushed} px"
+    print(f"[magic] Wolfkin claw: {loss} dmg, reach {reach} px, {life} f, "
+          f"knockback {pushed} px")
 
 def main():
     import sys
