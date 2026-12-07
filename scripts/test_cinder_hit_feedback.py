@@ -62,12 +62,24 @@ def rex_cells(pb, boss):
         cells.append((col, row, pb.memory[OAM + i * 4 + 3] & 7))
         if x == anchor_sx and col in (0, 4):
             lo = col
-    assert lo is not None, "Rex head is not on screen"
     return cells, lo
 
 
 def split_head(pb, boss):
-    cells, lo = rex_cells(pb, boss)
+    """Head/body palettes for the Rex frame on screen.
+
+    Boss fights already run below one room update per frame, so an update
+    can straddle VBlank: the body moved in WRAM but OAM still shows the
+    previous frame. Such a sample has no head at the new anchor; advance
+    (holding the pinned timer) until OAM and WRAM agree again.
+    """
+    for _ in range(4):
+        cells, lo = rex_cells(pb, boss)
+        if lo is not None:
+            break
+        hold(pb, pb.memory[CINDER_TIMER])
+        pb.tick()
+    assert lo is not None, "Rex head is not on screen"
     head = [p for c, r, p in cells if c in (lo, lo + 1) and r < 2]
     body = [p for c, r, p in cells if not (c in (lo, lo + 1) and r < 2)]
     # A cell or two may be clipped at the screen edge; never the whole head.

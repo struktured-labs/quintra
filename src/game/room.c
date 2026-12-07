@@ -2017,7 +2017,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // ---- Boss HP bar + room-clear detection in one entity sweep.
     // HUD helper caches segments so polling only writes VRAM on change.
     {
-        u8 i, found = 0, alive = 0, corvin_i = 0xFF;
+        u8 i, found = HUD_POLL_NONE, alive = 0, corvin_i = 0xFF;
         for (i = 0; i < MAX_ENTITIES; ++i) {
             if (!(entities[i].flags & EF_ACTIVE)) continue;
             if (entities[i].type != ENT_ENEMY)    continue;
@@ -2025,13 +2025,13 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             if (entities[i].ai_data[0] == ENEMY_BUBBLE && ENEMY_IS_CLEAR_HAZARD(&entities[i])) continue;
             alive++;
             if (corvin_i == 0xFF) corvin_i = i;
-            if (!found && (entities[i].ai_data[0] == ENEMY_STONE_SENTINEL
+            if (found == HUD_POLL_NONE
+                && (entities[i].ai_data[0] == ENEMY_STONE_SENTINEL
                     || (room_encounter_kind == ENCOUNTER_HUNT
                         && i == room_encounter_target)
                     || (entities[i].ai_data[0] == ENEMY_DREAD_BELL
                         && entities[i].ai_data[2] == ENEMY_AUX_BELLWARDEN))) {
-                hud_plate_body(i);   // own plate row above the HUD (#314)
-                found = 1;
+                found = i;   // its HP plate rises above the HUD (#314)
             }
         }
         // The director resolves at the hostile-count boundary: WAVE can add
@@ -2081,7 +2081,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // ignored procgen's regular-room stage bonus, making a fully healthy
         // late enemy look already chipped and delaying each bar segment's
         // visible loss by several true hits.
-        if (!found && player.class_id == 2 && corvin_i != 0xFF) {
+        if (found == HUD_POLL_NONE && player.class_id == 2 && corvin_i != 0xFF) {
             u8 eid = entities[corvin_i].ai_data[0];
             u8 max = room_enemy_table_hp(eid);
             if (max) {
@@ -2095,30 +2095,15 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 if (entities[corvin_i].flags & (EF_ELITE | EF_ALPHA))
                     max = (u8)(max << 1);
                 hud_redraw_lane_bar(entities[corvin_i].hp, max);
-                found = 2;
+                found = HUD_POLL_RAVEN;
             }
         }
-        if (found != 1) hud_redraw_boss(0, 0);
-        // found: 1 = (mini)boss plate, 2 = raven sight in the lane. The
-        // plate has its own row, so in a boss fight the lane stays live:
-        // Will, shop offers and power-ups keep updating.
-        if (found != 2) {
-            u8 ware, price;
-            hud_redraw_lane_bar(0, 0);
-            if (room_has_shop_wares && pickup_nearby_shop_offer(&ware, &price)) {
-                hud_show_offer(ware, price);
-                shop_offer_visible = 1;
-            } else if (shop_offer_visible) {
-                hud_clear_offer();
-                shop_offer_visible = 0;
-            }
-            // The contextual four-slot lane is otherwise the shared Will
-            // meter. Full means the next A edge becomes that weapon's MAX.
-            // Shop offers outrank the power-up / Will lane; when no stall
-            // is in view, show the power-up timer even in a shop room.
-            if (!shop_offer_visible)
-                hud_redraw_action_charge(player.will_charge, WILL_MAX);
-        }
+        // One banked call: the (mini)boss plate on its own row, then the
+        // contextual lane (shop offer, power-up, Will). The plate no longer
+        // takes the lane, so Will keeps updating through boss fights.
+        if (found != HUD_POLL_RAVEN || hud_plate_segs != 0xFF)
+            shop_offer_visible = hud_poll(found,
+                (u8)(room_has_shop_wares | (u8)(shop_offer_visible << 1)));
 
         // Last hostile down restores MP. A room that truly required the clear
         // gets the dedicated latch-release voice while its barred door visibly

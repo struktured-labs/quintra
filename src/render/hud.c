@@ -79,7 +79,9 @@ static const u16 hud_palette_will_full[4] = {
 static u8 offer_price = 0xFF;
 static u8 offer_ware = 0xFF;
 static u8 loot_seconds = 0xFF;
-u8 lane_palette = 0xFF;          // shared with hud_plate.c (raven lane bar)
+u8 hud_lane_palette = 0xFF;      // palette the lane cells carry now
+u8 hud_will_seen_charge;         // Will values the lane last showed;
+u8 hud_will_seen_level;          // room.c skips the call while they hold
 static u8 will_full_palette = 0xFF;
 static u8 will_cached_level = 0xFF;
 static u8 will_cached_segs = 0xFF;
@@ -93,12 +95,12 @@ void hud_notice_load_glyphs(void) BANKED;
 static void hud_set_lane_palette(u8 palette) {
     u8 attrs[4];
     u8 i;
-    if (lane_palette == palette) return;
+    if (hud_lane_palette == palette) return;
     for (i = 0; i < 4; ++i) attrs[i] = palette;
     VBK_REG = 1;
     set_win_tiles(12, hud_win_row, 4, 1, attrs);
     VBK_REG = 0;
-    lane_palette = palette;
+    hud_lane_palette = palette;
 }
 
 // 1-row HUD layout (20 tiles wide):
@@ -112,6 +114,7 @@ void hud_init(void) BANKED {
     hud_win_row = 0;
     hud_plate_segs = 0xFF;
     hud_lane_bar_segs = 0xFF;
+    hud_will_seen_level = 0xFF;   // first room frame redraws the Will lane
     tiles_load_hud();
     hud_notice_load_glyphs();
     // Place HUD on BG palette slot 7 (won't collide with room pal 0);
@@ -120,7 +123,7 @@ void hud_init(void) BANKED {
     heart_phase = 0;
     palette_bg_load(6, hud_palette_mp);
     palette_bg_load(5, hud_palette_will);
-    lane_palette = 5;
+    hud_lane_palette = 5;
     will_full_palette = 0;
     will_cached_level = 0xFF;
     will_cached_segs = 0xFF;
@@ -258,7 +261,7 @@ void hud_show_offer(u8 ware, u8 price) BANKED {
     u8 row[4];
     u8 icon;
     if (hud_notice_ticks) return;
-    if (lane_palette != 7) hud_set_lane_palette(7);
+    if (hud_lane_palette != 7) hud_set_lane_palette(7);
     if (price == offer_price && ware == offer_ware) return;
     offer_price = price;
     offer_ware = ware;
@@ -305,8 +308,8 @@ void hud_clear_offer(void) BANKED {
 }
 
 // Power-up lane: [icon][secs][secs][charges]. The custom per-cell palette
-// marks lane_palette 0xFE so every other lane writer re-asserts its own.
-// Uninitialised on purpose (no bank-0 initializer bytes): lane_palette starts
+// marks hud_lane_palette 0xFE so every other lane writer re-asserts its own.
+// Uninitialised on purpose (no bank-0 initializer bytes): hud_lane_palette starts
 // at 0xFF, so the first call always draws.
 static u8 pu_icon, pu_secs, pu_hits, pu_blink;
 void hud_show_powerup(u8 icon, u8 secs, u8 hits, u8 blink) BANKED {
@@ -314,7 +317,7 @@ void hud_show_powerup(u8 icon, u8 secs, u8 hits, u8 blink) BANKED {
     u8 attrs[4];
     if (hud_notice_ticks) return;
     if (secs > 99) secs = 99;
-    if (lane_palette == 0xFE && icon == pu_icon && secs == pu_secs
+    if (hud_lane_palette == 0xFE && icon == pu_icon && secs == pu_secs
         && hits == pu_hits && blink == pu_blink) return;
     pu_icon = icon; pu_secs = secs; pu_hits = hits; pu_blink = blink;
     row[0] = blink ? HUD_BLANK : icon;
@@ -329,14 +332,15 @@ void hud_show_powerup(u8 icon, u8 secs, u8 hits, u8 blink) BANKED {
     VBK_REG = 0; set_win_tiles(12, hud_win_row, 4, 1, row);
     VBK_REG = 1; set_win_tiles(12, hud_win_row, 4, 1, attrs);
     VBK_REG = 0;
-    lane_palette = 0xFE;
+    hud_lane_palette = 0xFE;
 }
 
 void hud_powerup_release(void) BANKED {
     static const u8 row[4] = { HUD_BLANK, HUD_BLANK, HUD_BLANK, HUD_BLANK };
     pu_icon = pu_secs = pu_hits = pu_blink = 0xFF;
-    lane_palette = 0xFF;
+    hud_lane_palette = 0xFF;
     will_cached_segs = 0xFF;
+    hud_lane_bar_segs = 0xFF;   // raven bar redraws on the blanked lane
     if (hud_notice_ticks) return;
     VBK_REG = 0; set_win_tiles(12, hud_win_row, 4, 1, row);
 }
@@ -345,7 +349,7 @@ void hud_show_loot_timer(u8 seconds) BANKED {
     u8 row[4];
     if (hud_notice_ticks) return;
     if (seconds > 99) seconds = 99;
-    if (lane_palette != 7) hud_set_lane_palette(7);
+    if (hud_lane_palette != 7) hud_set_lane_palette(7);
     if (seconds == loot_seconds) return;
     loot_seconds = seconds;
     // A relic silhouette makes the digits unambiguously describe the vault
@@ -389,11 +393,13 @@ void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
     else if (cur >= will_thresh_2) segs = 2;
     else if (cur >= will_thresh_1) segs = 1;
     else segs = 0;
-    // Shop, boss, and loot writers change lane_palette, so a matching
+    hud_will_seen_charge = cur;   // both paths below leave the lane current
+    hud_will_seen_level = level;
+    // Shop, boss, and loot writers change hud_lane_palette, so a matching
     // segment is only reusable while this lane still owns the Will palette.
-    if (lane_palette == 5 && full == will_full_palette
+    if (hud_lane_palette == 5 && full == will_full_palette
         && segs == will_cached_segs) return;
-    if (lane_palette != 5) hud_set_lane_palette(5);
+    if (hud_lane_palette != 5) hud_set_lane_palette(5);
     if (full != will_full_palette) {
         palette_bg_load(5,
             full ? hud_palette_will_full : hud_palette_will);
@@ -417,8 +423,9 @@ void hud_notice_restore_context(void) BANKED {
     offer_price = 0xFF;
     offer_ware = 0xFF;
     loot_seconds = 0xFF;
-    lane_palette = 0xFF;
+    hud_lane_palette = 0xFF;
     will_cached_segs = 0xFF;
+    hud_lane_bar_segs = 0xFF;   // raven bar redraws on the blanked lane
     will_full_palette = player.will_level >= WILL_LEVEL_CAP ? 1 : 0;
     palette_bg_load(5, will_full_palette
         ? hud_palette_will_full : hud_palette_will);

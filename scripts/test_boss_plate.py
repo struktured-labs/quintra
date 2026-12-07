@@ -245,6 +245,18 @@ def minibosses():
         def probe(pb, _tiles, label=label, stage=stage, found=found):
             body = wait_plate(pb, label)
             found["id"] = pb.memory[body + 17]
+            if stage >= 6:
+                # The Bellwarden has no stored max: a Pack resume must not
+                # re-read its hurt HP as full.
+                hp = pb.memory[body + 14]
+                pb.memory[body + 14] = max(1, hp // 4)
+                tick(pb, 3)
+                hurt = plate_segments(pb)
+                check_pack_round_trip(pb, label)
+                again = plate_segments(pb)
+                assert again == hurt < PLATE_SEGS, (
+                    f"{label}: plate {hurt} -> {again} across a Pack resume")
+                pb.memory[body + 14] = hp
             drain_and_hide(pb, body, label, OUT / f"stage{stage + 1}-warden.png")
 
         generated_room(stage, seed, probe=probe, local_room=graph["warden"])

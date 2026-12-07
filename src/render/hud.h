@@ -33,11 +33,19 @@ void hud_clear_loot_timer(void) BANKED;
 extern u8 hud_win_row;
 extern u8 hud_plate_segs;        // live plate segments (0..16); 0xFF hidden
 extern u8 hud_lane_bar_segs;     // raven lane bar cache (hud_plate.c)
+extern u8 hud_lane_palette;      // palette the contextual lane carries now
+// Will values the lane last drew (hud_redraw_action_charge). While they
+// match, the lane is Will-palette (5) and no power-up runs, the per-frame
+// room poll skips the banked call.
+extern u8 hud_will_seen_charge, hud_will_seen_level;
 // (Mini)boss HP plate (#314): a 16-segment bar on its own window row above
 // the HUD (WY 128 while shown). max==0 hides it. Cached: call every frame.
 void hud_redraw_boss(u8 cur, u8 max) BANKED;
-// Room poll: show the plate for the (mini)boss in entities[slot].
-void hud_plate_body(u8 slot) BANKED;
+// Room poll, once a frame: plate for entities[found] (or hide it), then
+// the contextual lane. See hud_plate.c. Returns the offer-visible flag.
+#define HUD_POLL_NONE  0xFF
+#define HUD_POLL_RAVEN 0xFE
+u8 hud_poll(u8 found, u8 shop) BANKED;
 // Corvin raven sight: 4 segments in the contextual lane (cols 12-15).
 // max==0 clears it. Cached: call every frame.
 void hud_redraw_lane_bar(u8 cur, u8 max) BANKED;

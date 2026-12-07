@@ -13,6 +13,11 @@
 #include "core/types.h"
 #include "content.h"
 #include "game/entity.h"
+#include "game/pickup.h"
+#include "game/player.h"
+#include "game/powerup.h"
+#include "game/run_state.h"
+#include "game/will.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 
@@ -23,30 +28,44 @@
 
 u8 hud_win_row;      // window map row the HUD lives on (hud_init: 0)
 u8 hud_plate_segs;   // live plate segments; PLATE_HIDDEN (hud_init) = none
-static u8 plate_max_seen;   // highest HP seen since the plate rose
+static u8 plate_max_seen;   // highest HP seen for (plate_room, plate_slot)
+static u8 plate_room, plate_slot;   // no initializer: home bank is full
 
-// Copy one window map row (tiles, then attributes) with the usual non-busy
-// STAT wait per access. GBDK's get_win_tiles would link into the full home
-// bank, so this stays a local loop in the plate's own bank.
-static void hud_copy_bank(volatile u8 *src, volatile u8 *dst) {
-    u8 i, v;
-    for (i = 0; i < 20; ++i) {
-        while (STAT_REG & 2) ;
-        v = src[i];
-        while (STAT_REG & 2) ;
-        dst[i] = v;
-    }
+// Copy one window map row (20 cells) in the current VRAM bank. Each cell
+// waits for STAT mode 0/1, then reads and writes within the next few
+// M-cycles: even a wait that exits on HBlank's last cycle finishes inside
+// mode 2 (20 M-cycles), never mode 3. A C loop re-derived the pointers
+// after the wait (~21 M-cycles, measured in the .asm) and could read 0xFF.
+// GBDK's get_win_tiles would link into the full home bank instead.
+// sdcccall(1): src in DE, dst in BC; caller-saved registers only.
+static void hud_copy_bank(const u8 *src, u8 *dst) __naked {
+    (void)src; (void)dst;
+__asm
+    ld h, b
+    ld l, c
+    ld b, #20
+00001$:
+    ldh a, (_STAT_REG + 0)
+    and a, #0x02
+    jr nz, 00001$
+    ld a, (de)
+    ld (hl+), a
+    inc de
+    dec b
+    jr nz, 00001$
+    ret
+__endasm;
 }
 
 static void hud_copy_row(u8 from, u8 to) {
-    volatile u8 *src = (volatile u8 *)(0x9C00u + ((u16)from << 5));
-    volatile u8 *dst = (volatile u8 *)(0x9C00u + ((u16)to << 5));
+    const u8 *src = (const u8 *)(0x9C00u + ((u16)from << 5));
+    u8 *dst = (u8 *)(0x9C00u + ((u16)to << 5));
     VBK_REG = 0; hud_copy_bank(src, dst);
     VBK_REG = 1; hud_copy_bank(src, dst);
     VBK_REG = 0;
 }
 
-void hud_redraw_boss(u8 cur, u8 max) BANKED {
+static void plate_draw(u8 cur, u8 max) {
     u8 segs, i;
     u8 row[20];
     if (max == 0) {
@@ -76,26 +95,32 @@ void hud_redraw_boss(u8 cur, u8 max) BANKED {
     set_win_tiles(0, 0, 20, 1, row);
 }
 
+void hud_redraw_boss(u8 cur, u8 max) BANKED { plate_draw(cur, max); }
+
 // Room poll: entities[slot] is the fight's (mini)boss. Sentinels and the
 // hunt target remember their max HP in ai_data[6] from their first tick;
 // the Bellwarden's AI owns its ai_data[6], so its plate uses the highest
-// HP seen since the plate rose (full at room entry and after CONTINUE).
-void hud_plate_body(u8 slot) BANKED {
+// HP seen for this room and slot. Keyed to the body, not to the plate:
+// a Pack / map / dialog resume re-runs hud_init but keeps the hurt body.
+static void plate_body(u8 slot) {
     entity_t *e = &entities[slot];
     u8 max = e->ai_data[0] == ENEMY_DREAD_BELL ? 0 : e->ai_data[6];
-    if (hud_plate_segs == PLATE_HIDDEN) plate_max_seen = 0;
+    if (slot != plate_slot || run_state.room_counter != plate_room) {
+        plate_slot = slot;
+        plate_room = run_state.room_counter;
+        plate_max_seen = 0;
+    }
     if (e->hp > plate_max_seen) plate_max_seen = e->hp;
     if (max == 0) max = plate_max_seen;
-    hud_redraw_boss(e->hp, max);
+    plate_draw(e->hp, max);   // near call: this runs every boss frame
 }
 
 // ---- Corvin raven sight: 4 segments in the contextual lane (cols 12..15).
 // Moved here from hud.c (bank 8 floor). Cached: only writes on change.
 extern u8 hud_notice_ticks;
-extern u8 lane_palette;          // hud.c: palette the lane cells carry now
 u8 hud_lane_bar_segs;            // hud_init: 0xFF (unknown); 0xFE = hidden
 
-void hud_redraw_lane_bar(u8 cur, u8 max) BANKED {
+static void lane_bar_draw(u8 cur, u8 max) {
     u8 segs, i;
     u8 row[4];
     if (hud_notice_ticks) return;
@@ -104,10 +129,10 @@ void hud_redraw_lane_bar(u8 cur, u8 max) BANKED {
         if (segs == hud_lane_bar_segs) return;
         for (i = 0; i < 4; ++i) row[i] = HUD_BLANK;
     } else {
-        if (lane_palette != 7) {
+        if (hud_lane_palette != 7) {
             for (i = 0; i < 4; ++i) row[i] = 7;
             VBK_REG = 1; set_win_tiles(12, hud_win_row, 4, 1, row); VBK_REG = 0;
-            lane_palette = 7;
+            hud_lane_palette = 7;
         }
         // ceil(cur * 4 / max), clamped 1..4 while alive
         segs = (u8)(((u16)cur * 4 + max - 1) / max);
@@ -120,4 +145,34 @@ void hud_redraw_lane_bar(u8 cur, u8 max) BANKED {
     hud_lane_bar_segs = segs;
     VBK_REG = 0;
     set_win_tiles(12, hud_win_row, 4, 1, row);
+}
+
+void hud_redraw_lane_bar(u8 cur, u8 max) BANKED { lane_bar_draw(cur, max); }
+
+// ---- The room's per-frame HUD poll (room.c, bank 1 floor) ----------------
+// found: a (mini)boss entity slot, HUD_POLL_NONE, or HUD_POLL_RAVEN (raven
+// sight already drew the lane). shop: bit 0 = room sells wares, bit 1 = an
+// offer is showing. Returns the new offer-visible flag. One banked call a
+// frame; the Will lane redraws only when its inputs changed.
+u8 hud_poll(u8 found, u8 shop) BANKED {
+    u8 ware, price;
+    u8 vis = (u8)(shop >> 1);
+    if (found < MAX_ENTITIES) plate_body(found);
+    else if (hud_plate_segs != PLATE_HIDDEN) plate_draw(0, 0);
+    if (found == HUD_POLL_RAVEN) return vis;
+    if (hud_lane_bar_segs != 0xFE) lane_bar_draw(0, 0);
+    if ((shop & 1) && pickup_nearby_shop_offer(&ware, &price)) {
+        hud_show_offer(ware, price);
+        vis = 1;
+    } else if (vis) {
+        hud_clear_offer();
+        vis = 0;
+    }
+    // Otherwise the lane is the shared Will meter (full = the next A edge
+    // is that weapon's MAX). Shop offers outrank power-ups and Will.
+    if (!vis && (powerup_id || hud_lane_palette != 5
+            || player.will_charge != hud_will_seen_charge
+            || player.will_level != hud_will_seen_level))
+        hud_redraw_action_charge(player.will_charge, WILL_MAX);
+    return vis;
 }
