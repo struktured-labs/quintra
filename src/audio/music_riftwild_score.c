@@ -107,6 +107,58 @@ static const music_variant_t hollow_music = {
     10, 0xC0, 0x72, 0x40, 4, 0x91, 2, 0x05AB, 0x35, 0x91, 0x44,
 };
 
+// The Buried Oath: the hidden-den theme (#279). Under a standing stone, a
+// pond stair or a sinkhole, the title oath is heard from below. Its A-C-E-C
+// / B-G-A call drops a fourth to E-G-B-G / F#-D-E, and the raised sixth (A
+// Dorian) makes the dark a place of wonder, not dread. A glass-bell wave,
+// slow rows, long ties and dripping staccato answers make the cave sound
+// enclosed. The exact oath returns, quiet and spaced, in the development.
+static const u8 den_melody[64] = {
+    T_E5,T_HOLD,T_HOLD,T_REST, T_G5,T_HOLD,T_HOLD,T_REST,
+    T_B5,T_HOLD,T_G5,T_HOLD, T_REST,T_REST,T_REST,T_REST,
+    T_FS5,T_HOLD,T_HOLD,T_REST, T_D5,T_HOLD,T_E5,T_HOLD,
+    T_HOLD,T_HOLD,T_REST,T_REST, T_REST,T_REST,T_A5,T_REST,
+    T_A5,T_REST,T_E5,T_REST, T_C6,T_REST,T_A5,T_REST,
+    T_FS5,T_REST,T_E5,T_REST, T_D5,T_REST,T_E5,T_REST,
+    T_C5,T_HOLD,T_D5,T_HOLD, T_E5,T_HOLD,T_G5,T_HOLD,
+    T_FS5,T_HOLD,T_D5,T_HOLD, T_E5,T_HOLD,T_HOLD,T_REST,
+};
+
+static const u8 den_bass[16] = {
+    T_A3,T_A3,T_E3,T_E3, T_D3,T_D3,T_A3,T_A3,
+    T_A3,T_G3,T_FS3,T_E3, T_C3,T_D3,T_E3,T_A3,
+};
+
+static const u8 den_development_melody[64] = {
+    T_A5,T_REST,T_REST,T_REST, T_REST,T_REST,T_A5,T_REST,
+    T_REST,T_REST,T_REST,T_REST, T_E5,T_REST,T_REST,T_REST,
+    T_C6,T_HOLD,T_B5,T_HOLD, T_A5,T_HOLD,T_FS5,T_HOLD,
+    T_G5,T_HOLD,T_E5,T_HOLD, T_HOLD,T_HOLD,T_REST,T_REST,
+    T_A5,T_REST,T_C6,T_REST, T_E6,T_REST,T_C6,T_REST,
+    T_B5,T_REST,T_G5,T_REST, T_A5,T_HOLD,T_REST,T_REST,
+    T_FS5,T_HOLD,T_HOLD,T_REST, T_E5,T_HOLD,T_D5,T_REST,
+    T_E5,T_HOLD,T_HOLD,T_HOLD, T_REST,T_REST,T_REST,T_REST,
+};
+
+static const u8 den_development_bass[16] = {
+    T_A3,T_A3,T_A3,T_A3, T_FS3,T_G3,T_E3,T_A3,
+    T_A3,T_G3,T_D3,T_E3, T_D3,T_E3,T_A3,T_A3,
+};
+
+// Step 12 is the sequencer's exposed bridge (bass out, lead three steps
+// down), so it carries the spaced oath restatement, as the field scores do.
+static const u8 den_form[MUSIC_FORM_SECTIONS] = {
+    0,1,4,0, 2,1,3,0, 5,2,7,3, 6,1,2,3,
+    4,5,4,5, 2,6,7,3, 0,1,4,5, 6,7,3,0,
+};
+
+static const music_variant_t den_music = {
+    den_melody, den_bass,
+    // Slow rows, a thin quarter-duty lead that fades, a half-level glass
+    // bell, and only a soft drum on the bar line keep the den hushed.
+    12, 0x40, 0x72, 0x40, 3, 0x11, 0, 0x06AD, 0x5C, 0x01, 0x10,
+};
+
 void music_play_riftwild(void) BANKED {
     music_load_wave(riftwild_music.wave_shape);
     music_select_variant(&riftwild_music, riftwild_form,
@@ -121,4 +173,12 @@ void music_play_hollow_riftwild(void) BANKED {
         hollow_development_melody, hollow_development_bass,
         BANK(music_riftwild_score), BANK(music_riftwild_score),
         MUSIC_HOLLOW_RIFTWILD);
+}
+
+void music_play_riftwild_den(void) BANKED {
+    music_load_wave(den_music.wave_shape);
+    music_select_variant(&den_music, den_form,
+        den_development_melody, den_development_bass,
+        BANK(music_riftwild_score), BANK(music_riftwild_score),
+        MUSIC_RIFTWILD_DEN);
 }
