@@ -10,6 +10,7 @@
 #include <gb/gb.h>
 
 #include "core/types.h"
+#include "game/oath_arts.h"
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/run_state.h"
@@ -102,8 +103,11 @@ u8 sram_load_run(void) BANKED {
         run_state.mission_ready = 0;
     }
     run_state_ensure_dungeon_law();
-    if (player.active_oath >= BOSSES_TO_WIN
-        || player.active_oath >= run_state.bosses_beaten)
+    // Legal selections are 0..bosses_beaten (Shard Wake plus one art per
+    // Colossus), the bound oath_arts.c's unlocked_count() uses. A `>=
+    // bosses_beaten` test here reset the newest art on Continue (#320).
+    if (player.active_oath >= OATH_ART_COUNT
+        || player.active_oath > run_state.bosses_beaten)
         player.active_oath = 0;
     if (saved_pl <= PRE_WAYGEAR_PL_SIZE) {
         player.waygear_owned = 0;
