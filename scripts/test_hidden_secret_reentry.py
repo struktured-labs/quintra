@@ -16,6 +16,9 @@ Live-ROM contract (real seeded rooms, real door transitions):
      revisit generates no loot hoard (anti-farm).
   3. SHOT: a room whose bit is already set regenerates with its seed-derived
      wall pair open.
+  4. #443: each secret court owns a distinct bit. With an earlier court's bit
+     set (the same seeded slot), this court stays armed and closed; with its
+     own assigned bit set, it restores.
 """
 from test_boss_identity import addr, put16
 from test_stage_archetypes import (
@@ -48,7 +51,35 @@ def room_seed(seed, room_counter):
     return (seed ^ ((room_counter * 0x9E3779B9) & 0xFFFFFFFF)) & 0xFFFFFFFF
 
 
-def secret_bit(rseed):
+def secret_slot(seed, cell, stage=0):
+    """#443: the dungeon's secret cells take their seeded slot in cell order,
+    or the next free one; None once all four are owned (hidden_secret_slot.c)."""
+    used = 0
+    for c in range(dungeon_size(stage)):
+        rs = room_seed(seed, STAGE_START[stage] + c)
+        if c in RESERVED or ((rs >> 16) & 31) > 2:
+            continue
+        slot = (rs >> 24) & 3
+        for _ in range(4):
+            if not used & (1 << slot):
+                break
+            slot = (slot + 1) & 3
+        if used & (1 << slot):
+            if c == cell:
+                return None
+            continue
+        used |= 1 << slot
+        if c == cell:
+            return slot
+    return None
+
+
+def secret_bit(seed, cell):
+    return 1 << (3 + secret_slot(seed, cell))
+
+
+def seeded_bit(rseed):
+    """The pre-#443 bit: straight from the room seed."""
     return 1 << (3 + ((rseed >> 24) & 3))
 
 
@@ -131,7 +162,7 @@ def push_leave_return():
                 # An enemy owned the court centre, so this seed declined the
                 # optional cairn. Try the next hidden-push court.
                 continue
-            bit = secret_bit(room_seed(seed, target))
+            bit = secret_bit(seed, cell)
             assert not pb.memory[RS + RS_DUNGEON_PHASE] & bit
             kill_enemies(pb)
             # Shove the 2x2 cairn north (the established ten-frame push).
@@ -206,7 +237,7 @@ def shot_restored():
         seen["tiles"] = (tile(pb, x, y), tile(pb, x2, y2))
 
     generated_room(0, seed, local_room=cell, probe=probe,
-                   dungeon_phase=secret_bit(rs))
+                   dungeon_phase=secret_bit(seed, cell))
     assert seen["kind"] == 0, seen
     assert seen["restored"] == 1, seen
     assert seen["mouth"] == expected, (seen, expected)
@@ -214,13 +245,67 @@ def shot_restored():
     return seed, cell
 
 
+def shared_bit_collision():
+    """#443: an earlier secret cell owning this court's seeded bit must not
+    open it; the court has its own bit, and that one does restore it."""
+    stage = 2                     # Ember Depths (any stage has such pairs)
+    size = dungeon_size(stage)
+    tried = 0
+    for step in range(20000):
+        seed = (0x443C0001 + step * 0x10001) & 0xFFFFFFFF
+        # Only fixed cell pairs can share a seeded slot (the per-cell seed
+        # offset is a constant XOR); on stage 3 they are (3,14) and (10,21).
+        # Stage 1's only pair, (7,18), never hosts two real secrets.
+        for cell in range(1, size - 3):   # not the boss approach
+            if cell in RESERVED:
+                continue
+            rs = room_seed(seed, STAGE_START[stage] + cell)
+            roll = (rs >> 16) & 31
+            if roll > 2 or roll == 2:
+                continue          # SHOT/WALK: no enemy can decline them
+            mine = secret_slot(seed, cell, stage)
+            old = seeded_bit(rs)
+            if mine is None or (1 << (3 + mine)) == old:
+                continue          # no collision on this seed
+            if not is_ordinary_cell(stage, seed, cell):
+                continue
+            expected = wall_pair(rs)
+            seen = {}
+
+            def probe(pb, _tiles):
+                seen["kind"] = pb.memory[KIND]
+                seen["restored"] = pb.memory[RESTORED]
+                x, y, x2, y2 = expected
+                seen["tiles"] = (tile(pb, x, y), tile(pb, x2, y2))
+
+            generated_room(stage, seed, local_room=cell, probe=probe, dungeon_phase=0)
+            tried += 1
+            if seen["kind"] != roll + 1:
+                # A mission, merchant or Rime cell on this seed: no secret.
+                assert tried < 40, "no colliding cell actually hosted a secret"
+                continue
+            generated_room(stage, seed, local_room=cell, probe=probe, dungeon_phase=old)
+            assert seen["restored"] == 0 and seen["kind"] == roll + 1, (
+                f"#443: another cell's bit {old:#x} opened unsolved cell {cell} "
+                f"(seed {seed:#x}): {seen}")
+            mine_bit = 1 << (3 + mine)
+            generated_room(stage, seed, local_room=cell, probe=probe, dungeon_phase=mine_bit)
+            assert seen["restored"] == 1 and seen["kind"] == 0, (
+                f"own bit {mine_bit:#x} did not restore cell {cell}: {seen}")
+            assert seen["tiles"] == (BGT_DOOR, BGT_DOOR), seen
+            return seed, cell
+    raise AssertionError("no stage-3 seed with a shared hidden-secret bit")
+
+
 def main():
+    collide = shared_bit_collision()
     push = push_leave_return()
     shot = shot_restored()
     print(f"[hidden-secret-reentry] PASS push mouth survives leave/return "
           f"and still discovers the Road Echo with no re-loot "
           f"(seed={push[0]:#x} cell={push[1]}); shot mouth restored "
-          f"(seed={shot[0]:#x} cell={shot[1]})")
+          f"(seed={shot[0]:#x} cell={shot[1]}); a shared seeded bit no "
+          f"longer opens another court (seed={collide[0]:#x} cell={collide[1]})")
 
 
 if __name__ == "__main__":

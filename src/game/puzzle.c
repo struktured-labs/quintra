@@ -384,8 +384,7 @@ void puzzle_prepare_room(void) BANKED {
             return;
         }
         if (secret_merchant_prepare_host()) return;
-        if (local == 2 || local == 5 || local == 8 || local == 11
-            || local == 15 || local == 17 || local == 23) return;
+        if (HIDDEN_SECRET_RESERVED_CELL(local)) return;
         // Roughly three rooms in 32 contain a true optional secret. Unlike
         // amber cracks, these use the exact ordinary wall/cairn art: only
         // experimentation reveals whether this seed wants a shot, a walk
@@ -393,10 +392,13 @@ void puzzle_prepare_room(void) BANKED {
         u8 roll = (u8)(seed >> 16) & 31;
         if (roll > 2) return;
         // Four otherwise-unused dungeon-phase bits remember discoveries for
-        // the current stage. Seed collisions simply make a later optional
-        // cache decline to appear; they can never recreate an already-looted
-        // vault for farming after backtracking.
-        room_hidden_secret_bit = RUN_HIDDEN_SECRET_BIT((u8)(seed >> 24));
+        // the current stage. Each secret room owns a distinct bit (#443:
+        // a shared bit re-opened an unsolved room); a fifth declines.
+        {
+            u8 slot = hidden_secret_slot(local, seed);
+            if (slot == 0xFF) return;
+            room_hidden_secret_bit = RUN_HIDDEN_SECRET_BIT(slot);
+        }
         if (run_state.dungeon_phase & room_hidden_secret_bit) {
             // #437: already opened (or walked) this stage. The parent room
             // is regenerated on every visit and secret_door_* is WRAM, so
