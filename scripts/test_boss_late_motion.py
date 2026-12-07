@@ -117,23 +117,25 @@ def main():
                           abs(fx[1] - (center[1] + 12))))
     assert any(max(dx, dy) >= 90 for dx, dy in marks), \
         f"Event Horizon marks stayed inside the old 50px tell: {marks[:12]}"
-    put16(pb, PL + 9, center[0] + 64)
-    put16(pb, PL + 11, center[1])
-    pb.memory[PL + 2] = 80
-    pb.memory[PL + 15] = 0
-    pb.memory[boss + 20] |= 0x40
-    pb.memory[boss + 18] = 2
-    for _ in range(6):
-        pb.tick()
+    def horizon_probe(offset):
+        # Void blinks between anchors on its own clock, so measure from where
+        # the body is now and hold it there for the probe: a mid-probe blink
+        # would move the ring, not test its radius.
+        here = pos(pb, boss)
+        put16(pb, PL + 9, here[0] + offset)
+        put16(pb, PL + 11, here[1])
+        pb.memory[PL + 2] = 80
+        pb.memory[PL + 15] = 0
+        pb.memory[boss + 20] |= 0x40
+        pb.memory[boss + 18] = 2
+        for _ in range(6):
+            put16(pb, boss + 3, here[0])
+            put16(pb, boss + 7, here[1])
+            pb.tick()
+
+    horizon_probe(64)
     assert pb.memory[PL + 2] < 80, "64px inside Event Horizon was safe"
-    put16(pb, PL + 9, center[0] + 110)
-    put16(pb, PL + 11, center[1])
-    pb.memory[PL + 2] = 80
-    pb.memory[PL + 15] = 0
-    pb.memory[boss + 20] |= 0x40
-    pb.memory[boss + 18] = 2
-    for _ in range(6):
-        pb.tick()
+    horizon_probe(110)
     assert pb.memory[PL + 2] == 80, \
         f"110px outside Event Horizon still hurt: {pb.memory[PL + 2]}"
     pb.memory[boss + 24] = 4
