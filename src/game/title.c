@@ -352,6 +352,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         // to re-upload the stage identity even if a prior (dead) run had
         // already shown this stage (#425).
         room_stage_seen = 0xFF;
+        room_continue_hold = ROOM_CONTINUE_HOLD_FRAMES;
         sfx_play(SFX_HEART);
         music_stop();
         return SCREEN_ROOM;

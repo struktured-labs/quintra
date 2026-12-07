@@ -620,8 +620,9 @@ static void enemy_update_from_def(entity_t *e, u8 id) {
 
 void enemy_update(entity_t *e, u8 idx) BANKED {
     u8 id = e->ai_data[0];
-    // Rime Pipes: every body holds still and starts no new shot.
-    if (room_freeze_beats) return;
+    // Rime Pipes: every body holds still and starts no new shot. A title
+    // Continue holds the resumed room the same way for 1.5 s (#472).
+    if (room_freeze_beats || room_continue_hold) return;
     if ((e->flags & EF_RARE) && rare_enemy_tick(e)) return;
     if (id == ENEMY_STONE_SENTINEL) { boss_tick(e); return; }
     // Return-echo elites are 24x24 Reaper/Weaver/Maw. Weaver and Maw take
