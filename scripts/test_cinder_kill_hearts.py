@@ -87,7 +87,14 @@ def main():
     assert len(set(drops)) == KILNBACKS, f"kill hearts stacked: {drops}"
     # The transform pair is still dropped on top of the five kill hearts.
     assert pb.memory[CINDER_PHASE] == 1, "pack did not begin metamorphosis"
-    park_player(pb)
+    # The pair can follow the shared 40-frame boss-phase beat (it landed a
+    # frame after the kill before #455, 40 frames after since); wait for
+    # it, but never past 60 frames, and still require exactly two.
+    for _ in range(60):
+        park_player(pb)
+        keep_alive(pb, 1)
+        if len(heart_pickups(pb)) >= KILNBACKS + 2:
+            break
     keep_alive(pb, 3)
     assert set(heart_pickups(pb)) >= known, "a kill heart vanished"
     assert len(heart_pickups(pb)) == KILNBACKS + 2, (
