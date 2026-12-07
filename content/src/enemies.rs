@@ -206,7 +206,9 @@ pub const GLOAM_LEECH: Enemy = Enemy {
 
 pub const CINDER_MAW: Enemy = Enemy {
     id: ENEMY_CINDER_MAW, symbol: "CINDER_MAW", name: "CinderMaw", sprite_set: SPRITE_CINDER_MAW,
-    palette: OBJ_PAL_CRAWLER,
+    // Warm red/gold (#505): on the cold crawler slot it read as an ice
+    // creature in the fire stage it belongs to.
+    palette: OBJ_PAL_RED,
     // Stage-2 specialist: a durable, slow caster whose three-way volleys
     // turn Ember Depths into a routing problem without adding contact speed.
     stats: EnemyStats { hp: 32, damage: 2, speed: 24, score: 50, weakness: 0x02, poise: 2 },
