@@ -68,7 +68,10 @@ static u8 carrier;
 // The 0xFF sentinels are set by magic_reset, which magic_room_enter runs
 // once per power-on (New Game, Continue and attract all enter a room).
 static u8 magic_inited;
-static u8 giant_hits;
+// Colossus chord-cap budget shared by the spell carrier and one Spirit
+// Convergence burst (#440): magic_convergence zeroes it, each lane hit on a
+// Colossus counts, and the chain hop (flagged carrier) is refused at 4.
+u8 magic_conv_giant;
 static i16 hit_cx, hit_cy;       // knockback origin of the current hit batch
 
 #define DPAD (J_LEFT | J_RIGHT | J_UP | J_DOWN)
@@ -297,7 +300,7 @@ static u8 hit_body(u8 j, u8 dmg, u8 elem, u8 kind, u8 ticks) {
     c->vy = (i8)(dy > 0 ? 1 : dy < 0 ? -1 : 0);
     c->ai_data[1] = elem;
     c->ai_data[3] = carrier_flags;
-    combat_apply_player_shot_hit(c, carrier, ej, j, &giant_hits);
+    combat_apply_player_shot_hit(c, carrier, ej, j, &magic_conv_giant);
     if (!carrier_ok()) carrier = 0xFF;
     if (kind && (ej->flags & EF_ACTIVE) && ej->type == ENT_ENEMY)
         status_enemy_apply(j, kind, ticks);
@@ -472,8 +475,11 @@ void magic_hit_status(u8 j, u8 i, u8 survives) BANKED {
     entity_t *ej = &entities[j];
     if (!MAGIC_IS_SHOT(shot)) {
         // Spirit Convergence lanes carry the hero's spell rider (#440).
+        // The chain hop's carrier skips the generic Inversion roll too; its
+        // SLOW comes from hit_body.
         if ((shot->ai_data[3] & PROJ_FLAG_CONVERGENCE)
-            && magic_conv_hit(j, i, survives, is_heavy(ej, j))) return;
+            && (i == carrier
+                || magic_conv_hit(j, i, survives, is_heavy(ej, j)))) return;
         if (!survives) return;
         status_try_player_shot(j, i);
         // Wolfkin's Fang Claw (slow contact arc, see projectile.c) shoves

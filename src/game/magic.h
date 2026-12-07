@@ -68,6 +68,8 @@ extern u8 magic_room_serial;
 // how many ice shards it has produced.
 extern u8 magic_conv_tier;
 extern u8 magic_conv_shards;
+// Colossus hits this burst (lanes + chain); shards stop once it is non-zero.
+extern u8 magic_conv_giant;
 
 // Full-MP A+B: spawn the eight elemental Convergence lanes (room.c).
 // magic_conv.c (bank 32); magic.c ticks, drops and routes hits to it.

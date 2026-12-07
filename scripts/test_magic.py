@@ -30,6 +30,7 @@ HOLD = addr("_magic_hold")
 LAST_TIER = addr("_magic_last_tier")
 CONV_TIER = addr("_magic_conv_tier")
 CONV_SHARDS = addr("_magic_conv_shards")
+CONV_GIANT = addr("_magic_conv_giant")
 TRANSFORM = addr("_room_transform_ticks")
 PSTATUS_TICKS = addr("_player_status_ticks")
 ROOM_SERIAL = addr("_magic_room_serial")
@@ -636,6 +637,15 @@ def check_convergence(pb, c):
             shards.append(m[CONV_SHARDS])
         assert shards == [2, 8], f"Picsean shatter L1/L4 {shards} (want 2 / 8)"
         out.append(f"shards {shards[0]}->{shards[1]}")
+        # A burst that touches a Colossus stops shattering (chord cap).
+        tier_arena(pb, 3)
+        giant = entity(pb, 0, 2, 96, 60, hp=200, enemy_id=1)
+        m[giant + 17 + 3] = 1          # giant flag: the chord-capped body
+        converge(pb)
+        pb.tick(40)
+        assert m[CONV_GIANT] >= 1 and m[CONV_SHARDS] == 0, (
+            f"Colossus burst: giant hits {m[CONV_GIANT]}, shards {m[CONV_SHARDS]}")
+        out.append("no shards on a Colossus")
     elif c in (0, 4):
         motes = []
         for tier in (0, 3):

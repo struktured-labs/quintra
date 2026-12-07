@@ -1,6 +1,7 @@
 #pragma bank 32
 
 #include <gb/gb.h>
+#include <string.h>
 
 #include "core/types.h"
 #include "game/entity.h"
@@ -117,6 +118,7 @@ void magic_convergence(u8 raw) BANKED {
     conv_dmg = scale(raw, dmg_mul);
     conv_from = CHAIN_ARMED;
     magic_conv_shards = 0;
+    magic_conv_giant = 0;
     g_shot_element = conv_elem[c];
     for (k = 0; k < LANES; ++k) {
         u8 s = projectile_spawn_player(dir8_dx[k], dir8_dy[k], conv_dmg,
@@ -145,7 +147,12 @@ static u8 lane_of(u8 i) {
 // which keep the ordinary status roll.
 u8 magic_conv_hit(u8 j, u8 i, u8 survives, u8 heavy) BANKED {
     u8 c = hero_class();
+    entity_t *ej = &entities[j];
     if (lane_of(i) == 0xFF) return 0;
+    // combat_shot_hit's Colossus test: shards and the chain share this
+    // burst's budget so a point-blank shatter cannot bypass the chord cap.
+    if (ej->ai_data[0] == ENEMY_STONE_SENTINEL && ej->ai_data[3])
+        magic_conv_giant++;
     if (c == 1 && conv_from == CHAIN_ARMED) conv_from = j;
     if (!survives) return 1;
     switch (c) {
@@ -179,8 +186,10 @@ static u8 is_floor(i16 x, i16 y) {
 }
 
 // Picsean: a lane that ends (wall, last pierce, or range) breaks into two
-// side shards. Shards are one-hit spell-tagged bullets under the chord cap
-// and never spawn off the floor.
+// side shards. Shards are one-hit, half-damage ice bullets, never spawn off
+// the floor, and stop once this burst has touched a Colossus (its chord
+// cap). Built in place: projectile_spawn_player would flash a muzzle and
+// play the fire sound at the hero for each one.
 static void shatter(u8 k) {
     u8 n;
     for (n = 2; n <= 6; n += 4) {
@@ -189,21 +198,27 @@ static void shatter(u8 k) {
         entity_t *e;
         i16 x = (i16)((i16)qx[k] + 3 + dir8_dx[d] * 4);
         i16 y = (i16)((i16)qy[k] + 3 + dir8_dy[d] * 4);
-        if (magic_conv_shards >= SHARD_CAP(conv_lv) || !is_floor(x, y)) return;
-        s = projectile_spawn_player(dir8_dx[d], dir8_dy[d],
-            (u8)((conv_dmg + 1) >> 1), PROJ_BULLET);
+        if (magic_conv_shards >= SHARD_CAP(conv_lv) || magic_conv_giant
+            || !is_floor(x, y)) return;
+        s = entity_spawn(ENT_PROJECTILE);
         if (s == 0xFF) return;
         e = &entities[s];
+        e->flags |= EF_PLAYER_PROJ;
         e->x = (ppos_t)(x - 3);
         e->y = (ppos_t)(y - 3);
+        e->vx = (i8)(dir8_dx[d] * 3);
+        e->vy = (i8)(dir8_dy[d] * 3);
         e->state_timer = (u8)(8 + (conv_lv << 2));
         e->hp = 1;
+        e->hitbox = 0x77;
+        e->damage = (u8)((conv_dmg + 1) >> 1);
         e->palette = conv_pal[3];
+        memset(e->ai_data, 0, sizeof(e->ai_data));
+        e->ai_data[1] = 2;                      // ice
         e->ai_data[3] = PROJ_FLAG_CONVERGENCE;
         // A spell tag with no spell kind keeps the ice art (no bullet
         // shimmer) and an empty rehit lockout.
         e->ai_data[5] = 0xFF;
-        e->ai_data[6] = 0;
         e->ai_data[7] = MAGIC_SHOT_TAG | SHARD_KIND;
         ice_tile(e, d);
         magic_conv_shards++;
