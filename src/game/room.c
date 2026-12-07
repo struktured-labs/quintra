@@ -2019,21 +2019,24 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // HUD helper caches segments so polling only writes VRAM on change.
     {
         u8 i, found = 0, alive = 0, corvin_i = 0xFF, boss_i = 0xFF;
-        for (i = 0; i < MAX_ENTITIES; ++i) {
-            if (!(entities[i].flags & EF_ACTIVE)) continue;
-            if (entities[i].type != ENT_ENEMY)    continue;
+        // Walk a pointer: `entities[i]` re-multiplies i by the 28-byte
+        // stride on every access, which made this every-frame sweep ~half
+        // of room_tick in a busy room.
+        const entity_t *se = entities;
+        for (i = 0; i < MAX_ENTITIES; ++i, ++se) {
+            if ((se->flags & EF_ACTIVE) == 0 || se->type != ENT_ENEMY) continue;
             /* Unkillable Bubbles must never block unsealing or rooms_cleared. */
-            if (entities[i].ai_data[0] == ENEMY_BUBBLE && ENEMY_IS_CLEAR_HAZARD(&entities[i])) continue;
+            if (se->ai_data[0] == ENEMY_BUBBLE && ENEMY_IS_CLEAR_HAZARD(se)) continue;
             alive++;
             if (corvin_i == 0xFF) corvin_i = i;
-            if (!found && (entities[i].ai_data[0] == ENEMY_STONE_SENTINEL
+            if (!found && (se->ai_data[0] == ENEMY_STONE_SENTINEL
                     || (room_encounter_kind == ENCOUNTER_HUNT
                         && i == room_encounter_target))) {
                 // ai_data[6] = remembered max HP (set on first boss tick);
                 // fall back to current hp for the very first frame.
-                u8 max = entities[i].ai_data[6];
-                if (max == 0) max = entities[i].hp;
-                hud_redraw_boss(entities[i].hp, max);
+                u8 max = se->ai_data[6];
+                if (max == 0) max = se->hp;
+                hud_redraw_boss(se->hp, max);
                 boss_i = i;
                 found = 1;
             }

@@ -211,6 +211,16 @@ def main():
     # --- the boss HP bar stays up for the merged form --------------------
     pb.memory[boss + HP] = 80
     keep_alive(pb, 4)
+    # A HUD notice (a hit or pickup card) owns the lane while it runs; the
+    # bar must come back once it expires, not stay blank until boss HP
+    # crosses a segment (the cached count used to survive the notice).
+    notice = addr("_hud_notice_ticks") & 0xFFFF
+    for _ in range(64):
+        if not pb.memory[notice]:
+            break
+        keep_alive(pb, 4)
+    assert not pb.memory[notice], "HUD notice never expired during Rex"
+    keep_alive(pb, 4)
     bar = boss_bar(pb)
     assert len(bar) == 4, f"boss HP bar is not shown during Rex: cells {bar}"
     max_hp = pb.memory[boss + 23]  # latched ai_data[6]
