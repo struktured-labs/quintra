@@ -38,7 +38,9 @@ app.setName("Quintra");
 if (userDataOverride) app.setPath("userData", path.resolve(userDataOverride));
 // Start with sound: there is no click-to-play screen on desktop.
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
-// Keep the emulator and audio running when the window is not focused.
+// Keep the emulator and audio running while the window is hidden or covered
+// only by choice: the renderer pauses on focus loss itself (Settings > Pause
+// when unfocused), so Chromium must not throttle the page on its own.
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 
@@ -432,6 +434,25 @@ async function runSelftest(window) {
     await shot("play.png");
     report.steps.push({ titleChanged: hash(boot) !== hash(title) });
 
+    // Steam Deck (1280x800, the self-test's screen) must show the 160x144
+    // screen at a whole-number scale, centred: 5x = 800x720.
+    const fit = await js(`(() => {
+      const c = document.querySelector("canvas");
+      const r = c ? c.getBoundingClientRect() : null;
+      return r ? { x: r.left, y: r.top, width: r.width, height: r.height,
+        viewW: window.innerWidth, viewH: window.innerHeight, dpr: window.devicePixelRatio } : null;
+    })()`);
+    report.steps.push({ deckFit: fit });
+    const scaleX = fit ? fit.width * fit.dpr / 160 : 0;
+    const scaleY = fit ? fit.height * fit.dpr / 144 : 0;
+    const centred = fit && Math.abs((fit.viewW - fit.width) / 2 - fit.x) <= 1
+      && Math.abs((fit.viewH - fit.height) / 2 - fit.y) <= 1;
+    const whole = Math.round(scaleX);
+    const integral = whole >= 1 && Math.abs(scaleX - whole) < 0.01 && Math.abs(scaleY - whole) < 0.01;
+    if (!fit || !integral || !centred) {
+      throw new Error(`game screen is not integer-scaled and centred: ${JSON.stringify(fit)}`);
+    }
+
     // Simulated gamepads: label-correct layouts in the real renderer, then a
     // virtual pad's Start must reach the emulator (frame changes).
     const pad = await js(`(async () => {
@@ -510,6 +531,33 @@ async function runSelftest(window) {
     await wait(1200);
     report.steps.push({ settingsOpen, creditsOpen, windowedToggle: windowed, backToFullscreen: window.isFullScreen() });
     if (!settingsOpen || !creditsOpen || !windowed) throw new Error("settings, credits or windowed toggle failed");
+
+    // Focus pause: with the setting on, losing window focus pauses the
+    // emulator and regaining it resumes. Synthetic events, since the xvfb
+    // window may never hold real focus.
+    const focusCheck = await js(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const s = window.QuintraDesktopState, p = window.QuintraPlayer;
+      const item = document.querySelector("#desktop-focus-pause");
+      if (!s.focusPause) item.click();
+      const label = item.textContent;
+      window.dispatchEvent(new Event("focus"));
+      await wait(300);
+      const before = p.playing;
+      window.dispatchEvent(new Event("blur"));
+      await wait(500);
+      const blurred = { playing: p.playing, focusPaused: s.focusPaused };
+      window.dispatchEvent(new Event("focus"));
+      await wait(500);
+      const refocused = { playing: p.playing, focusPaused: s.focusPaused };
+      item.click();
+      return { label, before, blurred, refocused, offLabel: item.textContent };
+    })()`);
+    report.steps.push({ focusPause: focusCheck });
+    const focusOk = focusCheck.before && !focusCheck.blurred.playing && focusCheck.blurred.focusPaused
+      && focusCheck.refocused.playing && !focusCheck.refocused.focusPaused
+      && /On/.test(focusCheck.label) && /Off/.test(focusCheck.offLabel);
+    if (!focusOk) throw new Error("focus loss did not pause and resume the game");
 
     // Save round-trip, run 1: pattern -> cartridge RAM -> disk file.
     const pattern = Buffer.alloc(SAVE_SIZE);

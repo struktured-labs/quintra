@@ -233,19 +233,30 @@
   // largest possible size (crisp pixels, little waste), else fractional.
   // integer: always a whole-number scale (fractional only below 1x).
   // stretch: fill the whole area, ignoring aspect.
-  function computeGameRect(availWidth, availHeight, mode) {
+  // dpr: device pixels per CSS px. Whole-number scales are whole numbers of
+  // *device* pixels per Game Boy pixel, so a 125% or 150% Windows display
+  // still gets even pixels (the CSS size is then fractional on purpose).
+  function computeGameRect(availWidth, availHeight, mode, dpr = 1) {
     const width = Math.max(0, Math.floor(availWidth));
     const height = Math.max(0, Math.floor(availHeight));
+    const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
     const maxScale = Math.min(width / 160, height / 144);
     if (!(maxScale > 0)) return { width: 0, height: 0, scale: 0 };
     if (mode === "stretch") return { width, height, scale: maxScale };
-    const whole = Math.floor(maxScale);
-    let scale = maxScale;
-    if (whole >= 1 && (mode === "integer" || whole / maxScale >= 0.85)) scale = whole;
+    const maxDevice = Math.min(Math.floor(width * ratio) / 160, Math.floor(height * ratio) / 144);
+    const whole = Math.floor(maxDevice);
+    if (whole >= 1 && (mode === "integer" || whole / maxDevice >= 0.85)) {
+      const scale = whole / ratio;
+      return {
+        width: Math.min(width, 160 * whole / ratio),
+        height: Math.min(height, 144 * whole / ratio),
+        scale
+      };
+    }
     return {
-      width: Math.min(width, Math.round(160 * scale)),
-      height: Math.min(height, Math.round(144 * scale)),
-      scale
+      width: Math.min(width, Math.round(160 * maxScale)),
+      height: Math.min(height, Math.round(144 * maxScale)),
+      scale: maxScale
     };
   }
 
@@ -285,11 +296,12 @@
     toggleClass(shell, "layout-short", !side && viewport.height < 560);
     const stageWidth = stage ? stage.clientWidth : 0;
     const stageHeight = stage ? stage.clientHeight : 0;
-    const rect = computeGameRect(stageWidth, stageHeight, displayMode);
+    const dpr = typeof window.devicePixelRatio === "number" ? window.devicePixelRatio : 1;
+    const rect = computeGameRect(stageWidth, stageHeight, displayMode, dpr);
     if (screenWrap && rect.width > 0) {
       // The wrap has a 2px border on each side; keep the canvas at the scale.
       const border = displayMode === "stretch" ? 0 : 4;
-      const fitted = computeGameRect(Math.max(0, stageWidth - border), Math.max(0, stageHeight - border), displayMode);
+      const fitted = computeGameRect(Math.max(0, stageWidth - border), Math.max(0, stageHeight - border), displayMode, dpr);
       setStyleVar(screenWrap, "--fit-game-width", `${fitted.width + border}px`);
       setStyleVar(screenWrap, "--fit-game-height", `${fitted.height + border}px`);
       lastFit = {
@@ -363,6 +375,15 @@
     return /xbox|xinput|x-box|045e|microsoft/i.test(gamepad.id || "");
   }
 
+  // Steam Input's virtual pad (28de:11ff, Chromium maps it XInput-style)
+  // and a Steam Deck or Steam Controller read raw (28de:1205 and friends,
+  // Chromium's Valve mappers) all report the standard mapping with A on the
+  // south face. Treat them like Xbox pads so a Deck never opens on the
+  // unknown-controller calibration prompt.
+  function isValvePad(gamepad) {
+    return /28de|valve|steam/i.test(gamepad.id || "");
+  }
+
   function isPlayStationPad(gamepad) {
     return /playstation|dualshock|dualsense|054c|sony/i.test(gamepad.id || "");
   }
@@ -373,7 +394,7 @@
     if (isEightBitDoDirectInput(gamepad)) return "8bitdo";
     if (isNintendoPad(gamepad)) return "nintendo";
     if (/8bitdo|2dc8/i.test(gamepad.id || "")) return "8bitdo";
-    if (isXboxPad(gamepad)) return "xbox";
+    if (isXboxPad(gamepad) || isValvePad(gamepad)) return "xbox";
     if (isPlayStationPad(gamepad)) return "playstation";
     return "unknown";
   }
@@ -604,8 +625,21 @@
     }
   }
 
+  // The desktop wrapper pauses the game while its window is unfocused
+  // (Alt+Tab, another app on top). Electron keeps the page "visible" there,
+  // so the visibilitychange pause below never fires for it.
+  let focusPaused = false;
+  function setFocusPaused(on) {
+    focusPaused = !!on;
+    if (focusPaused) pauseForOverlay();
+    else {
+      suppressPadUntilRelease = true;
+      resumeAfterOverlay();
+    }
+  }
+
   function resumeAfterOverlay() {
-    if (!overlayPaused || calibration || settingsOpen || hostOverlay) return;
+    if (!overlayPaused || calibration || settingsOpen || hostOverlay || focusPaused) return;
     overlayPaused = false;
     Promise.resolve(api.play()).catch(error => console.error("Could not resume", error));
   }
@@ -1221,12 +1255,14 @@
   window.QuintraPlayer = {
     get ready() { return ready; },
     get started() { return started; },
+    get playing() { return !!(started && api && typeof api.isPlaying === "function" && api.isPlaying()); },
     start: () => start(),
     importRam,
     readRamLive,
     snapshotRam,
     closeSettings: (resume = true) => closeSettings(resume),
-    setHostOverlay
+    setHostOverlay,
+    setFocusPaused
   };
 
   exportSave.addEventListener("click", exportCartridgeSave);
@@ -1307,6 +1343,10 @@
           await suspendAudio();
         }
         await api.saveLoadedCartridge({ title: "Quintra" });
+      } else if (resumeAfterVisibility && document.visibilityState === "visible" && focusPaused) {
+        // Shown again but still unfocused: hand the resume to setFocusPaused.
+        resumeAfterVisibility = false;
+        overlayPaused = true;
       } else if (resumeAfterVisibility && document.visibilityState === "visible") {
         resumeAfterVisibility = false;
         await api.play();
