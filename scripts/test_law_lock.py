@@ -259,10 +259,11 @@ def run_stage(stage, want_gates):
 
 
 def main():
-    if not DUMP.exists():
-        subprocess.run(["cargo", "build", "--release", "-q", "-p",
-                        "quintra-procgen", "--bin", "lawlock-dump"],
-                       cwd=ROOT, check=True)
+    # Always let cargo decide (fast when fresh); an existence check reused
+    # a binary built from another branch (#475).
+    subprocess.run(["cargo", "build", "--release", "-q", "-p",
+                    "quintra-procgen", "--bin", "lawlock-dump"],
+                   cwd=ROOT, check=True)
     OUT.mkdir(parents=True, exist_ok=True)
     for stage, want in ((1, 1), (4, 2), (7, 3)):
         run_stage(stage, want)

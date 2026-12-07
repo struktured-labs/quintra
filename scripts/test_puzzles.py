@@ -1448,10 +1448,11 @@ def lattice_rom_matches_rust(pb, fixtures, role):
     The host parity script proves gcc and Rust agree; this closes the loop
     on the real ROM (SDCC u8/u16 promotion, banked call, live room seed).
     """
-    if not SL_DUMP.exists():
-        subprocess.run(["cargo", "build", "--release", "--locked", "-p",
-                        "quintra-procgen", "--bin", "sun-lattice-dump"],
-                       cwd=SL_DUMP.parents[2], check=True)
+    # Always let cargo decide (about 1 s when fresh): an existence check
+    # reused a binary built from another branch and failed parity (#475).
+    subprocess.run(["cargo", "build", "--release", "--locked", "-p",
+                    "quintra-procgen", "--bin", "sun-lattice-dump"],
+                   cwd=SL_DUMP.parents[2], check=True)
     run_seed = sum(pb.memory[RS + 2 + i] << (8 * i) for i in range(4))
     seed = (run_seed ^ (pb.memory[RS] << 16)
             ^ (pb.memory[RS + 1] * 0x9E3779B9)) & 0xFFFFFFFF
