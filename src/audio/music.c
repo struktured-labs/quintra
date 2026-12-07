@@ -234,13 +234,17 @@ static void play_percussion(u8 boss) {
         || music_form_step == 12
         || music_context == MUSIC_CONTEXT_SANCTUARY
         || music_context == MUSIC_CONTEXT_MERCHANT) return;
+    // Explore drums decay in one envelope step a volume (period 1, about
+    // 78 ms from volume 5). With period 2 a hit lasted ~156 ms, as long as
+    // a 9-frame row, so the 15-bit hits ran together into a continuous
+    // surf-like hiss the moment combat stopped covering CH4 (#192).
     if (music_drum_strong & bit) {
         NR42_REG = (boss || music_context == MUSIC_CONTEXT_MINIBOSS)
-            ? 0x82 : 0x52;
+            ? 0x82 : 0x51;
         NR43_REG = music_drum_timbre;
     } else if (music_drum_soft & bit) {
         NR42_REG = (boss || music_context == MUSIC_CONTEXT_MINIBOSS)
-            ? 0x72 : 0x42;
+            ? 0x72 : 0x41;
         NR43_REG = music_drum_timbre ^ 0x08;
     } else if (music_health_tier == 3 && (beat == 0 || beat == 4)) {
         NR42_REG = 0x62; NR43_REG = 0x55;

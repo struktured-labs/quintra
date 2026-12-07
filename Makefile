@@ -351,6 +351,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_hud_hearts_agree.py
 	$(PYBOY_RUN) scripts/test_pickup_reachability.py
 	uv run --quiet --with pyboy python scripts/test_unlock_feedback.py
+	$(PYBOY_RUN) scripts/test_crystal_drum_hiss.py
 	uv run --quiet --with pyboy python scripts/test_vampiric_sigil.py
 	uv run --quiet --with pyboy python scripts/test_shop_surge.py
 	uv run --quiet --with pyboy python scripts/test_sauran_regen.py
