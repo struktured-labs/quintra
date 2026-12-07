@@ -323,6 +323,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_block_lower_edge.py
 	uv run --quiet --with pyboy python scripts/test_doors.py
 	uv run --quiet --with pyboy python scripts/test_rift_sigil.py
+	$(PYBOY_RUN) scripts/test_sigil_claim_overhead.py
 	uv run --quiet --with pyboy python scripts/test_stage8_sigil_path.py
 	uv run --quiet --with pyboy python scripts/test_overworld.py
 	$(PYBOY_RUN) scripts/test_regional_riftwild.py
