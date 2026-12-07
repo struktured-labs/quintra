@@ -51,12 +51,11 @@ static const u16 reach_mul[4] = { 256, 320, 384, 448 };
 static const u16 dmg_mul[4] = { 256, 294, 333, 371 };
 
 // WRAM is at its stack floor (scripts/check_rom_layout.py): keep this
-// state small. Lane ends fit a u8 (room_world_width/height are u8); the
-// frame beat is loop_frame_counter.
+// state small. A dead lane's end is read from its freed slot (entity_kill
+// leaves x/y); the frame beat is loop_frame_counter.
 u8 magic_conv_tier;     // level of the last burst (0..3 = L1..L4)
 u8 magic_conv_shards;   // ice shards spawned by the last burst
 static u8 slot_of[LANES];
-static u8 qx[LANES], qy[LANES];
 static u8 conv_dmg;
 // Sauran's chain: CHAIN_ARMED until a lane strikes, then the struck body
 // slot (hop pending), then CHAIN_DONE.
@@ -186,18 +185,21 @@ static u8 is_floor(i16 x, i16 y) {
 }
 
 // Picsean: a lane that ends (wall, last pierce, or range) breaks into two
-// side shards. Shards are one-hit, half-damage ice bullets, never spawn off
+// side shards where it ended (ex, ey: read from its freed slot before any
+// shard of this tick could take that slot). Shards are one-hit, half-damage ice bullets, never spawn off
 // the floor, and stop once this burst has touched a Colossus (its chord
 // cap). Built in place: projectile_spawn_player would flash a muzzle and
 // play the fire sound at the hero for each one.
-static void shatter(u8 k) {
+static void shatter(u8 k, u8 ex, u8 ey) {
     u8 n;
     for (n = 2; n <= 6; n += 4) {
         u8 d = (u8)((k + n) & 7);
         u8 s;
         entity_t *e;
-        i16 x = (i16)((i16)qx[k] + 3 + dir8_dx[d] * 4);
-        i16 y = (i16)((i16)qy[k] + 3 + dir8_dy[d] * 4);
+        // One 4 px lane step back from where it died (a wall kill lands
+        // on the wall), then 4 px out to the side.
+        i16 x = (i16)((i16)ex + 3 + (dir8_dx[d] - dir8_dx[k]) * 4);
+        i16 y = (i16)((i16)ey + 3 + (dir8_dy[d] - dir8_dy[k]) * 4);
         if (magic_conv_shards >= SHARD_CAP(conv_lv) || magic_conv_giant
             || !is_floor(x, y)) return;
         s = entity_spawn(ENT_PROJECTILE);
@@ -228,24 +230,29 @@ static void shatter(u8 k) {
 void magic_conv_tick(void) BANKED {
     u8 k, c = hero_class();
     u8 ended = 0, live = 0;
-    // Pass 1: find ended lanes before a shard can reuse a freed slot.
+    u8 ex[LANES], ey[LANES];   // u8: room_world_width/height are u8
+    // Pass 1: find ended lanes before a shard can reuse a freed slot. A
+    // lane whose slot a body or shot already took ends without shards.
     for (k = 0; k < LANES; ++k) {
-        entity_t *e;
-        if (slot_of[k] == 0xFF) continue;
+        u8 s = slot_of[k];
+        if (s == 0xFF) continue;
         if (!lane_alive(k)) {
             slot_of[k] = 0xFF;
-            ended |= (u8)(1u << k);
+            // Freed, or already reused by the impact FX that a wall or
+            // body hit drops at the same spot: both still mark the end.
+            if (entities[s].type == ENT_NONE || entities[s].type == ENT_FX) {
+                ex[k] = (u8)entities[s].x;
+                ey[k] = (u8)entities[s].y;
+                ended |= (u8)(1u << k);
+            }
             continue;
         }
-        e = &entities[slot_of[k]];
-        qx[k] = (u8)e->x;
-        qy[k] = (u8)e->y;
-        lane_tile(e, k);
+        lane_tile(&entities[s], k);
         live++;
     }
     if (c == 3 && ended) {
         for (k = 0; k < LANES; ++k)
-            if (ended & (u8)(1u << k)) shatter(k);
+            if (ended & (u8)(1u << k)) shatter(k, ex[k], ey[k]);
     }
     if (conv_from < CHAIN_DONE) {
         entity_t *b = &entities[conv_from];
