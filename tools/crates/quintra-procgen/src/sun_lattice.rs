@@ -38,6 +38,11 @@ const FIXED_N: [u8; 7] = [0, 0, 0, 1, 1, 2, 2];
 const DECOY: [u8; 7] = [0, 0, 1, 1, 2, 2, 2];
 /// Fewest strikes the scramble asks for (#324): never one or two.
 pub const MIN_HITS: [u8; 7] = [3, 4, 4, 5, 5, 6, 6];
+/// Span (#185): shortest straight run, and the smallest fixture bounding box
+/// a tree may cover, so even the two-vane Stage 3 lattice crosses the room.
+const SEG_MIN: [u8; 7] = [6, 4, 3, 3, 3, 3, 3];
+pub const SPAN_W: [u8; 7] = [11, 10, 10, 10, 10, 10, 10];
+pub const SPAN_H: [u8; 7] = [8, 6, 7, 7, 7, 7, 7];
 
 /// Vane angles: 0 `/`, 1 `\`, 2 `-`, 3 `|`. One strike turns a vane 45
 /// degrees: `|` -> `/` -> `-` -> `\` -> `|`.
@@ -116,6 +121,7 @@ struct Gen {
     pq: Vec<(u8, u8, u8, u8, u8)>,
     crystal: Option<(u8, u8)>,
     attempts: u8,
+    stage: usize,
 }
 
 impl Gen {
@@ -162,7 +168,7 @@ impl Gen {
             let base = self.rnd() % 5;
             let mut len = 0;
             for t in 0..5u8 {
-                let cand = 3 + (base + t) % 5;
+                let cand = SEG_MIN[self.stage] + (base + t) % 5;
                 if used.wrapping_add(cand) <= PATH_CAP && self.seg_ok(x, y, d, cand) {
                     len = cand;
                     break;
@@ -243,6 +249,12 @@ impl Gen {
         true
     }
 
+    fn span_ok(&self, s: usize) -> bool {
+        let (x0, x1) = (self.fx.iter().map(|f| f.x).min().unwrap(), self.fx.iter().map(|f| f.x).max().unwrap());
+        let (y0, y1) = (self.fx.iter().map(|f| f.y).min().unwrap(), self.fx.iter().map(|f| f.y).max().unwrap());
+        x1 - x0 + 1 >= SPAN_W[s] && y1 - y0 + 1 >= SPAN_H[s]
+    }
+
     fn fallback(&mut self) {
         self.reset();
         self.add(3, 4, EMITTER, 1);
@@ -282,10 +294,11 @@ pub fn generate(seed: u32, bosses_beaten: u8, role: u8) -> Lattice {
         pq: Vec::with_capacity(QUEUE + 2),
         crystal: None,
         attempts: 0,
+        stage: s,
     };
     loop {
         g.reset();
-        if g.build_tree(s) {
+        if g.build_tree(s) && g.span_ok(s) {
             break;
         }
         g.attempts += 1;
@@ -711,6 +724,23 @@ mod tests {
         assert_eq!([NEXT_ANG[3], NEXT_ANG[0], NEXT_ANG[2], NEXT_ANG[1]], [0, 2, 1, 3]);
         assert_eq!(strikes_between(3, 2), 2);
         assert_eq!(solve(&mk(3), None), Some(vec![1, 1]));
+    }
+
+    #[test]
+    fn lattices_span_the_room() {
+        for stage in 3..=9u8 {
+            for role in 0..2 {
+                for i in 0..400 {
+                    let l = generate(harness_seed(i), stage - 1, role);
+                    let path: Vec<&Fixture> = l.fixtures.iter().collect();
+                    let w = path.iter().map(|f| f.x).max().unwrap() - path.iter().map(|f| f.x).min().unwrap() + 1;
+                    let h = path.iter().map(|f| f.y).max().unwrap() - path.iter().map(|f| f.y).min().unwrap() + 1;
+                    let s = (stage - 3) as usize;
+                    assert!(w >= SPAN_W[s] && h >= SPAN_H[s],
+                        "stage {stage} role {role} seed {i}: lattice spans only {w}x{h}");
+                }
+            }
+        }
     }
 
     #[test]
