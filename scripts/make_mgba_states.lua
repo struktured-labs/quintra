@@ -23,9 +23,23 @@ do
     end
 end
 local EASY = DIFFICULTY == "easy"
+-- #484: graph edges into each stage's court, sanctuary and boss
+-- ("court_dir:sanctuary_source:sanctuary_dir:boss_dir", 0 up .. 3 left).
+local STAGE_EDGES = {}
+for token in string.gmatch(os.getenv("QUINTRA_STAGE_EDGES") or "", "[^,]+") do
+    local edge = {}
+    for value in string.gmatch(token, "[^:]+") do
+        edge[#edge + 1] = assert(tonumber(value))
+    end
+    STAGE_EDGES[#STAGE_EDGES + 1] = edge
+end
+local CAMX = assert(tonumber(os.getenv("QUINTRA_CAMERA_X_ADDR")))
+local CAMY = assert(tonumber(os.getenv("QUINTRA_CAMERA_Y_ADDR")))
+local PUZZLE = assert(tonumber(os.getenv("QUINTRA_PUZZLE_ADDR")))
+local PUZZLE_LOCK = assert(tonumber(os.getenv("QUINTRA_PUZZLE_LOCK_ADDR")))
 
 local KEY_A, KEY_SELECT, KEY_START = 0x01, 0x04, 0x08
-local KEY_RIGHT, KEY_LEFT, KEY_DOWN = 0x10, 0x20, 0x80
+local KEY_RIGHT, KEY_LEFT, KEY_UP, KEY_DOWN = 0x10, 0x20, 0x40, 0x80
 local BGT_FLOOR, BGT_DOOR, BGT_PORTAL = 1, 3, 34
 local SCREEN_ROOM, SCREEN_DIALOG = 5, 10
 local STAGE_START = {0, 20, 41, 64, 87, 111, 137, 163, 191}
@@ -81,6 +95,8 @@ local function normalize_compact_source()
     emu:write8(LR, 0)
     emu:write8(WW, 160)
     emu:write8(WH, 136)
+    emu:write8(CAMX, 0)
+    emu:write8(CAMY, 0)
     emu:write8(0xFF43, 0)
     emu:write8(0xFF42, 0)
     tick(2)
@@ -225,6 +241,10 @@ local function reset_run(stage)
     emu:write8(RS + 16, math.min(255, stage * 12))
     put16(RS + 23, (2 ^ stage) - 1)
     emu:write8(RS + 26, EASY and 1 or 0)
+    -- vignette_seen (run_state + 60): like the PyBoy sitecustomize, arrive
+    -- through the stage card rather than a stage 2+ cutscene (#484).
+    emu:write8(RS + 60, 0xFF)
+    emu:write8(RS + 61, 0xFF)
     restore_player(stage)
 end
 
@@ -293,8 +313,16 @@ local function enter_dungeon(target, stage, qualified, normalize_scroll)
     emu:write8(RS + 19, 0)
     put16(PL + 9, 72)
     put16(PL + 11, 60)
-    stamp_portal_apron(10, 9)
     for _ = 1, 150 do
+        -- The live cartridge rebuilds the newly selected Riftwild screen over
+        -- the first frames, and that screen's loot can land under the hero:
+        -- a major-reward claim then freezes room play for ~120 frames (#484).
+        -- Keep the trigger underfoot and the field empty until the gate
+        -- transaction leaves the overworld.
+        if emu:read8(RS + 17) ~= 0 then
+            stamp_portal_apron(10, 9)
+            clear_entities()
+        end
         emu:runFrame()
         if emu:read8(RS + 1) == target and emu:read8(RS + 17) == 0 then
             break
@@ -333,6 +361,59 @@ local function enter_dungeon(target, stage, qualified, normalize_scroll)
         normalize_scroll = local_room ~= 0
             and target ~= STAGE_BOSS[stage + 1]
     end
+    settle(normalize_scroll)
+    emu:write8(PL + 2, emu:read8(PL + 1))
+    emu:write8(PL + 4, emu:read8(PL + 3))
+    emu:write8(PL + 15, 60)
+end
+
+local EDGE_KEYS = {[0] = KEY_UP, KEY_RIGHT, KEY_DOWN, KEY_LEFT}
+
+local function cross_edge(target, stage, source, direction, normalize_scroll)
+    -- Mirror make_stage_states.py: the live Riftwild gate always lands on the
+    -- seeded entry, so deeper checkpoints position the run in one real graph
+    -- neighbour and walk through its threshold. The cartridge generates the
+    -- destination (#484). source == nil keeps the live room (sanctuary).
+    if source ~= nil then
+        emu:write8(RS + 1, STAGE_START[stage + 1] + source)
+        -- The source is synthetic: the entry room's own puzzle lock would
+        -- otherwise hold its doors. PyBoy solves it through input; this
+        -- native fixture only leaves that room, so it drops the lock.
+        emu:write8(PUZZLE, 0)
+        emu:write8(PUZZLE_LOCK, 0)
+    end
+    emu:write8(RS + 6, 0xFF)
+    normalize_compact_source()
+    clear_entities()
+    if direction == 0 then
+        put16(PL + 9, 72); put16(PL + 11, 0)
+        emu:write8(TM + 9, BGT_DOOR); emu:write8(TM + 10, BGT_DOOR)
+    elseif direction == 1 then
+        put16(PL + 9, 144); put16(PL + 11, 60)
+        emu:write8(TM + 8 * 20 + 19, BGT_DOOR)
+        emu:write8(TM + 9 * 20 + 19, BGT_DOOR)
+    elseif direction == 2 then
+        put16(PL + 9, 72); put16(PL + 11, 120)
+        emu:write8(TM + 16 * 20 + 9, BGT_DOOR)
+        emu:write8(TM + 16 * 20 + 10, BGT_DOOR)
+    else
+        put16(PL + 9, 0); put16(PL + 11, 60)
+        emu:write8(TM + 8 * 20, BGT_DOOR)
+        emu:write8(TM + 9 * 20, BGT_DOOR)
+    end
+    for _ = 1, 120 do
+        emu:setKeys(EDGE_KEYS[direction])
+        emu:runFrame()
+        if emu:read8(RS + 1) == target then break end
+    end
+    emu:setKeys(0)
+    if emu:read8(RS + 1) ~= target then
+        error(string.format(
+            "could not cross into stage=%d room=%d dir=%d (actual room=%d x=%d y=%d ui=%d)",
+            stage + 1, target, direction, emu:read8(RS + 1),
+            emu:read8(PL + 9), emu:read8(PL + 11), emu:read8(LS)))
+    end
+    mark_seen(target - STAGE_START[stage + 1])
     settle(normalize_scroll)
     emu:write8(PL + 2, emu:read8(PL + 1))
     emu:write8(PL + 4, emu:read8(PL + 3))
@@ -428,14 +509,26 @@ for stage = 0, 8 do
     enter_dungeon(entry, stage, false)
     save_checkpoint("entry", stage + 1, stage)
 
-    enter_dungeon(STAGE_START[stage + 1] + 5, stage, false, false)
-    mark_seen(5)
+    local edge = STAGE_EDGES[stage + 1]
+    if not edge then
+        error("QUINTRA_STAGE_EDGES missing stage " .. (stage + 1))
+    end
+    cross_edge(STAGE_START[stage + 1] + 5, stage, 4, edge[1], false)
+    -- The room counter commits a beat before the court's wide bounds.
+    for _ = 1, 300 do
+        if emu:read8(LR) ~= 0 and emu:read8(WW) == 248
+            and emu:read8(WH) == 248 then break end
+        emu:runFrame()
+    end
+    settle(false)
     save_checkpoint("court", stage + 1, stage)
 
-    enter_dungeon(STAGE_BOSS[stage + 1] - 1, stage, true)
+    qualify_stage(stage)
+    cross_edge(STAGE_BOSS[stage + 1] - 1, stage, edge[2], edge[3], true)
     save_checkpoint("sanctuary", stage + 1, stage)
 
-    enter_dungeon(STAGE_BOSS[stage + 1], stage, true)
+    qualify_stage(stage)
+    cross_edge(STAGE_BOSS[stage + 1], stage, nil, edge[4], false)
     tick(24)
     emu:write8(PL + 2, emu:read8(PL + 1))
     save_checkpoint("boss", stage + 1, stage)
@@ -444,7 +537,7 @@ end
 for after_stage = 1, 8 do
     -- Build the next stage's progression, then cross the prior defeated
     -- Colossus room's real south threshold into its regional return screen.
-    enter_dungeon(STAGE_START[after_stage + 1], after_stage, false)
+    enter_dungeon(ENTRY_ROOMS[after_stage + 1], after_stage, false)
     emu:write8(RS + 1, STAGE_BOSS[after_stage])
     emu:write8(RS + 6, 0xFF)
     emu:write8(RS + 17, 0)
@@ -481,7 +574,7 @@ for after_stage = 1, 8 do
 end
 
 for _, after_stage in ipairs({3, 6}) do
-    enter_dungeon(STAGE_START[after_stage + 1], after_stage, false)
+    enter_dungeon(ENTRY_ROOMS[after_stage + 1], after_stage, false)
     emu:write8(RS + 1, STAGE_BOSS[after_stage])
     emu:write8(RS + 11, after_stage)
     emu:write8(RS + 17, 1)
@@ -489,10 +582,14 @@ for _, after_stage in ipairs({3, 6}) do
     emu:write8(RS + 19, 0)
     normalize_compact_source()
     clear_entities()
-    stamp_portal_apron(10, 8)
     put16(PL + 9, 72)
     put16(PL + 11, 52)
     for _ = 1, 150 do
+        -- Restamp and clear until the gate fires (#484, as above).
+        if emu:read8(RS + 17) ~= 0 then
+            stamp_portal_apron(10, 8)
+            clear_entities()
+        end
         emu:runFrame()
         if emu:read8(RS + 1) == VILLAGE[after_stage]
             and emu:read8(RS + 17) == 0 then break end
