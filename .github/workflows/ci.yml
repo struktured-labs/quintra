@@ -330,6 +330,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_riftwild_dens.py
 
+      - name: PyBoy Riftwild dens play their own theme and restore the road (#279)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with numpy python scripts/test_riftwild_den_music.py
+
       - name: PyBoy secret merchants (Veil vaults and Riftwild caves)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_secret_merchants.py

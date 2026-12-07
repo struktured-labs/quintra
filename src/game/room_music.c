@@ -119,7 +119,13 @@ void room_load_dynamic_fx_identity(void) BANKED {
 void play_stage_music(void) BANKED {
     u8 stage = destination_stage();
     if (run_state.world_mode) {
-        if (RUN_RIFTWILD_IS_HOLLOW()) {
+        // A hidden den has its own secret theme (#279). Every den stair,
+        // exit portal, Continue and map return comes through here, so the
+        // region's road comes back on the first step outside.
+        if (RUN_IN_RIFT_DEN()) {
+            if (music_track_id != MUSIC_RIFTWILD_DEN)
+                music_play_riftwild_den();
+        } else if (RUN_RIFTWILD_IS_HOLLOW()) {
             if (music_track_id != MUSIC_HOLLOW_RIFTWILD)
                 music_play_hollow_riftwild();
         } else if (music_track_id != MUSIC_RIFTWILD) music_play_riftwild();
