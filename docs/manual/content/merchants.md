@@ -22,7 +22,7 @@ The people who are not selling:
 
 - The elder restores health and magic if you touch them. The blessing is free.
 - The cartographer: “Roads shift per run. Landmarks hold fast. I mark what I can.”
-- The waykeeper stands at the north gate. North leaves haven.
+- The waykeeper stands at the north gate. North leaves haven. Walking into the gate does not commit you: the window asks A+A GO. Press A, then A again, to go on. Any other button, or one step back, keeps you in the village. A Riftwild arch into a dungeon asks the same way.
 - The lorekeeper keeps the five names.
 - The bellkeeper is a landmark, not a shop.
 - The forge keeper speaks of steel that remembers a fang.

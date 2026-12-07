@@ -433,6 +433,18 @@ void hud_notice_pair(u8 kind, u8 amount) BANKED {
     show_pair(kind, amount);
 }
 
+void hud_show_gate(u8 word) BANKED {
+    if (word == 0xFF) {
+        if (hud_notice_ticks && notice_kind == HUD_NOTICE_WORD
+            && (notice_amount == NW_GATE || notice_amount == NW_AGAIN)) {
+            hud_notice_ticks = 1;
+            hud_tick_notice();
+        }
+        return;
+    }
+    begin_notice(HUD_NOTICE_WORD, word);
+}
+
 void hud_show_boomerang(void) BANKED {
     if (hud_notice_ticks) {
         if (!notice_already_queued(HUD_NOTICE_BOOMERANG))

@@ -108,6 +108,8 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_W,N_I,N_L,N_L,HUD_STATUS_PLUS,N_1 }, // NW_WILLUP one more Will tier can be stored
     { N_L,N_A,N_W,N__,N__,N__ },          // NW_LAW      closed Law gate
     { N_V,N_I,N_A,N_L,N__,N_3 },          // NW_POUCH    three Antidotes is the limit
+    { N_A,HUD_STATUS_PLUS,N_A,N__,N_G,N_O }, // NW_GATE  A twice to leave (#282)
+    { N_A,N_G,N_A,N_I,N_N,N__ },          // NW_AGAIN    armed: A once more
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -120,6 +122,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     1,
     6,
     7,
+    0, 7,
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {

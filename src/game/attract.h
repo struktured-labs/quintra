@@ -13,6 +13,8 @@
 
 // Set by headless harnesses (scripts/quintra_sitecustomize): no boot intro
 // and no title-idle attract, so fixed-frame boot scripts keep their timing.
+// Exactly 1 also auto-confirms the two-A stage gate (#282); the harness
+// writes 3 under QUINTRA_KEEP_GATE=1 to keep the gate's question.
 extern u8 attract_mute;
 // 1 while a demo run owns the joypad. SRAM writers return early while set:
 // the demo never touches the suspend save, records, or unlock flags.

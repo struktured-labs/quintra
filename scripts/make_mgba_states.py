@@ -52,7 +52,8 @@ def symbols(rom: Path) -> dict[str, int]:
                  "_loop_current_screen", "_room_world_width",
                  "_room_world_height", "_procgen_current_room_is_large",
                  "_room_camera_x", "_room_camera_y",
-                 "_room_puzzle_kind", "_room_puzzle_locked"):
+                 "_room_puzzle_kind", "_room_puzzle_locked",
+                 "_attract_mute"):
         match = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", text)
         if not match:
             raise RuntimeError(f"missing {name} in {rom.with_suffix('.noi')}")
@@ -103,6 +104,7 @@ def launch_generator(mgba: str, rom: Path, out: Path, addrs: dict[str, int],
         "QUINTRA_EN_ADDR": str(addrs["_entities"]),
         "QUINTRA_TM_ADDR": str(addrs["_room_tilemap"]),
         "QUINTRA_SCREEN_ADDR": str(addrs["_loop_current_screen"]),
+        "QUINTRA_MUTE_ADDR": str(addrs["_attract_mute"]),
         "QUINTRA_WORLD_WIDTH_ADDR": str(addrs["_room_world_width"]),
         "QUINTRA_WORLD_HEIGHT_ADDR": str(addrs["_room_world_height"]),
         "QUINTRA_LARGE_ROOM_ADDR": str(

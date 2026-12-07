@@ -49,6 +49,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/run_state.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
+#include "game/stage_gate.h"
 #include "game/sram.h"
 #include "game/stage_event.h"
 #include "game/status.h"
@@ -124,7 +125,7 @@ u8 stage_fade;
 // generation so walking into an empty room never false-fires the chime).
 static u8 hostiles_prev;
 static u8 hostiles_now;
-static u8 door_bump_cd;
+u8 door_bump_cd;   // room_hold_at_door (stage_gate.c, bank 33)
 static u8 boss_threshold_warned;
 static u8 shop_offer_visible;
 // Set once when a room is generated.  Price proximity must never put a
@@ -745,25 +746,7 @@ static u8 attr_for_tile(u8 t) {
     }
 }
 
-static u8 room_door_direction(u8 x, u8 y) {
-    if (y == 0) return DIR_N;
-    if (x == (u8)((room_world_width >> 3) - 1)) return DIR_E;
-    if (y == (u8)((room_world_height >> 3) - 1)) return DIR_S;
-    if (x == 0) return DIR_W;
-    return DIR_NONE;
-}
 
-static void room_hold_at_door(u8 dir, u8 sound, u8 shake_frames) {
-    if (dir == DIR_N) player.y = 0;
-    else if (dir == DIR_S) player.y = (ppos_t)(room_world_height - 16);
-    else if (dir == DIR_W) player.x = 0;
-    else player.x = (ppos_t)(room_world_width - 16);
-    if (door_bump_cd == 0) {
-        door_bump_cd = 20;
-        sfx_play(sound);
-        room_shake(1, shake_frames);
-    }
-}
 
 static u8 is_forward_boss_door(u8 x, u8 y, u8 tile) {
     u8 dir;
@@ -1358,6 +1341,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // Pushing into a closed Law gate names it on the HUD (#271).
     if (law_lock_closed_dirs && (keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN)))
         law_lock_bump(keys);
+    // A stage gate is asking (#282): A answers it, never fires.
+    if (stage_gate_state) stage_gate_input(&keys, &pressed);
     // A law altar is a contextual world action. Resolve it before ordinary
     // A fire so a deliberate switch press does not also spend Will or launch
     // a stray attack into the reshaping architecture.
@@ -2195,6 +2180,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             if (run_state.world_mode) {
                 // Arches, cave/vault stairs, and den stairs (cold bank).
                 riftwild_take_portal(rtx, rty);
+                // A dungeon arch waits for the two-A confirm (#282).
+                if (stage_gate_state) return SCREEN_SELF;
             } else {
                 u8 base = run_state_stage_start(run_state.bosses_beaten);
                 u8 local = run_state_dungeon_local();
@@ -2402,6 +2389,10 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     room_hold_at_door(dir, SFX_HIT, 4);
                     return SCREEN_SELF;
                 }
+                // The village's north arch starts the next stage: hold it
+                // for the two-A confirm (#282).
+                if (!opened_secret && stage_gate_town_hold(dir))
+                    return SCREEN_SELF;
                 // Leaving through a shot-open secret door → treasure room
                 if ((tx == secret_door_x && ty == secret_door_y)
                     || (tx == secret_door_x2 && ty == secret_door_y2)

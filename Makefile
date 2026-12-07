@@ -172,6 +172,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_town_compass.py
 	uv run --quiet --with pyboy python scripts/test_cartographer_scout.py
 	uv run --quiet --with pyboy python scripts/test_village_chart.py
+	uv run --quiet --with pyboy python scripts/test_stage_gate.py
 	uv run --quiet --with pyboy python scripts/test_stage_archetypes.py
 	$(PYBOY_RUN) scripts/test_stage_scenery.py
 	$(PYBOY_RUN) scripts/test_stage_events.py

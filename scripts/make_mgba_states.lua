@@ -9,6 +9,9 @@ local PL = assert(tonumber(os.getenv("QUINTRA_PL_ADDR")))
 local EN = assert(tonumber(os.getenv("QUINTRA_EN_ADDR")))
 local TM = assert(tonumber(os.getenv("QUINTRA_TM_ADDR")))
 local LS = assert(tonumber(os.getenv("QUINTRA_SCREEN_ADDR")))
+-- attract_mute == 1 auto-confirms the two-A stage gate (#282). Set it only
+-- while this script drives a gate, so saved checkpoints keep the question.
+local MUTE = assert(tonumber(os.getenv("QUINTRA_MUTE_ADDR")))
 local WW = assert(tonumber(os.getenv("QUINTRA_WORLD_WIDTH_ADDR")))
 local WH = assert(tonumber(os.getenv("QUINTRA_WORLD_HEIGHT_ADDR")))
 local LR = assert(tonumber(os.getenv("QUINTRA_LARGE_ROOM_ADDR")))
@@ -323,11 +326,13 @@ local function enter_dungeon(target, stage, qualified, normalize_scroll)
             stamp_portal_apron(10, 9)
             clear_entities()
         end
+        emu:write8(MUTE, 1)
         emu:runFrame()
         if emu:read8(RS + 1) == target and emu:read8(RS + 17) == 0 then
             break
         end
     end
+    emu:write8(MUTE, 0)
     if emu:read8(RS + 1) ~= target or emu:read8(RS + 17) ~= 0 then
         error(string.format(
             "could not enter stage=%d room=%d (actual room=%d world=%d screen=%d x=%d y=%d ui=%d)",
@@ -590,10 +595,12 @@ for _, after_stage in ipairs({3, 6}) do
             stamp_portal_apron(10, 8)
             clear_entities()
         end
+        emu:write8(MUTE, 1)
         emu:runFrame()
         if emu:read8(RS + 1) == VILLAGE[after_stage]
             and emu:read8(RS + 17) == 0 then break end
     end
+    emu:write8(MUTE, 0)
     if emu:read8(RS + 1) ~= VILLAGE[after_stage] then
         error("could not enter village after stage " .. after_stage)
     end

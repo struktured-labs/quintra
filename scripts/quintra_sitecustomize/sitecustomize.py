@@ -13,6 +13,10 @@ title-idle attract mode never run under a fixed-frame boot script, and boot
 timing matches a build without the intro.
 test_attract_mode.py sets QUINTRA_KEEP_INTRO=1 to opt out.
 stop() never writes <rom>.ram unless the caller passes ram_file=.
+
+The same write auto-confirms the two-A stage gate (#282): attract_mute == 1
+skips the question. QUINTRA_KEEP_GATE=1 writes 3 instead (intro still muted,
+gate kept) for test_stage_gate.py.
 A cart copied into a temp dir without its .noi still resolves symbols
 from rom/working/quintra.noi in the worktree.
 """
@@ -114,7 +118,11 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
             if not syms or not syms.get("mute"):
                 return
             try:
-                self.memory[syms["mute"]] = 1
+                # 1 also auto-confirms the two-A stage gate (#282) so the
+                # fixtures that plant a Riftwild arch keep entering stages;
+                # test_stage_gate sets QUINTRA_KEEP_GATE=1 to keep it (3).
+                self.memory[syms["mute"]] = (
+                    3 if os.environ.get("QUINTRA_KEEP_GATE") == "1" else 1)
             except Exception:
                 return
 

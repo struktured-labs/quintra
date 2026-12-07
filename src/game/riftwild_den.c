@@ -619,24 +619,7 @@ void riftwild_den_burst(u8 tx, u8 ty) BANKED {
         riftwild_den_strike(RIFT_DEN_TELL_X, RIFT_DEN_TELL_Y);
 }
 
-// Every Riftwild portal tile: a den stair first, then the authored arch,
-// vault, and cave staircase fixtures (moved here from bank 1 unchanged).
-void riftwild_take_portal(u8 tx, u8 ty) BANKED {
-    const zelda_screen_t *cell;
-    if (secret_cave_portal(tx, ty)) return;
-    if (riftwild_den_portal(tx, ty)) return;
-    cell = &zelda_overworlds[0].screen_grid[run_state.world_screen];
-    if (cell->kind == ZELDA_CELL_DUNGEON_ENTRANCE) {
-        run_state_enter_from_world();
-    } else if (cell->kind == ZELDA_CELL_VAULT) {
-        run_state.world_screen =
-            (u8)(run_state.world_return_screen & 0x3Fu);
-    } else if (cell->stairs != ID_NONE_U8) {
-        run_state.world_return_screen = (u8)(run_state.world_screen
-            | (run_state.world_return_screen & RIFTWELL_USED_FLAG));
-        run_state.world_screen = cell->stairs;
-    }
-}
+// riftwild_take_portal lives in stage_gate.c (bank 33) since #282.
 
 // Room-generation entry point: dens build their own compact cave; every other
 // room (dungeon, town, Riftwild field) runs the shared procgen body.
