@@ -287,6 +287,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_cinder_absorb.py
 	$(PYBOY_RUN) scripts/test_cinder_phase_heal.py
 	$(PYBOY_RUN) scripts/test_cinder_hit_feedback.py
+	$(PYBOY_RUN) scripts/test_boss_plate.py
 	$(PYBOY_RUN) scripts/test_cinder_kill_hearts.py
 	$(PYBOY_RUN) scripts/test_colossal_spider.py
 	$(PYBOY_RUN) scripts/test_colossal_mire.py

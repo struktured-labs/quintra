@@ -79,7 +79,7 @@ static const u16 hud_palette_will_full[4] = {
 static u8 offer_price = 0xFF;
 static u8 offer_ware = 0xFF;
 static u8 loot_seconds = 0xFF;
-static u8 lane_palette = 0xFF;
+u8 lane_palette = 0xFF;          // shared with hud_plate.c (raven lane bar)
 static u8 will_full_palette = 0xFF;
 static u8 will_cached_level = 0xFF;
 static u8 will_cached_segs = 0xFF;
@@ -96,7 +96,7 @@ static void hud_set_lane_palette(u8 palette) {
     if (lane_palette == palette) return;
     for (i = 0; i < 4; ++i) attrs[i] = palette;
     VBK_REG = 1;
-    set_win_tiles(12, 0, 4, 1, attrs);
+    set_win_tiles(12, hud_win_row, 4, 1, attrs);
     VBK_REG = 0;
     lane_palette = palette;
 }
@@ -107,6 +107,11 @@ static void hud_set_lane_palette(u8 palette) {
 //        [hearts ×8][MP] [B+icon] [boss×4] [$] [coins]
 
 void hud_init(void) BANKED {
+    // Every room entry (and Pack resume) starts plate-less on map row 0;
+    // the boss poll re-raises the plate on its first frame.
+    hud_win_row = 0;
+    hud_plate_segs = 0xFF;
+    hud_lane_bar_segs = 0xFF;
     tiles_load_hud();
     hud_notice_load_glyphs();
     // Place HUD on BG palette slot 7 (won't collide with room pal 0);
@@ -132,8 +137,8 @@ void hud_init(void) BANKED {
         for (i = 0; i < 20; ++i) { row[i] = HUD_BLANK; attr[i] = 0x07; }
         attr[8] = attr[9] = 0x06;
         attr[12] = attr[13] = attr[14] = attr[15] = 0x05;
-        VBK_REG = 0; set_win_tiles(0, 0, 20, 1, row);
-        VBK_REG = 1; set_win_tiles(0, 0, 20, 1, attr);
+        VBK_REG = 0; set_win_tiles(0, hud_win_row, 20, 1, row);
+        VBK_REG = 1; set_win_tiles(0, hud_win_row, 20, 1, attr);
         VBK_REG = 0;
     }
 
@@ -141,7 +146,7 @@ void hud_init(void) BANKED {
     // frame from wherever it starts, so a top-row HUD would occlude the
     // whole playfield (the Phase-6..13 "blank room" bug). WY=136 shows
     // only the last 8 scanlines. WX=7 = window x=0.
-    WY_REG = 136;
+    WY_REG = HUD_WY;
     WX_REG = 7;
     LCDC_REG |= 0x40;   // WIN map = 0x9C00 (match set_win_tiles target)
 
@@ -190,7 +195,7 @@ void hud_redraw_hp(void) BANKED {
         }
     }
     VBK_REG = 0;
-    set_win_tiles(0, 0, HUD_MAX_HEARTS, 1, row);
+    set_win_tiles(0, hud_win_row, HUD_MAX_HEARTS, 1, row);
 }
 
 void hud_redraw_coins(void) BANKED {
@@ -202,7 +207,7 @@ void hud_redraw_coins(void) BANKED {
     row[2] = (u8)(HUD_DIGIT_0 + ((c / 10) % 10));
     row[3] = (u8)(HUD_DIGIT_0 + (c % 10));
     VBK_REG = 0;
-    set_win_tiles(16, 0, 4, 1, row);
+    set_win_tiles(16, hud_win_row, 4, 1, row);
 }
 
 void hud_redraw_mp(void) BANKED {
@@ -213,7 +218,7 @@ void hud_redraw_mp(void) BANKED {
     row[0] = (m >= 10) ? (u8)(HUD_DIGIT_0 + (m / 10)) : HUD_BLANK;
     row[1] = (u8)(HUD_DIGIT_0 + (m % 10));
     VBK_REG = 0;
-    set_win_tiles(8, 0, 2, 1, row);
+    set_win_tiles(8, hud_win_row, 2, 1, row);
     palette_bg_load(6, (player.mp_max && player.mp >= player.mp_max)
         ? hud_palette_mp_full : hud_palette_mp);
 }
@@ -243,10 +248,10 @@ void hud_redraw_depth(void) BANKED {
         u8 attr[2];
         attr[0] = attr[1] = box_attr;
         VBK_REG = 1;
-        set_win_tiles(10, 0, 2, 1, attr);
+        set_win_tiles(10, hud_win_row, 2, 1, attr);
         VBK_REG = 0;
     }
-    set_win_tiles(10, 0, 2, 1, row);
+    set_win_tiles(10, hud_win_row, 2, 1, row);
 }
 
 void hud_show_offer(u8 ware, u8 price) BANKED {
@@ -287,7 +292,7 @@ void hud_show_offer(u8 ware, u8 price) BANKED {
     row[2] = (price >= 10) ? (u8)(HUD_DIGIT_0 + price / 10) : HUD_BLANK;
     row[3] = (u8)(HUD_DIGIT_0 + price % 10);
     VBK_REG = 0;
-    set_win_tiles(12, 0, 4, 1, row);
+    set_win_tiles(12, hud_win_row, 4, 1, row);
 }
 
 void hud_clear_offer(void) BANKED {
@@ -296,7 +301,7 @@ void hud_clear_offer(void) BANKED {
     offer_price = 0xFF;
     offer_ware = 0xFF;
     VBK_REG = 0;
-    set_win_tiles(12, 0, 4, 1, row);
+    set_win_tiles(12, hud_win_row, 4, 1, row);
 }
 
 // Power-up lane: [icon][secs][secs][charges]. The custom per-cell palette
@@ -321,8 +326,8 @@ void hud_show_powerup(u8 icon, u8 secs, u8 hits, u8 blink) BANKED {
     row[3] = (hits == 0xFF) ? HUD_BLANK : HUD_AEGIS_PIPS;
     attrs[0] = attrs[1] = attrs[2] = 7;
     attrs[3] = 6;   // MP blue: charges never read as part of the seconds
-    VBK_REG = 0; set_win_tiles(12, 0, 4, 1, row);
-    VBK_REG = 1; set_win_tiles(12, 0, 4, 1, attrs);
+    VBK_REG = 0; set_win_tiles(12, hud_win_row, 4, 1, row);
+    VBK_REG = 1; set_win_tiles(12, hud_win_row, 4, 1, attrs);
     VBK_REG = 0;
     lane_palette = 0xFE;
 }
@@ -333,7 +338,7 @@ void hud_powerup_release(void) BANKED {
     lane_palette = 0xFF;
     will_cached_segs = 0xFF;
     if (hud_notice_ticks) return;
-    VBK_REG = 0; set_win_tiles(12, 0, 4, 1, row);
+    VBK_REG = 0; set_win_tiles(12, hud_win_row, 4, 1, row);
 }
 
 void hud_show_loot_timer(u8 seconds) BANKED {
@@ -351,7 +356,7 @@ void hud_show_loot_timer(u8 seconds) BANKED {
         ? (u8)(HUD_DIGIT_0 + seconds / 10) : HUD_BLANK;
     row[3] = (u8)(HUD_DIGIT_0 + seconds % 10);
     VBK_REG = 0;
-    set_win_tiles(12, 0, 4, 1, row);
+    set_win_tiles(12, hud_win_row, 4, 1, row);
 }
 
 void hud_clear_loot_timer(void) BANKED {
@@ -359,36 +364,7 @@ void hud_clear_loot_timer(void) BANKED {
     if (hud_notice_ticks || loot_seconds == 0xFF) return;
     loot_seconds = 0xFF;
     VBK_REG = 0;
-    set_win_tiles(12, 0, 4, 1, row);
-}
-
-void hud_redraw_boss(u8 cur, u8 max) BANKED {
-    // 4 segments, each worth max/4 HP (rounded up). Cached so per-frame
-    // polling only writes VRAM when the segment count actually changes.
-    static u8 last_segs = 0xFF;
-    u8 segs, i;
-    u8 row[4];
-    if (hud_notice_ticks) return;
-
-    if (max == 0) {
-        segs = 0xFE;                     // sentinel: bar hidden
-        if (segs == last_segs) return;
-        for (i = 0; i < 4; ++i) row[i] = HUD_BLANK;
-    } else {
-        if (lane_palette != 7) hud_set_lane_palette(7);
-        // ceil(cur * 4 / max), clamped 1..4 while alive
-        u16 t = (u16)((u16)cur * 4);
-        segs = (u8)((t + max - 1) / max);
-        if (segs > 4) segs = 4;
-        if (cur > 0 && segs == 0) segs = 1;
-        if (segs == last_segs) return;
-        for (i = 0; i < 4; ++i) {
-            row[i] = (i < segs) ? HUD_BAR_FULL : HUD_BAR_EMPTY;
-        }
-    }
-    last_segs = segs;
-    VBK_REG = 0;
-    set_win_tiles(12, 0, 4, 1, row);
+    set_win_tiles(12, hud_win_row, 4, 1, row);
 }
 
 void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
@@ -428,7 +404,7 @@ void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
     for (i = 0; i < 3; ++i)
         row[i + 1] = (i < segs) ? HUD_BAR_FULL : HUD_BAR_EMPTY;
     VBK_REG = 0;
-    set_win_tiles(12, 0, 4, 1, row);
+    set_win_tiles(12, hud_win_row, 4, 1, row);
 }
 
 void hud_low_hp_pulse(u8 phase) BANKED {
@@ -454,5 +430,5 @@ void hud_redraw_all(void) BANKED {
     hud_redraw_mp();
     hud_redraw_coins();
     hud_redraw_depth();
-    hud_redraw_boss(0, 0);   // hidden until a boss is polled alive
+    hud_redraw_lane_bar(0, 0);   // lane bar hidden until raven sight polls
 }

@@ -247,6 +247,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_cinder_absorb.py
 
+      - name: PyBoy boss HP plate overlay keeps the Will lane (#314)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_boss_plate.py --quick
+
       - name: PyBoy dialogue radius
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_dialogue_radius.py

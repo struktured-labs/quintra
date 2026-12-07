@@ -297,8 +297,8 @@ static void draw_notice(u8 kind, u8 amount) {
         for (i = 0; i < start; ++i) row[i] = HUD_BLANK;
     }
     for (i = 0; i < 6; ++i) attrs[i] = pal;
-    VBK_REG = 0; set_win_tiles(10, 0, 6, 1, row);
-    VBK_REG = 1; set_win_tiles(10, 0, 6, 1, attrs);
+    VBK_REG = 0; set_win_tiles(10, hud_win_row, 6, 1, row);
+    VBK_REG = 1; set_win_tiles(10, hud_win_row, 6, 1, attrs);
     VBK_REG = 0;
 }
 
@@ -499,8 +499,8 @@ void hud_tick_notice(void) BANKED {
         static const u8 clear[6] = { HUD_BLANK, HUD_BLANK, HUD_BLANK,
             HUD_BLANK, HUD_BLANK, HUD_BLANK };
         static const u8 attrs[6] = { 7, 7, 7, 7, 7, 7 };
-        VBK_REG = 0; set_win_tiles(10, 0, 6, 1, clear);
-        VBK_REG = 1; set_win_tiles(10, 0, 6, 1, attrs);
+        VBK_REG = 0; set_win_tiles(10, hud_win_row, 6, 1, clear);
+        VBK_REG = 1; set_win_tiles(10, hud_win_row, 6, 1, attrs);
         VBK_REG = 0;
     }
     hud_notice_restore_context();

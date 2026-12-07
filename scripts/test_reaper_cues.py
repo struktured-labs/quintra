@@ -82,10 +82,14 @@ def main():
                     continue
                 colors = palette(pb)
                 assert colors == [r+(g<<5)+(b<<10) for r,g,b in COLORS[name]], (name,colors)
-                assert pb.memory[0xFF4A] == 136, 'cue displaced bottom HUD'
+                # #314: the boss plate may raise the window one row (WY 128);
+                # the HUD then lives on window map row 1, still the bottom row.
+                wy = pb.memory[0xFF4A]
+                assert wy in (128, 136), f'cue displaced bottom HUD (WY {wy})'
+                hud = 0x9C00 + (32 if wy == 128 else 0)
                 old_bank = pb.memory[0xFF4F]
                 pb.memory[0xFF4F] = 0
-                hearts = list(pb.memory[0x9C00:0x9C08])
+                hearts = list(pb.memory[hud:hud+8])
                 pb.memory[0xFF4F] = old_bank
                 assert all(tile in (4,5,6,8) for tile in hearts), ('cue overwrote hearts', hearts)
                 if name == 'warning':

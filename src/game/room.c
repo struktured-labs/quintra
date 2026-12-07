@@ -2027,12 +2027,10 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             if (corvin_i == 0xFF) corvin_i = i;
             if (!found && (entities[i].ai_data[0] == ENEMY_STONE_SENTINEL
                     || (room_encounter_kind == ENCOUNTER_HUNT
-                        && i == room_encounter_target))) {
-                // ai_data[6] = remembered max HP (set on first boss tick);
-                // fall back to current hp for the very first frame.
-                u8 max = entities[i].ai_data[6];
-                if (max == 0) max = entities[i].hp;
-                hud_redraw_boss(entities[i].hp, max);
+                        && i == room_encounter_target)
+                    || (entities[i].ai_data[0] == ENEMY_DREAD_BELL
+                        && entities[i].ai_data[2] == ENEMY_AUX_BELLWARDEN))) {
+                hud_plate_body(i);   // own plate row above the HUD (#314)
                 found = 1;
             }
         }
@@ -2096,13 +2094,17 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 // Elites carry doubled HP — double the reference too
                 if (entities[corvin_i].flags & (EF_ELITE | EF_ALPHA))
                     max = (u8)(max << 1);
-                hud_redraw_boss(entities[corvin_i].hp, max);
-                found = 1;
+                hud_redraw_lane_bar(entities[corvin_i].hp, max);
+                found = 2;
             }
         }
-        if (!found) {
+        if (found != 1) hud_redraw_boss(0, 0);
+        // found: 1 = (mini)boss plate, 2 = raven sight in the lane. The
+        // plate has its own row, so in a boss fight the lane stays live:
+        // Will, shop offers and power-ups keep updating.
+        if (found != 2) {
             u8 ware, price;
-            hud_redraw_boss(0, 0);
+            hud_redraw_lane_bar(0, 0);
             if (room_has_shop_wares && pickup_nearby_shop_offer(&ware, &price)) {
                 hud_show_offer(ware, price);
                 shop_offer_visible = 1;

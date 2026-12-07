@@ -27,9 +27,20 @@ void hud_show_powerup(u8 icon, u8 secs, u8 hits, u8 blink) BANKED;
 void hud_powerup_release(void) BANKED;
 void hud_show_loot_timer(u8 seconds) BANKED; // secret-vault relic icon + seconds
 void hud_clear_loot_timer(void) BANKED;
-// Boss HP as a 4-segment bar (cols 12-15). max==0 clears the bar.
-// Caches internally: cheap to call every frame.
+#define HUD_WY 136               // window top while only the HUD row shows
+// Window map row the HUD lives on: 0, or 1 while the boss plate shows.
+// Every HUD writer must use it instead of a literal row 0.
+extern u8 hud_win_row;
+extern u8 hud_plate_segs;        // live plate segments (0..16); 0xFF hidden
+extern u8 hud_lane_bar_segs;     // raven lane bar cache (hud_plate.c)
+// (Mini)boss HP plate (#314): a 16-segment bar on its own window row above
+// the HUD (WY 128 while shown). max==0 hides it. Cached: call every frame.
 void hud_redraw_boss(u8 cur, u8 max) BANKED;
+// Room poll: show the plate for the (mini)boss in entities[slot].
+void hud_plate_body(u8 slot) BANKED;
+// Corvin raven sight: 4 segments in the contextual lane (cols 12-15).
+// max==0 clears it. Cached: call every frame.
+void hud_redraw_lane_bar(u8 cur, u8 max) BANKED;
 // A four-segment ready bar in the same contextual HUD lane as boss health.
 // The caller owns priority: boss and nearby-shop prompts supersede it.
 void hud_redraw_action_charge(u8 cur, u8 max) BANKED;

@@ -139,7 +139,10 @@ def window_map(pb):
 def boss_bar(pb):
     bank = pb.memory[0xFF4F]
     pb.memory[0xFF4F] = 0
-    row = [pb.memory[window_map(pb) + 12 + i] for i in range(4)]
+    # #314: the (mini)boss HP plate is window row 0 (WY 128), 16 segments
+    # in cols 2..17; the HUD and its Will lane moved to row 1 beneath it.
+    assert pb.memory[0xFF4A] == 128, f"boss plate row not raised: WY {pb.memory[0xFF4A]}"
+    row = [pb.memory[window_map(pb) + 2 + i] for i in range(16)]
     pb.memory[0xFF4F] = bank
     return row
 
@@ -204,12 +207,12 @@ def main():
         assert r["sparks"] >= 1, f"an armored hit made no spark: {r}"
         assert r["white"] == 0, f"an armored hit flashed like damage: {r}"
 
-    # --- the boss HP bar stays on the HUD for the merged form ------------
+    # --- the boss HP plate stays up for the merged form -------------------
     pb.memory[boss + HP] = 80
     keep_alive(pb, 4)
     bar = boss_bar(pb)
     assert all(t in (HUD_BAR_FULL, HUD_BAR_EMPTY) for t in bar), (
-        f"boss HP bar is not on the HUD during Rex: tiles {bar}")
+        f"boss HP plate is not up during Rex: tiles {bar}")
     assert HUD_BAR_FULL in bar and HUD_BAR_EMPTY in bar, (
         f"boss HP bar does not show 80 of 240 HP: tiles {bar}")
 
