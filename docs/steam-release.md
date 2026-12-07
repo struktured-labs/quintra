@@ -83,6 +83,23 @@ runs the self-test, and stores them as workflow artifacts
    "Default configuration" to **Gamepad** (the official "Gamepad" template),
    and leave Steam Input opted in for all controller types. Players can still
    use Settings > Swap A/B and Recalibrate.
+   Steam Input's virtual pad (USB id 28de:11ff) and a Steam Deck or Steam
+   Controller read without Steam Input (28de:1205 and friends) use the Xbox
+   layout: A is the bottom face button, B the right one, View is Select and
+   Menu is Start. They never get the "press the button labelled A" prompt
+   that unknown controllers get.
+
+   **Display and focus.** The 160x144 screen is drawn at the largest
+   whole-number scale that fits, counted in device pixels: 5x (800x720) on
+   the Deck's 1280x800, 7x on 1920x1080, also 7x on a 1920x1080 display set to
+   125% scaling. If a whole-number scale would leave more than 15% of the
+   screen unused, it uses a fractional fit instead (Settings > Display:
+   Integer forces whole numbers). The game pauses when the window loses focus
+   (Alt+Tab, another window in front) and resumes when focus returns;
+   Settings > Pause when unfocused turns that off. The wrapper does not link
+   the Steamworks SDK, so it cannot hear the Steam overlay's "activated"
+   callback. If the overlay does not take window focus (not yet checked on
+   a Deck), the game keeps running behind it: test this on hardware.
 6. **Linux runtime / Steam Deck**: under Installation > Linux Runtime, pick
    **Steam Linux Runtime 3.0 (sniper)** for the Linux depot. Electron 45 needs
    its newer glibc/NSS/GBM. SteamPipe does not keep setuid bits and the
