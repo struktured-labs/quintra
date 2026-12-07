@@ -298,6 +298,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_colossal_void.py
 	$(PYBOY_RUN) scripts/test_finale_acts.py
 	uv run --quiet --with pyboy python scripts/test_hexa_dragmar.py
+	$(PYBOY_RUN) scripts/test_hexa_unlock_run.py
 	uv run --quiet --with pyboy python scripts/test_hexa_body_art_and_contrast.py
 	uv run --quiet --with pyboy python scripts/test_void_collapse.py
 	uv run --quiet --with pyboy python scripts/test_boss_rewards.py
