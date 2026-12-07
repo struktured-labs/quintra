@@ -537,12 +537,16 @@ screen_id_t vignette_arrival(u8 from_world, u8 stage) BANKED {
 }
 
 screen_id_t vignette_on_run_start(u8 stage) BANKED {
-    // Stay on RUN_INIT for one tick so a test harness can mark vignettes
-    // seen after run_state_init clears the bits and before this arms.
+    // Stay on RUN_INIT across a real frame boundary so a test harness can
+    // mark vignettes seen after run_state_init clears the bits and before
+    // this arms. A bare SELF tick is not enough: when the (fast) init pass
+    // ends just before VBlank, the loop's overrun rule skips its own wait
+    // and this tick and the arm ran inside one video frame.
     static u8 delay;
     room_start_vignette = 0;
     if (!delay) {
         delay = 1;
+        wait_vbl_done();
         return SCREEN_SELF;
     }
     delay = 0;

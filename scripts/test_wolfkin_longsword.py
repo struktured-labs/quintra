@@ -174,6 +174,13 @@ def test_stab_reach_and_damage():
         except RuntimeError:
             pass
         far = spawn_foe(pb, px + 44, py + 4, hp=20)
+        # clear_arena wipes the entity table, not the per-slot status arrays,
+        # so the far body would inherit whatever status the close stab rolled
+        # (BRITTLE adds a point per hit, BURN ticks): which one depends on how
+        # much RNG the boot frames spent. Start the far body clean.
+        slot = (far - ENTITIES) // ENTITY_SIZE
+        for name in ("_enemy_status_kind", "_enemy_status_ticks", "_enemy_status_aux"):
+            pb.memory[addr(name) + slot] = 0
         # First prove a slash does not reach
         spots = pin_spots(pb, [far])
         pb.memory[PLAYER + 22] = 0
