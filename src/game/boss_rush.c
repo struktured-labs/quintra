@@ -40,6 +40,7 @@ typedef struct {
     u8  cursor;
     u8  failed;
     u8  base_atk;
+    u8  picked;          // hero chosen on class select (tagged)
     u8  offer[3];
     u16 fight_start;
     u16 split[RUSH_BOSSES];
@@ -194,6 +195,7 @@ static screen_id_t start_body(void) {
     rush_active = 1;
     R->rs = ((u32)loop_frame_counter << 8) ^ 0x5EED1A2BUL;
     if (!R->rs) R->rs = 0x5EED1A2BUL;
+    R->picked = 0;
     class_select_easy_mode = 0;
     title_stage_warp = 0xFF;
     player_init_from_class(rmod(5));
@@ -294,6 +296,7 @@ static void render_reveal(void) {
     put_stats(12);
     gotoxy(1, 14); text_write("FIRST  "); text_write(rush_boss_name[0]);
     gotoxy(1, 16); text_write("A FIGHT  10 BOSSES");
+    gotoxy(1, 17); text_write("SELECT  PICK HERO");
 }
 
 static void render_cards(void) {
@@ -336,6 +339,8 @@ static void render_results(void) {
     gotoxy(1, 13); text_write("TIME  "); put_time(total);
     gotoxy(1, 14); text_write("SCORE "); text_u16(run_state.score);
     gotoxy(1, 15); text_write(rush_class_name[player.class_id < 5 ? player.class_id : 0]);
+    if (R->picked) text_write(" PICKED");
+    if (RUN_IS_EASY()) text_write(" EASY");
     gotoxy(1, 17); text_write("START  TITLE");
 }
 
@@ -364,6 +369,13 @@ void rush_exit(void) {}
 
 static screen_id_t tick_body(u8 pressed) {
     if (R->page == RUSH_PAGE_REVEAL) {
+        if ((pressed & J_SELECT) && !R->picked) {
+            // PICK: class select (Easy toggles there), then RUN_INIT rerolls
+            // the kit for that hero. The results page tags the run.
+            R->picked = 1;
+            sfx_play(SFX_COIN);
+            return SCREEN_CLASS_SELECT;
+        }
         if (pressed & (J_A | J_START)) {
             sfx_play(SFX_COIN);
             R->fight_start = run_state.run_timer;

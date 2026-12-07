@@ -179,10 +179,37 @@ def death_run():
     e.pb.stop(save=False)
 
 
+def pick_run():
+    """SELECT on the reveal page opens class select; the rush survives it."""
+    e = Emu()
+    if e.until(lambda: e.scr() == TITLE, 3000) < 0:
+        check(False, "pick run: title")
+        return
+    e.tick(20)
+    e.tap("b")
+    e.until(lambda: e.scr() == BOSS, 600)
+    e.tick(20)
+    e.tap("select")
+    check(e.until(lambda: e.scr() == 2, 300) >= 0, "PICK: reveal SELECT -> class select")
+    e.tick(20)
+    e.tap("down")
+    want = e.m[sym("_class_select_cursor")]
+    e.tap("a")
+    check(e.until(lambda: e.scr() == BOSS, 600) >= 0, "PICK: class select -> rush reveal")
+    check(e.m[PL] == want, f"PICK: hero is the one picked ({e.m[PL]} == {want})")
+    check(e.m[RUSH_ACTIVE] == 1, "PICK: still a rush")
+    e.tick(20)
+    e.tap("a")
+    n = e.until(lambda: e.scr() == ROOM and e.m[IS_BOSS] == 1, 900)
+    check(n >= 0 and e.m[RS + RS_ROOM] == BOSS_ROOMS[0], "PICK: first arena loads")
+    e.pb.stop(save=False)
+
+
 def main():
     (ROOT / "tmp").mkdir(exist_ok=True)
     full_run()
     death_run()
+    pick_run()
     if FAIL:
         print(f"\n{len(FAIL)} FAILED")
         sys.exit(1)
