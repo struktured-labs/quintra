@@ -4,6 +4,7 @@
 #include "core/rng.h"
 #include "input/input.h"
 #include "audio/audio.h"
+#include "game/boss_rush.h"
 #include "game/loop.h"
 #include "game/title.h"
 #include "game/class_select.h"
@@ -53,6 +54,7 @@ BANKREF_EXTERN(gameover_enter)
 BANKREF_EXTERN(victory_enter)
 BANKREF_EXTERN(vignette_enter)
 BANKREF_EXTERN(intro_enter)
+BANKREF_EXTERN(rush_enter)
 
 // The screen table. Each screen lives in its own translation unit; banked
 // screens carry their BANK(fn) so the dispatcher can map them first.
@@ -64,7 +66,7 @@ const screen_t screens[SCREEN_COUNT] = {
     [SCREEN_INTRO]        = { BANK(intro_enter), intro_enter, intro_exit, intro_tick, 0 },
     [SCREEN_ROOM]         = { BANK(room_enter), room_enter,         room_exit,         room_tick,         room_draw         },
     [SCREEN_VIGNETTE]     = { BANK(vignette_enter), vignette_enter, 0, vignette_tick, 0 },
-    [SCREEN_BOSS]         = { 0, 0, 0, 0, 0 },
+    [SCREEN_BOSS]         = { BANK(rush_enter), rush_enter, rush_exit, rush_tick, rush_draw },
     [SCREEN_MAP]          = { BANK(map_enter), map_enter, map_exit, map_tick, map_draw },
     [SCREEN_INVENTORY]    = { BANK(inventory_enter), inventory_enter, inventory_exit, inventory_tick, inventory_draw },
     [SCREEN_DIALOG]       = { BANK(dialog_enter), dialog_enter, dialog_exit, dialog_tick, dialog_draw },

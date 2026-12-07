@@ -19,6 +19,7 @@
 #include "render/palette.h"
 #include "render/text.h"
 #include "render/tiles.h"
+#include "game/boss_rush.h"
 
 BANKREF(title_enter)
 
@@ -154,6 +155,7 @@ static void render_title(void) {
     // was easily mistaken for the stray glyph reported at the right edge.
     // The version line avoids the bottom-right cell, where the GBDK console
     // would wrap and scroll.
+    gotoxy(4, 15); text_write("B  BOSS RUSH");
     gotoxy(1, 16); text_write("SELECT RECORDS+HELP");
     gotoxy(6, 17); text_write(QUINTRA_VERSION);
     // Personal score belongs on SELECT → Records. Keeping it off the title
@@ -323,6 +325,13 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         return SCREEN_SELF;
     }
 
+    // Boss Rush (test build: always offered on the title). The cheat code's
+    // own B edge keeps priority.
+    if ((pressed & J_B) && !title_cheat_expects_b()) {
+        sfx_play(SFX_CLEAR);
+        music_stop();
+        return rush_start_from_title();
+    }
     // Ask the cold recognizer only when a code-relevant edge arrives. Consume
     // the terminal A here before it can trigger CONTINUE below.
     {

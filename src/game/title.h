@@ -18,6 +18,7 @@ void        title_draw(void);
 
 void        title_cheat_reset(void) BANKED;
 u8          title_cheat_code_input(u8 key) BANKED;
+u8          title_cheat_expects_b(void) BANKED;
 void        title_cheat_begin(void) BANKED;
 screen_id_t title_cheat_tick(u8 pressed) BANKED;
 

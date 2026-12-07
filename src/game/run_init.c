@@ -18,6 +18,7 @@
 #include "game/sram.h"
 #include "game/title.h"
 #include "game/vignette.h"
+#include "game/boss_rush.h"
 
 BANKREF(run_init_enter)
 
@@ -85,12 +86,14 @@ void run_init_enter(void) {
     // Enemy patterns, slow/haste beats and rare-enemy phases key off this
     // free-running counter: start every run on the same beat.
     entity_anim_counter = 0;
+    if (rush_active) rush_on_run_init();
 }
 
 void run_init_exit(void) {}
 
 screen_id_t run_init_tick(u8 keys, u8 pressed) {
     keys; pressed;
+    if (rush_active) return SCREEN_BOSS;   // Boss Rush loadout reveal
     // Foyer vignette or ROOM. Failure is mapped to SCREEN_ROOM in the callee
     // so this bank does not need a local compare.
     return vignette_on_run_start(run_state.bosses_beaten);

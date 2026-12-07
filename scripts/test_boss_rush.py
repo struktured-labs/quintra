@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Boss Rush: every fight loads, in order, and the run ends on the results page.
+
+Title B starts a rush with a seeded random hero and kit. The loadout reveal
+(SCREEN_BOSS) hands over to the first arena. For each of the nine Colossi
+this checks that the arena is the boss room of that stage and holds a giant
+Sentinel whose identity is the stage, then simulates the kill exactly as
+combat_defeat_enemy() reports it (bosses_beaten++, pending_unseal = 1). The
+post-kill beat must return to SCREEN_BOSS (intermission), where A takes a
+card. The tenth fight must be Hexa Dragmar (hexa_boss_active), and its kill
+must land on the results page, then START returns to the title.
+
+Also checks: the rush never writes the suspend save (SRAM byte 0 unchanged),
+the HP floor after each intermission (>= 60% of max on Normal), and that a
+death in the rush lands on the results page instead of GAME OVER.
+
+  uv run --with pyboy python scripts/test_boss_rush.py
+"""
+import io
+import os
+import re
+import sys
+from pathlib import Path
+
+from pyboy import PyBoy
+
+ROOT = Path(__file__).resolve().parent.parent
+ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc"))
+NOI = ROM.with_suffix(".noi")
+if not NOI.exists():
+    NOI = ROOT / "rom/working/quintra.noi"
+NOI = NOI.read_text()
+
+
+def sym(name):
+    return int(re.search(rf"DEF {name} 0x([0-9A-F]+)", NOI).group(1), 16)
+
+
+SCR, PL, RS = sym("_loop_current_screen"), sym("_player"), sym("_run_state")
+ENT, HEXA_ON = sym("_entities"), sym("_hexa_boss_active")
+IS_BOSS = sym("_procgen_current_room_is_boss")
+RUSH_ACTIVE, RUSH_WAIT = sym("_rush_active"), sym("_rush_wait")
+TITLE, ROOM, BOSS = 1, 5, 7
+RS_ROOM, RS_BB, RS_PENDING = 1, 11, 12        # run_state offsets
+PL_HP_MAX, PL_HP = 1, 2                        # player offsets
+ENT_SIZE, N_ENT = 28, 32
+BOSS_ROOMS = [19, 40, 62, 86, 110, 135, 162, 190, 220]
+FAIL = []
+
+
+def check(ok, msg):
+    print(("ok   " if ok else "FAIL ") + msg, flush=True)
+    if not ok:
+        FAIL.append(msg)
+
+
+class Emu:
+    def __init__(self):
+        self.pb = PyBoy(str(ROM), window="null", sound_emulated=False, cgb=True)
+        self.m = self.pb.memory
+
+    def tick(self, n=1):
+        for _ in range(n):
+            self.pb.tick()
+
+    def until(self, pred, limit):
+        for i in range(limit):
+            if pred():
+                return i
+            self.tick()
+        return limit if pred() else -1
+
+    def tap(self, button, n=3):
+        self.pb.button_press(button)
+        self.tick(n)
+        self.pb.button_release(button)
+        self.tick(2)
+
+    def scr(self):
+        return self.m[SCR]
+
+    def giant(self):
+        """(ai_data[2], hp) of the first live giant Sentinel, else None."""
+        for i in range(N_ENT):
+            b = ENT + i * ENT_SIZE
+            if self.m[b] and (self.m[b + 17 + 3] & 1) and self.m[b + 14]:
+                return self.m[b + 17 + 2], self.m[b + 14]
+        return None
+
+    def sram0(self):
+        self.m[0x0000] = 0x0A       # enable cart RAM
+        self.m[0x4000] = 0x00       # SRAM bank 0
+        v = self.m[0xA000]
+        self.m[0x0000] = 0x00
+        return v
+
+
+def start_rush(e):
+    if e.until(lambda: e.scr() == TITLE, 3000) < 0:
+        return False
+    e.tick(20)
+    before = e.sram0()
+    e.tap("b")
+    if e.until(lambda: e.scr() == BOSS, 600) < 0:
+        return False
+    check(e.m[RUSH_ACTIVE] == 1, "rush_active set by title B")
+    check(e.m[PL + PL_HP] == e.m[PL + PL_HP_MAX], "rush starts at full HP")
+    e.tick(10)
+    e.tap("a")
+    return before
+
+
+def kill_boss(e):
+    # combat_defeat_enemy(): the giant leaves the table, the count advances.
+    for i in range(N_ENT):
+        b = ENT + i * ENT_SIZE
+        if e.m[b] and (e.m[b + 17 + 3] & 1):
+            e.m[b] = 0
+    e.m[RS + RS_BB] = e.m[RS + RS_BB] + 1
+    e.m[RS + RS_PENDING] = 1
+
+
+def full_run():
+    e = Emu()
+    save_before = start_rush(e)
+    check(save_before is not False, "title B -> loadout reveal")
+    if save_before is False:
+        return
+    for k in range(9):
+        n = e.until(lambda: e.scr() == ROOM and e.m[IS_BOSS] == 1, 900)
+        e.tick(30)
+        check(n >= 0, f"boss {k}: arena loaded")
+        check(e.m[RS + RS_ROOM] == BOSS_ROOMS[k],
+              f"boss {k}: room_counter {e.m[RS + RS_ROOM]} == {BOSS_ROOMS[k]}")
+        check(e.m[RS + RS_BB] == k, f"boss {k}: bosses_beaten {e.m[RS + RS_BB]}")
+        g = e.giant()
+        check(g is not None and g[0] == k, f"boss {k}: giant identity {g}")
+        e.pb.screen.image.save(ROOT / f"tmp/rush_boss_{k}.png") if os.environ.get("RUSH_SHOTS") else None
+        kill_boss(e)
+        n = e.until(lambda: e.scr() == BOSS, 400)
+        check(n >= 0, f"boss {k}: post-kill beat -> intermission ({n} f)")
+        e.tick(10)
+        e.m[PL + PL_HP] = 1     # wounded: the intermission must heal to 60%
+        e.tap("down")
+        e.tap("a")
+        e.until(lambda: e.scr() == ROOM, 300)
+        hp, hmax = e.m[PL + PL_HP], e.m[PL + PL_HP_MAX]
+        check(hp * 5 >= hmax * 3, f"boss {k}: healed to {hp}/{hmax} (>= 60%)")
+    n = e.until(lambda: e.scr() == ROOM and e.m[HEXA_ON] == 1, 900)
+    check(n >= 0, "fight 10 is Hexa Dragmar")
+    e.tick(30)
+    kill_boss(e)
+    n = e.until(lambda: e.scr() == BOSS, 400)
+    check(n >= 0, "Hexa kill -> results page")
+    e.tick(30)
+    e.tap("start")
+    check(e.until(lambda: e.scr() == TITLE, 300) >= 0, "results START -> title")
+    check(e.m[RUSH_ACTIVE] == 0, "rush_active cleared on exit")
+    check(e.sram0() == save_before, "suspend save untouched by the rush")
+    e.pb.stop(save=False)
+
+
+def death_run():
+    e = Emu()
+    if start_rush(e) is False:
+        check(False, "death run: rush start")
+        return
+    e.until(lambda: e.scr() == ROOM and e.m[IS_BOSS] == 1, 900)
+    e.tick(60)
+    e.m[PL + PL_HP] = 0
+    seen = set()
+    for _ in range(900):
+        e.tick()
+        seen.add(e.scr())
+        if e.scr() == BOSS:
+            break
+    check(e.scr() == BOSS, f"death -> rush results (screens seen {sorted(seen)})")
+    check(11 not in seen, "death never shows GAME OVER")
+    e.pb.stop(save=False)
+
+
+def main():
+    (ROOT / "tmp").mkdir(exist_ok=True)
+    full_run()
+    death_run()
+    if FAIL:
+        print(f"\n{len(FAIL)} FAILED")
+        sys.exit(1)
+    print("\nboss rush: all checks passed")
+
+
+if __name__ == "__main__":
+    main()

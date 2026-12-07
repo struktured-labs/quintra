@@ -12,6 +12,7 @@
 #include "audio/boss_voice.h"
 #include "core/types.h"
 #include "core/rng.h"
+#include "game/boss_rush.h"
 #include "game/combat.h"
 #include "game/companion.h"
 #include "game/curse.h"
@@ -1416,7 +1417,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // ---- Death beat: the world keeps animating (bullets fly, bursts
     // pop, screen shakes) but the hero is done — then GAMEOVER.
     if (death_timer) {
-        if (--death_timer == 0) return SCREEN_GAMEOVER;
+        if (--death_timer == 0)
+            return rush_active ? rush_on_death() : SCREEN_GAMEOVER;
         if (player.iframes) player.iframes--;   // drives the flicker
         entity_update_all();
         place_player_sprite();
@@ -2155,10 +2157,15 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // not resume until the player crosses into Riftwild.
     if (run_state.pending_unseal) {
         run_state.pending_unseal = 0;
-        room_unseal_doors();
+        // Boss Rush keeps the arena sealed; a short beat lets the hero
+        // grab the Colossus drops before the intermission page.
+        if (rush_active) rush_on_boss_down();
+        else room_unseal_doors();
         music_play_victory();
     }
-
+    if (rush_active) {
+        if (rush_wait && --rush_wait == 0) return SCREEN_BOSS;
+    } else
     // ---- Final victory: all bosses down
     if (run_state.victory) {
         return SCREEN_VICTORY;

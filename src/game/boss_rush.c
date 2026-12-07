@@ -1,0 +1,444 @@
+#pragma bank 34
+// BOSS RUSH — see boss_rush.h and /tmp/quintra-boss-rush-design.md.
+//
+// Every fight reuses the campaign arena: ROOM regenerates the boss room from
+// (bosses_beaten, room_counter), and Hexa Dragmar reuses the hidden-sanctum
+// bit path. Nothing here changes the main game's Dragmar gate.
+
+#include <gb/gb.h>
+#include <gb/cgb.h>
+#include <gbdk/console.h>
+#include <gbdk/font.h>
+
+#include "audio/music.h"
+#include "audio/sfx.h"
+#include "core/types.h"
+#include "game/boss_rush.h"
+#include "game/class_select.h"
+#include "game/hexa_boss.h"
+#include "game/loop.h"
+#include "game/pickup.h"
+#include "game/player.h"
+#include "game/room.h"
+#include "game/run_state.h"
+#include "game/title.h"
+#include "render/hud.h"
+#include "render/palette.h"
+#include "render/text.h"
+
+BANKREF(rush_enter)
+
+u8 rush_active;
+u8 rush_wait;
+
+// Everything but the two per-frame bytes lives in cart SRAM bank 2 (unused
+// by the campaign): WRAM has no room above the stack floor. Each entry point
+// copies the block into a stack frame (R) and writes it back on the way out.
+typedef struct {
+    u8  page;
+    u8  k;               // fights finished (0..10)
+    u8  cursor;
+    u8  failed;
+    u8  base_atk;
+    u8  offer[3];
+    u16 fight_start;
+    u16 split[RUSH_BOSSES];
+    u32 rs;
+} rush_sav_t;
+#define RUSH_SRAM ((rush_sav_t *)0xA000)
+static rush_sav_t *R;
+
+static void rush_load(rush_sav_t *s) {
+    disable_interrupts();
+    ENABLE_RAM_MBC5;
+    SWITCH_RAM_MBC5(2);
+    *s = *RUSH_SRAM;
+    DISABLE_RAM_MBC5;
+    enable_interrupts();
+    R = s;
+}
+
+static void rush_store(void) {
+    disable_interrupts();
+    ENABLE_RAM_MBC5;
+    SWITCH_RAM_MBC5(2);
+    *RUSH_SRAM = *R;
+    DISABLE_RAM_MBC5;
+    enable_interrupts();
+}
+
+static const u16 rush_palette[4] = {
+    BGR555( 2,  1,  6),
+    BGR555( 8,  4, 16),
+    BGR555(28, 22,  6),
+    BGR555(31, 31, 31),
+};
+
+// Final picks from /tmp/quintra-lore-drafts.md (pending owner review).
+static const char * const rush_boss_name[RUSH_BOSSES] = {
+    "HARKSTONE", "SERPENT", "CINDER REX", "RIMEWEAVER", "BOGHEART",
+    "DUSKHARROW", "GOLEM", "HYDRA", "THE UNNAMER", "HEXA DRAGMAR",
+};
+
+static const char * const rush_class_name[5] = {
+    "WOLFKIN", "SAURAN", "CORVIN", "PICSEAN", "VESPINE",
+};
+
+// Draft names/effects for every id the rush can grant.
+typedef struct { u8 id; const char *name; const char *what; } rush_card_t;
+static const rush_card_t rush_cards[] = {
+    { 20, "IRON HEART",  "MAX HP UP"   },
+    { 21, "SPEED RING",  "SPD +1"      },
+    { 22, "POWERSTONE",  "ATK +1"      },
+    { 23, "TOUGH SKIN",  "DEF +1"      },
+    { 24, "LUCKY COIN",  "LCK +2"      },
+    { 25, "MANA GEM",    "MP +2"       },
+    { 26, "WARD CHARM",  "DEF+1 LCK+1" },
+    { 27, "SWIFT FANG",  "SPD+1 ATK+1" },
+    { 28, "HUNTERS EYE", "LCK +3"      },
+    { 29, "VAMP SIGIL",  "ATK+1 LEECH" },
+    { 30, "RIFT FLAIL",  "A PIERCE 3"  },
+    { 31, "ASTRAL SPEAR","A DMG 4"     },
+    { 45, "BOOMERANG",   "B TOOL"      },
+    { 46, "HOOKSHOT",    "B TOOL"      },
+    { 47, "MORNINGSTAR", "B TOOL"      },
+    { 48, "BOMB BAG",    "B TOOL"      },
+};
+#define RUSH_CARD_COUNT ((u8)(sizeof(rush_cards) / sizeof(rush_cards[0])))
+#define RUSH_ID_FLAIL 30u
+#define RUSH_ID_SPEAR 31u
+#define RUSH_IDX_FLAIL 20u   // item table index of Rift Flail
+#define RUSH_IDX_SPEAR 21u
+
+static u8 rnext(void) {
+    R->rs ^= R->rs << 13;
+    R->rs ^= R->rs >> 17;
+    R->rs ^= R->rs << 5;
+    return (u8)(R->rs >> 8);
+}
+
+static u8 rmod(u8 n) {
+    u8 r = rnext();
+    while (r >= n) r = (u8)(r - n);
+    return r;
+}
+
+static const rush_card_t *card_for(u8 id) {
+    u8 i;
+    for (i = 0; i < RUSH_CARD_COUNT; ++i)
+        if (rush_cards[i].id == id) return &rush_cards[i];
+    return &rush_cards[0];
+}
+
+static u8 owns_id(u8 id) {
+    u8 k;
+    if (id >= KEY_ITEM_FIRST && id < KEY_ITEM_FIRST + KEY_ITEM_COUNT)
+        return PLAYER_HAS_KEY(id) ? 1 : 0;
+    if (id == RUSH_ID_FLAIL) return player.starter_weapon == RUSH_IDX_FLAIL;
+    if (id == RUSH_ID_SPEAR) return player.starter_weapon == RUSH_IDX_SPEAR;
+    for (k = 0; k < INVENTORY_SLOTS; ++k)
+        if (player.inventory[k] == id) return 1;
+    return 0;
+}
+
+static void grant(u8 id) {
+    if (id == RUSH_ID_FLAIL) { player.starter_weapon = RUSH_IDX_FLAIL; return; }
+    if (id == RUSH_ID_SPEAR) { player.starter_weapon = RUSH_IDX_SPEAR; return; }
+    pickup_regrant(id);
+}
+
+// Stat relic through the game's own build-aware weights (idx 10..19 = id+10).
+static u8 roll_relic(void) {
+    return (u8)(pickup_map_stat_relic(rnext()) + 10u);
+}
+
+// A "special" card: a weapon (stage 3+) or an unowned key B tool.
+static u8 roll_special(void) {
+    u8 tries;
+    for (tries = 0; tries < 8; ++tries) {
+        u8 r = rmod(6);
+        u8 id = (r < 2) ? (u8)(RUSH_ID_FLAIL + r) : (u8)(KEY_ITEM_FIRST + r - 2);
+        if (r < 2 && R->k < 3) continue;
+        if (!owns_id(id)) return id;
+    }
+    return roll_relic();
+}
+
+static void roll_offers(void) {
+    u8 tries = 0;
+    R->offer[0] = roll_relic();
+    do {
+        R->offer[1] = roll_relic();
+    } while (R->offer[1] == R->offer[0] && ++tries < 8);
+    R->offer[2] = roll_special();
+    if (R->offer[2] == R->offer[0] || R->offer[2] == R->offer[1])
+        R->offer[2] = (u8)(R->offer[2] == 22u ? 20u : 22u);
+    R->cursor = 0;
+}
+
+static void apply_kit(void) {
+    u8 r = rnext();
+    // A weapon: class starter 60% / Rift Flail 25% / Astral Spear 15%.
+    if (r >= 216u) player.starter_weapon = RUSH_IDX_SPEAR;
+    else if (r >= 152u) player.starter_weapon = RUSH_IDX_FLAIL;
+    // One key B tool.
+    grant((u8)(KEY_ITEM_FIRST + rmod(KEY_ITEM_COUNT)));
+    // Two build-aware stat relics.
+    grant(roll_relic());
+    grant(roll_relic());
+    player.hp = player.hp_max;
+    player.mp = player.mp_max;
+}
+
+static screen_id_t start_body(void) {
+    rush_active = 1;
+    R->rs = ((u32)loop_frame_counter << 8) ^ 0x5EED1A2BUL;
+    if (!R->rs) R->rs = 0x5EED1A2BUL;
+    class_select_easy_mode = 0;
+    title_stage_warp = 0xFF;
+    player_init_from_class(rmod(5));
+    return SCREEN_RUN_INIT;
+}
+
+static void run_init_body(void) {
+    R->k = 0;
+    rush_wait = 0;
+    R->failed = 0;
+    R->page = RUSH_PAGE_REVEAL;
+    R->base_atk = player.atk;
+    run_state.bosses_beaten = 0;
+    run_state.world_mode = 0;
+    run_state.room_counter = run_state_boss_room(0);
+    run_state.dungeon_law = 0;
+    run_state_ensure_dungeon_law();
+    apply_kit();
+}
+
+static void boss_down_body(void) {
+    run_state.victory = 0;
+    R->split[R->k] = (u16)(run_state.run_timer - R->fight_start);
+    R->k++;
+    R->page = (R->k >= RUSH_BOSSES) ? RUSH_PAGE_RESULTS
+        : RUSH_PAGE_INTERMISSION;
+    if (R->page == RUSH_PAGE_INTERMISSION) roll_offers();
+    rush_wait = RUSH_POST_KILL_FRAMES;
+}
+
+static screen_id_t death_body(void) {
+    R->failed = 1;
+    R->page = RUSH_PAGE_RESULTS;
+    return SCREEN_BOSS;
+}
+
+// Heal and set up the next arena, then hand back to ROOM.
+static screen_id_t next_fight(void) {
+    u8 floor = (u8)(R->base_atk + R->k);
+    u8 want;
+    if (floor > 15u) floor = 15u;
+    if (player.atk < floor) player.atk = floor;   // stage-warp curve floor
+    want = (u8)(((u16)player.hp_max * 3u + 4u) / 5u);   // 60%, rounded up
+    if (RUN_IS_EASY()) want = player.hp_max;
+    if (player.hp < want) player.hp = want;
+    player.mp = player.mp_max;
+    player.iframes = 0;
+    run_state.victory = 0;
+    run_state.pending_unseal = 0;
+    run_state.world_mode = 0;
+    room_stage_seen = 0xFF;
+    if (R->k >= BOSSES_TO_WIN) {
+        // Hexa Dragmar: the hidden-sanctum path, entered with bb == 9.
+        run_state.bosses_beaten = BOSSES_TO_WIN;
+        run_state.dungeon_puzzles |= RUN_HEXA_SANCTUM_BIT;
+    } else {
+        run_state.bosses_beaten = R->k;
+        run_state.dungeon_puzzles = 0;
+        run_state.room_counter = run_state_boss_room(R->k);
+        run_state.dungeon_law = 0;
+        run_state_ensure_dungeon_law();
+    }
+    return SCREEN_ROOM;
+}
+
+static void put_time(u16 t) {
+    text_u16((u16)(t / 60u));
+    text_write(":");
+    text_digit((u8)((t % 60u) / 10u));
+    text_digit((u8)(t % 10u));
+}
+
+static void put_stats(u8 row) {
+    gotoxy(1, row);
+    text_write("HP "); text_u16(player.hp); text_write("/"); text_u16(player.hp_max);
+    text_write(" ATK "); text_u16(player.atk);
+    text_write(" DEF "); text_u16(player.def);
+}
+
+static void render_reveal(void) {
+    u8 k, row = 7;
+    gotoxy(5, 1); text_write("BOSS  RUSH");
+    gotoxy(1, 3); text_write("YOUR VESSEL");
+    gotoxy(13, 3); text_write(rush_class_name[player.class_id < 5 ? player.class_id : 0]);
+    gotoxy(1, 5); text_write("A WEAPON ");
+    if (player.starter_weapon == RUSH_IDX_FLAIL) text_write("RIFT FLAIL");
+    else if (player.starter_weapon == RUSH_IDX_SPEAR) text_write("ASTRAL SPEAR");
+    else text_write("STARTER");
+    for (k = KEY_ITEM_FIRST; k < KEY_ITEM_FIRST + KEY_ITEM_COUNT; ++k)
+        if (PLAYER_HAS_KEY(k)) {
+            gotoxy(1, row++); text_write("+ "); text_write(card_for(k)->name);
+        }
+    for (k = 0; k < INVENTORY_SLOTS && row < 11; ++k)
+        if (player.inventory[k] != 0xFF) {
+            gotoxy(1, row++); text_write("+ ");
+            text_write(card_for(player.inventory[k])->name);
+        }
+    put_stats(12);
+    gotoxy(1, 14); text_write("FIRST  "); text_write(rush_boss_name[0]);
+    gotoxy(1, 16); text_write("A FIGHT  10 BOSSES");
+}
+
+static void render_cards(void) {
+    u8 i;
+    for (i = 0; i < 3; ++i) {
+        const rush_card_t *c = card_for(R->offer[i]);
+        gotoxy(1, (u8)(7 + i * 2));
+        text_write(i == R->cursor ? ">" : " ");
+        text_write(c->name);
+        gotoxy(3, (u8)(8 + i * 2));
+        text_write(c->what);
+        text_write("     ");
+    }
+}
+
+static void render_intermission(void) {
+    gotoxy(1, 1); text_u16(R->k); text_write(" OF 10 DOWN");
+    gotoxy(1, 2); text_write(rush_boss_name[R->k - 1]);
+    gotoxy(1, 3); text_write("TIME "); put_time(R->split[R->k - 1]);
+    gotoxy(1, 5); text_write("CHOOSE ONE");
+    render_cards();
+    put_stats(14);
+    gotoxy(1, 15); text_write("NEXT "); text_write(rush_boss_name[R->k]);
+    gotoxy(1, 17); text_write("UP DOWN  A TAKE");
+}
+
+static void render_results(void) {
+    u8 k;
+    u16 total = 0;
+    gotoxy(3, 0);
+    text_write(R->failed ? "RUSH  FALLEN" : "RUSH  CLEARED");
+    for (k = 0; k < RUSH_BOSSES; ++k) {
+        gotoxy(1, (u8)(2 + k));
+        text_write(rush_boss_name[k]);
+        gotoxy(14, (u8)(2 + k));
+        if (k < R->k) { put_time(R->split[k]); total = (u16)(total + R->split[k]); }
+        else if (k == R->k && R->failed) text_write("DIED");
+        else text_write("--");
+    }
+    gotoxy(1, 13); text_write("TIME  "); put_time(total);
+    gotoxy(1, 14); text_write("SCORE "); text_u16(run_state.score);
+    gotoxy(1, 15); text_write(rush_class_name[player.class_id < 5 ? player.class_id : 0]);
+    gotoxy(1, 17); text_write("START  TITLE");
+}
+
+static void enter_body(void) {
+    DISPLAY_OFF;
+    VBK_REG = 0;
+    HIDE_SPRITES;
+    HIDE_WIN;
+    palette_bg_load(0, rush_palette);
+    palette_bg_load(7, rush_palette);
+    font_init();
+    { font_t f = font_load(font_min); font_set(f); }
+    cls();
+    if (R->page == RUSH_PAGE_REVEAL) render_reveal();
+    else if (R->page == RUSH_PAGE_INTERMISSION) render_intermission();
+    else {
+        render_results();
+        music_play_gameover();
+    }
+    palette_bg_fill_attrs(0);
+    SHOW_BKG;
+    DISPLAY_ON;
+}
+
+void rush_exit(void) {}
+
+static screen_id_t tick_body(u8 pressed) {
+    if (R->page == RUSH_PAGE_REVEAL) {
+        if (pressed & (J_A | J_START)) {
+            sfx_play(SFX_COIN);
+            R->fight_start = run_state.run_timer;
+            room_stage_seen = 0xFF;
+            return SCREEN_ROOM;
+        }
+    } else if (R->page == RUSH_PAGE_INTERMISSION) {
+        if (pressed & J_UP) {
+            R->cursor = R->cursor ? (u8)(R->cursor - 1) : 2u;
+            render_cards(); sfx_play(SFX_DOOR);
+        } else if (pressed & J_DOWN) {
+            R->cursor = (R->cursor < 2u) ? (u8)(R->cursor + 1) : 0u;
+            render_cards(); sfx_play(SFX_DOOR);
+        } else if (pressed & J_A) {
+            grant(R->offer[R->cursor]);
+            sfx_play(SFX_HEART);
+            R->fight_start = run_state.run_timer;
+            return next_fight();
+        }
+    } else if (pressed & (J_START | J_A)) {
+        rush_active = 0;
+        rush_wait = 0;
+        return SCREEN_TITLE;
+    }
+    return SCREEN_SELF;
+}
+
+void rush_draw(void) {}
+
+screen_id_t rush_start_from_title(void) BANKED {
+    rush_sav_t s;
+    screen_id_t r;
+    R = &s;
+    r = start_body();
+    rush_store();
+    return r;
+}
+
+void rush_on_run_init(void) BANKED {
+    rush_sav_t s;
+    rush_load(&s);
+    run_init_body();
+    rush_store();
+}
+
+void rush_on_boss_down(void) BANKED {
+    rush_sav_t s;
+    rush_load(&s);
+    boss_down_body();
+    rush_store();
+}
+
+screen_id_t rush_on_death(void) BANKED {
+    rush_sav_t s;
+    screen_id_t r;
+    rush_load(&s);
+    r = death_body();
+    rush_store();
+    return r;
+}
+
+void rush_enter(void) {
+    rush_sav_t s;
+    rush_load(&s);
+    enter_body();
+    rush_store();
+}
+
+screen_id_t rush_tick(u8 keys, u8 pressed) {
+    rush_sav_t s;
+    screen_id_t r;
+    keys;
+    if (!pressed) return SCREEN_SELF;
+    rush_load(&s);
+    r = tick_body(pressed);
+    rush_store();
+    return r;
+}
