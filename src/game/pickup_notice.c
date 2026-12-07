@@ -108,6 +108,7 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_W,N_I,N_L,N_L,HUD_STATUS_PLUS,N_1 }, // NW_WILLUP one more Will tier can be stored
     { N_L,N_A,N_W,N__,N__,N__ },          // NW_LAW      closed Law gate
     { N_V,N_I,N_A,N_L,N__,N_3 },          // NW_POUCH    three Antidotes is the limit
+    { N_A,N__,N_M,N_A,N_X,N__ },          // NW_MAXA     A is now the Will MAX art
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -120,6 +121,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     1,
     6,
     7,
+    1,
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {

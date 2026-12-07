@@ -344,8 +344,17 @@ static u8 notice_pair_queued(u8 kind, u8 amount) {
     return 0;
 }
 
+// A hint (A MAX, #208) never makes a real message wait: whatever arrives
+// while it is up replaces it instead of queueing behind it.
+#define NOTICE_IS_HINT() (notice_kind == HUD_NOTICE_WORD \
+    && notice_amount == NW_MAXA)
+
 static void queue_notice(u8 kind, u8 amount) {
     u8 tail;
+    if (NOTICE_IS_HINT()) {
+        begin_notice(kind, amount);
+        return;
+    }
     if (queue_count >= HUD_NOTICE_QUEUE) return;
     tail = (u8)((queue_head + queue_count) % HUD_NOTICE_QUEUE);
     queued_kind[tail] = kind;
@@ -431,6 +440,12 @@ void hud_show_stat_max(u8 stat) BANKED {
 
 void hud_notice_pair(u8 kind, u8 amount) BANKED {
     show_pair(kind, amount);
+}
+
+void hud_show_hint(u8 word) BANKED {
+    // Only on an idle lane; a busy lane drops the hint rather than queue it.
+    if (!hud_notice_ticks && word < NW_COUNT)
+        begin_notice(HUD_NOTICE_WORD, word);
 }
 
 void hud_show_boomerang(void) BANKED {
