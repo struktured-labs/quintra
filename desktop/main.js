@@ -487,23 +487,31 @@ async function runSelftest(window) {
       window.__quintraVirtualPad = { use(k) { kind = k; }, hold(i) { held = i; } };
       window.dispatchEvent(Object.assign(new Event("gamepadconnected"), { gamepad: make() }));
     })()`);
-    const tap = async (button) => {
-      await js(`window.__quintraVirtualPad.hold(${button})`);
-      await wait(200);
-      await js("window.__quintraVirtualPad.hold(-1)");
-      await wait(1200);
+    // A starved host may not run an emulator frame inside a short hold, so
+    // the press never reaches the cartridge (#496). Retry with a longer hold
+    // until the screen changes; the attempt count is reported.
+    const tapUntilChanged = async (button, name, baseline) => {
+      let image = baseline;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await js(`window.__quintraVirtualPad.hold(${button})`);
+        await wait(200 * attempt * attempt);
+        await js("window.__quintraVirtualPad.hold(-1)");
+        await wait(1200);
+        image = await shot(name);
+        if (hash(image) !== hash(baseline)) return { image, attempts: attempt, changed: true };
+      }
+      return { image, attempts: 3, changed: false };
     };
     await wait(400);
     const beforePad = await shot("pad-before.png");
-    await tap(13);
-    const afterDown = await shot("pad-xbox-down.png");
+    const down = await tapUntilChanged(13, "pad-xbox-down.png", beforePad);
     await js("window.__quintraVirtualPad.use('pro')");
     await wait(300);
-    await tap(1);
+    const choose = await tapUntilChanged(1, "pad-pro-a.png", down.image);
     await wait(1200);
-    const afterA = await shot("pad-pro-a.png");
-    const padDown = hash(beforePad) !== hash(afterDown);
-    const padA = hash(afterDown) !== hash(afterA);
+    const padDown = down.changed;
+    const padA = choose.changed;
+    report.steps.push({ padAttempts: { down: down.attempts, a: choose.attempts } });
     report.steps.push({ virtualXboxDownMovedCursor: padDown, virtualProEastAChose: padA });
     if (!padDown || !padA) throw new Error("virtual gamepad input did not reach the game");
 
