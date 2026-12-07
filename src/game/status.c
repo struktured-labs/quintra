@@ -79,8 +79,8 @@ u8 status_hostile_damage_taken(u8 idx) BANKED {
 u8 status_clock;
 extern u8 hud_notice_ticks;
 static u8 player_status_aux;
-static u8 confusion_mode;
-static u8 confusion_streak;
+u8 confusion_mode;   // shared with the filter in status_kind.c
+u8 confusion_streak;
 u16 confusion_immune;
 u8 disarm_immune;
 static u8 inversion_tie;
@@ -415,61 +415,7 @@ void status_try_player_shot(u8 enemy_idx, u8 shot_idx) BANKED {
         status_enemy_apply(enemy_idx, kind, status_duration(kind));
 }
 
-static u8 remap_dirs(u8 value, u8 mode) {
-    u8 out = (u8)(value & (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN));
-    if (mode == 0) { // quarter-turn clockwise
-        if (value & J_UP) out |= J_RIGHT;
-        if (value & J_RIGHT) out |= J_DOWN;
-        if (value & J_DOWN) out |= J_LEFT;
-        if (value & J_LEFT) out |= J_UP;
-    } else if (mode == 1) { // horizontal mirror
-        if (value & J_UP) out |= J_UP;
-        if (value & J_DOWN) out |= J_DOWN;
-        if (value & J_LEFT) out |= J_RIGHT;
-        if (value & J_RIGHT) out |= J_LEFT;
-    } else if (mode == 2) { // half-turn
-        if (value & J_UP) out |= J_DOWN;
-        if (value & J_DOWN) out |= J_UP;
-        if (value & J_LEFT) out |= J_RIGHT;
-        if (value & J_RIGHT) out |= J_LEFT;
-    } else { // diagonal mirror: axes exchange
-        if (value & J_UP) out |= J_LEFT;
-        if (value & J_LEFT) out |= J_UP;
-        if (value & J_DOWN) out |= J_RIGHT;
-        if (value & J_RIGHT) out |= J_DOWN;
-    }
-    return out;
-}
-
-void status_player_filter_input(u8 *keys, u8 *pressed) BANKED {
-    u8 dirs = (u8)(*keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN));
-    if (player_status_kind == QSTATUS_STOP) {
-        *keys &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN | J_A | J_B);
-        *pressed &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN | J_A | J_B);
-        return;
-    }
-    if (player_status_kind == QSTATUS_DISARM) {
-        *keys &= (u8)~J_A;
-        *pressed &= (u8)~J_A;
-        return;
-    }
-    if (player_status_kind == QSTATUS_SLOW && (status_clock & 1)) {
-        *keys &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN);
-        *pressed &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN);
-        return;
-    }
-    if (player_status_kind != QSTATUS_CONFUSION) return;
-    // No reshuffle. Standing still for 1 s shortens the effect by 8 beats.
-    if (!dirs) {
-        if (++confusion_streak >= 60) {
-            confusion_streak = 0;
-            if (player_status_ticks > 8) player_status_ticks = (u8)(player_status_ticks - 8);
-            else player_status_ticks = 1;
-        }
-    } else confusion_streak = 0;
-    *keys = remap_dirs(*keys, confusion_mode);
-    *pressed = remap_dirs(*pressed, confusion_mode);
-}
+// remap_dirs and status_player_filter_input live in status_kind.c (bank 33).
 
 u8 status_player_effective_stat(u8 stat) BANKED {
     u8 values[4];

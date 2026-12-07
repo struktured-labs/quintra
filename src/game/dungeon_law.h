@@ -12,6 +12,7 @@ void dungeon_law_draw_pack(void) BANKED;
 // Contextual switch activation. The player path computes its feet tile;
 // elemental/Oath projectiles can target the explicit coordinates directly.
 u8 dungeon_law_try_player_toggle(void) BANKED;
+u8 dungeon_law_player_at_switch(void) BANKED;
 u8 dungeon_law_try_toggle_at(u8 tx, u8 ty) BANKED;
 
 #endif

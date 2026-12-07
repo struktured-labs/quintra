@@ -103,6 +103,7 @@ u8 status_hostile_proc_chance(u8 kind, u8 guaranteed) BANKED;
 void status_tick(void) BANKED;
 void status_tick_gate(void) BANKED;
 void status_player_filter_input(u8 *keys, u8 *pressed) BANKED;
+u8 status_disarm_keeps_a(void) BANKED;
 void status_enemy_moved(u8 idx) BANKED;
 // Cold-path hostile update used only while an enemy is conditioned. Ordinary
 // enemies remain on the home-bank direct path, preserving the crowded-room

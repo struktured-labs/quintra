@@ -249,6 +249,29 @@ def run_stage(stage, want_gates):
         pb.button_release("a")
         pb.tick(40)
         assert pb.memory[RS + RS_LAW] == before, "second flip did not return to WAX"
+        # #226: DISARM locks the weapon, not the hands -- the altar still
+        # answers a Disarmed hero's A.
+        pb.tick(30)
+        put16(pb, PL + 9, ax * 8 - 4)
+        put16(pb, PL + 11, ay * 8 - 8)
+        pb.memory[PL + PL_IFRAMES] = 120
+        pb.memory[sym("_player_status_kind")] = 14   # QSTATUS_DISARM
+        pb.memory[sym("_player_status_ticks")] = 30
+        pb.button_press("a")
+        pb.tick(24)
+        pb.button_release("a")
+        pb.tick(40)
+        assert pb.memory[RS + RS_LAW] == before ^ WANE, (
+            f"{tag}: a Disarmed hero could not flip the altar")
+        pb.tick(40)
+        put16(pb, PL + 9, ax * 8 - 4)
+        put16(pb, PL + 11, ay * 8 - 8)
+        pb.memory[sym("_player_status_kind")] = 0
+        pb.button_press("a")
+        pb.tick(24)
+        pb.button_release("a")
+        pb.tick(40)
+        assert pb.memory[RS + RS_LAW] == before, "flip back after DISARM failed"
         legend = open_compass(pb, OUT / f"law-lock-{tag}-compass-wax.png")
         assert legend == [BGPAL_DOOR] * 3, f"WAX LAW legend palette {legend}"
 
