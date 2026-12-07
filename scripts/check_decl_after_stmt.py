@@ -22,7 +22,8 @@ int and pointers, so the code's size static-asserts hold). Inline
 scripts/clang_shim/gb/gb.h replaces GBDK's asm-bodied BANKREF() and
 its link-time BANK() (a constant here, so static screen tables parse).
 
-A parse error also fails the gate: a file clang cannot read is a file this
+Findings in included headers count too. A parse error also fails the gate
+(except the host-ABI layout asserts, see HOST_ABI_ASSERT): a file clang cannot read is a file this
 lint cannot see, and it must not pass by going blind.
 
 Usage:
@@ -44,8 +45,14 @@ ROOT = Path(__file__).resolve().parent.parent
 SHIM = ROOT / "scripts" / "clang_shim"
 GBDK = Path(os.environ.get("GBDK") or os.environ.get("GBDK_HOME") or Path.home() / "gbdk")
 ASM = re.compile(r"__asm\b(?!__).*?__endasm\s*;", re.S)
-WARN = re.compile(r"<stdin>:(\d+):(\d+): warning: mixing declarations and code")
-ERR = re.compile(r"<stdin>:(\d+):(\d+): error: (.*)")
+# Findings can sit in an included header's inline code, not just the file.
+WARN = re.compile(r"^(\S+?):(\d+):(\d+): warning: mixing declarations and code", re.M)
+ERR = re.compile(r"^(\S+?):(\d+):(\d+): error: (.*)", re.M)
+# The code's `typedef char x[cond ? 1 : -1]` layout asserts check SM83 struct
+# sizes. A host target can lay a struct out differently (clang 18 and 20 do
+# not even agree for AVR), and SDCC already enforces them in the real build,
+# so that one error says nothing about whether this file was parsed.
+HOST_ABI_ASSERT = "declared as an array with a negative size"
 # SDCC keywords and storage classes that mean nothing to a syntax check.
 DEFINES = [
     "-D__PORT_sm83", "-D__TARGET_gb", "-D__SDCC", "-D__SDCC_VERSION_MAJOR=4",
@@ -72,14 +79,26 @@ def clang_cmd(src_root, file_dir):
     ]
 
 
-def check_text(text, src_root, file_dir):
+def check_text(text, src_root, file_dir, name="<stdin>"):
+    """Return ([(file, line, code)], [(file, line, msg)]) for one source."""
     proc = subprocess.run(
         clang_cmd(src_root, file_dir), input=blank_asm(text),
         capture_output=True, text=True)
-    lines = text.splitlines()
-    warns = [(int(m.group(1)), lines[int(m.group(1)) - 1].strip())
-             for m in WARN.finditer(proc.stderr)]
-    errs = [(int(m.group(1)), m.group(3)) for m in ERR.finditer(proc.stderr)]
+
+    def where(path, line):
+        if path == "<stdin>":
+            return name, text.splitlines()[line - 1].strip()
+        p = Path(path).resolve()
+        rel = p.relative_to(ROOT) if p.is_relative_to(ROOT) else p
+        return str(rel), p.read_text().splitlines()[line - 1].strip()
+
+    warns = []
+    for m in WARN.finditer(proc.stderr):
+        f, code = where(m.group(1), int(m.group(2)))
+        warns.append((f, int(m.group(2)), code))
+    errs = [(name if m.group(1) == "<stdin>" else m.group(1), int(m.group(2)),
+             m.group(4)) for m in ERR.finditer(proc.stderr)
+            if HOST_ABI_ASSERT not in m.group(4)]
     return warns, errs
 
 
@@ -104,11 +123,24 @@ def self_test():
            "    __asm\n        ld a, #1\n    __endasm;\n"
            "}\n")
     w, e = check_text(bad, src, src)
-    assert [n for n, _ in w] == [7] and not e, ("bad case missed", w, e)
+    assert [n for _, n, _ in w] == [7] and not e, ("bad case missed", w, e)
     w, e = check_text(good, src, src)
     assert not w and not e, ("good case flagged", w, e)
     w, e = check_text(asm, src, src)
     assert not w and not e, ("asm block not blanked", w, e)
+    # A finding inside an included header's inline code is reported there.
+    inc = ROOT / "tmp" / "decl_lint_selftest"
+    inc.mkdir(parents=True, exist_ok=True)
+    (inc / "inline_bad.h").write_text(
+        '#include "core/types.h"\n'
+        "static u8 h(u8 x) { x++; u8 y = x; return y; }\n")
+    w, e = check_text('#include "inline_bad.h"\n', src, inc)
+    assert [(Path(f).name, n) for f, n, _ in w] == [("inline_bad.h", 2)] and not e, \
+        ("header finding missed", w, e)
+    # A host-ABI layout assert is not a parse failure.
+    w, e = check_text("typedef char layout[(sizeof(long) == 3) ? 1 : -1];\n",
+                      src, src)
+    assert not w and not e, ("layout assert treated as unparsed", w, e)
     print("[decl-after-stmt] self-test OK")
 
 
@@ -126,18 +158,21 @@ def main(argv):
     files = sorted(src_root.rglob("*.c"))
 
     def run(path):
-        return path, check_text(path.read_text(), src_root, path.parent)
+        rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+        return check_text(path.read_text(), src_root, path.parent, str(rel))
 
-    findings = errors = 0
+    seen = set()
+    errors = 0
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-        for path, (warns, errs) in pool.map(run, files):
-            rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
-            for line, code in warns:
-                print(f"{rel}:{line}: declaration after a statement: {code}")
-                findings += 1
-            for line, msg in errs[:3]:
-                print(f"{rel}:{line}: clang could not parse: {msg}")
+        for warns, errs in pool.map(run, files):
+            for f, line, code in warns:
+                if (f, line) not in seen:   # a header is seen once per includer
+                    seen.add((f, line))
+                    print(f"{f}:{line}: declaration after a statement: {code}")
+            for f, line, msg in errs[:3]:
+                print(f"{f}:{line}: clang could not parse: {msg}")
             errors += bool(errs)
+    findings = len(seen)
     if findings or errors:
         print(f"[decl-after-stmt] FAIL: {findings} declaration(s) after "
               f"statements, {errors} file(s) unparsed, in {len(files)} files. "

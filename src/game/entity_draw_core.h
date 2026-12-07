@@ -25,6 +25,10 @@ if (boss_bar_on) oam = boss_bar_draw(oam);
 edr_rot = (u8)(entity_anim_counter >> 1);
 #endif
 for (i = 0; i < MAX_ENTITIES; ++i) {
+    // Locals first (#553): the run-scan prologue below is statements.
+    u8 slot;
+    entity_t *e;
+    u8 sx, sy, pal, flash;
 #ifdef ENTITY_DRAW_RUN
     // Plain sprites are placed by the register-only scan; it stops at the
     // next slot that needs this general body (game/entity_draw_run.c).
@@ -39,10 +43,9 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
     // later-spawned bullets/enemies becoming permanently invisible.
     // A pointer step here was measured slower than this multiply on the
     // inactive-slot scan, so the index stays.
-    u8 slot = (u8)((i + (entity_anim_counter >> 1))
+    slot = (u8)((i + (entity_anim_counter >> 1))
         & (MAX_ENTITIES - 1));
-    entity_t *e = &entities[slot];
-    u8 sx, sy, pal, flash;
+    e = &entities[slot];
     if (!(e->flags & EF_ACTIVE)) continue;
     // The route-following Serpent owns fixed OAM 4..31 through its dedicated
     // renderer. Leaving its head in this generic pass would recreate the old
@@ -79,10 +82,11 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
     if (e->type == ENT_ENEMY
         && ((e->ai_data[0] == ENEMY_STONE_SENTINEL && e->ai_data[3])
             || (room_return_echo_kind >= 4 && slot == room_encounter_target))) {
+        u8 side, tile;
         if (slot == large_boss_index) continue;
         if (hexa_boss_active && e->ai_data[2] == HEXA_STAGE) continue;
-        u8 side = e->ai_data[0] == ENEMY_STONE_SENTINEL ? 4 : 3;
-        u8 tile = side == 3 ? SPR_BOSS_BIG : e->sprite_tile;
+        side = e->ai_data[0] == ENEMY_STONE_SENTINEL ? 4 : 3;
+        tile = side == 3 ? SPR_BOSS_BIG : e->sprite_tile;
         if (side == 3) { sx -= 4; sy -= 8; }
         if (flash) e->ai_data[7]--;
         if (oam + (side == 3 ? 9 : 16) > entity_oam_cap) continue;
