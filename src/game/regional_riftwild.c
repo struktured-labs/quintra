@@ -167,11 +167,29 @@ void run_state_begin_dungeon(void) BANKED {
 
 void run_state_enter_from_world(void) BANKED {
     u8 next = (u8)(run_state.room_counter + 1);
-    run_state_begin_dungeon();
     if (run_state_room_is_town(next)) {
+        // The village before stages 4 and 7 is not the dungeon yet: a Chart
+        // queued in the Riftwild must stay queued until the village's north
+        // gate begins the dungeon, or that gate copies an empty queue over
+        // it (#333). The rest of the begin transaction still runs here.
+        u8 q0 = run_state.next_dungeon_reveal;
+        u8 q1 = run_state.next_dungeon_reveal_hi;
+        u8 q2 = run_state.next_dungeon_reveal_xhi;
+        u8 q3 = run_state.next_dungeon_reveal_xxhi;
+        run_state_begin_dungeon();
+        run_state.next_dungeon_reveal = q0;
+        run_state.next_dungeon_reveal_hi = q1;
+        run_state.next_dungeon_reveal_xhi = q2;
+        run_state.next_dungeon_reveal_xxhi = q3;
+        run_state.dungeon_seen = 0;
+        run_state.dungeon_seen_hi = 0;
+        run_state.dungeon_seen_xhi = 0;
+        run_state.dungeon_seen_xxhi = 0;
+        run_state.chart_flags = 0;
         run_state.room_counter = next;
         return;
     }
+    run_state_begin_dungeon();
     run_state.room_counter = (u8)(run_state_stage_start(run_state.bosses_beaten)
         + run_state_dungeon_entry_cell());
     run_state_reveal_dungeon_cell(run_state_dungeon_entry_cell());
