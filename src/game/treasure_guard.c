@@ -30,7 +30,11 @@ u8 pickup_farfold_relic_for_class(u8 roll) BANKED {
 u8 treasure_cache_guarded(void) BANKED {
     u8 i;
     for (i = 0; i < MAX_ENTITIES; ++i)
-        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY)
+        // An unkillable Bubble is an avoid-only hazard, like the room-clear
+        // sweep treats it (#226): it must not keep the relic refused forever.
+        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY
+            && !(entities[i].ai_data[0] == ENEMY_BUBBLE
+                 && ENEMY_IS_CLEAR_HAZARD(&entities[i])))
             return 1;
     return 0;
 }
