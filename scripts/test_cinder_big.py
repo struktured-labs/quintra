@@ -6,7 +6,8 @@ Covers the body hitboxes (armor and contact), the 16x16 and 24x24 pools
 (warning ring, lit flame, damage only inside the square, floor restored
 afterwards) and the scanline layout that keeps shots visible over the boss.
 """
-from test_boss_identity import EN, PL, addr, enter_boss, put16
+from loop_sync import LoopSync
+from test_boss_identity import EN, NOI, PL, addr, enter_boss, put16
 
 WARN_P1, WARN_P2, FLASH = 24, 28, 6   # cinder_big.h pool fairness floors
 from test_colossal_cinder import (CINDER_PHASE, CINDER_PATTERN, CINDER_TIMER,
@@ -35,15 +36,25 @@ def bg(pb, bank, x, y):
     return v
 
 
+SYNC = None   # LoopSync for the fight: pokes and reads at a fixed loop point
+
+
+def freeze(pb, boss, pattern, timer, hp=110, clear=True):
+    pb.memory[CINDER_PATTERN] = pattern
+    pb.memory[CINDER_TIMER] = timer
+    pb.memory[boss + 14] = hp
+    if clear:
+        clear_hostiles(pb)
+    pb.memory[PL + 15] = 255
+
+
 def hold(pb, boss, frames, pattern, timer, hp=110, clear=True):
-    """Advance gameplay with the boss frozen on one beat of one attack."""
-    for _ in range(frames):
-        pb.memory[CINDER_PATTERN] = pattern
-        pb.memory[CINDER_TIMER] = timer
-        pb.memory[boss + 14] = hp
-        if clear:
-            clear_hostiles(pb)
-        keep_alive(pb, 1)
+    """Advance gameplay with the boss frozen on one beat of one attack.
+
+    The beat is re-poked at the end of every game frame (#464), so a slow
+    frame cannot let one update run past it."""
+    freeze(pb, boss, pattern, timer, hp, clear)
+    SYNC.run(frames, lambda pb: freeze(pb, boss, pattern, timer, hp, clear))
 
 
 def place_player(pb, cx, cy):
@@ -53,22 +64,37 @@ def place_player(pb, cx, cy):
 
 
 def take_hit(pb, boss, cx, cy, pattern, timer, frames=4):
+    """Stand at (cx, cy) for `frames` whole game frames; True if any hurt.
+
+    Judged at the end of each game frame (#464): the frame's contact check
+    has run and the next one has not."""
     before = pb.memory[PL + HP]
-    for _ in range(frames):
-        pb.memory[PL + HP] = before
-        place_player(pb, cx, cy)
-        pb.memory[CINDER_PATTERN] = pattern
-        pb.memory[CINDER_TIMER] = timer
-        pb.memory[boss + 14] = 110
-        clear_hostiles(pb)
-        pb.memory[PL + IFRAMES] = 0
-        pb.tick()
-        if pb.memory[PL + HP] < before:
+    state = {"hit": False}
+
+    def stand(pb):
+        if state["hit"]:
             pb.memory[PL + HP] = before
             pb.memory[PL + IFRAMES] = 255
-            return True
+            return
+        if pb.memory[PL + HP] < before:
+            state["hit"] = True
+            pb.memory[PL + HP] = before
+            pb.memory[PL + IFRAMES] = 255
+            return
+        place_player(pb, cx, cy)
+        freeze(pb, boss, pattern, timer)
+        pb.memory[PL + IFRAMES] = 0
+
+    place_player(pb, cx, cy)
+    freeze(pb, boss, pattern, timer)
+    pb.memory[PL + IFRAMES] = 0
+    SYNC.run(frames, stand)
+    if not state["hit"]:
+        # The last poked frame's contact is judged one loop point later.
+        SYNC.run(1, lambda pb: state.update(hit=pb.memory[PL + HP] < before))
+    pb.memory[PL + HP] = before
     pb.memory[PL + IFRAMES] = 255
-    return False
+    return state["hit"]
 
 
 def run_past(pb, boss, timer, hp=110):
@@ -92,7 +118,9 @@ def rex_box(pb):
 
 
 def main():
+    global SYNC
     pb, boss = enter_boss(2, keep_open=True)
+    SYNC = LoopSync(pb, NOI)
 
     # ---- Act 1: five 16x16 Kilnbacks, four sprites each, OAM 4..23.
     keep_alive(pb, 4)
@@ -208,8 +236,12 @@ def main():
         pb.memory[F_TTL + i] = 0
     hold(pb, boss, 4, 1, 100)
     place_player(pb, 120, 96)
-    snapshot = {(x, y): (bg(pb, 0, x, y), bg(pb, 1, x, y))
+
+    def floor(pb):
+        return {(x, y): (bg(pb, 0, x, y), bg(pb, 1, x, y))
                 for y in range(1, 16) for x in range(1, 28)}
+
+    snapshot = SYNC.read(floor)
     pb.memory[CINDER_PATTERN] = 2
     pb.memory[CINDER_TIMER] = 19
     run_past(pb, boss, 20)
@@ -230,14 +262,17 @@ def main():
         pb.memory[F_TTL + j] = 1
     pb.memory[F_DL + i] = FLASH + 2
     states = []
-    # The pool clock can hold one value for a tick (room-loop phase), so run
-    # until it ignites rather than a fixed FLASH + 2 holds.
-    for _ in range(FLASH + 6):
-        hold(pb, boss, 1, 1, 100)
+
+    # One sample per game frame at the loop point (#464), until it ignites.
+    def watch(pb):
+        if states and states[-1][0] == 0:
+            return
         t0 = bg(pb, 0, tx + 1, ty + 1)
         states.append((pb.memory[F_DL + i], "lit" if t0 >= 68 else "ring"))
-        if states[-1][0] == 0:
-            break
+        freeze(pb, boss, 1, 100)
+
+    freeze(pb, boss, 1, 100)
+    SYNC.run(FLASH + 6, watch)
     runs = [st for k, (_, st) in enumerate(states) if k == 0 or st != states[k - 1][1]]
     assert runs == ["ring", "lit", "ring", "lit"], (
         f"warning ring did not flash (flame, ring) before ignition: {states}")
@@ -256,8 +291,8 @@ def main():
     pb.memory[F_TTL + i] = 2
     hold(pb, boss, 4, 1, 100)
     assert not any(pb.memory[F_TTL + k] for k in range(8))
-    changed = [c for c, v in snapshot.items()
-               if (bg(pb, 0, *c), bg(pb, 1, *c)) != v]
+    after = SYNC.read(floor)
+    changed = [c for c, v in snapshot.items() if after[c] != v]
     assert not changed, f"floor not restored under pools: {changed[:6]}"
 
     # ---- Corner seal: with Rex against a wall, Stomp and the slab-tail slam
