@@ -79,9 +79,12 @@ Names are the ones in the content tables, abbreviations included. Health is the 
 
 Full-size bodies with strange movement and big 16-pixel shots. Each flashes before it attacks. At most two of a kind in a room.
 
-- **Cinder Hopper.** Health 18. Crouches while a shadow marks where it will land, then leaps onto that spot and throws a ring of embers. Get off the shadow. Ember, Bloodmoon.
+- **Cinder Hopper.** Health 18. Crouches while a shadow marks where it will land, then leaps onto that spot and throws a ring of embers. Get off the shadow. Ember.
 - **Rim Glaive.** Health 16. Crawls along the walls. When you line up with it across the room it rears up and throws a big spinning blade down the lane. The blade flies back to the thrower, so don't step into its return path. Frost.
-- **Hollow Censer.** Health 20. Drifts in a figure-eight. It stops and rings, then releases a slow orb that follows you. Three shots pop the orb. Shadow, Sanctum.
+- **Hollow Censer.** Health 20. Drifts in a figure-eight. It stops and rings, then releases a slow orb that follows you. Three shots pop the orb. Shadow.
+- **Grave Mole.** Health 22. Lobs a big boulder at where you stand; it bursts into four diagonal shards at a wall or after about a second. Then it digs in. Underground only a dirt mound shows and nothing can hit it. The mound creeps toward you, shakes, and the mole breaks out nearby. Bloodmoon.
+- **Glass Knight.** Health 22. Mirrors you across the middle of the room: step left and it steps right. When you share its row or column it stops while a dotted line marks the lane, then fires a fast lance down it. Temple.
+- **Rune Weaver.** Health 24. Drifts across the room in a slow wave. It hovers, then drops a rune mine that blinks as it arms and bursts in a four-way cross. Up to three mines at once. Sanctum.
 
 ## On the roster, off the ordinary mix
 

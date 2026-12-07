@@ -12,11 +12,14 @@ renders stay out of the repo.
   python3 scripts/gen_odd_art.py --from-gpt RAW   # re-quantize RAW/*.png -> JSON
 
 Bank-1 OBJ layout (docs/superpowers/specs/2026-12-07-odd-monsters.md):
-  slot A 112..119, slot B 120..127, slot C 245..252: two 16x16 frames each
-  (TL,TR,BL,BR of frame A, then frame B). Each stage loads only its bodies.
+  slot A 112..119 (and slot B 120..127, unused so far): two 16x16 frames
+  each (TL,TR,BL,BR of frame A, then frame B). Each stage loads one body.
   217..220 homing orb (2x2), 221/222 glaive quadrant (two spin frames),
-  223 boulder quadrant, 253 lance quadrant, 254 mine. Quadrant shots draw
-  as four flipped copies of one tile.
+  223 landing shadow / dirt mound half, 245 boulder quadrant, 246 mine
+  quadrant, 247/248 lance pointing right (top-left, top-right; the bottom
+  half is the top flipped), 249/250 lance pointing down (top-left,
+  bottom-left; the right half is flipped), 251 aim-line dot. Quadrant
+  shots draw as four flipped copies of one tile.
 """
 import json
 import sys
@@ -30,9 +33,14 @@ BODIES = {
     "cinder_hopper": (45, 112),
     "rim_glaive": (46, 112),
     "hollow_censer": (47, 112),
+    "grave_mole": (48, 112),
+    "glass_knight": (49, 112),
+    "rune_weaver": (50, 112),
 }
 # Body -> raw render basename (v2 compact-silhouette prompts where better).
-SOURCES = {"rim_glaive": "rim_glaive2", "hollow_censer": "hollow_censer2"}
+SOURCES = {"rim_glaive": "rim_glaive2", "hollow_censer": "hollow_censer2",
+           "grave_mole": "grave_mole2", "glass_knight": "glass_knight2",
+           "rune_weaver": "rune_weaver2"}
 # Bodies whose busy texture reads better with the per-cell class vote.
 VOTE = {"cinder_hopper"}
 # Stage -> bodies loaded there (at most one per slot).
@@ -40,8 +48,9 @@ STAGE_BODIES = {
     2: ["cinder_hopper"],
     3: ["rim_glaive"],
     5: ["hollow_censer"],
-    7: ["cinder_hopper"],
-    8: ["hollow_censer"],
+    6: ["glass_knight"],
+    7: ["grave_mole"],
+    8: ["rune_weaver"],
 }
 PREVIEW_PALS = {
     "cinder_hopper": [(0, 0, 0), (248, 96, 96), (128, 32, 32), (248, 208, 48)],
@@ -49,6 +58,12 @@ PREVIEW_PALS = {
     "hollow_censer": [(0, 0, 0), (104, 88, 160), (24, 24, 48), (224, 176, 248)],
     "orb": [(0, 0, 0), (104, 88, 160), (24, 24, 48), (224, 176, 248)],
     "glaive": [(0, 0, 0), (64, 96, 224), (32, 48, 160), (160, 192, 248)],
+    "grave_mole": [(0, 0, 0), (112, 168, 72), (32, 40, 32), (216, 224, 200)],
+    "glass_knight": [(0, 0, 0), (64, 96, 224), (32, 48, 160), (160, 192, 248)],
+    "rune_weaver": [(0, 0, 0), (232, 64, 88), (88, 16, 32), (255, 200, 200)],
+    "boulder": [(0, 0, 0), (200, 104, 40), (88, 32, 16), (248, 208, 64)],
+    "lance": [(0, 0, 0), (64, 96, 224), (32, 48, 160), (160, 192, 248)],
+    "mine": [(0, 0, 0), (232, 64, 88), (88, 16, 32), (255, 200, 200)],
 }
 
 
@@ -64,6 +79,22 @@ SHADOW = [
     "00022222",
     "00000000",
 ]
+
+
+# Aim-line dot for the Lance telegraph: a small diamond (UI marker).
+BEAM_DOT = [
+    "00000000",
+    "00000000",
+    "00022000",
+    "00233200",
+    "00233200",
+    "00022000",
+    "00000000",
+    "00000000",
+]
+
+# Second shot block, loaded at ODD_TILE_BOULDER.
+SHOTS2_BASE = 245
 
 
 def tile_bytes(rows):
@@ -100,6 +131,14 @@ def quadrant(grid16):
     return [row[:8] for row in grid16[:8]]
 
 
+def lance_tiles(right):
+    """`right` is the 16x16 lance pointing right, symmetric about row 8.
+    Returns (H top-left, H top-right, V top-left, V bottom-left)."""
+    down = ["".join(right[x][y] for x in range(16)) for y in range(16)]
+    return ([r[:8] for r in right[:8]], [r[8:] for r in right[:8]],
+            [r[:8] for r in down[:8]], [r[:8] for r in down[8:]])
+
+
 def emit(g):
     parts = []
     for name in BODIES:
@@ -115,6 +154,11 @@ def emit(g):
         shots += tile_bytes(quadrant(f))
     shots += tile_bytes(SHADOW)
     parts.append(c_array("odd_shots", shots))
+    shots2 = tile_bytes(g["shots"]["boulder"]) + tile_bytes(g["shots"]["mine"])
+    for t in lance_tiles(g["shots"]["lance"]):
+        shots2 += tile_bytes(t)
+    shots2 += tile_bytes(BEAM_DOT)
+    parts.append(c_array("odd_shots2", shots2))
 
     loads = []
     for stage, names in sorted(STAGE_BODIES.items()):
@@ -139,6 +183,7 @@ void odd_art_load(u8 stage) BANKED {{
         default: break;
     }}
     set_sprite_data(ODD_TILE_ORB, {len(shots) // 16}, odd_shots);
+    set_sprite_data(ODD_TILE_BOULDER, {len(shots2) // 16}, odd_shots2);
     VBK_REG = 0;
 }}
 """
@@ -151,10 +196,14 @@ void odd_art_load(u8 stage) BANKED {{
 /* VRAM bank-1 OBJ tiles (draw with prop | 0x08). */
 #define ODD_SLOT_A      112
 #define ODD_SLOT_B      120
-#define ODD_SLOT_C      245
 #define ODD_TILE_ORB    217   /* 2x2: 217..220 */
 #define ODD_TILE_GLAIVE 221   /* quadrant, spin frames 221, 222 */
 #define ODD_TILE_SHADOW 223   /* left half of a landing shadow (flip X) */
+#define ODD_TILE_BOULDER 245  /* quadrant */
+#define ODD_TILE_MINE   246   /* quadrant */
+#define ODD_TILE_LANCE_H 247  /* 247 top-left, 248 top-right (flip Y below) */
+#define ODD_TILE_LANCE_V 249  /* 249 top-left, 250 bottom-left (flip X right) */
+#define ODD_TILE_DOT    251   /* aim-line dot */
 
 BANKREF_EXTERN(odd_art_load)
 void odd_art_load(u8 stage) BANKED;
@@ -177,7 +226,12 @@ def preview(g, out):
         rows.append([(f, PREVIEW_PALS[name]) for f in g["bodies"][name]])
     rows.append([(g["shots"]["orb"], PREVIEW_PALS["orb"])]
                 + [(quad_full(quadrant(f)), PREVIEW_PALS["glaive"])
-                   for f in g["shots"]["glaive"]])
+                   for f in g["shots"]["glaive"]]
+                + [(quad_full(g["shots"]["boulder"]), PREVIEW_PALS["boulder"]),
+                   (quad_full(g["shots"]["mine"]), PREVIEW_PALS["mine"]),
+                   (g["shots"]["lance"], PREVIEW_PALS["lance"]),
+                   (["".join(g["shots"]["lance"][x][y] for x in range(16))
+                     for y in range(16)], PREVIEW_PALS["lance"])])
     cols = max(len(r) for r in rows)
     im = Image.new("RGB", (cols * 20 + 4, len(rows) * 20 + 4), (140, 150, 140))
     for r, row in enumerate(rows):
@@ -338,6 +392,35 @@ def _frames(path, k, vote=False):
     return grids
 
 
+def _bbox(grid):
+    ys = [y for y, r in enumerate(grid) if r.strip("0")]
+    xs = [x for x in range(len(grid[0])) if any(r[x] != "0" for r in grid)]
+    return ys[0], ys[-1], xs[0], xs[-1]
+
+
+def _window(grid, top, left, h, w):
+    n = len(grid)
+    return ["".join(grid[y][x] if 0 <= y < n and 0 <= x < n else "0"
+                    for x in range(left, left + w))
+            for y in range(top, top + h)]
+
+
+def centred_quadrant(grid):
+    """Top-left 8x8 quadrant about the art's own centre (drawn 4x mirrored)."""
+    y0, y1, x0, x1 = _bbox(grid)
+    cy, cx = (y0 + y1 + 1) // 2, (x0 + x1 + 1) // 2
+    return _window(grid, cy - 8, cx - 8, 8, 8)
+
+
+def symmetric_lance(grid):
+    """16x16 lance pointing right, top half mirrored into the bottom."""
+    y0, y1, x0, x1 = _bbox(grid)
+    cy = (y0 + y1 + 1) // 2
+    cx = (x0 + x1 + 1) // 2
+    top = _window(grid, cy - 8, cx - 8, 8, 16)
+    return top + top[::-1]
+
+
 def from_gpt(raw):
     raw = Path(raw)
     g = {"note": "Colour indices (0 transparent, 1 body, 2 outline/dark, "
@@ -355,6 +438,9 @@ def from_gpt(raw):
         icons = _frames(proj, 6)
         g["shots"]["orb"] = icons[0]
         g["shots"]["glaive"] = [icons[1], [r[::-1] for r in icons[1]]]
+        g["shots"]["boulder"] = centred_quadrant(icons[2])
+        g["shots"]["mine"] = centred_quadrant(icons[4])
+        g["shots"]["lance"] = symmetric_lance(icons[3])
     GRIDS.write_text(json.dumps(g, indent=1) + "\n")
 
 

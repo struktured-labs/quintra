@@ -112,9 +112,15 @@ fn write_enums(out: &Path) -> Result<()> {
          #define ODD_MOVE_LEAP 0\n\
          #define ODD_MOVE_WALL_HUG 1\n\
          #define ODD_MOVE_FIGURE8 2\n\
+         #define ODD_MOVE_BURROW 3\n\
+         #define ODD_MOVE_MIRROR_HERO 4\n\
+         #define ODD_MOVE_SINE_DRIFT 5\n\
          #define ODD_ATK_SHOCKWAVE 0\n\
          #define ODD_ATK_GLAIVE 1\n\
          #define ODD_ATK_HOMING_ORB 2\n\
+         #define ODD_ATK_SPLIT_BOULDER 3\n\
+         #define ODD_ATK_LANCE 4\n\
+         #define ODD_ATK_MINES 5\n\
          #define AI_SPRAY      6\n\
          #define AI_AIMEDBURST 7\n\
          #define AI_TELEPORT   8\n\

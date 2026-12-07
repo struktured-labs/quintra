@@ -80,11 +80,20 @@ pub enum OddMove {
     WallHug,
     /// Lissajous figure-8 float around a drifting anchor.
     Figure8,
+    /// Dig in, travel hidden (only a dirt mound shows), surface near the hero.
+    Burrow,
+    /// Mirror the hero across the room's vertical centre line.
+    MirrorHero,
+    /// Cross the room along a lane, bobbing on a sine wave.
+    SineDrift,
 }
 
 impl OddMove {
     pub const fn code(self) -> u8 {
-        match self { OddMove::Leap => 0, OddMove::WallHug => 1, OddMove::Figure8 => 2 }
+        match self {
+            OddMove::Leap => 0, OddMove::WallHug => 1, OddMove::Figure8 => 2,
+            OddMove::Burrow => 3, OddMove::MirrorHero => 4, OddMove::SineDrift => 5,
+        }
     }
 }
 
@@ -97,11 +106,21 @@ pub enum OddAttack {
     Glaive,
     /// Slow 16x16 homing orb with 3 HP; can be shot down.
     HomingOrb,
+    /// 16x16 rock lobbed at the hero; bursts into four diagonal shards at a
+    /// wall or after ~1 s.
+    SplitBoulder,
+    /// Dotted aim line, then a fast 16x16 bolt down that exact line.
+    Lance,
+    /// Drops a rune mine that blinks while arming, then bursts four ways.
+    Mines,
 }
 
 impl OddAttack {
     pub const fn code(self) -> u8 {
-        match self { OddAttack::Shockwave => 0, OddAttack::Glaive => 1, OddAttack::HomingOrb => 2 }
+        match self {
+            OddAttack::Shockwave => 0, OddAttack::Glaive => 1, OddAttack::HomingOrb => 2,
+            OddAttack::SplitBoulder => 3, OddAttack::Lance => 4, OddAttack::Mines => 5,
+        }
     }
 }
 

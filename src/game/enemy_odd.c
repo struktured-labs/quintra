@@ -3,14 +3,22 @@
    the 16x16 hostile shots those attacks throw. Spec:
    docs/superpowers/specs/2026-12-07-odd-monsters.md
 
+   Movements decide where the body goes and when an attack starts; the
+   attack layer (atk_*) owns the aim, the telegraph and the shot, keyed on
+   def->ai_p1 alone. Any movement therefore pairs with any attack.
+
    Enemy scratch (ai_data):
      [0] enemy id  [1] TIMER  [2] PHASE  [3] FLAGS (bit 7 initialised,
-     bit 1 direction; bit 0 stays clear because status.c reads
-     ai_data[3] & 1 as the Colossus flag on any enemy)  [4] MB  [5] CD
-     (attack clock)  [6] MA  [7] hit flash
+     bit 6 buried, bit 5 sidestep axis, bits 2-4 aim, bit 1 direction;
+     bit 0 stays clear because status.c reads ai_data[3] & 1 as the
+     Colossus flag on any enemy)
+     [4] MB  [5] CD (attack clock)  [6] MA  [7] hit flash
+   Aim: 1 down, 2 up, 3 right, 4 left.
    Big shot scratch (hostile ENT_PROJECTILE, ai_data[6] = PROJ_AUX_ODD_SHOT):
      [0] kind  [1] age  [2] owner slot  [3]/[4] sub-pixel accumulators
-     state 0 outbound, 1 returning (glaive); hp = orb hit points */
+     [5] stays 0 (status.c reads it as a hostile shot's source id)
+     [7] orb hit flash; state 0 outbound, 1 returning (glaive);
+     hp = orb hit points */
 
 #include <gb/gb.h>
 #include <string.h>
@@ -45,6 +53,13 @@ extern u8 entity_oam_cap;
 #define FLASH e->ai_data[7]
 #define F_INIT 0x80
 #define F_DIR  0x02
+#define F_AIM  0x1C
+#define F_SIDE_Y 0x20   /* MirrorHero sidestep axis */
+
+#define AIM_DOWN  1
+#define AIM_UP    2
+#define AIM_RIGHT 3
+#define AIM_LEFT  4
 
 /* 32-step sine, amplitude 127. */
 static const i8 sin32[32] = {
@@ -52,12 +67,16 @@ static const i8 sin32[32] = {
     0, -25, -49, -71, -90, -106, -117, -125, -127, -125, -117, -106, -90,
     -71, -49, -25,
 };
+/* Aim 1..4 -> unit step. */
+static const i8 aim_dx[5] = { 0, 0, 0, 1, -1 };
+static const i8 aim_dy[5] = { 0, 1, -1, 0, 0 };
 
 static u8 slot_of(const entity_t *e) {
     return (u8)(e - entities);
 }
 
 static i8 sgn(i16 v) { return v > 0 ? 1 : v < 0 ? (i8)-1 : 0; }
+static i16 iabs(i16 v) { return v < 0 ? -v : v; }
 
 static u8 tell_ticks(u8 t) {
     return RUN_IS_EASY() ? (u8)(t + (t >> 2)) : t;
@@ -79,11 +98,15 @@ static u8 body_clear(i16 x, i16 y) {
         && room_tile_walkable(room_tile_at_px(x + 14, y + 14));
 }
 
-static u8 big_shots_live(void) {
+/* Live odd shots of one class: mines, or every other (big) kind. */
+static u8 odd_shots_live(u8 mines) {
     u8 i, n = 0;
-    for (i = 0; i < MAX_ENTITIES; ++i)
-        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_PROJECTILE
-            && entities[i].ai_data[6] == PROJ_AUX_ODD_SHOT) n++;
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        entity_t *s = &entities[i];
+        if ((s->flags & EF_ACTIVE) && s->type == ENT_PROJECTILE
+            && s->ai_data[6] == PROJ_AUX_ODD_SHOT
+            && ((s->ai_data[0] == ODD_SHOT_MINE) == mines)) n++;
+    }
     return n;
 }
 
@@ -95,11 +118,20 @@ static u8 hostile_shots_live(void) {
     return n;
 }
 
+/* Per kind: first tile, frames of life. */
+static const u8 shot_tile[5] = {
+    ODD_TILE_ORB, ODD_TILE_GLAIVE, ODD_TILE_BOULDER, ODD_TILE_LANCE_H,
+    ODD_TILE_MINE,
+};
+static const u8 shot_life[5] = { 180, 150, 90, 90, 150 };
+
 /* 12x12 collision box drawn as a 16x16 picture two pixels outside it. */
-static u8 big_shot_spawn(i16 cx, i16 cy, u8 kind, u8 owner, u8 dmg) {
+static u8 big_shot_spawn(i16 cx, i16 cy, u8 kind, u8 owner, u8 dmg, u8 pal) {
     u8 idx;
     entity_t *s;
-    if (big_shots_live() >= ODD_BIG_SHOT_MAX) return 0xFF;
+    if (kind == ODD_SHOT_MINE) {
+        if (odd_shots_live(1) >= ODD_MINE_MAX) return 0xFF;
+    } else if (odd_shots_live(0) >= ODD_BIG_SHOT_MAX) return 0xFF;
     idx = entity_spawn(ENT_PROJECTILE);
     if (idx == 0xFF) return 0xFF;
     s = &entities[idx];
@@ -108,13 +140,49 @@ static u8 big_shot_spawn(i16 cx, i16 cy, u8 kind, u8 owner, u8 dmg) {
     s->hitbox = 0xCC;
     s->damage = dmg;
     s->hp = kind == ODD_SHOT_ORB ? 3 : 1;
-    s->state_timer = kind == ODD_SHOT_ORB ? 180 : 150;
-    s->palette = (u8)((kind == ODD_SHOT_ORB ? 6 : 3) | ODD_BODY_BANK);
-    s->sprite_tile = kind == ODD_SHOT_ORB ? ODD_TILE_ORB : ODD_TILE_GLAIVE;
+    s->state_timer = shot_life[kind];
+    s->palette = (u8)((pal & 7) | ODD_BODY_BANK);
+    s->sprite_tile = shot_tile[kind];
     s->ai_data[0] = kind;
     s->ai_data[2] = owner;
     s->ai_data[6] = PROJ_AUX_ODD_SHOT;
     return idx;
+}
+
+/* FX markers (landing shadow, dirt mound, aim dots): n pieces at
+   (x + i*sx, y + i*sy), tagged (tag, owner, i) and refreshed every frame
+   so they vanish three frames after the caller stops. flip_odd mirrors
+   every odd piece (the two halves of a shadow). */
+static void markers(u8 owner, u8 tag, u8 n, i16 x, i16 y, i8 sx, i8 sy,
+                    u8 tile, u8 pal, u8 flip_odd) {
+    u8 i, have = 0;
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        entity_t *f = &entities[i];
+        u8 k = f->ai_data[2];
+        if (!(f->flags & EF_ACTIVE) || f->type != ENT_FX
+            || f->ai_data[0] != tag || f->ai_data[1] != owner) continue;
+        if (k >= n) { f->state_timer = 1; continue; }
+        f->state_timer = 3;
+        f->x = FIX8(x + (i16)sx * k);
+        f->y = FIX8(y + (i16)sy * k);
+        have |= (u8)(1 << k);
+    }
+    for (i = 0; i < n; ++i) {
+        u8 k;
+        if (have & (1 << i)) continue;
+        k = fx_spawn(tile,
+            (u8)(pal | ODD_BODY_BANK | ((flip_odd && (i & 1)) ? S_FLIPX : 0)),
+            x + (i16)sx * i, y + (i16)sy * i, 3);
+        if (k == 0xFF) continue;
+        entities[k].ai_data[0] = tag;
+        entities[k].ai_data[1] = owner;
+        entities[k].ai_data[2] = i;
+    }
+}
+
+/* Two-piece dark oval under (x, y): landing shadow or dirt mound. */
+static void shadow_at(u8 owner, i16 x, i16 y) {
+    markers(owner, ODD_FX_SHADOW, 2, x, y, 8, 0, ODD_TILE_SHADOW, 0, 1);
 }
 
 /* ------------------------------------------------------------ attacks */
@@ -133,35 +201,116 @@ static void shockwave(entity_t *e, u8 dmg) {
     }
 }
 
+static u8 aim_get(entity_t *e) { return (u8)((FLAGS & F_AIM) >> 2); }
+
+static void aim_set(entity_t *e, u8 a) {
+    FLAGS = (u8)((FLAGS & (u8)~F_AIM) | (u8)(a << 2));
+}
+
+/* Dominant axis from the body's centre toward the hero's. */
+static u8 aim_at_hero(entity_t *e) {
+    i16 dx = (i16)player.x + 4 - (FIX8_TO_INT(e->x) + 8);
+    i16 dy = (i16)player.y + 4 - (FIX8_TO_INT(e->y) + 8);
+    if (iabs(dx) >= iabs(dy)) return dx >= 0 ? AIM_RIGHT : AIM_LEFT;
+    return dy >= 0 ? AIM_DOWN : AIM_UP;
+}
+
+/* Room for this attack's shot right now (the caps are per room). */
+static u8 atk_can_fire(const enemy_def_t *def) {
+    if (def->ai_p1 == ODD_ATK_SHOCKWAVE) return 1;
+    if (def->ai_p1 == ODD_ATK_MINES) return odd_shots_live(1) < ODD_MINE_MAX;
+    return odd_shots_live(0) < ODD_BIG_SHOT_MAX;
+}
+
+static u8 atk_tell_len(const enemy_def_t *def) {
+    return tell_ticks(def->ai_p1 == ODD_ATK_LANCE ? 36
+        : def->ai_p1 == ODD_ATK_HOMING_ORB ? 30 : 24);
+}
+
+/* Start a telegraph: lock the aim (0 = toward the hero). */
+static void atk_begin(entity_t *e, u8 aim) {
+    aim_set(e, aim ? aim : aim_at_hero(e));
+    sfx_play(SFX_TICK);
+}
+
+/* One telegraph frame: the body flashes; a Lance also draws its line. */
+static void atk_tell(entity_t *e, const enemy_def_t *def, u8 owner, u8 clock) {
+    tell_flash(e, clock);
+    if (def->ai_p1 == ODD_ATK_LANCE) {
+        u8 a = aim_get(e), n = 0;
+        i16 x = FIX8_TO_INT(e->x) + 4, y = FIX8_TO_INT(e->y) + 4;
+        i8 sx = (i8)(aim_dx[a] * 20), sy = (i8)(aim_dy[a] * 20);
+        i16 px = x + sx, py = y + sy;
+        /* Dots every 20 px to the room edge (at most six). */
+        while (n < 6 && px >= 4 && py >= 4
+               && px < (i16)room_world_width - 8
+               && py < (i16)room_world_height - 8) {
+            ++n;
+            px += sx;
+            py += sy;
+        }
+        markers(owner, ODD_FX_DOT, n, x + sx, y + sy, sx, sy, ODD_TILE_DOT,
+            (u8)(def->palette & 7), 0);
+    }
+}
+
+static void odd_attack_fire(entity_t *e, const enemy_def_t *def, u8 owner) {
+    i16 cx = FIX8_TO_INT(e->x) + 8, cy = FIX8_TO_INT(e->y) + 8;
+    u8 a = aim_get(e), dmg = e->damage, pal = def->palette, k;
+    entity_t *s;
+    switch (def->ai_p1) {
+    case ODD_ATK_SHOCKWAVE:
+        shockwave(e, dmg);
+        return;
+    case ODD_ATK_GLAIVE:
+        k = big_shot_spawn(cx, cy, ODD_SHOT_GLAIVE, owner, dmg, pal);
+        if (k == 0xFF) return;
+        s = &entities[k];
+        s->vx = (i8)(aim_dx[a] * 2);
+        s->vy = (i8)(aim_dy[a] * 2);
+        sfx_play(SFX_FIRE);
+        return;
+    case ODD_ATK_HOMING_ORB:
+        if (big_shot_spawn(cx, cy, ODD_SHOT_ORB, owner, dmg, pal) != 0xFF)
+            sfx_play(SFX_PORTAL);
+        return;
+    case ODD_ATK_SPLIT_BOULDER: {
+        /* Lobbed at where the hero stands, 1.5 px/frame (1/32 px units). */
+        i16 dx = (i16)player.x + 4 - cx, dy = (i16)player.y + 4 - cy;
+        i16 d = iabs(dx) + iabs(dy);
+        k = big_shot_spawn(cx, cy, ODD_SHOT_BOULDER, owner, dmg, pal);
+        if (k == 0xFF) return;
+        s = &entities[k];
+        if (d < 1) d = 1;
+        s->vx = (i8)(dx * 48 / d);
+        s->vy = (i8)(dy * 48 / d);
+        sfx_play(SFX_FIRE);
+        return;
+    }
+    case ODD_ATK_LANCE:
+        k = big_shot_spawn(cx, cy, ODD_SHOT_LANCE, owner, dmg, pal);
+        if (k == 0xFF) return;
+        s = &entities[k];
+        s->vx = (i8)(aim_dx[a] * 4);
+        s->vy = (i8)(aim_dy[a] * 4);
+        sfx_play(SFX_DASH);
+        return;
+    default:   /* ODD_ATK_MINES: laid at the feet */
+        if (big_shot_spawn(cx, cy + 4, ODD_SHOT_MINE, owner, dmg, pal) != 0xFF)
+            sfx_play(SFX_TICK);
+        return;
+    }
+}
+
 /* ----------------------------------------------- Leap (Cinder Hopper) */
 /* PHASE 0 stalk, 1 crouch tell (shadow shows the landing), 2 airborne,
    3 recover. MA/MB = landing tile. The body stays solid in the air: it is
-   a heavy thing flying at you, and the shadow already says where. */
+   a heavy thing flying at you, and the shadow already says where. The
+   attack fires on landing. */
 #define LEAP_AIR 28
 
-static void shadow_mark(entity_t *e, u8 owner) {
-    i16 sx = (i16)((u16)MA << 3), sy = (i16)((u16)MB << 3) + 10;
-    u8 i, have = 0;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *f = &entities[i];
-        if (!(f->flags & EF_ACTIVE) || f->type != ENT_FX
-            || f->ai_data[0] != ODD_FX_SHADOW || f->ai_data[1] != owner)
-            continue;
-        f->state_timer = 3;
-        f->x = FIX8(sx + ((f->ai_data[2]) ? 8 : 0));
-        f->y = FIX8(sy);
-        have |= (u8)(1 << f->ai_data[2]);
-    }
-    for (i = 0; i < 2; ++i) {
-        u8 k;
-        if (have & (1 << i)) continue;
-        k = fx_spawn(ODD_TILE_SHADOW,
-            (u8)(ODD_BODY_BANK | (i ? S_FLIPX : 0)), sx + (i ? 8 : 0), sy, 3);
-        if (k == 0xFF) continue;
-        entities[k].ai_data[0] = ODD_FX_SHADOW;
-        entities[k].ai_data[1] = owner;
-        entities[k].ai_data[2] = i;
-    }
+static void leap_shadow(entity_t *e, u8 owner) {
+    shadow_at(owner, (i16)((u16)MA << 3), (i16)((u16)MB << 3) + 10);
 }
 
 static void leap_pick(entity_t *e) {
@@ -199,14 +348,14 @@ static void leap_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
             TIMER = 0;
             if (MA != 0xFF) {
                 PHASE = 1;
-                sfx_play(SFX_TICK);
+                atk_begin(e, 0);
             }
         }
         return;
     }
     if (PHASE == 1) {
-        tell_flash(e, TIMER);
-        shadow_mark(e, owner);
+        atk_tell(e, def, owner, TIMER);
+        leap_shadow(e, owner);
         if (++TIMER >= crouch) {
             PHASE = 2;
             TIMER = 0;
@@ -223,7 +372,7 @@ static void leap_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
         i16 lift0 = (i16)((t0 * (u8)(LEAP_AIR - t0)) >> 3);
         i16 lift1 = (i16)((t1 * (u8)(LEAP_AIR - t1)) >> 3);
         i16 gy = ey + lift0;
-        shadow_mark(e, owner);
+        leap_shadow(e, owner);
         if (left) {
             ex += (tx - ex) / (i16)left;
             gy += (ty - gy) / (i16)left;
@@ -235,7 +384,9 @@ static void leap_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
             e->y = FIX8(ty);
             PHASE = 3;
             TIMER = 0;
-            shockwave(e, def->stats.damage);
+            /* Re-aim on the ground: the hero moved during the arc. */
+            if (def->ai_p1 != ODD_ATK_SHOCKWAVE) aim_set(e, aim_at_hero(e));
+            odd_attack_fire(e, def, owner);
         }
         return;
     }
@@ -247,7 +398,7 @@ static void leap_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
 
 /* -------------------------------------------- WallHug (Rim Glaive) */
 /* Crawls the room rim. PHASE 0 crawl, 1 rear-up tell, 2 waiting for the
-   glaive. FLAGS & F_DIR = counter-clockwise. */
+   glaive (or a short recovery). FLAGS & F_DIR = counter-clockwise. */
 
 static void rim_step(entity_t *e) {
     i16 x = FIX8_TO_INT(e->x), y = FIX8_TO_INT(e->y);
@@ -280,17 +431,15 @@ static void rim_step(entity_t *e) {
     if (!enemy_try_step(e, dx, dy)) FLAGS ^= F_DIR;   /* obstacle: turn back */
 }
 
-/* Throw axis: 1 down, 2 up, 3 right, 4 left; 0 not lined up. */
+/* Throw axis (aim 1..4) when the hero is lined up across the room. */
 static u8 rim_aligned(entity_t *e) {
     i16 x = FIX8_TO_INT(e->x), y = FIX8_TO_INT(e->y);
     i16 hx = (i16)player.x, hy = (i16)player.y;
-    i16 adx = hx - x, ady = hy - y;
-    if (adx < 0) adx = -adx;
-    if (ady < 0) ady = -ady;
-    if (y <= 8 && adx < 8 && hy > y) return 1;
-    if (y >= (i16)room_world_height - 24 && adx < 8 && hy < y) return 2;
-    if (x <= 8 && ady < 8 && hx > x) return 3;
-    if (x >= (i16)room_world_width - 24 && ady < 8 && hx < x) return 4;
+    i16 adx = iabs(hx - x), ady = iabs(hy - y);
+    if (y <= 8 && adx < 8 && hy > y) return AIM_DOWN;
+    if (y >= (i16)room_world_height - 24 && adx < 8 && hy < y) return AIM_UP;
+    if (x <= 8 && ady < 8 && hx > x) return AIM_RIGHT;
+    if (x >= (i16)room_world_width - 24 && ady < 8 && hx < x) return AIM_LEFT;
     return 0;
 }
 
@@ -298,56 +447,44 @@ static void wall_hug_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
     if (CD < 255) CD++;
     if (PHASE == 0) {
         if (++TIMER & 1) rim_step(e);
-        if (CD >= def->ai_p2) {
+        if (CD >= def->ai_p2 && atk_can_fire(def)) {
             u8 ax = rim_aligned(e);
             if (ax) {
                 PHASE = 1;
                 TIMER = 0;
-                MA = ax;
-                sfx_play(SFX_TICK);
+                atk_begin(e, ax);
             }
         }
         return;
     }
     if (PHASE == 1) {
-        tell_flash(e, TIMER);
-        if (++TIMER >= tell_ticks(24)) {
-            u8 k = big_shot_spawn(FIX8_TO_INT(e->x) + 8,
-                FIX8_TO_INT(e->y) + 8, ODD_SHOT_GLAIVE, owner,
-                def->stats.damage);
-            if (k != 0xFF) {
-                entity_t *s = &entities[k];
-                s->vx = MA == 3 ? 2 : MA == 4 ? -2 : 0;
-                s->vy = MA == 1 ? 2 : MA == 2 ? -2 : 0;
-                sfx_play(SFX_FIRE);
-            }
+        atk_tell(e, def, owner, TIMER);
+        if (++TIMER >= atk_tell_len(def)) {
+            odd_attack_fire(e, def, owner);
             PHASE = 2;
             TIMER = 0;
             CD = 0;
         }
         return;
     }
-    /* Hold still while the blade is out (bounded wait). */
-    if (++TIMER >= 90) {
+    /* Hold still while a glaive is out (bounded wait). */
+    if (++TIMER >= (def->ai_p1 == ODD_ATK_GLAIVE ? 90 : 24)) {
         PHASE = 0;
         TIMER = 0;
     }
 }
 
 /* ------------------------------------------ Figure8 (Hollow Censer) */
-/* MA/MB = anchor tile. TIMER drives the lissajous phase. PHASE 1 = ring
-   tell before an orb. */
+/* MA/MB = anchor tile. TIMER drives the lissajous phase. PHASE 1 = tell. */
 
 static void figure8_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
     i16 ex = FIX8_TO_INT(e->x), ey = FIX8_TO_INT(e->y);
     if (CD < 255) CD++;
     if (PHASE == 1) {
         /* Hold still and ring; CD keeps counting past the period. */
-        tell_flash(e, CD);
-        if ((u8)(CD - def->ai_p2) >= tell_ticks(30)) {
-            big_shot_spawn(ex + 8, ey + 8, ODD_SHOT_ORB, owner,
-                def->stats.damage);
-            sfx_play(SFX_PORTAL);
+        atk_tell(e, def, owner, CD);
+        if ((u8)(CD - def->ai_p2) >= atk_tell_len(def)) {
+            odd_attack_fire(e, def, owner);
             PHASE = 0;
             CD = 0;
         }
@@ -358,7 +495,7 @@ static void figure8_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
     if ((TIMER & 127) == 0) {
         i16 ax = (i16)((u16)MA << 3), ay = (i16)((u16)MB << 3);
         i16 dx = (i16)player.x - ax, dy = (i16)player.y - ay;
-        i16 d = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+        i16 d = iabs(dx) + iabs(dy);
         i8 s = d > 56 ? 1 : d < 32 ? (i8)-1 : 0;
         u8 nx = (u8)(MA + s * sgn(dx)), ny = (u8)(MB + s * sgn(dy));
         u8 wt = (u8)(room_world_width >> 3), ht = (u8)(room_world_height >> 3);
@@ -375,9 +512,211 @@ static void figure8_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
             if (sy) enemy_try_step(e, 0, sy);
         }
     }
-    if (CD >= def->ai_p2 && big_shots_live() < ODD_BIG_SHOT_MAX) {
+    if (CD >= def->ai_p2 && atk_can_fire(def)) {
         PHASE = 1;
-        sfx_play(SFX_TICK);
+        atk_begin(e, 0);
+    }
+}
+
+/* ------------------------------------------------ Burrow (Grave Mole) */
+/* PHASE 0 surfaced, 1 tell, 2 recover, 3 dig (flash), 4 buried travel,
+   5 rumble before surfacing. Buried (ODD_F_HIDE), the body is off-screen
+   to every collision, target and draw pass (EF_ON_SCREEN clear); only a
+   dirt mound shows. That needs a one-screen room: there the entity pass
+   ticks every enemy and the camera-sector visibility refresh never runs.
+   A wide scrolling room would freeze a body without EF_ON_SCREEN, so there
+   the mole plows the same route above ground, still hittable. */
+#define BUR_SURFACE 0
+#define BUR_TELL    1
+#define BUR_RECOVER 2
+#define BUR_DIG     3
+#define BUR_UNDER   4
+#define BUR_RUMBLE  5
+
+static void burrow_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
+    i16 ex = FIX8_TO_INT(e->x), ey = FIX8_TO_INT(e->y);
+    TIMER++;
+    switch (PHASE) {
+    case BUR_SURFACE:
+        if (CD < 255) CD++;
+        if (CD >= def->ai_p2 && atk_can_fire(def)) {
+            PHASE = BUR_TELL;
+            TIMER = 0;
+            atk_begin(e, 0);
+        }
+        return;
+    case BUR_TELL:
+        atk_tell(e, def, owner, TIMER);
+        if (TIMER >= atk_tell_len(def)) {
+            odd_attack_fire(e, def, owner);
+            PHASE = BUR_RECOVER;
+            TIMER = 0;
+        }
+        return;
+    case BUR_RECOVER:
+        if (TIMER >= 30) { PHASE = BUR_DIG; TIMER = 0; sfx_play(SFX_TICK); }
+        return;
+    case BUR_DIG:
+        tell_flash(e, TIMER);
+        if (TIMER >= 16) {
+            PHASE = BUR_UNDER;
+            TIMER = 0;
+            if (room_world_width <= ROOM_VIEW_W_PX
+                && room_world_height <= ROOM_VIEW_H_PX) {
+                FLAGS |= ODD_F_HIDE;
+                e->flags &= (u8)~EF_ON_SCREEN;
+            }
+            fx_spawn(SPR_FX_IMPACT, 2, ex + 4, ey + 8, 8);
+        }
+        return;
+    case BUR_UNDER: {
+        i16 dx = (i16)player.x - 4 - ex, dy = (i16)player.y - 4 - ey;
+        i16 dist = iabs(dx) + iabs(dy);
+        if (FLAGS & ODD_F_HIDE) e->flags &= (u8)~EF_ON_SCREEN;
+        shadow_at(owner, ex, ey + 10);
+        if (TIMER & 1) {
+            /* Creep toward the hero, but back off inside 24 px: it breaks
+               out beside the hero, never under them. */
+            i8 sx = sgn(dx), sy = sgn(dy);
+            if (dist < 24) { sx = (i8)-sx; sy = (i8)-sy; }
+            if (sx) enemy_try_step(e, sx, 0);
+            if (sy) enemy_try_step(e, 0, sy);
+        }
+        /* Surface 24..40 px from the hero; after two seconds anywhere at
+           least 24 px off, and after three wherever it is. */
+        if ((TIMER >= 30 && dist >= 24 && dist < 40)
+            || (TIMER >= 120 && dist >= 24) || TIMER >= 180) {
+            PHASE = BUR_RUMBLE;
+            TIMER = 0;
+            sfx_play(SFX_TICK);
+        }
+        return;
+    }
+    default:   /* BUR_RUMBLE: the mound shakes, then the body breaks out */
+        if (FLAGS & ODD_F_HIDE) e->flags &= (u8)~EF_ON_SCREEN;
+        shadow_at(owner, ex + ((TIMER & 2) ? 1 : -1), ey + 10);
+        if (TIMER >= tell_ticks(20)) {
+            PHASE = BUR_SURFACE;
+            TIMER = 0;
+            CD = 0;
+            FLAGS &= (u8)~ODD_F_HIDE;
+            e->flags |= EF_ON_SCREEN;
+            FLASH = 6;
+            fx_spawn(SPR_FX_IMPACT, 2, ex + 4, ey + 4, 8);
+            sfx_play(SFX_HIT);
+        }
+        return;
+    }
+}
+
+/* ------------------------------------------ MirrorHero (Glass Knight) */
+/* Walks to the hero's reflection across the room's vertical centre line
+   (same row). A reflection that lands within 24 px of the hero is pushed
+   32 px away so it never simply chases. PHASE 1 tell, 2 recover.
+   MB counts frames pinned against an obstacle; MA is a sidestep timer. */
+
+static void mirror_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
+    i16 ex = FIX8_TO_INT(e->x), ey = FIX8_TO_INT(e->y);
+    i16 hx = (i16)player.x - 4, hy = (i16)player.y - 4;
+    if (CD < 255) CD++;
+    if (PHASE == 1) {
+        atk_tell(e, def, owner, TIMER);
+        if (++TIMER >= atk_tell_len(def)) {
+            odd_attack_fire(e, def, owner);
+            PHASE = 2;
+            TIMER = 0;
+            CD = 0;
+        }
+        return;
+    }
+    if (PHASE == 2) {
+        if (++TIMER >= 24) { PHASE = 0; TIMER = 0; }
+        return;
+    }
+    TIMER++;
+    {
+        i16 tx = (i16)room_world_width - 16 - hx, ty = hy;
+        i16 gap = tx - hx;
+        i8 sx, sy;
+        if (iabs(gap) < 24) tx = hx + (hx < (i16)(room_world_width >> 1) ? 32 : -32);
+        sx = sgn(tx - ex);
+        sy = sgn(ty - ey);
+        if (MA) {
+            /* Sidestep round an obstacle: perpendicular to the blocked
+               axis (F_SIDE_Y), turning back at a second wall. */
+            i8 d = (FLAGS & F_DIR) ? (i8)-1 : 1;
+            MA--;
+            if (FLAGS & F_SIDE_Y) {
+                if (!enemy_try_step(e, 0, d)) FLAGS ^= F_DIR;
+                if (sx) enemy_try_step(e, sx, 0);
+            } else {
+                if (!enemy_try_step(e, d, 0)) FLAGS ^= F_DIR;
+                if (sy) enemy_try_step(e, 0, sy);
+            }
+        } else if ((TIMER & 1) || iabs(tx - ex) + iabs(ty - ey) > 16) {
+            /* Full speed while far off the mark, half speed near it. */
+            u8 bx = sx && !enemy_try_step(e, sx, 0);
+            u8 by = sy && !enemy_try_step(e, 0, sy);
+            if ((bx || !sx) && (by || !sy) && (sx || sy)) {
+                /* Pinned against something for 12 frames: go round. */
+                if (++MB >= 12) {
+                    MB = 0;
+                    MA = 24;
+                    if (bx) FLAGS |= F_SIDE_Y;
+                    else FLAGS &= (u8)~F_SIDE_Y;
+                }
+            } else MB = 0;
+        }
+    }
+    /* Strike when the hero is in its row or column. */
+    if (CD >= def->ai_p2 && atk_can_fire(def)
+        && (iabs(hy - ey) < 10 || iabs(hx - ex) < 10)) {
+        PHASE = 1;
+        TIMER = 0;
+        atk_begin(e, 0);
+    }
+}
+
+/* ------------------------------------------- SineDrift (Rune Weaver) */
+/* Crosses the room along a lane (row MB), bobbing +-12 px on a sine,
+   turning at walls. The lane creeps a tile toward the hero's row every
+   128 frames. PHASE 1 = hover tell. */
+
+static void sine_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
+    i16 ex = FIX8_TO_INT(e->x), ey = FIX8_TO_INT(e->y);
+    if (CD < 255) CD++;
+    if (PHASE == 1) {
+        atk_tell(e, def, owner, TIMER);
+        if (++TIMER >= atk_tell_len(def)) {
+            odd_attack_fire(e, def, owner);
+            PHASE = 0;
+            TIMER = 0;
+            CD = 0;
+        }
+        return;
+    }
+    MA++;
+    if ((MA & 127) == 0) {
+        i8 s = sgn((i16)player.y - ((i16)MB << 3));
+        u8 ny = (u8)(MB + s), ht = (u8)(room_world_height >> 3);
+        if (ny >= 3 && ny + 5 <= ht) MB = ny;
+    }
+    if (MA & 1) {
+        i8 dx = (FLAGS & F_DIR) ? (i8)-1 : 1;
+        if (!enemy_try_step(e, dx, 0)
+            || (dx < 0 && ex <= 10)
+            || (dx > 0 && ex >= (i16)room_world_width - 26)) FLAGS ^= F_DIR;
+    }
+    {
+        i16 ty = ((i16)MB << 3)
+            + (i16)(((i16)sin32[(u8)(MA >> 2) & 31] * 12) >> 7);
+        i8 sy = sgn(ty - ey);
+        if (sy) enemy_try_step(e, 0, sy);
+    }
+    if (CD >= def->ai_p2 && atk_can_fire(def)) {
+        PHASE = 1;
+        TIMER = 0;
+        atk_begin(e, 0);
     }
 }
 
@@ -393,8 +732,11 @@ void odd_monster_update(entity_t *e, const enemy_def_t *def) BANKED {
         PHASE = 0;
         TIMER = 0;
         CD = 0;
+        MA = 0;
         if (def->ai_p0 == ODD_MOVE_FIGURE8) {
             MA = (u8)((FIX8_TO_INT(e->x) + 4) >> 3);
+            MB = (u8)((FIX8_TO_INT(e->y) + 4) >> 3);
+        } else if (def->ai_p0 == ODD_MOVE_SINE_DRIFT) {
             MB = (u8)((FIX8_TO_INT(e->y) + 4) >> 3);
         }
     }
@@ -402,9 +744,12 @@ void odd_monster_update(entity_t *e, const enemy_def_t *def) BANKED {
     e->sprite_tile = (u8)(def->sprite_set
         + ((PHASE == 1 || ((entity_anim_counter >> 4) & 1)) ? 4 : 0));
     switch (def->ai_p0) {
-        case ODD_MOVE_LEAP:     leap_tick(e, def, owner);     break;
-        case ODD_MOVE_WALL_HUG: wall_hug_tick(e, def, owner); break;
-        default:                figure8_tick(e, def, owner);  break;
+        case ODD_MOVE_LEAP:        leap_tick(e, def, owner);     break;
+        case ODD_MOVE_WALL_HUG:    wall_hug_tick(e, def, owner); break;
+        case ODD_MOVE_BURROW:      burrow_tick(e, def, owner);   break;
+        case ODD_MOVE_MIRROR_HERO: mirror_tick(e, def, owner);   break;
+        case ODD_MOVE_SINE_DRIFT:  sine_tick(e, def, owner);     break;
+        default:                   figure8_tick(e, def, owner);  break;
     }
 }
 
@@ -433,10 +778,47 @@ static void orb_take_player_hits(entity_t *s) {
     }
 }
 
+/* 1/32 px velocity: whole pixels move, the remainder accumulates. */
+static void sub_px_move(entity_t *e, i16 *x, i16 *y) {
+    i16 ax = (i16)e->ai_data[3] + e->vx;
+    i16 ay = (i16)e->ai_data[4] + e->vy;
+    *x += ax >> 5;
+    *y += ay >> 5;
+    e->ai_data[3] = (u8)(ax & 31);
+    e->ai_data[4] = (u8)(ay & 31);
+}
+
+static u8 shot_blocked(i16 x, i16 y) {
+    return x < 4 || y < 4
+        || x > (i16)room_world_width - 16 || y > (i16)room_world_height - 16
+        || !room_tile_walkable(room_tile_at_px(x + 6, y + 6));
+}
+
+/* Burst into four 8x8 shots (diagonal shards or a cardinal cross). */
+static void shot_burst(entity_t *e, u8 idx, i16 x, i16 y, u8 diagonal) {
+    u8 d;
+    for (d = 0; d < 4; ++d) {
+        i8 vx, vy;
+        if (diagonal) {
+            vx = (d & 1) ? 1 : -1;
+            vy = (d & 2) ? 1 : -1;
+        } else {
+            vx = aim_dx[d + 1];
+            vy = aim_dy[d + 1];
+        }
+        projectile_spawn_enemy_v(x + 2, y + 2, (i8)(vx * 2), (i8)(vy * 2),
+            e->damage);
+    }
+    fx_spawn(SPR_FX_IMPACT, 4, x + 2, y + 2, 10);
+    sfx_play(SFX_HIT);
+    entity_kill(idx);
+}
+
 void odd_shot_update(entity_t *e, u8 idx) BANKED {
     i16 x = FIX8_TO_INT(e->x), y = FIX8_TO_INT(e->y);
+    u8 kind = e->ai_data[0];
     e->ai_data[1]++;
-    if (e->ai_data[0] == ODD_SHOT_ORB) {
+    if (kind == ODD_SHOT_ORB) {
         /* Slow homing: velocity in 1/32 px, steer one unit per frame. */
         i16 dx = (i16)player.x + 2 - x, dy = (i16)player.y + 4 - y;
         i8 vx = e->vx, vy = e->vy;
@@ -444,20 +826,36 @@ void odd_shot_update(entity_t *e, u8 idx) BANKED {
         if (dy > 0 && vy < 24) vy++; else if (dy < 0 && vy > -24) vy--;
         e->vx = vx;
         e->vy = vy;
-        /* 1/32 px steps: whole pixels move, the remainder accumulates. */
-        {
-            i16 ax = (i16)e->ai_data[3] + vx;
-            i16 ay = (i16)e->ai_data[4] + vy;
-            x += ax >> 5;
-            y += ay >> 5;
-            e->ai_data[3] = (u8)(ax & 31);
-            e->ai_data[4] = (u8)(ay & 31);
-        }
+        sub_px_move(e, &x, &y);
         orb_take_player_hits(e);
         if (!e->hp || x < 0 || y < 0
             || x > (i16)room_world_width - 8 || y > (i16)room_world_height - 8) {
             fx_spawn(SPR_FX_IMPACT, 6, x + 2, y + 2, 10);
             entity_kill(idx);
+            return;
+        }
+    } else if (kind == ODD_SHOT_BOULDER) {
+        /* Rolls at the hero's old spot; a wall or ~0.9 s bursts it. */
+        i16 nx = x, ny = y;
+        sub_px_move(e, &nx, &ny);
+        if (e->ai_data[1] >= 54 || shot_blocked(nx, ny)) {
+            shot_burst(e, idx, x, y, 1);
+            return;
+        }
+        x = nx;
+        y = ny;
+    } else if (kind == ODD_SHOT_LANCE) {
+        x += e->vx;
+        y += e->vy;
+        if (shot_blocked(x, y)) {
+            fx_spawn(SPR_FX_IMPACT, 5, x + 2, y + 2, 8);
+            entity_kill(idx);
+            return;
+        }
+    } else if (kind == ODD_SHOT_MINE) {
+        /* Arms in place (blinking from frame 50), bursts at 90. */
+        if (e->ai_data[1] >= 90) {
+            shot_burst(e, idx, x, y, 0);
             return;
         }
     } else {
@@ -467,18 +865,14 @@ void odd_shot_update(entity_t *e, u8 idx) BANKED {
         entity_t *o = &entities[e->ai_data[2] < MAX_ENTITIES
             ? e->ai_data[2] : 0];
         if (!(o->flags & EF_ACTIVE) || o->type != ENT_ENEMY
-            || o->ai_data[0] != ENEMY_RIM_GLAIVE) {
+            || o->ai_data[0] < ENEMY_CINDER_HOPPER) {
             fx_spawn(SPR_FX_IMPACT, 3, x + 2, y + 2, 8);
             entity_kill(idx);
             return;
         }
         if (e->state == 0) {
             i16 nx = x + e->vx, ny = y + e->vy;
-            u8 t = room_tile_at_px(nx + 6, ny + 6);
-            if (e->ai_data[1] >= 40 || !room_tile_walkable(t)
-                || nx < 4 || ny < 4
-                || nx > (i16)room_world_width - 16
-                || ny > (i16)room_world_height - 16) {
+            if (e->ai_data[1] >= 40 || shot_blocked(nx, ny)) {
                 e->state = 1;
                 e->ai_data[1] = 0;
             } else {
@@ -491,7 +885,7 @@ void odd_shot_update(entity_t *e, u8 idx) BANKED {
             oy = FIX8_TO_INT(o->y) + 2;
             x += sgn(ox - x) * 2;
             y += sgn(oy - y) * 2;
-            if ((ox - x < 4 && x - ox < 4) && (oy - y < 4 && y - oy < 4)) {
+            if (iabs(ox - x) < 4 && iabs(oy - y) < 4) {
                 entity_kill(idx);
                 return;
             }
@@ -507,26 +901,50 @@ u8 odd_shot_draw(entity_t *e, u8 oam, u8 x, u8 y) BANKED {
     OAM_item_t *it;
     /* Oath repaints (sun turn) write a bare palette: keep bank 1. */
     u8 t = e->sprite_tile, p = (u8)(e->palette | ODD_BODY_BANK);
+    u8 kind = e->ai_data[0];
     u8 x0 = (u8)(x - 2), y0 = (u8)(y - 2), x1 = (u8)(x + 6), y1 = (u8)(y + 6);
+    u8 t0, t1, t2, t3, p0, p1, p2, p3;
     if (oam + 4 > entity_oam_cap) return oam;
     it = &shadow_OAM[oam];
-    if (e->ai_data[0] == ODD_SHOT_ORB && (e->ai_data[7] & 2)) {
+    if ((kind == ODD_SHOT_ORB && (e->ai_data[7] & 2))
+        || (kind == ODD_SHOT_MINE && e->ai_data[1] >= 50
+            && (e->ai_data[1] & 4))) {
         it[0].y = it[1].y = it[2].y = it[3].y = 0;
         return (u8)(oam + 4);
     }
-    if (e->ai_data[0] == ODD_SHOT_ORB) {
-        it->y = y0; it->x = x0; it->tile = t;           it->prop = p; ++it;
-        it->y = y0; it->x = x1; it->tile = (u8)(t + 1); it->prop = p; ++it;
-        it->y = y1; it->x = x0; it->tile = (u8)(t + 2); it->prop = p; ++it;
-        it->y = y1; it->x = x1; it->tile = (u8)(t + 3); it->prop = p;
+    if (kind == ODD_SHOT_ORB) {
+        t0 = t; t1 = (u8)(t + 1); t2 = (u8)(t + 2); t3 = (u8)(t + 3);
+        p0 = p1 = p2 = p3 = p;
+    } else if (kind == ODD_SHOT_LANCE) {
+        if (e->vx) {
+            /* Pointing right: 247 | 248 over their flip-Y copies. */
+            u8 l = ODD_TILE_LANCE_H, r = (u8)(ODD_TILE_LANCE_H + 1);
+            u8 f = 0;
+            if (e->vx < 0) { l = r; r = ODD_TILE_LANCE_H; f = S_FLIPX; }
+            t0 = t2 = l; t1 = t3 = r;
+            p0 = p1 = (u8)(p | f);
+            p2 = p3 = (u8)(p | f | S_FLIPY);
+        } else {
+            /* Pointing down: 249 over 250, mirrored into the right half. */
+            u8 u = ODD_TILE_LANCE_V, d = (u8)(ODD_TILE_LANCE_V + 1);
+            u8 f = 0;
+            if (e->vy < 0) { u = d; d = ODD_TILE_LANCE_V; f = S_FLIPY; }
+            t0 = t1 = u; t2 = t3 = d;
+            p0 = p2 = (u8)(p | f);
+            p1 = p3 = (u8)(p | f | S_FLIPX);
+        }
     } else {
-        /* One quadrant, mirrored into a four-bladed disc. */
-        it->y = y0; it->x = x0; it->tile = t; it->prop = p; ++it;
-        it->y = y0; it->x = x1; it->tile = t; it->prop = (u8)(p | S_FLIPX); ++it;
-        it->y = y1; it->x = x0; it->tile = t; it->prop = (u8)(p | S_FLIPY); ++it;
-        it->y = y1; it->x = x1; it->tile = t;
-        it->prop = (u8)(p | S_FLIPX | S_FLIPY);
+        /* One quadrant, mirrored into a four-way disc. */
+        t0 = t1 = t2 = t3 = t;
+        p0 = p;
+        p1 = (u8)(p | S_FLIPX);
+        p2 = (u8)(p | S_FLIPY);
+        p3 = (u8)(p | S_FLIPX | S_FLIPY);
     }
+    it->y = y0; it->x = x0; it->tile = t0; it->prop = p0; ++it;
+    it->y = y0; it->x = x1; it->tile = t1; it->prop = p1; ++it;
+    it->y = y1; it->x = x0; it->tile = t2; it->prop = p2; ++it;
+    it->y = y1; it->x = x1; it->tile = t3; it->prop = p3;
     return (u8)(oam + 4);
 }
 

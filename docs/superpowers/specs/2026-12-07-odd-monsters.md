@@ -73,17 +73,32 @@ from bank-1 tiles. The Homing Orb also takes player shots.
 
 | id | name | movement | attack | stages (weight %) |
 |---|---|---|---|---|
-| 45 | Cinder Hopper | Leap | Shockwave | Ember (4), Bloodmoon (4) |
+| 45 | Cinder Hopper | Leap | Shockwave | Ember (4) |
 | 46 | Rim Glaive | WallHug | Glaive | Frost (4) |
-| 47 | Hollow Censer | Figure8 | HomingOrb | Shadow (5), Void (4) |
-| 48 | Grave Mole | Burrow | SplitBoulder | batch 2 |
-| 49 | Glass Knight | MirrorHero | Lance | batch 2 |
-| 50 | Rune Weaver | SineDrift | Mines | batch 2 |
+| 47 | Hollow Censer | Figure8 | HomingOrb | Shadow (5) |
+| 48 | Grave Mole | Burrow | SplitBoulder | Bloodmoon (4) |
+| 49 | Glass Knight | MirrorHero | Lance | Golden Temple (5) |
+| 50 | Rune Weaver | SineDrift | Mines | Void (4) |
 
-Batch 1 (45-47) shipped first; stage lists for 48-50 are set when batch 2
-lands. Batch-1 stats: Hopper HP 18 / speed 48, Glaive HP 16 / speed 56,
+Batch 1 (45-47) shipped first. Batch 2 (48-50) took over the odd bands
+batch 1 opened in Bloodmoon (was Hopper) and Void (was Censer), and the
+Golden Temple's last (Mirror Moth) band, so no pool changed its entry
+count (see below). One odd body per stage. Batch-1 stats: Hopper HP 18 / speed 48, Glaive HP 16 / speed 56,
 Censer HP 20 / speed 40, all damage 2. Periods (`Behavior.period`): Hopper
-96 frames between leaps, Glaive 100, Censer 150.
+96 frames between leaps, Glaive 100, Censer 150. Batch 2: Mole HP 22 /
+period 60 (surfaced frames before the throw), Knight HP 22 / 110, Weaver
+HP 24 / 100, all damage 2. Attacks hit for the body's live damage, so stage
+damage bonuses apply to its shots.
+
+### The attack layer
+
+Movements only decide where the body goes and when to attack. Three calls
+in `enemy_odd.c` own the rest, keyed on `ai_p1` alone: `atk_begin` locks
+the aim (the movement's own axis, or the dominant axis toward the hero),
+`atk_tell` runs one telegraph frame (body flash; the Lance also draws its
+dotted line), `odd_attack_fire` spawns the shot. `atk_can_fire` holds a
+movement out of its tell while the room is at the shot cap. Every movement
+pairs with every attack.
 
 ### Batch-1 behaviour detail
 
@@ -102,6 +117,38 @@ Censer HP 20 / speed 40, all damage 2. Periods (`Behavior.period`): Hopper
   (max 0.75 px/frame, steers 1/32 px per frame). Three player shots pop it.
   Lifetime 180 frames; it outlives its censer. Melee blades cut it in one
   stroke (a deliberate reward for closing in).
+- **Burrow**: surfaced, it waits the period, flashes 24 frames and lobs a
+  boulder; recovers 30 frames, flashes 16 frames and digs in. Buried, its
+  `EF_ON_SCREEN` stays clear, so no collision, targeting or draw pass sees
+  it, and a two-piece dirt mound (the landing-shadow tiles) tracks it as it
+  creeps toward the hero (0.5 px/frame), backing off inside 24 px. After
+  30 frames it surfaces 24..40 px from the hero (after 120 frames anywhere
+  at least 24 px off, after 180 wherever it is), after a 20-frame rumble,
+  so it breaks out beside the hero, not under them.
+  Burying needs a one-screen room: the entity pass ticks every enemy there
+  regardless of `EF_ON_SCREEN`, and the camera-sector visibility refresh
+  never runs. In a wide scrolling room the entity pass would freeze a body
+  without the flag (and the home bank has no room for an exception), so
+  there the mole plows the same route above ground, still hittable.
+- **SplitBoulder**: a 16x16 rock at 1.5 px/frame toward where the hero
+  stood; a wall or 54 frames bursts it into four diagonal 8x8 shards.
+- **MirrorHero**: walks to the hero's reflection across the room's
+  vertical centre line, on the hero's row (half speed in the last 16 px).
+  A reflection within 24 px of the hero is pushed 32 px off, so it never
+  just chases. Pinned against an obstacle for 12 frames, it sidesteps 24
+  frames along the other axis. When the hero shares its row or column and
+  the period has passed, it holds still for 36 frames while up to six dots
+  mark the lane every 20 px, then fires.
+- **Lance**: a 16x16 bolt at 4 px/frame straight down the locked lane;
+  dies at a wall.
+- **SineDrift**: crosses the room on its lane at 0.5 px/frame, bobbing
+  +-12 px on a sine, turning at walls and room edges. The lane row creeps
+  one tile toward the hero's row every 128 frames. Every period it hovers
+  for a 24-frame tell and drops a mine.
+- **Mines**: laid at the body's feet, a stationary 16x16 rune that hurts on
+  contact, blinks from frame 50, and at frame 90 bursts into a four-way
+  cross of 8x8 shots. Three per room; they do not count toward the
+  two-big-shot cap.
 - Odd shots have no player-owned mover, so nothing converts them: the
   Mirror tool's reflection shatters them (`projectile.c` kills a
   player-owned odd shot; the check moved there from `dungeon_tools.c`
@@ -114,7 +161,8 @@ Stats follow the stage curve of their neighbours (HP 14-26, damage 2, score
 CDF bands (and every seed-pinned test) keep their rolls; `MAX_POOL` /
 `STAGE_POOL_MAX` rise from 10 to 11 (the pool tables live in the home
 bank, which had 40 bytes free; 12 overflowed it). Batch 2 must either swap
-weights inside an 11-entry pool or flatten the tables to a jagged array.
+weights inside an 11-entry pool or flatten the tables to a jagged array;
+it swapped ids inside existing entries.
 Crystal Caverns and Verdant Hollow are untouched (attract demos,
 fixed-roster performance fixture).
 
@@ -123,8 +171,9 @@ indexes the Command/Pair species walk), so a new entry reshuffles which
 species lead a seed's rooms. Golden Temple was meant to host the Glaive too,
 but its 11th entry moved the pinned full-campaign Waystone (seed 2064128163)
 onto a Hex Walker + Sun Basilisk Command roster. The lattice drops the
-basilisk and the Hex Walker cap of 3 thins the guard pack below 5. Golden
-keeps main's pool until that thin-room case is fixed.
+basilisk and the Hex Walker cap of 3 thins the guard pack below 5 (#542).
+Golden keeps main's ten entries: the Glass Knight replaces the Mirror Moth
+(37) in the last band, which Shadow and Bloodmoon still roll.
 
 Caps: two of each per room at room population (reinforcement waves and
 mini-boss escorts arrive later and can add more; the two-big-shot cap still
@@ -139,15 +188,20 @@ GPT Image 2.6 Sunburst renders, quantized to 3-colour OBJ palettes by
 `scripts/gen_odd_art.py` (grids committed as JSON, raw renders not
 committed). Two frames per body, both resident:
 
-- Bank-1 OBJ 112..119 (slot A), 120..127 (slot B), 245..252 (slot C): free
+- Bank-1 OBJ 112..119 (slot A) and 120..127 (slot B, still unused): free
   in every dungeon stage (only Hexa's sanctum and the disabled Gloam Reaver
   touch 112..127; the new bodies never appear there).
-- Each stage loads at most three of the six bodies, so slots are
-  stage-multiplexed: `odd_art_load(stage)` runs from
+- Each stage loads one body into slot A: `odd_art_load(stage)` runs from
   `room_load_dynamic_fx_identity` on every room entry and Pack resume.
 - Projectile tiles: bank-1 217..220 orb, 221/222 glaive spin frames (one
-  quadrant drawn four times with flips), 223 landing shadow (half, flipped);
-  253..255 reserved for batch 2.
+  quadrant drawn four times with flips), 223 landing shadow / dirt mound
+  (half, flipped), 245 boulder quadrant, 246 mine quadrant, 247/248 lance
+  pointing right (top half; the bottom is the same tiles flipped), 249/250
+  lance pointing down (left half; the right is flipped), 251 aim-line dot.
+  The lance is drawn in four orientations from those four tiles. 252..255
+  are free.
+- Shots take their owner's palette. The Glass Knight is blue glass
+  (palette 3): gold vanished on the Golden Temple floor.
 
 Drawing reuses the shared 16x16 path (`enemy_is_big16`) with the bank bit
 OR-ed in for ids 45+ at draw time (alpha, elite and status tints write
