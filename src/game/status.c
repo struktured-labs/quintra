@@ -179,13 +179,8 @@ static u8 status_palette(u8 kind) {
 }
 
 u8 status_enemy_palette_prop(u8 idx) BANKED {
-    u8 p;
-    if (idx >= MAX_ENTITIES) return 0;
-    p = status_palette(enemy_status_kind[idx]);
-    /* Lane-13 odd bodies keep their VRAM-bank-1 tiles under a tint. */
-    if (entities[idx].ai_data[0] >= ENEMY_CINDER_HOPPER
-        && entities[idx].type == ENT_ENEMY) p |= 0x08;
-    return p;
+    return (idx < MAX_ENTITIES)
+        ? status_palette(enemy_status_kind[idx]) : 0;
 }
 
 static void status_signal_at(u8 kind, i16 x, i16 y) {

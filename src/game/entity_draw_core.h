@@ -97,6 +97,10 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
     if (enemy_is_big16(e)) {
         u8 t = e->sprite_tile;
         u8 bx = sx, by = sy;
+        // Lane-13 odd bodies read VRAM bank 1 whatever tint (alpha, elite,
+        // status) last wrote their palette.
+        if (e->type == ENT_ENEMY && e->ai_data[0] >= ENEMY_CINDER_HOPPER)
+            pal |= 0x08;
         if (e->type == ENT_PICKUP) {
             bx = (u8)(bx - 4);
             by = (u8)(by - 8);

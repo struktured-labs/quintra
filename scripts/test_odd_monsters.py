@@ -150,7 +150,7 @@ def test_glaive(d):
     pb = boot(0)
     spawn_arena(pb)
     # On the top rim, attack clock primed, hero lined up below.
-    e = poke_odd(pb, GLAIVE, 40, 8, d, a5=99, a6=0x80)
+    e = poke_odd(pb, GLAIVE, 40, 8, d, a5=99, a3=0x80)
     put16(pb, PLAYER + 9, 38)
     put16(pb, PLAYER + 11, 88)
     phases, ys, shot_seen, returned = [], [], 0, False
@@ -186,7 +186,7 @@ def test_glaive(d):
     # Return path with the hero out of the lane.
     pb = boot(0)
     spawn_arena(pb)
-    e = poke_odd(pb, GLAIVE, 40, 8, d, a5=99, a6=0x80)
+    e = poke_odd(pb, GLAIVE, 40, 8, d, a5=99, a3=0x80)
     put16(pb, PLAYER + 9, 38)
     put16(pb, PLAYER + 11, 88)
     seen = gone = 0
@@ -211,7 +211,7 @@ def test_censer(d):
     print("[hollow censer] figure-8 + homing orb")
     pb = boot(0)
     spawn_arena(pb)
-    e = poke_odd(pb, CENSER, 64, 40, d, a3=8, a4=5, a5=140, a6=0x80)
+    e = poke_odd(pb, CENSER, 64, 40, d, a6=8, a4=5, a5=140, a3=0x80)
     put16(pb, PLAYER + 9, 64)
     put16(pb, PLAYER + 11, 104)
     phases, xs, ys, orb, dists = [], [], [], None, []
@@ -235,7 +235,7 @@ def test_censer(d):
     # Three player shots pop the orb.
     pb2 = boot(0)
     spawn_arena(pb2)
-    e = poke_odd(pb2, CENSER, 64, 40, d, a3=8, a4=5, a5=140, a6=0x80)
+    e = poke_odd(pb2, CENSER, 64, 40, d, a6=8, a4=5, a5=140, a3=0x80)
     put16(pb2, PLAYER + 9, 120)
     put16(pb2, PLAYER + 11, 120)
     orb = None

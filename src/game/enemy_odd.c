@@ -4,8 +4,10 @@
    docs/superpowers/specs/2026-12-07-odd-monsters.md
 
    Enemy scratch (ai_data):
-     [0] enemy id  [1] TIMER  [2] PHASE  [3] MA  [4] MB  [5] CD (attack
-     clock)  [6] FLAGS (bit 7 initialised, bit 0 direction)  [7] hit flash
+     [0] enemy id  [1] TIMER  [2] PHASE  [3] FLAGS (bit 7 initialised,
+     bit 1 direction; bit 0 stays clear because status.c reads
+     ai_data[3] & 1 as the Colossus flag on any enemy)  [4] MB  [5] CD
+     (attack clock)  [6] MA  [7] hit flash
    Big shot scratch (hostile ENT_PROJECTILE, ai_data[6] = PROJ_AUX_ODD_SHOT):
      [0] kind  [1] age  [2] owner slot  [3]/[4] sub-pixel accumulators
      state 0 outbound, 1 returning (glaive); hp = orb hit points */
@@ -36,13 +38,13 @@ extern u8 entity_oam_cap;
 
 #define TIMER e->ai_data[1]
 #define PHASE e->ai_data[2]
-#define MA    e->ai_data[3]
+#define FLAGS e->ai_data[3]
 #define MB    e->ai_data[4]
 #define CD    e->ai_data[5]
-#define FLAGS e->ai_data[6]
+#define MA    e->ai_data[6]
 #define FLASH e->ai_data[7]
 #define F_INIT 0x80
-#define F_DIR  0x01
+#define F_DIR  0x02
 
 /* 32-step sine, amplitude 127. */
 static const i8 sin32[32] = {
@@ -245,7 +247,7 @@ static void leap_tick(entity_t *e, const enemy_def_t *def, u8 owner) {
 
 /* -------------------------------------------- WallHug (Rim Glaive) */
 /* Crawls the room rim. PHASE 0 crawl, 1 rear-up tell, 2 waiting for the
-   glaive. FLAGS bit 0 = counter-clockwise. */
+   glaive. FLAGS & F_DIR = counter-clockwise. */
 
 static void rim_step(entity_t *e) {
     i16 x = FIX8_TO_INT(e->x), y = FIX8_TO_INT(e->y);
@@ -460,7 +462,16 @@ void odd_shot_update(entity_t *e, u8 idx) BANKED {
         }
     } else {
         /* Glaive: out along its lane, a short hover, then home on the
-           thrower. A wall or 40 frames of flight turns it around. */
+           thrower. A wall or 40 frames of flight turns it around. The
+           blade dies with its thrower on either leg. */
+        entity_t *o = &entities[e->ai_data[2] < MAX_ENTITIES
+            ? e->ai_data[2] : 0];
+        if (!(o->flags & EF_ACTIVE) || o->type != ENT_ENEMY
+            || o->ai_data[0] != ENEMY_RIM_GLAIVE) {
+            fx_spawn(SPR_FX_IMPACT, 3, x + 2, y + 2, 8);
+            entity_kill(idx);
+            return;
+        }
         if (e->state == 0) {
             i16 nx = x + e->vx, ny = y + e->vy;
             u8 t = room_tile_at_px(nx + 6, ny + 6);
@@ -475,15 +486,7 @@ void odd_shot_update(entity_t *e, u8 idx) BANKED {
                 y = ny;
             }
         } else if (e->ai_data[1] > 6) {
-            entity_t *o = &entities[e->ai_data[2] < MAX_ENTITIES
-                ? e->ai_data[2] : 0];
             i16 ox, oy;
-            if (!(o->flags & EF_ACTIVE) || o->type != ENT_ENEMY
-                || o->ai_data[0] != ENEMY_RIM_GLAIVE) {
-                fx_spawn(SPR_FX_IMPACT, 3, x + 2, y + 2, 8);
-                entity_kill(idx);
-                return;
-            }
             ox = FIX8_TO_INT(o->x) + 2;
             oy = FIX8_TO_INT(o->y) + 2;
             x += sgn(ox - x) * 2;
@@ -577,5 +580,17 @@ void odd_monsters_post_spawn(void) BANKED {
         id = e->ai_data[0];
         if (id < ENEMY_CINDER_HOPPER || id >= N_ENEMIES) continue;
         if (++n[id - ENEMY_CINDER_HOPPER] > 2) become_themed(i);
+        else if (i == room_encounter_target && room_return_echo_kind >= 4) {
+            /* The return champion is drawn as a 24x24 cloak from bank-0
+               art and keeps its HP gate in ai_data[6]: give it a plain
+               body, keeping the champion HP, hitbox and gate. */
+            u8 hp = e->hp, hb = e->hitbox;
+            become_themed(i);
+            if (e->flags & EF_ACTIVE) {
+                e->hp = hp;
+                e->hitbox = hb;
+                e->ai_data[6] = hp;
+            }
+        }
     }
 }

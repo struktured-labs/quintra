@@ -100,7 +100,8 @@ Censer HP 20 / speed 40, all damage 2. Periods (`Behavior.period`): Hopper
   creeps toward a distant hero and away from a close one. Every period it
   holds still and rings (30-frame flash) and releases a slow homing orb
   (max 0.75 px/frame, steers 1/32 px per frame). Three player shots pop it.
-  Lifetime 180 frames.
+  Lifetime 180 frames; it outlives its censer. Melee blades cut it in one
+  stroke (a deliberate reward for closing in).
 - Odd shots have no player-owned mover, so nothing converts them: the
   Mirror tool leaves them alone (too heavy to turn) and the Mirror magic
   breaks them like a boss shot. Erasers (vortex, Will waves) delete them as
@@ -114,7 +115,9 @@ bank, which had 40 bytes free; 12 overflowed it). Batch 2 must either swap
 weights inside an 11-entry pool or flatten the tables to a jagged array. Crystal Caverns and Verdant Hollow are
 untouched (attract demos, fixed-roster performance fixture).
 
-Caps: two of each per room (over-cap bodies become the room's themed
+Caps: two of each per room at room population (reinforcement waves and
+mini-boss escorts arrive later and can add more; the two-big-shot cap still
+bounds the screen) (over-cap bodies become the room's themed
 species, keeping their slot and stage bonuses); they are excluded from
 "fill the room" picks (same rule as the other specialists), never in
 towns, boss rooms or the Hexa sanctum, which do not roll stage pools.
@@ -136,8 +139,8 @@ committed). Two frames per body, both resident:
   253..255 reserved for batch 2.
 
 Drawing reuses the shared 16x16 path (`enemy_is_big16`) with the bank bit
-OR-ed in for ids 45+ (the AI re-ORs `e->palette`, and
-`status_enemy_palette_prop` keeps the bit under a status tint); the asm fast scan in `entity_draw_run.c` sends them
+OR-ed in for ids 45+ at draw time (alpha, elite and status tints write
+bare palettes); the asm fast scan in `entity_draw_run.c` sends them
 to the general path. Every drawn piece uses the existing OAM allocator or
 the specialist extras pass; a 16x16 body or shot is 2 sprites per scanline.
 
@@ -147,3 +150,9 @@ Per body: spawns only in its intended stages (pool scan via the generated
 tables + a seeded room roll), movement signature, attack fires after its
 telegraph, the attack damages the hero, the body is killable and drops loot.
 Plus: big-shot cap, homing orb shot down, no fire in the first 45 frames.
+
+An odd body never serves as the return-echo champion (the 24x24 cloak is
+bank-0 art and the champion's HP gate lives in `ai_data[6]`): it becomes the
+room's themed species at population time and keeps the champion HP. Enemy
+scratch keeps `ai_data[3]` bit 0 clear, because `status.c` reads it as the
+Colossus flag on any enemy.

@@ -602,7 +602,7 @@ pub const CINDER_HOPPER: Enemy = Enemy {
     id: ENEMY_CINDER_HOPPER, symbol: "CINDER_HOPPER", name: "Cinder Hop",
     sprite_set: SPRITE_ODD_SLOT_A, palette: OBJ_PAL_RED,
     // Crouches, leaps in an arc toward the hero (a shadow marks the landing
-    // tile), lands with a ring of eight slow embers. Untouchable mid-air.
+    // tile), lands with a ring of eight slow embers. The body stays solid mid-air.
     stats: EnemyStats { hp: 18, damage: 2, speed: 48, score: 52, weakness: 0x02, poise: 2 },
     ai_script: AiScriptId::Behavior {
         movement: OddMove::Leap, attack: OddAttack::Shockwave, period: 96,
