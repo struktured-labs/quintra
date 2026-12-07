@@ -749,7 +749,14 @@ u8 combat_resolve(void) BANKED {
                 // Without this, ordinary contact/projectile damage stayed on
                 // the old heart row until a later pickup or room redraw.
                 hud_redraw_hp();
-                status_try_hostile_hit(i);
+                // #213: a hit shatters a Stop. Normal's 30-frame grace is
+                // shorter than Stop's 112 frames, so a frozen hero was hit
+                // again in 79% of Stops; now one follow-up hit can land,
+                // never a chain, and the shattering hit rolls no status.
+                if (player_status_kind == QSTATUS_STOP) {
+                    status_player_cure();
+                    hud_show_cured();
+                } else status_try_hostile_hit(i);
                 if (was_projectile) entity_kill(i);   // bullet spent
                 break;   // one hit per frame
             }

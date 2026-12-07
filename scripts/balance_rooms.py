@@ -63,7 +63,9 @@ def status_carriers() -> dict[int, int]:
     enemies = {m.group(1): int(m.group(2)) for m in re.finditer(
         r"#define ENEMY_(\w+)\s+(\d+)", (ROOT / "src/generated/enemies.h").read_text())}
     names = {n.upper(): i for i, n in enumerate(STATUS_NAMES) if n}
-    src = (ROOT / "src/game/status.c").read_text()
+    # The table moved to status_kind.c (bank 33) in #316; search every status
+    # source so a later move cannot silently break the carrier map again.
+    src = "\n".join(f.read_text() for f in sorted((ROOT / "src/game").glob("status*.c")))
     body = src[src.index("status_hostile_kind_for_enemy(u8 eid)"):]
     body = body[:body.index("\n}\n")]
     out: dict[int, int] = {}
@@ -283,6 +285,9 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
     rom = Path(task["rom"])
     syms = noi_symbols(rom)
     s_kind, s_ticks = syms["_player_status_kind"], syms["_player_status_ticks"]
+    # #213: Gloam Leech curses go to player.curse_flags (player + 46), not
+    # the status slot, so a new curse bit is a "curse" landing of its own.
+    s_curse = syms["_player"] + 46
     carriers = task["carriers"]
     fx = task["fixture"]
     env = QuintraPyBoyEnv(rom)
@@ -314,6 +319,7 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
         last_hp = hp_start = hp_min = obs["hp"]
         hits = dmg = dot = lands = harmful = 0
         last_st, last_tk = mem[s_kind], mem[s_ticks]
+        last_curse = mem[s_curse]
         last_land = None           # (frame, kind)
         land_frames: list[int] = []
         dot_pinned = False
@@ -408,6 +414,18 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
                     if frame - h["frame"] <= 3 and h["carrier"] == STATUS_NAMES[st]:
                         h["procced"] = 1
             last_st, last_tk = st, tk
+            curse = mem[s_curse]
+            curse_landed = bool(curse & ~last_curse & 0x0F)
+            if curse_landed:
+                lands += 1
+                ev(frame, "status", kind="curse", replaced="",
+                   crowd=sum(1 for e in live if max(abs(e["x"] - obs["x"]),
+                                                    abs(e["y"] - obs["y"])) <= 48),
+                   hazard_near=int(tile_near(obs, HAZARD_TILES)))
+                for h in pending_hits:
+                    if frame - h["frame"] <= 3 and h["carrier"] == "curse":
+                        h["procced"] = 1
+            last_curse = curse
             # ---- damage
             if hp < last_hp:
                 taken = last_hp - hp
@@ -452,6 +470,8 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
                              status_active=STATUS_NAMES[last_st] if last_st in HARMFUL else "",
                              status_age=(frame - last_land[0]) if last_land else -1)
                     if landed and carrier == STATUS_NAMES[st]:
+                        h["procced"] = 1
+                    if curse_landed and carrier == "curse":
                         h["procced"] = 1
                     events.append(h)
                     pending_hits.append(h)

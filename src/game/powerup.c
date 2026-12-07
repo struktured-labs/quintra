@@ -133,7 +133,7 @@ u8 powerup_spawn(u8 id, fix8_t x, fix8_t y) BANKED {
 
 // Common 70 / uncommon 25 / rare 5, rolled when the Capsule spawns.
 static u8 pu_roll_id(void) {
-    u8 r = rng_range(100);
+    u8 r = rng_percent();
     if (r < 70) return (u8)(POWERUP_AEGIS + rng_range(3));
     if (r < 95) return (u8)(POWERUP_FORMATION + rng_range(4));
     return POWERUP_WINGMATES;

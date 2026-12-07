@@ -364,7 +364,7 @@ void status_try_hostile_hit(u8 hostile_idx) BANKED {
         kind,
         (u8)((e->type == ENT_ENEMY && (e->flags & EF_RARE))
              || (e->type == ENT_PROJECTILE && (e->ai_data[5] & 0x80))));
-    if (rng_range(100) >= chance) return;
+    if (rng_percent() >= chance) return;
     if (kind == QSTATUS_CURSE) {
         // Gloam Leeches seed a room-scale hex instead of occupying the short
         // status slot. Most hits create a travel-bounded curse; late-run bad
@@ -390,7 +390,7 @@ void status_try_player_shot(u8 enemy_idx, u8 shot_idx) BANKED {
 
     // Physical reach has its own blood language even when Wolfkin's authored
     // weapon element is fire. Heavy impacts can instead crack armor.
-    if (shot->ai_data[2] && rng_range(100) < 28) {
+    if (shot->ai_data[2] && rng_percent() < 28) {
         kind = (shot->damage >= 8) ? QSTATUS_BRITTLE : QSTATUS_BLEED;
         chance = 100;
     } else if (shot->ai_data[3] & PROJ_FLAG_CONVERGENCE) {
@@ -411,7 +411,7 @@ void status_try_player_shot(u8 enemy_idx, u8 shot_idx) BANKED {
         kind = (rng_range(5) == 0) ? QSTATUS_CURSE : QSTATUS_POISON;
         chance = 40;
     }
-    if (kind != QSTATUS_NONE && rng_range(100) < chance)
+    if (kind != QSTATUS_NONE && rng_percent() < chance)
         status_enemy_apply(enemy_idx, kind, status_duration(kind));
 }
 
