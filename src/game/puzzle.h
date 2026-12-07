@@ -86,6 +86,12 @@ extern u8 room_rune_lit_mask;
 #define RUNE_ATTR_AT(x, y, tile) puzzle_rune_attr(tile)
 // Rooms whose fixtures are note plates: rune phrases and the Aether Lattice
 // switch row (PUZZLE_PHASE_SWITCH). Both borrow the packed note palettes.
+// Stable mission-graph punctuation cells that never host a disguised secret.
+#define HIDDEN_SECRET_RESERVED_CELL(l) ((l) == 2 || (l) == 5 || (l) == 8 \
+    || (l) == 11 || (l) == 15 || (l) == 17 || (l) == 23)
+// #443: this dungeon cell's hidden-secret slot (0-3), or 0xFF when the four
+// slots are already owned by earlier secret cells.
+u8 hidden_secret_slot(u8 local, u32 seed) BANKED;
 #define PUZZLE_KIND_HAS_NOTES(k) ((k) == PUZZLE_RUNE_SEQUENCE \
     || (k) == PUZZLE_PHASE_SWITCH)
 void puzzle_phase_switch_zap(void) BANKED;
