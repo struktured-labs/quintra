@@ -8,9 +8,19 @@
 #define EXIT_CONFIRM_IDLE  0
 #define EXIT_CONFIRM_SHOWN 1
 #define EXIT_CONFIRM_ARMED 2
+#define EXIT_CONFIRM_MASK  0x03
+// Set by confirm() each frame the hero stands on the exit; the tick clears
+// it, and takes the prompt down when it was already clear (stepped off).
+#define EXIT_CONFIRM_TOUCHED 0x80
+#define EXIT_CONFIRM_PHASE() (exit_confirm_state & EXIT_CONFIRM_MASK)
+
+// Test hook: bit 1 of attract_mute (always 0 in play) lets exits commit on
+// contact. The PyBoy sitecustomize and the mGBA state builder set it so
+// scripted routes do not stop on the prompt. WRAM sits at its stack floor,
+// so this rides an existing byte instead of owning one.
+#define ATTRACT_MUTE_EXIT_SKIP 0x02
 
 extern u8 exit_confirm_state;
-extern u8 exit_confirm_skip;
 
 // Each returns 1 while the hero must be held at the exit this frame.
 u8 run_state_leave_town(void) BANKED;   // commits when it returns 0

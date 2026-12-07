@@ -12,10 +12,14 @@ local LS = assert(tonumber(os.getenv("QUINTRA_SCREEN_ADDR")))
 local WW = assert(tonumber(os.getenv("QUINTRA_WORLD_WIDTH_ADDR")))
 local WH = assert(tonumber(os.getenv("QUINTRA_WORLD_HEIGHT_ADDR")))
 local LR = assert(tonumber(os.getenv("QUINTRA_LARGE_ROOM_ADDR")))
--- #282: hold exit_confirm_skip so scripted gates commit on contact.
-local XS = assert(tonumber(os.getenv("QUINTRA_EXIT_SKIP_ADDR")))
+-- #282: attract_mute bit 1 (ATTRACT_MUTE_EXIT_SKIP) lets scripted gates
+-- commit on contact. Saved checkpoints clear it so hands-on play from them
+-- shows the real two-A prompt.
+local AM = assert(tonumber(os.getenv("QUINTRA_ATTRACT_MUTE_ADDR")))
+local EXIT_SKIP = 0x02
+local exit_skip_on = false
 local function run_frame()
-    emu:write8(XS, 1)
+    if exit_skip_on then emu:write8(AM, emu:read8(AM) | EXIT_SKIP) end
     emu:runFrame()
 end
 local CLASS_ID = assert(tonumber(os.getenv("QUINTRA_STATE_CLASS")))
@@ -204,6 +208,8 @@ end
 
 local base_player = {}
 for i = 0, 41 do base_player[i] = emu:read8(PL + i) end
+-- Gates commit on contact from here on; boot keeps the real intro path.
+exit_skip_on = true
 local base_state = assert(emu:saveStateBuffer(0),
     "mGBA could not snapshot the clean post-title room")
 
@@ -488,6 +494,7 @@ local function save_checkpoint(checkpoint, human_stage, stage, after_stage)
     -- deterministic frontend intentionally has no video buffer. Writing the
     -- raw native buffer also avoids mGBA 0.11's POSIX saveStateFile mapping
     -- regression (an O_WRONLY mapping can yield an all-zero state).
+    emu:write8(AM, emu:read8(AM) & ~EXIT_SKIP)
     local state = emu:saveStateBuffer(0)
     if not state then error("mGBA could not serialize " .. path) end
     local state_file = assert(io.open(path, "wb"))

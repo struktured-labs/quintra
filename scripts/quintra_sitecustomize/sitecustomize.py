@@ -13,10 +13,11 @@ title-idle attract mode never run under a fixed-frame boot script, and boot
 timing matches a build without the intro.
 test_attract_mode.py sets QUINTRA_KEEP_INTRO=1 to opt out.
 
-It also sets exit_confirm_skip every frame, so scripted routes keep leaving
-the village and taking Riftwild stage gates on contact (#282 otherwise holds
-them on a two-A prompt). test_exit_confirm.py sets
-QUINTRA_KEEP_EXIT_CONFIRM=1 to opt out.
+The same write sets bit 1 of attract_mute (ATTRACT_MUTE_EXIT_SKIP), so
+scripted routes keep leaving the village and taking Riftwild stage gates on
+contact (#282 otherwise holds them on a two-A prompt). test_exit_confirm.py
+sets QUINTRA_KEEP_EXIT_CONFIRM=1 to opt out; QUINTRA_KEEP_INTRO=1 also
+drops it, since no attract_mute write happens at all.
 stop() never writes <rom>.ram unless the caller passes ram_file=.
 A cart copied into a temp dir without its .noi still resolves symbols
 from rom/working/quintra.noi in the worktree.
@@ -92,7 +93,6 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
                 "seen": (sym("_run_state") or 0) + 60,
                 "pending": sym("_room_start_vignette"),
                 "mute": sym("_attract_mute"),
-                "exit_skip": sym("_exit_confirm_skip"),
                 "main": sym("_main"),
             }
             return self._quintra_syms
@@ -113,26 +113,17 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
             except Exception:
                 return
 
-        def _quintra_skip_exit_confirm(self):
-            if os.environ.get("QUINTRA_KEEP_EXIT_CONFIRM") == "1":
-                return
-            syms = self._quintra_load_syms()
-            if not syms or not syms.get("exit_skip"):
-                return
-            try:
-                self.memory[syms["exit_skip"]] = 1
-            except Exception:
-                return
-
         def _quintra_mute_intro(self):
-            self._quintra_skip_exit_confirm()
             if os.environ.get("QUINTRA_KEEP_INTRO") == "1":
                 return
             syms = self._quintra_load_syms()
             if not syms or not syms.get("mute"):
                 return
             try:
-                self.memory[syms["mute"]] = 1
+                # Bit 0 mutes the intro/attract; bit 1 lets gates commit
+                # on contact (#282, ATTRACT_MUTE_EXIT_SKIP).
+                keep_exit = os.environ.get("QUINTRA_KEEP_EXIT_CONFIRM") == "1"
+                self.memory[syms["mute"]] = 1 if keep_exit else 3
             except Exception:
                 return
 
@@ -151,9 +142,7 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
             # one host call (seen would be cleared then armed unobserved).
             keep_v = os.environ.get("QUINTRA_KEEP_VIGNETTES") == "1"
             if keep_v and os.environ.get("QUINTRA_KEEP_INTRO") == "1":
-                result = super().tick(*args, **kwargs)
-                self._quintra_skip_exit_confirm()
-                return result
+                return super().tick(*args, **kwargs)
             count = 1
             rest = args
             if args and isinstance(args[0], int):

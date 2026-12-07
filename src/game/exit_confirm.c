@@ -13,7 +13,6 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/exit_confirm.h"
-#include "game/loop.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -24,11 +23,9 @@
 #define PROMPT_ROW_NAME  3
 #define PROMPT_ROW_HINT  4
 
-u8 exit_confirm_state;   // EXIT_CONFIRM_IDLE / _SHOWN / _ARMED
-// Set every frame by the PyBoy sitecustomize hook so scripted routes keep
-// committing on contact; test_exit_confirm.py opts out.
-u8 exit_confirm_skip;
-static u16 exit_confirm_frame;
+extern u8 attract_mute;   // intro.c; bit 1 is the test skip (see header)
+
+u8 exit_confirm_state;   // phase (IDLE / SHOWN / ARMED) | TOUCHED
 
 static u8 glyph(char c) {
     switch (c) {
@@ -79,24 +76,21 @@ static u8 destination_stage(void) {
 
 // 1 = hold the hero at this exit this frame; 0 = let the exit commit.
 static u8 confirm(u8 stage, u8 is_portal) {
-    u8 fresh;
-    if (exit_confirm_skip || stage == 0xFF) return 0;
-    fresh = (exit_confirm_state == EXIT_CONFIRM_IDLE)
-        || (u16)(loop_frame_counter - exit_confirm_frame) > 1;
-    exit_confirm_frame = loop_frame_counter;
-    if (fresh) {
-        exit_confirm_state = EXIT_CONFIRM_SHOWN;
+    if ((attract_mute & ATTRACT_MUTE_EXIT_SKIP) || stage == 0xFF) return 0;
+    if (EXIT_CONFIRM_PHASE() == EXIT_CONFIRM_IDLE) {
+        exit_confirm_state = EXIT_CONFIRM_SHOWN | EXIT_CONFIRM_TOUCHED;
         draw_line(PROMPT_ROW_NAME, stage_names[stage]);
         draw_line(PROMPT_ROW_HINT, "A TWICE");
         sfx_play(SFX_TICK);
         return 1;
     }
+    exit_confirm_state |= EXIT_CONFIRM_TOUCHED;
     if (input_pressed & J_A) {
-        if (exit_confirm_state == EXIT_CONFIRM_ARMED) {
+        if (EXIT_CONFIRM_PHASE() == EXIT_CONFIRM_ARMED) {
             clear_prompt();
             return 0;
         }
-        exit_confirm_state = EXIT_CONFIRM_ARMED;
+        exit_confirm_state = EXIT_CONFIRM_ARMED | EXIT_CONFIRM_TOUCHED;
         draw_line(PROMPT_ROW_HINT, "A AGAIN");
         sfx_play(SFX_TICK);
         return 1;
@@ -115,7 +109,7 @@ static u8 confirm(u8 stage, u8 is_portal) {
 // never reach this.
 u8 run_state_leave_town(void) BANKED {
     if (confirm(destination_stage(), 0)) {
-        if (exit_confirm_state != EXIT_CONFIRM_IDLE) player.y = 0;
+        if (EXIT_CONFIRM_PHASE() != EXIT_CONFIRM_IDLE) player.y = 0;
         return 1;
     }
     run_state_enter_from_world();
@@ -127,7 +121,10 @@ u8 exit_confirm_portal(void) BANKED {
     return confirm(destination_stage(), 1);
 }
 
-// Called while a prompt is up: stepping off the exit takes it down.
+// Called each room frame while a prompt is up: a frame with no exit contact
+// since the last tick means the hero stepped off, which takes it down.
 void exit_confirm_tick(void) BANKED {
-    if ((u16)(loop_frame_counter - exit_confirm_frame) > 1) clear_prompt();
+    if (exit_confirm_state & EXIT_CONFIRM_TOUCHED)
+        exit_confirm_state &= (u8)~EXIT_CONFIRM_TOUCHED;
+    else clear_prompt();
 }

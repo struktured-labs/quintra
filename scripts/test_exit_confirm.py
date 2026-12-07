@@ -23,7 +23,8 @@ from test_will_max import PLAYER, addr, boot, press  # noqa: E402
 RS = addr("_run_state")
 TILEMAP = addr("_room_tilemap")
 STATE = addr("_exit_confirm_state")
-SKIP = addr("_exit_confirm_skip")
+MUTE = addr("_attract_mute")
+EXIT_SKIP = 0x02            # ATTRACT_MUTE_EXIT_SKIP (exit_confirm.h)
 ENTITIES = addr("_entities")
 BG_ORIGIN_X = addr("_room_bg_origin_x")
 BG_ORIGIN_Y = addr("_room_bg_origin_y")
@@ -40,9 +41,14 @@ def place(pb, x, y):
         pb.memory[PLAYER + off] = value
 
 
+def phase(pb):
+    """IDLE / SHOWN / ARMED, without the per-frame TOUCHED bit."""
+    return pb.memory[STATE] & 0x03
+
+
 def tick(pb, n):
     for _ in range(n):
-        pb.memory[SKIP] = 0
+        pb.memory[MUTE] &= ~EXIT_SKIP & 0xFF
         pb.memory[PLAYER + 15] = 60      # i-frames: no stray hit moves us
         pb.tick()
 
@@ -82,27 +88,27 @@ def check_riftwild_gate():
         room = pb.memory[RS + 1]
         place(pb, 72, 52)
         tick(pb, 20)
-        assert pb.memory[STATE] == SHOWN, f"no prompt on the stage gate ({pb.memory[STATE]})"
+        assert phase(pb) == SHOWN, f"no prompt on the stage gate ({phase(pb)})"
         assert pb.memory[RS + 1] == room, "the gate committed on contact"
         assert name_on_screen(pb, BGT_AREA_V), "the prompt does not name VERDANT HOLLOW"
 
         press(pb, "a")
         tick(pb, 30)
-        assert pb.memory[STATE] == ARMED, "the first A did not arm the gate"
+        assert phase(pb) == ARMED, "the first A did not arm the gate"
         assert pb.memory[RS + 1] == room, "a single A left the region"
 
         press(pb, "b")
         tick(pb, 30)
-        assert pb.memory[STATE] == IDLE and pb.memory[RS + 1] == room, (
+        assert phase(pb) == IDLE and pb.memory[RS + 1] == room, (
             "B did not cancel and stay")
         assert not name_on_screen(pb, BGT_AREA_V), "B left the prompt on screen"
 
         place(pb, 72, 52)
         tick(pb, 10)
-        assert pb.memory[STATE] == SHOWN, "the gate did not prompt again"
+        assert phase(pb) == SHOWN, "the gate did not prompt again"
         place(pb, 72, 96)                        # walk away
         tick(pb, 10)
-        assert pb.memory[STATE] == IDLE and pb.memory[RS + 1] == room, (
+        assert phase(pb) == IDLE and pb.memory[RS + 1] == room, (
             "walking away did not take the prompt down")
         assert not name_on_screen(pb, BGT_AREA_V), "the prompt outlived the hero leaving it"
 
@@ -128,7 +134,7 @@ def check_village():
         saw_prompt = False
         for _ in range(240):
             tick(pb, 1)
-            saw_prompt |= pb.memory[STATE] != IDLE
+            saw_prompt |= phase(pb) != IDLE
             if pb.memory[RS + 1] == village:
                 break
         assert pb.memory[RS + 1] == village, "could not walk into the village"
@@ -139,29 +145,29 @@ def check_village():
         # North gate: leaves for stage 4, Frost Vault.
         place(pb, 72, 0)
         tick(pb, 10)
-        assert pb.memory[STATE] == SHOWN, "no prompt on the village's north gate"
+        assert phase(pb) == SHOWN, "no prompt on the village's north gate"
         assert pb.memory[RS + 1] == village, "the north gate committed on contact"
         assert name_on_screen(pb, BGT_AREA_F), "the prompt does not name FROST VAULT"
         press(pb, "a")
         tick(pb, 30)
-        assert pb.memory[STATE] == ARMED and pb.memory[RS + 1] == village, (
+        assert phase(pb) == ARMED and pb.memory[RS + 1] == village, (
             "a single A left the village")
         press(pb, "b")
         tick(pb, 30)
-        assert pb.memory[STATE] == IDLE and pb.memory[RS + 1] == village, (
+        assert phase(pb) == IDLE and pb.memory[RS + 1] == village, (
             "B did not keep the hero in the village")
 
         place(pb, 72, 0)
         tick(pb, 10)
         place(pb, 72, 40)                        # walk away
         tick(pb, 10)
-        assert pb.memory[STATE] == IDLE and pb.memory[RS + 1] == village
+        assert phase(pb) == IDLE and pb.memory[RS + 1] == village
 
         # Village streets stay free: east is the market.
         place(pb, 144, 60)
         for _ in range(90):
             tick(pb, 1)
-            assert pb.memory[STATE] == IDLE, "a village street prompted"
+            assert phase(pb) == IDLE, "a village street prompted"
         assert pb.memory[RS + 19] == TOWN_MARKET, "east did not reach the market"
         place(pb, 0, 60)
         tick(pb, 90)
