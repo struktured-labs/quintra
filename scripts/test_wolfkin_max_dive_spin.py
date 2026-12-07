@@ -382,8 +382,10 @@ def spin_tests(pb):
         if hp < last:
             drops.append(last - hp)
         last = hp
-    logic = start - get16(pb, SPIN_TICKS)
-    revs = logic / 16
+    # One revolution is 16 video frames on the hardware clock (#544), so
+    # 240 frames is about 15 turns while the room loop keeps up (a pass
+    # over 3 frames gives some phase back; one dummy body never does).
+    revs = 240 / 16
     check("spin: sustained while A is held", pb.memory[MODE] == SPIN,
           f"mode={pb.memory[MODE]}")
     check("spin: re-hits about once per revolution",

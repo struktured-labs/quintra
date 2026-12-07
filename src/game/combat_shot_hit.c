@@ -233,7 +233,10 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
             }
             knockback_enemy(ej, kvx, kvy, poise);
         }
-        if (g_hitstop < (weak ? 2 : 1)) g_hitstop = weak ? 2 : 1;
+        /* #544: the MAX Whirlwind never freezes the world: it is one
+         * continuous turn, and a crowd would stall it on every cut. */
+        if (!claw_is_whirlwind(shot)
+            && g_hitstop < (weak ? 2 : 1)) g_hitstop = weak ? 2 : 1;
         if (weak) {
             i16 hx = FIX8_TO_INT(ej->x) + 4;
             i16 hy = FIX8_TO_INT(ej->y) + 4;

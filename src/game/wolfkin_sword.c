@@ -210,15 +210,13 @@ void wolfkin_sword_update(entity_t *e) BANKED {
     u8 age = e->ai_data[0];
     u8 seg = e->state;
     u8 blank;
-    /* MAX blades wrap: 256 is a whole number of 16-age revolutions. */
-    if (age < 0xF0 || maxb) e->ai_data[0] = (u8)(age + 1);
+    /* The whirlwind's age is its shared frame phase, set by wolfkin_max.c
+     * (17..32, never blank), which also clears the latch and each piece's
+     * last-body memory once per revolution (#544). */
+    if (!(maxb && slash) && age < 0xF0) e->ai_data[0] = (u8)(age + 1);
     age = e->ai_data[0];
     blank = (u8)(age < 3);
     if (maxb && slash) {
-        /* Whirlwind: each body is cut again once per revolution. */
-        /* wolfkin_max.c clears the shared swing latch once per turn; each
-         * piece clears its own last-body memory here. */
-        if (!(age & 15)) e->ai_data[5] = 0xFF;
         age = loop_age(age);
     } else {
         blank = (u8)(spin_step(age) == 0xFF || spin_step(age) == 0);
