@@ -93,7 +93,10 @@ void facet_ram_draw(entity_t *e, u8 oam, u8 bx, u8 by, u8 pal) BANKED {
         t = (facing == 4) ? SPR_MEDIUM_FACET_RAM_V
             : SPR_MEDIUM_FACET_RAM_H;
         t0 = t; t1 = (u8)(t + 1);
-        t2 = (u8)(t + 2); t3 = (u8)(t + 3);
+        // t3 from t2, not t: SDCC 4.5.1 compiled `t3 = t + 3` here as
+        // `add a,#2; ...; add a,#3` (t + 5), so a south-facing Facet Ram
+        // wore the Dread Reaper's tile 251 (#500).
+        t2 = (u8)(t + 2); t3 = (u8)(t2 + 1);
     }
 
     if (e->ai_data[7]) {
