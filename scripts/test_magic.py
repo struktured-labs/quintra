@@ -6,7 +6,8 @@ and A+B in either order stays the special (Oath / Spirit Convergence) and
 never casts a spell.
 """
 
-from test_will_max import ENTITIES, ENTITY_SIZE, PLAYER, addr, boot, put16
+from test_will_max import (ENTITIES, ENTITY_SIZE, PLAYER, addr, boot, put16,
+                           reset_shot_box)
 
 HEROES = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
 SPELLS = ("MOONFIRE", "FLAME WARD", "THUNDER", "STONESKIN", "HEX",
@@ -108,6 +109,10 @@ def arena(pb, mp=None):
     # strikes. A bare entity-table wipe leaves Convergence/ward/thunder
     # statics live; those leftovers can eat the Thunder ST_STOP apply.
     pb.memory[ROOM_SERIAL] = (pb.memory[ROOM_SERIAL] + 1) & 0xFF
+    # A lagging frame can end mid combat_resolve; the stale stroke box then
+    # chips the freshly planted body for 1 and a "spell landed" wait fires
+    # before the spell does (Hex read status 0 off that chip).
+    reset_shot_box(pb)
     # A distant durable body keeps the room's clear reward (MP refund) away.
     entity(pb, 31, 2, 150, 8, hp=200)
     pb.memory[slot(31) + 1] = 0x03   # off screen: no spell targets it

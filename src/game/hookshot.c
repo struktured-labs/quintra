@@ -34,6 +34,10 @@ void secondary_fire(u8 dir,u8 moving,u8 damage) BANKED {
 }
 
 void secondary_cooldown_tick(void) BANKED {
+    // Re-check here: room_tick tests the charge before this far call, and a
+    // debugger or test harness write between the two (a PyBoy frame can end
+    // mid-loop when a frame overruns) wrapped 0 to a 255-tick lockout.
+    if (!player.active_charge) return;
     if (--player.active_charge==0)
         fx_spawn(SPR_FX_IMPACT,6,player.x+4,player.y+2,6);
 }

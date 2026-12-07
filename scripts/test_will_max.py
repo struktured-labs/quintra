@@ -85,6 +85,11 @@ def clear_arena(pb):
     put16(pb, PLAYER + 9, 80)
     put16(pb, PLAYER + 11, 72)
     pb.memory[PLAYER + 22] = 0
+    reset_shot_box(pb)
+
+
+def reset_shot_box(pb):
+    """Discard the last resolved stroke's hurtbox (combat_reset_shot_box)."""
     # A resolved stroke leaves its hurtbox in WRAM. Mid-test arena wipes
     # must discard it: a PyBoy tick can resume after combat_load_shot_box
     # and chip a newly planted body (impact at 0,0, dmg 0 becoming 1).
