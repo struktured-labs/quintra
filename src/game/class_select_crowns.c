@@ -145,3 +145,4 @@ void class_select_attr_prepare(void) BANKED {
     p = cs_label(p, 1);
     cs_digits(p, c->base_stats.spd);
 }
+

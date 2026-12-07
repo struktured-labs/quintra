@@ -24,10 +24,18 @@ def addr(name):
     return int(match.group(1), 16)
 
 
-RS, PL, EN, SCREEN, TRACK = map(
+RS, PL, EN, SCREEN, TRACK, DEATH_TIMER = map(
     addr,
-    ("_run_state", "_player", "_entities", "_loop_current_screen", "_music_track_id"),
+    ("_run_state", "_player", "_entities", "_loop_current_screen",
+     "_music_track_id", "_death_timer"),
 )
+DS_PHASE = addr("_death_screen_phase")
+
+# death_screen.c: hand-drawn card tiles live in VRAM bank 1 from 0x40;
+# the 2x score digits follow the 14 frame/panel tiles.
+DS_BG_BASE = 0x40
+DS_DIGIT_TOP = DS_BG_BASE + 14
+DS_DIGIT_BOT = DS_BG_BASE + 24
 
 
 def press(pb, button, held=4, released=4):
@@ -105,14 +113,30 @@ def main():
         first.memory[projectile + 25] = 0x77
         first.memory[projectile + 26] = 4
 
+        saw_fall = False
         for _ in range(180):
             # A legal warm transition may inherit either VRAM bank. Hold the
             # selector on attributes so Game Over must choose tile bank 0
             # before loading its font and drawing, as Pocket hardware requires.
             first.memory[0xFF4F] = 1
             first.tick()
+            if not saw_fall and first.memory[DEATH_TIMER]:
+                # Permadeath is decided on the frame of the fall, not 50
+                # frames later on the card: a power-off during the beat must
+                # neither resume the run nor leave the death uncounted.
+                saw_fall = True
+                first.memory[0x0000] = 0x0A
+                first.memory[0x4000] = 0
+                assert first.memory[0xA000] != ord("Q"), \
+                    "suspend save still valid during the death beat"
+                first.memory[0x4000] = 1
+                runs_at_fall = first.memory[0xA005] | (first.memory[0xA006] << 8)
+                first.memory[0x4000] = 0
+                first.memory[0x0000] = 0
+                assert runs_at_fall == 1, "death not counted at the fall"
             if first.memory[SCREEN] == 11:
                 break
+        assert saw_fall, "never observed the death beat"
         assert first.memory[SCREEN] == 11, (
             f"fatal combat never entered SCREEN_GAMEOVER: screen={first.memory[SCREEN]} "
             f"hp={first.memory[PL + 2]} projectile="
@@ -122,8 +146,20 @@ def main():
         )
         # The dispatcher publishes the new screen id immediately before its
         # banked enter() finishes drawing, recording SRAM, and starting audio.
+        # Phase 0: the chibi skull pops up from below (SCY rise), loaded
+        # whole into BG VRAM bank 1. An early A press cannot skip it.
+        for _ in range(4):
+            first.tick()
+        assert first.memory[DS_PHASE] == 0, "death did not open on the skull"
+        press(first, "a", held=2, released=2)
+        assert first.memory[DS_PHASE] == 0, "an early A press skipped the skull"
+        for _ in range(30):
+            first.tick()
+        assert first.memory[0xFF42] in (0, 1, 255), \
+            f"skull did not settle: SCY={first.memory[0xFF42]}"
+        assert first.memory[DS_PHASE] == 0
         enter_frames = 0
-        for enter_frames in range(1, 241):
+        for enter_frames in range(1, 361):
             first.tick()
             if first.memory[TRACK] == 20:
                 break
@@ -131,40 +167,65 @@ def main():
         assert first.memory[TRACK] == 20, (
             f"game-over did not request track 20: track={first.memory[TRACK]}"
         )
-        assert enter_frames <= 120, \
-            f"game-over entry remained blank too long: {enter_frames} frames"
-        # Console glyph writes change tile IDs only. A game-over screen must
-        # also clear the CGB attribute plane, otherwise dungeon palette bytes
-        # leak through and make arbitrary score digits appear red/oddly tinted.
+        # Unskipped, the skull hands over to the card on its own (~3.5 s).
+        assert enter_frames <= 260, \
+            f"skull never handed over to the card: {enter_frames} frames"
+        assert first.memory[DS_PHASE] == 1, "card phase not reached"
+        # The death card: every visible cell has an intended palette. Text
+        # rows carry their own palette and the card art lives in VRAM bank 1,
+        # so no stale dungeon attribute byte can tint the score.
         bg_map = 0x9C00 if (first.memory[0xFF40] & 0x08) else 0x9800
+
+        def row_tiles(y, x, n):
+            first.memory[0xFF4F] = 0
+            return bytes(first.memory[bg_map + y * 32 + x:bg_map + y * 32 + x + n])
+
+        def row_attrs(y, x, n):
+            first.memory[0xFF4F] = 1
+            out = bytes(first.memory[bg_map + y * 32 + x:bg_map + y * 32 + x + n])
+            first.memory[0xFF4F] = 0
+            return out
+
+        header = font_tiles("THE SPARK RETURNS")
+        assert row_tiles(1, 1, len(header)) == header, "death card header missing"
+        assert row_attrs(1, 1, len(header)) == bytes(len(header)), \
+            "death card header has a stale palette"
+        # Score 4321 as five 2-tile-tall digits in bank 1, gold palette 2.
+        digits = [0, 4, 3, 2, 1]
+        assert row_tiles(4, 11, 5) == bytes(DS_DIGIT_TOP + d for d in digits), \
+            f"big score top row wrong: {list(row_tiles(4, 11, 5))}"
+        assert row_tiles(5, 11, 5) == bytes(DS_DIGIT_BOT + d for d in digits), \
+            "big score bottom row wrong"
+        assert row_attrs(4, 11, 5) == bytes([0x08 | 2] * 5), \
+            "big score not in bank-1 gold"
+        # First death on a fresh cart is a new best: ribbon on row 6.
+        ribbon = font_tiles(" NEW BEST ")
+        assert row_tiles(6, 9, len(ribbon)) == ribbon, "NEW BEST ribbon missing"
+        assert row_attrs(6, 9, len(ribbon)) == bytes([3] * len(ribbon))
+        # A hard Normal death teaches Easy mode where the player needs it.
+        easy_hint = font_tiles("PICK EASY AT HERO")
+        assert row_tiles(15, 1, len(easy_hint)) == easy_hint, (
+            f"Normal death card omitted the Easy hint: {list(row_tiles(15, 1, 17))}"
+        )
+        # The hero is the real class sprite at 2x: 16 OBJs from bank 1.
+        oam = bytes(first.memory[0xFE00:0xFE00 + 16 * 4])
+        for i in range(16):
+            y, x, tile, attr = oam[i * 4:i * 4 + 4]
+            assert tile == i and attr & 0x0F == 0x09 and 0 < y < 160, \
+                f"hero OBJ {i} wrong: y={y} x={x} tile={tile} attr={attr:#x}"
+        # The doubled tiles must not be blank (they come from the class atlas).
         first.memory[0xFF4F] = 1
-        # A BG map is 32 tiles wide even though the display is 20. Inspect
-        # the visible rows, not the unused 12-tile padding between them.
-        attrs = b"".join(
-            bytes(first.memory[bg_map + y * 32:bg_map + y * 32 + 20])
-            for y in range(18)
-        )
+        hero_bytes = bytes(first.memory[0x8000:0x8100])
         first.memory[0xFF4F] = 0
-        assert attrs == bytes(20 * 18), \
-            "game-over retained stale CGB text palette attributes"
-        game_over = font_tiles("GAME  OVER")
-        rendered_game_over = bytes(first.memory[
-            bg_map + 3 * 32 + 6:bg_map + 3 * 32 + 6 + len(game_over)
-        ])
-        assert rendered_game_over == game_over, (
-            "game-over drew its text into CGB attribute memory"
-        )
-        # A hard Normal death should teach the already-implemented inspection
-        # mode where the player actually needs it. This is an ordinary
-        # cartridge-rendered prompt, not documentation or a test-only overlay.
-        easy_hint = font_tiles("SELECT EASY AT HERO")
-        rendered_hint = bytes(first.memory[
-            bg_map + 13 * 32 + 1:bg_map + 13 * 32 + 1 + len(easy_hint)
-        ])
-        assert rendered_hint == easy_hint, (
-            f"Normal game-over omitted Easy-mode recovery hint: "
-            f"{list(rendered_hint)}"
-        )
+        assert any(hero_bytes), "2x hero tiles are blank"
+
+        # Input guard: a fresh A edge in the first frames must not skip the
+        # card (the old screen left on any A, so a mashed attack skipped it).
+        press(first, "a", held=2, released=2)
+        assert first.memory[SCREEN] == 11, "an early A press skipped the card"
+        for _ in range(60):
+            first.tick()
+        assert first.memory[SCREEN] == 11, "death card left without input"
 
         first.memory[0x0000] = 0x0A
         first.memory[0x4000] = 0

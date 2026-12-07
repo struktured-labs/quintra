@@ -37,6 +37,8 @@ void        class_select_attr_prepare(void) BANKED;
 // Borrowed scratch (spawn_reach.h): no WRAM of their own.
 #define cs_row_name(i) (SCRATCH_CS_ROWS + (u8)((i) * 20))
 #define cs_row_stats (SCRATCH_CS_ROWS + HERO_TROPHY_SLOTS * 20)
+// Epithet (row 8) and vow (row 15) for the cursor's vessel (lore A1).
+void        class_select_draw_lore(void) BANKED;
 void        class_select_enter(void);
 void        class_select_exit(void);
 screen_id_t class_select_tick(u8 keys, u8 pressed);

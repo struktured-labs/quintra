@@ -180,7 +180,7 @@ static void render(void) {
     u8 i;
 
     cls();
-    gotoxy(2, 1);  text_write("CHOOSE YOUR HERO");
+    gotoxy(1, 1);  text_write("CHOOSE YOUR VESSEL");
 
     for (i = 0; i < N_CLASSES; ++i) {
         gotoxy(2, (u8)(3 + i));
@@ -190,6 +190,7 @@ static void render(void) {
     }
     class_select_draw_crowns();
 
+    class_select_draw_lore();
     gotoxy(0, 9);  text_write("ROLE  ");
     text_write(role_tips[class_select_cursor]);
     gotoxy(0, 10); text_write("A ");

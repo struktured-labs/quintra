@@ -87,6 +87,20 @@ class Emu:
                 return self.m[b + 17 + 2], self.m[b + 14]
         return None
 
+    def sram_bytes(self, bank, n=64):
+        self.m[0x0000] = 0x0A
+        self.m[0x4000] = bank
+        v = bytes(self.m[0xA000 + i] for i in range(n))
+        self.m[0x0000] = 0x00
+        return v
+
+    def sram_seed0(self, pattern):
+        self.m[0x0000] = 0x0A
+        self.m[0x4000] = 0x00
+        for i, b in enumerate(pattern):
+            self.m[0xA000 + i] = b
+        self.m[0x0000] = 0x00
+
     def sram0(self):
         self.m[0x0000] = 0x0A       # enable cart RAM
         self.m[0x4000] = 0x00       # SRAM bank 0
@@ -162,6 +176,12 @@ def full_run():
 
 def death_run():
     e = Emu()
+    # A campaign suspend save would sit in SRAM bank 0. Seed a marker so a
+    # wipe on the rush death (the campaign's permadeath path) shows up.
+    e.until(lambda: e.scr() == TITLE, 3000)
+    marker = bytes((0x5A ^ i) for i in range(16))
+    e.sram_seed0(marker)
+    meta_before = e.sram_bytes(1)
     if start_rush(e) is False:
         check(False, "death run: rush start")
         return
@@ -176,6 +196,10 @@ def death_run():
             break
     check(e.scr() == BOSS, f"death -> rush results (screens seen {sorted(seen)})")
     check(11 not in seen, "death never shows GAME OVER")
+    check(e.sram_bytes(0, 16) == marker,
+          "rush death leaves SRAM bank 0 (campaign suspend) untouched")
+    check(e.sram_bytes(1) == meta_before,
+          "rush death leaves the campaign meta record untouched")
     e.pb.stop(save=False)
 
 
