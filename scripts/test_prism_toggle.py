@@ -299,10 +299,11 @@ def run_stage(stage, frames):
 
 
 def main():
-    if not DUMP.exists():
-        subprocess.run(["cargo", "build", "--release", "-q", "-p",
-                        "quintra-procgen", "--bin", "prism-dump"],
-                       cwd=ROOT, check=True)
+    # Always let cargo decide (fast when fresh); an existence check reused
+    # a binary built from another branch (#475).
+    subprocess.run(["cargo", "build", "--release", "-q", "-p",
+                    "quintra-procgen", "--bin", "prism-dump"],
+                   cwd=ROOT, check=True)
     OUT.mkdir(parents=True, exist_ok=True)
     frames = []
     scaled = []

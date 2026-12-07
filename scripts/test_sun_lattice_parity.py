@@ -66,9 +66,10 @@ int main(int argc, char **argv) {
 def main():
     rooms = int(sys.argv[1]) if len(sys.argv) > 1 else 2000
     cc = os.environ.get("CC", "cc")
-    if not DUMP.exists():
-        subprocess.run(["cargo", "build", "--release", "-p", "quintra-procgen",
-                        "--bin", "sun-lattice-dump"], cwd=ROOT, check=True)
+    # Always let cargo decide (fast when fresh); an existence check reused
+    # a binary built from another branch (#475).
+    subprocess.run(["cargo", "build", "--release", "-p", "quintra-procgen",
+                    "--bin", "sun-lattice-dump"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as tmp:
         main_c = Path(tmp) / "host_main.c"
         exe = Path(tmp) / "slhost"
