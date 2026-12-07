@@ -103,8 +103,10 @@ Censer HP 20 / speed 40, all damage 2. Periods (`Behavior.period`): Hopper
   Lifetime 180 frames; it outlives its censer. Melee blades cut it in one
   stroke (a deliberate reward for closing in).
 - Odd shots have no player-owned mover, so nothing converts them: the
-  Mirror tool leaves them alone (too heavy to turn) and the Mirror magic
-  breaks them like a boss shot. Erasers (vortex, Will waves) delete them as
+  Mirror tool's reflection shatters them (`projectile.c` kills a
+  player-owned odd shot; the check moved there from `dungeon_tools.c`
+  because bank 8 hit its floor) and the Mirror magic breaks them like a
+  boss shot. Erasers (vortex, Will waves) delete them as
   usual.
 
 Stats follow the stage curve of their neighbours (HP 14-26, damage 2, score
