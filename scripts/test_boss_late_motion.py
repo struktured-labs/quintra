@@ -101,7 +101,7 @@ def main():
     pb, boss = enter_boss(8, keep_open=True)
     half_health(pb, boss)
     center = pos(pb, boss)
-    pb.memory[boss + 2] = 2
+    pb.memory[boss + 2] = 3  # half HP is the Void's third act (#318)
     pb.memory[boss + 5] = 0
     pb.memory[boss + 20] |= 0x40
     pb.memory[boss + 18] = 48
