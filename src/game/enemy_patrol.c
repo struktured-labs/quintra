@@ -19,6 +19,7 @@
 #include "render/tiles.h"
 #include "content.h"
 #include "game/enemy_def.h"
+#include "game/reaper_cast.h"
 
 // SDCC's banked argument window is not stable across a nested banked/FX call.
 // Preserve the one projectile slot these cold rejection transactions retire
@@ -329,46 +330,7 @@ void stage_reaper_update(entity_t *e) BANKED {
             sfx_play(SFX_TICK);
         }
         if (e->ai_data[3] == 0) {
-            u8 dir = (u8)(e->ai_data[4] & 7);
-            u8 side;
-            u8 shot = projectile_spawn_enemy_v(
-                FIX8_TO_INT(e->x) + 4,
-                FIX8_TO_INT(e->y) + 5,
-                (i8)(dir8_dx[dir] * 2), (i8)(dir8_dy[dir] * 2), 1);
-            if (shot != 0xFF) {
-                entities[shot].sprite_tile = SPR_FX_MORTAL_SCYTHE;
-                entities[shot].palette = 4;
-                entities[shot].hitbox = (u8)0xAA;
-                entities[shot].state_timer = 100;
-                entities[shot].ai_data[6] = PROJ_AUX_MORTAL_SCYTHE;
-            }
-            // Two slower side lanes make the mortal cast a room event rather
-            // than one tiny projectile that can pass unnoticed. They deal
-            // ordinary damage; only the clearly distinct central scythe owns
-            // the cut-to-one-heart rule.
-            for (side = 1; side <= 2; ++side) {
-                u8 wing;
-                if (!RUN_IS_EASY()) {
-                    boss_projectile_spawn(e->x+4,e->y+5,
-                        ((dir+(side==1 ? 1 : 7))<<2)&31,
-                        BOSS_SHOT_WAVE,1,2);
-                    continue;
-                }
-                wing = projectile_spawn_enemy_v(
-                    FIX8_TO_INT(e->x) + 4,
-                    FIX8_TO_INT(e->y) + 5,
-                    dir8_dx[(u8)((dir + (side == 1 ? 1 : 7)) & 7)],
-                    dir8_dy[(u8)((dir + (side == 1 ? 1 : 7)) & 7)], 2);
-                if (wing != 0xFF) {
-                    entities[wing].palette = 4;
-                    entities[wing].state_timer = 110;
-                }
-            }
-            {
-                enemy_def_t edef;
-                enemy_load_def(ENEMY_STAGE_REAPER, &edef);
-                e->palette = (e->flags & EF_ELITE) ? 6 : edef.palette;
-            }
+            stage_reaper_release(e);
             e->ai_data[2] = 2;
             e->ai_data[3] = 60;
         }

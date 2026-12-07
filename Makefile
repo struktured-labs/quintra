@@ -323,6 +323,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_dungeon_director.py
 	$(PYBOY_RUN) scripts/test_return_echo.py
 	$(PYBOY_RUN) scripts/test_return_miniboss.py
+	$(PYBOY_RUN) scripts/test_reaper_respec.py
 	uv run --quiet --with pyboy python scripts/test_score.py
 	uv run --quiet --with pyboy python scripts/test_diagonal_dash.py
 	uv run --quiet --with pyboy python scripts/test_block_lower_edge.py
