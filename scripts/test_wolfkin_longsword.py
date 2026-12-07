@@ -524,8 +524,10 @@ def test_spin_knocks_every_side_outward():
     away from the hero: 3 px along the side it stands on, diagonals both
     axes. Enemy AI is held (room_continue_hold, the #472 Continue hold) so
     a body's own step cannot net against the push; knockback is applied by
-    combat, not enemy_update. Bodies are re-pinned each frame; the push is
-    read before that."""
+    combat, not enemy_update. A body is pinned until its first hit lands
+    (hp drops), then left alone and its total displacement read at the end:
+    a PyBoy tick can end between the three knockback steps, so re-pinning
+    every tick would erase the tail of a push."""
     hold = addr("_room_continue_hold")
     pb = boot(0)
     try:
@@ -541,26 +543,31 @@ def test_spin_knocks_every_side_outward():
             r = 28 if (dx == 0 or dy == 0) else 19
             foes.append(spawn_foe(pb, cx + dx * r - 4, cy + dy * r - 4, hp=20))
         spots = pin_spots(pb, foes)
-        best = [(0, 0)] * len(foes)
+        hit = [False] * len(foes)
         pb.memory[PLAYER + 22] = 0
         pb.button_press("a")
         for f in range(300):
             if f == 2:
                 pb.button_release("a")
             pb.memory[hold] = 200
-            for e, x, y in spots:
-                put16(pb, e + 3, x)
-                put16(pb, e + 7, y)
+            for k, (e, x, y) in enumerate(spots):
+                if not hit[k]:
+                    put16(pb, e + 3, x)
+                    put16(pb, e + 7, y)
             pb.tick(1)
             for k, (e, x, y) in enumerate(spots):
-                mx = signed16(get16(pb, e + 3)) - x
-                my = signed16(get16(pb, e + 7)) - y
-                dx, dy = sides[k]
-                out = (mx * dx, my * dy)
-                if out[0] + out[1] > best[k][0] + best[k][1]:
-                    best[k] = out
+                if pb.memory[e + 14] < 20:
+                    hit[k] = True
             if f > 4 and not fang_segs(pb):
                 break
+        pb.memory[hold] = 200
+        pb.tick(2)
+        assert all(hit), f"spin missed sides {[s_ for s_, h in zip(sides, hit) if not h]}"
+        best = []
+        for k, (e, x, y) in enumerate(spots):
+            dx, dy = sides[k]
+            best.append(((signed16(get16(pb, e + 3)) - x) * dx,
+                         (signed16(get16(pb, e + 7)) - y) * dy))
         for (dx, dy), (ox, oy) in zip(sides, best):
             need_x = 3 if dx else 0
             need_y = 3 if dy else 0
