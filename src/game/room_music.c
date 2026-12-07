@@ -12,6 +12,7 @@
 #include "game/cinder_big.h"
 #include "render/palette.h"
 #include "render/tiles.h"
+#include "render/odd_art.h"
 #include "content.h"
 
 static u8 return_identity_loaded;
@@ -98,6 +99,7 @@ void room_load_dynamic_fx_identity(void) BANKED {
                 break;
         }
         tiles_load_spear_sprite();
+        if (!run_state.world_mode) odd_art_load(stage);
     }
     if (!run_state.world_mode && !town && !run_state_is_shop()) {
         tiles_load_dread_bell_sprite();

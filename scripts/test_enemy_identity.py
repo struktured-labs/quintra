@@ -38,6 +38,10 @@ IDENTITIES = {
     41: (220, 4),
     42: (219, 4),
     43: (219, 6),
+    # Lane-13 odd bodies share bank-1 slot A, stage-multiplexed (odd_art.c).
+    45: (112, 4),
+    46: (112, 3),
+    47: (112, 6),
 }
 
 SPECIALISTS = {

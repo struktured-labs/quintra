@@ -8,6 +8,7 @@
 #include "core/types.h"
 #include "game/enemy_ai.h"
 #include "game/enemy_new_ai.h"
+#include "game/enemy_odd.h"
 #include "game/enemy_new_draw.h"
 #include "game/entity.h"
 #include "game/player.h"
@@ -867,6 +868,7 @@ void new_monster_update(entity_t *e, const enemy_def_t *def) BANKED {
     else if (kind == AI_ZIGZAG) zag_dart_tick(e, def);
     else if (kind == AI_BEAM_CASTER) leybeam_tick(e, def);
     else if (kind == AI_BOMB_LOBBER) fuse_hurler_tick(e, def);
+    else if (kind == AI_BEHAVIOR) odd_monster_update(e, def);
     else if (kind == AI_GRABBER) {
         vault_hand_tick(e, def);
         vault_hand_offer_grab(e);

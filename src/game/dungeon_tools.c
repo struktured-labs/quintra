@@ -291,6 +291,8 @@ static void tool_mirror(void) {
         entity_t *e = &entities[i];
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_PROJECTILE
             || (e->flags & EF_PLAYER_PROJ)) continue;
+        /* A 16x16 odd shot has no player-owned mover: too heavy to turn. */
+        if (e->ai_data[6] == PROJ_AUX_ODD_SHOT) continue;
         e->flags |= EF_PLAYER_PROJ;
         e->vx = (i8)-e->vx;
         e->vy = (i8)-e->vy;

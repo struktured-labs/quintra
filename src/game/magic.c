@@ -784,7 +784,8 @@ static void tick_flame_ward(void) {
 
 static void reflect_shot(u8 i) {
     entity_t *e = &entities[i];
-    if (e->flags & EF_BOSS_PROJECTILE) {
+    /* Boss shots and 16x16 odd shots have no player-owned form: break. */
+    if ((e->flags & EF_BOSS_PROJECTILE) || e->ai_data[6] == PROJ_AUX_ODD_SHOT) {
         fx_spawn(SPR_FX_IMPACT, 7, e->x, e->y, 6);
         entity_kill(i);
         return;

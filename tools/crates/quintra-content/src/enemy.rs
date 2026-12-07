@@ -66,6 +66,43 @@ pub enum AiScriptId {
     BeamCaster   { tell_ticks: u8, beam_ticks: u8, cooldown_ticks: u8 },
     /// Walk, telegraph, lob a fused bomb; close-range wind-up blast.
     BombLobber   { walk_ticks: u8, tell_ticks: u8, cooldown_ticks: u8 },
+    /// Composable lane-13 behavior: any movement with any attack. `period`
+    /// is the frames between attack telegraphs (see 2026-12-07 spec).
+    Behavior     { movement: OddMove, attack: OddAttack, period: u8 },
+}
+
+/// Movement half of `AiScriptId::Behavior`. Values are the C `ODD_MOVE_*`.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum OddMove {
+    /// Leap arcs: crouch, airborne arc with a landing shadow, land.
+    Leap,
+    /// Crawl along the room rim (wall-hugging), clockwise or counter.
+    WallHug,
+    /// Lissajous figure-8 float around a drifting anchor.
+    Figure8,
+}
+
+impl OddMove {
+    pub const fn code(self) -> u8 {
+        match self { OddMove::Leap => 0, OddMove::WallHug => 1, OddMove::Figure8 => 2 }
+    }
+}
+
+/// Attack half of `AiScriptId::Behavior`. Values are the C `ODD_ATK_*`.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum OddAttack {
+    /// Ring of eight slow shots from the feet (fired on landing / surfacing).
+    Shockwave,
+    /// 16x16 spinning glaive thrown along the hero's row or column; returns.
+    Glaive,
+    /// Slow 16x16 homing orb with 3 HP; can be shot down.
+    HomingOrb,
+}
+
+impl OddAttack {
+    pub const fn code(self) -> u8 {
+        match self { OddAttack::Shockwave => 0, OddAttack::Glaive => 1, OddAttack::HomingOrb => 2 }
+    }
 }
 
 

@@ -56,7 +56,8 @@ u8 enemy_spawn(u8 enemy_content_id, u8 tile_x, u8 tile_y) BANKED {
             || enemy_content_id == ENEMY_BOMBER
             || enemy_content_id == ENEMY_WARLOCK
             || enemy_content_id == ENEMY_BANE_BRUTE
-            || enemy_content_id == ENEMY_VAULT_HAND) {
+            || enemy_content_id == ENEMY_VAULT_HAND
+            || enemy_content_id >= ENEMY_CINDER_HOPPER) {
             e->hitbox = (u8)0xDD;
         } else {
             e->hitbox = (6 << 4) | 6;

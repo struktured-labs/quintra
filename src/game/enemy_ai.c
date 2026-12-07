@@ -598,7 +598,8 @@ static void enemy_update_from_def(entity_t *e, u8 id) {
         enemy_load_def(id, &def_cache);
         def_cache_id = id;
     }
-    if (def->ai_kind >= AI_BLINK_CASTER && def->ai_kind <= AI_BOMB_LOBBER) {
+    /* AI_BEHAVIOR (21) follows AI_BOMB_LOBBER: bank 25 dispatches it. */
+    if (def->ai_kind >= AI_BLINK_CASTER && def->ai_kind <= AI_BEHAVIOR) {
         new_monster_update(e, def);
         return;
     }

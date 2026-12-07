@@ -72,7 +72,9 @@ pub const STAGES: [StageTheme; 9] = [
         // blooms into invulnerable echoes then contracts, the latter splits,
         // scatters, and reforms.  They replace the old Skeleton slice rather
         // than adding bodies, HP, or a new procgen draw.
-        enemy_pool: &[(11, 8), (6, 18), (4, 16), (14, 16), (25, 12), (15, 12), (40, 6), (39, 6), (41, 6)],
+        // Lane 13: Cinder Hopper (45) takes four points each from the last two
+        // bands, so every earlier CDF band keeps its rolls.
+        enemy_pool: &[(11, 8), (6, 18), (4, 16), (14, 16), (25, 12), (15, 12), (40, 6), (39, 4), (41, 4), (45, 4)],
     },
     // 3 — Frost Vault (icy cyan/white)
     StageTheme {
@@ -93,7 +95,8 @@ pub const STAGES: [StageTheme; 9] = [
         // readable lane hazard, while Frost Lancers take the upper 8% of the
         // old Wisp band. The total stays 100: a new lane decision, not more
         // bodies or a changed procgen draw count.
-        enemy_pool: &[(5, 15), (28, 8), (3, 12), (6, 14), (10, 10), (16, 19), (32, 6), (35, 8), (36, 8)],
+        // Lane 13: Rim Glaive (46) takes half of the final Hex Walker band.
+        enemy_pool: &[(5, 15), (28, 8), (3, 12), (6, 14), (10, 10), (16, 19), (32, 6), (35, 8), (36, 4), (46, 4)],
     },
     // 4 — Toxic Mire (sickly yellow-green)
     StageTheme {
@@ -132,7 +135,9 @@ pub const STAGES: [StageTheme; 9] = [
         // Mixed-room seed that still rolls id 27 under this CDF.
         // Bubble (id 44) replaces the final Fuse Hurler slot so the pool
         // stays at 10 entries. Bramble's Mixed-room CDF (70-74) is unchanged.
-        enemy_pool: &[(7, 15), (5, 18), (11, 12), (19, 15), (22, 10), (27, 5), (32, 6), (35, 8), (37, 6), (44, 5)],
+        // Lane 13: Hollow Censer (47) is carved from the last three bands; the
+        // Bramble band (70-74) and everything before it are unchanged.
+        enemy_pool: &[(7, 15), (5, 18), (11, 12), (19, 15), (22, 10), (27, 5), (32, 6), (35, 6), (37, 5), (44, 3), (47, 5)],
     },
     // 6 — Golden Temple (warm gold/sand)
     StageTheme {
@@ -147,7 +152,8 @@ pub const STAGES: [StageTheme; 9] = [
         // The Sunwheel makes the Temple a positioning test: it maintains a
         // compact orbit and marks a changing opposite lane, while the rest
         // of the pool preserves room for melee and counter-play lessons.
-        enemy_pool: &[(4, 10), (7, 13), (18, 10), (20, 15), (21, 15), (24, 10), (32, 6), (36, 8), (42, 8), (37, 5)],
+        // Lane 13: Rim Glaive (46) is carved from the last two bands.
+        enemy_pool: &[(4, 10), (7, 13), (18, 10), (20, 15), (21, 15), (24, 10), (32, 6), (36, 8), (42, 6), (37, 3), (46, 4)],
     },
     // 7 — Bloodmoon (crimson/black)
     StageTheme {
@@ -163,7 +169,8 @@ pub const STAGES: [StageTheme; 9] = [
         // real weaving and the three-head animation extend it naturally.
         boss_hp_bonus: 248, boss_hp_cap: 150, endless_boss_hp_cap: 150,
         boss_dmg_bonus: 4, mb_variant: 0, room_archetype: 7,
-        enemy_pool: &[(7, 16), (11, 17), (8, 15), (20, 11), (21, 11), (23, 7), (32, 6), (35, 7), (37, 5), (38, 5)],
+        // Lane 13: Cinder Hopper (45) is carved from the Hand and Brute bands.
+        enemy_pool: &[(7, 16), (11, 17), (8, 15), (20, 11), (21, 11), (23, 7), (32, 6), (35, 7), (37, 3), (38, 3), (45, 4)],
     },
     // 8 — Void Sanctum (deep purple/toxic green, final)
     StageTheme {
@@ -181,7 +188,8 @@ pub const STAGES: [StageTheme; 9] = [
         // weight, so this changes neither body density nor procgen draw count.
         // Bubble (id 44) replaces the final Zag Dart slot so the pool
         // stays at 10 entries. Earlier Void CDF bands are unchanged.
-        enemy_pool: &[(11, 13), (15, 14), (19, 9), (20, 17), (21, 13), (31, 8), (32, 6), (43, 8), (35, 6), (44, 6)],
+        // Lane 13: Hollow Censer (47) is carved from the last two bands.
+        enemy_pool: &[(11, 13), (15, 14), (19, 9), (20, 17), (21, 13), (31, 8), (32, 6), (43, 8), (35, 4), (44, 4), (47, 4)],
     },
 ];
 

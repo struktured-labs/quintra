@@ -108,6 +108,13 @@ fn write_enums(out: &Path) -> Result<()> {
          #define AI_ZIGZAG 18\n\
          #define AI_BEAM_CASTER 19\n\
          #define AI_BOMB_LOBBER 20\n\
+         #define AI_BEHAVIOR 21\n\
+         #define ODD_MOVE_LEAP 0\n\
+         #define ODD_MOVE_WALL_HUG 1\n\
+         #define ODD_MOVE_FIGURE8 2\n\
+         #define ODD_ATK_SHOCKWAVE 0\n\
+         #define ODD_ATK_GLAIVE 1\n\
+         #define ODD_ATK_HOMING_ORB 2\n\
          #define AI_SPRAY      6\n\
          #define AI_AIMEDBURST 7\n\
          #define AI_TELEPORT   8\n\
@@ -437,6 +444,8 @@ fn emit_enemy(e: &Enemy) -> String {
             ("AI_BEAM_CASTER", tell_ticks, beam_ticks, cooldown_ticks),
         AiScriptId::BombLobber { walk_ticks, tell_ticks, cooldown_ticks } =>
             ("AI_BOMB_LOBBER", walk_ticks, tell_ticks, cooldown_ticks),
+        AiScriptId::Behavior { movement, attack, period } =>
+            ("AI_BEHAVIOR", movement.code(), attack.code(), period),
     };
     format!(
         "    {{ .id={}, .name=\"{}\", .sprite_set={}, .palette={},\n\
@@ -759,12 +768,12 @@ fn write_stages(out: &Path, reg: &Registry) -> Result<()> {
          extern const u8 stage_room_archetype[N_STAGES];\n\
          /* Weighted normal-room rosters per stage (ids + weights,\n\
             stage_pool_n entries each; weights sum <= 255) */\n\
-         #define STAGE_POOL_MAX 10\n\
+         #define STAGE_POOL_MAX {pool_max}\n\
          extern const u8 stage_pool_ids[N_STAGES][STAGE_POOL_MAX];\n\
          extern const u8 stage_pool_w[N_STAGES][STAGE_POOL_MAX];\n\
          extern const u8 stage_pool_n[N_STAGES];\n\
          extern const u8 stage_pool_total[N_STAGES];\n\
-         #endif\n");
+         #endif\n", pool_max = quintra_content::stage::MAX_POOL);
     write_if_changed(out.join("stages.h"), h).context("write stages.h")?;
 
     let mut c = String::from(HEADER_NOTE);
@@ -813,16 +822,18 @@ fn write_stages(out: &Path, reg: &Registry) -> Result<()> {
 
     c.push_str("\nconst u8 stage_pool_ids[N_STAGES][STAGE_POOL_MAX] = {\n");
     for s in &reg.stages {
-        let mut ids = [0u8; 10];
+        let mut ids = [0u8; quintra_content::stage::MAX_POOL];
         for (i, &(eid, _)) in s.enemy_pool.iter().enumerate() { ids[i] = eid; }
-        c.push_str(&format!("    {{ {}, {}, {}, {}, {}, {}, {}, {}, {}, {} }},\n", ids[0], ids[1], ids[2], ids[3], ids[4], ids[5], ids[6], ids[7], ids[8], ids[9]));
+        let row: Vec<String> = ids.iter().map(|v| v.to_string()).collect();
+        c.push_str(&format!("    {{ {} }},\n", row.join(", ")));
     }
     c.push_str("};\n");
     c.push_str("const u8 stage_pool_w[N_STAGES][STAGE_POOL_MAX] = {\n");
     for s in &reg.stages {
-        let mut ws = [0u8; 10];
+        let mut ws = [0u8; quintra_content::stage::MAX_POOL];
         for (i, &(_, w)) in s.enemy_pool.iter().enumerate() { ws[i] = w; }
-        c.push_str(&format!("    {{ {}, {}, {}, {}, {}, {}, {}, {}, {}, {} }},\n", ws[0], ws[1], ws[2], ws[3], ws[4], ws[5], ws[6], ws[7], ws[8], ws[9]));
+        let row: Vec<String> = ws.iter().map(|v| v.to_string()).collect();
+        c.push_str(&format!("    {{ {} }},\n", row.join(", ")));
     }
     c.push_str("};\n");
     c.push_str(&format!("const u8 stage_pool_n[N_STAGES] = {{ {} }};\n",
