@@ -18,6 +18,9 @@ if (large_boss_index != 255) oam = large_boss_draw(oam);
 /* Limb quads own OAM 4..23. Projectiles start after them, and the quads are
    written again after this pass so a projectile hide cannot punch a hole. */
 if (hexa_boss_active && oam < 24) oam = 24;
+// The (mini)boss HP overlay (#314) takes the first generic cells, so a
+// crowded frame rotates bullets, never the bar.
+if (boss_bar_on) oam = boss_bar_draw(oam);
 #ifdef ENTITY_DRAW_RUN
 edr_rot = (u8)(entity_anim_counter >> 1);
 #endif
