@@ -67,6 +67,18 @@ def get16(pb, a):
     return pb.memory[a] | (pb.memory[a + 1] << 8)
 
 
+def settle_x(pb, x):
+    # A write between frames can land mid-update; the game then stores its
+    # own x over it and the "start" is wherever the hero already was (seen:
+    # 66 after writing 24). Re-write until the position survives a frame.
+    for _ in range(8):
+        put16(pb, PLAYER + 9, x)
+        pb.tick()
+        if get16(pb, PLAYER + 9) == x:
+            return
+    raise AssertionError(f"hero x would not settle at {x}")
+
+
 def pos(pb):
     return get16(pb, PLAYER + 9), get16(pb, PLAYER + 11)
 
@@ -397,7 +409,7 @@ def spin_tests(pb):
     # Walking pace ~75% while spinning.
     pb.memory[ENTITIES + 14 * ENTITY_SIZE] = 0
     pb.memory[ENTITIES + 10 * ENTITY_SIZE] = 0
-    put16(pb, PLAYER + 9, 24)
+    settle_x(pb, 24)
     t0 = get16(pb, SPIN_TICKS)
     pb.button_press("right")
     pb.tick(60)
@@ -418,6 +430,7 @@ def spin_tests(pb):
     # so pace is a per-tick contract.
     arm(pb, x=24)
     pb.memory[PLAYER + LEVEL_OFFSET] = 0
+    settle_x(pb, 24)
     pb.button_press("right")
     c0 = pb.memory[ANIM]
     pb.tick(40)
