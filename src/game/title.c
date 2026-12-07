@@ -8,6 +8,7 @@
 #include <gbdk/font.h>
 
 #include "audio/music.h"
+#include "audio/jingle.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/attract.h"
@@ -355,6 +356,9 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         room_continue_hold = ROOM_CONTINUE_HOLD_FRAMES;
         sfx_play(SFX_HEART);
         music_stop();
+        // "Your adventure continues": the walk-in ditty plays on the room
+        // reveal, and the stage music waits for it (#435).
+        jingle_queue();
         return SCREEN_ROOM;
     }
     if (pressed & J_START) {

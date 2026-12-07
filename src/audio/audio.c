@@ -1,6 +1,7 @@
 #include <gb/gb.h>
 
 #include "audio/audio.h"
+#include "audio/jingle.h"
 #include "audio/music.h"
 #include "audio/sfx.h"
 #include "game/loop.h"
@@ -23,6 +24,7 @@ void audio_tick(void) {
     // phrasing and minute-scale forms 15-20% below their authored tempo.
     while (elapsed--) {
         sfx_tick();
+        if (jingle_state) jingle_tick();
         music_tick();
     }
 }

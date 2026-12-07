@@ -25,6 +25,8 @@ typedef struct {
 
 void music_read_variant(u8 stage, u8 boss, music_variant_t *out) BANKED;
 void music_load_wave(u8 shape) BANKED;
+// Last requested wave shape (restored after the walk-in ditty).
+extern u8 music_wave_shape;
 void music_prepare_harmony(u16 scale, u8 *out) BANKED;
 // Cold banked selectors use the same home-resident sequencer setup as stage
 // tracks. Keeping this one initializer in bank zero avoids duplicating its

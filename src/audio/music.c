@@ -1,5 +1,6 @@
 #include <gb/gb.h>
 
+#include "audio/jingle.h"
 #include "audio/music.h"
 #include "audio/music_data.h"
 #include "audio/music_director.h"
@@ -264,7 +265,8 @@ void music_tick(void) {
     const u8 *melody_data;
     const u8 *bass_data;
     u16 note;
-    if (!playing) return;
+    // Frozen under the walk-in ditty; resumes on the same row (#435).
+    if (!playing || jingle_state) return;
     if (++frame_div < current_row_frames) return;
     frame_div = 0;
 
