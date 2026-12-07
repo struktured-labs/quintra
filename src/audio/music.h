@@ -26,6 +26,7 @@ enum {
 
 extern u8 music_track_id;       // observable stable music number
 extern u8 music_stage_number;   // requested stage, normalized by player
+extern u8 music_frame_div;    // frames into the current row (#435 holds it)
 extern u8 music_row;            // current sequencer row (read-only telemetry)
 extern u8 music_form_step;      // current 16-row section, 0..31
 extern u8 music_pattern_row;    // row within the current section, 0..15

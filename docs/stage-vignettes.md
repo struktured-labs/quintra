@@ -40,8 +40,9 @@ existing stage card; a new-run foyer or town-to-dungeon entry keeps the ordinary
   `scripts/test_new_game_start.py` guards this for every hero and boot path.
 - Walk-in ditty (#435): a dungeon picture with `sfx=1` plays `src/audio/jingle.c` from frame 8 of
   the fade-in. It is a 2.4 s, four-channel fanfare that ends before the exit fade. The music
-  sequencer and wave loads are frozen while it plays, so stage music picked under it starts once
-  it ends. Continue plays the same ditty on the first room's reveal, and a vignette skipped
+  sequencer is held on its row while it plays, so stage music picked under it starts once it
+  ends. The bass plays on the current track's wave. The ditty costs 2 WRAM bytes and 4 home-bank
+  bytes; both budgets are at their floors. Continue plays the same ditty on the first room's reveal, and a vignette skipped
   mid-ditty replays it there in full (the room load blanks the LCD, which stops VBlank and audio).
   The Riftwild gate pictures keep their short shimmer at frame 8.
   `scripts/test_walkin_jingle.py` checks timing, audible output, every channel, the skip path,

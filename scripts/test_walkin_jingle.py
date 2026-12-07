@@ -40,16 +40,11 @@ def sym(name):
 
 SCR = sym("_loop_current_screen")
 TRACK, ROW = sym("_music_track_id"), sym("_music_row")
-JSTATE, JSTEP, JPLAYS = sym("_jingle_state"), sym("_jingle_step"), sym("_jingle_plays")
+JSTATE, JT = sym("_jingle_state"), sym("_jingle_t")
 TITLE, CLASS_SELECT, INTRO, ROOM, VIGNETTE = 1, 2, 4, 5, 6
-IDLE, PLAYING, WAITING = 0, 1, 2
+IDLE, PLAYING, WAITING, HOLD = 0, 1, 2, 3
 JINGLE_END = 24
-WAVE_SHAPE = sym("_music_wave_shape")
-_table = (ROOT / "src/audio/music_data.c").read_text()
-_table = _table[_table.index("wave_shape[MUSIC_WAVE_COUNT]"):]
-_table = _table[:_table.index("};")]
-WAVES = [bytes(int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{2})", row))
-         for row in re.findall(r"\{([^{}]*)\}", _table)]
+STEP_FRAMES = 6
 NR11, NR12, NR22, NR32, NR42 = 0xFF11, 0xFF12, 0xFF17, 0xFF1C, 0xFF21
 FAIL = []
 
@@ -113,13 +108,12 @@ class Emu:
 
 def watch(e, label, start_screen, track=None, press=None):
     """Follow one ditty from its start to its end; return when it ended."""
-    plays0 = e.m[JPLAYS]
     n = e.until(lambda: e.m[JSTATE] == PLAYING, 900)
     check(n >= 0, f"{label}: ditty starts")
     if n < 0:
         return
-    check(e.m[JPLAYS] == (plays0 + 1) & 0xFF, f"{label}: one ditty started")
-    check(e.m[JSTEP] == 0, f"{label}: ditty starts on its first step (step {e.m[JSTEP]})")
+    check(e.m[JT] // STEP_FRAMES == 0,
+          f"{label}: ditty starts on its first step (frame {e.m[JT]})")
     check(e.m[SCR] == start_screen,
           f"{label}: ditty starts on screen {start_screen} (screen {e.m[SCR]})")
     lit = e.lit_pixels()
@@ -142,18 +136,12 @@ def watch(e, label, start_screen, track=None, press=None):
         if e.m[JSTATE] == PLAYING and e.m[ROW] != rows:
             row_moves += 1
             rows = e.m[ROW]
-    check(e.m[JSTATE] == IDLE and e.m[JSTEP] == JINGLE_END,
-          f"{label}: ditty plays to the end (step {e.m[JSTEP]}, {frames} frames)")
+    check(e.m[JSTATE] == IDLE and e.m[JT] == JINGLE_END * STEP_FRAMES,
+          f"{label}: ditty plays to the end (frame {e.m[JT]}, {frames} frames)")
     check(130 <= frames <= 160, f"{label}: ditty lasts ~2.4 s ({frames} frames)")
     check(loud >= 35, f"{label}: ditty is audible (peak sample {loud})")
     if track is not None:
         check(track_ok, f"{label}: track {track} stays loaded under the ditty")
-    if track is not None:
-        # Continue picks the stage track (and its wave) under the ditty; the
-        # deferred wave must be the one in wave RAM once the ditty ends.
-        wave = bytes(e.m[0xFF30 + i] for i in range(16))
-        want = WAVES[e.m[WAVE_SHAPE]]
-        check(wave == want, f"{label}: track wave {e.m[WAVE_SHAPE]} restored ({wave.hex()})")
     check({0xD4, 0xF5} <= seen[NR22], f"{label}: CH2 lead cadence envelopes {sorted(seen[NR22])}")
     check({0xA4, 0xB5} <= seen[NR12], f"{label}: CH1 harmony envelopes {sorted(seen[NR12])}")
     check(any(v & 0xC0 == 0x00 for v in seen[NR11]), f"{label}: CH1 12.5% twinkle")
@@ -172,7 +160,7 @@ def music_running(e, label):
 
 
 def main():
-    for name in ("src/audio/jingle.c", "src/audio/audio.c"):
+    for name in ("src/audio/jingle.c", "src/audio/audio.c", "src/audio/audio_boot.c"):
         code = re.sub(r"//[^\n]*", "", (ROOT / name).read_text())
         reads = [m.group(0) for m in re.finditer(r"\b(?:NR\d\d|[BO]CPD)_REG\b(?!\s*=[^=])", code)]
         check(not reads, f"{name} never reads an APU or palette data port {reads}")
@@ -206,8 +194,9 @@ def main():
     e.tick(30)
     e.tap("a")
     check(e.until(lambda: e.m[SCR] == VIGNETTE, 200) >= 0, "skip: foyer vignette")
-    plays0 = e.m[JPLAYS]
+    began = False
     for i in range(400):
+        began = began or e.m[JSTATE] in (PLAYING, HOLD)
         if e.m[SCR] == ROOM:
             break
         if i % 2 == 0:
@@ -216,8 +205,8 @@ def main():
             e.pb.button_release("a")
         e.tick()
     e.pb.button_release("a")
-    check(e.m[SCR] == ROOM and e.m[JPLAYS] == plays0 + 1,
-          f"skip: vignette skipped after the ditty began (plays {e.m[JPLAYS] - plays0})")
+    check(e.m[SCR] == ROOM and began,
+          "skip: vignette skipped after the ditty began")
     # The room load blanks the LCD (no VBlank, no audio): the cut ditty
     # waits and replays in full on the room reveal.
     watch(e, "skip", ROOM)

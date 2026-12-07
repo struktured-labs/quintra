@@ -1,7 +1,6 @@
 #pragma bank 3
 #include <gb/gb.h>
 
-#include "audio/jingle.h"
 #include "audio/music_data.h"
 #include "audio/music_score.h"
 
@@ -60,15 +59,9 @@ void music_read_variant(u8 stage, u8 boss, music_variant_t *out) BANKED {
     *out = *source;
 }
 
-u8 music_wave_shape;
-
 void music_load_wave(u8 shape) BANKED {
     u8 i;
     if (shape >= MUSIC_WAVE_COUNT) shape = 0;
-    music_wave_shape = shape;
-    // The walk-in ditty owns CH3 and its wave; it reloads this shape when
-    // it ends (#435).
-    if (jingle_state) return;
     NR30_REG = 0x00;
     for (i = 0; i < 16; ++i)
         *((volatile u8 *)(0xFF30 + i)) = wave_shape[shape][i];

@@ -420,7 +420,8 @@ static screen_id_t vignette_finish(void) {
     if (vig_fresh) vig_fresh = 0;
     else room_request_resume();
     // Skipped mid-ditty: replay it in full on the room reveal (#435).
-    if (jingle_state == JINGLE_PLAYING) jingle_queue();
+    if (jingle_state == JINGLE_PLAYING || jingle_state == JINGLE_HOLD)
+        jingle_queue();
     return SCREEN_ROOM;
 }
 

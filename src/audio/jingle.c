@@ -5,10 +5,10 @@
 // a cute 12.5%-duty E-G-C twinkle on top as the champion reaches the door.
 //
 // All four channels: CH2 lead (50% duty), CH1 harmony (25%) then twinkle,
-// CH3 bass on its own triangle wave, CH4 snare/kick/crash. The stage music
-// is frozen for the whole figure (music_tick and music_load_wave check
-// jingle_state), so a track chosen under the ditty starts from its first row
-// once the ditty ends, with its own wave shape restored.
+// CH3 bass on the current track's wave (each dungeon lends its instrument),
+// CH4 snare/kick/crash. The stage music is held on its row for the whole
+// figure (jingle_tick zeroes music_frame_div), so a track chosen under the
+// ditty starts from its first row once the ditty ends.
 //
 // Write-only APU access: nothing here reads NRxx or palette ports, so the
 // WasmBoy web player hears exactly what hardware does.
@@ -16,7 +16,7 @@
 #include <gb/gb.h>
 
 #include "audio/jingle.h"
-#include "audio/music_data.h"
+#include "audio/music.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/loop.h"
@@ -26,6 +26,7 @@ BANKREF(jingle_play)
 
 #define STEP_FRAMES 6
 #define JINGLE_END  24          // 24 steps * 6 frames = 144 frames, 2.4 s
+#define JINGLE_FRAMES (JINGLE_END * STEP_FRAMES)
 // Waiting for the room reveal never holds the music longer than this.
 #define WAIT_LIMIT  150
 
@@ -46,12 +47,6 @@ static const u16 pulse_freq[] = {
 // Wave notes: x = 2048 - 65536 / f.
 enum { W_G2, W_AB2, W_BB2, W_C3 };
 static const u16 wave_freq[] = { 1379, 1417, 1486, 1547 };
-
-// A rounded triangle: warm under the lead, still punchy at C3.
-static const u8 jingle_wave[16] = {
-    0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,
-    0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10,
-};
 
 #define SNARE 0x24
 #define KICK  0x6A
@@ -92,13 +87,11 @@ static const jingle_event_t score[] = {
 };
 #define SCORE_LEN (sizeof(score) / sizeof(score[0]))
 
+// WRAM is at its stack floor: two bytes in all.
 u8 jingle_state;
-u8 jingle_step;
-u8 jingle_plays;
-static u8 jingle_frame;
-static u8 jingle_next;     // next score event
-static u8 jingle_epoch;    // VBlank epoch the ditty started in
-static u8 jingle_hold;     // 1 until that epoch has passed
+// Frames played (step = jingle_t / STEP_FRAMES); under JINGLE_WAITING the
+// frames waited, under JINGLE_HOLD the VBlank epoch it started in.
+u8 jingle_t;
 
 static void pulse(u8 ch, u8 duty, u8 env, u16 freq) {
     if (ch == 2) {
@@ -115,8 +108,8 @@ static void pulse(u8 ch, u8 duty, u8 env, u16 freq) {
     NR14_REG = (u8)(0x80 | (freq >> 8));
 }
 
-// Takes an index, not a pointer: SDCC 4.5.1 passed &jingle_step instead of
-// &score[i] when the call followed the step compare (HL reused).
+// Takes an index, not a pointer: SDCC 4.5.1 passed a counter's address
+// instead of &score[i] when the call followed the step compare (#444).
 static void emit(u8 i) {
     const jingle_event_t *e = &score[i];
     u16 f;
@@ -142,26 +135,17 @@ static void emit(u8 i) {
 }
 
 static void start(void) {
-    u8 i;
-    // Silence whatever the frozen sequencer left sounding, then load the
-    // ditty's own wave (CH3 must be off while wave RAM is written).
+    // Silence whatever the frozen sequencer left sounding. The bass plays
+    // on the wave the current track loaded, so each dungeon's ditty takes
+    // its instrument, and nothing needs restoring afterwards.
     NR22_REG = 0x00; NR24_REG = 0x80;
-    NR30_REG = 0x00;
-    for (i = 0; i < 16; ++i)
-        *((volatile u8 *)(0xFF30 + i)) = jingle_wave[i];
-    NR30_REG = 0x80;
     // Keep the music's generated CH1/CH4 voices off the ditty.
-    sfx_claim_channels(JINGLE_END * STEP_FRAMES, JINGLE_END * STEP_FRAMES);
-    jingle_state = JINGLE_PLAYING;
-    jingle_step = 0;
-    jingle_frame = 0;
-    jingle_next = 0;
-    jingle_plays++;
+    sfx_claim_channels(JINGLE_FRAMES, JINGLE_FRAMES);
     // audio_tick catches up after a long frame (a room load) by calling
     // jingle_tick once per missed VBlank. Hold step 0 until the next real
     // VBlank so that backlog cannot fast-forward the pickup notes.
-    jingle_epoch = g_vbl_epoch;
-    jingle_hold = 1;
+    jingle_t = g_vbl_epoch;
+    jingle_state = JINGLE_HOLD;
 }
 
 void jingle_play(void) BANKED {
@@ -174,37 +158,33 @@ void jingle_queue(void) BANKED {
     NR22_REG = 0x00; NR24_REG = 0x80;
     NR32_REG = 0x00;
     jingle_state = JINGLE_WAITING;
-    jingle_frame = 0;
-}
-
-
-static void finish(void) {
-    NR32_REG = 0x00;
-    jingle_state = JINGLE_IDLE;
-    // Restore the wave of whatever track was chosen while the ditty played.
-    music_load_wave(music_wave_shape);
+    jingle_t = 0;
 }
 
 void jingle_tick(void) BANKED {
+    // Hold the music on its row while the ditty waits or plays; it
+    // resumes there (or from the top of a track chosen meanwhile).
+    music_frame_div = 0;
     if (jingle_state == JINGLE_WAITING) {
         // Start on the room reveal: room screen, LCD back on after the load.
         if ((loop_current_screen == SCREEN_ROOM && (LCDC_REG & LCDCF_ON))
-            || ++jingle_frame >= WAIT_LIMIT)
+            || ++jingle_t >= WAIT_LIMIT)
             start();
         else return;
     }
-    if (jingle_hold) {
-        if (g_vbl_epoch == jingle_epoch) return;
-        jingle_hold = 0;
+    if (jingle_state == JINGLE_HOLD) {
+        if (g_vbl_epoch == jingle_t) return;
+        jingle_state = JINGLE_PLAYING;
+        jingle_t = 0;
     }
-    if (jingle_frame == 0) {
-        while (jingle_next < SCORE_LEN
-               && score[jingle_next].step == jingle_step) {
-            emit(jingle_next);
-            jingle_next++;
-        }
+    if ((u8)(jingle_t % STEP_FRAMES) == 0) {
+        u8 i, step = (u8)(jingle_t / STEP_FRAMES);
+        // The score is short and sorted: a scan per step costs no WRAM.
+        for (i = 0; i < SCORE_LEN; ++i)
+            if (score[i].step == step) emit(i);
     }
-    if (++jingle_frame < STEP_FRAMES) return;
-    jingle_frame = 0;
-    if (++jingle_step >= JINGLE_END) finish();
+    if (++jingle_t >= JINGLE_FRAMES) {
+        NR32_REG = 0x00;
+        jingle_state = JINGLE_IDLE;   // jingle_t stays at JINGLE_FRAMES
+    }
 }

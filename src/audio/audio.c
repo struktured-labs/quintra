@@ -6,14 +6,8 @@
 #include "audio/sfx.h"
 #include "game/loop.h"
 
-static u8 audio_vbl_epoch;
-
-void audio_init(void) {
-    NR52_REG = 0x80;   // sound on
-    NR50_REG = 0x77;   // max master volume both channels
-    NR51_REG = 0xFF;   // all channels to both outputs
-    audio_vbl_epoch = g_vbl_epoch;
-}
+// Last VBlank epoch audio_tick consumed (audio_init seeds it).
+u8 audio_vbl_epoch;
 
 void audio_tick(void) {
     u8 elapsed = (u8)(g_vbl_epoch - audio_vbl_epoch);

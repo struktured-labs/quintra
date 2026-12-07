@@ -2,9 +2,12 @@
 #ifndef QUINTRA_AUDIO_H
 #define QUINTRA_AUDIO_H
 
+#include <gb/gb.h>
 #include "core/types.h"
 
-void audio_init(void);
+// Boot-only, so it lives in a switchable bank (audio_boot.c): the home
+// bank is nearly full.
+void audio_init(void) BANKED;
 void audio_tick(void);
 
 #endif
