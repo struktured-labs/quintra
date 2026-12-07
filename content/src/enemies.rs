@@ -206,7 +206,9 @@ pub const GLOAM_LEECH: Enemy = Enemy {
 
 pub const CINDER_MAW: Enemy = Enemy {
     id: ENEMY_CINDER_MAW, symbol: "CINDER_MAW", name: "CinderMaw", sprite_set: SPRITE_CINDER_MAW,
-    palette: OBJ_PAL_CRAWLER,
+    // Red, not the cold Crawler blue it wore before (#505): an Ember Depths
+    // furnace mouth should read hot at a glance.
+    palette: OBJ_PAL_RED,
     // Stage-2 specialist: a durable, slow caster whose three-way volleys
     // turn Ember Depths into a routing problem without adding contact speed.
     stats: EnemyStats { hp: 32, damage: 2, speed: 24, score: 50, weakness: 0x02, poise: 2 },
@@ -232,7 +234,10 @@ pub const RIFT_OOZE: Enemy = Enemy {
 
 pub const MIRROR_MOTH: Enemy = Enemy {
     id: ENEMY_MIRROR_MOTH, symbol: "MIRROR_MOTH", name: "Mirror Moth", sprite_set: SPRITE_MIRROR_MOTH,
-    palette: OBJ_PAL_BONE,
+    // Gold, not Flutterbat's bone (#506): the two moths have near-identical
+    // silhouettes, and gold is unused in Frost Vault's pool and stands out
+    // on its blue floor where a blue moth would sink.
+    palette: OBJ_PAL_GOLD,
     // Frost Vault controller: it reverses the hero's last movement instead
     // of homing, then sends a slow reflected bolt down the resulting lane.
     stats: EnemyStats { hp: 10, damage: 1, speed: 48, score: 38, weakness: 0x01, poise: 1 },
