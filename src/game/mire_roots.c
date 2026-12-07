@@ -354,7 +354,10 @@ static void clear_entity(entity_t *e) {
     mire_root_u = 0;
     draw_stamp = 0;
     if (e && e->ai_data[2] == 4) {
-        if (e->ai_data[1] < 20) e->ai_data[1] = 20;
+        // A charging signature (0x40) owns ai_data[1] as its countdown;
+        // re-flooring it every tick pinned the Miasma Bloom at 19/20, so it
+        // never fired and the Colossus stood frozen in its warning.
+        if (!(e->ai_data[3] & 0x40) && e->ai_data[1] < 20) e->ai_data[1] = 20;
         e->ai_data[4] = 0;
     }
 }
