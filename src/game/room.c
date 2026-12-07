@@ -205,6 +205,10 @@ u8 player_aim_dir = 4;
 // Thumbs almost never release both diagonal keys on the same frame. Keep the
 // stored diagonal for this many leftover-cardinal frames, then accept it.
 u8 aim_release_grace;
+// Continue drops the player straight into the suspended room, with no
+// walk-in vignette to orient them. The title arms this hold; every hostile
+// stands still until it drains (#472). Hero i-frames are unchanged.
+u8 room_continue_hold;
 
 // These timers are hot only while a B effect is visibly active. Keep their
 // cheap per-frame bookkeeping beside room_tick in bank 1; a far call into the
@@ -1445,6 +1449,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             hud_low_hp_pulse(0);
         }
     }
+
+    if (room_continue_hold) room_continue_hold--;
 
     // ---- Hit-stop: freeze the world a few frames on impact for weight,
     // but keep drawing so the flash/knockback is visible.

@@ -56,6 +56,9 @@ extern u8 room_bg_origin_y;
 #define ROOM_BG_MAP_X(x) ((u8)((room_bg_origin_x + (u8)(x)) & 31))
 #define ROOM_BG_MAP_Y(y) ((u8)((room_bg_origin_y + (u8)(y)) & 31))
 extern u8 room_transform_ticks;
+// Frames every hostile holds still after a title Continue (#472).
+#define ROOM_CONTINUE_HOLD_FRAMES 90
+extern u8 room_continue_hold;
 // Visible telemetry for the authored HP-loss recoil; safety-only iframes do
 // not activate it.
 extern u8 room_hurt_pose_ticks;
