@@ -108,11 +108,12 @@ def allowed_palettes(base):
 
 # --- palette-RAM read scan (#461) -------------------------------------------
 # A raw byte match is a read unless the assembler listing of the module that
-# owns those bytes, checked byte for byte against this ROM, shows they are
-# not an instruction start: the operand of another instruction (#461's
-# `jp c,0x69F0` is DA F0 69) or `.db` data. Anything else (library code with
-# no listing, a stale listing, a gap) stays a site, so the gate never loses a
-# real read. Static functions and local labels are in the listing too.
+# owns those bytes, checked byte for byte against this ROM, shows the match
+# starts inside another listed instruction's operand (#461's `jp c,0x69F0`
+# is DA F0 69). Anything else stays a site, so the gate never loses a real
+# read: library code with no listing, a stale listing, a gap, and `.db`
+# bytes too (hand-encoded opcodes or code copied to RAM can execute).
+# Static functions and local labels are in the listing as well.
 _LST_LINE = re.compile(r"^    ([0-9A-F]{8}) ([0-9A-Frs ]*?)\s+(\[[0-9/ ]+\])?\s*\d+ ?\t")
 _SYM_LINE = re.compile(r"^\s+([0-9A-F]+) (\S+)\s+([0-9A-F]{8}) ")
 _AREA_LINE = re.compile(r"^\s+([0-9A-F]+) (\S+)\s+size\s+([0-9A-F]+)\s+flags")
@@ -120,15 +121,16 @@ _CODE_AREA = re.compile(r"^_(CODE(_\d+)?|HOME)$")
 
 
 def parse_listing(lst_text, sym_text):
-    """{area: dict(size, syms{name: off}, starts{off}, covered{off}, fixed{off: byte})}
-    for the code areas of one assembled module."""
+    """{area: dict(size, syms{name: off}, operand{off}, fixed{off: byte})}
+    for the code areas of one assembled module. `operand` holds only the
+    non-first bytes of lines carrying a cycle count, i.e. real instructions."""
     index, areas = {}, {}
     for line in sym_text.splitlines():
         m = _AREA_LINE.match(line)
         if m and _CODE_AREA.match(m.group(2)) and int(m.group(3), 16):
             index[m.group(1)] = m.group(2)
-            areas[m.group(2)] = dict(size=int(m.group(3), 16), syms={}, starts=set(),
-                                     covered=set(), fixed={})
+            areas[m.group(2)] = dict(size=int(m.group(3), 16), syms={}, operand=set(),
+                                     fixed={})
     for line in sym_text.splitlines():
         m = _SYM_LINE.match(line)
         if m and m.group(1) in index:
@@ -146,10 +148,9 @@ def parse_listing(lst_text, sym_text):
         toks = re.findall(r"([rs]?)([0-9A-F]{2})", m.group(2))
         if not toks:
             continue
-        if m.group(3):
-            area["starts"].add(off)
         for k, (mark, byte) in enumerate(toks):
-            area["covered"].add(off + k)
+            if m.group(3) and k:
+                area["operand"].add(off + k)
             if not mark:
                 area["fixed"][off + k] = int(byte, 16)
     return areas
@@ -182,8 +183,7 @@ def _proven_not_instruction(rom, placed, i):
     for b, base, area in placed:
         if b != bank or not base <= addr < base + area["size"]:
             continue
-        rel = addr - base
-        if rel in area["starts"] or rel not in area["covered"]:
+        if addr - base not in area["operand"] or not area["fixed"]:
             return False
         # The listing must be this ROM's: every fixed byte of the area matches.
         return all(rom[_rom_offset(b, base + o)] == v for o, v in area["fixed"].items())
@@ -254,11 +254,13 @@ def scan_self_test():
     noi = "DEF _f 0x14200\nDEF _g 0x1420C\n"
     mods = [parse_listing(_SELF_LST, _SELF_SYM)]
     real = [(1, 0x420B, "f069"), (1, 0x420F, "fa6bff")]
-    # jp c operand (0x4203) and .db data (0x4207) excused; the static
-    # function's ldh (0x4209, no .noi symbol) and the global's ld stay.
+    # Only the jp c operand (0x4203) is excused. `.db` bytes (0x4207) could
+    # execute, so they stay a site, as do the static function's ldh (0x4209,
+    # no .noi symbol) and the global's ld.
+    real = sorted(real + [(1, 0x4209, "f069")])
     got = cram_read_sites(rom, noi, mods)
     assert got == real, (got, real)
-    everything = sorted(real + [(1, 0x4205, "f069"), (1, 0x4209, "f069")])
+    everything = sorted(real + [(1, 0x4205, "f069")])
     # No listing, a listing the .noi does not place, or one whose bytes do
     # not match this ROM: nothing is excused.
     assert cram_read_sites(rom, noi, []) == everything
