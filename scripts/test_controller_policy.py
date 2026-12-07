@@ -40,9 +40,20 @@ def main() -> None:
     obs, enemy = observation(40, 80)
     enemy["y"] = 80
     assert hostile_firing_action(obs, enemy, 52) == 0, \
-        "diagonal line of sight is not a four-way firing lane"
+        "an off-axis, off-45-degree target is not a firing lane"
     assert route_to_hostile(obs, enemy, 52) != 0, \
-        "diagonal target should trigger alignment movement"
+        "an off-lane target should trigger alignment movement"
+
+    # Eight-way aim (#202): a target on the 45-degree line is a lane, and
+    # the diagonal reach is ~0.7 of the weapon range on each axis.
+    obs, enemy = observation(40, 70)
+    enemy["y"] = 84
+    assert hostile_firing_action(obs, enemy, 52) == ACTION_RIGHT | ACTION_DOWN, \
+        "a target on the diagonal should expose the diagonal aim"
+    obs, enemy = observation(40, 86)
+    enemy["y"] = 100
+    assert hostile_firing_action(obs, enemy, 52) == 0, \
+        "a diagonal target beyond 0.7 x range must not be fire-ready"
 
     # A full-height wall removes the direct goal set; the policy must seek a
     # lane rather than falsely reporting that the current pose is fire-ready.
