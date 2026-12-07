@@ -362,31 +362,37 @@ void hud_clear_loot_timer(void) BANKED {
     set_win_tiles(12, 0, 4, 1, row);
 }
 
+// 4 segments, each worth max/4 HP (rounded up). Cached so per-frame
+// polling only writes VRAM when the segment count actually changes. File
+// scope so a HUD notice that overwrote the lane can invalidate it.
+static u8 boss_cached_segs = 0xFF;
+
 void hud_redraw_boss(u8 cur, u8 max) BANKED {
-    // 4 segments, each worth max/4 HP (rounded up). Cached so per-frame
-    // polling only writes VRAM when the segment count actually changes.
-    static u8 last_segs = 0xFF;
     u8 segs, i;
     u8 row[4];
     if (hud_notice_ticks) return;
 
     if (max == 0) {
         segs = 0xFE;                     // sentinel: bar hidden
-        if (segs == last_segs) return;
+        if (segs == boss_cached_segs) return;
         for (i = 0; i < 4; ++i) row[i] = HUD_BLANK;
     } else {
         if (lane_palette != 7) hud_set_lane_palette(7);
-        // ceil(cur * 4 / max), clamped 1..4 while alive
-        u16 t = (u16)((u16)cur * 4);
-        segs = (u8)((t + max - 1) / max);
-        if (segs > 4) segs = 4;
-        if (cur > 0 && segs == 0) segs = 1;
-        if (segs == last_segs) return;
+        // ceil(cur * 4 / max) clamped to 4 is the count of k in 0..3 with
+        // k * max < cur * 4 (and >= 1 whenever cur > 0). room_tick polls
+        // this every frame; the old form paid a software divide each time.
+        {
+            u16 t = (u16)((u16)cur * 4), km = 0;
+            segs = 0;
+            for (i = 0; i < 4; ++i, km += max)
+                if (km < t) segs++;
+        }
+        if (segs == boss_cached_segs) return;
         for (i = 0; i < 4; ++i) {
             row[i] = (i < segs) ? HUD_BAR_FULL : HUD_BAR_EMPTY;
         }
     }
-    last_segs = segs;
+    boss_cached_segs = segs;
     VBK_REG = 0;
     set_win_tiles(12, 0, 4, 1, row);
 }
@@ -443,6 +449,10 @@ void hud_notice_restore_context(void) BANKED {
     loot_seconds = 0xFF;
     lane_palette = 0xFF;
     will_cached_segs = 0xFF;
+    // Only a drawn bar needs repainting. A hidden bar (0xFE) stays cached:
+    // the notice clear already blanked the lane, and a hidden repaint would
+    // wipe the shop offer that shares these columns.
+    if (boss_cached_segs != 0xFE) boss_cached_segs = 0xFF;
     will_full_palette = player.will_level >= WILL_LEVEL_CAP ? 1 : 0;
     palette_bg_load(5, will_full_palette
         ? hud_palette_will_full : hud_palette_will);
