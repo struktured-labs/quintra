@@ -106,85 +106,166 @@ def allowed_palettes(base):
     return out
 
 
-# SM83 instruction lengths (CB-prefixed ops are 2 bytes; the rest are 1).
-_OP2 = set(b"\x06\x0e\x16\x1e\x26\x2e\x36\x3e\x10\x18\x20\x28\x30\x38"
-           b"\xc6\xce\xd6\xde\xe6\xee\xf6\xfe\xe0\xf0\xe8\xf8\xcb")
-_OP3 = set(b"\x01\x11\x21\x31\x08\xc2\xc3\xca\xd2\xda\xc4\xcc\xcd\xd4\xdc\xea\xfa")
-# A linear decode from the nearest symbol farther back than this is not trusted.
-_DECODE_REACH = 0x1000
+# --- palette-RAM read scan (#461) -------------------------------------------
+# A raw byte match is a read unless the assembler listing of the module that
+# owns those bytes, checked byte for byte against this ROM, shows they are
+# not an instruction start: the operand of another instruction (#461's
+# `jp c,0x69F0` is DA F0 69) or `.db` data. Anything else (library code with
+# no listing, a stale listing, a gap) stays a site, so the gate never loses a
+# real read. Static functions and local labels are in the listing too.
+_LST_LINE = re.compile(r"^    ([0-9A-F]{8}) ([0-9A-Frs ]*?)\s+(\[[0-9/ ]+\])?\s*\d+ ?\t")
+_SYM_LINE = re.compile(r"^\s+([0-9A-F]+) (\S+)\s+([0-9A-F]{8}) ")
+_AREA_LINE = re.compile(r"^\s+([0-9A-F]+) (\S+)\s+size\s+([0-9A-F]+)\s+flags")
+_CODE_AREA = re.compile(r"^_(CODE(_\d+)?|HOME)$")
 
 
-def _op_len(op):
-    return 3 if op in _OP3 else 2 if op in _OP2 else 1
+def parse_listing(lst_text, sym_text):
+    """{area: dict(size, syms{name: off}, starts{off}, covered{off}, fixed{off: byte})}
+    for the code areas of one assembled module."""
+    index, areas = {}, {}
+    for line in sym_text.splitlines():
+        m = _AREA_LINE.match(line)
+        if m and _CODE_AREA.match(m.group(2)) and int(m.group(3), 16):
+            index[m.group(1)] = m.group(2)
+            areas[m.group(2)] = dict(size=int(m.group(3), 16), syms={}, starts=set(),
+                                     covered=set(), fixed={})
+    for line in sym_text.splitlines():
+        m = _SYM_LINE.match(line)
+        if m and m.group(1) in index:
+            areas[index[m.group(1)]]["syms"][m.group(2)] = int(m.group(3), 16)
+    area = None
+    for line in lst_text.splitlines():
+        d = re.search(r"\t\.area\s+(\S+)", line)
+        if d:
+            area = areas.get(d.group(1))
+            continue
+        m = _LST_LINE.match(line)
+        if area is None or not m:
+            continue
+        off = int(m.group(1), 16)
+        toks = re.findall(r"([rs]?)([0-9A-F]{2})", m.group(2))
+        if not toks:
+            continue
+        if m.group(3):
+            area["starts"].add(off)
+        for k, (mark, byte) in enumerate(toks):
+            area["covered"].add(off + k)
+            if not mark:
+                area["fixed"][off + k] = int(byte, 16)
+    return areas
 
 
-def _code_starts(noi):
-    """ROM offset of every symbol in a ROM bank, sorted (decode anchors)."""
-    starts = set()
-    for m in re.finditer(r"DEF \S+ 0x([0-9A-Fa-f]+)", noi):
-        v = int(m.group(1), 16)
-        bank, addr = v >> 16, v & 0xFFFF
-        if addr < 0x4000 and bank == 0:
-            starts.add(addr)
-        elif 0x4000 <= addr < 0x8000 and bank:
-            starts.add(bank * 0x4000 + addr - 0x4000)
-    return sorted(starts)
+def place_listings(modules, noi):
+    """[(bank, base_addr, area)] for every listed code area the .noi locates.
+    The base comes from the module's own exported symbols; areas whose
+    symbols disagree, or that export none, are left out (stay unproven)."""
+    where = {m.group(1): int(m.group(2), 16)
+             for m in re.finditer(r"DEF (\S+) 0x([0-9A-Fa-f]+)", noi)}
+    placed = []
+    for areas in modules:
+        for area in areas.values():
+            bases = {(where[n] >> 16, (where[n] & 0xFFFF) - off)
+                     for n, off in area["syms"].items() if n in where}
+            if len(bases) == 1:
+                bank, base = bases.pop()
+                placed.append((bank, base, area))
+    return placed
 
 
-def _is_operand(rom, anchors, i):
-    """True only when decoding forward from the nearest preceding symbol in
-    the same bank steps OVER offset i, i.e. the matched bytes are another
-    instruction's operand (#461: `jp c,0x69F0` is DA F0 69). Anything not
-    proven an operand stays a site, so the gate never loses a real read."""
-    import bisect
-    k = bisect.bisect_right(anchors, i) - 1
-    if k < 0:
-        return False
-    pc = anchors[k]
-    if pc // 0x4000 != i // 0x4000 or i - pc > _DECODE_REACH:
-        return False
-    while pc < i:
-        pc += _op_len(rom[pc])
-    return pc != i
+def _rom_offset(bank, addr):
+    return addr if bank == 0 else bank * 0x4000 + addr - 0x4000
 
 
-def cram_read_sites(rom, noi=None):
-    """(bank, addr-after-instruction) of every palette-data read opcode.
+def _proven_not_instruction(rom, placed, i):
+    bank, off = divmod(i, 0x4000)
+    addr = off + (0x4000 if bank else 0)
+    for b, base, area in placed:
+        if b != bank or not base <= addr < base + area["size"]:
+            continue
+        rel = addr - base
+        if rel in area["starts"] or rel not in area["covered"]:
+            return False
+        # The listing must be this ROM's: every fixed byte of the area matches.
+        return all(rom[_rom_offset(b, base + o)] == v for o, v in area["fixed"].items())
+    return False
 
-    A byte match counts unless an instruction decode proves it is the
-    operand of another instruction (#461)."""
+
+def load_listings(obj_dir=ROOT / "obj"):
+    mods = []
+    for lst in sorted(Path(obj_dir).rglob("*.lst")):
+        sym = lst.with_suffix(".sym")
+        if sym.exists():
+            mods.append(parse_listing(lst.read_text(errors="replace"),
+                                      sym.read_text(errors="replace")))
+    return mods
+
+
+def cram_read_sites(rom, noi=None, modules=None):
+    """(bank, addr-after-instruction) of every palette-data read opcode."""
     pats = (b"\xf0\x69", b"\xf0\x6b", b"\xfa\x69\xff", b"\xfa\x6b\xff")
-    anchors = _code_starts(NOI if noi is None else noi)
-    sites = []
+    hits = []
     for pat in pats:
         i = rom.find(pat)
         while i >= 0:
             bank, off = divmod(i, 0x4000)
             addr = off + (0x4000 if bank else 0) + len(pat)
-            if (addr < 0x8000 and (addr >= 0x4000 or bank == 0)
-                    and not _is_operand(rom, anchors, i)):
-                sites.append((bank, addr, pat.hex()))
+            if addr < 0x8000 and (addr >= 0x4000 or bank == 0):
+                hits.append((i, bank, addr, pat.hex()))
             i = rom.find(pat, i + 1)
-    return sorted(sites)
+    if not hits:
+        return []
+    placed = place_listings(load_listings() if modules is None else modules,
+                            NOI if noi is None else noi)
+    return sorted((bank, addr, pat) for i, bank, addr, pat in hits
+                  if not _proven_not_instruction(rom, placed, i))
+
+
+_SELF_LST = """\
+                                      1 \t.area _CODE_1
+    00000000                          2 _f::
+    00000000 D6 40            [ 8]    3 \tsub\ta, #0x40
+    00000002 DArF0r69         [16]    4 \tjp\tC, 00105$
+    00000005 F8 0C            [12]    5 \tldhl\tsp,\t#12
+    00000007 F0 69                    6 \t.db #0xf0, #0x69
+    00000009                          7 _s:
+    00000009 F0 69            [12]    8 \tldh\ta, (_BCPD_REG + 0)
+    0000000B C9               [16]    9 \tret
+    0000000C                         10 _g::
+    0000000C FA 6B FF         [16]   11 \tld\ta, (#0xff6b)
+    0000000F C9               [16]   12 \tret
+"""
+_SELF_SYM = """\
+   0 _f                                                               00000000 GR
+   0 _s                                                               00000009 R
+   0 _g                                                               0000000C GR
+
+Area Table
+
+   0 _CODE_1                                    size       10   flags    0
+"""
 
 
 def scan_self_test():
-    """The scan skips operands but still finds real reads (#461)."""
+    """Listing-backed scan: operands and data are excused, every instruction
+    start is a site, and nothing is excused without a matching listing."""
     rom = bytearray(0x8000)
-    noi = "DEF _f 0xF4000\nDEF _g 0xF4100\n"
-    # bank 1: _f = sub #0x40 ; jp c,0x69F0 ; ldhl sp,#0x0C  (no read)
-    rom[0x4000:0x4007] = bytes.fromhex("d640daf069f80c")
-    # _g = ld b,#1 ; ldh a,(0x69) ; ld a,(0xFF6B)  (two real reads)
-    rom[0x4100:0x4107] = bytes.fromhex("0601f069fa6bff")
+    rom[0x4200:0x4210] = bytes.fromhex("d640daf069f80cf069f069c9fa6bffc9")
     rom = bytes(rom)
-    # Bank-1 symbols are 0x01AAAA in a real .noi.
-    noi = noi.replace("0xF4000", "0x14000").replace("0xF4100", "0x14100")
-    got = cram_read_sites(rom, noi)
-    want = [(1, 0x4104, "f069"), (1, 0x4107, "fa6bff")]
-    assert got == want, (got, want)
-    # No symbol to decode from: stay conservative and flag the bytes.
-    assert cram_read_sites(rom, "") == sorted(
-        [(1, 0x4005, "f069"), (1, 0x4104, "f069"), (1, 0x4107, "fa6bff")])
+    noi = "DEF _f 0x14200\nDEF _g 0x1420C\n"
+    mods = [parse_listing(_SELF_LST, _SELF_SYM)]
+    real = [(1, 0x420B, "f069"), (1, 0x420F, "fa6bff")]
+    # jp c operand (0x4203) and .db data (0x4207) excused; the static
+    # function's ldh (0x4209, no .noi symbol) and the global's ld stay.
+    got = cram_read_sites(rom, noi, mods)
+    assert got == real, (got, real)
+    everything = sorted(real + [(1, 0x4205, "f069"), (1, 0x4209, "f069")])
+    # No listing, a listing the .noi does not place, or one whose bytes do
+    # not match this ROM: nothing is excused.
+    assert cram_read_sites(rom, noi, []) == everything
+    assert cram_read_sites(rom, "", mods) == everything
+    stale = bytearray(rom)
+    stale[0x4200] = 0xD7
+    assert cram_read_sites(bytes(stale), noi, mods) == everything
 
 
 class Emu:
