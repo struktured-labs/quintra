@@ -116,7 +116,12 @@ u8 stage_gate_town_hold(u8 dir) BANKED {
 void stage_gate_input(u8 *keys, u8 *pressed_io) BANKED {
     u8 pressed = *pressed_io;
     u8 kind, topic;
-    if ((pressed & J_A) && pickup_nearby_speaker(&kind, &topic)) return;
+    if ((pressed & J_A) && pickup_nearby_speaker(&kind, &topic)) {
+        // Talk, never the A+B Oath: room.c's dialog check wants B up.
+        *keys &= (u8)~J_B;
+        *pressed_io &= (u8)~J_B;
+        return;
+    }
     *keys &= (u8)~(J_A | J_B);
     *pressed_io &= (u8)~(J_A | J_B);
     if (!at_gate()) {
