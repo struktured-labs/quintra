@@ -303,6 +303,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_boss_rewards.py
 	$(PYBOY_RUN) scripts/test_boss_drop_persist.py
 	uv run --quiet --with pyboy python scripts/test_convergence_boss_cap.py
+	$(PYBOY_RUN) scripts/test_boss_guard.py
 	uv run --quiet --with pyboy python scripts/test_convergence_transform.py
 	$(PYBOY_RUN) scripts/test_ascended_walk_tiles.py
 	uv run --quiet --with pyboy python scripts/test_enemy_identity.py
