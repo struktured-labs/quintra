@@ -78,6 +78,11 @@ u8 sram_load_run(void) BANKED {
     for (i = 0; i < (u8)sizeof(player_state_t); ++i) pl[i] = 0;
     for (i = 0; i < saved_pl; ++i, ++off) pl[i] = SRAM_BASE[off];
     sram_close();
+    // Checksum-valid garbage (#540): refuse and wipe out-of-range records.
+    if (!sram_run_fields_ok()) {
+        sram_clear_run();
+        return 0;
+    }
     if (saved_rs == LEGACY_RS_SIZE) {
         run_state.dungeon_seen = 0;
         run_state.world_seen = 0;

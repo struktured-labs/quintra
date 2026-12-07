@@ -11,6 +11,9 @@
 #include "game/run_state.h"
 #include "game/sram.h"
 #include "game/attract.h"
+#include "game/riftwild_den.h"
+#include "game/secret_merchant.h"
+#include "generated/classes.h"
 
 #define SRAM_BASE    ((volatile u8 *)0xA000)
 #define SAVE_VERSION 1
@@ -130,4 +133,31 @@ void sram_clear_run(void) BANKED {
     sram_write_open();
     SRAM_BASE[0] = 0x00;
     sram_write_close();
+}
+
+// Riftwild world_screen: fields 0..35 (vault stairs stay inside them), den d
+// room r at 36 + d*4 + r, then the secret merchant caves at 48..50. Keep this
+// in step with any new screen base.
+#define SRAM_MAX_WORLD_SCREEN (SECRET_CAVE_SCREEN_BASE + SECRET_CAVE_COUNT)
+#if RIFT_DEN_SCREEN_BASE + RIFT_DEN_COUNT * 4 > SECRET_CAVE_SCREEN_BASE
+#error "Riftwild den screens overlap the secret caves; widen SRAM_MAX_WORLD_SCREEN"
+#endif
+
+// The 8-bit additive checksum passes ~1 in 256 random corruptions and every
+// compensating byte pair (#540). Fields that index tables or pick a world
+// must be in range, or the record is garbage: refuse it rather than resume a
+// wrong hero or an off-grid Riftwild screen. bosses_beaten is deliberately
+// unchecked: the post-win descent wraps past nine.
+u8 sram_run_fields_ok(void) BANKED {
+    if (player.class_id >= N_CLASSES
+            || run_state.difficulty > DIFFICULTY_EASY
+            || run_state.world_mode > 1
+            || (run_state.world_mode
+                && run_state.world_screen >= SRAM_MAX_WORLD_SCREEN)
+            || player.hp == 0 || player.hp_max == 0)
+        return 0;
+    // HP above the cap is harmless for play (the HUD already clamps it), so
+    // clamp instead of ending a permadeath run over one byte.
+    if (player.hp > player.hp_max) player.hp = player.hp_max;
+    return 1;
 }

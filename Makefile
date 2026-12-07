@@ -417,6 +417,7 @@ verify: all check-balance-bot
 preflight: all repro-check
 	python3 scripts/check_cartridge.py $(BINDIR)/$(PROJECT).gbc
 	uv run --quiet --with pyboy python scripts/test_suspend.py
+	uv run --quiet --with pyboy python scripts/test_suspend_range.py
 	uv run --quiet --with pillow python scripts/check_media.py
 
 demo-check: demo-kit
@@ -434,6 +435,7 @@ demo-check: demo-kit
 	$(PYBOY_RUN) scripts/test_title_cold_obj_palettes.py
 	$(PYBOY_RUN) scripts/test_corner_slide.py
 	$(PYBOY_RUN) scripts/test_suspend.py
+	$(PYBOY_RUN) scripts/test_suspend_range.py
 	$(PYBOY_RUN) scripts/test_continue_grace.py
 	tools/build_itch_web.sh
 
