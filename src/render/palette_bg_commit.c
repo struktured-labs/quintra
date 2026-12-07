@@ -23,9 +23,9 @@ void palette_bg_commit_vblank(void) BANKED {
     start = (u8)(start % PALETTE_BG_HEAL_SLOTS);
     for (i = 0; i < PALETTE_BG_HEAL_SLOTS; ++i) {
         u8 slot = (u8)(start + i);
-        if (slot >= PALETTE_BG_HEAL_SLOTS) slot -= PALETTE_BG_HEAL_SLOTS;
         const u8 *src;
         u8 idx;
+        if (slot >= PALETTE_BG_HEAL_SLOTS) slot -= PALETTE_BG_HEAL_SLOTS;
         if (!(mask & (u8)(1u << slot))) continue;
         src = (const u8 *)palette_bg_shadow[slot];
         idx = (u8)(0x80 | (slot << 3));

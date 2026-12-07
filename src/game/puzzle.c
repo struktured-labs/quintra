@@ -373,6 +373,7 @@ void puzzle_prepare_room(void) BANKED {
     } else if (local == run_state.mission_trial_cell)
         room_puzzle_kind = puzzle_slot_kind(0);
     else {
+        u8 roll;
         // These are the same stable spatial punctuation cells reserved by
         // the mission graph: nonlinear Rifts, named stage wings, witnesses,
         // and the optional third Warden. A disguised secret's clearing apron
@@ -389,7 +390,7 @@ void puzzle_prepare_room(void) BANKED {
         // amber cracks, these use the exact ordinary wall/cairn art: only
         // experimentation reveals whether this seed wants a shot, a walk
         // through stone, or a shove. No objective or boss route uses them.
-        u8 roll = (u8)(seed >> 16) & 31;
+        roll = (u8)(seed >> 16) & 31;
         if (roll > 2) return;
         // Four otherwise-unused dungeon-phase bits remember discoveries for
         // the current stage. Each secret room owns a distinct bit (#443:

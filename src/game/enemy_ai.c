@@ -276,8 +276,9 @@ static void charger_tick(entity_t *e, const enemy_def_t *def) {
         {
             i16 ex = FIX8_TO_INT(e->x);
             i16 ey = FIX8_TO_INT(e->y);
-            i16 adx = (i16)player.x - ex; if (adx < 0) adx = -adx;
-            i16 ady = (i16)player.y - ey; if (ady < 0) ady = -ady;
+            i16 adx, ady;
+            adx = (i16)player.x - ex; if (adx < 0) adx = -adx;
+            ady = (i16)player.y - ey; if (ady < 0) ady = -ady;
             if (adx < 8) {
                 e->ai_data[4] = ((i16)player.y > ey) ? 4 : 0;   // S or N
                 e->ai_data[2] = CHG_TELEGRAPH;
@@ -452,8 +453,9 @@ static void teleport_tick(entity_t *e, const enemy_def_t *def) {
                 + (i16)(rng_next_u8() % span) - (i16)def->ai_p1;
             i16 ny = (i16)player.y
                 + (i16)(rng_next_u8() % span) - (i16)def->ai_p1;
-            i16 adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
-            i16 ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
+            i16 adx, ady;
+            adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
+            ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
             if (adx + ady < 16) continue;          // never on top of you
             if (nx < 8 || nx >= (i16)(room_world_width - 8)) continue;
             if (ny < 8 || ny >= (i16)(room_world_height - 8)) continue;

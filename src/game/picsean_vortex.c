@@ -640,6 +640,8 @@ void picsean_vortex_tick(void) BANKED {
 }
 
 void picsean_vortex_draw(void) BANKED {
+    u8 oam, k;
+    u8 *dst;
     if (will_maxfx_live) {
         will_maxfx_draw();
         return;
@@ -647,11 +649,9 @@ void picsean_vortex_draw(void) BANKED {
     // Big bodies own the OAM tail (Serpent 4..31, Cinder Rex 16..39): the
     // vortex keeps only its last four segments there rather than tearing
     // twelve pieces out of the champion.
-    u8 oam = (serpent_tail_active
+    oam = (serpent_tail_active
               || (cinder_pack_active && cinder_oam_limit < 40))
         ? 32 : PICSEAN_VORTEX_OAM_LO;
-    u8 *dst;
-    u8 k;
     // The boss HP bar (#314) takes the first generic cells, which are 24..27
     // in the Hexa and Cinder pack fights. Start after it there.
     if (boss_bar_on && (u8)(boss_bar_oam - oam) < (u8)(PICSEAN_VORTEX_OAM_HI - oam))

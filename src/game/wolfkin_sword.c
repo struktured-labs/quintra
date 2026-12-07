@@ -93,10 +93,11 @@ static u8 loop_age(u8 age) {
 
 u8 wolfkin_sword_live(const entity_t *e) BANKED {
     u8 age = e->ai_data[0];
+    u8 k;
     if (e->ai_data[7] & 0x80) {
         if (e->ai_data[7] & SWORD_MAX_BLADE)
             return (u8)(e->state != SPIN_SMEAR || age >= 3);
-        u8 k = spin_step(age);
+        k = spin_step(age);
         if (k == 0xFF) return 0;
         /* The arc trail only exists (and only cuts) once the blade has moved. */
         if (e->state == SPIN_SMEAR) return (u8)(k >= 1);

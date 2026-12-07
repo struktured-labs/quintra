@@ -102,6 +102,9 @@ jobs:
         id: link_rom
         run: |
           set -euo pipefail
+          # The link recipe runs the #553 decl-after-statement lint; prove the
+          # lint itself still catches the miscompile shape before trusting it.
+          python3 scripts/check_decl_after_stmt.py --self-test
           make gen
           make -j"$(nproc)" rom/working/quintra.gbc
           python3 scripts/check_cartridge.py rom/working/quintra.gbc
