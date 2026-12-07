@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""#323: stage Colossi no longer fold from a few hits.
+
+Live ROM. Each case holds the Colossus still and has the hero stand under
+its core firing every 6 frames (scripts/measure_boss_hits.py). Checks:
+
+  * no single accepted hit removes more than the per-hit cap (4 on Crystal
+    and Verdant, 3 from Ember on), and no frame more than two capped hits;
+  * the guard credit holds sustained damage near 8.6 HP/s, so burst kits
+    (Corvin, Vespine) at max ATK, and every class's full-Will MAX spammed
+    each press, need at least 15 s of free damage on the 150-HP Blood Hydra;
+  * a steady hitter under the guard rate (Wolfkin at stage ATK) keeps its
+    pre-guard pace on the Hydra (about 24 s).
+"""
+from measure_boss_hits import measure
+
+HYDRA = 7
+FLOOR_FRAMES = 15 * 60
+
+
+def check(stage, cls, atk, will, cap, floor=FLOOR_FRAMES, ceiling=None):
+    r = measure(stage, cls, atk, will=will)
+    print(f"[boss-guard] stage {stage + 1} class {cls} atk {r['atk']} will={will}: "
+          f"{r['hits']} hits, {r['frames'] / 60:.1f}s, max drop {r['max_drop']}", flush=True)
+    assert r['killed'], ('boss did not die in the window', r)
+    assert r['max_drop'] <= 2 * cap, ('more than two capped hits in a frame', r)
+    assert r['frames'] >= floor, ('Colossus folded too fast', r)
+    if ceiling:
+        assert r['frames'] <= ceiling, ('guard slowed a steady hitter', r)
+    return r
+
+
+def main():
+    check(HYDRA, 2, 15, False, 3)            # Corvin, max ATK
+    check(HYDRA, 4, 15, False, 3)            # Vespine, max ATK
+    for cls in range(5):
+        check(HYDRA, cls, 0, True, 3)        # full-Will MAX every press
+    check(HYDRA, 0, 0, False, 3, floor=20 * 60, ceiling=26 * 60)
+    check(0, 0, 15, False, 4, floor=20 * 60)  # Crystal: was uncapped
+    print('[boss-guard] PASS')
+
+
+if __name__ == '__main__':
+    main()

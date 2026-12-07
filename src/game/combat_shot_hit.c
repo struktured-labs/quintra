@@ -27,6 +27,7 @@
 #include "render/tiles.h"
 #include "content.h"
 #include "game/enemy_def.h"
+#include "game/colossus_guard.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -37,6 +38,7 @@ u8 status_enemy_hit_damage(u8 idx, u8 damage) BANKED;
    BANKED frame made the shot-hit stack 40 bytes and could prevent
    hit_body from applying a status after the impact FX. */
 static enemy_def_t combat_edef;
+
 
 static void knockback_enemy(entity_t *e, i8 bvx, i8 bvy, u8 poise) {
     u8 n;
@@ -52,7 +54,7 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
                                        u8 j, u8 *giant_hits) BANKED {
     u8 eid, weakness, poise, dmg;
     u8 shot_spent_for_split = 0;
-    u8 weak;
+    u8 weak, guarded = 0;
 
     eid = ej->ai_data[0];
     if (shot->ai_data[6] == PROJ_AUX_HOOKSHOT
@@ -174,10 +176,12 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
 
     if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
         && ej->ai_data[3]
-        && ej->ai_data[2] >= 2
         && ej->ai_data[2] <= 8) {
-        u8 cap = RUN_IS_EASY() ? 5 : 3;
+        // Crystal and Verdant were uncapped (up to 12 a hit); they take 4.
+        u8 cap = RUN_IS_EASY() ? 5 : ej->ai_data[2] >= 2 ? 3 : 4;
         if (dmg > cap) dmg = cap;
+        // Colossus guard credit (#323): see colossus_guard.c.
+        if ((ej->ai_data[3] & 1) && colossus_guard_refuses(dmg)) guarded = 1;
     }
     if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
         && (ej->ai_data[3] & 1)
@@ -192,6 +196,11 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     if (boss_link_active && boss_link_reflect(ej, shot, dmg)) {
         entity_kill(i);
         return 1;
+    }
+    if (guarded) {
+        // Spent like a hit (pierce, blade lockout) but no damage.
+        sfx_play(SFX_TICK);
+        goto spent;
     }
     if (shot->ai_data[3] & PROJ_FLAG_SPLASH) {
         shot->ai_data[3] &= (u8)~PROJ_FLAG_SPLASH;
@@ -222,6 +231,7 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     } else {
         shot_spent_for_split = combat_defeat_enemy(j, i, weak);
     }
+spent:
     if (shot_spent_for_split) return 1;
     fx_spawn(SPR_FX_IMPACT, 2,
         (i16)FIX8_TO_INT(shot->x),
