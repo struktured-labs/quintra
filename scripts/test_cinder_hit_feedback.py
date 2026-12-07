@@ -13,7 +13,8 @@ cinder_damage_open. This locks the feedback for both outcomes:
   * The open-window tell no longer touches ai_data[7] (the damage flash).
     The open head strobes gold/blue on its own, the closed head glows
     gold more slowly, and the armored body never changes colour.
-  * The boss HP bar is on the HUD during the merged form.
+  * The boss HP bar (the top-right overlay since #522) shows during the
+    merged form.
 """
 from test_boss_identity import addr, enter_boss
 from test_cinder_absorb import FLAGS, HP, SPARKS, to_rex, u16
@@ -30,7 +31,6 @@ REX_OAM = range(16, 40)
 AI7 = 24                       # entity.ai_data[7]: the damage flash timer
 DMG = 26
 PAL_WHITE, PAL_BLUE, PAL_RED, PAL_GOLD, PAL_BOSS = 0, 3, 4, 5, 6
-HUD_BAR_FULL, HUD_BAR_EMPTY = 26, 27
 CLINKS = addr("_cinder_clink_count")
 SFX_PLAY = addr("_sfx_play")
 OPEN_T, CLOSED_T = 130, 50
@@ -60,7 +60,9 @@ def rex_cells(pb, boss):
             continue
         col, row = (i - 16) % 6, (i - 16) // 6
         cells.append((col, row, pb.memory[OAM + i * 4 + 3] & 7))
-        if x == anchor_sx and col in (0, 4):
+        # A lag frame can leave OAM one pixel behind a just-pinned anchor;
+        # columns are 8 px apart, so +-1 px never confuses the head column.
+        if abs(x - anchor_sx) <= 1 and col in (0, 4):
             lo = col
     assert lo is not None, "Rex head is not on screen"
     return cells, lo
@@ -132,16 +134,18 @@ def shoot(pb, boss, seen, where, timer):
     }
 
 
-def window_map(pb):
-    return 0x9C00 if pb.memory[0xFF40] & 0x40 else 0x9800
-
-
 def boss_bar(pb):
-    bank = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
-    row = [pb.memory[window_map(pb) + 12 + i] for i in range(4)]
-    pb.memory[0xFF4F] = bank
-    return row
+    """Fill (0..8 px) of each overlay bar cell, left to right.
+
+    Since #522 (#314) the boss HP bar is four OBJ cells at the top right
+    (tiles 245..253, OAM y 18, x 132..156); see test_boss_bar.py.
+    """
+    cells = []
+    for i in range(40):
+        y, x, tile = (pb.memory[OAM + i * 4 + k] for k in range(3))
+        if 245 <= tile <= 253 and y == 18 and x in (132, 140, 148, 156):
+            cells.append((x, tile - 245))
+    return [fill for _, fill in sorted(cells)]
 
 
 def main():
@@ -204,14 +208,15 @@ def main():
         assert r["sparks"] >= 1, f"an armored hit made no spark: {r}"
         assert r["white"] == 0, f"an armored hit flashed like damage: {r}"
 
-    # --- the boss HP bar stays on the HUD for the merged form ------------
+    # --- the boss HP bar stays up for the merged form --------------------
     pb.memory[boss + HP] = 80
     keep_alive(pb, 4)
     bar = boss_bar(pb)
-    assert all(t in (HUD_BAR_FULL, HUD_BAR_EMPTY) for t in bar), (
-        f"boss HP bar is not on the HUD during Rex: tiles {bar}")
-    assert HUD_BAR_FULL in bar and HUD_BAR_EMPTY in bar, (
-        f"boss HP bar does not show 80 of 240 HP: tiles {bar}")
+    assert len(bar) == 4, f"boss HP bar is not shown during Rex: cells {bar}"
+    max_hp = pb.memory[boss + 23]  # latched ai_data[6]
+    expected = min(32, -(-80 * 32 // max_hp)) if max_hp else None
+    assert sum(bar) == expected and 0 < sum(bar) < 32, (
+        f"boss HP bar does not show 80 of {max_hp} HP: cells {bar}")
 
     pb.stop(save=False)
     print(f"[cinder-hit-feedback] PASS head hit: SFX_HIT, -{hurt['dhp']} HP, "
