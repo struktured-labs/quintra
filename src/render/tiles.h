@@ -284,6 +284,9 @@
 // OBJ tile slots — 5 classes × 4 tiles each (metasprite) + 4 enemies + 4 boss tiles + pickups + bullet
 #define SPR_CLASS_BASE     0     // 5 classes × 4 tiles = 0..19
 #define SPR_CLASS_STRIDE   4
+// Classes whose body art is a right-facing profile (Sauran 1, Corvin 2):
+// X-flipped with swapped columns while facing west.
+#define HERO_PROFILE_MASK  0x06
 #define SPR_CLASS_WALK_A_BASE 82 // first authored stride beat: 82..101
 #define SPR_CLASS_WALK_BASE SPR_CLASS_WALK_A_BASE // legacy/test alias
 #define SPR_CLASS_ASCENDED_BASE 102 // 5 Spirit Convergence forms: 102..121
