@@ -10,7 +10,7 @@
 # (SPRITE_EVAL_SETENV may name a file to source for it; it is never printed).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SPRITE_EVAL_REV="${SPRITE_EVAL_REV:-d34e09808c820c39ce50693b1066190afecfd7bb}"   # v0.1.1
+SPRITE_EVAL_REV="${SPRITE_EVAL_REV:-8e0430bdf1c1d1fea9003e25c9e712e0be230779}"   # v0.2.0
 CONFIG="${SPRITE_EVAL_CONFIG:-tools/sprite_eval/quintra-hero.yaml}"
 export QUINTRA_SPRITE_REFS="$PWD/tmp/sprite_refs"
 export SPRITE_EVAL_LANE="${SPRITE_EVAL_LANE:-quintra}"

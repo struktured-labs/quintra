@@ -61,6 +61,9 @@ subjects:
     look: "a wolf-man beast warrior: pointed wolf ears, brows over lit eyes, pale muzzle with a dark nose, clawed hands"
     colors_desc: "a 1-pixel near-black outline, ONE flat body colour (tan brown), ONE highlight colour (pale cream)"
     anchor: "${QUINTRA_SPRITE_REFS}/wolfkin_native.png"
+    features:
+      names: ["two pointed wolf ears", "pale muzzle with a dark nose", "clawed hands"]
+      top_peaks: {side: 1}   # ears / crest / fins / antennae must survive in profile
     gates: {mass_lo: 0.72, speckle_max: 8}   # ears + claws make a wide front; an honest profile is ~0.75 of it
     references: {FRONT: "${QUINTRA_SPRITE_REFS}/wolfkin_native.png"}
     context: {FRONT: "${QUINTRA_SPRITE_REFS}/wolfkin_native.png", UP: "${QUINTRA_SPRITE_REFS}/wolfkin_up.png"}
@@ -70,6 +73,10 @@ subjects:
     look: "a lizard-man: a spiky dorsal crest running over the head and down the back, long snout, pale belly scales, a thick tail"
     colors_desc: "a 1-pixel near-black outline, ONE flat body colour (green), ONE highlight colour (pale yellow-green)"
     anchor: "${QUINTRA_SPRITE_REFS}/sauran_native.png"
+    features:
+      names: ["spiky dorsal crest", "long snout", "thick tail"]
+      top_peaks: {side: 1}   # ears / crest / fins / antennae must survive in profile
+    asymmetric_views: [anchor, native side]   # the native art is a profile
     references: {NATIVE SIDE: "${QUINTRA_SPRITE_REFS}/sauran_native.png", FRONT: "${QUINTRA_SPRITE_REFS}/sauran_down.png"}
     context: {FRONT: "${QUINTRA_SPRITE_REFS}/sauran_down.png", UP: "${QUINTRA_SPRITE_REFS}/sauran_up.png"}
     incumbents: {side: ["${QUINTRA_SPRITE_REFS}/sauran_native.png", "${QUINTRA_SPRITE_REFS}/sauran_native_walk_a.png", "${QUINTRA_SPRITE_REFS}/sauran_native_walk_b.png"]}
@@ -78,6 +85,10 @@ subjects:
     look: "a raven-man: raven head with a heavy brow and a long two-tone beak, feathered shoulders and folded wings"
     colors_desc: "a 1-pixel near-black outline, ONE flat body colour (dark purple), ONE highlight colour (pale lavender-white)"
     anchor: "${QUINTRA_SPRITE_REFS}/corvin_native.png"
+    features:
+      names: ["long two-tone beak", "heavy brow", "feathered shoulders"]
+      top_peaks: {side: 1}   # ears / crest / fins / antennae must survive in profile
+    asymmetric_views: [anchor, native side]   # the native art is a profile
     references: {NATIVE SIDE: "${QUINTRA_SPRITE_REFS}/corvin_native.png", FRONT: "${QUINTRA_SPRITE_REFS}/corvin_down.png"}
     context: {FRONT: "${QUINTRA_SPRITE_REFS}/corvin_down.png", UP: "${QUINTRA_SPRITE_REFS}/corvin_up.png"}
     incumbents: {side: ["${QUINTRA_SPRITE_REFS}/corvin_native.png", "${QUINTRA_SPRITE_REFS}/corvin_native_walk_a.png", "${QUINTRA_SPRITE_REFS}/corvin_native_walk_b.png"]}
@@ -86,6 +97,9 @@ subjects:
     look: "a fish-man: fin crest on the head, round eyes, wide mouth, striped gill fins at the sides, webbed feet"
     colors_desc: "a 1-pixel near-black outline, ONE flat body colour (sky blue), ONE highlight colour (pale aqua-white)"
     anchor: "${QUINTRA_SPRITE_REFS}/picsean_native.png"
+    features:
+      names: ["fin crest on the head", "striped gill fins", "webbed feet"]
+      top_peaks: {side: 1}   # ears / crest / fins / antennae must survive in profile
     references: {FRONT: "${QUINTRA_SPRITE_REFS}/picsean_native.png"}
     context: {FRONT: "${QUINTRA_SPRITE_REFS}/picsean_native.png", UP: "${QUINTRA_SPRITE_REFS}/picsean_up.png"}
     incumbents: {side: ["${QUINTRA_SPRITE_REFS}/picsean_side.png", "${QUINTRA_SPRITE_REFS}/picsean_side_walk_a.png", "${QUINTRA_SPRITE_REFS}/picsean_side_walk_b.png"]}
@@ -94,6 +108,9 @@ subjects:
     look: "a wasp-man: two antennae, dark compound eyes, mandibles, translucent wings out to the sides, striped abdomen"
     colors_desc: "a 1-pixel near-black outline, ONE flat body colour (golden yellow), ONE highlight colour (orange)"
     anchor: "${QUINTRA_SPRITE_REFS}/vespine_native.png"
+    features:
+      names: ["two antennae", "wings", "striped abdomen"]
+      top_peaks: {side: 1}   # ears / crest / fins / antennae must survive in profile
     references: {FRONT: "${QUINTRA_SPRITE_REFS}/vespine_native.png"}
     context: {FRONT: "${QUINTRA_SPRITE_REFS}/vespine_native.png", UP: "${QUINTRA_SPRITE_REFS}/vespine_up.png"}
     incumbents: {side: ["${QUINTRA_SPRITE_REFS}/vespine_side.png", "${QUINTRA_SPRITE_REFS}/vespine_side_walk_a.png", "${QUINTRA_SPRITE_REFS}/vespine_side_walk_b.png"]}
