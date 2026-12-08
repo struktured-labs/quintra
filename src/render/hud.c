@@ -104,7 +104,7 @@ static void hud_set_lane_palette(u8 palette) {
 // 1-row HUD layout (20 tiles wide):
 //
 //   col:  0.......7 8 9 10 11 12.....15 16 17 18 19
-//        [hearts ×8][MP] [B+icon] [boss×4] [$] [coins]
+//        [hearts ×8][MP] [B+icon] [Will×4] [$] [coins]
 
 void hud_init(void) BANKED {
     tiles_load_hud();
@@ -362,41 +362,6 @@ void hud_clear_loot_timer(void) BANKED {
     set_win_tiles(12, 0, 4, 1, row);
 }
 
-// 4 segments, each worth max/4 HP (rounded up). Cached so per-frame
-// polling only writes VRAM when the segment count actually changes. File
-// scope so a HUD notice that overwrote the lane can invalidate it.
-static u8 boss_cached_segs = 0xFF;
-
-void hud_redraw_boss(u8 cur, u8 max) BANKED {
-    u8 segs, i;
-    u8 row[4];
-    if (hud_notice_ticks) return;
-
-    if (max == 0) {
-        segs = 0xFE;                     // sentinel: bar hidden
-        if (segs == boss_cached_segs) return;
-        for (i = 0; i < 4; ++i) row[i] = HUD_BLANK;
-    } else {
-        if (lane_palette != 7) hud_set_lane_palette(7);
-        // ceil(cur * 4 / max) clamped to 4 is the count of k in 0..3 with
-        // k * max < cur * 4 (and >= 1 whenever cur > 0). room_tick polls
-        // this every frame; the old form paid a software divide each time.
-        {
-            u16 t = (u16)((u16)cur * 4), km = 0;
-            segs = 0;
-            for (i = 0; i < 4; ++i, km += max)
-                if (km < t) segs++;
-        }
-        if (segs == boss_cached_segs) return;
-        for (i = 0; i < 4; ++i) {
-            row[i] = (i < segs) ? HUD_BAR_FULL : HUD_BAR_EMPTY;
-        }
-    }
-    boss_cached_segs = segs;
-    VBK_REG = 0;
-    set_win_tiles(12, 0, 4, 1, row);
-}
-
 void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
     u8 row[4];
     u8 segs, i;
@@ -419,7 +384,7 @@ void hud_redraw_action_charge(u8 cur, u8 max) BANKED {
     else if (cur >= will_thresh_2) segs = 2;
     else if (cur >= will_thresh_1) segs = 1;
     else segs = 0;
-    // Shop, boss, and loot writers change lane_palette, so a matching
+    // Shop, power-up, and loot writers change lane_palette, so a matching
     // segment is only reusable while this lane still owns the Will palette.
     if (lane_palette == 5 && full == will_full_palette
         && segs == will_cached_segs) return;
@@ -443,16 +408,12 @@ void hud_low_hp_pulse(u8 phase) BANKED {
 
 void hud_notice_restore_context(void) BANKED {
     // Context renderers cache their values. Invalidate those caches so the
-    // boss/offer/timer beneath the temporary card returns on the next frame.
+    // Will/offer/timer beneath the temporary card returns on the next frame.
     offer_price = 0xFF;
     offer_ware = 0xFF;
     loot_seconds = 0xFF;
     lane_palette = 0xFF;
     will_cached_segs = 0xFF;
-    // Only a drawn bar needs repainting. A hidden bar (0xFE) stays cached:
-    // the notice clear already blanked the lane, and a hidden repaint would
-    // wipe the shop offer that shares these columns.
-    if (boss_cached_segs != 0xFE) boss_cached_segs = 0xFF;
     will_full_palette = player.will_level >= WILL_LEVEL_CAP ? 1 : 0;
     palette_bg_load(5, will_full_palette
         ? hud_palette_will_full : hud_palette_will);
@@ -464,5 +425,6 @@ void hud_redraw_all(void) BANKED {
     hud_redraw_mp();
     hud_redraw_coins();
     hud_redraw_depth();
-    hud_redraw_boss(0, 0);   // hidden until a boss is polled alive
+    // The lane (cols 12..15) belongs to Will, shop offers and timers; the
+    // (mini)boss HP reads only on the overlay bar (#314, #556).
 }

@@ -12,16 +12,19 @@
 #define BOSS_BAR_OAM_X  132  // screen columns 124..155
 
 // 0 when hidden, else the fill in pixels (1..32). Doubles as the shown flag
-// so the bar costs three WRAM bytes; the stack floor is that tight.
+// so the bar costs four WRAM bytes; the stack floor is that tight.
 extern u8 boss_bar_on;
 extern u8 boss_bar_hp;
 // First OAM cell the bar drew into this frame, 0xFF when it did not draw.
 extern u8 boss_bar_oam;
 
+// The bar is the only enemy HP meter (#556): the WINDOW lane stays Will's.
 // Room poll: idx is the live (mini)boss entity, or 0xFF to hide the bar.
-void boss_bar_track(u8 idx) BANKED;
-// Corvin raven sight: HUD lane reads a regular enemy. 1 when drawn.
-u8 boss_bar_raven(u8 idx) BANKED;
+// max is its max HP; 0 latches the HP first seen while the bar was hidden
+// (the Bellwarden has no max-HP byte of its own).
+void boss_bar_track(u8 idx, u8 max) BANKED;
+// Corvin raven sight: the bar reads a regular enemy's real spawn HP.
+void boss_bar_raven(u8 idx) BANKED;
 // Writes the four cells at oam when they fit under entity_oam_cap.
 u8 boss_bar_draw(u8 oam) BANKED;
 

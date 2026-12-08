@@ -76,6 +76,13 @@ def entity(pb, i, kind, x, y, hp=40, vx=0, vy=0, enemy_id=10):
     pb.memory[e + 26] = 1
     if kind == 2:
         pb.memory[e + 17] = enemy_id
+        if enemy_id == 10:
+            # A Sentry spawned at cooldown 0 fires its 4-way cross at once,
+            # and the leftward bullet runs down the cast lane. Whether a
+            # 1-HP orb meets that bullet or the body first then hangs on
+            # the room-loop phase (#556 moved it a pass). Hold its fire for
+            # the length of a spell check.
+            pb.memory[e + 18] = 250
         pb.memory[ENEMY_COUNT] = (pb.memory[ENEMY_COUNT] + 1) & 0xFF
     return e
 
