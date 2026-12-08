@@ -39,6 +39,23 @@ def blade_dirs(pb):
     return sorted({pb.memory[e + 24] & 7 for e in blade(pb)})
 
 
+# Facing as of the start of each game frame. Held d-pad movement writes
+# player.facing and the dive puts it back later in the same frame, so a
+# PyBoy tick boundary between the two writes would read a facing no frame
+# ever ends with (layout-sensitive, as in #517). input_poll runs first in
+# every frame, after the previous frame has settled.
+INPUT_POLL = addr("_input_poll")
+FRAME_START = {"facing": None}
+
+
+def _frame_start(pb):
+    FRAME_START["facing"] = pb.memory[FACING]
+
+
+def hook_frame_start(pb):
+    pb.hook_register(INPUT_POLL >> 16, INPUT_POLL & 0xFFFF, _frame_start, pb)
+
+
 def run_dive(pb, pads, hold_pad):
     """Cast a dive with `pads` held; optionally keep holding them home.
     Returns per-frame (mode, facing, blade headings) and the landing facing."""
@@ -48,10 +65,14 @@ def run_dive(pb, pads, hold_pad):
     pb.button_press("a")
     frames = []
     for _ in range(200):
+        FRAME_START["facing"] = None
         pb.tick()
         mode = pb.memory[MODE]
         if mode in (OUT, BACK):
-            frames.append((mode, pb.memory[FACING], blade_dirs(pb)))
+            facing = FRAME_START["facing"]
+            if facing is None:
+                facing = pb.memory[FACING]
+            frames.append((mode, facing, blade_dirs(pb)))
             pb.button_release("a")
             if not hold_pad:
                 for p in pads:
@@ -175,6 +196,7 @@ def spin_tests(pb):
 
 def main():
     pb = boot(0)
+    hook_frame_start(pb)
     try:
         dive_tests(pb)
         spin_tests(pb)
