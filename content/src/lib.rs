@@ -50,7 +50,7 @@ mod tests {
         let r = registry();
         assert_eq!(r.n_classes(),        5);   // Wolfkin/Sauran/Corvin/Picsean/Vespine
         assert_eq!(r.n_items(),         28);   // + merchant Boomerang
-        assert_eq!(r.n_enemies(),       48);   // + lane-13 Cinder Hopper, Rim Glaive, Hollow Censer
+        assert_eq!(r.n_enemies(),       51);   // + lane-13 odd bodies (45..50)
         assert_eq!(r.n_biomes(),         1);
         assert_eq!(r.n_zelda_overworlds(), 1);
         assert_eq!(r.n_room_templates(), 1);
@@ -284,7 +284,9 @@ mod tests {
     #[test]
     fn lane13_odd_bodies_live_in_their_stages_only() {
         // id -> stages that may roll it (2026-12-07 odd-monster spec).
-        let homes: [(u8, &[usize]); 3] = [(45, &[2, 7]), (46, &[3]), (47, &[5, 8])];
+        let homes: [(u8, &[usize]); 6] = [
+            (45, &[2]), (46, &[3]), (47, &[5]), (48, &[7]), (49, &[6]), (50, &[8]),
+        ];
         for (id, want) in homes {
             for (s, stage) in stages::STAGES.iter().enumerate() {
                 let has = stage.enemy_pool.iter().any(|&(e, w)| e == id && w > 0);
@@ -293,7 +295,7 @@ mod tests {
         }
         // Two odd bodies that share an OBJ slot must never share a stage.
         for stage in &stages::STAGES {
-            let n = stage.enemy_pool.iter().filter(|&&(e, _)| (45..=47).contains(&e)).count();
+            let n = stage.enemy_pool.iter().filter(|&&(e, _)| (45..=50).contains(&e)).count();
             assert!(n <= 1, "stage {} rolls {} slot-A odd bodies", stage.id, n);
         }
     }
@@ -302,7 +304,7 @@ mod tests {
     fn void_sanctum_authors_void_halo_without_weight_inflation() {
         let void_sanctum = &stages::STAGES[8];
         assert!(void_sanctum.enemy_pool.iter().any(|&(id, w)| id == 31 && w == 8));
-        // Ten authored bands plus the lane-13 Hollow Censer.
+        // Ten authored bands plus the lane-13 odd band (Rune Weaver).
         assert_eq!(void_sanctum.enemy_pool.len(), 11);
         assert_eq!(void_sanctum.enemy_pool.iter().map(|&(_, w)| w as u16).sum::<u16>(), 100);
         assert_eq!(enemies::VOID_HALO.ai_script,

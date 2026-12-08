@@ -7,10 +7,14 @@
 /* VRAM bank-1 OBJ tiles (draw with prop | 0x08). */
 #define ODD_SLOT_A      112
 #define ODD_SLOT_B      120
-#define ODD_SLOT_C      245
 #define ODD_TILE_ORB    217   /* 2x2: 217..220 */
 #define ODD_TILE_GLAIVE 221   /* quadrant, spin frames 221, 222 */
 #define ODD_TILE_SHADOW 223   /* left half of a landing shadow (flip X) */
+#define ODD_TILE_BOULDER 245  /* quadrant */
+#define ODD_TILE_MINE   246   /* quadrant */
+#define ODD_TILE_LANCE_H 247  /* 247 top-left, 248 top-right (flip Y below) */
+#define ODD_TILE_LANCE_V 249  /* 249 top-left, 250 bottom-left (flip X right) */
+#define ODD_TILE_DOT    251   /* aim-line dot */
 
 BANKREF_EXTERN(odd_art_load)
 void odd_art_load(u8 stage) BANKED;

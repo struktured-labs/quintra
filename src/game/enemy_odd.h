@@ -13,11 +13,18 @@
    PROJ_AUX_HOOKSHOT, so every plain-sprite fast path hands the shot to
    boss_projectile_draw. */
 #include "game/projectile.h"
-#define ODD_SHOT_ORB    0
-#define ODD_SHOT_GLAIVE 1
-#define ODD_BIG_SHOT_MAX 2       /* live 16x16 shots per room */
+#define ODD_SHOT_ORB     0
+#define ODD_SHOT_GLAIVE  1
+#define ODD_SHOT_BOULDER 2
+#define ODD_SHOT_LANCE   3
+#define ODD_SHOT_MINE    4
+#define ODD_BIG_SHOT_MAX 2       /* live 16x16 shots per room (mines aside) */
+#define ODD_MINE_MAX     3       /* live rune mines per room */
 #define ODD_BODY_BANK   0x08     /* OBJ attribute: tiles are in VRAM bank 1 */
-#define ODD_FX_SHADOW   0xD5     /* ai_data[0] tag on a landing-shadow FX */
+#define ODD_FX_SHADOW   0xD5     /* ai_data[0] tag on a shadow / mound FX */
+#define ODD_FX_DOT      0xD6     /* ai_data[0] tag on a Lance aim-line dot */
+/* ai_data[3] bit on an odd body: buried (EF_ON_SCREEN held clear). */
+#define ODD_F_HIDE      0x40
 
 /* ai_kind == AI_BEHAVIOR; dispatched from new_monster_update (bank 25). */
 void odd_monster_update(entity_t *e, const enemy_def_t *def) BANKED;

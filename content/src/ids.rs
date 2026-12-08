@@ -96,6 +96,9 @@ pub const ENEMY_BUBBLE:         EnemyId = EnemyId::new(44);   // Zelda-1 A-lock 
 pub const ENEMY_CINDER_HOPPER:  EnemyId = EnemyId::new(45);   // leap arcs, landing shockwave ring
 pub const ENEMY_RIM_GLAIVE:     EnemyId = EnemyId::new(46);   // wall-hugger, returning 16x16 glaive
 pub const ENEMY_HOLLOW_CENSER:  EnemyId = EnemyId::new(47);   // figure-8 float, shootable homing orb
+pub const ENEMY_GRAVE_MOLE:     EnemyId = EnemyId::new(48);   // burrows hidden, surfaces, splitting boulder
+pub const ENEMY_GLASS_KNIGHT:   EnemyId = EnemyId::new(49);   // mirrors the hero, aim line then lance
+pub const ENEMY_RUNE_WEAVER:    EnemyId = EnemyId::new(50);   // sine-drift lane walker, rune mines
 
 
 // ----- Biomes
