@@ -76,7 +76,7 @@ extern u8 death_timer;
 extern u8 room_tap_dir, room_tap_age, room_dash_timer, room_dash_cd;
 extern i8 room_dash_dx, room_dash_dy;
 extern u8 room_push_dir, room_push_timer, room_run_clock_fraction;
-void room_draw_ascended_walk_lower(u8 class_id, u8 frame, u8 prop) BANKED;
+void room_draw_ascended_walk_lower(u8 slot, u8 frame, u8 prop) BANKED;
 // Dungeon district names are short arrival callouts, not persistent terrain.
 // The Compass remains the permanent source of current-depth information.
 extern u8 room_district_label_ticks;

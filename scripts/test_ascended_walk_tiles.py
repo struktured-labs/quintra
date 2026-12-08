@@ -21,6 +21,7 @@ import re
 import sys
 from pathlib import Path
 
+from quintra_hero_dir import EXTRA_VIEWS, all_slots
 from test_convergence_transform import PLAYER, ROM, TRANSFORM, addr, boot
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,7 +39,7 @@ def c_arrays(*paths):
     for path in paths:
         text = (ROOT / path).read_text()
         for name, body in re.findall(
-                r"const u8 (sprite_class_\w+)\[\d+\] = \{([^}]*)\}", text):
+                r"const u8 (sprite_(?:class|hero)_\w+)\[\d+\] = \{([^}]*)\}", text):
             arrays[name] = bytes(int(v, 16) for v in re.findall(
                 r"0x[0-9A-Fa-f]{2}", body))
     return arrays
@@ -46,7 +47,8 @@ def c_arrays(*paths):
 
 ART = c_arrays("src/render/sprites_gen.c", "src/render/sprites_motion_gen.c",
                "src/render/sprites_ascended_gen.c",
-               "src/render/sprites_ascended_motion_gen.c")
+               "src/render/sprites_ascended_motion_gen.c",
+               "src/render/sprites_hero_dir_gen.c")
 
 
 def authored(class_id):
@@ -64,6 +66,20 @@ def authored(class_id):
     assert len(step) == 32
     for t in range(2):
         out[STEP + class_id * 2 + t] = step[t * 16:t * 16 + 16]
+    # The other two walk views sit in inactive heroes' slots (hero_dir.c).
+    for rank, view in enumerate(EXTRA_VIEWS[class_id], start=1):
+        slot = (class_id + rank) % 5
+        stem = f"sprite_hero_{name}_{view}"
+        for base, suffix in ((IDLE, "_idle"), (WALK_A, "_walk_a"),
+                             (WALK_B, "_walk_b"), (ASCENDED, "_ascended")):
+            data = ART[stem + suffix]
+            assert len(data) == 64, (stem, suffix, len(data))
+            for t in range(4):
+                out[base + slot * STRIDE + t] = data[t * 16:t * 16 + 16]
+        data = ART[stem + "_ascended_step"]
+        assert len(data) == 32
+        for t in range(2):
+            out[STEP + slot * 2 + t] = data[t * 16:t * 16 + 16]
     return out
 
 
@@ -175,12 +191,21 @@ def check_class(class_id, frames_dir):
     pb.tick(20)
     walk(pb, class_id, "powered", frames_dir, seen)
     powered = {k for s, k in seen if s == "powered"}
-    step = {STEP + class_id * 2, STEP + class_id * 2 + 1}
-    strides = [k for k in powered if {k[2][0], k[3][0]} == step]
-    assert len(strides) == 2, (
-        f"{name}: powered walk should alternate two stride strips, "
-        f"saw {sorted(powered)}")
-    assert {k[2][1] for k in strides} == {0, S_FLIPX}, strides
+    # Walking all four ways shows all three views (up, side, down); each
+    # view's stride strip alternates exactly two entries, plain and mirrored.
+    strips = set()
+    for slot in all_slots(class_id):
+        step = {STEP + slot * 2, STEP + slot * 2 + 1}
+        lower = {(k[2], k[3]) for k in powered if {k[2][0], k[3][0]} == step}
+        if not lower:
+            continue
+        strips.add(slot)
+        assert len(lower) == 2 and {a[1] for a, _b in lower} == {0, S_FLIPX}, (
+            f"{name}: powered stride strip {sorted(step)} should alternate "
+            f"plain and mirrored, saw {sorted(lower)}")
+    assert strips == all_slots(class_id), (
+        f"{name}: powered walk drew stride strips of slots {sorted(strips)}, "
+        f"expected every view {sorted(all_slots(class_id))}")
     pb.stop(save=False)
     return len(normal), len(powered)
 
