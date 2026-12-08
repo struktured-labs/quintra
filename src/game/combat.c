@@ -332,6 +332,7 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
         // cleanup after the giant has already been retired.
         if (!boss_retired_for_rewards) entity_kill(j);
         if (split) {
+            u8 a, b;
             // Generic pierce cleanup happens later, but its
             // lethal shot is the second free slot we need at
             // entity capacity. Retire it before fragment spawn.
@@ -339,8 +340,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
                 entity_kill(i);
                 shot_spent_for_split = 1;
             }
-            u8 a = enemy_spawn(ENEMY_BLUE_CRAWLER, sx, sy);
-            u8 b = enemy_spawn(ENEMY_BLUE_CRAWLER, sx, sy);
+            a = enemy_spawn(ENEMY_BLUE_CRAWLER, sx, sy);
+            b = enemy_spawn(ENEMY_BLUE_CRAWLER, sx, sy);
             if (a != 0xFF) {
                 entities[a].hp = 2;
                 entities[a].ai_data[1] = 90; // scatter beat
@@ -646,7 +647,7 @@ u8 combat_resolve(void) BANKED {
     if (player.iframes == 0 && player.shield_timer == 0) {
         entity_t *hostile_entity=entities;
         for (i = 0; i < MAX_ENTITIES; ++i,++hostile_entity) {
-            u8 hostile, touching;
+            u8 hostile, touching, taken;
             if (!(hostile_entity->flags & EF_ACTIVE)) continue;
             hostile = (hostile_entity->type == ENT_ENEMY)
                 || (hostile_entity->type == ENT_PROJECTILE
@@ -684,7 +685,7 @@ u8 combat_resolve(void) BANKED {
                 // A giant colossus is already a moving wall inside a dense
                 // bullet pattern. Its body is a positioning tax, not a
                 // second full-strength projectile.
-                u8 taken = status_hostile_damage_taken(i);
+                taken = status_hostile_damage_taken(i);
                 if (hostile_entity->type == ENT_ENEMY
                     && hostile_entity->ai_data[0] == ENEMY_STONE_SENTINEL
                     && hostile_entity->ai_data[3]) {

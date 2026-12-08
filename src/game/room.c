@@ -957,13 +957,13 @@ static void place_player_sprite(void) {
         u8 base = (u8)(room_player_pose_base
                        + (u8)(class_id * SPR_CLASS_STRIDE));
         u8 prop = 0x01;
+        u8 flip = 0;
         // Conditions pulse rather than permanently erasing hero identity.
         if (player_status_kind != QSTATUS_NONE && (entity_anim_counter & 0x08))
             prop = status_player_palette_prop();
         // Corvin is the one hero drawn in profile: mirror him (columns
         // swapped) when he faces west so the beak leads (#504). Not in the
         // Convergence walk, whose lower strip owns its own mirroring.
-        u8 flip = 0;
         if (class_id == FORM_CORVIN && player.facing == FACE_W
             && !(room_transform_ticks && (player.anim_frame & 0x80))) {
             flip = 1;

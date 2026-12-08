@@ -578,13 +578,13 @@ void procgen_generate_room_body(void) BANKED {
     // once at function scope so door-drawing, the secret-room guard, and
     // enemy spawning all agree (a mismatch here soft-locked boss rooms).
     u8 is_boss_room = run_state_is_boss_room();
-    procgen_current_room_is_boss = is_boss_room;
     // A village clearing follows every third dungeon at its explicit counter.
     // It remains a pure function of room_counter, so suspend/resume and
     // backtracking regenerate the same world landmark.
     u8 is_town = (!run_state.world_mode && RUN_ROOM_IS_TOWN(run_state.room_counter)) ? 1 : 0;
     u8 room_was_visited = (!run_state.world_mode && !is_town)
         ? run_state_dungeon_cell_visited(run_state_dungeon_cell()) : 1;
+    procgen_current_room_is_boss = is_boss_room;
     // Resolve every progression role against the seed-folded maze before a
     // room shape, enemy, puzzle, or lore fixture asks what this cell means.
     mission_graph_ensure();
@@ -1536,6 +1536,7 @@ void procgen_generate_room_body(void) BANKED {
                 // into a movement puzzle. One escort keeps the room fair and
                 // visually parseable on original CGB resolution.
                 {
+                    u8 warden;
                     // The shared random silhouette can occupy every nearby
                     // 2x2 candidate in a dense Temple/Void room. Reserve one
                     // small lower-right apron before the safe search so this
@@ -1549,7 +1550,7 @@ void procgen_generate_room_body(void) BANKED {
                     // The apron itself is the safety proof, so use its
                     // exact origin rather than allowing a weighted nearest
                     // search to return no slot in an unusually dense room.
-                    u8 warden = enemy_spawn(ENEMY_RIFT_WARDEN, 15, 12);
+                    warden = enemy_spawn(ENEMY_RIFT_WARDEN, 15, 12);
                     if (warden != 0xFF) {
                         entities[warden].ai_data[1] = 54;
                     }
@@ -1625,6 +1626,8 @@ void procgen_generate_room_body(void) BANKED {
             // its explicit opening-pressure curriculum below. Puzzle rooms
             // use a smaller guard band so their fixture stays readable.
             u8 depth_bonus = run_state.bosses_beaten;
+            u8 ptx, pty, spawned, attempts, direct_wide, encounter_formation;
+            u8 alpha_ordinal, has_alpha, spawn_budget;
             // A new stage should establish its visual language before asking
             // the player to solve the densest possible seven-body roll. This
             // is especially important after a village/Riftwild handoff, where
@@ -1660,18 +1663,18 @@ void procgen_generate_room_body(void) BANKED {
                 if (enemy_count > foyer_cap) enemy_count = foyer_cap;
                 if (enemy_count < foyer_floor) enemy_count = foyer_floor;
             }
-            u8 ptx = (u8)(player.x >> 3);
-            u8 pty = (u8)(player.y >> 3);
-            u8 spawned = 0;
-            u8 attempts = 0;
-            u8 direct_wide = (!run_state.world_mode
+            ptx = (u8)(player.x >> 3);
+            pty = (u8)(player.y >> 3);
+            spawned = 0;
+            attempts = 0;
+            direct_wide = (!run_state.world_mode
                 && procgen_current_room_is_large) ? 1 : 0;
             // A fixed anchor list made every scrolling court open with the
             // same enemy silhouette. Rotate four complete permutations by
             // run, stage, and room instead. This consumes no RNG (preserving
             // C/Rust procgen parity), keeps every body on a guaranteed-open
             // apron, and creates ring, flank, reverse, and crossfire starts.
-            u8 encounter_formation = (u8)(((u8)run_state.run_seed
+            encounter_formation = (u8)(((u8)run_state.run_seed
                 + run_state.room_counter
                 + (u8)(run_state.bosses_beaten << 1)) & 3);
             // A real pack always has one readable priority target. Stage
@@ -1679,10 +1682,10 @@ void procgen_generate_room_body(void) BANKED {
             // every other group of three or more promotes exactly one stable
             // ordinal, with no extra RNG draw and no chance of duplicate
             // alphas. ELITE directives already designate ordinal zero.
-            u8 alpha_ordinal = (room_encounter_kind == ENCOUNTER_ELITE) ? 0
+            alpha_ordinal = (room_encounter_kind == ENCOUNTER_ELITE) ? 0
                 : enemy_count ? (u8)(((u8)run_state.run_seed
                     + run_state.room_counter * 7) % enemy_count) : 0xFF;
-            u8 has_alpha = enemy_count >= 3 && !is_stage_foyer && !is_waypoint;
+            has_alpha = enemy_count >= 3 && !is_stage_foyer && !is_waypoint;
             if (!direct_wide) mark_enemy_spawn_reachable();
             // `enemy_count` used to mean attempts, not bodies: a pillar or
             // entrance-safety rejection could quietly turn the intended
@@ -1691,7 +1694,7 @@ void procgen_generate_room_body(void) BANKED {
             // risks an unbounded procgen loop in a dense room archetype.
             // Foyers may be denser corridors than the old upper-left
             // cell, so give their pack more site rolls before giving up.
-            u8 spawn_budget = (u8)(enemy_count << 3);
+            spawn_budget = (u8)(enemy_count << 3);
             if (is_stage_foyer) spawn_budget = 220;
             while (spawned < enemy_count && attempts < spawn_budget) {
                 u8 tx;

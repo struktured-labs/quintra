@@ -138,6 +138,7 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
 	@python3 scripts/check_rom_layout.py $(BINDIR)/$(PROJECT)
 	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
+	@GBDK=$(GBDK) python3 scripts/check_decl_after_stmt.py $(SRCDIR)
 
 clean:
 	rm -rf $(OBJDIR) $(BINDIR)/$(PROJECT).gbc $(BINDIR)/$(PROJECT).map $(BINDIR)/$(PROJECT).noi
