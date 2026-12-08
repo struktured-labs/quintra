@@ -5,13 +5,16 @@
    block, 242..245 (E/W) or 246..249 (N/S). SDCC compiled `t3 = t + 3` in
    enemy_patrol.c as t + 5, which drew tile 247 into the E view and the
    Dread Reaper's 251 into the S view.
-2. Corvin (#504): the one profile-drawn hero is X-flipped, with the columns
-   swapped, while he faces west, and drawn normally after facing east again.
+2. Sauran and Corvin (#504): the two profile-drawn heroes are X-flipped,
+   with the columns swapped, while facing west, and drawn normally after
+   facing east again. Sauran was left out of the first fix and walked
+   backwards to the west.
 """
 from quintra_new_monsters import boot, spawn_arena, poke_enemy
 from test_will_max import clear_arena, put16, PLAYER
 
-FACET_RAM, CORVIN = 33, 2
+FACET_RAM = 33
+PROFILE_HEROES = ((1, "sauran"), (2, "corvin"))
 H_BLOCK, V_BLOCK = set(range(242, 246)), set(range(246, 250))
 
 
@@ -51,33 +54,34 @@ def hero_oam(pb):
             [pb.memory[0xFE00 + k * 4 + 3] & 0x20 for k in range(4)])
 
 
-def check_corvin():
-    pb = boot(CORVIN)
+def check_profile_flip(cls, name):
+    pb = boot(cls)
     clear_arena(pb)
     put16(pb, PLAYER + 9, 100)
     put16(pb, PLAYER + 11, 72)
     pb.tick(30)
     east_tiles, east_flip = hero_oam(pb)
-    assert not any(east_flip), "Corvin starts mirrored"
+    assert not any(east_flip), f"{name} starts mirrored"
     pb.button_press("left")
     pb.tick(20)
     pb.button_release("left")
     pb.tick(20)
     tiles, flip = hero_oam(pb)
-    assert all(flip), f"Corvin facing west is not mirrored: {flip}"
+    assert all(flip), f"{name} facing west is not mirrored: {flip}"
     assert tiles == [east_tiles[1], east_tiles[0], east_tiles[3], east_tiles[2]], \
-        f"west columns not swapped: {tiles} vs {east_tiles}"
+        f"{name}: west columns not swapped: {tiles} vs {east_tiles}"
     pb.button_press("right")
     pb.tick(10)
     pb.button_release("right")
     pb.tick(10)
     tiles, flip = hero_oam(pb)
-    assert not any(flip) and tiles == east_tiles, "Corvin stays mirrored facing east"
+    assert not any(flip) and tiles == east_tiles, f"{name} stays mirrored facing east"
     pb.stop(save=False)
-    print("corvin: mirrored with swapped columns facing west, normal facing east")
+    print(f"{name}: mirrored with swapped columns facing west, normal facing east")
 
 
 if __name__ == "__main__":
     check_facet_ram()
-    check_corvin()
+    for cls, name in PROFILE_HEROES:
+        check_profile_flip(cls, name)
     print("PASS test_sprite_audit_fixes")

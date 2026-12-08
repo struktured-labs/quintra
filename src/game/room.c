@@ -961,10 +961,10 @@ static void place_player_sprite(void) {
         // Conditions pulse rather than permanently erasing hero identity.
         if (player_status_kind != QSTATUS_NONE && (entity_anim_counter & 0x08))
             prop = status_player_palette_prop();
-        // Corvin is the one hero drawn in profile: mirror him (columns
-        // swapped) when he faces west so the beak leads (#504). Not in the
-        // Convergence walk, whose lower strip owns its own mirroring.
-        if (class_id == FORM_CORVIN && player.facing == FACE_W
+        // Sauran and Corvin are drawn in right profile: mirror them (columns
+        // swapped) when they face west so the snout or beak leads (#504).
+        // Not in the Convergence walk, whose lower strip owns its mirroring.
+        if (((1u << class_id) & HERO_PROFILE_MASK) && player.facing == FACE_W
             && !(room_transform_ticks && (player.anim_frame & 0x80))) {
             flip = 1;
             prop |= S_FLIPX;
