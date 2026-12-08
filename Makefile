@@ -269,6 +269,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
 	$(PYBOY_RUN) scripts/test_basilisk_art.py
 	$(PYBOY_RUN) scripts/test_sprite_audit_fixes.py
+	$(PYBOY_RUN) scripts/test_hero_walk_dirs.py
 	$(PYBOY_RUN) scripts/test_note_palette_handoff.py
 	$(PYBOY_RUN) scripts/test_plate_reachability.py
 	$(PYBOY_RUN) scripts/test_boss_exit_landing.py

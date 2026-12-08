@@ -34,6 +34,7 @@ from pathlib import Path
 os.environ["QUINTRA_KEEP_INTRO"] = "1"
 os.environ["QUINTRA_KEEP_VIGNETTES"] = "1"
 from pyboy import PyBoy  # noqa: E402
+from quintra_hero_dir import all_slots  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc"))
@@ -125,9 +126,16 @@ def to_title(e, path):
 
 
 def hero_tiles(cls):
-    base = [SPR_CLASS_BASE + cls * STRIDE + k for k in range(4)]
-    walk = [SPR_CLASS_WALK_A_BASE + cls * STRIDE + k for k in range(4)]
-    return set(base + walk)
+    # The hero's own slot plus the slots its other walk views borrow.
+    return {band + slot * STRIDE + k
+            for band in (SPR_CLASS_BASE, SPR_CLASS_WALK_A_BASE)
+            for slot in all_slots(cls) for k in range(4)}
+
+
+def native_tiles(cls):
+    # Vignettes draw the hero's native view from its own class slot.
+    return {band + cls * STRIDE + k
+            for band in (SPR_CLASS_BASE, SPR_CLASS_WALK_A_BASE) for k in range(4)}
 
 
 def assert_room(e, label, cls, art=None):
@@ -161,7 +169,8 @@ def assert_room(e, label, cls, art=None):
     e.tick(120)
     check(e.m[TRACK] == STAGE1_TRACK and e.m[ROW] != r0,
           f"{label}: stage 1 music playing (track {e.m[TRACK]}, row {r0}->{e.m[ROW]})")
-    check(tiles <= hero_tiles(cls) | {b + cls * STRIDE + k for b in (160, 180) for k in range(4)},
+    check(tiles <= hero_tiles(cls) | {b + slot * STRIDE + k for b in (160, 180)
+                                      for slot in all_slots(cls) for k in range(4)},
           f"{label}: hero OAM tiles {sorted(tiles)}")
 
 
@@ -179,7 +188,7 @@ def new_game(path, cls):
     e.tap("a")
     check(e.until(lambda: e.scr() == VIGNETTE, 120) >= 0, f"{label}: Crystal Caverns vignette plays")
     flips, foreign, art = 0, set(), {}
-    allowed = hero_tiles(cls)
+    allowed = native_tiles(cls)
     for _ in range(600):
         e.tick()
         if e.scr() != VIGNETTE:

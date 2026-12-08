@@ -60,6 +60,11 @@ def check_profile_flip(cls, name):
     put16(pb, PLAYER + 9, 100)
     put16(pb, PLAYER + 11, 72)
     pb.tick(30)
+    # A fresh room faces down (the profile heroes' down view); face east.
+    pb.button_press("right")
+    pb.tick(10)
+    pb.button_release("right")
+    pb.tick(20)
     east_tiles, east_flip = hero_oam(pb)
     assert not any(east_flip), f"{name} starts mirrored"
     pb.button_press("left")

@@ -292,6 +292,12 @@ def main():
             break
     assert got == queued, (
         f"Chartwright queued {got:08x}, expected {queued:08x}")
+    # The same contact sets state = 1 just after the (banked) queue call, so
+    # a PyBoy tick can end between the two writes; give it the frame.
+    for _ in range(4):
+        if pb.memory[chartwright[0] + 15] == 1:
+            break
+        tick(1)
     assert pb.memory[chartwright[0] + 15] == 1, "Chartwright blessing did not latch"
     # The paid chart is a stronger, clearly signposted town service. Its map
     # glyph and price must appear before contact; buying it through ordinary

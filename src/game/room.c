@@ -28,6 +28,7 @@ extern u8 vault_hand_holding;
 extern u8 new_monsters_in_room;
 void new_monsters_foyer_warp(void) BANKED;
 #include "game/hexa_boss.h"
+#include "game/hero_dir.h"
 #include "game/loop.h"
 #include "game/mire_roots.h"
 #include "game/oath_arts.h"
@@ -953,18 +954,19 @@ static void place_player_sprite(void) {
     } else {
         u8 sx = (u8)((i16)player.x - room_camera_x + 8);
         u8 sy = (u8)((i16)player.y - room_camera_y + 16);
-        u8 class_id = (player.class_id < 5) ? player.class_id : 0;
-        u8 base = (u8)(room_player_pose_base
-                       + (u8)(class_id * SPR_CLASS_STRIDE));
+        // Pose band + facing pick the view (hero_dir.c): the active hero's
+        // down/side/up frames sit in its own and inactive heroes' slots.
+        u16 pose = hero_pose(room_player_pose_base);
+        u8 base = HERO_POSE_TILE(pose);
         u8 prop = 0x01;
         u8 flip = 0;
         // Conditions pulse rather than permanently erasing hero identity.
         if (player_status_kind != QSTATUS_NONE && (entity_anim_counter & 0x08))
             prop = status_player_palette_prop();
-        // Sauran and Corvin are drawn in right profile: mirror them (columns
-        // swapped) when they face west so the snout or beak leads (#504).
-        // Not in the Convergence walk, whose lower strip owns its mirroring.
-        if (((1u << class_id) & HERO_PROFILE_MASK) && player.facing == FACE_W
+        // Side views face right: mirror them (columns swapped) facing west so
+        // the snout or beak leads (#504). Not in the Convergence walk, whose
+        // lower strip owns its mirroring.
+        if (HERO_POSE_FLIP(pose)
             && !(room_transform_ticks && (player.anim_frame & 0x80))) {
             flip = 1;
             prop |= S_FLIPX;
@@ -981,7 +983,9 @@ static void place_player_sprite(void) {
             // asymmetric crown/face intact and animate only the two feet;
             // mirroring plus swapping this lower strip supplies the opposite
             // leading step without mirroring the whole champion.
-            room_draw_ascended_walk_lower(class_id, player.anim_frame, prop);
+            room_draw_ascended_walk_lower(
+                HERO_POSE_SLOT(base, room_player_pose_base),
+                player.anim_frame, prop);
         } else {
             set_sprite_tile(2, (u8)(base + 2 + flip));
             set_sprite_tile(3, (u8)(base + 3 - flip));
@@ -1066,6 +1070,8 @@ void room_enter(void) {
     }
     tiles_load_pickup_sprites();
     tiles_load_all_class_sprites();       // 5 × 16x16 player metasprites (slots 0..19)
+    // The active hero's other two views go into the inactive heroes' slots.
+    tiles_load_hero_dir_atlas(player.class_id);
     tiles_load_all_enemy_sprites();       // small, specialist, and bruiser art
     if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
         room_load_town_resident_identity();
