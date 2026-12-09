@@ -6,8 +6,9 @@
 #include <gb/gb.h>
 #include "core/types.h"
 
-// 8 hearts = 16 half-hearts. Sauran already starts at the cap (16). Other
-// vessels have room for procedural Iron Heart / Vampiric Sigil upgrades.
+// 8 hearts = 16 half-hearts. Champions start at 3-5 hearts (#207) and grow
+// toward the cap: a heart from every Colossus, plus Iron Heart / Vampiric
+// Sigil upgrades.
 #define HUD_MAX_HEARTS 8
 #define HP_CAP        16     // half-hearts; enforced on all HP gains
 

@@ -215,14 +215,9 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
                 hud_redraw_hp();
                 sfx_play(SFX_HEART);
             }
-            pickup_mark_persistent(pickup_spawn(PICKUP_HEART_HALF, boss_x - FIX8(8), boss_y));
-            pickup_mark_persistent(pickup_spawn(PICKUP_HEART_HALF, boss_x + FIX8(16), boss_y));
-            pickup_mark_persistent(pickup_spawn(PICKUP_COIN_5, boss_x, boss_y - FIX8(8)));
-            pickup_mark_persistent(pickup_spawn(PICKUP_COIN_5, boss_x, boss_y + FIX8(16)));
-            // Every colossus yields a class-attuned passive
-            // item — the run's guaranteed power curve.
-            pickup_mark_persistent(pickup_spawn_item(pickup_boss_relic_for_class(),
-                boss_x + FIX8(4), boss_y + FIX8(4)));
+            // Hearts, coins, the class relic and the heart container
+            // (#207), spawned in bank 13 to keep bank 3 over its floor.
+            pickup_boss_spoils(boss_x, boss_y);
             // Death explosion: staggered ring of impact FX.
             // These are allowed to drop if a later effect
             // burst fills the table; the rewards are not.

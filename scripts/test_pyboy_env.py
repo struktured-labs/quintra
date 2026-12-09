@@ -25,7 +25,7 @@ def main():
     try:
         initial = env.reset(0)
         assert initial["screen"] == 5 and initial["class_id"] == 0
-        assert len(initial["tiles"]) == 340 and initial["hp"] == initial["hp_max"] == 14
+        assert len(initial["tiles"]) == 340 and initial["hp"] == initial["hp_max"] == 8
         assert (initial["world_width"], initial["world_height"]) == (248, 248)
         assert len(initial["world_tiles"]) == 31 * 31, \
             "scrolling entry observation lost its complete collision field"

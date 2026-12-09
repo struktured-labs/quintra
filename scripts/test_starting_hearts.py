@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Live-ROM contract (#207): champions start low and grow by heart containers.
+
+  * New Game on Normal, through the real title and class select, starts each
+    hero at full health with the #207 maximum: Wolfkin/Corvin/Picsean 8,
+    Sauran 10, Vespine 6 half-hearts (all even: no trailing half container).
+  * Every Colossus leaves a heart container (an Iron Heart item pickup) next
+    to its relic. Collecting it below the cap adds 2 max HP and 2 HP.
+  * At the 16 half-heart cap the same container mends 2 HP instead.
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pyboy import PyBoy  # noqa: E402
+from test_boss_identity import EN, PL, ROM, addr, enter_boss  # noqa: E402
+from test_boss_rewards import setup_projectile  # noqa: E402
+
+SCREEN = addr("_loop_current_screen")
+TITLE, CLASS_SELECT, ROOM = 1, 2, 5
+ENTITY_SIZE = 28
+ENT_PICKUP, PICKUP_ITEM, IRON_HEART = 3, 3, 10
+HP_CAP = 16
+EXPECT = {0: 8, 1: 10, 2: 8, 3: 8, 4: 6}
+NAMES = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
+
+
+def tick(pb, n=1):
+    for _ in range(n):
+        pb.tick()
+
+
+def until(pb, pred, limit):
+    for _ in range(limit):
+        if pred():
+            return True
+        pb.tick()
+    return pred()
+
+
+def tap(pb, button):
+    pb.button_press(button)
+    tick(pb, 4)
+    pb.button_release(button)
+    tick(pb, 6)
+
+
+def starting_health(cls):
+    pb = PyBoy(str(ROM), window="null", cgb=True, sound_emulated=False)
+    try:
+        assert until(pb, lambda: pb.memory[SCREEN] == TITLE, 3000), "no title"
+        tick(pb, 30)
+        tap(pb, "start")
+        assert until(pb, lambda: pb.memory[SCREEN] == CLASS_SELECT, 300), "no class select"
+        tick(pb, 20)
+        for _ in range(cls):
+            tap(pb, "down")
+        tap(pb, "a")
+        assert until(pb, lambda: pb.memory[SCREEN] == ROOM, 1500), "no room"
+        tick(pb, 30)
+        assert pb.memory[PL] == cls, f"class {pb.memory[PL]} != {cls}"
+        return pb.memory[PL + 1], pb.memory[PL + 2]
+    finally:
+        pb.stop(save=False)
+
+
+def items_near_boss(pb):
+    out = []
+    for i in range(32):
+        a = EN + i * ENTITY_SIZE
+        if (pb.memory[a] == ENT_PICKUP and pb.memory[a + 1] & 1
+                and pb.memory[a + 17] == PICKUP_ITEM):
+            out.append((a, pb.memory[a + 18], pb.memory[a + 3], pb.memory[a + 7]))
+    return out
+
+
+def kill_colossus():
+    pb, boss = enter_boss(0, keep_open=True)
+    pb.memory[boss + 14] = 1
+    shot = next(EN + k * ENTITY_SIZE for k in range(32) if EN + k * ENTITY_SIZE != boss)
+    setup_projectile(pb, shot, pb.memory[boss + 3], pb.memory[boss + 7], player_owned=True)
+    pb.memory[PL + 9] = 144
+    pb.memory[PL + 11] = 112
+    tick(pb, 20)
+    return pb
+
+
+def collect_heart(pb, hp_max, hp):
+    hearts = [h for h in items_near_boss(pb) if h[1] == IRON_HEART]
+    assert hearts, f"no heart container after the Colossus: {items_near_boss(pb)}"
+    # The container sits above the relic; with a Wolfkin Iron Heart relic
+    # roll both qualify, and either one is a heart container.
+    a, _, x, y = min(hearts, key=lambda h: h[3])
+    pb.memory[PL + 1] = hp_max
+    pb.memory[PL + 2] = hp
+    for _ in range(30):
+        pb.memory[PL + 9] = max(0, x - 4)
+        pb.memory[PL + 11] = max(0, y - 6)
+        pb.tick()
+        if not pb.memory[a + 1] & 1:
+            break
+    tick(pb, 4)
+    assert not pb.memory[a + 1] & 1, "the champion could not collect the heart container"
+    return pb.memory[PL + 1], pb.memory[PL + 2]
+
+
+def main():
+    starts = {}
+    for cls, want in EXPECT.items():
+        hp_max, hp = starting_health(cls)
+        assert hp_max == want and hp == want, (
+            f"{NAMES[cls]} starts at {hp}/{hp_max}, expected {want}/{want}")
+        assert hp_max % 2 == 0, f"{NAMES[cls]} starts on a half container"
+        starts[NAMES[cls]] = hp_max
+
+    pb = kill_colossus()
+    try:
+        got = collect_heart(pb, 8, 5)
+        assert got == (10, 7), f"heart container below the cap gave {got}, expected (10, 7)"
+    finally:
+        pb.stop(save=False)
+
+    pb = kill_colossus()
+    try:
+        got = collect_heart(pb, HP_CAP, 10)
+        assert got == (HP_CAP, 12), f"heart container at the cap gave {got}, expected (16, 12)"
+    finally:
+        pb.stop(save=False)
+
+    print(f"[starting-hearts] PASS starts {starts}; each Colossus heart container "
+          f"adds 2 max HP (8->10) and mends 2 at the cap")
+
+
+if __name__ == "__main__":
+    main()

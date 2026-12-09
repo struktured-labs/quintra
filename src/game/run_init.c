@@ -31,6 +31,8 @@ static void apply_stage_warp_progression(u8 stage) {
     u8 i;
     for (i = 0; i < stage; ++i) {
         u8 item = rewards[i % 3];
+        // Every cleared Colossus also dropped a heart container (#207).
+        player.hp_max = (u8)(player.hp_max + 2 > HP_CAP ? HP_CAP : player.hp_max + 2);
         player.inventory[i] = item;
         if (player.atk < 15) player.atk++;
         if (item == ITEM_ID_SWIFT_FANG && player.spd < PLAYER_SPD_MAX) player.spd++;

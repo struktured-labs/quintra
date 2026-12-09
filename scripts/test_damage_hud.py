@@ -129,8 +129,8 @@ def main():
     for _ in range(80):
         pb.tick()
     assert pb.memory[SCREEN] == 5
-    assert (pb.memory[PL], pb.memory[PL + 1], pb.memory[PL + 2]) == (0, 14, 14), (
-        "Wolfkin no longer starts with the promised seven-heart reserve: "
+    assert (pb.memory[PL], pb.memory[PL + 1], pb.memory[PL + 2]) == (0, 8, 8), (
+        "Wolfkin no longer starts with the #207 four-heart reserve: "
         f"class={pb.memory[PL]} hp_max={pb.memory[PL + 1]} hp={pb.memory[PL + 2]}"
     )
 
@@ -170,7 +170,7 @@ def main():
         "Void Lord body-contact recovery is no longer the promised 45 frames"
     assert_spike_stumble(pb)
     pb.stop(save=False)
-    print("[damage-hud] OK: Wolfkin seven-heart start, heart redraw, "
+    print("[damage-hud] OK: Wolfkin four-heart start, heart redraw, "
           "30/60/45-frame recovery, safe spike stumble")
 
 
