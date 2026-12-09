@@ -26,7 +26,6 @@ u8 class_select_easy_mode;
 u8 class_select_attr_phase;
 u8 class_select_pal_steps;
 u8 class_select_vbl_work;
-u8 class_select_name_len;
 u8 class_select_hero_wins[HERO_TROPHY_SLOTS];
 u8 class_select_hero_tier[HERO_TROPHY_SLOTS];
 

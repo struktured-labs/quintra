@@ -30,6 +30,7 @@
 #include "game/powerup.h"
 #include "game/procgen.h"
 #include "game/riftwild_den.h"
+#include "game/exit_confirm.h"
 #include "game/riftwild_phase.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -622,12 +623,14 @@ void riftwild_den_burst(u8 tx, u8 ty) BANKED {
 
 // Every Riftwild portal tile: a den stair first, then the authored arch,
 // vault, and cave staircase fixtures (moved here from bank 1 unchanged).
-void riftwild_take_portal(u8 tx, u8 ty) BANKED {
+u8 riftwild_take_portal(u8 tx, u8 ty) BANKED {
     const zelda_screen_t *cell;
-    if (secret_cave_portal(tx, ty)) return;
-    if (riftwild_den_portal(tx, ty)) return;
+    if (secret_cave_portal(tx, ty)) return 0;
+    if (riftwild_den_portal(tx, ty)) return 0;
     cell = &zelda_overworlds[0].screen_grid[run_state.world_screen];
     if (cell->kind == ZELDA_CELL_DUNGEON_ENTRANCE) {
+        // #282: a stage gate holds on its two-A prompt (1 = stay put).
+        if (exit_confirm_portal()) return 1;
         run_state_enter_from_world();
     } else if (cell->kind == ZELDA_CELL_VAULT) {
         run_state.world_screen =
@@ -637,6 +640,7 @@ void riftwild_take_portal(u8 tx, u8 ty) BANKED {
             | (run_state.world_return_screen & RIFTWELL_USED_FLAG));
         run_state.world_screen = cell->stairs;
     }
+    return 0;
 }
 
 // Room-generation entry point: dens build their own compact cave; every other

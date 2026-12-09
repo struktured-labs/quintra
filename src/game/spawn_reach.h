@@ -30,6 +30,7 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   bytes   0..63   intro.c fade buffer (in_cur)
 //   bytes  64..183  class select palette rows (cs_row_names, cs_row_stats)
 //   bytes 184..194  dungeon Compass view and scroll state (map_frame.h)
+//   byte   195      class select selected-name length (#282 freed its byte)
 // A borrower must be rebuilt on its screen's entry and must not be read
 // while a room is being built or a reward snapped (the flood's only
 // callers); the Compass opens over a paused room and runs neither.
@@ -37,5 +38,6 @@ extern u16 reach_queue[];
 #define SCRATCH_INTRO_CUR   (reach_queue)
 #define SCRATCH_CS_ROWS     ((u8 *)(reach_queue + 32))
 #define SCRATCH_MAP_VIEW    ((u8 *)(reach_queue + 92))
+#define SCRATCH_CS_NAME_LEN (((u8 *)reach_queue)[195])
 
 #endif

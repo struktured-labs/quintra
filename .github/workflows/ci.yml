@@ -576,6 +576,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_starting_hearts.py
 
+      - name: PyBoy two-A confirm before leaving for a new stage (#282)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_exit_confirm.py
+
       - name: PyBoy water ride (Tide Raft and Picsean swim)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_water_ride.py
