@@ -77,8 +77,9 @@ def view_shift(pb):
     """(dx, dy) in tiles that the open Compass applied (cartridge WRAM)."""
     def signed(value):
         return value - 256 if value > 127 else value
-    return (signed(pb.memory[_addr("_map_view_dx")]),
-            signed(pb.memory[_addr("_map_view_dy")]))
+    # map_view_dx/dy borrow reach_queue bytes 262..263 (SCRATCH_MAP_SHIFT, #572).
+    shift = _addr("_reach_queue") + 262
+    return (signed(pb.memory[shift]), signed(pb.memory[shift + 1]))
 
 
 def depth_mark(seed, stage, row):

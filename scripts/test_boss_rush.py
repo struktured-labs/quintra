@@ -39,7 +39,7 @@ def sym(name):
 SCR, PL, RS = sym("_loop_current_screen"), sym("_player"), sym("_run_state")
 ENT, HEXA_ON = sym("_entities"), sym("_hexa_boss_active")
 IS_BOSS = sym("_procgen_current_room_is_boss")
-RUSH_ACTIVE, RUSH_WAIT = sym("_rush_active"), sym("_rush_wait")
+RUSH_STATE = sym("_rush_state")   # 0 off, else 1 + post-kill countdown (#572)
 TITLE, ROOM, BOSS = 1, 5, 7
 RS_ROOM, RS_BB, RS_PENDING = 1, 11, 12        # run_state offsets
 PL_HP_MAX, PL_HP = 1, 2                        # player offsets
@@ -108,7 +108,7 @@ def start_rush(e):
     e.tap("b")
     if e.until(lambda: e.scr() == BOSS, 600) < 0:
         return False
-    check(e.m[RUSH_ACTIVE] == 1, "rush_active set by title B")
+    check(e.m[RUSH_STATE] != 0, "rush_active set by title B")
     check(e.m[PL + PL_HP] == e.m[PL + PL_HP_MAX], "rush starts at full HP")
     e.tick(10)
     e.tap("a")
@@ -160,7 +160,7 @@ def full_run():
     e.tick(30)
     e.tap("start")
     check(e.until(lambda: e.scr() == TITLE, 300) >= 0, "results START -> title")
-    check(e.m[RUSH_ACTIVE] == 0, "rush_active cleared on exit")
+    check(e.m[RUSH_STATE] == 0, "rush_active cleared on exit")
     check(e.sram0() == save_before, "suspend save untouched by the rush")
     e.pb.stop(save=False)
 
@@ -212,7 +212,7 @@ def pick_run():
     e.tap("a")
     check(e.until(lambda: e.scr() == BOSS, 600) >= 0, "PICK: class select -> rush reveal")
     check(e.m[PL] == want, f"PICK: hero is the one picked ({e.m[PL]} == {want})")
-    check(e.m[RUSH_ACTIVE] == 1, "PICK: still a rush")
+    check(e.m[RUSH_STATE] != 0, "PICK: still a rush")
     e.tick(20)
     e.tap("a")
     n = e.until(lambda: e.scr() == ROOM and e.m[IS_BOSS] == 1, 900)

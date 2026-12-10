@@ -224,8 +224,7 @@ static void title_load_bg_palettes(const u16 *pal) {
 
 void title_enter(void) {
     DISPLAY_OFF;
-    rush_active = 0;   // backing out of a rush (e.g. from PICK) ends it
-    rush_wait = 0;
+    rush_state = RUSH_OFF;   // backing out of a rush (e.g. from PICK) ends it
     VBK_REG = 0;
 
     title_load_bg_palettes(title_palette_steady);

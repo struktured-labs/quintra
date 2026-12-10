@@ -1425,7 +1425,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         if (near) {
             boss_threshold_warned = 1;
             room_shake(1, 12);
-            // Door call + the Colossus title card (bank 34: bank 1 is full).
+            // Door call + the Colossus title card (bank 39: bank 1 is full).
             if (boss_door(room_stage())) return SCREEN_DIALOG;
         }
     }
@@ -2170,7 +2170,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         music_play_victory();
     }
     if (rush_active) {
-        if (rush_wait && --rush_wait == 0) return SCREEN_BOSS;
+        if (rush_state > RUSH_LIVE && --rush_state == RUSH_LIVE)
+            return SCREEN_BOSS;
     } else
     // ---- Final victory: all bosses down
     if (run_state.victory) {

@@ -31,7 +31,7 @@ BGT_MAP_HERE = 50
 MAP_GROUND = (0x61, 0x08)          # BGR555(1, 3, 2), little-endian bytes
 SCREEN, RS, PLAYER = map(addr, ("_loop_current_screen", "_run_state",
                                 "_player"))
-SLIDE_N = addr("_map_slide_n")
+SLIDE_N = addr("_intro_pal") + 62      # map_slide_n: slide_state.n in intro_pal (#572)
 
 
 def bg_tile(pb, tile):

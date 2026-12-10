@@ -29,7 +29,7 @@ RS, PL, EN, SCREEN, TRACK, DEATH_TIMER = map(
     ("_run_state", "_player", "_entities", "_loop_current_screen",
      "_music_track_id", "_death_timer"),
 )
-DS_PHASE = addr("_death_screen_phase")
+DS_PHASE = addr("_reach_queue") + 196   # death_screen_phase, SCRATCH_GAMEOVER[0] (#572)
 
 # death_screen.c: hand-drawn card tiles live in VRAM bank 1 from 0x40;
 # the 2x score digits follow the 14 frame/panel tiles.
