@@ -44,6 +44,18 @@ u8 pickup_spawn_riftwell(fix8_t x, fix8_t y) BANKED {
     return idx;
 }
 
+// Each weapon orb shows its own bank-1 glyph (#507). Content ids 0..4 are the
+// five class starters, 30 and 31 the rare Rift Flail and Astral Spear. Any
+// other weapon keeps the generic bank-0 glyph.
+static u8 weapon_glyph(u8 weapon_index) {
+    u16 id = items[weapon_index].id;
+    if (id <= 3u) return (u8)(SPR_WEAPON_GLYPH_A + (u8)id);
+    if (id == 4u) return SPR_WEAPON_GLYPH_B;
+    if (id == 30u || id == 31u)
+        return (u8)(SPR_WEAPON_GLYPH_B + 1u + (u8)(id - 30u));
+    return 0;
+}
+
 // Moved from bank 5 (Antidote PR) to keep the pickup bank's emergency floor.
 u8 pickup_spawn_weapon(u8 weapon_index, fix8_t x, fix8_t y) BANKED {
     u8 idx;
@@ -51,9 +63,11 @@ u8 pickup_spawn_weapon(u8 weapon_index, fix8_t x, fix8_t y) BANKED {
         return 0xFF;
     idx = pickup_spawn(PICKUP_WEAPON, x, y);
     if (idx != 0xFF) {
+        u8 glyph = weapon_glyph(weapon_index);
         entities[idx].ai_data[1]  = weapon_index;
-        entities[idx].sprite_tile = SPR_ITEM_WEAPON;
-        entities[idx].palette     = 0x04;      // red orb = weapon
+        entities[idx].sprite_tile = glyph ? glyph : SPR_ITEM_WEAPON;
+        // Red orb = weapon; the bank bit selects the per-weapon glyph.
+        entities[idx].palette     = glyph ? (0x04 | SPR_WEAPON_GLYPH_BANK) : 0x04;
         entities[idx].state       = 45;        // grace: no instant pickup
     }
     return idx;
