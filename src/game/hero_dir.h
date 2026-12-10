@@ -18,10 +18,15 @@
 #define HERO_SIDE_ART_MASK      0x1F
 #define HERO_ASC_SIDE_ART_MASK  0x06
 
-// Slot (0..4) holding the rank-r view of class_id. Constant-folded when
-// both arguments are literals (the generated atlas loader).
+// Slot (0..4) holding the rank-r view of class_id: (class_id + rank) mod 5.
+// Constant-folded when both arguments are literals (the generated atlas
+// loader). class_id < 5 and rank <= 2, so one conditional subtract is exact;
+// a `% 5u` here was a 16-bit software modulo on every room frame (hero_pose),
+// which tipped the Hexa sanctum under its draw budget (#369).
 #define hero_dir_slot(class_id, rank) \
-    ((u8)(((u8)(class_id) + (u8)(rank)) % 5u))
+    ((u8)((u8)((u8)(class_id) + (u8)(rank)) >= 5u \
+        ? (u8)((u8)(class_id) + (u8)(rank) - 5u) \
+        : (u8)((u8)(class_id) + (u8)(rank))))
 
 // Pose for the active hero in band `band` (SPR_CLASS_BASE,
 // SPR_CLASS_WALK_A_BASE, ...) and player.facing. Low byte: first of its

@@ -131,9 +131,10 @@ check 13_room_return          3
 # Exact state assertions use linker-resolved WRAM, not test-only sentinels.
 # They prove every requested room was reached and the final room owns one
 # active giant boss rather than merely resembling a boss screenshot.
-# Wolfkin's seven-heart conference floor is 14 half-hearts at the first
-# controllable room; keep the smoke contract tied to the real starter reserve.
-assert_log 03_room0_enter     'giants=0 .*hp=14'
+# Wolfkin starts with four hearts, 8 half-hearts, at the first controllable
+# room (#207 cut the starter reserve so hearts grow through the run); keep the
+# smoke contract tied to the real starter reserve.
+assert_log 03_room0_enter     'giants=0 .*hp=8 '
 # The opening Trial is a seeded Push Seal, Rune or Prism Toggle (spec 8.1).
 assert_log 04_room1           'puz=[126] lock=0 .*solved=0x01 '
 assert_log 05_room2_sigil     'sigils=0x0001 '

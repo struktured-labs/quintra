@@ -37,8 +37,23 @@ TOWN_ARRIVAL, TOWN_MARKET = 0, 1
 
 
 def place(pb, x, y):
-    for off, value in ((9, x), (10, 0), (11, y), (12, 0)):
-        pb.memory[PLAYER + off] = value
+    """Teleport the hero and advance one frame.
+
+    A PyBoy frame can end inside room_tick while it holds the hero's old
+    position, and its write-back then undoes ours: the hero is left exactly
+    where it was (#369). Re-write in that case only, so a real move or room
+    change by the game is never fought.
+    """
+    old = (pb.memory[PLAYER + 9], pb.memory[PLAYER + 11])
+    room = pb.memory[RS + 1]
+    for _ in range(4):
+        for off, value in ((9, x), (10, 0), (11, y), (12, 0)):
+            pb.memory[PLAYER + off] = value
+        tick(pb, 1)
+        now = (pb.memory[PLAYER + 9], pb.memory[PLAYER + 11])
+        if now != old or (x, y) == old or pb.memory[RS + 1] != room:
+            return
+    raise AssertionError(f"hero would not move from {old} to {(x, y)}")
 
 
 def phase(pb):
