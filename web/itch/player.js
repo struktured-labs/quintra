@@ -803,6 +803,11 @@
     settingsPanel.hidden = false;
     if (settingsStatus) settingsStatus.textContent = "";
     uiPadPrevious = {};
+    // The buttons that opened the panel (Select + Start, Home) are still
+    // held: a held Start read as a new press closed it again at once, so a
+    // pad could not keep Settings open. Wait for a full
+    // release before the panel takes pad input.
+    suppressPadUntilRelease = true;
     focusSettingsItem(0);
     pauseForOverlay();
     ensureUiTimer();

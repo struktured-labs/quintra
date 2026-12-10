@@ -266,6 +266,12 @@ for (const id of [
   assert.equal(player.hooks.settingsOpen, true, "Select + Start hold opens settings");
   assert.equal(player.isPlaying(), false, "settings pause the game");
   assert.equal(player.elements.get("#settings-panel").hidden, false);
+  // Still holding the chord: the held Start must not count as a new press
+  // and close the panel again (it flickered open and shut on a Deck).
+  for (let i = 0; i < 12; i++) {
+    clock.t += 50; player.hooks.tick();
+    assert.equal(player.hooks.settingsOpen, true, `a held Select + Start leaves settings open (tick ${i})`);
+  }
   press(p); player.hooks.tick(); // release (suppressed until all up)
   player.hooks.tick();
   press(p, 13); player.hooks.tick(); // D-pad down -> Fit
@@ -287,6 +293,9 @@ for (const id of [
   // Home button opens it too.
   press(p, 16); player.state();
   assert.equal(player.hooks.settingsOpen, true, "Home opens settings");
+  press(p, 16, 0); player.hooks.tick();
+  assert.equal(player.elements.get("#swap-ab").textContent.includes("On"), false,
+    "a button pressed while Home is still held waits for a full release");
   player.hooks.closeSettings();
 }
 
