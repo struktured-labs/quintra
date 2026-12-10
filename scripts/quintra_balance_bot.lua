@@ -1683,7 +1683,11 @@ end
 -- Puzzle interactions care about a specific side of a cairn or the center of
 -- a floor rune, so the combat helper's "any cardinal firing lane" endpoint is
 -- intentionally too loose here.
-local body_goal_pixel_route = nil
+-- Keyed by goal + room/world/screen. A rune approach alternates between the
+-- note and its step-off tile, and a single-entry cache then re-ran the
+-- full-field pixel BFS (~0.4 s of host time) on every emulator frame: an
+-- endurance trial crawled at ~2 fps and never wrote its CSV row.
+local body_goal_pixel_routes, body_goal_pixel_route_count = {}, 0
 
 -- Accepted runes change from BGT_SWITCH to ordinary-looking crystal floor.
 -- The cartridge now permits crossing those confirmed notes, but retaining
@@ -1724,12 +1728,10 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
     local route_screen = route_world == 1 and emu:read8(RS + 18)
         or emu:read8(RS + 19)
     if px == goal_x and py == goal_y then return 0 end
-    if body_goal_pixel_route
-        and body_goal_pixel_route.goal_x == goal_x
-        and body_goal_pixel_route.goal_y == goal_y
-        and body_goal_pixel_route.room == route_room
-        and body_goal_pixel_route.world == route_world
-        and body_goal_pixel_route.screen == route_screen then
+    local route_key = string.format("%d,%d,%d,%d,%d",
+        goal_x, goal_y, route_room, route_world, route_screen)
+    local body_goal_pixel_route = body_goal_pixel_routes[route_key]
+    if body_goal_pixel_route then
         if body_goal_pixel_route.dirs[start] then
             return body_goal_pixel_route.dirs[start]
         end
@@ -1767,11 +1769,13 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
             end
         end
     end
+    -- Bound the cache: a fresh room or a wandering goal starts over.
+    if body_goal_pixel_route_count >= 8 then
+        body_goal_pixel_routes, body_goal_pixel_route_count = {}, 0
+    end
+    body_goal_pixel_route_count = body_goal_pixel_route_count + 1
     if not found then
-        body_goal_pixel_route = {
-            goal_x=goal_x, goal_y=goal_y, room=route_room,
-            world=route_world, screen=route_screen, dirs={}, unreachable=true
-        }
+        body_goal_pixel_routes[route_key] = {dirs={}, unreachable=true}
         return nil
     end
     local dirs, node = {}, found
@@ -1779,10 +1783,7 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
         dirs[previous[node]] = step[node]
         node = previous[node]
     end
-    body_goal_pixel_route = {
-        goal_x=goal_x, goal_y=goal_y, room=route_room,
-        world=route_world, screen=route_screen, dirs=dirs
-    }
+    body_goal_pixel_routes[route_key] = {dirs=dirs}
     return dirs[start]
 end
 
