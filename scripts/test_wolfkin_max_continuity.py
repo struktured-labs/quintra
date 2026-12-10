@@ -8,7 +8,7 @@ the facing he cast with. Held d-pad input cannot override either leg.
 #544 Whirlwind: one continuous turn. Every frame has all four pieces up and
 cutting (the trailing arc never blanks, including past the old 256-frame age
 wrap), the heading only ever steps one 45-degree notch forward, no heading
-is held past one room-loop overrun, the turn keeps real time (about 2 video frames a
+is held 4 frames unless a room-loop pass overran, the turn keeps real time (about 2 video frames a
 heading), and cuts in a crowd never freeze the world (hit-stop stays 0).
 The body turns with the blade through all four walk views, clockwise a
 quarter at a time, and releasing A gives back the cast facing.
@@ -25,6 +25,7 @@ IFRAMES = PLAYER + 15
 FACE_E, FACE_W = 1, 3
 HITSTOP = addr("_g_hitstop")
 HOLD = addr("_room_continue_hold")
+LOOP_COUNT = addr("_loop_frame_counter")   # +1 per room-loop pass
 SWORD_BASE = int(re.search(r"#define SPR_SWORD_BASE\s+(\d+)",
                            (ROOT / "src/game/wolfkin_sword.h").read_text()).group(1))
 CLAW_BLANK = SWORD_BASE + 13
@@ -133,7 +134,7 @@ def spin_tests(pb):
     check("spin: running", pb.memory[MODE] == SPIN, f"mode={pb.memory[MODE]}")
     hp0 = [pb.memory[e + 14] for e in ring]
     heads, bad, hitstop, blank, torn = [], [], [], [], 0
-    faces = []
+    faces, loops = [], []
     for f in range(SPIN_FRAMES):
         pb.memory[HOLD] = 200            # bodies stay put in the ring
         # The whirlwind grants no i-frames, and a hurt hero rightly staggers
@@ -143,6 +144,7 @@ def spin_tests(pb):
         if pb.memory[MODE] != SPIN:
             raise AssertionError(f"spin ended early at frame {f}")
         faces.append(pb.memory[FACING])
+        loops.append(pb.memory[LOOP_COUNT])
         pieces = blade(pb)
         if len(pieces) != 4:
             bad.append((f, len(pieces)))
@@ -177,22 +179,33 @@ def spin_tests(pb):
             holds.append(run)
             run = 1
     inner = holds[1:]                    # the first is cut by the sampling start
+    # Room-loop pass lengths in video frames, read off the loop counter.
+    passes, last = [], None
+    for f in range(1, len(loops)):
+        if loops[f] != loops[f - 1]:
+            if last is not None:
+                passes.append(f - last)
+            last = f
+    overruns = sum(1 for p in passes if p > 2)
     # The screen only changes once per room-loop pass. In a crowd a pass
-    # takes 2 frames and now and then 3; catching up after a 3-frame pass
-    # would mean skipping a heading (a gap in the cut), so one 4-frame hold
-    # is the floor there. Before #544, hit-stop on every cut held headings
-    # 4-8 frames all the time.
+    # takes 1-2 frames and now and then 3 (an overrun); catching up after a
+    # 3-frame pass would mean skipping a heading (a gap in the cut), so one
+    # 4-frame hold is the floor there. Before #544, hit-stop on every cut
+    # held headings 4-8 frames all the time.
+    check("spin: no loop pass takes more than 3 frames", max(passes) <= 3,
+          f"pass lengths {sorted(passes)[-8:]}")
+    check("spin: a 3-frame loop pass is rare (a perf regression otherwise)",
+          overruns * 25 <= len(passes), f"{overruns} of {len(passes)} passes")
     check("spin: no heading held more than 4 frames", max(inner) <= 4,
           f"longest {max(inner)} frames; holds {sorted(inner)[-8:]}")
     slow = sum(1 for h in inner if h > 3)
-    # "Rare" is at most 1 in 25. How many overruns land in the 400-frame
-    # window depends on where loop passes fall against the video frames:
-    # main's ROM measured 3 of 199, the lane-13 odd bodies 4, and the #556
-    # room poll 5 with less work per pass. The 4-frame ceiling and the
-    # real-time mean still bound it; pre-#544 hit-stop holds of 4-8 frames
-    # fail both.
-    check("spin: a hold past 3 frames is rare (a loop overrun)",
-          slow * 25 <= len(inner), f"{slow} of {len(inner)} headings held 4 frames")
+    # #555: the spin clock is stamped at the start of each loop pass, so a
+    # 4-frame hold only follows a real overrun. Before, the stamp was taken
+    # wherever in the pass the hero updated, and that jitter alone held
+    # 1-4% of headings 4 frames with every pass at 1-2 frames.
+    check("spin: a 4-frame hold only comes with a loop overrun",
+          slow <= overruns,
+          f"{slow} headings held 4 frames, {overruns} passes over 2 frames")
     mean = sum(inner) / len(inner)
     check("spin: keeps real time (~2 frames a heading)", 1.8 <= mean <= 2.25,
           f"{mean:.2f} frames a heading")

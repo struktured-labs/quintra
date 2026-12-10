@@ -171,7 +171,7 @@ u8 wolfkin_max_begin_spin(u8 damage) BANKED {
     if (!blade_spawn(room_input_dir8(0, player.facing), 1, dmg)) return 0;
     wolfkin_max_mode = WOLFKIN_MAX_SPIN;
     wolfkin_max_spin_ticks = WOLFKIN_SPIN_MAX_TICKS;
-    spin_clock = (u8)sys_time;
+    spin_clock = loop_pass_vbl;
     spin_phase = 0;
     spin_pose();
     room_shake(1, 8);
@@ -254,8 +254,11 @@ u8 wolfkin_max_tick(u8 keys) BANKED {
             // loop that takes 2-3 frames in a crowd does not slow the turn,
             // but never past the next heading (each heading is two phase
             // steps), so no heading is skipped and the cut sweeps every
-            // direction.
-            u8 now = (u8)sys_time;
+            // direction. #555: the clock is the VBlank count at the start
+            // of this loop pass, not sys_time here: how far into the pass
+            // the hero updates varies with the crowd, and that jitter alone
+            // held a heading 4 frames with no pass over 2 frames.
+            u8 now = loop_pass_vbl;
             u8 el = (u8)(now - spin_clock);
             u8 room = (u8)(3 - (spin_phase & 1));
             u8 was = spin_phase;
