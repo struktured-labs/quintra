@@ -42,6 +42,7 @@
 #define N_X HUD_STATUS_X
 #define N__ HUD_BLANK
 #define N_1 (HUD_DIGIT_0 + 1)
+#define N_2 (HUD_DIGIT_0 + 2)
 #define N_3 (HUD_DIGIT_0 + 3)
 #define N_4 (HUD_DIGIT_0 + 4)
 #define N_6 (HUD_DIGIT_0 + 6)
@@ -110,6 +111,9 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_V,N_I,N_A,N_L,N__,N_3 },          // NW_POUCH    three Antidotes is the limit
     { N_A,N__,N_M,N_A,N_X,N__ },          // NW_MAXA     A is now the Will MAX art
     { N_S,N_T,N_A,N_R,N_T,N__ },          // NW_START    new B item: START to pick it
+    { N_G,N_E,N_A,N_R,N__,N_1 },          // NW_GEAR1    hero turns blue
+    { N_G,N_E,N_A,N_R,N__,N_2 },          // NW_GEAR2    hero turns red
+    { N_G,N_E,N_A,N_R,N__,N_3 },          // NW_GEAR3    hero turns gold
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -123,7 +127,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     6,
     7,
     1,
-    0,
+    0, 6, 7, 0,
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {
