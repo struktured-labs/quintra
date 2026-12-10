@@ -78,10 +78,14 @@ async function loadPlayer({ pads, search = "", store = makeStorage(), clock = { 
       return { UP: false, RIGHT: k.RIGHT, DOWN: false, LEFT: false, A: !!g.A || k.A, B: !!g.B, SELECT: false, START: false };
     }
   };
+  // WasmBoy calls ResponsiveGamepad.getState from inside its frame
+  // callback; a play/pause made there breaks its frame loop, so count them.
+  const frame = { inside: false, emulatorCallsInside: 0 };
   const api = {
     ResponsiveGamepad: responsiveGamepad,
     config: async () => {}, loadROM: async () => {}, resumeAudioContext: async () => {},
-    play: async () => { playing = true; }, pause: async () => { playing = false; },
+    play: async () => { if (frame.inside) frame.emulatorCallsInside++; playing = true; },
+    pause: async () => { if (frame.inside) frame.emulatorCallsInside++; playing = false; },
     isPlaying: () => playing, saveLoadedCartridge: async () => {},
     _getAudioChannels: () => ({ master: { mute() {}, unmute() {} } })
   };
@@ -114,7 +118,11 @@ async function loadPlayer({ pads, search = "", store = makeStorage(), clock = { 
   vm.runInNewContext(source, context, { filename: playerPath });
   await new Promise(resolve => setImmediate(resolve));
   return {
-    state: () => responsiveGamepad.getState(), hooks: win.QuintraPads, elements, store, clock,
+    state: () => {
+      frame.inside = true;
+      try { return responsiveGamepad.getState(); } finally { frame.inside = false; }
+    },
+    frame, hooks: win.QuintraPads, elements, store, clock,
     body: context.document.body,
     displayButtons, key: code => (docListeners.get("keydown") || []).forEach(cb => cb({ code, preventDefault() {} })),
     setPlaying: v => { playing = v; }, isPlaying: () => playing,
@@ -264,6 +272,8 @@ for (const id of [
   press(p, 8, 9); player.state();
   clock.t += 600; player.state();
   assert.equal(player.hooks.settingsOpen, true, "Select + Start hold opens settings");
+  assert.equal(player.frame.emulatorCallsInside, 0, "no play/pause from inside the emulator frame");
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(player.isPlaying(), false, "settings pause the game");
   assert.equal(player.elements.get("#settings-panel").hidden, false);
   // Still holding the chord: the held Start must not count as a new press
@@ -293,6 +303,7 @@ for (const id of [
   // Home button opens it too.
   press(p, 16); player.state();
   assert.equal(player.hooks.settingsOpen, true, "Home opens settings");
+  assert.equal(player.frame.emulatorCallsInside, 0, "Home pauses outside the emulator frame");
   press(p, 16, 0); player.hooks.tick();
   assert.equal(player.elements.get("#swap-ab").textContent.includes("On"), false,
     "a button pressed while Home is still held waits for a full release");

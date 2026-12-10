@@ -593,6 +593,18 @@ async function runSelftest(window) {
       && /On/.test(focusCheck.label) && /Off/.test(focusCheck.offLabel);
     if (!focusOk) throw new Error("focus loss did not pause and resume the game");
 
+    // The emulator's frame loop polls input every frame; its "playing" flag
+    // alone can be true with the loop dead (a pause made from inside the
+    // loop used to kill it). Count polls over half a second.
+    const framePolls = () => js(`(async () => {
+      const R = window.WasmBoy.WasmBoy.ResponsiveGamepad, orig = R.getState;
+      let calls = 0;
+      R.getState = function () { calls++; return orig.apply(this, arguments); };
+      await new Promise(r => setTimeout(r, 500));
+      R.getState = orig;
+      return calls;
+    })()`);
+
     // Steam Input on (virtual 28de:11ff pad) and off (a raw Deck, 28de:1205):
     // Steam takes the Guide button, so Settings opens with Select + Start;
     // A (south, index 0) activates the focused item and B (east) closes it.
@@ -631,8 +643,9 @@ async function runSelftest(window) {
       result.closed = await until("window.QuintraPads.settingsOpen", false);
       await js("window.__quintraVirtualPad.hold(-1)");
       await wait(300);
+      result.framePolls = await framePolls();
       result.ok = result.opened && result.calibrating === null && result.afterA !== result.before
-        && result.restored && result.closed;
+        && result.restored && result.closed && result.framePolls > 5;
       return result;
     };
     const steamInputOn = await steamPad("steam");
@@ -665,11 +678,12 @@ async function runSelftest(window) {
       window.focus();
       await wait(1000);
       realFocus.resumed = await js("window.QuintraPlayer.playing");
+      realFocus.framePolls = await framePolls();
       contents.sendInputEvent({ type: "keyUp", keyCode: "Right" });
       await js("document.querySelector('#desktop-focus-pause').click()");
       const paused = JSON.parse(realFocus.paused);
       realFocus.ok = realFocus.keyHeldBefore && realFocus.unfocused && !paused.playing && paused.focusPaused
-        && !realFocus.keyHeldAfterBlur && realFocus.resumed;
+        && !realFocus.keyHeldAfterBlur && realFocus.resumed && realFocus.framePolls > 5;
     }
     report.steps.push({ realFocus });
     if (realFocus.testable && !realFocus.ok) throw new Error(`real focus loss check failed: ${JSON.stringify(realFocus)}`);

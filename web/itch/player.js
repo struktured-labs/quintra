@@ -625,11 +625,25 @@
     return suppressPadUntilRelease;
   }
 
+  // Overlay pauses and resumes run one at a time, after the current task.
+  // Pad UI (Home, Select + Start, calibration) runs inside WasmBoy's frame
+  // callback, through the ResponsiveGamepad hook. A pause() made there
+  // cleared WasmBoy's frame handle, then the same frame re-armed it, so the
+  // next play() saw a live handle and never restarted the frame loop: after
+  // Settings opened from a pad, the game came back frozen with input dead.
+  let overlayTask = Promise.resolve();
+  function queueOverlayAction(action, label) {
+    overlayTask = overlayTask
+      .then(() => action())
+      .catch(error => console.error(label, error));
+    return overlayTask;
+  }
+
   function pauseForOverlay() {
     if (overlayPaused || !started || !api || typeof api.isPlaying !== "function") return;
     if (!api.isPlaying()) return;
     overlayPaused = true;
-    Promise.resolve(api.pause()).catch(error => console.error("Could not pause", error));
+    queueOverlayAction(() => api.pause(), "Could not pause");
   }
 
   // A host overlay (the desktop wrapper's credits screen) owns the pad and
@@ -660,7 +674,7 @@
   function resumeAfterOverlay() {
     if (!overlayPaused || calibration || settingsOpen || hostOverlay || focusPaused) return;
     overlayPaused = false;
-    Promise.resolve(api.play()).catch(error => console.error("Could not resume", error));
+    queueOverlayAction(() => api.play(), "Could not resume");
   }
 
   function ensureUiTimer() {
