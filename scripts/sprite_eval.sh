@@ -10,9 +10,10 @@
 # (SPRITE_EVAL_SETENV may name a file to source for it; it is never printed).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SPRITE_EVAL_REV="${SPRITE_EVAL_REV:-8e0430bdf1c1d1fea9003e25c9e712e0be230779}"   # v0.2.0
+SPRITE_EVAL_REV="${SPRITE_EVAL_REV:-55b953af039cb65cf2c60441e6bea748fa994bc2}"   # v0.3.2
 CONFIG="${SPRITE_EVAL_CONFIG:-tools/sprite_eval/quintra-hero.yaml}"
 export QUINTRA_SPRITE_REFS="$PWD/tmp/sprite_refs"
+export QUINTRA_LOCKED_REFS="${QUINTRA_LOCKED_REFS:-$QUINTRA_SPRITE_REFS}"   # style refs: the shipped Wolfkin/Sauran/Corvin sides
 export SPRITE_EVAL_LANE="${SPRITE_EVAL_LANE:-quintra}"
 if [ -n "${SPRITE_EVAL_SETENV:-}" ]; then
   # shellcheck disable=SC1090
