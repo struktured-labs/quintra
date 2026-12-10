@@ -187,7 +187,11 @@ class Run:
         out = []
         for i in range(32):
             e = EN + i * 28
-            if self.m(e) == 2 and self.m(e + 1) & 1:
+            # Skip a record entity_spawn has just zeroed: the frame can end
+            # before its caller writes the position, and the body would
+            # read as standing at world (0, 0), outside the arena (#512).
+            if (self.m(e) == 2 and self.m(e + 1) & 1
+                    and any(self.m(e + k) for k in range(2, 27))):
                 out.append((self.m(e + 3) | self.m(e + 4) << 8,
                             self.m(e + 7) | self.m(e + 8) << 8))
         return out
