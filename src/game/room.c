@@ -30,6 +30,7 @@ void new_monsters_foyer_warp(void) BANKED;
 #include "game/hexa_boss.h"
 #include "game/hero_dir.h"
 #include "game/loop.h"
+#include "game/oam_guard.h"
 #include "game/mire_roots.h"
 #include "game/oath_arts.h"
 #include "game/pickup.h"
@@ -2649,6 +2650,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
 }
 
 void room_draw(void) {
+    // Shadow OAM is built with VBlank DMA held off (no torn metasprites, #512).
+    oam_guard_begin();
     if (room_world_width > ROOM_VIEW_W_PX
         || room_world_height > ROOM_VIEW_H_PX) {
         if ((u8)player.x != camera_player_x
@@ -2682,6 +2685,7 @@ void room_draw(void) {
     // bank 1 above its emergency floor).
     room_draw_overlays();
     if (room_major_reward_pending) room_place_major_reward_icon();
+    oam_guard_end();
 
     if (procgen_current_room_is_boss) VBK_REG = 0;
 
