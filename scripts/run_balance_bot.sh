@@ -84,7 +84,10 @@ if [ "$APPEND" != 1 ] || [ ! -s "$OUT" ]; then
   echo "$HEADER" > "$OUT"
 fi
 
-command -v "$MGBA_BIN" >/dev/null
+if ! command -v "$MGBA_BIN" >/dev/null; then
+  echo "[balance] ERROR mGBA not found: $MGBA_BIN (set QUINTRA_MGBA_BIN)" >&2
+  exit 2
+fi
 for run in "${RUN_IDS[@]}"; do
   for class in "${CLASS_IDS[@]}"; do
     # Resume is idempotent. A host timeout can arrive after mGBA's final CSV
