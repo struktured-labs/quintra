@@ -173,8 +173,13 @@ static void roll_offers(void) {
         R->offer[1] = roll_relic();
     } while (R->offer[1] == R->offer[0] && ++tries < 8);
     R->offer[2] = roll_special();
-    if (R->offer[2] == R->offer[0] || R->offer[2] == R->offer[1])
-        R->offer[2] = (u8)(R->offer[2] == 22u ? 20u : 22u);
+    // A collision falls back to the lowest relic id in neither other slot
+    // (the old 20/22 swap could land on the other card).
+    if (R->offer[2] == R->offer[0] || R->offer[2] == R->offer[1]) {
+        R->offer[2] = 20u;
+        while (R->offer[2] == R->offer[0] || R->offer[2] == R->offer[1])
+            R->offer[2]++;
+    }
     R->cursor = 0;
 }
 

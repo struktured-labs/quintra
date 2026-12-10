@@ -77,11 +77,14 @@ def main():
 
     # Best score belongs to the SELECT → Records screen. The title used to
     # leave a bare number (for example "831") on row 15, which read as a
-    # broken glyph in the lore tableau. Prove the live cartridge has an empty
-    # row there rather than merely trusting the C source.
+    # broken glyph in the lore tableau. Prove the live cartridge has no number
+    # there rather than merely trusting the C source. The Boss Rush test build
+    # labels the row "B  BOSS RUSH" (cols 4..15); everything else stays blank.
     title_score_row = 0x9800 + 15 * 32
-    assert all(pb.memory[title_score_row + col] == 0 for col in range(20)), \
-        "title retained a stray best-score number; it belongs in Records"
+    row15 = [pb.memory[title_score_row + col] for col in range(20)]
+    rush_label = font_tiles("B  BOSS RUSH")
+    assert row15 in ([0] * 20, [0] * 4 + rush_label + [0] * 4), \
+        f"title row 15 holds more than the Boss Rush label: {row15}"
 
     # The lore is now a real procession: five existing champion metasprites
     # line up above the logo, each in either its idle or walk pose. Checking

@@ -18,6 +18,7 @@ pub mod biomes;
 pub mod rooms;
 pub mod stages;
 pub mod zelda_overworld;
+pub mod rush_ref;   // host-only Boss Rush reference (tests + parity dump)
 
 use quintra_content::Registry;
 

@@ -87,26 +87,17 @@ class Emu:
                 return self.m[b + 17 + 2], self.m[b + 14]
         return None
 
-    def sram_bytes(self, bank, n=64):
-        self.m[0x0000] = 0x0A
-        self.m[0x4000] = bank
-        v = bytes(self.m[0xA000 + i] for i in range(n))
-        self.m[0x0000] = 0x00
-        return v
+    # Cart RAM goes through PyBoy's banked view, m[bank, addr], never the MBC
+    # registers: poking those changes the cartridge under the game (#550).
+    def sram_bytes(self, bank, n=64, addr=0xA000):
+        return bytes(self.m[bank, addr + i] for i in range(n))
 
     def sram_seed0(self, pattern):
-        self.m[0x0000] = 0x0A
-        self.m[0x4000] = 0x00
         for i, b in enumerate(pattern):
-            self.m[0xA000 + i] = b
-        self.m[0x0000] = 0x00
+            self.m[0, 0xA000 + i] = b
 
     def sram0(self):
-        self.m[0x0000] = 0x0A       # enable cart RAM
-        self.m[0x4000] = 0x00       # SRAM bank 0
-        v = self.m[0xA000]
-        self.m[0x0000] = 0x00
-        return v
+        return self.m[0, 0xA000]
 
 
 def start_rush(e):
