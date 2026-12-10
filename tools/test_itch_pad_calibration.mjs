@@ -64,11 +64,18 @@ async function loadPlayer({ pads, search = "", store = makeStorage(), clock = { 
   elements.get("#settings-panel").querySelectorAll = sel => (sel === ".settings-item" ? items : []);
   const docListeners = new Map();
   let playing = false;
+  // WasmBoy's keyboard keymap: a value set by keydown stays until keyup.
+  const keyboard = {
+    keymap: { DPAD_RIGHT: { keys: ["ArrowRight"], value: undefined }, A: { keys: ["KeyX"], value: undefined } },
+    getState() { return { RIGHT: !!this.keymap.DPAD_RIGHT.value, A: !!this.keymap.A.value }; }
+  };
   const responsiveGamepad = {
+    Keyboard: keyboard,
     Gamepad: { getState: () => ({ A: true, B: true }) }, // must be silenced
     getState() {
       const g = this.Gamepad.getState() || {};
-      return { UP: false, RIGHT: false, DOWN: false, LEFT: false, A: !!g.A, B: !!g.B, SELECT: false, START: false };
+      const k = this.Keyboard.getState();
+      return { UP: false, RIGHT: k.RIGHT, DOWN: false, LEFT: false, A: !!g.A || k.A, B: !!g.B, SELECT: false, START: false };
     }
   };
   const api = {
@@ -79,7 +86,11 @@ async function loadPlayer({ pads, search = "", store = makeStorage(), clock = { 
     _getAudioChannels: () => ({ master: { mute() {}, unmute() {} } })
   };
   const FakeDate = { now: () => clock.t };
-  const win = { WasmBoy: { WasmBoy: api }, addEventListener() {} };
+  const winListeners = new Map();
+  const win = {
+    WasmBoy: { WasmBoy: api },
+    addEventListener(type, cb) { winListeners.set(type, [...(winListeners.get(type) || []), cb]); }
+  };
   const context = {
     console: { log: console.log, error: console.error, warn() {} },
     Uint8Array, Blob, URL, URLSearchParams, JSON, Date: FakeDate,
@@ -107,7 +118,9 @@ async function loadPlayer({ pads, search = "", store = makeStorage(), clock = { 
     body: context.document.body,
     displayButtons, key: code => (docListeners.get("keydown") || []).forEach(cb => cb({ code, preventDefault() {} })),
     setPlaying: v => { playing = v; }, isPlaying: () => playing,
-    player: win.QuintraPlayer
+    player: win.QuintraPlayer, keyboard,
+    fireWindow: type => (winListeners.get(type) || []).forEach(cb => cb({ type })),
+    fireDocument: type => (docListeners.get(type) || []).forEach(cb => cb({ type }))
   };
 }
 const gb = s => (s.A && s.B ? "A+B" : s.A ? "A" : s.B ? "B" : "-");
@@ -306,6 +319,22 @@ for (const id of [
   assert.equal(player.isPlaying(), false, "closing settings while unfocused stays paused");
   player.player.setFocusPaused(false); await tickle();
   assert.equal(player.isPlaying(), true, "and focus resumes it");
+}
+
+// A key held when the window loses focus never sees its keyup (it goes to
+// the other window), so focus loss must release every held key.
+{
+  const player = await loadPlayer({ pads: [] });
+  const held = () => player.keyboard.keymap.DPAD_RIGHT.value = true;
+  held(); player.keyboard.keymap.A.value = true;
+  assert.equal(player.state().RIGHT, true, "keydown holds Right");
+  player.fireWindow("blur");
+  assert.equal(player.state().RIGHT, false, "blur releases a held Right");
+  assert.equal(player.state().A, false, "blur releases a held A");
+  held(); player.fireWindow("pagehide");
+  assert.equal(player.state().RIGHT, false, "pagehide releases held keys");
+  held(); player.fireDocument("visibilitychange");
+  assert.equal(player.state().RIGHT, true, "a visible page keeps held keys");
 }
 
 // paddebug shows calibration status and effective mapping (after swap).

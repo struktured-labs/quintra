@@ -137,8 +137,27 @@
   });
   document.addEventListener("pointerup", releaseTouchPointer);
   document.addEventListener("pointercancel", releaseTouchPointer);
-  window.addEventListener("blur", clearTouchPointers);
-  window.addEventListener("pagehide", clearTouchPointers);
+  // WasmBoy's keyboard reader clears a key only on its keyup. A key held
+  // while the window loses focus (Alt+Tab, an overlay that takes focus, a
+  // tab switch) sends that keyup elsewhere, so the button stayed held after
+  // returning and the hero kept walking. Release every key on focus loss.
+  function releaseHeldKeys() {
+    const keyboard = api && api.ResponsiveGamepad && api.ResponsiveGamepad.Keyboard;
+    const keymap = keyboard && keyboard.keymap;
+    if (!keymap || typeof keymap !== "object") return;
+    Object.keys(keymap).forEach(input => {
+      const entry = keymap[input];
+      if (entry && typeof entry === "object" && entry.value) entry.value = false;
+    });
+  }
+
+  function releaseAllInput() {
+    clearTouchPointers();
+    releaseHeldKeys();
+  }
+
+  window.addEventListener("blur", releaseAllInput);
+  window.addEventListener("pagehide", releaseAllInput);
 
   function readPageParams() {
     try {
@@ -1332,7 +1351,7 @@
 
   document.addEventListener("visibilitychange", () => {
     const hidden = document.visibilityState === "hidden";
-    if (hidden) clearTouchPointers();
+    if (hidden) releaseAllInput();
     visibilityTask = visibilityTask.then(async () => {
       if (!ready) return;
       if (hidden) {

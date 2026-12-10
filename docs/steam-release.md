@@ -96,7 +96,14 @@ runs the self-test, and stores them as workflow artifacts
    screen unused, it uses a fractional fit instead (Settings > Display:
    Integer forces whole numbers). The game pauses when the window loses focus
    (Alt+Tab, another window in front) and resumes when focus returns;
-   Settings > Pause when unfocused turns that off. The wrapper does not link
+   Settings > Pause when unfocused turns that off. Keys held at the moment
+   focus is lost are released, so the hero does not keep walking on return.
+   The Linux self-test (`desktop/test/selftest.mjs`) checks these under Xvfb at
+   1280x800: a whole-number 5x at device scale 1, 1.25 and 1.5; Steam Input's
+   virtual pad (28de:11ff) and a raw Deck (28de:1205) opening Settings with
+   View + Menu, confirming with A and closing with B, without a calibration
+   prompt; and pause/resume on real window focus moves, when the Xvfb window
+   can hold focus. The wrapper does not link
    the Steamworks SDK, so it cannot hear the Steam overlay's "activated"
    callback. If the overlay does not take window focus (not yet checked on
    a Deck), the game keeps running behind it: test this on hardware.

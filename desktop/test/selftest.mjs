@@ -24,33 +24,42 @@ fs.mkdirSync(out, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "quintra-selftest-"));
 const saveDir = path.join(tmp, "saves");
 
-function run(mode, profile) {
+function run(mode, profile, extra = [], name = mode) {
   const args = [
     "-a", "-s", "-screen 0 1280x800x24", bin,
     `--quintra-selftest=${out}`, `--quintra-selftest-mode=${mode}`,
-    `--quintra-user-data=${path.join(tmp, profile)}`, `--quintra-save-dir=${saveDir}`
+    `--quintra-user-data=${path.join(tmp, profile)}`, `--quintra-save-dir=${saveDir}`, ...extra
   ];
   const started = Date.now();
   const result = spawnSync("xvfb-run", args, {
     encoding: "utf8", timeout: 180000, env: { ...process.env, QUINTRA_ALLOW_SELFTEST: "1" }
   });
-  fs.writeFileSync(path.join(out, `log-${mode}.txt`), `${result.stdout || ""}\n${result.stderr || ""}`);
+  fs.writeFileSync(path.join(out, `log-${name}.txt`), `${result.stdout || ""}\n${result.stderr || ""}`);
   const reportFile = path.join(out, `report-${mode}.json`);
-  const report = fs.existsSync(reportFile) ? JSON.parse(fs.readFileSync(reportFile, "utf8")) : { ok: false, error: "no report" };
-  console.log(`${mode}: ok=${report.ok} exit=${result.status} ${Math.round((Date.now() - started) / 1000)}s`);
+  if (name !== mode && fs.existsSync(reportFile)) fs.renameSync(reportFile, path.join(out, `report-${name}.json`));
+  const namedReport = path.join(out, `report-${name}.json`);
+  const report = fs.existsSync(namedReport) ? JSON.parse(fs.readFileSync(namedReport, "utf8")) : { ok: false, error: "no report" };
+  console.log(`${name}: ok=${report.ok} exit=${result.status} ${Math.round((Date.now() - started) / 1000)}s`);
   if (!report.ok) console.log(JSON.stringify(report, null, 2));
   return report;
 }
 
 const full = run("full", "profile-1");
 const verify = run("verify-save", "profile-2");
+// The Deck's 1280x800 panel at desktop scaling factors (Desktop Mode, an
+// external display set to 125% or 150%): still 5x in device pixels.
+const deviceScale = r => (r.steps || []).map(st => st.deviceScale).find(v => v !== undefined);
+const fits = [1.25, 1.5].map(dpr => {
+  const r = run("fit", `profile-fit-${dpr}`, [`--force-device-scale-factor=${dpr}`], `fit-dpr${dpr}`);
+  return { dpr, ok: r.ok && deviceScale(r) === 5, deviceScale: deviceScale(r) };
+});
 const savePath = path.join(saveDir, "quintra.sav");
 const saveBytes = fs.existsSync(savePath) ? fs.statSync(savePath).size : 0;
 if (fs.existsSync(savePath)) fs.copyFileSync(savePath, path.join(out, "quintra.sav"));
 const blocked = [...(full.blockedRequests || []), ...(verify.blockedRequests || [])];
 const summary = {
-  ok: full.ok && verify.ok && saveBytes === 32768 && blocked.length === 0,
-  full: full.ok, verifySave: verify.ok, saveBytes, blockedRequests: blocked,
+  ok: full.ok && verify.ok && fits.every(f => f.ok) && saveBytes === 32768 && blocked.length === 0,
+  full: full.ok, verifySave: verify.ok, fits, saveBytes, blockedRequests: blocked,
   steps: full.steps
 };
 fs.writeFileSync(path.join(out, "summary.json"), JSON.stringify(summary, null, 2));
