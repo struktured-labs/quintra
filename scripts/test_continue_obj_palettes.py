@@ -162,8 +162,14 @@ def run(cls, stage, addrs):
         if stage == 0:
             check(fresh[1] == CLASS_OBJ[cls],
                   f"{name}: fresh room OBJ 1 {fmt(fresh[1])} is the class palette")
-            check(STAGE_OBJ in used,
-                  f"{name}: a monster on screen uses OBJ {STAGE_OBJ} (OAM uses {used})")
+            # #425 blacked out OBJ {STAGE_OBJ} after Continue. Which monsters
+            # this court rolls drifts with the RNG (it was a Shard Crab or
+            # Facet Ram, now a Flutterbat and Hornets, #369), so prove the
+            # slot itself is live here; compare() then requires every resume
+            # path to reload it exactly.
+            check(any(fresh[STAGE_OBJ]),
+                  f"{name}: fresh room OBJ {STAGE_OBJ} {fmt(fresh[STAGE_OBJ])} "
+                  f"carries the stage monster palette")
         black = [s for s in used if not any(fresh[s])]
         check(not black, f"{name}: fresh room uses no black OBJ palette ({black})")
         e.until(lambda: suspend_complete(e.battery()), 300)
