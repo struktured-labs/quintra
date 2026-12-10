@@ -186,7 +186,12 @@ def run(cls, stage, addrs):
         check(e.until(lambda: e.scr() == GAMEOVER, 600), f"{name}: death reaches GAME OVER")
         e.tick(60)
         e.restore_battery(save)
-        e.tap("start")
+        # The animated Game Over (#189): the first press finishes the layout,
+        # the next one returns to the title.
+        for _ in range(3):
+            e.tap("start")
+            if e.until(lambda: e.scr() == TITLE, 60):
+                break
         check(e.until(lambda: e.scr() == TITLE, 300), f"{name}: GAME OVER returns to the title")
         e.tick(90)
         e.tap("a")

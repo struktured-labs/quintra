@@ -55,11 +55,12 @@ press returns to TITLE, as today.
 - Bank 0 tile 37 is a 1-tile muted frame used on the top and bottom bars only. Side columns stay open. Every text line is centered in columns 1–18.
   The frame is never over text.
 - Shard objects use four 8×8 tiles in OBJ VRAM and OBJ palette 0.
-- New data and loaders live in fixed bank 27 (`gameover_art.c`) so they
-  do not land in a bank already under the 256-byte emergency floor.
-  `gameover.c` stays in bank 10. Palettes are copied to WRAM on entry so
-  fade/pulse code can read them without a bank switch. Home bank is not
-  used for this feature.
+- The screen (`gameover.c`) and its art and loaders (`gameover_art.c`) both
+  live in bank 35. Banks 10 and 27 filled up while this was in review, and
+  banks 1-31 are full by policy. The screen table reaches it through
+  `BANK(gameover_enter)`. Every callee is banked or in bank 0. Palettes are
+  still copied to WRAM on entry so the fade/pulse code reads one place.
+  Home bank is not used for this feature.
 - On each rise step the visible well is rewritten after one `wait_vbl_done()`
   so the visor can climb from the floor without mid-frame VRAM snow or a white
   LCD-off flash. Fade and ember pulse run in `gameover_draw()` so palette heals

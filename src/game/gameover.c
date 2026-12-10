@@ -1,4 +1,4 @@
-#pragma bank 10
+#pragma bank 35
 // GAMEOVER — Nameless Visor death motif, then coloured stats, back to TITLE.
 
 #include <gb/gb.h>
@@ -11,6 +11,7 @@
 #include "game/gameover.h"
 #include "game/sram.h"
 #include "game/run_state.h"
+#include "game/spawn_reach.h"
 #include "render/gameover_art.h"
 #include "render/palette.h"
 #include "render/text.h"
@@ -22,18 +23,27 @@ BANKREF(gameover_enter)
 #define GO_TEXT      130
 #define GO_SHARD_N    3
 
-static u8 new_best;
-static u8 anim;
-static u8 shown;
-static u8 rise_rows;
-static u8 pulse;
-static u16 pals[6][4];
-
 typedef struct {
     u8 x, y, dy, tile;
 } shard_t;
 
-static shard_t shards[GO_SHARD_N];
+// WRAM is full (see spawn_reach.h): the screen's state borrows the spawn
+// flood's queue at bytes 196..261. Game Over never builds a room or snaps a
+// reward, and gameover_enter() sets every field before anything reads it.
+typedef struct {
+    u16 pals[6][4];
+    shard_t shards[GO_SHARD_N];
+    u8 new_best, anim, shown, rise_rows, pulse, prompt_on;
+} go_state_t;
+#define GO (*(go_state_t *)SCRATCH_GAMEOVER)
+#define pals      GO.pals
+#define shards    GO.shards
+#define new_best  GO.new_best
+#define anim      GO.anim
+#define shown     GO.shown
+#define rise_rows GO.rise_rows
+#define pulse     GO.pulse
+#define prompt_on GO.prompt_on
 
 static void load_faded(u8 slot, const u16 *src, u8 level) {
     u16 pal[4];
@@ -81,7 +91,6 @@ static void pulse_ember(void) {
 #define GO_MARGIN 1
 #define GO_TEXT_COLS 18
 
-static u8 prompt_on;
 
 static u8 str_len(const char *s) {
     u8 n = 0;
