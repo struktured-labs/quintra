@@ -51,12 +51,12 @@ const verify = run("verify-save", "profile-2");
 const deviceScale = r => (r.steps || []).map(st => st.deviceScale).find(v => v !== undefined);
 const fits = [1.25, 1.5].map(dpr => {
   const r = run("fit", `profile-fit-${dpr}`, [`--force-device-scale-factor=${dpr}`], `fit-dpr${dpr}`);
-  return { dpr, ok: r.ok && deviceScale(r) === 5, deviceScale: deviceScale(r) };
+  return { dpr, ok: r.ok && deviceScale(r) === 5, deviceScale: deviceScale(r), blockedRequests: r.blockedRequests || [] };
 });
 const savePath = path.join(saveDir, "quintra.sav");
 const saveBytes = fs.existsSync(savePath) ? fs.statSync(savePath).size : 0;
 if (fs.existsSync(savePath)) fs.copyFileSync(savePath, path.join(out, "quintra.sav"));
-const blocked = [...(full.blockedRequests || []), ...(verify.blockedRequests || [])];
+const blocked = [...(full.blockedRequests || []), ...(verify.blockedRequests || []), ...fits.flatMap(f => f.blockedRequests)];
 const summary = {
   ok: full.ok && verify.ok && fits.every(f => f.ok) && saveBytes === 32768 && blocked.length === 0,
   full: full.ok, verifySave: verify.ok, fits, saveBytes, blockedRequests: blocked,
