@@ -2650,7 +2650,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
 }
 
 void room_draw(void) {
-    // Shadow OAM is built with VBlank DMA held off (no torn metasprites, #512).
+    // While this builds shadow OAM, a VBlank shows the last finished build,
+    // never a half-written one (no torn metasprites, #512; oam_guard.c).
     oam_guard_begin();
     if (room_world_width > ROOM_VIEW_W_PX
         || room_world_height > ROOM_VIEW_H_PX) {

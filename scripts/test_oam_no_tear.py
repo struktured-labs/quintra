@@ -9,8 +9,8 @@ only. room_draw now holds DMA off while it builds (src/game/oam_guard.c).
 This test does not look for one particular monster. At the start of
 room_draw, and again when the loop reaches audio_tick right after it, the
 test snapshots shadow OAM. Each snapshot is a state the game meant to show.
-After every frame, the 160 bytes of live OAM must match one of the recent
-snapshots (a sprite that room_tick hid since then is allowed). A mix of
+After every frame, the 160 bytes of live OAM must match one of the two
+newest snapshots (a sprite that room_tick hid since then is allowed). A mix of
 two snapshots is a torn frame.
 
 The test also counts frames where VBlank actually fell inside room_draw.
@@ -49,6 +49,7 @@ S = symbols()
 SHADOW = S["_shadow_OAM"]
 EPOCH = S["_g_vbl_epoch"]
 LOOPS = S["_loop_frame_counter"]
+OG_STATE = 0xFF9E  # oam_guard.c: 0 idle, 0xFF skip, 0xD0 bank-2 page
 
 
 def code_hook(pb, name, fn):
@@ -73,10 +74,13 @@ def matches(live, snap):
 class Watch:
     def __init__(self, pb):
         self.pb = pb
-        self.snaps = deque(maxlen=6)
+        # Only the newest two: the build that last finished and the state
+        # the current build started from. An older match is a stale frame.
+        self.snaps = deque(maxlen=2)
         self.draw_epoch = None
         self.in_draw = 0
         self.torn = 0
+        self.front = 0
         self.frames = 0
         self.loops0 = self.loops()
         code_hook(pb, "_room_draw", self.on_draw)
@@ -105,6 +109,10 @@ class Watch:
     def tick(self):
         self.pb.tick()
         self.frames += 1
+        # The frame ended inside a build that copied the last finished one to
+        # WRAM bank 2: that VBlank's DMA read the bank-2 page (oam_guard.c).
+        if self.pb.memory[OG_STATE] == 0xD0:
+            self.front += 1
         if len(self.snaps) < 2:
             return
         m = self.pb.memory
@@ -156,20 +164,27 @@ def main():
               ("Sun", lambda: basilisk(ENEMY_SUN_BASILISK, 96)),
               ("Nox", lambda: basilisk(ENEMY_NOX_BASILISK, 90)),
               ("crowd", crowd)]
-    torn = in_draw = 0
+    torn = in_draw = front = 0
     for name, run in scenes:
         w = run()
         print(f"[oam-tear] {name}: {w.frames} frames, VBlank inside room_draw "
-              f"{w.in_draw}x, torn {w.torn}, game loops {w.loops_run}", flush=True)
+              f"{w.in_draw}x (bank-2 page {w.front}x), torn {w.torn}, "
+              f"game loops {w.loops_run}", flush=True)
         torn += w.torn
         in_draw += w.in_draw
+        front += w.front
     if in_draw == 0:
         print("[oam-tear] FAIL no VBlank ever fell inside room_draw: "
               "the scenes no longer exercise lag frames")
         sys.exit(1)
     if torn:
         print(f"[oam-tear] FAIL {torn} torn OAM frames "
-              "(live OAM matched no complete shadow-OAM build)")
+              "(live OAM matched neither the last finished build nor the "
+              "state the current build started from)")
+        sys.exit(1)
+    if front == 0:
+        print("[oam-tear] FAIL no VBlank read the bank-2 page: the overrun "
+              "path of oam_guard.c never ran")
         sys.exit(1)
     print(f"[oam-tear] PASS 0 torn frames across {in_draw} VBlanks "
           "inside room_draw")
