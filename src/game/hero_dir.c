@@ -32,7 +32,8 @@ u16 hero_pose(u8 band) BANKED {
         u8 view = player.facing == FACE_N ? HERO_VIEW_UP
             : player.facing == FACE_S ? HERO_VIEW_DOWN : HERO_VIEW_SIDE;
         rank = hero_dir_rank(profile, view);
-        flip = (west && (bit & HERO_SIDE_ART_MASK)) ? 1 : 0;
+        flip = (west && (bit & (band == SPR_CLASS_ASCENDED_BASE
+            ? HERO_ASC_SIDE_ART_MASK : HERO_SIDE_ART_MASK))) ? 1 : 0;
     } else {
         // Hurt and claim have only the native view: mirror it west only
         // when that view is a profile.

@@ -12,10 +12,11 @@
 #define HERO_VIEW_SIDE 1
 #define HERO_VIEW_UP   2
 
-// Classes whose side view is real art (not a front-view placeholder), so it
-// is mirrored for west. Starts as the two profile heroes; widens per class
-// as the GPT Image 2 side views land.
-#define HERO_SIDE_ART_MASK  0x06
+// Classes whose side view is real right-facing art, so it is mirrored for
+// west: all five walk views (GPT Image 2). The Convergence side views are
+// still each hero's native art, a profile only for Sauran and Corvin.
+#define HERO_SIDE_ART_MASK      0x1F
+#define HERO_ASC_SIDE_ART_MASK  0x06
 
 // Slot (0..4) holding the rank-r view of class_id. Constant-folded when
 // both arguments are literals (the generated atlas loader).
