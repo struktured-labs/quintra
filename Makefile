@@ -73,7 +73,7 @@ endif
 # first, so pin the default explicitly instead of relying on order.
 .DEFAULT_GOAL := all
 
-.PHONY: all clean cleangen cleanall dirs gen build force-link force-title test verify preflight repro-check demo-check balance endurance fatal-report fixed-controller-matrix boss-pacing boss-curriculum-audit room-curriculum-audit picsean-endurance victory-proof final-sigil-proof media media-check showcase showcase-check play play-state play-mgba-state play-timed-state play-timed-mgba-state info check-balance-bot agent-events stall-maps stage-states pocket-test-saves demo-kit mgba-states mgba-state-smoke timed-states timed-mgba-states manual pyboy-suite
+.PHONY: endurance-report all clean cleangen cleanall dirs gen build force-link force-title test verify preflight repro-check demo-check balance endurance fatal-report fixed-controller-matrix boss-pacing boss-curriculum-audit room-curriculum-audit picsean-endurance victory-proof final-sigil-proof media media-check showcase showcase-check play play-state play-mgba-state play-timed-state play-timed-mgba-state info check-balance-bot agent-events stall-maps stage-states pocket-test-saves demo-kit mgba-states mgba-state-smoke timed-states timed-mgba-states manual pyboy-suite
 
 # Print booklet and local HTML preview. Does not link the cartridge.
 # Requires typst on PATH (or ~/.local/bin/typst) plus Pillow and pypdf.
@@ -511,6 +511,18 @@ endurance: all check-balance-bot
 	QUINTRA_BALANCE_MAX_COMBAT_STALLS=0 \
 	QUINTRA_BALANCE_MAX_ROUTE_STALLS=0 QUINTRA_BALANCE_MAX_WORLD_HOPS=150 \
 	QUINTRA_BALANCE_REQUIRED_ENEMIES="$$(bash scripts/released_enemy_ids.sh)" \
+	QUINTRA_BALANCE_STALL_FRAMES=7200 \
+	QUINTRA_BALANCE_OUT=$(CURDIR)/tmp/endurance-runs.csv \
+	bash scripts/run_balance_bot.sh $(BINDIR)/$(PROJECT).gbc
+
+# Weekly Endurance (#203): the same 90k-frame matrix, failing only on what
+# the pilot can already promise - every (run, class) row reported, no
+# combat or route stall. Wins, shop runs and enemy coverage are reported but
+# not gated until the pilot survives stage 1 (strict gate: make endurance).
+endurance-report: all check-balance-bot
+	QUINTRA_BALANCE_REPS=3 QUINTRA_BALANCE_FRAMES=90000 \
+	QUINTRA_BALANCE_MAX_COMBAT_STALLS=0 \
+	QUINTRA_BALANCE_MAX_ROUTE_STALLS=0 QUINTRA_BALANCE_MAX_WORLD_HOPS=150 \
 	QUINTRA_BALANCE_STALL_FRAMES=7200 \
 	QUINTRA_BALANCE_OUT=$(CURDIR)/tmp/endurance-runs.csv \
 	bash scripts/run_balance_bot.sh $(BINDIR)/$(PROJECT).gbc

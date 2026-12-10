@@ -192,6 +192,9 @@ SEALED = tonumber(os.getenv("QUINTRA_SEALED_ADDR") or "0") or 0
 -- fixtures through ordinary D-pad input. These addresses are never written.
 PUZZLE_KIND = tonumber(os.getenv("QUINTRA_PUZZLE_KIND_ADDR") or "0") or 0
 PUZZLE_LOCKED = tonumber(os.getenv("QUINTRA_PUZZLE_LOCKED_ADDR") or "0") or 0
+-- The Push Seal's gold 2x2 socket (visible dais; 0xFF when the room has none).
+SOCKET_X = tonumber(os.getenv("QUINTRA_SOCKET_X_ADDR") or "0") or 0
+SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
 CINDER_OPEN = tonumber(os.getenv("QUINTRA_CINDER_OPEN_ADDR") or "0") or 0
 local CLASS = tonumber(os.getenv("QUINTRA_BOT_CLASS") or "0") or 0
 local RUN = tonumber(os.getenv("QUINTRA_BOT_RUN") or "0") or 0
@@ -1876,6 +1879,8 @@ end
 puzzle_policy_room = -1
 puzzle_rune_index = 1
 puzzle_rune_stepoff = false
+push_last_x, push_last_y, push_since = -1, -1, 0
+push_vertical_first = false
 
 function xor32(a, b)
     local value, bit = 0, 1
@@ -1912,6 +1917,8 @@ function puzzle_controller_step(room, px, py, frame)
         puzzle_policy_room = room
         puzzle_rune_index = 1
         puzzle_rune_stepoff = false
+        push_last_x, push_last_y, push_since = -1, -1, frame
+        push_vertical_first = false
     end
     if kind == 1 and locked ~= 0 then
         local bx, by = -1, -1
@@ -1931,14 +1938,46 @@ function puzzle_controller_step(room, px, py, frame)
         -- the policy alternate right/left around its navigation waypoint
         -- instead of maintaining the ten consecutive contact frames.
         local goal_x, goal_y = bx * 8 - 14, by * 8 - 8
+        local push_key = KEY_RIGHT
+        -- Push Seal (#203): the crate rides an L route (one horizontal and
+        -- one vertical leg) onto the visible gold socket. Ten frames of
+        -- flush contact on one axis slide it one tile (room.c). Push along
+        -- whichever leg is still open from the opposite face; if the crate
+        -- has not moved for 15 s, try the other leg first.
+        local sx = SOCKET_X ~= 0 and emu:read8(SOCKET_X) or 255
+        local sy = SOCKET_Y ~= 0 and emu:read8(SOCKET_Y) or 255
+        if sx ~= 255 and sy ~= 255 then
+            if bx ~= push_last_x or by ~= push_last_y then
+                push_last_x, push_last_y, push_since = bx, by, frame
+            elseif frame - push_since > 900 then
+                push_vertical_first = not push_vertical_first
+                push_since = frame
+            end
+            local need_h, need_v = bx ~= sx, by ~= sy
+            if need_h and (not push_vertical_first or not need_v) then
+                goal_y = by * 8 - 8
+                if sx > bx then
+                    goal_x, push_key = bx * 8 - 14, KEY_RIGHT
+                else
+                    goal_x, push_key = bx * 8 + 14, KEY_LEFT
+                end
+            elseif need_v then
+                goal_x = bx * 8
+                if sy > by then
+                    goal_y, push_key = by * 8 - 16, KEY_DOWN
+                else
+                    goal_y, push_key = by * 8 + 16, KEY_UP
+                end
+            end
+        end
         if DEBUG and frame % 120 == 0 then
             debug_log(string.format(
-                "BOTPUSH f=%d room=%d locked=%d block=%d,%d pos=%d:%02X,%d:%02X goal=%d,%d",
-                frame, room, locked, bx, by, px, emu:read8(PL + 10),
-                py, emu:read8(PL + 12), goal_x, goal_y))
+                "BOTPUSH f=%d room=%d locked=%d block=%d,%d socket=%d,%d pos=%d:%02X,%d:%02X goal=%d,%d key=%d",
+                frame, room, locked, bx, by, sx, sy, px, emu:read8(PL + 10),
+                py, emu:read8(PL + 12), goal_x, goal_y, push_key))
         end
         if math.abs(px - goal_x) <= 1 and math.abs(py - goal_y) <= 1 then
-            return KEY_RIGHT
+            return push_key
         end
         return body_goal_step(px, py, goal_x, goal_y)
     elseif kind == 2 and locked ~= 0 then
