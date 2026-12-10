@@ -447,6 +447,7 @@ demo-check: demo-kit
 	$(PYBOY_RUN) scripts/test_suspend.py
 	$(PYBOY_RUN) scripts/test_suspend_range.py
 	$(PYBOY_RUN) scripts/test_continue_grace.py
+	$(PYBOY_RUN) scripts/test_contact_cadence.py
 	tools/build_itch_web.sh
 
 # Fresh-copy determinism: rebuild without obj/target/current ROM and demand
