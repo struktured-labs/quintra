@@ -832,6 +832,10 @@
     else if (edge("A")) {
       const item = settingsItems()[settingsFocus];
       if (item && typeof item.click === "function") item.click();
+      // Swap A/B flips the layout under the held button: read it again so
+      // the still-held A does not turn into a B press that closes the panel.
+      uiPadPrevious = readGamepadState(gamepad);
+      return;
     } else if (edge("B") || edge("START")) {
       closeSettings();
     }

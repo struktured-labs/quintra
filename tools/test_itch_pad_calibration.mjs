@@ -296,6 +296,22 @@ for (const id of [
   press(p, 16, 0); player.hooks.tick();
   assert.equal(player.elements.get("#swap-ab").textContent.includes("On"), false,
     "a button pressed while Home is still held waits for a full release");
+  // Swap A/B with the pad: the held A becomes B under the new layout, and
+  // must not close the panel; the pad's other face button now toggles back.
+  press(p); player.hooks.tick();
+  press(p, 0); player.hooks.tick();
+  assert.match(player.elements.get("#swap-ab").textContent, /On/, "pad A toggles Swap A/B on");
+  player.hooks.tick(); player.hooks.tick();
+  assert.equal(player.hooks.settingsOpen, true, "a held A that is now B does not close settings");
+  press(p); player.hooks.tick();
+  press(p, 1); player.hooks.tick();
+  assert.match(player.elements.get("#swap-ab").textContent, /Off/, "the swapped A toggles it back off");
+  player.hooks.tick(); player.hooks.tick();
+  assert.equal(player.hooks.settingsOpen, true, "the held button, B again, does not close settings");
+  press(p); player.hooks.tick();
+  press(p, 1); player.hooks.tick();
+  assert.equal(player.hooks.settingsOpen, false, "a fresh B press closes settings");
+  press(p); player.hooks.tick();
   player.hooks.closeSettings();
 }
 
