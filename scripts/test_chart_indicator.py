@@ -57,7 +57,7 @@ RS_QUEUED = (25, 30, 32, 34)
 FULL = (0xFF, 0xFF, 0xFF, 0x3F)
 OLD_RUN_SIZE = 93          # run_state before chart_flags
 RS_CHART_FLAGS = 93        # appended byte
-CURRENT_RUN_SIZE = 94
+CURRENT_RUN_SIZE = 95
 PLAYER_SIZE = 49
 SRAM_SIZE = 32 * 1024
 ROOM_W, ROOM_H = 20, 17
@@ -402,7 +402,7 @@ def suspend_flow(shots):
     finally:
         pb.stop(save=False)
     print("[chart-indicator] PASS 93-byte suspend loads without the flag; "
-          "94-byte suspend keeps it")
+          "current-size suspend keeps it")
 
 
 def main():

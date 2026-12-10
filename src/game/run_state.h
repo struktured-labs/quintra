@@ -200,7 +200,19 @@ typedef struct {
     // consumed at the dungeon door or one is bought inside; cleared when
     // the dungeon ends. Appended so older suspends (size 93) load as 0.
     u8  chart_flags;
+    // Hidden-secret vaults (#443). Bits 0..3: this dungeon's vault slot was
+    // actually looted (a hoard piece picked up). Opening a mouth, or entering
+    // and leaving empty-handed, keeps the hoard for later. Bit 6: the hero is
+    // inside a hidden-secret vault whose slot is bits 4..5, so a Continue
+    // inside it regenerates the right hoard state. Cleared with dungeon_phase.
+    // Appended so older suspends (size 94) load; sram.c migrates them.
+    u8  secret_vault_looted;
 } run_state_t;
+
+#define RUN_VAULT_LOOTED_MASK  0x0Fu
+#define RUN_VAULT_SLOT_SHIFT   4
+#define RUN_VAULT_ACTIVE_BIT   0x40u
+#define RUN_VAULT_SLOT_BIT(v)  ((u8)(1u << (((v) >> RUN_VAULT_SLOT_SHIFT) & 3)))
 
 #define RUN_CHART_ACTIVE_BIT 0x01u
 

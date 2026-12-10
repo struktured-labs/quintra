@@ -2426,9 +2426,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     // this local alive across the seam's far calls.
                     if (companion_intro) companion_greeting = 36;
                     companion_discover();
-                    // #437: a mouth re-authored on a revisit leads to an
-                    // already-looted vault; generate it without the hoard.
-                    secret_vault_spent = room_hidden_secret_restored;
+                    // #443: remember which hidden vault this is, so its
+                    // hoard stays until a piece is actually picked up.
+                    puzzle_arm_secret_vault(tx, ty);
                     if (room_hidden_secret_kind == HIDDEN_SECRET_WALK)
                         run_state.dungeon_phase |= room_hidden_secret_bit;
                 }
@@ -2476,6 +2476,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     } else if (run_state.secret_pending == 2) {
                         // Return from that overlay to the same stable cell.
                         run_state.secret_pending = 0;
+                        run_state.secret_vault_looted &= RUN_VAULT_LOOTED_MASK;
                     } else {
                         u8 neighbor = run_state_dungeon_neighbor(dir);
                         if (neighbor != 0xFF)

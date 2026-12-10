@@ -44,6 +44,7 @@
 #define PRE_BOMB_WALL_RS_SIZE 70 // before bomb-only wall bits (#181)
 #define PRE_RESPAWN_RS_SIZE 74 // before ordinary-room respawn ring
 #define PRE_CHART_RS_SIZE 93 // before the Chart-active flag (#283)
+#define PRE_VAULT_LOOT_RS_SIZE 94 // before hidden-vault loot bits (#443)
 #define PRE_WILL_PL_SIZE 42 // player layout before the appended Will meter
 #define PRE_OATH_PL_SIZE 43 // Will-era player layout before Oath selection
 #define PRE_WAYGEAR_PL_SIZE 44 // Pack layout before permanent traversal gear
@@ -121,6 +122,11 @@ u8 sram_load_run(void) BANKED {
     }
     if (saved_rs <= PRE_SHADOW_RS_SIZE)
         run_state.riftwild_shadow = 0;
+    // #443: older suspends treated every opened hidden mouth as looted.
+    // Keep that, so a mid-dungeon save cannot restock an emptied vault.
+    if (saved_rs <= PRE_VAULT_LOOT_RS_SIZE)
+        run_state.secret_vault_looted = (u8)((run_state.dungeon_phase
+            & RUN_HIDDEN_SECRET_MASK) >> 3);
     // Temporary room conditions are deliberately not suspend ABI. A loaded
     // run resumes cleanly rather than inheriting stale WRAM from the title.
     status_reset_all();
