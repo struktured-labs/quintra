@@ -105,13 +105,36 @@ static void blade_drop(void) {
     }
 }
 
-// Each piece's age is the shared phase (17..32 maps onto one revolution in
-// wolfkin_sword.c's loop_age), so all four always draw one heading.
-static void spin_pose(void) {
+// Player facing (S, E, N, W = 0..3) for dir8 `dir` rounded clockwise to a
+// cardinal: quarter c = 0 N, 1 E, 2 S, 3 W, and N/S swap places.
+static u8 dir_face(u8 dir) {
+    u8 c = (u8)(((dir + 1) >> 1) & 3);
+    return (c & 1) ? c : (u8)(c ^ 2);
+}
+
+// The aim the whirlwind was cast with, kept by every piece (ai_data[7]).
+static u8 spin_aim(void) {
     u8 i;
+    for (i = 0; i < 4; ++i)
+        if (blade_ok(blade[i])) return (u8)(entities[blade[i]].ai_data[7] & 7);
+    return 0xFF;
+}
+
+// Each piece's age is the shared phase (17..32 maps onto one revolution in
+// wolfkin_sword.c's loop_age), so all four always draw one heading. The
+// body turns with the blade (#544 playtest: a blade circling a hero who
+// kept facing east read as stepped, not as a spin): each quarter turn shows
+// that facing's walk view, so the 8 blade notches and 4 body views turn
+// together like a classic spin attack. The body is drawn before this tick,
+// so on screen it faces each cardinal as the blade crosses it and holds
+// that view through the following diagonal.
+static void spin_pose(void) {
+    u8 i, aim = spin_aim();
     for (i = 0; i < 4; ++i)
         if (blade_ok(blade[i]))
             entities[blade[i]].ai_data[0] = (u8)(17 + (spin_phase & 15));
+    if (aim != 0xFF)
+        player.facing = dir_face((u8)(aim + ((spin_phase & 15) >> 1)));
 }
 
 // A dive ending (or replaced) gives back the facing it took at the cast.
@@ -122,6 +145,12 @@ static void dive_unface(void) {
 }
 
 static void finish(void) {
+    // A whirlwind gives back the facing it was cast with (the blade's aim,
+    // so read it before the drop).
+    if (wolfkin_max_mode == WOLFKIN_MAX_SPIN) {
+        u8 aim = spin_aim();
+        if (aim != 0xFF) player.facing = dir_face(aim);
+    }
     blade_drop();
     dive_unface();
     if (wolfkin_max_mode == WOLFKIN_MAX_SPIN) will_maxfx_arm_lock();
