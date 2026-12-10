@@ -6,18 +6,19 @@
 # Known failures on main, each waiting on a game fix in another PR. Re-enable
 # the line when that fix lands:
 #   scripts/test_stage_entry_pacing.py   over-cap culls gut a foyer (#407/#409)
-#   scripts/test_transition_audio.py     same-stage doorway 67 > 60 frames (#421)
-#   scripts/test_ascended_walk_tiles.py  HUD B box lost its gold B (#536)
-#   scripts/test_cinder_hit_feedback.py  Rex head off screen (#536)
 scripts/test_adaptive_music.py
+scripts/test_ascended_walk_tiles.py
 scripts/test_astral_spear.py
 scripts/test_attack_physics_relics.py
 scripts/test_auto_waygear.py
+scripts/test_basilisk_art.py
 scripts/test_basilisk_tanky.py
 scripts/test_bellwarden.py
 scripts/test_block_lower_edge.py
 scripts/test_bog_toad.py
+scripts/test_boss_bar.py
 scripts/test_boss_contact.py
+scripts/test_boss_guard.py
 scripts/test_boss_identity.py
 scripts/test_boss_movement.py
 scripts/test_boss_rewards.py
@@ -28,6 +29,7 @@ scripts/test_bramble_sprite.py
 scripts/test_bubble_clear.py
 scripts/test_cartographer_scout.py
 scripts/test_champion_animation.py
+scripts/test_cinder_hit_feedback.py
 scripts/test_cinder_kill_hearts.py
 scripts/test_cinder_kite.py
 scripts/test_cinder_phase_heal.py
@@ -74,10 +76,12 @@ scripts/test_enemy_identity.py
 scripts/test_enemy_patterns.py
 scripts/test_farfold_cache.py
 scripts/test_farfold_guard_notice.py
+scripts/test_finale_acts.py
 scripts/test_frost_lancer.py
 scripts/test_full_mp_hud.py
 scripts/test_gameover.py
 scripts/test_heart_pickup.py
+scripts/test_hero_walk_dirs.py
 scripts/test_hornet_swarm.py
 scripts/test_hud_hearts_agree.py
 scripts/test_inventory_action_tip.py
@@ -107,6 +111,7 @@ scripts/test_prism_toggle.py
 scripts/test_procgen_parity.py
 scripts/test_pyboy_env.py
 scripts/test_quest_guidance.py
+scripts/test_reaper_respec.py
 scripts/test_regional_riftwild.py
 scripts/test_reinforcement_caller.py
 scripts/test_return_echo.py
@@ -127,6 +132,7 @@ scripts/test_shard_crab.py
 scripts/test_shop_surge.py
 scripts/test_sigil_claim_overhead.py
 scripts/test_speed_cap.py
+scripts/test_sprite_audit_fixes.py
 scripts/test_sram_garbage_boot.py
 scripts/test_stage8_sigil_path.py
 scripts/test_stage_archetypes.py
@@ -144,6 +150,7 @@ scripts/test_title_stage_warp.py
 scripts/test_title_version.py
 scripts/test_town.py
 scripts/test_town_compass.py
+scripts/test_transition_audio.py
 scripts/test_trap_boss_unstick.py
 scripts/test_unlock_feedback.py
 scripts/test_vampiric_sigil.py

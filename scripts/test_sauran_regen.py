@@ -156,19 +156,26 @@ def main():
         if pb.memory[TRACK] == 20:
             break
     assert pb.memory[TRACK] == 20, "GAMEOVER enter did not finish"
-    pb.button_press("start")
-    # The cartridge's input edge is sampled at its 60Hz loop boundary; hold
-    # three emulated frames so this remains a single key edge even if PyBoy
-    # schedules the press just after one polling boundary.
+    # The animated Game Over (#189) ignores input for its first 20 frames;
+    # a press during the visor rise finishes the layout and the next one
+    # returns to the title.
+    for _ in range(20):
+        pb.tick()
     for _ in range(3):
-        pb.tick()
-    pb.button_release("start")
-    # GAME OVER returns through the normal title fade. The exact frame can
-    # vary with a generated-content build's bank/VRAM work, so assert the
-    # public screen transition within its bounded UI window rather than a
-    # fragile fixed 30-frame sample.
-    for _ in range(90):
-        pb.tick()
+        pb.button_press("start")
+        # The cartridge's input edge is sampled at its 60Hz loop boundary;
+        # hold three emulated frames so this remains a single key edge even
+        # if PyBoy schedules the press just after one polling boundary.
+        for _ in range(3):
+            pb.tick()
+        pb.button_release("start")
+        # GAME OVER returns through the normal title fade. The exact frame
+        # can vary with bank/VRAM work, so wait within a bounded UI window
+        # rather than a fixed sample.
+        for _ in range(90):
+            pb.tick()
+            if pb.memory[SCREEN] == 1:
+                break
         if pb.memory[SCREEN] == 1:
             break
     assert pb.memory[SCREEN] == 1, f"GAMEOVER did not return to title (screen={pb.memory[SCREEN]})"

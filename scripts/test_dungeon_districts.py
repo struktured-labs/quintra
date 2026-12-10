@@ -188,6 +188,13 @@ def main():
                     pb.tick(130)
                 else:
                     pb.tick(100)
+                # The card counts room ticks, not frames: a lag frame in a
+                # dense district (HEART + WAVE ran 4 frames over, #369)
+                # delays it. Allow a short bounded grace, never a stuck card.
+                for _ in range(30):
+                    if pb.memory[LABEL_TICKS] == 0:
+                        break
+                    pb.tick()
                 assert pb.memory[LABEL_TICKS] == 0, (
                     f"district {district} callout did not expire")
                 shown = directive if directive else district_name
