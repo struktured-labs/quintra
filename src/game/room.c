@@ -90,7 +90,7 @@ u8 room_camera_y;
 u8 room_bg_origin_x;
 u8 room_bg_origin_y;
 
-static u8 room_paused;
+u8 room_paused;   // also held by the Boss Rush title band (rush_card.c)
 u8 room_resume_flag;   // set by room_request_resume: skip procgen next enter
 // A moving champion keeps the two-axis camera on the combined banked
 // follow/project path. Once both positions are stable, wide fields use the
