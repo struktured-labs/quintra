@@ -38,6 +38,10 @@ committed dive out and back. No direction becomes a sustained whirlwind.
     short of the door band (x/y ≥ 1, ≤ world − 17).
 - **Return.** He moves back at the same speed to the **exact origin pixel**,
   which is his position on the tick the MAX committed.
+- **Facing (#543).** Out, he faces the cardinal facing he cast with. At the
+  turn he faces the other way and every blade piece turns 180° to lead him
+  home. Held d-pad input cannot override either leg. Landing restores the
+  cast facing.
 - **I-frames.** Full i-frames for the out-and-back only. The dive holds
   `player.iframes` at 3, so `iframes & 4` stays clear and there is no hurt
   flicker. They drop to 0 on landing.
@@ -68,9 +72,16 @@ committed dive out and back. No direction becomes a sustained whirlwind.
   ends on release (FFA behaviour) or at `WOLFKIN_SPIN_MAX_TICKS` (480 logic
   ticks, about 8 s; one constant to bump toward 10 s).
 - **Blade.** The ordinary spin's four sprites (guard, blade, tip and the
-  trailing arc) loop with no cock-back. One revolution is 16 ages. Each
-  revolution clears the swing latch and each piece's last-body memory, so a
-  body is cut about once every 16 ticks.
+  trailing arc) loop with no cock-back. One revolution is 16 video frames
+  (2 per heading) on the hardware VBlank clock, not 16 logic ticks (#544):
+  in a crowd the room loop takes 2-3 frames, and a tick-paced turn slowed
+  to half speed and stuttered. Each tick advances the phase by the frames
+  since the last tick, but never past the next heading, so no heading (and
+  no stretch of the cut) is ever skipped. All four pieces share the phase,
+  and the trailing arc never blanks. Each revolution clears the swing latch
+  and each piece's last-body memory, so a body is cut about once every 16
+  frames. Whirlwind cuts and ordinary kills never set hit-stop; a boss or
+  warden kill keeps its deliberate big freeze.
 - **Damage.** MAX damage +2, clamped to 5..7, with the convergence and
   Colossus caps.
 - **Movement.** He can walk at about 75% pace. After room.c adds SPD to the
@@ -97,6 +108,12 @@ committed dive out and back. No direction becomes a sustained whirlwind.
   - Cross-Rend at the turn;
   - the whirlwind's start, hold, release, cap, revolution re-hits, no
     i-frames, pace and recast lock.
+- `scripts/test_wolfkin_max_continuity.py` (#543, #544). Covers:
+  - the dive's facing and blade heading on each leg, with the pad released
+    or held, cardinal and diagonal, and the facing restored on landing;
+  - the whirlwind in a ring of bodies for 400 frames: four pieces every
+    frame, the arc never blank, one notch at most per frame, about 2
+    frames a heading, no hold past one loop overrun, no hit-stop.
 - `scripts/test_wolfkin_will_wave.py`: the wave and the frontal shot eat
   still hold. The guard-only rush checks became the dive's untouchable
   round trip and post-landing contact.

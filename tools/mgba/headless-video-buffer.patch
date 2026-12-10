@@ -1,0 +1,42 @@
+diff --git a/src/platform/headless-main.c b/src/platform/headless-main.c
+index 61110b1e8..4860087ed 100644
+--- a/src/platform/headless-main.c
++++ b/src/platform/headless-main.c
+@@ -114,6 +114,7 @@ int main(int argc, char * argv[]) {
+ 		goto argsExit;
+ 	}
+ 	core->init(core);
++	mColor* videoBuffer = NULL;
+ 	mCoreInitConfig(core, "headless");
+ 	mArgumentsApply(&args, NULL, 0, &core->config);
+ 
+@@ -165,6 +166,21 @@ int main(int argc, char * argv[]) {
+ 		goto loadError;
+ 	}
+ 
++	// Without a video buffer the core keeps its dummy renderer, so
++	// emu:screenshot() and screenshotToImage() see no pixels: the PNG came
++	// out empty and the script could then crash. Render into a real buffer
++	// unless explicitly disabled with -C headlessVideo=0.
++	int headlessVideo = 1;
++	mCoreConfigGetIntValue(&core->config, "headlessVideo", &headlessVideo);
++	if (headlessVideo) {
++		unsigned width, height;
++		core->baseVideoSize(core, &width, &height);
++		videoBuffer = calloc(width * height, BYTES_PER_PIXEL);
++		if (videoBuffer) {
++			core->setVideoBuffer(core, videoBuffer, width);
++		}
++	}
++
+ #ifdef ENABLE_DEBUGGERS
+ 	struct mDebugger debugger;
+ 	mDebuggerInit(&debugger);
+@@ -248,6 +264,7 @@ loadError:
+ 	mStandardLoggerDeinit(&_logger);
+ 	mCoreConfigDeinit(&core->config);
+ 	core->deinit(core);
++	free(videoBuffer);
+ 	if (_returnCodeRegister) {
+ 		free(_returnCodeRegister);
+ 	}

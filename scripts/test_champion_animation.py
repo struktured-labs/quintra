@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_hero_dir import slot
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -62,6 +63,17 @@ def tile_bytes(pb, tile):
     return bytes(pb.memory[start:start + 64])
 
 
+def pose_base(pb):
+    """First tile of the drawn metasprite: OAM 0 shows base + 1 when the
+    hero is mirrored (columns swapped)."""
+    return pb.memory[OAM_TILE_0] - (1 if pb.memory[OAM_TILE_0 + 1] & 0x20 else 0)
+
+
+def view_slot(pb, class_id):
+    """Slot of the view for the hero's facing (hero_dir.c)."""
+    return slot(class_id, pb.memory[PLAYER + 13])
+
+
 def main():
     hero_art = []
     for class_id in range(5):
@@ -80,16 +92,14 @@ def main():
             f"class {class_id} collapsed an authored motion pose"
         hero_art.append(idle)
 
-        # The room entry frame is always the idle pose.
-        assert pb.memory[OAM_TILE_0] == IDLE_BASE + class_id * CLASS_STRIDE, (
+        # The room entry frame is always the idle pose of the facing view.
+        assert pose_base(pb) == IDLE_BASE + view_slot(pb, class_id) * CLASS_STRIDE, (
             f"class {class_id} idle OAM tile is {pb.memory[OAM_TILE_0]}"
         )
 
         # Use real controller movement—not a memory poke—to prove the live
         # renderer changes to the matching walk atlas.  One of four directions
         # must be open from the procgen spawn; sample every moving frame.
-        walk_a_tile = WALK_A_BASE + class_id * CLASS_STRIDE
-        walk_b_tile = WALK_B_BASE + class_id * CLASS_STRIDE
         moved = False
         walk_seen = set()
         for direction in ("right", "left", "down", "up"):
@@ -98,15 +108,17 @@ def main():
             pb.button_press(direction)
             for _ in range(28):
                 pb.tick()
-                if pb.memory[OAM_TILE_0] in (walk_a_tile, walk_b_tile):
-                    walk_seen.add(pb.memory[OAM_TILE_0])
+                off = view_slot(pb, class_id) * CLASS_STRIDE
+                for band in (WALK_A_BASE, WALK_B_BASE):
+                    if pose_base(pb) == band + off:
+                        walk_seen.add(band)
             pb.button_release(direction)
             # Passive ally shots can legitimately land during this exact
             # release window and briefly hold the last pose in hit-stop.
             # Require a prompt idle settle, not one particular two-frame beat.
             for _ in range(20):
                 pb.tick()
-                if pb.memory[OAM_TILE_0] == IDLE_BASE + class_id * CLASS_STRIDE:
+                if pose_base(pb) == IDLE_BASE + view_slot(pb, class_id) * CLASS_STRIDE:
                     break
             x1 = pb.memory[PLAYER + X_OFFSET] | (pb.memory[PLAYER + X_OFFSET + 1] << 8)
             y1 = pb.memory[PLAYER + Y_OFFSET] | (pb.memory[PLAYER + Y_OFFSET + 1] << 8)
@@ -114,12 +126,13 @@ def main():
                 moved = True
                 break
         assert moved, f"class {class_id} had no open spawn direction"
-        assert walk_seen == {walk_a_tile, walk_b_tile}, (
+        assert walk_seen == {WALK_A_BASE, WALK_B_BASE}, (
             f"class {class_id} did not cycle both strides: {walk_seen}"
         )
-        assert pb.memory[OAM_TILE_0] == IDLE_BASE + class_id * CLASS_STRIDE, \
+        idle_tile = IDLE_BASE + view_slot(pb, class_id) * CLASS_STRIDE
+        assert pose_base(pb) == idle_tile, \
             f"class {class_id} did not settle back to idle: " \
-            f"tile={pb.memory[OAM_TILE_0]} expected={IDLE_BASE + class_id * CLASS_STRIDE}"
+            f"tile={pose_base(pb)} expected={idle_tile}"
 
         # A real hostile projectile must select the class-specific recoil art,
         # not merely flash the idle sprite or change the HP number.
@@ -141,7 +154,8 @@ def main():
         hurt_seen = False
         for _ in range(24):
             pb.tick()
-            hurt_seen |= pb.memory[OAM_TILE_0] == HURT_BASE + class_id * CLASS_STRIDE
+            # Recoil has one (native) view, in the class's own slot.
+            hurt_seen |= pose_base(pb) == HURT_BASE + class_id * CLASS_STRIDE
         assert pb.memory[PLAYER + 2] < hp_before, f"class {class_id} took no damage"
         assert pb.memory[HURT_TICKS] > 0 or hurt_seen, \
             f"class {class_id} never entered recoil timing"

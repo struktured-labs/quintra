@@ -25,7 +25,10 @@ static u16 ending_frames;
 
 static u8 dragmar_ready(void) {
     return (run_state.bosses_beaten == BOSSES_TO_WIN
-        && (run_state.dungeon_puzzles & RUN_REAPER_CLEARED_BIT)
+        // Any Stage Reaper this run (#327). The per-dungeon bit still
+        // counts for suspends saved before the run-long bit existed.
+        && ((run_state.powerup_shrines & RUN_REAPER_RUN_BIT)
+            || (run_state.dungeon_puzzles & RUN_REAPER_CLEARED_BIT))
         && !(run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
         && companion_discovered()) ? 1 : 0;
 }

@@ -160,7 +160,7 @@ def main():
         10: "A STAB SLASH DASH",
         11: "B HOMING FIRE + WARD",
         12: "TRAIT FAST MOVEMENT",
-        14: "HP14 MP4 AT2 DF1 SP5",
+        14: "HP8 MP4 AT2 DF1 SP5",
         16: "NORMAL  SEL FOR EASY",
         17: " A CHOOSE   B BACK",
     }
@@ -198,7 +198,7 @@ def main():
     # HP/MP/AT/DF/SP letters gold, digits and spaces body white.
     stat = attrs(14, 0, 20)
     expected_stat = []
-    for ch in "HP14 MP4 AT2 DF1 SP5":
+    for ch in "HP8 MP4 AT2 DF1 SP5".ljust(20):
         expected_stat.append(1 if "A" <= ch <= "Z" else 0)
     assert stat == expected_stat, f"stat attributes drifted: {stat}"
     assert attrs(16, 8, 12) == [3] * 12, "SEL FOR EASY not lavender"
@@ -216,7 +216,7 @@ def main():
         rf"{name}\[N_CLASSES\] = \{{([^}}]*)\}}", CLASS_SELECT).group(1))
         for name in ("role_tips", "primary_tips", "signature_tips",
                      "trait_tips")}
-    stat_rows = ['HP14 MP4 AT2 DF1 SP5', 'HP16 MP3 AT2 DF2 SP4', 'HP14 MP8 AT2 DF1 SP4', 'HP14MP10 AT1 DF1 SP4', 'HP13 MP5 AT4 DF1 SP6']
+    stat_rows = ['HP8 MP4 AT2 DF1 SP5', 'HP10 MP3 AT2 DF2 SP4', 'HP8 MP8 AT2 DF1 SP4', 'HP8 MP10 AT1 DF1 SP4', 'HP6 MP5 AT4 DF1 SP6']
     hero_pages = [
         {
             9: "ROLE  " + tips["role_tips"][hero],

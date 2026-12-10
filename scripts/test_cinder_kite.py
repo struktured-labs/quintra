@@ -91,13 +91,16 @@ def main():
 
     # Fixed seeds retain reproducibility while allowing its 12% pool weight
     # to demonstrate that this is reachable procedural content, not dead data.
-    for seed in range(0xC1DE0000, 0xC1DE0010):
+    # 64 seeds, not 16: later roster work (odd monsters, capped specialists)
+    # moved the RNG so the first Kite in cell 4 is now seed 0x12 (#369). The
+    # loop stops at the first sighting.
+    for seed in range(0xC1DE0000, 0xC1DE0040):
         # Local 2 is Ember's deliberately hostile-free phase gate. Sample
         # ordinary graph cell 4 for the procedural harrier contract.
         generated_room(2, seed, probe=probe, local_room=4)
         if seen:
             break
-    assert seen, "Cinder Kite did not appear in 16 fixed Ember procgen seeds"
+    assert seen, "Cinder Kite did not appear in 64 fixed Ember procgen seeds"
     print("[cinder-kite] PASS Ember procgen spawn + distinct art + readable three-lane fan")
 
 

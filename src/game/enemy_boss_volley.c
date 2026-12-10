@@ -12,6 +12,7 @@
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
 #include "game/boss_phase.h"
+#include "game/finale_acts.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/hud.h"
@@ -53,6 +54,7 @@ void boss_volley_tick(entity_t *e) BANKED {
     volley_stage = e->ai_data[2];
     volley_split_dir = (u8)((e->ai_data[5] + volley_stage) & 7);
     boss_voice(volley_stage, BOSS_VOICE_ATTACK);
+    if (boss_act && finale_volley(e)) return;
 
     switch (e->ai_data[2]) {
         case 1: // Serpent: aimed fangs plus a counter-rotating tail wake.
@@ -143,7 +145,8 @@ void boss_volley_tick(entity_t *e) BANKED {
                     sfx_play(SFX_DEATH);
                 } else sfx_play(SFX_CLEAR);
                 e->ai_data[4] = 0;
-                cadence = 150;
+                // Acts II-IV fit a rift volley before the next Collapse.
+                cadence = boss_act ? 72 : 150;
             }
             break;
         case 0:

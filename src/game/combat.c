@@ -10,6 +10,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "core/types.h"
 #include "game/antidote.h"
 #include "game/combat.h"
+#include "game/claw_knock.h"
 #include "game/hexa_boss.h"
 #include "game/enemy_ai.h"
 #include "game/dungeon_director.h"
@@ -117,7 +118,9 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
                  FIX8_TO_INT(entities[j].x) + 4,
                  FIX8_TO_INT(entities[j].y) + 4, 10);
     }
-    if (g_hitstop < 2) g_hitstop = 2;
+    // #544: a whirlwind kill keeps the turn going (claw_knock.c).
+    if (g_hitstop < 2 && !(i < MAX_ENTITIES && claw_is_whirlwind(&entities[i])))
+        g_hitstop = 2;
     {
         if (eid < N_ENEMIES) {
             // Endless descent pays double
@@ -129,8 +132,10 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             score_add(pts);
         }
         run_state_record_enemy_kill();
-        if (eid == ENEMY_STAGE_REAPER)
+        if (eid == ENEMY_STAGE_REAPER) {
             run_state.dungeon_puzzles |= RUN_REAPER_CLEARED_BIT;
+            run_state.powerup_shrines |= RUN_REAPER_RUN_BIT;
+        }
         // Vampiric Sigil (item id 29): slow dungeon sustain.
         // Multiple copies keep their stat boosts but do not
         // multiply the heal, avoiding runaway immortality.
@@ -210,14 +215,9 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
                 hud_redraw_hp();
                 sfx_play(SFX_HEART);
             }
-            pickup_mark_persistent(pickup_spawn(PICKUP_HEART_HALF, boss_x - FIX8(8), boss_y));
-            pickup_mark_persistent(pickup_spawn(PICKUP_HEART_HALF, boss_x + FIX8(16), boss_y));
-            pickup_mark_persistent(pickup_spawn(PICKUP_COIN_5, boss_x, boss_y - FIX8(8)));
-            pickup_mark_persistent(pickup_spawn(PICKUP_COIN_5, boss_x, boss_y + FIX8(16)));
-            // Every colossus yields a class-attuned passive
-            // item — the run's guaranteed power curve.
-            pickup_mark_persistent(pickup_spawn_item(pickup_boss_relic_for_class(),
-                boss_x + FIX8(4), boss_y + FIX8(4)));
+            // Hearts, coins, the class relic and the heart container
+            // (#207), spawned in bank 13 to keep bank 3 over its floor.
+            pickup_boss_spoils(boss_x, boss_y);
             // Death explosion: staggered ring of impact FX.
             // These are allowed to drop if a later effect
             // burst fills the table; the rewards are not.
@@ -327,6 +327,7 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
         // cleanup after the giant has already been retired.
         if (!boss_retired_for_rewards) entity_kill(j);
         if (split) {
+            u8 a, b;
             // Generic pierce cleanup happens later, but its
             // lethal shot is the second free slot we need at
             // entity capacity. Retire it before fragment spawn.
@@ -334,8 +335,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
                 entity_kill(i);
                 shot_spent_for_split = 1;
             }
-            u8 a = enemy_spawn(ENEMY_BLUE_CRAWLER, sx, sy);
-            u8 b = enemy_spawn(ENEMY_BLUE_CRAWLER, sx, sy);
+            a = enemy_spawn(ENEMY_BLUE_CRAWLER, sx, sy);
+            b = enemy_spawn(ENEMY_BLUE_CRAWLER, sx, sy);
             if (a != 0xFF) {
                 entities[a].hp = 2;
                 entities[a].ai_data[1] = 90; // scatter beat
@@ -427,6 +428,8 @@ static u8 combat_cut_hostile_shot(entity_t *shot, u8 i, entity_t *ej, u8 j) {
     if (ej->type != ENT_PROJECTILE) return 0;
     if (ej->flags & EF_PLAYER_PROJ) return 0;
     if (!shot->ai_data[2]) return 0;
+    // The Reaper's warned scythe is dodged, not parried (#315).
+    if (ej->ai_data[6] == PROJ_AUX_MORTAL_SCYTHE) return 0;
     if (combat_shot_misses(ej)) return 0;
     fx_spawn(SPR_FX_IMPACT, 6,
         FIX8_TO_INT(ej->x),
@@ -639,7 +642,7 @@ u8 combat_resolve(void) BANKED {
     if (player.iframes == 0 && player.shield_timer == 0) {
         entity_t *hostile_entity=entities;
         for (i = 0; i < MAX_ENTITIES; ++i,++hostile_entity) {
-            u8 hostile, touching;
+            u8 hostile, touching, taken;
             if (!(hostile_entity->flags & EF_ACTIVE)) continue;
             hostile = (hostile_entity->type == ENT_ENEMY)
                 || (hostile_entity->type == ENT_PROJECTILE
@@ -677,7 +680,7 @@ u8 combat_resolve(void) BANKED {
                 // A giant colossus is already a moving wall inside a dense
                 // bullet pattern. Its body is a positioning tax, not a
                 // second full-strength projectile.
-                u8 taken = status_hostile_damage_taken(i);
+                taken = status_hostile_damage_taken(i);
                 if (hostile_entity->type == ENT_ENEMY
                     && hostile_entity->ai_data[0] == ENEMY_STONE_SENTINEL
                     && hostile_entity->ai_data[3]) {

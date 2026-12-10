@@ -7,16 +7,22 @@
 #include "core/types.h"
 #include "game/entity.h"
 #include "game/room.h"
+#include "game/enemy_odd.h"
 #include "render/tiles.h"
 
 // Tile ids at or below BGT_FLOOR3, other than the wall at 2, are not in the
 // hostile solid set (pillar 21, crystal 22, crack 24, pot 32, tree 39).
 // Passing over floor is the same decision as the old six-way solid test.
 void projectile_update_hostile(entity_t *e, u8 idx) BANKED {
-    i16 px = (i16)(e->x + e->vx);
-    i16 py = (i16)(e->y + e->vy);
+    i16 px, py;
     i16 sx, sy;
     u8 ux, uy, tx, ty, t;
+    if (e->ai_data[6] == PROJ_AUX_ODD_SHOT) {
+        odd_shot_update(e, idx);
+        return;
+    }
+    px = (i16)(e->x + e->vx);
+    py = (i16)(e->y + e->vy);
     e->x = px;
     e->y = py;
     ux = (u8)px;

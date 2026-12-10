@@ -15,6 +15,7 @@
 #include <gb/cgb.h>
 #include <string.h>
 
+#include "audio/jingle.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/dialog.h"
@@ -398,7 +399,6 @@ void vignette_enter(void) {
     vig_exit_k = 0;
     vig_cyc_phase = 0;
     vig_hero_k = 0;
-    if (vig_meta[VM_SFX]) sfx_play_reward(SFX_REWARD_MAGIC);
     if (vig_meta[VM_FX]) load_fx_obj();
     else hide_fx();
 }
@@ -419,6 +419,9 @@ static screen_id_t vignette_finish(void) {
     // empty, silent room on every new game since #127.
     if (vig_fresh) vig_fresh = 0;
     else room_request_resume();
+    // Skipped mid-ditty: replay it in full on the room reveal (#435).
+    if (jingle_state == JINGLE_PLAYING || jingle_state == JINGLE_HOLD)
+        jingle_queue();
     return SCREEN_ROOM;
 }
 
@@ -445,6 +448,15 @@ screen_id_t vignette_tick(u8 keys, u8 pressed) {
         return SCREEN_SELF;
     }
 
+    // Voice at frame 8, once the fade-in is half way up (k = 2), not during
+    // the black art load, and before the skip check so a skip on this very
+    // frame still plays it. Dungeon pictures get the walk-in ditty (#435):
+    // 144 frames, over before the exit fade (exit_t >= 160); stage music
+    // waits for it. The Riftwild gate keeps its short shimmer.
+    if (vig_t == 8 && vig_meta[VM_SFX]) {
+        if (vig_id > VIG_RIFT_HOLLOW) jingle_play();
+        else sfx_play_reward(SFX_REWARD_MAGIC);
+    }
     if (vig_t >= 8 && !vig_exit_k && vig_t < vig_meta[VM_EXIT_T]
         && (pressed & (J_A | J_B | J_START))) {
         vig_t = vig_meta[VM_EXIT_T];
@@ -525,12 +537,16 @@ screen_id_t vignette_arrival(u8 from_world, u8 stage) BANKED {
 }
 
 screen_id_t vignette_on_run_start(u8 stage) BANKED {
-    // Stay on RUN_INIT for one tick so a test harness can mark vignettes
-    // seen after run_state_init clears the bits and before this arms.
+    // Stay on RUN_INIT across a real frame boundary so a test harness can
+    // mark vignettes seen after run_state_init clears the bits and before
+    // this arms. A bare SELF tick is not enough: when the (fast) init pass
+    // ends just before VBlank, the loop's overrun rule skips its own wait
+    // and this tick and the arm ran inside one video frame.
     static u8 delay;
     room_start_vignette = 0;
     if (!delay) {
         delay = 1;
+        wait_vbl_done();
         return SCREEN_SELF;
     }
     delay = 0;

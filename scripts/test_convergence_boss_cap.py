@@ -76,11 +76,14 @@ def main():
     void_damage = hit_boss(convergence=False, stage=8)
     easy_ember_damage = hit_boss(convergence=False, stage=2, easy=True)
     easy_void_damage = hit_boss(convergence=False, stage=8, easy=True)
-    assert chord_damage == 28, (
-        f"Convergence chord landed {chord_damage} boss damage; expected four 7-damage hits"
+    # #323: Crystal now caps a hit at 4. The chord's four limiter hits skip
+    # the Colossus guard; eight ordinary same-frame shots do not, so only
+    # one 4-damage hit is paid for (credit 42, cost 28) and the rest clink.
+    assert chord_damage == 16, (
+        f"Convergence chord landed {chord_damage} boss damage; expected four 4-damage hits"
     )
-    assert ordinary_damage == 56, (
-        f"ordinary projectiles changed unexpectedly ({ordinary_damage}, expected 56)"
+    assert ordinary_damage == 4, (
+        f"eight ordinary same-frame shots landed {ordinary_damage}, expected one guarded 4"
     )
     # Cinder Rex now replaces generic always-open Rift Armor with its authored
     # five-body furnace armor. The entry formation is closed, so both modes
@@ -89,21 +92,23 @@ def main():
     assert ember_damage == 0, (
         f"closed Ember furnace armor leaked {ember_damage} damage"
     )
-    assert frost_damage == 24, (
-        f"Frost Vault Rift Armor should cap eight ordinary hits at 24, got {frost_damage}"
+    # Cap 3 costs 21 credit: two of eight same-frame hits land (#323).
+    assert frost_damage == 6, (
+        f"Frost Vault guard should pass two capped hits (6), got {frost_damage}"
     )
-    assert void_damage == 24, (
-        f"Void Lord Rift Armor should cap eight ordinary hits at 24, got {void_damage}"
+    assert void_damage == 6, (
+        f"Void Lord guard should pass two capped hits (6), got {void_damage}"
     )
     assert easy_ember_damage == 0, (
         "Easy mode bypassed Cinder Rex's closed furnace armor, "
         f"dealing {easy_ember_damage}")
-    assert easy_void_damage == 40, (
-        "Easy tester damage should pierce Void Rift Armor for five per hit, "
+    # Easy caps at 5 (cost 35): one of eight same-frame hits lands.
+    assert easy_void_damage == 5, (
+        "Easy tester damage should land one guarded five-damage hit, "
         f"got {easy_void_damage}")
-    print("[convergence-cap] PASS chord=28; ordinary-eight=56; "
-          "closed Cinder armor=0; Normal Rift Armor eight=24; "
-          "Easy tester eight=40")
+    print("[convergence-cap] PASS chord=16; ordinary-eight=4; "
+          "closed Cinder armor=0; Normal guarded eight=6; "
+          "Easy guarded eight=5")
 
 
 if __name__ == "__main__":

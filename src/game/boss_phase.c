@@ -14,10 +14,13 @@
 #include "content.h"
 
 u8 boss_phase, boss_phase_clock, boss_link_active;
+u8 boss_act;
 u8 boss_link_pending;
 static u8 area_x, area_y;
 static u8 summon_sites;
 static u8 area_armed;
+
+#define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -141,6 +144,13 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     if (!(e->ai_data[3] & 1)) return 0;
     if (e->hp <= (e->ai_data[6] >> 1)) phase = 1;
     if (e->hp <= (e->ai_data[6] >> 2)) phase = 2;
+    // Blood Hydra and Void Lord add an act at 3/4 health (#318). x_frac
+    // holds act + 1; boss_phase keeps the shared half/quarter meaning.
+    // Kept off the common path: room tests are sensitive to its cost.
+    if (FINALE_STAGE(e)) {
+        if (phase) phase++;
+        else if (e->hp <= (u8)(e->ai_data[6] - (e->ai_data[6] >> 2))) phase = 1;
+    }
     if (!e->x_frac) {
         e->x_frac = 1;
         e->y_frac = e->x_pad = 0;
@@ -162,8 +172,11 @@ u8 boss_phase_tick(entity_t *e) BANKED {
             if (entities[i].type == ENT_PROJECTILE && !(entities[i].flags & EF_PLAYER_PROJ)) entity_kill(i);
         boss_voice(e->ai_data[2],BOSS_VOICE_PHASE);
         if (e->ai_data[2] == 5) hud_show_boss_link(2);
+        // The shake grows with each act (1, 2, 3).
+        if (FINALE_STAGE(e)) room_shake(phase,24);
     }
-    boss_phase = e->x_frac - 1;
+    boss_phase = boss_act = e->x_frac - 1;
+    if (boss_phase && FINALE_STAGE(e)) boss_phase--;
     boss_phase_clock = e->y_frac;
     // The Reaper's picture follows its timers on every tick, including the
     // stagger and Death Sweep ticks that return before its motion runs.
@@ -233,31 +246,4 @@ u8 boss_phase_motion(entity_t *e) BANKED {
         }
     }
     return 1;
-}
-
-u8 boss_link_reflect(entity_t *boss, entity_t *shot, u8 damage) BANKED {
-    if (!boss_link_active || boss->ai_data[0] != ENEMY_STONE_SENTINEL
-        || !(boss->ai_data[3]&1) || boss->ai_data[2]!=5
-        || (shot->ai_data[4]&PROJ_PRELINK)) return 0;
-    hurt(damage>2 ? 2 : damage);
-    return 1;
-}
-
-void boss_link_share(u8 source, u8 damage) BANKED {
-    u8 i;
-    if (!boss_link_active) return;
-    if (!(entities[source].flags&EF_BOSS_PROJECTILE)
-        && !(entities[source].type==ENT_ENEMY && entities[source].ai_data[0]==ENEMY_STONE_SENTINEL)) return;
-    for (i=0;i<MAX_ENTITIES;++i)
-        if (entities[i].type==ENT_ENEMY && entities[i].ai_data[0]==ENEMY_STONE_SENTINEL
-            && (entities[i].ai_data[3]&1) && entities[i].ai_data[2]==5) {
-            if (entities[i].hp > damage) entities[i].hp -= damage;
-            else {
-                entities[i].hp = 0;
-                boss_link_pending = i + 1;
-                boss_link_active = 0;
-            }
-            entities[i].ai_data[7]=8;
-            return;
-        }
 }

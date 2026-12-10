@@ -177,6 +177,14 @@ u8 map_here_over(u8 x, u8 y, u8 under, u8 under_attr) BANKED {
 
 // A small mark stamped over a node. Remembered so a slide turn cannot
 // erase it.
+// Compass scroll (#436): the grid is redrawn at a new shift, so forget the
+// old slideshow cells and overlays before they are registered again.
+void map_slides_reset(void) BANKED {
+    map_slide_n = 0;
+    ST.clock = 0;
+    ST.overlay_n = 0;
+}
+
 void map_overlay_put(u8 x, u8 y, u8 tile, u8 attr) BANKED {
     u8 n = ST.overlay_n;
     put_attr(x, y, tile, attr);

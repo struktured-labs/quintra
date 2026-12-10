@@ -470,11 +470,20 @@ def main():
     # (measured: none at once, one after a 30-frame settle).
     echo_pb.tick(30)
     for attack in range(4):
-        echo_pb.memory[PL + 22] = 0
         # A two-frame press can fall between joypad polls and never fire.
+        # The cooldown write is repeated while A is held: a PyBoy frame can
+        # end mid-loop on an overrunning update, and the game then stores
+        # its own decrement over a single write (seen: 22 after writing 0).
         echo_pb.button_press("a")
-        for _ in range(6):
+        # The press can land on either side of a gameplay-frame boundary;
+        # hold until this attack's shots exist (or a generous ceiling).
+        for _ in range(16):
+            if not player_projectiles(echo_pb):
+                echo_pb.memory[PL + 22] = 0
             echo_pb.tick()
+            if player_projectiles(echo_pb):
+                echo_pb.tick()
+                break
         echo_pb.button_release("a")
         count = len(player_projectiles(echo_pb))
         assert count == (3 if attack == 3 else 1), (
@@ -730,11 +739,14 @@ def main():
     boom_pb.memory[coin + 17] = 1
     boom_pb.memory[coin + 25] = 0x66
     old_coins = get16(boom_pb, PL + 16)
+    # A collected coin frees its slot, and the pickup sparkle may take that
+    # slot on the same frame: the slot holding no pickup is the signal, not
+    # the slot being empty.
     for _ in range(3):
         boom_pb.tick()
-        if boom_pb.memory[coin] == 0:
+        if boom_pb.memory[coin] != 3:
             break
-    assert boom_pb.memory[coin] == 0 and get16(boom_pb, PL + 16) == old_coins + 1, \
+    assert boom_pb.memory[coin] != 3 and get16(boom_pb, PL + 16) == old_coins + 1, \
         (f"Boomerang did not fetch loose coin: "
          f"boom={list(boom_pb.memory[boom:boom + 28])} "
          f"coin={list(boom_pb.memory[coin:coin + 28])}")

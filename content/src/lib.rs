@@ -51,7 +51,7 @@ mod tests {
         let r = registry();
         assert_eq!(r.n_classes(),        5);   // Wolfkin/Sauran/Corvin/Picsean/Vespine
         assert_eq!(r.n_items(),         28);   // + merchant Boomerang
-        assert_eq!(r.n_enemies(),       45);   // + Sun and Nox Basilisk tiers, Bubble
+        assert_eq!(r.n_enemies(),       51);   // + lane-13 odd bodies (45..50)
         assert_eq!(r.n_biomes(),         1);
         assert_eq!(r.n_zelda_overworlds(), 1);
         assert_eq!(r.n_room_templates(), 1);
@@ -81,17 +81,19 @@ mod tests {
 
     #[test]
     fn sauran_scaled_hide_includes_promised_hp_bonus() {
-        // player.c defines the passive contract as pre-baked into an
-        // eight-heart base; keep authored content from silently drifting.
-        assert_eq!(classes::SAURAN.base_stats.hp_max, 16);
+        // player.c defines the passive contract as pre-baked into his base:
+        // one heart above the other vessels (#207); keep it from drifting.
+        assert_eq!(classes::SAURAN.base_stats.hp_max, 10);
     }
 
     #[test]
     fn champion_endurance_survival_floors_do_not_drift() {
-        assert_eq!(classes::WOLFKIN.base_stats.hp_max, 14); // seven hearts, true melee
-        assert_eq!(classes::CORVIN.base_stats.hp_max, 14);  // seven hearts
-        assert_eq!(classes::PICSEAN.base_stats.hp_max, 14); // seven hearts, defensive caster
-        assert_eq!(classes::VESPINE.base_stats.hp_max, 13); // six and a half hearts
+        // #207: about half the old starts, all even (no trailing half
+        // container, #261); each Colossus heart grows them toward HP_CAP 16.
+        assert_eq!(classes::WOLFKIN.base_stats.hp_max, 8); // four hearts, true melee
+        assert_eq!(classes::CORVIN.base_stats.hp_max, 8);  // four hearts
+        assert_eq!(classes::PICSEAN.base_stats.hp_max, 8); // four hearts, defensive caster
+        assert_eq!(classes::VESPINE.base_stats.hp_max, 6); // three hearts, glass striker
     }
 
     #[test]
@@ -283,10 +285,30 @@ mod tests {
     }
 
     #[test]
+    fn lane13_odd_bodies_live_in_their_stages_only() {
+        // id -> stages that may roll it (2026-12-07 odd-monster spec).
+        let homes: [(u8, &[usize]); 6] = [
+            (45, &[2]), (46, &[3]), (47, &[5]), (48, &[7]), (49, &[6]), (50, &[8]),
+        ];
+        for (id, want) in homes {
+            for (s, stage) in stages::STAGES.iter().enumerate() {
+                let has = stage.enemy_pool.iter().any(|&(e, w)| e == id && w > 0);
+                assert_eq!(has, want.contains(&s), "enemy {id} in stage {s}");
+            }
+        }
+        // Two odd bodies that share an OBJ slot must never share a stage.
+        for stage in &stages::STAGES {
+            let n = stage.enemy_pool.iter().filter(|&&(e, _)| (45..=50).contains(&e)).count();
+            assert!(n <= 1, "stage {} rolls {} slot-A odd bodies", stage.id, n);
+        }
+    }
+
+    #[test]
     fn void_sanctum_authors_void_halo_without_weight_inflation() {
         let void_sanctum = &stages::STAGES[8];
         assert!(void_sanctum.enemy_pool.iter().any(|&(id, w)| id == 31 && w == 8));
-        assert_eq!(void_sanctum.enemy_pool.len(), 10);
+        // Ten authored bands plus the lane-13 odd band (Rune Weaver).
+        assert_eq!(void_sanctum.enemy_pool.len(), 11);
         assert_eq!(void_sanctum.enemy_pool.iter().map(|&(_, w)| w as u16).sum::<u16>(), 100);
         assert_eq!(enemies::VOID_HALO.ai_script,
             quintra_content::AiScriptId::Spinner { radius: 52, fire_rate: 150 });

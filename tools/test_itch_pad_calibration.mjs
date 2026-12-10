@@ -106,7 +106,8 @@ async function loadPlayer({ pads, search = "", store = makeStorage(), clock = { 
     state: () => responsiveGamepad.getState(), hooks: win.QuintraPads, elements, store, clock,
     body: context.document.body,
     displayButtons, key: code => (docListeners.get("keydown") || []).forEach(cb => cb({ code, preventDefault() {} })),
-    setPlaying: v => { playing = v; }, isPlaying: () => playing
+    setPlaying: v => { playing = v; }, isPlaying: () => playing,
+    player: win.QuintraPlayer
   };
 }
 const gb = s => (s.A && s.B ? "A+B" : s.A ? "A" : s.B ? "B" : "-");
@@ -170,6 +171,23 @@ const gb = s => (s.A && s.B ? "A+B" : s.A ? "A" : s.B ? "B" : "-");
   const later = await loadPlayer({ pads: [p], store: viaParam.store });
   press(p); later.state();
   assert.equal(later.hooks.calibrating, null, "a skipped pad is not nagged again");
+}
+
+// Steam Input's virtual pad and a raw Steam Deck are Xbox-positional (A is
+// south) and must not open the calibration prompt on first boot.
+for (const id of [
+  "Microsoft X-Box 360 pad 0 (STANDARD GAMEPAD Vendor: 28de Product: 11ff)",
+  "Steam Virtual Gamepad (STANDARD GAMEPAD Vendor: 28de Product: 11ff)",
+  "Steam Deck (STANDARD GAMEPAD Vendor: 28de Product: 1205)",
+  "28de-1205-Steam Deck"
+]) {
+  const p = pad({ id });
+  const player = await loadPlayer({ pads: [p] });
+  assert.equal(player.hooks.familyOf(p), "xbox", id);
+  player.state();
+  assert.equal(player.hooks.calibrating, null, `${id} must not be prompted`);
+  press(p, 0); assert.equal(gb(player.state()), "A", `${id}: south is GB A`);
+  press(p, 1); assert.equal(gb(player.state()), "B", `${id}: east is GB B`);
 }
 
 // Known families are not prompted; a manual recalibration still wins.
@@ -257,6 +275,37 @@ const gb = s => (s.A && s.B ? "A+B" : s.A ? "A" : s.B ? "B" : "-");
   press(p, 16); player.state();
   assert.equal(player.hooks.settingsOpen, true, "Home opens settings");
   player.hooks.closeSettings();
+}
+
+// Desktop focus pause: losing focus pauses, regaining it resumes, but never
+// over open settings; a focus regained while settings are open waits for
+// them to close.
+{
+  const p = pad({ id: "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e)" });
+  const player = await loadPlayer({ pads: [p] });
+  const tickle = () => new Promise(resolve => setImmediate(resolve));
+  player.player.setFocusPaused(true); await tickle();
+  assert.equal(player.isPlaying(), false, "focus pause before launch is harmless");
+  player.player.setFocusPaused(false);
+  player.elements.get("#launch").click(); await tickle();
+  assert.equal(player.player.playing, true, "launch starts the game");
+  player.player.setFocusPaused(true); await tickle();
+  assert.equal(player.isPlaying(), false, "focus loss pauses");
+  assert.equal(player.player.playing, false);
+  player.player.setFocusPaused(false); await tickle();
+  assert.equal(player.isPlaying(), true, "focus regained resumes");
+  player.player.setFocusPaused(true); await tickle();
+  player.hooks.openSettings(); await tickle();
+  player.player.setFocusPaused(false); await tickle();
+  assert.equal(player.isPlaying(), false, "settings stay paused after focus returns");
+  player.hooks.closeSettings(); await tickle();
+  assert.equal(player.isPlaying(), true, "closing settings resumes");
+  player.hooks.openSettings(); await tickle();
+  player.player.setFocusPaused(true); await tickle();
+  player.hooks.closeSettings(); await tickle();
+  assert.equal(player.isPlaying(), false, "closing settings while unfocused stays paused");
+  player.player.setFocusPaused(false); await tickle();
+  assert.equal(player.isPlaying(), true, "and focus resumes it");
 }
 
 // paddebug shows calibration status and effective mapping (after swap).

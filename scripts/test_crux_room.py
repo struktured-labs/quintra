@@ -229,27 +229,39 @@ class Run:
                 self.frames.append(self.pb.screen.image.copy())
 
     def walk(self, lx, ly, limit=500, axis_first="x", until=None):
-        """Hold the d-pad until the hero's feet are mid-cell or it stalls."""
+        """Hold the d-pad until the hero's feet are mid-cell or it stalls.
+
+        The button stays held: releasing and re-pressing it every frame is
+        a double-tap, which fires the dodge-dash (room.c) in uneven bursts
+        whose phase follows lag frames, so where the hero stopped used to
+        depend on the cartridge's CPU load rather than on the room."""
         tx, ty = at(lx, ly)
         for axis in (axis_first, "y" if axis_first == "x" else "x"):
-            stall, last = 0, None
+            stall, last, held = 0, None, None
             for _ in range(limit):
                 x, y = self.pos()
                 cur, tgt = (x, tx) if axis == "x" else (y, ty)
-                if cur == tgt or (until is not None and until()):
+                if abs(cur - tgt) <= 1 or (until is not None and until()):
                     break
                 btn = (("right" if tgt > cur else "left") if axis == "x"
                        else ("down" if tgt > cur else "up"))
-                self.pb.button_press(btn)
+                if btn != held:
+                    if held:
+                        self.pb.button_release(held)
+                        self.tick()
+                    self.pb.button_press(btn)
+                    held = btn
                 hp0 = self.hp()
                 self.tick()
-                self.pb.button_release(btn)
                 if self.hp() < hp0:
                     self.hurts += 1
                 stall = stall + 1 if (x, y) == last else 0
                 last = (x, y)
                 if stall > 40:
                     break
+            if held:
+                self.pb.button_release(held)
+                self.tick()
         return self.pos()
 
     def press(self, btn, held=5, rel=6):
@@ -269,7 +281,10 @@ class Run:
             if self.m(FRAME) != f0:
                 break
             self.tick()
-        for _ in range(8):
+        # LEFT wraps through tools and then every distinct relic, so the
+        # walk grows with the Pack (#579 added the Iron Heart): allow a full
+        # lap of the 16-slot inventory plus the tools.
+        for _ in range(24):
             if self.m(SEL) == tool:
                 break
             self.press("left")

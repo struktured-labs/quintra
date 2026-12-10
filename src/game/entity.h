@@ -88,6 +88,9 @@ extern u8 entity_pickup_pending;
 extern u8 entity_anim_counter;
 // Streams the current two-frame enemy beat into OBJ VRAM (enemy_anim_gen.c).
 void enemy_anim_tick(void) BANKED;
+// Uploads one enemy type's current beat now, for a body spawned between
+// beats (#503). enemy_spawn calls it for the specialists (35+).
+void enemy_anim_prime(u8 eid) BANKED;
 
 // 8-direction movement deltas (px scaled per dir index)
 extern const i8 dir8_dx[8];

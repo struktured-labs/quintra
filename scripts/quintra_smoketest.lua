@@ -649,8 +649,15 @@ do
             emu:write8(RS_ADDR + 61, 0xFF)
             muted = true
             if scr == 6 then
+                -- The vignette ignores input while it streams tiles and for
+                -- its first 8 frames; a fast run init lands here early, so
+                -- keep tapping START until it lets go.
                 tick(16)
-                tap(KEY_START)
+                for _ = 1, 40 do
+                    tap(KEY_START)
+                    tick(8)
+                    if emu:read8(LS_ADDR) ~= 6 then break end
+                end
                 tick(40)
             end
             break

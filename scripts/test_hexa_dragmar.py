@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import META_BANK, sram_byte, sram_read, sram_u16
 
 from test_boss_identity import EN, PL, RS, enter_boss
 
@@ -72,20 +73,9 @@ def boot_room():
     raise AssertionError("boot did not reach a room")
 
 
-def meta_open(pb, bank):
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = bank
-
-
-def meta_close(pb):
-    pb.memory[0x0000] = 0
-
-
 def read_wins(pb):
-    meta_open(pb, 1)
-    wins = pb.memory[0xA007] | (pb.memory[0xA008] << 8)
-    flags = pb.memory[0xA00B]
-    meta_close(pb)
+    wins = sram_u16(pb, META_BANK, 0xA007)
+    flags = sram_byte(pb, META_BANK, 0xA00B)
     return wins, flags
 
 
@@ -268,6 +258,10 @@ def test_limbs_spotlight_and_shunt():
         clean_edge = False
         prev_spot = pb.memory[SPOT]
         prev_timers = limb_timers(pb)
+        # The boss tick can straddle a PyBoy frame: the countdowns step on
+        # one frame and the spotlight lands on the next. Compare an edge
+        # with no countdown change against the snapshot before that step.
+        base, base_timers = prev, prev_timers
         for _ in range(600):
             hold_safe(pb)
             pb.tick()
@@ -279,19 +273,23 @@ def test_limbs_spotlight_and_shunt():
             for i in range(5):
                 if states[i] != prev[i] and states[i] in visits[i]:
                     visits[i][states[i]] += 1
+            if timers != prev_timers:
+                base, base_timers = prev, prev_timers
             if prev_spot == 0xFF and spot != 0xFF:
                 spot_edges += 1
                 ok = True
+                ref, ref_timers = ((base, base_timers) if timers == prev_timers
+                                   else (prev, prev_timers))
                 for i in range(5):
                     if i == spot:
                         continue
-                    if states[i] != prev[i] or prev_timers[i] == 0:
+                    if states[i] != ref[i] or ref_timers[i] == 0:
                         continue
-                    fell = timers[i] == ((prev_timers[i] - 1) & 0xFF)
+                    fell = timers[i] == ((ref_timers[i] - 1) & 0xFF)
                     # The fairness shunt may lengthen a telegraph on the
                     # same frame. A broken limb counts down every other tick.
-                    shunted = (states[i] == TELEGRAPH and timers[i] > prev_timers[i]
-                               and (timers[i] - prev_timers[i]) % 10 == 0)
+                    shunted = (states[i] == TELEGRAPH and timers[i] > ref_timers[i]
+                               and (timers[i] - ref_timers[i]) % 10 == 0)
                     broken = states[i] == 4
                     if not (fell or shunted or broken):
                         ok = False
@@ -539,12 +537,10 @@ def test_hexa_kill_and_migration():
         pb.tick(180)
         press(pb, "select")
         pb.tick(20)
-        meta_open(pb, 1)
-        wins = pb.memory[0xA007] | (pb.memory[0xA008] << 8)
-        flags = pb.memory[0xA00B]
-        checksum = pb.memory[0xA00C]
-        total = sum(pb.memory[0xA000 + i] for i in range(12)) & 0xFF
-        meta_close(pb)
+        wins = sram_u16(pb, META_BANK, 0xA007)
+        flags = sram_byte(pb, META_BANK, 0xA00B)
+        checksum = sram_byte(pb, META_BANK, 0xA00C)
+        total = sum(sram_read(pb, META_BANK, 0xA000, 12)) & 0xFF
         assert wins == 3, f"migration changed wins to {wins}"
         assert flags & 1, "legacy win did not become VOID_LORD_CLEARED"
         assert not (flags & 2), "migration invented a Hexa badge"

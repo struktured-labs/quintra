@@ -67,6 +67,8 @@ GH=$(awk '/DEF _g_hitstop / {print $3}' "$NOI")
 SEALED=$(awk '/DEF _room_combat_sealed / {print $3}' "$NOI")
 PUZZLE_KIND=$(awk '/DEF _room_puzzle_kind / {print $3}' "$NOI")
 PUZZLE_LOCKED=$(awk '/DEF _room_puzzle_locked / {print $3}' "$NOI")
+SOCKET_X=$(awk '/DEF _room_socket_x / {print $3}' "$NOI")
+SOCKET_Y=$(awk '/DEF _room_socket_y / {print $3}' "$NOI")
 CINDER_OPEN=$(awk '/DEF _cinder_damage_open / {print $3}' "$NOI")
 mkdir -p "$(dirname "$OUT")"
 mkdir -p "$TRIAL_DIR"
@@ -107,11 +109,17 @@ for run in "${RUN_IDS[@]}"; do
       trial_csv=$(mktemp "$TRIAL_DIR/balance-$run-$class-attempt-$attempt.XXXXXX")
       echo "$HEADER" > "$trial_csv"
       before=$(wc -l < "$trial_csv")
-      log="/tmp/quintra-balance-$run-$class-$attempt.log"
+      log="$TRIAL_DIR/mgba-$run-$class-$attempt.log"
       save_dir="$MGBA_SAVE_ROOT/run-$run-class-$class-attempt-$attempt"
       mkdir -p "$save_dir"
       mgba_save_args=(-C "savegamePath=$save_dir")
       if [ -n "$MGBA_STATE" ]; then mgba_save_args+=(-t "$MGBA_STATE"); fi
+      # A patched mgba-headless renders video so Lua screenshots work (#206);
+      # that costs ~25% speed, so skip it unless a debug screenshot is asked
+      # for. Stock mGBA ignores the unknown key.
+      if [ -z "${QUINTRA_BOT_DEBUG_SCREEN:-}" ]; then
+        mgba_save_args+=(-C headlessVideo=0)
+      fi
       trace_env=()
       debug_env=()
       if [ -n "$TRACE_DIR" ]; then
@@ -133,6 +141,7 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_SEALED_ADDR="$SEALED" \
         QUINTRA_PUZZLE_KIND_ADDR="$PUZZLE_KIND" \
         QUINTRA_PUZZLE_LOCKED_ADDR="$PUZZLE_LOCKED" \
+        QUINTRA_SOCKET_X_ADDR="$SOCKET_X" QUINTRA_SOCKET_Y_ADDR="$SOCKET_Y" \
         QUINTRA_CINDER_OPEN_ADDR="$CINDER_OPEN" \
         QUINTRA_BOT_RUN="$run" QUINTRA_BOT_CLASS="$class" \
         QUINTRA_BOT_RESUME_STATE="$RESUME_STATE" \

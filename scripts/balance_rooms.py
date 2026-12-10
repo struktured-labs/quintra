@@ -52,7 +52,7 @@ DOT = {1, 2, 9}               # poison, burn, bleed tick for 1 and floor at 1 HP
 FIGHT_FIELDS = ("skill,seed,hero,class,stage,difficulty,room_id,fixture,enemy_kinds,cinder,"
                 "outcome,frames,hits,dmg_taken,dot_dmg,hp_start,hp_end,hp_min,hp_max,"
                 "lands,harmful,unreachable,exposed5,exposed10,death_kind,death_age,"
-                "death_chain").split(",")
+                "death_chain,updates").split(",")
 EVENT_FIELDS = ("skill,seed,hero,stage,difficulty,room_id,fixture,frame,event,kind,hp,hp_max,"
                 "attacker,carrier,procced,replaced,crowd,hazard_near,status_active,"
                 "status_age").split(",")
@@ -288,6 +288,7 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
     # #213: Gloam Leech curses go to player.curse_flags (player + 46), not
     # the status slot, so a new curse bit is a "curse" landing of its own.
     s_curse = syms["_player"] + 46
+    s_loop = syms["_loop_frame_counter"]
     carriers = task["carriers"]
     fx = task["fixture"]
     env = QuintraPyBoyEnv(rom)
@@ -329,6 +330,14 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
         still, last_pos, wiggle = 0, None, 0
         stall, last_pool, stalls, last_action = 0, None, 0, 0
         outcome, frame, cap = "timeout", 0, task["frames"]
+        # Game updates (room loop turns) next to emulated frames (#228). The
+        # human filter's reaction, pauses and lapses are wall-clock frames
+        # while enemies act per update, so a perf change that runs more
+        # updates per frame is a real difficulty change for human tiers.
+        # updates/frames makes that visible instead of a mystery balance
+        # shift.
+        loop_last = mem[s_loop] | (mem[s_loop + 1] << 8)
+        updates = 0
         unreach = 0
         death_chain = ""
         while frame < cap:
@@ -397,6 +406,9 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
             hist.append((obs["x"], obs["y"], action))
             obs, _, terminal, _ = env.step(action, 1)
             frame += 1
+            loop_now = mem[s_loop] | (mem[s_loop + 1] << 8)
+            updates += (loop_now - loop_last) & 0xFFFF
+            loop_last = loop_now
             hp, st, tk = obs["hp"], mem[s_kind], mem[s_ticks]
             # ---- status landings
             landed = 0 < st < len(STATUS_NAMES) and (st != last_st or tk > last_tk)
@@ -532,7 +544,7 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
                    exposed5=exposed[0], exposed10=exposed[1],
                    death_kind=STATUS_NAMES[last_land[1]] if died and last_land else "",
                    death_age=(frame - last_land[0]) if died and last_land else -1,
-                   death_chain=death_chain)
+                   death_chain=death_chain, updates=updates)
         return row, events
     finally:
         env.close()

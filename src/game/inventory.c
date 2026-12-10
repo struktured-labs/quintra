@@ -272,7 +272,7 @@ void inventory_exit(void) {
 }
 
 screen_id_t inventory_tick(u8 keys, u8 pressed) {
-    u8 tool_action;
+    u8 tool_action, gear_action;
     keys;
     if (inventory_page) {
         if (inventory_page == 4) {
@@ -322,7 +322,7 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
             }
             return SCREEN_SELF;
         }
-        u8 gear_action = inventory_waygear_tick(pressed);
+        gear_action = inventory_waygear_tick(pressed);
         if (gear_action == INVENTORY_WAYGEAR_EXIT) {
             sfx_play(SFX_COIN);
             room_request_resume();

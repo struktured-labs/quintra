@@ -99,6 +99,7 @@
     }
     state.running = true;
     document.documentElement.classList.add("running");
+    applyFocusPause();
     setInterval(() => {
       if (!player.started) return;
       readStableRam().then(bytes => (bytes ? persist(bytes) : null)).catch(error => { state.lastError = String(error); });
@@ -171,6 +172,42 @@
       });
     });
   }
+
+  // Pause when the window loses focus (Alt+Tab, another window on top, a
+  // Steam overlay that takes focus). On by default; the choice is remembered.
+  // Electron keeps this page "visible" while unfocused because the wrapper
+  // turns background throttling off, so the player's own visibility pause
+  // does not cover this case.
+  const focusPauseKey = "quintra.desktop.focusPause";
+  // The headless self-test window may never hold real focus, so it starts
+  // with the pause off and switches it on for its own focus check.
+  let focusPause = !selftest;
+  try {
+    const stored = localStorage.getItem(focusPauseKey);
+    if (stored === "0" || stored === "1") focusPause = stored === "1";
+  } catch (error) { /* default */ }
+  let windowFocused = typeof document.hasFocus === "function" ? document.hasFocus() : true;
+  state.focusPause = focusPause;
+  state.focusPaused = false;
+  function applyFocusPause() {
+    const paused = focusPause && !windowFocused && player.started;
+    if (paused === state.focusPaused) return;
+    state.focusPaused = paused;
+    if (typeof player.setFocusPaused === "function") player.setFocusPaused(paused);
+  }
+  window.addEventListener("blur", () => { windowFocused = false; applyFocusPause(); flush(); });
+  window.addEventListener("focus", () => { windowFocused = true; applyFocusPause(); });
+  const focusItem = addItem("desktop-focus-pause", "", () => {
+    focusPause = !focusPause;
+    state.focusPause = focusPause;
+    try { localStorage.setItem(focusPauseKey, focusPause ? "1" : "0"); } catch (error) { /* session only */ }
+    renderFocusPause();
+    applyFocusPause();
+  });
+  function renderFocusPause() {
+    focusItem.textContent = focusPause ? "Pause when unfocused: On" : "Pause when unfocused: Off";
+  }
+  renderFocusPause();
 
   addItem("desktop-credits-item", "Credits and licenses", () => openCredits());
   addItem("desktop-quit", "Quit Quintra", () => host.quit());
