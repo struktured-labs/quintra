@@ -10,6 +10,8 @@ cutting (the trailing arc never blanks, including past the old 256-frame age
 wrap), the heading only ever steps one 45-degree notch forward, no heading
 is held past one room-loop overrun, the turn keeps real time (about 2 video frames a
 heading), and cuts in a crowd never freeze the world (hit-stop stays 0).
+The body turns with the blade through all four walk views, clockwise a
+quarter at a time, and releasing A gives back the cast facing.
 """
 import re
 
@@ -131,6 +133,7 @@ def spin_tests(pb):
     check("spin: running", pb.memory[MODE] == SPIN, f"mode={pb.memory[MODE]}")
     hp0 = [pb.memory[e + 14] for e in ring]
     heads, bad, hitstop, blank, torn = [], [], [], [], 0
+    faces = []
     for f in range(SPIN_FRAMES):
         pb.memory[HOLD] = 200            # bodies stay put in the ring
         # The whirlwind grants no i-frames, and a hurt hero rightly staggers
@@ -139,6 +142,7 @@ def spin_tests(pb):
         pb.tick()
         if pb.memory[MODE] != SPIN:
             raise AssertionError(f"spin ended early at frame {f}")
+        faces.append(pb.memory[FACING])
         pieces = blade(pb)
         if len(pieces) != 4:
             bad.append((f, len(pieces)))
@@ -154,6 +158,7 @@ def spin_tests(pb):
         heads.append((f, hs.pop()))
     pb.button_release("a")
     pb.tick(4)
+    end_facing = pb.memory[FACING]
     cuts = sum(h0 - pb.memory[e + 14] for h0, e in zip(hp0, ring))
     check("spin: four pieces every frame", not bad, f"{bad[:10]}")
     check("spin: the arc never blanks", not blank, f"frames {blank[:10]}")
@@ -192,6 +197,20 @@ def spin_tests(pb):
     check("spin: keeps real time (~2 frames a heading)", 1.8 <= mean <= 2.25,
           f"{mean:.2f} frames a heading")
     check("spin: the crowd is being cut", cuts > 0, f"hp lost {cuts}")
+    # #544 playtest: the body turns with the blade (S, E, N, W = 0..3; the
+    # clockwise order is N E S W), one quarter at a time, and the cast
+    # facing (east) comes back when A is released.
+    clockwise = {2: 1, 1: 0, 0: 3, 3: 2}
+    turns = [(a, b) for a, b in zip(faces, faces[1:]) if a != b]
+    check("spin: the body faces all four ways", set(faces) == {0, 1, 2, 3},
+          f"facings seen {sorted(set(faces))}")
+    check("spin: the body turns clockwise a quarter at a time",
+          all(clockwise[a] == b for a, b in turns),
+          f"{[t for t in turns if clockwise[t[0]] != t[1]][:6]}")
+    check("spin: the body turns once a revolution per quarter",
+          len(turns) >= 4 * (SPIN_FRAMES // 16) - 4, f"{len(turns)} turns")
+    check("spin: release gives back the cast facing", end_facing == FACE_E,
+          f"facing {end_facing}")
     check("spin: cuts never freeze the world", not hitstop,
           f"hit-stop on frames {hitstop[:10]}")
 
