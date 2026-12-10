@@ -152,10 +152,12 @@ def main():
             f"title spirit OAM {sprite} leaked into class select"
         )
 
-    # The selector uses gold labels, a compact stat row, and blank separators
-    # at rows 13 and 15. Pin Wolfkin's complete initial page, including the
-    # two-space ROLE alignment and the 20-column stat line.
+    # The selector uses gold labels, a compact stat row, a blank separator
+    # at row 13 and the vessel's vow on row 15 (lore A1, CHOOSE YOUR VESSEL).
+    # Pin Wolfkin's complete initial page, including the two-space ROLE
+    # alignment and the 20-column stat line.
     class_rows = {
+        15: " FANG GUARDS FLAME",
         9: "ROLE  BLADE FIGHTER",
         10: "A STAB SLASH DASH",
         11: "B HOMING FIRE + WARD",
@@ -176,7 +178,7 @@ def main():
                    for col in range(len(expected_row), 20)), (
             f"class-select row {row} left stale edge glyphs"
         )
-    for row in (13, 15):
+    for row in (13,):
         assert all(pb.memory[0x9800 + row * 32 + col] == 0 for col in range(20)), (
             f"class-select row {row} should be a blank separator"
         )
