@@ -110,6 +110,10 @@ jobs:
           python3 scripts/check_cartridge.py rom/working/quintra.gbc
           sha256sum rom/working/quintra.gbc
 
+      - name: mGBA headless Lua screenshots are real PNGs (#206)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: scripts/check_mgba_screenshot.sh rom/working/quintra.gbc
+
       - name: PyBoy new game and Continue start, all heroes and boot paths (room, spawn, music, vignette champion)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_new_game_start.py
