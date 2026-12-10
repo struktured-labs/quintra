@@ -165,6 +165,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_performance.py
 
+      - name: PyBoy fps floors (rooms, packs, nine bosses; #527)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_perf_survey.py
+
       - name: Balance smoke (stage 3 Colossus win rate, status-death share; average tier)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: |
