@@ -281,7 +281,10 @@ class Run:
             if self.m(FRAME) != f0:
                 break
             self.tick()
-        for _ in range(8):
+        # LEFT wraps through tools and then every distinct relic, so the
+        # walk grows with the Pack (#579 added the Iron Heart): allow a full
+        # lap of the 16-slot inventory plus the tools.
+        for _ in range(24):
             if self.m(SEL) == tool:
                 break
             self.press("left")
