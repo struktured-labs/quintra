@@ -36,12 +36,18 @@ static u8 enemy_is_big16(const entity_t *e) {
         return e->sprite_tile >= SPR_TOWN_RESIDENT_BIG
             && e->sprite_tile < SPR_BIG_ACTOR_END;
     if (e->type != ENT_ENEMY) return 0;
+    {
+        /* 35..41 are 16x16 except the Ley Basilisk's blank core (40).
+           Vault Hand 37 and Bane Brute 38 (13x13 hitboxes) draw from the
+           body's corner: 1. The specialists (#502) keep 6x6 hitboxes and
+           draw centred on them: 2. */
+        u8 rel = (u8)(eid - ENEMY_VEIL_MAGUS);
+        if (rel < 7 && rel != 5) return (u8)(rel - 2) < 2 ? 1 : 2;
+    }
     if (eid == ENEMY_STONE_SENTINEL) return 1;
     return (eid == ENEMY_ORC || eid == ENEMY_BOMBER || eid == ENEMY_WARLOCK
         || eid == ENEMY_CINDER_MAW || eid == ENEMY_FACET_RAM
         || eid == ENEMY_STAGE_REAPER
-        /* Vault Hand 37 and Bane Brute 38: 16x16 art and 13x13 hitboxes. */
-        || (u8)(eid - ENEMY_VAULT_HAND) < 2
         /* Lane-13 odd bodies (enemy_odd.c), bank-1 tiles. */
         || eid >= ENEMY_CINDER_HOPPER);
 }

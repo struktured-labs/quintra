@@ -58,6 +58,31 @@ mod tests {
     }
 
     #[test]
+    fn specialist_windows_never_share_a_stage() {
+        // OBJ 208..223 holds 16x16 specialists in four 2x2 windows, each
+        // streamed by enemy_anim_tick into the species' canonical slot (#502).
+        // Two species on one window in the same room would overwrite each
+        // other's art, so no stage pool may hold two of them.
+        let r = registry();
+        for stage in &r.stages {
+            let mut seen: Vec<(u8, u8)> = Vec::new();   // (window, enemy id)
+            for &(id, _) in stage.enemy_pool {
+                let e = r.enemies.iter().find(|e| e.id.raw() == id).expect("pool id");
+                let tile = e.sprite_set.raw();
+                if !(208..224).contains(&tile) { continue; }
+                let window = tile & !3;
+                if let Some(&(_, other)) = seen.iter().find(|&&(w, o)| w == window && o != id) {
+                    // The basilisks share their blank core tile; it is never streamed.
+                    let core = |i: u8| r.enemies.iter().any(|e| e.id.raw() == i && e.sprite_set.raw() == 219);
+                    assert!(core(id) && core(other),
+                        "stage {}: enemies {other} and {id} share OBJ window {window}", stage.name);
+                }
+                seen.push((window, id));
+            }
+        }
+    }
+
+    #[test]
     fn enemy_machine_symbols_are_unique_and_validated() {
         let mut r = registry();
         r.enemies[1].symbol = r.enemies[0].symbol;

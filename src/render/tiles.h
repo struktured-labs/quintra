@@ -333,11 +333,13 @@
 #define SPR_ENEMY_VOID_HALO    SPR_APOTHECARY // Void-only wide orbit lane shaper
 #define SPR_ENEMY_BANE_BRUTE  208 // 208..211 dungeon-only 16x16 bruiser
 #define SPR_ENEMY_VAULT_HAND  212 // 212..215 dungeon-only 16x16 grabber
-#define SPR_ENEMY_VEIL_MAGUS  216
-#define SPR_ENEMY_HEX_WALKER  217
-#define SPR_ENEMY_ZAG_DART    218
+/* 16x16 specialists (#502) share the bruiser/grabber windows with species
+   that never share a stage pool; see content/src/ids.rs. */
+#define SPR_ENEMY_HEX_WALKER  SPR_ENEMY_BANE_BRUTE  // 208..211
+#define SPR_ENEMY_ZAG_DART    SPR_ENEMY_VAULT_HAND  // 212..215
 #define SPR_ENEMY_LEYBEAM     219 /* blank basilisk core; body is bank-1 OBJ */
-#define SPR_ENEMY_FUSE_HURLER 220
+#define SPR_ENEMY_VEIL_MAGUS  220 // 220..223
+#define SPR_ENEMY_FUSE_HURLER 220 // 220..223
 /* Leybeam shaft art is uploaded to VRAM bank 1 at this index (after
    Sun Lattice 56..62, before compass letters 64). Never written into
    room_tilemap, so collision stays the RAM floor. */
