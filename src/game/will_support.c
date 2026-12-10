@@ -40,7 +40,9 @@ void will_bank_charge(void) BANKED {
     // its own short rising zip, never the coin blip (#268). Landscape
     // secrets keep their own figure, and victories keep the victory theme.
     sfx_play(player.will_level >= WILL_LEVEL_CAP ? SFX_WILL : SFX_WILL_TIER);
-    fx_spawn(SPR_FX_IMPACT, 6, (i16)player.x + 4, (i16)player.y - 4, 10);
+    // The 8x8 burst sits fully above the 16x16 hero. At y - 4 it covered the
+    // top 4 px of the head and read as a dark hat on Picsean (#509).
+    fx_spawn(SPR_FX_IMPACT, 6, (i16)player.x + 4, (i16)player.y - 8, 10);
     // The first stored tier is the moment A becomes the MAX art (#208).
     // Say so in the Will's violet as a hint any real notice replaces;
     // later tiers keep their sound only.
