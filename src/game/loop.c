@@ -35,6 +35,7 @@ volatile u8 g_vbl_ticks = 0;
 // this byte; audio_tick takes an unsigned delta from its own last observation.
 // That keeps tempo at 59.7 Hz even when a dense simulation spans two VBlanks.
 volatile u8 g_vbl_epoch = 0;
+u8 loop_pass_vbl;
 static void loop_vbl_isr(void) NONBANKED {
     g_vbl_ticks++;
     g_vbl_epoch++;
@@ -107,7 +108,7 @@ void loop_run(void) {
 
     for (;;) {
         // Record the VBlank epoch at the start of the iteration.
-        u8 vbl_at_start = g_vbl_epoch;
+        loop_pass_vbl = g_vbl_epoch;
         input_poll();
         cur = loop_current_screen;
 
@@ -128,7 +129,7 @@ void loop_run(void) {
         // a tiny overrun stays at 60 Hz. Pending palette heals / Leybeam
         // stamps still land in LY 144-149 via a banked helper so this
         // home path stays as tight as the pre-specialist loop.
-        if (g_vbl_epoch == vbl_at_start) {
+        if (g_vbl_epoch == loop_pass_vbl) {
             wait_vbl_done();
             // OBJ first: the title commit needs the top VBlank lines.
             if (palette_obj_pending_commit) palette_obj_commit_vblank();
