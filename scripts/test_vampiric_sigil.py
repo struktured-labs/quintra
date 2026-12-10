@@ -47,6 +47,11 @@ def lethal_crawler(pb):
     clear_entities(pb)
     px = pb.memory[PL + 9] | (pb.memory[PL + 10] << 8)
     py = pb.memory[PL + 11] | (pb.memory[PL + 12] << 8)
+    # Kill the crawler away from the hero. A body that dies on top of the
+    # hero can roll an ordinary half-heart drop that is collected on the
+    # same frame, so the HP check measured Sigil + drop (+2) whenever the
+    # boot seed rolled a heart (#369).
+    px = px - 40 if px >= 64 else px + 40
     enemy, shot = EN, EN + ENTITY_SIZE
     pb.memory[enemy] = 2             # ENT_ENEMY
     pb.memory[enemy + 1] = 7         # active + alive + on-screen

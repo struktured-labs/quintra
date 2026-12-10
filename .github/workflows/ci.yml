@@ -632,6 +632,47 @@ jobs:
             echo 'Link ROM did not succeed; later contracts were skipped.' >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  pyboy-suite:
+    name: Makefile PyBoy suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.98.1
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: ./.github/actions/setup-native
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            Makefile
+            scripts/pyboy_suite.txt
+
+      # make all links the ROM and writes the tmp/stage-states checkpoints
+      # several contracts load; procgen-dump feeds test_procgen_parity.
+      - name: Build ROM, stage checkpoints and procgen-dump
+        run: |
+          set -euo pipefail
+          make all
+          cargo build --release -q -p quintra-procgen
+
+      # The contracts `make verify` runs that have no step in the ROM job
+      # (#369). Known game-side failures are commented out in the list.
+      - name: PyBoy contracts from scripts/pyboy_suite.txt
+        run: scripts/run_pyboy_suite.sh scripts/pyboy_suite.txt "$(nproc)"
+
+      - name: Upload suite logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyboy-suite-logs
+          path: tmp/pyboy-suite/
+
   desktop:
     name: Desktop wrapper (Electron, Windows + Linux)
     needs: rom

@@ -73,7 +73,7 @@ endif
 # first, so pin the default explicitly instead of relying on order.
 .DEFAULT_GOAL := all
 
-.PHONY: all clean cleangen cleanall dirs gen build force-link force-title test verify preflight repro-check demo-check balance endurance fatal-report fixed-controller-matrix boss-pacing boss-curriculum-audit room-curriculum-audit picsean-endurance victory-proof final-sigil-proof media media-check showcase showcase-check play play-state play-mgba-state play-timed-state play-timed-mgba-state info check-balance-bot agent-events stall-maps stage-states pocket-test-saves demo-kit mgba-states mgba-state-smoke timed-states timed-mgba-states manual
+.PHONY: all clean cleangen cleanall dirs gen build force-link force-title test verify preflight repro-check demo-check balance endurance fatal-report fixed-controller-matrix boss-pacing boss-curriculum-audit room-curriculum-audit picsean-endurance victory-proof final-sigil-proof media media-check showcase showcase-check play play-state play-mgba-state play-timed-state play-timed-mgba-state info check-balance-bot agent-events stall-maps stage-states pocket-test-saves demo-kit mgba-states mgba-state-smoke timed-states timed-mgba-states manual pyboy-suite
 
 # Print booklet and local HTML preview. Does not link the cartridge.
 # Requires typst on PATH (or ~/.local/bin/typst) plus Pillow and pypdf.
@@ -154,6 +154,11 @@ cleanall: clean cleangen
 # reported success without exercising the ROM.
 test: all
 	bash scripts/test_smoke.sh $(BINDIR)/$(PROJECT).gbc
+
+# Parallel run of the PyBoy contracts in scripts/pyboy_suite.txt (the ones
+# `verify` runs that have no step of their own in the CI ROM job, #369).
+pyboy-suite: all
+	bash scripts/run_pyboy_suite.sh scripts/pyboy_suite.txt
 
 # The whole verification stack: Rust unit/property/golden tests, the
 # headless gameplay smoke (pixel + state asserts), and the cross-seam
