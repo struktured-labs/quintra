@@ -151,7 +151,9 @@ def main():
     for _ in range(10):
         pb.tick()
         seen.append(pb.memory[boss + 24])
-    assert seen[1] < 4 and seen[-1] == 0, seen
+    # Either parity: the first decrement lands on frame one or two,
+    # depending on which alternate frame the boss updates on.
+    assert min(seen[:2]) < 4 and seen[-1] == 0, seen
     assert all(seen[i] >= seen[i + 1] for i in range(len(seen) - 1))
     pb.stop(save=False)
 

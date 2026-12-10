@@ -110,6 +110,15 @@ def open_compass(pb: PyBoy, screen: int, wait_lcd: bool = False) -> None:
                 # well over 90 frames, so wait for the LCD first. Opt-in:
                 # test_map_padding imports this helper and samples on the
                 # historical 90-frame settle.
+                # The flip can land a tick before map_enter's DISPLAY_OFF
+                # (it waits for VBlank), so an LCD still on at the flip does
+                # not mean the atlas is done: watch a few frames for the off
+                # edge, then wait for the LCD to come back on.
+                if wait_lcd:
+                    for _ in range(4):
+                        if not pb.memory[0xFF40] & 0x80:
+                            break
+                        pb.tick()
                 for _ in range(600 if wait_lcd else 0):
                     if pb.memory[0xFF40] & 0x80:
                         break
