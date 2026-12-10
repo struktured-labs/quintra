@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Live-ROM contract: Corvin's sight bar includes regular-room HP scaling.
+"""Live-ROM contract (#569): regular monsters never show a health bar.
 
-Since #556 the reveal reads on the top-right overlay bar (#314), never in
-the WINDOW Will lane, so its fill is ceil(hp * 32 / max).
+Playtest: a regular monster showed the boss bar. It was Corvin's raven
+sight, which put the first regular enemy of every Corvin run on the
+(mini)boss overlay. Only (mini)bosses get a bar now (test_boss_bar.py).
+For every class, a regular-room Skeleton that is hit (HP below its max) and
+then hit again draws no bar cell.
 """
 
-import math
 import re
 from pathlib import Path
 
@@ -64,16 +66,18 @@ def corvin_skeleton_room(class_down: int = 2):
 
 
 def main() -> None:
-    pb, _ = corvin_skeleton_room()
-    for _ in range(4):
-        pb.tick()
-    cells = bar_cells(pb)
-    fill = sum(f for _, f in cells)
-    expected = math.ceil(9 * 32 / 13)
-    assert len(cells) == 4 and fill == expected, \
-        f"Corvin HP bar ignored scaled 13 HP maximum: fill {fill} != {expected} ({cells})"
-    pb.stop(save=False)
-    print("[corvin-hp-bar] PASS sight bar uses scaled regular-enemy maximum")
+    for cls, name in enumerate(("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")):
+        pb, enemy = corvin_skeleton_room(class_down=cls)
+        for hp in (9, 5):            # two hits off a 13-HP Skeleton
+            pb.memory[enemy + 14] = hp
+            for _ in range(6):
+                pb.tick()
+                cells = bar_cells(pb)
+                assert not cells, f"{name}: a regular monster at {hp} HP shows a bar {cells}"
+        assert pb.memory[enemy] == 2 and pb.memory[enemy + 1] & 1, \
+            f"{name}: the Skeleton died; the no-bar check would be vacuous"
+        pb.stop(save=False)
+    print("[regular-no-bar] PASS no class shows a bar on a hit regular monster")
 
 
 if __name__ == "__main__":

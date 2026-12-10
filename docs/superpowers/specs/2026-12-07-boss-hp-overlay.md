@@ -1,4 +1,4 @@
-# (Mini)boss HP overlay bar (#314, #277)
+# (Mini)boss HP overlay bar (#314, #277, #569)
 
 ## Problem
 
@@ -11,17 +11,28 @@
 ## Design
 
 Four OBJ cells at the top right of the playfield: screen x 124..155, rows
-2..9, OAM y 18 / x 132..156. They hold 32 px of fill, so the bar steps every
-1/32 of max HP (Cinder: 7.5 HP, about 2.5 hits). It is the only enemy HP
-meter (#556): the WINDOW lane (cols 12-15) stays the Will meter in every
-fight. It used to repeat the boss as four segments over Will, which read as
-two enemy meters in a mini-boss fight.
+2..9, OAM y 18 / x 132..156. Since #569 they are an 8-bit pip meter: a
+boss emblem, then six gem pips (two per cell, 1-px gaps) that empty a half
+pip at a time, right to left. That is 12 steps, one per 1/12 of max HP
+(Cinder: 20 HP, so a 60-HP segment still spans three steps). It is the only
+enemy HP meter (#556): the WINDOW lane (cols 12-15) stays the Will meter in
+every fight. It used to repeat the boss as four segments over Will, which
+read as two enemy meters in a mini-boss fight.
 
-- **Art:** nine fill tiles (0..8 px) in **OBJ VRAM bank 1, 245..253**. That
-  is past the last bank-1 item tile (244, Morningstar big). Uploaded on each
-  hidden→shown transition with interrupts held off around `VBK_REG=1`.
-  Border is colour 3, fill colour 1, drained colour 2, all on OBJ palette 4
-  (heart red; Hexa swaps palette 4 for its cool shot colours).
+- **Art (#569):** six tiles in **OBJ VRAM bank 1, 245..250**, past the last
+  bank-1 item tile (244, Morningstar big): the emblem, then pip pairs
+  showing 4, 3, 2, 1 and 0 half pips. Uploaded on each hidden→shown
+  transition, with interrupts held off around `VBK_REG=1`. All on OBJ
+  palette 4 (light red 1, dark red 2, gold 3; Hexa swaps palette 4 for its
+  cool shot colours).
+  - The emblem (8x8 cute skull) and one pip (3x6 gem) are GPT Image 2 art
+    picked through sprite-eval (`tools/sprite_eval/quintra-bossbar-*.yaml`),
+    stored in `assets/boss_bar/`.
+  - `scripts/gen_boss_bar_art.py` writes `src/render/boss_bar_art.h`. An
+    empty pip is the full pip with its light red turned dark red; a half pip
+    has drained its top half.
+  - The emblem needs a gold outline: dark red scored 13.6 contrast on the
+    dungeon floor and failed every candidate.
 - **OAM:** the entity pass writes the bar into the first generic cells, after
   the large-boss and Hexa limb owners. The rotation then drops bullets, never
   the bar. In the Cinder Rex phase the generic range is 4..15, so the bar
@@ -34,31 +45,40 @@ two enemy meters in a mini-boss fight.
 - **Source:** the existing room poll. The bar shows for a Stone Sentinel
   (every stage Colossus, the compact dungeon miniboss and the table-driven
   late mini-bosses), the Bellwarden (stage 6+ Dread Bell mini-boss) and the
-  HUNT target. Max HP is the boss's latched `ai_data[6]`; the Bellwarden has
-  no such byte, so the bar latches the HP it first sees after a room entry
-  (`entity_init_room` hides the bar). Corvin's raven sight (perk 3) reads a
-  regular enemy on the same bar when no boss is up (#556). The poll passes
+  HUNT target. Max HP is the boss's latched `ai_data[6]`; a Warden and the
+  Bellwarden have no such byte, so the bar latches the HP it first sees after
+  a room entry (`entity_init_room` hides the bar). **Regular monsters never
+  get a bar (#569).** Corvin's raven sight used to put the first regular
+  enemy of every Corvin run on it, which read as "monsters have health bars";
+  that reveal is removed. The poll passes
   the index and max to `boss_bar_track` (bank 32), which re-tiles only when
   HP or max changes and hides the bar when nothing is tracked.
-- **Bank budget:** bank 1 is at its floor. The raven-sight block and its
-  table helper moved verbatim to `boss_bar_raven` (bank 32): bank 1 went
-  from 277 B free to 364. Home gains one banked call (17 B left).
+- **Bank budget:** bank 1 is at its floor. The raven-sight block was moved
+  to bank 32 as `boss_bar_raven`; #569 deleted it. Bank 32 has 414 B free
+  with the art array.
 
 ## Tests
 
-`scripts/test_boss_bar.py` (in `make verify`) covers Crystal, Cinder, Hydra
-and the Reaper hunt. At HP max, 3/4, 1/2, 1/4 and 1 it checks:
+`scripts/test_boss_bar.py` (in `make verify`) covers Crystal, Cinder, Hydra,
+the stage-1 Warden and the Reaper hunt. At HP max, 3/4, 1/2, 1/4 and 1 it
+checks:
 - four bank-1 cells at the fixed spot;
-- fill = ceil(hp*32/max), filled left to right;
-- on Cinder, 120 → 112 HP moves the bar (#277);
+- the emblem comes first;
+- pips = ceil(hp*12/max) half steps, emptying right to left;
+- the VRAM art matches `boss_bar_art.h` byte for byte;
+- on Cinder, one step's worth of HP moves the bar, and a 60-HP segment
+  spans two or more steps (#277);
 - a real Picsean MAX vortex during Cinder's Kilnback act draws without
   covering the bar;
 - the bar is gone after the boss.
 
 `scripts/test_hud_single_enemy_meter.py` (#556, CI and `make verify`):
 Colossus, Warden mini-boss and Bellwarden fights show the overlay while the
-WINDOW lane stays a Will digit plus three bars on palette 5; an ordinary
-room shows no enemy meter; Corvin's reveal is on the overlay.
-`test_corvin_hp_bar.py` checks the reveal's scaled max on the overlay.
+WINDOW lane stays a Will digit plus three bars on palette 5. An ordinary
+room shows no enemy meter, Corvin's included.
+
+`test_corvin_hp_bar.py` (#569): for all five classes, a regular-room
+Skeleton hit to 9 and then 5 HP draws no bar cell. On beta88 it fails for
+Corvin.
 
 `QUINTRA_SHOT_DIR` saves stills.

@@ -135,17 +135,14 @@ def shoot(pb, boss, seen, where, timer):
 
 
 def boss_bar(pb):
-    """Fill (0..8 px) of each overlay bar cell, left to right.
+    """Half pips shown by each overlay pip cell (4..0), left to right.
 
-    Since #522 (#314) the boss HP bar is four OBJ cells at the top right
-    (tiles 245..253, OAM y 18, x 132..156); see test_boss_bar.py.
+    Since #522 (#314) the boss HP bar is four OBJ cells at the top right, and
+    since #569 an emblem plus six gem pips; see test_boss_bar.py.
     """
-    cells = []
-    for i in range(40):
-        y, x, tile = (pb.memory[OAM + i * 4 + k] for k in range(3))
-        if 245 <= tile <= 253 and y == 18 and x in (132, 140, 148, 156):
-            cells.append((x, tile - 245))
-    return [fill for _, fill in sorted(cells)]
+    from test_boss_bar import bar_cells, pip_steps
+    cells = bar_cells(pb)
+    return pip_steps(cells) if cells else []
 
 
 def main():
@@ -222,10 +219,10 @@ def main():
     assert not pb.memory[notice], "HUD notice never expired during Rex"
     keep_alive(pb, 4)
     bar = boss_bar(pb)
-    assert len(bar) == 4, f"boss HP bar is not shown during Rex: cells {bar}"
+    assert len(bar) == 3, f"boss HP bar is not shown during Rex: pips {bar}"
     max_hp = pb.memory[boss + 23]  # latched ai_data[6]
-    expected = min(32, -(-80 * 32 // max_hp)) if max_hp else None
-    assert sum(bar) == expected and 0 < sum(bar) < 32, (
+    expected = min(12, -(-80 * 12 // max_hp)) if max_hp else None
+    assert sum(bar) == expected and 0 < sum(bar) < 12, (
         f"boss HP bar does not show 80 of {max_hp} HP: cells {bar}")
 
     pb.stop(save=False)
