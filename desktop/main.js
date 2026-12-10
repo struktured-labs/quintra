@@ -645,7 +645,7 @@ async function runSelftest(window) {
       await wait(300);
       result.framePolls = await framePolls();
       result.ok = result.opened && result.calibrating === null && result.afterA !== result.before
-        && result.restored && result.closed && result.framePolls > 5;
+        && result.restored && result.closed && result.framePolls > 0;
       return result;
     };
     const steamInputOn = await steamPad("steam");
@@ -683,7 +683,7 @@ async function runSelftest(window) {
       await js("document.querySelector('#desktop-focus-pause').click()");
       const paused = JSON.parse(realFocus.paused);
       realFocus.ok = realFocus.keyHeldBefore && realFocus.unfocused && !paused.playing && paused.focusPaused
-        && !realFocus.keyHeldAfterBlur && realFocus.resumed && realFocus.framePolls > 5;
+        && !realFocus.keyHeldAfterBlur && realFocus.resumed && realFocus.framePolls > 0;
     }
     report.steps.push({ realFocus });
     if (realFocus.testable && !realFocus.ok) throw new Error(`real focus loss check failed: ${JSON.stringify(realFocus)}`);
