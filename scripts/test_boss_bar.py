@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""(Mini)boss HP overlay bar (#314, #277).
+"""(Mini)boss HP overlay bar (#314, #277, #569).
 
-For a stage Colossus (Crystal, Ember's Cinder Rex, Blood Hydra) and the
-return-leg Reaper hunt:
-  * four bank-1 OBJ cells sit at the top right (screen 124..155, rows 2..9);
-  * their fill reads ceil(hp * 32 / max), so Cinder Rex's 60-HP HUD segment
-    (#277) now moves every 8 HP instead of every 60;
+For a stage Colossus (Crystal, Ember's Cinder Rex, Blood Hydra), a stage
+Warden mini-boss and the return-leg Reaper hunt:
+  * four bank-1 OBJ cells sit at the top right (screen 124..155, rows 2..9):
+    a boss emblem, then six gem pips (#569, 8-bit pips instead of a smooth
+    fill), two per cell;
+  * the pips read ceil(hp * 12 / max) half pips, emptying right to left, so
+    Cinder Rex's 60-HP HUD segment (#277) still spans several steps;
   * the bar disappears once the (mini)boss is gone.
+Regular monsters never get the bar (test_corvin_hp_bar.py).
 """
 import math
 import os
@@ -14,19 +17,35 @@ import os
 from test_boss_identity import EN, PL, enter_boss
 
 BAR_TILE = 245
+BAR_TILES = 6            # emblem + five pip-pair tiles (4..0 half steps)
+STEPS = 12
 BAR_Y = 18
 BAR_X = (132, 140, 148, 156)
 SHOT_DIR = os.environ.get('QUINTRA_SHOT_DIR')
 
 
 def bar_cells(pb):
+    """(x, tile offset) of each visible bar cell, left to right."""
     cells = []
     for i in range(40):
         y, x, tile, prop = (pb.memory[0xFE00 + i * 4 + k] for k in range(4))
-        if BAR_TILE <= tile <= BAR_TILE + 8 and y == BAR_Y and x in BAR_X:
+        if BAR_TILE <= tile < BAR_TILE + BAR_TILES and y == BAR_Y and x in BAR_X:
             assert prop & 0x08, ('bar cell reads VRAM bank 0', i, prop)
             cells.append((x, tile - BAR_TILE))
     return sorted(cells)
+
+
+def pip_steps(cells):
+    """Half steps shown by each pip cell (4..0), left to right."""
+    assert cells and cells[0][1] == 0, ('bar does not start with the emblem', cells)
+    assert all(1 <= t <= 5 for _, t in cells[1:]), ('emblem tile in a pip cell', cells)
+    return [5 - t for _, t in cells[1:]]
+
+
+def bar_fill(pb):
+    """Half pips the bar shows (0 when hidden)."""
+    cells = bar_cells(pb)
+    return sum(pip_steps(cells)) if cells else 0
 
 
 def tick(pb, n):
@@ -36,30 +55,32 @@ def tick(pb, n):
         pb.tick()
 
 
-def check_bar(pb, boss, label):
+def check_bar(pb, boss, label, latched=True):
     # Wait for the max-HP latch and the first poll that uploads and shows
-    # the bar; some Colossi latch on their very first tick.
+    # the bar; some Colossi latch on their very first tick. A Warden has no
+    # max-HP byte (latched=False): the bar latches the HP it first sees.
     for _ in range(600):
-        if pb.memory[boss + 23] and len(bar_cells(pb)) == 4:
+        if (pb.memory[boss + 23] or not latched) and len(bar_cells(pb)) == 4:
             break
         tick(pb, 1)
-    max_hp = pb.memory[boss + 23]
-    assert max_hp, f'{label}: boss never latched max HP'
-    # The bar art is uploaded to VRAM bank 1 when the bar first shows.
-    full = bytes(pb.memory[1, 0x8000 + (BAR_TILE + 8) * 16:0x8000 + (BAR_TILE + 9) * 16])
-    assert full[4:6] == b'\xff\x00', (label, 'bank-1 full tile art missing', full.hex())
+    max_hp = pb.memory[boss + 23] if latched else pb.memory[boss + 14]
+    assert max_hp and len(bar_cells(pb)) == 4, f'{label}: bar never showed with a max HP'
+    # The bar art (boss_bar_art.h) is uploaded to VRAM bank 1 when the bar
+    # first shows: every tile, emblem and pip pairs, byte for byte.
+    vram = bytes(pb.memory[1, 0x8000 + BAR_TILE * 16:0x8000 + (BAR_TILE + BAR_TILES) * 16])
+    assert vram == art_bytes(), (label, 'bank-1 bar art missing or stale', vram.hex())
     seen = []
     for hp in (max_hp, max_hp * 3 // 4, max_hp // 2, max_hp // 4, 1):
         pb.memory[boss + 14] = hp
         tick(pb, 4)
         cells = bar_cells(pb)
         assert [x for x, _ in cells] == list(BAR_X), (label, hp, 'bar cells', cells)
-        fill = sum(f for _, f in cells)
-        expected = min(32, math.ceil(hp * 32 / max_hp))
+        steps = pip_steps(cells)
+        fill = sum(steps)
+        expected = min(STEPS, math.ceil(hp * STEPS / max_hp))
         assert fill == expected, (label, hp, max_hp, fill, expected)
-        # Fill runs left to right: no partial cell before a full one.
-        fills = [f for _, f in cells]
-        assert fills == sorted(fills, reverse=True), (label, fills)
+        # Pips empty right to left: no partial cell before a full one.
+        assert steps == sorted(steps, reverse=True), (label, steps)
         seen.append(fill)
         if SHOT_DIR and hp == max_hp // 2:
             pb.screen.image.resize((480, 432), 0).save(
@@ -97,17 +118,44 @@ def check_stage(stage, label):
         assert drew, 'Tide Vortex never drew; the overlap check is vacuous'
         pb.memory[addr('_picsean_vortex_ticks')] = 0
         tick(pb, 2)
-        # #277: one 60-HP HUD segment of Cinder Rex spans eight bar steps.
+        # #277: one 60-HP HUD segment of Cinder Rex spans several half pips.
+        step_hp = math.ceil(max_hp / STEPS)
         pb.memory[boss + 14] = 120
         tick(pb, 4)
-        before = sum(f for _, f in bar_cells(pb))
-        pb.memory[boss + 14] = 112
+        before = bar_fill(pb)
+        pb.memory[boss + 14] = 120 - step_hp
         tick(pb, 4)
-        after = sum(f for _, f in bar_cells(pb))
-        assert after < before, ('Cinder bar did not move for 8 HP', before, after)
+        after = bar_fill(pb)
+        assert after < before, ('Cinder bar did not move for one step', step_hp, before, after)
+        assert 60 * STEPS // max_hp >= 2, ('a 60-HP segment spans under two steps', max_hp)
     pb.memory[boss] = pb.memory[boss + 1] = 0
     tick(pb, 4)
     assert not bar_cells(pb), (label, 'bar outlived the boss')
+    pb.stop(save=False)
+    print(f'[boss-bar] {label} max={max_hp} fills={seen}')
+
+
+def art_bytes():
+    """The bar's tile bytes, parsed from the generated boss_bar_art.h."""
+    import re
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / 'src/render/boss_bar_art.h').read_text()
+    body = re.search(r'boss_bar_art\[\d+\] = \{(.*?)\};', src, re.S).group(1)
+    data = bytes(int(v, 16) for v in re.findall(r'0x([0-9A-Fa-f]{2})', body))
+    assert len(data) == BAR_TILES * 16, len(data)
+    return data
+
+
+def check_warden(stage, label):
+    """A stage Warden mini-boss gets the same bar."""
+    from test_late_minibosses import boot, warden_of
+    pb = boot(stage)
+    boss = warden_of(pb)
+    assert boss is not None, (label, 'no Warden in the warden room')
+    max_hp, seen = check_bar(pb, boss, label, latched=False)
+    pb.memory[boss] = pb.memory[boss + 1] = 0
+    tick(pb, 4)
+    assert not bar_cells(pb), (label, 'bar outlived the mini-boss')
     pb.stop(save=False)
     print(f'[boss-bar] {label} max={max_hp} fills={seen}')
 
@@ -134,5 +182,6 @@ if __name__ == '__main__':
     check_stage(0, 'crystal')
     check_stage(2, 'cinder')
     check_stage(7, 'hydra')
+    check_warden(0, 'warden-crystal')
     check_hunt()
-    print('[boss-bar] PASS overlay bar tracks HP for Colossi and the hunt, hides after')
+    print('[boss-bar] PASS pip bar tracks HP for Colossi, Wardens and the hunt, hides after')

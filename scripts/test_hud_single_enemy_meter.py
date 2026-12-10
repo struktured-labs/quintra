@@ -11,8 +11,8 @@ stage 6+ Bellwarden:
   * the overlay bar (four bank-1 OBJ cells, top right) is shown;
   * the WINDOW lane still reads the Will meter: a level digit and three
     bar cells on the Will palette (5), never the old boss lane (palette 7).
-In an ordinary room with no boss the overlay stays hidden, and Corvin's HP
-reveal (perk 3) reads its target on the overlay bar, not in the Will lane.
+In an ordinary room with no boss the overlay stays hidden for every class:
+since #569 Corvin's raven-sight reveal is gone too.
 
   QUINTRA_SHOT_DIR=dir python scripts/test_hud_single_enemy_meter.py
 """
@@ -97,7 +97,7 @@ def check_miniboss(stage, label):
 
 
 def check_regular_rooms():
-    """No boss: no overlay. Corvin: the overlay is his HP reveal."""
+    """No boss: no overlay, Corvin included (#569)."""
     from test_corvin_hp_bar import corvin_skeleton_room
     pb, enemy = corvin_skeleton_room(class_down=0)   # Wolfkin
     tick(pb, 8)
@@ -109,11 +109,11 @@ def check_regular_rooms():
     pb, enemy = corvin_skeleton_room(class_down=2)   # Corvin
     tick(pb, 8)
     cells = bar_cells(pb)
-    shot(pb, 'corvin-reveal')
+    shot(pb, 'corvin-regular')
     assert_will_lane(pb, 'Corvin regular room')
-    assert len(cells) == 4, ('Corvin HP reveal missing from the overlay', cells)
+    assert not cells, ('Corvin shows a bar on a regular monster (#569)', cells)
     pb.stop(save=False)
-    print('[hud-556] Corvin: HP reveal on the overlay, Will lane intact')
+    print('[hud-556] Corvin: no bar on a regular monster, Will lane intact')
 
 
 def main():

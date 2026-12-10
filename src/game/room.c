@@ -2031,7 +2031,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // ---- Boss HP bar + room-clear detection in one entity sweep.
     // boss_bar caches HP so polling re-tiles only on change.
     {
-        u8 i, found = 0, alive = 0, corvin_i = 0xFF, boss_i = 0xFF, boss_max = 0;
+        u8 i, found = 0, alive = 0, boss_i = 0xFF, boss_max = 0;
         // Walk a pointer: `entities[i]` re-multiplies i by the 28-byte
         // stride on every access, which made this every-frame sweep ~half
         // of room_tick in a busy room.
@@ -2041,7 +2041,6 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             /* Unkillable Bubbles must never block unsealing or rooms_cleared. */
             if (se->ai_data[0] == ENEMY_BUBBLE && ENEMY_IS_CLEAR_HAZARD(se)) continue;
             alive++;
-            if (corvin_i == 0xFF) corvin_i = i;
             if (found) continue;
             if (se->ai_data[0] == ENEMY_STONE_SENTINEL
                     || (room_encounter_kind == ENCOUNTER_HUNT
@@ -2059,12 +2058,11 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             }
         }
         // The overlay bar is the only enemy HP meter (#556); the WINDOW lane
-        // below stays the Will meter through (mini)boss fights.
-        // Corvin's raven sight (perk 3) reads a regular enemy on the same bar.
-        if (!found && player.class_id == 2 && corvin_i != 0xFF)
-            boss_bar_raven(corvin_i);
-        else
-            boss_bar_track(boss_i, boss_max);
+        // below stays the Will meter through (mini)boss fights. Only a
+        // (mini)boss or the hunt's Reaper gets it: regular monsters never
+        // show a bar, Corvin's included (#569; the raven-sight reveal is
+        // gone).
+        boss_bar_track(boss_i, boss_max);
         // The director resolves at the hostile-count boundary: WAVE can add
         // its second formation before the ordinary zero-enemy clear path,
         // while HOLD and ELITE can release the exits with optional enemies
