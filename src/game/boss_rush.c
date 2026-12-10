@@ -30,7 +30,7 @@ BANKREF(rush_enter)
 
 u8 rush_state;
 
-// Everything but the two per-frame bytes lives in cart SRAM bank 2 (unused
+// Everything but the one per-frame byte (rush_state) lives in cart SRAM bank 2 (unused
 // by the campaign): WRAM has no room above the stack floor. Each entry point
 // copies the block into a stack frame (R) and writes it back on the way out.
 typedef struct {
