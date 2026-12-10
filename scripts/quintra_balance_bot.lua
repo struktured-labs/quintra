@@ -1689,22 +1689,50 @@ end
 -- endurance trial crawled at ~2 fps and never wrote its CSV row.
 local body_goal_pixel_routes, body_goal_pixel_route_count = {}, 0
 
--- Accepted runes change from BGT_SWITCH to ordinary-looking crystal floor.
--- The cartridge now permits crossing those confirmed notes, but retaining
--- the visible fixture coordinates keeps the controller from accidentally
--- pressing an unconfirmed rune while routing to its intended target.
+-- Rune plates are pitch-coloured note tiles (#115): idle BGT_NOTE_0..4
+-- (111..115), lit BGT_NOTE_LIT_0..4 (116..120), and the reset flash
+-- BGT_NOTE_FLASH (121). They are no longer BGT_SWITCH (33); treating "not
+-- 33" as lit made the controller believe every note was already played and
+-- park on a step-off goal forever (#601).
+local RUNE_NOTE_IDLE_LO, RUNE_NOTE_LIT_LO, RUNE_NOTE_LIT_HI, RUNE_NOTE_FLASH =
+    111, 116, 120, 121
+function rune_tile_is_plate(tile)
+    return tile >= RUNE_NOTE_IDLE_LO and tile <= RUNE_NOTE_FLASH
+end
+function rune_tile_is_lit(tile)
+    return tile >= RUNE_NOTE_LIT_LO and tile <= RUNE_NOTE_LIT_HI
+end
+
+-- The visible Waystone layout: three notes on the first dungeon, four corner
+-- notes on the second, and the corners plus a centre pivot after that. The
+-- cartridge chooses by bosses beaten, not by stage index, so read which
+-- fixtures are actually drawn instead of guessing from the stage.
+function puzzle_rune_layout()
+    if TM == 0 then return nil end
+    local function plate(x, y) return rune_tile_is_plate(emu:read8(TM + y * 20 + x)) end
+    if plate(3, 4) and plate(16, 4) and plate(4, 12) and plate(15, 12) then
+        if plate(10, 8) then
+            return 5, {3, 16, 4, 15, 10}, {4, 4, 12, 12, 8}
+        end
+        return 4, {3, 16, 4, 15}, {4, 4, 12, 12}
+    end
+    if plate(5, 8) and plate(10, 5) and plate(14, 10) then
+        return 3, {5, 10, 14}, {8, 5, 10}
+    end
+    return nil
+end
+
+-- Retaining the visible fixture coordinates keeps the controller from
+-- accidentally pressing an unconfirmed rune while routing to its intended
+-- target. Confirmed notes may be crossed, but avoiding them costs nothing.
 function puzzle_rune_fixture_at(tx, ty)
     if PUZZLE_KIND == 0 or emu:read8(PUZZLE_KIND) ~= 2 then return false end
-    if emu:read8(RS + 11) == 0 then
-        return (tx == 5 and ty == 8)
-            or (tx == 10 and ty == 5)
-            or (tx == 14 and ty == 10)
+    local count, xs, ys = puzzle_rune_layout()
+    if not count then return false end
+    for i = 1, count do
+        if xs[i] == tx and ys[i] == ty then return true end
     end
-    return (tx == 3 and ty == 4)
-        or (tx == 16 and ty == 4)
-        or (tx == 4 and ty == 12)
-        or (tx == 15 and ty == 12)
-        or (tx == 10 and ty == 8)
+    return false
 end
 
 function puzzle_phase_fixture_at(tx, ty)
@@ -1983,19 +2011,16 @@ function puzzle_controller_step(room, px, py, frame)
         return body_goal_step(px, py, goal_x, goal_y)
     elseif kind == 2 and locked ~= 0 then
         local seed = puzzle_run_seed(room)
-        local stage = emu:read8(RS + 11)
-        local rune_count = stage == 0 and 3 or (stage == 1 and 4 or 5)
-        local rune_x, rune_y
+        local rune_count, rune_x, rune_y = puzzle_rune_layout()
+        if not rune_count then return nil end
         local order
         if rune_count == 3 then
             local orders = {
                 {0, 1, 2}, {0, 2, 1}, {1, 0, 2},
                 {1, 2, 0}, {2, 0, 1}, {2, 1, 0}
             }
-            rune_x, rune_y = {5, 10, 14}, {8, 5, 10}
             order = orders[(math.floor(seed / 256) % 6) + 1]
         else
-            rune_x, rune_y = {3, 16, 4, 15, 10}, {4, 4, 12, 12, 8}
             order = {}
             local at = (seed % 256) % rune_count
             local step = rune_count == 4
@@ -2006,8 +2031,8 @@ function puzzle_controller_step(room, px, py, frame)
                 at = (at + step) % rune_count
             end
         end
-        -- A wrong or high-speed contact visibly resets every rune to tile 33.
-        -- Keep the controller's objective synchronized with that public
+        -- A wrong or high-speed contact visibly resets every rune to its idle
+        -- note tile. Keep the controller's objective synchronized with that public
         -- feedback instead of retaining a stale third-rune index forever.
         -- Conversely, a crystal-colored floor tile proves that the expected
         -- prefix was accepted even if the pilot crossed it between samples.
@@ -2016,7 +2041,7 @@ function puzzle_controller_step(room, px, py, frame)
             local visible_rune = order[step_index] + 1
             local visible_tile = emu:read8(
                 TM + rune_y[visible_rune] * 20 + rune_x[visible_rune])
-            if visible_tile == 33 then break end
+            if not rune_tile_is_lit(visible_tile) then break end
             visible_progress = step_index
         end
         local visible_next = math.min(rune_count, visible_progress + 1)
@@ -2035,7 +2060,7 @@ function puzzle_controller_step(room, px, py, frame)
                 rune, emu:read8(TM + ty * 20 + tx), px, py, goal_x, goal_y))
         end
         if not puzzle_rune_stepoff
-            and emu:read8(TM + ty * 20 + tx) ~= 33 then
+            and rune_tile_is_lit(emu:read8(TM + ty * 20 + tx)) then
             puzzle_rune_stepoff = true
             goal_x = (tx + 1) * 8 - 8
         elseif puzzle_rune_stepoff
