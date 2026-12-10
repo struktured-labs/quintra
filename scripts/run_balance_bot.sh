@@ -17,7 +17,12 @@ MAX_COMBAT_STALLS="${QUINTRA_BALANCE_MAX_COMBAT_STALLS:-}"
 MAX_ROUTE_STALLS="${QUINTRA_BALANCE_MAX_ROUTE_STALLS:-}"
 MAX_WORLD_HOPS="${QUINTRA_BALANCE_MAX_WORLD_HOPS:-}"
 REQUIRED_ENEMIES="${QUINTRA_BALANCE_REQUIRED_ENEMIES:-}"
-HOST_TIMEOUT="${QUINTRA_BALANCE_HOST_TIMEOUT:-180}"
+# Wall-clock cap per mGBA attempt. 180 s fits the default 10,800-frame
+# trial, but a 90k-frame Endurance trial takes ~155 s on a GitHub runner, so
+# a fixed 180 s cap dropped slow rows and failed the matrix (#203). Scale the
+# default with the frame budget: FRAMES/150 s, never below 180 s.
+DEFAULT_HOST_TIMEOUT=$(( FRAMES / 150 > 180 ? FRAMES / 150 : 180 ))
+HOST_TIMEOUT="${QUINTRA_BALANCE_HOST_TIMEOUT:-$DEFAULT_HOST_TIMEOUT}"
 MGBA_BIN="${QUINTRA_MGBA_BIN:-mgba-headless}"
 MGBA_STATE="${QUINTRA_MGBA_STATE:-}"
 RESUME_STATE="${QUINTRA_BALANCE_RESUME_STATE:-0}"
@@ -110,6 +115,7 @@ for run in "${RUN_IDS[@]}"; do
       echo "$HEADER" > "$trial_csv"
       before=$(wc -l < "$trial_csv")
       log="$TRIAL_DIR/mgba-$run-$class-$attempt.log"
+      attempt_start=$SECONDS
       save_dir="$MGBA_SAVE_ROOT/run-$run-class-$class-attempt-$attempt"
       mkdir -p "$save_dir"
       mgba_save_args=(-C "savegamePath=$save_dir")
@@ -200,7 +206,11 @@ for run in "${RUN_IDS[@]}"; do
           echo "[balance] ERROR could not commit run $run class $class" >&2
         fi
       fi
-      echo "[balance] missing or duplicate trial row; retrying run $run class $class (attempt $attempt/2)" >&2
+      elapsed=$((SECONDS - attempt_start))
+      if [ "$elapsed" -ge "$HOST_TIMEOUT" ]; then
+        echo "[balance] run $run class $class hit the ${HOST_TIMEOUT}s host timeout (QUINTRA_BALANCE_HOST_TIMEOUT)" >&2
+      fi
+      echo "[balance] missing or duplicate trial row; retrying run $run class $class (attempt $attempt/2, ${elapsed}s)" >&2
     done
     if [ "$completed" != true ]; then
       echo "[balance] ERROR no CSV row for run $run class $class after retry" >&2
