@@ -340,6 +340,20 @@ void enemy_anim_tick(void) BANKED {
         set_sprite_data(e->sprite_tile, n, enemy_anim_atlas + ((u16)u << 4));
     }
 }
+
+// Called by enemy_spawn (#503). The tick above only streams on 16-frame
+// beats, so a body spawned between beats drew whatever its slot held. For
+// the specialists at 208..220 that is town-resident or boss-shot art.
+// Upload this beat's frame now; the next tick carries on from it.
+void enemy_anim_prime(u8 eid) BANKED {
+    u8 u, n;
+    if (eid >= sizeof(enemy_anim_unit)) return;
+    u = enemy_anim_unit[eid];
+    if (u == 0xFF) return;
+    n = enemy_anim_tiles[eid];
+    if ((entity_anim_counter >> 4) & 1) u = (u8)(u + n);
+    set_sprite_data(enemy_anim_slot[eid], n, enemy_anim_atlas + ((u16)u << 4));
+}
 "#);
     o
 }
