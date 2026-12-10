@@ -31,7 +31,6 @@ u8 room_hidden_secret_x2;
 u8 room_hidden_secret_y2;
 u8 room_hidden_secret_bit;
 u8 room_hidden_secret_restored;
-u8 secret_vault_spent;
 u8 room_socket_x = 0xFF;
 u8 room_socket_y = 0xFF;
 
@@ -423,6 +422,10 @@ void puzzle_prepare_room(void) BANKED {
             room_tilemap[my][mx] = room_tilemap[my2][mx2] = BGT_DOOR;
             secret_door_x = mx; secret_door_y = my;
             secret_door_x2 = mx2; secret_door_y2 = my2;
+            // #443: the coordinates now name the open mouth (kind stays
+            // NONE, so no glint or walk-through reads them).
+            room_hidden_secret_x = mx; room_hidden_secret_y = my;
+            room_hidden_secret_x2 = mx2; room_hidden_secret_y2 = my2;
             room_hidden_secret_restored = 1;
             return;
         }
@@ -494,12 +497,21 @@ void puzzle_prepare_room(void) BANKED {
     }
 }
 
+// #443: a cairn's reward mouth is the north wall pair (6,0)-(7,0). Once it
+// opens, point the hidden coordinates at it so the vault arm can tell this
+// mouth from an amber crack in the same court.
+static void open_cairn_mouth(void) {
+    room_hidden_secret_x = 6; room_hidden_secret_y = 0;
+    room_hidden_secret_x2 = 7; room_hidden_secret_y2 = 0;
+    room_open_secret(6, 0);
+}
+
 u8 puzzle_on_block_moved(u8 old_x, u8 old_y) BANKED {
     if (room_hidden_secret_kind == HIDDEN_SECRET_PUSH
         && old_x == room_hidden_secret_x && old_y == room_hidden_secret_y) {
         room_hidden_secret_kind = HIDDEN_SECRET_NONE;
         run_state.dungeon_phase |= room_hidden_secret_bit;
-        room_open_secret(6, 0);
+        open_cairn_mouth();
         sfx_play(SFX_PUZZLE);
         return 0; // optional discovery never clears a live combat seal
     }
@@ -537,6 +549,21 @@ u8 puzzle_on_block_moved(u8 old_x, u8 old_y) BANKED {
     return 1;
 }
 
+void puzzle_arm_secret_vault(u8 tx, u8 ty) BANKED {
+    u8 v = (u8)(run_state.secret_vault_looted & RUN_VAULT_LOOTED_MASK);
+    u8 b = room_hidden_secret_bit, s = 0;
+    // Only this court's own hidden mouth claims the slot: an amber crack in
+    // the same court leads to an ordinary fresh cache (#437/#443).
+    if (b && ((tx == room_hidden_secret_x && ty == room_hidden_secret_y)
+            || (tx == room_hidden_secret_x2 && ty == room_hidden_secret_y2))
+        && (room_hidden_secret_kind == HIDDEN_SECRET_WALK
+            || (run_state.dungeon_phase & b))) {
+        while (b > RUN_HIDDEN_SECRET_BIT(0)) { b >>= 1; ++s; }
+        v |= (u8)(RUN_VAULT_ACTIVE_BIT | (u8)(s << RUN_VAULT_SLOT_SHIFT));
+    }
+    run_state.secret_vault_looted = v;
+}
+
 u8 puzzle_try_hidden_shot(u8 tx, u8 ty) BANKED {
     if (room_hidden_secret_kind != HIDDEN_SECRET_SHOT) return 0;
     if (!((tx == room_hidden_secret_x && ty == room_hidden_secret_y)
@@ -558,7 +585,7 @@ u8 puzzle_chime_reveal(void) BANKED {
     // The disguised cairn's reward threshold is the north wall; replacing
     // its middle 2x2 body with two door tiles recreates the old confusing
     // "holes in the floor" visual. Wall secrets open where they were found.
-    if (kind == HIDDEN_SECRET_PUSH) room_open_secret(6, 0);
+    if (kind == HIDDEN_SECRET_PUSH) open_cairn_mouth();
     else room_open_secret(room_hidden_secret_x, room_hidden_secret_y);
     sfx_play(SFX_PUZZLE);
     return 1;

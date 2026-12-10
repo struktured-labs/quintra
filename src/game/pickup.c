@@ -1389,6 +1389,11 @@ u8 pickup_check_player_collision(void) BANKED {
                     status_player_apply(QSTATUS_REGEN, 60);
                     break;
             }
+            // #443: taking any hoard piece marks this hidden vault looted.
+            if ((entities[i].ai_data[7] & PICKUP_SECRET_TIMER_MARK)
+                && (run_state.secret_vault_looted & RUN_VAULT_ACTIVE_BIT))
+                run_state.secret_vault_looted |=
+                    RUN_VAULT_SLOT_BIT(run_state.secret_vault_looted);
             entity_kill(i);
             any = 1;
         }
