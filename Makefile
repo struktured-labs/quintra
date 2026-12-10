@@ -207,6 +207,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_will_tiers.py
 	$(PYBOY_RUN) scripts/test_picsean_tide_vortex.py
 	$(PYBOY_RUN) scripts/test_will_max_v2.py
+	$(PYBOY_RUN) scripts/test_rare_champions.py
 	$(PYBOY_RUN) scripts/test_wolfkin_max_dive_spin.py
 	$(PYBOY_RUN) scripts/test_wolfkin_max_continuity.py
 	$(PYBOY_RUN) scripts/test_sauran_aftershock.py
