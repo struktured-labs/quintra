@@ -10,7 +10,10 @@ so the grid is unchanged.
 
 Checks, on a real handoff into the Riftwild and six seeded fields
 (one per climate zone):
-  * each record matches a host mirror of the field's live tilemap;
+  * each record matches a host mirror of the field's tilemap at the moment
+    riftwild_chart_record runs (the end of riftwild_terrain_apply), taken
+    by a hook: landmarks stamped later (a pool, a well ring) are not
+    terrain and are not charted;
   * the Compass draws exactly those tiles, on the base or water palette.
     Nodes and walked paths are byte-identical to the Compass with no chart;
     every tile that differs is a chart cell that used to be blank;
@@ -46,7 +49,7 @@ def area_feature(pb, x0, y0, w):
             tile = D.wide_tile(pb, x0 + x, y0 + y)
             if tile in count:
                 count[tile] += 1
-    best, best_n = 0, (2 if w > 14 else 1) * MIN_SAMPLES - 1
+    best, best_n = 0, MIN_SAMPLES - 1
     for tile in FEATURES:
         if count[tile] > best_n:
             best, best_n = tile, count[tile]
@@ -114,19 +117,27 @@ def chart_cells(records):
 
 def main():
     pb = PyBoy(str(D.ROM), window="null", cgb=True)
-    # Main's class-select clock: the seeded fields cover several climates
-    # only on that run seed (#572: the fold's menus reach A at 179).
-    D.enter_riftwild(pb, clock=181)
-    records = {0: expected_record(pb)}
+    seen = {}
+
+    def on_record(_):
+        # The field is fully painted when the cart samples it.
+        seen[pb.memory[D.RS + 18]] = expected_record(pb)
+
+    hook = D.addr("_riftwild_chart_record")
+    pb.hook_register(hook >> 16, hook & 0xFFFF, on_record, None)
+    D.enter_riftwild(pb)
+    assert 0 in seen, "riftwild_chart_record never ran for field 0"
+    records = {0: seen[0]}
     assert record(pb, 0) == records[0], (
-        f"field 0 record {record(pb, 0)} != live terrain {records[0]}")
+        f"field 0 record {record(pb, 0)} != its terrain {records[0]}")
     assert [sram(pb, i) for i in range(3)] == [ord("Q"), ord("T"), 1]
     for field in FIELDS:
         D.calm(pb)
         D.teleport_field(pb, field)
-        records[field] = expected_record(pb)
+        assert field in seen, f"riftwild_chart_record never ran for {field}"
+        records[field] = seen[field]
         assert record(pb, field) == records[field], (
-            f"field {field} record {record(pb, field)} != live terrain "
+            f"field {field} record {record(pb, field)} != its terrain "
             f"{records[field]}")
     named = {t for rec in records.values() for t in rec if t not in (0, GRASS)}
     assert len(named) >= 3, f"six climate zones named only {named}"
@@ -176,7 +187,7 @@ def main():
     assert vram_tiles(pb, ART_SLOT, 2) == art
     close_compass(pb, D.SCREEN, D.PL)
     pb.stop(save=False)
-    print(f"[riftwild-terrain-map] PASS 6 fields recorded from live terrain "
+    print(f"[riftwild-terrain-map] PASS 6 fields recorded from their terrain at record time "
           f"({sorted(named)}); {len(drawn)} chart cells drawn, nodes and "
           f"paths unchanged, other-run record ignored")
 
