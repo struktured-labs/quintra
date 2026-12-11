@@ -198,6 +198,11 @@ SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
 PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
 PRISM_RAISED_ADDR = tonumber(os.getenv("QUINTRA_PRISM_RAISED_ADDR") or "0") or 0
 CINDER_OPEN = tonumber(os.getenv("QUINTRA_CINDER_OPEN_ADDR") or "0") or 0
+-- #282: stage gates and the village exit hold the hero on "A TWICE" until
+-- two A presses; B, START or SELECT cancels. exit_confirm_state & 3 is the
+-- phase (0 idle, 1 shown, 2 armed).
+EXIT_CONFIRM = tonumber(os.getenv("QUINTRA_EXIT_CONFIRM_ADDR") or "0") or 0
+exit_confirm_phase = 0
 local CLASS = tonumber(os.getenv("QUINTRA_BOT_CLASS") or "0") or 0
 local RUN = tonumber(os.getenv("QUINTRA_BOT_RUN") or "0") or 0
 local BOOT_EXTRA = tonumber(os.getenv("QUINTRA_BOT_BOOT_EXTRA") or "0") or 0
@@ -425,6 +430,16 @@ function tick(keys)
         end
     else
         dialog_input_phase = 0
+    end
+    -- Answer the #282 exit prompt like a player: A pulses only, 4 frames
+    -- down and 4 up so a lagging loop still reads each edge, and nothing
+    -- that would cancel it. Without this the pilot stood on the Riftwild
+    -- gate for the rest of the run (#603).
+    if EXIT_CONFIRM ~= 0 and emu:read8(EXIT_CONFIRM) % 4 ~= 0 then
+        exit_confirm_phase = exit_confirm_phase + 1
+        keys = (exit_confirm_phase % 8 < 4) and KEY_A or 0
+    else
+        exit_confirm_phase = 0
     end
     if TRACE_OUT then
         if trace_last == nil then
@@ -1045,6 +1060,15 @@ function walkable(tile)
         -- landmark families (water, standing stones, and stumps) remain
         -- deliberately solid in both the cartridge and this input pilot.
         or tile == 96
+        -- Ranges room_tile_walkable() gained after this mirror was written
+        -- (#603): HEXA_BG_TILE 40..54, the Riftwild worn-earth trails
+        -- BGT_WILD_MUD..BGT_WILD_SNOW 105..107 (#133), the rune note plates
+        -- BGT_NOTE_0..BGT_NOTE_FLASH 111..121 and BGT_SWITCH_PRESSED 122.
+        -- Treating trails as walls left the pilot on its first outdoor
+        -- screen.
+        or (tile >= 40 and tile <= 54)
+        or (tile >= 105 and tile <= 107)
+        or (tile >= 111 and tile <= 122)
 end
 
 -- Strategic routes avoid known floor hazards when a safe lane exists. Pixel
@@ -3741,7 +3765,7 @@ last_damage_giant_overlap = 0
 -- whether the controller sees and actually collects each post-boss orb
 -- before leaving its room; it never changes cartridge state or routing.
 boss_relics_seen, boss_relics_collected, boss_relics_missed = 0, 0, 0
-boss_relic_pending, boss_relic_slot, boss_relic_room, last_boss_count = 0, -1, 255, 0
+boss_relic_pending, boss_relic_slot, boss_relic_room, last_boss_count = 0, -1, 255, -1
 boss_relic_item_id = 0xFF
 local rooms_seen, last_room = 1, 0
 local room_enter_frame = 0
@@ -4082,7 +4106,12 @@ while frames < LIMIT do
     -- sanctuary/door animation and records a death during an active boss as
     -- an attempt without pretending it was a clear.
     local bosses_now = RS ~= 0 and emu:read8(RS + 11) or 0
-    if bosses_now > last_boss_count then
+    -- The first observation only learns the count. A resumed checkpoint
+    -- already has bosses beaten, and treating that as a fresh kill bound the
+    -- first passive pickup on screen as "the boss relic" (#603: the raft-only
+    -- Bellwater shrine reward in Riftwild), which the pilot then chased for
+    -- the whole run.
+    if last_boss_count >= 0 and bosses_now > last_boss_count then
         boss_relic_pending, boss_relic_slot, boss_relic_room = 1, -1, room
     end
     last_boss_count = bosses_now
