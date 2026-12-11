@@ -83,6 +83,7 @@ scripts/test_seam_tail.py
 scripts/test_controller_policy.py
 scripts/test_convergence_boss_cap.py
 scripts/test_convergence_transform.py
+scripts/test_convergence_shapes.py
 scripts/test_corner_slide.py
 scripts/test_corvin_colossus_soak.py
 scripts/test_corvin_hp_bar.py

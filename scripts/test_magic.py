@@ -32,6 +32,7 @@ LAST_TIER = addr("_magic_last_tier")
 CONV_TIER = addr("_magic_conv_tier")
 CONV_SHARDS = addr("_magic_conv_shards")
 CONV_GIANT = addr("_magic_conv_giant")
+AIM = addr("_player_aim_dir")
 TRANSFORM = addr("_room_transform_ticks")
 PSTATUS_TICKS = addr("_player_status_ticks")
 ROOM_SERIAL = addr("_magic_room_serial")
@@ -594,7 +595,14 @@ def check_convergence(pb, c):
         # lane must fly 75 px to reach `far` (L1 falls short, L4 lands).
         tier_arena(pb, tier, hero_x=16)
         put16(pb, PLAYER + PL_Y, 24)
-        near = entity(pb, 0, 2, 40, 24, enemy_id=SKELETON)
+        # Corvin's Convergence is a volley along the aim (#214 gap 6): aim
+        # it south at `far`, and put `near` on the south-east diagonal
+        # where its side lanes fly. The ring and Sauran's cross keep the
+        # east `near`.
+        near = (entity(pb, 0, 2, 40, 48, enemy_id=SKELETON) if c == 2
+                else entity(pb, 0, 2, 40, 24, enemy_id=SKELETON))
+        if c == 2:
+            m[AIM] = 4
         far = entity(pb, 1, 2, 16, 26 + 75, enemy_id=SKELETON)
         pb.button_press("b")
         pb.tick(2)
