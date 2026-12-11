@@ -4,6 +4,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/player.h"
 #include "game/room.h"
@@ -66,7 +67,8 @@ void serpent_tail_contact(void) BANKED {
         ty = (*ys & 0xF8) + 4;
         dy = (u8)(cy - ty + 7);
         if (dy < 15) {
-            player.hp = player.hp ? (u8)(player.hp - 1) : 0;
+            u8 lash = fight_colossus_soak(1);   // #661: Normal stages 1-3
+            player.hp = (player.hp > lash) ? (u8)(player.hp - lash) : 0;
             player.iframes = 24;
             hud_redraw_hp();
             room_shake(1, 10);

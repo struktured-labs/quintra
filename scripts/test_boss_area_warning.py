@@ -3,7 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
-from test_boss_identity import ROM, PL, EN, addr, enter_boss, put16
+from test_boss_identity import ROM, PL, EN, addr, authored_fight, enter_boss, put16
 
 
 def main():
@@ -17,6 +17,7 @@ def main():
         for stage in (0,2,3,6,7,8):
             for mode in ('hold','escape','crowded','late-crowded'):
                 pb,boss=enter_boss(stage,keep_open=True)
+                authored_fight(pb,boss,stage)  # authored HP and area damage (#661)
                 record=dict(stage=stage,mode=mode,trace=[])
                 report['records'].append(record)
                 try:

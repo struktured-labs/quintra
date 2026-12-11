@@ -195,6 +195,8 @@ PUZZLE_LOCKED = tonumber(os.getenv("QUINTRA_PUZZLE_LOCKED_ADDR") or "0") or 0
 -- The Push Seal's gold 2x2 socket (visible dais; 0xFF when the room has none).
 SOCKET_X = tonumber(os.getenv("QUINTRA_SOCKET_X_ADDR") or "0") or 0
 SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
+PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
+PRISM_RAISED_ADDR = tonumber(os.getenv("QUINTRA_PRISM_RAISED_ADDR") or "0") or 0
 CINDER_OPEN = tonumber(os.getenv("QUINTRA_CINDER_OPEN_ADDR") or "0") or 0
 local CLASS = tonumber(os.getenv("QUINTRA_BOT_CLASS") or "0") or 0
 local RUN = tonumber(os.getenv("QUINTRA_BOT_RUN") or "0") or 0
@@ -604,6 +606,36 @@ function read_i16(address)
     return value >= 0x8000 and value - 0x10000 or value
 end
 
+-- #203: a generated pocket can strand an ordinary enemy where no body-valid
+-- position has a firing lane to it (Picsean, Easy run 4: a Rope at 80,32
+-- behind blocks while the reachable floor covered 27,957 positions). The
+-- capped lane search could never say "unreachable", so a required trial
+-- room held the pilot for 78k of 80k frames and its puzzle was never tried.
+-- After a long stall on a stationary target, flood the whole reachable floor
+-- once; if no position can hit the target, ignore that slot until it moves
+-- or the room changes.
+unreachable_targets = {}
+function target_has_reachable_lane(px, py, ex, ey, range)
+    local stride = QUINTRA_ARENA_W
+    local max_x, max_y = QUINTRA_ARENA_W - 14, QUINTRA_ARENA_H - 16
+    local qx, qy, head, tail = {px}, {py}, 1, 1
+    local seen = {[py * stride + px] = true}
+    while head <= tail do
+        local x, y = qx[head], qy[head]; head = head + 1
+        if fold_star_shot_lane(x, y, ex, ey, range) then return true end
+        for d = 1, 4 do
+            local nx, ny = x + CARD_DX[d], y + CARD_DY[d]
+            local nk = ny * stride + nx
+            if nx >= 0 and nx <= max_x and ny >= 0 and ny <= max_y
+                and not seen[nk] and can_step(x, y, CARD_KEYS[d]) then
+                seen[nk] = true
+                tail = tail + 1; qx[tail], qy[tail] = nx, ny
+            end
+        end
+    end
+    return false
+end
+
 function enemy_target(px, py, preferred_kind)
     local best, bestd = nil, 65535
     local sleeper, sleeperd = nil, 65535
@@ -618,8 +650,14 @@ function enemy_target(px, py, preferred_kind)
                 enemy_mask = enemy_mask + 2 ^ kind
             end
             -- fix8_t is signed 24.8 here; byte +1 is the on-screen integer.
-            if preferred_kind == nil or kind == preferred_kind then
-                local ex, ey = emu:read8(p + 3), emu:read8(p + 7)
+            local ex, ey = emu:read8(p + 3), emu:read8(p + 7)
+            local stranded = unreachable_targets[i]
+            if stranded and (math.abs(stranded.x - ex) > 8
+                    or math.abs(stranded.y - ey) > 8) then
+                unreachable_targets[i], stranded = nil, nil
+            end
+            if (preferred_kind == nil or kind == preferred_kind)
+                and not stranded then
                 local d = math.abs(ex - px) + math.abs(ey - py)
                 local visible = math.floor(emu:read8(p + 1) / 4) % 2 == 1
                 local candidate = {
@@ -2184,8 +2222,287 @@ function puzzle_controller_step(room, px, py, frame)
         return body_goal_step(px, py, goal_x, goal_y)
     elseif kind == 3 then
         return phase_switch_step(room, px, py, frame)
+    elseif kind == 6 and locked ~= 0 then
+        return prism_toggle_step(room, px, py, frame)
     end
     return nil
+end
+
+-- Prism Toggle (kind 6, #203). Two barrier colours; any player strike on an
+-- orb flips which colour is raised, and standing on the gold seal opens the
+-- chamber. Before this the pilot had no controller for it: in a trial room
+-- it chased the penned inmate (a Rope held on its stand inside the goal
+-- pocket) for the whole run. This is a port of the cart-side proof in
+-- tools/crates/quintra-procgen/src/prism_toggle.rs: a 2x2-tile body, a 0-1
+-- BFS over (body tile, raised colour), and a flip from any cell whose
+-- orthogonal neighbour is an orb. The class grid is read from WRAM like the
+-- tilemap; the strike itself is an ordinary facing + A input.
+PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 4, 3, 12, 11
+prism_grid_room, prism_grid, prism_raised_seen = nil, nil, 0
+prism_strike_until = -1
+prism_plan_cache = {}
+prism_shot_offset = {h = 2, v = 2}
+prism_strike_cell, prism_strike_since = nil, 0
+prism_route_active = false
+prism_commit = nil
+
+-- prism_class sits in switchable WRAM (0xD000+); #512's OAM guard can leave
+-- SVBK on bank 2 at a frame boundary, where these bytes read as bank 2.
+function prism_wram_readable()
+    return emu:read8(0xFF70) % 8 ~= 2
+end
+
+function prism_build_grid(room)
+    if prism_grid_room == room and prism_grid then return prism_grid end
+    if PRISM_CLASS_ADDR == 0 or TM == 0 or not prism_wram_readable() then
+        return nil
+    end
+    local grid = {}
+    for y = 0, 16 do
+        for x = 0, 19 do
+            local cell
+            local cx, cy = x - PRISM_X0, y - PRISM_Y0
+            local cls = 0
+            if cx >= 0 and cx < PRISM_W and cy >= 0 and cy < PRISM_H then
+                cls = emu:read8(PRISM_CLASS_ADDR + cy * PRISM_W + cx)
+            end
+            if cls == 1 then cell = 0          -- amber barrier
+            elseif cls == 2 then cell = 1      -- azure barrier
+            elseif cls == 3 then cell = "o"
+            elseif cls == 4 then cell = "g"
+            else
+                cell = walkable(emu:read8(TM + y * 20 + x)) and "f" or "w"
+            end
+            grid[y * 20 + x] = cell
+        end
+    end
+    prism_grid_room, prism_grid = room, grid
+    prism_plan_cache = {}
+    prism_failed, prism_strike_cell = {}, nil
+    return grid
+end
+
+function prism_walk(grid, x, y, c)
+    if x < 0 or y < 0 or x > 19 or y > 16 then return false end
+    local cell = grid[y * 20 + x]
+    if cell == "f" or cell == "g" then return true end
+    if cell == 0 or cell == 1 then return cell ~= c end
+    return false
+end
+
+function prism_body_ok(grid, x, y, c)
+    return prism_walk(grid, x, y, c) and prism_walk(grid, x + 1, y, c)
+        and prism_walk(grid, x, y + 1, c) and prism_walk(grid, x + 1, y + 1, c)
+end
+
+-- The orb beside a body cell: the key that faces it and the orb tile, or
+-- nil. These are the Rust proof's eight probes (either row/column beside
+-- the 2x2 body). A strike only tests one sample point, and each kit spawns
+-- its shot at a different offset (Picsean's bubble at +2/+2, Wolfkin's
+-- claw at -8/+4 facing left), so prism_toggle_step learns that offset and
+-- lines the sample up with the orb. A face that has produced no flip for
+-- five seconds is dropped from planning for the rest of the visit.
+prism_failed = {}
+function prism_adjacent_orb(grid, x, y, c)
+    local probes = {
+        {x - 1, y, KEY_LEFT}, {x - 1, y + 1, KEY_LEFT},
+        {x + 2, y, KEY_RIGHT}, {x + 2, y + 1, KEY_RIGHT},
+        {x, y - 1, KEY_UP}, {x + 1, y - 1, KEY_UP},
+        {x, y + 2, KEY_DOWN}, {x + 1, y + 2, KEY_DOWN},
+    }
+    for _, p in ipairs(probes) do
+        if p[1] >= 0 and p[2] >= 0 and p[1] <= 19 and p[2] <= 16
+            and grid[p[2] * 20 + p[1]] == "o"
+            and not prism_failed[string.format("%d,%d,%d,%d,%d",
+                x, y, c or 0, p[1], p[2])] then
+            return p[3], p[1], p[2]
+        end
+    end
+    return nil
+end
+
+-- Dijkstra from the body cell: a strike costs 1000, a step costs 1, so the
+-- plan uses the fewest flips and then the shortest walk. (Zero-cost steps
+-- made equal-flip routes tie, and neighbouring cells pointed at each other.)
+-- Returns the first action toward the nearest goal state: "move" to a
+-- neighbouring body cell or "strike" from the current one; nil if unsolvable.
+function prism_plan(grid, sx, sy, c0)
+    local ck = (sy * 20 + sx) * 2 + c0
+    local hit = prism_plan_cache[ck]
+    if hit then return hit[1], hit[2], hit[3] end
+    local function key(x, y, c) return (y * 20 + x) * 2 + c end
+    local dist, parent = {}, {}
+    local heap = {}
+    local function push(d, x, y, c)
+        local h = #heap + 1
+        heap[h] = {d, x, y, c}
+        while h > 1 do
+            local up = math.floor(h / 2)
+            if heap[up][1] <= heap[h][1] then break end
+            heap[up], heap[h] = heap[h], heap[up]
+            h = up
+        end
+    end
+    local function pop()
+        local top = heap[1]
+        local last = heap[#heap]
+        heap[#heap] = nil
+        if #heap > 0 then
+            heap[1] = last
+            local h = 1
+            while true do
+                local l, r, m = h * 2, h * 2 + 1, h
+                if heap[l] and heap[l][1] < heap[m][1] then m = l end
+                if heap[r] and heap[r][1] < heap[m][1] then m = r end
+                if m == h then break end
+                heap[m], heap[h] = heap[h], heap[m]
+                h = m
+            end
+        end
+        return top
+    end
+    local start = key(sx, sy, c0)
+    dist[start] = 0
+    push(0, sx, sy, c0)
+    local goal = nil
+    while #heap > 0 do
+        local n = pop()
+        local d, x, y, c = n[1], n[2], n[3], n[4]
+        local k = key(x, y, c)
+        if d == dist[k] then
+            -- The cart's goal test is the feet point (x+8, y+12): tile (x+1, y+1).
+            if grid[(y + 1) * 20 + x + 1] == "g" then goal = k; break end
+            for dir = 1, 4 do
+                local nx, ny = x + CARD_DX[dir], y + CARD_DY[dir]
+                if prism_body_ok(grid, nx, ny, c) then
+                    local nk = key(nx, ny, c)
+                    if dist[nk] == nil or dist[nk] > d + 1 then
+                        dist[nk], parent[nk] = d + 1, {k, "move", nx, ny}
+                        push(d + 1, nx, ny, c)
+                    end
+                end
+            end
+            if prism_adjacent_orb(grid, x, y, c) then
+                -- The cart defers raising a barrier under the body, so a
+                -- flip never traps the hero; it walks off afterwards.
+                local nk = key(x, y, 1 - c)
+                if dist[nk] == nil or dist[nk] > d + 1000 then
+                    dist[nk], parent[nk] = d + 1000, {k, "strike", x, y}
+                    push(d + 1000, x, y, 1 - c)
+                end
+            end
+        end
+    end
+    local result = {nil, nil, nil}
+    if goal then
+        local node = goal
+        while parent[node] and parent[node][1] ~= start do
+            node = parent[node][1]
+        end
+        local first = parent[node]
+        if first then result = {first[2], first[3], first[4]} end
+    end
+    prism_plan_cache[ck] = result
+    return result[1], result[2], result[3]
+end
+
+function prism_toggle_step(room, px, py, frame)
+    prism_route_active = true
+    local grid = prism_build_grid(room)
+    if not grid then return nil end
+    if PRISM_RAISED_ADDR ~= 0 and prism_wram_readable() then
+        prism_raised_seen = emu:read8(PRISM_RAISED_ADDR) % 2
+    end
+    local c = prism_raised_seen
+    -- Snap to the body cell the hero occupies (pixel (8x, 8y) is cell x,y).
+    local sx, sy = math.floor((px + 4) / 8), math.floor((py + 4) / 8)
+    if not prism_body_ok(grid, sx, sy, c) then
+        local best, bestd = nil, 99
+        for oy = -1, 1 do
+            for ox = -1, 1 do
+                if prism_body_ok(grid, sx + ox, sy + oy, c)
+                    and math.abs(ox) + math.abs(oy) < bestd then
+                    best, bestd = {sx + ox, sy + oy}, math.abs(ox) + math.abs(oy)
+                end
+            end
+        end
+        if not best then
+            -- Outside the compact chamber model (a wide court's streamed
+            -- terrain): walk back onto the ring first.
+            return body_goal_step(px, py, 8, 8)
+        end
+        sx, sy = best[1], best[2]
+    end
+    local action, tx, ty = prism_plan(grid, sx, sy, c)
+    -- A strike's sample alignment can put the hero a few pixels into the
+    -- neighbouring snapped cell, whose plan then walks back. Hold the chosen
+    -- strike until the colour flips or the face is given up.
+    if prism_commit and prism_commit.room == room and prism_commit.c == c then
+        action, tx, ty = "strike", prism_commit.x, prism_commit.y
+    else
+        prism_commit = nil
+    end
+    if DEBUG and frame % 120 == 0 then
+        debug_log(string.format(
+            "BOTPRISM f=%d room=%d pos=%d,%d cell=%d,%d raised=%d plan=%s %s,%s",
+            frame, room, px, py, sx, sy, c, tostring(action),
+            tostring(tx), tostring(ty)))
+    end
+    if not action then
+        -- Already on a goal cell in the model: the cart tests the feet tile
+        -- (px+8, py+12) >> 3, so settle on the exact cell pixel to trip it.
+        if grid[(sy + 1) * 20 + sx + 1] == "g" then
+            if px == sx * 8 and py == sy * 8 then return 0 end
+            return body_goal_step(px, py, sx * 8, sy * 8)
+        end
+        return nil
+    end
+    if action == "move" then
+        return body_goal_step(px, py, tx * 8, ty * 8)
+    end
+    -- Strike: settle exactly on the cell, face the orb, then fire. Hold A
+    -- for a few frames and release so every kit registers a fresh press.
+    local face, ox, oy = prism_adjacent_orb(grid, tx, ty, c)
+    if not face then prism_commit = nil; return nil end
+    prism_commit = {room = room, c = c, x = tx, y = ty}
+    local horiz = face == KEY_LEFT or face == KEY_RIGHT
+    -- Learn this kit's shot origin: the perpendicular offset of a fresh
+    -- player projectile from the hero, as the cart reports it.
+    local axis = horiz and "h" or "v"
+    if frame < prism_strike_until + 4 and EN ~= 0 then
+        for i = 0, 31 do
+            local q = EN + i * 28
+            if emu:read8(q) == 1 and emu:read8(q + 1) % 2 == 1 then
+                local sxp, syp = emu:read8(q + 3), emu:read8(q + 7)
+                local along = horiz and math.abs(sxp - px) or math.abs(syp - py)
+                if along <= 12 then
+                    prism_shot_offset[axis] = horiz and (syp - py) or (sxp - px)
+                end
+            end
+        end
+    end
+    -- The sample point is the shot origin + 4; centre it on the orb tile.
+    local off = prism_shot_offset[axis]
+    local goal_x = horiz and tx * 8 or (ox * 8 - off)
+    local goal_y = horiz and (oy * 8 - off) or ty * 8
+    local drift_along = horiz and math.abs(px - goal_x) or math.abs(py - goal_y)
+    local drift_perp = horiz and math.abs(py - goal_y) or math.abs(px - goal_x)
+    if drift_along > 3 or drift_perp > 1 then
+        return body_goal_step(px, py, goal_x, goal_y)
+    end
+    -- No flip from this face for five seconds: plan around it instead.
+    local fk = string.format("%d,%d,%d,%d,%d", tx, ty, c, ox, oy)
+    if prism_strike_cell ~= fk then
+        prism_strike_cell, prism_strike_since = fk, frame
+    elseif frame - prism_strike_since > 300 then
+        prism_failed[fk] = true
+        prism_plan_cache = {}
+        prism_strike_cell, prism_commit = nil, nil
+        return face
+    end
+    if frame >= prism_strike_until + 6 then prism_strike_until = frame + 6 end
+    if frame < prism_strike_until then return face + KEY_A end
+    return face
 end
 
 -- A Mire Spore is a proximity mine, not a pursuer. Find a body-valid
@@ -3653,6 +3970,7 @@ while frames < LIMIT do
         last_target_slot, last_target_hp = -1, 255
         no_damage_frames, target_stall_frames, flank_timer = 0, 0, 0
         fold_star_pixel_route, spore_pixel_route = nil, nil
+        unreachable_targets = {}
         fold_star_seam_escape_dir, fold_star_seam_escape_ticks = 0, 0
         counter_cover_dir, counter_cover_ticks, counter_cover_active = 0, 0, false
         mirror_route_active, mirror_route_x, mirror_route_y = false, 0, 0
@@ -3973,6 +4291,7 @@ while frames < LIMIT do
     -- is made, then clear it below so dodge/arrival guards use the same route
     -- intent as the human-facing open door.
     local optional_exit = false
+    prism_route_active = false
     local puzzle_keys = world_mode == 0
         and puzzle_controller_step(room, px, py, frames) or nil
     -- Once the generated Rift Sigil is collected, an optional local-room-2
@@ -3996,6 +4315,10 @@ while frames < LIMIT do
         target, observed_threat = nil, nil
         dodge_phase, body_dash_ready = 0, false
         route_start_frame = frames
+        -- A Prism strike stands still on purpose; the generic 60-frame
+        -- stuck escape then dragged the hero off its cell mid-swing.
+        -- Give the exact chamber route the Sigil route's input priority.
+        if prism_route_active then sigil_pixel_active = true end
     elseif progress_portal_step ~= nil then
         keys = progress_portal_step
         -- This is an explicit progression decision: once the required Sigil
@@ -4825,6 +5148,20 @@ while frames < LIMIT do
             else
                 recovery_step, recovery_ready = fold_star_pixel_step(
                     room, px, py, target.x, target.y, aim, recovery_range)
+                if not recovery_ready and target.giant == 0
+                    and target_stall_frames >= 900
+                    and target_stall_frames % 300 == 0
+                    and pixel_search_missed("fold", room, target.x, target.y)
+                    and not target_has_reachable_lane(px, py, target.x,
+                        target.y, recovery_range) then
+                    unreachable_targets[target.slot] = {x=target.x, y=target.y}
+                    if DEBUG then
+                        debug_log(string.format(
+                            "BOTSTRANDED f=%d room=%d enemy=%d slot=%d at=%d,%d",
+                            frames, room, target.kind, target.slot,
+                            target.x, target.y))
+                    end
+                end
                 -- The exact tile/body search deliberately ignores live enemy
                 -- bodies.  At close range its shortest route can therefore
                 -- point straight through the target toward a nominal firing

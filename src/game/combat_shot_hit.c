@@ -29,6 +29,7 @@
 #include "game/enemy_def.h"
 #include "game/colossus_guard.h"
 #include "game/claw_knock.h"
+#include "game/claw_forms.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -161,6 +162,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     }
     if (player.hp <= 2 && player.hp > 0) dmg++;
     if (dmg == 0) dmg = 1;
+    /* #210: Claw Sword form, before every cap below. */
+    if (PROJ_IS_WOLFKIN_BLADE(shot)) dmg = claw_form_hit(shot, j, dmg);
     dmg = status_enemy_hit_damage(j, dmg);
     if (j == room_encounter_target && room_return_echo_kind >= 4) {
         dmg = dungeon_return_hit_damage(dmg);

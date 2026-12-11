@@ -5,6 +5,7 @@
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
 #include "core/types.h"
+#include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/player.h"
@@ -33,6 +34,7 @@ static void signature_hurt(entity_t *e) {
     if (damage < 2) damage = 2;
     if (damage > 4) damage = 4;
     if (RUN_IS_EASY()) damage = 1;
+    damage = fight_colossus_soak(damage);   // #661: Normal stages 1-3
     if (boss_link_active) boss_link_share((u8)(e-entities), damage);
     player.hp = (player.hp > damage) ? (u8)(player.hp - damage) : 0;
     player.iframes = 50;

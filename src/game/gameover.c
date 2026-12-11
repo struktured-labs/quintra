@@ -8,6 +8,7 @@
 
 #include "audio/music.h"
 #include "core/types.h"
+#include "game/fight_relief.h"
 #include "game/gameover.h"
 #include "game/sram.h"
 #include "game/run_state.h"
@@ -44,6 +45,9 @@ typedef struct {
 #define rise_rows GO.rise_rows
 #define pulse     GO.pulse
 #define prompt_on GO.prompt_on
+// new_best holds sram_meta_record()'s flags, or FIGHT_CHECKPOINT (bit 7)
+// when a Colossus fall kept the arena-door save: no byte past 261 (#661).
+#define shown_checkpoint (new_best & FIGHT_CHECKPOINT)
 
 static void load_faded(u8 slot, const u16 *src, u8 level) {
     u16 pal[4];
@@ -199,7 +203,8 @@ static void write_run_row(void) {
 static void write_results(void) {
     write_centered(2, "GAME OVER");
     /* Row 3 stays blank so the title sits above the visor with a gap. */
-    if (!RUN_IS_EASY()) write_centered(13, "TRY EASY MODE");
+    if (shown_checkpoint) write_centered(13, "CONTINUE AT GATE");
+    else if (!RUN_IS_EASY()) write_centered(13, "TRY EASY MODE");
     write_stats_row();
     write_run_row();
     write_prompt(1);
@@ -245,8 +250,10 @@ static void finish_layout(void) {
 
 void gameover_enter(void) {
     u8 i;
-    sram_clear_run();   // run over -> suspend save dies with it
-    new_best = sram_meta_record(run_state.score, 0, run_state.run_timer);
+    // Clears the suspend save and records the run, unless the hero fell in
+    // a live Colossus fight: then the arena-door save is kept so CONTINUE
+    // retries the fight (#579 checkpoint, bank 34).
+    new_best = fight_gameover_record();
     DISPLAY_OFF;
     VBK_REG = 0;
     HIDE_WIN;

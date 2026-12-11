@@ -50,7 +50,25 @@ def projection_cells(pb, width=28, height=17):
     return count
 
 
-def enter_boss(stage, keep_open=False, clock=None):
+# Authored Colossus HP for stages 1-3; Normal and Easy keep 40/32/27% (#661).
+AUTHORED_COLOSSUS_HP = {0: 220, 1: 240, 2: 240}
+
+
+def authored_fight(pb, boss=None, stage=None):
+    """Drive a Colossus fight as authored, for mechanics tests: turn off
+    Normal's stage 1-3 damage cut (FIGHT_SOAK_OFF in fight_relief.h) and,
+    given the boss and its stage, restore its authored HP and latched max
+    (ai_data[6]). The trims themselves are pinned by main() below."""
+    pb.memory[addr("_colossus_soak_carry")] = 0xFF
+    if boss is not None and stage in AUTHORED_COLOSSUS_HP:
+        pb.memory[boss + 14] = pb.memory[boss + 23] = AUTHORED_COLOSSUS_HP[stage]
+
+
+def enter_boss(stage, keep_open=False, clock=None, authored_hp=None):
+    """Warp into stage's Colossus arena. `authored_hp` restores the authored
+    fight (HP, the latched max in ai_data[6] and full damage) for mechanics
+    tests; see authored_fight(). `clock` pins loop_frame_counter before the
+    confirming A (#572 seed drift)."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     pb.button("start")
@@ -144,6 +162,9 @@ def enter_boss(stage, keep_open=False, clock=None):
         if pb.memory[boss + 23]:
             break
         pb.tick()
+    if authored_hp:
+        authored_fight(pb)
+        pb.memory[boss + 14] = pb.memory[boss + 23] = authored_hp
     assert pb.memory[boss + 12] == SPR_BOSS_BIG, "large boss tile slot drifted"
     assert pb.memory[boss + 20] & 1, "boss giant flag missing"
     assert pb.memory[boss + 19] == stage, "boss attack variant does not match stage"
@@ -196,7 +217,8 @@ def main():
         f"Bloodmoon Hydra endurance window drifted: {pb.memory[hydra + 14]}")
     pb.stop(save=False)
     pb, boss = enter_boss(0, keep_open=True)
-    assert pb.memory[boss + 14] == 220, (
+    # Stages 1-3 on Normal keep 40/32/27% of the authored cap (#579/#661).
+    assert pb.memory[boss + 14] == 88, (  # 220 x 0.40
         f"starter Colossus pacing drifted: {pb.memory[boss + 14]}")
     assert pb.memory[boss + 25] == 0xFF, "early Colossus contact body drifted"
     max_hp = pb.memory[boss + 23]  # ai_data[6], captured by boss_tick
@@ -248,15 +270,16 @@ def main():
         f"Crystal Colossus did not emit its three-wide Prism Lance: {prism_shots}")
     pb.stop(save=False)
     pb, serpent = enter_boss(1, keep_open=True)
-    assert pb.memory[serpent + 14] == 240, (
+    assert pb.memory[serpent + 14] == 76, (  # 240 x 0.32 on Normal (#661)
         f"Verdant Serpent HP pacing drifted: {pb.memory[serpent + 14]}")
     assert pb.memory[serpent + 25] == 0xDD, (
         "Verdant's mobile Serpent did not receive its fair contact body")
     pb.stop(save=False)
     pb, cinder = enter_boss(2, keep_open=True)
-    # Ember is now two fights in one: five 24-HP Kilnback bands followed by a
-    # 120-HP Cinder Rex, with damage restricted to visible vent windows.
-    assert pb.memory[cinder + 14] == 240, (
+    # Ember is now two fights in one: five Kilnback bands followed by Cinder
+    # Rex, with damage restricted to visible vent windows. Normal keeps 27%
+    # of the 240 cap (#661); the Cinder tests drive the authored 240.
+    assert pb.memory[cinder + 14] == 64, (
         f"Kilnback/Cinder Rex pacing cap drifted: {pb.memory[cinder + 14]}")
     pb.stop(save=False)
     pb, frost = enter_boss(3, keep_open=True)

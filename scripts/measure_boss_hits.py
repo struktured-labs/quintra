@@ -18,7 +18,7 @@ from pathlib import Path
 from make_stage_states import (advance_to_boss, advance_to_sanctuary,
                                boot_to_stage, select_rom_topology,
                                symbol_addresses)
-from test_boss_identity import PL, ROM, put16
+from test_boss_identity import PL, ROM, authored_fight, put16
 
 ROOT = Path(__file__).resolve().parent.parent
 CLASSES = ['Wolfkin', 'Sauran', 'Corvin', 'Picsean', 'Vespine']
@@ -49,6 +49,8 @@ def measure(stage, class_id, atk, frames=3600, will=False):
             if pb.memory[boss + 23]:
                 break
             pb.tick()
+        # The guard is measured on the authored fight (#661 trims stages 1-3).
+        authored_fight(pb, boss, stage)
         top = pb.memory[boss + 23] or pb.memory[boss + 14]
         base_atk = pb.memory[PL + 5]
         bx = pb.memory[boss + 3] | pb.memory[boss + 4] << 8

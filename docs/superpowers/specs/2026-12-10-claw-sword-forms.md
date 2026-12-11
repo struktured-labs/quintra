@@ -1,7 +1,10 @@
 # Claw Sword forms on current main (#210)
 
-Date: 2026-12-10. Status: **proposal for the owner's review.** Spec only;
-no ROM, content, art or test change in this PR.
+Date: 2026-12-10. Status: **first slice shipped (#210, 2026-12-11)** under the
+zero-approval workflow, taking the recommendation on every question in §6:
+four forms keyed to `WILL_LEVEL_CAP`, Repelclaw dropped, the highest form
+automatic, palette and hooks before art, and Rendclaw skipping Colossi and
+mini-bosses. Each is a one-line change if the owner rules otherwise.
 
 Issue #210 asks for five Claw Sword forms (Fangclaw, Rendclaw, Repelclaw,
 Shardclaw, Hookclaw/Reapclaw) on "max-Will levels", each with its own
@@ -102,3 +105,32 @@ change alone should make each form readable in one swing until then.
 4. Ship the palette-and-hook slice before the art, or hold it all until
    GPT Image credits return?
 5. Should Rendclaw's bleed skip mini-bosses as well as colossi?
+
+## 7. As shipped (first slice)
+
+- `src/game/claw_forms.h`: `CLAW_FORM()` = `WILL_LEVEL_CAP - 1`, with no state
+  and no save change.
+- Palettes: `weapon_obj_palettes` rows 8-10 (crimson, bone, dark brown).
+  `weapon_palette_kind()` picks the row whenever the Claw Sword is worn, so
+  every reload path, including the end of the MAX effects, keeps the form.
+- `claw_knock.c` (bank 33):
+  - `claw_form_hit()`: blade segments only, so travelling Fang lanes (Will
+    wave, Howl, Moonfang) and MAX blades are untouched. Rendclaw applies 48
+    frames of Bleed (at most 2 HP) to non-heavy bodies with no other status.
+    A body already bleeding only has its timer topped up, because
+    re-applying would zero the moved-frame counter. Shardclaw adds +1 on
+    heavy bodies, applied before every cap (status, return encounter,
+    Colossus). "Heavy" is magic.c's set: elite, alpha,
+    rare, Stone Sentinel, Reaper, Bellwarden, large and Hexa bosses.
+  - Reapclaw: in `claw_knock_dir`, a spin hit on a non-heavy body flips the
+    knock toward the hero. Stabs still push.
+- Rendclaw owns its blade's on-hit status: `status_try_player_shot` returns
+  early for a Rendclaw blade, so the random Brittle/Bleed/Burn roll cannot
+  overwrite the bleed or bleed an elite. Other forms keep the roll.
+- `sword_touch_tiles`: Shardclaw opens `BGT_WALL_CRACK` cells the blade
+  overlaps (`room_open_secret`).
+- `waygear_grant`: after `WILL+1`, a Claw Sword wielder sees `REND`, `SHARD`
+  or `REAP` (NW_CLAW_*).
+- Test: `scripts/test_claw_forms.py` (in the CI PyBoy suite).
+- Not in this slice: the Pack page form name, the per-form flick and MAX
+  variants, and blade art.

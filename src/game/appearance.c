@@ -4,6 +4,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/claw_forms.h"
 #include "game/entity.h"
 #include "game/pickup.h"
 #include "game/player.h"
@@ -60,6 +61,11 @@ static u8 gear_cause_word(u8 tier) {
         + tier - 1);
 }
 
+u8 player_has_claw_sword(void) BANKED {
+    return (u8)(player.class_id == 0 && player.starter_weapon < N_ITEMS
+        && items[player.starter_weapon].id == 0u);
+}
+
 static u8 weapon_palette_kind(void) {
     u16 id = player.starter_weapon < N_ITEMS
         ? items[player.starter_weapon].id : 0;
@@ -68,6 +74,8 @@ static u8 weapon_palette_kind(void) {
     static const u8 starter_row[5] = { 1, 4, 5, 6, 7 };
     if (id == 30u) return 2; // Rift Flail
     if (id == 31u) return 3; // Astral Spear
+    // Claw Sword forms (#210): steel, then rows 8..10 as the form grows.
+    if (id == 0u && CLAW_FORM()) return (u8)(7u + CLAW_FORM());
     if (id < 5u) return starter_row[id];
     return 0;
 }

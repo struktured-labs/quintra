@@ -119,11 +119,13 @@ void entity_kill(u8 idx) {
     enemy_status_kind[idx] = QSTATUS_NONE;
     entities[idx].flags &= (u8)~(EF_ACTIVE | EF_ALIVE);
     entities[idx].type   = ENT_NONE;
-    /* Slots 4..23 are Hexa Dragmar's limb quads. Hiding a projectile must
-       not punch a hole in that picture between update and the limb redraw. */
-    if (!hexa_boss_active || entities[idx].oam_slot < 4
-        || entities[idx].oam_slot >= 24)
-        move_sprite(entities[idx].oam_slot, 0, 0);
+    /* No OAM write here (#699). oam_slot is the spawn slot (4 + idx), not
+       where the rotating allocator last drew this body, so parking it hid
+       a cell of whatever body held that slot: a boss, a Hexa limb quad. A
+       VBlank landing between the kill and the next draw showed the hole.
+       The next draw (entity_draw_all*) repacks OAM and parks every slot the
+       previous frame used past its new end, so the dead body vanishes there,
+       in the same build as everything else. */
 }
 
 u8 aabb_overlap_ee(const entity_t *a, const entity_t *b) {
