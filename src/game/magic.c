@@ -483,7 +483,11 @@ void magic_hit_status(u8 j, u8 i, u8 survives) BANKED {
     u8 k;
     entity_t *shot = &entities[i];
     entity_t *ej = &entities[j];
-    if (!MAGIC_IS_SHOT(shot)) {
+    // A spell has no aux kind (ai_data[6] == 0), as combat_shot_hit tests.
+    // Without that check a MAX Whirlwind blade (ai_data[7] = 0x80 spin |
+    // 0x20 MAX | aim) reads as MAGIC_SHOT_TAG 0xA0, and its aim as a spell:
+    // aim 0 Moonfire burns and hit-stops, 4 Hex confuses, 6 Blizzard stops.
+    if (shot->ai_data[6] || !MAGIC_IS_SHOT(shot)) {
         // Spirit Convergence lanes carry the hero's spell rider (#440).
         // The chain hop's carrier skips the generic Inversion roll too; its
         // SLOW comes from hit_body.
