@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import SUSPEND_BANK, sram_byte, sram_read
 from quintra_topology import (
     dungeon_entry_room, dungeon_maze_neighbor, dungeon_size,
 )
@@ -175,60 +176,51 @@ def main():
         saved = False
         for _ in range(240):
             first.tick()
-            first.memory[0x0000] = 0x0A
-            first.memory[0x4000] = 0
-            rs_len = first.memory[0xA003]
-            pl_len = first.memory[0xA004]
+            rs_len = sram_byte(first, SUSPEND_BANK, 0xA003)
+            pl_len = sram_byte(first, SUSPEND_BANK, 0xA004)
             run_off = 0xA005
             player_off = run_off + rs_len
             n = (rs_len + pl_len) & 0xFF
-            payload = bytes(first.memory[run_off:run_off + n])
-            csum = first.memory[run_off + n]
+            payload = sram_read(first, SUSPEND_BANK, run_off, n)
+            csum = sram_byte(first, SUSPEND_BANK, run_off + n)
             # Room entry can be heavy enough that a host tick returns mid
             # sram_save_run (payload already written, checksum still stale).
             # Wait for a sealed transaction, not a torn mid-write snapshot.
             saved = (
-                bytes(first.memory[0xA000:0xA002]) == b"QS"
-                and first.memory[run_off + 1] == next_room
-                and first.memory[run_off + 14] == 0x34
-                and first.memory[run_off + 15] == 0x12
-                and first.memory[player_off + 16] == 0x41
-                and first.memory[player_off + 17] == 0x01
+                sram_read(first, SUSPEND_BANK, 0xA000, 2) == b"QS"
+                and sram_byte(first, SUSPEND_BANK, run_off + 1) == next_room
+                and sram_byte(first, SUSPEND_BANK, run_off + 14) == 0x34
+                and sram_byte(first, SUSPEND_BANK, run_off + 15) == 0x12
+                and sram_byte(first, SUSPEND_BANK, player_off + 16) == 0x41
+                and sram_byte(first, SUSPEND_BANK, player_off + 17) == 0x01
                 and csum == (sum(payload) & 0xFF)
             )
-            first.memory[0x0000] = 0
             if saved:
                 break
         if not saved:
-            first.memory[0x0000] = 0x0A
-            first.memory[0x4000] = 0
-            rs_len = first.memory[0xA003]
+            rs_len = sram_byte(first, SUSPEND_BANK, 0xA003)
             run_off = 0xA005
             player_off = run_off + rs_len
             observed = (
-                bytes(first.memory[0xA000:0xA002]),
+                sram_read(first, SUSPEND_BANK, 0xA000, 2),
                 rs_len,
-                first.memory[run_off + 1],
-                first.memory[run_off + 14],
-                first.memory[run_off + 15],
-                first.memory[player_off + 16],
-                first.memory[player_off + 17],
+                sram_byte(first, SUSPEND_BANK, run_off + 1),
+                sram_byte(first, SUSPEND_BANK, run_off + 14),
+                sram_byte(first, SUSPEND_BANK, run_off + 15),
+                sram_byte(first, SUSPEND_BANK, player_off + 16),
+                sram_byte(first, SUSPEND_BANK, player_off + 17),
                 first.memory[RS + 14],
                 first.memory[RS + 15],
                 first.memory[PL + 16],
                 first.memory[PL + 17],
             )
-            first.memory[0x0000] = 0
             raise AssertionError(
                 f"room-entry SRAM transaction did not commit: {observed!r}"
             )
         assert first.memory[RS + 1] == next_room, "room advanced again during suspend setup"
 
         # Inspect the cartridge bytes, not merely the C globals.
-        first.memory[0x0000] = 0x0A
-        first.memory[0x4000] = 0
-        assert bytes(first.memory[0xA000:0xA002]) == b"QS", "suspend magic missing"
-        first.memory[0x0000] = 0
+        assert sram_read(first, SUSPEND_BANK, 0xA000, 2) == b"QS", "suspend magic missing"
         battery_io = battery.open("w+b")
         first.stop(save=True, ram_file=battery_io)
         battery_io.flush()
@@ -256,6 +248,14 @@ def main():
         )
         assert coins == 321, f"player payload drifted across power cycle: {coins}"
         assert score == 0x1234, f"run payload drifted across power cycle: 0x{score:04X}"
+        # Check the palette when the resumed room is first visible, not at a
+        # fixed frame: room generation time depends on the seeded layout, and
+        # the loader runs while the LCD is still off.
+        for _ in range(120):
+            if second.memory[0xFF40] & 0x80:
+                break
+            second.tick()
+        assert second.memory[0xFF40] & 0x80, "resumed room never turned the LCD on"
         assert_stage0_obj_identity(second)
         second.stop(save=False)
         battery_io.close()

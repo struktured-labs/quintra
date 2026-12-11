@@ -80,7 +80,7 @@ void map_draw_dungeon_grid(void) BANKED {
     u8 dx, dy;
     u8 size = run_state_dungeon_size();
     u8 here = run_state_dungeon_cell();
-    u8 next_trial = dungeon_director_goal_cell();
+    u8 next_trial = map_goal_cell();
     u8 route_dir = dungeon_director_direction_from(here);
     u8 route_next = (route_dir == DIR_NONE) ? 0xFF
         : run_state_dungeon_cell_neighbor(here, route_dir);
@@ -90,8 +90,7 @@ void map_draw_dungeon_grid(void) BANKED {
         & RUN_FARFOLD_CACHE_BIT) ? 1 : 0;
     dx = map_view_dx;
     dy = map_view_dy;
-    // When the route must flip the Law first, its altar is the next GOAL.
-    if (law && law_lock_waypoint != 0xFF) next_trial = law_lock_waypoint;
+    map_goal_mark_x = map_goal_mark_y = 0xFF;
     for (i = 0; i < size; ++i) {
         u8 seen = run_state_dungeon_cell_seen(i);
         // The boss node appears once you are in the room that holds its
@@ -199,4 +198,8 @@ void map_draw_dungeon_grid(void) BANKED {
     // "LAW" in the colour of the active state: corridors of the same colour
     // are open now, the others wait for an altar.
     if (law) law_lock_map_key();
+    // Last, so no key paints over it: the edge ! for an off-screen goal.
+    if (next_trial < size)
+        map_goal_edge_mark((u8)(gx[next_trial] + dx),
+            (u8)(gy[next_trial] + dy));
 }

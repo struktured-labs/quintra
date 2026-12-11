@@ -28,8 +28,8 @@ three-screen village between regions and the 4×4 Riftwild overworld after a
 cleared dungeon. Each dungeon has a mini-boss, a merchant, and a Colossus
 with a HUD HP bar. Beat all 9 → VICTORY, then an optional post-win descent.
 
-Combat: A = class primary, B = the selected hero power (free, on a cooldown;
-the Pack aim page also picks a secondary B weapon), A+B = Oath at 2 MP and
+Combat: A = class primary, B = the selected hero spell (tap = attack spell,
+1 MP; hold = ward, 2 MP; the Pack aim page also picks a secondary B weapon), A+B = Oath at 2 MP and
 full-MP Spirit Convergence, plus a Will meter. DEF/LCK/elemental, hit-flash
 + hit-stop + knockback both ways, pickup magnetism, dodge-dash. SRAM bank 0
 suspends the run on room entry and clears it on death (permadeath holds);
@@ -44,7 +44,7 @@ parity check.
 
 ### Controls
 - D-pad move (double-tap a direction to dodge-dash with i-frames) · A
-  primary weapon · B selected hero power (free, cooldown) · A+B oath (2 MP)
+  primary weapon · B hero spell (tap attack 1 MP, hold ward 2 MP) · A+B oath (2 MP)
   · START pack screen · SELECT map/compass · shoot the glowing amber cracked
   walls for secrets · title: A continues a suspended run, SELECT opens
   records and help.
@@ -153,6 +153,9 @@ The Makefile chains these. `cargo build` failures fail the whole build — no RO
 - `BANKED` keyword for far-bank functions
 - `__addressmod` far pointers for cross-bank data reads
 - One cross-bank far call per frame stage; no nested banking
+- SDCC 4.5.1 can pass a stale HL as `&array[i]` right after a compare on
+  the same element (#444). Pass the index and take `&array[i]` in the
+  callee; `scripts/check_sdcc_hl_reuse.py` gates every link
 
 ### Rust tooling
 - 2021 edition, MSRV 1.75
@@ -172,6 +175,10 @@ The Makefile chains these. `cargo build` failures fail the whole build — no RO
 - Save-state anchors at title / mid-combat / rest-room / boss for fast regression
 - NEVER launch mgba-qt GUI during automated testing (KDE Wayland)
 - ALWAYS clean stray Xvfb procs: `pkill -9 -f 'Xvfb :'`
+- Lua `emu:screenshot()` needs the patched headless mGBA (#206): stock
+  `mgba-headless` writes an empty PNG. `scripts/build_mgba_headless.sh` builds
+  the CI binary into `tmp/mgba-pinned`; set `QUINTRA_MGBA_BIN` to use it.
+  `scripts/check_mgba_screenshot.sh` is the contract.
 - Power-on boots into the lore intro (`SCREEN_INTRO`). PyBoy tests mute it, and the foyer vignette, via `scripts/quintra_sitecustomize` (`PYTHONPATH`, set by the Makefile and CI). It writes `_attract_mute = 1` every frame, which also disables title attract. Opt out with `QUINTRA_KEEP_INTRO=1` / `QUINTRA_KEEP_VIGNETTES=1`. New boot-timed scripts must do the same.
 - Attract demos are recorded inputs (`assets/attract/*.json`). Rerecord them with `scripts/record_attract_demo.py` after gameplay changes to the stage 1 or Verdant Hollow opening, then run `--emit`. `test_attract_mode.py` reports a drift.
 

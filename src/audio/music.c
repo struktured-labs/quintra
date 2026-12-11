@@ -22,7 +22,9 @@ static const u16 tone_freq[T_COUNT] = {
 };
 
 static u8 playing;
-static u8 frame_div;
+// Row timer. Exported so the walk-in ditty (#435) can hold the sequencer
+// on its current row without a home-bank check here.
+u8 music_frame_div;
 u8 music_row;
 u8 music_form_step;
 u8 music_pattern_row;
@@ -93,7 +95,7 @@ void music_select_variant(const music_variant_t *v, const u8 *form,
     long_form = 1;
     music_track_id = id;
     playing = 1;
-    frame_div = 0;
+    music_frame_div = 0;
     music_row = 0;
     music_form_step = 0;
     music_pattern_row = 0;
@@ -149,7 +151,7 @@ static void select_home_theme(const u8 *melody_data, const u8 *bass_data,
     long_form = 0;
     music_track_id = id;
     playing = 1;
-    frame_div = 0;
+    music_frame_div = 0;
     music_row = 0;
     music_form_step = 0;
     music_pattern_row = 0;
@@ -176,7 +178,7 @@ void music_play_victory(void) {
     phrase_rows = 32;
     long_form = 0;
     music_track_id = MUSIC_VICTORY;
-    playing = 1; frame_div = 0; music_row = 0;
+    playing = 1; music_frame_div = 0; music_row = 0;
     music_form_step = 0; music_pattern_row = 0;
     active_bass_code = T_REST;
     music_motif = 0;
@@ -265,8 +267,8 @@ void music_tick(void) {
     const u8 *bass_data;
     u16 note;
     if (!playing) return;
-    if (++frame_div < current_row_frames) return;
-    frame_div = 0;
+    if (++music_frame_div < current_row_frames) return;
+    music_frame_div = 0;
 
     // Sample live room state and cache the whole 16-row arrangement in one
     // cold-bank crossing. Every row below then consumes only WRAM values.

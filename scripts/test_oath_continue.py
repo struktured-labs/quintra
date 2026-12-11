@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import SUSPEND_BANK, sram_byte, sram_read, sram_write
 from quintra_topology import dungeon_entry_room, dungeon_maze_neighbor, dungeon_size
 from test_suspend import EN, PL, RS, ROM, SCREEN, WORLD_HEIGHT, WORLD_WIDTH
 from test_suspend import boot_fresh, press, put16
@@ -42,17 +43,15 @@ def walk(pb, walk_dir, want):
 def wait_sealed(pb, room, oath):
     for _ in range(240):
         pb.tick()
-        pb.memory[0x0000] = 0x0A
-        pb.memory[0x4000] = 0
-        rs_len, pl_len = pb.memory[0xA003], pb.memory[0xA004]
+        rs_len = sram_byte(pb, SUSPEND_BANK, 0xA003)
+        pl_len = sram_byte(pb, SUSPEND_BANK, 0xA004)
         run_off = 0xA005
         n = (rs_len + pl_len) & 0xFF
-        payload = bytes(pb.memory[run_off:run_off + n])
-        sealed = (bytes(pb.memory[0xA000:0xA002]) == b"QS"
-                  and pb.memory[run_off + 1] == room
-                  and pb.memory[run_off + rs_len + PL_OATH] == oath
-                  and pb.memory[run_off + n] == (sum(payload) & 0xFF))
-        pb.memory[0x0000] = 0
+        payload = sram_read(pb, SUSPEND_BANK, run_off, n)
+        sealed = (sram_read(pb, SUSPEND_BANK, 0xA000, 2) == b"QS"
+                  and sram_byte(pb, SUSPEND_BANK, run_off + 1) == room
+                  and sram_byte(pb, SUSPEND_BANK, run_off + rs_len + PL_OATH) == oath
+                  and sram_byte(pb, SUSPEND_BANK, run_off + n) == (sum(payload) & 0xFF))
         if sealed:
             return
     raise AssertionError(f"room-entry suspend did not commit (room {room})")
@@ -74,16 +73,14 @@ def suspend_with(pb, bosses, oath):
     assert next_room is not None, f"foyer {foyer} has no maze neighbor"
     walk(pb, walk_dir, next_room)
     wait_sealed(pb, next_room, pb.memory[PL + PL_OATH])
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 0
-    rs_len, pl_len = pb.memory[0xA003], pb.memory[0xA004]
+    rs_len = sram_byte(pb, SUSPEND_BANK, 0xA003)
+    pl_len = sram_byte(pb, SUSPEND_BANK, 0xA004)
     run_off = 0xA005
     n = (rs_len + pl_len) & 0xFF
-    pb.memory[run_off + RS_BOSSES] = bosses
-    pb.memory[run_off + rs_len + PL_OATH] = oath
-    payload = bytes(pb.memory[run_off:run_off + n])
-    pb.memory[run_off + n] = sum(payload) & 0xFF
-    pb.memory[0x0000] = 0
+    sram_write(pb, SUSPEND_BANK, run_off + RS_BOSSES, bosses)
+    sram_write(pb, SUSPEND_BANK, run_off + rs_len + PL_OATH, oath)
+    payload = sram_read(pb, SUSPEND_BANK, run_off, n)
+    sram_write(pb, SUSPEND_BANK, run_off + n, sum(payload) & 0xFF)
 
 
 def continue_oath(bosses, oath):

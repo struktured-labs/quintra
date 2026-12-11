@@ -1,13 +1,14 @@
 // HUD — bottom-row strip rendered via the GBC WINDOW layer.
-// Shows: hearts (HP) | MP | depth | boss health | coins
+// Shows: hearts (HP) | MP | depth | Will lane | coins
 #ifndef QUINTRA_RENDER_HUD_H
 #define QUINTRA_RENDER_HUD_H
 
 #include <gb/gb.h>
 #include "core/types.h"
 
-// 8 hearts = 16 half-hearts. Sauran already starts at the cap (16). Other
-// vessels have room for procedural Iron Heart / Vampiric Sigil upgrades.
+// 8 hearts = 16 half-hearts. Champions start at 3-5 hearts (#207) and grow
+// toward the cap: a heart from every Colossus, plus Iron Heart / Vampiric
+// Sigil upgrades.
 #define HUD_MAX_HEARTS 8
 #define HP_CAP        16     // half-hearts; enforced on all HP gains
 
@@ -29,9 +30,9 @@ void hud_show_loot_timer(u8 seconds) BANKED; // secret-vault relic icon + second
 void hud_clear_loot_timer(void) BANKED;
 // Boss HP as a 4-segment bar (cols 12-15). max==0 clears the bar.
 // Caches internally: cheap to call every frame.
-void hud_redraw_boss(u8 cur, u8 max) BANKED;
-// A four-segment ready bar in the same contextual HUD lane as boss health.
-// The caller owns priority: boss and nearby-shop prompts supersede it.
+// The Will meter: a four-cell contextual HUD lane (level digit + 3 bars).
+// The caller owns priority: nearby-shop prompts supersede it. Boss HP never
+// takes this lane; it reads on the overlay bar (boss_bar.h, #556).
 void hud_redraw_action_charge(u8 cur, u8 max) BANKED;
 // Low-HP danger pulse: phase 1 flashes the heart color white-hot,
 // phase 0 restores it. Cached — safe to call every frame.
@@ -72,6 +73,9 @@ enum {
     NW_LAW,
     NW_POUCH,   // Antidote pouch already holds its three vials (#300)
     NW_MAXA,    // a Will tier is stored: the next A is the MAX art (#208)
+    NW_START,   // new B item: START opens the B ITEMS page on it (#71)
+    // The hero's gear colour went up: blue, red, gold (#254). Keep in order.
+    NW_GEAR1, NW_GEAR2, NW_GEAR3,
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).

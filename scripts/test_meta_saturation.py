@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import META_BANK, sram_u16, sram_write
 from quintra_topology import STAGE_BOSS_ROOM
 
 
@@ -49,25 +50,16 @@ def boot_run():
 
 
 def write_meta(pb, runs, wins):
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 1
     data = bytearray((0, 0, runs & 0xFF, runs >> 8,
                       wins & 0xFF, wins >> 8, 0xFF, 0xFF))
-    pb.memory[0xA000] = ord("Q")
-    pb.memory[0xA001] = ord("M")
-    pb.memory[0xA002] = 2
-    for i, value in enumerate(data):
-        pb.memory[0xA003 + i] = value
-    pb.memory[0xA00B] = sum(data) & 0xFF
-    pb.memory[0x0000] = 0
+    sram_write(pb, META_BANK, 0xA000, b"QM" + bytes((2,)))
+    sram_write(pb, META_BANK, 0xA003, bytes(data))
+    sram_write(pb, META_BANK, 0xA00B, sum(data) & 0xFF)
 
 
 def read_meta(pb):
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 1
-    runs = pb.memory[0xA005] | pb.memory[0xA006] << 8
-    wins = pb.memory[0xA007] | pb.memory[0xA008] << 8
-    pb.memory[0x0000] = 0
+    runs = sram_u16(pb, META_BANK, 0xA005)
+    wins = sram_u16(pb, META_BANK, 0xA007)
     return runs, wins
 
 

@@ -73,7 +73,7 @@ endif
 # first, so pin the default explicitly instead of relying on order.
 .DEFAULT_GOAL := all
 
-.PHONY: all clean cleangen cleanall dirs gen build force-link force-title test verify preflight repro-check demo-check balance endurance fatal-report fixed-controller-matrix boss-pacing boss-curriculum-audit room-curriculum-audit picsean-endurance victory-proof final-sigil-proof media media-check showcase showcase-check play play-state play-mgba-state play-timed-state play-timed-mgba-state info check-balance-bot agent-events stall-maps stage-states pocket-test-saves demo-kit mgba-states mgba-state-smoke timed-states timed-mgba-states manual
+.PHONY: endurance-report all clean cleangen cleanall dirs gen build force-link force-title test verify preflight repro-check demo-check balance endurance fatal-report fixed-controller-matrix boss-pacing boss-curriculum-audit room-curriculum-audit picsean-endurance victory-proof final-sigil-proof media media-check showcase showcase-check play play-state play-mgba-state play-timed-state play-timed-mgba-state info check-balance-bot agent-events stall-maps stage-states pocket-test-saves demo-kit mgba-states mgba-state-smoke timed-states timed-mgba-states manual pyboy-suite
 
 # Print booklet and local HTML preview. Does not link the cartridge.
 # Requires typst on PATH (or ~/.local/bin/typst) plus Pillow and pypdf.
@@ -137,6 +137,8 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	@$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
 	$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
 	@python3 scripts/check_rom_layout.py $(BINDIR)/$(PROJECT)
+	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
+	@GBDK=$(GBDK) python3 scripts/check_decl_after_stmt.py $(SRCDIR)
 
 clean:
 	rm -rf $(OBJDIR) $(BINDIR)/$(PROJECT).gbc $(BINDIR)/$(PROJECT).map $(BINDIR)/$(PROJECT).noi
@@ -153,6 +155,11 @@ cleanall: clean cleangen
 test: all
 	bash scripts/test_smoke.sh $(BINDIR)/$(PROJECT).gbc
 
+# Parallel run of the PyBoy contracts in scripts/pyboy_suite.txt (the ones
+# `verify` runs that have no step of their own in the CI ROM job, #369).
+pyboy-suite: all
+	bash scripts/run_pyboy_suite.sh scripts/pyboy_suite.txt
+
 # The whole verification stack: Rust unit/property/golden tests, the
 # headless gameplay smoke (pixel + state asserts), and the cross-seam
 # procgen parity check (Rust reference vs the ROM's WRAM).
@@ -167,6 +174,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_persistent_aim.py
 	uv run --quiet --with pyboy python scripts/test_procgen_parity.py
 	uv run --quiet --with pyboy python scripts/test_town.py
+	$(PYBOY_RUN) scripts/test_exit_confirm.py
 	$(PYBOY_RUN) scripts/test_dialogue.py
 	$(PYBOY_RUN) scripts/test_companion.py
 	$(PYBOY_RUN) scripts/test_town_compass.py
@@ -193,18 +201,22 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_stat_max_pickup.py
 	python3 scripts/test_stat_drop_curve.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
+	$(PYBOY_RUN) scripts/test_hero_gear_word.py
 	$(PYBOY_RUN) scripts/test_law_lock_readable.py
 	$(PYBOY_RUN) scripts/test_speed_cap.py
 	$(PYBOY_RUN) scripts/test_will_max.py
 	$(PYBOY_RUN) scripts/test_will_tiers.py
 	$(PYBOY_RUN) scripts/test_picsean_tide_vortex.py
 	$(PYBOY_RUN) scripts/test_will_max_v2.py
+	$(PYBOY_RUN) scripts/test_rare_champions.py
 	$(PYBOY_RUN) scripts/test_wolfkin_max_dive_spin.py
+	$(PYBOY_RUN) scripts/test_wolfkin_max_continuity.py
 	$(PYBOY_RUN) scripts/test_sauran_aftershock.py
 	$(PYBOY_RUN) scripts/test_corvin_max_will_pickup.py
 	$(PYBOY_RUN) scripts/test_serpent_tail_shield.py
 	$(PYBOY_RUN) scripts/test_will_sfx.py
 	$(PYBOY_RUN) scripts/test_will_cap_notice.py
+	$(PYBOY_RUN) scripts/test_will_ready_cue.py
 	$(PYBOY_RUN) scripts/test_will_b_weapons.py
 	$(PYBOY_RUN) scripts/test_enemy_patterns.py
 	$(PYBOY_RUN) scripts/test_magic.py
@@ -250,6 +262,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_sanctuary_escape.py
 	uv run --quiet --with pyboy python scripts/test_inventory_action_tip.py
 	$(PYBOY_RUN) scripts/test_b_item_picker.py
+	$(PYBOY_RUN) scripts/test_b_item_new.py
 	uv run --quiet --with pyboy python scripts/test_full_mp_hud.py
 	$(PYBOY_RUN) scripts/test_pyboy_env.py
 	python3 scripts/test_playtest_report.py
@@ -261,9 +274,13 @@ verify: all check-balance-bot
 		--rom "$(BINDIR)/$(PROJECT).gbc" --out "$(MGBA_STATE_SMOKE_OUT)" \
 		--mgba "$(MGBA_BIN)" --difficulty easy
 	$(PYBOY_RUN) scripts/test_puzzles.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_phase_switch.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
+	$(PYBOY_RUN) scripts/test_basilisk_art.py
+	$(PYBOY_RUN) scripts/test_sprite_audit_fixes.py
+	$(PYBOY_RUN) scripts/test_hero_walk_dirs.py
 	$(PYBOY_RUN) scripts/test_note_palette_handoff.py
 	$(PYBOY_RUN) scripts/test_plate_reachability.py
 	$(PYBOY_RUN) scripts/test_boss_exit_landing.py
@@ -271,6 +288,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_law_lock.py
 	$(PYBOY_RUN) scripts/test_hidden_secrets.py
 	$(PYBOY_RUN) scripts/test_hidden_secret_reentry.py
+	$(PYBOY_RUN) scripts/test_sanctuary_secret_return.py
 	$(PYBOY_RUN) scripts/test_transition_audio.py
 	$(PYBOY_RUN) scripts/test_timed_states.py
 	$(PYBOY_RUN) scripts/test_controller_policy.py
@@ -295,12 +313,16 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_colossal_golem.py
 	$(PYBOY_RUN) scripts/test_colossal_hydra.py
 	$(PYBOY_RUN) scripts/test_colossal_void.py
+	$(PYBOY_RUN) scripts/test_finale_acts.py
 	uv run --quiet --with pyboy python scripts/test_hexa_dragmar.py
+	$(PYBOY_RUN) scripts/test_hexa_unlock_run.py
 	uv run --quiet --with pyboy python scripts/test_hexa_body_art_and_contrast.py
 	uv run --quiet --with pyboy python scripts/test_void_collapse.py
 	uv run --quiet --with pyboy python scripts/test_boss_rewards.py
 	$(PYBOY_RUN) scripts/test_boss_drop_persist.py
+	$(PYBOY_RUN) scripts/test_starting_hearts.py
 	uv run --quiet --with pyboy python scripts/test_convergence_boss_cap.py
+	$(PYBOY_RUN) scripts/test_boss_guard.py
 	uv run --quiet --with pyboy python scripts/test_convergence_transform.py
 	$(PYBOY_RUN) scripts/test_ascended_walk_tiles.py
 	uv run --quiet --with pyboy python scripts/test_enemy_identity.py
@@ -323,6 +345,10 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_dungeon_director.py
 	$(PYBOY_RUN) scripts/test_return_echo.py
 	$(PYBOY_RUN) scripts/test_return_miniboss.py
+	$(PYBOY_RUN) scripts/test_reaper_respec.py
+	$(PYBOY_RUN) scripts/test_boss_bar.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_weapon_glyphs.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_hud_single_enemy_meter.py
 	uv run --quiet --with pyboy python scripts/test_score.py
 	uv run --quiet --with pyboy python scripts/test_diagonal_dash.py
 	uv run --quiet --with pyboy python scripts/test_block_lower_edge.py
@@ -349,6 +375,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_waygear_layout.py
 	$(PYBOY_RUN) scripts/test_boulder_refuse.py
 	$(PYBOY_RUN) scripts/test_boulder_passable.py
+	$(PYBOY_RUN) scripts/test_bomb_wall.py
 	$(PYBOY_RUN) scripts/test_water_ride.py
 	$(PYBOY_RUN) scripts/test_auto_waygear.py
 	$(PYBOY_RUN) scripts/test_meta_saturation.py
@@ -407,6 +434,7 @@ verify: all check-balance-bot
 preflight: all repro-check
 	python3 scripts/check_cartridge.py $(BINDIR)/$(PROJECT).gbc
 	uv run --quiet --with pyboy python scripts/test_suspend.py
+	uv run --quiet --with pyboy python scripts/test_suspend_range.py
 	uv run --quiet --with pillow python scripts/check_media.py
 
 demo-check: demo-kit
@@ -424,7 +452,9 @@ demo-check: demo-kit
 	$(PYBOY_RUN) scripts/test_title_cold_obj_palettes.py
 	$(PYBOY_RUN) scripts/test_corner_slide.py
 	$(PYBOY_RUN) scripts/test_suspend.py
+	$(PYBOY_RUN) scripts/test_suspend_range.py
 	$(PYBOY_RUN) scripts/test_continue_grace.py
+	$(PYBOY_RUN) scripts/test_contact_cadence.py
 	tools/build_itch_web.sh
 
 # Fresh-copy determinism: rebuild without obj/target/current ROM and demand
@@ -488,6 +518,18 @@ endurance: all check-balance-bot
 	QUINTRA_BALANCE_MAX_COMBAT_STALLS=0 \
 	QUINTRA_BALANCE_MAX_ROUTE_STALLS=0 QUINTRA_BALANCE_MAX_WORLD_HOPS=150 \
 	QUINTRA_BALANCE_REQUIRED_ENEMIES="$$(bash scripts/released_enemy_ids.sh)" \
+	QUINTRA_BALANCE_STALL_FRAMES=7200 \
+	QUINTRA_BALANCE_OUT=$(CURDIR)/tmp/endurance-runs.csv \
+	bash scripts/run_balance_bot.sh $(BINDIR)/$(PROJECT).gbc
+
+# Weekly Endurance (#203): the same 90k-frame matrix, failing only on what
+# the pilot can already promise - every (run, class) row reported, no
+# combat or route stall. Wins, shop runs and enemy coverage are reported but
+# not gated until the pilot survives stage 1 (strict gate: make endurance).
+endurance-report: all check-balance-bot
+	QUINTRA_BALANCE_REPS=3 QUINTRA_BALANCE_FRAMES=90000 \
+	QUINTRA_BALANCE_MAX_COMBAT_STALLS=0 \
+	QUINTRA_BALANCE_MAX_ROUTE_STALLS=0 QUINTRA_BALANCE_MAX_WORLD_HOPS=150 \
 	QUINTRA_BALANCE_STALL_FRAMES=7200 \
 	QUINTRA_BALANCE_OUT=$(CURDIR)/tmp/endurance-runs.csv \
 	bash scripts/run_balance_bot.sh $(BINDIR)/$(PROJECT).gbc

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 from make_stage_states import cross_graph_edge, normalize_compact_source
+from quintra_sram import SUSPEND_BANK, sram_byte
 from quintra_topology import (
     dungeon_maze_neighbor, dungeon_predecessor, dungeon_size,
 )
@@ -132,10 +133,7 @@ def main():
     assert row(pb) == expected_band(material, 25), "current room did not reshape"
 
     # The switch persists immediately, not only at the next doorway.
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 0
-    assert pb.memory[0xA005 + RS_LAW] == law, "Law was not suspend-saved"
-    pb.memory[0x0000] = 0
+    assert sram_byte(pb, SUSPEND_BANK, 0xA005 + RS_LAW) == law, "Law was not suspend-saved"
 
     # Cross a real generated edge. The destination is regenerated from its
     # own room seed but must project the same global WANE opening.

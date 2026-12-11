@@ -15,6 +15,7 @@
 #include "game/procgen.h"
 #include "game/procgen_spawn.h"
 #include "game/projectile.h"
+#include "game/hero_dir.h"
 #include "game/riftwild_phase.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -89,19 +90,23 @@ static void load_shear_palette(u8 phase) {
 
 static void draw_shift_hero(i8 echo) {
     u8 i;
-    u8 class_id = player.class_id < 5 ? player.class_id : 0;
-    u8 base = (u8)(room_player_pose_base
-        + (u8)(class_id * SPR_CLASS_STRIDE));
+    u16 pose = hero_pose(room_player_pose_base);
+    u8 base = HERO_POSE_TILE(pose);
+    // Mirror west like place_player_sprite, except in the Convergence walk,
+    // whose asymmetric crown stays unmirrored there too.
+    u8 flip = (HERO_POSE_FLIP(pose)
+        && !(room_transform_ticks && (player.anim_frame & 0x80))) ? 1 : 0;
+    u8 prop = flip ? (u8)(0x01 | S_FLIPX) : 0x01;
     u8 sx = (u8)((i16)player.x - room_camera_x + 8);
     u8 sy = (u8)((i16)player.y - room_camera_y + 16);
     for (i = 0; i < 4; ++i) {
         u8 dx = (i & 1) ? 8 : 0;
         u8 dy = (i & 2) ? 8 : 0;
-        set_sprite_tile(i, (u8)(base + i));
-        set_sprite_prop(i, 0x01);
+        set_sprite_tile(i, (u8)(base + (i ^ flip)));
+        set_sprite_prop(i, prop);
         move_sprite(i, (u8)(sx + dx), (u8)(sy + dy));
-        set_sprite_tile((u8)(36 + i), (u8)(base + i));
-        set_sprite_prop((u8)(36 + i), 0x06);
+        set_sprite_tile((u8)(36 + i), (u8)(base + (i ^ flip)));
+        set_sprite_prop((u8)(36 + i), flip ? (u8)(0x06 | S_FLIPX) : 0x06);
         move_sprite((u8)(36 + i), (u8)(sx + dx + echo),
             (u8)(sy + dy - echo));
     }

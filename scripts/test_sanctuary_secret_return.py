@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from make_stage_states import (
-    advance_to_sanctuary, boot_to_stage, select_rom_topology,
+    SCREEN_DIALOG, advance_to_sanctuary, boot_to_stage, select_rom_topology,
     symbol_addresses,
 )
 
@@ -44,6 +44,11 @@ def main():
     match = re.search(r"DEF _room_secret_loot_timer 0x([0-9A-Fa-f]+)", noi)
     assert match, "missing secret-loot timer symbol"
     loot_timer = int(match.group(1), 16)
+    # Hold Aim (the default) fires along the last 8-way heading, not the
+    # facing byte (#28), so a fixture that faces east must also aim east.
+    match = re.search(r"DEF _player_aim_dir 0x([0-9A-Fa-f]+)", noi)
+    assert match, "missing player_aim_dir symbol"
+    aim_dir = int(match.group(1), 16)
     # Stage 4 is the first dungeon after a village and deterministically puts
     # its sanctuary's obvious crack on the east wall for this fixture seed.
     pb, _ram, _ = boot_to_stage(ROM, addrs, 3, "easy", 3)  # Picsean
@@ -58,8 +63,22 @@ def main():
     put16(pb, player + 9, 132)
     put16(pb, player + 11, y * 8 - 4)
     pb.memory[player + 13] = 1  # FACE_E
-    pb.memory[player + 23] = 0  # fire cooldown
-    pb.button_press("a"); pb.tick(); pb.button_release("a")
+    pb.memory[aim_dir] = 2      # east in the 8-way heading
+    pb.memory[player + 22] = 0  # fire_cooldown (player_state_t offset 22)
+    # The first room iteration after the teleport spans several emulator
+    # frames, so a 1-frame tap is never polled. Hold A until the shot exists;
+    # the fire cooldown keeps it to one shot.
+    def shot_live():
+        return any(pb.memory[entities + i * 28] == 1
+                   and pb.memory[entities + i * 28 + 1] & 1
+                   for i in range(32))
+    pb.button_press("a")
+    for _ in range(30):
+        pb.tick()
+        if shot_live():
+            break
+    pb.button_release("a")
+    assert shot_live(), "A did not fire at the sanctuary crack"
     for _ in range(30):
         pb.tick()
     assert pb.memory[tilemap + y * ROOM_W + x] == BGT_DOOR
@@ -75,6 +94,24 @@ def main():
         if timer:
             break
         pb.tick()
+
+    # A vault greets with the Road Echo companion 36 frames after entry, and
+    # the hoard clock rightly pauses while that dialog is up. Dismiss any
+    # dialog the way a player would.
+    screen = addrs["_loop_current_screen"]
+
+    def dismiss_dialogs():
+        for _ in range(20):
+            if pb.memory[screen] != SCREEN_DIALOG:
+                return
+            pb.tick(30)
+            pb.button_press("a")
+            pb.tick(4)
+            pb.button_release("a")
+            pb.tick(20)
+        raise AssertionError("cache dialog did not dismiss")
+
+    dismiss_dialogs()
 
     # Every hoard piece shares one visible 12-second clock. Marking lives on
     # ai_data[7], while the old per-pickup u8 lifespan is disabled.
@@ -96,11 +133,24 @@ def main():
     # A one-second boundary must play the quiet metallic tick on noise CH4.
     # The secret-found melody owns audio briefly, so sample the next complete
     # clock boundary after its lock has retired.
-    while timer % 60 != 1 or timer > 660:
+    for _ in range(240):
+        if timer % 60 == 1 and timer <= 660:
+            break
+        dismiss_dialogs()
         pb.tick()
         timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
+    assert timer % 60 == 1 and timer <= 660, (
+        f"hoard clock never reached a second boundary: timer={timer} "
+        f"screen={pb.memory[screen]}")
     pb.memory[0xFF22] = 0
-    pb.tick()
+    # Step until the room loop actually crosses the boundary; a lag frame
+    # can leave the clock on the same value for one emulator frame.
+    boundary = timer
+    for _ in range(10):
+        pb.tick()
+        timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
+        if timer != boundary:
+            break
     assert pb.memory[0xFF22] == 0x24 and pb.memory[0xFF21] == 0x51, \
         "secret-vault second boundary lacks its quiet tick"
 

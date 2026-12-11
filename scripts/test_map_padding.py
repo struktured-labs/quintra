@@ -33,7 +33,8 @@ from test_compass_map import (
 from test_stage_archetypes import PL, RS, addr, generated_room
 
 SCREEN = addr("_loop_current_screen")
-SLIDE_N = addr("_map_slide_n")
+SLIDE_N = addr("_intro_pal") + 62      # map_slide_n: slide_state.n in intro_pal (#572)
+GOAL = addr("_reach_queue") + 184 + 9   # map_view_goal (map_frame.h)
 BGT_MAP_SHOP = 127
 SEEN = (20, 29, 31, 33)             # run_state dungeon_seen bytes, 8 cells each
 BLANK = (BGT_VOID, 0)               # an undrawn tile: void on the ground palette
@@ -83,6 +84,7 @@ class Fixture:
         shift = mv.view_shift(pb)
         where = {cell: mv.node_xy(pb, cell) for cell in range(self.size)}
         shared = pb.memory[SLIDE_N]
+        self.goal = pb.memory[GOAL]
         if shot and self.shots:
             image.resize((640, 576), 0).save(self.shots / shot)
         # Leave through the room the fixture really stands in.
@@ -104,7 +106,7 @@ def view_cells():
 def check_hero(fx, seed, here, tiles, shift, where):
     """Hero on screen, centred unless the view is at the frame's edge."""
     tag = f"stage {fx.stage} seed {seed:08x} hero {here}"
-    want = mv.expected_shift(seed, fx.stage, here)
+    want = mv.expected_shift(seed, fx.stage, here, fx.goal)
     assert shift == (want[0] * 3, want[1] * 3), (
         f"{tag}: cartridge shift {shift} is not the seed's {want} cells")
     spots = [xy for xy, (tile, _a) in tiles.items()
@@ -119,18 +121,24 @@ def check_hero(fx, seed, here, tiles, shift, where):
     col, row = mv.col_row(here)
     vc = mv.BASE_GX.index(where[here][0])
     vr = mv.BASE_GY.index(where[here][1])
+    goal = mv.col_row(fx.goal) if fx.goal < fx.size else None
     # View origin on each axis, from where the hero actually is on screen.
-    for axis, hero_frame, hero_view in (("column", col + ox, vc),
-                                        ("row", row + oy, vr)):
+    for axis, hero_frame, hero_view, goal_frame in (
+            ("column", col + ox, vc, goal and goal[0] + ox),
+            ("row", row + oy, vr, goal and goal[1] + oy)):
         origin = hero_frame - hero_view
+        size = mv.VIEW_COLS if axis == "column" else mv.VIEW_ROWS
         assert 0 <= origin <= mv.FRAME_PAD, (
             f"{tag}: the view left the frame ({axis} origin {origin})")
         centred = hero_view == mv.VIEW_LEAD
         pinned = (origin == 0 and hero_view < mv.VIEW_LEAD) or (
             origin == mv.FRAME_PAD and hero_view > mv.VIEW_LEAD)
-        assert centred or pinned, (
+        # #436: the opening view moves just enough to show the ! goal.
+        pulled = goal_frame is not None and (
+            goal_frame == origin or goal_frame == origin + size - 1)
+        assert centred or pinned or pulled, (
             f"{tag}: hero at view {axis} {hero_view} with origin {origin}: "
-            f"neither centred nor held by the frame edge")
+            f"neither centred, held by the frame edge, nor showing the !")
     return ox, oy
 
 
@@ -264,6 +272,11 @@ def sweep(stage, shots):
             vc = mv.BASE_GX.index(where[here][0])
             vr = mv.BASE_GY.index(where[here][1])
             seen = offsets.setdefault(seed, {})
+            # A view pulled over to show the ! (#436) no longer centres the
+            # hero; read the offset only from views that were not pulled.
+            if mv.expected_shift(seed, stage, here) != mv.expected_shift(
+                    seed, stage, here, fx.goal):
+                continue
             if col == mv.GRID_W - 1:
                 seen.setdefault("ox", set()).add(vc - mv.VIEW_LEAD)
             if row == 0:

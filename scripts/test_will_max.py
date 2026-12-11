@@ -51,13 +51,20 @@ def put16(pb, address, value):
     pb.memory[address + 1] = (value >> 8) & 0xFF
 
 
-def boot(class_id):
+def boot(class_id, clock=None):
+    """Boot into the first room as class_id. clock, when given, pins
+    loop_frame_counter at the class-select A, which seeds the run: tests can
+    then judge a chosen dungeon instead of whatever menu timing gives."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     press(pb, "start")
     pb.tick(30)
     for _ in range(class_id):
         press(pb, "down", held=3, released=3)
+    if clock is not None:
+        counter = addr("_loop_frame_counter")
+        pb.memory[counter] = clock & 0xFF
+        pb.memory[counter + 1] = (clock >> 8) & 0xFF
     press(pb, "a")
     muted = False
     for _ in range(90):
@@ -85,6 +92,11 @@ def clear_arena(pb):
     put16(pb, PLAYER + 9, 80)
     put16(pb, PLAYER + 11, 72)
     pb.memory[PLAYER + 22] = 0
+    reset_shot_box(pb)
+
+
+def reset_shot_box(pb):
+    """Discard the last resolved stroke's hurtbox (combat_reset_shot_box)."""
     # A resolved stroke leaves its hurtbox in WRAM. Mid-test arena wipes
     # must discard it: a PyBoy tick can resume after combat_load_shot_box
     # and chip a newly planted body (impact at 0,0, dmg 0 becoming 1).

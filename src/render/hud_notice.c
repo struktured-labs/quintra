@@ -1,6 +1,7 @@
 #pragma bank 14
 
 #include <gb/gb.h>
+#include "game/exit_confirm.h"
 #include <gb/cgb.h>
 
 #include "core/types.h"
@@ -486,6 +487,8 @@ void hud_show_boss_link(u8 mode) BANKED {
 }
 
 void hud_tick_notice(void) BANKED {
+    // #282: the exit prompt comes down when the hero steps off its exit.
+    if (exit_confirm_state) exit_confirm_tick();
     if (!hud_notice_ticks || --hud_notice_ticks) return;
     if (queue_count) {
         u8 kind = queued_kind[queue_head];

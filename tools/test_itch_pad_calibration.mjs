@@ -64,22 +64,37 @@ async function loadPlayer({ pads, search = "", store = makeStorage(), clock = { 
   elements.get("#settings-panel").querySelectorAll = sel => (sel === ".settings-item" ? items : []);
   const docListeners = new Map();
   let playing = false;
+  // WasmBoy's keyboard keymap: a value set by keydown stays until keyup.
+  const keyboard = {
+    keymap: { DPAD_RIGHT: { keys: ["ArrowRight"], value: undefined }, A: { keys: ["KeyX"], value: undefined } },
+    getState() { return { RIGHT: !!this.keymap.DPAD_RIGHT.value, A: !!this.keymap.A.value }; }
+  };
   const responsiveGamepad = {
+    Keyboard: keyboard,
     Gamepad: { getState: () => ({ A: true, B: true }) }, // must be silenced
     getState() {
       const g = this.Gamepad.getState() || {};
-      return { UP: false, RIGHT: false, DOWN: false, LEFT: false, A: !!g.A, B: !!g.B, SELECT: false, START: false };
+      const k = this.Keyboard.getState();
+      return { UP: false, RIGHT: k.RIGHT, DOWN: false, LEFT: false, A: !!g.A || k.A, B: !!g.B, SELECT: false, START: false };
     }
   };
+  // WasmBoy calls ResponsiveGamepad.getState from inside its frame
+  // callback; a play/pause made there breaks its frame loop, so count them.
+  const frame = { inside: false, emulatorCallsInside: 0 };
   const api = {
     ResponsiveGamepad: responsiveGamepad,
     config: async () => {}, loadROM: async () => {}, resumeAudioContext: async () => {},
-    play: async () => { playing = true; }, pause: async () => { playing = false; },
+    play: async () => { if (frame.inside) frame.emulatorCallsInside++; playing = true; },
+    pause: async () => { if (frame.inside) frame.emulatorCallsInside++; playing = false; },
     isPlaying: () => playing, saveLoadedCartridge: async () => {},
     _getAudioChannels: () => ({ master: { mute() {}, unmute() {} } })
   };
   const FakeDate = { now: () => clock.t };
-  const win = { WasmBoy: { WasmBoy: api }, addEventListener() {} };
+  const winListeners = new Map();
+  const win = {
+    WasmBoy: { WasmBoy: api },
+    addEventListener(type, cb) { winListeners.set(type, [...(winListeners.get(type) || []), cb]); }
+  };
   const context = {
     console: { log: console.log, error: console.error, warn() {} },
     Uint8Array, Blob, URL, URLSearchParams, JSON, Date: FakeDate,
@@ -103,10 +118,17 @@ async function loadPlayer({ pads, search = "", store = makeStorage(), clock = { 
   vm.runInNewContext(source, context, { filename: playerPath });
   await new Promise(resolve => setImmediate(resolve));
   return {
-    state: () => responsiveGamepad.getState(), hooks: win.QuintraPads, elements, store, clock,
+    state: () => {
+      frame.inside = true;
+      try { return responsiveGamepad.getState(); } finally { frame.inside = false; }
+    },
+    frame, hooks: win.QuintraPads, elements, store, clock,
     body: context.document.body,
     displayButtons, key: code => (docListeners.get("keydown") || []).forEach(cb => cb({ code, preventDefault() {} })),
-    setPlaying: v => { playing = v; }, isPlaying: () => playing
+    setPlaying: v => { playing = v; }, isPlaying: () => playing,
+    player: win.QuintraPlayer, keyboard,
+    fireWindow: type => (winListeners.get(type) || []).forEach(cb => cb({ type })),
+    fireDocument: type => (docListeners.get(type) || []).forEach(cb => cb({ type }))
   };
 }
 const gb = s => (s.A && s.B ? "A+B" : s.A ? "A" : s.B ? "B" : "-");
@@ -172,6 +194,23 @@ const gb = s => (s.A && s.B ? "A+B" : s.A ? "A" : s.B ? "B" : "-");
   assert.equal(later.hooks.calibrating, null, "a skipped pad is not nagged again");
 }
 
+// Steam Input's virtual pad and a raw Steam Deck are Xbox-positional (A is
+// south) and must not open the calibration prompt on first boot.
+for (const id of [
+  "Microsoft X-Box 360 pad 0 (STANDARD GAMEPAD Vendor: 28de Product: 11ff)",
+  "Steam Virtual Gamepad (STANDARD GAMEPAD Vendor: 28de Product: 11ff)",
+  "Steam Deck (STANDARD GAMEPAD Vendor: 28de Product: 1205)",
+  "28de-1205-Steam Deck"
+]) {
+  const p = pad({ id });
+  const player = await loadPlayer({ pads: [p] });
+  assert.equal(player.hooks.familyOf(p), "xbox", id);
+  player.state();
+  assert.equal(player.hooks.calibrating, null, `${id} must not be prompted`);
+  press(p, 0); assert.equal(gb(player.state()), "A", `${id}: south is GB A`);
+  press(p, 1); assert.equal(gb(player.state()), "B", `${id}: east is GB B`);
+}
+
 // Known families are not prompted; a manual recalibration still wins.
 {
   const p = pad({ id: "Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)" });
@@ -233,8 +272,16 @@ const gb = s => (s.A && s.B ? "A+B" : s.A ? "A" : s.B ? "B" : "-");
   press(p, 8, 9); player.state();
   clock.t += 600; player.state();
   assert.equal(player.hooks.settingsOpen, true, "Select + Start hold opens settings");
+  assert.equal(player.frame.emulatorCallsInside, 0, "no play/pause from inside the emulator frame");
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(player.isPlaying(), false, "settings pause the game");
   assert.equal(player.elements.get("#settings-panel").hidden, false);
+  // Still holding the chord: the held Start must not count as a new press
+  // and close the panel again (it flickered open and shut on a Deck).
+  for (let i = 0; i < 12; i++) {
+    clock.t += 50; player.hooks.tick();
+    assert.equal(player.hooks.settingsOpen, true, `a held Select + Start leaves settings open (tick ${i})`);
+  }
   press(p); player.hooks.tick(); // release (suppressed until all up)
   player.hooks.tick();
   press(p, 13); player.hooks.tick(); // D-pad down -> Fit
@@ -256,7 +303,74 @@ const gb = s => (s.A && s.B ? "A+B" : s.A ? "A" : s.B ? "B" : "-");
   // Home button opens it too.
   press(p, 16); player.state();
   assert.equal(player.hooks.settingsOpen, true, "Home opens settings");
+  assert.equal(player.frame.emulatorCallsInside, 0, "Home pauses outside the emulator frame");
+  press(p, 16, 0); player.hooks.tick();
+  assert.equal(player.elements.get("#swap-ab").textContent.includes("On"), false,
+    "a button pressed while Home is still held waits for a full release");
+  // Swap A/B with the pad: the held A becomes B under the new layout, and
+  // must not close the panel; the pad's other face button now toggles back.
+  press(p); player.hooks.tick();
+  press(p, 0); player.hooks.tick();
+  assert.match(player.elements.get("#swap-ab").textContent, /On/, "pad A toggles Swap A/B on");
+  player.hooks.tick(); player.hooks.tick();
+  assert.equal(player.hooks.settingsOpen, true, "a held A that is now B does not close settings");
+  press(p); player.hooks.tick();
+  press(p, 1); player.hooks.tick();
+  assert.match(player.elements.get("#swap-ab").textContent, /Off/, "the swapped A toggles it back off");
+  player.hooks.tick(); player.hooks.tick();
+  assert.equal(player.hooks.settingsOpen, true, "the held button, B again, does not close settings");
+  press(p); player.hooks.tick();
+  press(p, 1); player.hooks.tick();
+  assert.equal(player.hooks.settingsOpen, false, "a fresh B press closes settings");
+  press(p); player.hooks.tick();
   player.hooks.closeSettings();
+}
+
+// Desktop focus pause: losing focus pauses, regaining it resumes, but never
+// over open settings; a focus regained while settings are open waits for
+// them to close.
+{
+  const p = pad({ id: "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e)" });
+  const player = await loadPlayer({ pads: [p] });
+  const tickle = () => new Promise(resolve => setImmediate(resolve));
+  player.player.setFocusPaused(true); await tickle();
+  assert.equal(player.isPlaying(), false, "focus pause before launch is harmless");
+  player.player.setFocusPaused(false);
+  player.elements.get("#launch").click(); await tickle();
+  assert.equal(player.player.playing, true, "launch starts the game");
+  player.player.setFocusPaused(true); await tickle();
+  assert.equal(player.isPlaying(), false, "focus loss pauses");
+  assert.equal(player.player.playing, false);
+  player.player.setFocusPaused(false); await tickle();
+  assert.equal(player.isPlaying(), true, "focus regained resumes");
+  player.player.setFocusPaused(true); await tickle();
+  player.hooks.openSettings(); await tickle();
+  player.player.setFocusPaused(false); await tickle();
+  assert.equal(player.isPlaying(), false, "settings stay paused after focus returns");
+  player.hooks.closeSettings(); await tickle();
+  assert.equal(player.isPlaying(), true, "closing settings resumes");
+  player.hooks.openSettings(); await tickle();
+  player.player.setFocusPaused(true); await tickle();
+  player.hooks.closeSettings(); await tickle();
+  assert.equal(player.isPlaying(), false, "closing settings while unfocused stays paused");
+  player.player.setFocusPaused(false); await tickle();
+  assert.equal(player.isPlaying(), true, "and focus resumes it");
+}
+
+// A key held when the window loses focus never sees its keyup (it goes to
+// the other window), so focus loss must release every held key.
+{
+  const player = await loadPlayer({ pads: [] });
+  const held = () => player.keyboard.keymap.DPAD_RIGHT.value = true;
+  held(); player.keyboard.keymap.A.value = true;
+  assert.equal(player.state().RIGHT, true, "keydown holds Right");
+  player.fireWindow("blur");
+  assert.equal(player.state().RIGHT, false, "blur releases a held Right");
+  assert.equal(player.state().A, false, "blur releases a held A");
+  held(); player.fireWindow("pagehide");
+  assert.equal(player.state().RIGHT, false, "pagehide releases held keys");
+  held(); player.fireDocument("visibilitychange");
+  assert.equal(player.state().RIGHT, true, "a visible page keeps held keys");
 }
 
 // paddebug shows calibration status and effective mapping (after swap).

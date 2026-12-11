@@ -17,6 +17,16 @@ asar: true
 electronLanguages:
   - en-US
 npmRebuild: false
+# Electron fuses, flipped in the shipped binary: it cannot be run as a plain
+# Node runtime (ELECTRON_RUN_AS_NODE), it ignores NODE_OPTIONS and
+# --inspect, and it loads its code only from the bundled app.asar.
+# Asar integrity validation stays off: on Windows it needs the asar hash
+# embedded in the exe, and signAndEditExecutable is false below.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
 nodeGypRebuild: false
 buildDependenciesFromSource: false
 publish: null

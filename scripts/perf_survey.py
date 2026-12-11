@@ -17,6 +17,14 @@ from test_will_max import (PLAYER, ENTITIES, ENTITY_SIZE, WILL_OFFSET,
                            put16)
 
 CLOCK = addr("_loop_frame_counter")
+# The floors were calibrated on the runs main's menus produced: the run seed
+# is loop_frame_counter ^ const at run_init, so a title or class-select change
+# of a frame or two rolls a different opening room (design-fold's menus did:
+# 16 foes and four shooters instead of 14, avg 60 -> 50 fps on unchanged room
+# code). Pin the counter at the confirming A to main's values (beta89 menus:
+# 189 via boot, 181 via enter_boss) so the survey measures code, not seeds.
+BOOT_CLOCK = 189
+BOSS_CLOCK = 181
 ENEMY_COUNT = addr("_entity_enemy_count")
 WINDOW = 30
 
@@ -95,7 +103,7 @@ def crowd(pb, n, eid=0, tile=20, x0=16, y0=16, skip_slots=()):
 
 def sc_crowd(n, eid=0, tile=20):
     def run():
-        pb = boot(0)
+        pb = boot(0, clock=BOOT_CLOCK)
         try:
             clear_arena(pb)
             crowd(pb, n, eid, tile)
@@ -107,7 +115,7 @@ def sc_crowd(n, eid=0, tile=20):
 
 
 def sc_opening():
-    pb = boot(0)
+    pb = boot(0, clock=BOOT_CLOCK)
     try:
         pb.tick(30)
         return measure(pb, 300)
@@ -118,7 +126,7 @@ def sc_opening():
 def sc_maxwill(cid, foes=8):
     def run():
         from test_will_max_v2 import arm, press_max, LIVE
-        pb = boot(cid)
+        pb = boot(cid, clock=BOOT_CLOCK)
         try:
             clear_arena(pb)
             crowd(pb, foes, x0=40, y0=24)
@@ -137,7 +145,7 @@ def sc_maxwill(cid, foes=8):
 def sc_spell(cid, hold, foes=6):
     def run():
         import test_magic as tm
-        pb = boot(cid)
+        pb = boot(cid, clock=BOOT_CLOCK)
         try:
             tm.arena(pb)
             crowd(pb, foes, x0=96, y0=24, skip_slots=(31,))
@@ -162,7 +170,7 @@ def sc_spell(cid, hold, foes=6):
 def sc_bweapon(item, foes=6):
     def run():
         P = PLAYER
-        pb = boot(0)
+        pb = boot(0, clock=BOOT_CLOCK)
         try:
             clear_arena(pb)
             pb.memory[P + 24] = item
@@ -185,7 +193,7 @@ def sc_bweapon(item, foes=6):
 def sc_boss(stage):
     def run():
         from test_boss_identity import enter_boss
-        pb, boss = enter_boss(stage, keep_open=True)
+        pb, boss = enter_boss(stage, keep_open=True, clock=BOSS_CLOCK)
         try:
             put16(pb, PLAYER + 9, 72)
             put16(pb, PLAYER + 11, 104)

@@ -167,6 +167,9 @@ def grant(pb, *ids):
     for item in ids:
         owned |= 0x10 << (item - ITEM_BOOMERANG)
     pb.memory[PLAYER + 44] = owned
+    # Mark them already shown, so START keeps opening the main Pack page
+    # (a NEW B item opens B ITEMS directly: test_b_item_new.py, #71).
+    pb.memory[PLAYER + 45] &= ~(owned & 0xF0) & 0xFF
 
 
 def shot_live(pb, marker):

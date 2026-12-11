@@ -8,9 +8,9 @@ The Longblade (Claw Sword) is Wolfkin’s A: a stab with the pad, a slash when y
 
 Two later A weapons can come from a mini-boss or a vault, for any champion. Rift Flail is a slow three-pierce sweep, the widest of the heavy arms. Astral Spear is the opposite: one long precise thrust. Line it up. Do not spray it.
 
-## The free B powers
+## The B spells
 
-Howl: eight shots and a brief ward. Stoneskin: blocks hits for a time. Raven Mark: mark one foe, ravens dive on it. Tidal Wave: three bubbles and a ward. Swarm: orbiting stingers. Each has a cooldown counted in rooms. Two rooms, or three for Raven Mark and Swarm.
+Tap B for the attack spell, 1 magic. Hold B until the ring of motes closes, then let go, for the ward, 2 magic. Wolfkin: Moonfire, a homing flame, and Flame Ward, three wisps that eat shots. Sauran: Thunder, a sure strike that stuns, and Stoneskin, a shield with a static pulse. Corvin: Hex, a dark burst that confuses, and Shadow Veil, haste and a moment of safety. Picsean: Blizzard, an icicle you steer that freezes, and Cure, 5 magic, once a room. Vespine: Bramble, thorns along the aim that poison, and Thorn Mirror, which turns shots back. Each spell has its own short cooldown. Grey motes mean no.
 
 ## Secondaries, once you own them
 

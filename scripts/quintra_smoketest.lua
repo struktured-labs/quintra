@@ -33,6 +33,18 @@ local ROW_LEN_ADDR = tonumber(os.getenv("QUINTRA_ROW_LEN_ADDR") or "0") or 0
 local ROW_PHRASE_ADDR = tonumber(os.getenv("QUINTRA_ROW_PHRASE_ADDR") or "0") or 0
 local ROW_ECHO_ADDR = tonumber(os.getenv("QUINTRA_ROW_ECHO_ADDR") or "0") or 0
 local PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
+local LFC_ADDR = tonumber(os.getenv("QUINTRA_LFC_ADDR") or "0") or 0
+-- The run seed is loop_frame_counter ^ const at run_init. Pin the counter at
+-- the class-confirm A so the route always plays beta89's dungeon (the one the
+-- per-shot expectations were written against; 258 is its counter there): a
+-- title or class-select change of a frame or two otherwise rolls a different
+-- dungeon. Set
+-- QUINTRA_SMOKE_CLOCK=-1 to play whatever seed the menus produce.
+local SMOKE_CLOCK = tonumber(os.getenv("QUINTRA_SMOKE_CLOCK") or "258") or -1
+local RUNE_COUNT_ADDR = tonumber(os.getenv("QUINTRA_RUNE_COUNT_ADDR") or "0") or 0
+local RUNE_X_ADDR = tonumber(os.getenv("QUINTRA_RUNE_X_ADDR") or "0") or 0
+local RUNE_Y_ADDR = tonumber(os.getenv("QUINTRA_RUNE_Y_ADDR") or "0") or 0
+local RUNE_PITCH_ADDR = tonumber(os.getenv("QUINTRA_RUNE_PITCH_ADDR") or "0") or 0
 
 local LOG_FILE = OUT_DIR .. "/debug.log"
 local log_fh = io.open(LOG_FILE, "w")
@@ -521,6 +533,54 @@ local function solve_prism_toggle()
     return false
 end
 
+-- Rune Sequence (#625): the plates are pitched (RUNE_IDLE_TILE(pitch), no
+-- longer one fixed tile id), and the answer is the pitch scale, ascending or,
+-- on some seeds, descending. Read the room's published plates and play the
+-- scale up, then down. A wrong plate costs half a heart, so never brute-force
+-- permutations. Each step walks onto the plate, then back off to re-arm the
+-- contact latch.
+local function step_on_plate(x, y)
+    emu:write8(PL_ADDR + 9, x * 8 - 8)
+    emu:write8(PL_ADDR + 10, 0)
+    emu:write8(PL_ADDR + 11, y * 8 - 12)
+    emu:write8(PL_ADDR + 12, 0)
+    tick(3)
+    emu:write8(PL_ADDR + 9, 72)
+    emu:write8(PL_ADDR + 10, 0)
+    emu:write8(PL_ADDR + 11, 92)
+    emu:write8(PL_ADDR + 12, 0)
+    tick(3)
+end
+
+local function solve_rune_sequence()
+    if RUNE_COUNT_ADDR == 0 or RUNE_X_ADDR == 0 or RUNE_Y_ADDR == 0
+        or RUNE_PITCH_ADDR == 0 then
+        return false
+    end
+    local n = emu:read8(RUNE_COUNT_ADDR)
+    if n == 0 or n > 5 then return false end
+    local plates = {}
+    for i = 0, n - 1 do
+        table.insert(plates, {
+            x = emu:read8(RUNE_X_ADDR + i),
+            y = emu:read8(RUNE_Y_ADDR + i),
+            pitch = emu:read8(RUNE_PITCH_ADDR + i),
+        })
+    end
+    table.sort(plates, function(a, b) return a.pitch < b.pitch end)
+    for _, descending in ipairs({false, true}) do
+        for i = 1, n do
+            local p = descending and plates[n + 1 - i] or plates[i]
+            -- A wrong note costs half a heart; keep the hero alive for the retry.
+            if emu:read8(PL_ADDR + 2) < 2 then emu:write8(PL_ADDR + 2, 2) end
+            step_on_plate(p.x, p.y)
+            if emu:read8(PLK_ADDR) == 0 then return true end
+        end
+        tick(40)   -- wrong-note recovery flash before the other direction
+    end
+    return emu:read8(PLK_ADDR) == 0
+end
+
 -- Local room seven is deliberately a second mechanical beat in every wider
 -- stage. Solve either authored vocabulary through ordinary champion contact
 -- so this smoke path proves the Waystone is obtainable, not just writable.
@@ -535,36 +595,7 @@ local function solve_room_puzzle()
     elseif kind == 6 then
         return solve_prism_toggle()
     elseif kind == 2 then
-        local runes = {}
-        for y = 1, 15 do
-            for x = 1, 18 do
-                if emu:read8(TM_ADDR + y * 20 + x) == 33 then
-                    table.insert(runes, {x, y})
-                end
-            end
-        end
-        local orders = {
-            {1, 2, 3}, {1, 3, 2}, {2, 1, 3},
-            {2, 3, 1}, {3, 1, 2}, {3, 2, 1},
-        }
-        for _, order in ipairs(orders) do
-            for _, index in ipairs(order) do
-                local rune = runes[index]
-                if rune then
-                    emu:write8(PL_ADDR + 9, rune[1] * 8 - 8)
-                    emu:write8(PL_ADDR + 10, 0)
-                    emu:write8(PL_ADDR + 11, rune[2] * 8 - 12)
-                    emu:write8(PL_ADDR + 12, 0)
-                    tick(3)
-                    emu:write8(PL_ADDR + 9, 72)
-                    emu:write8(PL_ADDR + 10, 0)
-                    emu:write8(PL_ADDR + 11, 92)
-                    emu:write8(PL_ADDR + 12, 0)
-                    tick(3)
-                end
-                if emu:read8(PLK_ADDR) == 0 then return true end
-            end
-        end
+        return solve_rune_sequence()
     end
     return emu:read8(PLK_ADDR) == 0
 end
@@ -635,6 +666,12 @@ tap(KEY_DOWN); tick(15); shot("02c_corvin")
 tap(KEY_DOWN); tick(15); shot("02d_picsean")
 tap(KEY_DOWN); tick(15); shot("02e_vespine")
 tap(KEY_DOWN); tick(15)  -- wraps back to Wolfkin
+if LFC_ADDR ~= 0 then
+    local line = string.format("CLOCK at class confirm %d\n", emu:read16(LFC_ADDR))
+    if log_fh then log_fh:write(line); log_fh:flush() end
+    console:log(line)
+    if SMOKE_CLOCK >= 0 then emu:write16(LFC_ADDR, SMOKE_CLOCK) end
+end
 tap(KEY_A)
 -- Mute start vignettes during RUN_INIT (screen 3) so the foyer shot stays a
 -- room. Offset 60 is run_state.vignette_seen. If the vignette already
@@ -649,8 +686,15 @@ do
             emu:write8(RS_ADDR + 61, 0xFF)
             muted = true
             if scr == 6 then
+                -- The vignette ignores input while it streams tiles and for
+                -- its first 8 frames; a fast run init lands here early, so
+                -- keep tapping START until it lets go.
                 tick(16)
-                tap(KEY_START)
+                for _ = 1, 40 do
+                    tap(KEY_START)
+                    tick(8)
+                    if emu:read8(LS_ADDR) ~= 6 then break end
+                end
                 tick(40)
             end
             break
@@ -721,5 +765,12 @@ shot("11_after_long_assault")
 press(KEY_START, 4); tick(20); shot("12_pack")
 press(KEY_START, 4); tick(20); shot("13_room_return")
 
+-- The completion marker (#621). test_smoke.sh kills mGBA once it sees this.
+-- It used to stop at the last PNG, which exists before shot() has finished
+-- writing it and before the last log line, so a slow runner could read a
+-- truncated image and an empty log line.
+if log_fh then log_fh:close(); log_fh = nil end
+local done_fh = io.open(OUT_DIR .. "/smoke_done", "w")
+if done_fh then done_fh:write("done\n"); done_fh:close() end
 console:log("SMOKETEST DONE")
 emu.frontend:quit()

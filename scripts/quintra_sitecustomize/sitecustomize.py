@@ -12,6 +12,12 @@ cleared WRAM) and every frame after, so the power-on lore intro and the
 title-idle attract mode never run under a fixed-frame boot script, and boot
 timing matches a build without the intro.
 test_attract_mode.py sets QUINTRA_KEEP_INTRO=1 to opt out.
+
+The same write sets bit 1 of attract_mute (ATTRACT_MUTE_EXIT_SKIP), so
+scripted routes keep leaving the village and taking Riftwild stage gates on
+contact (#282 otherwise holds them on a two-A prompt). test_exit_confirm.py
+sets QUINTRA_KEEP_EXIT_CONFIRM=1 to opt out; QUINTRA_KEEP_INTRO=1 also
+drops it, since no attract_mute write happens at all.
 stop() never writes <rom>.ram unless the caller passes ram_file=.
 A cart copied into a temp dir without its .noi still resolves symbols
 from rom/working/quintra.noi in the worktree.
@@ -114,7 +120,10 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
             if not syms or not syms.get("mute"):
                 return
             try:
-                self.memory[syms["mute"]] = 1
+                # Bit 0 mutes the intro/attract; bit 1 lets gates commit
+                # on contact (#282, ATTRACT_MUTE_EXIT_SKIP).
+                keep_exit = os.environ.get("QUINTRA_KEEP_EXIT_CONFIRM") == "1"
+                self.memory[syms["mute"]] = 1 if keep_exit else 3
             except Exception:
                 return
 

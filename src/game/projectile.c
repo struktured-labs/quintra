@@ -202,6 +202,9 @@ void projectile_update_one(entity_t *e, u8 idx) {
     }
     if ((flags & EF_PLAYER_PROJ) && e->ai_data[6] >= PROJ_AUX_HOOKSHOT) {
         if (e->ai_data[6] == PROJ_AUX_HOOKSHOT) projectile_update_hookshot(e,idx);
+        // The Mirror tool turned a 16x16 odd shot: it has no player-owned
+        // mover, so the reflection shatters it.
+        else if (e->ai_data[6] == PROJ_AUX_ODD_SHOT) entity_kill(idx);
         else secondary_heavy_update(e,idx);
         return;
     }

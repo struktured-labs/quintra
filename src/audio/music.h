@@ -15,6 +15,7 @@
 #define MUSIC_VILLAGE     21
 #define MUSIC_RIFTWILD    22
 #define MUSIC_HOLLOW_RIFTWILD 23
+#define MUSIC_RIFTWILD_DEN 24     // hidden mini-dungeons (#279)
 #define MUSIC_STOPPED     0xFF
 
 enum {
@@ -26,6 +27,7 @@ enum {
 
 extern u8 music_track_id;       // observable stable music number
 extern u8 music_stage_number;   // requested stage, normalized by player
+extern u8 music_frame_div;    // frames into the current row (#435 holds it)
 extern u8 music_row;            // current sequencer row (read-only telemetry)
 extern u8 music_form_step;      // current 16-row section, 0..31
 extern u8 music_pattern_row;    // row within the current section, 0..15
@@ -51,6 +53,7 @@ void music_play_boss(void);     // matching boss ids 9..17
 void music_play_village(void) BANKED;
 void music_play_riftwild(void) BANKED;
 void music_play_hollow_riftwild(void) BANKED;
+void music_play_riftwild_den(void) BANKED;
 void music_play_title(void);
 void music_play_victory(void);
 void music_play_gameover(void);

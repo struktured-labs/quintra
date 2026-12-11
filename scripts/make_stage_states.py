@@ -38,6 +38,8 @@ ZELDA_CELL_DUNGEON_ENTRANCE = 6
 SCREEN_ROOM = 5
 SCREEN_DIALOG = 10
 DIR_NONE = 0xFF
+HP_CAP = 16          # half-hearts, src/render/hud.h
+IRON_HEART = 20      # ITEM_ID_IRON_HEART, src/game/pickup.h
 BLANK_SRAM_BYTES = 32 * 1024
 CHAMPIONS = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
 DUNGEON_GRID_W = 6
@@ -97,6 +99,7 @@ def symbol_addresses(rom: Path) -> dict[str, int]:
     text = noi.read_text()
     result: dict[str, int] = {}
     for name in ("_run_state", "_player", "_entities", "_room_tilemap",
+                 "_loop_frame_counter",
                  "_loop_current_screen", "_room_puzzle_kind",
                  "_room_puzzle_locked", "_room_world_width",
                  "_room_world_height", "_room_camera_x", "_room_camera_y",
@@ -202,14 +205,20 @@ def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> N
     A real boss gives one of three class-attuned combat relics.  The fixed
     PowerStone/Swift Fang/VampSigil cycle is intentionally representative,
     deterministic, and never stronger than collecting the same live drops.
+    Every Colossus also leaves an Iron Heart (#207): +2 max HP, capped at
+    HP_CAP.  Passive relics coalesce in the Pack, one slot per id, in
+    pickup order (relic, then heart), as apply_item_effects() stores them.
     """
     rewards = (22, 27, 29)
     hp_max = pyboy.memory[player + 1]
     atk = pyboy.memory[player + 5]
     spd = pyboy.memory[player + 7]
+    pack = []
     for i in range(stage):
         item = rewards[i % len(rewards)]
-        pyboy.memory[player + 24 + i] = item
+        for held in (item, IRON_HEART):
+            if held not in pack:
+                pack.append(held)
         if item == 22:  # PowerStone: +1 ATK
             atk = min(15, atk + 1)
         elif item == 27:  # Swift Fang: +1 ATK, +1 SPD
@@ -217,7 +226,10 @@ def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> N
             spd = min(9, spd + 1)
         else:  # VampSigil: +1 ATK, +1 max HP
             atk = min(15, atk + 1)
-            hp_max = min(30, hp_max + 1)
+            hp_max = min(HP_CAP, hp_max + 1)
+        hp_max = min(HP_CAP, hp_max + 2)  # the Colossus's Iron Heart
+    for k, held in enumerate(pack):
+        pyboy.memory[player + 24 + k] = held
     pyboy.memory[player + 1] = hp_max
     pyboy.memory[player + 2] = hp_max
     pyboy.memory[player + 5] = atk
@@ -632,6 +644,9 @@ def advance_to_riftwild(pyboy: PyBoy, addrs: dict[str, int],
     return target
 
 
+BOOT_STAGE_CLOCK = 181
+
+
 def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
                   difficulty: str, class_id: int) -> tuple[PyBoy, io.BytesIO, int]:
     """Enter a qualified stage through the live cartridge's dungeon gate."""
@@ -647,6 +662,16 @@ def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
     if difficulty == "easy":
         pyboy.button("select")
         pyboy.tick(8)
+    # The run's RNG state comes from loop_frame_counter at this A. Pin it to
+    # main's value (measured on beta89 menus: 181, +6 per class step, +6 on
+    # easy), so a branch whose menus spend a loop pass more or less still
+    # builds the same fixtures (#572).
+    counter = addrs.get("_loop_frame_counter")
+    if counter is not None:
+        clock = (BOOT_STAGE_CLOCK + 6 * class_id
+                 + (6 if difficulty == "easy" else 0))
+        pyboy.memory[counter] = clock & 0xFF
+        pyboy.memory[counter + 1] = clock >> 8
     pyboy.button_press("a")
     pyboy.tick(6)
     pyboy.button_release("a")

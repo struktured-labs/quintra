@@ -2,7 +2,6 @@
 // Cold major-reward and secret-vault transactions. Keeping entity scans and
 // one-shot VRAM uploads out of bank 1 protects the 60 Hz room/combat budget.
 
-#include "game/death_screen.h"
 #include <gb/gb.h>
 
 #include "audio/music.h"
@@ -25,9 +24,6 @@ static u8 room_secret_loot_second;
 void room_start_death(void) BANKED {
     // Every lethal source shares one readable fall beat. Keeping this cold
     // presentation transaction outside bank 1 also protects combat headroom.
-    // Clear the suspend save and count the run now, not 50 frames later on
-    // the card: a power-off during the beat used to resume the dead run.
-    death_record_now();
     death_timer = 50;
     player.iframes = 50;
     sfx_play(SFX_DEATH);

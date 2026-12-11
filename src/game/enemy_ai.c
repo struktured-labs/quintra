@@ -276,8 +276,9 @@ static void charger_tick(entity_t *e, const enemy_def_t *def) {
         {
             i16 ex = FIX8_TO_INT(e->x);
             i16 ey = FIX8_TO_INT(e->y);
-            i16 adx = (i16)player.x - ex; if (adx < 0) adx = -adx;
-            i16 ady = (i16)player.y - ey; if (ady < 0) ady = -ady;
+            i16 adx, ady;
+            adx = (i16)player.x - ex; if (adx < 0) adx = -adx;
+            ady = (i16)player.y - ey; if (ady < 0) ady = -ady;
             if (adx < 8) {
                 e->ai_data[4] = ((i16)player.y > ey) ? 4 : 0;   // S or N
                 e->ai_data[2] = CHG_TELEGRAPH;
@@ -452,8 +453,9 @@ static void teleport_tick(entity_t *e, const enemy_def_t *def) {
                 + (i16)(rng_next_u8() % span) - (i16)def->ai_p1;
             i16 ny = (i16)player.y
                 + (i16)(rng_next_u8() % span) - (i16)def->ai_p1;
-            i16 adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
-            i16 ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
+            i16 adx, ady;
+            adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
+            ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
             if (adx + ady < 16) continue;          // never on top of you
             if (nx < 8 || nx >= (i16)(room_world_width - 8)) continue;
             if (ny < 8 || ny >= (i16)(room_world_height - 8)) continue;
@@ -552,7 +554,7 @@ static void boss_tick(entity_t *e) {
         // World Collapse's one survivable corner flickers throughout the
         // charge from the actual large-boss driver. ai_data[4] is the charge
         // flag and ai_data[5] remains the announced/resolved corner slot.
-        if ((e->ai_data[3] & 1) && e->ai_data[2] == 8 && e->ai_data[4]
+        if ((e->ai_data[3] & 1) && e->ai_data[2] == 8 && e->ai_data[4] == 1
             && (e->ai_data[1] & 7) == 0) {
             static const u8 safe_x[4] = { 20, 188, 20, 188 };
             static const u8 safe_y[4] = { 20, 20, 100, 100 };
@@ -598,7 +600,8 @@ static void enemy_update_from_def(entity_t *e, u8 id) {
         enemy_load_def(id, &def_cache);
         def_cache_id = id;
     }
-    if (def->ai_kind >= AI_BLINK_CASTER && def->ai_kind <= AI_BOMB_LOBBER) {
+    /* AI_BEHAVIOR (21) follows AI_BOMB_LOBBER: bank 25 dispatches it. */
+    if (def->ai_kind >= AI_BLINK_CASTER && def->ai_kind <= AI_BEHAVIOR) {
         new_monster_update(e, def);
         return;
     }

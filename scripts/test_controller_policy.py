@@ -40,9 +40,20 @@ def main() -> None:
     obs, enemy = observation(40, 80)
     enemy["y"] = 80
     assert hostile_firing_action(obs, enemy, 52) == 0, \
-        "diagonal line of sight is not a four-way firing lane"
+        "an off-axis, off-45-degree target is not a firing lane"
     assert route_to_hostile(obs, enemy, 52) != 0, \
-        "diagonal target should trigger alignment movement"
+        "an off-lane target should trigger alignment movement"
+
+    # Eight-way aim (#202): a target on the 45-degree line is a lane, and
+    # the diagonal reach is ~0.7 of the weapon range on each axis.
+    obs, enemy = observation(40, 70)
+    enemy["y"] = 84
+    assert hostile_firing_action(obs, enemy, 52) == ACTION_RIGHT | ACTION_DOWN, \
+        "a target on the diagonal should expose the diagonal aim"
+    obs, enemy = observation(40, 86)
+    enemy["y"] = 100
+    assert hostile_firing_action(obs, enemy, 52) == 0, \
+        "a diagonal target beyond 0.7 x range must not be fire-ready"
 
     # A full-height wall removes the direct goal set; the policy must seek a
     # lane rather than falsely reporting that the current pose is fire-ready.
@@ -52,7 +63,9 @@ def main() -> None:
     assert route_to_hostile(obs, enemy, 52) != 0, \
         "covered target should trigger repositioning"
 
-    obs, enemy = observation(40, 80)
+    # Wolfkin's Claw Sword stab reaches ~32 px past the body (#197), so its
+    # firing lane is 36 px: stand 30 px off the target.
+    obs, enemy = observation(40, 70)
     live = {
         "x": 40, "y": 56, "class_id": 0, "tiles": [1] * (20 * 17),
         "projectiles": [], "hostiles": [{**enemy, "giant": False}],
@@ -68,8 +81,18 @@ def main() -> None:
     live["x"] = 65
     assert controller_action(live, 7) == ACTION_DOWN, \
         "too-close giant response should orbit instead of firing away"
-    assert controller_action(live, 9) == ACTION_RIGHT | ACTION_A, \
-        "aligned giant orbit should preserve bounded aimed pressure"
+    # #202: on the body itself (contact damage) the pilot orbits on every
+    # beat; the old aimed beat at point-blank range traded hits for hits.
+    assert controller_action(live, 9) == ACTION_DOWN, \
+        "a hero touching the giant's body should keep orbiting out of it"
+    # Clear of the body with a lane open, it holds that lane and fires:
+    # an aim tap every 8 frames, neutral turbo A between them (moving with
+    # A held would fire along the move instead).
+    live["x"] = 40
+    assert controller_action(live, 16) == ACTION_RIGHT | ACTION_A, \
+        "a giant in lane and clear of its body should get an aimed beat"
+    assert controller_action(live, 19) == ACTION_A, \
+        "between aim beats the pilot should hold the lane and turbo fire"
 
     # Direct retreat points left, but the two-cell body is flush with a wall;
     # ordinary contact avoidance must choose the open lower strafe instead of

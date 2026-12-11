@@ -24,11 +24,13 @@
 #include "game/companion.h"
 #include "game/enemy_ai.h"
 #include "game/enemy_new_ai.h"
+#include "game/enemy_odd.h"
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/powerup.h"
 #include "game/procgen.h"
 #include "game/riftwild_den.h"
+#include "game/exit_confirm.h"
 #include "game/riftwild_phase.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -621,12 +623,14 @@ void riftwild_den_burst(u8 tx, u8 ty) BANKED {
 
 // Every Riftwild portal tile: a den stair first, then the authored arch,
 // vault, and cave staircase fixtures (moved here from bank 1 unchanged).
-void riftwild_take_portal(u8 tx, u8 ty) BANKED {
+u8 riftwild_take_portal(u8 tx, u8 ty) BANKED {
     const zelda_screen_t *cell;
-    if (secret_cave_portal(tx, ty)) return;
-    if (riftwild_den_portal(tx, ty)) return;
+    if (secret_cave_portal(tx, ty)) return 0;
+    if (riftwild_den_portal(tx, ty)) return 0;
     cell = &zelda_overworlds[0].screen_grid[run_state.world_screen];
     if (cell->kind == ZELDA_CELL_DUNGEON_ENTRANCE) {
+        // #282: a stage gate holds on its two-A prompt (1 = stay put).
+        if (exit_confirm_portal()) return 1;
         run_state_enter_from_world();
     } else if (cell->kind == ZELDA_CELL_VAULT) {
         run_state.world_screen =
@@ -636,6 +640,7 @@ void riftwild_take_portal(u8 tx, u8 ty) BANKED {
             | (run_state.world_return_screen & RIFTWELL_USED_FLAG));
         run_state.world_screen = cell->stairs;
     }
+    return 0;
 }
 
 // Room-generation entry point: dens build their own compact cave; every other
@@ -650,6 +655,7 @@ void procgen_generate_current_room(void) BANKED {
     // banked call. The function no-ops unless this is the shrine cell.
     powerup_place_room_shrine();
     new_monsters_post_spawn();
+    odd_monsters_post_spawn();
     // Despawn after the body so tile/loot RNG stays identical; then count
     // the visit so a bounce-back stays empty. A New Monsters foyer warp
     // sets room_respawn_bypass so this room can refill without being

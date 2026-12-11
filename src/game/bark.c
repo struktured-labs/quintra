@@ -1,4 +1,4 @@
-#pragma bank 34
+#pragma bank 39
 // Lore A6 (lane 14): wayfarer and resident proximity barks. Walking near a
 // speaker shows one line of its own lore in a strip under the HUD for two
 // seconds without pausing play; A still opens the full conversation.

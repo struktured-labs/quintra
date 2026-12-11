@@ -25,6 +25,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 from make_stage_states import normalize_compact_source, symbol_addresses
+from quintra_sram import SUSPEND_BANK, sram_byte, sram_read
 from quintra_topology import (
     STAGE_BOSS_ROOM, VILLAGE_ROOM, dungeon_entry_room,
 )
@@ -56,7 +57,7 @@ RS_QUEUED = (25, 30, 32, 34)
 FULL = (0xFF, 0xFF, 0xFF, 0x3F)
 OLD_RUN_SIZE = 93          # run_state before chart_flags
 RS_CHART_FLAGS = 93        # appended byte
-CURRENT_RUN_SIZE = 94
+CURRENT_RUN_SIZE = 95
 PLAYER_SIZE = 49
 SRAM_SIZE = 32 * 1024
 ROOM_W, ROOM_H = 20, 17
@@ -266,12 +267,9 @@ def leave_defeated_boss(pb):
 
 def saved_run(pb):
     """(run_state size, run_state bytes) of the suspend save in SRAM."""
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 0
-    size = pb.memory[0xA003]
-    data = bytes(pb.memory[0xA005:0xA005 + size])
-    magic = bytes(pb.memory[0xA000:0xA002])
-    pb.memory[0x0000] = 0
+    size = sram_byte(pb, SUSPEND_BANK, 0xA003)
+    data = sram_read(pb, SUSPEND_BANK, 0xA005, size)
+    magic = sram_read(pb, SUSPEND_BANK, 0xA000, 2)
     assert magic == b"QS", "no suspend save was written"
     return size, data
 
@@ -404,7 +402,7 @@ def suspend_flow(shots):
     finally:
         pb.stop(save=False)
     print("[chart-indicator] PASS 93-byte suspend loads without the flag; "
-          "94-byte suspend keeps it")
+          "current-size suspend keeps it")
 
 
 def main():

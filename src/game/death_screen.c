@@ -1,4 +1,4 @@
-#pragma bank 34
+#pragma bank 38
 // Death card (lane 14 design, plan §4): framed results with a big score,
 // NEW BEST ribbon, the stage the hero fell in, one lore line, the easy
 // hint, and the hero's REAL class sprite drawn 2x, slumped by a campfire
@@ -9,6 +9,12 @@
 // 2x hero plus spark/tear OBJ tiles live in OBJ bank 1 from 0. Nothing here
 // reads palette RAM: every colour comes from ROM tables (WasmBoy and the
 // MiSTer core do not return BCPD/OCPD reads).
+//
+// PARKED (#572): Carmelo kept main's reworked GAME OVER (#189, gameover.c),
+// so this card is compiled out. Build with -DQUINTRA_DEATH_CARD and point
+// gameover_enter/gameover_tick at death_screen_enter/death_screen_tick
+// (and call death_record_now from room_start_death) to revive it.
+#ifdef QUINTRA_DEATH_CARD
 
 #include <gb/gb.h>
 #include <gb/cgb.h>
@@ -23,6 +29,7 @@
 #include "game/boss_rush.h"
 #include "game/player.h"
 #include "game/run_state.h"
+#include "game/spawn_reach.h"
 #include "game/sram.h"
 #include "render/class_palettes.h"
 #include "render/palette.h"
@@ -52,7 +59,11 @@ static const u8 ds_rise[25] = {
 };
 static const u8 ds_blank_tile[16];
 
-u8 death_screen_phase;
+// WRAM sits at the stack floor (#572): the screen-local phase, clock and
+// hero-loop counter borrow the spawn flood's queue (SCRATCH_GAMEOVER, see
+// spawn_reach.h). death_screen_enter() and ds_card_enter() set them before
+// any read, and the death screen never builds a room or snaps a reward.
+#define death_screen_phase (SCRATCH_GAMEOVER[0])
 
 #define DS_OBJ_HERO   0     // 16 tiles: the 2x class sprite, 4x4
 #define DS_OBJ_SPARK  16
@@ -76,13 +87,14 @@ u8 death_screen_phase;
 #define DS_INPUT_MIN 40     // frames before A/START may leave the card
 #define DS_LOOP      160    // hero loop length
 
-// WRAM is within a few bytes of the stack floor: the death screen keeps
-// five bytes, with its booleans packed into death_flags.
+// WRAM is at the stack floor: the death screen owns one byte. death_flags
+// packs its booleans (low nibble) and the killing Colossus's stage + 1 (high
+// nibble, 0 = none, so every death_flags = 0 also clears it; see
+// death_screen.h). The rest borrows SCRATCH_GAMEOVER.
 u8 death_flags;
-u8 death_boss_stage = 0xFF;
 
-static u8 ds_t;
-static u8 ds_loop;
+#define ds_t    (SCRATCH_GAMEOVER[1])
+#define ds_loop (SCRATCH_GAMEOVER[2])
 #define DS_RELEASED  0x02   // keys came up since the phase began
 #define DS_NEW_BEST  0x04   // sram_meta_record() bit 0
 #define ds_class (player.class_id < 5 ? player.class_id : 0)
@@ -151,8 +163,8 @@ void death_record_now(void) BANKED {
     sram_clear_run();
     if (sram_meta_record(run_state.score, 0, run_state.run_timer) & 1)
         death_flags |= DS_NEW_BEST;
-    death_boss_stage = (!run_state.world_mode && run_state_is_boss_room())
-        ? ds_stage() : 0xFF;
+    if (!run_state.world_mode && run_state_is_boss_room())
+        death_flags |= (u8)((ds_stage() + 1) << 4);
 }
 
 static u8 ds_len(const char *s) {
@@ -496,9 +508,10 @@ screen_id_t death_screen_tick(u8 keys, u8 pressed) BANKED {
     // a press counts only after a short minimum and a full release.
     if (ds_t >= DS_INPUT_MIN && (death_flags & DS_RELEASED)
         && (pressed & (J_START | J_A))) {
-        death_flags = 0;
-        death_boss_stage = 0xFF;
+        death_flags = 0;   // also clears the boss stage nibble
         return SCREEN_TITLE;
     }
     return SCREEN_SELF;
 }
+
+#endif  // QUINTRA_DEATH_CARD

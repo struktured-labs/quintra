@@ -228,9 +228,11 @@ def main():
     # recombines instead of simply gaining projectile speed.
     clear_hostiles(pb)
     pb.memory[boss + 14] = 40
+    # A PyBoy tick can end mid room-iteration, after the phase byte flips
+    # but before the five silhouettes are counted; wait for both.
     for _ in range(80):
         keep_alive(pb, 1)
-        if pb.memory[CINDER_PHASE] == 3:
+        if pb.memory[CINDER_PHASE] == 3 and pb.memory[CINDER_ALIVE] == 5:
             break
     assert pb.memory[CINDER_PHASE] == 3 and pb.memory[CINDER_ALIVE] == 5, (
         "critical Rex did not split into five fire silhouettes")

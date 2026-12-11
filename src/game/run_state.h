@@ -180,6 +180,7 @@ typedef struct {
     u32 rift_caves;
     // Power shrines claimed this run. Bit 0 = this stage's dungeon shrine
     // (cleared at the next dungeon start). Bits 1..3 = Riftwild regions 0..2.
+    // Bit 7 = RUN_REAPER_RUN_BIT (a Stage Reaper fell this run; #327).
     // Appended so older suspends load as unclaimed (0).
     u8  powerup_shrines;
     // Local-cell bits 0..31: bomb-only walls opened this dungeon (#173).
@@ -199,7 +200,19 @@ typedef struct {
     // consumed at the dungeon door or one is bought inside; cleared when
     // the dungeon ends. Appended so older suspends (size 93) load as 0.
     u8  chart_flags;
+    // Hidden-secret vaults (#443). Bits 0..3: this dungeon's vault slot was
+    // actually looted (a hoard piece picked up). Opening a mouth, or entering
+    // and leaving empty-handed, keeps the hoard for later. Bit 6: the hero is
+    // inside a hidden-secret vault whose slot is bits 4..5, so a Continue
+    // inside it regenerates the right hoard state. Cleared with dungeon_phase.
+    // Appended so older suspends (size 94) load; sram.c migrates them.
+    u8  secret_vault_looted;
 } run_state_t;
+
+#define RUN_VAULT_LOOTED_MASK  0x0Fu
+#define RUN_VAULT_SLOT_SHIFT   4
+#define RUN_VAULT_ACTIVE_BIT   0x40u
+#define RUN_VAULT_SLOT_BIT(v)  ((u8)(1u << (((v) >> RUN_VAULT_SLOT_SHIFT) & 3)))
 
 #define RUN_CHART_ACTIVE_BIT 0x01u
 
@@ -223,6 +236,10 @@ void run_state_despawn_cooled_enemies(void) BANKED;
 #define RUN_STAGE_SIGIL_BIT(stage) ((u16)(1u << ((stage) % BOSSES_TO_WIN)))
 #define RUN_TRIAL_BIT       ((u8)(1u << 0))
 #define RUN_REAPER_CLEARED_BIT ((u8)(1u << 2))
+// Run-long twin of RUN_REAPER_CLEARED_BIT, kept in powerup_shrines bit 7.
+// dungeon_puzzles is wiped at every dungeon start, but the Hexa Dragmar
+// unlock asks whether this run cleared a Stage Reaper (spec 2026-11-09 §0.2).
+#define RUN_REAPER_RUN_BIT ((u8)(1u << 7))
 // Bit 7 is RUN_WAYSTONE_BIT. Hexa uses the free bit 4.
 #define RUN_HEXA_SANCTUM_BIT ((u8)(1u << 4))
 #define RUN_REAPER_HUNT_BIT    ((u8)(1u << 7))
@@ -278,7 +295,7 @@ u8   run_state_room_is_town(u8 room_counter);
 u8   run_state_dungeon_cell_seen(u8 cell);
 u8   run_state_dungeon_cell_visited(u8 cell);
 void run_state_reveal_dungeon_cell(u8 cell) BANKED;
-void run_state_mark_visited(void);
+void run_state_mark_visited(void) BANKED;
 u8   run_state_world_cell_seen(u8 cell) BANKED;
 void run_state_reveal_world_cell(u8 cell) BANKED;
 void run_state_begin_world(void) BANKED;

@@ -53,6 +53,8 @@ extern u8 g_fang_claw;
 #define PROJ_AUX_HOOKSHOT      0xF5
 #define PROJ_AUX_MORNINGSTAR   0xF6
 #define PROJ_AUX_FUSE_BOMB     0xF7
+/* Lane-13 16x16 hostile shot (enemy_odd.c): own mover and draw. */
+#define PROJ_AUX_ODD_SHOT      0xF8
 // The one-per-stage Reaper owns this marker exclusively. On collision its
 // clearly telegraphed scythe sets the champion to one heart, never zero.
 #define PROJ_AUX_MORTAL_SCYTHE 0xE1

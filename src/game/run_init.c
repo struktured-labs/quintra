@@ -2,7 +2,6 @@
 // RUN_INIT — initializes run-level state from current entropy + player class
 // then immediately transitions to ROOM.
 
-#include "game/death_screen.h"
 #include <gb/gb.h>
 
 #include "core/types.h"
@@ -33,6 +32,8 @@ static void apply_stage_warp_progression(u8 stage) {
     u8 i;
     for (i = 0; i < stage; ++i) {
         u8 item = rewards[i % 3];
+        // Every cleared Colossus also dropped a heart container (#207).
+        player.hp_max = (u8)(player.hp_max + 2 > HP_CAP ? HP_CAP : player.hp_max + 2);
         player.inventory[i] = item;
         if (player.atk < 15) player.atk++;
         if (item == ITEM_ID_SWIFT_FANG && player.spd < PLAYER_SPD_MAX) player.spd++;
@@ -77,8 +78,6 @@ void run_init_enter(void) {
     // death_timer armed. The title hands back cleanly, but the next New Game
     // would then count that leftover beat and jump to GAME OVER in the foyer.
     death_timer = 0;
-    death_flags = 0;
-    death_boss_stage = 0xFF;
     // Same for movement carry-over (#426): a demo can end mid-dash, and the
     // next run then lunged on its first frame (the next demo drifted off its
     // recording). Every run starts as at power-on.

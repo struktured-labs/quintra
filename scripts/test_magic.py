@@ -6,7 +6,8 @@ and A+B in either order stays the special (Oath / Spirit Convergence) and
 never casts a spell.
 """
 
-from test_will_max import ENTITIES, ENTITY_SIZE, PLAYER, addr, boot, put16
+from test_will_max import (ENTITIES, ENTITY_SIZE, PLAYER, addr, boot, put16,
+                           reset_shot_box)
 
 HEROES = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
 SPELLS = ("MOONFIRE", "FLAME WARD", "THUNDER", "STONESKIN", "HEX",
@@ -75,6 +76,13 @@ def entity(pb, i, kind, x, y, hp=40, vx=0, vy=0, enemy_id=10):
     pb.memory[e + 26] = 1
     if kind == 2:
         pb.memory[e + 17] = enemy_id
+        if enemy_id == 10:
+            # A Sentry spawned at cooldown 0 fires its 4-way cross at once,
+            # and the leftward bullet runs down the cast lane. Whether a
+            # 1-HP orb meets that bullet or the body first then hangs on
+            # the room-loop phase (#556 moved it a pass). Hold its fire for
+            # the length of a spell check.
+            pb.memory[e + 18] = 250
         pb.memory[ENEMY_COUNT] = (pb.memory[ENEMY_COUNT] + 1) & 0xFF
     return e
 
@@ -108,6 +116,10 @@ def arena(pb, mp=None):
     # strikes. A bare entity-table wipe leaves Convergence/ward/thunder
     # statics live; those leftovers can eat the Thunder ST_STOP apply.
     pb.memory[ROOM_SERIAL] = (pb.memory[ROOM_SERIAL] + 1) & 0xFF
+    # A lagging frame can end mid combat_resolve; the stale stroke box then
+    # chips the freshly planted body for 1 and a "spell landed" wait fires
+    # before the spell does (Hex read status 0 off that chip).
+    reset_shot_box(pb)
     # A distant durable body keeps the room's clear reward (MP refund) away.
     entity(pb, 31, 2, 150, 8, hp=200)
     pb.memory[slot(31) + 1] = 0x03   # off screen: no spell targets it
@@ -391,15 +403,17 @@ TAP_BASE = (4, 5, 3, 3, 3)   # Moonfire, Thunder, Hex, Blizzard, Bramble
 
 
 def lv_dmg(base, tier):
-    """magic.c lv_dmg: damage 1.00/1.15/1.30/1.45x (rounded) by tier."""
-    return base + (base * 3 * tier + 10) // 20
+    """magic.c lv_spell_dmg: the lv_dmg curve (1.00/1.15/1.30/1.45x,
+    rounded) with a floor of +1 damage per Will tier (#488)."""
+    return base + max(tier, (base * 3 * tier + 10) // 20)
 
 
 def check_will_damage(pb, c):
     """#319 (Carmelo, Dec 7): every hero's tap spell hits harder with Will.
 
     One body 30 px out, LCK 0 (no crits); the first-frame HP loss at each
-    tier must never fall and L4 must beat L1, by exactly the lv_dmg step.
+    tier must rise at every tier (#488), and L4 must beat L1 by at least the
+    lv_spell_dmg step.
     """
     m = pb.memory
     loss = []
@@ -410,8 +424,10 @@ def check_will_damage(pb, c):
         loss.append(first_loss(pb, foe, 90))
     name = HEROES[c]
     assert loss[0] > 0, f"{name} tap spell never hit at L1: {loss}"
-    assert all(a <= b for a, b in zip(loss, loss[1:])), (
-        f"{name} spell damage fell as Will rose: {loss}")
+    # #488: every Will tier adds at least one damage, so the hit must rise
+    # at each step, not merely never fall.
+    assert all(a < b for a, b in zip(loss, loss[1:])), (
+        f"{name} spell damage did not rise at every Will tier: {loss}")
     want = lv_dmg(TAP_BASE[c], 3) - lv_dmg(TAP_BASE[c], 0)
     # Elemental affinity and DEF scale the hit after lv_dmg, so the step on
     # the body is at least the raw spell step, never less.
@@ -504,7 +520,7 @@ def check_levels(pb, c):
             foe = entity(pb, 0, 2, 80, 64, hp=40)
             tap(pb)
             pb.tick(40)
-            per_hit = 4 + (m[PLAYER + PL_ATK] >> 1) if tier else 3 + (m[PLAYER + PL_ATK] >> 1)
+            per_hit = lv_dmg(3, tier) + (m[PLAYER + PL_ATK] >> 1)
             hits.append((40 - m[foe + 14], per_hit))
         for loss, per_hit in hits:
             assert per_hit <= loss < 3 * per_hit, f"Blizzard one body {hits}"
@@ -696,10 +712,13 @@ def check_wolfkin_claw(pb):
     near = entity(pb, 0, 2, 92, 64, enemy_id=3)   # light Skeleton, ~6 px out
     far = entity(pb, 1, 2, 152, 64)         # 80 px: past stab reach + walk
     hero_x = get16(pb, PLAYER + PL_X)
-    reach, life = 0, 0
+    reach, life, pushed = 0, 0, 0
+    last_x = get16(pb, near + 3)
+    hold = addr("_room_continue_hold")
     pb.button_press("right")
     pb.button_press("a")
     for f in range(30):
+        pb.memory[hold] = 200     # enemy AI holds still (#472); combat still knocks
         if f == 5:
             pb.button_release("a")
             pb.button_release("right")
@@ -710,13 +729,21 @@ def check_wolfkin_claw(pb):
             life += 1
         for e in live:
             reach = max(reach, get16(pb, e + 3) + (m[e + 25] >> 4) - hero_x)
+        x = get16(pb, near + 3)
+        pushed = max(pushed, x - last_x)
+        last_x = x
     loss = 40 - m[near + 14]
     assert loss >= 5, f"claw dealt {loss}"
     assert m[far + 14] == 40, "claw blade reached a body 80 px away"
     # 32 px past the body edge, plus the 8 px body and the walk.
     assert reach <= 56, f"claw hitbox reached {reach} px: a ranged shot"
     assert 0 < life <= 21, f"claw lived {life} frames"
-    print(f"[magic] Wolfkin claw: {loss} dmg, reach {reach} px, {life} f")
+    # #447: parented blade segments have vx = vy = 0, so a hit used to
+    # knock 0 px. It now pushes the body 3 px away from the hero (east,
+    # along the stab). Enemy AI is held, so the jump is the push alone.
+    assert pushed >= 3, f"claw knocked the light Skeleton back {pushed} px"
+    print(f"[magic] Wolfkin claw: {loss} dmg, reach {reach} px, {life} f, "
+          f"knockback {pushed} px")
 
 def main():
     import sys

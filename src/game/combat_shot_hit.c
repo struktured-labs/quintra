@@ -27,6 +27,8 @@
 #include "render/tiles.h"
 #include "content.h"
 #include "game/enemy_def.h"
+#include "game/colossus_guard.h"
+#include "game/claw_knock.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -37,6 +39,7 @@ u8 status_enemy_hit_damage(u8 idx, u8 damage) BANKED;
    BANKED frame made the shot-hit stack 40 bytes and could prevent
    hit_body from applying a status after the impact FX. */
 static enemy_def_t combat_edef;
+
 
 static void knockback_enemy(entity_t *e, i8 bvx, i8 bvy, u8 poise) {
     u8 n;
@@ -52,7 +55,7 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
                                        u8 j, u8 *giant_hits) BANKED {
     u8 eid, weakness, poise, dmg;
     u8 shot_spent_for_split = 0;
-    u8 weak;
+    u8 weak, guarded = 0;
 
     eid = ej->ai_data[0];
     if (shot->ai_data[6] == PROJ_AUX_HOOKSHOT
@@ -174,10 +177,21 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
 
     if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
         && ej->ai_data[3]
-        && ej->ai_data[2] >= 2
         && ej->ai_data[2] <= 8) {
-        u8 cap = RUN_IS_EASY() ? 5 : 3;
+        // Crystal and Verdant were uncapped (up to 12 a hit); they take 4.
+        u8 cap = RUN_IS_EASY() ? 5 : ej->ai_data[2] >= 2 ? 3 : 4;
         if (dmg > cap) dmg = cap;
+        // Colossus guard credit (#323): see colossus_guard.c. Authored
+        // volleys (Spirit Convergence, Will MAX, Oath, Howl) already obey
+        // their per-giant hit caps above, so the guard only meters ordinary
+        // fire, power-up copies included. Cinder Rex (Ember, stage index
+        // 2) is exempt: its head window already meters damage (#277
+        // measured twenty even hits a bar), and a guard on top only
+        // lengthened the Ember fight and its status deaths.
+        if ((ej->ai_data[3] & 1) && ej->ai_data[2] != 2
+            && ((shot->ai_data[3] & PROJ_FLAG_PU_COPY)
+                || !(shot->ai_data[3] & (PROJ_FLAG_CONVERGENCE | PROJ_FLAG_HOWL)))
+            && colossus_guard_refuses(dmg)) guarded = 1;
     }
     if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
         && (ej->ai_data[3] & 1)
@@ -193,6 +207,11 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         entity_kill(i);
         return 1;
     }
+    if (guarded) {
+        // Spent like a hit (pierce, blade lockout) but no damage.
+        sfx_play(SFX_TICK);
+        goto spent;
+    }
     if (shot->ai_data[3] & PROJ_FLAG_SPLASH) {
         shot->ai_data[3] &= (u8)~PROJ_FLAG_SPLASH;
         projectile_spawn_splash(
@@ -205,9 +224,19 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     if (ej->hp > dmg) {
         ej->hp = (u8)(ej->hp - dmg);
         ej->ai_data[7] = weak ? 7 : 4;
-        if (!(shot->ai_data[3] & PROJ_FLAG_WILL_WAVE))
-            knockback_enemy(ej, shot->vx, shot->vy, poise);
-        if (g_hitstop < (weak ? 2 : 1)) g_hitstop = weak ? 2 : 1;
+        if (!(shot->ai_data[3] & PROJ_FLAG_WILL_WAVE)) {
+            i8 kvx = shot->vx, kvy = shot->vy;
+            if (!kvx && !kvy) {   /* #447: see claw_knock.c */
+                u8 d = claw_knock_dir(shot, ej);
+                kvx = (i8)((d & 3) - 1);
+                kvy = (i8)((d >> 2) - 1);
+            }
+            knockback_enemy(ej, kvx, kvy, poise);
+        }
+        /* #544: the MAX Whirlwind never freezes the world: it is one
+         * continuous turn, and a crowd would stall it on every cut. */
+        if (!claw_is_whirlwind(shot)
+            && g_hitstop < (weak ? 2 : 1)) g_hitstop = weak ? 2 : 1;
         if (weak) {
             i16 hx = FIX8_TO_INT(ej->x) + 4;
             i16 hy = FIX8_TO_INT(ej->y) + 4;
@@ -222,6 +251,7 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     } else {
         shot_spent_for_split = combat_defeat_enemy(j, i, weak);
     }
+spent:
     if (shot_spent_for_split) return 1;
     fx_spawn(SPR_FX_IMPACT, 2,
         (i16)FIX8_TO_INT(shot->x),

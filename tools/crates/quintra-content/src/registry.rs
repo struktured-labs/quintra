@@ -79,6 +79,13 @@ impl Registry {
                         difficulty regression", w[1].id, w[1].boss_hp_bonus,
                         w[0].id, w[0].boss_hp_bonus));
                 }
+                for col in 0..2 {
+                    if w[1].fold_depth[col] < w[0].fold_depth[col] {
+                        errs.push(format!("stage {} fold_depth[{}] {} < stage {} \
+                            fold_depth {} — difficulty regression", w[1].id, col,
+                            w[1].fold_depth[col], w[0].id, w[0].fold_depth[col]));
+                    }
+                }
             }
             // Stage rosters must reference real enemies
             if !self.enemies.is_empty() {

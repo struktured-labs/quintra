@@ -169,10 +169,21 @@ def main():
     kill_hearts = drive_to_transform(pb, boss)
     assert pb.memory[CINDER_PHASE] == 1
 
-    # Give the first transform tick a moment to spawn, then park the
-    # champion on open floor so the reachability flood-fill is honest
-    # and the preview shows both drops.
-    keep_alive(pb, 1)
+    # The transform pair drops on the first metamorphosis tick. Crossing
+    # half HP (the five 24-HP Kilnbacks are the first 120) also runs the
+    # shared Colossus phase beat, which holds the Cinder driver for ~40
+    # frames; depending on frame phase it lands before or after the pack's
+    # last death (#369). Wait, bounded, for that first transform tick.
+    timer = addr("_cinder_timer")
+    for _ in range(90):
+        keep_alive(pb, 1)
+        if pb.memory[timer] or pb.memory[CINDER_PHASE] != 1:
+            break
+    assert pb.memory[CINDER_PHASE] == 1 and pb.memory[timer], (
+        f"metamorphosis never ticked (phase={pb.memory[CINDER_PHASE]} "
+        f"timer={pb.memory[timer]})")
+    # Park the champion on open floor so the reachability flood-fill is
+    # honest and the preview shows both drops.
     put16(pb, PL + 9, 80)
     put16(pb, PL + 11, 112)
     pb.memory[PL + 15] = 255

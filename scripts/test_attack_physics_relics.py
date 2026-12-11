@@ -28,9 +28,10 @@ def put16(pb, where, value):
 
 
 # These relics shape a travelling A shot. Wolfkin's A is now a parented
-# sword (#187, #197), whose segments do not take Blast Seed's mark, so the
-# contract runs on Vespine's straight stinger, the closest to the Fang shot
-# this was written for. Class select order: down x4 = Vespine.
+# sword (#187, #197). Ruling #448.2 (wolfkin-longsword spec 4b): Blast Seed
+# marks only the sword beam, never the blade segments, so the contract runs
+# on Vespine's straight stinger, the closest to the Fang shot this was
+# written for. Class select order: down x4 = Vespine.
 HERO = 4
 
 
@@ -58,16 +59,29 @@ def projectiles(pb):
 def fire(pb):
     # Wolfkin's Fang Claw is a 6-frame arm-length arc: let the previous one
     # expire so a reused entity slot is not mistaken for an old attack.
-    for _ in range(12):
-        if not projectiles(pb):
+    # Let the previous attack expire and the cooldown run out on its own.
+    # Poking fire_cooldown to 0 is not safe: a PyBoy tick can end while the
+    # room loop is mid-frame, and its in-flight fire_cooldown-- then writes
+    # the old value back over the poke, so the one-tick A lands on a live
+    # cooldown and never fires (#523).
+    for _ in range(60):
+        if not projectiles(pb) and pb.memory[PL + 22] == 0:
             break
         pb.tick()
-    pb.memory[PL + 22] = 0
+    assert pb.memory[PL + 22] == 0, "fire cooldown never ran out"
     pb.memory[PL + 42] = 0
     before = set(projectiles(pb))
+    # A room iteration can span several emulator frames, so a 1-frame tap
+    # may never be polled. Hold until the shot exists (the cooldown keeps it
+    # to one deliberate A), then release.
     pb.button_press("right")
     pb.button_press("a")
-    pb.tick()
+    made = []
+    for _ in range(8):
+        pb.tick()
+        made = [shot for shot in projectiles(pb) if shot not in before]
+        if made:
+            break
     pb.button_release("a")
     pb.button_release("right")
     pb.tick(2)
