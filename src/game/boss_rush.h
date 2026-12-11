@@ -15,12 +15,19 @@
 #define RUSH_PAGE_RESULTS 2u
 #define RUSH_POST_KILL_FRAMES 180u
 
+// One WRAM byte (#572: WRAM sits at the stack floor). 0 = no rush;
+// otherwise a rush is running and rush_state - 1 is the post-kill countdown
+// owned by ROOM: when it reaches zero ROOM switches to SCREEN_BOSS
+// (intermission or results). RUSH_POST_KILL_FRAMES + 1 must fit a u8.
+extern u8 rush_state;
+#define RUSH_OFF  0u
+#define RUSH_LIVE 1u   // running, no countdown pending
 // Nonzero for the whole rush run. Suppresses suspend saves and redirects the
 // boss-kill / death / victory exits of ROOM to the rush pages.
-extern u8 rush_active;
-// Post-kill countdown owned by ROOM: when it reaches zero ROOM switches to
-// SCREEN_BOSS (intermission or results).
-extern u8 rush_wait;
+#define rush_active (rush_state != RUSH_OFF)
+#if RUSH_POST_KILL_FRAMES + RUSH_LIVE > 255
+#error "RUSH_POST_KILL_FRAMES no longer fits rush_state"
+#endif
 
 screen_id_t rush_start_from_title(void) BANKED;
 void rush_on_run_init(void) BANKED;

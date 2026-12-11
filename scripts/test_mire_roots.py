@@ -84,7 +84,10 @@ def arm(pb, boss):
     pb.memory[PL + 22] = 0
     for _ in range(40):
         pb.tick()
-        if pb.memory[ACTIVE] and pb.memory[U] <= 2:
+        # A tick can end mid-frame on a lag frame (the loop spans two
+        # VBlanks): ACTIVE is already set but mire_roots_service has not
+        # yet written u and windup. Wait for windup, which comes last.
+        if pb.memory[ACTIVE] and pb.memory[WIND] and pb.memory[U] <= 2:
             return True
     return False
 

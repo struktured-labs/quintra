@@ -39,9 +39,9 @@ extern u8 room_hidden_secret_x2;
 extern u8 room_hidden_secret_y2;
 extern u8 room_hidden_secret_bit;
 // #437: 1 when this visit re-authored an already-opened hidden mouth (the
-// stage's dungeon_phase bit was set before entry). Stepping through such a
-// mouth arms secret_vault_spent (room.h) so the cache is generated empty (no
-// loot farming), while companion_discover() still runs on the walk-in.
+// stage's dungeon_phase bit was set before entry). The vault behind it keeps
+// its hoard until a piece is actually picked up (#443,
+// run_state.secret_vault_looted); companion_discover() runs on the walk-in.
 extern u8 room_hidden_secret_restored;
 // Push Seal socket (2x2 gold plate, top-left), 0xFF when absent.
 extern u8 room_socket_x;
@@ -92,6 +92,10 @@ extern u8 room_rune_lit_mask;
 // #443: this dungeon cell's hidden-secret slot (0-3), or 0xFF when the four
 // slots are already owned by earlier secret cells.
 u8 hidden_secret_slot(u8 local, u32 seed) BANKED;
+// #443: the hero is crossing (tx, ty) of a secret mouth. When that is this
+// room's hidden mouth (opened, restored, or a walk-through wall), record its slot
+// in run_state.secret_vault_looted so the vault knows whether it was looted.
+void puzzle_arm_secret_vault(u8 tx, u8 ty) BANKED;
 #define PUZZLE_KIND_HAS_NOTES(k) ((k) == PUZZLE_RUNE_SEQUENCE \
     || (k) == PUZZLE_PHASE_SWITCH)
 void puzzle_phase_switch_zap(void) BANKED;

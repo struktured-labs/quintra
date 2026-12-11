@@ -479,6 +479,31 @@ def md_run_estimate(est):
     return L
 
 
+def md_pace(rows):
+    """Game updates per emulated second, by stage (#228).
+
+    Human tiers react in emulated frames while enemies act per game update,
+    so two sweeps are only comparable at the same pace. A perf change shows
+    up here as a pace shift, not as an unexplained death-rate change."""
+    by_stage = {}
+    for r in rows:
+        if not r.get("updates"):
+            return []
+        frames, updates = by_stage.get(int(r["stage"]), (0, 0))
+        by_stage[int(r["stage"])] = (frames + int(r["frames"]), updates + int(r["updates"]))
+    if not by_stage:
+        return []
+    L = ["## Game pace (measured)", "",
+         "Room loop updates per emulated second (59.73 frames). Compare it "
+         "before reading a death-rate change across builds.", "",
+         "| Stage | Updates/s | Updates per frame |", "|---|---|---|"]
+    for stage in sorted(by_stage):
+        frames, updates = by_stage[stage]
+        ratio = updates / frames if frames else float("nan")
+        L.append(f"| {stage} | {num(ratio * 59.7275, 1)} | {num(ratio, 3)} |")
+    return L + [""]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -487,12 +512,14 @@ def main() -> int:
     ap.add_argument("--check", type=Path, help="thresholds JSON (rooms section); exit 1 on failure")
     args = ap.parse_args()
     metrics = {}
+    pace_rows = {}
     for path in args.fights:
         rows, events = load(path)
         if not rows:
             continue
         diff = rows[0]["difficulty"]
         metrics[diff] = build(rows, events)
+        pace_rows[diff] = rows
     args.out.mkdir(parents=True, exist_ok=True)
     L = ["# Quintra room status report", "",
          "Non-boss combat rooms, spawned from per-room fixtures (real enemy set, "
@@ -501,6 +528,7 @@ def main() -> int:
     for diff in ("normal", "easy"):
         if diff in metrics:
             L += md_difficulty(diff, metrics[diff])
+            L += md_pace(pace_rows[diff])
     if {"normal", "easy"} <= metrics.keys():
         L += ["## Normal vs Easy (measured)", "",
               "| Scope | Difficulty | Death rate | Status lands per hit | Lift 5 s | Lift 10 s | "

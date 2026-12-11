@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pyboy import PyBoy  # noqa: E402
 from make_stage_states import (  # noqa: E402
     advance_to_court, boot_to_stage, select_rom_topology, symbol_addresses)
+from quintra_sram import sram_bank, sram_write, suspend_complete  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc")).resolve()
@@ -114,18 +115,10 @@ class Emu:
                        if 0 < self.m[0xFE00 + 4 * i] < 160})
 
     def battery(self):
-        self.m[0x0000] = 0x0A
-        self.m[0x4000] = 0
-        data = bytes(self.m[0xA000:0xC000])
-        self.m[0x0000] = 0
-        return data
+        return sram_bank(self.pb, 0)
 
     def restore_battery(self, data):
-        self.m[0x0000] = 0x0A
-        self.m[0x4000] = 0
-        for i, b in enumerate(data):
-            self.m[0xA000 + i] = b
-        self.m[0x0000] = 0
+        sram_write(self.pb, 0, 0xA000, data)
 
     def shot(self, name):
         if CAPTURE:
@@ -169,10 +162,17 @@ def run(cls, stage, addrs):
         if stage == 0:
             check(fresh[1] == CLASS_OBJ[cls],
                   f"{name}: fresh room OBJ 1 {fmt(fresh[1])} is the class palette")
-            check(STAGE_OBJ in used,
-                  f"{name}: a monster on screen uses OBJ {STAGE_OBJ} (OAM uses {used})")
+            # #425 blacked out OBJ {STAGE_OBJ} after Continue. Which monsters
+            # this court rolls drifts with the RNG (it was a Shard Crab or
+            # Facet Ram, now a Flutterbat and Hornets, #369), so prove the
+            # slot itself is live here; compare() then requires every resume
+            # path to reload it exactly.
+            check(any(fresh[STAGE_OBJ]),
+                  f"{name}: fresh room OBJ {STAGE_OBJ} {fmt(fresh[STAGE_OBJ])} "
+                  f"carries the stage monster palette")
         black = [s for s in used if not any(fresh[s])]
         check(not black, f"{name}: fresh room uses no black OBJ palette ({black})")
+        e.until(lambda: suspend_complete(e.battery()), 300)
         save = e.battery()
         check(save[:2] == b"QS", f"{name}: room entry wrote a suspend record")
 
@@ -192,7 +192,12 @@ def run(cls, stage, addrs):
         check(e.until(lambda: e.scr() == GAMEOVER, 600), f"{name}: death reaches GAME OVER")
         e.tick(60)
         e.restore_battery(save)
-        e.tap("start")
+        # The animated Game Over (#189): the first press finishes the layout,
+        # the next one returns to the title.
+        for _ in range(3):
+            e.tap("start")
+            if e.until(lambda: e.scr() == TITLE, 60):
+                break
         check(e.until(lambda: e.scr() == TITLE, 300), f"{name}: GAME OVER returns to the title")
         e.tick(90)
         e.tap("a")

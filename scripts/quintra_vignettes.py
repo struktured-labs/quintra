@@ -88,12 +88,22 @@ def mute_after_class_select(pb, rom, settle=0):
     if not muted:
         mute_vignettes(pb, rom)
     if screen is not None and pb.memory[screen] == SCREEN_VIGNETTE:
-        # Too late to un-arm; skip so the room is ready for the caller.
+        # Too late to un-arm; skip so the room is ready for the caller. The
+        # vignette ignores input while it streams its tiles and for its first
+        # 8 frames, and a fast run init can land here before either is over,
+        # so keep tapping START until it lets go (a natural end also exits).
         for _ in range(16):
             pb.tick()
-        pb.button_press("start")
-        pb.tick(4)
-        pb.button_release("start")
+        for _ in range(40):
+            pb.button_press("start")
+            pb.tick(4)
+            pb.button_release("start")
+            for _ in range(8):
+                pb.tick()
+                if pb.memory[screen] != SCREEN_VIGNETTE:
+                    break
+            if pb.memory[screen] != SCREEN_VIGNETTE:
+                break
         for _ in range(50):
             pb.tick()
             if pb.memory[screen] == SCREEN_ROOM:

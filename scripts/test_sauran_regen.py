@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ROM contract: eight-heart Sauran restores one half-heart per 1,800 room frames."""
+"""ROM contract: five-heart (#207) Sauran restores one half-heart per 1,800 room frames."""
 import re
 from pathlib import Path
 
@@ -108,14 +108,14 @@ def main():
     for _ in range(240):
         pb.tick()
     enter_sauran(pb)
-    assert pb.memory[PLAYER + 1] == 16, "Sauran's eight-heart Scaled Hide base drifted"
+    assert pb.memory[PLAYER + 1] == 10, "Sauran's five-heart Scaled Hide base drifted"
 
     # Probe the real threshold edge directly. Host VBlanks are not gameplay
     # frames once a dense room overruns one LCD interval, so a wall-clock
     # 1,800-tick loop is not a valid cadence measurement.
-    pb.memory[PLAYER + 2] = 10
-    complete_regen_cycle(pb, 10, "first Scaled Hide cycle")
-    complete_regen_cycle(pb, 11, "second Scaled Hide cycle")
+    pb.memory[PLAYER + 2] = 6
+    complete_regen_cycle(pb, 6, "first Scaled Hide cycle")
+    complete_regen_cycle(pb, 7, "second Scaled Hide cycle")
 
     pb.memory[PLAYER + 2] = pb.memory[PLAYER + 1]
     set_regen(pb, 1799)
@@ -126,7 +126,7 @@ def main():
     # Advance a half-cycle, then die and start a genuine new Sauran run. The
     # new run must not inherit the old static counter and heal 900 frames
     # early. This uses the public hostile/projectile → GAMEOVER → title path.
-    pb.memory[PLAYER + 2] = 10
+    pb.memory[PLAYER + 2] = 6
     set_regen(pb, 900)
     for i in range(32 * 28):
         pb.memory[ENTITIES + i] = 0
@@ -150,25 +150,32 @@ def main():
     # The dispatcher exposes SCREEN_GAMEOVER before its banked enter routine
     # has finished the SRAM/audio work. Wait for the public GAME OVER track,
     # then send a normal held/released edge to the screen that actually owns
-    # the confirmation input.
-    for _ in range(120):
+    # the confirmation input. The death card (death_screen.c) starts that
+    # track only when its skull hands over to the card, ~260 frames in.
+    for _ in range(360):
         pb.tick()
         if pb.memory[TRACK] == 20:
             break
     assert pb.memory[TRACK] == 20, "GAMEOVER enter did not finish"
-    pb.button_press("start")
-    # The cartridge's input edge is sampled at its 60Hz loop boundary; hold
-    # three emulated frames so this remains a single key edge even if PyBoy
-    # schedules the press just after one polling boundary.
+    # The death card ignores input until its own settle time and a key
+    # release; START then returns to the title.
+    for _ in range(20):
+        pb.tick()
     for _ in range(3):
-        pb.tick()
-    pb.button_release("start")
-    # GAME OVER returns through the normal title fade. The exact frame can
-    # vary with a generated-content build's bank/VRAM work, so assert the
-    # public screen transition within its bounded UI window rather than a
-    # fragile fixed 30-frame sample.
-    for _ in range(90):
-        pb.tick()
+        pb.button_press("start")
+        # The cartridge's input edge is sampled at its 60Hz loop boundary;
+        # hold three emulated frames so this remains a single key edge even
+        # if PyBoy schedules the press just after one polling boundary.
+        for _ in range(3):
+            pb.tick()
+        pb.button_release("start")
+        # GAME OVER returns through the normal title fade. The exact frame
+        # can vary with bank/VRAM work, so wait within a bounded UI window
+        # rather than a fixed sample.
+        for _ in range(90):
+            pb.tick()
+            if pb.memory[SCREEN] == 1:
+                break
         if pb.memory[SCREEN] == 1:
             break
     assert pb.memory[SCREEN] == 1, f"GAMEOVER did not return to title (screen={pb.memory[SCREEN]})"
@@ -179,8 +186,8 @@ def main():
         pb.tick()
     enter_sauran(pb)
     assert regen(pb) == 0, "new Sauran run inherited prior regen progress"
-    pb.memory[PLAYER + 2] = 10
-    complete_regen_cycle(pb, 10, "fresh-run Scaled Hide cycle")
+    pb.memory[PLAYER + 2] = 6
+    complete_regen_cycle(pb, 6, "fresh-run Scaled Hide cycle")
     pb.stop(save=False)
     print("[sauran-regen] PASS 1,800-frame cap + no cross-run timer leakage")
 

@@ -36,6 +36,7 @@ RLEN_ADDR=$(grep 'DEF _room_row_len ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{prin
 RPH_ADDR=$(grep 'DEF _room_row_phrase ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 RECHO_ADDR=$(grep 'DEF _room_echo_mode ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 PC_ADDR=$(grep 'DEF _prism_class ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
+LFC_ADDR=$(grep 'DEF _loop_frame_counter ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 
 echo "[smoke] running $ROM under headless mGBA (run_state @ ${RS_ADDR:-unknown})..."
 unset DISPLAY WAYLAND_DISPLAY
@@ -48,7 +49,7 @@ QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
     QUINTRA_ATTRACT_MUTE_ADDR="$MUTE_ADDR" \
     QUINTRA_ROW_LEN_ADDR="$RLEN_ADDR" QUINTRA_ROW_PHRASE_ADDR="$RPH_ADDR" \
     QUINTRA_ROW_ECHO_ADDR="$RECHO_ADDR" \
-    QUINTRA_PRISM_CLASS_ADDR="$PC_ADDR" \
+    QUINTRA_PRISM_CLASS_ADDR="$PC_ADDR" QUINTRA_LFC_ADDR="$LFC_ADDR" \
     timeout 60 xvfb-run -a mgba-qt "$ROM" \
         --script "$SCRIPT_DIR/quintra_smoketest.lua" \
         -l 0 >"$OUT_DIR/emulator.log" 2>&1 &
@@ -131,9 +132,10 @@ check 13_room_return          3
 # Exact state assertions use linker-resolved WRAM, not test-only sentinels.
 # They prove every requested room was reached and the final room owns one
 # active giant boss rather than merely resembling a boss screenshot.
-# Wolfkin's seven-heart conference floor is 14 half-hearts at the first
-# controllable room; keep the smoke contract tied to the real starter reserve.
-assert_log 03_room0_enter     'giants=0 .*hp=14'
+# Wolfkin starts with four hearts, 8 half-hearts, at the first controllable
+# room (#207 cut the starter reserve so hearts grow through the run); keep the
+# smoke contract tied to the real starter reserve.
+assert_log 03_room0_enter     'giants=0 .*hp=8 '
 # The opening Trial is a seeded Push Seal, Rune or Prism Toggle (spec 8.1).
 assert_log 04_room1           'puz=[126] lock=0 .*solved=0x01 '
 assert_log 05_room2_sigil     'sigils=0x0001 '

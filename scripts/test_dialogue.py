@@ -37,6 +37,7 @@ RS, PL, EN, TM, SCREEN, LARGE, WORLD_W, WORLD_H = map(addr, (
 DIALOG_KIND, DIALOG_TOPIC, DIALOG_PAGE = map(addr, (
     "_dialog_kind", "_dialog_topic", "_dialog_page",
 ))
+LOOP_FRAMES = addr("_loop_frame_counter")
 
 
 def tick(pb, count):
@@ -47,6 +48,20 @@ def tick(pb, count):
 def put16(pb, where, value):
     pb.memory[where] = value & 0xFF
     pb.memory[where + 1] = (value >> 8) & 0xFF
+
+
+def wait_loop_live(pb, updates=2, limit=600):
+    """Return once the main loop is running updates again.
+
+    A reseeded room (boot_shop clears the mission graph) rebuilds its
+    topology on entry and holds the loop for tens of frames; a press made
+    in that window is never read (#369)."""
+    start = pb.memory[LOOP_FRAMES]
+    for _ in range(limit):
+        pb.tick()
+        if (pb.memory[LOOP_FRAMES] - start) & 0xFF >= updates:
+            return
+    raise AssertionError("main loop did not resume")
 
 
 def tap(pb, button):
@@ -97,6 +112,7 @@ def approach_and_talk(pb, speaker, expected_kind, expected_topic):
     put16(pb, PL + 9, x)
     put16(pb, PL + 11, max(0, y - 20))
     tick(pb, 4)
+    wait_loop_live(pb)
     room = pb.memory[RS + 1]
     tap(pb, "a")
     assert pb.memory[SCREEN] == SCREEN_DIALOG, "nearby A did not open dialogue"

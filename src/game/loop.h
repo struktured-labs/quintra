@@ -15,6 +15,9 @@ extern volatile u8 g_vbl_ticks;
 // consuming the run-clock accumulator above. Unsigned 8-bit subtraction is
 // wrap-safe because the main loop observes it far more often than every 256 VBlanks.
 extern volatile u8 g_vbl_epoch;
+// g_vbl_epoch as this loop pass began (#555): one fixed point in every pass,
+// so a clock read late in a slow pass does not jitter against the video frame.
+extern u8 loop_pass_vbl;
 
 void loop_init(screen_id_t start);
 void loop_run(void);

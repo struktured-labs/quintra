@@ -50,12 +50,20 @@ def projection_cells(pb, width=28, height=17):
     return count
 
 
-def enter_boss(stage, keep_open=False):
+def enter_boss(stage, keep_open=False, clock=None):
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     pb.button("start")
     for _ in range(30):
         pb.tick()
+    # clock pins loop_frame_counter before the confirming A, so the run seed
+    # (run_init: counter ^ const) does not drift with menu timing changes.
+    lfc = addr("_loop_frame_counter")
+    if os.environ.get("QUINTRA_PRINT_CLOCK"):
+        print("[enter_boss] clock at A", pb.memory[lfc] | (pb.memory[lfc + 1] << 8))
+    if clock is not None:
+        pb.memory[lfc] = clock & 0xFF
+        pb.memory[lfc + 1] = (clock >> 8) & 0xFF
     pb.button("a")
     # Mute during the historical 60-frame post-confirm settle so the
     # foyer vignette cannot steal the door-walk budget.

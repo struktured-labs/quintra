@@ -381,8 +381,16 @@ def push_seal_contract():
         "socket must sit on an L route, not a straight shove")
 
     def cairn():
-        return next((x, y) for y in range(1, 16) for x in range(1, 19)
-                    if pb.memory[TM + y * 20 + x] == 25)
+        # A shove clears the old 2x2 and draws the new one inside room_tick.
+        # A lagging room_tick can be cut by the frame boundary between those
+        # writes (seen after #522), so step until the crate is whole again.
+        for _ in range(8):
+            at = next(((x, y) for y in range(1, 16) for x in range(1, 19)
+                       if pb.memory[TM + y * 20 + x] == 25), None)
+            if at is not None:
+                return at
+            pb.tick()
+        raise AssertionError("push seal lost its cairn tile for 8 frames")
 
     def shove(direction):
         bx, by = cairn()

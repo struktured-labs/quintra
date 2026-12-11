@@ -152,15 +152,17 @@ def main():
             f"title spirit OAM {sprite} leaked into class select"
         )
 
-    # The selector uses gold labels, a compact stat row, and blank separators
-    # at rows 13 and 15. Pin Wolfkin's complete initial page, including the
-    # two-space ROLE alignment and the 20-column stat line.
+    # The selector uses gold labels, a compact stat row, a blank separator
+    # at row 13 and the vessel's vow on row 15 (lore A1, CHOOSE YOUR VESSEL).
+    # Pin Wolfkin's complete initial page, including the two-space ROLE
+    # alignment and the 20-column stat line.
     class_rows = {
+        15: " FANG GUARDS FLAME",
         9: "ROLE  BLADE FIGHTER",
         10: "A STAB SLASH DASH",
         11: "B HOMING FIRE + WARD",
         12: "TRAIT FAST MOVEMENT",
-        14: "HP14 MP4 AT2 DF1 SP5",
+        14: "HP8 MP4 AT2 DF1 SP5",
         16: "NORMAL  SEL FOR EASY",
         17: " A CHOOSE   B BACK",
     }
@@ -176,7 +178,7 @@ def main():
                    for col in range(len(expected_row), 20)), (
             f"class-select row {row} left stale edge glyphs"
         )
-    for row in (13, 15):
+    for row in (13,):
         assert all(pb.memory[0x9800 + row * 32 + col] == 0 for col in range(20)), (
             f"class-select row {row} should be a blank separator"
         )
@@ -198,7 +200,7 @@ def main():
     # HP/MP/AT/DF/SP letters gold, digits and spaces body white.
     stat = attrs(14, 0, 20)
     expected_stat = []
-    for ch in "HP14 MP4 AT2 DF1 SP5":
+    for ch in "HP8 MP4 AT2 DF1 SP5".ljust(20):
         expected_stat.append(1 if "A" <= ch <= "Z" else 0)
     assert stat == expected_stat, f"stat attributes drifted: {stat}"
     assert attrs(16, 8, 12) == [3] * 12, "SEL FOR EASY not lavender"
@@ -216,7 +218,7 @@ def main():
         rf"{name}\[N_CLASSES\] = \{{([^}}]*)\}}", CLASS_SELECT).group(1))
         for name in ("role_tips", "primary_tips", "signature_tips",
                      "trait_tips")}
-    stat_rows = ['HP14 MP4 AT2 DF1 SP5', 'HP16 MP3 AT2 DF2 SP4', 'HP14 MP8 AT2 DF1 SP4', 'HP14MP10 AT1 DF1 SP4', 'HP13 MP5 AT4 DF1 SP6']
+    stat_rows = ['HP8 MP4 AT2 DF1 SP5', 'HP10 MP3 AT2 DF2 SP4', 'HP8 MP8 AT2 DF1 SP4', 'HP8 MP10 AT1 DF1 SP4', 'HP6 MP5 AT4 DF1 SP6']
     hero_pages = [
         {
             9: "ROLE  " + tips["role_tips"][hero],

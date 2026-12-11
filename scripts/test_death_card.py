@@ -36,9 +36,10 @@ def addr(name):
     return int(m.group(1), 16)
 
 
-RS, PL, EN, SCREEN, DEATH_TIMER, DS_PHASE = map(addr, (
+RS, PL, EN, SCREEN, DEATH_TIMER, REACH_QUEUE = map(addr, (
     "_run_state", "_player", "_entities", "_loop_current_screen", "_death_timer",
-    "_death_screen_phase"))
+    "_reach_queue"))
+DS_PHASE = REACH_QUEUE + 196   # death_screen_phase, SCRATCH_GAMEOVER[0] (#572)
 
 
 def font_tiles(text):

@@ -160,6 +160,14 @@ def warp_to_cinder(pb):
             boss = ep
             break
     assert boss is not None and pb.memory[CINDER_ACTIVE] == 1
+    # The boss latches its max HP (ai_data[6]) on its first tick, and the
+    # Kilnback split reads that max. Callers poke HP next, so wait for the
+    # latch instead of trusting a fixed frame count after room entry.
+    for _ in range(60):
+        if pb.memory[boss + 23]:
+            break
+        pb.tick()
+    assert pb.memory[boss + 23], "Ember boss never latched its max HP"
     pb.memory[PL + 1] = pb.memory[PL + 2] = 255
     pb.memory[PL + 15] = 255
     return boss
@@ -311,6 +319,16 @@ def test_poison_pauses_on_closed_rex():
     enemy_active = addr("_status_enemy_active")
 
     def drive_status(frames, timer):
+        # Let Rex's vent flag follow the poked timer before poison is armed.
+        # The status clock lags the frame count in this room, so its phase
+        # drifts with unrelated per-frame work; without this a commit can
+        # land on the first frame while the previous open/closed state still
+        # holds (seen after the #314 boss bar shifted the phase).
+        for _ in range(4):
+            pb.memory[CINDER_TIMER] = timer
+            pb.memory[CINDER_PATTERN] = 1
+            pb.memory[PL + 15] = 255
+            pb.tick()
         pb.memory[pkind] = 0
         pb.memory[pticks] = 0
         pb.memory[PL + 2] = 255

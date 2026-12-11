@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import SUSPEND_BANK, sram_byte
 from quintra_topology import STAGE_START
 
 
@@ -14,7 +15,7 @@ NOI = ROM.with_suffix(".noi").read_text()
 SRAM_SIZE = 32 * 1024
 PLAYER_SIZE = 42       # accepted pre-Will player layout
 CURRENT_PLAYER_SIZE = 49
-CURRENT_RUN_SIZE = 94
+CURRENT_RUN_SIZE = 95
 SCREEN_ROOM = 5
 
 
@@ -77,13 +78,10 @@ def main():
             # The resumed room entry upgrades old records to the current ABI.
             for _ in range(180):
                 pb.tick()
-            pb.memory[0x0000] = 0x0A
-            pb.memory[0x4000] = 0
-            assert pb.memory[0xA003] == CURRENT_RUN_SIZE, \
+            assert sram_byte(pb, SUSPEND_BANK, 0xA003) == CURRENT_RUN_SIZE, \
                 f"{run_size}-byte suspend was not rewritten as current ABI"
-            assert pb.memory[0xA004] == CURRENT_PLAYER_SIZE, \
+            assert sram_byte(pb, SUSPEND_BANK, 0xA004) == CURRENT_PLAYER_SIZE, \
                 f"{run_size}-byte player suspend was not upgraded"
-            pb.memory[0x0000] = 0
         finally:
             pb.stop(save=False)
     print("[sram-compat] PASS all accepted six-room suspend layouts migrate")

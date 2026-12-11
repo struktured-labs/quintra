@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_hero_dir import slot
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -89,7 +90,9 @@ def assert_class(class_id, name, check_expiry=False):
         pb.tick()
     assert pb.memory[TRANSFORM] > 0, f"{name} A+B chord did not start Convergence"
     assert pb.memory[PLAYER + 4] == 0, f"{name} Convergence did not consume full MP"
-    expected = [SPR_CLASS_ASCENDED_BASE + class_id * SPR_CLASS_STRIDE + part
+    # The view for the hero's facing (hero_dir.c); a fresh room faces down.
+    view_slot = slot(class_id, pb.memory[PLAYER + 13])
+    expected = [SPR_CLASS_ASCENDED_BASE + view_slot * SPR_CLASS_STRIDE + part
                 for part in range(4)]
     wait_for_visible_ascended_pose(pb, expected)
 

@@ -21,6 +21,11 @@ from quintra_topology import STAGE_BOSS_ROOM
 from quintra_vignettes import mute_vignettes
 
 MODE = addr("_water_ride_mode")
+LOOP_CLOCK = addr("_loop_frame_counter")
+# A frame the room loop overran gets its OAM DMA'd mid-draw (champion pose
+# written, water pass not yet), on every sprite, not just this feature. Which
+# frames lag depends on the seeded field, so judge only finished frames.
+MIN_CLEAN = 40
 WATER = (97, 101)
 RAFT_OAM = 36
 RAFT_PAL = 5
@@ -58,6 +63,8 @@ def boot(cls):
 
 
 def calm(pb, frames):
+    """Tick; True if the room loop finished exactly one frame per tick."""
+    start = pb.memory[LOOP_CLOCK]
     for _ in range(frames):
         for i in range(32):
             p = EN + i * 28
@@ -66,6 +73,7 @@ def calm(pb, frames):
         pb.memory[PL + 2] = pb.memory[PL + 1]
         pb.memory[PL + 15] = 0          # no damage flicker
         pb.tick()
+    return (pb.memory[LOOP_CLOCK] - start) & 0xFF == frames
 
 
 def spots(pb):
@@ -107,8 +115,11 @@ def check_raft():
         assert any(pb.memory[1, 0x8000 + i] for i in range(16 * 6)), \
             "raft tiles were not uploaded to bank-1 OBJ VRAM"
         tiles, bobs = set(), set()
+        clean = 0
         for _ in range(48):
-            calm(pb, 1)
+            if not calm(pb, 1):
+                continue
+            clean += 1
             hero = oam(pb, 0)
             raft = [oam(pb, RAFT_OAM + k) for k in range(3)]
             assert hero[0] and hero[2] < 20, "hero hidden or not the class pose"
@@ -121,6 +132,7 @@ def check_raft():
             bobs.add(raft[0][0] - hero[0])
             assert oam(pb, 2)[2] < 20 and not oam(pb, 2)[3] & BANK1, \
                 "non-Picsean legs were replaced"
+        assert clean >= MIN_CLEAN, f"only {clean}/48 raft frames finished"
         assert tiles == {0, 3}, f"raft wake did not animate: {tiles}"
         assert bobs == {11, 12}, f"raft did not bob: {bobs}"
         if SHOTS:
@@ -144,8 +156,11 @@ def check_swim():
         assert pb.memory[MODE] == 2, \
             f"Picsean swim not shown on water (mode={pb.memory[MODE]})"
         rings, sinks = set(), set()
+        clean = 0
         for _ in range(48):
-            calm(pb, 1)
+            if not calm(pb, 1):
+                continue
+            clean += 1
             top, top_r, low, low_r = (oam(pb, i) for i in range(4))
             assert top[2] < 20, "Picsean upper body replaced"
             assert low[3] & BANK1 and low_r[3] & BANK1
@@ -157,6 +172,7 @@ def check_swim():
             assert not any(oam(pb, RAFT_OAM + k)[3] & 0x0F == RAFT_PAL | BANK1
                            and oam(pb, RAFT_OAM + k)[0] for k in range(3)), \
                 "Picsean should swim, not ride the raft"
+        assert clean >= MIN_CLEAN, f"only {clean}/48 swim frames finished"
         assert rings == {6, 8}, f"swim ring did not animate: {rings}"
         assert sinks == {5, 6}, f"torso did not sink and bob: {sinks}"
         if SHOTS:

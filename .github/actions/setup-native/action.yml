@@ -35,19 +35,22 @@ runs:
       id: mgba-cache
       with:
         path: ${{ runner.tool_cache }}/mgba-pinned
-        key: mgba-source-ubuntu24-x64-1d201b22a86d31dfb3bc75145403711f6762015f-v1
+        key: mgba-source-ubuntu24-x64-${{ hashFiles('tools/mgba/pinned-commit', 'tools/mgba/headless-video-buffer.patch') }}-v2
 
     - name: Build pinned mGBA
       if: steps.mgba-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         set -euo pipefail
-        commit=1d201b22a86d31dfb3bc75145403711f6762015f
+        commit=$(cat "$GITHUB_WORKSPACE/tools/mgba/pinned-commit")
         src=$(mktemp -d "$RUNNER_TEMP/mgba-source.XXXXXX")
         git -C "$src" init -q
         git -C "$src" fetch --depth=1 https://github.com/mgba-emu/mgba.git "$commit"
         git -C "$src" checkout --detach FETCH_HEAD
         test "$(git -C "$src" rev-parse HEAD)" = "$commit"
+        # #206: stock mgba-headless keeps the dummy renderer, so Lua
+        # emu:screenshot() wrote an empty PNG. Give the core a video buffer.
+        git -C "$src" apply "$GITHUB_WORKSPACE/tools/mgba/headless-video-buffer.patch"
         cmake -S "$src" -B "$src/build" -G Ninja \
           -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$RUNNER_TOOL_CACHE/mgba-pinned" \
           -DBUILD_HEADLESS=ON -DBUILD_QT=ON -DBUILD_SDL=ON \

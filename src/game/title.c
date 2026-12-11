@@ -8,6 +8,7 @@
 #include <gbdk/font.h>
 
 #include "audio/music.h"
+#include "audio/jingle.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/attract.h"
@@ -164,29 +165,6 @@ static void render_title(void) {
     // stranded in the lower middle of the screen.
 }
 
-static void render_records(void) {
-    u16 runs = sram_meta_runs();
-    u16 wins = sram_meta_wins();
-    cls();
-    gotoxy(5, 2);  text_write("- RECORDS -");
-    gotoxy(2, 5);  text_write("BEST SCORE "); text_u16(sram_meta_best());
-    gotoxy(2, 7);  text_write("RUNS       "); text_u16(runs);
-    gotoxy(2, 9);  text_write("WINS       "); text_u16(wins);
-    gotoxy(2, 11); text_write("FALLEN     "); text_u16((u16)(runs - wins));
-    {
-        u16 bt = sram_meta_best_time();
-        if (bt != 0xFFFF) {
-            gotoxy(2, 13);
-            text_write("FAST WIN   "); text_u16((u16)(bt / 60)); text_write(":");
-            text_digit((u8)((bt % 60) / 10)); text_digit((u8)(bt % 10));
-        }
-    }
-    gotoxy(2, 14); text_write("ONLY KNOWLEDGE");
-    gotoxy(2, 15); text_write("PERSISTS.");
-    gotoxy(1, 16); text_write("START  WATCH INTRO");
-    gotoxy(0, 17); text_write("A HELP B BACK >RUSH");
-}
-
 static void render_help(void) {
     cls();
     if (showing_records == 2) {
@@ -224,8 +202,7 @@ static void title_load_bg_palettes(const u16 *pal) {
 
 void title_enter(void) {
     DISPLAY_OFF;
-    rush_active = 0;   // backing out of a rush (e.g. from PICK) ends it
-    rush_wait = 0;
+    rush_state = RUSH_OFF;   // backing out of a rush (e.g. from PICK) ends it
     VBK_REG = 0;
 
     title_load_bg_palettes(title_palette_steady);
@@ -257,7 +234,7 @@ void title_enter(void) {
         title_reopen_records = 0;
         showing_records = 1;
         title_hide_spirits();
-        render_records();
+        title_records_render();
     }
 
     music_play_title();
@@ -325,7 +302,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         } else if (showing_records == 3 && (pressed & J_A)) {
             showing_records = 1;
             sfx_play(SFX_DOOR);
-            render_records();
+            title_records_render();
         } else if (pressed & J_SELECT) {
             showing_records = 0;
             sfx_play(SFX_COIN);
@@ -358,12 +335,21 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         // The records page owns the whole text field. Park the title tableau
         // instead of letting the five heroes float over personal statistics.
         title_hide_spirits();
-        render_records();
+        title_records_render();
         return SCREEN_SELF;
     }
     // Resume the suspended run (room regenerates from the saved seed +
     // counter; hud_init runs in room_enter, so RUN_INIT is skippable).
-    if ((pressed & J_A) && has_save && sram_load_run()) {
+    if ((pressed & J_A) && has_save && !sram_load_run()) {
+        // The record failed its range checks and was wiped (#540). Drop the
+        // dead CONTINUE line instead of leaving an A that does nothing.
+        has_save = 0;
+        sfx_play(SFX_COIN);
+        render_title();
+        title_draw_spirits();
+        return SCREEN_SELF;
+    }
+    if ((pressed & J_A) && has_save) {
         // The title overwrote OBJ palettes and sprite tiles; force room_enter
         // to re-upload the stage identity even if a prior (dead) run had
         // already shown this stage (#425).
@@ -371,6 +357,9 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         room_continue_hold = ROOM_CONTINUE_HOLD_FRAMES;
         sfx_play(SFX_HEART);
         music_stop();
+        // "Your adventure continues": the walk-in ditty plays on the room
+        // reveal, and the stage music waits for it (#435).
+        jingle_queue();
         return SCREEN_ROOM;
     }
     if (pressed & J_START) {

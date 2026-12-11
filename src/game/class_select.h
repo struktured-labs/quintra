@@ -21,8 +21,6 @@ extern u8 class_select_easy_mode;
 extern u8 class_select_attr_phase;
 extern u8 class_select_pal_steps;
 extern u8 class_select_vbl_work;
-// Selected hero's name length, cached by render() for the name row.
-extern u8 class_select_name_len;
 // Lifetime trophies, snapshotted on enter so render/attr skip SRAM I/O.
 extern u8 class_select_hero_wins[HERO_TROPHY_SLOTS];
 extern u8 class_select_hero_tier[HERO_TROPHY_SLOTS];
@@ -39,6 +37,8 @@ void        class_select_attr_prepare(void) BANKED;
 #define cs_row_stats (SCRATCH_CS_ROWS + HERO_TROPHY_SLOTS * 20)
 // Epithet (row 8) and vow (row 15) for the cursor's vessel (lore A1).
 void        class_select_draw_lore(void) BANKED;
+// Selected hero's name length, cached by render() for the name row.
+#define class_select_name_len SCRATCH_CS_NAME_LEN
 void        class_select_enter(void);
 void        class_select_exit(void);
 screen_id_t class_select_tick(u8 keys, u8 pressed);

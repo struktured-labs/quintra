@@ -8,6 +8,7 @@
 #include "core/types.h"
 #include "game/enemy_ai.h"
 #include "game/enemy_new_ai.h"
+#include "game/enemy_odd.h"
 #include "game/enemy_new_draw.h"
 #include "game/entity.h"
 #include "game/player.h"
@@ -116,8 +117,9 @@ static void veil_magus_tick(entity_t *e, const enemy_def_t *def) {
             while (tries--) {
                 i16 nx = (i16)(8 + rng_range((u8)(room_world_width - 16)));
                 i16 ny = (i16)(8 + rng_range((u8)(room_world_height - 16)));
-                i16 adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
-                i16 ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
+                i16 adx, ady;
+                adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
+                ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
                 if (adx + ady < 24) continue;
                 if (adx + ady < 16) continue;
                 if (!walkable_px(nx, ny)) continue;
@@ -867,6 +869,7 @@ void new_monster_update(entity_t *e, const enemy_def_t *def) BANKED {
     else if (kind == AI_ZIGZAG) zag_dart_tick(e, def);
     else if (kind == AI_BEAM_CASTER) leybeam_tick(e, def);
     else if (kind == AI_BOMB_LOBBER) fuse_hurler_tick(e, def);
+    else if (kind == AI_BEHAVIOR) odd_monster_update(e, def);
     else if (kind == AI_GRABBER) {
         vault_hand_tick(e, def);
         vault_hand_offer_grab(e);

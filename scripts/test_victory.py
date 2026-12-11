@@ -4,7 +4,10 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
-from quintra_topology import STAGE_BOSS_ROOM
+from quintra_sram import META_BANK, SUSPEND_BANK, sram_byte, sram_read, sram_u16
+from quintra_topology import (
+    STAGE_BOSS_ROOM, STAGE_START, dungeon_entry_cell, dungeon_size,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -25,6 +28,16 @@ def press(pb, button, held=4, released=4):
         pb.tick()
     pb.button_release(button)
     for _ in range(released):
+        pb.tick()
+
+
+def wait_screen(pb, screen, want, frames=240):
+    """Poking the post-kill state changes bosses_beaten, which invalidates the
+    memoized dungeon entry cell; its ~45-frame rebuild can land before the
+    screen switch, so wait for the screen rather than a fixed frame count."""
+    for _ in range(frames):
+        if pb.memory[screen] == want:
+            return
         pb.tick()
 
 
@@ -98,8 +111,7 @@ def main():
     pb.memory[rs + 12] = 1      # same boss-kill transaction opens descent
     pb.memory[rs + 46] = 2      # final regional Riftwild
     pb.memory[rs + 47] = 0x90   # region ready + third Warden cleared
-    for _ in range(20):
-        pb.tick()
+    wait_screen(pb, screen, 12)
     assert pb.memory[screen] == 12, "victory flag did not enter SCREEN_VICTORY"
 
     # The ending is a skippable three-tableau cutscene followed by results.
@@ -119,17 +131,21 @@ def main():
         "ending did not advance through three lore tableaux to results"
 
     # victory_enter clears the resumable run in SRAM bank 0 and records the
-    # win in meta bank 1. Enable cart RAM explicitly for readback.
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 0
-    assert pb.memory[0xA000] != ord("Q"), "victory left suspend save valid"
-    pb.memory[0x4000] = 1
-    assert bytes((pb.memory[0xA000], pb.memory[0xA001])) == b"QM", \
+    # win in meta bank 1. Read both through PyBoy's banked view (#550).
+    assert sram_byte(pb, SUSPEND_BANK, 0xA000) != ord("Q"), "victory left suspend save valid"
+    assert sram_read(pb, META_BANK, 0xA000, 2) == b"QM", \
         "victory did not initialize meta records"
-    wins = pb.memory[0xA007] | (pb.memory[0xA008] << 8)
+    wins = sram_u16(pb, META_BANK, 0xA007)
     assert wins >= 1, "victory did not persist a win"
-    pb.memory[0x0000] = 0
 
+    # The third tableau hands over to results on its 180th frame; sampling
+    # on that boundary can still be a frame short of the results page.
+    beat = addr("_victory_ending_beat")
+    for _ in range(60):
+        if pb.memory[beat] == 3:
+            break
+        pb.tick()
+    assert pb.memory[beat] == 3, "ending never settled on results"
     press(pb, "a")
     for _ in range(120):
         pb.tick()
@@ -155,15 +171,26 @@ def main():
     assert pb.memory[rs + 18] == 33
     exit_at(232, 60, clear=False)
     assert pb.memory[rs + 18] == 34
+    # Since #78 every Riftwild arrival lands on the stage's seeded foyer.
+    # bosses_beaten 9 clamps the dungeon's size and start to the Void
+    # Sanctum, but the maze and foyer mixes keep the raw count, so the live
+    # gate opens a reshuffled Void foyer, not room 221 (which would clamp
+    # onto the sealed Void arena).
+    seed = int.from_bytes(bytes(pb.memory[rs + 2:rs + 6]), "little")
+    last = len(STAGE_BOSS_ROOM) - 1
+    foyer = STAGE_START[last] + dungeon_entry_cell(
+        dungeon_size(last), seed, pb.memory[rs + 11])
     pb.memory[pl + 9] = 72
     pb.memory[pl + 10] = 0
     pb.memory[pl + 11] = 52
     pb.memory[pl + 12] = 0
-    for _ in range(12):
+    for _ in range(240):
         pb.tick()
-    assert pb.memory[rs + 17] == 0 \
-        and pb.memory[rs + 1] == STAGE_BOSS_ROOM[-1] + 1, (
-        "post-victory regional Riftwild gate did not reach final town: "
+        if pb.memory[rs + 17] == 0 and pb.memory[rs + 1] == foyer:
+            break
+    assert pb.memory[rs + 17] == 0 and pb.memory[rs + 1] == foyer, (
+        f"post-victory regional Riftwild gate did not reach the Void foyer "
+        f"{foyer}: "
         f"world={pb.memory[rs + 17]} cell={pb.memory[rs + 18]} "
         f"room={pb.memory[rs + 1]} screen={pb.memory[screen]} "
         f"region={pb.memory[rs + 46]} flags={pb.memory[rs + 47]:02x} "
@@ -189,8 +216,7 @@ def main():
     skip.memory[rs + 10] = 1
     skip.memory[rs + 11] = 9
     skip.memory[rs + 12] = 1
-    for _ in range(20):
-        skip.tick()
+    wait_screen(skip, screen, 12)
     assert skip.memory[screen] == 12, "skip fixture did not enter victory"
     tableau = bytes(skip.memory[0x9800:0x9C00])
     press(skip, "a")
@@ -202,7 +228,7 @@ def main():
     press(skip, "start")
     assert skip.memory[screen] == 1, "second START did not retire to title"
     skip.stop(save=False)
-    print("[victory] PASS ending + safe skip + endless route to final town")
+    print("[victory] PASS ending + safe skip + endless route to the Void foyer")
 
 
 if __name__ == "__main__":

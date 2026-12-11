@@ -33,6 +33,14 @@ local ROW_LEN_ADDR = tonumber(os.getenv("QUINTRA_ROW_LEN_ADDR") or "0") or 0
 local ROW_PHRASE_ADDR = tonumber(os.getenv("QUINTRA_ROW_PHRASE_ADDR") or "0") or 0
 local ROW_ECHO_ADDR = tonumber(os.getenv("QUINTRA_ROW_ECHO_ADDR") or "0") or 0
 local PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
+local LFC_ADDR = tonumber(os.getenv("QUINTRA_LFC_ADDR") or "0") or 0
+-- The run seed is loop_frame_counter ^ const at run_init. Pin the counter at
+-- the class-confirm A so the route always plays beta89's dungeon (the one the
+-- per-shot expectations were written against; 258 is its counter there): a
+-- title or class-select change of a frame or two otherwise rolls a different
+-- dungeon. Set
+-- QUINTRA_SMOKE_CLOCK=-1 to play whatever seed the menus produce.
+local SMOKE_CLOCK = tonumber(os.getenv("QUINTRA_SMOKE_CLOCK") or "258") or -1
 
 local LOG_FILE = OUT_DIR .. "/debug.log"
 local log_fh = io.open(LOG_FILE, "w")
@@ -635,6 +643,12 @@ tap(KEY_DOWN); tick(15); shot("02c_corvin")
 tap(KEY_DOWN); tick(15); shot("02d_picsean")
 tap(KEY_DOWN); tick(15); shot("02e_vespine")
 tap(KEY_DOWN); tick(15)  -- wraps back to Wolfkin
+if LFC_ADDR ~= 0 then
+    local line = string.format("CLOCK at class confirm %d\n", emu:read16(LFC_ADDR))
+    if log_fh then log_fh:write(line); log_fh:flush() end
+    console:log(line)
+    if SMOKE_CLOCK >= 0 then emu:write16(LFC_ADDR, SMOKE_CLOCK) end
+end
 tap(KEY_A)
 -- Mute start vignettes during RUN_INIT (screen 3) so the foyer shot stays a
 -- room. Offset 60 is run_state.vignette_seen. If the vignette already
@@ -649,8 +663,15 @@ do
             emu:write8(RS_ADDR + 61, 0xFF)
             muted = true
             if scr == 6 then
+                -- The vignette ignores input while it streams tiles and for
+                -- its first 8 frames; a fast run init lands here early, so
+                -- keep tapping START until it lets go.
                 tick(16)
-                tap(KEY_START)
+                for _ = 1, 40 do
+                    tap(KEY_START)
+                    tick(8)
+                    if emu:read8(LS_ADDR) ~= 6 then break end
+                end
                 tick(40)
             end
             break

@@ -1,4 +1,4 @@
-#pragma bank 34
+#pragma bank 39
 // Lane 14 lore text that runs outside the nearly-full screen banks.
 // Lore A1: each vessel's spirit epithet (class select row 8, class accent)
 // and vow (row 15, lavender). Both are the title's own couplets.

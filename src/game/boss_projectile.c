@@ -46,14 +46,16 @@ static const u8 shape_hitbox[5] = { 0x44,0x77,0xEE,0xE6,0xEE };
 static const u8 pattern_palette[7] = { 4,5,3,3,5,4,4 };
 
 u8 boss_projectile_has_room(u8 cost) BANKED {
-    u8 i, free = 0, hostile = 0, sprites = 0;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        if (!(entities[i].flags & EF_ACTIVE)) free++;
-        else if (entities[i].type == ENT_PROJECTILE
-            && !(entities[i].flags & EF_PLAYER_PROJ)) {
+    u8 i, fl, free = 0, hostile = 0, sprites = 0;
+    // Pointer walk: every spawn of a ring pattern runs this sweep, and
+    // indexing re-multiplied i by the 28-byte stride for each field.
+    const entity_t *e = entities;
+    for (i = MAX_ENTITIES; i; --i, ++e) {
+        fl = e->flags;
+        if (!(fl & EF_ACTIVE)) free++;
+        else if (e->type == ENT_PROJECTILE && !(fl & EF_PLAYER_PROJ)) {
             hostile++;
-            sprites += (entities[i].flags & EF_BOSS_PROJECTILE)
-                ? sprite_cost[entities[i].ai_data[4]] : 1;
+            sprites += (fl & EF_BOSS_PROJECTILE) ? sprite_cost[e->ai_data[4]] : 1;
         }
     }
     return free > 6 && hostile < 12

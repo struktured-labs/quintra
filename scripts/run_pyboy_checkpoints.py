@@ -74,12 +74,12 @@ def grid_step_action(obs: dict, start: tuple[int, int],
 def hostile_firing_action(obs: dict, enemy: dict, max_range: int,
                           *, player_x: int | None = None,
                           player_y: int | None = None) -> int:
-    """Return the cardinal aim for a real, unobstructed weapon lane.
+    """Return the aim for a real, unobstructed eight-way weapon lane.
 
-    Quintra has four-way attacks. A diagonal ray may be visually clear but it
-    is not a firing lane: combining A with a route step merely shoots along
-    that step and inflates the trainer's attack count without hurting the
-    target. ``player_x``/``player_y`` describe a candidate top-left pose for
+    Cardinal lanes need the target within 9 px of the axis; diagonal lanes
+    need it within 9 px of the 45-degree line. Anything else is not a
+    firing lane: combining A with a route step merely shoots along that step
+    and inflates the trainer's attack count without hurting the target. ``player_x``/``player_y`` describe a candidate top-left pose for
     BFS; omitted values use the champion's current pose.
     """
     tiles, room_w, room_h = observation_grid(obs)
@@ -99,6 +99,17 @@ def hostile_firing_action(obs: dict, enemy: dict, max_range: int,
     if 0 < abs(dy) <= max_range and abs(dx) <= 9:
         candidates.append((abs(dx), ACTION_DOWN if dy > 0 else ACTION_UP,
                            sx, ey))
+    # Eight-way aim: d-pad diagonal + A fires on the diagonal, and the
+    # default Hold Aim keeps that heading for the neutral-A beats that
+    # follow (room_input_dir8). A diagonal shot covers its range along the
+    # diagonal, so each axis only reaches about 0.7 of it.
+    diagonal_reach = max_range * 7 // 10
+    if (abs(dx) > 9 and abs(dy) > 9 and abs(abs(dx) - abs(dy)) <= 9
+            and max(abs(dx), abs(dy)) <= diagonal_reach):
+        side = abs(abs(dx) - abs(dy))
+        action = ((ACTION_RIGHT if dx > 0 else ACTION_LEFT)
+                  | (ACTION_DOWN if dy > 0 else ACTION_UP))
+        candidates.append((side, action, ex, ey))
     if not candidates:
         return 0
 
@@ -353,8 +364,28 @@ def route_to_pickup(obs: dict, pickup: dict) -> int:
     return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
 
 
+_b_release_beats = 0
+
+
 def controller_action(obs: dict, elapsed: int) -> int:
-    """Small deterministic survival/combat pilot; no WRAM writes or warps."""
+    """Small deterministic survival/combat pilot; no WRAM writes or warps.
+
+    B hero powers charge while B is held and cast when it is released, but
+    holding A during the charge is the A+B chord and cancels the spell
+    (magic_input). Whatever beat follows a B hold therefore keeps A up for
+    two frames so the release actually casts.
+    """
+    global _b_release_beats
+    action = _controller_action(obs, elapsed)
+    if action & ACTION_B:
+        _b_release_beats = 2
+    elif _b_release_beats:
+        _b_release_beats -= 1
+        action &= ~ACTION_A
+    return action
+
+
+def _controller_action(obs: dict, elapsed: int) -> int:
     px, py = obs["x"], obs["y"]
     class_id = obs["class_id"]
     # World Collapse visibly announces one safe corner for 132 frames. Honor
@@ -429,7 +460,9 @@ def controller_action(obs: dict, elapsed: int) -> int:
         # them at a nominal 48–52px center distance produced visually aligned
         # attacks that expired just before the weak point. Keep their firing
         # poses inside that physical lane; ranged kits retain room-scale space.
-        fire_ranges = (64, 52, 96, 96, 52)
+        # Wolfkin's A is the Claw Sword (#197): the d-pad stab reaches about
+        # 32 px past the hero's body, so a 64 px "lane" swung at air.
+        fire_ranges = (36, 52, 96, 96, 52)
         if reach < retreat_ranges[class_id]:
             if enemy.get("giant"):
                 aim = axis_action(dx, dy)
@@ -463,8 +496,8 @@ def controller_action(obs: dict, elapsed: int) -> int:
             # into cover while navigating around it.
             return route_to_hostile(obs, enemy, fire_ranges[class_id])
 
-        if (elapsed % 180 < 4 and obs["active_charge"] == 0
-                and obs["mp"] >= 2):
+        # A four-beat B tap; controller_action keeps A up while it releases.
+        if elapsed % 180 < 4 and obs["mp"] >= 1:
             return aim | ACTION_B
         if elapsed % 24 < 4:
             # Refresh facing after a dodge or path step. Neutral A beats below

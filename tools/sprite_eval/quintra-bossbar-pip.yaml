@@ -1,0 +1,71 @@
+# Quintra boss HP bar (#569): one 3x6 gem pip; the game draws two per 8x8 tile with a 1-px gap.
+# Refs ($QUINTRA_BAR_REFS): bar_full.png = the pre-#569 full bar tile (gold rows 1/6, light red 2..5),
+# bar_slice3.png = its left 3x6, floor.png = an 8x8 #28244A floor swatch. Winners -> assets/boss_bar/.
+project: quintra-boss-bar-pip
+target: {width: 3, height: 6, colors: 3}
+outline_index: 3
+render_scale: 8
+background: {png: "${QUINTRA_BAR_REFS}/floor.png"}
+style: >-
+  Retro Game Boy Color HUD icon sheet, true low-resolution pixel art shown enlarged with big crisp
+  square pixels, no anti-aliasing, no gradients, no glow, flat solid black background.
+prompt: |-
+  {style}
+  The reference image ({reference_names}) is a {width}x{height} pixel tile from the game's boss health bar.
+  Exactly {frames} frames in one row, each in its own square of equal size, with a wide gap between them:
+  Frame 1 (left): the {first_reference} reference, redrawn exactly as it is.
+  Frame 2 (right): a NEW {width}x{height} pixel icon: {look}. {view_desc} {variant}{features_line}
+  Frame 2 fills its {width}x{height} pixel square edge to edge, readable at 1x on a tiny Game Boy screen, CUTE and
+  chunky, like a classic 8-bit boss meter icon.
+  Only {color_count} colours plus the background: {colors_desc}. Big simple readable shapes, strong clean
+  silhouette, no texture noise. No text, no labels, no borders.{critique}
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2
+  output_frame: 1
+  style_refs: false
+judges:
+  panel: [gemini, claude, openai]
+  claude_model: opus
+  openai_model: gpt-5.5
+  gemini_max_calls: 10
+budget:
+  n: 8
+  top: 4
+  refine_passes: 1
+  refine_n: 4
+  max_usd: 12
+  cap_usd: 300
+  ledger: ~/.local/share/argon_usage.jsonl
+views:
+  icon:
+    desc: "Seen straight on, centred, symmetric left to right."
+    beats: none
+    symmetric: true
+    variants:
+      gem: "A tiny upright ruby gem: gold top and bottom caps, a bright light red face, one dark red shade pixel."
+      capsule: "A tiny upright capsule: rounded gold ends, a bright light red middle, mostly light red."
+      bar: "A tiny upright health segment: a gold cap row on top, light red fill below, a dark red bottom row."
+gates:
+  palette_mean_max: 45
+  height_tol: 1
+  mass_lo: 0.6
+  mass_hi: 1.2
+  width_min: 0.75
+  speckle_max: 3
+  orphans_max: 0
+  outline_ring_min: 0.5
+  contrast_min: 30
+  symmetry_max: 0.08
+subjects:
+  pip:
+    palette: ["#ff6262", "#832020", "#ffd531"]   # OBJ palette 4: light red, dark red, gold
+    look: "one health pip (segment) of an 8-bit boss health bar, 3 pixels wide and 6 tall"
+    colors_desc: "ONE light red, ONE dark red, ONE gold (the rim)"
+    anchor: "${QUINTRA_BAR_REFS}/bar_slice3.png"
+    references: {BAR SLICE: "${QUINTRA_BAR_REFS}/bar_slice3.png"}
+    context: {BAR SLICE: "${QUINTRA_BAR_REFS}/bar_slice3.png"}
+    notes:
+      - "reads as one discrete segment of a health bar at 1x"

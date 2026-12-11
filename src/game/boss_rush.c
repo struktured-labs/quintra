@@ -28,10 +28,9 @@
 
 BANKREF(rush_enter)
 
-u8 rush_active;
-u8 rush_wait;
+u8 rush_state;
 
-// Everything but the two per-frame bytes lives in cart SRAM bank 2 (unused
+// Everything but the one per-frame byte (rush_state) lives in cart SRAM bank 2 (unused
 // by the campaign): WRAM has no room above the stack floor. Each entry point
 // copies the block into a stack frame (R) and writes it back on the way out.
 typedef struct {
@@ -249,7 +248,7 @@ static void apply_kit(void) {
 static screen_id_t start_body(void) {
     sfx_play(SFX_CLEAR);
     music_stop();
-    rush_active = 1;
+    rush_state = RUSH_LIVE;
     R->rs = ((u32)loop_frame_counter << 8) ^ 0x5EED1A2BUL;
     if (!R->rs) R->rs = 0x5EED1A2BUL;
     R->seed = R->rs;
@@ -262,7 +261,7 @@ static screen_id_t start_body(void) {
 
 static void run_init_body(void) {
     R->k = 0;
-    rush_wait = 0;
+    rush_state = RUSH_LIVE;
     R->failed = 0;
     R->page = RUSH_PAGE_REVEAL;
     R->base_atk = player.atk;
@@ -316,7 +315,7 @@ static void boss_down_body(void) {
         : RUSH_PAGE_INTERMISSION;
     if (R->page == RUSH_PAGE_INTERMISSION) roll_offers();
     else note_record();
-    rush_wait = RUSH_POST_KILL_FRAMES;
+    rush_state = (u8)(RUSH_LIVE + RUSH_POST_KILL_FRAMES);
 }
 
 static screen_id_t death_body(void) {
@@ -512,8 +511,7 @@ static screen_id_t tick_body(u8 pressed) {
             return next_fight();
         }
     } else if (pressed & (J_START | J_A)) {
-        rush_active = 0;
-        rush_wait = 0;
+        rush_state = RUSH_OFF;
         return SCREEN_TITLE;
     }
     return SCREEN_SELF;
