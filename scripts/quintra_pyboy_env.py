@@ -79,7 +79,11 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_cinder_pack_active", "_cinder_phase", "_cinder_pack_alive",
                  "_cinder_pack_x", "_cinder_pack_y", "_cinder_fire_tx",
                  "_cinder_fire_ty", "_cinder_fire_size", "_cinder_fire_delay",
-                 "_cinder_fire_ttl", "_room_bg_origin_x", "_room_bg_origin_y"):
+                 "_cinder_fire_ttl", "_room_bg_origin_x", "_room_bg_origin_y",
+                 # #839: Hexa Dragmar's limbs (_mark_hexa_target).
+                 "_hexa_boss_active", "_hexa_core_entity",
+                 "_hexa_spotlight_limb", "_hexa_phase", "_hexa_limb_state",
+                 "_hexa_limb_ox", "_hexa_limb_oy"):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
         if found:
             result[name] = int(found.group(1), 16)
@@ -372,6 +376,9 @@ class QuintraPyBoyEnv:
                 # markers; phase_timer is then the countdown to the strike.
                 "charging": bool(is_giant and mem[base + 20] & 0x40),
             })
+            hostiles[-1]["slot"] = slot
+
+        self._mark_hexa_target(mem, hostiles, player)
 
         world_tiles: list[int] = []
         if include_tiles:
@@ -455,6 +462,72 @@ class QuintraPyBoyEnv:
             "hazards": self._hazards(mem),
         }
 
+    # Hexa Dragmar (#839). The core entity sits at (72, 40), but in phase 0
+    # only the five limbs take hits (enemy_hexa.c hexa_shot_overlap): the
+    # core box opens from phase 1. The limbs are BG art, not entities, so a
+    # pilot aiming at the nearest hostile fired at an untouchable core.
+    # limb_x/limb_y mirror the const tables in enemy_hexa.c; the drift and
+    # the spotlight are public state.
+    HEXA_LIMB_X = (32, 112, 24, 120, 72)
+    HEXA_LIMB_Y = (72, 72, 32, 32, 16)
+    HEXA_LIMB_BROKEN = 4
+    # Measured on a 5-hero x 4-seed bot rush (balance_rush.py --continue),
+    # damage dealt to Hexa / zero-damage fights / deaths:
+    #   core (main before #839)   1599 / 12 / 9
+    #   nearest unbroken limb     1786 /  6 / 4   <- default
+    #   spotlit limb first        1450 /  2 / 14  (the spotlit limb attacks
+    #                                              every cycle; standing in
+    #                                              its lane gets heroes killed)
+    # QUINTRA_HEXA_AIM=core|spotlight reproduces the other rows.
+    HEXA_AIM = os.environ.get("QUINTRA_HEXA_AIM", "nearest")
+
+    def _mark_hexa_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """Give Hexa's core hostile a ``hexa_target`` (top-left x, y).
+
+        The target is the nearest unbroken limb (or the spotlit one under
+        QUINTRA_HEXA_AIM=spotlight), else the core once it is open (phase
+        1+). Body avoidance keeps using the core entity; only where the pilot
+        aims and stands changes.
+        """
+        a = self.addrs
+        if "_hexa_boss_active" not in a or not mem[a["_hexa_boss_active"]]:
+            return
+        if self.HEXA_AIM == "core":
+            return
+        core_slot = mem[a["_hexa_core_entity"]]
+        core = next((h for h in hostiles if h.get("slot") == core_slot), None)
+        if core is None:
+            return
+        live = self._hexa_live_limbs(mem)
+        spot = mem[a["_hexa_spotlight_limb"]]
+        phase = mem[a["_hexa_phase"]]
+        target = None
+        if spot < 5 and self.HEXA_AIM == "spotlight":
+            target = next(((x, y) for i, x, y in live if i == spot), None)
+        if target is None and live:
+            hx = self._u16(mem, player + 9)
+            hy = self._u16(mem, player + 11)
+            _, x, y = min(live, key=lambda t: abs(t[1] - hx) + abs(t[2] - hy))
+            target = (x, y)
+        if target is None and phase >= 1:
+            target = (core["x"], core["y"])
+        core["hexa_target"] = target
+        core["hexa_phase"] = phase
+
+    def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:
+        """(index, top-left x, top-left y) of every unbroken Hexa limb."""
+        a = self.addrs
+        if "_hexa_boss_active" not in a or not mem[a["_hexa_boss_active"]]:
+            return []
+        live = []
+        for i in range(5):
+            if mem[a["_hexa_limb_state"] + i] == self.HEXA_LIMB_BROKEN:
+                continue
+            x = self.HEXA_LIMB_X[i] + self._i8(mem[a["_hexa_limb_ox"] + i])
+            y = self.HEXA_LIMB_Y[i] + self._i8(mem[a["_hexa_limb_oy"] + i])
+            live.append((i, x, y))
+        return live
+
     def _hazards(self, mem) -> list[dict[str, int]]:
         """On-screen boss threats that are not entities (#202).
 
@@ -495,6 +568,13 @@ class QuintraPyBoyEnv:
                 out.append({"kind": "brand", "x0": x0, "y0": y0,
                             "x1": x0 + span, "y1": y0 + span,
                             "delay": mem[a["_cinder_fire_delay"] + i]})
+        # #839: an unbroken Hexa limb is body contact (hexa_touches_player:
+        # hero box x+5..x+11, y+9..y+15 against the limb's 16x16). In
+        # hero-centre space that is the half-open box below. Without it a
+        # pilot aiming at a limb walked into the one it was aiming at.
+        for _, lx, ly in self._hexa_live_limbs(mem):
+            out.append({"kind": "limb", "x0": lx - 2, "y0": ly - 2,
+                        "x1": lx + 19, "y1": ly + 19, "delay": 0})
         if self.report_fold_cells:
             out.extend(self._fold_cells(mem))
         return out
