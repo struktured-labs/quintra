@@ -365,6 +365,281 @@ def route_to_pickup(obs: dict, pickup: dict) -> int:
 
 
 _b_release_beats = 0
+_will_press = 0
+_will_lane = 0
+# Per-class primary reach, shared by the pilot and the MAX trigger.
+FIRE_RANGES = (36, 52, 96, 96, 52)
+
+
+def _set_will(lane: int) -> None:
+    global _will_press, _will_lane
+    _will_press, _will_lane = 1, lane
+
+
+def will_max_lane(obs: dict) -> int:
+    """The lane to spend a banked Will level on a Colossus, or 0.
+
+    Only with a real firing lane and nothing landing on the hero within
+    8 frames of standing there (the release beat stands still)."""
+    if not obs.get("will_level"):
+        return 0
+    giant = next((g for g in obs["hostiles"] if g.get("giant")), None)
+    if giant is None:
+        return 0
+    lane = hostile_firing_action(obs, giant, FIRE_RANGES[obs["class_id"]])
+    if not lane:
+        return 0
+    if _first_hit(obs, _path(obs, 0)[:8]) <= 8:
+        return 0
+    return lane
+
+# #202: Colossus parts that are not entities (Serpent tail, Cinder
+# Kilnbacks and floor brands) arrive as obs["hazards"] rectangles in
+# hero-centre space. Moving parts get a wider berth than a painted pool;
+# a pool still showing its warning ring counts once it is this close to
+# igniting.
+HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2}
+HAZARD_WARN_FRAMES = 40
+_PAD_STEP = {0: (0, 0), ACTION_UP: (0, -1), ACTION_RIGHT: (1, 0),
+             ACTION_DOWN: (0, 1), ACTION_LEFT: (-1, 0)}
+
+
+def pad_delta(action: int) -> tuple[int, int]:
+    dx = dy = 0
+    for bit in (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT):
+        if action & bit:
+            dx += _PAD_STEP[bit][0]
+            dy += _PAD_STEP[bit][1]
+    return dx, dy
+
+
+# Signature strike geometry, rebuilt from the charge's first frame exactly
+# as colossus_signature.c's signature_arm records it: the hero's centre
+# (x+8, y+12) and the cardinal direction from the boss centre (x+12, y+12).
+_signature = {"armed": False, "dir": 0, "x": 0, "y": 0}
+
+
+def track_signature(obs: dict) -> None:
+    giant = next((g for g in obs["hostiles"] if g.get("giant")), None)
+    if giant is None or not giant.get("charging"):
+        _signature["armed"] = False
+        return
+    if _signature["armed"]:
+        return
+    cx, cy = giant["x"] + 12, giant["y"] + 12
+    hx, hy = obs["x"] + 8, obs["y"] + 12
+    dx, dy = hx - cx, hy - cy
+    if abs(dx) >= abs(dy):
+        direction = 2 if dx >= 0 else 6
+    else:
+        direction = 4 if dy >= 0 else 0
+    _signature.update(armed=True, dir=direction, x=hx & 0xFF, y=hy & 0xFF)
+
+
+def signature_danger(obs: dict, px: int, py: int, margin: int = 4) -> bool:
+    """Would the pose (px, py) be inside the charging signature's strike?
+    Mirrors signature_fire's per-stage test (pattern = stage index)."""
+    if not _signature["armed"]:
+        return False
+    giant = next((g for g in obs["hostiles"] if g.get("giant")), None)
+    if giant is None:
+        return False
+    stage = giant.get("pattern", 0)
+    cx, cy = giant["x"] + 12, giant["y"] + 12
+    hx, hy = px + 8, py + 12
+    sx, sy, d = _signature["x"], _signature["y"], _signature["dir"]
+    if stage in (0, 2, 7):
+        width = (13 if stage == 0 else 19) + margin
+        if d & 2:
+            forward = hx >= cx - margin if d == 2 else hx <= cx + margin
+            return forward and abs(hy - cy) < width
+        forward = hy >= cy - margin if d == 4 else hy <= cy + margin
+        return forward and abs(hx - cx) < width
+    if stage == 1:
+        return abs(hx - cx) < 76 + margin and abs(hy - cy) < 76 + margin
+    if stage == 3:
+        return abs(hx - cx) < 12 + margin or abs(hy - cy) < 12 + margin
+    if stage == 4:
+        return abs(hx - cx) < 64 + margin and abs(hy - cy) < 64 + margin
+    if stage == 5:
+        return abs(hy - sy) < 16 + margin
+    if stage == 6:
+        return abs(hx - sx) < 36 + margin and abs(hy - sy) < 36 + margin
+    return abs(hx - cx) < 96 + margin and abs(hy - cy) < 96 + margin
+
+
+def hazard_score(obs: dict, px: int, py: int) -> int:
+    """How many visible boss-part hazards the pose at (px, py) touches."""
+    cx, cy = px + 8, py + 12
+    hits = 2 if signature_danger(obs, px, py) else 0
+    # A Colossus body is contact damage too: its 16px anchor sits inside a
+    # roughly 36x24 contact box (large_boss_contact / the anchor hitbox).
+    for g in obs["hostiles"]:
+        if g.get("giant") and (g["x"] - 6 <= cx < g["x"] + 34
+                               and g["y"] - 2 <= cy < g["y"] + 30):
+            hits += 1
+    for h in obs.get("hazards", ()):
+        if h["delay"] > HAZARD_WARN_FRAMES:
+            continue
+        m = HAZARD_MARGIN.get(h["kind"], 4)
+        if h["x0"] - m <= cx < h["x1"] + m and h["y0"] - m <= cy < h["y1"] + m:
+            hits += 1
+    return hits
+
+
+EVADE_HORIZON = 24          # frames a candidate move is simulated
+EVADE_REACT = 24            # dodge any shot inside the horizon
+HERO_SPEED = 1.0            # px/frame, measured 0.85-1.15 across classes
+_CANDIDATES = (0, ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT,
+               ACTION_UP | ACTION_RIGHT, ACTION_UP | ACTION_LEFT,
+               ACTION_DOWN | ACTION_RIGHT, ACTION_DOWN | ACTION_LEFT)
+
+
+def _path(obs: dict, pad: int) -> list[tuple[int, int]]:
+    """Hero poses for frames 1..EVADE_HORIZON holding `pad`, stopping at
+    walls (the same feet/body probes as routing)."""
+    dx, dy = pad_delta(pad)
+    # The hero, like every body, moves once per room-loop pass.
+    scale = HERO_SPEED * _pace["rate"] * (0.75 if dx and dy else 1.0)
+    px, py = obs["x"], obs["y"]
+    poses, last = [], (px, py)
+    for t in range(1, EVADE_HORIZON + 1):
+        nx = round(px + dx * scale * t)
+        ny = round(py + dy * scale * t)
+        if (nx, ny) != last and not pose_open(obs, nx, ny):
+            nx, ny = last
+            dx = dy = 0
+            px, py = nx, ny
+        poses.append((nx, ny))
+        last = (nx, ny)
+    return poses
+
+
+# Room-loop passes per video frame, smoothed (1.0 in a light room). Projectiles move their public
+# velocity once per pass, not once per frame; under load a pass takes 2-3
+# frames, so per-frame extrapolation put every shot twice as far along.
+_pace = {"rate": 1.0, "last": None}
+
+
+def track_pace(obs: dict) -> None:
+    counter = obs.get("loop_counter")
+    if counter is None:
+        return
+    last = _pace["last"]
+    _pace["last"] = counter
+    if last is not None:
+        step = (counter - last) & 0xFFFF
+        if step <= 4:
+            _pace["rate"] += (min(step, 1) - _pace["rate"]) * 0.05
+
+
+def _first_hit(obs: dict, poses: list[tuple[int, int]]) -> int:
+    """First frame a visible shot meets the 6x6 hurtbox (x+5, y+9) along
+    `poses`, or EVADE_HORIZON + 1 if none does. Shots fly straight at
+    their public velocity with a 7x7 box (one pixel of slack each side)."""
+    first = EVADE_HORIZON + 1
+    for shot in obs["projectiles"]:
+        sx, sy, vx, vy = shot["x"], shot["y"], shot["vx"], shot["vy"]
+        rate = _pace["rate"]
+        for t, (hx, hy) in enumerate(poses, 1):
+            if t >= first:
+                break
+            x, y = sx + vx * t * rate, sy + vy * t * rate
+            # Wave and spiral shots wobble a pixel off their velocity now
+            # and then; widen the box as the prediction ages.
+            g = 1 + t // 6
+            if (x + 7 + g > hx + 5 and x - g < hx + 11
+                    and y + 7 + g > hy + 9 and y - g < hy + 15):
+                first = t
+                break
+    return first
+
+
+_evade = {"best_hit": EVADE_HORIZON + 1, "best_pad": 0}
+_dash = {"seq": [], "ready_at": None}   # None: ready now
+DASH_TRIGGER = 8            # dash when walking still meets a shot this soon
+DASH_COOLDOWN_PASSES = 34   # room.c room_dash_cd 30, plus the taps
+
+
+def reset_pilot() -> None:
+    """Forget per-fight memory (a new state or room restarts elapsed at 0):
+    the dash cooldown is a loop-counter mark and each save has its own."""
+    global _b_release_beats, _will_press, _will_lane
+    _b_release_beats = _will_press = _will_lane = 0
+    _signature["armed"] = False
+    _pace.update(rate=1.0, last=None)
+    _dash.update(seq=[], ready_at=None)
+    _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0)
+
+
+def dash_macro(obs: dict, pad: int) -> None:
+    """Queue the dodge-dash double tap (room.c: two presses of one axis
+    within 12 loop passes; 14 i-frames and a ~20 px lunge). Each tap is
+    held 2 frames so a 2-frame loop pass still sees the edge."""
+    cardinal = next((b for b in (ACTION_UP, ACTION_RIGHT, ACTION_DOWN,
+                                 ACTION_LEFT) if pad & b), 0)
+    if not cardinal:
+        return
+    _dash["seq"] = [pad, pad, 0, 0, pad, pad]
+    _dash["ready_at"] = obs.get("loop_counter", 0) + DASH_COOLDOWN_PASSES
+
+
+def evade_filter(obs: dict, action: int) -> int:
+    """Keep the chosen move unless a visible shot or boss-part hazard is
+    on it; then take the pad direction that stays clear longest (#202).
+
+    Every candidate (eight ways or standing) is walked EVADE_HORIZON
+    frames against each shot's straight flight and the hazard rectangles.
+    The original direction wins ties, so routing and attacking carry on;
+    the A/B bits are kept, so a sidestep may still fire.
+    """
+    if (not obs["projectiles"] and not obs.get("hazards")
+            and not any(g.get("giant") for g in obs["hostiles"])):
+        return action
+    pad = action & 0x0F
+    if pad and action & ACTION_A:
+        # An aim tap (pad + A) sets the firing heading and moves a pixel or
+        # two: keep it unless a shot lands within 3 frames or the very next
+        # pose is in a hazard. Replacing it left the stored aim stale, so
+        # every following neutral-A shot flew past the boss.
+        poses = _path(obs, pad)
+        if (_first_hit(obs, poses[:3]) > 3
+                and not hazard_score(obs, *poses[1])):
+            return action
+
+    def judge(cand: int) -> tuple:
+        poses = _path(obs, cand)
+        hit = _first_hit(obs, poses)
+        haz = sum(hazard_score(obs, x, y)
+                  for x, y in (poses[3], poses[7], poses[-1]))
+        away = 0
+        if _signature["armed"]:
+            # A wide strike (Coil Tempest, Miasma Bloom, Event Horizon) is
+            # only left by distance: prefer the move that gains the most.
+            giant = next((g for g in obs["hostiles"] if g.get("giant")), None)
+            if giant is not None:
+                ex, ey = poses[-1]
+                away = -max(abs(ex + 8 - giant["x"] - 12),
+                            abs(ey + 12 - giant["y"] - 12))
+        return (-min(hit, EVADE_HORIZON + 1), haz, away)
+
+    base = judge(pad)
+    _evade["best_hit"] = -base[0]
+    # React late: a hero clears a 6px hurtbox in ~8 frames, so a shot more
+    # than EVADE_REACT frames out leaves time to keep firing first.
+    if base[0] < -EVADE_REACT and base[1] == 0 and not hazard_score(
+            obs, obs["x"], obs["y"]):
+        return action
+    best, best_key = pad, base + (0,)
+    for cand in _CANDIDATES:
+        if cand == pad:
+            continue
+        key = judge(cand) + (1,)
+        if key < best_key:
+            best, best_key = cand, key
+    _evade["best_hit"] = -best_key[0]
+    _evade["best_pad"] = best
+    return (action & ~0x0F) | best
 
 
 def controller_action(obs: dict, elapsed: int) -> int:
@@ -375,8 +650,34 @@ def controller_action(obs: dict, elapsed: int) -> int:
     (magic_input). Whatever beat follows a B hold therefore keeps A up for
     two frames so the release actually casts.
     """
-    global _b_release_beats
-    action = _controller_action(obs, elapsed)
+    global _b_release_beats, _will_press
+    if elapsed == 0:
+        reset_pilot()
+    track_signature(obs)
+    track_pace(obs)
+    if _dash["seq"]:
+        return _dash["seq"].pop(0)
+    if _will_press:
+        # Second beat of a MAX: the fresh A press along the lane.
+        _will_press = 0
+        return _will_lane | ACTION_A
+    _evade["best_hit"] = EVADE_HORIZON + 1
+    action = evade_filter(obs, _controller_action(obs, elapsed))
+    counter = obs.get("loop_counter", 0)
+    if (_evade["best_hit"] <= DASH_TRIGGER and not obs["iframes"]
+            and (_dash["ready_at"] is None
+                 or ((counter - _dash["ready_at"]) & 0xFFFF) < 0x8000)):
+        # Walking cannot clear it: dodge-dash the best escape direction.
+        dash_macro(obs, _evade["best_pad"] or (action & 0x0F))
+        if _dash["seq"]:
+            return _dash["seq"].pop(0)
+    will = will_max_lane(obs)
+    if will and not (action & ACTION_B):
+        # First beat: let A go (aiming down the lane) so the next press is
+        # a fresh edge; holding A through, as the fire stream does, never
+        # spends a banked Will level (room.c fires MAX on pressed A only).
+        _set_will(will)
+        return will
     if action & ACTION_B:
         _b_release_beats = 2
     elif _b_release_beats:
@@ -415,37 +716,28 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             if pose_open(obs, px + step_x, py + step_y):
                 return action
         return primary
-    # Public projectile velocity is enough to distinguish an approaching lane
-    # from harmless nearby traffic. Dodge perpendicular to the first predicted
-    # hurtbox crossing; moving directly away along a shot's own axis merely
-    # kept the old pilot trapped in front of it.
-    threats = []
-    for shot in obs["projectiles"]:
-        # A speed-two ring launched from 50px away reaches the champion in
-        # roughly 25 frames. The former 12-frame horizon did not react until
-        # a base-speed vessel had too little room to clear its own hurtbox.
-        # Thirty frames reads the same telegraphed lane a human can already
-        # see without exposing future or off-screen state.
-        for eta in range(1, 31):
-            sx = shot["x"] + shot["vx"] * eta
-            sy = shot["y"] + shot["vy"] * eta
-            if sx + 6 > px + 4 and sx < px + 12 and sy + 6 > py + 5 and sy < py + 13:
-                threats.append((eta, shot))
-                break
-    if threats:
-        _, shot = min(threats, key=lambda item: item[0])
-        if abs(shot["vx"]) >= abs(shot["vy"]):
-            dodge = ACTION_DOWN if shot["y"] < py + 8 else ACTION_UP
-        else:
-            dodge = ACTION_RIGHT if shot["x"] < px + 8 else ACTION_LEFT
-        # Sauran and Picsean own genuine B-button barriers. Use the edge alone
-        # when a lane is imminent; A+B while A was already held activated
-        # neither the signature nor Convergence under the cartridge's edge
-        # semantics.
-        if (class_id in (1, 3) and obs["active_charge"] == 0
-                and obs["shield_timer"] == 0 and obs["mp"] >= 2):
+    # #202: plain dodging lives in evade_filter (every shot, every
+    # direction), so this beat keeps attacking. Sauran and Picsean keep
+    # their genuine B barrier: on an approaching lane they raise it with
+    # the edge alone while stepping perpendicular, as before.
+    if (class_id in (1, 3) and obs["active_charge"] == 0
+            and obs["shield_timer"] == 0 and obs["mp"] >= 2):
+        threats = []
+        for shot in obs["projectiles"]:
+            for eta in range(1, 31):
+                sx = shot["x"] + shot["vx"] * eta
+                sy = shot["y"] + shot["vy"] * eta
+                if (sx + 6 > px + 4 and sx < px + 12
+                        and sy + 6 > py + 5 and sy < py + 13):
+                    threats.append((eta, shot))
+                    break
+        if threats:
+            _, shot = min(threats, key=lambda item: item[0])
+            if abs(shot["vx"]) >= abs(shot["vy"]):
+                dodge = ACTION_DOWN if shot["y"] < py + 8 else ACTION_UP
+            else:
+                dodge = ACTION_RIGHT if shot["x"] < px + 8 else ACTION_LEFT
             return dodge | ACTION_B
-        return dodge
     if obs["hostiles"]:
         enemy = min(obs["hostiles"],
                     key=lambda item: abs(item["x"] - px) + abs(item["y"] - py))
@@ -462,17 +754,18 @@ def _controller_action(obs: dict, elapsed: int) -> int:
         # poses inside that physical lane; ranged kits retain room-scale space.
         # Wolfkin's A is the Claw Sword (#197): the d-pad stab reaches about
         # 32 px past the hero's body, so a 64 px "lane" swung at air.
-        fire_ranges = (36, 52, 96, 96, 52)
+        fire_ranges = FIRE_RANGES
         if reach < retreat_ranges[class_id]:
             if enemy.get("giant"):
                 aim = axis_action(dx, dy)
                 lane = hostile_firing_action(
                     obs, enemy, fire_ranges[class_id])
-                # A brief aimed beat inside the orbit preserves pressure while
-                # the remaining beats sidestep the body. This is the same
-                # ordinary attack/orbit rhythm that clears the fixed mGBA run.
-                if lane and elapsed % (3 if class_id == 0 else 2) == 0:
-                    return lane | ACTION_A
+                # #202: damage only lands while standing in a lane (moving
+                # with A held fires along the move), so hold the lane and
+                # fire; evade_filter steps off it when a shot or the body
+                # itself (a giant hazard) closes in. Orbit only without one.
+                if lane and not hazard_score(obs, px, py):
+                    return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
                 return giant_orbit_action(obs, enemy, aim)
             # Corvin and Picsean are room-range attackers. Four contact
             # enemies can keep them permanently inside their preferred
@@ -499,7 +792,7 @@ def _controller_action(obs: dict, elapsed: int) -> int:
         # A four-beat B tap; controller_action keeps A up while it releases.
         if elapsed % 180 < 4 and obs["mp"] >= 1:
             return aim | ACTION_B
-        if elapsed % 24 < 4:
+        if elapsed % (8 if enemy.get("giant") else 24) < (2 if enemy.get("giant") else 4):
             # Refresh facing after a dodge or path step. Neutral A beats below
             # preserve the lane without continuously walking into the boss.
             return aim | ACTION_A
