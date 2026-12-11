@@ -322,6 +322,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_colossal_void.py
 	$(PYBOY_RUN) scripts/test_finale_acts.py
 	uv run --quiet --with pyboy python scripts/test_hexa_dragmar.py
+	uv run --quiet --with pyboy python scripts/test_hexa_pilot_aim.py
 	$(PYBOY_RUN) scripts/test_hexa_unlock_run.py
 	python3 scripts/gen_ending_art.py --check
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_ending.py
