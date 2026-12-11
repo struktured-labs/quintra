@@ -992,6 +992,36 @@ end
 -- Weapon swaps remain outside the comparable class policy; shops are handled
 -- separately below so purchases can be measured without treating wares as
 -- free loot.
+-- Pickups the cart keeps refusing. A capped or no-room item
+-- (pickup.c: refuse_capped_item, apply_item_effects) stays on the floor
+-- under the hero with a refusal cue, and the generic loot route then
+-- pressed into it for the rest of the run (wolfkin_shop_exit after #801:
+-- 5,000 frames on item 10 in the Ember boss room, #603). Once the hero's
+-- 16x16 body has overlapped one pickup for a second without collecting
+-- it, skip it for the rest of that room.
+pickup_refused, pickup_refused_room, pickup_overlap = {}, -1, {}
+function pickup_note_overlap(i, ex, ey, px, py, kind)
+    local room_now = RS ~= 0 and emu:read8(RS + 1) or 0
+    if room_now ~= pickup_refused_room then
+        pickup_refused, pickup_refused_room, pickup_overlap = {}, room_now, {}
+    end
+    local key = i * 65536 + ex * 256 + ey
+    if pickup_refused[key] then return true end
+    if kind == 11 then return false end
+    if px + 16 > ex and ex + 6 > px and py + 16 > ey and ey + 6 > py then
+        pickup_overlap[key] = (pickup_overlap[key] or 0) + 1
+        if pickup_overlap[key] >= 60 then
+            pickup_refused[key] = true
+            if DEBUG then
+                debug_log(string.format("BOTREFUSED room=%d slot=%d kind=%d at=%d,%d",
+                    room_now, i, kind, ex, ey))
+            end
+            return true
+        end
+    end
+    return false
+end
+
 function pickup_target(px, py, hp, hp_max, coins, hearts_only)
     local best, bestd = nil, 65535
     local sigil, sigild = nil, 65535
@@ -1028,7 +1058,8 @@ function pickup_target(px, py, hp, hp_max, coins, hearts_only)
                 and RS ~= 0 and boss_relic_ignore.room == emu:read8(RS + 1)
                 and boss_relic_ignore.x == ex and boss_relic_ignore.y == ey
             if ex <= QUINTRA_ARENA_W - 8 and ey <= 128 and not boundary_drop
-                and not refused then
+                and not refused
+                and not pickup_note_overlap(i, ex, ey, px, py, kind) then
                 local d = math.abs(ex - px) + math.abs(ey - py)
                 -- Player coordinates are feet-anchored; ordinary drops drift
                 -- into that box, but a persistent Rift Sigil does not. Aim
@@ -4293,6 +4324,7 @@ target_stall_frames = 0
 local spore_pressure_timer = 0
 local wall_follow_dir, wall_follow_min = 0, 0
 local dodge_phase, dodge_dir, dodge_cooldown, dodge_count = 0, KEY_RIGHT, 0, 0
+reaper_dashing, reaper_prev_cut, reaper_prev_frame, reaper_rate = false, nil, 0, nil
 -- A close hostile can pin a champion against a wall before the ordinary
 -- projectile-only dodge heuristic notices it.  Keep a short, read-only
 -- request after an observed body hit; the input phase below turns it into the
@@ -6441,7 +6473,31 @@ while frames < LIMIT do
     -- will arm another ordinary dash; most importantly, the controller must
     -- never abort a certification run on this valid state transition.
     local reaper_cut = world_mode == 0 and reaper_release_in(target) or nil
-    if dodge_phase == 0 and reaper_cut ~= nil and reaper_cut <= 8 then
+    if dodge_phase == 0 then reaper_dashing = false end
+    -- ai_data[3] counts the Reaper's own updates, which run slower than bot
+    -- frames in a busy room: a cut of 10 was still 1 twenty-three frames
+    -- later, so the dash spent its i-frames early and the retry met room.c's
+    -- dash cooldown (#603). Measure the tick rate over the wind-up and fire
+    -- when the release is about seven bot frames out.
+    local reaper_eta = nil
+    if reaper_cut ~= nil then
+        if reaper_prev_cut ~= nil and reaper_cut < reaper_prev_cut then
+            local r = (reaper_prev_cut - reaper_cut)
+                / math.max(1, frames - reaper_prev_frame)
+            reaper_rate = reaper_rate and (reaper_rate + r) / 2 or r
+            reaper_prev_cut, reaper_prev_frame = reaper_cut, frames
+        elseif reaper_prev_cut == nil or reaper_cut > reaper_prev_cut then
+            reaper_prev_cut, reaper_prev_frame = reaper_cut, frames
+        end
+        reaper_eta = reaper_cut / math.max(0.2, reaper_rate or 1)
+    else
+        reaper_prev_cut = nil
+    end
+    -- Only close in: from farther out the scythe arrives after the lunge's
+    -- i-frames, and the predicted-threat dodge below answers it in flight.
+    local reaper_near = reaper_eta ~= nil
+        and math.max(math.abs(px - target.x), math.abs(py - target.y)) <= 40
+    if reaper_near and reaper_eta <= 7 and not reaper_dashing then
         -- Dash across the Reaper's line as the scythe leaves: the double tap
         -- needs ~6 frames, and its i-frames carry the hero through a cast
         -- released point-blank at a melee kit (two Wolfkin cadence seeds
@@ -6456,11 +6512,22 @@ while frames < LIMIT do
         -- route was already holding that direction (room.c reads `pressed`).
         -- The lunge then starts ~5 frames in, near cut 3; its 14 i-frames
         -- cover the release.
-        dodge_phase, dodge_count = 9, dodge_count + 1
+        -- It pre-empts any other dodge still in flight.
+        dodge_phase, dodge_count, reaper_dashing = 9, dodge_count + 1, true
         if DEBUG then
-            debug_log(string.format("BOTREAPERDASH f=%d room=%d cut=%d pos=%d,%d reaper=%d,%d dir=%02X",
-                frames, room, reaper_cut, px, py, target.x, target.y, dodge_dir))
+            debug_log(string.format("BOTREAPERDASH f=%d room=%d cut=%d rate=%.2f pos=%d,%d reaper=%d,%d dir=%02X",
+                frames, room, reaper_cut, reaper_rate or -1, px, py, target.x, target.y, dodge_dir))
         end
+    elseif reaper_cut ~= nil and dodge_phase == 0 then
+        -- Earlier in the wind-up: start no other dash, so room.c's 30-frame
+        -- dash cooldown is free at the release (a Picsean bubble-dodge spent
+        -- it and the Reaper dash never lunged, #603), and back away along the
+        -- major axis to give the scythe flight time.
+        local dx, dy = px - target.x, py - target.y
+        local away
+        if math.abs(dx) >= math.abs(dy) then away = dx >= 0 and KEY_RIGHT or KEY_LEFT
+        else away = dy >= 0 and KEY_DOWN or KEY_UP end
+        if can_step(px, py, away) then keys = away end
     elseif body_dash_ready and target and world_mode == 0 and dodge_phase == 0 then
         local dx, dy = px - target.x, py - target.y
         if math.abs(dx) >= math.abs(dy) then
@@ -6512,6 +6579,21 @@ while frames < LIMIT do
         and (CLASS ~= 3 or observed_threat.hit_in ~= nil) then
         dodge_dir = quintra_projectile_dash_dir(px, py,
             observed_threat.x, observed_threat.y)
+        if observed_threat.mortal then
+            -- Leave the scythe's lane sideways. "Away from the shot" ran
+            -- along its line, ahead of a 2 px/frame scythe and into a wall
+            -- (#603). Take the side the hero already leans to.
+            local t = observed_threat
+            local a, b
+            if math.abs(t.vx) >= math.abs(t.vy) then
+                a = (py + 12 >= t.y + 5) and KEY_DOWN or KEY_UP
+                b = (a == KEY_DOWN) and KEY_UP or KEY_DOWN
+            else
+                a = (px + 8 >= t.x + 5) and KEY_RIGHT or KEY_LEFT
+                b = (a == KEY_RIGHT) and KEY_LEFT or KEY_RIGHT
+            end
+            dodge_dir = can_step(px, py, a) and a or b
+        end
         -- The room-three Sentinel can chase a slow Tail Spike user all the
         -- way to a north wall.  A projectile below the hero then correctly
         -- reads as an upward threat, but UP is no longer an escape: it feeds
