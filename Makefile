@@ -492,8 +492,13 @@ showcase-check:
 
 # Controller-only heuristic agents. Unlike smoke tests, these receive no HP
 # or entity writes and produce comparable per-class run telemetry.
+# mGBA runs Lua 5.4 and the bot uses its bitwise operators, so a distro
+# default luac 5.1 rejects valid code (#203). Prefer luac5.4, as CI does.
+LUAC ?= $(shell command -v luac5.4 || command -v luac)
 check-balance-bot:
-	@luac -p scripts/quintra_balance_bot.lua
+	@$(LUAC) -v 2>&1 | grep -q 'Lua 5\.[34]' || { \
+	  echo "check-balance-bot: $(LUAC) is not Lua 5.3+; install lua5.4 (mGBA's Lua)" >&2; exit 1; }
+	@$(LUAC) -p scripts/quintra_balance_bot.lua
 
 balance: all check-balance-bot
 	QUINTRA_BALANCE_MIN_SHOP_RUNS=2 \
