@@ -213,7 +213,9 @@ def test_void_ending_not_ready(cart):
         assert pb.memory[cart.beat] == 0 and cart.ef(pb) < GUARD, \
             "START inside the 20-frame guard skipped the ending"
         assert row_text(pb, 1) == "NINE COLOSSI FALL"
-        assert row_text(pb, 0).replace("#", " ").strip() == "START SKIPS", row_text(pb, 0)
+        # #740: START SKIPS sits on the bottom row 17, off the top edge.
+        assert row_text(pb, 17).replace("#", " ").strip() == "START SKIPS", row_text(pb, 17)
+        assert "START" not in row_text(pb, 0), f"row 0 still crowded: {row_text(pb, 0)!r}"
         run_to(pb, cart, 60)
         save(pb, "01-approach")
         x, y = oam(pb, 8)                 # middle champion, top-left part

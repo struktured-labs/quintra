@@ -85,6 +85,13 @@ enum {
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).
 #define HUD_NOTICE_WORD  0x74   // amount = NW_* word id
+// Two-tone compound notice words (#740, hud_notice_tone.c). The status
+// kinds below must match hud_notice.c's HUD_NOTICE_STATUS / *FULL / NOHEAL.
+#define HUD_TONE_STATUS 0x80
+#define HUD_TONE_HPFULL 0x78
+#define HUD_TONE_MPFULL 0x79
+#define HUD_TONE_NOHEAL 0x7A
+void hud_notice_two_tone(u8 kind, u8 amount, u8 *attrs) BANKED;
 #define HUD_NOTICE_HEAL  0x73   // HEAL+n
 #define HUD_NOTICE_MANA  0x72   // MANA+n
 #define HUD_NOTICE_COIN  0x71   // coin +nn
