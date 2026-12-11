@@ -455,6 +455,8 @@ _will_lane = 0
 FIRE_RANGES = (36, 52, 96, 96, 52)
 SAURAN_ROOM_RETREAT = int(os.environ.get("QUINTRA_SAURAN_ROOM_RETREAT", "24"))
 SAURAN_ROOM_FIRE = int(os.environ.get("QUINTRA_SAURAN_ROOM_FIRE", "40"))
+VESPINE_ROOM_RETREAT = int(os.environ.get("QUINTRA_VESPINE_ROOM_RETREAT", "24"))
+VESPINE_ROOM_FIRE = int(os.environ.get("QUINTRA_VESPINE_ROOM_FIRE", "44"))
 
 
 def _set_will(lane: int) -> None:
@@ -929,6 +931,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # its own reach against room enemies; Colossus spacing unchanged.
             retreat = SAURAN_ROOM_RETREAT
             fire_ranges = FIRE_RANGES[:1] + (SAURAN_ROOM_FIRE,) + FIRE_RANGES[2:]
+        elif class_id == 4 and not enemy.get("giant"):
+            # #835: the same fault for Vespine's short Stinger (36 px retreat,
+            # 52 px pose: 5/18 entry rooms, mostly at the time cap). Swept on
+            # stages 1-9: 24/40 cleared more but died more; 30/40 timed out
+            # again; 24/44 kept the most clears with the fewest deaths.
+            retreat = VESPINE_ROOM_RETREAT
+            fire_ranges = FIRE_RANGES[:4] + (VESPINE_ROOM_FIRE,)
         if reach < retreat:
             if enemy.get("giant"):
                 aim = axis_action(dx, dy)
