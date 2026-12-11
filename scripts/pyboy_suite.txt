@@ -76,6 +76,7 @@ scripts/test_corvin_max_will_pickup.py
 scripts/test_corvin_murder_capacity.py
 scripts/test_crystal_drum_hiss.py
 scripts/test_crystal_focus.py
+scripts/test_kill_oam_holes.py
 scripts/test_large_boss_focus.py
 scripts/test_damage_hud.py
 scripts/test_diagonal_dash.py
@@ -212,6 +213,7 @@ scripts/test_vignette_walkin.py
 scripts/test_visual_progression.py
 scripts/test_void_collapse.py
 scripts/test_void_halo.py
+scripts/test_void_lord_animation.py
 scripts/test_waygear_gates.py
 scripts/test_waygear_layout.py
 scripts/test_weapon_glyphs.py

@@ -3,6 +3,7 @@
 //
 // Usage: node tools/measure_web_audio_pops.mjs <package-dir> [--browser chromium|firefox]
 //          [--rate 44100|48000] [--throttle N] [--seconds S] [--no-worklet]
+//          [--stall MS --stall-every S]
 //
 // Serves the package without COOP/COEP (no SharedArrayBuffer, like an in-car
 // browser), starts the game with sound, optionally slows the CPU with CDP
@@ -12,6 +13,8 @@
 // --no-worklet makes WasmBoy's data: URL worklet module fail to load (as a
 // strict CSP or a browser without AudioWorklet would), so WasmBoy falls back
 // to scheduled AudioBufferSourceNodes; the recorder (a blob: URL) still loads.
+// --stall MS blocks the main thread for MS milliseconds every --stall-every S
+// seconds (default 3), the periodic hitch a weak in-car browser shows (#70).
 //
 // Reports: outputPath (worklet or scheduled), underrun episodes (from the worklet's status), "edge clicks" (a
 // jump of more than 0.05 into or out of digital silence: the hard cut an
@@ -34,6 +37,8 @@ const rate = Number(opt('rate', '44100'));
 const throttle = Number(opt('throttle', '1'));
 const seconds = Number(opt('seconds', '20'));
 const noWorklet = args.includes('--no-worklet');
+const stallMs = Number(opt('stall', '0'));
+const stallEvery = Number(opt('stall-every', '3'));
 const pw = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.gbc': 'application/octet-stream', '.png': 'image/png', '.json': 'application/json' };
@@ -62,7 +67,13 @@ class Rec extends AudioWorkletProcessor {
 }
 registerProcessor('pop-recorder', Rec);`;
 
-const init = ({ rate, recorder, noWorklet }) => {
+const init = ({ rate, recorder, noWorklet, stallMs, stallEvery }) => {
+  if (stallMs > 0) {
+    setInterval(() => {
+      const until = performance.now() + stallMs;
+      while (performance.now() < until) {}
+    }, stallEvery * 1000);
+  }
   if (noWorklet && window.AudioWorklet) {
     const addModule = AudioWorklet.prototype.addModule;
     AudioWorklet.prototype.addModule = function(url, ...rest) {
@@ -108,7 +119,7 @@ const browser = await browserType.launch(launchOpts);
 let out;
 try {
   const page = await browser.newPage();
-  await page.addInitScript(init, { rate, recorder: RECORDER, noWorklet });
+  await page.addInitScript(init, { rate, recorder: RECORDER, noWorklet, stallMs, stallEvery });
   if (browserName === 'chromium' && throttle > 1) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
@@ -171,4 +182,4 @@ try {
   await browser.close();
   server.close();
 }
-console.log(JSON.stringify({ browser: browserName, rate, throttle, ...out }));
+console.log(JSON.stringify({ browser: browserName, rate, throttle, stallMs, stallEvery, ...out }));
