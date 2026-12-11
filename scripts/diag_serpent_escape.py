@@ -1,5 +1,19 @@
 #!/usr/bin/env python3
-"""Controller-only survival probe after an explicitly staged boss entry."""
+"""Controller-only Serpent survival probe after an explicitly staged boss entry.
+
+A diagnostic, not a ROM contract (#655): it reports how long a scripted
+control strategy (blind perimeter circuit, periodic dash, reactive steering)
+lasts against the Verdant Serpent, and writes a capture under builds/. It was
+never in CI; docs/boss-overhaul.md records the original results, where the
+blind circuits already failed by design ("failed control strategies, not
+proof of unavoidable damage"). Its assertions only say whether the chosen
+strategy survived two unwind cycles.
+
+Measured on main 8bd8e962 (Normal, all five heroes): no mode (default orbit,
+--dash, --reactive, --reactive --dash) survives two cycles; Sauran reaches
+one. Boss survivability is gated by audit_boss_curriculum.py and the CI
+Balance smoke instead, on progression-matched stage checkpoints.
+"""
 import argparse
 import hashlib
 import json

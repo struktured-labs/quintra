@@ -8,6 +8,7 @@
 
 #include "audio/music.h"
 #include "core/types.h"
+#include "game/spawn_reach.h"
 #include "game/companion.h"
 #include "game/player.h"
 #include "game/run_state.h"
@@ -18,10 +19,12 @@
 
 BANKREF(victory_enter)
 
-static u8 pulse;
 u8 victory_ending_beat;
-static u8 spark_pose;
-static u16 ending_frames;
+// Screen-only state borrows the room-build flood queue (spawn_reach.h):
+// victory_enter rebuilds all three, and the screen builds no room.
+#define pulse         (SCRATCH_VICTORY[0])
+#define spark_pose    (SCRATCH_VICTORY[1])
+#define ending_frames (*(u16 *)(SCRATCH_VICTORY + 2))
 
 static u8 dragmar_ready(void) {
     return (run_state.bosses_beaten == BOSSES_TO_WIN

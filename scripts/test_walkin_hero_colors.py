@@ -137,6 +137,31 @@ def _symbol_offsets():
     return sorted(set(offsets))
 
 
+def _sprite_tile_ranges():
+    """ROM [start, end) of every generated sprite tile table (`_sprite_*`).
+
+    quintra-assets emits these as `const u8` 2bpp tile data, so any byte pair
+    can occur: the #567 Vespine powered-up tiles hold `F0 69`. Such a table is
+    data, never code, so a match inside one is not a palette read. Each range
+    ends at the next symbol in the .noi.
+    """
+    named = []
+    for name, value in re.findall(r"DEF (\S+) 0x([0-9A-Fa-f]+)", NOI):
+        if name.startswith(("l_", "s_", "___bank_", ".")):
+            continue
+        full = int(value, 16)
+        bank, addr = full >> 16, full & 0xFFFF
+        if 0x4000 <= addr < 0x8000:
+            named.append((bank * 0x4000 + addr - 0x4000, name))
+    named.sort()
+    return [(off, named[k + 1][0] if k + 1 < len(named) else off)
+            for k, (off, name) in enumerate(named) if name.startswith("_sprite_")]
+
+
+def _in_sprite_tiles(index, ranges):
+    return any(lo <= index < hi for lo, hi in ranges)
+
+
 def _at_instruction_start(rom, index, starts):
     """Decode forward from the nearest symbol in the same bank.
 
@@ -197,6 +222,7 @@ def cram_read_sites(rom):
     """(bank, addr-after-instruction) of every palette-data read opcode."""
     pats = (b"\xf0\x69", b"\xf0\x6b", b"\xfa\x69\xff", b"\xfa\x6b\xff")
     starts = _symbol_offsets()
+    tiles = _sprite_tile_ranges()
     sites = []
     for pat in pats:
         i = rom.find(pat)
@@ -204,6 +230,7 @@ def cram_read_sites(rom):
             bank, off = divmod(i, 0x4000)
             addr = off + (0x4000 if bank else 0) + len(pat)
             if (addr < 0x8000 and (addr >= 0x4000 or bank == 0)
+                    and not _in_sprite_tiles(i, tiles)
                     and _at_instruction_start(rom, i, starts)
                     and not (pat[0] == 0xF0 and _in_pointer_table(rom, i))):
                 sites.append((bank, addr, pat.hex()))

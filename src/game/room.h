@@ -76,7 +76,7 @@ extern u8 death_timer;
 extern u8 room_tap_dir, room_tap_age, room_dash_timer, room_dash_cd;
 extern i8 room_dash_dx, room_dash_dy;
 extern u8 room_push_dir, room_push_timer, room_run_clock_fraction;
-void room_draw_ascended_walk_lower(u8 slot, u8 frame, u8 prop) BANKED;
+void room_draw_ascended_walk_lower(u8 slot, u8 frame, u8 prop, u8 base, u8 how) BANKED;
 // Dungeon district names are short arrival callouts, not persistent terrain.
 // The Compass remains the permanent source of current-depth information.
 extern u8 room_district_label_ticks;
@@ -164,6 +164,9 @@ void room_start_death(void) BANKED;
 // Reconcile champion palette + equipped attack/shield art after a relic,
 // boss clear, weapon trade, room load, or suspended-run resume.
 void room_refresh_player_appearance(u8 celebrate) BANKED;
+// Frames left of the hero's white blink on a gear-tier rise (#254).
+extern u8 room_gear_flash_ticks;
+void room_gear_flash_tick(void) BANKED;
 void room_spawn_shield_aura(void) BANKED;
 // Passive HP/MP clocks continue through ordinary rooms but must never carry
 // from a dead/completed run into a newly initialized champion.
