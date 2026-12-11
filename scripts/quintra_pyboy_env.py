@@ -78,7 +78,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_cinder_pack_active", "_cinder_phase", "_cinder_pack_alive",
                  "_cinder_pack_x", "_cinder_pack_y", "_cinder_fire_tx",
                  "_cinder_fire_ty", "_cinder_fire_size", "_cinder_fire_delay",
-                 "_cinder_fire_ttl"):
+                 "_cinder_fire_ttl", "_room_bg_origin_x", "_room_bg_origin_y"):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
         if found:
             result[name] = int(found.group(1), 16)
@@ -494,6 +494,44 @@ class QuintraPyBoyEnv:
                 out.append({"kind": "brand", "x0": x0, "y0": y0,
                             "x1": x0 + span, "y1": y0 + span,
                             "delay": mem[a["_cinder_fire_delay"] + i]})
+        if self.report_fold_cells:
+            out.extend(self._fold_cells(mem))
+        return out
+
+    # Fold Star (#263): the fractal bloom and the laser paint the room's BG
+    # map, not entities. Tile 55 is the ghost (a laser tell, or a bloom level
+    # about to grow) and 56-59 are hot veins (src/game/fold_bloom.c,
+    # fold_laser.c). The same Mire tiles are Colossus art in a boss arena,
+    # so cells count only while a live Fold Star has its bloom (ai_data[5]
+    # bit 6) or laser (bit 5) out. A ghost cell is a warning (delay > 0).
+    # Opt-in: the shared pilot's evasion, built for a few boss parts, does
+    # worse in multi-star rooms when it sees every cell (it is boxed in or
+    # backs out of the room, #807), so balance runs keep main's view
+    # until that is fixed. scripts/fold_star_balance.py turns it on.
+    report_fold_cells = False
+    FOLD_STAR, FOLD_GHOST, FOLD_HOT = 11, 55, (56, 57, 58, 59)
+
+    def _fold_cells(self, mem) -> list[dict[str, int]]:
+        a = self.addrs
+        if "_room_bg_origin_x" not in a:
+            return []
+        entities = a["_entities"]
+        if not any(mem[entities + s * 28] == 2 and mem[entities + s * 28 + 1] & 0x01
+                   and mem[entities + s * 28 + 17] == self.FOLD_STAR
+                   and mem[entities + s * 28 + 22] & 0x60 for s in range(32)):
+            return []
+        ox, oy = mem[a["_room_bg_origin_x"]], mem[a["_room_bg_origin_y"]]
+        cam_x = mem[a["_room_camera_x"]] >> 3
+        cam_y = mem[a["_room_camera_y"]] >> 3
+        out = []
+        for ty in range(cam_y, cam_y + 18):
+            row = 0x9800 + ((oy + ty) & 31) * 32
+            for tx in range(cam_x, cam_x + 21):
+                tile = mem[0, row + ((ox + tx) & 31)]
+                if tile == self.FOLD_GHOST or tile in self.FOLD_HOT:
+                    out.append({"kind": "fold", "x0": tx * 8, "y0": ty * 8,
+                                "x1": tx * 8 + 8, "y1": ty * 8 + 8,
+                                "delay": 0 if tile in self.FOLD_HOT else 20})
         return out
 
     @staticmethod

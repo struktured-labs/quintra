@@ -480,7 +480,9 @@ def will_max_lane(obs: dict) -> int:
 # hero-centre space. Moving parts get a wider berth than a painted pool;
 # a pool still showing its warning ring counts once it is this close to
 # igniting.
-HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2}
+# A Fold Star cell (#263) hurts if any of the cartridge's five samples,
+# centre +-3 px across and +-2 px down, lands on it: 3 covers both.
+HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3}
 HAZARD_WARN_FRAMES = 40
 _PAD_STEP = {0: (0, 0), ACTION_UP: (0, -1), ACTION_RIGHT: (1, 0),
              ACTION_DOWN: (0, 1), ACTION_LEFT: (-1, 0)}
