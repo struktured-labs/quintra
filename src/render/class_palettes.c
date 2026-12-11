@@ -53,7 +53,7 @@ const u16 class_obj_upgrade_palettes[5][3][4] = {
     },
 };
 
-const u16 weapon_obj_palettes[4][4] = {
+const u16 weapon_obj_palettes[N_WEAPON_OBJ_PALETTES][4] = {
     // Spirit/ranged shots
     { BGR555(0,0,0), BGR555(31,24, 0), BGR555(28,16, 0), BGR555(31,31, 4) },
     // Steel blade / natural spike
@@ -62,6 +62,17 @@ const u16 weapon_obj_palettes[4][4] = {
     { BGR555(0,0,0), BGR555(24, 8,30), BGR555( 9, 3,15), BGR555(31,19, 5) },
     // Astral Spear
     { BGR555(0,0,0), BGR555( 8,27,31), BGR555( 3,10,18), BGR555(31,27, 8) },
+    // Starter attacks keep their class colour (#508): Sauran's Tail Spike
+    // and Vespine's Stinger no longer read as Wolfkin's steel, and Corvin's
+    // Feather Shuriken and Picsean's Bubble Bolt no longer share one yellow.
+    // Sauran Tail Spike: moss and bone
+    { BGR555(0,0,0), BGR555(16,28, 8), BGR555( 5,13, 3), BGR555(29,31,22) },
+    // Corvin Feather Shuriken: violet quill
+    { BGR555(0,0,0), BGR555(22,14,31), BGR555( 9, 4,17), BGR555(31,29,31) },
+    // Picsean Bubble Bolt: sea foam
+    { BGR555(0,0,0), BGR555(10,28,31), BGR555( 2,12,21), BGR555(28,31,31) },
+    // Vespine Stinger: ember orange (Sauran already owns green)
+    { BGR555(0,0,0), BGR555(31,15, 3), BGR555(14, 4, 1), BGR555(31,29,14) },
 };
 
 void class_palette_load_obj(u8 slot, u8 class_id) BANKED {

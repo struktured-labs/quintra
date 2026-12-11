@@ -24,7 +24,7 @@ Five hearts. Magic 3. Attack 2. Defense 2. Speed 4. Role: armored tank. Weapon: 
 
 Caption: Corvin. Wing reads shadow. Ranged hunter.
 
-Four hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter. Weapon: returning feather, named Featherbarb. Power: Hex, a dark burst that turns a foe's shots on its friends; hold for Shadow Veil. Trait: show enemy health. Corvin crosses holes. The Rift Hook is that mercy for the other four. Low defense is the price of the returning arc. Do not stand in the pattern while you wait for the feather to come home.
+Four hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter. Weapon: returning feather, named Featherbarb. Power: Hex, a dark burst that turns a foe's shots on its friends; hold for Shadow Veil. Trait: crosses holes. A fall does not kill Corvin. The Rift Hook is that mercy for the other four. Low defense is the price of the returning arc. Do not stand in the pattern while you wait for the feather to come home.
 
 ## Picsean
 
@@ -40,4 +40,4 @@ Four hearts. Magic 10. Attack 1. Defense 1. Speed 4. The lowest attack on the ro
 
 Caption: Vespine. Sting defies rot. Fast striker.
 
-Three hearts. Magic 5. Attack 4. Defense 1. Speed 6. The fastest body, and the sharpest base attack. Role: fast striker. Weapon: Stinger, a fast strike with a luck bonus on the weapon itself. Power: Bramble, a line of poison thorns; hold for Thorn Mirror. Trait: strong elements. The content perk is poison synergy. Vespine crosses vents. Close range is the danger. Thorn Mirror is there so the finish does not have to be suicidal.
+Three hearts. Magic 5. Attack 4. Defense 1. Speed 6. The fastest body, and the sharpest base attack. Role: fast striker. Weapon: Stinger, a fast, short-range strike. Power: Bramble, a line of poison thorns; hold for Thorn Mirror. Trait: strong elements. The content perk is poison synergy. Vespine crosses vents. Close range is the danger. Thorn Mirror is there so the finish does not have to be suicidal.
