@@ -14,13 +14,37 @@
 // most of the visible pause before a room slide. Keep the exact predicate
 // local to the generator's reachability pass; the live collision path retains
 // room_tile_walkable() as its authoritative entry point.
+//
+// The flood asks this four times per cell (#755), so the set is a 128-bit
+// map built from the tile ids at compile time: bit (t & 7) of byte t >> 3.
+#define SW_IN(t, i) ((((t) >> 3) == (i)) ? (1u << ((t) & 7)) : 0u)
+#define SW_RG(a, b, i)                                                      \
+    (((a) > (i) * 8 + 7 || (b) < (i) * 8) ? 0u                              \
+     : ((0xFFu << (((a) > (i) * 8) ? (a) - (i) * 8 : 0))                    \
+        & (0xFFu >> (((b) < (i) * 8 + 7) ? (i) * 8 + 7 - (b) : 0))))
+#define SW_BYTE(i) ((u8)(SW_IN(BGT_FLOOR, i) | SW_IN(BGT_FLOOR2, i)        \
+    | SW_IN(BGT_FLOOR3, i) | SW_IN(BGT_GRASS, i) | SW_IN(BGT_PATH, i)       \
+    | SW_IN(BGT_WILD_FLOWER, i) | SW_IN(BGT_RUBBLE, i) | SW_IN(BGT_DOOR, i) \
+    | SW_IN(BGT_SPIKES, i) | SW_IN(BGT_SWITCH, i) | SW_IN(BGT_PORTAL, i)    \
+    | SW_RG(BGT_COLOSSUS_VOID, BGT_COLOSSUS_HORN, i) | SW_IN(HUD_COIN, i)   \
+    | SW_RG(HUD_DIGIT_0, HUD_DIGIT_0 + 9, i)))
+// Every walkable id must fit the map (a larger one would read as solid).
+typedef char spawn_walk_ids_fit[(BGT_FLOOR < 128 && BGT_FLOOR2 < 128
+    && BGT_FLOOR3 < 128 && BGT_GRASS < 128 && BGT_PATH < 128
+    && BGT_WILD_FLOWER < 128 && BGT_RUBBLE < 128 && BGT_DOOR < 128
+    && BGT_SPIKES < 128 && BGT_SWITCH < 128 && BGT_PORTAL < 128
+    && BGT_COLOSSUS_HORN < 128 && HUD_COIN < 128
+    && HUD_DIGIT_0 + 9 < 128) ? 1 : -1];
+static const u8 spawn_walk_bits[16] = {
+    SW_BYTE(0), SW_BYTE(1), SW_BYTE(2), SW_BYTE(3),
+    SW_BYTE(4), SW_BYTE(5), SW_BYTE(6), SW_BYTE(7),
+    SW_BYTE(8), SW_BYTE(9), SW_BYTE(10), SW_BYTE(11),
+    SW_BYTE(12), SW_BYTE(13), SW_BYTE(14), SW_BYTE(15),
+};
+static const u8 spawn_walk_bit[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+// t may carry the flood's bit 7; walkability ignores it.
 static u8 spawn_tile_walkable(u8 t) {
-    return (t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3
-         || t == BGT_GRASS || t == BGT_PATH || t == BGT_WILD_FLOWER
-         || t == BGT_RUBBLE || t == BGT_DOOR || t == BGT_SPIKES
-         || t == BGT_SWITCH || t == BGT_PORTAL
-         || (t >= BGT_COLOSSUS_VOID && t <= BGT_COLOSSUS_HORN)
-         || t == HUD_COIN || (t >= HUD_DIGIT_0 && t <= HUD_DIGIT_0 + 9));
+    return (spawn_walk_bits[(u8)(t & 0x7F) >> 3] & spawn_walk_bit[t & 7]) != 0;
 }
 
 static u8 spawn_full_body_obstacle(u8 t) {
@@ -37,8 +61,8 @@ static u8 reach_full_body;
 // A marked cell is the top-left of a clear 2x2 tile footprint. Flooding this
 // graph models the champion's body instead of a point: one-tile cracks may be
 // connected floor mathematically while remaining impossible to traverse.
-static u8 spawn_cell_open(u8 x, u8 y) {
-    if (x + 1 >= ROOM_W || y + 1 >= ROOM_H) return 0;
+// p is &room_tilemap[y][x] for a cell whose 2x2 footprint is on the map.
+static u8 spawn_cell_open_at(const u8 *p, u8 y) {
     // The live hero has a feet-anchored walk box, but pillars and push blocks
     // collide with the complete 16px body. A floor apron immediately below
     // one of those props therefore is not a real standing cell even though
@@ -46,13 +70,17 @@ static u8 spawn_cell_open(u8 x, u8 y) {
     // omitting the upper-body row can strand one boon beneath a pillar while
     // its sibling remains collectible.
     if (reach_full_body && y
-            && (spawn_full_body_obstacle(room_tilemap[y - 1][x])
-            || spawn_full_body_obstacle(room_tilemap[y - 1][x + 1])))
+            && (spawn_full_body_obstacle(p[-ROOM_W])
+            || spawn_full_body_obstacle(p[1 - ROOM_W])))
         return 0;
-    return spawn_tile_walkable((u8)(room_tilemap[y][x] & 0x7F))
-        && spawn_tile_walkable((u8)(room_tilemap[y][x + 1] & 0x7F))
-        && spawn_tile_walkable((u8)(room_tilemap[y + 1][x] & 0x7F))
-        && spawn_tile_walkable((u8)(room_tilemap[y + 1][x + 1] & 0x7F));
+    return spawn_tile_walkable(p[0]) && spawn_tile_walkable(p[1])
+        && spawn_tile_walkable(p[ROOM_W])
+        && spawn_tile_walkable(p[ROOM_W + 1]);
+}
+
+static u8 spawn_cell_open(u8 x, u8 y) {
+    if (x + 1 >= ROOM_W || y + 1 >= ROOM_H) return 0;
+    return spawn_cell_open_at(&room_tilemap[y][x], y);
 }
 
 // A generated room has only 340 cells. Spending a small slice of otherwise
@@ -64,11 +92,13 @@ static u8 spawn_cell_open(u8 x, u8 y) {
 u16 reach_queue[ROOM_W * ROOM_H];
 static u16 reach_tail;
 
-static void reach_enqueue(u8 x, u8 y) {
+// p is &room_tilemap[y][x]: the flood steps it by +-1 and +-ROOM_W rather
+// than indexing the 2D map per probe (#755).
+static void reach_enqueue(u8 *p, u8 x, u8 y) {
     if (x + 1 >= ROOM_W || y + 1 >= ROOM_H) return;
-    if (room_tilemap[y][x] & 0x80) return;
-    if (!spawn_cell_open(x, y)) return;
-    room_tilemap[y][x] |= 0x80;
+    if (*p & 0x80) return;
+    if (!spawn_cell_open_at(p, y)) return;
+    *p |= 0x80;
     reach_queue[reach_tail++] = (u16)(((u16)y << 8) | x);
 }
 
@@ -95,15 +125,16 @@ void mark_spawn_reachable(void) BANKED {
     }
     if (!spawn_cell_open(sx, sy)) return;
     reach_tail = 0;
-    reach_enqueue(sx, sy);
+    reach_enqueue(&room_tilemap[sy][sx], sx, sy);
     while (head < reach_tail) {
         u16 packed = reach_queue[head++];
         u8 x = (u8)packed;
         u8 y = (u8)(packed >> 8);
-        if (x) reach_enqueue((u8)(x - 1), y);
-        if (x + 1 < ROOM_W) reach_enqueue((u8)(x + 1), y);
-        if (y) reach_enqueue(x, (u8)(y - 1));
-        if (y + 1 < ROOM_H) reach_enqueue(x, (u8)(y + 1));
+        u8 *p = &room_tilemap[y][x];
+        if (x) reach_enqueue(p - 1, (u8)(x - 1), y);
+        if (x + 1 < ROOM_W) reach_enqueue(p + 1, (u8)(x + 1), y);
+        if (y) reach_enqueue(p - ROOM_W, x, (u8)(y - 1));
+        if (y + 1 < ROOM_H) reach_enqueue(p + ROOM_W, x, (u8)(y + 1));
         // Every cell enters exactly once, so the fixed room-sized queue
         // cannot overflow even when the whole chamber is open.
         if (reach_tail >= ROOM_W * ROOM_H) return;
