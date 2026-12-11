@@ -3996,6 +3996,7 @@ local last_body_hit_source, last_body_hit_frame, body_hit_streak = 255, -120, 0
 local spike_escape_dir = 0
 local last_active_charge = 0
 local last_input_keys, b_uses = 0, 0
+b_tap_phase = 0
 local purchases, last_coins = 0, 0
 local shop_visits, visited_shop_rooms = 0, {}
 local max_combat_frames, max_route_frames = 0, 0
@@ -6552,6 +6553,24 @@ while frames < LIMIT do
         else
             keys = 0
         end
+    end
+    -- The cart casts the hero spell on B's RELEASE: a tap under 24 frames
+    -- is the attack spell, a longer hold the ward (magic.c magic_input).
+    -- Policy branches still assert B on every frame they want it, which
+    -- held B forever: the spell charged, never cast, and A never fired (a
+    -- Warden Sentinel then sat on Picsean until it died, #603). Shape any
+    -- B-only request into a tap: hold 4 frames, release 2 (the loop can
+    -- poll once across two emulator frames). Dialog keeps its plain B.
+    if keys % 4 == KEY_B and not (LS ~= 0 and emu:read8(LS) == 10) then
+        b_tap_phase = b_tap_phase + 1
+        if b_tap_phase > 4 then
+            -- No A here: A during a charge is the A+B chord, which
+            -- cancels the cast.
+            keys = keys - KEY_B
+            if b_tap_phase >= 6 then b_tap_phase = 0 end
+        end
+    else
+        b_tap_phase = 0
     end
     observe_trace(frames, room, world_mode, world_screen, px, py, hp, hp_max,
         mp, mp_max, target, observed_threat, keys, room_age,
