@@ -96,15 +96,34 @@ def main():
             f"expected one required {expected['name']}, got {len(specialists)} "
             f"enemies={[ (e['id'], e['hp'], e['ai2']) for e in active_enemies(pb) ]}")
         specialist = specialists[0]
-        sx = (pb.memory[specialist + 3] + 4) // 8
-        sy = (pb.memory[specialist + 7] + 4) // 8
         px = pb.memory[PL + 9] | (pb.memory[PL + 10] << 8)
         py = pb.memory[PL + 11] | (pb.memory[PL + 12] << 8)
         start = ((px + 2) // 8, (py + 8) // 8)
-        assert body_ok(tiles, width, height, sx, sy), \
-            f"{expected['name']} overlaps solid tile at {(sx, sy)}"
-        assert (sx, sy) in reachable(tiles, width, height, start), (
-            f"{expected['name']} at {(sx, sy)} is outside player component from {start}")
+        reach = reachable(tiles, width, height, start)
+        if pb.memory[specialist + 25] >> 4 > 8:
+            # 16x16 body (the Sentinel, the Reaper): its 2x2 tile footprint.
+            sx = (pb.memory[specialist + 3] + 4) // 8
+            sy = (pb.memory[specialist + 7] + 4) // 8
+            assert body_ok(tiles, width, height, sx, sy), \
+                f"{expected['name']} overlaps solid tile at {(sx, sy)}"
+            assert (sx, sy) in reach, (
+                f"{expected['name']} at {(sx, sy)} is outside player component from {start}")
+        else:
+            # 8x8 body (the Bellwarden is one Dread Bell tile, 6x6 hitbox).
+            # It roams from its spawn before this probe runs, so check the
+            # tiles its pixels actually cover, not a 16x16 footprint (#641:
+            # a different RNG stream parked it beside a pillar).
+            x, y = pb.memory[specialist + 3], pb.memory[specialist + 7]
+            cover = {(tx, ty) for tx in (x // 8, (x + 7) // 8)
+                     for ty in (y // 8, (y + 7) // 8)}
+            sx, sy = x // 8, y // 8
+            assert all(1 <= tx < width - 1 and 1 <= ty < height - 1
+                       and tiles[ty * width + tx] in WALKABLE
+                       for tx, ty in cover), \
+                f"{expected['name']} overlaps solid tile at {sorted(cover)}"
+            assert any((tx + dx, ty + dy) in reach for tx, ty in cover
+                       for dx in (-1, 0) for dy in (-1, 0)), (
+                f"{expected['name']} at {(sx, sy)} is outside player component from {start}")
         checked.append((sx, sy))
 
     # The two Warden cells retain the stage-scaled Sentinel. Local 15 is the

@@ -95,6 +95,11 @@ def main():
                 pb.tick()
             boosted_header = bytes(
                 pb.memory[0x9800 + 32 + 12:0x9800 + 32 + 19])
+            # Room frames may run between the write and the pause (how many
+            # depends on the room's resume cost), so pin the paused values.
+            assert pb.memory[screen] == 9, "START did not reopen the Pack"
+            paused = (pb.memory[surge], pb.memory[ascension])
+            assert paused[0] and paused[1], f"boosts expired early: {paused}"
             assert boosted_header != ordinary_header, (
                 "Pack health header did not expose temporary boosts")
             # Add a three-room Hunger curse, then visit Gear -> Status. Menu
@@ -110,7 +115,7 @@ def main():
                 pb.tick()
             assert pb.memory[screen] == 9, "Status page left the Pack screen"
             pb.tick(120)
-            assert (pb.memory[surge], pb.memory[ascension]) == (120, 135), (
+            assert (pb.memory[surge], pb.memory[ascension]) == paused, (
                 "Status page consumed paused temporary-effect time")
             pb.screen.image.save(ROOT / "tmp" / "pack-status.png")
             press(pb, "select")

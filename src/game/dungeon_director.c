@@ -62,6 +62,8 @@ static u8 enemy_can_fill_room(u8 id) {
         && id != ENEMY_RIFT_WARDEN
         && id != ENEMY_RIFT_CANTOR
         && id != ENEMY_VEIL_MAGUS
+        && id != ENEMY_HEX_WALKER   /* capped at 3 (#641) */
+        && id != ENEMY_ZAG_DART     /* capped at 2 (#641) */
         && id != ENEMY_VAULT_HAND
         && id != ENEMY_BANE_BRUTE
         /* 40..44 (Leybeam, Fuse Hurler, Sun/Nox Basilisk, Bubble) and
