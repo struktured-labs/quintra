@@ -45,6 +45,7 @@ from balance_arena import (CHAMPIONS, HARMFUL, STATUS_NAMES, HumanFilter,  # noq
                            noi_symbols, parse_stages)
 
 FPS = 59.7275
+PACE_STEP_MAX = 4             # room-loop turns per emulated frame, at most (#228)
 WINDOWS = (300, 600)          # 5 s and 10 s after a landing
 HAZARD_TILES = {31}           # BGT_SPIKES; rooms carry no pits
 DOT = {1, 2, 9}               # poison, burn, bleed tick for 1 and floor at 1 HP
@@ -407,7 +408,13 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
             obs, _, terminal, _ = env.step(action, 1)
             frame += 1
             loop_now = mem[s_loop] | (mem[s_loop + 1] << 8)
-            updates += (loop_now - loop_last) & 0xFFFF
+            step = (loop_now - loop_last) & 0xFFFF
+            # One emulated frame runs at most a couple of room-loop turns.
+            # A larger step is the game resetting or reloading the counter
+            # (loop.c, intro.c); counting it wrapped a cleared fight to
+            # 70644 updates in 6426 frames (#228).
+            if step <= PACE_STEP_MAX:
+                updates += step
             loop_last = loop_now
             hp, st, tk = obs["hp"], mem[s_kind], mem[s_ticks]
             # ---- status landings
