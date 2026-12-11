@@ -126,6 +126,10 @@ def main() -> None:
     live["hostiles"][0]["x"], live["hostiles"][0]["y"] = 72, 56
     assert controller_action(live, 0) == ACTION_RIGHT | ACTION_A, \
         "Sauran backed off a room enemy inside its Tail Spike reach"
+    # #835: the same for Vespine's Stinger.
+    live["class_id"] = 4
+    assert controller_action(live, 0) == ACTION_RIGHT | ACTION_A, \
+        "Vespine backed off a room enemy inside her Stinger reach"
 
     live["class_id"] = 0
     live["x"], live["y"] = 40, 32
