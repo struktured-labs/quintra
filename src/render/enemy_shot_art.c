@@ -111,6 +111,53 @@ static const u8 eshot_art[ESHOT_TILE_COUNT * 16] = {
     0x00, 0x00, 0x3C, 0x00, 0x42, 0x00, 0x5A, 0x18, 0x5A, 0x18, 0x42, 0x00, 0x3C, 0x00, 0x00, 0x00,
 };
 
+#if HSHOT_SHAPES
+// Hero shot shapes (#508): colours 1 (rim) and 3 (core) only, as the shared
+// bullet uses, so each class's palette row from #689 colours them the same.
+static const u8 hshot_art[HSHOT_TILE_COUNT * 16] = {
+    // Feather Shuriken (Corvin), A: a 4-point star, edge on
+    //      11   
+    //      11   
+    //      33   
+    //   11333311
+    //   11333311
+    //      33   
+    //      11   
+    //      11   
+    0x18, 0x00, 0x18, 0x00, 0x18, 0x18, 0xFF, 0x3C, 0xFF, 0x3C, 0x18, 0x18, 0x18, 0x00, 0x18, 0x00,
+    // Feather Shuriken, B: the star a quarter-turn on (it spins)
+    //           
+    //    11  11 
+    //    131131 
+    //     1331  
+    //     1331  
+    //    131131 
+    //    11  11 
+    //           
+    0x00, 0x00, 0x66, 0x00, 0x7E, 0x24, 0x3C, 0x18, 0x3C, 0x18, 0x7E, 0x24, 0x66, 0x00, 0x00, 0x00,
+    // Bubble Bolt (Picsean), A: a hollow bubble, lit top left
+    //     1111  
+    //    13   1 
+    //   1 3    1
+    //   1      1
+    //   1      1
+    //   1      1
+    //    1    1 
+    //     1111  
+    0x3C, 0x00, 0x62, 0x20, 0xA1, 0x20, 0x81, 0x00, 0x81, 0x00, 0x81, 0x00, 0x42, 0x00, 0x3C, 0x00,
+    // Bubble Bolt, B: the bubble squashed wide (it wobbles)
+    //           
+    //    111111 
+    //   1 33   1
+    //   1 3    1
+    //   1      1
+    //   1      1
+    //    111111 
+    //           
+    0x00, 0x00, 0x7E, 0x00, 0xB1, 0x30, 0xA1, 0x20, 0x81, 0x00, 0x81, 0x00, 0x7E, 0x00, 0x00, 0x00,
+};
+#endif
+
 void eshot_room_enter(u8 basilisk_art) BANKED {
 #if ESHOT_SHAPES
     // A Basilisk tier (1-3) owns tiles 10-25 for this room. The Fuse
@@ -121,6 +168,9 @@ void eshot_room_enter(u8 basilisk_art) BANKED {
     }
     VBK_REG = 1;
     set_sprite_data(ESHOT_TILE, ESHOT_TILE_COUNT, eshot_art);
+#if HSHOT_SHAPES
+    set_sprite_data(HSHOT_TILE, HSHOT_TILE_COUNT, hshot_art);
+#endif
     VBK_REG = 0;
     eshot_tile = (u8)(ESHOT_TILE + run_state.bosses_beaten % 9u);
 #else
