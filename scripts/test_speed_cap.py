@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Live-ROM: slower starting SPD, the raised SPD cap, and no wall clipping.
 
-SPD is fifths of a pixel per frame. Starters are Wolfkin 6 (5 + its
-FAST MOVEMENT perk), Vespine 6, Sauran/Corvin/Picsean 4. Run-earned SPD
+SPD is fifths of a pixel per frame. Starters are Vespine 7 (#214), Wolfkin
+6 (5 + its FAST MOVEMENT perk), Sauran/Corvin/Picsean 4. Run-earned SPD
 caps at PLAYER_SPD_MAX = 12 (2.4 px/f). Movement is applied one
 collision-checked pixel at a time, so even SPD 15 (3 px/f, beyond the cap
 plus Haste) must stop flush against walls and pillars.
@@ -15,7 +15,7 @@ X, Y = 9, 11
 MOVE_ACC = 23
 BGT_WALL = 2
 BGT_PILLAR = 21
-EXPECTED_START = (6, 4, 4, 4, 6)   # Wolfkin, Sauran, Corvin, Picsean, Vespine
+EXPECTED_START = (6, 4, 4, 4, 7)   # Wolfkin, Sauran, Corvin, Picsean, Vespine
 
 
 def pos(pb):
@@ -56,7 +56,9 @@ def main():
             assert pb.memory[PLAYER + SPD] == spd, (hero, pb.memory[PLAYER + SPD], spd)
         finally:
             pb.stop(save=False)
-    assert EXPECTED_START[0] == max(EXPECTED_START), "Wolfkin lost top speed"
+    # #214: Vespine alone is fastest; Wolfkin still outruns the other three.
+    assert EXPECTED_START[4] > EXPECTED_START[0] > max(EXPECTED_START[1:4]), \
+        "speed tiers drifted (want Vespine > Wolfkin > the rest)"
 
     pb = boot(1)
     try:
@@ -113,7 +115,7 @@ def main():
                 hold(pb, buttons, 50, no_overlap)
     finally:
         pb.stop(save=False)
-    print("[speed-cap] PASS starters 6/4/4/4/6, SPD 4..12 rates, no clipping at 3 px/f")
+    print("[speed-cap] PASS starters 6/4/4/4/7, SPD 4..12 rates, no clipping at 3 px/f")
 
 
 def _assert(ok, msg):

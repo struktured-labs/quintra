@@ -8,7 +8,7 @@ Numbers below are the Normal start, before relics. Hearts are health divided by 
 
 Caption: Wolfkin. Fang guards flame. Blade fighter.
 
-Four hearts. Magic 4. Attack 2. Defense 1. Speed 5. The select screen calls the role a blade fighter, the weapon “stab slash dash,” the power “homing fire + ward,” and the trait fast movement. The content names are Longblade (Claw Sword) on A and Moonfire on B. Moonfire is the only homing spell; hold B for Flame Ward. Wolfkin walks thorn tiles. A movement perk sits on the class; the screen’s words for it are FAST MOVEMENT, and it adds one speed when the run starts, so Wolfkin moves as fast as Vespine.
+Four hearts. Magic 4. Attack 2. Defense 1. Speed 5. The select screen calls the role a blade fighter, the weapon “stab slash dash,” the power “homing fire + ward,” and the trait fast movement. The content names are Longblade (Claw Sword) on A and Moonfire on B. Moonfire is the only homing spell; hold B for Flame Ward. Wolfkin walks thorn tiles. A movement perk sits on the class; the screen’s words for it are FAST MOVEMENT, and it adds one speed when the run starts, so Wolfkin outpaces the other three but not Vespine, the fastest champion.
 
 ## Sauran
 
@@ -40,4 +40,4 @@ Four hearts. Magic 10. Attack 1. Defense 1. Speed 4. The lowest attack on the ro
 
 Caption: Vespine. Sting defies rot. Fast striker.
 
-Three hearts. Magic 5. Attack 4. Defense 1. Speed 6. The fastest body, and the sharpest base attack. Role: fast striker. Weapon: Stinger, a fast, short-range strike. Power: Bramble, a line of poison thorns; hold for Thorn Mirror. Trait: strong elements. The content perk is poison synergy. Vespine crosses vents. Close range is the danger. Thorn Mirror is there so the finish does not have to be suicidal.
+Three hearts. Magic 5. Attack 4. Defense 1. Speed 7. The fastest body, alone at the top since #214, and the sharpest base attack. Role: fast striker. Weapon: Stinger, a fast, short-range strike. Power: Bramble, a line of poison thorns; hold for Thorn Mirror. Trait: strong elements. The content perk is poison synergy. Vespine crosses vents. Close range is the danger. Thorn Mirror is there so the finish does not have to be suicidal.

@@ -155,19 +155,22 @@ mod tests {
     }
 
     #[test]
-    fn starter_speed_is_slow_and_wolfkin_stays_fastest() {
+    fn starter_speed_tiers_vespine_then_wolfkin_then_the_rest() {
         // SPD is fifths of a pixel per frame. Starters were lowered by one
         // (2026-11-15) so run-earned speed toward the cap of 12 is felt.
-        // Wolfkin gets +1 from FAST MOVEMENT at init, tying Vespine on top.
+        // #214 (supersedes #98's "Wolfkin stays fastest"): Vespine alone is
+        // fastest at 7 (1.4 px/f). Wolfkin's FAST MOVEMENT adds +1 at init,
+        // so he moves at 6 (1.2), still ahead of the tank and casters (0.8).
         assert_eq!(classes::WOLFKIN.base_stats.spd, 5);
         assert_eq!(classes::SAURAN.base_stats.spd, 4);
         assert_eq!(classes::CORVIN.base_stats.spd, 4);
         assert_eq!(classes::PICSEAN.base_stats.spd, 4);
-        assert_eq!(classes::VESPINE.base_stats.spd, 6);
+        assert_eq!(classes::VESPINE.base_stats.spd, 7);
         let wolfkin = classes::WOLFKIN.base_stats.spd + 1;
-        for c in [&classes::SAURAN, &classes::CORVIN, &classes::PICSEAN, &classes::VESPINE] {
-            assert!(wolfkin >= c.base_stats.spd, "{} outran Wolfkin", c.name);
+        for c in [&classes::SAURAN, &classes::CORVIN, &classes::PICSEAN] {
+            assert!(wolfkin > c.base_stats.spd, "{} caught Wolfkin", c.name);
         }
+        assert!(classes::VESPINE.base_stats.spd > wolfkin, "Wolfkin caught Vespine");
     }
 
     #[test]
