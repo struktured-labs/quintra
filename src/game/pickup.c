@@ -861,13 +861,20 @@ u8 pickup_check_player_collision(void) BANKED {
                         hud_redraw_mp();
                         hud_show_mana(1);
                         sfx_play(SFX_HEART);
-                        break;
+                    } else {
+                        player.hp = (u8)(player.hp + 1);
+                        if (player.hp > player.hp_max) player.hp = player.hp_max;
+                        hud_redraw_hp();
+                        hud_show_heal(1);
+                        sfx_play(SFX_HEART);
                     }
-                    player.hp = (u8)(player.hp + 1);
-                    if (player.hp > player.hp_max) player.hp = player.hp_max;
-                    hud_redraw_hp();
-                    hud_show_heal(1);
-                    sfx_play(SFX_HEART);
+                    // A stacked Cinder heart (#527 budget) stays until it
+                    // has given every heal it holds.
+                    if (entities[i].ai_data[2]) {
+                        entities[i].ai_data[2]--;
+                        any = 1;
+                        continue;
+                    }
                     break;
                 case PICKUP_COIN_1:
                     // Match capped hearts/MP: a full purse must not eat a

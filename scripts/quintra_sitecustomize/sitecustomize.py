@@ -18,6 +18,12 @@ scripted routes keep leaving the village and taking Riftwild stage gates on
 contact (#282 otherwise holds them on a two-A prompt). test_exit_confirm.py
 sets QUINTRA_KEEP_EXIT_CONFIRM=1 to opt out; QUINTRA_KEEP_INTRO=1 also
 drops it, since no attract_mute write happens at all.
+Between frames the shim maps WRAM bank 1 at 0xD000 (#527). On a lag frame
+VBlank's OAM DMA runs with SVBK = 2 (oam_guard, #512), and a frame can end
+inside it: every test read of a 0xD000-0xDFFF variable (loop counter,
+current screen, Cinder pools...) then returned bank-2 bytes for one frame.
+The game's SVBK is put back before the next frame runs, so emulation is
+unchanged. QUINTRA_RAW_SVBK=1 opts out.
 stop() never writes <rom>.ram unless the caller passes ram_file=.
 A cart copied into a temp dir without its .noi still resolves symbols
 from rom/working/quintra.noi in the worktree.
@@ -136,21 +142,56 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
                 save = False
             return super().stop(save, *args, **kwargs)
 
+        def _quintra_svbk_restore(self):
+            saved = getattr(self, "_quintra_svbk", None)
+            if saved is not None:
+                self._quintra_svbk = None
+                self.memory[0xFF70] = saved
+
+        def _quintra_svbk_bank1(self):
+            if os.environ.get("QUINTRA_RAW_SVBK") == "1":
+                return
+            sv = self.memory[0xFF70]
+            if sv & 7 not in (0, 1):
+                self._quintra_svbk = sv
+                self.memory[0xFF70] = (sv & 0xF8) | 1
+
+        def save_state(self, *args, **kwargs):
+            # Snapshot the game's own SVBK, not the between-frame bank 1.
+            self._quintra_svbk_restore()
+            try:
+                return super().save_state(*args, **kwargs)
+            finally:
+                self._quintra_svbk_bank1()
+
+        def load_state(self, *args, **kwargs):
+            self._quintra_svbk = None
+            result = super().load_state(*args, **kwargs)
+            self._quintra_svbk_bank1()
+            return result
+
+        def _quintra_tick1(self, *rest, **kwargs):
+            self._quintra_svbk_restore()
+            result = super().tick(1, *rest, **kwargs)
+            self._quintra_svbk_bank1()
+            return result
+
         def tick(self, *args, **kwargs):
             # Split tick(n) so a boot_room-style tick(90) cannot run
             # run_state_init, the one-frame delay, and the foyer arm in
             # one host call (seen would be cleared then armed unobserved).
             keep_v = os.environ.get("QUINTRA_KEEP_VIGNETTES") == "1"
-            if keep_v and os.environ.get("QUINTRA_KEEP_INTRO") == "1":
-                return super().tick(*args, **kwargs)
             count = 1
             rest = args
             if args and isinstance(args[0], int):
                 count = args[0]
                 rest = args[1:]
             result = None
+            raw = keep_v and os.environ.get("QUINTRA_KEEP_INTRO") == "1"
             for _ in range(max(1, count)):
-                result = super().tick(1, *rest, **kwargs)
+                result = self._quintra_tick1(*rest, **kwargs)
+                if raw:
+                    continue
                 if not keep_v:
                     self._quintra_mark_seen()
                 self._quintra_mute_intro()

@@ -12,7 +12,8 @@ true inclusive time.
 Time is PyBoy's own cycle counter (140448 per frame in CGB double
 speed); LY and DIV read from a hook are not reliable mid-frame clocks.
 
-    PYTHONPATH=scripts/quintra_sitecustomize uv run --with pyboy \
+    PYTHONPATH=scripts/quintra_sitecustomize prlimit --as=12000000000 \
+        uv run --with pyboy \
         python scripts/profile_calls.py boss 2 [--frames 300] [--top 40]
 
 The scenario names are the ones scripts/perf_survey.py uses: "boss N"
@@ -29,6 +30,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 ROOT = Path(__file__).resolve().parent.parent
 NOI = ROOT / "rom/working/quintra.noi"
+CALL_OPS = (0xCD, 0xC4, 0xCC, 0xD4, 0xDC)
+RST_OPS = (0xC7, 0xCF, 0xD7, 0xDF, 0xE7, 0xEF, 0xF7, 0xFF)
+MAX_DEPTH = 64                     # shadow-stack frames kept
+MAX_RET_HOOKS = 4096               # distinct return sites hooked
 CYCLES_PER_FRAME = 140448          # CGB double speed, PyBoy _cycles()
 
 
@@ -60,7 +65,8 @@ class Profiler:
         self.edges = collections.Counter()   # (parent, child) -> incl
         self.hooked = {}            # (bank, addr) -> set of roles
         self.entry_name = {}
-        self.unmatched = 0
+        self.ret_hooks = set()
+        self.dropped = 0
         self.active = False
 
     # -- clock ---------------------------------------------------------
@@ -100,12 +106,24 @@ class Profiler:
     def _enter(self, name, sp, t):
         mem = self.pb.memory
         ret = mem[sp] | (mem[(sp + 1) & 0xFFFF] << 8)
-        if ret < 0x8000:
-            # Any return address: GBDK's banked trampoline resumes at an
-            # address that does not follow a CALL opcode.
+        if 3 <= ret < 0x8000:
+            # Hook a return address only where a call really left it: after
+            # a 3-byte CALL, or after the RST that GBDK's banked trampoline
+            # uses (it resumes at an RST 20h site). A tail-jumped or
+            # interrupt-entered function has data at [SP]; hooking that would
+            # patch a breakpoint into ROM data and let the game run wild.
             bank = 0 if ret < 0x4000 else mem[0xFF90]
-            if "ret" not in self.hooked.get((bank, ret), ()):
+            prev3, prev1 = mem[bank, ret - 3], mem[bank, ret - 1]
+            called = prev3 in CALL_OPS or prev1 in RST_OPS
+            if called and len(self.ret_hooks) < MAX_RET_HOOKS \
+                    and "ret" not in self.hooked.get((bank, ret), ()):
+                self.ret_hooks.add((bank, ret))
                 self._hook(bank, ret, "ret")
+        if len(self.stack) >= MAX_DEPTH:
+            # Frames that never saw their return: drop the oldest rather
+            # than grow without bound.
+            del self.stack[0]
+            self.dropped += 1
         self.stack.append([name, t, sp, 0])
 
     def _pop_to(self, sp, t):
@@ -226,7 +244,9 @@ def main(argv):
 
     total = a.frames * CYCLES_PER_FRAME
     print(f"[profile] boss stage index {a.arg}: {a.frames} frames, "
-          f"{loops} loops = {60.0 * loops / a.frames:.1f} fps")
+          f"{loops} loops = {60.0 * loops / a.frames:.1f} fps "
+          f"(return sites {len(prof.ret_hooks)}, unreturned frames dropped "
+          f"{prof.dropped})")
     print(f"{'function':40s} {'incl%':>7s} {'excl%':>7s} {'calls/loop':>10s}")
     for name, v in prof.incl.most_common(a.top):
         print(f"{name:40s} {100 * v / total:7.2f} {100 * prof.excl[name] / total:7.2f} "

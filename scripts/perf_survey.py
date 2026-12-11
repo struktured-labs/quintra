@@ -22,6 +22,12 @@ WINDOW = 30
 
 
 def loops(pb):
+    # The counter lives in switchable WRAM (D000-DFFF). On a lag frame
+    # pb.tick() can return inside VBlank's OAM DMA, while oam_guard maps WRAM
+    # bank 2 there (#512), so a plain read returned bank-2 bytes and the
+    # survey saw a counter jump (#527). Read the game's own bank 1.
+    if CLOCK >= 0xD000:
+        return pb.memory[1, CLOCK] | (pb.memory[1, CLOCK + 1] << 8)
     return pb.memory[CLOCK] | (pb.memory[CLOCK + 1] << 8)
 
 
