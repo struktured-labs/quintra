@@ -55,13 +55,12 @@ static u8 chart_current(void) {
     return SRAM_BASE[7] == chart_epoch();
 }
 
-// The terrain features a chart cell can name. Holes are left out: without
-// their bank-1 lips the body is a flat block that reads as nothing at
-// Compass scale. Index + 1, or 0 for open ground; ties go to the lower index.
-#define CHART_FEATURES 7
+// The terrain features a chart cell can name. Index + 1, or 0 for open
+// ground; ties go to the lower index, so a sinkhole wins only outright.
+#define CHART_FEATURES 8
 static const u8 chart_features[CHART_FEATURES] = {
     BGT_WILD_WATER, BGT_WILD_MOUNTAIN, BGT_TREE, BGT_WILD_REEDS,
-    BGT_WILD_STONE, BGT_WILD_STUMP, BGT_WILD_FLOWER
+    BGT_WILD_STONE, BGT_WILD_STUMP, BGT_WILD_FLOWER, BGT_WILD_HOLE
 };
 
 static u8 feature_slot(u8 t) {
@@ -73,6 +72,7 @@ static u8 feature_slot(u8 t) {
     case BGT_WILD_STONE:    return 5;
     case BGT_WILD_STUMP:    return 6;
     case BGT_WILD_FLOWER:   return 7;
+    case BGT_WILD_HOLE:     return 8;
     }
     return 0;
 }
@@ -153,9 +153,16 @@ void riftwild_chart_load_tiles(void) BANKED {
     set_bkg_data(RIFTWILD_CHART_ART_SLOT, 2, buf);
 }
 
+// A sinkhole's body is a flat block that reads as nothing at Compass scale,
+// so it shows its own bank-1 north lip instead: a pit under a rim, in the
+// field's crack palette (#291 slice 4).
 static void chart_put(u8 x, u8 y, u8 tile) {
     u8 attr = (tile == BGT_WILD_WATER) ? BGPAL_DOOR : BGPAL_FLOOR;
     if (tile == BGT_GRASS) return;   // recorded, but open ground
+    if (tile == BGT_WILD_HOLE) {
+        tile = RWA_HOLE_N;
+        attr = BGPAL_CRACK | 0x08;   // VRAM bank 1
+    }
     if (tile == BGT_WILD_MOUNTAIN || tile == BGT_WILD_REEDS)
         tile = (u8)(tile - BGT_WILD_MOUNTAIN + RIFTWILD_CHART_ART_SLOT);
     VBK_REG = 0; set_bkg_tiles(x, y, 1, 1, &tile);

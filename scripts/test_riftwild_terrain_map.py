@@ -3,8 +3,8 @@
 
 A field's terrain exists only while the hero stands in it, so every field
 entry records a three-tile summary in cart SRAM bank 2: the dominant
-water, mountain, tree, reeds, stone, stump or flower of the field's north
-half and of its SW and SE quadrants. The world Compass draws those tiles in the three
+water, mountain, tree, reeds, stone, stump, flower or sinkhole of the
+field's north half and of its SW and SE quadrants. The world Compass draws those tiles in the three
 other cells of each node's 2x2 block. It draws them before the node grid,
 so the grid is unchanged.
 
@@ -14,7 +14,9 @@ Checks, on a real handoff into the Riftwild and six seeded fields
     riftwild_chart_record runs (the end of riftwild_terrain_apply), taken
     by a hook: landmarks stamped later (a pool, a well ring) are not
     terrain and are not charted;
-  * the Compass draws exactly those tiles, on the base or water palette.
+  * the Compass draws exactly those tiles, on the base or water palette;
+    a sinkhole shows its bank-1 north lip in the crack palette (slice 4),
+    and at least one seeded field charts one.
     Nodes and walked paths are byte-identical to the Compass with no chart;
     every tile that differs is a chart cell that used to be blank;
   * the borrowed mountain/reed art equals the field art, and the field
@@ -32,13 +34,16 @@ from test_compass_map import close_compass, open_compass
 ROOT = Path(__file__).resolve().parents[1]
 GRASS, TREE = 35, 39
 FLOWER, WATER, STONE, STUMP = 96, 97, 98, 99
-MOUNTAIN, REEDS = 109, 110
-FEATURES = (WATER, MOUNTAIN, TREE, REEDS, STONE, STUMP, FLOWER)
+HOLE, MOUNTAIN, REEDS = 108, 109, 110
+FEATURES = (WATER, MOUNTAIN, TREE, REEDS, STONE, STUMP, FLOWER, HOLE)
+HOLE_MARK, BGPAL_CRACK = 22, 4   # riftwild_art.h RWA_HOLE_N
 ART_SLOT = 114
 MIN_SAMPLES = 6
 CHART_BANK, CHART_DATA = 2, 16
 BGPAL_FLOOR, BGPAL_DOOR = 0, 3
-FIELDS = (7, 14, 20, 25, 35)   # plus field 0: a plain field per climate zone
+# Plus field 0: a plain field per climate zone; 33 holds sinkholes. (Not 31:
+# its walked edge from 25 would cover the only mud mark.)
+FIELDS = (7, 14, 20, 25, 33, 35)
 RS_SEED = 2                    # run_state.run_seed (u32)
 
 
@@ -107,12 +112,13 @@ CLIMATE_MARK = {0: (3, BGPAL_DOOR), 4: (7, BGPAL_FLOOR), 5: (5, 5)}
 
 
 def climate_mark_art():
-    """The three marks' bank-1 art as riftwild_art.c defines it."""
+    """The climate marks' and the sinkhole lip's bank-1 art, as
+    riftwild_art.c defines it."""
     src = (ROOT / "src/render/riftwild_art.c").read_text()
     body = src[src.index("rw_terrain["):]
     body = body[body.index("{") + 1:body.index("};")]
     vals = [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{2})", body)]
-    return {i: bytes(vals[i * 16:(i + 1) * 16]) for i in (3, 5, 7)}
+    return {i: bytes(vals[i * 16:(i + 1) * 16]) for i in (3, 5, 7, HOLE_MARK)}
 
 
 def bank1_tile(pb, tile):
@@ -133,6 +139,9 @@ def chart_cells(records):
                 if r in CLIMATE_MARK:
                     mark, pal = CLIMATE_MARK[r]
                     cells[(x + dx, y + dy)] = (mark, pal | 0x08)
+                continue
+            if tile == HOLE:
+                cells[(x + dx, y + dy)] = (HOLE_MARK, BGPAL_CRACK | 0x08)
                 continue
             attr = BGPAL_DOOR if tile == WATER else BGPAL_FLOOR
             shown = tile - MOUNTAIN + ART_SLOT if tile in (MOUNTAIN, REEDS) else tile
@@ -177,7 +186,7 @@ def main():
         "Compass chart slots do not hold the mountain/reed art")
     for mark, want in climate_mark_art().items():
         assert bank1_tile(pb, mark) == want, (
-            f"Compass VRAM bank 1 tile {mark} is not its climate mark")
+            f"Compass VRAM bank 1 tile {mark} is not its chart mark")
     pb.screen.image.save(ROOT / "tmp" / "compass-riftwild-terrain.png")
     close_compass(pb, D.SCREEN, D.PL)
     assert vram_tiles(pb, MOUNTAIN, 2) == art, "Compass left the field art broken"
@@ -210,8 +219,9 @@ def main():
     assert drawn, "the Compass drew no terrain"
     marks = {got for xy, got in ((xy, charted[xy[1] * 20 + xy[0]]) for xy in drawn)
              if got[1] & 0x08}
-    assert {m[0] for m in marks} == {3, 5, 7}, (
-        f"climate marks drawn {sorted(marks)}: want snow, mud and sand")
+    assert {m[0] for m in marks} == {3, 5, 7, HOLE_MARK}, (
+        f"bank-1 marks drawn {sorted(marks)}: want snow, mud, sand and a "
+        "sinkhole")
 
     # Second visit: the field art must be re-read correctly.
     open_compass(pb, D.SCREEN, wait_lcd=True)

@@ -206,6 +206,14 @@ def assert_clear_net(pb, guard_bit, where):
         if pb.memory[RS + FLAGS] & guard_bit:
             # Pedestal restore is part of the same last-net: the implement
             # must appear at the cleared trail marker, not require a re-entry.
+            # pb.tick() can return mid game loop, between the flag write and
+            # the pedestal spawn of the same frame (#291 slice 4 moved the
+            # tick boundary there), so let that game frame finish first.
+            frame = pb.memory[addr("_loop_frame_counter")]
+            for _ in range(4):
+                if pb.memory[addr("_loop_frame_counter")] != frame:
+                    break
+                pb.tick()
             assert pedestal_pickup_present(pb), (
                 f"{where}: guard bit set but the waygear pedestal stayed empty")
             return
