@@ -70,3 +70,20 @@ Merged build (design-fold + main), median survival in seconds and boss damage be
 
 - Kit weapon odds (60/25/15) and the k < 3 weapon gate: pinned by `rush_ref.rs` tests, and the sweep gives no evidence either way.
 - The 60% heal and the ATK floor (see finding 3).
+
+## #757: rush opening (lane 12, 2026-12-11)
+
+Lane 10's sweep of #719 found 15 of 20 pilot rushes dead in fight 1 and none past fight 3. Grokbot's call: most rushes should clear fight 1 and some should reach fight 4 or later, using reversible HP numbers only. Motion, patterns and contact damage stay the campaign's. Contact damage is already the minimum half-heart, so it is not a lever.
+
+- **Kit HP floor:** `RUSH_HP_FLOOR` = 10 half-hearts (`boss_rush.c`, mirrored in `rush_ref.rs`). Vespine started on 6.
+- **Colossus HP share:** `rush_colossus_hp_pct` = 70% for fight 1, 75% for fight 2, 80% for fights 3–9, applied after the campaign HP (#661's 40/32/27% still applies first). Hexa Dragmar is not scaled.
+
+`balance_rush.py --skills bot average --policy greedy` on design-fold 86e65773:
+
+| | rushes | clear fight 1 | reach fight 4 | furthest |
+|---|---|---|---|---|
+| before (seeds 1–10) | 20 | 6 | 0 | fight 3 |
+| after (seeds 1–10) | 20 | 17 | 5 | fight 5 |
+| after (seeds 101–120, fresh) | 40 | 38 | 19 | fight 5 |
+
+Fight 5 (Bogheart) still ends every rush that reaches it, with 67–180 HP left on the boss. Fight 3 (Cinder Rex) runs to the 10,800-frame cap in 10 of 32 fresh fights, across Vespine, Wolfkin and Sauran at ATK 4–8. That is the pilot against Rex's armour windows (as in #202), not the rush HP; it is left for a later call.
