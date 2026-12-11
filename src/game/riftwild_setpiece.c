@@ -895,6 +895,264 @@ static void dress_slow(u8 *tp, u8 *ap, u8 i, u8 h) {
     *ap = cell_attr;
 }
 
+// Hot path of the dress pass in hand-written SM83 (#755): blank cells and
+// plain or clumped ground (RWK_GRASS..RWK_MUD), the bulk of a field. It
+// walks the run from tp until a cell it does not own (trail, canopy, crag,
+// the slow kinds, or the stamp range)
+// and returns (hb << 8) | cells done; the C loop takes that cell as before.
+// Same answers as the C cases it replaces: MIX/BLK per orientation, then
+// grass marks or the snow/sand/mud alternate art. A run that meets the
+// stamp range stops at its first cell (n is clamped on entry, so the cell
+// loop never tests the range). Registers: DE = tp,
+// B = h, C = i or scratch. Frame: k, n0, b, cy, ap - tp (2); after the
+// return address, the stack arguments i, n, hb (callee pops, sdcccall 1).
+static u16 dress_fast(u8 *tp, u8 *ap, u8 i, u8 n, u8 hb) __naked {
+    (void)tp; (void)ap; (void)i; (void)n; (void)hb;
+__asm
+    add sp,#-6
+    ld a,c
+    sub a,e
+    ld c,a
+    ld a,b
+    sbc a,d
+    ld b,a
+    ldhl sp,#4
+    ld (hl),c
+    inc hl
+    ld (hl),b
+    ld a,(#_dl_lo)
+    ld hl,#_dl_hi
+    cp a,(hl)
+    jr nc,10007$
+    ld c,a
+    ldhl sp,#8
+    ld a,(hl)
+    cp a,c
+    jr c,10006$
+    ld hl,#_dl_hi
+    cp a,(hl)
+    jr nc,10007$
+    ldhl sp,#9
+    ld a,(hl)
+    ldhl sp,#1
+    ld (hl),a
+    jp 10099$
+10006$:
+    ld b,a
+    ld a,c
+    sub a,b
+    ldhl sp,#9
+    cp a,(hl)
+    jr nc,10007$
+    ld (hl),a
+10007$:
+    ldhl sp,#9
+    ld a,(hl)
+    ldhl sp,#1
+    ld (hl),a
+10000$:
+    ld a,(de)
+    ld hl,#_rw_kind
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    or a,a
+    jp z,10090$
+    cp a,#RWK_PATH
+    jp nc,10099$
+    ldhl sp,#0
+    ld (hl),a
+    ldhl sp,#8
+    ld c,(hl)
+    ld a,(#_dl_vertical)
+    or a,a
+    jr nz,10002$
+    ld a,(#_dl_mix)
+    xor a,c
+    jr 10003$
+10002$:
+    ld a,c
+    add a,a
+    add a,a
+    add a,a
+    ld hl,#_dl_fixed
+    xor a,(hl)
+10003$:
+    ld b,a
+    ldhl sp,#10
+    ld a,(hl)
+    ld l,a
+    srl a
+    srl a
+    srl a
+    xor a,l
+    add a,b
+    ld b,a
+    ld a,(#_dl_vertical)
+    or a,a
+    jr nz,10004$
+    ld a,(#_dl_boff)
+    add a,c
+    srl a
+    and a,#15
+    ld hl,#_rw_cx
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    jr 10005$
+10004$:
+    ld a,c
+    srl a
+    and a,#15
+    ld hl,#_rw_cy
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    ldhl sp,#3
+    ld (hl),a
+    ld a,c
+    srl a
+    and a,#1
+    ld hl,#_dl_fixed
+    add a,(hl)
+    srl a
+    and a,#15
+    ld hl,#_rw_cx
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    ldhl sp,#3
+    xor a,(hl)
+10005$:
+    ld hl,#_dl_bfix
+    xor a,(hl)
+    ldhl sp,#2
+    ld (hl),a
+    ldhl sp,#0
+    ld a,(hl)
+    dec a
+    jr nz,10020$
+    ld a,b
+    and a,#0x20
+    ldhl sp,#2
+    xor a,(hl)
+    ld hl,#_rw_mk
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    or a,a
+    jr z,10011$
+    ld c,a
+    ld a,b
+    and a,#3
+    ld a,c
+    jr nz,10013$
+    ld a,#RWA_GRASS_PLAIN
+    jr 10013$
+10011$:
+    ld a,b
+    and a,#31
+    ld a,#RWA_GRASS_PLAIN
+    jr nz,10013$
+    ld a,#RWA_GRASS_SPRIG
+10013$:
+    ld (de),a
+    jr 10030$
+10020$:
+    ldhl sp,#2
+    ld a,(hl)
+    ld hl,#_rw_mk
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    or a,a
+    jr z,10021$
+    ld a,b
+    and a,#3
+    jp z,10090$
+    jr 10022$
+10021$:
+    ld a,b
+    and a,#31
+    jp nz,10090$
+10022$:
+    ldhl sp,#0
+    ld c,(hl)
+    ldhl sp,#2
+    ld a,(hl)
+    xor a,b
+    and a,#0x40
+    ld hl,#_rw_alt_a
+    jr z,10023$
+    ld hl,#_rw_alt_b
+10023$:
+    ld a,c
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    ld (de),a
+10030$:
+    ld c,#0x08
+    bit 7,b
+    jr z,10031$
+    ld c,#0x28
+10031$:
+    ldhl sp,#4
+    ld a,(hl+)
+    ld h,(hl)
+    ld l,a
+    add hl,de
+    ld a,(hl)
+    or a,c
+    ld (hl),a
+10090$:
+    inc de
+    ldhl sp,#8
+    inc (hl)
+    ld a,(#_dl_step)
+    ldhl sp,#10
+    add a,(hl)
+    ld (hl),a
+    ldhl sp,#9
+    dec (hl)
+    jp nz,10000$
+10099$:
+    ldhl sp,#9
+    ld c,(hl)
+    ldhl sp,#1
+    ld a,(hl)
+    sub a,c
+    ld c,a
+    ldhl sp,#10
+    ld b,(hl)
+    add sp,#6
+    pop hl
+    add sp,#3
+    jp (hl)
+__endasm;
+}
+
 // One loop body per orientation, so the cell path never re-tests it.
 // PAR(i): canopy/crag quarter from parity; MIX(i): the (y << 3) ^ x term;
 // WHOLE(i): the cell's aligned 2x2 block is a complete tree/crag metatile.
@@ -903,8 +1161,16 @@ static void dress_slow(u8 *tp, u8 *ap, u8 i, u8 h) {
 #define DRESS_RUN(name, PAR, MIX, WHOLE, BLK)                                  \
 static void name(u8 *tp, u8 *ap, u8 i, u8 n, u8 hb) {                       \
     u8 k, h, b;                                                             \
+    u16 r;                                                                  \
     dl_i0 = i;                                                              \
     for (; n; --n, ++tp, ++ap, ++i, hb += dl_step) {                        \
+        r = dress_fast(tp, ap, i, n, hb);                                   \
+        b = (u8)r;                                                          \
+        if (b) {                                                            \
+            n -= b;                                                         \
+            if (!n) break;                                                  \
+            tp += b; ap += b; i += b; hb = (u8)(r >> 8);                    \
+        }                                                                   \
         k = rw_kind[*tp];                                                   \
         if (!k) continue;                                                   \
         if (i >= dl_lo && i < dl_hi) k = RWK_SLOW;                          \

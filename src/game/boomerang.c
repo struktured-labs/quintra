@@ -1,4 +1,4 @@
-#pragma bank 19
+#pragma bank 38
 
 #include <gb/gb.h>
 

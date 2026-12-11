@@ -185,15 +185,47 @@ static const u8 outdoor_attr_lut[256] = {
 
 // One logical outdoor line (32 ids) into physical order from `p`, with its
 // palettes. Shared by rows and columns.
+// attrs[i] = outdoor_attr_lut[tiles[i]] for 32 cells, a gate boulder taking
+// gate_boulder_attr (#755: a third of the compiled loop). DE = tiles,
+// BC = attrs (sdcccall 1); the counter lives in a pushed stack byte.
+static void outdoor_attr_pass(u8 *tiles, u8 *attrs) __naked {
+    (void)tiles; (void)attrs;
+__asm
+    ld a,#32
+    push af
+10100$:
+    ld a,(de)
+    cp a,#BGT_GATE_BOULDER
+    jr z,10101$
+    ld hl,#_outdoor_attr_lut
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    jr 10102$
+10101$:
+    ld a,(#_gate_boulder_attr)
+10102$:
+    ld (bc),a
+    inc de
+    inc bc
+    ldhl sp,#1
+    dec (hl)
+    jr nz,10100$
+    pop af
+    ret
+__endasm;
+}
+
+// The ids are two block copies around the wrap; the palettes are one pass
+// over the copied ids (#755: the old per-cell wrap cost 0.19 frame a line).
 static void outdoor_emit(const u8 *line, u8 p, u8 *tiles, u8 *attrs) {
-    u8 i, t;
-    for (i = 0; i < 32; ++i) {
-        t = line[i];
-        tiles[p] = t;
-        attrs[p] = (t == BGT_GATE_BOULDER)
-            ? gate_boulder_attr : outdoor_attr_lut[t];
-        p = (u8)((p + 1) & 31);
-    }
+    u8 first = (u8)(32 - p);
+    memcpy(tiles + p, line, first);
+    if (p) memcpy(tiles, line + first, p);
+    outdoor_attr_pass(tiles, attrs);
 }
 
 // One outdoor (Riftwild) BG row in physical order. Outdoor wide_tile() never
@@ -244,6 +276,35 @@ static void outdoor_column(u8 logical_x, u8 *tiles, u8 *attrs) {
 // Render a complete logical 31x31 field plus its deterministic overscan into
 // the rotated hardware map. Building each physical row in a 32-byte buffer
 // avoids any assumption that GBDK's rectangular writer wraps at map edges.
+// Streamed line writes (#755). set_bkg_tiles spent ~370 cycles a byte on a
+// whole line, a fifth of a seam line's cost; these are STAT-safe too.
+static void write_wide_row(u8 physical_y, u8 *tiles, u8 *attrs) {
+    u8 *dst = (u8 *)(0x9800u + ((u16)physical_y << 5));
+    VBK_REG = 0;
+    vmemcpy(dst, tiles, 32);
+    VBK_REG = 1;
+    vmemcpy(dst, attrs, 32);
+    VBK_REG = 0;
+}
+
+static void column_bytes(u8 *dst, const u8 *src) {
+    u8 n = 32;
+    do {
+        while (STAT_REG & STATF_BUSY) {}
+        *dst = *src++;
+        dst += 32;
+    } while (--n);
+}
+
+static void write_wide_column(u8 physical_x, u8 *tiles, u8 *attrs) {
+    u8 *dst = (u8 *)(0x9800u + physical_x);
+    VBK_REG = 0;
+    column_bytes(dst, tiles);
+    VBK_REG = 1;
+    column_bytes(dst, attrs);
+    VBK_REG = 0;
+}
+
 void tiles_prepare_wide_field(void) BANKED {
     u8 logical_x, logical_y;
     u8 outdoor = run_state.world_mode;
@@ -295,11 +356,7 @@ void tiles_stream_wide_column(u8 logical_x, u8 physical_x) BANKED {
                 logical_x, logical_y);
         }
     }
-    VBK_REG = 0;
-    set_bkg_tiles(physical_x, 0, 1, 32, tiles);
-    VBK_REG = 1;
-    set_bkg_tiles(physical_x, 0, 1, 32, attrs);
-    VBK_REG = 0;
+    write_wide_column(physical_x, tiles, attrs);
 }
 
 static void stream_wide_row(u8 logical_y, u8 physical_y) {
@@ -319,11 +376,7 @@ static void stream_wide_row(u8 logical_y, u8 physical_y) {
                 logical_x, logical_y);
         }
     }
-    VBK_REG = 0;
-    set_bkg_tiles(0, physical_y, 32, 1, tiles);
-    VBK_REG = 1;
-    set_bkg_tiles(0, physical_y, 32, 1, attrs);
-    VBK_REG = 0;
+    write_wide_row(physical_y, tiles, attrs);
 }
 
 static void draw_area_label(u8 kind) {
