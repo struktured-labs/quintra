@@ -21,6 +21,11 @@ through PyBoy's banked view and never touches the MBC registers (#550).
 
   uv run --with pyboy python scripts/balance_rush.py --seeds 40 \
       --skills bot average nonexpert --out tmp/balance/rush.csv
+
+--heroes picks each hero on class select (SELECT on the reveal page), so a
+per-hero sweep needs no lucky seeds; rows carry picked=1. --continue rewinds
+a lost fight (death or timeout), records the loss, grants the kill and goes
+on, so all ten fights are measured (#812: a timeout used to end the run).
 """
 from __future__ import annotations
 
@@ -39,7 +44,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from balance_arena import CHAMPIONS, HumanFilter, noi_symbols  # noqa: E402
 
-TITLE, ROOM, BOSS = 1, 5, 7
+TITLE, CLASS_SELECT, ROOM, BOSS = 1, 2, 5, 7
 ENT_PICKUP = 3                 # entity_type_t (entity.h)
 PAGE_REVEAL, PAGE_INTER, PAGE_RESULTS = 0, 1, 2
 # rush_sav_t in SRAM bank 3 (boss_rush.c), packed by SDCC.
@@ -52,6 +57,7 @@ CARD_NAMES = {20: "IRON HEART", 21: "SPEED RING", 22: "POWERSTONE", 23: "TOUGH S
               45: "BOOMERANG", 46: "HOOKSHOT", 47: "MORNINGSTAR", 48: "BOMB BAG"}
 # "greedy": a player reading the cards. Weapons and ATK first; a heart when
 # the next fight would start low.
+POST_REWIND_FRAMES = 3600     # #812: kill beat + walk to the intermission
 GREEDY = [31, 30, 27, 22, 29, 20, 23, 26, 21, 47, 48, 45, 46, 25, 28, 24]
 
 
@@ -101,6 +107,35 @@ def run_rush(task: dict) -> list[dict]:
             if mem[env.addrs["_loop_current_screen"]] == BOSS:
                 break
         pb.tick(20)
+        if task.get("hero"):
+            # #812: PICK the hero as a player does: SELECT on the reveal page
+            # opens class select, DOWN to the hero, A (RUN_INIT rerolls the
+            # kit for that hero; the results page tags the run PICKED). Never
+            # SELECT there (it toggles Easy) or B (back to the title).
+            want = CHAMPIONS.index(task["hero"])
+            cursor = syms["_class_select_cursor"]
+            screen = env.addrs["_loop_current_screen"]
+            pb.button("select")
+            for _ in range(300):
+                pb.tick()
+                if mem[screen] == CLASS_SELECT:
+                    break
+            assert mem[screen] == CLASS_SELECT, "PICK: reveal SELECT did not open class select"
+            pb.tick(20)
+            for _ in range(len(CHAMPIONS)):
+                if mem[cursor] == want:
+                    break
+                pb.button("down")
+                pb.tick(8)
+            assert mem[cursor] == want, f"PICK: cursor {mem[cursor]} never reached {want}"
+            pb.button("a")
+            for _ in range(600):
+                pb.tick()
+                if mem[screen] == BOSS:
+                    break
+            pb.tick(20)
+            assert mem[screen] == BOSS and mem[pl] == want, (
+                f"PICK: back on screen {mem[screen]} with hero {mem[pl]}, wanted {want}")
         seed = int.from_bytes(sram2(mem, R_SEED, 4), "little")
         cls = mem[pl]
         hero = CHAMPIONS[cls] if cls < 5 else str(cls)
@@ -140,7 +175,8 @@ def run_rush(task: dict) -> list[dict]:
                                spd=mem[pl + PL_SPD], lck=mem[pl + PL_LCK],
                                weapon=mem[pl + PL_WEAPON], dmg_taken=0, hits=0,
                                hp_min=obs["hp"], frames=0, outcome="timeout",
-                               hp_kill=-1, heal=0, offers="", took="")
+                               hp_kill=-1, heal=0, offers="", took="",
+                               picked=int(bool(task.get("hero"))))
                     cur.update(boss_hp0=0, boss_hp_end=0, revived=0, finisher="",
                                inv=sum(1 for i in range(16) if mem[pl + PL_INV + i] != 0xFF))
                     frame = 0
@@ -184,6 +220,11 @@ def run_rush(task: dict) -> list[dict]:
                     pb.load_state(snap)
                     env._held = 0
                     cur["revived"] = 1
+                    # #812: the rewound fight starts its clock over. Left at
+                    # fight_frames after a timeout, the check below ended the
+                    # run on the next tick and no later fight was measured.
+                    frame = 0
+                    last_hp = mem[pl + 2]
                     snap = None
                     if task["finisher"]:
                         # A real kill: the boss at 1 HP, the hero invulnerable,
@@ -212,14 +253,21 @@ def run_rush(task: dict) -> list[dict]:
                             cur["finisher"] = "real"
                         mem[pl + 15] = 240   # through the post-kill beat
                         finishing = 0
-                if hp < last_hp:
-                    cur["dmg_taken"] += last_hp - hp
-                    cur["hits"] += 1
-                cur["hp_min"] = min(cur["hp_min"], hp)
+                if not cur.get("revived"):
+                    # After a rewind the row already holds the loss; the
+                    # finisher frames that follow are not part of it.
+                    if hp < last_hp:
+                        cur["dmg_taken"] += last_hp - hp
+                        cur["hits"] += 1
+                    cur["hp_min"] = min(cur["hp_min"], hp)
+                    cur["frames"] = frame
                 last_hp = hp
-                cur["frames"] = frame
-                if frame >= task["fight_frames"]:
-                    cur["outcome"] = "timeout"
+                # After a rewind the kill is granted: the beat and the walk
+                # to the intermission get their own stuck guard, not the
+                # fight's clock (a short --fight-frames would cut them off).
+                if frame >= (POST_REWIND_FRAMES if cur.get("revived") else task["fight_frames"]):
+                    if not cur.get("revived"):
+                        cur["outcome"] = "timeout"
                     rows.append(cur)
                     outcome_run = "timeout"
                     break
@@ -298,16 +346,19 @@ def main() -> int:
     ap.add_argument("--finisher", action="store_true",
                     help="with --continue: after a rewind, set the boss to 1 HP and keep the hero "
                          "invulnerable until the pilot lands the real kill (true spoils)")
+    ap.add_argument("--heroes", nargs="+", choices=CHAMPIONS, default=None,
+                    help="pick each hero on class select (the rush's SELECT path) instead of "
+                         "the seed's draw; one task per hero per seed and skill")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/balance/rush.csv")
     args = ap.parse_args()
     tasks = [dict(rom=str(args.rom), skill=s, policy=args.policy,
                   seed=args.seed_base + i * 7919, fight_frames=args.fight_frames,
                   finisher=args.finisher, **{"continue": args.cont},
-                  max_frames=args.max_frames)
-             for s in args.skills for i in range(args.seeds)]
+                  max_frames=args.max_frames, hero=h)
+             for s in args.skills for h in (args.heroes or [None]) for i in range(args.seeds)]
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    fields = ["skill", "policy", "seed", "hero", "weapon0", "fight", "outcome", "frames",
+    fields = ["skill", "policy", "seed", "hero", "picked", "weapon0", "fight", "outcome", "frames",
               "hp_in", "hp_max", "hp_min", "hp_kill", "boss_hp0", "boss_hp_end", "dmg_taken", "hits", "heal",
               "hp_after_heal", "hp_max_next", "inv", "inv_next", "finisher", "revived", "spoils_left", "spoils_kinds", "atk", "def_", "spd", "lck", "weapon", "offers", "took",
               "run", "reached", "deaths_total"]

@@ -14,6 +14,7 @@ scripts/test_ascended_walk_tiles.py
 scripts/test_astral_spear.py
 scripts/test_attack_physics_relics.py
 scripts/test_auto_waygear.py
+scripts/test_balance_rush_continue.py
 scripts/test_bane_brute.py
 scripts/test_basilisk_art.py
 scripts/test_basilisk_tanky.py
