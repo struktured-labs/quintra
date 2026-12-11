@@ -31,7 +31,7 @@ void large_boss_reset(void) BANKED { large_boss_index=254; }
 
 u8 large_boss_draw(u8 oam) BANKED {
     entity_t *e;
-    u8 i, r, c, width, height, tile=40, pal;
+    u8 i, width, height, tile=40, pal;
     i16 x,y;
     if (large_boss_index==254) {
         large_boss_index=255;

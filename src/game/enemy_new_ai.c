@@ -115,7 +115,6 @@ static void veil_magus_tick(entity_t *e, const enemy_def_t *def) {
                 adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
                 ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
                 if (adx + ady < 24) continue;
-                if (adx + ady < 16) continue;
                 if (!walkable_px(nx, ny)) continue;
                 e->x = FIX8(nx);
                 e->y = FIX8(ny);
