@@ -89,7 +89,7 @@ def run_rush(task: dict) -> list[dict]:
             if mem[env.addrs["_loop_current_screen"]] == TITLE:
                 break
         pb.tick(30)
-        # Seed: rs = (lfc << 8) ^ 0x5EED1A2B on the press frame.
+        # Seed (#758): rs = (lfc * 0x9E3779B1) ^ 0x5EED1A2B on the press frame.
         seed16 = task["seed"] & 0xFFFF
         pb.button_press("b")
         for _ in range(4):
