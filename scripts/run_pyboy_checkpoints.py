@@ -21,13 +21,15 @@ ROOM_W, ROOM_H = 20, 17
 SCREEN_ROOM = 5
 SCREEN_DIALOG = 10
 DIR_ACTIONS = (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT)
-# #861: 40..54 are Hexa Dragmar's BG body patterns (HEXA_BG_TILE..), walkable
-# in room_tile_walkable like the 55..63 projections. Left out, every Hexa limb
-# sat "inside a wall": no firing lane, no route, and Wolfkin, Corvin and
-# Vespine timed out at full Hexa HP.
+# Mirror of room_tile_walkable (room_world.c); test_pilot_walkable.py pins
+# the two sets equal. 111..122 are the note plates and the pressed switch,
+# 96/105..107 Riftwild flower, mud, sand and snow (lane 5 QA: the pilot read
+# them as walls), 40..54 Hexa's body art (#861: left out, every limb sat
+# inside a wall and three kits timed out at full Hexa HP), 55..63 the
+# screen-scale Colossus projections.
 WALKABLE = {1, 3, 7, *range(9, 21), 23, 31, 33, 34, 35, 36,
-            *range(40, 55),
-            *range(55, 64)}  # screen-scale boss BG projections are visual space
+            *range(40, 55), *range(55, 64), 96, *range(105, 108),
+            *range(111, 123)}
 FULL_BODY_BLOCKERS = {21, 25, 28, 29, 30}
 ENTRY_STATE_RE = re.compile(
     r"quintra-stage-(\d{2})-entry-([a-z]+)(-easy)?\.pyboy$")

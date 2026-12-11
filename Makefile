@@ -201,6 +201,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pickup_feedback.py
 	$(PYBOY_RUN) scripts/test_stat_max_pickup.py
 	python3 scripts/test_stat_drop_curve.py
+	python3 scripts/test_pilot_walkable.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
 	$(PYBOY_RUN) scripts/test_hero_gear_word.py
 	$(PYBOY_RUN) scripts/test_law_lock_readable.py
