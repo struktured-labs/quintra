@@ -14,6 +14,7 @@
 #include "game/sun_lattice.h"
 #include "game/room.h"
 #include "game/magic.h"
+#include "render/enemy_shot_art.h"
 #include "render/tiles.h"
 #include "content.h"
 
@@ -172,6 +173,9 @@ u8 projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED {
         /* Assign, do not OR: a recycled slot must not keep dir/slash bits. */
         e->ai_data[7] = PROJ_FANG_TRAVEL;
     }
+    // The shape belongs to the weapon, not the hero (#508).
+    e->ai_data[4] = (kind == PROJ_SHURIKEN) ? PROJ_VIS_HSHOT_STAR
+        : (kind == PROJ_BUBBLE) ? PROJ_VIS_HSHOT_BUBBLE : 0;
     if ((kind == PROJ_SPIKE && player.class_id == 0
             && player.starter_weapon == classes[0].starter_weapon)
         || kind == PROJ_SPEAR) {
@@ -184,6 +188,26 @@ u8 projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED {
         sfx_play_weapon(kind);
     else sfx_play(SFX_FIRE);
     return idx;
+}
+
+// One shimmer frame for an ordinary player shot. A hero shape (#508) draws
+// from VRAM bank 1 while it is loaded; a Basilisk room (or one arriving
+// mid-flight) gets the shared bullet, and the bank bit follows the tile
+// every frame. Locals and one store per field: SDCC spilled each field
+// pointer to the stack when this was written inline.
+static void projectile_player_frame(entity_t *e) {
+    u8 ph = (u8)(e->ai_data[0] + 1);
+    u8 vis = e->ai_data[4];
+    u8 pal = (u8)(e->palette & (u8)~0x08u);
+    u8 t = (ph & 0x02) ? SPR_BULLET_B : SPR_BULLET;
+    e->ai_data[0] = ph;
+    if ((vis & (PROJ_VIS_HSHOT_STAR | PROJ_VIS_HSHOT_BUBBLE)) && HSHOT_ON()) {
+        t = (u8)(((vis & PROJ_VIS_HSHOT_STAR) ? HSHOT_STAR : HSHOT_BUBBLE)
+            + ((ph >> 1) & 1u));
+        pal |= 0x08u;
+    }
+    e->sprite_tile = t;
+    e->palette = pal;
 }
 
 // Keep relic-only pointer work out of the dense hostile-bullet stack frame.
@@ -209,9 +233,7 @@ static u8 projectile_update_player(entity_t *e, u8 idx) {
         && e->ai_data[6] != PROJ_AUX_SWORD_BEAM
         && e->ai_data[6] != PROJ_AUX_SWORD_PU
         && !MAGIC_IS_SHOT(e)) {
-        e->ai_data[0] = (u8)(e->ai_data[0] + 1);
-        e->sprite_tile = (u8)((e->ai_data[0] & 0x02)
-            ? SPR_BULLET_B : SPR_BULLET);
+        projectile_player_frame(e);
     }
     return 1;
 }

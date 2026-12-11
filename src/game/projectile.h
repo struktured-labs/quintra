@@ -71,6 +71,10 @@ void projectile_sync_player_relics(void) BANKED;
 // the actual aim so a thrust reads in the direction the player chose.
 #define PROJ_VIS_FLIP_X 0x01
 #define PROJ_VIS_FLIP_Y 0x02
+// Player shots drawn with a hero shape when it is loaded (#508; the draw
+// path reads only the flip bits, so these never reach OAM).
+#define PROJ_VIS_HSHOT_STAR   0x04   // Feather Shuriken
+#define PROJ_VIS_HSHOT_BUBBLE 0x08   // Bubble Bolt
 // Hostile projectile fired under Confusion. It can bruise other monsters;
 // hostile shots retain source enemy ID + 1 in ai_data[5] for status payloads.
 #define PROJ_HOSTILE_CONFUSED 0x80
