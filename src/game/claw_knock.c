@@ -57,14 +57,21 @@ u8 claw_knock_dir(const entity_t *shot, const entity_t *ej) BANKED {
     return (u8)(ax | (ay << 2));
 }
 
-u8 claw_rend_blade(const entity_t *shot) BANKED {
+// The shots a form reaches: the blade's stab and spin segments, and the
+// full-heart flick (the sword beam, #210 slice 2). Not the travelling Fang
+// lanes (Will wave, Howl, Moonfang) or the MAX blades.
+static u8 claw_form_shot(const entity_t *shot) {
+    if (shot->ai_data[6] == PROJ_AUX_SWORD_BEAM) return 1;
     return (u8)(PROJ_IS_WOLFKIN_BLADE(shot)
-        && !(shot->ai_data[7] & SWORD_MAX_BLADE)
-        && CLAW_FORM() == CLAW_REND);
+        && !(shot->ai_data[7] & SWORD_MAX_BLADE));
 }
 
-// Blade segments only: travelling Fang lanes (Will wave, Howl, Moonfang)
-// and MAX blades are authored, capped volleys and keep their own riders.
+u8 claw_rend_blade(const entity_t *shot) BANKED {
+    return (u8)(claw_form_shot(shot) && CLAW_FORM() == CLAW_REND);
+}
+
+// Blade segments and the flick only (claw_form_shot): travelling Fang
+// lanes and MAX blades are authored, capped volleys with their own riders.
 // Rendclaw bleeds ordinary bodies (never a boss-class one, and never over
 // a status the hero's magic already put there); 48 frames of Bleed is at
 // most 2 HP (status.c: 1 HP per 24 frames moved). A hit on a body already
@@ -74,8 +81,7 @@ u8 claw_rend_blade(const entity_t *shot) BANKED {
 u8 claw_form_hit(const entity_t *shot, u8 enemy_idx, u8 dmg) BANKED {
     const entity_t *ej = &entities[enemy_idx];
     u8 form;
-    if (!PROJ_IS_WOLFKIN_BLADE(shot) || (shot->ai_data[7] & SWORD_MAX_BLADE))
-        return dmg;
+    if (!claw_form_shot(shot)) return dmg;
     form = CLAW_FORM();
     if (form == CLAW_REND && !claw_heavy(ej)) {
         if (enemy_status_kind[enemy_idx] == QSTATUS_NONE)
