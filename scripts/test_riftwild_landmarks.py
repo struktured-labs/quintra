@@ -244,6 +244,7 @@ def cross_to(pb, target, x, y):
     stable = 0
     held = True
     player_x = player_y = 0
+    last = None
     for _ in range(240):
         # Keep incidental fire from killing the geography walk.
         pb.memory[PL + 2] = pb.memory[PL + 1]
@@ -267,7 +268,14 @@ def cross_to(pb, target, x, y):
                  and pb.memory[0xFF40] & 0x02
                  and (pb.memory[WORLD_W], pb.memory[WORLD_H]) == (248, 248)
                  and (pb.memory[0xFF43], pb.memory[0xFF42]) == (expected_x, expected_y)
-                 and not any(tile & 0x80 for tile in tiles))
+                 and not any(tile & 0x80 for tile in tiles)
+                 # After the slide the cart walks the hero a few px inward
+                 # (x 215 -> 209 on a west arrival). The callers then move
+                 # the hero, so wait for that walk to end: a frame-late field
+                 # load otherwise lets its last step overwrite the next
+                 # mouth position (#291 slice 4 CI).
+                 and (player_x, player_y) == last)
+        last = (player_x, player_y)
         stable = stable + 1 if ready else 0
         if stable >= 10:
             if held:
