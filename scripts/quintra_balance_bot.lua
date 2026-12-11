@@ -414,12 +414,17 @@ function tick(keys)
     if QH_FILTER then keys = QH_FILTER(keys) end
     if LS ~= 0 and emu:read8(LS) == 10 then
         dialog_input_phase = dialog_input_phase + 1
-        if dialog_input_phase <= 2 then
+        -- #603 (corvin_spore_policy): repeat release/A/release/B in 4-frame
+        -- beats for as long as the dialog is open. dialog_enter paints for
+        -- about 7 frames without polling, so a 2-frame A pulse could land
+        -- entirely inside it; and when B was already held in the room, the
+        -- first poll after enter saw B with no new edge. Holding B after one
+        -- pass then left a Mire reward dialog open for the rest of the run.
+        local beat = (dialog_input_phase - 1) % 16
+        if beat < 4 or (beat >= 8 and beat < 12) then
             keys = 0
-        elseif dialog_input_phase <= 4 then
+        elseif beat < 8 then
             keys = KEY_A
-        elseif dialog_input_phase <= 6 then
-            keys = 0
         else
             keys = KEY_B
         end
