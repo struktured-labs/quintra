@@ -127,6 +127,7 @@ scripts/test_riftwild_landmarks.py
 scripts/test_riftwild_oath_sfx.py
 scripts/test_riftwild_phase.py
 scripts/test_run_clock.py
+scripts/test_rush_card.py
 scripts/test_sanctuary_escape.py
 scripts/test_sauran_regen.py
 scripts/test_score.py
