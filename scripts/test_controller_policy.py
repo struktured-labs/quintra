@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Pure policy contracts for the controller-only checkpoint trainer."""
 
-from quintra_pyboy_env import ACTION_A, ACTION_DOWN, ACTION_LEFT
+from quintra_pyboy_env import ACTION_A, ACTION_DOWN, ACTION_LEFT, ACTION_UP
 from run_pyboy_checkpoints import (
-    ACTION_RIGHT, controller_action, giant_orbit_action,
+    ACTION_RIGHT, _bfs, cell_open, controller_action, giant_orbit_action,
     hostile_firing_action, ordinary_retreat_action, route_to_hostile,
 )
 
@@ -123,7 +123,39 @@ def main() -> None:
     assert not controller_action(live, 8) & ACTION_A, \
         "alignment path steps should not masquerade as attacks"
 
-    print("[controller-policy] PASS cardinal aim + honest approach/retreat")
+    # #720: a pillar strip one row above the feet row. Feet fit under it, but
+    # the body box does not, so the cartridge refuses every pose there. The
+    # route must go around it, not hold RIGHT into it forever.
+    tiles = [1] * (20 * 17)
+    for x in range(4, 12):
+        tiles[11 * 20 + x] = 21          # BGT_PILLAR: a full-body blocker
+    for x in range(3, 14):
+        tiles[14 * 20 + x] = 2           # wall below: no detour underneath
+    obs = {"x": 14, "y": 88, "tiles": tiles}
+    assert cell_open(tiles, 20, 17, 2, 12), "the start cell is a legal pose"
+    assert not cell_open(tiles, 20, 17, 5, 12), \
+        "a cell under a full-body blocker is not a legal pose"
+    step = route_to_hostile(obs, {"x": 140, "y": 88}, 36)
+    assert step != ACTION_RIGHT, \
+        "route slid under a pillar strip the body cannot pass (#720)"
+    assert step in (ACTION_UP, ACTION_DOWN), \
+        f"expected a detour off the blocked row, got {step}"
+
+    # #720: a two-row gap in a pillar column is a real doorway for the 16px
+    # hero (feet in the lower row, body in the upper one). It must not read
+    # as a wall that splits the room.
+    tiles = [1] * (20 * 17)
+    for y in range(17):
+        if y not in (8, 9):
+            tiles[y * 20 + 10] = 21
+    assert cell_open(tiles, 20, 17, 9, 9), "the gap pose is legal"
+    assert not cell_open(tiles, 20, 17, 9, 8), \
+        "a body row on the pillar above the gap is not"
+    found, _ = _bfs(tiles, 20, 17, (4, 9), {(14, 9)})
+    assert found == (14, 9), "the far side of the gap must be reachable"
+
+    print("[controller-policy] PASS cardinal aim + honest approach/retreat"
+          " + no routes under full-body blockers")
 
 
 if __name__ == "__main__":
