@@ -151,6 +151,15 @@ def main():
     rows = []
     try:
         m = pb.memory
+        # The run's first relic also names the new gear colour (GEAR 1,
+        # #254). Take it first so the timed card below has the lane alone.
+        prep(pb)
+        spawn_on_player(pb, PICKUP_ITEM, 13)
+        record(pb, 1500)
+        clear_entities(pb)
+        wait_quiet(pb)
+        assert m[addr("_room_appearance_tier")] == 1
+
         # Duration: a pickup card holds 45 + 60 frames.
         prep(pb)
         spawn_on_player(pb, PICKUP_ITEM, 12)

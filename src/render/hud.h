@@ -74,6 +74,8 @@ enum {
     NW_POUCH,   // Antidote pouch already holds its three vials (#300)
     NW_MAXA,    // a Will tier is stored: the next A is the MAX art (#208)
     NW_START,   // new B item: START opens the B ITEMS page on it (#71)
+    // The hero's gear colour went up: blue, red, gold (#254). Keep in order.
+    NW_GEAR1, NW_GEAR2, NW_GEAR3,
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).

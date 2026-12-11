@@ -6,6 +6,7 @@
 #include "game/inventory_visual.h"
 #include "game/player.h"
 #include "game/pickup.h"
+#include "game/room.h"
 #include "render/class_palettes.h"
 #include "render/palette.h"
 #include "render/tiles.h"
@@ -34,7 +35,9 @@ void inventory_prepare_sprites(void) BANKED {
         : player.active_item == ITEM_ID_HOOKSHOT ? SPR_WAYGEAR_HOOK
         : player.active_item == ITEM_ID_MORNINGSTAR ? SPR_ITEM_MORNINGSTAR
         : player.active_item == ITEM_ID_BOMBS ? SPR_ITEM_BOMB_BAG : SPR_ITEM_ASCEND;
-    class_palette_load_obj(1, player.class_id);
+    // The portrait wears the earned gear colour, as in the room (#254).
+    // OBJ 2 is the weapon palette here; the gold load below replaces it.
+    class_palette_load_hero(player.class_id, room_appearance_tier, 0);
     palette_obj_load(2, gold);
     palette_obj_load(3, magic);
     tiles_load_all_class_sprites();

@@ -70,8 +70,9 @@ static u8 combat_has_relic(u8 item_id) {
 static u8 shield_catches_projectile(const entity_t *e) {
     i16 dx = (i16)(FIX8_TO_INT(e->x) + 3) - (i16)(player.x + 8);
     i16 dy = (i16)(FIX8_TO_INT(e->y) + 3) - (i16)(player.y + 8);
-    u8 radius = (u8)((player.class_id == 3 ? 14 : 10)
-        + (room_appearance_tier << 1));
+    // The gear tier is cosmetic only (#254 ruling, 2026-12-10): the
+    // shield's reach no longer grows with it.
+    u8 radius = player.class_id == 3 ? 14 : 10;
     if (dx < 0) dx = -dx;
     if (dy < 0) dy = -dy;
     return dx <= radius && dy <= radius;
