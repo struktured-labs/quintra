@@ -77,6 +77,7 @@ scripts/test_compass_map.py
 scripts/test_compass_rift_link.py
 scripts/test_confusion.py
 scripts/test_continuous_districts.py
+scripts/test_seam_tail.py
 scripts/test_controller_policy.py
 scripts/test_convergence_boss_cap.py
 scripts/test_convergence_transform.py

@@ -112,6 +112,9 @@ void room_close_dungeon_false_gaps(void) BANKED;
 // Continuous wide-field boundary: rotate and stream the destination through
 // the hardware BG ring while keeping the champion and music alive.
 void room_stream_wide_seam(u8 dir) BANKED;
+// #755: lines of the last seam still to stream during play (room_seam.c).
+extern u8 room_seam_tail;
+void room_seam_tail_tick(void) BANKED;
 void room_draw_tilemap(void) BANKED;
 void room_unseal_doors(void) BANKED;
 void room_show_district_label(u8 kind) BANKED;
