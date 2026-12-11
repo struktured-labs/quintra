@@ -645,6 +645,14 @@ _dash = {"seq": [], "ready_at": None}   # None: ready now
 # Pad press edges, for spotting an accidental dodge-dash double tap.
 _taps = {"last_pad": 0, "press_at": {}}
 DASH_TAP_WINDOW = 14       # room.c: room_tap_age <= 12 loop passes
+# The same window in loop passes. Under load a pass takes 2-3 frames, so a
+# 14-frame window let a re-press through that the cart still counted as the
+# second tap (#807: stage 3 Corvin room 53, a RIGHT 15 frames after an
+# A+RIGHT aim tap dashed out of the east door). The cart polls the pad once
+# a pass and can see a 1-frame press a pass or two late, so the counter
+# gap the pilot measures can run 2-3 over room_tap_age: a re-press 14
+# passes on still dashed. 12 + 4 covers it.
+DASH_TAP_PASSES = 16
 DASH_TRAVEL = 24           # a dash lunges about 20 px
 DASH_TRIGGER = 8            # dash when walking still meets a shot this soon
 DASH_COOLDOWN_PASSES = 34   # room.c room_dash_cd 30, plus the taps
@@ -762,16 +770,22 @@ def controller_action(obs: dict, elapsed: int) -> int:
     action = _pilot_action(obs, elapsed)
     deliberate = deliberate or bool(_dash["seq"])
     pad = action & 0x0F
+    counter = obs.get("loop_counter")
     for bit in DIR_ACTIONS:
         if not pad & bit or _taps["last_pad"] & bit:
             continue
         last = _taps["press_at"].get(bit)
-        if (not deliberate and obs["hostiles"] and last is not None
-                and elapsed - last <= DASH_TAP_WINDOW
+        if last is None:
+            recent = False
+        elif last[1] is not None and counter is not None:
+            recent = ((counter - last[1]) & 0xFFFF) <= DASH_TAP_PASSES
+        else:
+            recent = elapsed - last[0] <= DASH_TAP_WINDOW
+        if (not deliberate and obs["hostiles"] and recent
                 and steps_out_door(obs, bit, DOOR_EXIT_MARGIN + DASH_TRAVEL)):
             action &= ~bit
         else:
-            _taps["press_at"][bit] = elapsed
+            _taps["press_at"][bit] = (elapsed, counter)
     _taps["last_pad"] = action & 0x0F
     return action
 

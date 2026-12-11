@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import re
 from importlib.metadata import version
 from pathlib import Path
@@ -508,7 +509,8 @@ class QuintraPyBoyEnv:
     # worse in multi-star rooms when it sees every cell (it is boxed in or
     # backs out of the room, #807), so balance runs keep main's view
     # until that is fixed. scripts/fold_star_balance.py turns it on.
-    report_fold_cells = False
+    # QUINTRA_FOLD_CELLS=1 turns it on for any balance script (#807 A/B).
+    report_fold_cells = os.environ.get("QUINTRA_FOLD_CELLS") == "1"
     FOLD_STAR, FOLD_GHOST, FOLD_HOT = 11, 55, (56, 57, 58, 59)
 
     def _fold_cells(self, mem) -> list[dict[str, int]]:
