@@ -6,6 +6,7 @@
 #include <stdio.h>
 
 #include "audio/sfx.h"
+#include "game/stage_perk.h"
 #include "game/inventory_visual.h"
 #include "game/inventory_waygear.h"
 #include "game/curse.h"
@@ -186,8 +187,7 @@ void inventory_status_enter(void) BANKED {
     } else if (will_vespine_swarm_ticks) {
         text_write("SWARM   "); write_frame_seconds(will_vespine_swarm_ticks);
     } else text_write("SIGNATURE FX  -");
-    gotoxy(1, 14); text_write("GREEN/GOLD = BOON");
-    gotoxy(1, 15); text_write("RED/VIOLET = HARM");
+    stage_perk_pack_rows();   // rows 14-15: Farfold relics (#256)
     gotoxy(1, 16); text_write("SEL HELP  B RETURN");
     gotoxy(2, 17); text_write("KNOW YOUR STATUS");
     palette_bg_fill_attrs(0);

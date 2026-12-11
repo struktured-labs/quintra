@@ -1,0 +1,45 @@
+#ifndef QUINTRA_GAME_STAGE_PERK_H
+#define QUINTRA_GAME_STAGE_PERK_H
+
+#include <gb/gb.h>
+#include "core/types.h"
+#include "game/run_state.h"
+
+// Farfold stage relics (#256, docs/superpowers/specs/2026-11-27-stage-perk-
+// items.md, Option A). A stage's Farfold Cache pays a named relic with its
+// own small mechanic instead of a stat orb. This first slice ships the three
+// region-1 relics and tier I; the other stages keep the class stat relic.
+//
+// A relic travels as a PICKUP_FARFOLD_RELIC whose ai_data[1] / dialog topic
+// is STAGE_PERK_TOPIC + stage, clear of every items[] index.
+#define STAGE_PERK_TOPIC     0xA0u
+#define STAGE_PERK_LIVE      3u     // stages 0..2 pay a relic so far
+#define STAGE_PERK_PRISM     0u     // Crystal Caverns: room clear +2 MP
+#define STAGE_PERK_BLOOM     1u     // Verdant Hollow: clear at half HP heals
+#define STAGE_PERK_CINDER    2u     // Ember Depths: faster dash, longer guard
+#define STAGE_PERK_HAS(s)    ((u8)run_state.stage_perks & (u8)(1u << (s)))
+#define STAGE_PERK_IS_TOPIC(t) ((u8)(t) >= STAGE_PERK_TOPIC \
+    && (u8)(t) < (u8)(STAGE_PERK_TOPIC + 9u))
+
+// Dash numbers (room.c reads them on every dash start).
+#define STAGE_PERK_DASH_CD() (STAGE_PERK_HAS(STAGE_PERK_CINDER) ? 20u : 30u)
+#define STAGE_PERK_DASH_IFRAMES() \
+    (STAGE_PERK_HAS(STAGE_PERK_CINDER) ? 20u : 14u)
+
+// Procgen: spawn this dungeon's cache orb (relic or class stat orb).
+void stage_perk_spawn_cache(u8 roll) BANKED;
+// Pickup: claim a relic topic. Returns 1 when the claim completed a tier.
+u8   stage_perk_claim(u8 topic) BANKED;
+// Room clear: +1 MP (+2 with Prism Shard); Bloom Seed heals at half HP.
+void stage_perk_room_clear(void) BANKED;
+// Tier I (Seeker): mark this dungeon's unclaimed cache on the Compass.
+void stage_perk_compass(u8 cache_cell, u8 cache_done) BANKED;
+// Reward card title and body for a relic topic.
+void stage_perk_write_name(u8 topic) BANKED;
+void stage_perk_dialog(u8 topic) BANKED;
+// The raised-arm tableau icon for a relic topic.
+u8   stage_perk_sprite(u8 topic) BANKED;
+// Pack Status page rows 14-15: owned relics and tier.
+void stage_perk_pack_rows(void) BANKED;
+
+#endif

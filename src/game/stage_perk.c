@@ -1,0 +1,151 @@
+#pragma bank 35
+// Banks 1-31 are full; new files live in bank 32 and up (33 is full too).
+//
+// Farfold stage relics (#256). See stage_perk.h and the spec
+// docs/superpowers/specs/2026-11-27-stage-perk-items.md (Option A).
+// Every string here is drawn from this bank with the NONBANKED text
+// writers, so no string pointer crosses a bank switch.
+
+#include <gb/gb.h>
+#include <gb/cgb.h>
+#include <gbdk/console.h>
+#include "core/types.h"
+#include "game/entity.h"
+#include "game/pickup.h"
+#include "game/player.h"
+#include "game/run_state.h"
+#include "game/stage_perk.h"
+#include "game/status.h"
+#include "audio/sfx.h"
+#include "render/hud.h"
+#include "render/text.h"
+#include "render/tiles.h"
+
+static const char * const perk_names[STAGE_PERK_LIVE] = {
+    "PRISM SHARD", "BLOOM SEED", "CINDER SPUR"
+};
+static const char * const perk_line_a[STAGE_PERK_LIVE] = {
+    "CLEAR A ROOM FOR", "CLEAR AT HALF HP", "^2DASH RECOVERS FAST"
+};
+static const char * const perk_line_b[STAGE_PERK_LIVE] = {
+    "^2+2 MP^0 INSTEAD OF 1", "^2HEALS HALF A HEART", "^2LONGER DASH GUARD"
+};
+// Existing item glyphs (spec open question 5: no new tiles yet).
+static const u8 perk_sprites[STAGE_PERK_LIVE] = {
+    SPR_ITEM_MIRROR_SHARD, SPR_ITEM_IRON_HEART, SPR_ITEM_SPEED_RING
+};
+
+static u8 owned_count(void) {
+    u16 bits = run_state.stage_perks;
+    u8 n = 0, s;
+    for (s = 0; s < 9; ++s, bits >>= 1)
+        if (bits & 1) n++;
+    return n;
+}
+
+// Tier I at 3 relics, II at 6, III at 9 (spec §3.2). Only I acts so far.
+static u8 tier_of(u8 n) {
+    return n >= 9 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0;
+}
+
+void stage_perk_spawn_cache(u8 roll) BANKED {
+    u8 stage = (u8)(run_state.bosses_beaten % 9);
+    u8 idx;
+    if (stage < STAGE_PERK_LIVE) {
+        idx = pickup_spawn_farfold_relic((u8)(STAGE_PERK_TOPIC + stage),
+            FIX8(216), FIX8(208));
+        if (idx != 0xFF) entities[idx].sprite_tile = perk_sprites[stage];
+    } else {
+        pickup_spawn_farfold_relic(pickup_farfold_relic_for_class(roll),
+            FIX8(216), FIX8(208));
+    }
+}
+
+u8 stage_perk_claim(u8 topic) BANKED {
+    u8 before = tier_of(owned_count());
+    u8 s = (u8)(topic - STAGE_PERK_TOPIC);
+    if (s < 9) run_state.stage_perks |= (u16)(1u << s);
+    return tier_of(owned_count()) > before;
+}
+
+void stage_perk_room_clear(void) BANKED {
+    if (player.mp < player.mp_max) {
+        player.mp++;
+        if (STAGE_PERK_HAS(STAGE_PERK_PRISM) && player.mp < player.mp_max)
+            player.mp++;
+        hud_redraw_mp();
+    }
+    if (STAGE_PERK_HAS(STAGE_PERK_BLOOM) && player.hp
+        && player.hp < player.hp_max
+        && (u8)(player.hp << 1) <= player.hp_max
+        && !STATUS_PLAYER_HEALING_BLOCKED()) {
+        player.hp++;
+        hud_redraw_hp();
+        sfx_play(SFX_HEART);
+    }
+}
+
+void stage_perk_compass(u8 cache_cell, u8 cache_done) BANKED {
+    if (cache_done || cache_cell == 0xFF) return;
+    if (tier_of(owned_count()) >= 1)
+        run_state_reveal_dungeon_cell(cache_cell);
+}
+
+void stage_perk_write_name(u8 topic) BANKED {
+    u8 s = (u8)(topic - STAGE_PERK_TOPIC);
+    text_write(s < STAGE_PERK_LIVE ? perk_names[s] : "FARFOLD RELIC");
+}
+
+// dialog.c's line writer, local so the strings stay in this bank: '^n'
+// switches the accent palette for the following cells.
+static void perk_line(u8 row, const char *text) {
+    u8 col = 1;
+    u8 accent = 0;
+    gotoxy(col, row);
+    while (*text && col < 20) {
+        if (*text == '^' && text[1] >= '0' && text[1] <= '4') {
+            accent = (u8)(text[1] - '0');
+            text += 2;
+        } else {
+            text_putc(*text++);
+            VBK_REG = 1;
+            set_tiles(col++, row, 1, 1, (u8 *)0x9800, &accent);
+            VBK_REG = 0;
+        }
+    }
+}
+
+void stage_perk_dialog(u8 topic) BANKED {
+    u8 s = (u8)(topic - STAGE_PERK_TOPIC);
+    u8 n = owned_count();
+    perk_line(5, "^2FARFOLD RELIC");
+    gotoxy(16, 5); text_putc((char)('0' + n));
+    text_putc('/'); text_putc('9');
+    if (s < STAGE_PERK_LIVE) {
+        perk_line(7, perk_line_a[s]);
+        perk_line(9, perk_line_b[s]);
+    }
+    if (n == 3) perk_line(11, "^1SEEKER^0 TIER WOKEN");
+}
+
+u8 stage_perk_sprite(u8 topic) BANKED {
+    u8 s = (u8)(topic - STAGE_PERK_TOPIC);
+    return s < STAGE_PERK_LIVE ? perk_sprites[s] : SPR_ITEM_POWER_STONE;
+}
+
+void stage_perk_pack_rows(void) BANKED {
+    u16 bits = run_state.stage_perks;
+    u8 s, n = owned_count(), tier = tier_of(n);
+    gotoxy(1, 14); text_write("FARFOLD ");
+    for (s = 0; s < 9; ++s, bits >>= 1)
+        text_putc((bits & 1) ? (char)('1' + s) : '-');
+    gotoxy(1, 15);
+    if (tier == 0) text_write("NO TIER");
+    else if (tier == 1) text_write("SEEKER ");
+    else if (tier == 2) text_write("ATTUNED");
+    else text_write("CROWNED");
+    if (tier < 3) {
+        text_write("  NEXT AT ");
+        text_putc((char)('0' + (tier + 1) * 3));
+    }
+}

@@ -33,6 +33,7 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   byte   195      class select selected-name length (#282 freed its byte)
 //   bytes 196..261  Game Over palettes, shards and animation state (#189)
 //   bytes 262..264  PACK SLOTS cursor and A-hold drop state (#301)
+//   bytes 265..268  victory screen pulse, spark pose, ending frames (#256)
 // A borrower must be rebuilt on its screen's entry and must not be read
 // while a room is being built or a reward snapped (the flood's only
 // callers); the Compass opens over a paused room and runs neither.
@@ -43,5 +44,6 @@ extern u16 reach_queue[];
 #define SCRATCH_CS_NAME_LEN (((u8 *)reach_queue)[195])
 #define SCRATCH_GAMEOVER    ((u8 *)reach_queue + 196)
 #define SCRATCH_PACK_SLOTS  ((u8 *)reach_queue + 262)
+#define SCRATCH_VICTORY     ((u8 *)reach_queue + 265)
 
 #endif

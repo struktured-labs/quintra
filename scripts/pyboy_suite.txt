@@ -154,6 +154,7 @@ scripts/test_sram_garbage_boot.py
 scripts/test_stage8_sigil_path.py
 scripts/test_stage_archetypes.py
 scripts/test_stage_events.py
+scripts/test_stage_perks.py
 scripts/test_stage_scenery.py
 scripts/test_stage_states.py
 scripts/test_start_cell_distribution.py

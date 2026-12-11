@@ -28,6 +28,7 @@ static void clear_run_state(void) {
     run_state.dungeon_puzzles = 0;
     run_state.dungeon_phase = 0;
     run_state.secret_vault_looted = 0;
+    run_state.stage_perks = 0;
     run_state.dungeon_seen_hi = 0;
     run_state.next_dungeon_reveal_hi = 0;
     run_state.dungeon_seen_xhi = 0;
