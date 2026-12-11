@@ -31,6 +31,7 @@ def main():
         press(pb, 'start')
         pb.tick(90)
         press(pb, 'select')
+        press(pb, 'select')   # PACK SLOTS (#301)
         press(pb, 'select')
         pb.tick(90)
         check_page(pb, 0)

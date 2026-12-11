@@ -7,7 +7,7 @@
 // See docs/superpowers/specs/2026-11-15-b-item-icon-picker.md.
 void inventory_aim_enter(void) BANKED;
 
-// 0 = stay on the page, 1 = resume the room, 2 = open Gear.
+// 0 = stay on the page, 1 = resume the room, 2 = open PACK SLOTS.
 u8 inventory_aim_tick(u8 pressed) BANKED;
 
 #endif

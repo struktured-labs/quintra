@@ -12,6 +12,7 @@
 #include "audio/boss_voice.h"
 #include "core/types.h"
 #include "core/rng.h"
+#include "game/stage_perk.h"
 #include "game/continue_curtain.h"
 #include "game/combat.h"
 #include "game/companion.h"
@@ -1539,8 +1540,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     // frames. The launch reads immediately without extending
                     // the dodge far enough to trivialize room geometry.
                     room_dash_timer = 6;
-                    room_dash_cd    = 30;
-                    if (player.iframes < 14) player.iframes = 14;
+                    // Cooldown and i-frames; Cinder Spur shortens (#256).
+                    stage_perk_dash_start();
                     room_dash_dx = (td == 'L') ? -1 : (td == 'R') ? 1 : 0;
                     room_dash_dy = (td == 'U') ? -1 : (td == 'D') ? 1 : 0;
                     if (room_dash_dx) {
@@ -2139,10 +2140,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             }
             if (run_state.rooms_cleared < 255) run_state.rooms_cleared++;
             run_state_record_room_clear();
-            if (player.mp < player.mp_max) {
-                player.mp++;
-                hud_redraw_mp();
-            }
+            stage_perk_room_clear();   // +1 MP; Farfold relics (#256)
         }
         hostiles_now = alive;
         hostiles_prev = alive;

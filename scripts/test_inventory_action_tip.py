@@ -107,6 +107,7 @@ def main():
             pb.memory[player + 46] = 0x08
             pb.memory[player + 47] = 3
             press(pb, "select")  # Aim comparison page.
+            press(pb, "select")  # PACK SLOTS (#301).
             press(pb, "select")
             for _ in range(12):
                 pb.tick()
