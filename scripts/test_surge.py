@@ -107,10 +107,10 @@ def main():
             plain.memory[player + 22] = 0
             plain.button("a")
             for _ in range(3): plain.tick()
-            plain_blade = sorted(
-                plain.memory[shot + 26]
-                for shot in player_shots(plain, entities)
-                if plain.memory[shot + 23] != PROJ_AUX_SWORD_BEAM)
+            plain_shots = [shot for shot in player_shots(plain, entities)
+                           if plain.memory[shot + 23] != PROJ_AUX_SWORD_BEAM]
+            plain_blade = sorted(plain.memory[shot + 26] for shot in plain_shots)
+            plain_pierce = sorted(plain.memory[shot + 14] for shot in plain_shots)
             plain.stop(save=False)
             assert plain_blade, "Wolfkin did not swing its sword"
         pb = boot_class(class_id, screen, player)
@@ -122,8 +122,14 @@ def main():
         shots = player_shots(pb, entities)
         assert shots, f"class-{class_id} did not fire a surged A attack"
         if class_id == 0:
-            # The full-HP sword beam deals a fixed 3 (wolfkin_beam_spawn) and
-            # is not part of the shared Surge contract.
+            # Ruling #448.1 (wolfkin-longsword spec 4b): the full-HP sword
+            # beam deals a fixed 3 (wolfkin_beam_spawn). ATK and Surge do not
+            # raise it, so it sits outside the shared Surge contract.
+            beams = [shot for shot in shots
+                     if pb.memory[shot + 23] == PROJ_AUX_SWORD_BEAM]
+            assert beams and all(pb.memory[b + 26] == 3 for b in beams), (
+                "ruling #448.1: surged full-HP sword beam must deal exactly 3: "
+                f"{[pb.memory[b + 26] for b in beams]}")
             shots = [shot for shot in shots
                      if pb.memory[shot + 23] != PROJ_AUX_SWORD_BEAM]
             blade = sorted(pb.memory[shot + 26] for shot in shots)
@@ -136,10 +142,13 @@ def main():
                 f"class-{class_id} lacked shared Surge damage"
         assert pb.memory[player + 5] == base_atk, "Surge Spark mutated permanent ATK"
         if class_id == 0:
-            # The sword's segments already pierce, so the old projectile-era
-            # "Razor Surge cleaves one more body" (room.c) has no sword
-            # counterpart yet; Surge's shared +1 is what applies here.
-            pass
+            # Ruling #448.3 (wolfkin-longsword spec 4b): Razor Surge has no
+            # sword form. The segments already pierce, and the projectile-era
+            # "cleaves one more body" branch (room.c) never runs for the
+            # sword, so Surge's shared +1 is all Wolfkin gets: same pierce.
+            pierce = sorted(pb.memory[shot + 14] for shot in shots)
+            assert pierce == plain_pierce, (
+                f"ruling #448.3: Surge changed sword pierce {pierce} vs {plain_pierce}")
         elif class_id == 1:
             # PyBoy may expose the queued A edge on the first or second tick.
             # Either sampling phase leaves 13/14 of the surged 16-frame life;
