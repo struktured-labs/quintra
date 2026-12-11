@@ -7,13 +7,16 @@ next: a 32x32 basilisk with two crowns, two poses, or a palette on one row
 only. room_draw now holds DMA off while it builds (src/game/oam_guard.c).
 
 This test does not look for one particular monster. At the start of
-room_draw, and again when the loop reaches audio_tick right after it, the
-test snapshots shadow OAM. Each snapshot is a state the game meant to show.
+room_draw, and again when the build reaches oam_guard_end, the test
+snapshots shadow OAM. Each snapshot is a state the game meant to show.
 After every frame, the 160 bytes of live OAM must match one of the two
-newest snapshots (a sprite that room_tick hid since then is allowed). A mix of
-two snapshots is a torn frame.
+newest snapshots as they stood at that frame's VBlank, where the DMA decision
+is taken (a sprite that room_tick hid since then is allowed). A mix of two
+snapshots is a torn frame. Judging at the end of the frame instead flagged a
+whole, one-frame-stale build as torn once the build the VBlank fell inside
+had finished (#630).
 
-The test also counts frames where VBlank actually fell inside room_draw.
+The test also counts frames where VBlank actually fell inside the build.
 Without that pressure a zero-tear result proves nothing, so it must be > 0.
 The scenes are the three basilisk tiers, where lane 11 first saw the tear,
 and a crowded court of mixed monsters.
@@ -83,8 +86,17 @@ class Watch:
         self.front = 0
         self.frames = 0
         self.loops0 = self.loops()
+        # The two states the VBlank may show, as they stood at that VBlank.
+        self.vbl_snaps = None
         code_hook(pb, "_room_draw", self.on_draw)
-        code_hook(pb, "_audio_tick", self.on_after_draw)
+        # The finished build is snapshotted where the guard releases it, not
+        # later at audio_tick: a VBlank in between already DMAs it (#630).
+        code_hook(pb, "_oam_guard_end", self.on_after_draw)
+        # The DMA decision is taken at VBlank (#630). Judge live OAM against
+        # the pair valid then, not at the end of the tick: by then the build
+        # the VBlank fell inside may have finished, rotating out the last
+        # finished build the guard correctly kept on screen.
+        pb.hook_register(0, 0x40, self.on_vblank, None)
 
     def loops(self):
         m = self.pb.memory
@@ -106,18 +118,23 @@ class Watch:
         self.draw_epoch = None
         self.snaps.append(self.shadow())
 
+    def on_vblank(self, _ctx):
+        self.vbl_snaps = tuple(self.snaps)
+
     def tick(self):
+        self.vbl_snaps = None
         self.pb.tick()
         self.frames += 1
         # The frame ended inside a build that copied the last finished one to
         # WRAM bank 2: that VBlank's DMA read the bank-2 page (oam_guard.c).
         if self.pb.memory[OG_STATE] == 0xD0:
             self.front += 1
-        if len(self.snaps) < 2:
+        snaps = self.vbl_snaps if self.vbl_snaps is not None else self.snaps
+        if len(snaps) < 2:
             return
         m = self.pb.memory
         live = bytes(m[0xFE00 + k] for k in range(160))
-        if not any(matches(live, snap) for snap in self.snaps):
+        if not any(matches(live, snap) for snap in snaps):
             self.torn += 1
 
 
