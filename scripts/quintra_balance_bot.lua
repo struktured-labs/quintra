@@ -2982,12 +2982,19 @@ function prism_toggle_step(room, px, py, frame)
             local svx, svy = emu:read8(q + 10), emu:read8(q + 11)
             local straight = horiz and svy == 0 and svx ~= 0
                 or (not horiz and svx == 0 and svy ~= 0)
-            if emu:read8(q) == 1 and emu:read8(q + 1) % 2 == 1
-                and straight then
+            -- Only the hero's own shot (EF_PLAYER_PROJ, 0x10), and only one
+            -- that starts beside the body: every kit's perpendicular offset
+            -- is a few pixels. A hostile shot passing the hero taught a
+            -- Sauran seed offsets of 30, 68 and -38, which put the strike
+            -- spot outside the chamber; it parked there 86,000 frames (#203).
+            local flags = emu:read8(q + 1)
+            if emu:read8(q) == 1 and flags % 2 == 1
+                and math.floor(flags / 16) % 2 == 1 and straight then
                 local sxp, syp = emu:read8(q + 3), emu:read8(q + 7)
                 local along = horiz and math.abs(sxp - px) or math.abs(syp - py)
-                if along <= 12 then
-                    prism_shot_offset[axis] = horiz and (syp - py) or (sxp - px)
+                local perp = horiz and (syp - py) or (sxp - px)
+                if along <= 12 and math.abs(perp) <= 8 then
+                    prism_shot_offset[axis] = perp
                 end
             end
         end
