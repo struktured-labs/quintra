@@ -732,6 +732,13 @@ jobs:
       - name: Build the web bundle
         run: tools/build_itch_web.sh
 
+      - name: Web player ?audiodebug=1 overlay, worklet and scheduled paths (#70)
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright@1.57.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/pw/node_modules/playwright" \
+            node tools/test_itch_audio_debug.mjs builds/itch-web
+
       - name: Install wrapper dependencies
         working-directory: desktop
         run: npm ci --no-audit --no-fund

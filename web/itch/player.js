@@ -607,6 +607,80 @@
       `${viewportLine}\n${fitLine}`;
   }
 
+  // ?audiodebug=1: an on-screen audio probe for the car (#70). Shows which
+  // output path WasmBoy took (AudioWorklet, or scheduled AudioBuffers when the
+  // worklet is missing or its data: module is refused), every AudioContext's
+  // state, rate and latency, the worklet queue (underruns, drops, drift trim),
+  // scheduled-path resyncs (each one is a gap), and emulator vs display frame
+  // rates. Underrun and resync counts also show what changed in the last 5 s,
+  // so a crackle can be matched to a counter while it happens.
+  let audioDebugElement = null;
+  let audioDebugTimer = 0;
+  const audioDebugHistory = [];
+  function startAudioDebug() {
+    if (pageParams.get("audiodebug") !== "1" || audioDebugTimer) return;
+    if (typeof document.createElement !== "function" || !document.body) return;
+    let master = null;
+    try { master = (api._getAudioChannels() || {}).master || null; } catch (error) { /* no channels */ }
+    if (master && typeof master.cancelAllAudio === "function" && !master.__quintraResyncs) {
+      const cancel = master.cancelAllAudio;
+      master.__quintraResyncs = 0;
+      master.cancelAllAudio = function(...args) {
+        master.__quintraResyncs++;
+        return cancel.apply(this, args);
+      };
+    }
+    let rafFrames = 0;
+    const countRaf = () => { rafFrames++; requestAnimationFrame(countRaf); };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(countRaf);
+    audioDebugElement = document.createElement("pre");
+    audioDebugElement.id = "audio-debug";
+    audioDebugElement.setAttribute("aria-live", "off");
+    audioDebugElement.style.cssText = "position:fixed;right:4px;top:4px;z-index:9999;" +
+      "margin:0;padding:6px 8px;max-width:96vw;white-space:pre-wrap;" +
+      "font:12px/1.35 monospace;color:#ff0;background:rgba(0,0,0,.82);" +
+      "border:1px solid #ff0;pointer-events:none";
+    document.body.appendChild(audioDebugElement);
+    let lastRaf = 0;
+    let lastTime = now();
+    audioDebugTimer = setInterval(() => {
+      const t = now();
+      const rafHz = (rafFrames - lastRaf) * 1000 / Math.max(1, t - lastTime);
+      lastRaf = rafFrames;
+      lastTime = t;
+      renderAudioDebug(master, rafHz);
+    }, 1000);
+  }
+
+  function renderAudioDebug(master, rafHz) {
+    const num = (value, digits = 1) => (typeof value === "number" && isFinite(value)
+      ? value.toFixed(digits) : "?");
+    const ms = value => (typeof value === "number" ? `${Math.round(value * 1000)}ms` : "?");
+    const stats = (master && master.audioWorkletStats) || {};
+    const path = master && master.audioWorkletReady ? "worklet"
+      : (typeof window.AudioWorkletNode === "function" ? "scheduled (worklet failed)"
+        : "scheduled (no AudioWorklet)");
+    const resyncs = master ? master.__quintraResyncs || 0 : 0;
+    const underruns = stats.underrunEvents || 0;
+    audioDebugHistory.push({ underruns, resyncs });
+    if (audioDebugHistory.length > 6) audioDebugHistory.shift();
+    const old = audioDebugHistory[0];
+    const contexts = audioContexts().map(({ context }, index) =>
+      `ctx${index} ${context.state} ${context.sampleRate}Hz ` +
+      `base=${ms(context.baseLatency)} out=${ms(context.outputLatency)}`);
+    let fps = "?";
+    try { fps = num(api.getFPS()); } catch (error) { /* no fps */ }
+    audioDebugElement.textContent =
+      `audio path=${path} sab=${self.crossOriginIsolated === true ? 1 : 0}\n` +
+      `${contexts.join("\n") || "no AudioContext yet"}\n` +
+      `queue=${ms(stats.latencySeconds)} target=${ms(stats.targetLatencySeconds)} ` +
+      `drift=${num(stats.driftTrim, 4)} rate=${num(stats.playbackRate, 3)}\n` +
+      `underruns=${underruns} (+${underruns - old.underruns}/5s) ` +
+      `frames=${stats.underrunFrames || 0} dropped=${stats.droppedFrames || 0}\n` +
+      `resyncs=${resyncs} (+${resyncs - old.resyncs}/5s)\n` +
+      `emu fps=${fps} display=${num(rafHz)}Hz`;
+  }
+
   function now() {
     return Date.now();
   }
@@ -1125,6 +1199,7 @@
     await unlockAudio();
     await api.play();
     watchAudioState();
+    startAudioDebug();
     canvas.focus();
     setStatus("Playing");
   }
