@@ -23,6 +23,9 @@ def check_link(pb, a, boss, record):
         raise AssertionError('Reaper never entered linked mode')
     results = []
     record['link_collisions'] = results
+    # These collisions pin authored damage: turn the Normal Colossus damage
+    # cut off (FIGHT_SOAK_OFF, fight_relief.h) as authored_fight() does.
+    pb.memory[a['_colossus_soak_carry']] = 0xFF
     for mode in ('fresh', 'airborne', 'shared'):
         pb.memory[boss+5] = 40
         for slot in range(32):
@@ -81,6 +84,9 @@ def main():
     a = symbol_addresses(ROM)
     a['_boss_link_active'] = int(re.search(r'DEF _boss_link_active 0x([0-9A-Fa-f]+)',
                                          ROM.with_suffix('.noi').read_text())[1], 16)
+    a['_colossus_soak_carry'] = int(re.search(
+        r'DEF _colossus_soak_carry 0x([0-9A-Fa-f]+)',
+        ROM.with_suffix('.noi').read_text())[1], 16)
     sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
     records = []
     try:

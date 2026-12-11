@@ -159,3 +159,41 @@ Test: `test_claw_forms.py` adds the Pack tip for caps 1-4 and the flick's
 Rendclaw bleed and Shardclaw +1 on a body beyond the blade's reach.
 
 Still open: per-form MAX variants and blade/flick art (GPT Image is blocked).
+
+## 9. Third slice (2026-12-11): the MAX carries the form
+
+Calls (lane 11, zero-approval, each a one-line change to reverse). Existing
+art only.
+
+- **The MAX keeps its shared shape and takes the form's colour and hook**,
+  the same way slice 2 treated the flick. Slice 2 held per-form MAX variants
+  until there was art to tell them apart, and the colour now does that job:
+  the Whirlwind already draws in OBJ pal 2 (the form's row), and the Sword
+  Dive's crescent and blade now load the form row as well, reordered dark,
+  mid, bright (`will_maxfx.c` `pal_claw_form`). Fangclaw keeps the violet
+  `pal_wolfkin`, and the white shear flash stays shared.
+- **Hooks on both MAX blades (Dive and Whirlwind):** Rendclaw bleeds ordinary
+  bodies (48 frames, never a heavy body, and the random on-hit roll is
+  skipped as for its blade). Shardclaw adds +1 on heavy bodies, before every
+  cap, and opens amber cracked walls.
+- **Reapclaw's Whirlwind drags small bodies in**, where the other forms'
+  Whirlwinds do not push at all. That keeps them under the blade for the
+  once-per-revolution re-hit. The Whirlwind has no i-frames, so the drag
+  stops `REAP_MAX_NEAR` (18) px from his centre (`claw_knock.c`). There the
+  inner blade piece still cuts, and the body is never hauled onto him. The
+  Dive keeps its velocity knock, as before.
+- **The form rides only while the Claw Sword is worn.** The MAX belongs to
+  the champion and survives a weapon swap (#438), so after a swap it is
+  Fangclaw's: violet, with no rider.
+- **No new RAM** (stack reserve 387) and no new tiles.
+
+Pre-req fixed alongside (#796): `magic_hit_status` read every Whirlwind blade
+as a spell shot, because `0x80 | 0x20 | aim` carries `MAGIC_SHOT_TAG`. The
+cast aim picked a Moonfire, Hex or Blizzard rider, which would have
+overwritten Rendclaw's bleed.
+
+Test: `test_claw_forms.py` adds the Whirlwind's bleed, +1 and drag (with a
+long hold that stops short), a swap dropping every rider, and the Dive's
+OBJ pal 2 on caps 1-4.
+
+Still open: per-form blade and flick art (GPT Image is blocked).

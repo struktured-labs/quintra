@@ -132,7 +132,7 @@ mod tests {
         // #207: about half the old starts, all even (no trailing half
         // container, #261); each Colossus heart grows them toward HP_CAP 16.
         assert_eq!(classes::WOLFKIN.base_stats.hp_max, 8); // four hearts, true melee
-        assert_eq!(classes::CORVIN.base_stats.hp_max, 8);  // four hearts
+        assert_eq!(classes::CORVIN.base_stats.hp_max, 6);  // three hearts, glass cannon (#214)
         assert_eq!(classes::PICSEAN.base_stats.hp_max, 8); // four hearts, defensive caster
         assert_eq!(classes::VESPINE.base_stats.hp_max, 6); // three hearts, glass striker
     }

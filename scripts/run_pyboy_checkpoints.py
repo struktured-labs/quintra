@@ -18,6 +18,7 @@ from quintra_pyboy_env import (
 ROOT = Path(__file__).resolve().parent.parent
 ROOM_W, ROOM_H = 20, 17
 SCREEN_ROOM = 5
+SCREEN_DIALOG = 10
 DIR_ACTIONS = (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT)
 WALKABLE = {1, 3, 7, *range(9, 21), 23, 31, 33, 34, 35, 36,
             *range(55, 64)}  # screen-scale boss BG projections are visual space
@@ -733,6 +734,21 @@ def evade_filter(obs: dict, action: int) -> int:
     return (action & ~0x0F) | best
 
 
+def dialog_action(elapsed: int) -> int:
+    """Close an open dialog: release, A, release, B in 4-frame beats.
+
+    Same cadence as the mGBA bot (#765). dialog_enter paints for about 7
+    frames without polling, so a short pulse can land inside it, and a
+    button already held from the room shows no new edge. Releases between
+    presses make every A and B a fresh edge, and the cycle repeats for as
+    long as the dialog stays open.
+    """
+    beat = elapsed % 16
+    if beat < 4 or 8 <= beat < 12:
+        return 0
+    return ACTION_A if beat < 8 else ACTION_B
+
+
 def controller_action(obs: dict, elapsed: int) -> int:
     """Pilot beat plus press-edge bookkeeping (see _pilot_action).
 
@@ -771,6 +787,13 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     global _b_release_beats, _will_press
     if elapsed == 0:
         reset_pilot()
+    if obs.get("screen") == SCREEN_DIALOG:
+        # A dialog takes no room input, so the room pilot below never closed
+        # one: 3 of 15 stage 1-3 entry runs sat 80-90% on SCREEN_DIALOG
+        # (#779). Drop any queued dash or Will beat and pulse the buttons.
+        _dash["seq"].clear()
+        _will_press = _b_release_beats = 0
+        return dialog_action(elapsed)
     track_signature(obs)
     track_pace(obs)
     if _dash["seq"]:

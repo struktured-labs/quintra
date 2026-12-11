@@ -17,7 +17,7 @@ def enter():
     a = symbol_addresses(ROM)
     noi = ROM.with_suffix('.noi').read_text()
     for name in ('_boss_link_active', '_boss_phase_clock', '_music_track_id',
-                 '_room_tilemap'):
+                 '_room_tilemap', '_colossus_soak_carry'):
         a[name] = int(re.search(rf'DEF {name} 0x([0-9A-Fa-f]+)', noi)[1], 16)
     pb, _, _ = boot_to_stage(ROM, a, 5, 'normal', 0)
     advance_to_sanctuary(pb, a, 5)
@@ -26,6 +26,9 @@ def enter():
     boss = next(en+i*28 for i in range(32) if pb.memory[en+i*28] == 2
                 and pb.memory[en+i*28+1]&1 and pb.memory[en+i*28+20]&1)
     pb.memory[boss+14] = pb.memory[boss+23]//2
+    # The link shares authored damage 1:1; turn the Normal Colossus damage
+    # cut off (FIGHT_SOAK_OFF, fight_relief.h) as authored_fight() does.
+    pb.memory[a['_colossus_soak_carry']] = 0xFF
     return pb, a, boss
 
 
