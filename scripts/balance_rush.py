@@ -44,7 +44,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from balance_arena import CHAMPIONS, HumanFilter, noi_symbols  # noqa: E402
 
-TITLE, CLASS_SELECT, ROOM, BOSS = 1, 2, 5, 7
+TITLE, CLASS_SELECT, ROOM, BOSS, DIALOG = 1, 2, 5, 7, 10
 ENT_PICKUP = 3                 # entity_type_t (entity.h)
 PAGE_REVEAL, PAGE_INTER, PAGE_RESULTS = 0, 1, 2
 # rush_sav_t in SRAM bank 3 (boss_rush.c), packed by SDCC.
@@ -78,7 +78,7 @@ def pick_card(policy: str, offers: list[int], hp: int, hp_max: int, rng: random.
 
 
 def run_rush(task: dict) -> list[dict]:
-    from quintra_pyboy_env import QuintraPyBoyEnv
+    from quintra_pyboy_env import ACTION_A, QuintraPyBoyEnv
     from run_pyboy_checkpoints import controller_action
     from quintra_pyboy_env import ENEMY_STONE_SENTINEL
 
@@ -284,6 +284,12 @@ def run_rush(task: dict) -> list[dict]:
                     break
                 continue
             env._set_action(0)
+            # A Colossus's spoils can hold a relic, whose reward card
+            # (SCREEN_DIALOG, "A/B CONTINUE") waits for a press. Pulse A as a
+            # player does (a held button is ignored while it paints); left
+            # alone the run idled to max_frames and returned no rows.
+            if scr == DIALOG and total % 8 == 0:
+                env._set_action(ACTION_A)
             if scr == BOSS:
                 page, k = sram2(mem, R_PAGE)[0], sram2(mem, R_K)[0]
                 if cur is not None and (page == PAGE_RESULTS or k > last_page_k):
@@ -394,6 +400,9 @@ def main() -> int:
                 w.writerow(r)
             fh.flush()
             done += 1
+            if not rows:
+                print(f"[rush] {done}/{len(tasks)} task returned no rows "
+                      f"(never reached a fight)", flush=True)
             if rows:
                 print(f"[rush] {done}/{len(tasks)} {rows[0]['skill']} {rows[0]['hero']} "
                       f"seed {rows[0]['seed']} -> {rows[0]['run']} reached {rows[0]['reached']} "
