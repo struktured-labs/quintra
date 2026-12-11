@@ -16,7 +16,6 @@
 #include "game/run_state.h"
 #include "game/stage_perk.h"
 #include "game/status.h"
-#include "audio/sfx.h"
 #include "render/hud.h"
 #include "render/text.h"
 #include "render/tiles.h"
@@ -51,7 +50,10 @@ static u8 tier_of(u8 n) {
 void stage_perk_spawn_cache(u8 roll) BANKED {
     u8 stage = (u8)(run_state.bosses_beaten % 9);
     u8 idx;
-    if (stage < STAGE_PERK_LIVE) {
+    // The post-win descent revisits stages 1-3: a relic already owned would
+    // pay nothing, so those caches keep the class stat relic.
+    if (stage < STAGE_PERK_LIVE && run_state.bosses_beaten < BOSSES_TO_WIN
+        && !STAGE_PERK_HAS(stage)) {
         idx = pickup_spawn_farfold_relic((u8)(STAGE_PERK_TOPIC + stage),
             FIX8(216), FIX8(208));
         if (idx != 0xFF) entities[idx].sprite_tile = perk_sprites[stage];
@@ -79,9 +81,9 @@ void stage_perk_room_clear(void) BANKED {
         && player.hp < player.hp_max
         && (u8)(player.hp << 1) <= player.hp_max
         && !STATUS_PLAYER_HEALING_BLOCKED()) {
+        // Silent: the clear's own unlock/clear cue owns this frame.
         player.hp++;
         hud_redraw_hp();
-        sfx_play(SFX_HEART);
     }
 }
 

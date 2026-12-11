@@ -60,9 +60,15 @@ def ticks(pb, n):
         pb.tick()
 
 
-def enter_cache(stage):
+def enter_cache(stage, perks=None):
     cache = dungeon_cache_cell(dungeon_size(stage), SEED, stage)
-    pb = generated_room(stage, SEED, local_room=cache, keep_running=True)
+
+    def pre_cross(pb, _addrs):
+        if perks is not None:
+            pb.memory[PERKS] = perks
+
+    pb = generated_room(stage, SEED, local_room=cache, keep_running=True,
+                        pre_cross=pre_cross)
     ticks(pb, 120)
     assert pb.memory[RS + 1] == STAGE_START[stage] + cache
     relics = farfold_entities(pb)
@@ -200,12 +206,21 @@ def stage3_seeker_and_pack():
         pb.stop(save=False)
 
 
-def stage4_keeps_stat_relic():
+def stat_relic_where_no_new_relic():
     pb, relic = enter_cache(3)
     try:
         item = pb.memory[relic + 18]
         assert item in STAT_ITEMS, f"stage 4 cache pays {item}"
         print(f"[stage-perks] stage 4 cache still pays stat item {item}")
+    finally:
+        pb.stop(save=False)
+    # A relic already owned (the post-win descent revisits stages 1-3)
+    # never pays twice: that cache keeps the class stat relic.
+    pb, relic = enter_cache(0, perks=0b001)
+    try:
+        item = pb.memory[relic + 18]
+        assert item in STAT_ITEMS, f"owned Prism Shard cache pays {item}"
+        print(f"[stage-perks] owned Prism Shard: stage 1 cache pays stat item {item}")
     finally:
         pb.stop(save=False)
 
@@ -251,6 +266,8 @@ def pre_relic_suspend():
     pb = PyBoy(str(ROM), window="null", cgb=True, ram_file=battery)
     try:
         pb.tick(240)
+        # Poison the relic bytes: only the load's zero-fill can clear them.
+        pb.memory[PERKS] = pb.memory[PERKS + 1] = 0xFF
         pb.button("a")
         for _ in range(360):
             pb.tick()
@@ -268,9 +285,9 @@ def main():
     pre_relic_suspend()
     stage1_relic_and_perks()
     stage3_seeker_and_pack()
-    stage4_keeps_stat_relic()
+    stat_relic_where_no_new_relic()
     print("[stage-perks] PASS stage 1-3 relics, room clear, dash, Seeker, Pack, "
-          "stage 4 stat relic, 95-byte suspend")
+          "stat relic at stage 4 and for an owned relic, 95-byte suspend")
 
 
 if __name__ == "__main__":
