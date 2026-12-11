@@ -32,9 +32,13 @@ BANKREF(rush_enter)
 
 u8 rush_state;
 
-// Everything but the one per-frame byte (rush_state) lives in cart SRAM bank 2 (unused
-// by the campaign): WRAM has no room above the stack floor. Each entry point
-// copies the block into a stack frame (R) and writes it back on the way out.
+// Everything but the one per-frame byte (rush_state) lives in cart SRAM bank 3
+// (unused by the campaign): WRAM has no room above the stack floor. Bank 3,
+// not 2: main's Riftwild terrain chart (#291, riftwild_chart.c) owns bank 2
+// from 0xA000, and the two blocks overwrote each other (#572).
+// Each entry point copies the block into a stack frame (R) and writes it back
+// on the way out.
+#define RUSH_SRAM_BANK 3
 typedef struct {
     u8  page;
     u8  k;               // fights finished (0..10)
@@ -51,7 +55,7 @@ typedef struct {
 #define RUSH_SRAM ((rush_sav_t *)0xA000)
 static rush_sav_t *R;
 
-// Best rush ever, also bank 2, well clear of the live block. A blank or
+// Best rush ever, also bank 3, well clear of the live block. A blank or
 // corrupt cart reads as "no rush yet" (magic + checksum).
 typedef struct {
     u8  magic[2];        // 'R' 'B'
@@ -78,7 +82,7 @@ static u8 rec_sum(const rush_rec_t *r) {
 static void rec_load(rush_rec_t *r) {
     disable_interrupts();
     ENABLE_RAM_MBC5;
-    SWITCH_RAM_MBC5(2);
+    SWITCH_RAM_MBC5(RUSH_SRAM_BANK);
     *r = *RUSH_REC;
     DISABLE_RAM_MBC5;
     enable_interrupts();
@@ -94,7 +98,7 @@ static void rec_store(rush_rec_t *r) {
     r->sum = rec_sum(r);
     disable_interrupts();
     ENABLE_RAM_MBC5;
-    SWITCH_RAM_MBC5(2);
+    SWITCH_RAM_MBC5(RUSH_SRAM_BANK);
     *RUSH_REC = *r;
     DISABLE_RAM_MBC5;
     enable_interrupts();
@@ -103,7 +107,7 @@ static void rec_store(rush_rec_t *r) {
 static void rush_load(rush_sav_t *s) {
     disable_interrupts();
     ENABLE_RAM_MBC5;
-    SWITCH_RAM_MBC5(2);
+    SWITCH_RAM_MBC5(RUSH_SRAM_BANK);
     *s = *RUSH_SRAM;
     DISABLE_RAM_MBC5;
     enable_interrupts();
@@ -113,7 +117,7 @@ static void rush_load(rush_sav_t *s) {
 static void rush_store(void) {
     disable_interrupts();
     ENABLE_RAM_MBC5;
-    SWITCH_RAM_MBC5(2);
+    SWITCH_RAM_MBC5(RUSH_SRAM_BANK);
     *RUSH_SRAM = *R;
     DISABLE_RAM_MBC5;
     enable_interrupts();

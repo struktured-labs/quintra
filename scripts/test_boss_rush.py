@@ -13,7 +13,7 @@ must land on the results page, then START returns to the title.
 Also checks: the rush never writes the suspend save (SRAM byte 0 unchanged),
 the HP floor after each intermission (>= 60% of max on Normal), that a
 death in the rush lands on the results page instead of GAME OVER, and the
-Records > RIGHT rush page: the best-rush record (SRAM bank 2 at 0xA100) is
+Records > RIGHT rush page: the best-rush record (SRAM bank 3 at 0xA100) is
 written once per rush, ranks a clear above a death, and A there starts a rush.
 
   uv run --with pyboy python scripts/test_boss_rush.py
@@ -109,7 +109,7 @@ class Emu:
 
     def rec(self):
         """The best-rush record, or None when blank / corrupt."""
-        b = list(self.sram_bytes(2, 15, 0xA100))
+        b = list(self.sram_bytes(3, 15, 0xA100))
         if b[0:2] != [ord("R"), ord("B")] or (0x5A + sum(b[:14])) & 0xFF != b[14]:
             return None
         le = lambda o, n: int.from_bytes(bytes(b[o:o + n]), "little")
@@ -117,7 +117,7 @@ class Emu:
                     tries=le(10, 2), clears=le(12, 2))
 
     def live_seed(self):
-        return int.from_bytes(self.sram_bytes(2, 4, 0xA000 + 35), "little")
+        return int.from_bytes(self.sram_bytes(3, 4, 0xA000 + 35), "little")
 
     def sram0(self):
         return self.m[0, 0xA000]
@@ -216,6 +216,9 @@ def death_run():
     marker = bytes((0x5A ^ i) for i in range(16))
     e.sram_seed0(marker)
     meta_before = e.sram_bytes(1)
+    # SRAM bank 2 is the Riftwild terrain chart (#291); the rush keeps its
+    # state in bank 3 and must never write the chart (#572).
+    chart_before = e.sram_bytes(2, 160)
     if start_rush(e) is False:
         check(False, "death run: rush start")
         return
@@ -234,6 +237,8 @@ def death_run():
           "rush death leaves SRAM bank 0 (campaign suspend) untouched")
     check(e.sram_bytes(1) == meta_before,
           "rush death leaves the campaign meta record untouched")
+    check(e.sram_bytes(2, 160) == chart_before,
+          "rush leaves SRAM bank 2 (Riftwild terrain chart) untouched")
     rec = e.rec()
     check(rec is not None and rec["k"] == 0 and rec["tries"] == 1
           and rec["clears"] == 0 and rec["seed"] == e.live_seed(),
@@ -260,7 +265,7 @@ def records_run():
     # A blank cart RAM is 0xFF/0x00 garbage depending on the host: wipe the
     # record block to 0xFF so the checksum path, not luck, yields "empty".
     for i in range(16):
-        e.m[2, 0xA100 + i] = 0xFF
+        e.m[3, 0xA100 + i] = 0xFF
     e.tick(20)
     e.tap("select")
     e.tick(10)

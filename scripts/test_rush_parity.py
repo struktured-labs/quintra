@@ -57,12 +57,12 @@ def cart_hero(e):
 
 
 def live_seed(e):
-    """rush_sav_t.seed (offset 35) in SRAM bank 2."""
-    return int.from_bytes(e.sram_bytes(2, 4, 0xA000 + 35), "little")
+    """rush_sav_t.seed (offset 35) in SRAM bank 3."""
+    return int.from_bytes(e.sram_bytes(3, 4, 0xA000 + 35), "little")
 
 
 def cart_offers(e):
-    return list(e.sram_bytes(2, 3, 0xA000 + SAV_OFFER))
+    return list(e.sram_bytes(3, 3, 0xA000 + SAV_OFFER))
 
 
 def same(tag, cart, ref):

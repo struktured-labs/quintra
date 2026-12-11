@@ -14,9 +14,9 @@ draft card by --policy and records what the intermission did:
 
 Seeding: the rush seeds its RNG from the loop frame counter on the B press
 (boss_rush.c start_body), so the driver writes the counter just before the
-press. The run's real seed is read back from SRAM bank 2 and reported.
+press. The run's real seed is read back from SRAM bank 3 and reported.
 
-The rush state block lives in cart SRAM bank 2 (rush_sav_t); this reads it
+The rush state block lives in cart SRAM bank 3 (rush_sav_t); this reads it
 through PyBoy's banked view and never touches the MBC registers (#550).
 
   uv run --with pyboy python scripts/balance_rush.py --seeds 40 \
@@ -42,7 +42,7 @@ from balance_arena import CHAMPIONS, HumanFilter, noi_symbols  # noqa: E402
 TITLE, ROOM, BOSS = 1, 5, 7
 ENT_PICKUP = 3                 # entity_type_t (entity.h)
 PAGE_REVEAL, PAGE_INTER, PAGE_RESULTS = 0, 1, 2
-# rush_sav_t in SRAM bank 2 (boss_rush.c), packed by SDCC.
+# rush_sav_t in SRAM bank 3 (boss_rush.c), packed by SDCC.
 R_PAGE, R_K, R_CURSOR, R_FAILED, R_BASE_ATK, R_PICKED = 0, 1, 2, 3, 4, 5
 R_OFFER, R_SPLIT, R_RS, R_SEED = 6, 11, 31, 35
 PL_ATK, PL_DEF, PL_SPD, PL_LCK, PL_WEAPON, PL_INV = 5, 6, 7, 8, 21, 24
@@ -56,7 +56,7 @@ GREEDY = [31, 30, 27, 22, 29, 20, 23, 26, 21, 47, 48, 45, 46, 25, 28, 24]
 
 
 def sram2(mem, off, n=1):
-    return bytes(mem[2, 0xA000 + off + i] for i in range(n))
+    return bytes(mem[3, 0xA000 + off + i] for i in range(n))
 
 
 def pick_card(policy: str, offers: list[int], hp: int, hp_max: int, rng: random.Random) -> int:

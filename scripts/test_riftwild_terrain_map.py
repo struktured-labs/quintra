@@ -114,7 +114,9 @@ def chart_cells(records):
 
 def main():
     pb = PyBoy(str(D.ROM), window="null", cgb=True)
-    D.enter_riftwild(pb)
+    # Main's class-select clock: the seeded fields cover several climates
+    # only on that run seed (#572: the fold's menus reach A at 179).
+    D.enter_riftwild(pb, clock=181)
     records = {0: expected_record(pb)}
     assert record(pb, 0) == records[0], (
         f"field 0 record {record(pb, 0)} != live terrain {records[0]}")

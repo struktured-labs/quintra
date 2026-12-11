@@ -153,9 +153,16 @@ def reachable(pb, goal, passable_extra=()):
     return False
 
 
-def enter_riftwild(pb):
+def enter_riftwild(pb, clock=None):
     tick(pb, 240)
     pb.button("start"); tick(pb, 30)
+    if clock is not None:
+        # Pin loop_frame_counter at the class-select A: it seeds the run, and
+        # menu timing changes shift it (#572).
+        lfc = int(re.search(r"DEF _loop_frame_counter 0x([0-9A-Fa-f]+)",
+                            ROM.with_suffix(".noi").read_text()).group(1), 16)
+        pb.memory[lfc] = clock & 0xFF
+        pb.memory[lfc + 1] = (clock >> 8) & 0xFF
     pb.button("a"); tick(pb, 90)
     mute_vignettes(pb, ROM)
     pb.memory[RS + RS_ROOM] = STAGE_BOSS_ROOM[0]

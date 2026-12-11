@@ -6,7 +6,7 @@ Proposal against `feature/design-fold`. This is a design decision for Carmelo: i
 
 `scripts/balance_rush.py` plays whole rushes headless in PyBoy:
 - The pilot is the maintained one (`run_pyboy_checkpoints.controller_action`), run through `balance_arena.py`'s human filter at four tiers: bot, skilled, average and nonexpert.
-- 25 seeds per tier. The seed is set by writing the loop frame counter on the title B press, and the run's real seed is read back from SRAM bank 2.
+- 25 seeds per tier. The seed is set by writing the loop frame counter on the title B press, and the run's real seed is read back from SRAM bank 3.
 - The card policy is "greedy": weapons and ATK first, and an Iron Heart when the hero was healed only to the floor.
 
 Absolute clear rates are not a useful signal here, because this pilot does not beat Colossi in the campaign either. The 2026-11-22 harness baseline is 0% wins and 7% boss damage on the stage-3 Colossus at the average tier. With `--continue` the sweep therefore measures every fight:
