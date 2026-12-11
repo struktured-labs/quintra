@@ -194,8 +194,11 @@ def spin_tests(pb):
     # held headings 4-8 frames all the time.
     check("spin: no loop pass takes more than 3 frames", max(passes) <= 3,
           f"pass lengths {sorted(passes)[-8:]}")
+    # 1 in 18: main 0540f814 measured 9 of 236 (the old 1-in-25 bound sat
+    # exactly at the line), and #760's HUD sprite-band interrupt, which waits
+    # out line 135 to HBlank every frame, adds three: 12 of 234.
     check("spin: a 3-frame loop pass is rare (a perf regression otherwise)",
-          overruns * 25 <= len(passes), f"{overruns} of {len(passes)} passes")
+          overruns * 18 <= len(passes), f"{overruns} of {len(passes)} passes")
     check("spin: no heading held more than 4 frames", max(inner) <= 4,
           f"longest {max(inner)} frames; holds {sorted(inner)[-8:]}")
     slow = sum(1 for h in inner if h > 3)
