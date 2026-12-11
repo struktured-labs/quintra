@@ -217,9 +217,45 @@ def scenario_boss(stage):
     return pb, ps
 
 
+def scenario_claw(class_id):
+    """#763's fixture: 10 Hornets (hp held at 250, AI held) ringed in blade
+    reach, A tapped every 6 frames. Returns a per-frame step for the loop."""
+    import math
+    from test_will_max import PLAYER, boot, clear_arena, put16, addr
+    from test_wolfkin_longsword import spawn_foe
+    import perf_survey as ps
+    hold = addr("_room_continue_hold")
+    pb = boot(class_id)
+    clear_arena(pb)
+    cx, cy = 80 + 8, 72 + 8
+    foes = [spawn_foe(pb, cx + round(24 * math.cos(k * math.pi / 5)) - 4,
+                      cy + round(24 * math.sin(k * math.pi / 5)) - 4, hp=250)
+            for k in range(10)]
+    state = {"f": 0}
+
+    def step(pb):
+        f = state["f"]
+        state["f"] = f + 1
+        pb.memory[hold] = 200
+        pb.memory[PLAYER + 15] = 120          # i-frames: contact can't end it
+        for e in foes:
+            pb.memory[e] = 2
+            pb.memory[e + 1] |= 0x07
+            pb.memory[e + 14] = 250
+        if f % 6 == 0:
+            pb.button_press("a")
+        elif f % 6 == 2:
+            pb.button_release("a")
+
+    for _ in range(60):
+        step(pb)
+        pb.tick()
+    return pb, ps, step
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["boss"])
+    ap.add_argument("kind", choices=["boss", "claw"])
     ap.add_argument("arg", type=int)
     ap.add_argument("--frames", type=int, default=300)
     ap.add_argument("--top", type=int, default=40)
@@ -228,22 +264,26 @@ def main(argv):
     ap.add_argument("--children", default="room_tick,room_draw,entity_update_all,entity_draw_all")
     a = ap.parse_args(argv)
 
-    pb, ps = scenario_boss(a.arg)
+    if a.kind == "claw":
+        pb, ps, step = scenario_claw(a.arg)
+    else:
+        pb, ps = scenario_boss(a.arg)
+        step = ps.keep_alive
     if a.lines:
-        return line_mode(pb, ps, a)
+        return line_mode(pb, ps, a, step)
     prof = Profiler(pb)
     prof.install(code_symbols())
     l0 = ps.loops(pb)
     prof.active = True
     for _ in range(a.frames):
-        ps.keep_alive(pb)
+        step(pb)
         prof.tick()
     prof.active = False
     loops = (ps.loops(pb) - l0) & 0xFFFF
     pb.stop(save=False)
 
     total = a.frames * CYCLES_PER_FRAME
-    print(f"[profile] boss stage index {a.arg}: {a.frames} frames, "
+    print(f"[profile] {a.kind} {a.arg}: {a.frames} frames, "
           f"{loops} loops = {60.0 * loops / a.frames:.1f} fps "
           f"(return sites {len(prof.ret_hooks)}, unreturned frames dropped "
           f"{prof.dropped})")
@@ -262,7 +302,7 @@ def main(argv):
             print(f"  {c:38s} {100 * v / total:7.2f}")
 
 
-def line_mode(pb, ps, a):
+def line_mode(pb, ps, a, step):
     hits = collections.Counter()
     insns = {}
     for func in a.lines.split(","):
@@ -275,7 +315,7 @@ def line_mode(pb, ps, a):
                 pass
     l0 = ps.loops(pb)
     for _ in range(a.frames):
-        ps.keep_alive(pb)
+        step(pb)
         pb.tick()
     loops = (ps.loops(pb) - l0) & 0xFFFF
     pb.stop(save=False)
