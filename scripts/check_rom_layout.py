@@ -29,6 +29,7 @@ def fail(msg):
     sys.exit(1)
 
 STACK_RESERVE_FLOOR = 384
+STACK_RESERVE_WARN = 16
 
 
 def main(stem):
@@ -86,6 +87,13 @@ def main(stem):
              f"for the stack, less than the {STACK_RESERVE_FLOOR}-byte floor. "
              "Free WRAM (see the scratch borrowing in src/game/spawn_reach.h) "
              "before adding more variables.")
+    if stack_reserve < STACK_RESERVE_FLOOR + STACK_RESERVE_WARN:
+        # Not a failure: a heads-up that the next few WRAM bytes will be
+        # (#818: main sat on the floor and every new byte broke the link).
+        print(f"[layout] WARN: stack reserve {stack_reserve} is within "
+              f"{STACK_RESERVE_WARN} bytes of the {STACK_RESERVE_FLOOR}-byte "
+              "floor; free WRAM before adding variables "
+              "(src/game/spawn_reach.h lists the shared scratch).")
 
     # ---- 2. trampoline must be in bank 0
     try:
