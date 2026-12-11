@@ -1,4 +1,4 @@
-#pragma bank 35
+#pragma bank 31
 // Moved from bank 6 (#263): bank 6 sat at the 256-byte layout floor.
 #include <gb/gb.h>
 
