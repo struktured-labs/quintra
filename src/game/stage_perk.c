@@ -152,7 +152,7 @@ void stage_perk_pack_rows(void) BANKED {
     for (s = 0; s < STAGE_PERK_LIVE; ++s, bits >>= 1)
         text_putc((bits & 1) ? (char)('1' + s) : '-');
     text_putc(' ');
-    if (tier == 0) text_write("NO TIER");
+    if (tier == 0) text_write("NONE");   // 19 chars would hit (19,17) and scroll
     else if (tier == 1) text_write("SEEKER");
     else if (tier == 2) text_write("ATTUNED");
     else text_write("CROWNED");

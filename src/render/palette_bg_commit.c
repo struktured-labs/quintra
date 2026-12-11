@@ -27,12 +27,6 @@ void palette_bg_commit_vblank(void) BANKED {
         u8 idx;
         if (slot >= PALETTE_BG_HEAL_SLOTS) slot -= PALETTE_BG_HEAL_SLOTS;
         if (!(mask & (u8)(1u << slot))) continue;
-        // The entry check bounds only the start. A pass that begins at LY
-        // 148-149 used to keep writing into the next frame's mode 3, where
-        // CGB drops palette writes, leaving a slot half-healed. Stop before
-        // a slot that cannot finish in VBlank and retry the whole pass next
-        // frame: the pass count only drops once every slot landed.
-        if (LY_REG < 144u || LY_REG >= PALETTE_COMMIT_LAST_LY) return;
         src = (const u8 *)palette_bg_shadow[slot];
         idx = (u8)(0x80 | (slot << 3));
         for (ci = 0; ci < 4; ++ci) {
@@ -66,10 +60,20 @@ void leybeam_vblank_flush(void) BANKED;
 /* Called from loop_run only after a tick already crossed VBlank and a
    palette heal or Leybeam stamp is still pending. First pass lands in
    LY 144-149 (immediately if we are still in that window, otherwise one
-   extra wait). Later armed passes ride a future on-time frame so a busy
-   effect (Tide Vortex) is not forced to 30 Hz. */
+   extra wait). Later OBJ passes and Leybeam stamps ride a future on-time
+   frame so a busy effect (Tide Vortex) is not forced to 30 Hz; BG passes
+   wait (see below). */
 void loop_overrun_vblank_flush(void) BANKED {
-    if (!(LY_REG >= 144u && LY_REG < 150u)) {
+    // A BG pass writes five slots and needs most of VBlank: one that began
+    // at LY 148 ran into the next frame's display and left a slot half
+    // healed, and a room that overran every frame never got a clean later
+    // pass (#617 note-room slide). BG passes always start at LY 144-146,
+    // waiting a frame if needed; that is at most PALETTE_BG_COMMIT_PASSES
+    // slow frames after a lit-screen palette load.
+    if (!palette_obj_pending_commit && palette_bg_pending_commit
+        && !(LY_REG >= 144u && LY_REG < 147u)) {
+        wait_vbl_done();
+    } else if (!(LY_REG >= 144u && LY_REG < 150u)) {
         if (!(palette_bg_pending_commit == PALETTE_BG_COMMIT_PASSES
               || palette_obj_pending_commit == PALETTE_OBJ_COMMIT_PASSES
               || leybeam_flush_pending))
