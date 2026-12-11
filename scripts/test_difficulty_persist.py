@@ -87,6 +87,19 @@ def confirm_and_settle(pb: PyBoy) -> None:
     assert pb.memory[SCREEN] == SCREEN_ROOM, "new run did not reach the foyer"
 
 
+def suspend_complete(pb: PyBoy) -> bool:
+    """The record's trailing checksum matches, as sram_run_valid() needs.
+
+    sram_save_run() writes the magic first and the checksum last, and room
+    entry can straddle a frame boundary, so magic + difficulty alone can be
+    seen one frame before the record is whole. Stopping the emulator then
+    leaves a torn record that the title correctly refuses to CONTINUE.
+    """
+    n = sram_byte(pb, SUSPEND_BANK, 0xA003) + sram_byte(pb, SUSPEND_BANK, 0xA004)
+    body = sram_read(pb, SUSPEND_BANK, 0xA005, n + 1)
+    return sum(body[:n]) & 0xFF == body[n]
+
+
 def wait_for_suspend(pb: PyBoy, expected_diff: int) -> None:
     saved = False
     for _ in range(240):
@@ -94,6 +107,7 @@ def wait_for_suspend(pb: PyBoy, expected_diff: int) -> None:
         saved = (
             sram_read(pb, SUSPEND_BANK, 0xA000, 2) == b"QS"
             and sram_byte(pb, SUSPEND_BANK, 0xA005 + 26) == expected_diff
+            and suspend_complete(pb)
         )
         if saved:
             break

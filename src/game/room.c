@@ -967,10 +967,8 @@ static void place_player_sprite(void) {
         if (player_status_kind != QSTATUS_NONE && (entity_anim_counter & 0x08))
             prop = status_player_palette_prop();
         // Side views face right: mirror them (columns swapped) facing west so
-        // the snout or beak leads (#504). Not in the Convergence walk, whose
-        // lower strip owns its mirroring.
-        if (HERO_POSE_FLIP(pose)
-            && !(room_transform_ticks && (player.anim_frame & 0x80))) {
+        // the snout or beak leads (#504), the Convergence walk included (#567).
+        if (HERO_POSE_FLIP(pose)) {
             flip = 1;
             prop |= S_FLIPX;
         }
@@ -982,13 +980,13 @@ static void place_player_sprite(void) {
         move_sprite(1, (u8)(sx+8), sy);
         if (room_transform_ticks && (player.anim_frame & 0x80)) {
             // Spirit Convergence used to lock all five heroes to one static
-            // 16x16 pose, making their powered forms glide. Keep each
-            // asymmetric crown/face intact and animate only the two feet;
-            // mirroring plus swapping this lower strip supplies the opposite
-            // leading step without mirroring the whole champion.
+            // 16x16 pose, making their powered forms glide. Animate only the
+            // two feet: front and back views mirror-swap this lower strip for
+            // the opposite step, side views stride then pass (#567).
             room_draw_ascended_walk_lower(
                 HERO_POSE_SLOT(base, room_player_pose_base),
-                player.anim_frame, prop);
+                player.anim_frame, prop,
+                base, (u8)((u8)(pose >> 8) & 3u));
         } else {
             set_sprite_tile(2, (u8)(base + 2 + flip));
             set_sprite_tile(3, (u8)(base + 3 - flip));

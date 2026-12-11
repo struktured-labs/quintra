@@ -76,6 +76,7 @@ scripts/test_corvin_hp_bar.py
 scripts/test_corvin_max_will_pickup.py
 scripts/test_corvin_murder_capacity.py
 scripts/test_crystal_drum_hiss.py
+scripts/test_crystal_focus.py
 scripts/test_damage_hud.py
 scripts/test_diagonal_dash.py
 scripts/test_dialogue.py
@@ -96,6 +97,7 @@ scripts/test_enemy_identity.py
 scripts/test_firing_performance.py
 scripts/test_fold_star_depth.py
 scripts/test_enemy_patterns.py
+scripts/test_enemy_spawn_terrain.py
 scripts/test_farfold_cache.py
 scripts/test_farfold_guard_notice.py
 scripts/test_finale_acts.py
