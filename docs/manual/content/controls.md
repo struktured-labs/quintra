@@ -25,7 +25,7 @@ Caption: Hold Aim keeps all eight directions. The boxed mark is the one that sta
 - A new B weapon says so: its name, then START. The next START opens the Pack straight on the B weapon page with the new one named, and Left or Right equips it. Picking one up never swaps out what you have equipped.
 - A and B together at full magic is Spirit Convergence. It does not charge the 1-magic cost. It empties the meter, throws an eight-way volley, and holds the ascended stance for a long beat. Mute blocks Oaths, Convergence, and Will.
 - Double-tap a direction to dodge-dash. The dash grants a brief invulnerable moment.
-- START opens the Pack. From the Pack, SELECT cycles Aim and B weapon, then Waygear, then Status, then Combat, then back to the Pack. START or B puts you back in the room. Up and Down on the Pack change the selected Oath, once any Oath is unlocked.
+- START opens the Pack. From the Pack, SELECT cycles Aim and B weapon, then Pack Slots (every slot as an icon: move the cursor to read it, tap A to use a tool, hold A to drop it), then Waygear, then Status, then Combat, then back to the Pack. START or B puts you back in the room. Up and Down on the Pack change the selected Oath, once any Oath is unlocked.
 - SELECT in the world opens the Compass. If a Road Echo travels with you, A on that map asks it for aid. SELECT and B together, once you own Worldglass, shears Riftwild between Waking and Hollow.
 
 The title’s help compresses that cycle. It prints Pack, Gear, and Status, and leaves Aim and Combat to the longer path above.

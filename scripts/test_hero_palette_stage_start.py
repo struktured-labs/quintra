@@ -61,7 +61,14 @@ WEAPON_OBJ = (
     (bgr555(0, 0, 0), bgr555(24, 26, 29), bgr555(8, 10, 14), bgr555(31, 31, 31)),
     (bgr555(0, 0, 0), bgr555(24, 8, 30), bgr555(9, 3, 15), bgr555(31, 19, 5)),
     (bgr555(0, 0, 0), bgr555(8, 27, 31), bgr555(3, 10, 18), bgr555(31, 27, 8)),
+    # Starter rows (#508): Sauran, Corvin, Picsean, Vespine.
+    (bgr555(0, 0, 0), bgr555(16, 28, 8), bgr555(5, 13, 3), bgr555(29, 31, 22)),
+    (bgr555(0, 0, 0), bgr555(22, 14, 31), bgr555(9, 4, 17), bgr555(31, 29, 31)),
+    (bgr555(0, 0, 0), bgr555(10, 28, 31), bgr555(2, 12, 21), bgr555(28, 31, 31)),
+    (bgr555(0, 0, 0), bgr555(31, 15, 3), bgr555(14, 4, 1), bgr555(31, 29, 14)),
 )
+# Each class starts with its own weapon row: Wolfkin steel, then 4..7.
+STARTER_WEAPON_ROW = (1, 4, 5, 6, 7)
 FAIL = []
 
 
@@ -174,6 +181,8 @@ def hero(cls):
           f"{name}: first room OBJ 1 {fmt(room_pal)} equals class select {fmt(sel_pal)}")
     w = e.obj_pal(2)
     check(w in WEAPON_OBJ, f"{name}: first room OBJ 2 {fmt(w)} is an authored weapon palette")
+    want = WEAPON_OBJ[STARTER_WEAPON_ROW[cls]]
+    check(w == want, f"{name}: first room OBJ 2 {fmt(w)} is its own starter row {fmt(want)}")
     e.pb.stop(save=False)
 
 

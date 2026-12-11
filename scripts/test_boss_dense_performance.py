@@ -18,7 +18,10 @@ def main():
     try:
         for stage in (3,4,8):
             for phase in (1,2):
-                pb,boss=enter_boss(stage,keep_open=True)
+                # Main's class-select clock (181): the fold's menus reach A two
+                # loop passes sooner, and that seed sustains two Spider escorts
+                # only from frame 1018 in phase 2 (#572 seed drift).
+                pb,boss=enter_boss(stage,keep_open=True,clock=181)
                 record=dict(stage=stage,phase=phase,trace=[])
                 report['records'].append(record)
                 started=time.monotonic()

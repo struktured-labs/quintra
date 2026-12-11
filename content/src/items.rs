@@ -65,10 +65,13 @@ pub const BUBBLE_BOLT: Item = Item {
 pub const STINGER: Item = Item {
     id:          ITEM_STINGER,
     name:        "Stinger",
-    description: "Fast strike. High critical chance.",
+    description: "Fast, short-range strike.",
     kind: ItemKind::Weapon { fire_rate: 20, damage: 2, projectile: ProjectileKind::Spike, mp_cost: 0 },
     icon_sprite: SPRITE_ITEM_CLAW, palette: OBJ_PAL_ITEM_GOLD, rarity: Rarity::Common,
-    effects: &[Effect::StatBoost { stat: Stat::Lck, delta: 3 }],
+    // No StatBoost: weapon effects never run (the starter is never picked up
+    // and a weapon swap only changes player.starter_weapon), so the old +3
+    // LCK was never applied. Design call on #676: keep it that way.
+    effects: &[],
 };
 
 // --- Actives

@@ -85,7 +85,7 @@ static const char *const signature_tips[N_CLASSES] = {
 };
 
 static const char *const trait_tips[N_CLASSES] = {
-    "FAST MOVEMENT", "HEALTH REGEN", "SHOW ENEMY HP",
+    "FAST MOVEMENT", "HEALTH REGEN", "CROSSES HOLES",
     "FAST MP REGEN", "ELEMENT POWER",
 };
 

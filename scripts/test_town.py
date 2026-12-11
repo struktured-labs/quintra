@@ -316,6 +316,12 @@ def main():
             break
     assert pb.memory[0x9C00 + 12] == 47, \
         f"nearby Chart lacks route-map offer glyph (got {pb.memory[0x9C00 + 12]})"
+    # The glyph and its price are two HUD writes; a PyBoy frame can end
+    # between them, so give the price the frame, as for the blessing above.
+    for _ in range(4):
+        if bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 10, 14)):
+            break
+        tick(1)
     assert bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 10, 14)), \
         "nearby Chart did not show its $15 price"
     pb.memory[pl + 16], pb.memory[pl + 17] = 15, 0

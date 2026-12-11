@@ -13,10 +13,10 @@
 #define HERO_VIEW_UP   2
 
 // Classes whose side view is real right-facing art, so it is mirrored for
-// west: all five walk views (GPT Image 2). The Convergence side views are
-// still each hero's native art, a profile only for Sauran and Corvin.
+// west: all five walk views and all five Convergence (powered-up) views
+// (GPT Image 2 via sprite-eval, the cute pass of #567).
 #define HERO_SIDE_ART_MASK      0x1F
-#define HERO_ASC_SIDE_ART_MASK  0x06
+#define HERO_ASC_SIDE_ART_MASK  0x1F
 
 // Slot (0..4) holding the rank-r view of class_id: (class_id + rank) mod 5.
 // Constant-folded when both arguments are literals (the generated atlas
@@ -30,12 +30,14 @@
 
 // Pose for the active hero in band `band` (SPR_CLASS_BASE,
 // SPR_CLASS_WALK_A_BASE, ...) and player.facing. Low byte: first of its
-// four tiles. Bit 8: mirror it (OAM X-flip, columns swapped). Bands with a
+// four tiles. Bit 8: mirror it (OAM X-flip, columns swapped). Bit 9: it is
+// a side view (the Convergence stride passes instead of mirroring). Bands with a
 // single view (hurt, the claim pose) use the native slot. No WRAM: the
 // room is at its stack floor.
 u16 hero_pose(u8 band) BANKED;
 #define HERO_POSE_TILE(p)  ((u8)(p))
-#define HERO_POSE_FLIP(p)  ((u8)((p) >> 8))
+#define HERO_POSE_FLIP(p)  ((u8)((p) >> 8) & 1u)
+#define HERO_POSE_SIDE(p)  ((u8)((p) >> 9) & 1u)
 // Slot of a pose tile within its band (indexes the Convergence lower strip).
 #define HERO_POSE_SLOT(tile, band) ((u8)((u8)((tile) - (band)) >> 2))
 

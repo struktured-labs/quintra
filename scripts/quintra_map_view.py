@@ -77,8 +77,8 @@ def view_shift(pb):
     """(dx, dy) in tiles that the open Compass applied (cartridge WRAM)."""
     def signed(value):
         return value - 256 if value > 127 else value
-    # map_view_dx/dy borrow reach_queue bytes 262..263 (SCRATCH_MAP_SHIFT, #572).
-    shift = _addr("_reach_queue") + 262
+    # map_view_dx/dy borrow reach_queue bytes 269..270 (SCRATCH_MAP_SHIFT, #572).
+    shift = _addr("_reach_queue") + 269
     return (signed(pb.memory[shift]), signed(pb.memory[shift + 1]))
 
 

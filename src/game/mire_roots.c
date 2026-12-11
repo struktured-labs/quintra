@@ -1,4 +1,6 @@
-#pragma bank 255
+#pragma bank 37
+// Pinned (#572): autobank packed this into the space bank 12 gained when
+// inventory_waygear.c left, and left bank 12 at 50 B (floor 256).
 // Mire Heart's floor roots. BG overlay on the nine colossus slots, which the
 // stage-4 tilemap does not use. room_tilemap stays floor, so shots pass over.
 
