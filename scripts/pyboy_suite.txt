@@ -126,6 +126,7 @@ scripts/test_large_boss_south_wall.py
 scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_leech_detach.py
+scripts/test_chaser_hurtbox.py
 scripts/test_lethal_floor.py
 scripts/test_magic.py
 scripts/test_medium_cinder.py

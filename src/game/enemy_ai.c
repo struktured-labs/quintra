@@ -198,8 +198,14 @@ static void chaser_tick(entity_t *e, u8 speed) {
     {
         i16 ex = FIX8_TO_INT(e->x);
         i16 ey = FIX8_TO_INT(e->y);
+        // #769: the hurtbox is player.y + 9..15. A short body (the default
+        // 6x6 Leech, Skeleton, Hornet) parked on the hero's corner covered
+        // y..y+6 and never touched it: no latch, no contact damage. Home
+        // those on y + 6 so they settle inside the hurtbox; boxes 10+ tall
+        // already reach from the corner and keep their old pursuit.
+        i16 ty = (i16)player.y + (((e->hitbox & 0x0F) < 10) ? 6 : 0);
         i8 sx = ((i16)player.x > ex) ? 1 : ((i16)player.x < ex) ? -1 : 0;
-        i8 sy = ((i16)player.y > ey) ? 1 : ((i16)player.y < ey) ? -1 : 0;
+        i8 sy = (ty > ey) ? 1 : (ty < ey) ? -1 : 0;
         // Pursue one axis at a time. If it blocks, keep one perpendicular
         // edge-follow direction until the pursuit axis opens; reverse only
         // when that slide also blocks. This avoids pillar oscillation.
