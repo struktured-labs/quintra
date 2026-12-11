@@ -19,6 +19,7 @@
 #include "game/projectile.h"
 #include "game/rare_enemy.h"
 #include "game/room.h"
+#include "game/stage_perk.h"
 #include "game/status.h"
 #include "game/will.h"
 #include "render/hud.h"
@@ -944,6 +945,9 @@ static u8 cast_tap(u8 dir) {
     if (made) {
         spend((u8)(c << 1), 1);
         magic_tap_cd = tap_cd[c];
+        // Mire Gland (Toxic Mire relic, #256): a quarter sooner.
+        if (STAGE_PERK_HAS(STAGE_PERK_MIRE))
+            magic_tap_cd = (u8)(magic_tap_cd - (magic_tap_cd >> 2));
     }
     return made;
 }
@@ -953,6 +957,10 @@ static const u8 cure_iframes[4] = { 20, 24, 24, 30 };
 static u8 cast_ward(void) {
     u8 c = player.class_id < 5 ? player.class_id : 0;
     u8 i;
+    // Attuned (tier II Farfold, #256): this hero's ward grows. Flame Ward,
+    // Stoneskin, Shadow Veil and Thorn Mirror last a quarter longer; Cure
+    // heals one more half-heart.
+    u8 att = stage_perk_attuned();
     ward_lv = lv;
     switch (c) {
         case 0:   // FLAME WARD
@@ -963,12 +971,14 @@ static u8 cast_ward(void) {
                 wisp_fx[i] = 0xFF;
             }
             ward_angle = 0;
-            magic_ward_ticks = 180;
+            magic_ward_ticks = att ? 225 : 180;
             v4(0xC3, 0x47, 18);
             v1(0x15, 0x80, 0xB3, 1300, 14);
             break;
         case 1:   // STONESKIN + STATIC
             player.shield_timer = lv_add(90, 15);
+            if (att) player.shield_timer = (u8)(player.shield_timer
+                + (player.shield_timer >> 2));
             if (player.iframes < 8) player.iframes = 8;
             memset(ring_mask, 0, sizeof(ring_mask));
             hit_ring(HERO_X, HERO_Y, lv_r(28), ring_mask, lv_dmg(2), 4,
@@ -980,6 +990,7 @@ static u8 cast_ward(void) {
             break;
         case 2:   // SHADOW VEIL
             i = lv_add(20, 4);
+            if (att) i = (u8)(i + (i >> 2));
             status_player_apply(QSTATUS_HASTE, i);
             if (player.iframes < i) player.iframes = i;
             eat_shots(HERO_X, HERO_Y, lv_r(20));
@@ -994,7 +1005,7 @@ static u8 cast_ward(void) {
                 && player.hp < player.hp_max;
             if (magic_cure_used || (!can_heal && !harm)) return 0;
             if (can_heal) {
-                player.hp = (u8)(player.hp + lv_dmg(2));
+                player.hp = (u8)(player.hp + lv_dmg(2) + att);
                 if (player.hp > player.hp_max) player.hp = player.hp_max;
             }
             if (harm) status_player_cure();
@@ -1012,7 +1023,7 @@ static u8 cast_ward(void) {
             break;
         }
         default:  // THORN MIRROR
-            magic_ward_ticks = 120;
+            magic_ward_ticks = att ? 150 : 120;
             ward_beat = 0;
             v1(0x00, 0x40, 0xA3, 1880, 10);
             break;
