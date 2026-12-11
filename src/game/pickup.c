@@ -27,6 +27,8 @@
 #include "game/powerup.h"
 #include "content.h"
 
+// #214: the class whose heart pickups heal one extra half-heart (Picsean).
+#define PICSEAN_HEART_CLASS 3
 
 static u8 pickup_kind_collectible(u8 kind) {
     return kind <= PICKUP_MP || kind == PICKUP_RIFT_SIGIL
@@ -866,10 +868,13 @@ u8 pickup_check_player_collision(void) BANKED {
                         hud_show_mana(1);
                         sfx_play(SFX_HEART);
                     } else {
-                        player.hp = (u8)(player.hp + 1);
+                        // #214: Picsean is the healer (the Primm frame); a
+                        // heart mends her one extra half-heart. Revert: 1.
+                        u8 heal = (u8)(1 + (player.class_id == PICSEAN_HEART_CLASS));
+                        player.hp = (u8)(player.hp + heal);
                         if (player.hp > player.hp_max) player.hp = player.hp_max;
                         hud_redraw_hp();
-                        hud_show_heal(1);
+                        hud_show_heal(heal);
                         sfx_play(SFX_HEART);
                     }
                     // A stacked Cinder heart (#527 budget) stays until it
