@@ -39,6 +39,7 @@ HOLE, MOUNTAIN, REEDS = 108, 109, 110
 FEATURES = (WATER, MOUNTAIN, TREE, REEDS, STONE, STUMP, FLOWER, HOLE)
 HOLE_MARK, BGPAL_CRACK = 22, 4   # riftwild_art.h RWA_HOLE_N
 CRAG_MARK = 27                   # riftwild_art.h RWA_CRAG_LONE (slice 5)
+TREE_MARK = 26                   # riftwild_art.h RWA_TREE_LONE (slice 6)
 ART_SLOT = 114
 MIN_SAMPLES = 6
 CHART_BANK, CHART_DATA = 2, 16
@@ -121,7 +122,7 @@ def climate_mark_art():
     body = body[body.index("{") + 1:body.index("};")]
     vals = [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{2})", body)]
     return {i: bytes(vals[i * 16:(i + 1) * 16])
-            for i in (3, 5, 7, HOLE_MARK, CRAG_MARK)}
+            for i in (3, 5, 7, HOLE_MARK, CRAG_MARK, TREE_MARK)}
 
 
 def bank1_tile(pb, tile):
@@ -146,8 +147,9 @@ def chart_cells(records):
             if tile == HOLE:
                 cells[(x + dx, y + dy)] = (HOLE_MARK, BGPAL_CRACK | 0x08)
                 continue
-            if tile == MOUNTAIN:
-                cells[(x + dx, y + dy)] = (CRAG_MARK, BGPAL_FLOOR | 0x08)
+            if tile in (MOUNTAIN, TREE):
+                mark = CRAG_MARK if tile == MOUNTAIN else TREE_MARK
+                cells[(x + dx, y + dy)] = (mark, BGPAL_FLOOR | 0x08)
                 continue
             attr = BGPAL_DOOR if tile == WATER else BGPAL_FLOOR
             shown = tile - MOUNTAIN + ART_SLOT if tile == REEDS else tile
@@ -225,9 +227,9 @@ def main():
     assert drawn, "the Compass drew no terrain"
     marks = {got for xy, got in ((xy, charted[xy[1] * 20 + xy[0]]) for xy in drawn)
              if got[1] & 0x08}
-    assert {m[0] for m in marks} == {3, 5, 7, HOLE_MARK, CRAG_MARK}, (
+    assert {m[0] for m in marks} == {3, 5, 7, HOLE_MARK, CRAG_MARK, TREE_MARK}, (
         f"bank-1 marks drawn {sorted(marks)}: want snow, mud, sand, a "
-        "sinkhole and a crag")
+        "sinkhole, a crag and a tree")
 
     # Second visit: the field art must be re-read correctly.
     open_compass(pb, D.SCREEN, wait_lcd=True)
