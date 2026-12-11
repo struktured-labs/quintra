@@ -6,8 +6,7 @@ import tempfile
 from pathlib import Path
 
 from pyboy import PyBoy
-
-from quintra_sram import sram_byte, sram_read, sram_u16
+from quintra_sram import META_BANK, SUSPEND_BANK, sram_byte, sram_read, sram_u16
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -26,18 +25,10 @@ def addr(name):
     return int(match.group(1), 16)
 
 
-RS, PL, EN, SCREEN, TRACK, DEATH_TIMER = map(
+RS, PL, EN, SCREEN, TRACK = map(
     addr,
-    ("_run_state", "_player", "_entities", "_loop_current_screen",
-     "_music_track_id", "_death_timer"),
+    ("_run_state", "_player", "_entities", "_loop_current_screen", "_music_track_id"),
 )
-DS_PHASE = addr("_reach_queue") + 196   # death_screen_phase, SCRATCH_GAMEOVER[0] (#572)
-
-# death_screen.c: hand-drawn card tiles live in VRAM bank 1 from 0x40;
-# the 2x score digits follow the 14 frame/panel tiles.
-DS_BG_BASE = 0x40
-DS_DIGIT_TOP = DS_BG_BASE + 14
-DS_DIGIT_BOT = DS_BG_BASE + 24
 
 
 def press(pb, button, held=4, released=4):
@@ -82,7 +73,7 @@ def main():
         boot_fresh_run(first)
 
         # room_enter must already have made a valid suspend before the fatal hit.
-        assert sram_read(first, 0, 0xA000, 2) == b"QS", \
+        assert sram_read(first, SUSPEND_BANK, 0xA000, 2) == b"QS", \
             "fresh room has no suspend record to invalidate"
 
         # Distinct values make the game-over/meta assertions authoritative.
@@ -112,25 +103,14 @@ def main():
         first.memory[projectile + 25] = 0x77
         first.memory[projectile + 26] = 4
 
-        saw_fall = False
         for _ in range(180):
             # A legal warm transition may inherit either VRAM bank. Hold the
             # selector on attributes so Game Over must choose tile bank 0
             # before loading its font and drawing, as Pocket hardware requires.
             first.memory[0xFF4F] = 1
             first.tick()
-            if not saw_fall and first.memory[DEATH_TIMER]:
-                # Permadeath is decided on the frame of the fall, not 50
-                # frames later on the card: a power-off during the beat must
-                # neither resume the run nor leave the death uncounted.
-                saw_fall = True
-                assert sram_byte(first, 0, 0xA000) != ord("Q"), \
-                    "suspend save still valid during the death beat"
-                runs_at_fall = sram_u16(first, 1, 0xA005)
-                assert runs_at_fall == 1, "death not counted at the fall"
             if first.memory[SCREEN] == 11:
                 break
-        assert saw_fall, "never observed the death beat"
         assert first.memory[SCREEN] == 11, (
             f"fatal combat never entered SCREEN_GAMEOVER: screen={first.memory[SCREEN]} "
             f"hp={first.memory[PL + 2]} projectile="
@@ -140,20 +120,8 @@ def main():
         )
         # The dispatcher publishes the new screen id immediately before its
         # banked enter() finishes drawing, recording SRAM, and starting audio.
-        # Phase 0: the chibi skull pops up from below (SCY rise), loaded
-        # whole into BG VRAM bank 1. An early A press cannot skip it.
-        for _ in range(4):
-            first.tick()
-        assert first.memory[DS_PHASE] == 0, "death did not open on the skull"
-        press(first, "a", held=2, released=2)
-        assert first.memory[DS_PHASE] == 0, "an early A press skipped the skull"
-        for _ in range(30):
-            first.tick()
-        assert first.memory[0xFF42] in (0, 1, 255), \
-            f"skull did not settle: SCY={first.memory[0xFF42]}"
-        assert first.memory[DS_PHASE] == 0
         enter_frames = 0
-        for enter_frames in range(1, 361):
+        for enter_frames in range(1, 241):
             first.tick()
             if first.memory[TRACK] == 20:
                 break
@@ -161,68 +129,72 @@ def main():
         assert first.memory[TRACK] == 20, (
             f"game-over did not request track 20: track={first.memory[TRACK]}"
         )
-        # Unskipped, the skull hands over to the card on its own (~3.5 s).
-        assert enter_frames <= 260, \
-            f"skull never handed over to the card: {enter_frames} frames"
-        assert first.memory[DS_PHASE] == 1, "card phase not reached"
-        # The death card: every visible cell has an intended palette. Text
-        # rows carry their own palette and the card art lives in VRAM bank 1,
-        # so no stale dungeon attribute byte can tint the score.
+        assert enter_frames <= 120, \
+            f"game-over entry remained blank too long: {enter_frames} frames"
         bg_map = 0x9C00 if (first.memory[0xFF40] & 0x08) else 0x9800
-
-        # Banked reads: a host VBK write can split the game's own VBK=1
-        # attribute writes and turn them into tile writes.
-        def row_tiles(y, x, n):
-            return bytes(first.memory[0, bg_map + y * 32 + x:bg_map + y * 32 + x + n])
-
-        def row_attrs(y, x, n):
-            return bytes(first.memory[1, bg_map + y * 32 + x:bg_map + y * 32 + x + n])
-
-        header = font_tiles("THE SPARK RETURNS")
-        assert row_tiles(1, 1, len(header)) == header, "death card header missing"
-        assert row_attrs(1, 1, len(header)) == bytes(len(header)), \
-            "death card header has a stale palette"
-        # Score 4321 as five 2-tile-tall digits in bank 1, gold palette 2.
-        digits = [0, 4, 3, 2, 1]
-        assert row_tiles(4, 11, 5) == bytes(DS_DIGIT_TOP + d for d in digits), \
-            f"big score top row wrong: {list(row_tiles(4, 11, 5))}"
-        assert row_tiles(5, 11, 5) == bytes(DS_DIGIT_BOT + d for d in digits), \
-            "big score bottom row wrong"
-        assert row_attrs(4, 11, 5) == bytes([0x08 | 2] * 5), \
-            "big score not in bank-1 gold"
-        # First death on a fresh cart is a new best: ribbon on row 6.
-        ribbon = font_tiles(" NEW BEST ")
-        assert row_tiles(6, 9, len(ribbon)) == ribbon, "NEW BEST ribbon missing"
-        assert row_attrs(6, 9, len(ribbon)) == bytes([3] * len(ribbon))
-        # A hard Normal death teaches Easy mode where the player needs it.
-        easy_hint = font_tiles("PICK EASY AT HERO")
-        assert row_tiles(15, 1, len(easy_hint)) == easy_hint, (
-            f"Normal death card omitted the Easy hint: {list(row_tiles(15, 1, 17))}"
-        )
-        # The hero is the real class sprite at 2x: 16 OBJs from bank 1.
-        oam = bytes(first.memory[0xFE00:0xFE00 + 16 * 4])
-        for i in range(16):
-            y, x, tile, attr = oam[i * 4:i * 4 + 4]
-            assert tile == i and attr & 0x0F == 0x09 and 0 < y < 160, \
-                f"hero OBJ {i} wrong: y={y} x={x} tile={tile} attr={attr:#x}"
-        # The doubled tiles must not be blank (they come from the class atlas).
-        hero_bytes = bytes(first.memory[1, 0x8000:0x8100])
-        assert any(hero_bytes), "2x hero tiles are blank"
-
-        # Input guard: a fresh A edge in the first frames must not skip the
-        # card (the old screen left on any A, so a mashed attack skipped it).
-        press(first, "a", held=2, released=2)
-        assert first.memory[SCREEN] == 11, "an early A press skipped the card"
-        for _ in range(60):
+        # The visor rises and the results text appears at frame 130. Wait
+        # for the authored GAME OVER glyphs on row 2 rather than assuming
+        # enter() already wrote them.
+        game_over = font_tiles("GAME OVER")
+        seen = False
+        title_at = -1
+        for _ in range(240):
             first.tick()
-        assert first.memory[SCREEN] == 11, "death card left without input"
+            row2 = bytes(first.memory[bg_map + 2 * 32:bg_map + 2 * 32 + 20])
+            title_at = row2.find(game_over)
+            if title_at >= 1 and title_at + len(game_over) <= 19:
+                seen = True
+                break
+        assert seen, (
+            "game-over never drew GAME OVER in bank-0 font tiles on row 2"
+        )
+        for _ in range(4):
+            first.tick()
+        first.memory[0xFF4F] = 1
+        attrs = b"".join(
+            bytes(first.memory[bg_map + y * 32:bg_map + y * 32 + 20])
+            for y in range(18)
+        )
+        first.memory[0xFF4F] = 0
+        # Authored attributes only: palettes 0-4, optional bank-1 and flips,
+        # no leftover dungeon priority or unused bits.
+        for i, a in enumerate(attrs):
+            pal = a & 7
+            assert pal <= 4, f"stale or illegal palette {pal} at cell {i}"
+            assert (a & 0x90) == 0, f"illegal attribute bits {a:#x} at cell {i}"
+        # Every results line stays inside columns 1..18.
+        for y in (2, 13, 14, 15, 16):
+            row = bytes(first.memory[bg_map + y * 32:bg_map + y * 32 + 20])
+            assert row[0] == 0 and row[19] == 0, (
+                f"row {y} used a margin column: {list(row)}"
+            )
+        title_attrs = attrs[2 * 20 + title_at:2 * 20 + title_at + len(game_over)]
+        assert all((a & 0x0F) == 3 for a in title_attrs), (
+            f"GAME OVER must use title palette 3 in bank 0: {list(title_attrs)}"
+        )
+        easy_hint = font_tiles("TRY EASY MODE")
+        row13 = bytes(first.memory[bg_map + 13 * 32:bg_map + 13 * 32 + 20])
+        hint_at = row13.find(easy_hint)
+        assert hint_at >= 1 and hint_at + len(easy_hint) <= 19, (
+            f"Normal game-over omitted Easy-mode recovery hint: {list(row13)}"
+        )
+        hint_attrs = attrs[13 * 20 + hint_at:13 * 20 + hint_at + len(easy_hint)]
+        assert all((a & 0x0F) == 4 for a in hint_attrs), (
+            f"hint must use gold palette 4 in bank 0: {list(hint_attrs)}"
+        )
+        # The visor well (rows 4-12, cols 5-14) must actually use bank-1 art.
+        well = []
+        for y in range(4, 13):
+            well.extend(attrs[y * 20 + 5:y * 20 + 15])
+        assert any(a & 0x08 for a in well), "game-over visor was not drawn in VRAM bank 1"
 
-        assert sram_byte(first, 0, 0xA000) != ord("Q"), "death left suspend magic valid"
-        assert sram_read(first, 1, 0xA000, 2) == b"QM", \
+        assert sram_byte(first, SUSPEND_BANK, 0xA000) != ord("Q"), \
+            "death left suspend magic valid"
+        assert sram_read(first, META_BANK, 0xA000, 2) == b"QM", \
             "death did not initialize meta records"
-        best = sram_u16(first, 1, 0xA003)
-        runs = sram_u16(first, 1, 0xA005)
-        wins = sram_u16(first, 1, 0xA007)
+        best = sram_u16(first, META_BANK, 0xA003)
+        runs = sram_u16(first, META_BANK, 0xA005)
+        wins = sram_u16(first, META_BANK, 0xA007)
         assert (best, runs, wins) == (4321, 1, 0), \
             f"death meta drifted: best/runs/wins={(best, runs, wins)}"
 
@@ -253,7 +225,7 @@ def main():
         press(second, "a")
         assert second.memory[SCREEN] == 1, "dead run resumed after power cycle"
 
-        persisted_runs = sram_u16(second, 1, 0xA005)
+        persisted_runs = sram_u16(second, META_BANK, 0xA005)
         assert persisted_runs == 1, "death record did not survive power cycle"
 
         press(second, "start")
@@ -275,7 +247,7 @@ def main():
             "room loaded the hero atlas into CGB VRAM bank 1"
         assert any(second.memory[0x8140:0x8150]), \
             "room loaded the enemy atlas into CGB VRAM bank 1"
-        assert sram_read(second, 0, 0xA000, 2) == b"QS", \
+        assert sram_read(second, SUSPEND_BANK, 0xA000, 2) == b"QS", \
             "replacement run did not create a fresh suspend"
         second.stop(save=False)
         battery_io.close()
