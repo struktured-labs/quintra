@@ -28,9 +28,10 @@ def put16(pb, where, value):
 
 
 # These relics shape a travelling A shot. Wolfkin's A is now a parented
-# sword (#187, #197), whose segments do not take Blast Seed's mark, so the
-# contract runs on Vespine's straight stinger, the closest to the Fang shot
-# this was written for. Class select order: down x4 = Vespine.
+# sword (#187, #197). Ruling #448.2 (wolfkin-longsword spec 4b): Blast Seed
+# marks only the sword beam, never the blade segments, so the contract runs
+# on Vespine's straight stinger, the closest to the Fang shot this was
+# written for. Class select order: down x4 = Vespine.
 HERO = 4
 
 
