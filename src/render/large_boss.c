@@ -1,4 +1,4 @@
-#pragma bank 13
+#pragma bank 37
 #include "render/oam_grid.h"
 #include <gb/gb.h>
 #include "render/large_boss.h"
@@ -63,7 +63,16 @@ u8 large_boss_draw(u8 oam) BANKED {
         tile = 64;
     }
     x=e->x-room_camera_x+8-(width==6 ? 8:0);
-    y=e->y-room_camera_y+16-(height==6 ? 8:0);
+    // Art top in world pixels. Movement only clears the hitbox, so the
+    // Hydra can stand low enough for its legs to draw over the south wall
+    // row and 1 px into the HUD (#741). Lift the art, never the entity:
+    // its bottom row ends where the wall row begins. Damage boxes stay put.
+    y=e->y-(height==6 ? 8:0);
+    {
+        i16 floor_top=(i16)room_world_height-8-(i16)(height<<3);
+        if (y>floor_top) y=floor_top;
+    }
+    y=y-room_camera_y+16;
     pal=e->palette|8;
     if(e->ai_data[7]) {--e->ai_data[7]; if(e->ai_data[7]&1) pal=8;}
     // Batched grid write (render/oam_grid.c); same cells as the old

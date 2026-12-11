@@ -122,6 +122,7 @@ scripts/test_hud_hearts_agree.py
 scripts/test_inventory_action_tip.py
 scripts/test_kiln_floor.py
 scripts/test_large_boss_collision.py
+scripts/test_large_boss_south_wall.py
 scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_leech_detach.py
