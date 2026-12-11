@@ -1735,11 +1735,15 @@ function puzzle_rune_fixture_at(tx, ty)
     return false
 end
 
+-- The phase switch's call-and-response row (rune_row.c): four note plates
+-- staggered across the centre road.
+PHASE_PLATE_X, PHASE_PLATE_Y = {4, 8, 12, 16}, {7, 9, 7, 9}
 function puzzle_phase_fixture_at(tx, ty)
-    if PUZZLE_KIND == 0 or emu:read8(PUZZLE_KIND) ~= 3 or ty ~= 8 then
-        return false
+    if PUZZLE_KIND == 0 or emu:read8(PUZZLE_KIND) ~= 3 then return false end
+    for i = 1, 4 do
+        if tx == PHASE_PLATE_X[i] and ty == PHASE_PLATE_Y[i] then return true end
     end
-    return tx == 4 or tx == 8 or tx == 12 or tx == 16
+    return false
 end
 
 function exact_body_goal_step(px, py, goal_x, goal_y)
@@ -1824,9 +1828,9 @@ function body_goal_step(px, py, goal_x, goal_y)
     -- 60k-position BFS merely to walk in from a distant doorway.
     if (QUINTRA_ARENA_W > 160 or QUINTRA_ARENA_H > 136)
         -- Five-note district phrases can place an unsolved center rune on the
-        -- coarse shortest path between two distant notes. The four-panel
-        -- Aether Lattice likewise needs an exact approach that treats its
-        -- other panels as contact hazards; a coarse route can oscillate at a
+        -- coarse shortest path between two distant notes. The phase switch's
+        -- note row likewise needs an exact approach that treats its other
+        -- plates as contact hazards; a coarse route can oscillate at a
         -- colonnade forever. Keep the fixture-aware pixel route across the
         -- whole field for both authored roles.
         and not (PUZZLE_KIND ~= 0
@@ -1908,6 +1912,12 @@ end
 puzzle_policy_room = -1
 puzzle_rune_index = 1
 puzzle_rune_stepoff = false
+-- Phase-switch listener (#608): the phrase heard in the echo, the plate that
+-- was flashing last frame, when the last echo note began, how many notes the
+-- pilot has played, and the plate its feet were on last frame.
+phase_phrase, phase_flash, phase_last_note = {}, 0, -1000
+phase_playing, phase_progress, phase_feet = false, 0, 0
+phase_provoke, phase_arrive_frame = 1, -1000
 push_last_x, push_last_y, push_since = -1, -1, 0
 push_vertical_first = false
 
@@ -1932,6 +1942,100 @@ function puzzle_run_seed(room)
         (room * 0x9E3779B9) % 4294967296)
 end
 
+-- Phase switch (#608): a call-and-response row, not the retired XOR panel
+-- lattice. On entry (and 40 frames after any wrong press) the room plays its
+-- 3-5 note phrase by flashing plates to BGT_NOTE_FLASH, one note every 24
+-- frames; presses during that echo are ignored. The hero then walks the
+-- plates in that order. A correct press only voices its plate; a wrong one
+-- resets progress and replays the echo. The finished phrase paints all four
+-- plates lit. The pilot listens to the flashes, plays what it heard, and
+-- starts listening again whenever an echo note lands off its own plate.
+local PHASE_NOTE_GAP = 30   -- echo notes are 24 frames apart
+local PHASE_FLASH_TILE = 121
+function phase_plate_under(px, py)
+    local tx, ty = math.floor((px + 8) / 8), math.floor((py + 12) / 8)
+    for i = 1, 4 do
+        if tx == PHASE_PLATE_X[i] and ty == PHASE_PLATE_Y[i] then return i end
+    end
+    return 0
+end
+
+function phase_switch_step(room, px, py, frame)
+    if TM == 0 then return nil end
+    local lit, flash = 0, 0
+    for i = 1, 4 do
+        local tile = emu:read8(TM + PHASE_PLATE_Y[i] * 20 + PHASE_PLATE_X[i])
+        if rune_tile_is_lit(tile) then lit = lit + 1 end
+        if tile == PHASE_FLASH_TILE then flash = i end
+    end
+    if lit == 4 then return nil end
+    local feet = phase_plate_under(px, py)
+    local arrived = feet ~= 0 and feet ~= phase_feet
+    if arrived then phase_arrive_frame = frame end
+    phase_feet = feet
+    -- A press voices its plate on the frame the feet land. Any other flash
+    -- onset is the room's echo.
+    local own = flash == feet and frame - phase_arrive_frame <= 3
+    if flash ~= 0 and flash ~= phase_flash and not own then
+        if phase_playing or frame - phase_last_note > PHASE_NOTE_GAP then
+            phase_phrase, phase_playing, phase_progress = {}, false, 0
+        end
+        phase_phrase[#phase_phrase + 1] = flash
+        phase_last_note = frame
+    end
+    phase_flash = flash
+    if not phase_playing and #phase_phrase >= 3
+        and frame - phase_last_note > PHASE_NOTE_GAP then
+        phase_playing, phase_progress = true, 0
+    end
+    local plate
+    if phase_playing then
+        if arrived and feet == phase_phrase[phase_progress + 1] then
+            phase_progress = phase_progress + 1
+        end
+        if phase_progress >= #phase_phrase then
+            -- Played it all but the row is not lit: the phrase was misheard.
+            -- Press anything; a wrong note replays the echo.
+            phase_playing, phase_phrase, phase_progress = false, {}, 0
+        else
+            plate = phase_phrase[phase_progress + 1]
+        end
+    end
+    if not plate then
+        if frame - phase_last_note <= 240 then
+            -- Listening (or the echo is about to start): hold still, off
+            -- the plates, so no echo note is mistaken for a press.
+            if DEBUG and frame % 120 == 0 then
+                debug_log(string.format(
+                    "BOTPHASE f=%d room=%d mode=listen heard=%d pos=%d,%d",
+                    frame, room, #phase_phrase, px, py))
+            end
+            if feet ~= 0 then
+                return PHASE_PLATE_Y[feet] == 7 and KEY_DOWN or KEY_UP
+            end
+            return 0
+        end
+        -- Arrived mid-echo or after it: provoke a replay by pressing plates
+        -- in turn until one is wrong.
+        if arrived and feet == phase_provoke then
+            phase_provoke = phase_provoke % 4 + 1
+        end
+        plate = phase_provoke
+    end
+    if DEBUG and frame % 120 == 0 then
+        debug_log(string.format(
+            "BOTPHASE f=%d room=%d mode=%s heard=%d progress=%d plate=%d pos=%d,%d",
+            frame, room, phase_playing and "play" or "provoke", #phase_phrase,
+            phase_progress, plate, px, py))
+    end
+    -- Step off a plate before pressing it again (the row latches contact).
+    if feet == plate then
+        return PHASE_PLATE_Y[plate] == 7 and KEY_DOWN or KEY_UP
+    end
+    return body_goal_step(px, py,
+        PHASE_PLATE_X[plate] * 8 - 8, PHASE_PLATE_Y[plate] * 8 - 12)
+end
+
 -- Solve every authored non-combat room from its visible fixture. The policy
 -- has no puzzle-state shortcut: it walks to the cairn and pushes it, follows
 -- the seed-stable stage-length rune order one tile at a time, and touches the phase
@@ -1946,6 +2050,11 @@ function puzzle_controller_step(room, px, py, frame)
         puzzle_policy_room = room
         puzzle_rune_index = 1
         puzzle_rune_stepoff = false
+        -- Listen from entry: the echo starts 20 frames after the room is
+        -- prepared.
+        phase_phrase, phase_flash, phase_last_note = {}, 0, frame
+        phase_playing, phase_progress, phase_feet = false, 0, 0
+        phase_provoke, phase_arrive_frame = 1, -1000
         push_last_x, push_last_y, push_since = -1, -1, frame
         push_vertical_first = false
     end
@@ -2074,46 +2183,7 @@ function puzzle_controller_step(room, px, py, frame)
         end
         return body_goal_step(px, py, goal_x, goal_y)
     elseif kind == 3 then
-        local bit = dungeon_local(room, emu:read8(RS + 11))
-            == emu:read8(RS + 44) and 4 or 1
-        if math.floor(emu:read8(RS + 28) / bit) % 2 ~= 0 then return nil end
-        -- Solve the visible four-panel Aether Lattice instead of walking to
-        -- the empty centre between panels and hoping to brush the right
-        -- switches. Lit panels are logical 1s; each contact applies its
-        -- published line mask. The transform is invertible, so exactly one
-        -- subset changes the observed state to 0x0F. Route to the first
-        -- required panel while exact_body_goal_step treats every other panel
-        -- as a contact hazard; recompute from the new visible state after
-        -- each accepted press.
-        local xs, masks = {4, 8, 12, 16}, {3, 7, 14, 12}
-        local state = 0
-        for i = 1, 4 do
-            if emu:read8(TM + 8 * 20 + xs[i]) ~= 33 then
-                state = state + 2 ^ (i - 1)
-            end
-        end
-        for subset = 0, 15 do
-            local candidate = state
-            for i = 1, 4 do
-                if math.floor(subset / 2 ^ (i - 1)) % 2 == 1 then
-                    candidate = xor32(candidate, masks[i])
-                end
-            end
-            if candidate == 15 then
-                for i = 1, 4 do
-                    if math.floor(subset / 2 ^ (i - 1)) % 2 == 1 then
-                        if DEBUG and frame % 120 == 0 then
-                            debug_log(string.format(
-                                "BOTPHASE f=%d room=%d state=%X subset=%X panel=%d pos=%d,%d",
-                                frame, room, state, subset, i, px, py))
-                        end
-                        return body_goal_step(
-                            px, py, xs[i] * 8 - 8, 8 * 8 - 12)
-                    end
-                end
-            end
-        end
-        return 0
+        return phase_switch_step(room, px, py, frame)
     end
     return nil
 end

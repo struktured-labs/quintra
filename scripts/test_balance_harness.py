@@ -9,7 +9,8 @@
   plain-hit control, ignores a proc on the killing blow, and gates on lift.
 * The room pilot never walks out through a door.
 * The balance bot's rune controller reads the cartridge's note-plate tiles
-  and plate layouts, not a stale tile id (#601).
+  and plate layouts, not a stale tile id (#601), and its phase-switch
+  policy reads rune_row.c's plates and echo flash (#608).
 """
 from __future__ import annotations
 
@@ -285,6 +286,43 @@ def test_bot_rune_tiles_match_cart():
     assert got.get(3) == three, (got, three)
 
 
+
+def test_bot_phase_switch_matches_cart():
+    """#608: the phase switch is rune_row.c's call-and-response row.
+
+    The bot used to solve a retired XOR panel lattice on row 8 and read any
+    tile but BGT_SWITCH as lit. Keep its plates and flash tile tied to the
+    cartridge, and keep the old solver out.
+    """
+    bot = (ROOT / "scripts/quintra_balance_bot.lua").read_text()
+    row = (ROOT / "src/game/rune_row.c").read_text()
+    tiles = (ROOT / "src/render/tiles.h").read_text()
+
+    def c_array(name):
+        m = re.search(rf"static const u8 {name}\[4\] = \{{([^}}]*)\}};", row)
+        assert m, name
+        return [int(v) for v in m.group(1).split(",")]
+
+    m = re.search(r"PHASE_PLATE_X, PHASE_PLATE_Y = \{([\d, ]+)\}, \{([\d, ]+)\}", bot)
+    assert m, "phase plate layout missing from the balance bot"
+    assert [int(v) for v in m.group(1).split(",")] == c_array("row_x")
+    assert [int(v) for v in m.group(2).split(",")] == c_array("row_y")
+
+    flash = int(re.search(r"#define\s+BGT_NOTE_FLASH\s+(\d+)", tiles).group(1))
+    m = re.search(r"local PHASE_FLASH_TILE = (\d+)", bot)
+    assert m and int(m.group(1)) == flash, (m and m.group(1), flash)
+    # Echo notes are 24 frames apart; the bot's phrase gap must exceed that
+    # and stay under the 40-frame rest before a replay.
+    assert re.search(r"echo_timer = 24;", row)
+    gap = int(re.search(r"local PHASE_NOTE_GAP = (\d+)", bot).group(1))
+    assert 24 < gap < 40, gap
+
+    body = bot[bot.index("function phase_switch_step("):]
+    body = body[:body.index("\nend\n")]
+    assert not re.search(r"[~=]=\s*33\b", body), "phase solver compares against BGT_SWITCH"
+    assert "{3, 7, 14, 12}" not in bot, "retired XOR lattice masks are back"
+
+
 if __name__ == "__main__":
     test_profiles_match()
     test_stage_header_matches_row()
@@ -293,4 +331,5 @@ if __name__ == "__main__":
     test_pilot_keeps_inside()
     test_status_involved_and_trim_gates()
     test_bot_rune_tiles_match_cart()
+    test_bot_phase_switch_matches_cart()
     print("[balance-harness] contracts OK")
