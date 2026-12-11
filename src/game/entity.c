@@ -15,6 +15,8 @@ void new_monsters_draw(void) BANKED;
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
+#include "game/fold_depth.h"
+#include "game/fold_laser.h"
 #include "game/cinder_big.h"
 #include "game/pickup.h"
 #include "game/powerup.h"
@@ -113,6 +115,11 @@ void entity_kill(u8 idx) {
         if (entities[idx].ai_data[0] == ENEMY_VAULT_HAND
             && entities[idx].ai_data[2] == 3)
             vault_hand_holding = 0;
+        /* A Fold Star is open to hits while it fires (#263): put its
+           lanes back to the room's tiles. */
+        if (entities[idx].ai_data[0] == ENEMY_FOLD_STAR
+            && (entities[idx].ai_data[5] & FOLD_LASING))
+            fold_laser_abort(&entities[idx]);
         if (entity_enemy_count)
             entity_enemy_count--;
     }
