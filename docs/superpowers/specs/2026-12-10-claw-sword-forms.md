@@ -20,7 +20,7 @@ or run for this spec.
 | #210 assumes | Main today | Where |
 |---|---|---|
 | XP levels with `MAXWILL_MAX` raised to 5 | No XP and no `MAXWILL_MAX`. `player.will_level` is the number of **stored** Will tiers (0..cap). `WILL_LEVEL_CAP` is 1 + Titan Glove, Tide Raft and Rift Hook owned (Worldglass does not count), so 1..4. | `src/game/will.h:10-11`, `src/game/will_support.c:16-46` |
-| The form "follows the current level" | `will_level` is spent. A MAX sets it to 0 (`room.c:1878`), spells subtract from it (`magic.c:119`), and Hookshot and the heavy secondaries zero it (`hookshot.c:76`, `secondary_heavy.c:224,237`). A form keyed to it would change mid-fight, several times a room. | as cited |
+| The form "follows the current level" | `will_level` is spent. A MAX sets it to 0 (`room.c:1876`), spells subtract from it (`magic.c:119`), and Hookshot and the heavy secondaries zero it (`hookshot.c:76`, `secondary_heavy.c:224,237`). A form keyed to it would change mid-fight, several times a room. | as cited |
 | L3 Repelclaw: hits knock enemies away | **Shipped for every form.** Every Claw Sword blade hit knocks the body straight away from the hero (#447). Only the MAX Whirlwind blades do not push. | `src/game/claw_knock.c` |
 | L4 Shardclaw: cracks crystals and cracked tiles | The blade already strikes crystals, pots and Helio Vanes it overlaps. It does not touch amber cracked walls. | `src/game/sword_touch_tiles.c` |
 | MAX special per form | Wolfkin's MAX is Sword Dive (d-pad + A) and Whirlwind (A alone), spec #438. | `src/game/wolfkin_max.c`, `2026-12-03-wolfkin-max-dive-spin.md` |
