@@ -2,15 +2,19 @@
 """Enemy shot shapes (#508): each stage's hostile shots draw their own 8x8
 shape from OBJ VRAM bank 1, tiles 10-18, borrowed from the Basilisk.
 
-For every stage (1-9), in a generated dungeon court:
+Shots spawn as the capsule (SPR_BULLET_B, bank 0); the hostile-shot update
+turns them into the room's shape and keeps the palette's VRAM-bank bit in
+step with the tile. For every stage (1-9), in a generated dungeon court:
 - room entry loaded the nine shapes into bank 1 tiles 10-18, byte for byte
   as src/render/enemy_shot_art.c authors them;
 - a shot from the real constructor (projectile_spawn_enemy_v, called
-  through the banked-call trampoline) carries that stage's tile with the
-  hostile palette 3 in VRAM bank 1;
-- the drawn OAM entry has that tile, palette 3 and the bank-1 bit.
-Then a Basilisk in the room takes the tiles back: new shots fall back to the
-shared capsule (SPR_BULLET_B, bank 0).
+  through the banked-call trampoline) becomes that stage's tile in bank 1,
+  and the drawn OAM entry has the tile, palette 3 and the bank-1 bit;
+- a recolour that drops the bank bit (as Hornet volleys and Oath Arts
+  write) is repaired on the next frame, keeping the new colour.
+In stage 1 a real Hornet fires on its own and its shot draws the shape.
+Then a Basilisk takes the tiles back: a shot already in flight and every
+new shot fall back to the capsule in bank 0.
 """
 import re
 from pathlib import Path
@@ -31,6 +35,7 @@ ENT_PROJECTILE, EF_ACTIVE, EF_PLAYER_PROJ = 1, 0x01, 0x10
 ESHOT_TILE, SPR_BULLET_B = 10, 29
 PAL_SHAPE, PAL_PLAIN = 0x0B, 0x03
 SUN_BASILISK = 42
+HORNET = 2
 SEED = 0xCAFE1234
 
 
@@ -118,6 +123,25 @@ def oam_entry(pb, tile):
     return None
 
 
+def settle_shape(pb, e, want):
+    """One or two frames for the hostile update to give the shot its shape."""
+    for _ in range(3):
+        pb.memory[PLAYER + 15] = 120
+        pb.tick()
+        if pb.memory[e + 12] == want:
+            return
+    raise AssertionError(f"shot kept tile {pb.memory[e + 12]}, want {want}")
+
+
+def drawn_attr(pb, tile):
+    for _ in range(4):
+        attr = oam_entry(pb, tile)
+        if attr is not None:
+            return attr
+        pb.tick()
+    return None
+
+
 def check_stage(stage, art):
     pb = generated_room(stage, SEED, keep_running=True)
     try:
@@ -133,28 +157,63 @@ def check_stage(stage, art):
         assert vram == art, f"stage {stage + 1}: bank-1 tiles 10-18 differ"
 
         e = spawn_shot(pb, caller)
-        tile, pal = pb.memory[e + 12], pb.memory[e + 13]
-        assert (tile, pal) == (want, PAL_SHAPE), (
-            f"stage {stage + 1}: shot tile {tile} palette {pal:#04x}")
-        attr = None
-        for _ in range(4):
-            pb.tick()
-            attr = oam_entry(pb, want)
-            if attr is not None:
-                break
+        settle_shape(pb, e, want)
+        pal = pb.memory[e + 13]
+        assert pal == PAL_SHAPE, f"stage {stage + 1}: shot palette {pal:#04x}"
+        # A bank-1 OAM entry draws the shape. The room's own shooters may
+        # share the tile in their own colour (Hornets recolour to palette 4),
+        # so the entity check above pins the palette, not this one.
+        attr = drawn_attr(pb, want)
         assert attr is not None, f"stage {stage + 1}: shape never reached OAM"
-        assert attr & 0x08 and attr & 0x07 == PAL_PLAIN, (
-            f"stage {stage + 1}: OAM attr {attr:#04x}")
+
+        # A recolour without the bank bit (Hornet: palette 4; Oath Arts
+        # rewrite every live shot) must not leave the shape in bank 0.
+        pb.memory[e + 13] = 4
+        pb.tick()
+        assert pb.memory[e + 12] == want and pb.memory[e + 13] == 0x0C, (
+            f"stage {stage + 1}: recolour left tile {pb.memory[e + 12]} "
+            f"palette {pb.memory[e + 13]:#04x}")
         pb.screen.image.save(ROOT / "tmp" / f"eshot-stage{stage + 1}.png")
-        print(f"[eshot] stage {stage + 1}: shot draws tile {want} "
-              f"(bank 1, palette 3)")
+        print(f"[eshot] stage {stage + 1}: shot becomes tile {want} in bank 1; "
+              "a recolour keeps the bank")
         return pb, caller
     except BaseException:
         pb.stop(save=False)
         raise
 
 
+def check_real_enemy(pb, caller):
+    """A Hornet fires its own volley (enemy_weak_pattern.c recolours it to
+    palette 4 at spawn); its shots must draw the stage-1 shape."""
+    for i in range(MAX_ENTITIES):
+        e = ENTITIES + i * ENT
+        if pb.memory[e] == ENT_PROJECTILE and not pb.memory[e + 1] & EF_PLAYER_PROJ:
+            pb.memory[e + 1] = 0                    # clear test shots
+    hx, hy = get16(pb, PLAYER + 9), get16(pb, PLAYER + 11)
+    slot = caller.call(ENEMY_SPAWN, (HORNET, 1), (max(1, (hx - 32) // 8), 1),
+                       (max(1, hy // 8), 1))
+    assert slot < MAX_ENTITIES, f"Hornet did not spawn ({slot})"
+    for _ in range(600):
+        pb.memory[PLAYER + 15] = 120
+        pb.tick()
+        for i in range(MAX_ENTITIES):
+            e = ENTITIES + i * ENT
+            if (pb.memory[e] == ENT_PROJECTILE and pb.memory[e + 1] & EF_ACTIVE
+                    and not pb.memory[e + 1] & EF_PLAYER_PROJ
+                    and pb.memory[e + 12] == ESHOT_TILE):
+                assert pb.memory[e + 13] & 0x08, (
+                    f"Hornet shot in bank 0: palette {pb.memory[e + 13]:#04x}")
+                attr = drawn_attr(pb, ESHOT_TILE)
+                assert attr is not None and attr & 0x08, "Hornet shot not drawn"
+                print(f"[eshot] a real Hornet volley draws the stage-1 shape "
+                      f"(palette {pb.memory[e + 13] & 7}, bank 1)")
+                return
+    raise AssertionError("the Hornet never fired a shaped shot in 600 frames")
+
+
 def check_basilisk_fallback(pb, caller):
+    e = spawn_shot(pb, caller)
+    settle_shape(pb, e, ESHOT_TILE)
     hx, hy = get16(pb, PLAYER + 9), get16(pb, PLAYER + 11)
     tx, ty = max(1, (hx + 48) // 8), max(1, hy // 8)
     slot = caller.call(ENEMY_SPAWN, (SUN_BASILISK, 1), (tx, 1), (ty, 1))
@@ -166,7 +225,13 @@ def check_basilisk_fallback(pb, caller):
             break
     assert pb.memory[ESHOT_TILE_ADDR] == SPR_BULLET_B, (
         "a Basilisk loaded its poses but shots kept the borrowed tiles")
+    pb.tick(2)
+    if pb.memory[e] == ENT_PROJECTILE and pb.memory[e + 1] & EF_ACTIVE:
+        assert (pb.memory[e + 12], pb.memory[e + 13] & 0x08) == (SPR_BULLET_B, 0), (
+            "a shot in flight kept a borrowed tile after the Basilisk loaded")
+        print("[eshot] the shot in flight went back to the capsule")
     e = spawn_shot(pb, caller)
+    pb.tick(2)
     tile, pal = pb.memory[e + 12], pb.memory[e + 13]
     assert (tile, pal) == (SPR_BULLET_B, PAL_PLAIN), (
         f"Basilisk room shot tile {tile} palette {pal:#04x}")
@@ -179,11 +244,13 @@ def main():
         pb, caller = check_stage(stage, art)
         try:
             if stage == 0:
+                check_real_enemy(pb, caller)
                 check_basilisk_fallback(pb, caller)
         finally:
             pb.stop(save=False)
-    print("[eshot] PASS nine stage shapes load, spawn and draw from bank 1; "
-          "a Basilisk room falls back to the capsule")
+    print("[eshot] PASS nine stage shapes load and draw from bank 1, survive a "
+          "recolour, a real Hornet volley is shaped, a Basilisk room falls "
+          "back to the capsule")
 
 
 if __name__ == "__main__":

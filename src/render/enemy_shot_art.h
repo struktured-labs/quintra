@@ -14,12 +14,20 @@
 #define ESHOT_PAL_PLAIN    3u     // the hostile palette, bank 0
 #define ESHOT_PAL_SHAPE (ESHOT_PAL_PLAIN | 0x08u)   // same palette, bank 1
 
-// What a new hostile shot draws with: a shape tile (10-18, VRAM bank 1) or
-// the capsule (bank 0). One byte: the WRAM stack floor has one to spare.
-// Any later palette write keeps bit 3 (the VRAM bank) so the shape survives.
+// What hostile shots draw this room: a shape tile (10-18, VRAM bank 1) or
+// the capsule (bank 0). One byte: the WRAM stack floor had one to spare.
+//
+// Shots still spawn as the capsule with a plain palette, so every caller
+// that recolours a fresh shot stays correct. projectile_update_hostile
+// turns a capsule or shape into eshot_tile each frame and sets or clears
+// the palette's VRAM-bank bit to match (ESHOT_SYNC), so a shape can never
+// draw from the wrong bank for more than the frame a palette is rewritten.
 extern u8 eshot_tile;
-#define ESHOT_PAL() ((u8)(eshot_tile < (u8)(ESHOT_TILE + ESHOT_TILE_COUNT) \
-    ? ESHOT_PAL_SHAPE : ESHOT_PAL_PLAIN))
+#define ESHOT_IS_SHAPE_TILE(t) ((u8)((t) - ESHOT_TILE) < ESHOT_TILE_COUNT)
+// A hostile shot turning into a player shot (Thorn Mirror, Mirror Shard)
+// animates bank-0 capsule tiles from the next frame: give it one now.
+#define ESHOT_UNSHAPE(e) do { if (ESHOT_IS_SHAPE_TILE((e)->sprite_tile)) { \
+    (e)->sprite_tile = SPR_BULLET_B; (e)->palette &= (u8)~0x08u; } } while (0)
 
 // Back to the capsule: a Basilisk load is overwriting tiles 10-25.
 #define eshot_shapes_off() (eshot_tile = SPR_BULLET_B)

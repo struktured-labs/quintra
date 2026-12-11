@@ -69,7 +69,12 @@ So no tile is free everywhere.
 Enemy shots now borrow bank 1 tiles 10-18 (`src/render/enemy_shot_art.c`):
 one shape per dungeon theme. They are reloaded on every room entry that has
 no Basilisk pose loaded, and Basilisk rooms fall back to the shared capsule
-(`SPR_BULLET_B`). `ESHOT_SHAPES` in `enemy_shot_art.h` is the off switch.
+(`SPR_BULLET_B`). Shots still spawn as the capsule; the per-frame hostile
+update (`projectile_hostile.c`) swaps in the room's shape and keeps the
+palette's VRAM-bank bit in step with the tile, so callers that recolour a
+shot (Hornet volleys, Oath Arts) cannot strand a shape in bank 0, and a
+Basilisk arriving mid-room turns shots in flight back into capsules.
+`ESHOT_SHAPES` in `enemy_shot_art.h` is the off switch.
 `scripts/test_enemy_shot_shapes.py` checks all nine stages and the
 fallback. Tiles 19-25 (the rest of the Basilisk fire pose) and 26-39 (its
 blast, shared with the Fuse Hurler) stay unused outside those fights.

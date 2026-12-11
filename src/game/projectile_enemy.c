@@ -1,8 +1,7 @@
-#pragma bank 34
+#pragma bank 7
 // Enemy-shot constructors are called at authored firing beats, not once per
 // active bullet per frame. Keep them out of bank 3 so its hot projectile
-// updater has development headroom. Bank 34 since #508 (bank 7 had 274 B
-// free); callers reach both through the banked trampoline either way.
+// updater has development headroom.
 
 #include <gb/gb.h>
 
@@ -13,7 +12,6 @@
 #include "game/procgen.h"
 #include "game/status.h"
 #include "render/tiles.h"
-#include "render/enemy_shot_art.h"
 
 // Core spawn with an explicit px/tick velocity — lets bosses mix bullet speeds
 // (thin-fast streams vs. slow dense walls) within one pattern.
@@ -50,9 +48,8 @@ u8 projectile_spawn_enemy_v(i16 px, i16 py, i8 vx, i8 vy, u8 damage) BANKED {
     e->y           = FIX8(py);
     e->vx          = vx;
     e->vy          = vy;
-    // This stage's shape, or the capsule (#508: Basilisk rooms, switch off).
-    e->sprite_tile = eshot_tile;
-    e->palette     = ESHOT_PAL();
+    e->sprite_tile = SPR_BULLET_B;
+    e->palette     = 3;
     e->hp          = 1;
     e->state_timer = 110;
     e->hitbox      = (6 << 4) | 6;
@@ -60,7 +57,7 @@ u8 projectile_spawn_enemy_v(i16 px, i16 py, i8 vx, i8 vy, u8 damage) BANKED {
     e->ai_data[5] = source_id;
     if (actor_kind == QSTATUS_CONFUSION) {
         e->ai_data[4] |= PROJ_HOSTILE_CONFUSED;
-        e->palette = (u8)(e->palette + 3u);   // palette 6, VRAM bank kept
+        e->palette = 6;
         status_confused_projectiles = 1;
     }
     return idx;

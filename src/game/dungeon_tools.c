@@ -24,6 +24,7 @@
 #include "game/status.h"
 #include "render/text.h"
 #include "render/tiles.h"
+#include "render/enemy_shot_art.h"
 #include "content.h"
 
 #define TOOL_COUNT 4
@@ -312,6 +313,7 @@ static void tool_mirror(void) {
         entity_t *e = &entities[i];
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_PROJECTILE
             || (e->flags & EF_PLAYER_PROJ)) continue;
+        ESHOT_UNSHAPE(e);   // player shots animate bank-0 capsule tiles (#508)
         e->flags |= EF_PLAYER_PROJ;
         e->vx = (i8)-e->vx;
         e->vy = (i8)-e->vy;
@@ -319,7 +321,7 @@ static void tool_mirror(void) {
             ? status_player_effective_stat(QSTATUS_STAT_ATK)
             : player.atk) + 3);
         e->hp = 2;
-        e->palette = (u8)(6 | (e->palette & 0x08));   // keep the shape's bank (#508)
+        e->palette = 6;
         e->ai_data[1] = 8; // shadow element
         e->ai_data[3] |= PROJ_FLAG_CONVERGENCE;
     }
