@@ -40,6 +40,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   boss_projectile_batch(1) and (0) inside one volley tick,
 //                   which spawns shots only and never floods
 //   bytes 278..280  Compass view shift and frame row (map_frame.h, #572)
+//   byte   281      title pulse phase (#773): reset on title entry and
+//                   clamped to 0..89 every frame, so a clobber (attract
+//                   builds rooms) costs at most one frame of pulse brightness
 // A screen borrower must be rebuilt on its screen's entry and must not be read
 // while a room is being built or a reward snapped (the flood's only
 // callers); the Compass opens over a paused room and runs neither.
@@ -54,5 +57,6 @@ extern u16 reach_queue[];
 #define SCRATCH_ENDING      ((u8 *)reach_queue + 266)
 #define SCRATCH_BOSS_BATCH  ((u8 *)reach_queue + 275)
 #define SCRATCH_MAP_SHIFT   ((u8 *)reach_queue + 278)
+#define SCRATCH_TITLE_PULSE ((u8 *)reach_queue + 281)
 
 #endif

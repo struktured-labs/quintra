@@ -15,6 +15,7 @@
 #include "game/loop.h"
 #include "game/room.h"
 #include "game/sram.h"
+#include "game/spawn_reach.h"
 #include "game/title.h"
 #include "game/version.h"
 #include "render/palette.h"
@@ -27,8 +28,8 @@ BANKREF(title_enter)
 // Cached at enter so tick doesn't hit SRAM every frame
 static u8 has_save;
 
-static u8  pulse_phase;
-static u16 last_palette_color2;
+// WRAM is full: the pulse borrows reach_queue scratch (game/spawn_reach.h).
+#define pulse_phase (SCRATCH_TITLE_PULSE[0])
 
 // "Title vibe" palette: deep purple background, lilac highlight, white text.
 // Color 0: background (deep indigo)
@@ -226,7 +227,6 @@ void title_enter(void) {
 
     pulse_phase          = 0;
     title_obj_committed  = 0;
-    last_palette_color2 = title_palette_steady[2];
     title_hide_spirits();
     title_init_spirits();
     if (title_reopen_records) {
@@ -406,7 +406,6 @@ void title_draw(void) {
         };
         palette_bg_load(0, pal);
         palette_bg_load(7, pal);
-        last_palette_color2 = c2;
     }
     // Arm a multi-frame VBlank commit after LCD-on. The LCD-off load in
     // title_enter is dropped on this core for some slots, and mid-frame
