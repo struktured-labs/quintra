@@ -16,6 +16,7 @@
 #include "core/types.h"
 #include "game/boss_rush.h"
 #include "game/class_select.h"
+#include "game/entity.h"
 #include "game/hexa_boss.h"
 #include "game/loop.h"
 #include "game/pickup.h"
@@ -274,6 +275,23 @@ static void run_init_body(void) {
     apply_kit();
 }
 
+// The Colossus spoils (two half-hearts, coins, the class relic and the #207
+// heart container) land around the boss. The campaign hero can walk over at
+// leisure; the rush gives a 3 s beat before the intermission, which a hero
+// across the arena cannot use. Gather them onto the hero so the normal pickup
+// touch collects them: the rush keeps the campaign's per-Colossus power curve.
+static void gather_spoils(void) {
+    u8 i;
+    for (i = 0; i < MAX_ENTITIES; ++i)
+        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_PICKUP
+            // Spoils only: never the boss-door Wayfarer or a landmark.
+            && (entities[i].ai_data[0] <= PICKUP_ITEM
+                || entities[i].ai_data[0] == PICKUP_MP)) {
+            entities[i].x = FIX8(player.x);
+            entities[i].y = FIX8(player.y);
+        }
+}
+
 static u16 rush_total_time(void) {
     u8 i, n = R->k;
     u16 t = 0;
@@ -310,6 +328,7 @@ static void note_record(void) {
 
 static void boss_down_body(void) {
     run_state.victory = 0;
+    gather_spoils();
     R->split[R->k] = (u16)(run_state.run_timer - R->fight_start);
     R->k++;
     R->page = (R->k >= RUSH_BOSSES) ? RUSH_PAGE_RESULTS

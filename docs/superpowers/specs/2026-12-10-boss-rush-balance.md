@@ -1,0 +1,72 @@
+# Boss Rush balance pass (lane 13, 2026-12-10)
+
+Proposal against `feature/design-fold`. This is a design decision for Carmelo: it should not be merged without his call.
+
+## Method
+
+`scripts/balance_rush.py` plays whole rushes headless in PyBoy:
+- The pilot is the maintained one (`run_pyboy_checkpoints.controller_action`), run through `balance_arena.py`'s human filter at four tiers: bot, skilled, average and nonexpert.
+- 25 seeds per tier. The seed is set by writing the loop frame counter on the title B press, and the run's real seed is read back from SRAM bank 2.
+- The card policy is "greedy": weapons and ATK first, and an Iron Heart when the hero was healed only to the floor.
+
+Absolute clear rates are not a useful signal here, because this pilot does not beat Colossi in the campaign either. The 2026-11-22 harness baseline is 0% wins and 7% boss damage on the stage-3 Colossus at the average tier. With `--continue` the sweep therefore measures every fight:
+- A death or a 180 s timeout is recorded.
+- The fight is rewound to its start.
+- With `--finisher`, the boss is set to 1 HP and the hero gets i-frames until the pilot lands a real kill. The real `combat_defeat_enemy()` spoils and the 180-frame post-kill beat then decide what the hero collects.
+- The hero then enters the intermission at 1 HP, so the heal floor is exercised.
+
+The build was design-fold merged with main 2310970d (beta89), so it includes #207's heart container and #479's 3–5-heart champions. Two measurement-only workarounds were needed (#572): the bank-34 files moved to bank 36, and the stack floor was lowered to 360. Total: 1,000 fights per variant.
+
+## Findings
+
+1. **No run completes.** All 100 straight greedy runs, at every tier including the perfect-input bot, die on Harkstone, the first Colossus. That matches the pilot's campaign baseline, so it says more about the pilot than about the rush.
+
+2. **The rush loses the campaign's per-Colossus HP curve.** Every Colossus drops spoils around its body: two half-hearts, coins, the class relic and the #207 heart container. The rush gives 180 frames (3 s) before the intermission. A hero on the other side of the arena loses them.
+   - Measured: max HP grew only +0.3 to +1.0 per fight, from 7.9 to 13.7 over nine Colossi, mostly through Iron Heart cards.
+   - For comparison, the stage-warp curve gives +2 per Colossus and reaches the 16 cap by the fourth or fifth.
+   - On design-fold alone, about 1 spoil per kill is still on the floor when the intermission opens.
+
+3. **The ATK floor swallows ATK cards.** `next_fight` raises ATK to `base_atk + k`, and `base_atk` is recorded before the kit. Picks from Powerstone, Swift Fang and Vamp Sigil therefore stop mattering after a few fights. In the baseline, ATK at fight 7 averaged 9.50 with no ATK cards and 9.62 with two or more; at fight 9, 11.75 and 11.63.
+   - This is consistent with lane 15's `rush_ref.rs` design band (floor..floor+3, with the floor as a maximum, not a bonus).
+   - A variant that adds +1 ATK per kill instead made ATK cards worth +2.2 to +2.8 ATK at fights 5–7. Survival and boss damage were within noise of the spoils fix, and it breaks the floor+3 band and the TTK floor. **Not proposed.** It's recorded here as a design question: should ATK cards count?
+
+4. **The heal floor works.** From 1 HP, the 60% floor restores 4.3 HP on average at door 2, rising to 7.6 by door 9, or 5.6 to 9.0 with the spoils fix. No change proposed.
+
+5. **Hexa Dragmar is unmeasured.** The pilot doesn't engage the limbs: one hit in three minutes. Its numbers need a human pass or a Hexa-aware pilot.
+
+6. **Card mix.** Greedy picks over 1,000 fights:
+   - Iron Heart 232, Tough Skin 108, Ward Charm 104, Rift Flail 82, Astral Spear 71.
+   - Vamp Sigil 60, Swift Fang 59, Speed Ring 52, Powerstone 46.
+   - The four B tools: 17 to 24 each.
+
+   Iron Heart dominates because the hero leaves most fights near the floor.
+
+## Proposal (this PR)
+
+`boss_rush.c` `gather_spoils()`, called from the boss-down hook, moves every live spoils pickup onto the hero: half-heart, coin, relic or Iron Heart, and MP wisp. The normal pickup touch then collects them through the real code path, including its refusals: a half-heart at full HP and a relic at its cap stay on the floor. Wayfarers and landmarks are never moved.
+
+The change touches no constant and no RNG draw. `rush_ref.rs` parity and the cargo power-curve tests pass unchanged, because the parity test simulates kills and no spoils spawn.
+
+Merged build (design-fold + main), median survival in seconds and boss damage before death:
+
+| # | Colossus | max HP in (now → spoils) | ATK in | avg heal | average tier: survival s / boss dmg (now → spoils) | nonexpert: survival s / boss dmg (now → spoils) |
+|---|---|---|---|---|---|---|
+| 1 | Harkstone | 7.9 → 7.9 | 3.3 | 4.3 → 5.6 | 35 / 21% → 33 / 21% | 33 / 16% → 33 / 16% |
+| 2 | Serpent | 8.3 → 10.5 | 4.0 | 4.9 → 7.3 | 18 / 8% → 20 / 10% | 18 / 6% → 22 / 7% |
+| 3 | Cinder Rex | 9.3 → 13.2 | 4.8 | 5.6 → 8.4 | 27 / 4% → 31 / 8% | 28 / 4% → 31 / 5% |
+| 4 | Rimeweaver | 10.3 → 14.9 | 5.8 | 6.0 → 8.9 | 18 / 24% → 25 / 40% | 27 / 28% → 40 / 44% |
+| 5 | Bogheart | 11.0 → 15.8 | 6.7 | 6.3 → 9.0 | 16 / 15% → 20 / 24% | 19 / 15% → 25 / 23% |
+| 6 | Duskharrow | 11.6 → 16.0 | 7.5 | 6.8 → 9.0 | 16 / 14% → 21 / 22% | 16 / 11% → 21 / 17% |
+| 7 | Golem | 12.3 → 16.0 | 8.5 | 7.1 → 9.0 | 13 / 15% → 18 / 25% | 14 / 12% → 20 / 21% |
+| 8 | Hydra | 12.8 → 16.0 | 9.5 | 7.4 → 9.0 | 19 / 22% → 23 / 39% | 20 / 21% → 25 / 27% |
+| 9 | The Unnamer | 13.3 → 16.0 | 10.5 | 7.6 → 9.0 | 52 / 17% → 64 / 25% | 47 / 14% → 54 / 15% |
+| 10 | Hexa Dragmar | 13.7 → 16.0 | 11.5 | – | pilot cannot engage Hexa (unmeasured) | – |
+
+- With the spoils fix, max HP reaches the cap by Bogheart (door 5). That's the campaign curve.
+- Survival rises 15–40% on doors 2–9.
+- Average-tier boss damage on Cinder Rex, the stage-3 Colossus, goes from 4% to 8%. The campaign's stage-3 baseline is 7%, so the rush lands back on the campaign's footing.
+
+## Not changed
+
+- Kit weapon odds (60/25/15) and the k < 3 weapon gate: pinned by `rush_ref.rs` tests, and the sweep gives no evidence either way.
+- The 60% heal and the ATK floor (see finding 3).
