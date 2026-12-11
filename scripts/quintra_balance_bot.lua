@@ -1312,6 +1312,20 @@ function debug_tilemap(frame, room, px, py, target)
         target and string.format("%d@%d,%d cell=%d,%d", target.kind, target.x, target.y,
             math.floor((target.x + 4) / 8), math.floor((target.y + 4) / 8)) or "none",
         table.concat(rows, "/")))
+    if QUINTRA_ARENA_H > 136 or QUINTRA_ARENA_W > 160 then
+        -- Scrolling rooms: the full court through tile_at_px.
+        local full = {}
+        for y = 0, math.floor(QUINTRA_ARENA_H / 8) - 1 do
+            local row = {}
+            for x = 0, math.floor(QUINTRA_ARENA_W / 8) - 1 do
+                row[#row + 1] = string.format("%02X", tile_at_px(x * 8, y * 8))
+            end
+            full[#full + 1] = table.concat(row, "")
+        end
+        debug_log(string.format("BOTTILESX f=%d room=%d w=%d h=%d map=%s",
+            frame, room, QUINTRA_ARENA_W, QUINTRA_ARENA_H,
+            table.concat(full, "/")))
+    end
 end
 
 function world_body_walkable(cx, cy)
@@ -2482,7 +2496,7 @@ function puzzle_controller_step(room, px, py, frame)
             puzzle_rune_stepoff = false
             rune = order[puzzle_rune_index] + 1
             tx, ty = rune_x[rune], rune_y[rune]
-            goal_x, goal_y = tx * 8 - 8, ty * 8 - 12
+            goal_x, goal_y = tx * 8 - 4, ty * 8 - 8
         end
         return body_goal_step(px, py, goal_x, goal_y)
     elseif kind == 3 then
@@ -2939,7 +2953,14 @@ function prism_toggle_step(room, px, py, frame)
     if frame < prism_strike_until + 4 and EN ~= 0 then
         for i = 0, 31 do
             local q = EN + i * 28
-            if emu:read8(q) == 1 and emu:read8(q + 1) % 2 == 1 then
+            -- Learn only from a shot moving straight along the firing
+            -- axis: Sauran's Tail Spike fan (#799) adds two diagonal spikes,
+            -- and their offset misaligned every strike after it (#603).
+            local svx, svy = emu:read8(q + 10), emu:read8(q + 11)
+            local straight = horiz and svy == 0 and svx ~= 0
+                or (not horiz and svx == 0 and svy ~= 0)
+            if emu:read8(q) == 1 and emu:read8(q + 1) % 2 == 1
+                and straight then
                 local sxp, syp = emu:read8(q + 3), emu:read8(q + 7)
                 local along = horiz and math.abs(sxp - px) or math.abs(syp - py)
                 if along <= 12 then
@@ -2968,8 +2989,16 @@ function prism_toggle_step(room, px, py, frame)
         prism_strike_cell, prism_commit = nil, nil
         return face
     end
+    -- Only the perpendicular alignment matters to a shot. When the body
+    -- route stops short along the firing axis (keys 0 for 55,000 frames on a
+    -- Sauran seed, #603), fire from where the hero stands.
+    local align_step = nil
+    if drift_along > 3 and drift_perp <= 1 and drift_along <= 24 then
+        align_step = body_goal_step(px, py, goal_x, goal_y)
+        if align_step == nil or align_step == 0 then drift_along = 0 end
+    end
     if drift_along > 3 or drift_perp > 1 then
-        return body_goal_step(px, py, goal_x, goal_y)
+        return align_step or body_goal_step(px, py, goal_x, goal_y)
     end
     if frame >= prism_strike_until + 6 then prism_strike_until = frame + 6 end
     if frame < prism_strike_until then return face + KEY_A end
@@ -4392,11 +4421,17 @@ end
 -- QUINTRA_BOT_PURSUER_GUARD_RANGE=0 restores the old objective-first walk.
 PURSUER_GUARD_RANGE = tonumber(os.getenv("QUINTRA_BOT_PURSUER_GUARD_RANGE") or "") or 32
 PURSUER_GUARD_FRAMES = 120
-last_enemy_hit_frame = -100000
+last_enemy_hit_frame, prev_enemy_hit_frame = -100000, -200000
 
 function pursuer_guard(target, px, py, frame)
+    -- A body that keeps landing hits holds the guard longer: a Normal
+    -- Hornet stung Sauran every ~250 frames in a Prism room, outside the
+    -- 120-frame window, and the puzzle took the controls back between
+    -- stings until Sauran died (sauran_edge_lane seed, #603).
+    local hold = PURSUER_GUARD_FRAMES
+    if last_enemy_hit_frame - prev_enemy_hit_frame <= 600 then hold = 600 end
     return target ~= nil and PURSUER_GUARD_RANGE > 0
-        and frame - last_enemy_hit_frame <= PURSUER_GUARD_FRAMES
+        and frame - last_enemy_hit_frame <= hold
         and math.max(math.abs(target.x - px), math.abs(target.y - py))
             <= PURSUER_GUARD_RANGE
 end
@@ -4582,7 +4617,9 @@ while frames < LIMIT do
         else
             local threat = enemy_target(hit_x, hit_y)
             last_damage_source = threat and threat.kind or 253
-            if threat then last_enemy_hit_frame = frames end
+            if threat then
+                prev_enemy_hit_frame, last_enemy_hit_frame = last_enemy_hit_frame, frames
+            end
             if (CLASS == 0 or CLASS == 1 or CLASS == 4) and threat then
                 -- Wolfkin, Sauran, and Vespine all use physical lanes. A
                 -- repeated hit from the same body within 90 frames is the
