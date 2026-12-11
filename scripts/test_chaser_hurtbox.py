@@ -107,6 +107,9 @@ def main():
              lambda pb, e, hp0: pb.memory[e + E_ATTACHED] == 1)
     ok &= run("Skeleton contact damage", enemy_id("ENEMY_SKELETON"),
               lambda pb, e, hp0: pb.memory[PL + P_HP] < hp0)
+    # The third short (6x6) chaser #787 names (#769 audit).
+    ok &= run("Hornet contact damage", enemy_id("ENEMY_HORNET"),
+              lambda pb, e, hp0: pb.memory[PL + P_HP] < hp0)
     if not ok:
         raise SystemExit(1)
     print("[chaser-hurtbox] PASS short chasers reach the hurtbox of an idle hero")

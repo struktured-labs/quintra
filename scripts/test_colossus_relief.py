@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""ROM contract (#661, #202 / #786): Normal's Colossus relief, stages 1-6.
+
+Two nine-slot tables trim the Normal Colossus fights:
+  * normal_colossus_hp_pct (procgen.c) keeps a share of the authored HP;
+  * colossus_hit_pct (fight_relief.c) keeps a share of every raw hit, with
+    the remainder carried in colossus_soak_carry.
+
+test_boss_identity.py pins the HP of stages 1-3 and Frost (stage 4). This
+pins Mire Heart (stage 5, 255 -> 114) and the Reaper (stage 6, 255 -> 102),
+and the hit share of stages 1-6: 50, 50, 25 (#661) and 60, 50, 50 (#786).
+Stages 7-9 are lane 7's and stay unpinned here.
+
+The hit share is measured, not read: one hostile shot lands with the cut
+off (FIGHT_SOAK_OFF) for the raw loss T, then the same shot with an empty
+carry. The cut keeps floor(T * pct / 100) and carries the rest, so
+pct = (100 * loss + carry) / T exactly.
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_boss_identity import EN, PL, addr, enter_boss  # noqa: E402
+
+CARRY = addr("_colossus_soak_carry")
+SOAK_OFF = 0xFF
+SHOT_DAMAGE = 8
+HP_PCT = {4: 114, 5: 102}                       # stage index -> Normal HP
+HIT_PCT = {0: 50, 1: 50, 2: 25, 3: 60, 4: 50, 5: 50}
+
+
+def put_fix8(pb, address, pixels):
+    raw = pixels << 8
+    for i in range(4):
+        pb.memory[address + i] = (raw >> (i * 8)) & 0xFF
+
+
+def hit_once(pb, carry):
+    """Land one hostile shot on the hero; return (hp lost, carry after)."""
+    mem = pb.memory
+    hp = mem[PL + 1]
+    mem[PL + 2] = hp
+    mem[PL + 15] = 0
+    mem[CARRY] = carry
+    px = mem[PL + 9] | (mem[PL + 10] << 8)
+    py = mem[PL + 11] | (mem[PL + 12] << 8)
+    shot = next(EN + i * 28 for i in range(32) if not (mem[EN + i * 28 + 1] & 1))
+    for i in range(28):
+        mem[shot + i] = 0
+    mem[shot] = 1                  # ENT_PROJECTILE, hostile (no 0x10 flag)
+    mem[shot + 1] = 3
+    put_fix8(pb, shot + 2, px + 5)
+    put_fix8(pb, shot + 6, py + 9)
+    mem[shot + 14] = 1
+    mem[shot + 16] = 20
+    mem[shot + 25] = 0x77
+    mem[shot + 26] = SHOT_DAMAGE
+    for _ in range(30):
+        pb.tick()
+        if mem[PL + 15]:
+            break
+    assert mem[PL + 15], "the hostile shot never reached the hero"
+    lost, after = hp - mem[PL + 2], mem[CARRY]
+    # Let the i-frames run out before the next shot.
+    for _ in range(90):
+        mem[PL + 2] = hp
+        if not mem[PL + 15]:
+            break
+        pb.tick()
+    return lost, after
+
+
+def main():
+    bad = []
+    for stage in range(6):
+        pb, boss = enter_boss(stage, keep_open=True)
+        try:
+            if stage in HP_PCT:
+                hp = pb.memory[boss + 14]
+                ok = hp == HP_PCT[stage]
+                print(f"[colossus-relief] stage {stage + 1} Normal HP {hp} "
+                      f"(want {HP_PCT[stage]}) {'ok' if ok else 'FAIL'}")
+                if not ok:
+                    bad.append(f"stage {stage + 1} HP {hp} != {HP_PCT[stage]}")
+            raw, _ = hit_once(pb, SOAK_OFF)
+            lost, carry = hit_once(pb, 0)
+            assert raw > 0, f"stage {stage + 1}: the control shot did no damage"
+            pct = (100 * lost + carry) / raw
+            ok = pct == HIT_PCT[stage]
+            print(f"[colossus-relief] stage {stage + 1} raw {raw} -> lost {lost} "
+                  f"carry {carry}: {pct:g}% (want {HIT_PCT[stage]}%) "
+                  f"{'ok' if ok else 'FAIL'}")
+            if not ok:
+                bad.append(f"stage {stage + 1} hit share {pct:g}% != {HIT_PCT[stage]}%")
+        finally:
+            pb.stop(save=False)
+    if bad:
+        print(f"[colossus-relief] FAIL {bad}")
+        return 1
+    print("[colossus-relief] PASS Normal relief: stage 5/6 HP and stage 1-6 hit shares")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

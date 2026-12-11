@@ -260,3 +260,5 @@ scripts/test_will_tiers.py
 scripts/test_wolfkin_forms.py
 scripts/test_world_interactions.py
 scripts/test_zag_dart.py
+scripts/test_colossus_relief.py
+scripts/test_tail_fan.py
