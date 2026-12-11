@@ -721,6 +721,7 @@ u8 combat_resolve(void) BANKED {
                         }
                         player.iframes = recovery;
                     }
+                    fight_contact_recover(i);   // #710: Fold Stars cannot pin
                     // Thorn Crown makes a risky contact build tangible: the
                     // hit still costs full health, then four modest player
                     // shots answer on the next combat sweep. Keeping it
