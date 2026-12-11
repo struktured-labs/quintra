@@ -335,9 +335,9 @@ static void combat_player_shots(void) {
     u8 convergence_giant_hits = 0;
     // 1) Player-projectile -> enemy collisions
     for (i = 0; i < MAX_ENTITIES; ++i,++shot) {
-        if (!(shot->flags & EF_ACTIVE)) continue;
+        if ((shot->flags & (EF_ACTIVE | EF_PLAYER_PROJ))
+            != (EF_ACTIVE | EF_PLAYER_PROJ)) continue;
         if (shot->type != ENT_PROJECTILE) continue;
-        if (!(shot->flags & EF_PLAYER_PROJ)) continue;
         // Splash arming happens in the next frame's projectile update. It then
         // receives exactly one complete sweep independent of entity slot order.
         if (shot->ai_data[6] == PROJ_AUX_SPLASH) {

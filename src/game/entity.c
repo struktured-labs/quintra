@@ -118,8 +118,7 @@ u8 aabb_overlap_player(const entity_t *e) {
 // Home-bank half of the adaptive dispatcher. Projectile/FX-free rooms stay
 // here for the complete scan; the first projectile or effect transfers only
 // the unprocessed suffix to bank 3, where both updates are direct calls.
-void entity_update_nonprojectile(u8 idx) {
-    entity_t *e=&entities[idx];
+void entity_update_nonprojectile(entity_t *e, u8 idx) {
     switch (e->type) {
         case ENT_ENEMY:
             if ((room_world_width <= ROOM_VIEW_W_PX
@@ -179,7 +178,7 @@ void entity_update_all(void) {
             entity_update_from(i);
             return;
         }
-        entity_update_nonprojectile(i);
+        entity_update_nonprojectile(e, i);
     }
 }
 

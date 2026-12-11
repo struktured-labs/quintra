@@ -13,7 +13,7 @@
 // Internal bank-3 entry point from projectile.c. It deliberately is not part
 // of the cross-bank public API.
 void projectile_update_one(entity_t *e, u8 idx);
-void entity_update_nonprojectile(u8 idx);
+void entity_update_nonprojectile(entity_t *e, u8 idx);
 
 static void fx_update_local(entity_t *e, u8 idx) {
     if (!e->state_timer) { entity_kill(idx); return; }
@@ -33,6 +33,6 @@ void entity_update_from(u8 start) BANKED {
         else if (e->type == ENT_FX)
             fx_update_local(e, i);
         else
-            entity_update_nonprojectile(i);
+            entity_update_nonprojectile(e, i);
     }
 }

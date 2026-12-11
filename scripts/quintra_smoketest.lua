@@ -173,7 +173,12 @@ local function assault_boss(frames)
         -- edge case use the equally real below-body/upward stab instead.
         local boss_x, boss_y = bx or 62, by or 36
         local attack_dir = KEY_DOWN
-        emu:write8(PL_ADDR + 9, math.min(140, math.max(8, boss_x + 10))); emu:write8(PL_ADDR + 10, 0)
+        -- Clamp to the arena's real width (140 in a 160px room). A fixed 140
+        -- left a scrolling arena's right-hand Colossus anchor (x=152..176)
+        -- out of sword reach, so whichever side the phase threshold landed
+        -- on decided pass/fail — a loop-speed change could flip it.
+        local world_width = WW_ADDR ~= 0 and emu:read8(WW_ADDR) or 160
+        emu:write8(PL_ADDR + 9, math.min(world_width - 20, math.max(8, boss_x + 10))); emu:write8(PL_ADDR + 10, 0)
         if boss_y < 28 then
             emu:write8(PL_ADDR + 11, math.min(112, boss_y + 20)); emu:write8(PL_ADDR + 12, 0)
             attack_dir = KEY_UP

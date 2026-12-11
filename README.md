@@ -41,11 +41,13 @@ projectiles are capped to protect the Game Boy's limited sprite and CPU budget.
 This development cartridge is ahead of the tagged release and published browser
 build. Emulator checks are not a substitute for Pocket/MiSTer playtesting.
 
-The October 16 local performance pass restores the full-growth Serpent target:
-754 updates per 1,200 display frames, up from 652, without shortening its tail.
-The held-A six-enemy fixture improves from 399 to 433 updates per 720 frames,
-and projectile saturation improves from 128 to 139 per 180 (target: 135).
-The fixed-roster room still misses its unchanged 167/180 target at 164/180.
+The October 19 local performance follow-up clears the remaining crowded-room
+target: 169 updates per 180 display frames, up from 164 (minimum: 167).
+Full-growth Serpent improves from 754 to 780 updates per 1,200 display frames,
+without shortening its tail. The held-A six-enemy fixture improves from 433 to
+446 updates per 720 frames, and projectile saturation from 139 to 145 per 180
+(minimum: 135). These gains remove repeated entity-address calculations;
+encounter counts, attack rules, and projectile caps are unchanged.
 These are native emulator fixtures, not hardware measurements or a full
 performance sign-off. Projectile motion is checked against the parent by age;
 elapsed display-frame timing intentionally differs.

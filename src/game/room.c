@@ -1864,19 +1864,20 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // HUD helper caches segments so polling only writes VRAM on change.
     {
         u8 i, found = 0, alive = 0, corvin_i = 0xFF;
-        for (i = 0; i < MAX_ENTITIES; ++i) {
-            if (!(entities[i].flags & EF_ACTIVE)) continue;
-            if (entities[i].type != ENT_ENEMY)    continue;
+        entity_t *e = entities;
+        for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
+            if (!(e->flags & EF_ACTIVE)) continue;
+            if (e->type != ENT_ENEMY)    continue;
             alive++;
             if (corvin_i == 0xFF) corvin_i = i;
-            if (!found && (entities[i].ai_data[0] == ENEMY_STONE_SENTINEL
+            if (!found && (e->ai_data[0] == ENEMY_STONE_SENTINEL
                     || (room_encounter_kind == ENCOUNTER_HUNT
                         && i == room_encounter_target))) {
                 // ai_data[6] = remembered max HP (set on first boss tick);
                 // fall back to current hp for the very first frame.
-                u8 max = entities[i].ai_data[6];
-                if (max == 0) max = entities[i].hp;
-                hud_redraw_boss(entities[i].hp, max);
+                u8 max = e->ai_data[6];
+                if (max == 0) max = e->hp;
+                hud_redraw_boss(e->hp, max);
                 found = 1;
             }
         }
