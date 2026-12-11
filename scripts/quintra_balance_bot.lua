@@ -6543,7 +6543,10 @@ while frames < LIMIT do
     -- will arm another ordinary dash; most importantly, the controller must
     -- never abort a certification run on this valid state transition.
     local reaper_cut = world_mode == 0 and reaper_release_in(target) or nil
-    if dodge_phase == 0 then reaper_dashing = false end
+    -- One reaper dash per cast: re-arming when the first lunge ends spent
+    -- room.c's dash cooldown again just before the release, and the
+    -- in-flight dodge then had no dash left (#603, stage-4 court).
+    if reaper_cut == nil and dodge_phase == 0 then reaper_dashing = false end
     -- ai_data[3] counts the Reaper's own updates, which run slower than bot
     -- frames in a busy room: a cut of 10 was still 1 twenty-three frames
     -- later, so the dash spent its i-frames early and the retry met room.c's
@@ -6563,11 +6566,18 @@ while frames < LIMIT do
     else
         reaper_prev_cut = nil
     end
-    -- Only close in: from farther out the scythe arrives after the lunge's
-    -- i-frames, and the predicted-threat dodge below answers it in flight.
-    local reaper_near = reaper_eta ~= nil
-        and math.max(math.abs(px - target.x), math.abs(py - target.y)) <= 40
-    if reaper_near and reaper_eta <= 7 and not reaper_dashing then
+    -- Time the dash on the scythe's arrival, not its release: it is aimed
+    -- at release and flies two pixels a frame on its major axis, so from
+    -- 32 px it landed ~25 frames after a dash fired at release - 7, past the
+    -- lunge's 14 i-frames (Sauran and Vespine stage-4 court seeds, #603).
+    -- The lunge starts ~5 frames in, so i-frames span about frames 5-19.
+    -- From farther out the predicted-threat dodge below answers it in
+    -- flight, with the dash cooldown still free.
+    local reaper_arrival = reaper_eta ~= nil
+        and reaper_eta + math.max(math.abs(px - target.x),
+            math.abs(py - target.y)) / 2 or nil
+    local reaper_near = reaper_arrival ~= nil and reaper_arrival <= 12
+    if reaper_near and not reaper_dashing then
         -- Dash across the Reaper's line as the scythe leaves: the double tap
         -- needs ~6 frames, and its i-frames carry the hero through a cast
         -- released point-blank at a melee kit (two Wolfkin cadence seeds
@@ -6631,7 +6641,11 @@ while frames < LIMIT do
         world_guard_requested = true
         dodge_phase, dodge_cooldown = 0, 30
     elseif ABILITY_POLICY == "smart" and CLASS == 1
-        and observed_threat and active_charge == 0 and mp >= 2 then
+        -- Not the Reaper's scythe: the ward took that branch with a
+        -- one-frame B (no shield ever formed) and pre-empted the sideways
+        -- dodge below, cutting Sauran to one heart (#603, stage-4 court).
+        and observed_threat and not observed_threat.mortal
+        and active_charge == 0 and mp >= 2 then
         keys = KEY_B; b_ward_req = true
         dodge_phase, dodge_cooldown = 0, 30
     elseif ABILITY_POLICY == "smart" and CLASS == 3 and observed_threat
