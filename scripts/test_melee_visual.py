@@ -61,11 +61,20 @@ def main():
         assert hero.memory[shot + 16] <= max_ttl, f"{name} melee is not short lived"
         hero.stop(save=False)
 
+    # Corvin's Feather Shuriken spins through its own bank-1 shape (#508:
+    # tiles 19-20) whenever the room loaded the shapes; a Basilisk room
+    # (eshot_tile is the shared capsule) falls back to the bank-0 bullet.
     corvin = boot_to_room(2)
     shot = first_player_shot(corvin, player, entities, tilemap)
-    assert corvin.memory[shot + 12] in (28, 29), "ranged champion lost bullet art"
+    tile, pal = corvin.memory[shot + 12], corvin.memory[shot + 13]
+    if corvin.memory[addr("_eshot_tile")] == 29:
+        assert tile in (28, 29) and not pal & 0x08, (
+            f"ranged champion lost bullet art ({tile}, {pal:#04x})")
+    else:
+        assert tile in (19, 20) and pal & 0x08, (
+            f"Corvin's shuriken is not its bank-1 shape ({tile}, {pal:#04x})")
     corvin.stop(save=False)
-    print("[melee-visual] PASS melee arcs + ranged bullet identity")
+    print("[melee-visual] PASS melee arcs + ranged shot identity")
 
 
 if __name__ == "__main__":

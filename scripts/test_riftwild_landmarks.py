@@ -217,8 +217,21 @@ def cross_to(pb, target, x, y):
         base = EN + slot * 28
         pb.memory[base] = pb.memory[base + 1] = 0
     stand_x, stand_y = stand_at_mouth(pb, x, y)
-    put16(pb, PL + 9, stand_x)
-    put16(pb, PL + 11, stand_y)
+    # pb.tick() can return mid game loop, and the loop then writes back the
+    # position it had cached over this poke (#572-style race; it surfaced
+    # when #508's extra tile copy moved the tick boundary). Re-poke until a
+    # whole frame keeps it.
+    for _ in range(8):
+        put16(pb, PL + 9, stand_x)
+        put16(pb, PL + 11, stand_y)
+        pb.memory[PL + 15] = 120
+        pb.tick()
+        if ((pb.memory[PL + 9] | pb.memory[PL + 10] << 8,
+             pb.memory[PL + 11] | pb.memory[PL + 12] << 8) == (stand_x, stand_y)):
+            break
+    else:
+        raise AssertionError(f"cell {target}: the hero would not stand at "
+                             f"{stand_x},{stand_y}")
     if x == 232:
         hold = "right"
     elif x == 0:
