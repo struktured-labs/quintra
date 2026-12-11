@@ -204,7 +204,11 @@ def assert_suspend_cleared(pb, label):
     assert magic != b"QS", f"{label} left the suspend save runnable: {magic!r}"
 
 
-def kill_to_title(pb, label, need_body=False, projectile_tiles=None):
+def kill_to_title(pb, label, need_body=False, projectile_tiles=None,
+                  checkpoint=False):
+    """Kill the hero and return to the title. `checkpoint`: the fall is in a
+    live Colossus fight, which keeps the arena-door save (#579), so the
+    title offers CONTINUE instead of PRESS START."""
     pb.memory[PL + 2] = 0
     wait_screen(pb, 11, 240, f"{label} game over")
     # Give the banked game-over enter a frame to finish its LCDC write
@@ -249,6 +253,13 @@ def kill_to_title(pb, label, need_body=False, projectile_tiles=None):
     wait_screen(pb, 1, 60, f"{label} title")
     settle_title(pb)
     assert_title_sprites(pb, label)
+    if checkpoint:
+        prompt = bg_row(pb, 11, 4, 14)
+        assert prompt == font_tiles("A     CONTINUE"), (
+            f"{label} title did not offer the Colossus checkpoint: {list(prompt)}")
+        magic = sram_read(pb, SUSPEND_BANK, 0xA000, 2)
+        assert magic == b"QS", f"{label} lost the arena-door save: {magic!r}"
+        return frame_bytes(pb)
     prompt = bg_row(pb, 12, 4, 12)
     assert prompt == font_tiles("PRESS  START"), (
         f"{label} title still offered continue or dropped the start prompt: "
@@ -446,10 +457,14 @@ def boss_death(reference, room_reference):
     park_colossus_tail(pb)
     # The owner's title capture is this exact pair: body tiles on the
     # prompt, and boss pellets (tile 208) still queued behind them.
+    # A Colossus fall keeps the arena-door save (#579): the title shows the
+    # CONTINUE menu, so compare its sprites and palettes, not the picture
+    # of the fresh-boot PRESS START title.
     kill_to_title(
-        pb, "crystal boss", need_body=True, projectile_tiles=BOSS_SHOT_TILES
+        pb, "crystal boss", need_body=True, projectile_tiles=BOSS_SHOT_TILES,
+        checkpoint=True,
     )
-    assert_title_picture(pb, reference, "crystal boss")
+    assert_title_palettes(pb, reference, "crystal boss")
     save_frame(pb, "crystal-title-after.png")
     # Class select shows sprites too, and it only rewrites objects 0..4.
     # The tail has to already be gone before that screen enables them.

@@ -6,7 +6,6 @@
 # Known failures on main, each waiting on a game fix in another PR. Re-enable
 # the line when that fix lands:
 #   scripts/test_stage_entry_pacing.py   over-cap culls gut a foyer (#407/#409)
-#   scripts/test_serpent_escape.py       fixed dodge route dies to the Serpent (#655)
 # Not CI contracts (need Playwright and a served page, or a second 'before' ROM):
 #   scripts/test_boss_review_page.py
 #   scripts/test_crowded_equivalence.py  before/after ROM comparison tool
@@ -18,6 +17,7 @@ scripts/test_attack_physics_relics.py
 scripts/test_auto_waygear.py
 scripts/test_basilisk_art.py
 scripts/test_basilisk_tanky.py
+scripts/test_basilisk_laser.py
 scripts/test_bellwarden.py
 scripts/test_block_lower_edge.py
 scripts/test_bog_toad.py
@@ -51,6 +51,7 @@ scripts/test_cinder_hit_feedback.py
 scripts/test_cinder_kill_hearts.py
 scripts/test_cinder_kite.py
 scripts/test_cinder_phase_heal.py
+scripts/test_claw_forms.py
 scripts/test_colossal_cinder.py
 scripts/test_colossal_crystal.py
 scripts/test_colossal_golem.py
@@ -60,6 +61,7 @@ scripts/test_colossal_reaper.py
 scripts/test_colossal_serpent.py
 scripts/test_colossal_spider.py
 scripts/test_colossal_void.py
+scripts/test_colossus_checkpoint.py
 scripts/test_companion.py
 scripts/test_compass_hero_icon.py
 scripts/test_compass_map.py
@@ -76,6 +78,7 @@ scripts/test_corvin_murder_capacity.py
 scripts/test_crystal_drum_hiss.py
 scripts/test_crystal_focus.py
 scripts/test_fractal_performance.py
+scripts/test_kill_oam_holes.py
 scripts/test_large_boss_focus.py
 scripts/test_damage_hud.py
 scripts/test_diagonal_dash.py

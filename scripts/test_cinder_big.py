@@ -127,7 +127,7 @@ def rex_box(pb):
 
 def main():
     global SYNC
-    pb, boss = enter_boss(2, keep_open=True)
+    pb, boss = enter_boss(2, keep_open=True, authored_hp=240)
     SYNC = LoopSync(pb, NOI)
 
     # ---- Act 1: five 16x16 Kilnbacks, four sprites each, OAM 4..23.

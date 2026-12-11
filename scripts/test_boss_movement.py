@@ -71,7 +71,7 @@ def main():
     # into multi-axis positions before the next patterns replace it with a
     # descending press and an irregular Brandwalk; testing the logical pack
     # prevents the old generic one-body lunge from quietly returning.
-    pb, kilnback = enter_boss(2, keep_open=True)
+    pb, kilnback = enter_boss(2, keep_open=True, authored_hp=240)
     cinder_x = addr("_cinder_pack_x")
     cinder_y = addr("_cinder_pack_y")
     cinder_pattern = addr("_cinder_pattern")

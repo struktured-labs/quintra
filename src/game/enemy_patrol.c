@@ -34,8 +34,7 @@ static void retire_special_projectile(void) {
     entity_t *shot = &entities[special_projectile_idx];
     shot->flags &= (u8)~(EF_ACTIVE | EF_ALIVE);
     shot->type = ENT_NONE;
-    if (!hexa_boss_active || shot->oam_slot < 4 || shot->oam_slot >= 24)
-        move_sprite(shot->oam_slot, 0, 0);
+    // No OAM write: the next entity draw parks it (#699, see entity_kill).
 }
 
 void enemy_patrol_init(entity_t *e, u8 enemy_content_id) BANKED {

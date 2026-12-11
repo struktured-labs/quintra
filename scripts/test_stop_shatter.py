@@ -12,7 +12,7 @@ Normal's post-hit grace (30 frames) is shorter than a hostile Stop (14 ticks,
     Stop can never chain into a fresh Stop.
 
 It also measures #213 item 1 at the source: ordinary (unflagged) Fold Star
-shots must land Stop at the authored Normal rate, 42%. The #212 sweep's lower
+shots must land Stop at the authored Normal rate, 21% (42% before #661). The #212 sweep's lower
 numbers come from its nearest-body attribution, not from skipped procs.
 """
 import sys
@@ -125,8 +125,9 @@ def main():
             if hit(pb, f"proc sample {n}", flagged=False) == QSTATUS_STOP:
                 landed += 1
         rate = 100 * landed / PROC_SAMPLES
-        # 42% design; 200 samples give a 3.5-point standard deviation.
-        assert 28 <= rate <= 56, f"ordinary Fold Star shots Stop {rate:.0f}% of hits, design 42%"
+        # 21% design (#661 halved Stop's 42%); 200 samples give a 2.9-point
+        # standard deviation.
+        assert 10 <= rate <= 32, f"ordinary Fold Star shots Stop {rate:.0f}% of hits, design 21%"
     finally:
         pb.stop(save=False)
     print("[stop-shatter] PASS Stop lands, the next hit shatters it without "

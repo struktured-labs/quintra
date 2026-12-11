@@ -32,7 +32,7 @@ def park_player(pb):
 
 
 def main():
-    pb, boss = enter_boss(2, keep_open=True)
+    pb, boss = enter_boss(2, keep_open=True, authored_hp=240)
     assert pb.memory[CINDER_PHASE] == 0, "Cinder fight did not start in pack phase"
     assert pb.memory[CINDER_ALIVE] == KILNBACKS
     park_player(pb)

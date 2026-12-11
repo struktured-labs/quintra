@@ -1,0 +1,43 @@
+#pragma bank 34
+#include "game/fight_relief.h"
+#include "game/enemy_ai.h"
+#include "game/player.h"
+#include "game/run_state.h"
+#include "game/sram.h"
+
+// Stop was the top status killer: the frozen hero was hit as it thawed.
+// Normal and Easy both get the grace; it never shortens existing i-frames.
+void fight_stop_thaw(void) BANKED {
+    if (player.iframes < STOP_END_IFRAMES) player.iframes = STOP_END_IFRAMES;
+}
+
+// Normal's first three Colossus fights cost this percent of their raw hits
+// (#661: the average-tier pilot could not survive them long enough to win;
+// Easy already caps every hit at one half-heart). Ember covers every Cinder
+// phase: projectiles, body, Kilnbacks and floor brands alike. Damage comes
+// in whole half-hearts, so the cut is carried as a remainder.
+static const u8 colossus_hit_pct[3] = { 50, 50, 25 };
+// Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
+// authored fight (authored_fight() in scripts/test_boss_identity.py). A real
+// carry is always under 100.
+u8 colossus_soak_carry;
+
+u8 fight_colossus_soak(u8 taken) BANKED {
+    u16 v;
+    u8 stage = run_state.bosses_beaten;
+    if (RUN_IS_EASY() || stage >= 3 || colossus_soak_carry == FIGHT_SOAK_OFF
+        || !run_state_is_boss_room()) return taken;
+    v = (u16)((u16)taken * colossus_hit_pct[stage] + colossus_soak_carry);
+    colossus_soak_carry = (u8)(v % 100);
+    return (u8)(v / 100);
+}
+
+u8 fight_gameover_record(void) BANKED {
+    // The death beat never leaves the room, so the boss-room test still says
+    // where the hero fell; it is false once the Colossus is beaten. Every
+    // room entry writes the suspend save and nothing saves mid-fight, so the
+    // kept save is the arena door (Normal and Easy).
+    if (run_state_is_boss_room()) return FIGHT_CHECKPOINT;
+    sram_clear_run();   // run over -> suspend save dies with it
+    return sram_meta_record(run_state.score, 0, run_state.run_timer);
+}
