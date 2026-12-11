@@ -1913,6 +1913,19 @@ function rune_tile_is_lit(tile)
     return tile >= RUNE_NOTE_LIT_LO and tile <= RUNE_NOTE_LIT_HI
 end
 
+-- The cart's accepted-plate mask (room_rune_lit_mask, bit = plate index).
+-- Re-stepping on an accepted plate flashes it (BGT_NOTE_FLASH, 8 frames),
+-- which the tile test reads as unlit: the pilot then took that plate as
+-- next, stood on it, and re-flashed it on every jittered contact for
+-- 30,000 frames (#603, wolfkin_cadence_policy run 2). Prefer the mask.
+RUNE_LIT_ADDR = tonumber(os.getenv("QUINTRA_RUNE_LIT_ADDR") or "0") or 0
+function rune_plate_is_lit(rune, x, y)
+    if RUNE_LIT_ADDR ~= 0 then
+        return (emu:read8(RUNE_LIT_ADDR) & (1 << (rune - 1))) ~= 0
+    end
+    return rune_tile_is_lit(emu:read8(TM + y * 20 + x))
+end
+
 -- The visible Waystone layout: three notes on the first dungeon, four corner
 -- notes on the second, and the corners plus a centre pivot after that. The
 -- cartridge chooses by bosses beaten, not by stage index, so read which
@@ -2370,9 +2383,8 @@ function puzzle_controller_step(room, px, py, frame)
         local visible_progress = 0
         for step_index = 1, rune_count do
             local visible_rune = order[step_index] + 1
-            local visible_tile = emu:read8(
-                TM + rune_y[visible_rune] * 20 + rune_x[visible_rune])
-            if not rune_tile_is_lit(visible_tile) then break end
+            if not rune_plate_is_lit(visible_rune,
+                rune_x[visible_rune], rune_y[visible_rune]) then break end
             visible_progress = step_index
         end
         local visible_next = math.min(rune_count, visible_progress + 1)
@@ -2390,8 +2402,7 @@ function puzzle_controller_step(room, px, py, frame)
                 frame, room, puzzle_rune_index, puzzle_rune_stepoff and 1 or 0,
                 rune, emu:read8(TM + ty * 20 + tx), px, py, goal_x, goal_y))
         end
-        if not puzzle_rune_stepoff
-            and rune_tile_is_lit(emu:read8(TM + ty * 20 + tx)) then
+        if not puzzle_rune_stepoff and rune_plate_is_lit(rune, tx, ty) then
             puzzle_rune_stepoff = true
             goal_x = (tx + 1) * 8 - 8
         elseif puzzle_rune_stepoff
