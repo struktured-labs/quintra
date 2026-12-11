@@ -5,8 +5,8 @@ It forms one browser program with WasmBoy and is licensed under
 GPL-3.0-or-later. See `../../LICENSES/GPL-3.0-or-later.txt`.
 
 The vendored browser bundle is built unmodified from Quintra's maintained
-WasmBoy fork at commit `597938dc9af494b4d8b4433ed095c313365957b6`
-(struktured-labs/wasmboy#23). The player uses its direct AudioWorklet path
+WasmBoy fork at commit `b41c7fcd07a793fd34ad16499d2baac88f3519ad`
+(struktured-labs/wasmboy#24, on top of #23). The player uses its direct AudioWorklet path
 with a 42 ms target, bounded 512-frame blocks, and acknowledgement-based
 producer flow control; when the queue is below target the worker shortens the
 next frame delay so a stall can refill without lowering pitch. Underruns glide
@@ -16,7 +16,10 @@ the queue target up to 100 ms. Its 44.1 kHz context, centered sample decode,
 and starvation-only rate guard preserve pitch and avoid low-level crossover
 distortion. The fork also includes the Game Boy wave-channel pitch correction,
 deterministic startup memory, rendering regression harness, and Quintra's
-controller/mobile work.
+controller/mobile work. Since #24 its APU downsampler is anti-aliased (each
+output period averaged as two half-windows, combined [1,3,3,1]/8): a square
+tone's fold-back fell from -13 dB to -32 dB, the "slightly crackly" sound in
+the Tesla browser that MiSTer does not have (#70).
 
 Measure pops against a built package in a real browser (headless, no
 SharedArrayBuffer; `--rate 48000` forces a 48 kHz context, `--throttle N` uses
@@ -48,7 +51,7 @@ Use `--firefox-binary PATH` when the system launcher is a wrapper rather than
 the browser executable.
 
 Fork source:
-https://github.com/struktured-labs/wasmboy/commit/1d73f9c54c3401891ddd5fb9303a7ae9da520da9
+https://github.com/struktured-labs/wasmboy/commit/b41c7fcd07a793fd34ad16499d2baac88f3519ad
 
 Build the upload directory and ZIP from the repository root:
 
