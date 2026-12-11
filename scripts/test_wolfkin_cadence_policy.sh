@@ -14,7 +14,13 @@ OUT="$(mktemp /tmp/quintra-wolfkin-cadence.XXXXXX)"
 # 520/560 worlds died in room 2 without their free bolt support. These three
 # solo worlds retain distinct Warden routes, while 540 still attempts and
 # clears two real Colossi inside the same unchanged 32k-frame allowance.
-for replay in '1 530 2064128345' '2 540 2064128343' '3 550 2064128365'; do
+# Re-pinned for #603 (main 1ac3d01b). With the bot's unpin fix the Hornet
+# wingmate no longer stalls a world for 20,000+ frames. 540 and 550 now die
+# in room 2 on Easy to Stage Reaper / Facet Ram, which is balance data, and
+# 530 dies in room 10. Swept targets 500..740 at 8k frames, then ran the
+# survivors at 32k: 650, 660 and 690 each attempt and clear the first
+# Colossus.
+for replay in '1 650 2064128449' '2 660 2064128479' '3 690 2064128505'; do
   read -r run frame seed <<EOF
 $replay
 EOF
@@ -38,7 +44,7 @@ awk -F, '
   }
   {
     rows++
-    expected = (NR == 2 ? 2064128345 : NR == 3 ? 2064128343 : 2064128365)
+    expected = (NR == 2 ? 2064128449 : NR == 3 ? 2064128479 : 2064128505)
     if ($(col["seed"]) != expected) wrong_seed = 1
     bosses += $(col["bosses"])
     boss_attempts += $(col["boss_attempts"])

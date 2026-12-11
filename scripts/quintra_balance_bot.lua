@@ -2253,7 +2253,7 @@ function puzzle_controller_step(room, px, py, frame)
     elseif kind == 3 then
         return phase_switch_step(room, px, py, frame)
     elseif kind == 5 and locked ~= 0 then
-        return sun_lattice_step(px, py, frame)
+        return sun_lattice_step(room, px, py, frame)
     elseif kind == 6 and locked ~= 0 then
         return prism_toggle_step(room, px, py, frame)
     end
@@ -2263,48 +2263,119 @@ end
 -- Sun Lattice (kind 5, #185; Trial and Waystone rooms from Stage 3). Before
 -- this the pilot had no controller for it and stood in the goal room for the
 -- rest of the run (#603, Wolfkin's Toxic Mire trial). Every rotatable Helio
--- Vane has a 5x5 dry apron, so each one is reachable for a melee strike. One
--- strike turns a vane 45 degrees. The pilot reads the cart's solved angle
--- for each vane, walks to the nearest vane that differs, and strikes it
+-- Vane has a 5x5 dry apron, so each one can be struck from a cardinal side.
+-- One strike turns a vane 45 degrees. The pilot reads the cart's solved
+-- angle for each vane, picks the nearest vane that differs, and strikes it
 -- until it matches. Solving the optics itself is a test concern
 -- (scripts/sun_lattice_harness.py); this contract is about routing past
--- the room. A is pulsed so each press is a fresh strike past the
--- 8-frame vane debounce.
+-- the room.
+--
+-- A vane is a pillar, so the enemy lane test (which scans through the
+-- target's centre) never passes. The strike cell puts the shot origin
+-- (hero + 6, + 6, as projectile_lane_clear assumes) on the vane's row or
+-- column 14, 20 or 26 px out, with dry floor up to the vane. A tile-coarse
+-- approach worked for Wolfkin's claw but never lined up Sauran's Tail
+-- Spike. At the cell the pilot taps the facing direction, then pulses A
+-- alone: A held with a direction walks the hero off the cell instead.
 local SLK_VANE = 2
-function sun_lattice_step(px, py, frame)
+local SL_STRIKE_DIST = {14, 20, 26}
+sl_strike_cells = {}
+
+function sun_lattice_lane_ok(gx, gy, vx, vy, face)
+    local sx, sy = gx + 6, gy + 6
+    if face == KEY_RIGHT or face == KEY_LEFT then
+        local lo = face == KEY_RIGHT and sx or vx * 8 + 8
+        local hi = face == KEY_RIGHT and vx * 8 - 1 or sx
+        for x = lo, hi do
+            if not walkable(tile_at_px(x, sy)) then return false end
+        end
+    else
+        local lo = face == KEY_DOWN and sy or vy * 8 + 8
+        local hi = face == KEY_DOWN and vy * 8 - 1 or sy
+        for y = lo, hi do
+            if not walkable(tile_at_px(sx, y)) then return false end
+        end
+    end
+    return true
+end
+
+function sun_lattice_strike_cell(room, px, py, vi, vx, vy)
+    local key = room * 32 + vi
+    local cached = sl_strike_cells[key]
+    if cached and cached.vx == vx and cached.vy == vy then return cached end
+    local cx, cy = vx * 8 - 2, vy * 8 - 2
+    local max_x, max_y = QUINTRA_ARENA_W - 14, QUINTRA_ARENA_H - 16
+    for _, d in ipairs(SL_STRIKE_DIST) do
+        local ring = {
+            {cx - d, cy, KEY_RIGHT}, {cx + d, cy, KEY_LEFT},
+            {cx, cy - d, KEY_DOWN}, {cx, cy + d, KEY_UP},
+        }
+        table.sort(ring, function(a, b)
+            return math.abs(a[1] - px) + math.abs(a[2] - py)
+                < math.abs(b[1] - px) + math.abs(b[2] - py)
+        end)
+        for _, c in ipairs(ring) do
+            local gx, gy, face = c[1], c[2], c[3]
+            if gx >= 0 and gy >= 0 and gx <= max_x and gy <= max_y
+                and sun_lattice_lane_ok(gx, gy, vx, vy, face)
+                and ((px == gx and py == gy)
+                    or exact_body_goal_step(px, py, gx, gy) ~= nil) then
+                local cell = {x=gx, y=gy, face=face, vx=vx, vy=vy}
+                sl_strike_cells[key] = cell
+                return cell
+            end
+        end
+    end
+    return nil
+end
+
+function sun_lattice_step(room, px, py, frame)
     if SL_N == 0 or SL_X == 0 or SL_Y == 0 or SL_KIND == 0
         or SL_ANG == 0 or SL_SOLVED == 0 then return nil end
     local n = emu:read8(SL_N)
-    local sl_x, sl_y, sl_kind = SL_X, SL_Y, SL_KIND
-    local sl_ang, sl_solved = SL_ANG, SL_SOLVED
     local sx, sy = math.floor((px + 13) / 8), math.floor((py + 15) / 8)
     local pick, pick_d = nil, 0x7FFF
     for i = 0, math.min(n, 20) - 1 do
-        if emu:read8(sl_kind + i) == SLK_VANE
-            and emu:read8(sl_ang + i) ~= emu:read8(sl_solved + i) then
-            local d = math.abs(emu:read8(sl_x + i) - sx)
-                + math.abs(emu:read8(sl_y + i) - sy)
+        if emu:read8(SL_KIND + i) == SLK_VANE
+            and emu:read8(SL_ANG + i) ~= emu:read8(SL_SOLVED + i) then
+            local d = math.abs(emu:read8(SL_X + i) - sx)
+                + math.abs(emu:read8(SL_Y + i) - sy)
             if d < pick_d then pick, pick_d = i, d end
         end
     end
     -- Every vane matches: the Obelisks need 12 lit frames. Stand still so a
     -- stray shot cannot turn a vane back.
     if not pick then return 0 end
-    local vx, vy = emu:read8(sl_x + pick), emu:read8(sl_y + pick)
-    -- target_step() maps an entity origin to its tile with (x + 4) / 8.
-    local ex, ey = vx * 8 - 4, vy * 8 - 4
-    local dx, dy = ex - px, ey - py
-    local aim
-    if math.abs(dx) > math.abs(dy) then
-        aim = dx > 0 and KEY_RIGHT or KEY_LEFT
-    else
-        aim = dy > 0 and KEY_DOWN or KEY_UP
+    local vx, vy = emu:read8(SL_X + pick), emu:read8(SL_Y + pick)
+    local cell = sun_lattice_strike_cell(room, px, py, pick, vx, vy)
+    if DEBUG and frame % 120 == 0 then
+        debug_log(string.format(
+            "BOTLATTICE f=%d room=%d pos=%d,%d vane=%d at=%d,%d ang=%d want=%d cell=%s",
+            frame, room, px, py, pick, vx, vy, emu:read8(SL_ANG + pick),
+            emu:read8(SL_SOLVED + pick), cell
+                and string.format("%d,%d face=%02X", cell.x, cell.y, cell.face)
+                or "none"))
     end
-    local step = target_step(px, py, ex, ey, aim, 1)
-    local lined = (sx == vx and math.abs(sy - vy) <= 2)
-        or (sy == vy and math.abs(sx - vx) <= 2)
-    if lined and frame % 16 < 4 then return KEY_A + step end
-    return step
+    if not cell then
+        -- No cardinal cell with a clear line (should not happen: every vane
+        -- has an apron). Fall back to the tile-coarse approach.
+        local ex, ey = vx * 8 - 4, vy * 8 - 4
+        local aim = math.abs(ex - px) > math.abs(ey - py)
+            and (ex > px and KEY_RIGHT or KEY_LEFT)
+            or (ey > py and KEY_DOWN or KEY_UP)
+        local step = target_step(px, py, ex, ey, aim, 1)
+        return (frame % 16 < 4) and (KEY_A + step) or step
+    end
+    -- 3 px of slack: the facing tap itself moves the hero a pixel, and a
+    -- 1 px test routed it straight back, turning it away before A fired.
+    if math.abs(px - cell.x) <= 3 and math.abs(py - cell.y) <= 3 then
+        local phase = frame % 16
+        if phase == 0 then return cell.face end
+        if phase >= 4 and phase < 8 then return KEY_A end
+        return 0
+    end
+    local step = body_goal_step(px, py, cell.x, cell.y)
+    return step or 0
 end
 
 -- Prism Toggle (kind 6, #203). Two barrier colours; any player strike on an
@@ -2776,6 +2847,76 @@ function fold_star_shot_lane(px, py, ex, ey, max_range)
         return gy > sy and KEY_DOWN or KEY_UP
     end
     return nil
+end
+
+-- #603: the recovery routes plan through tiles and ignore live enemy
+-- bodies, and they press A together with the step. A Hornet wingmate
+-- (hornet_swarm_tick) holds station at +12/-8 from the hero, so the pilot
+-- walked into its body with A held: A never re-triggered, the claw never
+-- connected, and it stalled 20,000+ frames. In another world a Hornet sat
+-- on the hero while the contact retreat, rewritten by the signature pass,
+-- held B+UP every frame and never re-cast (wolfkin_cadence). Measured from
+-- the stalled state: A pulses in place kill it; A with the direction held
+-- never does. When the hero, within 32 px of the target, has stayed within
+-- 6 px and the target's HP has not changed for 120 frames, take a 180-frame
+-- window: face the target, swing in place for 90 frames, then attack from
+-- the other axis (walk to the target's column or row 20 px out, leaving its
+-- body band first) with the hero spell while MP lasts.
+recovery_pin_x, recovery_pin_y, recovery_pin_hp = -1, -1, -1
+recovery_pin_frames, recovery_bait_start = 0, -1000
+function recovery_unpin_keys(keys, px, py, aim, frame, room, target, mp)
+    -- Anchored 6 px box: a pinned pilot often jitters a few pixels against
+    -- the body it is pressing into, which an exact-position test misses.
+    -- Only a body-to-body freeze counts: holding position against a distant
+    -- target is a deliberate wait (it fired 93 px from a Hornet in one world
+    -- and sent the run down a different route).
+    local near = math.max(math.abs(target.x - px), math.abs(target.y - py)) <= 32
+    if near and math.abs(px - recovery_pin_x) <= 6
+        and math.abs(py - recovery_pin_y) <= 6
+        and target.hp == recovery_pin_hp then
+        recovery_pin_frames = recovery_pin_frames + 1
+    else
+        recovery_pin_x, recovery_pin_y, recovery_pin_frames = px, py, 0
+        recovery_pin_hp = target.hp
+    end
+    local t = frame - recovery_bait_start
+    if recovery_pin_frames >= 120 and t >= 180 then
+        recovery_pin_frames, recovery_bait_start, t = 0, frame, 0
+        if DEBUG then
+            debug_log(string.format(
+                "BOTUNPIN f=%d room=%d enemy=%d pos=%d,%d target=%d,%d",
+                frame, room, target.kind, px, py, target.x, target.y))
+        end
+    end
+    if t >= 180 then return keys end
+    if t < 2 then return aim end
+    if t < 90 then return (t % 8 < 4) and KEY_A or 0 end
+    if mp and mp >= 1 and t % 30 < 4 then return KEY_B + aim end
+    local tx, ty = target.x, target.y
+    local horizontal = aim == KEY_LEFT or aim == KEY_RIGHT
+    local strike, gx, gy, aligned
+    if horizontal then
+        strike = py > ty and KEY_UP or KEY_DOWN
+        gx, gy = tx, ty + (py > ty and 20 or -20)
+        aligned = math.abs(px - tx) <= 8
+    else
+        strike = px > tx and KEY_LEFT or KEY_RIGHT
+        gx, gy = tx + (px > tx and 20 or -20), ty
+        aligned = math.abs(py - ty) <= 8
+    end
+    gx = math.max(0, math.min(gx, QUINTRA_ARENA_W - 16))
+    gy = math.max(0, math.min(gy, QUINTRA_ARENA_H - 16))
+    if aligned then return (t % 8 < 4) and (KEY_A + strike) or strike end
+    if horizontal and math.abs(py - gy) > 2 then
+        local off = gy > py and KEY_DOWN or KEY_UP
+        if can_step(px, py, off) then return off end
+    elseif not horizontal and math.abs(px - gx) > 2 then
+        local off = gx > px and KEY_RIGHT or KEY_LEFT
+        if can_step(px, py, off) then return off end
+    end
+    local step = body_goal_step(px, py, gx, gy)
+    if step ~= nil and step ~= 0 then return step end
+    return cover_recovery_step(px, py, aim, math.floor(frame / 30))
 end
 
 -- A scrolling court can put a moving target on the opposite side of the
@@ -5514,6 +5655,13 @@ while frames < LIMIT do
         observed_threat = threat
         keys = quintra_signature_keys(keys, target, aim, dx, dy, mp, mp_max,
             active_charge, waiting_star, frames, px, py, hp, threat)
+        -- Any branch can hold one input while neither body moves (#603):
+        -- break a 120-frame freeze with no damage dealt. Giants own their
+        -- own spacing, and a Fold Star is waited out on purpose.
+        if target.giant == 0 and target.kind ~= 11 then
+            keys = recovery_unpin_keys(keys, px, py, aim, frames, room,
+                target, mp)
+        end
         -- Ordinary dungeon encounters are deliberately not all arena locks.
         -- Any champion can spend minutes pursuing a self-splitting Ooze or a
         -- fast flyer in a room whose forward door is already open. After a
