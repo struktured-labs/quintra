@@ -8,6 +8,7 @@
 #   scripts/test_stage_entry_pacing.py   over-cap culls gut a foyer (#407/#409)
 #   scripts/test_crystal_focus.py        boss OBJ focus duty cycle (#651)
 #   scripts/test_enemy_spawn_terrain.py  stage 5 room 10 spawn overlap (#652)
+#   scripts/test_serpent_escape.py       fixed dodge route dies to the Serpent (#655)
 # Not CI contracts (need Playwright and a served page, or a second 'before' ROM):
 #   scripts/test_boss_review_page.py
 #   scripts/test_crowded_equivalence.py  before/after ROM comparison tool
@@ -149,24 +150,33 @@ scripts/test_reaper_performance.py
 scripts/test_reaper_respec.py
 scripts/test_regional_riftwild.py
 scripts/test_reinforcement_caller.py
+scripts/test_resume_sprite_palette.py
 scripts/test_return_echo.py
 scripts/test_return_miniboss.py
 scripts/test_rift_flail.py
 scripts/test_rift_sigil.py
 scripts/test_riftwell.py
+scripts/test_riftwild_discovery.py
 scripts/test_riftwild_landmarks.py
 scripts/test_riftwild_oath_sfx.py
 scripts/test_riftwild_phase.py
+scripts/test_riftwild_polish.py
+scripts/test_rime_room.py
+scripts/test_room_respawn.py
 scripts/test_run_clock.py
 scripts/test_sanctuary_escape.py
 scripts/test_sauran_regen.py
 scripts/test_score.py
 scripts/test_scrolling_colossi.py
+scripts/test_secondary_weapons.py
+scripts/test_serpent_performance.py
+scripts/test_serpent_unwind.py
 scripts/test_sfx_priority.py
 scripts/test_shard_crab.py
 scripts/test_shop_surge.py
 scripts/test_sigil_claim_overhead.py
 scripts/test_speed_cap.py
+scripts/test_spiral_table.py
 scripts/test_sprite_audit_fixes.py
 scripts/test_sram_garbage_boot.py
 scripts/test_stage8_sigil_path.py
@@ -176,6 +186,7 @@ scripts/test_stage_scenery.py
 scripts/test_stage_states.py
 scripts/test_start_cell_distribution.py
 scripts/test_status_effects.py
+scripts/test_status_visuals.py
 scripts/test_sun_lattice_anim.py
 scripts/test_sunwheel.py
 scripts/test_surge.py
@@ -185,6 +196,7 @@ scripts/test_title_stage_warp.py
 scripts/test_title_version.py
 scripts/test_town.py
 scripts/test_town_compass.py
+scripts/test_town_entry_lanes.py
 scripts/test_transition_audio.py
 scripts/test_trap_boss_unstick.py
 scripts/test_unlock_feedback.py
@@ -194,8 +206,10 @@ scripts/test_village_chart.py
 scripts/test_visual_progression.py
 scripts/test_void_collapse.py
 scripts/test_void_halo.py
+scripts/test_waygear_gates.py
 scripts/test_waygear_layout.py
 scripts/test_weapon_glyphs.py
+scripts/test_will_b_bombs.py
 scripts/test_will_cap_notice.py
 scripts/test_will_ready_cue.py
 scripts/test_will_max.py

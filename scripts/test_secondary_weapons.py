@@ -21,6 +21,9 @@ def scene(item):
     pb.memory[P+18]=item
     pb.memory[P+19]=0
     pb.memory[P+13]=1
+    # Hold Aim throws along the retained 8-way aim, not the facing byte
+    # (#369): point it east too, or a neutral B throws north.
+    pb.memory[addr('_player_aim_dir')]=2
     put16(pb,P+9,24); put16(pb,P+11,64)
     pb.tick(8)
     return pb
@@ -89,7 +92,8 @@ def heavy(item,marker):
             assert pb.memory[P+4]==5
         else:
             assert splash,'bomb never exploded'
-            assert pb.memory[P+4]==4,'bomb must cost exactly one MP'
+            # #169 raised the Bomb Bag to 2 MP (BOMB_MP_COST, #369).
+            assert pb.memory[P+4]==3,'bomb must cost exactly two MP'
             assert len(set(map(tuple,points)))==1,'neutral bomb was not dropped'
         assert not shots(pb,marker)
         records.append(dict(case=str(item),points=points,splash=splash))
@@ -126,7 +130,7 @@ def thrown_bomb():
             if live: xs.append(pb.memory[live[0]+3])
             pb.tick()
         assert xs and max(xs)-min(xs)>=24,('throw range',xs)
-        assert pb.memory[P+4]==4
+        assert pb.memory[P+4]==3,'thrown bomb must cost exactly two MP (#169)'
         pb.memory[P+4]=0; pb.memory[P+19]=0
         fire(pb)
         assert not shots(pb,0xF7),'empty MP produced a free bomb'
@@ -160,9 +164,13 @@ def menu():
     try:
         pb.memory[P+44]|=0xF0
         pb.memory[P+18]=10
-        press(pb,'start'); pb.tick(12); press(pb,'select'); pb.tick(12)
+        # #620: owned-but-unseen B items make START open straight on the
+        # B ITEMS picker, so no SELECT (it would leave the picker) (#369).
+        press(pb,'start'); pb.tick(12)
+        # #71 icon picker: RIGHT walks the owned B items in order; DOWN
+        # now moves between picker rows (#369).
         for item in (45,46,47,48,10):
-            press(pb,'down'); pb.tick(6)
+            press(pb,'right'); pb.tick(6)
             assert pb.memory[P+18]==item,(item,pb.memory[P+18])
             pb.screen.image.save(str(out/f'kit-{item}.png'))
         press(pb,'b'); pb.tick(30)
