@@ -76,10 +76,11 @@ Date: 2026-11-27. Issue #263. Written as docs only; build status below.
     now report them as `obs["hazards"]` of kind `fold` (hot veins, and ghost
     cells as a warning) while a live star has bit 6 or 5 of `ai_data[5]`
     set. Boss rooms never set them, so Colossus art never counts.
-    `scripts/test_fold_star_hazards.py` pins it. It is **opt-in**
-    (`report_fold_cells`): in full stage 3 rooms the shared pilot's evasion
-    does worse when it sees every cell (boxed in, or backing out of the
-    room; #807), so other balance runs keep main's view until that is fixed.
+    `scripts/test_fold_star_hazards.py` pins it. It is **on by default**
+    (`report_fold_cells`, since #807). It was opt-in while the pilot backed
+    out of stage 3 rooms on seeing the cells. That turned out to be its
+    double-tap guard counting frames where the cart counts loop passes,
+    fixed in #834. `QUINTRA_FOLD_CELLS=0` hides the cells for an A/B.
   - `scripts/fold_star_balance.py` plants one star in the opening room and
     has the pilot fight it through `balance_arena.py`'s human filter, with
     the skill's reaction time applied to new cells too. Hits are attributed

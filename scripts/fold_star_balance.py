@@ -13,9 +13,9 @@ Each hit on the hero is attributed exactly:
                 bloom (ai_data[5] bit 6) or laser (bit 5) out. Both follow
                 the Leybeam rule and never take the last half-heart.
 
-The star's BG cells reach the pilot as obs["hazards"] (the env's opt-in
-report_fold_cells); --blind leaves them off, as every other balance run
-does, to measure what seeing them buys.
+The star's BG cells reach the pilot as obs["hazards"] (the env's
+report_fold_cells, on by default since #807); --blind turns them off to
+measure what seeing them buys.
 
 Output: one CSV row per fight in --out, and a summary per (skill, N).
 """
