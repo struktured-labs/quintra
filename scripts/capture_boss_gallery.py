@@ -16,6 +16,11 @@ from make_stage_states import (
 
 
 ROOT = Path(__file__).resolve().parent.parent
+# The Serpent's full tail, from the cartridge's own header (it grew from 20
+# to 48 segments in October; the hard-coded 20 went stale, #659).
+SERPENT_TAIL_MAX = int(re.search(
+    r"#define SERPENT_TAIL_POINTS (\d+)",
+    (ROOT / "src/game/enemy_ai.h").read_text()).group(1)) - 1
 DEFAULT_ROM = ROOT / "rom/working/quintra.gbc"
 DEFAULT_OUT = ROOT / "docs/media/boss-gallery.png"
 DEFAULT_ANIMATED_OUT = ROOT / "docs/media/boss-gallery.gif"
@@ -103,7 +108,8 @@ def main() -> None:
             # deliberately clenches at 64x48 before expanding to 96x64; a
             # single entry-frame capture falsely presented it as the roster's
             # one small boss. Sample two seconds and retain the live frame
-            # with the largest authored BG projection.
+            # with the largest OBJ body on screen.
+            measured_tiles = 0
             for frame in range(121):
                 assert pyboy.memory[screen] == 5, \
                     f"stage {stage + 1} left its live boss room during capture"
@@ -118,7 +124,20 @@ def main() -> None:
                 if frame % ANIMATION_STRIDE == 0:
                     stage_animation.append(
                         pyboy.screen.image.convert("RGB").copy())
-                if stage == 2:
+                if stage != 1 and stage != 2:
+                    # Every Colossus but the Serpent and the Rex is now a
+                    # native OBJ body drawn from the art block at its
+                    # sprite_tile, around a 32x32 core (the block's first 16
+                    # tiles). No stage projects a BG body (tiles 55..63) any
+                    # more: room_world.c returns before one, and every stage
+                    # measured 0 (#659). Count the body's visible OAM cells.
+                    base = pyboy.memory[giants[0] + 12]
+                    current_tiles = sum(
+                        0 < pyboy.memory[0xFE00 + k * 4] < 160
+                        and 0 < pyboy.memory[0xFE00 + k * 4 + 1] < 168
+                        and base <= pyboy.memory[0xFE00 + k * 4 + 2] < base + 64
+                        for k in range(40))
+                elif stage == 2:
                     # The Rex is eight native OBJ tiles, not a stretched ten-tile
                     # body and not the old rectangular BG projection. Select
                     # the fully formed Rex for the static panel.
@@ -126,12 +145,16 @@ def main() -> None:
                                      and pyboy.memory[giants[0] + 24] == 0
                                      else 0)
                 else:
-                    current_tiles = sum(
-                        55 <= pyboy.memory[tilemap + index] <= 63
-                        for index in range(ROOM_TILES)
-                    )
-                if current_tiles > body_tiles:
-                    body_tiles = current_tiles
+                    # The Serpent's count is its tail, measured after the
+                    # sampled loop below.
+                    current_tiles = 0
+                # The screen after a tick shows the OAM measured one tick
+                # earlier; this tick's OAM is drawn on the next frame. Judge
+                # the screen in hand by what it actually shows (#659: Void
+                # Lord's panel was taken one frame before its body appeared).
+                shown_tiles, measured_tiles = measured_tiles, current_tiles
+                if shown_tiles > body_tiles:
+                    body_tiles = shown_tiles
                     selected_frame = frame
                     selected_core = (
                         pyboy.memory[giants[0] + 3]
@@ -185,15 +208,17 @@ def main() -> None:
                          f"timer={pyboy.memory[giants[0] + 16]} "
                          f"growth={pyboy.memory[giants[0] + 21]} "
                          f"flags={pyboy.memory[giants[0] + 1]:02x}")
-                for _ in range(240):
+                # One scale per four frames, up to the full tail.
+                for _ in range(4 * SERPENT_TAIL_MAX + 60):
                     pyboy.memory[player + 15] = 255
                     pyboy.tick()
-                    if pyboy.memory[serpent_tail_visible] == 20:
+                    if pyboy.memory[serpent_tail_visible] == SERPENT_TAIL_MAX:
                         break
-                assert pyboy.memory[serpent_tail_visible] == 20, \
-                    "gallery Serpent never finished its one-scale growth"
+                assert pyboy.memory[serpent_tail_visible] == SERPENT_TAIL_MAX, \
+                    ("gallery Serpent never finished its one-scale growth: "
+                     f"{pyboy.memory[serpent_tail_visible]}/{SERPENT_TAIL_MAX}")
                 # Fill the full history with an inner loop plus a substantial
-                # second coil. Verdant owns twenty repeated OBJ scales and
+                # second coil. Verdant owns its repeated OBJ scales and
                 # every synthetic step preserves their eight-pixel connection.
                 pyboy.memory[giants[0] + 15] = 1
                 pyboy.memory[giants[0] + 10] = 220
@@ -262,17 +287,23 @@ def main() -> None:
                 )
                 image = pyboy.screen.image.convert("RGB").copy()
             if stage == 1:
-                assert body_tiles == 20, \
-                    f"stage 2 lost its twenty-segment articulated body: {body_tiles}"
+                assert body_tiles == SERPENT_TAIL_MAX, \
+                    (f"stage 2 lost its {SERPENT_TAIL_MAX}-segment articulated "
+                     f"body: {body_tiles}")
             elif stage == 2:
-                assert body_tiles == 10, \
+                # The sampler above scores a formed, unflashed Rex as its
+                # eight native OBJ tiles; the old 10 dated from the stretched
+                # ten-tile body (#659).
+                assert body_tiles == 8, \
                     ("stage 3 never completed its live Kilnback-to-Rex "
-                     f"metamorphosis: phase={pyboy.memory[cinder_phase]} "
+                     f"metamorphosis: tiles={body_tiles} "
+                     f"phase={pyboy.memory[cinder_phase]} "
                      f"timer={pyboy.memory[cinder_timer]} "
                      f"hp={pyboy.memory[giants[0] + 14]}")
             else:
-                assert body_tiles >= 36, \
-                    f"stage {stage + 1} lost its screen-scale BG body: {body_tiles}"
+                assert body_tiles >= 16, \
+                    (f"stage {stage + 1} lost its OBJ Colossus body: "
+                     f"{body_tiles} cells on screen, a 32x32 core is 16")
             assert len(stage_animation) == ANIMATION_FRAMES
             assert image.size == (160, 144)
             panels.append(image)
