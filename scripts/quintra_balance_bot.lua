@@ -2577,8 +2577,31 @@ function prism_toggle_step(room, px, py, frame)
             end
         end
         if not best then
-            -- Outside the compact chamber model (a wide court's streamed
-            -- terrain): walk back onto the ring first.
+            -- Outside the compact 20x17 chamber model (a tall or wide
+            -- court's streamed terrain). A straight step toward (8,8)
+            -- pushed into a wall forever (#603 sauran_edge world, room 9).
+            -- Path back with the exact pixel search to the nearest open
+            -- ring cells, trying the closest few that are reachable.
+            local cands = {}
+            for gy = 0, 16 do
+                for gx = 0, 19 do
+                    if prism_body_ok(grid, gx, gy, c) then
+                        cands[#cands + 1] = {gx, gy,
+                            math.abs(gx * 8 - px) + math.abs(gy * 8 - py)}
+                    end
+                end
+            end
+            table.sort(cands, function(a, b) return a[3] < b[3] end)
+            if DEBUG and frame % 120 == 0 then
+                debug_log(string.format(
+                    "BOTPRISM f=%d room=%d pos=%d,%d off-grid cands=%d",
+                    frame, room, px, py, #cands))
+            end
+            for i = 1, math.min(6, #cands) do
+                local key = exact_body_goal_step(px, py,
+                    cands[i][1] * 8, cands[i][2] * 8)
+                if key ~= nil and key ~= 0 then return key end
+            end
             return body_goal_step(px, py, 8, 8)
         end
         sx, sy = best[1], best[2]
