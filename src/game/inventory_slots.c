@@ -1,4 +1,4 @@
-#pragma bank 35
+#pragma bank 23
 // PACK SLOTS page (#301). The Pack's 16 slots as an 8x2 grid of icons: the
 // cursor names what a slot holds and whether it is a tool (A uses one) or a
 // relic (always on while carried); holding A drops it (#300). Below, the
