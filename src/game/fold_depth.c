@@ -1,13 +1,13 @@
-#pragma bank 35
+#pragma bank 36
 // Banks 1-34 are full or nearly so; new files live in bank 32 and up.
 //
 // Fold Star tendril depth N (#263, slice 1 of the fractal-tendril spec,
 // docs/superpowers/specs/2026-11-27-fractal-tendril-variants.md §3.1, §3.6).
 //
 // N comes from the stage's content row (stage_fold_depth, Normal / Easy) and
-// is fixed on the Fold Star's first update, when procgen has already tagged
-// elites and alphas. Nothing reads N yet: this slice is plumbing only, so the
-// bloom, timings and RNG draws are unchanged.
+// is fixed on the Fold Star's first update. Carmelo's call (2026-12-11):
+// Normal N=2 on stages 3-5 and N=3 from stage 6; Easy stays at N=1. N >= 2
+// blooms fractal tendrils (fold_bloom.c, slice 2).
 #include <gb/gb.h>
 
 #include "core/types.h"
@@ -27,9 +27,6 @@ void fold_star_assign_depth(entity_t *e) BANKED {
     // Endless descent keeps the last stage's depth (spec §3.1).
     if (stage >= N_STAGES) stage = N_STAGES - 1;
     n = fold_depth_tab[stage][RUN_IS_EASY() ? 1 : 0];
-    // Ember's first sighting stays the base lesson; only its elite and
-    // alpha Fold Stars bloom at N=2. Easy keeps the table value.
-    if (n < 2 && !RUN_IS_EASY() && (e->flags & (EF_ELITE | EF_ALPHA))) n = 2;
     // Per-room cap (§3.6 rule 4): at most two fractal Fold Stars, at most
     // one of them at N=3. Extras are demoted, never despawned, so room
     // population and room-clear counts do not move.

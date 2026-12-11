@@ -4,9 +4,11 @@
 # checkpoints, which several of these replay).
 #
 # Known failures on main, each waiting on a game fix in another PR. Re-enable
-# the line when that fix lands (none at the moment).
-# Not PyBoy (needs Playwright and a served page), so it stays out:
+# the line when that fix lands:
+#   scripts/test_serpent_escape.py       fixed dodge route dies to the Serpent (#655)
+# Not CI contracts (need Playwright and a served page, or a second 'before' ROM):
 #   scripts/test_boss_review_page.py
+#   scripts/test_crowded_equivalence.py  before/after ROM comparison tool
 scripts/test_adaptive_music.py
 scripts/test_aim_toggle.py
 scripts/test_ascended_walk_tiles.py
@@ -33,7 +35,11 @@ scripts/test_boss_phases.py
 scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
+scripts/test_boss_shot_facing.py
+scripts/test_boss_summons.py
 scripts/test_boss_threshold.py
+scripts/test_boss_voices.py
+scripts/test_boss_volley_patterns.py
 scripts/test_boulder_passable.py
 scripts/test_boulder_refuse.py
 scripts/test_bramble_sprite.py
@@ -86,7 +92,9 @@ scripts/test_dusk_midge.py
 scripts/test_ember_movement_roster.py
 scripts/test_enemy_density.py
 scripts/test_enemy_identity.py
+scripts/test_firing_performance.py
 scripts/test_fold_star_depth.py
+scripts/test_fold_star_bloom.py
 scripts/test_enemy_patterns.py
 scripts/test_enemy_spawn_terrain.py
 scripts/test_farfold_cache.py
@@ -101,14 +109,18 @@ scripts/test_hero_walk_dirs.py
 scripts/test_hornet_swarm.py
 scripts/test_hud_hearts_agree.py
 scripts/test_inventory_action_tip.py
+scripts/test_kiln_floor.py
+scripts/test_large_boss_collision.py
 scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_leech_detach.py
+scripts/test_lethal_floor.py
 scripts/test_magic.py
 scripts/test_medium_cinder.py
 scripts/test_melee_visual.py
 scripts/test_meta_saturation.py
 scripts/test_miniboss_spawn_reach.py
+scripts/test_mire_ring.py
 scripts/test_mission_graph.py
 scripts/test_music.py
 scripts/test_no_basilisk_in_sun_lattice.py
@@ -116,8 +128,12 @@ scripts/test_no_roulette_in_merchant_rooms.py
 scripts/test_note_palette_handoff.py
 scripts/test_oath_arts.py
 scripts/test_oath_continue.py
+scripts/test_odd_monsters.py
 scripts/test_ooze_cycle.py
+scripts/test_opening_dynamics.py
+scripts/test_opening_projectiles.py
 scripts/test_overworld.py
+scripts/test_penta_aim.py
 scripts/test_pickup_reachability.py
 scripts/test_playtest_report.py
 scripts/test_portal_sfx.py
@@ -128,27 +144,40 @@ scripts/test_prism_toggle.py
 scripts/test_procgen_parity.py
 scripts/test_pyboy_env.py
 scripts/test_quest_guidance.py
+scripts/test_reaper_controller.py
+scripts/test_reaper_cues.py
+scripts/test_reaper_link.py
+scripts/test_reaper_performance.py
 scripts/test_reaper_respec.py
 scripts/test_regional_riftwild.py
 scripts/test_reinforcement_caller.py
+scripts/test_resume_sprite_palette.py
 scripts/test_return_echo.py
 scripts/test_return_miniboss.py
 scripts/test_rift_flail.py
 scripts/test_rift_sigil.py
 scripts/test_riftwell.py
+scripts/test_riftwild_discovery.py
 scripts/test_riftwild_landmarks.py
 scripts/test_riftwild_oath_sfx.py
 scripts/test_riftwild_phase.py
+scripts/test_riftwild_polish.py
+scripts/test_rime_room.py
+scripts/test_room_respawn.py
 scripts/test_run_clock.py
 scripts/test_sanctuary_escape.py
 scripts/test_sauran_regen.py
 scripts/test_score.py
 scripts/test_scrolling_colossi.py
+scripts/test_secondary_weapons.py
+scripts/test_serpent_performance.py
+scripts/test_serpent_unwind.py
 scripts/test_sfx_priority.py
 scripts/test_shard_crab.py
 scripts/test_shop_surge.py
 scripts/test_sigil_claim_overhead.py
 scripts/test_speed_cap.py
+scripts/test_spiral_table.py
 scripts/test_sprite_audit_fixes.py
 scripts/test_sram_garbage_boot.py
 scripts/test_stage8_sigil_path.py
@@ -160,6 +189,7 @@ scripts/test_stage_scenery.py
 scripts/test_stage_states.py
 scripts/test_start_cell_distribution.py
 scripts/test_status_effects.py
+scripts/test_status_visuals.py
 scripts/test_sun_lattice_anim.py
 scripts/test_sunwheel.py
 scripts/test_surge.py
@@ -169,6 +199,7 @@ scripts/test_title_stage_warp.py
 scripts/test_title_version.py
 scripts/test_town.py
 scripts/test_town_compass.py
+scripts/test_town_entry_lanes.py
 scripts/test_transition_audio.py
 scripts/test_trap_boss_unstick.py
 scripts/test_unlock_feedback.py
@@ -179,8 +210,10 @@ scripts/test_vignette_walkin.py
 scripts/test_visual_progression.py
 scripts/test_void_collapse.py
 scripts/test_void_halo.py
+scripts/test_waygear_gates.py
 scripts/test_waygear_layout.py
 scripts/test_weapon_glyphs.py
+scripts/test_will_b_bombs.py
 scripts/test_will_cap_notice.py
 scripts/test_will_ready_cue.py
 scripts/test_pack_slots.py

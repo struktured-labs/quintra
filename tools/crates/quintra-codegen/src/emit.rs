@@ -247,7 +247,7 @@ fn write_items(out: &Path, reg: &Registry) -> Result<()> {
          typedef struct {\n\
          \x20\x20\x20\x20u16             id;\n\
          \x20\x20\x20\x20const char*     name;\n\
-         \x20\x20\x20\x20const char*     description;\n\
+         \x20\x20\x20\x20/* No description: the cart never shows it (#634, bank 0). */\n\
          \x20\x20\x20\x20u8              kind;       /* ITEM_KIND_* */\n\
          \x20\x20\x20\x20u8              p0;         /* kind payload */\n\
          \x20\x20\x20\x20u8              p1;\n\
@@ -298,11 +298,11 @@ fn emit_item(i: &Item) -> String {
         (i.effects.len(), format!("_eff_item_{}", i.id.raw()))
     };
     format!(
-        "    {{ .id={}, .name=\"{}\", .description=\"{}\",\n\
+        "    {{ .id={}, .name=\"{}\",\n\
         \x20     .kind={}, .p0={}, .p1={}, .p2={}, .p3={},\n\
         \x20     .icon_sprite={}, .palette={}, .rarity={},\n\
         \x20     .n_effects={}, .effects={} }},\n",
-        i.id.raw(), esc(i.name), esc(i.description),
+        i.id.raw(), esc(i.name),
         kind_tag, p0, p1, p2, p3,
         i.icon_sprite.raw(), i.palette.raw(), rarity(i.rarity),
         n_eff, eff_ptr,

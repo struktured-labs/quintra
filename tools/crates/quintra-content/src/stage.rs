@@ -69,9 +69,8 @@ pub struct StageTheme {
     pub room_archetype: u8,
     /// Fold Star tendril depth N (#263): `[Normal, Easy]`, each 1..=3.
     /// N=1 is today's harmless echo bloom; N>=2 is the fractal form. Read
-    /// once per Fold Star on its first update; elite and alpha Fold Stars on
-    /// Normal show at least N=2. The registry keeps both columns
-    /// non-decreasing by stage, and Easy never above Normal.
+    /// once per Fold Star on its first update. The registry keeps both
+    /// columns non-decreasing by stage, and Easy never above Normal.
     pub fold_depth: [u8; 2],
     /// Weighted normal-room enemy roster for this stage: (enemy id, weight).
     /// Replaces the old hard-coded C escalation chain. Weights must sum
