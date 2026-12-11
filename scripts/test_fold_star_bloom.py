@@ -17,6 +17,10 @@ map every frame and checks:
   * N=2 never draws a level-3 cell;
   * afterwards every cell shows the room's own tile again.
 
+Growth sparks (spec §3.3): while a level grows, impact-spark FX (OBJ 33)
+flash on the newest cells, at most four at once, each on a cell that is
+hot that frame, and none during the hold or the retract.
+
 Then the hit rules: a hero on a hot cell loses one half-heart and gets
 i-frames; on a ghost cell nothing happens; at one half-heart the tendril
 does not kill. Easy (N=1) keeps the echo sprites and draws no BG cell.
@@ -33,6 +37,7 @@ BG_ORIGIN_Y = addr("_room_bg_origin_y")
 TENDRIL = range(55, 64)             # colossus slots carrying the root art
 FLOORS = (1, 19, 20)
 GHOST = 55
+ENT_FX, SPR_FX_IMPACT, SPARK_TTL = 4, 33, 4
 NE = [(1, -1, 1, 1), (2, -2, 1, 2), (3, -3, 1, 3), (2, -4, 2, 1), (1, -5, 2, 2),
       (4, -2, 2, 1), (5, -1, 2, 2), (0, -4, 3, 1), (2, -6, 3, 1), (6, -2, 3, 1),
       (4, 0, 3, 1)]
@@ -96,6 +101,29 @@ def plant(pb, stage, difficulty, dx=8, dy=4):
     return hx, hy
 
 
+SEEN = {}
+
+
+def sparks(pb):
+    """Live growth sparks as absolute cells. Other effects use the same tile
+    (the parked hero's ambient FX, for one), so a spark counts only if its
+    timer was at most SPARK_TTL the first frame its slot showed it."""
+    out = []
+    for i in range(D.MAX_ENTITIES):
+        a = EN + i * D.ENTITY_SIZE
+        if (pb.memory[a] != ENT_FX or not pb.memory[a + 1] & 1
+                or pb.memory[a + 12] != SPR_FX_IMPACT):
+            SEEN.pop(i, None)
+            continue
+        SEEN.setdefault(i, pb.memory[a + 16])
+        if SEEN[i] > SPARK_TTL:
+            continue
+        x = pb.memory[a + 3] | (pb.memory[a + 4] << 8)
+        y = pb.memory[a + 7] | (pb.memory[a + 8] << 8)
+        out.append(((x + 4) >> 3, (y + 4) >> 3))   # fx_spawn takes cell - 4
+    return out
+
+
 def watch_cycle(pb, n, park):
     """Run one expanded phase; return per-frame {cell: tile} and the run."""
     D.tick(pb, 2)                   # depth assigned, bloom begun
@@ -115,7 +143,9 @@ def watch_cycle(pb, n, park):
             D.tick(pb, 1)
             continue
         clock = now
-        frames.append({c: bg_tile(pb, cx + c[0], cy + c[1]) for c in CELLS})
+        f = {c: bg_tile(pb, cx + c[0], cy + c[1]) for c in CELLS}
+        f["sparks"] = [(x - cx, y - cy) for x, y in sparks(pb)]
+        frames.append(f)
         if star_xy(pb) != (x0, y0):
             moved = True
         expanded += 1
@@ -161,7 +191,8 @@ def bloom_case(pb, stage, n, total):
     check(not stalls,
           f"N={n}: no dropped frame while the arms grow or retract {stalls}")
     check(not moved, f"N={n}: the core holds still while the arms are out")
-    drawn = {c for f in frames for c, t in f.items() if t in TENDRIL}
+    drawn = {c for f in frames for c, t in f.items()
+             if c != "sparks" and t in TENDRIL}
     bad = sorted(c for c in drawn if pre.get(c) not in FLOORS)
     check(not bad, f"N={n}: tendrils only on plain floor (bad {bad})")
     levels = {}
@@ -203,9 +234,29 @@ def bloom_case(pb, stage, n, total):
             if not (t[0] < t[1] < t[2]):
                 order_ok = False
     check(order_ok, f"N={n}: level-1 cells go hot from the base outward")
+    spark_case(n, frames)
     stale = sorted(c for c, t in after.items() if t in TENDRIL)
     check(not stale, f"N={n}: every cell shows the room tile again ({stale})")
     return cx, cy
+
+
+def spark_case(n, frames):
+    shown = [i for i, f in enumerate(frames) if f["sparks"]]
+    check(bool(shown), f"N={n}: growth sparks show while the levels grow")
+    peak = max((len(f["sparks"]) for f in frames), default=0)
+    check(peak <= 4, f"N={n}: at most 4 sparks at once (peak {peak})")
+    # A spark lives 4 frames from the repaint that made its cell hot, so its
+    # cell is still hot the whole time it shows.
+    off = sorted({(i, c) for i, f in enumerate(frames) for c in f["sparks"]
+                  if c not in CELLS or not hot(f[c])})
+    check(not off, f"N={n}: every spark sits on a hot cell ({off[:4]})")
+    # The last cell goes hot at the hold, so sparks end 4 frames after it.
+    hold = first(frames, lambda f: all(hot(f[c]) for c in CELLS
+                                       if CELLS[c][0] <= n and f[c] in TENDRIL)
+                 and any(hot(f[c]) for c in CELLS if CELLS[c][0] == n))
+    late = [i for i in shown if hold is not None and i > hold + 4]
+    check(hold is not None and not late,
+          f"N={n}: no spark in the hold or the retract (hold f{hold}, late {late[:4]})")
 
 
 def hit_case(pb):

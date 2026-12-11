@@ -63,10 +63,14 @@ Date: 2026-11-27. Issue #263. Written as docs only; build status below.
   - The 4 lanes change on 4 consecutive frames (lane k on boundary + k), as
     the bloom's arms do, and each lane hurts exactly while it is drawn hot.
   - Lane cells are walked from the core on demand (no WRAM, no lane table).
+- **Growth sparks** (§3.3) are built in `fold_bloom.c`: a cell that turns
+  hot while its level grows flashes `SPR_FX_IMPACT` for 4 frames, at most
+  once per arm repaint, so at most 4 sparks per star; none in the hold or
+  the retract, and none below 10 free entity slots. The perf fixture reads
+  171/180, the same as main. Tested in `scripts/test_fold_star_bloom.py`.
 - **Not done yet:**
   - slice 5 (a perf fixture for a fractal room; #708, L14);
-  - Easy ghost scaling (moot while Easy is N=1);
-  - growth sparks.
+  - Easy ghost scaling (moot while Easy is N=1).
   If a Fold Star is killed mid-bloom (it rejects shots while expanded), its
   cells stay until the room redraws. A star is open to hits while it fires,
   so `entity_kill` puts a dying star's lanes back to the room tiles.
