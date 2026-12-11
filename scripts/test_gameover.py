@@ -7,6 +7,8 @@ from pathlib import Path
 
 from pyboy import PyBoy
 
+from quintra_sram import sram_byte, sram_read, sram_u16
+
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
 NOI = ROM.with_suffix(".noi").read_text()
@@ -80,11 +82,8 @@ def main():
         boot_fresh_run(first)
 
         # room_enter must already have made a valid suspend before the fatal hit.
-        first.memory[0x0000] = 0x0A
-        first.memory[0x4000] = 0
-        assert bytes(first.memory[0xA000:0xA002]) == b"QS", \
+        assert sram_read(first, 0, 0xA000, 2) == b"QS", \
             "fresh room has no suspend record to invalidate"
-        first.memory[0x0000] = 0
 
         # Distinct values make the game-over/meta assertions authoritative.
         put16(first, RS + 14, 4321)
@@ -125,14 +124,9 @@ def main():
                 # frames later on the card: a power-off during the beat must
                 # neither resume the run nor leave the death uncounted.
                 saw_fall = True
-                first.memory[0x0000] = 0x0A
-                first.memory[0x4000] = 0
-                assert first.memory[0xA000] != ord("Q"), \
+                assert sram_byte(first, 0, 0xA000) != ord("Q"), \
                     "suspend save still valid during the death beat"
-                first.memory[0x4000] = 1
-                runs_at_fall = first.memory[0xA005] | (first.memory[0xA006] << 8)
-                first.memory[0x4000] = 0
-                first.memory[0x0000] = 0
+                runs_at_fall = sram_u16(first, 1, 0xA005)
                 assert runs_at_fall == 1, "death not counted at the fall"
             if first.memory[SCREEN] == 11:
                 break
@@ -223,18 +217,14 @@ def main():
             first.tick()
         assert first.memory[SCREEN] == 11, "death card left without input"
 
-        first.memory[0x0000] = 0x0A
-        first.memory[0x4000] = 0
-        assert first.memory[0xA000] != ord("Q"), "death left suspend magic valid"
-        first.memory[0x4000] = 1
-        assert bytes(first.memory[0xA000:0xA002]) == b"QM", \
+        assert sram_byte(first, 0, 0xA000) != ord("Q"), "death left suspend magic valid"
+        assert sram_read(first, 1, 0xA000, 2) == b"QM", \
             "death did not initialize meta records"
-        best = first.memory[0xA003] | (first.memory[0xA004] << 8)
-        runs = first.memory[0xA005] | (first.memory[0xA006] << 8)
-        wins = first.memory[0xA007] | (first.memory[0xA008] << 8)
+        best = sram_u16(first, 1, 0xA003)
+        runs = sram_u16(first, 1, 0xA005)
+        wins = sram_u16(first, 1, 0xA007)
         assert (best, runs, wins) == (4321, 1, 0), \
             f"death meta drifted: best/runs/wins={(best, runs, wins)}"
-        first.memory[0x0000] = 0
 
         # Exercise the real in-process restart before the separate cold-boot
         # proof. The title, audio master, and title score must recover without
@@ -263,11 +253,8 @@ def main():
         press(second, "a")
         assert second.memory[SCREEN] == 1, "dead run resumed after power cycle"
 
-        second.memory[0x0000] = 0x0A
-        second.memory[0x4000] = 1
-        persisted_runs = second.memory[0xA005] | (second.memory[0xA006] << 8)
+        persisted_runs = sram_u16(second, 1, 0xA005)
         assert persisted_runs == 1, "death record did not survive power cycle"
-        second.memory[0x0000] = 0
 
         press(second, "start")
         for _ in range(30):
@@ -288,11 +275,8 @@ def main():
             "room loaded the hero atlas into CGB VRAM bank 1"
         assert any(second.memory[0x8140:0x8150]), \
             "room loaded the enemy atlas into CGB VRAM bank 1"
-        second.memory[0x0000] = 0x0A
-        second.memory[0x4000] = 0
-        assert bytes(second.memory[0xA000:0xA002]) == b"QS", \
+        assert sram_read(second, 0, 0xA000, 2) == b"QS", \
             "replacement run did not create a fresh suspend"
-        second.memory[0x0000] = 0
         second.stop(save=False)
         battery_io.close()
 

@@ -38,7 +38,10 @@ def apply_once(pb, kind):
 
 def test_hero(class_id, name, resist_name, resist_kind, resist_ticks,
               other_name, other_kind, other_ticks):
-    pb = boot(class_id)
+    # Pin the run seed (loop_frame_counter at the confirming A): the 40-draw
+    # shrug count is a coin-flip sample, and menu-timing changes used to
+    # reroll it (design-fold's menus drew 29/40 for Vespine).
+    pb = boot(class_id, clock=189)
     try:
         clear_arena(pb)
         # Normal difficulty: Easy would halve durations.
