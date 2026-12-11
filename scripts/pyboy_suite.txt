@@ -6,7 +6,10 @@
 # Known failures on main, each waiting on a game fix in another PR. Re-enable
 # the line when that fix lands:
 #   scripts/test_stage_entry_pacing.py   over-cap culls gut a foyer (#407/#409)
+# Not PyBoy (needs Playwright and a served page), so it stays out:
+#   scripts/test_boss_review_page.py
 scripts/test_adaptive_music.py
+scripts/test_aim_toggle.py
 scripts/test_ascended_walk_tiles.py
 scripts/test_astral_spear.py
 scripts/test_attack_physics_relics.py
@@ -17,11 +20,19 @@ scripts/test_bellwarden.py
 scripts/test_block_lower_edge.py
 scripts/test_bog_toad.py
 scripts/test_bomb_wall.py
+scripts/test_boss_area_warning.py
 scripts/test_boss_bar.py
+scripts/test_boss_body_art.py
 scripts/test_boss_contact.py
+scripts/test_boss_defeat_art.py
+scripts/test_boss_dense_performance.py
 scripts/test_boss_guard.py
 scripts/test_boss_identity.py
+scripts/test_boss_motion_voices.py
 scripts/test_boss_movement.py
+scripts/test_boss_phases.py
+scripts/test_boss_projectile_art.py
+scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
 scripts/test_boss_threshold.py
 scripts/test_boulder_passable.py
