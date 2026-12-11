@@ -1,0 +1,6 @@
+{
+  "comment": "PGM demo checkpoints: scripts/pgm_demo.py states builds these with scripts/make_stage_states.py into tmp/pgm-demo/states (manifest-bound to the ROM; never committed).",
+  "stages": [1, 2],
+  "champions": ["wolfkin", "picsean"],
+  "difficulties": ["easy"]
+}

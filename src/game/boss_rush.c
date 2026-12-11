@@ -245,8 +245,14 @@ static void roll_offers(void) {
 // Colossus HP. Motion, patterns and contact damage are the campaign's.
 // Fight 3 (Cinder Rex) keeps less: it is only hittable in short vent/head
 // windows, and at 80% the pilot ran to the frame cap or died close.
+// After #786 cut the campaign Mire Heart, fight 5 cleared 21/21 and the walls
+// moved to fight 2 (Serpent, 12 of 39 died, mostly with it on 9-17 HP) and
+// fight 6 (Reaper, 8 of 21): they keep 65% and 70%.
+// The between-fight ATK floor counts from at least RUSH_ATK_BASE_MIN, so a
+// 1-ATK Picsean kit is not a three-minute fight by fight 2.
 #define RUSH_HP_FLOOR 10u
-static const u8 rush_colossus_hp_pct[9] = { 70, 75, 60, 80, 80, 80, 80, 80, 80 };
+#define RUSH_ATK_BASE_MIN 2u
+static const u8 rush_colossus_hp_pct[9] = { 70, 65, 60, 80, 80, 70, 80, 80, 80 };
 
 u8 rush_colossus_hp(u8 stage, u8 hp) BANKED {
     if (stage >= 9u) return hp;
@@ -265,6 +271,7 @@ static void apply_kit(void) {
     grant(roll_relic());
     grant(roll_relic());
     if (player.hp_max < RUSH_HP_FLOOR) player.hp_max = RUSH_HP_FLOOR;
+    if (player.atk < RUSH_ATK_BASE_MIN) player.atk = RUSH_ATK_BASE_MIN;
     player.hp = player.hp_max;
     player.mp = player.mp_max;
 }
@@ -374,7 +381,8 @@ static screen_id_t death_body(void) {
 
 // Heal and set up the next arena, then hand back to ROOM.
 static screen_id_t next_fight(void) {
-    u8 floor = (u8)(R->base_atk + R->k);
+    u8 floor = (u8)((R->base_atk < RUSH_ATK_BASE_MIN
+        ? RUSH_ATK_BASE_MIN : R->base_atk) + R->k);
     u8 want;
     if (floor > 15u) floor = 15u;
     if (player.atk < floor) player.atk = floor;   // stage-warp curve floor

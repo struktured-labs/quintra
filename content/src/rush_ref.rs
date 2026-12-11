@@ -28,6 +28,14 @@ pub const HP_CAP: u8 = 16;
 /// #757: every rush kit starts on at least this many half-hearts
 /// (boss_rush.c RUSH_HP_FLOOR).
 pub const RUSH_HP_FLOOR: u8 = 10;
+/// The between-fight ATK floor counts from at least this
+/// (boss_rush.c RUSH_ATK_BASE_MIN, #757).
+pub const RUSH_ATK_BASE_MIN: u8 = 2;
+
+/// `next_fight()`'s stage-warp ATK floor before fight `k`.
+pub fn atk_floor(base_atk: u8, k: u8) -> u8 {
+    (base_atk.max(RUSH_ATK_BASE_MIN) + k).min(ATK_CAP)
+}
 pub const MP_CAP: u8 = 20;
 pub const ATK_CAP: u8 = 15;
 pub const DEF_CAP: u8 = 10;
@@ -337,6 +345,7 @@ impl<'a> RushSim<'a> {
         let b = self.roll_relic();
         self.c.grant(&mut self.h, b);
         if self.h.hp_max < RUSH_HP_FLOOR { self.h.hp_max = RUSH_HP_FLOOR; }
+        if self.h.atk < RUSH_ATK_BASE_MIN { self.h.atk = RUSH_ATK_BASE_MIN; }
         self.h.hp = self.h.hp_max;
         self.h.mp = self.h.mp_max;
     }
@@ -349,7 +358,7 @@ impl<'a> RushSim<'a> {
 
     /// `next_fight()`: the stage-warp ATK floor, then the 60% / full heal.
     fn next_fight(&mut self) {
-        let floor = (self.base_atk + self.k).min(ATK_CAP);
+        let floor = atk_floor(self.base_atk, self.k);
         if self.h.atk < floor { self.h.atk = floor; }
         let want = if self.h.easy { self.h.hp_max }
             else { ((self.h.hp_max as u16 * 3 + 4) / 5) as u8 };
@@ -580,7 +589,7 @@ mod tests {
                 for (pick, easy) in [(None, false), (Some(3), false), (Some(3), true)] {
                     let run = simulate(&c, seed, pick, easy, policy, 1);
                     for d in &run.doors {
-                        let floor = (run.base_atk + d.k as u8).min(ATK_CAP);
+                        let floor = atk_floor(run.base_atk, d.k as u8);
                         assert!(d.hero.atk >= floor,
                             "seed {seed:08X} {policy:?} door {}: ATK {} < floor {floor}",
                             d.k, d.hero.atk);
@@ -620,7 +629,7 @@ mod tests {
         for seed in all_seeds() {
             let run = simulate(&c, seed, None, false, Policy::GreedyAtk, 1);
             for d in &run.doors {
-                let floor = (run.base_atk + d.k as u8).min(ATK_CAP);
+                let floor = atk_floor(run.base_atk, d.k as u8);
                 let over = d.hero.atk - floor;
                 if over > worst.0 { worst = (over, seed, d.k); }
             }

@@ -68,8 +68,41 @@ Date: 2026-11-27. Issue #263. Written as docs only; build status below.
   once per arm repaint, so at most 4 sparks per star; none in the hold or
   the retract, and none below 10 free entity slots. The perf fixture reads
   171/180, the same as main. Tested in `scripts/test_fold_star_bloom.py`.
+- **Slice 5** (the perf fixture) merged in #708: `scripts/test_fractal_performance.py`.
+- **Slice 8, headless half** (L10, 2026-12-11). The hardware feel pass
+  stays with Carmelo; this is data for it.
+  - The PyBoy pilot could not see bloom or laser cells (they are BG tiles,
+    not entities), so it walked into every one. `quintra_pyboy_env` can
+    now report them as `obs["hazards"]` of kind `fold` (hot veins, and ghost
+    cells as a warning) while a live star has bit 6 or 5 of `ai_data[5]`
+    set. Boss rooms never set them, so Colossus art never counts.
+    `scripts/test_fold_star_hazards.py` pins it. It is **opt-in**
+    (`report_fold_cells`): in full stage 3 rooms the shared pilot's evasion
+    does worse when it sees every cell (boxed in, or backing out of the
+    room; #807), so other balance runs keep main's view until that is fixed.
+  - `scripts/fold_star_balance.py` plants one star in the opening room and
+    has the pilot fight it through `balance_arena.py`'s human filter, with
+    the skill's reaction time applied to new cells too. Hits are attributed
+    exactly (body and shot via the #710 hook; bloom or laser otherwise).
+    240 fights (4 skills x N=1..3 x 5 heroes x 4 seeds), Normal:
+
+    | Skill | N=1 | N=2 | N=3 | Kill time |
+    |---|---|---|---|---|
+    | skilled | 0.0 | 0.05 | 0.05 | 4-7 s |
+    | average | 0.05 | 0.5 | 0.85 | 6-7 s |
+    | nonexpert | 0.35 | 0.9 | 1.4 | 9-11 s |
+
+    (half-hearts lost per fight; every star died, nobody did). The bloom
+    deals nearly all of it; the laser lands about once per 10-15 fired at
+    every skill, because its 30-36 frame tell exceeds every reaction time.
+    With the cells hidden (the old pilot) N=3 cost 1.9-3.2 per fight.
+  - Call: **no number changes.** Damage rises with depth and falls with
+    skill and nothing is unfair. A weak laser in a one-star room is not a
+    mandate to buff it; it denies lanes in a full room. For the hardware
+    pass: is the laser meant to hit, or to herd? If it should hit, the tell
+    is the lever.
 - **Not done yet:**
-  - slice 5 (a perf fixture for a fractal room; #708, L14);
+  - the hardware half of slice 8 (Carmelo);
   - Easy ghost scaling (moot while Easy is N=1).
   If a Fold Star is killed mid-bloom (it rejects shots while expanded), its
   cells stay until the room redraws. A star is open to hits while it fires,
