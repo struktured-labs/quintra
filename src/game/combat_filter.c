@@ -25,18 +25,25 @@ void combat_reset_shot_box(void) BANKED {
     shot_box_wide = 0;
 }
 
-// Next slot >= j, other than `skip`, that a cutting shot could act on at
-// all: an active on-screen enemy or an active hostile (non-player) shot.
-// 0xFF when none remain. Will-max Wolfkin walks this for every blade every
-// frame; in C, SDCC kept the slot pointer on the stack and reloaded it for
-// each field. Here it stays in HL. sdcccall(1): j in A, skip in E.
-// Layout: type at +0, flags at +1, 28-byte entities (entity.h asserts).
+// Next slot >= j, other than `skip`, that the cutting shot `skip` acts on:
+// an active on-screen enemy or active hostile (non-player) shot whose box
+// overlaps the shot box (exact SHOT_MISSES, signed 16-bit), or the giant /
+// Hexa body, whose own overlap test stays in combat.c. 0xFF when none
+// remain. Will-max Wolfkin walks this for every blade every frame. The
+// overlap test used to be C, and SDCC rebuilt &entities[j] and reloaded x
+// for each body: ~600 clocks a candidate (#763). Here the slot stays in HL.
+// sdcccall(1): j in A, skip in E.
+// Signed a < b: flip both sign bits, then the borrow of a - b. The flip is
+// set up before the low-byte sub because xor clears carry.
+// Layout: type +0, flags +1, x +3, y +7, hitbox +25, 28-byte entities.
 typedef char cut_next_live_layout[(ENT_PROJECTILE == 1 && ENT_ENEMY == 2
     && EF_ACTIVE == 0x01 && EF_ON_SCREEN == 0x04 && EF_PLAYER_PROJ == 0x10
     && MAX_ENTITIES == 32 && sizeof(entity_t) == 28
-    && offsetof(entity_t, type) == 0 && offsetof(entity_t, flags) == 1)
+    && offsetof(entity_t, type) == 0 && offsetof(entity_t, flags) == 1
+    && offsetof(entity_t, x) == 3 && offsetof(entity_t, y) == 7
+    && offsetof(entity_t, hitbox) == 25 && sizeof(ppos_t) == 2)
     ? 1 : -1];
-static u8 cut_next_live(u8 j, u8 skip) __naked {
+static u8 cut_next_hit(u8 j, u8 skip) __naked {
     j; skip;
     __asm
         ld  b, e            ; b = skip
@@ -73,13 +80,13 @@ static u8 cut_next_live(u8 j, u8 skip) __naked {
         cp  a, #2
         jr  nz, 2$
         bit 2, e            ; enemy: only while on screen
-        jr  nz, 8$
+        jr  nz, 7$
         jr  3$
     2$:
         dec a
         jr  nz, 3$          ; not a projectile
         bit 4, e
-        jr  z, 8$           ; hostile shot
+        jr  z, 6$           ; hostile shot
     3$:
         inc c
         ld  a, c
@@ -97,32 +104,112 @@ static u8 cut_next_live(u8 j, u8 skip) __naked {
     9$:
         ld  a, #0xFF
         ret
+    7$:                     ; enemy: the giant / Hexa body is always a candidate
+        ld  a, (_large_boss_index)
+        cp  a, c
+        jr  z, 8$
+        ld  a, (_hexa_boss_active)
+        or  a, a
+        jr  z, 6$
+        ld  a, (_hexa_core_entity)
+        cp  a, c
+        jr  z, 8$
+    6$:                     ; overlap test; hl = slot, c = j, b = skip
+        push bc
+        push hl
+        ld  de, #25
+        add hl, de
+        ld  b, (hl)         ; b = hitbox (w << 4 | h)
+        pop hl
+        push hl
+        inc hl
+        inc hl
+        inc hl
+        ld  e, (hl)
+        inc hl
+        ld  d, (hl)         ; de = x
+        ld  hl, #(_shot_right + 1)
+        ld  a, (hl)
+        xor a, #0x80
+        ld  c, a
+        dec hl
+        ld  a, d
+        xor a, #0x80
+        ld  d, a            ; de = x, sign-flipped
+        ld  a, e
+        sub a, (hl)
+        ld  a, d
+        sbc a, c
+        jp  nc, 5$          ; shot_right <= x
+        ld  a, b
+        swap a
+        and a, #0x0F
+        add a, e
+        ld  e, a
+        jr  nc, 10$
+        inc d
+    10$:                    ; de = x + w, sign-flipped
+        ld  hl, #(_shot_sx + 1)
+        ld  a, (hl)
+        xor a, #0x80
+        ld  c, a
+        dec hl
+        ld  a, (hl)
+        sub a, e
+        ld  a, c
+        sbc a, d
+        jp  nc, 5$          ; x + w <= shot_sx
+        pop hl
+        push hl
+        ld  de, #7
+        add hl, de
+        ld  e, (hl)
+        inc hl
+        ld  d, (hl)         ; de = y
+        ld  hl, #(_shot_bottom + 1)
+        ld  a, (hl)
+        xor a, #0x80
+        ld  c, a
+        dec hl
+        ld  a, d
+        xor a, #0x80
+        ld  d, a
+        ld  a, e
+        sub a, (hl)
+        ld  a, d
+        sbc a, c
+        jp  nc, 5$          ; shot_bottom <= y
+        ld  a, b
+        and a, #0x0F
+        add a, e
+        ld  e, a
+        jr  nc, 11$
+        inc d
+    11$:
+        ld  hl, #(_shot_sy + 1)
+        ld  a, (hl)
+        xor a, #0x80
+        ld  c, a
+        dec hl
+        ld  a, (hl)
+        sub a, e
+        ld  a, c
+        sbc a, d
+        jp  nc, 5$          ; y + h <= shot_sy
+        pop hl
+        pop bc
+        jp  8$
+    5$:                     ; miss: next slot
+        pop hl
+        pop bc
+        jp  3$
     __endasm;
 }
 
-// Next slot >= start that the cutting player shot `i` may act on: an
-// on-screen enemy or a hostile shot whose box overlaps (exact SHOT_MISSES),
-// or the giant/Hexa body, whose own overlap test stays in combat.c.
-// 0xFF when none remain. Kept as a small leaf so SDCC holds the walk in
-// registers; see combat_scan_listed.
+// Next slot >= start that the cutting player shot `i` may act on; see
+// cut_next_hit. 0xFF when none remain.
 u8 combat_next_cut_candidate(u8 i, u8 start) BANKED {
-    u8 j = start;
-    while ((j = cut_next_live(j, i)) != 0xFF) {
-        const entity_t *e = &entities[j];
-        i16 v;
-        if (e->type == ENT_ENEMY
-            && (j == large_boss_index
-                || (hexa_boss_active && j == hexa_core_entity))) return j;
-        v = e->x;
-        if (shot_right > v
-            && (i16)(v + (u8)(e->hitbox >> 4)) > shot_sx) {
-            v = e->y;
-            if (shot_bottom > v
-                && (i16)(v + (u8)(e->hitbox & 0x0F)) > shot_sy) return j;
-        }
-        ++j;
-    }
-    return 0xFF;
+    return cut_next_hit(start, i);
 }
 
 extern u8 shot_targets[MAX_ENTITIES];
