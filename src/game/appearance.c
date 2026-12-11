@@ -63,9 +63,12 @@ static u8 gear_cause_word(u8 tier) {
 static u8 weapon_palette_kind(void) {
     u16 id = player.starter_weapon < N_ITEMS
         ? items[player.starter_weapon].id : 0;
+    // Starters 0..4 (Claw, Tail Spike, Feather, Bubble, Stinger) each own
+    // a row (#508); alternates keep the shared ranged/steel/flail/spear.
+    static const u8 starter_row[5] = { 1, 4, 5, 6, 7 };
     if (id == 30u) return 2; // Rift Flail
     if (id == 31u) return 3; // Astral Spear
-    if (id == 0u || id == 1u || id == 4u) return 1;
+    if (id < 5u) return starter_row[id];
     return 0;
 }
 
