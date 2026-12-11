@@ -65,6 +65,13 @@ static const u8 level_ghost[4] = { 0, 24, 20, 20 };
 static const u8 level_retract[4] = { 0, 12, 8, 8 };
 
 #define ROOT_FRAMES 4
+// Growth sparks (spec §3.3): a cell that turns hot while its level grows
+// flashes the impact spark for SPARK_TTL frames. An arm repaints every 4
+// frames and sparks at most once per repaint, so one star shows at most
+// one spark per arm, four in all. Skipped below SPARK_MIN_FREE free entity
+// slots, the same valve as the echo beat (enemy_foldstar.c).
+#define SPARK_TTL 4
+#define SPARK_MIN_FREE 10
 #define HOLD_FRAMES 24
 
 // Phase boundaries per depth n (index 0 unused). Each level is ghosted for
@@ -168,7 +175,7 @@ static const u8 change_mask[4][CHANGE_STEPS] = {
 // is at most 31 cells across), which SDCC handles far faster than i16.
 static void paint_arm(entity_t *e, const bloom_plan_t *p, u8 arm, u8 t, u8 was,
                       u8 force) {
-    u8 c, top, mask, cx, cy, wmax, hmax;
+    u8 c, top, mask, cx, cy, wmax, hmax, spark = !force;
     u8 ok[ARM_CELLS];
     if (force) {
         mask = 0x0E;
@@ -208,6 +215,13 @@ static void paint_arm(entity_t *e, const bloom_plan_t *p, u8 arm, u8 t, u8 was,
         kind = arm_kind[c];
         if ((arm == 1) || (arm == 2)) kind = (u8)(7 - kind);
         stamp(tx, ty, st, kind);
+        // Only growth makes a cell hot; the hold's forced repaint never sparks.
+        if (spark && st == CELL_HOT) {
+            spark = 0;
+            if (entity_free_slots() >= SPARK_MIN_FREE)
+                fx_spawn(SPR_FX_IMPACT, 0x06, (i16)((u16)tx << 3) - 4,
+                         (i16)((u16)ty << 3) - 4, SPARK_TTL);
+        }
     }
 }
 
