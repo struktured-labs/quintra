@@ -3,7 +3,8 @@
 
 from quintra_pyboy_env import ACTION_A, ACTION_DOWN, ACTION_LEFT, ACTION_UP
 from run_pyboy_checkpoints import (
-    ACTION_RIGHT, _bfs, cell_open, controller_action, giant_orbit_action,
+    ACTION_RIGHT, _bfs, cell_open, controller_action,
+    giant_orbit_action, grid_step_action,
     hostile_firing_action, ordinary_retreat_action, route_to_hostile,
 )
 
@@ -162,6 +163,18 @@ def main() -> None:
     assert not hostile_firing_action(obs, enemy, 36)
     assert route_to_hostile(obs, enemy, 36) == ACTION_UP, \
         "an off-grid pose must step onto its cell's firing lane, not hold"
+
+    # A BFS edge DOWN blocked by a pillar corner 3 px away (stage 1 entry,
+    # Wolfkin). Aligning onto the nearer pose (x 110) moved the hero into
+    # the next cell, which planned straight back LEFT: a two-cell dither for
+    # the rest of the run. The cartridge's corner slide carries the hero
+    # round it, so the pilot just holds DOWN.
+    tiles = [1] * (20 * 17)
+    for row in (11, 12, 13):
+        tiles[row * 20 + 15] = 21
+    obs = {"x": 107, "y": 72, "tiles": tiles}
+    assert grid_step_action(obs, (13, 10), 0, 1) == ACTION_DOWN, \
+        "a corner the cartridge slides round must not trigger an alignment step"
 
     print("[controller-policy] PASS cardinal aim + honest approach/retreat"
           " + no routes under full-body blockers")

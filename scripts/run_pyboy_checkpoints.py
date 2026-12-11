@@ -53,6 +53,23 @@ def axis_action(dx: int, dy: int, *, away: bool = False) -> int:
     return ACTION_DOWN if down else ACTION_UP
 
 
+def corner_slide_open(obs: dict, dx: int, dy: int) -> bool:
+    """Mirror room_movement.c room_player_corner_slide: 1-3 px either side."""
+    sx, sy = (1 if dy else 0), (1 if dx else 0)
+    open_sides = {-1, 1}
+    for distance in (1, 2, 3):
+        for sign in (-1, 1):
+            if sign not in open_sides:
+                continue
+            x = obs["x"] + sign * sx * distance
+            y = obs["y"] + sign * sy * distance
+            if not pose_open(obs, x, y):
+                open_sides.discard(sign)
+            elif pose_open(obs, x + dx, y + dy):
+                return True
+    return False
+
+
 def grid_step_action(obs: dict, start: tuple[int, int],
                      dx: int, dy: int) -> int:
     """Align the 12px feet box before following a tile-grid BFS edge.
@@ -65,16 +82,27 @@ def grid_step_action(obs: dict, start: tuple[int, int],
     """
     if pose_open(obs, obs["x"] + dx, obs["y"] + dy):
         return axis_action(dx, dy)
+    if corner_slide_open(obs, dx, dy):
+        # The cartridge slides the hero up to 3 px around a corner while the
+        # direction is held (room_player_corner_slide). Aligning by hand
+        # instead overshot by a pixel each 2-frame decision and bounced
+        # between two cells for good (stage 3 entry, Picsean).
+        return axis_action(dx, dy)
+    # Align on the START cell's pose: that is the pose the BFS edge was
+    # validated from, and every pixel up to it stays inside the start cell.
+    # Taking the nearer of start/start+1 could pick the next cell's pose,
+    # which re-plans from that cell and steps straight back: a two-cell
+    # dither that pinned 13 of 60 stage 1-3 runs.
     if dy:
         targets = (start[0] * 8 - 2, (start[0] + 1) * 8 - 2)
-        target_x = min((x for x in targets if pose_open(obs, x, obs["y"])),
-                       key=lambda x: abs(x - obs["x"]), default=targets[0])
+        target_x = next((x for x in targets if pose_open(obs, x, obs["y"])),
+                        targets[0])
         if obs["x"] != target_x:
             return ACTION_RIGHT if obs["x"] < target_x else ACTION_LEFT
     if dx:
         targets = (start[1] * 8 - 8, (start[1] + 1) * 8 - 8)
-        target_y = min((y for y in targets if pose_open(obs, obs["x"], y)),
-                       key=lambda y: abs(y - obs["y"]), default=targets[0])
+        target_y = next((y for y in targets if pose_open(obs, obs["x"], y)),
+                        targets[0])
         if obs["y"] != target_y:
             return ACTION_DOWN if obs["y"] < target_y else ACTION_UP
     return axis_action(dx, dy)
