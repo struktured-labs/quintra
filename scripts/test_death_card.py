@@ -7,6 +7,11 @@ hero's REAL class sprite at 2x (OBJ palette 1 == the class body palette the
 class screen used), the big score, and a lore line. Screenshots go to
 tmp/death_card/ for review.
 
+The death card is parked (d354dc66: main keeps its #189 GAME OVER), and
+death_screen.c compiles only with -DQUINTRA_DEATH_CARD. Without that build
+the card half is skipped and the five CHOOSE YOUR VESSEL pages, which are
+live, are still checked (#369).
+
 usage: uv run --with pyboy python scripts/test_death_card.py
 """
 import re
@@ -40,6 +45,7 @@ RS, PL, EN, SCREEN, DEATH_TIMER, REACH_QUEUE = map(addr, (
     "_run_state", "_player", "_entities", "_loop_current_screen", "_death_timer",
     "_reach_queue"))
 DS_PHASE = REACH_QUEUE + 196   # death_screen_phase, SCRATCH_GAMEOVER[0] (#572)
+CARD_BUILT = "DEF _death_screen_enter " in NOI   # -DQUINTRA_DEATH_CARD
 
 
 def font_tiles(text):
@@ -106,6 +112,9 @@ def run_class(k, failures):
             failures.append(f"{name}: vow row != {vow}")
         class_body = obj_palette(pb, 1)
         pb.screen.image.save(OUT / f"vessel-{name}.png")
+        if not CARD_BUILT:
+            pb.stop(save=False)
+            return
         press(pb, "a")
         for _ in range(240):
             pb.tick()
@@ -182,7 +191,9 @@ def main():
         print("FAIL", f)
     if failures:
         sys.exit(1)
-    print(f"PASS death card + vessel screen, 5 heroes; screenshots in {OUT}")
+    what = ("death card + vessel screen" if CARD_BUILT
+            else "vessel screen (death card parked, not built)")
+    print(f"PASS {what}, 5 heroes; screenshots in {OUT}")
 
 
 if __name__ == "__main__":

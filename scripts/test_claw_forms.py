@@ -11,6 +11,10 @@ stabs and spins on a live ROM:
     and its stab opens an amber cracked wall that Fangclaw's does not;
   * Reapclaw's spin drags an ordinary body in, while its stab and
     Fangclaw's spin still push out.
+Slice 2: the Pack names the form; the full-heart flick carries it.
+Slice 3: the MAX (Whirlwind and Sword Dive) carries it while the Claw Sword
+is worn: Rendclaw bleed, Shardclaw +1, a Reapclaw drag that stops short of
+the hero, the Dive's colour; a weapon swap drops all of it.
 """
 import sys
 from pathlib import Path
@@ -315,7 +319,139 @@ def test_reapclaw_pull():
           f"Fangclaw's spin {fang}")
 
 
+# ---- Slice 3: the MAX carries the form ------------------------------------
+STARTER_WEAPON = PLAYER + 21
+RIFT_FLAIL = 20                # items[] index (test_visual_progression.py)
+# will_maxfx.c: pal_wolfkin (Fangclaw, or any MAX after a swap) and the
+# form rows reordered dark, mid, bright for the dive crescent.
+DIVE_PAL = {
+    1: row((0, 0, 0), (9, 5, 14), (24, 8, 31), (31, 23, 31)),
+    2: row((0, 0, 0), (12, 2, 3), (30, 7, 7), (31, 24, 22)),
+    3: row((0, 0, 0), (12, 12, 9), (27, 27, 22), (31, 31, 31)),
+    4: row((0, 0, 0), (7, 4, 2), (19, 11, 5), (29, 21, 11)),
+}
+
+
+def max_arena(cap, weapon=None):
+    import test_wolfkin_max_dive_spin as M
+    pb = boot(0)
+    M.arm(pb, x=72)
+    set_cap(pb, cap)
+    if weapon is not None:
+        pb.memory[STARTER_WEAPON] = weapon
+    pb.tick(2)
+    return pb, M
+
+
+def whirl_hits(cap, elite=False, stop=False, weapon=None, frames=48, east=22):
+    """Whirlwind on one body `east` px east. Returns (first cut, status
+    kind, x moved, x moved by the first cut). With stop=False the body is
+    pinned until the first cut (Bleed needs a body with no status); with
+    stop=True STOP is held every frame, so only hits move it (MAX hits roll
+    Inversion, which would otherwise replace STOP and free its AI)."""
+    pb, M = max_arena(cap, weapon)
+    status = addr("_enemy_status_kind")
+    try:
+        x0, y0 = M.pos(pb)
+        body = M.crawler(pb, 10, x0 + east, y0 + 4)
+        if elite:
+            pb.memory[body + 1] |= EF_ELITE
+        if not stop:
+            pb.memory[status + 10] = 0
+        bx = M.ent_x(pb, body)
+        M.cast(pb, None)
+        first, hp = None, pb.memory[body + 14]
+        for _ in range(frames):
+            if first is None and not stop:
+                M.put_fix8(pb, body + 2, bx)
+            if stop:
+                pb.memory[status + 10] = M.QSTATUS_STOP
+                pb.memory[M.STATUS_TICKS + 10] = 250
+            pb.tick()
+            if first is None and pb.memory[body + 14] < hp:
+                first = hp - pb.memory[body + 14]
+                hit_x = M.ent_x(pb, body)
+        assert first, f"cap {cap}: whirlwind never cut the body"
+        moved = M.ent_x(pb, body) - bx
+        kind = pb.memory[status + 10]
+        pb.button_release("a")
+        pb.tick(8)
+        return first, kind, moved, hit_x - bx
+    finally:
+        pb.stop(save=False)
+
+
+def test_max_carries_form():
+    """Slice 3: Sword Dive and Whirlwind carry the form while the Claw
+    Sword is worn; after a weapon swap the MAX stays Fangclaw's."""
+    _, kind, _, _ = whirl_hits(2)
+    assert kind == QSTATUS_BLEED, f"Rendclaw whirlwind: status {kind}"
+    _, kind, _, _ = whirl_hits(2, elite=True)
+    assert kind != QSTATUS_BLEED, "Rendclaw whirlwind bled an elite"
+    _, kind, _, _ = whirl_hits(2, weapon=RIFT_FLAIL)
+    assert kind != QSTATUS_BLEED, "Rendclaw rider on a MAX after a swap"
+
+    plain, _, _, _ = whirl_hits(3)
+    elite, _, _, _ = whirl_hits(3, elite=True)
+    assert elite == plain + 1, f"Shardclaw whirlwind: elite {elite} vs {plain}"
+    # The held weapon sets the MAX's base damage: compare like with like.
+    sw_plain, _, _, _ = whirl_hits(3, weapon=RIFT_FLAIL)
+    sw_elite, _, _, _ = whirl_hits(3, elite=True, weapon=RIFT_FLAIL)
+    assert sw_elite == sw_plain, (
+        f"Shardclaw +1 after a swap (elite {sw_elite} vs {sw_plain})")
+
+    _, _, fang, _ = whirl_hits(1, stop=True)
+    _, _, reap, _ = whirl_hits(4, stop=True, east=26)
+    _, _, reap_swap, _ = whirl_hits(4, stop=True, weapon=RIFT_FLAIL)
+    _, _, reap_elite, _ = whirl_hits(4, stop=True, elite=True)
+    assert abs(fang) <= 1, f"Fangclaw whirlwind moved the body {fang} px"
+    assert reap <= -3, f"Reapclaw whirlwind moved {reap} px, want >= 3 in"
+    assert abs(reap_swap) <= 1, f"Reapclaw pull after a swap ({reap_swap})"
+    assert abs(reap_elite) <= 1, f"Reapclaw pulled an elite ({reap_elite})"
+    # No i-frames in the whirlwind: the drag stops REAP_MAX_NEAR (18) px
+    # from his centre (claw_knock.c), so a long hold never hauls a body onto
+    # him. The dummy's box centre is 4 px in from its x.
+    _, _, reap_long, _ = whirl_hits(4, stop=True, frames=240, east=26)
+    centre = 26 + reap_long + 4 - 8
+    assert reap_long == reap and 15 <= centre < 18, (
+        f"Reapclaw whirlwind drag: {reap} px at 48 frames, {reap_long} px "
+        f"at 240, body centre ends {centre} px from his")
+    print(f"  MAX: Rendclaw whirlwind bleeds, Shardclaw elite {elite} vs "
+          f"{plain}, Reapclaw drags {-reap} px in (Fangclaw {fang}); "
+          "a weapon swap drops every rider")
+
+
+def dive_palette(cap, weapon=None):
+    pb, M = max_arena(cap, weapon)
+    live = addr("_will_maxfx_live")
+    try:
+        M.cast(pb, "right")
+        pb.button_release("a")
+        seen = None
+        for _ in range(60):
+            pb.tick()
+            if pb.memory[addr("_will_maxfx_t")] >= 18:
+                seen = obj_palette(pb, 2)
+                break
+        assert seen is not None and pb.memory[live], "dive fx never reached t18"
+        return seen
+    finally:
+        pb.stop(save=False)
+
+
+def test_dive_palette():
+    for cap in (1, 2, 3, 4):
+        got = dive_palette(cap)
+        assert got == DIVE_PAL[cap], (
+            f"cap {cap}: dive OBJ pal 2 {got.hex()} != {DIVE_PAL[cap].hex()}")
+    got = dive_palette(3, weapon=RIFT_FLAIL)
+    assert got == DIVE_PAL[1], f"dive after a swap is not violet: {got.hex()}"
+    print("  MAX: Sword Dive draws violet, crimson, bone, dark brown on caps 1-4")
+
+
 def main():
+    test_max_carries_form()
+    test_dive_palette()
     test_palette_rows()
     test_rendclaw_bleed()
     test_shardclaw_bonus_and_wall()

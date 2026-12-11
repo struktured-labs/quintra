@@ -22,6 +22,8 @@
 #include "render/large_boss.h"
 #include "enemies.h"
 
+#define REAP_MAX_NEAR 18
+
 static u8 claw_axis(i16 d) {
     return (d > 2) ? 2 : (d < -2) ? 0 : 1;
 }
@@ -37,41 +39,63 @@ static u8 claw_heavy(const entity_t *e) {
     return 0;
 }
 
+// #210 slice 3: a MAX blade (Sword Dive, Whirlwind) carries the form only
+// while the Claw Sword is worn. The MAX is the champion's, so after a weapon
+// swap it stays the plain Fangclaw MAX.
+static u8 claw_max_form(const entity_t *shot) {
+    return (u8)(!(shot->ai_data[7] & SWORD_MAX_BLADE)
+        || player_has_claw_sword());
+}
+
 u8 claw_knock_dir(const entity_t *shot, const entity_t *ej) BANKED {
-    u8 ax, ay;
-    if (shot->ai_data[6] != PROJ_AUX_WOLFKIN_FANG
-        || (shot->ai_data[7] & SWORD_MAX_BLADE))
+    u8 ax, ay, reap;
+    i16 dx, dy;
+    if (shot->ai_data[6] != PROJ_AUX_WOLFKIN_FANG)
         return CLAW_KNOCK_NONE;
-    ax = claw_axis((i16)(FIX8_TO_INT(ej->x) + (ej->hitbox >> 5)
-                         - (player.x + 8)));
-    ay = claw_axis((i16)(FIX8_TO_INT(ej->y) + ((ej->hitbox & 0x0F) >> 1)
-                         - (player.y + 8)));
+    reap = (u8)((shot->ai_data[7] & 0x80) && CLAW_FORM() == CLAW_REAP
+        && !claw_heavy(ej));
+    dx = (i16)(FIX8_TO_INT(ej->x) + (ej->hitbox >> 5) - (player.x + 8));
+    dy = (i16)(FIX8_TO_INT(ej->y) + ((ej->hitbox & 0x0F) >> 1)
+        - (player.y + 8));
+    // MAX blades do not push: the Whirlwind keeps bodies in its ring for
+    // the once-per-revolution re-hit. A Reapclaw Whirlwind drags them in
+    // instead (slice 3), which keeps them under the blade as well. It has
+    // no i-frames, so the drag stops REAP_MAX_NEAR px from his centre: the
+    // inner blade piece still cuts there, and the body is not hauled onto
+    // him for a contact hit.
+    if (shot->ai_data[7] & SWORD_MAX_BLADE) {
+        if (!reap || !player_has_claw_sword()) return CLAW_KNOCK_NONE;
+        if (dx > -REAP_MAX_NEAR && dx < REAP_MAX_NEAR
+            && dy > -REAP_MAX_NEAR && dy < REAP_MAX_NEAR)
+            return CLAW_KNOCK_NONE;
+    }
+    ax = claw_axis(dx);
+    ay = claw_axis(dy);
     // Reapclaw (#210): a spin hit drags a small body in toward the hero
     // instead of pushing it out. Contact only: no latch, no self-move, so
     // it is not the Hookshot. Stabs still push.
-    if ((shot->ai_data[7] & 0x80) && CLAW_FORM() == CLAW_REAP
-        && !claw_heavy(ej)) {
+    if (reap) {
         ax = (u8)(2 - ax);
         ay = (u8)(2 - ay);
     }
     return (u8)(ax | (ay << 2));
 }
 
-// The shots a form reaches: the blade's stab and spin segments, and the
-// full-heart flick (the sword beam, #210 slice 2). Not the travelling Fang
-// lanes (Will wave, Howl, Moonfang) or the MAX blades.
+// The shots a form reaches: the blade's stab and spin segments, the
+// full-heart flick (the sword beam, #210 slice 2) and, while the Claw Sword
+// is worn, the MAX blades (Sword Dive and Whirlwind, slice 3). Not the
+// travelling Fang lanes (Will wave, Howl, Moonfang).
 static u8 claw_form_shot(const entity_t *shot) {
     if (shot->ai_data[6] == PROJ_AUX_SWORD_BEAM) return 1;
-    return (u8)(PROJ_IS_WOLFKIN_BLADE(shot)
-        && !(shot->ai_data[7] & SWORD_MAX_BLADE));
+    return (u8)(PROJ_IS_WOLFKIN_BLADE(shot) && claw_max_form(shot));
 }
 
 u8 claw_rend_blade(const entity_t *shot) BANKED {
     return (u8)(claw_form_shot(shot) && CLAW_FORM() == CLAW_REND);
 }
 
-// Blade segments and the flick only (claw_form_shot): travelling Fang
-// lanes and MAX blades are authored, capped volleys with their own riders.
+// Blade segments, the flick and the MAX blades (claw_form_shot): the
+// travelling Fang lanes are authored, capped volleys with their own riders.
 // Rendclaw bleeds ordinary bodies (never a boss-class one, and never over
 // a status the hero's magic already put there); 48 frames of Bleed is at
 // most 2 HP (status.c: 1 HP per 24 frames moved). A hit on a body already

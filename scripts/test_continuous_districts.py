@@ -39,6 +39,7 @@ def addr(name):
 ))
 
 LOOP_FRAME = addr("_loop_frame_counter")
+SEAM_TAIL = addr("_room_seam_tail")
 
 
 def finish_seam(pb):
@@ -53,8 +54,17 @@ def finish_seam(pb):
     for _ in range(30):
         pb.tick()
         if pb.memory[LOOP_FRAME] != start:
+            break
+    else:
+        raise AssertionError("room loop never resumed after the seam")
+    # #755: the seam's offscreen lines stream during play, one per room tick
+    # (room_seam_tail). Every line is resident once the tail is empty;
+    # test_seam_tail.py checks that none is ever in view before then.
+    for _ in range(40):
+        if not pb.memory[SEAM_TAIL]:
             return
-    raise AssertionError("room loop never resumed after the seam")
+        pb.tick()
+    raise AssertionError(f"seam tail never drained ({pb.memory[SEAM_TAIL]:#04x})")
 
 
 DISTRICT_LABELS = (

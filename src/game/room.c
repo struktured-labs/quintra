@@ -2663,6 +2663,7 @@ void room_draw(void) {
     oam_guard_begin();
     if (room_world_width > ROOM_VIEW_W_PX
         || room_world_height > ROOM_VIEW_H_PX) {
+        if (room_seam_tail) room_seam_tail_tick();   // #755
         if ((u8)player.x != camera_player_x
             || (u8)player.y != camera_player_y) {
             camera_player_x = (u8)player.x;
