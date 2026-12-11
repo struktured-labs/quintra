@@ -271,6 +271,7 @@ verify: all check-balance-bot
 		--rom "$(BINDIR)/$(PROJECT).gbc" --out "$(MGBA_STATE_SMOKE_OUT)" \
 		--mgba "$(MGBA_BIN)" --difficulty easy
 	$(PYBOY_RUN) scripts/test_puzzles.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_phase_switch.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
@@ -370,6 +371,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_waygear_layout.py
 	$(PYBOY_RUN) scripts/test_boulder_refuse.py
 	$(PYBOY_RUN) scripts/test_boulder_passable.py
+	$(PYBOY_RUN) scripts/test_bomb_wall.py
 	$(PYBOY_RUN) scripts/test_water_ride.py
 	$(PYBOY_RUN) scripts/test_auto_waygear.py
 	$(PYBOY_RUN) scripts/test_meta_saturation.py

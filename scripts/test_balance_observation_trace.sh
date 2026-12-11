@@ -28,6 +28,12 @@ awk -F, '
   NR == 2 { if ($2 != 3 || $4 < 100) exit 1; found = 1 }
   END { if (!found) exit 1 }
 ' "$OUT"
+# A shield needs a B use (or a shield relic). Since the 3-5 heart starts
+# (#479) this sample can end before the pilot ever presses B, so only demand
+# a live shield column when the row says B was used; the iframes column
+# proves the tail of the record is live either way (#603).
+B_USES=$(awk -F, 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "b_uses") c = i; next }
+  NR == 2 { print $c }' "$OUT")
 awk -F, '
   NR == 1 { if ($0 != "# quintra-observation-trace-v5") exit 1; next }
   NR == 2 {
@@ -47,8 +53,9 @@ awk -F, '
     }
     if ($28 == 255 && ($23 != 255 || $24 != 255)) exit 1
     if ($32 > 0) shields++
+    if ($33 > 0) iframes++
     last_frame = $1; rows++
   }
-  END { if (rows < 100 || shields < 1) exit 1 }
-' "$OBS"
+  END { if (rows < 100 || iframes < 1 || (b_uses > 0 && shields < 1)) exit 1 }
+' b_uses="${B_USES:-0}" "$OBS"
 echo "[observation-trace] PASS compact state/action dataset + explicit no-threat contract"

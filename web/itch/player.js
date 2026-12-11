@@ -137,8 +137,27 @@
   });
   document.addEventListener("pointerup", releaseTouchPointer);
   document.addEventListener("pointercancel", releaseTouchPointer);
-  window.addEventListener("blur", clearTouchPointers);
-  window.addEventListener("pagehide", clearTouchPointers);
+  // WasmBoy's keyboard reader clears a key only on its keyup. A key held
+  // while the window loses focus (Alt+Tab, an overlay that takes focus, a
+  // tab switch) sends that keyup elsewhere, so the button stayed held after
+  // returning and the hero kept walking. Release every key on focus loss.
+  function releaseHeldKeys() {
+    const keyboard = api && api.ResponsiveGamepad && api.ResponsiveGamepad.Keyboard;
+    const keymap = keyboard && keyboard.keymap;
+    if (!keymap || typeof keymap !== "object") return;
+    Object.keys(keymap).forEach(input => {
+      const entry = keymap[input];
+      if (entry && typeof entry === "object" && entry.value) entry.value = false;
+    });
+  }
+
+  function releaseAllInput() {
+    clearTouchPointers();
+    releaseHeldKeys();
+  }
+
+  window.addEventListener("blur", releaseAllInput);
+  window.addEventListener("pagehide", releaseAllInput);
 
   function readPageParams() {
     try {
@@ -606,11 +625,25 @@
     return suppressPadUntilRelease;
   }
 
+  // Overlay pauses and resumes run one at a time, after the current task.
+  // Pad UI (Home, Select + Start, calibration) runs inside WasmBoy's frame
+  // callback, through the ResponsiveGamepad hook. A pause() made there
+  // cleared WasmBoy's frame handle, then the same frame re-armed it, so the
+  // next play() saw a live handle and never restarted the frame loop: after
+  // Settings opened from a pad, the game came back frozen with input dead.
+  let overlayTask = Promise.resolve();
+  function queueOverlayAction(action, label) {
+    overlayTask = overlayTask
+      .then(() => action())
+      .catch(error => console.error(label, error));
+    return overlayTask;
+  }
+
   function pauseForOverlay() {
     if (overlayPaused || !started || !api || typeof api.isPlaying !== "function") return;
     if (!api.isPlaying()) return;
     overlayPaused = true;
-    Promise.resolve(api.pause()).catch(error => console.error("Could not pause", error));
+    queueOverlayAction(() => api.pause(), "Could not pause");
   }
 
   // A host overlay (the desktop wrapper's credits screen) owns the pad and
@@ -641,7 +674,7 @@
   function resumeAfterOverlay() {
     if (!overlayPaused || calibration || settingsOpen || hostOverlay || focusPaused) return;
     overlayPaused = false;
-    Promise.resolve(api.play()).catch(error => console.error("Could not resume", error));
+    queueOverlayAction(() => api.play(), "Could not resume");
   }
 
   function ensureUiTimer() {
@@ -784,6 +817,11 @@
     settingsPanel.hidden = false;
     if (settingsStatus) settingsStatus.textContent = "";
     uiPadPrevious = {};
+    // The buttons that opened the panel (Select + Start, Home) are still
+    // held: a held Start read as a new press closed it again at once, so a
+    // pad could not keep Settings open. Wait for a full
+    // release before the panel takes pad input.
+    suppressPadUntilRelease = true;
     focusSettingsItem(0);
     pauseForOverlay();
     ensureUiTimer();
@@ -808,6 +846,10 @@
     else if (edge("A")) {
       const item = settingsItems()[settingsFocus];
       if (item && typeof item.click === "function") item.click();
+      // Swap A/B flips the layout under the held button: read it again so
+      // the still-held A does not turn into a B press that closes the panel.
+      uiPadPrevious = readGamepadState(gamepad);
+      return;
     } else if (edge("B") || edge("START")) {
       closeSettings();
     }
@@ -1332,7 +1374,7 @@
 
   document.addEventListener("visibilitychange", () => {
     const hidden = document.visibilityState === "hidden";
-    if (hidden) clearTouchPointers();
+    if (hidden) releaseAllInput();
     visibilityTask = visibilityTask.then(async () => {
       if (!ready) return;
       if (hidden) {

@@ -152,6 +152,20 @@ def boot_shop(seed_low, owned=(), class_id=0):
         if pb.memory[RS + 1] == target:
             break
     assert pb.memory[RS + 1] == target, "could not enter seeded merchant room"
+    # room_counter changes when the transition starts, not when the room is
+    # live. Entry (procgen + LCD-off redraw) has taken 60-75 frames, so a
+    # fixed 60-frame wait could hand back a room that ignores input (#591).
+    # Wait for room_tick itself, then let the arrival settle.
+    ticks = []
+    room_tick = addr("_room_tick")
+    pb.hook_register(room_tick >> 16, room_tick & 0xFFFF,
+                     lambda _ctx: ticks.append(1), None)
+    for _ in range(600):
+        pb.tick()
+        if ticks:
+            break
+    pb.hook_deregister(room_tick >> 16, room_tick & 0xFFFF)
+    assert ticks, "merchant room never started ticking"
     for _ in range(60):
         pb.tick()
     return pb
