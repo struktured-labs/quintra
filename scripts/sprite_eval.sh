@@ -10,7 +10,7 @@
 # (SPRITE_EVAL_SETENV may name a file to source for it; it is never printed).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SPRITE_EVAL_REV="${SPRITE_EVAL_REV:-55b953af039cb65cf2c60441e6bea748fa994bc2}"   # v0.3.2
+SPRITE_EVAL_REV="${SPRITE_EVAL_REV:-982325c9c2ae646ae9a6caee11af162f25f7f06f}"   # v0.4.1 (cute_appeal, symmetrize_max)
 CONFIG="${SPRITE_EVAL_CONFIG:-tools/sprite_eval/quintra-hero.yaml}"
 export QUINTRA_SPRITE_REFS="$PWD/tmp/sprite_refs"
 export QUINTRA_LOCKED_REFS="${QUINTRA_LOCKED_REFS:-$QUINTRA_SPRITE_REFS}"   # style refs: the shipped Wolfkin/Sauran/Corvin sides
@@ -19,7 +19,10 @@ if [ -n "${SPRITE_EVAL_SETENV:-}" ]; then
   # shellcheck disable=SC1090
   source "$SPRITE_EVAL_SETENV" >/dev/null 2>&1
 fi
-uv run -q --with pillow python scripts/export_sprite_refs.py "$QUINTRA_SPRITE_REFS" >/dev/null
+# SPRITE_EVAL_NO_EXPORT=1: parallel runs share one export (the export clears the dir first).
+if [ -z "${SPRITE_EVAL_NO_EXPORT:-}" ]; then
+  uv run -q --with pillow python scripts/export_sprite_refs.py "$QUINTRA_SPRITE_REFS" >/dev/null
+fi
 cmd="${1:-check}"; shift || true
 exec uv run -q --with "sprite-eval @ git+ssh://git@github.com/struktured-labs/sprite-eval@${SPRITE_EVAL_REV}" \
   sprite-eval "$cmd" --config "$CONFIG" "$@"
