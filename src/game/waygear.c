@@ -31,7 +31,8 @@ u8 waygear_grant(u8 gear) BANKED {
     // the only sign used to be a bar that quietly started filling again.
     if (gear < WAYGEAR_EQUIP_COUNT) hud_show_word(NW_WILLUP);
     // Retain the legacy slot only as the initial Pack cursor.
-    if (gear < WAYGEAR_EQUIP_COUNT) player.waygear_equipped = gear;
+    if (gear < WAYGEAR_EQUIP_COUNT)
+        player.waygear_equipped = (u8)((player.waygear_equipped & 0xF0u) | gear);
     sfx_play_reward(SFX_REWARD_SIGIL);
     room_refresh_player_appearance(1);
     if (gear == WAYGEAR_GLOVE) {

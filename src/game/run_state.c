@@ -107,22 +107,3 @@ u8 run_state_dungeon_cell_visited(u8 cell) {
             & (u8)(1u << (cell - 24))) ? 1 : 0;
     return 0;
 }
-
-void run_state_mark_visited(void) {
-    if (run_state.world_mode) {
-        run_state_reveal_world_cell(run_state.world_screen);
-        if (run_state.world_screen == RIFTWELL_WORLD_SCREEN)
-            run_state.riftwild_flags |= RIFT_REGION_TRADER_FOUND_BIT;
-    } else {
-        u8 cell = run_state_dungeon_cell();
-        if (cell < 8)
-            run_state.dungeon_visited |= (u8)(1u << cell);
-        else if (cell < 16)
-            run_state.dungeon_visited_hi |= (u8)(1u << (cell - 8));
-        else if (cell < 24)
-            run_state.dungeon_visited_xhi |= (u8)(1u << (cell - 16));
-        else if (cell < MAX_DUNGEON_CELLS)
-            run_state.dungeon_visited_xxhi |= (u8)(1u << (cell - 24));
-        run_state_reveal_dungeon_cell(cell);
-    }
-}

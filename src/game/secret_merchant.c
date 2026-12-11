@@ -514,9 +514,8 @@ static void deliver(u8 code) {
     }
     if (code == SM_BOMB_BAG) {
         player.waygear_owned |= KEY_ITEM_BIT(ITEM_ID_BOMBS);
-        hud_show_item(ITEM_ID_BOMBS);
+        hud_show_item(ITEM_ID_BOMBS);   // name + START (#71)
         projectile_sync_player_relics();
-        hud_show_secondary(1);
     } else if (code == SM_RIFT_BOMB) inventory_add(ITEM_ID_RIFT_BOMB);
     else if (code == SM_ECHO_CHIME) inventory_add(ITEM_ID_ECHO_CHIME);
     else {

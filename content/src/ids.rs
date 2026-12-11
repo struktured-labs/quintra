@@ -212,12 +212,18 @@ pub const SPRITE_RIFT_CANTOR:    SpriteRef = SpriteRef::new(70);
 pub const SPRITE_FACET_RAM:      SpriteRef = SpriteRef::new(242);
 pub const SPRITE_STAGE_REAPER:   SpriteRef = SpriteRef::new(250);
 // Dungeon combat reclaims town-only 16x16 actor tiles (208..223). Towns
-// never spawn these specialists.
+// never spawn these specialists. Every specialist is a 16x16 body (#502), so
+// the four 2x2 windows are shared by species that never share a stage pool
+// (the `specialist_windows_never_share_a_stage` test checks it):
+//   208 Bane Brute (stages 4, 7) / Hex Walker (1, 3, 6)
+//   212 Vault Hand (5, 7)        / Zag Dart (1, 2)
+//   216..218 free, 219 the basilisks' blank core (2, 6, 8)
+//   220 Veil Magus (3, 5, 7, 8)  / Fuse Hurler (2, 4)
 pub const SPRITE_BANE_BRUTE:    SpriteRef = SpriteRef::new(208);
 pub const SPRITE_VAULT_HAND:    SpriteRef = SpriteRef::new(212);
-pub const SPRITE_VEIL_MAGUS:    SpriteRef = SpriteRef::new(216);
-pub const SPRITE_HEX_WALKER:    SpriteRef = SpriteRef::new(217);
-pub const SPRITE_ZAG_DART:      SpriteRef = SpriteRef::new(218);
+pub const SPRITE_VEIL_MAGUS:    SpriteRef = SpriteRef::new(220);
+pub const SPRITE_HEX_WALKER:    SpriteRef = SpriteRef::new(208);
+pub const SPRITE_ZAG_DART:      SpriteRef = SpriteRef::new(212);
 pub const SPRITE_LEYBEAM:       SpriteRef = SpriteRef::new(219);
 pub const SPRITE_FUSE_HURLER:   SpriteRef = SpriteRef::new(220);
 // Odd bodies live in VRAM *bank 1* (drawn with the bank bit): slot A

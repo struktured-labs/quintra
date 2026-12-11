@@ -215,6 +215,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_serpent_tail_shield.py
 	$(PYBOY_RUN) scripts/test_will_sfx.py
 	$(PYBOY_RUN) scripts/test_will_cap_notice.py
+	$(PYBOY_RUN) scripts/test_will_ready_cue.py
 	$(PYBOY_RUN) scripts/test_will_b_weapons.py
 	$(PYBOY_RUN) scripts/test_enemy_patterns.py
 	$(PYBOY_RUN) scripts/test_magic.py
@@ -260,6 +261,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_sanctuary_escape.py
 	uv run --quiet --with pyboy python scripts/test_inventory_action_tip.py
 	$(PYBOY_RUN) scripts/test_b_item_picker.py
+	$(PYBOY_RUN) scripts/test_b_item_new.py
 	uv run --quiet --with pyboy python scripts/test_full_mp_hud.py
 	$(PYBOY_RUN) scripts/test_pyboy_env.py
 	python3 scripts/test_playtest_report.py
@@ -344,6 +346,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_return_miniboss.py
 	$(PYBOY_RUN) scripts/test_reaper_respec.py
 	$(PYBOY_RUN) scripts/test_boss_bar.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_weapon_glyphs.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_hud_single_enemy_meter.py
 	uv run --quiet --with pyboy python scripts/test_score.py
 	uv run --quiet --with pyboy python scripts/test_diagonal_dash.py
