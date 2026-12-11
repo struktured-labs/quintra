@@ -117,6 +117,7 @@ scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
 scripts/test_leybeam.py
 scripts/test_lore_copy.py
+scripts/test_pgm_demo.py
 scripts/test_playtest_readability.py
 scripts/test_fractal_laser.py
 scripts/test_enemy_patterns.py
