@@ -663,12 +663,15 @@ def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
         pyboy.button("select")
         pyboy.tick(8)
     # The run's RNG state comes from loop_frame_counter at this A. Pin it to
-    # main's value (beta89 menus: 181), so a branch whose menus spend a loop
-    # pass more or less still builds the same fixtures (#572).
+    # main's value (measured on beta89 menus: 181, +6 per class step, +6 on
+    # easy), so a branch whose menus spend a loop pass more or less still
+    # builds the same fixtures (#572).
     counter = addrs.get("_loop_frame_counter")
     if counter is not None:
-        pyboy.memory[counter] = BOOT_STAGE_CLOCK & 0xFF
-        pyboy.memory[counter + 1] = BOOT_STAGE_CLOCK >> 8
+        clock = (BOOT_STAGE_CLOCK + 6 * class_id
+                 + (6 if difficulty == "easy" else 0))
+        pyboy.memory[counter] = clock & 0xFF
+        pyboy.memory[counter + 1] = clock >> 8
     pyboy.button_press("a")
     pyboy.tick(6)
     pyboy.button_release("a")
