@@ -49,6 +49,55 @@ typedef struct {
 #define RUSH_SRAM ((rush_sav_t *)0xA000)
 static rush_sav_t *R;
 
+// Best rush ever, also bank 2, well clear of the live block. A blank or
+// corrupt cart reads as "no rush yet" (magic + checksum).
+typedef struct {
+    u8  magic[2];        // 'R' 'B'
+    u8  best_k;          // fights won in the best rush (10 = cleared)
+    u8  best_tag;        // class in bits 0..2, RUSH_TAG_PICKED, RUSH_TAG_EASY
+    u16 best_time;       // seconds over those best_k fights
+    u32 best_seed;
+    u16 tries;
+    u16 clears;
+    u8  sum;
+} rush_rec_t;
+#define RUSH_REC ((rush_rec_t *)0xA100)
+#define RUSH_TAG_PICKED 0x80u
+#define RUSH_TAG_EASY   0x40u
+
+static u8 rec_sum(const rush_rec_t *r) {
+    const u8 *p = (const u8 *)r;
+    u8 i, s = 0x5Au;
+    for (i = 0; i < (u8)(sizeof(rush_rec_t) - 1u); ++i) s = (u8)(s + p[i]);
+    return s;
+}
+
+// Loads the record into *r; a blank or corrupt block comes back zeroed.
+static void rec_load(rush_rec_t *r) {
+    disable_interrupts();
+    ENABLE_RAM_MBC5;
+    SWITCH_RAM_MBC5(2);
+    *r = *RUSH_REC;
+    DISABLE_RAM_MBC5;
+    enable_interrupts();
+    if (r->magic[0] != 'R' || r->magic[1] != 'B' || r->sum != rec_sum(r)) {
+        u8 i;
+        for (i = 0; i < (u8)sizeof(rush_rec_t); ++i) ((u8 *)r)[i] = 0;
+        r->magic[0] = 'R';
+        r->magic[1] = 'B';
+    }
+}
+
+static void rec_store(rush_rec_t *r) {
+    r->sum = rec_sum(r);
+    disable_interrupts();
+    ENABLE_RAM_MBC5;
+    SWITCH_RAM_MBC5(2);
+    *RUSH_REC = *r;
+    DISABLE_RAM_MBC5;
+    enable_interrupts();
+}
+
 static void rush_load(rush_sav_t *s) {
     disable_interrupts();
     ENABLE_RAM_MBC5;
@@ -197,6 +246,8 @@ static void apply_kit(void) {
 }
 
 static screen_id_t start_body(void) {
+    sfx_play(SFX_CLEAR);
+    music_stop();
     rush_state = RUSH_LIVE;
     R->rs = ((u32)loop_frame_counter << 8) ^ 0x5EED1A2BUL;
     if (!R->rs) R->rs = 0x5EED1A2BUL;
@@ -222,6 +273,40 @@ static void run_init_body(void) {
     apply_kit();
 }
 
+static u16 rush_total_time(void) {
+    u8 i, n = R->k;
+    u16 t = 0;
+    for (i = 0; i < n; ++i) t = (u16)(t + R->split[i]);
+    return t;
+}
+
+// Called once per rush, as it ends (clear or death). Better = more fights
+// won; on a tie a Normal run beats an Easy one, then the faster time wins.
+static void note_record(void) {
+    rush_rec_t rec;
+    u8 easy = RUN_IS_EASY() ? 1u : 0u;
+    u8 old_easy;
+    u16 t = rush_total_time();
+    u8 better;
+    rec_load(&rec);
+    old_easy = (rec.best_tag & RUSH_TAG_EASY) ? 1u : 0u;
+    if (rec.tries == 0) better = 1;
+    else if (R->k != rec.best_k) better = R->k > rec.best_k;
+    else if (easy != old_easy) better = old_easy;
+    else better = t < rec.best_time;
+    if (rec.tries != 0xFFFFu) rec.tries++;
+    if (R->k >= RUSH_BOSSES && rec.clears != 0xFFFFu) rec.clears++;
+    if (better) {
+        rec.best_k = R->k;
+        rec.best_time = t;
+        rec.best_seed = R->seed;
+        rec.best_tag = (u8)((player.class_id < 5 ? player.class_id : 0)
+            | (R->picked ? RUSH_TAG_PICKED : 0u)
+            | (easy ? RUSH_TAG_EASY : 0u));
+    }
+    rec_store(&rec);
+}
+
 static void boss_down_body(void) {
     run_state.victory = 0;
     R->split[R->k] = (u16)(run_state.run_timer - R->fight_start);
@@ -229,12 +314,14 @@ static void boss_down_body(void) {
     R->page = (R->k >= RUSH_BOSSES) ? RUSH_PAGE_RESULTS
         : RUSH_PAGE_INTERMISSION;
     if (R->page == RUSH_PAGE_INTERMISSION) roll_offers();
+    else note_record();
     rush_state = (u8)(RUSH_LIVE + RUSH_POST_KILL_FRAMES);
 }
 
 static screen_id_t death_body(void) {
     R->failed = 1;
     R->page = RUSH_PAGE_RESULTS;
+    note_record();
     return SCREEN_BOSS;
 }
 
@@ -281,9 +368,8 @@ static void put_stats(u8 row) {
     text_write(" DEF"); text_u16(player.def);
 }
 
-static void put_seed(u8 x, u8 y) {
+static void put_seed_of(u8 x, u8 y, u32 v) {
     u8 i;
-    u32 v = R->seed;
     gotoxy(x, y);
     text_write("SEED ");
     for (i = 0; i < 8; ++i) {
@@ -295,6 +381,8 @@ static void put_seed(u8 x, u8 y) {
         v <<= 4;
     }
 }
+
+static void put_seed(u8 x, u8 y) { put_seed_of(x, y, R->seed); }
 
 static const char * const rush_starter_name[5] = {
     "CLAW SWORD", "TAIL SPIKE", "FEATHERBARB", "BUBBLEBOLT", "STINGER",
@@ -461,6 +549,39 @@ screen_id_t rush_on_death(void) BANKED {
     r = death_body();
     rush_store();
     return r;
+}
+
+void rush_records_render(void) BANKED {
+    rush_rec_t rec;
+    sfx_play(SFX_DOOR);
+    rec_load(&rec);
+    cls();
+    gotoxy(3, 1); text_write("- BOSS  RUSH -");
+    if (rec.tries == 0) {
+        gotoxy(3, 6); text_write("NO RUSH YET");
+        gotoxy(2, 8); text_write("TEN BOSSES WAIT");
+    } else {
+        gotoxy(1, 3); text_write("BEST  ");
+        if (rec.best_k >= RUSH_BOSSES) text_write("CLEARED");
+        else { text_u16(rec.best_k); text_write(" OF 10"); }
+        if (rec.best_k < RUSH_BOSSES) {
+            gotoxy(1, 4); text_write("DIED  ");
+            text_write(rush_boss_name[rec.best_k]);
+        }
+        gotoxy(1, 6); text_write("TIME  "); put_time(rec.best_time);
+        gotoxy(1, 8); text_write("HERO  ");
+        text_write(rush_class_name[(rec.best_tag & 7u) < 5u ? (rec.best_tag & 7u) : 0u]);
+        if (rec.best_tag & (RUSH_TAG_PICKED | RUSH_TAG_EASY)) {
+            gotoxy(7, 9);
+            if (rec.best_tag & RUSH_TAG_PICKED) text_write("PICKED ");
+            if (rec.best_tag & RUSH_TAG_EASY) text_write("EASY");
+        }
+        put_seed_of(1, 11, rec.best_seed);
+        gotoxy(1, 13); text_write("RUSHES "); text_u16(rec.tries);
+        gotoxy(1, 14); text_write("CLEARS "); text_u16(rec.clears);
+    }
+    gotoxy(1, 16); text_write("A  START A RUSH");
+    gotoxy(1, 17); text_write("B  BACK");
 }
 
 void rush_enter(void) {
