@@ -1,7 +1,25 @@
 # Stage perk items: distinct, compounding Farfold rewards (#256)
 
-Date: 2026-11-27. Status: **proposal for the owner's review.** Spec only;
-no ROM, content, or test change in this PR.
+Date: 2026-11-27. Status: **Option A, being built in slices.**
+
+- Slice 1 (#617): Prism Shard, Bloom Seed, Cinder Spur, tier I (Seeker),
+  and the Pack row.
+- Slice 2 (lane 4): Still Heart, Mire Gland, Gloam Thread, and tier II
+  (Attuned). Since #481, B casts the hero spells and the class B
+  signatures (Howl, Stoneskin, Raven Mark, Undertow, Swarm) are no longer
+  reachable, so §3.1 and §3.2's signature hooks would act on dead code.
+  Design call for this slice, made with no new art:
+  - Still Heart: Will charges a quarter faster (`will_charge_tick`).
+  - Mire Gland: the hero's tap spell cooldown is a quarter shorter
+    (`magic.c` `cast_tap`), replacing "B signature cooldown -18".
+  - Gloam Thread: Oath Art cooldown 96 to 64, as specified.
+  - Attuned (6 relics): the class's own ward costs 1 MP less
+    (`magic.c` `ward_mp`; Picsean's Cure goes from 5 to 4). This
+    replaces the per-class signature upgrades in §3.2.
+  - The Pack row shows the tier as a numeral (`FARFOLD 123456 II`). The
+    tier names do not fit within 18 cells, so they appear on the claim card.
+    With nine digits, slice 3 needs a shorter label.
+- Slice 3: stages 7-9, the Crown and the trophy.
 
 Source (issue #256, struktured's 3DS playtest of main `0ed13b1`):
 

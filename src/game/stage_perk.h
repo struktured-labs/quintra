@@ -4,19 +4,23 @@
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/run_state.h"
+#include "game/oath_arts.h"
 
 // Farfold stage relics (#256, docs/superpowers/specs/2026-11-27-stage-perk-
 // items.md, Option A). A stage's Farfold Cache pays a named relic with its
-// own small mechanic instead of a stat orb. This first slice ships the three
-// region-1 relics and tier I; the other stages keep the class stat relic.
+// own small mechanic instead of a stat orb. Slices 1-2 ship the stage 1-6
+// relics and tiers I-II; stages 7-9 keep the class stat relic.
 //
 // A relic travels as a PICKUP_FARFOLD_RELIC whose ai_data[1] / dialog topic
 // is STAGE_PERK_TOPIC + stage, clear of every items[] index.
 #define STAGE_PERK_TOPIC     0xA0u
-#define STAGE_PERK_LIVE      3u     // stages 0..2 pay a relic so far
+#define STAGE_PERK_LIVE      6u     // stages 0..5 pay a relic so far
 #define STAGE_PERK_PRISM     0u     // Crystal Caverns: room clear +2 MP
 #define STAGE_PERK_BLOOM     1u     // Verdant Hollow: clear at half HP heals
 #define STAGE_PERK_CINDER    2u     // Ember Depths: faster dash, longer guard
+#define STAGE_PERK_STILL     3u     // Frost Vault: Will charges 25% faster
+#define STAGE_PERK_MIRE      4u     // Toxic Mire: tap spell cooldown -25%
+#define STAGE_PERK_GLOAM     5u     // Shadow Keep: Oath cooldown 96 -> 64
 #define STAGE_PERK_HAS(s)    ((u8)run_state.stage_perks & (u8)(1u << (s)))
 #define STAGE_PERK_IS_TOPIC(t) ((u8)(t) >= STAGE_PERK_TOPIC \
     && (u8)(t) < (u8)(STAGE_PERK_TOPIC + 9u))
@@ -25,6 +29,10 @@
 #define STAGE_PERK_DASH_CD() (STAGE_PERK_HAS(STAGE_PERK_CINDER) ? 20u : 30u)
 #define STAGE_PERK_DASH_IFRAMES() \
     (STAGE_PERK_HAS(STAGE_PERK_CINDER) ? 20u : 14u)
+
+// Oath Art cooldown (room.c, on a fired Oath): Gloam Thread shortens it.
+#define STAGE_PERK_OATH_CD() \
+    (STAGE_PERK_HAS(STAGE_PERK_GLOAM) ? 64u : (u8)OATH_COOLDOWN)
 
 // Dash start: sets room_dash_cd and the dash i-frame floor.
 void stage_perk_dash_start(void) BANKED;

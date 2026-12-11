@@ -18,6 +18,7 @@
 #include "game/powerup.h"
 #include "game/projectile.h"
 #include "game/rare_enemy.h"
+#include "game/stage_perk.h"
 #include "game/room.h"
 #include "game/status.h"
 #include "game/will.h"
@@ -118,6 +119,15 @@ static u8 lv_spell_dmg(u8 b) {
     return (u8)(b + (bonus > lv ? bonus : lv));
 }
 static u8 lv_add(u8 b, u8 step) { return (u8)(b + step * lv); }
+
+// Farfold tier II, Attuned (#256): six relics make the class ward cost one
+// MP less. Counted here so the per-frame charge tell makes no far call.
+static u8 ward_mp(u8 c) {
+    u16 bits = run_state.stage_perks;
+    u8 n = 0;
+    for (; bits; bits >>= 1) n += (u8)(bits & 1);
+    return (u8)(ward_cost[c] - (n >= 6 ? 1 : 0));
+}
 static i16 lv_off(i8 v) {
     return v < 0 ? -(i16)lv_r((u8)-v) : (i16)lv_r((u8)v);
 }
@@ -944,6 +954,9 @@ static u8 cast_tap(u8 dir) {
     if (made) {
         spend((u8)(c << 1), 1);
         magic_tap_cd = tap_cd[c];
+        // Mire Gland (#256): the tap spell recovers a quarter faster.
+        if (STAGE_PERK_HAS(STAGE_PERK_MIRE))
+            magic_tap_cd = (u8)(magic_tap_cd - (magic_tap_cd >> 2));
     }
     return made;
 }
@@ -1019,14 +1032,14 @@ static u8 cast_ward(void) {
     }
     magic_ward_kind = (u8)((c << 1) | 1);
     ward_beat = 0;
-    spend(magic_ward_kind, ward_cost[c]);
+    spend(magic_ward_kind, ward_mp(c));
     return 1;
 }
 
 // ---- charge tell (Sword of Mana: the spirit circles the hero) ------------------
 static void charge_tell(void) {
     u8 c = player.class_id < 5 ? player.class_id : 0;
-    u8 pal = mp_ok(ward_cost[c]) && !magic_ward_ticks && !magic_ward_cd
+    u8 pal = mp_ok(ward_mp(c)) && !magic_ward_ticks && !magic_ward_cd
         && !(c == 3 && magic_cure_used)
         ? class_pal[c] : (u8)(0 | BANK1);
     u8 h = magic_hold;
@@ -1122,7 +1135,7 @@ void magic_input(u8 keys, u8 pressed, u8 damage) BANKED {
         lv = will_b_tier();
         if (hold >= MAGIC_HOLD_FRAMES) {
             u8 c = player.class_id < 5 ? player.class_id : 0;
-            if (magic_ward_ticks || magic_ward_cd || !mp_ok(ward_cost[c])
+            if (magic_ward_ticks || magic_ward_cd || !mp_ok(ward_mp(c))
                 || !cast_ward()) refuse();
         } else {
             if (magic_tap_cd || !mp_ok(1)

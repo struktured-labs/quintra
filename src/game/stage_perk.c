@@ -21,17 +21,22 @@
 #include "render/tiles.h"
 
 static const char * const perk_names[STAGE_PERK_LIVE] = {
-    "PRISM SHARD", "BLOOM SEED", "CINDER SPUR"
+    "PRISM SHARD", "BLOOM SEED", "CINDER SPUR",
+    "STILL HEART", "MIRE GLAND", "GLOAM THREAD"
 };
 static const char * const perk_line_a[STAGE_PERK_LIVE] = {
-    "CLEAR A ROOM FOR", "CLEAR AT HALF HP", "^2DASH RECOVERS FAST"
+    "CLEAR A ROOM FOR", "CLEAR AT HALF HP", "^2DASH RECOVERS FAST",
+    "WILL CHARGES", "TAP SPELLS RECOVER", "OATH ARTS RECOVER"
 };
 static const char * const perk_line_b[STAGE_PERK_LIVE] = {
-    "^2+2 MP^0 INSTEAD OF 1", "^2HEALS HALF A HEART", "^2LONGER DASH GUARD"
+    "^2+2 MP^0 INSTEAD OF 1", "^2HEALS HALF A HEART", "^2LONGER DASH GUARD",
+    "^2A QUARTER FASTER", "^2A QUARTER FASTER", "^2A THIRD FASTER"
 };
-// Existing item glyphs (spec open question 5: no new tiles yet).
+// Existing item glyphs (spec open question 5: no new tiles yet), all from
+// the resident pickup atlas.
 static const u8 perk_sprites[STAGE_PERK_LIVE] = {
-    SPR_ITEM_MIRROR_SHARD, SPR_ITEM_IRON_HEART, SPR_ITEM_SPEED_RING
+    SPR_ITEM_MIRROR_SHARD, SPR_ITEM_IRON_HEART, SPR_ITEM_SPEED_RING,
+    SPR_ITEM_ECHO_CHIME, SPR_ITEM_FLASK, SPR_ITEM_RIFT_LENS
 };
 
 static u8 owned_count(void) {
@@ -42,7 +47,8 @@ static u8 owned_count(void) {
     return n;
 }
 
-// Tier I at 3 relics, II at 6, III at 9 (spec §3.2). Only I acts so far.
+// Tier I at 3 relics, II at 6, III at 9 (spec §3.2). I and II act so far;
+// magic.c counts tier II (Attuned) itself.
 static u8 tier_of(u8 n) {
     return n >= 9 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0;
 }
@@ -136,6 +142,7 @@ void stage_perk_dialog(u8 topic) BANKED {
         perk_line(9, perk_line_b[s]);
     }
     if (n == 3) perk_line(11, "^1SEEKER^0 TIER WOKEN");
+    else if (n == 6) perk_line(11, "^1ATTUNED^0 WARDS -1 MP");
 }
 
 u8 stage_perk_sprite(u8 topic) BANKED {
@@ -144,16 +151,14 @@ u8 stage_perk_sprite(u8 topic) BANKED {
 }
 
 void stage_perk_pack_rows(void) BANKED {
-    // One row, "FARFOLD 12- SEEKER": a digit per live stage's relic, then
-    // the tier it has woken. The card says when the next tier wakes.
+    // One row, "FARFOLD 12-4-- I": a digit per live stage's relic, then
+    // the woken tier as a numeral (18 cells: col 19 would scroll). The
+    // claim card names the tier.
     u16 bits = run_state.stage_perks;
     u8 s, tier = tier_of(owned_count());
     gotoxy(1, 17); text_write("FARFOLD ");
     for (s = 0; s < STAGE_PERK_LIVE; ++s, bits >>= 1)
         text_putc((bits & 1) ? (char)('1' + s) : '-');
     text_putc(' ');
-    if (tier == 0) text_write("NONE");   // 19 chars would hit (19,17) and scroll
-    else if (tier == 1) text_write("SEEKER");
-    else if (tier == 2) text_write("ATTUNED");
-    else text_write("CROWNED");
+    while (tier--) text_putc('I');
 }

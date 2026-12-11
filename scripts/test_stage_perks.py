@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Farfold stage relics, first slice (#256; spec 2026-11-27-stage-perk-items
-Option A): stages 1-3 pay a named relic instead of a stat orb, the relics
-change room clears and the dash, three of them wake the Seeker tier, the Pack
-Status page tracks them, and a 95-byte (pre-relic) suspend still resumes.
+"""Farfold stage relics, slices 1-2 (#256; spec 2026-11-27-stage-perk-items
+Option A): stages 1-6 pay a named relic instead of a stat orb. The relics
+change room clears, the dash, the Will charge rate, the tap spell cooldown
+and the Oath cooldown; three wake the Seeker tier and six wake Attuned (the
+class ward costs 1 MP less). The Pack Status page tracks them, and a
+95-byte (pre-relic) suspend still resumes.
 """
 import io
 from pathlib import Path
@@ -26,7 +28,15 @@ DUNGEON_PHASE = RS + 28
 RUN_FARFOLD_CACHE_BIT = 0x02
 TOPIC = 0xA0
 SPR_MIRROR_SHARD, SPR_IRON_HEART, SPR_SPEED_RING = 154, 131, 132
-PERK_SPRITES = (SPR_MIRROR_SHARD, SPR_IRON_HEART, SPR_SPEED_RING)
+SPR_ECHO_CHIME, SPR_FLASK, SPR_RIFT_LENS = 153, 149, 156
+PERK_SPRITES = (SPR_MIRROR_SHARD, SPR_IRON_HEART, SPR_SPEED_RING,
+                SPR_ECHO_CHIME, SPR_FLASK, SPR_RIFT_LENS)
+TAP_CD = (36, 45, 30, 30, 40)       # magic.c tap_cd[class]
+WARD_COST = (2, 2, 2, 5, 2)         # magic.c ward_cost[class]
+WILL_FRACTION = addr("_will_charge_fraction")
+TAP_CD_ADDR = addr("_magic_tap_cd")
+WARD_TICKS = addr("_magic_ward_ticks")
+WARD_CD = addr("_magic_ward_cd")
 STAT_ITEMS = (10, 11, 12, 13, 15, 16, 17, 19)
 SCREEN_DIALOG = 10
 SEED = 0xCAFE1234
@@ -197,21 +207,23 @@ def stage3_seeker_and_pack():
         row17 = bg_row(pb, 17, 1, 18)
         assert row17[:7] == font_tiles("FARFOLD"), row17
         assert row17[8:11] == font_tiles("123"), row17
-        assert row17[12:18] == font_tiles("SEEKER"), row17
+        # Six live stages, then the tier numeral: "FARFOLD 123--- I".
+        assert row17[15] == font_tiles("I")[0], row17
+        assert row17[16] != font_tiles("I")[0], row17
         # The status legend keeps its rows (test_text_plus pins its marks).
         assert bg_row(pb, 14, 1, 5) == font_tiles("GREEN"), "legend lost"
         pb.screen.image.save(ROOT / "tmp" / "stage-perk-pack.png")
-        print("[stage-perks] stage 3 relic wakes SEEKER; Status reads FARFOLD 123 SEEKER")
+        print("[stage-perks] stage 3 relic wakes SEEKER; Status reads FARFOLD 123--- I")
     finally:
         pb.stop(save=False)
 
 
 def stat_relic_where_no_new_relic():
-    pb, relic = enter_cache(3)
+    pb, relic = enter_cache(6)
     try:
         item = pb.memory[relic + 18]
-        assert item in STAT_ITEMS, f"stage 4 cache pays {item}"
-        print(f"[stage-perks] stage 4 cache still pays stat item {item}")
+        assert item in STAT_ITEMS, f"stage 7 cache pays {item}"
+        print(f"[stage-perks] stage 7 cache still pays stat item {item}")
     finally:
         pb.stop(save=False)
     # A relic already owned (the post-win descent revisits stages 1-3)
@@ -221,6 +233,159 @@ def stat_relic_where_no_new_relic():
         item = pb.memory[relic + 18]
         assert item in STAT_ITEMS, f"owned Prism Shard cache pays {item}"
         print(f"[stage-perks] owned Prism Shard: stage 1 cache pays stat item {item}")
+    finally:
+        pb.stop(save=False)
+
+
+def calm_room(pb):
+    """Cache room with its guards gone, hero mid-room, B a hero spell."""
+    put16(pb, PL + 9, 72)
+    put16(pb, PL + 11, 60)
+    ticks(pb, 6)
+    clear_hostiles(pb)
+    ticks(pb, 30)
+    pb.memory[PL + 18] = 0          # active_item: no B tool, so B casts
+
+
+def will_step(pb, perks):
+    """Will gained in one charging frame: the fraction's per-frame step."""
+    pb.memory[PERKS] = perks
+    steps = []
+    for _ in range(80):
+        pb.memory[PL + 48] = 0      # will_level
+        pb.memory[PL + 42] = 0      # will_charge
+        pb.memory[WILL_FRACTION] = 0
+        ticks(pb, 1)
+        got = pb.memory[PL + 42] * 40 + pb.memory[WILL_FRACTION]
+        if got:
+            steps.append(got)
+    return max(set(steps), key=steps.count) if steps else 0
+
+
+def tap_cooldown(pb, perks):
+    pb.memory[PERKS] = perks
+    for _ in range(80):
+        pb.memory[PL + 4] = pb.memory[PL + 3]
+        ticks(pb, 1)
+        if not pb.memory[TAP_CD_ADDR]:
+            break
+    pb.button_press("b")
+    ticks(pb, 3)
+    pb.button_release("b")
+    seen = 0
+    for _ in range(10):
+        ticks(pb, 1)
+        seen = max(seen, pb.memory[TAP_CD_ADDR])
+    return seen
+
+
+def ward_with_mp(pb, perks, mp):
+    """Hold B into a ward with exactly `mp` MP; True if the ward cast."""
+    pb.memory[PERKS] = perks
+    for _ in range(400):
+        ticks(pb, 1)
+        if not (pb.memory[WARD_TICKS] or pb.memory[WARD_CD]
+                or pb.memory[PL + 20]):
+            break
+    pb.memory[PL + 4] = mp
+    ticks(pb, 2)
+    pb.memory[PL + 4] = mp
+    pb.button_press("b")
+    ticks(pb, 34)
+    pb.memory[PL + 4] = mp if pb.memory[PL + 4] > mp else pb.memory[PL + 4]
+    pb.button_release("b")
+    ticks(pb, 4)
+    return pb.memory[WARD_TICKS] > 0 or pb.memory[PL + 20] > 0
+
+
+def oath_cooldown(pb, perks):
+    pb.memory[PERKS] = perks
+    for _ in range(200):
+        ticks(pb, 1)
+        if not pb.memory[PL + 19]:
+            break
+    pb.memory[PL + 3] = max(pb.memory[PL + 3], 6)
+    pb.memory[PL + 4] = 3            # below full: the chord is an Oath Art
+    ticks(pb, 2)
+    pb.button_press("a")
+    pb.button_press("b")
+    seen = 0
+    for _ in range(4):
+        ticks(pb, 1)
+        seen = max(seen, pb.memory[PL + 19])
+    pb.button_release("a")
+    pb.button_release("b")
+    ticks(pb, 4)
+    return seen
+
+
+def stage4_6_relics_and_attuned():
+    for stage in (3, 4, 5):
+        pb, relic = enter_cache(stage)
+        try:
+            assert pb.memory[relic + 18] == TOPIC + stage, (
+                f"stage {stage + 1} cache pays {pb.memory[relic + 18]}")
+            assert pb.memory[relic + 12] == PERK_SPRITES[stage]
+        finally:
+            pb.stop(save=False)
+    print("[stage-perks] stages 4-6 caches hold Still Heart, Mire Gland, Gloam Thread")
+
+    pb, _relic = enter_cache(3)
+    try:
+        calm_room(pb)
+        cls = pb.memory[PL + 0]
+        base = 16 + min(pb.memory[PL + 7], 12)
+        plain, still = will_step(pb, 0), will_step(pb, 1 << 3)
+        assert plain == base, f"plain Will step {plain}, want {base}"
+        assert still == base + (base >> 2), f"Still Heart Will step {still}"
+        print(f"[stage-perks] Will step {plain} -> {still} with Still Heart")
+
+        cd = TAP_CD[cls]
+        plain, mire = tap_cooldown(pb, 0), tap_cooldown(pb, 1 << 4)
+        assert plain == cd, f"plain tap cooldown {plain}, want {cd}"
+        assert mire == cd - (cd >> 2), f"Mire Gland tap cooldown {mire}"
+        print(f"[stage-perks] tap spell cooldown {plain} -> {mire} with Mire Gland")
+
+        plain, gloam = oath_cooldown(pb, 0), oath_cooldown(pb, 1 << 5)
+        # The first sample can land after one cooldown tick (frame phase).
+        assert plain in (95, 96), f"plain Oath cooldown {plain}"
+        assert gloam in (63, 64), f"Gloam Thread Oath cooldown {gloam}"
+        print(f"[stage-perks] Oath cooldown {plain} -> {gloam} with Gloam Thread")
+
+        short = WARD_COST[cls] - 1
+        assert not ward_with_mp(pb, 0b011111, short), \
+            f"five relics: a ward cast on {short} MP"
+        assert ward_with_mp(pb, 0b111111, short), \
+            f"Attuned: no ward on {short} MP"
+        assert pb.memory[PL + 4] == 0, f"Attuned ward left MP {pb.memory[PL + 4]}"
+        print(f"[stage-perks] Attuned: class {cls} ward casts on {short} MP")
+    finally:
+        pb.stop(save=False)
+
+    pb, relic = enter_cache(5)
+    try:
+        pb.memory[PERKS] = 0b011111
+        claim(pb, relic)
+        assert pb.memory[PERKS] == 0b111111
+        assert bg_row(pb, 5, 16, 1) == font_tiles("6")
+        assert bg_row(pb, 11, 1, 7) == font_tiles("ATTUNED"), "tier line missing"
+        pb.screen.image.save(ROOT / "tmp" / "stage-perk-card-gloam.png")
+        assert bg_row(pb, 11, 9, 5) == font_tiles("WARDS"), \
+            ("ward line missing", [bg_row(pb, r, 1, 6) for r in range(4, 17)])
+        close_card(pb)
+        pb.button("start")
+        ticks(pb, 90)
+        for _ in range(6):
+            if bg_row(pb, 16, 1, 8) == font_tiles("SEL HELP"):
+                break
+            pb.button("select")
+            ticks(pb, 60)
+        row17 = bg_row(pb, 17, 1, 18)
+        assert row17[8:14] == font_tiles("123456"), row17
+        assert row17[15:17] == font_tiles("II"), row17
+        assert row17[17] != font_tiles("I")[0], row17
+        pb.screen.image.save(ROOT / "tmp" / "stage-perk-pack-attuned.png")
+        print("[stage-perks] sixth relic wakes ATTUNED; Status reads FARFOLD 123456 II")
     finally:
         pb.stop(save=False)
 
@@ -285,9 +450,11 @@ def main():
     pre_relic_suspend()
     stage1_relic_and_perks()
     stage3_seeker_and_pack()
+    stage4_6_relics_and_attuned()
     stat_relic_where_no_new_relic()
-    print("[stage-perks] PASS stage 1-3 relics, room clear, dash, Seeker, Pack, "
-          "stat relic at stage 4 and for an owned relic, 95-byte suspend")
+    print("[stage-perks] PASS stage 1-6 relics, room clear, dash, Will, tap "
+          "spell, Oath, Seeker, Attuned, Pack, stat relic at stage 7 and for "
+          "an owned relic, 95-byte suspend")
 
 
 if __name__ == "__main__":
