@@ -103,7 +103,8 @@ def main() -> None:
             # deliberately clenches at 64x48 before expanding to 96x64; a
             # single entry-frame capture falsely presented it as the roster's
             # one small boss. Sample two seconds and retain the live frame
-            # with the largest authored BG projection.
+            # with the largest Colossus body on screen.
+            measured = (0, (0, 0))
             for frame in range(121):
                 assert pyboy.memory[screen] == 5, \
                     f"stage {stage + 1} left its live boss room during capture"
@@ -138,15 +139,21 @@ def main() -> None:
                 if stage == 2 and pyboy.memory[cinder_phase] != 2:
                     # Select the fully formed Rex for the static panel.
                     current_tiles = 0
-                if current_tiles > body_tiles:
-                    body_tiles = current_tiles
+                # The OAM read here is what the next tick draws; the screen
+                # in hand was drawn from the previous tick's OAM. Judge the
+                # screen by the OAM it actually shows, or a panel can be
+                # saved one frame before its body appears (Void Lord did).
+                (shown_tiles, shown_core), measured = measured, (
+                    current_tiles,
+                    (pyboy.memory[giants[0] + 3]
+                     | pyboy.memory[giants[0] + 4] << 8,
+                     pyboy.memory[giants[0] + 7]
+                     | pyboy.memory[giants[0] + 8] << 8),
+                )
+                if shown_tiles > body_tiles:
+                    body_tiles = shown_tiles
                     selected_frame = frame
-                    selected_core = (
-                        pyboy.memory[giants[0] + 3]
-                        | pyboy.memory[giants[0] + 4] << 8,
-                        pyboy.memory[giants[0] + 7]
-                        | pyboy.memory[giants[0] + 8] << 8,
-                    )
+                    selected_core = shown_core
                     image = pyboy.screen.image.convert("RGB").copy()
                 if frame != 120:
                     # Metamorphosis is deliberately a long 64-gameplay-beat
