@@ -192,6 +192,12 @@ SEALED = tonumber(os.getenv("QUINTRA_SEALED_ADDR") or "0") or 0
 -- fixtures through ordinary D-pad input. These addresses are never written.
 PUZZLE_KIND = tonumber(os.getenv("QUINTRA_PUZZLE_KIND_ADDR") or "0") or 0
 PUZZLE_LOCKED = tonumber(os.getenv("QUINTRA_PUZZLE_LOCKED_ADDR") or "0") or 0
+-- Sun Lattice fixture arrays (src/game/sun_lattice.h), SL_MAX_FIX each.
+local function sl_addr(name)
+    return tonumber(os.getenv("QUINTRA_SL_" .. name .. "_ADDR") or "0") or 0
+end
+SL_N, SL_X, SL_Y = sl_addr("N"), sl_addr("X"), sl_addr("Y")
+SL_KIND, SL_ANG, SL_SOLVED = sl_addr("KIND"), sl_addr("ANG"), sl_addr("SOLVED")
 -- The Push Seal's gold 2x2 socket (visible dais; 0xFF when the room has none).
 SOCKET_X = tonumber(os.getenv("QUINTRA_SOCKET_X_ADDR") or "0") or 0
 SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
@@ -2246,10 +2252,59 @@ function puzzle_controller_step(room, px, py, frame)
         return body_goal_step(px, py, goal_x, goal_y)
     elseif kind == 3 then
         return phase_switch_step(room, px, py, frame)
+    elseif kind == 5 and locked ~= 0 then
+        return sun_lattice_step(px, py, frame)
     elseif kind == 6 and locked ~= 0 then
         return prism_toggle_step(room, px, py, frame)
     end
     return nil
+end
+
+-- Sun Lattice (kind 5, #185; Trial and Waystone rooms from Stage 3). Before
+-- this the pilot had no controller for it and stood in the goal room for the
+-- rest of the run (#603, Wolfkin's Toxic Mire trial). Every rotatable Helio
+-- Vane has a 5x5 dry apron, so each one is reachable for a melee strike. One
+-- strike turns a vane 45 degrees. The pilot reads the cart's solved angle
+-- for each vane, walks to the nearest vane that differs, and strikes it
+-- until it matches. Solving the optics itself is a test concern
+-- (scripts/sun_lattice_harness.py); this contract is about routing past
+-- the room. A is pulsed so each press is a fresh strike past the
+-- 8-frame vane debounce.
+local SLK_VANE = 2
+function sun_lattice_step(px, py, frame)
+    if SL_N == 0 or SL_X == 0 or SL_Y == 0 or SL_KIND == 0
+        or SL_ANG == 0 or SL_SOLVED == 0 then return nil end
+    local n = emu:read8(SL_N)
+    local sl_x, sl_y, sl_kind = SL_X, SL_Y, SL_KIND
+    local sl_ang, sl_solved = SL_ANG, SL_SOLVED
+    local sx, sy = math.floor((px + 13) / 8), math.floor((py + 15) / 8)
+    local pick, pick_d = nil, 0x7FFF
+    for i = 0, math.min(n, 20) - 1 do
+        if emu:read8(sl_kind + i) == SLK_VANE
+            and emu:read8(sl_ang + i) ~= emu:read8(sl_solved + i) then
+            local d = math.abs(emu:read8(sl_x + i) - sx)
+                + math.abs(emu:read8(sl_y + i) - sy)
+            if d < pick_d then pick, pick_d = i, d end
+        end
+    end
+    -- Every vane matches: the Obelisks need 12 lit frames. Stand still so a
+    -- stray shot cannot turn a vane back.
+    if not pick then return 0 end
+    local vx, vy = emu:read8(sl_x + pick), emu:read8(sl_y + pick)
+    -- target_step() maps an entity origin to its tile with (x + 4) / 8.
+    local ex, ey = vx * 8 - 4, vy * 8 - 4
+    local dx, dy = ex - px, ey - py
+    local aim
+    if math.abs(dx) > math.abs(dy) then
+        aim = dx > 0 and KEY_RIGHT or KEY_LEFT
+    else
+        aim = dy > 0 and KEY_DOWN or KEY_UP
+    end
+    local step = target_step(px, py, ex, ey, aim, 1)
+    local lined = (sx == vx and math.abs(sy - vy) <= 2)
+        or (sy == vy and math.abs(sx - vx) <= 2)
+    if lined and frame % 16 < 4 then return KEY_A + step end
+    return step
 end
 
 -- Prism Toggle (kind 6, #203). Two barrier colours; any player strike on an
