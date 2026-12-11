@@ -62,6 +62,7 @@ scripts/test_colossal_serpent.py
 scripts/test_colossal_spider.py
 scripts/test_colossal_void.py
 scripts/test_colossus_checkpoint.py
+scripts/test_balance_hit_source.py
 scripts/test_companion.py
 scripts/test_compass_hero_icon.py
 scripts/test_compass_map.py
