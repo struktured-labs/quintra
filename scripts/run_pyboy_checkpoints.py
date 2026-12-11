@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 from importlib.metadata import version
 from pathlib import Path
@@ -452,6 +453,8 @@ _will_press = 0
 _will_lane = 0
 # Per-class primary reach, shared by the pilot and the MAX trigger.
 FIRE_RANGES = (36, 52, 96, 96, 52)
+SAURAN_ROOM_RETREAT = int(os.environ.get("QUINTRA_SAURAN_ROOM_RETREAT", "24"))
+SAURAN_ROOM_FIRE = int(os.environ.get("QUINTRA_SAURAN_ROOM_FIRE", "40"))
 
 
 def _set_will(lane: int) -> None:
@@ -902,7 +905,17 @@ def _controller_action(obs: dict, elapsed: int) -> int:
         # Wolfkin's A is the Claw Sword (#197): the d-pad stab reaches about
         # 32 px past the hero's body, so a 64 px "lane" swung at air.
         fire_ranges = FIRE_RANGES
-        if reach < retreat_ranges[class_id]:
+        retreat = retreat_ranges[class_id]
+        if class_id == 1 and not enemy.get("giant"):
+            # #814: Sauran's Tail Spike lands about 48 px out. A 48 px retreat
+            # with a 52 px firing pose kept the tank backing off without
+            # firing (only Corvin/Picsean fire while retreating), so its
+            # spikes landed short: 0/18 entry rooms cleared, mostly at the
+            # time cap at near-full HP. The 10-HP, DEF-2 tank stands inside
+            # its own reach against room enemies; Colossus spacing unchanged.
+            retreat = SAURAN_ROOM_RETREAT
+            fire_ranges = FIRE_RANGES[:1] + (SAURAN_ROOM_FIRE,) + FIRE_RANGES[2:]
+        if reach < retreat:
             if enemy.get("giant"):
                 aim = axis_action(dx, dy)
                 lane = hostile_firing_action(

@@ -118,6 +118,15 @@ def main() -> None:
     assert controller_action(live, 1) == ACTION_LEFT, \
         "Picsean close kite lost its retreat beat"
 
+    # #814: Sauran's Tail Spike lands about 48 px out. With a room enemy 32 px
+    # down an open lane the tank fires; the old 48 px retreat backed it off
+    # without firing and left it at 0/18 entry-room clears.
+    live["class_id"] = 1
+    live["x"], live["y"] = 40, 56
+    live["hostiles"][0]["x"], live["hostiles"][0]["y"] = 72, 56
+    assert controller_action(live, 0) == ACTION_RIGHT | ACTION_A, \
+        "Sauran backed off a room enemy inside its Tail Spike reach"
+
     live["class_id"] = 0
     live["x"], live["y"] = 40, 32
     live["hostiles"][0]["x"], live["hostiles"][0]["y"] = 80, 56
