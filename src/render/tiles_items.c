@@ -6,6 +6,7 @@
 #include "render/tiles.h"
 #include "game/entity.h"
 #include "game/pickup.h"
+#include "render/weapon_glyphs_art.h"
 
 // Shape language for run upgrades. The defining feature of every relic is
 // exaggerated at native GBC scale so no purchase depends on memorizing an
@@ -111,6 +112,9 @@ void tiles_load_item_sprites(void) BANKED {
     set_sprite_data(SPR_BOMB_WAVE_H, 1, sprite_bomb_wave_h);
     set_sprite_data(SPR_BOMB_WAVE_CORNER, 1, sprite_bomb_wave_corner);
     set_sprite_data(SPR_BOMB_FRAG, 1, sprite_bomb_frag);
+    // Per-weapon orb glyphs (#507): four at 204, three at 252.
+    set_sprite_data(SPR_WEAPON_GLYPH_A, 4, weapon_glyph_tiles[0]);
+    set_sprite_data(SPR_WEAPON_GLYPH_B, 3, weapon_glyph_tiles[4]);
     tiles_load_roulette_fx();
     VBK_REG = 0;
 }
