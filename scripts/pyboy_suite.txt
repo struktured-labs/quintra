@@ -181,6 +181,7 @@ scripts/test_waygear_layout.py
 scripts/test_weapon_glyphs.py
 scripts/test_will_cap_notice.py
 scripts/test_will_ready_cue.py
+scripts/test_pack_slots.py
 scripts/test_will_max.py
 scripts/test_will_sfx.py
 scripts/test_will_tiers.py

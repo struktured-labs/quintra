@@ -279,7 +279,12 @@ def main():
             pb.tick()
         assert pb.memory[AIM_MODE] == mode
 
-        # SELECT reaches Gear; B resumes the room.
+        # SELECT reaches PACK SLOTS (#301), then Gear; B resumes the room.
+        assert "SEL SLOTS" in decode_row(pb, 16, 1, 18), decode_row(pb, 16, 1, 18)
+        press(pb, "select")
+        for _ in range(16):
+            pb.tick()
+        assert decode_row(pb, 0, 4, 12).strip() == "PACK SLOTS", decode_row(pb, 0, 4, 12)
         press(pb, "select")
         for _ in range(16):
             pb.tick()
