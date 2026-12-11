@@ -231,12 +231,12 @@ def kill_to_title(pb, label, need_body=False, projectile_tiles=None):
             f"({describe_tail(tail)}). Those are the stray dots around "
             "the title; a body-only tail does not cover them."
         )
-    # The animated Game Over (#189) ignores input for its first 20 frames;
-    # a press during the visor rise finishes the layout, the next one
-    # returns to the title.
+    # The death card (death_screen.c) takes START after a key release: the
+    # first accepted press skips the skull (from 45 frames), the next leaves
+    # the card (40 frames into it). Keep pressing until the title.
     for _ in range(20):
         pb.tick()
-    for _ in range(3):
+    for _ in range(8):
         press(pb, "start")
         if pb.memory[SCREEN] == 1:
             break
@@ -442,7 +442,10 @@ def park_colossus_tail(pb):
 
 
 def boss_death(reference, room_reference):
-    pb, _boss = enter_boss(0, keep_open=True)
+    # Pin the run seed: the Colossus' volley (and so whether pellets are
+    # still in OAM 20..39 at the fall) follows the run RNG, which menu-timing
+    # changes used to reroll. 181 is beta89's counter at enter_boss's A.
+    pb, _boss = enter_boss(0, keep_open=True, clock=181)
     park_colossus_tail(pb)
     # The owner's title capture is this exact pair: body tiles on the
     # prompt, and boss pellets (tile 208) still queued behind them.

@@ -51,13 +51,20 @@ def put16(pb, address, value):
     pb.memory[address + 1] = (value >> 8) & 0xFF
 
 
-def boot(class_id):
+def boot(class_id, clock=None):
+    """Start a run as class_id. With clock, loop_frame_counter is set just
+    before the confirming A, so the run seed (run_init: counter ^ const)
+    does not drift with title/menu timing changes."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     press(pb, "start")
     pb.tick(30)
     for _ in range(class_id):
         press(pb, "down", held=3, released=3)
+    if os.environ.get("QUINTRA_PRINT_CLOCK"):
+        print("[boot] clock at A", _clock(pb))
+    if clock is not None:
+        _set_clock(pb, clock)
     press(pb, "a")
     muted = False
     for _ in range(90):
@@ -68,6 +75,27 @@ def boot(class_id):
     assert pb.memory[SCREEN] == 5 and pb.memory[PLAYER] == class_id
     mute_vignettes(pb, ROM)
     return pb
+
+
+_CLOCK = None
+
+
+def _clock_addr():
+    global _CLOCK
+    if _CLOCK is None:
+        _CLOCK = addr("_loop_frame_counter")
+    return _CLOCK
+
+
+def _clock(pb):
+    c = _clock_addr()
+    return pb.memory[c] | (pb.memory[c + 1] << 8)
+
+
+def _set_clock(pb, value):
+    c = _clock_addr()
+    pb.memory[c] = value & 0xFF
+    pb.memory[c + 1] = (value >> 8) & 0xFF
 
 
 def clear_arena(pb):
