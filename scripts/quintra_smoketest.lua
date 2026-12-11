@@ -33,6 +33,11 @@ local ROW_LEN_ADDR = tonumber(os.getenv("QUINTRA_ROW_LEN_ADDR") or "0") or 0
 local ROW_PHRASE_ADDR = tonumber(os.getenv("QUINTRA_ROW_PHRASE_ADDR") or "0") or 0
 local ROW_ECHO_ADDR = tonumber(os.getenv("QUINTRA_ROW_ECHO_ADDR") or "0") or 0
 local PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
+-- puzzle.c publishes the active rune plates (#625): count, x[5], y[5], pitch[5].
+local RUNE_N_ADDR = tonumber(os.getenv("QUINTRA_RUNE_COUNT_ADDR") or "0") or 0
+local RUNE_X_ADDR = tonumber(os.getenv("QUINTRA_RUNE_X_ADDR") or "0") or 0
+local RUNE_Y_ADDR = tonumber(os.getenv("QUINTRA_RUNE_Y_ADDR") or "0") or 0
+local RUNE_P_ADDR = tonumber(os.getenv("QUINTRA_RUNE_PITCH_ADDR") or "0") or 0
 
 local LOG_FILE = OUT_DIR .. "/debug.log"
 local log_fh = io.open(LOG_FILE, "w")
@@ -535,35 +540,44 @@ local function solve_room_puzzle()
     elseif kind == 6 then
         return solve_prism_toggle()
     elseif kind == 2 then
-        local runes = {}
-        for y = 1, 15 do
-            for x = 1, 18 do
-                if emu:read8(TM_ADDR + y * 20 + x) == 33 then
-                    table.insert(runes, {x, y})
-                end
-            end
+        -- Rune phrase: plates sound pitch 0..n-1 and must be stepped in
+        -- pitch order, rising or falling per seed (puzzle.c). Read the
+        -- plates the cart published rather than scanning for a tile id:
+        -- the old tile-33 scan went stale when plates became note tiles
+        -- (BGT_NOTE_0 + pitch) and found nothing (#625).
+        if RUNE_N_ADDR == 0 or RUNE_X_ADDR == 0 or RUNE_Y_ADDR == 0
+                or RUNE_P_ADDR == 0 then
+            return false
         end
-        local orders = {
-            {1, 2, 3}, {1, 3, 2}, {2, 1, 3},
-            {2, 3, 1}, {3, 1, 2}, {3, 2, 1},
-        }
-        for _, order in ipairs(orders) do
-            for _, index in ipairs(order) do
-                local rune = runes[index]
-                if rune then
-                    emu:write8(PL_ADDR + 9, rune[1] * 8 - 8)
-                    emu:write8(PL_ADDR + 10, 0)
-                    emu:write8(PL_ADDR + 11, rune[2] * 8 - 12)
-                    emu:write8(PL_ADDR + 12, 0)
-                    tick(3)
-                    emu:write8(PL_ADDR + 9, 72)
-                    emu:write8(PL_ADDR + 10, 0)
-                    emu:write8(PL_ADDR + 11, 92)
-                    emu:write8(PL_ADDR + 12, 0)
-                    tick(3)
-                end
+        local n = emu:read8(RUNE_N_ADDR)
+        if n < 1 or n > 5 then return false end
+        local by_pitch = {}
+        for i = 0, n - 1 do
+            by_pitch[emu:read8(RUNE_P_ADDR + i) + 1] = {
+                emu:read8(RUNE_X_ADDR + i), emu:read8(RUNE_Y_ADDR + i)}
+        end
+        local function step_on(rune)
+            emu:write8(PL_ADDR + 9, rune[1] * 8 - 8)
+            emu:write8(PL_ADDR + 10, 0)
+            emu:write8(PL_ADDR + 11, rune[2] * 8 - 12)
+            emu:write8(PL_ADDR + 12, 0)
+            tick(3)
+            emu:write8(PL_ADDR + 9, 72)
+            emu:write8(PL_ADDR + 10, 0)
+            emu:write8(PL_ADDR + 11, 92)
+            emu:write8(PL_ADDR + 12, 0)
+            tick(3)
+        end
+        for _, falling in ipairs({false, true}) do
+            for k = 1, n do
+                local rune = by_pitch[falling and (n + 1 - k) or k]
+                if rune then step_on(rune) end
                 if emu:read8(PLK_ADDR) == 0 then return true end
             end
+        end
+        if log_fh then
+            log_fh:write(string.format("rune phrase stayed locked (n=%d)\n", n))
+            log_fh:flush()
         end
     end
     return emu:read8(PLK_ADDR) == 0
