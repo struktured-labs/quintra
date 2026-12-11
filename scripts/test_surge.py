@@ -144,6 +144,13 @@ def main():
                 expect = sorted([full] + [(full + 1) // 2] * (len(dmg) - 1))
                 assert len(dmg) == 3 and dmg == expect, (
                     f"class-1 surged fan damage {dmg}, want {expect}")
+            elif class_id == 2:
+                # #214 gap 7: at full HP Corvin's main feather carries +1
+                # (projectile_tail_fan); Gale Surge's second lane does not.
+                at_full = pb.memory[player + 2] == pb.memory[player + 1]
+                expect = sorted([full + at_full] + [full] * (len(dmg) - 1))
+                assert len(dmg) == 2 and dmg == expect, (
+                    f"class-2 surged feathers {dmg}, want {expect}")
             else:
                 assert all(d == full for d in dmg), \
                     f"class-{class_id} lacked shared Surge damage"

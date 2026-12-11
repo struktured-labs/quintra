@@ -275,3 +275,4 @@ scripts/test_colossus_relief.py
 scripts/test_tail_fan.py
 scripts/test_hexa_pilot_aim.py
 scripts/test_picsean_mending.py
+scripts/test_corvin_full_health.py

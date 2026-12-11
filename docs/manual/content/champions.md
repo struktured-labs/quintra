@@ -24,7 +24,7 @@ Five hearts. Magic 3. Attack 2. Defense 2. Speed 4. Role: armored tank. Weapon: 
 
 Caption: Corvin. Wing reads shadow. Ranged hunter.
 
-Three hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter, the roster's glass cannon. Weapon: returning feather, named Featherbarb, the hardest-hitting long shot. Power: Hex, a dark burst that turns a foe's shots on its friends; hold for Shadow Veil. Trait: crosses holes. A fall does not kill Corvin. The Rift Hook is that mercy for the other four. Three hearts and low defense are the price of that arc, though a Colossus lands only three of every four of its blows on him. Do not stand in the pattern while you wait for the feather to come home.
+Three hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter, the roster's glass cannon. Weapon: returning feather, named Featherbarb, the hardest-hitting long shot. At full health the feather strikes one harder, as Wolfkin's blade throws a beam. Power: Hex, a dark burst that turns a foe's shots on its friends; hold for Shadow Veil. Trait: crosses holes. A fall does not kill Corvin. The Rift Hook is that mercy for the other four. Three hearts and low defense are the price of that arc, though a Colossus lands only three of every four of its blows on him. Do not stand in the pattern while you wait for the feather to come home.
 
 ## Picsean
 
