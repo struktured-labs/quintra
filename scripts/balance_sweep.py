@@ -50,6 +50,7 @@ ADDR_ENV = {
     "QUINTRA_SEALED_ADDR": "_room_combat_sealed",
     "QUINTRA_PUZZLE_KIND_ADDR": "_room_puzzle_kind",
     "QUINTRA_PUZZLE_LOCKED_ADDR": "_room_puzzle_locked",
+    "QUINTRA_RUNE_LIT_ADDR": "_room_rune_lit_mask",
     "QUINTRA_CINDER_OPEN_ADDR": "_cinder_damage_open",
 }
 STATUS_HEADER = "skill,run,class,stage,frame,status,in_boss,low_hp,hp,hp_max"

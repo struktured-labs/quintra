@@ -5757,7 +5757,13 @@ while frames < LIMIT do
         elseif target.kind == 1 and target.giant ~= 0 then
             keys = quintra_giant_combat_keys(target, dx, dy, aim, held_style,
                 frames, px, py)
-        elseif QUINTRA_ARENA_H > 136
+        -- A no-damage stall recovery (flank_timer, below) runs an exact
+        -- firing-lane search over the whole court, so the seam heuristic
+        -- yields to it (#203). Otherwise the two pulled against each other
+        -- at the seam band: recovery walked north to the opening it found,
+        -- the seam sent the hero back south, and Wolfkin shuttled a few
+        -- pixels at x=72 for 86k frames (stage 1 room 4, run 3).
+        elseif QUINTRA_ARENA_H > 136 and flank_timer == 0
             and wide_court_seam_step(px, py, target.x, target.y) ~= nil then
             -- Large dungeon courts have a guaranteed cardinal cross between
             -- their streamed halves. A walker can roam through that seam and

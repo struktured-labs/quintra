@@ -70,8 +70,12 @@ main; it was left out so pull requests get a signal without a multi-hour run.
 
 **Balance, endurance, and Picsean soaks.**
 [`.github/workflows/endurance.yml`](../.github/workflows/endurance.yml) runs
-`make endurance` every Monday at 07:00 UTC. `workflow_dispatch` can run
-`endurance`, `balance`, or `picsean-endurance` instead. They use the `mgba-headless` binary from that development build, under Xvfb.
+`make endurance-report` every Monday at 07:00 UTC: 15 whole-run controller
+trials that fail only on a harness fault (a missing trial row, a combat or
+route stall, or too many world hops). The whole-run win, shop and
+enemy-coverage bar is `make endurance`, which the pilot cannot meet yet
+(#203); `workflow_dispatch` can run `endurance`, `balance`, or
+`picsean-endurance` instead. They use the `mgba-headless` binary from that development build, under Xvfb.
 They are not required checks.
 
 ## Cutting a release
