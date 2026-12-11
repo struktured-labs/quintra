@@ -50,6 +50,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   row bitmaps, probe masks and asm arguments, built and
 //                   read only inside riftwild_setpiece_apply(), a room build
 //                   that runs before the flood
+//   bytes 672..679  the flood's own read/write pointers and current cell
+//                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
+//                   608 bytes, so its tail is free during a flood
 // A screen borrower must be rebuilt on its screen's entry and must not be read
 // while a room is being built or a reward snapped (the flood's only
 // callers); the Compass opens over a paused room and runs neither.

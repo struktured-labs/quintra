@@ -14,19 +14,47 @@
 // most of the visible pause before a room slide. Keep the exact predicate
 // local to the generator's reachability pass; the live collision path retains
 // room_tile_walkable() as its authoritative entry point.
-static u8 spawn_tile_walkable(u8 t) {
-    return (t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3
-         || t == BGT_GRASS || t == BGT_PATH || t == BGT_WILD_FLOWER
-         || t == BGT_RUBBLE || t == BGT_DOOR || t == BGT_SPIKES
-         || t == BGT_SWITCH || t == BGT_PORTAL
-         || (t >= BGT_COLOSSUS_VOID && t <= BGT_COLOSSUS_HORN)
-         || t == HUD_COIN || (t >= HUD_DIGIT_0 && t <= HUD_DIGIT_0 + 9));
-}
+//
+// The predicates are one table, indexed by the tile id without its flood
+// mark (bit 7): a chain of compares per footprint tile was most of the
+// flood's cost on a Riftwild seam (#755). Bit 0 is walkable, bit 1 a prop
+// that blocks the full 16px body.
+#define SPAWN_WALK 1
+#define SPAWN_TALL 2
+static const u8 spawn_tile_flags[128] = {
+    [BGT_FLOOR] = SPAWN_WALK, [BGT_FLOOR2] = SPAWN_WALK,
+    [BGT_FLOOR3] = SPAWN_WALK, [BGT_GRASS] = SPAWN_WALK,
+    [BGT_PATH] = SPAWN_WALK, [BGT_WILD_FLOWER] = SPAWN_WALK,
+    [BGT_RUBBLE] = SPAWN_WALK, [BGT_DOOR] = SPAWN_WALK,
+    [BGT_SPIKES] = SPAWN_WALK, [BGT_SWITCH] = SPAWN_WALK,
+    [BGT_PORTAL] = SPAWN_WALK,
+    // BGT_COLOSSUS_VOID..BGT_COLOSSUS_HORN
+    [BGT_COLOSSUS_VOID + 0] = SPAWN_WALK,
+    [BGT_COLOSSUS_VOID + 1] = SPAWN_WALK,
+    [BGT_COLOSSUS_VOID + 2] = SPAWN_WALK,
+    [BGT_COLOSSUS_VOID + 3] = SPAWN_WALK,
+    [BGT_COLOSSUS_VOID + 4] = SPAWN_WALK,
+    [BGT_COLOSSUS_VOID + 5] = SPAWN_WALK,
+    [BGT_COLOSSUS_VOID + 6] = SPAWN_WALK,
+    [BGT_COLOSSUS_VOID + 7] = SPAWN_WALK,
+    [BGT_COLOSSUS_VOID + 8] = SPAWN_WALK,
+    [HUD_COIN] = SPAWN_WALK,
+    [HUD_DIGIT_0 + 0] = SPAWN_WALK, [HUD_DIGIT_0 + 1] = SPAWN_WALK,
+    [HUD_DIGIT_0 + 2] = SPAWN_WALK, [HUD_DIGIT_0 + 3] = SPAWN_WALK,
+    [HUD_DIGIT_0 + 4] = SPAWN_WALK, [HUD_DIGIT_0 + 5] = SPAWN_WALK,
+    [HUD_DIGIT_0 + 6] = SPAWN_WALK, [HUD_DIGIT_0 + 7] = SPAWN_WALK,
+    [HUD_DIGIT_0 + 8] = SPAWN_WALK, [HUD_DIGIT_0 + 9] = SPAWN_WALK,
+    [BGT_PILLAR] = SPAWN_TALL, [BGT_BLOCK] = SPAWN_TALL,
+    [BGT_BLOCK_TR] = SPAWN_TALL, [BGT_BLOCK_BL] = SPAWN_TALL,
+    [BGT_BLOCK_BR] = SPAWN_TALL,
+};
+// The table spells the Colossus span out; fail the build if it moves.
+typedef char spawn_colossus_span[
+    (BGT_COLOSSUS_HORN - BGT_COLOSSUS_VOID == 8) ? 1 : -1];
+#define SPAWN_FLAGS(t) spawn_tile_flags[(u8)((t) & 0x7F)]
 
-static u8 spawn_full_body_obstacle(u8 t) {
-    t &= 0x7F;
-    return t == BGT_PILLAR || t == BGT_BLOCK || t == BGT_BLOCK_TR
-        || t == BGT_BLOCK_BL || t == BGT_BLOCK_BR;
+static u8 spawn_tile_walkable(u8 t) {
+    return SPAWN_FLAGS(t) & SPAWN_WALK;
 }
 
 // Enemy placement intentionally retains its established feet-space flood so
@@ -37,8 +65,8 @@ static u8 reach_full_body;
 // A marked cell is the top-left of a clear 2x2 tile footprint. Flooding this
 // graph models the champion's body instead of a point: one-tile cracks may be
 // connected floor mathematically while remaining impossible to traverse.
-static u8 spawn_cell_open(u8 x, u8 y) {
-    if (x + 1 >= ROOM_W || y + 1 >= ROOM_H) return 0;
+// p is the footprint's top-left tile, on row y (bounds already checked).
+static u8 reach_open(const u8 *p, u8 y) {
     // The live hero has a feet-anchored walk box, but pillars and push blocks
     // collide with the complete 16px body. A floor apron immediately below
     // one of those props therefore is not a real standing cell even though
@@ -46,13 +74,23 @@ static u8 spawn_cell_open(u8 x, u8 y) {
     // omitting the upper-body row can strand one boon beneath a pillar while
     // its sibling remains collectible.
     if (reach_full_body && y
-            && (spawn_full_body_obstacle(room_tilemap[y - 1][x])
-            || spawn_full_body_obstacle(room_tilemap[y - 1][x + 1])))
+            && ((SPAWN_FLAGS(p[-ROOM_W]) | SPAWN_FLAGS(p[1 - ROOM_W]))
+                & SPAWN_TALL))
         return 0;
-    return spawn_tile_walkable((u8)(room_tilemap[y][x] & 0x7F))
-        && spawn_tile_walkable((u8)(room_tilemap[y][x + 1] & 0x7F))
-        && spawn_tile_walkable((u8)(room_tilemap[y + 1][x] & 0x7F))
-        && spawn_tile_walkable((u8)(room_tilemap[y + 1][x + 1] & 0x7F));
+    return SPAWN_FLAGS(p[0]) & SPAWN_FLAGS(p[1])
+        & SPAWN_FLAGS(p[ROOM_W]) & SPAWN_FLAGS(p[ROOM_W + 1]) & SPAWN_WALK;
+}
+
+// Row offsets, so the flood steps pointers instead of multiplying y by 20.
+static const u16 reach_row_off[ROOM_H] = {
+    0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280,
+    300, 320
+};
+#define REACH_CELL(x, y) (&room_tilemap[0][0] + reach_row_off[y] + (x))
+
+static u8 spawn_cell_open(u8 x, u8 y) {
+    if (x + 1 >= ROOM_W || y + 1 >= ROOM_H) return 0;
+    return reach_open(REACH_CELL(x, y), y);
 }
 
 // A generated room has only 340 cells. Spending a small slice of otherwise
@@ -62,21 +100,215 @@ static u8 spawn_cell_open(u8 x, u8 y) {
 // Not static: this is also the only large WRAM scratch block, and screens
 // that can never overlap a room build borrow its head (see spawn_reach.h).
 u16 reach_queue[ROOM_W * ROOM_H];
-static u16 reach_tail;
 
-static void reach_enqueue(u8 x, u8 y) {
-    if (x + 1 >= ROOM_W || y + 1 >= ROOM_H) return;
-    if (room_tilemap[y][x] & 0x80) return;
-    if (!spawn_cell_open(x, y)) return;
-    room_tilemap[y][x] |= 0x80;
-    reach_queue[reach_tail++] = (u16)(((u16)y << 8) | x);
+// The flood's own state lives in the queue's tail, which it never fills:
+// at most 19 x 16 cells (608 bytes) are queued (see spawn_reach.h). Read
+// and write pointers into the queue (entries are the packed (y << 8) | x
+// cells), then the cell being expanded.
+#define RQ_HEAD (*(u8 **)((u8 *)reach_queue + 672))
+#define RQ_TAIL (*(u8 **)((u8 *)reach_queue + 674))
+#define AS_RQ_HEAD _reach_queue+672
+#define AS_RQ_TAIL _reach_queue+674
+#define AS_RQ_P    _reach_queue+676
+#define AS_RQ_X    _reach_queue+678
+#define AS_RQ_Y    _reach_queue+679
+// reach_flood() hard-codes the 20 x 17 room (row 20, bounds 18 and 15).
+typedef char reach_flood_room_size[(ROOM_W == 20 && ROOM_H == 17) ? 1 : -1];
+
+// The BFS, in SM83 asm (#755): pop a cell, then try its four neighbours
+// with the same bounds and footprint tests as spawn_cell_open() /
+// reach_open(). A queued cell is an open footprint, so x <= ROOM_W - 2 and
+// y <= ROOM_H - 2: each neighbour needs only the bound on its own side
+// (west x > 0, east x < ROOM_W - 2, north y > 0, south y < ROOM_H - 2).
+// Each cell enters once and at most 19 x 16 are open, so the room-sized
+// queue cannot overflow. Neighbour order and results match the C flood.
+static void reach_flood(void) __naked {
+__asm
+30000$:
+    ld hl,#AS_RQ_HEAD
+    ld a,(hl+)
+    ld h,(hl)
+    ld l,a
+    ld a,(#AS_RQ_TAIL)
+    cp a,l
+    jr nz,30010$
+    ld a,(#AS_RQ_TAIL+1)
+    cp a,h
+    ret z
+30010$:
+    ld a,(hl+)
+    ld (#AS_RQ_X),a
+    ld c,a
+    ld a,(hl+)
+    ld (#AS_RQ_Y),a
+    ld b,a
+    ld a,l
+    ld (#AS_RQ_HEAD),a
+    ld a,h
+    ld (#AS_RQ_HEAD+1),a
+    ; cell = room_tilemap + y * 20 + x
+    ld h,#0
+    ld l,b
+    add hl,hl
+    add hl,hl
+    ld d,h
+    ld e,l
+    add hl,hl
+    add hl,hl
+    add hl,de
+    ld e,c
+    ld d,#0
+    add hl,de
+    ld de,#_room_tilemap
+    add hl,de
+    ld a,l
+    ld (#AS_RQ_P),a
+    ld a,h
+    ld (#AS_RQ_P+1),a
+    ; west
+    ld a,(#AS_RQ_X)
+    or a,a
+    jr z,30100$
+    dec a
+    ld b,a
+    ld a,(#AS_RQ_Y)
+    ld c,a
+    ld hl,#AS_RQ_P
+    ld a,(hl+)
+    ld h,(hl)
+    ld l,a
+    dec hl
+    call 32000$
+30100$:
+    ; east
+    ld a,(#AS_RQ_X)
+    cp a,#18
+    jr nc,30200$
+    inc a
+    ld b,a
+    ld a,(#AS_RQ_Y)
+    ld c,a
+    ld hl,#AS_RQ_P
+    ld a,(hl+)
+    ld h,(hl)
+    ld l,a
+    inc hl
+    call 32000$
+30200$:
+    ; north
+    ld a,(#AS_RQ_Y)
+    or a,a
+    jr z,30300$
+    dec a
+    ld c,a
+    ld a,(#AS_RQ_X)
+    ld b,a
+    ld hl,#AS_RQ_P
+    ld a,(hl+)
+    ld h,(hl)
+    ld l,a
+    ld de,#-20
+    add hl,de
+    call 32000$
+30300$:
+    ; south
+    ld a,(#AS_RQ_Y)
+    cp a,#15
+    jp nc,30000$
+    inc a
+    ld c,a
+    ld a,(#AS_RQ_X)
+    ld b,a
+    ld hl,#AS_RQ_P
+    ld a,(hl+)
+    ld h,(hl)
+    ld l,a
+    ld de,#20
+    add hl,de
+    call 32000$
+    jp 30000$
+
+    ; Try the footprint at HL = (B, C): skip it if marked or not open,
+    ; else mark it and queue (C << 8) | B.
+32000$:
+    bit 7,(hl)
+    ret nz
+    ld a,(#_reach_full_body)
+    or a,a
+    jr z,32100$
+    ld a,c
+    or a,a
+    jr z,32100$
+    push hl
+    ld de,#-20
+    add hl,de
+    ld a,(hl+)
+    call 33000$
+    and a,#2
+    jr nz,32090$
+    ld a,(hl)
+    call 33000$
+    and a,#2
+    jr nz,32090$
+    pop hl
+32100$:
+    push hl
+    ld a,(hl+)
+    call 33000$
+    rra
+    jr nc,32090$
+    ld a,(hl)
+    call 33000$
+    rra
+    jr nc,32090$
+    ld de,#19
+    add hl,de
+    ld a,(hl+)
+    call 33000$
+    rra
+    jr nc,32090$
+    ld a,(hl)
+    call 33000$
+    rra
+    jr nc,32090$
+    pop hl
+    set 7,(hl)
+    ld hl,#AS_RQ_TAIL
+    ld a,(hl+)
+    ld h,(hl)
+    ld l,a
+    ld a,b
+    ld (hl+),a
+    ld a,c
+    ld (hl+),a
+    ld a,l
+    ld (#AS_RQ_TAIL),a
+    ld a,h
+    ld (#AS_RQ_TAIL+1),a
+    ret
+32090$:
+    pop hl
+    ret
+
+    ; A = spawn_tile_flags[A & 0x7F]; keeps HL, BC.
+33000$:
+    and a,#0x7F
+    ld de,#_spawn_tile_flags
+    add a,e
+    ld e,a
+    adc a,d
+    sub a,e
+    ld d,a
+    ld a,(de)
+    ret
+__endasm;
 }
 
 // The high bit is free in BG tile IDs and is cleared before procgen returns.
 void mark_spawn_reachable(void) BANKED {
     u8 sx = (u8)((player.x + 2) >> 3);
     u8 sy = (u8)((player.y + 8) >> 3);
-    u16 head = 0;
+    u8 *p;
     // The marker intentionally covers the compact 20x17 storage plane; the
     // extension strips live in separate arrays. A hero entering a scrolling
     // court from its true west/north neighbour can therefore begin at
@@ -94,20 +326,13 @@ void mark_spawn_reachable(void) BANKED {
         sx = ROOM_W - 2;
     }
     if (!spawn_cell_open(sx, sy)) return;
-    reach_tail = 0;
-    reach_enqueue(sx, sy);
-    while (head < reach_tail) {
-        u16 packed = reach_queue[head++];
-        u8 x = (u8)packed;
-        u8 y = (u8)(packed >> 8);
-        if (x) reach_enqueue((u8)(x - 1), y);
-        if (x + 1 < ROOM_W) reach_enqueue((u8)(x + 1), y);
-        if (y) reach_enqueue(x, (u8)(y - 1));
-        if (y + 1 < ROOM_H) reach_enqueue(x, (u8)(y + 1));
-        // Every cell enters exactly once, so the fixed room-sized queue
-        // cannot overflow even when the whole chamber is open.
-        if (reach_tail >= ROOM_W * ROOM_H) return;
-    }
+    p = REACH_CELL(sx, sy);
+    if (p[0] & 0x80) return;
+    p[0] |= 0x80;
+    reach_queue[0] = (u16)(((u16)sy << 8) | sx);
+    RQ_HEAD = (u8 *)reach_queue;
+    RQ_TAIL = (u8 *)(reach_queue + 1);
+    reach_flood();
 }
 
 void mark_enemy_spawn_reachable(void) BANKED {
