@@ -205,19 +205,14 @@ static u8 cache_cell_solve(void) {
  * its size and the mission roles all derive from them. Solving it costs up
  * to ~100 banked neighbour probes, and a room entry asks for it many times
  * (18 calls entering the Void Lord arena, an 84-frame freeze with the
- * music held and then lurching forward). Memoize it per seed and stage, as
- * run_state_dungeon_entry_cell already does. The tag stores
- * bosses_beaten + 1 so zeroed WRAM reads as empty. */
-static u32 cache_cell_seed;
-static u8 cache_cell_tag;
-static u8 cache_cell_value;
+ * music held and then lurching forward). The memo rides on the entry
+ * cell's, which has the same key: refreshing that one first clears this
+ * byte whenever the seed or stage changes (run_state_entry.c). */
+extern u8 run_state_cache_cell_memo;
 
 u8 run_state_dungeon_cache_cell(void) BANKED {
-    if (cache_cell_tag != (u8)(run_state.bosses_beaten + 1)
-        || cache_cell_seed != run_state.run_seed) {
-        cache_cell_value = cache_cell_solve();
-        cache_cell_seed = run_state.run_seed;
-        cache_cell_tag = (u8)(run_state.bosses_beaten + 1);
-    }
-    return cache_cell_value;
+    (void)run_state_dungeon_entry_cell();
+    if (!(run_state_cache_cell_memo & 0x80u))
+        run_state_cache_cell_memo = (u8)(cache_cell_solve() | 0x80u);
+    return (u8)(run_state_cache_cell_memo & 0x7Fu);
 }

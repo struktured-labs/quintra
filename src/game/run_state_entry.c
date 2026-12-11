@@ -65,6 +65,10 @@ static u16 entry_mix(void) {
 static u32 entry_cache_seed;
 static u8 entry_cache_tag;
 static u8 entry_cache_cell;
+/* run_state_dungeon_cache_cell's memo (mission_graph.c): bit 7 = valid,
+ * low bits = the cell. It shares this memo's (seed, stage) key, so a
+ * recompute here clears it. One byte: WRAM is at the stack floor. */
+u8 run_state_cache_cell_memo;
 
 u8 run_state_dungeon_entry_cell(void) BANKED {
     /* WRAM scratch: a 30-cell BFS from the boss would overflow the stack. */
@@ -125,6 +129,7 @@ u8 run_state_dungeon_entry_cell(void) BANKED {
     entry_cache_seed = run_state.run_seed;
     entry_cache_tag = (u8)(run_state.bosses_beaten + 1);
     entry_cache_cell = result;
+    run_state_cache_cell_memo = 0;
     return result;
 }
 
