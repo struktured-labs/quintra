@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The PyBoy pilot sees a Fold Star's bloom and laser cells (#263 slice 8).
 
-With report_fold_cells on (opt-in), quintra_pyboy_env reports the star's
+With report_fold_cells on (the default since #807), quintra_pyboy_env reports the star's
 BG cells as obs["hazards"] of kind "fold" (hot veins delay 0, ghost cells
 as a warning) while a live star has its bloom or laser out. Live ROM, an N=3 star planted in the opening room:
 
@@ -13,6 +13,7 @@ as a warning) while a live star has its bloom or laser out. Live ROM, an N=3 sta
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -58,7 +59,9 @@ def star_flags(env):
 
 def main() -> int:
     env = QuintraPyBoyEnv(DEFAULT_ROM)
-    check(not env.report_fold_cells, "fold cells are opt-in (off by default)")
+    want = os.environ.get("QUINTRA_FOLD_CELLS", "1") != "0"
+    check(env.report_fold_cells == want,
+          "fold cells are reported by default (#807); QUINTRA_FOLD_CELLS=0 hides them")
     env.report_fold_cells = True
     try:
         obs = env.reset(0)

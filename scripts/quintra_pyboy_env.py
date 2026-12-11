@@ -505,12 +505,12 @@ class QuintraPyBoyEnv:
     # fold_laser.c). The same Mire tiles are Colossus art in a boss arena,
     # so cells count only while a live Fold Star has its bloom (ai_data[5]
     # bit 6) or laser (bit 5) out. A ghost cell is a warning (delay > 0).
-    # Opt-in: the shared pilot's evasion, built for a few boss parts, does
-    # worse in multi-star rooms when it sees every cell (it is boxed in or
-    # backs out of the room, #807), so balance runs keep main's view
-    # until that is fixed. scripts/fold_star_balance.py turns it on.
-    # QUINTRA_FOLD_CELLS=1 turns it on for any balance script (#807 A/B).
-    report_fold_cells = os.environ.get("QUINTRA_FOLD_CELLS") == "1"
+    # On by default (#807): it was opt-in while the pilot did worse seeing
+    # every cell. #834 fixed the room exits behind that (the double-tap
+    # guard), and over 100 stage 3 Fold Star fights the pilot cleared 47
+    # with the cells shown and 45 hidden. QUINTRA_FOLD_CELLS=0 hides them
+    # for an A/B; scripts/fold_star_balance.py --blind does the same.
+    report_fold_cells = os.environ.get("QUINTRA_FOLD_CELLS", "1") != "0"
     FOLD_STAR, FOLD_GHOST, FOLD_HOT = 11, 55, (56, 57, 58, 59)
 
     def _fold_cells(self, mem) -> list[dict[str, int]]:
