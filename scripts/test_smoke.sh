@@ -39,6 +39,30 @@ PC_ADDR=$(grep 'DEF _prism_class ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $
 
 echo "[smoke] running $ROM under headless mGBA (run_state @ ${RS_ADDR:-unknown})..."
 unset DISPLAY WAYLAND_DISPLAY
+# The emulator, its xvfb-run and its Xvfb run in a session of their own, and
+# only that session is stopped afterwards (#622). Killing by pattern
+# ('Xvfb :') took down every other headless run on a shared host. A session,
+# not a process group: GNU timeout moves itself to a new group, but it stays
+# in the session setsid made. No job control, so setsid execs in place and
+# $! is the session leader.
+set +m
+EMU_PID=
+stop_emulator() {
+    [ -n "$EMU_PID" ] || return 0
+    if [ "$(ps -o sid= -p "$EMU_PID" 2>/dev/null | tr -d ' ')" = "$EMU_PID" ]; then
+        pkill -TERM -s "$EMU_PID" 2>/dev/null || true
+        for _ in 1 2 3 4 5 6 7 8; do
+            pgrep -s "$EMU_PID" >/dev/null 2>&1 || break
+            sleep 0.25
+        done
+        pkill -KILL -s "$EMU_PID" 2>/dev/null || true
+    else
+        kill "$EMU_PID" 2>/dev/null || true
+    fi
+    wait "$EMU_PID" 2>/dev/null || true
+    EMU_PID=
+}
+trap stop_emulator EXIT
 QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
     QUINTRA_OUT_DIR="$OUT_DIR" QUINTRA_RS_ADDR="$RS_ADDR" QUINTRA_PL_ADDR="$PL_ADDR" \
     QUINTRA_EN_ADDR="$EN_ADDR" QUINTRA_TM_ADDR="$TM_ADDR" QUINTRA_SCREEN_ADDR="$LS_ADDR" \
@@ -49,7 +73,7 @@ QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
     QUINTRA_ROW_LEN_ADDR="$RLEN_ADDR" QUINTRA_ROW_PHRASE_ADDR="$RPH_ADDR" \
     QUINTRA_ROW_ECHO_ADDR="$RECHO_ADDR" \
     QUINTRA_PRISM_CLASS_ADDR="$PC_ADDR" \
-    timeout 60 xvfb-run -a mgba-qt "$ROM" \
+    setsid timeout 60 xvfb-run -a mgba-qt "$ROM" \
         --script "$SCRIPT_DIR/quintra_smoketest.lua" \
         -l 0 >"$OUT_DIR/emulator.log" 2>&1 &
 EMU_PID=$!
@@ -61,11 +85,8 @@ for _ in $(seq 1 240); do
     if ! kill -0 "$EMU_PID" 2>/dev/null; then break; fi
     sleep 0.25
 done
-kill "$EMU_PID" 2>/dev/null || true
-wait "$EMU_PID" 2>/dev/null || true
+stop_emulator
 grep -v 'Window\|Qt\|libpng' "$OUT_DIR/emulator.log" || true
-
-pkill -9 -f 'Xvfb :' 2>/dev/null || true
 
 PASS=0 FAIL=0 TOTAL=0
 # check <name> <min_colors>: the screenshot must exist AND contain at
