@@ -9,6 +9,7 @@
 #include "game/magic.h"
 #include "game/player.h"
 #include "game/projectile.h"
+#include "game/conv_shape.h"
 #include "game/room.h"
 #include "game/status.h"
 #include "game/will.h"
@@ -120,8 +121,7 @@ void magic_convergence(u8 raw) BANKED {
     magic_conv_giant = 0;
     g_shot_element = conv_elem[c];
     for (k = 0; k < LANES; ++k) {
-        u8 s = projectile_spawn_player(dir8_dx[k], dir8_dy[k], conv_dmg,
-            PROJ_SPIKE);
+        u8 s = conv_shape_spawn(k, conv_dmg);   // per-hero shape (#214)
         entity_t *e;
         slot_of[k] = s;
         if (s == 0xFF) continue;
