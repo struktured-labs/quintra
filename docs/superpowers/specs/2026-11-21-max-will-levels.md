@@ -1079,6 +1079,33 @@ Deviations from 10.2-10.4, on purpose:
 - **Oath arts are unchanged** (10.1 / 10.5): each art already has its own
   element, and retuning the Oath ladder stays out of scope.
 
+### 10.7 Per-hero shapes (#214 gap 6, 2026-12-11)
+
+The shared ring was the last thing in Convergence that every hero did the
+same way. Each hero now fires its own pattern, and everything else in 10.6
+is unchanged: eight lanes, per-lane damage, the riders, Will scaling, the
+MP dump and the i-frames.
+
+| Hero | Shape |
+|---|---|
+| Wolfkin | 8-way ring (unchanged) |
+| Sauran | cross: two parallel lanes per cardinal, 8 px apart |
+| Corvin | volley along `player_aim_dir`: 4 parallel lanes 6 px apart, plus 2 on each neighbouring diagonal |
+| Picsean | 8-way ring (unchanged; the shatter sets it apart) |
+| Vespine | 8-way ring at 1.5x lane speed, two thirds the life (same reach) |
+
+- **The chord cap still bounds every shape.** All eight lanes fire on one
+  frame, and the Colossus cap is per collision sweep. Lanes spaced along
+  one line would land on later frames and get past it.
+- **Corvin's volley** can land up to the cap (4 hits) on a Colossus in
+  front of him, where the ring landed 1-2.
+- **Picsean's shatter** still reads lane k as dir8 k, which holds because
+  her shape stays the ring.
+
+Code: `src/game/conv_shape.c` (bank 38). `magic_convergence` spawns each
+lane through `conv_shape_spawn`; `CONV_SHAPES 0` restores the ring. Test:
+`scripts/test_convergence_shapes.py`.
+
 ### Carbon review (2026-11-21, spell-levels pass)
 
 Verdict: **ship with nits** ($0.1261; running logged total $8.3402).
