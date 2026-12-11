@@ -5,6 +5,8 @@
 #include "core/types.h"
 #include "game/inventory_copy.h"
 #include "render/text.h"
+#include "game/claw_forms.h"
+#include "game/player.h"
 
 void inventory_write_weapon_tip(u8 index) BANKED {
     static const char *const tips[7] = {
@@ -12,6 +14,15 @@ void inventory_write_weapon_tip(u8 index) BANKED {
         "PIERCE BUBBLE MAX", "FAST CRIT MAX", "SLOW SWEEP MAX",
         "LONG STAB MAX",
     };
+    // The Claw Sword names its form (#210), with what the form adds.
+    static const char *const claw_tips[4] = {
+        "FANGCLAW STAB MAX", "RENDCLAW BLEEDS", "SHARDCLAW CRACKS",
+        "REAPCLAW DRAGS IN",
+    };
+    if (index == 0) {
+        text_write(claw_tips[CLAW_FORM()]);
+        return;
+    }
     if (index < 5) {
         text_write(tips[index]);
         return;

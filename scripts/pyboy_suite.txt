@@ -77,6 +77,7 @@ scripts/test_corvin_max_will_pickup.py
 scripts/test_corvin_murder_capacity.py
 scripts/test_crystal_drum_hiss.py
 scripts/test_crystal_focus.py
+scripts/test_fractal_performance.py
 scripts/test_kill_oam_holes.py
 scripts/test_large_boss_focus.py
 scripts/test_damage_hud.py
@@ -99,6 +100,8 @@ scripts/test_enemy_identity.py
 scripts/test_firing_performance.py
 scripts/test_fold_star_depth.py
 scripts/test_fold_star_bloom.py
+scripts/test_fold_bloom_busy.py
+scripts/test_fold_bloom_plan.py
 scripts/test_enemy_patterns.py
 scripts/test_enemy_spawn_terrain.py
 scripts/test_farfold_cache.py

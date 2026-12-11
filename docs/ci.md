@@ -123,6 +123,42 @@ pushes `web`, so the workflow does not create a `rom` channel. The standalone
 CI artifact, or build `rom/working/quintra.gbc` locally.
 
 The step runs only when the repository secret **`BUTLER_API_KEY`** is set
-(an itch.io API key). If the secret is absent, the step is skipped and the
-GitHub Release is still created. No other secret is required.
-`GITHUB_TOKEN` is provided by Actions and is what creates the Release.
+(an itch.io API key). No other secret is required. `GITHUB_TOKEN` is
+provided by Actions and is what creates the Release.
+
+If the secret is absent, the GitHub Release is still created, but the run
+**fails** (#704). It used to skip silently, which let beta90 and beta91 look
+green while itch.io was still on the previous build. Without the secret:
+
+- *Detect itch.io credentials* raises an `itch.io not published` error
+  annotation and writes the fallback commands for this tag into the job
+  summary;
+- *Publish struktured/quintra:web* is skipped;
+- the last step, *Fail when itch.io was not published*, exits 1, so the tag's
+  run is red until someone pushes the web build by hand.
+
+Only the repository owner can add the secret. Agents never set it, read it,
+or handle the key.
+
+#### Local butler fallback
+
+Use this when a tag's release run is red with `itch.io not published`. Run it
+on a machine where `butler login` has already been done (`butler status`
+shows the account). Never paste a key into a shell, file, log or issue.
+
+1. Check out the tag: `git checkout vX.Y.Z-betaN`.
+2. Build the cartridge: `make gen && make rom/working/quintra.gbc`.
+3. Check that `sha256sum rom/working/quintra.gbc` matches the hash the tag's
+   release run printed in *Link ROM and run release cart checks*. If it does
+   not, stop: the local toolchain differs from CI.
+4. Build the web bundle for that version:
+   `QUINTRA_WEB_VERSION=vX.Y.Z-betaN tools/build_itch_web.sh`.
+5. Push it:
+   `butler push --if-changed --userversion vX.Y.Z-betaN builds/itch-web struktured/quintra:web`.
+6. Confirm with `butler status struktured/quintra:web`: the `web` channel
+   shows the new build with user version `vX.Y.Z-betaN`. Note the build number
+   on the release's issue or PR.
+
+The red release run stays red; rerunning it changes nothing until the secret
+exists. `tools/deploy_itch.sh --publish` does the same build and push, but it
+takes the version from `build.json`, so set `QUINTRA_WEB_VERSION` first.

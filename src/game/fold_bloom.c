@@ -21,6 +21,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/fold_bloom.h"
 #include "game/fold_depth.h"
@@ -66,7 +67,15 @@ static const u8 level_retract[4] = { 0, 12, 8, 8 };
 #define ROOT_FRAMES 4
 #define HOLD_FRAMES 24
 
-// Phase boundaries for depth n, filled on demand (stack only).
+// Phase boundaries per depth n (index 0 unused). Each level is ghosted for
+// level_ghost frames, then grows one cell every 4 frames; the hold follows
+// the last level; levels retract in reverse order. These used to be rebuilt
+// by a loop on every bloom frame, which cost about a third of the bloom's
+// per-frame time (#707). The values are that loop, evaluated:
+//   t = ROOT_FRAMES; for l in 1..n: ghost[l] = t; t += level_ghost[l];
+//     grow[l] = t; t += level_len[l] * 4;  hold = t; t += HOLD_FRAMES;
+//   for l in n..1: retract[l] = t; t += level_retract[l];  total = t.
+// scripts/test_fold_bloom_plan.py re-derives them from the tables above.
 typedef struct {
     u8 ghost[4];
     u8 grow[4];
@@ -75,22 +84,13 @@ typedef struct {
     u8 total;
 } bloom_plan_t;
 
-static void plan(u8 n, bloom_plan_t *p) {
-    u8 t = ROOT_FRAMES, l;
-    for (l = 1; l <= n; ++l) {
-        p->ghost[l] = t;
-        t = (u8)(t + level_ghost[l]);
-        p->grow[l] = t;
-        t = (u8)(t + (u8)(level_len[l] << 2));
-    }
-    p->hold = t;
-    t = (u8)(t + HOLD_FRAMES);
-    for (l = n; l; --l) {
-        p->retract[l] = t;
-        t = (u8)(t + level_retract[l]);
-    }
-    p->total = t;
-}
+static const bloom_plan_t bloom_plans[4] = {
+    { { 0, 0, 0, 0 },   { 0, 0, 0, 0 },    { 0, 0, 0, 0 },      0,  0 },
+    { { 0, 4, 0, 0 },   { 0, 28, 0, 0 },   { 0, 64, 0, 0 },    40, 76 },
+    { { 0, 4, 40, 0 },  { 0, 28, 60, 0 },  { 0, 100, 92, 0 },  68, 112 },
+    { { 0, 4, 40, 68 }, { 0, 28, 60, 88 }, { 0, 132, 124, 116 }, 92, 144 },
+};
+#define PLAN(e) (&bloom_plans[FOLD_DEPTH(e) & 3])
 
 static u8 cell_state(const bloom_plan_t *p, u8 cell, u8 u) {
     u8 l = arm_level[cell], s = arm_step[cell];
@@ -104,7 +104,8 @@ static u8 cell_state(const bloom_plan_t *p, u8 cell, u8 u) {
 }
 
 // Only plain floor carries a tendril: its restore is the room tile with the
-// floor palette (or the puzzle's own floor palette).
+// floor palette (or the puzzle's own floor palette). paint_arm inlines the
+// same rule in u8 for speed (#707); keep the two in step.
 static u8 plain_floor(i16 tx, i16 ty) {
     u8 t;
     if (tx < 1 || ty < 1) return 0;
@@ -124,7 +125,7 @@ static void cell_pos(entity_t *e, u8 arm, u8 cell, i16 *tx, i16 *ty) {
     *ty = (i16)e->ai_data[3] + dy;
 }
 
-static void stamp(i16 tx, i16 ty, u8 st, u8 kind) {
+static void stamp(u8 tx, u8 ty, u8 st, u8 kind) {
     u8 tile, attr;
     u8 mx = ROOM_BG_MAP_X(tx), my = ROOM_BG_MAP_Y(ty);
     if (st == CELL_HOT) {
@@ -134,8 +135,8 @@ static void stamp(i16 tx, i16 ty, u8 st, u8 kind) {
         tile = BGT_COLOSSUS_VOID;
         attr = BGPAL_WALL;
     } else {
-        tile = room_tile_at_px(tx << 3, ty << 3);
-        attr = PUZZLE_ATTR_OVERRIDE((u8)tx, (u8)ty, tile);
+        tile = room_tile_at_px((i16)tx << 3, (i16)ty << 3);
+        attr = PUZZLE_ATTR_OVERRIDE(tx, ty, tile);
         if (attr == 0xFF) attr = BGPAL_FLOOR;
     }
     VBK_REG = 0;
@@ -145,41 +146,63 @@ static void stamp(i16 tx, i16 ty, u8 st, u8 kind) {
     VBK_REG = 0;
 }
 
-// Bit l set when some level-l cell changes state at aligned frame t. Cells
-// only change on 4-frame boundaries, so most boundaries change nothing.
-static u8 changing_levels(const bloom_plan_t *p, u8 n, u8 t) {
-    u8 l, mask = 0;
-    for (l = 1; l <= n; ++l) {
-        u8 len4 = (u8)(level_len[l] << 2);
-        if (t == p->ghost[l]
-            || (t >= p->grow[l] && t < (u8)(p->grow[l] + len4))
-            || (t >= p->retract[l] && t <= (u8)(p->retract[l] + level_retract[l])))
-            mask |= (u8)(1 << l);
-    }
-    return mask;
-}
+// Bit l set when some level-l cell changes state at aligned frame t, per
+// depth, indexed by t / 4 (t = 0 .. 144). Cells only change on 4-frame
+// boundaries, so most boundaries change nothing. Evaluated from the plan:
+// l changes at t == ghost[l], at grow[l] <= t < grow[l] + 4 * level_len[l],
+// and at retract[l] <= t <= retract[l] + level_retract[l]. It was a loop on
+// every bloom frame (#707); scripts/test_fold_bloom_plan.py re-derives it.
+#define CHANGE_STEPS 37
+static const u8 change_mask[4][CHANGE_STEPS] = {
+    { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { 0, 2, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { 0, 2, 0, 0, 0, 0, 0, 2, 2, 2, 4, 0, 0, 0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 4, 4, 6, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { 0, 2, 0, 0, 0, 0, 0, 2, 2, 2, 4, 0, 0, 0, 0, 4, 4, 8, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 8, 8, 12, 4, 6, 2, 2, 2 },
+};
 
 // Draw the cells of one arm whose state differs between aligned frames
 // `was` and `t` (every live cell when force is set). Cells past a wall are
-// never drawn. One arm per frame keeps the cost to at most 11 cells.
+// never drawn. One arm per frame keeps the cost to at most 11 cells. Only a
+// level that changes at t is re-evaluated; the others still walk the floor
+// check, since a deeper cell needs its parent on floor. Cells are u8 (a room
+// is at most 31 cells across), which SDCC handles far faster than i16.
 static void paint_arm(entity_t *e, const bloom_plan_t *p, u8 arm, u8 t, u8 was,
                       u8 force) {
-    u8 c, n = FOLD_DEPTH(e), top = n;
+    u8 c, top, mask, cx, cy, wmax, hmax;
     u8 ok[ARM_CELLS];
-    if (!force) {
-        u8 mask = changing_levels(p, n, t);
+    if (force) {
+        mask = 0x0E;
+        top = FOLD_DEPTH(e);
+    } else {
+        mask = change_mask[FOLD_DEPTH(e) & 3][t >> 2];
         if (!mask) return;
         top = (mask & 8) ? 3 : (mask & 4) ? 2 : 1;
     }
+    cx = e->ai_data[2];
+    cy = e->ai_data[3];
+    wmax = (u8)((room_world_width >> 3) - 1);
+    hmax = (u8)((room_world_height >> 3) - 1);
     for (c = 0; c < ARM_CELLS; ++c) {
-        i16 tx, ty;
-        u8 st, kind;
+        u8 l = arm_level[c], tx, ty, st, kind, tile;
+        i8 dx, dy;
         ok[c] = 0;
-        if (arm_level[c] > top) break;
+        if (l > top) break;
         if (arm_parent[c] != NO_PARENT && !ok[arm_parent[c]]) continue;
-        cell_pos(e, arm, c, &tx, &ty);
-        if (!plain_floor(tx, ty)) continue;
+        dx = arm_dx[c];
+        dy = arm_dy[c];
+        if (arm & 1) dx = (i8)-dx;
+        if (arm & 2) dy = (i8)-dy;
+        // A negative offset wraps past wmax/hmax and fails the bounds test.
+        tx = (u8)(cx + (u8)dx);
+        ty = (u8)(cy + (u8)dy);
+        if (!tx || !ty || tx >= wmax || ty >= hmax) continue;
+        if (room_puzzle_kind == PUZZLE_PHASE_GATE && ty == room_puzzle_visual_y)
+            continue;
+        tile = room_tile_at_px((i16)tx << 3, (i16)ty << 3);
+        if (tile != BGT_FLOOR && tile != BGT_FLOOR2 && tile != BGT_FLOOR3)
+            continue;
         ok[c] = 1;
+        if (!(mask & (u8)(1u << l))) continue;
         st = cell_state(p, c, t);
         if (!force && st == cell_state(p, c, was)) continue;
         kind = arm_kind[c];
@@ -242,12 +265,28 @@ static u8 touches_player(entity_t *e, const bloom_plan_t *p, u8 u) {
     return sample_hot(e, p, u, x + 11, y + 14);
 }
 
+// Enemies other than Fold Stars that are awake on camera, stopping at the
+// valve. Once per beat, never per frame.
+static u8 room_is_busy(void) {
+    u8 i, n = 0;
+    if (!FOLD_BLOOM_BUSY) return 0;
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        entity_t *o = &entities[i];
+        if (o->type != ENT_ENEMY
+            || (o->flags & (EF_ACTIVE | EF_ALIVE | EF_ON_SCREEN))
+               != (EF_ACTIVE | EF_ALIVE | EF_ON_SCREEN)
+            || o->ai_data[0] == ENEMY_FOLD_STAR) continue;
+        if (++n >= FOLD_BLOOM_BUSY) return 1;
+    }
+    return 0;
+}
+
 u8 fold_bloom_begin(entity_t *e) BANKED {
-    bloom_plan_t p;
     i16 cx, cy;
     if (FOLD_DEPTH(e) < 2) return 0;
     // Boss rooms own the colossus slots for their own art.
     if (procgen_current_room_is_boss || run_state_was_cleared_boss()) return 0;
+    if (room_is_busy()) return 0;
     cx = (e->x + 4) >> 3;
     cy = (e->y + 4) >> 3;
     if (cx < 1 || cy < 1 || cx > 62 || cy > 62) return 0;
@@ -259,32 +298,30 @@ u8 fold_bloom_begin(entity_t *e) BANKED {
     tiles_load_colossus_bg(4);   // the Mire root bud and vein tiles
     e->ai_data[5] |= FOLD_BLOOMING;
     sfx_play(SFX_TICK);
-    plan(FOLD_DEPTH(e), &p);
-    return p.total;
+    return PLAN(e)->total;
 }
 
 void fold_bloom_tick(entity_t *e) BANKED {
-    bloom_plan_t p;
+    const bloom_plan_t *p = PLAN(e);
     u8 u;
-    plan(FOLD_DEPTH(e), &p);
     // ai_data[1] counts down from total - 1 to 0.
-    u = (u8)(p.total - 1 - e->ai_data[1]);
+    u = (u8)(p->total - 1 - e->ai_data[1]);
     {
         u8 arm = (u8)(u & 3), t = (u8)(u & 0xFC);
         if (t >= 4) {
             // The hold repaints every live cell once: a Leybeam ending or
             // the map screen redraws the room and would eat live cells.
-            paint_arm(e, &p, arm, t, (u8)(t - 4), t == p.hold);
+            paint_arm(e, p, arm, t, (u8)(t - 4), t == p->hold);
         }
         if (!arm) {
             u8 l;
             for (l = 2; l <= FOLD_DEPTH(e); ++l)
-                if (u == p.ghost[l]) sfx_play(SFX_TICK);
+                if (u == p->ghost[l]) sfx_play(SFX_TICK);
         }
     }
-    if (u >= p.grow[1] && u < p.retract[1]
+    if (u >= p->grow[1] && u < p->retract[1]
         && player.iframes == 0 && player.hp && !death_timer
-        && touches_player(e, &p, u)) {
+        && touches_player(e, p, u)) {
         // Leybeam rule: one half-heart, ordinary i-frames, never the last.
         if (player.hp > 1) player.hp--;
         player.iframes = 20;
@@ -294,12 +331,11 @@ void fold_bloom_tick(entity_t *e) BANKED {
 }
 
 void fold_bloom_end(entity_t *e) BANKED {
-    bloom_plan_t p;
+    const bloom_plan_t *p = PLAN(e);
     u8 arm;
-    plan(FOLD_DEPTH(e), &p);
     // The last boundary: the level-1 base cells go back to the room tile.
     // Every arm has already drawn the boundary before it.
     for (arm = 0; arm < 4; ++arm)
-        paint_arm(e, &p, arm, p.total, (u8)(p.total - 4), 0);
+        paint_arm(e, p, arm, p->total, (u8)(p->total - 4), 0);
     e->ai_data[5] &= (u8)~FOLD_BLOOMING;
 }

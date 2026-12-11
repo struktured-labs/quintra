@@ -11,7 +11,7 @@ stage-9 Colossus fight:
     least 6 distinct cell layouts in 64 frames (the old body had 1);
   * the hover moves the body 0..2 px up from the anchor, never down;
   * right after a warp the body is spread out and then closes in;
-  * the body uses 16 OAM cells (bar a rare pre-existing one-frame hole),
+  * the body always uses exactly 16 OAM cells,
     and never more than 4 of them on one scanline (the old grid's budget);
   * the animation is draw-only: the hittable entity stays on its anchor.
 """
@@ -76,12 +76,10 @@ def main():
     check(all((r["x"], r["y"]) in ANCHORS for r in rows),
           "the hittable entity only ever sits on the four anchors")
     shown = [r for r in rows if r["cells"]]
-    # entity_kill parks the dead entity's last OAM slot even when that slot
-    # now belongs to the boss body (stale oam_slot, #699). That
-    # is a pre-existing one-frame, one-cell hole; allow it, but never more.
+    # Every frame: a kill no longer parks a slot the boss body owns (#699).
     short = [len(r["cells"]) for r in shown if len(r["cells"]) != 16]
-    check(all(n >= 15 for n in short) and len(short) * 50 <= len(shown),
-          f"the body is 16 OAM cells (short frames {short} of {len(shown)})")
+    check(not short,
+          f"the body is always 16 OAM cells (short frames {short} of {len(shown)})")
     worst = 0
     for r in shown:
         for line in range(144):
