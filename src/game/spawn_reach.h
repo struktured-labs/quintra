@@ -43,6 +43,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   byte   281      title pulse phase (#773): reset on title entry and
 //                   clamped to 0..89 every frame, so a clobber (attract
 //                   builds rooms) costs at most one frame of pulse brightness
+//   bytes 282..362  Mire Heart escape-pocket search, seen[9][9] (#818):
+//                   zeroed per start and live only inside one escape_ok()
+//                   call from the boss's root tick, which never floods
 // A screen borrower must be rebuilt on its screen's entry and must not be read
 // while a room is being built or a reward snapped (the flood's only
 // callers); the Compass opens over a paused room and runs neither.
@@ -58,5 +61,6 @@ extern u16 reach_queue[];
 #define SCRATCH_BOSS_BATCH  ((u8 *)reach_queue + 275)
 #define SCRATCH_MAP_SHIFT   ((u8 *)reach_queue + 278)
 #define SCRATCH_TITLE_PULSE ((u8 *)reach_queue + 281)
+#define SCRATCH_MIRE_ESCAPE ((u8 *)reach_queue + 282)
 
 #endif

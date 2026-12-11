@@ -13,6 +13,7 @@
 #include "game/mire_roots.h"
 #include "game/player.h"
 #include "game/room.h"
+#include "game/spawn_reach.h"
 #include "render/tiles.h"
 
 u8 mire_root_active;
@@ -153,8 +154,10 @@ static u8 safe_tile(u8 tx, u8 ty) {
 
 // 9x9 window around the player. A safe pocket is three connected floor tiles
 // the player is already on, or one step away from.
+// The 9x9 seen map borrows the spawn flood's queue (SCRATCH_MIRE_ESCAPE,
+// #818): it is cleared for every start and dead once this call returns.
+#define SEEN(y, x) (SCRATCH_MIRE_ESCAPE[(u8)((u8)(y) * 9 + (u8)(x))])
 static u8 escape_ok(void) {
-    static u8 seen[9][9];
     u8 qx[32], qy[32];
     u8 ptx = (u8)((player.x + 8) >> 3);
     u8 pty = (u8)((player.y + 12) >> 3);
@@ -169,7 +172,7 @@ static u8 escape_ok(void) {
         u8 head = 0, tail = 0, count = 0;
         u8 n, m, lx, ly;
         for (n = 0; n < 9; ++n)
-            for (m = 0; m < 9; ++m) seen[n][m] = 0;
+            for (m = 0; m < 9; ++m) SEEN(n, m) = 0;
         if (start) {
             sx = (u8)((i16)ptx + ndx[start - 1]);
             sy = (u8)((i16)pty + ndy[start - 1]);
@@ -181,7 +184,7 @@ static u8 escape_ok(void) {
         qx[0] = sx;
         qy[0] = sy;
         tail = 1;
-        seen[sy - oy][sx - ox] = 1;
+        SEEN(sy - oy, sx - ox) = 1;
         while (head < tail) {
             u8 d;
             lx = qx[head];
@@ -194,10 +197,10 @@ static u8 escape_ok(void) {
                 u8 ny = (u8)((i16)ly + ndy[d]);
                 if (nx < ox || ny < oy || nx >= (u8)(ox + 9) || ny >= (u8)(oy + 9))
                     continue;
-                if (seen[ny - oy][nx - ox]) continue;
+                if (SEEN(ny - oy, nx - ox)) continue;
                 if (!safe_tile(nx, ny)) continue;
                 if (tail >= 32) continue;
-                seen[ny - oy][nx - ox] = 1;
+                SEEN(ny - oy, nx - ox) = 1;
                 qx[tail] = nx;
                 qy[tail] = ny;
                 tail++;
