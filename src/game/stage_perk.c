@@ -16,26 +16,32 @@
 #include "game/run_state.h"
 #include "game/stage_perk.h"
 #include "game/status.h"
+#include "audio/sfx.h"
+#include "game/room.h"
 #include "render/hud.h"
 #include "render/text.h"
 #include "render/tiles.h"
 
 static const char * const perk_names[STAGE_PERK_LIVE] = {
     "PRISM SHARD", "BLOOM SEED", "CINDER SPUR",
-    "STILL HEART", "MIRE GLAND", "GLOAM THREAD"
+    "STILL HEART", "MIRE GLAND", "GLOAM THREAD",
+    "SUN CENSER", "RED TITHE", "RIFT CORE"
 };
 static const char * const perk_line_a[STAGE_PERK_LIVE] = {
     "CLEAR A ROOM FOR", "CLEAR AT HALF HP", "^2DASH RECOVERS FAST",
-    "^2WILL CHARGES", "^3B^0 SPELL RETURNS", "^3OATH^0 RETURNS"
+    "^2WILL CHARGES", "^3B^0 SPELL RETURNS", "^3OATH^0 RETURNS",
+    "^2SURGE^0 AND CAPSULES", "FOES DROP HEARTS", "^3OATH^0 ARTS COST"
 };
 static const char * const perk_line_b[STAGE_PERK_LIVE] = {
     "^2+2 MP^0 INSTEAD OF 1", "^2HEALS HALF A HEART", "^2LONGER DASH GUARD",
-    "^2A QUARTER FASTER", "^2A QUARTER SOONER", "^2A THIRD SOONER"
+    "^2A QUARTER FASTER", "^2A QUARTER SOONER", "^2A THIRD SOONER",
+    "^2LAST A QUARTER MORE", "^2MORE OFTEN", "^2NO MP"
 };
 // Existing item glyphs (spec open question 5: no new tiles yet).
 static const u8 perk_sprites[STAGE_PERK_LIVE] = {
     SPR_ITEM_MIRROR_SHARD, SPR_ITEM_IRON_HEART, SPR_ITEM_SPEED_RING,
-    SPR_ITEM_WARD_CHARM, SPR_ITEM_FLASK, SPR_ITEM_ECHO_CHIME
+    SPR_ITEM_WARD_CHARM, SPR_ITEM_FLASK, SPR_ITEM_ECHO_CHIME,
+    SPR_ITEM_SURGE, SPR_ITEM_BLOOD_SIGIL, SPR_ITEM_ASCEND
 };
 
 static u8 owned_count(void) {
@@ -46,7 +52,7 @@ static u8 owned_count(void) {
     return n;
 }
 
-// Tier I at 3 relics, II at 6, III at 9 (spec §3.2). I and II act so far.
+// Tier I at 3 relics, II at 6, III at 9 (spec §3.2).
 static u8 tier_of(u8 n) {
     return n >= 9 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0;
 }
@@ -55,10 +61,27 @@ u8 stage_perk_attuned(void) BANKED {
     return tier_of(owned_count()) >= 2;
 }
 
+u8 stage_perk_crowned(void) BANKED {
+    return owned_count() >= 9;
+}
+
+u8 stage_perk_crown_revive(void) BANKED {
+    u8 hi = (u8)(run_state.stage_perks >> 8);
+    if (owned_count() < 9 || (hi & STAGE_PERK_CROWN_SPENT_HI)) return 0;
+    run_state.stage_perks |= (u16)STAGE_PERK_CROWN_SPENT_HI << 8;
+    player.hp = (u8)((player.hp_max + 1) >> 1);
+    player.iframes = 120;
+    hud_redraw_hp();
+    room_shake(2, 18);
+    fx_spawn(SPR_SURGE_ORB, 0x06, (i16)player.x + 4, (i16)player.y - 8, 32);
+    sfx_play(SFX_CLEAR);
+    return 1;
+}
+
 void stage_perk_spawn_cache(u8 roll) BANKED {
     u8 stage = (u8)(run_state.bosses_beaten % 9);
     u8 idx;
-    // The post-win descent revisits stages 1-6: a relic already owned would
+    // The post-win descent revisits stages 1-9: a relic already owned would
     // pay nothing, so those caches keep the class stat relic.
     if (stage < STAGE_PERK_LIVE && run_state.bosses_beaten < BOSSES_TO_WIN
         && !STAGE_PERK_HAS(stage)) {
@@ -145,6 +168,7 @@ void stage_perk_dialog(u8 topic) BANKED {
     }
     if (n == 3) perk_line(11, "^1SEEKER^0 TIER WOKEN");
     else if (n == 6) perk_line(11, "^1ATTUNED^0 WARD GROWS");
+    else if (n == 9) perk_line(11, "^1CROWNED^0 ONE REVIVE");
 }
 
 u8 stage_perk_sprite(u8 topic) BANKED {

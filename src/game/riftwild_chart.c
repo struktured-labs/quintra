@@ -19,7 +19,9 @@
 #define CHART_DATA    16
 #define CHART_BYTES   (RIFTWILD_CHART_FIELDS * RIFTWILD_CHART_CELLS)
 // Samples at stride 2 inside the field's border: 7x7 for a quadrant, 14x7
-// for the north half. A feature must cover about one sample in eight.
+// for the north half. A feature needs six samples in either: a frost
+// crown (about 6x3 tiles) fills only one in sixteen of the north half, and
+// a share-based bar never charted it (#291 slice 2).
 #define CHART_MIN_SAMPLES 6
 
 // No interrupt toggling: record runs inside procgen, whose callers own the
@@ -94,8 +96,7 @@ static u8 area_feature(u8 x0, u8 y0, u8 w) {
             ++count[feature_slot(x < ROOM_W ? row[x] : ext[(u8)(x - ROOM_W)])];
     }
     best = 0;
-    // Same share of samples for a half as for a quadrant.
-    best_n = (u8)((w > 14 ? 2 : 1) * CHART_MIN_SAMPLES - 1);
+    best_n = CHART_MIN_SAMPLES - 1;
     for (i = 1; i <= CHART_FEATURES; ++i)
         if (count[i] > best_n) {
             best_n = count[i];

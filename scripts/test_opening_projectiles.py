@@ -60,7 +60,8 @@ def main():
             assert pb.memory[shot + 16] >= 170, \
                 "opening projectile did not retain its long-lived lane: " \
                 f"ttl={pb.memory[shot + 16]}"
-            assert pb.memory[shot + 13] == 4, \
+            # Bit 3 is the VRAM bank of the stage's shot shape (#508).
+            assert pb.memory[shot + 13] & 0x07 == 4, \
                 "opening projectile lost its warm danger palette"
 
         # Blue Crawler alpha: its radial identity resolves as two readable
@@ -111,7 +112,7 @@ def main():
             vx, vy = pb.memory[shot + 10], pb.memory[shot + 11]
             radial.add((vx - 256 if vx > 127 else vx,
                         vy - 256 if vy > 127 else vy))
-            assert pb.memory[shot + 13] == 4
+            assert pb.memory[shot + 13] & 0x07 == 4   # bit 3: shape bank (#508)
         assert radial == {(1, -1), (1, 0), (1, 1),
                           (0, 1), (-1, 1), (-1, 0), (-1, -1)}, \
             f"crawler alpha did not complete eight radial lanes: {radial}"

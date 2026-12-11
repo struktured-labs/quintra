@@ -7,6 +7,7 @@
 #include "core/types.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
+#include "game/stage_perk.h"
 #include "game/oath_arts.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -156,7 +157,7 @@ static u8 still_wave(void) {
             || (e->flags & EF_PLAYER_PROJ)) continue;
         if (e->vx > 1 || e->vx < -1) e->vx /= 2;
         if (e->vy > 1 || e->vy < -1) e->vy /= 2;
-        e->palette = 6;
+        e->palette = (u8)(6 | (e->palette & 0x08));   // keep the VRAM bank (#508)
         made = 1;
     }
     // Freeze only the local footing; authored remote hazards remain a route
@@ -230,7 +231,7 @@ static u8 sun_turn(void) {
         vx = e->vx;
         e->vx = (i8)-e->vy;
         e->vy = vx;
-        e->palette = 5;
+        e->palette = (u8)(5 | (e->palette & 0x08));   // keep the VRAM bank (#508)
         turned = 1;
     }
     // A Golden oath can throw one authored phase switch anywhere in the
@@ -305,14 +306,20 @@ u8 oath_arts_fire(u8 dir) BANKED {
     art = player.active_oath;
     if (dir > 7) dir = 0;
     switch (art) {
-        case 0: return shard_wake();
-        case 1: return root_call();
-        case 2: return cinderstep(dir);
-        case 3: return still_wave();
-        case 4: return miasma();
-        case 5: return gloam_shift(dir);
-        case 6: return sun_turn();
-        case 7: return red_harvest();
-        default: return rift_exchange();
+        case 0: art = shard_wake(); break;
+        case 1: art = root_call(); break;
+        case 2: art = cinderstep(dir); break;
+        case 3: art = still_wave(); break;
+        case 4: art = miasma(); break;
+        case 5: art = gloam_shift(dir); break;
+        case 6: art = sun_turn(); break;
+        case 7: art = red_harvest(); break;
+        default: art = rift_exchange(); break;
     }
+    // Rift Core (#256): Oath Arts cost no MP. room.c (bank 1, no headroom)
+    // still needs OATH_MP_COST in hand and spends it after this returns,
+    // so a committed art pre-pays that spend here; the net cost is 0.
+    if (art && STAGE_PERK_HAS(STAGE_PERK_RIFT))
+        player.mp = (u8)(player.mp + OATH_MP_COST);
+    return art;
 }

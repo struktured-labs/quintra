@@ -8,6 +8,7 @@
 #include "core/types.h"
 #include "game/run_state.h"
 #include "game/sram.h"
+#include "game/stage_perk.h"
 #include "game/attract.h"
 
 #define SRAM_BASE     ((volatile u8 *)0xA000)
@@ -151,7 +152,10 @@ u16 sram_meta_best_time(void) BANKED {
 u8 sram_meta_record(u16 score, u8 won, u16 time_s) BANKED {
     u8 flags = 0;
     u16 count;
+    u8 crowned;
     if (attract_demo) return 0;   // demo runs record nothing
+    // Read before the SRAM bank is mapped: the call switches ROM banks.
+    crowned = stage_perk_crowned();
     meta_open();
     if (!meta_valid()) meta_reset();
     if (score > meta_get16(3)) { meta_put16(3, score); flags |= 1; }
@@ -163,6 +167,7 @@ u8 sram_meta_record(u16 score, u8 won, u16 time_s) BANKED {
         if (time_s < meta_get16(9)) { meta_put16(9, time_s); flags |= 2; }
         SRAM_BASE[11] |= META_FLAG_VOID_LORD_CLEARED;
     }
+    if (crowned) SRAM_BASE[11] |= META_FLAG_FARFOLD_CROWN;
     meta_seal();
     meta_close();
     return flags;

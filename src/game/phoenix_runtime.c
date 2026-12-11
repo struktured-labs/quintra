@@ -9,6 +9,7 @@
 #include "game/player.h"
 #include "game/room.h"
 #include "game/secret_merchant.h"
+#include "game/stage_perk.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 
@@ -27,6 +28,7 @@ u8 pickup_try_phoenix_revive(void) BANKED {
             return 1;
         }
     }
-    // Last Light (Veil charm) answers only after Phoenix declines.
-    return secret_merchant_last_light();
+    // Last Light (Veil charm) answers only after Phoenix declines, and the
+    // Farfold Crown (#256 tier III) only after both.
+    return secret_merchant_last_light() || stage_perk_crown_revive();
 }

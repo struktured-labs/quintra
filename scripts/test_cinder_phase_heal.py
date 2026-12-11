@@ -8,7 +8,7 @@ code path (no difficulty branch).
 
 Each Kilnback kill also drops its own half-heart (issue #248, covered by
 test_cinder_kill_hearts.py). This contract is about the transform pair, so
-it sets the kill hearts aside and checks the two that arrive after them.
+it collects the kill hearts and checks the two that arrive after them.
 """
 from pathlib import Path
 import os
@@ -152,11 +152,19 @@ def drive_to_transform(pb, boss):
         if pb.memory[CINDER_PHASE] == 1:
             # The pack's last tick drops the kill hearts; the transform
             # pair only arrives on the first metamorphosis tick.
+            # Past the #527 floor budget the later kill hearts stack, so
+            # count heals (1 + ai_data[2] each), not pickups.
             kill_hearts = set(heart_pickups(pb))
-            assert len(kill_hearts) == 5, (
-                f"expected one half-heart per Kilnback kill, found "
-                f"{len(kill_hearts)}")
-            return kill_hearts
+            heals = sum(1 + pb.memory[ep + 19] for ep in kill_hearts)
+            assert heals == 5, (
+                f"expected one heal per Kilnback kill, found {heals} on "
+                f"{len(kill_hearts)} hearts")
+            # The champion collects them, as a hurt player would, so the
+            # transform pair drops onto its own seats (an uncollected floor
+            # stacks the pair instead: test_cinder_kill_hearts.py).
+            for ep in kill_hearts:
+                pb.memory[ep + 1] = 0
+            return set()
     raise AssertionError(
         f"pack did not begin metamorphosis "
         f"(phase={pb.memory[CINDER_PHASE]} alive={pb.memory[CINDER_ALIVE]})"

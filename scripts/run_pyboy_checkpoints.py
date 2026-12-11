@@ -53,19 +53,56 @@ def axis_action(dx: int, dy: int, *, away: bool = False) -> int:
     return ACTION_DOWN if down else ACTION_UP
 
 
+def corner_slide_open(obs: dict, dx: int, dy: int) -> bool:
+    """Mirror room_movement.c room_player_corner_slide: 1-3 px either side."""
+    sx, sy = (1 if dy else 0), (1 if dx else 0)
+    open_sides = {-1, 1}
+    for distance in (1, 2, 3):
+        for sign in (-1, 1):
+            if sign not in open_sides:
+                continue
+            x = obs["x"] + sign * sx * distance
+            y = obs["y"] + sign * sy * distance
+            if not pose_open(obs, x, y):
+                open_sides.discard(sign)
+            elif pose_open(obs, x + dx, y + dy):
+                return True
+    return False
+
+
 def grid_step_action(obs: dict, start: tuple[int, int],
                      dx: int, dy: int) -> int:
-    """Align the 12px feet box before following a tile-grid BFS edge."""
+    """Align the 12px feet box before following a tile-grid BFS edge.
+
+    When the edge's first pixel step is already open from the real pose,
+    take it: exact alignment is only needed to slip past a corner. Insisting
+    on it made the pilot dither when its steps overshot the aligned pixel
+    (2 px a decision, or a hero faster than 1 px a frame) and the start cell
+    flipped each time (#720 follow-up).
+    """
+    if pose_open(obs, obs["x"] + dx, obs["y"] + dy):
+        return axis_action(dx, dy)
+    if corner_slide_open(obs, dx, dy):
+        # The cartridge slides the hero up to 3 px around a corner while the
+        # direction is held (room_player_corner_slide). Aligning by hand
+        # instead overshot by a pixel each 2-frame decision and bounced
+        # between two cells for good (stage 3 entry, Picsean).
+        return axis_action(dx, dy)
+    # Align on the START cell's pose: that is the pose the BFS edge was
+    # validated from, and every pixel up to it stays inside the start cell.
+    # Taking the nearer of start/start+1 could pick the next cell's pose,
+    # which re-plans from that cell and steps straight back: a two-cell
+    # dither that pinned 13 of 60 stage 1-3 runs.
     if dy:
         targets = (start[0] * 8 - 2, (start[0] + 1) * 8 - 2)
-        target_x = min((x for x in targets if pose_open(obs, x, obs["y"])),
-                       key=lambda x: abs(x - obs["x"]), default=targets[0])
+        target_x = next((x for x in targets if pose_open(obs, x, obs["y"])),
+                        targets[0])
         if obs["x"] != target_x:
             return ACTION_RIGHT if obs["x"] < target_x else ACTION_LEFT
     if dx:
         targets = (start[1] * 8 - 8, (start[1] + 1) * 8 - 8)
-        target_y = min((y for y in targets if pose_open(obs, obs["x"], y)),
-                       key=lambda y: abs(y - obs["y"]), default=targets[0])
+        target_y = next((y for y in targets if pose_open(obs, obs["x"], y)),
+                        targets[0])
         if obs["y"] != target_y:
             return ACTION_DOWN if obs["y"] < target_y else ACTION_UP
     return axis_action(dx, dy)
@@ -197,6 +234,29 @@ def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
     return away
 
 
+BGT_DOOR = 3
+
+
+def steps_out_door(obs: dict, pad: int) -> bool:
+    """True when this pad step carries the hero out through a door frame.
+
+    The step must land the feet box on a BGT_DOOR tile and move toward the
+    room edge that door sits on; walking along or away from a door is fine.
+    """
+    dx, dy = pad_delta(pad)
+    if not (dx or dy):
+        return False
+    tiles, room_w, room_h = observation_grid(obs)
+    nx, ny = obs["x"] + dx, obs["y"] + dy
+    if not any(0 <= x < room_w * 8 and 0 <= y < room_h * 8
+               and tiles[(y // 8) * room_w + x // 8] == BGT_DOOR
+               for x, y in ((nx + 2, ny + 8), (nx + 13, ny + 8),
+                            (nx + 2, ny + 15), (nx + 13, ny + 15))):
+        return False
+    return ((dx < 0 and nx < 16) or (dx > 0 and nx > room_w * 8 - 32)
+            or (dy < 0 and ny < 16) or (dy > 0 and ny > room_h * 8 - 32))
+
+
 def cell_open(tiles: list[int], room_w: int, room_h: int,
               x: int, y: int) -> bool:
     """pose_open for the grid-aligned pose of tile cell (x, y).
@@ -318,7 +378,17 @@ def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30) -> int:
                                        player_y=y * 8 - 8)}
     if start in goals:
         # The caller owns the separate aim/fire beat once a real cardinal lane
-        # exists. Do not walk out of it here.
+        # exists. Do not walk out of it here. Goals are tested at the cell's
+        # aligned pose, though, and the caller only calls this when the real
+        # pose has no lane: off-grid by a few pixels, "hold" froze the pilot
+        # for good (#720 follow-up). Step onto the aligned pose first.
+        ax, ay = start[0] * 8 - 2, start[1] * 8 - 8
+        if ((obs["x"], obs["y"]) != (ax, ay)
+                and not hostile_firing_action(obs, enemy, max_range)):
+            step = axis_action(ax - obs["x"], ay - obs["y"])
+            dx, dy = pad_delta(step)
+            if pose_open(obs, obs["x"] + dx, obs["y"] + dy):
+                return step
         return 0
 
     found, parent = _bfs(tiles, room_w, room_h, start, goals)
@@ -667,6 +737,12 @@ def controller_action(obs: dict, elapsed: int) -> int:
         return _will_lane | ACTION_A
     _evade["best_hit"] = EVADE_HORIZON + 1
     action = evade_filter(obs, _controller_action(obs, elapsed))
+    if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
+        # Mid-fight, a retreat, firing tap or dodge at the entry door walked
+        # the hero out of the room. It re-entered into the same pack at the
+        # same door and backed out again: a two-room shuttle (stage 1 and 3
+        # courts). Hold the pose and keep the attack bits instead.
+        action &= ~0x0F
     counter = obs.get("loop_counter", 0)
     if (_evade["best_hit"] <= DASH_TRIGGER and not obs["iframes"]
             and (_dash["ready_at"] is None

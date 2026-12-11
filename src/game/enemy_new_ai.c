@@ -22,6 +22,7 @@
 #include "render/basilisk_art.h"
 #include "render/hud.h"
 #include "render/tiles.h"
+#include "render/enemy_shot_art.h"
 #include "game/basilisk_beam_art.h"
 #include "content.h"
 
@@ -114,7 +115,6 @@ static void veil_magus_tick(entity_t *e, const enemy_def_t *def) {
                 adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
                 ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
                 if (adx + ady < 24) continue;
-                if (adx + ady < 16) continue;
                 if (!walkable_px(nx, ny)) continue;
                 e->x = FIX8(nx);
                 e->y = FIX8(ny);
@@ -463,6 +463,8 @@ static void basilisk_face(entity_t *e) {
 
 static void bas_art_need(u8 want) {
     if (bas_art_have == want || (want == 4 && bas_art_have)) return;
+    // A tier's fire pose overwrites the enemy shot shapes (#508).
+    if (want != 4) eshot_shapes_off();
     basilisk_art_load(want == 4 ? 0xFF : (u8)(want - 1));
     bas_art_have = want;
 }
@@ -1141,6 +1143,8 @@ void new_monsters_post_spawn(void) BANKED {
         if (tier != 0xFF) bas_art_need((u8)(tier + 1));
         else if (count_id(ENEMY_FUSE_HURLER)) bas_art_need(4);
     }
+    // Enemy shot shapes borrow the Basilisk's bank-1 fire tiles (#508).
+    eshot_room_enter(bas_art_have);
 
     if (!count_id(ENEMY_BANE_BRUTE)) return;
     for (i = 0; i < MAX_ENTITIES; ++i)
