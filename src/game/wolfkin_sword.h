@@ -20,6 +20,7 @@
 #define SPR_CLAW_SMEAR_A  (SPR_SWORD_BASE + 11) /* spin trail, NNE half-heading */
 #define SPR_CLAW_SMEAR_B  (SPR_SWORD_BASE + 12) /* spin trail, ENE half-heading */
 #define SPR_CLAW_BLANK    (SPR_SWORD_BASE + 13)
+#define SPR_CLAW_POP      (SPR_SWORD_BASE + 14) /* the form's hit pop (#210 s4) */
 #define SPR_SWORD_BEAM_TILE (SPR_SWORD_BASE + 15)
 
 // Beam / power-up aux tags stay below PROJ_AUX_HOOKSHOT (0xF5) so they

@@ -197,3 +197,36 @@ long hold that stops short), a swap dropping every rider, and the Dive's
 OBJ pal 2 on caps 1-4.
 
 Still open: per-form blade and flick art (GPT Image is blocked).
+
+## 10. Fourth slice (2026-12-11): each form's hit pop
+
+Calls (lane 7, zero-approval, each a one-line change to reverse). Existing
+art only: every pop is a byte-for-byte copy of a tile already on the cart.
+
+- **Each form gets its own hit pop**, the issue's "own hit-pop" for reading a
+  form in one swing. Rendclaw pops the blade's own spin-trail arc (window
+  tile 11, a rake), Shardclaw the Bomb Bag shard (`sprite_bomb_frag`),
+  Reapclaw the Reaper's scythe (`sprite_fx_mortal_scythe`). All draw in OBJ
+  pal 2, so the form's colour comes with them. **Fangclaw keeps the shared
+  impact.**
+- **The pop lives in window tile 14**, the reserved blank. `claw_pop_load`
+  (`wolfkin_sword_art.c`) writes it whenever the window loads (room entry,
+  Pack resume, MAX end) and `waygear_grant` reloads it when a form grows.
+  Fangclaw writes nothing extra (the window load already blanks tile 14),
+  so the window art test and a Fangclaw room load are unchanged: an extra
+  16-byte write on every load tipped `test_riftwild_mission`'s 33->27
+  seam by a frame. Shared tile slots elsewhere were rejected: they are
+  overwritten by context.
+- **The pop drifts off the struck body**, 2 px a frame for 8 frames, across
+  the line of the strike (up from a side hit, right from a vertical one).
+  Placed on the body, as the shared impact is, OBJ priority drew the body
+  and the blade over it and it was never seen (measured headless).
+- **Same hits as the riders**: blade, flick, and MAX blades while the Claw
+  Sword is worn (`claw_form_pop`). Travelling Fang lanes keep the impact.
+- Pops are bank-1 FX, so they count toward `status_effect`'s three-mark cap
+  for their 8 frames. No new RAM (stack reserve 475).
+
+Test: `test_claw_forms.py` checks tile 14 against the source art for caps
+1-4 and that a stab shows the form's pop (Fangclaw: the impact, no pop).
+
+Still open: per-form blade and flick art (GPT Image is blocked).

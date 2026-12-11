@@ -257,9 +257,14 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     }
 spent:
     if (shot_spent_for_split) return 1;
-    fx_spawn(SPR_FX_IMPACT, 2,
-        (i16)FIX8_TO_INT(shot->x),
-        (i16)FIX8_TO_INT(shot->y), 4);
+    // #210 slice 4: a Claw Sword form pops its own tile, in its own colour,
+    // off the struck body (claw_knock.c).
+    if (claw_form_pop(shot))
+        claw_pop_spawn(j);
+    else
+        fx_spawn(SPR_FX_IMPACT, 2,
+            (i16)FIX8_TO_INT(shot->x),
+            (i16)FIX8_TO_INT(shot->y), 4);
     if (shot->hp <= 1) {
         entity_kill(i);
         return 1;
