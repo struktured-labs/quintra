@@ -1,8 +1,7 @@
-#pragma bank 35
-// Whole-body collision. Bank 6, then bank 8, ran out of room for the fast
-// paths (#527 added the scrolling-room one). Every caller already uses a
-// banked call and the tile helpers it uses are NONBANKED, so the bank change
-// adds no trampoline.
+#pragma bank 8
+// Whole-body collision. Bank 6 no longer had room for the compact-map fast
+// path. Callers already use a banked call, so the bank change is not an
+// extra trampoline on the crawler step.
 
 #include <gb/gb.h>
 
@@ -13,9 +12,21 @@
 #include "game/waygear.h"
 #include "render/tiles.h"
 
+static u8 full_body_obstacle(i16 x, i16 y) {
+    u8 t = room_tile_at_px(x, y);
+    return (t == BGT_PILLAR
+         || t == BGT_BLOCK || t == BGT_BLOCK_TR
+         || t == BGT_BLOCK_BL || t == BGT_BLOCK_BR);
+}
+
 u8 aabb_overlap_player_wide(const entity_t *e) BANKED {
     return player.x+16>e->x && e->x+(e->hitbox>>4)>player.x
         && player.y+16>e->y && e->y+(e->hitbox&15)>player.y;
+}
+
+static u8 player_walkable(i16 x, i16 y) {
+    u8 tile = room_tile_at_px(x, y);
+    return room_tile_walkable(tile) || WAYGEAR_TILE_PASSABLE(tile);
 }
 
 // Probes at x+13 and y+15 stay inside the 20x17 tilemap when the body
@@ -49,48 +60,12 @@ static u8 row_body(u8 *row, u8 a, u8 b, u8 c) {
     return 1;
 }
 
-// One collision tile, masked like room_tile_at_px(). Compact-map tiles are
-// read in place; only extension tiles pay the lookup call.
-static u8 wide_tile(u8 tx, u8 ty) {
-    if (tx < ROOM_W && ty < ROOM_H) return (u8)(room_tilemap[ty][tx] & 0x7F);
-    return room_tile_at_px((i16)tx << 3, (i16)ty << 3);
-}
-
-// The three probe columns of one row; a repeated column is copied. In a
-// world wide on both axes (courts, Riftwild) every in-range row is stored
-// (room_tile_at_wide's layout), so one row pointer replaces a banked call
-// and a software multiply per tile. Other shapes keep the per-tile lookup.
-static void wide_row(u8 *t, u8 ty, u8 tx0, u8 tx1, u8 tx2) {
-    if (room_world_width > ROOM_VIEW_W_PX
-        && room_world_height > ROOM_VIEW_H_PX
-        && ty < ROOM_WIDE_H_TILES && tx2 < ROOM_WIDE_W_TILES) {
-        if (ty >= ROOM_H) {
-            const u8 *r = room_world_bottom[ty - ROOM_H];
-            t[0] = (u8)(r[tx0] & 0x7F);
-            t[1] = (u8)(r[tx1] & 0x7F);
-            t[2] = (u8)(r[tx2] & 0x7F);
-        } else {
-            const u8 *c = room_tilemap[ty];
-            const u8 *e = room_world_extension[ty];
-            t[0] = (u8)((tx0 < ROOM_W ? c[tx0] : e[tx0 - ROOM_W]) & 0x7F);
-            t[1] = (u8)((tx1 < ROOM_W ? c[tx1] : e[tx1 - ROOM_W]) & 0x7F);
-            t[2] = (u8)((tx2 < ROOM_W ? c[tx2] : e[tx2 - ROOM_W]) & 0x7F);
-        }
-        return;
-    }
-    t[0] = wide_tile(tx0, ty);
-    t[1] = (tx1 == tx0) ? t[0] : wide_tile(tx1, ty);
-    t[2] = (tx2 == tx1) ? t[1] : wide_tile(tx2, ty);
-}
-
 u8 room_player_position_clear(i16 x, i16 y) BANKED {
     if (x < 0 || y < 0
         || x > (i16)(room_world_width - 16)
         || y > (i16)(room_world_height - 16)) return 0;
-    // The 12 probes: feet at y+8/y+15 must be walkable, the body at y/y+7
-    // must not be a pillar or block, each at x+2/x+8/x+13. Inside the compact
-    // map each row pointer replaces three tile lookups, and a repeated row is
-    // one test.
+    // Same 12 probes as the calls below. Inside the compact map each row
+    // pointer replaces three tile lookups, and a repeated row is one test.
     if (x <= CLEAR_FAST_X && y <= CLEAR_FAST_Y) {
         u8 ux = (u8)x;
         u8 uy = (u8)y;
@@ -116,37 +91,18 @@ u8 room_player_position_clear(i16 x, i16 y) BANKED {
         }
         return 1;
     }
-    // Scrolling rooms (#527): the same 12 probes, but each distinct tile is
-    // fetched once (3 columns, at most 3 rows) and compact-map tiles are read
-    // directly. The old per-probe room_tile_at_px calls made walking in the
-    // courts lag about half its frames. The world-size check above keeps
-    // every coordinate in u8.
-    {
-        u8 ux = (u8)x;
-        u8 uy = (u8)y;
-        u8 tx0 = (u8)((ux + 2) >> 3);
-        u8 tx1 = (u8)((ux + 8) >> 3);
-        u8 tx2 = (u8)((ux + 13) >> 3);
-        u8 ty = (u8)((uy + 8) >> 3);
-        u8 ty2;
-        u8 t[3];
-        wide_row(t, ty, tx0, tx1, tx2);
-        if (!row_feet(t, 0, 1, 2)) return 0;
-        ty2 = (u8)((uy + 15) >> 3);
-        if (ty2 != ty) {
-            wide_row(t, ty2, tx0, tx1, tx2);
-            if (!row_feet(t, 0, 1, 2)) return 0;
-        }
-        ty = (u8)(uy >> 3);
-        wide_row(t, ty, tx0, tx1, tx2);
-        if (!row_body(t, 0, 1, 2)) return 0;
-        ty2 = (u8)((uy + 7) >> 3);
-        if (ty2 != ty) {
-            wide_row(t, ty2, tx0, tx1, tx2);
-            if (!row_body(t, 0, 1, 2)) return 0;
-        }
-        return 1;
-    }
+    return player_walkable(x + 2,  y + 8)
+        && player_walkable(x + 8,  y + 8)
+        && player_walkable(x + 13, y + 8)
+        && player_walkable(x + 2,  y + 15)
+        && player_walkable(x + 8,  y + 15)
+        && player_walkable(x + 13, y + 15)
+        && !full_body_obstacle(x + 2,  y)
+        && !full_body_obstacle(x + 8,  y)
+        && !full_body_obstacle(x + 13, y)
+        && !full_body_obstacle(x + 2,  y + 7)
+        && !full_body_obstacle(x + 8,  y + 7)
+        && !full_body_obstacle(x + 13, y + 7);
 }
 
 // A floor hazard is a readable positional tax, never a soft-lock.
