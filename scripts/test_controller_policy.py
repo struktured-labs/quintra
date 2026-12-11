@@ -81,8 +81,18 @@ def main() -> None:
     live["x"] = 65
     assert controller_action(live, 7) == ACTION_DOWN, \
         "too-close giant response should orbit instead of firing away"
-    assert controller_action(live, 9) == ACTION_RIGHT | ACTION_A, \
-        "aligned giant orbit should preserve bounded aimed pressure"
+    # #202: on the body itself (contact damage) the pilot orbits on every
+    # beat; the old aimed beat at point-blank range traded hits for hits.
+    assert controller_action(live, 9) == ACTION_DOWN, \
+        "a hero touching the giant's body should keep orbiting out of it"
+    # Clear of the body with a lane open, it holds that lane and fires:
+    # an aim tap every 8 frames, neutral turbo A between them (moving with
+    # A held would fire along the move instead).
+    live["x"] = 40
+    assert controller_action(live, 16) == ACTION_RIGHT | ACTION_A, \
+        "a giant in lane and clear of its body should get an aimed beat"
+    assert controller_action(live, 19) == ACTION_A, \
+        "between aim beats the pilot should hold the lane and turbo fire"
 
     # Direct retreat points left, but the two-cell body is flush with a wall;
     # ordinary contact avoidance must choose the open lower strafe instead of

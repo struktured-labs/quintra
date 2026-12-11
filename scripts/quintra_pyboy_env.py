@@ -72,6 +72,16 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
         if not found:
             raise RuntimeError(f"missing ROM symbol {name}")
         result[name] = int(found.group(1), 16)
+    # Optional boss-part arrays (#202 hazards): older ROMs simply lack them.
+    for name in ("_serpent_tail_active", "_serpent_tail_visible",
+                 "_serpent_tail_count", "_serpent_tail_x", "_serpent_tail_y",
+                 "_cinder_pack_active", "_cinder_phase", "_cinder_pack_alive",
+                 "_cinder_pack_x", "_cinder_pack_y", "_cinder_fire_tx",
+                 "_cinder_fire_ty", "_cinder_fire_size", "_cinder_fire_delay",
+                 "_cinder_fire_ttl"):
+        found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
+        if found:
+            result[name] = int(found.group(1), 16)
     return result
 
 
@@ -356,6 +366,10 @@ class QuintraPyBoyEnv:
                 # interprets bit 0 as the authored giant marker; Folding Star
                 # and other specialists may legitimately reuse that same bit.
                 "giant": is_giant,
+                # #202: a Colossus signature is charging (ai_data[3] bit 6).
+                # The cartridge announces it with a shake, a roar and lane
+                # markers; phase_timer is then the countdown to the strike.
+                "charging": bool(is_giant and mem[base + 20] & 0x40),
             })
 
         world_tiles: list[int] = []
@@ -414,6 +428,13 @@ class QuintraPyBoyEnv:
             "weapon": mem[player + 21],
             "active_charge": mem[player + 19],
             "shield_timer": mem[player + 20],
+            # #202: the HUD Will meter. A banked level fires the class MAX
+            # attack on the next fresh A press.
+            # Room-loop passes so far: shots and bodies move once a pass,
+            # and a dense room takes 1-3 video frames per pass (#202).
+            "loop_counter": self._u16(mem, self.addrs["_loop_frame_counter"]),
+            "will_charge": mem[player + 42],
+            "will_level": mem[player + 48],
             "score": self._u16(mem, player + 40),
             # These are the cartridge's ordinary post-poll joypad bytes. They
             # let a passive human report distinguish real interaction from an
@@ -430,7 +451,50 @@ class QuintraPyBoyEnv:
             "hostiles": hostiles,
             "projectiles": projectiles,
             "pickups": pickups,
+            "hazards": self._hazards(mem),
         }
+
+    def _hazards(self, mem) -> list[dict[str, int]]:
+        """On-screen boss threats that are not entities (#202).
+
+        The Serpent's tail and the Cinder pack's Kilnbacks and floor brands
+        live in their own WRAM arrays, so ``hostiles`` showed only the
+        anchor body and a pilot walked into parts it could not see. Each
+        rectangle is in hero-centre space (x+8, y+12), half-open, exactly
+        the box the cartridge tests; ``delay`` counts down a fire pool's
+        visible warning ring (0 = burning). All of it is drawn on screen.
+        """
+        out: list[dict[str, int]] = []
+        a = self.addrs
+        if "_serpent_tail_active" in a and mem[a["_serpent_tail_active"]]:
+            count = mem[a["_serpent_tail_visible"]]
+            total = mem[a["_serpent_tail_count"]]
+            if total and count >= total:
+                count = total - 1
+            for i in range(1, count + 1):
+                tx = (mem[a["_serpent_tail_x"] + i] & 0xF8) + 4
+                ty = (mem[a["_serpent_tail_y"] + i] & 0xF8) + 4
+                out.append({"kind": "tail", "x0": tx - 7, "y0": ty - 7,
+                            "x1": tx + 8, "y1": ty + 8, "delay": 0})
+        if "_cinder_pack_active" in a and mem[a["_cinder_pack_active"]]:
+            phase = mem[a["_cinder_phase"]]
+            if phase != 2:
+                count = mem[a["_cinder_pack_alive"]] if phase == 0 else 5
+                for i in range(min(count, 5)):
+                    kx = mem[a["_cinder_pack_x"] + i]
+                    ky = mem[a["_cinder_pack_y"] + i]
+                    out.append({"kind": "kilnback", "x0": kx + 1, "y0": ky + 4,
+                                "x1": kx + 15, "y1": ky + 18, "delay": 0})
+            for i in range(8):
+                if not mem[a["_cinder_fire_ttl"] + i]:
+                    continue
+                x0 = (mem[a["_cinder_fire_tx"] + i] << 3) + 2
+                y0 = (mem[a["_cinder_fire_ty"] + i] << 3) + 2
+                span = (mem[a["_cinder_fire_size"] + i] << 3) - 4
+                out.append({"kind": "brand", "x0": x0, "y0": y0,
+                            "x1": x0 + span, "y1": y0 + span,
+                            "delay": mem[a["_cinder_fire_delay"] + i]})
+        return out
 
     @staticmethod
     def is_terminal(observation: dict[str, Any]) -> bool:
