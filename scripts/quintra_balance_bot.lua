@@ -1738,6 +1738,16 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
         -- let the cheap tile route below make progress instead.
         if body_goal_pixel_route.unreachable then return nil end
     end
+    -- The one-entry cache above thrashes when the goal alternates between
+    -- two unreachable spots (a rune at 80,28 and 72,28 on a 248x248
+    -- district): a 33k-node flood every frame turned a 90k-frame trial into
+    -- a host timeout (#203). Remember each miss per goal cell for 600
+    -- frames: a 33k-node flood costs ~0.3 s of host CPU, and a fixture that
+    -- is unreachable now rarely opens up within ten seconds.
+    local miss_kind = "body:" .. route_world .. ":" .. route_screen
+    if pixel_search_missed(miss_kind, route_room, goal_x, goal_y) then
+        return nil
+    end
     local qx, qy, head, tail = {px}, {py}, 1, 1
     local seen, previous, step = {[start] = true}, {}, {}
     local found = nil
@@ -1768,6 +1778,7 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
         end
     end
     if not found then
+        pixel_search_mark_miss(miss_kind, route_room, goal_x, goal_y, 600)
         body_goal_pixel_route = {
             goal_x=goal_x, goal_y=goal_y, room=route_room,
             world=route_world, screen=route_screen, dirs={}, unreachable=true
@@ -2171,8 +2182,8 @@ function pixel_search_missed(kind, room, ex, ey)
     local until_frame = pixel_search_misses[pixel_search_miss_key(kind, room, ex, ey)]
     return until_frame ~= nil and emu:currentFrame() < until_frame
 end
-function pixel_search_mark_miss(kind, room, ex, ey)
-    pixel_search_misses[pixel_search_miss_key(kind, room, ex, ey)] = emu:currentFrame() + 45
+function pixel_search_mark_miss(kind, room, ex, ey, ttl)
+    pixel_search_misses[pixel_search_miss_key(kind, room, ex, ey)] = emu:currentFrame() + (ttl or 45)
 end
 
 function spore_pixel_step(room, px, py, ex, ey, fallback, max_range)
