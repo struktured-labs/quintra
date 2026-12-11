@@ -18,6 +18,7 @@
 #include "game/vignette.h"
 #include "game/attract.h"
 #include "render/palette.h"
+#include "render/obj_band.h"
 
 /* Bare decls: do not include enemy_new_ai.h (pulls entity.h into HOME). */
 extern u8 leybeam_flush_pending;
@@ -40,6 +41,43 @@ u8 loop_pass_vbl;
 static void loop_vbl_isr(void) NONBANKED {
     g_vbl_ticks++;
     g_vbl_epoch++;
+    // Undo only the HUD band's own OBJ cut (#760).
+    if (obj_band_cut) {
+        obj_band_cut = 0;
+        LCDC_REG |= LCDCF_OBJON;
+    }
+}
+
+// Sprites stay off the bottom HUD row (#760; render/obj_band.h). OBJ must be
+// off before line 136 reaches mode 3, and the GBDK STAT dispatcher is too
+// slow to get there from an LY = 136 interrupt, so this fires one line early
+// and spins into line 136. The write lands about 50 dots into line 136's
+// 80-dot mode 2 in double speed (cpu_fast() runs before loop_init); single
+// speed would miss it. Interrupted VRAM/palette writes are safe either way:
+// the dispatcher waits for HBlank before its reti.
+// Screens without the bottom HUD (WY != 136 or no window) return at once.
+#define OBJ_BAND_Y 136u
+volatile u8 obj_band_cut = 0;
+
+void obj_band_hide(void) NONBANKED {
+    __critical {
+        obj_band_cut = 0;
+        LCDC_REG &= (u8)~LCDCF_OBJON;   // HIDE_SPRITES
+    }
+}
+
+static void obj_band_isr(void) NONBANKED {
+    if (WY_REG != OBJ_BAND_Y
+        || (LCDC_REG & (LCDCF_WINON | LCDCF_OBJON)) != (LCDCF_WINON | LCDCF_OBJON))
+        return;
+    while (LY_REG == (u8)(OBJ_BAND_Y - 1u))
+        ;
+    // Only cut inside the band itself. Served late (interrupts held off into
+    // VBlank or past line 153), or with the LCD already off (LY reads 0), a
+    // cut would miss this frame's VBlank restore and blank the next one.
+    if ((u8)(LY_REG - OBJ_BAND_Y) >= 8u) return;
+    LCDC_REG &= (u8)~LCDCF_OBJON;
+    obj_band_cut = 1;
 }
 
 // Bank references for the banked screen files (each defines a matching
@@ -86,7 +124,11 @@ void loop_init(screen_id_t start) {
     loop_frame_counter  = 0;
     CRITICAL {
         add_VBL(loop_vbl_isr);
+        add_LCD(obj_band_isr);
+        LYC_REG = (u8)(OBJ_BAND_Y - 1u);
+        STAT_REG = STATF_LYC;
     }
+    set_interrupts(VBL_IFLAG | LCD_IFLAG);
     screen_map(start);
     if (screens[start].enter) screens[start].enter();
 }

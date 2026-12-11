@@ -10,6 +10,7 @@
 #include <gbdk/console.h>
 #include <stdio.h>
 
+#include "render/obj_band.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/dungeon_tools.h"
@@ -208,7 +209,7 @@ static void draw_page(void) {
     drop_hold = 0;
     drop_armed = 0;
     DISPLAY_OFF;
-    HIDE_SPRITES;
+    OBJ_HIDE();
     cls();
     inventory_draw_slot_frames();
     gotoxy(4, 0); text_write(" PACK SLOTS ");

@@ -6,6 +6,7 @@
 #include <gbdk/console.h>
 #include <gbdk/font.h>
 
+#include "render/obj_band.h"
 #include "audio/music.h"
 #include "core/types.h"
 #include "game/spawn_reach.h"
@@ -110,7 +111,7 @@ void victory_enter(void) {
     }
     DISPLAY_OFF;
     VBK_REG = 0;
-    HIDE_SPRITES;
+    OBJ_HIDE();
     HIDE_WIN;
     palette_bg_load(0, victory_palette);
     palette_bg_load(7, victory_palette);

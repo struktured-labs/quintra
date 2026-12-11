@@ -8,6 +8,7 @@
 #include <gbdk/console.h>
 #include <stdio.h>
 
+#include "render/obj_band.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/inventory_aim.h"
@@ -248,7 +249,7 @@ void inventory_aim_enter(void) BANKED {
     player.waygear_equipped &= (u8)~fresh;
 
     DISPLAY_OFF;
-    HIDE_SPRITES;
+    OBJ_HIDE();
     cls();
     draw_outer_frame();
     palette_bg_fill_attrs(0);

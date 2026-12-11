@@ -10,6 +10,7 @@
 #include <gbdk/font.h>
 #include <stdio.h>
 
+#include "render/obj_band.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/stage_perk.h"
@@ -409,7 +410,7 @@ void dialog_enter(void) {
     u8 i;
     DISPLAY_OFF;
     VBK_REG = 0;
-    HIDE_SPRITES;
+    OBJ_HIDE();
     HIDE_WIN;
     // The room renderer may have occupied every hardware sprite. Dialogue
     // pages own a clean four-icon strip; parking the rest prevents enemies,
@@ -426,7 +427,7 @@ void dialog_enter(void) {
 void dialog_exit(void) {
     u8 i;
     for (i = 0; i < 4; ++i) move_sprite(i, 0, 0);
-    HIDE_SPRITES;
+    OBJ_HIDE();
 }
 
 screen_id_t dialog_tick(u8 keys, u8 pressed) {
