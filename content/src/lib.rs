@@ -47,6 +47,22 @@ mod tests {
     }
 
     #[test]
+    fn fold_depth_follows_the_263_spec() {
+        // docs/superpowers/specs/2026-11-27-fractal-tendril-variants.md §3.1:
+        // base form through Ember, N=2 from Frost, N=3 for the last two
+        // stages; Easy one level behind and never 3.
+        let want: [[u8; 2]; 9] = [[1, 1], [1, 1], [1, 1], [2, 1], [2, 1],
+                                  [2, 1], [2, 2], [3, 2], [3, 2]];
+        let got: Vec<[u8; 2]> = stages::STAGES.iter().map(|s| s.fold_depth).collect();
+        assert_eq!(got, want);
+        let mut bad = stages::STAGES[0].clone();
+        bad.fold_depth = [1, 2];
+        assert!(bad.validate().is_err(), "Easy deeper than Normal must not validate");
+        bad.fold_depth = [4, 1];
+        assert!(bad.validate().is_err(), "N=4 must not validate");
+    }
+
+    #[test]
     fn registry_counts() {
         let r = registry();
         assert_eq!(r.n_classes(),        5);   // Wolfkin/Sauran/Corvin/Picsean/Vespine
