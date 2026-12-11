@@ -26,7 +26,7 @@ RELIC_BAND, DROP_MOD = 5, 256
 
 NAMES = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
 BASE_ATK = (2, 2, 2, 1, 4)
-BASE_SPD = (5, 4, 4, 4, 6)  # Wolfkin 4 + perk (#214)
+BASE_SPD = (6, 4, 4, 4, 7)  # Wolfkin 5 + perk; Vespine 7 (#214)
 BASE_DEF = (1, 2, 1, 1, 1)
 
 IRON, SPEED, POWER, TOUGH, LUCKY, MANA, WARD, SWIFT, HUNTER, BLOOD = range(10, 20)

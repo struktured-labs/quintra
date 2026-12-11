@@ -22,10 +22,7 @@ pub const WOLFKIN: Class = Class {
         mp_max: 4,
         atk:    2,
         def:    1,
-        // #214: base 4 + FAST MOVEMENT's +1 = 5 (1.0 px/f): faster than the
-        // 0.8 px/f casters and tank, slower than Vespine's 1.2, so the ninja
-        // alone is fastest. It was 5 + 1, tying Vespine. Revert: spd 5.
-        spd:    4,
+        spd:    5,
     },
 };
 
@@ -88,7 +85,11 @@ pub const VESPINE: Class = Class {
     // speed. Six-and-a-half hearts keeps her below both durable melee
     // vessels while giving Swarm's committed finish window one real exchange
     // instead of asking the player to end an opening boss at one hit.
-    base_stats: BaseStats { hp_max: 6, mp_max: 5, atk: 4, def: 1, spd: 6 },
+    // #214: SPD 7 (1.4 px/f) makes the ninja alone the fastest champion;
+    // Wolfkin's 5 + FAST MOVEMENT = 6 (1.2) had tied her. Slowing Wolfkin
+    // instead cost his Colossus clears (stage 1-3 24/27 -> 17/27, 7-9
+    // 14/27 -> 7/27, average pilot). Revert: spd 6.
+    base_stats: BaseStats { hp_max: 6, mp_max: 5, atk: 4, def: 1, spd: 7 },
 };
 
 pub fn register(r: &mut Registry) {
