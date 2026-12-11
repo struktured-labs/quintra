@@ -17,6 +17,11 @@
 #define BOSS_SHOT_BOLT 5
 #define BOSS_SHOT_LANE 6
 u8 boss_projectile_has_room(u8 cost) BANKED;
+/* #527: a volley spawns 6-9 shots and each has_room() rescanned all 32
+ * entities (about one frame for Mire's burst). Between batch(1) and
+ * batch(0) the counts come from one sweep and are kept current by the
+ * batch's own spawns; nothing else may spawn or kill in between. */
+void boss_projectile_batch(u8 on) BANKED;
 u8 boss_projectile_vector(i16 x, i16 y, i8 vx, i8 vy, u8 damage,
     u8 pattern, u8 generation) BANKED;
 u8 boss_projectile_spawn(i16 x, i16 y, u8 angle, u8 pattern,
