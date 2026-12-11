@@ -26,7 +26,7 @@ from test_heart_hud import (
 HUD_BLANK = 8
 HP_CAP = 16
 CLASSES = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
-BASE_MAX = (8, 10, 6, 8, 6)   # #207 starts; Corvin 6 (#214 glass cannon)
+BASE_MAX = (8, 10, 6, 8, 8)   # #207 starts; Corvin 6 (#214 glass cannon), Vespine 8 (#710)
 HEART_HEAL = {"picsean": 2}   # #214 healer affinity; everyone else heals 1
 
 
