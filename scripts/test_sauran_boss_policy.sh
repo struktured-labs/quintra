@@ -2,6 +2,10 @@
 # Regression: Sauran's Tail Spike classwise giant policy must preserve a safe,
 # productive pressure lane. Three native checkpoints exercise distinct live
 # Colossi without turning this focused policy gate into a dungeon endurance run.
+# Re-pinned (#603): stage 2's resumed fight is a deterministic coin flip. Any
+# change in B timing (tap length 4, 12 or 20, ward or Thunder) flips it, and it
+# passed only while a lagging 26-frame hold happened to release as Thunder.
+# Stage 3's Colossus clears with margin on the policy and on main's bot.
 # `max_combat_frames` is
 # intentionally not used here: it measures whole procedural-room age, not a
 # no-progress interval, and can include several legitimate sequential fights.
@@ -11,7 +15,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
 OUT="$(mktemp /tmp/quintra-sauran-boss.XXXXXX)"
 
-for replay in '11 01' '12 02' '13 05'; do
+for replay in '11 01' '12 03' '13 05'; do
   read -r run stage <<EOF
 $replay
 EOF

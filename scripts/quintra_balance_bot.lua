@@ -3703,7 +3703,15 @@ function quintra_signature_keys(keys, target, aim, dx, dy, mp, mp_max,
         and ((SAURAN_BODY_SHIELD_RANGE > 0 and reach <= SAURAN_BODY_SHIELD_RANGE)
             or (SAURAN_GIANT_SHIELD_PERIOD > 0
                 and frame % SAURAN_GIANT_SHIELD_PERIOD == 0)) then
-        b_ward_req = true; return KEY_B + aim
+        -- B is two spells now (magic.c): a tap is Thunder (1 MP, sure
+        -- strike + stun), a hold is Stoneskin (2 MP). The Sentinel's body
+        -- envelope and a measured body range want the ward. The giant beat
+        -- wants Thunder: spending every 2 MP on Stoneskin left a stage-2
+        -- Colossus at 51/76 HP when Sauran died (#603). This beat cleared
+        -- it only while a lagging hold happened to release as Thunder.
+        b_ward_req = target.giant == 0 or (SAURAN_BODY_SHIELD_RANGE > 0
+            and reach <= SAURAN_BODY_SHIELD_RANGE)
+        return KEY_B + aim
     elseif ABILITY_POLICY == "smart" and CLASS == 1
         and target.giant == 0 and not waiting_star
         and SEALED ~= 0 and emu:read8(SEALED) ~= 0
