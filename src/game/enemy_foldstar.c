@@ -9,6 +9,7 @@
 #include "game/entity.h"
 #include "game/fold_bloom.h"
 #include "game/fold_depth.h"
+#include "game/fold_laser.h"
 #include "game/player.h"
 #include "content.h"
 
@@ -32,14 +33,20 @@ void fold_star_update(entity_t *e, const enemy_def_t *def) BANKED {
         enemy_def_t def_buf;
         if (!def) { enemy_load_def(ENEMY_FOLD_STAR, &def_buf); def = &def_buf; }
         if (e->state == 0) {
-            u8 bloom = fold_bloom_begin(e);
+            // One map effect at a time (#263): while another star fires,
+            // this beat uses the plain echoes.
+            u8 bloom = fold_laser_room_busy(e) ? 0 : fold_bloom_begin(e);
             e->state = 1;
             e->ai_data[1] = bloom ? bloom : def->ai_p0;
             e->palette = 0x00; // pale and diffuse while expanded
         } else {
             if (e->ai_data[5] & FOLD_BLOOMING) fold_bloom_end(e);
             e->state = 0;
-            e->ai_data[1] = def->ai_p1;
+            {
+                // A contraction with a laser runs longer (spec §3.9).
+                u8 laser = fold_laser_plan(e);
+                e->ai_data[1] = laser ? laser : def->ai_p1;
+            }
             e->palette = 0x05; // bright core announces damage window
             sfx_play(SFX_WEAK);
         }
@@ -47,6 +54,9 @@ void fold_star_update(entity_t *e, const enemy_def_t *def) BANKED {
     e->ai_data[1]--;
 
     if (e->state == 0) {
+        // The laser's tell, beam and fade hold the core on its cell.
+        if ((e->ai_data[5] & FOLD_LASER_PLAN) && fold_laser_tick(e, e->ai_data[1]))
+            return;
         // Contract toward the player: a slow, readable diagonal hunt.
         if ((e->ai_data[1] & 3) == 0) {
             i16 ex = FIX8_TO_INT(e->x), ey = FIX8_TO_INT(e->y);
