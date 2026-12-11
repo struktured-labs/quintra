@@ -54,7 +54,15 @@ def check(cond, msg):
 def bg_tile(pb, tx, ty):
     mx = (pb.memory[BG_ORIGIN_X] + tx) & 31
     my = (pb.memory[BG_ORIGIN_Y] + ty) & 31
-    return pb.memory[0x9800 + my * 32 + mx]
+    # Read the tile map (VRAM bank 0) whatever bank the game left selected:
+    # a frame can end mid-stamp with VBK=1, and PyBoy's 0x9800 then reads
+    # the attribute map (0..2) instead of tiles (#572). The LCD reads both
+    # banks regardless, so the screen never shows that.
+    vbk = pb.memory[0xFF4F]
+    pb.memory[0xFF4F] = 0
+    tile = pb.memory[0x9800 + my * 32 + mx]
+    pb.memory[0xFF4F] = vbk
+    return tile
 
 
 def star_xy(pb):

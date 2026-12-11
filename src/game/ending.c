@@ -209,10 +209,11 @@ static u8 void_text_beat(u16 f) {
 }
 
 // Slot k -> row: 0 the beat line, 1-2 the sixth-spark / hint lines on the
-// ground, 3 the START prompt on the top row (the champions walk in through
-// the bottom).
+// ground, 3 the START prompt on the bottom row 17. It used to sit on row 0,
+// touching the top edge and the beat line under it (#740); the window is off
+// here, so row 17 is plain ground and the champions only cross it briefly.
 #define TEXT_ROWS_ALL 0x0F
-static const u8 text_row_y[4] = { 1, 15, 16, 0 };
+static const u8 text_row_y[4] = { 1, 15, 16, 17 };
 
 // What the Void Lord ending shows on text row slot k (0..3) during beat.
 static const char *void_line(u8 beat, u8 k) {

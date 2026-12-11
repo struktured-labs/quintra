@@ -29,8 +29,10 @@ RUN_FARFOLD_CACHE_BIT = 0x02
 TOPIC = 0xA0
 SPR_MIRROR_SHARD, SPR_IRON_HEART, SPR_SPEED_RING = 154, 131, 132
 SPR_WARD_CHARM, SPR_FLASK, SPR_ECHO_CHIME = 137, 149, 153
+SPR_SURGE, SPR_BLOOD_SIGIL, SPR_ASCEND = 143, 140, 150
 PERK_SPRITES = (SPR_MIRROR_SHARD, SPR_IRON_HEART, SPR_SPEED_RING,
-                SPR_WARD_CHARM, SPR_FLASK, SPR_ECHO_CHIME)
+                SPR_WARD_CHARM, SPR_FLASK, SPR_ECHO_CHIME,
+                SPR_SURGE, SPR_BLOOD_SIGIL, SPR_ASCEND)
 STAT_ITEMS = (10, 11, 12, 13, 15, 16, 17, 19)
 SCREEN_DIALOG = 10
 SEED = 0xCAFE1234
@@ -194,12 +196,12 @@ def stage3_seeker_and_pack():
         close_card(pb)
 
         open_status(pb)
-        row17 = bg_row(pb, 17, 1, 14)
-        assert row17 == font_tiles("SEEKER  123---"), row17
+        row17 = bg_row(pb, 17, 1, 17)
+        assert row17 == font_tiles("SEEKER  123------"), row17
         # The status legend keeps its rows (test_text_plus pins its marks).
         assert bg_row(pb, 14, 1, 5) == font_tiles("GREEN"), "legend lost"
         pb.screen.image.save(ROOT / "tmp" / "stage-perk-pack.png")
-        print("[stage-perks] stage 3 relic wakes SEEKER; Status reads SEEKER 123---")
+        print("[stage-perks] stage 3 relic wakes SEEKER; Status reads SEEKER 123------")
     finally:
         pb.stop(save=False)
 
@@ -229,34 +231,53 @@ def stage6_attuned_and_pack():
         pb.screen.image.save(ROOT / "tmp" / "stage-perk-card-gloam.png")
         close_card(pb)
         open_status(pb)
-        row17 = bg_row(pb, 17, 1, 14)
-        assert row17 == font_tiles("ATTUNED 123456"), row17
-        print("[stage-perks] stage 6 relic wakes ATTUNED; Status reads ATTUNED 123456")
+        row17 = bg_row(pb, 17, 1, 17)
+        assert row17 == font_tiles("ATTUNED 123456---"), row17
+        print("[stage-perks] stage 6 relic wakes ATTUNED; Status reads ATTUNED 123456---")
     finally:
         pb.stop(save=False)
 
 
-def stage4_and_5_relics():
-    for stage, sprite in ((3, SPR_WARD_CHARM), (4, SPR_FLASK)):
+def stage9_crowned_and_pack():
+    pb, relic = enter_cache(8)
+    try:
+        assert pb.memory[relic + 18] == TOPIC + 8, (
+            f"stage 9 cache pays {pb.memory[relic + 18]}, not Rift Core")
+        assert pb.memory[relic + 12] == SPR_ASCEND
+        pb.memory[PERKS] = 0xFF
+        pb.memory[PERKS + 1] = 0
+        claim(pb, relic)
+        # Rift Core is bit 8: the claim has to reach the high byte.
+        assert pb.memory[PERKS] == 0xFF and pb.memory[PERKS + 1] == 0x01, (
+            f"perk bits {pb.memory[PERKS + 1]:02x}{pb.memory[PERKS]:02x}")
+        assert bg_row(pb, 5, 16, 1) == font_tiles("9")
+        assert bg_row(pb, 11, 1, 7) == font_tiles("CROWNED"), "tier line missing"
+        pb.screen.image.save(ROOT / "tmp" / "stage-perk-card-rift.png")
+        close_card(pb)
+        open_status(pb)
+        row17 = bg_row(pb, 17, 1, 17)
+        assert row17 == font_tiles("CROWNED 123456789"), row17
+        pb.screen.image.save(ROOT / "tmp" / "stage-perk-pack-crowned.png")
+        print("[stage-perks] stage 9 relic wakes CROWNED; Status reads CROWNED 123456789")
+    finally:
+        pb.stop(save=False)
+
+
+def stage4_to_8_relics():
+    for stage in range(3, 8):
         pb, relic = enter_cache(stage)
         try:
             assert pb.memory[relic + 18] == TOPIC + stage, (
                 f"stage {stage + 1} cache pays {pb.memory[relic + 18]}")
-            assert pb.memory[relic + 12] == sprite
+            assert pb.memory[relic + 12] == PERK_SPRITES[stage]
         finally:
             pb.stop(save=False)
-    print("[stage-perks] stage 4 and 5 caches pay Still Heart and Mire Gland")
+    print("[stage-perks] stage 4-8 caches pay Still Heart, Mire Gland, Gloam "
+          "Thread, Sun Censer and Red Tithe")
 
 
 def stat_relic_where_no_new_relic():
-    pb, relic = enter_cache(6)
-    try:
-        item = pb.memory[relic + 18]
-        assert item in STAT_ITEMS, f"stage 7 cache pays {item}"
-        print(f"[stage-perks] stage 7 cache still pays stat item {item}")
-    finally:
-        pb.stop(save=False)
-    # A relic already owned (the post-win descent revisits stages 1-3)
+    # A relic already owned (the post-win descent revisits stages 1-9)
     # never pays twice: that cache keeps the class stat relic.
     pb, relic = enter_cache(0, perks=0b001)
     try:
@@ -327,11 +348,12 @@ def main():
     pre_relic_suspend()
     stage1_relic_and_perks()
     stage3_seeker_and_pack()
-    stage4_and_5_relics()
+    stage4_to_8_relics()
     stage6_attuned_and_pack()
+    stage9_crowned_and_pack()
     stat_relic_where_no_new_relic()
-    print("[stage-perks] PASS stage 1-6 relics, room clear, dash, Seeker, "
-          "Attuned, Pack, stat relic at stage 7 and for an owned relic, "
+    print("[stage-perks] PASS stage 1-9 relics, room clear, dash, Seeker, "
+          "Attuned, Crowned, Pack, stat relic for an owned relic, "
           "95-byte suspend")
 
 

@@ -1,5 +1,6 @@
 #pragma bank 8
 
+#include "game/bark.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
@@ -14,6 +15,8 @@
 #include "render/palette.h"
 #include "render/tiles.h"
 #include "render/tiles.h"
+
+extern u8 room_resume_flag;   // room.c
 
 // HUD palette — bright accent (red hearts, gold coin) on dark BG
 static const u16 hud_palette[4] = {
@@ -105,6 +108,7 @@ static void hud_set_lane_palette(u8 palette) {
 //
 //   col:  0.......7 8 9 10 11 12.....15 16 17 18 19
 //        [hearts ×8][MP] [B+icon] [Will×4] [$] [coins]
+//   One-digit MP sits in col 8; col 9 is then a blank separator (#740).
 
 void hud_init(void) BANKED {
     tiles_load_hud();
@@ -122,6 +126,8 @@ void hud_init(void) BANKED {
     loot_seconds = 0xFF;
     hud_hp_seen = player.hp;
     hud_notice_reset();
+    // Lore A6: one bark per fresh room; a dialog resume keeps it spent.
+    if (!room_resume_flag) bark_reset();
 
     // Fill all 20 WIN tiles with blank, then set palette attribute = 7
     // (except the MP columns 8-9, which take the blue palette 6)
@@ -206,12 +212,19 @@ void hud_redraw_coins(void) BANKED {
 }
 
 void hud_redraw_mp(void) BANKED {
-    // MP as blue digits (cols 8-9), right-aligned; hidden for MP-less state
+    // MP as blue digits (cols 8-9), left-aligned: a one-digit MP leaves
+    // col 9 blank so it never runs into the weapon box or a notice word
+    // (#740: the HUD read "8FREEMP").
     u8 row[2];
     u8 m = player.mp;
     if (m > 99) m = 99;
-    row[0] = (m >= 10) ? (u8)(HUD_DIGIT_0 + (m / 10)) : HUD_BLANK;
-    row[1] = (u8)(HUD_DIGIT_0 + (m % 10));
+    if (m >= 10) {
+        row[0] = (u8)(HUD_DIGIT_0 + (m / 10));
+        row[1] = (u8)(HUD_DIGIT_0 + (m % 10));
+    } else {
+        row[0] = (u8)(HUD_DIGIT_0 + m);
+        row[1] = HUD_BLANK;
+    }
     VBK_REG = 0;
     set_win_tiles(8, 0, 2, 1, row);
     palette_bg_load(6, (player.mp_max && player.mp >= player.mp_max)

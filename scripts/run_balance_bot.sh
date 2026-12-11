@@ -83,10 +83,12 @@ SL_Y=$(awk '/DEF _sl_y / {print $3}' "$NOI")
 SL_KIND=$(awk '/DEF _sl_kind / {print $3}' "$NOI")
 SL_ANG=$(awk '/DEF _sl_ang / {print $3}' "$NOI")
 SL_SOLVED=$(awk '/DEF _sl_solved_ang / {print $3}' "$NOI")
-# Law Lock tables for the bot's gate-aware dungeon route (#603).
+# Law Lock tables for the bot's gate-aware dungeon route, and the hero-magic
+# charge/ward state its Stoneskin hold reads (#603).
 law_env=()
 for sym in ll_gate_n ll_gate_a ll_gate_b ll_gate_dir ll_gate_open ll_altar_n ll_altar \
-    law_lock_tag law_lock_has_altar law_lock_altar_x law_lock_altar_y; do
+    law_lock_tag law_lock_has_altar law_lock_altar_x law_lock_altar_y \
+    magic_hold magic_ward_ticks magic_ward_cd; do
   law_env+=("QUINTRA_$(echo "$sym" | tr '[:lower:]' '[:upper:]')_ADDR=$(awk -v s="DEF _$sym" '$0 ~ "^"s" " {print $3}' "$NOI")")
 done
 PRISM_CLASS=$(awk '/DEF _prism_class / {print $3}' "$NOI")

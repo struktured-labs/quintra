@@ -17,7 +17,11 @@ void fight_stop_thaw(void) BANKED {
 // Easy already caps every hit at one half-heart). Ember covers every Cinder
 // phase: projectiles, body, Kilnbacks and floor brands alike. Damage comes
 // in whole half-hearts, so the cut is carried as a remainder.
-static const u8 colossus_hit_pct[3] = { 50, 50, 25 };
+// #202: one slot per stage; 100 leaves that Colossus's hits unchanged.
+// Stages 4-6 are lane 4's, 7-9 (Golden golem, Blood Hydra, Void Lord) lane 7's.
+#define COLOSSUS_HIT_STAGES 9
+static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
+    50, 50, 25,  100, 100, 100,  100, 100, 100 };
 // Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
 // authored fight (authored_fight() in scripts/test_boss_identity.py). A real
 // carry is always under 100.
@@ -26,7 +30,7 @@ u8 colossus_soak_carry;
 u8 fight_colossus_soak(u8 taken) BANKED {
     u16 v;
     u8 stage = run_state.bosses_beaten;
-    if (RUN_IS_EASY() || stage >= 3 || colossus_soak_carry == FIGHT_SOAK_OFF
+    if (RUN_IS_EASY() || stage >= COLOSSUS_HIT_STAGES || colossus_soak_carry == FIGHT_SOAK_OFF
         || !run_state_is_boss_room()) return taken;
     v = (u16)((u16)taken * colossus_hit_pct[stage] + colossus_soak_carry);
     colossus_soak_carry = (u8)(v % 100);

@@ -14,6 +14,7 @@
 #include "game/entity.h"
 #include "game/pickup.h"
 #include "game/player.h"
+#include "game/stage_perk.h"
 #include "game/powerup.h"
 #include "game/procgen.h"
 #include "game/room.h"
@@ -166,6 +167,9 @@ void pickup_roll_drop(fix8_t x, fix8_t y) BANKED {
         else if (r < 212) pickup_spawn_wildcard(x, y);
         else if (r < 222) powerup_roll_capsule(x, y);
         else if (r < 227) powerup_roll_roulette_drop(x, y);
+        // Red Tithe (#256): 13/256 of the nothing band is a half-heart.
+        else if (r < 240 && STAGE_PERK_HAS(STAGE_PERK_TITHE))
+            pickup_spawn(PICKUP_HEART_HALF, x, y);
     } else {
         if (r < 31) pickup_spawn(PICKUP_HEART_HALF, x, y);
         else if (r < 146) pickup_spawn(PICKUP_COIN_1, x, y);
@@ -174,6 +178,8 @@ void pickup_roll_drop(fix8_t x, fix8_t y) BANKED {
         else if (r < 176) pickup_spawn_wildcard(x, y);
         else if (r < 184) powerup_roll_capsule(x, y);
         else if (r < 187) powerup_roll_roulette_drop(x, y);
+        else if (r < 200 && STAGE_PERK_HAS(STAGE_PERK_TITHE))
+            pickup_spawn(PICKUP_HEART_HALF, x, y);   // Red Tithe (#256)
     }
 }
 
@@ -186,7 +192,7 @@ static u8 pu_base_duration(u8 id) {
     u8 d = (procgen_current_room_is_boss || run_state_is_miniboss())
         ? pu_boss_duration[id] : pu_duration[id];
     if (RUN_IS_EASY()) d = (u8)(d + (d >> 2));
-    return d;
+    return STAGE_PERK_SUN_STRETCH(d);   // Sun Censer (#256); max 234
 }
 
 static void pu_announce(u8 id) {

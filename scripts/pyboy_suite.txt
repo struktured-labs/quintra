@@ -104,6 +104,7 @@ scripts/test_fold_star_depth.py
 scripts/test_fold_star_bloom.py
 scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
+scripts/test_playtest_readability.py
 scripts/test_fractal_laser.py
 scripts/test_enemy_patterns.py
 scripts/test_enemy_spawn_terrain.py
@@ -121,6 +122,7 @@ scripts/test_hud_hearts_agree.py
 scripts/test_inventory_action_tip.py
 scripts/test_kiln_floor.py
 scripts/test_large_boss_collision.py
+scripts/test_large_boss_south_wall.py
 scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_leech_detach.py
@@ -177,6 +179,7 @@ scripts/test_riftwild_terrain_map.py
 scripts/test_rime_room.py
 scripts/test_room_respawn.py
 scripts/test_run_clock.py
+scripts/test_rush_card.py
 scripts/test_sanctuary_escape.py
 scripts/test_sauran_regen.py
 scripts/test_score.py
@@ -198,6 +201,7 @@ scripts/test_stage_entry_pacing.py
 scripts/test_stage_events.py
 scripts/test_stage_perks.py
 scripts/test_stage_perks_slice2.py
+scripts/test_stage_perks_slice3.py
 scripts/test_stage_scenery.py
 scripts/test_stage_states.py
 scripts/test_start_cell_distribution.py

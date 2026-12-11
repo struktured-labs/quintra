@@ -3,6 +3,7 @@
 #include "game/projectile.h"
 #include "game/procgen.h"
 #include "game/room.h"
+#include "game/spawn_reach.h"
 #include "render/tiles.h"
 #include "render/large_boss.h"
 #include "audio/sfx.h"
@@ -45,7 +46,14 @@ static const u8 shape_tile[5] = { 208,209,210,214,216 };
 static const u8 shape_hitbox[5] = { 0x44,0x77,0xEE,0xE6,0xEE };
 static const u8 pattern_palette[7] = { 4,5,3,3,5,4,4 };
 
-u8 boss_projectile_has_room(u8 cost) BANKED {
+// WRAM is full: only the flag owns a byte. The counts borrow reach_queue
+// scratch, valid only while the flag is set (game/spawn_reach.h).
+static u8 room_batch;
+#define room_free    (SCRATCH_BOSS_BATCH[0])
+#define room_hostile (SCRATCH_BOSS_BATCH[1])
+#define room_sprites (SCRATCH_BOSS_BATCH[2])
+
+static void room_count(void) {
     u8 i, fl, free = 0, hostile = 0, sprites = 0;
     // Pointer walk: every spawn of a ring pattern runs this sweep, and
     // indexing re-multiplied i by the 28-byte stride for each field.
@@ -58,8 +66,18 @@ u8 boss_projectile_has_room(u8 cost) BANKED {
             sprites += (fl & EF_BOSS_PROJECTILE) ? sprite_cost[e->ai_data[4]] : 1;
         }
     }
-    return free > 6 && hostile < 12
-        && sprites + cost <= (large_boss_index < MAX_ENTITIES ? 10 : 12);
+    room_free = free; room_hostile = hostile; room_sprites = sprites;
+}
+
+void boss_projectile_batch(u8 on) BANKED {
+    room_batch = 0;
+    if (on) { room_count(); room_batch = 1; }
+}
+
+u8 boss_projectile_has_room(u8 cost) BANKED {
+    if (!room_batch) room_count();
+    return room_free > 6 && room_hostile < 12
+        && room_sprites + cost <= (large_boss_index < MAX_ENTITIES ? 10 : 12);
 }
 
 u8 boss_projectile_spawn(i16 x, i16 y, u8 angle, u8 pattern,
@@ -72,6 +90,9 @@ u8 boss_projectile_spawn(i16 x, i16 y, u8 angle, u8 pattern,
     if (!boss_projectile_has_room(sprite_cost[shape])) return 0xFF;
     i = entity_spawn(ENT_PROJECTILE);
     if (i == 0xFF) return i;
+    if (room_batch) {   // the sweep's view of this new hostile shot
+        room_free--; room_hostile++; room_sprites += sprite_cost[shape];
+    }
     e = &entities[i];
     e->flags |= EF_BOSS_PROJECTILE;
     e->hitbox = shape_hitbox[shape];

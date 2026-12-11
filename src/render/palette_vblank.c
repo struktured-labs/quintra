@@ -72,7 +72,12 @@ void palette_obj_cache_title(void) BANKED {
 // every stored row costs the same few hundred cycles and no frame overruns.
 static const u8 cs_row_zero[20];
 static const u8 cs_row_title[20] = {
-    0, 0, G, G, G, G, G, G, G, G, G, G, G, G, G, G, G, G, 0, 0 };
+    0, G, G, G, G, G, G, G, G, G, G, G, G, G, G, G, G, G, G, 0 };
+// Lore A1: epithet in the hero's accent, vow in lavender.
+static const u8 cs_row_epithet[20] = {
+    0, A, A, A, A, A, A, A, A, A, A, A, A, A, A, 0, 0, 0, 0, 0 };
+static const u8 cs_row_vow[20] = {
+    0, L, L, L, L, L, L, L, L, L, L, L, L, L, L, L, L, L, L, 0 };
 static const u8 cs_row_role[20] = {
     G, G, G, G, 0, 0, A, A, A, A, A, A, A, A, A, A, A, A, A, A };
 static const u8 cs_row_ab[20] = { G };
@@ -87,8 +92,8 @@ static const u8 cs_row_prompt[20] = {
 static const u8 *const cs_rows[18] = {
     cs_row_zero, cs_row_title, cs_row_zero,
     cs_row_zero, cs_row_zero, cs_row_zero, cs_row_zero, cs_row_zero,
-    cs_row_zero, cs_row_role, cs_row_ab, cs_row_ab, cs_row_trait,
-    cs_row_zero, 0, cs_row_zero, 0, cs_row_prompt,
+    cs_row_epithet, cs_row_role, cs_row_ab, cs_row_ab, cs_row_trait,
+    cs_row_zero, 0, cs_row_vow, 0, cs_row_prompt,
 };
 
 #undef G

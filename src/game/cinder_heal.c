@@ -102,6 +102,24 @@ static u8 cinder_try_heart_at(i16 x, i16 y) {
     return idx;
 }
 
+// Past CINDER_HEART_BUDGET live floor hearts, stack the drop onto the one
+// holding the fewest extra heals instead of spawning another pickup.
+static u8 cinder_stack_heart(void) {
+    u8 i, live = 0, best = 0xFF;
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        if (!(entities[i].flags & EF_ACTIVE)) continue;
+        if (entities[i].type != ENT_PICKUP) continue;
+        if (entities[i].ai_data[0] != PICKUP_HEART_HALF) continue;
+        live++;
+        if (best == 0xFF || entities[i].ai_data[2] < entities[best].ai_data[2])
+            best = i;
+    }
+    if (live < CINDER_HEART_BUDGET || best == 0xFF
+        || entities[best].ai_data[2] == 0xFF) return 0;
+    entities[best].ai_data[2]++;
+    return 1;
+}
+
 static u8 cinder_place_heart(u8 preferred_x, u8 preferred_y) {
     static const i8 dx[13] = {
         0, -16, 16, 0, 0, -16, 16, -16, 16, -32, 32, -32, 32
@@ -110,6 +128,7 @@ static u8 cinder_place_heart(u8 preferred_x, u8 preferred_y) {
         0, 0, 0, -16, 16, -16, -16, 16, 16, 0, 0, 16, -16
     };
     u8 i;
+    if (cinder_stack_heart()) return 1;
     for (i = 0; i < 13; ++i) {
         if (cinder_try_heart_at((i16)preferred_x + dx[i],
                                 (i16)preferred_y + dy[i]) != 0xFF)

@@ -326,6 +326,9 @@ LL_ALTAR, LAW_TAG = law_addr("LL_ALTAR"), law_addr("LAW_LOCK_TAG")
 LAW_HAS_ALTAR = law_addr("LAW_LOCK_HAS_ALTAR")
 LAW_ALTAR_X, LAW_ALTAR_Y = law_addr("LAW_LOCK_ALTAR_X"), law_addr("LAW_LOCK_ALTAR_Y")
 LAW_ROUTE_FLIP = 4
+-- magic.c charge and ward state (switchable WRAM, like the ll_* tables).
+MAGIC_HOLD, MAGIC_WARD_TICKS = law_addr("MAGIC_HOLD"), law_addr("MAGIC_WARD_TICKS")
+MAGIC_WARD_CD = law_addr("MAGIC_WARD_CD")
 -- The Push Seal's gold 2x2 socket (visible dais; 0xFF when the room has none).
 SOCKET_X = tonumber(os.getenv("QUINTRA_SOCKET_X_ADDR") or "0") or 0
 SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
@@ -552,19 +555,18 @@ function tick(keys)
     -- unless QUINTRA_BOT_SKILL/QUINTRA_STAGELOG_OUT loaded the module.
     if QH_FILTER then keys = QH_FILTER(keys) end
     if LS ~= 0 and emu:read8(LS) == 10 then
-        -- Cycle release / A / release / B, 4 frames each, for as long as the
-        -- dialog stays up. The old one-shot script (2 frames of A, then B
-        -- held forever) left no further press edge once one was missed on a
-        -- lagging frame, and a Frost dialog froze the run for 10,000+ frames
-        -- (#603).
-        local phase = dialog_input_phase % 16
         dialog_input_phase = dialog_input_phase + 1
-        if phase < 4 then
+        -- #603 (corvin_spore_policy): repeat release/A/release/B in 4-frame
+        -- beats for as long as the dialog is open. dialog_enter paints for
+        -- about 7 frames without polling, so a 2-frame A pulse could land
+        -- entirely inside it; and when B was already held in the room, the
+        -- first poll after enter saw B with no new edge. Holding B after one
+        -- pass then left a Mire reward dialog open for the rest of the run.
+        local beat = (dialog_input_phase - 1) % 16
+        if beat < 4 or (beat >= 8 and beat < 12) then
             keys = 0
-        elseif phase < 8 then
+        elseif beat < 8 then
             keys = KEY_A
-        elseif phase < 12 then
-            keys = 0
         else
             keys = KEY_B
         end
@@ -2736,8 +2738,31 @@ function prism_toggle_step(room, px, py, frame)
             end
         end
         if not best then
-            -- Outside the compact chamber model (a wide court's streamed
-            -- terrain): walk back onto the ring first.
+            -- Outside the compact 20x17 chamber model (a tall or wide
+            -- court's streamed terrain). A straight step toward (8,8)
+            -- pushed into a wall forever (#603 sauran_edge world, room 9).
+            -- Path back with the exact pixel search to the nearest open
+            -- ring cells, trying the closest few that are reachable.
+            local cands = {}
+            for gy = 0, 16 do
+                for gx = 0, 19 do
+                    if prism_body_ok(grid, gx, gy, c) then
+                        cands[#cands + 1] = {gx, gy,
+                            math.abs(gx * 8 - px) + math.abs(gy * 8 - py)}
+                    end
+                end
+            end
+            table.sort(cands, function(a, b) return a[3] < b[3] end)
+            if DEBUG and frame % 120 == 0 then
+                debug_log(string.format(
+                    "BOTPRISM f=%d room=%d pos=%d,%d off-grid cands=%d",
+                    frame, room, px, py, #cands))
+            end
+            for i = 1, math.min(6, #cands) do
+                local key = exact_body_goal_step(px, py,
+                    cands[i][1] * 8, cands[i][2] * 8)
+                if key ~= nil and key ~= 0 then return key end
+            end
             return body_goal_step(px, py, 8, 8)
         end
         sx, sy = best[1], best[2]
@@ -3678,7 +3703,7 @@ function quintra_signature_keys(keys, target, aim, dx, dy, mp, mp_max,
         and ((SAURAN_BODY_SHIELD_RANGE > 0 and reach <= SAURAN_BODY_SHIELD_RANGE)
             or (SAURAN_GIANT_SHIELD_PERIOD > 0
                 and frame % SAURAN_GIANT_SHIELD_PERIOD == 0)) then
-        return KEY_B + aim
+        b_ward_req = true; return KEY_B + aim
     elseif ABILITY_POLICY == "smart" and CLASS == 1
         and target.giant == 0 and not waiting_star
         and SEALED ~= 0 and emu:read8(SEALED) ~= 0
@@ -3689,7 +3714,7 @@ function quintra_signature_keys(keys, target, aim, dx, dy, mp, mp_max,
         -- cooldown shield here is the class-shaped survival choice; the old
         -- pilot conserved every charge for a distant Colossus, escaped the
         -- seal at one half-heart, then died to an optional Rope outside.
-        return KEY_B + aim
+        b_ward_req = true; return KEY_B + aim
     -- A full meter is Picsean's authored Spirit Convergence moment.  Spend it
     -- as the first safe answer to a newly engaged giant instead of waiting
     -- for an unrelated global clock boundary; a player can make this same
@@ -4170,6 +4195,10 @@ local last_body_hit_source, last_body_hit_frame, body_hit_streak = 255, -120, 0
 local spike_escape_dir = 0
 local last_active_charge = 0
 local last_input_keys, b_uses = 0, 0
+b_tap_phase = 0
+b_ward_hold = 0
+b_ward_req = false
+b_ward_release = nil
 local purchases, last_coins = 0, 0
 local shop_visits, visited_shop_rooms = 0, {}
 local max_combat_frames, max_route_frames = 0, 0
@@ -4193,6 +4222,84 @@ function quintra_companion_kind()
     end
     return 255
 end
+-- Facet Ram (#203 seed 2). Its armor takes a hit only from the rear rune,
+-- and only travelling back to front (enemy_patrol.c). The controller walks
+-- to a short rear lane, then holds the matching cardinal attack. Measured
+-- limits (scripts/test_bot_facet_ram.py):
+--  * Wolfkin's held stab lands from the rear at a 24-40px gap: never at
+--    48px+, and point-blank the blade spawns past the body. A held A roots
+--    the hero, so the claw is "ready" only inside FACET_RAM_MIN_GAP..
+--    FACET_RAM_MELEE_GAP along the attack axis. The old aligned-lane rule
+--    swung from 46px and from 9px, and never scratched the Ram.
+--  * The rear lane is on the far side of the body. A straight route there
+--    from the front walks through the Ram (the seed-2 contact deaths, in
+--    open floor and at walls). Step off its facing line first, then go
+--    round. If the rear lane is inside a wall, hold that flank: the Ram
+--    re-picks a facing every 56-119 frames and a blocked face turns at once.
+FACET_RAM_MELEE_GAP = tonumber(os.getenv("QUINTRA_BOT_RAM_MELEE_GAP") or "") or 36
+FACET_RAM_MIN_GAP = 22
+FACET_RAM_REAR = 24
+FACET_RAM_FLANK = 32
+
+function facet_ram_cell_open(x, y)
+    if x < 0 or y < 0 or x > QUINTRA_ARENA_W - 16
+        or y > QUINTRA_ARENA_H - 16 then return false end
+    return body_walkable(math.floor((x + 8) / 8), math.floor((y + 12) / 8))
+end
+
+function facet_ram_keys(px, py, dx, dy, target, held_style)
+    local facing = target.state % 8
+    local rear_x, rear_y = target.x, target.y
+    local rear_aim
+    if facing == 0 then
+        rear_y, rear_aim = target.y + FACET_RAM_REAR, KEY_UP
+    elseif facing == 2 then
+        rear_x, rear_aim = target.x - FACET_RAM_REAR, KEY_RIGHT
+    elseif facing == 4 then
+        rear_y, rear_aim = target.y - FACET_RAM_REAR, KEY_DOWN
+    else
+        rear_x, rear_aim = target.x + FACET_RAM_REAR, KEY_LEFT
+    end
+    local rear_side = (facing == 0 and py > target.y)
+        or (facing == 2 and px < target.x)
+        or (facing == 4 and py < target.y)
+        or (facing == 6 and px > target.x)
+    local vertical = (rear_aim == KEY_UP or rear_aim == KEY_DOWN)
+    local rear_offaxis = vertical and math.abs(dx) or math.abs(dy)
+    local rear_gap = vertical and math.abs(dy) or math.abs(dx)
+    local rear_ready
+    if held_style == "claw" then
+        -- Measured for the Claw Sword only; other kits keep their lanes.
+        rear_ready = rear_side and rear_offaxis <= 16
+            and rear_gap >= FACET_RAM_MIN_GAP
+            and rear_gap <= FACET_RAM_MELEE_GAP
+    else
+        rear_ready = rear_side
+            and ((held_style ~= "ranged" and rear_offaxis <= 16)
+                or (rear_offaxis <= 5 and projectile_lane_clear(
+                    px, py, target.x, target.y, rear_aim)))
+    end
+    if rear_ready then return KEY_A + rear_aim end
+    local rear_open = facet_ram_cell_open(rear_x, rear_y)
+    if not rear_side and (rear_offaxis < FACET_RAM_REAR or not rear_open) then
+        -- Off the Ram's line, on the hero's own side of it.
+        local s = vertical and (px >= target.x and 1 or -1)
+            or (py >= target.y and 1 or -1)
+        local fx = vertical and target.x + s * FACET_RAM_FLANK or px
+        local fy = vertical and py or target.y + s * FACET_RAM_FLANK
+        if not facet_ram_cell_open(fx, fy) then
+            fx = vertical and target.x - s * FACET_RAM_FLANK or px
+            fy = vertical and py or target.y - s * FACET_RAM_FLANK
+        end
+        fx = math.max(0, math.min(fx, QUINTRA_ARENA_W - 16))
+        fy = math.max(0, math.min(fy, QUINTRA_ARENA_H - 16))
+        return body_goal_step(px, py, fx, fy)
+    end
+    rear_x = math.max(0, math.min(rear_x, QUINTRA_ARENA_W - 16))
+    rear_y = math.max(0, math.min(rear_y, QUINTRA_ARENA_H - 16))
+    return body_goal_step(px, py, rear_x, rear_y)
+end
+
 while frames < LIMIT do
     if QH_OBSERVE then QH_OBSERVE(frames) end
     if QH_STOP then break end
@@ -4790,35 +4897,7 @@ while frames < LIMIT do
             -- to a short rear lane, then use the matching cardinal attack.
             -- The Ram still moves and turns normally; this is controller
             -- observation and D-pad/A input only.
-            local facing = target.state % 8
-            local rear_x, rear_y = target.x, target.y
-            local rear_aim
-            if facing == 0 then
-                rear_y, rear_aim = target.y + 24, KEY_UP
-            elseif facing == 2 then
-                rear_x, rear_aim = target.x - 24, KEY_RIGHT
-            elseif facing == 4 then
-                rear_y, rear_aim = target.y - 24, KEY_DOWN
-            else
-                rear_x, rear_aim = target.x + 24, KEY_LEFT
-            end
-            rear_x = math.max(0, math.min(rear_x, QUINTRA_ARENA_W - 16))
-            rear_y = math.max(0, math.min(rear_y, QUINTRA_ARENA_H - 16))
-            local rear_side = (facing == 0 and py > target.y)
-                or (facing == 2 and px < target.x)
-                or (facing == 4 and py < target.y)
-                or (facing == 6 and px > target.x)
-            local rear_offaxis = (rear_aim == KEY_UP or rear_aim == KEY_DOWN)
-                and math.abs(dx) or math.abs(dy)
-            local rear_ready = rear_side
-                and ((held_style ~= "ranged" and rear_offaxis <= 16)
-                    or (rear_offaxis <= 5 and projectile_lane_clear(
-                        px, py, target.x, target.y, rear_aim)))
-            if rear_ready then
-                keys = KEY_A + rear_aim
-            else
-                keys = body_goal_step(px, py, rear_x, rear_y)
-            end
+            keys = facet_ram_keys(px, py, dx, dy, target, held_style)
             -- Rear acquisition already owns the collision-safe route. Keep
             -- generic panic/recovery from replacing that committed line.
             sigil_pixel_active = true
@@ -5890,7 +5969,7 @@ while frames < LIMIT do
                 -- the visible exit. Once its cooldown is live, ordinary A
                 -- remains armed on following route frames. (The B release
                 -- that actually casts it is shaped just before tick().)
-                keys = exit_step + KEY_B
+                keys = exit_step + KEY_B; b_ward_req = true
             else
                 keys = exit_step + KEY_A
             end
@@ -6195,7 +6274,7 @@ while frames < LIMIT do
         dodge_phase, dodge_cooldown = 0, 30
     elseif ABILITY_POLICY == "smart" and CLASS == 1
         and observed_threat and active_charge == 0 and mp >= 2 then
-        keys = KEY_B
+        keys = KEY_B; b_ward_req = true
         dodge_phase, dodge_cooldown = 0, 30
     elseif ABILITY_POLICY == "smart" and CLASS == 3 and observed_threat
         -- Undertow handles a broad nearby warning.  Once the read-only
@@ -6739,22 +6818,64 @@ while frames < LIMIT do
         and keys % 2 == 1 then
         keys = keys - KEY_A
     end
-    -- B casts on RELEASE on this cart (magic.c magic_input): under
-    -- MAGIC_HOLD_FRAMES (24) it is the tap spell, from 24 on the ward. The
-    -- barrier branches above (Stoneskin, Undertow, the Sauran bailout...)
-    -- were written for a press-to-cast B and hold it while their condition
-    -- lasts, which only charges: a Frost Sentinel walked Sauran from 6 HP to
-    -- death with MP full and B held for 900 frames (#603). Once B has been
-    -- held 26 frames, release it for 2 so the ward actually goes up.
-    if (live_screen == 5 or live_screen == 7)
-        and math.floor(keys / KEY_B) % 2 == 1 then
-        b_held_frames = (b_held_frames or 0) + 1
-        if b_held_frames > 26 then
+    -- The cart casts the hero spell on B's RELEASE: a tap under 24 frames
+    -- is the attack spell, a longer hold the ward (magic.c magic_input).
+    -- Policy branches still assert B on every frame they want it, which
+    -- held B forever: the spell charged, never cast, and A never fired (a
+    -- Warden Sentinel then sat on Picsean until it died, #603). Shape any
+    -- B-only request into a tap: hold 4 frames, release 2 (the loop can
+    -- poll once across two emulator frames). Dialog keeps its plain B.
+    --
+    -- Sauran's barrier branches want the ward, not Thunder: they set
+    -- b_ward_req, and the shaper then holds B for 26 frames (no A: A during
+    -- a charge is the A+B chord, which cancels the cast) and releases it
+    -- for 2, so Stoneskin goes up. A Frost Sentinel walked Sauran from 6 HP
+    -- to death with MP full while B was held and never released (#603).
+    local ward_req = b_ward_req
+    b_ward_req = false
+    local b_dialog = LS ~= 0 and emu:read8(LS) == 10
+    local b_room = not b_dialog and (live_screen == 5 or live_screen == 7)
+    -- magic_hold counts ROOM frames, and a busy room lags, so a fixed count
+    -- of emulator frames released early and cast Thunder (1 MP) instead.
+    -- Read the cart's own charge when switchable WRAM is on bank 1.
+    local magic_ok = MAGIC_HOLD ~= 0 and emu:read8(0xFF70) % 8 ~= 2
+    local ward_busy = magic_ok and (emu:read8(MAGIC_WARD_TICKS) ~= 0
+        or emu:read8(MAGIC_WARD_CD) ~= 0)
+    if not b_room then b_ward_hold, b_ward_release = 0, nil end
+    if b_room and b_ward_hold == 0 and ward_req and keys % 4 == KEY_B
+        and ward_busy then
+        -- Stoneskin is already up or cooling down: the cart would refuse the
+        -- ward, so keep the MP for the next one and leave A armed.
+        keys = keys - KEY_B
+        b_tap_phase = 0
+    elseif b_room and (b_ward_hold > 0 or (ward_req and keys % 4 == KEY_B)) then
+        b_ward_hold = b_ward_hold + 1
+        local charged = magic_ok and emu:read8(MAGIC_HOLD) >= 26
+        if b_ward_release == nil and (charged or b_ward_hold > 90) then
+            b_ward_release = b_ward_hold
+        end
+        if DEBUG and (b_ward_hold == 1 or b_ward_release == b_ward_hold) then
+            debug_log(string.format("BOTWARD f=%d room=%d hold=%d hp=%d mp=%d shield=%d",
+                frames, room, b_ward_hold, hp, mp,
+                PL ~= 0 and emu:read8(PL + 20) or 0))
+        end
+        keys = keys - keys % 4
+        if b_ward_release == nil then
+            keys = keys + KEY_B
+        elseif b_ward_hold >= b_ward_release + 2 then
+            b_ward_hold, b_ward_release = 0, nil
+        end
+        b_tap_phase = 0
+    elseif keys % 4 == KEY_B and not b_dialog then
+        b_tap_phase = b_tap_phase + 1
+        if b_tap_phase > 4 then
+            -- No A here: A during a charge is the A+B chord, which
+            -- cancels the cast.
             keys = keys - KEY_B
-            if b_held_frames >= 28 then b_held_frames = 0 end
+            if b_tap_phase >= 6 then b_tap_phase = 0 end
         end
     else
-        b_held_frames = 0
+        b_tap_phase = 0
     end
     observe_trace(frames, room, world_mode, world_screen, px, py, hp, hp_max,
         mp, mp_max, target, observed_threat, keys, room_age,
