@@ -169,7 +169,13 @@ def check_stage(stage, art):
         # A recolour without the bank bit (Hornet: palette 4; Oath Arts
         # rewrite every live shot) must not leave the shape in bank 0.
         pb.memory[e + 13] = 4
-        pb.tick()
+        # One tick is not always one game update: PyBoy can return mid-loop,
+        # past this shot's update (#572). Give the shot up to four frames;
+        # a recolour that never regains the bank still fails.
+        for _ in range(4):
+            pb.tick()
+            if pb.memory[e + 13] == 0x0C:
+                break
         assert pb.memory[e + 12] == want and pb.memory[e + 13] == 0x0C, (
             f"stage {stage + 1}: recolour left tile {pb.memory[e + 12]} "
             f"palette {pb.memory[e + 13]:#04x}")

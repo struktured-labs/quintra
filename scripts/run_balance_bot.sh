@@ -72,6 +72,7 @@ GH=$(awk '/DEF _g_hitstop / {print $3}' "$NOI")
 SEALED=$(awk '/DEF _room_combat_sealed / {print $3}' "$NOI")
 PUZZLE_KIND=$(awk '/DEF _room_puzzle_kind / {print $3}' "$NOI")
 PUZZLE_LOCKED=$(awk '/DEF _room_puzzle_locked / {print $3}' "$NOI")
+PUZZLE_PHASE_BIT=$(awk '/DEF _room_puzzle_phase_bit / {print $3}' "$NOI")
 SOCKET_X=$(awk '/DEF _room_socket_x / {print $3}' "$NOI")
 SOCKET_Y=$(awk '/DEF _room_socket_y / {print $3}' "$NOI")
 CINDER_OPEN=$(awk '/DEF _cinder_damage_open / {print $3}' "$NOI")
@@ -82,6 +83,14 @@ SL_Y=$(awk '/DEF _sl_y / {print $3}' "$NOI")
 SL_KIND=$(awk '/DEF _sl_kind / {print $3}' "$NOI")
 SL_ANG=$(awk '/DEF _sl_ang / {print $3}' "$NOI")
 SL_SOLVED=$(awk '/DEF _sl_solved_ang / {print $3}' "$NOI")
+# Law Lock tables for the bot's gate-aware dungeon route, and the hero-magic
+# charge/ward state its Stoneskin hold reads (#603).
+law_env=()
+for sym in ll_gate_n ll_gate_a ll_gate_b ll_gate_dir ll_gate_open ll_altar_n ll_altar \
+    law_lock_tag law_lock_has_altar law_lock_altar_x law_lock_altar_y \
+    magic_hold magic_ward_ticks magic_ward_cd; do
+  law_env+=("QUINTRA_$(echo "$sym" | tr '[:lower:]' '[:upper:]')_ADDR=$(awk -v s="DEF _$sym" '$0 ~ "^"s" " {print $3}' "$NOI")")
+done
 PRISM_CLASS=$(awk '/DEF _prism_class / {print $3}' "$NOI")
 PRISM_RAISED=$(awk '/DEF _prism_raised / {print $3}' "$NOI")
 mkdir -p "$(dirname "$OUT")"
@@ -154,7 +163,7 @@ for run in "${RUN_IDS[@]}"; do
       if [ -n "$DEBUG_DIR" ]; then
         debug_env+=("QUINTRA_BOT_DEBUG_OUT=$DEBUG_DIR/run-$run-class-$class-$attempt.log")
       fi
-      env "${trace_env[@]}" "${debug_env[@]}" \
+      env "${trace_env[@]}" "${debug_env[@]}" "${law_env[@]}" \
         QUINTRA_BOT_DEBUG="$DEBUG" \
         QUINTRA_RS_ADDR="$RS" QUINTRA_PL_ADDR="$PL" QUINTRA_EN_ADDR="$EN" QUINTRA_TM_ADDR="$TM" \
         QUINTRA_WORLD_EXT_ADDR="$WX" QUINTRA_WORLD_BOTTOM_ADDR="$WB" \
@@ -166,6 +175,7 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_SEALED_ADDR="$SEALED" \
         QUINTRA_PUZZLE_KIND_ADDR="$PUZZLE_KIND" \
         QUINTRA_PUZZLE_LOCKED_ADDR="$PUZZLE_LOCKED" \
+        QUINTRA_PUZZLE_PHASE_BIT_ADDR="$PUZZLE_PHASE_BIT" \
         QUINTRA_SOCKET_X_ADDR="$SOCKET_X" QUINTRA_SOCKET_Y_ADDR="$SOCKET_Y" \
         QUINTRA_CINDER_OPEN_ADDR="$CINDER_OPEN" \
         QUINTRA_EXIT_CONFIRM_ADDR="$EXIT_CONFIRM" QUINTRA_SL_N_ADDR="$SL_N" \

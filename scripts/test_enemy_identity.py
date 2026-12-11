@@ -839,14 +839,20 @@ def main():
     pb.memory[warden + 18] = 0       # fan immediately
     pb.memory[warden + 25] = 0x66
     pb.memory[addr("_g_hitstop")] = 0
-    pb.tick()
-    fan = []
-    for i in range(1, 32):
-        ep = entities + i * 28
-        if pb.memory[ep] == 1 and pb.memory[ep + 1] & 1:
-            vx, vy = pb.memory[ep + 10], pb.memory[ep + 11]
-            fan.append((vx - 256 if vx >= 128 else vx,
-                        vy - 256 if vy >= 128 else vy))
+    # The fan is five boss_shot() calls in one update. When that update runs
+    # past the frame boundary a single tick reads the fifth slot allocated
+    # but not yet written (velocity 0,0), so wait until all five are whole.
+    for _ in range(4):
+        pb.tick()
+        fan = []
+        for i in range(1, 32):
+            ep = entities + i * 28
+            if pb.memory[ep] == 1 and pb.memory[ep + 1] & 1:
+                vx, vy = pb.memory[ep + 10], pb.memory[ep + 11]
+                fan.append((vx - 256 if vx >= 128 else vx,
+                            vy - 256 if vy >= 128 else vy))
+        if len(fan) >= 5 and (0, 0) not in fan:
+            break
     assert set(fan) == {(-2, -2), (-2, 0), (-2, 2), (0, -2), (0, 2)}, (
         f"Rift Warden five-way fan drifted: {fan}")
 

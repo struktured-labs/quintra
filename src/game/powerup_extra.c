@@ -710,8 +710,7 @@ static u8 rift_shrine_screen(void) {
     u8 start = (u8)((u8)run_state.run_seed + run_state.riftwild_region * 29);
     u8 tries;
     for (tries = 0; tries < 36; ++tries) {
-        u8 s = (u8)((start + tries) % 36);
-        if (s >= RIFT_DEN_SCREEN_BASE) continue;
+        u8 s = (u8)((start + tries) % 36);   /* < RIFT_DEN_SCREEN_BASE (36) */
         if (s == 0) continue;
         return s;
     }

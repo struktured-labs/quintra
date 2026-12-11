@@ -267,10 +267,9 @@ static void place_leaves(void) {
     if (vig_meta[VM_FX] != VIG_FX_LEAVES) return;
     for (i = 0; i < 4; ++i) {
         u8 t = (u8)(vig_t + lphase[i]);
-        u8 y = (u8)(12 + (u8)((u16)t * lspd[i] % 100));
+        u8 y = (u8)(12 + (u8)((u16)t * lspd[i] % 100));   /* 12..111 */
         u8 x = (u8)(lx[i] + ((t >> 3) & 2) - 1);
         u8 spr = (u8)(VIG_LEAF_SPR + i);
-        if (y >= 112) { move_sprite(spr, 0, 0); continue; }
         set_sprite_tile(spr, VIG_LEAF_TILE);
         set_sprite_prop(spr, (u8)(0x02
             | ((t >> 4) & 1 ? S_FLIPX : 0)

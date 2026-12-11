@@ -17,6 +17,8 @@ void dialog_prepare_reward(u8 kind, u8 topic) BANKED;
 // Riftwild gate arrivals pause on an authored stage card for up to five
 // seconds; A/B/START skips immediately into the already-generated room.
 void dialog_prepare_stage(u8 stage) BANKED;
+// Lore A3: arm the Colossus title card (called by lore_text.c boss_door).
+void dialog_arm_boss(u8 stage) BANKED;
 void dialog_enter(void);
 void dialog_exit(void);
 screen_id_t dialog_tick(u8 keys, u8 pressed);

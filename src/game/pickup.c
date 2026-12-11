@@ -1,4 +1,5 @@
 #pragma bank 5
+#include "game/bark.h"
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
@@ -453,6 +454,9 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
     // One read of the kind (#527): each e->ai_data[0] test in this chain
     // reloaded e and re-added the offset, about 40 cycles apiece.
     u8 kind = e->ai_data[0];
+    // Lore A6: speakers say one line unprompted when the hero comes near.
+    if (kind == PICKUP_WAYFARER || pickup_is_town_resident(kind))
+        bark_update(e);
     if (kind == PICKUP_WILDCARD) {
         // Violet/red/gold cycling is an explicit risk tell: this is neither
         // ordinary loot nor a guaranteed upgrade. It remains optional.
