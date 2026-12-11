@@ -521,6 +521,59 @@ local function solve_prism_toggle()
     return false
 end
 
+-- Rune Sequence (#625): 3-5 note plates, idle tile BGT_NOTE_0 + pitch
+-- (111..115), lit tile BGT_NOTE_LIT_0 + pitch (116..120) once confirmed.
+-- The phrase is the plates in pitch order, ascending or descending by seed
+-- (puzzle.c rune_pitch). Learn the direction the way a player does: play
+-- the lowest note and look whether it stays lit. A wrong first note costs
+-- one half-heart and resets; then the phrase runs from the highest note.
+-- (This branch used to look for the retired rune tile 33 and three plates,
+-- so it never found a plate and every kind-2 waystone stayed locked.)
+local BGT_NOTE_0, BGT_NOTE_LIT_0, RUNE_FLASH_SETTLE = 111, 116, 12
+local function solve_rune_phrase()
+    if emu:read8(PLK_ADDR) == 0 then return true end
+    local plates = {}
+    for y = 1, 15 do
+        for x = 1, 18 do
+            local t = emu:read8(TM_ADDR + y * 20 + x)
+            if t >= BGT_NOTE_0 and t <= BGT_NOTE_0 + 4 then
+                table.insert(plates, {x, y, t - BGT_NOTE_0})
+            end
+        end
+    end
+    if #plates < 2 then return false end
+    table.sort(plates, function(a, b) return a[3] < b[3] end)
+    local function press(p)
+        emu:setKeys(0)
+        emu:write8(PL_ADDR + 9, p[1] * 8 - 8)
+        emu:write8(PL_ADDR + 10, 0)
+        emu:write8(PL_ADDR + 11, p[2] * 8 - 12)
+        emu:write8(PL_ADDR + 12, 0)
+        tick(3)
+        emu:write8(PL_ADDR + 9, 72)      -- step off so the next contact counts
+        emu:write8(PL_ADDR + 10, 0)
+        emu:write8(PL_ADDR + 11, 92)
+        emu:write8(PL_ADDR + 12, 0)
+        tick(RUNE_FLASH_SETTLE)          -- the 8-frame play flash settles
+    end
+    local function lit(p)
+        return emu:read8(TM_ADDR + p[2] * 20 + p[1]) == BGT_NOTE_LIT_0 + p[3]
+    end
+    press(plates[1])
+    local order = {}
+    if lit(plates[1]) or emu:read8(PLK_ADDR) == 0 then
+        for i = 2, #plates do table.insert(order, plates[i]) end
+    else
+        for i = #plates, 1, -1 do table.insert(order, plates[i]) end
+    end
+    for _, p in ipairs(order) do
+        if emu:read8(PLK_ADDR) == 0 then break end
+        press(p)
+    end
+    tick(4)
+    return emu:read8(PLK_ADDR) == 0
+end
+
 -- Local room seven is deliberately a second mechanical beat in every wider
 -- stage. Solve either authored vocabulary through ordinary champion contact
 -- so this smoke path proves the Waystone is obtainable, not just writable.
@@ -535,36 +588,7 @@ local function solve_room_puzzle()
     elseif kind == 6 then
         return solve_prism_toggle()
     elseif kind == 2 then
-        local runes = {}
-        for y = 1, 15 do
-            for x = 1, 18 do
-                if emu:read8(TM_ADDR + y * 20 + x) == 33 then
-                    table.insert(runes, {x, y})
-                end
-            end
-        end
-        local orders = {
-            {1, 2, 3}, {1, 3, 2}, {2, 1, 3},
-            {2, 3, 1}, {3, 1, 2}, {3, 2, 1},
-        }
-        for _, order in ipairs(orders) do
-            for _, index in ipairs(order) do
-                local rune = runes[index]
-                if rune then
-                    emu:write8(PL_ADDR + 9, rune[1] * 8 - 8)
-                    emu:write8(PL_ADDR + 10, 0)
-                    emu:write8(PL_ADDR + 11, rune[2] * 8 - 12)
-                    emu:write8(PL_ADDR + 12, 0)
-                    tick(3)
-                    emu:write8(PL_ADDR + 9, 72)
-                    emu:write8(PL_ADDR + 10, 0)
-                    emu:write8(PL_ADDR + 11, 92)
-                    emu:write8(PL_ADDR + 12, 0)
-                    tick(3)
-                end
-                if emu:read8(PLK_ADDR) == 0 then return true end
-            end
-        end
+        return solve_rune_phrase()
     end
     return emu:read8(PLK_ADDR) == 0
 end
