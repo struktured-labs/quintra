@@ -129,6 +129,10 @@ def logical_bg_tile(pb, x, y):
     return pb.memory[0x9800 + py * 32 + px]
 
 
+def logical_row(pb, x, width):
+    return tuple(logical_bg_tile(pb, x + i, 1) for i in range(width))
+
+
 def main():
     seed = 0xCAFE1234
     labels = (
@@ -144,6 +148,10 @@ def main():
         3: (86, 81, 77, 79, 86),  # ELITE
         4: (92, 89, 81, 82),      # HOLD
     }
+    # The Farfold cache cell follows its district card with WARDED
+    # (arrival directive 20), whatever the encounter kind. How far the
+    # label beat has got when the probe runs depends on room load (#641).
+    warded = (80, 84, 76, 82, 86, 82)
     fields = []
 
     def inspect(district):
@@ -174,6 +182,10 @@ def main():
             fresh_district = label == district_name
             replay_directive = (not fresh_district and directive
                 and row_text(len(directive)) == directive)
+            if (not fresh_district and not replay_directive
+                    and logical_row(pb, 7, len(warded)) == warded):
+                directive = warded
+                replay_directive = True
             if not fresh_district and not replay_directive:
                 assert pb.memory[LABEL_TICKS] == 0, (
                     f"district {district} replay kept a stale callout")
