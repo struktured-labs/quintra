@@ -64,6 +64,16 @@ So no tile is free everywhere.
 3. **Colour only.** #689 already gave each class's starter shot its own
    OBJ palette row, with no new tiles. Shape stays shared.
 
+## Built: option 1 for enemy shots
+
+Enemy shots now borrow bank 1 tiles 10-18 (`src/render/enemy_shot_art.c`):
+one shape per dungeon theme. They are reloaded on every room entry that has
+no Basilisk pose loaded, and Basilisk rooms fall back to the shared capsule
+(`SPR_BULLET_B`). `ESHOT_SHAPES` in `enemy_shot_art.h` is the off switch.
+`scripts/test_enemy_shot_shapes.py` checks all nine stages and the
+fallback. Tiles 19-25 (the rest of the Basilisk fire pose) and 26-39 (its
+blast, shared with the Fuse Hurler) stay unused outside those fights.
+
 ## Reproduce
 
 ```bash

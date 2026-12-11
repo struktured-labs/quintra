@@ -319,7 +319,7 @@ static void tool_mirror(void) {
             ? status_player_effective_stat(QSTATUS_STAT_ATK)
             : player.atk) + 3);
         e->hp = 2;
-        e->palette = 6;
+        e->palette = (u8)(6 | (e->palette & 0x08));   // keep the shape's bank (#508)
         e->ai_data[1] = 8; // shadow element
         e->ai_data[3] |= PROJ_FLAG_CONVERGENCE;
     }

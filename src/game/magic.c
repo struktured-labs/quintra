@@ -812,7 +812,7 @@ static void reflect_shot(u8 i) {
     e->state_timer = 60;
     memset(e->ai_data, 0, sizeof(e->ai_data));
     e->ai_data[1] = 16;
-    e->palette = 7;
+    e->palette = (u8)(7 | (e->palette & 0x08));   // keep the shape's bank (#508)
     fx(MAGIC_T_MIRROR, 7 | BANK1, e->x + 3, e->y + 3, 6);
     if (!mirror_voice) {
         v1(0x00, 0x80, 0x82, 1985, 5);
