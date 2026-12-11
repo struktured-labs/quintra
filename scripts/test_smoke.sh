@@ -49,9 +49,11 @@ QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
     QUINTRA_ROW_LEN_ADDR="$RLEN_ADDR" QUINTRA_ROW_PHRASE_ADDR="$RPH_ADDR" \
     QUINTRA_ROW_ECHO_ADDR="$RECHO_ADDR" \
     QUINTRA_PRISM_CLASS_ADDR="$PC_ADDR" \
-    timeout 60 xvfb-run -a mgba-qt "$ROM" \
+    setsid timeout 60 xvfb-run -a mgba-qt "$ROM" \
         --script "$SCRIPT_DIR/quintra_smoketest.lua" \
         -l 0 >"$OUT_DIR/emulator.log" 2>&1 &
+# setsid puts timeout, xvfb-run, its Xvfb and mgba-qt in one new process
+# group led by this PID, so teardown below reaches exactly those (#622).
 EMU_PID=$!
 
 # This mGBA build ignores Lua's frontend:quit. The final capture is the
@@ -61,11 +63,17 @@ for _ in $(seq 1 240); do
     if ! kill -0 "$EMU_PID" 2>/dev/null; then break; fi
     sleep 0.25
 done
-kill "$EMU_PID" 2>/dev/null || true
+# Stop only this run's process group. The old `pkill -9 -f 'Xvfb :'` here
+# killed every Xvfb on the host, including other lanes' in-flight captures
+# on a shared box (#622).
+kill -TERM -- "-$EMU_PID" 2>/dev/null || true
+for _ in $(seq 1 20); do
+    kill -0 -- "-$EMU_PID" 2>/dev/null || break
+    sleep 0.1
+done
+kill -KILL -- "-$EMU_PID" 2>/dev/null || true
 wait "$EMU_PID" 2>/dev/null || true
 grep -v 'Window\|Qt\|libpng' "$OUT_DIR/emulator.log" || true
-
-pkill -9 -f 'Xvfb :' 2>/dev/null || true
 
 PASS=0 FAIL=0 TOTAL=0
 # check <name> <min_colors>: the screenshot must exist AND contain at
