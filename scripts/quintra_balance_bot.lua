@@ -3682,9 +3682,25 @@ while frames < LIMIT do
             -- It was not collected before the controller crossed the exit.
             boss_relics_missed, boss_relic_pending = boss_relics_missed + 1, 0
         elseif boss_relic_slot < 0 and EN ~= 0 then
+            -- Since #479 every Colossus also drops an Iron Heart (table 10)
+            -- beside the class relic. Bind the class relic when both are on
+            -- the floor; an Iron Heart is only the relic when the class roll
+            -- itself was table 10 (two hearts, no other passive).
+            local relic_skip_heart = false
+            for boss_relic_scan = 0, 31 do
+                local q = EN + boss_relic_scan * 28
+                if emu:read8(q) == 3 and emu:read8(q + 1) % 2 == 1
+                    and emu:read8(q + 17) == 3
+                    and emu:read8(q + 18) >= 11 and emu:read8(q + 18) <= 19 then
+                    relic_skip_heart = true
+                    break
+                end
+            end
             for boss_relic_scan = 0, 31 do
                 boss_relic_ptr = EN + boss_relic_scan * 28
                 if emu:read8(boss_relic_ptr) == 3
+                    and not (relic_skip_heart
+                        and emu:read8(boss_relic_ptr + 18) == 10)
                     and emu:read8(boss_relic_ptr + 1) % 2 == 1
                     and emu:read8(boss_relic_ptr + 17) == 3
                     -- A banked pickup constructor can cross the observer's
@@ -3700,6 +3716,7 @@ while frames < LIMIT do
                     -- a despawn only counts as collection if the cartridge
                     -- really inserted it into player.inventory at offset 24.
                     boss_relic_item_id = emu:read8(boss_relic_ptr + 18) + 10
+                    boss_relic_hp_max = PL ~= 0 and emu:read8(PL + 1) or 0
                     boss_relics_seen = boss_relics_seen + 1
                     if DEBUG then
                         debug_log(string.format(
@@ -3715,7 +3732,14 @@ while frames < LIMIT do
             if emu:read8(boss_relic_ptr) ~= 3
                 or emu:read8(boss_relic_ptr + 1) % 2 == 0 then
                 boss_relic_owned = false
-                if PL ~= 0 and boss_relic_item_id ~= 0xFF then
+                -- An Iron Heart (id 20) raises hp_max, or at HP_CAP (16)
+                -- heals instead; either way it never enters inventory.
+                if PL ~= 0 and boss_relic_item_id == 20
+                    and (emu:read8(PL + 1) > boss_relic_hp_max
+                        or emu:read8(PL + 1) >= 16) then
+                    boss_relic_owned = true
+                end
+                if not boss_relic_owned and PL ~= 0 and boss_relic_item_id ~= 0xFF then
                     for boss_relic_inventory_slot = 0, 15 do
                         if emu:read8(PL + 24 + boss_relic_inventory_slot)
                             == boss_relic_item_id then
