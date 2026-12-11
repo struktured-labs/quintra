@@ -47,7 +47,8 @@ u8 g_fang_claw;
 // 48px poke as Vespine's Stinger. The authored centre spike is joined by
 // one spike on each neighbouring diagonal at half damage (rounded up), all
 // with the spike's short reach. Uses the existing spike art.
-// Called after every A shot; only Sauran's own Tail Spike fans.
+// Called after every A shot; only Sauran's own Tail Spike fans (and
+// Corvin's full-health feather hardens, #214 gap 7).
 static void fan_trim(u8 shot) {
     if (shot != 0xFF)
         entities[shot].state_timer = (u8)(((u16)entities[shot].state_timer
@@ -56,6 +57,11 @@ static void fan_trim(u8 shot) {
 
 void projectile_tail_fan(u8 shot, u8 dir, u8 dmg) BANKED {
     u8 half, d;
+    // #214 gap 7: Wolfkin's full-health reward is the sword beam; the
+    // glass cannon's is a harder feather (+1) while his hearts are whole.
+    // Lives here, not in room.c, because bank 1 is full. Revert: delete.
+    if (shot != 0xFF && player.class_id == 2 && player.hp == player.hp_max)
+        entities[shot].damage++;
     if (shot == 0xFF || player.class_id != 1
         || player.starter_weapon != classes[1].starter_weapon) return;
     half = (u8)((u8)(dmg + 1) >> 1);
