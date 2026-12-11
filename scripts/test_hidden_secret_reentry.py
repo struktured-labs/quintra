@@ -260,7 +260,9 @@ def wait_vault_suspend(pb, label):
 def downgrade_to_pre443(pb):
     """Rewrite the suspend as a size-94 record (before secret_vault_looted)."""
     rs_len, pl_len, payload = suspend_record(pb)
-    assert rs_len == RS_VAULT + 1, f"unexpected run_state size {rs_len}"
+    # Later fields (stage_perks, #256) follow the vault byte; an old save
+    # ends before all of them.
+    assert rs_len > RS_VAULT, f"unexpected run_state size {rs_len}"
     old = payload[:RS_VAULT] + payload[rs_len:]
     sram_write(pb, SUSPEND_BANK, 0xA003, RS_VAULT)
     sram_write(pb, SUSPEND_BANK, 0xA005, old)

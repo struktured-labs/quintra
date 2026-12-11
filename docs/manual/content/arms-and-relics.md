@@ -25,6 +25,10 @@ The Aim page cycles only what is in the pack.
 
 Iron Heart, maximum health +2; it is the gold heart, never the pale one. At the eight-heart limit it mends two health instead, or waits on the floor if you are already full. Speed Ring, speed +1 (speed stops at 12). Power Stone, attack +1. Tough Skin, defense +1. Lucky Coin, luck +2. Mana Gem, maximum magic +2. Ward Charm, defense +1 and luck +1, and it is a real ward: a curse from a monster is stopped, and a curse you accept from a Wildcard is softened. Swift Fang, speed +1 and attack +1. Hunter’s Eye, luck +3. Vampiric Sigil, attack +1 and maximum health +1, and a heal on every fifth kill.
 
+## Farfold relics
+
+The guarded orb in each dungeon's Farfold Cache is that stage's own relic, not a stat. Crystal Caverns holds the Prism Shard: a cleared room gives 2 magic, not 1. Verdant Hollow holds the Bloom Seed: clear a room at half health or less and a half-heart comes back, unless something is stopping your healing. Ember Depths holds the Cinder Spur: the dash comes back sooner and guards you longer. Three relics wake the Seeker tier, and from then on the Compass shows each dungeon's cache before you find it. The pack's status page lists the relics you hold and your tier. The deeper caches still hold a stat relic for now.
+
 ## Tools and strange verbs
 
 Rift Bomb, Echo Chime, and Mirror Shard are single uses. The chime stills bullets and shows a secret and the nearby paths. In a Riftwild field, it marks a hidden den on the Compass. The shard turns hostile shots back on whoever fired them.

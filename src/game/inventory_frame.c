@@ -74,6 +74,20 @@ void inventory_draw_pack_frames(void) BANKED {
     frame_row(17, INV_FRAME_BL, INV_FRAME_BR);
 }
 
+// PACK SLOTS (#301): grid, ITEM and EQUIPPED sections.
+void inventory_draw_slot_frames(void) BANKED {
+    u8 y;
+    VBK_REG = 0;
+    set_bkg_data(INV_FRAME_BASE, 9, inv_frame_tiles[0]);
+    frame_row(0, INV_FRAME_TL, INV_FRAME_TR);
+    for (y = 1; y <= 6; ++y) frame_sides(y);
+    frame_row(7, INV_FRAME_TLJ, INV_FRAME_TRJ);
+    for (y = 8; y <= 11; ++y) frame_sides(y);
+    frame_row(12, INV_FRAME_TLJ, INV_FRAME_TRJ);
+    for (y = 13; y <= 16; ++y) frame_sides(y);
+    frame_row(17, INV_FRAME_BL, INV_FRAME_BR);
+}
+
 void inventory_attr_row(u8 y, u8 slot) BANKED {
     u8 attrs[20];
     u8 x;

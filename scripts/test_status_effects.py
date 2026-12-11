@@ -2,14 +2,13 @@
 """Live-ROM contracts for Mute and the temporary Rift Inversion trick."""
 
 from test_will_max import (
-    PLAYER, boot, clear_arena, player_shots, put16,
+    LEVEL_OFFSET, PLAYER, WILL_MAX, boot, clear_arena, player_shots, put16,
 )
 
 
 QSTATUS_NONE = 0
 QSTATUS_MUTE = 7
 QSTATUS_INVERSION = 13
-WILL_MAX = 180
 
 
 def addr(name):
@@ -89,7 +88,11 @@ def test_mute_keeps_body_seals_spirit():
         pb.memory[PLAYER + 4] = pb.memory[PLAYER + 3]  # full MP
         pb.memory[PLAYER + 19] = 0                    # signature ready
         pb.memory[PLAYER + 20] = 0                    # no existing shield
+        # Full Will is a banked tier at the cap (1 with no Will items) plus
+        # a full meter. A meter of 180 at tier 0 banked a tier on the next
+        # charge tick and fell to 90, so the result depended on timing.
         pb.memory[PLAYER + 42] = WILL_MAX
+        pb.memory[PLAYER + LEVEL_OFFSET] = 1
 
         pb.button_press("b")
         pb.tick(4)
