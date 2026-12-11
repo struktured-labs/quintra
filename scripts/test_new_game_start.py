@@ -155,6 +155,11 @@ def assert_room(e, label, cls, art=None):
     check(oy > 24 + 16 or ox > 24 + 8, f"{label}: hero OAM not in the top-left corner ({ox},{oy})")
     tiles = {e.oam(i)[2] for i in range(4)}
     check(e.m[PL] == cls, f"{label}: player class is {HEROES[cls]}")
+    # The starter weapon's StatBoosts apply at class init (#676): only
+    # Vespine's Stinger carries one, +3 LCK. player.lck is at offset 8.
+    lck = e.m[PL + 8]
+    check(lck == (3 if HEROES[cls] == "Vespine" else 0),
+          f"{label}: starting LCK {lck}")
     room_art = {t: e.tile(t) for t in hero_tiles(cls)}
     if art is not None:
         bad = [t for t, b in art.items() if room_art.get(t) != b]
