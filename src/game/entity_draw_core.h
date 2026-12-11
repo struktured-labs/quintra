@@ -18,10 +18,17 @@ if (large_boss_index != 255) oam = large_boss_draw(oam);
 /* Limb quads own OAM 4..23. Projectiles start after them, and the quads are
    written again after this pass so a projectile hide cannot punch a hole. */
 if (hexa_boss_active && oam < 24) oam = 24;
+// The (mini)boss HP overlay (#314) takes the first generic cells, so a
+// crowded frame rotates bullets, never the bar.
+if (boss_bar_on) oam = boss_bar_draw(oam);
 #ifdef ENTITY_DRAW_RUN
 edr_rot = (u8)(entity_anim_counter >> 1);
 #endif
 for (i = 0; i < MAX_ENTITIES; ++i) {
+    // Locals first (#553): the run-scan prologue below is statements.
+    u8 slot;
+    entity_t *e;
+    u8 sx, sy, pal, flash, big;
 #ifdef ENTITY_DRAW_RUN
     // Plain sprites are placed by the register-only scan; it stops at the
     // next slot that needs this general body (game/entity_draw_run.c).
@@ -36,10 +43,9 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
     // later-spawned bullets/enemies becoming permanently invisible.
     // A pointer step here was measured slower than this multiply on the
     // inactive-slot scan, so the index stays.
-    u8 slot = (u8)((i + (entity_anim_counter >> 1))
+    slot = (u8)((i + (entity_anim_counter >> 1))
         & (MAX_ENTITIES - 1));
-    entity_t *e = &entities[slot];
-    u8 sx, sy, pal, flash;
+    e = &entities[slot];
     if (!(e->flags & EF_ACTIVE)) continue;
     // The route-following Serpent owns fixed OAM 4..31 through its dedicated
     // renderer. Leaving its head in this generic pass would recreate the old
@@ -76,10 +82,11 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
     if (e->type == ENT_ENEMY
         && ((e->ai_data[0] == ENEMY_STONE_SENTINEL && e->ai_data[3])
             || (room_return_echo_kind >= 4 && slot == room_encounter_target))) {
+        u8 side, tile;
         if (slot == large_boss_index) continue;
         if (hexa_boss_active && e->ai_data[2] == HEXA_STAGE) continue;
-        u8 side = e->ai_data[0] == ENEMY_STONE_SENTINEL ? 4 : 3;
-        u8 tile = side == 3 ? SPR_BOSS_BIG : e->sprite_tile;
+        side = e->ai_data[0] == ENEMY_STONE_SENTINEL ? 4 : 3;
+        tile = side == 3 ? SPR_BOSS_BIG : e->sprite_tile;
         if (side == 3) { sx -= 4; sy -= 8; }
         if (flash) e->ai_data[7]--;
         if (oam + (side == 3 ? 9 : 16) > entity_oam_cap) continue;
@@ -91,12 +98,21 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
     // 16x16 — civic resident, mini-boss, or bruiser; 2x2 tiles. Residents
     // grow around their old 8x8 feet-anchor, so authored town positions and
     // proximity dialogue remain stable while the silhouette doubles in size.
-    if (enemy_is_big16(e)) {
+    if ((big = enemy_is_big16(e))) {
         u8 t = e->sprite_tile;
         u8 bx = sx, by = sy;
+        // Lane-13 odd bodies read VRAM bank 1 whatever tint (alpha, elite,
+        // status) last wrote their palette.
+        if (e->type == ENT_ENEMY && e->ai_data[0] >= ENEMY_CINDER_HOPPER)
+            pal |= 0x08;
         if (e->type == ENT_PICKUP) {
             bx = (u8)(bx - 4);
             by = (u8)(by - 8);
+        } else if (big == 2) {
+            // The 16x16 body grows around the old 8x8 one: same centre, the
+            // 6x6 hitbox unchanged (#502).
+            bx = (u8)(bx - 4);
+            by = (u8)(by - 4);
         }
         if (oam + 4 > entity_oam_cap) continue;
         if (e->type == ENT_ENEMY && e->ai_data[0] == ENEMY_FACET_RAM) {

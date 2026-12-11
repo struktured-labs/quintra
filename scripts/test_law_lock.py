@@ -20,6 +20,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from quintra_sram import SUSPEND_BANK, sram_byte
 from quintra_topology import dungeon_predecessor, dungeon_size
 from test_stage_archetypes import generated_room, addr
 
@@ -229,10 +230,7 @@ def run_stage(stage, want_gates):
         pb.tick(40)
         law = pb.memory[RS + RS_LAW]
         assert law == before ^ WANE, f"{tag}: altar did not flip ({before:#x}->{law:#x})"
-        pb.memory[0x0000] = 0x0A
-        pb.memory[0x4000] = 0
-        saved = pb.memory[0xA005 + RS_LAW]
-        pb.memory[0x0000] = 0
+        saved = sram_byte(pb, SUSPEND_BANK, 0xA005 + RS_LAW)
         assert saved == law, "Law flip was not suspend-saved"
         assert attr(pb, ax, ay) == BGPAL_CRACK, "WANE altar is not warm"
         pb.screen.image.save(OUT / f"law-lock-{tag}-altar-wane.png")

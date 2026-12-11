@@ -1,7 +1,7 @@
 #ifndef QUINTRA_GAME_LORE_TEXT_H
 #define QUINTRA_GAME_LORE_TEXT_H
 
-// Lane 14 lore text in bank 34 (lore_text.c). class_select_draw_lore is
+// Lane 14 lore text in bank 39 (lore_text.c). class_select_draw_lore is
 // declared in class_select.h.
 #include <gb/gb.h>
 #include "core/types.h"

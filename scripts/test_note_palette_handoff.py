@@ -77,11 +77,32 @@ def door_contract():
     return order
 
 
+def get16(pb, address):
+    return pb.memory[address] | pb.memory[address + 1] << 8
+
+
+def place_hero(pb, x, y):
+    """Put the hero at (x, y) and keep them there for a whole frame.
+
+    A PyBoy frame can end mid room_tick on an overrunning frame; a position
+    written then is overwritten by the game's own update (#549: the walk
+    back started 114px short, inside the live neighbour room, and a hit
+    knocked the hero off the door row). Re-place until a frame keeps it.
+    """
+    for _ in range(8):
+        put16(pb, PL + 9, x)
+        put16(pb, PL + 11, y)
+        pb.tick()
+        if get16(pb, PL + 9) == x and get16(pb, PL + 11) == y:
+            return
+    raise AssertionError(f"hero would not stay at ({x}, {y})")
+
+
 def walk_out(pb, direction, frames=200):
     """Cross a side door; per-frame (room, scx, scy, slots)."""
-    put16(pb, PL + 9, 16 if direction == "left" else pb.memory[
-        addr("_room_world_width")] - 32)
-    put16(pb, PL + 11, 60)
+    clear_hostiles(pb)
+    place_hero(pb, 16 if direction == "left" else pb.memory[
+        addr("_room_world_width")] - 32, 60)
     pb.button_press(direction)
     timeline = []
     for _ in range(frames):

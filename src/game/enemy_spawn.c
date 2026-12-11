@@ -56,7 +56,8 @@ u8 enemy_spawn(u8 enemy_content_id, u8 tile_x, u8 tile_y) BANKED {
             || enemy_content_id == ENEMY_BOMBER
             || enemy_content_id == ENEMY_WARLOCK
             || enemy_content_id == ENEMY_BANE_BRUTE
-            || enemy_content_id == ENEMY_VAULT_HAND) {
+            || enemy_content_id == ENEMY_VAULT_HAND
+            || enemy_content_id >= ENEMY_CINDER_HOPPER) {
             e->hitbox = (u8)0xDD;
         } else {
             e->hitbox = (6 << 4) | 6;
@@ -69,7 +70,12 @@ u8 enemy_spawn(u8 enemy_content_id, u8 tile_x, u8 tile_y) BANKED {
         }
     }
     if (enemy_content_id >= ENEMY_VEIL_MAGUS
-        && enemy_content_id <= ENEMY_NOX_BASILISK)
+        && enemy_content_id <= ENEMY_NOX_BASILISK) {
         new_monsters_in_room = 1;
+        // Their art shares 208..223 with town residents and boss shots, and
+        // the animation tick only uploads every 16th frame. A director wave
+        // can spawn one mid-room (#503), so upload its frame before it draws.
+        enemy_anim_prime(enemy_content_id);
+    }
     return idx;
 }

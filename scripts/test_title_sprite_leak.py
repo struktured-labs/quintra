@@ -25,6 +25,7 @@ import tempfile
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import SUSPEND_BANK, sram_read
 from test_boss_identity import EN, PL, ROM, addr, enter_boss
 
 SCREEN = addr("_loop_current_screen")
@@ -198,19 +199,8 @@ def bg_row(pb, row, col, length):
     return bytes(pb.memory[0x9800 + row * 32 + col:0x9800 + row * 32 + col + length])
 
 
-def sram_open(pb):
-    pb.memory[0x0000] = 0x0A
-    pb.memory[0x4000] = 0
-
-
-def sram_close(pb):
-    pb.memory[0x0000] = 0
-
-
 def assert_suspend_cleared(pb, label):
-    sram_open(pb)
-    magic = bytes(pb.memory[0xA000:0xA002])
-    sram_close(pb)
+    magic = sram_read(pb, SUSPEND_BANK, 0xA000, 2)
     assert magic != b"QS", f"{label} left the suspend save runnable: {magic!r}"
 
 
@@ -241,7 +231,21 @@ def kill_to_title(pb, label, need_body=False, projectile_tiles=None):
             f"({describe_tail(tail)}). Those are the stray dots around "
             "the title; a body-only tail does not cover them."
         )
-    press(pb, "start")
+    # The death card (death_screen.c) takes START after a key release: the
+    # first accepted press skips the skull (from 45 frames), the next leaves
+    # the card (40 frames into it). Keep pressing until the title.
+    for _ in range(20):
+        pb.tick()
+    for _ in range(8):
+        press(pb, "start")
+        if pb.memory[SCREEN] == 1:
+            break
+        for _ in range(30):
+            pb.tick()
+            if pb.memory[SCREEN] == 1:
+                break
+        if pb.memory[SCREEN] == 1:
+            break
     wait_screen(pb, 1, 60, f"{label} title")
     settle_title(pb)
     assert_title_sprites(pb, label)
@@ -438,7 +442,10 @@ def park_colossus_tail(pb):
 
 
 def boss_death(reference, room_reference):
-    pb, _boss = enter_boss(0, keep_open=True)
+    # Pin the run seed: the Colossus' volley (and so whether pellets are
+    # still in OAM 20..39 at the fall) follows the run RNG, which menu-timing
+    # changes used to reroll. 181 is beta89's counter at enter_boss's A.
+    pb, _boss = enter_boss(0, keep_open=True, clock=181)
     park_colossus_tail(pb)
     # The owner's title capture is this exact pair: body tiles on the
     # prompt, and boss pellets (tile 208) still queued behind them.
@@ -488,11 +495,9 @@ def continue_then_die(reference, room_reference):
         shutil.copy2(ROM, cart)
         first = PyBoy(str(cart), window="null", cgb=True)
         boot_room(first)
-        sram_open(first)
-        assert bytes(first.memory[0xA000:0xA002]) == b"QS", (
+        assert sram_read(first, SUSPEND_BANK, 0xA000, 2) == b"QS", (
             "room entry did not write a suspend save to continue from"
         )
-        sram_close(first)
         battery_io = battery.open("w+b")
         first.stop(save=True, ram_file=battery_io)
         battery_io.flush()

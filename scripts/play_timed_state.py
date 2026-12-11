@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 from pathlib import Path
+
+# Hands-on play shows the real #282 exit prompt; only scripted runs skip it
+# (read per frame by scripts/quintra_sitecustomize).
+os.environ.setdefault("QUINTRA_KEEP_EXIT_CONFIRM", "1")
 
 from play_stage_state import CHAMPIONS, wait_for_player_ready
 from quintra_playtest_report import (

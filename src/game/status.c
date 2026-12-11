@@ -511,12 +511,12 @@ void status_update_enemy_condition(u8 idx) BANKED {
 
 
 void status_tick(void) BANKED {
+    u8 i;
     if (confusion_immune) confusion_immune--;
     if (disarm_immune) disarm_immune--;
     powerup_tick_cooldown();
     if (player_status_kind == QSTATUS_CONFUSION)
         powerup_confusion_stars();
-    u8 i;
     status_clock++;
     if (powerup_id) powerup_tick();
     if (player_status_kind == QSTATUS_BLEED) {

@@ -22,9 +22,9 @@ ratio as ``scripts/test_performance.py``).
 An exclusive slice runs from one hooked entry until the next hooked entry.
 It therefore includes the uninstrumented caller that continues after a short
 callee returns. ``aabb_overlap_ee`` slices are pair-loop bodies in
-``combat_player_shots``. The ``hud_redraw_boss`` slice is mostly the rest of
+``combat_player_shots``. The ``boss_bar_track`` slice is mostly the rest of
 ``room_tick`` after that call, because the bar function returns immediately
-when its segment cache hits.
+when its HP cache hits (it replaced ``hud_redraw_boss`` in #556).
 """
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ HOOKS = {
     "dungeon_director_update": "_dungeon_director_update",
     "aabb_overlap_player": "_aabb_overlap_player",
     "aabb_overlap_ee": "_aabb_overlap_ee",
-    "hud_redraw_boss": "_hud_redraw_boss",
+    "boss_bar_track": "_boss_bar_track",
     "wait_vbl_done": "_wait_vbl_done",
 }
 

@@ -15,6 +15,21 @@ u8 pickup_boss_relic_for_class(void) BANKED {
     return pickup_farfold_relic_for_class(rng_range(3));
 }
 
+void pickup_boss_spoils(fix8_t x, fix8_t y) BANKED {
+    pickup_mark_persistent(pickup_spawn(PICKUP_HEART_HALF, x - FIX8(8), y));
+    pickup_mark_persistent(pickup_spawn(PICKUP_HEART_HALF, x + FIX8(16), y));
+    pickup_mark_persistent(pickup_spawn(PICKUP_COIN_5, x, y - FIX8(8)));
+    pickup_mark_persistent(pickup_spawn(PICKUP_COIN_5, x, y + FIX8(16)));
+    // Every colossus yields a class-attuned passive item: the run's
+    // guaranteed power curve...
+    pickup_mark_persistent(pickup_spawn_item(pickup_boss_relic_for_class(),
+        x + FIX8(4), y + FIX8(4)));
+    // ...and a heart container (#207): champions start at 3-5 hearts and
+    // climb toward the cap by stage. At the cap it mends two HP instead.
+    pickup_mark_persistent(pickup_spawn_item(ITEM_INDEX_IRON_HEART,
+        x + FIX8(4), y - FIX8(16)));
+}
+
 u8 pickup_farfold_relic_for_class(u8 roll) BANKED {
     /* At most one ATK and at most one SPD relic per hero (Swift counts as
        both and is not used here). Wolfkin/Vespine start at SPD 6, so Speed

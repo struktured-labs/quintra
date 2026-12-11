@@ -72,13 +72,23 @@ def blob(pb, addr, size):
     return bytes(int(pb.memory[addr + i]) for i in range(size))
 
 
+def visible_oam(raw):
+    # A slot parked at Y=0 is never drawn; its tile and attribute bytes are
+    # whatever the boot last left there, which differs with update speed.
+    out = bytearray(raw)
+    for k in range(0, 160, 4):
+        if out[k] == 0:
+            out[k:k + 4] = b"\0\0\0\0"
+    return bytes(out)
+
+
 def take_snapshot(pb, sym):
     player = sym["_player"]
     return {
         "entities": blob(pb, sym["_entities"], 32 * 28),
         "player": blob(pb, player, sym["_run_state"] - player),
         "rng": blob(pb, sym["_rng_state"], 4),
-        "oam": blob(pb, sym["_shadow_OAM"], 160),
+        "oam": visible_oam(blob(pb, sym["_shadow_OAM"], 160)),
         "tilemap": blob(pb, sym["_room_tilemap"], 20 * 17),
         "anim": pb.memory[sym["_entity_anim_counter"]],
     }
@@ -107,6 +117,12 @@ def run_scene(bench, rom, sym, setup, updates):
             pb.memory[sym["_room_camera_y"]] = 0
             pb.memory[sym["_entity_anim_counter"]] = 0
             pb.memory[sym["_g_hitstop"]] = 0
+            # status_clock advances once per update and gates every status
+            # tick on (clock & 7), so a faster cartridge that fits more
+            # updates into the frame-counted boot would otherwise start the
+            # measured window at a different poison/burn phase.
+            if "_status_clock" in sym:
+                pb.memory[sym["_status_clock"]] = 0
             pb.memory[sym["_player"] + 15] = 80
             # will_charge ticks once per room update and drifts during the
             # frame-counted boot. Seed it so the measured updates start

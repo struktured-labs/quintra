@@ -1,4 +1,5 @@
-#pragma bank 6
+#pragma bank 35
+// Moved from bank 6 (#263): bank 6 sat at the 256-byte layout floor.
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
@@ -6,6 +7,7 @@
 #include "game/enemy_ai.h"
 #include "game/enemy_def.h"
 #include "game/entity.h"
+#include "game/fold_depth.h"
 #include "game/player.h"
 #include "content.h"
 
@@ -19,6 +21,10 @@ void fold_star_update(entity_t *e, const enemy_def_t *def) BANKED {
     // ai_data[1] is the phase clock, ai_data[2] selects the odd 7/13/9 beat,
     // ai_data[3] rotates the diagonal sequence.
     static const u8 beat[3] = { 7, 13, 9 };
+    u8 k;
+    // #263: fix this star's tendril depth once, after procgen's elite and
+    // alpha tags. Nothing reads it yet.
+    if (!(e->ai_data[5] & FOLD_DEPTH_SET)) fold_star_assign_depth(e);
     if (e->ai_data[1] == 0) {
         // enemy_update passes no definition: copying all sixteen bytes every
         // frame only fed these two timers, so load it on the flip alone.
@@ -55,7 +61,7 @@ void fold_star_update(entity_t *e, const enemy_def_t *def) BANKED {
     // expanded star per frame made a packed stage-3 room drop below 20 fps.
     // ai_data[1] <= open_ticks and every beat >= 7, so a short subtraction
     // walk gives the identical remainder for a few dozen cycles.
-    u8 k = e->ai_data[2];
+    k = e->ai_data[2];
     while (k >= 3) k -= 3;
     {
         u8 b = beat[k], r = e->ai_data[1];

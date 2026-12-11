@@ -13,6 +13,7 @@ from quintra_pyboy_env import (
     QuintraPyBoyEnv,
 )
 from quintra_topology import dungeon_entry_room
+import run_pyboy_checkpoints
 from run_pyboy_checkpoints import WALKABLE, controller_action
 
 
@@ -25,7 +26,7 @@ def main():
     try:
         initial = env.reset(0)
         assert initial["screen"] == 5 and initial["class_id"] == 0
-        assert len(initial["tiles"]) == 340 and initial["hp"] == initial["hp_max"] == 14
+        assert len(initial["tiles"]) == 340 and initial["hp"] == initial["hp_max"] == 8
         assert (initial["world_width"], initial["world_height"]) == (248, 248)
         assert len(initial["world_tiles"]) == 31 * 31, \
             "scrolling entry observation lost its complete collision field"
@@ -201,11 +202,18 @@ def main():
                 "legal east-chamber giant vanished at the old viewport seam"
             assert far["world_tiles"][8 * 28 + 20] in WALKABLE
             assert far["world_tiles"][8 * 28 + 27] not in WALKABLE
+            # Wolfkin's Claw Sword lane is 36 px (#516), so stand 32 px west
+            # of the giant: inside the lane, outside the 24 px retreat ring.
+            # Beat 24 is a facing refresh (aim | A); beat 0 is the B cast.
             far.update({
-                "x": 140, "y": far_giant["y"] + 2,
+                "x": 152, "y": far_giant["y"] + 2,
                 "active_charge": 1, "projectiles": [],
             })
-            action = controller_action(far, 0)
+            # The shield probe above ended on a B beat, and the pilot keeps
+            # A up for two calls after B so the spell releases. This is a
+            # fresh, unrelated encounter, so start without that carry-over.
+            run_pyboy_checkpoints._b_release_beats = 0
+            action = controller_action(far, 24)
             assert action & ACTION_RIGHT and action & ACTION_A, \
                 f"pilot did not track/fight east-chamber giant: {action}"
     finally:

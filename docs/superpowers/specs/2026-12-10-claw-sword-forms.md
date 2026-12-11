@@ -1,0 +1,104 @@
+# Claw Sword forms on current main (#210)
+
+Date: 2026-12-10. Status: **proposal for the owner's review.** Spec only;
+no ROM, content, art or test change in this PR.
+
+Issue #210 asks for five Claw Sword forms (Fangclaw, Rendclaw, Repelclaw,
+Shardclaw, Hookclaw/Reapclaw) on "max-Will levels", each with its own
+palette, hit hook, full-heart flick and MAX special. The issue was written
+against the #161 XP plan (`MAXWILL_MAX`, an XP threshold near 400). Main
+has moved since then. This spec maps #210 onto what ships today, flags
+what no longer fits, and proposes a first slice that needs **no new tiles**.
+GPT Image credits are out, and hand-made art is not allowed for serious
+sprite work, so per-form blade art waits.
+
+Everything below was read from `origin/main @ 04ccd151`. Nothing was built
+or run for this spec.
+
+## 1. What main has today
+
+| #210 assumes | Main today | Where |
+|---|---|---|
+| XP levels with `MAXWILL_MAX` raised to 5 | No XP and no `MAXWILL_MAX`. `player.will_level` is the number of **stored** Will tiers (0..cap). `WILL_LEVEL_CAP` is 1 + Titan Glove, Tide Raft and Rift Hook owned (Worldglass does not count), so 1..4. | `src/game/will.h:10-11`, `src/game/will_support.c:16-46` |
+| The form "follows the current level" | `will_level` is spent. A MAX sets it to 0 (`room.c:1876`), spells subtract from it (`magic.c:119`), and Hookshot and the heavy secondaries zero it (`hookshot.c:76`, `secondary_heavy.c:224,237`). A form keyed to it would change mid-fight, several times a room. | as cited |
+| L3 Repelclaw: hits knock enemies away | **Shipped for every form.** Every Claw Sword blade hit knocks the body straight away from the hero (#447). Only the MAX Whirlwind blades do not push. | `src/game/claw_knock.c` |
+| L4 Shardclaw: cracks crystals and cracked tiles | The blade already strikes crystals, pots and Helio Vanes it overlaps. It does not touch amber cracked walls. | `src/game/sword_touch_tiles.c` |
+| MAX special per form | Wolfkin's MAX is Sword Dive (d-pad + A) and Whirlwind (A alone), spec #438. | `src/game/wolfkin_max.c`, `2026-12-03-wolfkin-max-dive-spin.md` |
+| Pal 2 swapped on equip, steel restored otherwise | OBJ palette 2 already **is** the weapon palette, chosen by weapon kind on hero load. MAX effects borrow it briefly and restore it. | `src/render/class_palettes.c:94`, `src/game/will_maxfx.c:437-794` |
+| One reserved 16-tile window, 144-159 | Still reserved for the blade. 13 is blank, and 15 is the full-heart beam tile. | `src/game/wolfkin_sword.h:8-22` |
+| Bleed as a short tick on hit | Enemy statuses exist: `status_enemy_apply(idx, QSTATUS_BLEED, ticks)`. Bleed is red, 60 beats by default. | `src/game/status.h:90`, `src/game/status.c:95-170` |
+
+## 2. What the form should follow
+
+The form must grow with the run and must never flicker. Three candidates:
+
+| Key | Range | Grows when | Notes |
+|---|---|---|---|
+| **A. `WILL_LEVEL_CAP`** (Waygear owned) | 1..4 | Titan Glove, Tide Raft, Rift Hook (not Worldglass) | Already the Will ladder's ceiling, so "forms on max-Will levels" stays true. Only four steps. Waygear order varies by route. |
+| B. Bosses beaten | 0..9 | every Colossus | Five forms at 0/2/4/6/8 is a clean, predictable clock. It ignores Will. |
+| C. Peak `will_level` this run | 1..4 | first time a tier is stored at each level | Needs a new byte. It mostly mirrors A with a delay. |
+
+**Recommendation: A, with four forms.** It keeps the issue's promise (the
+sword grows as the Will ladder grows), costs no RAM, and cannot flicker:
+Waygear is never lost in a run. Five forms on four steps would need B.
+
+## 3. Proposed forms (four)
+
+Repelclaw's hook already ships as everyone's baseline (#447), so it stops
+being a form. That leaves four, one per Will cap:
+
+| Cap | Form | Pal 2 | Hook on every blade hit | Reuses |
+|---|---|---|---|---|
+| 1 | **Fangclaw** | steel (today's row) | baseline: knockback (#447) | as is |
+| 2 | **Rendclaw** | crimson | Bleed, capped short: `status_enemy_apply(idx, QSTATUS_BLEED, 2 ticks)`, not on bosses | `status.c` |
+| 3 | **Shardclaw** | bone-white | +1 damage to armored and elite bodies; the blade also cracks the amber cracked walls it overlaps (walls and cover stay bomb-only) | `sword_touch_tiles.c`, combat damage path |
+| 4 | **Reapclaw** | dark brown | A spin hit drags small bodies about one tile toward the hero instead of pushing; stab hits still push | `claw_knock.c` (inverted direction) |
+
+Each form keeps stab (pad held) and spin (still). The full-heart flick and
+the MAX keep their current shape in this slice. Per-form flick and MAX
+variants (issue table columns 5-6) come with the art.
+
+**Overlap audit (unchanged from #210, re-checked):** Reapclaw stays
+contact-only, with no latch, travel or self-move, so it does not copy the
+Hookshot. Shardclaw only touches cracked tiles the blade covers, so Bomb
+Bag and Rift Bomb keep cover-breaking. Rendclaw is red and capped at 2
+ticks, never green, so it is not Stinger's poison.
+
+## 4. First slice (no new tiles)
+
+1. `claw_form()`: derive the form from `WILL_LEVEL_CAP` (no new state, no
+   save change).
+2. Four rows in `weapon_obj_palettes` (or a sibling table), picked by form
+   when the Claw Sword is the hero's weapon. MAX effects already restore pal
+   2 through the same loader.
+3. Hooks: Rendclaw bleed and Shardclaw armor bonus on the blade-hit path;
+   Reapclaw's spin pull as a sign flip in `claw_knock_dir`; Shardclaw's
+   cracked-wall strike in `sword_touch_tiles`.
+4. A one-line HUD word on form change (`NW_*`, the same path as A MAX) and
+   the form name on the Pack Status/Loadout page.
+5. Code in a bank-32+ file. The hot hit path only reads one cached form byte.
+
+**Art (deferred, needs GPT Image credits):** four 16-tile blade sets for
+bank-1 OBJ 144-159 (256 B each), plus per-form flick tiles. The palette
+change alone should make each form readable in one swing until then.
+
+## 5. Tests
+
+- `scripts/test_claw_forms.py`: poke `waygear_owned` bits 0-2 for caps 1-4 and assert
+  OBJ palette 2 matches the form row. On a dummy enemy, a Rendclaw hit sets
+  enemy Bleed (and never on a boss), a Shardclaw hit on an elite deals +1, and
+  a Reapclaw spin hit moves the body toward the hero.
+- `test_wolfkin_longsword.py` (reserved window untouched) and
+  `test_attack_physics_relics.py` (knockback) must still pass.
+- Perf floors from the issue: fixed-roster 167, dense 135 (`test_perf_survey`).
+
+## 6. Questions for the owner
+
+1. Four forms keyed to Waygear (A), or five keyed to bosses beaten (B)?
+2. Drop Repelclaw, since knockback is now baseline? Or keep it with a
+   stronger push and drop another form?
+3. Should the hero always use the highest form, or pick any unlocked form
+   (the issue's open question)?
+4. Ship the palette-and-hook slice before the art, or hold it all until
+   GPT Image credits return?
+5. Should Rendclaw's bleed skip mini-bosses as well as colossi?

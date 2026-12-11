@@ -27,7 +27,7 @@ pub mod registry;
 
 pub use class::{Class, FormTheme};
 pub use item::{Item, ItemKind, Rarity};
-pub use enemy::{Enemy, EnemyStats, AiScriptId, ShotPattern};
+pub use enemy::{Enemy, EnemyStats, AiScriptId, OddAttack, OddMove, ShotPattern};
 pub use biome::Biome;
 pub use room::{RoomTemplate, RoomSize, RoomKind, DoorMask, SpawnSlot, SpawnRole};
 pub use effects::{Effect, Trigger, Status, Stat, ProjectileKind};

@@ -17,7 +17,12 @@ MAX_COMBAT_STALLS="${QUINTRA_BALANCE_MAX_COMBAT_STALLS:-}"
 MAX_ROUTE_STALLS="${QUINTRA_BALANCE_MAX_ROUTE_STALLS:-}"
 MAX_WORLD_HOPS="${QUINTRA_BALANCE_MAX_WORLD_HOPS:-}"
 REQUIRED_ENEMIES="${QUINTRA_BALANCE_REQUIRED_ENEMIES:-}"
-HOST_TIMEOUT="${QUINTRA_BALANCE_HOST_TIMEOUT:-180}"
+# Wall-clock cap per mGBA attempt. 180 s fits the default 10,800-frame
+# trial, but a 90k-frame Endurance trial takes ~155 s on a GitHub runner, so
+# a fixed 180 s cap dropped slow rows and failed the matrix (#203). Scale the
+# default with the frame budget: FRAMES/150 s, never below 180 s.
+DEFAULT_HOST_TIMEOUT=$(( FRAMES / 150 > 180 ? FRAMES / 150 : 180 ))
+HOST_TIMEOUT="${QUINTRA_BALANCE_HOST_TIMEOUT:-$DEFAULT_HOST_TIMEOUT}"
 MGBA_BIN="${QUINTRA_MGBA_BIN:-mgba-headless}"
 MGBA_STATE="${QUINTRA_MGBA_STATE:-}"
 RESUME_STATE="${QUINTRA_BALANCE_RESUME_STATE:-0}"
@@ -67,9 +72,18 @@ GH=$(awk '/DEF _g_hitstop / {print $3}' "$NOI")
 SEALED=$(awk '/DEF _room_combat_sealed / {print $3}' "$NOI")
 PUZZLE_KIND=$(awk '/DEF _room_puzzle_kind / {print $3}' "$NOI")
 PUZZLE_LOCKED=$(awk '/DEF _room_puzzle_locked / {print $3}' "$NOI")
+SOCKET_X=$(awk '/DEF _room_socket_x / {print $3}' "$NOI")
+SOCKET_Y=$(awk '/DEF _room_socket_y / {print $3}' "$NOI")
 CINDER_OPEN=$(awk '/DEF _cinder_damage_open / {print $3}' "$NOI")
 mkdir -p "$(dirname "$OUT")"
 mkdir -p "$TRIAL_DIR"
+# An endurance matrix can outlive a `make` in the same tree. Pin every trial to
+# the cartridge this invocation started with; a rebuild mid-trial otherwise
+# hands mGBA a different ROM and yields an impossible row (world_mode=2).
+ROM_SNAPSHOT="$TRIAL_DIR/rom-$$.gbc"
+cp "$ROM" "$ROM_SNAPSHOT"
+trap 'rm -f "$ROM_SNAPSHOT"' EXIT
+ROM="$ROM_SNAPSHOT"
 if [ -n "$TRACE_DIR" ]; then mkdir -p "$TRACE_DIR"; fi
 if [ -n "$DEBUG_DIR" ]; then mkdir -p "$DEBUG_DIR"; fi
 HEADER="$(quintra_balance_csv_header)"
@@ -77,7 +91,10 @@ if [ "$APPEND" != 1 ] || [ ! -s "$OUT" ]; then
   echo "$HEADER" > "$OUT"
 fi
 
-command -v "$MGBA_BIN" >/dev/null
+if ! command -v "$MGBA_BIN" >/dev/null; then
+  echo "[balance] ERROR mGBA not found: $MGBA_BIN (set QUINTRA_MGBA_BIN)" >&2
+  exit 2
+fi
 for run in "${RUN_IDS[@]}"; do
   for class in "${CLASS_IDS[@]}"; do
     # Resume is idempotent. A host timeout can arrive after mGBA's final CSV
@@ -107,11 +124,18 @@ for run in "${RUN_IDS[@]}"; do
       trial_csv=$(mktemp "$TRIAL_DIR/balance-$run-$class-attempt-$attempt.XXXXXX")
       echo "$HEADER" > "$trial_csv"
       before=$(wc -l < "$trial_csv")
-      log="/tmp/quintra-balance-$run-$class-$attempt.log"
+      log="$TRIAL_DIR/mgba-$run-$class-$attempt.log"
+      attempt_start=$SECONDS
       save_dir="$MGBA_SAVE_ROOT/run-$run-class-$class-attempt-$attempt"
       mkdir -p "$save_dir"
       mgba_save_args=(-C "savegamePath=$save_dir")
       if [ -n "$MGBA_STATE" ]; then mgba_save_args+=(-t "$MGBA_STATE"); fi
+      # A patched mgba-headless renders video so Lua screenshots work (#206);
+      # that costs ~25% speed, so skip it unless a debug screenshot is asked
+      # for. Stock mGBA ignores the unknown key.
+      if [ -z "${QUINTRA_BOT_DEBUG_SCREEN:-}" ]; then
+        mgba_save_args+=(-C headlessVideo=0)
+      fi
       trace_env=()
       debug_env=()
       if [ -n "$TRACE_DIR" ]; then
@@ -133,6 +157,7 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_SEALED_ADDR="$SEALED" \
         QUINTRA_PUZZLE_KIND_ADDR="$PUZZLE_KIND" \
         QUINTRA_PUZZLE_LOCKED_ADDR="$PUZZLE_LOCKED" \
+        QUINTRA_SOCKET_X_ADDR="$SOCKET_X" QUINTRA_SOCKET_Y_ADDR="$SOCKET_Y" \
         QUINTRA_CINDER_OPEN_ADDR="$CINDER_OPEN" \
         QUINTRA_BOT_RUN="$run" QUINTRA_BOT_CLASS="$class" \
         QUINTRA_BOT_RESUME_STATE="$RESUME_STATE" \
@@ -191,7 +216,11 @@ for run in "${RUN_IDS[@]}"; do
           echo "[balance] ERROR could not commit run $run class $class" >&2
         fi
       fi
-      echo "[balance] missing or duplicate trial row; retrying run $run class $class (attempt $attempt/2)" >&2
+      elapsed=$((SECONDS - attempt_start))
+      if [ "$elapsed" -ge "$HOST_TIMEOUT" ]; then
+        echo "[balance] run $run class $class hit the ${HOST_TIMEOUT}s host timeout (QUINTRA_BALANCE_HOST_TIMEOUT)" >&2
+      fi
+      echo "[balance] missing or duplicate trial row; retrying run $run class $class (attempt $attempt/2, ${elapsed}s)" >&2
     done
     if [ "$completed" != true ]; then
       echo "[balance] ERROR no CSV row for run $run class $class after retry" >&2

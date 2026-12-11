@@ -67,6 +67,12 @@ pub struct StageTheme {
     /// 6 processional colonnades, 7 diagonal blood sigil.
     /// This makes stage identity affect traversal, not only palettes/rosters.
     pub room_archetype: u8,
+    /// Fold Star tendril depth N (#263): `[Normal, Easy]`, each 1..=3.
+    /// N=1 is today's harmless echo bloom; N>=2 is the fractal form. Read
+    /// once per Fold Star on its first update; elite and alpha Fold Stars on
+    /// Normal show at least N=2. The registry keeps both columns
+    /// non-decreasing by stage, and Easy never above Normal.
+    pub fold_depth: [u8; 2],
     /// Weighted normal-room enemy roster for this stage: (enemy id, weight).
     /// Replaces the old hard-coded C escalation chain. Weights must sum
     /// to <= 255 (picked with an 8-bit roll on cart).
@@ -76,7 +82,7 @@ pub struct StageTheme {
 pub const MB_VARIANTS: u8 = 5;
 // Seven entries lets the two final stages retain a readable core roster while
 // adding a low-weight harrier; generated C stores variable-length pools.
-pub const MAX_POOL: usize = 10;
+pub const MAX_POOL: usize = 11;
 
 impl StageTheme {
     pub fn validate(&self) -> Result<(), String> {
@@ -101,6 +107,16 @@ impl StageTheme {
         if self.room_archetype >= ROOM_ARCHETYPES {
             return Err(format!("stage {} room_archetype {} out of range (0..{})",
                 self.id, self.room_archetype, ROOM_ARCHETYPES));
+        }
+        for (col, &n) in self.fold_depth.iter().enumerate() {
+            if !(1..=MAX_FOLD_DEPTH).contains(&n) {
+                return Err(format!("stage {} fold_depth[{}] {} out of range 1..={}",
+                    self.id, col, n, MAX_FOLD_DEPTH));
+            }
+        }
+        if self.fold_depth[1] > self.fold_depth[0] {
+            return Err(format!("stage {} Easy fold_depth {} above Normal {}",
+                self.id, self.fold_depth[1], self.fold_depth[0]));
         }
         if self.boss_hp_cap < 50 || self.endless_boss_hp_cap < 50 {
             return Err(format!("stage {} boss HP cap must be at least base HP 50",
@@ -129,3 +145,5 @@ impl StageTheme {
 }
 
 pub const ROOM_ARCHETYPES: u8 = 9;
+/// Deepest Fold Star tendril fractal (#263).
+pub const MAX_FOLD_DEPTH: u8 = 3;

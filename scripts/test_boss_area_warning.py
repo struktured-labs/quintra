@@ -22,6 +22,13 @@ def main():
                 try:
                     pb.memory[boss+5]=240
                     pb.tick(4)
+                    # boss_tick latches max HP into ai_data[6] on its first
+                    # update; half of an unlatched 0 is a dead, phase-maxed boss.
+                    for _ in range(120):
+                        if pb.memory[boss+23]: break
+                        pb.memory[boss+5]=240
+                        pb.tick()
+                    assert pb.memory[boss+23], (stage,'max HP never latched')
                     for i in range(32):
                         e=EN+i*28
                         if e==boss: continue
@@ -34,7 +41,8 @@ def main():
                     put16(pb,PL+9,64); put16(pb,PL+11,72)
                     put16(pb,boss+3,160); put16(pb,boss+7,24)
                     pb.memory[boss+14]=pb.memory[boss+23]//2
-                    pb.memory[boss+2]=2
+                    # Half HP is act 3 of the four-act Hydra/Void (#318).
+                    pb.memory[boss+2]=3 if stage in (7,8) else 2
                     pb.memory[boss+5]=0
                     pb.memory[boss+6]=63
                     pb.memory[PL+2]=pb.memory[PL+1]

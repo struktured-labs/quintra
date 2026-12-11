@@ -2,7 +2,7 @@
 """The HUD hearts and the heart pickup's HP FULL check always agree (#255).
 
 A Vespine run showed a missing heart while a heart pickup refused with
-HP FULL. Vespine starts on 13 half-hearts, an odd maximum, and the HUD
+HP FULL. Vespine once started on 13 half-hearts, an odd maximum, and the HUD
 never drew a half heart: SDCC folded the half threshold "1 + i * 2" into
 "(2 + i * 2) + 1", so any odd HP showed one half-heart less than the hero
 had, and a full 13/13 looked like 12.
@@ -26,7 +26,7 @@ from test_heart_hud import (
 HUD_BLANK = 8
 HP_CAP = 16
 CLASSES = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
-BASE_MAX = (14, 16, 14, 14, 13)
+BASE_MAX = (8, 10, 8, 8, 6)   # #207 starts
 
 
 def expected(hp, hp_max):

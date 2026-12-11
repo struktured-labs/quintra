@@ -55,6 +55,19 @@ RS, PL, EN, TM, LARGE, WORLD_W, WORLD_H, CAMERA_X, CAMERA_Y = map(
 EXT = addr("_room_world_extension")
 BOTTOM = addr("_room_world_bottom")
 SCREEN = addr("_loop_current_screen")
+MUSIC = addr("_music_track_id")
+# #279: dens own a hushed arrangement; the field score returns on exit.
+MUSIC_RIFTWILD, MUSIC_HOLLOW_RIFTWILD, MUSIC_RIFTWILD_DEN = 22, 23, 24
+
+
+def assert_music(pb, track, where):
+    got = pb.memory[MUSIC]
+    assert got == track, f"{where}: music track {got}, expected {track}"
+
+
+def field_track(pb):
+    return (MUSIC_HOLLOW_RIFTWILD if pb.memory[RS + RS_SHADOW] & HOLLOW
+            else MUSIC_RIFTWILD)
 
 
 def put16(pb, where, value):
@@ -156,10 +169,12 @@ def enter_riftwild(pb):
     at(pb, 72, 120)
     tick(pb, 180)
     assert pb.memory[RS + RS_WMODE] == 1 and ws(pb) == 0, "Riftwild handoff failed"
+    assert_music(pb, MUSIC_RIFTWILD, "Riftwild field")
 
 
 def assert_den_room(pb, screen):
     assert ws(pb) == screen, f"expected den screen {screen}, got {ws(pb)}"
+    assert_music(pb, MUSIC_RIFTWILD_DEN, f"den room {screen}")
     # The harness skips real fights; keep the hero alive between rooms.
     pb.memory[PL + 2] = pb.memory[PL + 1]
     assert pb.memory[WORLD_W] == 160 and pb.memory[LARGE] == 0, \
@@ -290,6 +305,7 @@ def cairn(pb, frames):
 
     feet_on(pb, 17, 12); tick(pb, 150)
     assert ws(pb) == CAIRN_FIELD and pb.memory[WORLD_W] == 248, "exit portal failed"
+    assert_music(pb, MUSIC_RIFTWILD, "CAIRN exit portal")
     assert wide_tile(pb, 24, 22) == PORTAL, "found stair resealed"
 
     # Re-entry: claimed den stays solved and grants nothing twice.
@@ -377,6 +393,7 @@ def drowned(pb, frames):
     # unclaimed den is now marked as loot on the Compass.
     feet_on(pb, 4, 4); tick(pb, 150)
     assert ws(pb) == DROWNED_FIELD, "den entry stair did not lead home"
+    assert_music(pb, field_track(pb), "DROWNED entry stair home")
     teleport_field(pb, DROWNED_FIELD - 1)
     after = compass(pb, frames, "compass_found")
     assert MAP_CACHE in after, "Compass did not mark the found den"
@@ -418,6 +435,7 @@ def scar(pb, frames):
     assert not reachable(pb, (24, 22)), "SCAR island reachable without the Hook"
     assert reachable(pb, (24, 22), (HOLE,)), "SCAR island unreachable with Hook"
     snap(pb, frames, "scar_hollow")
+    assert_music(pb, MUSIC_HOLLOW_RIFTWILD, "Hollow SCAR field")
 
     pb.memory[PL + PL_WAYGEAR] |= HOOK
     feet_on(pb, 24, 22); tick(pb, 150)
@@ -457,6 +475,7 @@ def scar(pb, frames):
         f"keeper exit failed: ws={ws(pb)} screen={pb.memory[SCREEN]} "
         f"hp={pb.memory[PL + 2]} xy=({pb.memory[PL + PL_X]},{pb.memory[PL + PL_Y]}) "
         f"tile={room_tile(pb, 15, 12)}")
+    assert_music(pb, MUSIC_HOLLOW_RIFTWILD, "SCAR exit to the Hollow field")
 
 
 def chime(frames):

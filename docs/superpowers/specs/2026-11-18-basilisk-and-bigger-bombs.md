@@ -160,3 +160,25 @@ Not applied:
 - Per-row `set_bkg_tiles` batching. The stamp is the #144 path, and perf is
   unchanged.
 - Vault Hand slot-39 parking. This is pre-existing and outside this change.
+
+## Addendum 2026-12-07: body art repass (#322)
+
+- **Art.** All three tiers were regenerated with `gpt-image-2.6-sunburst` as
+  one three-pose sheet per tier (idle, sway, fire), so the poses share a
+  design. `gen_basilisk_art.py --from-gpt-sheet` quantizes a sheet with one
+  scale and one anchor (the coil's bottom centre) for all poses. The coil
+  base stays still between frames, and only the head and tail move. Before,
+  the walk frame redrew the whole body and moved the coil 7-20 px a row.
+  Sun and Nox lost their noisy frill heads. Every tier now has a readable
+  face, an S-neck, and a striped coil. Tiles, slots, palettes and the mouth
+  point (`head_x`/`head_y`) are unchanged.
+- **Torn metasprites (#512).** In-game captures show 1-2 torn frames per run.
+  On a lag frame, VBlank OAM DMA lands partway through the 16-sprite body
+  write. A DMA guard in `room_draw` fixed the tearing but broke
+  `test_crux_room`, so it is out of this pass.
+- **Test.** `scripts/test_basilisk_art.py` (in `make verify`) gates the
+  coil-row grid contract: rows 22..31 differ by at most 4 px between poses.
+  It drives each tier through drift, charge and beam, and reports torn frames
+  without gating on them.
+- **Not in this pass.** The beam itself, which is still the single shared
+  BG shimmer tile. It stays open on #322.

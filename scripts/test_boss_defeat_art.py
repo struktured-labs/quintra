@@ -57,7 +57,7 @@ def main():
                 r['initial_targetable'] = bool(pb.memory[boss+1]&4)
                 r['lethal_fixture'] = 'one HP, final generic phase, frozen exposed collision anchor'
                 pb.memory[boss+14] = 1
-                pb.memory[boss+2] = 3
+                pb.memory[boss+2] = 4 if stage in (7, 8) else 3  # four-act finales (#318)
                 pb.memory[boss+5] = 240
                 pb.tick(4)
                 r['settled_anchor'] = list(pb.memory[boss:boss+28])

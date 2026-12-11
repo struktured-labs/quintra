@@ -92,6 +92,13 @@ pub const ENEMY_SUN_BASILISK:  EnemyId = EnemyId::new(42);   // basilisk tier 2:
 pub const ENEMY_NOX_BASILISK:   EnemyId = EnemyId::new(43);   // basilisk tier 3: 32-px beam (Void Sanctum)
 
 pub const ENEMY_BUBBLE:         EnemyId = EnemyId::new(44);   // Zelda-1 A-lock skull; Shadow Keep / Void
+// Lane-13 "odd" bodies: 16x16, composable Behavior AI (2026-12-07 spec).
+pub const ENEMY_CINDER_HOPPER:  EnemyId = EnemyId::new(45);   // leap arcs, landing shockwave ring
+pub const ENEMY_RIM_GLAIVE:     EnemyId = EnemyId::new(46);   // wall-hugger, returning 16x16 glaive
+pub const ENEMY_HOLLOW_CENSER:  EnemyId = EnemyId::new(47);   // figure-8 float, shootable homing orb
+pub const ENEMY_GRAVE_MOLE:     EnemyId = EnemyId::new(48);   // burrows hidden, surfaces, splitting boulder
+pub const ENEMY_GLASS_KNIGHT:   EnemyId = EnemyId::new(49);   // mirrors the hero, aim line then lance
+pub const ENEMY_RUNE_WEAVER:    EnemyId = EnemyId::new(50);   // sine-drift lane walker, rune mines
 
 
 // ----- Biomes
@@ -205,14 +212,24 @@ pub const SPRITE_RIFT_CANTOR:    SpriteRef = SpriteRef::new(70);
 pub const SPRITE_FACET_RAM:      SpriteRef = SpriteRef::new(242);
 pub const SPRITE_STAGE_REAPER:   SpriteRef = SpriteRef::new(250);
 // Dungeon combat reclaims town-only 16x16 actor tiles (208..223). Towns
-// never spawn these specialists.
+// never spawn these specialists. Every specialist is a 16x16 body (#502), so
+// the four 2x2 windows are shared by species that never share a stage pool
+// (the `specialist_windows_never_share_a_stage` test checks it):
+//   208 Bane Brute (stages 4, 7) / Hex Walker (1, 3, 6)
+//   212 Vault Hand (5, 7)        / Zag Dart (1, 2)
+//   216..218 free, 219 the basilisks' blank core (2, 6, 8)
+//   220 Veil Magus (3, 5, 7, 8)  / Fuse Hurler (2, 4)
 pub const SPRITE_BANE_BRUTE:    SpriteRef = SpriteRef::new(208);
 pub const SPRITE_VAULT_HAND:    SpriteRef = SpriteRef::new(212);
-pub const SPRITE_VEIL_MAGUS:    SpriteRef = SpriteRef::new(216);
-pub const SPRITE_HEX_WALKER:    SpriteRef = SpriteRef::new(217);
-pub const SPRITE_ZAG_DART:      SpriteRef = SpriteRef::new(218);
+pub const SPRITE_VEIL_MAGUS:    SpriteRef = SpriteRef::new(220);
+pub const SPRITE_HEX_WALKER:    SpriteRef = SpriteRef::new(208);
+pub const SPRITE_ZAG_DART:      SpriteRef = SpriteRef::new(212);
 pub const SPRITE_LEYBEAM:       SpriteRef = SpriteRef::new(219);
 pub const SPRITE_FUSE_HURLER:   SpriteRef = SpriteRef::new(220);
+// Odd bodies live in VRAM *bank 1* (drawn with the bank bit): slot A
+// 112..119 holds two 16x16 frames. Bodies that share a slot never share a
+// stage; src/render/odd_art.c loads the stage's set on room entry.
+pub const SPRITE_ODD_SLOT_A:    SpriteRef = SpriteRef::new(112);
 
 pub const SPRITE_ITEM_CLAW:   SpriteRef = SpriteRef::new(2);
 pub const SPRITE_ITEM_HOWL:   SpriteRef = SpriteRef::new(3);

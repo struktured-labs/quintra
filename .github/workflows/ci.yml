@@ -95,14 +95,24 @@ jobs:
             Makefile
             scripts/test_suspend.py
 
+      - name: Test scripts never poke the MBC cart-RAM registers (#550)
+        run: python3 scripts/check_no_mbc_pokes.py
+
       - name: Link ROM
         id: link_rom
         run: |
           set -euo pipefail
+          # The link recipe runs the #553 decl-after-statement lint; prove the
+          # lint itself still catches the miscompile shape before trusting it.
+          python3 scripts/check_decl_after_stmt.py --self-test
           make gen
           make -j"$(nproc)" rom/working/quintra.gbc
           python3 scripts/check_cartridge.py rom/working/quintra.gbc
           sha256sum rom/working/quintra.gbc
+
+      - name: mGBA headless Lua screenshots are real PNGs (#206)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: scripts/check_mgba_screenshot.sh rom/working/quintra.gbc
 
       - name: PyBoy new game and Continue start, all heroes and boot paths (room, spawn, music, vignette champion)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -111,6 +121,10 @@ jobs:
       - name: PyBoy hero keeps class-select OBJ palettes into the first room, all heroes (#347)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_hero_palette_stage_start.py
+
+      - name: PyBoy walk-in ditty plays audibly on New Game and Continue, music waits for it (#435)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_walkin_jingle.py
 
       - name: PyBoy hero keeps class colours on every walk-in frame with web-player palette reads, all heroes (#424)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -128,6 +142,14 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_continue_grace.py
 
+      - name: PyBoy title Continue regenerates behind a black screen, not a white one (#511)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with numpy python scripts/test_continue_curtain.py
+
+      - name: PyBoy Cinder Maw/Kite contact cadence is fixed per game update (#228)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_contact_cadence.py
+
       - name: PyBoy new specialists (Wizrobe, Hand, Brute, Dart, Leybeam, Fuse Hurler)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: |
@@ -135,9 +157,21 @@ jobs:
             uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_$t.py
           done
 
+      - name: PyBoy specialists spawned mid-room draw their own art (#503)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_specialist_spawn_art.py
+
       - name: PyBoy room performance (CGB double-speed)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_performance.py
+
+      - name: PyBoy fps floors (rooms, packs, nine bosses; #527)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_perf_survey.py
+
+      - name: PyBoy no torn metasprites on lag frames (#512)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_no_tear.py
 
       - name: Balance smoke (stage 3 Colossus win rate, status-death share; average tier)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -174,6 +208,10 @@ jobs:
       - name: PyBoy suspend power-cycle
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_suspend.py
+
+      - name: PyBoy suspend refuses checksum-valid garbage (#540)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_suspend_range.py
 
       - name: PyBoy unkillable Bubble edges (all classes, deflect beat, DoT floor)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -222,6 +260,10 @@ jobs:
       - name: PyBoy puzzle contracts (rune plate art, colours, pressed state)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_puzzles.py
+
+      - name: PyBoy balance bot solves the phase-switch row from its echo (#608)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow --with lupa python scripts/test_bot_phase_switch.py
       - name: PyBoy Prism orb tiles (door carve and stale Law Lock cache)
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_prism_orb_tiles.py
 
@@ -275,6 +317,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_map_padding.py
 
+      - name: PyBoy dungeon Compass d-pad scroll limited to known rooms, ! always findable (#436)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_map_scroll.py
+
       - name: PyBoy Wolfkin Will wave
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_will_wave.py
@@ -282,6 +328,14 @@ jobs:
       - name: PyBoy Wolfkin full-Will Sword Dive and Whirlwind
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_max_dive_spin.py
+
+      - name: PyBoy Wolfkin MAX dive turns round and the whirlwind never stalls (#543, #544)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_wolfkin_max_continuity.py
+
+      - name: PyBoy one enemy meter, Will lane untouched in (mini)boss fights (#556)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_hud_single_enemy_meter.py
 
       - name: PyBoy Wolfkin Longblade (slash, stab, beam, formation shots)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -302,6 +356,10 @@ jobs:
       - name: PyBoy max-Will v2 arts
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_will_max_v2.py
+
+      - name: PyBoy rare champions keep their status payload (#561)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_rare_champions.py
 
       - name: PyBoy status glyphs come from VRAM bank 1
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -339,6 +397,7 @@ jobs:
         run: |
           uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_hidden_secrets.py
           uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_hidden_secret_reentry.py
+          uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_sanctuary_secret_return.py
 
       - name: PyBoy procgen variety (pack alphas, roster grammar, floors)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -500,6 +559,9 @@ jobs:
       - name: Hexa Dragmar
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_hexa_dragmar.py
+      - name: Hexa unlock counts any Reaper this run (#327)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_hexa_unlock_run.py
 
       - name: Hexa Dragmar body art
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -507,7 +569,9 @@ jobs:
 
       - name: PyBoy B-item icon picker and equipped-B HUD
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
-        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_b_item_picker.py
+        run: |
+          uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_b_item_picker.py
+          uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_b_item_new.py
 
       - name: PyBoy pickup notices (every pickup names its effect)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -537,6 +601,14 @@ jobs:
       - name: PyBoy unkillable Bubble is never a homing target (#226)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_bubble_untargetable.py
+
+      - name: PyBoy starting hearts + Colossus heart container (#207)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_starting_hearts.py
+
+      - name: PyBoy two-A confirm before leaving for a new stage (#282)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_exit_confirm.py
 
       - name: PyBoy water ride (Tide Raft and Picsean swim)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -590,6 +662,47 @@ jobs:
             echo 'Link ROM did not succeed; later contracts were skipped.' >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  pyboy-suite:
+    name: Makefile PyBoy suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.98.1
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: ./.github/actions/setup-native
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            Makefile
+            scripts/pyboy_suite.txt
+
+      # make all links the ROM and writes the tmp/stage-states checkpoints
+      # several contracts load; procgen-dump feeds test_procgen_parity.
+      - name: Build ROM, stage checkpoints and procgen-dump
+        run: |
+          set -euo pipefail
+          make all
+          cargo build --release -q -p quintra-procgen
+
+      # The contracts `make verify` runs that have no step in the ROM job
+      # (#369). Known game-side failures are commented out in the list.
+      - name: PyBoy contracts from scripts/pyboy_suite.txt
+        run: scripts/run_pyboy_suite.sh scripts/pyboy_suite.txt "$(nproc)"
+
+      - name: Upload suite logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyboy-suite-logs
+          path: tmp/pyboy-suite/
+
   desktop:
     name: Desktop wrapper (Electron, Windows + Linux)
     needs: rom
@@ -618,6 +731,13 @@ jobs:
 
       - name: Build the web bundle
         run: tools/build_itch_web.sh
+
+      - name: Web player ?audiodebug=1 overlay, worklet and scheduled paths (#70)
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright@1.57.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/pw/node_modules/playwright" \
+            node tools/test_itch_audio_debug.mjs builds/itch-web
 
       - name: Install wrapper dependencies
         working-directory: desktop

@@ -86,6 +86,11 @@ void powerup_reset(void) BANKED {
     powerup_clock = 0;
     powerup_aux = 0;
     powerup_flags = 0;
+    // The 20 s capsule-drop cooldown is run time: a new run or a loaded
+    // suspend must not inherit the previous run's last-drop stamp (it
+    // leaked across attract demos and back-to-back runs).
+    powerup_drop_cool = 0;
+    powerup_drop_at = 0;
     powerup_helpers_on_end();
 }
 

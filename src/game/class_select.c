@@ -26,7 +26,6 @@ u8 class_select_easy_mode;
 u8 class_select_attr_phase;
 u8 class_select_pal_steps;
 u8 class_select_vbl_work;
-u8 class_select_name_len;
 u8 class_select_hero_wins[HERO_TROPHY_SLOTS];
 u8 class_select_hero_tier[HERO_TROPHY_SLOTS];
 
@@ -162,9 +161,10 @@ static void write_stats(const class_def_t *c) {
     gotoxy(0, 14);
     text_write("HP");
     text_u16((u16)c->base_stats.hp_max);
-    // Picsean's MP 10 is one column over a spaced " MP"; color, not a
-    // missing tile, separates HP digits from the MP label.
-    if (c->base_stats.mp_max >= 10) text_write("MP");
+    // Two two-digit values are one column over a spaced " MP"; color, not
+    // a missing tile, then separates HP digits from the MP label.
+    if (c->base_stats.mp_max >= 10 && c->base_stats.hp_max >= 10)
+        text_write("MP");
     else text_write(" MP");
     text_u16((u16)c->base_stats.mp_max);
     text_write(" AT");

@@ -38,7 +38,9 @@ app.setName("Quintra");
 if (userDataOverride) app.setPath("userData", path.resolve(userDataOverride));
 // Start with sound: there is no click-to-play screen on desktop.
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
-// Keep the emulator and audio running when the window is not focused.
+// Keep the emulator and audio running while the window is hidden or covered
+// only by choice: the renderer pauses on focus loss itself (Settings > Pause
+// when unfocused), so Chromium must not throttle the page on its own.
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 
@@ -409,6 +411,38 @@ async function runSelftest(window) {
     report.steps.push({ state, fullscreen: window.isFullScreen() });
     if (!state.running) throw new Error("player never reached running state");
 
+    const checkFit = async () => {
+      // Steam Deck (1280x800, the self-test's screen) must show the 160x144
+      // screen at a whole-number scale, centred: 5x = 800x720.
+      const fit = await js(`(() => {
+        const c = document.querySelector("canvas");
+        const r = c ? c.getBoundingClientRect() : null;
+        return r ? { x: r.left, y: r.top, width: r.width, height: r.height,
+          viewW: window.innerWidth, viewH: window.innerHeight, dpr: window.devicePixelRatio } : null;
+      })()`);
+      report.steps.push({ deckFit: fit });
+      const scaleX = fit ? fit.width * fit.dpr / 160 : 0;
+      const scaleY = fit ? fit.height * fit.dpr / 144 : 0;
+      const centred = fit && Math.abs((fit.viewW - fit.width) / 2 - fit.x) <= 1
+        && Math.abs((fit.viewH - fit.height) / 2 - fit.y) <= 1;
+      const whole = Math.round(scaleX);
+      const integral = whole >= 1 && Math.abs(scaleX - whole) < 0.01 && Math.abs(scaleY - whole) < 0.01;
+      if (!fit || !integral || !centred) {
+        throw new Error(`game screen is not integer-scaled and centred: ${JSON.stringify(fit)}`);
+      }
+      return fit;
+    };
+
+    if (mode === "fit") {
+      // Display check only, run at a forced device scale factor
+      // (--force-device-scale-factor) to cover desktop scaling on the Deck.
+      await wait(2000);
+      const fit = await checkFit();
+      report.steps.push({ deviceScale: Math.round(fit.width * fit.dpr / 160) });
+      report.ok = true;
+      return;
+    }
+
     if (mode === "verify-save") {
       // Run 2: the RAM WasmBoy started with must be the disk file.
       const disk = readSave();
@@ -432,6 +466,8 @@ async function runSelftest(window) {
     await shot("play.png");
     report.steps.push({ titleChanged: hash(boot) !== hash(title) });
 
+    await checkFit();
+
     // Simulated gamepads: label-correct layouts in the real renderer, then a
     // virtual pad's Start must reach the emulator (frame changes).
     const pad = await js(`(async () => {
@@ -441,11 +477,17 @@ async function runSelftest(window) {
       });
       const xbox = mk("Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)", "standard", []);
       const pro = mk("Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)", "standard", []);
-      const lx = window.QuintraPads.layoutFor(xbox), lp = window.QuintraPads.layoutFor(pro);
-      return { xboxA: lx.a, xboxB: lx.b, proA: lp.a, proB: lp.b, xboxFamily: window.QuintraPads.familyOf(xbox), proFamily: window.QuintraPads.familyOf(pro) };
+      const steam = mk("Microsoft X-Box 360 pad 0 (STANDARD GAMEPAD Vendor: 28de Product: 11ff)", "standard", []);
+      const deck = mk("Steam Deck (STANDARD GAMEPAD Vendor: 28de Product: 1205)", "standard", []);
+      const P = window.QuintraPads;
+      const lx = P.layoutFor(xbox), lp = P.layoutFor(pro), ls = P.layoutFor(steam), ld = P.layoutFor(deck);
+      return { xboxA: lx.a, xboxB: lx.b, proA: lp.a, proB: lp.b, xboxFamily: P.familyOf(xbox), proFamily: P.familyOf(pro),
+        steamA: ls.a, steamB: ls.b, steamFamily: P.familyOf(steam), deckA: ld.a, deckB: ld.b, deckFamily: P.familyOf(deck) };
     })()`);
     report.steps.push({ padLayouts: pad });
-    const layoutsOk = pad.xboxA[0] === 0 && pad.xboxB[0] === 1 && pad.proA[0] === 1 && pad.proB[0] === 0;
+    const layoutsOk = pad.xboxA[0] === 0 && pad.xboxB[0] === 1 && pad.proA[0] === 1 && pad.proB[0] === 0
+      && pad.steamA[0] === 0 && pad.steamB[0] === 1 && pad.steamFamily === "xbox"
+      && pad.deckA[0] === 0 && pad.deckB[0] === 1 && pad.deckFamily === "xbox";
     if (!layoutsOk) throw new Error("gamepad layouts are not label-correct");
 
     // End to end through WasmBoy: a virtual Xbox pad's D-pad moves the hero
@@ -454,35 +496,48 @@ async function runSelftest(window) {
     await js(`(() => {
       const ids = {
         xbox: "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)",
-        pro: "Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)"
+        pro: "Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)",
+        // Steam Input's virtual pad (every controller with Steam Input on,
+        // including the Deck's built-in controls in Game Mode).
+        steam: "Microsoft X-Box 360 pad 0 (STANDARD GAMEPAD Vendor: 28de Product: 11ff)",
+        // A Deck read raw, with Steam Input off (Desktop Mode, no Steam).
+        deck: "Steam Deck (STANDARD GAMEPAD Vendor: 28de Product: 1205)"
       };
       let kind = "xbox";
-      let held = -1;
+      let held = [];
       const make = () => ({
         id: ids[kind], index: 0, connected: true, mapping: "standard", timestamp: performance.now(), axes: [0, 0, 0, 0],
-        buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === held, touched: false, value: i === held ? 1 : 0 }))
+        buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: held.includes(i), touched: false, value: held.includes(i) ? 1 : 0 }))
       });
       navigator.getGamepads = () => [make(), null, null, null];
-      window.__quintraVirtualPad = { use(k) { kind = k; }, hold(i) { held = i; } };
+      window.__quintraVirtualPad = { use(k) { kind = k; }, hold(i) { held = [].concat(i).filter(n => n >= 0); } };
       window.dispatchEvent(Object.assign(new Event("gamepadconnected"), { gamepad: make() }));
     })()`);
-    const tap = async (button) => {
-      await js(`window.__quintraVirtualPad.hold(${button})`);
-      await wait(200);
-      await js("window.__quintraVirtualPad.hold(-1)");
-      await wait(1200);
+    // A starved host may not run an emulator frame inside a short hold, so
+    // the press never reaches the cartridge (#496). Retry with a longer hold
+    // until the screen changes; the attempt count is reported.
+    const tapUntilChanged = async (button, name, baseline) => {
+      let image = baseline;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await js(`window.__quintraVirtualPad.hold(${button})`);
+        await wait(200 * attempt * attempt);
+        await js("window.__quintraVirtualPad.hold(-1)");
+        await wait(1200);
+        image = await shot(name);
+        if (hash(image) !== hash(baseline)) return { image, attempts: attempt, changed: true };
+      }
+      return { image, attempts: 3, changed: false };
     };
     await wait(400);
     const beforePad = await shot("pad-before.png");
-    await tap(13);
-    const afterDown = await shot("pad-xbox-down.png");
+    const down = await tapUntilChanged(13, "pad-xbox-down.png", beforePad);
     await js("window.__quintraVirtualPad.use('pro')");
     await wait(300);
-    await tap(1);
+    const choose = await tapUntilChanged(1, "pad-pro-a.png", down.image);
     await wait(1200);
-    const afterA = await shot("pad-pro-a.png");
-    const padDown = hash(beforePad) !== hash(afterDown);
-    const padA = hash(afterDown) !== hash(afterA);
+    const padDown = down.changed;
+    const padA = choose.changed;
+    report.steps.push({ padAttempts: { down: down.attempts, a: choose.attempts } });
     report.steps.push({ virtualXboxDownMovedCursor: padDown, virtualProEastAChose: padA });
     if (!padDown || !padA) throw new Error("virtual gamepad input did not reach the game");
 
@@ -510,6 +565,128 @@ async function runSelftest(window) {
     await wait(1200);
     report.steps.push({ settingsOpen, creditsOpen, windowedToggle: windowed, backToFullscreen: window.isFullScreen() });
     if (!settingsOpen || !creditsOpen || !windowed) throw new Error("settings, credits or windowed toggle failed");
+
+    // Focus pause: with the setting on, losing window focus pauses the
+    // emulator and regaining it resumes. Synthetic events, since the xvfb
+    // window may never hold real focus.
+    const focusCheck = await js(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const s = window.QuintraDesktopState, p = window.QuintraPlayer;
+      const item = document.querySelector("#desktop-focus-pause");
+      if (!s.focusPause) item.click();
+      const label = item.textContent;
+      window.dispatchEvent(new Event("focus"));
+      await wait(300);
+      const before = p.playing;
+      window.dispatchEvent(new Event("blur"));
+      await wait(500);
+      const blurred = { playing: p.playing, focusPaused: s.focusPaused };
+      window.dispatchEvent(new Event("focus"));
+      await wait(500);
+      const refocused = { playing: p.playing, focusPaused: s.focusPaused };
+      item.click();
+      return { label, before, blurred, refocused, offLabel: item.textContent };
+    })()`);
+    report.steps.push({ focusPause: focusCheck });
+    const focusOk = focusCheck.before && !focusCheck.blurred.playing && focusCheck.blurred.focusPaused
+      && focusCheck.refocused.playing && !focusCheck.refocused.focusPaused
+      && /On/.test(focusCheck.label) && /Off/.test(focusCheck.offLabel);
+    if (!focusOk) throw new Error("focus loss did not pause and resume the game");
+
+    // The emulator's frame loop polls input every frame; its "playing" flag
+    // alone can be true with the loop dead (a pause made from inside the
+    // loop used to kill it). Count polls over half a second.
+    const framePolls = () => js(`(async () => {
+      const R = window.WasmBoy.WasmBoy.ResponsiveGamepad, orig = R.getState;
+      let calls = 0;
+      R.getState = function () { calls++; return orig.apply(this, arguments); };
+      await new Promise(r => setTimeout(r, 500));
+      R.getState = orig;
+      return calls;
+    })()`);
+
+    // Steam Input on (virtual 28de:11ff pad) and off (a raw Deck, 28de:1205):
+    // Steam takes the Guide button, so Settings opens with Select + Start;
+    // A (south, index 0) activates the focused item and B (east) closes it.
+    // No unknown-controller calibration prompt may appear.
+    const steamPad = async kind => {
+      await js(`window.__quintraVirtualPad.use('${kind}')`);
+      await js("window.__quintraVirtualPad.hold(-1)");
+      await wait(400);
+      const item = () => js("(() => { const i = document.querySelectorAll('.settings-item')[0]; return i ? i.id + '|' + i.textContent : ''; })()");
+      const until = async (code, want) => {
+        for (let i = 0; i < 40; i++) {
+          if (await js(code) === want) return true;
+          await wait(100);
+        }
+        return false;
+      };
+      const result = { kind };
+      await js("window.__quintraVirtualPad.hold([8, 9])");
+      result.opened = await until("window.QuintraPads.settingsOpen", true);
+      await js("window.__quintraVirtualPad.hold(-1)");
+      await wait(300);
+      result.calibrating = await js("window.QuintraPads.calibrating");
+      result.before = await item();
+      await js("window.__quintraVirtualPad.hold(0)");
+      await wait(300);
+      await js("window.__quintraVirtualPad.hold(-1)");
+      await wait(300);
+      result.afterA = await item();
+      // Item 0 is Swap A/B: now on, so this pad's A is the east button (1).
+      await js("window.__quintraVirtualPad.hold(1)");
+      await wait(300);
+      await js("window.__quintraVirtualPad.hold(-1)");
+      await wait(300);
+      result.restored = (await item()) === result.before;
+      await js("window.__quintraVirtualPad.hold(1)");
+      result.closed = await until("window.QuintraPads.settingsOpen", false);
+      await js("window.__quintraVirtualPad.hold(-1)");
+      await wait(300);
+      result.framePolls = await framePolls();
+      result.ok = result.opened && result.calibrating === null && result.afterA !== result.before
+        && result.restored && result.closed && result.framePolls > 0;
+      return result;
+    };
+    const steamInputOn = await steamPad("steam");
+    const steamInputOff = await steamPad("deck");
+    report.steps.push({ steamInputOn, steamInputOff });
+    if (!steamInputOn.ok || !steamInputOff.ok) throw new Error("Steam Input / Deck pad did not drive Settings with A = confirm");
+
+    // Real window focus (not synthetic events): a second window takes focus
+    // and the game must pause, then resume when Quintra is focused again.
+    // Xvfb has no window manager, so if Quintra never holds focus here this
+    // is reported as untestable instead of failing. A key held across the
+    // focus loss must come back released (its keyup went to the other window).
+    const realFocus = { testable: false };
+    window.focus();
+    await wait(600);
+    if (await js("document.hasFocus()")) {
+      realFocus.testable = true;
+      await js("(() => { const s = window.QuintraDesktopState; if (!s.focusPause) document.querySelector('#desktop-focus-pause').click(); })()");
+      contents.sendInputEvent({ type: "keyDown", keyCode: "Right" });
+      await wait(300);
+      const keyHeld = "(() => { const k = window.WasmBoy.WasmBoy.ResponsiveGamepad.Keyboard; return Object.values(k.keymap).some(e => e && e.value === true); })()";
+      realFocus.keyHeldBefore = await js(keyHeld);
+      const other = new BrowserWindow({ width: 320, height: 240, show: true, focusable: true, webPreferences: { sandbox: true } });
+      other.focus();
+      await wait(1000);
+      realFocus.unfocused = !(await js("document.hasFocus()"));
+      realFocus.paused = await js("JSON.stringify({ playing: window.QuintraPlayer.playing, focusPaused: window.QuintraDesktopState.focusPaused })");
+      realFocus.keyHeldAfterBlur = await js(keyHeld);
+      other.destroy();
+      window.focus();
+      await wait(1000);
+      realFocus.resumed = await js("window.QuintraPlayer.playing");
+      realFocus.framePolls = await framePolls();
+      contents.sendInputEvent({ type: "keyUp", keyCode: "Right" });
+      await js("document.querySelector('#desktop-focus-pause').click()");
+      const paused = JSON.parse(realFocus.paused);
+      realFocus.ok = realFocus.keyHeldBefore && realFocus.unfocused && !paused.playing && paused.focusPaused
+        && !realFocus.keyHeldAfterBlur && realFocus.resumed && realFocus.framePolls > 0;
+    }
+    report.steps.push({ realFocus });
+    if (realFocus.testable && !realFocus.ok) throw new Error(`real focus loss check failed: ${JSON.stringify(realFocus)}`);
 
     // Save round-trip, run 1: pattern -> cartridge RAM -> disk file.
     const pattern = Buffer.alloc(SAVE_SIZE);

@@ -13,6 +13,7 @@
 #include "game/status.h"
 #include "game/will.h"
 #include "game/picsean_vortex.h"
+#include "game/boss_bar.h"
 
 void entity_init_room(void) BANKED {
     u8 i;
@@ -29,6 +30,9 @@ void entity_init_room(void) BANKED {
     will_corvin_mark_ticks = 0;
     // The Tide Vortex belongs to the room it was cast in.
     if (picsean_vortex_ticks) picsean_vortex_abort = 1;
+    // The overlay HP bar belongs to its room's (mini)boss. Hidden here, the
+    // next body that shows it latches its own max (#556 Bellwarden).
+    boss_bar_on = 0;
     // Park entity sprites (slots 4..35) + boss metasprite overlay (36..39).
     for (i = 4; i < 40; ++i)
         move_sprite(i, 0, 0);

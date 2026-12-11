@@ -101,7 +101,7 @@ def main():
     pb, boss = enter_boss(8, keep_open=True)
     half_health(pb, boss)
     center = pos(pb, boss)
-    pb.memory[boss + 2] = 2
+    pb.memory[boss + 2] = 3  # half HP is the Void's third act (#318)
     pb.memory[boss + 5] = 0
     pb.memory[boss + 20] |= 0x40
     pb.memory[boss + 18] = 48
@@ -117,23 +117,25 @@ def main():
                           abs(fx[1] - (center[1] + 12))))
     assert any(max(dx, dy) >= 90 for dx, dy in marks), \
         f"Event Horizon marks stayed inside the old 50px tell: {marks[:12]}"
-    put16(pb, PL + 9, center[0] + 64)
-    put16(pb, PL + 11, center[1])
-    pb.memory[PL + 2] = 80
-    pb.memory[PL + 15] = 0
-    pb.memory[boss + 20] |= 0x40
-    pb.memory[boss + 18] = 2
-    for _ in range(6):
-        pb.tick()
+    def horizon_probe(offset):
+        # Void blinks between anchors on its own clock, so measure from where
+        # the body is now and hold it there for the probe: a mid-probe blink
+        # would move the ring, not test its radius.
+        here = pos(pb, boss)
+        put16(pb, PL + 9, here[0] + offset)
+        put16(pb, PL + 11, here[1])
+        pb.memory[PL + 2] = 80
+        pb.memory[PL + 15] = 0
+        pb.memory[boss + 20] |= 0x40
+        pb.memory[boss + 18] = 2
+        for _ in range(6):
+            put16(pb, boss + 3, here[0])
+            put16(pb, boss + 7, here[1])
+            pb.tick()
+
+    horizon_probe(64)
     assert pb.memory[PL + 2] < 80, "64px inside Event Horizon was safe"
-    put16(pb, PL + 9, center[0] + 110)
-    put16(pb, PL + 11, center[1])
-    pb.memory[PL + 2] = 80
-    pb.memory[PL + 15] = 0
-    pb.memory[boss + 20] |= 0x40
-    pb.memory[boss + 18] = 2
-    for _ in range(6):
-        pb.tick()
+    horizon_probe(110)
     assert pb.memory[PL + 2] == 80, \
         f"110px outside Event Horizon still hurt: {pb.memory[PL + 2]}"
     pb.memory[boss + 24] = 4
@@ -142,12 +144,16 @@ def main():
     # happens to land inside it.
     pb.memory[boss + 16] = 0  # state_timer
     # The flash steps down once per boss update, and a boss updates on
-    # alternate frames, so 4 -> 0 takes 8 frames: sample 10.
+    # alternate frames, so 4 -> 0 takes 8 frames: sample 10. The first
+    # frame may fall before the boss's next update (the update phase moves
+    # with unrelated per-frame work), so the decay must start by frame 2.
     seen = []
     for _ in range(10):
         pb.tick()
         seen.append(pb.memory[boss + 24])
-    assert seen[0] < 4 and seen[-1] == 0, seen
+    # Either parity: the first decrement lands on frame one or two,
+    # depending on which alternate frame the boss updates on.
+    assert min(seen[:2]) < 4 and seen[-1] == 0, seen
     assert all(seen[i] >= seen[i + 1] for i in range(len(seen) - 1))
     pb.stop(save=False)
 

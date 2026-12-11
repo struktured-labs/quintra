@@ -15,6 +15,7 @@ import tempfile
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_sram import SUSPEND_BANK, sram_byte, sram_read
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -86,17 +87,28 @@ def confirm_and_settle(pb: PyBoy) -> None:
     assert pb.memory[SCREEN] == SCREEN_ROOM, "new run did not reach the foyer"
 
 
+def suspend_complete(pb: PyBoy) -> bool:
+    """The record's trailing checksum matches, as sram_run_valid() needs.
+
+    sram_save_run() writes the magic first and the checksum last, and room
+    entry can straddle a frame boundary, so magic + difficulty alone can be
+    seen one frame before the record is whole. Stopping the emulator then
+    leaves a torn record that the title correctly refuses to CONTINUE.
+    """
+    n = sram_byte(pb, SUSPEND_BANK, 0xA003) + sram_byte(pb, SUSPEND_BANK, 0xA004)
+    body = sram_read(pb, SUSPEND_BANK, 0xA005, n + 1)
+    return sum(body[:n]) & 0xFF == body[n]
+
+
 def wait_for_suspend(pb: PyBoy, expected_diff: int) -> None:
     saved = False
     for _ in range(240):
         pb.tick()
-        pb.memory[0x0000] = 0x0A
-        pb.memory[0x4000] = 0
         saved = (
-            bytes(pb.memory[0xA000:0xA002]) == b"QS"
-            and pb.memory[0xA005 + 26] == expected_diff
+            sram_read(pb, SUSPEND_BANK, 0xA000, 2) == b"QS"
+            and sram_byte(pb, SUSPEND_BANK, 0xA005 + 26) == expected_diff
+            and suspend_complete(pb)
         )
-        pb.memory[0x0000] = 0
         if saved:
             break
     assert saved, (
@@ -136,7 +148,7 @@ def run_mode(cart: Path, *, easy: bool) -> None:
             for _ in range(16):
                 first.tick()
             assert_row(first, 16, "EASY MORE HP FEW HEX")
-            assert_row(first, 14, "HP14 MP4 AT2 DF1 SP5")
+            assert_row(first, 14, "HP8 MP4 AT2 DF1 SP5")
             # The old inverted prompt rendered as "SEL NORMAL" here.
             assert row_text(first, 16) != font_tiles("SPEED 6 SEL NORMAL"), (
                 "Easy page still looks like the current mode is NORMAL"
@@ -148,11 +160,11 @@ def run_mode(cart: Path, *, easy: bool) -> None:
             hp_max = 16
         else:
             assert_row(first, 16, "NORMAL  SEL FOR EASY")
-            assert_row(first, 14, "HP14 MP4 AT2 DF1 SP5")
+            assert_row(first, 14, "HP8 MP4 AT2 DF1 SP5")
             assert row_text(first, 13) == [0] * 20
             assert "HARD" not in "NORMAL  SEL FOR EASY"
             expected = DIFFICULTY_NORMAL
-            hp_max = 14
+            hp_max = 8
         confirm_and_settle(first)
         assert_in_game(first, expected, hp_max)
         wait_for_suspend(first, expected)

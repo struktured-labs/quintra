@@ -12,17 +12,28 @@ Live-ROM contract (real seeded rooms, real door transitions):
      entering the cache, come back. The 2-tile mouth at (6,0)-(7,0) is still
      BGT_DOOR with secret_door_* set; the cairn is not put back.
   2. Walking through that restored mouth still enters the cache and runs
-     companion_discover() when the Road Echo is not yet discovered, and the
-     revisit generates no loot hoard (anti-farm).
+     companion_discover() when the Road Echo is not yet discovered.
+     #443 (Carmelo's ruling): a vault counts as looted only once a hoard
+     piece is picked up. Opened-but-not-entered and entered-but-empty-handed
+     both keep the hoard; after one pickup every revisit is empty. The
+     looted state is suspend ABI: Continue inside the vault (looted or not)
+     regenerates the same hoard state, and an older size-94 suspend loads
+     with its opened mouths treated as looted (the pre-#443 rule).
   3. SHOT: a room whose bit is already set regenerates with its seed-derived
      wall pair open.
   4. #443: each secret court owns a distinct bit. With an earlier court's bit
      set (the same seeded slot), this court stays armed and closed; with its
      own assigned bit set, it restores.
 """
+import shutil
+import tempfile
+from pathlib import Path
+
+from pyboy import PyBoy
+from quintra_sram import SUSPEND_BANK, sram_byte, sram_read, sram_write
 from test_boss_identity import addr, put16
 from test_stage_archetypes import (
-    EN, PL, RS, TM, STAGE_START, dungeon_predecessor, dungeon_size,
+    EN, PL, RS, ROM, TM, STAGE_START, dungeon_predecessor, dungeon_size,
     generated_room, is_ordinary_cell, wait_for_generated_room,
 )
 from make_stage_states import cross_graph_edge
@@ -33,7 +44,6 @@ PICKUP_COMPANION = 23
 BGT_DOOR = 3
 KIND = addr("_room_hidden_secret_kind")
 RESTORED = addr("_room_hidden_secret_restored")
-SPENT = addr("_secret_vault_spent")
 SDX = addr("_secret_door_x")
 SDY = addr("_secret_door_y")
 SDX2 = addr("_secret_door_x2")
@@ -41,6 +51,11 @@ SDY2 = addr("_secret_door_y2")
 RS_SECRET_PENDING = 13
 RS_DUNGEON_PHASE = 28
 RS_COMPANION = 51
+RS_VAULT = 94                 # secret_vault_looted (PRE_VAULT_LOOT_RS_SIZE)
+VAULT_ACTIVE = 0x40
+SCREEN = addr("_loop_current_screen")
+SCREEN_ROOM = 5
+SECRET_TIMER_MARK = 0x80      # pickup ai_data[7]: a vault hoard piece
 COMPANION_DISCOVERED_BIT = 0x80
 RESERVED = {2, 5, 8, 11, 15, 17, 23}
 DIRS = ("up", "right", "down", "left")
@@ -143,6 +158,147 @@ def cross(pb, direction, target_counter, label):
     kill_enemies(pb)
 
 
+def hoard(pb):
+    """Slots of live vault-hoard pickups (ai_data[7] carries the mark)."""
+    return [i for i in range(32)
+            if pb.memory[EN + i * ENTITY_SIZE] == ENT_PICKUP
+            and pb.memory[EN + i * ENTITY_SIZE + 1]
+            and pb.memory[EN + i * ENTITY_SIZE + 24] & SECRET_TIMER_MARK]
+
+
+def close_dialog(pb, label):
+    """The Road Echo greets once after its discovery; tap A through it."""
+    for _ in range(40):
+        if pb.memory[SCREEN] == SCREEN_ROOM:
+            return
+        pb.button_press("a")
+        for _ in range(4):
+            pb.tick()
+        pb.button_release("a")
+        for _ in range(8):
+            pb.tick()
+    assert pb.memory[SCREEN] == SCREEN_ROOM, (
+        f"{label}: stuck on screen {pb.memory[SCREEN]}")
+
+
+def enter_mouth(pb, label):
+    """Walk north through the cairn mouth at (6,0)-(7,0) into the vault."""
+    close_dialog(pb, label)
+    kill_enemies(pb)
+    put16(pb, PL + 9, 48)
+    put16(pb, PL + 11, 0)
+    pb.button_press("up")
+    for _ in range(180):
+        pb.tick()
+        if pb.memory[RS + RS_SECRET_PENDING] == 2:
+            break
+    pb.button_release("up")
+    assert pb.memory[RS + RS_SECRET_PENDING] == 2, f"{label}: mouth not enterable"
+    for _ in range(60):
+        pb.tick()
+
+
+def leave_vault(pb, label):
+    """Take the vault's south return threshold back to the parent court."""
+    close_dialog(pb, label)
+    cross_graph_edge(pb, PL, TM, "down")
+    for _ in range(180):
+        pb.tick()
+        if pb.memory[RS + RS_SECRET_PENDING] == 0:
+            break
+    pb.button_release("down")
+    assert pb.memory[RS + RS_SECRET_PENDING] == 0, f"{label}: vault exit failed"
+    wait_for_generated_room(pb)
+    close_dialog(pb, label)
+    kill_enemies(pb)
+    assert not pb.memory[RS + RS_VAULT] & VAULT_ACTIVE, (
+        f"{label}: leaving the vault kept it marked active")
+
+
+def take_one(pb):
+    """Pick up one hoard coin (the kind the hoard holds three of)."""
+    close_dialog(pb, "take")
+    slots = hoard(pb)
+    kinds = [pb.memory[EN + i * ENTITY_SIZE + 17] for i in slots]
+    coin = max(set(kinds), key=kinds.count)
+    i = slots[kinds.index(coin)]
+    ep = EN + i * ENTITY_SIZE
+    x = pb.memory[ep + 3] | pb.memory[ep + 4] << 8
+    y = pb.memory[ep + 7] | pb.memory[ep + 8] << 8
+    for _ in range(30):
+        # Re-place every frame: a write that lands on an overrunning frame
+        # is overwritten by the game's own update (#549).
+        put16(pb, PL + 9, x)
+        put16(pb, PL + 11, y)
+        pb.tick()
+        if not pb.memory[ep + 1]:
+            return
+    raise AssertionError(f"could not pick up hoard coin in slot {i}")
+
+
+def suspend_record(pb):
+    rs_len = sram_byte(pb, SUSPEND_BANK, 0xA003)
+    pl_len = sram_byte(pb, SUSPEND_BANK, 0xA004)
+    n = (rs_len + pl_len) & 0xFF
+    return rs_len, pl_len, sram_read(pb, SUSPEND_BANK, 0xA005, n)
+
+
+def wait_vault_suspend(pb, label):
+    """The vault's room-entry suspend has committed with secret_pending 2."""
+    for _ in range(240):
+        rs_len, _pl, payload = suspend_record(pb)
+        if (sram_read(pb, SUSPEND_BANK, 0xA000, 2) == b"QS"
+                and rs_len > RS_SECRET_PENDING
+                and payload[RS_SECRET_PENDING] == 2
+                and sram_byte(pb, SUSPEND_BANK, 0xA005 + len(payload))
+                == sum(payload) & 0xFF):
+            return
+        pb.tick()
+    raise AssertionError(f"{label}: the vault entry did not suspend")
+
+
+def downgrade_to_pre443(pb):
+    """Rewrite the suspend as a size-94 record (before secret_vault_looted)."""
+    rs_len, pl_len, payload = suspend_record(pb)
+    assert rs_len == RS_VAULT + 1, f"unexpected run_state size {rs_len}"
+    old = payload[:RS_VAULT] + payload[rs_len:]
+    sram_write(pb, SUSPEND_BANK, 0xA003, RS_VAULT)
+    sram_write(pb, SUSPEND_BANK, 0xA005, old)
+    sram_write(pb, SUSPEND_BANK, 0xA005 + len(old), sum(old) & 0xFF)
+
+
+def power_cycle(pb, td, label, patch=None):
+    """Cold power-off with the battery, power on, and CONTINUE."""
+    wait_vault_suspend(pb, label)
+    if patch is not None:
+        patch(pb)
+    cart = Path(td) / "quintra.gbc"
+    if not cart.exists():
+        shutil.copy2(ROM, cart)
+    battery = Path(td) / f"{label}.sav"
+    with battery.open("w+b") as io:
+        pb.stop(save=True, ram_file=io)
+        io.seek(0)
+        nxt = PyBoy(str(cart), window="null", cgb=True, ram_file=io)
+    for _ in range(240):
+        nxt.tick()
+    nxt.button_press("a")
+    for _ in range(4):
+        nxt.tick()
+    nxt.button_release("a")
+    for _ in range(120):
+        nxt.tick()
+        if (nxt.memory[SCREEN] == SCREEN_ROOM
+                and nxt.memory[RS + RS_SECRET_PENDING] == 2):
+            break
+    assert nxt.memory[SCREEN] == SCREEN_ROOM, f"{label}: Continue did not resume"
+    assert nxt.memory[RS + RS_SECRET_PENDING] == 2, (
+        f"{label}: Continue did not resume inside the vault")
+    for _ in range(60):
+        nxt.tick()
+    return nxt
+
+
 def mouth(pb):
     return (pb.memory[SDX], pb.memory[SDY], pb.memory[SDX2], pb.memory[SDY2])
 
@@ -196,27 +352,55 @@ def push_leave_return():
 
             # The Road Echo is still undiscovered on this path: walk in.
             pb.memory[RS + RS_COMPANION] &= 0xFF ^ COMPANION_DISCOVERED_BIT
-            kill_enemies(pb)
-            put16(pb, PL + 9, 48)
-            put16(pb, PL + 11, 0)
-            pb.button_press("up")
-            for _ in range(180):
-                pb.tick()
-                if pb.memory[RS + RS_SECRET_PENDING] == 2:
-                    break
-            pb.button_release("up")
-            assert pb.memory[RS + RS_SECRET_PENDING] == 2, (
-                "restored mouth is not enterable")
+            slot = secret_slot(seed, cell)
+            enter_mouth(pb, "first entry")
             assert pb.memory[RS + RS_COMPANION] & COMPANION_DISCOVERED_BIT, (
                 "walking into the restored mouth did not discover the companion")
-            for _ in range(60):
-                pb.tick()
-            assert pb.memory[SPENT] == 0, "vault-spent flag leaked"
-            loot = pickup_kinds(pb)
-            assert PICKUP_COMPANION in loot, (
-                f"Road Echo not staged in the revisited vault: {loot}")
-            loot.remove(PICKUP_COMPANION)
-            assert not loot, f"revisited vault respawned its hoard: {loot}"
+            vault = pb.memory[RS + RS_VAULT]
+            assert vault == VAULT_ACTIVE | slot << 4, (
+                f"vault state {vault:#x}, want active slot {slot}, unlooted")
+            assert PICKUP_COMPANION in pickup_kinds(pb), (
+                f"Road Echo not staged in the vault: {pickup_kinds(pb)}")
+            # #443: opening the mouth without entering kept the hoard.
+            assert hoard(pb), "opened-but-not-entered vault lost its hoard"
+
+            # Entering and leaving empty-handed keeps it too.
+            leave_vault(pb, "empty-handed exit")
+            enter_mouth(pb, "second entry")
+            assert hoard(pb), "entering without looting emptied the vault"
+
+            with tempfile.TemporaryDirectory(prefix="quintra-vault-") as td:
+                # Continue inside the unlooted vault: the hoard is back.
+                pb = power_cycle(pb, td, "unlooted")
+                assert pb.memory[RS + RS_VAULT] == VAULT_ACTIVE | slot << 4
+                assert hoard(pb), "Continue inside an unlooted vault lost the hoard"
+
+                # One piece taken: the vault is looted for good.
+                take_one(pb)
+                assert pb.memory[RS + RS_VAULT] & (1 << slot), (
+                    f"pickup did not mark slot {slot} looted: "
+                    f"{pb.memory[RS + RS_VAULT]:#x}")
+                leave_vault(pb, "looted exit")
+                assert pb.memory[RS + RS_VAULT] == 1 << slot
+                enter_mouth(pb, "looted revisit")
+                assert not hoard(pb), "a looted vault respawned its hoard"
+
+                # Continue inside the looted vault: still empty.
+                pb = power_cycle(pb, td, "looted")
+                assert pb.memory[RS + RS_VAULT] == VAULT_ACTIVE | slot << 4 | 1 << slot
+                assert not hoard(pb), "Continue restocked a looted vault"
+
+                # A pre-#443 suspend (size 94) treats opened mouths as looted.
+                leave_vault(pb, "pre-443 exit")
+                pb.memory[RS + RS_VAULT] = 0
+                enter_mouth(pb, "pre-443 entry")
+                assert hoard(pb)
+                pb = power_cycle(pb, td, "pre443", patch=downgrade_to_pre443)
+                phase = pb.memory[RS + RS_DUNGEON_PHASE]
+                assert pb.memory[RS + RS_VAULT] == (phase & 0x78) >> 3, (
+                    f"old suspend migrated to {pb.memory[RS + RS_VAULT]:#x}, "
+                    f"phase {phase:#x}")
+                assert pb.memory[RS + RS_VAULT] & (1 << slot)
             return seed, cell
         finally:
             pb.stop(save=False)
@@ -302,7 +486,8 @@ def main():
     push = push_leave_return()
     shot = shot_restored()
     print(f"[hidden-secret-reentry] PASS push mouth survives leave/return "
-          f"and still discovers the Road Echo with no re-loot "
+          f"and still discovers the Road Echo; the hoard stays until a piece "
+          f"is taken, across Continue, and old suspends migrate as looted "
           f"(seed={push[0]:#x} cell={push[1]}); shot mouth restored "
           f"(seed={shot[0]:#x} cell={shot[1]}); a shared seeded bit no "
           f"longer opens another court (seed={collide[0]:#x} cell={collide[1]})")

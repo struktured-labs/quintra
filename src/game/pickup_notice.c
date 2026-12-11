@@ -42,6 +42,7 @@
 #define N_X HUD_STATUS_X
 #define N__ HUD_BLANK
 #define N_1 (HUD_DIGIT_0 + 1)
+#define N_2 (HUD_DIGIT_0 + 2)
 #define N_3 (HUD_DIGIT_0 + 3)
 #define N_4 (HUD_DIGIT_0 + 4)
 #define N_6 (HUD_DIGIT_0 + 6)
@@ -109,6 +110,10 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_L,N_A,N_W,N__,N__,N__ },          // NW_LAW      closed Law gate
     { N_V,N_I,N_A,N_L,N__,N_3 },          // NW_POUCH    three Antidotes is the limit
     { N_A,N__,N_M,N_A,N_X,N__ },          // NW_MAXA     A is now the Will MAX art
+    { N_S,N_T,N_A,N_R,N_T,N__ },          // NW_START    new B item: START to pick it
+    { N_G,N_E,N_A,N_R,N__,N_1 },          // NW_GEAR1    hero turns blue
+    { N_G,N_E,N_A,N_R,N__,N_2 },          // NW_GEAR2    hero turns red
+    { N_G,N_E,N_A,N_R,N__,N_3 },          // NW_GEAR3    hero turns gold
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -122,6 +127,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     6,
     7,
     1,
+    0, 6, 7, 0,
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {
@@ -159,6 +165,16 @@ void hud_show_item(u8 item_id) BANKED {
         NW_MIRROR, NW_CURE1,
     };
     u8 i;
+    // B items (#302 key items): the name card, then START, which now opens
+    // the Pack on the B ITEMS page with this item marked NEW (#71).
+    if (ITEM_IS_KEY(item_id)) {
+        if (item_id == ITEM_ID_BOOMERANG) hud_show_boomerang();
+        else if (item_id == ITEM_ID_HOOKSHOT) hud_show_hookshot();
+        else hud_show_secondary(item_id == ITEM_ID_BOMBS);
+        hud_show_word(NW_START);
+        player.waygear_equipped |= KEY_ITEM_BIT(item_id);
+        return;
+    }
     for (i = 0; i < 14; ++i)
         if (ids[i] == item_id) { hud_show_word(words[i]); return; }
 }
