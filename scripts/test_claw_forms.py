@@ -107,6 +107,97 @@ def stab_east(pb, foe, hp):
     return hp - pb.memory[foe + 14]
 
 
+def decode(tile):
+    if tile == 0:
+        return " "
+    if 1 <= tile <= 10:
+        return chr(ord("0") + tile - 1)
+    if 11 <= tile <= 36:
+        return chr(ord("A") + tile - 11)
+    return "#"
+
+
+def screen_rows(pb):
+    base = 0x9C00 if pb.memory[0xFF40] & 0x08 else 0x9800
+    return ["".join(decode(pb.memory[0, base + r * 32 + x]) for x in range(20))
+            for r in range(18)]
+
+
+PACK_TIP = {1: "FANGCLAW STAB MAX", 2: "RENDCLAW BLEEDS",
+            3: "SHARDCLAW CRACKS", 4: "REAPCLAW DRAGS IN"}
+
+
+def test_pack_names_form():
+    """Slice 2: the Pack page's weapon tip names the current form."""
+    screen = addr("_loop_current_screen")
+    pb = boot(0)
+    try:
+        for cap in (1, 2, 3, 4):
+            set_cap(pb, cap)
+            pb.tick(60)
+            pb.button_press("start"); pb.tick(4); pb.button_release("start")
+            for _ in range(90):
+                pb.tick()
+                if pb.memory[screen] == SCREEN_INVENTORY:
+                    break
+            pb.tick(20)
+            rows = screen_rows(pb)
+            assert any(PACK_TIP[cap] in r for r in rows), (
+                f"cap {cap}: Pack does not show {PACK_TIP[cap]!r}: {rows}")
+            others = [t for c, t in PACK_TIP.items() if c != cap]
+            assert not any(t in r for r in rows for t in others)
+            pb.button_press("b"); pb.tick(4); pb.button_release("b")
+            for _ in range(120):
+                pb.tick()
+                if pb.memory[screen] == SCREEN_ROOM:
+                    break
+            pb.tick(10)
+    finally:
+        pb.stop(save=False)
+    print("  Pack: names Fangclaw, Rendclaw, Shardclaw, Reapclaw")
+
+
+def beam_hit(cap, elite=False):
+    """Full hearts: a stab throws the flick (sword beam). A foe 60 px east is
+    past the blade's 32 px reach, so only the beam can hit it. Returns
+    (hp lost, status kind)."""
+    hold = addr("_room_continue_hold")
+    status = addr("_enemy_status_kind")
+    pb = arena(cap)
+    try:
+        drop_hp(pb, full=True)
+        px, py = player_xy(pb)
+        foe = spawn_foe(pb, px + 60, py + 4, hp=40)
+        if elite:
+            pb.memory[foe + 1] |= EF_ELITE
+        slot = (foe - addr("_entities")) // 28
+        fire_a(pb, direction="right", ticks=2)
+        for _ in range(60):
+            pb.memory[hold] = 200
+            pb.memory[foe + 3] = (px + 60) & 0xFF
+            pb.memory[foe + 4] = (px + 60) >> 8
+            pb.tick()
+            if pb.memory[foe + 14] < 40:
+                break
+        return 40 - pb.memory[foe + 14], pb.memory[status + slot]
+    finally:
+        pb.stop(save=False)
+
+
+def test_flick_carries_form():
+    """Slice 2: the full-heart flick carries Rendclaw's bleed and
+    Shardclaw's +1 (its pal 2 colour already follows the form)."""
+    lost, kind = beam_hit(1)
+    assert lost > 0, "the flick missed"
+    lost2, kind2 = beam_hit(2)
+    assert lost2 > 0 and kind2 == QSTATUS_BLEED, (
+        f"Rendclaw flick: lost {lost2}, status {kind2}")
+    plain, _ = beam_hit(3)
+    elite, _ = beam_hit(3, elite=True)
+    assert elite == plain + 1, f"Shardclaw flick: elite {elite} vs {plain}"
+    print(f"  flick: Rendclaw bleeds; Shardclaw elite {elite} vs {plain}")
+
+
 def test_palette_rows():
     pb = boot(0)
     try:
@@ -229,6 +320,8 @@ def main():
     test_rendclaw_bleed()
     test_shardclaw_bonus_and_wall()
     test_reapclaw_pull()
+    test_pack_names_form()
+    test_flick_carries_form()
     print("[claw-forms] PASS four Claw Sword forms: palette, bleed, shard, reap")
 
 

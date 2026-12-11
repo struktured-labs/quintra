@@ -163,7 +163,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     if (player.hp <= 2 && player.hp > 0) dmg++;
     if (dmg == 0) dmg = 1;
     /* #210: Claw Sword form, before every cap below. */
-    if (PROJ_IS_WOLFKIN_BLADE(shot)) dmg = claw_form_hit(shot, j, dmg);
+    if (PROJ_IS_WOLFKIN_BLADE(shot) || shot->ai_data[6] == PROJ_AUX_SWORD_BEAM)
+        dmg = claw_form_hit(shot, j, dmg);
     dmg = status_enemy_hit_damage(j, dmg);
     if (j == room_encounter_target && room_return_echo_kind >= 4) {
         dmg = dungeon_return_hit_damage(dmg);
