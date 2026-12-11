@@ -85,9 +85,17 @@ def take_hit(pb, boss, cx, cy, pattern, timer, frames=4):
         freeze(pb, boss, pattern, timer)
         pb.memory[PL + IFRAMES] = 0
 
-    place_player(pb, cx, cy)
-    freeze(pb, boss, pattern, timer)
-    pb.memory[PL + IFRAMES] = 0
+    def setup(pb):
+        # Poke at the loop point, never between ticks: a tick can end
+        # inside cinder_fire_tick after it latched the previous probe's
+        # position, so clearing iframes there let that stale spot burn.
+        # A hit judged at the old spot this frame is undone here.
+        pb.memory[PL + HP] = before
+        place_player(pb, cx, cy)
+        freeze(pb, boss, pattern, timer)
+        pb.memory[PL + IFRAMES] = 0
+
+    SYNC.run(1, setup)
     SYNC.run(frames, stand)
     if not state["hit"]:
         # The last poked frame's contact is judged one loop point later.
