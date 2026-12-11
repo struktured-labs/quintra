@@ -1,4 +1,4 @@
-#pragma bank 11
+#pragma bank 37
 #include <gb/gb.h>
 
 #include "core/types.h"
@@ -90,23 +90,25 @@ static u8 spawn_cell_open(u8 x, u8 y) {
 // Not static: this is also the only large WRAM scratch block, and screens
 // that can never overlap a room build borrow its head (see spawn_reach.h).
 u16 reach_queue[ROOM_W * ROOM_H];
-static u16 reach_tail;
 
 // p is &room_tilemap[y][x]: the flood steps it by +-1 and +-ROOM_W rather
-// than indexing the 2D map per probe (#755).
-static void reach_enqueue(u8 *p, u8 x, u8 y) {
-    if (x + 1 >= ROOM_W || y + 1 >= ROOM_H) return;
-    if (*p & 0x80) return;
-    if (!spawn_cell_open_at(p, y)) return;
+// than indexing the 2D map per probe (#755). q is the queue's write end,
+// returned one further when the cell is queued; it is a local of the flood,
+// not a static, because WRAM is at its stack floor (#771).
+static u16 *reach_enqueue(u16 *q, u8 *p, u8 x, u8 y) {
+    if (x + 1 >= ROOM_W || y + 1 >= ROOM_H) return q;
+    if (*p & 0x80) return q;
+    if (!spawn_cell_open_at(p, y)) return q;
     *p |= 0x80;
-    reach_queue[reach_tail++] = (u16)(((u16)y << 8) | x);
+    *q = (u16)(((u16)y << 8) | x);
+    return q + 1;
 }
 
 // The high bit is free in BG tile IDs and is cleared before procgen returns.
 void mark_spawn_reachable(void) BANKED {
     u8 sx = (u8)((player.x + 2) >> 3);
     u8 sy = (u8)((player.y + 8) >> 3);
-    u16 head = 0;
+    u16 *head = reach_queue, *tail;
     // The marker intentionally covers the compact 20x17 storage plane; the
     // extension strips live in separate arrays. A hero entering a scrolling
     // court from its true west/north neighbour can therefore begin at
@@ -124,20 +126,20 @@ void mark_spawn_reachable(void) BANKED {
         sx = ROOM_W - 2;
     }
     if (!spawn_cell_open(sx, sy)) return;
-    reach_tail = 0;
-    reach_enqueue(&room_tilemap[sy][sx], sx, sy);
-    while (head < reach_tail) {
-        u16 packed = reach_queue[head++];
+    tail = reach_enqueue(reach_queue, &room_tilemap[sy][sx], sx, sy);
+    while (head < tail) {
+        u16 packed = *head++;
         u8 x = (u8)packed;
         u8 y = (u8)(packed >> 8);
         u8 *p = &room_tilemap[y][x];
-        if (x) reach_enqueue(p - 1, (u8)(x - 1), y);
-        if (x + 1 < ROOM_W) reach_enqueue(p + 1, (u8)(x + 1), y);
-        if (y) reach_enqueue(p - ROOM_W, x, (u8)(y - 1));
-        if (y + 1 < ROOM_H) reach_enqueue(p + ROOM_W, x, (u8)(y + 1));
+        if (x) tail = reach_enqueue(tail, p - 1, (u8)(x - 1), y);
+        if (x + 1 < ROOM_W) tail = reach_enqueue(tail, p + 1, (u8)(x + 1), y);
+        if (y) tail = reach_enqueue(tail, p - ROOM_W, x, (u8)(y - 1));
+        if (y + 1 < ROOM_H)
+            tail = reach_enqueue(tail, p + ROOM_W, x, (u8)(y + 1));
         // Every cell enters exactly once, so the fixed room-sized queue
         // cannot overflow even when the whole chamber is open.
-        if (reach_tail >= ROOM_W * ROOM_H) return;
+        if (tail >= reach_queue + ROOM_W * ROOM_H) return;
     }
 }
 
