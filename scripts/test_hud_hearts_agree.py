@@ -10,8 +10,8 @@ had, and a full 13/13 looked like 12.
 For every class, and for odd and even maxima up to the 16 half-heart cap:
 
   * walking over a heart at every HP below the maximum heals one
-    half-heart, and the HUD then shows exactly that HP, half hearts
-    included;
+    half-heart (two for Picsean, the healer, #214; capped at the maximum),
+    and the HUD then shows exactly that HP, half hearts included;
   * at the maximum the pickup refuses with HP FULL, the heart stays, and
     the HUD shows no empty or half heart;
   * below the maximum the HUD always shows at least one heart that is not
@@ -27,6 +27,7 @@ HUD_BLANK = 8
 HP_CAP = 16
 CLASSES = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
 BASE_MAX = (8, 10, 6, 8, 6)   # #207 starts; Corvin 6 (#214 glass cannon)
+HEART_HEAL = {"picsean": 2}   # #214 healer affinity; everyone else heals 1
 
 
 def expected(hp, hp_max):
@@ -58,16 +59,18 @@ def check_max(pb, name, hp_max):
         heart = spawn_heart(pb)
         pb.tick()
         where = f"{name} max {hp_max}, heart taken at {hp - 1}"
-        assert pb.memory[PL + 2] == hp, (
-            f"{where}: pickup did not heal (hp {pb.memory[PL + 2]})")
+        # #214: a heart mends Picsean, the healer, two half-hearts (capped).
+        got = min(hp - 1 + HEART_HEAL.get(name, 1), hp_max)
+        assert pb.memory[PL + 2] == got, (
+            f"{where}: pickup healed to {pb.memory[PL + 2]}, want {got}")
         assert not pb.memory[heart + 1] & 1, f"{where}: heart stayed"
         row = hearts(pb)
-        assert row == expected(hp, hp_max), (
-            f"{where}: HUD shows {row}, want {expected(hp, hp_max)}")
+        assert row == expected(got, hp_max), (
+            f"{where}: HUD shows {row}, want {expected(got, hp_max)}")
         short = any(t in (HUD_HEART_EMPTY, HUD_HEART_HALF) for t in row)
-        assert short == (hp < hp_max), (
+        assert short == (got < hp_max), (
             f"{where}: HUD {'shows' if short else 'hides'} a missing heart "
-            f"at hp {hp}/{hp_max}")
+            f"at hp {got}/{hp_max}")
 
     # At the maximum: refused, named, and the HUD agrees that it is full.
     calm(pb)

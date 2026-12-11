@@ -32,7 +32,7 @@ Three hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter, the ro
 
 Caption: Picsean. Fin remembers tide. Magic caster.
 
-Four hearts. Magic 10. Attack 1. Defense 1. Speed 4. The lowest attack on the roster. Role: magic caster. Weapon: piercing bubble, named BubbleBolt, slow and piercing. Power: Blizzard, an icicle you steer that freezes; hold for Cure. Trait: fast magic regen. Picsean swims. The Tide Raft is the same door for the others. Spacing is the whole class. The bolt is slow. You are not.
+Four hearts. Magic 10. Attack 1. Defense 1. Speed 4. The lowest attack on the roster. Role: magic caster. Weapon: piercing bubble, named BubbleBolt, slow and piercing. Power: Blizzard, an icicle you steer that freezes; hold for Cure. Trait: fast magic regen. A heart pickup mends her two half-hearts, where it mends the others one: the healer looks after herself. Picsean swims. The Tide Raft is the same door for the others. Spacing is the whole class. The bolt is slow. You are not.
 
 ## Vespine
 
