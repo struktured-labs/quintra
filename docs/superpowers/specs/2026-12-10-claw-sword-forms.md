@@ -134,3 +134,28 @@ change alone should make each form readable in one swing until then.
 - Test: `scripts/test_claw_forms.py` (in the CI PyBoy suite).
 - Not in this slice: the Pack page form name, the per-form flick and MAX
   variants, and blade art.
+
+## 8. Second slice (2026-12-11)
+
+Calls (lane 1, zero-approval, each a one-line change to reverse):
+
+- **Repelclaw and Hookclaw stay folded.** Knockback is everyone's baseline
+  (#447), and Reapclaw is the contact-only pull that replaces Hookclaw's
+  latch, so the Hookshot keeps its identity. Four forms, not five.
+- **The flick is the full-heart sword beam.** It already draws in OBJ pal 2,
+  so its colour follows the form with no change. This slice gives it the
+  form's hook: a Rendclaw flick bleeds, and a Shardclaw flick bites heavy
+  bodies for +1 and already opens cracked walls as any shot does. Reapclaw's
+  pull stays contact-only (the beam travels, so it keeps its push along
+  its path).
+- **The MAX (Sword Dive, Whirlwind) stays shared** until form art exists. A
+  per-form MAX without its own look would read as a bug, and MAX blades are
+  capped, authored volleys.
+- **The Pack page names the form.** The Status page's weapon tip reads
+  `FANGCLAW STAB MAX`, `RENDCLAW BLEEDS`, `SHARDCLAW CRACKS` or
+  `REAPCLAW DRAGS IN` (`inventory_write_weapon_tip`, bank 14).
+
+Test: `test_claw_forms.py` adds the Pack tip for caps 1-4 and the flick's
+Rendclaw bleed and Shardclaw +1 on a body beyond the blade's reach.
+
+Still open: per-form MAX variants and blade/flick art (GPT Image is blocked).
