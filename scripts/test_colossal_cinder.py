@@ -81,7 +81,7 @@ def keep_alive(pb, frames):
 
 def main():
     pb, boss = enter_boss(2, keep_open=True)
-    assert pb.memory[boss + 14] == 240, (
+    assert pb.memory[boss + 14] == 216, (  # 240 x 0.9 on Normal (#579)
         f"two-act Ember HP drifted: {pb.memory[boss + 14]}")
     assert pb.memory[CINDER_ACTIVE] == 1
     assert pb.memory[CINDER_PHASE] == 0
@@ -158,13 +158,14 @@ def main():
         f"pack={[(pb.memory[CINDER_X+i], pb.memory[CINDER_Y+i]) for i in range(5)]}; "
         f"player={(pb.memory[PL+9], pb.memory[PL+11])}")
 
-    # Each 24-HP band removes one animal. Crossing the 120-HP midpoint begins
+    # Each 21-HP band removes one animal (216 HP on Normal, #579). Crossing
+    # the 108-HP midpoint begins
     # the visible five-husk metamorphosis, then produces a native 6x4 Rex:
     # 48x32, 24 bank-1 sprites at the OAM tail (16..39).
-    pb.memory[boss + 14] = 216
+    pb.memory[boss + 14] = 192
     keep_alive(pb, 2)
     assert pb.memory[CINDER_ALIVE] == 4, "first Kilnback segment did not break"
-    pb.memory[boss + 14] = 120
+    pb.memory[boss + 14] = 100  # under half of the 216-HP Normal Rex (#579)
     for _ in range(80):
         keep_alive(pb, 1)
         if pb.memory[CINDER_PHASE] == 1:

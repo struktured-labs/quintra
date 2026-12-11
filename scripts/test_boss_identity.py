@@ -188,7 +188,8 @@ def main():
         f"Bloodmoon Hydra endurance window drifted: {pb.memory[hydra + 14]}")
     pb.stop(save=False)
     pb, boss = enter_boss(0, keep_open=True)
-    assert pb.memory[boss + 14] == 220, (
+    # Stages 1-3 on Normal keep 90% of the authored cap (#579): 220 -> 198.
+    assert pb.memory[boss + 14] == 198, (
         f"starter Colossus pacing drifted: {pb.memory[boss + 14]}")
     assert pb.memory[boss + 25] == 0xFF, "early Colossus contact body drifted"
     max_hp = pb.memory[boss + 23]  # ai_data[6], captured by boss_tick
@@ -240,15 +241,16 @@ def main():
         f"Crystal Colossus did not emit its three-wide Prism Lance: {prism_shots}")
     pb.stop(save=False)
     pb, serpent = enter_boss(1, keep_open=True)
-    assert pb.memory[serpent + 14] == 240, (
+    assert pb.memory[serpent + 14] == 216, (  # 240 x 0.9 on Normal (#579)
         f"Verdant Serpent HP pacing drifted: {pb.memory[serpent + 14]}")
     assert pb.memory[serpent + 25] == 0xDD, (
         "Verdant's mobile Serpent did not receive its fair contact body")
     pb.stop(save=False)
     pb, cinder = enter_boss(2, keep_open=True)
-    # Ember is now two fights in one: five 24-HP Kilnback bands followed by a
-    # 120-HP Cinder Rex, with damage restricted to visible vent windows.
-    assert pb.memory[cinder + 14] == 240, (
+    # Ember is now two fights in one: five Kilnback bands followed by Cinder
+    # Rex, with damage restricted to visible vent windows. Normal keeps 90%
+    # of the 240 cap (#579): five 21-HP bands, then a 108-HP Rex.
+    assert pb.memory[cinder + 14] == 216, (
         f"Kilnback/Cinder Rex pacing cap drifted: {pb.memory[cinder + 14]}")
     pb.stop(save=False)
     pb, frost = enter_boss(3, keep_open=True)

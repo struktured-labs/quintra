@@ -32,7 +32,9 @@ Combat: A = class primary, B = the selected hero spell (tap = attack spell,
 1 MP; hold = ward, 2 MP; the Pack aim page also picks a secondary B weapon), A+B = Oath at 2 MP and
 full-MP Spirit Convergence, plus a Will meter. DEF/LCK/elemental, hit-flash
 + hit-stop + knockback both ways, pickup magnetism, dodge-dash. SRAM bank 0
-suspends the run on room entry and clears it on death (permadeath holds);
+suspends the run on room entry and clears it on death (permadeath holds),
+except a fall in a live Colossus fight, which keeps the arena-door save so
+CONTINUE retries the fight (#579);
 SRAM bank 1 keeps best score, runs, wins, and best win time. Shoot cracked
 walls for treasure rooms.
 

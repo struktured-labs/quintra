@@ -25,6 +25,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "game/projectile.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/fight_relief.h"
 #include "game/status.h"
 #include "game/waygear.h"
 #include "game/will.h"
@@ -697,6 +698,7 @@ u8 combat_resolve(void) BANKED {
                 // inexpensive: one half-heart, regardless of late-game power.
                 // Normal reaches this point unchanged.
                 if (RUN_IS_EASY()) taken = 1;
+                taken = fight_rex_soak(taken);   // #579, Normal Rex only
                 if (boss_link_active) boss_link_share(i,taken);
                 if (player.hp > taken) {
                     player.hp = (u8)(player.hp - taken);
@@ -756,12 +758,14 @@ u8 combat_resolve(void) BANKED {
                 // the old heart row until a later pickup or room redraw.
                 hud_redraw_hp();
                 // #213: a hit shatters a Stop. Normal's 30-frame grace is
-                // shorter than Stop's 112 frames, so a frozen hero was hit
-                // again in 79% of Stops; now one follow-up hit can land,
-                // never a chain, and the shattering hit rolls no status.
+                // shorter than Stop, so a frozen hero was hit again in 79%
+                // of Stops; now one follow-up hit can land, never a chain,
+                // and the shattering hit rolls no status. #579: the thaw
+                // also grants the same ~1 s grace as a Stop that runs out.
                 if (player_status_kind == QSTATUS_STOP) {
                     status_player_cure();
                     hud_show_cured();
+                    fight_stop_thaw();
                 } else status_try_hostile_hit(i);
                 if (was_projectile) entity_kill(i);   // bullet spent
                 break;   // one hit per frame

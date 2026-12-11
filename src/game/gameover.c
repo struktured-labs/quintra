@@ -33,7 +33,7 @@ typedef struct {
 typedef struct {
     u16 pals[6][4];
     shard_t shards[GO_SHARD_N];
-    u8 new_best, anim, shown, rise_rows, pulse, prompt_on;
+    u8 new_best, anim, shown, rise_rows, pulse, prompt_on, checkpoint;
 } go_state_t;
 #define GO (*(go_state_t *)SCRATCH_GAMEOVER)
 #define pals      GO.pals
@@ -44,6 +44,7 @@ typedef struct {
 #define rise_rows GO.rise_rows
 #define pulse     GO.pulse
 #define prompt_on GO.prompt_on
+#define shown_checkpoint GO.checkpoint
 
 static void load_faded(u8 slot, const u16 *src, u8 level) {
     u16 pal[4];
@@ -199,7 +200,8 @@ static void write_run_row(void) {
 static void write_results(void) {
     write_centered(2, "GAME OVER");
     /* Row 3 stays blank so the title sits above the visor with a gap. */
-    if (!RUN_IS_EASY()) write_centered(13, "TRY EASY MODE");
+    if (shown_checkpoint) write_centered(13, "CONTINUE AT GATE");
+    else if (!RUN_IS_EASY()) write_centered(13, "TRY EASY MODE");
     write_stats_row();
     write_run_row();
     write_prompt(1);
@@ -245,8 +247,21 @@ static void finish_layout(void) {
 
 void gameover_enter(void) {
     u8 i;
-    sram_clear_run();   // run over -> suspend save dies with it
-    new_best = sram_meta_record(run_state.score, 0, run_state.run_timer);
+    // #579 Colossus checkpoint (Normal and Easy). The death beat never
+    // leaves the room, so the boss-room test still describes where the hero
+    // fell; it is false once the Colossus is beaten (bosses_beaten moves on).
+    shown_checkpoint = run_state_is_boss_room();
+    if (shown_checkpoint) {
+        // A fall in a live Colossus fight keeps the arena-door suspend save
+        // (written on room entry; nothing saves mid-fight), so the title's
+        // CONTINUE retries the fight with the HP and Pack the hero walked
+        // in with instead of replaying the stage. The run has not ended,
+        // so nothing is recorded.
+        new_best = 0;
+    } else {
+        sram_clear_run();   // run over -> suspend save dies with it
+        new_best = sram_meta_record(run_state.score, 0, run_state.run_timer);
+    }
     DISPLAY_OFF;
     VBK_REG = 0;
     HIDE_WIN;

@@ -41,15 +41,17 @@ def main():
     assert not heart_pickups(pb), "hearts on the floor before any kill"
 
     max_hp = pb.memory[boss + MAX_HP]
-    assert max_hp == 240, f"boss max HP changed: {max_hp}"
+    assert max_hp == 216, f"boss max HP changed: {max_hp}"  # 240 x 0.9 on Normal (#579)
     step = (max_hp - max_hp // 2) // KILNBACKS
     known, drops = set(), []
     for kill in range(1, KILNBACKS + 1):
         fallen = KILNBACKS - kill
         park_player(pb)
         clear_hostiles(pb)
-        # One Kilnback's worth of HP: exactly one component dies.
-        pb.memory[boss + HP] = max_hp - step * kill
+        # One Kilnback's worth of HP: exactly one component dies. The cart
+        # counts bands up from half HP (cinder_update_alive), so place HP
+        # band-exact from the midpoint; 108 HP is not a multiple of five.
+        pb.memory[boss + HP] = max_hp // 2 + step * fallen
         # The last kill crosses half HP, where the shared boss-phase beat
         # holds the fight for 40 frames before the body falls.
         for _ in range(80):

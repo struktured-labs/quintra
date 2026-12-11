@@ -70,7 +70,7 @@ def rex_body_box(pb):
 def to_rex(pb, boss, hp=80):
     pb.memory[PL + 1] = pb.memory[PL + 2] = 255
     pb.memory[PL + 15] = 255
-    pb.memory[boss + HP] = 120
+    pb.memory[boss + HP] = 100  # under half of the 216-HP Normal Rex (#579)
     for _ in range(400):
         keep_alive(pb, 1)
         if pb.memory[CINDER_PHASE] == 2:

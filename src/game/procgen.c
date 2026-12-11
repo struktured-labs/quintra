@@ -1497,6 +1497,12 @@ void procgen_generate_room_body(void) BANKED {
                         entities[idx].hp = (u8)(entities[idx].hp
                             + stage_boss_hp[pow]);
                     if (entities[idx].hp > hp_cap) entities[idx].hp = hp_cap;
+                    // #579/#202: the first three Colossi on Normal keep 90%
+                    // of that HP (220/240/240 -> 198/216/216). Easy and the
+                    // later campaign are unchanged.
+                    if (stage < 3 && !RUN_IS_EASY())
+                        entities[idx].hp = (u8)(entities[idx].hp
+                            - entities[idx].hp / 10);
                     entities[idx].damage = (u8)(entities[idx].damage
                         + stage_boss_dmg[pow]);
                 }

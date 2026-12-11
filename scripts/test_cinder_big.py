@@ -205,7 +205,7 @@ def main():
     assert seen, "Brand pattern marked no pools"
 
     # ---- Act 2: Cinder Rex, 48x32, 24 bank-1 sprites at the OAM tail.
-    pb.memory[boss + 14] = 120
+    pb.memory[boss + 14] = 100  # under half of the 216-HP Normal Rex (#579)
     for _ in range(400):
         keep_alive(pb, 1)
         if pb.memory[CINDER_PHASE] == 2:

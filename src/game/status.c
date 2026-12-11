@@ -16,6 +16,7 @@
 #include "game/projectile.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/fight_relief.h"
 #include "game/status.h"
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
@@ -146,7 +147,9 @@ static u8 status_duration(u8 kind) {
         case QSTATUS_POISON:    return 120; // 16 seconds
         case QSTATUS_BURN:      return 60;  // 8 seconds, faster damage
         case QSTATUS_SLOW:      return 90;
-        case QSTATUS_STOP:      return 14;  // brief, fair hard disable
+        // Brief, fair hard disable: 80 frames (#579 cut it ~30% from 112,
+        // and its end grants STOP_END_IFRAMES). Easy halves it as usual.
+        case QSTATUS_STOP:      return 10;
         case QSTATUS_BLIND:     return 75;
         case QSTATUS_CONFUSION: return STATUS_CONFUSION_MEAN_TICKS; // player overwrites with a roll
         case QSTATUS_MUTE:      return 75;
@@ -562,6 +565,9 @@ void status_tick(void) BANKED {
             u8 was_blind = (kind == QSTATUS_BLIND);
             if (kind == QSTATUS_CONFUSION) confusion_immune = STATUS_CONFUSION_IMMUNE_FRAMES;
             if (kind == QSTATUS_DISARM) disarm_immune = 120;
+            // #579: a thawing hero gets a beat to move before the next hit
+            // (Stop was the top status killer: frozen, then hit on release).
+            if (kind == QSTATUS_STOP) fight_stop_thaw();
             player_status_kind = QSTATUS_NONE;
             player_status_aux = 0;
             confusion_streak = 0;

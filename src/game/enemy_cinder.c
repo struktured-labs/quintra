@@ -6,6 +6,7 @@
 #include "audio/boss_voice.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/player.h"
@@ -75,8 +76,10 @@ static void cinder_move_member(u8 i, u8 x, u8 y, u8 speed) {
 }
 
 static void cinder_hurt_player(void) {
+    u8 taken;
     if (player.iframes || player.shield_timer) return;
-    player.hp = player.hp ? (u8)(player.hp - 1) : 0;
+    taken = fight_rex_soak(1);   // #579: Normal Rex costs 85% of its hits
+    player.hp = (player.hp > taken) ? (u8)(player.hp - taken) : 0;
     // Easy is the deep-content inspection mode. Cinder's overlapping pack,
     // persistent brands, and ordinary bullet field all share this one damage
     // epoch, so give testers a full 2.5-second read without changing Normal's

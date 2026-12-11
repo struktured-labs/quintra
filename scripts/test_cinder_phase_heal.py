@@ -146,7 +146,7 @@ def drive_to_transform(pb, boss):
     pb.memory[PL + 1] = pb.memory[PL + 2] = 255
     pb.memory[PL + 15] = 255
     clear_hostiles(pb)
-    pb.memory[boss + HP] = 120
+    pb.memory[boss + HP] = 100  # under half of the 216-HP Normal Rex (#579)
     for _ in range(80):
         keep_alive(pb, 1)
         if pb.memory[CINDER_PHASE] == 1:
@@ -170,7 +170,7 @@ def main():
     assert pb.memory[CINDER_PHASE] == 1
 
     # The transform pair drops on the first metamorphosis tick. Crossing
-    # half HP (the five 24-HP Kilnbacks are the first 120) also runs the
+    # half HP (the five Kilnback bands are the first half) also runs the
     # shared Colossus phase beat, which holds the Cinder driver for ~40
     # frames; depending on frame phase it lands before or after the pack's
     # last death (#369). Wait, bounded, for that first transform tick.
