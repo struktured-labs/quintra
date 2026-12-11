@@ -56,6 +56,7 @@ SKILLS = ("bot",) + tuple(PROFILES)
 STATUS_NAMES = ("", "poison", "burn", "slow", "stop", "blind", "confusion", "mute",
                 "brittle", "bleed", "curse", "regen", "haste", "inversion")
 HARMFUL = set(range(1, 11))
+PL_WAYGEAR = 44              # player.waygear_owned (test_claw_forms.py)
 BURST_WINDOW = 120
 BURST_SPIKE_FRACTION = 0.4
 LOW_HP_FRACTION = 1 / 3
@@ -182,6 +183,14 @@ def run_slice(task: dict) -> dict:
     try:
         obs = env.load_state(task["state"])
         mem = env.pb.memory
+        if task.get("will_cap"):
+            # #210: force WILL_LEVEL_CAP (1 + Waygear bits 0-2 owned), and
+            # with it Wolfkin's Claw Sword form (CLAW_FORM = cap - 1). Other
+            # Waygear bits are kept. The hooks read the cap live; the form's
+            # palette and pop tile load on the next room entry only.
+            wg = env.addrs["_player"] + PL_WAYGEAR
+            mem[wg] = (mem[wg] & ~0x07) | ((1 << (task["will_cap"] - 1)) - 1)
+            obs = env.observe()
         entities = env.addrs["_entities"]
         human = HumanFilter(task["skill"], task["seed"], task["cls"])
         # Seed the cartridge-independent variety: a few idle frames before
@@ -334,6 +343,9 @@ def main() -> int:
     ap.add_argument("--difficulty", choices=("normal", "easy"), default="normal")
     ap.add_argument("--boss-frames", type=int, default=10800)
     ap.add_argument("--room-frames", type=int, default=3600)
+    ap.add_argument("--will-cap", type=int, choices=(1, 2, 3, 4), default=None,
+                    help="force WILL_LEVEL_CAP (Waygear bits 0-2) on every slice; for "
+                         "Wolfkin this picks the Claw Sword form (#210)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/balance/arena.csv")
     args = ap.parse_args()
@@ -350,7 +362,8 @@ def main() -> int:
                         tasks.append(dict(rom=str(args.rom), state=str(state), skill=skill,
                                           cls=CHAMPIONS.index(hero), stage=stage, kind=kind,
                                           seed=args.seed_base + i,
-                                          frames=args.boss_frames if kind == "boss" else args.room_frames))
+                                          frames=args.boss_frames if kind == "boss" else args.room_frames,
+                                          will_cap=args.will_cap))
     started = time.time()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -370,7 +383,8 @@ def main() -> int:
     meta = {"rom_sha256": json.loads((args.state_dir / "manifest.json").read_text()).get("rom_sha256"),
             "slices": len(rows), "seconds": round(time.time() - started),
             "skills": args.skills, "heroes": args.heroes, "stages": parse_stages(args.stages),
-            "kinds": args.kinds, "seeds": args.seeds, "difficulty": args.difficulty}
+            "kinds": args.kinds, "seeds": args.seeds, "difficulty": args.difficulty,
+            "will_cap": args.will_cap}
     args.out.with_suffix(".json").write_text(json.dumps(meta, indent=2))
     print(f"[arena] {len(rows)} slices in {meta['seconds']}s -> {args.out}")
     return 0

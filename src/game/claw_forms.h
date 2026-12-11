@@ -19,9 +19,13 @@
 // MAX blade while the Claw Sword is worn (not a travelling Fang lane);
 // returns the new damage.
 u8 claw_form_hit(const entity_t *shot, u8 enemy_idx, u8 dmg) BANKED;
-// A Rendclaw blade, flick or MAX blade: status.c skips its random on-hit
-// proc, because Rendclaw bleeds every ordinary hit itself.
-u8 claw_rend_blade(const entity_t *shot) BANKED;
+// A Rendclaw blade, flick or MAX blade on that enemy slot: CLAW_REND_OWNS on
+// an ordinary body (status.c skips its random on-hit proc, because Rendclaw
+// bleeds the hit itself), CLAW_REND_HEAVY on a heavy one (the proc runs as
+// for every form, minus Bleed: Rendclaw never bleeds a heavy body), else 0.
+#define CLAW_REND_OWNS  1u
+#define CLAW_REND_HEAVY 2u
+u8 claw_rend_status(const entity_t *shot, u8 enemy_idx) BANKED;
 // The hit pops the form's tile, not the shared impact (slice 4).
 u8 claw_form_pop(const entity_t *shot) BANKED;
 // Spawn that pop off the struck body (enemy slot), drifting clear of it.
