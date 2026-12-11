@@ -38,16 +38,19 @@ u8 fight_colossus_soak(u8 taken) BANKED {
 }
 
 static const u8 body_hit_pct[5] = { 100, 50, 100, 100, 50 };
-static u8 body_share_carry;
+// No WRAM of its own (the stack floor has no byte to spare): it shares
+// colossus_soak_carry. The two never touch the same hit, since this skips
+// boss rooms, where the soak runs.
 
 u8 fight_body_share(u8 idx, u8 taken) BANKED {
     entity_t *e = &entities[idx];
     u16 v;
     if (RUN_IS_EASY() || e->type != ENT_ENEMY || run_state.world_mode
         || (e->ai_data[0] == ENEMY_STONE_SENTINEL && e->ai_data[3])
-        || player.class_id >= 5) return taken;
-    v = (u16)((u16)taken * body_hit_pct[player.class_id] + body_share_carry);
-    body_share_carry = (u8)(v % 100);
+        || player.class_id >= 5 || colossus_soak_carry == FIGHT_SOAK_OFF
+        || run_state_is_boss_room()) return taken;
+    v = (u16)((u16)taken * body_hit_pct[player.class_id] + colossus_soak_carry);
+    colossus_soak_carry = (u8)(v % 100);
     return (u8)(v / 100);
 }
 
