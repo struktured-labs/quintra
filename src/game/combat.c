@@ -490,12 +490,53 @@ static u8 combat_scan_slots(entity_t *shot, u8 i, u8 start, u8 *giant_hits) {
 u8 combat_next_cut_candidate(u8 i, u8 start) BANKED;
 u8 combat_next_ordinary_hit(u8 k) BANKED;
 
-static void combat_scan_listed(entity_t *shot, u8 i, u8 *giant_hits) {
-    u8 j = 0;
-    while ((j = combat_next_cut_candidate(i, j)) != 0xFF) {
-        if (combat_scan_one(shot, i, &entities[j], j, giant_hits)) return;
+// Broad phase (#763): one walk over the union of every cutting shot's box
+// lists, in slot order, each slot any of them can act on. A cutting shot
+// then starts its exact walk at the next listed slot instead of walking
+// every slot. The list is only valid while the table is unchanged since it
+// was built, so combat_player_shots drops it (CUT_LIST_OFF) at the first
+// candidate any walk returns and at any shot that does not use this path.
+
+
+// Exact cut_next_hit test of one slot: does cutting shot i act on slot j?
+// (j != i, active on-screen enemy or active hostile shot, and either the
+// giant/Hexa body or a box overlap under SHOT_MISSES.) diff_cut_broad.py
+// checks it against the same model the asm walk is checked against.
+static u8 combat_cut_acts(u8 i, u8 j) {
+    entity_t *ej = &entities[j];
+    u8 fl = ej->flags;
+    if (j == i || !(fl & EF_ACTIVE)) return 0;
+    if (ej->type == ENT_ENEMY) {
+        if (!(fl & EF_ON_SCREEN)) return 0;
+        if (j == large_boss_index || (hexa_boss_active && j == hexa_core_entity))
+            return 1;
+    } else if (ej->type != ENT_PROJECTILE || (fl & EF_PLAYER_PROJ)) return 0;
+    return !SHOT_MISSES(ej);
+}
+
+// With a list, test only the listed slots, in order. The first one the shot
+// acts on may change the table, so from there it is the full walk and the
+// list is dropped: returns CUT_LIST_OFF once any slot was acted on (or when
+// it came in off), else n.
+static u8 combat_scan_listed(entity_t *shot, u8 i, u8 *giant_hits,
+                             const u8 *list, u8 n) {
+    u8 j = 0, k;
+    if (n != CUT_LIST_OFF) {
+        for (k = 0; ; ++k) {
+            if (k == n) return n;
+            j = list[k];
+            if (combat_cut_acts(i, j)) break;
+        }
+        if (combat_scan_one(shot, i, &entities[j], j, giant_hits))
+            return CUT_LIST_OFF;
         ++j;
     }
+    while ((j = combat_next_cut_candidate(i, j)) != 0xFF) {
+        if (combat_scan_one(shot, i, &entities[j], j, giant_hits))
+            break;
+        ++j;
+    }
+    return CUT_LIST_OFF;
 }
 
 // Ordinary bullets only overlap on-screen enemies. Build that slot list
@@ -528,14 +569,17 @@ static void combat_resolve_ordinary(entity_t *shot, u8 i, u8 *giant_hits) {
     }
 }
 
-static void combat_resolve_player_shot(entity_t *shot, u8 i, u8 *giant_hits) {
+static u8 combat_resolve_player_shot(entity_t *shot, u8 i, u8 *giant_hits,
+                                     const u8 *list, u8 n) {
     combat_load_shot_box(shot);
     combat_tail_rescan = 0;
-    if (shot->ai_data[6] == PROJ_AUX_SPLASH)
+    if (shot->ai_data[6] == PROJ_AUX_SPLASH) {
         combat_scan_slots(shot, i, 0, giant_hits);
-    else
-        combat_scan_listed(shot, i, giant_hits);
+        n = CUT_LIST_OFF;
+    } else
+        n = combat_scan_listed(shot, i, giant_hits, list, n);
     shot_list_ready = 0;
+    return n;
 }
 
 static void combat_player_shots(void) {
@@ -543,7 +587,10 @@ static void combat_player_shots(void) {
     entity_t *shot=entities;
     // One chord may hit a giant at most four times in this sweep.
     u8 convergence_giant_hits = 0;
+    u8 cut_list[CUT_LIST_MAX];
+    u8 cut_n;
     shot_list_ready = 0;
+    cut_n = combat_cut_broad(cut_list);
     // 1) Player-projectile -> enemy collisions
     for (i = 0; i < MAX_ENTITIES; ++i,++shot) {
         if (!(shot->flags & EF_ACTIVE)) continue;
@@ -560,6 +607,7 @@ static void combat_player_shots(void) {
         if (shot->ai_data[6] == PROJ_AUX_SPLASH) {
             if (shot->ai_data[7] == 3) {
                 entity_kill(i);
+                cut_n = CUT_LIST_OFF;
                 continue;
             }
             if (shot->ai_data[7] != 2) continue;
@@ -568,6 +616,7 @@ static void combat_player_shots(void) {
         // The Serpent's plated coil stops shots and deflects blades.
         if (serpent_tail_active && serpent_tail_blocks(shot)) {
             entity_kill(i);
+            cut_n = CUT_LIST_OFF;
             continue;
         }
         // Melee that cuts shots, and splash bursts, still walk every slot.
@@ -575,9 +624,12 @@ static void combat_player_shots(void) {
         // Copy-vs-boss cap is applied in combat_apply_player_shot_hit when
         // a boss part is actually overlapped, so mid-air copies stay live.
         if (shot->ai_data[2] || shot->ai_data[6] == PROJ_AUX_SPLASH)
-            combat_resolve_player_shot(shot, i, &convergence_giant_hits);
-        else
+            cut_n = combat_resolve_player_shot(shot, i, &convergence_giant_hits,
+                                               cut_list, cut_n);
+        else {
             combat_resolve_ordinary(shot, i, &convergence_giant_hits);
+            cut_n = CUT_LIST_OFF;
+        }
     }
 }
 
