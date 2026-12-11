@@ -264,9 +264,21 @@ static void roll_offers(void) {
 static const u8 rush_colossus_hp_pct[10] = {
     70, 65, 60, 80, 80, 70, 45, 80, 70, RUSH_FINALE_HP_PCT };
 
+// #840: each hero's share of that, fights 1-9 only (Hexa keeps the finale
+// share for everyone). The pilot (balance_rush --heroes, --continue, three
+// tiers, 6 seeds, Normal) cleared fights 1-9 at Wolfkin 70%, Sauran 69%,
+// Corvin 62%, Vespine 56%, Picsean 46%; losses were deaths with ~30% of the
+// boss left. With these shares: Corvin 70%, Picsean 72%, Vespine 67%.
+// Order is class_id: Wolfkin, Sauran, Corvin, Picsean, Vespine. 100 =
+// unchanged; scripts/test_rush_hero_hp.py reads this table.
+#define RUSH_HERO_STAGES 9u
+static const u8 rush_hero_hp_pct[5] = { 100, 100, 90, 82, 80 };
+
 u8 rush_colossus_hp(u8 stage, u8 hp) BANKED {
     if (stage >= 10u) return hp;
     hp = (u8)((u16)hp * rush_colossus_hp_pct[stage] / 100u);
+    if (stage < RUSH_HERO_STAGES && player.class_id < 5u)
+        hp = (u8)((u16)hp * rush_hero_hp_pct[player.class_id] / 100u);
     return hp ? hp : 1u;
 }
 
