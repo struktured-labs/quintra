@@ -14,12 +14,14 @@ scripts/test_ascended_walk_tiles.py
 scripts/test_astral_spear.py
 scripts/test_attack_physics_relics.py
 scripts/test_auto_waygear.py
+scripts/test_bane_brute.py
 scripts/test_basilisk_art.py
 scripts/test_basilisk_tanky.py
 scripts/test_basilisk_laser.py
 scripts/test_bellwarden.py
 scripts/test_block_lower_edge.py
 scripts/test_bog_toad.py
+scripts/test_bomb_mp.py
 scripts/test_bomb_wall.py
 scripts/test_boss_area_warning.py
 scripts/test_boss_bar.py
@@ -29,12 +31,14 @@ scripts/test_boss_defeat_art.py
 scripts/test_boss_dense_performance.py
 scripts/test_boss_guard.py
 scripts/test_boss_identity.py
+scripts/test_boss_late_motion.py
 scripts/test_boss_motion_voices.py
 scripts/test_boss_movement.py
 scripts/test_boss_phases.py
 scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
+scripts/test_boss_rush.py
 scripts/test_boss_shot_facing.py
 scripts/test_boss_summons.py
 scripts/test_boss_threshold.py
@@ -60,8 +64,12 @@ scripts/test_colossal_reaper.py
 scripts/test_colossal_serpent.py
 scripts/test_colossal_spider.py
 scripts/test_colossal_void.py
+scripts/test_colossus_card_barks.py
 scripts/test_colossus_checkpoint.py
 scripts/test_balance_hit_source.py
+scripts/test_confusion_fx.py
+scripts/test_crystal_rhythm.py
+scripts/test_death_card.py
 scripts/test_fold_star_unpin.py
 scripts/test_companion.py
 scripts/test_compass_hero_icon.py
@@ -79,6 +87,8 @@ scripts/test_corvin_murder_capacity.py
 scripts/test_crystal_drum_hiss.py
 scripts/test_crystal_focus.py
 scripts/test_fractal_performance.py
+scripts/test_fuse_hurler.py
+scripts/test_hex_walker.py
 scripts/test_kill_oam_holes.py
 scripts/test_large_boss_focus.py
 scripts/test_damage_hud.py
@@ -104,6 +114,8 @@ scripts/test_fold_star_depth.py
 scripts/test_fold_star_bloom.py
 scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
+scripts/test_leybeam.py
+scripts/test_lore_copy.py
 scripts/test_playtest_readability.py
 scripts/test_fractal_laser.py
 scripts/test_enemy_patterns.py
@@ -181,11 +193,13 @@ scripts/test_rime_room.py
 scripts/test_room_respawn.py
 scripts/test_run_clock.py
 scripts/test_rush_card.py
+scripts/test_rush_parity.py
 scripts/test_sanctuary_escape.py
 scripts/test_sauran_regen.py
 scripts/test_score.py
 scripts/test_scrolling_colossi.py
 scripts/test_secondary_weapons.py
+scripts/test_serpent_body.py
 scripts/test_serpent_performance.py
 scripts/test_serpent_unwind.py
 scripts/test_sfx_priority.py
@@ -222,6 +236,7 @@ scripts/test_transition_audio.py
 scripts/test_trap_boss_unstick.py
 scripts/test_unlock_feedback.py
 scripts/test_vampiric_sigil.py
+scripts/test_vault_hand.py
 scripts/test_victory.py
 scripts/test_village_chart.py
 scripts/test_vignette_walkin.py
@@ -241,3 +256,4 @@ scripts/test_will_sfx.py
 scripts/test_will_tiers.py
 scripts/test_wolfkin_forms.py
 scripts/test_world_interactions.py
+scripts/test_zag_dart.py
