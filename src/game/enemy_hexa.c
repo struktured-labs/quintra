@@ -8,6 +8,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/boss_projectile.h"
+#include "game/boss_rush.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
@@ -295,6 +296,12 @@ void hexa_sanctum_enter(void) BANKED {
         e->ai_data[7] = 0;
         e->flags |= EF_ON_SCREEN | EF_ACTIVE | EF_ALIVE;
         e->type = ENT_ENEMY;
+        // #813: Boss Rush fight 10 keeps the rush's finale share. ai_data[6]
+        // is the max HP phase_tick halves, so the phases scale with it.
+        if (rush_active) {
+            e->hp = rush_colossus_hp(HEXA_STAGE, 255);
+            e->ai_data[6] = e->hp;
+        }
     }
     for (i = 0; i < 5; ++i) {
         hexa_limb_state[i] = HEXA_LIMB_IDLE;

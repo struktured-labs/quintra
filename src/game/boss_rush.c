@@ -250,12 +250,17 @@ static void roll_offers(void) {
 // fight 6 (Reaper, 8 of 21): they keep 65% and 70%.
 // The between-fight ATK floor counts from at least RUSH_ATK_BASE_MIN, so a
 // 1-ATK Picsean kit is not a three-minute fight by fight 2.
+// Fight 10 (index 9) is Hexa Dragmar at the campaign finale's 255 HP. No
+// pilot attempt in #813 cleared it (0/35), and its share keeps it the
+// hardest fight of the rush: RUSH_FINALE_HP_PCT of 255.
 #define RUSH_HP_FLOOR 10u
 #define RUSH_ATK_BASE_MIN 2u
-static const u8 rush_colossus_hp_pct[9] = { 70, 65, 60, 80, 80, 70, 80, 80, 80 };
+#define RUSH_FINALE_HP_PCT 35u
+static const u8 rush_colossus_hp_pct[10] = {
+    70, 65, 60, 80, 80, 70, 80, 80, 80, RUSH_FINALE_HP_PCT };
 
 u8 rush_colossus_hp(u8 stage, u8 hp) BANKED {
-    if (stage >= 9u) return hp;
+    if (stage >= 10u) return hp;
     hp = (u8)((u16)hp * rush_colossus_hp_pct[stage] / 100u);
     return hp ? hp : 1u;
 }

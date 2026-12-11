@@ -43,6 +43,10 @@ def sym(name):
 
 SCR, PL, RS = sym("_loop_current_screen"), sym("_player"), sym("_run_state")
 ENT, HEXA_ON = sym("_entities"), sym("_hexa_boss_active")
+HEXA_CORE = sym("_hexa_core_entity")
+# #813: fight 10 keeps RUSH_FINALE_HP_PCT (boss_rush.c) of Hexa's 255 HP,
+# and its phase thresholds (ai_data[6]) count from that.
+RUSH_FINALE_HP = 255 * 35 // 100
 IS_BOSS = sym("_procgen_current_room_is_boss")
 RUSH_STATE = sym("_rush_state")   # 0 off, else 1 + post-kill countdown (#572)
 TITLE, ROOM, BOSS = 1, 5, 7
@@ -177,6 +181,9 @@ def full_run():
     n = e.until(lambda: e.scr() == ROOM and e.m[HEXA_ON] == 1, 900)
     check(n >= 0, "fight 10 is Hexa Dragmar")
     e.tick(30)
+    core = ENT + e.m[HEXA_CORE] * ENT_SIZE
+    check(e.m[core + 14] == RUSH_FINALE_HP and e.m[core + 17 + 6] == RUSH_FINALE_HP,
+          f"fight 10 Hexa HP {e.m[core + 14]} / phase max {e.m[core + 17 + 6]} == {RUSH_FINALE_HP}")
     kill_boss(e)
     n = e.until(lambda: e.scr() == BOSS, 400)
     check(n >= 0, "Hexa kill -> results page")
