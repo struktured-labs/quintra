@@ -59,6 +59,16 @@ def main():
         poses = set()
         for phase in range(3):
             pb.memory[boss+14] = maximum >> phase
+            if stage == 3:
+                # The Spider blinks to a flank of the held hero, starting
+                # from an RNG-picked direction. Held near a wall, only one or
+                # two flanks are legal, so which one it lands on is RNG luck,
+                # and a few cycles anywhere in the frame (#741) changed that
+                # luck. Hold the hero mid-arena so every flank is open.
+                cx = pb.memory[addr('_room_world_width')] // 2 - 8
+                cy = pb.memory[addr('_room_world_height')] // 2 - 8
+                pb.memory[PL+9], pb.memory[PL+10] = cx & 255, cx >> 8
+                pb.memory[PL+11], pb.memory[PL+12] = cy & 255, cy >> 8
             visible, positions = 0, set()
             poster = False
             visible_streak = 0

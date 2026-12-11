@@ -183,13 +183,25 @@ static const u8 outdoor_attr_lut[256] = {
     [BGT_DOOR] = BGPAL_DOOR,
 };
 
+// One logical outdoor line (32 ids) into physical order from `p`, with its
+// palettes. Shared by rows and columns.
+static void outdoor_emit(const u8 *line, u8 p, u8 *tiles, u8 *attrs) {
+    u8 i, t;
+    for (i = 0; i < 32; ++i) {
+        t = line[i];
+        tiles[p] = t;
+        attrs[p] = (t == BGT_GATE_BOULDER)
+            ? gate_boulder_attr : outdoor_attr_lut[t];
+        p = (u8)((p + 1) & 31);
+    }
+}
+
 // One outdoor (Riftwild) BG row in physical order. Outdoor wide_tile() never
 // consults door locks, so a row is a straight copy of the logical arrays plus
 // the tree-line overscan; this keeps the field prepare inside the budget it
 // had before the bank-1 dress pass was added on top of it.
 static void outdoor_row(u8 logical_y, u8 *tiles, u8 *attrs) {
     u8 row[32];
-    u8 i, t, p = (u8)(room_bg_origin_x & 31);
     if (logical_y < ROOM_H) {
         memcpy(row, room_tilemap[logical_y], ROOM_W);
         memcpy(row + ROOM_W, room_world_extension[logical_y],
@@ -200,13 +212,33 @@ static void outdoor_row(u8 logical_y, u8 *tiles, u8 *attrs) {
         memset(row, BGT_TREE, ROOM_WIDE_W_TILES);
     }
     row[31] = BGT_TREE;
-    for (i = 0; i < 32; ++i) {
-        t = row[i];
-        tiles[p] = t;
-        attrs[p] = (t == BGT_GATE_BOULDER)
-            ? gate_boulder_attr : outdoor_attr_lut[t];
-        p = (u8)((p + 1) & 31);
+    outdoor_emit(row, (u8)(room_bg_origin_x & 31), tiles, attrs);
+}
+
+// One outdoor (Riftwild) BG column in physical order: outdoor_row turned on
+// its side. A seam slide streams one column a frame, and indexing the three
+// logical arrays per tile cost two multiplies each (about 0.85 frame per
+// column, #755); stepping one pointer per array gives the same tiles.
+static void outdoor_column(u8 logical_x, u8 *tiles, u8 *attrs) {
+    u8 col[32];
+    u8 y = 0;
+    memset(col, BGT_TREE, sizeof col);
+    if (logical_x < ROOM_WIDE_W_TILES) {
+        const u8 *src;
+        u8 step;
+        if (logical_x < ROOM_W) {
+            src = &room_tilemap[0][logical_x];
+            step = ROOM_W;
+        } else {
+            src = &room_world_extension[0][logical_x - ROOM_W];
+            step = ROOM_WIDE_EXT_TILES;
+        }
+        for (; y < ROOM_H; ++y, src += step) col[y] = *src;
+        src = &room_world_bottom[0][logical_x];
+        for (; y < ROOM_WIDE_H_TILES; ++y, src += ROOM_WIDE_W_TILES)
+            col[y] = *src;
     }
+    outdoor_emit(col, (u8)(room_bg_origin_y & 31), tiles, attrs);
 }
 
 // Render a complete logical 31x31 field plus its deterministic overscan into
@@ -251,15 +283,18 @@ void tiles_stream_wide_column(u8 logical_x, u8 physical_x) BANKED {
     u8 outdoor = run_state.world_mode;
     u8 tiles[32];
     u8 attrs[32];
-    for (logical_y = 0; logical_y < 32; ++logical_y) {
-        u8 physical_y = ROOM_BG_MAP_Y(logical_y);
-        u8 tile = wide_tile(logical_x, logical_y, outdoor);
-        tiles[physical_y] = tile;
-        attrs[physical_y] = wide_attr(tile, outdoor,
-            logical_x, logical_y);
+    if (outdoor) {
+        outdoor_column(logical_x, tiles, attrs);
+        riftwild_dress_line(tiles, attrs, logical_x, 1, room_bg_origin_y);
+    } else {
+        for (logical_y = 0; logical_y < 32; ++logical_y) {
+            u8 physical_y = ROOM_BG_MAP_Y(logical_y);
+            u8 tile = wide_tile(logical_x, logical_y, outdoor);
+            tiles[physical_y] = tile;
+            attrs[physical_y] = wide_attr(tile, outdoor,
+                logical_x, logical_y);
+        }
     }
-    if (outdoor) riftwild_dress_line(tiles, attrs, logical_x, 1,
-        room_bg_origin_y);
     VBK_REG = 0;
     set_bkg_tiles(physical_x, 0, 1, 32, tiles);
     VBK_REG = 1;

@@ -192,12 +192,23 @@ SEALED = tonumber(os.getenv("QUINTRA_SEALED_ADDR") or "0") or 0
 -- fixtures through ordinary D-pad input. These addresses are never written.
 PUZZLE_KIND = tonumber(os.getenv("QUINTRA_PUZZLE_KIND_ADDR") or "0") or 0
 PUZZLE_LOCKED = tonumber(os.getenv("QUINTRA_PUZZLE_LOCKED_ADDR") or "0") or 0
+-- Sun Lattice fixture arrays (src/game/sun_lattice.h), SL_MAX_FIX each.
+local function sl_addr(name)
+    return tonumber(os.getenv("QUINTRA_SL_" .. name .. "_ADDR") or "0") or 0
+end
+SL_N, SL_X, SL_Y = sl_addr("N"), sl_addr("X"), sl_addr("Y")
+SL_KIND, SL_ANG, SL_SOLVED = sl_addr("KIND"), sl_addr("ANG"), sl_addr("SOLVED")
 -- The Push Seal's gold 2x2 socket (visible dais; 0xFF when the room has none).
 SOCKET_X = tonumber(os.getenv("QUINTRA_SOCKET_X_ADDR") or "0") or 0
 SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
 PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
 PRISM_RAISED_ADDR = tonumber(os.getenv("QUINTRA_PRISM_RAISED_ADDR") or "0") or 0
 CINDER_OPEN = tonumber(os.getenv("QUINTRA_CINDER_OPEN_ADDR") or "0") or 0
+-- #282: stage gates and the village exit hold the hero on "A TWICE" until
+-- two A presses; B, START or SELECT cancels. exit_confirm_state & 3 is the
+-- phase (0 idle, 1 shown, 2 armed).
+EXIT_CONFIRM = tonumber(os.getenv("QUINTRA_EXIT_CONFIRM_ADDR") or "0") or 0
+exit_confirm_phase = 0
 local CLASS = tonumber(os.getenv("QUINTRA_BOT_CLASS") or "0") or 0
 local RUN = tonumber(os.getenv("QUINTRA_BOT_RUN") or "0") or 0
 local BOOT_EXTRA = tonumber(os.getenv("QUINTRA_BOT_BOOT_EXTRA") or "0") or 0
@@ -414,17 +425,32 @@ function tick(keys)
     if QH_FILTER then keys = QH_FILTER(keys) end
     if LS ~= 0 and emu:read8(LS) == 10 then
         dialog_input_phase = dialog_input_phase + 1
-        if dialog_input_phase <= 2 then
+        -- #603 (corvin_spore_policy): repeat release/A/release/B in 4-frame
+        -- beats for as long as the dialog is open. dialog_enter paints for
+        -- about 7 frames without polling, so a 2-frame A pulse could land
+        -- entirely inside it; and when B was already held in the room, the
+        -- first poll after enter saw B with no new edge. Holding B after one
+        -- pass then left a Mire reward dialog open for the rest of the run.
+        local beat = (dialog_input_phase - 1) % 16
+        if beat < 4 or (beat >= 8 and beat < 12) then
             keys = 0
-        elseif dialog_input_phase <= 4 then
+        elseif beat < 8 then
             keys = KEY_A
-        elseif dialog_input_phase <= 6 then
-            keys = 0
         else
             keys = KEY_B
         end
     else
         dialog_input_phase = 0
+    end
+    -- Answer the #282 exit prompt like a player: A pulses only, 4 frames
+    -- down and 4 up so a lagging loop still reads each edge, and nothing
+    -- that would cancel it. Without this the pilot stood on the Riftwild
+    -- gate for the rest of the run (#603).
+    if EXIT_CONFIRM ~= 0 and emu:read8(EXIT_CONFIRM) % 4 ~= 0 then
+        exit_confirm_phase = exit_confirm_phase + 1
+        keys = (exit_confirm_phase % 8 < 4) and KEY_A or 0
+    else
+        exit_confirm_phase = 0
     end
     if TRACE_OUT then
         if trace_last == nil then
@@ -1045,6 +1071,15 @@ function walkable(tile)
         -- landmark families (water, standing stones, and stumps) remain
         -- deliberately solid in both the cartridge and this input pilot.
         or tile == 96
+        -- Ranges room_tile_walkable() gained after this mirror was written
+        -- (#603): HEXA_BG_TILE 40..54, the Riftwild worn-earth trails
+        -- BGT_WILD_MUD..BGT_WILD_SNOW 105..107 (#133), the rune note plates
+        -- BGT_NOTE_0..BGT_NOTE_FLASH 111..121 and BGT_SWITCH_PRESSED 122.
+        -- Treating trails as walls left the pilot on its first outdoor
+        -- screen.
+        or (tile >= 40 and tile <= 54)
+        or (tile >= 105 and tile <= 107)
+        or (tile >= 111 and tile <= 122)
 end
 
 -- Strategic routes avoid known floor hazards when a safe lane exists. Pixel
@@ -2222,10 +2257,130 @@ function puzzle_controller_step(room, px, py, frame)
         return body_goal_step(px, py, goal_x, goal_y)
     elseif kind == 3 then
         return phase_switch_step(room, px, py, frame)
+    elseif kind == 5 and locked ~= 0 then
+        return sun_lattice_step(room, px, py, frame)
     elseif kind == 6 and locked ~= 0 then
         return prism_toggle_step(room, px, py, frame)
     end
     return nil
+end
+
+-- Sun Lattice (kind 5, #185; Trial and Waystone rooms from Stage 3). Before
+-- this the pilot had no controller for it and stood in the goal room for the
+-- rest of the run (#603, Wolfkin's Toxic Mire trial). Every rotatable Helio
+-- Vane has a 5x5 dry apron, so each one can be struck from a cardinal side.
+-- One strike turns a vane 45 degrees. The pilot reads the cart's solved
+-- angle for each vane, picks the nearest vane that differs, and strikes it
+-- until it matches. Solving the optics itself is a test concern
+-- (scripts/sun_lattice_harness.py); this contract is about routing past
+-- the room.
+--
+-- A vane is a pillar, so the enemy lane test (which scans through the
+-- target's centre) never passes. The strike cell puts the shot origin
+-- (hero + 6, + 6, as projectile_lane_clear assumes) on the vane's row or
+-- column 14, 20 or 26 px out, with dry floor up to the vane. A tile-coarse
+-- approach worked for Wolfkin's claw but never lined up Sauran's Tail
+-- Spike. At the cell the pilot taps the facing direction, then pulses A
+-- alone: A held with a direction walks the hero off the cell instead.
+local SLK_VANE = 2
+local SL_STRIKE_DIST = {14, 20, 26}
+sl_strike_cells = {}
+
+function sun_lattice_lane_ok(gx, gy, vx, vy, face)
+    local sx, sy = gx + 6, gy + 6
+    if face == KEY_RIGHT or face == KEY_LEFT then
+        local lo = face == KEY_RIGHT and sx or vx * 8 + 8
+        local hi = face == KEY_RIGHT and vx * 8 - 1 or sx
+        for x = lo, hi do
+            if not walkable(tile_at_px(x, sy)) then return false end
+        end
+    else
+        local lo = face == KEY_DOWN and sy or vy * 8 + 8
+        local hi = face == KEY_DOWN and vy * 8 - 1 or sy
+        for y = lo, hi do
+            if not walkable(tile_at_px(sx, y)) then return false end
+        end
+    end
+    return true
+end
+
+function sun_lattice_strike_cell(room, px, py, vi, vx, vy)
+    local key = room * 32 + vi
+    local cached = sl_strike_cells[key]
+    if cached and cached.vx == vx and cached.vy == vy then return cached end
+    local cx, cy = vx * 8 - 2, vy * 8 - 2
+    local max_x, max_y = QUINTRA_ARENA_W - 14, QUINTRA_ARENA_H - 16
+    for _, d in ipairs(SL_STRIKE_DIST) do
+        local ring = {
+            {cx - d, cy, KEY_RIGHT}, {cx + d, cy, KEY_LEFT},
+            {cx, cy - d, KEY_DOWN}, {cx, cy + d, KEY_UP},
+        }
+        table.sort(ring, function(a, b)
+            return math.abs(a[1] - px) + math.abs(a[2] - py)
+                < math.abs(b[1] - px) + math.abs(b[2] - py)
+        end)
+        for _, c in ipairs(ring) do
+            local gx, gy, face = c[1], c[2], c[3]
+            if gx >= 0 and gy >= 0 and gx <= max_x and gy <= max_y
+                and sun_lattice_lane_ok(gx, gy, vx, vy, face)
+                and ((px == gx and py == gy)
+                    or exact_body_goal_step(px, py, gx, gy) ~= nil) then
+                local cell = {x=gx, y=gy, face=face, vx=vx, vy=vy}
+                sl_strike_cells[key] = cell
+                return cell
+            end
+        end
+    end
+    return nil
+end
+
+function sun_lattice_step(room, px, py, frame)
+    if SL_N == 0 or SL_X == 0 or SL_Y == 0 or SL_KIND == 0
+        or SL_ANG == 0 or SL_SOLVED == 0 then return nil end
+    local n = emu:read8(SL_N)
+    local sx, sy = math.floor((px + 13) / 8), math.floor((py + 15) / 8)
+    local pick, pick_d = nil, 0x7FFF
+    for i = 0, math.min(n, 20) - 1 do
+        if emu:read8(SL_KIND + i) == SLK_VANE
+            and emu:read8(SL_ANG + i) ~= emu:read8(SL_SOLVED + i) then
+            local d = math.abs(emu:read8(SL_X + i) - sx)
+                + math.abs(emu:read8(SL_Y + i) - sy)
+            if d < pick_d then pick, pick_d = i, d end
+        end
+    end
+    -- Every vane matches: the Obelisks need 12 lit frames. Stand still so a
+    -- stray shot cannot turn a vane back.
+    if not pick then return 0 end
+    local vx, vy = emu:read8(SL_X + pick), emu:read8(SL_Y + pick)
+    local cell = sun_lattice_strike_cell(room, px, py, pick, vx, vy)
+    if DEBUG and frame % 120 == 0 then
+        debug_log(string.format(
+            "BOTLATTICE f=%d room=%d pos=%d,%d vane=%d at=%d,%d ang=%d want=%d cell=%s",
+            frame, room, px, py, pick, vx, vy, emu:read8(SL_ANG + pick),
+            emu:read8(SL_SOLVED + pick), cell
+                and string.format("%d,%d face=%02X", cell.x, cell.y, cell.face)
+                or "none"))
+    end
+    if not cell then
+        -- No cardinal cell with a clear line (should not happen: every vane
+        -- has an apron). Fall back to the tile-coarse approach.
+        local ex, ey = vx * 8 - 4, vy * 8 - 4
+        local aim = math.abs(ex - px) > math.abs(ey - py)
+            and (ex > px and KEY_RIGHT or KEY_LEFT)
+            or (ey > py and KEY_DOWN or KEY_UP)
+        local step = target_step(px, py, ex, ey, aim, 1)
+        return (frame % 16 < 4) and (KEY_A + step) or step
+    end
+    -- 3 px of slack: the facing tap itself moves the hero a pixel, and a
+    -- 1 px test routed it straight back, turning it away before A fired.
+    if math.abs(px - cell.x) <= 3 and math.abs(py - cell.y) <= 3 then
+        local phase = frame % 16
+        if phase == 0 then return cell.face end
+        if phase >= 4 and phase < 8 then return KEY_A end
+        return 0
+    end
+    local step = body_goal_step(px, py, cell.x, cell.y)
+    return step or 0
 end
 
 -- Prism Toggle (kind 6, #203). Two barrier colours; any player strike on an
@@ -2427,8 +2582,31 @@ function prism_toggle_step(room, px, py, frame)
             end
         end
         if not best then
-            -- Outside the compact chamber model (a wide court's streamed
-            -- terrain): walk back onto the ring first.
+            -- Outside the compact 20x17 chamber model (a tall or wide
+            -- court's streamed terrain). A straight step toward (8,8)
+            -- pushed into a wall forever (#603 sauran_edge world, room 9).
+            -- Path back with the exact pixel search to the nearest open
+            -- ring cells, trying the closest few that are reachable.
+            local cands = {}
+            for gy = 0, 16 do
+                for gx = 0, 19 do
+                    if prism_body_ok(grid, gx, gy, c) then
+                        cands[#cands + 1] = {gx, gy,
+                            math.abs(gx * 8 - px) + math.abs(gy * 8 - py)}
+                    end
+                end
+            end
+            table.sort(cands, function(a, b) return a[3] < b[3] end)
+            if DEBUG and frame % 120 == 0 then
+                debug_log(string.format(
+                    "BOTPRISM f=%d room=%d pos=%d,%d off-grid cands=%d",
+                    frame, room, px, py, #cands))
+            end
+            for i = 1, math.min(6, #cands) do
+                local key = exact_body_goal_step(px, py,
+                    cands[i][1] * 8, cands[i][2] * 8)
+                if key ~= nil and key ~= 0 then return key end
+            end
             return body_goal_step(px, py, 8, 8)
         end
         sx, sy = best[1], best[2]
@@ -2697,6 +2875,76 @@ function fold_star_shot_lane(px, py, ex, ey, max_range)
         return gy > sy and KEY_DOWN or KEY_UP
     end
     return nil
+end
+
+-- #603: the recovery routes plan through tiles and ignore live enemy
+-- bodies, and they press A together with the step. A Hornet wingmate
+-- (hornet_swarm_tick) holds station at +12/-8 from the hero, so the pilot
+-- walked into its body with A held: A never re-triggered, the claw never
+-- connected, and it stalled 20,000+ frames. In another world a Hornet sat
+-- on the hero while the contact retreat, rewritten by the signature pass,
+-- held B+UP every frame and never re-cast (wolfkin_cadence). Measured from
+-- the stalled state: A pulses in place kill it; A with the direction held
+-- never does. When the hero, within 32 px of the target, has stayed within
+-- 6 px and the target's HP has not changed for 120 frames, take a 180-frame
+-- window: face the target, swing in place for 90 frames, then attack from
+-- the other axis (walk to the target's column or row 20 px out, leaving its
+-- body band first) with the hero spell while MP lasts.
+recovery_pin_x, recovery_pin_y, recovery_pin_hp = -1, -1, -1
+recovery_pin_frames, recovery_bait_start = 0, -1000
+function recovery_unpin_keys(keys, px, py, aim, frame, room, target, mp)
+    -- Anchored 6 px box: a pinned pilot often jitters a few pixels against
+    -- the body it is pressing into, which an exact-position test misses.
+    -- Only a body-to-body freeze counts: holding position against a distant
+    -- target is a deliberate wait (it fired 93 px from a Hornet in one world
+    -- and sent the run down a different route).
+    local near = math.max(math.abs(target.x - px), math.abs(target.y - py)) <= 32
+    if near and math.abs(px - recovery_pin_x) <= 6
+        and math.abs(py - recovery_pin_y) <= 6
+        and target.hp == recovery_pin_hp then
+        recovery_pin_frames = recovery_pin_frames + 1
+    else
+        recovery_pin_x, recovery_pin_y, recovery_pin_frames = px, py, 0
+        recovery_pin_hp = target.hp
+    end
+    local t = frame - recovery_bait_start
+    if recovery_pin_frames >= 120 and t >= 180 then
+        recovery_pin_frames, recovery_bait_start, t = 0, frame, 0
+        if DEBUG then
+            debug_log(string.format(
+                "BOTUNPIN f=%d room=%d enemy=%d pos=%d,%d target=%d,%d",
+                frame, room, target.kind, px, py, target.x, target.y))
+        end
+    end
+    if t >= 180 then return keys end
+    if t < 2 then return aim end
+    if t < 90 then return (t % 8 < 4) and KEY_A or 0 end
+    if mp and mp >= 1 and t % 30 < 4 then return KEY_B + aim end
+    local tx, ty = target.x, target.y
+    local horizontal = aim == KEY_LEFT or aim == KEY_RIGHT
+    local strike, gx, gy, aligned
+    if horizontal then
+        strike = py > ty and KEY_UP or KEY_DOWN
+        gx, gy = tx, ty + (py > ty and 20 or -20)
+        aligned = math.abs(px - tx) <= 8
+    else
+        strike = px > tx and KEY_LEFT or KEY_RIGHT
+        gx, gy = tx + (px > tx and 20 or -20), ty
+        aligned = math.abs(py - ty) <= 8
+    end
+    gx = math.max(0, math.min(gx, QUINTRA_ARENA_W - 16))
+    gy = math.max(0, math.min(gy, QUINTRA_ARENA_H - 16))
+    if aligned then return (t % 8 < 4) and (KEY_A + strike) or strike end
+    if horizontal and math.abs(py - gy) > 2 then
+        local off = gy > py and KEY_DOWN or KEY_UP
+        if can_step(px, py, off) then return off end
+    elseif not horizontal and math.abs(px - gx) > 2 then
+        local off = gx > px and KEY_RIGHT or KEY_LEFT
+        if can_step(px, py, off) then return off end
+    end
+    local step = body_goal_step(px, py, gx, gy)
+    if step ~= nil and step ~= 0 then return step end
+    return cover_recovery_step(px, py, aim, math.floor(frame / 30))
 end
 
 -- A scrolling court can put a moving target on the opposite side of the
@@ -3741,7 +3989,7 @@ last_damage_giant_overlap = 0
 -- whether the controller sees and actually collects each post-boss orb
 -- before leaving its room; it never changes cartridge state or routing.
 boss_relics_seen, boss_relics_collected, boss_relics_missed = 0, 0, 0
-boss_relic_pending, boss_relic_slot, boss_relic_room, last_boss_count = 0, -1, 255, 0
+boss_relic_pending, boss_relic_slot, boss_relic_room, last_boss_count = 0, -1, 255, -1
 boss_relic_item_id = 0xFF
 local rooms_seen, last_room = 1, 0
 local room_enter_frame = 0
@@ -3776,6 +4024,7 @@ local last_body_hit_source, last_body_hit_frame, body_hit_streak = 255, -120, 0
 local spike_escape_dir = 0
 local last_active_charge = 0
 local last_input_keys, b_uses = 0, 0
+b_tap_phase = 0
 local purchases, last_coins = 0, 0
 local shop_visits, visited_shop_rooms = 0, {}
 local max_combat_frames, max_route_frames = 0, 0
@@ -3799,6 +4048,84 @@ function quintra_companion_kind()
     end
     return 255
 end
+-- Facet Ram (#203 seed 2). Its armor takes a hit only from the rear rune,
+-- and only travelling back to front (enemy_patrol.c). The controller walks
+-- to a short rear lane, then holds the matching cardinal attack. Measured
+-- limits (scripts/test_bot_facet_ram.py):
+--  * Wolfkin's held stab lands from the rear at a 24-40px gap: never at
+--    48px+, and point-blank the blade spawns past the body. A held A roots
+--    the hero, so the claw is "ready" only inside FACET_RAM_MIN_GAP..
+--    FACET_RAM_MELEE_GAP along the attack axis. The old aligned-lane rule
+--    swung from 46px and from 9px, and never scratched the Ram.
+--  * The rear lane is on the far side of the body. A straight route there
+--    from the front walks through the Ram (the seed-2 contact deaths, in
+--    open floor and at walls). Step off its facing line first, then go
+--    round. If the rear lane is inside a wall, hold that flank: the Ram
+--    re-picks a facing every 56-119 frames and a blocked face turns at once.
+FACET_RAM_MELEE_GAP = tonumber(os.getenv("QUINTRA_BOT_RAM_MELEE_GAP") or "") or 36
+FACET_RAM_MIN_GAP = 22
+FACET_RAM_REAR = 24
+FACET_RAM_FLANK = 32
+
+function facet_ram_cell_open(x, y)
+    if x < 0 or y < 0 or x > QUINTRA_ARENA_W - 16
+        or y > QUINTRA_ARENA_H - 16 then return false end
+    return body_walkable(math.floor((x + 8) / 8), math.floor((y + 12) / 8))
+end
+
+function facet_ram_keys(px, py, dx, dy, target, held_style)
+    local facing = target.state % 8
+    local rear_x, rear_y = target.x, target.y
+    local rear_aim
+    if facing == 0 then
+        rear_y, rear_aim = target.y + FACET_RAM_REAR, KEY_UP
+    elseif facing == 2 then
+        rear_x, rear_aim = target.x - FACET_RAM_REAR, KEY_RIGHT
+    elseif facing == 4 then
+        rear_y, rear_aim = target.y - FACET_RAM_REAR, KEY_DOWN
+    else
+        rear_x, rear_aim = target.x + FACET_RAM_REAR, KEY_LEFT
+    end
+    local rear_side = (facing == 0 and py > target.y)
+        or (facing == 2 and px < target.x)
+        or (facing == 4 and py < target.y)
+        or (facing == 6 and px > target.x)
+    local vertical = (rear_aim == KEY_UP or rear_aim == KEY_DOWN)
+    local rear_offaxis = vertical and math.abs(dx) or math.abs(dy)
+    local rear_gap = vertical and math.abs(dy) or math.abs(dx)
+    local rear_ready
+    if held_style == "claw" then
+        -- Measured for the Claw Sword only; other kits keep their lanes.
+        rear_ready = rear_side and rear_offaxis <= 16
+            and rear_gap >= FACET_RAM_MIN_GAP
+            and rear_gap <= FACET_RAM_MELEE_GAP
+    else
+        rear_ready = rear_side
+            and ((held_style ~= "ranged" and rear_offaxis <= 16)
+                or (rear_offaxis <= 5 and projectile_lane_clear(
+                    px, py, target.x, target.y, rear_aim)))
+    end
+    if rear_ready then return KEY_A + rear_aim end
+    local rear_open = facet_ram_cell_open(rear_x, rear_y)
+    if not rear_side and (rear_offaxis < FACET_RAM_REAR or not rear_open) then
+        -- Off the Ram's line, on the hero's own side of it.
+        local s = vertical and (px >= target.x and 1 or -1)
+            or (py >= target.y and 1 or -1)
+        local fx = vertical and target.x + s * FACET_RAM_FLANK or px
+        local fy = vertical and py or target.y + s * FACET_RAM_FLANK
+        if not facet_ram_cell_open(fx, fy) then
+            fx = vertical and target.x - s * FACET_RAM_FLANK or px
+            fy = vertical and py or target.y - s * FACET_RAM_FLANK
+        end
+        fx = math.max(0, math.min(fx, QUINTRA_ARENA_W - 16))
+        fy = math.max(0, math.min(fy, QUINTRA_ARENA_H - 16))
+        return body_goal_step(px, py, fx, fy)
+    end
+    rear_x = math.max(0, math.min(rear_x, QUINTRA_ARENA_W - 16))
+    rear_y = math.max(0, math.min(rear_y, QUINTRA_ARENA_H - 16))
+    return body_goal_step(px, py, rear_x, rear_y)
+end
+
 while frames < LIMIT do
     if QH_OBSERVE then QH_OBSERVE(frames) end
     if QH_STOP then break end
@@ -4082,7 +4409,12 @@ while frames < LIMIT do
     -- sanctuary/door animation and records a death during an active boss as
     -- an attempt without pretending it was a clear.
     local bosses_now = RS ~= 0 and emu:read8(RS + 11) or 0
-    if bosses_now > last_boss_count then
+    -- The first observation only learns the count. A resumed checkpoint
+    -- already has bosses beaten, and treating that as a fresh kill bound the
+    -- first passive pickup on screen as "the boss relic" (#603: the raft-only
+    -- Bellwater shrine reward in Riftwild), which the pilot then chased for
+    -- the whole run.
+    if last_boss_count >= 0 and bosses_now > last_boss_count then
         boss_relic_pending, boss_relic_slot, boss_relic_room = 1, -1, room
     end
     last_boss_count = bosses_now
@@ -4391,35 +4723,7 @@ while frames < LIMIT do
             -- to a short rear lane, then use the matching cardinal attack.
             -- The Ram still moves and turns normally; this is controller
             -- observation and D-pad/A input only.
-            local facing = target.state % 8
-            local rear_x, rear_y = target.x, target.y
-            local rear_aim
-            if facing == 0 then
-                rear_y, rear_aim = target.y + 24, KEY_UP
-            elseif facing == 2 then
-                rear_x, rear_aim = target.x - 24, KEY_RIGHT
-            elseif facing == 4 then
-                rear_y, rear_aim = target.y - 24, KEY_DOWN
-            else
-                rear_x, rear_aim = target.x + 24, KEY_LEFT
-            end
-            rear_x = math.max(0, math.min(rear_x, QUINTRA_ARENA_W - 16))
-            rear_y = math.max(0, math.min(rear_y, QUINTRA_ARENA_H - 16))
-            local rear_side = (facing == 0 and py > target.y)
-                or (facing == 2 and px < target.x)
-                or (facing == 4 and py < target.y)
-                or (facing == 6 and px > target.x)
-            local rear_offaxis = (rear_aim == KEY_UP or rear_aim == KEY_DOWN)
-                and math.abs(dx) or math.abs(dy)
-            local rear_ready = rear_side
-                and ((held_style ~= "ranged" and rear_offaxis <= 16)
-                    or (rear_offaxis <= 5 and projectile_lane_clear(
-                        px, py, target.x, target.y, rear_aim)))
-            if rear_ready then
-                keys = KEY_A + rear_aim
-            else
-                keys = body_goal_step(px, py, rear_x, rear_y)
-            end
+            keys = facet_ram_keys(px, py, dx, dy, target, held_style)
             -- Rear acquisition already owns the collision-safe route. Keep
             -- generic panic/recovery from replacing that committed line.
             sigil_pixel_active = true
@@ -5430,6 +5734,13 @@ while frames < LIMIT do
         observed_threat = threat
         keys = quintra_signature_keys(keys, target, aim, dx, dy, mp, mp_max,
             active_charge, waiting_star, frames, px, py, hp, threat)
+        -- Any branch can hold one input while neither body moves (#603):
+        -- break a 120-frame freeze with no damage dealt. Giants own their
+        -- own spacing, and a Fold Star is waited out on purpose.
+        if target.giant == 0 and target.kind ~= 11 then
+            keys = recovery_unpin_keys(keys, px, py, aim, frames, room,
+                target, mp)
+        end
         -- Ordinary dungeon encounters are deliberately not all arena locks.
         -- Any champion can spend minutes pursuing a self-splitting Ooze or a
         -- fast flyer in a room whose forward door is already open. After a
@@ -6320,6 +6631,24 @@ while frames < LIMIT do
         else
             keys = 0
         end
+    end
+    -- The cart casts the hero spell on B's RELEASE: a tap under 24 frames
+    -- is the attack spell, a longer hold the ward (magic.c magic_input).
+    -- Policy branches still assert B on every frame they want it, which
+    -- held B forever: the spell charged, never cast, and A never fired (a
+    -- Warden Sentinel then sat on Picsean until it died, #603). Shape any
+    -- B-only request into a tap: hold 4 frames, release 2 (the loop can
+    -- poll once across two emulator frames). Dialog keeps its plain B.
+    if keys % 4 == KEY_B and not (LS ~= 0 and emu:read8(LS) == 10) then
+        b_tap_phase = b_tap_phase + 1
+        if b_tap_phase > 4 then
+            -- No A here: A during a charge is the A+B chord, which
+            -- cancels the cast.
+            keys = keys - KEY_B
+            if b_tap_phase >= 6 then b_tap_phase = 0 end
+        end
+    else
+        b_tap_phase = 0
     end
     observe_trace(frames, room, world_mode, world_screen, px, py, hp, hp_max,
         mp, mp_max, target, observed_threat, keys, room_age,

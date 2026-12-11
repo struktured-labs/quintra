@@ -50,8 +50,9 @@ def projection_cells(pb, width=28, height=17):
     return count
 
 
-# Authored Colossus HP for stages 1-3; Normal and Easy keep 40/32/27% (#661).
-AUTHORED_COLOSSUS_HP = {0: 220, 1: 240, 2: 240}
+# Authored Colossus HP; Normal and Easy keep 40/32/27% for stages 1-3 (#661)
+# and 40/45/20% for stages 7-9 (#202).
+AUTHORED_COLOSSUS_HP = {0: 220, 1: 240, 2: 240, 6: 230, 7: 150, 8: 220}
 
 
 def authored_fight(pb, boss=None, stage=None):
@@ -198,14 +199,14 @@ def main():
     differing = sum(a != b for a, b in zip(colossus, void_lord))
     assert differing >= 8, f"Void Lord crown is not visually substantial ({differing} bytes)"
     pb, void_lord = enter_boss(8, keep_open=True)
-    # The final encounter remains armored and substantially longer than a
-    # normal boss, but its 220-HP cap avoids a deterministic late-collapse loss
-    # after the full World Collapse positioning test.
-    assert pb.memory[void_lord + 14] == 220, (
+    # The final encounter's authored cap is 220 HP (it avoids a deterministic
+    # late-collapse loss after the full World Collapse positioning test);
+    # Normal and Easy keep 20% of it (#202).
+    assert pb.memory[void_lord + 14] == 44, (  # 220 x 0.20
         f"Void Lord HP balance cap drifted: {pb.memory[void_lord + 14]}")
     pb.stop(save=False)
     pb, temple = enter_boss(6, keep_open=True)
-    assert pb.memory[temple + 14] == 230, (
+    assert pb.memory[temple + 14] == 92, (  # 230 x 0.40 (#202)
         f"Golden Temple HP balance cap drifted: {pb.memory[temple + 14]}")
     pb.stop(save=False)
     pb, hydra = enter_boss(7, keep_open=True)
@@ -213,7 +214,8 @@ def main():
     # Its finite 150-HP window is still deliberately lower than the static
     # late-game caps because its streams remain live for the entire fight,
     # while keeping the strongest base kit above an eight-second ideal floor.
-    assert pb.memory[hydra + 14] == 150, (
+    # Normal and Easy keep 45% of it (#202).
+    assert pb.memory[hydra + 14] == 67, (  # 150 x 0.45
         f"Bloodmoon Hydra endurance window drifted: {pb.memory[hydra + 14]}")
     pb.stop(save=False)
     pb, boss = enter_boss(0, keep_open=True)

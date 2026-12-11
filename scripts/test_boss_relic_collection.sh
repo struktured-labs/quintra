@@ -8,6 +8,7 @@ ROM="${1:-$ROOT/rom/working/quintra.gbc}"
 OUT="$(mktemp /tmp/quintra-boss-relics.XXXXXX)"
 STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-01-boss-sauran-easy.ss0"
 test -s "$STATE"
+bash "$ROOT/scripts/check_mgba_state_rom.sh" "$(dirname "$STATE")" "$ROM"
 
 # Relic pickup behavior is the contract; a Colossus win is merely setup.
 # Since the 3-5 heart starts (#479) Easy Picsean no longer clears this

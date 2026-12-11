@@ -37,6 +37,13 @@ void cinder_big_load(void) BANKED;          /* Rex OBJ + fire BG tiles */
 void cinder_rex_big_load(void) BANKED;      /* generated: Rex OBJ only */
 void cinder_fire_reset(void) BANKED;        /* forget pools, no VRAM */
 void cinder_fire_clear_all(void) BANKED;    /* restore floor under pools */
+/* #527 phase-2 budget: at most this many Cinder half-hearts lie on the
+ * floor at once. Each live pickup costs the room loop about 1.5 fps, and a
+ * full-HP player used to leave all seven (five kills + the transform pair)
+ * lying around Rex. A drop past the budget stacks onto the floor heart with
+ * the fewest stacked heals (ai_data[2]), so total healing is unchanged.
+ * Raise to 7 to restore one pickup per drop. */
+#define CINDER_HEART_BUDGET 2
 void cinder_drop_phase_hearts(void) BANKED;
 /* One guaranteed half-heart beside a fallen Kilnback at (x, y). */
 void cinder_drop_kill_heart(u8 x, u8 y) BANKED;
