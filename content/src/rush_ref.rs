@@ -51,7 +51,7 @@ pub fn seed_from_frame(frame: u16) -> u32 {
 pub struct RushRng(pub u32);
 
 impl RushRng {
-    pub fn next(&mut self) -> u8 {
+    pub fn next_byte(&mut self) -> u8 {
         let mut x = self.0;
         x ^= x << 13;
         x ^= x >> 17;
@@ -59,7 +59,7 @@ impl RushRng {
         self.0 = x;
         (x >> 8) as u8
     }
-    pub fn rmod(&mut self, n: u8) -> u8 { self.next() % n }
+    pub fn rmod(&mut self, n: u8) -> u8 { self.next_byte() % n }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -292,7 +292,7 @@ pub struct RushSim<'a> {
 
 impl<'a> RushSim<'a> {
     fn roll_relic(&mut self) -> u8 {
-        let r = self.rng.next();
+        let r = self.rng.next_byte();
         self.c.map_stat_relic(&self.h, r) + 10
     }
 
@@ -323,7 +323,7 @@ impl<'a> RushSim<'a> {
     }
 
     fn apply_kit(&mut self) {
-        let r = self.rng.next();
+        let r = self.rng.next_byte();
         if r >= 216 { self.h.weapon = Weapon::Spear; }
         else if r >= 152 { self.h.weapon = Weapon::Flail; }
         let key = KEY_ITEM_FIRST + self.rng.rmod(KEY_ITEM_COUNT);
