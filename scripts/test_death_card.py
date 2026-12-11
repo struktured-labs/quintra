@@ -8,9 +8,14 @@ class screen used), the big score, and a lore line. Screenshots go to
 tmp/death_card/ for review.
 
 The death card is parked (d354dc66: main keeps its #189 GAME OVER), and
-death_screen.c compiles only with -DQUINTRA_DEATH_CARD. Without that build
-the card half is skipped and the five CHOOSE YOUR VESSEL pages, which are
-live, are still checked (#369).
+death_screen.c compiles only with -DQUINTRA_DEATH_CARD. Without the card in
+the ROM the card half is skipped and the five CHOOSE YOUR VESSEL pages, which
+are live, are still checked (#369). The flag alone does not revive the card:
+death still routes to gameover.c until the other revival steps at the top of
+death_screen.c are done too (point gameover_enter/gameover_tick at
+death_screen_enter/death_screen_tick, call death_record_now from
+room_start_death). A flag-only build fails with one message naming that
+routing (#806).
 
 usage: uv run --with pyboy python scripts/test_death_card.py
 """
@@ -46,6 +51,7 @@ RS, PL, EN, SCREEN, DEATH_TIMER, REACH_QUEUE = map(addr, (
     "_reach_queue"))
 DS_PHASE = REACH_QUEUE + 196   # death_screen_phase, SCRATCH_GAMEOVER[0] (#572)
 CARD_BUILT = "DEF _death_screen_enter " in NOI   # -DQUINTRA_DEATH_CARD
+DS_ENTER = addr("_death_screen_enter") if CARD_BUILT else None   # bank<<16|addr
 
 
 def font_tiles(text):
@@ -126,6 +132,9 @@ def run_class(k, failures):
             failures.append(f"{name}: never reached ROOM ({pb.memory[SCREEN]})")
             pb.stop(save=False)
             return
+        card_entered = []
+        pb.hook_register(DS_ENTER >> 16, DS_ENTER & 0xFFFF,
+                         lambda ctx: ctx.append(1), card_entered)
         pb.memory[RS + 14] = 0x80   # score 1920 (little endian 0x0780)
         pb.memory[RS + 15] = 0x07
         pb.memory[PL + 2] = 1
@@ -157,6 +166,14 @@ def run_class(k, failures):
             return
         for _ in range(60):
             pb.tick()
+        if not card_entered:
+            failures.append(
+                f"{name}: death card is compiled in but death never entered "
+                "death_screen_enter; finish the revival at the top of "
+                "src/game/death_screen.c (route gameover_enter/gameover_tick "
+                "to the card, call death_record_now) (#806)")
+            pb.stop(save=False)
+            return
         if pb.memory[DS_PHASE] != 0:
             failures.append(f"{name}: skull pop phase missing")
         pb.screen.image.save(OUT / f"death-pop-{name}.png")
@@ -192,7 +209,7 @@ def main():
     if failures:
         sys.exit(1)
     what = ("death card + vessel screen" if CARD_BUILT
-            else "vessel screen (death card parked, not built)")
+            else "vessel screen (death card parked, not in this ROM)")
     print(f"PASS {what}, 5 heroes; screenshots in {OUT}")
 
 
