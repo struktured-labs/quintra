@@ -273,7 +273,7 @@ Headless PyBoy, no mGBA GUI:
 7. Legacy meta checksums migrate. A Hexa kill sets bit 1 and does not
    change the win count.
 8. Spotlight paints only that socket with BG palette 6 and only that head
-   with OBJ palette 6. `hexa_audio_ch2_claims` and `hexa_audio_ch3_claims`
-   stay 0 while CH1 and CH4 cues fire.
+   with OBJ palette 6. CH1 and CH4 cues fire, and `enemy_hexa.c` writes
+   no CH2/CH3 register (a source check: the music owns those channels).
 
 `scripts/check_rom_layout.py` still gates the link.

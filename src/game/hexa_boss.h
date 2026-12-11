@@ -27,9 +27,10 @@ extern u8 hexa_limb_state[5];
 extern u8 hexa_limb_timer[5];
 extern u8 hexa_mark_x;
 extern u8 hexa_mark_y;
+// Test-visible cue counters. CH2/CH3 stay with the music: nothing in
+// enemy_hexa.c writes their registers (test_hexa_dragmar checks the source),
+// so they own no WRAM.
 extern u8 hexa_audio_ch1_claims;
-extern u8 hexa_audio_ch2_claims;
-extern u8 hexa_audio_ch3_claims;
 extern u8 hexa_audio_ch4_claims;
 
 void hexa_sanctum_enter(void) BANKED;
