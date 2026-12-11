@@ -331,6 +331,37 @@ def test_rendclaw_bleed():
     print("  Rendclaw: bleeds an ordinary body, never an elite")
 
 
+def test_rendclaw_heavy_keeps_the_proc():
+    """A Rendclaw blade bleeds nothing heavy, so on an elite the random
+    on-hit proc runs as for Fangclaw, minus Bleed. It used to skip the proc
+    on every Rendclaw hit: 0 statuses in 40 elite stabs (Fangclaw 18), and
+    Rendclaw's boss clears fell to 30/72 vs 39-40 for the other forms."""
+    status = addr("_enemy_status_kind")
+    landed = {}
+    for cap in (1, 2):
+        pb = arena(cap)
+        try:
+            px, py = player_xy(pb)
+            foe = spawn_foe(pb, px + 20, py + 4, hp=200)
+            pb.memory[foe + 1] |= EF_ELITE
+            slot = (foe - addr("_entities")) // 28
+            kinds = []
+            for _ in range(40):
+                pb.memory[status + slot] = 0
+                pb.memory[foe + 14] = 200
+                stab_east(pb, foe, 200)
+                kinds.append(pb.memory[status + slot])
+                pb.tick(20)
+            landed[cap] = [k for k in kinds if k]
+        finally:
+            pb.stop(save=False)
+    assert QSTATUS_BLEED not in landed[2], "Rendclaw bled an elite"
+    assert len(landed[2]) * 2 >= len(landed[1]) > 0, (
+        f"Rendclaw elite procs {len(landed[2])}/40 vs Fangclaw {len(landed[1])}/40")
+    print(f"  Rendclaw on an elite keeps the proc: {len(landed[2])}/40 "
+          f"(Fangclaw {len(landed[1])}/40), never Bleed")
+
+
 def test_shardclaw_bonus_and_wall():
     lost = {}
     for elite in (False, True):
@@ -549,6 +580,7 @@ def main():
     test_dive_palette()
     test_palette_rows()
     test_rendclaw_bleed()
+    test_rendclaw_heavy_keeps_the_proc()
     test_shardclaw_bonus_and_wall()
     test_reapclaw_pull()
     test_pack_names_form()

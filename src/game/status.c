@@ -388,13 +388,16 @@ void status_try_player_shot(u8 enemy_idx, u8 shot_idx) BANKED {
     u8 kind = QSTATUS_NONE;
     u8 element;
     u8 chance = 32;
+    u8 rend;
     if (enemy_idx >= MAX_ENTITIES || shot_idx >= MAX_ENTITIES) return;
     shot = &entities[shot_idx];
     if (!(shot->flags & EF_ACTIVE) || shot->type != ENT_PROJECTILE) return;
-    // Rendclaw (#210) owns its blade's on-hit status: it bleeds every
-    // ordinary hit itself (claw_knock.c), so no random Brittle or Burn
-    // lands over the bleed and an elite is never bled.
-    if (claw_rend_blade(shot)) return;
+    // Rendclaw (#210) owns its blade's on-hit status on an ordinary body:
+    // it bleeds the hit itself (claw_knock.c), so no random Brittle or Burn
+    // lands over the bleed. On a heavy body it bleeds nothing, so the proc
+    // runs as for every other form, but never as Bleed.
+    rend = claw_rend_status(shot, enemy_idx);
+    if (rend == CLAW_REND_OWNS) return;
     element = shot->ai_data[1];
 
     // Physical reach has its own blood language even when Wolfkin's authored
@@ -420,6 +423,7 @@ void status_try_player_shot(u8 enemy_idx, u8 shot_idx) BANKED {
         kind = (rng_range(5) == 0) ? QSTATUS_CURSE : QSTATUS_POISON;
         chance = 40;
     }
+    if (rend && kind == QSTATUS_BLEED) return;
     if (kind != QSTATUS_NONE && rng_percent() < chance)
         status_enemy_apply(enemy_idx, kind, status_duration(kind));
 }

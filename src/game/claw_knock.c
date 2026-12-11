@@ -97,8 +97,12 @@ u8 claw_form_pop(const entity_t *shot) BANKED {
     return (u8)(CLAW_FORM() != CLAW_FANG && claw_form_shot(shot));
 }
 
-u8 claw_rend_blade(const entity_t *shot) BANKED {
-    return (u8)(claw_form_shot(shot) && CLAW_FORM() == CLAW_REND);
+// #210: returning "owns" for heavy bodies as well skipped the
+// proc where Rendclaw applies nothing, so a Rendclaw boss hit carried no
+// status at all; its boss clears fell to 30/72 vs 39-40 for the other forms.
+u8 claw_rend_status(const entity_t *shot, u8 enemy_idx) BANKED {
+    if (!claw_form_shot(shot) || CLAW_FORM() != CLAW_REND) return 0;
+    return claw_heavy(&entities[enemy_idx]) ? CLAW_REND_HEAVY : CLAW_REND_OWNS;
 }
 
 // Blade segments, the flick and the MAX blades (claw_form_shot): the

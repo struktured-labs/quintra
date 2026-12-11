@@ -230,3 +230,44 @@ Test: `test_claw_forms.py` checks tile 14 against the source art for caps
 1-4 and that a stab shows the form's pop (Fangclaw: the impact, no pop).
 
 Still open: per-form blade and flick art (GPT Image is blocked).
+
+## 11. Per-form balance check (2026-12-11, lane 5)
+
+No art is needed. This is the issue's per-form balance-harness question.
+`balance_arena.py --will-cap N` forces `WILL_LEVEL_CAP`, which also sets the
+form. Sweep: stages 1-9, entry and boss rooms, average and nonexpert skill,
+4 seeds, Normal, so 72 slices per row. Sauran is the control: the cap changes
+the Will ladder too, but he has no claw form.
+
+| Config | Entry rooms cleared | Boss fights cleared |
+|---|---|---|
+| Wolfkin cap 1 (Fangclaw) | 64/72 | 40/72 |
+| Wolfkin cap 2 (Rendclaw) | 66/72 | **30/72** |
+| Wolfkin cap 3 (Shardclaw) | 69/72 | 40/72 |
+| Wolfkin cap 4 (Reapclaw) | 66/72 | 39/72 |
+| Sauran cap 1 | 49/72 | 40/72 |
+| Sauran cap 4 | 51/72 | 41/72 |
+
+The cap alone changes nothing (Sauran is flat). Rendclaw was a **downgrade
+against bosses**, worst on stages 5-9 (5 clears vs 15-19).
+
+**Cause:** `status_try_player_shot` skipped its random on-hit proc for every
+Rendclaw blade. On heavy bodies Rendclaw bleeds nothing, so a Rendclaw boss
+or elite hit carried no status at all. Measured on an elite: 0 statuses in 40
+stabs, against Fangclaw's 18.
+
+**Call** (each a one-line change to reverse):
+- Rendclaw owns the status only on the ordinary bodies it bleeds.
+- On heavy bodies the proc runs as for every other form, but never as Bleed,
+  so "Rendclaw never bleeds a heavy body" still holds.
+- The change is `claw_rend_status` (`claw_knock.c`) and `status.c`.
+
+Re-measured with the fix (same sweep): Rendclaw clears **37/72** boss fights
+(was 30; the other forms clear 39-40) and 67/72 entry rooms. Stages 5-9 go
+from 5 clears to 16.
+
+Test: `test_claw_forms.py` `test_rendclaw_heavy_keeps_the_proc`. On an elite,
+Rendclaw lands at least half of Fangclaw's procs in 40 stabs, and never
+Bleed. It is red on the old ROM: 0/40 against 18/40.
+
+Still open: per-form blade and flick art (GPT Image is blocked).
