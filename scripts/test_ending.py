@@ -57,7 +57,8 @@ class Cart:
         self.rs = addr("_run_state")
         self.screen = addr("_loop_current_screen")
         self.beat = addr("_victory_ending_beat")
-        self.frame = addr("_ending_frame", optional=True)
+        # ending_frame lives in borrowed scratch: reach_queue bytes 266..267.
+        self.frame = addr("_reach_queue") + 266
 
     def boot_room(self):
         pb = PyBoy(str(self.rom), window="null", cgb=True)
@@ -147,13 +148,23 @@ def visible(pb, i):
     return -8 < x < 160 and -16 < y < 144
 
 
-def bg_pal(pb, slot):
-    pb.memory[0xFF68] = slot * 8
-    out = []
-    for i in range(8):
-        pb.memory[0xFF68] = slot * 8 + i
-        out.append(pb.memory[0xFF69])
-    return bytes(out)
+def sky_rgb(pb):
+    """Mean RGB of the sky rows (pixels 16..47), as the screen shows them.
+
+    Read from the rendered frame, never through BCPS/BCPD: register reads
+    of palette RAM are banned in these tests, and a BCPS write would also
+    move the cartridge's own palette pointer.
+    """
+    img = pb.screen.image.convert("RGB")
+    px = [img.getpixel((x, y)) for y in range(16, 48, 2) for x in range(0, 160, 2)]
+    return tuple(sum(p[c] for p in px) // len(px) for c in range(3))
+
+
+def magenta_pixels(pb):
+    """Screen pixels in the injected heal's magenta, BGR555(31, 0, 31)."""
+    img = pb.screen.image.convert("RGB")
+    return sum(1 for y in range(144) for x in range(160)
+               if (lambda p: p[0] > 200 and p[1] < 60 and p[2] > 200)(img.getpixel((x, y))))
 
 
 def save(pb, name):
@@ -207,7 +218,7 @@ def test_void_ending_not_ready(cart):
         save(pb, "01-approach")
         x, y = oam(pb, 8)                 # middle champion, top-left part
         assert visible(pb, 8) and y > 92, f"middle champion not walking in ({x},{y})"
-        night = bg_pal(pb, 1)
+        night = sky_rgb(pb)
         rift0 = bytes(pb.memory[0, bg_base(pb) + 2 * 32 + 9 + r * 32] for r in range(9))
         run_to(pb, cart, 300)
         save(pb, "02-sparks")
@@ -232,8 +243,9 @@ def test_void_ending_not_ready(cart):
         save(pb, "06-regroup")
         assert row_text(pb, 1) == "QUINTRA ENDURES"
         assert row_text(pb, 15) == "SECRETS HIDE ECHOES", row_text(pb, 15)
-        assert row_text(pb, 16) == "SLAY THE VOID REAPER", row_text(pb, 16)
-        assert bg_pal(pb, 1) != night, "sky never turned to dawn"
+        assert row_text(pb, 16) == "SLAY A STAGE REAPER", row_text(pb, 16)
+        dawn = sky_rgb(pb)
+        assert sum(dawn) > sum(night) + 60, f"sky never turned to dawn: {night} -> {dawn}"
         xs = [oam(pb, i * 4)[0] for i in range(5)]
         assert xs == [40, 56, 72, 88, 104], f"no regroup line {xs}"
         run_to(pb, cart, VOID_FRAMES - 1)
@@ -270,7 +282,7 @@ def test_void_ending_partial(cart):
     try:
         cart.offer_victory(pb, companion=True)
         run_to(pb, cart, 850)
-        assert row_text(pb, 15) == "SLAY THE VOID REAPER", row_text(pb, 15)
+        assert row_text(pb, 15) == "SLAY A STAGE REAPER", row_text(pb, 15)
         assert row_text(pb, 16) == ""
         print("[ending] PASS echo found: only the Reaper hint")
     finally:
@@ -347,11 +359,9 @@ def test_room_heal_disarmed(cart):
             pb.tick()
             if cart.ef(pb) >= 30:
                 break
-        # Night band 1, colour 0 = BGR555(1, 1, 7).
-        night = (7 << 10) | (1 << 5) | 1
-        got = bg_pal(pb, 1)
-        assert got[0] | (got[1] << 8) == night, \
-            f"sky band 1 is {got[0] | (got[1] << 8):#06x}, not the night ramp {night:#06x}"
+        # The injected heal was magenta; the night ramp has none.
+        bad = magenta_pixels(pb)
+        assert bad == 0, f"a queued room heal repainted {bad} pixels magenta"
         print("[ending] PASS a queued room palette heal cannot repaint the sky")
     finally:
         pb.stop(save=False)

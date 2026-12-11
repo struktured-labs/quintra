@@ -34,7 +34,7 @@ def addr(name):
 
 SCREEN = addr("_loop_current_screen")
 BEAT = addr("_victory_ending_beat")
-ENDING_FRAME = addr("_ending_frame")
+ENDING_FRAME = addr("_reach_queue") + 266  # scratch, spawn_reach.h
 CLOCK = addr("_entity_anim_counter")
 HEXA_ON = addr("_hexa_boss_active")
 HEXA_CORE = addr("_hexa_core_entity")

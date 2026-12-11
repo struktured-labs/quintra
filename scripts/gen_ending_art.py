@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GRIDS = ROOT / "scripts" / "ending_art_grids.json"
 OUT_C = ROOT / "src" / "render" / "ending_art.c"
 OUT_H = ROOT / "src" / "render" / "ending_art.h"
-BANK = 34
+BANK = 36
 
 BG_FIRST = 49
 OBJ_FIRST = 40

@@ -1,4 +1,4 @@
-#pragma bank 34
+#pragma bank 36
 // Animated ending (#326). Spec: docs/superpowers/specs/2026-11-10-animated-ending.md
 //
 // Void Lord ending, 960 frames (16 s at 60 fps):
@@ -23,18 +23,22 @@
 
 #include "core/types.h"
 #include "game/ending.h"
+#include "game/spawn_reach.h"
 #include "render/ending_art.h"
 #include "render/palette.h"
 #include "render/tiles.h"
 
-u16 ending_frame;
-static u8 ending_kind;
-static u8 ending_flags;
-static u8 rift_shown;
-static u8 ramp_shown;
-static u8 ramp_slot;
-static u8 text_shown;
-static u8 text_pending;   // rows still to draw for text_shown (bit per row)
+// Scene state borrows the room-build flood queue (spawn_reach.h), like Game
+// Over: the WRAM stack reserve sits at its floor. ending_start rebuilds all
+// of it, and SCREEN_VICTORY builds no room while it plays. Tests find
+// ending_frame at _reach_queue + 266.
+#define ending_kind   (SCRATCH_ENDING[2])
+#define ending_flags  (SCRATCH_ENDING[3])
+#define rift_shown    (SCRATCH_ENDING[4])
+#define ramp_shown    (SCRATCH_ENDING[5])
+#define ramp_slot     (SCRATCH_ENDING[6])
+#define text_shown    (SCRATCH_ENDING[7])
+#define text_pending  (SCRATCH_ENDING[8])  // rows still to draw (bit per row)
 
 // Object slots.
 #define OAM_CHAMP 0      // 5 x 4
@@ -225,11 +229,11 @@ static const char *void_line(u8 beat, u8 k) {
     if (beat != 5) return 0;
     if (ready) return k == 1 ? "DRAGMAR AWAITS" : 0;
     // Name only what is missing. The real gate (victory.c dragmar_ready):
-    // this run's Road Echo, found behind a secret wall, and the Dread Reaper
-    // hunt of the Void Sanctum.
+    // this run's Road Echo, found behind a secret wall, and any Stage Reaper
+    // hunt cleared this run (#327).
     {
         const char *echo = (ending_flags & ENDING_HAS_ECHO) ? 0 : "SECRETS HIDE ECHOES";
-        const char *reaper = (ending_flags & ENDING_HAS_REAPER) ? 0 : "SLAY THE VOID REAPER";
+        const char *reaper = (ending_flags & ENDING_HAS_REAPER) ? 0 : "SLAY A STAGE REAPER";
         if (k == 1) return echo ? echo : reaper;
         return echo ? reaper : 0;
     }

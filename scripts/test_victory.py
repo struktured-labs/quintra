@@ -231,7 +231,7 @@ def main():
     assert skip.memory[screen] == 12, "skip fixture did not enter victory"
     # START is ignored for the ending's first 20 frames (and victory_enter
     # itself spends a few frames with the LCD off before the ending counts).
-    ending_frame = addr("_ending_frame")
+    ending_frame = addr("_reach_queue") + 266  # scratch, spawn_reach.h
     for _ in range(120):
         skip.tick()
         if skip.memory[ending_frame] >= 24:

@@ -6,6 +6,7 @@
 
 #include <gb/gb.h>
 #include "core/types.h"
+#include "game/spawn_reach.h"
 
 #define ENDING_VOID_LORD 0
 #define ENDING_HEXA_CODA 1
@@ -19,10 +20,11 @@
 // ending_start flags: the Hexa Dragmar gate as it stands on this clear.
 #define ENDING_DRAGMAR_READY 0x01   // results will offer A=DRAGMAR
 #define ENDING_HAS_ECHO      0x02   // Road Echo found this run
-#define ENDING_HAS_REAPER    0x04   // Dread Reaper slain in this dungeon
+#define ENDING_HAS_REAPER    0x04   // a Stage Reaper slain this run (#327)
 
 // Frame counter of the running ending (0 when none). Tests read it.
-extern u16 ending_frame;
+// The frame counter lives in borrowed scratch (spawn_reach.h, bytes 266..267).
+#define ending_frame (*(u16 *)SCRATCH_ENDING)
 
 // Call with the LCD off and the console font loaded: draws the scene, loads
 // its tiles and palettes and shows the champions.

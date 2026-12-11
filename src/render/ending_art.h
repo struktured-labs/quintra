@@ -6,7 +6,7 @@
 #include <gb/gb.h>
 #include <stdint.h>
 
-#define ENDING_ART_BANK 34
+#define ENDING_ART_BANK 36
 #define ENDING_BG_FIRST 49
 #define ENDING_BG_COUNT 75
 #define ENDING_BG_BLANK 49

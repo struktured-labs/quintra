@@ -66,7 +66,9 @@ static u8 ending_gate_flags(void) {
     u8 flags = 0;
     if (dragmar_ready()) flags |= ENDING_DRAGMAR_READY;
     if (companion_discovered()) flags |= ENDING_HAS_ECHO;
-    if (run_state.dungeon_puzzles & RUN_REAPER_CLEARED_BIT)
+    // The same reaper test as dragmar_ready (#327): any Stage Reaper this run.
+    if ((run_state.powerup_shrines & RUN_REAPER_RUN_BIT)
+            || (run_state.dungeon_puzzles & RUN_REAPER_CLEARED_BIT))
         flags |= ENDING_HAS_REAPER;
     return flags;
 }
