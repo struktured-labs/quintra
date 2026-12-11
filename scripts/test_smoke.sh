@@ -14,7 +14,7 @@ if [ ! -f "$ROM" ]; then
 fi
 
 mkdir -p "$OUT_DIR"
-rm -f "$OUT_DIR"/h_*.png
+rm -f "$OUT_DIR"/h_*.png "$OUT_DIR/smoke_done" "$OUT_DIR/debug.log"
 
 # Resolve run_state's WRAM address from the linker map so the Lua
 # harness can drive by GAME STATE (room counter) instead of fixed
@@ -56,13 +56,26 @@ QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
 # group led by this PID, so teardown below reaches exactly those (#622).
 EMU_PID=$!
 
-# This mGBA build ignores Lua's frontend:quit. The final capture is the
-# transaction boundary, so stop waiting as soon as the harness produced it.
+# This mGBA build ignores Lua's frontend:quit. The harness writes
+# smoke_done after its last screenshot and log line are complete (#621), so
+# stop waiting there. The last PNG alone is not enough: it can appear before
+# it is fully written.
+WAIT_START=$(date +%s)
+EMU_EXITED=0
 for _ in $(seq 1 240); do
-    if [ -f "$OUT_DIR/h_13_room_return.png" ]; then break; fi
-    if ! kill -0 "$EMU_PID" 2>/dev/null; then break; fi
+    if [ -f "$OUT_DIR/smoke_done" ]; then break; fi
+    if ! kill -0 "$EMU_PID" 2>/dev/null; then EMU_EXITED=1; break; fi
     sleep 0.25
 done
+WAITED=$(( $(date +%s) - WAIT_START ))
+if [ ! -f "$OUT_DIR/smoke_done" ]; then
+    if [ "$EMU_EXITED" -eq 1 ]; then
+        echo "[smoke] HARNESS INCOMPLETE: mGBA exited after ${WAITED}s before the harness finished (see emulator.log below)"
+    else
+        echo "[smoke] TIMEOUT: harness still running after ${WAITED}s; the checks below see a partial run, not a cart failure"
+    fi
+    echo "[smoke] last log line: $(tail -n 1 "$OUT_DIR/debug.log" 2>/dev/null | cut -c1-40)"
+fi
 # Stop only this run's process group. The old `pkill -9 -f 'Xvfb :'` here
 # killed every Xvfb on the host, including other lanes' in-flight captures
 # on a shared box (#622).

@@ -728,5 +728,12 @@ shot("11_after_long_assault")
 press(KEY_START, 4); tick(20); shot("12_pack")
 press(KEY_START, 4); tick(20); shot("13_room_return")
 
+-- The completion marker (#621). test_smoke.sh kills mGBA once it sees this.
+-- It used to stop at the last PNG, which exists before shot() has finished
+-- writing it and before the last log line, so a slow runner could read a
+-- truncated image and an empty log line.
+if log_fh then log_fh:close(); log_fh = nil end
+local done_fh = io.open(OUT_DIR .. "/smoke_done", "w")
+if done_fh then done_fh:write("done\n"); done_fh:close() end
 console:log("SMOKETEST DONE")
 emu.frontend:quit()
