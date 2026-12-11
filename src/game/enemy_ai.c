@@ -27,6 +27,7 @@
 #include "content.h"
 #include "game/enemy_def.h"
 #include "game/note_crawler.h"
+#include "game/leech_release.h"
 
 // Per-AI scratch layout in entity_t:
 //   ai_data[0] = content enemy id (all AIs)
@@ -121,36 +122,7 @@ static void walker_tick(entity_t *e) {
 
 // Metroid-like latch: pursue, attach, pulse-drain, and ride the hero until
 // killed. Dashing shakes it loose through the hero's extended iframes.
-static u8 leech_release_place(entity_t *e, i16 nx, i16 ny) {
-    if (nx < 8 || ny < 8
-        || nx + 13 >= (i16)room_world_width
-        || ny + 13 >= (i16)room_world_height) return 0;
-    if (!room_tile_walkable(room_tile_at_px(nx + 1,  ny + 1))
-        || !room_tile_walkable(room_tile_at_px(nx + 13, ny + 1))
-        || !room_tile_walkable(room_tile_at_px(nx + 1,  ny + 13))
-        || !room_tile_walkable(room_tile_at_px(nx + 13, ny + 13))) return 0;
-    e->x = FIX8(nx);
-    e->y = FIX8(ny);
-    return 1;
-}
-
-static void leech_release(entity_t *e) {
-    i16 nx = (i16)player.x + 4;
-    i16 ny = (i16)player.y + 1;
-    // A dash can detach a Leech while the champion occupies a door-edge
-    // pixel. Clamp its usual riding position back to the legal navigation
-    // band, then try nearby real floor before leaving it behind.
-    if (nx < 8) nx = 8;
-    if (ny < 8) ny = 8;
-    // We only need to repair the impossible top/left attachment release.
-    // At a normal in-bounds release preserve the exact former position and
-    // timing of every chaser; this avoids changing unrelated route entropy.
-    if (leech_release_place(e, nx, ny)) return;
-    if (leech_release_place(e, nx + 16, ny)) return;
-    if (leech_release_place(e, nx - 16, ny)) return;
-    if (leech_release_place(e, nx, ny + 16)) return;
-    (void)leech_release_place(e, nx, ny - 16);
-}
+// leech_release() lives in leech_release.c (bank 36; bank 2 is full).
 
 static void leech_tick(entity_t *e) {
     if (e->ai_data[6]) {
@@ -198,8 +170,15 @@ static void chaser_tick(entity_t *e, u8 speed) {
     {
         i16 ex = FIX8_TO_INT(e->x);
         i16 ey = FIX8_TO_INT(e->y);
+        // #769: the hurtbox is player.y + 9..15. A short body (the default
+        // 6x6 Leech, Skeleton, Hornet) parked on the hero's corner covered
+        // y..y+6 and never touched it: no latch, no contact damage. Home
+        // those on y + 6 so they settle inside the hurtbox. Boxes 8+ tall
+        // (bit 3 of the height nibble: 10, 13, 14) already reach from the
+        // corner and keep their old pursuit.
+        i16 ty = (i16)player.y + ((e->hitbox & 0x08) ? 0 : 6);
         i8 sx = ((i16)player.x > ex) ? 1 : ((i16)player.x < ex) ? -1 : 0;
-        i8 sy = ((i16)player.y > ey) ? 1 : ((i16)player.y < ey) ? -1 : 0;
+        i8 sy = (ty > ey) ? 1 : (ty < ey) ? -1 : 0;
         // Pursue one axis at a time. If it blocks, keep one perpendicular
         // edge-follow direction until the pursuit axis opens; reverse only
         // when that slide also blocks. This avoids pillar oscillation.
