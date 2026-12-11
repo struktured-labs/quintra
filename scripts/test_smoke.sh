@@ -15,6 +15,10 @@ fi
 
 mkdir -p "$OUT_DIR"
 rm -f "$OUT_DIR"/h_*.png "$OUT_DIR/smoke_done" "$OUT_DIR/debug.log"
+# Wall-clock budget for the emulator run (timeout and the wait below). The
+# harness takes ~5-20 s; a stalled CI runner can need more than the old fixed
+# 60 s (#621). Override with QUINTRA_SMOKE_BUDGET.
+BUDGET="${QUINTRA_SMOKE_BUDGET:-120}"
 
 # Resolve run_state's WRAM address from the linker map so the Lua
 # harness can drive by GAME STATE (room counter) instead of fixed
@@ -55,7 +59,7 @@ QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
     QUINTRA_PRISM_CLASS_ADDR="$PC_ADDR" \
     QUINTRA_RUNE_COUNT_ADDR="$RC_ADDR" QUINTRA_RUNE_X_ADDR="$RX_ADDR" \
     QUINTRA_RUNE_Y_ADDR="$RY_ADDR" QUINTRA_RUNE_PITCH_ADDR="$RP_ADDR" \
-    setsid timeout 60 xvfb-run -a mgba-qt "$ROM" \
+    setsid timeout "$BUDGET" xvfb-run -a mgba-qt "$ROM" \
         --script "$SCRIPT_DIR/quintra_smoketest.lua" \
         -l 0 >"$OUT_DIR/emulator.log" 2>&1 &
 # setsid puts timeout, xvfb-run, its Xvfb and mgba-qt in one new process
@@ -68,7 +72,7 @@ EMU_PID=$!
 # it is fully written.
 WAIT_START=$(date +%s)
 EMU_EXITED=0
-for _ in $(seq 1 240); do
+for _ in $(seq 1 $((BUDGET * 4))); do
     if [ -f "$OUT_DIR/smoke_done" ]; then break; fi
     if ! kill -0 "$EMU_PID" 2>/dev/null; then EMU_EXITED=1; break; fi
     sleep 0.25
@@ -78,7 +82,7 @@ if [ ! -f "$OUT_DIR/smoke_done" ]; then
     if [ "$EMU_EXITED" -eq 1 ]; then
         echo "[smoke] HARNESS INCOMPLETE: mGBA exited after ${WAITED}s before the harness finished (see emulator.log below)"
     else
-        echo "[smoke] TIMEOUT: harness still running after ${WAITED}s; the checks below see a partial run, not a cart failure"
+        echo "[smoke] TIMEOUT: harness still running after ${WAITED}s (budget ${BUDGET}s, QUINTRA_SMOKE_BUDGET); the checks below see a partial run, not a cart failure"
     fi
     echo "[smoke] last log line: $(tail -n 1 "$OUT_DIR/debug.log" 2>/dev/null | cut -c1-40)"
 fi
