@@ -114,10 +114,12 @@ def walk_out(pb, direction, frames=200):
 
 
 def slide_frames(timeline, start_room):
-    """Frames of the door slide: the BG steps a whole tile per frame.
+    """Frames of the door slide: the BG steps one or more whole tiles a frame.
 
     The room camera never moves more than 2px a frame, so an 8px step is
-    the slide. Both frames either side of each step show two rooms.
+    the slide. Both frames either side of each step show two rooms. Since
+    #755 the camera follows the line stream, so a frame can take in two
+    lines (16px) and the slide is measured by distance, not frame count.
     """
     crossed = next(i for i, row in enumerate(timeline) if row[0] != start_room)
 
@@ -126,7 +128,9 @@ def slide_frames(timeline, start_room):
 
     moving = [i for i in range(crossed, len(timeline) - 1)
               if 4 <= step(i) <= 252]
-    assert len(moving) >= 16, f"the door did not slide between rooms: {moving}"
+    slid = sum(step(i) for i in moving)
+    assert slid >= 16 * 8, (
+        f"the door did not slide between rooms: {slid}px over {moving}")
     return range(moving[0], moving[-1] + 2)
 
 
