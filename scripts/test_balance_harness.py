@@ -8,6 +8,8 @@
 * The room report computes status-death lift against fight time and the
   plain-hit control, ignores a proc on the killing blow, and gates on lift.
 * The room pilot never walks out through a door.
+* The balance bot's rune controller reads the cartridge's note-plate tiles
+  and plate layouts, not a stale tile id (#601).
 """
 from __future__ import annotations
 
@@ -189,15 +191,6 @@ def test_pilot_keeps_inside():
     assert keep_inside(dict(obs, x=120, y=120), 0x0F) == 0x0F
 
 
-if __name__ == "__main__":
-    test_profiles_match()
-    test_stage_header_matches_row()
-    test_report_gates()
-    test_room_report()
-    test_pilot_keeps_inside()
-    print("[balance-harness] contracts OK")
-
-
 def test_status_involved_and_trim_gates():
     """Burn within the 10 s window counts as status-involved; trim gates fire."""
     with tempfile.TemporaryDirectory() as d:
@@ -243,3 +236,61 @@ def test_status_involved_and_trim_gates():
         (tmp / "th.json").write_text(json.dumps(th))
         res = subprocess.run(cmd, capture_output=True, text=True)
         assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_bot_rune_tiles_match_cart():
+    """#601: rune plates are pitch-coloured note tiles, not BGT_SWITCH (33).
+
+    The bot once treated any tile but 33 as a lit note, so in every Waystone
+    it believed the phrase was already played and parked on a step-off goal
+    for the rest of the run. Keep its tile ids and plate layouts tied to the
+    cartridge sources.
+    """
+    bot = (ROOT / "scripts/quintra_balance_bot.lua").read_text()
+    tiles = (ROOT / "src/render/tiles.h").read_text()
+    puzzle = (ROOT / "src/game/puzzle.c").read_text()
+
+    def define(name):
+        m = re.search(rf"#define\s+{name}\s+(\d+)", tiles)
+        assert m, name
+        return int(m.group(1))
+
+    m = re.search(r"local RUNE_NOTE_IDLE_LO, RUNE_NOTE_LIT_LO, RUNE_NOTE_LIT_HI, "
+                  r"RUNE_NOTE_FLASH =\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)", bot)
+    assert m, "rune note tile constants missing from the balance bot"
+    want = (define("BGT_NOTE_0"), define("BGT_NOTE_LIT_0"),
+            define("BGT_NOTE_LIT_4"), define("BGT_NOTE_FLASH"))
+    assert tuple(map(int, m.groups())) == want, (m.groups(), want)
+
+    start = bot.index("function puzzle_controller_step(")
+    rune = bot[bot.index("elseif kind == 2", start):bot.index("elseif kind == 3", start)]
+    assert not re.search(r"[~=]=\s*33\b", rune), "rune controller compares against BGT_SWITCH"
+
+    # Plate layouts: puzzle.c's prepare_sequence assigns rune_x[i]/rune_y[i]
+    # for the three-note court, then the four/five-note court.
+    seq = puzzle[puzzle.index("static void prepare_sequence("):]
+    seq = seq[:seq.index("\n}\n")]
+    pairs = re.findall(r"rune_x\[(\d)\]\s*=\s*(\d+);\s*rune_y\[\1\]\s*=\s*(\d+);", seq)
+    three = [(int(x), int(y)) for i, x, y in pairs[:3]]
+    five = [(int(x), int(y)) for i, x, y in pairs[3:]]
+    assert len(three) == 3 and len(five) == 5, pairs
+
+    layout = bot[bot.index("function puzzle_rune_layout("):]
+    layout = layout[:layout.index("\nend\n")]
+    lua = [([int(v) for v in xs.split(",")], [int(v) for v in ys.split(",")])
+           for xs, ys in re.findall(r"return \d, \{([\d, ]+)\}, \{([\d, ]+)\}", layout)]
+    got = {len(xs): list(zip(xs, ys)) for xs, ys in lua}
+    assert got.get(5) == five, (got, five)
+    assert got.get(4) == five[:4], (got, five)
+    assert got.get(3) == three, (got, three)
+
+
+if __name__ == "__main__":
+    test_profiles_match()
+    test_stage_header_matches_row()
+    test_report_gates()
+    test_room_report()
+    test_pilot_keeps_inside()
+    test_status_involved_and_trim_gates()
+    test_bot_rune_tiles_match_cart()
+    print("[balance-harness] contracts OK")

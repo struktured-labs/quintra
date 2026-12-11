@@ -16,6 +16,7 @@ scripts/test_basilisk_tanky.py
 scripts/test_bellwarden.py
 scripts/test_block_lower_edge.py
 scripts/test_bog_toad.py
+scripts/test_bomb_wall.py
 scripts/test_boss_bar.py
 scripts/test_boss_contact.py
 scripts/test_boss_guard.py
@@ -85,6 +86,7 @@ scripts/test_hero_walk_dirs.py
 scripts/test_hornet_swarm.py
 scripts/test_hud_hearts_agree.py
 scripts/test_inventory_action_tip.py
+scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_leech_detach.py
 scripts/test_magic.py

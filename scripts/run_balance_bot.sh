@@ -77,6 +77,13 @@ SOCKET_Y=$(awk '/DEF _room_socket_y / {print $3}' "$NOI")
 CINDER_OPEN=$(awk '/DEF _cinder_damage_open / {print $3}' "$NOI")
 mkdir -p "$(dirname "$OUT")"
 mkdir -p "$TRIAL_DIR"
+# An endurance matrix can outlive a `make` in the same tree. Pin every trial to
+# the cartridge this invocation started with; a rebuild mid-trial otherwise
+# hands mGBA a different ROM and yields an impossible row (world_mode=2).
+ROM_SNAPSHOT="$TRIAL_DIR/rom-$$.gbc"
+cp "$ROM" "$ROM_SNAPSHOT"
+trap 'rm -f "$ROM_SNAPSHOT"' EXIT
+ROM="$ROM_SNAPSHOT"
 if [ -n "$TRACE_DIR" ]; then mkdir -p "$TRACE_DIR"; fi
 if [ -n "$DEBUG_DIR" ]; then mkdir -p "$DEBUG_DIR"; fi
 HEADER="$(quintra_balance_csv_header)"
