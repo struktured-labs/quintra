@@ -22,7 +22,10 @@ pub const WOLFKIN: Class = Class {
         mp_max: 4,
         atk:    2,
         def:    1,
-        spd:    5,
+        // #214: base 4 + FAST MOVEMENT's +1 = 5 (1.0 px/f): faster than the
+        // 0.8 px/f casters and tank, slower than Vespine's 1.2, so the ninja
+        // alone is fastest. It was 5 + 1, tying Vespine. Revert: spd 5.
+        spd:    4,
     },
 };
 
