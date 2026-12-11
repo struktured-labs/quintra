@@ -60,8 +60,11 @@ u8 fight_body_share(u8 idx, u8 taken) BANKED {
              && !(e->ai_data[0] == ENEMY_STONE_SENTINEL && e->ai_data[3]))
         pct = body_hit_pct[player.class_id];
     else return taken;
-    v = (u16)((u16)taken * pct + colossus_soak_carry);
-    colossus_soak_carry = (u8)(v % 100);
+    // Rounds up: the byte holds 99 minus the remainder, so a fresh carry of
+    // 0 always lands the hit: one-damage shots at 75% go hit, hit, hit,
+    // absorbed, and the first touch after the reset is never free.
+    v = (u16)((u16)taken * pct + (u8)(99u - colossus_soak_carry));
+    colossus_soak_carry = (u8)(99u - (u8)(v % 100));
     return (u8)(v / 100);
 }
 
