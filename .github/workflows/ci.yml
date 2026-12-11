@@ -566,6 +566,12 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_hexa_unlock_run.py
 
+      - name: Animated ending (#326)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: |
+          python3 scripts/gen_ending_art.py --check
+          uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_ending.py
+
       - name: Hexa Dragmar body art
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_hexa_body_art_and_contrast.py

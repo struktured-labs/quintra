@@ -1,4 +1,5 @@
-#pragma bank 36
+#pragma bank 39
+// Bank 39 (#572): main now pins the ending and fold-star files to bank 36. The loop maps BANK(rush_enter) for the screen hooks.
 // BOSS RUSH — see boss_rush.h and /tmp/quintra-boss-rush-design.md.
 //
 // Every fight reuses the campaign arena: ROOM regenerates the boss room from

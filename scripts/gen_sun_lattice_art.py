@@ -27,19 +27,26 @@ def pack(rows):
     return out
 
 
+# Laser pass (#185): a thin near-white core in a dark channel, with a glow
+# that pulses thin -> mid -> wide -> mid over the four frames.
+GLOW = (
+    (0, 0, 1, 3, 3, 1, 0, 0),
+    (0, 0, 2, 3, 3, 2, 0, 0),
+    (0, 1, 2, 3, 3, 2, 1, 0),
+    (0, 0, 2, 3, 3, 2, 0, 0),
+)
+
+
 def beam_h(frame):
-    """Horizontal beam: white-hot core, bright halo, saturated edge and a
-    dark outline, with a swell that travels 2px a frame so four frames loop
-    seamlessly across an 8px cell."""
-    profile = (0, 1, 2, 3, 3, 2, 1, 0)
+    """Horizontal laser: a 2px white-hot core, a glow that pulses with the
+    frame, and a hot spark that runs along the core 2px a frame, so four
+    frames loop seamlessly across an 8px cell and every frame differs."""
+    profile = GLOW[frame]
     rows = [[profile[y]] * 8 for y in range(8)]
-    for dx in (0, 1):
-        x = (frame * 2 + dx) % 8
-        # The swell pushes every band outward by a pixel.
-        for y, c in enumerate((1, 2, 3, 3, 3, 3, 2, 1)):
-            rows[y][x] = c
-    # A cooler mote runs the other way inside the core: the shimmer.
-    rows[3 + (frame & 1)][(5 - frame * 2) % 8] = 2
+    x = (frame * 2) % 8
+    # The spark flares the core a pixel wider where it passes.
+    rows[2][x] = rows[5][x] = 3
+    rows[1][x] = rows[6][x] = max(rows[1][x], 1)
     return rows
 
 
@@ -52,11 +59,11 @@ def beam_v(frame):
 
 
 def beam_x(frame):
-    """Crossing: the brighter of the two beams wins each pixel, and the
-    corners of the centre breathe."""
+    """Crossing: the brighter of the two lasers wins each pixel, and the
+    hot centre flares on the wide-glow frame."""
     h, v = beam_h(frame), beam_v(frame)
     rows = [[max(h[y][x], v[y][x]) for x in range(8)] for y in range(8)]
-    if frame & 1:
+    if frame == 2:
         for x, y in ((2, 2), (5, 2), (2, 5), (5, 5)):
             rows[y][x] = 3
     return rows

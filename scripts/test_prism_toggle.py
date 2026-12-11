@@ -7,7 +7,8 @@ Toggle (Stages 1, 2, 3 and 6 here, covering all three template tiers):
 * the cart's chamber matches the Rust reference (`prism-dump`), tile by tile;
 * barriers are solid pillars in the raised colour, tinted floor otherwise,
   and the orb glows in the colour that is up (Compass/HUD clarity);
-* a melee strike on an orb flips both barrier sets; the orb never shatters;
+* a melee strike on an orb flips both barrier sets, and so does Wolfkin's
+  standing spin (once per swing); the orb never shatters;
 * standing on the gold seal unlocks the room, persists the slot bit, and
   lowers every barrier so the way back out is open;
 * the open ring has a restored, slightly denser guard pack, and exactly one
@@ -273,6 +274,17 @@ def run_stage(stage, frames):
         check_barriers(pb, r, raised ^ 1)
         frames.append(pb.screen.image.copy())
         save_scaled(pb.screen.image, f"prism-stage{stage + 1}-flipped.png")
+        # Wolfkin's standing attack is the parented blade (a spin), not a
+        # travelling stab; it must strike the orb too, exactly once per
+        # swing: the 21-frame spin outlasts the orb's 20-frame cooldown.
+        side = slh.strike(pb, PL, TM, ox, oy,
+                          lambda: pb.memory[RAISED] == raised, frames=60,
+                          hold=False)
+        assert side, f"standing strike at orb {ox},{oy} did not flip back"
+        for _ in range(40):
+            pb.tick()
+        assert pb.memory[TM + oy * 20 + ox] == CRYSTAL, "orb shattered"
+        check_barriers(pb, r, raised)
         # The seal: feet on the gold plate. The inmate must not block this.
         gx, gy = goal
         put16(pb, PL + 9, gx * 8 - 8 + 8)

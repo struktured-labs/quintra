@@ -1,4 +1,5 @@
-#pragma bank 36
+#pragma bank 37
+// Bank 37 (#572): main now pins the ending and fold-star files to bank 36.
 // Title records page (SELECT on the title). Its strings and layout used to
 // live in title.c, but title.c's bank 12 sits at the layout floor; one banked
 // call from there keeps the page and frees the room the Boss Rush hook needs.

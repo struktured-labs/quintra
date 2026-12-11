@@ -899,8 +899,13 @@ with an animated core and glow where it ends.
   WRAM (`beam_flare()` walks the beam bits; at most four walks under 20
   cells). Beams that end in a mirror, wedge or Obelisk do not flare: the
   mirror glint and the lit Obelisk already mark those.
-- **Beam tiles (pending).** Redrawing the 7 bank-1 lattice tiles as a thin
-  white-hot core with a pulsing glow needs GPT Image 2.6 renders through the
-  sprite pipeline. Budget: keep the 7 slots at BG 56..62 (neighbours are all
-  taken), 4 animation frames each, same `BGPAL_CRYSTAL` 4-shade ramp, and
-  the beam must still tile seamlessly and read on DMG-like contrast.
+- **Beam tiles (shipped, hand-drawn).** No GPT Image renders: the 7 bank-1
+  slots at BG 56..62 keep their 4 frames and the `BGPAL_CRYSTAL` ramp, and
+  `scripts/gen_sun_lattice_art.py` now draws the beams as a laser. A 2px
+  near-white core (shade 3) sits in a dark channel, and its glow pulses
+  thin, mid, wide, mid (shades 1 to 2, one pixel out to two). A spark
+  flares the core a pixel wider as it runs 2px a frame, and the crossing
+  flares its corners on the wide-glow frame. Every frame of every beam tile
+  differs, so `test_sun_lattice_anim` still sees four, and the beams still
+  tile seamlessly because each row is constant apart from the spark column,
+  which loops every 8px.

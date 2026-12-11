@@ -5,8 +5,8 @@ docs/superpowers/specs/2026-11-27-fractal-tendril-variants.md §3.1 and §3.6:
 
   * N comes from the stage's content row (Normal / Easy). The endless descent
     keeps the last stage's row.
-  * On Normal, an elite or alpha Fold Star shows at least N=2 (Ember's first
-    sighting stays the base lesson for ordinary stars). Easy keeps the table.
+  * Carmelo's call (2026-12-11, #263 slice 2): Normal N=2 on stages 3-5 and
+    N=3 from stage 6; Easy stays at N=1. Elites get no bump.
   * Per room, at most two Fold Stars are fractal (N>=2) and at most one is
     N=3. Extras are demoted, never despawned.
 
@@ -34,7 +34,7 @@ FOLD_STAR = 11
 DEPTH_SET = 0x80
 
 # content/src/stages.rs fold_depth, [Normal, Easy] per stage id 0..8.
-TABLE = [(1, 1), (1, 1), (1, 1), (2, 1), (2, 1), (2, 1), (2, 2), (3, 2), (3, 2)]
+TABLE = [(1, 1), (1, 1), (2, 1), (2, 1), (2, 1), (3, 1), (3, 1), (3, 1), (3, 1)]
 
 failures = []
 
@@ -133,7 +133,7 @@ def run_case(pb, stage, difficulty, flags_list):
 def base_behaviour(pb):
     """Today's N=1 bloom: 60 contracted, 83 expanded, harmless FX echoes."""
     clear_entities(pb)
-    pb.memory[RS + RS_BOSSES] = 2              # Ember, N=1
+    pb.memory[RS + RS_BOSSES] = 1              # Verdant, N=1
     pb.memory[RS + RS_DIFFICULTY] = NORMAL
     hx, hy = hero_xy(pb)
     # clock 1 + state 1: the next update flips into the contracted phase.
@@ -178,16 +178,16 @@ def main():
         got = run_case(pb, 12, NORMAL, [0])
         check(got == [3], f"endless Normal keeps N=3: {got}")
         got = run_case(pb, 12, EASY, [0])
-        check(got == [2], f"endless Easy keeps N=2: {got}")
-        got = run_case(pb, 2, NORMAL, [EF_ELITE, EF_ALPHA, 0])
-        check(got == [2, 2, 1], f"Ember Normal elite/alpha bloom at N=2: {got}")
+        check(got == [1], f"endless Easy keeps N=1: {got}")
+        got = run_case(pb, 1, NORMAL, [EF_ELITE, EF_ALPHA])
+        check(got == [1, 1], f"no elite/alpha bump before stage 3: {got}")
         got = run_case(pb, 2, EASY, [EF_ELITE])
         check(got == [1], f"Ember Easy elite stays N=1: {got}")
         got = run_case(pb, 8, NORMAL, [0, 0, 0, 0])
         check(got == [3, 2, 1, 1],
               f"room cap: one N=3, two fractal, extras demoted not despawned: {got}")
         got = run_case(pb, 8, EASY, [0, 0, 0])
-        check(got == [2, 2, 1], f"Easy room cap: two fractal at most: {got}")
+        check(got == [1, 1, 1], f"Easy stays at the base form: {got}")
         base_behaviour(pb)
     finally:
         pb.stop(save=False)

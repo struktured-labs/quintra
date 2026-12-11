@@ -34,8 +34,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   bytes 196..261  Game Over palettes, shards and animation state (#189);
 //                   the design-fold death card uses 196..198 (#572)
 //   bytes 262..264  PACK SLOTS cursor and A-hold drop state (#301)
-//   bytes 265..268  victory screen pulse, spark pose, ending frames (#256)
-//   bytes 269..271  Compass view shift and frame row (map_frame.h, #572)
+//   byte   265      victory screen pulse (#256)
+//   bytes 266..274  animated ending frame counter and scene state (#326)
+//   bytes 275..277  Compass view shift and frame row (map_frame.h, #572)
 // A borrower must be rebuilt on its screen's entry and must not be read
 // while a room is being built or a reward snapped (the flood's only
 // callers); the Compass opens over a paused room and runs neither.
@@ -47,6 +48,7 @@ extern u16 reach_queue[];
 #define SCRATCH_GAMEOVER    ((u8 *)reach_queue + 196)
 #define SCRATCH_PACK_SLOTS  ((u8 *)reach_queue + 262)
 #define SCRATCH_VICTORY     ((u8 *)reach_queue + 265)
-#define SCRATCH_MAP_SHIFT   ((u8 *)reach_queue + 269)
+#define SCRATCH_ENDING      ((u8 *)reach_queue + 266)
+#define SCRATCH_MAP_SHIFT   ((u8 *)reach_queue + 275)
 
 #endif
