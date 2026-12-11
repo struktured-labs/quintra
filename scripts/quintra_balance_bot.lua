@@ -4471,6 +4471,7 @@ FACET_RAM_MIN_GAP = 22
 FACET_RAM_REAR = 24
 FACET_RAM_FLANK = 32
 FACET_RAM_SHOT_WARN = 24
+FACET_RAM_BEHIND = 12
 
 function facet_ram_cell_open(x, y)
     if x < 0 or y < 0 or x > QUINTRA_ARENA_W - 16
@@ -4495,6 +4496,17 @@ function facet_ram_keys(px, py, dx, dy, target, held_style)
         or (facing == 2 and px < target.x)
         or (facing == 4 and py < target.y)
         or (facing == 6 and px > target.x)
+    -- Off its row, behind means clear of the body along its axis. A hero
+    -- 4-11px behind a Ram walking east, 26px above it, still overlaps it,
+    -- and the straight step onto its row was a contact hit (weekly seed 1,
+    -- room 8, Picsean): go round instead. On the row, backing out is right.
+    local along = (facing == 0 or facing == 4) and math.abs(py - target.y)
+        or math.abs(px - target.x)
+    local across = (facing == 0 or facing == 4) and math.abs(px - target.x)
+        or math.abs(py - target.y)
+    if rear_side and along < FACET_RAM_BEHIND and across > 8 then
+        rear_side = false
+    end
     local vertical = (rear_aim == KEY_UP or rear_aim == KEY_DOWN)
     local rear_offaxis = vertical and math.abs(dx) or math.abs(dy)
     local rear_gap = vertical and math.abs(dy) or math.abs(dx)
@@ -4505,7 +4517,11 @@ function facet_ram_keys(px, py, dx, dy, target, held_style)
             and rear_gap >= FACET_RAM_MIN_GAP
             and rear_gap <= FACET_RAM_MELEE_GAP
     else
-        rear_ready = rear_side
+        -- Every kit fires direction+A, and the direction walks the hero.
+        -- From 10-16px behind it that walk was into the Ram's body (weekly
+        -- seed 1, room 8: Corvin's contact hits). Closer than the claw's
+        -- point-blank gate, fall through to the rear spot 24px back first.
+        rear_ready = rear_side and rear_gap >= FACET_RAM_MIN_GAP
             and ((held_style ~= "ranged" and rear_offaxis <= 16)
                 or (rear_offaxis <= 5 and projectile_lane_clear(
                     px, py, target.x, target.y, rear_aim)))

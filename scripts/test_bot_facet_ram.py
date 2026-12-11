@@ -162,6 +162,33 @@ def test_policy_point_blank_backs_out():
     assert k == GOAL_TAG and gx == 8 + 24, f"swung point-blank (keys {k:#x}, goal {gx})"
 
 
+def test_policy_ranged_close_rear_backs_off():
+    lua = policy()
+    # Weekly seed 1 room 8 (#203): Corvin 10-16px behind a Ram held
+    # Right+A / Down+A and walked into its body. Back off to the rear spot.
+    for gap in (10, 16):
+        for style in ("ranged", "lunge"):
+            k, gx, _ = keys_for(lua, 8 + gap, 38, 8, 38, 6, style=style)
+            assert k == GOAL_TAG and gx == 8 + 24, (
+                f"{style} fired from {gap}px into the body (keys {k:#x})")
+    # From the rear spot itself it fires.
+    k, _, _ = keys_for(lua, 8 + 24, 38, 8, 38, 6, style="ranged")
+    assert k == KEY_A + KEY_LEFT, f"ranged did not fire from 24px (keys {k:#x})"
+
+
+def test_policy_barely_behind_goes_round():
+    lua = policy()
+    # Weekly seed 1 room 8 (#203): a Ram walking east at y 110, Picsean
+    # 4px "behind" it and 26px above. Stepping down onto its row walked into
+    # the body; take the flank line until clear of it instead.
+    k, gx, gy = keys_for(lua, 70, 84, 74, 110, 2, style="ranged")
+    assert k == GOAL_TAG and gy != 110, f"stepped onto the Ram's row (goal {gx},{gy})"
+    assert abs(gy - 110) >= 24, f"not on a flank line (goal y {gy})"
+    # Once clear of the body, in to the rear lane.
+    k, gx, gy = keys_for(lua, 50, 78, 74, 110, 2, style="ranged")
+    assert k == GOAL_TAG and (gx, gy) == (74 - 24, 110), (gx, gy)
+
+
 def test_policy_leaves_rear_lane_before_the_shot():
     lua = policy()
     # Inside the gate, but the Ram's rear shot is 10 frames out (its
@@ -179,6 +206,8 @@ def main():
                test_policy_wall_rear_never_crosses_body,
                test_policy_open_rear_goes_round, test_policy_point_blank_backs_out,
                test_policy_leaves_rear_lane_before_the_shot,
+               test_policy_ranged_close_rear_backs_off,
+               test_policy_barely_behind_goes_round,
                test_cart_rear_reach_matches_gate):
         fn()
         print(f"  ok {fn.__name__}")
