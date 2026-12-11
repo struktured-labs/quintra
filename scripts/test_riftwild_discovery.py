@@ -71,7 +71,13 @@ try:
     assert pb.memory[pl + 3] == before + 2
     assert pb.memory[a['_room_major_reward_pending']] > 0
     pb.screen.image.save(str(out / 'claim.png'))
+    # The reward card opens about 180 frames after the claim; how many
+    # exactly depends on where loop updates end (#646 moved it 5 frames).
     step(180)
+    for _ in range(60):
+        if pb.memory[a['_loop_current_screen']] == 10:
+            break
+        step(1)
     pb.screen.image.save(str(out / 'reward-card.png'))
     assert pb.memory[a['_loop_current_screen']] == 10
     pb.button_press('b'); step(12); pb.button_release('b'); step(30)

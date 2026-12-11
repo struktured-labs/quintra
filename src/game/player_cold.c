@@ -69,8 +69,8 @@ void player_apply_class(u8 class_id) BANKED {
     player.starter_weapon = (u8)c->starter_weapon;
     player.active_item    = (u8)c->signature_active;
 
-    // Stat-shaped passives apply at init; behavioral ones (Corvin's
-    // HP-sight, Picsean's fast MP, Vespine's poison synergy) are keyed off
+    // Stat-shaped passives apply at init; behavioral ones (Corvin's fall
+    // immunity, Picsean's fast MP, Vespine's poison synergy) are keyed off
     // passive_perk/class at their point of effect.
     switch (c->passive_perk) {
         case 1:   // Wolfkin: +20% move speed

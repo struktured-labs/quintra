@@ -42,6 +42,17 @@ def press(pb, button, held=4, released=4):
         pb.tick()
 
 
+def sync_loop(pb, limit=8):
+    """Tick until the main loop finishes an update, so pokes are not lost."""
+    counter = addr("_loop_frame_counter")
+    start = pb.memory[counter]
+    for _ in range(limit):
+        pb.tick()
+        if pb.memory[counter] != start:
+            return
+    raise AssertionError("main loop did not advance")
+
+
 def boot(class_moves):
     pb = PyBoy(str(ROM), window="null", cgb=True)
     for _ in range(240):
@@ -136,41 +147,26 @@ def main():
 
         # A real hostile projectile must select the class-specific recoil art,
         # not merely flash the idle sprite or change the HP number.
+        # Poke at a loop boundary, not mid-update: a lagging iteration still
+        # holds the hero and entity table and writes them back over the poke
+        # (#646 made collision faster and moved where that lag falls).
+        sync_loop(pb)
+        for i in range(32 * 28):
+            pb.memory[addr("_entities") + i] = 0
         e = addr("_entities")
         x = pb.memory[PLAYER + X_OFFSET] | pb.memory[PLAYER + X_OFFSET + 1] << 8
         y = pb.memory[PLAYER + Y_OFFSET] | pb.memory[PLAYER + Y_OFFSET + 1] << 8
-        shot_x, shot_y = x + 5, y + 9
-
-        def plant_shot():
-            for i in range(32 * 28):
-                pb.memory[e + i] = 0
-            pb.memory[e] = 1
-            pb.memory[e + 1] = 0x03
-            pb.memory[e + 3], pb.memory[e + 4] = shot_x & 0xFF, shot_x >> 8
-            pb.memory[e + 7], pb.memory[e + 8] = shot_y & 0xFF, shot_y >> 8
-            pb.memory[e + 14] = 1
-            pb.memory[e + 16] = 20
-            pb.memory[e + 25] = 0x66
-            pb.memory[e + 26] = 1
-
-        plant_shot()
+        pb.memory[e] = 1
+        pb.memory[e + 1] = 0x03
+        pb.memory[e + 3], pb.memory[e + 4] = (x + 5) & 0xFF, (x + 5) >> 8
+        pb.memory[e + 7], pb.memory[e + 8] = (y + 9) & 0xFF, (y + 9) >> 8
+        pb.memory[e + 14] = 1
+        pb.memory[e + 16] = 20
+        pb.memory[e + 25] = 0x66
+        pb.memory[e + 26] = 1
         pb.memory[PLAYER + 15] = 0
         hp_before = pb.memory[PLAYER + 2]
         hurt_seen = False
-        # A lag frame can return mid-loop, partway through updating the enemy
-        # that owned slot 0; the resumed loop then writes that enemy's new
-        # position over the planted shot (#682). A motionless shot that is no
-        # longer where it was planted, with no hit taken, was clobbered:
-        # plant it again.
-        for _ in range(4):
-            pb.tick()
-            moved = ((pb.memory[e + 3] | pb.memory[e + 4] << 8) != shot_x
-                     or (pb.memory[e + 7] | pb.memory[e + 8] << 8) != shot_y)
-            if (pb.memory[PLAYER + 2] < hp_before
-                    or not (pb.memory[e + 1] & 0x01) or not moved):
-                break
-            plant_shot()
-            pb.memory[PLAYER + 15] = 0
         for _ in range(24):
             pb.tick()
             # Recoil has one (native) view, in the class's own slot.
