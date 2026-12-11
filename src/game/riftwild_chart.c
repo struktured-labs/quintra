@@ -159,6 +159,55 @@ void riftwild_chart_load_tiles(void) BANKED {
 // lone crag (bank 1) rather than the bank-0 mountain tile, which the field
 // always covers with crag art (#291 slice 5). A tree likewise shows the
 // field's own lone tree (#291 slice 6).
+// Water quadrants show the field's own bank-1 shoreline (#291 slice 7),
+// picked from the four neighbouring chart cells by the field's rules
+// (riftwild_setpiece.c dress_cell). An edge needs known land beyond it:
+// a node (a channel runs under it), the map edge, fog and an unrecorded
+// field all count as water, so no shore is drawn into the unknown.
+static u8 chart_water_at(u8 x, u8 y) {
+    u8 dx, dy, cell;
+    u16 off;
+    if (x < 1 || x > 12 || y < 2 || y > 13) return 1;
+    dx = (u8)((x - 1) & 1);
+    dy = (u8)((y - 2) & 1);
+    if (!(dx | dy)) return 1;
+    cell = (u8)(((u8)(y - 2) >> 1) * 6 + ((u8)(x - 1) >> 1));
+    if (!run_state_world_cell_seen(cell)) return 1;
+    off = (u16)(CHART_DATA + cell * RIFTWILD_CHART_CELLS);
+    if (!(SRAM_BASE[off] | SRAM_BASE[off + 1] | SRAM_BASE[off + 2]))
+        return 1;
+    return SRAM_BASE[off + ((dx & dy) ? 2 : dy)] == BGT_WILD_WATER;
+}
+
+static u8 chart_shore(u8 x, u8 y, u8 *attr) {
+    u8 n = !chart_water_at(x, (u8)(y - 1));
+    u8 s = !chart_water_at(x, (u8)(y + 1));
+    u8 w = !chart_water_at((u8)(x - 1), y);
+    u8 e = !chart_water_at((u8)(x + 1), y);
+    u8 land = (u8)(n + s + w + e);
+    u8 a = BGPAL_DOOR | 0x08;   // VRAM bank 1
+    u8 t;
+    if (!land) return BGT_WILD_WATER;   // open water: the bank-0 body
+    if (land == 4) {
+        t = RWA_SHORE_LONE;
+    } else if (land == 3) {
+        if (!s) t = RWA_SHORE_CAP_N;
+        else if (!n) { t = RWA_SHORE_CAP_N; a |= 0x40; }
+        else if (!e) t = RWA_SHORE_CAP_W;
+        else { t = RWA_SHORE_CAP_W; a |= 0x20; }
+    } else if (land == 2 && ((n && s) || (w && e))) {
+        t = n ? RWA_SHORE_STRAIT_H : RWA_SHORE_STRAIT_V;
+    } else {
+        if (s && !n) a |= 0x40;
+        if (e && !w) a |= 0x20;
+        if ((n || s) && (w || e)) t = RWA_SHORE_NW;
+        else if (n || s) t = RWA_SHORE_N;
+        else t = RWA_SHORE_W;
+    }
+    *attr = a;
+    return t;
+}
+
 static void chart_put(u8 x, u8 y, u8 tile) {
     u8 attr = (tile == BGT_WILD_WATER) ? BGPAL_DOOR : BGPAL_FLOOR;
     if (tile == BGT_GRASS) return;   // recorded, but open ground
@@ -168,6 +217,8 @@ static void chart_put(u8 x, u8 y, u8 tile) {
     } else if (tile == BGT_WILD_MOUNTAIN || tile == BGT_TREE) {
         tile = (tile == BGT_TREE) ? RWA_TREE_LONE : RWA_CRAG_LONE;
         attr = BGPAL_FLOOR | 0x08;   // VRAM bank 1
+    } else if (tile == BGT_WILD_WATER) {
+        tile = chart_shore(x, y, &attr);
     } else if (tile == BGT_WILD_REEDS) {
         tile = (u8)(tile - BGT_WILD_MOUNTAIN + RIFTWILD_CHART_ART_SLOT);
     }

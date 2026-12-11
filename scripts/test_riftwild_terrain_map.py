@@ -40,6 +40,12 @@ FEATURES = (WATER, MOUNTAIN, TREE, REEDS, STONE, STUMP, FLOWER, HOLE)
 HOLE_MARK, BGPAL_CRACK = 22, 4   # riftwild_art.h RWA_HOLE_N
 CRAG_MARK = 27                   # riftwild_art.h RWA_CRAG_LONE (slice 5)
 TREE_MARK = 26                   # riftwild_art.h RWA_TREE_LONE (slice 6)
+# riftwild_art.h shoreline pieces (slice 7).
+SHORE_N, SHORE_W, SHORE_NW = 18, 19, 20
+SHORE_LONE, SHORE_CAP_N, SHORE_CAP_W = 30, 31, 32
+SHORE_STRAIT_H, SHORE_STRAIT_V = 33, 34
+SHORE_MARKS = (SHORE_N, SHORE_W, SHORE_NW, SHORE_LONE, SHORE_CAP_N,
+               SHORE_CAP_W, SHORE_STRAIT_H, SHORE_STRAIT_V)
 ART_SLOT = 114
 MIN_SAMPLES = 6
 CHART_BANK, CHART_DATA = 2, 16
@@ -81,10 +87,28 @@ def record(pb, field):
     return [sram(pb, base + i) for i in range(3)]
 
 
+# run_state world_seen bits 0..35 (test_regional_riftwild.py offsets).
+SEEN_BYTES = ((21, 8), (22, 8), (48, 8), (49, 8), (50, 4))
+
+
+def known_records(pb):
+    """Every seen field's chart record, as riftwild_chart.c reads its
+    neighbours: a field recorded before this test hooked the cart counts."""
+    out, cell = {}, 0
+    for off, bits in SEEN_BYTES:
+        byte = pb.memory[D.RS + off]
+        for b in range(bits):
+            if byte >> b & 1:
+                out[cell] = record(pb, cell)
+            cell += 1
+    return out
+
+
 def bg_map(pb):
-    # Palette plus the VRAM bank bit: climate marks are bank-1 tiles.
+    # Palette, the VRAM bank bit (climate marks are bank-1 tiles) and the
+    # X/Y flips (shoreline pieces face their land).
     return [(pb.memory[0, 0x9800 + y * 32 + x],
-             pb.memory[1, 0x9800 + y * 32 + x] & 0x0F)
+             pb.memory[1, 0x9800 + y * 32 + x] & 0x6F)
             for y in range(18) for x in range(20)]
 
 
@@ -122,7 +146,7 @@ def climate_mark_art():
     body = body[body.index("{") + 1:body.index("};")]
     vals = [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{2})", body)]
     return {i: bytes(vals[i * 16:(i + 1) * 16])
-            for i in (3, 5, 7, HOLE_MARK, CRAG_MARK, TREE_MARK)}
+            for i in (3, 5, 7, HOLE_MARK, CRAG_MARK, TREE_MARK) + SHORE_MARKS}
 
 
 def bank1_tile(pb, tile):
@@ -130,8 +154,55 @@ def bank1_tile(pb, tile):
     return bytes(pb.memory[1, base + tile * 16 + i] for i in range(16))
 
 
-def chart_cells(records):
-    """Map (x, y) -> (tile, attr) the chart should draw."""
+def water_at(records, x, y):
+    """riftwild_chart.c chart_water_at: is chart cell (x, y) water, where a
+    node, the map edge, fog or an unrecorded field counts as water?"""
+    if not (1 <= x <= 12 and 2 <= y <= 13):
+        return True
+    dx, dy = (x - 1) & 1, (y - 2) & 1
+    if not (dx or dy):
+        return True
+    rec = records.get(((y - 2) >> 1) * 6 + ((x - 1) >> 1))
+    if not rec or not any(rec):
+        return True
+    return rec[2 if dx and dy else dy] == WATER
+
+
+def shore(records, x, y):
+    """riftwild_chart.c chart_shore: the (tile, attr) a water cell draws."""
+    n = not water_at(records, x, y - 1)
+    s = not water_at(records, x, y + 1)
+    w = not water_at(records, x - 1, y)
+    e = not water_at(records, x + 1, y)
+    land = n + s + w + e
+    a = BGPAL_DOOR | 0x08
+    if not land:
+        return WATER, BGPAL_DOOR
+    if land == 4:
+        t = SHORE_LONE
+    elif land == 3:
+        if not s:
+            t = SHORE_CAP_N
+        elif not n:
+            t, a = SHORE_CAP_N, a | 0x40
+        elif not e:
+            t = SHORE_CAP_W
+        else:
+            t, a = SHORE_CAP_W, a | 0x20
+    elif land == 2 and ((n and s) or (w and e)):
+        t = SHORE_STRAIT_H if n else SHORE_STRAIT_V
+    else:
+        if s and not n:
+            a |= 0x40
+        if e and not w:
+            a |= 0x20
+        t = SHORE_NW if (n or s) and (w or e) else (SHORE_N if n or s else SHORE_W)
+    return t, a
+
+
+def chart_cells(records, known):
+    """Map (x, y) -> (tile, attr) the chart should draw. Water edges look
+    at every seen field's record (known), not only the sampled ones."""
     cells = {}
     for field, rec in records.items():
         r, c = divmod(field, 6)
@@ -151,7 +222,10 @@ def chart_cells(records):
                 mark = CRAG_MARK if tile == MOUNTAIN else TREE_MARK
                 cells[(x + dx, y + dy)] = (mark, BGPAL_FLOOR | 0x08)
                 continue
-            attr = BGPAL_DOOR if tile == WATER else BGPAL_FLOOR
+            if tile == WATER:
+                cells[(x + dx, y + dy)] = shore(known, x + dx, y + dy)
+                continue
+            attr = BGPAL_FLOOR
             shown = tile - MOUNTAIN + ART_SLOT if tile == REEDS else tile
             cells[(x + dx, y + dy)] = (shown, attr)
     return cells
@@ -190,6 +264,7 @@ def main():
     D.calm(pb)
     open_compass(pb, D.SCREEN, wait_lcd=True)
     charted = bg_map(pb)
+    known = known_records(pb)
     assert vram_tiles(pb, ART_SLOT, 2) == art, (
         "Compass chart slots do not hold the mountain/reed art")
     for mark, want in climate_mark_art().items():
@@ -208,7 +283,7 @@ def main():
     for i, b in enumerate(seed):
         pb.memory[D.RS + RS_SEED + i] = b
 
-    expect = chart_cells(records)
+    expect = chart_cells(records, known)
     drawn = set()
     for i, (got, base) in enumerate(zip(charted, plain)):
         xy = (i % 20, i // 20)
@@ -217,7 +292,9 @@ def main():
         assert xy in expect, (
             f"chart changed non-chart cell {xy}: {base} -> {got}")
         assert base[0] == 0, f"chart covered a drawn Compass tile at {xy}"
-        assert got == expect[xy], f"chart cell {xy} is {got}, want {expect[xy]}"
+        assert got == expect[xy], (
+            f"chart cell {xy} is {got}, want {expect[xy]} (seen records "
+            f"{known})")
         drawn.add(xy)
     for xy in set(expect) - drawn:
         # Only a walked path (drawn by the grid, after the chart) may cover
@@ -227,9 +304,12 @@ def main():
     assert drawn, "the Compass drew no terrain"
     marks = {got for xy, got in ((xy, charted[xy[1] * 20 + xy[0]]) for xy in drawn)
              if got[1] & 0x08}
-    assert {m[0] for m in marks} == {3, 5, 7, HOLE_MARK, CRAG_MARK, TREE_MARK}, (
+    kinds = {m[0] for m in marks}
+    shores = kinds & set(SHORE_MARKS)
+    assert kinds - shores == {3, 5, 7, HOLE_MARK, CRAG_MARK, TREE_MARK}, (
         f"bank-1 marks drawn {sorted(marks)}: want snow, mud, sand, a "
         "sinkhole, a crag and a tree")
+    assert shores, f"no water cell drew a shoreline: {sorted(marks)}"
 
     # Second visit: the field art must be re-read correctly.
     open_compass(pb, D.SCREEN, wait_lcd=True)
