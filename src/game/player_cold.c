@@ -54,6 +54,8 @@ void player_clear_fields(void) BANKED {
     player.curse_rooms = 0;
 }
 
+void player_apply_starter_boosts(void) BANKED;
+
 void player_apply_class(u8 class_id) BANKED {
     const class_def_t *c = &classes[class_id];
     magic_reset();   // a fresh hero starts with no ward or cooldown
@@ -69,28 +71,9 @@ void player_apply_class(u8 class_id) BANKED {
     player.starter_weapon = (u8)c->starter_weapon;
     player.active_item    = (u8)c->signature_active;
 
-    // The starter weapon is never picked up, so pickup.c never applies its
-    // StatBoosts; apply them here (#676: Vespine's Stinger carries +3 LCK).
-    // Content tests limit starter boosts to ATK/DEF/SPD/LCK within the caps,
-    // so no clamp or HUD toast is needed.
-    {
-        u8 i, k;
-        for (i = 0; i < N_ITEMS; ++i) {
-            const item_def_t *it = &items[i];
-            if (it->id != c->starter_weapon) continue;
-            for (k = 0; k < it->n_effects; ++k) {
-                const effect_t *ef = &it->effects[k];
-                if (ef->kind != EFFECT_STAT_BOOST) continue;
-                switch (ef->d0) {
-                    case STAT_ATK: player.atk += ef->d1; break;
-                    case STAT_DEF: player.def += ef->d1; break;
-                    case STAT_SPD: player.spd += ef->d1; break;
-                    case STAT_LCK: player.lck += ef->d1; break;
-                }
-            }
-            break;
-        }
-    }
+    // The starter weapon is never picked up, so its StatBoosts apply here
+    // (#676). Bank 13 is full; the loop lives in bank 34.
+    player_apply_starter_boosts();
 
     // Stat-shaped passives apply at init; behavioral ones (Corvin's
     // HP-sight, Picsean's fast MP, Vespine's poison synergy) are keyed off

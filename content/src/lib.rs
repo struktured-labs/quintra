@@ -157,7 +157,7 @@ mod tests {
     fn starter_weapon_boosts_are_ones_class_init_applies() {
         use quintra_content::{Effect, Stat};
 
-        // player_apply_class (player_cold.c) applies a starter weapon's
+        // player_apply_starter_boosts (player_starter.c) applies a starter weapon's
         // StatBoosts with a plain add, because the starter is never picked
         // up (#676). It handles ATK/DEF/SPD/LCK only and does not clamp, so
         // every starter boost must be one of those and stay inside the cap
