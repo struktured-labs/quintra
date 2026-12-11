@@ -101,6 +101,14 @@ end
 
 local function shot(name)
     settle_display()
+    -- #725: a frame can end inside the #512 OAM guard's copy, which maps
+    -- CGB WRAM bank 2 at 0xD000 for a few hundred cycles. Reading
+    -- loop_current_screen (0xD000 page) then returns bank 2's 0, which looks
+    -- like SCREEN_BOOT. Step out of the copy before reading game state.
+    for _ = 1, 20000 do
+        if (emu:read8(0xFF70) & 7) ~= 2 then break end
+        emu:step()
+    end
     emu:screenshot(OUT_DIR .. "/h_" .. name .. ".png")
     local rc_room = RS_ADDR ~= 0 and rd8(RS_ADDR + 1) or 0xFF
     local vic     = RS_ADDR ~= 0 and rd8(RS_ADDR + 10) or 0xFF
