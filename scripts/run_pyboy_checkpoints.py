@@ -235,26 +235,36 @@ def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
 
 
 BGT_DOOR = 3
+DOOR_EXIT_MARGIN = 12
 
 
-def steps_out_door(obs: dict, pad: int) -> bool:
-    """True when this pad step carries the hero out through a door frame.
+def steps_out_door(obs: dict, pad: int,
+                   margin: int = DOOR_EXIT_MARGIN) -> bool:
+    """True when this pad step heads out through a door the hero is near.
 
-    The step must land the feet box on a BGT_DOOR tile and move toward the
-    room edge that door sits on; walking along or away from a door is fine.
+    Mirrors room.c's door detection: the room is left once x <= 0,
+    x >= width - 16, y <= 0 or y >= height - 16 with BGT_DOOR on that edge
+    at the body's x + 8 / y + 12. Input lag and momentum carry a 2-frame
+    tap 5+ px (stage 3 court: a tap at x 224 exited at 232), so any step
+    toward the edge within DOOR_EXIT_MARGIN px of the threshold counts.
     """
     dx, dy = pad_delta(pad)
     if not (dx or dy):
         return False
     tiles, room_w, room_h = observation_grid(obs)
-    nx, ny = obs["x"] + dx, obs["y"] + dy
-    if not any(0 <= x < room_w * 8 and 0 <= y < room_h * 8
-               and tiles[(y // 8) * room_w + x // 8] == BGT_DOOR
-               for x, y in ((nx + 2, ny + 8), (nx + 13, ny + 8),
-                            (nx + 2, ny + 15), (nx + 13, ny + 15))):
-        return False
-    return ((dx < 0 and nx < 16) or (dx > 0 and nx > room_w * 8 - 32)
-            or (dy < 0 and ny < 16) or (dy > 0 and ny > room_h * 8 - 32))
+    px, py = obs["x"], obs["y"]
+
+    def door(tx: int, ty: int) -> bool:
+        return (0 <= tx < room_w and 0 <= ty < room_h
+                and tiles[ty * room_w + tx] == BGT_DOOR)
+
+    row, col = (py + 12) // 8, (px + 8) // 8
+    return ((dx < 0 and px <= margin and door(0, row))
+            or (dx > 0 and px >= room_w * 8 - 16 - margin
+                and door(room_w - 1, row))
+            or (dy < 0 and py <= margin and door(col, 0))
+            or (dy > 0 and py >= room_h * 8 - 16 - margin
+                and door(col, room_h - 1)))
 
 
 def cell_open(tiles: list[int], room_w: int, room_h: int,
@@ -629,6 +639,10 @@ def _first_hit(obs: dict, poses: list[tuple[int, int]]) -> int:
 
 _evade = {"best_hit": EVADE_HORIZON + 1, "best_pad": 0}
 _dash = {"seq": [], "ready_at": None}   # None: ready now
+# Pad press edges, for spotting an accidental dodge-dash double tap.
+_taps = {"last_pad": 0, "press_at": {}}
+DASH_TAP_WINDOW = 14       # room.c: room_tap_age <= 12 loop passes
+DASH_TRAVEL = 24           # a dash lunges about 20 px
 DASH_TRIGGER = 8            # dash when walking still meets a shot this soon
 DASH_COOLDOWN_PASSES = 34   # room.c room_dash_cd 30, plus the taps
 
@@ -644,6 +658,7 @@ def reset_pilot() -> None:
     _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0)
     _blocked_doors.clear()
     _door_push.update(key=None, since=0)
+    _taps.update(last_pad=0, press_at={})
 
 
 def dash_macro(obs: dict, pad: int) -> None:
@@ -717,6 +732,33 @@ def evade_filter(obs: dict, action: int) -> int:
 
 
 def controller_action(obs: dict, elapsed: int) -> int:
+    """Pilot beat plus press-edge bookkeeping (see _pilot_action).
+
+    The pilot re-presses a direction often (aim taps between route steps).
+    Twice within the cartridge's tap window is a dodge-dash, and a ~20 px
+    lunge from up to DASH_TRAVEL px out carried the hero through the entry
+    door mid-fight (balance_rooms, stage 3 Corvin). Drop that re-press while
+    hostiles are alive; dashes queued by dash_macro are deliberate and kept.
+    """
+    deliberate = bool(_dash["seq"]) if elapsed else False
+    action = _pilot_action(obs, elapsed)
+    deliberate = deliberate or bool(_dash["seq"])
+    pad = action & 0x0F
+    for bit in DIR_ACTIONS:
+        if not pad & bit or _taps["last_pad"] & bit:
+            continue
+        last = _taps["press_at"].get(bit)
+        if (not deliberate and obs["hostiles"] and last is not None
+                and elapsed - last <= DASH_TAP_WINDOW
+                and steps_out_door(obs, bit, DOOR_EXIT_MARGIN + DASH_TRAVEL)):
+            action &= ~bit
+        else:
+            _taps["press_at"][bit] = elapsed
+    _taps["last_pad"] = action & 0x0F
+    return action
+
+
+def _pilot_action(obs: dict, elapsed: int) -> int:
     """Small deterministic survival/combat pilot; no WRAM writes or warps.
 
     B hero powers charge while B is held and cast when it is released, but

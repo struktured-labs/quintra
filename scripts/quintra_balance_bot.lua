@@ -425,12 +425,17 @@ function tick(keys)
     if QH_FILTER then keys = QH_FILTER(keys) end
     if LS ~= 0 and emu:read8(LS) == 10 then
         dialog_input_phase = dialog_input_phase + 1
-        if dialog_input_phase <= 2 then
+        -- #603 (corvin_spore_policy): repeat release/A/release/B in 4-frame
+        -- beats for as long as the dialog is open. dialog_enter paints for
+        -- about 7 frames without polling, so a 2-frame A pulse could land
+        -- entirely inside it; and when B was already held in the room, the
+        -- first poll after enter saw B with no new edge. Holding B after one
+        -- pass then left a Mire reward dialog open for the rest of the run.
+        local beat = (dialog_input_phase - 1) % 16
+        if beat < 4 or (beat >= 8 and beat < 12) then
             keys = 0
-        elseif dialog_input_phase <= 4 then
+        elseif beat < 8 then
             keys = KEY_A
-        elseif dialog_input_phase <= 6 then
-            keys = 0
         else
             keys = KEY_B
         end
@@ -4057,10 +4062,30 @@ end
 --    open floor and at walls). Step off its facing line first, then go
 --    round. If the rear lane is inside a wall, hold that flank: the Ram
 --    re-picks a facing every 56-119 frames and a blocked face turns at once.
+-- Pursuer guard (#203 seed 2). The Rift Sigil walk and the puzzle
+-- controllers both drop combat, so a pilot routed past a live Hornet pack
+-- walked unarmed while it stung: 7 of Sauran's 9 HP in one push-block room.
+-- Those stings land whether or not the hero fights back. So a body within
+-- PURSUER_GUARD_RANGE (Chebyshev px) is fought first, but only while enemy
+-- hits are landing (PURSUER_GUARD_FRAMES since the last one): a penned
+-- trial inmate or a sleeping body never pulls the pilot off its objective.
+-- QUINTRA_BOT_PURSUER_GUARD_RANGE=0 restores the old objective-first walk.
+PURSUER_GUARD_RANGE = tonumber(os.getenv("QUINTRA_BOT_PURSUER_GUARD_RANGE") or "") or 32
+PURSUER_GUARD_FRAMES = 120
+last_enemy_hit_frame = -100000
+
+function pursuer_guard(target, px, py, frame)
+    return target ~= nil and PURSUER_GUARD_RANGE > 0
+        and frame - last_enemy_hit_frame <= PURSUER_GUARD_FRAMES
+        and math.max(math.abs(target.x - px), math.abs(target.y - py))
+            <= PURSUER_GUARD_RANGE
+end
+
 FACET_RAM_MELEE_GAP = tonumber(os.getenv("QUINTRA_BOT_RAM_MELEE_GAP") or "") or 36
 FACET_RAM_MIN_GAP = 22
 FACET_RAM_REAR = 24
 FACET_RAM_FLANK = 32
+FACET_RAM_SHOT_WARN = 24
 
 function facet_ram_cell_open(x, y)
     if x < 0 or y < 0 or x > QUINTRA_ARENA_W - 16
@@ -4100,17 +4125,48 @@ function facet_ram_keys(px, py, dx, dy, target, held_style)
                 or (rear_offaxis <= 5 and projectile_lane_clear(
                     px, py, target.x, target.y, rear_aim)))
     end
-    if rear_ready then return KEY_A + rear_aim end
-    local rear_open = facet_ram_cell_open(rear_x, rear_y)
-    if not rear_side and (rear_offaxis < FACET_RAM_REAR or not rear_open) then
-        -- Off the Ram's line, on the hero's own side of it.
+    -- The Ram fires its 6-damage shot out of the rear lane when ai_data[1]
+    -- (target.clock) reaches 0; the cart blinks and clicks at 14. Run 4's
+    -- Corvin walked into that lane on the beat and lost 5 of 8 HP. Leave
+    -- the lane, or stay out of it, until the shot has gone.
+    if rear_side and (target.clock or 255) <= FACET_RAM_SHOT_WARN
+        and rear_offaxis < 16 then
         local s = vertical and (px >= target.x and 1 or -1)
             or (py >= target.y and 1 or -1)
-        local fx = vertical and target.x + s * FACET_RAM_FLANK or px
-        local fy = vertical and py or target.y + s * FACET_RAM_FLANK
-        if not facet_ram_cell_open(fx, fy) then
-            fx = vertical and target.x - s * FACET_RAM_FLANK or px
-            fy = vertical and py or target.y - s * FACET_RAM_FLANK
+        local ox = vertical and target.x + s * FACET_RAM_FLANK or px
+        local oy = vertical and py or target.y + s * FACET_RAM_FLANK
+        if not facet_ram_cell_open(ox, oy) then
+            ox = vertical and target.x - s * FACET_RAM_FLANK or px
+            oy = vertical and py or target.y - s * FACET_RAM_FLANK
+        end
+        ox = math.max(0, math.min(ox, QUINTRA_ARENA_W - 16))
+        oy = math.max(0, math.min(oy, QUINTRA_ARENA_H - 16))
+        return body_goal_step(px, py, ox, oy)
+    end
+    if rear_ready then return KEY_A + rear_aim end
+    local rear_open = facet_ram_cell_open(rear_x, rear_y)
+    if not rear_side then
+        -- Go round on a flank line FACET_RAM_FLANK off the Ram's axis: first
+        -- off its line, then along the flank until past its body. Cutting
+        -- the corner to the rear spot crossed the path of a Ram walking
+        -- toward the hero (#203 run 4: Corvin and Picsean died in room 0).
+        local s = vertical and (px >= target.x and 1 or -1)
+            or (py >= target.y and 1 or -1)
+        local line = vertical and target.x + s * FACET_RAM_FLANK
+            or target.y + s * FACET_RAM_FLANK
+        if not facet_ram_cell_open(vertical and line or px, vertical and py or line) then
+            s = -s
+            line = vertical and target.x + s * FACET_RAM_FLANK
+                or target.y + s * FACET_RAM_FLANK
+        end
+        local fx, fy
+        if rear_offaxis < FACET_RAM_FLANK - 8 or not rear_open then
+            -- Not on the flank yet (or the rear is walled: hold the flank).
+            fx = vertical and line or px
+            fy = vertical and py or line
+        else
+            fx = vertical and line or rear_x
+            fy = vertical and rear_y or line
         end
         fx = math.max(0, math.min(fx, QUINTRA_ARENA_W - 16))
         fy = math.max(0, math.min(fy, QUINTRA_ARENA_H - 16))
@@ -4206,6 +4262,7 @@ while frames < LIMIT do
         else
             local threat = enemy_target(hit_x, hit_y)
             last_damage_source = threat and threat.kind or 253
+            if threat then last_enemy_hit_frame = frames end
             if (CLASS == 0 or CLASS == 1 or CLASS == 4) and threat then
                 -- Wolfkin, Sauran, and Vespine all use physical lanes. A
                 -- repeated hit from the same body within 90 frames is the
@@ -4583,7 +4640,11 @@ while frames < LIMIT do
             and pickup_target(px, py, hp, hp_max, coins, true))
         or (not target and ((world_mode == 0 and pickup_target(px, py, hp, hp_max, coins))
             or (world_mode == 1 and riftwell_target(px, py, hp, hp_max, mp, mp_max))) or nil)
-    if loot and loot.kind == 11 then target = nil end
+    -- The Sigil outranks optional combat, but not a body already on the
+    -- hero's heels (pursuer_guard, #203).
+    if loot and loot.kind == 11 and not pursuer_guard(target, px, py, frames) then
+        target = nil
+    end
     local shop = (not target and not loot and world_mode == 0)
         and shop_target(px, py, hp, hp_max, mp_max, coins) or nil
     local room_age = frames - room_enter_frame
@@ -4621,6 +4682,11 @@ while frames < LIMIT do
     prism_route_active = false
     local puzzle_keys = world_mode == 0
         and puzzle_controller_step(room, px, py, frames) or nil
+    -- A puzzle waits while a body that is stinging the hero is fought off
+    -- (#203 seed 2: four Hornets stung Sauran 7 times at a push-block room).
+    if puzzle_keys ~= nil and pursuer_guard(target, px, py, frames) then
+        puzzle_keys = nil
+    end
     -- Once the generated Rift Sigil is collected, an optional local-room-2
     -- shortcut may outrank the static Spore's post-objective encounter.
     -- priority than that authored route. Other enemies retain the ordinary
@@ -5727,12 +5793,19 @@ while frames < LIMIT do
             threat = projectile_threat(px, py)
         end
         observed_threat = threat
-        keys = quintra_signature_keys(keys, target, aim, dx, dy, mp, mp_max,
-            active_charge, waiting_star, frames, px, py, hp, threat)
+        -- The Facet Ram policy plans its own route and attack (#203). The
+        -- generic signature cast aims at the body's centre, so inside 28px
+        -- it walked Corvin and Picsean into the armored front casting B
+        -- (run 4: both dead in room 0 inside eight seconds). The unpin
+        -- bait does the same.
+        if target.kind ~= 33 then
+            keys = quintra_signature_keys(keys, target, aim, dx, dy, mp, mp_max,
+                active_charge, waiting_star, frames, px, py, hp, threat)
+        end
         -- Any branch can hold one input while neither body moves (#603):
         -- break a 120-frame freeze with no damage dealt. Giants own their
         -- own spacing, and a Fold Star is waited out on purpose.
-        if target.giant == 0 and target.kind ~= 11 then
+        if target.giant == 0 and target.kind ~= 11 and target.kind ~= 33 then
             keys = recovery_unpin_keys(keys, px, py, aim, frames, room,
                 target, mp)
         end
