@@ -110,8 +110,9 @@ def run_rush(task: dict) -> list[dict]:
         if task.get("hero"):
             # #812: PICK the hero as a player does: SELECT on the reveal page
             # opens class select, DOWN to the hero, A (RUN_INIT rerolls the
-            # kit for that hero; the results page tags the run PICKED). Never
-            # SELECT there (it toggles Easy) or B (back to the title).
+            # kit for that hero; the results page tags the run PICKED). SELECT
+            # there toggles Easy, which is how a player starts an Easy rush:
+            # pressed once only for --difficulty easy. Never B (back to title).
             want = CHAMPIONS.index(task["hero"])
             cursor = syms["_class_select_cursor"]
             screen = env.addrs["_loop_current_screen"]
@@ -128,6 +129,12 @@ def run_rush(task: dict) -> list[dict]:
                 pb.button("down")
                 pb.tick(8)
             assert mem[cursor] == want, f"PICK: cursor {mem[cursor]} never reached {want}"
+            easy = syms["_class_select_easy_mode"]
+            if task.get("difficulty") == "easy":
+                pb.button("select")
+                pb.tick(8)
+            assert mem[easy] == (task.get("difficulty") == "easy"), (
+                f"PICK: class select Easy flag {mem[easy]} for {task.get('difficulty')}")
             pb.button("a")
             for _ in range(600):
                 pb.tick()
@@ -136,6 +143,9 @@ def run_rush(task: dict) -> list[dict]:
             pb.tick(20)
             assert mem[screen] == BOSS and mem[pl] == want, (
                 f"PICK: back on screen {mem[screen]} with hero {mem[pl]}, wanted {want}")
+        difficulty = env.observe()["difficulty"]
+        assert difficulty == task.get("difficulty", "normal"), (
+            f"rush runs {difficulty}, wanted {task.get('difficulty')}")
         seed = int.from_bytes(sram2(mem, R_SEED, 4), "little")
         cls = mem[pl]
         hero = CHAMPIONS[cls] if cls < 5 else str(cls)
@@ -176,7 +186,8 @@ def run_rush(task: dict) -> list[dict]:
                                weapon=mem[pl + PL_WEAPON], dmg_taken=0, hits=0,
                                hp_min=obs["hp"], frames=0, outcome="timeout",
                                hp_kill=-1, heal=0, offers="", took="",
-                               picked=int(bool(task.get("hero"))))
+                               picked=int(bool(task.get("hero"))),
+                               difficulty=difficulty)
                     cur.update(boss_hp0=0, boss_hp_end=0, revived=0, finisher="",
                                inv=sum(1 for i in range(16) if mem[pl + PL_INV + i] != 0xFF))
                     frame = 0
@@ -349,16 +360,21 @@ def main() -> int:
     ap.add_argument("--heroes", nargs="+", choices=CHAMPIONS, default=None,
                     help="pick each hero on class select (the rush's SELECT path) instead of "
                          "the seed's draw; one task per hero per seed and skill")
+    ap.add_argument("--difficulty", choices=("normal", "easy"), default="normal",
+                    help="easy toggles Easy on class select (SELECT) as a player does, "
+                         "so it needs --heroes (the seeded draw never visits class select)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/balance/rush.csv")
     args = ap.parse_args()
+    if args.difficulty == "easy" and not args.heroes:
+        ap.error("--difficulty easy needs --heroes: Easy is chosen on class select")
     tasks = [dict(rom=str(args.rom), skill=s, policy=args.policy,
                   seed=args.seed_base + i * 7919, fight_frames=args.fight_frames,
                   finisher=args.finisher, **{"continue": args.cont},
-                  max_frames=args.max_frames, hero=h)
+                  max_frames=args.max_frames, hero=h, difficulty=args.difficulty)
              for s in args.skills for h in (args.heroes or [None]) for i in range(args.seeds)]
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    fields = ["skill", "policy", "seed", "hero", "picked", "weapon0", "fight", "outcome", "frames",
+    fields = ["skill", "policy", "seed", "hero", "picked", "difficulty", "weapon0", "fight", "outcome", "frames",
               "hp_in", "hp_max", "hp_min", "hp_kill", "boss_hp0", "boss_hp_end", "dmg_taken", "hits", "heal",
               "hp_after_heal", "hp_max_next", "inv", "inv_next", "finisher", "revived", "spoils_left", "spoils_kinds", "atk", "def_", "spd", "lck", "weapon", "offers", "took",
               "run", "reached", "deaths_total"]
