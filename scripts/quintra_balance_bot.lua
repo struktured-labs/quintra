@@ -3005,6 +3005,13 @@ function prism_toggle_step(room, px, py, frame)
     local goal_y = horiz and (oy * 8 - off) or ty * 8
     local drift_along = horiz and math.abs(px - goal_x) or math.abs(py - goal_y)
     local drift_perp = horiz and math.abs(py - goal_y) or math.abs(px - goal_x)
+    -- The orb is a whole tile: any stance whose sample point (origin + off
+    -- + 4) falls inside it lands the strike. Demanding the 1px-centred spot
+    -- stranded Wolfkin (offset -3) at a chamber wall 3px short of it, never
+    -- swinging, until the face was given up (#203 weekly seed 3, room 3).
+    local sample = (horiz and py or px) + off + 4
+    local perp_hits = math.floor(sample / 8) == (horiz and oy or ox)
+    if perp_hits then drift_perp = 0 end
     -- No flip from this face in time: plan around it instead. The clock
     -- starts when the strike is chosen, not when the hero arrives: a shot
     -- offset can put the strike pixel where the body cannot stand, and the
