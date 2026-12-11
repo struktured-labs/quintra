@@ -26,6 +26,10 @@ STILL, MIRE, GLOAM = 1 << 3, 1 << 4, 1 << 5
 ATTUNED = 0b111111                    # six relics: tier II
 FRACTION = addr("_will_charge_fraction")
 TAP_CD_BASE = (36, 45, 30, 30, 40)    # magic.c tap_cd[]
+# Paired reads of per-frame counters: a lag frame in one run of the pair
+# shifts it by one. Every expected gain is 5 or more, except Cure's single
+# half-heart, which is a whole HP value and does not tick, so it stays exact.
+LAG = 1
 
 
 def will_gain(pb, perks, frames=60):
@@ -96,14 +100,14 @@ def check(c):
             f"{name}: Still Heart Will {will} -> {still}, want +25%")
 
         plain, mire = tap_cd(pb, 0), tap_cd(pb, MIRE)
-        assert plain - mire == TAP_CD_BASE[c] >> 2, (
+        assert abs(plain - mire - (TAP_CD_BASE[c] >> 2)) <= LAG, (
             f"{name}: Mire Gland tap cooldown {plain} -> {mire}")
 
         plain, gloam = oath_cd(pb, 0), oath_cd(pb, GLOAM)
-        assert plain - gloam == 32, f"{name}: Gloam Oath cooldown {plain} -> {gloam}"
+        assert abs(plain - gloam - 32) <= LAG, f"{name}: Gloam Oath cooldown {plain} -> {gloam}"
 
         five, six = ward(pb, c, 0b011111), ward(pb, c, ATTUNED)
-        assert six - five == WARD_GAIN[c], (
+        assert abs(six - five - WARD_GAIN[c]) <= (0 if c == 3 else LAG), (
             f"{name}: Attuned ward knob {five} -> {six}, want +{WARD_GAIN[c]}")
         print(f"[stage-perks-2] {name}: Will {will} -> {still}, tap cd -"
               f"{TAP_CD_BASE[c] >> 2}, Oath cd -32, Attuned ward "
