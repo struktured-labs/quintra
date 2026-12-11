@@ -4,7 +4,7 @@
 from quintra_pyboy_env import ACTION_A, ACTION_DOWN, ACTION_LEFT, ACTION_UP
 from run_pyboy_checkpoints import (
     ACTION_RIGHT, _bfs, cell_open, controller_action,
-    giant_orbit_action, grid_step_action,
+    giant_orbit_action, grid_step_action, steps_out_door,
     hostile_firing_action, ordinary_retreat_action, route_to_hostile,
 )
 
@@ -175,6 +175,18 @@ def main() -> None:
     obs = {"x": 107, "y": 72, "tiles": tiles}
     assert grid_step_action(obs, (13, 10), 0, 1) == ACTION_DOWN, \
         "a corner the cartridge slides round must not trigger an alignment step"
+
+    # Mid-fight steps out through a door made two-room shuttles (stage 1 and
+    # 3 courts): only a step onto the door frame toward its edge counts.
+    tiles = [1] * (20 * 17)
+    for row in (8, 9):
+        tiles[row * 20 + 19] = 3
+    obs = {"x": 145, "y": 56, "tiles": tiles}
+    assert steps_out_door(obs, ACTION_RIGHT), "a step onto the east door leaves"
+    assert not steps_out_door(obs, ACTION_LEFT), "walking away from a door is fine"
+    assert not steps_out_door(obs, ACTION_UP), "walking along a door is fine"
+    assert not steps_out_door({"x": 100, "y": 56, "tiles": tiles}, ACTION_RIGHT), \
+        "an interior step is not a door exit"
 
     print("[controller-policy] PASS cardinal aim + honest approach/retreat"
           " + no routes under full-body blockers")

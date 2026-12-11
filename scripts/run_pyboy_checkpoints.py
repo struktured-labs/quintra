@@ -234,6 +234,29 @@ def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
     return away
 
 
+BGT_DOOR = 3
+
+
+def steps_out_door(obs: dict, pad: int) -> bool:
+    """True when this pad step carries the hero out through a door frame.
+
+    The step must land the feet box on a BGT_DOOR tile and move toward the
+    room edge that door sits on; walking along or away from a door is fine.
+    """
+    dx, dy = pad_delta(pad)
+    if not (dx or dy):
+        return False
+    tiles, room_w, room_h = observation_grid(obs)
+    nx, ny = obs["x"] + dx, obs["y"] + dy
+    if not any(0 <= x < room_w * 8 and 0 <= y < room_h * 8
+               and tiles[(y // 8) * room_w + x // 8] == BGT_DOOR
+               for x, y in ((nx + 2, ny + 8), (nx + 13, ny + 8),
+                            (nx + 2, ny + 15), (nx + 13, ny + 15))):
+        return False
+    return ((dx < 0 and nx < 16) or (dx > 0 and nx > room_w * 8 - 32)
+            or (dy < 0 and ny < 16) or (dy > 0 and ny > room_h * 8 - 32))
+
+
 def cell_open(tiles: list[int], room_w: int, room_h: int,
               x: int, y: int) -> bool:
     """pose_open for the grid-aligned pose of tile cell (x, y).
@@ -714,6 +737,12 @@ def controller_action(obs: dict, elapsed: int) -> int:
         return _will_lane | ACTION_A
     _evade["best_hit"] = EVADE_HORIZON + 1
     action = evade_filter(obs, _controller_action(obs, elapsed))
+    if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
+        # Mid-fight, a retreat, firing tap or dodge at the entry door walked
+        # the hero out of the room. It re-entered into the same pack at the
+        # same door and backed out again: a two-room shuttle (stage 1 and 3
+        # courts). Hold the pose and keep the attack bits instead.
+        action &= ~0x0F
     counter = obs.get("loop_counter", 0)
     if (_evade["best_hit"] <= DASH_TRIGGER and not obs["iframes"]
             and (_dash["ready_at"] is None
