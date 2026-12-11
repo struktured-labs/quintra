@@ -285,7 +285,7 @@ def main():
         f"Kilnback/Cinder Rex pacing cap drifted: {pb.memory[cinder + 14]}")
     pb.stop(save=False)
     pb, frost = enter_boss(3, keep_open=True)
-    assert pb.memory[frost + 14] == 150, (
+    assert pb.memory[frost + 14] == 112, (  # 150 x 0.75 on Normal (#202)
         f"Frost Vault HP balance cap drifted: {pb.memory[frost + 14]}")
     assert pb.memory[frost + 25] == 0xDD, (
         "Frost Vault giant did not receive its tighter late-run contact body")

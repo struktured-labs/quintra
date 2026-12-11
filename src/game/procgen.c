@@ -32,7 +32,7 @@
 // #202: stages 4-9 joined the table; 100 keeps that Colossus's full HP.
 #define COLOSSUS_HP_STAGES 9
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 32, 27,  100, 100, 100,  40, 45, 20 };
+    40, 32, 27,  75, 45, 40,  40, 45, 20 };
 
 u8 procgen_current_room_is_boss;
 u8 procgen_current_room_is_large;
