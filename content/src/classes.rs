@@ -54,10 +54,9 @@ pub const CORVIN: Class = Class {
     // monsters never show a bar). Corvin's live trait is crossing holes
     // (stage_event_hazards.c); the card and manual say so (#676).
     passive_perk:  PERK_SEE_HP_REVEAL,
-    // Featherbarb's returning arc demands sustained positioning time. Seven
-    // hearts compensate for low DEF through the first Riftwild crossing
-    // without inflating its safe ranged damage.
-    base_stats: BaseStats { hp_max: 8, mp_max: 8, atk: 2, def: 1, spd: 4 },
+    // #214: Corvin is the glass cannon. Three hearts (Vespine's floor) pay
+    // for the hardest-hitting long-range A shot (Featherbarb 3 + ATK 2).
+    base_stats: BaseStats { hp_max: 6, mp_max: 8, atk: 2, def: 1, spd: 4 },
 };
 
 pub const PICSEAN: Class = Class {

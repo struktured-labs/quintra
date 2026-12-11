@@ -1909,6 +1909,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 {
                     u8 shot = projectile_spawn_player(dir8_dx[dir],
                         dir8_dy[dir], dmg, w->p2);
+                    projectile_tail_fan(shot, dir, dmg);   // #214 Sauran sweep
                     if (room_weapon_surge_ticks && shot != 0xFF) {
                         // Surge is one purchasable/drop-based power window, but
                         // it should amplify the shape of the vessel's actual A
