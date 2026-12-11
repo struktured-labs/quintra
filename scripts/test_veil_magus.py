@@ -5,6 +5,9 @@ from quintra_new_monsters import (
     ENEMY_VEIL_MAGUS, OFF_X, OFF_Y, OFF_AI2, ENTITY_SIZE,
 )
 from test_will_max import put16
+from test_stage_archetypes import addr
+
+ROOM_WORLD_HEIGHT = addr("_room_world_height")
 
 def projectile_slots(pb):
     out = []
@@ -53,6 +56,39 @@ def main():
     assert appeared, "Veil Magus never reappeared on a walkable cell"
     assert bolts >= 1, "Veil Magus never fired a bolt"
     print("[veil-magus] PASS spawn, wall-safe blink, one bolt", appeared[0])
+    check_scrolling_room()
+
+
+def check_scrolling_room():
+    """#777: in a scrolling room, entity_update skips an enemy without
+    EF_ON_SCREEN, and the camera refresh that restores the flag only runs
+    on a sector change. A vanished Magus clears its own flag, so with a
+    still hero it never ticked again and sealed the room for good."""
+    pb = boot(0)
+    spawn_arena(pb)
+    for i in range(20 * 17):
+        pb.memory[TILEMAP + i] = 1
+    put16(pb, PLAYER + 9, 80)
+    put16(pb, PLAYER + 11, 72)
+    e = poke_enemy(pb, ENEMY_VEIL_MAGUS, 40, 40, hp=12)
+    pb.memory[ROOM_WORLD_HEIGHT] = 248
+    gone_at = back_at = None
+    for frame in range(400):
+        pb.memory[PLAYER + 15] = 120
+        pb.memory[ROOM_WORLD_HEIGHT] = 248
+        pb.tick()
+        phase = pb.memory[e + OFF_AI2]
+        if gone_at is None and phase == 2:
+            gone_at = frame
+        elif gone_at is not None and phase != 2:
+            back_at = frame
+            break
+    pb.stop(save=False)
+    assert gone_at is not None, "scrolling room: Veil Magus never vanished"
+    assert back_at is not None, (
+        f"scrolling room: Veil Magus vanished at frame {gone_at} and never "
+        "came back (frozen without EF_ON_SCREEN)")
+    print(f"[veil-magus] PASS scrolling room: gone {gone_at}, back {back_at}")
 
 if __name__ == "__main__":
     main()

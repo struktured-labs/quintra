@@ -188,6 +188,10 @@ void entity_update_nonprojectile(u8 idx) {
                 // its hidden return timer must still reach materialization.
                 || (e->ai_data[0] == ENEMY_SHADE
                     && e->ai_data[2] != 0)
+                // So does a vanished Veil Magus (phase 2): only its own tick
+                // brings it back, and a still camera never re-flags it (#777).
+                || (e->ai_data[0] == ENEMY_VEIL_MAGUS
+                    && e->ai_data[2] == 2)
                 || (e->flags & EF_ON_SCREEN)) {
                 if (enemy_status_kind[idx] == QSTATUS_NONE) {
                     status_enemy_actor = idx;

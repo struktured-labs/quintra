@@ -187,6 +187,28 @@ def main() -> None:
     assert not steps_out_door(obs, ACTION_UP), "walking along a door is fine"
     assert not steps_out_door({"x": 100, "y": 56, "tiles": tiles}, ACTION_RIGHT), \
         "an interior step is not a door exit"
+    # Lag and momentum carry a tap 5+ px: at x 136 the next pixel is not
+    # on the door yet, but the step still leaves (stage 3 court, Corvin).
+    assert steps_out_door({"x": 136, "y": 56, "tiles": tiles}, ACTION_RIGHT), \
+        "a step toward the door inside the exit margin leaves"
+
+    # The pilot's own taps: RIGHT, LEFT, RIGHT inside the cartridge's tap
+    # window is an unintended dodge-dash, and from x 110 its lunge reaches
+    # the east door mid-fight (balance_rooms stage 3 Corvin left the room
+    # 2 of 3 seeds). The re-press is dropped; away from doors it is kept.
+    import run_pyboy_checkpoints as pilot
+    beats = iter((ACTION_RIGHT, ACTION_LEFT, ACTION_RIGHT) * 2)
+    real = pilot._pilot_action
+    pilot._pilot_action = lambda obs, elapsed: next(beats)
+    try:
+        near = {"x": 110, "y": 56, "tiles": tiles, "hostiles": [{"x": 40, "y": 56}]}
+        assert [pilot.controller_action(near, t) for t in (0, 2, 4)] == \
+            [ACTION_RIGHT, ACTION_LEFT, 0], "a door-bound accidental double tap is dropped"
+        far = dict(near, x=60)
+        assert [pilot.controller_action(far, t) for t in (0, 2, 4)] == \
+            [ACTION_RIGHT, ACTION_LEFT, ACTION_RIGHT], "taps away from doors are untouched"
+    finally:
+        pilot._pilot_action = real
 
     print("[controller-policy] PASS cardinal aim + honest approach/retreat"
           " + no routes under full-body blockers")

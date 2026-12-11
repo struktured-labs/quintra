@@ -25,6 +25,7 @@
 #include "render/tiles.h"
 #include "render/large_boss.h"
 #include "content.h"
+#include "game/boss_rush.h"
 
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
 // and Easy); the average-tier pilot could not win them.
@@ -1512,6 +1513,8 @@ void procgen_generate_room_body(void) BANKED {
                     if (stage < COLOSSUS_HP_STAGES)
                         entities[idx].hp = (u8)((u16)entities[idx].hp
                             * normal_colossus_hp_pct[stage] / 100);
+                    if (rush_active)   // #757: Boss Rush HP share
+                        entities[idx].hp = rush_colossus_hp(stage, entities[idx].hp);
                     entities[idx].damage = (u8)(entities[idx].damage
                         + stage_boss_dmg[pow]);
                 }
