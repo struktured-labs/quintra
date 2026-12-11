@@ -69,6 +69,29 @@ void player_apply_class(u8 class_id) BANKED {
     player.starter_weapon = (u8)c->starter_weapon;
     player.active_item    = (u8)c->signature_active;
 
+    // The starter weapon is never picked up, so pickup.c never applies its
+    // StatBoosts; apply them here (#676: Vespine's Stinger carries +3 LCK).
+    // Content tests limit starter boosts to ATK/DEF/SPD/LCK within the caps,
+    // so no clamp or HUD toast is needed.
+    {
+        u8 i, k;
+        for (i = 0; i < N_ITEMS; ++i) {
+            const item_def_t *it = &items[i];
+            if (it->id != c->starter_weapon) continue;
+            for (k = 0; k < it->n_effects; ++k) {
+                const effect_t *ef = &it->effects[k];
+                if (ef->kind != EFFECT_STAT_BOOST) continue;
+                switch (ef->d0) {
+                    case STAT_ATK: player.atk += ef->d1; break;
+                    case STAT_DEF: player.def += ef->d1; break;
+                    case STAT_SPD: player.spd += ef->d1; break;
+                    case STAT_LCK: player.lck += ef->d1; break;
+                }
+            }
+            break;
+        }
+    }
+
     // Stat-shaped passives apply at init; behavioral ones (Corvin's
     // HP-sight, Picsean's fast MP, Vespine's poison synergy) are keyed off
     // passive_perk/class at their point of effect.

@@ -154,6 +154,45 @@ mod tests {
     }
 
     #[test]
+    fn starter_weapon_boosts_are_ones_class_init_applies() {
+        use quintra_content::{Effect, Stat};
+
+        // player_apply_class (player_cold.c) applies a starter weapon's
+        // StatBoosts with a plain add, because the starter is never picked
+        // up (#676). It handles ATK/DEF/SPD/LCK only and does not clamp, so
+        // every starter boost must be one of those and stay inside the cap
+        // pickup.c enforces. Wolfkin's +1 SPD perk is counted too.
+        let r = registry();
+        let mut stinger_lck = None;
+        for class in &r.classes {
+            let weapon = r.items.iter()
+                .find(|item| item.id == class.starter_weapon)
+                .expect("registered starter weapon");
+            for effect in weapon.effects {
+                let Effect::StatBoost { stat, delta } = *effect else { continue };
+                assert!(delta > 0, "{}: negative starter boost", weapon.name);
+                let delta = delta as u8;
+                let perk = u8::from(class.id == classes::WOLFKIN.id);
+                let (base, cap) = match stat {
+                    Stat::Atk => (class.base_stats.atk, 15),
+                    Stat::Def => (class.base_stats.def, 10),
+                    Stat::Spd => (class.base_stats.spd + perk, 12),
+                    Stat::Lck => (0, 10),
+                    other => panic!(
+                        "{}: starter boost to {other:?} is not applied at class init",
+                        weapon.name),
+                };
+                assert!(base + delta <= cap, "{}: starter {stat:?} passes its cap", weapon.name);
+                if class.id == classes::VESPINE.id && stat == Stat::Lck {
+                    stinger_lck = Some(delta);
+                }
+            }
+        }
+        // The manual promises Vespine "a luck bonus on the weapon itself".
+        assert_eq!(stinger_lck, Some(3));
+    }
+
+    #[test]
     fn starter_speed_is_slow_and_wolfkin_stays_fastest() {
         // SPD is fifths of a pixel per frame. Starters were lowered by one
         // (2026-11-15) so run-earned speed toward the cap of 12 is felt.
