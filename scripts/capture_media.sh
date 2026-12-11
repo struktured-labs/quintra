@@ -15,6 +15,8 @@ if [ ! -f "$ROM" ] || [ ! -f "$NOI" ]; then
   exit 1
 fi
 RS=$(awk '/DEF _run_state / {print $3}' "$NOI")
+SC=$(awk '/DEF _loop_current_screen / {print $3}' "$NOI")
+MU=$(awk '/DEF _attract_mute / {print $3}' "$NOI")
 PL=$(awk '/DEF _player / {print $3}' "$NOI")
 EN=$(awk '/DEF _entities / {print $3}' "$NOI")
 TM=$(awk '/DEF _room_tilemap / {print $3}' "$NOI")
@@ -47,7 +49,7 @@ status=0
 QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
 QUINTRA_MEDIA_DIR="$TMP" QUINTRA_MEDIA_MODE=gif \
 QUINTRA_MEDIA_TOPOLOGY="$MEDIA_TOPOLOGY" \
-QUINTRA_RS_ADDR="$RS" QUINTRA_PL_ADDR="$PL" QUINTRA_EN_ADDR="$EN" \
+QUINTRA_RS_ADDR="$RS" QUINTRA_SCREEN_ADDR="${SC:-0}" QUINTRA_MUTE_ADDR="${MU:-0}" QUINTRA_PL_ADDR="$PL" QUINTRA_EN_ADDR="$EN" \
 QUINTRA_TM_ADDR="$TM" QUINTRA_PZ_ADDR="${PZ:-0}" \
 QUINTRA_DIRECTOR_ADDR="${DR:-0}" \
 QUINTRA_WORLD_WIDTH_ADDR="${WW:-0}" QUINTRA_WORLD_HEIGHT_ADDR="${WH:-0}" \
@@ -67,6 +69,7 @@ kill -- -"$EMU_PID" 2>/dev/null || true
 wait "$EMU_PID" 2>/dev/null || status=$?
 if [ "$frames" -ne 174 ]; then
   grep -v 'Window\|Qt\|libpng' "$TMP/emulator.log" >&2 || true
+  [ -f "$TMP/media-error.txt" ] && sed 's/^/[media] lua: /' "$TMP/media-error.txt" >&2
   echo "[media] expected 174 captured frames, found $frames" >&2
   exit 1
 fi
@@ -79,7 +82,7 @@ fi
 QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
 QUINTRA_MEDIA_DIR="$TMP" QUINTRA_MEDIA_MODE=shots \
 QUINTRA_MEDIA_TOPOLOGY="$MEDIA_TOPOLOGY" \
-QUINTRA_RS_ADDR="$RS" QUINTRA_PL_ADDR="$PL" QUINTRA_EN_ADDR="$EN" \
+QUINTRA_RS_ADDR="$RS" QUINTRA_SCREEN_ADDR="${SC:-0}" QUINTRA_MUTE_ADDR="${MU:-0}" QUINTRA_PL_ADDR="$PL" QUINTRA_EN_ADDR="$EN" \
 QUINTRA_TM_ADDR="$TM" QUINTRA_PZ_ADDR="${PZ:-0}" \
 QUINTRA_DIRECTOR_ADDR="${DR:-0}" \
 QUINTRA_WORLD_WIDTH_ADDR="${WW:-0}" QUINTRA_WORLD_HEIGHT_ADDR="${WH:-0}" \
@@ -99,6 +102,7 @@ kill -- -"$SHOT_PID" 2>/dev/null || true
 wait "$SHOT_PID" 2>/dev/null || true
 if [ "$shots" -ne 12 ]; then
   grep -v 'Window\|Qt\|libpng' "$TMP/shots-emulator.log" >&2 || true
+  [ -f "$TMP/media-error.txt" ] && sed 's/^/[media] lua: /' "$TMP/media-error.txt" >&2
   echo "[media] expected 12 README stills, found $shots" >&2
   exit 1
 fi

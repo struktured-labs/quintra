@@ -16,6 +16,10 @@ local CAMERA_X = tonumber(os.getenv("QUINTRA_CAMERA_X_ADDR") or "0") or 0
 local CAMERA_Y = tonumber(os.getenv("QUINTRA_CAMERA_Y_ADDR") or "0") or 0
 local LARGE = tonumber(os.getenv("QUINTRA_LARGE_ADDR") or "0") or 0
 local TOPOLOGY = tonumber(os.getenv("QUINTRA_MEDIA_TOPOLOGY") or "6") or 6
+local SCREEN = tonumber(os.getenv("QUINTRA_SCREEN_ADDR") or "0") or 0
+local MUTE = tonumber(os.getenv("QUINTRA_MUTE_ADDR") or "0") or 0
+local ATTRACT_MUTE_EXIT_SKIP = 0x02
+local SCREEN_TITLE, SCREEN_CLASS_SELECT, SCREEN_INTRO, SCREEN_ROOM = 1, 2, 4, 5
 local BOSS1, SHOP1, SANCTUARY1, TOWN1, STAGE3_SIGIL, COMPASS_ROOM, FINAL_BOSS
 if TOPOLOGY >= 30 then
   BOSS1, SHOP1, SANCTUARY1 = 19, 17, 18
@@ -49,6 +53,46 @@ local function hold(key, frames)
 end
 
 local function room() return emu:read8(RS + 1) end
+local function screen() return SCREEN ~= 0 and emu:read8(SCREEN) or -1 end
+-- mGBA runs this script with logging off, so a bare error() vanished and the
+-- runner only saw a short frame count (#634). Leave the reason and the live
+-- state where capture_media.sh prints it.
+local function fail(msg)
+  local f = io.open(OUT .. "/media-error.txt", "w")
+  if f then
+    f:write(string.format("%s\nscreen=%d room=%d stage=%d world_mode=%d " ..
+      "world_screen=%d hero=(%d,%d)\n", msg, screen(), emu:read8(RS + 1),
+      emu:read8(RS + 11), emu:read8(RS + 17), emu:read8(RS + 18),
+      emu:read8(PL + 9) | (emu:read8(PL + 10) << 8),
+      emu:read8(PL + 11) | (emu:read8(PL + 12) << 8)))
+    f:close()
+  end
+  error(msg)
+end
+-- Power-on is the lore intro (SCREEN_INTRO), not the title. START during the
+-- intro only skips it, so the reel's START / A sequence used to stop on the
+-- title and every later deep link wrote into a game that was not in a room
+-- (#634: 20 of 174 frames). B skips the intro without starting anything.
+local function skip_intro()
+  if SCREEN == 0 then return end
+  for _=1,900 do
+    local s = screen()
+    if s == SCREEN_TITLE then return end
+    if s == SCREEN_INTRO then
+      emu:setKeys(KEY_B); emu:runFrame(); emu:setKeys(0)
+    end
+    emu:runFrame()
+  end
+  fail("media never reached the title (screen " .. screen() .. ")")
+end
+local function wait_screen(id, what)
+  if SCREEN == 0 then return end
+  for _=1,900 do
+    if screen() == id then return end
+    emu:runFrame()
+  end
+  fail("media never reached " .. what .. " (screen " .. screen() .. ")")
+end
 local function put16(p, v)
   emu:write8(p, v & 255); emu:write8(p + 1, (v >> 8) & 255)
 end
@@ -122,7 +166,7 @@ local function source_for_target(target_local, stage)
   for source=0,size - 1 do
     if graph_connected(source, target_local, stage) then return source end
   end
-  error("media target has no generated graph approach")
+  fail("media target has no generated graph approach")
 end
 local function enter_room(target)
   -- Deterministic developer-media setup: arrange the current room's real
@@ -217,6 +261,11 @@ local function enter_dungeon_portal(target, stage)
     local step = (stage == 0) and 0 or ((stage - 1) % 3)
     local gates = {8, 21, 34}
     emu:write8(RS + 18, gates[step + 1])
+    -- A regional gate opens only after that region's guard falls
+    -- (run_state.riftwild_flags, RIFT_REGION_GUARD_*_BIT). An organic entry
+    -- has always beaten it; mark it so the synthetic gate fires (#634).
+    local guard_bits = {0x04, 0x08, 0x10}
+    emu:write8(RS + 47, emu:read8(RS + 47) | guard_bits[step + 1])
   else
     emu:write8(RS + 18, 6)
   end
@@ -224,13 +273,38 @@ local function enter_dungeon_portal(target, stage)
   -- Use the lower center apron rather than (10,8). A generated mission can
   -- make the prior room a paired phase-switch chamber, whose live update
   -- correctly owns the exact center tile and would replace a synthetic gate.
+  -- Like enter_room: the previous still may be a scrolling arena (the boss),
+  -- so pin the compact field before stamping the gate on the 20-wide map.
+  if LARGE ~= 0 then emu:write8(LARGE, 0) end
+  if WORLD_W ~= 0 then emu:write8(WORLD_W, 160) end
+  if WORLD_H ~= 0 then emu:write8(WORLD_H, 136) end
+  if CAMERA_X ~= 0 then emu:write8(CAMERA_X, 0) end
+  if CAMERA_Y ~= 0 then emu:write8(CAMERA_Y, 0) end
+  emu:write8(0xFF43, 0); emu:write8(0xFF42, 0)
   emu:write8(TM + 9 * 20 + 10, 34)
+  -- The portal now asks "A TWICE" before it commits (exit_confirm.c). Skip
+  -- the prompt for this one transaction, as the PyBoy harness does.
+  local mute = (MUTE ~= 0) and emu:read8(MUTE) or 0
+  if MUTE ~= 0 then emu:write8(MUTE, mute | ATTRACT_MUTE_EXIT_SKIP) end
   put16(PL + 9, 72); put16(PL + 11, 60)
   for _=1,150 do
     emu:runFrame()
     if room() == target and emu:read8(RS + 17) == 0 then break end
   end
+  if MUTE ~= 0 then emu:write8(MUTE, mute) end
   tick(50)
+  if emu:read8(RS + 17) ~= 0 then return false end
+  -- A portal now always lands on the stage's entry cell
+  -- (run_state_enter_from_world), and the arrival can open a dialog. Close
+  -- it, then take the generated graph doorways on to the target room.
+  if SCREEN ~= 0 then
+    for _=1,300 do
+      if screen() == SCREEN_ROOM then break end
+      emu:setKeys(KEY_B); emu:runFrame(); emu:setKeys(0); tick(3)
+    end
+    if screen() ~= SCREEN_ROOM then return false end
+  end
+  if room() ~= target and not enter_room(target) then return false end
   return room() == target and emu:read8(RS + 17) == 0
 end
 
@@ -250,9 +324,12 @@ if MODE == "gif" then
     end
     emu:setKeys(0)
   end
+  skip_intro()
   tick(110); frame(0, 30, 3)                 -- five-spirit title animation
-  hold(KEY_START, 2); tick(20); frame(KEY_DOWN, 12, 2)
-  frame(KEY_UP, 8, 2); hold(KEY_A, 2); tick(50)
+  hold(KEY_START, 2); wait_screen(SCREEN_CLASS_SELECT, "class select")
+  tick(20); frame(KEY_DOWN, 12, 2)
+  frame(KEY_UP, 8, 2); hold(KEY_A, 2); wait_screen(SCREEN_ROOM, "the first room")
+  tick(50)
 
   -- The first action scene is a generated 248x248 WAVE court. Pin only the
   -- low seed byte needed for that deterministic director signature, enter
@@ -260,7 +337,7 @@ if MODE == "gif" then
   -- label, formation, camera, and attack shown in the release reel.
   emu:write8(RS + 2, 7)
   if not enter_room(STAGE_START[1] + 4) then
-    error("media could not enter stage-one WAVE court")
+    fail("media could not enter stage-one WAVE court")
   end
 
   put16(PL + 9, 192); put16(PL + 11, 160); tick(24)
@@ -294,7 +371,7 @@ if MODE == "gif" then
   put16(RS + 23, (emu:read8(RS + 23) | (emu:read8(RS + 24) << 8)) | 1)
   emu:write8(RS + 27, emu:read8(RS + 27) | 0xC9)
   emu:write8(RS + 28, emu:read8(RS + 28) | 0x84)
-  if not enter_room(BOSS1) then error("media could not enter stage-one boss") end
+  if not enter_room(BOSS1) then fail("media could not enter stage-one boss") end
   -- Hold the firing lane for the reel. The boss still animates and attacks,
   -- while avoiding needless whole-sprite churn in every GIF delta frame.
   frame(KEY_A, 64, 2)
@@ -318,7 +395,7 @@ if MODE == "gif" then
   -- label, path, houses, and residents. No village tiles or actors are mocked.
   emu:write8(RS + 17, 0); emu:write8(RS + 18, 0); emu:write8(RS + 19, 0)
   emu:write8(RS + 11, 2)
-  if not enter_room(TOWN1) then error("media could not enter first village") end
+  if not enter_room(TOWN1) then fail("media could not enter first village") end
   emu:write8(RS + 11, 3)
   frame(KEY_RIGHT, 24, 2)
 
@@ -340,10 +417,12 @@ end
 -- ---- MODE == "shots" ----
 
 -- Title (let it pulse a moment)
+skip_intro()
 tick(140); shot("shot_title")
 
 -- Class select — cursor, stats, loadout preview
-hold(KEY_START, 2); tick(40); shot("shot_class")
+hold(KEY_START, 2); wait_screen(SCREEN_CLASS_SELECT, "class select")
+tick(40); shot("shot_class")
 hold(KEY_DOWN, 2); tick(20)
 hold(KEY_DOWN, 2); tick(20); shot("shot_class2")
 hold(KEY_UP, 2); tick(10); hold(KEY_UP, 2); tick(10)   -- back to Wolfkin
@@ -351,10 +430,10 @@ hold(KEY_UP, 2); tick(10); hold(KEY_UP, 2); tick(10)   -- back to Wolfkin
 -- Enter a deterministic WAVE court, then photograph the true 248x248
 -- district from its southeast camera bound. The media setup chooses a seed
 -- signature and graph edge; the live cartridge authors the pictured event.
-hold(KEY_A, 2); tick(60)
+hold(KEY_A, 2); wait_screen(SCREEN_ROOM, "the first room"); tick(60)
 emu:write8(RS + 2, 7)
 if not enter_room(STAGE_START[1] + 4) then
-  error("media could not enter stage-one WAVE court")
+  fail("media could not enter stage-one WAVE court")
 end
 put16(PL + 9, 192); put16(PL + 11, 160); tick(30)
 shot("shot_dungeon")
@@ -392,20 +471,20 @@ emu:write8(RS + 21, prior_seen_lo); emu:write8(RS + 22, prior_seen_hi)
 -- retained 248x248 court does not need an obsolete compact-room detour.
 
 -- Shop (room 7): wares + amber price tags
-if not enter_dungeon_portal(SHOP1, 0) then error("media could not enter shop") end
+if not enter_dungeon_portal(SHOP1, 0) then fail("media could not enter shop") end
 tick(30); shot("shot_shop")
 -- The shop owns a modal input loop; leave it before asking the world driver to
 -- perform the sanctuary doorway transaction.
 hold(KEY_B, 2); tick(20)
 
 -- Sanctuary (room 8): shrine pylons
-if not enter_room(SANCTUARY1) then error("media could not enter sanctuary") end
+if not enter_room(SANCTUARY1) then fail("media could not enter sanctuary") end
 tick(30); shot("shot_sanctuary")
 
 -- First village arrival: outdoor civic square, houses, residents, and label.
 emu:write8(RS + 17, 0); emu:write8(RS + 18, 0); emu:write8(RS + 19, 0)
 emu:write8(RS + 11, 2)
-if not enter_room(TOWN1) then error("media could not enter village still") end
+if not enter_room(TOWN1) then fail("media could not enter village still") end
 emu:write8(RS + 11, 3)
 tick(45); shot("shot_village")
 
@@ -414,7 +493,7 @@ emu:write8(RS + 11, 0)
 put16(RS + 23, (emu:read8(RS + 23) | (emu:read8(RS + 24) << 8)) | 1)
 emu:write8(RS + 27, emu:read8(RS + 27) | 0xC9)
 emu:write8(RS + 28, emu:read8(RS + 28) | 0x84)
-if not enter_room(BOSS1) then error("media could not enter stage-one boss") end
+if not enter_room(BOSS1) then fail("media could not enter stage-one boss") end
 tick(50)                       -- entry drama resolves, boss opens fire
 hold(KEY_A|KEY_UP, 40)         -- trade some shots for the action shot
 shot("shot_boss")
@@ -424,8 +503,14 @@ shot("shot_boss")
 -- synthetic media deep-link no longer represents a valid runtime transition.
 -- Keeping it last makes every prior still independent of that terminal setup.
 if RS ~= 0 then
+  -- Leave the sealed boss arena through an ordinary doorway first: the arena
+  -- keeps moving the hero off a stamped portal tile (#634).
+  -- The arena needs a beat after the action still before its doorway
+  -- stamp takes; without it the hero bounces off the stamped exit.
+  tick(40)
+  if not enter_room(SANCTUARY1) then fail("media could not leave the boss arena") end
   if not enter_dungeon_portal(STAGE3_SIGIL, 2) then
-    error("media could not enter Ember room")
+    fail("media could not enter Ember room")
   end
   tick(60); shot("shot_ember")   -- fade-in resolves first
 end
