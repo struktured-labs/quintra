@@ -17,6 +17,9 @@
 #define ITEM_IS_KEY(id)    ((u8)((u8)(id) - KEY_ITEM_FIRST) < KEY_ITEM_COUNT)
 #define KEY_ITEM_BIT(id)   ((u8)(0x10u << ((u8)(id) - KEY_ITEM_FIRST)))
 #define PLAYER_HAS_KEY(id) (player.waygear_owned & KEY_ITEM_BIT(id))
+// Owned B items not yet shown on the B ITEMS page: START opens there (#71).
+#define PLAYER_NEW_B_ITEMS() \
+    ((u8)(player.waygear_owned & player.waygear_equipped & 0xF0u))
 #define COIN_CAP        999  // HUD width and shop economy contract
 
 // SPD is a movement rate in fifths of a pixel per frame (move_acc: 5 = 1px),
@@ -64,7 +67,9 @@ typedef struct {
     u8     active_oath;
     // Ownership enables every traversal ability simultaneously.
     u8     waygear_owned;     // WAYGEAR_BIT(*) low nibble, KEY_ITEM_BIT(*) high
-    u8     waygear_equipped;  // legacy slot retained for save ABI / menu focus
+    // Low nibble: Gear page focus (legacy slot, 0x0F = none). High nibble:
+    // KEY_ITEM_BIT(*) of B items the B ITEMS page has not shown yet (#71).
+    u8     waygear_equipped;
     // Long-form run afflictions. Appended to preserve every historical
     // player/debug offset and keep old suspend records forward-migratable.
     u8     curse_flags;

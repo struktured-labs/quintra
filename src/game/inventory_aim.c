@@ -242,7 +242,10 @@ void inventory_aim_enter(void) BANKED {
     u8 i, pal, col;
     u8 sel = selected_slot();
     u8 id = slot_item(sel);
+    u8 fresh = PLAYER_NEW_B_ITEMS();
     extern u8 player_penta_aim;
+    // Shown now: the next START opens the main Pack page again (#71).
+    player.waygear_equipped &= (u8)~fresh;
 
     DISPLAY_OFF;
     HIDE_SPRITES;
@@ -252,7 +255,16 @@ void inventory_aim_enter(void) BANKED {
     attr_cells(0, 0, 20, 1, 1);
 
     gotoxy(5, 0); text_write(" B ITEMS ");
-    gotoxy(2, 2); text_write("PICK YOUR B ITEM");
+    if (fresh) {
+        // Name a NEW arrival (lowest well first); the d-pad picks it, no
+        // auto-equip.
+        for (i = 1; i < 5; ++i)
+            if (fresh & KEY_ITEM_BIT(k_items[i])) break;
+        gotoxy(2, 2); text_write("NEW ");
+        write_field(item_name(k_items[i]), 13);
+    } else {
+        gotoxy(2, 2); text_write("PICK YOUR B ITEM");
+    }
     attr_cells(1, 2, 18, 1, 1);
 
     for (i = 0; i < 5; ++i) {
