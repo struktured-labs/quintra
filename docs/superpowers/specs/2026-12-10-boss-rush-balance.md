@@ -76,7 +76,7 @@ Merged build (design-fold + main), median survival in seconds and boss damage be
 Lane 10's sweep of #719 found 15 of 20 pilot rushes dead in fight 1 and none past fight 3. Grokbot's call: most rushes should clear fight 1 and some should reach fight 4 or later, using reversible HP numbers only. Motion, patterns and contact damage stay the campaign's. Contact damage is already the minimum half-heart, so it is not a lever.
 
 - **Kit HP floor:** `RUSH_HP_FLOOR` = 10 half-hearts (`boss_rush.c`, mirrored in `rush_ref.rs`). Vespine started on 6.
-- **Colossus HP share:** `rush_colossus_hp_pct` = 70% for fight 1, 75% for fight 2, 80% for fights 3–9, applied after the campaign HP (#661's 40/32/27% still applies first). Hexa Dragmar is not scaled.
+- **Colossus HP share:** `rush_colossus_hp_pct` = 70% for fight 1, 75% for fight 2, 60% for fight 3 (Cinder Rex, see below), 80% for fights 4–9, applied after the campaign HP (#661's 40/32/27% still applies first). Hexa Dragmar is not scaled.
 
 `balance_rush.py --skills bot average --policy greedy` on design-fold 86e65773:
 
@@ -86,4 +86,13 @@ Lane 10's sweep of #719 found 15 of 20 pilot rushes dead in fight 1 and none pas
 | after (seeds 1–10) | 20 | 17 | 5 | fight 5 |
 | after (seeds 101–120, fresh) | 40 | 38 | 19 | fight 5 |
 
-Fight 5 (Bogheart) still ends every rush that reaches it, with 67–180 HP left on the boss. Fight 3 (Cinder Rex) runs to the 10,800-frame cap in 10 of 32 fresh fights, across Vespine, Wolfkin and Sauran at ATK 4–8. That is the pilot against Rex's armour windows (as in #202), not the rush HP; it is left for a later call.
+Fight 5 (Bogheart) still ends every rush that reaches it, with 67–180 HP left on the boss. Fight 3 (Cinder Rex) ran to the 10,800-frame cap in 10 of 32 fresh fights on design-fold. Rex is only hittable in short windows (the kiln vent for 44 of every 184 frames, then the head for 48 of every 160), so a hero with a low ATK runs out the clock.
+
+**Rex follow-up (main, #757).** #719 folded design-fold into main nine minutes before #778 merged, so the main PR carries #778 forward and then lowers fight 3 from 80% to 60% of the campaign HP (51 → 38). The campaign's Rex (#661) and its damage windows are unchanged. On main 297a75ec + #778, seeds 101–120 (the seed-to-hero mapping changed with #770, so these rows don't compare with the design-fold table above):
+
+| fight 3 share | rushes | reach fight 4 | fight 3: cleared / died / timeout |
+|---|---|---|---|
+| 80% | 39 | 18 | 18 / 12 / 4 |
+| 60% | 39 | 25 | 25 / 8 / 1 |
+
+Fights 1, 2 and 5 are unchanged. Fight 5 (Bogheart) still ends every rush that reaches it.
