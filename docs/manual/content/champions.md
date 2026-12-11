@@ -40,4 +40,4 @@ Four hearts. Magic 10. Attack 1. Defense 1. Speed 4. The lowest attack on the ro
 
 Caption: Vespine. Sting defies rot. Fast striker.
 
-Three hearts. Magic 5. Attack 4. Defense 1. Speed 6. The fastest body, and the sharpest base attack. Role: fast striker. Weapon: Stinger, a fast strike with a luck bonus on the weapon itself. Power: Bramble, a line of poison thorns; hold for Thorn Mirror. Trait: strong elements. The content perk is poison synergy. Vespine crosses vents. Close range is the danger. Thorn Mirror is there so the finish does not have to be suicidal.
+Three hearts. Magic 5. Attack 4. Defense 1. Speed 6. The fastest body, and the sharpest base attack. Role: fast striker. Weapon: Stinger, a fast, short-range strike. Power: Bramble, a line of poison thorns; hold for Thorn Mirror. Trait: strong elements. The content perk is poison synergy. Vespine crosses vents. Close range is the danger. Thorn Mirror is there so the finish does not have to be suicidal.
