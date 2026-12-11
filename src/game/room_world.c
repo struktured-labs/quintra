@@ -8,6 +8,7 @@
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/boss_rush.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 #include "content.h"
@@ -125,9 +126,12 @@ static u8 room_tile_at_wide(u8 tx, u8 ty) BANKED {
     if (room_world_height > ROOM_VIEW_H_PX)
         return (u8)(room_world_extension[ty][tx - ROOM_W] & 0x7F);
     // The far east threshold replaces the obsolete viewport seam after
-    // Crystal falls. Before then it remains a real arena wall.
+    // Crystal falls. Before then it remains a real arena wall. A Boss Rush
+    // keeps its arena sealed (rush_on_boss_down never paints the door): the
+    // open threshold let the hero walk through a painted wall into the
+    // Riftwild during the post-kill beat.
     if (tx == ROOM_CRYSTAL_W_TILES - 1) {
-        if ((ty == 8 || ty == 9) && run_state_was_cleared_boss())
+        if ((ty == 8 || ty == 9) && run_state_was_cleared_boss() && !rush_active)
             return BGT_DOOR;
         return BGT_WALL;
     }

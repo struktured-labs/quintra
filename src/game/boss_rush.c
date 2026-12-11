@@ -470,7 +470,10 @@ static void render_reveal(void) {
     gotoxy(5, 1); text_write("BOSS  RUSH");
     gotoxy(1, 3); text_write("YOUR VESSEL");
     gotoxy(13, 3); text_write(rush_class_name[player.class_id < 5 ? player.class_id : 0]);
-    gotoxy(1, 5); text_write("A WEAPON ");
+    // The name gets its own row: "A WEAPON ASTRAL SPEAR" (and Corvin's
+    // FEATHERBARB) ran past column 19 and wrapped.
+    gotoxy(1, 5); text_write("A WEAPON");
+    gotoxy(3, 6);
     if (player.starter_weapon == RUSH_IDX_FLAIL) text_write("RIFT FLAIL");
     else if (player.starter_weapon == RUSH_IDX_SPEAR) text_write("ASTRAL SPEAR");
     else text_write(rush_starter_name[player.class_id < 5 ? player.class_id : 0]);
