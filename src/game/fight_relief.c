@@ -17,14 +17,16 @@ void fight_stop_thaw(void) BANKED {
 // phase: projectiles, body, Kilnbacks and floor brands alike. Damage comes
 // in whole half-hearts, so the cut is carried as a remainder.
 static const u8 colossus_hit_pct[3] = { 50, 50, 25 };
-// Not static: PyBoy mechanics tests pin it to 99 so every hit still lands
-// (enter_boss(authored_hp=...) in scripts/test_boss_identity.py).
+// Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
+// authored fight (authored_fight() in scripts/test_boss_identity.py). A real
+// carry is always under 100.
 u8 colossus_soak_carry;
 
 u8 fight_colossus_soak(u8 taken) BANKED {
     u16 v;
     u8 stage = run_state.bosses_beaten;
-    if (RUN_IS_EASY() || stage >= 3 || !run_state_is_boss_room()) return taken;
+    if (RUN_IS_EASY() || stage >= 3 || colossus_soak_carry == FIGHT_SOAK_OFF
+        || !run_state_is_boss_room()) return taken;
     v = (u16)((u16)taken * colossus_hit_pct[stage] + colossus_soak_carry);
     colossus_soak_carry = (u8)(v % 100);
     return (u8)(v / 100);

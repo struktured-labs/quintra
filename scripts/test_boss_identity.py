@@ -50,23 +50,24 @@ def projection_cells(pb, width=28, height=17):
     return count
 
 
-def land_every_hit(pb):
-    """Keep Normal's stage 1-3 Colossus damage cut (#661) from rounding a
-    hit down to zero: pin its carry to 99 on every call, so each hit costs
-    at least one half-heart and HP-drop checks still see it."""
-    fn, carry = addr("_fight_colossus_soak"), addr("_colossus_soak_carry")
+# Authored Colossus HP for stages 1-3; Normal and Easy keep 40/32/27% (#661).
+AUTHORED_COLOSSUS_HP = {0: 220, 1: 240, 2: 240}
 
-    def pin(_):
-        pb.memory[carry] = 99
 
-    pb.hook_register(fn >> 16, fn & 0xFFFF, pin, None)
+def authored_fight(pb, boss=None, stage=None):
+    """Drive a Colossus fight as authored, for mechanics tests: turn off
+    Normal's stage 1-3 damage cut (FIGHT_SOAK_OFF in fight_relief.h) and,
+    given the boss and its stage, restore its authored HP and latched max
+    (ai_data[6]). The trims themselves are pinned by main() below."""
+    pb.memory[addr("_colossus_soak_carry")] = 0xFF
+    if boss is not None and stage in AUTHORED_COLOSSUS_HP:
+        pb.memory[boss + 14] = pb.memory[boss + 23] = AUTHORED_COLOSSUS_HP[stage]
 
 
 def enter_boss(stage, keep_open=False, authored_hp=None):
     """Warp into stage's Colossus arena. `authored_hp` restores the authored
-    fight (HP and the latched max in ai_data[6]) for mechanics tests, and
-    keeps every hit landing (land_every_hit): Normal trims the first three
-    Colossi and their damage (#579/#661), which main() below pins."""
+    fight (HP, the latched max in ai_data[6] and full damage) for mechanics
+    tests; see authored_fight()."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     pb.button("start")
@@ -153,8 +154,8 @@ def enter_boss(stage, keep_open=False, authored_hp=None):
             break
         pb.tick()
     if authored_hp:
+        authored_fight(pb)
         pb.memory[boss + 14] = pb.memory[boss + 23] = authored_hp
-        land_every_hit(pb)
     assert pb.memory[boss + 12] == SPR_BOSS_BIG, "large boss tile slot drifted"
     assert pb.memory[boss + 20] & 1, "boss giant flag missing"
     assert pb.memory[boss + 19] == stage, "boss attack variant does not match stage"

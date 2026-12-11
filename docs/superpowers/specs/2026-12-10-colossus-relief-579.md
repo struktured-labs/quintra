@@ -30,10 +30,12 @@ combat, status and Game Over banks only pay for far calls, and every bank
 keeps at least 256 bytes free.
 
 Mechanics tests that drive the authored fights (`test_cinder_*`,
-`test_boss_bar`, `test_kiln_floor`, `test_boss_movement`) call
-`enter_boss(..., authored_hp=240)`, which restores the authored HP and pins
-`colossus_soak_carry` to 99 through a PyBoy hook so every hit still costs at
-least one half-heart. `test_boss_identity.py` pins the trimmed HP.
+`test_boss_bar`, `test_kiln_floor`, `test_boss_movement`, `test_serpent_body`,
+`test_boss_area_warning`, `measure_boss_hits.py` for `test_boss_guard`) call
+`authored_fight()` in `test_boss_identity.py`: it writes `FIGHT_SOAK_OFF`
+(0xFF, never a real carry) to `colossus_soak_carry`, which turns the damage
+cut off, and restores the authored HP. `test_boss_identity.py` pins the
+trimmed HP.
 
 ## Gates (average-tier PyBoy pilot, `balance_arena.py` + `balance_rooms.py`)
 

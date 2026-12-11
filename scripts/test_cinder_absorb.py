@@ -19,7 +19,7 @@ Bramble (B tap; replaced the old Swarm) / a MAX volley on both the closed
 husks and the open head. Which sound and flash each outcome gets is locked
 by test_cinder_hit_feedback.py.
 """
-from test_boss_identity import EN, PL, addr, enter_boss, land_every_hit, put16
+from test_boss_identity import EN, PL, addr, enter_boss, authored_fight, put16
 from test_colossal_cinder import (
     CINDER_ACTIVE, CINDER_DAMAGE_OPEN, CINDER_PHASE, CINDER_PATTERN,
     CINDER_TIMER, CINDER_X, CINDER_Y, keep_alive, clear_hostiles,
@@ -168,10 +168,9 @@ def warp_to_cinder(pb):
             break
         pb.tick()
     assert pb.memory[boss + 23], "Ember boss never latched its max HP"
-    # Drive the authored 240-HP fight with every hit landing; Normal trims
-    # both (#661), which test_boss_identity.py pins.
-    pb.memory[boss + HP] = pb.memory[boss + 23] = 240
-    land_every_hit(pb)
+    # Drive the authored 240-HP fight at full damage; Normal trims both
+    # (#661), which test_boss_identity.py pins.
+    authored_fight(pb, boss, 2)
     pb.memory[PL + 1] = pb.memory[PL + 2] = 255
     pb.memory[PL + 15] = 255
     return boss

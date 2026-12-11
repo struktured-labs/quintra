@@ -5,6 +5,8 @@ import json
 import os
 import re
 from pathlib import Path
+
+from test_boss_identity import authored_fight
 from make_stage_states import (boot_to_stage, advance_to_sanctuary, advance_to_boss,
                                symbol_addresses, select_rom_topology, put16)
 
@@ -40,6 +42,7 @@ def main():
         en, pl = a['_entities'], a['_player']
         boss = next(en+i*28 for i in range(32) if pb.memory[en+i*28] == 2
                     and pb.memory[en+i*28+1]&1 and pb.memory[en+i*28+20]&1)
+        authored_fight(pb)   # body-edge probes check the authored 1 damage (#661)
         put16(pb, pl+9, 72)
         put16(pb, pl+11, 112)
         for frame in range(2200):

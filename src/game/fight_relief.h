@@ -9,6 +9,8 @@
 #define STOP_END_IFRAMES 150
 // Bit 7 of fight_gameover_record(): the fall kept the Colossus checkpoint.
 #define FIGHT_CHECKPOINT 0x80
+// colossus_soak_carry value that turns the damage cut off (test hook only).
+#define FIGHT_SOAK_OFF 0xFF
 
 // A thawing hero gets STOP_END_IFRAMES to move before the next hit.
 void fight_stop_thaw(void) BANKED;
