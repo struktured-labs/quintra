@@ -370,6 +370,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_waygear_layout.py
 	$(PYBOY_RUN) scripts/test_boulder_refuse.py
 	$(PYBOY_RUN) scripts/test_boulder_passable.py
+	$(PYBOY_RUN) scripts/test_bomb_wall.py
 	$(PYBOY_RUN) scripts/test_water_ride.py
 	$(PYBOY_RUN) scripts/test_auto_waygear.py
 	$(PYBOY_RUN) scripts/test_meta_saturation.py
