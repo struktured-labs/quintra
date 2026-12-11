@@ -130,25 +130,32 @@ The step runs only when the repository secret **`BUTLER_API_KEY`** is set
 (an itch.io API key). No other secret is required. `GITHUB_TOKEN` is
 provided by Actions and is what creates the Release.
 
-If the secret is absent, the GitHub Release is still created, but the run
-**fails** (#704). It used to skip silently, which let beta90 and beta91 look
-green while itch.io was still on the previous build. Without the secret:
+If the secret is absent, the GitHub Release is still created and the run
+stays **green**; the itch push is skipped with a clear notice (#704). The
+repository has no itch secret by design, so this is the normal path. Without
+the secret:
 
-- *Detect itch.io credentials* raises an `itch.io not published` error
+- *Detect itch.io credentials* raises an `itch.io push skipped` notice
   annotation and writes the fallback commands for this tag into the job
   summary;
-- *Publish struktured/quintra:web* is skipped;
-- the last step, *Fail when itch.io was not published*, exits 1, so the tag's
-  run is red until someone pushes the web build by hand.
+- *Publish struktured/quintra:web* is skipped.
+
+(#715 made this run fail instead. Every tag then ended red by design, which
+hid real release failures, so the skip is a notice again, but no longer a
+silent one: the annotation and job summary name the tag that still needs a
+hand push.)
 
 Only the repository owner can add the secret. Agents never set it, read it,
 or handle the key.
 
 #### Local butler fallback
 
-Use this when a tag's release run is red with `itch.io not published`. Run it
-on a machine where `butler login` has already been done (`butler status`
-shows the account). Never paste a key into a shell, file, log or issue.
+Use this for every tag whose release run shows the `itch.io push skipped`
+notice. Run it on a machine where `butler login` has already been done. On
+the lane machines butler is installed at **`~/.local/bin/butler`**, which may
+not be on a non-login shell's `PATH`, so call it by that path;
+`~/.local/bin/butler status` shows the account. Never paste a key into a
+shell, file, log or issue.
 
 1. Check out the tag: `git checkout vX.Y.Z-betaN`.
 2. Build the cartridge: `make gen && make rom/working/quintra.gbc`.
@@ -158,11 +165,11 @@ shows the account). Never paste a key into a shell, file, log or issue.
 4. Build the web bundle for that version:
    `QUINTRA_WEB_VERSION=vX.Y.Z-betaN tools/build_itch_web.sh`.
 5. Push it:
-   `butler push --if-changed --userversion vX.Y.Z-betaN builds/itch-web struktured/quintra:web`.
-6. Confirm with `butler status struktured/quintra:web`: the `web` channel
+   `~/.local/bin/butler push --if-changed --userversion vX.Y.Z-betaN builds/itch-web struktured/quintra:web`.
+6. Confirm with `~/.local/bin/butler status struktured/quintra:web`: the `web` channel
    shows the new build with user version `vX.Y.Z-betaN`. Note the build number
    on the release's issue or PR.
 
-The red release run stays red; rerunning it changes nothing until the secret
-exists. `tools/deploy_itch.sh --publish` does the same build and push, but it
+Rerunning the release run changes nothing until the secret exists; the hand
+push is the publish. `tools/deploy_itch.sh --publish` does the same build and push, but it
 takes the version from `build.json`, so set `QUINTRA_WEB_VERSION` first.
