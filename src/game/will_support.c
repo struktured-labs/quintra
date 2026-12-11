@@ -11,6 +11,7 @@
 #include "audio/sfx.h"
 #include "render/hud.h"
 #include "game/status.h"
+#include "game/stage_perk.h"
 
 u8 will_charge_fraction;
 
@@ -26,7 +27,10 @@ void will_charge_tick(void) BANKED {
     // SPD 4 (slowest starter) charges at 20/40 per frame; each point above
     // adds one, up to the SPD cap.
     if (speed > PLAYER_SPD_MAX) speed = PLAYER_SPD_MAX;
-    will_charge_fraction += (u8)(16 + speed);
+    speed = (u8)(16 + speed);
+    // Still Heart (Frost Vault relic, #256): a quarter faster.
+    if (STAGE_PERK_HAS(STAGE_PERK_STILL)) speed = (u8)(speed + (speed >> 2));
+    will_charge_fraction += speed;
     if (will_charge_fraction < 40) return;
     will_charge_fraction -= 40;
     if (++player.will_charge >= WILL_NEXT_MAX) will_bank_charge();

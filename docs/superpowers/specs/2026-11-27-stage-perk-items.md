@@ -451,6 +451,26 @@ only the tiers.
 
 Then stages 4-6 with tier II, then stages 7-9 with the Crown and trophy.
 
+### 5.1 As built, slice 2 (2026-12-11)
+
+Stages 4-6 and tier II shipped with two changes from §3.1 and §3.2. The
+class B signatures that Mire Gland and tier II were aimed at
+(`will_fire_signature`, `will_begin_signature`) have been unreachable since
+B started casting hero spells (#481; `hookshot.c` says so), so those hooks
+would have done nothing in play. They act on the live spell code
+(`magic.c`) instead:
+
+| Piece | As built |
+|---|---|
+| Still Heart | As specified: Will charge rate x1.25 (`will_support.c`). |
+| Mire Gland | The B tap spell's cooldown is a quarter shorter (`magic_tap_cd`): 36/45/30/30/40 to 27/34/23/23/30. |
+| Gloam Thread | As specified: Oath cooldown 96 to 64 (`room.c`). |
+| Attuned (6) | The hero's held-B ward grows. Wolfkin Flame Ward 180 to 225 frames; Sauran Stoneskin guard +25%; Corvin Shadow Veil haste and i-frames +25%; Picsean Cure +1 half-heart; Vespine Thorn Mirror 120 to 150. |
+
+Icons reuse Ward Charm, Flask and Echo Chime glyphs. The Status row now
+leads with the tier name ("FARFOLD" before any), then a digit or dash per
+live stage, so nine digits still fit before column 19.
+
 ## 6. Open questions for the owner
 
 1. Is the Farfold Cache the item you meant? §1.1 says why I think so.

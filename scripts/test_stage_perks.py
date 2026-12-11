@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Farfold stage relics, first slice (#256; spec 2026-11-27-stage-perk-items
-Option A): stages 1-3 pay a named relic instead of a stat orb, the relics
-change room clears and the dash, three of them wake the Seeker tier, the Pack
-Status page tracks them, and a 95-byte (pre-relic) suspend still resumes.
+"""Farfold stage relics (#256; spec 2026-11-27-stage-perk-items Option A):
+stages 1-6 pay a named relic instead of a stat orb, the region-1 relics
+change room clears and the dash, three relics wake the Seeker tier and six
+the Attuned tier, the Pack Status page tracks them, and a 95-byte
+(pre-relic) suspend still resumes. scripts/test_stage_perks_slice2.py
+measures the stage 4-6 relics and the Attuned ward for every hero.
 """
 import io
 from pathlib import Path
@@ -26,10 +28,13 @@ DUNGEON_PHASE = RS + 28
 RUN_FARFOLD_CACHE_BIT = 0x02
 TOPIC = 0xA0
 SPR_MIRROR_SHARD, SPR_IRON_HEART, SPR_SPEED_RING = 154, 131, 132
-PERK_SPRITES = (SPR_MIRROR_SHARD, SPR_IRON_HEART, SPR_SPEED_RING)
+SPR_WARD_CHARM, SPR_FLASK, SPR_ECHO_CHIME = 137, 149, 153
+PERK_SPRITES = (SPR_MIRROR_SHARD, SPR_IRON_HEART, SPR_SPEED_RING,
+                SPR_WARD_CHARM, SPR_FLASK, SPR_ECHO_CHIME)
 STAT_ITEMS = (10, 11, 12, 13, 15, 16, 17, 19)
 SCREEN_DIALOG = 10
 SEED = 0xCAFE1234
+FONT_DASH = 44                  # the font's '-' (test_text_plus marks)
 DASH_CD = addr("_room_dash_cd")
 TOPIC_ADDR = addr("_dialog_topic")
 MAJOR = addr("_room_major_reward_pending")
@@ -44,6 +49,8 @@ def font_tiles(text):
             out.append(11 + ord(ch) - ord("A"))
         elif "0" <= ch <= "9":
             out.append(1 + ord(ch) - ord("0"))
+        elif ch == "-":
+            out.append(FONT_DASH)
         else:
             out.append(0)
     return out
@@ -186,32 +193,67 @@ def stage3_seeker_and_pack():
         pb.screen.image.save(ROOT / "tmp" / "stage-perk-card-cinder.png")
         close_card(pb)
 
-        pb.button("start")
-        ticks(pb, 90)
-        for _ in range(6):
-            if bg_row(pb, 16, 1, 8) == font_tiles("SEL HELP"):
-                break
-            pb.button("select")
-            ticks(pb, 60)
-        assert bg_row(pb, 16, 1, 8) == font_tiles("SEL HELP"), "no Status page"
-        row17 = bg_row(pb, 17, 1, 18)
-        assert row17[:7] == font_tiles("FARFOLD"), row17
-        assert row17[8:11] == font_tiles("123"), row17
-        assert row17[12:18] == font_tiles("SEEKER"), row17
+        open_status(pb)
+        row17 = bg_row(pb, 17, 1, 14)
+        assert row17 == font_tiles("SEEKER  123---"), row17
         # The status legend keeps its rows (test_text_plus pins its marks).
         assert bg_row(pb, 14, 1, 5) == font_tiles("GREEN"), "legend lost"
         pb.screen.image.save(ROOT / "tmp" / "stage-perk-pack.png")
-        print("[stage-perks] stage 3 relic wakes SEEKER; Status reads FARFOLD 123 SEEKER")
+        print("[stage-perks] stage 3 relic wakes SEEKER; Status reads SEEKER 123---")
     finally:
         pb.stop(save=False)
 
 
+def open_status(pb):
+    pb.button("start")
+    ticks(pb, 90)
+    for _ in range(6):
+        if bg_row(pb, 16, 1, 8) == font_tiles("SEL HELP"):
+            return
+        pb.button("select")
+        ticks(pb, 60)
+    raise AssertionError("no Status page")
+
+
+def stage6_attuned_and_pack():
+    pb, relic = enter_cache(5)
+    try:
+        assert pb.memory[relic + 18] == TOPIC + 5, (
+            f"stage 6 cache pays {pb.memory[relic + 18]}, not Gloam Thread")
+        assert pb.memory[relic + 12] == SPR_ECHO_CHIME
+        pb.memory[PERKS] = 0b011111
+        claim(pb, relic)
+        assert pb.memory[PERKS] == 0b111111
+        assert bg_row(pb, 5, 16, 1) == font_tiles("6")
+        assert bg_row(pb, 11, 1, 7) == font_tiles("ATTUNED"), "tier line missing"
+        pb.screen.image.save(ROOT / "tmp" / "stage-perk-card-gloam.png")
+        close_card(pb)
+        open_status(pb)
+        row17 = bg_row(pb, 17, 1, 14)
+        assert row17 == font_tiles("ATTUNED 123456"), row17
+        print("[stage-perks] stage 6 relic wakes ATTUNED; Status reads ATTUNED 123456")
+    finally:
+        pb.stop(save=False)
+
+
+def stage4_and_5_relics():
+    for stage, sprite in ((3, SPR_WARD_CHARM), (4, SPR_FLASK)):
+        pb, relic = enter_cache(stage)
+        try:
+            assert pb.memory[relic + 18] == TOPIC + stage, (
+                f"stage {stage + 1} cache pays {pb.memory[relic + 18]}")
+            assert pb.memory[relic + 12] == sprite
+        finally:
+            pb.stop(save=False)
+    print("[stage-perks] stage 4 and 5 caches pay Still Heart and Mire Gland")
+
+
 def stat_relic_where_no_new_relic():
-    pb, relic = enter_cache(3)
+    pb, relic = enter_cache(6)
     try:
         item = pb.memory[relic + 18]
-        assert item in STAT_ITEMS, f"stage 4 cache pays {item}"
-        print(f"[stage-perks] stage 4 cache still pays stat item {item}")
+        assert item in STAT_ITEMS, f"stage 7 cache pays {item}"
+        print(f"[stage-perks] stage 7 cache still pays stat item {item}")
     finally:
         pb.stop(save=False)
     # A relic already owned (the post-win descent revisits stages 1-3)
@@ -285,9 +327,12 @@ def main():
     pre_relic_suspend()
     stage1_relic_and_perks()
     stage3_seeker_and_pack()
+    stage4_and_5_relics()
+    stage6_attuned_and_pack()
     stat_relic_where_no_new_relic()
-    print("[stage-perks] PASS stage 1-3 relics, room clear, dash, Seeker, Pack, "
-          "stat relic at stage 4 and for an owned relic, 95-byte suspend")
+    print("[stage-perks] PASS stage 1-6 relics, room clear, dash, Seeker, "
+          "Attuned, Pack, stat relic at stage 7 and for an owned relic, "
+          "95-byte suspend")
 
 
 if __name__ == "__main__":

@@ -1849,7 +1849,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 && oath_arts_fire(dir)) {
                 player.mp = (u8)(player.mp - OATH_MP_COST);
                 mp_regen = 0;
-                player.active_charge = OATH_COOLDOWN;
+                player.active_charge = STAGE_PERK_OATH_CD();   // #256
                 if (player.iframes < 10) player.iframes = 10;
                 room_shake(1, 14);
                 // Reserved: SFX_PUZZLE is the landscape-secret discovery cue.
