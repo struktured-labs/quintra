@@ -17,6 +17,7 @@
 #include "game/room.h"
 #include "game/status.h"
 #include "game/will.h"
+#include "game/claw_forms.h"
 #include "game/will_maxfx.h"
 #include "render/large_boss.h"
 #include "render/palette.h"
@@ -138,6 +139,19 @@ static const u16 pal_corvin[4] = {
 static const u16 pal_wolfkin[4] = {
     BGR555(0, 0, 0), BGR555(9, 5, 14), BGR555(24, 8, 31), BGR555(31, 23, 31),
 };
+// #210 slice 3: the Sword Dive's crescent and blade take the Claw Sword
+// form's colour (class_palettes.c rows 8-10, reordered dark, mid, bright).
+// Fangclaw, and any MAX after a weapon swap, keep the violet above.
+static const u16 pal_claw_form[3][4] = {
+    { BGR555(0, 0, 0), BGR555(12, 2, 3), BGR555(30, 7, 7), BGR555(31, 24, 22) },
+    { BGR555(0, 0, 0), BGR555(12, 12, 9), BGR555(27, 27, 22), BGR555(31, 31, 31) },
+    { BGR555(0, 0, 0), BGR555(7, 4, 2), BGR555(19, 11, 5), BGR555(29, 21, 11) },
+};
+static const u16 *wolfkin_max_pal(void) {
+    u8 f = CLAW_FORM();
+    if (f && f <= 3 && player_has_claw_sword()) return pal_claw_form[f - 1];
+    return pal_wolfkin;
+}
 static const u16 pal_white[4] = {
     BGR555(0, 0, 0), BGR555(18, 16, 28), BGR555(28, 26, 31), BGR555(31, 31, 31),
 };
@@ -775,7 +789,7 @@ static void wolfkin_tick(u8 t) {
     if (t == 17) {
         // The Will wave's crescent cels are done (14 frames): borrow 200..203.
         set_sprite_data(WILL_MAXFX_TILE, 4, fx_tiles_wolfkin);
-        palette_obj_load(2, pal_wolfkin);
+        palette_obj_load(2, wolfkin_max_pal());
     }
     if (shear == 0xFF) goto draw;   // still flying out: no beat two yet
     if (t == (u8)(shear - 6)) palette_obj_load(2, pal_white);
@@ -791,7 +805,7 @@ static void wolfkin_tick(u8 t) {
         fx_ch1(0x16, 0x40, 0xD3, 1800, 10);
         fx_ch4(0x81, 0x1B, 8);
     }
-    if (t == (u8)(shear + 2)) palette_obj_load(2, pal_wolfkin);
+    if (t == (u8)(shear + 2)) palette_obj_load(2, wolfkin_max_pal());
     if (t == (u8)(shear + 4)) unwash();
 draw:
     if (carrier_ok()) carrier_park();
