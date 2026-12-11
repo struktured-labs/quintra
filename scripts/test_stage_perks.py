@@ -188,7 +188,7 @@ def stage3_seeker_and_pack():
 
         pb.button("start")
         ticks(pb, 90)
-        for _ in range(4):
+        for _ in range(6):
             if bg_row(pb, 16, 1, 8) == font_tiles("SEL HELP"):
                 break
             pb.button("select")
