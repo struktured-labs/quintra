@@ -20,6 +20,7 @@
 #include "game/map_slides.h"
 #include "game/riftwild_mission.h"
 #include "game/map_chart.h"
+#include "game/riftwild_chart.h"
 
 BANKREF(map_enter)
 
@@ -294,9 +295,11 @@ void map_enter(void) {
     if (run_state.world_mode) {
         // The area alphabet supplies G/A/E for GATE, then the Compass atlas
         // must win shared slots 90..92 so RIFT cannot render as "PNIHT".
-        tiles_load_area_labels(); tiles_load_map_bg(); map_marks_begin();
+        // The chart's atlas wraps both loads; it keeps the field's terrain art.
+        riftwild_chart_load_tiles(); map_marks_begin();
         map_clear_tiles();
         draw_map_heading();
+        riftwild_chart_draw();   // visited terrain (#291), under the nodes
         draw_world_grid();
         map_draw_world_legend();
         draw_ask_prompt();

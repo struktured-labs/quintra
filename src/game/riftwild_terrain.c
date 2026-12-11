@@ -6,6 +6,7 @@
 #include "game/riftwild_setpiece.h"
 #include "game/room.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_chart.h"
 #include "game/run_state.h"
 #include "render/tiles.h"
 
@@ -243,4 +244,5 @@ void riftwild_terrain_apply(u8 seed_low) BANKED {
     }
     carve_edge_mouths(terrain_edges(run_state.world_screen), base);
     riftwild_den_stamp_field();   // hidden den clearing, after all terrain
+    riftwild_chart_record();      // the Compass terrain chart (#291)
 }
