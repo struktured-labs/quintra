@@ -161,10 +161,12 @@ static void prepare_push(u32 seed) {
     if ((seed & 2) && sy == 6) vy = 2;
     x = (seed & 1) ? (u8)(sx - hx) : (u8)(sx + hx);
     y = (seed & 2) ? (u8)(sy - vy) : (u8)(sy + vy);
-    x0 = (u8)(((x < sx) ? x : sx) - 3); if (x0 < 1) x0 = 1;
-    x1 = (u8)(((x > sx) ? x : sx) + 4); if (x1 > 18) x1 = 18;
-    y0 = (u8)(((y < sy) ? y : sy) - 3); if (y0 < 1 || y0 > 200) y0 = 1;
-    y1 = (u8)(((y > sy) ? y : sy) + 4); if (y1 > 15) y1 = 15;
+    // x is 5..13 and y is 4..11, so no clamp here can fire. SDCC had already
+    // dropped the x0, x1 and y1 ones (#737); the y0 one still has code.
+    x0 = (u8)(((x < sx) ? x : sx) - 3);
+    x1 = (u8)(((x > sx) ? x : sx) + 4);
+    y0 = (u8)(((y < sy) ? y : sy) - 3); if (y0 < 1) y0 = 1;
+    y1 = (u8)(((y > sy) ? y : sy) + 4);
     clear_all_cairns();
     floor_rect(x0, y0, (u8)(x1 - x0 + 1), (u8)(y1 - y0 + 1));
     room_socket_x = sx;

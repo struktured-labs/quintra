@@ -4,6 +4,7 @@
 #include <gb/cgb.h>
 
 #include "audio/sfx.h"
+#include "game/entity.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -28,11 +29,41 @@ static u8 s_blocked_done;
 static u8 s_shimmer_ticks;
 static u8 s_shimmer_tx;
 static u8 s_shimmer_ty;
+static u8 s_icon_idx = 0xFF;
+static u8 s_icon_ticks;
 
 void gate_boulder_room_reset(void) BANKED {
     s_cue_done = 0;
     s_blocked_done = 0;
     s_shimmer_ticks = 0;
+    s_icon_idx = 0xFF;
+    s_icon_ticks = 0;
+}
+
+// #171: the first passable boulder in a room also shows the Titan Glove
+// icon (the inventory's own sprite tile, pickup palette) over the rune and
+// lets it drift up a few pixels, so Glove owners learn why it opens. Sauran
+// pass by nature and get only the shimmer. One FX entity, no scan.
+#define GLOVE_ICON_TTL 40
+static void glove_icon_spawn(u8 tx, u8 ty) {
+    if (!(player.waygear_owned & WAYGEAR_BIT(WAYGEAR_GLOVE))) return;
+    s_icon_idx = fx_spawn(SPR_WAYGEAR_GLOVE, 0x06,
+        (i16)((u16)tx << 3), (i16)(((u16)ty << 3) - 10), GLOVE_ICON_TTL);
+    s_icon_ticks = GLOVE_ICON_TTL;
+}
+
+static void glove_icon_tick(void) {
+    entity_t *e;
+    if (!s_icon_ticks) return;
+    s_icon_ticks--;
+    if (s_icon_idx == 0xFF) return;
+    e = &entities[s_icon_idx];
+    if (!(e->flags & EF_ACTIVE) || e->type != ENT_FX
+            || e->sprite_tile != SPR_WAYGEAR_GLOVE) {
+        s_icon_idx = 0xFF;
+        return;
+    }
+    if (!(s_icon_ticks & 7)) e->y -= FIX8(1);
 }
 
 static void poke_attr(u8 tx, u8 ty, u8 attr) {
@@ -88,6 +119,7 @@ static void front_tile(u8 *tx, u8 *ty) {
 void gate_boulder_tick(u8 moving) BANKED {
     u8 tx, ty, t;
 
+    glove_icon_tick();
     if (s_shimmer_ticks) {
         s_shimmer_ticks--;
         poke_attr(s_shimmer_tx, s_shimmer_ty,
@@ -107,6 +139,7 @@ void gate_boulder_tick(u8 moving) BANKED {
         s_shimmer_ty = ty;
         s_shimmer_ticks = 10;
         poke_attr(tx, ty, BGPAL_DOOR);
+        glove_icon_spawn(tx, ty);
         return;
     }
 

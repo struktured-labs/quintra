@@ -70,3 +70,34 @@ Its deaths are the two short-reach melee heroes, Sauran (31/35) and Vespine
 other three heroes die in 45-61% (9-seed run before the rebase). The Orc is
 authored for Crystal Caverns and carries into later stages, so changing it
 is a balance call beyond this lane's brief; it is asked of grokbot on #661.
+
+## Stages 4-6 (#202, lane 4)
+
+Lane 7's #764 made both tables nine slots wide (100 = untuned). Lane 4
+fills stages 4-6; lane 7 owns stages 7-9.
+
+| Stage | Colossus | HP kept (Normal and Easy) | Normal damage share |
+|---|---|---|---|
+| 4 | Frost Spider | 75% (150 -> 112) | 60% |
+| 5 | Mire Heart | 45% (255 -> 114) | 50% |
+| 6 | Shadow Reaper | 40% (255 -> 102) | 50% |
+
+Average-tier pilot, `balance_arena.py --kinds boss`. "Before" is main
+03bc6722; "after" is this change on ccbcf95d, which includes the #745 pilot
+fix and the #719 Design fold (under #745, stage 6 moved from 19/45 to 28/45
+at a 45% damage share, hence 50%).
+
+| Stage | Normal before (3 seeds x 5) | Normal after (9 seeds x 5) | Easy after (3 x 5) |
+|---|---|---|---|
+| 4 Spider | 1/15 (pilot dealt 50% of its HP) | 18/45 | 15/15 |
+| 5 Mire | 0/15 (27%) | 19/45 | 15/15 |
+| 6 Reaper | 0/15 (19%) | 16/45 | 14/15 |
+
+Each stage lands at 36-42%, near where #661 left stages 1-3. Vespine wins
+0-1 fights per stage: its short-reach melee is the problem tracked in #710,
+not something these levers fix.
+
+Mechanics tests that pin the Reaper's authored link damage
+(`test_boss_phases.py`, `test_reaper_link.py`) turn the cut off with
+`FIGHT_SOAK_OFF`, as `authored_fight()` does. `test_boss_identity.py` now
+expects Frost HP 112.

@@ -305,12 +305,18 @@ def fire_shot_damage(pb):
         pb.tick()
         shots = player_shots(pb)
         if shots:
-            damage = pb.memory[shots[0] + 26]
+            # Sauran's Tail Spike fans (#214): read the full-damage centre
+            # blow, not whichever half-damage side spike sits first.
+            damage = max(pb.memory[e + 26] for e in shots)
             break
     pb.button_release("a")
     pb.button_release("right")
-    for e in player_shots(pb):
-        pb.memory[e] = 0
+    # Let the spikes expire rather than wiping them: Sauran's fan spends
+    # three slots a shot (#214), and a wiped type byte leaves the slot taken.
+    for _ in range(40):
+        if not player_shots(pb):
+            break
+        pb.tick()
     assert damage is not None, "ranged A did not spawn a shot"
     return damage
 

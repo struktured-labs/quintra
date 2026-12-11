@@ -57,7 +57,7 @@ AUTHORED_COLOSSUS_HP = {0: 220, 1: 240, 2: 240, 6: 230, 7: 150, 8: 220}
 
 def authored_fight(pb, boss=None, stage=None):
     """Drive a Colossus fight as authored, for mechanics tests: turn off
-    Normal's stage 1-3 damage cut (FIGHT_SOAK_OFF in fight_relief.h) and,
+    Normal's Colossus damage cut (FIGHT_SOAK_OFF in fight_relief.h) and,
     given the boss and its stage, restore its authored HP and latched max
     (ai_data[6]). The trims themselves are pinned by main() below."""
     pb.memory[addr("_colossus_soak_carry")] = 0xFF
@@ -285,7 +285,7 @@ def main():
         f"Kilnback/Cinder Rex pacing cap drifted: {pb.memory[cinder + 14]}")
     pb.stop(save=False)
     pb, frost = enter_boss(3, keep_open=True)
-    assert pb.memory[frost + 14] == 150, (
+    assert pb.memory[frost + 14] == 112, (  # 150 x 0.75 on Normal (#202)
         f"Frost Vault HP balance cap drifted: {pb.memory[frost + 14]}")
     assert pb.memory[frost + 25] == 0xDD, (
         "Frost Vault giant did not receive its tighter late-run contact body")

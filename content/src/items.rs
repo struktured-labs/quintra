@@ -48,7 +48,8 @@ pub const FEATHER_SHURIKEN: Item = Item {
     id:          ITEM_FEATHER_SHURI,
     name:        "Featherbarb",
     description: "Ranged shuriken. Returns after hit.",
-    kind: ItemKind::Weapon { fire_rate: 22, damage: 1, projectile: ProjectileKind::Shuriken, mp_cost: 0 },
+    // #214: the glass cannon's shot; 5 per hit with Corvin's ATK.
+    kind: ItemKind::Weapon { fire_rate: 22, damage: 3, projectile: ProjectileKind::Shuriken, mp_cost: 0 },
     icon_sprite: SPRITE_ITEM_CLAW, palette: OBJ_PAL_ITEM_GOLD, rarity: Rarity::Common,
     effects: &[],
 };

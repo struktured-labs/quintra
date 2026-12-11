@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Mire Heart hybrid roots: ghost preview, sub-tile hit, gap, ring gap, shots."""
-from test_boss_identity import EN, PL, TM, addr, enter_boss, put16
+from test_boss_identity import EN, PL, TM, addr, authored_fight, enter_boss, put16
 
 ACTIVE = addr('_mire_root_active')
 WIND = addr('_mire_root_windup')
@@ -94,6 +94,7 @@ def arm(pb, boss):
 
 def main():
     pb, boss = enter_boss(4, keep_open=True)
+    authored_fight(pb)   # the vein's authored 2 damage, not Normal's cut
     try:
         body = [(i % 20, i // 20) for i in range(20 * 17)
                 if ROOT <= pb.memory[TM + i] <= ROOT + 8]

@@ -79,6 +79,7 @@ void projectile_sync_player_relics(void) BANKED;
 // with explicit damage + ProjectileKind (PROJ_* from generated enums.h) —
 // kind shapes speed/range/pierce so each class weapon feels distinct.
 u8   projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED;
+void projectile_tail_fan(u8 shot, u8 dir, u8 dmg) BANKED;
 
 // Enemy-owned projectile from (px,py) toward direction (dx,dy), 2 px/tick.
 u8   projectile_spawn_enemy(i16 px, i16 py, i8 dx, i8 dy, u8 damage) BANKED;

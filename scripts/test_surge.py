@@ -96,7 +96,7 @@ def main():
     # Item-authored base A damages for Wolfkin, Sauran, Corvin, Picsean,
     # Vespine.  Every one receives the shared +1 damage, then its own
     # geometry expression below.  Permanent ATK must never change.
-    base_weapon_damage = (1, 4, 1, 2, 2)
+    base_weapon_damage = (1, 4, 3, 2, 2)   # Featherbarb 3 (#214)
     for class_id in range(5):
         if class_id == 0:
             # Wolfkin's A is the sword (wolfkin_sword.c): a multi-segment
@@ -136,10 +136,17 @@ def main():
             assert blade == [damage + 1 for damage in plain_blade], (
                 f"class-0 lacked shared Surge damage: {blade} vs {plain_blade}")
         else:
-            assert all(pb.memory[shot + 26]
-                       == base_atk + base_weapon_damage[class_id] + 1
-                       for shot in shots), \
-                f"class-{class_id} lacked shared Surge damage"
+            full = base_atk + base_weapon_damage[class_id] + 1
+            dmg = sorted(pb.memory[shot + 26] for shot in shots)
+            if class_id == 1:
+                # #214: Sauran's Tail Spike fans; the two diagonal spikes
+                # carry half the surged blow, rounded up.
+                expect = sorted([full] + [(full + 1) // 2] * (len(dmg) - 1))
+                assert len(dmg) == 3 and dmg == expect, (
+                    f"class-1 surged fan damage {dmg}, want {expect}")
+            else:
+                assert all(d == full for d in dmg), \
+                    f"class-{class_id} lacked shared Surge damage"
         assert pb.memory[player + 5] == base_atk, "Surge Spark mutated permanent ATK"
         if class_id == 0:
             # Ruling #448.3 (wolfkin-longsword spec 4b): Razor Surge has no
@@ -153,7 +160,10 @@ def main():
             # PyBoy may expose the queued A edge on the first or second tick.
             # Either sampling phase leaves 13/14 of the surged 16-frame life;
             # an ordinary 12-frame spike cannot satisfy this contract.
-            assert len(shots) == 1 and pb.memory[shots[0] + 16] in (13, 14), \
+            # #214: the reach goes on the centre blow (the full-damage spike);
+            # the two half-damage fan spikes keep the ordinary 12 frames.
+            centre = max(shots, key=lambda s: pb.memory[s + 26])
+            assert len(shots) == 3 and pb.memory[centre + 16] in (13, 14), \
                 "Sauran Longtail Surge lost its extra reach"
         elif class_id == 2:
             assert len(shots) == 2, "Corvin Gale Surge did not open a feather lane"
@@ -181,7 +191,8 @@ def main():
             pb.memory[player + will_offset] = 0
             pb.button("a")
             for _ in range(3): pb.tick()
-            shot = first_player_shot(pb, entities)
+            # #214: Sauran fans three spikes; the centre blow is the strongest.
+            shot = max(player_shots(pb, entities), key=lambda s: pb.memory[s + 26])
             assert pb.memory[shot + 26] == base_atk + base_weapon_damage[1], \
                 "expired Surge Spark still boosted damage"
         pb.stop(save=False)
