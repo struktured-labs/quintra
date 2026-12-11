@@ -10,7 +10,7 @@ ROM="${1:-$ROOT/rom/working/quintra.gbc}"
 OUT="$(mktemp /tmp/quintra-wolfkin-boss.XXXXXX)"
 
 QUINTRA_BALANCE_REPS=3 QUINTRA_BALANCE_CLASSES=0 \
-  QUINTRA_BALANCE_FRAMES=18000 QUINTRA_BALANCE_HOST_TIMEOUT=60 \
+  QUINTRA_BALANCE_FRAMES=18000 \
   QUINTRA_BALANCE_OUT="$OUT" \
   bash "$ROOT/scripts/run_balance_bot.sh" "$ROM" >/dev/null
 
