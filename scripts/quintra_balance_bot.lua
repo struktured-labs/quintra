@@ -2428,6 +2428,11 @@ end
 local SLK_VANE = 2
 local SL_STRIKE_DIST = {14, 20, 26}
 sl_strike_cells = {}
+-- A cell whose strikes never turn the vane (a class's shot origin or reach
+-- does not fit it) is dropped after SL_MISS_LIMIT strikes; the next
+-- candidate is tried. When every candidate has failed, the list resets.
+local SL_MISS_LIMIT = 6
+sl_bad_cells, sl_miss = {}, {key=nil, ang=nil, n=0}
 
 function sun_lattice_lane_ok(gx, gy, vx, vy, face)
     local sx, sy = gx + 6, gy + 6
@@ -2464,7 +2469,9 @@ function sun_lattice_strike_cell(room, px, py, vi, vx, vy)
         end)
         for _, c in ipairs(ring) do
             local gx, gy, face = c[1], c[2], c[3]
+            local bad = sl_bad_cells[key]
             if gx >= 0 and gy >= 0 and gx <= max_x and gy <= max_y
+                and not (bad and bad[gx * 256 + gy])
                 and sun_lattice_lane_ok(gx, gy, vx, vy, face)
                 and ((px == gx and py == gy)
                     or exact_body_goal_step(px, py, gx, gy) ~= nil) then
@@ -2531,8 +2538,47 @@ function sun_lattice_step(room, px, py, frame)
         end
         local strike = (frame - sl_try_since > 180) and KEY_B or KEY_A
         local phase = frame % 16
-        if phase == 0 then return cell.face end
-        if phase >= 4 and phase < 8 then return strike end
+        if phase == 0 then
+            local key, ang = room * 32 + pick, emu:read8(SL_ANG + pick)
+            if sl_miss.key ~= key or sl_miss.ang ~= ang then
+                sl_miss.key, sl_miss.ang, sl_miss.n = key, ang, 0
+            else
+                sl_miss.n = sl_miss.n + 1
+                if sl_miss.n >= SL_MISS_LIMIT then
+                    local bad = sl_bad_cells[key] or {}
+                    bad[cell.x * 256 + cell.y] = true
+                    sl_bad_cells[key] = bad
+                    sl_strike_cells[key] = nil
+                    sl_miss.n = 0
+                    if not sun_lattice_strike_cell(room, px, py, pick, vx, vy) then
+                        sl_bad_cells[key] = nil
+                    end
+                    if DEBUG then
+                        debug_log(string.format("BOTLATTICEMISS f=%d room=%d vane=%d cell=%d,%d",
+                            frame, room, pick, cell.x, cell.y))
+                    end
+                    return 0
+                end
+            end
+            return cell.face
+        end
+        -- Wolfkin's A alone is a 360-degree spin (wolfkin_sword_try_fire)
+        -- that also turns a neighbouring vane; A with the facing held is a
+        -- stab along that line only. One frame of it, then re-centre.
+        -- (Sword only: the claws have no tile strike, and the B fallback
+        -- above takes over for them after 3 s.)
+        if phase >= 4 and phase < 8 then
+            if strike == KEY_A and CLASS == 0 then
+                return phase == 4 and (KEY_A + cell.face) or 0
+            end
+            return strike
+        end
+        -- Re-centre after the strike (#777): each facing tap drifts the hero
+        -- a pixel, and inside the 3 px slack it settled where the strike no
+        -- longer reached the vane (stage 4 room 78 stall, 18k frames).
+        if phase >= 10 and (px ~= cell.x or py ~= cell.y) then
+            return exact_body_goal_step(px, py, cell.x, cell.y) or 0
+        end
         return 0
     end
     local step = body_goal_step(px, py, cell.x, cell.y)
