@@ -160,11 +160,17 @@ def main():
             # PyBoy may expose the queued A edge on the first or second tick.
             # Either sampling phase leaves 13/14 of the surged 16-frame life;
             # an ordinary 12-frame spike cannot satisfy this contract.
-            # #214: the reach goes on the centre blow (the full-damage spike);
-            # the two half-damage fan spikes keep the ordinary 12 frames.
+            # #214: the reach goes on the centre blow (the full-damage spike).
+            # #811: facing a cardinal, both half-damage fan spikes fly a
+            # diagonal, so their 12-frame life is cut to 8 (12 * 181/256,
+            # rounded) and they stop on the centre's 48 px arc. Sampled in the
+            # same tick as the surged 16-frame centre: exactly 8 below it.
             centre = max(shots, key=lambda s: pb.memory[s + 26])
             assert len(shots) == 3 and pb.memory[centre + 16] in (13, 14), \
                 "Sauran Longtail Surge lost its extra reach"
+            sides = sorted(pb.memory[s + 16] for s in shots if s != centre)
+            assert sides == [pb.memory[centre + 16] - 8] * 2, \
+                f"#811: diagonal fan spikes outreach the centre: life {sides}"
         elif class_id == 2:
             assert len(shots) == 2, "Corvin Gale Surge did not open a feather lane"
             velocities = {(pb.memory[shot + 10], pb.memory[shot + 11]) for shot in shots}

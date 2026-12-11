@@ -1909,7 +1909,6 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 {
                     u8 shot = projectile_spawn_player(dir8_dx[dir],
                         dir8_dy[dir], dmg, w->p2);
-                    projectile_tail_fan(shot, dir, dmg);   // #214 Sauran sweep
                     if (room_weapon_surge_ticks && shot != 0xFF) {
                         // Surge is one purchasable/drop-based power window, but
                         // it should amplify the shape of the vessel's actual A
@@ -1940,6 +1939,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                                 break;
                         }
                     }
+                    // #214 Sauran sweep; after Surge so #811's diagonal
+                    // trim also covers Longtail's reach.
+                    projectile_tail_fan(shot, dir, dmg);
                     if (shot != 0xFF && !muted) player.will_charge = 0;
                     powerup_echo_primary(shot, dir, dmg);
                 }

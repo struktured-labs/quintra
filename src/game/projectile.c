@@ -47,15 +47,27 @@ u8 g_fang_claw;
 // one spike on each neighbouring diagonal at half damage (rounded up), all
 // with the spike's short reach. Uses the existing spike art.
 // Called after every A shot; only Sauran's own Tail Spike fans.
+static void fan_trim(u8 shot) {
+    if (shot != 0xFF)
+        entities[shot].state_timer = (u8)(((u16)entities[shot].state_timer
+                                           * 181u + 128u) >> 8);
+}
+
 void projectile_tail_fan(u8 shot, u8 dir, u8 dmg) BANKED {
     u8 half, d;
     if (shot == 0xFF || player.class_id != 1
         || player.starter_weapon != classes[1].starter_weapon) return;
     half = (u8)((u8)(dmg + 1) >> 1);
+    // #811: a diagonal spike moves 4 px on both axes, so it outruns a
+    // straight one by sqrt 2. Odd dir8 indices are the diagonals: scale
+    // their life by 181/256 (~1/sqrt 2) so the fan ends on one 48 px arc.
+    if (dir & 1) fan_trim(shot);
     d = (u8)((dir + 1) & 7);
-    projectile_spawn_player(dir8_dx[d], dir8_dy[d], half, PROJ_SPIKE);
+    shot = projectile_spawn_player(dir8_dx[d], dir8_dy[d], half, PROJ_SPIKE);
+    if (d & 1) fan_trim(shot);
     d = (u8)((dir + 7) & 7);
-    projectile_spawn_player(dir8_dx[d], dir8_dy[d], half, PROJ_SPIKE);
+    shot = projectile_spawn_player(dir8_dx[d], dir8_dy[d], half, PROJ_SPIKE);
+    if (d & 1) fan_trim(shot);
 }
 
 u8 projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED {

@@ -32,7 +32,11 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     u8 stage = run_state.bosses_beaten;
     if (RUN_IS_EASY() || stage >= COLOSSUS_HIT_STAGES || colossus_soak_carry == FIGHT_SOAK_OFF
         || !run_state_is_boss_room()) return taken;
-    v = (u16)((u16)taken * colossus_hit_pct[stage] + colossus_soak_carry);
+    v = colossus_hit_pct[stage];
+    // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;
+    // rooms keep the glass cannon's price.
+    if (player.class_id == 2) v = (u16)((v * 3u) >> 2);
+    v = (u16)((u16)taken * v + colossus_soak_carry);
     colossus_soak_carry = (u8)(v % 100);
     return (u8)(v / 100);
 }

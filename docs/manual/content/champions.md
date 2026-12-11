@@ -16,7 +16,7 @@ Four hearts. Magic 4. Attack 2. Defense 1. Speed 5. The select screen calls the 
 
 Caption: Sauran. Scale holds stone. Armored tank.
 
-Five hearts. Magic 3. Attack 2. Defense 2. Speed 4. Role: armored tank. Weapon: heavy tail strike, named Tail Spike, a short, wide sweep: the main blow plus a half-strength spike on each side diagonal. Power: Thunder, a sure strike that stuns; hold for Stoneskin, a timed guard against shots and bodies. Trait: health regen. The slow recovery is already baked into the starting body. Sauran pushes rune boulders. The Titan Glove teaches that trick to everyone else.
+Five hearts. Magic 3. Attack 2. Defense 2. Speed 4. Role: armored tank. Weapon: heavy tail strike, named Tail Spike, a short, wide sweep: the main blow plus a half-strength spike on each side diagonal, all three ending on the same short arc. Power: Thunder, a sure strike that stuns; hold for Stoneskin, a timed guard against shots and bodies. Trait: health regen. The slow recovery is already baked into the starting body. Sauran pushes rune boulders. The Titan Glove teaches that trick to everyone else.
 
 ## Corvin
 
@@ -24,7 +24,7 @@ Five hearts. Magic 3. Attack 2. Defense 2. Speed 4. Role: armored tank. Weapon: 
 
 Caption: Corvin. Wing reads shadow. Ranged hunter.
 
-Three hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter, the roster's glass cannon. Weapon: returning feather, named Featherbarb, the hardest-hitting long shot. Power: Hex, a dark burst that turns a foe's shots on its friends; hold for Shadow Veil. Trait: crosses holes. A fall does not kill Corvin. The Rift Hook is that mercy for the other four. Three hearts and low defense are the price of that arc. Do not stand in the pattern while you wait for the feather to come home.
+Three hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter, the roster's glass cannon. Weapon: returning feather, named Featherbarb, the hardest-hitting long shot. Power: Hex, a dark burst that turns a foe's shots on its friends; hold for Shadow Veil. Trait: crosses holes. A fall does not kill Corvin. The Rift Hook is that mercy for the other four. Three hearts and low defense are the price of that arc, though a Colossus lands only three of every four of its blows on him. Do not stand in the pattern while you wait for the feather to come home.
 
 ## Picsean
 
