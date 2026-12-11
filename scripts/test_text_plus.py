@@ -39,17 +39,18 @@ ROWS = {
 TEXT_FILES = ("class_select.c", "dialog.c", "gameover.c", "inventory.c",
               "inventory_aim.c", "inventory_waygear.c", "secret_merchant.c",
               "shop_copy.c", "title.c", "victory.c", "dungeon_law.c",
-              "dungeon_tools.c")
+              "dungeon_tools.c", "inventory_slots.c")
 NOT_TEXT = "^"
 # SELECT presses from the first Pack page -> {mark: cells it must occupy}.
 PAGES = {
     0: ("Pack", {":": [(6, 12)],
                  "/": [(12, 2), (5, 5), (15, 5), (16, 7), (16, 13)]}),
-    2: ("Waygear", {"+": [(11, 7)], ":": [(6, 7)], "=": [(7, 5)],
+    2: ("Pack slots", {"/": [(8, 1)]}),
+    3: ("Waygear", {"+": [(11, 7)], ":": [(6, 7)], "=": [(7, 5)],
                     ".": [(9, 17)]}),
-    3: ("Status", {"=": [(12, 14), (12, 15)], "/": [(6, 14), (4, 15)],
+    4: ("Status", {"=": [(12, 14), (12, 15)], "/": [(6, 14), (4, 15)],
                    "-": [(9, 9), (9, 10), (9, 11), (15, 12)]}),
-    4: ("Help", {"+": [(9, 3), (2, 9), (14, 14)], "=": [(13, 3)],
+    5: ("Help", {"+": [(9, 3), (2, 9), (14, 14)], "=": [(13, 3)],
                  ":": [(7, 7), (9, 9), (8, 10), (5, 11), (8, 14)]}),
 }
 
@@ -97,7 +98,7 @@ def main():
     pb.button("start")
     pb.tick(60)
     shown = 0
-    for page in range(5):
+    for page in range(6):
         if page:
             pb.button("select")
             pb.tick(60)

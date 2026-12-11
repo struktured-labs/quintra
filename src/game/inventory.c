@@ -17,6 +17,7 @@
 #include "game/inventory_aim.h"
 #include "game/inventory_frame.h"
 #include "game/inventory_waygear.h"
+#include "game/inventory_slots.h"
 #include "game/dungeon_tools.h"
 #include "game/curse.h"
 #include "game/dungeon_law.h"
@@ -291,6 +292,18 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
                 return SCREEN_ROOM;
             }
             if (aim == 2) {
+                inventory_page = 5;
+                inventory_slots_enter();
+            }
+            return SCREEN_SELF;
+        }
+        if (inventory_page == 5) {
+            u8 act = inventory_slots_tick(pressed);
+            if (act == INVENTORY_SLOTS_EXIT) {
+                room_request_resume();
+                return SCREEN_ROOM;
+            }
+            if (act == INVENTORY_SLOTS_NEXT) {
                 inventory_page = 1;
                 inventory_waygear_enter();
             }

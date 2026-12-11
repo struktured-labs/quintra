@@ -217,6 +217,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_will_sfx.py
 	$(PYBOY_RUN) scripts/test_will_cap_notice.py
 	$(PYBOY_RUN) scripts/test_will_ready_cue.py
+	$(PYBOY_RUN) scripts/test_pack_slots.py
 	$(PYBOY_RUN) scripts/test_will_b_weapons.py
 	$(PYBOY_RUN) scripts/test_enemy_patterns.py
 	$(PYBOY_RUN) scripts/test_magic.py

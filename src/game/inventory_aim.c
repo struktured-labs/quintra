@@ -285,7 +285,7 @@ void inventory_aim_enter(void) BANKED {
     attr_cells(1, 12, 18, 1, 2);
     gotoxy(1, 13); text_write("A SWITCHES MODE");
     gotoxy(1, 14); text_write("LEFT RIGHT TO PICK");
-    gotoxy(1, 16); text_write("SEL GEAR  B PLAY");
+    gotoxy(1, 16); text_write("SEL SLOTS  B PLAY");
 
     place_icons(1);
     SHOW_SPRITES;
