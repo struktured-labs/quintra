@@ -209,35 +209,19 @@ static void draw_world_grid(void) {
 
 // Dungeon Compass framing (map_frame.h). The grid itself is drawn from
 // bank 26; the shift is worked out here, where there is room.
-u8 map_view_dx;
-u8 map_view_dy;
-u8 map_frame_oy;
-
-// First frame cell the view shows on one axis: the hero sits MAP_VIEW_LEAD
-// cells in, unless that would run the view off the frame.
-static u8 view_origin(u8 hero) {
-    u8 v = (hero < MAP_VIEW_LEAD) ? 0 : (u8)(hero - MAP_VIEW_LEAD);
-    return (v > MAP_FRAME_PAD) ? MAP_FRAME_PAD : v;
-}
 
 static void map_frame_begin(void) {
     const u8 *seed = (const u8 *)&run_state.run_seed;
-    u8 here = run_state_dungeon_cell();
-    u8 row = (u8)(here / DUNGEON_GRID_W);
-    u8 col = (u8)(here % DUNGEON_GRID_W);
     u8 h = (u8)(seed[0] ^ seed[1] ^ seed[2] ^ seed[3]);
     u8 ox, oy;
-    // Rows snake: odd rows run east to west.
-    if (row & 1) col = (u8)((DUNGEON_GRID_W - 1) - col);
     // Where the layout sits in the frame: one of sixteen offsets, fixed for
     // a run's stage and different from stage to stage.
     h ^= (u8)(h >> 4);
     h = (u8)(h + run_state.bosses_beaten * 7);
     ox = (u8)(h & MAP_FRAME_PAD);
     oy = (u8)((h >> 2) & MAP_FRAME_PAD);
-    map_frame_oy = oy;
-    map_view_dx = (u8)((u8)(ox - view_origin((u8)(col + ox))) * 3);
-    map_view_dy = (u8)((u8)(oy - view_origin((u8)(row + oy))) * 3);
+    // The view and its d-pad scroll limits (#436) live in bank 33.
+    map_view_init(ox, oy);
 }
 
 // Towns are a fixed, legible respite between procedural regions. Unlike a
@@ -340,6 +324,8 @@ void map_exit(void) {}
 screen_id_t map_tick(u8 keys, u8 pressed) {
     keys;
     map_slide_tick();
+    // D-pad scrolls the dungeon Compass (#436); a no-op elsewhere.
+    if (pressed & (J_LEFT | J_RIGHT | J_UP | J_DOWN)) map_view_scroll(pressed);
     if ((pressed & J_A) && companion_ask()) {
         room_request_resume();
         return SCREEN_ROOM;

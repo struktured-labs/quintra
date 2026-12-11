@@ -1,0 +1,126 @@
+# v3 (Picsean/Vespine side rerun): style refs = the shipped Wolfkin, Sauran and Corvin sides.
+# Run with SPRITE_EVAL_CONFIG=tools/sprite_eval/quintra-hero-v3.yaml scripts/sprite_eval.sh run ...
+# Quintra hero views for sprite-eval (github.com/struktured-labs/sprite-eval).
+# Refs come from scripts/export_sprite_refs.py; run via scripts/sprite_eval.sh.
+project: quintra-gbc-hero
+target: {width: 16, height: 16, colors: 3}    # 3 colours + transparent (GBC OBJ palette)
+outline_index: 2                             # palette index 2 is the 1-px outline
+render_scale: 4
+background: {png: "${QUINTRA_SPRITE_REFS}/floor.png"}            # stage-1 dungeon floor tile
+style: >-
+  Retro Game Boy Color hero sprite sheet, true low-resolution pixel art shown enlarged with big
+  crisp square pixels, no anti-aliasing, no gradients, no glow, flat solid black background.
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2          # frame 1 redraws the reference (anchors scale), frame 2 is the candidate
+  output_frame: 1
+  style_refs: false   # judges + gates only: as an image ref the style sheet made Picsean glow (palette error 37-49)
+views:
+  side:
+    desc: >-
+      a RIGHT-FACING SIDE PROFILE: the character turned to face the right edge of the image, as if
+      walking to the right; only one eye visible, the snout/beak/face pointing right
+    beats: side
+    mirror_preview: true     # west is the mirrored east view on cart
+    variants:
+      strict-stand: A strict 90-degree profile, standing at rest, both feet on the ground, arms relaxed.
+      strict-stride: >-
+        A strict 90-degree profile in a mid-stride walking pose: front leg forward, back leg back,
+        the near arm swinging back.
+      solid: >-
+        A strict profile, standing upright, drawn as ONE SOLID ROUNDED MASS: a deep torso, the head sitting
+        squarely on the shoulders, thick limbs tucked against the body, a smooth outline with no spikes.
+      chunky: >-
+        A strict profile, standing, drawn CHUNKY: the head is big (about 7 pixels tall), the body is
+        deep from chest to back (as deep as the front view is wide), short sturdy legs, no thin limbs.
+gates:
+  palette_mean_max: 38
+  height_tol: 1
+  mass_lo: 0.80
+  mass_hi: 1.25
+  width_min: 0.70
+  speckle_max: 6
+  orphans_max: 0
+  outline_ring_min: 0.80
+  contrast_min: 40
+judges:
+  panel: [gemini, claude, openai]   # gemini runs only with a key / GEMINI_REVIEW_CMD
+  claude_model: opus
+  openai_model: gpt-5.5
+  gemini_max_calls: 20
+budget:
+  n: 8
+  top: 4
+  refine_passes: 1
+  refine_n: 4
+  max_usd: 25
+  cap_usd: 300
+  ledger: ~/.local/share/argon_usage.jsonl
+subjects:
+  wolfkin:
+    palette: ["#e6b573", "#734221", "#f7e6a5"]   # body, outline, highlight
+    look: "a wolf-man beast warrior: pointed wolf ears, brows over lit eyes, pale muzzle with a dark nose, clawed hands"
+    colors_desc: "a 1-pixel near-black outline, ONE flat body colour (tan brown), ONE highlight colour (pale cream)"
+    anchor: "${QUINTRA_SPRITE_REFS}/wolfkin_native.png"
+    features:
+      names: ["two pointed wolf ears", "pale muzzle with a dark nose", "clawed hands"]
+      top_peaks: {side: 1}   # ears / crest / fins / antennae must survive in profile
+    gates: {mass_lo: 0.72, speckle_max: 8}   # ears + claws make a wide front; an honest profile is ~0.75 of it
+    references: {FRONT: "${QUINTRA_SPRITE_REFS}/wolfkin_native.png"}
+    context: {FRONT: "${QUINTRA_SPRITE_REFS}/wolfkin_native.png", UP: "${QUINTRA_SPRITE_REFS}/wolfkin_up.png"}
+    incumbents: {side: ["${QUINTRA_SPRITE_REFS}/wolfkin_side.png", "${QUINTRA_SPRITE_REFS}/wolfkin_side_walk_a.png", "${QUINTRA_SPRITE_REFS}/wolfkin_side_walk_b.png"]}
+  sauran:
+    palette: ["#52c542", "#216321", "#c5f763"]   # body, outline, highlight
+    look: "a lizard-man: a spiky dorsal crest running over the head and down the back, long snout, pale belly scales, a thick tail"
+    colors_desc: "a 1-pixel near-black outline, ONE flat body colour (green), ONE highlight colour (pale yellow-green)"
+    anchor: "${QUINTRA_SPRITE_REFS}/sauran_native.png"
+    features:
+      names: ["spiky dorsal crest", "long snout", "thick tail"]
+      top_peaks: {side: 1}   # ears / crest / fins / antennae must survive in profile
+    asymmetric_views: [anchor, native side]   # the native art is a profile
+    references: {NATIVE SIDE: "${QUINTRA_SPRITE_REFS}/sauran_native.png", FRONT: "${QUINTRA_SPRITE_REFS}/sauran_down.png"}
+    context: {FRONT: "${QUINTRA_SPRITE_REFS}/sauran_down.png", UP: "${QUINTRA_SPRITE_REFS}/sauran_up.png"}
+    incumbents: {side: ["${QUINTRA_SPRITE_REFS}/sauran_native.png", "${QUINTRA_SPRITE_REFS}/sauran_native_walk_a.png", "${QUINTRA_SPRITE_REFS}/sauran_native_walk_b.png"]}
+  corvin:
+    palette: ["#7352b5", "#312163", "#d6c5f7"]   # body, outline, highlight
+    look: "a raven-man: raven head with a heavy brow and a long two-tone beak, feathered shoulders and folded wings"
+    colors_desc: "a 1-pixel near-black outline, ONE flat body colour (dark purple), ONE highlight colour (pale lavender-white)"
+    anchor: "${QUINTRA_SPRITE_REFS}/corvin_native.png"
+    features:
+      names: ["long two-tone beak", "heavy brow", "feathered shoulders"]
+      top_peaks: {side: 1}   # ears / crest / fins / antennae must survive in profile
+    asymmetric_views: [anchor, native side]   # the native art is a profile
+    references: {NATIVE SIDE: "${QUINTRA_SPRITE_REFS}/corvin_native.png", FRONT: "${QUINTRA_SPRITE_REFS}/corvin_down.png"}
+    context: {FRONT: "${QUINTRA_SPRITE_REFS}/corvin_down.png", UP: "${QUINTRA_SPRITE_REFS}/corvin_up.png"}
+    incumbents: {side: ["${QUINTRA_SPRITE_REFS}/corvin_native.png", "${QUINTRA_SPRITE_REFS}/corvin_native_walk_a.png", "${QUINTRA_SPRITE_REFS}/corvin_native_walk_b.png"]}
+  picsean:
+    palette: ["#52a5e6", "#214294", "#a5f7f7"]   # body, outline, highlight
+    look: "a fish-man: fin crest on the head, round eyes, wide mouth, striped gill fins at the sides, webbed feet"
+    colors_desc: "a 1-pixel near-black outline, ONE flat body colour (sky blue), ONE highlight colour (pale aqua-white)"
+    anchor: "${QUINTRA_SPRITE_REFS}/picsean_native.png"
+    style_refs: {WOLFKIN: "${QUINTRA_LOCKED_REFS}/wolfkin_side.png", SAURAN: "${QUINTRA_LOCKED_REFS}/sauran_native.png", CORVIN: "${QUINTRA_LOCKED_REFS}/corvin_native.png"}
+    notes:
+      - "The head sits upright directly above the torso with a level brow and no forward lean or slope, consistent with Picsean's front and back views."
+      - "The fin crest is a short upright fan centred on top of the head (as in the front view), never a tall pointed cone, horn or shark fin raked forward or back."
+    gates: {lean_max: 0.5, palette_mean_max: 50}   # gpt-image draws Picsean with a glow halo on black; the grid snaps to the palette
+    features:
+      names: ["fin crest on the head", "striped gill fins", "webbed feet"]
+      top_peaks: {side: 1}   # ears / crest / fins / antennae must survive in profile
+    references: {FRONT: "${QUINTRA_SPRITE_REFS}/picsean_native.png"}
+    context: {FRONT: "${QUINTRA_SPRITE_REFS}/picsean_native.png", UP: "${QUINTRA_SPRITE_REFS}/picsean_up.png"}
+    incumbents: {side: ["${QUINTRA_SPRITE_REFS}/picsean_side.png", "${QUINTRA_SPRITE_REFS}/picsean_side_walk_a.png", "${QUINTRA_SPRITE_REFS}/picsean_side_walk_b.png"]}
+  vespine:
+    palette: ["#f7d631", "#635210", "#f77321"]   # body, outline, highlight
+    look: "a wasp-man: two antennae, dark compound eyes, mandibles, translucent wings out to the sides, striped abdomen"
+    colors_desc: "a 1-pixel near-black outline, ONE flat body colour (golden yellow), ONE highlight colour (orange)"
+    anchor: "${QUINTRA_SPRITE_REFS}/vespine_native.png"
+    gates: {jag_diag_max: 2}   # the antennae are 1-px diagonal lines
+    style_refs: {WOLFKIN: "${QUINTRA_LOCKED_REFS}/wolfkin_side.png", SAURAN: "${QUINTRA_LOCKED_REFS}/sauran_native.png", CORVIN: "${QUINTRA_LOCKED_REFS}/corvin_native.png"}
+    features:
+      names: ["two antennae", "wings", "striped abdomen"]
+      top_peaks: {side: 1}   # ears / crest / fins / antennae must survive in profile
+    references: {FRONT: "${QUINTRA_SPRITE_REFS}/vespine_native.png"}
+    context: {FRONT: "${QUINTRA_SPRITE_REFS}/vespine_native.png", UP: "${QUINTRA_SPRITE_REFS}/vespine_up.png"}
+    incumbents: {side: ["${QUINTRA_SPRITE_REFS}/vespine_side.png", "${QUINTRA_SPRITE_REFS}/vespine_side_walk_a.png", "${QUINTRA_SPRITE_REFS}/vespine_side_walk_b.png"]}

@@ -1,6 +1,8 @@
 //! Enemy roster and stage-pool combat parameters.
 
-use quintra_content::{AiScriptId, Enemy, EnemyStats, ProjectileKind, Registry, ShotPattern};
+use quintra_content::{
+    AiScriptId, Enemy, EnemyStats, OddAttack, OddMove, ProjectileKind, Registry, ShotPattern,
+};
 
 use crate::ids::*;
 
@@ -206,7 +208,9 @@ pub const GLOAM_LEECH: Enemy = Enemy {
 
 pub const CINDER_MAW: Enemy = Enemy {
     id: ENEMY_CINDER_MAW, symbol: "CINDER_MAW", name: "CinderMaw", sprite_set: SPRITE_CINDER_MAW,
-    palette: OBJ_PAL_CRAWLER,
+    // Red, not the cold Crawler blue it wore before (#505): an Ember Depths
+    // furnace mouth should read hot at a glance.
+    palette: OBJ_PAL_RED,
     // Stage-2 specialist: a durable, slow caster whose three-way volleys
     // turn Ember Depths into a routing problem without adding contact speed.
     stats: EnemyStats { hp: 32, damage: 2, speed: 24, score: 50, weakness: 0x02, poise: 2 },
@@ -232,7 +236,10 @@ pub const RIFT_OOZE: Enemy = Enemy {
 
 pub const MIRROR_MOTH: Enemy = Enemy {
     id: ENEMY_MIRROR_MOTH, symbol: "MIRROR_MOTH", name: "Mirror Moth", sprite_set: SPRITE_MIRROR_MOTH,
-    palette: OBJ_PAL_BONE,
+    // Gold, not Flutterbat's bone (#506): the two moths have near-identical
+    // silhouettes, and gold is unused in Frost Vault's pool and stands out
+    // on its blue floor where a blue moth would sink.
+    palette: OBJ_PAL_GOLD,
     // Frost Vault controller: it reverses the hero's last movement instead
     // of homing, then sends a slow reflected bolt down the resulting lane.
     stats: EnemyStats { hp: 10, damage: 1, speed: 48, score: 38, weakness: 0x01, poise: 1 },
@@ -589,6 +596,83 @@ pub const BUBBLE: Enemy = Enemy {
     drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
 };
 
+// ---- Lane-13 odd bodies: 16x16, composable Behavior AI ----
+
+pub const CINDER_HOPPER: Enemy = Enemy {
+    id: ENEMY_CINDER_HOPPER, symbol: "CINDER_HOPPER", name: "Cinder Hop",
+    sprite_set: SPRITE_ODD_SLOT_A, palette: OBJ_PAL_RED,
+    // Crouches, leaps in an arc toward the hero (a shadow marks the landing
+    // tile), lands with a ring of eight slow embers. The body stays solid mid-air.
+    stats: EnemyStats { hp: 18, damage: 2, speed: 48, score: 52, weakness: 0x02, poise: 2 },
+    ai_script: AiScriptId::Behavior {
+        movement: OddMove::Leap, attack: OddAttack::Shockwave, period: 96,
+    },
+    drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
+};
+
+pub const RIM_GLAIVE: Enemy = Enemy {
+    id: ENEMY_RIM_GLAIVE, symbol: "RIM_GLAIVE", name: "Rim Glaive",
+    sprite_set: SPRITE_ODD_SLOT_A, palette: OBJ_PAL_CRAWLER,
+    // Clings to the room rim and crawls along it. When the hero shares its
+    // row or column it rears up, then throws a 16x16 glaive that flies out
+    // and comes back.
+    stats: EnemyStats { hp: 16, damage: 2, speed: 56, score: 56, weakness: 0x01, poise: 2 },
+    ai_script: AiScriptId::Behavior {
+        movement: OddMove::WallHug, attack: OddAttack::Glaive, period: 100,
+    },
+    drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
+};
+
+pub const HOLLOW_CENSER: Enemy = Enemy {
+    id: ENEMY_HOLLOW_CENSER, symbol: "HOLLOW_CENSER", name: "H. Censer",
+    sprite_set: SPRITE_ODD_SLOT_A, palette: OBJ_PAL_MAGIC,
+    // Swings through a slow figure-8. Rings, then releases a big slow orb
+    // that steers toward the hero for three seconds; three hits pop it.
+    stats: EnemyStats { hp: 20, damage: 2, speed: 40, score: 64, weakness: 0x04, poise: 1 },
+    ai_script: AiScriptId::Behavior {
+        movement: OddMove::Figure8, attack: OddAttack::HomingOrb, period: 150,
+    },
+    drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
+};
+
+pub const GRAVE_MOLE: Enemy = Enemy {
+    id: ENEMY_GRAVE_MOLE, symbol: "GRAVE_MOLE", name: "Grave Mole",
+    sprite_set: SPRITE_ODD_SLOT_A, palette: OBJ_PAL_GREEN,
+    // Digs in and travels hidden (only a dirt mound shows, nothing can hit
+    // it), surfaces near the hero, then lobs a 16x16 boulder that bursts
+    // into four diagonal shards at a wall or after about a second.
+    stats: EnemyStats { hp: 22, damage: 2, speed: 40, score: 68, weakness: 0x02, poise: 2 },
+    ai_script: AiScriptId::Behavior {
+        movement: OddMove::Burrow, attack: OddAttack::SplitBoulder, period: 60,
+    },
+    drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
+};
+
+pub const GLASS_KNIGHT: Enemy = Enemy {
+    id: ENEMY_GLASS_KNIGHT, symbol: "GLASS_KNIGHT", name: "Glass Kngt",
+    // Blue glass: gold vanished against the Golden Temple floor.
+    sprite_set: SPRITE_ODD_SLOT_A, palette: OBJ_PAL_CRAWLER,
+    // Mirrors the hero across the room's centre line. Holds still while a
+    // dotted aim line shows the lane, then fires a fast 16x16 lance down it.
+    stats: EnemyStats { hp: 22, damage: 2, speed: 56, score: 72, weakness: 0x04, poise: 2 },
+    ai_script: AiScriptId::Behavior {
+        movement: OddMove::MirrorHero, attack: OddAttack::Lance, period: 110,
+    },
+    drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
+};
+
+pub const RUNE_WEAVER: Enemy = Enemy {
+    id: ENEMY_RUNE_WEAVER, symbol: "RUNE_WEAVER", name: "Rune Weavr",
+    sprite_set: SPRITE_ODD_SLOT_A, palette: OBJ_PAL_RED,
+    // Crosses the room along a lane, bobbing on a sine wave. Hovers and
+    // drops a rune mine that blinks while it arms, then bursts four ways.
+    stats: EnemyStats { hp: 24, damage: 2, speed: 40, score: 72, weakness: 0x01, poise: 1 },
+    ai_script: AiScriptId::Behavior {
+        movement: OddMove::SineDrift, attack: OddAttack::Mines, period: 100,
+    },
+    drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
+};
+
 pub fn register(r: &mut Registry) {
     r.add_enemy(BLUE_CRAWLER.clone());
     r.add_enemy(STONE_SENTINEL.clone());
@@ -635,4 +719,10 @@ pub fn register(r: &mut Registry) {
     r.add_enemy(SUN_BASILISK.clone());
     r.add_enemy(NOX_BASILISK.clone());
     r.add_enemy(BUBBLE.clone());
+    r.add_enemy(CINDER_HOPPER.clone());
+    r.add_enemy(RIM_GLAIVE.clone());
+    r.add_enemy(HOLLOW_CENSER.clone());
+    r.add_enemy(GRAVE_MOLE.clone());
+    r.add_enemy(GLASS_KNIGHT.clone());
+    r.add_enemy(RUNE_WEAVER.clone());
 }

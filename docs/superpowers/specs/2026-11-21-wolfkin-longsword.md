@@ -200,6 +200,33 @@ every slash or stab also fires a sword beam in the attack heading.
 - Longreach may extend beam travel (+50% ttl). Aegis / Limitless /
   Mend do not create beams.
 
+## 4b. Rulings (#448, 2026-12-11)
+
+The #369 test refresh pinned four behaviours that needed a design call.
+The ruling for each is that **current main behaviour is intended**. The
+tests named below assert it.
+
+1. **The full-HP sword beam deals a fixed 3.** ATK, Power Stone and
+   Surge do not raise it (`wolfkin_beam_spawn(..., 3, ...)`). This
+   overrides the line in section 5 that says relic traits apply to the
+   beam "the same way": the damage-raising traits do not. Non-damage
+   traits (Blast's splash mark, Longreach travel) still apply. The beam
+   is a ranged poke at full hearts, not a second scaling weapon.
+   Test: `test_surge.py` asserts a surged beam deals exactly 3.
+2. **Blast Seed marks only the beam.** `PROJ_FLAG_SPLASH` goes on the
+   sword beam (and power-up beams), never on blade segments, so a melee
+   swing never blooms. Test: `test_attack_physics_relics.py` runs the
+   travelling-shot relic checks on Vespine's stinger.
+3. **Razor Surge has no sword form.** The blade already pierces, so
+   Wolfkin's Surge is the shared +1 damage only. The projectile-era
+   "cleaves one more body" branch in `room.c` stays for non-sword
+   primaries. Test: `test_surge.py` asserts surged blade pierce equals
+   unsurged pierce.
+4. Easy's Stage 1 signature court is in the difficulty spec
+   (`2026-11-06-difficulty-select-labels.md`).
+5. **Claw Sword knockback** was not a keep-as-is ruling. #447 fixed it
+   (#492, `b633cbe3`): blade hits now knock the body away from the hero.
+
 ## 5. Projectile-type power-ups
 
 "Projection" power-ups grant Wolfkin real shots, even when he is
@@ -219,7 +246,8 @@ slash or a stab (a moving stab must not double power-up output).
 Relic traits (`ATTACK_TRAIT_BEAM`, Swift, Power, Blood, Splash,
 Ricochet) apply to the beam the same way they apply to other
 champions' primaries. They do not turn the melee slash itself into
-a traveling shot.
+a traveling shot. Exception, ruled in 4b (#448): damage-raising traits
+and Surge leave the full-HP beam at its fixed 3.
 
 The "never more than 6 extra OAM" cap is the **unbuffed starter
 kit** only (sword + full-HP beam). Power-up beams are 1 OAM each

@@ -884,3 +884,23 @@ mean fixture box of 6.6 x 6.2 inside the 14 x 11 interior. Now:
 Mean span is now 11.3 x 9.1 on Stage 3 and 12.3-12.7 x 9.3-10.2 later.
 Fallback layouts stay under 2.5% on every stage. C and Rust stay bit-exact
 (`test_sun_lattice_parity.py`), and `lattices_span_the_room` pins the gate.
+
+## Laser pass (issue #185, 2026-12-10)
+
+The second half of #185 asks for laser-beam visuals: a bright continuous beam
+with an animated core and glow where it ends.
+
+- **Wall impact (shipped).** A beam that dies on terrain (wall, pillar,
+  crystal, map edge) rather than inside another fixture now flashes the
+  existing `SPR_FX_IMPACT` spark on its last lit cell, nudged half a cell
+  toward what stopped it. It shares the reflection-sparkle cadence: every
+  16 frames, on odd beam frames the next fixture in turn tries a wall hit,
+  otherwise a lit mirror glints. One spark at a time, no new BG tiles, no
+  WRAM (`beam_flare()` walks the beam bits; at most four walks under 20
+  cells). Beams that end in a mirror, wedge or Obelisk do not flare: the
+  mirror glint and the lit Obelisk already mark those.
+- **Beam tiles (pending).** Redrawing the 7 bank-1 lattice tiles as a thin
+  white-hot core with a pulsing glow needs GPT Image 2.6 renders through the
+  sprite pipeline. Budget: keep the 7 slots at BG 56..62 (neighbours are all
+  taken), 4 animation frames each, same `BGPAL_CRYSTAL` 4-shade ramp, and
+  the beam must still tile seamlessly and read on DMG-like contrast.

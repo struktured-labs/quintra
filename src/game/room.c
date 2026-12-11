@@ -13,6 +13,7 @@
 #include "core/types.h"
 #include "core/rng.h"
 #include "game/boss_rush.h"
+#include "game/continue_curtain.h"
 #include "game/combat.h"
 #include "game/companion.h"
 #include "game/curse.h"
@@ -22,13 +23,16 @@
 #include "game/dungeon_law.h"
 #include "game/dungeon_tools.h"
 #include "game/entity.h"
+#include "game/boss_bar.h"
 #include "game/enemy_ai.h"
 extern u8 pending_foyer_warp;
 extern u8 vault_hand_holding;
 extern u8 new_monsters_in_room;
 void new_monsters_foyer_warp(void) BANKED;
 #include "game/hexa_boss.h"
+#include "game/hero_dir.h"
 #include "game/loop.h"
+#include "game/oam_guard.h"
 #include "game/mire_roots.h"
 #include "game/oath_arts.h"
 #include "game/pickup.h"
@@ -46,6 +50,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/bomb_wall.h"
 #include "game/vignette.h"
 #include "game/room.h"
+#include "game/exit_confirm.h"
 #include "game/law_lock.h"
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
@@ -606,7 +611,8 @@ static void room_apply_pause_palettes(u8 dim) {
 }
 
 void room_status_blind_visual(u8 blind) BANKED {
-    room_apply_pause_palettes(blind ? 1 : 0);
+    // Every caller passes 0 or 1 (a literal or a comparison).
+    room_apply_pause_palettes(blind);
 }
 
 // Single-tile rewrite (tile + attr) at the top of vblank.
@@ -953,15 +959,25 @@ static void place_player_sprite(void) {
     } else {
         u8 sx = (u8)((i16)player.x - room_camera_x + 8);
         u8 sy = (u8)((i16)player.y - room_camera_y + 16);
-        u8 class_id = (player.class_id < 5) ? player.class_id : 0;
-        u8 base = (u8)(room_player_pose_base
-                       + (u8)(class_id * SPR_CLASS_STRIDE));
+        // Pose band + facing pick the view (hero_dir.c): the active hero's
+        // down/side/up frames sit in its own and inactive heroes' slots.
+        u16 pose = hero_pose(room_player_pose_base);
+        u8 base = HERO_POSE_TILE(pose);
         u8 prop = 0x01;
+        u8 flip = 0;
         // Conditions pulse rather than permanently erasing hero identity.
         if (player_status_kind != QSTATUS_NONE && (entity_anim_counter & 0x08))
             prop = status_player_palette_prop();
-        set_sprite_tile(0, (u8)(base + 0));
-        set_sprite_tile(1, (u8)(base + 1));
+        // Side views face right: mirror them (columns swapped) facing west so
+        // the snout or beak leads (#504). Not in the Convergence walk, whose
+        // lower strip owns its mirroring.
+        if (HERO_POSE_FLIP(pose)
+            && !(room_transform_ticks && (player.anim_frame & 0x80))) {
+            flip = 1;
+            prop |= S_FLIPX;
+        }
+        set_sprite_tile(0, (u8)(base + flip));
+        set_sprite_tile(1, (u8)(base + (flip ^ 1)));
         set_sprite_prop(0, prop);
         set_sprite_prop(1, prop);
         move_sprite(0, sx,         sy);
@@ -972,10 +988,12 @@ static void place_player_sprite(void) {
             // asymmetric crown/face intact and animate only the two feet;
             // mirroring plus swapping this lower strip supplies the opposite
             // leading step without mirroring the whole champion.
-            room_draw_ascended_walk_lower(class_id, player.anim_frame, prop);
+            room_draw_ascended_walk_lower(
+                HERO_POSE_SLOT(base, room_player_pose_base),
+                player.anim_frame, prop);
         } else {
-            set_sprite_tile(2, (u8)(base + 2));
-            set_sprite_tile(3, (u8)(base + 3));
+            set_sprite_tile(2, (u8)(base + 2 + flip));
+            set_sprite_tile(3, (u8)(base + 3 - flip));
             set_sprite_prop(2, prop);
             set_sprite_prop(3, prop);
         }
@@ -1023,6 +1041,7 @@ u8 room_input_dir8(u8 keys, u8 facing) BANKED;
 extern u8 player_penta_aim;
 
 void room_enter(void) {
+    u8 curtain;
     g_vbl_ticks = 0;   // run clock: don't count time spent off-room
     DISPLAY_OFF;
     VBK_REG = 0;
@@ -1056,6 +1075,8 @@ void room_enter(void) {
     }
     tiles_load_pickup_sprites();
     tiles_load_all_class_sprites();       // 5 × 16x16 player metasprites (slots 0..19)
+    // The active hero's other two views go into the inactive heroes' slots.
+    tiles_load_hero_dir_atlas(player.class_id);
     tiles_load_all_enemy_sprites();       // small, specialist, and bruiser art
     if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
         room_load_town_resident_identity();
@@ -1157,6 +1178,8 @@ void room_enter(void) {
     }
 
     hexa_boss_clear();
+    // CONTINUE: generate behind a black screen, not a white LCD-off (#511).
+    curtain = room_continue_curtain_up();
     // Procgen builds the tilemap + spawns enemies + positions player
     procgen_generate_current_room();
     arrival_sprite_grace = 60;
@@ -1176,6 +1199,7 @@ void room_enter(void) {
     procgen_repair_enemy_spawns();
     if (room_encounter_kind == ENCOUNTER_HUNT) play_boss_music();
     boss_threshold_warned = 0;
+    room_continue_curtain_down(curtain);
     room_load_environment_palettes();
     puzzle_load_note_palettes();
     room_draw_tilemap();
@@ -1245,15 +1269,6 @@ static u8 room_aim_from_step(i8 dx, i8 dy) {
     return room_aim_step_table[(u8)((dy + 1) * 3 + (dx + 1))];
 }
 
-
-/* SDCC lifts locals from nested blocks to the function frame.
-   A 16-byte enemy_def_t here would bloat every room_tick. */
-static u8 room_enemy_table_hp(u8 eid) {
-    enemy_def_t edef;
-    if (eid >= N_ENEMIES) return 0;
-    enemy_load_def(eid, &edef);
-    return edef.stats.hp;
-}
 
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
@@ -1411,7 +1426,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         if (near) {
             boss_threshold_warned = 1;
             room_shake(1, 12);
-            // Door call + the Colossus title card (bank 34: bank 1 is full).
+            // Door call + the Colossus title card (bank 39: bank 1 is full).
             if (boss_door(room_stage())) return SCREEN_DIALOG;
         }
     }
@@ -2019,27 +2034,40 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     }
 
     // ---- Boss HP bar + room-clear detection in one entity sweep.
-    // HUD helper caches segments so polling only writes VRAM on change.
+    // boss_bar caches HP so polling re-tiles only on change.
     {
-        u8 i, found = 0, alive = 0, corvin_i = 0xFF;
-        for (i = 0; i < MAX_ENTITIES; ++i) {
-            if (!(entities[i].flags & EF_ACTIVE)) continue;
-            if (entities[i].type != ENT_ENEMY)    continue;
+        u8 i, found = 0, alive = 0, boss_i = 0xFF, boss_max = 0;
+        // Walk a pointer: `entities[i]` re-multiplies i by the 28-byte
+        // stride on every access, which made this every-frame sweep ~half
+        // of room_tick in a busy room.
+        const entity_t *se = entities;
+        for (i = 0; i < MAX_ENTITIES; ++i, ++se) {
+            if ((se->flags & EF_ACTIVE) == 0 || se->type != ENT_ENEMY) continue;
             /* Unkillable Bubbles must never block unsealing or rooms_cleared. */
-            if (entities[i].ai_data[0] == ENEMY_BUBBLE && ENEMY_IS_CLEAR_HAZARD(&entities[i])) continue;
+            if (se->ai_data[0] == ENEMY_BUBBLE && ENEMY_IS_CLEAR_HAZARD(se)) continue;
             alive++;
-            if (corvin_i == 0xFF) corvin_i = i;
-            if (!found && (entities[i].ai_data[0] == ENEMY_STONE_SENTINEL
+            if (found) continue;
+            if (se->ai_data[0] == ENEMY_STONE_SENTINEL
                     || (room_encounter_kind == ENCOUNTER_HUNT
-                        && i == room_encounter_target))) {
+                        && i == room_encounter_target)) {
                 // ai_data[6] = remembered max HP (set on first boss tick);
-                // fall back to current hp for the very first frame.
-                u8 max = entities[i].ai_data[6];
-                if (max == 0) max = entities[i].hp;
-                hud_redraw_boss(entities[i].hp, max);
+                // 0 on the very first frame, which latches current HP.
+                boss_max = se->ai_data[6];
+                boss_i = i;
+                found = 1;
+            } else if (se->ai_data[0] == ENEMY_DREAD_BELL
+                    && se->ai_data[2] == ENEMY_AUX_BELLWARDEN) {
+                // The late mini-boss has no max-HP byte: latch on sight.
+                boss_i = i;
                 found = 1;
             }
         }
+        // The overlay bar is the only enemy HP meter (#556); the WINDOW lane
+        // below stays the Will meter through (mini)boss fights. Only a
+        // (mini)boss or the hunt's Reaper gets it: regular monsters never
+        // show a bar, Corvin's included (#569; the raven-sight reveal is
+        // gone).
+        boss_bar_track(boss_i, boss_max);
         // The director resolves at the hostile-count boundary: WAVE can add
         // its second formation before the ordinary zero-enemy clear path,
         // while HOLD and ELITE can release the exits with optional enemies
@@ -2082,31 +2110,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             sfx_play_reward(SFX_REWARD_UNLOCK);
             if (hunt_complete) play_stage_music();
         }
-        // Corvin's raven sight (perk 3): with no boss around, the bar
-        // reads a regular enemy's real spawn HP. The old content-table value
-        // ignored procgen's regular-room stage bonus, making a fully healthy
-        // late enemy look already chipped and delaying each bar segment's
-        // visible loss by several true hits.
-        if (!found && player.class_id == 2 && corvin_i != 0xFF) {
-            u8 eid = entities[corvin_i].ai_data[0];
-            u8 max = room_enemy_table_hp(eid);
-            if (max) {
-                if (!run_state.world_mode
-                    && run_state_dungeon_local() < 3) {
-                    u8 st = run_state.bosses_beaten;
-                    if (st > 24) st = 24;
-                    max = (u8)(max + 1 + (u8)(st >> 1));
-                }
-                // Elites carry doubled HP — double the reference too
-                if (entities[corvin_i].flags & (EF_ELITE | EF_ALPHA))
-                    max = (u8)(max << 1);
-                hud_redraw_boss(entities[corvin_i].hp, max);
-                found = 1;
-            }
-        }
-        if (!found) {
+        {
             u8 ware, price;
-            hud_redraw_boss(0, 0);
             if (room_has_shop_wares && pickup_nearby_shop_offer(&ware, &price)) {
                 hud_show_offer(ware, price);
                 shop_offer_visible = 1;
@@ -2166,7 +2171,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         music_play_victory();
     }
     if (rush_active) {
-        if (rush_wait && --rush_wait == 0) return SCREEN_BOSS;
+        if (rush_state > RUSH_LIVE && --rush_state == RUSH_LIVE)
+            return SCREEN_BOSS;
     } else
     // ---- Final victory: all bosses down
     if (run_state.victory) {
@@ -2204,7 +2210,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             u8 portal_from_world = run_state.world_mode;
             if (run_state.world_mode) {
                 // Arches, cave/vault stairs, and den stairs (cold bank).
-                riftwild_take_portal(rtx, rty);
+                // #282: a stage gate may hold on its confirm prompt.
+                if (riftwild_take_portal(rtx, rty)) return SCREEN_SELF;
             } else {
                 u8 base = run_state_stage_start(run_state.bosses_beaten);
                 u8 local = run_state_dungeon_local();
@@ -2430,9 +2437,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     // this local alive across the seam's far calls.
                     if (companion_intro) companion_greeting = 36;
                     companion_discover();
-                    // #437: a mouth re-authored on a revisit leads to an
-                    // already-looted vault; generate it without the hoard.
-                    secret_vault_spent = room_hidden_secret_restored;
+                    // #443: remember which hidden vault this is, so its
+                    // hoard stays until a piece is actually picked up.
+                    puzzle_arm_secret_vault(tx, ty);
                     if (room_hidden_secret_kind == HIDDEN_SECRET_WALK)
                         run_state.dungeon_phase |= room_hidden_secret_bit;
                 }
@@ -2459,7 +2466,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                                 // from the current compass. Entering north is
                                 // a genuine dungeon transition, so consume it
                                 // here just as Riftwild cave gates do.
-                                run_state_enter_from_world();
+                                // #282: unless the two-A prompt holds.
+                                if (run_state_leave_town()) return SCREEN_SELF;
                             }
                         } else {
                             run_state.world_return_screen = TOWN_ARRIVAL;
@@ -2479,6 +2487,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     } else if (run_state.secret_pending == 2) {
                         // Return from that overlay to the same stable cell.
                         run_state.secret_pending = 0;
+                        run_state.secret_vault_looted &= RUN_VAULT_LOOTED_MASK;
                     } else {
                         u8 neighbor = run_state_dungeon_neighbor(dir);
                         if (neighbor != 0xFF)
@@ -2651,6 +2660,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
 }
 
 void room_draw(void) {
+    // While this builds shadow OAM, a VBlank shows the last finished build,
+    // never a half-written one (no torn metasprites, #512; oam_guard.c).
+    oam_guard_begin();
     if (room_world_width > ROOM_VIEW_W_PX
         || room_world_height > ROOM_VIEW_H_PX) {
         if ((u8)player.x != camera_player_x
@@ -2684,6 +2696,7 @@ void room_draw(void) {
     // bank 1 above its emergency floor).
     room_draw_overlays();
     if (room_major_reward_pending) room_place_major_reward_icon();
+    oam_guard_end();
 
     if (procgen_current_room_is_boss) VBK_REG = 0;
 

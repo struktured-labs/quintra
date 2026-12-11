@@ -28,7 +28,10 @@ try:
         shots=[E+i*28 for i in range(32) if pb.memory[E+i*28]==1 and pb.memory[E+i*28+1]&1]
         peak=max(peak,len(shots))
         for e in shots:
-            if pb.memory[e+1]&128:
+            # A heavy game frame can straddle PyBoy's frame boundary, so a
+            # shot may be caught half-spawned (x set, payload not yet). Only
+            # judge shots the projectile update has aged at least once (#561).
+            if pb.memory[e+1]&128 and pb.memory[e+20]>=1:
                 generations.add(pb.memory[e+19])
                 assert pb.memory[e+22]==0x81,'champion children lost poison payload'
         if frame in (20,80,120): pb.screen.image.save(str(out/f'{frame}.png'))

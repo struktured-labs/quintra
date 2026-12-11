@@ -359,10 +359,11 @@ static void eat_shots(i16 x, i16 y, u8 r, u8 front) {
 // Screen-space OAM entry for a sprite centred on world (x, y).
 static void put(u8 k, i16 x, i16 y, u8 tile, u8 prop) {
     u8 *o;
+    i16 sx, sy;
     if (k >= WILL_MAXFX_OAM_N) return;
     o = &fx_oam[(u8)(k << 2)];
-    i16 sx = (i16)(x - (i16)room_camera_x + 4);
-    i16 sy = (i16)(y - (i16)room_camera_y + 12);
+    sx = (i16)(x - (i16)room_camera_x + 4);
+    sy = (i16)(y - (i16)room_camera_y + 12);
     if (sx < 1 || sx > 167 || sy < 9 || sy > 147) { o[0] = 0; return; }
     o[0] = (u8)sy;
     o[1] = (u8)sx;

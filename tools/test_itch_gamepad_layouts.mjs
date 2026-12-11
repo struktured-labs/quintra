@@ -268,5 +268,20 @@ console.log("itch gamepad layout checks passed: Switch Pro standard/HID/evdev, J
       assert.ok(Math.abs(r.width / r.height - 10 / 9) < 0.01, `${m} ${w}x${h} keeps 10:9`);
     }
   }
+  // Display scaling (Windows 125% / 150%, Retina): the whole-number scale is
+  // counted in device pixels so every Game Boy pixel is the same size.
+  const dfit = (w, h, m, dpr) => display.computeGameRect(w, h, m, dpr);
+  for (const [w, h, dpr, device] of [
+    [1536, 864, 1.25, 7], [1280, 720, 1.5, 7], [1280, 800, 1, 5], [960, 540, 2, 7], [1366, 768, 1.25, 6]
+  ]) {
+    for (const m of ["fit", "integer"]) {
+      const r = dfit(w, h, m, dpr);
+      assert.ok(Math.abs(r.width * dpr - 160 * device) < 1e-6, `${m} ${w}x${h}@${dpr}: ${device}x device width`);
+      assert.ok(Math.abs(r.height * dpr - 144 * device) < 1e-6, `${m} ${w}x${h}@${dpr}: ${device}x device height`);
+      assert.ok(r.width <= w && r.height <= h, `${m} ${w}x${h}@${dpr} must fit`);
+    }
+  }
+  assert.deepEqual({ ...dfit(640, 600, "fit", undefined) }, { width: 640, height: 576, scale: 4 },
+    "a missing devicePixelRatio means 1");
 }
 console.log("itch display fit checks passed");

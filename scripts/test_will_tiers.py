@@ -6,9 +6,14 @@ from test_will_max import (
     addr, boot, clear_arena, dive_blade, fire_right, player_shots, press,
 )
 
+# The run seed is loop_frame_counter at the confirming A. Pin it to main's
+# value (beta89 menus reach A at 189), so a slower menu frame on a branch
+# rolls the same arena instead of one where Mute meets a Will source (#572).
+BOOT_CLOCK = 189
+
 
 def main():
-    pb = boot(0)
+    pb = boot(0, clock=BOOT_CLOCK)
     clear_arena(pb)
     counter = [0]
     symbol = addr("_will_charge_tick")
@@ -39,7 +44,7 @@ def main():
         assert pb.memory[PLAYER + LEVEL_OFFSET] == 4
     pb.stop(save=False)
 
-    pb = boot(0)
+    pb = boot(0, clock=BOOT_CLOCK)
     clear_arena(pb)
     pb.memory[PLAYER + 44] = 7
     pb.memory[PLAYER + LEVEL_OFFSET] = 2
@@ -61,7 +66,7 @@ def main():
     assert pb.memory[PLAYER + LEVEL_OFFSET] == 2, "Pack resume lost tiers"
     pb.stop(save=False)
 
-    pb = boot(0)
+    pb = boot(0, clock=BOOT_CLOCK)
     for owned, cap in ((0, 1), (1, 2), (2, 2), (3, 3), (7, 4), (8, 1)):
         clear_arena(pb)
         pb.memory[PLAYER + 44] = owned
@@ -79,7 +84,7 @@ def main():
     # Wolfkin's Moonfang counts include the Will wave's three crescent
     # pieces at every tier (2026-11-12 Will wave spec).
     for hero in range(5):
-        pb = boot(hero)
+        pb = boot(hero, clock=BOOT_CLOCK)
         previous = 0
         # Picsean's Tide Vortex is one carrier at every tier; its tier
         # scaling is damage (2026-11-15 Tide Vortex spec).
@@ -121,7 +126,7 @@ def main():
         assert pb.memory[PLAYER + LEVEL_OFFSET] == 2, "A+B spent Will"
         pb.stop(save=False)
 
-    pb = boot(0)
+    pb = boot(0, clock=BOOT_CLOCK)
     clear_arena(pb)
     pb.memory[PLAYER + LEVEL_OFFSET] = 1
     pb.memory[PLAYER + WILL_OFFSET] = 90

@@ -123,6 +123,16 @@ void entity_draw_run(void) BANKED __naked {
         ret z
         cp  a, #34                  ; Stage Reaper
         ret z
+        cp  a, #35                  ; Veil Magus (16x16 specialist, #502)
+        ret z
+        cp  a, #36                  ; Hex Walker
+        ret z
+        cp  a, #39                  ; Zag Dart
+        ret z
+        cp  a, #41                  ; Fuse Hurler
+        ret z
+        cp  a, #45                  ; lane-13 odd bodies (16x16, bank 1)
+        ret nc
         sub a, #37                  ; Vault Hand / Bane Brute
         cp  a, #2
         ret c

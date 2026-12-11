@@ -41,6 +41,17 @@ sits beside a read-only `EASY`/`NORMAL` label and cannot change the run.
 - Suspend plus cold CONTINUE must restore the same difficulty byte.
 - Do not invent a HARD mode.
 
+## Ruling: Stage 1 signature court (#448, 2026-12-11)
+
+On Normal, a Stage 1 signature-1 court (before the first Colossus) is a
+WAVE: it opens with half a formation (7 bodies) and sends the rest
+later. On Easy it stays the baseline 10-13 body skirmish
+(`dungeon_director.c`: `!RUN_IS_EASY()`). This is intended. Easy only
+lowers pressure and does not get a smaller wave. The alternative, an
+Easy wave with reduced counts, was considered and not taken.
+`scripts/test_difficulty_mode.py` holds Easy to its own 10-13 band and to
+Normal's species in that room.
+
 ## Tests
 
 `scripts/test_difficulty_persist.py` boots through real title/class-select

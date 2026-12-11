@@ -38,6 +38,15 @@ existing stage card; a new-run foyer or town-to-dungeon entry keeps the ordinary
   champion tiles and class palette itself and exits through a fresh `room_enter` (procgen, spawn,
   stage music), never the resume path. Resuming there left the hero at (0,0) in a blank, silent room.
   `scripts/test_new_game_start.py` guards this for every hero and boot path.
+- Walk-in ditty (#435): a dungeon picture with `sfx=1` plays `src/audio/jingle.c` from frame 8 of
+  the fade-in. It is a 2.4 s, four-channel fanfare that ends before the exit fade. The music
+  sequencer is held on its row while it plays, so stage music picked under it starts once it
+  ends. The bass plays on the current track's wave. The ditty costs 2 WRAM bytes and 4 home-bank
+  bytes; both budgets are at their floors. Continue plays the same ditty on the first room's reveal, and a vignette skipped
+  mid-ditty replays it there in full (the room load blanks the LCD, which stops VBlank and audio).
+  The Riftwild gate pictures keep their short shimmer at frame 8.
+  `scripts/test_walkin_jingle.py` checks timing, audible output, every channel, the skip path,
+  and that music waits.
 - The champion walks in by alternating its idle pose and its authored stride beat every 8 frames,
   like the room does. It is never mirrored (an H-flip swivelled side-facing heads).
 - The player lives in bank 21 with the Crystal Caverns and Verdant Hollow pictures. Bank 20 keeps the Ember/Riftgate pictures, village music, and other fixed residents. Stages 4-6 (Frost, Mire, Shadow) live in bank 22; stages 7-9 (Golden, Bloodmoon, Void) live in bank 23.

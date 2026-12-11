@@ -168,7 +168,9 @@ def inspect_cell(pb, screen, seed_low, seen_families, biome_counts, shots):
     review_x, review_y = southeast_review_position(wide)
     put16(pb, PL + 9, review_x); put16(pb, PL + 11, review_y)
     pb.memory[PL + 15] = 120
-    for _ in range(64):
+    # The follow camera pans toward a teleported hero instead of snapping,
+    # so a long jump across the 248 px field needs more than 64 frames.
+    for _ in range(240):
         pb.tick()
         if (pb.memory[CAMERA_X], pb.memory[CAMERA_Y]) == (88, 112):
             break

@@ -12,6 +12,16 @@ local LS = assert(tonumber(os.getenv("QUINTRA_SCREEN_ADDR")))
 local WW = assert(tonumber(os.getenv("QUINTRA_WORLD_WIDTH_ADDR")))
 local WH = assert(tonumber(os.getenv("QUINTRA_WORLD_HEIGHT_ADDR")))
 local LR = assert(tonumber(os.getenv("QUINTRA_LARGE_ROOM_ADDR")))
+-- #282: attract_mute bit 1 (ATTRACT_MUTE_EXIT_SKIP) lets scripted gates
+-- commit on contact. Saved checkpoints clear it so hands-on play from them
+-- shows the real two-A prompt.
+local AM = assert(tonumber(os.getenv("QUINTRA_ATTRACT_MUTE_ADDR")))
+local EXIT_SKIP = 0x02
+local exit_skip_on = false
+local function run_frame()
+    if exit_skip_on then emu:write8(AM, emu:read8(AM) | EXIT_SKIP) end
+    emu:runFrame()
+end
 local CLASS_ID = assert(tonumber(os.getenv("QUINTRA_STATE_CLASS")))
 local CHAMPION = assert(os.getenv("QUINTRA_STATE_CHAMPION"))
 local DIFFICULTY = assert(os.getenv("QUINTRA_STATE_DIFFICULTY"))
@@ -49,13 +59,13 @@ local VILLAGE = {[3] = 63, [6] = 136}
 local report = assert(io.open(REPORT, "w"))
 
 local function tick(frames)
-    for _ = 1, frames do emu:runFrame() end
+    for _ = 1, frames do run_frame() end
 end
 
 local function hold(key, frames)
     for _ = 1, frames do
         emu:setKeys(key)
-        emu:runFrame()
+        run_frame()
     end
     emu:setKeys(0)
     tick(3)
@@ -151,7 +161,7 @@ local function settle(normalize_scroll)
         end
         ready = committed and (ready + 1) or 0
         if ready >= 8 then return end
-        emu:runFrame()
+        run_frame()
     end
     error(string.format(
         "room never reached a save-safe display state"
@@ -198,6 +208,8 @@ end
 
 local base_player = {}
 for i = 0, 41 do base_player[i] = emu:read8(PL + i) end
+-- Gates commit on contact from here on; boot keeps the real intro path.
+exit_skip_on = true
 local base_state = assert(emu:saveStateBuffer(0),
     "mGBA could not snapshot the clean post-title room")
 
@@ -323,7 +335,7 @@ local function enter_dungeon(target, stage, qualified, normalize_scroll)
             stamp_portal_apron(10, 9)
             clear_entities()
         end
-        emu:runFrame()
+        run_frame()
         if emu:read8(RS + 1) == target and emu:read8(RS + 17) == 0 then
             break
         end
@@ -338,7 +350,7 @@ local function enter_dungeon(target, stage, qualified, normalize_scroll)
     mark_seen(target - STAGE_START[stage + 1])
     for _ = 1, 180 do
         if emu:read8(LS) == SCREEN_DIALOG then break end
-        emu:runFrame()
+        run_frame()
     end
     if emu:read8(LS) ~= SCREEN_DIALOG then
         error("stage entry card did not appear")
@@ -346,7 +358,7 @@ local function enter_dungeon(target, stage, qualified, normalize_scroll)
     emu:setKeys(0)
     for _ = 1, 330 do
         if emu:read8(LS) == SCREEN_ROOM then break end
-        emu:runFrame()
+        run_frame()
     end
     if emu:read8(LS) ~= SCREEN_ROOM then
         error("stage entry card did not dismiss; screen=" .. emu:read8(LS))
@@ -403,7 +415,7 @@ local function cross_edge(target, stage, source, direction, normalize_scroll)
     end
     for _ = 1, 120 do
         emu:setKeys(EDGE_KEYS[direction])
-        emu:runFrame()
+        run_frame()
         if emu:read8(RS + 1) == target then break end
     end
     emu:setKeys(0)
@@ -468,9 +480,23 @@ local function verify_loaded(checkpoint, stage, room, world_mode)
     end
 end
 
+-- #512's oam_guard maps CGB WRAM bank 2 at 0xD000 (SVBK=2) for the length
+-- of an overrun frame's VBlank OAM DMA. runFrame can stop inside that window,
+-- where every 0xD000-0xDFFF read (loop_current_screen, the stack) sees bank 2
+-- instead of the game's bank 1. Step the few hundred cycles out of it before
+-- reading or serializing anything (#603).
+local function leave_oam_guard_bank()
+    for _ = 1, 4000 do
+        if emu:read8(0xFF70) % 8 ~= 2 then return end
+        emu:step()
+    end
+    error("SVBK stayed on WRAM bank 2")
+end
+
 local function save_checkpoint(checkpoint, human_stage, stage, after_stage)
     emu:setKeys(0)
     tick(2)
+    leave_oam_guard_bank()
     emu:write8(PL + 2, emu:read8(PL + 1))
     emu:write8(PL + 4, emu:read8(PL + 3))
     emu:write8(PL + 15, 60)
@@ -482,6 +508,7 @@ local function save_checkpoint(checkpoint, human_stage, stage, after_stage)
     -- deterministic frontend intentionally has no video buffer. Writing the
     -- raw native buffer also avoids mGBA 0.11's POSIX saveStateFile mapping
     -- regression (an O_WRONLY mapping can yield an all-zero state).
+    emu:write8(AM, emu:read8(AM) & ~EXIT_SKIP)
     local state = emu:saveStateBuffer(0)
     if not state then error("mGBA could not serialize " .. path) end
     local state_file = assert(io.open(path, "wb"))
@@ -518,7 +545,7 @@ for stage = 0, 8 do
     for _ = 1, 300 do
         if emu:read8(LR) ~= 0 and emu:read8(WW) == 248
             and emu:read8(WH) == 248 then break end
-        emu:runFrame()
+        run_frame()
     end
     settle(false)
     save_checkpoint("court", stage + 1, stage)
@@ -554,7 +581,7 @@ for after_stage = 1, 8 do
     put16(PL + 11, 120)
     for _ = 1, 150 do
         emu:setKeys(KEY_DOWN)
-        emu:runFrame()
+        run_frame()
         if emu:read8(RS + 17) == 1 then break end
     end
     emu:setKeys(0)
@@ -564,7 +591,7 @@ for after_stage = 1, 8 do
     end
     for _ = 1, 300 do
         if emu:read8(WW) == 248 and emu:read8(WH) == 248 then break end
-        emu:runFrame()
+        run_frame()
     end
     if emu:read8(WW) ~= 248 or emu:read8(WH) ~= 248 then
         error("Riftwild transaction never installed wide bounds")
@@ -590,7 +617,7 @@ for _, after_stage in ipairs({3, 6}) do
             stamp_portal_apron(10, 8)
             clear_entities()
         end
-        emu:runFrame()
+        run_frame()
         if emu:read8(RS + 1) == VILLAGE[after_stage]
             and emu:read8(RS + 17) == 0 then break end
     end
@@ -602,7 +629,7 @@ for _, after_stage in ipairs({3, 6}) do
     -- Exercise both halves of the civic edge and save on the safe arrival.
     put16(PL + 9, 144); put16(PL + 11, 60)
     for _ = 1, 120 do
-        emu:setKeys(KEY_RIGHT); emu:runFrame()
+        emu:setKeys(KEY_RIGHT); run_frame()
         if emu:read8(RS + 19) == 1 then break end
     end
     emu:setKeys(0)
@@ -610,7 +637,7 @@ for _, after_stage in ipairs({3, 6}) do
     settle(true)
     put16(PL + 9, 0); put16(PL + 11, 60)
     for _ = 1, 120 do
-        emu:setKeys(KEY_LEFT); emu:runFrame()
+        emu:setKeys(KEY_LEFT); run_frame()
         if emu:read8(RS + 19) == 0 then break end
     end
     emu:setKeys(0)

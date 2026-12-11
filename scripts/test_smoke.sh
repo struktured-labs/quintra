@@ -14,7 +14,11 @@ if [ ! -f "$ROM" ]; then
 fi
 
 mkdir -p "$OUT_DIR"
-rm -f "$OUT_DIR"/h_*.png
+rm -f "$OUT_DIR"/h_*.png "$OUT_DIR/smoke_done" "$OUT_DIR/debug.log"
+# Wall-clock budget for the emulator run (timeout and the wait below). The
+# harness takes ~5-20 s; a stalled CI runner can need more than the old fixed
+# 60 s (#621). Override with QUINTRA_SMOKE_BUDGET.
+BUDGET="${QUINTRA_SMOKE_BUDGET:-120}"
 
 # Resolve run_state's WRAM address from the linker map so the Lua
 # harness can drive by GAME STATE (room counter) instead of fixed
@@ -36,6 +40,11 @@ RLEN_ADDR=$(grep 'DEF _room_row_len ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{prin
 RPH_ADDR=$(grep 'DEF _room_row_phrase ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 RECHO_ADDR=$(grep 'DEF _room_echo_mode ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 PC_ADDR=$(grep 'DEF _prism_class ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
+LFC_ADDR=$(grep 'DEF _loop_frame_counter ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
+RC_ADDR=$(grep 'DEF _room_rune_count ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
+RX_ADDR=$(grep 'DEF _room_rune_x ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
+RY_ADDR=$(grep 'DEF _room_rune_y ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
+RP_ADDR=$(grep 'DEF _room_rune_pitch ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 
 echo "[smoke] running $ROM under headless mGBA (run_state @ ${RS_ADDR:-unknown})..."
 unset DISPLAY WAYLAND_DISPLAY
@@ -48,24 +57,47 @@ QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
     QUINTRA_ATTRACT_MUTE_ADDR="$MUTE_ADDR" \
     QUINTRA_ROW_LEN_ADDR="$RLEN_ADDR" QUINTRA_ROW_PHRASE_ADDR="$RPH_ADDR" \
     QUINTRA_ROW_ECHO_ADDR="$RECHO_ADDR" \
-    QUINTRA_PRISM_CLASS_ADDR="$PC_ADDR" \
-    timeout 60 xvfb-run -a mgba-qt "$ROM" \
+    QUINTRA_PRISM_CLASS_ADDR="$PC_ADDR" QUINTRA_LFC_ADDR="$LFC_ADDR" \
+    QUINTRA_RUNE_COUNT_ADDR="$RC_ADDR" QUINTRA_RUNE_X_ADDR="$RX_ADDR" \
+    QUINTRA_RUNE_Y_ADDR="$RY_ADDR" QUINTRA_RUNE_PITCH_ADDR="$RP_ADDR" \
+    setsid timeout "$BUDGET" xvfb-run -a mgba-qt "$ROM" \
         --script "$SCRIPT_DIR/quintra_smoketest.lua" \
         -l 0 >"$OUT_DIR/emulator.log" 2>&1 &
+# setsid puts timeout, xvfb-run, its Xvfb and mgba-qt in one new process
+# group led by this PID, so teardown below reaches exactly those (#622).
 EMU_PID=$!
 
-# This mGBA build ignores Lua's frontend:quit. The final capture is the
-# transaction boundary, so stop waiting as soon as the harness produced it.
-for _ in $(seq 1 240); do
-    if [ -f "$OUT_DIR/h_13_room_return.png" ]; then break; fi
-    if ! kill -0 "$EMU_PID" 2>/dev/null; then break; fi
+# This mGBA build ignores Lua's frontend:quit. The harness writes
+# smoke_done after its last screenshot and log line are complete (#621), so
+# stop waiting there. The last PNG alone is not enough: it can appear before
+# it is fully written.
+WAIT_START=$(date +%s)
+EMU_EXITED=0
+for _ in $(seq 1 $((BUDGET * 4))); do
+    if [ -f "$OUT_DIR/smoke_done" ]; then break; fi
+    if ! kill -0 "$EMU_PID" 2>/dev/null; then EMU_EXITED=1; break; fi
     sleep 0.25
 done
-kill "$EMU_PID" 2>/dev/null || true
+WAITED=$(( $(date +%s) - WAIT_START ))
+if [ ! -f "$OUT_DIR/smoke_done" ]; then
+    if [ "$EMU_EXITED" -eq 1 ]; then
+        echo "[smoke] HARNESS INCOMPLETE: mGBA exited after ${WAITED}s before the harness finished (see emulator.log below)"
+    else
+        echo "[smoke] TIMEOUT: harness still running after ${WAITED}s (budget ${BUDGET}s, QUINTRA_SMOKE_BUDGET); the checks below see a partial run, not a cart failure"
+    fi
+    echo "[smoke] last log line: $(tail -n 1 "$OUT_DIR/debug.log" 2>/dev/null | cut -c1-40)"
+fi
+# Stop only this run's process group. The old `pkill -9 -f 'Xvfb :'` here
+# killed every Xvfb on the host, including other lanes' in-flight captures
+# on a shared box (#622).
+kill -TERM -- "-$EMU_PID" 2>/dev/null || true
+for _ in $(seq 1 20); do
+    kill -0 -- "-$EMU_PID" 2>/dev/null || break
+    sleep 0.1
+done
+kill -KILL -- "-$EMU_PID" 2>/dev/null || true
 wait "$EMU_PID" 2>/dev/null || true
 grep -v 'Window\|Qt\|libpng' "$OUT_DIR/emulator.log" || true
-
-pkill -9 -f 'Xvfb :' 2>/dev/null || true
 
 PASS=0 FAIL=0 TOTAL=0
 # check <name> <min_colors>: the screenshot must exist AND contain at
@@ -131,9 +163,10 @@ check 13_room_return          3
 # Exact state assertions use linker-resolved WRAM, not test-only sentinels.
 # They prove every requested room was reached and the final room owns one
 # active giant boss rather than merely resembling a boss screenshot.
-# Wolfkin's seven-heart conference floor is 14 half-hearts at the first
-# controllable room; keep the smoke contract tied to the real starter reserve.
-assert_log 03_room0_enter     'giants=0 .*hp=14'
+# Wolfkin starts with four hearts, 8 half-hearts, at the first controllable
+# room (#207 cut the starter reserve so hearts grow through the run); keep the
+# smoke contract tied to the real starter reserve.
+assert_log 03_room0_enter     'giants=0 .*hp=8 '
 # The opening Trial is a seeded Push Seal, Rune or Prism Toggle (spec 8.1).
 assert_log 04_room1           'puz=[126] lock=0 .*solved=0x01 '
 assert_log 05_room2_sigil     'sigils=0x0001 '

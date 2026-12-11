@@ -66,6 +66,21 @@ def boot_class(class_id, screen, player):
     for _ in range(80): pb.tick()
     assert pb.memory[screen] == 5 and pb.memory[player] == class_id, (
         f"could not enter live class-{class_id} room")
+    # Reaching SCREEN_ROOM is not the same as a settled room loop: a longer
+    # title/class-select path (#610) can land here while room entry still
+    # spends whole LCD frames without a room tick, and the 3-frame capsule
+    # checks below then miss. Wait for four consecutive live ticks.
+    fc = addr("_loop_frame_counter")
+    count = lambda: pb.memory[fc] | (pb.memory[fc + 1] << 8)
+    live, last = 0, count()
+    for _ in range(240):
+        pb.tick()
+        now = count()
+        live = live + 1 if now != last else 0
+        last = now
+        if live >= 4:
+            break
+    assert live >= 4, "room loop never settled after class select"
     return pb
 
 

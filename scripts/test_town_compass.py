@@ -33,7 +33,9 @@ def main():
     try:
         env.load_state(STATE)
         assert env.pb is not None
-        env.pb.button("select")
+        # Hold the press: a one-frame button() can fall between joypad
+        # polls on a freshly restored state and be dropped (#369).
+        env.pb.button("select", 6)
         env.pb.tick(40)
         assert env.observe(include_tiles=False)["screen"] == SCREEN_MAP
         env.pb.memory[0xFF4F] = 0
@@ -55,7 +57,7 @@ def main():
             BGT_AREA_K, BGT_AREA_E, BGT_AREA_T)), \
             "right civic node lost its MARKET label"
         env.pb.screen.image.save(ROOT / "tmp/town-map-current.png")
-        env.pb.button("b")
+        env.pb.button("b", 6)
         env.pb.tick(24)
         assert env.observe(include_tiles=False)["screen"] == 5, \
             "village Compass did not return to play"

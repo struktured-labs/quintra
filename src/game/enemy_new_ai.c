@@ -8,8 +8,10 @@
 #include "core/types.h"
 #include "game/enemy_ai.h"
 #include "game/enemy_new_ai.h"
+#include "game/enemy_odd.h"
 #include "game/enemy_new_draw.h"
 #include "game/entity.h"
+#include "game/lattice_guards.h"
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/puzzle.h"
@@ -116,8 +118,9 @@ static void veil_magus_tick(entity_t *e, const enemy_def_t *def) {
             while (tries--) {
                 i16 nx = (i16)(8 + rng_range((u8)(room_world_width - 16)));
                 i16 ny = (i16)(8 + rng_range((u8)(room_world_height - 16)));
-                i16 adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
-                i16 ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
+                i16 adx, ady;
+                adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
+                ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
                 if (adx + ady < 24) continue;
                 if (adx + ady < 16) continue;
                 if (!walkable_px(nx, ny)) continue;
@@ -867,6 +870,7 @@ void new_monster_update(entity_t *e, const enemy_def_t *def) BANKED {
     else if (kind == AI_ZIGZAG) zag_dart_tick(e, def);
     else if (kind == AI_BEAM_CASTER) leybeam_tick(e, def);
     else if (kind == AI_BOMB_LOBBER) fuse_hurler_tick(e, def);
+    else if (kind == AI_BEHAVIOR) odd_monster_update(e, def);
     else if (kind == AI_GRABBER) {
         vault_hand_tick(e, def);
         vault_hand_offer_grab(e);
@@ -1045,33 +1049,10 @@ static u8 sun_lattice_room(void) {
 /* The lattice's light beam and a basilisk's floor beam are the same crystal
    colour on the same floor, and a beam that ends repaints the floor under
    its lanes. A basilisk rolled into a light-puzzle guard pack (a Command
-   room's leader or a Mixed roll) becomes the room's themed species instead:
-   same slot, same position, same HP and damage bonuses, no RNG. */
+   room's leader or a Mixed roll) becomes the room's themed species instead
+   (lattice_guards.c); without a usable one, drop the body. */
 static void basilisk_to_themed(u8 slot) {
-    entity_t *e = &entities[slot];
-    u8 id = room_roster_primary;
-    const enemy_def_t *was = &enemies[e->ai_data[0]];
-    const enemy_def_t *def;
-    u8 hp_bonus = (u8)(e->hp - was->stats.hp);
-    u8 dmg_bonus = (u8)(e->damage - was->stats.damage);
-    /* Themed species never need a specialist's spawn-time setup. Without a
-       usable one, drop the body rather than keep a beam in the room. */
-    if (id >= N_ENEMIES || is_basilisk(id)
-        || (id >= ENEMY_FACET_RAM && id <= ENEMY_FUSE_HURLER)) {
-        entity_kill(slot);
-        return;
-    }
-    def = &enemies[id];
-    e->ai_data[0] = id;
-    e->sprite_tile = def->sprite_set;
-    if (!(e->flags & (EF_ELITE | EF_ALPHA))) e->palette = def->palette;
-    e->hp = (u8)(def->stats.hp + hp_bonus);
-    e->damage = (u8)(def->stats.damage + dmg_bonus);
-    e->hitbox = (id == ENEMY_FLUTTERBAT) ? (u8)0xAA
-        : (id == ENEMY_CINDER_MAW) ? (u8)0x8D
-        : (id == ENEMY_STONE_SENTINEL || id == ENEMY_ORC
-            || id == ENEMY_BOMBER || id == ENEMY_WARLOCK) ? (u8)0xDD
-        : (u8)((6 << 4) | 6);
+    if (!lattice_retheme_basilisk(slot)) entity_kill(slot);
 }
 
 static void basilisk_setup(void) {
@@ -1120,6 +1101,7 @@ void new_monsters_post_spawn(void) BANKED {
     new_monsters_in_room = 0;
     confusion_swirl_live = 0;
 
+    if (sun_lattice_room()) lattice_keep_guards();
     despawn_extra(ENEMY_VEIL_MAGUS, 2);
     despawn_extra(ENEMY_ZAG_DART, 2);
     despawn_extra(ENEMY_HEX_WALKER, 3);

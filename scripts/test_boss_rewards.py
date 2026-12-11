@@ -11,6 +11,7 @@ EF_PLAYER_PROJ = 0x10
 PICKUP_HEART_HALF = 0
 PICKUP_COIN_5 = 2
 PICKUP_ITEM = 3
+IRON_HEART = 10      # items[] index; every colossus also drops one (#207)
 MUSIC = addr("_music_track_id")
 SCREEN = addr("_loop_current_screen")
 
@@ -61,7 +62,11 @@ def relic_for_class(class_id, stage=0):
               and pb.memory[EN + index * ENTITY_SIZE + 1] & 1
               and pb.memory[EN + index * ENTITY_SIZE + 17] == PICKUP_ITEM]
     pb.stop(save=False)
-    assert len(relics) == 1, f"class {class_id} spawned relics {relics}"
+    # The class relic plus the #207 heart container (an Iron Heart, which a
+    # Wolfkin/Sauran relic roll can also be).
+    assert len(relics) == 2 and IRON_HEART in relics, (
+        f"class {class_id} spawned items {relics}")
+    relics.remove(IRON_HEART)
     return relics[0]
 
 
@@ -125,8 +130,11 @@ def main():
         f"boss clear did not grant its one-heart recovery: hp={pb.memory[PL + 2]}")
     assert kinds.count(PICKUP_HEART_HALF) >= 2, f"missing boss hearts: {kinds}"
     assert kinds.count(PICKUP_COIN_5) >= 2, f"missing boss coins: {kinds}"
-    assert PICKUP_ITEM in kinds, f"missing guaranteed boss relic: {kinds}"
-    assert any(relic in (12, 10, 16) for relic in relic_indices), (
+    assert kinds.count(PICKUP_ITEM) == 2, f"missing relic or heart container: {kinds}"
+    assert IRON_HEART in relic_indices, (
+        f"#207: colossus left no heart container: {relic_indices}")
+    relic_indices.remove(IRON_HEART)
+    assert relic_indices[0] in (12, 10, 16), (
         f"Wolfkin boss reward ignored its combat-relic pool: {relic_indices}")
     assert pb.memory[MUSIC] == 19, "boss clear did not resolve to victory music"
     arena_floor = cgb_palette(pb, 0xFF68, 0xFF69, 0)

@@ -109,6 +109,14 @@ static u8 lv;   // level of the cast or live spell being resolved (0..3)
 
 static u8 lv_r(u8 b) { return (u8)(b + (u8)(((u16)b * lv + 2) >> 2)); }
 static u8 lv_dmg(u8 b) { return (u8)(b + (u8)((u8)(b * 3 * lv + 10) / 20)); }
+// #488: attack spells gain at least +1 damage per Will tier. The plain
+// lv_dmg curve gave base-3 spells (Hex, Blizzard, Bramble, the Moonfire
+// burst) +0 at L2 and +1 at L3-L4; this keeps lv_dmg wherever it is
+// already steeper. Ward and Cure stay on lv_dmg.
+static u8 lv_spell_dmg(u8 b) {
+    u8 bonus = (u8)((u8)(b * 3 * lv + 10) / 20);
+    return (u8)(b + (bonus > lv ? bonus : lv));
+}
 static u8 lv_add(u8 b, u8 step) { return (u8)(b + step * lv); }
 static i16 lv_off(i8 v) {
     return v < 0 ? -(i16)lv_r((u8)-v) : (i16)lv_r((u8)v);
@@ -433,7 +441,7 @@ static void moonfire_burst(u8 k) {
     i16 x = shot_lx[k], y = shot_ly[k];
     memset(ring_mask, 0, sizeof(ring_mask));
     if (shot_direct[k] != 0xFF) MASK_SET(ring_mask, shot_direct[k]);
-    hit_ring(x, y, lv_r(14), ring_mask, lv_dmg(3), 1, 0, 0);
+    hit_ring(x, y, lv_r(14), ring_mask, lv_spell_dmg(3), 1, 0, 0);
     fx(MAGIC_T_FLASH, 4 | BANK1, x, y, 10);
     fx(MAGIC_T_WISP, 4 | BANK1, x - 8, y - 6, 8);
     fx(MAGIC_T_WISP, 4 | BANK1, x + 8, y - 6, 8);
@@ -784,7 +792,8 @@ static void tick_flame_ward(void) {
 
 static void reflect_shot(u8 i) {
     entity_t *e = &entities[i];
-    if (e->flags & EF_BOSS_PROJECTILE) {
+    /* Boss shots and 16x16 odd shots have no player-owned form: break. */
+    if ((e->flags & EF_BOSS_PROJECTILE) || e->ai_data[6] == PROJ_AUX_ODD_SHOT) {
         fx_spawn(SPR_FX_IMPACT, 7, e->x, e->y, 6);
         entity_kill(i);
         return;
@@ -880,7 +889,7 @@ static u8 cast_tap(u8 dir) {
     u8 made = 0;
     switch (c) {
         case 0:   // MOONFIRE
-            made = spawn_shot(SPELL_MOONFIRE, dir, spell_damage(lv_dmg(4)), 3,
+            made = spawn_shot(SPELL_MOONFIRE, dir, spell_damage(lv_spell_dmg(4)), 3,
                 lv_add(80, 10), 1, MAGIC_T_FIRE_A);
             if (made) {
                 v4(0xA2, 0x36, 10);
@@ -890,7 +899,7 @@ static u8 cast_tap(u8 dir) {
         case 1:   // THUNDER
             if (th_t) break;
             th_lv = lv;
-            th_dmg = spell_damage(lv_dmg(5));
+            th_dmg = spell_damage(lv_spell_dmg(5));
             th_target = aimed_body(dir, lv_r(104), 0xFF);
             if (th_target != 0xFF) {
                 th_x = BODY_X(&entities[th_target]);
@@ -906,14 +915,14 @@ static u8 cast_tap(u8 dir) {
             made = 1;
             break;
         case 2:   // HEX
-            made = spawn_shot(SPELL_HEX, dir, spell_damage(lv_dmg(3)), 2,
+            made = spawn_shot(SPELL_HEX, dir, spell_damage(lv_spell_dmg(3)), 2,
                 lv_r(32), 1, MAGIC_T_HEX_A);
             if (made) v1(0x27, 0x40, 0x83, 1650, 10);
             break;
         case 3:   // BLIZZARD
             // L3-L4 pierce a third body (combat's rehit lockout stops the
             // first body taking all three).
-            made = spawn_shot(SPELL_BLIZZARD, dir, spell_damage(lv_dmg(3)), 3,
+            made = spawn_shot(SPELL_BLIZZARD, dir, spell_damage(lv_spell_dmg(3)), 3,
                 lv_add(70, 10), (u8)(2 + (lv >> 1)), MAGIC_T_ICE);
             if (made) v1(0x00, 0x00, 0x92, 1950, 8);
             break;
@@ -924,7 +933,7 @@ static u8 cast_tap(u8 dir) {
             br_dx = dir8_dx[dir];
             br_dy = dir8_dy[dir];
             br_lv = lv;
-            br_dmg = spell_damage(lv_dmg(3));
+            br_dmg = spell_damage(lv_spell_dmg(3));
             memset(br_mask, 0, sizeof(br_mask));
             br_step = 0;
             br_t = 1;

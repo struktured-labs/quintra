@@ -137,8 +137,27 @@
   });
   document.addEventListener("pointerup", releaseTouchPointer);
   document.addEventListener("pointercancel", releaseTouchPointer);
-  window.addEventListener("blur", clearTouchPointers);
-  window.addEventListener("pagehide", clearTouchPointers);
+  // WasmBoy's keyboard reader clears a key only on its keyup. A key held
+  // while the window loses focus (Alt+Tab, an overlay that takes focus, a
+  // tab switch) sends that keyup elsewhere, so the button stayed held after
+  // returning and the hero kept walking. Release every key on focus loss.
+  function releaseHeldKeys() {
+    const keyboard = api && api.ResponsiveGamepad && api.ResponsiveGamepad.Keyboard;
+    const keymap = keyboard && keyboard.keymap;
+    if (!keymap || typeof keymap !== "object") return;
+    Object.keys(keymap).forEach(input => {
+      const entry = keymap[input];
+      if (entry && typeof entry === "object" && entry.value) entry.value = false;
+    });
+  }
+
+  function releaseAllInput() {
+    clearTouchPointers();
+    releaseHeldKeys();
+  }
+
+  window.addEventListener("blur", releaseAllInput);
+  window.addEventListener("pagehide", releaseAllInput);
 
   function readPageParams() {
     try {
@@ -233,19 +252,30 @@
   // largest possible size (crisp pixels, little waste), else fractional.
   // integer: always a whole-number scale (fractional only below 1x).
   // stretch: fill the whole area, ignoring aspect.
-  function computeGameRect(availWidth, availHeight, mode) {
+  // dpr: device pixels per CSS px. Whole-number scales are whole numbers of
+  // *device* pixels per Game Boy pixel, so a 125% or 150% Windows display
+  // still gets even pixels (the CSS size is then fractional on purpose).
+  function computeGameRect(availWidth, availHeight, mode, dpr = 1) {
     const width = Math.max(0, Math.floor(availWidth));
     const height = Math.max(0, Math.floor(availHeight));
+    const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
     const maxScale = Math.min(width / 160, height / 144);
     if (!(maxScale > 0)) return { width: 0, height: 0, scale: 0 };
     if (mode === "stretch") return { width, height, scale: maxScale };
-    const whole = Math.floor(maxScale);
-    let scale = maxScale;
-    if (whole >= 1 && (mode === "integer" || whole / maxScale >= 0.85)) scale = whole;
+    const maxDevice = Math.min(Math.floor(width * ratio) / 160, Math.floor(height * ratio) / 144);
+    const whole = Math.floor(maxDevice);
+    if (whole >= 1 && (mode === "integer" || whole / maxDevice >= 0.85)) {
+      const scale = whole / ratio;
+      return {
+        width: Math.min(width, 160 * whole / ratio),
+        height: Math.min(height, 144 * whole / ratio),
+        scale
+      };
+    }
     return {
-      width: Math.min(width, Math.round(160 * scale)),
-      height: Math.min(height, Math.round(144 * scale)),
-      scale
+      width: Math.min(width, Math.round(160 * maxScale)),
+      height: Math.min(height, Math.round(144 * maxScale)),
+      scale: maxScale
     };
   }
 
@@ -285,11 +315,12 @@
     toggleClass(shell, "layout-short", !side && viewport.height < 560);
     const stageWidth = stage ? stage.clientWidth : 0;
     const stageHeight = stage ? stage.clientHeight : 0;
-    const rect = computeGameRect(stageWidth, stageHeight, displayMode);
+    const dpr = typeof window.devicePixelRatio === "number" ? window.devicePixelRatio : 1;
+    const rect = computeGameRect(stageWidth, stageHeight, displayMode, dpr);
     if (screenWrap && rect.width > 0) {
       // The wrap has a 2px border on each side; keep the canvas at the scale.
       const border = displayMode === "stretch" ? 0 : 4;
-      const fitted = computeGameRect(Math.max(0, stageWidth - border), Math.max(0, stageHeight - border), displayMode);
+      const fitted = computeGameRect(Math.max(0, stageWidth - border), Math.max(0, stageHeight - border), displayMode, dpr);
       setStyleVar(screenWrap, "--fit-game-width", `${fitted.width + border}px`);
       setStyleVar(screenWrap, "--fit-game-height", `${fitted.height + border}px`);
       lastFit = {
@@ -363,6 +394,15 @@
     return /xbox|xinput|x-box|045e|microsoft/i.test(gamepad.id || "");
   }
 
+  // Steam Input's virtual pad (28de:11ff, Chromium maps it XInput-style)
+  // and a Steam Deck or Steam Controller read raw (28de:1205 and friends,
+  // Chromium's Valve mappers) all report the standard mapping with A on the
+  // south face. Treat them like Xbox pads so a Deck never opens on the
+  // unknown-controller calibration prompt.
+  function isValvePad(gamepad) {
+    return /28de|valve|steam/i.test(gamepad.id || "");
+  }
+
   function isPlayStationPad(gamepad) {
     return /playstation|dualshock|dualsense|054c|sony/i.test(gamepad.id || "");
   }
@@ -373,7 +413,7 @@
     if (isEightBitDoDirectInput(gamepad)) return "8bitdo";
     if (isNintendoPad(gamepad)) return "nintendo";
     if (/8bitdo|2dc8/i.test(gamepad.id || "")) return "8bitdo";
-    if (isXboxPad(gamepad)) return "xbox";
+    if (isXboxPad(gamepad) || isValvePad(gamepad)) return "xbox";
     if (isPlayStationPad(gamepad)) return "playstation";
     return "unknown";
   }
@@ -567,6 +607,80 @@
       `${viewportLine}\n${fitLine}`;
   }
 
+  // ?audiodebug=1: an on-screen audio probe for the car (#70). Shows which
+  // output path WasmBoy took (AudioWorklet, or scheduled AudioBuffers when the
+  // worklet is missing or its data: module is refused), every AudioContext's
+  // state, rate and latency, the worklet queue (underruns, drops, drift trim),
+  // scheduled-path resyncs (each one is a gap), and emulator vs display frame
+  // rates. Underrun and resync counts also show what changed in the last 5 s,
+  // so a crackle can be matched to a counter while it happens.
+  let audioDebugElement = null;
+  let audioDebugTimer = 0;
+  const audioDebugHistory = [];
+  function startAudioDebug() {
+    if (pageParams.get("audiodebug") !== "1" || audioDebugTimer) return;
+    if (typeof document.createElement !== "function" || !document.body) return;
+    let master = null;
+    try { master = (api._getAudioChannels() || {}).master || null; } catch (error) { /* no channels */ }
+    if (master && typeof master.cancelAllAudio === "function" && !master.__quintraResyncs) {
+      const cancel = master.cancelAllAudio;
+      master.__quintraResyncs = 0;
+      master.cancelAllAudio = function(...args) {
+        master.__quintraResyncs++;
+        return cancel.apply(this, args);
+      };
+    }
+    let rafFrames = 0;
+    const countRaf = () => { rafFrames++; requestAnimationFrame(countRaf); };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(countRaf);
+    audioDebugElement = document.createElement("pre");
+    audioDebugElement.id = "audio-debug";
+    audioDebugElement.setAttribute("aria-live", "off");
+    audioDebugElement.style.cssText = "position:fixed;right:4px;top:4px;z-index:9999;" +
+      "margin:0;padding:6px 8px;max-width:96vw;white-space:pre-wrap;" +
+      "font:12px/1.35 monospace;color:#ff0;background:rgba(0,0,0,.82);" +
+      "border:1px solid #ff0;pointer-events:none";
+    document.body.appendChild(audioDebugElement);
+    let lastRaf = 0;
+    let lastTime = now();
+    audioDebugTimer = setInterval(() => {
+      const t = now();
+      const rafHz = (rafFrames - lastRaf) * 1000 / Math.max(1, t - lastTime);
+      lastRaf = rafFrames;
+      lastTime = t;
+      renderAudioDebug(master, rafHz);
+    }, 1000);
+  }
+
+  function renderAudioDebug(master, rafHz) {
+    const num = (value, digits = 1) => (typeof value === "number" && isFinite(value)
+      ? value.toFixed(digits) : "?");
+    const ms = value => (typeof value === "number" ? `${Math.round(value * 1000)}ms` : "?");
+    const stats = (master && master.audioWorkletStats) || {};
+    const path = master && master.audioWorkletReady ? "worklet"
+      : (typeof window.AudioWorkletNode === "function" ? "scheduled (worklet failed)"
+        : "scheduled (no AudioWorklet)");
+    const resyncs = master ? master.__quintraResyncs || 0 : 0;
+    const underruns = stats.underrunEvents || 0;
+    audioDebugHistory.push({ underruns, resyncs });
+    if (audioDebugHistory.length > 6) audioDebugHistory.shift();
+    const old = audioDebugHistory[0];
+    const contexts = audioContexts().map(({ context }, index) =>
+      `ctx${index} ${context.state} ${context.sampleRate}Hz ` +
+      `base=${ms(context.baseLatency)} out=${ms(context.outputLatency)}`);
+    let fps = "?";
+    try { fps = num(api.getFPS()); } catch (error) { /* no fps */ }
+    audioDebugElement.textContent =
+      `audio path=${path} sab=${self.crossOriginIsolated === true ? 1 : 0}\n` +
+      `${contexts.join("\n") || "no AudioContext yet"}\n` +
+      `queue=${ms(stats.latencySeconds)} target=${ms(stats.targetLatencySeconds)} ` +
+      `drift=${num(stats.driftTrim, 4)} rate=${num(stats.playbackRate, 3)}\n` +
+      `underruns=${underruns} (+${underruns - old.underruns}/5s) ` +
+      `frames=${stats.underrunFrames || 0} dropped=${stats.droppedFrames || 0}\n` +
+      `resyncs=${resyncs} (+${resyncs - old.resyncs}/5s)\n` +
+      `emu fps=${fps} display=${num(rafHz)}Hz`;
+  }
+
   function now() {
     return Date.now();
   }
@@ -585,11 +699,25 @@
     return suppressPadUntilRelease;
   }
 
+  // Overlay pauses and resumes run one at a time, after the current task.
+  // Pad UI (Home, Select + Start, calibration) runs inside WasmBoy's frame
+  // callback, through the ResponsiveGamepad hook. A pause() made there
+  // cleared WasmBoy's frame handle, then the same frame re-armed it, so the
+  // next play() saw a live handle and never restarted the frame loop: after
+  // Settings opened from a pad, the game came back frozen with input dead.
+  let overlayTask = Promise.resolve();
+  function queueOverlayAction(action, label) {
+    overlayTask = overlayTask
+      .then(() => action())
+      .catch(error => console.error(label, error));
+    return overlayTask;
+  }
+
   function pauseForOverlay() {
     if (overlayPaused || !started || !api || typeof api.isPlaying !== "function") return;
     if (!api.isPlaying()) return;
     overlayPaused = true;
-    Promise.resolve(api.pause()).catch(error => console.error("Could not pause", error));
+    queueOverlayAction(() => api.pause(), "Could not pause");
   }
 
   // A host overlay (the desktop wrapper's credits screen) owns the pad and
@@ -604,10 +732,23 @@
     }
   }
 
+  // The desktop wrapper pauses the game while its window is unfocused
+  // (Alt+Tab, another app on top). Electron keeps the page "visible" there,
+  // so the visibilitychange pause below never fires for it.
+  let focusPaused = false;
+  function setFocusPaused(on) {
+    focusPaused = !!on;
+    if (focusPaused) pauseForOverlay();
+    else {
+      suppressPadUntilRelease = true;
+      resumeAfterOverlay();
+    }
+  }
+
   function resumeAfterOverlay() {
-    if (!overlayPaused || calibration || settingsOpen || hostOverlay) return;
+    if (!overlayPaused || calibration || settingsOpen || hostOverlay || focusPaused) return;
     overlayPaused = false;
-    Promise.resolve(api.play()).catch(error => console.error("Could not resume", error));
+    queueOverlayAction(() => api.play(), "Could not resume");
   }
 
   function ensureUiTimer() {
@@ -750,6 +891,11 @@
     settingsPanel.hidden = false;
     if (settingsStatus) settingsStatus.textContent = "";
     uiPadPrevious = {};
+    // The buttons that opened the panel (Select + Start, Home) are still
+    // held: a held Start read as a new press closed it again at once, so a
+    // pad could not keep Settings open. Wait for a full
+    // release before the panel takes pad input.
+    suppressPadUntilRelease = true;
     focusSettingsItem(0);
     pauseForOverlay();
     ensureUiTimer();
@@ -774,6 +920,10 @@
     else if (edge("A")) {
       const item = settingsItems()[settingsFocus];
       if (item && typeof item.click === "function") item.click();
+      // Swap A/B flips the layout under the held button: read it again so
+      // the still-held A does not turn into a B press that closes the panel.
+      uiPadPrevious = readGamepadState(gamepad);
+      return;
     } else if (edge("B") || edge("START")) {
       closeSettings();
     }
@@ -1049,6 +1199,7 @@
     await unlockAudio();
     await api.play();
     watchAudioState();
+    startAudioDebug();
     canvas.focus();
     setStatus("Playing");
   }
@@ -1221,12 +1372,14 @@
   window.QuintraPlayer = {
     get ready() { return ready; },
     get started() { return started; },
+    get playing() { return !!(started && api && typeof api.isPlaying === "function" && api.isPlaying()); },
     start: () => start(),
     importRam,
     readRamLive,
     snapshotRam,
     closeSettings: (resume = true) => closeSettings(resume),
-    setHostOverlay
+    setHostOverlay,
+    setFocusPaused
   };
 
   exportSave.addEventListener("click", exportCartridgeSave);
@@ -1296,7 +1449,7 @@
 
   document.addEventListener("visibilitychange", () => {
     const hidden = document.visibilityState === "hidden";
-    if (hidden) clearTouchPointers();
+    if (hidden) releaseAllInput();
     visibilityTask = visibilityTask.then(async () => {
       if (!ready) return;
       if (hidden) {
@@ -1307,6 +1460,10 @@
           await suspendAudio();
         }
         await api.saveLoadedCartridge({ title: "Quintra" });
+      } else if (resumeAfterVisibility && document.visibilityState === "visible" && focusPaused) {
+        // Shown again but still unfocused: hand the resume to setFocusPaused.
+        resumeAfterVisibility = false;
+        overlayPaused = true;
       } else if (resumeAfterVisibility && document.visibilityState === "visible") {
         resumeAfterVisibility = false;
         await api.play();

@@ -8,6 +8,7 @@
 #include <gbdk/font.h>
 
 #include "audio/music.h"
+#include "audio/jingle.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/attract.h"
@@ -223,8 +224,7 @@ static void title_load_bg_palettes(const u16 *pal) {
 
 void title_enter(void) {
     DISPLAY_OFF;
-    rush_active = 0;   // backing out of a rush (e.g. from PICK) ends it
-    rush_wait = 0;
+    rush_state = RUSH_OFF;   // backing out of a rush (e.g. from PICK) ends it
     VBK_REG = 0;
 
     title_load_bg_palettes(title_palette_steady);
@@ -358,7 +358,16 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
     }
     // Resume the suspended run (room regenerates from the saved seed +
     // counter; hud_init runs in room_enter, so RUN_INIT is skippable).
-    if ((pressed & J_A) && has_save && sram_load_run()) {
+    if ((pressed & J_A) && has_save && !sram_load_run()) {
+        // The record failed its range checks and was wiped (#540). Drop the
+        // dead CONTINUE line instead of leaving an A that does nothing.
+        has_save = 0;
+        sfx_play(SFX_COIN);
+        render_title();
+        title_draw_spirits();
+        return SCREEN_SELF;
+    }
+    if ((pressed & J_A) && has_save) {
         // The title overwrote OBJ palettes and sprite tiles; force room_enter
         // to re-upload the stage identity even if a prior (dead) run had
         // already shown this stage (#425).
@@ -366,6 +375,9 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         room_continue_hold = ROOM_CONTINUE_HOLD_FRAMES;
         sfx_play(SFX_HEART);
         music_stop();
+        // "Your adventure continues": the walk-in ditty plays on the room
+        // reveal, and the stage music waits for it (#435).
+        jingle_queue();
         return SCREEN_ROOM;
     }
     if (pressed & J_START) {

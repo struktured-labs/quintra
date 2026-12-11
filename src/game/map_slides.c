@@ -35,8 +35,6 @@ static const u8 map_hero_mini[5][16] = {
 #define SLIDE_ICONS  4
 #define SLIDE_FRAMES 30
 #define OVERLAYS     3
-u8 map_slide_n;
-u8 map_slide_phase;
 struct slide_cell {
     u8 x, y, len;
     u8 icon[SLIDE_ICONS];
@@ -50,9 +48,12 @@ struct slide_state {
     u8 overlay_n;
     u8 overlay_x[OVERLAYS], overlay_y[OVERLAYS];
     u8 overlay_tile[OVERLAYS], overlay_attr[OVERLAYS];
+    u8 n, phase;                // cells in the show; turn counter (#572)
 };
 typedef char slide_state_fits[(sizeof(struct slide_state) <= sizeof(intro_pal)) ? 1 : -1];
 #define ST (*(struct slide_state *)intro_pal)
+#define map_slide_n     (ST.n)
+#define map_slide_phase (ST.phase)
 #define CUR (ST.cell[map_slide_n])
 
 static void put_attr(u8 x, u8 y, u8 tile, u8 attr) {
@@ -177,6 +178,14 @@ u8 map_here_over(u8 x, u8 y, u8 under, u8 under_attr) BANKED {
 
 // A small mark stamped over a node. Remembered so a slide turn cannot
 // erase it.
+// Compass scroll (#436): the grid is redrawn at a new shift, so forget the
+// old slideshow cells and overlays before they are registered again.
+void map_slides_reset(void) BANKED {
+    map_slide_n = 0;
+    ST.clock = 0;
+    ST.overlay_n = 0;
+}
+
 void map_overlay_put(u8 x, u8 y, u8 tile, u8 attr) BANKED {
     u8 n = ST.overlay_n;
     put_attr(x, y, tile, attr);

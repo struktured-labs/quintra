@@ -155,6 +155,7 @@ void run_state_begin_dungeon(void) BANKED {
     run_state.shop_civic = 0;
     run_state.secret_shop = 0;
     run_state.dungeon_phase = 0;
+    run_state.secret_vault_looted = 0;
     run_state.return_echo_flags = 0;
     run_state.dungeon_visited = 0;
     run_state.dungeon_visited_hi = 0;

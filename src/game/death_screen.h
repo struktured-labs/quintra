@@ -13,7 +13,9 @@
 // a power-off during the beat or the animation cannot keep or uncount it.
 extern u8 death_flags;         // DEATH_RECORDED | screen-private bits
 #define DEATH_RECORDED 0x01    // this death's meta record is written
-extern u8 death_boss_stage;    // stage of the Colossus that killed, 0xFF none
+// Stage of the Colossus that killed, 0xFF none. Stored as stage + 1 in the
+// high nibble of death_flags (#572: one WRAM byte instead of two).
+#define death_boss_stage ((u8)((death_flags >> 4) - 1))
 
 // Clear the run, record the meta result, snapshot the boss context. Called
 // from room_start_death(); idempotent per death.

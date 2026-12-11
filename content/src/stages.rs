@@ -23,6 +23,7 @@ pub const STAGES: [StageTheme; 9] = [
         // time to see both signature crises, its ring, and body spacing.
         boss_hp_bonus: 170, boss_hp_cap: 220, endless_boss_hp_cap: 255,
         boss_dmg_bonus: 1, mb_variant: 0, room_archetype: 0,
+        fold_depth: [1, 1],
         // Stage 1 now asks for movement immediately: Hornets close distance,
         // while a rare Facet Ram creates a directional armor problem and a
         // dangerous rear lane. Passive crawler/flutter weight pays for both,
@@ -45,6 +46,7 @@ pub const STAGES: [StageTheme; 9] = [
         // against Verdant Hollow's green arena architecture.
         boss_hp_bonus: 190, boss_hp_cap: 240, endless_boss_hp_cap: 255,
         boss_dmg_bonus: 2, mb_variant: 1, room_archetype: 1,
+        fold_depth: [1, 1],
         // Vine Coils replace part of the Flutterbat band with a slow,
         // readable opposite-pair lane prompt. The table remains exactly 100:
         // this makes Verdant Hollow more distinct without adding bodies,
@@ -66,13 +68,16 @@ pub const STAGES: [StageTheme; 9] = [
         // featureless sponge. Endless Ember keeps the same readable contract.
         boss_hp_bonus: 190, boss_hp_cap: 240, endless_boss_hp_cap: 240,
         boss_dmg_bonus: 2, mb_variant: 2, room_archetype: 2,
+        fold_depth: [1, 1],
         // Cinder Kites add a mobile, low-damage fan to the heavy Maw's
         // stationary three-way pressure.  Fold Stars and Rift Oozes give the
         // third dungeon visible timing and movement lessons: the former
         // blooms into invulnerable echoes then contracts, the latter splits,
         // scatters, and reforms.  They replace the old Skeleton slice rather
         // than adding bodies, HP, or a new procgen draw.
-        enemy_pool: &[(11, 8), (6, 18), (4, 16), (14, 16), (25, 12), (15, 12), (40, 6), (39, 6), (41, 6)],
+        // Lane 13: Cinder Hopper (45) takes four points each from the last two
+        // bands, so every earlier CDF band keeps its rolls.
+        enemy_pool: &[(11, 8), (6, 18), (4, 16), (14, 16), (25, 12), (15, 12), (40, 6), (39, 4), (41, 4), (45, 4)],
     },
     // 3 — Frost Vault (icy cyan/white)
     StageTheme {
@@ -89,11 +94,13 @@ pub const STAGES: [StageTheme; 9] = [
         // Its returning endless silhouette resumes the one-byte ceiling.
         boss_hp_bonus: 205, boss_hp_cap: 150, endless_boss_hp_cap: 255,
         boss_dmg_bonus: 2, mb_variant: 3, room_archetype: 3,
+        fold_depth: [2, 1],
         // Frost is led by moving pressure; its 10% rotating Sentry is a
         // readable lane hazard, while Frost Lancers take the upper 8% of the
         // old Wisp band. The total stays 100: a new lane decision, not more
         // bodies or a changed procgen draw count.
-        enemy_pool: &[(5, 15), (28, 8), (3, 12), (6, 14), (10, 10), (16, 19), (32, 6), (35, 8), (36, 8)],
+        // Lane 13: Rim Glaive (46) takes half of the final Hex Walker band.
+        enemy_pool: &[(5, 15), (28, 8), (3, 12), (6, 14), (10, 10), (16, 19), (32, 6), (35, 8), (36, 4), (46, 4)],
     },
     // 4 — Toxic Mire (sickly yellow-green)
     StageTheme {
@@ -105,6 +112,7 @@ pub const STAGES: [StageTheme; 9] = [
         boss:    [c(0,0,0), c(16,20, 4), c( 4, 6, 1), c(31,31,14)],
         boss_hp_bonus: 220, boss_hp_cap: 255, endless_boss_hp_cap: 255,
         boss_dmg_bonus: 3, mb_variant: 4, room_archetype: 4,
+        fold_depth: [2, 1],
         // Bog Toad replaces a slice of the old passive pool: a telegraphed
         // pounce changes positional decisions without increasing density.
         // Preserve the original table's first 92 roll values exactly; only
@@ -123,6 +131,7 @@ pub const STAGES: [StageTheme; 9] = [
         boss:    [c(0,0,0), c(13,11,20), c( 3, 3, 6), c(28,22,31)],
         boss_hp_bonus: 230, boss_hp_cap: 255, endless_boss_hp_cap: 255,
         boss_dmg_bonus: 3, mb_variant: 2, room_archetype: 5,
+        fold_depth: [2, 1],
         // Gloam Bramble replaces a small Prism Skitter slice with a slower
         // opposite-lane orbit. Shadow Keep stays a deliberate positioning
         // test without increasing generated body count. Keep Rift Cantor
@@ -132,7 +141,9 @@ pub const STAGES: [StageTheme; 9] = [
         // Mixed-room seed that still rolls id 27 under this CDF.
         // Bubble (id 44) replaces the final Fuse Hurler slot so the pool
         // stays at 10 entries. Bramble's Mixed-room CDF (70-74) is unchanged.
-        enemy_pool: &[(7, 15), (5, 18), (11, 12), (19, 15), (22, 10), (27, 5), (32, 6), (35, 8), (37, 6), (44, 5)],
+        // Lane 13: Hollow Censer (47) is carved from the last three bands; the
+        // Bramble band (70-74) and everything before it are unchanged.
+        enemy_pool: &[(7, 15), (5, 18), (11, 12), (19, 15), (22, 10), (27, 5), (32, 6), (35, 6), (37, 5), (44, 3), (47, 5)],
     },
     // 6 — Golden Temple (warm gold/sand)
     StageTheme {
@@ -144,10 +155,14 @@ pub const STAGES: [StageTheme; 9] = [
         boss:    [c(0,0,0), c(22,17, 5), c( 6, 4, 1), c(31,30,18)],
         boss_hp_bonus: 240, boss_hp_cap: 230, endless_boss_hp_cap: 230,
         boss_dmg_bonus: 4, mb_variant: 3, room_archetype: 6,
+        fold_depth: [2, 2],
         // The Sunwheel makes the Temple a positioning test: it maintains a
         // compact orbit and marks a changing opposite lane, while the rest
         // of the pool preserves room for melee and counter-play lessons.
-        enemy_pool: &[(4, 10), (7, 13), (18, 10), (20, 15), (21, 15), (24, 10), (32, 6), (36, 8), (42, 8), (37, 5)],
+        // Lane 13: Glass Knight (49) takes the last (Mirror Moth) band in
+        // place, so the pool keeps ten entries and the roster walk is
+        // unchanged (an 11th entry reshuffles seed rosters; see #542).
+        enemy_pool: &[(4, 10), (7, 13), (18, 10), (20, 15), (21, 15), (24, 10), (32, 6), (36, 8), (42, 8), (49, 5)],
     },
     // 7 — Bloodmoon (crimson/black)
     StageTheme {
@@ -163,7 +178,10 @@ pub const STAGES: [StageTheme; 9] = [
         // real weaving and the three-head animation extend it naturally.
         boss_hp_bonus: 248, boss_hp_cap: 150, endless_boss_hp_cap: 150,
         boss_dmg_bonus: 4, mb_variant: 0, room_archetype: 7,
-        enemy_pool: &[(7, 16), (11, 17), (8, 15), (20, 11), (21, 11), (23, 7), (32, 6), (35, 7), (37, 5), (38, 5)],
+        fold_depth: [3, 2],
+        // Lane 13: the odd band (carved from the Hand and Brute bands) went
+        // to the Cinder Hopper first; the Grave Mole (48) now holds it.
+        enemy_pool: &[(7, 16), (11, 17), (8, 15), (20, 11), (21, 11), (23, 7), (32, 6), (35, 7), (37, 3), (38, 3), (48, 4)],
     },
     // 8 — Void Sanctum (deep purple/toxic green, final)
     StageTheme {
@@ -175,13 +193,16 @@ pub const STAGES: [StageTheme; 9] = [
         boss:    [c(0,0,0), c(13, 6,20), c( 3, 1, 7), c(20,31,18)],
         boss_hp_bonus: 255, boss_hp_cap: 220, endless_boss_hp_cap: 220,
         boss_dmg_bonus: 5, mb_variant: 4, room_archetype: 8,
+        fold_depth: [3, 2],
         // Void Halo replaces Void Sanctum's fast Dusk Midge band with a
         // wider, slower opposite-pair lane puzzle. Midge still owns its
         // Bloodmoon encounter; the final pool remains seven entries and 100
         // weight, so this changes neither body density nor procgen draw count.
         // Bubble (id 44) replaces the final Zag Dart slot so the pool
         // stays at 10 entries. Earlier Void CDF bands are unchanged.
-        enemy_pool: &[(11, 13), (15, 14), (19, 9), (20, 17), (21, 13), (31, 8), (32, 6), (43, 8), (35, 6), (44, 6)],
+        // Lane 13: the odd band is carved from the last two bands (the
+        // Hollow Censer first; the Rune Weaver (50) now holds it).
+        enemy_pool: &[(11, 13), (15, 14), (19, 9), (20, 17), (21, 13), (31, 8), (32, 6), (43, 8), (35, 4), (44, 4), (50, 4)],
     },
 ];
 

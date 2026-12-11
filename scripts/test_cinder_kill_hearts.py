@@ -61,6 +61,15 @@ def main():
         assert pb.memory[CINDER_ALIVE] == fallen or pb.memory[CINDER_PHASE] == 1, (
             f"kill {kill}: alive={pb.memory[CINDER_ALIVE]}")
         fresh = [ep for ep in heart_pickups(pb) if ep not in known]
+        transform = pb.memory[CINDER_PHASE] == 1
+        if transform:
+            # The last kill starts the metamorphosis, whose two transform
+            # hearts can begin on the same frame as the kill heart. The kill
+            # heart is the one beside the fallen body; the final count below
+            # still holds the pair to exactly two.
+            fresh = [ep for ep in fresh
+                     if abs(entity_xy(pb, ep)[0] - body[0]) <= NEAR
+                     and abs(entity_xy(pb, ep)[1] - body[1]) <= NEAR]
         assert len(fresh) == 1, (
             f"kill {kill}: expected exactly one new half-heart, got "
             f"{[entity_xy(pb, ep) for ep in fresh]}")
@@ -73,12 +82,19 @@ def main():
             f"kill {kill}: heart at {(x, y)} sits in a fire pool")
         known.add(fresh[0])
         drops.append((x, y))
-        assert len(heart_pickups(pb)) == kill
+        assert kill <= len(heart_pickups(pb)) <= kill + (2 if transform else 0)
 
     assert len(set(drops)) == KILNBACKS, f"kill hearts stacked: {drops}"
     # The transform pair is still dropped on top of the five kill hearts.
     assert pb.memory[CINDER_PHASE] == 1, "pack did not begin metamorphosis"
-    park_player(pb)
+    # The pair can follow the shared 40-frame boss-phase beat (it landed a
+    # frame after the kill before #455, 40 frames after since); wait for
+    # it, but never past 60 frames, and still require exactly two.
+    for _ in range(60):
+        park_player(pb)
+        keep_alive(pb, 1)
+        if len(heart_pickups(pb)) >= KILNBACKS + 2:
+            break
     keep_alive(pb, 3)
     assert set(heart_pickups(pb)) >= known, "a kill heart vanished"
     assert len(heart_pickups(pb)) == KILNBACKS + 2, (

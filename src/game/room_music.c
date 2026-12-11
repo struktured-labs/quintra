@@ -12,6 +12,7 @@
 #include "game/cinder_big.h"
 #include "render/palette.h"
 #include "render/tiles.h"
+#include "render/odd_art.h"
 #include "content.h"
 
 static u8 return_identity_loaded;
@@ -98,6 +99,7 @@ void room_load_dynamic_fx_identity(void) BANKED {
                 break;
         }
         tiles_load_spear_sprite();
+        if (!run_state.world_mode) odd_art_load(stage);
     }
     if (!run_state.world_mode && !town && !run_state_is_shop()) {
         tiles_load_dread_bell_sprite();
@@ -119,7 +121,13 @@ void room_load_dynamic_fx_identity(void) BANKED {
 void play_stage_music(void) BANKED {
     u8 stage = destination_stage();
     if (run_state.world_mode) {
-        if (RUN_RIFTWILD_IS_HOLLOW()) {
+        // #279: a hidden den has its own hushed arrangement of the oath.
+        // Every stair in or out goes through the room-entry selector, and a
+        // resume re-enters the room, so the field score returns on exit.
+        if (run_state.world_screen >= RIFT_DEN_SCREEN_BASE) {
+            if (music_track_id != MUSIC_RIFTWILD_DEN)
+                music_play_riftwild_den();
+        } else if (RUN_RIFTWILD_IS_HOLLOW()) {
             if (music_track_id != MUSIC_HOLLOW_RIFTWILD)
                 music_play_hollow_riftwild();
         } else if (music_track_id != MUSIC_RIFTWILD) music_play_riftwild();

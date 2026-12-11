@@ -69,3 +69,24 @@ the stored stats. Nothing is sent anywhere. Symbol addresses are baked in by
 `tools/build_itch_web.sh` from the linker map. Checks:
 `node tools/test_itch_telemetry.mjs web/itch/player.js` and, against a served
 build, `python3 tools/test_itch_telemetry_live.py http://127.0.0.1:8000/`.
+
+## In-car audio probe (`?audiodebug=1`, #70)
+
+Add `?audiodebug=1` to the player URL. After launch, a yellow box at the top
+right updates every second:
+
+- `audio path`: `worklet`, or `scheduled (worklet failed)` /
+  `scheduled (no AudioWorklet)` when WasmBoy fell back to scheduled
+  AudioBuffers. The fallback is the classic source of crackle.
+- `ctxN`: each AudioContext's state, sample rate and base/output latency.
+- `queue`, `target`, `drift`, `rate`: the worklet's queued audio and its
+  pacing correction.
+- `underruns` (worklet) and `resyncs` (scheduled path), with the change over
+  the last 5 s. Watch these while the crackle happens: if they climb with it,
+  frame pacing is starving the output. If they stay flat while it crackles,
+  suspect the browser's own output resampler.
+- `emu fps` against `display` Hz: the emulator should hold about 60.
+
+Headless check: `node tools/test_itch_audio_debug.mjs builds/itch-web`.
+`tools/measure_web_audio_pops.mjs --no-worklet` measures the scheduled
+fallback.

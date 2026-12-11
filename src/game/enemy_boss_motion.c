@@ -220,7 +220,8 @@ void boss_motion_tick(entity_t *e) BANKED {
             // move only every fifth beat.  This gives the later boss a
             // recognizably different lane rhythm from Verdant's fast Serpent
             // instead of two differently coloured pinballs.
-            boss_bounce_tick(e, 5);
+            // Act IV (last quarter) quickens the weave.
+            boss_bounce_tick(e, boss_act >= 3 ? 3 : 5);
             return;
 
         case 8: { // Void Lord: weak point jumps between the colossal body's anchors

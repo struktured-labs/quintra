@@ -1,5 +1,6 @@
-#pragma bank 33
-// (Bank 30 is full; moved to 33 with the #316 crawler targeting checks.)
+#pragma bank 34
+// (Bank 30 is full; moved to 33 with the #316 crawler targeting checks,
+// then to 34 when the #185 impact spark pushed bank 33 over 16 KiB.)
 // Sun Lattice animation frames (issue #250), kept apart from the runtime in
 // sun_lattice.c so the two can sit in different banks. Pure display.
 
@@ -73,6 +74,39 @@ static u8 fixture_in_beam(u8 i) {
         || (y < SL_MAP_H - 1 && beam_bit(sl_beam_v, (u16)(c + SL_MAP_W)));
 }
 
+// Laser impact (#185): follow fixture i's beams outward. Where one dies on
+// terrain (a wall, pillar, crystal or the map edge) instead of inside
+// another fixture, flash an impact spark on its last lit cell, nudged half
+// a cell toward whatever stopped it. Walking back along an incoming beam
+// always ends in the fixture that threw it, so only true wall hits flare.
+// Stateless: at most four walks of under SL_MAP_W cells, no WRAM.
+static u8 beam_flare(u8 i) {
+    u8 d;
+    for (d = 0; d < 4; ++d) {
+        const u8 *b = (d & 1) ? sl_beam_h : sl_beam_v;
+        i8 dx = (d == 1) ? 1 : (d == 3) ? -1 : 0;
+        i8 dy = (d == 2) ? 1 : (d == 0) ? -1 : 0;
+        u8 x = sl_x[i], y = sl_y[i], nx, ny, lit = 0;
+        for (;;) {
+            nx = (u8)(x + dx);
+            ny = (u8)(y + dy);
+            if (nx >= SL_MAP_W || ny >= SL_MAP_H) break;
+            if (!beam_bit(b, (u16)((u16)ny * SL_MAP_W + nx))) break;
+            x = nx;
+            y = ny;
+            lit = 1;
+        }
+        if (!lit) continue;
+        if (nx < SL_MAP_W && ny < SL_MAP_H
+            && beam_bit(sl_fixbits, (u16)((u16)ny * SL_MAP_W + nx)))
+            continue;
+        fx_spawn(SPR_FX_IMPACT, 0, (i16)(((i16)x << 3) + dx * 4),
+            (i16)(((i16)y << 3) + dy * 4), 5);
+        return 1;
+    }
+    return 0;
+}
+
 // Per-frame, and deliberately cheap: three 16-byte tile uploads every sixth
 // frame, one more three frames later, and one short-lived spark sprite at a
 // time. No map cells are rewritten, so beam logic and the trace are
@@ -93,6 +127,15 @@ void sun_lattice_animate(void) BANKED {
     if (++sl_glint_div < SL_GLINT_STEP) return;
     sl_glint_div = 0;
     if (sl_glint_at >= sl_n) sl_glint_at = 0;
+    // On odd beam frames the next fixture in turn may throw an impact
+    // spark where its beam hits a wall (#185); otherwise, and when it has
+    // none, a mirror glints as before. The cursor moves on either way: with
+    // no mirror lit, the loop below wraps it back to where it started.
+    if ((sl_anim_frame & 1) && sl_n) {
+        n = beam_flare(sl_glint_at);
+        if (++sl_glint_at >= sl_n) sl_glint_at = 0;
+        if (n) return;
+    }
     // Glint on the next mirror or wedge the light is bouncing off.
     for (n = 0; n < sl_n; ++n) {
         u8 i = sl_glint_at;

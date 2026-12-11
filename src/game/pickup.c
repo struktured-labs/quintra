@@ -172,7 +172,11 @@ void pickup_spawn_wildcard(fix8_t x, fix8_t y) BANKED {
 }
 #endif
 
-// Town residents are all persistent, wide collision anchors. Keeping their
+// Town residents are all persistent, wide collision anchors. Their OBJ
+// palettes come only from slots every room entry reloads with fixed colours
+// (0 bone, 3 blue, 4 red, 5 gold, 7 green). Slot 6 is boss_stage_pal and
+// re-tints per stage, so a resident on it changed colour between villages
+// (#510). Keeping their
 // common construction here avoids six nearly identical code paths consuming
 // bank-5 space while public spawn functions retain their semantic names.
 static u8 pickup_spawn_resident(u8 kind, u8 sprite_tile, u8 palette,
@@ -203,7 +207,7 @@ u8 pickup_spawn_merchant(fix8_t x, fix8_t y) BANKED {
 }
 
 u8 pickup_spawn_smith(fix8_t x, fix8_t y) BANKED {
-    return pickup_spawn_resident(PICKUP_SMITH, SPR_TOWN_ARTISAN_BIG, 0x06, x, y);
+    return pickup_spawn_resident(PICKUP_SMITH, SPR_TOWN_ARTISAN_BIG, 0x00, x, y);
 }
 
 u8 pickup_spawn_apothecary(fix8_t x, fix8_t y) BANKED {
@@ -211,11 +215,11 @@ u8 pickup_spawn_apothecary(fix8_t x, fix8_t y) BANKED {
 }
 
 u8 pickup_spawn_cartographer(fix8_t x, fix8_t y) BANKED {
-    return pickup_spawn_resident(PICKUP_CARTOGRAPHER, SPR_TOWN_SAGE_BIG, 0x06, x, y);
+    return pickup_spawn_resident(PICKUP_CARTOGRAPHER, SPR_TOWN_SAGE_BIG, 0x03, x, y);
 }
 
 u8 pickup_spawn_waykeeper(fix8_t x, fix8_t y) BANKED {
-    return pickup_spawn_resident(PICKUP_WAYKEEPER, SPR_TOWN_ARTISAN_BIG, 0x06, x, y);
+    return pickup_spawn_resident(PICKUP_WAYKEEPER, SPR_TOWN_ARTISAN_BIG, 0x00, x, y);
 }
 
 u8 pickup_spawn_lorekeeper(fix8_t x, fix8_t y) BANKED {
@@ -228,7 +232,7 @@ u8 pickup_spawn_bellkeeper(fix8_t x, fix8_t y) BANKED {
 
 u8 pickup_spawn_wayfarer(u8 stage, fix8_t x, fix8_t y) BANKED {
     u8 idx = pickup_spawn_resident(
-        PICKUP_WAYFARER, SPR_TOWN_RESIDENT_BIG, 0x06, x, y);
+        PICKUP_WAYFARER, SPR_TOWN_RESIDENT_BIG, 0x03, x, y);
     if (idx != 0xFF) entities[idx].ai_data[1] = stage < 16 ? stage : 12;
     return idx;
 }
@@ -1269,9 +1273,11 @@ u8 pickup_check_player_collision(void) BANKED {
                                     (u8)(player.atk - old_atk));
                                 hud_show_stat_gain(STAT_SPD,
                                     (u8)(player.spd - old_spd));
-                                grant_special_item(ITEM_ID_GLASS_FANG);
                                 player.hp_max = (u8)(player.hp_max - 2);
                                 hud_show_stat_loss(STAT_HP, 2);
+                                // After its own words: a GEAR rise (#254)
+                                // reads last, never mid-description.
+                                grant_special_item(ITEM_ID_GLASS_FANG);
                                 if (player.hp > player.hp_max)
                                     player.hp = player.hp_max;
                                 hud_redraw_hp();
@@ -1304,20 +1310,17 @@ u8 pickup_check_player_collision(void) BANKED {
                                 grant_special_item(ITEM_ID_BLAST_SEED);
                                 break;
                             case WARE_BOOMERANG:
+                                // grant_special_item names a B item (#71).
                                 grant_special_item(ITEM_ID_BOOMERANG);
-                                hud_show_boomerang();
                                 break;
                             case WARE_HOOKSHOT:
                                 grant_special_item(ITEM_ID_HOOKSHOT);
-                                hud_show_hookshot();
                                 break;
                             case WARE_MORNINGSTAR:
                                 grant_special_item(ITEM_ID_MORNINGSTAR);
-                                hud_show_secondary(0);
                                 break;
                             case WARE_BOMBS:
                                 grant_special_item(ITEM_ID_BOMBS);
-                                hud_show_secondary(1);
                                 break;
                             case WARE_ANTIDOTE:
                                 antidote_collect(1);
@@ -1348,7 +1351,7 @@ u8 pickup_check_player_collision(void) BANKED {
                         player.mp = player.mp_max;
                         player.iframes = 90;
                         entities[i].state = 1;
-                        entities[i].palette = 0x06;
+                        entities[i].palette = 0x03;   // spent: cool blue
                         hud_redraw_all();
                         hud_show_word(NW_HEALED);
                         sfx_play(SFX_HEART);
@@ -1390,6 +1393,11 @@ u8 pickup_check_player_collision(void) BANKED {
                     status_player_apply(QSTATUS_REGEN, 60);
                     break;
             }
+            // #443: taking any hoard piece marks this hidden vault looted.
+            if ((entities[i].ai_data[7] & PICKUP_SECRET_TIMER_MARK)
+                && (run_state.secret_vault_looted & RUN_VAULT_ACTIVE_BIT))
+                run_state.secret_vault_looted |=
+                    RUN_VAULT_SLOT_BIT(run_state.secret_vault_looted);
             entity_kill(i);
             any = 1;
         }
