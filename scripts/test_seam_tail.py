@@ -35,16 +35,17 @@ WALK = 70
 # (name, exit x, exit y, button to keep walking, seam limit). Exits are
 # test_regional_riftwild's; the reverse crossings come back. The limit is
 # frames from the exit step to the suspend save, measured plus 6
-# (S 45, N 69, E 37, W 73). #803 deferred the offscreen tail (it had
+# (S 45, N 55, E 37, W 60). #803 deferred the offscreen tail (it had
 # streamed in the seam at about a frame a line: S 15, N 12, E 12, W 6;
 # seams S 54, N 78, E 46, W 89); the camera then followed the stream at the
 # line cost instead of one line a VBlank, with the dress and palette passes
-# in asm (#755 option 3).
+# in asm (#755 option 3: N 69, W 73). The set-piece search then probed row
+# bitmaps in asm instead of a C call per cell (#755 field build).
 CROSSINGS = [
     ("south", 72, 232, "down", 51),
-    ("north", 72, 0, "up", 75),
+    ("north", 72, 0, "up", 61),
     ("east", 232, 60, "right", 43),
-    ("west", 0, 60, "left", 79),
+    ("west", 0, 60, "left", 66),
 ]
 
 

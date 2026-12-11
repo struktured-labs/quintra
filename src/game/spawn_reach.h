@@ -46,6 +46,10 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   bytes 282..362  Mire Heart escape-pocket search, seen[9][9] (#818):
 //                   zeroed per start and live only inside one escape_ok()
 //                   call from the boss's root tick, which never floods
+//   bytes 364..667  Riftwild set-piece fit maps (#755): two 31x4-byte
+//                   row bitmaps, probe masks and asm arguments, built and
+//                   read only inside riftwild_setpiece_apply(), a room build
+//                   that runs before the flood
 // A screen borrower must be rebuilt on its screen's entry and must not be read
 // while a room is being built or a reward snapped (the flood's only
 // callers); the Compass opens over a paused room and runs neither.
@@ -62,5 +66,6 @@ extern u16 reach_queue[];
 #define SCRATCH_MAP_SHIFT   ((u8 *)reach_queue + 278)
 #define SCRATCH_TITLE_PULSE ((u8 *)reach_queue + 281)
 #define SCRATCH_MIRE_ESCAPE ((u8 *)reach_queue + 282)
+#define SCRATCH_FIT_MAPS    ((u8 *)reach_queue + 364)
 
 #endif
