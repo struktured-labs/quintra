@@ -248,6 +248,11 @@ static void roll_offers(void) {
 // After #786 cut the campaign Mire Heart, fight 5 cleared 21/21 and the walls
 // moved to fight 2 (Serpent, 12 of 39 died, mostly with it on 9-17 HP) and
 // fight 6 (Reaper, 8 of 21): they keep 65% and 70%.
+// #840: after that the wall was fight 7 (Sun Golem): 18 of 90 cleared on
+// Normal (5 heroes x 3 skills x 6 seeds, --continue), every loss a death
+// with a median 42% of its HP left. It keeps 45% (55% only reached 32 of
+// 90): 42 of 90, level with fights 8 and 9. Fight 9 (The Unnamer), 28 of
+// 90, keeps 70%: 43 of 90.
 // The between-fight ATK floor counts from at least RUSH_ATK_BASE_MIN, so a
 // 1-ATK Picsean kit is not a three-minute fight by fight 2.
 // Fight 10 (index 9) is Hexa Dragmar at the campaign finale's 255 HP. No
@@ -257,7 +262,7 @@ static void roll_offers(void) {
 #define RUSH_ATK_BASE_MIN 2u
 #define RUSH_FINALE_HP_PCT 35u
 static const u8 rush_colossus_hp_pct[10] = {
-    70, 65, 60, 80, 80, 70, 80, 80, 80, RUSH_FINALE_HP_PCT };
+    70, 65, 60, 80, 80, 70, 45, 80, 70, RUSH_FINALE_HP_PCT };
 
 u8 rush_colossus_hp(u8 stage, u8 hp) BANKED {
     if (stage >= 10u) return hp;
