@@ -253,8 +253,8 @@ static void draw_page(void) {
 }
 
 void inventory_waygear_enter(void) BANKED {
-    waygear_cursor = player.waygear_equipped < WAYGEAR_COUNT
-        ? player.waygear_equipped : 0;
+    waygear_cursor = (u8)(player.waygear_equipped & 0x0Fu) < WAYGEAR_COUNT
+        ? (u8)(player.waygear_equipped & 0x0Fu) : 0;
     draw_page();
 }
 

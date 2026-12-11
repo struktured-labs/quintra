@@ -1308,20 +1308,17 @@ u8 pickup_check_player_collision(void) BANKED {
                                 grant_special_item(ITEM_ID_BLAST_SEED);
                                 break;
                             case WARE_BOOMERANG:
+                                // grant_special_item names a B item (#71).
                                 grant_special_item(ITEM_ID_BOOMERANG);
-                                hud_show_boomerang();
                                 break;
                             case WARE_HOOKSHOT:
                                 grant_special_item(ITEM_ID_HOOKSHOT);
-                                hud_show_hookshot();
                                 break;
                             case WARE_MORNINGSTAR:
                                 grant_special_item(ITEM_ID_MORNINGSTAR);
-                                hud_show_secondary(0);
                                 break;
                             case WARE_BOMBS:
                                 grant_special_item(ITEM_ID_BOMBS);
-                                hud_show_secondary(1);
                                 break;
                             case WARE_ANTIDOTE:
                                 antidote_collect(1);

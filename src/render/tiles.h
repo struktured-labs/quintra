@@ -437,6 +437,15 @@
 #define SPR_WAYGEAR_RAFT      205
 #define SPR_WAYGEAR_HOOK      206
 #define SPR_WAYGEAR_WORLDGLASS 207 // Waking/Hollow Riftwild world verb
+// Weapon-orb glyphs (#507) live in OBJ VRAM bank 1, so draw them with the
+// palette's bank bit (0x08). 204..207: Claw Sword, Tail Spike, Featherbarb,
+// BubbleBolt. 252..254: Stinger, Rift Flail, Astral Spear. No VBK=1 loader
+// uses these slots, and a census of 51 stage, boss, village and Riftwild
+// fixtures found them empty. The bank-0 tiles at the same numbers are
+// waygear and the Reaper's scythe.
+#define SPR_WEAPON_GLYPH_A   204
+#define SPR_WEAPON_GLYPH_B   252
+#define SPR_WEAPON_GLYPH_BANK 0x08
 // Peaceful residents are full champion-scale 16x16 metasprites. These high
 // OBJ slots are town/dungeon-shop fixtures and never overlap combat atlases.
 #define SPR_TOWN_RESIDENT_BIG 208 // 208..211: elder / ordinary wayfarer

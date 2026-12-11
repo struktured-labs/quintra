@@ -219,3 +219,23 @@ font, and item tiles:
 - `docs/previews/pr-b-picker/proposed-hud.png` — 2-row HUD with 16×16 B box
 - `docs/previews/pr-b-picker/proposed-hud-1row.png` — 1-row alternative
 - `docs/previews/pr-b-picker/combined-comparison.png` — before/after sheet
+
+## Follow-up (2026-12-11): a new B item teaches its own path
+
+The picker shipped in #143. #71 was still open because the first-pickup
+checkbox was not done, and the page sat behind START then SELECT.
+
+- A B item (Boomerang, Hookshot, Morningstar, Bomb Bag) shows its name card,
+  then `START`, when it is gained from the floor, a merchant or a secret
+  merchant (`hud_show_item`, bank 17).
+- The pickup sets the item's NEW bit. The next START opens the Pack on the
+  B ITEMS page instead of the main page, and line 2 reads `NEW <ITEM>`.
+  Entering the page clears the bits, so later STARTs open the main page.
+  Nothing is auto-equipped (the 2026-11-18 default holds).
+- No new WRAM: the NEW bits live in the high nibble of
+  `player.waygear_equipped`, which only ever held a Gear-page focus of
+  0..2 or 0xFF. The low nibble keeps that focus. It is already in the
+  suspend record, so NEW survives a Continue.
+- Test: `scripts/test_b_item_new.py`.
+- Coordination: PR #616 inserts PACK SLOTS after B ITEMS on the SELECT
+  cycle and edits the B ITEMS footer. This change does not touch either.

@@ -74,7 +74,8 @@ def main():
             if pb.memory[REWARD_TIMER]:
                 break
         assert pb.memory[PL + WAYGEAR_OWNED] & 1
-        assert pb.memory[PL + WAYGEAR_EQUIPPED] == 0
+        # Low nibble: Gear page focus. High nibble: NEW B-item bits (#71).
+        assert pb.memory[PL + WAYGEAR_EQUIPPED] & 0x0F == 0
         assert pb.memory[PL + 48] == 1, "Waygear erased banked Will"
         assert pb.memory[PL + 42] < 5, "new tier inherited a free full bar"
         assert pb.memory[SCREEN] == SCREEN_ROOM
