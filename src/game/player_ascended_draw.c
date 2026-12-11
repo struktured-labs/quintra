@@ -11,10 +11,20 @@ extern u8 player_penta_aim;
 
 // Cold powered-form OAM helper: paid only during the 18-second convergence,
 // keeping the always-hot room bank comfortably below its emergency floor.
-// slot: the hero-dir slot of the drawn view (hero_pose_slot), not the class.
-void room_draw_ascended_walk_lower(u8 slot, u8 frame, u8 prop) BANKED {
+// slot: the hero-dir slot of the drawn view (HERO_POSE_SLOT), base: its first
+// tile, how: hero_pose bits 8..9 (bit 0 mirror for west, bit 1 side view).
+// Front and back views step by swapping and mirroring the lower strip; side
+// views stride then pass (strip, then the idle feet), mirrored whole for west.
+void room_draw_ascended_walk_lower(u8 slot, u8 frame, u8 prop, u8 base, u8 how) BANKED {
     u8 step = (u8)(SPR_CLASS_ASCENDED_STEP_BASE + (u8)(slot * 2));
-    if (frame & 0x08) {
+    u8 flip = how & 1u;
+    if (how & 2u) {
+        u8 t = (frame & 0x08) ? step : (u8)(base + 2);
+        set_sprite_tile(2, (u8)(t + flip));
+        set_sprite_tile(3, (u8)(t + (flip ^ 1u)));
+        set_sprite_prop(2, prop);
+        set_sprite_prop(3, prop);
+    } else if (frame & 0x08) {
         set_sprite_tile(2, (u8)(step + 1));
         set_sprite_tile(3, step);
         set_sprite_prop(2, (u8)(prop | S_FLIPX));
