@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""Headless QA sweep: play stage states and Boss Rushes, capture, flag oddities.
+
+Each task loads a manifest stage state (make writes tmp/stage-states) or boots
+a Boss Rush from the title, and lets the maintained pilot
+(run_pyboy_checkpoints.controller_action) play for --frames. Along the way it
+saves screenshots (every --shot-every frames, on every screen/room change and
+on every flagged event), a contact sheet per task, and these detectors:
+
+  hang          loop_frame_counter frozen 180 frames on a play screen
+  pos_stall     hero pose and room unchanged 600 frames with hostiles alive
+  no_progress   room unchanged 4000 frames outside a boss arena
+  in_wall       hero pose overlaps solid tiles 30 frames running
+  enemy_in_wall hostile centre on a solid tile 120 frames running
+  enemy_oob     hostile outside the room/world box
+  oam_overflow  more than 10 OBJs on one scanline (hardware drops the rest)
+  silence       audio exactly silent 300 frames running on a play screen
+  clip          audio samples pinned at full scale
+  hp_over       hero HP above max
+  unknown_tile  a room tile id the pilot's WALKABLE/solid tables do not know
+  screen        every screen change (title, game over, ... are notable)
+
+  uv run --with pyboy python scripts/qa_sweep.py --out tmp/qa \
+      --heroes wolfkin --difficulty normal easy --stages 1-5 \
+      --kinds entry court boss sanctuary riftwild --rush-seeds 2 --jobs 4
+
+events.csv and summary.csv land in --out; per task, OUT/<task>/ holds the
+PNGs, events.json and sheet.png. Read the sheets, not every frame.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import io
+import json
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+CHAMPIONS = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
+TITLE, CLASS_SELECT, ROOM, BOSS, DIALOG, GAMEOVER, VICTORY = 1, 2, 5, 7, 10, 11, 12
+PLAY = (ROOM,)
+KNOWN_SOLID = {0, 2, 4, 5, 6, 8, 21, 22, 24, 25, 26, 27, 28, 29, 30, 32, 37, 38, 39}
+
+
+def parse_stages(spec: str) -> list[int]:
+    out: list[int] = []
+    for part in spec.split(","):
+        if "-" in part:
+            a, b = part.split("-")
+            out.extend(range(int(a), int(b) + 1))
+        elif part:
+            out.append(int(part))
+    return out
+
+
+def scanline_max(mem) -> int:
+    tall = 16 if mem[0xFF40] & 0x04 else 8
+    rows = [0] * 144
+    for i in range(40):
+        y, x = mem[0xFE00 + i * 4], mem[0xFE00 + i * 4 + 1]
+        if y == 0 or y >= 160 or x == 0 or x >= 168:
+            continue
+        top = y - 16
+        for ly in range(max(0, top), min(144, top + tall)):
+            rows[ly] += 1
+    return max(rows)
+
+
+def run_task(task: dict) -> dict:
+    from PIL import Image
+    from pyboy import PyBoy
+    from quintra_pyboy_env import QuintraPyBoyEnv
+    from run_pyboy_checkpoints import WALKABLE, controller_action, pose_open
+
+    out = Path(task["out"]) / task["name"]
+    out.mkdir(parents=True, exist_ok=True)
+    env = QuintraPyBoyEnv(Path(task["rom"]))
+    # Same emulator, with sound, so the audio detectors have samples.
+    env.pb.stop(save=False)
+    env._ram_file = io.BytesIO(bytes(len(env._ram_file.getvalue())))
+    env.pb = PyBoy(task["rom"], window="null", cgb=True, ram_file=env._ram_file,
+                   sound_emulated=True)
+    env._held = 0
+    events: list[dict] = []
+    shots: list[tuple[int, str]] = []
+    pb, mem = env.pb, env.pb.memory
+    tiles_seen: set[int] = set()
+
+    def shot(frame, tag):
+        p = out / f"f{frame:05d}-{tag}.png"
+        pb.screen.image.convert("RGB").save(p)
+        shots.append((frame, tag))
+
+    def event(frame, kind, detail="", snap=True):
+        events.append(dict(task=task["name"], frame=frame, kind=kind, detail=str(detail)))
+        if snap:
+            shot(frame, kind)
+
+    try:
+        if task["kind"] == "rush":
+            for _ in range(3000):
+                pb.tick()
+                if mem[env.addrs["_loop_current_screen"]] == TITLE:
+                    break
+            pb.tick(30)
+            lfc = env.addrs["_loop_frame_counter"]
+            pb.button_press("b")
+            for _ in range(4):
+                mem[lfc], mem[lfc + 1] = task["seed"] & 0xFF, (task["seed"] >> 8) & 0xFF
+                pb.tick()
+            pb.button_release("b")
+        else:
+            env.load_state(task["state"])
+        frame = 0
+        last_counter = None
+        frozen = still = room_still = wall = 0
+        enemy_wall: dict[int, int] = {}
+        last_pose = last_room = last_screen = None
+        silent = 0
+        clip = 0
+        flagged: set[str] = set()
+        osc_max = osc_frames = 0
+        while frame < task["frames"]:
+            scr = mem[env.addrs["_loop_current_screen"]]
+            if scr != last_screen:
+                event(frame, "screen", f"{last_screen}->{scr}")
+                last_screen = scr
+                if scr in (GAMEOVER, VICTORY, TITLE) and frame > 0:
+                    pb.tick(90)
+                    shot(frame + 90, f"screen{scr}")
+                    if scr != VICTORY:
+                        break
+            if scr == ROOM:
+                obs = env.observe()
+                action = controller_action(obs, frame)
+                env._set_action(action)
+                key = (obs["room"], obs["world_screen"], obs["world_mode"])
+                if last_room is not None and key != last_room:
+                    shot(frame, "room")
+                    room_still = 0
+                last_room = key
+                room_still += 1
+                pose = (obs["x"], obs["y"])
+                still = still + 1 if pose == last_pose else 0
+                last_pose = pose
+                live = [h for h in obs["hostiles"]]
+                if still == 600 and live:
+                    event(frame, "pos_stall", f"pose {pose} room {key} hostiles {len(live)}")
+                giant = any(h.get("giant") for h in live)
+                if room_still == 4000 and not giant:
+                    event(frame, "no_progress", f"room {key}")
+                if not pose_open(obs, *pose):
+                    wall += 1
+                    if wall == 30:
+                        event(frame, "in_wall", f"pose {pose} room {key}")
+                else:
+                    wall = 0
+                ww, wh = obs["world_width"] or 160, obs["world_height"] or 136
+                for h in live:
+                    hx, hy = h["x"], h["y"]
+                    if h.get("giant"):
+                        continue
+                    if hx < -16 or hy < -16 or hx > ww + 8 or hy > wh + 8:
+                        tag = f"oob{h.get('kind')}"
+                        if tag not in flagged:
+                            flagged.add(tag)
+                            event(frame, "enemy_oob", f"kind {h.get('kind')} at {(hx, hy)} world {ww}x{wh}")
+                    tiles = obs["tiles"]
+                    cx, cy = (hx + 8) // 8, (hy + 8) // 8
+                    if (not obs["world_mode"] and ww <= 160 and wh <= 136
+                            and 0 <= cx < 20 and 0 <= cy < 17):
+                        t = tiles[cy * 20 + cx]
+                        slot = h.get("slot", -1)
+                        if t not in WALKABLE and t != 3:
+                            enemy_wall[slot] = enemy_wall.get(slot, 0) + 1
+                            if enemy_wall[slot] == 120:
+                                event(frame, "enemy_in_wall",
+                                      f"kind {h.get('kind')} at {(hx, hy)} tile {t} room {key}")
+                        else:
+                            enemy_wall[slot] = 0
+                if not obs["world_mode"]:
+                    tiles_seen.update(obs["tiles"])
+                if obs["hp"] > obs["hp_max"]:
+                    event(frame, "hp_over", f"{obs['hp']}/{obs['hp_max']}")
+                counter = obs["loop_counter"]
+                frozen = frozen + 1 if counter == last_counter else 0
+                last_counter = counter
+                if frozen == 180:
+                    event(frame, "hang", f"loop counter {counter} room {key}")
+            else:
+                env._set_action(0)
+                if scr == DIALOG and frame % 16 < 4:
+                    env._set_action(0x10)
+                if scr == BOSS and task["kind"] == "rush" and frame % 40 == 0:
+                    env._set_action(0x10)
+                if scr == TITLE and task["kind"] != "rush":
+                    break
+            pb.tick()
+            frame += 1
+            sm = scanline_max(mem)
+            osc_max = max(osc_max, sm)
+            if sm > 10:
+                osc_frames += 1
+                if "oam" not in flagged:
+                    flagged.add("oam")
+                    event(frame, "oam_overflow", f"{sm} OBJs on one line")
+            snd = pb.sound.ndarray
+            if scr in PLAY:
+                if snd.size and not snd.any():
+                    silent += 1
+                    if silent == 300:
+                        event(frame, "silence", "300 frames of exact silence")
+                else:
+                    silent = 0
+                if snd.size:
+                    peak = int(abs(snd).max())
+                    if peak >= 127 and snd.dtype.itemsize == 1 or peak >= 32767:
+                        clip += 1
+            if frame % task["shot_every"] == 0:
+                shot(frame, "t")
+            if mem[env.addrs["_player"] + 2] == 0 and scr == ROOM:
+                event(frame, "death", "", snap=True)
+                pb.tick(120)
+                shot(frame + 120, "after-death")
+                break
+        unknown = sorted(t for t in tiles_seen if t not in WALKABLE and t not in KNOWN_SOLID)
+        if unknown:
+            event(frame, "unknown_tile", " ".join(map(str, unknown)), snap=False)
+        if clip:
+            event(frame, "clip", f"{clip} frames with a full-scale sample", snap=False)
+        # Contact sheet: up to 40 frames, 8 across.
+        pics = sorted(out.glob("f*.png"))
+        pick = pics if len(pics) <= 40 else [pics[i * len(pics) // 40] for i in range(40)]
+        if pick:
+            cols = 8
+            rows = (len(pick) + cols - 1) // cols
+            sheet = Image.new("RGB", (cols * 162, rows * 146), (40, 40, 40))
+            for i, p in enumerate(pick):
+                sheet.paste(Image.open(p), ((i % cols) * 162 + 1, (i // cols) * 146 + 1))
+            sheet.save(out / "sheet.png")
+        (out / "events.json").write_text(json.dumps(events, indent=1))
+        return dict(task=task["name"], frames=frame, events=events, oam_max=osc_max,
+                    oam_frames=osc_frames, shots=len(shots))
+    finally:
+        env.close()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--rom", type=Path, default=ROOT / "rom/working/quintra.gbc")
+    ap.add_argument("--state-dir", type=Path, default=ROOT / "tmp/stage-states")
+    ap.add_argument("--heroes", nargs="+", default=list(CHAMPIONS), choices=CHAMPIONS)
+    ap.add_argument("--difficulty", nargs="+", default=["normal", "easy"])
+    ap.add_argument("--stages", default="1-5")
+    ap.add_argument("--kinds", nargs="+", default=["entry", "court", "boss", "sanctuary", "riftwild"])
+    ap.add_argument("--frames", type=int, default=7200)
+    ap.add_argument("--boss-frames", type=int, default=10800)
+    ap.add_argument("--rush-seeds", type=int, default=0)
+    ap.add_argument("--rush-frames", type=int, default=60000)
+    ap.add_argument("--shot-every", type=int, default=300)
+    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--out", type=Path, default=ROOT / "tmp/qa")
+    args = ap.parse_args()
+    tasks = []
+    for diff in args.difficulty:
+        suf = "-easy" if diff == "easy" else ""
+        for hero in args.heroes:
+            for st in parse_stages(args.stages):
+                for kind in args.kinds:
+                    if kind == "riftwild":
+                        name = f"quintra-riftwild-after-stage-{st:02d}-{hero}{suf}.pyboy"
+                    else:
+                        name = f"quintra-stage-{st:02d}-{kind}-{hero}{suf}.pyboy"
+                    state = args.state_dir / name
+                    if not state.exists():
+                        print(f"[qa] missing {state.name}", flush=True)
+                        continue
+                    tasks.append(dict(rom=str(args.rom), state=str(state), kind=kind,
+                                      name=f"{diff}-{hero}-s{st}-{kind}",
+                                      frames=args.boss_frames if kind == "boss" else args.frames,
+                                      shot_every=args.shot_every, out=str(args.out)))
+    for i in range(args.rush_seeds):
+        seed = 1 + i * 7919
+        tasks.append(dict(rom=str(args.rom), kind="rush", seed=seed, name=f"rush-{seed}",
+                          frames=args.rush_frames, shot_every=args.shot_every * 2,
+                          out=str(args.out)))
+    args.out.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    results = []
+    with ProcessPoolExecutor(args.jobs) as pool, \
+            open(args.out / "events.csv", "w", newline="") as fe:
+        we = csv.DictWriter(fe, fieldnames=["task", "frame", "kind", "detail"])
+        we.writeheader()
+        futs = {pool.submit(run_task, t): t for t in tasks}
+        for n, f in enumerate(as_completed(futs), 1):
+            try:
+                r = f.result()
+            except Exception as exc:
+                print(f"[qa] {futs[f]['name']} failed: {exc!r}", flush=True)
+                we.writerow(dict(task=futs[f]["name"], frame=-1, kind="task_error", detail=repr(exc)))
+                continue
+            results.append(r)
+            for e in r["events"]:
+                we.writerow(e)
+            fe.flush()
+            kinds = sorted({e["kind"] for e in r["events"]} - {"screen"})
+            print(f"[qa] {n}/{len(tasks)} {r['task']} {r['frames']}f oam_max {r['oam_max']} "
+                  f"{' '.join(kinds)} ({time.time() - t0:.0f}s)", flush=True)
+    with open(args.out / "summary.csv", "w", newline="") as fs:
+        w = csv.DictWriter(fs, fieldnames=["task", "frames", "oam_max", "oam_frames", "shots", "events"])
+        w.writeheader()
+        for r in sorted(results, key=lambda r: r["task"]):
+            w.writerow(dict(task=r["task"], frames=r["frames"], oam_max=r["oam_max"],
+                            oam_frames=r["oam_frames"], shots=r["shots"],
+                            events=" ".join(sorted({e["kind"] for e in r["events"]} - {"screen"}))))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
