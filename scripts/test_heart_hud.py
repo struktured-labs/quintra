@@ -81,7 +81,13 @@ def heart_color(pb):
 
 
 def hearts(pb):
-    return tuple(pb.memory[0, WIN + i] for i in range(8))
+    # While a notice shows, MP's tens digit can borrow col 7 when the class
+    # has no eighth heart (#740). It is drawn on the MP palette (6); hearts
+    # are always palette 7, so that cell reads as the blank heart slot.
+    row = [pb.memory[0, WIN + i] for i in range(8)]
+    if pb.memory[1, WIN + 7] & 7 == 6:
+        row[7] = 8   # HUD_BLANK
+    return tuple(row)
 
 
 def notice(pb):

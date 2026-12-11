@@ -167,6 +167,16 @@ static void text_row(u8 row, const char *s) {
         const char *e = s;
         while (*e) ++e;
         x = (u8)((20 - (u8)(e - s)) >> 1);
+        // Above the Rift (rows 0-1) the sky has stars; one ran into the
+        // last letter ("SKIPS+", #740). Clear the line's span and one cell
+        // either side to plain sky (row 1, col 0 is plain sky). Rows 2-10
+        // are the Rift's to redraw, so text never moves into them.
+        if (row < ENDING_RIFT_Y) {
+            u8 a = x ? (u8)(x - 1) : 0;
+            u8 b = (u8)(x + (u8)(e - s) + 1);
+            if (b > 20) b = 20;
+            for (; a < b; ++a) buf[a] = ending_map[20];
+        }
         for (; *s && x < 20; ++s, ++x) {
             char c = *s;
             if (c >= 'A' && c <= 'Z') buf[x] = (u8)(11 + (c - 'A'));

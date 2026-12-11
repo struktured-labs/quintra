@@ -315,6 +315,7 @@ static void begin_notice(u8 kind, u8 amount) {
         : (kind == HUD_NOTICE_WORD && amount >= NW_AEGIS)
             ? HUD_NOTICE_POWERUP_FRAMES : HUD_NOTICE_PICKUP_FRAMES;
     draw_notice(notice_kind, notice_amount);
+    hud_redraw_mp();   // a blank cell between MP and the notice (#740)
 }
 
 void hud_notice_reset(void) BANKED {
@@ -506,5 +507,6 @@ void hud_tick_notice(void) BANKED {
         VBK_REG = 1; set_win_tiles(10, 0, 6, 1, attrs);
         VBK_REG = 0;
     }
+    hud_redraw_mp();   // MP back to its resting columns (#740)
     hud_notice_restore_context();
 }

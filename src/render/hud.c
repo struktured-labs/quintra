@@ -191,6 +191,8 @@ void hud_redraw_hp(void) BANKED {
     }
     VBK_REG = 0;
     set_win_tiles(0, 0, HUD_MAX_HEARTS, 1, row);
+    // Col 7 may hold MP's tens digit while a notice shows (#740).
+    if (hud_notice_ticks) hud_redraw_mp();
 }
 
 void hud_redraw_coins(void) BANKED {
@@ -206,14 +208,35 @@ void hud_redraw_coins(void) BANKED {
 }
 
 void hud_redraw_mp(void) BANKED {
-    // MP as blue digits (cols 8-9), right-aligned; hidden for MP-less state
-    u8 row[2];
+    // MP as blue digits (cols 8-9), right-aligned; hidden for MP-less state.
+    // A notice (cols 10-15) can fill its field edge to edge, which read as
+    // "8FREEMP" (#740): while one shows, the digits move left a cell so col
+    // 9 stays blank. Two digits borrow col 7, the eighth heart's cell, when
+    // that cell is blank (max HP 14 or less); this function owns col 7's
+    // attribute either way, so a heart there never keeps the blue palette.
+    u8 row[3];
+    u8 attr[3];
     u8 m = player.mp;
+    u8 tens, ones, col7_free;
     if (m > 99) m = 99;
-    row[0] = (m >= 10) ? (u8)(HUD_DIGIT_0 + (m / 10)) : HUD_BLANK;
-    row[1] = (u8)(HUD_DIGIT_0 + (m % 10));
+    tens = (m >= 10) ? (u8)(HUD_DIGIT_0 + (m / 10)) : HUD_BLANK;
+    ones = (u8)(HUD_DIGIT_0 + (m % 10));
+    col7_free = (u8)(player.hp_max <= (u8)((HUD_MAX_HEARTS - 1) << 1));
+    row[0] = HUD_BLANK; row[1] = tens; row[2] = ones;
+    attr[0] = 0x07; attr[1] = attr[2] = 0x06;
+    if (hud_notice_ticks) {
+        if (m < 10) {
+            row[1] = ones; row[2] = HUD_BLANK;
+        } else if (col7_free) {
+            row[0] = tens; row[1] = ones; row[2] = HUD_BLANK;
+            attr[0] = 0x06;
+        }
+    }
+    VBK_REG = 1;
+    set_win_tiles(7, 0, 1, 1, attr);
     VBK_REG = 0;
-    set_win_tiles(8, 0, 2, 1, row);
+    if (col7_free) set_win_tiles(7, 0, 3, 1, row);
+    else set_win_tiles(8, 0, 2, 1, row + 1);
     palette_bg_load(6, (player.mp_max && player.mp >= player.mp_max)
         ? hud_palette_mp_full : hud_palette_mp);
 }
