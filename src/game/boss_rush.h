@@ -34,6 +34,10 @@ void rush_on_run_init(void) BANKED;
 void rush_on_boss_down(void) BANKED;
 screen_id_t rush_on_death(void) BANKED;
 
+// Records > RIGHT: the best rush so far (cart SRAM bank 2, checksummed),
+// drawn onto the title's text field (title page 4).
+void rush_records_render(void) BANKED;
+
 // Screen hooks: the loop maps BANK(rush_enter) before calling these.
 void        rush_enter(void);
 void        rush_exit(void);

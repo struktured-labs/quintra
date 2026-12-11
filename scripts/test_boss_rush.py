@@ -11,8 +11,10 @@ card. The tenth fight must be Hexa Dragmar (hexa_boss_active), and its kill
 must land on the results page, then START returns to the title.
 
 Also checks: the rush never writes the suspend save (SRAM byte 0 unchanged),
-the HP floor after each intermission (>= 60% of max on Normal), and that a
-death in the rush lands on the results page instead of GAME OVER.
+the HP floor after each intermission (>= 60% of max on Normal), that a
+death in the rush lands on the results page instead of GAME OVER, and the
+Records > RIGHT rush page: the best-rush record (SRAM bank 2 at 0xA100) is
+written once per rush, ranks a clear above a death, and A there starts a rush.
 
   uv run --with pyboy python scripts/test_boss_rush.py
 """
@@ -23,6 +25,9 @@ import sys
 from pathlib import Path
 
 from pyboy import PyBoy
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_title_version import font_tiles  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc"))
@@ -96,6 +101,24 @@ class Emu:
         for i, b in enumerate(pattern):
             self.m[0, 0xA000 + i] = b
 
+    def row(self, y, x=0, n=20):
+        return [self.m[0x9800 + y * 32 + x + i] for i in range(n)]
+
+    def shows(self, y, x, text):
+        return self.row(y, x, len(text)) == font_tiles(text)
+
+    def rec(self):
+        """The best-rush record, or None when blank / corrupt."""
+        b = list(self.sram_bytes(2, 15, 0xA100))
+        if b[0:2] != [ord("R"), ord("B")] or (0x5A + sum(b[:14])) & 0xFF != b[14]:
+            return None
+        le = lambda o, n: int.from_bytes(bytes(b[o:o + n]), "little")
+        return dict(k=b[2], tag=b[3], time=le(4, 2), seed=le(6, 4),
+                    tries=le(10, 2), clears=le(12, 2))
+
+    def live_seed(self):
+        return int.from_bytes(self.sram_bytes(2, 4, 0xA000 + 35), "little")
+
     def sram0(self):
         return self.m[0, 0xA000]
 
@@ -162,6 +185,26 @@ def full_run():
     check(e.until(lambda: e.scr() == TITLE, 300) >= 0, "results START -> title")
     check(e.m[RUSH_STATE] == 0, "rush_active cleared on exit")
     check(e.sram0() == save_before, "suspend save untouched by the rush")
+    rec = e.rec()
+    check(rec is not None and rec["k"] == 10 and rec["tries"] == 1
+          and rec["clears"] == 1 and rec["seed"] == e.live_seed(),
+          f"record after a clear: {rec}")
+    # Records shows the >RUSH hint; RIGHT opens the rush page; B leaves.
+    e.tick(20)
+    e.tap("select")
+    e.tick(10)
+    check(e.shows(2, 5, "- RECORDS -") and e.shows(17, 0, "A HELP B BACK >RUSH"),
+          "main records page carries the >RUSH hint")
+    e.tap("right")
+    e.tick(10)
+    check(e.shows(1, 3, "- BOSS  RUSH -") and e.shows(3, 1, "BEST  CLEARED"),
+          f"rush records page shows the clear: row3={e.row(3)}")
+    check(e.shows(13, 1, "RUSHES 1") and e.shows(14, 1, "CLEARS 1"),
+          "rush records page counts rushes and clears")
+    e.tap("b")
+    e.tick(10)
+    check(e.scr() == TITLE and e.shows(15, 4, "B  BOSS RUSH"),
+          "B on the rush page returns to the title")
     e.pb.stop(save=False)
 
 
@@ -191,6 +234,44 @@ def death_run():
           "rush death leaves SRAM bank 0 (campaign suspend) untouched")
     check(e.sram_bytes(1) == meta_before,
           "rush death leaves the campaign meta record untouched")
+    rec = e.rec()
+    check(rec is not None and rec["k"] == 0 and rec["tries"] == 1
+          and rec["clears"] == 0 and rec["seed"] == e.live_seed(),
+          f"record after a first-fight death: {rec}")
+    e.tick(30)
+    e.tap("start")
+    e.until(lambda: e.scr() == TITLE, 300)
+    e.tick(20)
+    e.tap("select")
+    e.tick(10)
+    e.tap("right")
+    e.tick(10)
+    check(e.shows(3, 1, "BEST  0 OF 10") and e.shows(4, 1, "DIED  HARKSTONE"),
+          f"rush records page shows the death: row4={e.row(4)}")
+    e.pb.stop(save=False)
+
+
+def records_run():
+    """A blank cart reads NO RUSH YET; A on that page starts a rush."""
+    e = Emu()
+    if e.until(lambda: e.scr() == TITLE, 3000) < 0:
+        check(False, "records run: title")
+        return
+    # A blank cart RAM is 0xFF/0x00 garbage depending on the host: wipe the
+    # record block to 0xFF so the checksum path, not luck, yields "empty".
+    for i in range(16):
+        e.m[2, 0xA100 + i] = 0xFF
+    e.tick(20)
+    e.tap("select")
+    e.tick(10)
+    e.tap("right")
+    e.tick(10)
+    check(e.scr() == TITLE and e.shows(6, 3, "NO RUSH YET"),
+          f"blank record reads NO RUSH YET: row6={e.row(6)}")
+    check(e.shows(16, 1, "A  START A RUSH"), "rush records page offers A START")
+    e.tap("a")
+    check(e.until(lambda: e.scr() == BOSS, 600) >= 0 and e.m[RUSH_STATE] != 0,
+          "Records > RIGHT > A starts a rush")
     e.pb.stop(save=False)
 
 
@@ -225,6 +306,7 @@ def main():
     full_run()
     death_run()
     pick_run()
+    records_run()
     if FAIL:
         print(f"\n{len(FAIL)} FAILED")
         sys.exit(1)

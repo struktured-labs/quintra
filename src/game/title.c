@@ -42,7 +42,8 @@ static const u16 title_palette_steady[4] = {
     BGR555(30, 30, 31),    // 3: near-white
 };
 
-// 0 = main title, 1 = records, 2/3 = first-run help pages.
+// 0 = main title, 1 = records, 2/3 = first-run help pages, 4 = Boss Rush
+// records (RIGHT from records; A there starts a rush).
 static u8 showing_records;
 static u8 title_obj_committed;
 static u8 showing_stage_warp;
@@ -164,29 +165,6 @@ static void render_title(void) {
     // stranded in the lower middle of the screen.
 }
 
-static void render_records(void) {
-    u16 runs = sram_meta_runs();
-    u16 wins = sram_meta_wins();
-    cls();
-    gotoxy(5, 2);  text_write("- RECORDS -");
-    gotoxy(2, 5);  text_write("BEST SCORE "); text_u16(sram_meta_best());
-    gotoxy(2, 7);  text_write("RUNS       "); text_u16(runs);
-    gotoxy(2, 9);  text_write("WINS       "); text_u16(wins);
-    gotoxy(2, 11); text_write("FALLEN     "); text_u16((u16)(runs - wins));
-    {
-        u16 bt = sram_meta_best_time();
-        if (bt != 0xFFFF) {
-            gotoxy(2, 13);
-            text_write("FAST WIN   "); text_u16((u16)(bt / 60)); text_write(":");
-            text_digit((u8)((bt % 60) / 10)); text_digit((u8)(bt % 10));
-        }
-    }
-    gotoxy(2, 14); text_write("ONLY KNOWLEDGE");
-    gotoxy(2, 15); text_write("PERSISTS.");
-    gotoxy(1, 16); text_write("START  WATCH INTRO");
-    gotoxy(2, 17); text_write("A HELP  B = BACK");
-}
-
 static void render_help(void) {
     cls();
     if (showing_records == 2) {
@@ -256,7 +234,7 @@ void title_enter(void) {
         title_reopen_records = 0;
         showing_records = 1;
         title_hide_spirits();
-        render_records();
+        title_records_render();
     }
 
     music_play_title();
@@ -294,6 +272,13 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
     // Records page: SELECT toggles, B backs out. Blocks run-start inputs
     // so a stray START on the stats page doesn't launch a game.
     if (showing_records) {
+        if (showing_records == 1 && (pressed & J_RIGHT)) {
+            showing_records = 4;
+            rush_records_render();
+            return SCREEN_SELF;
+        }
+        if (showing_records == 4 && (pressed & J_A))
+            return rush_start_from_title();
         if (showing_records == 1 && (pressed & J_START)) {
             // Rewatch the lore intro; A, B or START skip it, and the title
             // reopens on this page when it ends.
@@ -317,7 +302,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         } else if (showing_records == 3 && (pressed & J_A)) {
             showing_records = 1;
             sfx_play(SFX_DOOR);
-            render_records();
+            title_records_render();
         } else if (pressed & J_SELECT) {
             showing_records = 0;
             sfx_play(SFX_COIN);
@@ -329,11 +314,8 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
 
     // Boss Rush (test build: always offered on the title). The cheat code's
     // own B edge keeps priority.
-    if ((pressed & J_B) && !title_cheat_expects_b()) {
-        sfx_play(SFX_CLEAR);
-        music_stop();
+    if ((pressed & J_B) && !title_cheat_expects_b())
         return rush_start_from_title();
-    }
     // Ask the cold recognizer only when a code-relevant edge arrives. Consume
     // the terminal A here before it can trigger CONTINUE below.
     {
@@ -353,7 +335,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         // The records page owns the whole text field. Park the title tableau
         // instead of letting the five heroes float over personal statistics.
         title_hide_spirits();
-        render_records();
+        title_records_render();
         return SCREEN_SELF;
     }
     // Resume the suspended run (room regenerates from the saved seed +
