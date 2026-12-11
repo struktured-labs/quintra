@@ -698,7 +698,7 @@ u8 combat_resolve(void) BANKED {
                 // inexpensive: one half-heart, regardless of late-game power.
                 // Normal reaches this point unchanged.
                 if (RUN_IS_EASY()) taken = 1;
-                taken = fight_rex_soak(taken);   // #579, Normal Rex only
+                taken = fight_colossus_soak(taken);   // #661: Normal stages 1-3
                 if (boss_link_active) boss_link_share(i,taken);
                 if (player.hp > taken) {
                     player.hp = (u8)(player.hp - taken);

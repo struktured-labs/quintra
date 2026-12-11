@@ -5,6 +5,7 @@
 #include "audio/sfx.h"
 #include "audio/boss_voice.h"
 #include "core/types.h"
+#include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/boss_phase.h"
@@ -116,7 +117,8 @@ void serpent_motion_tick(entity_t *e) BANKED {
         if (dx < 0) dx = -dx; if (dy < 0) dy = -dy;
         room_shake(2, 24);
         if (dx < 60 && dy < 60 && !player.iframes && !player.shield_timer) {
-            player.hp = (player.hp > 2) ? (u8)(player.hp - 2) : 0;
+            u8 bite = fight_colossus_soak(2);   // #661: Normal stages 1-3
+            player.hp = (player.hp > bite) ? (u8)(player.hp - bite) : 0;
             player.iframes = 45;
             hud_redraw_hp();
             sfx_play(SFX_HURT);

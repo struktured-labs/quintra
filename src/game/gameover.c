@@ -8,6 +8,7 @@
 
 #include "audio/music.h"
 #include "core/types.h"
+#include "game/fight_relief.h"
 #include "game/gameover.h"
 #include "game/sram.h"
 #include "game/run_state.h"
@@ -247,21 +248,11 @@ static void finish_layout(void) {
 
 void gameover_enter(void) {
     u8 i;
-    // #579 Colossus checkpoint (Normal and Easy). The death beat never
-    // leaves the room, so the boss-room test still describes where the hero
-    // fell; it is false once the Colossus is beaten (bosses_beaten moves on).
-    shown_checkpoint = run_state_is_boss_room();
-    if (shown_checkpoint) {
-        // A fall in a live Colossus fight keeps the arena-door suspend save
-        // (written on room entry; nothing saves mid-fight), so the title's
-        // CONTINUE retries the fight with the HP and Pack the hero walked
-        // in with instead of replaying the stage. The run has not ended,
-        // so nothing is recorded.
-        new_best = 0;
-    } else {
-        sram_clear_run();   // run over -> suspend save dies with it
-        new_best = sram_meta_record(run_state.score, 0, run_state.run_timer);
-    }
+    // Clears the suspend save and records the run, unless the hero fell in
+    // a live Colossus fight: then the arena-door save is kept so CONTINUE
+    // retries the fight (#579 checkpoint, bank 34).
+    new_best = fight_gameover_record();
+    shown_checkpoint = (u8)(new_best >> 7);
     DISPLAY_OFF;
     VBK_REG = 0;
     HIDE_WIN;

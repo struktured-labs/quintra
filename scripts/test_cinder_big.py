@@ -127,7 +127,7 @@ def rex_box(pb):
 
 def main():
     global SYNC
-    pb, boss = enter_boss(2, keep_open=True)
+    pb, boss = enter_boss(2, keep_open=True, authored_hp=240)
     SYNC = LoopSync(pb, NOI)
 
     # ---- Act 1: five 16x16 Kilnbacks, four sprites each, OAM 4..23.
@@ -205,7 +205,7 @@ def main():
     assert seen, "Brand pattern marked no pools"
 
     # ---- Act 2: Cinder Rex, 48x32, 24 bank-1 sprites at the OAM tail.
-    pb.memory[boss + 14] = 100  # under half of the 216-HP Normal Rex (#579)
+    pb.memory[boss + 14] = 120
     for _ in range(400):
         keep_alive(pb, 1)
         if pb.memory[CINDER_PHASE] == 2:

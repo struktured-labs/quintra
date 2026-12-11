@@ -1,50 +1,69 @@
-# Colossus relief, Stop and Cinder Rex tuning (#579, #202)
+# Colossus relief, Stop and Cinder Rex tuning (#579, #202, #661)
 
-CPO amendment of 2026-12-10, owned by one lane. Normal and Easy only; there is
-no Hard mode in the cartridge (`DIFFICULTY_NORMAL`/`DIFFICULTY_EASY`).
+CPO amendment of 2026-12-10, owned by one lane, then grokbot's calls of
+2026-12-11 on PR #661: trim Rex HP and contact damage until the pilot clears
+20-50%; shorten Stop or lengthen its thaw grace until another status beats it;
+stages 1-3 Colossi at least 3/15 wins each on Normal. Normal and Easy only;
+there is no Hard mode in the cartridge (`DIFFICULTY_NORMAL`/`DIFFICULTY_EASY`).
 
 ## Changes
 
 | Change | Normal | Easy | Where |
 |---|---|---|---|
-| Stop lasts 10 status beats (80 frames), was 14 (112): about 30% shorter | yes | yes (Easy still halves it) | `status.c` `status_duration` |
-| When Stop ends (runs out, or a hit shatters it) the hero gets 60 i-frames | yes | yes | `fight_relief.c` `fight_stop_thaw` |
-| Cinder Rex fight (every phase) costs 85% of its raw hits, carried as a remainder | yes | no (Easy already caps every hit at 1) | `fight_relief.c` `fight_rex_soak` |
-| Stage 1-3 Colossus HP x0.9: 220/240/240 -> 198/216/216 | yes | no | `procgen.c` boss spawn |
-| Colossus checkpoint: a fall in a live Colossus fight keeps the arena-door suspend save; Game Over reads CONTINUE AT GATE and nothing is recorded; the title's CONTINUE retries the fight | yes | yes | `gameover.c` |
+| Stop lasts 5 status beats (40 frames), was 14 (112) | yes | yes (Easy still halves it) | `status.c` `status_duration` |
+| Stop lands on 21% of ordinary carrier hits, was 42% (Easy 8%, was 16%) | yes | yes | `status_resist.c` `status_hostile_proc_chance` |
+| When Stop ends (runs out, or a hit shatters it) the hero gets 150 i-frames (2.5 s) | yes | yes | `fight_relief.c` `fight_stop_thaw` |
+| Stage 1-3 Colossus HP 40/32/27% of authored: 220/240/240 -> 88/76/64 | yes | yes | `procgen.c` `normal_colossus_hp_pct` |
+| Stage 1-3 Colossus fights cost 50/50/25% of every hit (body, projectiles, phase blasts, Serpent bite and tail, Kilnbacks, Rex, floor brands), carried as a remainder | yes | no (Easy already caps every hit at 1) | `fight_relief.c` `fight_colossus_soak` |
+| Cinder Rex's late fire split comes at a sixth of the latched max HP (40 of an authored 240), so a trimmed Rex still fights as Rex first | yes | yes | `enemy_cinder.c` |
+| Colossus checkpoint: a fall in a live Colossus fight keeps the arena-door suspend save; Game Over reads CONTINUE AT GATE and nothing is recorded; the title's CONTINUE retries the fight | yes | yes | `fight_relief.c` `fight_gameover_record` |
 
 The checkpoint needs no new save data. Every room entry writes the suspend
 save, nothing saves during a fight (the Pack screen resume does not), and
-the death beat never leaves the room, so `run_state_is_boss_room()` in
-`gameover_enter` still says where the hero fell. It turns false once the
-Colossus is beaten. Deaths anywhere else still wipe the run
-(`test_gameover.py`); `test_colossus_checkpoint.py` covers the retry.
+the death beat never leaves the room, so `run_state_is_boss_room()` at Game
+Over still says where the hero fell. It turns false once the Colossus is
+beaten. Deaths anywhere else still wipe the run (`test_gameover.py`);
+`test_colossus_checkpoint.py` covers the retry.
 
-The new helpers live in bank 34: bank 13 (`status.c`) had 291 bytes free
-and the inline Stop grace alone took 70.
+The helpers live in bank 34 (1481 bytes free after this change); the hot
+combat, status and Game Over banks only pay for far calls, and every bank
+keeps at least 256 bytes free.
+
+Mechanics tests that drive the authored fights (`test_cinder_*`,
+`test_boss_bar`, `test_kiln_floor`, `test_boss_movement`) call
+`enter_boss(..., authored_hp=240)`, which restores the authored HP and pins
+`colossus_soak_carry` to 99 through a PyBoy hook so every hit still costs at
+least one half-heart. `test_boss_identity.py` pins the trimmed HP.
 
 ## Gates (average-tier PyBoy pilot, `balance_arena.py` + `balance_rooms.py`)
 
-Rex clear rate 20-50%; Stop not the top status killer; stage-3 death rate
-45-60%; Easy clearly easier than Normal; Burn still kills an average Normal
-player at least once a run (the `status_involved_per_run_min_normal` floor);
-Poison and Bleed stay lethal (untouched).
+Rex clear rate 20-50%; Normal Colossus stages 1-3 at least 3/15 wins each;
+Stop not the top status killer; stage-3 death rate 45-60%; Easy clearly
+easier than Normal; Burn still kills an average Normal player at least once
+a run (the `status_involved_per_run_min_normal` floor); Poison and Bleed stay
+lethal (untouched).
 
-## Measured (2026-12-10, main 8bd8e962 vs this change)
+## Measured (main 8bd8e962 vs this change)
 
 Average tier, 3 seeds, 5 heroes: arena stages 1-3 (boss + entry room) and
 stage-3 courts incl. Cinder rooms (`balance_rooms.py`, 2 rooms + 2 Cinder).
+"Status before a death" uses the rooms report rule: a landing 4 frames to
+10 s before the death (a proc on the killing blow itself does not count).
 
-| Gate | Normal before | Normal after | Easy before | Easy after | Target |
-|---|---|---|---|---|---|
-| Rex (stage 3 Colossus) clear rate | 0/15 (15% HP removed) | 0/15 (21%) | 1/15 | 1/15 | 20-50% Normal |
-| Colossus wins, stages 1-3 | 0/45 | 0/45 | 6/45 | 5/45 | pilot >= 3/15 |
-| Stage-3 room death rate | 71% | 58% | 21% | 25% | 45-60% Normal |
-| Deaths <= 10 s after Stop / Burn (rooms report) | 9/39 / 4/39 | 4/32 / 1/32 | - | - | Stop not top |
-| Status-involved deaths per Normal run (floor 1) | 1.70 | 1.83 | - | - | >= 1 |
+| Gate | Normal before | Normal after | Easy after | Target |
+|---|---|---|---|---|
+| Colossus 1 / 2 / 3 (Rex) wins | 0/15 / 0/15 / 0/15 | 6/15 / 4/15 / 5/15 | 15/15 / 12/15 / 13/15 | >= 3/15 each; Rex 20-50% |
+| Deaths after Stop / Burn / Bleed (rooms report) | 9/39 / 4/39 / - | 1/33 / 0/33 / 1/33 | - | Stop not top |
+| Stop lands; lift of its 10 s window | 40; 1.82 | 16; 0.76 | - | - |
+| Stage-3 room death rate | 71% | 62% (3 seeds); 69% (9 more seeds, n=169) | 15% | 45-60% |
+| Status-involved deaths per Normal run (floor 1) | 1.70 | 1.74 | - | >= 1 |
 
-The Rex gate is not met: the pilot removes about a fifth of the Rex's HP
-before it dies, so a clear rate of 20% needs far more than the authorised
-~15% damage and ~10% HP cuts. Stop falls from 9 to 4 deaths but is still the
-most frequent status before a death (its lift, 1.82x, is now below Burn's
-2.33x). The changes stay unmerged until the gates are re-decided.
+Four gates pass. Stop's lift is below 1, so a Stop window is now less deadly
+than ordinary fight time. It ties Bleed at one death; Burn has none.
+
+The stage-3 room gate does not pass, and none of these levers reaches it.
+Its deaths are the two short-reach melee heroes, Sauran (31/35) and Vespine
+(34/36), trading contact hits with Orcs (in 86 of 169 rooms, 70 deaths). The
+other three heroes die in 45-61%. The Orc is authored for Crystal Caverns
+and carries into later stages, so changing it is a balance call beyond this
+lane's brief.

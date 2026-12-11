@@ -6,6 +6,7 @@
 #include "audio/boss_voice.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/player.h"
@@ -139,6 +140,7 @@ void boss_volley_tick(entity_t *e) BANKED {
                 for (d = 0; d < 8; ++d) volley_shot(cx, cy, d, 3, damage);
                 if ((u16)(dx + dy) > 20 && !player.shield_timer) {
                     if (RUN_IS_EASY()) blast = 1;
+                    blast = fight_colossus_soak(blast);   // #661
                     player.hp = player.hp > blast ? (u8)(player.hp - blast) : 0;
                     player.iframes = 60;
                     hud_redraw_hp();

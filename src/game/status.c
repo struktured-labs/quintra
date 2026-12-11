@@ -147,9 +147,9 @@ static u8 status_duration(u8 kind) {
         case QSTATUS_POISON:    return 120; // 16 seconds
         case QSTATUS_BURN:      return 60;  // 8 seconds, faster damage
         case QSTATUS_SLOW:      return 90;
-        // Brief, fair hard disable: 80 frames (#579 cut it ~30% from 112,
+        // Brief, fair hard disable: 40 frames (#579/#661 cut it from 112,
         // and its end grants STOP_END_IFRAMES). Easy halves it as usual.
-        case QSTATUS_STOP:      return 10;
+        case QSTATUS_STOP:      return 5;
         case QSTATUS_BLIND:     return 75;
         case QSTATUS_CONFUSION: return STATUS_CONFUSION_MEAN_TICKS; // player overwrites with a roll
         case QSTATUS_MUTE:      return 75;

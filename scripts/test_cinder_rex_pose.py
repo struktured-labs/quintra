@@ -19,9 +19,9 @@ def rex_rows(pb):
 
 
 def main():
-    pb, boss = enter_boss(2, keep_open=True)
+    pb, boss = enter_boss(2, keep_open=True, authored_hp=240)
     # Unfold the Rex the real way (the metamorphosis places the 48x32 body).
-    pb.memory[boss + 14] = 100  # under half of the 216-HP Normal Rex (#579)
+    pb.memory[boss + 14] = 120
     for _ in range(400):
         keep_alive(pb, 1)
         if pb.memory[CINDER_PHASE] == 2:

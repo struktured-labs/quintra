@@ -19,7 +19,7 @@ Bramble (B tap; replaced the old Swarm) / a MAX volley on both the closed
 husks and the open head. Which sound and flash each outcome gets is locked
 by test_cinder_hit_feedback.py.
 """
-from test_boss_identity import EN, PL, addr, enter_boss, put16
+from test_boss_identity import EN, PL, addr, enter_boss, land_every_hit, put16
 from test_colossal_cinder import (
     CINDER_ACTIVE, CINDER_DAMAGE_OPEN, CINDER_PHASE, CINDER_PATTERN,
     CINDER_TIMER, CINDER_X, CINDER_Y, keep_alive, clear_hostiles,
@@ -70,7 +70,7 @@ def rex_body_box(pb):
 def to_rex(pb, boss, hp=80):
     pb.memory[PL + 1] = pb.memory[PL + 2] = 255
     pb.memory[PL + 15] = 255
-    pb.memory[boss + HP] = 100  # under half of the 216-HP Normal Rex (#579)
+    pb.memory[boss + HP] = 120
     for _ in range(400):
         keep_alive(pb, 1)
         if pb.memory[CINDER_PHASE] == 2:
@@ -168,13 +168,17 @@ def warp_to_cinder(pb):
             break
         pb.tick()
     assert pb.memory[boss + 23], "Ember boss never latched its max HP"
+    # Drive the authored 240-HP fight with every hit landing; Normal trims
+    # both (#661), which test_boss_identity.py pins.
+    pb.memory[boss + HP] = pb.memory[boss + 23] = 240
+    land_every_hit(pb)
     pb.memory[PL + 1] = pb.memory[PL + 2] = 255
     pb.memory[PL + 15] = 255
     return boss
 
 
 def test_windows_and_cap():
-    pb, boss = enter_boss(2, keep_open=True)
+    pb, boss = enter_boss(2, keep_open=True, authored_hp=240)
     to_rex(pb, boss, 80)
     x0, y0, x1, y1 = rex_body_box(pb)
     ax, ay = u16(pb, boss + 3), u16(pb, boss + 7)
@@ -309,7 +313,7 @@ def test_poison_pauses_on_closed_rex():
     # post-decrement timer is a multiple of 8, so 33 is one beat from a hit.
     # Poke status_enemy_active too: room_tick skips the banked scan until
     # status_enemy_apply has set that flag.
-    pb, boss = enter_boss(2, keep_open=True)
+    pb, boss = enter_boss(2, keep_open=True, authored_hp=240)
     to_rex(pb, boss, 80)
     idx = (boss - EN) // ENTITY_SIZE
     assert pb.memory[CINDER_BOSS] == idx, (

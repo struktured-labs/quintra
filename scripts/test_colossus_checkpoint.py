@@ -9,6 +9,7 @@ else still wipes the suspend save: ``test_gameover.py`` keeps that contract.
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -78,6 +79,11 @@ def run_case(env, name, difficulty):
     mem[shot + 16] = 20
     mem[shot + 25] = 0x77
     mem[shot + 26] = 4
+    # Normal's stage 1-3 Colossus fights cut every hit with a carried
+    # remainder (#661); a full carry makes this one cost at least 1 HP.
+    noi = Path(DEFAULT_ROM).with_suffix(".noi").read_text()
+    carry = int(re.search(r"DEF _colossus_soak_carry 0x([0-9A-Fa-f]+)", noi).group(1), 16)
+    mem[carry] = 99
     for _ in range(240):
         pb.tick()
         if mem[screen] == SCREEN_GAMEOVER:

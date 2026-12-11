@@ -59,7 +59,9 @@ def main():
         if pb.memory[player_hp] < hp_before:
             break
     loss = hp_before - pb.memory[player_hp]
-    assert loss >= 2, f"boss contact cost {loss}, expected >= 2 on Normal"
+    # Contact is clamped to >= 2 half-hearts, and Normal's stage 1-3 Colossus
+    # fights cost half (#661, carried remainder): one or more half-hearts.
+    assert loss >= 1, f"boss contact cost {loss}, expected >= 1 on Normal"
     assert pb.memory[iframes] > 0, "contact granted no i-frames"
     pb.stop(save=False)
     print(f"PASS boss contact loss={loss}")
