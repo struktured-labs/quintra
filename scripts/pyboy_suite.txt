@@ -51,6 +51,7 @@ scripts/test_cinder_hit_feedback.py
 scripts/test_cinder_kill_hearts.py
 scripts/test_cinder_kite.py
 scripts/test_cinder_phase_heal.py
+scripts/test_claw_forms.py
 scripts/test_colossal_cinder.py
 scripts/test_colossal_crystal.py
 scripts/test_colossal_golem.py

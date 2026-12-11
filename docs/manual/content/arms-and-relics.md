@@ -4,7 +4,7 @@ A weapon orb is permanent until you swap it. Stand on the red orb and press A. T
 
 ## Opening weapons
 
-The Longblade (Claw Sword) is Wolfkin’s A: a stab with the pad, a slash when you are still, a slower cadence that speed can quicken. Tail Spike hits harder and recovers longer. Featherbarb is the returning shot. BubbleBolt is the slow pierce. Stinger is the fast strike.
+The Longblade (Claw Sword) is Wolfkin’s A: a stab with the pad, a slash when you are still, a slower cadence that speed can quicken. It grows a form each time a Waygear tool raises the Will ladder (Titan Glove, Tide Raft, Rift Hook), and the HUD names it. Fangclaw (steel) is the start. Rendclaw (crimson) bleeds ordinary foes on every hit. Shardclaw (bone) bites elites and giants for one more and opens the amber cracked walls it touches. Reapclaw (dark brown) drags small foes in with the spin, while the stab still pushes. Tail Spike hits harder and recovers longer. Featherbarb is the returning shot. BubbleBolt is the slow pierce. Stinger is the fast strike.
 
 Two later A weapons can come from a mini-boss or a vault, for any champion. Rift Flail is a slow three-pierce sweep, the widest of the heavy arms. Astral Spear is the opposite: one long precise thrust. Line it up. Do not spray it.
 

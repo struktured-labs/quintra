@@ -8,6 +8,8 @@
 #include "game/sun_lattice.h"
 #include "render/tiles.h"
 #include "game/wolfkin_sword.h"
+#include "game/claw_forms.h"
+#include "game/player.h"
 
 /* The blade is parented, so projectile_update_one skips traveling wall
  * despawn. Still interact with tiles the hitbox overlaps: a swing that
@@ -56,6 +58,10 @@ void sword_touch_tiles(entity_t *e, u8 dir) BANKED {
         ty = (u8)(sy >> 3);
         if (t == BGT_CRYSTAL) room_break_crystal(tx, ty);
         else if (t == BGT_POT) room_break_pot(tx, ty);
+        // Shardclaw (#210) bites the amber cracked walls it overlaps.
+        // Plain walls and cover stay bomb-only.
+        else if (t == BGT_WALL_CRACK && CLAW_FORM() == CLAW_SHARD)
+            room_open_secret(tx, ty);
         else if (t == BGT_PILLAR && room_puzzle_kind == PUZZLE_SUN_LATTICE)
             strike_vane_once(tx, ty);
     }

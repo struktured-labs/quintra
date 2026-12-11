@@ -17,6 +17,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/status.h"
+#include "game/claw_forms.h"
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
 #include "render/hud.h"
@@ -386,6 +387,10 @@ void status_try_player_shot(u8 enemy_idx, u8 shot_idx) BANKED {
     if (enemy_idx >= MAX_ENTITIES || shot_idx >= MAX_ENTITIES) return;
     shot = &entities[shot_idx];
     if (!(shot->flags & EF_ACTIVE) || shot->type != ENT_PROJECTILE) return;
+    // Rendclaw (#210) owns its blade's on-hit status: it bleeds every
+    // ordinary hit itself (claw_knock.c), so no random Brittle or Burn
+    // lands over the bleed and an elite is never bled.
+    if (claw_rend_blade(shot)) return;
     element = shot->ai_data[1];
 
     // Physical reach has its own blood language even when Wolfkin's authored
