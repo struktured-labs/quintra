@@ -923,14 +923,34 @@ function projectile_threat(px, py)
             -- Projectiles advance before combat resolves, so inspect the
             -- same next-frame positions. Eight frames covers the full dash
             -- setup without reacting to distant fire forever.
+            -- The Reaper's mortal scythe (reaper_cast.c, aux 0xE1) cuts the
+            -- hero to one heart. It is aimed when it leaves the blade, flies
+            -- 2 px a frame, and is larger than an ordinary bullet (hitbox
+            -- 0xAA). Predict it for every kit, with its real size and a
+            -- 16-frame horizon, so the dash starts while the lane is still
+            -- open: Wolfkin's proximity rule let it land on two cadence
+            -- seeds (#603).
+            local mortal = emu:read8(p + 23) == 0xE1
+            local size, horizon = 6, 8
+            if mortal then
+                size, horizon = math.max(6, math.floor(emu:read8(p + 25) / 16)), 16
+            end
             local hit_in = nil
-            for step = 1, 8 do
+            for step = 1, horizon do
                 local bx, by = ex + vx * step, ey + vy * step
-                if bx + 6 > px + 5 and bx < px + 11
-                    and by + 6 > py + 9 and by < py + 15 then
+                if bx + size > px + 5 and bx < px + 11
+                    and by + size > py + 9 and by < py + 15 then
                     hit_in = step
                     break
                 end
+            end
+            if mortal and DEBUG then
+                debug_log(string.format("BOTSCYTHE f=%d shot=%d,%d v=%d,%d hero=%d,%d hit_in=%s size=%d",
+                    emu:currentFrame(), ex, ey, vx, vy, px, py, tostring(hit_in), size))
+            end
+            if mortal and hit_in ~= nil then
+                -- Always the first answer, ahead of any nearer bullet.
+                return {x=ex, y=ey, vx=vx, vy=vy, hit_in=hit_in, mortal=true}
             end
             if ((collision_mode and hit_in ~= nil)
                     or (not collision_mode and approaching))
@@ -1415,6 +1435,20 @@ end
 -- seven input beats run into the ceiling and leave the player in the shot
 -- lane.  Keep this choice in one helper so every caller evaluates the whole
 -- authored dash before committing it.
+-- Frames until the Stage Reaper releases its mortal scythe, or nil.
+-- enemy_patrol.c stage_reaper_update: ai_data[2] == 1 is the 42-frame
+-- wind-up (palette flash, two ticks), and the cast leaves when ai_data[3]
+-- reaches 0. The scythe is aimed at release and cuts the hero to one heart
+-- unless i-frames are up, so the dodge-dash has to be under way by then.
+function reaper_release_in(target)
+    if EN == 0 or not target or target.kind ~= 34 or not target.slot then
+        return nil
+    end
+    local p = EN + target.slot * 28
+    if emu:read8(p + 19) ~= 1 then return nil end
+    return emu:read8(p + 20)
+end
+
 function quintra_projectile_dash_dir(px, py, shot_x, shot_y)
     local dx, dy = px - shot_x, py - shot_y
     local primary = math.abs(dx) >= math.abs(dy)
@@ -6395,7 +6429,28 @@ while frames < LIMIT do
     -- The pickup remains the correct priority and the next close body hit
     -- will arm another ordinary dash; most importantly, the controller must
     -- never abort a certification run on this valid state transition.
-    if body_dash_ready and target and world_mode == 0 and dodge_phase == 0 then
+    local reaper_cut = world_mode == 0 and reaper_release_in(target) or nil
+    if dodge_phase == 0 and reaper_cut ~= nil and reaper_cut <= 8 then
+        -- Dash across the Reaper's line as the scythe leaves: the double tap
+        -- needs ~6 frames, and its i-frames carry the hero through a cast
+        -- released point-blank at a melee kit (two Wolfkin cadence seeds
+        -- died to it, #603).
+        local dx, dy = px - target.x, py - target.y
+        if math.abs(dx) >= math.abs(dy) then
+            dodge_dir = can_step(px, py, KEY_UP) and KEY_UP or KEY_DOWN
+        else
+            dodge_dir = can_step(px, py, KEY_LEFT) and KEY_LEFT or KEY_RIGHT
+        end
+        -- Phase 9 releases first, so both taps are fresh edges even when the
+        -- route was already holding that direction (room.c reads `pressed`).
+        -- The lunge then starts ~5 frames in, near cut 3; its 14 i-frames
+        -- cover the release.
+        dodge_phase, dodge_count = 9, dodge_count + 1
+        if DEBUG then
+            debug_log(string.format("BOTREAPERDASH f=%d room=%d cut=%d pos=%d,%d reaper=%d,%d dir=%02X",
+                frames, room, reaper_cut, px, py, target.x, target.y, dodge_dir))
+        end
+    elseif body_dash_ready and target and world_mode == 0 and dodge_phase == 0 then
         local dx, dy = px - target.x, py - target.y
         if math.abs(dx) >= math.abs(dy) then
             dodge_dir = dx >= 0 and KEY_RIGHT or KEY_LEFT
@@ -6502,7 +6557,8 @@ while frames < LIMIT do
     end
     -- The CGB loop may poll once across two emulator frames. Hold every beat
     -- for two frames so neither press edge can fall between cartridge polls.
-    if dodge_phase == 1 then keys, dodge_phase = dodge_dir, 2
+    if dodge_phase == 9 then keys, dodge_phase = 0, 1
+    elseif dodge_phase == 1 then keys, dodge_phase = dodge_dir, 2
     elseif dodge_phase == 2 then keys, dodge_phase = dodge_dir, 3
     elseif dodge_phase == 3 then keys, dodge_phase = 0, 4
     elseif dodge_phase == 4 then keys, dodge_phase = 0, 5
