@@ -488,6 +488,17 @@ the class stat relic.
 Icons reuse Surge, Blood Sigil and Ascend glyphs. `STAGE_PERK_HAS(8)`
 reads the high byte; before this slice the macro truncated to the low byte.
 
+### 5.3 As built, slice 4 (2026-12-11)
+
+Open question 4, where the trophy shows: on the title's **Records** page
+(`title_records.c`, SELECT on the title), the cart's other cross-run record.
+Row 3, under `- RECORDS -`, reads `FARFOLD CROWN` once `META_FLAG_FARFOLD_CROWN`
+is set and is blank before, so the page never announces the trophy early.
+Existing font, no WRAM, bank 37. The other half of the question (is a
+cross-run trophy fine under "only knowledge persists") stays the owner's;
+removing the three lines in `title_records_render` undoes this slice.
+Test: `scripts/test_records_crown.py`.
+
 ## 6. Open questions for the owner
 
 1. Is the Farfold Cache the item you meant? §1.1 says why I think so.
@@ -495,7 +506,8 @@ reads the high byte; before this slice the macro truncated to the low byte.
 3. Should the cache pay the perk **instead of** the stat relic
    (recommended; the boss and shop still pay it) or **as well as** it?
 4. Is a cross-run trophy bit for a crowned run acceptable under "only
-   knowledge persists", and where should it show?
+   knowledge persists", and where should it show? (Slice 4 shows it on
+   Records; see §5.3.)
 5. Icons: reuse existing item glyphs for the nine relics (0 tiles, but a
    glyph then means two things), or find one free OBJ slot for a shared
    Farfold glyph?
