@@ -31,6 +31,8 @@ u8   sram_meta_record(u16 score, u8 won, u16 time_s) BANKED;
 #define META_FLAG_HEXA_BEATEN       0x02
 // Player option, not a trophy: CUTSCENES OFF (clear = ONCE per run).
 #define META_FLAG_CUTSCENES_OFF     0x04
+// Trophy: a run ended holding all nine Farfold relics (#256 tier III).
+#define META_FLAG_FARFOLD_CROWN     0x08
 u8   sram_meta_flags(void) BANKED;
 // Badge + optional best score. Does not change runs or wins.
 u8   sram_meta_note_hexa(u16 score) BANKED;

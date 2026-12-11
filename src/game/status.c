@@ -17,6 +17,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/fight_relief.h"
+#include "game/stage_perk.h"
 #include "game/status.h"
 #include "game/claw_forms.h"
 #include "game/secret_merchant.h"
@@ -107,7 +108,7 @@ u8 status_player_palette_prop(void) BANKED {
 }
 
 void room_start_weapon_surge(void) BANKED {
-    room_weapon_surge_ticks = 120;
+    room_weapon_surge_ticks = STAGE_PERK_SURGE_TICKS();   // Sun Censer
     room_shake(1, 10);
     fx_spawn(SPR_SURGE_ORB, 0x06, (i16)player.x + 4,
         (i16)player.y - 6, 18);

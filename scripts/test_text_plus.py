@@ -50,9 +50,9 @@ PAGES = {
                     ".": [(9, 17)]}),
     4: ("Status", {"=": [(12, 14), (12, 15)], "/": [(6, 14), (4, 15)],
                    # Row 17 "FARFOLD ------": no relics yet, one
-                   # dash per live stage relic (six since #256 slice 2).
+                   # dash per stage relic (nine since #256 slice 3).
                    "-": [(9, 9), (9, 10), (9, 11), (15, 12)]
-                        + [(c, 17) for c in range(9, 15)]}),
+                        + [(c, 17) for c in range(9, 18)]}),
     5: ("Help", {"+": [(9, 3), (2, 9), (14, 14)], "=": [(13, 3)],
                  ":": [(7, 7), (9, 9), (8, 10), (5, 11), (8, 14)]}),
 }

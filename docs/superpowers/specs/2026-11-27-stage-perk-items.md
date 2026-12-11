@@ -471,6 +471,23 @@ Icons reuse Ward Charm, Flask and Echo Chime glyphs. The Status row now
 leads with the tier name ("FARFOLD" before any), then a digit or dash per
 live stage, so nine digits still fit before column 19.
 
+### 5.2 As built, slice 3 (2026-12-11)
+
+Stages 7-9, tier III and the trophy. Every cache now pays its stage's relic,
+and only a relic the run already owns (the post-win descent) falls back to
+the class stat relic.
+
+| Piece | As built |
+|---|---|
+| Sun Censer | Surge Spark 120 to 150 frames (`status.c`); Capsule timers x1.25 (`powerup.c` `pu_base_duration`). A Colossus or mini-boss room still clips a Capsule to its boss length, as it already does for Easy's x1.25. |
+| Red Tithe | As specified: drop bytes 187..199 on Normal (227..239 on Easy), out of the nothing band, become a half-heart. Same single RNG byte, so no other band moves. |
+| Rift Core | Oath Arts cost no MP, but **the hero still needs `OATH_MP_COST` (1) in hand to call one.** Bank 1 (`room.c`, which checks and spends the cost) fell below its 256-byte floor with the check moved there, so `oath_arts_fire` (bank 8) pre-pays the spend when an art commits, which nets to 0. |
+| Crowned (9) | The Farfold Crown: once a run, a lethal hit leaves the hero at half HP with 120 i-frames. `pickup_try_phoenix_revive` asks Phoenix Thread, then Last Light, then the Crown. Spent flag: bit 9 of `stage_perks`. |
+| Trophy | `META_FLAG_FARFOLD_CROWN = 0x08`, set by `sram_meta_record` when a run ends with all nine relics (death or victory). Open question 4 (where to show it) is still open; no screen reads it yet, like the Hexa bit. |
+
+Icons reuse Surge, Blood Sigil and Ascend glyphs. `STAGE_PERK_HAS(8)`
+reads the high byte; before this slice the macro truncated to the low byte.
+
 ## 6. Open questions for the owner
 
 1. Is the Farfold Cache the item you meant? §1.1 says why I think so.
