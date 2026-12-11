@@ -6,8 +6,6 @@
 # Known failures on main, each waiting on a game fix in another PR. Re-enable
 # the line when that fix lands:
 #   scripts/test_stage_entry_pacing.py   over-cap culls gut a foyer (#407/#409)
-#   scripts/test_crystal_focus.py        boss OBJ focus duty cycle (#651)
-#   scripts/test_enemy_spawn_terrain.py  stage 5 room 10 spawn overlap (#652)
 #   scripts/test_serpent_escape.py       fixed dodge route dies to the Serpent (#655)
 # Not CI contracts (need Playwright and a served page, or a second 'before' ROM):
 #   scripts/test_boss_review_page.py
