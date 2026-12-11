@@ -19,7 +19,7 @@ def rex_rows(pb):
 
 
 def main():
-    pb, boss = enter_boss(2, keep_open=True)
+    pb, boss = enter_boss(2, keep_open=True, authored_hp=240)
     # Unfold the Rex the real way (the metamorphosis places the 48x32 body).
     pb.memory[boss + 14] = 120
     for _ in range(400):

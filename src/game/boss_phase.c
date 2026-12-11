@@ -1,4 +1,5 @@
 #pragma bank 15
+#include "game/fight_relief.h"
 #include "game/boss_phase.h"
 #include "game/mire_roots.h"
 #include "game/boss_projectile.h"
@@ -27,6 +28,7 @@ static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 static void hurt(u8 damage) {
     if (player.iframes || player.shield_timer) return;
     if (RUN_IS_EASY()) damage = 1;
+    damage = fight_colossus_soak(damage);   // #661: Normal stages 1-3
     player.hp = player.hp > damage ? player.hp - damage : 0;
     player.iframes = 45;
     hud_redraw_hp();

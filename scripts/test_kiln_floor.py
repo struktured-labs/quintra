@@ -8,7 +8,7 @@ from test_boss_identity import ROM, PL, addr, enter_boss
 sha=hashlib.sha256(ROM.read_bytes()).hexdigest()
 out=Path('builds')/f'kiln-floor-{sha[:8]}'
 out.mkdir(parents=True,exist_ok=True)
-pb,boss=enter_boss(2,keep_open=True)
+pb,boss=enter_boss(2,keep_open=True,authored_hp=240)
 trace=[]
 try:
     for frame in range(1200):

@@ -26,6 +26,10 @@
 #include "render/large_boss.h"
 #include "content.h"
 
+// #579/#661: the first three Colossi keep this percent of their HP (Normal
+// and Easy); the average-tier pilot could not win them.
+static const u8 normal_colossus_hp_pct[3] = { 40, 32, 27 };
+
 u8 procgen_current_room_is_boss;
 u8 procgen_current_room_is_large;
 void procgen_apply_shared_layout(u8 shape) BANKED;
@@ -1497,6 +1501,12 @@ void procgen_generate_room_body(void) BANKED {
                         entities[idx].hp = (u8)(entities[idx].hp
                             + stage_boss_hp[pow]);
                     if (entities[idx].hp > hp_cap) entities[idx].hp = hp_cap;
+                    // #579/#661: the first three Colossi keep 40/32/27% of
+                    // that HP (220/240/240 -> 88/76/64), on Easy too so Easy
+                    // stays the easier mode; the later campaign is unchanged.
+                    if (stage < 3)
+                        entities[idx].hp = (u8)((u16)entities[idx].hp
+                            * normal_colossus_hp_pct[stage] / 100);
                     entities[idx].damage = (u8)(entities[idx].damage
                         + stage_boss_dmg[pow]);
                 }
