@@ -10,10 +10,13 @@ This test does not look for one particular monster. At the start of
 room_draw, and again when the loop reaches audio_tick right after it, the
 test snapshots shadow OAM. Each snapshot is a state the game meant to show.
 After every frame, the 160 bytes of live OAM must match one of the two
-newest snapshots (a sprite that room_tick hid since then is allowed), or the
-newest finished build a VBlank has passed since: a build that spans two
-VBlanks and ends after the second is not on screen until the next one. A mix
-of two snapshots is a torn frame.
+newest snapshots (a sprite that room_tick hid since then is allowed). A mix of
+two snapshots is a torn frame.
+
+One more state is legal, on one kind of frame only (#630). When that frame's
+VBlank fell inside a build that then finished before the frame ended, the
+VBlank showed the build before it, by design. That is the previous finished
+build, which the two newest snapshots no longer hold.
 
 The test also counts frames where VBlank actually fell inside room_draw.
 Without that pressure a zero-tear result proves nothing, so it must be > 0.
@@ -79,15 +82,15 @@ class Watch:
         # Only the newest two: the build that last finished and the state
         # the current build started from. An older match is a stale frame.
         self.snaps = deque(maxlen=2)
-        # A build can span two VBlanks and finish after the second. Until the
-        # next VBlank, hardware OAM still (correctly) shows the build before
-        # it, which may already have left `snaps`. Keep the newest build that
-        # a VBlank has passed since it finished: that is what oam_guard.c
-        # promises the screen shows (#572).
-        self.finished = deque(maxlen=2)   # (epoch at finish, shadow)
+        # The build before the newest finished one, and whether this frame's
+        # VBlank fell inside the newest build (#630).
+        self.prev_finished = None
+        self.last_finished = None
+        self.vbl_inside_finished = False
         self.draw_epoch = None
         self.in_draw = 0
         self.torn = 0
+        self.held = 0   # frames that legally showed the previous build
         self.front = 0
         self.frames = 0
         self.loops0 = self.loops()
@@ -109,13 +112,16 @@ class Watch:
     def on_after_draw(self, _ctx):
         if self.draw_epoch is None:
             return
-        if self.pb.memory[EPOCH] != self.draw_epoch:
+        inside = self.pb.memory[EPOCH] != self.draw_epoch
+        if inside:
             self.in_draw += 1
         self.draw_epoch = None
         self.snaps.append(self.shadow())
-        self.finished.append((self.pb.memory[EPOCH], self.snaps[-1]))
+        self.prev_finished, self.last_finished = self.last_finished, self.snaps[-1]
+        self.vbl_inside_finished = inside
 
     def tick(self):
+        self.vbl_inside_finished = False
         self.pb.tick()
         self.frames += 1
         # The frame ended inside a build that copied the last finished one to
@@ -126,10 +132,13 @@ class Watch:
             return
         m = self.pb.memory
         live = bytes(m[0xFE00 + k] for k in range(160))
-        epoch = m[EPOCH]
-        shown = [snap for end, snap in self.finished if end != epoch][-1:]
-        if not any(matches(live, snap) for snap in list(self.snaps) + shown):
-            self.torn += 1
+        if any(matches(live, snap) for snap in self.snaps):
+            return
+        if (self.vbl_inside_finished and self.prev_finished is not None
+                and matches(live, self.prev_finished)):
+            self.held += 1
+            return
+        self.torn += 1
 
 
 def done(w):
@@ -154,8 +163,8 @@ def basilisk(enemy_id, cool, frames_n=220):
     return done(w)
 
 
-def crowd(frames_n=360):
-    pb = boot(0)
+def crowd(frames_n=360, clock=None):
+    pb = boot(0, clock=clock)
     spawn_arena(pb)
     kinds = (ENEMY_NOX_BASILISK, ENEMY_VEIL_MAGUS, ENEMY_HEX_WALKER,
              ENEMY_BANE_BRUTE, ENEMY_ZAG_DART, ENEMY_FUSE_HURLER,
@@ -174,12 +183,17 @@ def main():
     scenes = [("Ley", lambda: basilisk(ENEMY_LEYBEAM, 100)),
               ("Sun", lambda: basilisk(ENEMY_SUN_BASILISK, 96)),
               ("Nox", lambda: basilisk(ENEMY_NOX_BASILISK, 90)),
-              ("crowd", crowd)]
+              ("crowd", crowd),
+              # Clock 187 is a seed where VBlank lands inside a build that
+              # then finishes in the same frame, so the previous-build case
+              # above is exercised (#630).
+              ("crowd@187", lambda: crowd(clock=187))]
     torn = in_draw = front = 0
     for name, run in scenes:
         w = run()
         print(f"[oam-tear] {name}: {w.frames} frames, VBlank inside room_draw "
-              f"{w.in_draw}x (bank-2 page {w.front}x), torn {w.torn}, "
+              f"{w.in_draw}x (bank-2 page {w.front}x), previous build "
+              f"{w.held}x, torn {w.torn}, "
               f"game loops {w.loops_run}", flush=True)
         torn += w.torn
         in_draw += w.in_draw

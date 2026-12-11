@@ -295,3 +295,12 @@ Headless PyBoy, same pattern as `scripts/test_visual_progression.py`
   bank above the 256-byte floor.
 - Hardware: one owner pass on a real GBC, since palette contrast on the
   panel is what the issue is about.
+
+## Decisions (Carmelo via grokbot, 2026-12-10)
+
+- The tier is **cosmetic only**. The 2 px-per-tier growth of the shield
+  catch radius and aura orbit is removed (`combat.c`, `appearance.c`).
+- A deliberate relic drop **may** lower the colour: the tier counts only
+  what stays. No high-water mark, no suspend change.
+- Shipped as option A (#609): `GEAR 1/2/3`, the reward chime, spendables
+  excluded, and the Pack portrait in the tier palette.

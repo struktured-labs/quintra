@@ -1273,9 +1273,11 @@ u8 pickup_check_player_collision(void) BANKED {
                                     (u8)(player.atk - old_atk));
                                 hud_show_stat_gain(STAT_SPD,
                                     (u8)(player.spd - old_spd));
-                                grant_special_item(ITEM_ID_GLASS_FANG);
                                 player.hp_max = (u8)(player.hp_max - 2);
                                 hud_show_stat_loss(STAT_HP, 2);
+                                // After its own words: a GEAR rise (#254)
+                                // reads last, never mid-description.
+                                grant_special_item(ITEM_ID_GLASS_FANG);
                                 if (player.hp > player.hp_max)
                                     player.hp = player.hp_max;
                                 hud_redraw_hp();
