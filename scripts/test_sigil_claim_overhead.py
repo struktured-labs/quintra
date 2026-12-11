@@ -31,6 +31,7 @@ STAGE = 6
 SPR_ITEM_RIFT_SIGIL = 151
 PICKUP_RIFT_SIGIL = 11
 OAM_ICON = 39
+LEAD_IN = 3                 # frames the held key may take to reach OAM
 SCREEN_DIALOG = 10
 CLASSES = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
 REWARD = tp.addr("_room_major_reward_pending")
@@ -97,6 +98,11 @@ def claim(class_id, shots):
             break
         hy, hx = oam(pb, 0)[:2]
         iy, ix, it, _ip = oam(pb, OAM_ICON)
+        # OAM is double-buffered (#512): when the claim frame overruns, the
+        # first ceremony frames can still show the previous build (#679).
+        # Allow a short lead-in; once the key is up it must stay up.
+        if not gaps and frames <= LEAD_IN and not (it == SPR_ITEM_RIFT_SIGIL and iy):
+            continue
         assert it == SPR_ITEM_RIFT_SIGIL and iy, f"{name}: no key in OAM 39"
         assert ix == hx + 4, (
             f"{name}: key x {ix} is not centred over the hero (OAM x {hx})")

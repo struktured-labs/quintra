@@ -141,19 +141,29 @@ def main():
         e = addr("_entities")
         x = pb.memory[PLAYER + X_OFFSET] | pb.memory[PLAYER + X_OFFSET + 1] << 8
         y = pb.memory[PLAYER + Y_OFFSET] | pb.memory[PLAYER + Y_OFFSET + 1] << 8
-        pb.memory[e] = 1
-        pb.memory[e + 1] = 0x03
-        pb.memory[e + 3], pb.memory[e + 4] = (x + 5) & 0xFF, (x + 5) >> 8
-        pb.memory[e + 7], pb.memory[e + 8] = (y + 9) & 0xFF, (y + 9) >> 8
-        pb.memory[e + 14] = 1
-        pb.memory[e + 16] = 20
-        pb.memory[e + 25] = 0x66
-        pb.memory[e + 26] = 1
-        pb.memory[PLAYER + 15] = 0
+
+        def plant():
+            pb.memory[e] = 1
+            pb.memory[e + 1] = 0x03
+            pb.memory[e + 3], pb.memory[e + 4] = (x + 5) & 0xFF, (x + 5) >> 8
+            pb.memory[e + 7], pb.memory[e + 8] = (y + 9) & 0xFF, (y + 9) >> 8
+            pb.memory[e + 14] = 1
+            pb.memory[e + 16] = 20
+            pb.memory[e + 25] = 0x66
+            pb.memory[e + 26] = 1
+            pb.memory[PLAYER + 15] = 0
+
+        # tick() can return mid-loop when a frame overruns, so where this write
+        # lands in the loop depends on the build. On one build the body was
+        # moved 6 px off the hero in its first frame and never hit (#679).
+        # Re-plant it each frame until the hit lands.
+        plant()
         hp_before = pb.memory[PLAYER + 2]
         hurt_seen = False
         for _ in range(24):
             pb.tick()
+            if pb.memory[PLAYER + 2] == hp_before:
+                plant()
             # Recoil has one (native) view, in the class's own slot.
             hurt_seen |= pose_base(pb) == HURT_BASE + class_id * CLASS_STRIDE
         assert pb.memory[PLAYER + 2] < hp_before, f"class {class_id} took no damage"
