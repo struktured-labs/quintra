@@ -2954,18 +2954,22 @@ function prism_toggle_step(room, px, py, frame)
     local goal_y = horiz and (oy * 8 - off) or ty * 8
     local drift_along = horiz and math.abs(px - goal_x) or math.abs(py - goal_y)
     local drift_perp = horiz and math.abs(py - goal_y) or math.abs(px - goal_x)
-    if drift_along > 3 or drift_perp > 1 then
-        return body_goal_step(px, py, goal_x, goal_y)
-    end
-    -- No flip from this face for five seconds: plan around it instead.
+    -- No flip from this face in time: plan around it instead. The clock
+    -- starts when the strike is chosen, not when the hero arrives: a shot
+    -- offset can put the strike pixel where the body cannot stand, and the
+    -- pilot then waited with no input for 58,000 frames (#603 sauran_edge
+    -- room 9). Ten seconds covers the approach plus five of striking.
     local fk = string.format("%d,%d,%d,%d,%d", tx, ty, c, ox, oy)
     if prism_strike_cell ~= fk then
         prism_strike_cell, prism_strike_since = fk, frame
-    elseif frame - prism_strike_since > 300 then
+    elseif frame - prism_strike_since > 600 then
         prism_failed[fk] = true
         prism_plan_cache = {}
         prism_strike_cell, prism_commit = nil, nil
         return face
+    end
+    if drift_along > 3 or drift_perp > 1 then
+        return body_goal_step(px, py, goal_x, goal_y)
     end
     if frame >= prism_strike_until + 6 then prism_strike_until = frame + 6 end
     if frame < prism_strike_until then return face + KEY_A end
