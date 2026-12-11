@@ -135,6 +135,14 @@ static u8 spin_dir(u8 aim, u8 age) {
     return (u8)((aim + k) & 7);
 }
 
+/* d * off for a dir8 component d in {-1, 0, 1}, without SDCC's __mulint
+ * (six calls per blade segment per frame, #763). */
+static i16 along(i8 d, i16 off) {
+    if (d > 0) return off;
+    if (d < 0) return (i16)-off;
+    return 0;
+}
+
 static void place_seg(entity_t *e, u8 dir, u8 slash, u8 seg, u8 age) {
     i16 x, y;
     i8 dx, dy;
@@ -152,8 +160,8 @@ static void place_seg(entity_t *e, u8 dir, u8 slash, u8 seg, u8 age) {
              * 8/14/20 px per axis (28 px Euclidean), clear of the body corner. */
             if (dx && dy) off = (i16)(8 + DIAG_STEP * seg);
             else off = (i16)(12 + 8 * seg);
-            x = (i16)(player.x + 4 + dx * off);
-            y = (i16)(player.y + 4 + dy * off);
+            x = (i16)(player.x + 4 + along(dx, off));
+            y = (i16)(player.y + 4 + along(dy, off));
         }
         /* Hitboxes anchor top-left; centre the 10x10 (Longreach 12x12) box
          * on the 8x8 tile so reach is the same on every side. */
@@ -168,11 +176,11 @@ static void place_seg(entity_t *e, u8 dir, u8 slash, u8 seg, u8 age) {
         dy = dir8_dy[dir];
         if (age < n) n = age;           /* thrust grows out from the hand */
         if (dx && dy) {
-            x = (i16)(body_edge_x(dir) + dx * (i16)(DIAG_STEP * n));
-            y = (i16)(body_edge_y(dir) + dy * (i16)(DIAG_STEP * n));
+            x = (i16)(body_edge_x(dir) + along(dx, (i16)(DIAG_STEP * n)));
+            y = (i16)(body_edge_y(dir) + along(dy, (i16)(DIAG_STEP * n)));
         } else {
-            x = (i16)(body_edge_x(dir) + dx * (i16)(8 * n));
-            y = (i16)(body_edge_y(dir) + dy * (i16)(8 * n));
+            x = (i16)(body_edge_x(dir) + along(dx, (i16)(8 * n)));
+            y = (i16)(body_edge_y(dir) + along(dy, (i16)(8 * n)));
         }
     }
     e->x = (ppos_t)x;
