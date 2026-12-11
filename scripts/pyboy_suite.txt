@@ -199,6 +199,7 @@ scripts/test_stage_entry_pacing.py
 scripts/test_stage_events.py
 scripts/test_stage_perks.py
 scripts/test_stage_perks_slice2.py
+scripts/test_stage_perks_slice3.py
 scripts/test_stage_scenery.py
 scripts/test_stage_states.py
 scripts/test_start_cell_distribution.py
