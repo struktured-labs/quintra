@@ -1002,7 +1002,13 @@ function pickup_target(px, py, hp, hp_max, coins, hearts_only)
                 or (ey > 104 and (ex < 64 or ex > 88))
                 or (ex < 24 and (ey < 52 or ey > 76))
                 or (ex > QUINTRA_ARENA_W - 24 and (ey < 52 or ey > 76))
-            if ex <= QUINTRA_ARENA_W - 8 and ey <= 128 and not boundary_drop then
+            -- A relic the cart refused (see BOTRELICREFUSED) stays where it
+            -- lay; ordinary loot routing must not camp on it either.
+            local refused = kind == 3 and boss_relic_ignore ~= nil
+                and RS ~= 0 and boss_relic_ignore.room == emu:read8(RS + 1)
+                and boss_relic_ignore.x == ex and boss_relic_ignore.y == ey
+            if ex <= QUINTRA_ARENA_W - 8 and ey <= 128 and not boundary_drop
+                and not refused then
                 local d = math.abs(ex - px) + math.abs(ey - py)
                 -- Player coordinates are feet-anchored; ordinary drops drift
                 -- into that box, but a persistent Rift Sigil does not. Aim
@@ -4696,6 +4702,7 @@ while frames < LIMIT do
     -- the whole run.
     if last_boss_count >= 0 and bosses_now > last_boss_count then
         boss_relic_pending, boss_relic_slot, boss_relic_room = 1, -1, room
+        boss_relic_refused = 0
     end
     last_boss_count = bosses_now
     if boss_relic_pending ~= 0 then
@@ -6184,6 +6191,27 @@ while frames < LIMIT do
             if goal_y < 0 then goal_y = 0
             elseif goal_y > relic_max_y then goal_y = relic_max_y end
             keys = body_goal_step(px, py, goal_x, goal_y)
+            -- The cart refuses a relic it cannot take (full Pack or a capped
+            -- stat: refuse_no_room / refuse_capped_item) and leaves it on the
+            -- floor. The pilot stood on one for 33,000 frames (#603, Sauran
+            -- Frost room 86). Two seconds of overlap in total (the route
+            -- jostles on and off it) without collection is a refusal: count
+            -- it missed and go on.
+            if px + 16 > loot.x and loot.x + 6 > px
+                and py + 16 > loot.y and loot.y + 6 > py then
+                boss_relic_refused = (boss_relic_refused or 0) + 1
+            end
+            if boss_relic_refused >= 120 then
+                if DEBUG then
+                    debug_log(string.format(
+                        "BOTRELICREFUSED f=%d room=%d relic=%d,%d item=%d",
+                        frames, room, loot.x, loot.y, boss_relic_item_id or -1))
+                end
+                boss_relics_missed = boss_relics_missed + 1
+                boss_relic_pending, boss_relic_refused = 0, 0
+                boss_relic_ignore = {room=room, x=loot.x, y=loot.y}
+                keys = 0
+            end
             if DEBUG and frames % 60 == 0 then
                 debug_log(string.format(
                     "BOTRELICROUTE f=%d room=%d pos=%d,%d relic=%d,%d goal=%d,%d step=%02X",
