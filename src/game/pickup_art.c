@@ -1,4 +1,4 @@
-#pragma bank 13
+#pragma bank 36
 #include <gb/gb.h>
 
 #include "core/types.h"
@@ -6,6 +6,8 @@
 #include "render/tiles.h"
 #include "content.h"
 
+// Moved from bank 13 (#711): status.c growth left that bank under the
+// 256-byte floor. items[] lives in the home bank, so any bank can read it.
 u8 pickup_item_sprite(u8 item_index) BANKED {
     u16 id = item_index < N_ITEMS ? items[item_index].id : 0xFFFFu;
     // Authored passive IDs 20..29 and OBJ glyphs 131..140 are both
