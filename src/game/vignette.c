@@ -299,10 +299,9 @@ static void place_fx(void) {
         t = (u8)(vig_t + (fx == VIG_FX_SNOW ? snow_ph[i]
                           : fx == VIG_FX_BATS ? bat_ph[i] : shard_ph[i]));
         if (fx == VIG_FX_SNOW) {
-            y = (u8)(8 + (u8)((u16)t * snow_sp[i] % 100));
+            y = (u8)(8 + (u8)((u16)t * snow_sp[i] % 100));   /* 8..107 */
             x = (u8)(snow_x[i] + ((t >> 4) & 3) - 1);
             prop = (u8)(0x02 | ((t >> 5) & 1 ? S_FLIPX : 0));
-            if (y >= 108) { move_sprite(spr, 0, 0); continue; }
         } else if (fx == VIG_FX_BATS) {
             x = (u8)(bat_x[i] + (u8)((t >> 1) & 31) - 8);
             y = (u8)(bat_y[i] + ((t >> 3) & 4));
@@ -311,10 +310,9 @@ static void place_fx(void) {
                 | ((t >> 3) & 1 ? S_FLIPY : 0));
             if (y >= 108 || y < 8) { move_sprite(spr, 0, 0); continue; }
         } else {
-            y = (u8)(104 - (u8)((u16)t % 96));
+            y = (u8)(104 - (u8)((u16)t % 96));   /* 9..104 */
             x = (u8)(shard_x[i] + ((t >> 3) & 2) - 1);
             prop = (u8)(0x02 | ((t >> 4) & 1 ? S_FLIPX : 0));
-            if (y < 8 || y >= 108) { move_sprite(spr, 0, 0); continue; }
         }
         set_sprite_tile(spr, VIG_FX_TILE);
         set_sprite_prop(spr, prop);
