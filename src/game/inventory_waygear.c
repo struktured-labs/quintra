@@ -1,4 +1,7 @@
-#pragma bank 12
+#pragma bank 37
+// Bank 37 (#572): design-fold's title card and main's growth together left
+// bank 12 under the 256-byte floor, and main filled bank 36 later. Every entry point is BANKED and every
+// callee is BANKED or in the home bank, so nothing depended on bank 12.
 
 #include <gb/gb.h>
 #include <gb/cgb.h>

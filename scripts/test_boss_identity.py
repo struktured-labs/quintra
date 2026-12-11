@@ -65,15 +65,24 @@ def authored_fight(pb, boss=None, stage=None):
         pb.memory[boss + 14] = pb.memory[boss + 23] = AUTHORED_COLOSSUS_HP[stage]
 
 
-def enter_boss(stage, keep_open=False, authored_hp=None):
+def enter_boss(stage, keep_open=False, clock=None, authored_hp=None):
     """Warp into stage's Colossus arena. `authored_hp` restores the authored
     fight (HP, the latched max in ai_data[6] and full damage) for mechanics
-    tests; see authored_fight()."""
+    tests; see authored_fight(). `clock` pins loop_frame_counter before the
+    confirming A (#572 seed drift)."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     pb.button("start")
     for _ in range(30):
         pb.tick()
+    # clock pins loop_frame_counter before the confirming A, so the run seed
+    # (run_init: counter ^ const) does not drift with menu timing changes.
+    lfc = addr("_loop_frame_counter")
+    if os.environ.get("QUINTRA_PRINT_CLOCK"):
+        print("[enter_boss] clock at A", pb.memory[lfc] | (pb.memory[lfc + 1] << 8))
+    if clock is not None:
+        pb.memory[lfc] = clock & 0xFF
+        pb.memory[lfc + 1] = (clock >> 8) & 0xFF
     pb.button("a")
     # Mute during the historical 60-frame post-confirm settle so the
     # foyer vignette cannot steal the door-walk budget.

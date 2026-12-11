@@ -153,9 +153,20 @@ def reachable(pb, goal, passable_extra=()):
     return False
 
 
-def enter_riftwild(pb):
+# Loop counter at the confirming A on main b01bb569. run_init seeds the run
+# from it, so a menu that reaches A a frame or two sooner (the design fold)
+# rolls different Riftwild fields. Pin it; -1 keeps the live value (#572).
+ENTER_CLOCK = int(os.environ.get("QUINTRA_RIFTWILD_CLOCK", "181"))
+
+
+def enter_riftwild(pb, clock=None):
     tick(pb, 240)
     pb.button("start"); tick(pb, 30)
+    clock = ENTER_CLOCK if clock is None else clock
+    if clock >= 0:
+        lfc = addr("_loop_frame_counter")
+        pb.memory[lfc] = clock & 0xFF
+        pb.memory[lfc + 1] = (clock >> 8) & 0xFF
     pb.button("a"); tick(pb, 90)
     mute_vignettes(pb, ROM)
     pb.memory[RS + RS_ROOM] = STAGE_BOSS_ROOM[0]

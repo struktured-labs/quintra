@@ -210,9 +210,6 @@ static void draw_world_grid(void) {
 
 // Dungeon Compass framing (map_frame.h). The grid itself is drawn from
 // bank 26; the shift is worked out here, where there is room.
-u8 map_view_dx;
-u8 map_view_dy;
-u8 map_frame_oy;
 
 static void map_frame_begin(void) {
     const u8 *seed = (const u8 *)&run_state.run_seed;

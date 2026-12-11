@@ -17,6 +17,8 @@
 #include "game/projectile.h"
 #include "game/rare_enemy.h"
 #include "game/room.h"
+#include "game/boss_rush.h"
+#include "game/rush_card.h"
 #include "game/status.h"
 #include "game/loop.h"
 #include "render/large_boss.h"
@@ -674,4 +676,5 @@ void room_draw_overlays(void) BANKED {
     if (cinder_pack_active) cinder_draw();
     if (picsean_vortex_ticks) picsean_vortex_draw();
     if (late_mb_live) late_miniboss_draw();
+    if (rush_active) rush_card_hold();   // Boss Rush title band (bank 35)
 }

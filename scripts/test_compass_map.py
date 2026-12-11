@@ -74,7 +74,11 @@ def map_tile(pb: PyBoy, x: int, y: int) -> int:
     # `set_bkg_tiles` writes the 0x9800 map. The Compass owns this map while
     # SELECT is open, so inspecting it proves a real tile-built grid rather
     # than a text-only status page or a host screenshot interpretation.
-    return pb.memory[0x9800 + y * 32 + x]
+    # Bank 0 explicitly: the game flips VBK to the attribute bank mid-draw
+    # (e.g. a slideshow turn's put_attr), and PyBoy can stop between those
+    # writes, so an unbanked read could return the node's palette instead of
+    # its tile depending on which frame is sampled (#572).
+    return pb.memory[0, 0x9800 + y * 32 + x]
 
 
 def map_hero_mini(class_id: int) -> bytes:
