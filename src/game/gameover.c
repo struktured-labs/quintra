@@ -34,7 +34,7 @@ typedef struct {
 typedef struct {
     u16 pals[6][4];
     shard_t shards[GO_SHARD_N];
-    u8 new_best, anim, shown, rise_rows, pulse, prompt_on, checkpoint;
+    u8 new_best, anim, shown, rise_rows, pulse, prompt_on;
 } go_state_t;
 #define GO (*(go_state_t *)SCRATCH_GAMEOVER)
 #define pals      GO.pals
@@ -45,7 +45,9 @@ typedef struct {
 #define rise_rows GO.rise_rows
 #define pulse     GO.pulse
 #define prompt_on GO.prompt_on
-#define shown_checkpoint GO.checkpoint
+// new_best holds sram_meta_record()'s flags, or FIGHT_CHECKPOINT (bit 7)
+// when a Colossus fall kept the arena-door save: no byte past 261 (#661).
+#define shown_checkpoint (new_best & FIGHT_CHECKPOINT)
 
 static void load_faded(u8 slot, const u16 *src, u8 level) {
     u16 pal[4];
@@ -252,7 +254,6 @@ void gameover_enter(void) {
     // a live Colossus fight: then the arena-door save is kept so CONTINUE
     // retries the fight (#579 checkpoint, bank 34).
     new_best = fight_gameover_record();
-    shown_checkpoint = (u8)(new_best >> 7);
     DISPLAY_OFF;
     VBK_REG = 0;
     HIDE_WIN;
