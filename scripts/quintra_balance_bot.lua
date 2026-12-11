@@ -203,6 +203,19 @@ SOCKET_X = tonumber(os.getenv("QUINTRA_SOCKET_X_ADDR") or "0") or 0
 SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
 PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
 PRISM_RAISED_ADDR = tonumber(os.getenv("QUINTRA_PRISM_RAISED_ADDR") or "0") or 0
+local function env_addr(name) return tonumber(os.getenv(name) or "0") or 0 end
+LL_SIZE = env_addr("QUINTRA_LL_SIZE_ADDR")
+LL_NB = env_addr("QUINTRA_LL_NB_ADDR")
+LL_GATE_N = env_addr("QUINTRA_LL_GATE_N_ADDR")
+LL_GATE_A = env_addr("QUINTRA_LL_GATE_A_ADDR")
+LL_GATE_B = env_addr("QUINTRA_LL_GATE_B_ADDR")
+LL_GATE_DIR = env_addr("QUINTRA_LL_GATE_DIR_ADDR")
+LL_GATE_OPEN = env_addr("QUINTRA_LL_GATE_OPEN_ADDR")
+LL_ALTAR_N = env_addr("QUINTRA_LL_ALTAR_N_ADDR")
+LL_ALTAR = env_addr("QUINTRA_LL_ALTAR_ADDR")
+LAW_HAS_ALTAR = env_addr("QUINTRA_LAW_HAS_ALTAR_ADDR")
+LAW_ALTAR_X = env_addr("QUINTRA_LAW_ALTAR_X_ADDR")
+LAW_ALTAR_Y = env_addr("QUINTRA_LAW_ALTAR_Y_ADDR")
 CINDER_OPEN = tonumber(os.getenv("QUINTRA_CINDER_OPEN_ADDR") or "0") or 0
 -- #282: stage gates and the village exit hold the hero on "A TWICE" until
 -- two A presses; B, START or SELECT cancels. exit_confirm_state & 3 is the
@@ -3137,6 +3150,100 @@ local town_market_seen, town_quarter_seen = {}, {}
 local town_market_visits, town_quarter_visits = 0, 0
 local debug_route_room = -1
 
+-- Law Lock (#795, Stage 2+). WAX/WANE gates 1-3 doorways on the route
+-- (a closed gate is a pillar pair); standing on an altar and pressing A
+-- flips the state. The maze route below ignores gates, so the pilot used to
+-- hold against a closed one for the rest of the run. This is a port of the
+-- cart's ll_route_first (src/game/law_lock_gen.c): BFS over (cell, state),
+-- where an altar cell links its two states. Returns 0..3 (doorway),
+-- 4 (flip here first), 5 (rift portal) or nil.
+local RS_DUNGEON_LAW = 36       -- run_state.dungeon_law
+local LAW_STATE_BIT = 0x80
+law_tap = 0
+
+function law_lock_live()
+    return LL_GATE_N ~= 0 and LL_NB ~= 0 and emu:read8(LL_GATE_N) > 0
+end
+
+function law_state()
+    return (emu:read8(RS + RS_DUNGEON_LAW) & LAW_STATE_BIT) ~= 0 and 1 or 0
+end
+
+function law_route_first(start, state, goal)
+    if start == goal or goal == nil then return nil end
+    local size = emu:read8(LL_SIZE)
+    if start >= size or goal >= size then return nil end
+    local block = {[0] = {}, [1] = {}}
+    for g = 0, emu:read8(LL_GATE_N) - 1 do
+        local shut = 1 - emu:read8(LL_GATE_OPEN + g)
+        local da = emu:read8(LL_GATE_DIR + g)
+        local a, b = emu:read8(LL_GATE_A + g), emu:read8(LL_GATE_B + g)
+        block[shut][a] = (block[shut][a] or 0) | (1 << da)
+        block[shut][b] = (block[shut][b] or 0) | (1 << ((da + 2) % 4))
+    end
+    local alt = {}
+    for i = 0, emu:read8(LL_ALTAR_N) - 1 do alt[emu:read8(LL_ALTAR + i)] = true end
+    local bb = emu:read8(RS + 11)
+    local function portal(cell)
+        if bb == 0 or size <= 8 then return nil end
+        if cell == 2 then return 8 elseif cell == 8 then return 2 end
+        return nil
+    end
+    local s0 = start * 2 + state
+    local from, q, head = {[s0] = s0}, {s0}, 1
+    local best = nil
+    while head <= #q and best == nil do
+        local node = q[head]; head = head + 1
+        local cell, st = node // 2, node % 2
+        local blk = block[st][cell] or 0
+        for d = 0, 5 do
+            local nxt, nst = nil, st
+            if d < 4 then
+                if (blk & (1 << d)) == 0 then
+                    local nb = emu:read8(LL_NB + cell * 4 + d)
+                    if nb ~= 255 then nxt = nb end
+                end
+            elseif d == 4 then nxt = portal(cell)
+            elseif alt[cell] then nxt, nst = cell, 1 - st end
+            if nxt ~= nil then
+                local idx = nxt * 2 + nst
+                if from[idx] == nil then
+                    from[idx] = node
+                    q[#q + 1] = idx
+                    if nxt == goal then best = idx break end
+                end
+            end
+        end
+    end
+    if best == nil then return nil end
+    local node, first = best, best
+    while node ~= s0 do first = node; node = from[node] end
+    if first // 2 == start then return 4 end
+    for d = 0, 3 do
+        if emu:read8(LL_NB + start * 4 + d) == first // 2 then return d end
+    end
+    return 5
+end
+
+-- Walk the feet onto this room's altar and tap A (the cart toggles on the
+-- A edge: room.c, dungeon_law_try_player_toggle).
+function law_altar_step(px, py)
+    if LAW_HAS_ALTAR == 0 or emu:read8(LAW_HAS_ALTAR) == 0 then return nil end
+    local ax, ay = emu:read8(LAW_ALTAR_X), emu:read8(LAW_ALTAR_Y)
+    if (px + 8) // 8 == ax and (py + 12) // 8 == ay then
+        law_tap = (law_tap + 1) % 8
+        return law_tap == 0 and KEY_A or 0
+    end
+    local gx, gy = ax * 8 - 4, ay * 8 - 8
+    local step = exact_body_goal_step(px, py, gx, gy)
+    if step == nil or step == 0 then step = body_goal_step(px, py, gx, gy) end
+    if step ~= nil and step ~= 0 then return step end
+    if math.abs(gx - px) > math.abs(gy - py) then
+        return gx > px and KEY_RIGHT or KEY_LEFT
+    end
+    return gy > py and KEY_DOWN or KEY_UP
+end
+
 function door_step(px, py)
     if TM == 0 then return KEY_DOWN end
     -- This helper runs outside the main sampling loop, so it must not capture
@@ -3204,6 +3311,22 @@ function door_step(px, py)
         local stage = emu:read8(RS + 11)
         local goal = mission_goal_cell()
         wanted = dungeon_route_dir(local_room, goal, size, stage)
+        if law_lock_live() then
+            local law = law_route_first(local_room, law_state(), goal)
+            if DEBUG and debug_law_key ~= room * 16 + (law or 15) then
+                debug_law_key = room * 16 + (law or 15)
+                debug_log(string.format(
+                    "BOTLAW room=%d local=%d goal=%s state=%d plain=%s law=%s",
+                    room, local_room, tostring(goal), law_state(),
+                    tostring(wanted), tostring(law)))
+            end
+            if law == 4 then
+                local altar = law_altar_step(px, py)
+                if altar ~= nil then return altar end
+            elseif law ~= nil and law < 4 then
+                wanted = law
+            end
+        end
         if DEBUG and debug_route_room ~= room then
             debug_route_room = room
             debug_log(string.format(

@@ -84,6 +84,19 @@ SL_ANG=$(awk '/DEF _sl_ang / {print $3}' "$NOI")
 SL_SOLVED=$(awk '/DEF _sl_solved_ang / {print $3}' "$NOI")
 PRISM_CLASS=$(awk '/DEF _prism_class / {print $3}' "$NOI")
 PRISM_RAISED=$(awk '/DEF _prism_raised / {print $3}' "$NOI")
+# Law Lock (#795): the gate/altar graph and this room's altar.
+LL_SIZE=$(awk '/DEF _ll_size / {print $3}' "$NOI")
+LL_NB=$(awk '/DEF _ll_nb / {print $3}' "$NOI")
+LL_GATE_N=$(awk '/DEF _ll_gate_n / {print $3}' "$NOI")
+LL_GATE_A=$(awk '/DEF _ll_gate_a / {print $3}' "$NOI")
+LL_GATE_B=$(awk '/DEF _ll_gate_b / {print $3}' "$NOI")
+LL_GATE_DIR=$(awk '/DEF _ll_gate_dir / {print $3}' "$NOI")
+LL_GATE_OPEN=$(awk '/DEF _ll_gate_open / {print $3}' "$NOI")
+LL_ALTAR_N=$(awk '/DEF _ll_altar_n / {print $3}' "$NOI")
+LL_ALTAR=$(awk '/DEF _ll_altar / {print $3}' "$NOI")
+LAW_HAS_ALTAR=$(awk '/DEF _law_lock_has_altar / {print $3}' "$NOI")
+LAW_ALTAR_X=$(awk '/DEF _law_lock_altar_x / {print $3}' "$NOI")
+LAW_ALTAR_Y=$(awk '/DEF _law_lock_altar_y / {print $3}' "$NOI")
 mkdir -p "$(dirname "$OUT")"
 mkdir -p "$TRIAL_DIR"
 # An endurance matrix can outlive a `make` in the same tree. Pin every trial to
@@ -172,6 +185,12 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_SL_X_ADDR="$SL_X" QUINTRA_SL_Y_ADDR="$SL_Y" QUINTRA_SL_KIND_ADDR="$SL_KIND" \
         QUINTRA_SL_ANG_ADDR="$SL_ANG" QUINTRA_SL_SOLVED_ADDR="$SL_SOLVED" \
         QUINTRA_PRISM_CLASS_ADDR="$PRISM_CLASS" QUINTRA_PRISM_RAISED_ADDR="$PRISM_RAISED" \
+        QUINTRA_LL_SIZE_ADDR="$LL_SIZE" QUINTRA_LL_NB_ADDR="$LL_NB" \
+        QUINTRA_LL_GATE_N_ADDR="$LL_GATE_N" QUINTRA_LL_GATE_A_ADDR="$LL_GATE_A" \
+        QUINTRA_LL_GATE_B_ADDR="$LL_GATE_B" QUINTRA_LL_GATE_DIR_ADDR="$LL_GATE_DIR" \
+        QUINTRA_LL_GATE_OPEN_ADDR="$LL_GATE_OPEN" QUINTRA_LL_ALTAR_N_ADDR="$LL_ALTAR_N" \
+        QUINTRA_LL_ALTAR_ADDR="$LL_ALTAR" QUINTRA_LAW_HAS_ALTAR_ADDR="$LAW_HAS_ALTAR" \
+        QUINTRA_LAW_ALTAR_X_ADDR="$LAW_ALTAR_X" QUINTRA_LAW_ALTAR_Y_ADDR="$LAW_ALTAR_Y" \
         QUINTRA_BOT_RUN="$run" QUINTRA_BOT_CLASS="$class" \
         QUINTRA_BOT_RESUME_STATE="$RESUME_STATE" \
         QUINTRA_BOT_TARGET_FRAME="$TARGET_FRAME" \
