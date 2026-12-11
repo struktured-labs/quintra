@@ -8,6 +8,7 @@
 #include <gbdk/console.h>
 #include <stdio.h>
 
+#include "render/obj_band.h"
 #include "audio/sfx.h"
 #include "game/stage_perk.h"
 #include "game/inventory_visual.h"
@@ -142,7 +143,7 @@ static void write_frame_seconds(u8 frames) {
 void inventory_status_enter(void) BANKED {
     u8 i;
     DISPLAY_OFF;
-    HIDE_SPRITES;
+    OBJ_HIDE();
     cls();
     draw_frames();
     gotoxy(6, 0); text_write(" STATUS ");

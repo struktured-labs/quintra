@@ -3,7 +3,8 @@
 import hashlib
 import json
 from pathlib import Path
-from test_boss_identity import EN, PL, ROM, addr, enter_boss
+from loop_sync import LoopSync
+from test_boss_identity import EN, NOI, PL, ROM, addr, enter_boss
 
 
 ENTITY_SIZE = 28
@@ -20,6 +21,22 @@ def clear_disposable(pb):
         entity = EN + slot * ENTITY_SIZE
         if pb.memory[entity] in (1, 4):
             pb.memory[entity] = pb.memory[entity + 1] = 0
+
+
+class Snap:
+    """The entity table (and a few named bytes) as of one finished game
+    frame. Taken inside LoopSync's hook, so a shot is never seen between
+    its spawn and its boss flag (#760: a PyBoy tick can end mid-update)."""
+
+    def __init__(self, pb, extra=()):
+        self.ent = bytes(pb.memory[EN:EN + 32 * ENTITY_SIZE])
+        self.extra = {a: pb.memory[a] for a in extra}
+        self.memory = self
+
+    def __getitem__(self, a):
+        if EN <= a < EN + 32 * ENTITY_SIZE:
+            return self.ent[a - EN]
+        return self.extra[a]
 
 
 def hostile_projectiles(pb):
@@ -39,6 +56,7 @@ def main():
     captures = []
     for stage, (name, expected) in enumerate(zip(NAMES, EXPECTED)):
         pb, boss = enter_boss(stage, keep_open=True)
+        sync = LoopSync(pb, NOI)
         record = dict(stage=stage, name=name, trace=[])
         captures.append(record)
         try:
@@ -71,11 +89,11 @@ def main():
                     pb.memory[PL + 15] = 255
                     if pb.memory[timer] < 36:
                         clear_disposable(pb)
-                    pb.tick()
-                    record['trace'].append([pb.memory[timer], hostile_projectiles(pb)])
-                    if pb.memory[timer] > 36 and hostile_projectiles(pb):
+                    snap = sync.read(lambda p: Snap(p, (timer,)))
+                    record['trace'].append([snap.memory[timer], hostile_projectiles(snap)])
+                    if snap.memory[timer] > 36 and hostile_projectiles(snap):
                         break
-                shots = hostile_projectiles(pb)
+                shots = hostile_projectiles(snap)
                 assert 4 <= len(shots) <= expected, (
                     f"Furnace Breath emitted {len(shots)}, expected 4..{expected}")
                 assert len(set(shots)) == 1 and shots[0][0] in (0,16) and shots[0][1] == 6, (
@@ -90,24 +108,24 @@ def main():
             for _ in range(320):
                 pb.memory[PL + 15] = 255
                 pb.memory[PL + 2] = 16
-                pb.tick()
-                flags = pb.memory[boss + 20]
+                snap = sync.read(Snap)
+                flags = snap.memory[boss + 20]
                 if flags & 0x40:
                     saw_warning = True
-                    initial_timer = max(initial_timer, pb.memory[boss + 18])
-                current = hostile_projectiles(pb)
-                record['trace'].append([flags,pb.memory[boss+18],current])
+                    initial_timer = max(initial_timer, snap.memory[boss + 18])
+                current = hostile_projectiles(snap)
+                record['trace'].append([flags,snap.memory[boss+18],current])
                 if (saw_warning and not (flags & 0x40)
-                        and pb.memory[boss + 18] >= 30
+                        and snap.memory[boss + 18] >= 30
                         and len(current) >= expected):
                     shots = current
                     break
 
             assert saw_warning and initial_timer >= 40, (
                 f"stage {stage + 1} {name} lost its long warning: {initial_timer}")
-            assert pb.memory[boss + 20] & 0x80, (
+            assert snap.memory[boss + 20] & 0x80, (
                 f"stage {stage + 1} {name} did not latch as spent")
-            assert pb.memory[boss + 18] >= 30, (
+            assert snap.memory[boss + 18] >= 30, (
                 f"stage {stage + 1} {name} lost its recovery window")
             assert len(shots) == expected, (
                 f"stage {stage + 1} {name} emitted {len(shots)}, expected {expected}")

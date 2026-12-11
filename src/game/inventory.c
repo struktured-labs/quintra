@@ -9,6 +9,7 @@
 #include <gbdk/font.h>
 #include <stdio.h>
 
+#include "render/obj_band.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/inventory.h"
@@ -131,7 +132,7 @@ void inventory_write_item_name(u8 id) BANKED {
 static void inventory_help_enter(void) {
     u8 i;
     DISPLAY_OFF;
-    HIDE_SPRITES;
+    OBJ_HIDE();
     cls();
     inventory_draw_pack_frames();
     gotoxy(5, 0); text_write(" COMBAT ");
@@ -176,7 +177,7 @@ void inventory_enter(void) {
     inventory_page = 0;
     DISPLAY_OFF;
     VBK_REG = 0;
-    HIDE_SPRITES;
+    OBJ_HIDE();
     HIDE_WIN;
     palette_bg_load(0, inv_palette);
     palette_bg_load(1, inv_gold_bg);
@@ -277,7 +278,7 @@ void inventory_enter(void) {
 void inventory_exit(void) {
     u8 i;
     for (i = 0; i < 40; ++i) move_sprite(i, 0, 0);
-    HIDE_SPRITES;
+    OBJ_HIDE();
 }
 
 screen_id_t inventory_tick(u8 keys, u8 pressed) {

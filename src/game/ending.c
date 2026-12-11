@@ -21,6 +21,7 @@
 #include <gb/cgb.h>
 #include <gbdk/console.h>
 
+#include "render/obj_band.h"
 #include "core/types.h"
 #include "game/ending.h"
 #include "game/spawn_reach.h"
@@ -481,6 +482,6 @@ u8 ending_step(u8 pressed) BANKED {
 
 void ending_stop(void) BANKED {
     park_all();
-    HIDE_SPRITES;
+    OBJ_HIDE();
     ending_frame = 0;
 }

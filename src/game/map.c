@@ -1,6 +1,7 @@
 #pragma bank 7
 #include <gb/gb.h>
 #include <gb/cgb.h>
+#include "render/obj_band.h"
 #include "audio/sfx.h"
 #include "game/companion.h"
 #include "game/dungeon_director.h"
@@ -277,7 +278,7 @@ static void draw_town_grid(void) {
 
 void map_enter(void) {
     u8 is_town = RUN_ROOM_IS_TOWN(run_state.room_counter) ? 1 : 0;
-    DISPLAY_OFF; HIDE_SPRITES; HIDE_WIN;
+    DISPLAY_OFF; OBJ_HIDE(); HIDE_WIN;
     // Room rendering commonly leaves VBK on the attribute plane. Tile-data
     // uploads obey VBK too: without this reset the Compass atlas lands in
     // VRAM bank 1 while its nodes select bank 0, exposing stale champion art

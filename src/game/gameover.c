@@ -6,6 +6,7 @@
 #include <gbdk/console.h>
 #include <gbdk/font.h>
 
+#include "render/obj_band.h"
 #include "audio/music.h"
 #include "core/types.h"
 #include "game/fight_relief.h"
@@ -290,7 +291,7 @@ void gameover_enter(void) {
 
 void gameover_exit(void) {
     u8 i;
-    HIDE_SPRITES;
+    OBJ_HIDE();
     HIDE_WIN;
     for (i = 0; i < 40; i++) move_sprite(i, 0, 0);
     SCX_REG = 0;

@@ -15,6 +15,7 @@
 #include <gb/cgb.h>
 #include <string.h>
 
+#include "render/obj_band.h"
 #include "audio/jingle.h"
 #include "audio/sfx.h"
 #include "core/types.h"
@@ -415,7 +416,7 @@ static screen_id_t vignette_finish(void) {
     u8 i;
     hide_hero();
     hide_leaves();
-    HIDE_SPRITES;
+    OBJ_HIDE();
     // Restore the champion's colours outside mode 3.
     palette_obj_load(1, palette_obj1_shadow);
     for (i = 0; i < sizeof(vig_blank_slots); ++i)

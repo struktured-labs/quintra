@@ -1,4 +1,5 @@
 #include <gb/gb.h>
+#include <gb/isr.h>
 
 #include "render/text.h"
 #include "core/rng.h"
@@ -18,6 +19,7 @@
 #include "game/vignette.h"
 #include "game/attract.h"
 #include "render/palette.h"
+#include "render/obj_band.h"
 
 /* Bare decls: do not include enemy_new_ai.h (pulls entity.h into HOME). */
 extern u8 leybeam_flush_pending;
@@ -40,6 +42,64 @@ u8 loop_pass_vbl;
 static void loop_vbl_isr(void) NONBANKED {
     g_vbl_ticks++;
     g_vbl_epoch++;
+    // Undo only the HUD band's own OBJ cut (#760; LYC marks it).
+    if (LYC_REG == OBJ_BAND_CUT_LYC) {
+        LYC_REG = OBJ_BAND_LYC;
+        LCDC_REG |= LCDCF_OBJON;
+    }
+}
+
+// Sprites stay off the bottom HUD row (#760; render/obj_band.h). OBJ must be
+// off before line 136 reaches mode 3, which an LY = 136 interrupt cannot
+// reliably beat, so this fires one line early (LYC = 135) and clears OBJ in
+// line 135's HBlank. Interrupt latency puts the first STAT read well inside
+// line 135's mode 2, past the few dots at a line's start where the mode
+// reads 0. Screens without the bottom HUD (WY != 136 or no window) only pay
+// the HBlank wait.
+
+void obj_band_hide(void) NONBANKED {
+    __critical {
+        LYC_REG = OBJ_BAND_LYC;          // no cut pending
+        LCDC_REG &= (u8)~LCDCF_OBJON;   // HIDE_SPRITES
+    }
+}
+
+// A raw STAT vector (gb/isr.h), not add_LCD. GBDK's dispatcher idles from
+// the interrupt to HBlank before its reti on top of its register saves and
+// handler walk: two of 180 loop frames in the busiest Fold Star room
+// (#708's perf fixtures). Home bank: the vector jumps here directly. Every
+// path waits for HBlank first, as the dispatcher did, so main code that
+// waited for HBlank to write VRAM or palettes never resumes inside mode 3.
+void obj_band_isr(void) __critical __interrupt {
+    // Line 135's OAM scan and transfer: clearing OBJ in its HBlank leaves
+    // line 135 drawn with sprites and line 136 drawn without.
+    while (STAT_REG & STATF_BUSY)
+        ;
+    // Cut only with the HUD window up and sprites on, and only on line 135
+    // or inside the band. Served late (interrupts held off into VBlank or
+    // past line 153), or with the LCD already off (LY reads 0), a cut would
+    // miss this frame's VBlank restore and blank the next one.
+    if (WY_REG == OBJ_BAND_Y
+        && (LCDC_REG & (LCDCF_WINON | LCDCF_OBJON)) == (LCDCF_WINON | LCDCF_OBJON)
+        && (u8)(LY_REG - (OBJ_BAND_Y - 1u)) < 9u) {
+        LCDC_REG &= (u8)~LCDCF_OBJON;
+        LYC_REG = OBJ_BAND_CUT_LYC;
+    }
+}
+ISR_VECTOR(VECTOR_STAT, obj_band_isr)
+
+// GBDK's font module (cls, gotoxy) calls .remove_LCD when it sets text mode,
+// to drop the APA drawing handler this cart never installs. That one
+// reference used to link GBDK's whole LCD dispatcher, whose vector at 0x48
+// would collide with ISR_VECTOR above. Defining the symbol here keeps that
+// module out; scripts/check_obj_band.py fails the link if 0x48 does not
+// jump to obj_band_isr. Do not use add_LCD/remove_LCD in this cart.
+void obj_band_remove_lcd_stub(void) __naked {
+    __asm
+        .globl  .remove_LCD
+.remove_LCD:
+        ret
+    __endasm;
 }
 
 // Bank references for the banked screen files (each defines a matching
@@ -86,7 +146,10 @@ void loop_init(screen_id_t start) {
     loop_frame_counter  = 0;
     CRITICAL {
         add_VBL(loop_vbl_isr);
+        LYC_REG = OBJ_BAND_LYC;
+        STAT_REG = STATF_LYC;
     }
+    set_interrupts(VBL_IFLAG | LCD_IFLAG);
     screen_map(start);
     if (screens[start].enter) screens[start].enter();
 }

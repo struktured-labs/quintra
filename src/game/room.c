@@ -6,6 +6,7 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
+#include "render/obj_band.h"
 #include "audio/audio.h"
 #include "audio/music.h"
 #include "audio/sfx.h"
@@ -1248,7 +1249,7 @@ void room_enter(void) {
 }
 
 void room_exit(void) {
-    HIDE_SPRITES;
+    OBJ_HIDE();
     hud_hide();
     // Settle any in-flight shake so the next screen isn't skewed
     shake_timer = 0;
@@ -2561,7 +2562,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_E
                     && !procgen_current_room_is_boss
                     && room_stage() == room_stage_seen) {
-                    HIDE_SPRITES;
+                    OBJ_HIDE();
                     room_slide_east();
                 } else if (!source_was_wide
                     && room_world_width <= ROOM_VIEW_W_PX
@@ -2569,7 +2570,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_W
                     && !procgen_current_room_is_boss
                     && room_stage() == room_stage_seen) {
-                    HIDE_SPRITES;
+                    OBJ_HIDE();
                     room_slide_west();
                 } else if (!source_was_wide
                     && room_world_width <= ROOM_VIEW_W_PX
@@ -2577,7 +2578,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_S
                     && !procgen_current_room_is_boss
                     && room_stage() == room_stage_seen) {
-                    HIDE_SPRITES;
+                    OBJ_HIDE();
                     room_slide_south();
                 } else if (!source_was_wide
                     && room_world_width <= ROOM_VIEW_W_PX
@@ -2585,7 +2586,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_N
                     && !procgen_current_room_is_boss
                     && room_stage() == room_stage_seen) {
-                    HIDE_SPRITES;
+                    OBJ_HIDE();
                     room_slide_north();
                 } else {
                     DISPLAY_OFF;

@@ -15,7 +15,8 @@ tier 1" beside a digit that reads 0.
 from pathlib import Path
 
 from test_heart_hud import notice, spawn_heart
-from test_will_max import LEVEL_OFFSET, PLAYER, addr, boot, clear_arena
+from loop_sync import LoopSync
+from test_will_max import LEVEL_OFFSET, NOI, PLAYER, addr, boot, clear_arena
 
 ROOT = Path(__file__).resolve().parent.parent
 PICKUP_WAYGEAR = 22
@@ -36,10 +37,17 @@ def cap(pb):
     return 1 + (owned & 1) + ((owned >> 1) & 1) + ((owned >> 2) & 1)
 
 
+SYNC = None
+
+
 def grant(pb, gear):
-    ep = spawn_heart(pb)                  # a pickup under the hero's feet
-    pb.memory[ep + 17] = PICKUP_WAYGEAR
-    pb.memory[ep + 18] = gear
+    def put(p):
+        ep = spawn_heart(p)               # a pickup under the hero's feet
+        p.memory[ep + 17] = PICKUP_WAYGEAR
+        p.memory[ep + 18] = gear
+    # At a game-loop boundary: a PyBoy tick can end mid entity update, and
+    # the resumed update then wrote a stale slot over the pickup (#760).
+    SYNC.read(put)
     seen = False
     for frame in range(600):
         pb.memory[PLAYER + 15] = 200
@@ -74,7 +82,9 @@ def main():
     assert "the digit reads 0" in manual and "WILL+1" in manual
     assert "A MAX" in manual, "the manual does not explain the A MAX notice"
 
+    global SYNC
     pb = boot(0)
+    SYNC = LoopSync(pb, NOI)
     clear_arena(pb)
     for _ in range(120):
         pb.memory[PLAYER + 15] = 200

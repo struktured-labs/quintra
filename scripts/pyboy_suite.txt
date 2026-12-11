@@ -135,6 +135,7 @@ scripts/test_hero_gear_word.py
 scripts/test_hero_walk_dirs.py
 scripts/test_hornet_swarm.py
 scripts/test_hud_hearts_agree.py
+scripts/test_hud_obj_band.py
 scripts/test_inventory_action_tip.py
 scripts/test_kiln_floor.py
 scripts/test_large_boss_collision.py

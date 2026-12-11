@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from loop_sync import LoopSync
 from make_stage_states import cross_graph_edge, normalize_compact_source
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, dungeon_predecessor, dungeon_size,
@@ -821,29 +822,31 @@ def main():
     # Rift Warden is the new late-stage center-lane breaker. Its five-way fan
     # must differ from both the Lantern's cardinal ring and the Bell's full
     # peal, while slot 81 proves combat safely reclaims merchant-only tag art.
-    clear_entities(pb, entities)
-    for i in range(20 * 17):
-        pb.memory[tilemap + i] = 1
-    put16(pb, player + 9, 32)
-    put16(pb, player + 11, 72)
-    pb.memory[player + 2] = 20
+    # Poke and read at game-loop boundaries: a PyBoy tick can end mid
+    # update, which once read four shots of the five-way fan (#760).
+    sync = LoopSync(pb, NOI)
     warden = entities
-    pb.memory[warden] = 2
-    pb.memory[warden + 1] = 7
-    put_fix8(pb, warden + 2, 88)
-    put_fix8(pb, warden + 6, 72)
-    pb.memory[warden + 12] = 81
-    pb.memory[warden + 14] = 16
-    pb.memory[warden + 16] = 1       # keep the pre-fire aim on a clean row
-    pb.memory[warden + 17] = 21
-    pb.memory[warden + 18] = 0       # fan immediately
-    pb.memory[warden + 25] = 0x66
-    pb.memory[addr("_g_hitstop")] = 0
-    # The fan is five boss_shot() calls in one update. When that update runs
-    # past the frame boundary a single tick reads the fifth slot allocated
-    # but not yet written (velocity 0,0), so wait until all five are whole.
-    for _ in range(4):
-        pb.tick()
+
+    def place_warden(pb):
+        clear_entities(pb, entities)
+        for i in range(20 * 17):
+            pb.memory[tilemap + i] = 1
+        put16(pb, player + 9, 32)
+        put16(pb, player + 11, 72)
+        pb.memory[player + 2] = 20
+        pb.memory[warden] = 2
+        pb.memory[warden + 1] = 7
+        put_fix8(pb, warden + 2, 88)
+        put_fix8(pb, warden + 6, 72)
+        pb.memory[warden + 12] = 81
+        pb.memory[warden + 14] = 16
+        pb.memory[warden + 16] = 1       # keep the pre-fire aim on a clean row
+        pb.memory[warden + 17] = 21
+        pb.memory[warden + 18] = 0       # fan immediately
+        pb.memory[warden + 25] = 0x66
+        pb.memory[addr("_g_hitstop")] = 0
+
+    def read_fan(pb):
         fan = []
         for i in range(1, 32):
             ep = entities + i * 28
@@ -851,8 +854,10 @@ def main():
                 vx, vy = pb.memory[ep + 10], pb.memory[ep + 11]
                 fan.append((vx - 256 if vx >= 128 else vx,
                             vy - 256 if vy >= 128 else vy))
-        if len(fan) >= 5 and (0, 0) not in fan:
-            break
+        return fan
+
+    sync.read(place_warden)
+    fan = sync.read(read_fan)
     assert set(fan) == {(-2, -2), (-2, 0), (-2, 2), (0, -2), (0, 2)}, (
         f"Rift Warden five-way fan drifted: {fan}")
 
