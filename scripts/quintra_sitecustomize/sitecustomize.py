@@ -21,6 +21,9 @@ drops it, since no attract_mute write happens at all.
 stop() never writes <rom>.ram unless the caller passes ram_file=.
 A cart copied into a temp dir without its .noi still resolves symbols
 from rom/working/quintra.noi in the worktree.
+
+pb.memory reads and writes of 0xD000-0xDFFF always mean WRAM bank 1, even
+on a frame that ends inside the #512 OAM guard's bank-2 copy (#725).
 """
 import os
 import re
@@ -31,10 +34,88 @@ try:
 except Exception:
     _pyboy_mod = None
 
+_SVBK = 0xFF70
+
+
+class _BankOneView:
+    """pb.memory, except that 0xD000-0xDFFF always means WRAM bank 1 (#725).
+
+    oam_guard.c (#512) maps CGB WRAM bank 2 at 0xD000 for a few hundred
+    cycles while it copies the finished OAM build. When an emulated frame
+    ends inside that window, a plain read of a 0xD000 variable returns bank
+    2's byte: loop_current_screen read 0 (SCREEN_BOOT) and looked like a
+    softlock, and a write would land in bank 2 and be lost. The game itself
+    never sees bank 2 outside that interrupt-off copy, so tests always mean
+    bank 1. Everything else passes straight through.
+    """
+
+    __slots__ = ("_m",)
+
+    def __init__(self, inner):
+        self._m = inner
+
+    def _bank2(self):
+        return (self._m[_SVBK] & 7) == 2
+
+    @staticmethod
+    def _in_page(a):
+        return isinstance(a, int) and 0xD000 <= a < 0xE000
+
+    def _span(self, key):
+        if (isinstance(key, slice) and isinstance(key.start, int)
+                and isinstance(key.stop, int) and key.step in (None, 1)
+                and key.start < 0xE000 and key.stop > 0xD000):
+            return range(key.start, key.stop)
+        return None
+
+    def __getitem__(self, key):
+        if self._in_page(key) and self._bank2():
+            return self._m[1, key]
+        span = self._span(key)
+        if span is not None and self._bank2():
+            return [self._m[1, a] if self._in_page(a) else self._m[a] for a in span]
+        return self._m[key]
+
+    def __setitem__(self, key, value):
+        if self._in_page(key) and self._bank2():
+            self._m[1, key] = value
+            return
+        span = self._span(key)
+        if span is not None and self._bank2():
+            vals = list(value) if not isinstance(value, int) else [value] * len(span)
+            for a, v in zip(span, vals):
+                if self._in_page(a):
+                    self._m[1, a] = v
+                else:
+                    self._m[a] = v
+            return
+        self._m[key] = value
+
+    def __getattr__(self, name):
+        return getattr(self._m, name)
+
+
 if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", False):
     _Orig = _pyboy_mod.PyBoy
 
     class _PyBoy(_Orig):
+        @property
+        def memory(self):
+            # The base class keeps its own view (a Cython attribute); a
+            # plain-Python base would assign it through the setter below.
+            view = self.__dict__.get("_quintra_mem")
+            raw = self.__dict__.get("_quintra_raw_mem")
+            if raw is None:
+                raw = _Orig.memory.__get__(self, _Orig)
+            if view is None or view._m is not raw:
+                view = _BankOneView(raw)
+                self.__dict__["_quintra_mem"] = view
+            return view
+
+        @memory.setter
+        def memory(self, value):
+            self.__dict__["_quintra_raw_mem"] = value
+
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             self._quintra_muted = os.environ.get("QUINTRA_KEEP_VIGNETTES") == "1"

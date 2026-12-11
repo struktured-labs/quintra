@@ -9,6 +9,7 @@
 #include "game/room.h"
 #include "game/enemy_odd.h"
 #include "render/tiles.h"
+#include "render/enemy_shot_art.h"
 
 // Tile ids at or below BGT_FLOOR3, other than the wall at 2, are not in the
 // hostile solid set (pillar 21, crystal 22, crack 24, pot 32, tree 39).
@@ -20,6 +21,17 @@ void projectile_update_hostile(entity_t *e, u8 idx) BANKED {
     if (e->ai_data[6] == PROJ_AUX_ODD_SHOT) {
         odd_shot_update(e, idx);
         return;
+    }
+    // Enemy shot shapes (#508): the capsule becomes this room's shape (or
+    // back, when a Basilisk has taken the tiles), and the palette's VRAM-bank
+    // bit follows the tile. Shots spawn as the capsule, so a caller that
+    // recolours a fresh shot cannot strand a shape in the wrong bank.
+    t = e->sprite_tile;
+    if (t == SPR_BULLET_B || ESHOT_IS_SHAPE_TILE(t)) {
+        t = eshot_tile;
+        e->sprite_tile = t;
+        if (t == SPR_BULLET_B) e->palette &= (u8)~0x08u;
+        else e->palette |= 0x08u;
     }
     px = (i16)(e->x + e->vx);
     py = (i16)(e->y + e->vy);

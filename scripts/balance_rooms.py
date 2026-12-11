@@ -224,9 +224,15 @@ def make_fixtures(task: dict) -> list[dict]:
 # Navigation: only hostiles the champion can walk to
 # --------------------------------------------------------------------------
 def reach_map(obs: dict, blocked: frozenset | set = frozenset()) -> dict[tuple[int, int], tuple[int, int] | None]:
-    """Flood fill of champion poses; maps each reachable cell to its parent."""
+    """Flood fill of champion poses; maps each reachable cell to its parent.
+
+    Spike tiles are walkable but cost a half-heart each touch, so routes go
+    around them (#710): a pilot that counted them as floor took 37% of its
+    stage-3 hits from spikes.
+    """
     from run_pyboy_checkpoints import FULL_BODY_BLOCKERS, WALKABLE, observation_grid
     tiles, w, h = observation_grid(obs)
+    WALKABLE = WALKABLE - HAZARD_TILES
 
     def body_open(x, y):
         return (0 <= x < w - 1 and 0 <= y < h - 1
@@ -286,6 +292,27 @@ def nav_action(obs: dict, cells: dict, enemy: dict, lane: int = 48) -> int:
                 | (0x04 if ty > obs["y"] else 0x01 if ty < obs["y"] else 0))
     nxt = path[-2]
     return grid_step_action(obs, start, nxt[0] - start[0], nxt[1] - start[1])
+
+
+def avoid_spikes(obs: dict, action: int, look: int = 3) -> int:
+    """Drop d-pad bits that would step the feet onto a spike tile (#710).
+
+    room.c hurts the hero when the feet tile, ((x+8)>>3, (y+12)>>3), is a
+    spike. A deliberate step is vetoed if moving ``look`` px that way lands
+    the feet on one; knockback, dodges and a hero already standing on
+    spikes are left alone, so spikes still cost what a person pays.
+    """
+    if not action or on_feet_tile(obs, HAZARD_TILES):
+        return action
+    from run_pyboy_checkpoints import observation_grid
+    tiles, w, h = observation_grid(obs)
+    for bit, dx, dy in ((0x01, 0, -1), (0x02, 1, 0), (0x04, 0, 1), (0x08, -1, 0)):
+        if action & bit:
+            cx = (obs["x"] + 8 + dx * look) // 8
+            cy = (obs["y"] + 12 + dy * look) // 8
+            if 0 <= cx < w and 0 <= cy < h and tiles[cy * w + cx] in HAZARD_TILES:
+                action &= ~bit
+    return action
 
 
 def keep_inside(obs: dict, action: int, margin: int = 8) -> int:
@@ -453,6 +480,7 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
                 action = controller_action(view, frame)
             action = human.apply(action, threatened)
             action = keep_inside(obs, action)
+            action = avoid_spikes(obs, action)
             last_action = action
             if os.environ.get("QBAL_DEBUG") == "2" and frame % 240 == 0:
                 print("dbg", frame, (obs["x"], obs["y"]), len(live), len(reach),

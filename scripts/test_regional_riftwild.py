@@ -3,7 +3,7 @@
 
 from test_overworld import (
     CAMERA_X, CAMERA_Y, EN, LARGE, PL, ROM, RS, SCREEN, TM, WORLD_H,
-    WORLD_W, exit_at,
+    WORLD_W, addr, exit_at,
 )
 from test_riftwild_landmarks import boot_world
 from quintra_topology import STAGE_BOSS_ROOM
@@ -58,8 +58,24 @@ def reveal_all_world(pb):
     pb.memory[RS + WORLD_SEEN_XXHI] = 0x0F
 
 
+def settle_update(pb):
+    """Return at a loop-update boundary (#746). PyBoy's tick can end partway
+    through a game update; poking run state there lets the resumed update
+    see half of it. Seen on the Riftwild portal field: WORLD_MODE=0 landed
+    mid-update and the next dungeon's entry card opened instead of the
+    region seam. Wait for one update to finish and a fresh one to begin."""
+    counter = addr("_loop_frame_counter")
+    for _ in range(2):
+        start = pb.memory[counter]
+        for _ in range(8):
+            pb.tick()
+            if pb.memory[counter] != start:
+                break
+
+
 def return_after_boss(pb, number):
     """Turn the live room into a defeated compact arena and take its exit."""
+    settle_update(pb)
     pb.memory[RS + 1] = STAGE_BOSS_ROOM[number - 1]
     pb.memory[RS + 11] = number
     pb.memory[RS + WORLD_MODE] = 0

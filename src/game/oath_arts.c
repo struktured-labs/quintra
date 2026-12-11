@@ -156,7 +156,7 @@ static u8 still_wave(void) {
             || (e->flags & EF_PLAYER_PROJ)) continue;
         if (e->vx > 1 || e->vx < -1) e->vx /= 2;
         if (e->vy > 1 || e->vy < -1) e->vy /= 2;
-        e->palette = 6;
+        e->palette = (u8)(6 | (e->palette & 0x08));   // keep the VRAM bank (#508)
         made = 1;
     }
     // Freeze only the local footing; authored remote hazards remain a route
@@ -230,7 +230,7 @@ static u8 sun_turn(void) {
         vx = e->vx;
         e->vx = (i8)-e->vy;
         e->vy = vx;
-        e->palette = 5;
+        e->palette = (u8)(5 | (e->palette & 0x08));   // keep the VRAM bank (#508)
         turned = 1;
     }
     // A Golden oath can throw one authored phase switch anywhere in the

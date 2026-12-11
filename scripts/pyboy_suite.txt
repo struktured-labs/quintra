@@ -62,6 +62,7 @@ scripts/test_colossal_spider.py
 scripts/test_colossal_void.py
 scripts/test_colossus_checkpoint.py
 scripts/test_balance_hit_source.py
+scripts/test_fold_star_unpin.py
 scripts/test_companion.py
 scripts/test_compass_hero_icon.py
 scripts/test_compass_map.py
@@ -97,6 +98,7 @@ scripts/test_dusk_midge.py
 scripts/test_ember_movement_roster.py
 scripts/test_enemy_density.py
 scripts/test_enemy_identity.py
+scripts/test_enemy_shot_shapes.py
 scripts/test_firing_performance.py
 scripts/test_fold_star_depth.py
 scripts/test_fold_star_bloom.py
@@ -134,6 +136,7 @@ scripts/test_music.py
 scripts/test_no_basilisk_in_sun_lattice.py
 scripts/test_no_roulette_in_merchant_rooms.py
 scripts/test_note_palette_handoff.py
+scripts/test_oam_guard_bank2_reads.py
 scripts/test_oath_arts.py
 scripts/test_oath_continue.py
 scripts/test_odd_monsters.py
