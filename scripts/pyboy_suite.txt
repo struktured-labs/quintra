@@ -16,6 +16,7 @@ scripts/test_basilisk_tanky.py
 scripts/test_bellwarden.py
 scripts/test_block_lower_edge.py
 scripts/test_bog_toad.py
+scripts/test_bomb_wall.py
 scripts/test_boss_bar.py
 scripts/test_boss_contact.py
 scripts/test_boss_guard.py
