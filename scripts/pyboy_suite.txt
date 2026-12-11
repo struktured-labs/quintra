@@ -58,6 +58,7 @@ scripts/test_corvin_max_will_pickup.py
 scripts/test_corvin_murder_capacity.py
 scripts/test_crystal_drum_hiss.py
 scripts/test_crystal_focus.py
+scripts/test_large_boss_focus.py
 scripts/test_damage_hud.py
 scripts/test_diagonal_dash.py
 scripts/test_dialogue.py
