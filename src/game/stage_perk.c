@@ -87,6 +87,14 @@ void stage_perk_room_clear(void) BANKED {
     }
 }
 
+extern u8 room_dash_cd;
+
+void stage_perk_dash_start(void) BANKED {
+    u8 ifr = STAGE_PERK_DASH_IFRAMES();
+    room_dash_cd = STAGE_PERK_DASH_CD();
+    if (player.iframes < ifr) player.iframes = ifr;
+}
+
 void stage_perk_compass(u8 cache_cell, u8 cache_done) BANKED {
     if (cache_done || cache_cell == 0xFF) return;
     if (tier_of(owned_count()) >= 1)

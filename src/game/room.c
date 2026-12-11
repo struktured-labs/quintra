@@ -1540,10 +1540,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     // frames. The launch reads immediately without extending
                     // the dodge far enough to trivialize room geometry.
                     room_dash_timer = 6;
-                    // Cinder Spur (#256): 20-frame cooldown, 20 iframes.
-                    room_dash_cd    = STAGE_PERK_DASH_CD();
-                    if (player.iframes < STAGE_PERK_DASH_IFRAMES())
-                        player.iframes = STAGE_PERK_DASH_IFRAMES();
+                    // Cooldown and i-frames; Cinder Spur shortens (#256).
+                    stage_perk_dash_start();
                     room_dash_dx = (td == 'L') ? -1 : (td == 'R') ? 1 : 0;
                     room_dash_dy = (td == 'U') ? -1 : (td == 'D') ? 1 : 0;
                     if (room_dash_dx) {

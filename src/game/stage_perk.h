@@ -26,6 +26,8 @@
 #define STAGE_PERK_DASH_IFRAMES() \
     (STAGE_PERK_HAS(STAGE_PERK_CINDER) ? 20u : 14u)
 
+// Dash start: sets room_dash_cd and the dash i-frame floor.
+void stage_perk_dash_start(void) BANKED;
 // Procgen: spawn this dungeon's cache orb (relic or class stat orb).
 void stage_perk_spawn_cache(u8 roll) BANKED;
 // Pickup: claim a relic topic. Returns 1 when the claim completed a tier.
