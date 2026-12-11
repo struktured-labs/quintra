@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build cold-resumable demo stations for Analogue Pocket and MiSTer.
+"""Build cold-resumable demo stations for Analogue Pocket, MiSTer and EverDrive GB.
 
 Every station is the same ROM plus a battery save named to match. Each one is
 proven headlessly through the cartridge's real CONTINUE path, including a
@@ -135,9 +135,16 @@ def write_pair(out: Path, rom: Path, name: str, sram: bytes) -> dict:
     # MiSTer: ROMs under games/GBC, raw 32 KiB saves matched by file name.
     mister_rom_dir = out / "MiSTer/games/GBC" / relative
     mister_save_dir = out / "MiSTer/saves/GBC"
+    # EverDrive GB: raw 32 KiB .srm keyed by ROM file name
+    # (scripts/test_sram_garbage_boot.py). Which folder the cart's OS reads
+    # saves from depends on the OS version, so the checklist has the operator
+    # find it on the card; the kit only pairs the names.
+    everdrive_rom_dir = out / "EverDrive" / relative
+    everdrive_save_dir = out / "EverDrive/srm"
     # Untouched raw copies for show-day recovery after a death or START.
     pristine_dir = out / "pristine-saves"
-    for folder in (rom_dir, save_dir, mister_rom_dir, mister_save_dir, pristine_dir):
+    for folder in (rom_dir, save_dir, mister_rom_dir, mister_save_dir,
+                   everdrive_rom_dir, everdrive_save_dir, pristine_dir):
         folder.mkdir(parents=True, exist_ok=True)
     rom_path = rom_dir / f"{name}.gbc"
     save_path = save_dir / f"{name}.sav"
@@ -145,6 +152,8 @@ def write_pair(out: Path, rom: Path, name: str, sram: bytes) -> dict:
     save_path.write_bytes(sram + POCKET_TRAILER)
     shutil.copyfile(rom, mister_rom_dir / f"{name}.gbc")
     (mister_save_dir / f"{name}.sav").write_bytes(sram)
+    shutil.copyfile(rom, everdrive_rom_dir / f"{name}.gbc")
+    (everdrive_save_dir / f"{name}.srm").write_bytes(sram)
     (pristine_dir / f"{name}.sav").write_bytes(sram)
     return {
         "name": name,
@@ -204,6 +213,9 @@ def main() -> None:
         f"ROM SHA-256: {digest}\n\n"
         "Pocket: copy Assets and Saves to the SD root. MiSTer: copy\n"
         "MiSTer/games and MiSTer/saves under /media/fat (keep file names).\n"
+        "EverDrive GB: ROMs from EverDrive/Quintra Demo, raw saves from\n"
+        "EverDrive/srm into the folder where the card already keeps .srm\n"
+        "files (keep file names).\n"
         "Launch a QDEMO ROM, press B to skip the intro, then A for CONTINUE.\n"
         "START at the title deliberately erases that station.\n"
         "CONTINUE shows a blank screen for up to ~2 s while the room\n"
@@ -226,7 +238,7 @@ def main() -> None:
     output = {
         "version": version,
         "rom_sha256": digest,
-        "format": "Analogue Pocket + MiSTer mirrored ROM/battery-save demo kit",
+        "format": "Analogue Pocket + MiSTer + EverDrive GB mirrored ROM/battery-save demo kit",
         "stations": stations,
     }
     (out / "manifest.json").write_text(json.dumps(output, indent=2) + "\n")
