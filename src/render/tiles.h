@@ -344,6 +344,10 @@
    Sun Lattice 56..62, before compass letters 64). Never written into
    room_tilemap, so collision stays the RAM floor. */
 #define LEYBEAM_BG_TILE       63
+/* The laser's outer-lane tile (#322). Shares the Sun Lattice crossing slot:
+   a Basilisk never spawns in a lattice room, and the lattice re-uploads
+   56..62 on every room render. */
+#define LEYBEAM_BG_EDGE       62
 // Arrival-square only reuse: the Bellkeeper is a civic landmark, while the
 // apothecary owns this tile in the craft quarter. Those residents never share
 // a town screen, and dungeon entry reloads the stage specialist before combat.
