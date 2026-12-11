@@ -218,7 +218,7 @@ def main():
         rf"{name}\[N_CLASSES\] = \{{([^}}]*)\}}", CLASS_SELECT).group(1))
         for name in ("role_tips", "primary_tips", "signature_tips",
                      "trait_tips")}
-    stat_rows = ['HP8 MP4 AT2 DF1 SP5', 'HP10 MP3 AT2 DF2 SP4', 'HP6 MP8 AT2 DF1 SP4', 'HP8 MP10 AT1 DF1 SP4', 'HP6 MP5 AT4 DF1 SP7']
+    stat_rows = ['HP8 MP4 AT2 DF1 SP5', 'HP10 MP3 AT2 DF2 SP4', 'HP6 MP8 AT2 DF1 SP4', 'HP8 MP10 AT1 DF1 SP4', 'HP8 MP5 AT4 DF1 SP7']
     hero_pages = [
         {
             9: "ROLE  " + tips["role_tips"][hero],

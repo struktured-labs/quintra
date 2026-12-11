@@ -2,9 +2,9 @@
 """Live-ROM contract (#207): champions start low and grow by heart containers.
 
   * New Game on Normal, through the real title and class select, starts each
-    hero at full health with the #207 maximum: Wolfkin/Picsean 8, Sauran 10,
-    Corvin (glass cannon, #214) and Vespine 6 half-hearts (all even: no
-    trailing half container).
+    hero at full health with the #207 maximum: Wolfkin/Picsean/Vespine 8
+    (Vespine 6 until #710), Sauran 10, Corvin (glass cannon, #214) 6
+    half-hearts (all even: no trailing half container).
   * Every Colossus leaves a heart container (an Iron Heart item pickup) next
     to its relic. Collecting it below the cap adds 2 max HP and 2 HP.
   * At the 16 half-heart cap the same container mends 2 HP instead.
@@ -22,7 +22,7 @@ TITLE, CLASS_SELECT, ROOM = 1, 2, 5
 ENTITY_SIZE = 28
 ENT_PICKUP, PICKUP_ITEM, IRON_HEART = 3, 3, 10
 HP_CAP = 16
-EXPECT = {0: 8, 1: 10, 2: 6, 3: 8, 4: 6}   # Corvin 6: glass cannon (#214)
+EXPECT = {0: 8, 1: 10, 2: 6, 3: 8, 4: 8}   # Corvin 6: glass cannon (#214)
 NAMES = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
 
 

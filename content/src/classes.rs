@@ -82,14 +82,17 @@ pub const VESPINE: Class = Class {
     signature_active: ITEM_SWARM,
     passive_perk:  PERK_POISON_SYNERGY,
     // The close-range Stinger exposes Vespine to contact damage despite her
-    // speed. Six-and-a-half hearts keeps her below both durable melee
-    // vessels while giving Swarm's committed finish window one real exchange
-    // instead of asking the player to end an opening boss at one hit.
+    // speed. Her hearts stay at or below both durable melee vessels while
+    // giving Swarm's committed finish window one real exchange instead of
+    // asking the player to end an opening boss at one hit.
     // #214: SPD 7 (1.4 px/f) makes the ninja alone the fastest champion;
     // Wolfkin's 5 + FAST MOVEMENT = 6 (1.2) had tied her. Slowing Wolfkin
     // instead cost his Colossus clears (stage 1-3 24/27 -> 17/27, 7-9
     // 14/27 -> 7/27, average pilot). Revert: spd 6.
-    base_stats: BaseStats { hp_max: 6, mp_max: 5, atk: 4, def: 1, spd: 7 },
+    // #710: four hearts (hp 8, was 6). With the half body share (#819) and
+    // 75% shots (#838) she still died in 56% of stage-3 Normal rooms against
+    // 21-35% for the rest (average pilot). Revert: hp_max 6.
+    base_stats: BaseStats { hp_max: 8, mp_max: 5, atk: 4, def: 1, spd: 7 },
 };
 
 pub fn register(r: &mut Registry) {
