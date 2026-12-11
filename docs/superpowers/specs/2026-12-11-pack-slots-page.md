@@ -47,7 +47,7 @@ ruling). They are listed under EQUIPPED.
 
 ## Budget
 
-- **Code:** `src/game/inventory_slots.c`, pinned to bank 34.
+- **Code:** `src/game/inventory_slots.c`, pinned to bank 35 (bank 34 filled up when Sun Lattice art moved there, #185).
   `dungeon_tools_use_id` is in bank 8; `inventory_draw_slot_frames` is in
   bank 22.
 - **WRAM:** none. The stack reserve has no byte to spare, so the cursor and
