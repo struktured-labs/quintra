@@ -165,6 +165,34 @@ def _at_instruction_start(rom, index, starts):
     return pc == index
 
 
+def _in_pointer_table(rom, index):
+    """True when the match is one entry of a banked pointer table (#626).
+
+    A const table of little-endian pointers into the same switchable bank
+    can hold `F0 6B` (0x6BF0) as data. Count it as a table entry only when
+    at least five consecutive words, on the match's alignment, point into
+    0x4000-0x7FFF and each steps up by less than 0x100, as a table of nearby
+    strings does. Code around a real BCPD/OCPD read does not line up that
+    way (checked by planting `3E 80 E0 6A F0 6B` into a function).
+    """
+    def word(at):
+        if at < 0 or at + 1 >= len(rom) or at // 0x4000 != index // 0x4000:
+            return None
+        value = rom[at] | (rom[at + 1] << 8)
+        return value if 0x4000 <= value < 0x8000 else None
+
+    lo = index
+    def step(a, b):
+        return a is not None and b is not None and 0 < b - a < 0x100
+
+    while step(word(lo - 2), word(lo)):
+        lo -= 2
+    hi = index
+    while step(word(hi), word(hi + 2)):
+        hi += 2
+    return word(index) is not None and (hi - lo) // 2 + 1 >= 5
+
+
 def cram_read_sites(rom):
     """(bank, addr-after-instruction) of every palette-data read opcode."""
     pats = (b"\xf0\x69", b"\xf0\x6b", b"\xfa\x69\xff", b"\xfa\x6b\xff")
@@ -176,7 +204,8 @@ def cram_read_sites(rom):
             bank, off = divmod(i, 0x4000)
             addr = off + (0x4000 if bank else 0) + len(pat)
             if (addr < 0x8000 and (addr >= 0x4000 or bank == 0)
-                    and _at_instruction_start(rom, i, starts)):
+                    and _at_instruction_start(rom, i, starts)
+                    and not (pat[0] == 0xF0 and _in_pointer_table(rom, i))):
                 sites.append((bank, addr, pat.hex()))
             i = rom.find(pat, i + 1)
     return sorted(sites)
