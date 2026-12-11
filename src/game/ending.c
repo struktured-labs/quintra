@@ -246,7 +246,8 @@ static const char *hexa_line(u8 beat, u8 k) {
     return 0;
 }
 
-// Draw at most two pending text rows per frame.
+// Draw at most one pending text row per frame: two, on a beat that also
+// starts the sunrise or the regroup, overran the frame on main 42ad7405.
 static void text_service(u8 limit) {
     u8 k;
     for (k = 0; k < 4 && limit; ++k) {
@@ -460,7 +461,7 @@ u8 ending_step(u8 pressed) BANKED {
         beat = void_text_beat(f);
     }
     if (beat != text_shown) { text_shown = beat; text_pending = TEXT_ROWS_ALL; }
-    text_service(2);
+    text_service(1);
     if (ending_kind == ENDING_HEXA_CODA) {
         hexa_frame(f);
         return 0;
