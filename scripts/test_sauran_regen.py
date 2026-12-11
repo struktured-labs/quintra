@@ -150,15 +150,15 @@ def main():
     # The dispatcher exposes SCREEN_GAMEOVER before its banked enter routine
     # has finished the SRAM/audio work. Wait for the public GAME OVER track,
     # then send a normal held/released edge to the screen that actually owns
-    # the confirmation input.
-    for _ in range(120):
+    # the confirmation input. The death card (death_screen.c) starts that
+    # track only when its skull hands over to the card, ~260 frames in.
+    for _ in range(360):
         pb.tick()
         if pb.memory[TRACK] == 20:
             break
     assert pb.memory[TRACK] == 20, "GAMEOVER enter did not finish"
-    # The animated Game Over (#189) ignores input for its first 20 frames;
-    # a press during the visor rise finishes the layout and the next one
-    # returns to the title.
+    # The death card ignores input until its own settle time and a key
+    # release; START then returns to the title.
     for _ in range(20):
         pb.tick()
     for _ in range(3):

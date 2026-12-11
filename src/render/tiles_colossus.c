@@ -536,7 +536,7 @@ void tiles_prepare_crystal_wide_arena(void) BANKED {
                 || tile == BGT_COLOSSUS_HORN) ? BGPAL_WALL
                 : (tile == BGT_COLOSSUS_EYE || tile == BGT_COLOSSUS_FANG)
                     ? BGPAL_CRACK
-                    : (tile >= BGT_COLOSSUS_VOID && tile <= BGT_COLOSSUS_HORN)
+                    : (tile >= BGT_COLOSSUS_VOID)   /* every tile here is <= HORN */
                         ? BGPAL_CRYSTAL : BGPAL_FLOOR;
         }
         VBK_REG = 0; set_bkg_tiles(20, y, 9, 1, tiles);

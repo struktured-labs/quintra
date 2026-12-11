@@ -8,6 +8,7 @@ from pyboy import PyBoy
 
 from test_will_max import (
     PLAYER, ENTITIES, TILEMAP, ENTITY_SIZE, boot, clear_arena, put16, addr,
+    reset_shot_box,
 )
 
 QSTATUS = None  # unused; keep imports tight
@@ -217,6 +218,11 @@ def test_beam_only_at_full_hearts_and_no_double_hit():
             pb.memory[addr("_player_aim_dir")] = 2
         except RuntimeError:
             pass
+        # Let the hp_max-1 stroke above resolve, then drop its hurtbox: a tick
+        # can end after combat_load_shot_box, and the stale box then chips the
+        # new body before the swing (2 HP on the design-fold loop phase, #572).
+        pb.tick(2)
+        reset_shot_box(pb)
         # Place a body on the stab lane, close enough for blade + beam overlap.
         foe = spawn_foe(pb, px + 28, py + 4, hp=20)
         fire_a(pb, direction="right", ticks=4)

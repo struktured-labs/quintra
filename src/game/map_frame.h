@@ -14,11 +14,14 @@
 // Tile shift from a cell's old fixed screen position to where it is drawn
 // now (two's complement; a multiple of 3). A node is on screen when its
 // shifted x is <= MAP_VIEW_MAX_X and its shifted y is <= MAP_VIEW_MAX_Y.
-extern u8 map_view_dx;
-extern u8 map_view_dy;
+// Like the scroll state below, these own no WRAM (#572): they borrow
+// reach_queue bytes 278..280 (SCRATCH_MAP_SHIFT, spawn_reach.h), which
+// map_view_init() rebuilds on every Compass open before any draw reads them.
+#define map_view_dx  (SCRATCH_MAP_SHIFT[0])
+#define map_view_dy  (SCRATCH_MAP_SHIFT[1])
 // Frame row of the layout's top row (0..MAP_FRAME_PAD). Depth marks count
 // frame rows, so a "1" does not mean the dungeon's top row.
-extern u8 map_frame_oy;
+#define map_frame_oy (SCRATCH_MAP_SHIFT[2])
 #define MAP_VIEW_MAX_X 16
 #define MAP_VIEW_MAX_Y 14
 
