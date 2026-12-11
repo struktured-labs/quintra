@@ -403,15 +403,17 @@ TAP_BASE = (4, 5, 3, 3, 3)   # Moonfire, Thunder, Hex, Blizzard, Bramble
 
 
 def lv_dmg(base, tier):
-    """magic.c lv_dmg: damage 1.00/1.15/1.30/1.45x (rounded) by tier."""
-    return base + (base * 3 * tier + 10) // 20
+    """magic.c lv_spell_dmg: the lv_dmg curve (1.00/1.15/1.30/1.45x,
+    rounded) with a floor of +1 damage per Will tier (#488)."""
+    return base + max(tier, (base * 3 * tier + 10) // 20)
 
 
 def check_will_damage(pb, c):
     """#319 (Carmelo, Dec 7): every hero's tap spell hits harder with Will.
 
     One body 30 px out, LCK 0 (no crits); the first-frame HP loss at each
-    tier must never fall and L4 must beat L1, by exactly the lv_dmg step.
+    tier must rise at every tier (#488), and L4 must beat L1 by at least the
+    lv_spell_dmg step.
     """
     m = pb.memory
     loss = []
@@ -422,8 +424,10 @@ def check_will_damage(pb, c):
         loss.append(first_loss(pb, foe, 90))
     name = HEROES[c]
     assert loss[0] > 0, f"{name} tap spell never hit at L1: {loss}"
-    assert all(a <= b for a, b in zip(loss, loss[1:])), (
-        f"{name} spell damage fell as Will rose: {loss}")
+    # #488: every Will tier adds at least one damage, so the hit must rise
+    # at each step, not merely never fall.
+    assert all(a < b for a, b in zip(loss, loss[1:])), (
+        f"{name} spell damage did not rise at every Will tier: {loss}")
     want = lv_dmg(TAP_BASE[c], 3) - lv_dmg(TAP_BASE[c], 0)
     # Elemental affinity and DEF scale the hit after lv_dmg, so the step on
     # the body is at least the raw spell step, never less.
@@ -516,7 +520,7 @@ def check_levels(pb, c):
             foe = entity(pb, 0, 2, 80, 64, hp=40)
             tap(pb)
             pb.tick(40)
-            per_hit = 4 + (m[PLAYER + PL_ATK] >> 1) if tier else 3 + (m[PLAYER + PL_ATK] >> 1)
+            per_hit = lv_dmg(3, tier) + (m[PLAYER + PL_ATK] >> 1)
             hits.append((40 - m[foe + 14], per_hit))
         for loss, per_hit in hits:
             assert per_hit <= loss < 3 * per_hit, f"Blizzard one body {hits}"
