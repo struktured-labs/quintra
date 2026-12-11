@@ -16,7 +16,8 @@ Checks, on a real handoff into the Riftwild and six seeded fields
     terrain and are not charted;
   * the Compass draws exactly those tiles, on the base or water palette;
     a sinkhole shows its bank-1 north lip in the crack palette (slice 4),
-    and at least one seeded field charts one.
+    a mountain the field's bank-1 lone crag (slice 5), and the seeded
+    fields chart at least one of each.
     Nodes and walked paths are byte-identical to the Compass with no chart;
     every tile that differs is a chart cell that used to be blank;
   * the borrowed mountain/reed art equals the field art, and the field
@@ -37,6 +38,7 @@ FLOWER, WATER, STONE, STUMP = 96, 97, 98, 99
 HOLE, MOUNTAIN, REEDS = 108, 109, 110
 FEATURES = (WATER, MOUNTAIN, TREE, REEDS, STONE, STUMP, FLOWER, HOLE)
 HOLE_MARK, BGPAL_CRACK = 22, 4   # riftwild_art.h RWA_HOLE_N
+CRAG_MARK = 27                   # riftwild_art.h RWA_CRAG_LONE (slice 5)
 ART_SLOT = 114
 MIN_SAMPLES = 6
 CHART_BANK, CHART_DATA = 2, 16
@@ -118,7 +120,8 @@ def climate_mark_art():
     body = src[src.index("rw_terrain["):]
     body = body[body.index("{") + 1:body.index("};")]
     vals = [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{2})", body)]
-    return {i: bytes(vals[i * 16:(i + 1) * 16]) for i in (3, 5, 7, HOLE_MARK)}
+    return {i: bytes(vals[i * 16:(i + 1) * 16])
+            for i in (3, 5, 7, HOLE_MARK, CRAG_MARK)}
 
 
 def bank1_tile(pb, tile):
@@ -143,8 +146,11 @@ def chart_cells(records):
             if tile == HOLE:
                 cells[(x + dx, y + dy)] = (HOLE_MARK, BGPAL_CRACK | 0x08)
                 continue
+            if tile == MOUNTAIN:
+                cells[(x + dx, y + dy)] = (CRAG_MARK, BGPAL_FLOOR | 0x08)
+                continue
             attr = BGPAL_DOOR if tile == WATER else BGPAL_FLOOR
-            shown = tile - MOUNTAIN + ART_SLOT if tile in (MOUNTAIN, REEDS) else tile
+            shown = tile - MOUNTAIN + ART_SLOT if tile == REEDS else tile
             cells[(x + dx, y + dy)] = (shown, attr)
     return cells
 
@@ -219,9 +225,9 @@ def main():
     assert drawn, "the Compass drew no terrain"
     marks = {got for xy, got in ((xy, charted[xy[1] * 20 + xy[0]]) for xy in drawn)
              if got[1] & 0x08}
-    assert {m[0] for m in marks} == {3, 5, 7, HOLE_MARK}, (
-        f"bank-1 marks drawn {sorted(marks)}: want snow, mud, sand and a "
-        "sinkhole")
+    assert {m[0] for m in marks} == {3, 5, 7, HOLE_MARK, CRAG_MARK}, (
+        f"bank-1 marks drawn {sorted(marks)}: want snow, mud, sand, a "
+        "sinkhole and a crag")
 
     # Second visit: the field art must be re-read correctly.
     open_compass(pb, D.SCREEN, wait_lcd=True)
