@@ -31,7 +31,7 @@ import csv
 import json
 import math
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -259,6 +259,26 @@ def outcome_block(fights):
                 hit_rate_min=(hits / (sum(f.frames for f in fights) / FPS / 60) if fights else float("nan")))
 
 
+def source_block(fights):
+    """Hits and killing hits by exact source (#710): (body|shot|other, enemy id).
+
+    Needs the ``source`` column balance_rooms.py writes since #710; older
+    event files give an empty block. The killing hit is the last hit at or
+    before the death frame.
+    """
+    hits, kills = Counter(), Counter()
+    for f in fights:
+        tagged = [h for h in f.hits if h.get("source")]
+        for h in tagged:
+            hits[(h["source"], h.get("source_kind", ""))] += 1
+        if f.outcome == "died" and f.death is not None:
+            prior = [h for h in tagged if int(h["frame"]) <= f.death]
+            if prior:
+                last = prior[-1]
+                kills[(last["source"], last.get("source_kind", ""))] += 1
+    return dict(hits=hits, kills=kills)
+
+
 def summarize(fights):
     l5, l10 = lift_block(fights, 5), lift_block(fights, 10)
     c5, c10 = lift_block(fights, 5, "plain_hit"), lift_block(fights, 10, "plain_hit")
@@ -267,7 +287,8 @@ def summarize(fights):
         l["control_share"] = c["share"]
         l["excess"] = l["lift"] / c["lift"] if c["lift"] and math.isfinite(c["lift"]) else float("nan")
     return dict(outcome=outcome_block(fights), lift5=l5, lift10=l10,
-                status=status_block(fights), chains=chain_block(fights))
+                status=status_block(fights), chains=chain_block(fights),
+                sources=source_block(fights))
 
 
 def build(rows, events):
@@ -358,6 +379,20 @@ def md_difficulty(name, m):
               f"(CI {num(l10['lift_lo'])}-{num(l10['lift_hi'])}); the same measure after hits that landed "
               f"no status gives {num(l10['control_lift'])}, so status windows are "
               f"{num(l10['excess'])}x as deadly as plain-hit windows.", ""]
+    for label, blk in (("all stages", m["all"]),
+                       *[(f"stage {s}", m["stage"][s]) for s in sorted(m["stage"], key=int)]):
+        src = blk["sources"]
+        if not src["hits"]:
+            continue
+        total, deaths = sum(src["hits"].values()), sum(src["kills"].values())
+        L += [f"### Hit sources, {label} (measured, exact)", "",
+              "`body` and `shot` come from a hook on the combat loop's hostile-contact path; "
+              "`other` is HP lost any other way. Enemy id is the body's, or the shot's owner.", "",
+              "| Source | Enemy id | Hits | Share of hits | Killing hits |",
+              "|---|---|---|---|---|"]
+        for (s, k), n in sorted(src["hits"].items(), key=lambda t: -t[1]):
+            L.append(f"| {s} | {k or '?'} | {n} | {pct(n / total)} | {src['kills'].get((s, k), 0)}/{deaths} |")
+        L.append("")
     L += ["### Chained effects (measured)", "",
           "| Scope | Deaths | Stop→hit at death | Confusion near spikes at death | Blind in crowd (≥3 within 48 px) at death | "
           "DoT pinned at ½ heart→hit at death | Status replaced (10 s before death) | Stop lands followed by a hit during Stop | "

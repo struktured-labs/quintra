@@ -38,11 +38,11 @@ ENT_ENEMY, FOLD_STAR, SPR_FOLD_STAR = 2, 11, 72
 AI = 17                       # ai_data[0]
 DEPTH_SET, BLOOMING = 0x80, 0x40
 WINDOW = 180
-# Measured 168/180 on main b754d278 (the same room without the stars: 180).
-# The spec proposed 165; that keeps the 3-loop margin the fixed-roster fixture
-# has (floor 174, measured 178). Six crawlers all on camera measure 149:
-# #707.
-FLOOR = 165
+# Measured 175/180 on main 1ac3d01b, after #716 sped up the bloom (it was 168
+# before; the same room without the stars: 180). The floor keeps the 3-loop
+# margin the fixed-roster fixture has (floor 174, measured 178). Six crawlers
+# all on camera measured 149 before #716: #707.
+FLOOR = 172
 B_DELAY = 40                  # N=2 opens this many updates after N=3
 
 
