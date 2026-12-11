@@ -16,6 +16,7 @@ scripts/test_basilisk_tanky.py
 scripts/test_bellwarden.py
 scripts/test_block_lower_edge.py
 scripts/test_bog_toad.py
+scripts/test_bomb_wall.py
 scripts/test_boss_bar.py
 scripts/test_boss_contact.py
 scripts/test_boss_guard.py
@@ -73,6 +74,7 @@ scripts/test_dusk_midge.py
 scripts/test_ember_movement_roster.py
 scripts/test_enemy_density.py
 scripts/test_enemy_identity.py
+scripts/test_fold_star_depth.py
 scripts/test_enemy_patterns.py
 scripts/test_farfold_cache.py
 scripts/test_farfold_guard_notice.py
@@ -81,10 +83,12 @@ scripts/test_frost_lancer.py
 scripts/test_full_mp_hud.py
 scripts/test_gameover.py
 scripts/test_heart_pickup.py
+scripts/test_hero_gear_word.py
 scripts/test_hero_walk_dirs.py
 scripts/test_hornet_swarm.py
 scripts/test_hud_hearts_agree.py
 scripts/test_inventory_action_tip.py
+scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_leech_detach.py
 scripts/test_magic.py
@@ -160,7 +164,9 @@ scripts/test_visual_progression.py
 scripts/test_void_collapse.py
 scripts/test_void_halo.py
 scripts/test_waygear_layout.py
+scripts/test_weapon_glyphs.py
 scripts/test_will_cap_notice.py
+scripts/test_will_ready_cue.py
 scripts/test_will_max.py
 scripts/test_will_sfx.py
 scripts/test_will_tiers.py

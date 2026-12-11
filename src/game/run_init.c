@@ -2,7 +2,6 @@
 // RUN_INIT — initializes run-level state from current entropy + player class
 // then immediately transitions to ROOM.
 
-#include "game/death_screen.h"
 #include <gb/gb.h>
 
 #include "core/types.h"
@@ -79,7 +78,6 @@ void run_init_enter(void) {
     // death_timer armed. The title hands back cleanly, but the next New Game
     // would then count that leftover beat and jump to GAME OVER in the foyer.
     death_timer = 0;
-    death_flags = 0;   // also clears death_boss_stage (high nibble)
     // Same for movement carry-over (#426): a demo can end mid-dash, and the
     // next run then lunged on its first frame (the next demo drifted off its
     // recording). Every run starts as at power-on.

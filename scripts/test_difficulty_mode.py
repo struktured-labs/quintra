@@ -68,8 +68,8 @@ def assert_paired_worlds_match(env: QuintraPyBoyEnv) -> int:
         # pattern scratch byte are live AI state. Normal's larger population
         # can cross additional emulated VBlanks while a checkpoint settles,
         # so moving bodies need not retain byte-identical coordinates.
-        # Documented exception (dungeon_director.c): a Stage 1 signature-1
-        # court is a WAVE on Normal only, which opens with half a formation
+        # Ruling #448.4 (difficulty-select-labels spec): a Stage 1
+        # signature-1 court is a WAVE on Normal only (dungeon_director.c), which opens with half a formation
         # and sends the rest later; Easy keeps its baseline skirmish. The
         # entry snapshot can then show Easy with more bodies, so hold Easy to
         # its own 10..13 band and to Normal's species instead.

@@ -200,6 +200,11 @@ def main():
     # Permanent relics and temporary Surges have their own audio identities,
     # too. Run both through normal pickup collision and compare the complete
     # square/noise register signature with heart, coin, and magic recovery.
+    # Hold one Iron Heart at gear tier 1 already, so this pickup (another
+    # Iron Heart, which shares the slot) is a plain relic. A first relic would
+    # raise the tier and play the GEAR chime instead (#254).
+    pb.memory[PL + 24] = 20             # Iron Heart id in Pack slot 0
+    pb.memory[addr("_room_appearance_tier")] = 1
     relic = EN + 31 * 28
     pb.memory[relic] = 3
     pb.memory[relic + 1] = 3

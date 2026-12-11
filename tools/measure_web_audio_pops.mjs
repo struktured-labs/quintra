@@ -2,15 +2,18 @@
 // Measure audio pops in the built itch player under a real, realtime browser.
 //
 // Usage: node tools/measure_web_audio_pops.mjs <package-dir> [--browser chromium|firefox]
-//          [--rate 44100|48000] [--throttle N] [--seconds S]
+//          [--rate 44100|48000] [--throttle N] [--seconds S] [--no-worklet]
 //
 // Serves the package without COOP/COEP (no SharedArrayBuffer, like an in-car
 // browser), starts the game with sound, optionally slows the CPU with CDP
 // Emulation.setCPUThrottlingRate (Chromium), and taps the worklet output into
 // a recorder. --rate 48000 forces the AudioContext to 48 kHz, which is what a
 // device gets when it refuses the 44.1 kHz the player asks for.
+// --no-worklet makes WasmBoy's data: URL worklet module fail to load (as a
+// strict CSP or a browser without AudioWorklet would), so WasmBoy falls back
+// to scheduled AudioBufferSourceNodes; the recorder (a blob: URL) still loads.
 //
-// Reports: underrun episodes (from the worklet's status), "edge clicks" (a
+// Reports: outputPath (worklet or scheduled), underrun episodes (from the worklet's status), "edge clicks" (a
 // jump of more than 0.05 into or out of digital silence: the hard cut an
 // underrun used to make), and large steps per second (any jump > 0.1).
 // Realtime scheduling is not deterministic; compare runs, not single numbers.
@@ -30,6 +33,7 @@ const browserName = opt('browser', 'chromium');
 const rate = Number(opt('rate', '44100'));
 const throttle = Number(opt('throttle', '1'));
 const seconds = Number(opt('seconds', '20'));
+const noWorklet = args.includes('--no-worklet');
 const pw = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.gbc': 'application/octet-stream', '.png': 'image/png', '.json': 'application/json' };
@@ -58,7 +62,14 @@ class Rec extends AudioWorkletProcessor {
 }
 registerProcessor('pop-recorder', Rec);`;
 
-const init = ({ rate, recorder }) => {
+const init = ({ rate, recorder, noWorklet }) => {
+  if (noWorklet && window.AudioWorklet) {
+    const addModule = AudioWorklet.prototype.addModule;
+    AudioWorklet.prototype.addModule = function(url, ...rest) {
+      if (String(url).startsWith('data:')) return Promise.reject(new DOMException('blocked by --no-worklet', 'AbortError'));
+      return addModule.call(this, url, ...rest);
+    };
+  }
   const Native = window.AudioContext || window.webkitAudioContext;
   if (rate !== 44100) {
     const Forced = function(options) {
@@ -97,7 +108,7 @@ const browser = await browserType.launch(launchOpts);
 let out;
 try {
   const page = await browser.newPage();
-  await page.addInitScript(init, { rate, recorder: RECORDER });
+  await page.addInitScript(init, { rate, recorder: RECORDER, noWorklet });
   if (browserName === 'chromium' && throttle > 1) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
@@ -145,7 +156,10 @@ try {
       }
     }
     const s = window.__stats || {};
+    let master;
+    try { master = window.WasmBoy.WasmBoy._getAudioChannels().master; } catch (e) { master = {}; }
     return {
+      outputPath: master.audioWorkletReady ? 'worklet' : 'scheduled',
       contextRate: window.__recRate, recordedSeconds: +(n / (window.__recRate || 1)).toFixed(1),
       crossOriginIsolated: self.crossOriginIsolated === true, sab: typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated === true,
       underrunEpisodes: window.__episodes, underrunEvents: s.underrunEvents, underrunFrames: s.underrunFrames,

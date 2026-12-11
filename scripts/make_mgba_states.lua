@@ -480,9 +480,23 @@ local function verify_loaded(checkpoint, stage, room, world_mode)
     end
 end
 
+-- #512's oam_guard maps CGB WRAM bank 2 at 0xD000 (SVBK=2) for the length
+-- of an overrun frame's VBlank OAM DMA. runFrame can stop inside that window,
+-- where every 0xD000-0xDFFF read (loop_current_screen, the stack) sees bank 2
+-- instead of the game's bank 1. Step the few hundred cycles out of it before
+-- reading or serializing anything (#603).
+local function leave_oam_guard_bank()
+    for _ = 1, 4000 do
+        if emu:read8(0xFF70) % 8 ~= 2 then return end
+        emu:step()
+    end
+    error("SVBK stayed on WRAM bank 2")
+end
+
 local function save_checkpoint(checkpoint, human_stage, stage, after_stage)
     emu:setKeys(0)
     tick(2)
+    leave_oam_guard_bank()
     emu:write8(PL + 2, emu:read8(PL + 1))
     emu:write8(PL + 4, emu:read8(PL + 3))
     emu:write8(PL + 15, 60)

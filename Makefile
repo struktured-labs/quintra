@@ -201,6 +201,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_stat_max_pickup.py
 	python3 scripts/test_stat_drop_curve.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
+	$(PYBOY_RUN) scripts/test_hero_gear_word.py
 	$(PYBOY_RUN) scripts/test_law_lock_readable.py
 	$(PYBOY_RUN) scripts/test_speed_cap.py
 	$(PYBOY_RUN) scripts/test_will_max.py
@@ -215,6 +216,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_serpent_tail_shield.py
 	$(PYBOY_RUN) scripts/test_will_sfx.py
 	$(PYBOY_RUN) scripts/test_will_cap_notice.py
+	$(PYBOY_RUN) scripts/test_will_ready_cue.py
 	$(PYBOY_RUN) scripts/test_will_b_weapons.py
 	$(PYBOY_RUN) scripts/test_enemy_patterns.py
 	$(PYBOY_RUN) scripts/test_magic.py
@@ -260,6 +262,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_sanctuary_escape.py
 	uv run --quiet --with pyboy python scripts/test_inventory_action_tip.py
 	$(PYBOY_RUN) scripts/test_b_item_picker.py
+	$(PYBOY_RUN) scripts/test_b_item_new.py
 	uv run --quiet --with pyboy python scripts/test_full_mp_hud.py
 	$(PYBOY_RUN) scripts/test_pyboy_env.py
 	python3 scripts/test_playtest_report.py
@@ -271,6 +274,7 @@ verify: all check-balance-bot
 		--rom "$(BINDIR)/$(PROJECT).gbc" --out "$(MGBA_STATE_SMOKE_OUT)" \
 		--mgba "$(MGBA_BIN)" --difficulty easy
 	$(PYBOY_RUN) scripts/test_puzzles.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_phase_switch.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
@@ -343,6 +347,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_return_miniboss.py
 	$(PYBOY_RUN) scripts/test_reaper_respec.py
 	$(PYBOY_RUN) scripts/test_boss_bar.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_weapon_glyphs.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_hud_single_enemy_meter.py
 	uv run --quiet --with pyboy python scripts/test_score.py
 	uv run --quiet --with pyboy python scripts/test_diagonal_dash.py
@@ -370,6 +375,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_waygear_layout.py
 	$(PYBOY_RUN) scripts/test_boulder_refuse.py
 	$(PYBOY_RUN) scripts/test_boulder_passable.py
+	$(PYBOY_RUN) scripts/test_bomb_wall.py
 	$(PYBOY_RUN) scripts/test_water_ride.py
 	$(PYBOY_RUN) scripts/test_auto_waygear.py
 	$(PYBOY_RUN) scripts/test_meta_saturation.py

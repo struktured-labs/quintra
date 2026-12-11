@@ -1273,9 +1273,11 @@ u8 pickup_check_player_collision(void) BANKED {
                                     (u8)(player.atk - old_atk));
                                 hud_show_stat_gain(STAT_SPD,
                                     (u8)(player.spd - old_spd));
-                                grant_special_item(ITEM_ID_GLASS_FANG);
                                 player.hp_max = (u8)(player.hp_max - 2);
                                 hud_show_stat_loss(STAT_HP, 2);
+                                // After its own words: a GEAR rise (#254)
+                                // reads last, never mid-description.
+                                grant_special_item(ITEM_ID_GLASS_FANG);
                                 if (player.hp > player.hp_max)
                                     player.hp = player.hp_max;
                                 hud_redraw_hp();
@@ -1308,20 +1310,17 @@ u8 pickup_check_player_collision(void) BANKED {
                                 grant_special_item(ITEM_ID_BLAST_SEED);
                                 break;
                             case WARE_BOOMERANG:
+                                // grant_special_item names a B item (#71).
                                 grant_special_item(ITEM_ID_BOOMERANG);
-                                hud_show_boomerang();
                                 break;
                             case WARE_HOOKSHOT:
                                 grant_special_item(ITEM_ID_HOOKSHOT);
-                                hud_show_hookshot();
                                 break;
                             case WARE_MORNINGSTAR:
                                 grant_special_item(ITEM_ID_MORNINGSTAR);
-                                hud_show_secondary(0);
                                 break;
                             case WARE_BOMBS:
                                 grant_special_item(ITEM_ID_BOMBS);
-                                hud_show_secondary(1);
                                 break;
                             case WARE_ANTIDOTE:
                                 antidote_collect(1);

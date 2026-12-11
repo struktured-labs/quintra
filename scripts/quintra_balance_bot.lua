@@ -1683,31 +1683,67 @@ end
 -- Puzzle interactions care about a specific side of a cairn or the center of
 -- a floor rune, so the combat helper's "any cardinal firing lane" endpoint is
 -- intentionally too loose here.
-local body_goal_pixel_route = nil
+-- Keyed by goal + room/world/screen. A rune approach alternates between the
+-- note and its step-off tile, and a single-entry cache then re-ran the
+-- full-field pixel BFS (~0.4 s of host time) on every emulator frame: an
+-- endurance trial crawled at ~2 fps and never wrote its CSV row.
+local body_goal_pixel_routes, body_goal_pixel_route_count = {}, 0
 
--- Accepted runes change from BGT_SWITCH to ordinary-looking crystal floor.
--- The cartridge now permits crossing those confirmed notes, but retaining
--- the visible fixture coordinates keeps the controller from accidentally
--- pressing an unconfirmed rune while routing to its intended target.
-function puzzle_rune_fixture_at(tx, ty)
-    if PUZZLE_KIND == 0 or emu:read8(PUZZLE_KIND) ~= 2 then return false end
-    if emu:read8(RS + 11) == 0 then
-        return (tx == 5 and ty == 8)
-            or (tx == 10 and ty == 5)
-            or (tx == 14 and ty == 10)
-    end
-    return (tx == 3 and ty == 4)
-        or (tx == 16 and ty == 4)
-        or (tx == 4 and ty == 12)
-        or (tx == 15 and ty == 12)
-        or (tx == 10 and ty == 8)
+-- Rune plates are pitch-coloured note tiles (#115): idle BGT_NOTE_0..4
+-- (111..115), lit BGT_NOTE_LIT_0..4 (116..120), and the reset flash
+-- BGT_NOTE_FLASH (121). They are no longer BGT_SWITCH (33); treating "not
+-- 33" as lit made the controller believe every note was already played and
+-- park on a step-off goal forever (#601).
+local RUNE_NOTE_IDLE_LO, RUNE_NOTE_LIT_LO, RUNE_NOTE_LIT_HI, RUNE_NOTE_FLASH =
+    111, 116, 120, 121
+function rune_tile_is_plate(tile)
+    return tile >= RUNE_NOTE_IDLE_LO and tile <= RUNE_NOTE_FLASH
+end
+function rune_tile_is_lit(tile)
+    return tile >= RUNE_NOTE_LIT_LO and tile <= RUNE_NOTE_LIT_HI
 end
 
-function puzzle_phase_fixture_at(tx, ty)
-    if PUZZLE_KIND == 0 or emu:read8(PUZZLE_KIND) ~= 3 or ty ~= 8 then
-        return false
+-- The visible Waystone layout: three notes on the first dungeon, four corner
+-- notes on the second, and the corners plus a centre pivot after that. The
+-- cartridge chooses by bosses beaten, not by stage index, so read which
+-- fixtures are actually drawn instead of guessing from the stage.
+function puzzle_rune_layout()
+    if TM == 0 then return nil end
+    local function plate(x, y) return rune_tile_is_plate(emu:read8(TM + y * 20 + x)) end
+    if plate(3, 4) and plate(16, 4) and plate(4, 12) and plate(15, 12) then
+        if plate(10, 8) then
+            return 5, {3, 16, 4, 15, 10}, {4, 4, 12, 12, 8}
+        end
+        return 4, {3, 16, 4, 15}, {4, 4, 12, 12}
     end
-    return tx == 4 or tx == 8 or tx == 12 or tx == 16
+    if plate(5, 8) and plate(10, 5) and plate(14, 10) then
+        return 3, {5, 10, 14}, {8, 5, 10}
+    end
+    return nil
+end
+
+-- Retaining the visible fixture coordinates keeps the controller from
+-- accidentally pressing an unconfirmed rune while routing to its intended
+-- target. Confirmed notes may be crossed, but avoiding them costs nothing.
+function puzzle_rune_fixture_at(tx, ty)
+    if PUZZLE_KIND == 0 or emu:read8(PUZZLE_KIND) ~= 2 then return false end
+    local count, xs, ys = puzzle_rune_layout()
+    if not count then return false end
+    for i = 1, count do
+        if xs[i] == tx and ys[i] == ty then return true end
+    end
+    return false
+end
+
+-- The phase switch's call-and-response row (rune_row.c): four note plates
+-- staggered across the centre road.
+PHASE_PLATE_X, PHASE_PLATE_Y = {4, 8, 12, 16}, {7, 9, 7, 9}
+function puzzle_phase_fixture_at(tx, ty)
+    if PUZZLE_KIND == 0 or emu:read8(PUZZLE_KIND) ~= 3 then return false end
+    for i = 1, 4 do
+        if tx == PHASE_PLATE_X[i] and ty == PHASE_PLATE_Y[i] then return true end
+    end
+    return false
 end
 
 function exact_body_goal_step(px, py, goal_x, goal_y)
@@ -1724,12 +1760,10 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
     local route_screen = route_world == 1 and emu:read8(RS + 18)
         or emu:read8(RS + 19)
     if px == goal_x and py == goal_y then return 0 end
-    if body_goal_pixel_route
-        and body_goal_pixel_route.goal_x == goal_x
-        and body_goal_pixel_route.goal_y == goal_y
-        and body_goal_pixel_route.room == route_room
-        and body_goal_pixel_route.world == route_world
-        and body_goal_pixel_route.screen == route_screen then
+    local route_key = string.format("%d,%d,%d,%d,%d",
+        goal_x, goal_y, route_room, route_world, route_screen)
+    local body_goal_pixel_route = body_goal_pixel_routes[route_key]
+    if body_goal_pixel_route then
         if body_goal_pixel_route.dirs[start] then
             return body_goal_pixel_route.dirs[start]
         end
@@ -1767,11 +1801,13 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
             end
         end
     end
+    -- Bound the cache: a fresh room or a wandering goal starts over.
+    if body_goal_pixel_route_count >= 8 then
+        body_goal_pixel_routes, body_goal_pixel_route_count = {}, 0
+    end
+    body_goal_pixel_route_count = body_goal_pixel_route_count + 1
     if not found then
-        body_goal_pixel_route = {
-            goal_x=goal_x, goal_y=goal_y, room=route_room,
-            world=route_world, screen=route_screen, dirs={}, unreachable=true
-        }
+        body_goal_pixel_routes[route_key] = {dirs={}, unreachable=true}
         return nil
     end
     local dirs, node = {}, found
@@ -1779,10 +1815,7 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
         dirs[previous[node]] = step[node]
         node = previous[node]
     end
-    body_goal_pixel_route = {
-        goal_x=goal_x, goal_y=goal_y, room=route_room,
-        world=route_world, screen=route_screen, dirs=dirs
-    }
+    body_goal_pixel_routes[route_key] = {dirs=dirs}
     return dirs[start]
 end
 
@@ -1795,9 +1828,9 @@ function body_goal_step(px, py, goal_x, goal_y)
     -- 60k-position BFS merely to walk in from a distant doorway.
     if (QUINTRA_ARENA_W > 160 or QUINTRA_ARENA_H > 136)
         -- Five-note district phrases can place an unsolved center rune on the
-        -- coarse shortest path between two distant notes. The four-panel
-        -- Aether Lattice likewise needs an exact approach that treats its
-        -- other panels as contact hazards; a coarse route can oscillate at a
+        -- coarse shortest path between two distant notes. The phase switch's
+        -- note row likewise needs an exact approach that treats its other
+        -- plates as contact hazards; a coarse route can oscillate at a
         -- colonnade forever. Keep the fixture-aware pixel route across the
         -- whole field for both authored roles.
         and not (PUZZLE_KIND ~= 0
@@ -1879,6 +1912,12 @@ end
 puzzle_policy_room = -1
 puzzle_rune_index = 1
 puzzle_rune_stepoff = false
+-- Phase-switch listener (#608): the phrase heard in the echo, the plate that
+-- was flashing last frame, when the last echo note began, how many notes the
+-- pilot has played, and the plate its feet were on last frame.
+phase_phrase, phase_flash, phase_last_note = {}, 0, -1000
+phase_playing, phase_progress, phase_feet = false, 0, 0
+phase_provoke, phase_arrive_frame = 1, -1000
 push_last_x, push_last_y, push_since = -1, -1, 0
 push_vertical_first = false
 
@@ -1903,6 +1942,100 @@ function puzzle_run_seed(room)
         (room * 0x9E3779B9) % 4294967296)
 end
 
+-- Phase switch (#608): a call-and-response row, not the retired XOR panel
+-- lattice. On entry (and 40 frames after any wrong press) the room plays its
+-- 3-5 note phrase by flashing plates to BGT_NOTE_FLASH, one note every 24
+-- frames; presses during that echo are ignored. The hero then walks the
+-- plates in that order. A correct press only voices its plate; a wrong one
+-- resets progress and replays the echo. The finished phrase paints all four
+-- plates lit. The pilot listens to the flashes, plays what it heard, and
+-- starts listening again whenever an echo note lands off its own plate.
+local PHASE_NOTE_GAP = 30   -- echo notes are 24 frames apart
+local PHASE_FLASH_TILE = 121
+function phase_plate_under(px, py)
+    local tx, ty = math.floor((px + 8) / 8), math.floor((py + 12) / 8)
+    for i = 1, 4 do
+        if tx == PHASE_PLATE_X[i] and ty == PHASE_PLATE_Y[i] then return i end
+    end
+    return 0
+end
+
+function phase_switch_step(room, px, py, frame)
+    if TM == 0 then return nil end
+    local lit, flash = 0, 0
+    for i = 1, 4 do
+        local tile = emu:read8(TM + PHASE_PLATE_Y[i] * 20 + PHASE_PLATE_X[i])
+        if rune_tile_is_lit(tile) then lit = lit + 1 end
+        if tile == PHASE_FLASH_TILE then flash = i end
+    end
+    if lit == 4 then return nil end
+    local feet = phase_plate_under(px, py)
+    local arrived = feet ~= 0 and feet ~= phase_feet
+    if arrived then phase_arrive_frame = frame end
+    phase_feet = feet
+    -- A press voices its plate on the frame the feet land. Any other flash
+    -- onset is the room's echo.
+    local own = flash == feet and frame - phase_arrive_frame <= 3
+    if flash ~= 0 and flash ~= phase_flash and not own then
+        if phase_playing or frame - phase_last_note > PHASE_NOTE_GAP then
+            phase_phrase, phase_playing, phase_progress = {}, false, 0
+        end
+        phase_phrase[#phase_phrase + 1] = flash
+        phase_last_note = frame
+    end
+    phase_flash = flash
+    if not phase_playing and #phase_phrase >= 3
+        and frame - phase_last_note > PHASE_NOTE_GAP then
+        phase_playing, phase_progress = true, 0
+    end
+    local plate
+    if phase_playing then
+        if arrived and feet == phase_phrase[phase_progress + 1] then
+            phase_progress = phase_progress + 1
+        end
+        if phase_progress >= #phase_phrase then
+            -- Played it all but the row is not lit: the phrase was misheard.
+            -- Press anything; a wrong note replays the echo.
+            phase_playing, phase_phrase, phase_progress = false, {}, 0
+        else
+            plate = phase_phrase[phase_progress + 1]
+        end
+    end
+    if not plate then
+        if frame - phase_last_note <= 240 then
+            -- Listening (or the echo is about to start): hold still, off
+            -- the plates, so no echo note is mistaken for a press.
+            if DEBUG and frame % 120 == 0 then
+                debug_log(string.format(
+                    "BOTPHASE f=%d room=%d mode=listen heard=%d pos=%d,%d",
+                    frame, room, #phase_phrase, px, py))
+            end
+            if feet ~= 0 then
+                return PHASE_PLATE_Y[feet] == 7 and KEY_DOWN or KEY_UP
+            end
+            return 0
+        end
+        -- Arrived mid-echo or after it: provoke a replay by pressing plates
+        -- in turn until one is wrong.
+        if arrived and feet == phase_provoke then
+            phase_provoke = phase_provoke % 4 + 1
+        end
+        plate = phase_provoke
+    end
+    if DEBUG and frame % 120 == 0 then
+        debug_log(string.format(
+            "BOTPHASE f=%d room=%d mode=%s heard=%d progress=%d plate=%d pos=%d,%d",
+            frame, room, phase_playing and "play" or "provoke", #phase_phrase,
+            phase_progress, plate, px, py))
+    end
+    -- Step off a plate before pressing it again (the row latches contact).
+    if feet == plate then
+        return PHASE_PLATE_Y[plate] == 7 and KEY_DOWN or KEY_UP
+    end
+    return body_goal_step(px, py,
+        PHASE_PLATE_X[plate] * 8 - 8, PHASE_PLATE_Y[plate] * 8 - 12)
+end
+
 -- Solve every authored non-combat room from its visible fixture. The policy
 -- has no puzzle-state shortcut: it walks to the cairn and pushes it, follows
 -- the seed-stable stage-length rune order one tile at a time, and touches the phase
@@ -1917,6 +2050,11 @@ function puzzle_controller_step(room, px, py, frame)
         puzzle_policy_room = room
         puzzle_rune_index = 1
         puzzle_rune_stepoff = false
+        -- Listen from entry: the echo starts 20 frames after the room is
+        -- prepared.
+        phase_phrase, phase_flash, phase_last_note = {}, 0, frame
+        phase_playing, phase_progress, phase_feet = false, 0, 0
+        phase_provoke, phase_arrive_frame = 1, -1000
         push_last_x, push_last_y, push_since = -1, -1, frame
         push_vertical_first = false
     end
@@ -1982,19 +2120,16 @@ function puzzle_controller_step(room, px, py, frame)
         return body_goal_step(px, py, goal_x, goal_y)
     elseif kind == 2 and locked ~= 0 then
         local seed = puzzle_run_seed(room)
-        local stage = emu:read8(RS + 11)
-        local rune_count = stage == 0 and 3 or (stage == 1 and 4 or 5)
-        local rune_x, rune_y
+        local rune_count, rune_x, rune_y = puzzle_rune_layout()
+        if not rune_count then return nil end
         local order
         if rune_count == 3 then
             local orders = {
                 {0, 1, 2}, {0, 2, 1}, {1, 0, 2},
                 {1, 2, 0}, {2, 0, 1}, {2, 1, 0}
             }
-            rune_x, rune_y = {5, 10, 14}, {8, 5, 10}
             order = orders[(math.floor(seed / 256) % 6) + 1]
         else
-            rune_x, rune_y = {3, 16, 4, 15, 10}, {4, 4, 12, 12, 8}
             order = {}
             local at = (seed % 256) % rune_count
             local step = rune_count == 4
@@ -2005,8 +2140,8 @@ function puzzle_controller_step(room, px, py, frame)
                 at = (at + step) % rune_count
             end
         end
-        -- A wrong or high-speed contact visibly resets every rune to tile 33.
-        -- Keep the controller's objective synchronized with that public
+        -- A wrong or high-speed contact visibly resets every rune to its idle
+        -- note tile. Keep the controller's objective synchronized with that public
         -- feedback instead of retaining a stale third-rune index forever.
         -- Conversely, a crystal-colored floor tile proves that the expected
         -- prefix was accepted even if the pilot crossed it between samples.
@@ -2015,7 +2150,7 @@ function puzzle_controller_step(room, px, py, frame)
             local visible_rune = order[step_index] + 1
             local visible_tile = emu:read8(
                 TM + rune_y[visible_rune] * 20 + rune_x[visible_rune])
-            if visible_tile == 33 then break end
+            if not rune_tile_is_lit(visible_tile) then break end
             visible_progress = step_index
         end
         local visible_next = math.min(rune_count, visible_progress + 1)
@@ -2034,7 +2169,7 @@ function puzzle_controller_step(room, px, py, frame)
                 rune, emu:read8(TM + ty * 20 + tx), px, py, goal_x, goal_y))
         end
         if not puzzle_rune_stepoff
-            and emu:read8(TM + ty * 20 + tx) ~= 33 then
+            and rune_tile_is_lit(emu:read8(TM + ty * 20 + tx)) then
             puzzle_rune_stepoff = true
             goal_x = (tx + 1) * 8 - 8
         elseif puzzle_rune_stepoff
@@ -2048,46 +2183,7 @@ function puzzle_controller_step(room, px, py, frame)
         end
         return body_goal_step(px, py, goal_x, goal_y)
     elseif kind == 3 then
-        local bit = dungeon_local(room, emu:read8(RS + 11))
-            == emu:read8(RS + 44) and 4 or 1
-        if math.floor(emu:read8(RS + 28) / bit) % 2 ~= 0 then return nil end
-        -- Solve the visible four-panel Aether Lattice instead of walking to
-        -- the empty centre between panels and hoping to brush the right
-        -- switches. Lit panels are logical 1s; each contact applies its
-        -- published line mask. The transform is invertible, so exactly one
-        -- subset changes the observed state to 0x0F. Route to the first
-        -- required panel while exact_body_goal_step treats every other panel
-        -- as a contact hazard; recompute from the new visible state after
-        -- each accepted press.
-        local xs, masks = {4, 8, 12, 16}, {3, 7, 14, 12}
-        local state = 0
-        for i = 1, 4 do
-            if emu:read8(TM + 8 * 20 + xs[i]) ~= 33 then
-                state = state + 2 ^ (i - 1)
-            end
-        end
-        for subset = 0, 15 do
-            local candidate = state
-            for i = 1, 4 do
-                if math.floor(subset / 2 ^ (i - 1)) % 2 == 1 then
-                    candidate = xor32(candidate, masks[i])
-                end
-            end
-            if candidate == 15 then
-                for i = 1, 4 do
-                    if math.floor(subset / 2 ^ (i - 1)) % 2 == 1 then
-                        if DEBUG and frame % 120 == 0 then
-                            debug_log(string.format(
-                                "BOTPHASE f=%d room=%d state=%X subset=%X panel=%d pos=%d,%d",
-                                frame, room, state, subset, i, px, py))
-                        end
-                        return body_goal_step(
-                            px, py, xs[i] * 8 - 8, 8 * 8 - 12)
-                    end
-                end
-            end
-        end
-        return 0
+        return phase_switch_step(room, px, py, frame)
     end
     return nil
 end
@@ -3656,9 +3752,25 @@ while frames < LIMIT do
             -- It was not collected before the controller crossed the exit.
             boss_relics_missed, boss_relic_pending = boss_relics_missed + 1, 0
         elseif boss_relic_slot < 0 and EN ~= 0 then
+            -- Since #479 every Colossus also drops an Iron Heart (table 10)
+            -- beside the class relic. Bind the class relic when both are on
+            -- the floor; an Iron Heart is only the relic when the class roll
+            -- itself was table 10 (two hearts, no other passive).
+            local relic_skip_heart = false
+            for boss_relic_scan = 0, 31 do
+                local q = EN + boss_relic_scan * 28
+                if emu:read8(q) == 3 and emu:read8(q + 1) % 2 == 1
+                    and emu:read8(q + 17) == 3
+                    and emu:read8(q + 18) >= 11 and emu:read8(q + 18) <= 19 then
+                    relic_skip_heart = true
+                    break
+                end
+            end
             for boss_relic_scan = 0, 31 do
                 boss_relic_ptr = EN + boss_relic_scan * 28
                 if emu:read8(boss_relic_ptr) == 3
+                    and not (relic_skip_heart
+                        and emu:read8(boss_relic_ptr + 18) == 10)
                     and emu:read8(boss_relic_ptr + 1) % 2 == 1
                     and emu:read8(boss_relic_ptr + 17) == 3
                     -- A banked pickup constructor can cross the observer's
@@ -3674,6 +3786,7 @@ while frames < LIMIT do
                     -- a despawn only counts as collection if the cartridge
                     -- really inserted it into player.inventory at offset 24.
                     boss_relic_item_id = emu:read8(boss_relic_ptr + 18) + 10
+                    boss_relic_hp_max = PL ~= 0 and emu:read8(PL + 1) or 0
                     boss_relics_seen = boss_relics_seen + 1
                     if DEBUG then
                         debug_log(string.format(
@@ -3689,7 +3802,14 @@ while frames < LIMIT do
             if emu:read8(boss_relic_ptr) ~= 3
                 or emu:read8(boss_relic_ptr + 1) % 2 == 0 then
                 boss_relic_owned = false
-                if PL ~= 0 and boss_relic_item_id ~= 0xFF then
+                -- An Iron Heart (id 20) raises hp_max, or at HP_CAP (16)
+                -- heals instead; either way it never enters inventory.
+                if PL ~= 0 and boss_relic_item_id == 20
+                    and (emu:read8(PL + 1) > boss_relic_hp_max
+                        or emu:read8(PL + 1) >= 16) then
+                    boss_relic_owned = true
+                end
+                if not boss_relic_owned and PL ~= 0 and boss_relic_item_id ~= 0xFF then
                     for boss_relic_inventory_slot = 0, 15 do
                         if emu:read8(PL + 24 + boss_relic_inventory_slot)
                             == boss_relic_item_id then

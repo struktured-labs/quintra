@@ -9,6 +9,12 @@
 // 2x hero plus spark/tear OBJ tiles live in OBJ bank 1 from 0. Nothing here
 // reads palette RAM: every colour comes from ROM tables (WasmBoy and the
 // MiSTer core do not return BCPD/OCPD reads).
+//
+// PARKED (#572): Carmelo kept main's reworked GAME OVER (#189, gameover.c),
+// so this card is compiled out. Build with -DQUINTRA_DEATH_CARD and point
+// gameover_enter/gameover_tick at death_screen_enter/death_screen_tick
+// (and call death_record_now from room_start_death) to revive it.
+#ifdef QUINTRA_DEATH_CARD
 
 #include <gb/gb.h>
 #include <gb/cgb.h>
@@ -507,3 +513,5 @@ screen_id_t death_screen_tick(u8 keys, u8 pressed) BANKED {
     }
     return SCREEN_SELF;
 }
+
+#endif  // QUINTRA_DEATH_CARD

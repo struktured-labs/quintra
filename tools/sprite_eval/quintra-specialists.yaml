@@ -1,0 +1,90 @@
+# Quintra dungeon specialists (#502): 16x16 bodies for Veil Magus, Hex Walker, Zag Dart and
+# Fuse Hurler, replacing 8x8 tiles that read as blobs at 1x.
+# Refs ($QUINTRA_SPECIALIST_REFS) come from scripts/export_specialist_refs.py: <name>_anchor.png
+# is the shipped 16x16 Bane Brute in that specialist's OBJ palette (size and style anchor only).
+# Run: SPRITE_EVAL_CONFIG=tools/sprite_eval/quintra-specialists.yaml scripts/sprite_eval.sh run \
+#        --subject all --view front --judges claude,openai --out tmp/sprite_eval/specialists
+project: quintra-specialists
+target: {width: 16, height: 16, colors: 3}    # 3 colours + transparent (GBC OBJ palette)
+outline_index: 2                             # index 2 is the dark outline
+render_scale: 4
+background: {png: "${QUINTRA_SPECIALIST_REFS}/floor.png"}
+style: >-
+  Retro Game Boy Color top-down action game monster sprite sheet, true low-resolution pixel art shown
+  enlarged with big crisp square pixels, no anti-aliasing, no gradients, no glow, flat solid black background.
+prompt: |-
+  {style}
+  The reference image ({reference_names}) is a {width}x{height} pixel monster from the same game (a different monster),
+  shown for size and style only.
+  Exactly {frames} frames in one row, each in its own square of equal size, with a wide gap between them, the same feet line:
+  Frame 1 (left): the {first_reference} reference, redrawn exactly as it is.
+  Frame 2 (right): a NEW {width}x{height} pixel monster: {look}. {view_desc} {variant}{features_line}
+  Frame 2 fills most of its {width}x{height} square like the reference does, with ONE bold readable silhouette that a
+  player recognises at 1x on a tiny Game Boy screen. A 1-pixel dark outline all round.
+  Only {color_count} colours plus the background: {colors_desc}. Big simple readable shapes, strong clean
+  silhouette, no texture noise, no single stray pixels. No text, no labels, no borders.{critique}
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2
+  output_frame: 1
+  style_refs: false
+views:
+  front:
+    desc: "Seen from the front and slightly above, as in a top-down Zelda-style dungeon, facing the viewer."
+    beats: none
+    variants:
+      bold: "Chunky and bold: a big head or hood and a compact body, the key feature oversized so it reads."
+      iconic: "Iconic and simple: the fewest shapes that say what it is, high contrast between body and accent."
+gates:
+  palette_mean_max: 45
+  height_tol: 4
+  mass_lo: 0.45
+  mass_hi: 1.30
+  width_min: 0.50
+  speckle_max: 6
+  orphans_max: 0
+  outline_ring_min: 0.70
+  contrast_min: 0       # the OBJ palettes fix a dark outline; floors vary by stage, so body colour carries contrast
+judges:
+  panel: [claude, openai]   # no Gemini key on this host
+  claude_model: opus
+  openai_model: gpt-5.5
+budget:
+  n: 6
+  top: 3
+  refine_passes: 1
+  refine_n: 3
+  max_usd: 15
+  cap_usd: 300
+  ledger: ~/.local/share/argon_usage.jsonl
+subjects:
+  veil_magus:
+    palette: ["#6b5aa5", "#181831", "#e7b5ff"]   # OBJ 6 (stage pal; Shadow Keep shown)
+    look: "a hooded sorcerer that blinks in, casts one bolt and vanishes: a tall pointed hood with two glowing eyes in a dark face, a flowing robe, one hand raised holding a small glowing orb"
+    colors_desc: "ONE dark outline colour (also the shadowed face inside the hood), ONE mid body colour (violet robe), ONE pale accent (glowing eyes and orb, robe trim)"
+    anchor: "${QUINTRA_SPECIALIST_REFS}/veil_magus_anchor.png"
+    references: {REFERENCE: "${QUINTRA_SPECIALIST_REFS}/veil_magus_anchor.png"}
+    notes: ["the two glowing eyes under the hood read at 1x", "no legs: the robe hem reaches the ground"]
+  hex_walker:
+    palette: ["#4263e7", "#2131a5", "#a5c6ff"]   # OBJ 3 crawler
+    look: "a blue wizard in a robe and wide pointed wizard hat who walks, stops and casts a bolt: a round face, a hooked staff or wand in one hand, short legs and boots under the robe"
+    colors_desc: "ONE dark navy outline colour, ONE mid blue body colour (robe and hat), ONE pale blue-white accent (face, hat band, wand tip)"
+    anchor: "${QUINTRA_SPECIALIST_REFS}/hex_walker_anchor.png"
+    references: {REFERENCE: "${QUINTRA_SPECIALIST_REFS}/hex_walker_anchor.png"}
+    notes: ["the wizard hat brim is the widest shape", "legs and boots visible so it reads as a walker"]
+  zag_dart:
+    palette: ["#ffc621", "#946300", "#ffff73"]   # OBJ 5 coin
+    look: "a fast zig-zagging wasp: a striped pointed abdomen with a stinger, a small head with big eyes, two pairs of wide wings spread out to the sides, seen from above"
+    colors_desc: "ONE dark amber-brown outline colour (also the stripes), ONE gold body colour, ONE pale yellow accent (wings and eyes)"
+    anchor: "${QUINTRA_SPECIALIST_REFS}/zag_dart_anchor.png"
+    references: {REFERENCE: "${QUINTRA_SPECIALIST_REFS}/zag_dart_anchor.png"}
+    notes: ["wings spread wide so the silhouette reads as a flyer", "stinger points down"]
+  fuse_hurler:
+    palette: ["#ff6363", "#842121", "#ffd631"]   # OBJ 4 heart
+    look: "a squat goblin bomber that lobs fused bombs: big pointed ears, a grinning face, holding a round black bomb with a lit sparking fuse above its head with both arms"
+    colors_desc: "ONE dark red-brown outline colour (also the bomb), ONE red body colour, ONE yellow accent (fuse spark, eyes, belt)"
+    anchor: "${QUINTRA_SPECIALIST_REFS}/fuse_hurler_anchor.png"
+    references: {REFERENCE: "${QUINTRA_SPECIALIST_REFS}/fuse_hurler_anchor.png"}
+    notes: ["the bomb held overhead is the key read", "the lit fuse spark is the brightest pixel"]
