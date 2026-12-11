@@ -158,6 +158,7 @@ scripts/test_prism_toggle.py
 scripts/test_procgen_parity.py
 scripts/test_pyboy_env.py
 scripts/test_quest_guidance.py
+scripts/test_ram_room0.py
 scripts/test_reaper_controller.py
 scripts/test_reaper_cues.py
 scripts/test_reaper_link.py

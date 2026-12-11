@@ -1744,6 +1744,15 @@ void procgen_generate_room_body(void) BANKED {
                     // designed in content/src/stages.rs, not hard-coded here.
                     u8 eid = dungeon_director_pick_stage_enemy(
                         run_state.bosses_beaten);
+                    // #203: the run's first room is no place for a Facet
+                    // Ram's armor and 6-damage rear shot; 8-HP ranged heroes
+                    // died there in seconds. Swap it for a Blue Crawler
+                    // (stage 1's first pool entry) after the same roll, so
+                    // the RNG stream and the Ram's weight everywhere else are
+                    // unchanged. room_counter is the stage graph cell, so
+                    // this is stage 1's room 0 (cell 0) and nowhere else.
+                    if (eid == ENEMY_FACET_RAM && run_state.room_counter == 0)
+                        eid = ENEMY_BLUE_CRAWLER;
                     // Mire Spores arm inside a 40px Manhattan radius. An
                     // ordinary three-tile entry rejection can still place a
                     // mine roughly 24px from the arriving feet box, forcing
