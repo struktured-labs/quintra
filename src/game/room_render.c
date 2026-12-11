@@ -82,7 +82,23 @@ static void present_labels(void) {
     if (procgen_current_room_is_boss) return;
     if (RUN_IN_RIFT_DEN()) return;
     if (run_state.world_mode) {
-        hold_static_sign();
+        // #739: a field wider or taller than the screen pans, and a sign
+        // painted in world space then reads as a stray "ILD" on the grass.
+        // There RIFTWILD plays the dungeon's two-second beat and row 1
+        // streams back. The label kind remembers the field (0x80 | screen,
+        // never a district or directive kind), so a redraw of the same
+        // field (Pack, map, resume) keeps the plain terrain.
+        u8 field = (u8)(0x80 | run_state.world_screen);
+        if (room_world_width > ROOM_VIEW_W_PX
+            || room_world_height > ROOM_VIEW_H_PX) {
+            room_label_phase = 0;
+            room_pending_directive = 0;
+            if (room_district_label_kind == field) return;
+            room_district_label_kind = field;
+            room_district_label_ticks = 120;
+        } else {
+            hold_static_sign();
+        }
         tiles_draw_area_label(RUN_RIFTWILD_IS_HOLLOW() ? 17 : 1);
         return;
     }
