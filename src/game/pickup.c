@@ -450,7 +450,10 @@ static void pickup_near_callout(entity_t *e, u8 palette, u8 tile) {
 }
 
 void pickup_update(entity_t *e, u8 idx) BANKED {
-    if (e->ai_data[0] == PICKUP_WILDCARD) {
+    // One read of the kind (#527): each e->ai_data[0] test in this chain
+    // reloaded e and re-added the offset, about 40 cycles apiece.
+    u8 kind = e->ai_data[0];
+    if (kind == PICKUP_WILDCARD) {
         // Violet/red/gold cycling is an explicit risk tell: this is neither
         // ordinary loot nor a guaranteed upgrade. It remains optional.
         e->state++;
@@ -460,7 +463,7 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
     }
     // Shop wares are permanent until bought; state counts a retry delay.
     // They never magnetize (flying wares would force accidental purchases).
-    if (e->ai_data[0] == PICKUP_SHOP) {
+    if (kind == PICKUP_SHOP) {
         // Keep the actual heart/relic art assigned by the shop generator.
         // Older builds overwrote every ware with the same orange sale glyph,
         // making paid stock look like broken loose currency. ai_data[4] is a
@@ -482,27 +485,27 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
     // Floor relics and vials share the latch: a capped Iron Heart used to
     // say HPMAX once, then refuse silently forever because nothing re-armed
     // its ai_data[4] (the Stage 1 "white heart I can't pick up").
-    if (e->ai_data[0] == PICKUP_HEART_HALF
-        || e->ai_data[0] == PICKUP_MP
-        || e->ai_data[0] == PICKUP_COIN_1
-        || e->ai_data[0] == PICKUP_COIN_5
-        || e->ai_data[0] == PICKUP_ITEM
-        || e->ai_data[0] == PICKUP_ANTIDOTE) {
+    if (kind == PICKUP_HEART_HALF
+        || kind == PICKUP_MP
+        || kind == PICKUP_COIN_1
+        || kind == PICKUP_COIN_5
+        || kind == PICKUP_ITEM
+        || kind == PICKUP_ANTIDOTE) {
         if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
         else if (e->ai_data[4]) e->ai_data[4]--;
     }
     // Hunger-blocked hearts draw in the pale bone palette (OBJ 0) so they
     // read as "not available" instead of as a broken pickup.
-    if (e->ai_data[0] == PICKUP_HEART_HALF)
+    if (kind == PICKUP_HEART_HALF)
         e->palette = STATUS_PLAYER_HEALING_BLOCKED() ? 0x00 : 0x04;
-    if (e->ai_data[0] == PICKUP_MERCHANT) {
+    if (kind == PICKUP_MERCHANT) {
         // The floor labels and HUD identify each price; this one small thought
         // bubble tells a nearby player that the character is actually a
         // trader. state_timer is otherwise unused by permanent residents.
         pickup_near_callout(e, 0x05, SPR_MERCHANT_CALLOUT);
         return;
     }
-    if (e->ai_data[0] == PICKUP_LOREKEEPER) {
+    if (kind == PICKUP_LOREKEEPER) {
         // The arrival-only slot contains an open-scroll bubble here (rather
         // than the merchant's coin). It makes the authored lore fixture read
         // as someone worth approaching without adding a modal text screen or
@@ -510,30 +513,30 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
         pickup_near_callout(e, 0x06, SPR_MERCHANT_CALLOUT);
         return;
     }
-    if (e->ai_data[0] == PICKUP_WAYFARER) {
+    if (kind == PICKUP_WAYFARER) {
         // Dungeon sprite slot 79 already carries a different stage-native
         // creature silhouette in each biome. A small sparkle is the neutral
         // "this one will talk" cue; slot 125 remains combat's Dread Bell.
         pickup_near_callout(e, 0x06, SPR_FX_MUZZLE);
         return;
     }
-    if (pickup_is_town_resident(e->ai_data[0])) return;
-    if (e->ai_data[0] == PICKUP_FARFOLD_RELIC) {
+    if (pickup_is_town_resident(kind)) return;
+    if (kind == PICKUP_FARFOLD_RELIC) {
         e->palette = treasure_cache_guarded() ? 4 : 6;
         return;
     }
-    if (e->ai_data[0] == PICKUP_RIFTWELL
-        || e->ai_data[0] == PICKUP_WAYGEAR
-        || e->ai_data[0] == PICKUP_HOLLOW_RELIC) return;
-    if (e->ai_data[0] == PICKUP_BOON_CHOICE) {
+    if (kind == PICKUP_RIFTWELL
+        || kind == PICKUP_WAYGEAR
+        || kind == PICKUP_HOLLOW_RELIC) return;
+    if (kind == PICKUP_BOON_CHOICE) {
         // A directive can resolve while the champion stands on the nearest
         // safe reward cell. Preserve the visible two-way decision long
         // enough to step back and choose instead of auto-taking one branch.
         if (e->state) e->state--;
         return;
     }
-    if (e->ai_data[0] == PICKUP_RIFT_SIGIL) return;
-    if (e->ai_data[0] == PICKUP_SHOP_TAG) {
+    if (kind == PICKUP_RIFT_SIGIL) return;
+    if (kind == PICKUP_SHOP_TAG) {
         // ai_data[1] names the ware slot this tag advertises. A sale marker
         // must vanish with sold stock rather than leaving a ghost price over
         // an empty tile (or over a later entity that reuses the slot).
@@ -548,7 +551,7 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
     // Weapon orbs: permanent, stationary, guarded by a pickup-grace timer.
     // They also require a fresh A press to trade: walking across a dropped
     // orb must never silently replace a champion's primary weapon.
-    if (e->ai_data[0] == PICKUP_WEAPON) {
+    if (kind == PICKUP_WEAPON) {
         if (e->state > 0) e->state--;
         if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
         else if (e->ai_data[4]) e->ai_data[4]--;

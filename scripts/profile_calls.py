@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""Headless inclusive-time call profiler for the room loop (#527).
+
+PC sampling once per pb.tick() is phase-locked to a lagging loop, and an
+exclusive-time profiler stamped only on function entry charges static
+(unhooked) code to whichever hooked function ran last. This one does
+neither. It hooks the entry of every function the compiler emitted (from
+obj/**/*.asm "; Function" markers + rom/working/quintra.noi) AND the real
+return address read off the stack at entry, so every activation gets its
+true inclusive time.
+
+Time is PyBoy's own cycle counter (140448 per frame in CGB double
+speed); LY and DIV read from a hook are not reliable mid-frame clocks.
+
+    PYTHONPATH=scripts/quintra_sitecustomize uv run --with pyboy \
+        python scripts/profile_calls.py boss 2 [--frames 300] [--top 40]
+
+The scenario names are the ones scripts/perf_survey.py uses: "boss N"
+(0-based stage) runs that survey's phase-2 boss setup.
+"""
+import argparse
+import collections
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+ROOT = Path(__file__).resolve().parent.parent
+NOI = ROOT / "rom/working/quintra.noi"
+CYCLES_PER_FRAME = 140448          # CGB double speed, PyBoy _cycles()
+
+
+def code_symbols():
+    names = set()
+    for asm in (ROOT / "obj").rglob("*.asm"):
+        for line in asm.read_text(errors="replace").splitlines():
+            if line.startswith("; Function "):
+                names.add(line.split()[2])
+    addrs = {}
+    for line in NOI.read_text().splitlines():
+        m = re.match(r"DEF _(\S+) 0x([0-9A-Fa-f]+)$", line)
+        if m and m.group(1) in names:
+            v = int(m.group(2), 16)
+            bank, a = v >> 16, v & 0xFFFF
+            if a < 0x8000:
+                addrs[m.group(1)] = (0 if a < 0x4000 else bank, a)
+    return addrs
+
+
+class Profiler:
+    def __init__(self, pb):
+        self.pb = pb
+        self.frame = 0
+        self.stack = []             # [name, t_entry, sp_entry, child_time]
+        self.incl = collections.Counter()
+        self.excl = collections.Counter()
+        self.calls = collections.Counter()
+        self.edges = collections.Counter()   # (parent, child) -> incl
+        self.hooked = {}            # (bank, addr) -> set of roles
+        self.entry_name = {}
+        self.unmatched = 0
+        self.active = False
+
+    # -- clock ---------------------------------------------------------
+    def now(self):
+        return self.pb._cycles()
+
+    # -- hooks ---------------------------------------------------------
+    def install(self, syms):
+        for name, (bank, a) in syms.items():
+            self.entry_name[(bank, a)] = name
+            self._hook(bank, a, "entry")
+
+    def _hook(self, bank, a, role):
+        key = (bank, a)
+        roles = self.hooked.get(key)
+        if roles is None:
+            try:
+                self.pb.hook_register(bank, a, self._dispatch, key)
+            except ValueError:      # the harness already hooks it
+                self.hooked[key] = set()
+                return
+            self.hooked[key] = {role}
+        else:
+            roles.add(role)
+
+    def _dispatch(self, key):
+        if not self.active:
+            return
+        roles = self.hooked[key]
+        sp = self.pb.register_file.SP
+        t = self.now()
+        if "ret" in roles:
+            self._pop_to(sp, t)
+        if "entry" in roles:
+            self._enter(self.entry_name[key], sp, t)
+
+    def _enter(self, name, sp, t):
+        mem = self.pb.memory
+        ret = mem[sp] | (mem[(sp + 1) & 0xFFFF] << 8)
+        if ret < 0x8000:
+            # Any return address: GBDK's banked trampoline resumes at an
+            # address that does not follow a CALL opcode.
+            bank = 0 if ret < 0x4000 else mem[0xFF90]
+            if "ret" not in self.hooked.get((bank, ret), ()):
+                self._hook(bank, ret, "ret")
+        self.stack.append([name, t, sp, 0])
+
+    def _pop_to(self, sp, t):
+        # Returned frames are those whose entry SP is below the current SP.
+        while self.stack and self.stack[-1][2] < sp:
+            name, t0, _, child = self.stack.pop()
+            dt = t - t0
+            self.calls[name] += 1
+            if not any(f[0] == name for f in self.stack):
+                self.incl[name] += dt
+            self.excl[name] += dt - child
+            if self.stack:
+                self.stack[-1][3] += dt
+                self.edges[(self.stack[-1][0], name)] += dt
+
+    def tick(self):
+        self.pb.tick()
+        self.frame += 1
+
+
+LST_INSN = re.compile(r"^\s+([0-9A-F]{8}) (?:[0-9A-Fr]{2}\s?)+\s*\[\s*(\d+)(?:/\s*\d+)?\]\s+\d+\s+(.*)$")
+
+
+def function_lines(func):
+    """Basic blocks [bank, addr, cycles, {c_line: cycles}] of one function, from
+    its compiler listing; addresses rebased on the linked symbol."""
+    noi = {}
+    for line in NOI.read_text().splitlines():
+        m = re.match(r"DEF _(\S+) 0x([0-9A-Fa-f]+)$", line)
+        if m:
+            noi[m.group(1)] = int(m.group(2), 16)
+    for lst in (ROOT / "obj").rglob("*.lst"):
+        text = lst.read_text(errors="replace").splitlines()
+        label = [i for i, l in enumerate(text)
+                 if re.search(rf"\s_{func}::?\s*$", l)]
+        if not label:
+            continue
+        # Rebase on this function's own symbol, or (static) on any global
+        # function of the same listing: one code area per file.
+        anchor = None
+        for j, l in enumerate(text):
+            m = re.search(r"\s_(\w+)::\s*$", l)
+            is_code = any("; Function " in t for t in text[max(0, j - 4):j])
+            if m and is_code and m.group(1) in noi \
+                    and (anchor is None or m.group(1) == func):
+                anchor = (j, m.group(1))
+        j, name = anchor
+        v = noi[name]
+        bank, base = v >> 16, v & 0xFFFF
+        if base < 0x4000:
+            bank = 0
+        area0 = base - int(text[j].split()[0], 16)
+        i = label[0]
+        # Basic blocks: a new block starts at a local label and after any
+        # jump, call or return, so one hook per block counts all of it.
+        out, cline, leader = [], "?", True
+        for l in text[i + 1:]:
+            if "; Function " in l:
+                break
+            if ";src/" in l:
+                cline = l.split(";src/", 1)[1].strip()[:90]
+                continue
+            if re.search(r"\d+\$:\s*$", l):
+                leader = True
+                continue
+            m = LST_INSN.match(l)
+            if not m:
+                continue
+            addr, cyc = area0 + int(m.group(1), 16), int(m.group(2))
+            if leader or not out:
+                out.append([bank, addr, cyc, {cline: cyc}])
+            else:
+                blk = out[-1]
+                blk[2] += cyc
+                blk[3][cline] = blk[3].get(cline, 0) + cyc
+            op = m.group(3).split()[0] if m.group(3).split() else ""
+            leader = op in ("jr", "jp", "call", "ret", "reti", "rst")
+        return out
+    raise SystemExit(f"no listing for {func}")
+
+
+def scenario_boss(stage):
+    from test_will_max import PLAYER, put16
+    from test_boss_identity import enter_boss
+    import perf_survey as ps
+    pb, boss = enter_boss(stage, keep_open=True)
+    put16(pb, PLAYER + 9, 72)
+    put16(pb, PLAYER + 11, 104)
+    pb.memory[boss + 14] = pb.memory[boss + 23] >> 1
+    ps.measure(pb, 120)
+    return pb, ps
+
+
+def main(argv):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("kind", choices=["boss"])
+    ap.add_argument("arg", type=int)
+    ap.add_argument("--frames", type=int, default=300)
+    ap.add_argument("--top", type=int, default=40)
+    ap.add_argument("--lines", default="",
+                    help="comma list: per-C-line cycle cost of these functions")
+    ap.add_argument("--children", default="room_tick,room_draw,entity_update_all,entity_draw_all")
+    a = ap.parse_args(argv)
+
+    pb, ps = scenario_boss(a.arg)
+    if a.lines:
+        return line_mode(pb, ps, a)
+    prof = Profiler(pb)
+    prof.install(code_symbols())
+    l0 = ps.loops(pb)
+    prof.active = True
+    for _ in range(a.frames):
+        ps.keep_alive(pb)
+        prof.tick()
+    prof.active = False
+    loops = (ps.loops(pb) - l0) & 0xFFFF
+    pb.stop(save=False)
+
+    total = a.frames * CYCLES_PER_FRAME
+    print(f"[profile] boss stage index {a.arg}: {a.frames} frames, "
+          f"{loops} loops = {60.0 * loops / a.frames:.1f} fps")
+    print(f"{'function':40s} {'incl%':>7s} {'excl%':>7s} {'calls/loop':>10s}")
+    for name, v in prof.incl.most_common(a.top):
+        print(f"{name:40s} {100 * v / total:7.2f} {100 * prof.excl[name] / total:7.2f} "
+              f"{prof.calls[name] / max(1, loops):10.2f}")
+    print("\n-- top exclusive --")
+    for name, v in prof.excl.most_common(a.top):
+        print(f"{name:40s} {100 * v / total:7.2f}  calls/loop {prof.calls[name] / max(1, loops):.2f}")
+    for parent in a.children.split(","):
+        kids = [(c, v) for (p, c), v in prof.edges.items() if p == parent]
+        kids.sort(key=lambda kv: -kv[1])
+        print(f"\n-- children of {parent} (incl% of all frames) --")
+        for c, v in kids[:20]:
+            print(f"  {c:38s} {100 * v / total:7.2f}")
+
+
+def line_mode(pb, ps, a):
+    hits = collections.Counter()
+    insns = {}
+    for func in a.lines.split(","):
+        for bank, addr, cyc, split in function_lines(func):
+            key = (bank, addr)
+            insns[key] = {f"{func}: {c}": v for c, v in split.items()}
+            try:
+                pb.hook_register(bank, addr, hits.update, (key,))
+            except ValueError:
+                pass
+    l0 = ps.loops(pb)
+    for _ in range(a.frames):
+        ps.keep_alive(pb)
+        pb.tick()
+    loops = (ps.loops(pb) - l0) & 0xFFFF
+    pb.stop(save=False)
+    # Listing cycles are T-states; in CGB double speed a frame is 140448.
+    per_line = collections.Counter()
+    for key, n in hits.items():
+        for cline, cyc in insns[key].items():
+            per_line[cline] += n * cyc
+    total = a.frames * CYCLES_PER_FRAME
+    print(f"[lines] {a.frames} frames, {loops} loops = {60.0 * loops / a.frames:.1f} fps")
+    print(f"[lines] {a.lines}: {100 * sum(per_line.values()) / total:.2f}% of all frames")
+    for cline, c in per_line.most_common(a.top):
+        print(f"{100 * c / total:6.2f}%  {cline}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
