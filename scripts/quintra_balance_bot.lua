@@ -2413,13 +2413,23 @@ function fold_star_pixel_step(room, px, py, ex, ey, fallback, max_range)
     local stride = QUINTRA_ARENA_W
     local max_x, max_y = QUINTRA_ARENA_W - 14, QUINTRA_ARENA_H - 16
     local start = py * stride + px
+    -- A moving target used to miss this exact-position cache on every
+    -- frame and re-run a pixel flood of up to PIXEL_SEARCH_NODE_CAP nodes
+    -- (~1.4M Lua calls); an 80k-frame Picsean trial then ran under 150 fps
+    -- and hit its host timeout (#603). Follow a route for up to 20 frames
+    -- while the target stays within 4 px, and re-check the lane before firing.
     if fold_star_pixel_route and fold_star_pixel_route.room == room
-        and fold_star_pixel_route.x == ex and fold_star_pixel_route.y == ey then
+        and math.abs(fold_star_pixel_route.x - ex) <= 4
+        and math.abs(fold_star_pixel_route.y - ey) <= 4
+        and emu:currentFrame() - fold_star_pixel_route.frame < 20 then
         if fold_star_pixel_route.dirs[start] then
             return fold_star_pixel_route.dirs[start], false
         end
         if fold_star_pixel_route.aims[start] then
-            return fold_star_pixel_route.aims[start], true
+            local aim = fold_star_pixel_route.x == ex and fold_star_pixel_route.y == ey
+                and fold_star_pixel_route.aims[start]
+                or fold_star_shot_lane(px, py, ex, ey, max_range)
+            if aim then return aim, true end
         end
     end
     if pixel_search_missed("fold", room, ex, ey) then return fallback, false end
@@ -2446,7 +2456,17 @@ function fold_star_pixel_step(room, px, py, ex, ey, fallback, max_range)
         if tail > PIXEL_SEARCH_NODE_CAP then break end
     end
     if not found then
-        pixel_search_mark_miss("fold", room, ex, ey)
+        -- An unreachable lane costs the full PIXEL_SEARCH_NODE_CAP flood. A
+        -- target jittering across a 16 px cell edge (79<->81) dodged the
+        -- one-cell, 45-frame miss memo and re-flooded every few frames (#603):
+        -- remember the 3x3 cell neighbourhood for three seconds instead.
+        local until_frame = emu:currentFrame() + 180
+        for oy = -16, 16, 16 do
+            for ox = -16, 16, 16 do
+                pixel_search_misses[pixel_search_miss_key("fold", room,
+                    ex + ox, ey + oy)] = until_frame
+            end
+        end
         return fallback, false
     end
     local dirs, node = {}, found
@@ -2455,7 +2475,8 @@ function fold_star_pixel_step(room, px, py, ex, ey, fallback, max_range)
         node = previous[node]
     end
     local aims = {[found] = found_aim}
-    fold_star_pixel_route = {room=room, x=ex, y=ey, dirs=dirs, aims=aims}
+    fold_star_pixel_route = {room=room, x=ex, y=ey, dirs=dirs, aims=aims,
+        frame=emu:currentFrame()}
     if dirs[start] then return dirs[start], false end
     return aims[start] or fallback, aims[start] ~= nil
 end
