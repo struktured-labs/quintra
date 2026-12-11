@@ -17,6 +17,11 @@ void title_records_render(void) BANKED {
     u16 wins = sram_meta_wins();
     cls();
     gotoxy(5, 2);  text_write("- RECORDS -");
+    // A run that ended with all nine Farfold relics (#256 slice 4). The
+    // line appears only once earned, so the page does not announce it.
+    if (sram_meta_flags() & META_FLAG_FARFOLD_CROWN) {
+        gotoxy(3, 3); text_write("FARFOLD CROWN");
+    }
     gotoxy(2, 5);  text_write("BEST SCORE "); text_u16(sram_meta_best());
     gotoxy(2, 7);  text_write("RUNS       "); text_u16(runs);
     gotoxy(2, 9);  text_write("WINS       "); text_u16(wins);
