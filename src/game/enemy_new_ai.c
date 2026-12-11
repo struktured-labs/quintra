@@ -910,6 +910,9 @@ static u8 count_id(u8 id) {
 // Runs after procgen promoted the pack alpha. Count the alpha first so a
 // cap culls ordinary bodies; if the alpha itself must go (keep 0), its
 // promotion passes to a survivor.
+// keep > 0 is a spawn cap: bodies past it become an ordinary stage species
+// (capped_keep_body, #641) so a Brood of a capped specialist is not culled to
+// two or three. keep == 0 removes the species outright, as before.
 static void despawn_extra(u8 id, u8 keep) {
     u8 i, pass, n = 0, lost_alpha = 0;
     for (pass = 0; pass < 2; ++pass) {
@@ -919,6 +922,7 @@ static void despawn_extra(u8 id, u8 keep) {
                 || e->ai_data[0] != id
                 || ((e->flags & EF_ALPHA) ? 0 : 1) != pass) continue;
             if (++n > keep) {
+                if (keep && capped_keep_body(i)) continue;
                 if (e->flags & EF_ALPHA) lost_alpha = 1;
                 entity_kill(i);
             }
@@ -1075,7 +1079,10 @@ static void basilisk_setup(void) {
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY
             || !is_basilisk(e->ai_data[0])) continue;
         if (lattice) { basilisk_to_themed(i); continue; }
-        if (kept) { entity_kill(i); continue; }
+        if (kept) {   /* one basilisk per room; extras keep the body (#641) */
+            if (!capped_keep_body(i)) entity_kill(i);
+            continue;
+        }
         kept = 1;
         e->sprite_tile = SPR_ENEMY_LEYBEAM;   /* blank: body is drawn in OAM */
         e->hitbox = 0xFF;

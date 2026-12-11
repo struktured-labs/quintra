@@ -38,13 +38,38 @@ Date: 2026-11-27. Issue #263. Written as docs only; build status below.
 - **Art.** The Mire Heart root tiles (`tiles_load_colossus_bg(4)`) are
   uploaded into the nine colossus BG slots when a bloom starts. No new art.
   Boss rooms and cleared-boss rooms skip the bloom and use the echo form.
+- **Slices 6-7** (the laser, §3.9 option 1) are built in
+  `src/game/fold_laser.c` (bank 37; bank 36 has no room for it). The test is
+  `scripts/test_fractal_laser.py`. As specified:
+  - hunt 24, tell 36 / 32 / 30, beam 12 / 16 / 20 frames, a 4-frame fade
+    to ghost, then the clear; the contracted phase is 84 frames;
+  - attacks alternate X (diagonal), + (cardinal), X; bit 0 of `ai_data[5]`
+    flips when a laser ends;
+  - lanes are 5 / 8 / 12 cells and stop at the first tile that is not
+    plain floor; the tell's ghost cells are the cells that burn;
+  - pips at the core's corners (X) or edge midpoints (+); single ticks for
+    X, double ticks for +;
+  - Leybeam's damage rule; N=1 fires every second contraction on Normal,
+    Easy N=1 never fires.
+- **Calls made while building the laser (L13, 2026-12-11):**
+  - Art: no new tiles. The lanes reuse the Mire root set the bloom uploads
+    (the dotted bud for the tell, the straight and diagonal veins for the
+    beam) instead of the Leybeam and Cinder slots of §4, so a basilisk's
+    art is never overwritten.
+  - One map effect at a time (§3.8): a laser tells only while no other
+    Fold Star is blooming or firing and no Leybeam is live; a star does not
+    bloom while another fires (it uses the echoes that beat). A Leybeam
+    that locks mid-laser stops the laser at once; its end redraws the room.
+  - The 4 lanes change on 4 consecutive frames (lane k on boundary + k), as
+    the bloom's arms do, and each lane hurts exactly while it is drawn hot.
+  - Lane cells are walked from the core on demand (no WRAM, no lane table).
 - **Not done yet:**
-  - slice 5 (a perf fixture for a fractal room);
-  - slices 6-7 (the laser);
+  - slice 5 (a perf fixture for a fractal room; #708, L14);
   - Easy ghost scaling (moot while Easy is N=1);
   - growth sparks.
   If a Fold Star is killed mid-bloom (it rejects shots while expanded), its
-  cells stay until the room redraws.
+  cells stay until the room redraws. A star is open to hits while it fires,
+  so `entity_kill` puts a dying star's lanes back to the room tiles.
 
 Carmelo, from a hardware playtest: the regular monster that contracts and
 expands its tendrils should get harder variants that expand recursively. Each

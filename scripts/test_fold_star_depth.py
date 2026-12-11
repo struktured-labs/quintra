@@ -164,7 +164,9 @@ def base_behaviour(pb):
     check(any(r == (0, 60) for r in full), f"contracted phase lasts 60 frames {full}")
     check(any(r == (1, 83) for r in full), f"expanded phase lasts 83 frames {full}")
     check(fx_hitboxes == {0}, f"N=1 echoes are hitbox-0 FX {sorted(fx_hitboxes)}")
-    check(depth_byte(pb, 0) == DEPTH_SET | (1 << 1), "the base star was given N=1")
+    # Bits 0 and 3-5 carry the laser state (#263 slices 6-7).
+    check((depth_byte(pb, 0) & 0xC6) == (DEPTH_SET | (1 << 1)),
+          "the base star was given N=1")
 
 
 def main():

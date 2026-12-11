@@ -25,6 +25,17 @@ death with HP, attacker, crowd and chain context) for
 ``scripts/balance_rooms_report.py``. Fixture writes (seed, run roles) happen
 before the room exists, exactly as the ROM fixture tests do; the fight itself
 is input-only.
+
+``attacker`` is the nearest hostile body or shot at the hit, a guess. Hit
+rows also carry the exact source (#710): ``source`` is ``body`` or ``shot``
+when the hit went through the combat loop's hostile-contact path, read by a
+PyBoy hook on ``status_hostile_damage_taken(idx)`` (its only caller is that
+loop, for every hostile body and enemy projectile); ``hazard`` when a spike
+tile or a fading-floor fall took it (a hook on ``room_stumble_off_hazard``,
+or standing on spikes for the fatal spike, which skips the stumble);
+and ``other`` for HP lost any other way (beams, boss specials, drains).
+``source_kind`` is the enemy id of the body, or of the shot's owner (empty
+when unknown or for a hazard).
 """
 from __future__ import annotations
 
@@ -56,7 +67,40 @@ FIGHT_FIELDS = ("skill,seed,hero,class,stage,difficulty,room_id,fixture,enemy_ki
                 "death_chain,updates").split(",")
 EVENT_FIELDS = ("skill,seed,hero,stage,difficulty,room_id,fixture,frame,event,kind,hp,hp_max,"
                 "attacker,carrier,procced,replaced,crowd,hazard_near,status_active,"
-                "status_age").split(",")
+                "status_age,source,source_kind").split(",")
+
+
+def hook_hit_sources(pb, syms: dict[str, int], ent: int) -> list[tuple[str, str]]:
+    """Record the exact source of every combat-loop hit on the hero (#710).
+
+    ``status_hostile_damage_taken(u8 idx)`` is called once per hostile body
+    or enemy projectile that damages the hero. It is a banked function whose
+    argument is on the stack: at its first instruction it sits at SP+6 (the
+    compiled body reads it at SP+9 after ``add sp, #-3``). The returned list
+    gets (``body``/``shot``, enemy id) appended per call, and
+    (``hazard``, "") per spike or fall that ``room_stumble_off_hazard`` moves
+    the hero off; the fight loop clears it every frame.
+    """
+    addr = syms["_status_hostile_damage_taken"]
+    seen: list[tuple[str, str]] = []
+    mem = pb.memory
+
+    def on_hit(_ctx):
+        idx = mem[pb.register_file.SP + 6]
+        b = ent + (idx & 31) * 28
+        if mem[b] == 2:
+            seen.append(("body", str(mem[b + 17])))
+        else:
+            tag = mem[b + 22]
+            seen.append(("shot", str(tag - 1) if tag and not tag & 0x80 else ""))
+
+    def on_hazard(_ctx):
+        seen.append(("hazard", ""))
+
+    pb.hook_register(addr >> 16, addr & 0xFFFF, on_hit, None)
+    haz = syms["_room_stumble_off_hazard"]
+    pb.hook_register(haz >> 16, haz & 0xFFFF, on_hazard, None)
+    return seen
 
 
 def status_carriers() -> dict[int, int]:
@@ -276,6 +320,14 @@ def tile_near(obs: dict, kinds: set[int], radius: int = 1) -> bool:
                for dx in range(-radius - 1, radius + 2) for dy in range(-radius - 1, radius + 2))
 
 
+def on_feet_tile(obs: dict, kinds: set[int]) -> bool:
+    """The hero's feet tile, ((x+8)>>3, (y+12)>>3) as room.c reads it, is one of ``kinds``."""
+    from run_pyboy_checkpoints import observation_grid
+    tiles, w, h = observation_grid(obs)
+    cx, cy = (obs["x"] + 8) // 8, (obs["y"] + 12) // 8
+    return 0 <= cx < w and 0 <= cy < h and tiles[cy * w + cx] in kinds
+
+
 # --------------------------------------------------------------------------
 # Fight
 # --------------------------------------------------------------------------
@@ -298,6 +350,7 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
         obs = env.load_state(Path(task["dir"]) / fx["file"], require_manifest=False)
         mem = env.pb.memory
         ent = env.addrs["_entities"]
+        hit_src = hook_hit_sources(env.pb, syms, ent)
         cls = CHAMPIONS.index(fx["hero"])
         human = HumanFilter(task["skill"], task["seed"], cls)
         for _ in range(task["seed"] % 7):
@@ -308,7 +361,8 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
         def ev(frame, event, **kw):
             row = dict(base, frame=frame, event=event, kind="", hp=obs["hp"],
                        hp_max=obs["hp_max"], attacker="", carrier="", procced="", replaced="",
-                       crowd="", hazard_near="", status_active="", status_age="")
+                       crowd="", hazard_near="", status_active="", status_age="",
+                       source="", source_kind="")
             row.update(kw)
             events.append(row)
 
@@ -405,6 +459,7 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
                       near and (near["x"], near["y"], near["hp"] if "hp" in near else ""), dist,
                       wiggle, action, len(view["projectiles"]), file=sys.stderr)
             hist.append((obs["x"], obs["y"], action))
+            hit_src.clear()
             obs, _, terminal, _ = env.step(action, 1)
             frame += 1
             loop_now = mem[s_loop] | (mem[s_loop + 1] << 8)
@@ -481,8 +536,13 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
                                 kind = (tag & 0x7F) if tag & 0x80 else carriers.get(eid, 0)
                             best, att = d, ("shot:" if mem[b] == 1 else "") + str(eid)
                             carrier = STATUS_NAMES[kind] if 0 < kind < len(STATUS_NAMES) else ""
+                    # A fatal spike ends the run without the stumble (room.c),
+                    # so a hook-less hit standing on spikes is the hazard too.
+                    src, src_kind = hit_src[-1] if hit_src else (
+                        ("hazard", "") if on_feet_tile(obs, HAZARD_TILES) else ("other", ""))
                     h = dict(base, frame=frame, event="hit", kind="", hp=hp, hp_max=obs["hp_max"],
                              attacker=att, carrier=carrier, procced=0, replaced="",
+                             source=src, source_kind=src_kind,
                              crowd=sum(1 for e in live if max(abs(e["x"] - obs["x"]),
                                                               abs(e["y"] - obs["y"])) <= 48),
                              hazard_near=int(tile_near(obs, HAZARD_TILES)),

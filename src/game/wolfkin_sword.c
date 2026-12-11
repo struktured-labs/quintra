@@ -237,7 +237,7 @@ void wolfkin_sword_update(entity_t *e) BANKED {
         u8 h = (u8)((spin_dir(dir, age) + 7) & 7);
         u8 f = 0;
         if (blank) {
-            e->sprite_tile = SPR_CLAW_BLANK;
+            e->sprite_tile = (u8)SPR_CLAW_BLANK; /* (u8): SDCC 4.5.1 warns 158 on 157 */
             e->ai_data[4] = 0;
             return;
         }
@@ -276,7 +276,7 @@ static u8 spawn_seg(u8 dir, u8 slash, u8 seg, u8 dmg, u8 life) {
     e->palette = SPR_SWORD_PROP;
     place_seg(e, dir, slash, seg, 0);
     if (slash) {
-        if (seg == SPIN_SMEAR) e->sprite_tile = SPR_CLAW_BLANK;
+        if (seg == SPIN_SMEAR) e->sprite_tile = (u8)SPR_CLAW_BLANK;
         else blade_tile(e, (u8)((dir + 7) & 7),
             ((dir + 7) & 1) ? seg : (u8)(seg + 1), 1);
     } else {

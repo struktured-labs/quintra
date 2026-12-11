@@ -4,8 +4,7 @@
 # checkpoints, which several of these replay).
 #
 # Known failures on main, each waiting on a game fix in another PR. Re-enable
-# the line when that fix lands:
-#   scripts/test_stage_entry_pacing.py   over-cap culls gut a foyer (#407/#409)
+# the line when that fix lands (none at the moment).
 # Not CI contracts (need Playwright and a served page, or a second 'before' ROM):
 #   scripts/test_boss_review_page.py
 #   scripts/test_crowded_equivalence.py  before/after ROM comparison tool
@@ -62,6 +61,7 @@ scripts/test_colossal_serpent.py
 scripts/test_colossal_spider.py
 scripts/test_colossal_void.py
 scripts/test_colossus_checkpoint.py
+scripts/test_balance_hit_source.py
 scripts/test_companion.py
 scripts/test_compass_hero_icon.py
 scripts/test_compass_map.py
@@ -103,6 +103,7 @@ scripts/test_fold_star_depth.py
 scripts/test_fold_star_bloom.py
 scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
+scripts/test_fractal_laser.py
 scripts/test_enemy_patterns.py
 scripts/test_enemy_spawn_terrain.py
 scripts/test_farfold_cache.py
@@ -191,6 +192,7 @@ scripts/test_sprite_audit_fixes.py
 scripts/test_sram_garbage_boot.py
 scripts/test_stage8_sigil_path.py
 scripts/test_stage_archetypes.py
+scripts/test_stage_entry_pacing.py
 scripts/test_stage_events.py
 scripts/test_stage_perks.py
 scripts/test_stage_perks_slice2.py
