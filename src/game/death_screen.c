@@ -22,6 +22,7 @@
 #include <gbdk/font.h>
 #include <string.h>
 
+#include "render/obj_band.h"
 #include "audio/music.h"
 #include "audio/sfx.h"
 #include "core/types.h"
@@ -343,7 +344,7 @@ static void ds_card_enter(void) {
     u8 i;
     DISPLAY_OFF;
     HIDE_WIN;
-    HIDE_SPRITES;
+    OBJ_HIDE();
     move_bkg(0, 0);
     VBK_REG = 0;
     for (i = 0; i < 40; ++i) move_sprite(i, 0, 0);
@@ -442,7 +443,7 @@ void death_screen_enter(void) BANKED {
 
     DISPLAY_OFF;
     HIDE_WIN;
-    HIDE_SPRITES;
+    OBJ_HIDE();
     VBK_REG = 0;
     for (i = 0; i < 40; ++i) move_sprite(i, 0, 0);
     for (i = 0; i < 7; ++i) palette_bg_load(i, ds_skull_pal + (u16)i * 4u);

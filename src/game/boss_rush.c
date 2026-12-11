@@ -11,6 +11,7 @@
 #include <gbdk/console.h>
 #include <gbdk/font.h>
 
+#include "render/obj_band.h"
 #include "audio/music.h"
 #include "audio/sfx.h"
 #include "core/types.h"
@@ -491,7 +492,7 @@ static void render_results(void) {
 static void enter_body(void) {
     DISPLAY_OFF;
     VBK_REG = 0;
-    HIDE_SPRITES;
+    OBJ_HIDE();
     HIDE_WIN;
     palette_bg_load(0, rush_palette);
     palette_bg_load(7, rush_palette);
