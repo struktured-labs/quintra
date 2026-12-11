@@ -28,6 +28,18 @@ def body_ok(tiles, width, height, x, y):
                                    (x, y + 1), (x + 1, y + 1))))
 
 
+HITBOX = 25   # entity_t.hitbox: 4-bit w, 4-bit h
+
+
+def body_tiles(x, y, hitbox):
+    """Tiles under the enemy's wall-collision corners (enemy_ai.c, and
+    procgen_spawn.c's spawn check): x+1..x+ext, ext 14 for a >=10px box."""
+    ext_x = 14 if (hitbox >> 4) >= 10 else 6
+    ext_y = 14 if (hitbox & 0x0F) >= 10 else 6
+    return {((x + dx) // 8, (y + dy) // 8)
+            for dx in (1, ext_x) for dy in (1, ext_y)}
+
+
 def reachable(tiles, width, height, start):
     seen, todo = {start}, [start]
     while todo:
@@ -96,14 +108,22 @@ def main():
             f"expected one required {expected['name']}, got {len(specialists)} "
             f"enemies={[ (e['id'], e['hp'], e['ai2']) for e in active_enemies(pb) ]}")
         specialist = specialists[0]
-        sx = (pb.memory[specialist + 3] + 4) // 8
-        sy = (pb.memory[specialist + 7] + 4) // 8
+        ex, ey = pb.memory[specialist + 3], pb.memory[specialist + 7]
+        sx, sy = (ex + 4) // 8, (ey + 4) // 8
         px = pb.memory[PL + 9] | (pb.memory[PL + 10] << 8)
         py = pb.memory[PL + 11] | (pb.memory[PL + 12] << 8)
         start = ((px + 2) // 8, (py + 8) // 8)
-        assert body_ok(tiles, width, height, sx, sy), \
-            f"{expected['name']} overlaps solid tile at {(sx, sy)}"
-        assert (sx, sy) in reachable(tiles, width, height, start), (
+        # Judge the body the engine moves, not a 16x16 Sentinel square: an
+        # 8x8 Bellwarden bobbing beside scenery is legal (#648).
+        covered = body_tiles(ex, ey, pb.memory[specialist + HITBOX])
+        solid = [t for t in covered if not (
+            0 <= t[0] < width and 0 <= t[1] < height
+            and tiles[t[1] * width + t[0]] in WALKABLE)]
+        assert not solid, (
+            f"{expected['name']} at px {(ex, ey)} overlaps solid tile(s) {solid}")
+        reach = reachable(tiles, width, height, start)
+        assert any((tx - dx, ty - dy) in reach for tx, ty in covered
+                   for dx in (0, 1) for dy in (0, 1)), (
             f"{expected['name']} at {(sx, sy)} is outside player component from {start}")
         checked.append((sx, sy))
 
