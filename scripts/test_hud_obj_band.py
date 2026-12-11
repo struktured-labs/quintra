@@ -27,7 +27,7 @@ from test_performance import EN, PL, addr, boot_room, put32
 
 WY, LCDC, STAT, LYC = 0xFF4A, 0xFF40, 0xFF41, 0xFF45
 BAND = 136
-CUT = addr("_obj_band_cut")
+CUT_LYC = 134            # render/obj_band.h: LYC marks a pending cut
 
 
 def tile_row(pb, bank, tile, row, signed):
@@ -128,8 +128,8 @@ def main():
         # restore, so OBJ is on and no cut is pending at every boundary.
         for _ in range(60):
             pb.tick()
-            assert pb.memory[LCDC] & 0x02 and not pb.memory[CUT], \
-                f"OBJ off across a frame (LCDC {pb.memory[LCDC]:#x}, cut {pb.memory[CUT]})"
+            assert pb.memory[LCDC] & 0x02 and pb.memory[LYC] == BAND - 1, \
+                f"OBJ off across a frame (LCDC {pb.memory[LCDC]:#x}, LYC {pb.memory[LYC]})"
         print("[obj-band] PASS OBJ restored every VBlank")
     finally:
         pb.stop(save=False)
