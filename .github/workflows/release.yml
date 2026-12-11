@@ -117,8 +117,25 @@ jobs:
           if [ -n "${BUTLER_API_KEY}" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
+            # Loud, not silent (#704): the GitHub Release above still exists,
+            # but this run ends red (last step) until the itch build is up.
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "BUTLER_API_KEY is not set; skipping itch.io publish."
+            echo "::error title=itch.io not published::BUTLER_API_KEY is not set, so ${GITHUB_REF_NAME} was NOT pushed to struktured/quintra:web. Push it by hand (docs/ci.md, Local butler fallback)."
+            {
+              echo "## itch.io publish did not run"
+              echo
+              echo "The repository secret \`BUTLER_API_KEY\` is not set, so \`${GITHUB_REF_NAME}\` was **not** pushed to \`struktured/quintra:web\`."
+              echo "The GitHub Release was created. Push the web build from a machine with a logged-in butler (docs/ci.md, *Local butler fallback*):"
+              echo
+              echo '```sh'
+              echo "git checkout ${GITHUB_REF_NAME}"
+              echo "make gen && make rom/working/quintra.gbc"
+              echo "QUINTRA_WEB_VERSION=${GITHUB_REF_NAME} tools/build_itch_web.sh"
+              echo "butler push --if-changed --userversion ${GITHUB_REF_NAME} builds/itch-web struktured/quintra:web"
+              echo '```'
+              echo
+              echo "Then check that \`sha256sum rom/working/quintra.gbc\` matches the hash this run printed in *Link ROM and run release cart checks*."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Publish struktured/quintra:web
@@ -136,3 +153,11 @@ jobs:
             --userversion "${GITHUB_REF_NAME}" \
             builds/itch-web \
             struktured/quintra:web
+
+      # Last, so the GitHub Release is always created first. A tag whose web
+      # build was not pushed must not look green (#704).
+      - name: Fail when itch.io was not published
+        if: steps.butler.outputs.enabled != 'true'
+        run: |
+          echo "::error title=itch.io not published::${GITHUB_REF_NAME} is on GitHub Releases but not on itch.io. See the job summary."
+          exit 1
