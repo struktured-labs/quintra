@@ -63,22 +63,55 @@ static void touch_px(entity_t *e, i16 sx, i16 sy) {
         strike_vane_once(tx, ty, 0);
 }
 
+/* Only these tiles react to a blade; every other tile makes touch_px a
+ * no-op. */
+#define TOUCH_LIVE(t) ((t) == BGT_CRYSTAL || (t) == BGT_POT \
+    || (t) == BGT_WALL_CRACK || (t) == BGT_PILLAR)
+
+/* All-u8 sample for a blade whose origin is inside the room (#763): the
+ * caller has checked px < 160 and py < 136, and offsets are under 16, so
+ * the sums fit a u8. It reads the tile byte the way room_tile_at_px does (same
+ * cell, bit 7 masked) and calls touch_px only for a tile that reacts; a
+ * sample past the room edge takes the full path. Tiles are read live each
+ * frame, so nothing can go stale. */
+#define TOUCH8(SX, SY) do { \
+    u8 sx8 = (u8)(SX), sy8 = (u8)(SY); \
+    if (sx8 < ROOM_W * 8u && sy8 < ROOM_H * 8u) { \
+        u8 t_ = (u8)(room_tilemap[sy8 >> 3][sx8 >> 3] & 0x7F); \
+        if (TOUCH_LIVE(t_)) touch_px(e, (i16)sx8, (i16)sy8); \
+    } else touch_px(e, (i16)sx8, (i16)sy8); \
+} while (0)
+
 /* Three samples in a fixed order: centre, tip edge, near (body-side) edge.
  * Every live blade segment runs this every frame (#763). It used to build
  * an i16 samples[3][2] array on the stack, ~4.6k clocks a call; the same
- * points now go straight to touch_px. */
+ * points now go straight to TOUCH8. Near (body-side) edge too: a 12x12
+ * slash box tucked against the body can cover a crystal cell with neither
+ * its center nor its tip. */
 void sword_touch_tiles(entity_t *e, u8 dir) BANKED {
-    i16 px = (i16)e->x, py = (i16)e->y;
+    u16 ux = (u16)e->x, uy = (u16)e->y;
     u8 w = (u8)(e->hitbox >> 4);
     u8 h = (u8)(e->hitbox & 0x0F);
     i8 dx = dir8_dx[dir], dy = dir8_dy[dir];
     u8 cx = (u8)(w >> 1), cy = (u8)(h >> 1);
     u8 fx = w ? (u8)(w - 1) : 0, fy = h ? (u8)(h - 1) : 0;
-    touch_px(e, (i16)(px + cx), (i16)(py + cy));
-    touch_px(e, (i16)(px + (dx > 0 ? fx : (dx < 0 ? 0 : cx))),
-             (i16)(py + (dy > 0 ? fy : (dy < 0 ? 0 : cy))));
-    /* Near (body-side) edge too: a 12x12 slash box tucked against the
-     * body can cover a crystal cell with neither its center nor its tip. */
-    touch_px(e, (i16)(px + (dx < 0 ? fx : (dx > 0 ? 0 : cx))),
-             (i16)(py + (dy < 0 ? fy : (dy > 0 ? 0 : cy))));
+    u8 tx, ty, nx, ny;   /* tip edge, near (body-side) edge */
+    if (dx > 0) { tx = fx; nx = 0; }
+    else if (dx < 0) { tx = 0; nx = fx; }
+    else tx = nx = cx;
+    if (dy > 0) { ty = fy; ny = 0; }
+    else if (dy < 0) { ty = 0; ny = fy; }
+    else ty = ny = cy;
+    if (ux < ROOM_W * 8u && uy < ROOM_H * 8u) {
+        u8 x8 = (u8)ux, y8 = (u8)uy;
+        TOUCH8(x8 + cx, y8 + cy);
+        TOUCH8(x8 + tx, y8 + ty);
+        TOUCH8(x8 + nx, y8 + ny);
+    } else {
+        /* Origin off the 20x17 room (wide rooms, edges): the full path. */
+        i16 px = (i16)ux, py = (i16)uy;
+        touch_px(e, (i16)(px + cx), (i16)(py + cy));
+        touch_px(e, (i16)(px + tx), (i16)(py + ty));
+        touch_px(e, (i16)(px + nx), (i16)(py + ny));
+    }
 }
