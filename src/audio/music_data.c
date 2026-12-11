@@ -81,8 +81,7 @@ void music_prepare_harmony(u16 scale, u8 *out) BANKED {
         u8 third = scale_has(scale, (u8)(root + 4)) ? 4 : 3;
         u8 fifth = scale_has(scale, (u8)(root + 7)) ? 7 : 6;
         out[offset] = (u8)(T_C5 + root);
-        pitch = root + third;
-        if (pitch > 16) pitch -= 12;
+        pitch = root + third;          /* at most 11 + 4 */
         out[offset + 1] = (u8)(T_C5 + pitch);
         pitch = root + fifth;
         if (pitch > 16) pitch -= 12;
