@@ -41,13 +41,18 @@ def fresh_shot(pb):
                     return v
     raise AssertionError('No A projectile')
 
-def sync_loop(pb, limit=8):
-    """Tick until the main loop finishes an update, so input is read."""
+def sync_loop(pb, limit=12):
+    """Tick until a whole main-loop update has run after the press.
+
+    A tick can return mid-update. The first update to finish may have read
+    the joypad before the press, so wait for a second one, which began
+    after it (#682 is the same race).
+    """
     counter = addr('_loop_frame_counter')
     start = pb.memory[counter]
     for _ in range(limit):
         pb.tick()
-        if pb.memory[counter] != start:
+        if (pb.memory[counter] - start) & 0xFF >= 2:
             return
     raise AssertionError('main loop did not advance')
 

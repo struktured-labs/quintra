@@ -89,3 +89,15 @@ u8 lattice_retheme_basilisk(u8 slot) BANKED {
     retheme(slot, id);
     return 1;
 }
+
+/* Any room (#641): a body past its specialist's cap (two Zag Darts, three
+   Hex Walkers, ...) becomes the stage's next ordinary pack species instead
+   of dying, so a Brood or Pair of a capped specialist keeps its population.
+   Same slot, position and bonuses; no RNG. Returns 0 if the stage has no
+   filler (the caller then drops the body as before). */
+u8 capped_keep_body(u8 slot) BANKED {
+    u8 id = filler(entities[slot].ai_data[0]);
+    if (id == 0xFF) return 0;
+    retheme(slot, id);
+    return 1;
+}

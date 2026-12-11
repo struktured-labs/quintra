@@ -197,15 +197,60 @@ def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
     return away
 
 
+def cell_open(tiles: list[int], room_w: int, room_h: int,
+              x: int, y: int) -> bool:
+    """pose_open for the grid-aligned pose of tile cell (x, y).
+
+    grid_step_action aligns the hero to px = 8x - 2, py = 8y - 8. There the
+    12px feet box covers columns x..x+1 of row y only, and the body box
+    covers the same columns of row y - 1, which must be clear of full-body
+    blockers (pillar tops, crates). A step between two open aligned poses
+    only crosses rows that one of them covers, so every route step is a
+    move the cartridge accepts.
+
+    Two older approximations caused #720. The body row was checked only on
+    vertical steps, so a route slid sideways under a pillar strip and the
+    pilot held one direction into it forever. And the feet had to clear a
+    second row (y + 1), so a two-row gap between pillars read as a wall
+    and cut real rooms in half.
+    """
+    if not (0 <= x < room_w - 1 and 0 <= y < room_h - 1):
+        return False
+    if tiles[y * room_w + x] not in WALKABLE \
+            or tiles[y * room_w + x + 1] not in WALKABLE:
+        return False
+    return y == 0 or all(tiles[(y - 1) * room_w + xx] not in FULL_BODY_BLOCKERS
+                         for xx in (x, x + 1))
+
+
+def _bfs(tiles: list[int], room_w: int, room_h: int,
+         start: tuple[int, int], goals: set) -> tuple:
+    """Breadth-first search over open cells. Returns (goal reached or None,
+    parent map)."""
+    queue = [start]
+    parent = {start: None}
+    for current in queue:
+        if current in goals:
+            return current, parent
+        x, y = current
+        for nxt in ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)):
+            if nxt not in parent and cell_open(tiles, room_w, room_h, *nxt):
+                parent[nxt] = current
+                queue.append(nxt)
+    return None, parent
+
+
+# #720: doors the pilot pushed against from their goal cell without moving
+# (closed in-game: a sealed sanctuary door, a keyed door). Keyed by room so a
+# new room starts clean; reset_pilot forgets them with each new state.
+_blocked_doors: set = set()
+_door_push = {"key": None, "since": 0}
+DOOR_PUSH_FRAMES = 120
+
+
 def route_to_exit(obs: dict, elapsed: int) -> int:
     """Path a champion-sized footprint to a non-return boundary door."""
     tiles, room_w, room_h = observation_grid(obs)
-
-    def body_open(x: int, y: int) -> bool:
-        return (0 <= x < room_w - 1 and 0 <= y < room_h - 1
-                and all(tiles[yy * room_w + xx] in WALKABLE
-                        for xx, yy in ((x, y), (x + 1, y),
-                                       (x, y + 1), (x + 1, y + 1))))
 
     edge_goals = {
         0: [(x, 1) for x in (9, 10) if tiles[x] == 3],
@@ -217,45 +262,43 @@ def route_to_exit(obs: dict, elapsed: int) -> int:
     }
     entered = obs.get("entered_from", 0xFF)
     back = ((entered + 2) & 3) if entered != 0xFF else 0xFF
-    candidates = [direction for direction in range(4)
-                  if direction != back and edge_goals[direction]]
-    if not candidates:
-        candidates = [direction for direction in range(4)
-                      if edge_goals[direction]]
+    start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
+             max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
+    # #720: only aim for doors this pose can reach. A forward door behind
+    # cover (a sealed sanctuary door, the far side of a split court) used to
+    # pin the hero against a wall for the rest of the run. Prefer reachable
+    # forward doors, then the way back, then (if nothing is reachable) the
+    # old ordering.
+    _, reachable = _bfs(tiles, room_w, room_h, start, set())
+    room = obs.get("room")
+    doors = [direction for direction in range(4) if edge_goals[direction]]
+    doors = [d for d in doors if (room, d) not in _blocked_doors] or doors
+    candidates = ([d for d in doors if d != back
+                   and any(g in reachable for g in edge_goals[d])]
+                  or [d for d in doors
+                      if any(g in reachable for g in edge_goals[d])]
+                  or [d for d in doors if d != back] or doors)
     if not candidates:
         return (ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT, ACTION_UP)[
             (elapsed // 240) & 3]
     direction = candidates[(elapsed // 900) % len(candidates)]
     goals = set(edge_goals[direction])
-    start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
-             max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
     if start in goals:
+        key = (room, direction, obs["x"], obs["y"])
+        if _door_push["key"] != key:
+            _door_push.update(key=key, since=elapsed)
+        elif elapsed - _door_push["since"] >= DOOR_PUSH_FRAMES:
+            _blocked_doors.add((room, direction))
         dx, dy = ((0, -1), (1, 0), (0, 1), (-1, 0))[direction]
         return grid_step_action(obs, start, dx, dy)
 
-    queue = [start]
-    parent = {start: None}
-    found = None
-    for current in queue:
-        if current in goals:
-            found = current
-            break
-        x, y = current
-        for nx, ny in ((x, y - 1), (x + 1, y),
-                       (x, y + 1), (x - 1, y)):
-            nxt = (nx, ny)
-            vertical_blocked = (ny != y and ny > 0
-                                and 0 <= nx < room_w - 1
-                                and any(tiles[(ny - 1) * room_w + xx]
-                                        in FULL_BODY_BLOCKERS
-                                        for xx in (nx, nx + 1)))
-            if nxt not in parent and body_open(nx, ny) and not vertical_blocked:
-                parent[nxt] = current
-                queue.append(nxt)
+    found, parent = _bfs(tiles, room_w, room_h, start, goals)
     if found is None:
         goal = min(goals, key=lambda item: abs(item[0] - start[0])
                    + abs(item[1] - start[1]))
-        return axis_action(goal[0] - start[0], goal[1] - start[1])
+        step = axis_action(goal[0] - start[0], goal[1] - start[1])
+        dx, dy = pad_delta(step)
+        return step if pose_open(obs, obs["x"] + dx, obs["y"] + dy) else 0
     while parent[found] != start:
         found = parent[found]
     dx, dy = found[0] - start[0], found[1] - start[1]
@@ -266,47 +309,30 @@ def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30) -> int:
     """Walk around hard cover until the primary attack has a clear lane."""
     tiles, room_w, room_h = observation_grid(obs)
 
-    def body_open(x: int, y: int) -> bool:
-        return (0 <= x < room_w - 1 and 0 <= y < room_h - 1
-                and all(tiles[yy * room_w + xx] in WALKABLE
-                        for xx, yy in ((x, y), (x + 1, y),
-                                       (x, y + 1), (x + 1, y + 1))))
-
     start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
              max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
     goals = {(x, y) for y in range(room_h - 1) for x in range(room_w - 1)
-             if body_open(x, y)
+             if cell_open(tiles, room_w, room_h, x, y)
              and hostile_firing_action(obs, enemy, max_range,
                                        player_x=x * 8 - 2,
                                        player_y=y * 8 - 8)}
-    if not goals:
-        return axis_action(enemy["x"] - obs["x"], enemy["y"] - obs["y"])
     if start in goals:
         # The caller owns the separate aim/fire beat once a real cardinal lane
         # exists. Do not walk out of it here.
         return 0
 
-    queue = [start]
-    parent = {start: None}
-    found = None
-    for current in queue:
-        if current in goals:
-            found = current
-            break
-        x, y = current
-        for nx, ny in ((x, y - 1), (x + 1, y),
-                       (x, y + 1), (x - 1, y)):
-            nxt = (nx, ny)
-            vertical_blocked = (ny != y and ny > 0
-                                and 0 <= nx < room_w - 1
-                                and any(tiles[(ny - 1) * room_w + xx]
-                                        in FULL_BODY_BLOCKERS
-                                        for xx in (nx, nx + 1)))
-            if nxt not in parent and body_open(nx, ny) and not vertical_blocked:
-                parent[nxt] = current
-                queue.append(nxt)
+    found, parent = _bfs(tiles, room_w, room_h, start, goals)
     if found is None:
-        return axis_action(enemy["x"] - obs["x"], enemy["y"] - obs["y"])
+        # No reachable firing pose (#720). Holding the straight-line
+        # direction pushed the hero into a wall forever. Walk to the
+        # reachable pose nearest the target instead, and once there, step
+        # toward it only where that step is actually open.
+        found = min(parent, key=lambda c: abs(c[0] * 8 - 2 - enemy["x"])
+                    + abs(c[1] * 8 - 8 - enemy["y"]))
+        if found == start:
+            step = axis_action(enemy["x"] - obs["x"], enemy["y"] - obs["y"])
+            dx, dy = pad_delta(step)
+            return step if pose_open(obs, obs["x"] + dx, obs["y"] + dy) else 0
     while parent[found] != start:
         found = parent[found]
     return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
@@ -316,19 +342,13 @@ def route_to_pickup(obs: dict, pickup: dict) -> int:
     """Reach the walk-over pose for a visible Sigil without crossing cover."""
     tiles, room_w, room_h = observation_grid(obs)
 
-    def body_open(x: int, y: int) -> bool:
-        return (0 <= x < room_w - 1 and 0 <= y < room_h - 1
-                and all(tiles[yy * room_w + xx] in WALKABLE
-                        for xx, yy in ((x, y), (x + 1, y),
-                                       (x, y + 1), (x + 1, y + 1))))
-
     goals = set()
     for y in range(room_h - 1):
         for x in range(room_w - 1):
             px, py = x * 8 - 2, y * 8 - 8
             # Loot follows the complete visible 16x16 champion even though
             # terrain still uses the physically open feet/body pose.
-            if (body_open(x, y) and px + 16 > pickup["x"]
+            if (cell_open(tiles, room_w, room_h, x, y) and px + 16 > pickup["x"]
                     and px < pickup["x"] + 6
                     and py + 16 > pickup["y"]
                     and py < pickup["y"] + 6):
@@ -338,25 +358,7 @@ def route_to_pickup(obs: dict, pickup: dict) -> int:
     if start in goals:
         target_x, target_y = start[0] * 8 - 2, start[1] * 8 - 8
         return axis_action(target_x - obs["x"], target_y - obs["y"])
-    queue = [start]
-    parent = {start: None}
-    found = None
-    for current in queue:
-        if current in goals:
-            found = current
-            break
-        x, y = current
-        for nx, ny in ((x, y - 1), (x + 1, y),
-                       (x, y + 1), (x - 1, y)):
-            nxt = (nx, ny)
-            vertical_blocked = (ny != y and ny > 0
-                                and 0 <= nx < room_w - 1
-                                and any(tiles[(ny - 1) * room_w + xx]
-                                        in FULL_BODY_BLOCKERS
-                                        for xx in (nx, nx + 1)))
-            if nxt not in parent and body_open(nx, ny) and not vertical_blocked:
-                parent[nxt] = current
-                queue.append(nxt)
+    found, parent = _bfs(tiles, room_w, room_h, start, goals)
     if found is None:
         return axis_action(pickup["x"] - obs["x"], pickup["y"] - obs["y"])
     while parent[found] != start:
@@ -570,6 +572,8 @@ def reset_pilot() -> None:
     _pace.update(rate=1.0, last=None)
     _dash.update(seq=[], ready_at=None)
     _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0)
+    _blocked_doors.clear()
+    _door_push.update(key=None, since=0)
 
 
 def dash_macro(obs: dict, pad: int) -> None:

@@ -21,17 +21,21 @@
 #include "render/tiles.h"
 
 static const char * const perk_names[STAGE_PERK_LIVE] = {
-    "PRISM SHARD", "BLOOM SEED", "CINDER SPUR"
+    "PRISM SHARD", "BLOOM SEED", "CINDER SPUR",
+    "STILL HEART", "MIRE GLAND", "GLOAM THREAD"
 };
 static const char * const perk_line_a[STAGE_PERK_LIVE] = {
-    "CLEAR A ROOM FOR", "CLEAR AT HALF HP", "^2DASH RECOVERS FAST"
+    "CLEAR A ROOM FOR", "CLEAR AT HALF HP", "^2DASH RECOVERS FAST",
+    "^2WILL CHARGES", "^3B^0 SPELL RETURNS", "^3OATH^0 RETURNS"
 };
 static const char * const perk_line_b[STAGE_PERK_LIVE] = {
-    "^2+2 MP^0 INSTEAD OF 1", "^2HEALS HALF A HEART", "^2LONGER DASH GUARD"
+    "^2+2 MP^0 INSTEAD OF 1", "^2HEALS HALF A HEART", "^2LONGER DASH GUARD",
+    "^2A QUARTER FASTER", "^2A QUARTER SOONER", "^2A THIRD SOONER"
 };
 // Existing item glyphs (spec open question 5: no new tiles yet).
 static const u8 perk_sprites[STAGE_PERK_LIVE] = {
-    SPR_ITEM_MIRROR_SHARD, SPR_ITEM_IRON_HEART, SPR_ITEM_SPEED_RING
+    SPR_ITEM_MIRROR_SHARD, SPR_ITEM_IRON_HEART, SPR_ITEM_SPEED_RING,
+    SPR_ITEM_WARD_CHARM, SPR_ITEM_FLASK, SPR_ITEM_ECHO_CHIME
 };
 
 static u8 owned_count(void) {
@@ -42,15 +46,19 @@ static u8 owned_count(void) {
     return n;
 }
 
-// Tier I at 3 relics, II at 6, III at 9 (spec §3.2). Only I acts so far.
+// Tier I at 3 relics, II at 6, III at 9 (spec §3.2). I and II act so far.
 static u8 tier_of(u8 n) {
     return n >= 9 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0;
+}
+
+u8 stage_perk_attuned(void) BANKED {
+    return tier_of(owned_count()) >= 2;
 }
 
 void stage_perk_spawn_cache(u8 roll) BANKED {
     u8 stage = (u8)(run_state.bosses_beaten % 9);
     u8 idx;
-    // The post-win descent revisits stages 1-3: a relic already owned would
+    // The post-win descent revisits stages 1-6: a relic already owned would
     // pay nothing, so those caches keep the class stat relic.
     if (stage < STAGE_PERK_LIVE && run_state.bosses_beaten < BOSSES_TO_WIN
         && !STAGE_PERK_HAS(stage)) {
@@ -136,6 +144,7 @@ void stage_perk_dialog(u8 topic) BANKED {
         perk_line(9, perk_line_b[s]);
     }
     if (n == 3) perk_line(11, "^1SEEKER^0 TIER WOKEN");
+    else if (n == 6) perk_line(11, "^1ATTUNED^0 WARD GROWS");
 }
 
 u8 stage_perk_sprite(u8 topic) BANKED {
@@ -144,16 +153,17 @@ u8 stage_perk_sprite(u8 topic) BANKED {
 }
 
 void stage_perk_pack_rows(void) BANKED {
-    // One row, "FARFOLD 12- SEEKER": a digit per live stage's relic, then
-    // the tier it has woken. The card says when the next tier wakes.
+    // One row: the tier woken so far names it ("FARFOLD" before any), then
+    // a digit per live stage's relic, "ATTUNED 123456". The label is padded
+    // to eight cells so the digits never move, and nine digits will still
+    // end at column 17 (column 19 would scroll the console).
     u16 bits = run_state.stage_perks;
     u8 s, tier = tier_of(owned_count());
-    gotoxy(1, 17); text_write("FARFOLD ");
+    gotoxy(1, 17);
+    if (tier == 0) text_write("FARFOLD ");
+    else if (tier == 1) text_write("SEEKER  ");
+    else if (tier == 2) text_write("ATTUNED ");
+    else text_write("CROWNED ");
     for (s = 0; s < STAGE_PERK_LIVE; ++s, bits >>= 1)
         text_putc((bits & 1) ? (char)('1' + s) : '-');
-    text_putc(' ');
-    if (tier == 0) text_write("NONE");   // 19 chars would hit (19,17) and scroll
-    else if (tier == 1) text_write("SEEKER");
-    else if (tier == 2) text_write("ATTUNED");
-    else text_write("CROWNED");
 }
