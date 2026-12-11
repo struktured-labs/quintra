@@ -2,6 +2,7 @@
 // Bank 19: dens (PR) already claimed bank 18.
 
 #include <gb/gb.h>
+#include <string.h>
 
 #include "core/types.h"
 #include "game/entity.h"
@@ -11,6 +12,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/secret_merchant.h"
+#include "game/spawn_reach.h"
 #include "render/riftwild_art.h"
 #include "render/tiles.h"
 
@@ -233,61 +235,15 @@ static void tile_put(u8 x, u8 y, u8 t) {
     *cell_ptr(x, y) = t;
 }
 
-static u8 ground(u8 t, u8 base) {
-    return t == BGT_GRASS || t == base || t == BGT_WILD_FLOWER;
-}
-
-// Clearance around a stamp may already be a trail; PATH is walkable and
-// must not block placement the way a tree or pond does. Climate floors
-// that are not this field's base (a patch of snow in a meadow, etc.)
-// also count as open ground for the ring.
-static u8 open_ring(u8 t, u8 base) {
-    return ground(t, base) || t == BGT_PATH || t == BGT_WILD_SNOW
-        || t == BGT_WILD_SAND || t == BGT_WILD_MUD || t == BGT_RUBBLE;
-}
-
-// The footprint may clear soft scenery (groves, stones, stumps, rubble, a
-// stray climate floor): the walkable two-tile ring around it is what keeps
-// every route intact, so overwriting what sat inside cannot cut a path.
-// Paths, water, sinkholes, ridges, reeds, gates and portals stay untouched,
-// so climate silhouettes, den ponds and trail crosses survive. Requiring
-// bare ground here left no room for any large piece in a real field (every
-// field fell back to the 3x3 shard).
-static u8 soft(u8 t, u8 base) {
-    return open_ring(t, base) && t != BGT_PATH
-        || t == BGT_TREE || t == BGT_WILD_STONE || t == BGT_WILD_STUMP;
-}
-
 // Keep every spot another system rewrites after this pass clear, so a
 // stamp is never half-overwritten (its bank-1 art would then sit on the
 // wrong collision). A den field carves its 7x7 clearing at (21..27,
 // 19..25) and an approach down x 9..10 / along y 21..22 after this pass
 // (riftwild_den_stamp_field); fields 0, 8 and 21 keep the boss-exit apron.
-// Reserved cells are also never cleared as part of a ring.
+// Reserved cells are also never cleared as part of a ring. fit_rows()
+// applies these as rectangles to the footprint map.
 static u8 den_here;
 static u8 cave_here;   // cave-merchant footprint (secret_merchant.c)
-
-static u8 reserved(u8 x, u8 y) {
-    u8 i;
-    // Return landings (screens 0, 8, 21): keep the north apron and the
-    // path down to the trail cross, where DIR_NONE spawns at (72, 60).
-    if ((run_state.world_screen == 0 || run_state.world_screen == 8
-            || run_state.world_screen == 21)
-        && ((y <= 6 && x >= 6 && x <= 13)
-            || (y <= 11 && x >= 8 && x <= 11)))
-        return 1;
-    // Placed stamps (and a one-tile margin) are never overdrawn by scatter:
-    // a grove written over a column stamp left the stamp art on tree cells.
-    for (i = 0; i < rw_stamp_n; ++i)
-        if ((u8)(x + 1 - rw_stamp_x[i]) <= rw_stamp_w[i]
-            && (u8)(y + 1 - rw_stamp_y[i]) <= rw_stamp_h[i]) return 1;
-    if (cave_here && x >= 12 && x <= 20 && y >= 10 && y <= 17) return 1;
-    if (!den_here) return 0;
-    if (x >= 19 && x <= 28 && y >= 17 && y <= 27) return 1;
-    if (x >= 8 && x <= 11 && y >= 10 && y <= 23) return 1;
-    if (x >= 8 && x <= 21 && y >= 20 && y <= 23) return 1;
-    return 0;
-}
 
 // Out-of-field neighbours read as the tree line, matching tiles_area.c.
 static u8 view_at(u8 x, u8 y) {
@@ -296,9 +252,20 @@ static u8 view_at(u8 x, u8 y) {
 }
 
 
-// open_ring()/soft() as one lookup for fits(), whose ring walk is the
-// scatter's main cost: bit 0 = open ring ground, bit 1 = soft footprint.
-// The field base is always one of the climate floors listed here.
+// What a set piece may sit on, per tile: bit 0 = open ring ground, bit 1 =
+// soft footprint. The field base is always one of these climate floors
+// (riftwild_terrain.c climate_floor: snow, mud, sand or grass).
+// Ring: clearance around a stamp may already be a trail; PATH is walkable
+// and must not block placement the way a tree or pond does. Climate floors
+// that are not this field's base (a patch of snow in a meadow, etc.) also
+// count as open ground for the ring.
+// Footprint: it may clear soft scenery (groves, stones, stumps, rubble, a
+// stray climate floor): the walkable two-tile ring around it is what keeps
+// every route intact, so overwriting what sat inside cannot cut a path.
+// Paths, water, sinkholes, ridges, reeds, gates and portals stay untouched,
+// so climate silhouettes, den ponds and trail crosses survive. Requiring
+// bare ground here left no room for any large piece in a real field (every
+// field fell back to the 3x3 shard).
 static const u8 rw_fit[256] = {
     [BGT_GRASS] = 3, [BGT_WILD_FLOWER] = 3, [BGT_WILD_SNOW] = 3,
     [BGT_WILD_SAND] = 3, [BGT_WILD_MUD] = 3, [BGT_RUBBLE] = 3,
@@ -306,30 +273,366 @@ static const u8 rw_fit[256] = {
     [BGT_WILD_STUMP] = 2,
 };
 
+// fits() reads two bitmaps of the 31x31 field (#755): bit x of row y is
+// set in FIT_RING when the cell is open ring ground and in FIT_FOOT when a
+// footprint may cover it (soft and not reserved). A probe is then a few
+// byte masks per row (fit_probe, SM83) instead of a C call per cell; tight
+// fields probe the lattice 100-200 times per build. The maps borrow the
+// flood queue (spawn_reach.h): they live only inside
+// riftwild_setpiece_apply(), which runs in a room build before the flood.
+// FIT_READY is cleared on entry; the set piece and scatter refresh the rows
+// they write. Byte offsets in the scratch block (asm uses the same ones):
+//   0..123 ring rows, 124..247 footprint rows, 248 ready,
+//   249 ALL / 253 SIDE / 257 MID probe masks (4 bytes each; a mask write
+//   may spill two zero bytes past its end, so MID is followed by 261..262),
+//   263 x0, 264 y0, 265 w, 266 h, 267 src, 269 out, 271 count,
+//   272..303 one row's 31 cells, contiguous.
+#define FIT_RING  (SCRATCH_FIT_MAPS)
+#define FIT_FOOT  (SCRATCH_FIT_MAPS + 124)
+#define FIT_READY (SCRATCH_FIT_MAPS[248])
+#define FA_X0     (SCRATCH_FIT_MAPS[263])
+#define FA_Y0     (SCRATCH_FIT_MAPS[264])
+#define FA_W      (SCRATCH_FIT_MAPS[265])
+#define FA_H      (SCRATCH_FIT_MAPS[266])
+#define FA_SRC    (*(const u8 **)(SCRATCH_FIT_MAPS + 267))
+#define FA_OUT    (*(u8 **)(SCRATCH_FIT_MAPS + 269))
+#define FA_BUF    (SCRATCH_FIT_MAPS + 272)
+// The same addresses for the asm (SCRATCH_FIT_MAPS = reach_queue + 364).
+#define AS_RING   _reach_queue+364
+#define AS_ALL    _reach_queue+613
+#define AS_SIDE   _reach_queue+617
+#define AS_MID    _reach_queue+621
+#define AS_X0     _reach_queue+627
+#define AS_Y0     _reach_queue+628
+#define AS_W      _reach_queue+629
+#define AS_H      _reach_queue+630
+#define AS_SRC    _reach_queue+631
+#define AS_OUT    _reach_queue+633
+#define AS_CNT    _reach_queue+635
+
+static const u8 fit_lo[8] = { 0xFF, 0xFE, 0xFC, 0xF8, 0xF0, 0xE0, 0xC0, 0x80 };
+static const u8 fit_hi[8] = { 0x01, 0x03, 0x07, 0x0F, 0x1F, 0x3F, 0x7F, 0xFF };
+static const u16 fit_ones[16] = {
+    0x0000, 0x0001, 0x0003, 0x0007, 0x000F, 0x001F, 0x003F, 0x007F,
+    0x00FF, 0x01FF, 0x03FF, 0x07FF, 0x0FFF, 0x1FFF, 0x3FFF, 0x7FFF,
+};
+
+// One row of both maps: 32 cells from FA_SRC (the 32nd is the next byte in
+// memory; bit 31 is never inside a probe mask), packed LSB-first (bit x)
+// into FA_OUT and FA_OUT + 124. rw_fit bit 0 rotates into B (ring), bit 1
+// into C (footprint); DE walks the cells.
+static void fit_pack(void) __naked {
+__asm
+    ld hl,#AS_SRC
+    ld a,(hl+)
+    ld e,a
+    ld d,(hl)
+    ld a,#4
+    ld (#AS_CNT),a
+20001$:
+    .rept 8
+    ld a,(de)
+    inc de
+    ld hl,#_rw_fit
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    rra
+    rr b
+    rra
+    rr c
+    .endm
+    ld hl,#AS_OUT
+    ld a,(hl+)
+    ld h,(hl)
+    ld l,a
+    ld (hl),b
+    push hl
+    ld a,l
+    add a,#124
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld (hl),c
+    pop hl
+    inc hl
+    ld a,l
+    ld (#AS_OUT),a
+    ld a,h
+    ld (#AS_OUT+1),a
+    ld hl,#AS_CNT
+    dec (hl)
+    jp nz,20001$
+    ret
+__endasm;
+}
+
+// The probe: masks for the window columns (ALL: x0-2..x0+w+1), the
+// footprint (MID: x0..x0+w-1) and its ring sides (SIDE = ALL & ~MID), then
+// two ALL rows, h footprint rows (ring vs SIDE, footprint vs MID) and two
+// ALL rows. A row fails when a mask bit is missing from the map. Returns 1
+// if the piece fits. Arguments in FA_X0..FA_H.
+static u8 fit_probe(void) __naked {
+__asm
+    ld a,(#AS_W)
+    add a,#4
+    ld e,a
+    ld a,(#AS_X0)
+    sub a,#2
+    ld hl,#AS_ALL
+    call 21000$
+    ld a,(#AS_W)
+    ld e,a
+    ld a,(#AS_X0)
+    ld hl,#AS_MID
+    call 21000$
+    ld a,(#AS_MID)
+    cpl
+    ld b,a
+    ld a,(#AS_ALL)
+    and a,b
+    ld (#AS_SIDE),a
+    ld a,(#AS_MID+1)
+    cpl
+    ld b,a
+    ld a,(#AS_ALL+1)
+    and a,b
+    ld (#AS_SIDE+1),a
+    ld a,(#AS_MID+2)
+    cpl
+    ld b,a
+    ld a,(#AS_ALL+2)
+    and a,b
+    ld (#AS_SIDE+2),a
+    ld a,(#AS_MID+3)
+    cpl
+    ld b,a
+    ld a,(#AS_ALL+3)
+    and a,b
+    ld (#AS_SIDE+3),a
+    ld a,(#AS_Y0)
+    sub a,#2
+    add a,a
+    add a,a
+    ld e,a
+    ld d,#0
+    ld hl,#AS_RING
+    add hl,de
+    ld d,h
+    ld e,l
+    ld b,#2
+    call 21100$
+    jr nz,21090$
+    ld a,(#AS_H)
+    ld b,a
+    call 21200$
+    jr nz,21090$
+    ld b,#2
+    call 21100$
+    jr nz,21090$
+    ld a,#1
+    ret
+21090$:
+    xor a,a
+    ret
+; Mask of L bits from column a: A = a, E = L (1..13), HL = destination.
+; Writes 4 bytes plus up to 2 zero bytes past them.
+21000$:
+    push hl
+    ld b,a
+    ld a,e
+    add a,a
+    ld hl,#_fit_ones
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl+)
+    ld c,a
+    ld d,(hl)
+    ld e,#0
+    ld a,b
+    and a,#7
+    jr z,21002$
+21001$:
+    sla c
+    rl d
+    rl e
+    dec a
+    jr nz,21001$
+21002$:
+    pop hl
+    xor a,a
+    ld (hl+),a
+    ld (hl+),a
+    ld (hl+),a
+    ld (hl-),a
+    dec hl
+    dec hl
+    ld a,b
+    rrca
+    rrca
+    rrca
+    and a,#0x1F
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld (hl),c
+    inc hl
+    ld (hl),d
+    inc hl
+    ld (hl),e
+    ret
+; B rows of DE against ALL; NZ on a miss, DE advanced.
+21100$:
+    ld hl,#AS_ALL
+    ld c,#4
+21101$:
+    ld a,(de)
+    cpl
+    and a,(hl)
+    ret nz
+    inc de
+    inc hl
+    dec c
+    jr nz,21101$
+    dec b
+    jr nz,21100$
+    ret
+; B footprint rows: ring vs SIDE, footprint (+124) vs MID.
+21200$:
+    ld hl,#AS_SIDE
+    ld c,#4
+21201$:
+    ld a,(de)
+    cpl
+    and a,(hl)
+    ret nz
+    inc de
+    inc hl
+    dec c
+    jr nz,21201$
+    ld a,e
+    add a,#120
+    ld e,a
+    adc a,d
+    sub a,e
+    ld d,a
+    ld c,#4
+21202$:
+    ld a,(de)
+    cpl
+    and a,(hl)
+    ret nz
+    inc de
+    inc hl
+    dec c
+    jr nz,21202$
+    ld a,e
+    sub a,#124
+    ld e,a
+    ld a,d
+    sbc a,#0
+    ld d,a
+    dec b
+    jr nz,21200$
+    ret
+__endasm;
+}
+
+// m[0..3] = bits a..b (a <= b <= 30).
+static void fit_span(u8 *m, u8 a, u8 b) {
+    u8 ka = (u8)(a >> 3), kb = (u8)(b >> 3), k;
+    m[0] = m[1] = m[2] = m[3] = 0;
+    if (ka == kb) {
+        m[ka] = (u8)(fit_lo[a & 7] & fit_hi[b & 7]);
+        return;
+    }
+    m[ka] = fit_lo[a & 7];
+    for (k = (u8)(ka + 1); k < kb; ++k) m[k] = 0xFF;
+    m[kb] = fit_hi[b & 7];
+}
+
+// Clear footprint bits x0..x1 on rows y0..y1, clipped to rows ylo..yhi.
+static void fit_reserve(u8 x0, u8 x1, u8 y0, u8 y1, u8 ylo, u8 yhi) {
+    u8 m[4], *f;
+    if (y0 < ylo) y0 = ylo;
+    if (y1 > yhi) y1 = yhi;
+    if (y0 > y1) return;
+    fit_span(m, x0, x1);
+    m[0] = (u8)~m[0]; m[1] = (u8)~m[1]; m[2] = (u8)~m[2]; m[3] = (u8)~m[3];
+    f = FIT_FOOT + (u8)(y0 << 2);
+    for (; y0 <= y1; ++y0, f += 4) {
+        f[0] &= m[0]; f[1] &= m[1]; f[2] &= m[2]; f[3] &= m[3];
+    }
+}
+
+// Rebuild both maps for rows ylo..yhi from the live tiles. Rows 0..16
+// continue past x 20 in room_world_extension, so they are copied into one
+// contiguous run first; rows 17..30 already are one.
+static void fit_rows(u8 ylo, u8 yhi) {
+    u8 y, i;
+    for (y = ylo; y <= yhi; ++y) {
+        if (y < ROOM_H) {
+            memcpy(FA_BUF, sp_row_lo[y], ROOM_W);
+            memcpy(FA_BUF + ROOM_W, sp_row_hi[y], ROOM_WIDE_EXT_TILES);
+            FA_SRC = FA_BUF;
+        } else {
+            FA_SRC = sp_row_lo[y];
+        }
+        FA_OUT = FIT_RING + (u8)(y << 2);
+        fit_pack();
+    }
+    // Return landings (screens 0, 8, 21): keep the north apron and the
+    // path down to the trail cross, where DIR_NONE spawns at (72, 60).
+    if (run_state.world_screen == 0 || run_state.world_screen == 8
+        || run_state.world_screen == 21) {
+        fit_reserve(6, 13, 0, 6, ylo, yhi);
+        fit_reserve(8, 11, 0, 11, ylo, yhi);
+    }
+    // Placed stamps (and a one-tile margin above and left) are never
+    // overdrawn by scatter: a grove written over a column stamp left the
+    // stamp art on tree cells.
+    for (i = 0; i < rw_stamp_n; ++i)
+        fit_reserve(rw_stamp_x[i] ? (u8)(rw_stamp_x[i] - 1) : 0,
+            (u8)(rw_stamp_x[i] + rw_stamp_w[i] - 1),
+            rw_stamp_y[i] ? (u8)(rw_stamp_y[i] - 1) : 0,
+            (u8)(rw_stamp_y[i] + rw_stamp_h[i] - 1), ylo, yhi);
+    if (cave_here) fit_reserve(12, 20, 10, 17, ylo, yhi);
+    if (den_here) {
+        fit_reserve(19, 28, 17, 27, ylo, yhi);
+        fit_reserve(8, 11, 10, 23, ylo, yhi);
+        fit_reserve(8, 21, 20, 23, ylo, yhi);
+    }
+}
+
 // Footprint plus a two-tile ring must be open ground: the ring keeps every
 // route around the piece at least 16px wide (the hero body is 12px), so a
 // stamp can never cut a path, and nothing sits on a trail or a mouth. The
 // footprint itself also stays off the reserved spots.
-static u8 fits(u8 x0, u8 y0, u8 w, u8 h, u8 base) {
-    u8 x, y, t, inrow, *p;
-    u8 x1 = (u8)(x0 + w + 1), y1 = (u8)(y0 + h + 1);
-    u8 xe = (u8)(x0 + w);
-    if (x0 < 3 || y0 < 3 || x1 > 28 || y1 > 28) return 0;
-    for (y = (u8)(y0 - 2); y <= y1; ++y) {
-        inrow = y >= y0 && y < (u8)(y0 + h);
-        p = cell_ptr((u8)(x0 - 2), y);
-        for (x = (u8)(x0 - 2); x <= x1; ++x, ++p) {
-            if (x == ROOM_W && y < ROOM_H) p = sp_row_hi[y];
-            t = *p;
-            if (inrow && x >= x0 && x < xe) {
-                if (!(rw_fit[t] & 2) && !soft(t, base)) return 0;
-                if (reserved(x, y)) return 0;
-            } else if (!(rw_fit[t] & 1) && !open_ring(t, base)) {
-                return 0;
-            }
-        }
+static u8 fits(u8 x0, u8 y0, u8 w, u8 h) {
+    if (x0 < 3 || y0 < 3 || (u8)(x0 + w + 1) > 28
+        || (u8)(y0 + h + 1) > 28) return 0;
+    if (!FIT_READY) {
+        fit_rows(0, ROOM_WIDE_H_TILES - 1);
+        FIT_READY = 1;
     }
-    return 1;
+    FA_X0 = x0; FA_Y0 = y0; FA_W = w; FA_H = h;
+    return fit_probe();
+}
+
+// After a set piece lands: its rows (and the stamp margin above) changed.
+static void fit_refresh_piece(u8 y0, u8 h) {
+    u8 y1 = (u8)(y0 + h + 2);
+    if (y1 >= ROOM_WIDE_H_TILES) y1 = ROOM_WIDE_H_TILES - 1;
+    fit_rows((u8)(y0 - 1), y1);
 }
 
 static void add_stamp(u8 x, u8 y, u8 w, u8 h, u8 art, u8 attr) {
@@ -436,7 +739,7 @@ static void lift_old_blobs(u8 base) {
 // three or four complete standalone props (lone bush, rock, stump). The
 // 2026-11-17 tiles pass cut this to 1..2 clusters and no singles, which read
 // too sanitary; the tile-life pass restores a middle ground (~84-85% open).
-static void scatter(u8 base) {
+static void scatter(void) {
     static const u8 kinds[6][4] = {
         { BGT_WILD_MOUNTAIN, BGT_TREE, BGT_TREE, BGT_WILD_MOUNTAIN },
         { BGT_TREE, BGT_TREE, BGT_WILD_FLOWER, BGT_TREE },
@@ -461,8 +764,9 @@ static void scatter(u8 base) {
         u8 h = next_hash();
         u8 x0 = (u8)(3 + next_hash() % 25);
         u8 y0 = (u8)(3 + next_hash() % 25);
-        if (!fits(x0, y0, 1, 1, base)) continue;
+        if (!fits(x0, y0, 1, 1)) continue;
         tile_put(x0, y0, singles[zone][h & 3]);
+        fit_rows(y0, y0);
         lone--;
     }
     for (tries = 0; tries < 22 && placed < want; ++tries) {
@@ -474,8 +778,9 @@ static void scatter(u8 base) {
         u8 w = (h & 0x60) ? 4 : 2;
         u8 hgt = (w == 4 && (h & 0x10)) ? 4 : 2;
         if (kind == BGT_WILD_FLOWER || kind == BGT_WILD_REEDS) hgt = 2;
-        if (!fits(x0, y0, w, hgt, base)) continue;
+        if (!fits(x0, y0, w, hgt)) continue;
         fill(x0, y0, w, hgt, kind);
+        fit_rows(y0, (u8)(y0 + hgt - 1));
         placed++;
     }
 }
@@ -499,6 +804,7 @@ void riftwild_setpiece_apply(u8 base) BANKED {
         return;
     }
     hash_state = riftwild_field_salt(1);
+    FIT_READY = 0;
     den_here = riftwild_den_in_field();
     cave_here = secret_cave_field_index(run_state.world_screen) != 0xFF;
     lift_old_blobs(base);
@@ -526,8 +832,9 @@ void riftwild_setpiece_apply(u8 base) BANKED {
                 x0 = (u8)((x0 + 1) & 0xFE);
                 y0 = (u8)((y0 + 1) & 0xFE);
             }
-            if (fits(x0, y0, w, h, base)) {
+            if (fits(x0, y0, w, h)) {
                 stamp_piece(id, x0, y0, next_hash() & 1, base);
+                fit_refresh_piece(y0, h);
                 riftwild_setpiece_id = id;
                 riftwild_setpiece_x = x0;
                 riftwild_setpiece_y = y0;
@@ -552,15 +859,22 @@ void riftwild_setpiece_apply(u8 base) BANKED {
             u8 xs = (u8)(next_hash() % span_x);
             u8 ys = (u8)(next_hash() % span_y);
             u8 dx, dy, x0, y0;
+            // (xs + dx) % span_x without a 16-bit divide per probe: both
+            // terms are below the span, so one subtract wraps the sum.
             for (dy = 0; dy < span_y
                  && riftwild_setpiece_id == RW_SETPIECE_NONE; dy += 2) {
+                y0 = (u8)(ys + dy);
+                if (y0 >= span_y) y0 = (u8)(y0 - span_y);
+                y0 = (u8)(y0 + 3);
                 for (dx = 0; dx < span_x
                      && riftwild_setpiece_id == RW_SETPIECE_NONE;
                      dx += 2) {
-                    x0 = (u8)(3 + (xs + dx) % span_x);
-                    y0 = (u8)(3 + (ys + dy) % span_y);
-                    if (fits(x0, y0, w, h, base)) {
+                    x0 = (u8)(xs + dx);
+                    if (x0 >= span_x) x0 = (u8)(x0 - span_x);
+                    x0 = (u8)(x0 + 3);
+                    if (fits(x0, y0, w, h)) {
                         stamp_piece(id, x0, y0, next_hash() & 1, base);
+                        fit_refresh_piece(y0, h);
                         riftwild_setpiece_id = id;
                         riftwild_setpiece_x = x0;
                         riftwild_setpiece_y = y0;
@@ -570,7 +884,7 @@ void riftwild_setpiece_apply(u8 base) BANKED {
             if (++id >= PIECE_COUNT) id = PIECE_LARGE;
         }
     }
-    scatter(base);
+    scatter();
     for (k = 0; k < rw_stamp_n; ++k) {
         u8 x1 = (u8)(rw_stamp_x[k] + rw_stamp_w[k]);
         u8 y1 = (u8)(rw_stamp_y[k] + rw_stamp_h[k]);
