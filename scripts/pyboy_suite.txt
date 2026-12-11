@@ -6,8 +6,11 @@
 # Known failures on main, each waiting on a game fix in another PR. Re-enable
 # the line when that fix lands:
 #   scripts/test_stage_entry_pacing.py   over-cap culls gut a foyer (#407/#409)
-# Not PyBoy (needs Playwright and a served page), so it stays out:
+#   scripts/test_crystal_focus.py        boss OBJ focus duty cycle (#651)
+#   scripts/test_enemy_spawn_terrain.py  stage 5 room 10 spawn overlap (#652)
+# Not CI contracts (need Playwright and a served page, or a second 'before' ROM):
 #   scripts/test_boss_review_page.py
+#   scripts/test_crowded_equivalence.py  before/after ROM comparison tool
 scripts/test_adaptive_music.py
 scripts/test_aim_toggle.py
 scripts/test_ascended_walk_tiles.py
@@ -34,7 +37,11 @@ scripts/test_boss_phases.py
 scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
+scripts/test_boss_shot_facing.py
+scripts/test_boss_summons.py
 scripts/test_boss_threshold.py
+scripts/test_boss_voices.py
+scripts/test_boss_volley_patterns.py
 scripts/test_boulder_passable.py
 scripts/test_boulder_refuse.py
 scripts/test_bramble_sprite.py
@@ -85,6 +92,7 @@ scripts/test_dusk_midge.py
 scripts/test_ember_movement_roster.py
 scripts/test_enemy_density.py
 scripts/test_enemy_identity.py
+scripts/test_firing_performance.py
 scripts/test_fold_star_depth.py
 scripts/test_enemy_patterns.py
 scripts/test_farfold_cache.py
@@ -99,6 +107,8 @@ scripts/test_hero_walk_dirs.py
 scripts/test_hornet_swarm.py
 scripts/test_hud_hearts_agree.py
 scripts/test_inventory_action_tip.py
+scripts/test_kiln_floor.py
+scripts/test_large_boss_collision.py
 scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_leech_detach.py
