@@ -76,6 +76,7 @@ scripts/test_enemy_density.py
 scripts/test_enemy_identity.py
 scripts/test_fold_star_depth.py
 scripts/test_enemy_patterns.py
+scripts/test_enemy_spawn_terrain.py
 scripts/test_farfold_cache.py
 scripts/test_farfold_guard_notice.py
 scripts/test_finale_acts.py
