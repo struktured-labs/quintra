@@ -74,8 +74,9 @@ def record(pb, field):
 
 
 def bg_map(pb):
+    # Palette plus the VRAM bank bit: climate marks are bank-1 tiles.
     return [(pb.memory[0, 0x9800 + y * 32 + x],
-             pb.memory[1, 0x9800 + y * 32 + x] & 7)
+             pb.memory[1, 0x9800 + y * 32 + x] & 0x0F)
             for y in range(18) for x in range(20)]
 
 
@@ -100,14 +101,38 @@ def climate_art():
     return b"".join(tiles[4:6])
 
 
+# Climate ground marks (#291 slice 3): zone row -> (bank-1 id, palette).
+# riftwild_art.h RWA_SNOW_DRIFT / RWA_MUD_PUDDLE / RWA_SAND_SHELL.
+CLIMATE_MARK = {0: (3, BGPAL_DOOR), 4: (7, BGPAL_FLOOR), 5: (5, 5)}
+
+
+def climate_mark_art():
+    """The three marks' bank-1 art as riftwild_art.c defines it."""
+    src = (ROOT / "src/render/riftwild_art.c").read_text()
+    body = src[src.index("rw_terrain["):]
+    body = body[body.index("{") + 1:body.index("};")]
+    vals = [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{2})", body)]
+    return {i: bytes(vals[i * 16:(i + 1) * 16]) for i in (3, 5, 7)}
+
+
+def bank1_tile(pb, tile):
+    base = 0x8000 if pb.memory[0xFF40] & 0x10 else 0x9000
+    return bytes(pb.memory[1, base + tile * 16 + i] for i in range(16))
+
+
 def chart_cells(records):
     """Map (x, y) -> (tile, attr) the chart should draw."""
     cells = {}
     for field, rec in records.items():
         r, c = divmod(field, 6)
         x, y = 1 + 2 * c, 2 + 2 * r
+        if not any(rec):
+            continue
         for (dx, dy), tile in zip(((1, 0), (0, 1), (1, 1)), rec):
             if tile in (0, GRASS):
+                if r in CLIMATE_MARK:
+                    mark, pal = CLIMATE_MARK[r]
+                    cells[(x + dx, y + dy)] = (mark, pal | 0x08)
                 continue
             attr = BGPAL_DOOR if tile == WATER else BGPAL_FLOOR
             shown = tile - MOUNTAIN + ART_SLOT if tile in (MOUNTAIN, REEDS) else tile
@@ -150,6 +175,9 @@ def main():
     charted = bg_map(pb)
     assert vram_tiles(pb, ART_SLOT, 2) == art, (
         "Compass chart slots do not hold the mountain/reed art")
+    for mark, want in climate_mark_art().items():
+        assert bank1_tile(pb, mark) == want, (
+            f"Compass VRAM bank 1 tile {mark} is not its climate mark")
     pb.screen.image.save(ROOT / "tmp" / "compass-riftwild-terrain.png")
     close_compass(pb, D.SCREEN, D.PL)
     assert vram_tiles(pb, MOUNTAIN, 2) == art, "Compass left the field art broken"
@@ -180,6 +208,10 @@ def main():
         assert plain[xy[1] * 20 + xy[0]][0] in (53, 54), (
             f"chart cell {xy} missing: {charted[xy[1] * 20 + xy[0]]}")
     assert drawn, "the Compass drew no terrain"
+    marks = {got for xy, got in ((xy, charted[xy[1] * 20 + xy[0]]) for xy in drawn)
+             if got[1] & 0x08}
+    assert {m[0] for m in marks} == {3, 5, 7}, (
+        f"climate marks drawn {sorted(marks)}: want snow, mud and sand")
 
     # Second visit: the field art must be re-read correctly.
     open_compass(pb, D.SCREEN, wait_lcd=True)
@@ -189,7 +221,7 @@ def main():
     pb.stop(save=False)
     print(f"[riftwild-terrain-map] PASS 6 fields recorded from their terrain at record time "
           f"({sorted(named)}); {len(drawn)} chart cells drawn, nodes and "
-          f"paths unchanged, other-run record ignored")
+          f"paths unchanged, snow/mud/sand marks, other-run record ignored")
 
 
 if __name__ == "__main__":
