@@ -520,6 +520,45 @@ Test: `scripts/test_records_crown.py`.
    relics. Acceptable?
 9. Should Easy change any perk numbers, or only Normal be tuned first?
 
+### 6.1 Calls (2026-12-11, lane 5 on grokbot's delegation)
+
+grokbot delegated these owner questions to a lane: make each call, keep it
+reversible, keep the existing art. Each one below keeps what slices 1-4
+built, so no code changed with them. Reopen any of them on #256.
+
+1. **Yes, the Farfold Cache is the item.** It is the once-per-stage
+   optional reward with the raise-overhead ceremony from the playtest
+   note, and nothing else matches (§1.1).
+2. **Tiers stay at 3/6/9.** One tier per three-stage region makes the
+   region end the payoff, and three per tier leaves room for tier II to
+   be a per-class change. 2/4/all is a one-table change if play shows
+   the first tier comes too late.
+3. **The cache pays the perk instead of the stat relic.** Boss relics,
+   shops and drops still pay stats, so the stat curve only loses the
+   source that felt like a letdown.
+4. **The trophy is acceptable.** `META_FLAG_FARFOLD_CROWN` is a record:
+   only `title_records.c` reads it, and no run starts stronger because
+   of it. "Only knowledge persists" is about power, and the trophy
+   gives none. It stays on Records, hidden until earned (§5.3).
+5. **Keep the reused glyphs.** No free OBJ slot is worth spending here
+   (see the #508 slot audit). The pickup line names the relic and the
+   Status row shows which stages are owned, so a glyph meaning two
+   things never stands alone.
+6. **Rift Core stays the stage 9 relic.** Free Oaths for the last
+   dungeon and the final Colossus is a finale reward, and the Crown,
+   not stage 9's relic, is the prize for all nine.
+7. **Leave the Mana Gem.** It is one authored find per run, and +2 max
+   MP is half a starting pool, not a +1 rounding error. Folding it in
+   would add a tenth relic and break the per-stage rhythm. If it still
+   feels small after playtests, that gets its own issue.
+8. **A later-stage start cannot reach nine relics, and that is fine.**
+   The stage warp is a practice and test start. It already stands in
+   boss relics (`run_init.c` `apply_stage_warp_progression`) but not
+   Farfold relics, so the Crown and its trophy keep meaning a full run.
+9. **Easy keeps the Normal perk numbers.** Easy already scales HP, ATK,
+   DEF and drop bands. Perks are mechanics rather than stats, so tune
+   them once on Normal.
+
 ## 7. Test plan
 
 Headless PyBoy, following `scripts/test_farfold_cache.py` (symbol lookup
