@@ -9,7 +9,9 @@ new pixels. This locks that
   * the Brazier, Wedge and Obelisk tiles stay still,
   * no map cell, fixture angle or traced beam changes while it runs,
   * a spark sprite appears on a mirror the light is bouncing off, and
-    never on a mirror the light does not reach.
+    never on a mirror the light does not reach,
+  * a laser that dies on terrain flashes an impact spark where it hits
+    (#185), and every spark is either a lit mirror or such a wall hit.
 """
 import sys
 from pathlib import Path
@@ -58,6 +60,24 @@ def in_beam(f, beams_h, beams_v):
             or (x, y - 1) in beams_v or (x, y + 1) in beams_v)
 
 
+def wall_hits(fixtures, beams_h, beams_v):
+    """Spark cells for every beam that ends on terrain rather than in a
+    fixture, mirroring beam_flare() in sun_lattice_art.c."""
+    fix = {(f["x"], f["y"]) for f in fixtures}
+    out = set()
+    for f in fixtures:
+        for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+            bits = beams_h if dx else beams_v
+            x, y, lit = f["x"], f["y"], False
+            while (x + dx, y + dy) in bits:
+                x, y, lit = x + dx, y + dy, True
+            if not lit or (x + dx, y + dy) in fix:
+                continue
+            out.add(((((x << 3) + dx * 4) & 0xFFFF) >> 3,
+                     (((y << 3) + dy * 4) & 0xFFFF) >> 3))
+    return out
+
+
 def contract(stage, solve):
     pb = tp.enter_mission_cell(stage, "trial")
     assert pb.memory[tp.KIND] == slh.PUZZLE_SUN_LATTICE
@@ -75,7 +95,8 @@ def contract(stage, solve):
     still = {t: tile(pb, t) for t in STILL}
     seen = {t: set() for t in BEAMS + (MIRROR,)}
     spark_cells = set()
-    for _ in range(96):
+    leftover = sparks(pb)       # e.g. a shot's impact from the setup
+    for _ in range(320):
         pb.tick()
         for t in seen:
             seen[t].add(tile(pb, t))
@@ -102,17 +123,26 @@ def contract(stage, solve):
             f"sparks={sorted(spark_cells)}")
     assert not (spark_cells & dark), (
         f"spark on a mirror outside the beam: {sorted(spark_cells & dark)}")
+    hits = wall_hits(fixtures, beams_h, beams_v)
+    if hits:
+        assert spark_cells & hits, (
+            f"no impact spark where a beam hits a wall: hits={sorted(hits)} "
+            f"sparks={sorted(spark_cells)}")
+    stray = spark_cells - lit - hits - leftover
+    assert not stray, f"spark off every mirror and wall hit: {sorted(stray)}"
     pb.stop(save=False)
-    return len(lit), len(dark)
+    return len(lit), len(dark), len(hits & spark_cells), len(hits)
 
 
 def main():
     for stage, solve in ((3, False), (5, True)):
-        lit, dark = contract(stage, solve)
+        lit, dark, flared, hits = contract(stage, solve)
         print(f"  stage {stage} {'solved' if solve else 'fresh'}: "
-              f"{lit} mirror(s) in the beam, {dark} outside")
+              f"{lit} mirror(s) in the beam, {dark} outside, "
+              f"{flared}/{hits} wall hit(s) sparked")
     print("[sun-lattice-anim] PASS beams and mirror cycle four frames, "
-          "fixtures still, map and trace untouched, sparks only on lit mirrors")
+          "fixtures still, map and trace untouched, sparks on lit mirrors and "
+          "wall hits only")
 
 
 if __name__ == "__main__":

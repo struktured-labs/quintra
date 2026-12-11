@@ -28,6 +28,20 @@ def body_ok(tiles, width, height, x, y):
                                    (x, y + 1), (x + 1, y + 1))))
 
 
+def envelope_clear(tiles, width, height, px, py, hitbox):
+    """enemy_try_step's own test (src/game/enemy_ai.c): a hitbox nibble of
+    10+ spans 14 px on that axis, anything smaller 6 px, sampled at four
+    corners. The 16x16 Sentinel (0xEE) and the 6x6 Bellwarden (0x66) are
+    judged by the envelope the game moves them with (#648)."""
+    ext_x = 14 if hitbox >> 4 >= 10 else 6
+    ext_y = 14 if hitbox & 0x0F >= 10 else 6
+    corners = [((px + dx) // 8, (py + dy) // 8)
+               for dx in (1, ext_x) for dy in (1, ext_y)]
+    return corners, all(0 <= tx < width and 0 <= ty < height
+                        and tiles[ty * width + tx] in WALKABLE
+                        for tx, ty in corners)
+
+
 def reachable(tiles, width, height, start):
     seen, todo = {start}, [start]
     while todo:
@@ -96,33 +110,35 @@ def main():
             f"expected one required {expected['name']}, got {len(specialists)} "
             f"enemies={[ (e['id'], e['hp'], e['ai2']) for e in active_enemies(pb) ]}")
         specialist = specialists[0]
+        ex = pb.memory[specialist + 3] | (pb.memory[specialist + 4] << 8)
+        ey = pb.memory[specialist + 7] | (pb.memory[specialist + 8] << 8)
+        hitbox = pb.memory[specialist + 25]
+        sx, sy = (ex + 4) // 8, (ey + 4) // 8
         px = pb.memory[PL + 9] | (pb.memory[PL + 10] << 8)
         py = pb.memory[PL + 11] | (pb.memory[PL + 12] << 8)
         start = ((px + 2) // 8, (py + 8) // 8)
-        reach = reachable(tiles, width, height, start)
-        if pb.memory[specialist + 25] >> 4 > 8:
-            # 16x16 body (the Sentinel, the Reaper): its 2x2 tile footprint.
-            sx = (pb.memory[specialist + 3] + 4) // 8
-            sy = (pb.memory[specialist + 7] + 4) // 8
+        # By the time the room settles, a wandering Warden has already taken
+        # a few RNG-chosen steps from its apron. Judge where it stands with
+        # the game's own collision envelope, not a fixed 2x2-tile body: a
+        # 6x6 Bellwarden may legally stand beside a pillar (#648).
+        corners, clear = envelope_clear(tiles, width, height, ex, ey, hitbox)
+        assert clear, (f"{expected['name']} overlaps solid tile at {(sx, sy)} "
+                       f"(px {(ex, ey)}, hitbox {hitbox:#04x}, corners {corners})")
+        component = reachable(tiles, width, height, start)
+        if hitbox >> 4 >= 10 and hitbox & 0x0F >= 10:
+            # A full-size body keeps the original 2x2-cell contract too, and
+            # its own cell must be in the player's component.
             assert body_ok(tiles, width, height, sx, sy), \
                 f"{expected['name']} overlaps solid tile at {(sx, sy)}"
-            assert (sx, sy) in reach, (
+            assert (sx, sy) in component, (
                 f"{expected['name']} at {(sx, sy)} is outside player component from {start}")
         else:
-            # 8x8 body (the Bellwarden is one Dread Bell tile, 6x6 hitbox).
-            # It roams from its spawn before this probe runs, so check the
-            # tiles its pixels actually cover, not a 16x16 footprint (#641:
-            # a different RNG stream parked it beside a pillar).
-            x, y = pb.memory[specialist + 3], pb.memory[specialist + 7]
-            cover = {(tx, ty) for tx in (x // 8, (x + 7) // 8)
-                     for ty in (y // 8, (y + 7) // 8)}
-            sx, sy = x // 8, y // 8
-            assert all(1 <= tx < width - 1 and 1 <= ty < height - 1
-                       and tiles[ty * width + tx] in WALKABLE
-                       for tx, ty in cover), \
-                f"{expected['name']} overlaps solid tile at {sorted(cover)}"
-            assert any((tx + dx, ty + dy) in reach for tx, ty in cover
-                       for dx in (-1, 0) for dy in (-1, 0)), (
+            # A small body: the player must be able to stand on or beside it.
+            covered = {(x + dx, y + dy) for x, y in component
+                       for dx in (0, 1) for dy in (0, 1)}
+            near = covered | {(x + dx, y + dy) for x, y in covered
+                              for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))}
+            assert any(c in near for c in corners), (
                 f"{expected['name']} at {(sx, sy)} is outside player component from {start}")
         checked.append((sx, sy))
 

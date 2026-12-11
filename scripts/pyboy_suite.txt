@@ -5,7 +5,10 @@
 #
 # Known failures on main, each waiting on a game fix in another PR. Re-enable
 # the line when that fix lands (none at the moment).
+# Not PyBoy (needs Playwright and a served page), so it stays out:
+#   scripts/test_boss_review_page.py
 scripts/test_adaptive_music.py
+scripts/test_aim_toggle.py
 scripts/test_ascended_walk_tiles.py
 scripts/test_astral_spear.py
 scripts/test_attack_physics_relics.py
@@ -16,11 +19,19 @@ scripts/test_bellwarden.py
 scripts/test_block_lower_edge.py
 scripts/test_bog_toad.py
 scripts/test_bomb_wall.py
+scripts/test_boss_area_warning.py
 scripts/test_boss_bar.py
+scripts/test_boss_body_art.py
 scripts/test_boss_contact.py
+scripts/test_boss_defeat_art.py
+scripts/test_boss_dense_performance.py
 scripts/test_boss_guard.py
 scripts/test_boss_identity.py
+scripts/test_boss_motion_voices.py
 scripts/test_boss_movement.py
+scripts/test_boss_phases.py
+scripts/test_boss_projectile_art.py
+scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
 scripts/test_boss_threshold.py
 scripts/test_boulder_passable.py
@@ -56,6 +67,7 @@ scripts/test_corvin_hp_bar.py
 scripts/test_corvin_max_will_pickup.py
 scripts/test_corvin_murder_capacity.py
 scripts/test_crystal_drum_hiss.py
+scripts/test_crystal_focus.py
 scripts/test_damage_hud.py
 scripts/test_diagonal_dash.py
 scripts/test_dialogue.py
@@ -75,6 +87,7 @@ scripts/test_enemy_density.py
 scripts/test_enemy_identity.py
 scripts/test_fold_star_depth.py
 scripts/test_enemy_patterns.py
+scripts/test_enemy_spawn_terrain.py
 scripts/test_farfold_cache.py
 scripts/test_farfold_guard_notice.py
 scripts/test_finale_acts.py
@@ -160,10 +173,12 @@ scripts/test_unlock_feedback.py
 scripts/test_vampiric_sigil.py
 scripts/test_victory.py
 scripts/test_village_chart.py
+scripts/test_vignette_walkin.py
 scripts/test_visual_progression.py
 scripts/test_void_collapse.py
 scripts/test_void_halo.py
 scripts/test_waygear_layout.py
+scripts/test_weapon_glyphs.py
 scripts/test_will_cap_notice.py
 scripts/test_will_ready_cue.py
 scripts/test_will_max.py

@@ -19,6 +19,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/dialog.h"
+#include "game/hero_dir.h"
 #include "game/loop.h"
 #include "game/player.h"
 #include "game/room.h"
@@ -327,12 +328,20 @@ static void place_hero(void) {
     u8 y0 = vig_meta[VM_HERO_Y0];
     u8 y1 = vig_meta[VM_HERO_Y1];
     u8 x = vig_meta[VM_HERO_X];
-    u8 y;
+    u8 y, base, facing;
+    u8 moving = vig_t > t0 && vig_t < t1;
     // Walk cycle: alternate the idle pose and the authored stride beat
-    // every 8 frames, as the room does. An H-flip mirrored side-facing
-    // heads (Corvin's beak, Sauran's snout) back and forth every 8 frames.
-    u8 base = (u8)(((vig_t >> 3) & 1) ? SPR_CLASS_WALK_A_BASE : SPR_CLASS_BASE);
+    // every 8 frames while walking, as the room does.
+    u8 band = (u8)((moving && ((vig_t >> 3) & 1))
+        ? SPR_CLASS_WALK_A_BASE : SPR_CLASS_BASE);
     if (vig_hero_k >= 4) { hide_hero(); return; }
+    // Dungeon entry (#568): the hero looks at the camera, then turns and
+    // walks into the entrance with its back to us, and stays facing the
+    // door. hero_pose() picks the view from player.facing, so borrow it.
+    facing = player.facing;
+    player.facing = (vig_t <= t0) ? FACE_S : (y1 < y0 ? FACE_N : FACE_S);
+    base = HERO_POSE_TILE(hero_pose(band));
+    player.facing = facing;
     if (vig_t <= t0) y = y0;
     else if (vig_t >= t1) y = y1;
     else {
@@ -341,7 +350,6 @@ static void place_hero(void) {
         u32 e = ((u32)p * p * (768u - 2u * p)) >> 16;
         y = (u8)(y0 - (u8)(((u16)(y0 - y1) * (u16)e) >> 8));
     }
-    base = (u8)(base + (u8)(player.class_id * SPR_CLASS_STRIDE));
     set_sprite_tile(0, (u8)(base + 0));
     set_sprite_tile(1, (u8)(base + 1));
     set_sprite_tile(2, (u8)(base + 2));
@@ -393,6 +401,9 @@ void vignette_enter(void) {
     // every palette is black (the copy also refreshes 0x8A00+ stride/hurt art
     // that aliases BG tiles); the vignette's own BG art streams in after.
     if (vig_fresh) tiles_load_all_class_sprites();
+    // The back and front views the walk-in uses (#568) live in the hero-dir
+    // atlas. The room loads it on entry; the new-run foyer has no room yet.
+    tiles_load_hero_dir_atlas(player.class_id);
     SHOW_SPRITES;
     vig_load = 0;
     vig_t = 0;
