@@ -25,6 +25,9 @@ pub const INVENTORY_SLOTS: usize = 16;
 
 // Caps from hud.h / player.h / pickup.c.
 pub const HP_CAP: u8 = 16;
+/// #757: every rush kit starts on at least this many half-hearts
+/// (boss_rush.c RUSH_HP_FLOOR).
+pub const RUSH_HP_FLOOR: u8 = 10;
 pub const MP_CAP: u8 = 20;
 pub const ATK_CAP: u8 = 15;
 pub const DEF_CAP: u8 = 10;
@@ -332,6 +335,7 @@ impl<'a> RushSim<'a> {
         self.c.grant(&mut self.h, a);
         let b = self.roll_relic();
         self.c.grant(&mut self.h, b);
+        if self.h.hp_max < RUSH_HP_FLOOR { self.h.hp_max = RUSH_HP_FLOOR; }
         self.h.hp = self.h.hp_max;
         self.h.mp = self.h.mp_max;
     }
