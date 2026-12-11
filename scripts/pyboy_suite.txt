@@ -247,6 +247,7 @@ scripts/test_trap_boss_unstick.py
 scripts/test_unlock_feedback.py
 scripts/test_vampiric_sigil.py
 scripts/test_vault_hand.py
+scripts/test_veil_magus.py
 scripts/test_victory.py
 scripts/test_village_chart.py
 scripts/test_vignette_walkin.py
