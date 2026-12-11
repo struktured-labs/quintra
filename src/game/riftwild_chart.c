@@ -155,16 +155,21 @@ void riftwild_chart_load_tiles(void) BANKED {
 
 // A sinkhole's body is a flat block that reads as nothing at Compass scale,
 // so it shows its own bank-1 north lip instead: a pit under a rim, in the
-// field's crack palette (#291 slice 4).
+// field's crack palette (#291 slice 4). A mountain shows the field's own
+// lone crag (bank 1) rather than the bank-0 mountain tile, which the field
+// always covers with crag art (#291 slice 5).
 static void chart_put(u8 x, u8 y, u8 tile) {
     u8 attr = (tile == BGT_WILD_WATER) ? BGPAL_DOOR : BGPAL_FLOOR;
     if (tile == BGT_GRASS) return;   // recorded, but open ground
     if (tile == BGT_WILD_HOLE) {
         tile = RWA_HOLE_N;
         attr = BGPAL_CRACK | 0x08;   // VRAM bank 1
-    }
-    if (tile == BGT_WILD_MOUNTAIN || tile == BGT_WILD_REEDS)
+    } else if (tile == BGT_WILD_MOUNTAIN) {
+        tile = RWA_CRAG_LONE;
+        attr = BGPAL_FLOOR | 0x08;   // VRAM bank 1
+    } else if (tile == BGT_WILD_REEDS) {
         tile = (u8)(tile - BGT_WILD_MOUNTAIN + RIFTWILD_CHART_ART_SLOT);
+    }
     VBK_REG = 0; set_bkg_tiles(x, y, 1, 1, &tile);
     VBK_REG = 1; set_bkg_tiles(x, y, 1, 1, &attr);
     VBK_REG = 0;

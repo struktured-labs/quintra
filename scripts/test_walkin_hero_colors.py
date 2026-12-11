@@ -229,7 +229,11 @@ def cram_read_sites(rom):
         while i >= 0:
             bank, off = divmod(i, 0x4000)
             addr = off + (0x4000 if bank else 0) + len(pat)
+            # 0x104..0x14F is the cartridge header (logo, title, checksums):
+            # data, never executed. Its global checksum spelled F0 6B once
+            # (#291 slice 5) and read as an OCPD load.
             if (addr < 0x8000 and (addr >= 0x4000 or bank == 0)
+                    and not (bank == 0 and 0x104 <= i < 0x150)
                     and not _in_sprite_tiles(i, tiles)
                     and _at_instruction_start(rom, i, starts)
                     and not (pat[0] == 0xF0 and _in_pointer_table(rom, i))):
