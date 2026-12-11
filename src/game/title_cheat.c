@@ -53,6 +53,11 @@ u8 title_cheat_code_input(u8 key) BANKED {
     return 1;
 }
 
+// The rift-spiral code ends in B, A: Boss Rush's title B must not steal it.
+u8 title_cheat_expects_b(void) BANKED {
+    return (code_pos == 8u) ? 1 : 0;
+}
+
 void title_cheat_begin(void) BANKED {
     stage_cursor = 0;
     render();

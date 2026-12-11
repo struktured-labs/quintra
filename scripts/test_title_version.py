@@ -77,11 +77,14 @@ def main():
 
     # Best score belongs to the SELECT → Records screen. The title used to
     # leave a bare number (for example "831") on row 15, which read as a
-    # broken glyph in the lore tableau. Prove the live cartridge has an empty
-    # row there rather than merely trusting the C source.
+    # broken glyph in the lore tableau. Prove the live cartridge has no number
+    # there rather than merely trusting the C source. The Boss Rush test build
+    # labels the row "B  BOSS RUSH" (cols 4..15); everything else stays blank.
     title_score_row = 0x9800 + 15 * 32
-    assert all(pb.memory[title_score_row + col] == 0 for col in range(20)), \
-        "title retained a stray best-score number; it belongs in Records"
+    row15 = [pb.memory[title_score_row + col] for col in range(20)]
+    rush_label = font_tiles("B  BOSS RUSH")
+    assert row15 in ([0] * 20, [0] * 4 + rush_label + [0] * 4), \
+        f"title row 15 holds more than the Boss Rush label: {row15}"
 
     # The lore is now a real procession: five existing champion metasprites
     # line up above the logo, each in either its idle or walk pose. Checking
@@ -149,10 +152,12 @@ def main():
             f"title spirit OAM {sprite} leaked into class select"
         )
 
-    # The selector uses gold labels, a compact stat row, and blank separators
-    # at rows 13 and 15. Pin Wolfkin's complete initial page, including the
-    # two-space ROLE alignment and the 20-column stat line.
+    # The selector uses gold labels, a compact stat row, a blank separator
+    # at row 13 and the vessel's vow on row 15 (lore A1, CHOOSE YOUR VESSEL).
+    # Pin Wolfkin's complete initial page, including the two-space ROLE
+    # alignment and the 20-column stat line.
     class_rows = {
+        15: " FANG GUARDS FLAME",
         9: "ROLE  BLADE FIGHTER",
         10: "A STAB SLASH DASH",
         11: "B HOMING FIRE + WARD",
@@ -173,7 +178,7 @@ def main():
                    for col in range(len(expected_row), 20)), (
             f"class-select row {row} left stale edge glyphs"
         )
-    for row in (13, 15):
+    for row in (13,):
         assert all(pb.memory[0x9800 + row * 32 + col] == 0 for col in range(20)), (
             f"class-select row {row} should be a blank separator"
         )
