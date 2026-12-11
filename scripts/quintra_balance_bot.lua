@@ -2382,8 +2382,13 @@ function puzzle_controller_step(room, px, py, frame)
         end
         local rune = order[puzzle_rune_index] + 1
         local tx, ty = rune_x[rune], rune_y[rune]
-        local goal_x = (puzzle_rune_stepoff and tx + 1 or tx) * 8 - 8
-        local goal_y = ty * 8 - 12
+        -- Aim the feet ((px+8)>>3, (py+12)>>3) at the plate's centre. The
+        -- old goal put them on its west/top edge, so the 1-2 px settle
+        -- wobble stepped on and off the plate every few frames; each entry
+        -- re-voiced it and restarted the 8-frame flash (tile 121), the plate
+        -- never read lit, and a Wolfkin seed sat there 30,000 frames (#603).
+        local goal_x = (puzzle_rune_stepoff and tx + 1 or tx) * 8 - 4
+        local goal_y = ty * 8 - 8
         if DEBUG and frame % 120 == 0 then
             debug_log(string.format(
                 "BOTRUNE f=%d room=%d index=%d step=%d rune=%d tile=%d pos=%d,%d goal=%d,%d",
@@ -2393,7 +2398,7 @@ function puzzle_controller_step(room, px, py, frame)
         if not puzzle_rune_stepoff
             and rune_tile_is_lit(emu:read8(TM + ty * 20 + tx)) then
             puzzle_rune_stepoff = true
-            goal_x = (tx + 1) * 8 - 8
+            goal_x = (tx + 1) * 8 - 4
         elseif puzzle_rune_stepoff
             and (math.floor((px + 8) / 8) ~= tx
                 or math.floor((py + 12) / 8) ~= ty) then
