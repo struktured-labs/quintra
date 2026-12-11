@@ -26,7 +26,7 @@ from test_heart_hud import (
 HUD_BLANK = 8
 HP_CAP = 16
 CLASSES = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
-BASE_MAX = (8, 10, 8, 8, 6)   # #207 starts
+BASE_MAX = (8, 10, 6, 8, 6)   # #207 starts; Corvin 6 (#214 glass cannon)
 
 
 def expected(hp, hp_max):

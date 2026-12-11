@@ -42,6 +42,22 @@ static void projectile_ricochet(entity_t *e, i16 px, i16 py) {
 
 u8 g_fang_claw;
 
+// #214: Sauran's Tail Spike is the tank's short, wide sweep, not the same
+// 48px poke as Vespine's Stinger. The authored centre spike is joined by
+// one spike on each neighbouring diagonal at half damage (rounded up), all
+// with the spike's short reach. Uses the existing spike art.
+// Called after every A shot; only Sauran's own Tail Spike fans.
+void projectile_tail_fan(u8 shot, u8 dir, u8 dmg) BANKED {
+    u8 half, d;
+    if (shot == 0xFF || player.class_id != 1
+        || player.starter_weapon != classes[1].starter_weapon) return;
+    half = (u8)((u8)(dmg + 1) >> 1);
+    d = (u8)((dir + 1) & 7);
+    projectile_spawn_player(dir8_dx[d], dir8_dy[d], half, PROJ_SPIKE);
+    d = (u8)((dir + 7) & 7);
+    projectile_spawn_player(dir8_dx[d], dir8_dy[d], half, PROJ_SPIKE);
+}
+
 u8 projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED {
     u8 idx;
     entity_t *e;
