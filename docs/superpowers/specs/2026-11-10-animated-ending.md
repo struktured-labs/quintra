@@ -167,8 +167,8 @@ not; wording and placement were not locked, so these are proposals):
 - Not ready: `THE SIXTH SPARK / STILL SLEEPS`, then only the missing pieces:
   `SECRETS HIDE ECHOES` (no Road Echo this run; it is found behind the first
   secret wall, the title help already uses this line) and
-  `SLAY THE VOID REAPER` (no Dread Reaper kill in the Void Sanctum; the flag
-  resets per dungeon).
+  `SLAY A STAGE REAPER` (no Stage Reaper hunt cleared this run; since
+  #327/#535 any dungeon's Reaper counts, the same test as `dragmar_ready()`).
 
 Differences from the proposal:
 
@@ -186,9 +186,16 @@ Differences from the proposal:
 - Palettes: the sunrise is a 17-step ramp of six BG palettes, written
   straight to BCPD in VBlank, two per frame. Going through
   `palette_bg_load()` armed the room heal and dropped a frame per step.
-- Text is drawn as whole 20-tile rows, at most two per frame, not through the
-  console (that dropped a frame at each beat change).
+- Text is drawn as whole 20-tile rows, at most one per frame, not through the
+  console (that dropped a frame at each beat change). Two per frame overran
+  the 630 and 810 beats on main 42ad7405.
 - `START SKIPS` sits on row 0 (the champions walk in through the bottom).
 - Measured: 0 lag frames over the full 960 and 480 frames (ending_frame
   advances once per emulated frame), START ignored for frames 0-19.
-- Code + data: bank 34, about 7.1 KB.
+- Code + data: bank 36, about 7.1 KB (bank 34 had 1.4 KB free by the port).
+- WRAM: none. The scene state borrows `reach_queue` bytes 266..274 like Game
+  Over (`spawn_reach.h`), since the stack reserve sits at its 384 B floor.
+- Port (lane 12, 2026-12-11): PR #345 rebased onto main 42ad7405. The art is
+  the committed #345 grids; no new renders were made (OpenAI credits are out).
+  struktured's lock that GPT Image 2 does the finished art still stands:
+  re-rendering only means regenerating `scripts/ending_art_grids.json`.
