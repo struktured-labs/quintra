@@ -92,10 +92,9 @@ static void draw_shift_hero(i8 echo) {
     u8 i;
     u16 pose = hero_pose(room_player_pose_base);
     u8 base = HERO_POSE_TILE(pose);
-    // Mirror west like place_player_sprite, except in the Convergence walk,
-    // whose asymmetric crown stays unmirrored there too.
-    u8 flip = (HERO_POSE_FLIP(pose)
-        && !(room_transform_ticks && (player.anim_frame & 0x80))) ? 1 : 0;
+    // Mirror west like place_player_sprite (every side view is real
+    // right-facing art, the Convergence ones included since #567).
+    u8 flip = HERO_POSE_FLIP(pose);
     u8 prop = flip ? (u8)(0x01 | S_FLIPX) : 0x01;
     u8 sx = (u8)((i16)player.x - room_camera_x + 8);
     u8 sy = (u8)((i16)player.y - room_camera_y + 16);

@@ -15,7 +15,7 @@
 // now (two's complement; a multiple of 3). A node is on screen when its
 // shifted x is <= MAP_VIEW_MAX_X and its shifted y is <= MAP_VIEW_MAX_Y.
 // Like the scroll state below, these own no WRAM (#572): they borrow
-// reach_queue bytes 262..264 (SCRATCH_MAP_SHIFT, spawn_reach.h), which
+// reach_queue bytes 269..271 (SCRATCH_MAP_SHIFT, spawn_reach.h), which
 // map_view_init() rebuilds on every Compass open before any draw reads them.
 #define map_view_dx  (SCRATCH_MAP_SHIFT[0])
 #define map_view_dy  (SCRATCH_MAP_SHIFT[1])

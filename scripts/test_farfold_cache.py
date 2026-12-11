@@ -190,7 +190,9 @@ def main():
         # the shrine but never on top of an interactive terrain tile.
         assert (get16(pb, relic + 3), get16(pb, relic + 7)) == (224, 208)
         item_index = pb.memory[relic + 18]
-        assert item_index in (10, 11, 12, 15, 16, 17, 19), item_index
+        # Stage 1's cache pays the Prism Shard stage relic (#256), not a
+        # class stat orb; test_stage_perks.py covers the relics themselves.
+        assert item_index == 0xA0, item_index
         # The southeast altar is real collision-world architecture, beyond
         # both former viewport seams—not a host-only marker.
         assert pb.memory[BOTTOM + (26 - 17) * 31 + 27] == 33
@@ -236,8 +238,9 @@ def main():
         assert pb.memory[RS + 28] & RUN_FARFOLD_CACHE_BIT
         assert not farfold_entities(pb), "claimed cache relic remained active"
         inventory_after = bytes(pb.memory[PL + 24 + i] for i in range(16))
-        assert inventory_after != inventory_before, (
-            "cache relic did not enter the run inventory")
+        assert inventory_after == inventory_before, (
+            "a stage relic is a perk, not an inventory item")
+        assert pb.memory[RS + 95] & 1, "Prism Shard bit not set"
         assert pb.memory[addr('_room_major_reward_pending')] > 100
         settle(pb, 125)
         assert pb.memory[SCREEN] == 10, "relic lacks its claim card"

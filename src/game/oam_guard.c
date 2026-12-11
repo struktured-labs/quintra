@@ -1,6 +1,7 @@
-#pragma bank 35
+#pragma bank 26
 // Pinned (#572): autobank used to drop this into bank 1's leftover space,
 // and design-fold's room.c then left bank 1 under the 256-byte floor.
+// Bank 26 rather than 35: bank 35 is full on main (#617), keep it free.
 // Tear-free shadow OAM on lag frames (#512).
 //
 // On a lag frame, VBlank OAM DMA can land partway through room_draw's

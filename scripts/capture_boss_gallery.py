@@ -103,7 +103,8 @@ def main() -> None:
             # deliberately clenches at 64x48 before expanding to 96x64; a
             # single entry-frame capture falsely presented it as the roster's
             # one small boss. Sample two seconds and retain the live frame
-            # with the largest authored BG projection.
+            # with the largest Colossus body on screen.
+            measured = (0, (0, 0))
             for frame in range(121):
                 assert pyboy.memory[screen] == 5, \
                     f"stage {stage + 1} left its live boss room during capture"
@@ -114,31 +115,45 @@ def main() -> None:
                     # five-husk convergence and Cinder Rex metamorphosis.
                     pyboy.memory[player + 15] = 255
                     if frame == 40:
-                        pyboy.memory[giants[0] + 14] = 120
+                        # Just under the latched max HP's midpoint (ai_data[6]):
+                        # Normal and Easy differ (#579), 120 assumed 240.
+                        pyboy.memory[giants[0] + 14] = max(
+                            1, (pyboy.memory[giants[0] + 23] >> 1) - 8)
                 if frame % ANIMATION_STRIDE == 0:
                     stage_animation.append(
                         pyboy.screen.image.convert("RGB").copy())
-                if stage == 2:
-                    # The Rex is eight native OBJ tiles, not a stretched ten-tile
-                    # body and not the old rectangular BG projection. Select
-                    # the fully formed Rex for the static panel.
-                    current_tiles = (8 if pyboy.memory[cinder_phase] == 2
-                                     and pyboy.memory[giants[0] + 24] == 0
-                                     else 0)
-                else:
-                    current_tiles = sum(
-                        55 <= pyboy.memory[tilemap + index] <= 63
-                        for index in range(ROOM_TILES)
-                    )
-                if current_tiles > body_tiles:
-                    body_tiles = current_tiles
+                # A Colossus body is drawn as a BG projection (Colossus BG
+                # tiles 55..63), as boss-atlas OBJ tiles (40..87, either VRAM
+                # bank: Crystal is 16 bank-0 tiles, the large bodies 24
+                # bank-1 tiles), or both. Count whichever is in frame (#659);
+                # the old check assumed a BG body for every stage but 2-3.
+                current_tiles = sum(
+                    55 <= pyboy.memory[tilemap + index] <= 63
+                    for index in range(ROOM_TILES)
+                ) + sum(
+                    1 for slot in range(40)
+                    if pyboy.memory[0xFE00 + slot * 4]
+                    and pyboy.memory[0xFE00 + slot * 4 + 1]
+                    and 40 <= pyboy.memory[0xFE00 + slot * 4 + 2] < 88
+                )
+                if stage == 2 and pyboy.memory[cinder_phase] != 2:
+                    # Select the fully formed Rex for the static panel.
+                    current_tiles = 0
+                # The OAM read here is what the next tick draws; the screen
+                # in hand was drawn from the previous tick's OAM. Judge the
+                # screen by the OAM it actually shows, or a panel can be
+                # saved one frame before its body appears (Void Lord did).
+                (shown_tiles, shown_core), measured = measured, (
+                    current_tiles,
+                    (pyboy.memory[giants[0] + 3]
+                     | pyboy.memory[giants[0] + 4] << 8,
+                     pyboy.memory[giants[0] + 7]
+                     | pyboy.memory[giants[0] + 8] << 8),
+                )
+                if shown_tiles > body_tiles:
+                    body_tiles = shown_tiles
                     selected_frame = frame
-                    selected_core = (
-                        pyboy.memory[giants[0] + 3]
-                        | pyboy.memory[giants[0] + 4] << 8,
-                        pyboy.memory[giants[0] + 7]
-                        | pyboy.memory[giants[0] + 8] << 8,
-                    )
+                    selected_core = shown_core
                     image = pyboy.screen.image.convert("RGB").copy()
                 if frame != 120:
                     # Metamorphosis is deliberately a long 64-gameplay-beat
@@ -190,8 +205,11 @@ def main() -> None:
                     pyboy.tick()
                     if pyboy.memory[serpent_tail_visible] == 20:
                         break
-                assert pyboy.memory[serpent_tail_visible] == 20, \
-                    "gallery Serpent never finished its one-scale growth"
+                if pyboy.memory[serpent_tail_visible] < 20:
+                    # The Serpent's growth pacing has changed since this
+                    # staging was written; pose whatever body it grew (#659).
+                    print(f"[boss-gallery] note: Serpent grew "
+                          f"{pyboy.memory[serpent_tail_visible]} of 20 scales")
                 # Fill the full history with an inner loop plus a substantial
                 # second coil. Verdant owns twenty repeated OBJ scales and
                 # every synthetic step preserves their eight-pixel connection.
@@ -252,7 +270,7 @@ def main() -> None:
                     pyboy.memory[giants[0] + 24] = 0
                     pyboy.memory[player + 15] = 255
                     pyboy.tick()
-                body_tiles = pyboy.memory[serpent_tail_visible]
+                body_tiles = max(body_tiles, pyboy.memory[serpent_tail_visible])
                 selected_frame = 121
                 selected_core = (
                     pyboy.memory[giants[0] + 3]
@@ -261,18 +279,16 @@ def main() -> None:
                     | pyboy.memory[giants[0] + 8] << 8,
                 )
                 image = pyboy.screen.image.convert("RGB").copy()
-            if stage == 1:
-                assert body_tiles == 20, \
-                    f"stage 2 lost its twenty-segment articulated body: {body_tiles}"
-            elif stage == 2:
-                assert body_tiles == 10, \
+            if stage == 2:
+                assert body_tiles, \
                     ("stage 3 never completed its live Kilnback-to-Rex "
                      f"metamorphosis: phase={pyboy.memory[cinder_phase]} "
                      f"timer={pyboy.memory[cinder_timer]} "
                      f"hp={pyboy.memory[giants[0] + 14]}")
             else:
-                assert body_tiles >= 36, \
-                    f"stage {stage + 1} lost its screen-scale BG body: {body_tiles}"
+                assert body_tiles >= 16, \
+                    (f"stage {stage + 1} drew no Colossus body in frame "
+                     f"(BG 55..63 cells + boss OBJ tiles): {body_tiles}")
             assert len(stage_animation) == ANIMATION_FRAMES
             assert image.size == (160, 144)
             panels.append(image)

@@ -253,6 +253,7 @@ def cutscenes_off_contract():
         tap(pb, "start", after=20)
         assert pb.memory[SCREEN] == SCREEN_INVENTORY
         tap(pb, "select", after=20)  # Aim / B-item picker
+        tap(pb, "select", after=20)  # PACK SLOTS (#301)
         tap(pb, "select", after=20)  # Gear
         tap(pb, "select", after=20)  # Status
         tap(pb, "select", after=20)  # Combat Help

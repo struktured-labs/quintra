@@ -17,6 +17,17 @@
 
 u8 room_appearance_tier;
 static u8 room_appearance_weapon = 0xFF;
+u8 room_gear_flash_ticks;
+
+// A gear-tier rise blinks the hero white for GEAR_FLASH_FRAMES while the HUD
+// names the cause and the new tier (#254). Existing tiles; one OBJ palette.
+#define GEAR_FLASH_FRAMES 24
+static const u16 gear_flash_palette[4] = {
+    BGR555( 0,  0,  0),
+    BGR555(31, 31, 31),
+    BGR555(20, 20, 24),
+    BGR555(31, 31, 31),
+};
 
 // Items the run spends (tools, Antidote, Phoenix Thread). They do not count
 // toward the look: using one used to drop the hero a colour at the next door
@@ -42,12 +53,22 @@ static u8 progression_tier(void) {
     return 0;
 }
 
+// Thresholds shared by progression_tier: 1, 3 and 6 for tiers 1, 2, 3.
+static u8 gear_cause_word(u8 tier) {
+    u8 need = tier == 1 ? 1 : (tier == 2 ? 3 : 6);
+    return (u8)((run_state.bosses_beaten >= need ? NW_BOSS1 : NW_RELIC1)
+        + tier - 1);
+}
+
 static u8 weapon_palette_kind(void) {
     u16 id = player.starter_weapon < N_ITEMS
         ? items[player.starter_weapon].id : 0;
+    // Starters 0..4 (Claw, Tail Spike, Feather, Bubble, Stinger) each own
+    // a row (#508); alternates keep the shared ranged/steel/flail/spear.
+    static const u8 starter_row[5] = { 1, 4, 5, 6, 7 };
     if (id == 30u) return 2; // Rift Flail
     if (id == 31u) return 3; // Astral Spear
-    if (id == 0u || id == 1u || id == 4u) return 1;
+    if (id < 5u) return starter_row[id];
     return 0;
 }
 
@@ -59,6 +80,8 @@ void room_refresh_player_appearance(u8 celebrate) BANKED {
     u8 class_id = player.class_id < 5 ? player.class_id : 0;
     room_appearance_tier = tier;
     room_appearance_weapon = player.starter_weapon;
+    // A plain reload (door, portal, end of another effect) ends the blink.
+    if (!celebrate) room_gear_flash_ticks = 0;
     // Bank 7 tables: load them from bank 7, never dereference here (#347).
     class_palette_load_hero(class_id, tier, weapon_palette_kind());
     tiles_load_weapon_sprite(player.starter_weapon);
@@ -71,12 +94,28 @@ void room_refresh_player_appearance(u8 celebrate) BANKED {
         // A new colour gets its own name and chime, not the weapon-swap
         // ping (#254). The reward chime also plays through a melody lock.
         if (tier > old_tier) {
+            // Cause, then effect: RELIC3 / BOSS 3, then GEAR 2.
+            hud_show_word(gear_cause_word(tier));
             hud_show_word((u8)(NW_GEAR1 - 1 + tier));
             sfx_play_reward(SFX_REWARD_SIGIL);
+            palette_obj_load(1, gear_flash_palette);
+            room_gear_flash_ticks = GEAR_FLASH_FRAMES;
         } else {
             sfx_play_equip();
         }
     }
+}
+
+// Blink white on 4-frame beats, then settle on the new tier's palette.
+void room_gear_flash_tick(void) BANKED {
+    u8 class_id = player.class_id < 5 ? player.class_id : 0;
+    if (!room_gear_flash_ticks) return;
+    room_gear_flash_ticks--;
+    if (room_gear_flash_ticks && (room_gear_flash_ticks & 4))
+        palette_obj_load(1, gear_flash_palette);
+    else if (!room_gear_flash_ticks || (room_gear_flash_ticks & 3) == 3)
+        class_palette_load_hero(class_id, room_appearance_tier,
+            weapon_palette_kind());
 }
 
 void room_spawn_shield_aura(void) BANKED {

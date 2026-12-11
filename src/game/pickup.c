@@ -5,6 +5,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "core/rng.h"
+#include "game/stage_perk.h"
 #include "game/antidote.h"
 #include "game/entity.h"
 #include "game/curse.h"
@@ -921,14 +922,19 @@ u8 pickup_check_player_collision(void) BANKED {
                         any = 1;
                         continue;
                     }
-                    if (refuse_capped_item(i, entities[i].ai_data[1])) {
-                        any = 1;
-                        continue;
-                    }
-                    if (!apply_item_effects(entities[i].ai_data[1])) {
-                        refuse_no_room(i);
-                        any = 1;
-                        continue;
+                    // A stage relic (#256) is a perk: never capped.
+                    if (STAGE_PERK_IS_TOPIC(entities[i].ai_data[1])) {
+                        stage_perk_claim(entities[i].ai_data[1]);
+                    } else {
+                        if (refuse_capped_item(i, entities[i].ai_data[1])) {
+                            any = 1;
+                            continue;
+                        }
+                        if (!apply_item_effects(entities[i].ai_data[1])) {
+                            refuse_no_room(i);
+                            any = 1;
+                            continue;
+                        }
                     }
                     sfx_play_reward(SFX_REWARD_RELIC);
                     run_state.dungeon_phase |= RUN_FARFOLD_CACHE_BIT;

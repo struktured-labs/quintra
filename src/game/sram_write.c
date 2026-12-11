@@ -43,6 +43,7 @@
 #define PRE_RESPAWN_RS_SIZE 74 // before ordinary-room respawn ring
 #define PRE_CHART_RS_SIZE 93 // before the Chart-active flag (#283)
 #define PRE_VAULT_LOOT_RS_SIZE 94 // before hidden-vault loot bits (#443)
+#define PRE_PERK_RS_SIZE 95 // before Farfold stage relic bits (#256)
 #define PRE_WILL_PL_SIZE 42
 #define PRE_OATH_PL_SIZE 43
 #define PRE_WAYGEAR_PL_SIZE 44
@@ -68,6 +69,7 @@ u8 sram_run_valid(void) BANKED {
     if (SRAM_BASE[0] == 'Q' && SRAM_BASE[1] == 'S'
         && SRAM_BASE[2] == SAVE_VERSION
         && (SRAM_BASE[3] == (u8)sizeof(run_state_t)
+            || SRAM_BASE[3] == PRE_PERK_RS_SIZE
             || SRAM_BASE[3] == PRE_VAULT_LOOT_RS_SIZE
             || SRAM_BASE[3] == PRE_CHART_RS_SIZE
             || SRAM_BASE[3] == PRE_SHOP_RS_SIZE
