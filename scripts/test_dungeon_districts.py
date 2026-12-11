@@ -45,6 +45,11 @@ EXT, BOTTOM, COMBAT, PUZZLE, ORIGIN_X, ORIGIN_Y, LABEL_TICKS, DIRECTIVE = map(
         "_room_encounter_kind",
     ),
 )
+LOOP_COUNTER = addr("_loop_frame_counter")   # ++ at the end of each loop
+
+
+def loop_counter(pb):
+    return pb.memory[LOOP_COUNTER] | (pb.memory[LOOP_COUNTER + 1] << 8)
 
 
 def field_from_memory(pb):
@@ -197,6 +202,14 @@ def main():
                     pb.tick()
                 assert pb.memory[LABEL_TICKS] == 0, (
                     f"district {district} callout did not expire")
+                # The row restore runs later in the same game loop that
+                # zeroes the counter. On a lag frame that loop ends after the
+                # frame boundary, so let it finish before reading the row.
+                loop0 = loop_counter(pb)
+                for _ in range(8):
+                    if loop_counter(pb) != loop0:
+                        break
+                    pb.tick()
                 shown = directive if directive else district_name
                 assert row_text(len(shown)) != shown, (
                     f"district {district} label remained permanent terrain")
