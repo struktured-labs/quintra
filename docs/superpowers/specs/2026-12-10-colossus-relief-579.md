@@ -43,7 +43,7 @@ easier than Normal; Burn still kills an average Normal player at least once
 a run (the `status_involved_per_run_min_normal` floor); Poison and Bleed stay
 lethal (untouched).
 
-## Measured (main 8bd8e962 vs this change)
+## Measured (main 8bd8e962 before; this change rebased on 2a7765ac)
 
 Average tier, 3 seeds, 5 heroes: arena stages 1-3 (boss + entry room) and
 stage-3 courts incl. Cinder rooms (`balance_rooms.py`, 2 rooms + 2 Cinder).
@@ -52,18 +52,19 @@ stage-3 courts incl. Cinder rooms (`balance_rooms.py`, 2 rooms + 2 Cinder).
 
 | Gate | Normal before | Normal after | Easy after | Target |
 |---|---|---|---|---|
-| Colossus 1 / 2 / 3 (Rex) wins | 0/15 / 0/15 / 0/15 | 6/15 / 4/15 / 5/15 | 15/15 / 12/15 / 13/15 | >= 3/15 each; Rex 20-50% |
-| Deaths after Stop / Burn / Bleed (rooms report) | 9/39 / 4/39 / - | 1/33 / 0/33 / 1/33 | - | Stop not top |
-| Stop lands; lift of its 10 s window | 40; 1.82 | 16; 0.76 | - | - |
-| Stage-3 room death rate | 71% | 62% (3 seeds); 69% (9 more seeds, n=169) | 15% | 45-60% |
-| Status-involved deaths per Normal run (floor 1) | 1.70 | 1.74 | - | >= 1 |
+| Colossus 1 / 2 / 3 (Rex) wins | 0/15 / 0/15 / 0/15 | 6/15 / 5/15 / 5/15 | 15/15 / 12/15 / 12/15 | >= 3/15 each; Rex 20-50% |
+| Deaths after Burn / Stop (rooms report) | 4/39 / 9/39 | 4/38 / 2/38 | - | Stop not top |
+| Stop lands; lift of its 10 s window | 40; 1.82 | 14; 1.37 (Burn 4.70) | - | - |
+| Stage-3 room death rate | 71% | 72% (before the rebase: 62%, and 69% over 9 more seeds) | 25% | 45-60% |
+| Status-involved deaths per Normal run (floor 1) | 1.70 | 1.93 | - | >= 1 |
 
-Four gates pass. Stop's lift is below 1, so a Stop window is now less deadly
-than ordinary fight time. It ties Bleed at one death; Burn has none.
+Four gates pass: every Colossus clears at least 5/15 (Rex 33%), Burn is now
+the top status before a death, Easy stays far easier, and the Burn floor
+holds.
 
 The stage-3 room gate does not pass, and none of these levers reaches it.
 Its deaths are the two short-reach melee heroes, Sauran (31/35) and Vespine
-(34/36), trading contact hits with Orcs (in 86 of 169 rooms, 70 deaths). The
-other three heroes die in 45-61%. The Orc is authored for Crystal Caverns
-and carries into later stages, so changing it is a balance call beyond this
-lane's brief.
+(34/36), trading contact hits with Orcs (in 86 of 169 rooms, 70 deaths); the
+other three heroes die in 45-61% (9-seed run before the rebase). The Orc is
+authored for Crystal Caverns and carries into later stages, so changing it
+is a balance call beyond this lane's brief; it is asked of grokbot on #661.
