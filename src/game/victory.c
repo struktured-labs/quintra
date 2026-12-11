@@ -23,8 +23,8 @@ u8 victory_ending_beat;
 // Screen-only state borrows the room-build flood queue (spawn_reach.h):
 // victory_enter rebuilds all three, and the screen builds no room.
 #define pulse         (SCRATCH_VICTORY[0])
-#define spark_pose    (SCRATCH_VICTORY[1])
-#define ending_frames (*(u16 *)(SCRATCH_VICTORY + 2))
+#define spark_pose    (SCRATCH_VICTORY_FX[0])
+#define ending_frames (*(u16 *)(SCRATCH_VICTORY_FX + 1))
 
 static u8 dragmar_ready(void) {
     return (run_state.bosses_beaten == BOSSES_TO_WIN
