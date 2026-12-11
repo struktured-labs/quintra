@@ -40,9 +40,10 @@ pub const CARD_IDS: [u8; 16] = [
     20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 45, 46, 47, 48,
 ];
 
-/// The seed the cart derives from the frame counter at the B press.
+/// The seed the cart derives from the frame counter at the B press (#758):
+/// an odd multiplier spreads the 16-bit counter over all 32 bits.
 pub fn seed_from_frame(frame: u16) -> u32 {
-    let rs = ((frame as u32) << 8) ^ 0x5EED_1A2B;
+    let rs = (frame as u32).wrapping_mul(0x9E37_79B1) ^ 0x5EED_1A2B;
     if rs == 0 { 0x5EED_1A2B } else { rs }
 }
 
@@ -442,8 +443,9 @@ mod tests {
 
     #[test]
     fn golden_run_matches_the_cart() {
-        // Observed on the ROM by scripts/test_rush_parity.py: the PyBoy boot
-        // presses B on the same frame every time, giving seed 5EED112B.
+        // Observed on the ROM by scripts/test_rush_parity.py with seed
+        // 5EED112B (frame 11 under the pre-#758 derivation). simulate() takes
+        // the seed itself, so this stays a fixed-seed regression.
         let c = content();
         let run = simulate(&c, 0x5EED_112B, None, false, Policy::First, 1);
         let h = &run.doors[0].hero;
@@ -465,6 +467,20 @@ mod tests {
         s.sort_unstable();
         s.dedup();
         assert_eq!(s.len(), 65_536);
+    }
+
+    #[test]
+    fn seed_codes_vary_in_every_hex_digit() {
+        // #758: the old (frame << 8) ^ k seed fixed the top and bottom bytes,
+        // so every code read 5E????2B. Every hex digit must now take all 16
+        // values across the seed space.
+        for digit in 0..8 {
+            let mut seen = [false; 16];
+            for s in all_seeds() {
+                seen[((s >> (digit * 4)) & 0xF) as usize] = true;
+            }
+            assert!(seen.iter().all(|&x| x), "hex digit {digit} is stuck");
+        }
     }
 
     #[test]

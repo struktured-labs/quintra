@@ -255,7 +255,12 @@ static screen_id_t start_body(void) {
     sfx_play(SFX_CLEAR);
     music_stop();
     rush_state = RUSH_LIVE;
-    R->rs = ((u32)loop_frame_counter << 8) ^ 0x5EED1A2BUL;
+    // #758: the old seed was (counter << 8) ^ 0x5EED1A2B, so only bits 8-23
+    // varied and every code read 5E????2B. An odd multiplier spreads the
+    // counter over all 32 bits and is one-to-one, so there are still exactly
+    // 65,536 rushes and content/src/rush_ref.rs can sweep every one of them.
+    // DIV adds nothing: B is polled at a fixed point in the frame.
+    R->rs = ((u32)loop_frame_counter * 0x9E3779B1UL) ^ 0x5EED1A2BUL;
     if (!R->rs) R->rs = 0x5EED1A2BUL;
     R->seed = R->rs;
     R->picked = 0;
