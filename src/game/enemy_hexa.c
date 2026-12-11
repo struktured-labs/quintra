@@ -31,8 +31,6 @@ u8 hexa_limb_timer[5];
 u8 hexa_mark_x;
 u8 hexa_mark_y;
 u8 hexa_audio_ch1_claims;
-u8 hexa_audio_ch2_claims;
-u8 hexa_audio_ch3_claims;
 u8 hexa_audio_ch4_claims;
 
 static u8 last_spot;
@@ -324,8 +322,6 @@ void hexa_sanctum_enter(void) BANKED {
     hexa_mark_x = 72;
     hexa_mark_y = 64;
     hexa_audio_ch1_claims = 0;
-    hexa_audio_ch2_claims = 0;
-    hexa_audio_ch3_claims = 0;
     hexa_audio_ch4_claims = 0;
     hexa_boss_active = 1;
     load_body_pals();

@@ -44,8 +44,6 @@ PHASE = addr("_hexa_phase")
 LIMB_STATE = addr("_hexa_limb_state")
 LIMB_TIMER = addr("_hexa_limb_timer")
 CH1 = addr("_hexa_audio_ch1_claims")
-CH2 = addr("_hexa_audio_ch2_claims")
-CH3 = addr("_hexa_audio_ch3_claims")
 CH4 = addr("_hexa_audio_ch4_claims")
 WORLD_W = addr("_room_world_width")
 WORLD_H = addr("_room_world_height")
@@ -484,9 +482,11 @@ def test_palette_and_audio():
         for _ in range(300):
             hold_safe(pb)
             pb.tick()
-        assert pb.memory[CH2] == 0 and pb.memory[CH3] == 0, (
-            f"boss SFX claimed music channels ch2={pb.memory[CH2]} ch3={pb.memory[CH3]}"
-        )
+        # CH2/CH3 belong to the music. The boss writes sound registers only
+        # directly, so the source is the contract: no NR2x/NR3x write.
+        hexa_src = (ROOT / "src/game/enemy_hexa.c").read_text()
+        claimed = re.findall(r"\bNR[23][0-9]_REG\b", hexa_src)
+        assert not claimed, f"boss SFX writes music channel registers: {claimed}"
         assert pb.memory[CH1] > 0 and pb.memory[CH4] > 0, (
             f"expected CH1/CH4 cues, got {pb.memory[CH1]}/{pb.memory[CH4]}"
         )
