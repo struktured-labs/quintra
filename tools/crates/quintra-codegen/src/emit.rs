@@ -780,6 +780,13 @@ fn write_stages(out: &Path, reg: &Registry) -> Result<()> {
          extern const u8 stage_pool_n[N_STAGES];\n\
          extern const u8 stage_pool_total[N_STAGES];\n\
          #endif\n", pool_max = quintra_content::stage::MAX_POOL);
+    // Fold Star tendril depth N (#263), [stage][0 Normal, 1 Easy]. An
+    // initializer, not a table: bank 0 is full, so its one reader
+    // (src/game/fold_depth.c) instantiates it in its own bank.
+    let h = h.replacen("#endif\n", &format!(
+        "#define STAGE_FOLD_DEPTH_INIT {{ {} }}\n#endif\n",
+        reg.stages.iter().map(|s| format!("{{ {}, {} }}", s.fold_depth[0], s.fold_depth[1]))
+            .collect::<Vec<_>>().join(", ")), 1);
     write_if_changed(out.join("stages.h"), h).context("write stages.h")?;
 
     let mut c = String::from(HEADER_NOTE);
