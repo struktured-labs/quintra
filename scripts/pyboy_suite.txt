@@ -87,6 +87,7 @@ scripts/test_ember_movement_roster.py
 scripts/test_enemy_density.py
 scripts/test_enemy_identity.py
 scripts/test_fold_star_depth.py
+scripts/test_fold_star_bloom.py
 scripts/test_enemy_patterns.py
 scripts/test_enemy_spawn_terrain.py
 scripts/test_farfold_cache.py
