@@ -33,6 +33,10 @@ screen_id_t rush_start_from_title(void) BANKED;
 void rush_on_run_init(void) BANKED;
 void rush_on_boss_down(void) BANKED;
 screen_id_t rush_on_death(void) BANKED;
+// room.c hooks: rush branch or the campaign default (bank 1 is full).
+screen_id_t rush_room_death(void) BANKED;
+void        rush_room_unseal(void) BANKED;
+screen_id_t rush_room_post(void) BANKED;
 
 // Screen hooks: the loop maps BANK(rush_enter) before calling these.
 void        rush_enter(void);

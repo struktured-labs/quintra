@@ -463,6 +463,28 @@ screen_id_t rush_on_death(void) BANKED {
     return r;
 }
 
+// room.c call sites (bank 1 has no room for the branches): each one keeps
+// the campaign path unchanged when no rush is running.
+screen_id_t rush_room_death(void) BANKED {
+    return rush_active ? rush_on_death() : SCREEN_GAMEOVER;
+}
+
+void rush_room_unseal(void) BANKED {
+    if (rush_active) rush_on_boss_down();
+    else room_unseal_doors();
+}
+
+// SCREEN_BOSS when the post-kill beat ends, SCREEN_VICTORY when the
+// campaign is won, otherwise SCREEN_SELF.
+screen_id_t rush_room_post(void) BANKED {
+    if (rush_active) {
+        if (rush_state > RUSH_LIVE && --rush_state == RUSH_LIVE)
+            return SCREEN_BOSS;
+        return SCREEN_SELF;
+    }
+    return run_state.victory ? SCREEN_VICTORY : SCREEN_SELF;
+}
+
 void rush_enter(void) {
     rush_sav_t s;
     rush_load(&s);

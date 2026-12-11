@@ -1435,7 +1435,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // pop, screen shakes) but the hero is done — then GAMEOVER.
     if (death_timer) {
         if (--death_timer == 0)
-            return rush_active ? rush_on_death() : SCREEN_GAMEOVER;
+            return rush_room_death();
         if (player.iframes) player.iframes--;   // drives the flicker
         entity_update_all();
         place_player_sprite();
@@ -2166,17 +2166,14 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         run_state.pending_unseal = 0;
         // Boss Rush keeps the arena sealed; a short beat lets the hero
         // grab the Colossus drops before the intermission page.
-        if (rush_active) rush_on_boss_down();
-        else room_unseal_doors();
+        rush_room_unseal();
         music_play_victory();
     }
-    if (rush_active) {
-        if (rush_state > RUSH_LIVE && --rush_state == RUSH_LIVE)
-            return SCREEN_BOSS;
-    } else
-    // ---- Final victory: all bosses down
-    if (run_state.victory) {
-        return SCREEN_VICTORY;
+    // ---- Final victory (all bosses down), or the end of the rush's
+    // post-kill beat. Banked: bank 1 has no room for the rush branch.
+    {
+        screen_id_t post = rush_room_post();
+        if (post != SCREEN_SELF) return post;
     }
 
     // Puzzle rooms replace the ordinary extermination seal. Ordered runes

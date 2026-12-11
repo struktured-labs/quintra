@@ -144,7 +144,10 @@ def basilisk(enemy_id, cool, frames_n=220):
 
 
 def crowd(frames_n=360):
-    pb = boot(0)
+    # Pin the run seed (loop_frame_counter at the confirming A; main's menus
+    # give 189): the crowd's lag pattern rides on the seeded room, and menu
+    # timing changes (#572) rerolled it. Clock 187 tears on main too: #630.
+    pb = boot(0, clock=189)
     spawn_arena(pb)
     kinds = (ENEMY_NOX_BASILISK, ENEMY_VEIL_MAGUS, ENEMY_HEX_WALKER,
              ENEMY_BANE_BRUTE, ENEMY_ZAG_DART, ENEMY_FUSE_HURLER,

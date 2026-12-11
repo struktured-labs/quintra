@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 35   // pinned (Makefile banking note); autobank put it in full bank 1
 // Tear-free shadow OAM on lag frames (#512).
 //
 // On a lag frame, VBlank OAM DMA can land partway through room_draw's
