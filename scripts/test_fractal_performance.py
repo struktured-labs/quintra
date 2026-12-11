@@ -46,7 +46,11 @@ WINDOW = 180
 # #728 and per-theme enemy shots #731), and the design fold's per-frame
 # flags (Boss Rush card, barks) cost one more loop: 171 (#572). The floor
 # follows the fold to 171; recovering the 3-loop margin is filed separately.
-FLOOR = 171
+# #760's raw STAT interrupt (sprites off the HUD band) waits each frame from
+# line 135's start to its HBlank, so a write the main code timed to HBlank
+# never resumes inside mode 3: measured 170 on main f7b59b10 + #760 (171
+# without it; 169 with GBDK's dispatcher). The floor follows to 170.
+FLOOR = 170
 B_DELAY = 40                  # N=2 opens this many updates after N=3
 
 

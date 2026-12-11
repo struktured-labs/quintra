@@ -37,7 +37,9 @@ B_DELAY = 40
 # both stars at 175-176 (about 170 before #707's bloom hot-path work); its
 # floor also pins that work.
 BUSY_FLOOR = 175
-BLOOM_FLOOR = 171
+# 170 since #760's STAT interrupt (its HBlank wait each frame; see
+# test_fractal_performance.py FLOOR): 171 on main f7b59b10 without it.
+BLOOM_FLOOR = 170
 
 
 def busy_threshold():
