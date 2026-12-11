@@ -62,8 +62,11 @@ def main():
                 pb.memory[PL+2] = pb.memory[PL+1]
                 pb.tick()
                 oam = [list(pb.memory[0xFE00+i*4:0xFE04+i*4]) for i in range(40)]
-                tiles = [r for r in oam if 40 <= r[2] < (88 if stage == 4 else 40+tile_count) and r[0]
-                         and bool(r[3]&8) == large]
+                tiles = [r for r in oam if r[0] and (
+                    (40 <= r[2] < (88 if stage == 4 else 40+tile_count) and bool(r[3]&8) == large)
+                    # Square colossi also swap to their bank-1 pose, OBJ
+                    # 128..143 (render/colossus_draw.c; #46, #336).
+                    or (not large and 128 <= r[2] < 144 and r[3]&8))]
                 visible += len(tiles) == tile_count
                 if large and len(tiles) == tile_count:
                     base = min(r[2] for r in tiles)
@@ -87,12 +90,14 @@ def main():
                     poster = True
             assert poster, (phase,'no clear on-camera body frame')
             assert visible >= 360, (phase,'moving boss vanished excessively',visible)
-            if phase == 0 and stage == 0:
+            # Crystal and the Void Lord warp between fixed anchors in every
+            # phase; only walking bosses owe eight distinct positions.
+            if stage == 0:
                 assert len(positions) >= 3 and max(x for x,y in positions)-min(x for x,y in positions) >= 72
             elif phase == 0 and stage == 3:
                 assert len(positions) >= 2 and max(abs(x-a)+abs(y-b)
                     for x,y in positions for a,b in positions) >= 32, 'Spider did not blink to a distinct flank'
-            elif phase == 0 and stage == 8:
+            elif stage == 8:
                 assert {(40,32),(104,32),(160,64),(104,40)} <= positions, 'Void did not visit its four warp anchors'
             else:
                 assert len(positions) >= 8, (phase,'moving body stalled',len(positions))

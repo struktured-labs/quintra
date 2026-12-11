@@ -899,7 +899,8 @@ fresh 61-card capture `builds/boss-phases-45a42b94-97b05c62/` is served on port
 ## Progress: controller-only Serpent survival probes
 
 No ROM changes: candidate remains `45a42b94`. New diagnostic
-`scripts/test_serpent_escape.py` (source hash `8c48282a`) enters the authored
+`scripts/test_serpent_escape.py`, since renamed `scripts/diag_serpent_escape.py`
+(#655: a probe, not a contract; source hash `8c48282a`) enters the authored
 encounter using the disclosed stage/sanctuary fixture, then performs no RAM
 writes. No health refills, shields, attack suppression or boss-state injection
 occur during the measured fight. All display frames, directions, player HP and

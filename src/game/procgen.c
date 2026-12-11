@@ -4,6 +4,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "core/rng.h"
+#include "game/stage_perk.h"
 #include "game/dungeon_director.h"
 #include "game/companion.h"
 #include "game/enemy_ai.h"
@@ -1868,12 +1869,11 @@ void procgen_generate_room_body(void) BANKED {
                 // every direct cardinal crossing. Its seed-pure class relic
                 // makes exploring a generated dead end a real build decision
                 // without consuming or perturbing the encounter RNG stream.
+                // Stages with a Farfold relic (#256) pay it instead.
                 u8 roll = (u8)run_state.run_seed;
                 roll = (u8)(roll + run_state.bosses_beaten
                     + player.class_id);
-                pickup_spawn_farfold_relic(
-                    pickup_farfold_relic_for_class(roll),
-                    FIX8(216), FIX8(208));
+                stage_perk_spawn_cache(roll);
                 treasure_cache_prepare();
             }
             if (!direct_wide) clear_reach_marks_local();

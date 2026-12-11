@@ -155,6 +155,27 @@ void dungeon_tools_draw_pack(void) BANKED {
     move_sprite(8, 16, 135);
 }
 
+// Spend one of the selected TOOL. 1 = refused, 2 = spent; the room resumes
+// and applies it.
+static u8 use_selected_tool(void) {
+    u8 i;
+    // An Antidote only spends itself on an actual Poison, Burn or Bleed.
+    if (selected_tool == TOOL_ANTIDOTE && !STATUS_PLAYER_DOT()) {
+        sfx_play(SFX_HURT);
+        return 1;
+    }
+    for (i = 0; i < INVENTORY_SLOTS; ++i) {
+        if (player.inventory[i] == tool_ids[selected_tool]) {
+            pending_tool = selected_tool;
+            player.inventory[i] = 0xFF;
+            sfx_play(SFX_CLEAR);
+            return 2;
+        }
+    }
+    sfx_play(SFX_HURT);
+    return 1;
+}
+
 u8 dungeon_tools_pack_input(u8 pressed) BANKED {
     u8 i, tap = 0;
     if (pressed & J_LEFT) {
@@ -202,20 +223,20 @@ u8 dungeon_tools_pack_input(u8 pressed) BANKED {
         if (i == 2) pending_tool = selected_tool;
         return i;
     }
-    // An Antidote only spends itself on an actual Poison, Burn or Bleed.
-    if (selected_tool == TOOL_ANTIDOTE && !STATUS_PLAYER_DOT()) {
-        sfx_play(SFX_HURT);
-        return 1;
-    }
-    for (i = 0; i < INVENTORY_SLOTS; ++i) {
-        if (player.inventory[i] == tool_ids[selected_tool]) {
-            pending_tool = selected_tool;
-            player.inventory[i] = 0xFF;
-            sfx_play(SFX_CLEAR);
-            return 2;
+    return use_selected_tool();
+}
+
+// The PACK SLOTS grid (#301) uses a tool by id: the same spend and the same
+// queued effect as the TOOL row.
+u8 dungeon_tools_use_id(u8 id) BANKED {
+    u8 t;
+    for (t = 0; t < TOOL_COUNT; ++t) {
+        if (tool_ids[t] == id) {
+            selected_tool = t;
+            return use_selected_tool();
         }
     }
-    sfx_play(SFX_HURT);
+    sfx_play(SFX_TICK);
     return 1;
 }
 

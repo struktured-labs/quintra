@@ -2,6 +2,7 @@
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include "core/types.h"
+#include "game/stage_perk.h"
 #include "game/dungeon_director.h"
 #include "game/law_lock.h"
 #include "game/map_frame.h"
@@ -88,6 +89,7 @@ void map_draw_dungeon_grid(void) BANKED {
     u8 cache_cell = run_state_dungeon_cache_cell();
     u8 cache_done = (run_state.dungeon_phase
         & RUN_FARFOLD_CACHE_BIT) ? 1 : 0;
+    stage_perk_compass(cache_cell, cache_done);   // Seeker tier (#256)
     dx = map_view_dx;
     dy = map_view_dy;
     map_goal_mark_x = map_goal_mark_y = 0xFF;

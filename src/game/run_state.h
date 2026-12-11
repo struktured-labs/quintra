@@ -207,6 +207,10 @@ typedef struct {
     // inside it regenerates the right hoard state. Cleared with dungeon_phase.
     // Appended so older suspends (size 94) load; sram.c migrates them.
     u8  secret_vault_looted;
+    // Farfold stage relics (#256, spec 2026-11-27-stage-perk-items.md).
+    // Bit s: stage s's cache relic is owned this run. Bits 9..15 spare.
+    // Appended so older suspends (size 95) load with no relics.
+    u16 stage_perks;
 } run_state_t;
 
 #define RUN_VAULT_LOOTED_MASK  0x0Fu

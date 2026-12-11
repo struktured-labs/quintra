@@ -76,6 +76,8 @@ enum {
     NW_START,   // new B item: START opens the B ITEMS page on it (#71)
     // The hero's gear colour went up: blue, red, gold (#254). Keep in order.
     NW_GEAR1, NW_GEAR2, NW_GEAR3,
+    // What raised it, shown just before the GEAR word. Keep in order.
+    NW_RELIC1, NW_RELIC3, NW_RELIC6, NW_BOSS1, NW_BOSS3, NW_BOSS6,
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).

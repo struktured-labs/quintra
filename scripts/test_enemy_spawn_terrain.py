@@ -88,7 +88,7 @@ def main():
                 x, y = i16(pb, base + 3), i16(pb, base + 7)
                 enemy_id = pb.memory[base + 17]
                 clear = enemy_clear(
-                    tiles, x, y, enemy_id, pb.memory[base + 26])
+                    tiles, x, y, enemy_id, pb.memory[base + 25])  # entity_t.hitbox (#652)
                 corner_tiles = ()
                 if (0 <= x <= len(tiles[0]) * 8 - 16
                         and 0 <= y <= len(tiles) * 8 - 16):

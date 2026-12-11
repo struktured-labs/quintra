@@ -132,12 +132,6 @@ def hero_tiles(cls):
             for slot in all_slots(cls) for k in range(4)}
 
 
-def native_tiles(cls):
-    # Vignettes draw the hero's native view from its own class slot.
-    return {band + cls * STRIDE + k
-            for band in (SPR_CLASS_BASE, SPR_CLASS_WALK_A_BASE) for k in range(4)}
-
-
 def assert_room(e, label, cls, art=None):
     """Room built, hero inside it, class art on OAM, stage music running."""
     e.tick(120)
@@ -188,7 +182,9 @@ def new_game(path, cls):
     e.tap("a")
     check(e.until(lambda: e.scr() == VIGNETTE, 120) >= 0, f"{label}: Crystal Caverns vignette plays")
     flips, foreign, art = 0, set(), {}
-    allowed = native_tiles(cls)
+    # The walk-in draws the room's front and back views (#568), which live
+    # in the hero's own slot and the slots its other views borrow.
+    allowed = hero_tiles(cls)
     for _ in range(600):
         e.tick()
         if e.scr() != VIGNETTE:

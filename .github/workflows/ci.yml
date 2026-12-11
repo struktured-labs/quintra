@@ -10,7 +10,10 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # PR branches cancel a superseded run. Main never does: a run there
+  # finishes, and GitHub keeps only the newest pending one behind it, so
+  # every started main run reports a result (#649).
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always

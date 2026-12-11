@@ -28,10 +28,12 @@ u16 hero_pose(u8 band) BANKED {
         || (band == SPR_CLASS_BASE && !room_major_reward_pending);
     u8 rank = 0;
     u8 flip;
+    u8 side = 0;
     if (directional) {
         u8 view = player.facing == FACE_N ? HERO_VIEW_UP
             : player.facing == FACE_S ? HERO_VIEW_DOWN : HERO_VIEW_SIDE;
         rank = hero_dir_rank(profile, view);
+        side = view == HERO_VIEW_SIDE;
         flip = (west && (bit & (band == SPR_CLASS_ASCENDED_BASE
             ? HERO_ASC_SIDE_ART_MASK : HERO_SIDE_ART_MASK))) ? 1 : 0;
     } else {
@@ -39,6 +41,6 @@ u16 hero_pose(u8 band) BANKED {
         // when that view is a profile.
         flip = (west && profile) ? 1 : 0;
     }
-    return (u16)((u16)flip << 8)
+    return (u16)((u16)flip << 8) | (u16)((u16)side << 9)
         | (u8)(band + (u8)(hero_dir_slot(class_id, rank) * SPR_CLASS_STRIDE));
 }

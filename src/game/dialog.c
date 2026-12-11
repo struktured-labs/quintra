@@ -12,6 +12,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/stage_perk.h"
 #include "game/dialog.h"
 #include "game/companion.h"
 #include "game/pickup.h"
@@ -109,7 +110,10 @@ static void dialog_title(void) {
     }
     switch (dialog_kind) {
         case PICKUP_FARFOLD_RELIC:
-            text_write(dialog_topic < N_ITEMS ? items[dialog_topic].name : "FARFOLD RELIC");
+            if (STAGE_PERK_IS_TOPIC(dialog_topic))
+                stage_perk_write_name(dialog_topic);
+            else text_write(dialog_topic < N_ITEMS
+                ? items[dialog_topic].name : "FARFOLD RELIC");
             break;
         case PICKUP_RIFT_SIGIL: text_write("RIFT SIGIL"); break;
         case PICKUP_WAYGEAR:
@@ -219,6 +223,10 @@ static void wayfarer_advice(void) {
 
 static void resident_copy(void) {
     if (dialog_is_reward && dialog_kind == PICKUP_FARFOLD_RELIC) {
+        if (STAGE_PERK_IS_TOPIC(dialog_topic)) {
+            stage_perk_dialog(dialog_topic);
+            return;
+        }
         dialog_lines("^2TREASURE WON", "", "^3PACK^0 SHOWS STATS");
         switch (dialog_topic) {
             case 10: dialog_line(7, "^2MAX HP +2"); break;
@@ -374,7 +382,8 @@ void dialog_prepare(u8 kind, u8 topic) BANKED {
 void dialog_prepare_reward(u8 kind, u8 topic) BANKED {
     dialog_kind = kind;
     dialog_topic = kind == PICKUP_FARFOLD_RELIC
-        ? (topic < N_ITEMS ? topic : 12) : (topic < 13 ? topic : 12);
+        ? (topic < N_ITEMS || STAGE_PERK_IS_TOPIC(topic) ? topic : 12)
+        : (topic < 13 ? topic : 12);
     dialog_page = 0;
     dialog_is_reward = 1;
     dialog_is_stage = 0;
