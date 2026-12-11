@@ -12,8 +12,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-TMP="$(mktemp -d /tmp/quintra-vespine-rope.XXXXXX)"
-trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$ROOT/tmp"
+TMP="$(mktemp -d "$ROOT/tmp/quintra-vespine-rope.XXXXXX")"
+trap '[ -n "${KEEP_TMP:-}" ] || rm -rf "$TMP"' EXIT
 OUT="$TMP/run.csv"
 
 # The seven-role dependency chain makes this a long Rope route. The tester
