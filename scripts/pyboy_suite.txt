@@ -112,11 +112,13 @@ scripts/test_large_boss_collision.py
 scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_leech_detach.py
+scripts/test_lethal_floor.py
 scripts/test_magic.py
 scripts/test_medium_cinder.py
 scripts/test_melee_visual.py
 scripts/test_meta_saturation.py
 scripts/test_miniboss_spawn_reach.py
+scripts/test_mire_ring.py
 scripts/test_mission_graph.py
 scripts/test_music.py
 scripts/test_no_basilisk_in_sun_lattice.py
@@ -124,8 +126,12 @@ scripts/test_no_roulette_in_merchant_rooms.py
 scripts/test_note_palette_handoff.py
 scripts/test_oath_arts.py
 scripts/test_oath_continue.py
+scripts/test_odd_monsters.py
 scripts/test_ooze_cycle.py
+scripts/test_opening_dynamics.py
+scripts/test_opening_projectiles.py
 scripts/test_overworld.py
+scripts/test_penta_aim.py
 scripts/test_pickup_reachability.py
 scripts/test_playtest_report.py
 scripts/test_portal_sfx.py
@@ -136,6 +142,10 @@ scripts/test_prism_toggle.py
 scripts/test_procgen_parity.py
 scripts/test_pyboy_env.py
 scripts/test_quest_guidance.py
+scripts/test_reaper_controller.py
+scripts/test_reaper_cues.py
+scripts/test_reaper_link.py
+scripts/test_reaper_performance.py
 scripts/test_reaper_respec.py
 scripts/test_regional_riftwild.py
 scripts/test_reinforcement_caller.py

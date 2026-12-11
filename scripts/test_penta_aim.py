@@ -33,8 +33,12 @@ def fresh_shot(pb):
         pb.tick()
         shots = player_shots(pb)
         if shots:
-            e = shots[0]
-            return signed(pb.memory[e+10]), signed(pb.memory[e+11])
+            # #197 Claw Sword: Wolfkin's blade segments carry no velocity
+            # (#369); its moving sword beam carries the aim.
+            for e in shots:
+                v = signed(pb.memory[e+10]), signed(pb.memory[e+11])
+                if v != (0, 0):
+                    return v
     raise AssertionError('No A projectile')
 
 try:
