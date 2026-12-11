@@ -47,11 +47,11 @@ mod tests {
 
     #[test]
     fn fold_depth_follows_the_263_spec() {
-        // docs/superpowers/specs/2026-11-27-fractal-tendril-variants.md §3.1:
-        // base form through Ember, N=2 from Frost, N=3 for the last two
-        // stages; Easy one level behind and never 3.
-        let want: [[u8; 2]; 9] = [[1, 1], [1, 1], [1, 1], [2, 1], [2, 1],
-                                  [2, 1], [2, 2], [3, 2], [3, 2]];
+        // Carmelo's call for #263 slice 2 (2026-12-11), which replaces the
+        // spec §3.1 table: Normal N=2 on stages 3-5 and N=3 from stage 6;
+        // Easy stays at the base form everywhere.
+        let want: [[u8; 2]; 9] = [[1, 1], [1, 1], [2, 1], [2, 1], [2, 1],
+                                  [3, 1], [3, 1], [3, 1], [3, 1]];
         let got: Vec<[u8; 2]> = stages::STAGES.iter().map(|s| s.fold_depth).collect();
         assert_eq!(got, want);
         let mut bad = stages::STAGES[0].clone();

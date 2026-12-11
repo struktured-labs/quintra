@@ -1,5 +1,5 @@
-#pragma bank 35
-// Moved from bank 6 (#263): bank 6 sat at the 256-byte layout floor.
+#pragma bank 36
+// Moved from bank 6 (#263), then to bank 36 with the fractal bloom (slice 2).
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
@@ -7,6 +7,7 @@
 #include "game/enemy_ai.h"
 #include "game/enemy_def.h"
 #include "game/entity.h"
+#include "game/fold_bloom.h"
 #include "game/fold_depth.h"
 #include "game/player.h"
 #include "content.h"
@@ -23,7 +24,7 @@ void fold_star_update(entity_t *e, const enemy_def_t *def) BANKED {
     static const u8 beat[3] = { 7, 13, 9 };
     u8 k;
     // #263: fix this star's tendril depth once, after procgen's elite and
-    // alpha tags. Nothing reads it yet.
+    // alpha tags. Depth 2 and 3 bloom fractal tendrils (fold_bloom.c).
     if (!(e->ai_data[5] & FOLD_DEPTH_SET)) fold_star_assign_depth(e);
     if (e->ai_data[1] == 0) {
         // enemy_update passes no definition: copying all sixteen bytes every
@@ -31,10 +32,12 @@ void fold_star_update(entity_t *e, const enemy_def_t *def) BANKED {
         enemy_def_t def_buf;
         if (!def) { enemy_load_def(ENEMY_FOLD_STAR, &def_buf); def = &def_buf; }
         if (e->state == 0) {
+            u8 bloom = fold_bloom_begin(e);
             e->state = 1;
-            e->ai_data[1] = def->ai_p0;
+            e->ai_data[1] = bloom ? bloom : def->ai_p0;
             e->palette = 0x00; // pale and diffuse while expanded
         } else {
+            if (e->ai_data[5] & FOLD_BLOOMING) fold_bloom_end(e);
             e->state = 0;
             e->ai_data[1] = def->ai_p1;
             e->palette = 0x05; // bright core announces damage window
@@ -51,6 +54,12 @@ void fold_star_update(entity_t *e, const enemy_def_t *def) BANKED {
             i8 dy = (player.y > ey) ? 1 : -1;
             enemy_try_step(e, dx, dy);
         }
+        return;
+    }
+    if (e->ai_data[5] & FOLD_BLOOMING) {
+        // Fractal form: the core holds still on its cell while the arms
+        // are out, and the BG tendrils replace the echo sprites.
+        fold_bloom_tick(e);
         return;
     }
 

@@ -1,6 +1,50 @@
 # Fractal tendril variants (Fold Star) and a tendril-parallel laser
 
-Date: 2026-11-27. Issue #263. Docs only: nothing here is built or measured.
+Date: 2026-11-27. Issue #263. Written as docs only; build status below.
+
+## Status (2026-12-11)
+
+- **Slice 1** (depth plumbing) merged in #623.
+- **Slice 2** (visible bloom) is built. It folds in slice 3 (collision) and
+  slice 4 (level 3), because "playable" needed both. Code is in
+  `src/game/fold_bloom.c`, bank 36, together with `enemy_foldstar.c` and
+  `fold_depth.c`; bank 35 was full. The test is `scripts/test_fold_star_bloom.py`.
+- **Carmelo's depth call** (2026-12-11, via grokbot) replaces the §3.1 table:
+  Normal N=2 on stages 3-5 and N=3 on stages 6-9 and the endless descent.
+  Easy stays at N=1 everywhere. Elites and alphas get no bump.
+  This answers open question 3.
+- **Built as in §3.2-3.5:**
+  - geometry with lengths 3, 2, 1;
+  - ghost, then grow from the base out, hold, and reverse retract, tip first;
+  - a retracting cell is harmless at once;
+  - only plain floor carries a cell, and nothing past a wall grows;
+  - the core snaps to its cell and holds still;
+  - collision samples five points against the vein;
+  - damage follows the Leybeam rule: one half-heart, 20 i-frames, never the
+    last half-heart;
+  - the expanded phase lasts 112 frames at N=2 and 144 at N=3;
+  - the per-room cap stays at two fractal stars, one of them at N=3.
+- **Differences from §3.6.**
+  - There is no WRAM queue and no clip mask: the stack reserve is at its
+    384-byte floor.
+  - Every cell is derived from the core cell (`ai_data[2..3]`), N and the
+    phase clock. Wall clipping walks the parent chain on demand.
+  - Instead of one writer, each arm repaints on its own frame (arm k when
+    u % 4 == k), and only on boundaries where a level changes. The hit test
+    uses the same per-arm time, so a cell hurts exactly while it is drawn hot.
+  - Measured: no dropped game frame across a full N=2 or N=3 cycle.
+  - The hold repaints every live cell once, so a Leybeam ending or the map
+    screen cannot leave a hot cell undrawn for longer than the hold.
+- **Art.** The Mire Heart root tiles (`tiles_load_colossus_bg(4)`) are
+  uploaded into the nine colossus BG slots when a bloom starts. No new art.
+  Boss rooms and cleared-boss rooms skip the bloom and use the echo form.
+- **Not done yet:**
+  - slice 5 (a perf fixture for a fractal room);
+  - slices 6-7 (the laser);
+  - Easy ghost scaling (moot while Easy is N=1);
+  - growth sparks.
+  If a Fold Star is killed mid-bloom (it rejects shots while expanded), its
+  cells stay until the room redraws.
 
 Carmelo, from a hardware playtest: the regular monster that contracts and
 expands its tendrils should get harder variants that expand recursively. Each
