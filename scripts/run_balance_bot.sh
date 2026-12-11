@@ -75,6 +75,8 @@ PUZZLE_LOCKED=$(awk '/DEF _room_puzzle_locked / {print $3}' "$NOI")
 SOCKET_X=$(awk '/DEF _room_socket_x / {print $3}' "$NOI")
 SOCKET_Y=$(awk '/DEF _room_socket_y / {print $3}' "$NOI")
 CINDER_OPEN=$(awk '/DEF _cinder_damage_open / {print $3}' "$NOI")
+PRISM_CLASS=$(awk '/DEF _prism_class / {print $3}' "$NOI")
+PRISM_RAISED=$(awk '/DEF _prism_raised / {print $3}' "$NOI")
 mkdir -p "$(dirname "$OUT")"
 mkdir -p "$TRIAL_DIR"
 # An endurance matrix can outlive a `make` in the same tree. Pin every trial to
@@ -159,6 +161,7 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_PUZZLE_LOCKED_ADDR="$PUZZLE_LOCKED" \
         QUINTRA_SOCKET_X_ADDR="$SOCKET_X" QUINTRA_SOCKET_Y_ADDR="$SOCKET_Y" \
         QUINTRA_CINDER_OPEN_ADDR="$CINDER_OPEN" \
+        QUINTRA_PRISM_CLASS_ADDR="$PRISM_CLASS" QUINTRA_PRISM_RAISED_ADDR="$PRISM_RAISED" \
         QUINTRA_BOT_RUN="$run" QUINTRA_BOT_CLASS="$class" \
         QUINTRA_BOT_RESUME_STATE="$RESUME_STATE" \
         QUINTRA_BOT_TARGET_FRAME="$TARGET_FRAME" \
