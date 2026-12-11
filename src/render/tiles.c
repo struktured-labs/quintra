@@ -321,8 +321,11 @@ void tiles_load_weapon_sprite(u8 weapon_index) BANKED {
     // silhouettes without expanding the 128-tile OBJ atlas.
     if (id == 30u) {
         set_sprite_data(SPR_FX_SWING, 1, sprite_fx_flail);
-    } else if (id == 1u || id == 4u) {
+    } else if (id == 1u) {
         set_sprite_data(SPR_FX_SWING, 1, sprite_fx_spike);
+    } else if (id == 4u) {
+        // Vespine's Stinger: its own banded needle (#508), not Sauran's wedge.
+        set_sprite_data(SPR_FX_SWING, 1, sprite_fx_stinger);
     } else {
         // Claw Sword and Spirit Convergence retain authored steel.
         set_sprite_data(SPR_FX_SWING, 1, sprite_fx_sword);

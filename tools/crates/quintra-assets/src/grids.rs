@@ -1018,6 +1018,21 @@ pub const SPIKE: [&str; 8] = [
     "..11....",
 ];
 
+// Stinger (Vespine, #508): a needle on a banded wasp bulb. Sauran's Tail
+// Spike keeps the broad wedge above, so the two short strikes no longer
+// share one silhouette. Same up-right heading as the other blades, so the
+// aim flips in projectile.c point it the same way.
+pub const STINGER: [&str; 8] = [
+    ".......3",
+    "......33",
+    ".....32.",
+    "...112..",
+    "..1221..",
+    ".12212..",
+    ".1221...",
+    "..11....",
+];
+
 // Astral Spear: an asymmetric pointed shaft, intentionally unlike the broad
 // sword arc. It occupies a town-only NPC tile while dungeon combat is active.
 pub const SPEAR: [&str; 8] = [
@@ -2378,7 +2393,7 @@ pub const ENEMIES_8: [(&str, &[&str]); 31] = [
     ("rift_cantor", &RIFT_CANTOR),
 ];
 
-pub const FX_8: [(&str, &[&str]); 21] = [
+pub const FX_8: [(&str, &[&str]); 22] = [
     ("bullet_a", &BULLET_A),
     ("bullet_b", &BULLET_B),
     ("beam_head", &BEAM_HEAD),
@@ -2394,6 +2409,7 @@ pub const FX_8: [(&str, &[&str]); 21] = [
     ("sword", &SWORD),
     ("flail", &FLAIL),
     ("spike", &SPIKE),
+    ("stinger", &STINGER),
     ("spear", &SPEAR),
     ("water_aura", &WATER_AURA),
     ("villager", &VILLAGER),

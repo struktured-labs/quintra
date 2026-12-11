@@ -90,6 +90,7 @@ extern const u8 sprite_fx_shield_aura[16];
 extern const u8 sprite_fx_sword[16];
 extern const u8 sprite_fx_flail[16];
 extern const u8 sprite_fx_spike[16];
+extern const u8 sprite_fx_stinger[16];
 extern const u8 sprite_fx_spear[16];
 extern const u8 sprite_fx_water_aura[16];
 extern const u8 sprite_fx_villager[16];

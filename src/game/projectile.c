@@ -176,9 +176,11 @@ u8 projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED {
     // The shape belongs to the weapon, not the hero (#508).
     e->ai_data[4] = (kind == PROJ_SHURIKEN) ? PROJ_VIS_HSHOT_STAR
         : (kind == PROJ_BUBBLE) ? PROJ_VIS_HSHOT_BUBBLE : 0;
-    if ((kind == PROJ_SPIKE && player.class_id == 0
-            && player.starter_weapon == classes[0].starter_weapon)
-        || kind == PROJ_SPEAR) {
+    // Every spike strike (Wolfkin's blade, Sauran's Tail Spike, Vespine's
+    // Stinger) and the spear point their up-right art along the aim (#508):
+    // the Tail Spike and Stinger used to point up-right whichever way they
+    // flew.
+    if (kind == PROJ_SPIKE || kind == PROJ_SPEAR) {
         if (dx < 0) e->ai_data[4] |= PROJ_VIS_FLIP_X;
         if (dy > 0) e->ai_data[4] |= PROJ_VIS_FLIP_Y;
     }
