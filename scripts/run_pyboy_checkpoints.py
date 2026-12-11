@@ -486,7 +486,7 @@ def will_max_lane(obs: dict) -> int:
 # igniting.
 # A Fold Star cell (#263) hurts if any of the cartridge's five samples,
 # centre +-3 px across and +-2 px down, lands on it: 3 covers both.
-HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3}
+HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2}
 HAZARD_WARN_FRAMES = 40
 _PAD_STEP = {0: (0, 0), ACTION_UP: (0, -1), ACTION_RIGHT: (1, 0),
              ACTION_DOWN: (0, 1), ACTION_LEFT: (-1, 0)}
@@ -905,6 +905,11 @@ def _controller_action(obs: dict, elapsed: int) -> int:
     if obs["hostiles"]:
         enemy = min(obs["hostiles"],
                     key=lambda item: abs(item["x"] - px) + abs(item["y"] - py))
+        if enemy.get("hexa_target"):
+            # #839: Hexa's core only takes hits from phase 1; aim and stand
+            # on the limb observe() chose. Body avoidance still uses obs.
+            tx, ty = enemy["hexa_target"]
+            enemy = {**enemy, "x": tx, "y": ty}
         dx, dy = enemy["x"] - px, enemy["y"] - py
         reach = max(abs(dx), abs(dy))
         # These are controller safety lanes, not ROM buffs. They mirror the
