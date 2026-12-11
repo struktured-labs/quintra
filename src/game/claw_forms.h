@@ -15,10 +15,11 @@
 #define CLAW_FORM() ((u8)(WILL_LEVEL_CAP - 1))
 
 // The blade's per-form hit (claw_knock.c): Rendclaw bleed, Shardclaw's +1.
-// A no-op unless the shot is a Claw Sword blade segment (not a travelling
-// Fang lane, not a MAX blade); returns the new damage.
+// A no-op unless the shot is a Claw Sword blade segment, the flick, or a
+// MAX blade while the Claw Sword is worn (not a travelling Fang lane);
+// returns the new damage.
 u8 claw_form_hit(const entity_t *shot, u8 enemy_idx, u8 dmg) BANKED;
-// A Rendclaw blade (not a MAX blade): status.c skips its random on-hit
+// A Rendclaw blade, flick or MAX blade: status.c skips its random on-hit
 // proc, because Rendclaw bleeds every ordinary hit itself.
 u8 claw_rend_blade(const entity_t *shot) BANKED;
 // Wolfkin wields the Claw Sword (appearance.c, which reads the item table).
