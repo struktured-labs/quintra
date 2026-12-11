@@ -1044,7 +1044,11 @@ function pickup_target(px, py, hp, hp_max, coins, hearts_only)
             -- Capped coins deliberately remain visible and chime on contact
             -- without being consumed. Do not let an endurance pilot orbit
             -- that valid player-facing contract forever after reaching 999.
-            and (kind ~= 1 and kind ~= 2 or coins < 999) then
+            and (kind ~= 1 and kind ~= 2 or coins < 999)
+            -- Likewise an MP wisp stays put while MP is full (pickup.c,
+            -- PICKUP_MP). After Cinder Rex the pilot stood beside one for
+            -- 130k frames and never left the arena (#603, town_continuation).
+            and (kind ~= 6 or PL == 0 or emu:read8(PL + 4) < emu:read8(PL + 3)) then
             local ex, ey = emu:read8(p + 3), emu:read8(p + 7)
             -- Byte values above the visible bounds represent negative/off-map
             -- drops (for example, an enemy dying against the north wall).
@@ -1273,8 +1277,11 @@ end
 -- Strategic routes avoid known floor hazards when a safe lane exists. Pixel
 -- collision still treats spikes as physically walkable, so an emergency
 -- dodge or a hero already standing on one can always escape.
+-- route_spikes_ok lifts that preference for one wide door route that has
+-- no safe lane at all (see wide_cardinal_route_step).
+route_spikes_ok = false
 function path_walkable(tile)
-    return tile ~= 31 and walkable(tile)
+    return (tile ~= 31 or route_spikes_ok) and walkable(tile)
 end
 
 function navigation_walkable(tile)
@@ -1902,7 +1909,9 @@ function target_step(px, py, ex, ey, fallback, near_tiles)
         and target_step_cache.same_pixel_lane == same_pixel_lane
         and target_step_cache.room == route_room
         and target_step_cache.world == route_world
-        and target_step_cache.screen == route_screen then
+        and target_step_cache.screen == route_screen
+        and target_step_cache.spikes == route_spikes_ok then
+        target_step_reached = target_step_cache.reached
         return aligned_step(target_step_cache.dir, sx, sy, px, py, fallback)
     end
     local qx, qy, head, tail = {sx}, {sy}, 1, 1
@@ -1949,12 +1958,15 @@ function target_step(px, py, ex, ey, fallback, near_tiles)
             end
         end
     end
+    -- Whether the goal itself was reached, or only the closest cell to it.
+    target_step_reached = target ~= nil
     if not target then target = best end
     if not target or target == start then
         target_step_cache = {
             sx=sx, sy=sy, gx=gx, gy=gy, reach=reach, fallback=fallback,
             same_pixel_lane=same_pixel_lane, room=route_room,
-            world=route_world, screen=route_screen, dir=nil
+            world=route_world, screen=route_screen, dir=nil,
+            spikes=route_spikes_ok, reached=target_step_reached
         }
         return fallback
     end
@@ -1963,7 +1975,8 @@ function target_step(px, py, ex, ey, fallback, near_tiles)
     target_step_cache = {
         sx=sx, sy=sy, gx=gx, gy=gy, reach=reach, fallback=fallback,
         same_pixel_lane=same_pixel_lane, room=route_room,
-        world=route_world, screen=route_screen, dir=route_dir
+        world=route_world, screen=route_screen, dir=route_dir,
+        spikes=route_spikes_ok, reached=target_step_reached
     }
     return aligned_step(route_dir, sx, sy, px, py, fallback)
 end
@@ -2208,7 +2221,17 @@ function wide_cardinal_route_step(px, py, wanted)
     elseif wanted == 1 then goal_x = QUINTRA_ARENA_W - 12
     elseif wanted == 2 then goal_y = QUINTRA_ARENA_H - 12
     else goal_x = 4 end
-    return target_step(px, py, goal_x, goal_y, CARD_KEYS[wanted + 1], 0)
+    local step = target_step(px, py, goal_x, goal_y, CARD_KEYS[wanted + 1], 0)
+    if target_step_reached then return step end
+    -- #603: no spike-free lane reaches this door. Ember Depths' room 48 on
+    -- the town_continuation seed walls its east half off with a column of
+    -- floor spikes; the "closest cell" fallback then led into the Ember
+    -- Crucible, onto its reset plate, and back to its entrance for 85k
+    -- frames. A player walks over the spikes, so plan across them.
+    route_spikes_ok = true
+    step = target_step(px, py, goal_x, goal_y, CARD_KEYS[wanted + 1], 0)
+    route_spikes_ok = false
+    return step
 end
 
 puzzle_policy_room = -1
