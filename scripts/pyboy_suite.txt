@@ -99,6 +99,8 @@ scripts/test_enemy_identity.py
 scripts/test_firing_performance.py
 scripts/test_fold_star_depth.py
 scripts/test_fold_star_bloom.py
+scripts/test_fold_bloom_busy.py
+scripts/test_fold_bloom_plan.py
 scripts/test_enemy_patterns.py
 scripts/test_enemy_spawn_terrain.py
 scripts/test_farfold_cache.py
