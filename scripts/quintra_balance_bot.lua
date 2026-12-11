@@ -2169,7 +2169,7 @@ end
 -- counting lit tiles alone read a solved row as "3 of 4 lit, misheard" and
 -- the pilot started pressing plates again (#603).
 function phase_switch_solved()
-    if PUZZLE_PHASE_BIT == 0 or RS == 0 then return false end
+    if (PUZZLE_PHASE_BIT or 0) == 0 or (RS or 0) == 0 then return false end
     local bit = emu:read8(PUZZLE_PHASE_BIT)
     if bit == 0 then return false end
     return math.floor(emu:read8(RS + 28) / bit) % 2 == 1
