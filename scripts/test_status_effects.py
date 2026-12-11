@@ -93,6 +93,13 @@ def test_mute_keeps_body_seals_spirit():
         # charge tick and fell to 90, so the result depended on timing.
         pb.memory[PLAYER + 42] = WILL_MAX
         pb.memory[PLAYER + LEVEL_OFFSET] = 1
+        # A lag frame can return mid-loop, inside will_charge_tick after its
+        # cap check read the old tier; the resumed tick then adds one to the
+        # meter just written (#682 is the same race). Let that frame finish,
+        # then write the full meter again.
+        pb.tick(2)
+        pb.memory[PLAYER + 42] = WILL_MAX
+        pb.memory[PLAYER + LEVEL_OFFSET] = 1
 
         pb.button_press("b")
         pb.tick(4)
