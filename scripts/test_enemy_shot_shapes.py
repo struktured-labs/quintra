@@ -168,8 +168,13 @@ def check_stage(stage, art):
 
         # A recolour without the bank bit (Hornet: palette 4; Oath Arts
         # rewrite every live shot) must not leave the shape in bank 0.
+        # The next hostile update repairs it. A lag frame can skip one update
+        # (it moved with #774's layout), so allow a few frames, not one.
         pb.memory[e + 13] = 4
-        pb.tick()
+        for _ in range(4):
+            pb.tick()
+            if pb.memory[e + 13] == 0x0C:
+                break
         assert pb.memory[e + 12] == want and pb.memory[e + 13] == 0x0C, (
             f"stage {stage + 1}: recolour left tile {pb.memory[e + 12]} "
             f"palette {pb.memory[e + 13]:#04x}")
