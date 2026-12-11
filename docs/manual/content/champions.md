@@ -24,7 +24,7 @@ Five hearts. Magic 3. Attack 2. Defense 2. Speed 4. Role: armored tank. Weapon: 
 
 Caption: Corvin. Wing reads shadow. Ranged hunter.
 
-Four hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter. Weapon: returning feather, named Featherbarb. Power: Hex, a dark burst that turns a foe's shots on its friends; hold for Shadow Veil. Trait: show enemy health. Corvin crosses holes. The Rift Hook is that mercy for the other four. Low defense is the price of the returning arc. Do not stand in the pattern while you wait for the feather to come home.
+Four hearts. Magic 8. Attack 2. Defense 1. Speed 4. Role: ranged hunter. Weapon: returning feather, named Featherbarb. Power: Hex, a dark burst that turns a foe's shots on its friends; hold for Shadow Veil. Trait: crosses holes. A fall does not kill Corvin. The Rift Hook is that mercy for the other four. Low defense is the price of the returning arc. Do not stand in the pattern while you wait for the feather to come home.
 
 ## Picsean
 
