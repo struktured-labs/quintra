@@ -298,6 +298,7 @@ static void draw_notice(u8 kind, u8 amount) {
         for (i = 0; i < start; ++i) row[i] = HUD_BLANK;
     }
     for (i = 0; i < 6; ++i) attrs[i] = pal;
+    hud_notice_two_tone(kind, amount, attrs);   // #740, bank 36
     VBK_REG = 0; set_win_tiles(10, 0, 6, 1, row);
     VBK_REG = 1; set_win_tiles(10, 0, 6, 1, attrs);
     VBK_REG = 0;

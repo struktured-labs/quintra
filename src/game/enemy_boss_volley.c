@@ -57,6 +57,8 @@ void boss_volley_tick(entity_t *e) BANKED {
     boss_voice(volley_stage, BOSS_VOICE_ATTACK);
     if (boss_act && finale_volley(e)) return;
 
+    // Only volley_shot() spawns below, so one entity sweep serves it all.
+    boss_projectile_batch(1);
     switch (e->ai_data[2]) {
         case 1: // Serpent: aimed fangs plus a counter-rotating tail wake.
             d = volley_aim(cx, cy);
@@ -101,6 +103,7 @@ void boss_volley_tick(entity_t *e) BANKED {
             if (e->ai_data[4] < 3) {
                 e->ai_data[1] = 8;
                 e->ai_data[5]++;
+                boss_projectile_batch(0);
                 return;
             }
             e->ai_data[4] = 0;
@@ -172,6 +175,7 @@ void boss_volley_tick(entity_t *e) BANKED {
             cadence = 46;
             break;
     }
+    boss_projectile_batch(0);
 
     if (e->ai_data[2] != 8) e->ai_data[5]++;
     if (cadence > 34 && e->hp < (u8)(e->ai_data[6] >> 1))

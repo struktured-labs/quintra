@@ -40,13 +40,26 @@ def exit_at(pb, x, y, clear=True):
     # A full generated-room swap can straddle several video frames; the
     # outdoor rebuild also streams a complete tilemap before it is safe to
     # inspect authored paths.
-    for _ in range(90):
+    def hold():
         # This is a topology/render transaction check, not an endurance
         # encounter. Keep incidental destination fire from making the single
         # sampled scroll register land on a one-pixel damage-shake frame.
         pb.memory[PL + 2] = pb.memory[PL + 1]
         pb.memory[PL + 15] = 120
         pb.tick()
+    for _ in range(90):
+        hold()
+    # A wide field seam already takes 69-89 of those 90 frames (measured for
+    # #291), so a fixed window sits on a cliff: one more frame of work and
+    # the caller pokes the next room's state into a seam still sliding, which
+    # then finishes into the wrong screen. The seam ends by re-enabling OBJ
+    # and committing the suspend save a frame later; wait for that, bounded.
+    for _ in range(120):
+        if pb.memory[0xFF40] & 0x02:
+            break
+        hold()
+    for _ in range(2):
+        hold()
     # Riftwild seams now use the same streamed slide as dungeon seams. The
     # transition must settle its hardware scroll and restore OBJ afterwards;
     # otherwise a successful graph hop can look like the hero vanished.

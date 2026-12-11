@@ -3,7 +3,8 @@
 
 from quintra_pyboy_env import ACTION_A, ACTION_DOWN, ACTION_LEFT, ACTION_UP
 from run_pyboy_checkpoints import (
-    ACTION_RIGHT, _bfs, cell_open, controller_action, giant_orbit_action,
+    ACTION_RIGHT, _bfs, cell_open, controller_action,
+    giant_orbit_action, grid_step_action, steps_out_door,
     hostile_firing_action, ordinary_retreat_action, route_to_hostile,
 )
 
@@ -153,6 +154,39 @@ def main() -> None:
         "a body row on the pillar above the gap is not"
     found, _ = _bfs(tiles, 20, 17, (4, 9), {(14, 9)})
     assert found == (14, 9), "the far side of the gap must be reachable"
+
+    # A pose 4 px off its cell's aligned pose: the aligned pose has a lane,
+    # the real one does not. "Already in a firing pose, hold" froze the pilot
+    # for good (stage 3 entry, Corvin); it must step onto the lane instead.
+    obs = {"x": 46, "y": 68, "tiles": [1] * (20 * 17)}
+    enemy = {"x": 80, "y": 56}
+    assert not hostile_firing_action(obs, enemy, 36)
+    assert route_to_hostile(obs, enemy, 36) == ACTION_UP, \
+        "an off-grid pose must step onto its cell's firing lane, not hold"
+
+    # A BFS edge DOWN blocked by a pillar corner 3 px away (stage 1 entry,
+    # Wolfkin). Aligning onto the nearer pose (x 110) moved the hero into
+    # the next cell, which planned straight back LEFT: a two-cell dither for
+    # the rest of the run. The cartridge's corner slide carries the hero
+    # round it, so the pilot just holds DOWN.
+    tiles = [1] * (20 * 17)
+    for row in (11, 12, 13):
+        tiles[row * 20 + 15] = 21
+    obs = {"x": 107, "y": 72, "tiles": tiles}
+    assert grid_step_action(obs, (13, 10), 0, 1) == ACTION_DOWN, \
+        "a corner the cartridge slides round must not trigger an alignment step"
+
+    # Mid-fight steps out through a door made two-room shuttles (stage 1 and
+    # 3 courts): only a step onto the door frame toward its edge counts.
+    tiles = [1] * (20 * 17)
+    for row in (8, 9):
+        tiles[row * 20 + 19] = 3
+    obs = {"x": 145, "y": 56, "tiles": tiles}
+    assert steps_out_door(obs, ACTION_RIGHT), "a step onto the east door leaves"
+    assert not steps_out_door(obs, ACTION_LEFT), "walking away from a door is fine"
+    assert not steps_out_door(obs, ACTION_UP), "walking along a door is fine"
+    assert not steps_out_door({"x": 100, "y": 56, "tiles": tiles}, ACTION_RIGHT), \
+        "an interior step is not a door exit"
 
     print("[controller-policy] PASS cardinal aim + honest approach/retreat"
           " + no routes under full-body blockers")

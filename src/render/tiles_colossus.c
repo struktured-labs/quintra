@@ -509,7 +509,7 @@ void tiles_prepare_crystal_wide_arena(void) BANKED {
             u8 tile;
             if (y == 0 || y == ROOM_H - 1 || wx >= 27) {
                 tile = BGT_WALL;
-            } else if (show_body && y >= 3 && y <= 11 && wx <= 26) {
+            } else if (show_body && y >= 3 && y <= 11) {   /* wx <= 26 here */
                 if (wx == 20) tile = BGT_COLOSSUS_EDGE_L;
                 else if (wx == 26) tile = BGT_COLOSSUS_EDGE_R;
                 else if (y == 3 && (wx == 21 || wx == 25))

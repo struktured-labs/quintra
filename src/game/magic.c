@@ -19,6 +19,7 @@
 #include "game/projectile.h"
 #include "game/rare_enemy.h"
 #include "game/room.h"
+#include "render/enemy_shot_art.h"
 #include "game/stage_perk.h"
 #include "game/status.h"
 #include "game/will.h"
@@ -799,6 +800,7 @@ static void reflect_shot(u8 i) {
         entity_kill(i);
         return;
     }
+    ESHOT_UNSHAPE(e);   // player shots animate bank-0 capsule tiles (#508)
     e->flags |= EF_PLAYER_PROJ;
     if (!e->vx && !e->vy) {
         e->vx = (i8)(e->x + 3 > HERO_X ? 2 : -2);

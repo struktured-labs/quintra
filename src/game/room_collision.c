@@ -13,9 +13,16 @@
 #include "game/waygear.h"
 #include "render/tiles.h"
 
+// player.x+16 > e->x && e->x+w > player.x is -w < dx < 16, which is one
+// unsigned range test on dx+w-1 (#527: four signed i16 compares made this
+// ~600 cycles, and a boss arena with dropped hearts calls it 15x a loop).
 u8 aabb_overlap_player_wide(const entity_t *e) BANKED {
-    return player.x+16>e->x && e->x+(e->hitbox>>4)>player.x
-        && player.y+16>e->y && e->y+(e->hitbox&15)>player.y;
+    u8 w = (u8)(e->hitbox >> 4);
+    u16 d = (u16)(e->x - player.x) + w - 1;
+    if (d >= (u16)(w + 15)) return 0;
+    w = (u8)(e->hitbox & 15);
+    d = (u16)(e->y - player.y) + w - 1;
+    return d < (u16)(w + 15);
 }
 
 // Probes at x+13 and y+15 stay inside the 20x17 tilemap when the body

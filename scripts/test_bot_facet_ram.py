@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""The balance bot's Facet Ram policy matches the cart (#203 seed 2).
+
+Seed 2 (run 2, seed 2064128723) killed Wolfkin in a stage-1 Facet Ram
+room. The bot took the right idea, attack from the rear rune, and lost two
+ways:
+
+* It held A from a 46-54px gap. A held stab roots Wolfkin, and from the
+  rear the stab lands only at a 24-40px gap, so it swung at air while the
+  Ram walked to the wall.
+* From the Ram's front it routed straight to the rear lane, through the
+  Ram's body. At a wall the rear lane was clamped into the wall, so the
+  same straight route ended the run on two contact hits.
+
+Part 1 pins the cart side with PyBoy: Wolfkin and a Ram both held in
+place, the Ram's facing locked. A rear stab at the bot's
+FACET_RAM_MELEE_GAP lands, one at 48px does not, and the armored front
+rejects it. Part 2 runs the bot's own facet_ram_keys under lupa, with
+stub routing: it does not swing out of reach or point-blank, attacks
+inside the gate, and goes round the Ram instead of through it.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+from lupa import LuaRuntime
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+BOT = (ROOT / "scripts/quintra_balance_bot.lua").read_text()
+KEY_A, KEY_RIGHT, KEY_LEFT, KEY_UP, KEY_DOWN = 0x01, 0x10, 0x20, 0x40, 0x80
+ENEMY_FACET_RAM = 33
+GOAL_TAG = 0x1000  # stub body_goal_step returns GOAL_TAG; goal lands in globals
+
+
+def melee_gap() -> int:
+    m = re.search(r'QUINTRA_BOT_RAM_MELEE_GAP"\) or ""\) or (\d+)', BOT)
+    assert m, "FACET_RAM_MELEE_GAP default not found in the bot"
+    return int(m.group(1))
+
+
+def min_gap() -> int:
+    m = re.search(r"^FACET_RAM_MIN_GAP = (\d+)", BOT, re.M)
+    assert m, "FACET_RAM_MIN_GAP not found in the bot"
+    return int(m.group(1))
+
+
+# ---------------------------------------------------------------- cart side
+def rear_stab_damage(gap: int, facing: int, frames: int = 72) -> int:
+    """Wolfkin holds A+LEFT at a Ram `gap` px to its west, both pinned."""
+    import test_wolfkin_longsword as t
+    st, timer = t.ent_off("state"), t.ent_off("timer")
+    pb = t.boot(0)
+    try:
+        t.clear_arena(pb)
+        t.drop_hp(pb, full=False)   # no beam: blade only
+        px, py = t.player_xy(pb)
+        ram = t.spawn_foe(pb, px - gap, py + 2, hp=60, eid=ENEMY_FACET_RAM)
+        spots = t.pin_spots(pb, [ram])
+        pb.memory[t.PLAYER + 22] = 0
+        pb.button_press("left")
+        pb.button_press("a")
+        for _ in range(frames):
+            pb.memory[ram + st] = facing      # 6 = west: hero is behind it
+            pb.memory[ram + timer] = 200      # no re-roll of the facing
+            pb.memory[ram + 18] = 200         # ai_data[1]: hold its rear shot
+            t.put16(pb, t.PLAYER + 9, px)
+            t.put16(pb, t.PLAYER + 11, py)
+            t.tick_pinned(pb, 1, [ram], spots)
+        pb.button_release("a")
+        pb.button_release("left")
+        return 60 - pb.memory[ram + 14]
+    finally:
+        pb.stop(save=False)
+
+
+def test_cart_rear_reach_matches_gate():
+    for gap in (min_gap(), melee_gap()):
+        assert rear_stab_damage(gap, facing=6) > 0, (
+            f"rear stab at the bot's {gap}px gate edge no longer lands")
+    assert rear_stab_damage(48, facing=6) == 0, (
+        "rear stab now lands at 48px: widen FACET_RAM_MELEE_GAP")
+    assert rear_stab_damage(40, facing=2) == 0, "front armor took a stab"
+
+
+# -------------------------------------------------------------- policy side
+def policy():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(f"""
+        KEY_A, KEY_RIGHT, KEY_LEFT, KEY_UP, KEY_DOWN = {KEY_A}, {KEY_RIGHT}, {KEY_LEFT}, {KEY_UP}, {KEY_DOWN}
+        QUINTRA_ARENA_W, QUINTRA_ARENA_H = 160, 136
+        -- One-tile wall ring: cells are body cells (2x2 tiles), as in the bot.
+        function body_walkable(cx, cy)
+            return cx >= 2 and cy >= 2 and cx <= 19 and cy <= 16
+        end
+        function projectile_lane_clear() return true end
+        function body_goal_step(px, py, gx, gy)
+            goal_x, goal_y = gx, gy
+            return {GOAL_TAG}
+        end
+    """)
+    a = BOT.index("FACET_RAM_MELEE_GAP = ")
+    lua.execute(BOT[a:BOT.index("while frames < LIMIT do", a)])
+    return lua
+
+
+def keys_for(lua, px, py, ram_x, ram_y, facing, style="claw"):
+    target = lua.table_from({"x": ram_x, "y": ram_y, "state": facing})
+    g = lua.globals()
+    g.goal_x = g.goal_y = None
+    k = g.facet_ram_keys(px, py, ram_x - px, ram_y - py, target, style)
+    return k, g.goal_x, g.goal_y
+
+
+def test_policy_out_of_reach_walks_in():
+    lua = policy()
+    # Seed 2 frames 6589-6645: Ram faces west at the wall, hero 46px east.
+    k, gx, _ = keys_for(lua, 54, 37, 8, 38, 6)
+    assert k == GOAL_TAG, f"swung from 46px (keys {k:#x})"
+    assert gx == 8 + 24, f"did not walk to the rear lane (goal x {gx})"
+
+
+def test_policy_inside_gate_attacks():
+    lua = policy()
+    k, _, _ = keys_for(lua, 8 + melee_gap(), 37, 8, 38, 6)
+    assert k == KEY_A + KEY_LEFT, f"no rear stab inside the gate (keys {k:#x})"
+
+
+def test_policy_wall_rear_never_crosses_body():
+    lua = policy()
+    # Seed 2 frame 6656: Ram at the west wall turns east, toward the hero.
+    k, gx, gy = keys_for(lua, 54, 35, 8, 38, 2)
+    assert k == GOAL_TAG
+    assert gx > 8 + 16, f"routed past the Ram's body to x {gx}"
+    assert abs(gy - 38) >= 16, f"standoff on the Ram's facing row (y {gy})"
+
+
+def test_policy_open_rear_goes_round():
+    lua = policy()
+    # Ram mid-room facing the hero (seed-2 frames 7605-8005): step off its
+    # line first, never straight through it to the open rear lane...
+    k, gx, gy = keys_for(lua, 120, 70, 70, 70, 2)
+    assert k == GOAL_TAG and (gx, gy) == (120, 70 + 32), (gx, gy)
+    # ...then, clear of its line, go round to the rear.
+    k, gx, gy = keys_for(lua, 120, 102, 70, 70, 2)
+    assert k == GOAL_TAG and (gx, gy) == (70 - 24, 70), (gx, gy)
+
+
+def test_policy_point_blank_backs_out():
+    lua = policy()
+    # Behind the Ram but 9px off: the stab would spawn past the body.
+    k, gx, _ = keys_for(lua, 8 + 9, 37, 8, 38, 6)
+    assert k == GOAL_TAG and gx == 8 + 24, f"swung point-blank (keys {k:#x}, goal {gx})"
+
+
+def main():
+    for fn in (test_policy_out_of_reach_walks_in, test_policy_inside_gate_attacks,
+               test_policy_wall_rear_never_crosses_body,
+               test_policy_open_rear_goes_round, test_policy_point_blank_backs_out,
+               test_cart_rear_reach_matches_gate):
+        fn()
+        print(f"  ok {fn.__name__}")
+    print("[bot-facet-ram] PASS rear gate matches cart reach; wall rear never crosses the body")
+
+
+if __name__ == "__main__":
+    main()

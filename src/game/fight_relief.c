@@ -4,6 +4,7 @@
 #include "game/player.h"
 #include "game/run_state.h"
 #include "game/sram.h"
+#include "content.h"
 
 // Stop was the top status killer: the frozen hero was hit as it thawed.
 // Normal and Easy both get the grace; it never shortens existing i-frames.
@@ -30,6 +31,18 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     v = (u16)((u16)taken * colossus_hit_pct[stage] + colossus_soak_carry);
     colossus_soak_carry = (u8)(v % 100);
     return (u8)(v / 100);
+}
+
+void fight_contact_recover(u8 idx) BANKED {
+    entity_t *e = &entities[idx];
+    i8 kx, ky;
+    u8 n;
+    if (e->type != ENT_ENEMY || e->ai_data[0] != ENEMY_FOLD_STAR) return;
+    if (player.iframes < FOLD_STAR_CONTACT_IFRAMES)
+        player.iframes = FOLD_STAR_CONTACT_IFRAMES;
+    kx = (e->x > player.x) ? 1 : (e->x < player.x) ? -1 : 0;
+    ky = (e->y > player.y) ? 1 : (e->y < player.y) ? -1 : 0;
+    for (n = 0; n < 8; ++n) enemy_try_step(e, kx, ky);
 }
 
 u8 fight_gameover_record(void) BANKED {

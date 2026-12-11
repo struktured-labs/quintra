@@ -270,6 +270,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_stage_states.py
 	$(PYBOY_RUN) scripts/test_colossus_checkpoint.py
 	$(PYBOY_RUN) scripts/test_balance_hit_source.py
+	$(PYBOY_RUN) scripts/test_fold_star_unpin.py
 	$(PYBOY_RUN) scripts/test_sram_compat.py
 	$(PYBOY_RUN) scripts/test_hero_win_crowns.py
 	$(PYBOY_RUN) scripts/test_sram_garbage_boot.py
@@ -278,6 +279,7 @@ verify: all check-balance-bot
 		--mgba "$(MGBA_BIN)" --difficulty easy
 	$(PYBOY_RUN) scripts/test_puzzles.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_phase_switch.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_facet_ram.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py

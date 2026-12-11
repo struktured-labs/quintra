@@ -108,8 +108,7 @@ static void pick_row_phrase(u8 mix, u8 n) {
                     at = (u8)((at + step) & 3);
                 }
             }
-            insert_at = (u8)(1 + ((s >> 3) & 3));
-            if (insert_at > 4) insert_at = 4;
+            insert_at = (u8)(1 + ((s >> 3) & 3));   /* 1..4 */
             insert_plate = (u8)((s >> 5) & 3);
             for (i = 4; i > insert_at; --i)
                 room_row_phrase[i] = room_row_phrase[(u8)(i - 1)];

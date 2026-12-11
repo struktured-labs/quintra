@@ -23,13 +23,13 @@ FLOORS = {
     # raise them as the boss renderers land).
     "boss S1": (52.0, 44.0),
     "boss S2": (48.0, 36.0),
-    # S3 and S5 re-baselined on beta89 (#527): S3 measures 34.2/22, S5
-    # 40.1/26. S5's old 52/36 was taken while the Mire Heart froze at half
-    # HP; since #415 its phase 2 fires Miasma Bloom. Whether those phase-2
-    # rates need a render/spawn budget is a design call kept open on #527.
-    "boss S3 Cinder Rex (S3)": (31.0, 20.0),
+    # S3 and S5 re-pinned by #527's phase-2 budget call: at most
+    # CINDER_HEART_BUDGET (2) Cinder hearts on the floor, extra drops stack;
+    # volleys count the entity table once. Measured S3 41.7/26 (was 34.1/22)
+    # and S5 44.3/32 (was 40.8/26) on main a43f1886.
+    "boss S3 Cinder Rex (S3)": (39.0, 24.0),
     "boss S4": (43.0, 32.0),
-    "boss S5": (37.0, 24.0),
+    "boss S5": (42.0, 30.0),
     "boss S6": (53.0, 34.0),
     "boss S7": (40.0, 30.0),
     "boss S8": (43.0, 32.0),
