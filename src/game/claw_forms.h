@@ -22,6 +22,10 @@ u8 claw_form_hit(const entity_t *shot, u8 enemy_idx, u8 dmg) BANKED;
 // A Rendclaw blade, flick or MAX blade: status.c skips its random on-hit
 // proc, because Rendclaw bleeds every ordinary hit itself.
 u8 claw_rend_blade(const entity_t *shot) BANKED;
+// The hit pops the form's tile, not the shared impact (slice 4).
+u8 claw_form_pop(const entity_t *shot) BANKED;
+// Spawn that pop off the struck body (enemy slot), drifting clear of it.
+void claw_pop_spawn(u8 enemy_idx) BANKED;
 // Wolfkin wields the Claw Sword (appearance.c, which reads the item table).
 u8 player_has_claw_sword(void) BANKED;
 

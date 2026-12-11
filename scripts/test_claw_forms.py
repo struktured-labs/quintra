@@ -15,7 +15,12 @@ Slice 2: the Pack names the form; the full-heart flick carries it.
 Slice 3: the MAX (Whirlwind and Sword Dive) carries it while the Claw Sword
 is worn: Rendclaw bleed, Shardclaw +1, a Reapclaw drag that stops short of
 the hero, the Dive's colour; a weapon swap drops all of it.
+Slice 4: each form pops its own tile (bank-1 OBJ 158, window tile 14),
+copied from art already on the cart: Rendclaw the blade's spin trail,
+Shardclaw the Bomb Bag shard, Reapclaw the Reaper's scythe. Fangclaw keeps
+the shared impact and a blank tile 14.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -129,6 +134,94 @@ def screen_rows(pb):
 
 PACK_TIP = {1: "FANGCLAW STAB MAX", 2: "RENDCLAW BLEEDS",
             3: "SHARDCLAW CRACKS", 4: "REAPCLAW DRAGS IN"}
+
+
+ROOT = Path(__file__).resolve().parent.parent
+SPR_FX_IMPACT = 33
+SPR_CLAW_POP = 144 + 14
+SWORD_PROP = 0x0A
+
+
+def c_array(name):
+    """A tile array's bytes, read from the C source."""
+    src = "".join(f.read_text() for f in sorted((ROOT / "src").rglob("*.c")))
+    m = re.search(rf"{name}\[\d*\]\s*=\s*\{{(.*?)\}};", src, re.S)
+    body = re.sub(r"//.*|/\*.*?\*/", "", m.group(1), flags=re.S)
+    return bytes(int(v, 16) for v in re.findall(r"0x[0-9A-Fa-f]+", body))
+
+
+def pop_art():
+    sword = c_array("wolfkin_sword_tiles")
+    return {1: sword[14 * 16:15 * 16], 2: sword[11 * 16:12 * 16],
+            3: c_array("sprite_bomb_frag"), 4: c_array("sprite_fx_mortal_scythe")}
+
+
+def fx_tiles(pb):
+    """(tile, prop) of every live FX entity."""
+    ents = addr("_entities")
+    out = set()
+    for i in range(32):
+        e = ents + i * 28
+        if pb.memory[e] == 4 and pb.memory[e + 1] & 1:
+            out.add((pb.memory[e + 12], pb.memory[e + 13]))
+    return out
+
+
+def test_form_hit_pop():
+    """Slice 4: the form's pop is loaded at tile 14 and a blade hit shows it."""
+    art = pop_art()
+    assert all(len(t) == 16 for t in art.values()), "pop art not 16 bytes"
+    assert len(set(art.values())) == 4, "two forms share a pop tile"
+    for cap in (1, 2, 3, 4):
+        pb = arena(cap)
+        try:
+            reload_room(pb)
+            vram = bytes(pb.memory[1, 0x8000 + SPR_CLAW_POP * 16 + i] for i in range(16))
+            assert vram == art[cap], f"cap {cap}: tile 14 is not the form's pop"
+            clear_arena(pb)
+            face_east(pb)
+            px, py = player_xy(pb)
+            foe = spawn_foe(pb, px + 20, py + 4, hp=40)
+            seen = set()
+            fire_a(pb, direction="right", ticks=2)
+            for _ in range(30):
+                seen |= fx_tiles(pb)
+                pb.tick()
+            assert pb.memory[foe + 14] < 40, f"cap {cap}: the stab missed"
+            if cap == 1:
+                assert (SPR_FX_IMPACT, 2) in seen, f"Fangclaw lost the impact pop: {seen}"
+                assert not any(t == SPR_CLAW_POP for t, _ in seen), "Fangclaw drew a form pop"
+            else:
+                assert (SPR_CLAW_POP, SWORD_PROP) in seen, f"cap {cap}: no form pop {seen}"
+                assert (SPR_FX_IMPACT, 2) not in seen, f"cap {cap}: shared impact too"
+        finally:
+            pb.stop(save=False)
+    print("  slice 4: each form pops its own tile; Fangclaw keeps the impact")
+
+
+def test_waygear_reloads_pop():
+    """Slice 4: a Waygear that grows the form rewrites tile 14 at once, with
+    no room reload: Titan Glove at cap 1 turns the pop into Rendclaw's."""
+    art = pop_art()
+    pb = arena(1)
+    try:
+        vram = lambda: bytes(pb.memory[1, 0x8000 + SPR_CLAW_POP * 16 + i] for i in range(16))
+        assert vram() == art[1], "Fangclaw's tile 14 is not blank"
+        px, py = player_xy(pb)
+        gear = spawn_foe(pb, px + 4, py + 4, hp=1)
+        pb.memory[gear] = 3                  # ENT_PICKUP
+        pb.memory[gear + 17] = 22            # PICKUP_WAYGEAR
+        pb.memory[gear + 18] = 0             # Titan Glove
+        for _ in range(240):
+            pb.tick()
+            if pb.memory[WAYGEAR] & 1:
+                break
+        assert pb.memory[WAYGEAR] & 1, "the Titan Glove was not collected"
+        pb.tick(2)
+        assert vram() == art[2], "the form grew but tile 14 kept the old pop"
+    finally:
+        pb.stop(save=False)
+    print("  slice 4: a Waygear that grows the form reloads its pop")
 
 
 def test_pack_names_form():
@@ -450,6 +543,8 @@ def test_dive_palette():
 
 
 def main():
+    test_form_hit_pop()
+    test_waygear_reloads_pop()
     test_max_carries_form()
     test_dive_palette()
     test_palette_rows()

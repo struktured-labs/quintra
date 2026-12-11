@@ -3,9 +3,12 @@
 // redrawn pixel-by-pixel to the 4-colour GBC OBJ palette and 8x8 tiles by
 // tools/claw_sword_art.py (raw renders are not committed).
 // 0..3 east blade, 4..7 north blade, 8..10 NE diagonal (6 px steps),
-// 11..12 spin arc trail, 13..14 blank, 15 full-heart beam.
+// 11..12 spin arc trail, 13 blank, 14 the form's hit pop (blank here;
+// claw_pop_load writes it), 15 full-heart beam.
 #include <gb/gb.h>
 #include "game/wolfkin_sword.h"
+#include "game/player.h"
+#include "game/claw_forms.h"
 
 BANKREF(wolfkin_sword_tiles_load)
 
@@ -28,9 +31,29 @@ const u8 wolfkin_sword_tiles[256] = {
     0x00, 0x00, 0x18, 0x18, 0x3C, 0x24, 0x6E, 0x52, 0x76, 0x4A, 0x3C, 0x24, 0x18, 0x18, 0x00, 0x00,
 };
 
+// #210 slice 4: each form's hit pop, copied byte for byte from art already
+// on the cart (scripts/test_claw_forms.py checks the copies). Rendclaw's is
+// this blade's own spin-trail arc (tile 11), so the copy is by index.
+// Shardclaw: the Bomb Bag shard (sprite_bomb_frag). Reapclaw: the Reaper's
+// scythe (sprite_fx_mortal_scythe). They draw in OBJ pal 2, the form row.
+static const u8 claw_pop_shard[16] = { 0x06, 0x00, 0x09, 0x06, 0x11, 0x0E, 0x2A, 0x1C, 0x74, 0x38, 0xF8, 0x60, 0xE0, 0x40, 0x40, 0x00 };
+static const u8 claw_pop_reap[16] = { 0x07, 0x07, 0x1C, 0x1E, 0x30, 0x3C, 0x60, 0x70, 0x40, 0x60, 0x20, 0x20, 0x20, 0x20, 0x60, 0x60 };
+
+// Window tile 14 holds the current form's pop. Fangclaw keeps the shared
+// impact and the blank tile 14 the window load above already wrote, so it
+// adds no VRAM work to a room load.
+static void claw_pop_load(void) {
+    u8 form = CLAW_FORM();
+    if (form == CLAW_FANG) return;
+    set_sprite_data(SPR_CLAW_POP, 1,
+        form == CLAW_REND ? wolfkin_sword_tiles + 11u * 16u
+        : form == CLAW_SHARD ? claw_pop_shard : claw_pop_reap);
+}
+
 void wolfkin_sword_tiles_load(void) BANKED {
     VBK_REG = 1;
     set_sprite_data(SPR_SWORD_BASE, SPR_SWORD_TILES, wolfkin_sword_tiles);
+    claw_pop_load();
     VBK_REG = 0;
 }
 

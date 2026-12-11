@@ -90,6 +90,13 @@ static u8 claw_form_shot(const entity_t *shot) {
     return (u8)(PROJ_IS_WOLFKIN_BLADE(shot) && claw_max_form(shot));
 }
 
+// #210 slice 4: a blade, flick or MAX hit of Rendclaw, Shardclaw or
+// Reapclaw pops the form's own tile (window tile 14) instead of the shared
+// impact. Fangclaw keeps the impact.
+u8 claw_form_pop(const entity_t *shot) BANKED {
+    return (u8)(CLAW_FORM() != CLAW_FANG && claw_form_shot(shot));
+}
+
 u8 claw_rend_blade(const entity_t *shot) BANKED {
     return (u8)(claw_form_shot(shot) && CLAW_FORM() == CLAW_REND);
 }
