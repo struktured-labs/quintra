@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""RIFTWILD stays on the overworld and is not erased by a dungeon timer."""
+"""The RIFTWILD arrival sign on a panning field (#739).
+
+A Riftwild field is wider than the screen, and the sign is painted in world
+space, so a persistent sign read as a stray "ILD" once the camera panned.
+It now plays the dungeon's two-second beat and row 1 streams back. Checked:
+  * a dungeon countdown carried through the doorway does not cut it short:
+    RIFTWILD is on row 1 at arrival and still there 100 frames later;
+  * then it fades to plain terrain and the timer is spent;
+  * a Pack round trip (a full redraw of the same field) does not repaint it.
+"""
 import re
 from pathlib import Path
 
@@ -10,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
 NOI = ROM.with_suffix(".noi").read_text()
 SCREEN_ROOM = 5
+SCREEN_INVENTORY = 9
 BGT_DOOR = 3
 RIFTWILD = (76, 77, 78, 79, 80, 77, 81, 82)
 
@@ -81,23 +91,51 @@ def main():
             pb.memory[TM + ty * 20 + tx] = BGT_DOOR
         put16(pb, PL + 9, 144)
         put16(pb, PL + 11, 60)
-        for _ in range(180):
+        seen = None
+        for f in range(180):
             pb.memory[PL + 15] = 200
             pb.tick()
-            if row_at(pb, 6, 1, 8) == RIFTWILD and pb.memory[TICKS] == 0:
+            if row_at(pb, 6, 1, 8) == RIFTWILD:
+                seen = f
                 break
         assert pb.memory[RS + 17] == 1
-        assert pb.memory[TICKS] == 0, (
-            f"dungeon timer leaked onto the overworld: {pb.memory[TICKS]}")
-        assert row_at(pb, 6, 1, 8) == RIFTWILD, row_at(pb, 6, 1, 8)
-        for _ in range(130):
+        assert seen is not None, f"no RIFTWILD on arrival: {row_at(pb, 6, 1, 8)}"
+        assert pb.memory[WORLD_W] > 160 or pb.memory[WORLD_H] > 136, (
+            "expected a panning Riftwild field")
+        for _ in range(100):
             pb.memory[PL + 15] = 200
             pb.tick()
-        assert row_at(pb, 6, 1, 8) == RIFTWILD, "RIFTWILD faded after entry"
-        assert pb.memory[TICKS] == 0
+        assert row_at(pb, 6, 1, 8) == RIFTWILD, (
+            "RIFTWILD faded early (a dungeon countdown leaked through)")
+        for _ in range(60):
+            pb.memory[PL + 15] = 200
+            pb.tick()
+        assert pb.memory[TICKS] == 0, f"sign timer still {pb.memory[TICKS]}"
+        assert row_at(pb, 6, 1, 8) != RIFTWILD, "RIFTWILD never faded (#739)"
+        # A Pack round trip redraws the whole field: no second sign.
+        tick(pb, 30)
+        pb.button_press("start"); tick(pb, 4); pb.button_release("start")
+        for _ in range(90):
+            pb.tick()
+            if pb.memory[SCREEN] == SCREEN_INVENTORY:
+                break
+        assert pb.memory[SCREEN] == SCREEN_INVENTORY, "Pack did not open"
+        tick(pb, 20)
+        pb.button_press("b"); tick(pb, 4); pb.button_release("b")
+        for _ in range(120):
+            pb.tick()
+            if pb.memory[SCREEN] == SCREEN_ROOM:
+                break
+        assert pb.memory[SCREEN] == SCREEN_ROOM, "Pack did not close"
+        for _ in range(30):
+            pb.memory[PL + 15] = 200
+            pb.tick()
+            assert row_at(pb, 6, 1, 8) != RIFTWILD, (
+                "a redraw of the same field repainted RIFTWILD")
     finally:
         pb.stop(save=False)
-    print("[riftwild-label] PASS RIFTWILD stays and drops the dungeon timer")
+    print("[riftwild-label] PASS RIFTWILD plays its arrival beat, fades, "
+          "and a redraw keeps the terrain")
 
 
 if __name__ == "__main__":

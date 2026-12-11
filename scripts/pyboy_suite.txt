@@ -172,6 +172,7 @@ scripts/test_rift_sigil.py
 scripts/test_riftwell.py
 scripts/test_riftwild_discovery.py
 scripts/test_riftwild_landmarks.py
+scripts/test_riftwild_label.py
 scripts/test_riftwild_oath_sfx.py
 scripts/test_riftwild_phase.py
 scripts/test_riftwild_polish.py
