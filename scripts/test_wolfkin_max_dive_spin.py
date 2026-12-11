@@ -459,11 +459,47 @@ def spin_tests(pb):
     pb.tick(4)
 
 
+def spell_tag_tests(pb):
+    # 8) A whirlwind blade is not a spell. Its ai_data[7] (0x80 spin | 0x20
+    # MAX | aim) has the high nibble of MAGIC_SHOT_TAG (0xA0), and
+    # magic_hit_status used to read the aim as a spell id: facing north
+    # (aim 0) Moonfire burned and hit-stopped 3 frames, south (4) Hex
+    # confused, west (6) Blizzard stopped. Cast facing every cardinal.
+    spell_kinds = {1: "Burn", 3: "Stop", 6: "Confusion"}
+    hitstop = addr("_g_hitstop")
+    for facing, name in ((2, "north"), (1, "east"), (0, "south"), (3, "west")):
+        arm(pb, x=72)
+        pb.memory[PLAYER + 13] = facing
+        pb.tick(2)
+        x0, y0 = pos(pb)
+        ox = {1: 22, 3: -22}.get(facing, 0)
+        oy = {0: 22, 2: -22}.get(facing, 0)
+        body = crawler(pb, 10, x0 + 4 + ox, y0 + 4 + oy)
+        pb.memory[STATUS_KIND + 10] = 0          # no STOP: any status shows
+        bx, by = ent_x(pb, body), get16(pb, body + 7)
+        cast(pb, None)
+        hp0, kinds, stops = pb.memory[body + 14], set(), 0
+        for _ in range(64):
+            put_fix8(pb, body + 2, bx)
+            put_fix8(pb, body + 6, by)
+            pb.tick()
+            kinds.add(pb.memory[STATUS_KIND + 10])
+            stops = max(stops, pb.memory[hitstop])
+        cut = hp0 - pb.memory[body + 14]
+        pb.button_release("a")
+        pb.tick(6)
+        bad = sorted(spell_kinds[k] for k in kinds if k in spell_kinds)
+        check(f"spin({name}): blade cuts, no spell rider, no 3-frame stop",
+              cut > 0 and not bad and stops < 3,
+              f"cut={cut} statuses={sorted(kinds)} {bad} hitstop={stops}")
+
+
 def main():
     pb = boot(0)
     try:
         dive_tests(pb)
         spin_tests(pb)
+        spell_tag_tests(pb)
     finally:
         pb.stop(save=False)
     print("[wolfkin-max-dive-spin] PASS dive out/home with i-frames, two-leg "
