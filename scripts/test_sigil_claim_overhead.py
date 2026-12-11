@@ -97,6 +97,11 @@ def claim(class_id, shots):
             break
         hy, hx = oam(pb, 0)[:2]
         iy, ix, it, _ip = oam(pb, OAM_ICON)
+        if frames == 1 and not iy:
+            # The claim can land late in a loop update, so the key's OAM
+            # entry reaches the screen one VBlank later (#646 moved where
+            # updates end). One frame, then it must be there every frame.
+            continue
         assert it == SPR_ITEM_RIFT_SIGIL and iy, f"{name}: no key in OAM 39"
         assert ix == hx + 4, (
             f"{name}: key x {ix} is not centred over the hero (OAM x {hx})")

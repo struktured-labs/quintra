@@ -42,6 +42,17 @@ def press(pb, button, held=4, released=4):
         pb.tick()
 
 
+def sync_loop(pb, limit=8):
+    """Tick until the main loop finishes an update, so pokes are not lost."""
+    counter = addr("_loop_frame_counter")
+    start = pb.memory[counter]
+    for _ in range(limit):
+        pb.tick()
+        if pb.memory[counter] != start:
+            return
+    raise AssertionError("main loop did not advance")
+
+
 def boot(class_moves):
     pb = PyBoy(str(ROM), window="null", cgb=True)
     for _ in range(240):
@@ -136,6 +147,10 @@ def main():
 
         # A real hostile projectile must select the class-specific recoil art,
         # not merely flash the idle sprite or change the HP number.
+        # Poke at a loop boundary, not mid-update: a lagging iteration still
+        # holds the hero and entity table and writes them back over the poke
+        # (#646 made collision faster and moved where that lag falls).
+        sync_loop(pb)
         for i in range(32 * 28):
             pb.memory[addr("_entities") + i] = 0
         e = addr("_entities")
