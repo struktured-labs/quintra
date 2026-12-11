@@ -237,6 +237,22 @@ static void roll_offers(void) {
     R->cursor = 0;
 }
 
+// #757: rush tuning, reversible numbers only. A rush hero has no campaign
+// gear before the first arena, so every kit starts on at least
+// RUSH_HP_FLOOR half-hearts (Vespine's 6 was the first death in 15 of 20
+// pilot rushes), and each fight keeps rush_colossus_hp_pct of the campaign
+// Colossus HP. Motion, patterns and contact damage are the campaign's.
+// Fight 3 (Cinder Rex) keeps less: it is only hittable in short vent/head
+// windows, and at 80% the pilot ran to the frame cap or died close.
+#define RUSH_HP_FLOOR 10u
+static const u8 rush_colossus_hp_pct[9] = { 70, 75, 60, 80, 80, 80, 80, 80, 80 };
+
+u8 rush_colossus_hp(u8 stage, u8 hp) BANKED {
+    if (stage >= 9u) return hp;
+    hp = (u8)((u16)hp * rush_colossus_hp_pct[stage] / 100u);
+    return hp ? hp : 1u;
+}
+
 static void apply_kit(void) {
     u8 r = rnext();
     // A weapon: class starter 60% / Rift Flail 25% / Astral Spear 15%.
@@ -247,6 +263,7 @@ static void apply_kit(void) {
     // Two build-aware stat relics.
     grant(roll_relic());
     grant(roll_relic());
+    if (player.hp_max < RUSH_HP_FLOOR) player.hp_max = RUSH_HP_FLOOR;
     player.hp = player.hp_max;
     player.mp = player.mp_max;
 }
