@@ -1,6 +1,6 @@
 # PACK SLOTS page (#301)
 
-**Status:** design PR, awaiting struktured's look. Not merged.
+**Status:** approved (Carmelo, 2026-12-10); merged on green CI.
 
 ## Problem
 
@@ -61,16 +61,14 @@ ruling). They are listed under EQUIPPED.
 - **OAM:** at most 8 icons share a scanline (a grid row), under the
   10-per-line limit.
 
-## Open questions for review
+## Decisions (Carmelo, 2026-12-10)
 
-- A trash well vs hold-A drop. This keeps hold-A for consistency with #300.
-- Confirm-before-drop. None, the same as #300.
-- Whether the main Pack page's TOOL/GEAR row should stay now that the grid
-  exists.
+- Hold A to drop, with **no confirm** and **no trash well**.
+- The main Pack page's TOOL/GEAR row stays for now.
 
 ## Tests
 
 `scripts/test_pack_slots.py` is in the PyBoy suite and `make verify`. Tests
 that page through the Pack gained one SELECT: `test_b_item_picker`,
-`test_inventory_action_tip`, `test_waygear_gates`, `test_text_plus` and
-`test_stage_vignettes`.
+`test_inventory_action_tip`, `test_waygear_gates`, `test_text_plus`, `test_stage_vignettes` and
+`test_waygear_layout`.
