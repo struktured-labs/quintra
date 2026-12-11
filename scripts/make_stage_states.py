@@ -99,6 +99,7 @@ def symbol_addresses(rom: Path) -> dict[str, int]:
     text = noi.read_text()
     result: dict[str, int] = {}
     for name in ("_run_state", "_player", "_entities", "_room_tilemap",
+                 "_loop_frame_counter",
                  "_loop_current_screen", "_room_puzzle_kind",
                  "_room_puzzle_locked", "_room_world_width",
                  "_room_world_height", "_room_camera_x", "_room_camera_y",
@@ -643,6 +644,9 @@ def advance_to_riftwild(pyboy: PyBoy, addrs: dict[str, int],
     return target
 
 
+BOOT_STAGE_CLOCK = 181
+
+
 def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
                   difficulty: str, class_id: int) -> tuple[PyBoy, io.BytesIO, int]:
     """Enter a qualified stage through the live cartridge's dungeon gate."""
@@ -658,6 +662,13 @@ def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
     if difficulty == "easy":
         pyboy.button("select")
         pyboy.tick(8)
+    # The run's RNG state comes from loop_frame_counter at this A. Pin it to
+    # main's value (beta89 menus: 181), so a branch whose menus spend a loop
+    # pass more or less still builds the same fixtures (#572).
+    counter = addrs.get("_loop_frame_counter")
+    if counter is not None:
+        pyboy.memory[counter] = BOOT_STAGE_CLOCK & 0xFF
+        pyboy.memory[counter + 1] = BOOT_STAGE_CLOCK >> 8
     pyboy.button_press("a")
     pyboy.tick(6)
     pyboy.button_release("a")
