@@ -28,7 +28,7 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
     // Locals first (#553): the run-scan prologue below is statements.
     u8 slot;
     entity_t *e;
-    u8 sx, sy, pal, flash;
+    u8 sx, sy, pal, flash, big;
 #ifdef ENTITY_DRAW_RUN
     // Plain sprites are placed by the register-only scan; it stops at the
     // next slot that needs this general body (game/entity_draw_run.c).
@@ -98,7 +98,7 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
     // 16x16 — civic resident, mini-boss, or bruiser; 2x2 tiles. Residents
     // grow around their old 8x8 feet-anchor, so authored town positions and
     // proximity dialogue remain stable while the silhouette doubles in size.
-    if (enemy_is_big16(e)) {
+    if ((big = enemy_is_big16(e))) {
         u8 t = e->sprite_tile;
         u8 bx = sx, by = sy;
         // Lane-13 odd bodies read VRAM bank 1 whatever tint (alpha, elite,
@@ -108,6 +108,11 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
         if (e->type == ENT_PICKUP) {
             bx = (u8)(bx - 4);
             by = (u8)(by - 8);
+        } else if (big == 2) {
+            // The 16x16 body grows around the old 8x8 one: same centre, the
+            // 6x6 hitbox unchanged (#502).
+            bx = (u8)(bx - 4);
+            by = (u8)(by - 4);
         }
         if (oam + 4 > entity_oam_cap) continue;
         if (e->type == ENT_ENEMY && e->ai_data[0] == ENEMY_FACET_RAM) {

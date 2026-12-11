@@ -295,7 +295,7 @@ u8   run_state_room_is_town(u8 room_counter);
 u8   run_state_dungeon_cell_seen(u8 cell);
 u8   run_state_dungeon_cell_visited(u8 cell);
 void run_state_reveal_dungeon_cell(u8 cell) BANKED;
-void run_state_mark_visited(void);
+void run_state_mark_visited(void) BANKED;
 u8   run_state_world_cell_seen(u8 cell) BANKED;
 void run_state_reveal_world_cell(u8 cell) BANKED;
 void run_state_begin_world(void) BANKED;

@@ -241,7 +241,9 @@ def get16(pb, where):
     return pb.memory[where] | pb.memory[where + 1] << 8
 
 
-def inject_lethal_crawler(pb):
+def inject_lethal_crawler(pb, done=None):
+    """Kill a synthetic crawler with a player shot. Ticks until the enemy slot
+    empties, or until done(pb) when given."""
     clear_entities(pb)
     px = pb.memory[PL + 9] | pb.memory[PL + 10] << 8
     py = pb.memory[PL + 11] | pb.memory[PL + 12] << 8
@@ -263,7 +265,7 @@ def inject_lethal_crawler(pb):
     pb.memory[shot + 26] = 20
     for _ in range(8):
         pb.tick()
-        if pb.memory[enemy] == 0:
+        if done(pb) if done else pb.memory[enemy] == 0:
             return
     raise AssertionError("synthetic fifth kill did not resolve")
 
@@ -611,7 +613,10 @@ def main():
     drum_pb.memory[PL + 4] = 0
     drum_pb.memory[PL + 19] = 100
     drum_pb.memory[PL + 15] = 60
-    inject_lethal_crawler(drum_pb)
+    # Read MP on the frame the fifth kill lands, when the drum pays. A frame
+    # later the last-hostile room clear may add its own +1 MP; whether it
+    # does depends on the room's entry countdown, i.e. on build timing.
+    inject_lethal_crawler(drum_pb, done=lambda pb: pb.memory[RS + 16] == 5)
     assert drum_pb.memory[RS + 16] == 5
     assert drum_pb.memory[PL + 19] == 0, "War Drum did not ready B"
     assert drum_pb.memory[PL + 4] == 1, "War Drum did not restore MP"
