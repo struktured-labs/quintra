@@ -4,7 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from test_will_max import ROM, PLAYER as PL, boot, clear_arena, player_shots
+from test_will_max import ROM, PLAYER as PL, addr, boot, clear_arena, player_shots
 
 sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
 out = Path('builds') / f'penta-aim-{sha[:8]}'
@@ -41,6 +41,16 @@ def fresh_shot(pb):
                     return v
     raise AssertionError('No A projectile')
 
+def sync_loop(pb, limit=8):
+    """Tick until the main loop finishes an update, so input is read."""
+    counter = addr('_loop_frame_counter')
+    start = pb.memory[counter]
+    for _ in range(limit):
+        pb.tick()
+        if pb.memory[counter] != start:
+            return
+    raise AssertionError('main loop did not advance')
+
 try:
     for hero in range(5):
         pb = boot(hero)
@@ -51,7 +61,11 @@ try:
                 facing, dx, dy = directions[first]
                 pb.button_press(first); pb.tick(4)
                 assert pb.memory[PL+13] == facing
-                pb.button_press('a'); pb.tick(2)
+                # Each key must be read by its own loop update: if one update
+                # lags across both presses, it sees A and the diagonal
+                # together and never sees A held on the heading alone
+                # (#646 moved where that lag falls).
+                pb.button_press('a'); pb.tick(2); sync_loop(pb)
                 pb.button_press(second); pb.tick(2)
                 velocity = fresh_shot(pb)
                 actual_facing = pb.memory[PL+13]
