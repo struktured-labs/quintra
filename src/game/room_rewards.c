@@ -7,6 +7,7 @@
 #include "audio/music.h"
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/stage_perk.h"
 #include "game/dialog.h"
 #include "game/entity.h"
 #include "game/pickup.h"
@@ -45,7 +46,8 @@ void room_start_major_reward(u8 kind, u8 topic) BANKED {
             ? SPR_ITEM_BLAST_SEED : topic == ITEM_ID_RIFT_LENS
             ? SPR_ITEM_RIFT_LENS : SPR_ITEM_MIRROR_SHARD;
     else if (kind == PICKUP_FARFOLD_RELIC)
-        room_major_reward_icon = pickup_item_sprite(topic);
+        room_major_reward_icon = STAGE_PERK_IS_TOPIC(topic)
+            ? stage_perk_sprite(topic) : pickup_item_sprite(topic);
     else room_major_reward_icon = SPR_ITEM_RIFT_SIGIL;
     room_major_reward_pending = ROOM_MAJOR_REWARD_FRAMES;
     tiles_load_class_claim_sprite(class_id);
