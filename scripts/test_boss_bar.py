@@ -89,7 +89,8 @@ def check_bar(pb, boss, label, latched=True):
 
 
 def check_stage(stage, label):
-    pb, boss = enter_boss(stage, keep_open=True)
+    # Ember's bar steps are checked on the authored 240-HP fight (#661).
+    pb, boss = enter_boss(stage, keep_open=True, authored_hp=240 if stage == 2 else None)
     max_hp, seen = check_bar(pb, boss, label)
     if stage == 2:
         # The Kilnback act starts the generic cells at 24, inside the Tide

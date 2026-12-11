@@ -162,20 +162,44 @@ static void basilisk_draw(u8 slot, entity_t *e) {
     static const u8 tier_pal[3] = { 7, 4, 6 };   /* green, red, Void stage */
     u8 base = BAS_TILE_IDLE, prop, k, left;
     u8 pal = tier_pal[(u8)(basilisk_lanes(e->ai_data[0]) - 2)];
+    i8 dx = 0, dy = 0;
     if (!(e->flags & EF_ON_SCREEN)) return;
     if (e->ai_data[7] & 1) return;             /* hit flash (allocator ticks it) */
-    if (PHASE == 2 || (PHASE == 1 && TIMER >= 16)) base = BAS_TILE_FIRE;
-    else if (PHASE == 0 && ((entity_anim_counter >> 4) & 1)) base = BAS_TILE_WALK;
+    left = e->ai_data[4] & 1;
+    if (PHASE == 0) {
+        /* Slither (#322): four beats, one per 1px drift step, so the coil
+           moves in time with its own body instead of a global 16-frame
+           flap: idle, idle, walk, walk. On an east/west drift the body also
+           bobs a pixel across the motion, and idle turns to walk while it
+           is raised, which hides that seam. A north/south drift skips the
+           bob: along the motion it would turn even 1px steps into 2, 1, 0,
+           1. */
+        u8 beat = (u8)((e->state_timer >> 3) & 3);
+        if ((e->state & 1) && (beat == 1 || beat == 2)) dy = -1;
+        if (beat >= 2) base = BAS_TILE_WALK;
+    } else if (PHASE == 1) {
+        /* Wind-up: rear up, then hold the open-mouth pose for the tell. */
+        dy = -1;
+        if (TIMER >= 16) base = BAS_TILE_FIRE;
+    } else {
+        /* Recoil: the first frames of the beam kick the body a pixel away
+           from the beam (direction 0 N, 1 E, 2 S, 3 W). */
+        static const i8 kick_x[4] = { 0, -1, 0, 1 };
+        static const i8 kick_y[4] = { 1, 0, -1, 0 };
+        u8 d = (u8)(e->ai_data[3] & 3);
+        base = BAS_TILE_FIRE;
+        if (TIMER < 6) { dx = kick_x[d]; dy = kick_y[d]; }
+    }
     if (PHASE == 1 && (TIMER & 4)) pal = 5;    /* charge strobe: gold */
     if (enemy_status_kind[slot] != QSTATUS_NONE && (entity_anim_counter & 8))
         pal = status_enemy_palette_prop(slot) & 7;
-    left = e->ai_data[4] & 1;
     prop = (u8)(pal | 0x08 | (left ? S_FLIPX : 0));
     for (k = 0; k < 16; ++k) {
         xb_tile[k] = (u8)(base + (left ? ((k & 0x0C) | (3 - (k & 3))) : k));
         xb_prop[k] = prop;
     }
-    xo_block(FIX8_TO_INT(e->x) - 8, FIX8_TO_INT(e->y) - 16, xb_tile, xb_prop);
+    xo_block(FIX8_TO_INT(e->x) - 8 + dx, FIX8_TO_INT(e->y) - 16 + dy,
+             xb_tile, xb_prop);
 }
 
 /* 32x32 burst from one 16x16 GPT quadrant, mirrored four ways. */

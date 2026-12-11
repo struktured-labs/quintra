@@ -1,0 +1,26 @@
+#ifndef QUINTRA_GAME_FIGHT_RELIEF_H
+#define QUINTRA_GAME_FIGHT_RELIEF_H
+// #579/#661 fight relief, kept in a roomy bank (34) so the hot combat and
+// status banks, and the full Game Over bank, only pay for a far call.
+#include <gb/gb.h>
+#include "core/types.h"
+
+// i-frames granted when Stop ends (runs out or a hit shatters it).
+#define STOP_END_IFRAMES 150
+// Bit 7 of fight_gameover_record(): the fall kept the Colossus checkpoint.
+#define FIGHT_CHECKPOINT 0x80
+// colossus_soak_carry value that turns the damage cut off (test hook only).
+#define FIGHT_SOAK_OFF 0xFF
+
+// A thawing hero gets STOP_END_IFRAMES to move before the next hit.
+void fight_stop_thaw(void) BANKED;
+// Damage the hero takes in a first-campaign stage 1-3 Colossus fight on
+// Normal, scaled by colossus_hit_pct[stage] with a carried remainder (so
+// 1-damage hits are cut too, on average). Everything else is unchanged.
+u8 fight_colossus_soak(u8 taken) BANKED;
+// Game Over bookkeeping. A fall in a live Colossus fight keeps the
+// arena-door suspend save and records nothing: returns FIGHT_CHECKPOINT.
+// Otherwise the suspend save is cleared and the run recorded: returns
+// sram_meta_record()'s new-best flags.
+u8 fight_gameover_record(void) BANKED;
+#endif

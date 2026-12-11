@@ -268,6 +268,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pyboy_env.py
 	python3 scripts/test_playtest_report.py
 	$(PYBOY_RUN) scripts/test_stage_states.py
+	$(PYBOY_RUN) scripts/test_colossus_checkpoint.py
 	$(PYBOY_RUN) scripts/test_sram_compat.py
 	$(PYBOY_RUN) scripts/test_hero_win_crowns.py
 	$(PYBOY_RUN) scripts/test_sram_garbage_boot.py
@@ -280,6 +281,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
 	$(PYBOY_RUN) scripts/test_basilisk_art.py
+	$(PYBOY_RUN) scripts/test_basilisk_laser.py
 	$(PYBOY_RUN) scripts/test_sprite_audit_fixes.py
 	$(PYBOY_RUN) scripts/test_hero_walk_dirs.py
 	$(PYBOY_RUN) scripts/test_note_palette_handoff.py

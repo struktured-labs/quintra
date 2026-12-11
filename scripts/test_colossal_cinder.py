@@ -80,7 +80,7 @@ def keep_alive(pb, frames):
 
 
 def main():
-    pb, boss = enter_boss(2, keep_open=True)
+    pb, boss = enter_boss(2, keep_open=True, authored_hp=240)
     assert pb.memory[boss + 14] == 240, (
         f"two-act Ember HP drifted: {pb.memory[boss + 14]}")
     assert pb.memory[CINDER_ACTIVE] == 1

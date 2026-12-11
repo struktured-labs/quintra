@@ -16,7 +16,9 @@
 #include "game/projectile.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/fight_relief.h"
 #include "game/status.h"
+#include "game/claw_forms.h"
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
 #include "render/hud.h"
@@ -146,7 +148,9 @@ static u8 status_duration(u8 kind) {
         case QSTATUS_POISON:    return 120; // 16 seconds
         case QSTATUS_BURN:      return 60;  // 8 seconds, faster damage
         case QSTATUS_SLOW:      return 90;
-        case QSTATUS_STOP:      return 14;  // brief, fair hard disable
+        // Brief, fair hard disable: 40 frames (#579/#661 cut it from 112,
+        // and its end grants STOP_END_IFRAMES). Easy halves it as usual.
+        case QSTATUS_STOP:      return 5;
         case QSTATUS_BLIND:     return 75;
         case QSTATUS_CONFUSION: return STATUS_CONFUSION_MEAN_TICKS; // player overwrites with a roll
         case QSTATUS_MUTE:      return 75;
@@ -386,6 +390,10 @@ void status_try_player_shot(u8 enemy_idx, u8 shot_idx) BANKED {
     if (enemy_idx >= MAX_ENTITIES || shot_idx >= MAX_ENTITIES) return;
     shot = &entities[shot_idx];
     if (!(shot->flags & EF_ACTIVE) || shot->type != ENT_PROJECTILE) return;
+    // Rendclaw (#210) owns its blade's on-hit status: it bleeds every
+    // ordinary hit itself (claw_knock.c), so no random Brittle or Burn
+    // lands over the bleed and an elite is never bled.
+    if (claw_rend_blade(shot)) return;
     element = shot->ai_data[1];
 
     // Physical reach has its own blood language even when Wolfkin's authored
@@ -562,6 +570,9 @@ void status_tick(void) BANKED {
             u8 was_blind = (kind == QSTATUS_BLIND);
             if (kind == QSTATUS_CONFUSION) confusion_immune = STATUS_CONFUSION_IMMUNE_FRAMES;
             if (kind == QSTATUS_DISARM) disarm_immune = 120;
+            // #579: a thawing hero gets a beat to move before the next hit
+            // (Stop was the top status killer: frozen, then hit on release).
+            if (kind == QSTATUS_STOP) fight_stop_thaw();
             player_status_kind = QSTATUS_NONE;
             player_status_aux = 0;
             confusion_streak = 0;

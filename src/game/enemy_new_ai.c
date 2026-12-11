@@ -22,6 +22,7 @@
 #include "render/basilisk_art.h"
 #include "render/hud.h"
 #include "render/tiles.h"
+#include "game/basilisk_beam_art.h"
 #include "content.h"
 
 u8 pending_foyer_warp;
@@ -48,20 +49,11 @@ static u8 ley_n, ley_k, ley_flush, ley_art_want, ley_art_have;
 static u8 bas_art_have;
 
 
-/* Uploaded to VRAM bank 1 at LEYBEAM_BG_TILE. Ghost dots mark the exact
-   lanes during the charge; two solid glow frames shimmer while firing. */
-#define LEY_ART_GHOST 1
-#define LEY_ART_BEAM  2
-#define LEY_ART_BEAM2 3
-static const u8 ley_art[4][16] = {
-    { 0 },
-    { 0x00, 0x00, 0x22, 0x22, 0x00, 0x00, 0x00, 0x00,
-      0x00, 0x00, 0x88, 0x88, 0x00, 0x00, 0x00, 0x00 },
-    { 0x38, 0xFF, 0x1C, 0xFF, 0x38, 0xFF, 0xFF, 0xFF,
-      0xFF, 0xFF, 0x1C, 0xFF, 0x38, 0xFF, 0x1C, 0xFF },
-    { 0x1C, 0xFF, 0x38, 0xFF, 0xFF, 0xFF, 0x38, 0xFF,
-      0x1C, 0xFF, 0xFF, 0xFF, 0x1C, 0xFF, 0x38, 0xFF },
-};
+/* Laser art (#322): ley_art_want 0 means no beam art, and nothing is
+   uploaded, so BG slot 62 (the Sun Lattice crossing, free in every
+   Basilisk room) is only written by a live beam. Otherwise it is a
+   basilisk_beam_art.c entry + 1: the charge tell, or a laser frame. */
+#define LEY_ART_GHOST (BEAM_ART_TELL + 1)
 
 #define FUSE_FLIGHT 16
 #define FUSE_TICKS  40
@@ -323,17 +315,17 @@ static u8 lane_ty(u8 k, u8 n) {
 }
 
 /* Called right after VBlank. ley_flush 1 stamps the locked lanes, 2 puts
-   the floor back. The shared BG tile's art (ghost dots during the charge,
-   solid glow while firing) is a single 16-byte upload, so the whole lane
-   flips from tell to beam on one frame no matter how wide it is. */
+   the floor back. The lanes' art (ghost dots during the charge, the laser
+   while firing) is one 32-byte EDGE+CORE upload, so the whole beam flips
+   from tell to laser, and from frame to frame, at once however wide it is. */
 void leybeam_vblank_flush(void) BANKED {
     u8 burst = 0;
     if (ley_art_want != ley_art_have) {
-        VBK_REG = 1;
-        set_bkg_data(LEYBEAM_BG_TILE, 1, ley_art[ley_art_want]);
-        VBK_REG = 0;
+        if (ley_art_want) {
+            basilisk_beam_upload((u8)(ley_art_want - 1));
+            burst += 4;
+        }
         ley_art_have = ley_art_want;
-        burst += 2;
     }
     if (ley_flush == 2) {
         /* Restore straight from the RAM map: exact tiles and attrs. */
@@ -349,8 +341,16 @@ void leybeam_vblank_flush(void) BANKED {
             u8 tx = lane_tx(ley_k, ley_n);
             u8 ty = lane_ty(ley_k, ley_n);
             u8 t = room_tile_at_px((i16)tx << 3, (i16)ty << 3);
-            if (ley_floorish(t))
-                ley_put(tx, ty, LEYBEAM_BG_TILE, (u8)(0x08 | BGPAL_CRYSTAL));
+            if (ley_floorish(t)) {
+                /* Outer lanes ramp in from the dark channel; the far one is
+                   the same tile flipped across the beam. */
+                u8 tile = LEYBEAM_BG_TILE, attr = (u8)(0x08 | BGPAL_CRYSTAL);
+                u8 far = (u8)((u8)(ley_k + ley_k) >= beam_w);   /* far half */
+                if (ley_k == 0 || ley_k == (u8)(beam_w - 1))
+                    tile = LEYBEAM_BG_EDGE;
+                if (far) attr |= beam_vert ? 0x20 : 0x40;
+                ley_put(tx, ty, tile, attr);
+            }
         }
         burst++;
         if (++ley_k >= beam_w) { ley_k = 0; ley_n++; }
@@ -467,6 +467,10 @@ static void bas_art_need(u8 want) {
     bas_art_have = want;
 }
 
+static u8 ley_laser(u8 frame) {
+    return (u8)(BEAM_ART_LASER(beam_w - 2, beam_vert, frame) + 1);
+}
+
 static void leybeam_tick(entity_t *e, const enemy_def_t *def) {
     u8 tell = def->ai_p0 ? def->ai_p0 : 40;
     u8 beam = def->ai_p1 ? def->ai_p1 : 36;
@@ -507,16 +511,18 @@ static void leybeam_tick(entity_t *e, const enemy_def_t *def) {
             PHASE = 2;
             TIMER = 0;
             beam_hot = 1;
-            ley_art_want = LEY_ART_BEAM;
+            ley_art_want = ley_laser(2);   /* ignites on the wide glow */
             leybeam_flush_pending = 1;
             sfx_play(SFX_ROAR);
             room_shake(1, 6);
         }
         return;
     }
-    /* fire: damage at most once per 20-frame window via ordinary iframes */
+    /* fire: damage at most once per 20-frame window via ordinary iframes.
+       The laser pulses thin, mid, wide, mid every 4 frames; the last beat
+       fades to the thin glow so it winds down instead of vanishing. */
     if ((TIMER & 3) == 0) {
-        ley_art_want = (TIMER & 4) ? LEY_ART_BEAM2 : LEY_ART_BEAM;
+        ley_art_want = ley_laser((u8)(TIMER + 4 >= beam ? 0 : ((TIMER >> 2) & 3)));
         leybeam_flush_pending = 1;
     }
     if (leybeam_hits_player() && player.iframes == 0 && player.hp && !death_timer) {

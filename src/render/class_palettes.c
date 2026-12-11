@@ -73,6 +73,13 @@ const u16 weapon_obj_palettes[N_WEAPON_OBJ_PALETTES][4] = {
     { BGR555(0,0,0), BGR555(10,28,31), BGR555( 2,12,21), BGR555(28,31,31) },
     // Vespine Stinger: ember orange (Sauran already owns green)
     { BGR555(0,0,0), BGR555(31,15, 3), BGR555(14, 4, 1), BGR555(31,29,14) },
+    // Claw Sword forms (#210); Fangclaw keeps the steel row above.
+    // Rendclaw: crimson
+    { BGR555(0,0,0), BGR555(30, 7, 7), BGR555(12, 2, 3), BGR555(31,24,22) },
+    // Shardclaw: bone white
+    { BGR555(0,0,0), BGR555(27,27,22), BGR555(12,12, 9), BGR555(31,31,31) },
+    // Reapclaw: dark brown
+    { BGR555(0,0,0), BGR555(19,11, 5), BGR555( 7, 4, 2), BGR555(29,21,11) },
 };
 
 void class_palette_load_obj(u8 slot, u8 class_id) BANKED {

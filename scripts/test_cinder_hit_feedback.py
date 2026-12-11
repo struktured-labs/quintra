@@ -146,7 +146,7 @@ def boss_bar(pb):
 
 
 def main():
-    pb, boss = enter_boss(2, keep_open=True)
+    pb, boss = enter_boss(2, keep_open=True, authored_hp=240)
     seen = hook_sfx(pb)
     to_rex(pb, boss, 80)
 

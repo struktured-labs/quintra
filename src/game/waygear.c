@@ -11,6 +11,7 @@
 #include "game/run_state.h"
 #include "game/waygear.h"
 #include "game/will.h"
+#include "game/claw_forms.h"
 #include "render/tiles.h"
 #include "render/gate_boulder.h"
 
@@ -30,6 +31,9 @@ u8 waygear_grant(u8 gear) BANKED {
     // Glove, Raft and Hook each let one more Will tier be stored. Say so:
     // the only sign used to be a bar that quietly started filling again.
     if (gear < WAYGEAR_EQUIP_COUNT) hud_show_word(NW_WILLUP);
+    // The same tool grows Wolfkin's Claw Sword a form (#210): name it.
+    if (gear < WAYGEAR_EQUIP_COUNT && player_has_claw_sword())
+        hud_show_word((u8)(NW_CLAW_REND - 1 + CLAW_FORM()));
     // Retain the legacy slot only as the initial Pack cursor.
     if (gear < WAYGEAR_EQUIP_COUNT)
         player.waygear_equipped = (u8)((player.waygear_equipped & 0xF0u) | gear);

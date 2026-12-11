@@ -60,6 +60,9 @@ u8 status_hostile_proc_chance(u8 kind, u8 guaranteed) BANKED {
      * the ordinary chance path (not a 100% rare/flagged shot). */
     if (kind == QSTATUS_BURN)
         return RUN_IS_EASY() ? STATUS_BURN_PROC_EASY : STATUS_BURN_PROC_NORMAL;
+    /* #661: Stop was the top status before a death; it lands half as often
+     * as the other hostile statuses. */
+    if (kind == QSTATUS_STOP) return RUN_IS_EASY() ? 8 : 21;
     return RUN_IS_EASY() ? 16 : 42;
 }
 

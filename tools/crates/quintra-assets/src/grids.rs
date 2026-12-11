@@ -1187,14 +1187,19 @@ pub const BGT_RUBBLE: [&str; 8] = [
     "22222222",
 ];
 
+// Bomb-only wall (#173, readability #171): a plain-palette brick with a
+// hairline (colour 0) that zig-zags through both courses. Three single-pixel
+// chips (colour 3, the palette's own top highlight) keep it findable on the
+// dark stages (Shadow Keep, Bloodmoon, Void Sanctum) where a dark-only crack
+// vanished into the mortar. Never gold: gold means "any shot opens it".
 pub const BGT_WALL_BOMB: [&str; 8] = [
     "33333333",
-    "22212221",
-    "22212201",
-    "11111011",
-    "12221022",
-    "12221222",
-    "11111111",
+    "22212021",
+    "22210221",
+    "11110311",
+    "12201222",
+    "12032222",
+    "11011111",
     "22212221",
 ];
 

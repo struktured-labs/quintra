@@ -12,7 +12,7 @@ extern const u16 class_obj_palettes[5][4];
 // equipment colors.
 extern const u16 class_obj_upgrade_palettes[5][3][4];
 // Primary-attack palettes: spirit/ranged, steel, Rift Flail, Astral Spear.
-#define N_WEAPON_OBJ_PALETTES 8
+#define N_WEAPON_OBJ_PALETTES 11
 extern const u16 weapon_obj_palettes[N_WEAPON_OBJ_PALETTES][4];
 void class_palette_load_obj(u8 slot, u8 class_id) BANKED;
 void class_palette_cache_obj(u8 slot, u8 class_id) BANKED;

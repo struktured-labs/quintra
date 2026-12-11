@@ -120,6 +120,9 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_B,N_O,N_S,N_S,N__,N_1 },          // NW_BOSS1    ...1 Colossus down
     { N_B,N_O,N_S,N_S,N__,N_3 },          // NW_BOSS3    ...3 Colossi
     { N_B,N_O,N_S,N_S,N__,N_6 },          // NW_BOSS6    ...6 Colossi
+    { N_R,N_E,N_N,N_D,N__,N__ },          // NW_CLAW_REND  Claw Sword bleeds
+    { N_S,N_H,N_A,N_R,N_D,N__ },          // NW_CLAW_SHARD Claw Sword cracks
+    { N_R,N_E,N_A,N_P,N__,N__ },          // NW_CLAW_REAP  Claw Sword drags in
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -135,6 +138,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     1,
     0, 6, 7, 0,
     6, 7, 0, 6, 7, 0,   // causes wear their GEAR word's colour
+    7, 6, 1,            // REND red, SHARD pale blue, REAP violet
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {
