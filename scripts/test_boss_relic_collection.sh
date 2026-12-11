@@ -6,16 +6,19 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
 OUT="$(mktemp /tmp/quintra-boss-relics.XXXXXX)"
-STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-01-boss-picsean-easy.ss0"
+STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-01-boss-sauran-easy.ss0"
 test -s "$STATE"
 
 # Relic pickup behavior is the contract; a Colossus win is merely setup.
+# Since the 3-5 heart starts (#479) Easy Picsean no longer clears this
+# Colossus inside any budget; Sauran does (~5500 frames), so it is the setup
+# champion now (#603). Needs `make mgba-state-smoke`.
 # Campaign-wide repeated collection belongs to the nine-boss victory replay,
 # which requires six physical collections and explicitly accounts for at most
 # two far-side misses now that Road Echo combat support is an optional secret.
 QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
-  QUINTRA_BOT_EASY=1 QUINTRA_BALANCE_RUNS=1 QUINTRA_BALANCE_CLASSES=3 \
-  QUINTRA_BALANCE_FRAMES=3000 \
+  QUINTRA_BOT_EASY=1 QUINTRA_BALANCE_RUNS=1 QUINTRA_BALANCE_CLASSES=1 \
+  QUINTRA_BALANCE_FRAMES=7000 \
   QUINTRA_BALANCE_HOST_TIMEOUT=1200 QUINTRA_BALANCE_OUT="$OUT" \
   QUINTRA_BALANCE_SKIP_REPORT=1 \
   bash "$ROOT/scripts/run_balance_bot.sh" "$ROM" >/dev/null
