@@ -55,7 +55,16 @@ def axis_action(dx: int, dy: int, *, away: bool = False) -> int:
 
 def grid_step_action(obs: dict, start: tuple[int, int],
                      dx: int, dy: int) -> int:
-    """Align the 12px feet box before following a tile-grid BFS edge."""
+    """Align the 12px feet box before following a tile-grid BFS edge.
+
+    When the edge's first pixel step is already open from the real pose,
+    take it: exact alignment is only needed to slip past a corner. Insisting
+    on it made the pilot dither when its steps overshot the aligned pixel
+    (2 px a decision, or a hero faster than 1 px a frame) and the start cell
+    flipped each time (#720 follow-up).
+    """
+    if pose_open(obs, obs["x"] + dx, obs["y"] + dy):
+        return axis_action(dx, dy)
     if dy:
         targets = (start[0] * 8 - 2, (start[0] + 1) * 8 - 2)
         target_x = min((x for x in targets if pose_open(obs, x, obs["y"])),
@@ -318,7 +327,17 @@ def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30) -> int:
                                        player_y=y * 8 - 8)}
     if start in goals:
         # The caller owns the separate aim/fire beat once a real cardinal lane
-        # exists. Do not walk out of it here.
+        # exists. Do not walk out of it here. Goals are tested at the cell's
+        # aligned pose, though, and the caller only calls this when the real
+        # pose has no lane: off-grid by a few pixels, "hold" froze the pilot
+        # for good (#720 follow-up). Step onto the aligned pose first.
+        ax, ay = start[0] * 8 - 2, start[1] * 8 - 8
+        if ((obs["x"], obs["y"]) != (ax, ay)
+                and not hostile_firing_action(obs, enemy, max_range)):
+            step = axis_action(ax - obs["x"], ay - obs["y"])
+            dx, dy = pad_delta(step)
+            if pose_open(obs, obs["x"] + dx, obs["y"] + dy):
+                return step
         return 0
 
     found, parent = _bfs(tiles, room_w, room_h, start, goals)

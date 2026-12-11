@@ -154,6 +154,15 @@ def main() -> None:
     found, _ = _bfs(tiles, 20, 17, (4, 9), {(14, 9)})
     assert found == (14, 9), "the far side of the gap must be reachable"
 
+    # A pose 4 px off its cell's aligned pose: the aligned pose has a lane,
+    # the real one does not. "Already in a firing pose, hold" froze the pilot
+    # for good (stage 3 entry, Corvin); it must step onto the lane instead.
+    obs = {"x": 46, "y": 68, "tiles": [1] * (20 * 17)}
+    enemy = {"x": 80, "y": 56}
+    assert not hostile_firing_action(obs, enemy, 36)
+    assert route_to_hostile(obs, enemy, 36) == ACTION_UP, \
+        "an off-grid pose must step onto its cell's firing lane, not hold"
+
     print("[controller-policy] PASS cardinal aim + honest approach/retreat"
           " + no routes under full-body blockers")
 
