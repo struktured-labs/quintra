@@ -114,6 +114,12 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_G,N_E,N_A,N_R,N__,N_1 },          // NW_GEAR1    hero turns blue
     { N_G,N_E,N_A,N_R,N__,N_2 },          // NW_GEAR2    hero turns red
     { N_G,N_E,N_A,N_R,N__,N_3 },          // NW_GEAR3    hero turns gold
+    { N_R,N_E,N_L,N_I,N_C,N_1 },          // NW_RELIC1   ...because of 1 relic
+    { N_R,N_E,N_L,N_I,N_C,N_3 },          // NW_RELIC3   ...3 relics
+    { N_R,N_E,N_L,N_I,N_C,N_6 },          // NW_RELIC6   ...6 relics
+    { N_B,N_O,N_S,N_S,N__,N_1 },          // NW_BOSS1    ...1 Colossus down
+    { N_B,N_O,N_S,N_S,N__,N_3 },          // NW_BOSS3    ...3 Colossi
+    { N_B,N_O,N_S,N_S,N__,N_6 },          // NW_BOSS6    ...6 Colossi
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -128,6 +134,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     7,
     1,
     0, 6, 7, 0,
+    6, 7, 0, 6, 7, 0,   // causes wear their GEAR word's colour
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {
