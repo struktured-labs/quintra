@@ -134,6 +134,7 @@ scripts/test_music.py
 scripts/test_no_basilisk_in_sun_lattice.py
 scripts/test_no_roulette_in_merchant_rooms.py
 scripts/test_note_palette_handoff.py
+scripts/test_oam_guard_bank2_reads.py
 scripts/test_oath_arts.py
 scripts/test_oath_continue.py
 scripts/test_odd_monsters.py
