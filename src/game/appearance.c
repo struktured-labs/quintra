@@ -80,8 +80,8 @@ void room_refresh_player_appearance(u8 celebrate) BANKED {
 }
 
 void room_spawn_shield_aura(void) BANKED {
-    u8 radius = (u8)((player.class_id == 3 ? 14 : 10)
-        + (room_appearance_tier << 1));
+    // Matches the catch radius in combat.c; the gear tier is cosmetic.
+    u8 radius = player.class_id == 3 ? 14 : 10;
     fx_spawn(SPR_SHIELD_AURA, 1,
         (i16)player.x + 4
             + ((player.shield_timer & 8) ? radius : -(i16)radius),
