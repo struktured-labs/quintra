@@ -34,14 +34,17 @@ SAVE = addr("_sram_save_run")
 WALK = 70
 # (name, exit x, exit y, button to keep walking, seam limit). Exits are
 # test_regional_riftwild's; the reverse crossings come back. The limit is
-# frames from the exit step to the suspend save, measured with the deferred
-# tail plus 6 (S 54, N 78, E 46, W 89). Main before #755 streamed the
-# deferred lines in the seam at about a frame each (S 15, N 12, E 12, W 6).
+# frames from the exit step to the suspend save, measured plus 6
+# (S 45, N 69, E 37, W 73). #803 deferred the offscreen tail (it had
+# streamed in the seam at about a frame a line: S 15, N 12, E 12, W 6;
+# seams S 54, N 78, E 46, W 89); the camera then followed the stream at the
+# line cost instead of one line a VBlank, with the dress and palette passes
+# in asm (#755 option 3).
 CROSSINGS = [
-    ("south", 72, 232, "down", 60),
-    ("north", 72, 0, "up", 84),
-    ("east", 232, 60, "right", 52),
-    ("west", 0, 60, "left", 95),
+    ("south", 72, 232, "down", 51),
+    ("north", 72, 0, "up", 75),
+    ("east", 232, 60, "right", 43),
+    ("west", 0, 60, "left", 79),
 ]
 
 

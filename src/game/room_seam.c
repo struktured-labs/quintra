@@ -5,6 +5,7 @@
 #include "audio/audio.h"
 #include "core/types.h"
 #include "game/dungeon_director.h"
+#include "game/loop.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/puzzle.h"
@@ -26,6 +27,14 @@ static void seam_place_player(u8 sx, u8 sy) {
 static void seam_vbl(void) {
     wait_vbl_done();
     audio_tick();
+}
+
+// Lines streamed back to back keep the music ticking once per VBlank that
+// passed (#755); `seen` is the g_vbl_ticks value already ticked for.
+static u8 seam_pace(u8 seen) {
+    if (g_vbl_ticks == seen) return seen;
+    audio_tick();
+    return g_vbl_ticks;
 }
 
 // #755: the destination lines that are still offscreen when the visible
@@ -74,6 +83,7 @@ void room_stream_wide_seam(u8 dir) BANKED {
     u8 start_scroll;
     u8 target_x = room_bg_origin_x;
     u8 target_y = room_bg_origin_y;
+    u8 seen;
 
     if (dir == DIR_E) {
         target_x = (u8)((room_bg_origin_x + 31) & 31);
@@ -98,37 +108,39 @@ void room_stream_wide_seam(u8 dir) BANKED {
     room_seam_tail = 0;
     // The raft would otherwise hang at its old screen spot during the slide.
     water_ride_hide();
+    seen = g_vbl_ticks;
     for (step = 0; step < steps; ++step) {
+        u8 logical = (dir == DIR_E || dir == DIR_S) ? step : (u8)(30 - step);
+        u8 shift;
         // Riftwild: metatile scan before line 0, ground palette mid-slide.
         riftwild_seam_step(step, dir);
-        seam_vbl();
-        if (dir == DIR_E) {
-            u8 logical = step;
+        if (dir == DIR_E || dir == DIR_W)
             tiles_stream_wide_column(logical,
                 (u8)((target_x + logical) & 31));
-            SCX_REG = (u8)(start_scroll + ((step + 1) << 3));
-        } else if (dir == DIR_W) {
-            u8 logical = (u8)(30 - step);
-            tiles_stream_wide_column(logical,
-                (u8)((target_x + logical) & 31));
-            SCX_REG = (u8)(start_scroll - ((step + 1) << 3));
-        } else if (dir == DIR_S) {
-            u8 logical = step;
+        else
             tiles_stream_wide_row(logical,
                 (u8)((target_y + logical) & 31));
-            SCY_REG = (u8)(start_scroll + ((step + 1) << 3));
-        } else {
-            u8 logical = (u8)(30 - step);
-            tiles_stream_wide_row(logical,
-                (u8)((target_y + logical) & 31));
-            SCY_REG = (u8)(start_scroll - ((step + 1) << 3));
-        }
         sprite_pos += (i16)sprite_sign * 6;
         error = (u8)(error + remainder);
         if (error >= steps) {
             error = (u8)(error - steps);
             sprite_pos += sprite_sign;
         }
+        // The camera follows the stream at the line cost, not one line a
+        // VBlank (#755): once a VBlank has ticked it takes in every line
+        // streamed so far (each is past the screen edge when written), so
+        // a line under two-thirds of a frame slides 1.5+ lines a frame.
+        // The last line waits for VBlank so the slide ends exact.
+        if ((u8)(step + 1) == steps) {
+            seam_vbl();
+            seen = g_vbl_ticks;
+        } else if (g_vbl_ticks == seen) continue;
+        else seen = seam_pace(seen);
+        shift = (u8)((step + 1) << 3);
+        if (dir == DIR_E) SCX_REG = (u8)(start_scroll + shift);
+        else if (dir == DIR_W) SCX_REG = (u8)(start_scroll - shift);
+        else if (dir == DIR_S) SCY_REG = (u8)(start_scroll + shift);
+        else SCY_REG = (u8)(start_scroll - shift);
         if (dir == DIR_E || dir == DIR_W)
             seam_place_player((u8)sprite_pos, fixed_pos);
         else
@@ -168,21 +180,22 @@ void room_stream_wide_seam(u8 dir) BANKED {
     } else if (dir == DIR_E) {
         room_seam_tail = (u8)(SEAM_TAIL_FORWARD | 12);
     } else if (dir == DIR_W) {
+        // Offscreen lines: back to back, music still ticks each VBlank.
         for (step = 6; step < 11; ++step) {
-            seam_vbl();
+            seen = seam_pace(seen);
             tiles_stream_wide_column(step, (u8)((target_x + step) & 31));
         }
-        seam_vbl();
+        seen = seam_pace(seen);
         tiles_stream_wide_column(31, (u8)((target_x + 31) & 31));
         room_seam_tail = 6;
     } else if (dir == DIR_S) {
         room_seam_tail = (u8)(SEAM_TAIL_FORWARD | SEAM_TAIL_ROWS | 15);
     } else {
         for (step = 0; step < 2; ++step) {
-            seam_vbl();
+            seen = seam_pace(seen);
             tiles_stream_wide_row(step, (u8)((target_y + step) & 31));
         }
-        seam_vbl();
+        seen = seam_pace(seen);
         tiles_stream_wide_row(31, (u8)((target_y + 31) & 31));
         room_seam_tail = (u8)(SEAM_TAIL_ROWS | 12);
     }
