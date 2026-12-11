@@ -18,6 +18,12 @@ void fight_stop_thaw(void) BANKED;
 // Normal, scaled by colossus_hit_pct[stage] with a carried remainder (so
 // 1-damage hits are cut too, on average). Everything else is unchanged.
 u8 fight_colossus_soak(u8 taken) BANKED;
+// #710: a Fold Star's touch grants at least this many i-frames (a normal
+// contact grants 30) and shoves the star 8 px off the hero, so it cannot pin
+// a melee hero against it for hit after hit. All difficulties.
+#define FOLD_STAR_CONTACT_IFRAMES 90
+// After a contact hit has set the hero's recovery: the Fold Star rule above.
+void fight_contact_recover(u8 idx) BANKED;
 // Game Over bookkeeping. A fall in a live Colossus fight keeps the
 // arena-door suspend save and records nothing: returns FIGHT_CHECKPOINT.
 // Otherwise the suspend save is cleared and the run recorded: returns
