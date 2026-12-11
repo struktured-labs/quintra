@@ -144,18 +144,16 @@ u8 stage_perk_sprite(u8 topic) BANKED {
 }
 
 void stage_perk_pack_rows(void) BANKED {
+    // One row, "FARFOLD 12- SEEKER": a digit per live stage's relic, then
+    // the tier it has woken. The card says when the next tier wakes.
     u16 bits = run_state.stage_perks;
-    u8 s, n = owned_count(), tier = tier_of(n);
-    gotoxy(1, 14); text_write("FARFOLD ");
-    for (s = 0; s < 9; ++s, bits >>= 1)
+    u8 s, tier = tier_of(owned_count());
+    gotoxy(1, 17); text_write("FARFOLD ");
+    for (s = 0; s < STAGE_PERK_LIVE; ++s, bits >>= 1)
         text_putc((bits & 1) ? (char)('1' + s) : '-');
-    gotoxy(1, 15);
+    text_putc(' ');
     if (tier == 0) text_write("NO TIER");
-    else if (tier == 1) text_write("SEEKER ");
+    else if (tier == 1) text_write("SEEKER");
     else if (tier == 2) text_write("ATTUNED");
     else text_write("CROWNED");
-    if (tier < 3) {
-        text_write("  NEXT AT ");
-        text_putc((char)('0' + (tier + 1) * 3));
-    }
 }

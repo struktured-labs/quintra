@@ -187,9 +187,10 @@ void inventory_status_enter(void) BANKED {
     } else if (will_vespine_swarm_ticks) {
         text_write("SWARM   "); write_frame_seconds(will_vespine_swarm_ticks);
     } else text_write("SIGNATURE FX  -");
-    stage_perk_pack_rows();   // rows 14-15: Farfold relics (#256)
+    gotoxy(1, 14); text_write("GREEN/GOLD = BOON");
+    gotoxy(1, 15); text_write("RED/VIOLET = HARM");
     gotoxy(1, 16); text_write("SEL HELP  B RETURN");
-    gotoxy(2, 17); text_write("KNOW YOUR STATUS");
+    stage_perk_pack_rows();   // row 17: Farfold relics (#256)
     palette_bg_fill_attrs(0);
     attr_row(0, 1); attr_row(4, 1); attr_row(8, 2);
     for (i = 9; i <= 12; ++i) attr_row(i, 2);

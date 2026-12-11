@@ -41,7 +41,7 @@ void stage_perk_write_name(u8 topic) BANKED;
 void stage_perk_dialog(u8 topic) BANKED;
 // The raised-arm tableau icon for a relic topic.
 u8   stage_perk_sprite(u8 topic) BANKED;
-// Pack Status page rows 14-15: owned relics and tier.
+// Pack Status page row 17: owned relics and tier.
 void stage_perk_pack_rows(void) BANKED;
 
 #endif

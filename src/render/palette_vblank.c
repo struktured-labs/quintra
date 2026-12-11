@@ -38,6 +38,8 @@ void palette_obj_commit_vblank(void) BANKED {
     start = (u8)((PALETTE_OBJ_COMMIT_PASSES - palette_obj_pending_commit) & 7);
     for (i = 0; i < 8; ++i) {
         u8 slot = (u8)((start + i) & 7);
+        // Same late-pass guard as palette_bg_commit_vblank.
+        if (LY_REG < 144u || LY_REG >= PALETTE_COMMIT_LAST_LY) return;
         for (ci = 0; ci < 4; ++ci) {
             u8 lo = (u8)(obj_pal_cache[slot][ci] & 0xFF);
             u8 hi = (u8)(obj_pal_cache[slot][ci] >> 8);

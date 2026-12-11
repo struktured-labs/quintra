@@ -50,6 +50,9 @@ extern u16 bg_pal_cache[8][4];
 // PALETTE_BG_COMMIT_PASSES waited frames (re-arming BCPS per colour), so a
 // mid-frame write dropped in mode 3 cannot leave a room mis-coloured.
 #define PALETTE_BG_COMMIT_PASSES 4
+// Last LY a commit may start a slot on: one slot takes about a line, and
+// LY 153 reads back as 0 part way through, so 152 is the last safe start.
+#define PALETTE_COMMIT_LAST_LY 152u
 #define PALETTE_BG_HEAL_SLOTS 5
 extern u16 palette_bg_shadow[PALETTE_BG_HEAL_SLOTS][4];
 extern volatile u8 palette_bg_dirty;

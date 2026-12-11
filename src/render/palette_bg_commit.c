@@ -27,6 +27,12 @@ void palette_bg_commit_vblank(void) BANKED {
         u8 idx;
         if (slot >= PALETTE_BG_HEAL_SLOTS) slot -= PALETTE_BG_HEAL_SLOTS;
         if (!(mask & (u8)(1u << slot))) continue;
+        // The entry check bounds only the start. A pass that begins at LY
+        // 148-149 used to keep writing into the next frame's mode 3, where
+        // CGB drops palette writes, leaving a slot half-healed. Stop before
+        // a slot that cannot finish in VBlank and retry the whole pass next
+        // frame: the pass count only drops once every slot landed.
+        if (LY_REG < 144u || LY_REG >= PALETTE_COMMIT_LAST_LY) return;
         src = (const u8 *)palette_bg_shadow[slot];
         idx = (u8)(0x80 | (slot << 3));
         for (ci = 0; ci < 4; ++ci) {

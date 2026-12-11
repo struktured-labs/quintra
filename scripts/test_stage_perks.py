@@ -189,19 +189,19 @@ def stage3_seeker_and_pack():
         pb.button("start")
         ticks(pb, 90)
         for _ in range(4):
-            if bg_row(pb, 17, 2, 4) == font_tiles("KNOW"):
+            if bg_row(pb, 16, 1, 8) == font_tiles("SEL HELP"):
                 break
             pb.button("select")
             ticks(pb, 60)
-        assert bg_row(pb, 17, 2, 4) == font_tiles("KNOW"), "no Status page"
-        row14 = bg_row(pb, 14, 1, 17)
-        assert row14[:7] == font_tiles("FARFOLD"), row14
-        assert row14[8:11] == font_tiles("123"), row14
-        assert all(t not in font_tiles("0123456789") for t in row14[11:17]), row14
-        assert bg_row(pb, 15, 1, 6) == font_tiles("SEEKER")
-        assert bg_row(pb, 15, 18, 1) == font_tiles("6")
+        assert bg_row(pb, 16, 1, 8) == font_tiles("SEL HELP"), "no Status page"
+        row17 = bg_row(pb, 17, 1, 18)
+        assert row17[:7] == font_tiles("FARFOLD"), row17
+        assert row17[8:11] == font_tiles("123"), row17
+        assert row17[12:18] == font_tiles("SEEKER"), row17
+        # The status legend keeps its rows (test_text_plus pins its marks).
+        assert bg_row(pb, 14, 1, 5) == font_tiles("GREEN"), "legend lost"
         pb.screen.image.save(ROOT / "tmp" / "stage-perk-pack.png")
-        print("[stage-perks] stage 3 relic wakes SEEKER; Pack reads FARFOLD 123------")
+        print("[stage-perks] stage 3 relic wakes SEEKER; Status reads FARFOLD 123 SEEKER")
     finally:
         pb.stop(save=False)
 
