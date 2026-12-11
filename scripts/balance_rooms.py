@@ -31,7 +31,8 @@ rows also carry the exact source (#710): ``source`` is ``body`` or ``shot``
 when the hit went through the combat loop's hostile-contact path, read by a
 PyBoy hook on ``status_hostile_damage_taken(idx)`` (its only caller is that
 loop, for every hostile body and enemy projectile); ``hazard`` when a spike
-tile or a fading-floor fall took it (a hook on ``room_stumble_off_hazard``);
+tile or a fading-floor fall took it (a hook on ``room_stumble_off_hazard``,
+or standing on spikes for the fatal spike, which skips the stumble);
 and ``other`` for HP lost any other way (beams, boss specials, drains).
 ``source_kind`` is the enemy id of the body, or of the shot's owner (empty
 when unknown or for a hazard).
@@ -319,6 +320,14 @@ def tile_near(obs: dict, kinds: set[int], radius: int = 1) -> bool:
                for dx in range(-radius - 1, radius + 2) for dy in range(-radius - 1, radius + 2))
 
 
+def on_feet_tile(obs: dict, kinds: set[int]) -> bool:
+    """The hero's feet tile, ((x+8)>>3, (y+12)>>3) as room.c reads it, is one of ``kinds``."""
+    from run_pyboy_checkpoints import observation_grid
+    tiles, w, h = observation_grid(obs)
+    cx, cy = (obs["x"] + 8) // 8, (obs["y"] + 12) // 8
+    return 0 <= cx < w and 0 <= cy < h and tiles[cy * w + cx] in kinds
+
+
 # --------------------------------------------------------------------------
 # Fight
 # --------------------------------------------------------------------------
@@ -527,7 +536,10 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
                                 kind = (tag & 0x7F) if tag & 0x80 else carriers.get(eid, 0)
                             best, att = d, ("shot:" if mem[b] == 1 else "") + str(eid)
                             carrier = STATUS_NAMES[kind] if 0 < kind < len(STATUS_NAMES) else ""
-                    src, src_kind = hit_src[-1] if hit_src else ("other", "")
+                    # A fatal spike ends the run without the stumble (room.c),
+                    # so a hook-less hit standing on spikes is the hazard too.
+                    src, src_kind = hit_src[-1] if hit_src else (
+                        ("hazard", "") if on_feet_tile(obs, HAZARD_TILES) else ("other", ""))
                     h = dict(base, frame=frame, event="hit", kind="", hp=hp, hp_max=obs["hp_max"],
                              attacker=att, carrier=carrier, procced=0, replaced="",
                              source=src, source_kind=src_kind,
