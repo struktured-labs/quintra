@@ -3799,6 +3799,84 @@ function quintra_companion_kind()
     end
     return 255
 end
+-- Facet Ram (#203 seed 2). Its armor takes a hit only from the rear rune,
+-- and only travelling back to front (enemy_patrol.c). The controller walks
+-- to a short rear lane, then holds the matching cardinal attack. Measured
+-- limits (scripts/test_bot_facet_ram.py):
+--  * Wolfkin's held stab lands from the rear at a 24-40px gap: never at
+--    48px+, and point-blank the blade spawns past the body. A held A roots
+--    the hero, so the claw is "ready" only inside FACET_RAM_MIN_GAP..
+--    FACET_RAM_MELEE_GAP along the attack axis. The old aligned-lane rule
+--    swung from 46px and from 9px, and never scratched the Ram.
+--  * The rear lane is on the far side of the body. A straight route there
+--    from the front walks through the Ram (the seed-2 contact deaths, in
+--    open floor and at walls). Step off its facing line first, then go
+--    round. If the rear lane is inside a wall, hold that flank: the Ram
+--    re-picks a facing every 56-119 frames and a blocked face turns at once.
+FACET_RAM_MELEE_GAP = tonumber(os.getenv("QUINTRA_BOT_RAM_MELEE_GAP") or "") or 36
+FACET_RAM_MIN_GAP = 22
+FACET_RAM_REAR = 24
+FACET_RAM_FLANK = 32
+
+function facet_ram_cell_open(x, y)
+    if x < 0 or y < 0 or x > QUINTRA_ARENA_W - 16
+        or y > QUINTRA_ARENA_H - 16 then return false end
+    return body_walkable(math.floor((x + 8) / 8), math.floor((y + 12) / 8))
+end
+
+function facet_ram_keys(px, py, dx, dy, target, held_style)
+    local facing = target.state % 8
+    local rear_x, rear_y = target.x, target.y
+    local rear_aim
+    if facing == 0 then
+        rear_y, rear_aim = target.y + FACET_RAM_REAR, KEY_UP
+    elseif facing == 2 then
+        rear_x, rear_aim = target.x - FACET_RAM_REAR, KEY_RIGHT
+    elseif facing == 4 then
+        rear_y, rear_aim = target.y - FACET_RAM_REAR, KEY_DOWN
+    else
+        rear_x, rear_aim = target.x + FACET_RAM_REAR, KEY_LEFT
+    end
+    local rear_side = (facing == 0 and py > target.y)
+        or (facing == 2 and px < target.x)
+        or (facing == 4 and py < target.y)
+        or (facing == 6 and px > target.x)
+    local vertical = (rear_aim == KEY_UP or rear_aim == KEY_DOWN)
+    local rear_offaxis = vertical and math.abs(dx) or math.abs(dy)
+    local rear_gap = vertical and math.abs(dy) or math.abs(dx)
+    local rear_ready
+    if held_style == "claw" then
+        -- Measured for the Claw Sword only; other kits keep their lanes.
+        rear_ready = rear_side and rear_offaxis <= 16
+            and rear_gap >= FACET_RAM_MIN_GAP
+            and rear_gap <= FACET_RAM_MELEE_GAP
+    else
+        rear_ready = rear_side
+            and ((held_style ~= "ranged" and rear_offaxis <= 16)
+                or (rear_offaxis <= 5 and projectile_lane_clear(
+                    px, py, target.x, target.y, rear_aim)))
+    end
+    if rear_ready then return KEY_A + rear_aim end
+    local rear_open = facet_ram_cell_open(rear_x, rear_y)
+    if not rear_side and (rear_offaxis < FACET_RAM_REAR or not rear_open) then
+        -- Off the Ram's line, on the hero's own side of it.
+        local s = vertical and (px >= target.x and 1 or -1)
+            or (py >= target.y and 1 or -1)
+        local fx = vertical and target.x + s * FACET_RAM_FLANK or px
+        local fy = vertical and py or target.y + s * FACET_RAM_FLANK
+        if not facet_ram_cell_open(fx, fy) then
+            fx = vertical and target.x - s * FACET_RAM_FLANK or px
+            fy = vertical and py or target.y - s * FACET_RAM_FLANK
+        end
+        fx = math.max(0, math.min(fx, QUINTRA_ARENA_W - 16))
+        fy = math.max(0, math.min(fy, QUINTRA_ARENA_H - 16))
+        return body_goal_step(px, py, fx, fy)
+    end
+    rear_x = math.max(0, math.min(rear_x, QUINTRA_ARENA_W - 16))
+    rear_y = math.max(0, math.min(rear_y, QUINTRA_ARENA_H - 16))
+    return body_goal_step(px, py, rear_x, rear_y)
+end
+
 while frames < LIMIT do
     if QH_OBSERVE then QH_OBSERVE(frames) end
     if QH_STOP then break end
@@ -4391,35 +4469,7 @@ while frames < LIMIT do
             -- to a short rear lane, then use the matching cardinal attack.
             -- The Ram still moves and turns normally; this is controller
             -- observation and D-pad/A input only.
-            local facing = target.state % 8
-            local rear_x, rear_y = target.x, target.y
-            local rear_aim
-            if facing == 0 then
-                rear_y, rear_aim = target.y + 24, KEY_UP
-            elseif facing == 2 then
-                rear_x, rear_aim = target.x - 24, KEY_RIGHT
-            elseif facing == 4 then
-                rear_y, rear_aim = target.y - 24, KEY_DOWN
-            else
-                rear_x, rear_aim = target.x + 24, KEY_LEFT
-            end
-            rear_x = math.max(0, math.min(rear_x, QUINTRA_ARENA_W - 16))
-            rear_y = math.max(0, math.min(rear_y, QUINTRA_ARENA_H - 16))
-            local rear_side = (facing == 0 and py > target.y)
-                or (facing == 2 and px < target.x)
-                or (facing == 4 and py < target.y)
-                or (facing == 6 and px > target.x)
-            local rear_offaxis = (rear_aim == KEY_UP or rear_aim == KEY_DOWN)
-                and math.abs(dx) or math.abs(dy)
-            local rear_ready = rear_side
-                and ((held_style ~= "ranged" and rear_offaxis <= 16)
-                    or (rear_offaxis <= 5 and projectile_lane_clear(
-                        px, py, target.x, target.y, rear_aim)))
-            if rear_ready then
-                keys = KEY_A + rear_aim
-            else
-                keys = body_goal_step(px, py, rear_x, rear_y)
-            end
+            keys = facet_ram_keys(px, py, dx, dy, target, held_style)
             -- Rear acquisition already owns the collision-safe route. Keep
             -- generic panic/recovery from replacing that committed line.
             sigil_pixel_active = true
