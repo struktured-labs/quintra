@@ -67,37 +67,43 @@ static u8 cut_next_hit(u8 j, u8 skip) __naked {
         ld  h, a
         ld  de, #_entities
         add hl, de
+        inc hl              ; the walk keeps hl on the slot's flags byte
+        ld  de, #28         ; and de = stride: an empty slot costs 14 M
     1$:
+        ld  a, (hl)         ; flags
+        rra
+        jr  nc, 3$          ; inactive
         ld  a, c
         cp  a, b
         jr  z, 3$           ; the shot itself
-        inc hl
-        ld  e, (hl)         ; flags
+        ld  e, (hl)         ; flags (e is the stride's low byte: restored)
         dec hl
-        bit 0, e
-        jr  z, 3$           ; inactive
         ld  a, (hl)         ; type
+        inc hl
         cp  a, #2
         jr  nz, 2$
         bit 2, e            ; enemy: only while on screen
-        jr  nz, 7$
-        jr  3$
+        jr  nz, 17$
+        jr  13$
     2$:
         dec a
-        jr  nz, 3$          ; not a projectile
+        jr  nz, 13$         ; not a projectile
         bit 4, e
-        jr  z, 6$           ; hostile shot
+        jr  z, 16$          ; hostile shot
+    13$:
+        ld  e, #28
     3$:
         inc c
-        ld  a, c
-        cp  a, #32
-        jr  nc, 9$
-        ld  a, l
-        add a, #28
-        ld  l, a
-        jr  nc, 1$
-        inc h
+        bit 5, c            ; j reached 32 (it only counts up from < 32)
+        jr  nz, 9$
+        add hl, de
         jr  1$
+    16$:
+        dec hl              ; 6$ wants hl on the slot base
+        jp  6$
+    17$:
+        dec hl              ; 7$ wants hl on the slot base
+        jp  7$
     8$:
         ld  a, c
         ret
@@ -202,6 +208,8 @@ static u8 cut_next_hit(u8 j, u8 skip) __naked {
     5$:                     ; miss: next slot
         pop hl
         pop bc
+        inc hl              ; back on the flags byte, stride restored
+        ld  de, #28
         jp  3$
     __endasm;
 }
