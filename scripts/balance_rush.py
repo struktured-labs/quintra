@@ -196,6 +196,14 @@ def run_rush(task: dict) -> list[dict]:
                         env._set_action(0)
                         snap = io.BytesIO()
                         pb.save_state(snap)
+                    if task.get("save_states") and fight in task.get("save_fights", ()):
+                        # #861: the fight's entry state, for a single-fight
+                        # replay or trace (scripts/trace_rush_fight.py).
+                        env._set_action(0)
+                        sd = Path(task["save_states"])
+                        sd.mkdir(parents=True, exist_ok=True)
+                        with open(sd / f"{hero}-{task['skill']}-{seed:08X}-f{fight}.state", "wb") as fh:
+                            pb.save_state(fh)
                     human = HumanFilter(task["skill"], task["seed"] * 16 + fight, cls)
                 hidden = human.scan(mem, env.addrs["_entities"], frame)
                 view = obs
@@ -369,6 +377,9 @@ def main() -> int:
     ap.add_argument("--difficulty", choices=("normal", "easy"), default="normal",
                     help="easy toggles Easy on class select (SELECT) as a player does, "
                          "so it needs --heroes (the seeded draw never visits class select)")
+    ap.add_argument("--save-states", type=Path, default=None,
+                    help="write a PyBoy state at the entry of each --save-fights fight")
+    ap.add_argument("--save-fights", type=int, nargs="+", default=[9])
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/balance/rush.csv")
     args = ap.parse_args()
@@ -377,7 +388,9 @@ def main() -> int:
     tasks = [dict(rom=str(args.rom), skill=s, policy=args.policy,
                   seed=args.seed_base + i * 7919, fight_frames=args.fight_frames,
                   finisher=args.finisher, **{"continue": args.cont},
-                  max_frames=args.max_frames, hero=h, difficulty=args.difficulty)
+                  max_frames=args.max_frames, hero=h, difficulty=args.difficulty,
+                  save_states=str(args.save_states) if args.save_states else None,
+                  save_fights=tuple(args.save_fights))
              for s in args.skills for h in (args.heroes or [None]) for i in range(args.seeds)]
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fields = ["skill", "policy", "seed", "hero", "picked", "difficulty", "weapon0", "fight", "outcome", "frames",

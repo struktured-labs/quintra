@@ -565,6 +565,9 @@ jobs:
       - name: Hexa Dragmar
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_hexa_dragmar.py
+      - name: Hexa pilot aims at a limb it can reach (#839, #861)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_hexa_pilot_aim.py
       - name: Hexa unlock counts any Reaper this run (#327)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_hexa_unlock_run.py

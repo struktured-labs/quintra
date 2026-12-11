@@ -17,7 +17,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from quintra_pyboy_env import QuintraPyBoyEnv, _symbol_addresses  # noqa: E402
-from run_pyboy_checkpoints import hazard_score  # noqa: E402
+from run_pyboy_checkpoints import (FIRE_RANGES, WALKABLE, cell_open,  # noqa: E402
+                                   hazard_score, hostile_firing_action,
+                                   observation_grid)
 import test_hexa_dragmar as H  # noqa: E402
 
 failures = 0
@@ -78,6 +80,22 @@ def main():
     # as a hazard; one well clear of every limb and the core does not.
     lx, ly = nearest
     check(hazard_score(obs, lx, ly - 8) > 0, "a pose on the nearest limb is a hazard")
+
+    # #861: the arena's body art (tiles 40..54) is floor to the cart
+    # (room_tile_walkable). The pilot read it as walls, so no limb had a
+    # firing lane and the short kits timed out at full HP. Every arena tile
+    # but the border must be pilot floor, and Vespine's 52 px Stinger must
+    # find a firing pose on the nearest limb.
+    tobs = env.observe()
+    tiles, w, h = observation_grid(tobs)
+    inner = {tiles[y * w + x] for y in range(1, h - 1) for x in range(1, w - 1)}
+    check(inner <= WALKABLE, f"every arena tile is pilot floor (not: {sorted(inner - WALKABLE)})")
+    target = {**core, "x": nearest[0], "y": nearest[1]}
+    poses = [(x, y) for y in range(h - 1) for x in range(w - 1)
+             if cell_open(tiles, w, h, x, y)
+             and hostile_firing_action(tobs, target, FIRE_RANGES[4],
+                                       player_x=x * 8 - 2, player_y=y * 8 - 8)]
+    check(len(poses) > 0, f"a 52 px kit has a firing pose on the nearest limb ({len(poses)})")
 
     # Break that limb: it leaves both the hazards and the target.
     idx = next(i for i, p in limbs.items() if p == nearest)

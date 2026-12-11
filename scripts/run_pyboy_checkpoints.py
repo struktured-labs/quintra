@@ -21,7 +21,12 @@ ROOM_W, ROOM_H = 20, 17
 SCREEN_ROOM = 5
 SCREEN_DIALOG = 10
 DIR_ACTIONS = (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT)
+# #861: 40..54 are Hexa Dragmar's BG body patterns (HEXA_BG_TILE..), walkable
+# in room_tile_walkable like the 55..63 projections. Left out, every Hexa limb
+# sat "inside a wall": no firing lane, no route, and Wolfkin, Corvin and
+# Vespine timed out at full Hexa HP.
 WALKABLE = {1, 3, 7, *range(9, 21), 23, 31, 33, 34, 35, 36,
+            *range(40, 55),
             *range(55, 64)}  # screen-scale boss BG projections are visual space
 FULL_BODY_BLOCKERS = {21, 25, 28, 29, 30}
 ENTRY_STATE_RE = re.compile(
