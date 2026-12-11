@@ -50,6 +50,9 @@ pub const CORVIN: Class = Class {
     palette:       OBJ_PAL_CORVIN,
     starter_weapon: ITEM_FEATHER_SHURI,
     signature_active: ITEM_MURDER,
+    // The HP reveal this perk was named for ended with #569 (regular
+    // monsters never show a bar). Corvin's live trait is crossing holes
+    // (stage_event_hazards.c); the card and manual say so (#676).
     passive_perk:  PERK_SEE_HP_REVEAL,
     // Featherbarb's returning arc demands sustained positioning time. Seven
     // hearts compensate for low DEF through the first Riftwild crossing
