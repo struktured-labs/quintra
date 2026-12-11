@@ -12,6 +12,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/tiles.h"
+#include "render/riftwild_art.h"
 
 #define SRAM_BASE     ((volatile u8 *)0xA000)
 #define CHART_BANK    2
@@ -162,6 +163,32 @@ static void chart_put(u8 x, u8 y, u8 tile) {
     VBK_REG = 0;
 }
 
+// A field's climate ground is fixed by its zone row (riftwild_terrain.c
+// climate_floor): frost north, marsh and dunes in the two southern rows.
+// The ground tiles themselves are flat colour 0, which every Compass palette
+// shares with the background, so a ground cell shows the climate's own
+// bank-1 detail mark instead (loaded with the field, and the Compass never
+// writes VRAM bank 1): a drift in the cool landmark palette, a shell in the
+// shop's gold, a puddle in the base green. Grass rows stay blank (#291
+// slice 3).
+#define BGPAL_SHOP 5
+static void chart_ground(u8 x, u8 y, u8 row) {
+    u8 tile, attr;
+    if (row == 0) {
+        tile = RWA_SNOW_DRIFT; attr = BGPAL_DOOR;
+    } else if (row == 4) {
+        tile = RWA_MUD_PUDDLE; attr = BGPAL_FLOOR;
+    } else if (row == 5) {
+        tile = RWA_SAND_SHELL; attr = BGPAL_SHOP;
+    } else {
+        return;
+    }
+    attr |= 0x08;   // VRAM bank 1
+    VBK_REG = 0; set_bkg_tiles(x, y, 1, 1, &tile);
+    VBK_REG = 1; set_bkg_tiles(x, y, 1, 1, &attr);
+    VBK_REG = 0;
+}
+
 // Each node is the north-west corner of its field's 2x2 block: the cell
 // east of it shows the field's north half, the two below its SW and SE
 // quadrants. Drawn before the
@@ -178,9 +205,15 @@ void riftwild_chart_draw(void) BANKED {
                 u8 ne = SRAM_BASE[off], sw = SRAM_BASE[off + 1];
                 u8 se = SRAM_BASE[off + 2];
                 if (!run_state_world_cell_seen(cell)) continue;
+                // Unrecorded (all zero): fog, as before.
+                if (!(ne | sw | se)) continue;
                 if (ne) chart_put((u8)(x + 1), y, ne);
+                else chart_ground((u8)(x + 1), y, r);
                 if (sw) chart_put(x, (u8)(y + 1), sw);
-                if (se) chart_put((u8)(x + 1), (u8)(y + 1), se);
+                else chart_ground(x, (u8)(y + 1), r);
+                if (se && se != BGT_GRASS)
+                    chart_put((u8)(x + 1), (u8)(y + 1), se);
+                else chart_ground((u8)(x + 1), (u8)(y + 1), r);
             }
     }
     chart_close();
