@@ -21,7 +21,7 @@ void fight_stop_thaw(void) BANKED {
 // Stages 4-6 are lane 4's, 7-9 (Golden golem, Blood Hydra, Void Lord) lane 7's.
 #define COLOSSUS_HIT_STAGES 9
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    50, 50, 25,  100, 100, 100,  100, 100, 100 };
+    50, 50, 25,  60, 50, 50,  100, 100, 100 };
 // Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
 // authored fight (authored_fight() in scripts/test_boss_identity.py). A real
 // carry is always under 100.
