@@ -40,6 +40,7 @@ scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
 scripts/test_boss_rush.py
+scripts/test_rush_hero_hp.py
 scripts/test_boss_shot_facing.py
 scripts/test_boss_summons.py
 scripts/test_boss_threshold.py
