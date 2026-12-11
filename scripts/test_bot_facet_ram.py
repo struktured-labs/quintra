@@ -17,7 +17,8 @@ place, the Ram's facing locked. A rear stab at the bot's
 FACET_RAM_MELEE_GAP lands, one at 48px does not, and the armored front
 rejects it. Part 2 runs the bot's own facet_ram_keys under lupa, with
 stub routing: it does not swing out of reach or point-blank, attacks
-inside the gate, and goes round the Ram instead of through it.
+inside the gate, goes round the Ram instead of through it, and leaves
+the rear lane before the Ram's rear shot.
 """
 from __future__ import annotations
 
@@ -107,8 +108,9 @@ def policy():
     return lua
 
 
-def keys_for(lua, px, py, ram_x, ram_y, facing, style="claw"):
-    target = lua.table_from({"x": ram_x, "y": ram_y, "state": facing})
+def keys_for(lua, px, py, ram_x, ram_y, facing, style="claw", clock=200):
+    target = lua.table_from({"x": ram_x, "y": ram_y, "state": facing,
+                             "clock": clock})
     g = lua.globals()
     g.goal_x = g.goal_y = None
     k = g.facet_ram_keys(px, py, ram_x - px, ram_y - py, target, style)
@@ -144,8 +146,12 @@ def test_policy_open_rear_goes_round():
     # line first, never straight through it to the open rear lane...
     k, gx, gy = keys_for(lua, 120, 70, 70, 70, 2)
     assert k == GOAL_TAG and (gx, gy) == (120, 70 + 32), (gx, gy)
-    # ...then, clear of its line, go round to the rear.
+    # ...then along that flank line until past its body (cutting the corner
+    # crossed a Ram walking at the hero: run 4's room-0 deaths)...
     k, gx, gy = keys_for(lua, 120, 102, 70, 70, 2)
+    assert k == GOAL_TAG and (gx, gy) == (70 - 24, 70 + 32), (gx, gy)
+    # ...and once behind it, in to the rear lane.
+    k, gx, gy = keys_for(lua, 50, 102, 70, 70, 2)
     assert k == GOAL_TAG and (gx, gy) == (70 - 24, 70), (gx, gy)
 
 
@@ -156,10 +162,23 @@ def test_policy_point_blank_backs_out():
     assert k == GOAL_TAG and gx == 8 + 24, f"swung point-blank (keys {k:#x}, goal {gx})"
 
 
+def test_policy_leaves_rear_lane_before_the_shot():
+    lua = policy()
+    # Inside the gate, but the Ram's rear shot is 10 frames out (its
+    # ai_data[1] countdown): step off the lane instead of standing in it.
+    k, gx, gy = keys_for(lua, 8 + melee_gap(), 37, 8, 38, 6, clock=10)
+    assert k == GOAL_TAG, f"stood in the rear lane on the shot beat (keys {k:#x})"
+    assert abs(gy - 38) >= 24, f"did not leave the lane (goal y {gy})"
+    # Same spot once the shot has gone: strike.
+    k, _, _ = keys_for(lua, 8 + melee_gap(), 37, 8, 38, 6, clock=110)
+    assert k == KEY_A + KEY_LEFT
+
+
 def main():
     for fn in (test_policy_out_of_reach_walks_in, test_policy_inside_gate_attacks,
                test_policy_wall_rear_never_crosses_body,
                test_policy_open_rear_goes_round, test_policy_point_blank_backs_out,
+               test_policy_leaves_rear_lane_before_the_shot,
                test_cart_rear_reach_matches_gate):
         fn()
         print(f"  ok {fn.__name__}")
