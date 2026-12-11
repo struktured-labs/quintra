@@ -211,6 +211,7 @@ scripts/test_vignette_walkin.py
 scripts/test_visual_progression.py
 scripts/test_void_collapse.py
 scripts/test_void_halo.py
+scripts/test_void_lord_animation.py
 scripts/test_waygear_gates.py
 scripts/test_waygear_layout.py
 scripts/test_weapon_glyphs.py
