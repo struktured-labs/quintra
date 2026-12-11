@@ -161,6 +161,33 @@ function dungeon_neighbor_local(cell, size, dir, stage)
     return next_cell
 end
 
+function dungeon_route_len(start, goal, size, stage)
+    if start == goal then return 0 end
+    local queue, head, dist = {start}, 1, {[start] = 0}
+    while head <= #queue do
+        local cell = queue[head]; head = head + 1
+        for dir = 0, 3 do
+            local next_cell = dungeon_neighbor_local(cell, size, dir, stage)
+            if next_cell ~= nil and dist[next_cell] == nil then
+                dist[next_cell] = dist[cell] + 1
+                if next_cell == goal then return dist[next_cell] end
+                queue[#queue + 1] = next_cell
+            end
+        end
+    end
+    return nil
+end
+
+-- The local 2 <-> 8 rift well costs one step.
+function portal_shortens_route(stage)
+    local size = dungeon_size(stage)
+    local goal = mission_goal_cell()
+    local walk = dungeon_route_len(2, goal, size, stage)
+    local via = dungeon_route_len(8, goal, size, stage)
+    if via == nil then return false end
+    return walk == nil or via + 1 < walk
+end
+
 function dungeon_route_dir(start, goal, size, stage)
     if start == goal then return nil end
     local queue, head, seen, first = {start}, 1, {[start]=true}, {}
@@ -179,6 +206,91 @@ function dungeon_route_dir(start, goal, size, stage)
     return nil
 end
 
+-- #603: dungeon_route_dir() treats every graph edge as open, so a closed
+-- Law gate (a pillar pair in the doorway) held Sauran against the north
+-- wall of Frost room 81 for the rest of the run. law_route_dir() searches
+-- (cell, Law state) like the cart's ll_route_first(): a gated edge is open
+-- only in the state that opens it, and standing in an altar cell lets the
+-- route flip the state for one step. It returns a direction, or
+-- LAW_ROUTE_FLIP when this room's altar comes first, or nil when the Law
+-- tables are not readable (then the plain route is used).
+function law_tables_ready()
+    if LL_GATE_N == 0 or LAW_TAG == 0 or RS == 0 then return false end
+    -- The ll_* tables sit in switchable WRAM; #512's OAM guard can leave
+    -- SVBK on bank 2 at a frame boundary (see prism_wram_readable).
+    if emu:read8(0xFF70) % 8 == 2 then return false end
+    return emu:read8(LAW_TAG) == emu:read8(RS + 11) + 1
+        and emu:read8(LL_GATE_N) > 0
+end
+
+function law_state()
+    return math.floor(emu:read8(RS + 36) / 128) % 2
+end
+
+function law_edge_open(cell, dir, state)
+    for g = 0, math.min(emu:read8(LL_GATE_N), 3) - 1 do
+        local a, b = emu:read8(LL_GATE_A + g), emu:read8(LL_GATE_B + g)
+        local d = emu:read8(LL_GATE_DIR + g)
+        if (a == cell and d == dir) or (b == cell and (d + 2) % 4 == dir) then
+            return emu:read8(LL_GATE_OPEN + g) == state
+        end
+    end
+    return true
+end
+
+function law_is_altar(cell)
+    for i = 0, math.min(emu:read8(LL_ALTAR_N), 4) - 1 do
+        if emu:read8(LL_ALTAR + i) == cell then return true end
+    end
+    return false
+end
+
+function law_route_dir(start, goal, size, stage)
+    if not law_tables_ready() then return nil end
+    local s0 = law_state()
+    local key0 = start * 2 + s0
+    local queue, head, seen, first = {key0}, 1, {[key0] = true}, {}
+    while head <= #queue do
+        local key = queue[head]; head = head + 1
+        local cell, state = math.floor(key / 2), key % 2
+        if cell == goal and key ~= key0 then return first[key] end
+        local moves = {}
+        for dir = 0, 3 do
+            local next_cell = dungeon_neighbor_local(cell, size, dir, stage)
+            if next_cell ~= nil and law_edge_open(cell, dir, state) then
+                moves[#moves + 1] = {next_cell * 2 + state, dir}
+            end
+        end
+        if law_is_altar(cell) then
+            moves[#moves + 1] = {cell * 2 + (1 - state), LAW_ROUTE_FLIP}
+        end
+        for _, m in ipairs(moves) do
+            if not seen[m[1]] then
+                seen[m[1]] = true
+                first[m[1]] = (key == key0) and m[2] or first[key]
+                queue[#queue + 1] = m[1]
+            end
+        end
+    end
+    return nil
+end
+
+-- Stand on this room's altar (feet centre on its tile, as
+-- dungeon_law_player_at_switch() tests) and press A to flip the Law.
+function law_altar_step(px, py)
+    if LAW_HAS_ALTAR == 0 or emu:read8(LAW_HAS_ALTAR) == 0 then return nil end
+    local ax, ay = emu:read8(LAW_ALTAR_X), emu:read8(LAW_ALTAR_Y)
+    if DEBUG and emu:currentFrame() % 60 == 0 then
+        debug_log(string.format("BOTLAW f=%d pos=%d,%d altar=%d,%d state=%d",
+            emu:currentFrame(), px, py, ax, ay, law_state()))
+    end
+    if math.floor((px + 8) / 8) == ax and math.floor((py + 12) / 8) == ay then
+        return (emu:currentFrame() % 16 < 4) and KEY_A or 0
+    end
+    local step = body_goal_step(px, py, ax * 8 - 4, ay * 8 - 8)
+    return step or 0
+end
+
 function is_town_room(room)
     return room == 63 or room == 136
 end
@@ -192,12 +304,28 @@ SEALED = tonumber(os.getenv("QUINTRA_SEALED_ADDR") or "0") or 0
 -- fixtures through ordinary D-pad input. These addresses are never written.
 PUZZLE_KIND = tonumber(os.getenv("QUINTRA_PUZZLE_KIND_ADDR") or "0") or 0
 PUZZLE_LOCKED = tonumber(os.getenv("QUINTRA_PUZZLE_LOCKED_ADDR") or "0") or 0
+-- The run_state.dungeon_phase bit this room's phase switch earns.
+PUZZLE_PHASE_BIT = tonumber(os.getenv("QUINTRA_PUZZLE_PHASE_BIT_ADDR") or "0") or 0
 -- Sun Lattice fixture arrays (src/game/sun_lattice.h), SL_MAX_FIX each.
 local function sl_addr(name)
     return tonumber(os.getenv("QUINTRA_SL_" .. name .. "_ADDR") or "0") or 0
 end
 SL_N, SL_X, SL_Y = sl_addr("N"), sl_addr("X"), sl_addr("Y")
 SL_KIND, SL_ANG, SL_SOLVED = sl_addr("KIND"), sl_addr("ANG"), sl_addr("SOLVED")
+-- Law Lock (src/game/law_lock.h): gated doorways on the dungeon graph that
+-- open in one Law state (run_state.dungeon_law bit 7: 0 WAX, 1 WANE), and
+-- altar cells whose altar flips the state on an A press. The ll_* tables
+-- live in switchable WRAM and are valid while law_lock_tag == bosses + 1.
+local function law_addr(name)
+    return tonumber(os.getenv("QUINTRA_" .. name .. "_ADDR") or "0") or 0
+end
+LL_GATE_N, LL_GATE_A = law_addr("LL_GATE_N"), law_addr("LL_GATE_A")
+LL_GATE_B, LL_GATE_DIR = law_addr("LL_GATE_B"), law_addr("LL_GATE_DIR")
+LL_GATE_OPEN, LL_ALTAR_N = law_addr("LL_GATE_OPEN"), law_addr("LL_ALTAR_N")
+LL_ALTAR, LAW_TAG = law_addr("LL_ALTAR"), law_addr("LAW_LOCK_TAG")
+LAW_HAS_ALTAR = law_addr("LAW_LOCK_HAS_ALTAR")
+LAW_ALTAR_X, LAW_ALTAR_Y = law_addr("LAW_LOCK_ALTAR_X"), law_addr("LAW_LOCK_ALTAR_Y")
+LAW_ROUTE_FLIP = 4
 -- The Push Seal's gold 2x2 socket (visible dais; 0xFF when the room has none).
 SOCKET_X = tonumber(os.getenv("QUINTRA_SOCKET_X_ADDR") or "0") or 0
 SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
@@ -424,12 +552,18 @@ function tick(keys)
     -- unless QUINTRA_BOT_SKILL/QUINTRA_STAGELOG_OUT loaded the module.
     if QH_FILTER then keys = QH_FILTER(keys) end
     if LS ~= 0 and emu:read8(LS) == 10 then
+        -- Cycle release / A / release / B, 4 frames each, for as long as the
+        -- dialog stays up. The old one-shot script (2 frames of A, then B
+        -- held forever) left no further press edge once one was missed on a
+        -- lagging frame, and a Frost dialog froze the run for 10,000+ frames
+        -- (#603).
+        local phase = dialog_input_phase % 16
         dialog_input_phase = dialog_input_phase + 1
-        if dialog_input_phase <= 2 then
+        if phase < 4 then
             keys = 0
-        elseif dialog_input_phase <= 4 then
+        elseif phase < 8 then
             keys = KEY_A
-        elseif dialog_input_phase <= 6 then
+        elseif phase < 12 then
             keys = 0
         else
             keys = KEY_B
@@ -2028,8 +2162,20 @@ function phase_plate_under(px, py)
     return 0
 end
 
+-- Has this room's phase switch earned its dungeon_phase bit? The final
+-- note flashes its plate (BGT_NOTE_FLASH) for 8 frames after the solve, so
+-- counting lit tiles alone read a solved row as "3 of 4 lit, misheard" and
+-- the pilot started pressing plates again (#603).
+function phase_switch_solved()
+    if PUZZLE_PHASE_BIT == 0 or RS == 0 then return false end
+    local bit = emu:read8(PUZZLE_PHASE_BIT)
+    if bit == 0 then return false end
+    return math.floor(emu:read8(RS + 28) / bit) % 2 == 1
+end
+
 function phase_switch_step(room, px, py, frame)
     if TM == 0 then return nil end
+    if phase_switch_solved() then return nil end
     local lit, flash = 0, 0
     for i = 1, 4 do
         local tile = emu:read8(TM + PHASE_PLATE_Y[i] * 20 + PHASE_PLATE_X[i])
@@ -2329,6 +2475,8 @@ function sun_lattice_strike_cell(room, px, py, vi, vx, vy)
     return nil
 end
 
+sl_try_vane, sl_try_ang, sl_try_since = -1, -1, 0
+
 function sun_lattice_step(room, px, py, frame)
     if SL_N == 0 or SL_X == 0 or SL_Y == 0 or SL_KIND == 0
         or SL_ANG == 0 or SL_SOLVED == 0 then return nil end
@@ -2369,9 +2517,20 @@ function sun_lattice_step(room, px, py, frame)
     -- 3 px of slack: the facing tap itself moves the hero a pixel, and a
     -- 1 px test routed it straight back, turning it away before A fired.
     if math.abs(px - cell.x) <= 3 and math.abs(py - cell.y) <= 3 then
+        -- Only Wolfkin's sword turns a vane in melee (sword_touch_tiles);
+        -- the claws have no tile strike, so a claw Wolfkin pressed A at a
+        -- vane for 13,000 frames (#603, Bloodmoon trial). If A has not
+        -- turned this vane in 3 s, tap B instead: the attack spell is a
+        -- projectile, and projectile.c strikes vanes. A tap is a press
+        -- shorter than MAGIC_HOLD_FRAMES (24); B casts on release.
+        local ang = emu:read8(SL_ANG + pick)
+        if sl_try_vane ~= pick or sl_try_ang ~= ang then
+            sl_try_vane, sl_try_ang, sl_try_since = pick, ang, frame
+        end
+        local strike = (frame - sl_try_since > 180) and KEY_B or KEY_A
         local phase = frame % 16
         if phase == 0 then return cell.face end
-        if phase >= 4 and phase < 8 then return KEY_A end
+        if phase >= 4 and phase < 8 then return strike end
         return 0
     end
     local step = body_goal_step(px, py, cell.x, cell.y)
@@ -3158,8 +3317,13 @@ function door_step(px, py)
     -- now an optional shortcut rather than the location of a fixed Sigil;
     -- use the forward well only after the early generated branch is complete
     -- and never bounce a portal arrival straight back into a 2<->8 loop.
+    -- Take it only when it actually shortens the walk to the mission goal:
+    -- with the goal one door east (local 3), the well sent the pilot to
+    -- local 8 and the route walked it back round to 2, a loop that ate a
+    -- whole Frost run (#603).
     if not in_world and local_room == 2 and entered ~= 255
-        and not stage_sigil_missing() and not stage_warden_missing() then
+        and not stage_sigil_missing() and not stage_warden_missing()
+        and portal_shortens_route(emu:read8(RS + 11)) then
         local portal = rift_portal_step(px, py)
         if portal ~= nil then return portal end
     end
@@ -3175,11 +3339,18 @@ function door_step(px, py)
         local size = dungeon_size(emu:read8(RS + 11))
         local stage = emu:read8(RS + 11)
         local goal = mission_goal_cell()
-        wanted = dungeon_route_dir(local_room, goal, size, stage)
+        local law_wanted = local_room ~= goal
+            and law_route_dir(local_room, goal, size, stage) or nil
+        if law_wanted == LAW_ROUTE_FLIP then
+            local altar = law_altar_step(px, py)
+            if altar ~= nil then return altar end
+            law_wanted = nil
+        end
+        wanted = law_wanted or dungeon_route_dir(local_room, goal, size, stage)
         if DEBUG and debug_route_room ~= room then
             debug_route_room = room
             debug_log(string.format(
-                "BOTROUTE room=%d local=%d size=%d goal=%d trial=%d sigil=%d warden=%d waystone=%d deep_warden=%d deep_phase=%d deep_gate=%d wanted=%s doors=%d/%d/%d/%d",
+                "BOTROUTE room=%d local=%d size=%d goal=%d trial=%d sigil=%d warden=%d waystone=%d deep_warden=%d deep_phase=%d deep_gate=%d wanted=%s doors=%d/%d/%d/%d law=%s",
                 room, local_room, size, goal,
                 stage_trial_missing() and 1 or 0,
                 stage_sigil_missing() and 1 or 0,
@@ -3191,7 +3362,10 @@ function door_step(px, py)
                 wanted == nil and "nil" or tostring(wanted),
                 emu:read8(TM + 10), emu:read8(TM + 8 * 20 + 19),
                 emu:read8(TM + 16 * 20 + 10),
-                emu:read8(TM + 9 * 20)))
+                emu:read8(TM + 9 * 20),
+                law_tables_ready() and string.format("%d/%d/%d",
+                    emu:read8(LL_GATE_N), law_state(), law_wanted or 255)
+                    or "off"))
         end
     end
     if in_town then
@@ -5714,7 +5888,8 @@ while frames < LIMIT do
             if sauran_critical_bailout and active_charge == 0 and mp >= 2 then
                 -- Activate the actual body/projectile shield while taking
                 -- the visible exit. Once its cooldown is live, ordinary A
-                -- remains armed on following route frames.
+                -- remains armed on following route frames. (The B release
+                -- that actually casts it is shaped just before tick().)
                 keys = exit_step + KEY_B
             else
                 keys = exit_step + KEY_A
@@ -6552,6 +6727,34 @@ while frames < LIMIT do
         else
             keys = 0
         end
+    end
+    -- A lightning shot that lands on a phase plate is a press before the
+    -- row is solved (a wrong note restarts the phrase) and the remote
+    -- close/reopen toggle after (puzzle_phase_switch_zap). Sauran's route
+    -- A pulses zapped a just-solved Frost deep switch shut, over and over,
+    -- for 13,000 frames (#603). With no live target, hold fire in a phase
+    -- switch room.
+    if live_screen == 5 and world_mode == 0 and target == nil
+        and PUZZLE_KIND ~= 0 and emu:read8(PUZZLE_KIND) == 3
+        and keys % 2 == 1 then
+        keys = keys - KEY_A
+    end
+    -- B casts on RELEASE on this cart (magic.c magic_input): under
+    -- MAGIC_HOLD_FRAMES (24) it is the tap spell, from 24 on the ward. The
+    -- barrier branches above (Stoneskin, Undertow, the Sauran bailout...)
+    -- were written for a press-to-cast B and hold it while their condition
+    -- lasts, which only charges: a Frost Sentinel walked Sauran from 6 HP to
+    -- death with MP full and B held for 900 frames (#603). Once B has been
+    -- held 26 frames, release it for 2 so the ward actually goes up.
+    if (live_screen == 5 or live_screen == 7)
+        and math.floor(keys / KEY_B) % 2 == 1 then
+        b_held_frames = (b_held_frames or 0) + 1
+        if b_held_frames > 26 then
+            keys = keys - KEY_B
+            if b_held_frames >= 28 then b_held_frames = 0 end
+        end
+    else
+        b_held_frames = 0
     end
     observe_trace(frames, room, world_mode, world_screen, px, py, hp, hp_max,
         mp, mp_max, target, observed_threat, keys, room_age,
