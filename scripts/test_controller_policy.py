@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Pure policy contracts for the controller-only checkpoint trainer."""
 
-from quintra_pyboy_env import ACTION_A, ACTION_DOWN, ACTION_LEFT, ACTION_UP
+from quintra_pyboy_env import ACTION_A, ACTION_B, ACTION_DOWN, ACTION_LEFT, ACTION_UP
 from run_pyboy_checkpoints import (
-    ACTION_RIGHT, _bfs, cell_open, controller_action,
+    ACTION_RIGHT, SCREEN_DIALOG, _bfs, _dash, cell_open, controller_action,
     giant_orbit_action, grid_step_action, steps_out_door,
     hostile_firing_action, ordinary_retreat_action, route_to_hostile,
 )
@@ -188,8 +188,24 @@ def main() -> None:
     assert not steps_out_door({"x": 100, "y": 56, "tiles": tiles}, ACTION_RIGHT), \
         "an interior step is not a door exit"
 
+    # An open dialog takes no room input (#779): the pilot pulses
+    # release/A/release/B in 4-frame beats for as long as it stays open,
+    # and drops any queued dash so the dash does not fire into the dialog.
+    dialog = {"screen": SCREEN_DIALOG, "x": 80, "y": 68, "tiles": [1] * (20 * 17),
+              "hostiles": [{"x": 90, "y": 68}], "projectiles": []}
+    controller_action(dialog, 0)
+    _dash["seq"][:] = [ACTION_RIGHT, 0, ACTION_RIGHT]
+    beats = [controller_action(dialog, f) for f in range(4, 68, 4)]
+    assert not _dash["seq"], "a queued dash must not survive into a dialog"
+    assert beats[:4] == [ACTION_A, 0, ACTION_B, 0], beats
+    assert beats.count(ACTION_A) == 4 and beats.count(ACTION_B) == 4, beats
+    assert all(b in (0, ACTION_A, ACTION_B) for b in beats), \
+        "no movement or chord input while a dialog is open"
+    assert [controller_action(dialog, f) for f in range(4, 8)] == [ACTION_A] * 4, \
+        "per-frame callers see the same 4-frame beats"
+
     print("[controller-policy] PASS cardinal aim + honest approach/retreat"
-          " + no routes under full-body blockers")
+          " + no routes under full-body blockers + dialogs closed")
 
 
 if __name__ == "__main__":
