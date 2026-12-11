@@ -10,7 +10,7 @@ if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
 fi
 archive="$project_root/builds/quintra-itch-web-$version.zip"
 rom="$project_root/rom/working/quintra.gbc"
-wasmboy_sha="80dc389c014d46dacd355b978d01530abbe5aeab44d2932aa9901ad0da41b9b4"
+wasmboy_sha="ef2291b078ca9b51de06052010e4b377a3a3fc1f305d532dde88e7b117e28238"
 
 if [[ ! -f "$rom" ]]; then
   echo "Missing $rom. Build it first: make rom/working/quintra.gbc" >&2
@@ -20,7 +20,7 @@ fi
 # pin refuses every later ROM, including the one CI built in this job.
 actual_rom_sha=$(sha256sum "$rom" | cut -d' ' -f1)
 
-actual_wasmboy_sha=$(sha256sum "$project_root/web/itch/vendor/wasmboy-0.8.14.umd.js" | cut -d' ' -f1)
+actual_wasmboy_sha=$(sha256sum "$project_root/web/itch/vendor/wasmboy-0.8.15.umd.js" | cut -d' ' -f1)
 if [[ "$actual_wasmboy_sha" != "$wasmboy_sha" ]]; then
   echo "WasmBoy hash mismatch: expected $wasmboy_sha, got $actual_wasmboy_sha" >&2
   exit 1
@@ -37,7 +37,7 @@ mkdir -p "$output_dir/emulator" "$output_dir/licenses" "$output_dir/media"
 cp "$project_root/web/itch/index.html" "$output_dir/index.html"
 cp "$project_root/web/itch/player.css" "$output_dir/emulator/quintra-player.css"
 cp "$project_root/web/itch/player.js" "$output_dir/emulator/quintra-player.js"
-cp "$project_root/web/itch/vendor/wasmboy-0.8.14.umd.js" "$output_dir/emulator/wasmboy.js"
+cp "$project_root/web/itch/vendor/wasmboy-0.8.15.umd.js" "$output_dir/emulator/wasmboy.js"
 cp "$project_root/web/itch/vendor/WASMBOY-LICENSE.txt" "$output_dir/licenses/WASMBOY-LICENSE.txt"
 cp "$project_root/web/itch/THIRD-PARTY-NOTICES.md" "$output_dir/licenses/THIRD-PARTY-NOTICES.md"
 cp "$project_root/LICENSES/GPL-3.0-or-later.txt" "$output_dir/licenses/GPL-3.0-or-later.txt"
@@ -77,8 +77,8 @@ cat > "$output_dir/build.json" <<JSON
   "gitCommit": "$git_commit",
   "sourceDirty": $source_dirty,
   "romSha256": "$actual_rom_sha",
-  "emulator": "wasmboy-0.8.14-stable-sram+declick",
-  "emulatorCommit": "597938dc9af494b4d8b4433ed095c313365957b6",
+  "emulator": "wasmboy-0.8.15-stable-sram+declick+antialias",
+  "emulatorCommit": "b41c7fcd07a793fd34ad16499d2baac88f3519ad",
   "emulatorSha256": "$actual_wasmboy_sha",
   "channel": "web"
 }
