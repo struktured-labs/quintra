@@ -248,6 +248,14 @@ def main():
         )
         assert coins == 321, f"player payload drifted across power cycle: {coins}"
         assert score == 0x1234, f"run payload drifted across power cycle: 0x{score:04X}"
+        # Check the palette when the resumed room is first visible, not at a
+        # fixed frame: room generation time depends on the seeded layout, and
+        # the loader runs while the LCD is still off.
+        for _ in range(120):
+            if second.memory[0xFF40] & 0x80:
+                break
+            second.tick()
+        assert second.memory[0xFF40] & 0x80, "resumed room never turned the LCD on"
         assert_stage0_obj_identity(second)
         second.stop(save=False)
         battery_io.close()

@@ -17,7 +17,5 @@ void map_slides_reset(void) BANKED;
 void map_overlay_put(u8 x, u8 y, u8 tile, u8 attr) BANKED;
 // Once per Compass frame: every half second, multi-icon cells turn.
 void map_slide_tick(void) BANKED;
-extern u8 map_slide_n;
-extern u8 map_slide_phase;
 
 #endif

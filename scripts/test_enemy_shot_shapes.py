@@ -168,9 +168,10 @@ def check_stage(stage, art):
 
         # A recolour without the bank bit (Hornet: palette 4; Oath Arts
         # rewrite every live shot) must not leave the shape in bank 0.
-        # The next hostile update repairs it. A lag frame can skip one update
-        # (it moved with #774's layout), so allow a few frames, not one.
         pb.memory[e + 13] = 4
+        # One tick is not always one game update: PyBoy can return mid-loop,
+        # past this shot's update (#572). Give the shot up to four frames;
+        # a recolour that never regains the bank still fails.
         for _ in range(4):
             pb.tick()
             if pb.memory[e + 13] == 0x0C:

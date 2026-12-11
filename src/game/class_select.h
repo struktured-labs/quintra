@@ -35,6 +35,8 @@ void        class_select_attr_prepare(void) BANKED;
 // Borrowed scratch (spawn_reach.h): no WRAM of their own.
 #define cs_row_name(i) (SCRATCH_CS_ROWS + (u8)((i) * 20))
 #define cs_row_stats (SCRATCH_CS_ROWS + HERO_TROPHY_SLOTS * 20)
+// Epithet (row 8) and vow (row 15) for the cursor's vessel (lore A1).
+void        class_select_draw_lore(void) BANKED;
 // Selected hero's name length, cached by render() for the name row.
 #define class_select_name_len SCRATCH_CS_NAME_LEN
 void        class_select_enter(void);
