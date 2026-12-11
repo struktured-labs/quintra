@@ -10,8 +10,10 @@ This test does not look for one particular monster. At the start of
 room_draw, and again when the loop reaches audio_tick right after it, the
 test snapshots shadow OAM. Each snapshot is a state the game meant to show.
 After every frame, the 160 bytes of live OAM must match one of the two
-newest snapshots (a sprite that room_tick hid since then is allowed). A mix of
-two snapshots is a torn frame.
+newest snapshots (a sprite that room_tick hid since then is allowed), or the
+newest finished build a VBlank has passed since: a build that spans two
+VBlanks and ends after the second is not on screen until the next one. A mix
+of two snapshots is a torn frame.
 
 The test also counts frames where VBlank actually fell inside room_draw.
 Without that pressure a zero-tear result proves nothing, so it must be > 0.
@@ -77,6 +79,12 @@ class Watch:
         # Only the newest two: the build that last finished and the state
         # the current build started from. An older match is a stale frame.
         self.snaps = deque(maxlen=2)
+        # A build can span two VBlanks and finish after the second. Until the
+        # next VBlank, hardware OAM still (correctly) shows the build before
+        # it, which may already have left `snaps`. Keep the newest build that
+        # a VBlank has passed since it finished: that is what oam_guard.c
+        # promises the screen shows (#572).
+        self.finished = deque(maxlen=2)   # (epoch at finish, shadow)
         self.draw_epoch = None
         self.in_draw = 0
         self.torn = 0
@@ -105,6 +113,7 @@ class Watch:
             self.in_draw += 1
         self.draw_epoch = None
         self.snaps.append(self.shadow())
+        self.finished.append((self.pb.memory[EPOCH], self.snaps[-1]))
 
     def tick(self):
         self.pb.tick()
@@ -117,7 +126,9 @@ class Watch:
             return
         m = self.pb.memory
         live = bytes(m[0xFE00 + k] for k in range(160))
-        if not any(matches(live, snap) for snap in self.snaps):
+        epoch = m[EPOCH]
+        shown = [snap for end, snap in self.finished if end != epoch][-1:]
+        if not any(matches(live, snap) for snap in list(self.snaps) + shown):
             self.torn += 1
 
 
