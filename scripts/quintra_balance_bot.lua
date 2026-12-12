@@ -2636,6 +2636,128 @@ function phase_switch_step(room, px, py, frame)
         PHASE_PLATE_X[plate] * 8 - 8, PHASE_PLATE_Y[plate] * 8 - 12)
 end
 
+-- Note crawlers (#316, note_crawler.c) roam an unsolved note-plate room from
+-- Stage 3: immortal Bubbles (ai_data[5] tag) that cost a heart on contact,
+-- charge along a clear row or column within 96 px, and always move at half
+-- the hero's walking speed. They cannot step onto a plate. The puzzle
+-- controller walked its plate route straight through them: on stage 9 (two
+-- crawlers) a Picsean took ten hits replaying one phrase and died (#927).
+-- Because the hero is twice as fast, stepping out of a charge line, or away
+-- from a crawler closing in, is enough. Never step onto a plate the puzzle
+-- is not already heading for: a wrong note resets the phrase. A cornered
+-- standoff must not stall the puzzle: after 90 evasion frames in a
+-- 120-frame window the pilot takes the hit and plays its note.
+ENEMY_AUX_NOTE_CRAWLER = 0xC5  -- entity.h
+-- Contact is two 6x6 boxes overlapping (about 6 px between centres), so a
+-- crawler 12 px away and closing is one step from a touch. Reacting at 20 px
+-- wedged the pilot against an east wall beside a harmless idle crawler for
+-- 37k frames (hold 7).
+CRAWLER_NEAR = 12
+CRAWLER_CHARGE_REACH = 56      -- how far down a charge line to react
+local CRAWL_HEAD_DX = {[0] = 0, 1, 0, -1}
+local CRAWL_HEAD_DY = {[0] = -1, 0, 1, 0}
+local EVADE_KEYS = {KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT}
+
+function feet_plate_tile(x, y)
+    if TM == 0 then return false end
+    local tx, ty = math.floor((x + 8) / 8), math.floor((y + 12) / 8)
+    if tx < 0 or tx > 19 or ty < 0 or ty > 16 then return false end
+    return rune_tile_is_plate(emu:read8(TM + ty * 20 + tx))
+end
+
+-- The most urgent crawler: {dx, dy, charging-at-us} from the hero's centre
+-- (the cart's own sight_dir() reference points), or nil when none threatens.
+function note_crawler_danger(px, py)
+    if EN == 0 then return nil end
+    local hx, hy = px + 8, py + 10
+    local worst, worst_gap = nil, 65535
+    for i = 0, 31 do
+        local p = EN + i * 28
+        if emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
+            and emu:read8(p + 17) == ENEMY_KIND_BUBBLE
+            and emu:read8(p + 22) == ENEMY_AUX_NOTE_CRAWLER then
+            local dx = emu:read8(p + 3) + 3 - hx
+            local dy = emu:read8(p + 7) + 3 - hy
+            local gap = math.max(math.abs(dx), math.abs(dy))
+            local state = emu:read8(p + 15)
+            local head = state % 4
+            -- Charging toward the hero along its line (the crawler moves by
+            -- its heading; the hero is ahead of it on that axis).
+            local charging = math.floor(state / 4) % 2 == 1
+                and ((CRAWL_HEAD_DX[head] ~= 0 and math.abs(dy) <= 12
+                        and -dx * CRAWL_HEAD_DX[head] > 0
+                        and math.abs(dx) <= CRAWLER_CHARGE_REACH)
+                    or (CRAWL_HEAD_DY[head] ~= 0 and math.abs(dx) <= 12
+                        and -dy * CRAWL_HEAD_DY[head] > 0
+                        and math.abs(dy) <= CRAWLER_CHARGE_REACH))
+            -- Closing: its heading points at the hero on either axis.
+            local closing = (CRAWL_HEAD_DX[head] ~= 0
+                    and -dx * CRAWL_HEAD_DX[head] > 0)
+                or (CRAWL_HEAD_DY[head] ~= 0 and -dy * CRAWL_HEAD_DY[head] > 0)
+            if (charging or (closing and gap <= CRAWLER_NEAR))
+                and gap < worst_gap then
+                worst, worst_gap = {dx=dx, dy=dy, charging=charging}, gap
+            end
+        end
+    end
+    return worst
+end
+
+-- Replace the puzzle's step with an escape when a crawler threatens.
+crawler_evade_window, crawler_evade_frames = -1, 0
+crawler_evade_rest_until = -1
+function note_crawler_evade(px, py, keys, frame)
+    if frame < crawler_evade_rest_until then return keys end
+    local c = note_crawler_danger(px, py)
+    if not c then return keys end
+    if frame - crawler_evade_window >= 120 then
+        crawler_evade_window, crawler_evade_frames = frame, 0
+    end
+    crawler_evade_frames = crawler_evade_frames + 1
+    if crawler_evade_frames >= 90 then
+        crawler_evade_rest_until = frame + 120
+        if DEBUG then
+            debug_log(string.format(
+                "BOTCRAWL f=%d pos=%d,%d standoff: play through for 120 frames",
+                frame, px, py))
+        end
+        return keys
+    end
+    local planned = keys % 256 - keys % 16
+    local best, best_score = nil, -65535
+    for _, key in ipairs(EVADE_KEYS) do
+        if can_step(px, py, key) then
+            local nx, ny = px, py
+            if key == KEY_RIGHT then nx = nx + 1
+            elseif key == KEY_LEFT then nx = nx - 1
+            elseif key == KEY_DOWN then ny = ny + 1
+            else ny = ny - 1 end
+            -- Crawler offset after the step (it is half as fast; ignore it).
+            local dx, dy = c.dx - (nx - px), c.dy - (ny - py)
+            local score = math.max(math.abs(dx), math.abs(dy)) * 4
+            -- Leaving its row/column ends (or prevents) a charge.
+            if math.abs(dx) > 12 and math.abs(dy) > 12 then
+                score = score + 32
+            elseif math.abs(dx) > math.abs(c.dx) or math.abs(dy) > math.abs(c.dy) then
+                score = score + 8
+            end
+            if key == planned then score = score + 2 end
+            if feet_plate_tile(nx, ny) and not feet_plate_tile(px, py)
+                and key ~= planned then
+                score = score - 1000
+            end
+            if score > best_score then best, best_score = key, score end
+        end
+    end
+    if not best or best_score < -500 then return keys end
+    if DEBUG and frame % 30 == 0 then
+        debug_log(string.format(
+            "BOTCRAWL f=%d pos=%d,%d crawler=%+d,%+d charge=%d key=%02x",
+            frame, px, py, c.dx, c.dy, c.charging and 1 or 0, best))
+    end
+    return best
+end
+
 -- Solve every authored non-combat room from its visible fixture. The policy
 -- has no puzzle-state shortcut: it walks to the cairn and pushes it, follows
 -- the seed-stable stage-length rune order one tile at a time, and touches the phase
@@ -5456,7 +5578,7 @@ while frames < LIMIT do
         progress_portal_step = rift_portal_step(px, py)
     end
     if puzzle_keys ~= nil then
-        keys = puzzle_keys
+        keys = note_crawler_evade(px, py, puzzle_keys, frames)
         target, observed_threat = nil, nil
         dodge_phase, body_dash_ready = 0, false
         route_start_frame = frames
