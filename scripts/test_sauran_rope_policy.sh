@@ -29,7 +29,13 @@ awk -F, '
     if ($(col["seed"]) != 2064128323) wrong_seed = 1
     if ($(col["max_room"]) < 8) escaped = 0
     else escaped = 1
+    # Only the Rope (kind 9) is the subject of this contract. Run two now passes
+    # rooms 12-15 first, and room 15 holds a Stage Reaper: main died there
+    # before room 7, so it passed without meeting the Rope. With the #928
+    # scythe planner the hero survives, reaches room 7, and its longest stall
+    # is a sleeping Blue Crawler (kind 0), filed as its own issue.
     if ($(col["max_target_stall_room"]) == 7 &&
+        $(col["max_target_stall_enemy"]) == 9 &&
         $(col["max_target_stall_frames"]) > 3600 && $(col["min_hp"]) > 0)
       stalled = 1
   }
