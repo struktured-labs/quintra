@@ -20,6 +20,9 @@ test -s "$STATE"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/quintra-wolfkin-mire-entry.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 HOLDS="${QUINTRA_MIRE_HOLDS:-0 3 5 7 11 13}"
+# The suite already runs nproc contracts at once; six more mGBA processes in
+# one slot starved test_balance_replay past its wall-clock wait on CI.
+export QUINTRA_HOLD_JOBS="${QUINTRA_HOLD_JOBS:-3}"
 
 # This is a deep fixture/reachability contract, not a Normal balance proof.
 # The state supplies progression only; every step and attack from the true
