@@ -9,7 +9,7 @@ on every flagged event), a contact sheet per task, and these detectors:
 
   hang          loop_frame_counter frozen 180 frames on a play screen
   pos_stall     hero pose and room unchanged 600 frames with hostiles alive
-  no_progress   room unchanged 4000 frames outside a boss arena
+  no_progress   room unchanged 4000 frames, not counting Colossus-fight frames
   in_wall       hero pose overlaps solid tiles 30 frames running
   enemy_in_wall hostile centre on a solid tile 120 frames running
   enemy_oob     hostile outside the room/world box
@@ -74,6 +74,21 @@ def hero_pose_open(pose_open, obs: dict, px: int, py: int, gates: set[int]) -> b
     floor = lambda ts: [1 if (t & 0x7F) in gates else t for t in ts]
     return pose_open(dict(obs, tiles=floor(obs["tiles"]),
                           world_tiles=floor(obs.get("world_tiles", []))), px, py)
+
+
+NO_PROGRESS_FRAMES = 4000
+
+
+def no_progress_count(count: int, giant: bool) -> int:
+    """The room's no_progress count after this frame (``count`` includes it).
+
+    #980: a Colossus fight is not loitering. Counting its frames flagged
+    every arena whose fight ran past 4000 frames a few frames after the kill
+    (stage 1, 2 and 4 sanctuary states), and the boss's drops on the floor
+    read as a hero idling over uncollected pickups. While a giant is alive
+    the count holds at 0, so it measures only the time after the fight.
+    """
+    return 0 if giant else count
 
 
 def parse_stages(spec: str) -> list[int]:
@@ -193,7 +208,8 @@ def run_task(task: dict) -> dict:
                 if still == 600 and live:
                     event(frame, "pos_stall", f"pose {pose} room {key} hostiles {len(live)}")
                 giant = any(h.get("giant") for h in live)
-                if room_still == 4000 and not giant:
+                room_still = no_progress_count(room_still, giant)
+                if room_still == NO_PROGRESS_FRAMES:
                     event(frame, "no_progress", f"room {key}")
                 gates = passable_gates(obs["class_id"],
                                        mem[env.addrs["_player"] + PLAYER_WAYGEAR])
