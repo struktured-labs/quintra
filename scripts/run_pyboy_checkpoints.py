@@ -593,6 +593,19 @@ def route_world(obs: dict) -> int | None:
         return None
     if start in goals:
         dx, dy = ((0, -1), (1, 0), (0, 1), (-1, 0))[direction]
+        # The cart crosses a N/S edge on column (x + 8) >> 3 and an E/W
+        # edge on row (y + 12) >> 3 (room.c), not on this BFS cell. Wolfkin
+        # pushed UP at x = 101 for 3600+ frames on screen 27: its cell was
+        # path, the cart's column was grass (#940). Line up first.
+        ax, ay = start[0] * 8 - 2, start[1] * 8 - 8
+        if dy and (obs["x"] + 8) >> 3 != start[0] and obs["x"] != ax:
+            step = ACTION_RIGHT if obs["x"] < ax else ACTION_LEFT
+            if pose_open(obs, obs["x"] + pad_delta(step)[0], obs["y"]):
+                return step
+        if dx and (obs["y"] + 12) >> 3 != start[1] and obs["y"] != ay:
+            step = ACTION_DOWN if obs["y"] < ay else ACTION_UP
+            if pose_open(obs, obs["x"], obs["y"] + pad_delta(step)[1]):
+                return step
         return grid_step_action(obs, start, dx, dy)
     while parent[found] != start:
         found = parent[found]
@@ -1077,6 +1090,53 @@ def is_clear_hazard(enemy: dict) -> bool:
     return enemy.get("kind") == ENEMY_BUBBLE and enemy.get("pattern") == BUBBLE_IMMORTAL
 
 
+def is_vanished(obs: dict, enemy: dict) -> bool:
+    """A body the cart hid on purpose: inside the real camera view, yet
+    without EF_ON_SCREEN.
+
+    The camera-sector refresh flags every body within 15 px of any camera
+    position in its 16 px sector (entity_visibility.c), so an in-view body
+    lacking the flag cleared it itself: a hiding Vault Hand or a blinked
+    Shade or Veil Magus, parked at the (80, 200) limbo point. It takes no
+    hits, and holding a firing pose on it froze Corvin for 600+ frames in
+    the stage-8 court (room 163, #940).
+    """
+    if enemy.get("on_screen", True):
+        return False
+    cam_x, cam_y = obs.get("camera_x", 0), obs.get("camera_y", 0)
+    return (cam_x <= enemy["x"] < cam_x + VIEW_W
+            and cam_y <= enemy["y"] < cam_y + VIEW_H)
+
+
+# Confusion's d-pad remaps (status_kind.c remap_dirs), pressed -> moved:
+# 0 quarter turn clockwise, 1 horizontal mirror, 2 half turn, 3 axes swap.
+_CONFUSION_REMAP = (
+    {0x01: 0x02, 0x02: 0x04, 0x04: 0x08, 0x08: 0x01},
+    {0x01: 0x01, 0x04: 0x04, 0x08: 0x02, 0x02: 0x08},
+    {0x01: 0x04, 0x04: 0x01, 0x08: 0x02, 0x02: 0x08},
+    {0x01: 0x08, 0x08: 0x01, 0x04: 0x02, 0x02: 0x04},
+)
+STATUS_CONFUSION = 6   # QSTATUS_CONFUSION
+
+
+def confusion_premap(obs: dict, action: int) -> int:
+    """Press the bits the cart's Confusion remap turns into ``action``.
+
+    The HUD reads CONFUS and a player learns the turn in a step. The pilot
+    planned in world directions, so a mirrored d-pad walked it straight
+    into the wall it meant to leave: Sauran held RIGHT for 600+ frames on
+    Riftwild screen 16, moving left into a hedge (#940).
+    """
+    if obs.get("status_kind") != STATUS_CONFUSION or not action & 0x0F:
+        return action
+    remap = _CONFUSION_REMAP[obs.get("confusion_mode", 0) & 3]
+    pad = 0
+    for pressed, moved in remap.items():
+        if action & moved:
+            pad |= pressed
+    return (action & ~0x0F) | pad
+
+
 def controller_action(obs: dict, elapsed: int) -> int:
     """Pilot beat plus press-edge bookkeeping (see _pilot_action).
 
@@ -1094,6 +1154,9 @@ def controller_action(obs: dict, elapsed: int) -> int:
         # Evasion only reads giant bodies, so dodging is unchanged.
         obs = {**obs, "hostiles": [enemy for enemy in obs["hostiles"]
                                    if not is_clear_hazard(enemy)]}
+    if any(is_vanished(obs, enemy) for enemy in obs["hostiles"]):
+        obs = {**obs, "hostiles": [enemy for enemy in obs["hostiles"]
+                                   if not is_vanished(obs, enemy)]}
     gates = passable_gates(obs.get("class_id", -1), obs.get("waygear_owned", 0))
     _move["walkable"] = WALKABLE | gates if gates else WALKABLE
     deliberate = bool(_dash["seq"]) if elapsed else False
@@ -1124,7 +1187,7 @@ def controller_action(obs: dict, elapsed: int) -> int:
         else:
             _taps["press_at"][bit] = (elapsed, counter)
     _taps["last_pad"] = action & 0x0F
-    return action
+    return confusion_premap(obs, action)
 
 
 def _pilot_action(obs: dict, elapsed: int) -> int:
