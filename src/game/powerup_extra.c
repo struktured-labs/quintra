@@ -249,9 +249,27 @@ static void blink_capsule(entity_t *e) {
 }
 
 static void world_tick(void) {
-    u8 i, any = 0;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
+    u8 i = 0, k = 0, any = 0;
+    // Slot-ordered pickups only (#926), as in pickup_check_player_collision:
+    // a pickup spawned during the pass sets entity_pickup_pending, and the
+    // list is re-collected from the next slot, so the pass sees exactly
+    // what the old 32-slot walk saw. The flag is borrowed as the spawn
+    // signal and handed back as the old walk left it (set if it was set,
+    // or if anything spawned).
+    u8 pending = entity_pickup_pending;
+    pickup_scan_from(0);
+    entity_pickup_pending = 0;
+    for (;;) {
+        entity_t *e;
+        if (entity_pickup_pending) {
+            entity_pickup_pending = 0;
+            pending = 1;
+            pickup_scan_from((u8)(i + 1));
+            k = 0;
+        }
+        i = pickup_scan_slots[k++];
+        if (i == 0xFF) break;
+        e = &entities[i];
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_PICKUP) continue;
         if (e->ai_data[0] == PICKUP_ROULETTE) {
             any = 1;
@@ -262,6 +280,7 @@ static void world_tick(void) {
             blink_capsule(e);
         }
     }
+    entity_pickup_pending |= pending;
     powerup_world_live = any;
     // Leaving a room mid-freeze used to leave roulette_lock set, so the
     // next capsule could auto-award or entity_kill a stale slot.

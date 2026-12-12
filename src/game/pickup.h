@@ -182,6 +182,9 @@ void pickup_update(entity_t *e, u8 idx) BANKED;
 
 // Player touch check + apply effect; returns 1 if anything was picked up
 u8   pickup_check_player_collision(void) BANKED;
+// Active pickup slots >= from, ascending, 0xFF-terminated (#926).
+extern u8 pickup_scan_slots[];
+void pickup_scan_from(u8 from) BANKED;
 u8   pickup_nearby_shop_offer(u8 *ware_out, u8 *price_out) BANKED;
 u8   pickup_nearby_speaker(u8 *kind_out, u8 *topic_out) BANKED;
 void pickup_echo_primary(u8 primary, u8 dir, u8 damage) BANKED;
