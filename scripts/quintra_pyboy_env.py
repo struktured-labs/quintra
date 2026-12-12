@@ -83,7 +83,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #839: Hexa Dragmar's limbs (_mark_hexa_target).
                  "_hexa_boss_active", "_hexa_core_entity",
                  "_hexa_spotlight_limb", "_hexa_phase", "_hexa_limb_state",
-                 "_hexa_limb_ox", "_hexa_limb_oy"):
+                 "_hexa_limb_ox", "_hexa_limb_oy",
+                 # #940: the hero's status and Confusion's d-pad remap.
+                 "_player_status_kind", "_confusion_mode"):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
         if found:
             result[name] = int(found.group(1), 16)
@@ -444,6 +446,13 @@ class QuintraPyBoyEnv:
             "x": self._u16(mem, player + 9),
             "y": self._u16(mem, player + 11),
             "iframes": mem[player + 15],
+            # #940: the HUD names the hero's status ("CONFUS"), and a
+            # confused d-pad is remapped (status_kind.c remap_dirs). A
+            # player learns the turn within a step; the pilot reads it.
+            "status_kind": (mem[self.addrs["_player_status_kind"]]
+                            if "_player_status_kind" in self.addrs else 0),
+            "confusion_mode": (mem[self.addrs["_confusion_mode"]]
+                               if "_confusion_mode" in self.addrs else 0),
             "coins": self._u16(mem, player + 16),
             "weapon": mem[player + 21],
             "active_charge": mem[player + 19],

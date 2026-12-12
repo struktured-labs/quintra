@@ -125,6 +125,8 @@ jobs:
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_riftwild_route.py
       - name: PyBoy pilot slides off a door lip instead of freezing (#935)
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_door_lip.py
+      - name: PyBoy pilot reads Confusion, the cart's exit column and vanished bodies (#940)
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_stall_fixes.py
 
       - name: PyBoy new game and Continue start, all heroes and boot paths (room, spawn, music, vignette champion)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
