@@ -93,6 +93,12 @@ static u8 slot_icon(u8 id, u8 *prop) {
     return SPR_ITEM_ASCEND;
 }
 
+// #972: the same glyph for a relic dropped on the floor (pack_drop.c).
+u8 pack_item_icon(u8 id) BANKED {
+    u8 prop;
+    return slot_icon(id, &prop);
+}
+
 static u8 key_icon(u8 id, u8 *prop) {
     *prop = 3;
     if (id == ITEM_ID_HOOKSHOT) return SPR_WAYGEAR_HOOK;
