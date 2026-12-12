@@ -11,7 +11,12 @@
   the "pending" cast kept it asleep. Picsean bobbed at the south edge of
   room 201 for 58,000 frames (main after #897).
 
-This runs the bot's own enemy_target and reaper_release_in under lupa with
+* The Reaper's wind-up is timed whatever the hero is fighting: a Hornet
+  beside the Reaper took the target and the scythe left point-blank
+  (vespine_mirror_moth on main ba942ea3, 16 -> 2).
+
+This runs the bot's own enemy_target, reaper_release_in and
+reaper_windup_body under lupa with
 a stub `emu` over a fake 32-slot entity table (28-byte entries, as entity.c).
 test_final_sigil_controller.sh and test_picsean_victory_replay.sh are the
 live mGBA contracts.
@@ -39,7 +44,8 @@ def bot(arena_w=160, arena_h=136):
         emu = {{}}
         function emu:read8(a) local v = pymem[a]; if v == nil then return 0 end; return v end
     """)
-    for name in ("function enemy_target(", "function reaper_release_in("):
+    for name in ("function enemy_target(", "function reaper_release_in(",
+                 "function reaper_windup_body("):
         a = BOT.index(name)
         b = BOT.index("\nend\n", a) + 5
         start = BOT.rfind("\n\n", 0, a)  # include the constants above it
@@ -88,9 +94,24 @@ def test_reaper_cast_is_timed_only_awake():
     assert not t.asleep and g.reaper_release_in(t) == 12, "an awake wind-up must be timed"
 
 
+def test_reaper_windup_is_watched_whatever_the_target():
+    # vespine_mirror_moth (main ba942ea3): a Hornet beside the Reaper took
+    # the target, the cast went untimed, and the scythe left point-blank.
+    lua, mem = bot()
+    g = lua.globals()
+    put(mem, 0, 2, 77, 80)                               # the Hornet target
+    put(mem, 1, REAPER, 68, 70, aux2=1, aux3=9)          # Reaper winding up
+    b = g.reaper_windup_body()
+    assert b is not None and b.slot == 1 and g.reaper_release_in(b) == 9, (
+        "a Reaper winding up beside another target went unwatched")
+    mem[EN + 28 + 19] = 0                                # not winding up
+    assert g.reaper_windup_body() is None, "no wind-up, nothing to time"
+
+
 def main() -> int:
     tests = [test_immortal_bubble_is_no_target, test_ordinary_bubble_is_still_a_target,
-             test_reaper_cast_is_timed_only_awake]
+             test_reaper_cast_is_timed_only_awake,
+             test_reaper_windup_is_watched_whatever_the_target]
     for t in tests:
         t()
         print(f"PASS {t.__name__}")
