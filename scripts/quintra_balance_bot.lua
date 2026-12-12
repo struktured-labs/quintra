@@ -3697,10 +3697,16 @@ end
 -- distant sectors before resuming live target pursuit.
 function wide_court_seam_step(px, py, ex, ey)
     if QUINTRA_ARENA_W <= 160 and QUINTRA_ARENA_H <= 136 then return nil end
-    if py <= 120 and ey >= 128 then
+    -- Keep the commitment through the y=121..127 seam band itself. Gated
+    -- on py <= 120 / py >= 128 alone, one DOWN step to y=121 handed the
+    -- chase back to the Mirror Moth snapshot route, which went UP; the two
+    -- alternated every two frames and the Moth, which only moves when the
+    -- hero does, never closed (Sauran stage-4 court hold 13, 6,305 frames,
+    -- #929).
+    if py < 128 and ey >= 128 then
         return body_goal_step(px, py, 72, 136)
     end
-    if py >= 128 and ey <= 120 then
+    if py > 120 and ey <= 120 then
         return body_goal_step(px, py, 72, 112)
     end
     -- The guaranteed east/west seam is the northern y=56..60 cross. Once
@@ -6306,6 +6312,16 @@ while frames < LIMIT do
                 end
                 if mirror_route_active or no_damage_frames > 120
                     or not can_step(px, py, mirror_step) then
+                    -- Re-snapshot a Moth that has left its snapshot. The
+                    -- route kept walking to where it had been (122,136)
+                    -- while it sat at (75,8), and the pursuit and that route
+                    -- traded UP and DOWN for 17,000 frames (Sauran
+                    -- stage-4 court hold 0, #929).
+                    if mirror_route_active
+                        and math.max(math.abs(target.x - mirror_route_x),
+                            math.abs(target.y - mirror_route_y)) > 24 then
+                        mirror_route_active = false
+                    end
                     if not mirror_route_active then
                         mirror_route_x, mirror_route_y = target.x, target.y
                         mirror_route_active = true
