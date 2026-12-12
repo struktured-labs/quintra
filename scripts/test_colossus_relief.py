@@ -13,6 +13,10 @@ and the hit share of stages 1-6: 50, 27 (#951; was 50), 25 (#661) and 60, 50,
 the Sun Golem's 80 (stage 7, #943), and stage 8's full 100 as the control
 that a stage-7 change leaves its neighbour alone.
 
+Per hero on stage 2 (player.class_id poked before the shots): Corvin and
+Vespine keep 3/4 of the share (#815, #936), and on stage 2 only Corvin keeps
+67% and Picsean 60% of that (#957): 27, 27, 13, 16, 20.
+
 The hit share is measured, not read: one hostile shot lands with the cut
 off (FIGHT_SOAK_OFF) for the raw loss T, then the same shot with an empty
 carry. The cut keeps floor(T * pct / 100) and carries the rest, so
@@ -28,6 +32,7 @@ CARRY = addr("_colossus_soak_carry")
 SOAK_OFF = 0xFF
 SHOT_DAMAGE = 8
 HP_PCT = {4: 114, 5: 102}                       # stage index -> Normal HP
+CLASS_PCT = {1: (27, 27, 13, 16, 20)}             # stage index -> per class_id
 HIT_PCT = {0: 50, 1: 27, 2: 25, 3: 60, 4: 50, 5: 50, 6: 80, 7: 100}
 
 
@@ -94,12 +99,25 @@ def main():
                   f"{'ok' if ok else 'FAIL'}")
             if not ok:
                 bad.append(f"stage {stage + 1} hit share {pct:g}% != {HIT_PCT[stage]}%")
+            for cls, want in enumerate(CLASS_PCT.get(stage, ())):
+                home = pb.memory[PL]
+                pb.memory[PL] = cls
+                raw, _ = hit_once(pb, SOAK_OFF)
+                lost, carry = hit_once(pb, 0)
+                pb.memory[PL] = home
+                pct = (100 * lost + carry) / raw
+                ok = pct == want
+                print(f"[colossus-relief] stage {stage + 1} class {cls} raw {raw} -> "
+                      f"lost {lost} carry {carry}: {pct:g}% (want {want}%) "
+                      f"{'ok' if ok else 'FAIL'}")
+                if not ok:
+                    bad.append(f"stage {stage + 1} class {cls} share {pct:g}% != {want}%")
         finally:
             pb.stop(save=False)
     if bad:
         print(f"[colossus-relief] FAIL {bad}")
         return 1
-    print("[colossus-relief] PASS Normal relief: stage 5/6 HP and stage 1-8 hit shares")
+    print("[colossus-relief] PASS Normal relief: stage 5/6 HP and stage 1-8 hit shares, stage-2 per hero")
     return 0
 
 
