@@ -22,6 +22,7 @@
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/procgen.h"
+#include "game/churn_room.h"
 #include "game/crux_room.h"
 #include "game/ferry_room.h"
 #include "game/pack_alpha.h"
@@ -120,7 +121,9 @@ u8 rime_pick_cell(void) BANKED {
     // takes the first free side cell from 3 up instead of the deepest, so
     // it is met early but after the two opening combat rooms; cell 1 is
     // the fallback. Mirrored by crux_cell_candidates in quintra_topology.py.
-    crux = (run_state.bosses_beaten == CRUX_STAGE) ? 1 : 0;
+    // Shadow Keep's Turret Churn (#997) takes its cell the same way.
+    crux = (run_state.bosses_beaten == CRUX_STAGE
+        || run_state.bosses_beaten == CHURN_STAGE) ? 1 : 0;
     // Toxic Mire hosts the Mire Ferry (#996) with the Rime chamber's own
     // deepest-free-cell scan below. Mirrored by ferry_cell_candidates.
     if (run_state.world_mode
@@ -179,6 +182,7 @@ u8 rime_prepare(void) BANKED {
     rime_live = 0;
     if (run_state.bosses_beaten == CRUX_STAGE) return crux_prepare();
     if (run_state.bosses_beaten == FERRY_STAGE) return ferry_prepare();
+    if (run_state.bosses_beaten == CHURN_STAGE) return churn_prepare();
     if (!procgen_current_room_is_large || room_world_width < ROOM_WIDE_W_PX
         || room_world_height < ROOM_WIDE_H_PX) return 0;
     // Decline (ordinary room) if something that must persist sits in the
@@ -263,6 +267,7 @@ void rime_reset(void) BANKED {
     if (!rime_live) return;
     if (rime_live == 2) { crux_reset(); return; }
     if (rime_live == 3) { ferry_reset(); return; }
+    if (rime_live == 4) { churn_reset(); return; }
     rime_restore();
     // Puzzle state only: HP, MP and run-long Pack charges are untouched.
     player.x = (i16)PX(1);
@@ -370,6 +375,7 @@ void rime_tick(void) BANKED {
     if (!rime_art_ok) { rime_art_load(); rime_art_ok = 1; }
     if (rime_live == 2) { crux_tick(); return; }
     if (rime_live == 3) { ferry_tick(); return; }
+    if (rime_live == 4) { churn_tick(); return; }
     new_monsters_in_room = 1;
     rime_frame++;
     if (room_freeze_beats && !(rime_frame & 3)) room_freeze_beats--;

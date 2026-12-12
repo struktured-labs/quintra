@@ -354,6 +354,7 @@ def rime_cell_candidates(run_seed: int, stage: int) -> list[int]:
 
 
 CRUX_STAGE = 2
+CHURN_STAGE = 5
 
 
 def crux_cell_candidates(run_seed: int, stage: int) -> list[int]:
@@ -361,8 +362,9 @@ def crux_cell_candidates(run_seed: int, stage: int) -> list[int]:
 
     The cartridge takes the first candidate. About one seed in 200 has
     none (cell 2 is never used), and that floor simply has no chamber.
+    Shadow Keep's Turret Churn (#997) picks its cell by the same scan.
     """
-    if stage != CRUX_STAGE:
+    if stage not in (CRUX_STAGE, CHURN_STAGE):
         return []
     size = dungeon_size(stage)
     entry = dungeon_entry_cell(size, run_seed, stage)
@@ -400,8 +402,8 @@ def _deepest_free_cells(run_seed: int, stage: int) -> list[int]:
 
 def rime_reserved_cells(run_seed: int, stage: int) -> set[int]:
     """The cell that hosts an authored chamber: the first candidate of the
-    Rime chamber (Verdant Hollow), the Crucible (Ember Depths) or the Mire
-    Ferry (Toxic Mire)."""
+    Rime chamber (Verdant Hollow), the Crucible (Ember Depths), the Mire
+    Ferry (Toxic Mire) or the Turret Churn (Shadow Keep)."""
     return (set(rime_cell_candidates(run_seed, stage)[:1])
             | set(crux_cell_candidates(run_seed, stage)[:1])
             | set(ferry_cell_candidates(run_seed, stage)[:1]))
