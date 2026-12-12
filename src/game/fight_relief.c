@@ -41,8 +41,10 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     return (u8)(v / 100);
 }
 
-static const u8 body_hit_pct[5] = { 100, 50, 100, 100, 50 };
-// grokbot call on #710: Vespine (6 HP) also takes 75% of enemy shots.
+// #710: Vespine 25 (was 50): with 8 HP and 75% shots she still died in 48%
+// of stage-3 Normal rooms, mostly to Fold Star contact; 25 brings her to 40%.
+static const u8 body_hit_pct[5] = { 100, 50, 100, 100, 25 };
+// grokbot call on #710: Vespine also takes 75% of enemy shots.
 static const u8 shot_hit_pct[5] = { 100, 100, 100, 100, 75 };
 // No WRAM of its own (the stack floor has no byte to spare): it shares
 // colossus_soak_carry. The two never touch the same hit, since this skips

@@ -25,8 +25,9 @@ u8 fight_colossus_soak(u8 taken) BANKED;
 // #710: on Normal, a dungeon enemy body's touch (not a shot, not a giant)
 // costs this percent of its hit, per class (class_id order), with a carried
 // remainder like fight_colossus_soak (outside boss rooms).
-// Enemy shots (ENT_PROJECTILE) use a second per-class table, Vespine 75. Sauran and Vespine are the short-reach
-// melee heroes who trade contact every fight. 100 leaves a class unchanged.
+// Sauran 50, Vespine 25. Enemy shots (ENT_PROJECTILE) use a second per-class
+// table, Vespine 75. Sauran and Vespine are the short-reach melee heroes who
+// trade contact every fight. 100 leaves a class unchanged.
 u8 fight_body_share(u8 idx, u8 taken) BANKED;
 // After a contact hit has set the hero's recovery: the Fold Star rule above.
 void fight_contact_recover(u8 idx) BANKED;
