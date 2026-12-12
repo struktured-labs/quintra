@@ -18,10 +18,11 @@ void fight_stop_thaw(void) BANKED {
 // phase: projectiles, body, Kilnbacks and floor brands alike. Damage comes
 // in whole half-hearts, so the cut is carried as a remainder.
 // #202: one slot per stage; 100 leaves that Colossus's hits unchanged.
-// Stages 4-6 are lane 4's, 7-9 (Golden golem, Blood Hydra, Void Lord) lane 7's.
+// #943: the stage-7 Sun Golem keeps 80 (at 100 it killed 70% of seeded
+// average-tier fights for every hero; the other Colossi median 45%).
 #define COLOSSUS_HIT_STAGES 9
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    50, 50, 25,  60, 50, 50,  100, 100, 100 };
+    50, 50, 25,  60, 50, 50,  80, 100, 100 };
 // Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
 // authored fight (authored_fight() in scripts/test_boss_identity.py). A real
 // carry is always under 100.
