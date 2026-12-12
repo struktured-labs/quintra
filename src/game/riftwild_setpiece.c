@@ -1209,10 +1209,10 @@ static void dress_slow(u8 *tp, u8 *ap, u8 i, u8 h) {
     *ap = cell_attr;
 }
 
-// Hot path of the dress pass in hand-written SM83 (#755): blank cells and
-// plain or clumped ground (RWK_GRASS..RWK_MUD), the bulk of a field. It
-// walks the run from tp until a cell it does not own (trail, canopy, crag,
-// the slow kinds, or the stamp range)
+// Hot path of the dress pass in hand-written SM83 (#755): blank cells,
+// plain or clumped ground (RWK_GRASS..RWK_MUD) and canopy/crag quarters
+// (RWK_TREE, RWK_CRAG), the bulk of a field. It walks the run from tp until
+// a cell it does not own (trail, the slow kinds, or the stamp range)
 // and returns (hb << 8) | cells done; the C loop takes that cell as before.
 // Same answers as the C cases it replaces: MIX/BLK per orientation, then
 // grass marks or the snow/sand/mud alternate art. A run that meets the
@@ -1276,7 +1276,97 @@ __asm
     or a,a
     jp z,10090$
     cp a,#RWK_PATH
+    jp c,10001$
+    jp z,10099$
+    cp a,#RWK_SLOW
     jp nc,10099$
+    ; canopy / crag quarter: attr |= 0x08, then LONE unless the cell's
+    ; aligned 2x2 block is whole, else TL + dl_par + PAR(i)
+    ld b,a
+    ldhl sp,#4
+    ld a,(hl+)
+    ld h,(hl)
+    ld l,a
+    add hl,de
+    set 3,(hl)
+    ldhl sp,#8
+    ld c,(hl)
+    ld a,(#_dl_vertical)
+    or a,a
+    jr nz,10042$
+    ; WHOLE_H: rw_block_ok[dl_brow + (i >> 4)] & rw_bit[(i >> 1) & 7]
+    ld a,c
+    swap a
+    and a,#0x0F
+    ld hl,#_dl_brow
+    add a,(hl)
+    ld hl,#_rw_block_ok
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    ldhl sp,#3
+    ld (hl),a
+    ld a,c
+    srl a
+    and a,#7
+    ld hl,#_rw_bit
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    ldhl sp,#3
+    and a,(hl)
+    jr z,10046$
+    ld a,c
+    and a,#1
+    jr 10044$
+10042$:
+    ; WHOLE_V: rw_block_ok[(i & 0xFE) + dl_bhi] & dl_bbit
+    ld a,c
+    and a,#0xFE
+    ld hl,#_dl_bhi
+    add a,(hl)
+    ld hl,#_rw_block_ok
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    ld hl,#_dl_bbit
+    and a,(hl)
+    jr z,10046$
+    ld a,c
+    and a,#1
+    add a,a
+10044$:
+    ld hl,#_dl_par
+    add a,(hl)
+    ld c,a
+    ld a,b
+    cp a,#RWK_TREE
+    ld a,#RWA_TREE_TL
+    jr z,10045$
+    ld a,#RWA_CRAG_TL
+10045$:
+    add a,c
+    ld (de),a
+    jp 10090$
+10046$:
+    ld a,b
+    cp a,#RWK_TREE
+    ld a,#RWA_TREE_LONE
+    jr z,10047$
+    ld a,#RWA_CRAG_LONE
+10047$:
+    ld (de),a
+    jp 10090$
+10001$:
     ldhl sp,#0
     ld (hl),a
     ldhl sp,#8
