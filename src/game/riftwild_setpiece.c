@@ -246,9 +246,12 @@ static u8 den_here;
 static u8 cave_here;   // cave-merchant footprint (secret_merchant.c)
 
 // Out-of-field neighbours read as the tree line, matching tiles_area.c.
+// One call, no nested cell_ptr/tile_at: shorelines read 4-8 of these a
+// cell on every streamed line (#755).
 static u8 view_at(u8 x, u8 y) {
     if (x >= ROOM_WIDE_W_TILES || y >= ROOM_WIDE_H_TILES) return BGT_TREE;
-    return tile_at(x, y);
+    if (y < ROOM_H && x >= ROOM_W) return sp_row_hi[y][(u8)(x - ROOM_W)];
+    return sp_row_lo[y][x];
 }
 
 
@@ -1030,6 +1033,149 @@ static u8 block_whole(u8 x, u8 y) {
     return rw_block_ok[(u8)((y >> 1) << 1) + (x >> 4)] & rw_bit[(x >> 1) & 7];
 }
 
+// Shorelines (#755). A pond or sinkhole cell picks its edge piece from
+// which neighbours are land (not the same body; off-field reads as the
+// tree line, as view_at()). shore_mask() reads all eight in SM83:
+// bit 0 N, 1 S, 2 W, 3 E, 4 NW, 5 NE, 6 SW, 7 SE. The cardinal nibble
+// then indexes the piece and its flips; the tables are the old branch
+// ladder written out (land 4: LONE; land 3: CAP_N / CAP_W, flipped toward
+// the open side; N+S or W+E: STRAIT_H / STRAIT_V; else NW / N / W with
+// the S-only and E-only flips).
+static u8 sm_x, sm_y, sm_body;
+static const u8 rw_shore_id[16] = {
+    0, RWA_SHORE_N, RWA_SHORE_N, RWA_SHORE_STRAIT_H,
+    RWA_SHORE_W, RWA_SHORE_NW, RWA_SHORE_NW, RWA_SHORE_CAP_W,
+    RWA_SHORE_W, RWA_SHORE_NW, RWA_SHORE_NW, RWA_SHORE_CAP_W,
+    RWA_SHORE_STRAIT_V, RWA_SHORE_CAP_N, RWA_SHORE_CAP_N, RWA_SHORE_LONE
+};
+static const u8 rw_hole_id[16] = {
+    0, RWA_HOLE_N, RWA_HOLE_N, RWA_HOLE_STRAIT_H,
+    RWA_HOLE_W, RWA_HOLE_NW, RWA_HOLE_NW, RWA_HOLE_CAP_W,
+    RWA_HOLE_W, RWA_HOLE_NW, RWA_HOLE_NW, RWA_HOLE_CAP_W,
+    RWA_HOLE_STRAIT_V, RWA_HOLE_CAP_N, RWA_HOLE_CAP_N, RWA_HOLE_LONE
+};
+static const u8 rw_shore_attr[16] = {
+    0, 0x08, 0x48, 0x08, 0x08, 0x08, 0x48, 0x08,
+    0x28, 0x28, 0x68, 0x28, 0x08, 0x08, 0x48, 0x08
+};
+
+static u8 shore_mask(void) __naked {
+__asm
+    ld d,#0
+    ld a,(#_sm_x)
+    ld b,a
+    ld a,(#_sm_y)
+    ld c,a
+    dec c               ; N
+    call 30000$
+    jr z,30101$
+    set 0,d
+30101$:
+    dec b               ; NW
+    call 30000$
+    jr z,30102$
+    set 4,d
+30102$:
+    inc b               ; NE
+    inc b
+    call 30000$
+    jr z,30103$
+    set 5,d
+30103$:
+    inc c               ; E
+    call 30000$
+    jr z,30104$
+    set 3,d
+30104$:
+    inc c               ; SE
+    call 30000$
+    jr z,30105$
+    set 7,d
+30105$:
+    dec b               ; S
+    call 30000$
+    jr z,30106$
+    set 1,d
+30106$:
+    dec b               ; SW
+    call 30000$
+    jr z,30107$
+    set 6,d
+30107$:
+    dec c               ; W
+    call 30000$
+    jr z,30108$
+    set 2,d
+30108$:
+    ld a,d
+    ret
+    ; Z if the tile at (B, C) is sm_body. Keeps B, C, D.
+30000$:
+    ld a,b
+    cp a,#ROOM_WIDE_W_TILES
+    jr nc,30090$
+    ld a,c
+    cp a,#ROOM_WIDE_H_TILES
+    jr nc,30090$
+    cp a,#ROOM_H
+    jr nc,30010$
+    ld a,b
+    cp a,#ROOM_W
+    jr c,30010$
+    sub a,#ROOM_W
+    ld e,a
+    ld hl,#_sp_row_hi
+    jr 30020$
+30010$:
+    ld e,b
+    ld hl,#_sp_row_lo
+30020$:
+    ld a,c
+    add a,a
+    add a,l
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl+)
+    ld h,(hl)
+    add a,e
+    ld l,a
+    adc a,h
+    sub a,l
+    ld h,a
+    ld a,(hl)
+    jr 30095$
+30090$:
+    ld a,#BGT_TREE
+30095$:
+    ld hl,#_sm_body
+    cp a,(hl)
+    ret
+__endasm;
+}
+
+static u8 dress_shore(u8 tile, u8 a, u8 x, u8 y, u8 h) {
+    u8 m;
+    sm_x = x; sm_y = y; sm_body = tile;
+    m = shore_mask();
+    if (m & 0x0F) {
+        cell_attr = a | rw_shore_attr[m & 0x0F];
+        return tile == BGT_WILD_WATER ? rw_shore_id[m & 0x0F]
+            : rw_hole_id[m & 0x0F];
+    }
+    // Inner corners: all cardinals are body, a diagonal is land. One tile
+    // plus flips covers NW/NE/SW/SE and rounds diamond lakes.
+    m >>= 4;
+    if (m) {
+        cell_attr = a | 0x08 | ((m & 1) ? 0 : (m & 2) ? 0x20
+            : (m & 4) ? 0x40 : (u8)(0x20 | 0x40));
+        return tile == BGT_WILD_WATER ? RWA_SHORE_INNER : RWA_HOLE_INNER;
+    }
+    cell_attr = a | ((h & 0x40) ? 0x20 : 0);
+    return tile;
+}
+
 static u8 dress_cell(u8 tile, u8 a, u8 x, u8 y, u8 h) {
     u8 i;
     if (x >= rw_box_x0 && x < rw_box_x1 && y >= rw_box_y0 && y < rw_box_y1) {
@@ -1042,6 +1188,8 @@ static u8 dress_cell(u8 tile, u8 a, u8 x, u8 y, u8 h) {
             }
         }
     }
+    if (tile == BGT_WILD_WATER || tile == BGT_WILD_HOLE)
+        return dress_shore(tile, a, x, y, h);
     // Undressed ids leave the cell exactly as the base renderer drew it.
     switch (tile) {
         case BGT_CRYSTAL:
@@ -1095,71 +1243,6 @@ static u8 dress_cell(u8 tile, u8 a, u8 x, u8 y, u8 h) {
         case BGT_FLOOR:
             cell_attr = BGPAL_DOOR | 0x08 | ((h & 0x40) ? 0x20 : 0);
             return RWA_FLAGSTONE;
-        case BGT_WILD_WATER:
-        case BGT_WILD_HOLE: {
-            u8 body = tile;
-            u8 n = view_at(x, (u8)(y - 1)) != body;
-            u8 s = view_at(x, (u8)(y + 1)) != body;
-            u8 w = view_at((u8)(x - 1), y) != body;
-            u8 e = view_at((u8)(x + 1), y) != body;
-            u8 id_n = (body == BGT_WILD_WATER) ? RWA_SHORE_N : RWA_HOLE_N;
-            u8 id_w = (body == BGT_WILD_WATER) ? RWA_SHORE_W : RWA_HOLE_W;
-            u8 id_nw = (body == BGT_WILD_WATER) ? RWA_SHORE_NW : RWA_HOLE_NW;
-            u8 id_in = (body == BGT_WILD_WATER) ? RWA_SHORE_INNER : RWA_HOLE_INNER;
-            u8 flip = (u8)((s && !n) ? 0x40 : 0);
-            u8 land = (u8)(n + s + w + e);
-            u8 water = body == BGT_WILD_WATER;
-            if (e && !w) flip |= 0x20;
-            // Pieces the edge/corner set cannot express (tiles pass).
-            if (land == 4) {
-                cell_attr = a | 0x08;
-                return water ? RWA_SHORE_LONE : RWA_HOLE_LONE;
-            }
-            if (land == 3) {
-                cell_attr = a | 0x08;
-                if (!s) return water ? RWA_SHORE_CAP_N : RWA_HOLE_CAP_N;
-                if (!n) { cell_attr |= 0x40;
-                    return water ? RWA_SHORE_CAP_N : RWA_HOLE_CAP_N; }
-                if (!e) return water ? RWA_SHORE_CAP_W : RWA_HOLE_CAP_W;
-                cell_attr |= 0x20;
-                return water ? RWA_SHORE_CAP_W : RWA_HOLE_CAP_W;
-            }
-            if (land == 2 && ((n && s) || (w && e))) {
-                cell_attr = a | 0x08;
-                if (n) return water ? RWA_SHORE_STRAIT_H : RWA_HOLE_STRAIT_H;
-                return water ? RWA_SHORE_STRAIT_V : RWA_HOLE_STRAIT_V;
-            }
-            if ((n || s) && (w || e)) {
-                cell_attr = a | 0x08 | flip;
-                return id_nw;
-            }
-            if (n || s) {
-                cell_attr = a | 0x08 | flip;
-                return id_n;
-            }
-            if (w || e) {
-                cell_attr = a | 0x08 | flip;
-                return id_w;
-            }
-            // Inner corners: all cardinals are body, a diagonal is land.
-            // One tile plus flips covers NW/NE/SW/SE and rounds diamond lakes.
-            {
-                u8 nw = view_at((u8)(x - 1), (u8)(y - 1)) != body;
-                u8 ne = view_at((u8)(x + 1), (u8)(y - 1)) != body;
-                u8 sw = view_at((u8)(x - 1), (u8)(y + 1)) != body;
-                u8 se = view_at((u8)(x + 1), (u8)(y + 1)) != body;
-                if (nw || ne || sw || se) {
-                    if (nw) flip = 0;
-                    else if (ne) flip = 0x20;
-                    else if (sw) flip = 0x40;
-                    else flip = (u8)(0x20 | 0x40);
-                    cell_attr = a | 0x08 | flip;
-                    return id_in;
-                }
-            }
-            cell_attr = a | ((h & 0x40) ? 0x20 : 0);
-            break;
-        }
         default:
             break;
     }
