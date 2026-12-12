@@ -343,6 +343,10 @@ exit_confirm_phase = 0
 local CLASS = tonumber(os.getenv("QUINTRA_BOT_CLASS") or "0") or 0
 local RUN = tonumber(os.getenv("QUINTRA_BOT_RUN") or "0") or 0
 local BOOT_EXTRA = tonumber(os.getenv("QUINTRA_BOT_BOOT_EXTRA") or "0") or 0
+-- Frames the hero stands idle after a checkpoint resume (#914). A resumed
+-- contract otherwise replays one deterministic trajectory that any cycle
+-- change flips; a few small holds give the contract several trajectories.
+local RESUME_HOLD = tonumber(os.getenv("QUINTRA_BOT_RESUME_HOLD") or "0") or 0
 -- Normal remains the authored balance target. Specific reachability/fixture
 -- diagnostics may opt into the cartridge's coarse tester assist so a harder
 -- earlier boss cannot prevent them from ever reaching the system under test.
@@ -4589,6 +4593,7 @@ if not RESUME_STATE then
     end
     quintra_wait_live_room()
 else
+    for _ = 1, RESUME_HOLD do tick(0) end
     if DEBUG then
         debug_log(string.format("BOTRESUME class=%d frame=%d screen=%d room=%d",
             CLASS, FC ~= 0 and read16(FC) or 0,
