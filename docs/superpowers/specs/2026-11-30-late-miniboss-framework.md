@@ -49,10 +49,11 @@ ring tiles and the markers are appended OAM written by
 and after the bank-25 extras, below slot 35. The hitbox is the 15x15 core,
 as for the Basilisk and the colossi.
 
-Pose tiles are VRAM bank-1 OBJ 88..103 (idle), 104..119 (tell) and 40..55
-(strike). Those ranges belong to the Hexa limbs / Cinder Rex roar and the
-Spider, Mire and Hydra bodies; none exists in a Shadow Keep Warden room
-and each owner reloads its art on its own spawn.
+Pose tiles are VRAM bank-1 OBJ 88..103 (idle), 104..119 (tell), 40..55
+(strike) and 120..127 (the idle wingbeat's eight outer ring tiles).
+Those ranges belong to the Hexa limbs / Cinder Rex roar and the Spider,
+Mire and Hydra bodies; none exists in a Shadow Keep Warden room and each
+owner reloads its art on its own spawn.
 
 ## Gloam Reaver (proposed numbers)
 
@@ -79,8 +80,21 @@ needs no change. `scripts/check_cartridge.py` expects the new size.
 ## Art
 
 `scripts/gen_gloam_art.py` turns the ASCII half-grids in
-`scripts/gloam_reaver_grids.json` into `src/render/late_miniboss_art.{c,h}`.
-The grids are a hand-drawn placeholder pending the owner's GPT Image pass.
+`scripts/gloam_reaver_grids.json` into `src/render/late_miniboss_art.{c,h}`
+(`--png OUT.png` writes a preview sheet in Shadow Keep's OBJ palette). The
+art is hand-drawn: a horned, bat-winged shadow wraith with a glowing chest
+core, sickle claws and a smoke tail, so it never reads as the hooded,
+scythe-carrying Reaper Colossus that rules the same stage.
+
+- **Idle**: wings spread at 45 degrees, V-shaped glare. Two-frame wingbeat:
+  on alternate 16-frame beats while resting, `late_miniboss_draw()` swaps
+  the eight outer ring tiles for a downstroke frame at bank-1 OBJ 120..127
+  (also Hexa/Cinder Rex space, absent here). The centre 2x2 never changes.
+- **Wind-up tell**: wings wrapped tight round the body, wrist hooks up,
+  eyes and core blazing through the gap. The silhouette shrinks from 32 to
+  about 22 px wide, on top of the tell-palette strobe and the markers.
+- **Strike**: wings flung flat to the full 32 px, jaw open, both claws
+  slashing out and down as bright blades.
 
 ## Test
 
