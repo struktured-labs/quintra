@@ -169,7 +169,11 @@ def main():
                 hit = pb.memory[PL + 2]
                 break
         assert hit == before - 2, (before, hit, bg(pb, *hazard), 'vein damage')
-        assert pb.memory[PL + 15] == 45
+        # The hit opens the 45-frame window. A faster game loop can also
+        # run that window's first countdown inside the same emulated frame
+        # (#950 reads 44), so accept either phase; a stale or missing window
+        # still fails.
+        assert pb.memory[PL + 15] in (44, 45), pb.memory[PL + 15]
         after = pb.memory[PL + 2]
         while pb.memory[ACTIVE] and pb.memory[U] < 88:
             clear_enemy_shots(pb)
