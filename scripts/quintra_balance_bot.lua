@@ -3988,6 +3988,21 @@ function door_step(px, py)
         end
         return fallback
     end
+    -- #203: the tile graph needs a free 2x2-tile body cell, but the real
+    -- body slips through one-tile gaps. A Farfold Cache's crystal frame has
+    -- exactly such gaps: a Wolfkin chasing loot walked inside it, the graph
+    -- then saw a 20-cell pocket with no door, and the pilot jittered UP/DOWN
+    -- for 87k frames (Endurance, seed 2064128722). When the graph cannot
+    -- reach the wanted door of a compact room, walk the exact one-pixel body
+    -- route to that door's approach point; the graph takes over once out.
+    if not target and wanted ~= nil and not in_world
+        and QUINTRA_ARENA_W <= 160 and QUINTRA_ARENA_H <= 136
+        and pixel_feet_blocked(px, py) + pixel_body_obstacles(px, py) == 0 then
+        local gx = (wanted == 1) and 128 or ((wanted == 3) and 16 or 72)
+        local gy = (wanted == 0) and 16 or ((wanted == 2) and 104 or 60)
+        local exact = exact_body_goal_step(px, py, gx, gy)
+        if exact ~= nil and exact ~= 0 then return exact end
+    end
     if not target then
         local route_fallback = wanted ~= nil and CARD_KEYS[wanted + 1]
             or KEY_DOWN
