@@ -141,6 +141,16 @@ def routing() -> None:
     gx, gy = pilot.WORLD_GATE_CELL
     act = route(obs(field(), 8, gx * 8 - 2, gy * 8 - 8, 0x04))
     check(act == 0, "standing on the arch holds still (the cart takes the portal)")
+    # Water east of the arch (gate 21 after stage 8): the aligned cell (10, 8)
+    # is never open, so approach from (9, 8) and step onto the portal.
+    pilot.reset_pilot()
+    pond = field()
+    for y in range(6, 11):
+        for x in (11, 12):
+            pond[y * 31 + x] = 97
+    act = route(obs(pond, 8, 62, 56, 0x04))
+    check(act == ACTION_RIGHT, f"a pond beside the arch: approach from the west (got {act:#x})")
+    check(route(obs(pond, 8, 73, 56, 0x04)) == 0, "on the portal with water east of it: hold")
     # Warden not cleared yet: region 1's goal is the guard screen, not the arch.
     check(pilot.world_goal_screen(obs(field(), 0, 0, 0, 0x00)) == (3, False),
           "an uncleared Warden comes before the arch")

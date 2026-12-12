@@ -442,12 +442,27 @@ def route_world(obs: dict) -> int | None:
             # The Warden's field: the hostile branch fights it once it shows.
             # Until then hold the arrival pose rather than wander off-screen.
             return 0
-        goals = {WORLD_GATE_CELL}
-        if start in goals:
-            gx, gy = WORLD_GATE_CELL[0] * 8 - 2, WORLD_GATE_CELL[1] * 8 - 8
-            # Aligned, the feet centre (x+8, y+12) is on the portal tile.
-            return axis_action(gx - obs["x"], gy - obs["y"]) \
-                if (obs["x"], obs["y"]) != (gx, gy) else 0
+        # room.c takes the portal when the feet centre (x + 8, y + 12) is on
+        # it: x 72..79, y 52..59 for the arch at (10, 8). Terrain may fill
+        # the tile east of it (a pond beside gate 21 after stage 8 kept the
+        # aligned cell (10, 8) from ever reading open), so approach from
+        # whichever neighbouring cell is open and finish pixel by pixel.
+        ax, ay = WORLD_GATE_CELL
+        if 8 * ax - 8 <= obs["x"] <= 8 * ax - 1 and 8 * ay - 12 <= obs["y"] <= 8 * ay - 5:
+            return 0
+        goals = {c for c in ((ax, ay), (ax - 1, ay))
+                 if cell_open(tiles, room_w, room_h, *c)}
+        if start in goals or not goals:
+            tx, ty = 8 * ax - 7, 8 * ay - 8
+            for step in (axis_action(tx - obs["x"], 0) if tx != obs["x"] else 0,
+                         axis_action(0, ty - obs["y"]) if ty != obs["y"] else 0):
+                if step:
+                    dx, dy = pad_delta(step)
+                    if pose_open(obs, obs["x"] + dx, obs["y"] + dy):
+                        return step
+            if start in goals:
+                return axis_action(tx - obs["x"], ty - obs["y"])
+            return None
         found, parent = _bfs(tiles, room_w, room_h, start, goals)
         if found is None:
             return None
