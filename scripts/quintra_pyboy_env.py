@@ -356,6 +356,12 @@ class QuintraPyBoyEnv:
                 "x": x, "y": y,
                 "vx": self._i8(mem[base + 10]), "vy": self._i8(mem[base + 11]),
                 "hp": mem[base + 14], "state": mem[base + 15],
+                # entity_t.hitbox: 4-bit width, 4-bit height from (x, y).
+                # Most small bodies are 6x6 (enemy_spawn.c), not 16x16.
+                "hitbox": mem[base + 25],
+                # EF_ON_SCREEN: a wide-room body outside the camera sleeps
+                # and shots pass through it (entity_visibility.c, #893).
+                "on_screen": bool(flags & 0x04),
                 # The giant's current movement pattern and its phase timer
                 # are the same public runtime state sampled by the mGBA
                 # controller trace. They let an offline policy learn a

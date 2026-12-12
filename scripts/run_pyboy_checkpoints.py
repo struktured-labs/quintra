@@ -145,6 +145,32 @@ def grid_step_action(obs: dict, start: tuple[int, int],
     return axis_action(dx, dy)
 
 
+VIEW_W, VIEW_H = 160, 136   # ROOM_VIEW_W_PX / ROOM_VIEW_H_PX
+
+
+def target_awake_from(obs: dict, enemy: dict, px: int, py: int) -> bool:
+    """Would the camera at hero pose (px, py) keep ``enemy`` awake?
+
+    In a room wider or taller than the view, entity_visibility.c clears
+    EF_ON_SCREEN on bodies outside the camera (+-15 px), and combat.c only
+    lets shots hit EF_ON_SCREEN bodies. Corvin fired 600+ frames through a
+    sleeping Bomber 20 px above the view (stage 4 room 76, #893). The camera
+    follows the hero at anchor (view - 16) / 2 (entity_world_draw.c
+    world_camera_step); its 2 px easing and the 16 px refresh sector are
+    covered by testing the bare view, not the 15 px slack.
+    """
+    world_w = obs.get("world_width") or VIEW_W
+    world_h = obs.get("world_height") or VIEW_H
+    if world_w <= VIEW_W and world_h <= VIEW_H:
+        return True
+    cam_x = max(0, min(world_w - VIEW_W, px - (VIEW_W - 16) // 2)) \
+        if world_w > VIEW_W else 0
+    cam_y = max(0, min(world_h - VIEW_H, py - (VIEW_H - 16) // 2)) \
+        if world_h > VIEW_H else 0
+    return (cam_x <= enemy["x"] < cam_x + VIEW_W
+            and cam_y <= enemy["y"] < cam_y + VIEW_H)
+
+
 def hostile_firing_action(obs: dict, enemy: dict, max_range: int,
                           *, player_x: int | None = None,
                           player_y: int | None = None) -> int:
@@ -159,18 +185,37 @@ def hostile_firing_action(obs: dict, enemy: dict, max_range: int,
     tiles, room_w, room_h = observation_grid(obs)
     px = obs["x"] if player_x is None else player_x
     py = obs["y"] if player_y is None else player_y
+    if "on_screen" in enemy:
+        # #893: a sleeping wide-room body takes no hits. From the current
+        # pose trust the cart's flag; from a candidate pose, its camera.
+        if player_x is None and player_y is None:
+            if not enemy["on_screen"]:
+                return 0
+        elif not target_awake_from(obs, enemy, px, py):
+            return 0
     # Player projectiles begin at +2 with a 7px box. Aim from their centre;
     # enemy entities use a 16px weak point even when a colossal BG projection
     # surrounds it.
     sx, sy = px + 6, py + 6
     ex, ey = enemy["x"] + 8, enemy["y"] + 8
+    tol_x = tol_y = 9
+    hitbox = enemy.get("hitbox", 0)
+    if 0x11 <= hitbox <= 0xDD and hitbox & 0x0F:
+        # #893: the cart hits on entity_t.hitbox (w, h from x, y;
+        # combat.c SHOT_MISSES). Small bodies are 6x6 at their corner, so
+        # the 16px model above passed shots 2px beside a Frost Lancer for
+        # 2000 frames. A 7px shot overlaps when the centres are closer
+        # than (7 + size) / 2; keep a pixel of margin.
+        w, h = hitbox >> 4, hitbox & 0x0F
+        ex, ey = enemy["x"] + w // 2, enemy["y"] + h // 2
+        tol_x, tol_y = (7 + w) // 2 - 1, (7 + h) // 2 - 1
     dx, dy = ex - sx, ey - sy
 
     candidates = []
-    if 0 < abs(dx) <= max_range and abs(dy) <= 9:
+    if 0 < abs(dx) <= max_range and abs(dy) <= tol_y:
         candidates.append((abs(dy), ACTION_RIGHT if dx > 0 else ACTION_LEFT,
                            ex, sy))
-    if 0 < abs(dy) <= max_range and abs(dx) <= 9:
+    if 0 < abs(dy) <= max_range and abs(dx) <= tol_x:
         candidates.append((abs(dx), ACTION_DOWN if dy > 0 else ACTION_UP,
                            sx, ey))
     # Eight-way aim: d-pad diagonal + A fires on the diagonal, and the
@@ -178,7 +223,8 @@ def hostile_firing_action(obs: dict, enemy: dict, max_range: int,
     # follow (room_input_dir8). A diagonal shot covers its range along the
     # diagonal, so each axis only reaches about 0.7 of it.
     diagonal_reach = max_range * 7 // 10
-    if (abs(dx) > 9 and abs(dy) > 9 and abs(abs(dx) - abs(dy)) <= 9
+    if (abs(dx) > tol_x and abs(dy) > tol_y
+            and abs(abs(dx) - abs(dy)) <= min(tol_x, tol_y)
             and max(abs(dx), abs(dy)) <= diagonal_reach):
         side = abs(abs(dx) - abs(dy))
         action = ((ACTION_RIGHT if dx > 0 else ACTION_LEFT)
@@ -584,8 +630,16 @@ def route_to_exit(obs: dict, elapsed: int) -> int:
     return grid_step_action(obs, start, dx, dy)
 
 
-def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30) -> int:
-    """Walk around hard cover until the primary attack has a clear lane."""
+def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
+                     min_reach: int = 0) -> int:
+    """Walk around hard cover until the primary attack has a clear lane.
+
+    ``min_reach`` is the caller's retreat distance. A firing pose closer than
+    that is one the caller backs out of on arrival: Picsean (retreat 56,
+    fire 96) shuttled a pixel either side of 56 px under a Frost Lancer for
+    4000 frames (stage 4 room 77, #893). Prefer poses outside it; keep the
+    nearer goals when there are none.
+    """
     tiles, room_w, room_h = observation_grid(obs)
 
     start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
@@ -595,6 +649,11 @@ def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30) -> int:
              and hostile_firing_action(obs, enemy, max_range,
                                        player_x=x * 8 - 2,
                                        player_y=y * 8 - 8)}
+    if min_reach:
+        outside = {(x, y) for x, y in goals
+                   if max(abs(enemy["x"] - (x * 8 - 2)),
+                          abs(enemy["y"] - (y * 8 - 8))) >= min_reach}
+        goals = outside or goals
     if start in goals:
         # The caller owns the separate aim/fire beat once a real cardinal lane
         # exists. Do not walk out of it here. Goals are tested at the cell's
@@ -1234,7 +1293,9 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # direction also happens to be the firing direction. Keeping them
             # separate makes controller telemetry honest and avoids spraying
             # into cover while navigating around it.
-            return route_to_hostile(obs, enemy, fire_ranges[class_id])
+            # #893: a lane inside the retreat radius only feeds the retreat
+            # above, so prefer lanes outside it.
+            return route_to_hostile(obs, enemy, fire_ranges[class_id], retreat)
 
         # A four-beat B tap; controller_action keeps A up while it releases.
         if elapsed % 180 < 4 and obs["mp"] >= 1:
