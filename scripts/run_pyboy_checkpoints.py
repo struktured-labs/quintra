@@ -630,6 +630,11 @@ def route_to_exit(obs: dict, elapsed: int) -> int:
     return grid_step_action(obs, start, dx, dy)
 
 
+# Whether the last route_to_hostile(min_reach=...) call found a lane at or
+# beyond min_reach. Read straight after the call (#912).
+_route_outside = {"found": False}
+
+
 def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
                      min_reach: int = 0) -> int:
     """Walk around hard cover until the primary attack has a clear lane.
@@ -653,6 +658,7 @@ def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
         outside = {(x, y) for x, y in goals
                    if max(abs(enemy["x"] - (x * 8 - 2)),
                           abs(enemy["y"] - (y * 8 - 8))) >= min_reach}
+        _route_outside["found"] = bool(outside)
         goals = outside or goals
     if start in goals:
         # The caller owns the separate aim/fire beat once a real cardinal lane
@@ -1283,6 +1289,23 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             lane = hostile_firing_action(obs, enemy, fire_ranges[class_id])
             if class_id in (2, 3) and lane and elapsed % 4 == 0:
                 return lane | ACTION_A
+            if (class_id in (2, 3) and not lane
+                    and not enemy["vx"] and not enemy["vy"]):
+                # #912: path-aware retreat (room-range kits; Sauran held a
+                # pose 600 frames under it on the stage-3 states). A body that is not moving cannot
+                # close the gap, so back out along the route to a lane at or
+                # beyond the retreat radius rather than straight away from
+                # it. Straight away left Corvin (court retreat 48) shuttling
+                # 1 px for 3000 frames: its only far lanes lay beneath a
+                # body in a pillar nook (stage 4 court room 66), and the
+                # route there turned back across the radius every beat.
+                _route_outside["found"] = False
+                step = route_to_hostile(obs, enemy, fire_ranges[class_id],
+                                        retreat)
+                if step and _route_outside["found"]:
+                    sx, sy = pad_delta(step & 0x0F)
+                    if max(abs(dx - sx), abs(dy - sy)) >= 16:
+                        return step
             # Retreating while holding A aims the attack away from the target.
             # Preserve spacing first, then reacquire a cardinal lane.
             return ordinary_retreat_action(obs, enemy)
