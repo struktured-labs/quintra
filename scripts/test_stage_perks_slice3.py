@@ -161,7 +161,12 @@ def oath_spend(pb, lo, hi):
 
 
 def lethal_hit(pb):
-    """One hostile shot on a 1-HP hero with no i-frames."""
+    """One hostile shot on a 1-HP hero with no i-frames.
+
+    The carry is reset first: Vespine takes a share of each shot (#906), and
+    a reset carry always lands the first one, so the hit is lethal for all.
+    """
+    pb.memory[addr("_colossus_soak_carry")] = 0
     pb.memory[PLAYER + PL_HP] = 1
     pb.memory[PLAYER + PL_IFRAMES] = 0
     plant(pb, 30, 1, 0x05, 33, 0, hitbox=0x66, dmg=2)
