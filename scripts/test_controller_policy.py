@@ -239,8 +239,29 @@ def main() -> None:
     assert [controller_action(dialog, f) for f in range(4, 8)] == [ACTION_A] * 4, \
         "per-frame callers see the same 4-frame beats"
 
+    # #976: a hazard only at the far end of the routed move (Fold Star
+    # tendrils, a Colossus contact box 24 frames out) made standing still
+    # win every tie, and the hero froze for 1,000+ frames. With the route's
+    # next frames clear, evasion may hold only briefly; a hazard within
+    # those frames still holds the hero for as long as it stays.
+    pilot.reset_pilot()
+    far = {"x": 40, "y": 56, "tiles": [1] * (20 * 17), "hostiles": [],
+           "projectiles": [], "hazards": [dict(kind="fold", delay=0,
+                                               x0=62, x1=80, y0=60, y1=76)]}
+    pads = [pilot.evade_filter(far, ACTION_RIGHT) for _ in range(40)]
+    assert pads[0] == 0, "a far hazard still pauses the route at first"
+    assert pads[-1] == ACTION_RIGHT, \
+        "evasion must not freeze a route whose near frames are clear"
+    assert pads.index(ACTION_RIGHT) <= pilot.EVADE_FREEZE_FRAMES + 1, pads
+    pilot.reset_pilot()
+    near = dict(far, hazards=[dict(kind="fold", delay=0, x0=52, x1=80, y0=60, y1=76)])
+    pads = [pilot.evade_filter(near, ACTION_RIGHT) & 0x0F for _ in range(60)]
+    assert ACTION_RIGHT not in pads, "a hazard within the next frames keeps holding"
+    pilot.reset_pilot()
+
     print("[controller-policy] PASS cardinal aim + honest approach/retreat"
-          " + no routes under full-body blockers + dialogs closed")
+          " + no routes under full-body blockers + dialogs closed"
+          " + evasion holds only for near hazards")
 
 
 if __name__ == "__main__":

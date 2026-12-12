@@ -960,7 +960,12 @@ def _first_hit(obs: dict, poses: list[tuple[int, int]]) -> int:
     return first
 
 
-_evade = {"best_hit": EVADE_HORIZON + 1, "best_pad": 0}
+_evade = {"best_hit": EVADE_HORIZON + 1, "best_pad": 0, "still": 0}
+# #976: frames evade_filter may hold the hero still against a routed move
+# whose near future is clear (no shot on it, no hazard in its next
+# EVADE_NEAR frames) before it lets the move through.
+EVADE_FREEZE_FRAMES = 20
+EVADE_NEAR = 4
 _dash = {"seq": [], "ready_at": None}   # None: ready now
 # Pad press edges, for spotting an accidental dodge-dash double tap.
 _taps = {"last_pad": 0, "press_at": {}}
@@ -986,7 +991,7 @@ def reset_pilot() -> None:
     _signature["armed"] = False
     _pace.update(rate=1.0, last=None)
     _dash.update(seq=[], ready_at=None)
-    _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0)
+    _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0, still=0)
     _blocked_doors.clear()
     _blocked_world_edges.clear()
     _world_arrival.update(screen=None, calls=0)
@@ -1061,6 +1066,23 @@ def evade_filter(obs: dict, action: int) -> int:
             best, best_key = cand, key
     _evade["best_hit"] = -best_key[0]
     _evade["best_pad"] = best
+    # #976: standing still wins every tie, so a hazard far along every route
+    # (Fold Star bloom tendrils 7-24 frames out, or a walk whose 24th frame
+    # touches a Colossus) froze the hero for 1,000+ frames. Standing is a
+    # dodge only when it beats the route on shots or on the near future. If
+    # no shot meets the route and its next EVADE_NEAR poses are clear, the
+    # routed move goes through after EVADE_FREEZE_FRAMES held. It is judged
+    # again every frame, so it stops as soon as the hazard is near.
+    if (best == 0 and pad and -base[0] > EVADE_HORIZON
+            and not hazard_score(obs, obs["x"], obs["y"])
+            and not any(hazard_score(obs, x, y)
+                        for x, y in _path(obs, pad)[:EVADE_NEAR])):
+        _evade["still"] += 1
+        if _evade["still"] > EVADE_FREEZE_FRAMES:
+            _evade["best_pad"] = pad
+            return action
+    else:
+        _evade["still"] = 0
     return (action & ~0x0F) | best
 
 
