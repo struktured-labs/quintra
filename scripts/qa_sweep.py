@@ -45,7 +45,13 @@ sys.path.insert(0, str(ROOT / "scripts"))
 CHAMPIONS = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
 TITLE, CLASS_SELECT, ROOM, BOSS, DIALOG, GAMEOVER, VICTORY = 1, 2, 5, 7, 10, 11, 12
 PLAY = (ROOM,)
-KNOWN_SOLID = {0, 2, 4, 5, 6, 8, 21, 22, 24, 25, 26, 27, 28, 29, 30, 32, 37, 38, 39}
+# 125 is BGT_ARROW_TRAP (render/tiles.h).
+KNOWN_SOLID = {0, 2, 4, 5, 6, 8, 21, 22, 24, 25, 26, 27, 28, 29, 30, 32, 37, 38, 39,
+               125}
+# Bit 7 of a room_tilemap cell is procgen's temporary reachability mark
+# (mark_spawn_reachable). It stays set for the frames a room build takes and
+# the cart's collision masks it (room_collision.c), so the detectors do too:
+# otherwise floor 19 reads as tile 147 mid-build (#891).
 
 
 def parse_stages(spec: str) -> list[int]:
@@ -140,6 +146,8 @@ def run_task(task: dict) -> dict:
                 obs = env.observe()
                 action = controller_action(obs, frame)
                 env._set_action(action)
+                if obs["tiles"]:
+                    obs["tiles"] = [t & 0x7F for t in obs["tiles"]]
                 key = (obs["room"], obs["world_screen"], obs["world_mode"])
                 if last_room is not None and key != last_room:
                     shot(frame, "room")
