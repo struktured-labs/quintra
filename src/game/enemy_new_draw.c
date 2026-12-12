@@ -14,6 +14,7 @@
 #include "render/rime_art.h"
 #include "game/player.h"
 #include "game/rime_room.h"
+#include "game/churn_room.h"
 #include "game/crux_room.h"
 #include "game/ferry_room.h"
 #include "render/tiles.h"
@@ -174,6 +175,21 @@ static void rime_draw(void) {
         && ((entity_anim_counter >> 3) & 1)) t = RIME_TILE_JAGGER_WALK;
     if (rime_charge)
         xo_put(player.x + 4, player.y - 9, RIME_TILE_PIP, 3 | 0x08);
+    if (rime_live == 4) {
+        /* Turret Churn (#997): no Jagger. One pedestal, the reset plate,
+           and the turret's aim spark, blinking while it telegraphs. */
+        rime_pedestal(CHURN_X0 + CHURN_PED_X - RIME_X0,
+            CHURN_Y0 + CHURN_PED_Y - RIME_Y0, full);
+        xo_quad((i16)((u8)(CHURN_X0 + CHURN_PLATE_X) << 3),
+            (i16)((u8)(CHURN_Y0 + CHURN_PLATE_Y) << 3), RIME_TILE_PLATE,
+            5 | 0x08);
+        if (churn_hp && (churn_tell & 4))
+            xo_put((i16)(((u8)(CHURN_X0 + CHURN_TUR_X) << 3)
+                    + (churn_head ? 4 : -4)),
+                (i16)(((u8)(CHURN_Y0 + 1) << 3) + (churn_head ? 0 : 4)),
+                RIME_TILE_PIP, 5 | 0x08);
+        return;
+    }
     xo_quad(rime_jx, rime_jy, t, (u8)(pal | 0x08));
     if (rime_live == 3) { ferry_draw(); return; }
     if (rime_live == 2) {
