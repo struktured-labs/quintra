@@ -281,6 +281,8 @@ jobs:
         run: uv run --quiet --with lupa python scripts/test_bot_prism_strike.py
       - name: Balance bot sidesteps the Reaper's scythe lane (#603)
         run: uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py
+      - name: Balance bot skips immortal Bubbles and sleeping Reaper casts (#899)
+        run: uv run --quiet --with lupa python scripts/test_bot_bubble_reaper.py
       - name: Fixed-room A/B harness scores replays (#203)
         run: uv run --quiet python scripts/test_room_harness.py
       - name: PyBoy Prism orb tiles (door carve and stale Law Lock cache)
