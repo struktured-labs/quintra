@@ -291,6 +291,7 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py
 	uv run --quiet --with lupa python scripts/test_bot_bubble_reaper.py
 	uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
+	uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
 	uv run --quiet python scripts/test_room_harness.py
 	python3 scripts/test_qa_sweep_tiles.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
