@@ -23,6 +23,7 @@
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/crux_room.h"
+#include "game/ferry_room.h"
 #include "game/pack_alpha.h"
 #include "game/rime_room.h"
 #include "game/room.h"
@@ -120,8 +121,11 @@ u8 rime_pick_cell(void) BANKED {
     // it is met early but after the two opening combat rooms; cell 1 is
     // the fallback. Mirrored by crux_cell_candidates in quintra_topology.py.
     crux = (run_state.bosses_beaten == CRUX_STAGE) ? 1 : 0;
+    // Toxic Mire hosts the Mire Ferry (#996) with the Rime chamber's own
+    // deepest-free-cell scan below. Mirrored by ferry_cell_candidates.
     if (run_state.world_mode
-        || (run_state.bosses_beaten != RIME_STAGE && !crux)) return 0xFF;
+        || (run_state.bosses_beaten != RIME_STAGE && !crux
+            && run_state.bosses_beaten != FERRY_STAGE)) return 0xFF;
     mission_graph_ensure();
     size = run_state_dungeon_size();
     rime_entry = run_state_dungeon_entry_cell();
@@ -174,6 +178,7 @@ u8 rime_prepare(void) BANKED {
     u8 i, x, y, lost_alpha = 0;
     rime_live = 0;
     if (run_state.bosses_beaten == CRUX_STAGE) return crux_prepare();
+    if (run_state.bosses_beaten == FERRY_STAGE) return ferry_prepare();
     if (!procgen_current_room_is_large || room_world_width < ROOM_WIDE_W_PX
         || room_world_height < ROOM_WIDE_H_PX) return 0;
     // Decline (ordinary room) if something that must persist sits in the
@@ -242,6 +247,8 @@ u8 rime_prepare(void) BANKED {
 }
 
 void rime_use_pipes(void) BANKED {
+    // The Mire Ferry's carried charge is the lure: the same TOOL slot drops it.
+    if (rime_live == 3) { ferry_drop_lure(); return; }
     if (!rime_live || !rime_charge) {
         sfx_play(SFX_REFUSE);
         return;
@@ -255,6 +262,7 @@ void rime_use_pipes(void) BANKED {
 void rime_reset(void) BANKED {
     if (!rime_live) return;
     if (rime_live == 2) { crux_reset(); return; }
+    if (rime_live == 3) { ferry_reset(); return; }
     rime_restore();
     // Puzzle state only: HP, MP and run-long Pack charges are untouched.
     player.x = (i16)PX(1);
@@ -361,6 +369,7 @@ void rime_tick(void) BANKED {
     if (!rime_live) return;
     if (!rime_art_ok) { rime_art_load(); rime_art_ok = 1; }
     if (rime_live == 2) { crux_tick(); return; }
+    if (rime_live == 3) { ferry_tick(); return; }
     new_monsters_in_room = 1;
     rime_frame++;
     if (room_freeze_beats && !(rime_frame & 3)) room_freeze_beats--;
@@ -406,7 +415,7 @@ void rime_tick(void) BANKED {
 void rime_pack_draw(u8 pipes) BANKED {
     gotoxy(3, 15);
     if (pipes) {
-        text_write("TOOL PIPES x");
+        text_write(rime_live == 3 ? "TOOL LURE x" : "TOOL PIPES x");
         text_u16(rime_charge);
     } else text_write("TOOL RESET ROOM");
     set_sprite_tile(8, pipes ? RIME_TILE_PIP : RIME_TILE_GLYPH);

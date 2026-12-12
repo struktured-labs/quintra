@@ -5,6 +5,8 @@
 #include "core/types.h"
 #include "render/tiles.h"
 #include "game/prism_toggle.h"
+#include "game/ferry_room.h"
+#include "game/rime_room.h"
 
 enum {
     PUZZLE_NONE = 0,
@@ -132,8 +134,11 @@ u8 puzzle_rune_attr(u8 tile) BANKED;
 // Inline so the hot render paths never pay a far call per tile.
 #define PUZZLE_SOCKET_AT(x, y) (room_socket_x != 0xFF \
     && (u8)((u8)(x) - room_socket_x) < 2 && (u8)((u8)(y) - room_socket_y) < 2)
+// The Mire Ferry's belts (#996) carry their direction in the attribute.
 #define PUZZLE_ATTR_OVERRIDE(x, y, tile) \
     ((room_puzzle_kind == PUZZLE_PRISM_TOGGLE) ? PRISM_ATTR_AT(x, y) \
+    : (room_puzzle_kind == PUZZLE_RIME_ROOM && rime_live == 3) \
+        ? FERRY_ATTR_AT(x, y, tile) \
     : (room_puzzle_kind == PUZZLE_PUSH_SEAL && (tile) == BGT_FLOOR \
         && PUZZLE_SOCKET_AT(x, y)) ? BGPAL_DOOR \
     : PUZZLE_KIND_HAS_NOTES(room_puzzle_kind) ? RUNE_ATTR_AT(x, y, tile) \

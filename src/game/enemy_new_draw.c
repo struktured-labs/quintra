@@ -15,6 +15,7 @@
 #include "game/player.h"
 #include "game/rime_room.h"
 #include "game/crux_room.h"
+#include "game/ferry_room.h"
 #include "render/tiles.h"
 #include "content.h"
 
@@ -127,6 +128,43 @@ static void rime_pedestal(u8 lx, u8 ly, u8 full) {
 }
 
 #define RIME_XO_NEED 19   /* the Crucible's set needs 15 */
+#define FERRY_XO_NEED 23
+#define FX_PX(lx) ((i16)((u8)(FERRY_X0 + (lx)) << 3))
+#define FX_PY(ly) ((i16)((u8)(FERRY_Y0 + (ly)) << 3))
+/* Mire Ferry (#996), existing art only: Heart = the HUD heart (red), Star =
+   the muzzle burst (gold), lure = the item orb. A key on its stand or in
+   hand is the M1 key under its type's icon; a locked door wears the icon. */
+static void ferry_draw(void) {
+    xo_quad(FX_PX(FERRY_RESET_X), FX_PY(FERRY_RESET_Y), RIME_TILE_PLATE,
+        5 | 0x08);
+    xo_quad(FX_PX(FERRY_FLIP_X), FX_PY(FERRY_FLIP_Y), RIME_TILE_PLATE,
+        3 | 0x08);
+    if (ferry_ped & FERRY_HEART) {
+        xo_put(FX_PX(FERRY_PED_HEART_X) + 4, FX_PY(FERRY_PED_Y), SPR_HEART, 4);
+        xo_put(FX_PX(FERRY_PED_HEART_X) + 4, FX_PY(FERRY_PED_Y) + 8,
+            RIME_TILE_KEY, 4 | 0x08);
+    }
+    if (ferry_ped & FERRY_STAR) {
+        xo_put(FX_PX(FERRY_PED_STAR_X) + 4, FX_PY(FERRY_PED_Y), SPR_FX_MUZZLE, 5);
+        xo_put(FX_PX(FERRY_PED_STAR_X) + 4, FX_PY(FERRY_PED_Y) + 8,
+            RIME_TILE_KEY, 5 | 0x08);
+    }
+    if (ferry_lure == 0)
+        xo_put(FX_PX(FERRY_PED_LURE_X) + 4, FX_PY(FERRY_PED_Y) + 4,
+            SPR_ITEM_ORB, 3);
+    else if (ferry_lure == 2) xo_put(ferry_lx, ferry_ly, SPR_ITEM_ORB, 3);
+    if (!(ferry_open & FERRY_DOOR_STAR))
+        xo_put(FX_PX(FERRY_STAR_X) + 4, FX_PY(FERRY_STAR_Y), SPR_FX_MUZZLE, 5);
+    if (!(ferry_open & FERRY_DOOR_HEART_W))
+        xo_put(FX_PX(FERRY_HEART_W_X), FX_PY(FERRY_HEART_Y) + 4, SPR_HEART, 4);
+    if (!(ferry_open & FERRY_DOOR_HEART_E))
+        xo_put(FX_PX(FERRY_HEART_E_X), FX_PY(FERRY_HEART_Y) + 4, SPR_HEART, 4);
+    if (ferry_held & FERRY_HEART)
+        xo_put(player.x - 3, player.y - 9, SPR_HEART, 4);
+    if (ferry_held & FERRY_STAR)
+        xo_put(player.x + 11, player.y - 9, SPR_FX_MUZZLE, 5);
+}
+
 static void rime_draw(void) {
     u8 t = RIME_TILE_JAGGER;
     u8 full = (!rime_charge && !room_freeze_beats) ? 1 : 0;
@@ -137,6 +175,7 @@ static void rime_draw(void) {
     if (rime_charge)
         xo_put(player.x + 4, player.y - 9, RIME_TILE_PIP, 3 | 0x08);
     xo_quad(rime_jx, rime_jy, t, (u8)(pal | 0x08));
+    if (rime_live == 3) { ferry_draw(); return; }
     if (rime_live == 2) {
         /* Ember Crucible (#325): one pedestal, its own reset plate, the
            key (on its stand, then carried) and the door's matching glyph. */
@@ -252,7 +291,7 @@ void nm_extras_draw(void) BANKED {
         if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY
             && entities[i].ai_data[0] == ENEMY_FUSE_HURLER
             && entities[i].ai_data[2] == 3) need += 4;
-    if (rime_live) need += RIME_XO_NEED;
+    if (rime_live) need += (rime_live == 3) ? FERRY_XO_NEED : RIME_XO_NEED;
     if (!need) { xo_park(4); return; }
     xo_begin(need > 31 ? 31 : need);
     /* Two overlapping blasts share the burst by alternating frames. */
