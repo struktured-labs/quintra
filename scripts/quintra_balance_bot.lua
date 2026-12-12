@@ -4720,6 +4720,10 @@ if not RESUME_STATE then
         for _ = 1, 45 do tick(0) end
     end
     quintra_wait_live_room()
+    -- A fresh boot honours the hold too, after its first live room: the
+    -- seed is already drawn, so each hold is a different trajectory over
+    -- the same map (test_miniboss_escorts, #953).
+    for _ = 1, RESUME_HOLD do tick(0) end
 else
     for _ = 1, RESUME_HOLD do tick(0) end
     if DEBUG then

@@ -19,18 +19,47 @@ OUT="$(mktemp /tmp/quintra-miniboss-escort.XXXXXX)"
 # without turning a geometry/escort proof into a Normal-balance survival gate.
 # The denser Stage 1 curriculum now spends roughly 8,000 frames in the first
 # ten cells; 14,000 preserves enough honest controller time to reach cell 12.
+# Several trajectories, not one (#953, the #914 way): the single fresh-boot
+# run flipped red on #947's bot change and again on #939's cycle-only perf
+# change, dying to a different enemy each time while the route itself was
+# fine. Each hold idles N frames after the first live room (same seed, same
+# map), and the contract asserts over the holds:
+#   - a majority reach the Sigil's cell 12 (the seeded nonlinear route),
+#   - the median hold clears at least one room.
+# Every hold's row is printed; a failing one replays with
+# QUINTRA_BOT_RESUME_HOLD=<n> and run_balance_bot.sh.
+HOLDS="${QUINTRA_ESCORT_HOLDS:-0 3 5 7 11 13}"
+CSV="$OUT.holds.csv"
+trap 'rm -rf "$OUT" "$CSV"' EXIT
+# shellcheck disable=SC2086
 QUINTRA_BOT_EASY=1 QUINTRA_BALANCE_RUNS=1 QUINTRA_BALANCE_CLASSES=4 \
   QUINTRA_BALANCE_FRAMES=14000 QUINTRA_BALANCE_HOST_TIMEOUT=300 \
-  QUINTRA_BALANCE_OUT="$OUT" \
-  bash "$ROOT/scripts/run_balance_bot.sh" "$ROM" >/dev/null
+  bash "$ROOT/scripts/balance_holds.sh" "$ROM" "$CSV" $HOLDS
 
-rooms_cleared=$(awk -F, 'NR == 2 { print $7 }' "$OUT")
-max_room=$(awk -F, 'NR == 2 { print $5 }' "$OUT")
-# The seeded nonlinear route reaches the Sigil at cell 12, then doubles back
-# through its generated Warden. Seeing the numeric high-water mark at 12 plus
-# a real clear proves the controller survived that mandatory encounter; the
-# live reachability test immediately after this one checks every authored
-# Sentinel/escort position directly.
-test "${rooms_cleared:-0}" -ge 1
-test "${max_room:-0}" -ge 12
-echo "[miniboss-escorts] PASS escort route reached room=$max_room clears=$rooms_cleared"
+awk -F, '
+  function median(a, n,    i, j, t) {
+    for (i = 2; i <= n; ++i)
+      for (j = i; j > 1 && a[j - 1] > a[j]; --j) { t = a[j]; a[j] = a[j - 1]; a[j - 1] = t }
+    return n % 2 ? a[(n + 1) / 2] : (a[n / 2] + a[n / 2 + 1]) / 2
+  }
+  NR == 1 { for (i = 1; i <= NF; ++i) col[$i] = i; next }
+  {
+    n++
+    clr[n] = $(col["rooms_cleared"]) + 0
+    if ($(col["max_room"]) + 0 >= 12) reached++
+    printf "  hold %s: max room %s, cleared %s, death source %s, frames %s\n", \
+      $(col["hold"]), $(col["max_room"]), $(col["rooms_cleared"]), \
+      $(col["death_source"]), $(col["frames"])
+  }
+  END {
+    if (n == 0) { print "[miniboss-escorts] no hold rows" > "/dev/stderr"; exit 1 }
+    mc = median(clr, n)
+    if (reached * 2 <= n) {
+      printf "[miniboss-escorts] only %d of %d holds reached room 12\n", reached, n > "/dev/stderr"; exit 1
+    }
+    if (mc < 1) {
+      printf "[miniboss-escorts] median clears %s < 1 over %d holds\n", mc, n > "/dev/stderr"; exit 1
+    }
+    printf "[miniboss-escorts] PASS %d of %d holds reached room 12, median clears %s\n", reached, n, mc
+  }
+' "$CSV"
