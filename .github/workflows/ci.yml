@@ -587,6 +587,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pack_drop.py
 
+      - name: PyBoy a dropped pact keeps its own Pack glyph (#972)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pack_drop_icon.py
+
       - name: Headless mGBA smoke
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: bash scripts/test_smoke.sh rom/working/quintra.gbc

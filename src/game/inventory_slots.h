@@ -14,5 +14,8 @@
 
 void inventory_slots_enter(void) BANKED;
 u8 inventory_slots_tick(u8 pressed) BANKED;
+// The Pack glyph (pickup art) for an item id; relics without an items[]
+// entry use it when dropped on the floor (#972).
+u8 pack_item_icon(u8 id) BANKED;
 
 #endif
