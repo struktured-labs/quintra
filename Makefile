@@ -273,6 +273,11 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_colossus_checkpoint.py
 	$(PYBOY_RUN) scripts/test_balance_hit_source.py
 	$(PYBOY_RUN) scripts/test_fold_star_unpin.py
+	$(PYBOY_RUN) scripts/test_fold_star_bloom.py
+	$(PYBOY_RUN) scripts/test_fold_star_depth.py
+	$(PYBOY_RUN) scripts/test_fold_star_hazards.py
+	$(PYBOY_RUN) scripts/test_fold_bloom_busy.py
+	$(PYBOY_RUN) scripts/test_fold_bloom_plan.py
 	$(PYBOY_RUN) scripts/test_sram_compat.py
 	$(PYBOY_RUN) scripts/test_hero_win_crowns.py
 	$(PYBOY_RUN) scripts/test_sram_garbage_boot.py
