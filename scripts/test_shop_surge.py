@@ -200,12 +200,20 @@ def buy(pb, ware_kind, purse=99):
     put16(pb, PL + 9, pb.memory[ware + 3])
     put16(pb, PL + 11, (pb.memory[ware + 7] - 8) & 0xFF)
     # Measured up to 12 frames once the reseeded room rebuilds its graph.
+    # Bought means the slot no longer holds this ware. A bare type == 0 test
+    # only sees the instant between the kill and the next spawn: an ambient
+    # FX that spawns in the same loop takes the freed slot (#926 exposed it).
     for _ in range(30):
         pb.tick()
-        if pb.memory[ware] == 0:
+        if not holds_ware(pb, ware, ware_kind):
             break
-    assert pb.memory[ware] == 0, f"ware {ware_kind} was not purchased"
+    assert not holds_ware(pb, ware, ware_kind), f"ware {ware_kind} was not purchased"
     return ware
+
+
+def holds_ware(pb, slot, ware_kind):
+    return (pb.memory[slot] == 3 and pb.memory[slot + 17] == 4
+            and pb.memory[slot + 18] == ware_kind)
 
 
 def touch_ware(pb, ware, purse=99):

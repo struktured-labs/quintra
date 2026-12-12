@@ -1,6 +1,7 @@
 #pragma bank 5
 #include "game/bark.h"
 #include <gb/gb.h>
+#include <stddef.h>
 
 #include "audio/sfx.h"
 #include "core/types.h"
@@ -822,11 +823,113 @@ void pickup_glass_fang_pact(u8 on) BANKED {
     if (player.hp > player.hp_max) player.hp = player.hp_max;
 }
 
+// Active ENT_PICKUP slots >= from, ascending, 0xFF-terminated, into
+// pickup_scan_slots (#926). powerup_extra.c's world_tick shares the list
+// through pickup_scan_from; the two passes never nest (status_tick runs
+// before combat_resolve in room.c). The C walk over all 32 slots was most
+// of the cost of both in boss arenas: SDCC rebuilt &entities[i] or kept
+// the slot pointer on the stack. Here an empty slot costs ~14 M.
+// sdcccall(1): from in A. Layout: type +0, flags +1, 28-byte entities.
+u8 pickup_scan_slots[MAX_ENTITIES + 1];
+typedef char pickup_scan_collect_layout[(ENT_PICKUP == 3 && EF_ACTIVE == 0x01
+    && MAX_ENTITIES == 32 && sizeof(entity_t) == 28
+    && offsetof(entity_t, type) == 0 && offsetof(entity_t, flags) == 1)
+    ? 1 : -1];
+static void pickup_scan_collect(u8 from) __naked {
+    from;
+    __asm
+        cp  a, #32
+        jr  nc, 8$
+        ld  c, a            ; c = from
+        ld  l, a            ; hl = entities + from * 28 + 1 (32i - 4i)
+        ld  h, #0
+        add hl, hl
+        add hl, hl
+        ld  d, h
+        ld  e, l
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        ld  a, l
+        sub a, e
+        ld  l, a
+        ld  a, h
+        sbc a, d
+        ld  h, a
+        ld  de, #(_entities + 1)
+        add hl, de          ; hl walks each slot flags byte
+        ld  a, #32
+        sub a, c
+        ld  c, a            ; c = slots left (index = 32 - c)
+        ld  b, #0           ; b = slots listed
+        ld  de, #28         ; de = stride: an empty slot costs 12 M
+    1$:
+        ld  a, (hl)         ; flags
+        rra
+        jr  nc, 2$          ; inactive
+        dec hl
+        ld  a, (hl)         ; type
+        inc hl
+        cp  a, #3           ; ENT_PICKUP
+        jr  nz, 2$
+        push hl             ; pickup_scan_slots[b] = 32 - c
+        ld  hl, #_pickup_scan_slots
+        ld  a, l
+        add a, b
+        ld  l, a
+        adc a, h
+        sub a, l
+        ld  h, a
+        ld  a, #32
+        sub a, c
+        ld  (hl), a
+        pop hl
+        inc b
+    2$:
+        add hl, de
+        dec c
+        jr  nz, 1$
+        ld  hl, #_pickup_scan_slots
+        ld  a, l
+        add a, b
+        ld  l, a
+        adc a, h
+        sub a, l
+        ld  h, a
+        ld  (hl), #0xFF
+        ret
+    8$:
+        ld  a, #0xFF
+        ld  (#_pickup_scan_slots), a
+        ret
+    __endasm;
+}
+
+void pickup_scan_from(u8 from) BANKED {
+    pickup_scan_collect(from);
+}
+
 u8 pickup_check_player_collision(void) BANKED {
-    u8 i;
+    u8 i = 0, k = 0;
     u8 any = 0;
-    entity_t *pickup=entities;
-    for (i = 0; i < MAX_ENTITIES; ++i,++pickup) {
+    entity_t *pickup;
+    // Visit only the pickup slots, in slot order, as the full walk did. A
+    // pickup spawned during the pass (a traded weapon orb) sets
+    // entity_pickup_pending: re-collect from the next slot so it is seen
+    // in this pass exactly when the old walk would have reached it. Kills
+    // are caught by the flags/type tests below. combat_resolve only calls
+    // this with the flag set, so it ends set as before.
+    pickup_scan_collect(0);
+    entity_pickup_pending = 0;
+    for (;;) {
+        if (entity_pickup_pending) {
+            entity_pickup_pending = 0;
+            pickup_scan_collect((u8)(i + 1));
+            k = 0;
+        }
+        i = pickup_scan_slots[k++];
+        if (i == 0xFF) break;
+        pickup = &entities[i];
         if (!(pickup->flags & EF_ACTIVE)) continue;
         if (pickup->type != ENT_PICKUP) continue;
         if (aabb_overlap_player_wide(pickup)) {
@@ -1422,6 +1525,7 @@ u8 pickup_check_player_collision(void) BANKED {
             any = 1;
         }
     }
+    entity_pickup_pending = 1;
     return any;
 }
 

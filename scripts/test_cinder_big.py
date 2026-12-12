@@ -63,6 +63,17 @@ def place_player(pb, cx, cy):
     put16(pb, PL + 11, cy - 12)
 
 
+def clear_pickups(pb):
+    """Remove drops (hearts) from earlier kills. One that drifts under a probe
+    heals the 1 HP burn before the end-of-frame judge sees it, and where the
+    drops land depends on how many loops the tick-driven setup ran (#926)."""
+    for i in range(32):
+        e = EN + i * 28
+        if pb.memory[e] == 3 and pb.memory[e + 1] & 1:
+            pb.memory[e + 1] = 0
+            pb.memory[e] = 0
+
+
 def take_hit(pb, boss, cx, cy, pattern, timer, frames=4):
     """Stand at (cx, cy) for `frames` whole game frames; True if any hurt.
 
@@ -83,6 +94,7 @@ def take_hit(pb, boss, cx, cy, pattern, timer, frames=4):
             return
         place_player(pb, cx, cy)
         freeze(pb, boss, pattern, timer)
+        clear_pickups(pb)
         pb.memory[PL + IFRAMES] = 0
 
     def setup(pb):
@@ -93,6 +105,7 @@ def take_hit(pb, boss, cx, cy, pattern, timer, frames=4):
         pb.memory[PL + HP] = before
         place_player(pb, cx, cy)
         freeze(pb, boss, pattern, timer)
+        clear_pickups(pb)
         pb.memory[PL + IFRAMES] = 0
 
     SYNC.run(1, setup)
