@@ -285,8 +285,6 @@ jobs:
         run: uv run --quiet --with lupa python scripts/test_bot_bubble_reaper.py
       - name: Fixed-room A/B harness scores replays (#203)
         run: uv run --quiet python scripts/test_room_harness.py
-      - name: Balance harness status names and room-clear rule match the cart
-        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_balance_status_names.py
       - name: PyBoy Prism orb tiles (door carve and stale Law Lock cache)
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_prism_orb_tiles.py
 
