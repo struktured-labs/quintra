@@ -285,6 +285,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_facet_ram.py
 	uv run --quiet --with lupa python scripts/test_bot_prism_strike.py
 	uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py
+	uv run --quiet --with lupa python scripts/test_bot_bubble_reaper.py
 	uv run --quiet python scripts/test_room_harness.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py

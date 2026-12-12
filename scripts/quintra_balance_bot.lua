@@ -818,6 +818,8 @@ function target_has_reachable_lane(px, py, ex, ey, range)
     return false
 end
 
+ENEMY_KIND_BUBBLE = 44           -- enemies.h ENEMY_BUBBLE
+ENEMY_AUX_BUBBLE_IMMORTAL = 0xB7 -- entity.h
 function enemy_target(px, py, preferred_kind)
     local best, bestd = nil, 65535
     local sleeper, sleeperd = nil, 65535
@@ -838,8 +840,16 @@ function enemy_target(px, py, preferred_kind)
                     or math.abs(stranded.y - ey) > 8) then
                 unreachable_targets[i], stranded = nil, nil
             end
+            -- An immortal Bubble (ENEMY_BUBBLE tagged ENEMY_AUX_BUBBLE_IMMORTAL
+            -- in ai_data[2], entity.h) rejects every hit and never holds a
+            -- room's clear. Chasing it as the nearest target kept Picsean in
+            -- a Void Sanctum room for 4,400 frames, chipped to death, once
+            -- #903's knockback clamp moved her route (#899). The PyBoy
+            -- pilot skips it the same way (#902).
+            local immortal = kind == ENEMY_KIND_BUBBLE
+                and emu:read8(p + 19) == ENEMY_AUX_BUBBLE_IMMORTAL
             if (preferred_kind == nil or kind == preferred_kind)
-                and not stranded then
+                and not stranded and not immortal then
                 local d = math.abs(ex - px) + math.abs(ey - py)
                 local visible = math.floor(emu:read8(p + 1) / 4) % 2 == 1
                 local candidate = {
@@ -1523,6 +1533,12 @@ function reaper_release_in(target)
     end
     local p = EN + target.slot * 28
     if emu:read8(p + 19) ~= 1 then return nil end
+    -- A streamed court sleeps an off-camera body, so its wind-up does not
+    -- count down. Backing away from that pending cast kept the Reaper off
+    -- camera for good: Picsean bobbed at the south edge of room 201 for
+    -- 58,000 frames under a frozen cut (stage 9, once #897's timing moved
+    -- the route). Asleep, there is no cast to time: walk in and wake it.
+    if target.asleep then return nil end
     return emu:read8(p + 20)
 end
 
