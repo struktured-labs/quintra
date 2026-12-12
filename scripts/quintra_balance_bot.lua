@@ -616,6 +616,7 @@ function tick(keys)
     end
     emu:setKeys(keys)
     emu:runFrame()
+    tile_cache, puzzle_kind_cache = {}, nil
 end
 
 function periodic_state(frame)
@@ -2067,8 +2068,30 @@ function quintra_body_overlap_escape(px, py, ex, ey)
     return primary
 end
 
+-- The exact pixel routes (exact_body_goal_step's BFS, the firing-lane
+-- searches) ask tile_at_px a dozen times per node, and every answer was an
+-- emu:read8. In room 213 that was ~25 ms of host time a frame, and the
+-- stage-9 victory contracts timed out at CI's 900 s (#1001). Memory only
+-- changes in emu:runFrame, and inside the arena the answer depends only on
+-- the 8x8 cell (every branch below splits on a multiple of 8), so cache it
+-- per cell until the next frame. step() drops the cache after runFrame; a
+-- change of arena size drops it too.
+tile_cache, tile_cache_w, tile_cache_h = {}, -1, -1
 function tile_at_px(x, y)
     if x < 0 or x >= QUINTRA_ARENA_W or y < 0 or y >= QUINTRA_ARENA_H then return 0 end
+    if tile_cache_w ~= QUINTRA_ARENA_W or tile_cache_h ~= QUINTRA_ARENA_H then
+        tile_cache, tile_cache_w, tile_cache_h = {}, QUINTRA_ARENA_W, QUINTRA_ARENA_H
+    end
+    local cell = math.floor(y / 8) * 64 + math.floor(x / 8)
+    local tile = tile_cache[cell]
+    if tile == nil then
+        tile = tile_at_px_read(x, y)
+        tile_cache[cell] = tile
+    end
+    return tile
+end
+
+function tile_at_px_read(x, y)
     if y >= 136 then
         if QUINTRA_ARENA_H > 136 and WB ~= 0 then
             local tx, ty = math.floor(x / 8), math.floor(y / 8)
@@ -2110,18 +2133,32 @@ function projectile_lane_clear(px, py, ex, ey, aim)
         -- Planning against the art's full eight pixels can approve a one-pixel
         -- "lane" where every 7px player shot misses the real body forever.
         if py + 9 <= ey or ey + 6 <= py + 2 then return false end
-        local lo, hi = math.min(sx, gx), math.max(sx, gx)
-        for x = lo, hi do
+        local x, hi = math.min(sx, gx), math.max(sx, gx)
+        while x <= hi do
             if not walkable(tile_at_px(x, sy)) then return false end
+            x = lane_next_px(x, QUINTRA_ARENA_W)
         end
         return true
     end
     if px + 9 <= ex or ex + 6 <= px + 2 then return false end
-    local lo, hi = math.min(sy, gy), math.max(sy, gy)
-    for y = lo, hi do
+    local y, hi = math.min(sy, gy), math.max(sy, gy)
+    while y <= hi do
         if not walkable(tile_at_px(sx, y)) then return false end
+        y = lane_next_px(y, QUINTRA_ARENA_H)
     end
     return true
+end
+
+-- The next coordinate along a lane where tile_at_px can answer differently:
+-- the next 8px tile boundary, or the arena edge if that comes first (#1001).
+-- tile_at_px is constant inside a tile, so projectile_lane_clear samples one
+-- pixel per tile and gives the same answer as walking every pixel. A firing
+-- lane search calls it per BFS node, and the per-pixel walk was most of the
+-- host time of the stage-9 victory contracts.
+function lane_next_px(v, edge)
+    local n = v - v % 8 + 8
+    if v < edge and edge < n then return edge end
+    return n
 end
 
 function body_on_spike(px, py)
@@ -2630,11 +2667,20 @@ function puzzle_rune_layout()
     return nil
 end
 
+-- The puzzle kind, read once a frame: the fixture tests below run per node
+-- of exact_body_goal_step's pixel BFS (#1001). nil when there is no address.
+puzzle_kind_cache = nil
+function puzzle_kind_now()
+    if PUZZLE_KIND == 0 then return nil end
+    if puzzle_kind_cache == nil then puzzle_kind_cache = emu:read8(PUZZLE_KIND) end
+    return puzzle_kind_cache
+end
+
 -- Retaining the visible fixture coordinates keeps the controller from
 -- accidentally pressing an unconfirmed rune while routing to its intended
 -- target. Confirmed notes may be crossed, but avoiding them costs nothing.
 function puzzle_rune_fixture_at(tx, ty)
-    if PUZZLE_KIND == 0 or emu:read8(PUZZLE_KIND) ~= 2 then return false end
+    if puzzle_kind_now() ~= 2 then return false end
     local count, xs, ys = puzzle_rune_layout()
     if not count then return false end
     for i = 1, count do
@@ -2647,7 +2693,7 @@ end
 -- staggered across the centre road.
 PHASE_PLATE_X, PHASE_PLATE_Y = {4, 8, 12, 16}, {7, 9, 7, 9}
 function puzzle_phase_fixture_at(tx, ty)
-    if PUZZLE_KIND == 0 or emu:read8(PUZZLE_KIND) ~= 3 then return false end
+    if puzzle_kind_now() ~= 3 then return false end
     for i = 1, 4 do
         if tx == PHASE_PLATE_X[i] and ty == PHASE_PLATE_Y[i] then return true end
     end
