@@ -192,6 +192,10 @@ void entity_update_nonprojectile(u8 idx) {
                 // brings it back, and a still camera never re-flags it (#777).
                 || (e->ai_data[0] == ENEMY_VEIL_MAGUS
                     && e->ai_data[2] == 2)
+                // A Vault Hand hides off-camera between drops and surfaces
+                // on the hero by its own timer. Gated here, a wide room
+                // ticked it once per camera sector: hidden for good (#940).
+                || e->ai_data[0] == ENEMY_VAULT_HAND
                 || (e->flags & EF_ON_SCREEN)) {
                 if (enemy_status_kind[idx] == QSTATUS_NONE) {
                     status_enemy_actor = idx;

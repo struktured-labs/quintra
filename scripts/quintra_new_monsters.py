@@ -73,3 +73,20 @@ def spawn_arena(pb, class_id=0):
     put16(pb, PLAYER + 11, 72)
     pb.memory[PLAYER + 15] = 120  # iframes / will? patterns used +15 as iframes-like
     return pb
+
+
+def hold_vault_hand(pb, entities=ENTITIES, slots=32):
+    """Keep every Vault Hand hidden in its phase-4 cooldown (#948).
+
+    A Hand ticks while hidden, so in stages 6-9 it surfaces on an idle
+    fixture during a settle window and its grab foyer-carries the hero to
+    the stage start. Tests that measure something else hold it off; a
+    grab already in progress (phase 3) is left alone.
+    """
+    for i in range(slots):
+        e = entities + i * ENTITY_SIZE
+        if (pb.memory[e + OFF_TYPE] == 2 and pb.memory[e + OFF_FLAGS] & 1
+                and pb.memory[e + OFF_ID] == ENEMY_VAULT_HAND
+                and pb.memory[e + OFF_AI2] != 3):
+            pb.memory[e + OFF_AI2] = 4
+            pb.memory[e + OFF_AI1] = 0

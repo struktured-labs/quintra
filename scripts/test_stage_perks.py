@@ -15,6 +15,7 @@ from quintra_topology import (
     STAGE_START, dungeon_cache_cell, dungeon_maze_neighbor, dungeon_size,
 )
 from test_stage_archetypes import generated_room
+from quintra_new_monsters import hold_vault_hand
 from test_farfold_cache import (
     BGT_MAP_BIG_CACHE, BGT_VOID, EN, ENTITY_SIZE, NOI, PL, RS, SCREEN,
     SCREEN_ROOM, addr, clear_hostiles, close_compass, farfold_entities,
@@ -66,6 +67,9 @@ def bg_row(pb, row, col, n):
 def ticks(pb, n):
     for _ in range(n):
         pb.memory[PL + 15] = 120      # i-frames: guards cannot interfere
+        # A stage 6-9 Vault Hand surfaces on the idle fixture and its grab
+        # foyer-carries it out of the cache room (#948).
+        hold_vault_hand(pb, EN)
         pb.tick()
 
 

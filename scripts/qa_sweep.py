@@ -19,6 +19,8 @@ on every flagged event), a contact sheet per task, and these detectors:
   hp_over       hero HP above max
   unknown_tile  a room tile id the pilot's WALKABLE/solid tables do not know
   screen        every screen change (title, game over, ... are notable)
+  hand_grab     a Vault Hand closed on the hero (_vault_hand_holding rose)
+  hand_carry    a finished grab queued the foyer carry (_pending_foyer_warp)
 
   uv run --with pyboy python scripts/qa_sweep.py --out tmp/qa \
       --heroes wolfkin --difficulty normal easy --stages 1-5 \
@@ -153,6 +155,15 @@ def run_task(task: dict) -> dict:
         clip = 0
         flagged: set[str] = set()
         osc_max = osc_frames = 0
+        noi = Path(task["rom"]).with_suffix(".noi").read_text()
+
+        def sym(name):
+            import re
+            found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
+            return int(found.group(1), 16) if found else None
+        hold_at = sym("_vault_hand_holding")
+        warp_at = sym("_pending_foyer_warp")
+        was_holding = was_warp = 0
         while frame < task["frames"]:
             scr = mem[env.addrs["_loop_current_screen"]]
             if scr != last_screen:
@@ -234,6 +245,16 @@ def run_task(task: dict) -> dict:
                     break
             pb.tick()
             frame += 1
+            if hold_at is not None:
+                holding = mem[hold_at]
+                if holding and not was_holding:
+                    event(frame, "hand_grab", f"room {last_room}", snap=False)
+                was_holding = holding
+            if warp_at is not None:
+                warp = mem[warp_at]
+                if warp and not was_warp:
+                    event(frame, "hand_carry", f"room {last_room}", snap=True)
+                was_warp = warp
             sm = scanline_max(mem)
             osc_max = max(osc_max, sm)
             if sm > 10:
