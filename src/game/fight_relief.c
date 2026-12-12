@@ -44,8 +44,9 @@ u8 fight_colossus_soak(u8 taken) BANKED {
 // #710: Vespine 25 (was 50): with 8 HP and 75% shots she still died in 48%
 // of stage-3 Normal rooms, mostly to Fold Star contact; 25 brings her to 40%.
 static const u8 body_hit_pct[5] = { 100, 50, 100, 100, 25 };
-// grokbot call on #710: Vespine also takes 75% of enemy shots.
-static const u8 shot_hit_pct[5] = { 100, 100, 100, 100, 75 };
+// grokbot call on #710: Vespine also takes a share of enemy shots: 50
+// (#906; was 75), once shots were her top killer in stages 1 and 3.
+static const u8 shot_hit_pct[5] = { 100, 100, 100, 100, 50 };
 // No WRAM of its own (the stack floor has no byte to spare): it shares
 // colossus_soak_carry. The two never touch the same hit, since this skips
 // boss rooms, where the soak runs.
