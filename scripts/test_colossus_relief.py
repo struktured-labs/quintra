@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ROM contract (#661, #202 / #786, #943): Normal's Colossus relief, stages 1-8.
+"""ROM contract (#661, #202 / #786, #943, #951): Normal's Colossus relief, stages 1-8.
 
 Two nine-slot tables trim the Normal Colossus fights:
   * normal_colossus_hp_pct (procgen.c) keeps a share of the authored HP;
@@ -8,7 +8,8 @@ Two nine-slot tables trim the Normal Colossus fights:
 
 test_boss_identity.py pins the HP of stages 1-3 and Frost (stage 4). This
 pins Mire Heart (stage 5, 255 -> 114) and the Reaper (stage 6, 255 -> 102),
-and the hit share of stages 1-6: 50, 50, 25 (#661) and 60, 50, 50 (#786),
+and the hit share of stages 1-6: 50, 27 (#951; was 50), 25 (#661) and 60, 50,
+50 (#786),
 the Sun Golem's 80 (stage 7, #943), and stage 8's full 100 as the control
 that a stage-7 change leaves its neighbour alone.
 
@@ -27,7 +28,7 @@ CARRY = addr("_colossus_soak_carry")
 SOAK_OFF = 0xFF
 SHOT_DAMAGE = 8
 HP_PCT = {4: 114, 5: 102}                       # stage index -> Normal HP
-HIT_PCT = {0: 50, 1: 50, 2: 25, 3: 60, 4: 50, 5: 50, 6: 80, 7: 100}
+HIT_PCT = {0: 50, 1: 27, 2: 25, 3: 60, 4: 50, 5: 50, 6: 80, 7: 100}
 
 
 def put_fix8(pb, address, pixels):
