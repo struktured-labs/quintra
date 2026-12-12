@@ -201,9 +201,10 @@ def test_policy_leaves_rear_lane_before_the_shot():
     assert k == KEY_A + KEY_LEFT
 
 
-def lane_guard(lua, px, py, bodies, skip=None):
+def lane_guard(lua, px, py, bodies, skip=None, spike_below_y=None):
     """facet_ram_lane_away over a fake entity table: bodies = [(kind, x, y,
-    facing, clock)], one per slot from 0."""
+    facing, clock)], one per slot from 0. ``spike_below_y``: every pose with
+    y >= it stands on a spike."""
     mem = {}
     en = 0xC100
     for i, (kind, x, y, facing, clock) in enumerate(bodies):
@@ -213,6 +214,8 @@ def lane_guard(lua, px, py, bodies, skip=None):
     g = lua.globals()
     g.EN = en
     lua.execute("function can_step() return true end")
+    g.spike_y = spike_below_y if spike_below_y is not None else 10000
+    lua.execute("function body_on_spike(x, y) return y >= spike_y end")
     g.emu = lua.table_from({"read8": lambda _self, a: mem.get(a, 0)})
     return g.facet_ram_lane_away(px, py, skip)
 
@@ -234,6 +237,14 @@ def test_escort_ram_lane_guard():
     assert lane_guard(lua, 100, 83, [(33, 60, 80, 6, 10)]) is None
     # A Ram facing north at (60,40): its rear lane runs south along x.
     assert lane_guard(lua, 55, 90, [reaper, (33, 60, 40, 0, 5)]) == KEY_LEFT
+    # #945: the step out of the lane lands on a spike (Mire room 97). The
+    # hazard sanitizer strips it, and the guard re-picked it every frame:
+    # 6000+ frames frozen holding A. Take the other side instead.
+    k = lane_guard(lua, 100, 83, [reaper, (33, 60, 80, 6, 10)], spike_below_y=84)
+    assert k == KEY_UP, f"guard stepped onto the spike (keys {k})"
+    # Both sides spiked: no step (the fight goes on) rather than a frozen one.
+    assert lane_guard(lua, 100, 83, [reaper, (33, 60, 80, 6, 10)],
+                      spike_below_y=0) is None
 
 
 def main():
