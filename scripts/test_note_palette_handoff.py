@@ -103,13 +103,25 @@ def walk_out(pb, direction, frames=200):
     clear_hostiles(pb)
     place_hero(pb, 16 if direction == "left" else pb.memory[
         addr("_room_world_width")] - 32, 60)
+    start = pb.memory[RS + 1]
     pb.button_press(direction)
     timeline = []
-    for _ in range(frames):
+    held = True
+    crossed_at = None
+    for i in range(frames):
         pb.tick()
         timeline.append((pb.memory[RS + 1], pb.memory[SCX], pb.memory[SCY],
                          slots(pb)))
-    pb.button_release(direction)
+        if crossed_at is None and timeline[-1][0] != start:
+            crossed_at = i
+        # Stop walking once the slide is well over: a fixed-length hold
+        # walked on into the neighbour room, and where it stopped moved with
+        # frame timing (#755), once into the reach of a talk trigger.
+        if held and crossed_at is not None and i >= crossed_at + 40:
+            pb.button_release(direction)
+            held = False
+    if held:
+        pb.button_release(direction)
     return timeline
 
 

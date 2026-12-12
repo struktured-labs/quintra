@@ -312,6 +312,25 @@ def peak_sprite_reach_east(pb, px):
     return best
 
 
+def tap_a(pb, direction=None):
+    """A one-game-frame tap: hold until the swing starts, then release.
+
+    A fixed 1-tick press is dropped when it lands on a lag frame, and which
+    frame lags moves with any perf change (#755)."""
+    pb.memory[PLAYER + 22] = 0  # cooldown
+    if direction:
+        pb.button_press(direction)
+    pb.button_press("a")
+    for _ in range(6):
+        pb.tick(1)
+        if fang_segs(pb):
+            break
+    pb.button_release("a")
+    if direction:
+        pb.button_release(direction)
+    pb.tick(1)
+
+
 def face_east(pb):
     pb.memory[PLAYER + 13] = 1  # FACE_E
     try:
@@ -328,7 +347,7 @@ def test_sword_sprite_reach():
         drop_hp(pb, full=False)
         px, _ = player_xy(pb)
         face_east(pb)
-        fire_a(pb, direction=None, ticks=1)
+        tap_a(pb)
         slash_peak = peak_sprite_reach_east(pb, px)
         for _ in range(22):
             pb.tick(1)
@@ -341,7 +360,7 @@ def test_sword_sprite_reach():
         drop_hp(pb, full=False)
         px, _ = player_xy(pb)
         face_east(pb)
-        fire_a(pb, direction="right", ticks=1)
+        tap_a(pb, "right")
         # Use the current body edge each frame: the blade is parented, so a
         # one-frame walk during the hold must not shrink measured reach.
         stab_peak = -999
