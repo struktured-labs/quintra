@@ -12,6 +12,9 @@
 #include "game/room.h"
 #include "game/waygear.h"
 #include "render/tiles.h"
+#include "game/puzzle.h"
+#include "game/run_state.h"
+#include "zelda_overworld.h"
 
 // player.x+16 > e->x && e->x+w > player.x is -w < dx < 16, which is one
 // unsigned range test on dx+w-1 (#527: four signed i16 compares made this
@@ -88,6 +91,43 @@ static void wide_row(u8 *t, u8 ty, u8 tx0, u8 tx1, u8 tx2) {
     t[0] = wide_tile(tx0, ty);
     t[1] = (tx1 == tx0) ? t[0] : wide_tile(tx1, ty);
     t[2] = (tx2 == tx1) ? t[1] : wide_tile(tx2, ty);
+}
+
+u8 room_exit_tile_at(u8 dir, u8 tx, u8 ty) BANKED {
+    u8 t;
+    if (ty >= (u8)(room_world_height >> 3)) return 0;
+    t = room_tile_at_px((i16)tx << 3, (i16)ty << 3);
+    if (t == BGT_DOOR) return 1;
+    if (run_state.world_mode && t == BGT_PATH
+        && (zelda_overworlds[0].screen_grid[run_state.world_screen].edges
+            & (u8)(1u << dir))) return 1;
+    return room_hidden_secret_kind == HIDDEN_SECRET_WALK
+        && ((tx == room_hidden_secret_x && ty == room_hidden_secret_y)
+            || (tx == room_hidden_secret_x2 && ty == room_hidden_secret_y2));
+}
+
+u8 room_player_push_clear(i16 x, i16 y) BANKED {
+    // room.c takes an exit when the body reaches x <= 0, y <= 0,
+    // x >= width - 16 or y >= height - 16 over an exit tile. position_clear
+    // admits those lines (the hero may walk onto a threshold), so a Bane
+    // Brute's 18 px shove from x 8 left Warden field 3 mid-fight and the
+    // Sentinel healed to full (#899). Refuse only a push that would take an
+    // exit; a threshold line over wall or open floor is unchanged.
+    u8 dir = DIR_NONE, tx = 0, ty = 0;
+    if (y <= 0) {
+        dir = DIR_N; tx = (u8)((x + 8) >> 3); ty = 0;
+    } else if (y >= (i16)(room_world_height - 16)) {
+        dir = DIR_S; tx = (u8)((x + 8) >> 3);
+        ty = (u8)((room_world_height >> 3) - 1);
+    } else if (x <= 0) {
+        dir = DIR_W; tx = 0; ty = (u8)((y + 12) >> 3);
+    } else if (x >= (i16)(room_world_width - 16)) {
+        dir = DIR_E; tx = (u8)((room_world_width >> 3) - 1);
+        ty = (u8)((y + 12) >> 3);
+    }
+    if (dir != DIR_NONE && x >= 0 && y >= 0
+        && room_exit_tile_at(dir, tx, ty)) return 0;
+    return room_player_position_clear(x, y);
 }
 
 u8 room_player_position_clear(i16 x, i16 y) BANKED {
@@ -168,7 +208,7 @@ void room_stumble_off_hazard(void) BANKED {
             u8 tile = room_tile_at_px(nx + 8, ny + 12);
             if (tile == BGT_SPIKES || tile == BGT_VOID) continue;
         }
-        if (room_player_position_clear(nx, ny)) {
+        if (room_player_push_clear(nx, ny)) {
             player.x = nx;
             player.y = ny;
             return;

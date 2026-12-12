@@ -65,6 +65,16 @@ def mirrors() -> None:
     room = re.sub(r"\s+", " ", (ROOT / "src/game/room.c").read_text())
     check("== BGT_PATH && (zelda_overworlds[0] .screen_grid[run_state.world_screen].edges & (u8)(1u << dir))"
           in room, "room.c leaves a world screen over BGT_PATH on an `edges` side")
+    # #899: knockback refuses a push onto any tile room.c would leave by.
+    # room_exit_tile_at repeats room.c's door test, so both must keep the
+    # same three exits (door, Riftwild path on an edge, walk-through secret).
+    coll = re.sub(r"\s+", " ", (ROOT / "src/game/room_collision.c").read_text())
+    check("t == BGT_DOOR" in coll and "== BGT_DOOR" in room,
+          "room_exit_tile_at and room.c both leave by BGT_DOOR")
+    check("t == BGT_PATH && (zelda_overworlds[0].screen_grid[run_state.world_screen].edges & (u8)(1u << dir))"
+          in coll, "room_exit_tile_at leaves by BGT_PATH on an `edges` side, like room.c")
+    check("HIDDEN_SECRET_WALK" in coll and "|| hidden_walk_at(tx, ty)))" in room,
+          "room_exit_tile_at and room.c both leave by a walk-through secret")
 
 
 def graph() -> None:

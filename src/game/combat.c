@@ -592,7 +592,7 @@ static void combat_contact_knockback(const entity_t *hostile, i8 kx, i8 ky) {
     for (n = 0; n < 6; ++n) {
         i16 nx = (i16)(player.x + kx);
         i16 ny = (i16)(player.y + ky);
-        if (!room_player_position_clear(nx, ny)) break;
+        if (!room_player_push_clear(nx, ny)) break;
         player.x = (ppos_t)nx;
         player.y = (ppos_t)ny;
     }

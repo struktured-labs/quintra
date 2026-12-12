@@ -133,6 +133,16 @@ u8 room_player_position_in_bounds(i16 x, i16 y) BANKED;
 // Full collision contract shared by knockback/recovery paths: six feet
 // samples plus the visible body faces of pillars and pushable blocks.
 u8 room_player_position_clear(i16 x, i16 y) BANKED;
+// The same contract for involuntary pushes (hit knockback, hazard stumble),
+// except a push may not end where room.c would take an exit, so a hit never
+// carries the hero out of a room or Riftwild field (#899).
+u8 room_player_push_clear(i16 x, i16 y) BANKED;
+// Is the boundary tile (tx, ty) on side dir an exit room.c takes: a door, a
+// Riftwild path on a graph edge, or an opened walk-through secret. It repeats
+// room.c's inline door test, which stays inline: calling this from room.c's
+// door detection failed test_shop_surge and test_finale_acts (cause not
+// isolated). test_pilot_riftwild_route.py pins the two together.
+u8 room_exit_tile_at(u8 dir, u8 tx, u8 ty) BANKED;
 void room_player_corner_slide(i8 dx, i8 dy) BANKED;
 // Move a spike-hit champion to an immediately adjacent safe body position.
 void room_stumble_off_hazard(void) BANKED;
