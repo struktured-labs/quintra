@@ -419,6 +419,10 @@ class QuintraPyBoyEnv:
             "stage": min(9, mem[rs + 11] + 1),
             "world_mode": bool(mem[rs + 17]),
             "world_screen": mem[rs + 18],
+            # #883: regional Warden bits (RIFT_REGION_GUARD_n_BIT 0x04/
+            # 0x08/0x10). A cleared Warden wakes its region's arch; the
+            # compass shows the same fact as its next target.
+            "riftwild_flags": mem[rs + 47],
             "entered_from": mem[rs + 6],
             "world_width": world_width,
             "world_height": world_height,

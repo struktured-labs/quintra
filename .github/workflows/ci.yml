@@ -120,6 +120,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: scripts/check_mgba_screenshot.sh rom/working/quintra.gbc
 
+      - name: Pilot Riftwild router mirrors the cart and reaches every arch (#883)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_riftwild_route.py
+
       - name: PyBoy new game and Continue start, all heroes and boot paths (room, spawn, music, vignette champion)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_new_game_start.py
