@@ -53,9 +53,12 @@ PROFILES = {
                       think=(1200, 4500), pause=(30, 90)),
 }
 SKILLS = ("bot",) + tuple(PROFILES)
+# status.h's QSTATUS_* order; test_balance_status_names.py pins it. A kind
+# missing here crashed every balance_rooms fight it landed in (DISARM, the
+# Bubble's A-lock, in stage 6).
 STATUS_NAMES = ("", "poison", "burn", "slow", "stop", "blind", "confusion", "mute",
-                "brittle", "bleed", "curse", "regen", "haste", "inversion")
-HARMFUL = set(range(1, 11))
+                "brittle", "bleed", "curse", "regen", "haste", "inversion", "disarm")
+HARMFUL = set(range(1, 11)) | {14}
 PL_WAYGEAR = 44              # player.waygear_owned (test_claw_forms.py)
 BURST_WINDOW = 120
 BURST_SPIKE_FRACTION = 0.4

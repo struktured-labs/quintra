@@ -358,6 +358,15 @@ def on_feet_tile(obs: dict, kinds: set[int]) -> bool:
 # --------------------------------------------------------------------------
 # Fight
 # --------------------------------------------------------------------------
+def clear_blockers(hostiles: list[dict]) -> list[dict]:
+    """Hostiles that keep the room from clearing: not giants, and not an
+    immortal Bubble, which room.c never waits for (#893). Counting one kept
+    a cleared stage-6 room open until the Bubble chipped the hero to death,
+    and flagged Wolfkin at 14% where the room was really won."""
+    from run_pyboy_checkpoints import is_clear_hazard
+    return [e for e in hostiles if not e["giant"] and not is_clear_hazard(e)]
+
+
 def fight(task: dict) -> tuple[dict, list[dict]]:
     from quintra_pyboy_env import QuintraPyBoyEnv
     from run_pyboy_checkpoints import ACTION_DOWN, ACTION_LEFT, ACTION_RIGHT, ACTION_UP, controller_action
@@ -425,7 +434,7 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
         while frame < cap:
             if frame % 10 == 0:
                 cells = reach_map(obs, blocked)
-            live = [e for e in obs["hostiles"] if not e["giant"]]
+            live = clear_blockers(obs["hostiles"])
             reach = [e for e in live if reachable(e, cells)]
             unreach = len(live) - len(reach)
             view = dict(obs)
