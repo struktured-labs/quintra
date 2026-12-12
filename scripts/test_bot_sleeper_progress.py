@@ -78,6 +78,35 @@ def main() -> int:
     poses = [(110, 120)] * 500 + [(120, 120)] + [(120, 120)] * 500
     check(walk(lua, t, poses) is None, "a step closer restarts the 600-frame clock")
 
+    # Already within the 8-tile approach (a Reaper blinking between casts,
+    # 15 px away): never stranded, however long it reads asleep.
+    lua = runtime()
+    t = target(lua, x=80, y=13)
+    check(walk(lua, t, [(83, 25)] * 2000) is None,
+          "a sleeper already within 64 px is never stranded (escort holds 5, 7)")
+
+    # Frames spent on other (awake) targets do not count: 400 frames on the
+    # sleeper, a 300-frame fight elsewhere, 400 more is no 600-frame stall.
+    lua = runtime()
+    t = target(lua)
+    g = lua.globals()
+    hit = walk(lua, t, [(110, 120)] * 400)
+    hit = hit or walk(lua, t, [(110, 120)] * 400, start=700)
+    check(hit is None, "a fight with another body in between restarts the watch")
+
+    # The room-7 dither reached this branch only every few frames: gaps
+    # shorter than SLEEPER_WATCH_GAP still count toward the stall.
+    lua = runtime()
+    t = target(lua)
+    g = lua.globals()
+    hit = None
+    for f in range(0, 2000, 7):
+        if g.sleeper_stalled(t, 102 + f % 19, 120, f):
+            hit = f
+            break
+    check(hit is not None and hit <= limit + 19 * 7,
+          f"a dither seen every 7 frames still strands after ~{limit} (at {hit})")
+
     # A new target slot starts its own clock.
     lua = runtime()
     g = lua.globals()

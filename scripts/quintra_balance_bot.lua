@@ -808,14 +808,30 @@ unreachable_targets = {}
 -- SLEEPER_PROGRESS_FRAMES it is stranded for the room like an unreachable
 -- awake target, and the bot fights or routes on.
 SLEEPER_PROGRESS_FRAMES = tonumber(os.getenv("QUINTRA_BOT_SLEEPER_PROGRESS") or "") or 600
-sleeper_watch = {slot=-1, best=0, since=0}
+SLEEPER_WATCH_GAP = 60
+sleeper_watch = {slot=-1, best=0, since=0, last=-1}
 
 function sleeper_stalled(target, px, py, now)
     local d = math.abs(target.x - px) + math.abs(target.y - py)
-    if sleeper_watch.slot ~= target.slot then
-        sleeper_watch = {slot=target.slot, best=d, since=now}
+    -- Inside target_step's 8-tile approach the walk is done: a body that
+    -- reads asleep there is mid-blink (a Stage Reaper between casts, 15 px
+    -- away), not out of reach. Stranding it lost the mini-boss route on two
+    -- of six escort holds.
+    if math.max(math.abs(target.x - px), math.abs(target.y - py)) <= 64 then
+        sleeper_watch = {slot=-1, best=0, since=0, last=-1}
         return false
     end
+    -- A real break restarts the watch: the bot turns to awake bodies in
+    -- between (a 300-frame Facet Ram fight 116 px south of a blinking
+    -- Reaper, escort hold 5), and that is not a failed approach. Short
+    -- gaps are part of the dither itself (the room-7 walk alternated with
+    -- other branches every few frames), so they do not.
+    if sleeper_watch.slot ~= target.slot
+        or now - sleeper_watch.last > SLEEPER_WATCH_GAP then
+        sleeper_watch = {slot=target.slot, best=d, since=now, last=now}
+        return false
+    end
+    sleeper_watch.last = now
     if d + 2 <= sleeper_watch.best then
         sleeper_watch.best, sleeper_watch.since = d, now
         return false
@@ -5263,7 +5279,7 @@ while frames < LIMIT do
         no_damage_frames, target_stall_frames, flank_timer = 0, 0, 0
         fold_star_pixel_route, spore_pixel_route = nil, nil
         unreachable_targets = {}
-        sleeper_watch = {slot=-1, best=0, since=0}
+        sleeper_watch = {slot=-1, best=0, since=0, last=-1}
         fold_star_seam_escape_dir, fold_star_seam_escape_ticks = 0, 0
         counter_cover_dir, counter_cover_ticks, counter_cover_active = 0, 0, false
         mirror_route_active, mirror_route_x, mirror_route_y = false, 0, 0
@@ -5678,7 +5694,7 @@ while frames < LIMIT do
         -- resume attacks as soon as the bright contracted core returns.
         if target.asleep and sleeper_stalled(target, px, py, frames) then
             unreachable_targets[target.slot] = {x=target.x, y=target.y}
-            sleeper_watch = {slot=-1, best=0, since=0}
+            sleeper_watch = {slot=-1, best=0, since=0, last=-1}
             if DEBUG then
                 debug_log(string.format(
                     "BOTSTRANDED f=%d room=%d enemy=%d slot=%d at=%d,%d sleeper",
