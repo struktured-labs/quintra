@@ -17,6 +17,7 @@
 #include "game/churn_room.h"
 #include "game/crux_room.h"
 #include "game/ferry_room.h"
+#include "game/ford_room.h"
 #include "render/tiles.h"
 #include "content.h"
 
@@ -168,6 +169,8 @@ static void rime_draw(void) {
     u8 full = (!rime_charge && !room_freeze_beats) ? 1 : 0;
     /* Frozen: Stop's ice blue. The Jagger never flashes: no hit state. */
     u8 pal = room_freeze_beats ? 3 : 0;
+    /* Frost Ford (#994): BG plates only, no Jagger. */
+    if (rime_live == 5) return;
     if (!room_freeze_beats && !rime_jagger_hold
         && ((entity_anim_counter >> 3) & 1)) t = RIME_TILE_JAGGER_WALK;
     if (rime_charge)

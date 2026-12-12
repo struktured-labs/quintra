@@ -13,6 +13,7 @@
 #include "core/types.h"
 #include "game/entity.h"
 #include "game/ferry_room.h"
+#include "game/ford_room.h"
 #include "game/pack_alpha.h"
 #include "game/pickup.h"
 #include "game/player.h"
@@ -115,6 +116,11 @@ static u8 attr_of(u8 t, u8 x, u8 y) {
 }
 
 u8 ferry_attr_at(u8 x, u8 y, u8 tile) BANKED {
+    // The Frost Ford (#994, rime_live 5) shares this call: its fords are
+    // the cracked floor east of its west wall, in the crystal ramp.
+    if (rime_live == 5)
+        return (tile == BGT_FLOOR2 && x >= (u8)(FORD_X0 - 1))
+            ? BGPAL_CRYSTAL : 0xFF;
     if (tile != BGT_FLOOR2 || x < FERRY_X0 || x >= (u8)(FERRY_X0 + FERRY_W)
         || y < WY(FERRY_LANE_Y) || y > WY(FERRY_PREVIEW_Y)) return 0xFF;
     return FERRY_BELT_ATTR(x, y);

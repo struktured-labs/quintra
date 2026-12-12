@@ -341,14 +341,18 @@ RIME_STAGE = 1
 _RIME_LANDMARKS = (0, 2, 5, 8, 11, 15, 17, 23)
 
 
+FORD_STAGE = 3
+
+
 def rime_cell_candidates(run_seed: int, stage: int) -> list[int]:
     """Mirror rime_pick_cell (M1 Rime chamber) in scan order.
 
     The cartridge takes the first candidate; if an ambient Dungeon Law
     altar owns it the floor has no chamber at all (altars are not mirrored
-    here, so treat the first candidate as reserved either way).
+    here, so treat the first candidate as reserved either way). The Frost
+    Ford (#994) uses the same rule in Frost Vault: ford_cell_candidates.
     """
-    if stage != RIME_STAGE:
+    if stage not in (RIME_STAGE, FORD_STAGE):
         return []
     return _deepest_free_cells(run_seed, stage)
 
@@ -400,10 +404,16 @@ def _deepest_free_cells(run_seed: int, stage: int) -> list[int]:
                     or cell % 6 == 0 or cell in roles)]
 
 
+def ford_cell_candidates(run_seed: int, stage: int) -> list[int]:
+    """Mirror the Frost Ford's (#994) pick: the Rime rule in Frost Vault."""
+    return rime_cell_candidates(run_seed, stage) if stage == FORD_STAGE else []
+
+
 def rime_reserved_cells(run_seed: int, stage: int) -> set[int]:
     """The cell that hosts an authored chamber: the first candidate of the
     Rime chamber (Verdant Hollow), the Crucible (Ember Depths), the Mire
-    Ferry (Toxic Mire) or the Turret Churn (Shadow Keep)."""
+    Ferry (Toxic Mire), the Frost Ford (Frost Vault) or the Turret Churn
+    (Shadow Keep)."""
     return (set(rime_cell_candidates(run_seed, stage)[:1])
             | set(crux_cell_candidates(run_seed, stage)[:1])
             | set(ferry_cell_candidates(run_seed, stage)[:1]))

@@ -45,8 +45,12 @@ u8 selected_tool;  // global so headless tests can read Pack focus
 // consumes it once after DISPLAY_ON; ordinary gameplay pays no polling call.
 static u8 pending_tool = 0xFF;
 
+// The Frost Ford (rime_live 5, #994) has no Pipes: its one extra row,
+// TOOL_PIPES, is RESET ROOM.
+#define PIPES_ROW(t) ((t) == TOOL_PIPES && rime_live != 5)
+
 static u8 tool_total(void) {
-    return rime_live ? 6 : TOOL_COUNT;
+    return rime_live ? (rime_live == 5 ? 5 : 6) : TOOL_COUNT;
 }
 
 static u8 tool_count(u8 id) {
@@ -141,7 +145,7 @@ void dungeon_tools_draw_pack(void) BANKED {
         return;
     }
     if (selected_tool >= TOOL_PIPES) {
-        rime_pack_draw(selected_tool == TOOL_PIPES);
+        rime_pack_draw(PIPES_ROW(selected_tool));
         return;
     }
     text_write("TOOL ");
@@ -220,7 +224,7 @@ u8 dungeon_tools_pack_input(u8 pressed) BANKED {
     // Pack input never depends on the hero being able to move: RESET ROOM
     // works while boxed in or pinned (spec: no softlocks, ever).
     if (selected_tool >= TOOL_PIPES) {
-        i = rime_pack_a(selected_tool == TOOL_PIPES);
+        i = rime_pack_a(PIPES_ROW(selected_tool));
         if (i == 2) pending_tool = selected_tool;
         return i;
     }
@@ -338,7 +342,7 @@ void dungeon_tools_apply_pending(void) BANKED {
     if (tool == 0) tool_bomb();
     else if (tool == 1) tool_chime();
     else if (tool == TOOL_ANTIDOTE) antidote_cure();
-    else if (tool == TOOL_PIPES) rime_use_pipes();
-    else if (tool == TOOL_RESET) rime_reset();
+    else if (PIPES_ROW(tool)) rime_use_pipes();
+    else if (tool >= TOOL_PIPES) rime_reset();
     else tool_mirror();
 }

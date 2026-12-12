@@ -5,7 +5,8 @@ Bank-1 OBJ 188-191 (bomb blast), 192-199 (roulette capsule) and 204-207
 (weapon-orb glyphs A) are loaded once per room entry. Two other owners used
 to overwrite them for the rest of the room:
 
-  * puzzle pockets (Rime, Crucible, Mire Ferry, Turret Churn): their art ran
+  * puzzle pockets (Rime, Crucible, Mire Ferry, Turret Churn, Frost Ford):
+    their art ran
     176..194. Now the Jagger and Pipes stay at 176..187, pip/glyph/key sit at
     23..25 (Basilisk-only slots; pocket rooms cull Basilisks) and the reset
     and flip plates are BG BGT_SWITCH tiles.
@@ -13,7 +14,7 @@ to overwrite them for the rest of the room:
     room's last Basilisk is gone, tiles_reload_item_fx_bank1 restores them.
 
 Checks, against the tiles an ordinary room on the same floor holds:
-  1. Rime, Crucible, Ferry and Churn rooms: 188-207 untouched, before and after a
+  1. Rime, Crucible, Ferry, Churn and Frost Ford rooms: 188-207 untouched, before and after a
      Pack open/close, and the pocket art is resident at 176..187 and 23..25.
   2. A Basilisk room: 188-207 are overwritten while it lives (the accepted
      cost), then 188-199 and 204-207 are back within a few frames of it going.
@@ -131,10 +132,13 @@ def main():
     import test_crux_room as crux
     import test_ferry_room as ferry
     import test_churn_room as churn
+    import test_ford_room as ford
     check_pocket("Rime", rime, lambda: rime.open_room()[0])
     check_pocket("Crucible", crux, lambda: crux.open_room(crux.SEED)[0])
     check_pocket("Mire Ferry", ferry, lambda: ferry.open_room(ferry.SEED)[0])
     check_pocket("Turret Churn", churn, lambda: churn.open_room(churn.SEED)[0])
+    check_pocket("Frost Ford", ford,
+                 lambda: ford.Run(ford.open_room(ford.SEED)[0]))
     check_basilisk()
     print("[bank1-obj] PASS")
 
