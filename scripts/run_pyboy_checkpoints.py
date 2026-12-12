@@ -357,6 +357,36 @@ def steps_out_door(obs: dict, pad: int,
                 and door(col, room_h - 1)))
 
 
+def door_lip_sidestep(obs: dict, pad: int) -> int:
+    """An in-room move for a hero whose step `pad` would leave by a door.
+
+    Prefer sliding along the wall (perpendicular to the blocked step) on the
+    side away from the nearest hostile, then the other side, then stepping
+    back into the room. Each candidate must be open two pixels out and must
+    not itself head out of a door. Returns 0 when nothing qualifies.
+    """
+    dx, dy = pad_delta(pad)
+    if not (dx or dy):
+        return 0
+    px, py = obs["x"], obs["y"]
+    near = min(obs["hostiles"], default=None,
+               key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+    if dy:
+        away = ACTION_LEFT if near is None or near["x"] >= px else ACTION_RIGHT
+        sides = (away, ACTION_RIGHT if away == ACTION_LEFT else ACTION_LEFT)
+        inward = ACTION_DOWN if dy < 0 else ACTION_UP
+    else:
+        away = ACTION_UP if near is None or near["y"] >= py else ACTION_DOWN
+        sides = (away, ACTION_DOWN if away == ACTION_UP else ACTION_UP)
+        inward = ACTION_RIGHT if dx < 0 else ACTION_LEFT
+    for cand in (*sides, inward):
+        cx, cy = pad_delta(cand)
+        if (pose_open(obs, px + 2 * cx, py + 2 * cy)
+                and not steps_out_door(obs, cand)):
+            return cand
+    return 0
+
+
 def cell_open(tiles: list[int], room_w: int, room_h: int,
               x: int, y: int) -> bool:
     """pose_open for the grid-aligned pose of tile cell (x, y).
@@ -1130,7 +1160,15 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         # the hero out of the room. It re-entered into the same pack at the
         # same door and backed out again: a two-room shuttle (stage 1 and 3
         # courts). Hold the pose and keep the attack bits instead.
+        blocked = action & 0x0F
         action &= ~0x0F
+        if not obs.get("world_mode"):
+            # #935: holding still is only safe off the lip. A hero already on
+            # the door lip whose every beat backs out (a retreat from a body
+            # hugging it: stage-7 room 146 north lip, Void room 192 west lip)
+            # froze there under the pack for the rest of the run. Slide along
+            # the wall away from the nearest hostile instead, or step back in.
+            action |= door_lip_sidestep(obs, blocked)
         if obs.get("world_mode"):
             # #883: Riftwild fights are optional (room.c keeps every graph
             # exit fleeable). Holding still here pinned the hero on a field's
