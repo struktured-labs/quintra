@@ -386,6 +386,22 @@ STATE_DIR = os.getenv("QUINTRA_BOT_STATE_DIR")
 STATE_REPORT = os.getenv("QUINTRA_BOT_STATE_REPORT")
 STATE_INTERVAL = tonumber(os.getenv("QUINTRA_BOT_STATE_INTERVAL") or "0") or 0
 STATE_NEXT = STATE_INTERVAL
+-- Fixed-room A/B harness (scripts/room_harness.py, #203). ROOM_STATES saves
+-- one snapshot at the first save-safe frame of every new room (at most
+-- ROOM_STATES_MAX per trial) into STATE_DIR; STOP_ON_EXIT ends a resumed
+-- trial when the hero leaves the room it started in, so a replay measures
+-- exactly one fight.
+ROOM_STATES = os.getenv("QUINTRA_BOT_ROOM_STATES") == "1"
+ROOM_STATES_MAX = tonumber(os.getenv("QUINTRA_BOT_ROOM_STATES_MAX") or "") or 12
+room_states_saved, room_state_key = 0, nil
+STOP_ON_EXIT = os.getenv("QUINTRA_BOT_STOP_ON_EXIT") == "1"
+stop_exit_key = nil
+
+function room_key()
+    if RS == 0 then return nil end
+    return string.format("%d/%d/%d/%d", emu:read8(RS + 1), emu:read8(RS + 17),
+        emu:read8(RS + 18), emu:read8(RS + 19))
+end
 -- A class-aware default uses measured pulse lanes for close/short-range
 -- champions while Picsean's slow piercing bubbles use independently measured
 -- orbit-and-fire spacing. A late-phase fallback below changes only the final
@@ -599,8 +615,11 @@ function tick(keys)
 end
 
 function periodic_state(frame)
-    if not STATE_DIR or not STATE_REPORT or STATE_INTERVAL <= 0
-        or frame < STATE_NEXT or RS == 0 or PL == 0 or LS == 0
+    local room_mode = ROOM_STATES and room_states_saved < ROOM_STATES_MAX
+        and room_key() ~= room_state_key
+    if not STATE_DIR or not STATE_REPORT
+        or (not room_mode and (STATE_INTERVAL <= 0 or frame < STATE_NEXT))
+        or RS == 0 or PL == 0 or LS == 0
         or emu:read8(LS) ~= 5 or emu:read8(PL + 2) == 0 then return end
     -- Generated room tiles use only 0..127. A high scratch bit proves the
     -- procgen/streaming transaction has not reached a save-safe frame yet.
@@ -609,10 +628,16 @@ function periodic_state(frame)
             if emu:read8(TM + i) >= 128 then return end
         end
     end
-    local scheduled = STATE_NEXT
-    while STATE_NEXT <= frame do STATE_NEXT = STATE_NEXT + STATE_INTERVAL end
-    local minutes = math.floor(scheduled / 3600)
-    local name = string.format("quintra-training-%04dm.ss0", minutes)
+    local scheduled, name = STATE_NEXT, nil
+    if room_mode then
+        scheduled, room_state_key = frame, room_key()
+        room_states_saved = room_states_saved + 1
+        name = string.format("room-r%d-c%d-f%06d.ss0", RUN, CLASS, frame)
+    else
+        while STATE_NEXT <= frame do STATE_NEXT = STATE_NEXT + STATE_INTERVAL end
+        name = string.format("quintra-training-%04dm.ss0",
+            math.floor(scheduled / 3600))
+    end
     local path = STATE_DIR .. "/" .. name
     emu:setKeys(0)
     local state = emu:saveStateBuffer(0)
@@ -4632,6 +4657,11 @@ end
 while frames < LIMIT do
     if QH_OBSERVE then QH_OBSERVE(frames) end
     if QH_STOP then break end
+    if STOP_ON_EXIT then
+        local key = room_key()
+        stop_exit_key = stop_exit_key or key
+        if key ~= stop_exit_key then break end
+    end
     local hp = PL ~= 0 and emu:read8(PL + 2) or 0
     local hp_max = PL ~= 0 and emu:read8(PL + 1) or 0
     local mp = PL ~= 0 and emu:read8(PL + 4) or 0
