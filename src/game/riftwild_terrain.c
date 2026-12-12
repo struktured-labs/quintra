@@ -10,19 +10,23 @@
 #include "game/run_state.h"
 #include "render/tiles.h"
 
-static u8 world_tile(u8 x, u8 y) {
+// Cell (x, y) of the 31 x 31 field: the 20 x 17 room, its east strip, or
+// the bottom band. Row walkers step the pointer and switch onto the east
+// strip at x == ROOM_W (rows above ROOM_H only).
+static u8 *world_cell(u8 x, u8 y) {
     if (y < ROOM_H) {
-        if (x < ROOM_W) return room_tilemap[y][x];
-        return room_world_extension[y][x - ROOM_W];
+        if (x < ROOM_W) return &room_tilemap[y][x];
+        return &room_world_extension[y][x - ROOM_W];
     }
-    return room_world_bottom[y - ROOM_H][x];
+    return &room_world_bottom[y - ROOM_H][x];
+}
+
+static u8 world_tile(u8 x, u8 y) {
+    return *world_cell(x, y);
 }
 
 static void world_put(u8 x, u8 y, u8 tile) {
-    if (y < ROOM_H) {
-        if (x < ROOM_W) room_tilemap[y][x] = tile;
-        else room_world_extension[y][x - ROOM_W] = tile;
-    } else room_world_bottom[y - ROOM_H][x] = tile;
+    *world_cell(x, y) = tile;
 }
 
 static u8 climate_floor(u8 zone) {
@@ -68,18 +72,31 @@ static u8 terrain_edges(u8 screen) {
 // Diamond-shaped geography reads cleanly at 8px while avoiding noisy single
 // tile scatter. Existing paths, portals, landmarks, and capability gates are
 // never overwritten, so terrain can be dramatic without invalidating a route.
+// The diamond test is dx * ry + dy * rx <= rx * ry. Both terms move by
+// one radius per step, so they are kept as running sums (no multiply per
+// cell), and each row is walked by pointer (#755). Same cells, same order.
+// Every caller's radii are at most 8 (the largest is 5 + 3), so both terms
+// are at most 64 and every sum fits a byte.
 static void stamp_land(u8 cx, u8 cy, u8 rx, u8 ry, u8 tile, u8 base) {
-    u8 x, y;
-    for (y = (cy > ry ? (u8)(cy - ry) : 1);
-         y <= (u8)(cy + ry) && y < ROOM_WIDE_H_TILES - 1; ++y) {
-        for (x = (cx > rx ? (u8)(cx - rx) : 1);
-             x <= (u8)(cx + rx) && x < ROOM_WIDE_W_TILES - 1; ++x) {
-            u8 dx = x > cx ? (u8)(x - cx) : (u8)(cx - x);
-            u8 dy = y > cy ? (u8)(y - cy) : (u8)(cy - y);
-            u8 old = world_tile(x, y);
-            if ((u16)dx * ry + (u16)dy * rx <= (u16)rx * ry
-                && feature_floor(old, base)) world_put(x, y, tile);
+    u8 x, y, x0, lim, dxv0, dyv, v;
+    u8 *p;
+    lim = (u8)(rx * ry);
+    x0 = cx > rx ? (u8)(cx - rx) : 1;
+    y = cy > ry ? (u8)(cy - ry) : 1;
+    dxv0 = (u8)((u8)(x0 > cx ? x0 - cx : cx - x0) * ry);
+    dyv = (u8)((u8)(y > cy ? y - cy : cy - y) * rx);
+    for (; y <= (u8)(cy + ry) && y < ROOM_WIDE_H_TILES - 1; ++y) {
+        v = dxv0;
+        p = world_cell(x0, y);
+        for (x = x0; x <= (u8)(cx + rx) && x < ROOM_WIDE_W_TILES - 1; ++x) {
+            if (x == ROOM_W && y < ROOM_H) p = room_world_extension[y];
+            if ((u8)(v + dyv) <= lim && feature_floor(*p, base)) *p = tile;
+            ++p;
+            if (x < cx) v -= ry;
+            else v += ry;
         }
+        if (y < cy) dyv -= rx;
+        else dyv += rx;
     }
 }
 
@@ -173,9 +190,14 @@ void riftwild_terrain_apply(u8 seed_low) BANKED {
     // Broad regional ground first: frost north, wetlands south-west, dunes
     // south-east. The middle belts retain grass beneath their stronger forms.
     if (base != BGT_GRASS) {
-        for (y = 1; y < ROOM_WIDE_H_TILES - 1; ++y)
-            for (x = 1; x < ROOM_WIDE_W_TILES - 1; ++x)
-                if (world_tile(x, y) == BGT_GRASS) world_put(x, y, base);
+        for (y = 1; y < ROOM_WIDE_H_TILES - 1; ++y) {
+            u8 *p = world_cell(1, y);
+            for (x = 1; x < ROOM_WIDE_W_TILES - 1; ++x) {
+                if (x == ROOM_W && y < ROOM_H) p = room_world_extension[y];
+                if (*p == BGT_GRASS) *p = base;
+                ++p;
+            }
+        }
     }
 
     if (zone == 0) {
