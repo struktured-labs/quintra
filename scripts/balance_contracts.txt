@@ -8,8 +8,6 @@
 # when that fix lands:
 #   scripts/test_picsean_endurance.sh  power-on Picsean dies to Facet Ram
 #     attrition in a stage-2 Reaper hunt before four wins (#203, lane 2)
-#   scripts/test_vespine_mirror_moth.sh  Vespine's stage-4 court floor over
-#     6 resume holds: median min HP 6.5 < 7, one death to a Facet Ram (#928)
 #
 # Resumed contracts run several trajectories (QUINTRA_BOT_RESUME_HOLD, #914):
 # one resumed trajectory flips on cycle-only changes, so each asserts over
@@ -38,6 +36,7 @@ scripts/test_sigil_sanctuary_return.sh
 scripts/test_town_continuation.sh
 scripts/test_vespine_boss_policy.sh
 scripts/test_vespine_flutterbat_pathing.sh
+scripts/test_vespine_mirror_moth.sh
 scripts/test_vespine_rope_escape.sh
 scripts/test_weapon_trade_policy.sh
 scripts/test_wolfkin_boss_policy.sh

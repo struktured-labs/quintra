@@ -1661,6 +1661,240 @@ function mortal_side_key(px, py, t)
     return best
 end
 
+-- Mortal scythe planner (#928). The scythe's physics are exact and in WRAM:
+-- it leaves the blade aimed at the hero (reaper_cast.c aim16, sixteen ways,
+-- two pixels a tick on the major axis), keeps that velocity, and its 10x10
+-- box cuts the hero to 2 HP on any overlap with the x+5..x+11, y+9..y+15
+-- hurtbox (entity.c aabb_overlap_player). The hero walks by room.c's SPD
+-- accumulator (acc += spd, one pixel per 5, each axis wall-checked). So
+-- instead of timing a dash off the Reaper's noisy tick rate, simulate the
+-- next few dozen ticks: which held inputs keep the hurtbox off the scythe?
+-- Every court dip on #928 was one of three shapes this answers: the route
+-- walked into the band of a live scythe, both perpendicular sidesteps were
+-- boxed in by scenery (escape runs along the lane first), or the hero stood
+-- close enough at the release that no walk escapes. The wind-up keeps the
+-- hero where a walking escape exists. QUINTRA_BOT_SCYTHE_PLAN=0 turns it off.
+SCYTHE_PLAN = os.getenv("QUINTRA_BOT_SCYTHE_PLAN") ~= "0"
+SCYTHE_PLAN_HORIZON = 40
+-- Clearance the live plan keeps from the scythe box. It replans every frame,
+-- so a one-pixel margin follows the scythe closely (3 px failed more holds:
+-- fewer plans survive, and the tap dodge took over).
+SCYTHE_PLAN_MARGIN = tonumber(os.getenv("QUINTRA_BOT_SCYTHE_MARGIN") or "") or 1
+-- The wind-up judges a spot with no such feedback, and the game can run two
+-- ticks in one bot frame (or none), so hero and scythe do not stay in
+-- lockstep. A spot counts as escapable only against a scythe given this many
+-- ticks' head start: borderline spots (a 9-tick escape from an 8-tick
+-- arrival at the top wall) flipped the verdict and the cast landed.
+SCYTHE_WINDUP_SLACK = tonumber(os.getenv("QUINTRA_BOT_SCYTHE_SLACK") or "") or 3
+PLAN_DIRS = {
+    {0, 0}, {0, -1}, {0, 1}, {-1, 0}, {1, 0},
+    {-1, -1}, {1, -1}, {-1, 1}, {1, 1},
+}
+PLAN_V16X = { 0, 1, 2, 2, 2, 2, 2, 1, 0, -1, -2, -2, -2, -2, -2, -1 }
+PLAN_V16Y = { -2, -2, -2, -1, 0, 1, 2, 2, 2, 2, 2, 1, 0, -1, -2, -2 }
+plan_step_cache = {}
+
+function plan_dir_keys(d)
+    local k = 0
+    if d[1] < 0 then k = k + KEY_LEFT elseif d[1] > 0 then k = k + KEY_RIGHT end
+    if d[2] < 0 then k = k + KEY_UP elseif d[2] > 0 then k = k + KEY_DOWN end
+    return k
+end
+
+function plan_keys_dir(keys)
+    local dx = (math.floor(keys / KEY_LEFT) % 2 == 1) and -1
+        or ((math.floor(keys / KEY_RIGHT) % 2 == 1) and 1 or 0)
+    local dy = (math.floor(keys / KEY_UP) % 2 == 1) and -1
+        or ((math.floor(keys / KEY_DOWN) % 2 == 1) and 1 or 0)
+    for _, d in ipairs(PLAN_DIRS) do
+        if d[1] == dx and d[2] == dy then return d end
+    end
+    return PLAN_DIRS[1]
+end
+
+-- One pixel along one axis, as room.c's step loop takes it (spikes count as
+-- walls here: the input sanitizer cancels a step onto one).
+function plan_can_step(x, y, key, dx, dy)
+    local id = (x * 512 + y) * 4 + (key == KEY_LEFT and 0 or key == KEY_RIGHT and 1
+        or key == KEY_UP and 2 or 3)
+    local ok = plan_step_cache[id]
+    if ok == nil then
+        ok = can_step(x, y, key) and not body_on_spike(x + dx, y + dy)
+        plan_step_cache[id] = ok
+    end
+    return ok
+end
+
+function plan_step(x, y, acc, d, spd)
+    if d[1] == 0 and d[2] == 0 then return x, y, acc end
+    acc = acc + spd
+    while acc >= 5 do
+        acc = acc - 5
+        if d[1] ~= 0 and plan_can_step(x, y, d[1] < 0 and KEY_LEFT or KEY_RIGHT, d[1], 0) then
+            x = x + d[1]
+        end
+        if d[2] ~= 0 and plan_can_step(x, y, d[2] < 0 and KEY_UP or KEY_DOWN, 0, d[2]) then
+            y = y + d[2]
+        end
+    end
+    return x, y, acc
+end
+
+-- First tick the hero (following d1 for n ticks, then d2) comes within
+-- SCYTHE_PLAN_MARGIN of the scythe; 999 when it never does in the horizon.
+function plan_eval(px, py, acc, spd, sc, d1, n, d2)
+    local x, y, a = px, py, acc
+    for k = 1, SCYTHE_PLAN_HORIZON do
+        x, y, a = plan_step(x, y, a, k <= n and d1 or d2, spd)
+        local bx, by = sc.x + sc.vx * k, sc.y + sc.vy * k
+        local m = SCYTHE_PLAN_MARGIN
+        if bx + sc.w + m > x + 5 and bx - m < x + 11
+            and by + sc.h + m > y + 9 and by - m < y + 15 then
+            return k
+        end
+    end
+    return 999
+end
+
+function live_mortal_scythe()
+    if EN == 0 then return nil end
+    for i = 0, 31 do
+        local p = EN + i * 28
+        local flags = emu:read8(p + 1)
+        if emu:read8(p) == 1 and flags % 2 == 1
+            and math.floor(flags / 16) % 2 == 0 and emu:read8(p + 23) == 0xE1 then
+            local vx, vy = emu:read8(p + 10), emu:read8(p + 11)
+            if vx >= 128 then vx = vx - 256 end
+            if vy >= 128 then vy = vy - 256 end
+            local hb = emu:read8(p + 25)
+            return {x=emu:read8(p + 3), y=emu:read8(p + 7), vx=vx, vy=vy,
+                w=math.floor(hb / 16), h=hb % 16}
+        end
+    end
+    return nil
+end
+
+-- The scythe a Reaper at (rx, ry) would release at a hero standing at
+-- (hx, hy): reaper_cast.c stage_reaper_release / aim16, exactly.
+function scythe_from_reaper(rx, ry, hx, hy)
+    local dx, dy = hx + 8 - (rx + 5), hy + 8 - (ry + 6)
+    local ax, ay = math.abs(dx), math.abs(dy)
+    local function lean(minor, major)
+        if minor * 4 < major then return 0 end
+        if minor * 4 < major * 3 then return 1 end
+        return 2
+    end
+    local a
+    if ax >= ay then
+        local f = lean(ay, ax)
+        if dy < 0 then f = -f end
+        a = (dx >= 0 and 4 + f or 12 - f) % 16
+    else
+        local f = lean(ax, ay)
+        if dx < 0 then f = -f end
+        a = (dy >= 0 and 8 - f or f) % 16
+    end
+    return {x=rx + 4, y=ry + 5, vx=PLAN_V16X[a + 1], vy=PLAN_V16Y[a + 1], w=10, h=10}
+end
+
+-- The held input that keeps the hero off `sc`: `prefer` (the route's own
+-- direction) when it already survives, else standing still, else the other
+-- straight lines, else a two-leg path (along the lane, then out). Returns
+-- the direction and its first-hit tick (999 = clear).
+function scythe_escape_plan(px, py, sc, prefer)
+    plan_step_cache = {}
+    local spd = math.max(1, emu:read8(PL + 7))
+    local acc = emu:read8(PL + 23) % 5
+    local best, best_hit = PLAN_DIRS[1], -1
+    local function try(d1, n, d2)
+        local hit = plan_eval(px, py, acc, spd, sc, d1, n, d2)
+        if hit > best_hit then best, best_hit = d1, hit end
+        return hit == 999
+    end
+    if prefer and try(prefer, SCYTHE_PLAN_HORIZON, prefer) then return prefer, 999 end
+    for _, d in ipairs(PLAN_DIRS) do
+        if try(d, SCYTHE_PLAN_HORIZON, d) then return d, 999 end
+    end
+    for _, n in ipairs({3, 6, 10, 15, 21}) do
+        for i = 2, #PLAN_DIRS do
+            for j = 2, #PLAN_DIRS do
+                if i ~= j and try(PLAN_DIRS[i], n, PLAN_DIRS[j]) then
+                    return PLAN_DIRS[i], 999
+                end
+            end
+        end
+    end
+    return best, best_hit
+end
+
+-- Wind-up policy: "keep" when the route's own input leaves the hero
+-- somewhere a release still has a walking escape; else the D-pad keys toward
+-- the farthest such spot; nil when none is in reach (the dash decides).
+function scythe_windup_steer(px, py, keys, body, eta)
+    local rx, ry = body.x, body.y
+    local horizon = math.max(2, math.min(12, math.floor(eta or 12)))
+    local spd = math.max(1, emu:read8(PL + 7))
+    local acc0 = emu:read8(PL + 23) % 5
+    local function after(d)
+        plan_step_cache = {}
+        local x, y, a = px, py, acc0
+        for _ = 1, horizon do x, y, a = plan_step(x, y, a, d, spd) end
+        return x, y
+    end
+    -- Judge the spot the route's input reaches and the spot the hero holds
+    -- now: the input can be blocked, and room 79 held a Sauran at x=208
+    -- (13 px from the Reaper) for a whole wind-up while its RIGHT predicted
+    -- an escapable x=220.
+    local hx, hy = after(plan_keys_dir(keys))
+    if scythe_escapable(px, py, rx, ry) and scythe_escapable(hx, hy, rx, ry) then
+        return "keep"
+    end
+    local best_d, best_far = nil, -1
+    for i = 2, #PLAN_DIRS do
+        local x, y = after(PLAN_DIRS[i])
+        local far = math.max(math.abs(x - rx), math.abs(y - ry))
+        if far > best_far and scythe_escapable(x, y, rx, ry) then
+            best_d, best_far = PLAN_DIRS[i], far
+        end
+    end
+    return best_d and plan_dir_keys(best_d) or nil
+end
+
+-- Live-scythe policy: the D-pad keys to hold instead of `keys`, or nil to
+-- leave them (their walk survives, or no walk does).
+function scythe_live_keys(px, py, keys, frame, room)
+    local sc = live_mortal_scythe()
+    if not sc then return nil end
+    local prefer = plan_keys_dir(keys)
+    local d, hit = scythe_escape_plan(px, py, sc, prefer)
+    local out = nil
+    if hit == 999 and d ~= prefer then out = plan_dir_keys(d) end
+    if DEBUG then
+        debug_log(string.format("BOTSCYTHEPLAN f=%d room=%d pos=%d,%d shot=%d,%d v=%d,%d keys=%02X dir=%d,%d hit=%d",
+            frame, room, px, py, sc.x, sc.y, sc.vx, sc.vy, out or keys, d[1], d[2], hit))
+    end
+    return out
+end
+
+-- Would a release right now, aimed where the hero stands, leave a walking
+-- escape?
+function scythe_escapable(px, py, rx, ry)
+    local sc = scythe_from_reaper(rx, ry, px, py)
+    sc.x = sc.x + sc.vx * SCYTHE_WINDUP_SLACK
+    sc.y = sc.y + sc.vy * SCYTHE_WINDUP_SLACK
+    plan_step_cache = {}
+    local spd = math.max(1, emu:read8(PL + 7))
+    local acc = emu:read8(PL + 23) % 5
+    for i = 2, #PLAN_DIRS do
+        if plan_eval(px, py, acc, spd, sc, PLAN_DIRS[i], SCYTHE_PLAN_HORIZON,
+                PLAN_DIRS[i]) == 999 then
+            return true
+        end
+    end
+    return false
+end
+
+
 function quintra_projectile_dash_dir(px, py, shot_x, shot_y)
     local dx, dy = px - shot_x, py - shot_y
     local primary = math.abs(dx) >= math.abs(dy)
@@ -7108,7 +7342,18 @@ while frames < LIMIT do
         and reaper_eta + math.max(math.abs(px - reaper_body.x),
             math.abs(py - reaper_body.y)) / 2 or nil
     local reaper_near = reaper_arrival ~= nil and reaper_arrival <= 12
-    if reaper_near and not reaper_dashing then
+    -- #928: with the planner on, a hero who can walk out of the cast's lane
+    -- never spends the dash on it, and the wind-up only steers toward such a
+    -- spot. The pre-release dash stays for the point-blank case it exists
+    -- for: no walking escape anywhere in reach.
+    if reaper_cut == nil then scythe_windup_commit = nil end
+    windup_escapable = SCYTHE_PLAN and reaper_cut ~= nil and dodge_phase == 0
+        and scythe_escapable(px, py, reaper_body.x, reaper_body.y)
+    if windup_escapable then
+        -- A release now still leaves a walking escape: spend neither the
+        -- dash nor room.c's dash cooldown. The late wind-up steer below
+        -- keeps the route from walking somewhere that has none.
+    elseif reaper_near and not reaper_dashing then
         -- Dash across the Reaper's line as the scythe leaves: the double tap
         -- needs ~6 frames, and its i-frames carry the hero through a cast
         -- released point-blank at a melee kit (two Wolfkin cadence seeds
@@ -7468,6 +7713,45 @@ while frames < LIMIT do
             local toward = target.y < py and KEY_UP or KEY_DOWN
             keys = safe_edge_step(px, py, KEY_LEFT, toward,
                 toward == KEY_UP and KEY_DOWN or KEY_UP)
+        end
+    end
+    -- #928: a live mortal scythe overrides every route and dodge above,
+    -- the exact Sigil walk included (it walked Vespine into a scythe's
+    -- column on the stage-4 court), whenever their input would meet it and
+    -- a held walk would not. When no walk escapes, the dash keeps the call.
+    if SCYTHE_PLAN and world_mode == 0 then
+        scythe_override = scythe_live_keys(px, py, keys, frames, room)
+        if scythe_override then
+            keys = scythe_override
+            dodge_phase = 0
+        elseif reaper_cut ~= nil and dodge_phase == 0 then
+            -- Once the steer picks a direction it holds it for the rest of
+            -- the wind-up, unless the step is blocked. A verdict that flipped
+            -- with the sub-pixel accumulator alternated the route's DOWN and
+            -- the steer's UP every frame. room.c read two DOWN edges a poll
+            -- apart as a double tap and dashed Sauran onto the Reaper (#928).
+            if scythe_windup_commit ~= nil
+                and can_step(px, py, scythe_windup_commit_step) then
+                scythe_override = scythe_windup_commit
+            else
+                scythe_override = scythe_windup_steer(px, py, keys, reaper_body, reaper_eta)
+                if type(scythe_override) == "number" then
+                    scythe_windup_commit = scythe_override
+                    scythe_windup_commit_step = (scythe_override % (KEY_UP * 2) >= KEY_UP and KEY_UP)
+                        or (scythe_override >= KEY_DOWN and KEY_DOWN)
+                        or (scythe_override % (KEY_LEFT * 2) >= KEY_LEFT and KEY_LEFT)
+                        or KEY_RIGHT
+                end
+            end
+            if DEBUG and frames % 4 == 0 then
+                debug_log(string.format("BOTWINDUP f=%d room=%d cut=%d eta=%.1f pos=%d,%d reaper=%d,%d steer=%s",
+                    frames, room, reaper_cut, reaper_eta or -1, px, py,
+                    reaper_body.x, reaper_body.y,
+                    type(scythe_override) == "number"
+                        and string.format("%02X", scythe_override)
+                        or tostring(scythe_override)))
+            end
+            if type(scythe_override) == "number" then keys = scythe_override end
         end
     end
     -- Direct combat, dodge, and dash inputs do not all travel through the
