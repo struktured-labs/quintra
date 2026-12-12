@@ -378,10 +378,17 @@ def main():
     assert r.m(LURE) == 2 and r.m(JST) == J_SEEK, (
         f"lure drop: lure={r.m(LURE)} jagger={r.m(JST)}")
 
-    # The east belt keeps carrying the woken Jagger back.
-    r.tick(240)
-    assert r.m(JX) >= PX(8) and r.m(JST) == J_SEEK, (
-        f"Jagger crossed the east belt: x={r.m(JX)}")
+    # The east belt keeps carrying the woken Jagger back. Belt (2 px a frame
+    # east) against seek (0.5 px west) wobbles it over 207..209, so judge
+    # the whole wait, not one frame of it (#1004): it never leaves the east
+    # end of the lane (a crossing ends at PX(1)) and is still seeking.
+    xs = []
+    for _ in range(240):
+        r.tick()
+        xs.append(r.m(JX))
+    assert min(xs[60:]) >= PX(7) and r.m(JST) == J_SEEK, (
+        f"Jagger crossed the east belt: x {min(xs[60:])}..{max(xs[60:])}, "
+        f"state {r.m(JST)}")
     assert r.m(GATE) == 0
 
     # Flip: the lane runs west and ferries it onto the weight plate.
