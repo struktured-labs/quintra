@@ -1932,6 +1932,65 @@ function scythe_escapable(px, py, rx, ry)
 end
 
 
+-- A dodge that could not move the hero (#960): Vespine pinned on a
+-- Skeleton at a room's top edge picked UP 216 times running, never moved,
+-- and the bones took a heart every ~205 frames until she died. Every
+-- dodge branch picks its own direction, so the sequence itself checks it
+-- before the first press: a direction that cannot step, or that already
+-- failed to move the hero from this spot, falls back to the laterals and
+-- then the opposite. After the sequence, a dodge that moved the hero less
+-- than 2 px marks its direction dead at that spot for 300 frames. Reaper
+-- and mortal-scythe dodges are left to their own planner.
+dead_dodges = {}
+dodge_start_x, dodge_start_y, dodge_start_dir = -1, -1, 0
+
+function dodge_is_dead(px, py, dir, frame)
+    for _, d in ipairs(dead_dodges) do
+        if d.dir == dir and d.until_frame > frame
+            and math.abs(d.x - px) <= 4 and math.abs(d.y - py) <= 4 then
+            return true
+        end
+    end
+    return false
+end
+
+function dodge_live_dir(px, py, dir, frame)
+    if dir == 0 or (can_step(px, py, dir)
+        and not dodge_is_dead(px, py, dir, frame)) then
+        return dir
+    end
+    local options
+    if dir == KEY_UP or dir == KEY_DOWN then
+        options = {KEY_LEFT, KEY_RIGHT, dir == KEY_UP and KEY_DOWN or KEY_UP}
+    else
+        options = {KEY_UP, KEY_DOWN, dir == KEY_LEFT and KEY_RIGHT or KEY_LEFT}
+    end
+    for _, key in ipairs(options) do
+        if can_step(px, py, key) and not dodge_is_dead(px, py, key, frame) then
+            return key
+        end
+    end
+    return dir
+end
+
+function dodge_note_result(px, py, frame)
+    if dodge_start_dir == 0 then return end
+    if math.max(math.abs(px - dodge_start_x), math.abs(py - dodge_start_y)) < 2 then
+        local kept = {}
+        for _, d in ipairs(dead_dodges) do
+            if d.until_frame > frame then kept[#kept + 1] = d end
+        end
+        kept[#kept + 1] = {x = dodge_start_x, y = dodge_start_y,
+            dir = dodge_start_dir, until_frame = frame + 300}
+        dead_dodges = kept
+        if DEBUG then
+            debug_log(string.format("BOTDEADDODGE f=%d pos=%d,%d dir=%02X",
+                frame, dodge_start_x, dodge_start_y, dodge_start_dir))
+        end
+    end
+    dodge_start_dir = 0
+end
+
 function quintra_projectile_dash_dir(px, py, shot_x, shot_y)
     local dx, dy = px - shot_x, py - shot_y
     local primary = math.abs(dx) >= math.abs(dy)
@@ -7584,7 +7643,16 @@ while frames < LIMIT do
     -- The CGB loop may poll once across two emulator frames. Hold every beat
     -- for two frames so neither press edge can fall between cartridge polls.
     if dodge_phase == 9 then keys, dodge_phase = 0, 1
-    elseif dodge_phase == 1 then keys, dodge_phase = dodge_dir, 2
+    elseif dodge_phase == 1 then
+        -- Scythe dodges keep their own policy (#928): a dash into a wall
+        -- still grants i-frames, which is a valid answer to a mortal cast.
+        dodge_scythe_now = reaper_dashing or scythe_side_frames > 0
+        if world_mode == 0 and not dodge_scythe_now then
+            dodge_dir = dodge_live_dir(px, py, dodge_dir, frames)
+        end
+        dodge_start_x, dodge_start_y = px, py
+        dodge_start_dir = dodge_scythe_now and 0 or dodge_dir
+        keys, dodge_phase = dodge_dir, 2
     elseif dodge_phase == 2 then keys, dodge_phase = dodge_dir, 3
     elseif dodge_phase == 3 then keys, dodge_phase = 0, 4
     elseif dodge_phase == 4 then keys, dodge_phase = 0, 5
@@ -7593,6 +7661,7 @@ while frames < LIMIT do
     elseif dodge_phase == 7 then keys, dodge_phase = 0, 8
     elseif dodge_phase == 8 then
         keys, dodge_phase, dodge_cooldown = 0, 0, 60
+        dodge_note_result(px, py, frames)
     end
     -- A covered Sentinel can remain close enough to keep producing harmless
     -- shots while the normal shield/dodge priority repeatedly interrupts the
