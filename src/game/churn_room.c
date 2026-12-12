@@ -44,6 +44,7 @@ static u8 churn_on_plate;
 // CHURN-LAYOUT-BEGIN (mirrored by scripts/test_churn_room.py)
 // '#' wall  '.' floor  'X' turret slit (wall)  'S' gold door-switch, struck
 // only by the turret's bolts  'g' churned side door  'G' prize plate
+// 'R' entrance reset plate (a BG switch, #1003)
 static const char churn_layout[CHURN_H][CHURN_W + 1] = {
     "#########XX###",
     "#....#.......#",   // nook | wing (the turret fires from row 1)
@@ -52,8 +53,8 @@ static const char churn_layout[CHURN_H][CHURN_W + 1] = {
     "#....g...SS..#",
     "#....#.......#",
     "######.......#",
-    "#............#",   // hall: reset plate (2,7), pedestal (11,8)
-    "#............#",
+    "#.RR.........#",   // hall: reset plate (2,7), pedestal (11,8)
+    "#.RR.........#",
     "#............#",
     ".............#",   // entrance rows 10..11 (west wall)
     ".............#",
@@ -78,6 +79,7 @@ static u8 want(char c) {
         case '.': return BGT_FLOOR;
         case 'X': return BGT_ARROW_TRAP;
         case 'S': return BGT_SWITCH_PRESSED;
+        case 'R': return BGT_SWITCH;
         case 'g': return churn_door ? BGT_FLOOR : BGT_DOOR_LOCKED;
         case 'G': return SOLVED() ? BGT_SWITCH_PRESSED : BGT_SWITCH;
     }

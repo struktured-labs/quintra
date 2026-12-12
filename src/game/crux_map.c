@@ -26,7 +26,7 @@ static u8 want(char c) {
         case 'X': return BGT_ARROW_TRAP;
         case 'a': return crux_phase ? BGT_FLOOR2 : BGT_PILLAR;
         case 'b': return crux_phase ? BGT_CRYSTAL : BGT_FLOOR2;
-        case 'S': return BGT_SWITCH;
+        case 'S': case 'R': return BGT_SWITCH;
         case 'T': return BGT_SWITCH_PRESSED;
         case 'P': return BGT_FLOOR3;
         case 'g': return (crux_gates & 1) ? BGT_DOOR_LOCKED : BGT_FLOOR;

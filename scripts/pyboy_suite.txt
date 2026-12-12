@@ -18,6 +18,7 @@ scripts/test_balance_rush_continue.py
 scripts/test_bane_brute.py
 scripts/test_basilisk_art.py
 scripts/test_basilisk_tanky.py
+scripts/test_bank1_obj_owners.py
 scripts/test_basilisk_laser.py
 scripts/test_bellwarden.py
 scripts/test_block_lower_edge.py

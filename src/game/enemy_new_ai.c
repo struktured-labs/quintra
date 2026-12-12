@@ -1205,6 +1205,13 @@ static void vault_hand_sync_holding(void) {
 void new_monsters_draw(void) BANKED {
     u8 i, live_beam = 0, bi, used = 0, any = 0;
     vault_hand_sync_holding();
+    /* A Basilisk's poses sit on the bank-1 bomb, roulette and weapon-glyph
+       tiles (176..207, #1003). Once the room has none left, put those back.
+       Its blast tiles stay loaded, which is what want 4 means. */
+    if (bas_art_have && bas_art_have != 4 && !basilisk_count()) {
+        tiles_reload_item_fx_bank1();
+        bas_art_have = 4;
+    }
     /* Drop the sticky busy flag once no specialist, bomb, or beam remains
        so a converted/cleared room does not bank-call this every frame. */
     for (i = 0; i < FUSE_BOMB_MAX; ++i) if (fb_live[i]) any = 1;

@@ -10,6 +10,7 @@
 // '#' wall  '.' floor  'X' trap-slit wall  'a' cairn (up in phase 0)
 // 'b' crystal (up in phase 1)  'S' phase switch  'T' teleport pad
 // 'P' pack plate  'g' hall gate  'v' vault gate  'D' key door
+// 'R' entrance reset plate (a BG switch, #1003)
 static const char crux_layout[CRUX_H][CRUX_W + 1] = {
     "##################",
     "#....#......#....#",   // vault | arena | pad nook
@@ -26,8 +27,8 @@ static const char crux_layout[CRUX_H][CRUX_W + 1] = {
     "#.....bb.........#",   // Jagger lane
     "#.....bb.........#",
     "###..#############",
-    "#.............#..#",   // foyer | reward nook
-    "#......S......#..#",
+    "#RR...........#..#",   // foyer | reward nook
+    "#RR....S......#..#",
     "..............D..#",   // entrance (west wall, rows 17..18)
     "..............D..#",
     "##################",

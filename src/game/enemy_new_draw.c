@@ -110,7 +110,7 @@ static void xo_block(i16 wx, i16 wy, const u8 *tiles, const u8 *props) {
 
 static u8 xb_tile[16], xb_prop[16];
 
-/* ---- M1 Rime chamber: Stone Jagger, Pipes pedestals, reset plate ---- */
+/* ---- M1 Rime chamber: Stone Jagger, Pipes pedestals ---- */
 static void xo_quad(i16 wx, i16 wy, u8 t, u8 prop) {
     xo_put(wx, wy, t, prop);
     xo_put(wx + 8, wy, (u8)(t + 1), prop);
@@ -128,18 +128,15 @@ static void rime_pedestal(u8 lx, u8 ly, u8 full) {
     }
 }
 
-#define RIME_XO_NEED 19   /* the Crucible's set needs 15 */
-#define FERRY_XO_NEED 23
+/* Reset and flip plates are BG switch tiles (#1003), not OBJ quads. */
+#define RIME_XO_NEED 15   /* the Crucible's set needs 11 */
+#define FERRY_XO_NEED 15
 #define FX_PX(lx) ((i16)((u8)(FERRY_X0 + (lx)) << 3))
 #define FX_PY(ly) ((i16)((u8)(FERRY_Y0 + (ly)) << 3))
 /* Mire Ferry (#996), existing art only: Heart = the HUD heart (red), Star =
    the muzzle burst (gold), lure = the item orb. A key on its stand or in
    hand is the M1 key under its type's icon; a locked door wears the icon. */
 static void ferry_draw(void) {
-    xo_quad(FX_PX(FERRY_RESET_X), FX_PY(FERRY_RESET_Y), RIME_TILE_PLATE,
-        5 | 0x08);
-    xo_quad(FX_PX(FERRY_FLIP_X), FX_PY(FERRY_FLIP_Y), RIME_TILE_PLATE,
-        3 | 0x08);
     if (ferry_ped & FERRY_HEART) {
         xo_put(FX_PX(FERRY_PED_HEART_X) + 4, FX_PY(FERRY_PED_Y), SPR_HEART, 4);
         xo_put(FX_PX(FERRY_PED_HEART_X) + 4, FX_PY(FERRY_PED_Y) + 8,
@@ -176,13 +173,10 @@ static void rime_draw(void) {
     if (rime_charge)
         xo_put(player.x + 4, player.y - 9, RIME_TILE_PIP, 3 | 0x08);
     if (rime_live == 4) {
-        /* Turret Churn (#997): no Jagger. One pedestal, the reset plate,
-           and the turret's aim spark, blinking while it telegraphs. */
+        /* Turret Churn (#997): no Jagger. One pedestal and the turret's
+           aim spark, blinking while it telegraphs. */
         rime_pedestal(CHURN_X0 + CHURN_PED_X - RIME_X0,
             CHURN_Y0 + CHURN_PED_Y - RIME_Y0, full);
-        xo_quad((i16)((u8)(CHURN_X0 + CHURN_PLATE_X) << 3),
-            (i16)((u8)(CHURN_Y0 + CHURN_PLATE_Y) << 3), RIME_TILE_PLATE,
-            5 | 0x08);
         if (churn_hp && (churn_tell & 4))
             xo_put((i16)(((u8)(CHURN_X0 + CHURN_TUR_X) << 3)
                     + (churn_head ? 4 : -4)),
@@ -193,13 +187,10 @@ static void rime_draw(void) {
     xo_quad(rime_jx, rime_jy, t, (u8)(pal | 0x08));
     if (rime_live == 3) { ferry_draw(); return; }
     if (rime_live == 2) {
-        /* Ember Crucible (#325): one pedestal, its own reset plate, the
-           key (on its stand, then carried) and the door's matching glyph. */
+        /* Ember Crucible (#325): one pedestal, the key (on its stand,
+           then carried) and the door's matching glyph. */
         rime_pedestal(CRUX_X0 + CRUX_PED_X - RIME_X0,
             CRUX_Y0 + CRUX_PED_Y - RIME_Y0, full);
-        xo_quad((i16)((u8)(CRUX_X0 + CRUX_PLATE_X) << 3),
-            (i16)((u8)(CRUX_Y0 + CRUX_PLATE_Y) << 3), RIME_TILE_PLATE,
-            5 | 0x08);
         if (crux_kx) xo_put(crux_kx, crux_ky, RIME_TILE_KEY, 5 | 0x08);
         if (crux_key != 2)
             xo_put((i16)((u8)(CRUX_X0 + CRUX_DOOR_X) << 3),
@@ -209,8 +200,6 @@ static void rime_draw(void) {
     }
     rime_pedestal(RIME_PED_FOYER_X, RIME_PED_FOYER_Y, full);
     rime_pedestal(RIME_PED_VAULT_X, RIME_PED_VAULT_Y, full);
-    xo_quad((i16)((u8)(RIME_X0 + RIME_PLATE_X) << 3),
-        (i16)((u8)(RIME_Y0 + RIME_PLATE_Y) << 3), RIME_TILE_PLATE, 5 | 0x08);
 }
 
 static void basilisk_draw(u8 slot, entity_t *e) {

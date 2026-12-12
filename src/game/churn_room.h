@@ -34,7 +34,7 @@
 #define CHURN_DOOR_Y    3
 #define CHURN_GOAL_X    2       // prize plate (2,2) (3,2) in the nook
 #define CHURN_GOAL_Y    2
-#define CHURN_PLATE_X   2       // 2x2 reset plate (OBJ on floor)
+#define CHURN_PLATE_X   2       // 2x2 reset plate ('R', a BG switch)
 #define CHURN_PLATE_Y   7
 #define CHURN_PED_X     11      // 2x2 Rime Pipes pedestal (OBJ on floor)
 #define CHURN_PED_Y     8
