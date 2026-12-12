@@ -195,6 +195,7 @@ scripts/test_return_miniboss.py
 scripts/test_rift_flail.py
 scripts/test_rift_sigil.py
 scripts/test_riftwell.py
+scripts/test_riftwild_arch_ring.py
 scripts/test_riftwild_discovery.py
 scripts/test_riftwild_landmarks.py
 scripts/test_riftwild_label.py

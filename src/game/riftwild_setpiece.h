@@ -48,6 +48,14 @@ void riftwild_hollow_reeds(void) BANKED;
 void riftwild_seam_step(u8 step, u8 dir) BANKED;
 
 void riftwild_setpiece_apply(u8 base) BANKED;
+
+// #900: the woken arch / vault / stair portal cell on a Riftwild field, and
+// the pass that keeps its 3x3 ring clear walkable ground (riftwild_arch.c).
+#define RIFTWILD_ARCH_X 10
+#define RIFTWILD_ARCH_Y 8
+void riftwild_arch_ring(u8 base) BANKED;
+// The boss-exit arrival apron on fields 0, 8 and 21 (riftwild_arch.c).
+void riftwild_return_landing(u8 base) BANKED;
 void riftwild_setpiece_spawn(void) BANKED;
 u8   riftwild_field_salt(u8 k) BANKED;
 // Render pass for one BG row (vertical=0, fixed=y) or column (fixed=x).

@@ -1057,11 +1057,13 @@ void procgen_generate_room_body(void) BANKED {
         for (x = 0; x < ROOM_WIDE_EXT_TILES; ++x)
             room_world_extension[ROOM_H - 1][x] = BGT_GRASS;
         generate_world_bottom(edges, family, seed);
-        riftwild_terrain_apply((u8)seed);
+        // Before the terrain pass, which keeps this portal a clearing and
+        // re-stamps it (#900, riftwild_arch.c).
         if ((world_kind == ZELDA_CELL_DUNGEON_ENTRANCE && world_gate_active)
             || world_kind == ZELDA_CELL_VAULT
             || zelda_overworlds[0].screen_grid[run_state.world_screen].stairs != ID_NONE_U8)
             room_tilemap[8][10] = BGT_PORTAL;
+        riftwild_terrain_apply((u8)seed);
         if (world_kind == ZELDA_CELL_DUNGEON_ENTRANCE) {
             // Three permanent gate ruins make the shared region legible.
             // Only the current mission arch wakes; explored future/cleared

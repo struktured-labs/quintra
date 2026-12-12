@@ -117,21 +117,6 @@ static void carve_edge_mouths(u8 edges, u8 base) {
             ? BGT_PATH : base);
 }
 
-static void carve_return_landing(u8 base) {
-    u8 x, y;
-    // Boss exits enter fields 0, 8, and 21 from a non-graph threshold. Give
-    // that centered arrival a body-safe outdoor apron before reachability
-    // marks encounters; otherwise a climate ridge can suppress the complete
-    // field roster or make the hero's first step an apparent soft lock.
-    for (y = 1; y <= 5; ++y)
-        for (x = 7; x <= 12; ++x)
-            world_put(x, y, (x == 9 || x == 10) ? BGT_PATH : base);
-    // Join the apron to the permanent field crossing through any ridge/lake
-    // feature, so encounter placement and the player share the full region.
-    for (y = 5; y <= 10; ++y)
-        world_put(9, y, BGT_PATH), world_put(10, y, BGT_PATH);
-}
-
 static u8 hollow_reward_screen(void) {
     u8 step = run_state.bosses_beaten;
     static const u8 reward[3] = { 5, 22, 35 };
@@ -186,6 +171,10 @@ void riftwild_terrain_apply(u8 seed_low) BANKED {
     // runs no longer share 92% of every field.
     u8 salt = (u8)(riftwild_field_salt(3) ^ seed_low);
     u8 base = climate_floor(zone);
+    // procgen.c stamps a woken arch, vault or stair portal just before this
+    // pass; the terrain below must leave it a clearing (#900), and
+    // riftwild_arch_ring() re-stamps it (the return landing paints over it).
+    u8 arch = (u8)(world_tile(RIFTWILD_ARCH_X, RIFTWILD_ARCH_Y) == BGT_PORTAL);
 
     // Broad regional ground first: frost north, wetlands south-west, dunes
     // south-east. The middle belts retain grass beneath their stronger forms.
@@ -225,6 +214,11 @@ void riftwild_terrain_apply(u8 seed_low) BANKED {
         // Riverplain: a connected meander and broad central lake. PATH cells
         // survive as visible bridges wherever a route crosses the water.
         u8 river = (u8)(4 + (salt & 7));
+        // #900: route the stream past an arch rather than through its ring
+        // (rows 7-9, columns 9-11). Only the westmost start (4) clears it
+        // on the west; any other start takes the eastmost one (11), whose
+        // channel runs at columns 12-14 by row 6.
+        if (arch && river > 4) river = 11;
         for (y = 1; y < ROOM_WIDE_H_TILES - 1; ++y) {
             if ((y & 3) == 0 && river < 23) river++;
             for (x = river; x <= (u8)(river + 2); ++x)
@@ -256,7 +250,7 @@ void riftwild_terrain_apply(u8 seed_low) BANKED {
     }
 
     if (run_state.world_screen == 0 || run_state.world_screen == 8
-        || run_state.world_screen == 21) carve_return_landing(base);
+        || run_state.world_screen == 21) riftwild_return_landing(base);
     // One authored set piece and seeded clumps per ordinary field. Before
     // the Hollow pass so the counterpart world erodes them like the rest.
     riftwild_setpiece_apply(base);
@@ -266,5 +260,6 @@ void riftwild_terrain_apply(u8 seed_low) BANKED {
     }
     carve_edge_mouths(terrain_edges(run_state.world_screen), base);
     riftwild_den_stamp_field();   // hidden den clearing, after all terrain
+    if (arch) riftwild_arch_ring(base);
     riftwild_chart_record();      // the Compass terrain chart (#291)
 }
