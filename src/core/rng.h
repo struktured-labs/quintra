@@ -12,6 +12,7 @@ u32   rng_next(void);
 u8    rng_next_u8(void);
 u8    rng_range(u8 n);          // [0, n): u8 % n, so biased low unless n | 256
 u16   rng_range16(u16 n);
+u8    rng_mod8(u8 v, u8 n);   // v % n for n > 0, without __moduchar
 
 // A percentile roll in [0, 100) for "rng_percent() < chance" (#213). It
 // scales one byte instead of taking it mod 100: rng_range(100) gave 0-55

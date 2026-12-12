@@ -287,13 +287,32 @@ static void write_wide_row(u8 physical_y, u8 *tiles, u8 *attrs) {
     VBK_REG = 0;
 }
 
-static void column_bytes(u8 *dst, const u8 *src) {
-    u8 n = 32;
-    do {
-        while (STAT_REG & STATF_BUSY) {}
-        *dst = *src++;
-        dst += 32;
-    } while (--n);
+// 32 bytes down a BG column (dst in DE, src in BC), each written once STAT
+// leaves mode 2/3, as the C loop did (#755: the C store and stride cost
+// about as much as the waits).
+static void column_bytes(u8 *dst, const u8 *src) __naked {
+    (void)dst; (void)src;
+__asm
+    ld h,d
+    ld l,e
+    ld e,#32
+40000$:
+    ldh a,(0x41)
+    and a,#STATF_BUSY
+    jr nz,40000$
+    ld a,(bc)
+    ld (hl),a
+    inc bc
+    ld a,l
+    add a,#32
+    ld l,a
+    jr nc,40010$
+    inc h
+40010$:
+    dec e
+    jr nz,40000$
+    ret
+__endasm;
 }
 
 static void write_wide_column(u8 physical_x, u8 *tiles, u8 *attrs) {
