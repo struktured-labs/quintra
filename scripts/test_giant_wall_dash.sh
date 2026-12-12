@@ -21,7 +21,12 @@ QUINTRA_BALANCE_RUNS=95 QUINTRA_BALANCE_CLASSES=0 \
   QUINTRA_BALANCE_SKIP_REPORT=1 \
   bash "$ROOT/scripts/run_balance_bot.sh" "$ROM" >/dev/null
 
-LOG="$(find "$DIR" -name '*.log' -type f -print -quit)"
+# The bot's debug log, by name: run_balance_bot.sh also writes mGBA console
+# logs (balance-trials/mgba-*.log, empty here) under the same directory, and
+# "the first *.log find returns" was one of those whenever find descended
+# there first (GNU find on the CI runner; bfs lists top-level files first).
+# The last attempt is the one whose CSV row was kept.
+LOG="$(ls "$DIR"/run-95-class-0-*.log 2>/dev/null | sort | tail -1)"
 test -n "$LOG"
 python3 - "$LOG" <<'PY'
 import re
