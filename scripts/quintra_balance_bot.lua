@@ -1570,6 +1570,56 @@ function reaper_body_away(px, py)
     return nil
 end
 
+-- The key across the Reaper's scythe lane that keeps the hero out of it.
+-- "Away from the shot" ran along its line, ahead of a 2 px/frame scythe and
+-- into a wall (#603). The side the hero leaned to could be a wall too, and
+-- flipping sides each frame in a corner never cleared the lane; and a
+-- diagonal scythe drifts sideways, so a side that looked clear at the cast
+-- was where it landed (Vespine stage-4 court). Walk each side out a pixel a
+-- frame with can_step while the scythe flies on, and take the side it hits
+-- latest (never, ideally); a tie goes to the side that clears in fewer
+-- pixels from where the scythe will cross.
+SCYTHE_SIZE = 10
+function mortal_side_key(px, py, t)
+    local horiz = math.abs(t.vx) >= math.abs(t.vy)
+    local keys = horiz and {KEY_UP, KEY_DOWN} or {KEY_LEFT, KEY_RIGHT}
+    local n = (t.hit_in or 8)
+    local cx, cy = t.x + t.vx * n, t.y + t.vy * n
+    local best, best_hit, best_need = nil, -1, 99
+    for _, key in ipairs(keys) do
+        local x, y, hit_at = px, py, 99
+        for f = 1, 32 do
+            if can_step(x, y, key) then
+                if key == KEY_UP then y = y - 1 elseif key == KEY_DOWN then y = y + 1
+                elseif key == KEY_LEFT then x = x - 1 else x = x + 1 end
+            end
+            local bx, by = t.x + t.vx * f, t.y + t.vy * f
+            -- hero hurtbox x+5..x+11, y+9..y+15, as the threat predictor
+            if bx + SCYTHE_SIZE > x + 5 and bx < x + 11
+                and by + SCYTHE_SIZE > y + 9 and by < y + 15 then
+                hit_at = f
+                break
+            end
+        end
+        local need
+        if key == KEY_UP then need = (py + 15) - cy
+        elseif key == KEY_DOWN then need = (cy + SCYTHE_SIZE) - (py + 9)
+        elseif key == KEY_LEFT then need = (px + 11) - cx
+        else need = (cx + SCYTHE_SIZE) - (px + 5) end
+        need = math.max(0, need)
+        local wx, wy = px, py
+        for _ = 1, need do
+            if not can_step(wx, wy, key) then need = 99; break end
+            if key == KEY_UP then wy = wy - 1 elseif key == KEY_DOWN then wy = wy + 1
+            elseif key == KEY_LEFT then wx = wx - 1 else wx = wx + 1 end
+        end
+        if hit_at > best_hit or (hit_at == best_hit and need < best_need) then
+            best, best_hit, best_need = key, hit_at, need
+        end
+    end
+    return best
+end
+
 function quintra_projectile_dash_dir(px, py, shot_x, shot_y)
     local dx, dy = px - shot_x, py - shot_y
     local primary = math.abs(dx) >= math.abs(dy)
@@ -4566,6 +4616,10 @@ target_stall_frames = 0
 local spore_pressure_timer = 0
 local wall_follow_dir, wall_follow_min = 0, 0
 local dodge_phase, dodge_dir, dodge_cooldown, dodge_count = 0, KEY_RIGHT, 0, 0
+-- A sidestep off the Reaper's scythe lane, held until the scythe is past:
+-- once the hero left the lane the threat read clear and the route stepped
+-- straight back into it (#603).
+local scythe_side, scythe_side_frames = 0, 0
 reaper_dashing, reaper_prev_cut, reaper_prev_frame, reaper_rate = false, nil, 0, nil
 -- A close hostile can pin a champion against a wall before the ordinary
 -- projectile-only dodge heuristic notices it.  Keep a short, read-only
@@ -4979,6 +5033,7 @@ while frames < LIMIT do
     -- player.x/y are signed 16-bit pixels at offsets 9 and 11.
     local px, py = read_i16(PL + 9), read_i16(PL + 11)
     if dodge_cooldown > 0 then dodge_cooldown = dodge_cooldown - 1 end
+    if scythe_side_frames > 0 then scythe_side_frames = scythe_side_frames - 1 end
     if px == last_px and py == last_py then still_frames = still_frames + 1
     else still_frames = 0 end
     last_px, last_py = px, py
@@ -6867,6 +6922,25 @@ while frames < LIMIT do
         and observed_threat.hit_in == nil and active_charge == 0 and mp >= 2 then
         keys = KEY_B
         dodge_phase, dodge_cooldown = 0, 30
+    elseif dodge_phase == 0 and dodge_cooldown > 0 and observed_threat
+        and observed_threat.mortal then
+        -- The scythe is inbound but the last dash still holds the cooldown,
+        -- so the dodge below cannot fire and the route walked on into the
+        -- lane (a dash at f7264, then the scythe at f7298 cut Vespine
+        -- 16 -> 2 on the miniboss_escorts seed, #603). Its 16-frame warning
+        -- leaves room for a plain sidestep out of a 2 px/frame lane.
+        -- Keep a side once taken while it still steps: re-choosing every
+        -- frame flip-flopped in a corner.
+        if scythe_side_frames == 0 or not can_step(px, py, scythe_side) then
+            scythe_side = mortal_side_key(px, py, observed_threat)
+        end
+        scythe_side_frames = observed_threat.hit_in + 16
+        keys = scythe_side | (keys & (KEY_A | KEY_B))
+    elseif dodge_phase == 0 and scythe_side_frames > 0
+        and not (dodge_cooldown == 0 and observed_threat) then
+        -- Still clearing it: the lane reads empty from beside it, but the
+        -- scythe has not passed yet.
+        keys = scythe_side | (keys & (KEY_A | KEY_B))
     elseif dodge_phase == 0 and dodge_cooldown == 0 and observed_threat
         -- Picsean's broad proximity signal is useful for the wave's barrier,
         -- but a double-tap should be reserved for an actual incoming lane.
@@ -6878,16 +6952,12 @@ while frames < LIMIT do
             -- Leave the scythe's lane sideways. "Away from the shot" ran
             -- along its line, ahead of a 2 px/frame scythe and into a wall
             -- (#603). Take the side the hero already leans to.
-            local t = observed_threat
-            local a, b
-            if math.abs(t.vx) >= math.abs(t.vy) then
-                a = (py + 12 >= t.y + 5) and KEY_DOWN or KEY_UP
-                b = (a == KEY_DOWN) and KEY_UP or KEY_DOWN
-            else
-                a = (px + 8 >= t.x + 5) and KEY_RIGHT or KEY_LEFT
-                b = (a == KEY_RIGHT) and KEY_LEFT or KEY_RIGHT
-            end
-            dodge_dir = can_step(px, py, a) and a or b
+            dodge_dir = mortal_side_key(px, py, observed_threat)
+            -- After the lunge, keep to that side until the scythe is past:
+            -- from beside the lane it reads clear, and the route walked
+            -- straight back into it as the i-frames ran out (#603, Sauran
+            -- stage-4 court).
+            scythe_side, scythe_side_frames = dodge_dir, observed_threat.hit_in + 16
         end
         -- The room-three Sentinel can chase a slow Tail Spike user all the
         -- way to a north wall.  A projectile below the hero then correctly

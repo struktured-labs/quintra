@@ -1,0 +1,43 @@
+# mGBA balance-bot contracts (#603): each drives scripts/quintra_balance_bot.lua
+# through the pinned mGBA, from power-on or an Easy smoke checkpoint
+# (make mgba-state-smoke). The CI job "mGBA balance-bot contracts" runs this
+# list with scripts/run_pyboy_suite.sh, which runs a .sh line as
+# `bash SCRIPT rom/working/quintra.gbc`. All finish in under 3 minutes.
+#
+# Known failures, each waiting on a fix in another lane. Re-enable the line
+# when that fix lands:
+#   scripts/test_picsean_endurance.sh  power-on Picsean dies to Facet Ram
+#     attrition in a stage-2 Reaper hunt before four wins (#203, lane 2)
+scripts/test_balance_observation_trace.sh
+scripts/test_balance_replay.sh
+scripts/test_boss_relic_collection.sh
+scripts/test_corvin_boss_policy.sh
+scripts/test_corvin_riftwild_pathing.sh
+scripts/test_corvin_spore_policy.sh
+scripts/test_death_telemetry.sh
+scripts/test_final_sigil_controller.sh
+scripts/test_giant_wall_dash.sh
+scripts/test_miniboss_escorts.sh
+scripts/test_picsean_convergence_policy.sh
+scripts/test_picsean_frost_lane.sh
+scripts/test_picsean_riftwild_guard.sh
+scripts/test_picsean_victory_replay.sh
+scripts/test_rift_sigil_pathing.sh
+scripts/test_sauran_boss_policy.sh
+scripts/test_sauran_edge_lane.sh
+scripts/test_sauran_frost_miniboss_lane.sh
+scripts/test_sauran_miniboss_guard.sh
+scripts/test_sauran_rope_policy.sh
+scripts/test_sigil_sanctuary_return.sh
+scripts/test_town_continuation.sh
+scripts/test_vespine_boss_policy.sh
+scripts/test_vespine_flutterbat_pathing.sh
+scripts/test_vespine_mirror_moth.sh
+scripts/test_vespine_rope_escape.sh
+scripts/test_weapon_trade_policy.sh
+scripts/test_wolfkin_boss_policy.sh
+scripts/test_wolfkin_cadence_policy.sh
+scripts/test_wolfkin_leech_lane.sh
+scripts/test_wolfkin_mire_entry.sh
+scripts/test_wolfkin_shop_exit.sh
+scripts/test_wolfkin_unsealed_exit.sh
