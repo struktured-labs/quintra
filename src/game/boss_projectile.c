@@ -1,4 +1,5 @@
 #pragma bank 15
+#include <stddef.h>
 #include "game/boss_projectile.h"
 #include "game/projectile.h"
 #include "game/procgen.h"
@@ -142,6 +143,267 @@ static const u8 solid_tiles[128] = {
     0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 };
 
+/* #923: the straight-line step, the arena bounds and the in-grid wall test
+   for every boss shot, in SM83. Byte-for-byte the C they replace (kept
+   below as blocked() for shots whose box leaves the 20x17 grid): the same
+   sine step, signed >>4 split, int bounds compares and tile scan. Each
+   leaf returns 0 = alive, 1 = kill, 2 = run edges_c(): a position outside
+   0..255 (where the C int sums can wrap) or a box past the 20x17 grid. */
+typedef char bp_asm_layout[(offsetof(entity_t, x_frac) == 2
+    && offsetof(entity_t, x) == 3 && offsetof(entity_t, y_frac) == 6
+    && offsetof(entity_t, y) == 7 && offsetof(entity_t, vx) == 10
+    && offsetof(entity_t, vy) == 11 && offsetof(entity_t, state) == 15
+    && offsetof(entity_t, hitbox) == 25 && sizeof(ppos_t) == 2
+    && ROOM_W == 20 && ROOM_H == 17) ? 1 : -1];
+
+static u8 bp_x, bp_y, bp_rows;
+
+static u8 bp_edges(entity_t *e) __naked {
+    (void)e;
+    __asm
+        ld  hl, #4
+        add hl, de
+        ld  a, (hl-)            ; x hi: off the byte range, C keeps its int quirks
+        or  a, a
+        jp  nz, 21091$
+        ld  a, (hl)
+        cp  a, #8
+        jp  c, 21090$
+        ld  (_bp_x), a
+        ld  hl, #8
+        add hl, de
+        ld  a, (hl-)            ; y hi
+        or  a, a
+        jp  nz, 21091$
+        ld  a, (hl)
+        cp  a, #8
+        jp  c, 21090$
+        ld  (_bp_y), a
+        ld  hl, #25
+        add hl, de
+        ld  a, (hl)             ; hitbox
+        ld  b, a
+        and a, #15
+        ld  c, a                ; c = height
+        ld  a, b
+        swap a
+        and a, #15
+        ld  b, a                ; b = width
+        ld  a, (_room_world_width)
+        sub a, #8
+        jp  c, 21090$           ; int rw-8 < 0 <= x+width
+        ld  d, a
+        ld  a, (_bp_x)
+        add a, b
+        jp  c, 21090$
+        ld  e, a
+        ld  a, d
+        cp  a, e
+        jp  c, 21090$           ; x+width > rw-8
+        ld  a, (_room_world_height)
+        sub a, #8
+        jp  c, 21090$
+        ld  d, a
+        ld  a, (_bp_y)
+        add a, c
+        jp  c, 21090$
+        ld  e, a                ; e = y+height
+        ld  a, d
+        cp  a, e
+        jp  c, 21090$
+        ld  a, e                ; bottom = (y+height-1)>>3
+        dec a
+        srl a
+        srl a
+        srl a
+        cp  a, #17
+        jr  nc, 21091$
+        ld  d, a
+        ld  a, (_bp_y)
+        srl a
+        srl a
+        srl a
+        ld  e, a                ; e = top
+        ld  a, d
+        sub a, e
+        jr  c, 21089$           ; no rows
+        inc a
+        ld  (_bp_rows), a
+        ld  a, (_bp_x)          ; right = (x+width-1)>>3
+        add a, b
+        dec a
+        srl a
+        srl a
+        srl a
+        cp  a, #20
+        jr  nc, 21091$
+        ld  d, a
+        ld  a, (_bp_x)
+        srl a
+        srl a
+        srl a
+        ld  b, a                ; b = left
+        ld  a, d
+        sub a, b
+        jr  c, 21089$           ; no columns
+        inc a
+        ld  c, a                ; c = columns
+        ld  l, e                ; hl = room_tilemap + top*20 + left
+        ld  h, #0
+        add hl, hl
+        add hl, hl
+        ld  d, h
+        ld  e, l
+        add hl, hl
+        add hl, hl
+        add hl, de
+        ld  e, b
+        ld  d, #0
+        add hl, de
+        ld  de, #_room_tilemap
+        add hl, de
+        ld  d, h
+        ld  e, l
+    21080$:
+        push de
+        ld  b, c
+    21081$:
+        ld  a, (de)
+        inc de
+        and a, #0x7F
+        add a, #<(_solid_tiles)
+        ld  l, a
+        ld  a, #>(_solid_tiles)
+        adc a, #0
+        ld  h, a
+        ld  a, (hl)
+        or  a, a
+        jr  nz, 21088$
+        dec b
+        jr  nz, 21081$
+        pop de
+        ld  hl, #20
+        add hl, de
+        ld  d, h
+        ld  e, l
+        ld  hl, #_bp_rows
+        dec (hl)
+        jr  nz, 21080$
+    21089$:
+        xor a, a
+        ret
+    21088$:
+        pop de
+    21090$:
+        ld  a, #1
+        ret
+    21091$:
+        ld  a, #2
+        ret
+    __endasm;
+}
+
+/* angle in A, e in DE: dx/dy from sine[], state 1 halves and state 3 adds
+   half, then each axis does delta = frac + d; v = (i8)(delta >> 4);
+   frac = delta & 15; pos += v, and the edges run on the new position. */
+static u8 bp_move(u8 angle, entity_t *e) __naked {
+    (void)angle; (void)e;
+    __asm
+        ld  c, a
+        ld  hl, #_sine
+        add a, l
+        ld  l, a
+        adc a, h
+        sub a, l
+        ld  h, a
+        ld  b, (hl)             ; b = dx
+        ld  a, c
+        add a, #8
+        and a, #31
+        ld  hl, #_sine
+        add a, l
+        ld  l, a
+        adc a, h
+        sub a, l
+        ld  h, a
+        xor a, a
+        sub a, (hl)
+        ld  c, a                ; c = dy
+        ld  hl, #15
+        add hl, de
+        ld  a, (hl)             ; state
+        dec a
+        jr  nz, 21101$
+        sra b
+        sra c
+        jr  21103$
+    21101$:
+        sub a, #2
+        jr  nz, 21103$
+        ld  a, b
+        sra a
+        add a, b
+        ld  b, a
+        ld  a, c
+        sra a
+        add a, c
+        ld  c, a
+    21103$:
+        push de
+        ld  hl, #2
+        add hl, de
+        ld  a, b
+        call 21110$             ; x axis: a = vx, hl = &x hi
+        ld  b, a
+        inc hl
+        inc hl
+        ld  a, c
+        call 21110$             ; y axis
+        ld  c, a
+        inc hl
+        inc hl
+        ld  (hl), b             ; vx
+        inc hl
+        ld  (hl), c             ; vy
+        pop de
+        jp  _bp_edges
+    21110$:                     ; a = d, hl = &frac
+        ld  e, #0
+        bit 7, a
+        jr  z, 21111$
+        dec e
+    21111$:
+        add a, (hl)
+        ld  d, a                ; delta low
+        ld  a, e
+        adc a, #0               ; delta high
+        swap a
+        and a, #0xF0
+        ld  e, a
+        ld  a, d
+        swap a
+        and a, #0x0F
+        or  a, e
+        ld  e, a                ; v
+        ld  a, d
+        and a, #15
+        ld  (hl+), a            ; frac
+        ld  d, #0
+        bit 7, e
+        jr  z, 21112$
+        dec d
+    21112$:
+        ld  a, e
+        add a, (hl)
+        ld  (hl+), a
+        ld  a, d
+        adc a, (hl)
+        ld  (hl), a
+        ld  a, e
+        ret
+    __endasm;
+}
+
 static u8 blocked(entity_t *e) {
     u8 left=e->x>>3, top=e->y>>3;
     u8 right=(e->x+(e->hitbox>>4)-1)>>3;
@@ -160,6 +422,13 @@ static u8 blocked(entity_t *e) {
         }
     }
     return 0;
+}
+
+static u8 edges_c(entity_t *e) {
+    u8 width = e->hitbox >> 4, height = e->hitbox & 15;
+    if (e->x < 8 || e->y < 8 || e->x + width > room_world_width - 8
+        || e->y + height > room_world_height - 8) return 1;
+    return blocked(e);
 }
 
 static void split_projectile(entity_t *e,u8 idx) {
@@ -202,10 +471,105 @@ static u8 return_motion(entity_t *e,u8 idx,u8 age,u8 angle) {
     return 1;
 }
 
-void boss_projectile_update(entity_t *e, u8 idx) BANKED {
-    u8 age, angle, pattern, width, height, split_age;
-    i16 delta, forward;
-    i8 dx, dy;
+/* The common tick in SM83: timer and once-per-frame guards, age, the ARC
+   turn and WAVE wobble, then bp_move(). Returns 0 alive, 1 kill, 2 run
+   edges_c(), or 3 before touching anything for a SPIRAL/RETURN shot or one
+   entering its split, which bp_update_c() then runs from the top. */
+typedef char bp_fast_layout[(offsetof(entity_t, state_timer) == 16
+    && offsetof(entity_t, ai_data) == 17 && BOSS_SHOT_ARC == 0
+    && BOSS_SHOT_WAVE == 1 && BOSS_SHOT_SPIRAL == 3
+    && BOSS_SHOT_RETURN == 4) ? 1 : -1];
+
+static u8 bp_fast(entity_t *e) __naked {
+    (void)e;
+    __asm
+        ld  hl, #16
+        add hl, de
+        ld  a, (hl)             ; state_timer
+        or  a, a
+        jr  z, 21201$
+        ld  hl, #24
+        add hl, de
+        ld  a, (_entity_anim_counter)
+        cp  a, (hl)             ; ai_data[7]: already ticked this frame
+        jr  z, 21200$
+        ld  b, a
+        ld  hl, #18
+        add hl, de
+        ld  a, (hl+)            ; pattern
+        cp  a, #3
+        jr  z, 21203$
+        cp  a, #4
+        jr  z, 21203$
+        ld  c, a
+        ld  a, (hl+)            ; ai_data[2]: splits
+        or  a, a
+        jr  z, 21210$
+        ld  a, (hl)
+        inc a
+        cp  a, #40
+        jr  nc, 21203$          ; split phase
+    21210$:
+        ld  hl, #24
+        add hl, de
+        ld  (hl), b             ; ai_data[7] = entity_anim_counter
+        ld  hl, #16
+        add hl, de
+        dec (hl)                ; state_timer--
+        ld  hl, #20
+        add hl, de
+        inc (hl)
+        ld  b, (hl)             ; b = age
+        ld  hl, #17
+        add hl, de              ; hl = &ai_data[0]
+        ld  a, c
+        or  a, a
+        jr  nz, 21211$          ; ARC turns every 4th tick before 72
+        ld  a, b
+        cp  a, #72
+        jr  nc, 21211$
+        and a, #3
+        jr  nz, 21211$
+        ld  a, (hl)
+        inc a
+        and a, #31
+        ld  (hl), a
+    21211$:
+        ld  a, c
+        dec a
+        ld  a, (hl)             ; angle
+        jp  nz, _bp_move
+        ld  c, a                ; WAVE: angle + (sine[(age>>1)&31] >> 2)
+        ld  a, b
+        srl a
+        and a, #31
+        ld  hl, #_sine
+        add a, l
+        ld  l, a
+        adc a, h
+        sub a, l
+        ld  h, a
+        ld  a, (hl)
+        sra a
+        sra a
+        add a, c
+        and a, #31
+        jp  _bp_move
+    21200$:
+        xor a, a
+        ret
+    21201$:
+        ld  a, #1
+        ret
+    21203$:
+        ld  a, #3
+        ret
+    __endasm;
+}
+
+static void bp_update_c(entity_t *e, u8 idx) {
+    u8 age, angle, pattern, split_age, edge;
+    i16 forward;
     if (!e->state_timer) { entity_kill(idx); return; }
     // A child born later in the table must not receive an extra update.
     if (e->ai_data[7] == entity_anim_counter) return;
@@ -239,22 +603,18 @@ void boss_projectile_update(entity_t *e, u8 idx) BANKED {
         angle = (angle + (age >> 2)) & 31;
         e->x = (i16)e->x_pad + spiral_offset[forward][angle];
         e->y = (i16)e->y_pad - spiral_offset[forward][(angle+8)&31];
+        edge = bp_edges(e);
     } else if (pattern == BOSS_SHOT_RETURN) {
         if (!return_motion(e,idx,age,angle)) return;
+        edge = bp_edges(e);
     } else {
-        dx = sine[angle]; dy = -sine[(angle+8)&31];
-        if (e->state == 1) { dx >>= 1; dy >>= 1; }
-        else if (e->state == 3) { dx += dx >> 1; dy += dy >> 1; }
-        delta = (i16)e->x_frac + dx;
-        e->vx = (i8)(delta >> 4);
-        e->x_frac = (u8)delta & 15;
-        delta = (i16)e->y_frac + dy;
-        e->vy = (i8)(delta >> 4);
-        e->y_frac = (u8)delta & 15;
-        e->x += e->vx; e->y += e->vy;
+        edge = bp_move(angle, e);
     }
-    width = e->hitbox >> 4; height = e->hitbox & 15;
-    if (e->x < 8 || e->y < 8 || e->x + width > room_world_width - 8
-        || e->y + height > room_world_height - 8) { entity_kill(idx); return; }
-    if (blocked(e)) entity_kill(idx);
+    if (edge == 1 || (edge == 2 && edges_c(e))) entity_kill(idx);
+}
+
+void boss_projectile_update(entity_t *e, u8 idx) BANKED {
+    u8 r = bp_fast(e);
+    if (r == 3) bp_update_c(e, idx);
+    else if (r == 1 || (r == 2 && edges_c(e))) entity_kill(idx);
 }
