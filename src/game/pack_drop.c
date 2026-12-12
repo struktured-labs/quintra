@@ -6,6 +6,7 @@
 #include "core/types.h"
 #include "game/antidote.h"
 #include "game/entity.h"
+#include "game/inventory_slots.h"
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -82,6 +83,8 @@ void pickup_drop_apply_pending(void) BANKED {
             idx = pickup_spawn(PICKUP_DROPPED, x, y);
             if (idx != 0xFF) {
                 entities[idx].ai_data[1] = id;
+                // Its own Pack glyph, not the default coin (#972).
+                entities[idx].sprite_tile = pack_item_icon(id);
                 entities[idx].palette = 0x06;   // rift violet: a pact or charm
             }
         }
