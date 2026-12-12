@@ -127,6 +127,15 @@ def teleport_field(pb, field):
     pb.memory[RS + RS_WSCREEN] = field
     at(pb, 72, 60)
     pb.memory[TM + 9 * 20 + 10] = PORTAL
+    # A live foe can knock the hero off the planted portal on the first
+    # frames; which frame depends on loop phase, so a perf change that moves
+    # timing flips it (#755). Hold the hero on the portal until the rebuild
+    # replaces the planted tile.
+    for _ in range(60):
+        if pb.memory[TM + 9 * 20 + 10] != PORTAL:
+            break
+        at(pb, 72, 60)
+        pb.tick()
     tick(pb, 150)
     assert ws(pb) == field and pb.memory[WORLD_W] == 248, \
         f"teleport to field {field} failed (ws={ws(pb)})"
