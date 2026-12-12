@@ -34,9 +34,9 @@ FRAME_BUDGET="${QUINTRA_VICTORY_FRAME_BUDGET:-60000}"
 # Several trajectories, every one must win (#914): see the removal check in
 # test_final_sigil_controller.sh, which covers holds 0 7 17. The replay
 # proves the first hold's recorded buttons, idle hold frames included.
-# Hold 11 dies to a Rift Ooze in room 212 on 30623e0f (#927, a bot hole);
-# add it back here once #927 is fixed.
-HOLDS="${QUINTRA_VICTORY_HOLDS:-3}"
+# Hold 11 died in room 212 until #937 taught the bot to step around stage
+# 9's note crawlers on the phase plates (#927).
+HOLDS="${QUINTRA_VICTORY_HOLDS:-3 11}"
 REPLAY_HOLD="${HOLDS%% *}"
 
 RS=$(awk '/DEF _run_state / {print $3}' "$NOI")
