@@ -128,9 +128,34 @@ u8 rng_next_u8(void) {
     return (u8)(rng_next() & 0xFFUL);
 }
 
-u8 rng_range(u8 n) {
-    if (n == 0) return 0;
-    return rng_next_u8() % n;
+// rng_next_u8() % n, with an 8-step shift-subtract remainder instead of
+// SDCC's __moduchar (~2600 cycles a call on a Riftwild seam, #755). Same
+// value for every byte and every n; n == 0 returns 0 without drawing.
+u8 rng_range(u8 n) __naked {
+    n;
+__asm
+    or a,a
+    ret z
+    push af
+    call _rng_next
+    pop af
+    ld d,a          ; divisor n
+    ld e,c          ; dividend: the low byte of rng_next()
+    xor a,a         ; remainder
+    ld b,#8
+40000$:
+    sla e
+    rla
+    jr c,40010$     ; remainder overflowed a byte: it is >= n
+    cp a,d
+    jr c,40020$
+40010$:
+    sub a,d
+40020$:
+    dec b
+    jr nz,40000$
+    ret
+__endasm;
 }
 
 u16 rng_range16(u16 n) {
