@@ -445,10 +445,12 @@
 #define SPR_WAYGEAR_WORLDGLASS 207 // Waking/Hollow Riftwild world verb
 // Weapon-orb glyphs (#507) live in OBJ VRAM bank 1, so draw them with the
 // palette's bank bit (0x08). 204..207: Claw Sword, Tail Spike, Featherbarb,
-// BubbleBolt. 252..254: Stinger, Rift Flail, Astral Spear. No VBK=1 loader
-// uses these slots, and a census of 51 stage, boss, village and Riftwild
-// fixtures found them empty. The bank-0 tiles at the same numbers are
-// waygear and the Reaper's scythe.
+// BubbleBolt. 252..254: Stinger, Rift Flail, Astral Spear. 204..207 are
+// shared: a Basilisk's walk pose (bank-1 192..207, uploaded post-spawn, so
+// an idle fixture census misses it) overwrites them while one lives, and
+// tiles_reload_item_fx_bank1 restores them, the bomb blast and the roulette
+// capsule once the room's last Basilisk is gone (#1003). The bank-0 tiles
+// at the same numbers are waygear and the Reaper's scythe.
 #define SPR_WEAPON_GLYPH_A   204
 #define SPR_WEAPON_GLYPH_B   252
 #define SPR_WEAPON_GLYPH_BANK 0x08
@@ -510,6 +512,7 @@ extern const u8 hud_tiles[][16];
 void tiles_load_pickup_sprites(void) BANKED;
 void tiles_load_item_sprites(void) BANKED;
 void tiles_load_roulette_fx(void) BANKED;
+void tiles_reload_item_fx_bank1(void) BANKED;
 void tiles_load_town_big_sprites(void) BANKED;
 void tiles_load_companion_sprite(void) BANKED;
 void tiles_load_town_waykeeper_sprite(void) BANKED;

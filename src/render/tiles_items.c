@@ -100,6 +100,23 @@ static const u8 sprite_bomb_frag[16] = {
     0x06,0x00,0x09,0x06,0x11,0x0E,0x2A,0x1C,0x74,0x38,0xF8,0x60,0xE0,0x40,0x40,0x00
 };
 
+// The bank-1 item FX a Basilisk's 32x32 poses overwrite (176..207, #1003):
+// bomb blast 188-191, roulette capsule 192-199, weapon-orb glyphs A 204-207.
+// Called once the room's last Basilisk is gone. One critical section, so a
+// VBlank (which writes bank-0 maps) never runs with VBK still 1 (#556).
+void tiles_reload_item_fx_bank1(void) BANKED {
+    CRITICAL {
+        VBK_REG = 1;
+        set_sprite_data(SPR_BOMB_WAVE, 1, sprite_bomb_wave);
+        set_sprite_data(SPR_BOMB_WAVE_H, 1, sprite_bomb_wave_h);
+        set_sprite_data(SPR_BOMB_WAVE_CORNER, 1, sprite_bomb_wave_corner);
+        set_sprite_data(SPR_BOMB_FRAG, 1, sprite_bomb_frag);
+        set_sprite_data(SPR_WEAPON_GLYPH_A, 4, weapon_glyph_tiles[0]);
+        tiles_load_roulette_fx();
+        VBK_REG = 0;
+    }
+}
+
 void tiles_load_item_sprites(void) BANKED {
     set_sprite_data(SPR_ITEM_BOOMERANG, 1, sprite_boomerang);
     set_sprite_data(SPR_ITEM_IRON_HEART, 26, sprite_item_icons[0]);

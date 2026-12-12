@@ -326,7 +326,7 @@ def tile(r, lx, ly):
 
 
 EXPECT0 = {"#": WALL, ".": FLOOR, "X": SLIT, "a": PILLAR, "b": FLOOR2,
-           "S": SWITCH, "T": PAD, "P": 20, "g": FLOOR, "v": FLOOR,
+           "S": SWITCH, "R": SWITCH, "T": PAD, "P": 20, "g": FLOOR, "v": FLOOR,
            "D": LOCKED}
 
 

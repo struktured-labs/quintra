@@ -62,8 +62,9 @@ static i16 rime_safe_x, rime_safe_y;  // last stand outside the lane
 #define LANE_TOP PY(RIME_LANE_Y)
 #define LANE_BOT ((u8)(LANE_TOP + 16))
 
-// '#' wall, '.' floor, 'S' goal plate. Pedestals and the reset plate are
-// floor drawn over with their own OBJ art (one meaning per graphic).
+// '#' wall, '.' floor, 'S' goal plate, 'R' reset plate (a BG switch: its
+// OBJ quad shared bank-1 slots with the bomb blast, #1003). Pedestals are
+// floor drawn over with their own OBJ art.
 static const char rime_layout[RIME_H][RIME_W + 1] = {
     "#########",
     "#.......#",   // vault
@@ -76,8 +77,8 @@ static const char rime_layout[RIME_H][RIME_W + 1] = {
     "#.......#",   // foyer
     "........#",   // entrance (west wall, rows 9..10)
     "........#",
-    "#.......#",
-    "#.......#",
+    "#RR.....#",   // entrance reset plate (BG switch, #1003)
+    "#RR.....#",
     "#########",
 };
 
@@ -227,6 +228,7 @@ u8 rime_prepare(void) BANKED {
             u8 t = (c == '#') ? BGT_WALL : BGT_FLOOR;
             if (c == 'S') t = (run_state.dungeon_puzzles & RUN_RIME_SOLVED_BIT)
                 ? BGT_SWITCH_PRESSED : BGT_SWITCH;
+            else if (c == 'R') t = BGT_SWITCH;
             wset(WX(x), WY(y), t);
         }
     // Always-open apron west of the entrance, then a two-tile corridor on

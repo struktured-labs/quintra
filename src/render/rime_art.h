@@ -4,14 +4,15 @@
 #include <gb/gb.h>
 #include "core/types.h"
 
-/* VRAM bank-1 OBJ tiles (prop | 0x08); 2x2 blocks are TL, TR, BL, BR. */
+/* VRAM bank-1 OBJ tiles (prop | 0x08); 2x2 blocks are TL, TR, BL, BR.
+   176..187 and 23..25 are Basilisk slots: pocket rooms cull Basilisks
+   (#1003). Reset plates are BG BGT_SWITCH tiles, not OBJ. */
 #define RIME_TILE_JAGGER      176
 #define RIME_TILE_JAGGER_WALK 180
 #define RIME_TILE_PIPES       184
-#define RIME_TILE_PLATE       188
-#define RIME_TILE_PIP         192
-#define RIME_TILE_GLYPH       193
-#define RIME_TILE_KEY         194
+#define RIME_TILE_PIP         23
+#define RIME_TILE_GLYPH       24
+#define RIME_TILE_KEY         25
 
 BANKREF_EXTERN(rime_art_load)
 void rime_art_load(void) BANKED;

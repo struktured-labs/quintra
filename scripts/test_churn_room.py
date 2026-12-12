@@ -261,7 +261,7 @@ def tile(r, lx, ly):
 
 
 EXPECT = {"#": WALL, ".": FLOOR, "X": SLIT, "S": PRESSED, "g": LOCKED,
-          "G": SWITCH}
+          "G": SWITCH, "R": SWITCH}
 
 
 def check_entry_state(r, solved=False):

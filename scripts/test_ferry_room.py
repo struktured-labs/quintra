@@ -246,7 +246,7 @@ def tile(r, lx, ly):
 
 EXPECT0 = {"#": WALL, ".": FLOOR, "J": FLOOR, "e": FLOOR2, "p": FLOOR2,
            "=": LOCKED, "s": LOCKED, "h": LOCKED, "g": LOCKED, "W": SWITCH,
-           "G": SWITCH}
+           "G": SWITCH, "r": SWITCH, "f": SWITCH}
 
 
 def check_tiles(r, label):
@@ -394,6 +394,8 @@ def main():
     # Flip: the lane runs west and ferries it onto the weight plate.
     r.walk(6, 9)
     assert r.m(DIR) == 1, "the flip plate did not turn the belt"
+    assert tile(r, 6, 9) == PRESSED and tile(r, 7, 10) == PRESSED, (
+        "the flip plate (a BG switch, #1003) does not show the west belt")
     for _ in range(240):
         if r.m(JST) == J_SETTLED:
             break

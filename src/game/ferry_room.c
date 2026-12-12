@@ -54,19 +54,19 @@ static i16 ferry_safe_x, ferry_safe_y;
 // FERRY-LAYOUT-BEGIN (mirrored by scripts/test_ferry_room.py)
 // '#' wall  '.' floor  's' Star door  'h' Heart door  'g' gate  '=' window
 // 'W' weight plate  'e' lane belt  'p' fixed west belt  'J' Jagger rest
-// 'G' vault goal
+// 'G' vault goal  'r' reset plate  'f' flip plate (BG switches, #1003)
 static const char ferry_layout[FERRY_H][FERRY_W + 1] = {
     "############",
     "#..........#",   // pedestals: Heart (2,1), Star (5,1), lure (8,1)
     "#..........#",
     "#..........#",
-    "#..........#",   // reset plate (1..2, 4..5)
-    "#..........#",
+    "#rr........#",   // reset plate (1..2, 4..5)
+    "#rr........#",
     "...........#",   // entrance rows 6..7
     "...........#",
     "#####ss#####",   // Star door
-    "#........###",   // ferry hall; flip plate (6..7, 9..10)
-    "#........###",
+    "#.....ff.###",   // ferry hall; flip plate (6..7, 9..10)
+    "#.....ff.###",
     "#WWeeeeeeJJ#",   // weight plate | east belt | Jagger rest
     "#WWeeeeeeJJ#",
     "#........pp#",   // fixed west-belt preview
@@ -96,6 +96,8 @@ static u8 want(u8 lx, u8 ly) {
             ? BGT_FLOOR : BGT_DOOR_LOCKED;
         case 'g': return ferry_gate ? BGT_FLOOR : BGT_DOOR_LOCKED;
         case 'W': return ferry_wpress ? BGT_SWITCH_PRESSED : BGT_SWITCH;
+        case 'r': return BGT_SWITCH;
+        case 'f': return ferry_dir ? BGT_SWITCH_PRESSED : BGT_SWITCH;
         case 'G': return (ferry_paid & FERRY_PAID_VAULT)
             ? BGT_SWITCH_PRESSED : BGT_SWITCH;
     }
