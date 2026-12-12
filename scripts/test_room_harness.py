@@ -72,6 +72,8 @@ def main() -> int:
     check("fewer hp lost wins", rh.better(a, dict(a, hp_lost=1)), 1)
     check("faster exit wins on equal hp", rh.better(a, dict(a, frames=800)), 1)
     check("identical replays tie", rh.better(a, dict(a)), 0)
+    d = {"outcome": "death", "frames": 900, "hp_lost": 6}
+    check("a later death beats an earlier one", rh.better(d, dict(d, frames=1200)), 1)
     check("A ahead reads -1", rh.better(dict(a, hp_lost=0), a), -1)
 
     bot = (ROOT / "scripts/quintra_balance_bot.lua").read_text()

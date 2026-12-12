@@ -211,9 +211,14 @@ def better(a: dict, b: dict) -> int:
     ra, rb = RANK[a["outcome"]], RANK[b["outcome"]]
     if ra != rb:
         return 1 if rb > ra else -1
-    for key in ("hp_lost", "frames"):
-        if a.get(key, 0) != b.get(key, 0):
-            return 1 if b[key] < a[key] else -1
+    if a.get("hp_lost", 0) != b.get("hp_lost", 0):
+        return 1 if b["hp_lost"] < a["hp_lost"] else -1
+    if a.get("frames", 0) != b.get("frames", 0):
+        # A quicker exit is better; a death that comes later is better.
+        quicker = b["frames"] < a["frames"]
+        if a["outcome"] == "death":
+            quicker = not quicker
+        return 1 if quicker else -1
     return 0
 
 
