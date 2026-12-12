@@ -133,6 +133,23 @@ def routing() -> None:
     acts = [pilot.route_world(stale) for _ in range(pilot.WORLD_SETTLE_CALLS)]
     check(acts == [0] * pilot.WORLD_SETTLE_CALLS and not pilot._blocked_world_edges,
           "a fresh screen holds still and strikes nothing while its tiles settle")
+    # #979: leaving a Colossus arena, world_screen already named field 8
+    # while the grid was still the 28x17 arena, for longer than the settle
+    # window. Routing on it struck all of screen 8's exits for the state.
+    pilot.reset_pilot()
+    arena = [1] * (28 * 17)
+    stale_arena = dict(obs(arena, 8, 208, 64, 0x04), world_width=224, world_height=136)
+    acts = [pilot.route_world(stale_arena) for _ in range(4 * pilot.WORLD_SETTLE_CALLS)]
+    check(acts == [0] * len(acts) and not pilot._blocked_world_edges,
+          "a field screen still showing the arena's grid holds and strikes nothing (#979)")
+    first8 = pilot.world_next_dir(8, 17)
+    act = route(obs(field(), 8, 72, 60, 0x04))
+    check(act != 0 and first8 is not None and not pilot._blocked_world_edges,
+          f"once the field streams in it settles afresh and routes (got {act:#x})")
+    check(pilot.RIFT_DEN_SCREEN_BASE == int(re.search(
+        r"#define RIFT_DEN_SCREEN_BASE\s+(\d+)",
+        (ROOT / "src/game/run_state.h").read_text()).group(1)),
+        "RIFT_DEN_SCREEN_BASE mirrors run_state.h")
     pilot.reset_pilot()
     # Screen 0 (edges E+S), region 1, Warden cleared: the arch is screen 8.
     first = pilot.world_next_dir(0, 8)
