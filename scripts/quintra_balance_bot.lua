@@ -5132,6 +5132,7 @@ local no_damage_frames, flank_timer = 0, 0
 -- selected hostile. This makes a combat-stall report mean "no progress",
 -- rather than merely "a procedurally busy room took a long time to clear".
 target_stall_frames = 0
+exit_pin_x, exit_pin_y, exit_pin_frames, exit_blocked_until = -1, -1, 0, 0
 local spore_pressure_timer = 0
 local wall_follow_dir, wall_follow_min = 0, 0
 local dodge_phase, dodge_dir, dodge_cooldown, dodge_count = 0, KEY_RIGHT, 0, 0
@@ -6999,6 +7000,14 @@ while frames < LIMIT do
                     -- after the branch above achieved a real cardinal lane.
                     -- At <=8px the normal retreat still wins.
                     or (target.kind == 12 and held_style == "claw"
+                        and body_range > 8 and body_range <= 16)
+                    -- A Rope rests at the end of each charge. Wolfkin
+                    -- arrived at exactly 12px, the claw panic boundary,
+                    -- swung A+retreat away from it, then chased the next
+                    -- charge to the far wall: 3,908 no-damage frames in
+                    -- stage 1 room 29 once the faster draw (#924) shifted
+                    -- the phase. Strike the resting Rope from this lane.
+                    or (target.kind == 9 and held_style == "claw"
                         and body_range > 8 and body_range <= 16))
             -- Counter guards already own a close bait/rush/punish policy
             -- above. A Spear user caught at its 32px generic panic boundary
@@ -7104,7 +7113,13 @@ while frames < LIMIT do
             and room_age > 180 and hp <= hp_max - 2
         local sauran_critical_bailout = CLASS == 1
             and room_age > 120 and hp <= 4
-        if optional_open_room and (target_stall_frames > 360
+        -- A blocked exit (#924): in a 248px court door_step reads the
+        -- compact 20x17 map and can aim at a pillar on the west edge
+        -- (stage 7 room 171). The pilot then pressed into it for the rest
+        -- of the run, past a 1-HP champion. When the exit has not moved the
+        -- hero for three seconds, fight again for fifteen before retrying.
+        if optional_open_room and (exit_blocked_until or 0) <= frames
+            and (target_stall_frames > 360
                 -- Several mobile enemies can alternate as nearest target
                 -- without any one slot owning the six-second watchdog. An
                 -- open room is explicitly optional, so after fifteen seconds
@@ -7124,6 +7139,19 @@ while frames < LIMIT do
                 keys = exit_step + KEY_A
             end
             optional_exit = true
+            if px == exit_pin_x and py == exit_pin_y then
+                exit_pin_frames = exit_pin_frames + 1
+                if exit_pin_frames >= 180 then
+                    exit_blocked_until, exit_pin_frames = frames + 900, 0
+                    if DEBUG then
+                        debug_log(string.format(
+                            "BOTEXITPIN f=%d room=%d pos=%d,%d",
+                            frames, room, px, py))
+                    end
+                end
+            else
+                exit_pin_x, exit_pin_y, exit_pin_frames = px, py, 0
+            end
             if DEBUG and (target_stall_frames == 361 or opening_damage_bailout
                     or sauran_critical_bailout) then
                 debug_log(string.format(
