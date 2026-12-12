@@ -45,9 +45,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 CHAMPIONS = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
 TITLE, CLASS_SELECT, ROOM, BOSS, DIALOG, GAMEOVER, VICTORY = 1, 2, 5, 7, 10, 11, 12
 PLAY = (ROOM,)
-# 125 is BGT_ARROW_TRAP (render/tiles.h).
+# 125 is BGT_ARROW_TRAP (render/tiles.h). 97-99 and 108-110 are the solid
+# Riftwild terrain pieces (BGT_WILD_WATER/STONE/STUMP/HOLE/MOUNTAIN/REEDS):
+# without them every Riftwild task flagged unknown_tile (85 of lane 2's
+# Normal sweep events).
 KNOWN_SOLID = {0, 2, 4, 5, 6, 8, 21, 22, 24, 25, 26, 27, 28, 29, 30, 32, 37, 38, 39,
-               125}
+               97, 98, 99, 108, 109, 110, 125}
 # Bit 7 of a room_tilemap cell is procgen's temporary reachability mark
 # (mark_spawn_reachable). It stays set for the frames a room build takes and
 # the cart's collision masks it (room_collision.c), so the detectors do too:
