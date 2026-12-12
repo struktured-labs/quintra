@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 from test_will_max import ROM, PLAYER as PL, addr, boot, clear_arena, player_shots
+from perf_replay_compare import after_input_poll, symbols
 
 sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
 out = Path('builds') / f'penta-aim-{sha[:8]}'
@@ -41,6 +42,26 @@ def fresh_shot(pb):
                     return v
     raise AssertionError('No A projectile')
 
+# The facing byte as the last whole loop update left it. room.c's movement
+# block writes each held axis to player.facing, then puts the previous
+# heading back for an A-only diagonal; a tick can end between the two, so a
+# raw read can catch the transient axis (#925 moved where Vespine's frame
+# ends fell, and right/down read 'down'). The hook samples it after
+# input_poll, between updates.
+LOOP_START = after_input_poll(symbols(ROM))
+seen = {}
+
+
+def watch_facing(pb):
+    seen.clear()
+    pb.hook_register(LOOP_START >> 16, LOOP_START & 0xFFFF,
+                     lambda _: seen.__setitem__('facing', pb.memory[PL+13]), None)
+
+
+def facing_now(pb):
+    return seen.get('facing', pb.memory[PL+13])
+
+
 def sync_loop(pb, limit=12):
     """Tick until a whole main-loop update has run after the press.
 
@@ -59,13 +80,14 @@ def sync_loop(pb, limit=12):
 try:
     for hero in range(5):
         pb = boot(hero)
+        watch_facing(pb)
         try:
             for first, second in [('right','up'),('right','down'),('left','up'),('left','down'),
                                   ('up','left'),('up','right'),('down','left'),('down','right')]:
                 reset(pb)
                 facing, dx, dy = directions[first]
                 pb.button_press(first); pb.tick(4)
-                assert pb.memory[PL+13] == facing
+                assert facing_now(pb) == facing
                 # Each key must be read by its own loop update: if one update
                 # lags across both presses, it sees A and the diagonal
                 # together and never sees A held on the heading alone
@@ -73,7 +95,7 @@ try:
                 pb.button_press('a'); pb.tick(2); sync_loop(pb)
                 pb.button_press(second); pb.tick(2)
                 velocity = fresh_shot(pb)
-                actual_facing = pb.memory[PL+13]
+                actual_facing = facing_now(pb)
                 if not observe_parent:
                     assert actual_facing == facing, (hero,first,second,'diagonal overwrote heading')
                 position = [pb.memory[PL+9] | pb.memory[PL+10]<<8,
@@ -92,7 +114,7 @@ try:
                     pb.screen.image.save(str(out/'neutral.png'))
                 # A single held axis intentionally changes the heading.
                 pb.button_press(second); pb.tick(4)
-                assert pb.memory[PL+13] == directions[second][0]
+                assert facing_now(pb) == directions[second][0]
                 report['records'].append(dict(hero=hero, first=first, diagonal=second,
                                                velocity=velocity, neutral=neutral,
                                                facing=actual_facing, position=position))
@@ -102,7 +124,7 @@ try:
                 pb.button_press('right'); pb.tick(4)
                 for button in buttons: pb.button_press(button)
                 pb.button_press('up'); pb.tick(8)
-                assert pb.memory[PL+13] == 2, (hero, buttons, 'changed non-A heading')
+                assert facing_now(pb) == 2, (hero, buttons, 'changed non-A heading')
         finally:
             pb.stop(save=False)
     report['status'] = 'PARENT OBSERVATION' if observe_parent else 'PASS'
