@@ -2321,15 +2321,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             ty = (u8)((player.y + 12) >> 3);
         }
 
-        if (dir != DIR_NONE && ty < (u8)(room_world_height >> 3)
-            && (room_tile_at_px((i16)tx << 3, (i16)ty << 3) == BGT_DOOR
-                || (run_state.world_mode
-                    && room_tile_at_px((i16)tx << 3,
-                        (i16)ty << 3) == BGT_PATH
-                    && (zelda_overworlds[0]
-                        .screen_grid[run_state.world_screen].edges
-                        & (u8)(1u << dir)))
-                || hidden_walk_at(tx, ty))) {
+        if (dir != DIR_NONE && room_exit_tile_at(dir, tx, ty)) {
             u8 back_dir = (u8)((run_state.entered_from + 2) & 3);
             u8 return_door = (run_state.entered_from != DIR_NONE
                 && dir == back_dir) ? 1 : 0;
