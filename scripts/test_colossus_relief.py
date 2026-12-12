@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ROM contract (#661, #202 / #786): Normal's Colossus relief, stages 1-6.
+"""ROM contract (#661, #202 / #786, #943): Normal's Colossus relief, stages 1-8.
 
 Two nine-slot tables trim the Normal Colossus fights:
   * normal_colossus_hp_pct (procgen.c) keeps a share of the authored HP;
@@ -8,8 +8,9 @@ Two nine-slot tables trim the Normal Colossus fights:
 
 test_boss_identity.py pins the HP of stages 1-3 and Frost (stage 4). This
 pins Mire Heart (stage 5, 255 -> 114) and the Reaper (stage 6, 255 -> 102),
-and the hit share of stages 1-6: 50, 50, 25 (#661) and 60, 50, 50 (#786).
-Stages 7-9 are lane 7's and stay unpinned here.
+and the hit share of stages 1-6: 50, 50, 25 (#661) and 60, 50, 50 (#786),
+the Sun Golem's 80 (stage 7, #943), and stage 8's full 100 as the control
+that a stage-7 change leaves its neighbour alone.
 
 The hit share is measured, not read: one hostile shot lands with the cut
 off (FIGHT_SOAK_OFF) for the raw loss T, then the same shot with an empty
@@ -26,7 +27,7 @@ CARRY = addr("_colossus_soak_carry")
 SOAK_OFF = 0xFF
 SHOT_DAMAGE = 8
 HP_PCT = {4: 114, 5: 102}                       # stage index -> Normal HP
-HIT_PCT = {0: 50, 1: 50, 2: 25, 3: 60, 4: 50, 5: 50}
+HIT_PCT = {0: 50, 1: 50, 2: 25, 3: 60, 4: 50, 5: 50, 6: 80, 7: 100}
 
 
 def put_fix8(pb, address, pixels):
@@ -72,7 +73,7 @@ def hit_once(pb, carry):
 
 def main():
     bad = []
-    for stage in range(6):
+    for stage in sorted(HIT_PCT):
         pb, boss = enter_boss(stage, keep_open=True)
         try:
             if stage in HP_PCT:
@@ -97,7 +98,7 @@ def main():
     if bad:
         print(f"[colossus-relief] FAIL {bad}")
         return 1
-    print("[colossus-relief] PASS Normal relief: stage 5/6 HP and stage 1-6 hit shares")
+    print("[colossus-relief] PASS Normal relief: stage 5/6 HP and stage 1-8 hit shares")
     return 0
 
 
