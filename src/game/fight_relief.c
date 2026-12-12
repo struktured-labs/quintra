@@ -34,8 +34,9 @@ u8 fight_colossus_soak(u8 taken) BANKED {
         || !run_state_is_boss_room()) return taken;
     v = colossus_hit_pct[stage];
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;
-    // rooms keep the glass cannon's price.
-    if (player.class_id == 2) v = (u16)((v * 3u) >> 2);
+    // rooms keep the glass cannon's price. #936: Vespine too, whose stinger
+    // must close to a Colossus that her room relief (fight_body_share) skips.
+    if (player.class_id == 2 || player.class_id == 4) v = (u16)((v * 3u) >> 2);
     v = (u16)((u16)taken * v + colossus_soak_carry);
     colossus_soak_carry = (u8)(v % 100);
     return (u8)(v / 100);
