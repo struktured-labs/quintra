@@ -1,11 +1,14 @@
 #pragma bank 30
 // Register-only scan for the plain cases of the compact-room entity OAM
 // allocator (entity_draw_all). It walks the rotated slot order from edr_i
-// and places every plain 8x8 effect, ordinary player/enemy shot and plain
-// small on-screen enemy (status tint included) exactly as the general path
-// would, stopping at the
-// first active slot that needs the general C path. The caller handles that
-// one slot and calls again, so OAM order is unchanged.
+// and places, exactly as the general path would, every 8x8 effect, shot,
+// pickup and on-screen enemy (status tint and hit flash included), every
+// 16x16 enemy body and resident, and boss/hookshot shots (through
+// boss_projectile_draw). It stops at the first active slot that needs the
+// general C path: a return champion or cloaked Stone Sentinel
+// (colossus_oam_draw), the Facet Ram (facet_ram_draw), or a roulette
+// capsule (powerup_roulette_decorate). The caller handles that one slot and
+// calls again, so OAM order is unchanged.
 //
 // SDCC kept ~20 live values in the general loop and spilled the entity
 // pointer on every field access: ~1k clocks per plain sprite. The scan
@@ -45,15 +48,18 @@ const u8 edr_status_pal[14] = {
     6, // INVERSION
 };
 
-// Enemy ids the scan hands to the general path (#924): Stone Sentinel 1,
-// Orc 4, Bomber 6, Warlock 8, Cinder Maw 14, Facet Ram 33, Stage Reaper 34,
-// Veil Magus 35, Hex Walker 36, Vault Hand / Bane Brute 37-38, Zag Dart 39,
-// Fuse Hurler 41. Ids 45 and up (lane-13 odd bodies) are general too. One
-// load replaces the thirteen compares every plain enemy used to walk.
-const u8 edr_enemy_general[45] = {
-    0,1,0,0,1,0,1,0,1,0, 0,0,0,0,1,0,0,0,0,0,
-    0,0,0,0,0,0,0,0,0,0, 0,0,0,1,1,1,1,1,1,1,
-    0,1,0,0,0
+// How the scan draws each enemy id below 45 (#924), as enemy_is_big16 and
+// entity_draw_core.h do: 0 an 8x8 body; 1 a 16x16 body from its corner
+// (Orc 4, Bomber 6, Warlock 8, Cinder Maw 14, Stage Reaper 34, Vault Hand /
+// Bane Brute 37-38); 2 a 16x16 body centred on the old 8x8 one (Veil Magus
+// 35, Hex Walker 36, Zag Dart 39, Fuse Hurler 41); 3 the general C path
+// (Facet Ram 33 has its own renderer); 4 the Stone Sentinel 1, a corner
+// body unless its cloak is up (ai_data[3]), which colossus_oam_draw owns.
+// Ids 45 and up (lane-13 odd bodies) are corner bodies with VRAM bank 1.
+const u8 edr_enemy_kind[45] = {
+    0,4,0,0,1,0,1,0,1,0, 0,0,0,0,1,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0, 0,0,0,3,1,2,2,1,1,2,
+    0,2,0,0,0
 };
 
 // Each slot keeps the entity base in DE: a field is one ld hl,#off; add hl,de
@@ -139,41 +145,53 @@ void entity_draw_run(void) BANKED __naked {
     11102$:
         ld  a, (de)                 ; type
         cp  a, #4                   ; ENT_FX
-        jr  z, 11110$
+        jp  z, 11110$
         cp  a, #1                   ; ENT_PROJECTILE
-        jr  z, 11120$
+        jp  z, 11120$
+        cp  a, #3                   ; ENT_PICKUP
+        jp  z, 11150$
         cp  a, #2                   ; ENT_ENEMY
         jr  nz, 11197$              ; anything else: general path
         bit 2, b                    ; EF_ON_SCREEN
         jp  z, 11190$               ; asleep: not drawn
-        ld  hl, #24                 ; ai_data[7] hit flash
-        add hl, de
-        ld  a, (hl)
-        or  a, a
-        jr  nz, 11197$
         ld  a, (_room_return_echo_kind)
         cp  a, #4
         jr  c, 11103$
         ld  a, (_room_encounter_target)
         cp  a, c
-        jr  z, 11197$
+        jr  z, 11197$               ; a return champion's cloak
     11103$:
         ld  hl, #17                 ; ai_data[0] = enemy id
         add hl, de
         ld  a, (hl)
         cp  a, #45                  ; lane-13 odd bodies (16x16, bank 1)
-        jr  nc, 11197$
-        add a, #<(_edr_enemy_general)
+        jr  c, 11104$
+        ld  a, #5                   ; kind 5: corner body, VRAM bank 1
+        jr  11106$
+    11104$:
+        add a, #<(_edr_enemy_kind)
         ld  l, a
-        ld  a, #>(_edr_enemy_general)
+        ld  a, #>(_edr_enemy_kind)
         adc a, #0
         ld  h, a
         ld  a, (hl)
+        cp  a, #3
+        jr  c, 11106$
+        jp  z, 11197$               ; Facet Ram: general path
+        ld  hl, #20                 ; Stone Sentinel: ai_data[3] cloak
+        add hl, de
+        ld  a, (hl)
         or  a, a
         jp  nz, 11197$
-        ; Plain small enemy. A status tints it on the 8-frame beat exactly
-        ; as entity_draw_core.h does (status_enemy_palette_prop); off-beat
-        ; and untinted bodies keep e->palette.
+        ld  a, #1
+    11106$:
+        ; A status tints the body on the 8-frame beat exactly as
+        ; entity_draw_core.h does (status_enemy_palette_prop); off-beat
+        ; and untinted bodies keep e->palette. a = draw kind across it.
+        push af
+        ld  hl, #13
+        add hl, de
+        ld  b, (hl)                 ; b = palette
         ld  a, #<(_enemy_status_kind)
         add a, c
         ld  l, a
@@ -182,22 +200,32 @@ void entity_draw_run(void) BANKED __naked {
         ld  h, a
         ld  a, (hl)
         or  a, a                    ; QSTATUS_NONE == 0
-        jr  z, 11110$
-        ld  b, a                    ; b = kind
+        jr  z, 11107$
+        ld  l, a                    ; l = status kind
         ld  a, (_entity_anim_counter)
         and a, #8
-        jr  z, 11110$
-        ld  a, b
+        jr  z, 11107$
+        ld  a, l
         ld  b, #0                   ; status_palette() default
         cp  a, #14                  ; QSTATUS_COUNT
-        jr  nc, 11130$
+        jr  nc, 11107$
         add a, #<(_edr_status_pal)
         ld  l, a
         ld  a, #>(_edr_status_pal)
         adc a, #0
         ld  h, a
         ld  b, (hl)
-        jr  11130$
+    11107$:
+        pop af
+        or  a, a
+        jr  z, 11135$               ; 8x8 body
+        cp  a, #5
+        jr  nz, 11108$
+        set 3, b                    ; odd body: VRAM bank 1
+        ld  a, #1
+    11108$:
+        ld  c, a                    ; c = 1 corner, 2 centred
+        jp  11160$
     11110$:                         ; plain: prop = palette
         ld  hl, #13
         add hl, de
@@ -222,12 +250,29 @@ void entity_draw_run(void) BANKED __naked {
         ld  a, (hl)
         or  a, b
         ld  b, a                    ; b = prop
+        jr  11130$                  ; shots never flash
+    11135$:                         ; 8x8 enemy, b = prop
+        ld  a, (_entity_oam_cap)
+        ld  l, a
+        ld  a, (_edr_oam)
+        cp  a, l
+        jr  nc, 11190$              ; OAM full: skip, as the C path
+        ld  hl, #24                 ; ai_data[7] hit flash
+        add hl, de
+        ld  a, (hl)
+        or  a, a
+        jr  z, 11131$
+        dec (hl)                    ; the flash counts down while drawn
+        bit 0, (hl)
+        jr  nz, 11190$              ; odd: hidden this frame
+        jr  11131$
     11130$:                         ; emit, de = e, b = prop
         ld  a, (_entity_oam_cap)
         ld  l, a
         ld  a, (_edr_oam)
         cp  a, l
         jr  nc, 11190$              ; OAM full: skip, as the C path
+    11131$:
         ld  hl, #3                  ; +3 x
         add hl, de
         ld  a, (hl)
@@ -296,5 +341,145 @@ void entity_draw_run(void) BANKED __naked {
         add sp, #5
         ld  (_edr_oam), a
         jr  11190$
+    11150$:                         ; pickup
+        ld  hl, #12                 ; +12 tile
+        add hl, de
+        ld  a, (hl)
+        sub a, #208                 ; SPR_TOWN_RESIDENT_BIG
+        cp  a, #24                  ; .. SPR_BIG_ACTOR_END: 16x16 resident
+        jr  c, 11151$
+        ld  hl, #17                 ; ai_data[0] = pickup kind
+        add hl, de
+        ld  a, (hl)
+        cp  a, #28                  ; PICKUP_ROULETTE decorates in C
+        jp  z, 11197$
+        jp  11110$                  ; plain 8x8
+    11151$:
+        ld  hl, #13
+        add hl, de
+        ld  b, (hl)                 ; b = palette (pickups take no tint)
+        ld  c, #3                   ; c = 3: pickup offsets, no flash
+    11160$:                         ; 16x16, b = prop, c = 1/2/3, de = e
+        ld  a, (_entity_oam_cap)
+        ld  l, a
+        ld  a, (_edr_oam)
+        add a, #3
+        cp  a, l
+        jp  nc, 11190$              ; oam + 4 > cap: skip, as the C path
+        bit 1, c
+        jr  z, 11161$               ; corner enemy: may flash
+        bit 0, c
+        jr  nz, 11162$              ; pickup: never flashes
+    11161$:
+        ld  hl, #24                 ; ai_data[7] hit flash
+        add hl, de
+        ld  a, (hl)
+        or  a, a
+        jr  z, 11162$
+        dec (hl)
+        bit 0, (hl)
+        jr  z, 11162$
+        ld  a, (_edr_oam)           ; odd: the four cells park (Y, X = 0)
+        ld  l, a
+        add a, #4
+        ld  (_edr_oam), a
+        ld  a, l
+        add a, a
+        add a, a
+        ld  l, a
+        ld  h, #>(_shadow_OAM)
+        xor a, a
+        ld  b, #4
+    11163$:
+        ld  (hl+), a
+        ld  (hl), a
+        inc l
+        inc l
+        inc l
+        dec b
+        jr  nz, 11163$
+        jp  11190$
+    11162$:
+        ld  hl, #3                  ; +3 x
+        add hl, de
+        ld  a, (hl)
+        ld  hl, #_room_camera_x
+        sub a, (hl)
+        add a, #8
+        bit 1, c
+        jr  z, 11164$
+        sub a, #4                   ; centred body or pickup: x - 4
+    11164$:
+        push af                     ; bx
+        ld  hl, #7                  ; +7 y
+        add hl, de
+        ld  a, (hl)
+        ld  hl, #_room_camera_y
+        sub a, (hl)
+        add a, #16
+        bit 1, c
+        jr  z, 11165$
+        sub a, #4                   ; centred body: y - 4
+        bit 0, c
+        jr  z, 11165$
+        sub a, #4                   ; pickup: y - 8
+    11165$:
+        ld  hl, #12                 ; +12 tile
+        add hl, de
+        ld  e, (hl)                 ; e = tile
+        ld  d, a                    ; d = by
+        pop af
+        ld  c, a                    ; c = bx
+        ld  a, (_edr_oam)
+        ld  l, a
+        add a, #4
+        ld  (_edr_oam), a
+        ld  a, l
+        add a, a
+        add a, a
+        ld  l, a
+        ld  h, #>(_shadow_OAM)
+        ld  (hl), d                 ; t at (bx, by)
+        inc l
+        ld  (hl), c
+        inc l
+        ld  (hl), e
+        inc l
+        ld  (hl), b
+        inc l
+        ld  (hl), d                 ; t + 1 at (bx + 8, by)
+        inc l
+        ld  a, c
+        add a, #8
+        ld  (hl), a
+        inc l
+        inc e
+        ld  (hl), e
+        inc l
+        ld  (hl), b
+        inc l
+        ld  a, d
+        add a, #8
+        ld  d, a
+        ld  (hl), d                 ; t + 2 at (bx, by + 8)
+        inc l
+        ld  (hl), c
+        inc l
+        inc e
+        ld  (hl), e
+        inc l
+        ld  (hl), b
+        inc l
+        ld  (hl), d                 ; t + 3 at (bx + 8, by + 8)
+        inc l
+        ld  a, c
+        add a, #8
+        ld  (hl), a
+        inc l
+        inc e
+        ld  (hl), e
+        inc l
+        ld  (hl), b
+        jp  11190$
     __endasm;
 }
