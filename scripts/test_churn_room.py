@@ -302,8 +302,8 @@ def free_slot(r):
     return next(i for i in range(32) if not r.m(EN + i * 28 + 1) & 1)
 
 
-def shot_at(r, x, y, vy=-2):
-    """Place one live player shot on a world pixel, flying up."""
+def place_shot(r, x, y, vy=-2):
+    """Write one live player shot on a world pixel, flying up; no tick."""
     e = EN + free_slot(r) * 28
     for k in range(28):
         r.pb.memory[e + k] = 0
@@ -316,6 +316,12 @@ def shot_at(r, x, y, vy=-2):
     r.pb.memory[e + 25] = 0x44
     r.pb.memory[e + 26] = 4
     r.pb.memory[e + 1] = 0x11                # ACTIVE | PLAYER_PROJ
+    return e
+
+
+def shot_at(r, x, y, vy=-2):
+    """One live player shot in the muzzle, stopped there."""
+    e = place_shot(r, x, y, vy)
     r.tick(3)
     assert not r.m(e + 1) & 1, "the shot was not stopped"
 
@@ -430,16 +436,26 @@ def main():
     wait_for(r, lambda: r.m(FREEZE) == 0, 400)
     print("  a Pipes freeze holds the turret's cadence")
 
-    # --- four muzzle hits destroy it; the door opens for good.
+    # --- one attack is one hit (#1009): a three-shot volley in the muzzle
+    # at once (a claw combo, a bubble burst) spends every shot but takes
+    # 1 HP; the next attack 12+ frames later lands.
     r.set_pos(*at(10, 7))
-    for _ in range(4):
+    volley = [place_shot(r, PX(9) + dx, PY(2)) for dx in (0, 4, 8)]
+    r.tick(3)
+    assert not any(r.m(e + 1) & 1 for e in volley), "a volley shot survived"
+    assert r.m(CHP) == 3, f"a 3-shot volley took {4 - r.m(CHP)} HP, not 1"
+    r.tick(12)
+    # --- four muzzle hits destroy it; the door opens for good.
+    for _ in range(3):
         shot_at(r, PX(9) + 4, PY(2))
+        r.tick(12)
     assert r.m(CHP) == 0, f"turret hp {r.m(CHP)} after four hits"
     assert r.m(CDOOR) == 1 and tile(r, *DOOR) == FLOOR
     f0 = r.m(CFLIPS)
     r.tick(600)
     assert r.m(CDOOR) == 1 and r.m(CFLIPS) == f0, "the dead turret churned"
-    print("  four muzzle hits destroy the turret; the door stays open")
+    print("  one volley is one hit; four hits destroy the turret; the door"
+          " stays open")
 
     # --- the prize plate pays once.
     pickups0 = sum(1 for i in range(32)

@@ -41,6 +41,7 @@
 #define CHURN_ENTRY_Y   10      // west-wall entrance rows 10..11
 
 #define CHURN_TURRET_HP 4
+#define CHURN_HIT_CD 12         // frames one attack keeps it from more hits
 
 extern u8 churn_door;           // 1 side door open
 extern u8 churn_hp;             // turret hits left, 0 destroyed
