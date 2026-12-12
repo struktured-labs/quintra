@@ -12,7 +12,7 @@ from pathlib import Path
 
 from quintra_pyboy_env import (
     ACTION_A, ACTION_B, ACTION_DOWN, ACTION_LEFT, ACTION_RIGHT, ACTION_UP,
-    DEFAULT_ROM, QuintraPyBoyEnv,
+    DEFAULT_ROM, ROOM_WIDE_H, ROOM_WIDE_W, QuintraPyBoyEnv,
 )
 
 
@@ -459,6 +459,9 @@ _world_edges_cache: list | None = None
 # tiles and pose (the field streams in behind DISPLAY_OFF), and routing on
 # them struck live exits (14 N/E after arriving from 8). Hold that long.
 WORLD_SETTLE_CALLS = 8
+# run_state.h: world_screen 36 and up is a Rift den (a compact room); the
+# 36 Riftwild fields below it are always ROOM_WIDE_W x ROOM_WIDE_H tiles.
+RIFT_DEN_SCREEN_BASE = 36
 _world_arrival = {"screen": None, "calls": 0}
 
 
@@ -535,10 +538,20 @@ def route_world(obs: dict) -> int | None:
     screen = obs.get("world_screen", 0xFF)
     if _world_arrival["screen"] != screen:
         _world_arrival.update(screen=screen, calls=0)
+    tiles, room_w, room_h = observation_grid(obs)
+    if screen < RIFT_DEN_SCREEN_BASE and (room_w, room_h) != (ROOM_WIDE_W,
+                                                              ROOM_WIDE_H):
+        # #979: every field is the full wide grid. Leaving a Colossus arena,
+        # world_screen named the field while the grid was still the 28x17
+        # arena for longer than WORLD_SETTLE_CALLS. The BFS on it reached no
+        # field edge, struck every exit of screen 8 (or 21) for the rest of
+        # the state, and the pilot circled the field's corner for 4,000+
+        # frames. Hold until the field streams in, then settle afresh.
+        _world_arrival.update(screen=None, calls=0)
+        return 0
     _world_arrival["calls"] += 1
     if _world_arrival["calls"] <= WORLD_SETTLE_CALLS:
         return 0
-    tiles, room_w, room_h = observation_grid(obs)
     goal, is_gate = world_goal_screen(obs)
     start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
              max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
