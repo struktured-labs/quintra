@@ -439,6 +439,44 @@ _door_push = {"key": None, "since": 0}
 DOOR_PUSH_FRAMES = 120
 
 
+# #975: route_to_hostile can turn back every beat: the nearest of two
+# sleeping Hornets swaps with each 1 px step (stage-1 court), or a target
+# bobbing 1 px across a firing-lane boundary (a Mirror Moth, a hovering
+# Hornet) moves the best firing pose from one side to the other. The hero
+# then shuttled 1-2 px with no attack for 1,000+ frames. When the pose has
+# stayed inside a DITHER_BOX px box for DITHER_FRAMES route-only beats, hold
+# the latest step for DITHER_COMMIT beats so the hero leaves the boundary.
+DITHER_BOX = 4
+DITHER_FRAMES = 120
+DITHER_COMMIT = 24
+_dither = {"box": None, "beats": 0, "commit": 0, "pad": 0}
+
+
+def break_dither(obs: dict, action: int) -> int:
+    """Pass ``action`` through, or hold the committed step while a 1-2 px
+    shuttle is being broken. Firing beats and empty rooms reset the watch."""
+    pad = action & 0x0F
+    if _dither["commit"]:
+        _dither["commit"] -= 1
+        if obs["hostiles"] and not action & (ACTION_A | ACTION_B):
+            return _dither["pad"]
+        _dither["commit"] = 0
+    x, y = obs["x"], obs["y"]
+    box = _dither["box"]
+    if (not obs["hostiles"] or action & (ACTION_A | ACTION_B) or box is None
+            or max(box[1], x) - min(box[0], x) > DITHER_BOX
+            or max(box[3], y) - min(box[2], y) > DITHER_BOX):
+        _dither.update(box=[x, x, y, y], beats=0)
+        return action
+    box[0], box[1] = min(box[0], x), max(box[1], x)
+    box[2], box[3] = min(box[2], y), max(box[3], y)
+    if pad:
+        _dither["beats"] += 1
+        if _dither["beats"] >= DITHER_FRAMES:
+            _dither.update(box=None, beats=0, commit=DITHER_COMMIT, pad=pad)
+    return action
+
+
 # #883: Riftwild routing. A field's exits are not gold doors: room.c leaves
 # a world screen wherever the boundary tile is BGT_PATH on a side whose
 # `edges` bit (1 << dir) is set in the generated 6x6 overworld grid. The
@@ -992,6 +1030,7 @@ def reset_pilot() -> None:
     _world_arrival.update(screen=None, calls=0)
     _door_push.update(key=None, since=0)
     _taps.update(last_pad=0, press_at={})
+    _dither.update(box=None, beats=0, commit=0, pad=0)
 
 
 def dash_macro(obs: dict, pad: int) -> None:
@@ -1217,7 +1256,8 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         _will_press = 0
         return _will_lane | ACTION_A
     _evade["best_hit"] = EVADE_HORIZON + 1
-    action = evade_filter(obs, _controller_action(obs, elapsed))
+    action = evade_filter(
+        obs, break_dither(obs, _controller_action(obs, elapsed)))
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the
