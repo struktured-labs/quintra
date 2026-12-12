@@ -1501,6 +1501,50 @@ function reaper_release_in(target)
     return emu:read8(p + 20)
 end
 
+-- The Stage Reaper's 14x14 body deals contact damage in every phase, and a
+-- hunt room stays sealed until it dies. On Normal the stage-1 hunts killed
+-- 5 of 15 whole-run trials by contact while it stalked (#203): the route or
+-- firing lane walked the hero straight into the body. Keep the hero's
+-- hurtbox (x+5..x+11, y+9..y+15, entity.c aabb_overlap_player) four pixels
+-- outside that box: close enough for every kit's strike or lane, far enough
+-- that the Reaper's 1-px steps cannot close the gap between decisions.
+-- (A 12-px stand-off for ranged kits fled the hero across the court, where
+-- the off-camera Reaper slept and the pilot dithered for 85,000 frames.)
+-- Returns the key that widens the gap, or nil when the hero is clear (or no
+-- step widens it).
+REAPER_BODY_MARGIN = tonumber(os.getenv("QUINTRA_BOT_REAPER_MARGIN") or "") or 4
+function reaper_body_away(px, py)
+    if EN == 0 or REAPER_BODY_MARGIN <= 0 then return nil end
+    local margin = REAPER_BODY_MARGIN
+    for i = 0, 31 do
+        local p = EN + i * 28
+        if emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
+            and emu:read8(p + 17) == 34 then
+            local rx, ry = emu:read8(p + 3), emu:read8(p + 7)
+            local hb = emu:read8(p + 25)
+            local w, h = math.floor(hb / 16), hb % 16
+            local sepx = math.max(rx - (px + 11), (px + 5) - (rx + w))
+            local sepy = math.max(ry - (py + 15), (py + 9) - (ry + h))
+            if math.max(sepx, sepy) >= margin then return nil end
+            local hx, hy = px + 8, py + 12
+            local cx, cy = rx + w / 2, ry + h / 2
+            local ax = hx < cx and KEY_LEFT or KEY_RIGHT
+            local ay = hy < cy and KEY_UP or KEY_DOWN
+            local order
+            if sepx >= sepy then
+                order = {ax, ay, ay == KEY_UP and KEY_DOWN or KEY_UP}
+            else
+                order = {ay, ax, ax == KEY_LEFT and KEY_RIGHT or KEY_LEFT}
+            end
+            for _, key in ipairs(order) do
+                if can_step(px, py, key) then return key end
+            end
+            return nil
+        end
+    end
+    return nil
+end
+
 function quintra_projectile_dash_dir(px, py, shot_x, shot_y)
     local dx, dy = px - shot_x, py - shot_y
     local primary = math.abs(dx) >= math.abs(dy)
@@ -6638,6 +6682,10 @@ while frames < LIMIT do
         if math.abs(dx) >= math.abs(dy) then away = dx >= 0 and KEY_RIGHT or KEY_LEFT
         else away = dy >= 0 and KEY_DOWN or KEY_UP end
         if can_step(px, py, away) then keys = away end
+    elseif world_mode == 0 and dodge_phase == 0 and reaper_body_away(px, py) then
+        -- Too close to the Reaper's body: step clear, keeping A/B so a
+        -- lined-up shot or strike still fires (#203).
+        keys = reaper_body_away(px, py) | (keys & (KEY_A | KEY_B))
     elseif body_dash_ready and target and world_mode == 0 and dodge_phase == 0 then
         local dx, dy = px - target.x, py - target.y
         if math.abs(dx) >= math.abs(dy) then
