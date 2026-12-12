@@ -220,15 +220,20 @@ def main():
         put16(pb, boss + 7, 32)
         pb.memory[PL + 15] = 0
         corner_hp = pb.memory[PL + 2]
-        assert arm(pb, boss) or pb.memory[ACTIVE] == 0
-        for _ in range(100):
-            if pb.memory[ACTIVE] == 0 and pb.memory[CLOCK] > 96:
+        assert arm(pb, boss), 'corner cast did not begin'
+        # Judge the whole cast. The roots are hot until u=88, but the cast
+        # runs ~0.65 u a frame, so a 100-frame window stopped near u=62 and
+        # never saw the last third (#924). Iframes stay open every frame.
+        for _ in range(400):
+            if not pb.memory[ACTIVE]:
                 break
             # Roots only: the boss's volleys keep coming in this window, and
             # a faster loop lets one reach the corner before it ends (e8eebef0
             # read a 2-point shot hit at tick 97 on plain floor).
             clear_enemy_shots(pb)
+            pb.memory[PL + 15] = 0
             pb.tick()
+        assert not pb.memory[ACTIVE], 'corner cast never finished'
         assert pb.memory[PL + 2] == corner_hp, 'corner cast had no safe pocket'
         print('[mire-roots] PASS preview', escaped_px, 'px off the vein before growth;',
               'damage 2; gap clean; shots pass; ring starts with roots clear;',
