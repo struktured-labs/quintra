@@ -972,7 +972,9 @@ function projectile_threat(px, py)
             local mortal = emu:read8(p + 23) == 0xE1
             local size, horizon = 6, 8
             if mortal then
-                size, horizon = math.max(6, math.floor(emu:read8(p + 25) / 16)), 16
+                -- 32 frames, so hit_in is the real arrival and the dash can
+                -- be timed on it (#928); the side choice is unchanged.
+                size, horizon = math.max(6, math.floor(emu:read8(p + 25) / 16)), 32
             end
             local hit_in = nil
             for step = 1, horizon do
@@ -991,7 +993,10 @@ function projectile_threat(px, py)
                 -- Always the first answer, ahead of any nearer bullet.
                 return {x=ex, y=ey, vx=vx, vy=vy, hit_in=hit_in, mortal=true}
             end
-            if ((collision_mode and hit_in ~= nil)
+            -- A scythe off course is never an ordinary bullet: the proximity
+            -- dodge read one passing beside a pinned Vespine as "approaching"
+            -- and dashed her back into its lane (#928, stage-4 court hold 7).
+            if not mortal and ((collision_mode and hit_in ~= nil)
                     or (not collision_mode and approaching))
                 and d < bestd then
                 best, bestd = {x=ex, y=ey, vx=vx, vy=vy, hit_in=hit_in}, d
@@ -1658,7 +1663,45 @@ function mortal_side_key(px, py, t)
             best, best_hit, best_need = key, hit_at, need
         end
     end
-    return best
+    -- best_hit is 99 when that side clears the lane before the scythe passes.
+    return best, best_hit
+end
+
+-- Would a one-pixel step with `keys` put the hurtbox (x+5..x+11,
+-- y+9..y+15) into the band of a live mortal scythe that has not passed the
+-- hero yet? A fixed side-hold length ran out while a scythe flew alongside,
+-- and the route stepped back into its band as it caught up (#928, Vespine
+-- stage-4 court hold 3, 16 -> 2).
+function scythe_band_entry(px, py, keys)
+    if EN == 0 then return false end
+    local nx, ny = px, py
+    if keys & KEY_RIGHT ~= 0 then nx = nx + 1 elseif keys & KEY_LEFT ~= 0 then nx = nx - 1 end
+    if keys & KEY_DOWN ~= 0 then ny = ny + 1 elseif keys & KEY_UP ~= 0 then ny = ny - 1 end
+    if nx == px and ny == py then return false end
+    for i = 0, 31 do
+        local p = EN + i * 28
+        if emu:read8(p) == 1 and emu:read8(p + 1) % 2 == 1
+            and emu:read8(p + 23) == 0xE1 then
+            local sx, sy = emu:read8(p + 3), emu:read8(p + 7)
+            local vx, vy = emu:read8(p + 10), emu:read8(p + 11)
+            if vx >= 128 then vx = vx - 256 end
+            if vy >= 128 then vy = vy - 256 end
+            local function in_band(x, y)
+                if math.abs(vx) >= math.abs(vy) then
+                    return sy + SCYTHE_SIZE > y + 9 and sy < y + 15
+                end
+                return sx + SCYTHE_SIZE > x + 5 and sx < x + 11
+            end
+            local ahead
+            if math.abs(vx) >= math.abs(vy) then
+                ahead = (vx > 0 and sx < px + 11) or (vx < 0 and sx + SCYTHE_SIZE > px + 5)
+            else
+                ahead = (vy > 0 and sy < py + 15) or (vy < 0 and sy + SCYTHE_SIZE > py + 9)
+            end
+            if ahead and in_band(nx, ny) and not in_band(px, py) then return true end
+        end
+    end
+    return false
 end
 
 function quintra_projectile_dash_dir(px, py, shot_x, shot_y)
@@ -7035,6 +7078,25 @@ while frames < LIMIT do
     -- The pickup remains the correct priority and the next close body hit
     -- will arm another ordinary dash; most importantly, the controller must
     -- never abort a certification run on this valid state transition.
+    -- The threat sample above lives in the combat branch, so a hero routing
+    -- to a door, a pickup or a plate never saw a mortal scythe aimed at it:
+    -- a Vespine on the stage-4 court walked a 2-px jitter into one, 16 -> 2,
+    -- with the Reaper 33 px off and no target (#928). A mortal scythe is
+    -- answered whatever the hero is doing; ordinary bullets keep their
+    -- branch-specific policies.
+    if world_mode == 0 and observed_threat == nil then
+        local scythe = projectile_threat(px, py)
+        if scythe and scythe.mortal then observed_threat = scythe end
+    end
+    -- A mortal scythe (up to 14 HP) outranks the one-heart hazards below:
+    -- the Facet Ram lane step and the Reaper body margin pre-empted the
+    -- sideways scythe dodge (#928, Vespine stage-4 court hold 7).
+    -- Keep it for the whole held side, not only on frames that predict a
+    -- hit: from beside the lane the scythe reads clear, the Ram step pulled
+    -- the hero back down, the next frame predicted a hit again, and the hero
+    -- jittered across the scythe's 2-px edge until the dash i-frames lapsed.
+    local scythe_inbound = (observed_threat ~= nil
+        and observed_threat.mortal == true) or scythe_side_frames > 0
     local reaper_body = (target and target.kind == 34) and target
         or (world_mode == 0 and reaper_windup_body()) or nil
     local reaper_cut = world_mode == 0 and reaper_release_in(reaper_body) or nil
@@ -7068,10 +7130,21 @@ while frames < LIMIT do
     -- The lunge starts ~5 frames in, so i-frames span about frames 5-19.
     -- From farther out the predicted-threat dodge below answers it in
     -- flight, with the dash cooldown still free.
+    -- The scythe lands when its 10-px box reaches the hurtbox, about 12 px
+    -- short of the hero's origin. Halving the full gap overestimated the
+    -- flight by ~6 frames: from 17 px the estimate sat at 12.7-13.5 through
+    -- the wind-up and the dash fired at cut 1, three frames before a hit it
+    -- needs five to cover (#928, Vespine stage-4 court hold 3, 11 -> 2).
     local reaper_arrival = reaper_eta ~= nil
-        and reaper_eta + math.max(math.abs(px - reaper_body.x),
-            math.abs(py - reaper_body.y)) / 2 or nil
+        and reaper_eta + math.max(0, math.max(math.abs(px - reaper_body.x),
+            math.abs(py - reaper_body.y)) - 12) / 2 or nil
+    -- Only point-blank: from farther out the in-flight answer below sees
+    -- the scythe's real position and speed, while this estimate rides the
+    -- Reaper's noisy tick rate. Dashing on it from 24 px spent the i-frames
+    -- a frame or two before the scythe landed (#928, Vespine holds 7, 11).
     local reaper_near = reaper_arrival ~= nil and reaper_arrival <= 12
+        and math.max(math.abs(px - reaper_body.x),
+            math.abs(py - reaper_body.y)) <= 20
     if reaper_near and not reaper_dashing then
         -- Dash across the Reaper's line as the scythe leaves: the double tap
         -- needs ~6 frames, and its i-frames carry the hero through a cast
@@ -7102,12 +7175,20 @@ while frames < LIMIT do
         local away
         if math.abs(dx) >= math.abs(dy) then away = dx >= 0 and KEY_RIGHT or KEY_LEFT
         else away = dy >= 0 and KEY_DOWN or KEY_UP end
-        if can_step(px, py, away) then keys = away end
-    elseif world_mode == 0 and dodge_phase == 0 and reaper_body_away(px, py) then
+        if can_step(px, py, away) then keys = away
+        else
+            -- Pinned: hold the D-pad still. A route jittering LEFT/RIGHT
+            -- against the wall read as a double-tap, and that unwanted dash
+            -- spent room.c's cooldown 15 frames before the release; the real
+            -- dodge then had no dash (#928, Vespine stage-4 court hold 7).
+            keys = keys & (KEY_A | KEY_B)
+        end
+    elseif world_mode == 0 and dodge_phase == 0 and not scythe_inbound
+        and reaper_body_away(px, py) then
         -- Too close to the Reaper's body: step clear, keeping A/B so a
         -- lined-up shot or strike still fires (#203).
         keys = reaper_body_away(px, py) | (keys & (KEY_A | KEY_B))
-    elseif world_mode == 0 and dodge_phase == 0
+    elseif world_mode == 0 and dodge_phase == 0 and not scythe_inbound
         and facet_ram_lane_away(px, py,
             target and target.kind == 33 and target.slot or nil) then
         -- An escort Ram's rear shot is due and the hero is in its lane.
@@ -7182,6 +7263,19 @@ while frames < LIMIT do
         -- scythe has not passed yet.
         keys = scythe_side | (keys & (KEY_A | KEY_B))
     elseif dodge_phase == 0 and dodge_cooldown == 0 and observed_threat
+        and observed_threat.mortal and (observed_threat.hit_in or 0) > 12 then
+        -- Sidestep first and keep the dash for 12 frames out. The release
+        -- and double tap take ~6 frames and the 13 i-frames then cover about
+        -- frames 6-19, so a scythe landing at 12 sits mid-window. hit_in is
+        -- capped at 16 ("16 or more"): dashing on it let the i-frames lapse
+        -- before a scythe crossing from farther (Vespine at the stage-4
+        -- court's west wall, 11 -> 2, #928 hold 3), and dashing at 7-8 was
+        -- too late for the tap itself (Sauran, 15 -> 2). A sidestep that
+        -- clears the lane never needs the dash.
+        scythe_side = mortal_side_key(px, py, observed_threat)
+        scythe_side_frames = observed_threat.hit_in + 16
+        keys = scythe_side | (keys & (KEY_A | KEY_B))
+    elseif dodge_phase == 0 and dodge_cooldown == 0 and observed_threat
         -- Picsean's broad proximity signal is useful for the wave's barrier,
         -- but a double-tap should be reserved for an actual incoming lane.
         -- Other kits retain their established proximity policy.
@@ -7245,6 +7339,11 @@ while frames < LIMIT do
             end
         end
         dodge_phase, dodge_count = 1, dodge_count + 1
+        -- A scythe dash usually follows the sidestep that held this very
+        -- direction, so its first tap was no new press and room.c never
+        -- lunged (Sauran pinned at the stage-4 court's west wall, 15 -> 2,
+        -- #928). Release first, as the Reaper point-blank dash does.
+        if observed_threat.mortal then dodge_phase = 9 end
         if DEBUG then
             debug_log(string.format(
                 "BOTDODGE f=%d room=%d pos=%d,%d shot=%d,%d target=%s dir=%02X",
@@ -7252,6 +7351,10 @@ while frames < LIMIT do
                 target and string.format("%d@%d,%d", target.kind, target.x, target.y)
                     or "-", dodge_dir))
         end
+    end
+    -- Never walk into a live scythe's band before it has passed (#928).
+    if world_mode == 0 and dodge_phase == 0 and scythe_band_entry(px, py, keys) then
+        keys = keys & (KEY_A | KEY_B)
     end
     -- The CGB loop may poll once across two emulator frames. Hold every beat
     -- for two frames so neither press edge can fall between cartridge polls.
