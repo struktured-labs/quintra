@@ -323,6 +323,27 @@ def test_bot_phase_switch_matches_cart():
     assert "{3, 7, 14, 12}" not in bot, "retired XOR lattice masks are back"
 
 
+def test_arena_start_modes():
+    """#967: legacy keeps the pre-#967 seed % 7 start; jitter spreads seeds."""
+    from balance_arena import DEFAULT_JITTER_SPAN, start_idle
+    assert [start_idle(s, 2, 2, "boss", "legacy") for s in range(1, 9)] == \
+        [1, 2, 3, 4, 5, 6, 0, 1]
+    cell = [start_idle(s, 2, 2, "boss") for s in range(1, 49)]
+    assert cell == [start_idle(s, 2, 2, "boss") for s in range(1, 49)], "not reproducible"
+    assert all(0 <= v < DEFAULT_JITTER_SPAN for v in cell), cell
+    assert len(set(cell)) >= 30, f"48 seeds share only {len(set(cell))} starts"
+    # Cells do not share one phase sequence, so heroes and stages decorrelate.
+    assert cell != [start_idle(s, 3, 2, "boss") for s in range(1, 49)]
+    assert cell != [start_idle(s, 2, 3, "boss") for s in range(1, 49)]
+    assert all(start_idle(s, 0, 1, "entry", span=1) == 0 for s in range(20))
+    for bad in (dict(start="soon"), dict(span=0)):
+        try:
+            start_idle(1, 0, 1, "boss", **bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"start_idle accepted {bad}")
+
+
 if __name__ == "__main__":
     test_profiles_match()
     test_stage_header_matches_row()
@@ -332,4 +353,5 @@ if __name__ == "__main__":
     test_status_involved_and_trim_gates()
     test_bot_rune_tiles_match_cart()
     test_bot_phase_switch_matches_cart()
+    test_arena_start_modes()
     print("[balance-harness] contracts OK")

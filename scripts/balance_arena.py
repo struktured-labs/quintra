@@ -19,6 +19,14 @@ Checkpoint kinds:
   entry first room of the stage; ends when its hostiles are gone (room
         clear), on death, or --room-frames.
 
+Start jitter (#967): before the pilot's first decision each slice idles a
+number of frames drawn from --jitter-span by a hash of (seed, hero, stage,
+kind). A code-layout change shifts lag-frame timing, and the old `seed % 7`
+start gave every seed one of only seven start phases, shared by every hero
+and stage, so a layout change moved whole phase classes together and a
+single hero's rate by about 20 points at 48 seeds. `--start legacy` keeps the
+old `seed % 7` start, so earlier seed numbers and CSVs reproduce exactly.
+
 Output: one CSV row per slice in --out (default tmp/balance/arena.csv) with
 time, damage taken vs dealt, burst damage, HP, status-effect landings (all,
 during a boss, at low HP) and the status that preceded a death.
@@ -68,7 +76,7 @@ FIELDS = ("skill,seed,hero,class,stage,kind,difficulty,outcome,frames,dmg_taken,
           "burst_max_2s,burst_spikes,status_lands,status_harmful,status_in_boss,"
           "status_low_hp,status_kinds,death_status_kind,death_status_age,"
           "death_status_active,death_burst_2s,missed_dodges,lapses,"
-          "status_exposed_frames").split(",")
+          "status_exposed_frames,start_idle").split(",")
 # Exposure window after a harmful status lands (frames), for death lift.
 STATUS_WINDOW = 300
 
@@ -168,6 +176,28 @@ class HumanFilter:
         return out
 
 
+DEFAULT_JITTER_SPAN = 120   # two seconds of start phases (#967)
+
+
+def start_idle(seed: int, cls: int, stage: int, kind: str, start: str = "jitter",
+               span: int = DEFAULT_JITTER_SPAN) -> int:
+    """Idle frames before a slice's first decision.
+
+    legacy: `seed % 7`, the pre-#967 start (seven phases for every cell).
+    jitter: uniform over 0..span-1, keyed by the whole cell, so seeds spread
+    over many lag phases and two cells do not share their phase sequence.
+    The same (seed, cell) gets the same start on every build, so A/B sweeps
+    stay paired.
+    """
+    if start == "legacy":
+        return seed % 7
+    if start != "jitter":
+        raise ValueError(f"unknown start mode {start!r}")
+    if span < 1:
+        raise ValueError("jitter span must be at least 1")
+    return random.Random(f"start:{seed}:{cls}:{stage}:{kind}").randrange(span)
+
+
 def noi_symbols(rom: Path) -> dict[str, int]:
     out = {}
     for m in re.finditer(r"DEF (\S+) 0x([0-9A-Fa-f]+)", rom.with_suffix(".noi").read_text()):
@@ -196,9 +226,11 @@ def run_slice(task: dict) -> dict:
             obs = env.observe()
         entities = env.addrs["_entities"]
         human = HumanFilter(task["skill"], task["seed"], task["cls"])
-        # Seed the cartridge-independent variety: a few idle frames before
-        # the first decision, chosen by the seed, desynchronise enemy phase.
-        for _ in range(task["seed"] % 7):
+        # Seed the cartridge-independent variety: idle frames before the
+        # first decision desynchronise enemy and lag phase (#967).
+        idle = start_idle(task["seed"], task["cls"], task["stage"], task["kind"],
+                          task.get("start", "legacy"), task.get("jitter_span", DEFAULT_JITTER_SPAN))
+        for _ in range(idle):
             obs, _, _, _ = env.step(0, 1)
         kind, cap = task["kind"], task["frames"]
         giants = [e for e in obs["hostiles"] if e["giant"]]
@@ -313,7 +345,7 @@ def run_slice(task: dict) -> dict:
                    death_status_active=STATUS_NAMES[last_status] if died and last_status in HARMFUL else "",
                    death_burst_2s=burst if died else 0,
                    missed_dodges=human.missed, lapses=human.lapses,
-                   status_exposed_frames=exposed)
+                   status_exposed_frames=exposed, start_idle=idle)
         row["class"] = row.pop("cls")
         return row
     finally:
@@ -349,9 +381,17 @@ def main() -> int:
     ap.add_argument("--will-cap", type=int, choices=(1, 2, 3, 4), default=None,
                     help="force WILL_LEVEL_CAP (Waygear bits 0-2) on every slice; for "
                          "Wolfkin this picks the Claw Sword form (#210)")
+    ap.add_argument("--start", choices=("jitter", "legacy"), default="jitter",
+                    help="jitter (default): idle frames hashed from the seed and cell over "
+                         "--jitter-span (#967); legacy: the pre-#967 seed %% 7 start, which "
+                         "reproduces older sweeps seed for seed")
+    ap.add_argument("--jitter-span", type=int, default=DEFAULT_JITTER_SPAN,
+                    help="start phases a jittered seed draws from (default %(default)s frames)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/balance/arena.csv")
     args = ap.parse_args()
+    if args.jitter_span < 1:
+        ap.error("--jitter-span must be at least 1")
     suffix = "-easy" if args.difficulty == "easy" else ""
     tasks = []
     for skill in args.skills:
@@ -366,7 +406,8 @@ def main() -> int:
                                           cls=CHAMPIONS.index(hero), stage=stage, kind=kind,
                                           seed=args.seed_base + i,
                                           frames=args.boss_frames if kind == "boss" else args.room_frames,
-                                          will_cap=args.will_cap))
+                                          will_cap=args.will_cap, start=args.start,
+                                          jitter_span=args.jitter_span))
     started = time.time()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -387,7 +428,8 @@ def main() -> int:
             "slices": len(rows), "seconds": round(time.time() - started),
             "skills": args.skills, "heroes": args.heroes, "stages": parse_stages(args.stages),
             "kinds": args.kinds, "seeds": args.seeds, "difficulty": args.difficulty,
-            "will_cap": args.will_cap}
+            "will_cap": args.will_cap, "start": args.start,
+            "jitter_span": args.jitter_span if args.start == "jitter" else None}
     args.out.with_suffix(".json").write_text(json.dumps(meta, indent=2))
     print(f"[arena] {len(rows)} slices in {meta['seconds']}s -> {args.out}")
     return 0
