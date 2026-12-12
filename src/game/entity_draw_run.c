@@ -11,6 +11,8 @@
 // pointer on every field access: ~1k clocks per plain sprite. The scan
 // itself was then ~1.3k T for a plain enemy (13 id compares, push/pop field
 // reads); #924 cut the whole walk by ~23% (claw 0: 27.3k -> 21.0k T a loop).
+// Boss and hookshot shots are drawn from here too (#924): the scan calls
+// boss_projectile_draw itself instead of returning to C for each one.
 // The loop label is the function's first instruction, so a profiler that
 // counts entries sees one "call" per slot, not per C call.
 //
@@ -57,18 +59,23 @@ const u8 edr_enemy_general[45] = {
 // Each slot keeps the entity base in DE: a field is one ld hl,#off; add hl,de
 // instead of push/offset/pop, and shadow_OAM is 256-aligned (OAM DMA
 // source), so a cell address is ld h,#>shadow_OAM; ld l,oam*4.
+// The walk state lives in registers (b = slots left, c = slot, de = entity,
+// stepped by 28 and wrapped at slot 32), so an inactive slot is a flag test
+// and a step; edr_i is written only when the scan hands a slot to C (#924).
 void entity_draw_run(void) BANKED __naked {
     __asm
-    11100$:                         ; loop
         ld  a, (_edr_i)
         cp  a, #32
         ret nc
-        ld  b, a
+        ld  c, a
+        ld  a, #32
+        sub a, c
+        ld  b, a                    ; b = slots left (32 - i)
         ld  a, (_edr_rot)
-        add a, b
+        add a, c
         and a, #31
         ld  c, a                    ; c = slot
-        ld  l, a                    ; hl = entities + slot * 28
+        ld  l, a                    ; de = entities + slot * 28, once a call
         ld  h, #0
         ld  d, h
         ld  e, l
@@ -81,11 +88,40 @@ void entity_draw_run(void) BANKED __naked {
         ld  de, #_entities
         add hl, de
         ld  d, h
-        ld  e, l                    ; de = e
-        inc hl
+        ld  e, l
+    11100$:                         ; loop: b = left, c = slot, de = e
+        ld  hl, #1
+        add hl, de
+        bit 0, (hl)                 ; EF_ACTIVE
+        jr  nz, 11105$
+    11199$:                         ; next slot
+        dec b
+        jr  z, 11198$
+        inc c
+        ld  hl, #28
+        add hl, de
+        ld  d, h
+        ld  e, l
+        bit 5, c                    ; slot 32: wrap to slot 0
+        jr  z, 11100$
+        ld  c, #0
+        ld  de, #_entities
+        jr  11100$
+    11198$:                         ; walked every slot
+        ld  a, #32
+        ld  (_edr_i), a
+        ret
+    11197$:                         ; general path: hand this slot to C
+        pop de
+        pop bc
+        ld  a, #32
+        sub a, b
+        ld  (_edr_i), a
+        ret
+    11105$:                         ; active
         ld  a, (hl)                 ; flags
-        bit 0, a
-        jp  z, 11190$               ; inactive
+        push bc
+        push de
         ld  b, a                    ; b = flags
         ld  a, (_serpent_tail_active)
         or  a, a
@@ -107,26 +143,26 @@ void entity_draw_run(void) BANKED __naked {
         cp  a, #1                   ; ENT_PROJECTILE
         jr  z, 11120$
         cp  a, #2                   ; ENT_ENEMY
-        ret nz                      ; anything else: general path
+        jr  nz, 11197$              ; anything else: general path
         bit 2, b                    ; EF_ON_SCREEN
         jp  z, 11190$               ; asleep: not drawn
         ld  hl, #24                 ; ai_data[7] hit flash
         add hl, de
         ld  a, (hl)
         or  a, a
-        ret nz
+        jr  nz, 11197$
         ld  a, (_room_return_echo_kind)
         cp  a, #4
         jr  c, 11103$
         ld  a, (_room_encounter_target)
         cp  a, c
-        ret z
+        jr  z, 11197$
     11103$:
         ld  hl, #17                 ; ai_data[0] = enemy id
         add hl, de
         ld  a, (hl)
         cp  a, #45                  ; lane-13 odd bodies (16x16, bank 1)
-        ret nc
+        jr  nc, 11197$
         add a, #<(_edr_enemy_general)
         ld  l, a
         ld  a, #>(_edr_enemy_general)
@@ -134,7 +170,7 @@ void entity_draw_run(void) BANKED __naked {
         ld  h, a
         ld  a, (hl)
         or  a, a
-        ret nz
+        jp  nz, 11197$
         ; Plain small enemy. A status tints it on the 8-frame beat exactly
         ; as entity_draw_core.h does (status_enemy_palette_prop); off-beat
         ; and untinted bodies keep e->palette.
@@ -169,12 +205,12 @@ void entity_draw_run(void) BANKED __naked {
         jr  11130$
     11120$:                         ; projectile
         bit 7, b                    ; EF_BOSS_PROJECTILE
-        ret nz
+        jr  nz, 11140$
         ld  hl, #23                 ; ai_data[6] aux
         add hl, de
         ld  a, (hl-)
         cp  a, #0xF5                ; >= PROJ_AUX_HOOKSHOT
-        ret nc
+        jr  nc, 11140$
         dec hl
         ld  a, (hl)                 ; ai_data[4] vis flips
         and a, #3
@@ -225,9 +261,40 @@ void entity_draw_run(void) BANKED __naked {
         ld  (hl), e
         inc l
         ld  (hl), b
-    11190$:                         ; next
-        ld  hl, #_edr_i
-        inc (hl)
-        jp  11100$
+    11190$:                         ; done with an active slot
+        pop de
+        pop bc
+        jp  11199$
+    11140$:                         ; boss / hookshot shot (#924)
+        ; boss_projectile_draw(e, edr_oam, sx, sy), called exactly as the
+        ; general path calls it: banked, all four arguments on the stack,
+        ; result in A. Nothing the general path does before that call
+        ; differs for a projectile (no on-screen test, no OAM-cap test: the
+        ; callee owns the cap), so this only skips the C round trip.
+        ld  hl, #7                  ; +7 y
+        add hl, de
+        ld  a, (hl)
+        ld  hl, #_room_camera_y
+        sub a, (hl)
+        add a, #16
+        ld  b, a                    ; b = sy
+        ld  hl, #3                  ; +3 x
+        add hl, de
+        ld  a, (hl)
+        ld  hl, #_room_camera_x
+        sub a, (hl)
+        add a, #8
+        ld  c, a                    ; c = sx
+        push bc                     ; sx, sy
+        ld  a, (_edr_oam)
+        push af
+        inc sp                      ; oam
+        push de                     ; e
+        ld  e, #b_boss_projectile_draw
+        ld  hl, #_boss_projectile_draw
+        call ___sdcc_bcall_ehl
+        add sp, #5
+        ld  (_edr_oam), a
+        jr  11190$
     __endasm;
 }

@@ -68,6 +68,19 @@ def band_violations(pb):
     return {k: v for k, v in seen.items() if len(v) > 1}
 
 
+def settled_band_violations(pb, frames=8):
+    """band_violations on the first frame whose window VRAM did not change
+    while it was drawn. The check compares the picture with VRAM read after
+    the frame, so a HUD gauge step landing inside that frame reads as a
+    two-colour window pixel that no sprite drew (#924)."""
+    for _ in range(frames):
+        before = window_keys(pb)
+        pb.tick()
+        if window_keys(pb) == before:
+            return band_violations(pb)
+    raise AssertionError("window VRAM changed on every sampled frame")
+
+
 def park_pickup(pb, x, y):
     ep = EN + 20 * 28
     m = pb.memory
@@ -97,12 +110,12 @@ def main():
         px = pb.memory[PL + 9] | (pb.memory[PL + 10] << 8)
         x = 24 if px > 80 else 120
         park_pickup(pb, x, 134)
-        for _ in range(6):
+        for _ in range(5):
             pb.tick()
+        bad = settled_band_violations(pb)
         oam_y = [pb.memory[0xFE00 + i * 4] - 16 for i in range(40)]
         over = [y for y in oam_y if y < BAND and y + 16 > BAND]
         assert over, f"fixture: no OBJ crosses the band (OAM y {sorted(set(oam_y))[:12]})"
-        bad = band_violations(pb)
         assert not bad, f"sprite pixels in the HUD band: {list(bad.items())[:3]}"
         print(f"[obj-band] PASS band shows only the window ({len(over)} OBJ cross it)")
         # The coin's own pixels on rows 134-135, just above the band.
@@ -119,9 +132,9 @@ def main():
         bad = band_violations(pb)
         assert bad, "negative control: band check cannot see an uncut sprite"
         pb.memory[STAT] = 0x40
-        for _ in range(3):
+        for _ in range(2):
             pb.tick()
-        assert not band_violations(pb), "cut did not resume after re-arming"
+        assert not settled_band_violations(pb), "cut did not resume after re-arming"
         print("[obj-band] PASS negative control sees the uncut sprite")
 
         # The cut never outlives a frame: PyBoy's frame ends after the VBlank
