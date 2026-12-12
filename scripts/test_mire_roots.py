@@ -224,6 +224,10 @@ def main():
         for _ in range(100):
             if pb.memory[ACTIVE] == 0 and pb.memory[CLOCK] > 96:
                 break
+            # Only the roots may land here. The boss keeps firing, and a
+            # faster draw loop (#968) put one of its shots on the corner at
+            # tick 97 for 2 HP. Clear shots as the rooted-cast loop does.
+            clear_enemy_shots(pb)
             pb.tick()
         assert pb.memory[PL + 2] == corner_hp, 'corner cast had no safe pocket'
         print('[mire-roots] PASS preview', escaped_px, 'px off the vein before growth;',
