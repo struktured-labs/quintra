@@ -35,6 +35,34 @@ ENTRY_STATE_RE = re.compile(
     r"quintra-stage-(\d{2})-entry-([a-z]+)(-easy)?\.pyboy$")
 
 
+# WAYGEAR_TILE_PASSABLE (game/waygear.h): gate tiles the hero crosses with
+# an innate ability or owned waygear. The cart applies it to the hero's own
+# movement only (room_collision.c masked_walkable, room.c is_walkable_at);
+# shots still stop on them, so firing lanes keep WALKABLE (#893).
+GATE_BOULDER, GATE_WATER, GATE_CHASM, GATE_THORNS, GATE_VENT = 100, 101, 102, 103, 104
+WILD_WATER, WILD_HOLE = 97, 108
+
+
+def passable_gates(class_id: int, owned: int) -> set[int]:
+    gates: set[int] = set()
+    if class_id == 1 or owned & 1:
+        gates.add(GATE_BOULDER)
+    if class_id == 3 or owned & 2:
+        gates |= {GATE_WATER, WILD_WATER}
+    if class_id == 2 or owned & 4:
+        gates |= {GATE_CHASM, WILD_HOLE}
+    if class_id == 0:
+        gates.add(GATE_THORNS)
+    if class_id == 4:
+        gates.add(GATE_VENT)
+    return gates
+
+
+# Movement walkability for the hero being piloted; controller_action sets it
+# each beat from the observation. Plain WALKABLE until then.
+_move = {"walkable": WALKABLE}
+
+
 def observation_grid(obs: dict) -> tuple[list[int], int, int]:
     """Return the complete public collision field carried by an observation."""
     world = obs.get("world_tiles", [])
@@ -182,7 +210,7 @@ def pose_open(obs: dict, px: int, py: int) -> bool:
     feet = ((px + 2, py + 8), (px + 13, py + 8),
             (px + 2, py + 15), (px + 13, py + 15))
     if any(not (0 <= x < room_w * 8 and 0 <= y < room_h * 8)
-           or tiles[(y // 8) * room_w + x // 8] not in WALKABLE
+           or tiles[(y // 8) * room_w + x // 8] not in _move["walkable"]
            for x, y in feet):
         return False
     body = ((px + 2, py), (px + 13, py),
@@ -302,8 +330,9 @@ def cell_open(tiles: list[int], room_w: int, room_h: int,
     """
     if not (0 <= x < room_w - 1 and 0 <= y < room_h - 1):
         return False
-    if tiles[y * room_w + x] not in WALKABLE \
-            or tiles[y * room_w + x + 1] not in WALKABLE:
+    walkable = _move["walkable"]
+    if tiles[y * room_w + x] not in walkable \
+            or tiles[y * room_w + x + 1] not in walkable:
         return False
     return y == 0 or all(tiles[(y - 1) * room_w + xx] not in FULL_BODY_BLOCKERS
                          for xx in (x, x + 1))
@@ -417,7 +446,7 @@ def world_edge_goals(tiles: list[int], room_w: int, room_h: int,
         row = (room_h - 1) * room_w
         return [(x, room_h - 2) for x in range(room_w - 1)
                 if tiles[row + x] in (3, BGT_PATH)
-                and tiles[row + x + 1] in WALKABLE]
+                and tiles[row + x + 1] in _move["walkable"]]
     col = room_w - 1 if direction == 1 else 0
     return [(room_w - 2 if direction == 1 else 0, y) for y in range(room_h - 1)
             if tiles[y * room_w + col] in (3, BGT_PATH)]
@@ -970,6 +999,8 @@ def controller_action(obs: dict, elapsed: int) -> int:
         # Evasion only reads giant bodies, so dodging is unchanged.
         obs = {**obs, "hostiles": [enemy for enemy in obs["hostiles"]
                                    if not is_clear_hazard(enemy)]}
+    gates = passable_gates(obs.get("class_id", -1), obs.get("waygear_owned", 0))
+    _move["walkable"] = WALKABLE | gates if gates else WALKABLE
     deliberate = bool(_dash["seq"]) if elapsed else False
     action = _pilot_action(obs, elapsed)
     deliberate = deliberate or bool(_dash["seq"])
