@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "core/types.h"
+#include "core/rng.h"
 #include "game/entity.h"
 #include "game/pickup.h"
 #include "game/riftwild_den.h"
@@ -765,8 +766,8 @@ static void scatter(void) {
     u8 lone = (u8)(3 + (next_hash() & 1));
     for (tries = 0; tries < 8 && lone; ++tries) {
         u8 h = next_hash();
-        u8 x0 = (u8)(3 + next_hash() % 25);
-        u8 y0 = (u8)(3 + next_hash() % 25);
+        u8 x0 = (u8)(3 + rng_mod8(next_hash(), 25));
+        u8 y0 = (u8)(3 + rng_mod8(next_hash(), 25));
         if (!fits(x0, y0, 1, 1)) continue;
         tile_put(x0, y0, singles[zone][h & 3]);
         fit_rows(y0, y0);
@@ -775,8 +776,8 @@ static void scatter(void) {
     for (tries = 0; tries < 22 && placed < want; ++tries) {
         u8 h = next_hash();
         u8 kind = kinds[zone][h & 3];
-        u8 x0 = (u8)(4 + ((next_hash() % 22) & 0xFE));
-        u8 y0 = (u8)(4 + ((next_hash() % 22) & 0xFE));
+        u8 x0 = (u8)(4 + (rng_mod8(next_hash(), 22) & 0xFE));
+        u8 y0 = (u8)(4 + (rng_mod8(next_hash(), 22) & 0xFE));
         // Small clusters: one 2x2 metatile, a 4x2 pair, or a 4x4 grove.
         u8 w = (h & 0x60) ? 4 : 2;
         u8 hgt = (w == 4 && (h & 0x10)) ? 4 : 2;
@@ -829,8 +830,8 @@ void riftwild_setpiece_apply(u8 base) BANKED {
             // Any anchor with room for the ring (x0 >= 3, x0 + w + 1 <= 28).
             // The crag piece keeps even anchors so its 2x2 peak art lines
             // up with the field's crag quarters.
-            u8 x0 = (u8)(3 + next_hash() % (u8)(25 - w));
-            u8 y0 = (u8)(3 + next_hash() % (u8)(25 - h));
+            u8 x0 = (u8)(3 + rng_mod8(next_hash(), (u8)(25 - w)));
+            u8 y0 = (u8)(3 + rng_mod8(next_hash(), (u8)(25 - h)));
             if (id == PIECE_CRAGS) {
                 x0 = (u8)((x0 + 1) & 0xFE);
                 y0 = (u8)((y0 + 1) & 0xFE);
@@ -859,8 +860,8 @@ void riftwild_setpiece_apply(u8 base) BANKED {
             u8 w = piece_w[id], h = piece_h[id];
             u8 span_x = (u8)(26 - w);
             u8 span_y = (u8)(26 - h);
-            u8 xs = (u8)(next_hash() % span_x);
-            u8 ys = (u8)(next_hash() % span_y);
+            u8 xs = (u8)(rng_mod8(next_hash(), span_x));
+            u8 ys = (u8)(rng_mod8(next_hash(), span_y));
             u8 dx, dy, x0, y0;
             // (xs + dx) % span_x without a 16-bit divide per probe: both
             // terms are below the span, so one subtract wraps the sum.

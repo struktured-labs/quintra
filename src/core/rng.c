@@ -128,19 +128,14 @@ u8 rng_next_u8(void) {
     return (u8)(rng_next() & 0xFFUL);
 }
 
-// rng_next_u8() % n, with an 8-step shift-subtract remainder instead of
-// SDCC's __moduchar (~2600 cycles a call on a Riftwild seam, #755). Same
-// value for every byte and every n; n == 0 returns 0 without drawing.
-u8 rng_range(u8 n) __naked {
-    n;
+// v % n (n > 0) as an 8-step shift-subtract remainder (#755). SDCC's
+// __moduchar cost ~2600 cycles a call; Riftwild set-piece placement takes
+// two remainders per probe. Same value for every v and n.
+u8 rng_mod8(u8 v, u8 n) __naked {
+    v; n;
 __asm
-    or a,a
-    ret z
-    push af
-    call _rng_next
-    pop af
-    ld d,a          ; divisor n
-    ld e,c          ; dividend: the low byte of rng_next()
+    ld d,e          ; divisor n
+    ld e,a          ; dividend v
     xor a,a         ; remainder
     ld b,#8
 40000$:
@@ -155,6 +150,21 @@ __asm
     dec b
     jr nz,40000$
     ret
+__endasm;
+}
+
+// rng_next_u8() % n via rng_mod8(); n == 0 returns 0 without drawing.
+u8 rng_range(u8 n) __naked {
+    n;
+__asm
+    or a,a
+    ret z
+    push af
+    call _rng_next
+    pop af
+    ld e,a
+    ld a,c
+    jp _rng_mod8
 __endasm;
 }
 
