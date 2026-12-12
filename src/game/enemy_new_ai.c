@@ -1003,13 +1003,13 @@ void bane_brute_apply_knockback(i8 kx, i8 ky) BANKED {
     for (n = 0; n < steps; ++n) {
         i16 nx = (i16)(player.x + kx);
         i16 ny = (i16)(player.y + ky);
-        if (!room_player_position_clear(nx, ny)) {
+        if (!room_player_push_clear(nx, ny)) {
             if (kx && ky) {
-                if (room_player_position_clear((i16)(player.x + kx), (i16)player.y)) {
+                if (room_player_push_clear((i16)(player.x + kx), (i16)player.y)) {
                     player.x = (ppos_t)(player.x + kx);
                     continue;
                 }
-                if (room_player_position_clear((i16)player.x, (i16)(player.y + ky))) {
+                if (room_player_push_clear((i16)player.x, (i16)(player.y + ky))) {
                     player.y = (ppos_t)(player.y + ky);
                     continue;
                 }

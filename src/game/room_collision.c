@@ -90,6 +90,17 @@ static void wide_row(u8 *t, u8 ty, u8 tx0, u8 tx1, u8 tx2) {
     t[2] = (tx2 == tx1) ? t[1] : wide_tile(tx2, ty);
 }
 
+u8 room_player_push_clear(i16 x, i16 y) BANKED {
+    // room.c takes a door at x <= 0, y <= 0, x >= width - 16 or
+    // y >= height - 16. position_clear admits those exact lines (the hero
+    // may walk onto a threshold), so a Bane Brute's 18 px shove from x 8
+    // left Warden field 3 mid-fight and the Sentinel healed to full (#899).
+    if (x <= 0 || y <= 0
+        || x >= (i16)(room_world_width - 16)
+        || y >= (i16)(room_world_height - 16)) return 0;
+    return room_player_position_clear(x, y);
+}
+
 u8 room_player_position_clear(i16 x, i16 y) BANKED {
     if (x < 0 || y < 0
         || x > (i16)(room_world_width - 16)
@@ -168,7 +179,7 @@ void room_stumble_off_hazard(void) BANKED {
             u8 tile = room_tile_at_px(nx + 8, ny + 12);
             if (tile == BGT_SPIKES || tile == BGT_VOID) continue;
         }
-        if (room_player_position_clear(nx, ny)) {
+        if (room_player_push_clear(nx, ny)) {
             player.x = nx;
             player.y = ny;
             return;
