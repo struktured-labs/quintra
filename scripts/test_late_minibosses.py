@@ -18,6 +18,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from quintra_sram import SUSPEND_BANK, sram_byte, sram_read
 from quintra_topology import STAGE_START, dungeon_size, mission_graph
 from test_stage_archetypes import EN, PL, RS, ROOM_H, ROOM_W, addr, generated_room
 from test_miniboss_spawn_reach import WALKABLE, world_tiles
@@ -387,11 +388,9 @@ def check_cold_continue(stage):
     check_spawn(first, HP)
     room = first.memory[RS + 1]
     first.tick(60)
-    first.memory[0x0000] = 0x0A          # enable cart RAM, bank 0
-    first.memory[0x4000] = 0
-    magic = bytes(first.memory[0xA000:0xA002])
-    saved_room = first.memory[0xA005 + 1]
-    first.memory[0x0000] = 0
+    # Banked cart-RAM view: no MBC register pokes under the game (#550).
+    magic = sram_read(first, SUSPEND_BANK, 0xA000, 2)
+    saved_room = sram_byte(first, SUSPEND_BANK, 0xA005 + 1)
     assert magic == b"QS", f"no suspend save in the Reaver room ({magic!r})"
     assert saved_room == room, f"suspend holds room {saved_room}, hero in {room}"
     battery = io.BytesIO()
