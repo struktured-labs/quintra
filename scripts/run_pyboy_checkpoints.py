@@ -942,6 +942,17 @@ def dialog_action(elapsed: int) -> int:
     return ACTION_A if beat < 8 else ACTION_B
 
 
+# #893: an immortal Bubble (ENEMY_BUBBLE with ai_data[2] ==
+# ENEMY_AUX_BUBBLE_IMMORTAL, entity.h) rejects every hit and never blocks the
+# room's clear (room.c). observe() exposes ai_data[2] as "pattern".
+ENEMY_BUBBLE = 44
+BUBBLE_IMMORTAL = 0xB7
+
+
+def is_clear_hazard(enemy: dict) -> bool:
+    return enemy.get("kind") == ENEMY_BUBBLE and enemy.get("pattern") == BUBBLE_IMMORTAL
+
+
 def controller_action(obs: dict, elapsed: int) -> int:
     """Pilot beat plus press-edge bookkeeping (see _pilot_action).
 
@@ -951,6 +962,14 @@ def controller_action(obs: dict, elapsed: int) -> int:
     door mid-fight (balance_rooms, stage 3 Corvin). Drop that re-press while
     hostiles are alive; dashes queued by dash_macro are deliberate and kept.
     """
+    if any(is_clear_hazard(enemy) for enemy in obs["hostiles"]):
+        # #893: the nearest-target fight chased an immortal Bubble for 4000+
+        # frames in the stage 3/4 courts (rooms 44 and 67) while a killable
+        # Bomber waited, and the mid-fight door guards then held the hero
+        # inside a cleared room. It is no fight: hide it from the pilot.
+        # Evasion only reads giant bodies, so dodging is unchanged.
+        obs = {**obs, "hostiles": [enemy for enemy in obs["hostiles"]
+                                   if not is_clear_hazard(enemy)]}
     deliberate = bool(_dash["seq"]) if elapsed else False
     action = _pilot_action(obs, elapsed)
     deliberate = deliberate or bool(_dash["seq"])
