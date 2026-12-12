@@ -1886,6 +1886,68 @@ function clear_cardinal_lane(x, y, gx, gy)
     return false
 end
 
+-- Lane-aware approach (#203, opt-in: QUINTRA_BOT_LANE_AWARE=1). The pilot
+-- took most stage-1 hits standing in a fire lane it had already seen: it
+-- fought from the first attack cell BFS reached. With this mode, target_step
+-- keeps searching LANE_AWARE_EXTRA tiles past that cell, scores every attack
+-- cell by its exposure, and takes the cheapest. Equal scores keep the first
+-- cell, so with no hazards in the room the route is unchanged.
+LANE_AWARE = os.getenv("QUINTRA_BOT_LANE_AWARE") == "1"
+LANE_AWARE_EXTRA = tonumber(os.getenv("QUINTRA_BOT_LANE_AWARE_EXTRA") or "") or 4
+LANE_AWARE_SHOT_COST = 6
+LANE_AWARE_LINE_COST = 3
+
+-- Hostile shots in flight and the other live bodies: everything but the
+-- body at (ex, ey) that target_step is routing to.
+function lane_hazards(ex, ey)
+    local shots, bodies = {}, {}
+    if EN == 0 then return shots, bodies end
+    for i = 0, 31 do
+        local p = EN + i * 28
+        local kind, flags = emu:read8(p), emu:read8(p + 1)
+        if flags % 2 == 1 then
+            local x, y = emu:read8(p + 3), emu:read8(p + 7)
+            if kind == 1 and math.floor(flags / 16) % 2 == 0 then
+                local vx, vy = emu:read8(p + 10), emu:read8(p + 11)
+                if vx >= 128 then vx = vx - 256 end
+                if vy >= 128 then vy = vy - 256 end
+                if vx ~= 0 or vy ~= 0 then
+                    shots[#shots + 1] = {x=x, y=y, vx=vx, vy=vy}
+                end
+            elseif kind == 2 and (math.abs(x - ex) > 8 or math.abs(y - ey) > 8) then
+                bodies[#bodies + 1] = {x=x, y=y}
+            end
+        end
+    end
+    return shots, bodies
+end
+
+-- Exposure of the hero standing on BFS cell (cx, cy): a shot whose path
+-- crosses the feet box within 24 frames, and another body sharing the cell's
+-- row or column with open floor between (it aims along that line).
+function lane_exposure(cx, cy, shots, bodies)
+    local hx, hy = cx * 8 - 1, cy * 8 + 1
+    local cost = 0
+    for _, s in ipairs(shots) do
+        for t = 0, 24 do
+            local bx, by = s.x + 3 + s.vx * t, s.y + 3 + s.vy * t
+            if math.abs(bx - hx) <= 7 and math.abs(by - hy) <= 7 then
+                cost = cost + LANE_AWARE_SHOT_COST
+                break
+            end
+        end
+    end
+    for _, b in ipairs(bodies) do
+        local bx, by = b.x + 4, b.y + 4
+        local d = math.abs(bx - hx) + math.abs(by - hy)
+        if d <= 80 and (math.abs(bx - hx) <= 6 or math.abs(by - hy) <= 6)
+            and clear_cardinal_lane(cx, cy, math.floor(bx / 8), math.floor(by / 8)) then
+            cost = cost + LANE_AWARE_LINE_COST
+        end
+    end
+    return cost
+end
+
 -- Controller-only melee pursuit around procgen cover. Ranged champions can
 -- fire over a useful standoff distance, but short weapons must first route to
 -- a body-valid cell near the target instead of clawing into the intervening
@@ -1901,7 +1963,14 @@ function target_step(px, py, ex, ey, fallback, near_tiles)
     local route_world = RS ~= 0 and emu:read8(RS + 17) or 0
     local route_screen = RS ~= 0 and (route_world == 1
         and emu:read8(RS + 18) or emu:read8(RS + 19)) or 255
-    if target_step_cache
+    local lane_shots, lane_bodies = nil, nil
+    if LANE_AWARE then
+        lane_shots, lane_bodies = lane_hazards(ex, ey)
+        if #lane_shots == 0 and #lane_bodies == 0 then
+            lane_shots, lane_bodies = nil, nil
+        end
+    end
+    if not lane_shots and target_step_cache
         and target_step_cache.sx == sx and target_step_cache.sy == sy
         and target_step_cache.gx == gx and target_step_cache.gy == gy
         and target_step_cache.reach == reach
@@ -1921,8 +1990,12 @@ function target_step(px, py, ex, ey, fallback, near_tiles)
     local start = sy * cols + sx
     seen[start] = true
     local target, best, best_dist = nil, nil, 0x7FFF
+    local depth = {[start] = 0}
+    local lane_limit, lane_score = nil, nil
     while head <= tail do
         local x, y = qx[head], qy[head]; head = head + 1
+        local here = y * cols + x
+        if lane_limit and depth[here] > lane_limit then break end
         -- A moving enemy can temporarily have no body-valid cardinal firing
         -- lane. Retain the closest reachable approach cell instead of
         -- discarding the entire BFS and blindly walking the fallback into a
@@ -1945,8 +2018,20 @@ function target_step(px, py, ex, ey, fallback, near_tiles)
             -- target still diagonally offset by a full hurtbox. Continue BFS
             -- to a neighboring body-valid lane until pixel aim can finish.
             and (x ~= sx or y ~= sy or same_pixel_lane) then
-            target = y * cols + x
-            break
+            if not lane_shots then
+                target = y * cols + x
+                break
+            end
+            -- Score = tiles walked + exposure; the cell the hero already
+            -- stands on gets one tile of hysteresis so passing shots do not
+            -- make it hop between two equal cells.
+            local score = depth[here]
+                + lane_exposure(x, y, lane_shots, lane_bodies)
+                - (here == start and 1 or 0)
+            if not lane_score or score < lane_score then
+                target, lane_score = here, score
+            end
+            lane_limit = lane_limit or (depth[here] + LANE_AWARE_EXTRA)
         end
         for d = 1, 4 do
             local nx, ny = x + CARD_DX[d], y + CARD_DY[d]
@@ -1954,12 +2039,25 @@ function target_step(px, py, ex, ey, fallback, near_tiles)
             if nx >= 1 and nx <= cols - 1 and ny >= 1 and ny <= rows - 1
                 and not seen[nk] and body_walkable(nx, ny) then
                 seen[nk], prev[nk], prevkey[nk] = true, y * cols + x, d
+                depth[nk] = depth[here] + 1
                 tail = tail + 1; qx[tail], qy[tail] = nx, ny
             end
         end
     end
     -- Whether the goal itself was reached, or only the closest cell to it.
     target_step_reached = target ~= nil
+    if lane_shots then
+        -- A hazard-scored route is only good for this frame.
+        local dir = nil
+        if not target then target = best end
+        if target and target ~= start then
+            while prev[target] and prev[target] ~= start do target = prev[target] end
+            dir = prevkey[target]
+        end
+        target_step_cache = nil
+        if not dir then return fallback end
+        return aligned_step(dir, sx, sy, px, py, fallback)
+    end
     if not target then target = best end
     if not target or target == start then
         target_step_cache = {
