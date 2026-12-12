@@ -224,6 +224,10 @@ def main():
         for _ in range(100):
             if pb.memory[ACTIVE] == 0 and pb.memory[CLOCK] > 96:
                 break
+            # Roots only: the boss's volleys keep coming in this window, and
+            # a faster loop lets one reach the corner before it ends (e8eebef0
+            # read a 2-point shot hit at tick 97 on plain floor).
+            clear_enemy_shots(pb)
             pb.tick()
         assert pb.memory[PL + 2] == corner_hp, 'corner cast had no safe pocket'
         print('[mire-roots] PASS preview', escaped_px, 'px off the vein before growth;',
