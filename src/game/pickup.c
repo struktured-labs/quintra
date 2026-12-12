@@ -838,11 +838,9 @@ typedef char pickup_scan_collect_layout[(ENT_PICKUP == 3 && EF_ACTIVE == 0x01
 static void pickup_scan_collect(u8 from) __naked {
     from;
     __asm
-        ld  de, #_pickup_scan_slots
         cp  a, #32
-        jr  nc, 9$
-        push de
-        ld  c, a            ; c = slot index
+        jr  nc, 8$
+        ld  c, a            ; c = from
         ld  l, a            ; hl = entities + from * 28 + 1 (32i - 4i)
         ld  h, #0
         add hl, hl
@@ -860,7 +858,11 @@ static void pickup_scan_collect(u8 from) __naked {
         ld  h, a
         ld  de, #(_entities + 1)
         add hl, de          ; hl walks each slot flags byte
-        pop de
+        ld  a, #32
+        sub a, c
+        ld  c, a            ; c = slots left (index = 32 - c)
+        ld  b, #0           ; b = slots listed
+        ld  de, #28         ; de = stride: an empty slot costs 12 M
     1$:
         ld  a, (hl)         ; flags
         rra
@@ -870,23 +872,35 @@ static void pickup_scan_collect(u8 from) __naked {
         inc hl
         cp  a, #3           ; ENT_PICKUP
         jr  nz, 2$
-        ld  a, c
-        ld  (de), a
-        inc de
-    2$:
+        push hl             ; pickup_scan_slots[b] = 32 - c
+        ld  hl, #_pickup_scan_slots
         ld  a, l
-        add a, #28
+        add a, b
         ld  l, a
-        jr  nc, 3$
-        inc h
-    3$:
-        inc c
-        ld  a, c
-        cp  a, #32
-        jr  c, 1$
-    9$:
+        adc a, h
+        sub a, l
+        ld  h, a
+        ld  a, #32
+        sub a, c
+        ld  (hl), a
+        pop hl
+        inc b
+    2$:
+        add hl, de
+        dec c
+        jr  nz, 1$
+        ld  hl, #_pickup_scan_slots
+        ld  a, l
+        add a, b
+        ld  l, a
+        adc a, h
+        sub a, l
+        ld  h, a
+        ld  (hl), #0xFF
+        ret
+    8$:
         ld  a, #0xFF
-        ld  (de), a
+        ld  (#_pickup_scan_slots), a
         ret
     __endasm;
 }
