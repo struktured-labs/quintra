@@ -30,6 +30,10 @@ COMMON=(QUINTRA_RS_ADDR="$RS" QUINTRA_PL_ADDR="$PL" QUINTRA_EN_ADDR="$EN"
   QUINTRA_WORLD_HEIGHT_ADDR="$WH" QUINTRA_SCREEN_ADDR="$LS"
   QUINTRA_FRAME_ADDR="$FC")
 command -v "$MGBA_BIN" >/dev/null
+# Each wait polls every 0.25 s and breaks as soon as its file appears (about
+# 10 s locally). 45 s was too tight on a CI runner shared with the parallel
+# contract suite, which failed this silently on #939; allow 120 s.
+WAIT_TICKS=480
 env "${COMMON[@]}" \
   QUINTRA_BOT_RUN=1 QUINTRA_BOT_CLASS=2 QUINTRA_BOT_FRAMES=2400 \
   QUINTRA_MGBA_SAVE_DIR="$TMP/save" \
@@ -37,7 +41,7 @@ env "${COMMON[@]}" \
   "$MGBA_BIN" -C "savegamePath=$TMP/save" "$ROM" \
   --script "$ROOT/scripts/quintra_balance_bot.lua" -l 0 >/dev/null 2>&1 &
 AGENT_PID=$!
-for _ in $(seq 1 180); do
+for _ in $(seq 1 "$WAIT_TICKS"); do
   test "$(wc -l < "$CSV")" -gt 1 && break
   kill -0 "$AGENT_PID" 2>/dev/null || break
   sleep 0.25
@@ -51,7 +55,7 @@ env "${COMMON[@]}" \
   "$MGBA_BIN" -C "savegamePath=$TMP/replay-save" "$ROM" \
   --script "$ROOT/scripts/quintra_replay.lua" -l 0 >/dev/null 2>&1 &
 REPLAY_PID=$!
-for _ in $(seq 1 180); do
+for _ in $(seq 1 "$WAIT_TICKS"); do
   test -s "$RESULT" && break
   kill -0 "$REPLAY_PID" 2>/dev/null || break
   sleep 0.25

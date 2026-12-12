@@ -1,4 +1,5 @@
 #pragma bank 3
+#include <stddef.h>
 #include "audio/sfx.h"
 #include "game/powerup.h"
 #include "audio/boss_voice.h"
@@ -35,6 +36,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "render/hud.h"
 #include "content.h"
 #include "game/enemy_def.h"
+#include "game/combat_cut.h"
 
 u8 status_enemy_effective_poise(u8 idx, u8 poise) BANKED;
 u8 status_enemy_hit_damage(u8 idx, u8 damage) BANKED;
@@ -433,6 +435,7 @@ static u8 combat_cut_hostile_shot(entity_t *shot, u8 i, entity_t *ej, u8 j) {
     // The Reaper's warned scythe is dodged, not parried (#315).
     if (ej->ai_data[6] == PROJ_AUX_MORTAL_SCYTHE) return 0;
     if (combat_shot_misses(ej)) return 0;
+    cut_list_ok = 0;                // the parry changes slots
     fx_spawn(SPR_FX_IMPACT, 6,
         FIX8_TO_INT(ej->x),
         FIX8_TO_INT(ej->y), 7);
@@ -462,6 +465,7 @@ static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
     } else if (j == large_boss_index) {
         if (!large_boss_shot_overlap(shot, ej)) return 0;
     } else if (combat_shot_misses(ej)) return 0;
+    cut_list_ok = 0;                // a hit can kill, move or spawn
     if (combat_apply_player_shot_hit(shot, i, ej, j, giant_hits)) return 1;
     // A split fragment lands in a later slot; the walk reaches it.
     combat_tail_rescan = 0;
@@ -483,18 +487,26 @@ static u8 combat_scan_slots(entity_t *shot, u8 i, u8 start, u8 *giant_hits) {
 // Melee arts (Wolfkin's claw lanes, Corvin's fan, blades) put several
 // cutting shots on screen at once, and each walked all 32 slots through the
 // spilled body above (~2.4k clocks per slot). A slot the shot box misses can
-// never act, so a register-friendly leaf in a roomy bank skips straight to
-// the next slot that may (exact SHOT_MISSES test, giant/Hexa bodies always
-// returned). It re-reads live state on every call, so slots spawned, moved
-// or killed by a hit are seen exactly as the full walk would see them.
-u8 combat_next_cut_candidate(u8 i, u8 start) BANKED;
+// never act, so a leaf in a roomy bank skips straight to the next slot that
+// may (exact SHOT_MISSES test, giant/Hexa bodies always returned). It walks
+// the sweep's cut list (combat_cut.c, #925): the slots a blade can act
+// on, built once and dropped before anything changes a slot. After such a
+// change the list is rebuilt and the walk resumes past slot j, so slots
+// spawned, moved or killed by a hit are seen exactly as the full walk saw
+// them.
 u8 combat_next_ordinary_hit(u8 k) BANKED;
 
 static void combat_scan_listed(entity_t *shot, u8 i, u8 *giant_hits) {
-    u8 j = 0;
-    while ((j = combat_next_cut_candidate(i, j)) != 0xFF) {
+    u8 k = 0, j;
+    if (!cut_list_ok) combat_cut_collect();
+    while ((k = combat_next_cut_candidate(i, k)) != 0xFF) {
+        j = CUT_SLOT(k);
         if (combat_scan_one(shot, i, &entities[j], j, giant_hits)) return;
-        ++j;
+        if (cut_list_ok) {
+            ++k;
+            continue;
+        }
+        k = combat_cut_collect_after(j);
     }
 }
 
@@ -518,6 +530,7 @@ static void combat_resolve_ordinary(entity_t *shot, u8 i, u8 *giant_hits) {
         } else if (j == large_boss_index) {
             if (!large_boss_shot_overlap(shot, ej)) continue;
         }
+        cut_list_ok = 0;            // a hit can kill, move or spawn
         if (combat_apply_player_shot_hit(shot, i, ej, j, giant_hits)) return;
         if (combat_tail_rescan) {
             combat_tail_rescan = 0;
@@ -544,6 +557,7 @@ static void combat_player_shots(void) {
     // One chord may hit a giant at most four times in this sweep.
     u8 convergence_giant_hits = 0;
     shot_list_ready = 0;
+    cut_list_ok = 0;                // built on the sweep's first blade
     // 1) Player-projectile -> enemy collisions
     for (i = 0; i < MAX_ENTITIES; ++i,++shot) {
         if (!(shot->flags & EF_ACTIVE)) continue;
@@ -559,6 +573,7 @@ static void combat_player_shots(void) {
         // receives exactly one complete sweep independent of entity slot order.
         if (shot->ai_data[6] == PROJ_AUX_SPLASH) {
             if (shot->ai_data[7] == 3) {
+                cut_list_ok = 0;
                 entity_kill(i);
                 continue;
             }
@@ -566,9 +581,12 @@ static void combat_player_shots(void) {
             shot->ai_data[7] = 3;
         }
         // The Serpent's plated coil stops shots and deflects blades.
-        if (serpent_tail_active && serpent_tail_blocks(shot)) {
-            entity_kill(i);
-            continue;
+        if (serpent_tail_active) {
+            cut_list_ok = 0;        // the plates may deflect
+            if (serpent_tail_blocks(shot)) {
+                entity_kill(i);
+                continue;
+            }
         }
         // Melee that cuts shots, and splash bursts, still walk every slot.
         // Ordinary bullets only test the on-screen enemy list.
@@ -579,9 +597,97 @@ static void combat_player_shots(void) {
         else
             combat_resolve_ordinary(shot, i, &convergence_giant_hits);
     }
+    cut_list_ok = 0;
 }
 
 
+
+// The contact walk (#925): next slot >= j that can touch the player, an
+// active on-screen enemy that is not an attached Gloam Leech, or an active
+// hostile (non-player) shot, else 0xFF; contact_at = &entities[slot]. Every other slot used to cost the C loop
+// its full test, 32 slots every frame of every fight. j is 0 or one past
+// the slot it last returned, so the walk resumes from contact_at instead
+// of recomputing the slot address. It reads live state on each call, so
+// kills in the loop body are seen as before.
+// sdcccall(1): j in A.
+typedef char contact_next_layout[(ENT_PROJECTILE == 1 && ENT_ENEMY == 2
+    && EF_ACTIVE == 0x01 && EF_ON_SCREEN == 0x04 && EF_PLAYER_PROJ == 0x10
+    && MAX_ENTITIES == 32 && sizeof(entity_t) == 28
+    && offsetof(entity_t, type) == 0 && offsetof(entity_t, flags) == 1
+    && offsetof(entity_t, ai_data) == 17 && ENEMY_GLOAM_LEECH == 13)
+    ? 1 : -1];
+static entity_t *contact_at;
+static u8 contact_next(u8 j) __naked {
+    j;
+    __asm
+        ld  c, a
+        or  a, a
+        jr  nz, 4$
+        ld  hl, #(_entities + 1)
+        jr  5$
+    4$:                     ; resume one slot past contact_at
+        cp  a, #32
+        jr  nc, 9$
+        ld  hl, #_contact_at
+        ld  a, (hl+)
+        ld  h, (hl)
+        ld  l, a
+        ld  de, #29         ; the next slot, flags byte
+        add hl, de
+    5$:
+        ld  de, #28
+    1$:
+        ld  a, (hl)         ; flags
+        rra
+        jr  nc, 3$          ; inactive
+        dec hl
+        ld  a, (hl+)        ; type
+        cp  a, #2
+        jr  z, 2$
+        dec a
+        jr  nz, 3$          ; neither an enemy nor a shot
+        bit 4, (hl)
+        jr  nz, 3$          ; a player shot
+        jr  8$              ; a hostile shot
+    2$:
+        bit 2, (hl)
+        jr  z, 3$           ; an enemy off screen
+        push hl
+        ld  de, #16
+        add hl, de          ; ai_data[0]
+        ld  a, (hl)
+        cp  a, #13          ; ENEMY_GLOAM_LEECH
+        jr  nz, 6$
+        ld  de, #6
+        add hl, de          ; ai_data[6]: attached
+        ld  a, (hl)
+        or  a, a
+        jr  z, 6$
+        pop hl              ; an attached Leech drains on its own timer
+        ld  de, #28
+        jr  3$
+    6$:
+        pop hl
+        jr  8$              ; an enemy on screen
+    3$:
+        inc c
+        bit 5, c
+        jr  nz, 9$
+        add hl, de
+        jr  1$
+    8$:
+        dec hl
+        ld  a, l
+        ld  (_contact_at), a
+        ld  a, h
+        ld  (_contact_at + 1), a
+        ld  a, c
+        ret
+    9$:
+        ld  a, #0xFF
+        ret
+    __endasm;
+}
 
 static void combat_contact_knockback(const entity_t *hostile, i8 kx, i8 ky) {
     u8 n;
@@ -644,22 +750,16 @@ u8 combat_resolve(void) BANKED {
 
     // 3) Enemy bodies AND enemy projectiles -> player
     if (player.iframes == 0 && player.shield_timer == 0) {
-        entity_t *hostile_entity=entities;
-        for (i = 0; i < MAX_ENTITIES; ++i,++hostile_entity) {
-            u8 hostile, touching, taken;
-            if (!(hostile_entity->flags & EF_ACTIVE)) continue;
-            hostile = (hostile_entity->type == ENT_ENEMY)
-                || (hostile_entity->type == ENT_PROJECTILE
-                    && !(hostile_entity->flags & EF_PLAYER_PROJ));
-            if (!hostile) continue;
-            // Sleeping field bodies and authored vanish phases share one
-            // authoritative collision flag. Compact enemies spawn visible.
-            if (hostile_entity->type == ENT_ENEMY
-                && !(hostile_entity->flags & EF_ON_SCREEN)) continue;
-            // An attached Gloam Leech uses its own timed drain; ordinary body
-            // collision would double-charge damage every iframe cycle.
-            if (hostile_entity->type == ENT_ENEMY && hostile_entity->ai_data[0] == ENEMY_GLOAM_LEECH
-                && hostile_entity->ai_data[6]) continue;
+        entity_t *hostile_entity;
+        // contact_next skips inactive slots, player shots and pickups, and
+        // enemies off screen: sleeping field bodies and authored vanish
+        // phases share one authoritative collision flag. Compact enemies
+        // spawn visible. It also skips an attached Gloam Leech, which uses
+        // its own timed drain; ordinary body collision would double-charge
+        // damage every iframe cycle.
+        for (i = 0; (i = contact_next(i)) != 0xFF; ++i) {
+            u8 touching, taken;
+            hostile_entity = contact_at;
             if (i == large_boss_index) touching=large_boss_contact(hostile_entity);
             else if (hexa_boss_active && i == hexa_core_entity)
                 touching = hexa_touches_player();

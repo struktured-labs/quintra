@@ -50,6 +50,10 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   row bitmaps, probe masks and asm arguments, built and
 //                   read only inside riftwild_setpiece_apply(), a room build
 //                   that runs before the flood
+//   bytes 364..555  also the melee cut list, 32 rows of 6 (combat_cut.c,
+//                   #925): built and read only inside one shot sweep
+//                   (combat_player_shots), which never builds a room, and
+//                   dropped before every hit, whose reward snap may flood
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood
@@ -70,5 +74,6 @@ extern u16 reach_queue[];
 #define SCRATCH_TITLE_PULSE ((u8 *)reach_queue + 281)
 #define SCRATCH_MIRE_ESCAPE ((u8 *)reach_queue + 282)
 #define SCRATCH_FIT_MAPS    ((u8 *)reach_queue + 364)
+#define SCRATCH_CUT_LIST    ((u8 *)reach_queue + 364)
 
 #endif
