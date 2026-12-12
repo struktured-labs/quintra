@@ -5606,6 +5606,12 @@ while frames < LIMIT do
         -- stuck escape then dragged the hero off its cell mid-swing.
         -- Give the exact chamber route the Sigil route's input priority.
         if prism_route_active then sigil_pixel_active = true end
+        -- A phase room listens to its echo standing still (up to 240
+        -- frames). The 60-frame stuck escape read that as a wedge and
+        -- walked RIGHT+A for a second, out of the east door it had just
+        -- entered: stage 9 room 213 bounced three times, each one a pass
+        -- through room 212's Fold Stars, until Picsean bled out (#959).
+        if puzzle_keys == 0 then still_frames, escape_timer = 0, 0 end
     elseif progress_portal_step ~= nil then
         keys = progress_portal_step
         -- This is an explicit progression decision: once the required Sigil
