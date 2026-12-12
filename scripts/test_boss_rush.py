@@ -50,7 +50,8 @@ RUSH_FINALE_HP = 255 * 35 // 100
 IS_BOSS = sym("_procgen_current_room_is_boss")
 RUSH_STATE = sym("_rush_state")   # 0 off, else 1 + post-kill countdown (#572)
 TITLE, ROOM, BOSS = 1, 5, 7
-RS_ROOM, RS_BB, RS_PENDING = 1, 11, 12        # run_state offsets
+RS_ROOM, RS_BB, RS_PENDING, RS_WORLD = 1, 11, 12, 17   # run_state offsets
+ROOM_COLOSSUS_W_TILES = 28                     # room.h
 PL_HP_MAX, PL_HP = 1, 2                        # player offsets
 ENT_SIZE, N_ENT = 28, 32
 BOSS_ROOMS = [19, 40, 62, 86, 110, 135, 162, 190, 220]
@@ -138,6 +139,12 @@ def start_rush(e):
     check(e.m[RUSH_STATE] != 0, "rush_active set by title B")
     check(e.m[PL + PL_HP] == e.m[PL + PL_HP_MAX], "rush starts at full HP")
     e.tick(10)
+    # The weapon name has its own row: "A WEAPON ASTRAL SPEAR" (21 chars)
+    # and Corvin's FEATHERBARB wrapped past column 19 (lane 5 QA).
+    blank = font_tiles(" ")[0]
+    check(e.shows(5, 1, "A WEAPON") and all(t == blank for t in e.row(5, 9, 11))
+          and e.row(6, 3, 1)[0] != blank and all(t == blank for t in e.row(6, 0, 3)),
+          f"reveal: A WEAPON on row 5, the name on row 6 (row5={e.row(5)} row6={e.row(6)})")
     e.tap("a")
     return before
 
@@ -168,8 +175,23 @@ def full_run():
         g = e.giant()
         check(g is not None and g[0] == k, f"boss {k}: giant identity {g}")
         e.pb.screen.image.save(ROOT / f"tmp/rush_boss_{k}.png") if os.environ.get("RUSH_SHOTS") else None
+        if k == 1:
+            # The arena's far-east threshold (column 27, rows 8-9) opens
+            # into the Riftwild once a campaign Colossus falls. A rush keeps
+            # it sealed: walk into it through the whole post-kill beat.
+            x = (ROOM_COLOSSUS_W_TILES - 1) * 8 - 18
+            e.m[PL + 9], e.m[PL + 10] = x & 0xFF, x >> 8
+            e.m[PL + 11], e.m[PL + 12] = 58, 0       # body on rows 8-9
         kill_boss(e)
-        n = e.until(lambda: e.scr() == BOSS, 400)
+        if k == 1:
+            e.pb.button_press("right")
+            n = e.until(lambda: e.scr() != ROOM or e.m[RS + RS_WORLD], 700)
+            e.pb.button_release("right")
+            check(e.scr() == BOSS and not e.m[RS + RS_WORLD],
+                  f"boss {k}: the far-east door stays shut in a rush "
+                  f"(screen {e.scr()}, world {e.m[RS + RS_WORLD]})")
+        else:
+            n = e.until(lambda: e.scr() == BOSS, 400)
         check(n >= 0, f"boss {k}: post-kill beat -> intermission ({n} f)")
         e.tick(10)
         e.m[PL + PL_HP] = 1     # wounded: the intermission must heal to 60%
