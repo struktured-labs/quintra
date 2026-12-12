@@ -34,6 +34,7 @@ u8 churn_shot;
 u8 churn_flips;
 static u8 churn_frame;
 static u8 churn_on_plate;
+static u8 churn_hit_cd;          // frames before the turret can be hurt again
 
 #define WX(lx) ((u8)(CHURN_X0 + (lx)))
 #define WY(ly) ((u8)(CHURN_Y0 + (ly)))
@@ -133,6 +134,7 @@ static void restore(void) {
     churn_lock = 0;
     churn_pend = 0;
     churn_on_plate = 0;
+    churn_hit_cd = 0;
     rime_charge = 0;
     room_freeze_beats = 0;
 }
@@ -240,7 +242,12 @@ static void turret_step(void) {
     u8 i, r;
     entity_t *e;
     if (!churn_hp) return;
+    if (churn_hit_cd) churn_hit_cd--;
     // Player shots in the muzzle (the two cells under the slit) hurt it.
+    // One attack is one hit (#1009): a claw combo or a bubble volley puts
+    // several shots there at once, so after a hit the turret shrugs off
+    // the rest for CHURN_HIT_CD frames, like an enemy's hit-flash. Every
+    // shot that reaches the muzzle is still spent.
     for (i = 0; i < MAX_ENTITIES; ++i) {
         e = &entities[i];
         if ((e->flags & (EF_ACTIVE | EF_PLAYER_PROJ))
@@ -250,6 +257,8 @@ static void turret_step(void) {
             || e->x >= (i16)PX(CHURN_TUR_X + 2)
             || e->y >= (i16)PY(3)) continue;
         entity_kill(i);
+        if (churn_hit_cd) continue;
+        churn_hit_cd = CHURN_HIT_CD;
         sfx_play(SFX_HIT);
         if (--churn_hp == 0) {
             // Destroyed: its bolts stop, and the door opens for good.

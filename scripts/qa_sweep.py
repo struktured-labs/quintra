@@ -344,6 +344,8 @@ def main() -> int:
                 for kind in args.kinds:
                     if kind == "riftwild":
                         name = f"quintra-riftwild-after-stage-{st:02d}-{hero}{suf}.pyboy"
+                    elif kind == "village":
+                        name = f"quintra-village-after-stage-{st:02d}-{hero}{suf}.pyboy"
                     else:
                         name = f"quintra-stage-{st:02d}-{kind}-{hero}{suf}.pyboy"
                     state = args.state_dir / name
