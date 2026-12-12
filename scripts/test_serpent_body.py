@@ -153,7 +153,13 @@ def main():
         pb.tick(4)
         oam = [list(pb.memory[0xFE00+i*4:0xFE04+i*4]) for i in range(40)]
         report['oam'] = oam
-        assert all(40 <= oam[i][2] <= 51 for i in range(4, 16)), 'head OAM overwritten'
+        # The head keeps OAM 4..15 in either picture: closed (sprite tiles
+        # 40..51) or the open jaw (bank-1 128..139, state 1 / storm charge).
+        # Which one shows after four frames depends on loop speed (#931).
+        head = [oam[i][2] for i in range(4, 16)]
+        report['head_tiles'] = head
+        assert (all(40 <= t <= 51 for t in head)
+                or head == list(range(128, 140))), ('head OAM overwritten', head)
         assert sum(208 <= row[2] <= 223 and row[0] != 0 for row in oam[16:]) == 12, 'shots lost to body'
         assert not any(52 <= row[2] <= 53 and row[0] for row in oam), 'tail still consumes OAM'
         pb.screen.image.save(str(out / 'body-and-twelve-shots.png'))
