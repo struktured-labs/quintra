@@ -279,6 +279,8 @@ jobs:
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow --with lupa python scripts/test_bot_facet_ram.py
       - name: Balance bot prism strike survives the room-3 chamber (#203)
         run: uv run --quiet --with lupa python scripts/test_bot_prism_strike.py
+      - name: Balance bot sidesteps the Reaper's scythe lane (#603)
+        run: uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py
       - name: Fixed-room A/B harness scores replays (#203)
         run: uv run --quiet python scripts/test_room_harness.py
       - name: PyBoy Prism orb tiles (door carve and stale Law Lock cache)
@@ -728,6 +730,49 @@ jobs:
         with:
           name: pyboy-suite-logs
           path: tmp/pyboy-suite/
+
+  balance-contracts:
+    name: mGBA balance-bot contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.98.1
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: ./.github/actions/setup-native
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            Makefile
+            scripts/balance_contracts.txt
+
+      # The contracts drive scripts/quintra_balance_bot.lua through the
+      # pinned mGBA and resume the Easy smoke checkpoints (#603).
+      - name: Build ROM and mGBA smoke checkpoints
+        run: |
+          set -euo pipefail
+          make gen
+          make -j"$(nproc)" rom/working/quintra.gbc
+          make check-balance-bot mgba-state-smoke
+
+      - name: Balance-bot contracts from scripts/balance_contracts.txt
+        env:
+          PYBOY_SUITE_OUT: tmp/balance-contracts
+          PYBOY_SUITE_TIMEOUT: "900"
+        run: scripts/run_pyboy_suite.sh scripts/balance_contracts.txt "$(nproc)"
+
+      - name: Upload contract logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: balance-contract-logs
+          path: tmp/balance-contracts/
 
   desktop:
     name: Desktop wrapper (Electron, Windows + Linux)

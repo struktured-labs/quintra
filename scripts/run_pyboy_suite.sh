@@ -4,7 +4,9 @@
 #   scripts/run_pyboy_suite.sh [LIST] [JOBS]
 #
 # LIST defaults to scripts/pyboy_suite.txt (one scripts/test_*.py per line,
-# '#' comments allowed). Each test writes tmp/pyboy-suite/<name>.log; the
+# '#' comments allowed). A scripts/test_*.sh line is an mGBA balance-bot
+# contract, run as `bash SCRIPT rom/working/quintra.gbc`
+# (scripts/balance_contracts.txt). Each test writes tmp/pyboy-suite/<name>.log; the
 # summary lists failures with their last assertion line. Exit status is 1
 # when any test fails or leaves cartridge RAM next to the ROM.
 #
@@ -39,10 +41,15 @@ fi
 
 run_one() {
   local script=$1 name start rc
-  name=$(basename "$script" .py)
+  name=$(basename "$script"); name=${name%.*}
   start=$SECONDS
-  timeout "$TIMEOUT" uv run --quiet --with "$PYBOY_SPEC" --with pillow \
-    --with numpy python "$script" >"$OUT/$name.log" 2>&1
+  case "$script" in
+    # mGBA balance-bot contracts (#603) take the ROM as their argument.
+    *.sh) timeout "$TIMEOUT" bash "$script" rom/working/quintra.gbc \
+            >"$OUT/$name.log" 2>&1 ;;
+    *) timeout "$TIMEOUT" uv run --quiet --with "$PYBOY_SPEC" --with pillow \
+         --with numpy python "$script" >"$OUT/$name.log" 2>&1 ;;
+  esac
   rc=$?
   printf '%s %d %d\n' "$name" "$rc" "$((SECONDS - start))" >>"$OUT/results.txt"
 }
@@ -63,7 +70,7 @@ echo "[pyboy-suite] $((total - $(printf '%s' "$failed" | awk 'NF' | wc -l)))/$to
 if [ -n "$failed" ]; then
   status=1
   while read -r name rc secs; do
-    last=$(command grep -a -E 'Error|FAIL' "$OUT/$name.log" | tail -1 | cut -c1-200)
+    last=$(command grep -a -E 'Error|ERROR|FAIL' "$OUT/$name.log" | tail -1 | cut -c1-200)
     [ "$rc" = 124 ] && last="timed out after ${TIMEOUT}s"
     echo "  FAIL $name (rc=$rc, ${secs}s): $last"
   done <<<"$failed"
