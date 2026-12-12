@@ -10,5 +10,7 @@ extern u8 bark_state;   // 0 armed, 1 spent, 0x80|stamp while showing
 
 void bark_update(entity_t *e) BANKED;
 void bark_reset(void) BANKED;
+// A door step hides a strip still showing and re-arms the next room (#932).
+void bark_room_change(void) BANKED;
 
 #endif
