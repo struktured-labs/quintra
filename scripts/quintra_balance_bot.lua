@@ -4941,8 +4941,18 @@ function facet_ram_lane_away(px, py, skip_slot)
                 end
                 b = (a == KEY_RIGHT and KEY_LEFT) or (a == KEY_LEFT and KEY_RIGHT)
                     or (a == KEY_DOWN and KEY_UP) or KEY_DOWN
-                if can_step(px, py, a) then return a end
-                if can_step(px, py, b) then return b end
+                -- #945: a step onto a spike is stripped by the hazard
+                -- sanitizer, and the guard re-picked it every frame: the
+                -- hero stood holding A for 6000+ frames (Mire room 97).
+                -- Same rule as safe_edge_step.
+                for _, k in ipairs({a, b}) do
+                    local kx = k == KEY_RIGHT and 1 or k == KEY_LEFT and -1 or 0
+                    local ky = k == KEY_DOWN and 1 or k == KEY_UP and -1 or 0
+                    if can_step(px, py, k)
+                        and not body_on_spike(px + kx, py + ky) then
+                        return k
+                    end
+                end
             end
         end
     end
