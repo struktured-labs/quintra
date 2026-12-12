@@ -40,6 +40,10 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // rooms keep the glass cannon's price. #936: Vespine too, whose stinger
     // must close to a Colossus that her room relief (fight_body_share) skips.
     if (player.class_id == 2 || player.class_id == 4) v = (u16)((v * 3u) >> 2);
+    // #957: Corvin and Picsean lose the stage-2 serpent's damage race (43 and
+    // 45 of 48 seeded fights at 27); there they keep 67% and 60% of it.
+    if (stage == 1 && (player.class_id == 2 || player.class_id == 3))
+        v = (u16)((v * (player.class_id == 2 ? 67u : 60u)) / 100u);
     v = (u16)((u16)taken * v + colossus_soak_carry);
     colossus_soak_carry = (u8)(v % 100);
     return (u8)(v / 100);
