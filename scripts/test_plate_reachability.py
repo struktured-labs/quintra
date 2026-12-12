@@ -21,6 +21,7 @@ from quintra_topology import (
 )
 from test_stage_archetypes import generated_room, addr, RS, PL, put16
 import test_stage_archetypes as tsa
+from quintra_new_monsters import hold_vault_hand
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc"))
@@ -75,6 +76,9 @@ def load_room(stage, seed, local_room, probe):
             if pb.memory[RS + 1] == expected:
                 put16(pb, PL + 9, 80)
                 put16(pb, PL + 11, 72)
+                # A stage 6-9 Vault Hand surfaces on the pinned body and its
+                # grab foyer-carries it to the stage start (#948).
+                hold_vault_hand(pb, addr("_entities"))
 
         # Room entry re-places the body on the incoming door; a 31x31
         # compact seam can then walk us into a neighbor during settle.
