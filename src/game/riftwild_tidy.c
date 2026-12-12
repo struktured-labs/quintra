@@ -117,24 +117,117 @@ static void erode_block(u8 bx, u8 by) {
     }
 }
 
-static void erode_blocks(void) {
-    u8 bx, by, *p0, *p1;
-    // Interior blocks only (x/y 2..29); rim blocks keep the boundary wall.
-    // Walk row pointers two cells at a time (the 20/11 segment split falls
-    // on an even x) and only stop at blocks that hold a tree or crag.
-    for (by = 2; by <= 28; by += 2) {
-        p0 = cell_ptr(2, by);
-        p1 = cell_ptr(2, (u8)(by + 1));
-        for (bx = 2; bx <= 28; bx += 2, p0 += 2, p1 += 2) {
-            if (bx == ROOM_W) {
-                if (by < ROOM_H) p0 = rw_row_hi[by];
-                if ((u8)(by + 1) < ROOM_H) p1 = rw_row_hi[(u8)(by + 1)];
-            }
-            if (!WOODY(p0[0]) && !WOODY(p0[1]) && !WOODY(p1[0])
-                && !WOODY(p1[1])) continue;
-            erode_block(bx, by);
-        }
-    }
+// Interior blocks only (x/y 2..29); rim blocks keep the boundary wall.
+// Walk row pointers two cells at a time (the 20/11 segment split falls on
+// an even x) and only stop at blocks that hold a tree or crag. SM83 asm
+// (#755): the C loop cost ~1 frame of a field build. Same blocks, same
+// order: DE walks row by, HL row by + 1, B = bx, C = by.
+static void erode_blocks(void) __naked {
+__asm
+    ld c,#2
+50000$:
+    ld a,c
+    add a,a
+    ld e,a
+    ld d,#0
+    ld hl,#_rw_row_lo
+    add hl,de
+    ld a,(hl+)
+    ld e,a
+    ld a,(hl+)
+    ld d,a
+    ld a,(hl+)
+    ld h,(hl)
+    ld l,a
+    inc de
+    inc de
+    inc hl
+    inc hl
+    ld b,#2
+50010$:
+    ; at bx == ROOM_W, rows above ROOM_H continue in the east strip
+    ld a,b
+    cp a,#ROOM_W
+    jr nz,50020$
+    ld a,c
+    cp a,#ROOM_H
+    jr nc,50020$
+    push hl
+    push bc
+    ld a,c
+    add a,a
+    ld c,a
+    ld b,#0
+    ld hl,#_rw_row_hi
+    add hl,bc
+    ld a,(hl+)
+    ld e,a
+    ld a,(hl+)
+    ld d,a
+    ld a,(hl+)
+    ld h,(hl)
+    ld l,a
+    pop bc
+    ld a,c
+    cp a,#ROOM_H - 1
+    jr nc,50015$
+    add sp,#2
+    jr 50020$
+50015$:
+    pop hl          ; row by + 1 is a bottom row: it runs on
+50020$:
+    ld a,(de)
+    cp a,#BGT_TREE
+    jr z,50030$
+    cp a,#BGT_WILD_MOUNTAIN
+    jr z,50030$
+    inc de
+    ld a,(de)
+    dec de
+    cp a,#BGT_TREE
+    jr z,50030$
+    cp a,#BGT_WILD_MOUNTAIN
+    jr z,50030$
+    ld a,(hl+)
+    cp a,#BGT_TREE
+    jr z,50025$
+    cp a,#BGT_WILD_MOUNTAIN
+    jr z,50025$
+    ld a,(hl-)
+    cp a,#BGT_TREE
+    jr z,50030$
+    cp a,#BGT_WILD_MOUNTAIN
+    jr z,50030$
+    jr 50040$
+50025$:
+    dec hl
+50030$:
+    push bc
+    push de
+    push hl
+    ld a,b
+    ld e,c
+    call _erode_block
+    pop hl
+    pop de
+    pop bc
+50040$:
+    inc de
+    inc de
+    inc hl
+    inc hl
+    inc b
+    inc b
+    ld a,b
+    cp a,#30
+    jr c,50010$
+    inc c
+    inc c
+    ld a,c
+    cp a,#30
+    jp c,50000$
+    ret
+__endasm;
 }
 
 void riftwild_tidy_field(u8 base) BANKED {

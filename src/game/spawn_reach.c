@@ -229,7 +229,8 @@ __asm
     jp 30000$
 
     ; Try the footprint at HL = (B, C): skip it if marked or not open,
-    ; else mark it and queue (C << 8) | B.
+    ; else mark it and queue (C << 8) | B. Each tile test is an inline
+    ; spawn_tile_flags[tile & 0x7F] lookup (DE scratch; HL, BC kept).
 32000$:
     bit 7,(hl)
     ret nz
@@ -243,32 +244,74 @@ __asm
     ld de,#-20
     add hl,de
     ld a,(hl+)
-    call 33000$
+    and a,#0x7F
+    ld de,#_spawn_tile_flags
+    add a,e
+    ld e,a
+    adc a,d
+    sub a,e
+    ld d,a
+    ld a,(de)
     and a,#2
     jr nz,32090$
     ld a,(hl)
-    call 33000$
+    and a,#0x7F
+    ld de,#_spawn_tile_flags
+    add a,e
+    ld e,a
+    adc a,d
+    sub a,e
+    ld d,a
+    ld a,(de)
     and a,#2
     jr nz,32090$
     pop hl
 32100$:
     push hl
     ld a,(hl+)
-    call 33000$
+    and a,#0x7F
+    ld de,#_spawn_tile_flags
+    add a,e
+    ld e,a
+    adc a,d
+    sub a,e
+    ld d,a
+    ld a,(de)
     rra
     jr nc,32090$
     ld a,(hl)
-    call 33000$
+    and a,#0x7F
+    ld de,#_spawn_tile_flags
+    add a,e
+    ld e,a
+    adc a,d
+    sub a,e
+    ld d,a
+    ld a,(de)
     rra
     jr nc,32090$
     ld de,#19
     add hl,de
     ld a,(hl+)
-    call 33000$
+    and a,#0x7F
+    ld de,#_spawn_tile_flags
+    add a,e
+    ld e,a
+    adc a,d
+    sub a,e
+    ld d,a
+    ld a,(de)
     rra
     jr nc,32090$
     ld a,(hl)
-    call 33000$
+    and a,#0x7F
+    ld de,#_spawn_tile_flags
+    add a,e
+    ld e,a
+    adc a,d
+    sub a,e
+    ld d,a
+    ld a,(de)
     rra
     jr nc,32090$
     pop hl
@@ -290,17 +333,6 @@ __asm
     pop hl
     ret
 
-    ; A = spawn_tile_flags[A & 0x7F]; keeps HL, BC.
-33000$:
-    and a,#0x7F
-    ld de,#_spawn_tile_flags
-    add a,e
-    ld e,a
-    adc a,d
-    sub a,e
-    ld d,a
-    ld a,(de)
-    ret
 __endasm;
 }
 
