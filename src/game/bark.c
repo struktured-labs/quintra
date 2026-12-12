@@ -129,3 +129,17 @@ void bark_update(entity_t *e) BANKED {
 void bark_reset(void) BANKED {
     bark_state = BARK_ARMED;
 }
+
+// A door step (room.c) keeps the HUD window; only a full room setup runs
+// hud_init. The strip's expiry lives in bark_update, which runs only while a
+// speaker is updated, so leaving the speaker's room inside the 2 s left the
+// strip up for good (QA: Void court, 6,000+ frames across three rooms) and
+// no later room re-armed its bark. Put the HUD back and re-arm. A spent
+// bark stays spent, as before; a rush card never shows across a door (it
+// pauses the room).
+void bark_room_change(void) BANKED {
+    if (bark_state & 0x80) {
+        WY_REG = HUD_WY;
+        bark_state = BARK_ARMED;
+    }
+}

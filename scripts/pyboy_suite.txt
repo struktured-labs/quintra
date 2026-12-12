@@ -67,6 +67,7 @@ scripts/test_colossal_serpent.py
 scripts/test_colossal_spider.py
 scripts/test_colossal_void.py
 scripts/test_colossus_card_barks.py
+scripts/test_bark_door.py
 scripts/test_colossus_checkpoint.py
 scripts/test_balance_hit_source.py
 scripts/test_balance_status_names.py

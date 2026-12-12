@@ -25,6 +25,7 @@
 #include "game/dungeon_law.h"
 #include "game/dungeon_tools.h"
 #include "game/entity.h"
+#include "game/bark.h"
 #include "game/boss_bar.h"
 #include "game/enemy_ai.h"
 extern u8 pending_foyer_warp;
@@ -2518,6 +2519,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 }
                 boss_threshold_warned = 0;
                 arrival_sprite_grace = 60;
+                bark_room_change();
                 room_refresh_shop_wares();
                 // Town arrivals own two resident-only OBJ tiles. Unlike a
                 // streamed dungeon step, blank briefly before changing them.
