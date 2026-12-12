@@ -18,6 +18,7 @@
 #include "game/crux_room.h"
 #include "game/ferry_room.h"
 #include "game/ford_room.h"
+#include "game/kite_room.h"
 #include "render/tiles.h"
 #include "content.h"
 
@@ -171,6 +172,15 @@ static void rime_draw(void) {
     u8 pal = room_freeze_beats ? 3 : 0;
     /* Frost Ford (#994) and Tone Path (#1013): BG tiles only, no actors. */
     if (rime_live == 5 || rime_live == 7) return;
+    if (rime_live == 6) {
+        /* Kite Kennel (#995): BG plates; the Kite flies on the Jagger's
+           tile (kite_tick copies the Cinder Kite there). It glows ice blue
+           at rest and flickers to fire while it breathes. */
+        xo_put((i16)(((u8)(KITE_X0 + KITE_CH_X) << 3) + 4), (i16)kite_ky,
+            RIME_TILE_JAGGER, (u8)(((kite_breath >> 2) & 1) ? 4 | 0x08
+                : 3 | 0x08));
+        return;
+    }
     if (!room_freeze_beats && !rime_jagger_hold
         && ((entity_anim_counter >> 3) & 1)) t = RIME_TILE_JAGGER_WALK;
     if (rime_charge)

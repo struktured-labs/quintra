@@ -288,6 +288,7 @@ verify: all check-balance-bot
 		--rom "$(BINDIR)/$(PROJECT).gbc" --out "$(MGBA_STATE_SMOKE_OUT)" \
 		--mgba "$(MGBA_BIN)" --difficulty easy
 	$(PYBOY_RUN) scripts/test_puzzles.py
+	$(PYBOY_RUN) scripts/test_kite_room.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_phase_switch.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_facet_ram.py
 	uv run --quiet --with lupa python scripts/test_bot_prism_strike.py

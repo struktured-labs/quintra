@@ -411,11 +411,23 @@ def ford_cell_candidates(run_seed: int, stage: int) -> list[int]:
     return rime_cell_candidates(run_seed, stage) if stage == FORD_STAGE else []
 
 
+KITE_STAGE = 3
+
+
+def kite_cell_candidates(run_seed: int, stage: int) -> list[int]:
+    """Mirror the Kite Kennel's (#995) pick in rime_pick_cell: the next
+    free cell after the Frost Ford's, in the same scan order. The cartridge
+    takes the first candidate, and an ambient Law altar there means no
+    Kennel (altars are not mirrored, so the first is reserved either way)."""
+    return rime_cell_candidates(run_seed, stage)[1:] if stage == KITE_STAGE else []
+
+
 def rime_reserved_cells(run_seed: int, stage: int) -> set[int]:
-    """The cell that hosts an authored chamber: the first candidate of the
+    """The cells that host an authored chamber: the first candidate of the
     Rime chamber (Verdant Hollow), the Crucible (Ember Depths), the Mire
-    Ferry (Toxic Mire), the Frost Ford (Frost Vault), the Turret Churn
-    (Shadow Keep) or the Tone Path (Golden Temple)."""
+    Ferry (Toxic Mire), the Frost Ford and the Kite Kennel (Frost Vault),
+    the Turret Churn (Shadow Keep) or the Tone Path (Golden Temple)."""
     return (set(rime_cell_candidates(run_seed, stage)[:1])
             | set(crux_cell_candidates(run_seed, stage)[:1])
-            | set(ferry_cell_candidates(run_seed, stage)[:1]))
+            | set(ferry_cell_candidates(run_seed, stage)[:1])
+            | set(kite_cell_candidates(run_seed, stage)[:1]))

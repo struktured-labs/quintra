@@ -26,6 +26,7 @@
 #include "game/crux_room.h"
 #include "game/ferry_room.h"
 #include "game/ford_room.h"
+#include "game/kite_room.h"
 #include "game/pack_alpha.h"
 #include "game/rime_room.h"
 #include "game/room.h"
@@ -133,6 +134,7 @@ u8 rime_pick_cell(void) BANKED {
     // ford_cell_candidates.
     // Toxic Mire hosts the Mire Ferry (#996) with the Rime chamber's own
     // deepest-free-cell scan below. Mirrored by ferry_cell_candidates.
+    kite_cell = 0xFF;
     if (run_state.world_mode
         || (run_state.bosses_beaten != RIME_STAGE && !crux
             && run_state.bosses_beaten != FERRY_STAGE
@@ -150,7 +152,17 @@ u8 rime_pick_cell(void) BANKED {
         return cell_free(1) ? 1 : 0xFF;
     }
     for (c = (u8)(size - 4); c >= 1; --c) {
+        u8 k;
         if (!cell_free(c)) continue;
+        // Frost Vault's Kite Kennel (#995) takes the next free cell after
+        // the Ford's, under the same altar rule. kite_cell_candidates in
+        // quintra_topology.py mirrors it.
+        if (run_state.bosses_beaten == KITE_STAGE)
+            for (k = (u8)(c - 1); k >= 1; --k) {
+                if (!cell_free(k)) continue;
+                if (!law_lock_cell_is_altar(k)) kite_cell = k;
+                break;
+            }
         // An ambient Law altar owns this cell: the floor simply has no
         // chamber (never fall through, so the Python mirror stays exact).
         return law_lock_cell_is_altar(c) ? 0xFF : c;
@@ -188,6 +200,9 @@ static void rime_restore(void) {
 u8 rime_prepare(void) BANKED {
     u8 i, x, y, lost_alpha = 0;
     rime_live = 0;
+    // Every pocket reloads its art on entry: the Kite Kennel (#995) writes
+    // the Cinder Kite over the Jagger's bank-1 tile.
+    rime_art_ok = 0;
     if (run_state.bosses_beaten == CRUX_STAGE) return crux_prepare();
     if (run_state.bosses_beaten == FERRY_STAGE) return ferry_prepare();
     if (run_state.bosses_beaten == CHURN_STAGE) return churn_prepare();
@@ -253,7 +268,6 @@ u8 rime_prepare(void) BANKED {
     rime_jagger_hold = 0;
     rime_resets = 0;
     rime_frame = 0;
-    rime_art_ok = 0;
     rime_on_plate = 0;
     rime_inside = 0;
     rime_live = 1;
@@ -280,6 +294,7 @@ void rime_reset(void) BANKED {
     if (rime_live == 3) { ferry_reset(); return; }
     if (rime_live == 4) { churn_reset(); return; }
     if (rime_live == 5) { ford_reset(); return; }
+    if (rime_live == 6) { kite_reset(); return; }
     if (rime_live == 7) { tone_reset(); return; }
     rime_restore();
     // Puzzle state only: HP, MP and run-long Pack charges are untouched.
@@ -390,6 +405,7 @@ void rime_tick(void) BANKED {
     if (rime_live == 3) { ferry_tick(); return; }
     if (rime_live == 4) { churn_tick(); return; }
     if (rime_live == 5) { ford_tick(); return; }
+    if (rime_live == 6) { kite_tick(); return; }
     if (rime_live == 7) { tone_tick(); return; }
     new_monsters_in_room = 1;
     rime_frame++;
