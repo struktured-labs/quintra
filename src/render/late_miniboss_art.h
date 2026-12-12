@@ -7,7 +7,7 @@
 /* VRAM bank-1 OBJ tiles (prop | 0x08). 16 tiles a pose: centre 2x2
    first (TL TR BL BR), then the twelve ring tiles row-major. */
 #define GLOAM_TILE_IDLE   88
-#define GLOAM_TILE_TELL   104
+#define GLOAM_TILE_TELL   64
 #define GLOAM_TILE_STRIKE 40
 #define GLOAM_TILE_FLAP   120   /* 8 outer ring tiles */
 

@@ -49,11 +49,14 @@ ring tiles and the markers are appended OAM written by
 and after the bank-25 extras, below slot 35. The hitbox is the 15x15 core,
 as for the Basilisk and the colossi.
 
-Pose tiles are VRAM bank-1 OBJ 88..103 (idle), 104..119 (tell), 40..55
+Pose tiles are VRAM bank-1 OBJ 88..103 (idle), 64..79 (tell), 40..55
 (strike) and 120..127 (the idle wingbeat's eight outer ring tiles).
-Those ranges belong to the Hexa limbs / Cinder Rex roar and the Spider,
-Mire and Hydra bodies; none exists in a Shadow Keep Warden room and each
-owner reloads its art on its own spawn.
+Those ranges belong to the Hexa limbs / Cinder Rex and the stage-3/7 large
+boss bodies; none exists in a Shadow Keep Warden room and each owner
+reloads its art on its own spawn. The tell is not at 104..119: the odd
+bodies' slot A (112..119, `odd_art_load`) is reloaded on every dungeon room
+entry and Pack resume, and Shadow Keep's Hollow Censer shares the Warden
+room with the Reaver.
 
 ## Gloam Reaver (proposed numbers)
 
