@@ -439,6 +439,81 @@ _door_push = {"key": None, "since": 0}
 DOOR_PUSH_FRAMES = 120
 
 
+# #975: the pilot can sit in one spot for 1,000+ frames with live hostiles
+# and no kill. route_to_hostile reverses every beat (the nearest of two
+# sleepers swaps with each 1 px step; a target bobbing 1 px across a lane
+# boundary moves the best firing pose from side to side), or it pushes into
+# a wall it cannot pass (stage-4 room 70: UP at (92,40) for the whole run,
+# a Mirror Moth below). If the pose stays inside a DITHER_BOX px box (a
+# shuttle in a lane spans up to ~28 px: stage-4 room 66, y 84-112) for
+# DITHER_FRAMES frames with no kill, the pilot commits for DITHER_COMMIT
+# frames to a direction that really moves: a perpendicular first (toward the
+# nearest hostile), then the opposite. Attack bits pass through. A kill, a
+# new room, an empty room or a Colossus restarts the watch.
+DITHER_BOX = 24
+DITHER_FRAMES = 300
+DITHER_COMMIT = 40
+DITHER_MIN_TRAVEL = 8
+_dither = {"box": None, "since": 0, "count": 0, "room": None,
+           "commit": 0, "pad": 0, "last_pad": 0}
+
+
+def _dither_escape(obs: dict, last_pad: int) -> int:
+    """A cardinal pad that moves the hero DITHER_MIN_TRAVEL px or more."""
+    px, py = obs["x"], obs["y"]
+    near = min(obs["hostiles"], key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+    if last_pad & (ACTION_UP | ACTION_DOWN):
+        toward = ACTION_RIGHT if near["x"] >= px else ACTION_LEFT
+        side = ACTION_LEFT if toward == ACTION_RIGHT else ACTION_RIGHT
+        back = ACTION_DOWN if last_pad & ACTION_UP else ACTION_UP
+        order = (toward, side, back)
+    else:
+        toward = ACTION_DOWN if near["y"] >= py else ACTION_UP
+        side = ACTION_UP if toward == ACTION_DOWN else ACTION_DOWN
+        back = (ACTION_LEFT if last_pad & ACTION_RIGHT else ACTION_RIGHT) \
+            if last_pad else toward
+        order = (toward, side, back)
+    for pad in order:
+        ex, ey = _path(obs, pad)[-1]
+        if abs(ex - px) + abs(ey - py) >= DITHER_MIN_TRAVEL:
+            return pad
+    return 0
+
+
+def break_dither(obs: dict, action: int, elapsed: int) -> int:
+    """Pass ``action`` through, or hold an escape step while a stall in one
+    spot is being broken (see DITHER_FRAMES)."""
+    hostiles = obs["hostiles"]
+    pad = action & 0x0F
+    if pad:
+        _dither["last_pad"] = pad
+    if _dither["commit"]:
+        _dither["commit"] -= 1
+        if hostiles:
+            return (action & ~0x0F) | _dither["pad"]
+        _dither["commit"] = 0
+    x, y = obs["x"], obs["y"]
+    count = len({(h["x"], h["y"]) for h in hostiles})
+    box = _dither["box"]
+    if (not hostiles or any(h.get("giant") for h in hostiles) or box is None
+            or obs.get("room") != _dither["room"] or count < _dither["count"]
+            or max(box[1], x) - min(box[0], x) > DITHER_BOX
+            or max(box[3], y) - min(box[2], y) > DITHER_BOX):
+        _dither.update(box=[x, x, y, y], since=elapsed, count=count,
+                       room=obs.get("room"))
+        return action
+    box[0], box[1] = min(box[0], x), max(box[1], x)
+    box[2], box[3] = min(box[2], y), max(box[3], y)
+    _dither["count"] = count
+    if elapsed - _dither["since"] >= DITHER_FRAMES:
+        escape = _dither_escape(obs, _dither["last_pad"])
+        _dither.update(box=None)
+        if escape:
+            _dither.update(commit=DITHER_COMMIT - 1, pad=escape)
+            return (action & ~0x0F) | escape
+    return action
+
+
 # #883: Riftwild routing. A field's exits are not gold doors: room.c leaves
 # a world screen wherever the boundary tile is BGT_PATH on a side whose
 # `edges` bit (1 << dir) is set in the generated 6x6 overworld grid. The
@@ -1010,6 +1085,8 @@ def reset_pilot() -> None:
     _world_arrival.update(screen=None, calls=0)
     _door_push.update(key=None, since=0)
     _taps.update(last_pad=0, press_at={})
+    _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
+                   last_pad=0)
 
 
 def dash_macro(obs: dict, pad: int) -> None:
@@ -1252,7 +1329,8 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         _will_press = 0
         return _will_lane | ACTION_A
     _evade["best_hit"] = EVADE_HORIZON + 1
-    action = evade_filter(obs, _controller_action(obs, elapsed))
+    action = evade_filter(
+        obs, break_dither(obs, _controller_action(obs, elapsed), elapsed))
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the
