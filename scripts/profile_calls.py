@@ -17,7 +17,9 @@ speed); LY and DIV read from a hook are not reliable mid-frame clocks.
         python scripts/profile_calls.py boss 2 [--frames 300] [--top 40]
 
 The scenario names are the ones scripts/perf_survey.py uses: "boss N"
-(0-based stage) runs that survey's phase-2 boss setup.
+(0-based stage) runs that survey's phase-2 boss setup; "maxwill N"
+(class id) its max-Will art over eight foes; "crowd N" N crawlers; "claw N"
+#763's Hornet ring.
 """
 import argparse
 import collections
@@ -253,9 +255,36 @@ def scenario_claw(class_id):
     return pb, ps, step
 
 
+def scenario_maxwill(class_id):
+    """perf_survey's "max-Will <hero> +8 foes": eight foes, the MAX art
+    fired, then profiled from the art's first frame (#925)."""
+    import perf_survey as ps
+    from test_will_max import clear_arena
+    from test_will_max_v2 import arm, press_max
+    pb = ps.boot(class_id, clock=ps.BOOT_CLOCK)
+    clear_arena(pb)
+    ps.crowd(pb, 8, x0=40, y0=24)
+    pb.tick(10)
+    arm(pb)
+    if not press_max(pb):
+        raise RuntimeError("MAX did not fire")
+    return pb, ps
+
+
+def scenario_crowd(n):
+    """perf_survey's crowd scenarios: n crawlers, no input (#925)."""
+    import perf_survey as ps
+    from test_will_max import clear_arena
+    pb = ps.boot(0, clock=ps.BOOT_CLOCK)
+    clear_arena(pb)
+    ps.crowd(pb, n)
+    pb.tick(30)
+    return pb, ps
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["boss", "claw"])
+    ap.add_argument("kind", choices=["boss", "claw", "maxwill", "crowd"])
     ap.add_argument("arg", type=int)
     ap.add_argument("--frames", type=int, default=300)
     ap.add_argument("--top", type=int, default=40)
@@ -266,6 +295,12 @@ def main(argv):
 
     if a.kind == "claw":
         pb, ps, step = scenario_claw(a.arg)
+    elif a.kind == "crowd":
+        pb, ps = scenario_crowd(a.arg)
+        step = ps.keep_alive
+    elif a.kind == "maxwill":
+        pb, ps = scenario_maxwill(a.arg)
+        step = ps.keep_alive
     else:
         pb, ps = scenario_boss(a.arg)
         step = ps.keep_alive
