@@ -201,8 +201,44 @@ def test_policy_leaves_rear_lane_before_the_shot():
     assert k == KEY_A + KEY_LEFT
 
 
+def lane_guard(lua, px, py, bodies, skip=None):
+    """facet_ram_lane_away over a fake entity table: bodies = [(kind, x, y,
+    facing, clock)], one per slot from 0."""
+    mem = {}
+    en = 0xC100
+    for i, (kind, x, y, facing, clock) in enumerate(bodies):
+        p = en + i * 28
+        mem.update({p: 2, p + 1: 1, p + 3: x, p + 7: y, p + 15: facing,
+                    p + 17: kind, p + 18: clock})
+    g = lua.globals()
+    g.EN = en
+    lua.execute("function can_step() return true end")
+    g.emu = lua.table_from({"read8": lambda _self, a: mem.get(a, 0)})
+    return g.facet_ram_lane_away(px, py, skip)
+
+
+def test_escort_ram_lane_guard():
+    lua = policy()
+    reaper = (34, 120, 30, 0, 0)
+    # Hunt room (#203): an escort Ram facing west at (60,80) is 10 frames
+    # from its rear shot; the hero fights the Reaper 3px off its rear lane.
+    k = lane_guard(lua, 100, 83, [reaper, (33, 60, 80, 6, 10)])
+    assert k == KEY_DOWN, f"stayed in the escort Ram's rear lane (keys {k})"
+    # Shot not due yet, or hero in front of it, or well off the lane: clear.
+    assert lane_guard(lua, 100, 83, [reaper, (33, 60, 80, 6, 80)]) is None
+    assert lane_guard(lua, 30, 83, [reaper, (33, 60, 80, 6, 10)]) is None
+    assert lane_guard(lua, 100, 100, [reaper, (33, 60, 80, 6, 10)]) is None
+    # The targeted Ram is facet_ram_keys' job, not the guard's.
+    assert lane_guard(lua, 100, 83, [reaper, (33, 60, 80, 6, 10)], skip=1) is None
+    # No live Reaper: an ordinary Ram room keeps main's behaviour.
+    assert lane_guard(lua, 100, 83, [(33, 60, 80, 6, 10)]) is None
+    # A Ram facing north at (60,40): its rear lane runs south along x.
+    assert lane_guard(lua, 55, 90, [reaper, (33, 60, 40, 0, 5)]) == KEY_LEFT
+
+
 def main():
     for fn in (test_policy_out_of_reach_walks_in, test_policy_inside_gate_attacks,
+               test_escort_ram_lane_guard,
                test_policy_wall_rear_never_crosses_body,
                test_policy_open_rear_goes_round, test_policy_point_blank_backs_out,
                test_policy_leaves_rear_lane_before_the_shot,

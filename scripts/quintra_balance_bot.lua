@@ -4728,6 +4728,58 @@ function facet_ram_cell_open(x, y)
     return body_walkable(math.floor((x + 8) / 8), math.floor((y + 12) / 8))
 end
 
+-- Any live Facet Ram's rear shot (6 damage) lands on whoever stands in its
+-- rear lane when its clock runs out, but facet_ram_keys only guards that
+-- lane while the Ram is the target. In the Reaper hunt rooms the pilot
+-- fought the Reaper or a Hornet from inside an escort Ram's rear lane and
+-- the shot cut it to one heart, seen two frames before impact (#203). Step
+-- out of every such lane whose clock is inside the warning window; returns
+-- the key, or nil when the hero is clear. QUINTRA_BOT_RAM_LANE_GUARD=0 off.
+-- Only while a Stage Reaper is alive: on the fixed-room harness it turned
+-- hunt deaths 19 -> 15 of 22 and exits 3 -> 6, but in ordinary Ram rooms it
+-- cost slightly (301 rooms: 5 better, 11 worse), so elsewhere the targeted
+-- rear-lane rule in facet_ram_keys stands alone.
+RAM_LANE_GUARD = os.getenv("QUINTRA_BOT_RAM_LANE_GUARD") ~= "0"
+function facet_ram_lane_away(px, py, skip_slot)
+    if EN == 0 or not RAM_LANE_GUARD then return nil end
+    local hunt = false
+    for i = 0, 31 do
+        local p = EN + i * 28
+        if emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
+            and emu:read8(p + 17) == 34 then
+            hunt = true
+            break
+        end
+    end
+    if not hunt then return nil end
+    for i = 0, 31 do
+        local p = EN + i * 28
+        if i ~= skip_slot and emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
+            and emu:read8(p + 17) == 33
+            and emu:read8(p + 18) <= FACET_RAM_SHOT_WARN then
+            local rx, ry = emu:read8(p + 3), emu:read8(p + 7)
+            local facing = emu:read8(p + 15) % 8
+            local behind = (facing == 0 and py > ry) or (facing == 2 and px < rx)
+                or (facing == 4 and py < ry) or (facing == 6 and px > rx)
+            local vertical = facing == 0 or facing == 4
+            local off = vertical and (px - rx) or (py - ry)
+            if behind and math.abs(off) < 16 then
+                local a, b
+                if vertical then
+                    a = off >= 0 and KEY_RIGHT or KEY_LEFT
+                else
+                    a = off >= 0 and KEY_DOWN or KEY_UP
+                end
+                b = (a == KEY_RIGHT and KEY_LEFT) or (a == KEY_LEFT and KEY_RIGHT)
+                    or (a == KEY_DOWN and KEY_UP) or KEY_DOWN
+                if can_step(px, py, a) then return a end
+                if can_step(px, py, b) then return b end
+            end
+        end
+    end
+    return nil
+end
+
 function facet_ram_keys(px, py, dx, dy, target, held_style)
     local facing = target.state % 8
     local rear_x, rear_y = target.x, target.y
@@ -6890,6 +6942,13 @@ while frames < LIMIT do
         -- Too close to the Reaper's body: step clear, keeping A/B so a
         -- lined-up shot or strike still fires (#203).
         keys = reaper_body_away(px, py) | (keys & (KEY_A | KEY_B))
+    elseif world_mode == 0 and dodge_phase == 0
+        and facet_ram_lane_away(px, py,
+            target and target.kind == 33 and target.slot or nil) then
+        -- An escort Ram's rear shot is due and the hero is in its lane.
+        keys = facet_ram_lane_away(px, py,
+            target and target.kind == 33 and target.slot or nil)
+            | (keys & (KEY_A | KEY_B))
     elseif body_dash_ready and target and world_mode == 0 and dodge_phase == 0 then
         local dx, dy = px - target.x, py - target.y
         if math.abs(dx) >= math.abs(dy) then
