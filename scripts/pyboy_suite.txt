@@ -206,6 +206,7 @@ scripts/test_riftwild_phase.py
 scripts/test_riftwild_polish.py
 scripts/test_riftwild_terrain_map.py
 scripts/test_rime_room.py
+scripts/test_ferry_room.py
 scripts/test_room_respawn.py
 scripts/test_run_clock.py
 scripts/test_rush_card.py

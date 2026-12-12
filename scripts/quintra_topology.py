@@ -350,18 +350,7 @@ def rime_cell_candidates(run_seed: int, stage: int) -> list[int]:
     """
     if stage != RIME_STAGE:
         return []
-    size = dungeon_size(stage)
-    entry = dungeon_entry_cell(size, run_seed, stage)
-    cache = dungeon_cache_cell(size, run_seed, stage)
-    host = veil_host_cell(run_seed, stage)
-    roles = set(mission_graph(size, run_seed, stage)["sequence"])
-    out = []
-    for cell in range(size - 4, 0, -1):
-        if (cell in (entry, cache, host) or cell in _RIME_LANDMARKS
-                or cell % 6 == 0 or cell in roles):
-            continue
-        out.append(cell)
-    return out
+    return _deepest_free_cells(run_seed, stage)
 
 
 CRUX_STAGE = 2
@@ -387,8 +376,32 @@ def crux_cell_candidates(run_seed: int, stage: int) -> list[int]:
     return [c for c in free if c >= 3] + [c for c in free if c == 1]
 
 
+FERRY_STAGE = 4
+
+
+def ferry_cell_candidates(run_seed: int, stage: int) -> list[int]:
+    """Mirror the Mire Ferry's (#996) scan in rime_pick_cell: Toxic Mire
+    uses the Rime chamber's deepest-free-cell order."""
+    if stage != FERRY_STAGE:
+        return []
+    return _deepest_free_cells(run_seed, stage)
+
+
+def _deepest_free_cells(run_seed: int, stage: int) -> list[int]:
+    size = dungeon_size(stage)
+    entry = dungeon_entry_cell(size, run_seed, stage)
+    cache = dungeon_cache_cell(size, run_seed, stage)
+    host = veil_host_cell(run_seed, stage)
+    roles = set(mission_graph(size, run_seed, stage)["sequence"])
+    return [cell for cell in range(size - 4, 0, -1)
+            if not (cell in (entry, cache, host) or cell in _RIME_LANDMARKS
+                    or cell % 6 == 0 or cell in roles)]
+
+
 def rime_reserved_cells(run_seed: int, stage: int) -> set[int]:
     """The cell that hosts an authored chamber: the first candidate of the
-    Rime chamber (Verdant Hollow) or of the Crucible (Ember Depths)."""
+    Rime chamber (Verdant Hollow), the Crucible (Ember Depths) or the Mire
+    Ferry (Toxic Mire)."""
     return (set(rime_cell_candidates(run_seed, stage)[:1])
-            | set(crux_cell_candidates(run_seed, stage)[:1]))
+            | set(crux_cell_candidates(run_seed, stage)[:1])
+            | set(ferry_cell_candidates(run_seed, stage)[:1]))
