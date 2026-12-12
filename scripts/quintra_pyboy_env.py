@@ -431,6 +431,8 @@ class QuintraPyBoyEnv:
             "difficulty": "easy" if mem[rs + 26] else "normal",
             "victory": bool(mem[rs + 10]),
             "class_id": mem[player],
+            # player.waygear_owned: bit 0 Glove, 1 Raft, 2 Hook (#893).
+            "waygear_owned": mem[player + 44],
             "hp_max": mem[player + 1], "hp": mem[player + 2],
             "mp_max": mem[player + 3], "mp": mem[player + 4],
             "x": self._u16(mem, player + 9),

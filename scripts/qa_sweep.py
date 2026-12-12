@@ -54,27 +54,10 @@ KNOWN_SOLID = {0, 2, 4, 5, 6, 8, 21, 22, 24, 25, 26, 27, 28, 29, 30, 32, 37, 38,
 # otherwise floor 19 reads as tile 147 mid-build (#891).
 
 
-# WAYGEAR_TILE_PASSABLE (game/waygear.h): gate tiles a hero crosses with an
-# innate ability or owned waygear. The pilot's pose_open treats them all as
-# solid, so in_wall used to flag Picsean swimming (#892).
+# WAYGEAR_TILE_PASSABLE (game/waygear.h), shared with the pilot
+# (run_pyboy_checkpoints.passable_gates). The detector reads the gates the
+# hero playing may cross as floor (#892).
 PLAYER_WAYGEAR = 44  # player.waygear_owned: bit 0 Glove, 1 Raft, 2 Hook
-GATE_BOULDER, GATE_WATER, GATE_CHASM, GATE_THORNS, GATE_VENT = 100, 101, 102, 103, 104
-WILD_WATER, WILD_HOLE = 97, 108
-
-
-def passable_gates(class_id: int, owned: int) -> set[int]:
-    gates: set[int] = set()
-    if class_id == 1 or owned & 1:
-        gates.add(GATE_BOULDER)
-    if class_id == 3 or owned & 2:
-        gates |= {GATE_WATER, WILD_WATER}
-    if class_id == 2 or owned & 4:
-        gates |= {GATE_CHASM, WILD_HOLE}
-    if class_id == 0:
-        gates.add(GATE_THORNS)
-    if class_id == 4:
-        gates.add(GATE_VENT)
-    return gates
 
 
 def hero_pose_open(pose_open, obs: dict, px: int, py: int, gates: set[int]) -> bool:
@@ -116,7 +99,8 @@ def run_task(task: dict) -> dict:
     from PIL import Image
     from pyboy import PyBoy
     from quintra_pyboy_env import QuintraPyBoyEnv
-    from run_pyboy_checkpoints import WALKABLE, controller_action, pose_open
+    from run_pyboy_checkpoints import (WALKABLE, controller_action, passable_gates,
+                                       pose_open)
 
     out = Path(task["out"]) / task["name"]
     out.mkdir(parents=True, exist_ok=True)
