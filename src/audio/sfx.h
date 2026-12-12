@@ -59,6 +59,9 @@ void sfx_play_rune_echo(u8 step) BANKED;
 // Final accepted note: env 0xF7, 56-frame claim, and in the same call
 // arms the ducked delayed puzzle fanfare (40f pitch, CH4 breath, 8f, CH1).
 void sfx_play_rune_final(u8 step) BANKED;
+// The Tone Path's wrong shove (#1013): a sour F5-E5 pair, 24-frame claim.
+void sfx_play_tone_miss(void) BANKED;
+void sfx_arm_tone_miss_note2(void);
 // Sequence puzzles call this instead of sfx_play(SFX_PUZZLE) so the last
 // floor note is audible before the fanfare takes CH1. Gameplay is not delayed.
 // Prefer sfx_play_rune_final() at a solve; this remains the delay arm.

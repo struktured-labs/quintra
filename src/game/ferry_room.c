@@ -19,6 +19,7 @@
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/rime_room.h"
+#include "game/tone_room.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/hud.h"
@@ -121,6 +122,8 @@ u8 ferry_attr_at(u8 x, u8 y, u8 tile) BANKED {
     if (rime_live == 5)
         return (tile == BGT_FLOOR2 && x >= (u8)(FORD_X0 - 1))
             ? BGPAL_CRYSTAL : 0xFF;
+    // The Tone Path's socket (#1013, rime_live 7) is gold floor.
+    if (rime_live == 7) return TONE_SOCKET_ATTR(x, y, tile);
     if (tile != BGT_FLOOR2 || x < FERRY_X0 || x >= (u8)(FERRY_X0 + FERRY_W)
         || y < WY(FERRY_LANE_Y) || y > WY(FERRY_PREVIEW_Y)) return 0xFF;
     return FERRY_BELT_ATTR(x, y);

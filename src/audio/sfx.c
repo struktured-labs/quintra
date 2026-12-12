@@ -26,6 +26,7 @@
 #define PEND_REFUSE_NOTE2 17
 #define PEND_PUZZLE_DELAY 18
 #define PEND_PUZZLE_BREATH 19
+#define PEND_TONE_MISS_NOTE2 20
 
 static u8 pend_kind;
 static u8 pend_timer;
@@ -276,6 +277,12 @@ static void start_puzzle_fanfare(void) {
     melody_lock(MELODY_PRIORITY_SECRET, 45);
 }
 
+// The Tone Path's miss (#1013): F5 then a falling E5 10 frames later.
+void sfx_arm_tone_miss_note2(void) {
+    pend_kind = PEND_TONE_MISS_NOTE2;
+    pend_timer = 10;
+}
+
 void sfx_play_puzzle_after_note(void) {
     // The final rune already owns CH1. Hold the pitch 40 frames, then the
     // fanfare starts on CH4 for 8 frames before taking CH1, so the last
@@ -332,6 +339,9 @@ static void advance_pending_sfx(void) {
     switch (pend_kind) {
         case PEND_PORTAL_ARRIVE:
             ch1(0x26, 0x40, 0xA2, 1720);
+            break;
+        case PEND_TONE_MISS_NOTE2:
+            ch1(0x00, 0x80, 0x93, 1849);               // E5, falling
             break;
         case PEND_REFUSE_NOTE2:
             NR12_REG = 0x92;                           // retrigger, env (9,down,2)

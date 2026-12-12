@@ -16,6 +16,7 @@
 #include "game/projectile.h"
 #include "game/puzzle.h"
 #include "game/rime_room.h"
+#include "game/tone_room.h"
 #include "game/sun_lattice.h"
 #include "game/room.h"
 #include "game/bomb_wall.h"
@@ -45,12 +46,13 @@ u8 selected_tool;  // global so headless tests can read Pack focus
 // consumes it once after DISPLAY_ON; ordinary gameplay pays no polling call.
 static u8 pending_tool = 0xFF;
 
-// The Frost Ford (rime_live 5, #994) has no Pipes: its one extra row,
-// TOOL_PIPES, is RESET ROOM.
-#define PIPES_ROW(t) ((t) == TOOL_PIPES && rime_live != 5)
+// The Frost Ford (rime_live 5, #994) and the Tone Path (7, #1013) have no
+// Pipes: their one extra row, TOOL_PIPES, is RESET ROOM.
+#define NO_PIPES (rime_live == 5 || rime_live == 7)
+#define PIPES_ROW(t) ((t) == TOOL_PIPES && !NO_PIPES)
 
 static u8 tool_total(void) {
-    return rime_live ? (rime_live == 5 ? 5 : 6) : TOOL_COUNT;
+    return rime_live ? (NO_PIPES ? 5 : 6) : TOOL_COUNT;
 }
 
 static u8 tool_count(u8 id) {
@@ -304,7 +306,8 @@ static void tool_chime(void) {
             u8 next = run_state_dungeon_cell_neighbor(here, dir);
             if (next != 0xFF) run_state_reveal_dungeon_cell(next);
         }
-        if (!secret_merchant_chime()) puzzle_chime_reveal();
+        // In the Tone Path the chime plays the pocket's phrase (#1013).
+        if (!tone_chime() && !secret_merchant_chime()) puzzle_chime_reveal();
         bomb_wall_chime();
     } else riftwild_den_chime();
     room_shake(1, 12);

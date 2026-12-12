@@ -169,8 +169,8 @@ static void rime_draw(void) {
     u8 full = (!rime_charge && !room_freeze_beats) ? 1 : 0;
     /* Frozen: Stop's ice blue. The Jagger never flashes: no hit state. */
     u8 pal = room_freeze_beats ? 3 : 0;
-    /* Frost Ford (#994): BG plates only, no Jagger. */
-    if (rime_live == 5) return;
+    /* Frost Ford (#994) and Tone Path (#1013): BG tiles only, no actors. */
+    if (rime_live == 5 || rime_live == 7) return;
     if (!room_freeze_beats && !rime_jagger_hold
         && ((entity_anim_counter >> 3) & 1)) t = RIME_TILE_JAGGER_WALK;
     if (rime_charge)

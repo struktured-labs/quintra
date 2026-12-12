@@ -54,6 +54,10 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   #925): built and read only inside one shot sweep
 //                   (combat_player_shots), which never builds a room, and
 //                   dropped before every hit, whose reward snap may flood
+//   bytes 620..641  the Tone Path pocket's state (tone_room.h, #1013):
+//                   rebuilt by tone_prepare on every entry to its room, and
+//                   below byte 608 the flood holds every cell it can queue;
+//                   the Riftwild fit maps above never build a dungeon room
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood
