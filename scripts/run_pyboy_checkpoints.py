@@ -245,6 +245,7 @@ def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
 
 BGT_DOOR = 3
 DOOR_EXIT_MARGIN = 12
+DASH_EXIT_MARGIN = 28       # a dodge-dash lunges ~20 px, plus input lag (#883)
 
 
 def steps_out_door(obs: dict, pad: int,
@@ -263,9 +264,15 @@ def steps_out_door(obs: dict, pad: int,
     tiles, room_w, room_h = observation_grid(obs)
     px, py = obs["x"], obs["y"]
 
+    # #883: a Riftwild field is left over a boundary path tile, not a gold
+    # door. Without this a retreat from a field enemy beside the arrival edge
+    # backed the hero onto the previous screen, and the next screen's arrival
+    # did the same: a two-field shuttle (21/27, 8/14, 2/3).
+    exits = (BGT_DOOR, BGT_PATH) if obs.get("world_mode") else (BGT_DOOR,)
+
     def door(tx: int, ty: int) -> bool:
         return (0 <= tx < room_w and 0 <= ty < room_h
-                and tiles[ty * room_w + tx] == BGT_DOOR)
+                and tiles[ty * room_w + tx] in exits)
 
     row, col = (py + 12) // 8, (px + 8) // 8
     return ((dx < 0 and px <= margin and door(0, row))
@@ -327,8 +334,157 @@ _door_push = {"key": None, "since": 0}
 DOOR_PUSH_FRAMES = 120
 
 
+# #883: Riftwild routing. A field's exits are not gold doors: room.c leaves
+# a world screen wherever the boundary tile is BGT_PATH on a side whose
+# `edges` bit (1 << dir) is set in the generated 6x6 overworld grid. The
+# room router only knew tile 3 at the 20x17 door columns, so on a field it
+# found no exit and cycled directions (50/50 Riftwild QA runs, no progress).
+# The route follows the mission spine the compass shows: the region's
+# Warden first, then its woken arch (regional_riftwild.c).
+BGT_PATH = 36
+BGT_PORTAL = 34
+WORLD_W = 6
+WORLD_GUARDS = (3, 17, 29)
+WORLD_GATES = (8, 21, 34)
+WORLD_GUARD_BITS = (0x04, 0x08, 0x10)
+WORLD_GATE_CELL = (10, 8)       # procgen.c: room_tilemap[8][10] = BGT_PORTAL
+_blocked_world_edges: set = set()
+_world_edges_cache: list | None = None
+# The first observations on a new screen still carry the previous screen's
+# tiles and pose (the field streams in behind DISPLAY_OFF), and routing on
+# them struck live exits (14 N/E after arriving from 8). Hold that long.
+WORLD_SETTLE_CALLS = 8
+_world_arrival = {"screen": None, "calls": 0}
+
+
+def world_edges() -> list[int]:
+    """The 36 `edges` masks of the generated Riftwild grid (codegen output)."""
+    global _world_edges_cache
+    if _world_edges_cache is None:
+        text = (ROOT / "src/generated/zelda_overworld.c").read_text()
+        grid = text.split("_zelda_grid_1[36] = {", 1)[1].split("};", 1)[0]
+        edges = [int(m) for m in re.findall(r"\.edges=(\d+)", grid)]
+        if len(edges) != WORLD_W * WORLD_W:
+            raise RuntimeError(f"zelda_overworld.c: {len(edges)} edges, want 36")
+        _world_edges_cache = edges
+    return _world_edges_cache
+
+
+def world_goal_screen(obs: dict) -> tuple[int, bool]:
+    """(goal screen, is the woken arch) for the current region step,
+    mirroring regional_riftwild.c current_region_step()."""
+    step = (max(obs.get("bosses", 1), 1) - 1) % 3
+    cleared = bool(obs.get("riftwild_flags", 0) & WORLD_GUARD_BITS[step])
+    return (WORLD_GATES[step], True) if cleared else (WORLD_GUARDS[step], False)
+
+
+def world_next_dir(screen: int, goal: int) -> int | None:
+    """First cardinal step of a shortest path over the open graph edges."""
+    edges = world_edges()
+    if not 0 <= screen < WORLD_W * WORLD_W:
+        return None
+    parent = {screen: None}
+    queue = [screen]
+    for cur in queue:
+        if cur == goal:
+            break
+        x, y = cur % WORLD_W, cur // WORLD_W
+        for d, (dx, dy) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
+            nx, ny = x + dx, y + dy
+            if (edges[cur] >> d) & 1 and 0 <= nx < WORLD_W and 0 <= ny < WORLD_W \
+                    and (cur, d) not in _blocked_world_edges:
+                nxt = ny * WORLD_W + nx
+                if nxt not in parent:
+                    parent[nxt] = (cur, d)
+                    queue.append(nxt)
+    if goal not in parent or goal == screen:
+        return None
+    node = goal
+    while parent[node][0] != screen:
+        node = parent[node][0]
+    return parent[node][1]
+
+
+def world_edge_goals(tiles: list[int], room_w: int, room_h: int,
+                     direction: int) -> list[tuple[int, int]]:
+    """Grid-aligned poses whose push crosses an open boundary path tile
+    (room.c door detection: N/S read column (x+8)>>3, E/W row (y+12)>>3)."""
+    if direction == 0:
+        return [(x, 1) for x in range(room_w - 1) if tiles[x] in (3, BGT_PATH)]
+    if direction == 2:
+        # The push down sets both feet columns (x, x + 1) on the last row,
+        # so the second must be walkable too, not a tree beside the path.
+        row = (room_h - 1) * room_w
+        return [(x, room_h - 2) for x in range(room_w - 1)
+                if tiles[row + x] in (3, BGT_PATH)
+                and tiles[row + x + 1] in WALKABLE]
+    col = room_w - 1 if direction == 1 else 0
+    return [(room_w - 2 if direction == 1 else 0, y) for y in range(room_h - 1)
+            if tiles[y * room_w + col] in (3, BGT_PATH)]
+
+
+def route_world(obs: dict) -> int | None:
+    """Walk a Riftwild field toward the next screen on the mission spine, or
+    onto the woken arch. None when there is no route (the caller falls back
+    to the room router)."""
+    screen = obs.get("world_screen", 0xFF)
+    if _world_arrival["screen"] != screen:
+        _world_arrival.update(screen=screen, calls=0)
+    _world_arrival["calls"] += 1
+    if _world_arrival["calls"] <= WORLD_SETTLE_CALLS:
+        return 0
+    tiles, room_w, room_h = observation_grid(obs)
+    goal, is_gate = world_goal_screen(obs)
+    start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
+             max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
+    if screen == goal:
+        if not is_gate:
+            # The Warden's field: the hostile branch fights it once it shows.
+            # Until then hold the arrival pose rather than wander off-screen.
+            return 0
+        goals = {WORLD_GATE_CELL}
+        if start in goals:
+            gx, gy = WORLD_GATE_CELL[0] * 8 - 2, WORLD_GATE_CELL[1] * 8 - 8
+            # Aligned, the feet centre (x+8, y+12) is on the portal tile.
+            return axis_action(gx - obs["x"], gy - obs["y"]) \
+                if (obs["x"], obs["y"]) != (gx, gy) else 0
+        found, parent = _bfs(tiles, room_w, room_h, start, goals)
+        if found is None:
+            return None
+        while parent[found] != start:
+            found = parent[found]
+        return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
+    if not cell_open(tiles, room_w, room_h, *start):
+        # Shoved off the grid (a knockback, a slide past a corner): the BFS
+        # reaches nothing from here, which would strike every side at once.
+        return None
+    # Try graph routes until one leaves through an exit this pose can reach;
+    # a side cut off by water or a closed tool gate is struck for this state.
+    for _ in range(4):
+        direction = world_next_dir(screen, goal)
+        if direction is None:
+            return None
+        goals = set(world_edge_goals(tiles, room_w, room_h, direction))
+        found, parent = _bfs(tiles, room_w, room_h, start, goals)
+        if found is not None:
+            break
+        _blocked_world_edges.add((screen, direction))
+    else:
+        return None
+    if start in goals:
+        dx, dy = ((0, -1), (1, 0), (0, 1), (-1, 0))[direction]
+        return grid_step_action(obs, start, dx, dy)
+    while parent[found] != start:
+        found = parent[found]
+    return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
+
+
 def route_to_exit(obs: dict, elapsed: int) -> int:
     """Path a champion-sized footprint to a non-return boundary door."""
+    if obs.get("world_mode"):
+        action = route_world(obs)
+        if action is not None:
+            return action
     tiles, room_w, room_h = observation_grid(obs)
 
     edge_goals = {
@@ -680,6 +836,8 @@ def reset_pilot() -> None:
     _dash.update(seq=[], ready_at=None)
     _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0)
     _blocked_doors.clear()
+    _blocked_world_edges.clear()
+    _world_arrival.update(screen=None, calls=0)
     _door_push.update(key=None, since=0)
     _taps.update(last_pad=0, press_at={})
 
@@ -796,6 +954,13 @@ def controller_action(obs: dict, elapsed: int) -> int:
         if (not deliberate and obs["hostiles"] and recent
                 and steps_out_door(obs, bit, DOOR_EXIT_MARGIN + DASH_TRAVEL)):
             action &= ~bit
+            if obs.get("world_mode") and not action & 0x0F:
+                # #883: on a field the same drop pinned the hero beside an
+                # exit for good (a stationary enemy's firing pose lay past
+                # it). Field fights are optional: travel the route instead.
+                alt = (route_world(obs) or 0) & 0x0F
+                if not alt & bit:
+                    action |= alt
         else:
             _taps["press_at"][bit] = (elapsed, counter)
     _taps["last_pad"] = action & 0x0F
@@ -836,12 +1001,23 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         # same door and backed out again: a two-room shuttle (stage 1 and 3
         # courts). Hold the pose and keep the attack bits instead.
         action &= ~0x0F
+        if obs.get("world_mode"):
+            # #883: Riftwild fights are optional (room.c keeps every graph
+            # exit fleeable). Holding still here pinned the hero on a field's
+            # edge for 10,000 frames under a stationary enemy whose firing
+            # pose lay across the exit. Travel on along the mission route.
+            action |= (route_world(obs) or 0) & 0x0F
     counter = obs.get("loop_counter", 0)
     if (_evade["best_hit"] <= DASH_TRIGGER and not obs["iframes"]
             and (_dash["ready_at"] is None
                  or ((counter - _dash["ready_at"]) & 0xFFFF) < 0x8000)):
         # Walking cannot clear it: dodge-dash the best escape direction.
-        dash_macro(obs, _evade["best_pad"] or (action & 0x0F))
+        pad = _evade["best_pad"] or (action & 0x0F)
+        if obs.get("world_mode") and steps_out_door(obs, pad, DASH_EXIT_MARGIN):
+            # #883: the ~20 px lunge crossed a field's boundary path and
+            # dropped the hero back onto the previous screen mid-fight.
+            pad = 0
+        dash_macro(obs, pad)
         if _dash["seq"]:
             return _dash["seq"].pop(0)
     will = will_max_lane(obs)
@@ -911,6 +1087,17 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             else:
                 dodge = ACTION_RIGHT if shot["x"] < px + 8 else ACTION_LEFT
             return dodge | ACTION_B
+    if obs["hostiles"] and obs.get("world_mode") and (
+            obs.get("world_screen") != world_goal_screen(obs)[0]
+            or world_goal_screen(obs)[1]):
+        # #883: a Riftwild field's fights are optional; only the regional
+        # Warden's kill wakes the arch. Duelling field packs kept the pilot
+        # off its route (a regrowing BrambleSpr held one hero on screen 23
+        # for 10,000 frames). Off the Warden's field, travel and fire along
+        # the way; evade_filter still steps off incoming shots.
+        step = route_world(obs)
+        if step:
+            return step | ACTION_A
     if obs["hostiles"]:
         enemy = min(obs["hostiles"],
                     key=lambda item: abs(item["x"] - px) + abs(item["y"] - py))
