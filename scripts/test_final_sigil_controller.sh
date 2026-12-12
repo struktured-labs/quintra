@@ -8,8 +8,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-TMP="$(mktemp -d /tmp/quintra-final-sigil-controller.XXXXXX)"
-CSV="$TMP/run.csv"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/quintra-final-sigil-controller.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+CSV="$TMP/holds.csv"
 STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-09-entry-picsean-easy.ss0"
 test -s "$STATE"
 bash "$ROOT/scripts/check_mgba_state_rom.sh" "$(dirname "$STATE")" "$ROM"
@@ -17,25 +18,38 @@ bash "$ROOT/scripts/check_mgba_state_rom.sh" "$(dirname "$STATE")" "$ROM"
 # The subject is the Void Sanctum route, not a nine-dungeon Normal run. The
 # old power-on Normal seed 14 died in room 4 once Picsean started on 3-5
 # hearts (#479), so the Sigil was never reached (#603). Resume Picsean on
-# Easy at the stage-9 entry instead. Needs `make mgba-state-smoke`. On
-# 02cdf367 it collects every Sigil and wins at frame ~30k.
+# Easy at the stage-9 entry instead. Needs `make mgba-state-smoke`.
+#
+# Several trajectories, every one must win (#914). One resumed trajectory
+# flipped on #897 and #903 with no gameplay change: each time a latent bot
+# hole (#911) sat on the new route. Removal check on f458c4dc, holds 0 3 7
+# 11 17: main won 5/5 at frames 29.6k-32.8k; without #911's immortal-Bubble
+# skip hold 17 died to a Bubble in room 213; without its sleeping-Reaper
+# rule hold 0 timed out at 60k. "Most holds win" would have hidden both, so
+# every hold must win. test_picsean_victory_replay.sh covers holds 3 and 11.
+HOLDS="${QUINTRA_FINAL_SIGIL_HOLDS:-0 7 17}"
+# shellcheck disable=SC2086
 QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
   QUINTRA_BOT_EASY=1 QUINTRA_BALANCE_RUNS=1 QUINTRA_BALANCE_CLASSES=3 \
-  QUINTRA_BALANCE_FRAMES=60000 QUINTRA_BALANCE_HOST_TIMEOUT=2400 \
-  QUINTRA_MGBA_SAVE_DIR="$TMP/save" QUINTRA_BALANCE_OUT="$CSV" \
-  QUINTRA_BALANCE_SKIP_REPORT=1 \
-  bash "$ROOT/scripts/run_balance_bot.sh" "$ROM" >/dev/null
+  QUINTRA_BALANCE_FRAMES=60000 QUINTRA_BALANCE_HOST_TIMEOUT=840 \
+  TMPDIR="$TMP" bash "$ROOT/scripts/balance_holds.sh" "$ROM" "$CSV" $HOLDS
 
 awk -F, '
   NR == 1 { for (i = 1; i <= NF; ++i) col[$i] = i; next }
-  NR == 2 {
+  {
+    n++
+    h = $(col["hold"])
     if ($(col["victory"]) != 1 || $(col["bosses"]) != 9 || $(col["frames"]) >= 60000) {
-      print "[final-sigil-controller] the Void Sanctum run did not finish" > "/dev/stderr"
-      exit 1
+      printf "[final-sigil-controller] hold %s: the Void Sanctum run did not finish (bosses %s, frames %s, death source %s room %s)\n", \
+        h, $(col["bosses"]), $(col["frames"]), $(col["death_source"]), $(col["death_room"]) > "/dev/stderr"
+      bad = 1
+    } else {
+      line = line sprintf(" h%s=%s", h, $(col["frames"]))
     }
-    printf "[final-sigil-controller] PASS bosses=%s frames=%s\n", \
-      $(col["bosses"]), $(col["frames"])
-    found = 1
   }
-  END { if (!found) exit 1 }
+  END {
+    if (!n) { print "[final-sigil-controller] no result rows" > "/dev/stderr"; exit 1 }
+    if (bad) exit 1
+    printf "[final-sigil-controller] PASS bosses=9 on %d holds, frames%s\n", n, line
+  }
 ' "$CSV"

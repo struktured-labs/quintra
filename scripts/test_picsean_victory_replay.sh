@@ -22,9 +22,8 @@ fi
 bash "$ROOT/scripts/check_mgba_state_rom.sh" "$(dirname "$STATE")" "$ROM"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/quintra-picsean-victory.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-CSV="$TMP/run.csv"
+CSV="$TMP/holds.csv"
 TRACE_DIR="$TMP/traces"
-TRACE="$TRACE_DIR/run-1-class-3-1.trace"
 RESULT="$TMP/replay.result"
 MGBA_BIN="${QUINTRA_MGBA_BIN:-mgba-headless}"
 # Collision prediction avoids abandoning a valid route for a projectile whose
@@ -32,6 +31,11 @@ MGBA_BIN="${QUINTRA_MGBA_BIN:-mgba-headless}"
 # only; the cartridge's Easy assist, enemies, procgen, and bosses remain real.
 THREAT_POLICY="${QUINTRA_VICTORY_THREAT_POLICY:-collision}"
 FRAME_BUDGET="${QUINTRA_VICTORY_FRAME_BUDGET:-60000}"
+# Several trajectories, every one must win (#914): see the removal check in
+# test_final_sigil_controller.sh, which covers holds 0 7 17. The replay
+# proves the first hold's recorded buttons, idle hold frames included.
+HOLDS="${QUINTRA_VICTORY_HOLDS:-3 11}"
+REPLAY_HOLD="${HOLDS%% *}"
 
 RS=$(awk '/DEF _run_state / {print $3}' "$NOI")
 PL=$(awk '/DEF _player / {print $3}' "$NOI")
@@ -40,30 +44,32 @@ TM=$(awk '/DEF _room_tilemap / {print $3}' "$NOI")
 LS=$(awk '/DEF _loop_current_screen / {print $3}' "$NOI")
 FC=$(awk '/DEF _loop_frame_counter / {print $3}' "$NOI")
 
+# shellcheck disable=SC2086
 QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
   QUINTRA_BALANCE_RUNS=1 QUINTRA_BALANCE_CLASSES=3 \
-  QUINTRA_BALANCE_FRAMES="$FRAME_BUDGET" QUINTRA_BALANCE_HOST_TIMEOUT=2400 \
+  QUINTRA_BALANCE_FRAMES="$FRAME_BUDGET" QUINTRA_BALANCE_HOST_TIMEOUT=840 \
   QUINTRA_BOT_EASY=1 \
   QUINTRA_BOT_THREAT_POLICY="$THREAT_POLICY" \
-  QUINTRA_MGBA_SAVE_DIR="$TMP/save" QUINTRA_BALANCE_SKIP_REPORT=1 \
-  QUINTRA_BALANCE_TRACE_DIR="$TRACE_DIR" QUINTRA_BALANCE_OUT="$CSV" \
-  bash "$ROOT/scripts/run_balance_bot.sh" "$ROM" >/dev/null
+  QUINTRA_HOLD_TRACE_DIR="$TRACE_DIR" TMPDIR="$TMP" \
+  bash "$ROOT/scripts/balance_holds.sh" "$ROM" "$CSV" $HOLDS
 
 awk -F, -v frame_budget="$FRAME_BUDGET" '
   NR == 1 { for (i = 1; i <= NF; ++i) col[$i] = i; next }
-  NR == 2 {
+  {
+    n++
+    h = $(col["hold"])
     if ($(col["victory"]) != 1 || $(col["bosses"]) != 9) {
-      print "[picsean-victory] controller did not finish all nine bosses" > "/dev/stderr"
-      exit 1
+      printf "[picsean-victory] hold %s: controller did not finish all nine bosses (bosses %s, frames %s, death source %s room %s)\n", \
+        h, $(col["bosses"]), $(col["frames"]), $(col["death_source"]), $(col["death_room"]) > "/dev/stderr"
+      bad = 1
+    } else if ($(col["frames"]) >= frame_budget) {
+      printf "[picsean-victory] hold %s: frame budget exceeded\n", h > "/dev/stderr"
+      bad = 1
     }
-    if ($(col["frames"]) >= frame_budget) {
-      print "[picsean-victory] frame budget exceeded" > "/dev/stderr"
-      exit 1
-    }
-    found = 1
   }
-  END { if (!found) exit 1 }
+  END { if (!n || bad) exit 1 }
 ' "$CSV"
+TRACE="$TRACE_DIR/hold-$REPLAY_HOLD.trace"
 test -s "$TRACE"
 
 env QUINTRA_RS_ADDR="$RS" QUINTRA_PL_ADDR="$PL" QUINTRA_EN_ADDR="$EN" \
@@ -86,4 +92,4 @@ test -s "$RESULT"
 grep -q '^PASS ' "$RESULT"
 grep -q 'bosses=9' "$RESULT"
 grep -q 'won=1' "$RESULT"
-echo "[picsean-victory] replay $(cat "$RESULT")"
+echo "[picsean-victory] PASS holds $HOLDS won; hold $REPLAY_HOLD replay $(cat "$RESULT")"
