@@ -31,6 +31,24 @@ def pin(pb, e, x, y):
 
 
 
+def loop_pass_edge(pb, limit=8):
+    """Tick until the cart starts a new main-loop pass (#954).
+
+    A lagging update can straddle PyBoy's frame boundary, so the same
+    press lands on a different pass when any code shifts loop timing. The
+    SE cast then pinned its flank inside an in-flight update and flank B
+    read 0 damage on a ROM whose only change was an entity-update exemption
+    for an enemy this test never spawns. Arm on a pass edge instead.
+    """
+    counter = _addr("_loop_frame_counter")
+    start = pb.memory[counter]
+    for _ in range(limit):
+        pb.tick()
+        if pb.memory[counter] != start:
+            return
+    raise AssertionError("main loop never advanced")
+
+
 def assert_oam_clear(pb, lo, hi, label):
     lit = [s for s in range(lo, hi) if oam_y(pb, s)]
     assert not lit, f"{label}: leftover OAM y in slots {lit}"
@@ -160,6 +178,7 @@ def diag_cast(pb):
             pre["b"] = pb.memory[b + 14]
             pre["f"] = pb.memory[far + 14]
 
+    loop_pass_edge(pb)
     arm(pb)
     assert press_max_diag(pb), "Sauran SE MAX did not fire"
     run_art(pb, SAURAN, limit=160, on_tick=on_tick)
