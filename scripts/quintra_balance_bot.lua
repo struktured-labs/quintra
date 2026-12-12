@@ -1542,6 +1542,27 @@ function reaper_release_in(target)
     return emu:read8(p + 20)
 end
 
+-- The awake Stage Reaper in its wind-up, as a target table, or nil. The
+-- cast is timed off this body whatever the hero is fighting: timed only
+-- while the Reaper was the target, a Hornet beside it took the target, the
+-- route walked under the Reaper, and the scythe left point-blank with five
+-- frames' warning (16 -> 2, Vespine stage-4 court, #603).
+function reaper_windup_body()
+    if EN == 0 then return nil end
+    local streamed = QUINTRA_ARENA_W > 160 or QUINTRA_ARENA_H > 136
+    for i = 0, 31 do
+        local p = EN + i * 28
+        local flags = emu:read8(p + 1)
+        if emu:read8(p) == 2 and flags % 2 == 1 and emu:read8(p + 17) == 34
+            and emu:read8(p + 19) == 1
+            and not (streamed and math.floor(flags / 4) % 2 == 0) then
+            return {x=emu:read8(p + 3), y=emu:read8(p + 7), slot=i, kind=34,
+                asleep=false}
+        end
+    end
+    return nil
+end
+
 -- The Stage Reaper's 14x14 body deals contact damage in every phase, and a
 -- hunt room stays sealed until it dies. On Normal the stage-1 hunts killed
 -- 5 of 15 whole-run trials by contact while it stalked (#203): the route or
@@ -6872,7 +6893,9 @@ while frames < LIMIT do
     -- The pickup remains the correct priority and the next close body hit
     -- will arm another ordinary dash; most importantly, the controller must
     -- never abort a certification run on this valid state transition.
-    local reaper_cut = world_mode == 0 and reaper_release_in(target) or nil
+    local reaper_body = (target and target.kind == 34) and target
+        or (world_mode == 0 and reaper_windup_body()) or nil
+    local reaper_cut = world_mode == 0 and reaper_release_in(reaper_body) or nil
     -- One reaper dash per cast: re-arming when the first lunge ends spent
     -- room.c's dash cooldown again just before the release, and the
     -- in-flight dodge then had no dash left (#603, stage-4 court).
@@ -6904,15 +6927,15 @@ while frames < LIMIT do
     -- From farther out the predicted-threat dodge below answers it in
     -- flight, with the dash cooldown still free.
     local reaper_arrival = reaper_eta ~= nil
-        and reaper_eta + math.max(math.abs(px - target.x),
-            math.abs(py - target.y)) / 2 or nil
+        and reaper_eta + math.max(math.abs(px - reaper_body.x),
+            math.abs(py - reaper_body.y)) / 2 or nil
     local reaper_near = reaper_arrival ~= nil and reaper_arrival <= 12
     if reaper_near and not reaper_dashing then
         -- Dash across the Reaper's line as the scythe leaves: the double tap
         -- needs ~6 frames, and its i-frames carry the hero through a cast
         -- released point-blank at a melee kit (two Wolfkin cadence seeds
         -- died to it, #603).
-        local dx, dy = px - target.x, py - target.y
+        local dx, dy = px - reaper_body.x, py - reaper_body.y
         if math.abs(dx) >= math.abs(dy) then
             dodge_dir = can_step(px, py, KEY_UP) and KEY_UP or KEY_DOWN
         else
@@ -6926,14 +6949,14 @@ while frames < LIMIT do
         dodge_phase, dodge_count, reaper_dashing = 9, dodge_count + 1, true
         if DEBUG then
             debug_log(string.format("BOTREAPERDASH f=%d room=%d cut=%d rate=%.2f pos=%d,%d reaper=%d,%d dir=%02X",
-                frames, room, reaper_cut, reaper_rate or -1, px, py, target.x, target.y, dodge_dir))
+                frames, room, reaper_cut, reaper_rate or -1, px, py, reaper_body.x, reaper_body.y, dodge_dir))
         end
     elseif reaper_cut ~= nil and dodge_phase == 0 then
         -- Earlier in the wind-up: start no other dash, so room.c's 30-frame
         -- dash cooldown is free at the release (a Picsean bubble-dodge spent
         -- it and the Reaper dash never lunged, #603), and back away along the
         -- major axis to give the scythe flight time.
-        local dx, dy = px - target.x, py - target.y
+        local dx, dy = px - reaper_body.x, py - reaper_body.y
         local away
         if math.abs(dx) >= math.abs(dy) then away = dx >= 0 and KEY_RIGHT or KEY_LEFT
         else away = dy >= 0 and KEY_DOWN or KEY_UP end
