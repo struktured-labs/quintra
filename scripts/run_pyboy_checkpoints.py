@@ -1272,7 +1272,15 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
             # exit fleeable). Holding still here pinned the hero on a field's
             # edge for 10,000 frames under a stationary enemy whose firing
             # pose lay across the exit. Travel on along the mission route.
-            action |= (route_world(obs) or 0) & 0x0F
+            step = (route_world(obs) or 0) & 0x0F
+            if not step:
+                # #986: on the Warden's own field route_world holds (0) until
+                # the arch wakes, so a fight step over the field's edge froze
+                # the hero there: 4,500 frames on screen 17's north edge with
+                # a Dread Bell at 1 HP 30 px away. Slide along the edge as in
+                # a dungeon room (#935) instead.
+                step = door_lip_sidestep(obs, blocked)
+            action |= step
     counter = obs.get("loop_counter", 0)
     if (_evade["best_hit"] <= DASH_TRIGGER and not obs["iframes"]
             and (_dash["ready_at"] is None

@@ -79,9 +79,41 @@ def main() -> int:
                          pilot.door_lip_sidestep(o, ACTION_UP), {ACTION_RIGHT}))
     results.append(check("no blocked step, no move",
                          pilot.door_lip_sidestep(obs(72, 60, north, []), 0), {0}))
+    results.append(warden_field_edge())
     ok = all(results)
     print(f"[pilot-door-lip] {'PASS' if ok else 'FAIL'} {sum(results)}/{len(results)}")
     return 0 if ok else 1
+
+
+def warden_field_edge() -> bool:
+    """#986: on the Warden's field route_world holds (0) until the arch
+    wakes. A fight step over the field's path edge used to be dropped with
+    nothing in its place, freezing Wolfkin on screen 17's north edge for
+    4,500 frames beside a 1-HP Dread Bell. It now slides along the edge."""
+    w = h = 31
+    tiles = [35] * (w * h)                           # BGT_GRASS
+    for i in range(w):
+        tiles[i] = tiles[(h - 1) * w + i] = 39       # tree line
+        tiles[i * w] = tiles[i * w + w - 1] = 39
+    for x in range(7, 13):
+        tiles[x] = pilot.BGT_PATH                    # north exit
+    o = dict(world_mode=True, world_screen=3, world_tiles=tiles,
+             world_width=248, world_height=248, tiles=tiles[:20 * 17],
+             x=72, y=4, riftwild_flags=0x00, bosses=1, room=19,
+             entered_from=0xFF, hostiles=[{"x": 100, "y": 8}],
+             projectiles=[], hazards=[], iframes=0, loop_counter=0,
+             screen=pilot.SCREEN_ROOM, mp=0, class_id=0)
+    assert pilot.world_goal_screen(o) == (3, False), "fixture: the Warden's field"
+    assert pilot.steps_out_door(o, ACTION_UP), "fixture: UP must leave the field"
+    real = pilot._controller_action
+    pilot._controller_action = lambda obs, elapsed: ACTION_UP
+    try:
+        pilot.reset_pilot()
+        acts = {pilot._pilot_action(o, e) & 0x0F for e in range(1, 20)}
+    finally:
+        pilot._controller_action = real
+    return check("a Warden field's edge slides along it instead of freezing (#986)",
+                 acts.pop() if len(acts) == 1 else 0xFF, {ACTION_LEFT})
 
 
 if __name__ == "__main__":
