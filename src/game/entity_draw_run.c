@@ -8,7 +8,11 @@
 // one slot and calls again, so OAM order is unchanged.
 //
 // SDCC kept ~20 live values in the general loop and spilled the entity
-// pointer on every field access: ~1k clocks per plain sprite. This is ~150.
+// pointer on every field access: ~1k clocks per plain sprite. The scan
+// itself was then ~1.3k T for a plain enemy (13 id compares, push/pop field
+// reads); #924 cut the whole walk by ~23% (claw 0: 27.3k -> 21.0k T a loop).
+// The loop label is the function's first instruction, so a profiler that
+// counts entries sees one "call" per slot, not per C call.
 //
 // In:  edr_i (first logical index), edr_rot (anim rotation), edr_oam.
 // Out: edr_oam advanced; edr_i = index needing the general path, or 32.
@@ -39,6 +43,20 @@ const u8 edr_status_pal[14] = {
     6, // INVERSION
 };
 
+// Enemy ids the scan hands to the general path (#924): Stone Sentinel 1,
+// Orc 4, Bomber 6, Warlock 8, Cinder Maw 14, Facet Ram 33, Stage Reaper 34,
+// Veil Magus 35, Hex Walker 36, Vault Hand / Bane Brute 37-38, Zag Dart 39,
+// Fuse Hurler 41. Ids 45 and up (lane-13 odd bodies) are general too. One
+// load replaces the thirteen compares every plain enemy used to walk.
+const u8 edr_enemy_general[45] = {
+    0,1,0,0,1,0,1,0,1,0, 0,0,0,0,1,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0, 0,0,0,1,1,1,1,1,1,1,
+    0,1,0,0,0
+};
+
+// Each slot keeps the entity base in DE: a field is one ld hl,#off; add hl,de
+// instead of push/offset/pop, and shadow_OAM is 256-aligned (OAM DMA
+// source), so a cell address is ld h,#>shadow_OAM; ld l,oam*4.
 void entity_draw_run(void) BANKED __naked {
     __asm
     11100$:                         ; loop
@@ -62,8 +80,10 @@ void entity_draw_run(void) BANKED __naked {
         add hl, hl
         ld  de, #_entities
         add hl, de
+        ld  d, h
+        ld  e, l                    ; de = e
         inc hl
-        ld  a, (hl-)                ; flags
+        ld  a, (hl)                 ; flags
         bit 0, a
         jp  z, 11190$               ; inactive
         ld  b, a                    ; b = flags
@@ -81,7 +101,7 @@ void entity_draw_run(void) BANKED __naked {
         cp  a, c
         jp  z, 11190$
     11102$:
-        ld  a, (hl)                 ; type
+        ld  a, (de)                 ; type
         cp  a, #4                   ; ENT_FX
         jr  z, 11110$
         cp  a, #1                   ; ENT_PROJECTILE
@@ -90,11 +110,9 @@ void entity_draw_run(void) BANKED __naked {
         ret nz                      ; anything else: general path
         bit 2, b                    ; EF_ON_SCREEN
         jp  z, 11190$               ; asleep: not drawn
-        push hl
-        ld  de, #24                 ; ai_data[7] hit flash
+        ld  hl, #24                 ; ai_data[7] hit flash
         add hl, de
         ld  a, (hl)
-        pop hl
         or  a, a
         ret nz
         ld  a, (_room_return_echo_kind)
@@ -104,48 +122,29 @@ void entity_draw_run(void) BANKED __naked {
         cp  a, c
         ret z
     11103$:
-        push hl
-        ld  de, #17                 ; ai_data[0] = enemy id
+        ld  hl, #17                 ; ai_data[0] = enemy id
         add hl, de
         ld  a, (hl)
-        pop hl
-        cp  a, #1                   ; Stone Sentinel
-        ret z
-        cp  a, #4                   ; Orc
-        ret z
-        cp  a, #6                   ; Bomber
-        ret z
-        cp  a, #8                   ; Warlock
-        ret z
-        cp  a, #14                  ; Cinder Maw
-        ret z
-        cp  a, #33                  ; Facet Ram
-        ret z
-        cp  a, #34                  ; Stage Reaper
-        ret z
-        cp  a, #35                  ; Veil Magus (16x16 specialist, #502)
-        ret z
-        cp  a, #36                  ; Hex Walker
-        ret z
-        cp  a, #39                  ; Zag Dart
-        ret z
-        cp  a, #41                  ; Fuse Hurler
-        ret z
         cp  a, #45                  ; lane-13 odd bodies (16x16, bank 1)
         ret nc
-        sub a, #37                  ; Vault Hand / Bane Brute
-        cp  a, #2
-        ret c
+        add a, #<(_edr_enemy_general)
+        ld  l, a
+        ld  a, #>(_edr_enemy_general)
+        adc a, #0
+        ld  h, a
+        ld  a, (hl)
+        or  a, a
+        ret nz
         ; Plain small enemy. A status tints it on the 8-frame beat exactly
         ; as entity_draw_core.h does (status_enemy_palette_prop); off-beat
         ; and untinted bodies keep e->palette.
-        push hl
-        ld  hl, #_enemy_status_kind
-        ld  e, c
-        ld  d, #0
-        add hl, de
+        ld  a, #<(_enemy_status_kind)
+        add a, c
+        ld  l, a
+        ld  a, #>(_enemy_status_kind)
+        adc a, #0
+        ld  h, a
         ld  a, (hl)
-        pop hl
         or  a, a                    ; QSTATUS_NONE == 0
         jr  z, 11110$
         ld  b, a                    ; b = kind
@@ -156,96 +155,76 @@ void entity_draw_run(void) BANKED __naked {
         ld  b, #0                   ; status_palette() default
         cp  a, #14                  ; QSTATUS_COUNT
         jr  nc, 11130$
-        push hl
-        ld  e, a                    ; d is still 0
-        ld  hl, #_edr_status_pal
-        add hl, de
+        add a, #<(_edr_status_pal)
+        ld  l, a
+        ld  a, #>(_edr_status_pal)
+        adc a, #0
+        ld  h, a
         ld  b, (hl)
-        pop hl
         jr  11130$
     11110$:                         ; plain: prop = palette
-        push hl
-        ld  de, #13
+        ld  hl, #13
         add hl, de
         ld  b, (hl)
-        pop hl
         jr  11130$
     11120$:                         ; projectile
         bit 7, b                    ; EF_BOSS_PROJECTILE
         ret nz
-        push hl
-        ld  de, #23                 ; ai_data[6] aux
+        ld  hl, #23                 ; ai_data[6] aux
         add hl, de
-        ld  a, (hl)
+        ld  a, (hl-)
         cp  a, #0xF5                ; >= PROJ_AUX_HOOKSHOT
-        jr  c, 11121$
-        pop hl
-        ret
-    11121$:
-        dec hl
+        ret nc
         dec hl
         ld  a, (hl)                 ; ai_data[4] vis flips
         and a, #3
         swap a
         add a, a                    ; FLIP_X->S_FLIPX, FLIP_Y->S_FLIPY
         ld  b, a
-        pop hl
-        push hl
-        ld  de, #13
+        ld  hl, #13
         add hl, de
         ld  a, (hl)
         or  a, b
         ld  b, a                    ; b = prop
-        pop hl
-    11130$:                         ; emit, hl = e, b = prop
+    11130$:                         ; emit, de = e, b = prop
         ld  a, (_entity_oam_cap)
-        ld  c, a
+        ld  l, a
         ld  a, (_edr_oam)
-        cp  a, c
-        jp  nc, 11190$              ; OAM full: skip, as the C path
-        inc hl
-        inc hl
-        inc hl                      ; +3 x
-        ld  a, (_room_camera_x)
-        ld  c, a
+        cp  a, l
+        jr  nc, 11190$              ; OAM full: skip, as the C path
+        ld  hl, #3                  ; +3 x
+        add hl, de
         ld  a, (hl)
-        sub a, c
+        ld  hl, #_room_camera_x
+        sub a, (hl)
         add a, #8
-        ld  d, a                    ; d = sx
-        inc hl
-        inc hl
-        inc hl
-        inc hl                      ; +7 y
-        ld  a, (_room_camera_y)
-        ld  c, a
+        ld  c, a                    ; c = sx
+        ld  hl, #7                  ; +7 y
+        add hl, de
         ld  a, (hl)
-        sub a, c
-        add a, #16
-        ld  e, a                    ; e = sy
-        inc hl
-        inc hl
-        inc hl
-        inc hl
-        inc hl                      ; +12 tile
-        ld  c, (hl)
+        ld  hl, #_room_camera_y
+        sub a, (hl)
+        add a, #16                  ; a = sy
+        ld  hl, #12                 ; +12 tile
+        add hl, de
+        ld  e, (hl)                 ; e = tile
+        ld  d, a                    ; d = sy
         ld  a, (_edr_oam)
+        ld  l, a
+        inc a
+        ld  (_edr_oam), a
+        ld  a, l
         add a, a
         add a, a
         ld  l, a
-        ld  h, #0
-        push de
-        ld  de, #_shadow_OAM
-        add hl, de
-        pop de
-        ld  a, e
-        ld  (hl+), a
-        ld  a, d
-        ld  (hl+), a
-        ld  a, c
-        ld  (hl+), a
+        ld  h, #>(_shadow_OAM)
+        ld  (hl), d
+        inc l
+        ld  (hl), c
+        inc l
+        ld  (hl), e
+        inc l
         ld  (hl), b
-        ld  hl, #_edr_oam
-        inc (hl)
     11190$:                         ; next
         ld  hl, #_edr_i
         inc (hl)
