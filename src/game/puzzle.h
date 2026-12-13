@@ -146,5 +146,13 @@ u8 puzzle_rune_attr(u8 tile) BANKED;
         && PUZZLE_SOCKET_AT(x, y)) ? BGPAL_DOOR \
     : PUZZLE_KIND_HAS_NOTES(room_puzzle_kind) ? RUNE_ATTR_AT(x, y, tile) \
     : 0xFF)
+// Nonzero when PUZZLE_ATTR_OVERRIDE can answer anything but 0xFF in this
+// room. Wide paints skip the per-cell override when it is zero (#1071).
+#define PUZZLE_ATTR_LIVE() \
+    (room_puzzle_kind == PUZZLE_PRISM_TOGGLE \
+    || (room_puzzle_kind == PUZZLE_RIME_ROOM \
+        && rime_live >= 3 && (rime_live & 1)) \
+    || room_puzzle_kind == PUZZLE_PUSH_SEAL \
+    || PUZZLE_KIND_HAS_NOTES(room_puzzle_kind))
 
 #endif

@@ -2237,10 +2237,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             // post-bcall path could skip the later selector, leaving every
             // Riftwild dungeon entrance on stage 0 music.
             play_stage_music();
-            lcd_veil_up();
+            // Generation only fills WRAM, so the arrival frame stays on screen
+            // while it runs; the veil covers the VRAM and palette work (#1071).
             procgen_generate_current_room();
             arrival_sprite_grace = 60;
             room_refresh_shop_wares();
+            lcd_veil_up();
             room_load_dynamic_fx_identity();
             // A post-region Riftwild gate can land directly in a village.
             // Cardinal town transitions already restore resident-only OBJ
@@ -2258,11 +2260,18 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             // Rune plates share VRAM 111..121 with Compass art; upload them
             // on every entry path, not only fresh builds and pack resumes.
             puzzle_load_note_palettes();
-            room_draw_tilemap();
-            place_player_sprite();
-            hud_redraw_all();
-            status_player_refresh_visual();
-            lcd_veil_down();
+            // Riftwild into a dungeon: vignette_arrival always shows the
+            // stage card or a vignette next, and room_enter rebuilds the room
+            // after it. Drawing it here too only held the screen black ~54
+            // frames (#1071), so the card paints straight over the veil.
+            if (!portal_from_world || run_state.world_mode
+                || RUN_ROOM_IS_TOWN(run_state.room_counter)) {
+                room_draw_tilemap();
+                place_player_sprite();
+                hud_redraw_all();
+                status_player_refresh_visual();
+                lcd_veil_down();
+            }
             hostiles_prev = 0;
             sram_save_run();
             // First Riftwild / dungeon entry: vignette, else stage card.
