@@ -5,8 +5,8 @@ Bank-1 OBJ 188-191 (bomb blast), 192-199 (roulette capsule) and 204-207
 (weapon-orb glyphs A) are loaded once per room entry. Two other owners used
 to overwrite them for the rest of the room:
 
-  * puzzle pockets (Rime, Crucible, Mire Ferry, Turret Churn, Frost Ford):
-    their art ran
+  * puzzle pockets (Rime, Crucible, Mire Ferry, Turret Churn, Frost Ford,
+    Kite Kennel): their art ran
     176..194. Now the Jagger and Pipes stay at 176..187, pip/glyph/key sit at
     23..25 (Basilisk-only slots; pocket rooms cull Basilisks) and the reset
     and flip plates are BG BGT_SWITCH tiles.
@@ -70,8 +70,12 @@ def pack_round_trip(pb):
             pb.tick()
 
 
-def check_pocket(name, module, opener, tiles=ALL):
+def check_pocket(name, module, opener, tiles=ALL, tile176=None):
+    """tile176: what the pocket keeps in the Jagger's tile instead (the Kite
+    Kennel flies the Cinder Kite there; #995)."""
     big, small = c_bytes("rime_tiles"), c_bytes("rime_small")
+    if tile176 is not None:
+        big = [tuple(tile176)] + big[1:]
     r = opener()
     pb = r.pb
     for _ in range(6):
@@ -82,7 +86,7 @@ def check_pocket(name, module, opener, tiles=ALL):
         bad = [t for t in tiles if got[t] != want[t]]
         assert not bad, f"{name} ({label}): bank-1 item FX overwritten at {bad}"
         assert [got[t] for t in range(176, 188)] == big, (
-            f"{name} ({label}): Jagger/Pipes art not at 176..187")
+            f"{name} ({label}): pocket art not at 176..187")
         assert [got[t] for t in (23, 24, 25)] == small, (
             f"{name} ({label}): pip/glyph/key not at 23..25")
         if label == "entry":
@@ -146,6 +150,11 @@ def main():
     # 200..203 are Will max FX's own, loaded by will_maxfx_begin on each use.
     check_pocket("Tone Path", tone, lambda: tone.open_room(tone.SEED)[0],
                  tiles=FX)
+    import test_kite_room as kite
+    from test_enemy_identity import generated_sprite
+    check_pocket("Kite Kennel", kite,
+                 lambda: kite.Run(kite.open_room(kite.SEED)[0]),
+                 tile176=generated_sprite("sprite_enemy_cinder_kite"))
     check_basilisk()
     print("[bank1-obj] PASS")
 

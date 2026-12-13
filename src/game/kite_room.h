@@ -2,6 +2,7 @@
 #define QUINTRA_GAME_KITE_ROOM_H
 #include <gb/gb.h>
 #include "core/types.h"
+#include "game/spawn_reach.h"
 
 // The Kite Kennel (#995): one optional tool-beast pocket in Frost Vault,
 // re-scoped from #154 (M3 Kite Kennel). The Ember Crucible (#331) meets a
@@ -64,13 +65,17 @@
 #define KITE_KEEP_Y0 (KITE_Y0 * 8)
 
 extern u8 kite_cell;            // Frost Vault local cell, 0xFF none
-extern u8 kite_open;            // kennel bars open (cairn B raised)
-extern u8 kite_a;               // cairn A raised
-extern u8 kite_lock;            // 1 crystal lock intact
-extern u8 kite_ky;              // Kite world y px (top of its 8x8 tile)
-extern u8 kite_breath;          // breath frames spent on the lock
-extern u8 kite_resets;          // telemetry: resets this visit
-extern u8 kite_refusals;        // telemetry: refused presses
+// WRAM is at its stack floor, so the room-scoped state borrows the flood
+// queue's never-queued tail (SCRATCH_KITE, spawn_reach.h). kite_prepare
+// rebuilds all of it on every entry; only kite_cell owns a byte.
+#define kite_open     (SCRATCH_KITE[0])   // kennel bars open (B raised)
+#define kite_a        (SCRATCH_KITE[1])   // cairn A raised
+#define kite_lock     (SCRATCH_KITE[2])   // 1 crystal lock intact
+#define kite_ky       (SCRATCH_KITE[3])   // Kite world y px (8x8 top)
+#define kite_breath   (SCRATCH_KITE[4])   // breath frames on the lock
+#define kite_resets   (SCRATCH_KITE[5])   // telemetry: resets this visit
+#define kite_refusals (SCRATCH_KITE[6])   // telemetry: refused presses
+#define KITE_SCRATCH_BYTES 12             // 7..11 are kite_room.c's own
 
 u8 kite_prepare(void) BANKED;
 void kite_tick(void) BANKED;

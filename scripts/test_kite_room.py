@@ -30,10 +30,12 @@ import test_stage_archetypes as tsa  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 STAGE = 3
+SEED = 0xCAFE1234           # a seed whose Kennel cell is a wide field
 SEEDS = (0xCAFE1234, 0x1818E811, 0x0BADF00D, 0x5EED5EED, 0x13579BDF,
          0x2468ACE0, 0x7EEDBEEF, 0x55AA55AA, 0x0F1E2D3C, 0x600DCAFE)
 PUZZLE_RIME_ROOM = 7
 KITE_LIVE = 6
+KITE_TILE = 176             # RIME_TILE_JAGGER
 X0, Y0, W, H = 18, 11, 12, 20
 VOID, FLOOR, WALL, FLOOR3, PILLAR, CRYSTAL = 0, 1, 2, 20, 21, 22
 SWITCH, SWITCH_ON, DOOR_LOCKED = 33, 122, 126
@@ -51,9 +53,11 @@ CHART_ACTIVE = 0x01
 A = tsa.addr
 RS, PL, EN = tsa.RS, tsa.PL, tsa.EN
 LIVE, RIME_CELL, KITE_CELL = A("_rime_live"), A("_rime_cell"), A("_kite_cell")
-OPEN, CAIRN_A, LOCKED, KY, BREATHS, RESETS, REFUSALS = (A(n) for n in (
-    "_kite_open", "_kite_a", "_kite_lock", "_kite_ky", "_kite_breath",
-    "_kite_resets", "_kite_refusals"))
+# The Kennel's room state borrows the flood queue's tail (SCRATCH_KITE,
+# reach_queue + 608): kite_room.h lists the byte order.
+KITE_RAM = A("_reach_queue") + 608
+OPEN, CAIRN_A, LOCKED, KY, BREATHS, RESETS, REFUSALS = (
+    KITE_RAM + i for i in range(7))
 LARGE = A("_procgen_current_room_is_large")
 KIND = A("_room_puzzle_kind")
 SCREEN = A("_loop_current_screen")
@@ -468,7 +472,13 @@ def main():
     r.settle(20)
     assert block(r, *LOCK) == CRYSTAL and r.m(LOCKED) == 1, "a shot broke it"
     assert r.m(KY) == HOME_Y
-    print("  the Kite rests in its kennel; a shot leaves the crystal lock")
+    # The Kite flies on the Jagger's bank-1 OBJ tile, as the Cinder Kite.
+    from test_enemy_identity import generated_sprite
+    want = generated_sprite("sprite_enemy_cinder_kite")
+    got = bytes(r.pb.memory[1, 0x8000 + KITE_TILE * 16 + k] for k in range(16))
+    assert got == want, f"bank-1 tile {KITE_TILE} is not the Cinder Kite: {got.hex()}"
+    print("  the Kite (Cinder Kite art on bank-1 tile 176) rests in its kennel;"
+          " a shot leaves the crystal lock")
 
     # --- one release: the Kite waits above cairn A (and B rose).
     r.step_plate(L_PLATE)

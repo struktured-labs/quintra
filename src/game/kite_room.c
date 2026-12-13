@@ -16,18 +16,17 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/rime_art.h"
-#include "render/sprites_gen.h"
 #include "render/tiles.h"
 #include "content.h"
 
 extern u8 new_monsters_in_room;
 
 u8 kite_cell = 0xFF;
-u8 kite_open, kite_a, kite_lock, kite_ky, kite_breath;
-u8 kite_resets, kite_refusals;
-static u8 kite_cool;            // debounce after any press
-static u8 on_l, on_s, on_reset;
-static u8 kite_frame;
+#define kite_cool  (SCRATCH_KITE[7])     // debounce after any press
+#define on_l       (SCRATCH_KITE[8])     // standing-on latches
+#define on_s       (SCRATCH_KITE[9])
+#define on_reset   (SCRATCH_KITE[10])
+#define kite_frame (SCRATCH_KITE[11])
 
 #define WX(lx) ((u8)(KITE_X0 + (lx)))
 #define WY(ly) ((u8)(KITE_Y0 + (ly)))
@@ -331,11 +330,7 @@ void kite_tick(void) BANKED {
     if (kite_cool) kite_cool--;
     // The Kite borrows the Stone Jagger's bank-1 OBJ tile (no Jagger here).
     // Re-copy it now and then: a Pack resume or rime_art_load rewrites it.
-    if (!(kite_frame & 31)) {
-        VBK_REG = 1;
-        set_sprite_data(RIME_TILE_JAGGER, 1, sprite_enemy_cinder_kite);
-        VBK_REG = 0;
-    }
+    if (!(kite_frame & 31)) tiles_load_kite_tool(RIME_TILE_JAGGER);
 
     on = foot_on(KITE_RESET_X, KITE_RESET_Y);
     if (on && !on_reset) { kite_reset(); return; }

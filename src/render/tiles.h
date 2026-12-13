@@ -537,6 +537,7 @@ void tiles_load_prism_skitter_sprite(void) BANKED; // combat-only reuse of elder
 void tiles_load_rift_cantor_sprite(void) BANKED; // combat-only reuse of merchant slot
 void tiles_load_dusk_midge_sprite(void) BANKED;    // combat-only reuse of apothecary slot
 void tiles_load_cinder_kite_sprite(void) BANKED;   // Ember-only reuse of apothecary slot
+void tiles_load_kite_tool(u8 slot) BANKED;         // Kite Kennel: bank-1 OBJ copy (#995)
 void tiles_load_bog_toad_sprite(void) BANKED;      // Toxic Mire reuse of apothecary slot
 void tiles_load_bramble_sprite(void) BANKED;       // Shadow Keep reuse of that slot
 void tiles_load_frost_lancer_sprite(void) BANKED;  // Frost Vault reuse of that slot

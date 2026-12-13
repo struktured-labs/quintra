@@ -225,6 +225,14 @@ void tiles_load_cinder_kite_sprite(void) BANKED {
     set_sprite_data(SPR_ENEMY_CINDER_KITE, 1, sprite_enemy_cinder_kite);
 }
 
+// The Kite Kennel (#995) flies a penned Cinder Kite on the Jagger's unused
+// bank-1 OBJ tile. The art lives in this bank, so the copy does too.
+void tiles_load_kite_tool(u8 slot) BANKED {
+    VBK_REG = 1;
+    set_sprite_data(slot, 1, sprite_enemy_cinder_kite);
+    VBK_REG = 0;
+}
+
 void tiles_load_bog_toad_sprite(void) BANKED {
     // Toxic Mire cannot contain any other slot-79 specialist, so keep the
     // new pounce silhouette out of the permanently resident CGB OBJ atlas.
