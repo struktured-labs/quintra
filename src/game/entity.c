@@ -311,9 +311,12 @@ void entity_draw_all(void) {
     u8 i;
     u8 oam = serpent_tail_active ? 16 : cinder_pack_active ? cinder_oam_end : 4;
     // room_draw guards and caps its own build. The other callers (hit-stop,
-    // death beat, Pack resume, Riftwild phase) draw outside it: guard this
-    // draw too, so a VBlank never shows it half written, and cap it (#1028).
-    u8 own = OAM_GUARD_BUILDING ? 0 : 1;
+    // death beat, Pack resume, Riftwild phase) draw outside it. While a
+    // large boss is up, guard this draw too, so a VBlank never shows it half
+    // written, and cap it (#1028). Only then: the guard's bank-2 copy costs
+    // time on every Riftwild frame, which moved the PyBoy pilot's route
+    // there (test_pilot_shuttle_column, #1046).
+    u8 own = (OAM_GUARD_BUILDING || large_boss_index == 255) ? 0 : 1;
     if (own) oam_guard_begin();
 #define ENTITY_DRAW_RUN
 #define ENTITY_DRAW_SX(e) \
