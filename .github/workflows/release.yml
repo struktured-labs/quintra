@@ -4,8 +4,10 @@ on:
   push:
     # GitHub tag filters are globs, not regular expressions. These cover
     # v0.20.19-style tags (one or two digits per component) and the
-    # v0.20.20-beta34 playtest tags. Other suffixed historical tags, such as
-    # v4.10-organic-arena-reached, still do not publish.
+    # v0.20.20-beta34 playtest tags, including three-digit betas such as
+    # v0.20.29-beta100 (which matched nothing and was released by hand).
+    # Other suffixed historical tags, such as v4.10-organic-arena-reached,
+    # still do not publish.
     tags:
       - "v[0-9].[0-9].[0-9]"
       - "v[0-9].[0-9].[0-9][0-9]"
@@ -23,6 +25,10 @@ on:
       - "v[0-9].[0-9][0-9].[0-9]-beta[0-9][0-9]"
       - "v[0-9].[0-9][0-9].[0-9][0-9]-beta[0-9]"
       - "v[0-9].[0-9][0-9].[0-9][0-9]-beta[0-9][0-9]"
+      - "v[0-9].[0-9].[0-9]-beta[0-9][0-9][0-9]"
+      - "v[0-9].[0-9].[0-9][0-9]-beta[0-9][0-9][0-9]"
+      - "v[0-9].[0-9][0-9].[0-9]-beta[0-9][0-9][0-9]"
+      - "v[0-9].[0-9][0-9].[0-9][0-9]-beta[0-9][0-9][0-9]"
 
 permissions:
   contents: write
