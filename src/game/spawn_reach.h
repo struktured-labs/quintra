@@ -50,6 +50,12 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   row bitmaps, probe masks and asm arguments, built and
 //                   read only inside riftwild_setpiece_apply(), a room build
 //                   that runs before the flood
+//   bytes 364..587  also the stage vignette's metadata and palettes
+//                   (vignette.c, #1018): loaded by vignette_enter and live
+//                   only on SCREEN_VIGNETTE, which plays over a room already
+//                   built (or before the new run's first room_enter) and
+//                   never ticks the room, so none of the flood, the fit maps
+//                   or the cut list can run while it is live
 //   bytes 364..555  also the melee cut list, 32 rows of 6 (combat_cut.c,
 //                   #925): built and read only inside one shot sweep
 //                   (combat_player_shots), which never builds a room, and
@@ -85,5 +91,6 @@ extern u16 reach_queue[];
 #define SCRATCH_FIT_MAPS    ((u8 *)reach_queue + 364)
 #define SCRATCH_CUT_LIST    ((u8 *)reach_queue + 364)
 #define SCRATCH_KITE        ((u8 *)reach_queue + 608)
+#define SCRATCH_VIGNETTE    ((u8 *)reach_queue + 364)
 
 #endif

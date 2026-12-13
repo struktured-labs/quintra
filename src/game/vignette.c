@@ -25,6 +25,7 @@
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/spawn_reach.h"
 #include "game/sram.h"
 #include "game/vignette.h"
 #include "render/palette.h"
@@ -38,9 +39,17 @@ void room_prepare_stage_arrival(u8 stage) BANKED;
 
 static u8 vig_id;
 static u8 vig_file;
-static u8 vig_meta[VIG_META_SIZE];
-static u16 vig_pal[32];
-static u16 vig_hero_pal[4];
+// WRAM is full (#1018): the picture's metadata and both palette buffers,
+// 224 bytes, borrow the spawn flood's queue (SCRATCH_VIGNETTE, spawn_reach.h).
+// A vignette plays over a room that is already built, or before the new
+// run's first room_enter, and the room never ticks under it, so no flood,
+// reward snap, shot sweep or Riftwild build runs while they are live.
+// vignette_enter reloads all three before the first frame reads them.
+#define vig_meta     (SCRATCH_VIGNETTE)
+#define vig_pal      ((u16 *)(SCRATCH_VIGNETTE + VIG_META_SIZE))
+#define vig_hero_pal ((u16 *)(SCRATCH_VIGNETTE + VIG_META_SIZE + 64))
+// Must end below byte 608, where the pocket rooms' state begins.
+typedef char vig_scratch_fits[(364 + VIG_META_SIZE + 64 + 8 <= 608) ? 1 : -1];
 static u8 vig_load;      // load step; VIG_LOADED once playing
 static u8 vig_t;         // frame since fade-in start
 static u8 vig_exit_k;    // exit fade progress (0 = not exiting)
