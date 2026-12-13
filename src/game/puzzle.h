@@ -134,10 +134,12 @@ u8 puzzle_rune_attr(u8 tile) BANKED;
 // Inline so the hot render paths never pay a far call per tile.
 #define PUZZLE_SOCKET_AT(x, y) (room_socket_x != 0xFF \
     && (u8)((u8)(x) - room_socket_x) < 2 && (u8)((u8)(y) - room_socket_y) < 2)
-// The Mire Ferry's belts (#996) carry their direction in the attribute.
+// The Mire Ferry's belts (#996) carry their direction in the attribute;
+// the Frost Ford's fords (#994) take the crystal ramp through the same call.
 #define PUZZLE_ATTR_OVERRIDE(x, y, tile) \
     ((room_puzzle_kind == PUZZLE_PRISM_TOGGLE) ? PRISM_ATTR_AT(x, y) \
-    : (room_puzzle_kind == PUZZLE_RIME_ROOM && rime_live == 3) \
+    : (room_puzzle_kind == PUZZLE_RIME_ROOM \
+        && (rime_live == 3 || rime_live == 5)) \
         ? FERRY_ATTR_AT(x, y, tile) \
     : (room_puzzle_kind == PUZZLE_PUSH_SEAL && (tile) == BGT_FLOOR \
         && PUZZLE_SOCKET_AT(x, y)) ? BGPAL_DOOR \

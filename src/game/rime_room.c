@@ -25,6 +25,7 @@
 #include "game/churn_room.h"
 #include "game/crux_room.h"
 #include "game/ferry_room.h"
+#include "game/ford_room.h"
 #include "game/pack_alpha.h"
 #include "game/rime_room.h"
 #include "game/room.h"
@@ -125,11 +126,14 @@ u8 rime_pick_cell(void) BANKED {
     // Shadow Keep's Turret Churn (#997) takes its cell the same way.
     crux = (run_state.bosses_beaten == CRUX_STAGE
         || run_state.bosses_beaten == CHURN_STAGE) ? 1 : 0;
+    // Frost Vault hosts the Frost Ford (#994) the same way; mirrored by
+    // ford_cell_candidates.
     // Toxic Mire hosts the Mire Ferry (#996) with the Rime chamber's own
     // deepest-free-cell scan below. Mirrored by ferry_cell_candidates.
     if (run_state.world_mode
         || (run_state.bosses_beaten != RIME_STAGE && !crux
-            && run_state.bosses_beaten != FERRY_STAGE)) return 0xFF;
+            && run_state.bosses_beaten != FERRY_STAGE
+            && run_state.bosses_beaten != FORD_STAGE)) return 0xFF;
     mission_graph_ensure();
     size = run_state_dungeon_size();
     rime_entry = run_state_dungeon_entry_cell();
@@ -184,6 +188,7 @@ u8 rime_prepare(void) BANKED {
     if (run_state.bosses_beaten == CRUX_STAGE) return crux_prepare();
     if (run_state.bosses_beaten == FERRY_STAGE) return ferry_prepare();
     if (run_state.bosses_beaten == CHURN_STAGE) return churn_prepare();
+    if (run_state.bosses_beaten == FORD_STAGE) return ford_prepare();
     if (!procgen_current_room_is_large || room_world_width < ROOM_WIDE_W_PX
         || room_world_height < ROOM_WIDE_H_PX) return 0;
     // Decline (ordinary room) if something that must persist sits in the
@@ -270,6 +275,7 @@ void rime_reset(void) BANKED {
     if (rime_live == 2) { crux_reset(); return; }
     if (rime_live == 3) { ferry_reset(); return; }
     if (rime_live == 4) { churn_reset(); return; }
+    if (rime_live == 5) { ford_reset(); return; }
     rime_restore();
     // Puzzle state only: HP, MP and run-long Pack charges are untouched.
     player.x = (i16)PX(1);
@@ -378,6 +384,7 @@ void rime_tick(void) BANKED {
     if (rime_live == 2) { crux_tick(); return; }
     if (rime_live == 3) { ferry_tick(); return; }
     if (rime_live == 4) { churn_tick(); return; }
+    if (rime_live == 5) { ford_tick(); return; }
     new_monsters_in_room = 1;
     rime_frame++;
     if (room_freeze_beats && !(rime_frame & 3)) room_freeze_beats--;
@@ -416,26 +423,4 @@ void rime_tick(void) BANKED {
 
     rime_jagger_hazards((inside && (i16)player.y + 15 > (i16)LANE_TOP
         && (i16)player.y + 9 < (i16)LANE_BOT) ? 1 : 0);
-}
-
-// Pack TOOL row entries, drawn and confirmed here so the hot Pack bank only
-// pays two far calls. Returns 2 to close the Pack and apply on resume.
-void rime_pack_draw(u8 pipes) BANKED {
-    gotoxy(3, 15);
-    if (pipes) {
-        text_write(rime_live == 3 ? "TOOL LURE x" : "TOOL PIPES x");
-        text_u16(rime_charge);
-    } else text_write("TOOL RESET ROOM");
-    set_sprite_tile(8, pipes ? RIME_TILE_PIP : RIME_TILE_GLYPH);
-    set_sprite_prop(8, pipes ? (3 | 0x08) : (5 | 0x08));
-    move_sprite(8, 16, 135);
-}
-
-u8 rime_pack_a(u8 pipes) BANKED {
-    if (pipes && !rime_charge) {
-        sfx_play(SFX_HURT);
-        return 1;
-    }
-    sfx_play(SFX_CLEAR);
-    return 2;
 }
