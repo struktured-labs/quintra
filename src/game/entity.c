@@ -17,6 +17,7 @@ void new_monsters_draw(void) BANKED;
 #include "game/enemy_ai.h"
 #include "game/fold_depth.h"
 #include "game/fold_bloom.h"
+#include "game/procgen.h"
 #include "game/fold_laser.h"
 #include "game/cinder_big.h"
 #include "game/pickup.h"
@@ -238,7 +239,10 @@ void entity_update_all(void) {
         visibility_sector_x = (u8)(room_camera_x >> 4);
         visibility_sector_y = (u8)(room_camera_y >> 4);
         entity_refresh_world_visibility();
-        fold_star_sleep_sweep();   // #1093: no stranded bloom or laser
+        // #1093: no stranded bloom or laser. A Colossus arena never blooms
+        // or fires one (fold_bloom_begin, fold_laser_plan), so it skips the
+        // far call and keeps its frame timing.
+        if (!procgen_current_room_is_boss) fold_star_sleep_sweep();
     }
     for (i = 0; i < MAX_ENTITIES; ++i,++e) {
         if (!(e->flags & EF_ACTIVE)) continue;
