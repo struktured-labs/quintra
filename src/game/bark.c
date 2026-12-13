@@ -20,6 +20,7 @@
 #include "game/entity.h"
 #include "game/pickup.h"
 #include "game/player.h"
+#include "game/room.h"
 #include "game/run_state.h"
 #include "render/tiles.h"
 
@@ -110,6 +111,9 @@ void bark_update(entity_t *e) BANKED {
     }
     if (bark_state == BARK_SPENT) return;
     if (run_state_is_boss_room()) return;
+    // #1011: a Riftwild arrival card holds the strip for its beat. Stay
+    // armed; the bark speaks once the card lowers, if still in reach.
+    if (run_state.world_mode && room_district_label_ticks) return;
     {
         i16 dx = (i16)e->x - (i16)player.x;
         i16 dy = (i16)e->y - (i16)player.y;
