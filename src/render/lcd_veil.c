@@ -106,3 +106,31 @@ void lcd_veil_down(void) BANKED {
     }
     DISPLAY_ON;
 }
+
+// font_init(); font_set(font_load(font_min)); with the LCD kept on (#1040).
+// GBDK switches the LCD off twice here: font_init's .tmode (only while the
+// LCD is on: display_off, then .remove_LCD, which this cart stubs) and
+// font_load's leading call. Everything else is replayed from GBDK's own
+// code: .tmode_out (a STAT-waiting clear of 0x9800, text mode on), .tmode's
+// LCDC tail, font_init after its `push bc; call .tmode`, and font_load
+// after its `call display_off`. .tmode's di/ei are left out: around a
+// STAT-paced clear with the LCD on they would mask the VBlank for frames.
+// test_lcd_on_transitions pins the GBDK bytes this relies on.
+void lcd_veil_font_min(void) BANKED __naked {
+    __asm
+    call .tmode_out
+    ld hl, #0xFF40
+    ld a, (hl)
+    or a, #0x81
+    and a, #0xE7
+    ld (hl), a
+    ld hl, #1$
+    push hl
+    push bc
+    jp _font_init+4
+1$:
+    ld hl, #_font_min
+    call font_load+3
+    ret
+    __endasm;
+}

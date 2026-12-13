@@ -12,5 +12,8 @@ void lcd_veil_up(void) BANKED;
 // Commit the shadowed palettes and show the rebuilt screen. Replaces
 // DISPLAY_ON after the rebuild; a no-op veil still turns the LCD on.
 void lcd_veil_down(void) BANKED;
+// font_init(); font_set(font_load(font_min)); without GBDK's two
+// display_off calls (#1040). Use behind lcd_veil_up. See lcd_veil.c.
+void lcd_veil_font_min(void) BANKED;
 
 #endif
