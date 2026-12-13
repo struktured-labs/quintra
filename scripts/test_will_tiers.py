@@ -5,6 +5,7 @@ from test_will_max import (
     PLAYER, ENTITIES, ENTITY_SIZE, WILL_OFFSET, LEVEL_OFFSET,
     addr, boot, clear_arena, dive_blade, fire_right, player_shots, press,
 )
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 
 # The run seed is loop_frame_counter at the confirming A. Pin it to main's
 # value (beta89 menus reach A at 189), so a slower menu frame on a branch
@@ -78,7 +79,7 @@ def main():
             pb.tick()
         assert pb.memory[PLAYER + LEVEL_OFFSET] == cap, (owned, cap)
         if cap == 4:
-            pb.screen.image.save('/tmp/quintra-will-tier4.png')
+            pb.screen.image.save(tmp_path('quintra-will-tier4.png'))
     pb.stop(save=False)
 
     # Wolfkin's Moonfang counts include the Will wave's three crescent

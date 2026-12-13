@@ -9,8 +9,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-TMP="$(mktemp -d /tmp/quintra-picsean-convergence.XXXXXX)"
+TMP="$(mktemp -d "$QTMP/quintra-picsean-convergence.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-01-boss-picsean-easy.ss0"
 test -s "$STATE"

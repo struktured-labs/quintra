@@ -6,8 +6,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-miniboss-escort.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-miniboss-escort.XXXXXX")"
 
 # Room slides, the Sigil detour, and a real shop purchase all consume
 # controller time before the boss threshold. The continuous 31x31 opening

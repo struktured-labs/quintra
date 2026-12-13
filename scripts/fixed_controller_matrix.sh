@@ -7,6 +7,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
 FRAME="${QUINTRA_FIXED_MATRIX_FRAME:-460}"
 EXPECTED_SEED="${QUINTRA_FIXED_MATRIX_SEED:-2064128647}"
@@ -14,7 +16,7 @@ RUN="${QUINTRA_FIXED_MATRIX_RUN:-4}"
 CLASSES="${QUINTRA_FIXED_MATRIX_CLASSES:-0 1 2 3 4}"
 FRAMES="${QUINTRA_FIXED_MATRIX_FRAMES:-90000}"
 OUT="${QUINTRA_FIXED_MATRIX_OUT:-$ROOT/tmp/fixed-controller-matrix.csv}"
-SAVE="${QUINTRA_FIXED_MATRIX_SAVE_DIR:-$(mktemp -d /tmp/quintra-fixed-matrix.XXXXXX)}"
+SAVE="${QUINTRA_FIXED_MATRIX_SAVE_DIR:-$(mktemp -d "$QTMP/quintra-fixed-matrix.XXXXXX")}"
 
 QUINTRA_BALANCE_RUNS="$RUN" QUINTRA_BALANCE_CLASSES="$CLASSES" \
   QUINTRA_BALANCE_TARGET_FRAME="$FRAME" QUINTRA_BALANCE_FRAMES="$FRAMES" \

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fresh-boot collision replay; accepts a pinned baseline ROM and symbols."""
 import argparse
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 import hashlib
 import json
 import re
@@ -9,7 +10,7 @@ from pyboy import PyBoy
 
 p = argparse.ArgumentParser()
 p.add_argument('--rom', type=Path, default=Path('rom/working/quintra.gbc'))
-p.add_argument('--report', type=Path, default=Path('/tmp/quintra-auto-waygear.json'))
+p.add_argument('--report', type=Path, default=tmp_path('quintra-auto-waygear.json'))
 a = p.parse_args()
 noi = a.rom.with_suffix('.noi').read_text()
 def addr(name):

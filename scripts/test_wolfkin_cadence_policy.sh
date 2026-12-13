@@ -7,8 +7,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-wolfkin-cadence.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-wolfkin-cadence.XXXXXX")"
 
 # Re-baselined after Road Echoes became optional secret discoveries: the old
 # 520/560 worlds died in room 2 without their free bolt support. These three

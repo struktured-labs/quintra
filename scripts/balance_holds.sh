@@ -18,9 +18,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM=$1; OUT=$2; shift 2
 [ "$#" -gt 0 ] || { echo "[balance-holds] no holds given" >&2; exit 2; }
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/quintra-balance-holds.XXXXXX")"
+WORK="$(mktemp -d "$QTMP/quintra-balance-holds.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 JOBS="${QUINTRA_HOLD_JOBS:-$#}"
 

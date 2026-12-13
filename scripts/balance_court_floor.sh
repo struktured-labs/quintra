@@ -16,13 +16,15 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM=$1; TAG=$2; HERO=$3; CLASS=$4; BIT=$5
 STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-04-court-$HERO-easy.ss0"
 if [ ! -s "$STATE" ]; then
   echo "[$TAG] missing $STATE: run make mgba-state-smoke" >&2
   exit 1
 fi
-OUT="$(mktemp -d "${TMPDIR:-/tmp}/quintra-$TAG.XXXXXX")"
+OUT="$(mktemp -d "$QTMP/quintra-$TAG.XXXXXX")"
 trap 'rm -rf "$OUT"' EXIT
 HOLDS="${QUINTRA_COURT_HOLDS:-0 3 5 7 11 13}"
 MEDIAN_HP="${QUINTRA_COURT_MEDIAN_HP:-7}"

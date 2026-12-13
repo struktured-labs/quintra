@@ -3,11 +3,13 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="$ROOT/rom/working/quintra.gbc"
 NOI="${ROM%.gbc}.noi"
 OUT="$ROOT/docs/media/gameplay.gif"
 META="$ROOT/docs/media/gameplay.json"
-TMP="$(mktemp -d /tmp/quintra-media.XXXXXX)"
+TMP="$(mktemp -d "$QTMP/quintra-media.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 if [ ! -f "$ROM" ] || [ ! -f "$NOI" ]; then

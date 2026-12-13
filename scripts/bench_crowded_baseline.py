@@ -29,6 +29,7 @@ when its HP cache hits (it replaced ``hud_redraw_boss`` in #556).
 from __future__ import annotations
 
 import argparse
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 import hashlib
 import json
 import os
@@ -783,7 +784,7 @@ def main() -> None:
     parser.add_argument("--frames", type=int, default=180)
     parser.add_argument("--scenes", default="all",
                         help="comma list, or all")
-    parser.add_argument("--out", type=Path, default=Path("/tmp/quintra-crowded-baseline.json"))
+    parser.add_argument("--out", type=Path, default=tmp_path("quintra-crowded-baseline.json"))
     args = parser.parse_args()
     if not (1 <= args.frames <= 200):
         raise SystemExit("--frames must be 1..200 so the 8-bit vblank epoch cannot wrap")

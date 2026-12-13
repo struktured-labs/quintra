@@ -3,7 +3,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-TMP="$(mktemp -d /tmp/quintra-repro.XXXXXX)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
+TMP="$(mktemp -d "$QTMP/quintra-repro.XXXXXX")"
 JOBS="${QUINTRA_REPRO_JOBS:-4}"
 KEEP="${QUINTRA_REPRO_KEEP:-0}"
 cleanup() {

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Record a 4x GIF of the Bubble: flash, contact DISARM, unkillable shot bounce."""
 import os
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 from pathlib import Path
 from PIL import Image
 from pyboy import PyBoy
 from quintra_vignettes import mute_after_class_select
 from test_will_max import PLAYER, ENTITIES, SCREEN, ROM, TILEMAP, LARGE, WORLD_W, WORLD_H, CAMERA_X, CAMERA_Y, clear_arena, addr, press, put16
 
-OUT = Path(os.environ.get("QUINTRA_GIF_OUT", "/tmp/quintra-bubble-gifs"))
+OUT = Path(os.environ.get("QUINTRA_GIF_OUT") or tmp_path("quintra-bubble-gifs"))
 OUT.mkdir(parents=True, exist_ok=True)
 
 TITLE, CLASS_SELECT, INTRO, ROOM = 1, 2, 4, 5

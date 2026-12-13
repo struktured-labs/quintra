@@ -5,8 +5,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-DIR="$(mktemp -d /tmp/quintra-observation-trace.XXXXXX)"
+DIR="$(mktemp -d "$QTMP/quintra-observation-trace.XXXXXX")"
 OUT="$DIR/balance.csv"
 
 QUINTRA_BALANCE_RUNS=1 QUINTRA_BALANCE_CLASSES=3 \

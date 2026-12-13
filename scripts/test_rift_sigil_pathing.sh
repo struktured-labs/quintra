@@ -5,8 +5,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-rift-sigil-path.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-rift-sigil-path.XXXXXX")"
 
 # The 31x31 fields make each emulated frame more expensive for the external
 # route auditor. Keep the gameplay budget at 7,000 frames; only relax wall

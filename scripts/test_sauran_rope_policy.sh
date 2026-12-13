@@ -6,8 +6,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-sauran-rope.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-sauran-rope.XXXXXX")"
 
 # Focused controller geometry check: Easy preserves the Rope and Tail Spike
 # behavior while preventing the harder opening Colossus from masking it.

@@ -14,10 +14,12 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
 STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-05-entry-wolfkin-easy.ss0"
 test -s "$STATE"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/quintra-wolfkin-mire-entry.XXXXXX")"
+TMP="$(mktemp -d "$QTMP/quintra-wolfkin-mire-entry.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 HOLDS="${QUINTRA_MIRE_HOLDS:-0 3 5 7 11 13}"
 # The suite already runs nproc contracts at once; six more mGBA processes in

@@ -12,8 +12,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-sauran-boss.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-sauran-boss.XXXXXX")"
 
 for replay in '11 01' '12 03' '13 05'; do
   read -r run stage <<EOF

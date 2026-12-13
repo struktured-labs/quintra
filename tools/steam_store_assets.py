@@ -17,7 +17,7 @@ uploads, or publishes. The script
 Usage (from the repo root, after `make`):
 
     uv run --with pyboy==2.7.0 --with pillow --with numpy \\
-        python tools/steam_store_assets.py --out /tmp/quintra-steam-assets
+        python tools/steam_store_assets.py --out tmp/quintra-steam-assets
 
 Outputs (in --out): screenshots/NN-<scene>.png, trailer/quintra-trailer.mp4,
 trailer/contact-sheet.png, and manifest.json binding them to the ROM hash.
@@ -484,7 +484,7 @@ def contact_sheet(paths: list[Path], dest: Path) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--rom", type=Path, default=DEFAULT_ROM)
-    ap.add_argument("--out", type=Path, default=Path("/tmp/quintra-steam-assets"))
+    ap.add_argument("--out", type=Path, default=Path(os.environ.get("TMPDIR") or Path(__file__).resolve().parent.parent / "tmp") / "quintra-steam-assets")
     ap.add_argument("--states", type=Path, default=None,
                     help="fixture dir (default: <out>/work/states)")
     ap.add_argument("--no-trailer", action="store_true")

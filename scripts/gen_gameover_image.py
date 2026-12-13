@@ -4,6 +4,7 @@
 usage: gen_gameover_image.py NAME SIZE QUALITY N PROMPTFILE [EDIT_IMAGE...]
 """
 import os
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 import sys
 import json
 import base64
@@ -13,7 +14,7 @@ import urllib.request
 import urllib.error
 import uuid
 
-OUT = pathlib.Path("/tmp/q-gameover-art")
+OUT = tmp_path("q-gameover-art")
 LEDGER = OUT / "ledger.jsonl"
 JOB_CAP = 2.00
 

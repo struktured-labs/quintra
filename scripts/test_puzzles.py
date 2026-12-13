@@ -2,6 +2,7 @@
 """Live-ROM contracts for the procedural dungeon puzzle families."""
 
 import os
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 import re
 import subprocess
 from pathlib import Path
@@ -1232,7 +1233,7 @@ def deep_phase_contract():
         tsa.wait_for_generated_room = orig_wait
     if gif_frames:
         from pathlib import Path as _P
-        out = _P("/tmp/quintra-musicpz-gifs/aether-lattice-echo-solve.gif")
+        out = tmp_path("quintra-musicpz-gifs") / "aether-lattice-echo-solve.gif"
         out.parent.mkdir(parents=True, exist_ok=True)
         # Keep the file small: at most ~90 frames, 80ms each.
         step = max(1, len(gif_frames) // 90)

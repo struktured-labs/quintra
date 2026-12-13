@@ -9,8 +9,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-vespine-flutter.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-vespine-flutter.XXXXXX")"
 
 # Re-pinned for #603: Easy, the deep-route tester assist the other route
 # contracts use. Enemy layout, AI and the Stinger are unchanged. On hard

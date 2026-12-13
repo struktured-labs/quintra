@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Native boss-room atlas, metasprite sizes and menu restoration."""
 from pathlib import Path
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 from make_stage_states import (boot_to_stage, advance_to_sanctuary, advance_to_boss,
                                symbol_addresses, select_rom_topology, put16)
 
@@ -41,7 +42,7 @@ def main():
             pb.tick()
             visible |= {pb.memory[0xFE00+i*4+2] for i in range(40) if pb.memory[0xFE00+i*4]}
         assert set(range(208,220))<=visible, visible
-        pb.screen.image.save('/tmp/quintra-boss-projectile-sizes.png')
+        pb.screen.image.save(tmp_path('quintra-boss-projectile-sizes.png'))
         for button in ('start','b'):
             pb.button(button)
             pb.tick(90)

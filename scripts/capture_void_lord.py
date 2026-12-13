@@ -6,7 +6,7 @@ invulnerable and records N frames: an animated GIF, a contact strip of every
 8th frame, and the boss body's OAM box per frame (so two builds can be
 compared without eyeballing).
 
-    python3 scripts/capture_void_lord.py --out-dir /tmp/quintra-design/321-void --tag after
+    python3 scripts/capture_void_lord.py --out-dir tmp/quintra-design/321-void --tag after
 """
 from __future__ import annotations
 
