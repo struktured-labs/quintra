@@ -41,7 +41,9 @@ HOLD = 30
 TASKS = (
     # (state, run seed, frames): the sweep tasks that showed each hole.
     ("quintra-stage-07-court-sauran-easy.pyboy", 0x5EEDBEEF, 2600),   # Orc in a hedge
-    ("quintra-stage-05-boss-sauran-easy.pyboy", 0x5EEDBEEF, 6200),    # frozen Shade
+    # The Shade fight starts ~5,000 frames in on main 8528e968 and ~6,000
+    # once #1071 moved the Riftwild gate's timing; 8,000 covers both.
+    ("quintra-stage-05-boss-sauran-easy.pyboy", 0x5EEDBEEF, 8000),    # frozen Shade
 )
 
 
