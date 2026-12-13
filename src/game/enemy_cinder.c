@@ -41,6 +41,9 @@ static u8 cinder_rex_dir;
 static u8 cinder_rex_facing;
 static u8 cinder_rex_target_x;
 static u8 cinder_late_split_spent;
+// #1094: the peel's destination, fixed when the peel starts (timer 120).
+static u8 cinder_peel_x;
+static u8 cinder_peel_y;
 static u8 cinder_clink_cool;
 static u8 cinder_armor_flash;
 u8 cinder_armor_sparks;
@@ -403,13 +406,17 @@ static void cinder_pack_phase_tick(entity_t *e, u8 damage) {
     // The final furnace peels away from the formation before its vent opens.
     // Anchor that tell to the champion's current camera neighborhood so a
     // wide-arena scroll can never place the only punish window off-screen.
-    if (cinder_timer >= 120) {
-        u8 vulnerable = (u8)(cinder_pack_alive - 1);
+    if (cinder_timer == 120) {
         // Primary weapons own cardinal lanes. The old 40x28 diagonal follow
         // point made the bright vent continuously evade those lanes unless a
         // player happened to pin it against an arena boundary. Alternate a
         // horizontal peel and a vertical peel by formation: positioning is
         // still required, but the announced recovery is genuinely hittable.
+        // #1094: the spot is chosen once, from where the champion stands as
+        // the peel starts. Recomputed every frame it kept the vent 40-48px
+        // ahead of anyone walking in (it moves 4px/f), so a close-range
+        // hero only reached it pinned against a wall (Wolfkin and Vespine
+        // timed out 91 of 96 average-tier Normal fights).
         i16 target_x = player.x;
         i16 target_y = player.y;
         if (cinder_pattern & 1)
@@ -422,8 +429,11 @@ static void cinder_pack_phase_tick(entity_t *e, u8 damage) {
         if (target_x > 200) target_x = 200;
         if (target_y < 16) target_y = 16;
         if (target_y > 108) target_y = 108;
-        cinder_move_member(vulnerable, (u8)target_x, (u8)target_y, 4);
+        cinder_peel_x = (u8)target_x;
+        cinder_peel_y = (u8)target_y;
     }
+    if (cinder_timer >= 120)
+        cinder_move_member((u8)(cinder_pack_alive - 1), cinder_peel_x, cinder_peel_y, 4);
     cinder_pack_anchor(e);
     e->state = cinder_pattern;
     // The open vent already blinks in cinder_draw; ai_data[7] is damage only.
