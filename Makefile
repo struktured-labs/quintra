@@ -300,6 +300,7 @@ verify: all check-balance-bot
 	uv run --quiet python scripts/test_room_harness.py
 	python3 scripts/test_qa_sweep_tiles.py
 	python3 scripts/test_qa_sweep_no_progress.py
+	python3 scripts/test_qa_sweep_seeds.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
