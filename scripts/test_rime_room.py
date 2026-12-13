@@ -20,7 +20,8 @@ from quintra_topology import rime_cell_candidates  # noqa: E402
 import test_stage_archetypes as tsa  # noqa: E402
 
 STAGE = 1
-SEED = int(os.environ.get("RIME_SEED", "0xCAFE1234"), 16)
+CI_SEED = 0xCAFE1234
+SEED = int(os.environ.get("RIME_SEED", hex(CI_SEED)), 16)
 CAPTURE = os.environ.get("RIME_CAPTURE")  # directory for 4x PNG/GIF
 PUZZLE_RIME_ROOM = 7
 X0, Y0, W, H = 21, 15, 9, 14
@@ -231,6 +232,19 @@ def open_room():
     assert cands, "no Rime candidate cell"
     pb = enter(cands[0])
     real = pb.memory[CELL]
+    if real == 0xFF:
+        # rime_pick_cell gives the floor no chamber when an ambient Law
+        # altar owns the deepest free cell (#1035). Skip such a seed cleanly,
+        # but only for that reason, and never on the CI seed.
+        altars = [pb.memory[A("_ll_altar") + i]
+                  for i in range(pb.memory[A("_ll_altar_n")])]
+        assert cands[0] in altars, (
+            f"no Rime chamber, but cell {cands[0]} holds no Law altar {altars}")
+        assert SEED != CI_SEED, "the CI seed lost its Rime chamber"
+        pb.stop(save=False)
+        print(f"[rime-room] SKIP seed {SEED:08X}: no chamber this floor "
+              f"(Law altar on deepest cell {cands[0]})")
+        sys.exit(0)
     if real != cands[0]:
         assert real in cands, f"_rime_cell {real} not a mirrored candidate"
         pb.stop(save=False)
@@ -286,6 +300,64 @@ def shot_absorbed(r):
     print("  Jagger absorbed a player shot")
 
 
+KEEP_X0 = PX(-1)          # RIME_KEEP_X0: the keep-out edge (#1034)
+TRAIL_X = 11 * 8          # RIME_TRAIL_X: far end of the entrance corridor
+
+
+def hostile_shot(r, x, y, vx):
+    free = next(i for i in range(32) if not r.m(EN + i * 28 + 1) & 1)
+    e = EN + free * 28
+    for k in range(28):
+        r.pb.memory[e + k] = 0
+    r.pb.memory[e] = 1                       # ENT_PROJECTILE
+    tsa.put16(r.pb, e + 3, x)
+    tsa.put16(r.pb, e + 7, y)
+    r.pb.memory[e + 10] = vx & 0xFF          # vx
+    r.pb.memory[e + 14] = 1
+    r.pb.memory[e + 16] = 110
+    r.pb.memory[e + 25] = 0x66
+    r.pb.memory[e + 26] = 1
+    r.pb.memory[e + 1] = 0x01                # ACTIVE, hostile
+    return e
+
+
+def mouth_is_shot_proof(r):
+    """#1034: a hostile shot fired east from the mouth dies at the keep-out
+    edge; one fired west from the same spot flies on; an enemy knocked into
+    the chamber is put back at the corridor's far end, not on the apron."""
+    y = PY(9) + 4
+    e = hostile_shot(r, PX(-3), y, 4)
+    reach, life = 0, 0
+    for _ in range(40):
+        r.tick()
+        if not r.m(e + 1) & 1:
+            break
+        life += 1
+        reach = max(reach, r.m(e + 3) | r.m(e + 4) << 8)
+    assert not r.m(e + 1) & 1, f"eastward hostile shot still alive at x={reach}"
+    assert reach + 3 < KEEP_X0 + 8, f"hostile shot reached x={reach} (edge {KEEP_X0})"
+    assert life >= 1, "shot died before it moved: the test proves nothing"
+    e = hostile_shot(r, PX(-3), y, -4)
+    r.tick(6)
+    assert r.m(e + 1) & 1 and (r.m(e + 3) | r.m(e + 4) << 8) < PX(-3), \
+        "a westward shot outside the chamber was voided too"
+    r.pb.memory[e + 1] = 0
+    slots = [i for i in range(32)
+             if r.m(EN + i * 28 + 1) & 1 and r.m(EN + i * 28) == 2]
+    assert slots, "no enemy in the room to knock into the chamber"
+    en = EN + slots[0] * 28
+    tsa.put16(r.pb, en + 3, PX(3))
+    tsa.put16(r.pb, en + 7, PY(9))
+    for _ in range(48):                      # evict runs every 8th game frame
+        r.tick()
+        ex = r.m(en + 3) | r.m(en + 4) << 8
+        if ex != PX(3):
+            break
+    assert ex <= TRAIL_X + 8, f"evicted enemy at x={ex}, not the corridor end {TRAIL_X}"
+    print(f"  mouth shot-proof: east shot died at x<={reach} (edge {KEEP_X0}); "
+          f"evicted enemy -> x {ex}")
+
+
 def main():
     r, cell = open_room()
     if os.environ.get("RIME_TRACE"):
@@ -294,6 +366,7 @@ def main():
             bank = ad >> 16
             r.pb.hook_register(bank, ad & 0xFFFF, lambda ctx: print("HOOK", ctx, "charge", r.m(CHARGE)), name)
     edges = check_layout(world_tiles(r.pb))
+    mouth_is_shot_proof(r)
     hp0 = r.hp()
     to_entrance(r)
     assert r.m(JX) in range(LANE[0], LANE[2] + 1)

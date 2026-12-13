@@ -339,7 +339,8 @@ static void jagger_step(u8 inside) {
 }
 
 // Anything that reached the chamber by another movement path (knockback,
-// a chase) is set back on the open apron outside the doorway.
+// a chase) is set back at the far (west) end of the entrance corridor, not
+// on the apron at the mouth, where it would stand and shoot in (#1034).
 static void evict_enemies(void) {
     u8 i;
     for (i = 0; i < MAX_ENTITIES; ++i) {
@@ -349,8 +350,26 @@ static void evict_enemies(void) {
         cx = e->x + 8; cy = e->y + 8;
         if (cx < RIME_KEEP_X0 || cy < RIME_KEEP_Y0 || cy >= RIME_KEEP_Y1)
             continue;
-        e->x = (i16)PX(-4);
+        e->x = (i16)(RIME_TRAIL_X << 3);
         e->y = (i16)PY(RIME_ENTRY_Y);
+    }
+}
+
+// The chamber is shot-proof (#1034): an enemy pressed against the keep-out
+// edge, or knocked inside it, may still fire, but no hostile shot lives past
+// the edge, so nothing reaches the foyer or the lane from outside.
+static void void_hostile_shots(void) {
+    u8 i;
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        entity_t *e = &entities[i];
+        i16 cx, cy;
+        if (!(e->flags & EF_ACTIVE) || e->type != ENT_PROJECTILE
+            || (e->flags & EF_PLAYER_PROJ)) continue;
+        cx = e->x + (i16)(e->hitbox >> 5);
+        cy = e->y + (i16)((e->hitbox & 0x0F) >> 1);
+        if (cx < RIME_KEEP_X0 || cy < RIME_KEEP_Y0 || cy >= RIME_KEEP_Y1)
+            continue;
+        entity_kill(i);
     }
 }
 
@@ -439,6 +458,7 @@ void rime_tick(void) BANKED {
 
     jagger_step(inside);
     if (!(rime_frame & 7)) evict_enemies();
+    void_hostile_shots();
 
     rime_jagger_hazards((inside && (i16)player.y + 15 > (i16)LANE_TOP
         && (i16)player.y + 9 < (i16)LANE_BOT) ? 1 : 0);
