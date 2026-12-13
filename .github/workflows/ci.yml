@@ -310,6 +310,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_churn_room.py
 
+      - name: PyBoy Facet Ram cap (stage 1-2 ordinary rooms keep at most two, density holds)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_facet_ram_cap.py
+
       - name: PyBoy plate reachability (Aether row and rune-sequence, feet flood-fill)
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_plate_reachability.py
 
