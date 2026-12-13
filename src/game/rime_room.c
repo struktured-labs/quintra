@@ -119,6 +119,9 @@ static u8 cell_free(u8 c) {
     return mission_graph_cell_is_role(c) ? 0 : 1;
 }
 
+// For kite_pick_cell (#995), which scans in bank 39.
+u8 rime_cell_free(u8 c) BANKED { return cell_free(c); }
+
 u8 rime_pick_cell(void) BANKED {
     u8 size, c, crux;
     // Ember Depths hosts the Crucible (#325) through the same hooks. It
@@ -134,7 +137,6 @@ u8 rime_pick_cell(void) BANKED {
     // ford_cell_candidates.
     // Toxic Mire hosts the Mire Ferry (#996) with the Rime chamber's own
     // deepest-free-cell scan below. Mirrored by ferry_cell_candidates.
-    kite_cell = 0xFF;
     if (run_state.world_mode
         || (run_state.bosses_beaten != RIME_STAGE && !crux
             && run_state.bosses_beaten != FERRY_STAGE
@@ -152,17 +154,11 @@ u8 rime_pick_cell(void) BANKED {
         return cell_free(1) ? 1 : 0xFF;
     }
     for (c = (u8)(size - 4); c >= 1; --c) {
-        u8 k;
         if (!cell_free(c)) continue;
-        // Frost Vault's Kite Kennel (#995) takes the next free cell after
-        // the Ford's, under the same altar rule. kite_cell_candidates in
-        // quintra_topology.py mirrors it.
-        if (run_state.bosses_beaten == KITE_STAGE)
-            for (k = (u8)(c - 1); k >= 1; --k) {
-                if (!cell_free(k)) continue;
-                if (!law_lock_cell_is_altar(k)) kite_cell = k;
-                break;
-            }
+        // Frost Vault's Kite Kennel (#995) takes the next free cell below
+        // the Ford's (kite_pick_cell, bank 39, checks the stage; bank 30 is
+        // full).
+        kite_pick_cell(c);
         // An ambient Law altar owns this cell: the floor simply has no
         // chamber (never fall through, so the Python mirror stays exact).
         return law_lock_cell_is_altar(c) ? 0xFF : c;

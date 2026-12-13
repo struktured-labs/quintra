@@ -57,6 +57,7 @@ extern u8 rime_jagger_hold;     // frames the Jagger waits after a reset
 extern u8 rime_resets;          // telemetry: resets this visit
 
 u8 rime_pick_cell(void) BANKED;
+u8 rime_cell_free(u8 c) BANKED;    // the pick's free-cell rule (#995)
 // Called by puzzle_prepare_room for a non-role cell; returns 1 when the
 // chamber was authored here.
 u8 rime_prepare(void) BANKED;

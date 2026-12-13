@@ -77,6 +77,7 @@ extern u8 kite_cell;            // Frost Vault local cell, 0xFF none
 #define kite_refusals (SCRATCH_KITE[6])   // telemetry: refused presses
 #define KITE_SCRATCH_BYTES 12             // 7..11 are kite_room.c's own
 
+void kite_pick_cell(u8 ford) BANKED;
 u8 kite_prepare(void) BANKED;
 void kite_tick(void) BANKED;
 void kite_reset(void) BANKED;

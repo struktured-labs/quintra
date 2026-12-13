@@ -352,6 +352,7 @@ void puzzle_prepare_room(void) BANKED {
     rime_live = 0;
     room_freeze_beats = 0;
     rime_cell = 0xFF;
+    kite_cell = 0xFF;
     if (run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter)
         || procgen_current_room_is_boss || run_state.secret_pending
         || run_state_is_shop() || run_state_is_sanctuary()) return;

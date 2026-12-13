@@ -8,6 +8,7 @@
 #include "game/entity.h"
 #include "render/hud.h"
 #include "game/kite_room.h"
+#include "game/law_lock.h"
 #include "game/pack_alpha.h"
 #include "game/pickup.h"
 #include "game/player.h"
@@ -206,6 +207,18 @@ static void restore(u8 live) {
 
 static u8 charted(void) {
     return (run_state.chart_flags & RUN_CHART_ACTIVE_BIT) ? 1 : 0;
+}
+
+// The Kennel's cell: the next free cell below the Ford's candidate `ford`
+// (rime_pick_cell's scan order), unless an ambient Law altar owns it.
+// kite_cell_candidates in quintra_topology.py mirrors it.
+void kite_pick_cell(u8 ford) BANKED {
+    if (run_state.bosses_beaten != KITE_STAGE) return;
+    while (--ford) {
+        if (!rime_cell_free(ford)) continue;
+        if (!law_lock_cell_is_altar(ford)) kite_cell = ford;
+        return;
+    }
 }
 
 u8 kite_prepare(void) BANKED {
