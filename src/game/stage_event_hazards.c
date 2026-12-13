@@ -120,6 +120,19 @@ static void tick_arrows(void) {
 
 extern u8 secret_floor_warn;
 
+// #1026: the fall check reads one point, the feet centre (x+8, y+12), but
+// a step is refused while any of the six foot points (x+2/8/13, y+8/15) is
+// on the void, even a step away from it. A panel dropping under only the
+// edge of the feet therefore froze the hero, with no fall and no way off,
+// until the floor came back (1.5 s and more). Such a panel keeps its gold
+// warning plate instead; a panel under the centre still drops the hero.
+static u8 hero_edge_on(u8 tx, u8 ty) {
+    i16 px = player.x, py = player.y;
+    if ((u8)((px + 8) >> 3) == tx && (u8)((py + 12) >> 3) == ty) return 0;
+    return tx >= (u8)((px + 2) >> 3) && tx <= (u8)((px + 13) >> 3)
+        && ty >= (u8)((py + 8) >> 3) && ty <= (u8)((py + 15) >> 3);
+}
+
 static void tick_fading(void) {
     u8 tile, attr;
     hazard_timer++;
@@ -145,6 +158,9 @@ static void tick_fading(void) {
         case 3:
             if (hazard_timer & 1) return;
             tile = BGT_VOID; attr = BGPAL_WALL;
+            if (hero_edge_on(hazard_x[hazard_cursor], hazard_y[hazard_cursor])) {
+                tile = BGT_SWITCH; attr = BGPAL_DOOR;
+            }
             break;
         case 4:
             if (hazard_timer < 84) return;
