@@ -1,0 +1,655 @@
+"""Trial puzzle steps for the PyBoy pilot (#1061, #1068).
+
+A locked Trial room keeps its doors shut until its puzzle is solved, and the
+pilot (run_pyboy_checkpoints.py) had no puzzle logic: it pushed on the shut
+doors or chased a penned inmate for the rest of the task. This module plans
+one controller beat for the three locked kinds:
+
+  Prism Toggle   a cheapest-path search over (cell, raised colour): steps
+                 through the barrier set that is down, strikes on a prism orb
+                 (this kit's own shot or claw, see kit()) to flip both sets,
+                 until the hero stands on the gold seal. Checked against the
+                 Rust reference model (prism-dump) in test_pilot_puzzles.py.
+  Rune Sequence  step on the note plates in pitch order, rising or falling.
+                 The direction is a player's guess: rising first, and the
+                 first wrong plate (it stays dark) teaches falling.
+  Sun Lattice    turn every Helio Vane to its solved angle (a strike turns
+                 it 45 degrees) after shattering the blocking crystal.
+
+The puzzle state is public room state read from WRAM (read_puzzle, used by
+QuintraPyBoyEnv.observe). Every plan is closed-loop: each beat re-reads the
+state, so a missed or doubled strike only changes the next plan.
+
+Cell (x, y) is the pilot's grid pose px = 8x - 2, py = 8y - 8 (cell_open in
+run_pyboy_checkpoints). From it the cart's trigger tile, (px + 8) >> 3 and
+(py + 12) >> 3 (prism_tick, puzzle_update_player), is exactly tile (x, y),
+and a one-cell step only crosses the trigger tiles of its two end cells.
+"""
+from __future__ import annotations
+
+import heapq
+from collections import deque
+
+PUZZLE_RUNE, PUZZLE_SUN, PUZZLE_PRISM = 2, 5, 6
+PUZZLE_KINDS = (PUZZLE_RUNE, PUZZLE_SUN, PUZZLE_PRISM)
+
+# prism_toggle.h
+PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 4, 3, 12, 11
+CLASS_NONE, CLASS_AMBER, CLASS_AZURE, CLASS_ORB, CLASS_GOAL = 0, 1, 2, 3, 4
+# render/tiles.h
+BGT_FLOOR2, BGT_PILLAR, BGT_CRYSTAL = 19, 21, 22
+# sun_lattice.h
+SL_MAX_FIX, SLK_VANE = 20, 2
+
+
+def sl_next_ang(a: int) -> int:
+    """SL_NEXT_ANG: one strike turns a vane '|' -> '/' -> '-' -> '\\'."""
+    return a + 2 if a < 2 else 3 - a
+
+
+def vane_turns(ang: int, solved: int) -> int:
+    """Strikes that bring a vane from ``ang`` to ``solved`` (0..3)."""
+    for n in range(4):
+        if ang == solved:
+            return n
+        ang = sl_next_ang(ang)
+    return 0
+
+
+# The WRAM symbols read_puzzle needs (QuintraPyBoyEnv loads them).
+PUZZLE_SYMBOLS = (
+    "_room_puzzle_kind", "_room_puzzle_locked",
+    "_prism_class", "_prism_raised", "_prism_inmate_idx",
+    "_room_rune_count", "_room_rune_x", "_room_rune_y", "_room_rune_pitch",
+    "_room_rune_lit_mask",
+    "_sl_n", "_sl_x", "_sl_y", "_sl_kind", "_sl_ang", "_sl_solved_ang",
+    "_sl_crystal_x", "_sl_crystal_y",
+)
+
+
+def read_puzzle(mem, addrs: dict) -> dict:
+    """The room's puzzle state, as public as the tiles that draw it."""
+    a = addrs
+    if "_room_puzzle_kind" not in a:
+        return {"kind": 0, "locked": 0}
+    kind = mem[a["_room_puzzle_kind"]]
+    out: dict = {"kind": kind, "locked": mem[a["_room_puzzle_locked"]]}
+    if kind == PUZZLE_PRISM and "_prism_class" in a:
+        base = a["_prism_class"]
+        out["prism_class"] = [list(mem[base + y * PRISM_W:base + (y + 1) * PRISM_W])
+                              for y in range(PRISM_H)]
+        out["prism_raised"] = mem[a["_prism_raised"]]
+        out["prism_inmate"] = mem[a["_prism_inmate_idx"]]
+    elif kind == PUZZLE_RUNE and "_room_rune_count" in a:
+        n = min(5, mem[a["_room_rune_count"]])
+        out["runes"] = [(mem[a["_room_rune_x"] + i], mem[a["_room_rune_y"] + i],
+                         mem[a["_room_rune_pitch"] + i]) for i in range(n)]
+        out["rune_lit"] = mem[a["_room_rune_lit_mask"]]
+    elif kind == PUZZLE_SUN and "_sl_n" in a:
+        n = min(SL_MAX_FIX, mem[a["_sl_n"]])
+        out["vanes"] = [(mem[a["_sl_x"] + i], mem[a["_sl_y"] + i],
+                         mem[a["_sl_ang"] + i], mem[a["_sl_solved_ang"] + i])
+                        for i in range(n) if mem[a["_sl_kind"] + i] == SLK_VANE]
+        out["sl_crystal"] = (mem[a["_sl_crystal_x"]], mem[a["_sl_crystal_y"]])
+    return out
+
+
+# --------------------------------------------------------------------------
+# Grid helpers. The pilot module is imported lazily: run_pyboy_checkpoints
+# imports this module for its hook.
+
+def _rp():
+    import run_pyboy_checkpoints as rp
+    return rp
+
+
+def _start_cell(obs: dict, room_w: int, room_h: int) -> tuple[int, int]:
+    """The pilot's own start cell (route_to_exit / route_to_pickup)."""
+    return (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
+            max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
+
+
+# Where each kit's strike samples tiles, measured on the cart (#1061, the
+# probe in the PR): a player shot spawns at (px + 2, py + 2) with a 7 px
+# box and tests its centre, so it samples from (px + 6, py + 6) along any of
+# eight headings and dies on the first tile that is not walkable. Wolfkin's
+# claw (sword_touch_tiles) is a parented 8x8 blade 4 px into the facing
+# side, centred 8 px across the heading, four headings only. The blade has
+# no wall despawn, but a 50 px strike through a chamber wall never flipped
+# the 0BADF00D Rime chamber: model it like a shot, with the pilot's own
+# 36 px claw reach (FIRE_RANGES).
+
+
+def kit(class_id: int) -> dict:
+    rp = _rp()
+    if class_id == 0:
+        return {"pierce": False, "reach": rp.FIRE_RANGES[0], "headings": {
+            rp.ACTION_LEFT: (-4, 8), rp.ACTION_RIGHT: (20, 8),
+            rp.ACTION_UP: (8, -4), rp.ACTION_DOWN: (8, 20)}}
+    reach = rp.FIRE_RANGES[class_id % len(rp.FIRE_RANGES)]
+    cardinal = (rp.ACTION_LEFT, rp.ACTION_RIGHT, rp.ACTION_UP, rp.ACTION_DOWN)
+    diagonal = tuple(v | h for v in (rp.ACTION_UP, rp.ACTION_DOWN)
+                     for h in (rp.ACTION_LEFT, rp.ACTION_RIGHT))
+    headings = {h: (6, 6) for h in cardinal + diagonal}
+    return {"pierce": False, "reach": reach, "headings": headings}
+
+
+def _unit(heading: int) -> tuple[int, int]:
+    rp = _rp()
+    dx = 1 if heading & rp.ACTION_RIGHT else -1 if heading & rp.ACTION_LEFT else 0
+    dy = 1 if heading & rp.ACTION_DOWN else -1 if heading & rp.ACTION_UP else 0
+    return dx, dy
+
+
+def strike_hits(tiles: list[int], room_w: int, room_h: int, pose: tuple[int, int],
+                heading: int, target: tuple[int, int], k: dict) -> bool:
+    """Does ``heading``'s strike from pixel pose reach tile ``target``?"""
+    walkable = _rp().WALKABLE
+    ox, oy = k["headings"][heading]
+    dx, dy = _unit(heading)
+    x, y = pose[0] + ox, pose[1] + oy
+    for _ in range(k["reach"] + 1):
+        tx, ty = x >> 3, y >> 3
+        if (tx, ty) == target:
+            return True
+        if not (0 <= tx < room_w and 0 <= ty < room_h):
+            return False
+        if not k["pierce"] and tiles[ty * room_w + tx] not in walkable:
+            return False
+        x, y = x + dx, y + dy
+    return False
+
+
+ADJUST = 7    # px a strike stance may sit off its cell's grid pose
+
+
+def grid_pose_open(tiles: list[int], room_w: int, room_h: int,
+                   px: int, py: int) -> bool:
+    """run_pyboy_checkpoints.pose_open on a prepared grid (no obs copy)."""
+    rp = _rp()
+    walkable = rp._move["walkable"]
+    limit_x, limit_y = room_w * 8, room_h * 8
+    for x, y in ((px + 2, py + 8), (px + 13, py + 8),
+                 (px + 2, py + 15), (px + 13, py + 15)):
+        if not (0 <= x < limit_x and 0 <= y < limit_y) \
+                or tiles[(y >> 3) * room_w + (x >> 3)] not in walkable:
+            return False
+    for x, y in ((px + 2, py), (px + 13, py), (px + 2, py + 7), (px + 13, py + 7)):
+        if 0 <= x < limit_x and 0 <= y < limit_y \
+                and tiles[(y >> 3) * room_w + (x >> 3)] in rp.FULL_BODY_BLOCKERS:
+            return False
+    return True
+
+
+def strike_options(tiles: list[int], room_w: int, room_h: int,
+                   cell: tuple[int, int], target: tuple[int, int], k: dict):
+    """(heading, pose) strikes on ``target`` from stances near ``cell``.
+
+    A stance is the cell's grid pose moved up to ADJUST px along one axis
+    (each pixel of the way an open pose), so the hero walks to the cell and
+    then slides into it. Stances whose strike still lands from 2 px further
+    along the heading come first: pressing the heading with A moves the hero
+    a pixel or two before the strike leaves.
+    """
+    gx, gy = cell[0] * 8 - 2, cell[1] * 8 - 8
+    if abs(target[0] * 8 + 4 - gx - 8) > k["reach"] + 24 \
+            or abs(target[1] * 8 + 4 - gy - 8) > k["reach"] + 24:
+        return []
+    stances = [(gx, gy)]
+    for axis in (0, 1):
+        for sign in (-1, 1):
+            for d in range(1, ADJUST + 1):
+                pose = (gx + sign * d, gy) if axis == 0 else (gx, gy + sign * d)
+                if not grid_pose_open(tiles, room_w, room_h, *pose):
+                    break
+                stances.append(pose)
+    out = []
+    for pose in stances:
+        for heading in k["headings"]:
+            if strike_hits(tiles, room_w, room_h, pose, heading, target, k):
+                dx, dy = _unit(heading)
+                drift = (pose[0] + 2 * dx, pose[1] + 2 * dy)
+                firm = strike_hits(tiles, room_w, room_h, drift, heading, target, k)
+                out.append((0 if firm else 1, abs(pose[0] - gx) + abs(pose[1] - gy),
+                            heading, pose))
+    out.sort()
+    return [(heading, pose) for _, _, heading, pose in out]
+
+
+def _neighbours(cell):
+    x, y = cell
+    return ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y))
+
+
+# --------------------------------------------------------------------------
+# Prism Toggle
+
+def prism_tiles(tiles: list[int], room_w: int, classes, raised: int) -> list[int]:
+    """The collision field with the barrier colour ``raised`` up."""
+    out = list(tiles)
+    for y in range(PRISM_H):
+        for x in range(PRISM_W):
+            c = classes[y][x]
+            if c in (CLASS_AMBER, CLASS_AZURE):
+                colour = 0 if c == CLASS_AMBER else 1
+                out[(PRISM_Y0 + y) * room_w + PRISM_X0 + x] = (
+                    BGT_PILLAR if colour == raised else BGT_FLOOR2)
+    return out
+
+
+def prism_class_at(classes, x: int, y: int) -> int:
+    if 0 <= x - PRISM_X0 < PRISM_W and 0 <= y - PRISM_Y0 < PRISM_H:
+        return classes[y - PRISM_Y0][x - PRISM_X0]
+    return CLASS_NONE
+
+
+STEP_COST, FLIP_COST = 1, 6
+
+
+def prism_plan(tiles: list[int], room_w: int, room_h: int, classes,
+               raised: int, start: tuple[int, int], k: dict,
+               failed: frozenset = frozenset()):
+    """Cheapest plan from (start, raised) to a cell on the gold seal.
+
+    Returns (edges, flips) or None. Edges are ("step", cell) and
+    ("strike", (heading, pose, orb)). A flip whose new barriers close over the
+    hero's cell is played the way the cart defers it (prism_tick): the tile
+    rises only once the hero steps off, so the hero walks on through the old
+    field (up to 3 cells, as the Rust model) to a cell the new field leaves
+    open. ``failed`` holds (raised, cell) strikes that produced no flip.
+    """
+    rp = _rp()
+    # The live field is the cart's own tilemap: it already holds any barrier
+    # tile whose rise is deferred under the hero (prism_tick). Painting it
+    # raised walled the hero in after its own strike, and the plan struck
+    # straight back (stage 2 room 30, seed 0xDEC13001: 1->0->1 forever).
+    fields = [None, None]
+    fields[raised] = list(tiles)
+    fields[raised ^ 1] = prism_tiles(tiles, room_w, classes, raised ^ 1)
+    orbs = [(PRISM_X0 + x, PRISM_Y0 + y) for y in range(PRISM_H)
+            for x in range(PRISM_W) if classes[y][x] == CLASS_ORB]
+    goals = {(PRISM_X0 + x, PRISM_Y0 + y) for y in range(PRISM_H)
+             for x in range(PRISM_W) if classes[y][x] == CLASS_GOAL}
+    open_cache: dict = {}
+
+    def open_in(r, cell):
+        key = (r, cell)
+        if key not in open_cache:
+            open_cache[key] = rp.cell_open(fields[r], room_w, room_h, *cell)
+        return open_cache[key]
+
+    strike_cache: dict = {}
+
+    def strike(r, cell):
+        key = (r, cell)
+        if key not in strike_cache:
+            found = None
+            if key not in failed:
+                for orb in orbs:
+                    opts = strike_options(fields[r], room_w, room_h, cell, orb, k)
+                    if opts:
+                        found = (*opts[0], orb)
+                        break
+            strike_cache[key] = found
+        return strike_cache[key]
+
+    def landings(cell, r):
+        n = r ^ 1
+        if open_in(n, cell):
+            return [(cell, [])]
+        out, seen = [], {cell}
+        queue = deque([(cell, [])])
+        while queue:
+            c, path = queue.popleft()
+            if open_in(n, c):
+                out.append((c, path))
+                continue
+            if len(path) == 3:
+                continue
+            for nb in _neighbours(c):
+                if nb not in seen and open_in(r, nb):
+                    seen.add(nb)
+                    queue.append((nb, path + [nb]))
+        return out
+
+    start_state = (start, raised)
+    dist = {start_state: 0}
+    parent: dict = {start_state: None}
+    heap = [(0, 0, start_state)]
+    tie = 0
+    while heap:
+        d, _, state = heapq.heappop(heap)
+        if d > dist[state]:
+            continue
+        cell, r = state
+        if cell in goals and open_in(r, cell):
+            edges = []
+            while parent[state] is not None:
+                state, edge = parent[state]
+                edges.extend(reversed(edge))
+            edges.reverse()
+            return edges, sum(1 for e in edges if e[0] == "strike")
+        moves = [((nb, r), STEP_COST, [("step", nb)])
+                 for nb in _neighbours(cell) if open_in(r, nb)]
+        hit = strike(r, cell)
+        if hit:
+            for land, path in landings(cell, r):
+                moves.append(((land, r ^ 1), FLIP_COST + len(path),
+                              [("strike", hit)] + [("step", c) for c in path]))
+        for nxt, cost, edge in moves:
+            nd = d + cost
+            if nd < dist.get(nxt, 1 << 30):
+                dist[nxt] = nd
+                parent[nxt] = (state, edge)
+                tie += 1
+                heapq.heappush(heap, (nd, tie, nxt))
+    return None
+
+
+# --------------------------------------------------------------------------
+# Shared executor
+
+# The pilot's beat state for the room it is solving. reset() starts over.
+_state: dict = {}
+STRIKE_WAIT = 30      # frames to watch for a strike's effect before re-trying
+
+
+def reset() -> None:
+    _state.clear()
+
+
+def _room_key(obs: dict):
+    return (obs.get("room"), obs.get("world_screen"), obs.get("world_mode"))
+
+
+COMMIT_FRAMES = 150   # a stance that changes nothing this long is given up
+
+
+def _strike_beat(obs: dict, tiles, room_w: int, room_h: int, cell,
+                 target, heading: int, pose, signature, k: dict,
+                 elapsed: int) -> int:
+    """Strike ``target`` along ``heading`` from the stance ``pose``.
+
+    The strike commits: until the puzzle state (``signature``) changes, the
+    next beats come back here even when the hero's start cell flips under
+    the stance (a stance 1 px over a cell edge re-planned from the next cell
+    and walked straight back: an endless 30-34 px shuttle in the 0BADF00D
+    Rime chamber). The hero fires as soon as its own pose lands the strike
+    (input lag overshoots a 1 px stance), presses once, and waits
+    STRIKE_WAIT frames for the puzzle to answer. A stance that answers
+    nothing for COMMIT_FRAMES is given up and planned around.
+    """
+    rp = _rp()
+    commit = _state.get("commit")
+    if commit is None or commit["signature"] != signature:
+        commit = {"signature": signature, "cell": cell, "target": target,
+                  "heading": heading, "pose": pose, "since": elapsed,
+                  "pressed": None}
+        _state["commit"] = commit
+    if elapsed - commit["since"] >= COMMIT_FRAMES:
+        _state.setdefault("failed", set()).add((signature, commit["cell"]))
+        _state.pop("commit", None)
+        return 0
+    if commit["pressed"] is not None and elapsed - commit["pressed"] < STRIKE_WAIT:
+        return 0
+    here = (obs["x"], obs["y"])
+    if strike_hits(tiles, room_w, room_h, here, commit["heading"],
+                   commit["target"], k):
+        commit["pressed"] = elapsed
+        _state["strikes"] = _state.get("strikes", 0) + 1
+        return commit["heading"] | rp.ACTION_A
+    dx, dy = commit["pose"][0] - here[0], commit["pose"][1] - here[1]
+    if abs(dx) >= abs(dy) and dx:
+        return rp.ACTION_RIGHT if dx > 0 else rp.ACTION_LEFT
+    if dy:
+        return rp.ACTION_DOWN if dy > 0 else rp.ACTION_UP
+    return 0
+
+
+def _committed(signature):
+    """The live strike commitment for this puzzle state, if any."""
+    commit = _state.get("commit")
+    if commit is not None and commit["signature"] == signature:
+        return commit
+    _state.pop("commit", None)
+    return None
+
+
+def _walk_beat(obs: dict, start, nxt) -> int:
+    return _rp().grid_step_action(obs, start, nxt[0] - start[0], nxt[1] - start[1])
+
+
+def _settle_beat(obs: dict, cell) -> int:
+    """Walk onto cell's exact grid pose (the trigger tile is then the cell)."""
+    rp = _rp()
+    tx, ty = cell[0] * 8 - 2, cell[1] * 8 - 8
+    if (obs["x"], obs["y"]) == (tx, ty):
+        return 0
+    return rp.axis_action(tx - obs["x"], ty - obs["y"])
+
+
+def _route(tiles, room_w, room_h, start, goals, forbidden=frozenset()):
+    """BFS over open cells avoiding ``forbidden``; the path's first cell."""
+    rp = _rp()
+    queue = deque([start])
+    parent = {start: None}
+    while queue:
+        cur = queue.popleft()
+        if cur in goals:
+            while parent[cur] is not None and parent[cur] != start:
+                cur = parent[cur]
+            return cur
+        for nb in _neighbours(cur):
+            if (nb not in parent and nb not in forbidden
+                    and rp.cell_open(tiles, room_w, room_h, *nb)):
+                parent[nb] = cur
+                queue.append(nb)
+    return None
+
+
+def _strike_cells(tiles, room_w, room_h, target, k, failed=frozenset()):
+    rp = _rp()
+    out = {}
+    for y in range(room_h - 1):
+        for x in range(room_w - 1):
+            if (x, y) in failed or not rp.cell_open(tiles, room_w, room_h, x, y):
+                continue
+            opts = strike_options(tiles, room_w, room_h, (x, y), target, k)
+            if opts:
+                out[(x, y)] = opts[0]
+    return out
+
+
+def _failed_for(signature) -> frozenset:
+    return frozenset(c for s, c in _state.get("failed", ()) if s == signature)
+
+
+# --------------------------------------------------------------------------
+# Per-kind beats
+
+def prism_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
+    rp = _rp()
+    tiles, room_w, room_h = rp.observation_grid(obs)
+    classes, raised = puzzle["prism_class"], puzzle["prism_raised"] & 1
+    start = _start_cell(obs, room_w, room_h)
+    k = kit(obs.get("class_id", 0))
+    signature = ("prism", raised)
+    field = tiles
+    commit = _committed(signature)
+    if commit is not None:
+        return _strike_beat(obs, field, room_w, room_h, commit["cell"],
+                            commit["target"], commit["heading"], commit["pose"],
+                            signature, k, elapsed)
+    failed = frozenset((raised, c) for c in _failed_for(signature))
+    key = (tuple(tiles), raised, start, obs.get("class_id", 0), failed)
+    cache = _state.setdefault("plans", {})
+    if key not in cache:
+        if len(cache) > 64:
+            cache.clear()
+        cache[key] = prism_plan(tiles, room_w, room_h, classes, raised, start,
+                                k, failed)
+    plan = cache[key]
+    if plan is None:
+        return None
+    edges, _ = plan
+    if not edges:
+        return _settle_beat(obs, start)
+    kind, arg = edges[0]
+    if kind == "strike":
+        heading, pose, target = arg
+        return _strike_beat(obs, field, room_w, room_h, start, target, heading,
+                            pose, signature, k, elapsed)
+    return _walk_beat(obs, start, arg)
+
+
+def rune_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
+    rp = _rp()
+    runes, lit = puzzle.get("runes") or [], puzzle.get("rune_lit", 0)
+    if not runes:
+        return None
+    tiles, room_w, room_h = rp.observation_grid(obs)
+    start = _start_cell(obs, room_w, room_h)
+    n = len(runes)
+    order = sorted(range(n), key=lambda i: runes[i][2])
+    lit_pitches = {runes[i][2] for i in range(n) if lit >> i & 1}
+    if 0 in lit_pitches:
+        falling = False
+    elif n - 1 in lit_pitches:
+        falling = True
+    else:
+        falling = _state.get("rune_falling", False)
+    if falling:
+        order.reverse()
+    nxt_plate = next((i for i in order if not lit >> i & 1), None)
+    if nxt_plate is None:
+        return None
+    goal = (runes[nxt_plate][0], runes[nxt_plate][1])
+    # The cart's own contact tile (puzzle_update_player), not a grid pose:
+    # input lag shuttles the hero 71-73 px round a 72 px pose, and an exact
+    # match restarted the wrong-note timer every frame (stage 1 room 13,
+    # seed 0xDEC13001).
+    trigger = ((obs["x"] + 8) >> 3, (obs["y"] + 12) >> 3)
+    if not lit and trigger == goal:
+        # On the opening plate and it stayed dark: the phrase runs the
+        # other way. A player hears the wrong note and learns the same.
+        since = _state.setdefault("rune_on_first", elapsed)
+        if elapsed - since >= 8:
+            _state["rune_falling"] = not falling
+            _state.pop("rune_on_first", None)
+        return 0
+    _state.pop("rune_on_first", None)
+    forbidden = {(runes[i][0], runes[i][1]) for i in range(n)
+                 if not lit >> i & 1 and i != nxt_plate}
+    if not lit and _state.get("rune_falling") is not None and start in forbidden:
+        # Standing on the dark opening plate of the wrong guess: walk off it
+        # (it is no longer the next plate, so it reads as forbidden).
+        forbidden.discard(start)
+    if trigger == goal:
+        return 0
+    if start == goal:
+        return _settle_beat(obs, goal)
+    step = _route(tiles, room_w, room_h, start, {goal}, frozenset(forbidden))
+    if step is None:
+        return None
+    return _walk_beat(obs, start, step)
+
+
+def sun_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
+    rp = _rp()
+    tiles, room_w, room_h = rp.observation_grid(obs)
+    start = _start_cell(obs, room_w, room_h)
+    k = kit(obs.get("class_id", 0))
+    cx, cy = puzzle.get("sl_crystal", (0xFF, 0xFF))
+    crystal = (cx != 0xFF and 0 <= cx < room_w and 0 <= cy < room_h
+               and tiles[cy * room_w + cx] == BGT_CRYSTAL)
+    targets = [(cx, cy)] if crystal else []
+    targets += [(x, y) for x, y, ang, solved in puzzle.get("vanes", [])
+                if ang != solved]
+    if not targets:
+        return 0          # every vane set: the beam dwells, the room opens
+    signature = ("sun", tuple(puzzle.get("vanes", [])), crystal)
+    commit = _committed(signature)
+    if commit is not None:
+        return _strike_beat(obs, tiles, room_w, room_h, commit["cell"],
+                            commit["target"], commit["heading"], commit["pose"],
+                            signature, k, elapsed)
+    failed = _failed_for(signature)
+    best = None
+    for target in targets:
+        cells = _strike_cells(tiles, room_w, room_h, target, k, failed)
+        for cell, opt in cells.items():
+            d = abs(cell[0] - start[0]) + abs(cell[1] - start[1])
+            if best is None or d < best[0]:
+                best = (d, cell, opt, cells, target)
+        if best is not None and crystal:
+            break         # the crystal blocks the first run: it goes first
+    if best is None:
+        return None
+    _, cell, (heading, pose), cells, target = best
+    if start in cells:
+        heading, pose = cells[start]
+        return _strike_beat(obs, tiles, room_w, room_h, start, target, heading,
+                            pose, signature, k, elapsed)
+    nxt = _route(tiles, room_w, room_h, start, set(cells))
+    if nxt is None:
+        return None
+    return _walk_beat(obs, start, nxt)
+
+
+THREAT_PX = 40   # a hostile this close is fought first (the ring guards)
+
+
+def _reachable(tiles, room_w: int, room_h: int, start) -> set:
+    rp = _rp()
+    seen = {start}
+    queue = deque([start])
+    while queue:
+        cur = queue.popleft()
+        for nb in _neighbours(cur):
+            if nb not in seen and rp.cell_open(tiles, room_w, room_h, *nb):
+                seen.add(nb)
+                queue.append(nb)
+    return seen
+
+
+def threatened(obs: dict, puzzle: dict) -> bool:
+    """A hostile the hero can walk up to is close (the penned inmate of a
+    Prism chamber never counts). A guard 39 px away behind the chamber's
+    wall is no fight: the combat pilot pushed into that wall for the rest
+    of the 0BADF00D Rime task."""
+    rp = _rp()
+    inmate = puzzle.get("prism_inmate", 0xFF)
+    px, py = obs["x"], obs["y"]
+    near = [h for h in obs.get("hostiles", [])
+            if h.get("slot") != inmate
+            and max(abs(h["x"] - px), abs(h["y"] - py)) <= THREAT_PX]
+    if not near:
+        return False
+    tiles, room_w, room_h = rp.observation_grid(obs)
+    reach = _reachable(tiles, room_w, room_h, _start_cell(obs, room_w, room_h))
+    for h in near:
+        tx, ty = (h["x"] + 4) >> 3, (h["y"] + 4) >> 3
+        if any(c in reach for c in ((tx, ty), (tx, ty + 1), (tx - 1, ty),
+                                    (tx - 1, ty + 1), (tx + 1, ty + 1))):
+            return True
+    return False
+
+
+def puzzle_action(obs: dict, elapsed: int) -> int | None:
+    """One pilot beat for a locked Trial puzzle, or None (not this room's
+    business: no puzzle, solved, a guard to fight first, or no plan; the
+    pilot carries on with its fight or route)."""
+    puzzle = obs.get("puzzle") or {}
+    if puzzle.get("kind") not in PUZZLE_KINDS or not puzzle.get("locked"):
+        return None
+    if obs.get("world_mode") or threatened(obs, puzzle):
+        return None
+    key = _room_key(obs)
+    if _state.get("room") != key:
+        _state.clear()
+        _state["room"] = key
+    if puzzle["kind"] == PUZZLE_PRISM:
+        return prism_beat(obs, puzzle, elapsed)
+    if puzzle["kind"] == PUZZLE_RUNE:
+        return rune_beat(obs, puzzle, elapsed)
+    return sun_beat(obs, puzzle, elapsed)
