@@ -183,6 +183,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_village_chart.py
 	uv run --quiet --with pyboy python scripts/test_stage_archetypes.py
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_ford_room.py
+	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_line_cap.py
 	$(PYBOY_RUN) scripts/test_stage_scenery.py
 	$(PYBOY_RUN) scripts/test_stage_events.py
 	$(PYBOY_RUN) scripts/test_procgen_variety.py
