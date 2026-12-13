@@ -438,6 +438,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_longreach_trail.py
 	$(PYBOY_RUN) scripts/test_enemy_wall_samples.py
 	$(PYBOY_RUN) scripts/test_balance_arena_wardens.py
+	$(PYBOY_RUN) scripts/test_cinder_peel_holds.py
 	$(PYBOY_RUN) scripts/test_powerup_phase2.py
 	$(PYBOY_RUN) scripts/test_powerup_roulette.py
 	$(PYBOY_RUN) scripts/test_powerup_shrine.py
