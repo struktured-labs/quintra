@@ -306,6 +306,7 @@ verify: all check-balance-bot
 	python3 scripts/test_qa_sweep_pos_stall.py
 	uv run --quiet --with numpy python scripts/test_qa_sweep_lcd_blank.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_pilot_shuttle_column.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_pilot_dead_end_target.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py

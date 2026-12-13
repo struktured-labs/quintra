@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""The PyBoy pilot passes over a target it cannot reach or hurt (#1052).
+
+In sealed wide courts the pilot parked by the east door: the nearest body was
+one no pose reaches, the #1046 detour walked toward it and gave up, and the
+next beat picked the same body again while survivors elsewhere kept the room
+sealed. A detour that finds no route, or a second breaker trip on a target
+whose HP has not fallen, now shuns that target for SHUN_FRAMES, and the pilot
+takes the nearest other live hostile, on screen or off.
+
+* Unit: pick_target skips a shunned body for an off-screen one, comes back
+  to it when the shun expires, and keeps it when nothing else is left.
+* QA repro (lane6's stage 4-5 sweep): Easy Picsean, stage-4 boss state, run
+  seed 0x13371337. Main parked at (214, 53) in room 102 for the rest of the
+  10,800-frame task; the pilot must now leave room 102 within FRAMES.
+* qa_sweep's enemy_in_wall now checks wide courts (#1059: a Rift Ooze
+  fragment spawned inside a hedge sealed Easy Wolfkin's stage-4 room 94 for
+  good). Synthetic: a frozen fragment is named, a perched Flutterbat, a body
+  crossing the hedge and a body beside it are not.
+
+  uv run --with "pyboy==2.7.0" --with pillow --with numpy \
+      python scripts/test_pilot_dead_end_target.py
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import qa_sweep  # noqa: E402
+import run_pyboy_checkpoints as pilot  # noqa: E402
+
+STATES = ROOT / "tmp/stage-states"
+FRAMES = 9000            # fixed pilot leaves room 102 at ~8,175
+failures: list[str] = []
+
+
+def check(ok: bool, what: str) -> None:
+    print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+    if not ok:
+        failures.append(what)
+
+
+def unit() -> None:
+    near = {"slot": 16, "kind": 0, "x": 224, "y": 32, "hp": 2}       # walled in
+    far = {"slot": 1, "kind": 12, "x": 192, "y": 160, "hp": 9}       # off screen
+    obs = {"x": 223, "y": 56, "room": 94, "world_screen": 8,
+           "hostiles": [near, far]}
+    pilot.reset_pilot()
+    check(pilot.pick_target(obs, 0) is near, "the nearest body is the target")
+    pilot._shun(obs, near, 100)
+    check(pilot.pick_target(obs, 101) is far,
+          "a shunned body gives way to the off-screen one")
+    check(pilot.pick_target(obs, 100 + pilot.SHUN_FRAMES + 1) is near,
+          "and the shun expires")
+    obs["hostiles"] = [near]
+    check(pilot.pick_target(obs, 101) is near,
+          "a shunned body is still the target when it is the only one")
+    obs["room"] = 95
+    obs["hostiles"] = [near, far]
+    check(pilot.pick_target(obs, 101) is near, "a shun belongs to its room")
+    pilot.reset_pilot()
+
+
+def sweep(hero: str, seed: int, frames: int) -> list[dict]:
+    state = STATES / f"quintra-stage-04-boss-{hero}-easy.pyboy"
+    out = ROOT / f"tmp/pilot-dead-end/{hero}"
+    task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(state),
+                kind="boss", name=f"easy-{hero}-s4-boss-{seed:08x}",
+                run_seed=seed, frames=frames, shot_every=frames, out=str(out))
+    events = qa_sweep.run_task(task).get("events", [])
+    errors = [e for e in events if e["kind"] == "task_error"]
+    if errors:
+        check(False, f"{hero}: task error {errors[0]['detail']}")
+    return events
+
+
+def picsean_leaves_room_102() -> None:
+    events = sweep("picsean", 0x13371337, FRAMES)
+    rooms = [e["detail"] for e in events if e["kind"] == "room"]
+    entered = any(d.split("->")[1].startswith("(102,") for d in rooms)
+    left = any(d.split("->")[0].startswith("(102,") for d in rooms)
+    check(entered, f"the route reaches room 102 (fixture check; rooms {rooms[-3:]})")
+    check(left, "Picsean leaves room 102 instead of parking at its east door")
+
+
+def walled_fragment_is_named() -> None:
+    # A 31x31 court: open floor with one hedge tile (21) at (28, 4), where
+    # #1059's Rift Ooze fragment froze (6x6 at (224, 32)).
+    w = h = 31
+    world = [1] * (w * h)
+    world[4 * w + 28] = 21
+    obs = {"world_width": 248, "world_height": 248, "world_mode": False,
+           "tiles": [1] * (20 * 17), "world_tiles": world}
+    frag = {"slot": 16, "kind": 0, "x": 224, "y": 32, "hitbox": 0x66}
+    limit = qa_sweep.ENEMY_WALL_FRAMES
+
+    def run(body, frames, move=False):
+        counts, poses, hits = {}, {}, []
+        for f in range(frames):
+            if move:
+                body = {**body, "x": body["x"] + (f % 2)}   # wobbles a pixel
+            t = qa_sweep.enemy_wall_step(counts, poses, obs, body)
+            if t is not None:
+                hits.append((f, t))
+        return hits
+
+    check(run(frag, limit + 10) == [(limit, 21)],
+          "a fragment frozen in a wide court's hedge is named (tile 21)")
+    check(run({**frag, "kind": 12}, limit + 10) == [],
+          "a Flutterbat perched over the hedge is not")
+    check(run(frag, limit + 10, move=True) == [],
+          "a body moving across the hedge is not")
+    check(run({**frag, "x": 216}, limit + 10) == [],
+          "a body beside the hedge is not (its hitbox centre is on floor)")
+
+
+def main() -> int:
+    print("[pilot-dead-end] pick_target passes over a shunned body")
+    unit()
+    print("[pilot-dead-end] QA repro: Easy Picsean, stage 4 boss, seed 13371337")
+    picsean_leaves_room_102()
+    print("[pilot-dead-end] enemy_in_wall in a wide court (#1059)")
+    walled_fragment_is_named()
+    if failures:
+        print(f"[pilot-dead-end] FAIL {len(failures)}")
+        return 1
+    print("[pilot-dead-end] PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
