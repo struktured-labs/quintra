@@ -1,4 +1,4 @@
-#pragma bank 11
+#pragma bank 40   /* off bank 11 for headroom (#1019) */
 
 #include <gb/gb.h>
 
