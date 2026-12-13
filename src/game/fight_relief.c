@@ -26,11 +26,20 @@ void fight_stop_thaw(void) BANKED {
 // average-tier fights; 25 gave 39%, 30 gave 53%).
 // #943: the stage-7 Sun Golem keeps 80 (at 100 it killed 70% of seeded
 // average-tier fights for every hero; the other Colossi median 45%).
+// #1079/#1080 (grokbot: each boss alone, at most ~40% average-tier deaths on
+// Normal, 48 seeds): stage 6 keeps 42 (was 50: Wolfkin/Sauran/Corvin/
+// Picsean/Vespine died 12/27/13/27/36; now 4/19/6/11/9) and stage 7 keeps
+// 68 (was 80: 11/16/23/40/20; now 3/15/11/12/15), with the per-hero entries
+// in fight_colossus_soak. A boss share alone flattened the strong heroes
+// before the outlier came down (stage 6 at 40: Vespine 25, Wolfkin 1).
 #define COLOSSUS_HIT_STAGES 9
 #define PICSEAN_FROST_PCT 85
 #define PICSEAN_MIRE_PCT 80
+#define VESPINE_KEEP_PCT 80
+#define PICSEAN_SUN_PCT 70
+#define CORVIN_SUN_PCT 85
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    50, 27, 25,  60, 50, 50,  80, 100, 100 };
+    50, 27, 25,  60, 50, 42,  68, 100, 100 };
 // Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
 // authored fight (authored_fight() in scripts/test_boss_identity.py). A real
 // carry is always under 100.
@@ -59,6 +68,12 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // past 85). Easy keeps the plain share: no Easy Picsean died there.
     if (stage == 4 && player.class_id == 3 && !RUN_IS_EASY())
         v = (u16)((v * PICSEAN_MIRE_PCT) / 100u);
+    // #1079: Vespine at the stage-6 (Shadow Keep) Colossus keeps 80% of her
+    // 3/4 share; #1080: at the stage-7 Sun Golem Picsean keeps 70% and
+    // Corvin 85% of his 3/4. Easy takes the same shares of its half-heart.
+    if (stage == 5 && player.class_id == 4) v = (u16)((v * VESPINE_KEEP_PCT) / 100u);
+    if (stage == 6 && player.class_id == 3) v = (u16)((v * PICSEAN_SUN_PCT) / 100u);
+    if (stage == 6 && player.class_id == 2) v = (u16)((v * CORVIN_SUN_PCT) / 100u);
     v = (u16)((u16)taken * v + colossus_soak_carry);
     colossus_soak_carry = (u8)(v % 100);
     return (u8)(v / 100);
