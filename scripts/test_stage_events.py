@@ -192,6 +192,42 @@ def fading_probe(pb, _tiles):
         "fading panels never reformed into traversable floor"
 
 
+def fading_edge_probe(pb, _tiles):
+    """#1026: a panel that drops under only the edge of the feet."""
+    pb.memory[addr('_run_state') + 26] = 1
+    wide = pb.memory[WORLD_W] > 160
+    xs = (4, 12, 20, 27) if wide else (4, 7, 12, 15)
+    tx, ty = xs[0], 10
+    assert pb.memory[KIND] == 4, "seeded Shadow event did not prepare"
+    clear_entities(pb)
+    # The sweep's pose (Corvin, stage 6 room 124: (23, 72) beside panel
+    # (4, 10)): right foot column (x+13) on the panel, feet centre (x+8)
+    # one tile west, body rows clear of the pillars above.
+    x, y = tx * 8 - 9, ty * 8 - 8
+    assert (x + 13) // 8 == tx and (x + 8) // 8 == tx - 1
+    assert world_tile(pb, tx - 1, ty) != BGT_VOID
+    put16(pb, PL + 9, x)
+    put16(pb, PL + 11, y)
+    pb.memory[PL + 2] = 8
+    pb.memory[PL + 15] = 0
+    for _ in range(600):
+        pb.tick()
+        if pb.memory[PHASE] == 4:
+            break
+    assert pb.memory[PHASE] == 4, "fading floor never reached its absent phase"
+    assert pb.memory[PL + 2] == 8, "an edge-only panel hurt the hero"
+    foot_tiles = {world_tile(pb, fx // 8, fy // 8)
+                  for fx in (x + 2, x + 8, x + 13) for fy in (y + 8, y + 15)}
+    assert BGT_VOID not in foot_tiles, (
+        f"a panel dropped under the edge of the feet: {foot_tiles}")
+    pb.button_press("left")
+    for _ in range(12):
+        pb.tick()
+    pb.button_release("left")
+    nx = pb.memory[PL + 9] | (pb.memory[PL + 10] << 8)
+    assert nx < x, f"the hero is frozen beside the void: x {x} -> {nx}"
+
+
 def main():
     # Local 5 is a stable event cell in both early biomes and is not a
     # mandatory puzzle/service role for the deterministic gallery seed.
@@ -199,7 +235,9 @@ def main():
     generated_room(2, local_room=5, probe=furnace_probe)
     generated_room(3, local_room=5, probe=arrow_probe)
     generated_room(5, local_room=5, probe=fading_probe)
-    print("[stage-events] PASS roots + furnace + wall arrows + fading floors")
+    generated_room(5, local_room=5, probe=fading_edge_probe)
+    print("[stage-events] PASS roots + furnace + wall arrows + fading floors "
+          "(an edge-only panel neither drops nor freezes the hero, #1026)")
 
 
 if __name__ == "__main__":
