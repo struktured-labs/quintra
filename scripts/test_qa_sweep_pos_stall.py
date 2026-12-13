@@ -5,6 +5,7 @@ The old detector needed 600 frames of one exact pose, so a pilot shuttling
 1-3 px for 2,000+ frames (stage-5 room 87, seed 0x5EED1234) never tripped it.
 pos_stall_step now reports a stall when a POS_STALL_FRAMES window ends within
 POS_STALL_NET px of where it began and stays inside a POS_STALL_BOX px box.
+Both stall events also name the room's puzzle lock and combat seal (#1064).
 No ROM.
 
   python3 scripts/test_qa_sweep_pos_stall.py
@@ -15,7 +16,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from qa_sweep import POS_STALL_BOX, POS_STALL_FRAMES, pos_stall_step  # noqa: E402
+from qa_sweep import (POS_STALL_BOX, POS_STALL_FRAMES, pos_stall_step,  # noqa: E402
+                      stall_context)
 
 
 def run(poses) -> list[int]:
@@ -43,7 +45,18 @@ def main() -> int:
         check(f"a lap wider than {POS_STALL_BOX} px is a route, not a stall",
               run(wide) == []),
     ]
+    # #1064: stall events carry the room's puzzle lock and combat seal.
+    results += [
+        check("a locked Prism room says so",
+              stall_context(6, 1, 0) == "puzzle prism locked 1 sealed 0"),
+        check("a sealed plain court says so",
+              stall_context(0, 0, 1) == "puzzle none locked 0 sealed 1"),
+        check("an unknown kind prints its number", stall_context(42, 0, 0).startswith("puzzle 42 ")),
+    ]
     src = (Path(__file__).resolve().parent / "qa_sweep.py").read_text()
+    results.append(check("both stall events append the context",
+                         '{len(live)} {context()}"' in src
+                         and '"no_progress", f"room {key} {context()}"' in src))
     results.append(check("run_task feeds every play frame to pos_stall_step",
                          "if pos_stall_step(stall_trail, frame, pose) and live:" in src))
     print(f"[qa-sweep-pos-stall] {sum(results)}/{len(results)} passed")

@@ -24,6 +24,7 @@ on every flagged event), a contact sheet per task, and these detectors:
   clip          audio samples pinned at full scale
   hp_over       hero HP above max
   unknown_tile  a room tile id the pilot's WALKABLE/solid tables do not know
+  (pos_stall and no_progress end with "puzzle <kind> locked <0/1> sealed <0/1>")
   screen        every screen change (title, game over, ... are notable)
   room          every room change, "old->new" as (room, world_screen,
                 world_mode): the room timeline, for comparing runs and seeds
@@ -144,6 +145,22 @@ def pos_stall_step(trail: list, frame: int, pose: tuple[int, int]) -> bool:
         return False
     trail.clear()
     return True
+
+
+PUZZLE_NAMES = {0: "none", 1: "push", 2: "rune", 3: "phase-switch", 4: "phase-gate",
+                5: "sun", 6: "prism", 7: "pocket"}  # game/puzzle.h
+
+
+def stall_context(puzzle_kind: int, locked: int, sealed: int) -> str:
+    """The room state a stall event carries (#1064).
+
+    A locked Trial puzzle room (Prism Toggle above all) keeps its doors shut
+    while the pilot, which solves none of them, waits: ~42 of 57 no_progress
+    in lane3's seeded stage 1-3 sweep (#1061). Saying so in the event splits
+    pilot puzzle gaps from real stalls without an emulator replay.
+    """
+    name = PUZZLE_NAMES.get(puzzle_kind, str(puzzle_kind))
+    return f"puzzle {name} locked {int(bool(locked))} sealed {int(bool(sealed))}"
 
 
 RUN_SEED_OFFSET = 2  # run_state.run_seed, a u32 after biome_id and room_counter
@@ -291,6 +308,11 @@ def run_task(task: dict) -> dict:
             found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
             return int(found.group(1), 16) if found else None
         hold_at = sym("_vault_hand_holding")
+        ctx_at = [sym(n) for n in ("_room_puzzle_kind", "_room_puzzle_locked",
+                                   "_room_combat_sealed")]
+
+        def context() -> str:
+            return stall_context(*(mem[a] if a is not None else 0 for a in ctx_at))
         warp_at = sym("_pending_foyer_warp")
         was_holding = was_warp = 0
         while frame < task["frames"]:
@@ -320,11 +342,12 @@ def run_task(task: dict) -> dict:
                 pose = (obs["x"], obs["y"])
                 live = [h for h in obs["hostiles"]]
                 if pos_stall_step(stall_trail, frame, pose) and live:
-                    event(frame, "pos_stall", f"pose {pose} room {key} hostiles {len(live)}")
+                    event(frame, "pos_stall",
+                          f"pose {pose} room {key} hostiles {len(live)} {context()}")
                 giant = any(h.get("giant") for h in live)
                 room_still = no_progress_count(room_still, giant)
                 if room_still == NO_PROGRESS_FRAMES:
-                    event(frame, "no_progress", f"room {key}")
+                    event(frame, "no_progress", f"room {key} {context()}")
                 gates = passable_gates(obs["class_id"],
                                        mem[env.addrs["_player"] + PLAYER_WAYGEAR])
                 if not hero_pose_open(pose_open, obs, *pose, gates):
