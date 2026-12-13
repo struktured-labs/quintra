@@ -1617,33 +1617,40 @@ end
 -- Returns the key that widens the gap, or nil when the hero is clear (or no
 -- step widens it).
 REAPER_BODY_MARGIN = tonumber(os.getenv("QUINTRA_BOT_REAPER_MARGIN") or "") or 4
+-- #1088: Bombers (kind 6) are slow Walkers with 2-damage contact. The
+-- ranged kits' approach-and-fire loop walked into them in the Ember entry
+-- room (20 of 30 Normal holds died there, 108 of 129 contact hits with the
+-- hero closing faster than the Bomber). Same stand-off as the Reaper.
+BOMBER_BODY_MARGIN = tonumber(os.getenv("QUINTRA_BOT_BOMBER_MARGIN") or "") or 4
 function reaper_body_away(px, py)
-    if EN == 0 or REAPER_BODY_MARGIN <= 0 then return nil end
-    local margin = REAPER_BODY_MARGIN
+    if EN == 0 then return nil end
     for i = 0, 31 do
         local p = EN + i * 28
-        if emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
-            and emu:read8(p + 17) == 34 then
+        local kind = emu:read8(p + 17)
+        local margin = kind == 34 and REAPER_BODY_MARGIN
+            or kind == 6 and BOMBER_BODY_MARGIN or 0
+        if margin > 0 and emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1 then
             local rx, ry = emu:read8(p + 3), emu:read8(p + 7)
             local hb = emu:read8(p + 25)
             local w, h = math.floor(hb / 16), hb % 16
             local sepx = math.max(rx - (px + 11), (px + 5) - (rx + w))
             local sepy = math.max(ry - (py + 15), (py + 9) - (ry + h))
-            if math.max(sepx, sepy) >= margin then return nil end
-            local hx, hy = px + 8, py + 12
-            local cx, cy = rx + w / 2, ry + h / 2
-            local ax = hx < cx and KEY_LEFT or KEY_RIGHT
-            local ay = hy < cy and KEY_UP or KEY_DOWN
-            local order
-            if sepx >= sepy then
-                order = {ax, ay, ay == KEY_UP and KEY_DOWN or KEY_UP}
-            else
-                order = {ay, ax, ax == KEY_LEFT and KEY_RIGHT or KEY_LEFT}
+            if math.max(sepx, sepy) < margin then
+                local hx, hy = px + 8, py + 12
+                local cx, cy = rx + w / 2, ry + h / 2
+                local ax = hx < cx and KEY_LEFT or KEY_RIGHT
+                local ay = hy < cy and KEY_UP or KEY_DOWN
+                local order
+                if sepx >= sepy then
+                    order = {ax, ay, ay == KEY_UP and KEY_DOWN or KEY_UP}
+                else
+                    order = {ay, ax, ax == KEY_LEFT and KEY_RIGHT or KEY_LEFT}
+                end
+                for _, key in ipairs(order) do
+                    if can_step(px, py, key) then return key end
+                end
+                return nil
             end
-            for _, key in ipairs(order) do
-                if can_step(px, py, key) then return key end
-            end
-            return nil
         end
     end
     return nil
