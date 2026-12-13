@@ -300,10 +300,11 @@ def test_bot_phase_switch_matches_cart():
     """
     bot = (ROOT / "scripts/quintra_balance_bot.lua").read_text()
     row = (ROOT / "src/game/rune_row.c").read_text()
+    layout = (ROOT / "src/game/puzzle_layout.c").read_text()
     tiles = (ROOT / "src/render/tiles.h").read_text()
 
     def c_array(name):
-        m = re.search(rf"static const u8 {name}\[4\] = \{{([^}}]*)\}};", row)
+        m = re.search(rf"static const u8 {name}\[4\] = \{{([^}}]*)\}};", layout)
         assert m, name
         return [int(v) for v in m.group(1).split(",")]
 

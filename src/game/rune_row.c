@@ -5,6 +5,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/puzzle.h"
+#include "game/puzzle_layout.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/tiles.h"
@@ -15,8 +16,6 @@
 #define ECHO_REST 1
 #define ECHO_PLAY 2
 
-static const u8 row_x[4] = { 4, 8, 12, 16 };
-static const u8 row_y[4] = { 7, 9, 7, 9 };
 
 u8 room_row_len;
 u8 room_row_phrase[5];
@@ -184,23 +183,9 @@ void rune_row_prepare(u8 bit, u8 mix) BANKED {
         : run_state.bosses_beaten == 1 ? 4 : 5;
     pick_row_phrase(mix, n);
     room_rune_count = 4;
-    // The row is mirrored left-right and top-bottom by two seed bits, so
-    // its plates are not in the same four spots every run (deep-puzzles
-    // design, "Where levels repeat"). The cross lanes are symmetric. Plates
-    // on row 7 get a floor apron on row 6, where the 12px feet box stands
-    // (#235); row-9 plates stand on the road.
-    for (i = 0; i < 4; ++i) {
-        u8 x = (mix & 0x40) ? (u8)(20 - row_x[i]) : row_x[i];
-        u8 y = (mix & 0x80) ? (u8)(16 - row_y[i]) : row_y[i];
-        room_rune_x[i] = x;
-        room_rune_y[i] = y;
-        room_rune_pitch[i] = i;
-        if (y == 7) {
-            room_tilemap[6][(u8)(x - 1)] = BGT_FLOOR;
-            room_tilemap[6][x] = BGT_FLOOR;
-            room_tilemap[6][(u8)(x + 1)] = BGT_FLOOR;
-        }
-    }
+    // Plates, their mirror and their aprons live in a cold bank
+    // (puzzle_layout.c).
+    rune_row_place(mix);
     solved = (run_state.dungeon_phase & bit) ? 1 : 0;
     row_toggle_earned = solved;
     row_set_tiles(solved);
