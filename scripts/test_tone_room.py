@@ -233,7 +233,9 @@ class Run:
         elif d == "E":
             self.set_pos(px - 16 - 2, py - 9 + 4)
         elif d == "N":
-            self.set_pos(px, py + 16 + 2)
+            # Flush: a crate on row 8 leaves exactly rows 10..11 below it,
+            # and a 2 px gap would put the hero's feet in the row-12 wall.
+            self.set_pos(px, py + 16)
         else:
             self.set_pos(px, py - 16 - 2)
         self.pb.memory[PL + 15] = 0
@@ -380,8 +382,15 @@ def main():
         grid = check_tiles(r, r.crate())
         seen[seed] = (cell, r.m(PHRASE), check_doors(grid))
         assert hostiles(r) == 0, "the pocket room kept hostiles"
+        # Every seed's own route can be played: 0x0BADF00D starts its crate
+        # on row 8, where only rows 10..11 are left to push north from (#1036).
+        phrase_x = BANK[r.m(PHRASE)]
+        for d in phrase_x:
+            r.shove(d)
+        assert r.m(PROGRESS) == 6 and r.crate() == SOCKET, \
+            f"seed {seed:08X}: {phrase_x} stopped at {r.m(PROGRESS)}"
         r.pb.stop(save=False)
-    print("  pocket present on every seed: " + ", ".join(
+    print("  pocket present and its phrase solvable on every seed: " + ", ".join(
         f"{s:08X} cell {c} phrase {p} ({d} doors)"
         for s, (c, p, d) in seen.items()))
 
