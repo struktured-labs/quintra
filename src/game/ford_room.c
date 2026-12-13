@@ -415,7 +415,7 @@ void ford_tick(void) BANKED {
 
 // Pack TOOL row entries for every pocket (declared in rime_room.h), drawn
 // and confirmed here so the hot Pack bank only pays two far calls. They
-// live in this bank because the Rime bank (30) is full (#994). Returns 2 to close the Pack and apply on resume.
+// live in this bank because the Rime bank (then 30) was full (#994). Returns 2 to close the Pack and apply on resume.
 void rime_pack_draw(u8 pipes) BANKED {
     gotoxy(3, 15);
     if (pipes) {
