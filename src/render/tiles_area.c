@@ -341,21 +341,20 @@ static void write_wide_column(u8 physical_x, u8 *tiles, u8 *attrs) {
 // copied straight from the row's arrays, one table lookup gives each
 // palette, and only cells whose palette depends on the cell (doors; every
 // cell of a puzzle or law-lock room) go through wide_attr.
-static u8 ir_px;
 #define W4 BGT_WALL, BGT_WALL, BGT_WALL, BGT_WALL
 static const u8 ir_wall_row[32] = { W4, W4, W4, W4, W4, W4, W4, W4 };
 #undef W4
 
-static void ir_put(u8 *dst, const u8 *src, u8 n) {
-    u8 room = (u8)(32 - ir_px);
+// Copy n ids to physical column px onward, wrapping at 32; returns the next.
+static u8 ir_put(u8 *dst, const u8 *src, u8 n, u8 px) {
+    u8 room = (u8)(32 - px);
     if (n > room) {
-        memcpy(dst + ir_px, src, room);
+        memcpy(dst + px, src, room);
         memcpy(dst, src + room, (u8)(n - room));
-        ir_px = (u8)(n - room);
-    } else {
-        memcpy(dst + ir_px, src, n);
-        ir_px = (u8)((ir_px + n) & 31);
+        return (u8)(n - room);
     }
+    memcpy(dst + px, src, n);
+    return (u8)((px + n) & 31);
 }
 
 static void indoor_row(u8 y, u8 *tiles, u8 *attrs) {
@@ -365,16 +364,16 @@ static void indoor_row(u8 y, u8 *tiles, u8 *attrs) {
     u8 px, n;
     const u8 *t;
     u8 *a;
-    ir_px = origin;
     if (y < ROOM_H) {
-        ir_put(tiles, room_tilemap[y], ROOM_W);
-        ir_put(tiles, room_world_extension[y], ROOM_WIDE_EXT_TILES);
-        ir_put(tiles, ir_wall_row, 32 - ROOM_WIDE_W_TILES);
+        px = ir_put(tiles, room_tilemap[y], ROOM_W, origin);
+        px = ir_put(tiles, room_world_extension[y], ROOM_WIDE_EXT_TILES, px);
+        ir_put(tiles, ir_wall_row, 32 - ROOM_WIDE_W_TILES, px);
     } else if (y < ROOM_WIDE_H_TILES) {
-        ir_put(tiles, room_world_bottom[y - ROOM_H], ROOM_WIDE_W_TILES);
-        ir_put(tiles, ir_wall_row, 32 - ROOM_WIDE_W_TILES);
+        px = ir_put(tiles, room_world_bottom[y - ROOM_H], ROOM_WIDE_W_TILES,
+            origin);
+        ir_put(tiles, ir_wall_row, 32 - ROOM_WIDE_W_TILES, px);
     } else {
-        ir_put(tiles, ir_wall_row, 32);
+        ir_put(tiles, ir_wall_row, 32, origin);
     }
     t = tiles;
     a = attrs;

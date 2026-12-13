@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from room_reveal import wait_room_shown  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -54,7 +55,7 @@ def boot_class(class_id, screen, player):
         pb.button("down")
         for _ in range(16): pb.tick()
     pb.button("a")
-    for _ in range(80): pb.tick()
+    wait_room_shown(pb, after=8)   # the old 80 ticks: 8 after the reveal
     assert pb.memory[screen] == 5 and pb.memory[player] == class_id, (
         f"could not enter live class-{class_id} room")
     return pb

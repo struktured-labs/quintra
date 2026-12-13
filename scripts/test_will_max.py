@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from pyboy import PyBoy
+from room_reveal import wait_room_shown  # noqa: E402
 from quintra_vignettes import mute_vignettes, reach_title
 
 
@@ -66,12 +67,14 @@ def boot(class_id, clock=None):
         pb.memory[counter] = clock & 0xFF
         pb.memory[counter + 1] = (clock >> 8) & 0xFF
     press(pb, "a")
-    muted = False
-    for _ in range(90):
-        pb.tick()
-        if not muted and pb.memory[SCREEN] in (3, 5, 6):
+    muted = [False]
+
+    def mute(pb):
+        if not muted[0] and pb.memory[SCREEN] in (3, 5, 6):
             mute_vignettes(pb, ROM)
-            muted = True
+            muted[0] = True
+    # The old 90-tick wait: 26 frames after the room showed (#1071).
+    wait_room_shown(pb, after=26, each=mute)
     assert pb.memory[SCREEN] == 5 and pb.memory[PLAYER] == class_id
     mute_vignettes(pb, ROM)
     return pb

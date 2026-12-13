@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from room_reveal import wait_room_shown  # noqa: E402
 from quintra_hero_dir import slot
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,8 +64,7 @@ def boot(class_moves):
     for _ in range(class_moves):
         press(pb, "down", held=3, released=3)
     press(pb, "a")
-    for _ in range(80):
-        pb.tick()
+    wait_room_shown(pb, after=16)   # the old 80 ticks: 16 after the reveal
     assert pb.memory[SCREEN] == 5, "class select did not enter a room"
     return pb
 
