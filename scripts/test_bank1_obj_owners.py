@@ -70,7 +70,7 @@ def pack_round_trip(pb):
             pb.tick()
 
 
-def check_pocket(name, module, opener):
+def check_pocket(name, module, opener, tiles=ALL):
     big, small = c_bytes("rime_tiles"), c_bytes("rime_small")
     r = opener()
     pb = r.pb
@@ -79,7 +79,7 @@ def check_pocket(name, module, opener):
     want = baseline(module.STAGE, module.SEED, module.LIVE)
     for label in ("entry", "after Pack"):
         got = bank1(pb, ALL + list(range(176, 188)) + [23, 24, 25])
-        bad = [t for t in ALL if got[t] != want[t]]
+        bad = [t for t in tiles if got[t] != want[t]]
         assert not bad, f"{name} ({label}): bank-1 item FX overwritten at {bad}"
         assert [got[t] for t in range(176, 188)] == big, (
             f"{name} ({label}): Jagger/Pipes art not at 176..187")
@@ -88,7 +88,8 @@ def check_pocket(name, module, opener):
         if label == "entry":
             pack_round_trip(pb)
     pb.stop(save=False)
-    print(f"  {name}: 188-207 intact (entry and after the Pack); "
+    span = "188-207" if tiles is ALL else "188-199, 204-207"
+    print(f"  {name}: {span} intact (entry and after the Pack); "
           "pocket art at 176..187 and 23..25")
 
 
@@ -133,12 +134,18 @@ def main():
     import test_ferry_room as ferry
     import test_churn_room as churn
     import test_ford_room as ford
+    import test_tone_room as tone
     check_pocket("Rime", rime, lambda: rime.open_room()[0])
     check_pocket("Crucible", crux, lambda: crux.open_room(crux.SEED)[0])
     check_pocket("Mire Ferry", ferry, lambda: ferry.open_room(ferry.SEED)[0])
     check_pocket("Turret Churn", churn, lambda: churn.open_room(churn.SEED)[0])
     check_pocket("Frost Ford", ford,
                  lambda: ford.Run(ford.open_room(ford.SEED)[0]))
+    # Golden Temple's pack can bring a Basilisk whose poses fill 176..207
+    # before the pocket sweeps it; the retire hook restores the item FX, and
+    # 200..203 are Will max FX's own, loaded by will_maxfx_begin on each use.
+    check_pocket("Tone Path", tone, lambda: tone.open_room(tone.SEED)[0],
+                 tiles=FX)
     check_basilisk()
     print("[bank1-obj] PASS")
 

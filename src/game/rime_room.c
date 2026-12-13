@@ -31,6 +31,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/secret_merchant.h"
+#include "game/tone_room.h"
 #include "render/hud.h"
 #include "render/rime_art.h"
 #include "render/text.h"
@@ -124,8 +125,10 @@ u8 rime_pick_cell(void) BANKED {
     // it is met early but after the two opening combat rooms; cell 1 is
     // the fallback. Mirrored by crux_cell_candidates in quintra_topology.py.
     // Shadow Keep's Turret Churn (#997) takes its cell the same way.
+    // Golden Temple's Tone Path (#1013) too.
     crux = (run_state.bosses_beaten == CRUX_STAGE
-        || run_state.bosses_beaten == CHURN_STAGE) ? 1 : 0;
+        || run_state.bosses_beaten == CHURN_STAGE
+        || run_state.bosses_beaten == TONE_STAGE) ? 1 : 0;
     // Frost Vault hosts the Frost Ford (#994) the same way; mirrored by
     // ford_cell_candidates.
     // Toxic Mire hosts the Mire Ferry (#996) with the Rime chamber's own
@@ -189,6 +192,7 @@ u8 rime_prepare(void) BANKED {
     if (run_state.bosses_beaten == FERRY_STAGE) return ferry_prepare();
     if (run_state.bosses_beaten == CHURN_STAGE) return churn_prepare();
     if (run_state.bosses_beaten == FORD_STAGE) return ford_prepare();
+    if (run_state.bosses_beaten == TONE_STAGE) return tone_prepare();
     if (!procgen_current_room_is_large || room_world_width < ROOM_WIDE_W_PX
         || room_world_height < ROOM_WIDE_H_PX) return 0;
     // Decline (ordinary room) if something that must persist sits in the
@@ -276,6 +280,7 @@ void rime_reset(void) BANKED {
     if (rime_live == 3) { ferry_reset(); return; }
     if (rime_live == 4) { churn_reset(); return; }
     if (rime_live == 5) { ford_reset(); return; }
+    if (rime_live == 7) { tone_reset(); return; }
     rime_restore();
     // Puzzle state only: HP, MP and run-long Pack charges are untouched.
     player.x = (i16)PX(1);
@@ -385,6 +390,7 @@ void rime_tick(void) BANKED {
     if (rime_live == 3) { ferry_tick(); return; }
     if (rime_live == 4) { churn_tick(); return; }
     if (rime_live == 5) { ford_tick(); return; }
+    if (rime_live == 7) { tone_tick(); return; }
     new_monsters_in_room = 1;
     rime_frame++;
     if (room_freeze_beats && !(rime_frame & 3)) room_freeze_beats--;

@@ -1649,6 +1649,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     }
                 }
             }
+            // Only the 20-wide core holds Push Seal crates; the Tone Path's
+            // crate in the wide field shoves itself (#1013).
+            if (fx >= ROOM_W) qualified = 0;
             if (qualified) {
                 // Resolve the crate's ORIGIN (top-left) from whichever
                 // quadrant the probe touched.
