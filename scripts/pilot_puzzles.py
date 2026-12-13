@@ -448,15 +448,34 @@ def _route(tiles, room_w, room_h, start, goals, forbidden=frozenset()):
 
 
 def _strike_cells(tiles, room_w, room_h, target, k, failed=frozenset()):
+    """{cell: best (heading, pose)} for every cell that can strike target.
+
+    Only cells within the kit's reach (plus the stance slide and the strike's
+    start offset) can hit, and the answer is fixed for a given field, so it
+    is computed once per field: a Sun Lattice room asks again every beat.
+    """
+    key = (tuple(tiles), room_w, room_h, target, failed, repr(sorted(k.items())))
+    cache = _state.setdefault("strike_cells", {})
+    if key in cache:
+        return cache[key]
+    if len(cache) > 64:
+        cache.clear()
     rp = _rp()
     out = {}
+    span = k["reach"] + 8 * 4                # reach + slide + offset, padded
+    tx, ty = target
     for y in range(room_h - 1):
+        if abs(8 * y - 8 * ty) > span:
+            continue
         for x in range(room_w - 1):
+            if abs(8 * x - 8 * tx) > span:
+                continue
             if (x, y) in failed or not rp.cell_open(tiles, room_w, room_h, x, y):
                 continue
             opts = strike_options(tiles, room_w, room_h, (x, y), target, k)
             if opts:
                 out[(x, y)] = opts[0]
+    cache[key] = out
     return out
 
 

@@ -52,7 +52,8 @@ def play(start, room: int, kind: int, limit: int) -> tuple[bool, str]:
     try:
         if start[0] == "rime":
             with tempfile.TemporaryDirectory(dir=ROOT / "tmp") as scratch:
-                state = rime_start({"seed": start[1], "difficulty": start[2]},
+                state = rime_start({"kind": "rime", "seed": start[1],
+                                    "difficulty": start[2]},
                                    Path(scratch))
                 env.load_state(state, require_manifest=False)
         else:
