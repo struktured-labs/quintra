@@ -10,7 +10,8 @@ on every flagged event), a contact sheet per task, and these detectors:
   hang          loop_frame_counter frozen 180 frames on a play screen
   pos_stall     hero within 4 px of where it stood 600 frames ago, inside a
                 24 px box, same room, hostiles alive (catches 1-3 px shuttles)
-  no_progress   room unchanged 4000 frames, not counting Colossus-fight frames
+  no_progress   room unchanged 4000 frames with no damage dealt, not counting
+                Colossus-fight frames
   in_wall       hero pose overlaps solid tiles 30 frames running
   enemy_in_wall hostile centre on a solid tile 120 frames running (a wide
                 court: its hitbox centre on the world map, holding one pose)
@@ -98,7 +99,7 @@ def hero_pose_open(pose_open, obs: dict, px: int, py: int, gates: set[int]) -> b
 NO_PROGRESS_FRAMES = 4000
 
 
-def no_progress_count(count: int, giant: bool) -> int:
+def no_progress_count(count: int, giant: bool, hurt: bool = False) -> int:
     """The room's no_progress count after this frame (``count`` includes it).
 
     #980: a Colossus fight is not loitering. Counting its frames flagged
@@ -106,8 +107,36 @@ def no_progress_count(count: int, giant: bool) -> int:
     (stage 1, 2 and 4 sanctuary states), and the boss's drops on the floor
     read as a hero idling over uncollected pickups. While a giant is alive
     the count holds at 0, so it measures only the time after the fight.
+
+    #1037: nor is a long fight that is still landing hits. Ten Fold Stars
+    (hit only while contracted) took Easy Sauran 3,400 frames in a stage-3
+    court, killed one by one; the room was flagged no_progress at 4000
+    frames, mid-exit, and read as "a cleared court never exited". ``hurt``
+    (progress_step: a hostile reached a new low or died) restarts the
+    count, so it measures time since the last damage that stuck.
     """
-    return 0 if giant else count
+    return 0 if giant or hurt else count
+
+
+def progress_step(hp_low: dict, live: list, new_room: bool) -> bool:
+    """True when this frame dealt real damage: a hostile fell below the
+    lowest HP it has shown in this room, or one is gone (a kill). A body
+    that regrows and is chipped back down to its old low is no progress, so
+    a pilot trading hits with a regenerating enemy still counts as stalled.
+    ``hp_low`` (slot -> lowest HP) is the caller's per-room memory."""
+    slots = {h.get("slot", i): h.get("hp", 0) for i, h in enumerate(live)}
+    if new_room:
+        hp_low.clear()
+        hp_low.update(slots)
+        return False
+    hurt = any(slot not in slots for slot in hp_low)
+    for slot, hp in slots.items():
+        if slot in hp_low and hp < hp_low[slot]:
+            hurt = True
+        hp_low[slot] = min(hp, hp_low.get(slot, hp))
+    for slot in [slot for slot in hp_low if slot not in slots]:
+        del hp_low[slot]
+    return hurt
 
 
 ENEMY_WALL_FRAMES = 120
@@ -344,6 +373,7 @@ def run_task(task: dict) -> dict:
         enemy_wall: dict[int, int] = {}
         enemy_wall_pose: dict[int, tuple] = {}
         last_room = last_screen = None
+        hp_low: dict = {}
         silent = 0
         clip = 0
         flagged: set[str] = set()
@@ -393,7 +423,8 @@ def run_task(task: dict) -> dict:
                     event(frame, "pos_stall",
                           f"pose {pose} room {key} hostiles {len(live)} {context()}")
                 giant = any(h.get("giant") for h in live)
-                room_still = no_progress_count(room_still, giant)
+                hurt = progress_step(hp_low, live, moved is not None)
+                room_still = no_progress_count(room_still, giant, hurt)
                 if room_still == NO_PROGRESS_FRAMES:
                     event(frame, "no_progress", f"room {key} {context()}")
                 gates = passable_gates(obs["class_id"],
