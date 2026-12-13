@@ -823,8 +823,11 @@ def wide_waystone_circuit_contract():
     # whose mandatory fixture sat on an isolated floor island. Its Waystone
     # is now a Sun Lattice: every vane on the light path must stay reachable
     # by a walking champion in that same wide court.
+    # 2064128163 was the original court; the slot picker now gives it a
+    # Rune Sequence, so the contract runs on the next seed whose Waystone is
+    # still a Sun Lattice (also test_lattice_guards' seed).
     stage = 6
-    seed = 2064128163
+    seed = 2064128169
     waystone = mission_graph(dungeon_size(stage), seed, stage)["waystone"]
 
     def probe(pb, tiles):

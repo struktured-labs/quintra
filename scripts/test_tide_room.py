@@ -18,7 +18,13 @@ room's own rules:
   can cross that cell only at high tide;
 - the moon gate is open only at low tide with a crate on the weight plate.
 
-No emulator needed. Run: python3 scripts/test_tide_room.py
+With PyBoy and a built ROM it then enters the pocket in Bloodmoon and
+drives the real cartridge: a shove, the Raise wheel by step and by shot,
+the currents carrying both crates to the plate and the jetty, the Jagger
+retreating to its roost, the Lower wheel held twice, the gate opening, the
+goal paying once, and walking out restoring the entry state.
+
+Run: python3 scripts/test_tide_room.py (layout only without PyBoy).
 """
 from collections import deque
 from pathlib import Path
@@ -26,6 +32,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 SRC = (ROOT / "src/game/tide_room.c").read_text()
 
 layout = re.search(r"TIDE-LAYOUT-BEGIN(.*?)TIDE-LAYOUT-END", SRC, re.S).group(1)
@@ -215,6 +222,179 @@ def main():
     short = relaxed.solve()
     assert short and len(short) < len(path), "the Jagger guards nothing"
     print(f"[tide] PASS ({len(path) - 1} actions; {len(short) - 1} without the Jagger)")
+    rom_contract()
+
+
+# ---- the cartridge ----
+
+STAGE = 7                       # bosses_beaten: Bloodmoon
+SEEDS = (0xCAFE1234, 0x1818E811, 0x0BADF00D, 0x5EED5EED, 0x13579BDF,
+         0x2468ACE0, 0x7EEDBEEF, 0x55AA55AA)
+FLOOR, WALL, FLOOR2, FLOOR3, PILLAR = 1, 2, 19, 20, 21
+SWITCH, SWITCH_ON = 33, 122
+GRASS, PATH, WATER = 35, 36, 97
+BLOCK = 25
+SOLVED_BIT = 0x20
+
+
+class Cart:
+    def __init__(self, pb, tsa):
+        self.pb, self.tsa = pb, tsa
+        A = tsa.addr
+        self.LIVE, self.CELL = A("_rime_live"), A("_rime_cell")
+        self.S = A("_reach_queue") + 608
+        self.JX, self.JY = A("_rime_jx"), A("_rime_jy")
+        self.TM, self.EXT, self.BOT = (A("_room_tilemap"),
+                                       A("_room_world_extension"),
+                                       A("_room_world_bottom"))
+        self.X0, self.Y0 = define("TIDE_X0"), define("TIDE_Y0")
+
+    def m(self, a):
+        return self.pb.memory[a]
+
+    def tide(self):
+        return self.m(self.S)
+
+    def crates(self):
+        return sorted((self.m(self.S + 1 + i), self.m(self.S + 3 + i))
+                      for i in range(2))
+
+    def tile(self, x, y):
+        if y < 17:
+            return self.m(self.TM + y * 20 + x) if x < 20 else self.m(self.EXT + y * 11 + x - 20)
+        return self.m(self.BOT + (y - 17) * 31 + x)
+
+    def cell_tile(self, cx, cy):
+        return self.tile(self.X0 + 1 + 2 * cx, self.Y0 + 1 + 2 * cy)
+
+    def cell_px(self, cx, cy):
+        return (self.X0 + 1 + 2 * cx) * 8, (self.Y0 + 1 + 2 * cy) * 8
+
+    def put(self, cx, cy):
+        """Hero's feet mid-cell."""
+        x, y = self.cell_px(cx, cy)
+        self.tsa.put16(self.pb, self.tsa.PL + 9, x)
+        self.tsa.put16(self.pb, self.tsa.PL + 11, y - 4)
+
+    def safe(self):
+        self.pb.memory[self.tsa.PL + 15] = 250
+        self.pb.memory[self.tsa.PL + 2] = max(self.pb.memory[self.tsa.PL + 2], 6)
+
+    def tick(self, n=1):
+        for _ in range(n):
+            self.safe()
+            self.pb.tick()
+
+    def shot(self, x, y):
+        EN = self.tsa.EN
+        free = next(i for i in range(32) if not self.m(EN + i * 28 + 1) & 1)
+        e = EN + free * 28
+        for k in range(28):
+            self.pb.memory[e + k] = 0
+        self.pb.memory[e] = 1
+        self.tsa.put16(self.pb, e + 3, x)
+        self.tsa.put16(self.pb, e + 7, y)
+        self.pb.memory[e + 14] = 1
+        self.pb.memory[e + 16] = 60
+        self.pb.memory[e + 25] = 0x44
+        self.pb.memory[e + 26] = 4
+        self.pb.memory[e + 1] = 0x11
+        self.tick(4)
+
+
+def rom_contract():
+    try:
+        import test_stage_archetypes as tsa
+        from quintra_topology import tide_cell_candidates
+    except ImportError as exc:      # no PyBoy: layout checks only
+        print(f"[tide] ROM checks skipped ({exc})")
+        return
+    if not tsa.ROM.exists():
+        print("[tide] ROM checks skipped (no ROM)")
+        return
+    live = None
+    for seed in SEEDS:
+        cands = tide_cell_candidates(seed, STAGE)
+        if not cands:
+            continue
+        pb = tsa.generated_room(STAGE, seed, local_room=cands[0], keep_running=True)
+        c = Cart(pb, tsa)
+        if c.m(c.LIVE) == 8:
+            live = (seed, cands[0])
+            break
+        pb.stop(save=False)
+    assert live, "the Tidewell never appeared on the test seeds"
+    print(f"[tide] pocket in seed {live[0]:08X} cell {live[1]}")
+
+    # Entry state.
+    assert c.tide() == 0 and c.crates() == [(1, 1), (3, 1)], (c.tide(), c.crates())
+    for (cx, cy), want in (((1, 1), BLOCK), ((3, 1), BLOCK), ((4, 0), SWITCH),
+                           ((1, 7), SWITCH_ON), ((1, 4), PILLAR), ((1, 8), GRASS),
+                           ((2, 5), FLOOR3), ((0, 2), FLOOR2), ((0, 0), FLOOR),
+                           ((0, 3), WALL), ((1, 6), PILLAR)):
+        assert c.cell_tile(cx, cy) == want, f"cell {(cx, cy)} tile {c.cell_tile(cx, cy)} != {want}"
+    assert c.tile(c.X0, c.Y0 + 1) == FLOOR, "the doorway is shut"
+    assert (c.m(c.JX), c.m(c.JY)) == c.cell_px(2, 7), "the Jagger is not on its ground"
+
+    # A shove: from (0, 1) push east into the crate at (1, 1).
+    c.put(0, 1)
+    c.tick(2)
+    c.pb.button_press("right")
+    c.tick(40)
+    c.pb.button_release("right")
+    c.tick(4)
+    assert (2, 1) in c.crates(), f"the shove did not move the crate: {c.crates()}"
+    # Put both crates in the east current by hand (the solver covers the
+    # shoving route), then raise the tide by stepping on the wheel.
+    S = c.S
+    c.pb.memory[S + 1], c.pb.memory[S + 3] = 1, 3
+    c.pb.memory[S + 2], c.pb.memory[S + 4] = 3, 3
+    c.put(3, 0)
+    c.tick(2)
+    c.put(4, 0)
+    c.tick(4)
+    assert c.tide() == 1, f"stepping on the Raise wheel left tide {c.tide()}"
+    assert c.cell_tile(2, 5) == WATER and c.cell_tile(0, 2) == FLOOR2
+    c.put(0, 0)
+    c.tick(20 * 14)
+    assert c.crates() == [(3, 7), (4, 7)], f"the currents left crates at {c.crates()}"
+    assert c.cell_tile(3, 7) == PATH and c.cell_tile(4, 7) == PATH
+    # High tide by a shot at the wheel; the Jagger walks to its roost.
+    x, y = c.cell_px(4, 0)
+    c.shot(x + 4, y + 4)
+    assert c.tide() == 2, f"a shot at the Raise wheel left tide {c.tide()}"
+    assert c.cell_tile(0, 2) == WATER and c.cell_tile(4, 0) == SWITCH_ON
+    c.tick(90)
+    assert (c.m(c.JX), c.m(c.JY)) == c.cell_px(1, 6), "the Jagger did not retreat"
+    # The Lower wheel, held: two turns.
+    c.put(1, 7)
+    c.tick(4)
+    assert c.tide() == 1, f"stepping on the Lower wheel left tide {c.tide()}"
+    # The wheel repeats every 60 game ticks; lag frames stretch that, so
+    # wait for the turn instead of counting frames.
+    for _ in range(160):
+        c.tick(1)
+        if c.tide() == 0:
+            break
+    # A frame can end mid-rewrite (the game lags under the spouts), so let
+    # the turn finish before reading tiles.
+    c.tick(4)
+    assert c.tide() == 0, f"holding the Lower wheel left tide {c.tide()}"
+    assert c.cell_tile(1, 4) == FLOOR, "the moon gate did not open"
+    assert c.cell_tile(3, 7) == BLOCK, "the plate crate did not settle"
+    # The goal pays once.
+    c.put(0, 4)
+    c.tick(10)
+    assert c.m(tsa.RS + 27) & SOLVED_BIT, "the solved bit was not set"
+    assert c.cell_tile(0, 4) == SWITCH_ON, "the goal did not light"
+    # Walking out restores the entry state; the goal stays lit.
+    c.put(-3, 0)
+    c.tick(6)
+    assert c.tide() == 0 and c.crates() == [(1, 1), (3, 1)], (c.tide(), c.crates())
+    assert c.cell_tile(1, 4) == PILLAR and c.cell_tile(0, 4) == SWITCH_ON
+    c.pb.stop(save=False)
+    print("[tide] ROM PASS: shove, wheels by step, hold and shot, currents, "
+          "Jagger roost, gate, goal, walk-out restore")
 
 
 if __name__ == "__main__":
