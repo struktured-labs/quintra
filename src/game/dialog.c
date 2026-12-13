@@ -10,6 +10,7 @@
 #include <gbdk/font.h>
 #include <stdio.h>
 
+#include "render/lcd_veil.h"
 #include "render/obj_band.h"
 #include "audio/sfx.h"
 #include "core/types.h"
@@ -311,8 +312,12 @@ static void resident_copy(void) {
     }
 }
 
+// Opening and page turns paint behind the black palette veil with the
+// LCD on (#1040; an LCD-off screen is white on CGB). cls, set_tiles and the
+// text writer all wait on STAT. A page turn raises the veil here; on open
+// dialog_enter already has.
 static void dialog_paint(void) {
-    DISPLAY_OFF;
+    lcd_veil_up();
     cls();
     palette_bg_fill_attrs(0);
     if (dialog_is_reward) {
@@ -368,8 +373,11 @@ static void dialog_paint(void) {
         : dialog_page ? "^3A/B^0 RETURN" : "^3A^0 NEXT   ^3B^0 RETURN");
 shown:
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down();
+    // The veil restores the room's sprite switch; a page keeps OBJs off
+    // except the merchant's icon strip.
     if (dialog_kind == PICKUP_MERCHANT && dialog_page) SHOW_SPRITES;
+    else OBJ_HIDE();
 }
 
 void dialog_prepare(u8 kind, u8 topic) BANKED {
@@ -408,9 +416,8 @@ void dialog_prepare_stage(u8 stage) BANKED {
 
 void dialog_enter(void) {
     u8 i;
-    DISPLAY_OFF;
+    lcd_veil_up();          // hides OBJs; palette loads go to the shadow
     VBK_REG = 0;
-    OBJ_HIDE();
     HIDE_WIN;
     // The room renderer may have occupied every hardware sprite. Dialogue
     // pages own a clean four-icon strip; parking the rest prevents enemies,
@@ -419,8 +426,7 @@ void dialog_enter(void) {
     palette_bg_load(0, dialog_palette);
     palette_bg_load(7, dialog_palette);
     for (i = 0; i < 4; ++i) palette_bg_load((u8)(i + 1), dialog_accents[i]);
-    font_init();
-    { font_t f = font_load(font_min); font_set(f); }
+    lcd_veil_font_min();    // font_init + font_load(font_min), LCD kept on
     dialog_paint();
 }
 

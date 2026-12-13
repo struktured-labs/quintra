@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#1029: closing a dialog and changing rooms keep the LCD on.
+"""#1029/#1040: dialogs and room changes keep the LCD on.
 
 On CGB an LCD-off screen is white. Closing a dialog page used to rebuild the
 room with the LCD off for 17-28 frames, a portal for 73, and every slide
@@ -7,9 +7,17 @@ ended in a short white blink. lcd_veil.c now rebuilds behind black palettes
 with the LCD on. Three arms, each counting LCD-off frames (LCDC bit 7) per
 frame:
 
-  dialog  stage-1 wayfarer: open, B closes back to the room
+  dialog  stage-1 wayfarer: A opens it, A turns to page two, B closes it
+          back to the room (#1040 added the open and the page turn). Each
+          page's VRAM (both banks) and screen must equal a control run whose
+          lcd_veil_up switches the LCD off as the old code did, so every
+          STAT-paced write landed.
   slide   a compact east door (Zelda slide, staging + settle)
   portal  a rift well under the hero (the blanked procgen rebuild)
+
+GBDK's font_init and font_load switch the LCD off themselves; dialogs now
+load the font through lcd_veil_font_min, which replays them minus those
+calls. check_gbdk_font pins the GBDK bytes it relies on.
 
 Each must show zero LCD-off frames, end with the veil down, show a lit room
 (not a black screen), and leave every BG palette in palette RAM equal to the
@@ -34,6 +42,7 @@ BGT_PORTAL = 34
 # dialog close 29-34 frames, slide settle 7-19, portal 77. The bounds only
 # catch a veil that never comes down.
 BLACK_LIMIT = {"dialog": 60, "slide": 40, "portal": 120}
+ROM_BYTES = ROM.read_bytes()
 
 
 def addr(name):
@@ -48,6 +57,7 @@ RS, PL, EN, TM, SCREEN = map(addr, (
     "_loop_current_screen"))
 VEIL, BG_SHADOW, CAM_X, CAM_Y = map(addr, (
     "_palette_veil", "_palette_bg_shadow", "_room_camera_x", "_room_camera_y"))
+DIALOG_PAGE, VEIL_UP = addr("_dialog_page"), addr("_lcd_veil_up")
 
 
 class Recorder:
@@ -97,17 +107,101 @@ def assert_settled(pb, rec, label):
           f"8 BG palettes restored")
 
 
-def dialog_arm():
+def home_call(at, target):
+    """True when ROM byte `at` is `call target` (CD lo hi)."""
+    return ROM_BYTES[at:at + 3] == bytes((0xCD, target & 0xFF, target >> 8))
+
+
+def check_gbdk_font():
+    """lcd_veil_font_min replays GBDK 4.5.0's font_init and font_load minus
+    their display_off calls. Pin the GBDK code it jumps into, so a GBDK
+    update fails here rather than on screen."""
+    off, tmode, tmode_out = addr("_display_off"), addr(".tmode"), addr(".tmode_out")
+    font_init, font_load = addr("_font_init"), addr("font_load")
+    assert home_call(font_load, off), "font_load no longer starts with call display_off"
+    assert ROM_BYTES[font_init] == 0xC5 and home_call(font_init + 1, tmode), (
+        "font_init no longer starts with push bc; call .tmode")
+    # .tmode: di; if (LCDC & 0x80) { display_off; .remove_LCD(.drawing_lcd) }
+    # .tmode_out; LCDC = (LCDC | 0x81) & 0xE7; ei; ret
+    assert ROM_BYTES[tmode:tmode + 7] == bytes.fromhex("f3f040e6802809"), ".tmode prologue moved"
+    assert home_call(tmode + 7, off), ".tmode lost its display_off"
+    assert home_call(tmode + 13, addr(".remove_LCD")), ".tmode lost .remove_LCD"
+    assert addr(".remove_LCD") == addr("_obj_band_remove_lcd_stub"), (
+        ".remove_LCD is no longer the cart's stub: the shim would skip real work")
+    assert home_call(tmode + 16, tmode_out), ".tmode no longer calls .tmode_out"
+    assert ROM_BYTES[tmode + 19:tmode + 29] == bytes.fromhex("f040f681e6e7e040fbc9"), (
+        ".tmode's LCDC tail changed")
+    print("  GBDK font_init/font_load bytes match lcd_veil_font_min")
+
+
+def page_snapshot(pb):
+    m = pb.memory
+    keep = m[0xFF4F]
+    vram = []
+    for bank in (0, 1):
+        m[0xFF4F] = bank
+        vram.append(bytes(m[0x8000:0xA000]))
+    m[0xFF4F] = keep
+    return vram, pb.screen.ndarray[:, :, :3].copy()
+
+
+def wait_page(pb, rec, page):
+    for _ in range(240):
+        rec.tick()
+        if (pb.memory[SCREEN] == SCREEN_DIALOG and pb.memory[DIALOG_PAGE] == page
+                and not pb.memory[VEIL] and pb.memory[0xFF40] & 0x80):
+            break
+    assert pb.memory[SCREEN] == SCREEN_DIALOG and pb.memory[DIALOG_PAGE] == page, (
+        f"dialog page {page} never showed")
+    rec.tick(12)
+    return page_snapshot(pb)
+
+
+def press(pb, rec, button):
+    pb.button_press(button); rec.tick(6)
+    pb.button_release(button)
+
+
+def open_dialog(old_lcd_off):
+    """Open the stage-1 wayfarer, turn to page two. Returns both pages."""
     pb, speaker = td.boot_waypoint(0)
+    if old_lcd_off:
+        # The old code: LCD off, the veil marked up so lcd_veil_up returns at
+        # once; lcd_veil_down still commits the palettes and turns it on.
+        def lcd_off(_):
+            pb.memory[0xFF40] = pb.memory[0xFF40] & 0x7F
+            pb.memory[VEIL] = 1
+        pb.hook_register(VEIL_UP >> 16, VEIL_UP & 0xFFFF, lcd_off, None)
     x = pb.memory[speaker + 3] | pb.memory[speaker + 4] << 8
     y = pb.memory[speaker + 7] | pb.memory[speaker + 8] << 8
     td.put16(pb, PL + 9, x)
     td.put16(pb, PL + 11, max(0, y - 20))
     td.tick(pb, 4)
     td.wait_loop_live(pb)
-    td.tap(pb, "a")
-    assert pb.memory[SCREEN] == SCREEN_DIALOG, "A did not open the dialog"
-    td.tick(pb, 30)
+    rec = Recorder(pb)
+    press(pb, rec, "a")
+    first = wait_page(pb, rec, 0)
+    press(pb, rec, "a")
+    second = wait_page(pb, rec, 1)
+    return pb, rec, (first, second)
+
+
+def dialog_arm():
+    old_pb, old_rec, old_pages = open_dialog(old_lcd_off=True)
+    old_pb.stop(save=False)
+    assert old_rec.off > 0, "control: the hooked old path never switched the LCD off"
+    pb, rec, pages = open_dialog(old_lcd_off=False)
+    for page, ((vram, image), (old_vram, old_image)) in enumerate(zip(pages, old_pages)):
+        for bank in (0, 1):
+            diff = [hex(0x8000 + i) for i in range(0x2000)
+                    if vram[bank][i] != old_vram[bank][i]]
+            assert not diff, (f"page {page}: VRAM bank {bank} differs from the"
+                              f" LCD-off paint at {diff[:8]} ({len(diff)} bytes)")
+        assert (image == old_image).all(), f"page {page}: screen differs from the LCD-off paint"
+    assert rec.off == 0, (f"dialog open/page: LCD was off for {rec.off} frames"
+                          f" (control {old_rec.off})")
+    print(f"  dialog open + page turn: 0 LCD-off frames (old path {old_rec.off}),"
+          f" black {rec.longest_black}; both pages match the LCD-off paint")
     rec = Recorder(pb)
     pb.button_press("b"); rec.tick(6)
     pb.button_release("b")
@@ -187,11 +281,13 @@ def slide_arm():
 
 
 def main():
+    check_gbdk_font()
     pb = dialog_arm()
     portal_arm(pb)
     pb.stop(save=False)
     slide_arm()
-    print("[lcd-on] PASS dialog close, door slide and rift portal keep the LCD on")
+    print("[lcd-on] PASS dialog open, page turn and close, door slide and rift"
+          " portal keep the LCD on")
 
 
 if __name__ == "__main__":

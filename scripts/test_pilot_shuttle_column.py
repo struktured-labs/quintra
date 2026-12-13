@@ -9,9 +9,16 @@ the pilot shuttled 1-3 px across the radius line for the rest of the run
 breaker fired, but its 40-frame perpendicular nudge resumed the shuttle.
 
 Now break_dither also trips on net displacement over a window and detours
-along the BFS route to a firing pose before handing back. This plays the
-sweep task and requires that the pilot clears and leaves room 87 within
-ROOM_BUDGET frames of entering it, with no pos_stall reported there.
+along the BFS route to a firing pose before handing back, and qa_sweep's
+pos_stall measures net displacement too, so a shuttle reports a stall.
+
+The fight itself depends on frame phase: started 0-5 frames apart, main
+(660101a7) leaves room 87 after 1,991 to 2,981 frames, or the hero dies
+there; a ROM whose stage-state build differs by one frame (#1040) dies. So
+this plays the task from PHASES start offsets and requires, in every one,
+no pos_stall/no_progress in room 87 and no hero still alive in it when the
+run ends (that is the shuttle), and in at least MIN_CLEARS of them a clear
+that leaves the room.
 
   uv run --with "pyboy==2.7.0" --with pillow --with numpy \
       python scripts/test_pilot_shuttle_column.py
@@ -29,42 +36,69 @@ import qa_sweep  # noqa: E402
 SEED = 0x5EED1234
 STATE = ROOT / "tmp/stage-states/quintra-riftwild-after-stage-04-corvin.pyboy"
 ROOM = 87
-ROOM_BUDGET = 2500   # fixed pilot: 1,796 frames from entry to exit
-FRAMES = 6000        # entry is at ~1,940; the old pilot never left
+FRAMES = 6000        # entry is at ~1,750-2,070; the old pilot never left
+PHASES = (0, 1, 2, 3)  # frames ticked after the state loads
+MIN_CLEARS = 2         # main 660101a7 clears at offsets 0-4, not 5
+
+
+def play(phase: int) -> dict:
+    """One run from the state, `phase` frames late. Returns its room-87 story."""
+    out = ROOT / "tmp/pilot-shuttle-column"
+    task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(STATE),
+                kind="riftwild", name=f"corvin-s4r-5eed1234-p{phase}",
+                run_seed=SEED, frames=FRAMES, shot_every=FRAMES, out=str(out))
+    from pyboy import PyBoy
+    load = PyBoy.load_state
+
+    def late_load(pb, f):
+        load(pb, f)
+        for _ in range(phase):
+            pb.tick()
+    PyBoy.load_state = late_load
+    try:
+        events = qa_sweep.run_task(task).get("events", [])
+    finally:
+        PyBoy.load_state = load
+    story = dict(phase=phase, entered=None, left=None, died=None, stalls=[],
+                 error=next((e["detail"] for e in events if e["kind"] == "task_error"), None))
+    for e in events:
+        if e["kind"] == "room":
+            new = e["detail"].split("->")[1]
+            if new.startswith(f"({ROOM},") and story["entered"] is None:
+                story["entered"] = e["frame"]
+            elif (story["entered"] is not None and story["left"] is None
+                  and story["died"] is None and not new.startswith(f"({ROOM},")):
+                story["left"] = e["frame"]
+        elif (e["kind"] == "death" and story["entered"] is not None
+              and story["left"] is None and story["died"] is None):
+            story["died"] = e["frame"]
+        elif e["kind"] in ("pos_stall", "no_progress") and f"({ROOM}," in e["detail"]:
+            story["stalls"].append(e)
+    return story
 
 
 def main() -> int:
-    out = ROOT / "tmp/pilot-shuttle-column"
-    task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(STATE),
-                kind="riftwild", name="corvin-s4r-5eed1234", run_seed=SEED,
-                frames=FRAMES, shot_every=FRAMES, out=str(out))
-    result = qa_sweep.run_task(task)
-    events = result.get("events", [])
-    errors = [e for e in events if e["kind"] == "task_error"]
-    if errors:
-        print(f"FAIL task error: {errors[0]['detail']}")
-        return 1
-    entered = left = None
-    for e in events:
-        if e["kind"] != "room":
-            continue
-        new = e["detail"].split("->")[1]
-        if new.startswith(f"({ROOM},") and entered is None:
-            entered = e["frame"]
-        elif entered is not None and left is None and not new.startswith(f"({ROOM},"):
-            left = e["frame"]
-    stalls = [e for e in events if e["kind"] in ("pos_stall", "no_progress")
-              and f"({ROOM}," in e["detail"]]
-    ok = True
-    print(f"room {ROOM}: entered {entered}, left {left}, stalls {len(stalls)}")
-    if entered is None:
-        print(f"FAIL the route never reached room {ROOM}: the fixture moved")
-        return 1
-    if left is None or left - entered > ROOM_BUDGET:
-        print(f"FAIL the pilot stayed in room {ROOM} more than {ROOM_BUDGET} frames")
-        ok = False
-    if stalls:
-        print(f"FAIL stall reported in room {ROOM}: {stalls[0]}")
+    ok, clears = True, 0
+    for phase in PHASES:
+        st = play(phase)
+        e, l, d = st["entered"], st["left"], st["died"]
+        print(f"phase +{phase}: room {ROOM} entered {e}, left {l}, died {d},"
+              f" stalls {len(st['stalls'])}")
+        if st["error"]:
+            print(f"FAIL task error: {st['error']}")
+            return 1
+        if e is None:
+            print(f"FAIL the route never reached room {ROOM}: the fixture moved")
+            return 1
+        if st["stalls"]:
+            print(f"FAIL stall reported in room {ROOM}: {st['stalls'][0]}")
+            ok = False
+        if l is None and d is None:
+            print(f"FAIL the pilot was still in room {ROOM}, alive, at frame {FRAMES}")
+            ok = False
+        clears += l is not None
+    if clears < MIN_CLEARS:
+        print(f"FAIL only {clears} of {len(PHASES)} phases cleared room {ROOM}")
         ok = False
     print("[pilot-shuttle-column] " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
