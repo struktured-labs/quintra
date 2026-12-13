@@ -354,6 +354,10 @@ def mouth_is_shot_proof(r):
         if ex != PX(3):
             break
     assert ex <= TRAIL_X + 8, f"evicted enemy at x={ex}, not the corridor end {TRAIL_X}"
+    # The enemy above was put in the chamber on purpose; whether the
+    # intruder counter's every-8th-frame sample lands before evict_enemies
+    # runs is only a matter of frame phase. Count real intrusions only.
+    r.intruders = 0
     print(f"  mouth shot-proof: east shot died at x<={reach} (edge {KEEP_X0}); "
           f"evicted enemy -> x {ex}")
 
