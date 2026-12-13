@@ -7,8 +7,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-sigil-return.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-sigil-return.XXXXXX")"
 
 # This is a nonlinear-route proof, not a Normal survival score. Easy tester
 # mode keeps the fixed Picsean controller alive through the denser opening

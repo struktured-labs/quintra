@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bounded, telegraphed projectile casts and distinct return movement."""
 import hashlib
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 import json
 import os
 from test_will_max import boot, clear_arena, addr, put16, PLAYER, ENTITIES, ROM
@@ -58,7 +59,7 @@ def main():
     fan = run(0, 0, 144, 2, 70)
     results = [spiral, fan, run(34, 1, 1, 0, 150), run(34, 2, 1, 0, 150)]
     from pathlib import Path
-    Path(os.environ.get('QUINTRA_PATTERN_REPORT', '/tmp/quintra-enemy-patterns.json')).write_text(
+    Path(os.environ.get('QUINTRA_PATTERN_REPORT') or tmp_path('quintra-enemy-patterns.json')).write_text(
         json.dumps(dict(rom_sha256=hashlib.sha256(ROM.read_bytes()).hexdigest(),
         fixture='fresh boot; isolated enemy; native update loop', results=results), indent=2))
     assert all(abs(s[-2]) <= 1 and abs(s[-1]) <= 1 for r in results for s in r['births'])

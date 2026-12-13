@@ -5,8 +5,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-wolfkin-open-exit.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-wolfkin-open-exit.XXXXXX")"
 trap 'rm -f "$OUT" "$OUT.lock"' EXIT
 
 # This is an exit-routing fixture, not a boss-survival gate. Use the coarse

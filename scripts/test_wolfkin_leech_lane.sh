@@ -5,8 +5,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-wolfkin-leech-lane.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-wolfkin-leech-lane.XXXXXX")"
 
 # This pins Wolfkin's lane selection, while the direct live-ROM test owns the
 # attach/dash/re-attach timing contract. Use the coarse tester assist so a

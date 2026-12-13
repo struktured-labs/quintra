@@ -14,8 +14,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-sauran-frost-lane.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-sauran-frost-lane.XXXXXX")"
 trap 'rm -f "$OUT" "$OUT.lock"' EXIT
 STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-04-sanctuary-sauran-easy.ss0"
 test -s "$STATE"

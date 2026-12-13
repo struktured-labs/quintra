@@ -5,8 +5,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-corvin-boss.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-corvin-boss.XXXXXX")"
 STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-01-boss-corvin-easy.ss0"
 test -s "$STATE"
 

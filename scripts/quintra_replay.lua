@@ -2,7 +2,7 @@
 -- joypad states; this observer verifies the final cartridge state without
 -- writing RAM, RNG, entities, or progression.
 local TRACE = assert(os.getenv("QUINTRA_REPLAY_TRACE"), "missing QUINTRA_REPLAY_TRACE")
-local RESULT = os.getenv("QUINTRA_REPLAY_RESULT") or "/tmp/quintra-replay.result"
+local RESULT = os.getenv("QUINTRA_REPLAY_RESULT") or ((os.getenv("TMPDIR") or "tmp") .. "/quintra-replay.result")
 local RS = tonumber(os.getenv("QUINTRA_RS_ADDR") or "0") or 0
 local PL = tonumber(os.getenv("QUINTRA_PL_ADDR") or "0") or 0
 local LS = tonumber(os.getenv("QUINTRA_SCREEN_ADDR") or "0") or 0

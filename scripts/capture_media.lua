@@ -3,7 +3,7 @@
 -- Driven by game state (room counter via QUINTRA_RS_ADDR) like the smoke
 -- harness, so it survives code-size timing drift.
 
-local OUT  = os.getenv("QUINTRA_MEDIA_DIR") or "/tmp/quintra-media"
+local OUT  = os.getenv("QUINTRA_MEDIA_DIR") or ((os.getenv("TMPDIR") or "tmp") .. "/quintra-media")
 local RS   = tonumber(os.getenv("QUINTRA_RS_ADDR") or "0") or 0
 local PL   = tonumber(os.getenv("QUINTRA_PL_ADDR") or "0") or 0
 local EN   = tonumber(os.getenv("QUINTRA_EN_ADDR") or "0") or 0

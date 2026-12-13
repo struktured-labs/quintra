@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fresh-ROM return champion burst, entrance, escort, and art contracts."""
 from quintra_topology import dungeon_entry_cell, dungeon_size, mission_graph
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 from test_stage_archetypes import EN, PL, RS, TM, addr, generated_room, put16
 
 SEED = 0x7A11BEEF
@@ -105,7 +106,7 @@ def check(easy, stage=0):
                      if pb.memory[0xFE00 + i * 4]}
             render_frames.append(sorted(tiles))
             if set(range(40, 49)) <= tiles:
-                pb.screen.image.save(f'/tmp/quintra-return-miniboss-{stage}-' + ('easy' if easy else 'normal') + '.png')
+                pb.screen.image.save(tmp_path(f'quintra-return-miniboss-{stage}-' + ('easy' if easy else 'normal') + '.png'))
         assert any(set(range(40, 49)) <= set(t) for t in render_frames), (
             '24x24 champion not rendered across OAM rotation', render_frames)
         atlas = bytes(pb.memory[0x8280:0x8310])

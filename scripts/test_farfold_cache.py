@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Live-ROM contract for generated optional Farfold Cache expeditions."""
 import re
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 from pathlib import Path
 
 from pyboy import PyBoy
@@ -246,7 +247,7 @@ def main():
         assert pb.memory[SCREEN] == 10, "relic lacks its claim card"
         assert pb.memory[addr('_dialog_topic')] == item_index, 'claim card names a different relic'
         settle(pb, 30)
-        pb.screen.image.save('/tmp/quintra-treasure-claim.png')
+        pb.screen.image.save(tmp_path('quintra-treasure-claim.png'))
         pb.button('a')
         settle(pb, 30)
         assert pb.memory[SCREEN] == SCREEN_ROOM

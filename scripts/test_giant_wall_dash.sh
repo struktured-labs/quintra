@@ -6,8 +6,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-DIR="$(mktemp -d /tmp/quintra-giant-wall-dash.XXXXXX)"
+DIR="$(mktemp -d "$QTMP/quintra-giant-wall-dash.XXXXXX")"
 OUT="$DIR/balance.csv"
 
 # Debug telemetry plus 248x248 route analysis can exceed two wall-clock

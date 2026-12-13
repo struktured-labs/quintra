@@ -12,6 +12,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
 STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-04-boss-picsean-easy.ss0"
 if [ ! -s "$STATE" ]; then
@@ -19,7 +21,7 @@ if [ ! -s "$STATE" ]; then
   exit 1
 fi
 bash "$ROOT/scripts/check_mgba_state_rom.sh" "$(dirname "$STATE")" "$ROM"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/quintra-picsean-frost-lane.XXXXXX")"
+TMP="$(mktemp -d "$QTMP/quintra-picsean-frost-lane.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \

@@ -366,7 +366,7 @@ READY_IFRAMES = tonumber(os.getenv("QUINTRA_BOT_READY_IFRAMES") or "56") or 56
 if READY_IFRAMES < 0 then READY_IFRAMES = 0 end
 if READY_IFRAMES > 60 then READY_IFRAMES = 60 end
 local LIMIT = tonumber(os.getenv("QUINTRA_BOT_FRAMES") or "10800") or 10800
-local OUT = os.getenv("QUINTRA_BOT_OUT") or "/tmp/quintra-balance.csv"
+local OUT = os.getenv("QUINTRA_BOT_OUT") or ((os.getenv("TMPDIR") or "tmp") .. "/quintra-balance.csv")
 local DEBUG = os.getenv("QUINTRA_BOT_DEBUG") == "1"
 local DEBUG_OUT = os.getenv("QUINTRA_BOT_DEBUG_OUT")
 local DEBUG_SCREEN = os.getenv("QUINTRA_BOT_DEBUG_SCREEN")

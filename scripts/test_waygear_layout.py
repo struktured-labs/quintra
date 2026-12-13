@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Gear selection stays framed and contained; footer never scrolls the page."""
 from test_dungeon_tools import boot, press, PLAYER
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 
 
 def tile(pb, x, y):
@@ -41,7 +42,7 @@ def main():
             press(pb, 'a')
             check_page(pb, selected)
             assert pb.memory[PLAYER + 45] == 0, "inspection changed legacy slot"
-        pb.screen.image.save('/tmp/quintra-waygear-after.png')
+        pb.screen.image.save(tmp_path('quintra-waygear-after.png'))
         pb.memory[PLAYER + 44] = 0
         press(pb, 'right')
         check_page(pb, 1)

@@ -2,9 +2,10 @@
 """4x GIFs: each basilisk tier charging and firing, and a Fuse Hurler blast.
 
   PYTHONPATH=scripts/quintra_sitecustomize:scripts python3 scripts/record_basilisk_gifs.py
-Writes to $QUINTRA_GIF_OUT (default /tmp/quintra-basilisk-gifs).
+Writes to $QUINTRA_GIF_OUT (default $TMPDIR or tmp/, quintra-basilisk-gifs).
 """
 import os
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 from pathlib import Path
 from quintra_new_monsters import (
     boot, spawn_arena, poke_enemy, PLAYER,
@@ -14,7 +15,7 @@ from quintra_new_monsters import (
 from record_new_monster_gifs import grab
 from test_will_max import put16
 
-OUT = Path(os.environ.get("QUINTRA_GIF_OUT", "/tmp/quintra-basilisk-gifs"))
+OUT = Path(os.environ.get("QUINTRA_GIF_OUT") or tmp_path("quintra-basilisk-gifs"))
 OUT.mkdir(parents=True, exist_ok=True)
 
 

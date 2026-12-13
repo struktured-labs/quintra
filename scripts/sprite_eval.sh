@@ -2,7 +2,7 @@
 # Run sprite-eval (github.com/struktured-labs/sprite-eval, pinned below) on Quintra art.
 #
 #   scripts/sprite_eval.sh run --subject all --view side --out tmp/sprite_eval/side \
-#       --sheet /tmp/quintra-design/sprite-eval-side-<date>.png
+#       --sheet tmp/quintra-design/sprite-eval-side-<date>.png
 #   scripts/sprite_eval.sh check
 #
 # Exports the current on-cart hero sprites to tmp/sprite_refs first, so the

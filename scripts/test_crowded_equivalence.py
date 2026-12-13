@@ -18,13 +18,14 @@ are reported but not required to match. Injected scenes are the gate.
 from __future__ import annotations
 
 import importlib.util
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 import os
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BEFORE_ROM = Path(os.environ.get("QUINTRA_BEFORE_ROM", "/tmp/quintra-before.gbc"))
-BEFORE_NOI = Path(os.environ.get("QUINTRA_BEFORE_NOI", "/tmp/quintra-before.noi"))
+BEFORE_ROM = Path(os.environ.get("QUINTRA_BEFORE_ROM") or tmp_path("quintra-before.gbc"))
+BEFORE_NOI = Path(os.environ.get("QUINTRA_BEFORE_NOI") or tmp_path("quintra-before.noi"))
 AFTER_ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc"))
 UPDATES = 20
 LONG_UPDATES = 200

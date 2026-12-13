@@ -3,7 +3,7 @@
 -- the room-two Rift Sigil, room-three Warden, and branching boss approach →
 -- fights → Pack → exit.
 
-local OUT_DIR = os.getenv("QUINTRA_OUT_DIR") or "/tmp/quintra-smoketest"
+local OUT_DIR = os.getenv("QUINTRA_OUT_DIR") or ((os.getenv("TMPDIR") or "tmp") .. "/quintra-smoketest")
 
 local KEY_A      = 0x01
 local KEY_B      = 0x02

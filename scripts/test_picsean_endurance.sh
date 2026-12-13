@@ -7,8 +7,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-TMP="$(mktemp -d /tmp/quintra-picsean-endurance.XXXXXX)"
+TMP="$(mktemp -d "$QTMP/quintra-picsean-endurance.XXXXXX")"
 HOST_TIMEOUT="${QUINTRA_ENDURANCE_HOST_TIMEOUT:-240}"
 RESULTS=()
 for RUN in 13 14 15 16; do

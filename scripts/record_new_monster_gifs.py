@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """4x GIFs of the new specialists for /workspace/quintra-monsters/."""
 import os
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 from pathlib import Path
 from PIL import Image
 from quintra_new_monsters import (
@@ -10,7 +11,7 @@ from quintra_new_monsters import (
 )
 from test_will_max import put16
 
-OUT = Path(os.environ.get("QUINTRA_GIF_OUT", "/tmp/quintra-monsters-gifs"))
+OUT = Path(os.environ.get("QUINTRA_GIF_OUT") or tmp_path("quintra-monsters-gifs"))
 OUT.mkdir(parents=True, exist_ok=True)
 
 

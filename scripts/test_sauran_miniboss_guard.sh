@@ -8,8 +8,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
+mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
-OUT="$(mktemp /tmp/quintra-sauran-miniboss.XXXXXX)"
+OUT="$(mktemp "$QTMP/quintra-sauran-miniboss.XXXXXX")"
 trap 'rm -f "$OUT" "$OUT.lock"' EXIT
 
 QUINTRA_BOT_EASY=1 QUINTRA_BALANCE_RUNS=3 QUINTRA_BALANCE_CLASSES=1 \

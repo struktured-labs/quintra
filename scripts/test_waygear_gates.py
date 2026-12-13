@@ -4,6 +4,7 @@
 from test_overworld import (
     EN, PL, RS, SCREEN, addr, exit_at, put16,
 )
+from quintra_tmp import tmp_path  # never /tmp (#1073)
 from test_riftwild_landmarks import boot_world
 
 
@@ -104,7 +105,7 @@ def main():
             assert pb.memory[1, 0x9800 + row * 32 + col] == palette, (
                 f"reward emphasis missing at {col},{row}")
         assert pb.memory[0xFF4F] & 1 == 0
-        pb.screen.image.save('/tmp/quintra-titan-glove-styled.png')
+        pb.screen.image.save(tmp_path('quintra-titan-glove-styled.png'))
         pb.button_press("a")
         pb.tick(3)
         pb.button_release("a")
