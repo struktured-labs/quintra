@@ -399,9 +399,22 @@ def shot_at(r, x, y, stopped=True):
     r.pb.memory[e + 25] = 0x44
     r.pb.memory[e + 26] = 4
     r.pb.memory[e + 1] = 0x11                # ACTIVE | PLAYER_PROJ
-    r.tick(4)
-    if stopped:
-        assert not r.m(e + 1) & 1, (
+    if not stopped:
+        r.tick(4)
+        return
+    # Poll rather than read one fixed frame: the loop runs about once in
+    # 1.5 frames, so a fixed tick count lands on either side of the frame
+    # that stops the shot, and once stopped its slot can be reused by
+    # another entity (#1028: tick(6) failed on main on a reused slot).
+    for n in range(1, 13):
+        r.tick(1)
+        if r.m(e) != 1 or (r.m(e + 1) & 0x11) != 0x11:
+            # Gone, or the slot holds something else. Keep the old 4-frame
+            # settle for the checks that follow.
+            if n < 4:
+                r.tick(4 - n)
+            return
+    raise AssertionError(
             f"the shot was not stopped (slot {free}, x"
             f" {r.m(e + 3) | r.m(e + 4) << 8}, y {r.m(e + 7) | r.m(e + 8) << 8},"
             f" type {r.m(e)} flags {r.m(e + 1):#x} a={r.m(CAIRN_A)})")
