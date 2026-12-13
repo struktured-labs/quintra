@@ -5158,6 +5158,10 @@ last_damage_giant_overlap = 0
 -- whether the controller sees and actually collects each post-boss orb
 -- before leaving its room; it never changes cartridge state or routing.
 boss_relics_seen, boss_relics_collected, boss_relics_missed = 0, 0, 0
+-- A boss roll of table 10 is two Iron Hearts. At HP_CAP with full HP the
+-- cart refuses them by design (refuse_capped_item), so a pilot that reached
+-- one and stood on it was refused, not a miss: count those apart.
+boss_relics_capped = 0
 boss_relic_pending, boss_relic_slot, boss_relic_room, last_boss_count = 0, -1, 255, -1
 boss_relic_item_id = 0xFF
 local rooms_seen, last_room = 1, 0
@@ -7302,7 +7306,13 @@ while frames < LIMIT do
                         "BOTRELICREFUSED f=%d room=%d relic=%d,%d item=%d",
                         frames, room, loot.x, loot.y, boss_relic_item_id or -1))
                 end
-                boss_relics_missed = boss_relics_missed + 1
+                if boss_relic_item_id == 20 and PL ~= 0
+                    and emu:read8(PL + 1) >= 16
+                    and emu:read8(PL + 2) >= emu:read8(PL + 1) then
+                    boss_relics_capped = boss_relics_capped + 1
+                else
+                    boss_relics_missed = boss_relics_missed + 1
+                end
                 boss_relic_pending, boss_relic_refused = 0, 0
                 boss_relic_ignore = {room=room, x=loot.x, y=loot.y}
                 keys = 0
@@ -8393,7 +8403,7 @@ if DEBUG then
         CLASS, frames, OUT, f and 1 or 0))
 end
 if f then
-    f:write(string.format("%d,%d,%.0f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+    f:write(string.format("%d,%d,%.0f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
         RUN, CLASS, seed, frames, max_room, rooms_seen, clears, kills,
         bosses, damage_taken, giant_overlap_damage, enemy_seen.giant_close_frames, min_hp, final_x, final_y, final_world, final_screen,
         frames - room_enter_frame, max_combat_frames, max_combat_room,
@@ -8406,7 +8416,7 @@ if f then
         death_room, death_bosses, death_giant, death_giant_overlap,
         boss_relics_seen, boss_relics_collected, boss_relics_missed,
         final_weapon, weapon_swaps, final_hp_max, final_mp_max, final_atk,
-        final_def, final_spd, final_lck))
+        final_def, final_spd, final_lck, boss_relics_capped))
     f:close()
     if DEBUG then debug_log(string.format("BOTCSV class=%d written", CLASS)) end
 elseif DEBUG then

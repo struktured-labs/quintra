@@ -29,7 +29,10 @@ awk -F, '
   NR == 2 {
     if ($(col["bosses"]) < 1) exit 1
     if ($(col["boss_relics_seen"]) < 1) exit 1
-    if ($(col["boss_relics_collected"]) != $(col["boss_relics_seen"])) exit 1
+    # A two-Iron-Heart roll at HP_CAP and full HP is refused by the cart
+    # itself; the pilot still had to reach and stand on it (#1029 run).
+    if ($(col["boss_relics_collected"]) + $(col["boss_relics_capped"]) \
+        != $(col["boss_relics_seen"])) exit 1
     if ($(col["boss_relics_missed"]) != 0) exit 1
     found = 1
   }
