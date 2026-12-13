@@ -16,6 +16,9 @@
 // reads); #924 cut the whole walk by ~23% (claw 0: 27.3k -> 21.0k T a loop).
 // Boss and hookshot shots are drawn from here too (#924): the scan calls
 // boss_projectile_draw itself instead of returning to C for each one.
+// Plain FX and 8x8 pickups carry OAM_CAP_LOW (attr bit 4, which CGB ignores)
+// so oam_cap_apply may hide them on a crowded line (#1038). 16x16 actors
+// (town residents) are never tagged.
 // The loop label is the function's first instruction, so a profiler that
 // counts entries sees one "call" per slot, not per C call.
 //
@@ -226,10 +229,13 @@ void entity_draw_run(void) BANKED __naked {
     11108$:
         ld  c, a                    ; c = 1 corner, 2 centred
         jp  11160$
-    11110$:                         ; plain: prop = palette
+    11110$:                         ; plain FX / pickup: prop = palette
         ld  hl, #13
         add hl, de
         ld  b, (hl)
+        set 4, b                    ; OAM_CAP_LOW: oam_cap may hide it (#1038)
+        ld  hl, #_oam_cap_tagged
+        ld  (hl), #1                ; oam_cap: this build has tags
         jr  11130$
     11120$:                         ; projectile
         bit 7, b                    ; EF_BOSS_PROJECTILE

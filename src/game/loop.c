@@ -39,6 +39,9 @@ volatile u8 g_vbl_ticks = 0;
 // That keeps tempo at 59.7 Hz even when a dense simulation spans two VBlanks.
 volatile u8 g_vbl_epoch = 0;
 u8 loop_pass_vbl;
+// LY as this pass began: with loop_pass_vbl it dates the pass, so a cosmetic
+// step (oam_cap.c) can tell whether it still fits in one frame of time.
+u8 loop_pass_ly;
 static void loop_vbl_isr(void) NONBANKED {
     g_vbl_ticks++;
     g_vbl_epoch++;
@@ -174,6 +177,7 @@ void loop_run(void) {
     for (;;) {
         // Record the VBlank epoch at the start of the iteration.
         loop_pass_vbl = g_vbl_epoch;
+        loop_pass_ly = LY_REG;
         input_poll();
         cur = loop_current_screen;
 
