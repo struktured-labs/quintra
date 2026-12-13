@@ -94,6 +94,16 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+VEIL_ADDR: int | None = None
+
+
+def room_visible(pyboy: PyBoy) -> bool:
+    """LCD on and the #1029 veil down: the room is actually on screen."""
+    if not pyboy.memory[0xFF40] & 0x80:
+        return False
+    return VEIL_ADDR is None or pyboy.memory[VEIL_ADDR] == 0
+
+
 def symbol_addresses(rom: Path) -> dict[str, int]:
     noi = rom.with_suffix(".noi")
     text = noi.read_text()
@@ -111,6 +121,12 @@ def symbol_addresses(rom: Path) -> dict[str, int]:
         if not match:
             raise RuntimeError(f"missing ROM symbol {name} in {noi}")
         result[name] = int(match.group(1), 16)
+    # The LCD-on room rebuild (#1029, lcd_veil.c) turns the LCD back on
+    # behind black palettes before the room is shown; settle_room also
+    # waits for that veil to come down.
+    match = re.search(r"DEF _palette_veil 0x([0-9A-Fa-f]+)", text)
+    global VEIL_ADDR
+    VEIL_ADDR = int(match.group(1), 16) if match else None
     return result
 
 
@@ -248,7 +264,7 @@ def settle_room(pyboy: PyBoy, tilemap: int, *, normalize_scroll: bool = True,
     for _ in range(240):
         pyboy.tick()
         tiles = bytes(pyboy.memory[tilemap + i] for i in range(ROOM_W * ROOM_H))
-        lcd_on = bool(pyboy.memory[0xFF40] & 0x80)
+        lcd_on = room_visible(pyboy)
         # A streamed Zelda-style transition installs the destination's logical
         # tilemap before its blocking scroll routine has returned. Tile bytes
         # can therefore be stable while the LCD still shows two half-rooms.

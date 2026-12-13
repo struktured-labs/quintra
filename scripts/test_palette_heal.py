@@ -41,6 +41,7 @@ SCREEN = sym("_loop_current_screen")
 RUN_STATE = sym("_run_state")
 PLAYER = sym("_player")
 LOAD = sym("_palette_bg_load")
+VEIL = sym("_palette_veil")
 
 
 def press(pb, button, frames=4):
@@ -81,7 +82,9 @@ def run_seed(title_wait, shot_name=None):
 
     def on_load(_):
         slot = pb.register_file.A & 7
-        if slot > 4 or not (pb.memory[0xFF40] & 0x80):
+        # Under the #1029 veil a load only updates the shadow; there is no
+        # hardware write to drop.
+        if slot > 4 or not (pb.memory[0xFF40] & 0x80) or pb.memory[VEIL]:
             return
         if pb.memory[SCREEN] != 5:
             return

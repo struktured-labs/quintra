@@ -426,6 +426,11 @@ def open_room(seed):
         return None, None
     pb = tsa.generated_room(STAGE, seed, local_room=cands[0],
                             keep_running=True)
+    # Let the court's arrival settle before the Kennel is driven. The old
+    # generated_room waited 150+ frames here (it never saw an LCD-off edge
+    # once #1029 kept the LCD on); the plate shots below need that time.
+    for _ in range(60):
+        pb.tick()
     real = pb.memory[KITE_CELL]
     assert real in (cands[0], 0xFF), f"_kite_cell {real} != mirrored {cands[0]}"
     assert real == 0xFF or real != pb.memory[RIME_CELL], (

@@ -143,6 +143,12 @@ def main():
     press(pb, "start")
     assert pb.memory[SCREEN] == 9, "cleared arena did not open Pack"
     press(pb, "b")
+    # The resume rebuilds behind the #1029 veil; read colours once it lifts.
+    veil = addr("_palette_veil")
+    for _ in range(120):
+        if pb.memory[SCREEN] == 5 and not pb.memory[veil]:
+            break
+        pb.tick()
     assert pb.memory[SCREEN] == 5, "Pack did not resume cleared arena"
     assert pb.memory[MUSIC] == 19, "Pack resume replaced boss victory music"
     assert cgb_palette(pb, 0xFF68, 0xFF69, 0) == arena_floor, (

@@ -24,7 +24,8 @@ void palette_bg_load(u8 slot, const u16 *colors);
 void palette_obj_load(u8 slot, const u16 *colors);
 // Last colours palette_obj_load put in OBJ 1 (the hero). Read this instead
 // of OCPD: the web player's WasmBoy does not read palette RAM back (#424).
-extern u16 palette_obj1_shadow[4];
+extern u16 palette_obj_shadow[8][4];
+#define palette_obj1_shadow (palette_obj_shadow[1])
 
 // Cached OBJ palettes. Title fills this, sets palette_obj_pending_commit
 // to PALETTE_OBJ_COMMIT_PASSES, and loop_run writes the cache during
@@ -43,7 +44,7 @@ extern volatile u8 palette_obj_pending_commit;
 // PALETTE_OBJ_COMMIT_PASSES rotating passes each, one half per frame.
 extern u16 bg_pal_cache[8][4];
 
-// Shadow of the last colours requested for room BG slots. palette_bg_load
+// Shadow of the last colours requested for every BG slot. palette_bg_load
 // arms palette_bg_dirty/palette_bg_pending_commit when a room slot (0..4)
 // is written with the LCD on, and
 // loop_run re-writes the dirty slots at the top of VBlank for
@@ -51,7 +52,12 @@ extern u16 bg_pal_cache[8][4];
 // mid-frame write dropped in mode 3 cannot leave a room mis-coloured.
 #define PALETTE_BG_COMMIT_PASSES 4
 #define PALETTE_BG_HEAL_SLOTS 5
-extern u16 palette_bg_shadow[PALETTE_BG_HEAL_SLOTS][4];
+extern u16 palette_bg_shadow[8][4];
+// LCD-on blanking (#1029, render/lcd_veil.h). While palette_veil is set,
+// palette_bg_load only updates the shadow above; palette_obj_load still
+// writes (sprites are off) and marks the slot in palette_obj_veil_dirty.
+extern u8 palette_veil;
+extern u8 palette_obj_veil_dirty;
 extern volatile u8 palette_bg_dirty;
 extern volatile u8 palette_bg_pending_commit;
 void palette_bg_commit_vblank(void) BANKED;

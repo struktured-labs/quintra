@@ -30,24 +30,34 @@ static void load_to_pal(u8 ps_reg_select_lo, u8 slot, const u16 *colors) {
 // colours (a dimmed green pops "brown") until a menu reloads it. Mid-room
 // writes therefore also arm a short VBlank re-commit of that slot, so the
 // palette heals within a frame. LCD-off writes are reliable and disarm it.
-u16 palette_bg_shadow[PALETTE_BG_HEAL_SLOTS][4];
+u16 palette_bg_shadow[8][4];
 volatile u8 palette_bg_dirty;
 volatile u8 palette_bg_pending_commit;
+// lcd_veil.c (#1029): nonzero while the BG palettes are held black over an
+// LCD-on rebuild. BG loads then only update the shadow, and lcd_veil_down
+// commits it; palette_obj_veil_dirty marks OBJ slots to write again.
+u8 palette_veil;
+u8 palette_obj_veil_dirty;
+
+static void palette_copy8(u8 *dst, const u16 *colors) {
+    const u8 *src = (const u8 *)colors;
+    u8 n = 8;
+    do { *dst++ = *src++; } while (--n);
+}
 
 void palette_bg_load(u8 slot, const u16 *colors) {
     u8 bit;
+    // The shadow holds every slot's last requested colours, so the veil can
+    // restore all eight. Only room slots 0..4 are healed: HUD lanes 5..7
+    // are rewritten by their owners on every change and must not steal the
+    // top of VBlank from tile streaming. LCD-off loads (menus) are reliable
+    // and disarm the heal.
+    palette_copy8((u8 *)palette_bg_shadow[slot], colors);
+    if (palette_veil) return;
     load_to_pal(0, slot, colors);
-    // Only the room slots (floor, wall, crystal, door, crack) are healed.
-    // HUD lanes 5..7 are rewritten by their owners on every change and
-    // must not steal the top of VBlank from tile streaming. LCD-off loads
-    // (room entry, menus) are reliable and skip the copy entirely.
     if (slot >= PALETTE_BG_HEAL_SLOTS) return;
     bit = (u8)(1u << slot);
     if (LCDC_REG & LCDCF_ON) {
-        u8 *dst = (u8 *)palette_bg_shadow[slot];
-        const u8 *src = (const u8 *)colors;
-        u8 n = 8;
-        do { *dst++ = *src++; } while (--n);
         palette_bg_dirty |= bit;
         palette_bg_pending_commit = PALETTE_BG_COMMIT_PASSES;
     } else {
@@ -64,19 +74,18 @@ static void palette_obj_wait_access(void) {
     }
 }
 
-// WRAM copy of the hero's OBJ 1 colours. Code that needs them back (the
-// stage vignette fades the champion from them) reads this, never OCPD:
-// WasmBoy, the itch web player, does not return palette RAM on OCPD reads,
-// so a read-back gave four identical colours, a flat silhouette (#424).
-u16 palette_obj1_shadow[4];
+// WRAM copy of every OBJ slot's last colours. Code that needs the hero's
+// back (the stage vignette fades the champion from them) reads
+// palette_obj1_shadow, never OCPD: WasmBoy, the itch web player, does not
+// return palette RAM on OCPD reads, so a read-back gave four identical
+// colours, a flat silhouette (#424).
+u16 palette_obj_shadow[8][4];
 
 void palette_obj_load(u8 slot, const u16 *colors) {
+    palette_copy8((u8 *)palette_obj_shadow[slot], colors);
+    // Sprites are off under the veil, so the write goes through as usual;
+    // lcd_veil_down writes the slot again in case this one raced HBlank.
+    if (palette_veil) palette_obj_veil_dirty |= (u8)(1u << slot);
     palette_obj_wait_access();
     load_to_pal(1, slot, colors);
-    if (slot == 1) {
-        u8 *dst = (u8 *)palette_obj1_shadow;
-        const u8 *src = (const u8 *)colors;
-        u8 n = 8;
-        do { *dst++ = *src++; } while (--n);
-    }
 }

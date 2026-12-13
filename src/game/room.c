@@ -15,7 +15,7 @@
 #include "core/rng.h"
 #include "game/boss_rush.h"
 #include "game/stage_perk.h"
-#include "game/continue_curtain.h"
+#include "render/lcd_veil.h"
 #include "game/combat.h"
 #include "game/companion.h"
 #include "game/curse.h"
@@ -823,11 +823,11 @@ static void activate_switch(u8 tx, u8 ty) {
 // first 12 destination columns at map x=20..31; once the first 8 source
 // columns have scrolled offscreen, recycle x=0..7 for the remaining columns.
 // This is the same streamed-map trick used by hardware-era room scrollers.
-// Both axes share the same hidden destination staging: LCD-off writes are
-// safe at any time and avoid spending one VBlank per row before the motion.
+// Both axes share the same hidden destination staging. The map lines are
+// offscreen (or under the HUD window) and set_bkg_tiles waits for STAT, so
+// the LCD stays on (#1029).
 static void room_stage_columns(u8 dst_x, u8 src_x, u8 width) {
     u8 y, x, attrs[12];
-    DISPLAY_OFF;
     for (y = 0; y < ROOM_H; ++y) {
         for (x = 0; x < width; ++x)
             attrs[x] = attr_for_room_tile((u8)(src_x + x), y,
@@ -836,12 +836,10 @@ static void room_stage_columns(u8 dst_x, u8 src_x, u8 width) {
         VBK_REG = 1; set_bkg_tiles(dst_x, y, width, 1, attrs);
     }
     VBK_REG = 0;
-    DISPLAY_ON;
 }
 
 static void room_stage_rows(u8 dst_y, u8 src_y, u8 height) {
     u8 row, x, attrs[ROOM_W];
-    DISPLAY_OFF;
     for (row = 0; row < height; ++row) {
         u8 y = (u8)(src_y + row);
         for (x = 0; x < ROOM_W; ++x)
@@ -850,7 +848,6 @@ static void room_stage_rows(u8 dst_y, u8 src_y, u8 height) {
         VBK_REG = 1; set_bkg_tiles(0, (u8)(dst_y + row), ROOM_W, 1, attrs);
     }
     VBK_REG = 0;
-    DISPLAY_ON;
 }
 
 // Slides are blocking room-code loops, so the outer game loop cannot reach
@@ -859,6 +856,16 @@ static void room_stage_rows(u8 dst_y, u8 src_y, u8 height) {
 static void room_transition_vbl(void) {
     wait_vbl_done();
     audio_tick();
+}
+
+// Normalize the streamed map behind the veil so gameplay updates retain
+// their straightforward x=0..19 coordinate system after the slide. The
+// caller's tail (lcd_veil_down) shows the rebuilt room (#1029).
+static void room_slide_settle(void) {
+    lcd_veil_up();
+    SCX_REG = room_camera_x;
+    SCY_REG = room_camera_y;
+    room_draw_tilemap();
 }
 
 static void room_slide_east(void) {
@@ -878,11 +885,7 @@ static void room_slide_east(void) {
         room_transition_vbl();
         SCX_REG = (u8)(step << 3);
     }
-    // Normalize the streamed map while blanked so gameplay updates retain
-    // their straightforward x=0..19 coordinate system after the slide.
-    DISPLAY_OFF;
-    SCX_REG = room_camera_x;
-    room_draw_tilemap();
+    room_slide_settle();
 }
 
 // Mirrored westward streamer. Destination columns 8..19 live at x=20..31
@@ -905,9 +908,7 @@ static void room_slide_west(void) {
         room_transition_vbl();
         SCX_REG = (u8)(0 - (i16)(step << 3));
     }
-    DISPLAY_OFF;
-    SCX_REG = room_camera_x;
-    room_draw_tilemap();
+    room_slide_settle();
 }
 
 // Vertical rooms are 17 tiles high, leaving 15 free map rows. Stage those
@@ -929,7 +930,7 @@ static void room_slide_south(void) {
         room_transition_vbl();
         SCY_REG = (u8)(step << 3);
     }
-    DISPLAY_OFF; SCX_REG = room_camera_x; SCY_REG = room_camera_y; room_draw_tilemap();
+    room_slide_settle();
 }
 
 static void room_slide_north(void) {
@@ -948,7 +949,7 @@ static void room_slide_north(void) {
         room_transition_vbl();
         SCY_REG = (u8)(0 - (i16)(step << 3));
     }
-    DISPLAY_OFF; SCX_REG = room_camera_x; SCY_REG = room_camera_y; room_draw_tilemap();
+    room_slide_settle();
 }
 
 static void place_player_sprite(void) {
@@ -1043,9 +1044,9 @@ u8 room_input_dir8(u8 keys, u8 facing) BANKED;
 extern u8 player_penta_aim;
 
 void room_enter(void) {
-    u8 curtain;
     g_vbl_ticks = 0;   // run clock: don't count time spent off-room
-    DISPLAY_OFF;
+    // Rebuild behind a black LCD-on veil, not a white LCD-off screen (#1029).
+    lcd_veil_up();
     VBK_REG = 0;
     room_paused = 0;
     if (!room_resume_flag) {
@@ -1130,7 +1131,7 @@ void room_enter(void) {
         // it), so there's nothing to restart here — resume is seamless.
         SHOW_SPRITES;
         SHOW_BKG;
-        DISPLAY_ON;
+        lcd_veil_down();
         // Pack tools are queued across the screen swap. Resolve the one-shot
         // action only after the restored room is visible; doing this from the
         // per-frame tick made every ordinary room frame pay a far-call tax.
@@ -1175,13 +1176,11 @@ void room_enter(void) {
         status_player_refresh_visual();
         SHOW_SPRITES;
         SHOW_BKG;
-        DISPLAY_ON;
+        lcd_veil_down();
         return;
     }
 
     hexa_boss_clear();
-    // CONTINUE: generate behind a black screen, not a white LCD-off (#511).
-    curtain = room_continue_curtain_up();
     // Procgen builds the tilemap + spawns enemies + positions player
     procgen_generate_current_room();
     arrival_sprite_grace = 60;
@@ -1201,7 +1200,6 @@ void room_enter(void) {
     procgen_repair_enemy_spawns();
     if (room_encounter_kind == ENCOUNTER_HUNT) play_boss_music();
     boss_threshold_warned = 0;
-    room_continue_curtain_down(curtain);
     room_load_environment_palettes();
     puzzle_load_note_palettes();
     room_draw_tilemap();
@@ -1247,7 +1245,7 @@ void room_enter(void) {
     status_player_refresh_visual();
     SHOW_SPRITES;
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down();
 }
 
 void room_exit(void) {
@@ -1274,7 +1272,7 @@ static u8 room_aim_from_step(i8 dx, i8 dy) {
 
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
-    DISPLAY_OFF;
+    lcd_veil_up();
     room_respawn_bypass = 1;
     procgen_generate_current_room();
     room_respawn_bypass = 0;
@@ -1283,7 +1281,7 @@ static screen_id_t room_apply_foyer_warp(void) {
     hud_redraw_all();
     SHOW_SPRITES;
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down();
     sram_save_run();
     return SCREEN_SELF;
 }
@@ -2239,7 +2237,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             // post-bcall path could skip the later selector, leaving every
             // Riftwild dungeon entrance on stage 0 music.
             play_stage_music();
-            DISPLAY_OFF;
+            lcd_veil_up();
             procgen_generate_current_room();
             arrival_sprite_grace = 60;
             room_refresh_shop_wares();
@@ -2264,7 +2262,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             place_player_sprite();
             hud_redraw_all();
             status_player_refresh_visual();
-            DISPLAY_ON;
+            lcd_veil_down();
             hostiles_prev = 0;
             sram_save_run();
             // First Riftwild / dungeon entry: vignette, else stage card.
@@ -2531,7 +2529,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 room_refresh_shop_wares();
                 // Town arrivals own two resident-only OBJ tiles. Unlike a
                 // streamed dungeon step, blank briefly before changing them.
-                if (RUN_ROOM_IS_TOWN(run_state.room_counter)) DISPLAY_OFF;
+                if (RUN_ROOM_IS_TOWN(run_state.room_counter)) lcd_veil_up();
                 // draw_room_tilemap and the compass use CGB VRAM bank 1 for
                 // attributes. Sprite uploads always belong in bank 0; without
                 // this reset a streamed town entry can create its residents
@@ -2601,7 +2599,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     OBJ_HIDE();
                     room_slide_north();
                 } else {
-                    DISPLAY_OFF;
+                    lcd_veil_up();
                     // Reuse this path's existing blanking window for the tiny
                     // outdoor atlas. Boss projections loaded below reclaim the
                     // same combat-unused slots; Riftwild/towns retain them.
@@ -2627,7 +2625,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 // rebuilt room is shown; otherwise the player state is live
                 // but the entire sprite layer remains disabled after a door.
                 SHOW_SPRITES;
-                DISPLAY_ON;
+                lcd_veil_down();
                 if (procgen_current_room_is_boss) {
                     sfx_play(SFX_ROAR);
                     // Entry drama: dark, trembling, then the light pops

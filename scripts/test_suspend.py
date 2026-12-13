@@ -250,12 +250,16 @@ def main():
         assert score == 0x1234, f"run payload drifted across power cycle: 0x{score:04X}"
         # Check the palette when the resumed room is first visible, not at a
         # fixed frame: room generation time depends on the seeded layout, and
-        # the loader runs while the LCD is still off.
-        for _ in range(120):
-            if second.memory[0xFF40] & 0x80:
+        # the loader runs while the LCD is still off or veiled.
+        # The rebuild runs behind the #1029 veil with the LCD on, so wait
+        # for the veil to come down as well.
+        veil = addr("_palette_veil")
+        for _ in range(240):
+            if second.memory[0xFF40] & 0x80 and not second.memory[veil]:
                 break
             second.tick()
-        assert second.memory[0xFF40] & 0x80, "resumed room never turned the LCD on"
+        assert second.memory[0xFF40] & 0x80 and not second.memory[veil], (
+            "resumed room never came on screen")
         assert_stage0_obj_identity(second)
         second.stop(save=False)
         battery_io.close()

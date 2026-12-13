@@ -122,12 +122,14 @@ def redraw(pb, sealed):
     else:
         raise AssertionError("pack did not return to the room")
     pb.button_release("b")
-    # room_enter turns the LCD off while it reloads tiles. PyBoy ticks make
-    # limited progress with the LCD off, so a fixed 4-tick wait races the
-    # resume blit (inventory frame 246 left in VRAM). Wait for DISPLAY_ON.
-    for n in range(40):
+    # room_enter reloads tiles behind the #1029 veil (LCD on, palettes
+    # black), so a fixed 4-tick wait races the resume blit (inventory frame
+    # 246 left in VRAM). Wait for the veil to come down.
+    veil = addr("_palette_veil")
+    for n in range(120):
         pb.tick()
-        if (pb.memory[0xFF40] & 0x80) and pb.memory[SCREEN] == SCREEN_ROOM:
+        if ((pb.memory[0xFF40] & 0x80) and not pb.memory[veil]
+                and pb.memory[SCREEN] == SCREEN_ROOM):
             break
     else:
         raise AssertionError("room did not finish resuming after pack close")
