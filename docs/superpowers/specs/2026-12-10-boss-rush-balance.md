@@ -96,3 +96,30 @@ Fight 5 (Bogheart) still ends every rush that reaches it, with 67–180 HP left 
 | 60% | 39 | 25 | 25 / 8 / 1 |
 
 Fights 1, 2 and 5 are unchanged. Fight 5 (Bogheart) still ends every rush that reaches it.
+
+## Late-rush pass (2026-12-13, owner playtest)
+
+The owner's own rush: "the boss rush is cool however I slaughtered the last 4 or 5 enemies so balancing is prob off." Read from the code on main 1ed2d85; no PyBoy sweep yet.
+
+**Why the late fights fall off.** A rush Colossus keeps the campaign HP × `normal_colossus_hp_pct` (procgen.c) × `rush_colossus_hp_pct` × `rush_hero_hp_pct`. Its hits keep the campaign's `colossus_hit_pct` (fight_relief.c), because the rush sets `bosses_beaten` to the fight index. Three things stack toward the end:
+
+1. The #840 shares (fight 6 at 70%, fight 7 at 45%) were measured while those fights hit at 50% and 100%. The campaign relief that came after (#943, then #1079/#1080: 42% and 68%) also runs in the rush, so fights 6 and 7 got both cuts.
+2. The ATK floor climbs one per fight, and `gather_spoils()` fills the heart cap by about fight 5.
+3. The campaign's own late shares are thin (stage 9 keeps 20%), and the rush cut them again.
+
+The pilot that set the #757/#840 shares loses late fights to patterns, not to the clock, so cutting HP helped it. A human who dodges kills those bosses before their patterns show.
+
+Ideal-lane hits to kill (the `rush_ref` model: weapon damage + ATK per hit, greedy ATK drafts, every 7th cart seed, Wolfkin HP shown; spoils not modelled):
+
+| fight | Colossus | HP before | median hits before | HP after | median hits after |
+|---|---|---|---|---|---|
+| 4 | Rimeweaver | 89 | 10 | 89 | 10 |
+| 5 | Bogheart | 91 | 10 | 91 | 10 |
+| 6 | Duskharrow | 71 | 7 | 112 | 11 |
+| 7 | Golem | 41 | 4 | 110 | 9 |
+| 8 | Hydra | 53 | 4 | 120 | 9 |
+| 9 | The Unnamer | 30 | 3 | 110 | 8 |
+
+**Change.** `rush_colossus_hp_pct` for fights 6-9 goes from 70/45/80/70 to 110/120/180/250, so no late fight dies faster than fights 4-5. Fights 1-5, Hexa Dragmar's finale share, the per-hero shares, damage and patterns are unchanged.
+
+**Still to measure.** `balance_rush.py --heroes ... --continue` on Normal, before merge: the pilot's late clear rate will drop, and that is the point, but a wall at fight 7 (the old Golem problem) would say the share is too high there.
