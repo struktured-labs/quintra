@@ -291,6 +291,7 @@ scripts/test_corvin_full_health.py
 scripts/test_pilot_shuttle_column.py
 scripts/test_pilot_dead_end_target.py
 scripts/test_toxic_veil.py
+scripts/test_law_switch_hitbox.py
 scripts/test_qa_sweep_pos_stall.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
