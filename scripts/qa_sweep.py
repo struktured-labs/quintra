@@ -16,6 +16,11 @@ on every flagged event), a contact sheet per task, and these detectors:
   enemy_oob     hostile outside the room/world box
   oam_overflow  more than 10 OBJs on one scanline (hardware drops the rest)
   silence       audio exactly silent 300 frames running on a play screen
+  lcd_blank     a play screen shows nothing for LCD_BLANK_FRAMES running: the
+                LCD is off (LCDC bit 7) or the frame is one flat colour. Room
+                builds blank briefly by design; a second is too long (CGB
+                shows white while the LCD is off, #1029/#1040). summary.csv's
+                blank_max is each task's longest run
   clip          audio samples pinned at full scale
   hp_over       hero HP above max
   unknown_tile  a room tile id the pilot's WALKABLE/solid tables do not know
@@ -104,6 +109,15 @@ def no_progress_count(count: int, giant: bool) -> int:
 
 
 POS_STALL_FRAMES = 600
+LCD_BLANK_FRAMES = 60
+
+
+def lcd_blank(mem, screen) -> bool:
+    """True when the hero sees nothing: LCD off or one flat colour."""
+    if not mem[0xFF40] & 0x80:
+        return True
+    arr = screen.ndarray
+    return bool((arr == arr[0, 0]).all())
 POS_STALL_NET = 4    # px between the window's first and last pose
 POS_STALL_BOX = 24   # px; a wider loop is a route, not a stall
 
@@ -269,6 +283,7 @@ def run_task(task: dict) -> dict:
         clip = 0
         flagged: set[str] = set()
         osc_max = osc_frames = 0
+        blank = blank_max = 0
         noi = Path(task["rom"]).with_suffix(".noi").read_text()
 
         def sym(name):
@@ -377,6 +392,13 @@ def run_task(task: dict) -> dict:
                 if "oam" not in flagged:
                     flagged.add("oam")
                     event(frame, "oam_overflow", f"{sm} OBJs on one line")
+            if scr in PLAY and lcd_blank(mem, pb.screen):
+                blank += 1
+                blank_max = max(blank_max, blank)
+                if blank == LCD_BLANK_FRAMES:
+                    event(frame, "lcd_blank", f"{blank} blank frames room {last_room}")
+            else:
+                blank = 0
             snd = pb.sound.ndarray
             if scr in PLAY:
                 if snd.size and not snd.any():
@@ -413,7 +435,7 @@ def run_task(task: dict) -> dict:
             sheet.save(out / "sheet.png")
         (out / "events.json").write_text(json.dumps(events, indent=1))
         return dict(task=task["name"], frames=frame, events=events, oam_max=osc_max,
-                    oam_frames=osc_frames, shots=len(shots))
+                    oam_frames=osc_frames, blank_max=blank_max, shots=len(shots))
     finally:
         env.close()
 
@@ -504,11 +526,13 @@ def main() -> int:
             print(f"[qa] {n}/{len(tasks)} {r['task']} {r['frames']}f oam_max {r['oam_max']} "
                   f"{' '.join(kinds)} ({time.time() - t0:.0f}s)", flush=True)
     with open(args.out / "summary.csv", "w", newline="") as fs:
-        w = csv.DictWriter(fs, fieldnames=["task", "frames", "oam_max", "oam_frames", "shots", "events"])
+        w = csv.DictWriter(fs, fieldnames=["task", "frames", "oam_max", "oam_frames", "blank_max",
+                                                "shots", "events"])
         w.writeheader()
         for r in sorted(results, key=lambda r: r["task"]):
             w.writerow(dict(task=r["task"], frames=r["frames"], oam_max=r["oam_max"],
-                            oam_frames=r["oam_frames"], shots=r["shots"],
+                            oam_frames=r["oam_frames"], blank_max=r["blank_max"],
+                            shots=r["shots"],
                             events=" ".join(sorted({e["kind"] for e in r["events"]} - TIMELINE_KINDS))))
     return 0
 
