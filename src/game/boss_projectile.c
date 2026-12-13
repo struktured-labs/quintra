@@ -154,7 +154,8 @@ typedef char bp_asm_layout[(offsetof(entity_t, x_frac) == 2
     && offsetof(entity_t, y) == 7 && offsetof(entity_t, vx) == 10
     && offsetof(entity_t, vy) == 11 && offsetof(entity_t, state) == 15
     && offsetof(entity_t, hitbox) == 25 && sizeof(ppos_t) == 2
-    && ROOM_W == 20 && ROOM_H == 17) ? 1 : -1];
+    && ROOM_W == 20 && ROOM_H == 17 && ROOM_COLOSSUS_W_PX == 224
+    && ROOM_COLOSSUS_W_TILES == 28) ? 1 : -1];
 
 static u8 bp_x, bp_y, bp_rows;
 
@@ -236,7 +237,20 @@ static u8 bp_edges(entity_t *e) __naked {
         srl a
         srl a
         cp  a, #20
+        jr  c, 21092$
+        ; #1075: past column 19 in a room of at most 224x136 (a Colossus
+        ; arena) every tile a box inside the bounds above can touch is
+        ; floor (room_tile_at_wide: rows 0/16 and column 27 are walls, and
+        ; the bounds already kill a box on them), so scan only columns up
+        ; to 19 instead of paying edges_c's far call per tile.
+        ld  a, (_room_world_height)
+        cp  a, #137            ; ROOM_VIEW_H_PX + 1
         jr  nc, 21091$
+        ld  a, (_room_world_width)
+        cp  a, #225            ; ROOM_COLOSSUS_W_PX + 1
+        jr  nc, 21091$
+        ld  a, #19             ; ROOM_W - 1
+    21092$:
         ld  d, a
         ld  a, (_bp_x)
         srl a
@@ -568,8 +582,7 @@ static u8 bp_fast(entity_t *e) __naked {
 }
 
 static void bp_update_c(entity_t *e, u8 idx) {
-    u8 age, angle, pattern, split_age, edge;
-    i16 forward;
+    u8 age, angle, pattern, split_age, edge, forward;
     if (!e->state_timer) { entity_kill(idx); return; }
     // A child born later in the table must not receive an extra update.
     if (e->ai_data[7] == entity_anim_counter) return;
@@ -598,11 +611,15 @@ static void bp_update_c(entity_t *e, u8 idx) {
     if (pattern == BOSS_SHOT_WAVE)
         angle = (angle + (sine[(age >> 1) & 31] >> 2)) & 31;
     if (pattern == BOSS_SHOT_SPIRAL) {
+        // #1075: a u8 row index and one row pointer; the i16 index made
+        // SDCC multiply twice per shot per frame. Same table cells.
+        const i8 *row;
         forward = age >> 2;
         if (forward > 24) forward = 24;
+        row = spiral_offset[forward];
         angle = (angle + (age >> 2)) & 31;
-        e->x = (i16)e->x_pad + spiral_offset[forward][angle];
-        e->y = (i16)e->y_pad - spiral_offset[forward][(angle+8)&31];
+        e->x = (i16)e->x_pad + row[angle];
+        e->y = (i16)e->y_pad - row[(angle+8)&31];
         edge = bp_edges(e);
     } else if (pattern == BOSS_SHOT_RETURN) {
         if (!return_motion(e,idx,age,angle)) return;
