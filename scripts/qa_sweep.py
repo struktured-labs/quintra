@@ -44,7 +44,9 @@ gain a "-seed<hex>" suffix. Without --seeds, tasks keep the state's pinned
 seed and their old names.
 
 Every run also adds one task per --rime-seeds seed and difficulty that starts
-beside Verdant's Rime chamber (the stage-state seed has none, #1035).
+beside Verdant's Rime chamber (the stage-state seed has none, #1035), and
+one per --tone-seeds seed and difficulty inside Golden Temple's Tone Path
+(#1013). Pass either flag bare to skip those tasks.
 
 events.csv and summary.csv land in --out; per task, OUT/<task>/ holds the
 PNGs, events.json and sheet.png. Read the sheets, not every frame.
@@ -296,18 +298,37 @@ def scanline_max(mem) -> int:
 # seed known to have one. 0xCAFE1234 is test_rime_room's CI seed.
 RIME_SEEDS = ("0xCAFE1234", "0x0BADF00D")
 RIME_STAGE = 1  # bosses_beaten
+# Golden Temple's Tone Path (#1013), an optional pocket, is likewise met only
+# on a seed whose scan picks it; --tone-seeds tasks start inside it. A seed
+# with no candidate cell (about one in 200) has no Tone Path. 0xCAFE1234 is
+# test_tone_room's CI seed.
+TONE_SEEDS = ("0xCAFE1234",)
+TONE_STAGE = 6  # bosses_beaten
+POCKET_LIVE_TONE = 7  # rime_live while the Tone Path is up
+
+
+def pocket_cell(kind: str, seed: int) -> tuple[int, int]:
+    """(stage, cell) of a rime or tone task's pocket, as the cart picks it."""
+    from quintra_topology import crux_cell_candidates, rime_cell_candidates
+    if kind == "tone":
+        cands = crux_cell_candidates(seed, TONE_STAGE)
+        assert cands, f"seed {seed:08X} has no Tone Path cell"
+        return TONE_STAGE, cands[0]
+    return RIME_STAGE, rime_cell_candidates(seed, RIME_STAGE)[0]
 
 
 def rime_start(task: dict, out: Path) -> Path:
-    """Build a seeded Rime-chamber start and save it as a state file."""
+    """Build a seeded Rime-chamber (or Tone Path) start and save it as a state file."""
     import test_stage_archetypes as tsa
-    from quintra_topology import rime_cell_candidates
     seed = task["seed"]
-    cell = rime_cell_candidates(seed, RIME_STAGE)[0]
-    pb = tsa.generated_room(RIME_STAGE, seed, local_room=cell, keep_running=True,
+    stage, cell = pocket_cell(task["kind"], seed)
+    pb = tsa.generated_room(stage, seed, local_room=cell, keep_running=True,
                             difficulty=task["difficulty"])
     real = pb.memory[tsa.addr("_rime_cell")]
-    assert real == cell, f"seed {seed:08X} has no Rime chamber (cell {real})"
+    assert real == cell, f"seed {seed:08X} has no {task['kind']} pocket (cell {real})"
+    if task["kind"] == "tone":
+        live = pb.memory[tsa.addr("_rime_live")]
+        assert live == POCKET_LIVE_TONE, f"seed {seed:08X}: rime_live {live}, not the Tone Path"
     path = out / "start.state"
     with open(path, "wb") as f:
         pb.save_state(f)
@@ -359,7 +380,7 @@ def run_task(task: dict) -> dict:
                 mem[lfc], mem[lfc + 1] = task["seed"] & 0xFF, (task["seed"] >> 8) & 0xFF
                 pb.tick()
             pb.button_release("b")
-        elif task["kind"] == "rime":
+        elif task["kind"] in ("rime", "tone"):
             # Built just now from this ROM: no manifest to pin it against.
             env.load_state(rime_start(task, out), require_manifest=False)
         else:
@@ -579,6 +600,9 @@ def main() -> int:
     ap.add_argument("--rime-seeds", nargs="*", default=list(RIME_SEEDS),
                     help="Rime-chamber seeds, one task per seed and difficulty "
                          "(pass the flag bare to skip them)")
+    ap.add_argument("--tone-seeds", nargs="*", default=list(TONE_SEEDS),
+                    help="Tone Path seeds (Golden Temple), one task per seed and "
+                         "difficulty (pass the flag bare to skip them)")
     ap.add_argument("--rush-frames", type=int, default=60000)
     ap.add_argument("--shot-every", type=int, default=300)
     ap.add_argument("--jobs", type=int, default=4)
@@ -590,6 +614,11 @@ def main() -> int:
             seed = int(seed, 0)
             tasks.append(dict(rom=str(args.rom), kind="rime", seed=seed, difficulty=diff,
                               name=f"{diff}-rime-{seed:08X}", frames=args.frames,
+                              shot_every=args.shot_every, out=str(args.out)))
+        for seed in args.tone_seeds:
+            seed = int(seed, 0)
+            tasks.append(dict(rom=str(args.rom), kind="tone", seed=seed, difficulty=diff,
+                              name=f"{diff}-tone-{seed:08X}", frames=args.frames,
                               shot_every=args.shot_every, out=str(args.out)))
     for i in range(args.rush_seeds):
         seed = 1 + i * 7919
