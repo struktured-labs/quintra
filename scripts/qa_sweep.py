@@ -19,12 +19,20 @@ on every flagged event), a contact sheet per task, and these detectors:
   hp_over       hero HP above max
   unknown_tile  a room tile id the pilot's WALKABLE/solid tables do not know
   screen        every screen change (title, game over, ... are notable)
+  room          every room change, "old->new" as (room, world_screen,
+                world_mode): the room timeline, for comparing runs and seeds
   hand_grab     a Vault Hand closed on the hero (_vault_hand_holding rose)
   hand_carry    a finished grab queued the foyer carry (_pending_foyer_warp)
 
   uv run --with pyboy python scripts/qa_sweep.py --out tmp/qa \
       --heroes wolfkin --difficulty normal easy --stages 1-5 \
       --kinds entry court boss sanctuary riftwild --rush-seeds 2 --jobs 4
+
+--seeds 0x1234ABCD 0x2 ... runs every state task once per run seed: after the
+state loads, run_state.run_seed is rewritten, so the room on screen stays as
+built and every later room and field follows that seed (#1031). Task names
+gain a "-seed<hex>" suffix. Without --seeds, tasks keep the state's pinned
+seed and their old names.
 
 events.csv and summary.csv land in --out; per task, OUT/<task>/ holds the
 PNGs, events.json and sheet.png. Read the sheets, not every frame.
@@ -89,6 +97,33 @@ def no_progress_count(count: int, giant: bool) -> int:
     the count holds at 0, so it measures only the time after the fight.
     """
     return 0 if giant else count
+
+
+RUN_SEED_OFFSET = 2  # run_state.run_seed, a u32 after biome_id and room_counter
+# Detectors that record what happened rather than flag an oddity. The summary
+# and the progress line leave them out, as they always left out "screen".
+TIMELINE_KINDS = {"screen", "room"}
+
+
+def parse_seed(text: str) -> int:
+    """A run seed from the command line: hex with or without 0x, as u32."""
+    value = int(text, 16)
+    if not 0 <= value <= 0xFFFFFFFF:
+        raise argparse.ArgumentTypeError(f"run seed {text} is not a u32")
+    return value
+
+
+def seed_run(mem, run_state: int, seed: int) -> None:
+    """Rewrite run_state.run_seed (little-endian u32) in WRAM."""
+    for i in range(4):
+        mem[run_state + RUN_SEED_OFFSET + i] = (seed >> (8 * i)) & 0xFF
+
+
+def room_event_detail(last_room, key) -> str | None:
+    """The room event's detail when the room key changed, else None."""
+    if last_room is None or key == last_room:
+        return None
+    return f"{last_room}->{key}"
 
 
 def parse_stages(spec: str) -> list[int]:
@@ -161,6 +196,8 @@ def run_task(task: dict) -> dict:
             pb.button_release("b")
         else:
             env.load_state(task["state"])
+            if task.get("run_seed") is not None:
+                seed_run(mem, env.addrs["_run_state"], task["run_seed"])
         frame = 0
         last_counter = None
         frozen = still = room_still = wall = 0
@@ -196,8 +233,9 @@ def run_task(task: dict) -> dict:
                 if obs["tiles"]:
                     obs["tiles"] = [t & 0x7F for t in obs["tiles"]]
                 key = (obs["room"], obs["world_screen"], obs["world_mode"])
-                if last_room is not None and key != last_room:
-                    shot(frame, "room")
+                moved = room_event_detail(last_room, key)
+                if moved is not None:
+                    event(frame, "room", moved)  # same f*-room.png as before
                     room_still = 0
                 last_room = key
                 room_still += 1
@@ -319,23 +357,8 @@ def run_task(task: dict) -> dict:
         env.close()
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--rom", type=Path, default=ROOT / "rom/working/quintra.gbc")
-    ap.add_argument("--state-dir", type=Path, default=ROOT / "tmp/stage-states")
-    ap.add_argument("--heroes", nargs="+", default=list(CHAMPIONS), choices=CHAMPIONS)
-    ap.add_argument("--difficulty", nargs="+", default=["normal", "easy"])
-    ap.add_argument("--stages", default="1-5")
-    ap.add_argument("--kinds", nargs="+", default=["entry", "court", "boss", "sanctuary", "riftwild"])
-    ap.add_argument("--frames", type=int, default=7200)
-    ap.add_argument("--boss-frames", type=int, default=10800)
-    ap.add_argument("--rush-seeds", type=int, default=0)
-    ap.add_argument("--rush-frames", type=int, default=60000)
-    ap.add_argument("--shot-every", type=int, default=300)
-    ap.add_argument("--jobs", type=int, default=4)
-    ap.add_argument("--out", type=Path, default=ROOT / "tmp/qa")
-    args = ap.parse_args()
+def state_tasks(args) -> list[dict]:
+    """One task per (difficulty, hero, stage, kind) state, times each --seeds seed."""
     tasks = []
     for diff in args.difficulty:
         suf = "-easy" if diff == "easy" else ""
@@ -352,10 +375,37 @@ def main() -> int:
                     if not state.exists():
                         print(f"[qa] missing {state.name}", flush=True)
                         continue
-                    tasks.append(dict(rom=str(args.rom), state=str(state), kind=kind,
-                                      name=f"{diff}-{hero}-s{st}-{kind}",
-                                      frames=args.boss_frames if kind == "boss" else args.frames,
-                                      shot_every=args.shot_every, out=str(args.out)))
+                    base = f"{diff}-{hero}-s{st}-{kind}"
+                    for seed in args.seeds or [None]:
+                        tasks.append(dict(
+                            rom=str(args.rom), state=str(state), kind=kind,
+                            name=base if seed is None else f"{base}-seed{seed:08x}",
+                            run_seed=seed,
+                            frames=args.boss_frames if kind == "boss" else args.frames,
+                            shot_every=args.shot_every, out=str(args.out)))
+    return tasks
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--rom", type=Path, default=ROOT / "rom/working/quintra.gbc")
+    ap.add_argument("--state-dir", type=Path, default=ROOT / "tmp/stage-states")
+    ap.add_argument("--heroes", nargs="+", default=list(CHAMPIONS), choices=CHAMPIONS)
+    ap.add_argument("--difficulty", nargs="+", default=["normal", "easy"])
+    ap.add_argument("--stages", default="1-5")
+    ap.add_argument("--kinds", nargs="+", default=["entry", "court", "boss", "sanctuary", "riftwild"])
+    ap.add_argument("--frames", type=int, default=7200)
+    ap.add_argument("--boss-frames", type=int, default=10800)
+    ap.add_argument("--seeds", nargs="+", type=parse_seed, default=[],
+                    help="run each state task once per run seed (hex u32)")
+    ap.add_argument("--rush-seeds", type=int, default=0)
+    ap.add_argument("--rush-frames", type=int, default=60000)
+    ap.add_argument("--shot-every", type=int, default=300)
+    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--out", type=Path, default=ROOT / "tmp/qa")
+    args = ap.parse_args()
+    tasks = state_tasks(args)
     for i in range(args.rush_seeds):
         seed = 1 + i * 7919
         tasks.append(dict(rom=str(args.rom), kind="rush", seed=seed, name=f"rush-{seed}",
@@ -380,7 +430,7 @@ def main() -> int:
             for e in r["events"]:
                 we.writerow(e)
             fe.flush()
-            kinds = sorted({e["kind"] for e in r["events"]} - {"screen"})
+            kinds = sorted({e["kind"] for e in r["events"]} - TIMELINE_KINDS)
             print(f"[qa] {n}/{len(tasks)} {r['task']} {r['frames']}f oam_max {r['oam_max']} "
                   f"{' '.join(kinds)} ({time.time() - t0:.0f}s)", flush=True)
     with open(args.out / "summary.csv", "w", newline="") as fs:
@@ -389,7 +439,7 @@ def main() -> int:
         for r in sorted(results, key=lambda r: r["task"]):
             w.writerow(dict(task=r["task"], frames=r["frames"], oam_max=r["oam_max"],
                             oam_frames=r["oam_frames"], shots=r["shots"],
-                            events=" ".join(sorted({e["kind"] for e in r["events"]} - {"screen"}))))
+                            events=" ".join(sorted({e["kind"] for e in r["events"]} - TIMELINE_KINDS))))
     return 0
 
 
