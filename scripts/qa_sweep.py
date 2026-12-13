@@ -34,6 +34,9 @@ built and every later room and field follows that seed (#1031). Task names
 gain a "-seed<hex>" suffix. Without --seeds, tasks keep the state's pinned
 seed and their old names.
 
+Every run also adds one task per --rime-seeds seed and difficulty that starts
+beside Verdant's Rime chamber (the stage-state seed has none, #1035).
+
 events.csv and summary.csv land in --out; per task, OUT/<task>/ holds the
 PNGs, events.json and sheet.png. Read the sheets, not every frame.
 """
@@ -150,6 +153,31 @@ def scanline_max(mem) -> int:
     return max(rows)
 
 
+# Verdant Hollow's Rime chamber is absent on the stage-state seed 0x51A6D00D
+# (an ambient Law altar owns its cell, #1035), so no stage-state task ever
+# meets it. Each --rime-seeds task instead starts beside the chamber on a
+# seed known to have one. 0xCAFE1234 is test_rime_room's CI seed.
+RIME_SEEDS = ("0xCAFE1234", "0x0BADF00D")
+RIME_STAGE = 1  # bosses_beaten
+
+
+def rime_start(task: dict, out: Path) -> Path:
+    """Build a seeded Rime-chamber start and save it as a state file."""
+    import test_stage_archetypes as tsa
+    from quintra_topology import rime_cell_candidates
+    seed = task["seed"]
+    cell = rime_cell_candidates(seed, RIME_STAGE)[0]
+    pb = tsa.generated_room(RIME_STAGE, seed, local_room=cell, keep_running=True,
+                            difficulty=task["difficulty"])
+    real = pb.memory[tsa.addr("_rime_cell")]
+    assert real == cell, f"seed {seed:08X} has no Rime chamber (cell {real})"
+    path = out / "start.state"
+    with open(path, "wb") as f:
+        pb.save_state(f)
+    pb.stop(save=False)
+    return path
+
+
 def run_task(task: dict) -> dict:
     from PIL import Image
     from pyboy import PyBoy
@@ -194,6 +222,9 @@ def run_task(task: dict) -> dict:
                 mem[lfc], mem[lfc + 1] = task["seed"] & 0xFF, (task["seed"] >> 8) & 0xFF
                 pb.tick()
             pb.button_release("b")
+        elif task["kind"] == "rime":
+            # Built just now from this ROM: no manifest to pin it against.
+            env.load_state(rime_start(task, out), require_manifest=False)
         else:
             env.load_state(task["state"])
             if task.get("run_seed") is not None:
@@ -400,12 +431,21 @@ def main() -> int:
     ap.add_argument("--seeds", nargs="+", type=parse_seed, default=[],
                     help="run each state task once per run seed (hex u32)")
     ap.add_argument("--rush-seeds", type=int, default=0)
+    ap.add_argument("--rime-seeds", nargs="*", default=list(RIME_SEEDS),
+                    help="Rime-chamber seeds, one task per seed and difficulty "
+                         "(pass the flag bare to skip them)")
     ap.add_argument("--rush-frames", type=int, default=60000)
     ap.add_argument("--shot-every", type=int, default=300)
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/qa")
     args = ap.parse_args()
     tasks = state_tasks(args)
+    for diff in args.difficulty:
+        for seed in args.rime_seeds:
+            seed = int(seed, 0)
+            tasks.append(dict(rom=str(args.rom), kind="rime", seed=seed, difficulty=diff,
+                              name=f"{diff}-rime-{seed:08X}", frames=args.frames,
+                              shot_every=args.shot_every, out=str(args.out)))
     for i in range(args.rush_seeds):
         seed = 1 + i * 7919
         tasks.append(dict(rom=str(args.rom), kind="rush", seed=seed, name=f"rush-{seed}",
