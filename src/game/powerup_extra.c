@@ -607,13 +607,18 @@ static u8 overlaps(entity_t *a, entity_t *b) {
 
 void powerup_helpers_tick(void) BANKED {
     u8 i, j, aged;
-    if (powerup_id == POWERUP_LONGREACH && (trail_p & 1) == 0) {
+    // Longreach's shot trail: a two-frame spark per shot every fourth frame.
+    // Only Wingmates moved trail_p, so the old (trail_p & 1) test held on
+    // every Longreach frame and every shot dropped a four-frame spark each
+    // frame: 25 on one scanline (34 OBJs) and 31 of 32 entity slots in the
+    // stage 4-5 QA sweep (#1048).
+    if (powerup_id == POWERUP_LONGREACH && !(++trail_p & 3)) {
         for (i = 0; i < MAX_ENTITIES; ++i) {
             entity_t *e = &entities[i];
             if ((e->flags & (EF_ACTIVE | EF_PLAYER_PROJ))
                 == (EF_ACTIVE | EF_PLAYER_PROJ) && e->type == ENT_PROJECTILE)
                 fx_spawn(SPR_FX_IMPACT, 5, FIX8_TO_INT(e->x),
-                    FIX8_TO_INT(e->y), 4);
+                    FIX8_TO_INT(e->y), 2);
         }
     }
     if (powerup_id != POWERUP_WINGMATES) return;
