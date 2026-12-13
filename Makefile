@@ -289,6 +289,7 @@ verify: all check-balance-bot
 		--mgba "$(MGBA_BIN)" --difficulty easy
 	$(PYBOY_RUN) scripts/test_puzzles.py
 	$(PYBOY_RUN) scripts/test_kite_room.py
+	$(PYBOY_RUN) scripts/test_hornet_cap.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_phase_switch.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_facet_ram.py
 	uv run --quiet --with lupa python scripts/test_bot_prism_strike.py

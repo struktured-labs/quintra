@@ -68,10 +68,40 @@ static void retheme(u8 slot, u8 id) {
         : (u8)((6 << 4) | 6);
 }
 
-/* The ordinary pack species a capped specialist becomes, or 0xFF: the
-   same filler capped_keep_body uses, for a cap applied at the pick (#1010). */
-u8 capped_species(u8 from) BANKED {
-    return filler(from);
+/* Per-room species caps applied at procgen's pick, in an ordinary stage
+   1-2 room (stage 3+ and the Riftwild are unchanged):
+     #1010  Facet Ram  2   each draw rolls its own species, so stage 1's
+                           room 10 could open with four 30-HP rear-armoured
+                           bodies;
+     #1025  Hornet     6 (4 on Easy)  a brood roster names one species for
+                           every body, so stage 1's room 3 opened as 18
+                           Hornets (11 on Easy) and the pilot stalled.
+   A body past its cap becomes the stage's ordinary pack species, the same
+   filler #641's capped_keep_body uses (a Blue Crawler in stage 1). The
+   swap follows the same roll, so the RNG stream and head count hold.
+   CAPPED_PICK_RESET starts a room's count. */
+static u8 cap_rams, cap_hornets;
+
+u8 capped_pick(u8 eid) BANKED {
+    u8 *n, cap;
+    if (eid == CAPPED_PICK_RESET) {
+        cap_rams = cap_hornets = 0;
+        return eid;
+    }
+    if (run_state.bosses_beaten >= 2 || run_state.world_mode) return eid;
+    if (eid == ENEMY_FACET_RAM) {
+        n = &cap_rams;
+        cap = 2;
+    } else if (eid == ENEMY_HORNET) {
+        n = &cap_hornets;
+        cap = RUN_IS_EASY() ? 4 : 6;
+    } else return eid;
+    if (*n < cap) {
+        (*n)++;
+        return eid;
+    }
+    cap = filler(eid);
+    return cap == 0xFF ? eid : cap;
 }
 
 void lattice_keep_guards(void) BANKED {

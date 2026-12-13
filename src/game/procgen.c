@@ -1653,7 +1653,6 @@ void procgen_generate_room_body(void) BANKED {
             u8 depth_bonus = run_state.bosses_beaten;
             u8 ptx, pty, spawned, attempts, direct_wide, encounter_formation;
             u8 alpha_ordinal, has_alpha, spawn_budget;
-            u8 rams = 0;    // Facet Rams placed in this room (#1010)
             // A new stage should establish its visual language before asking
             // the player to solve the densest possible seven-body roll. This
             // is especially important after a village/Riftwild handoff, where
@@ -1721,6 +1720,10 @@ void procgen_generate_room_body(void) BANKED {
             // Foyers may be denser corridors than the old upper-left
             // cell, so give their pack more site rolls before giving up.
             spawn_budget = (u8)(enemy_count << 3);
+            // Inline guards: an ordinary body pays one compare and no bank
+            // switch (this loop runs while a wide seam streams).
+            if (run_state.bosses_beaten < 2)
+                capped_pick(CAPPED_PICK_RESET);
             if (is_stage_foyer) spawn_budget = 220;
             while (spawned < enemy_count && attempts < spawn_budget) {
                 u8 tx;
@@ -1757,22 +1760,16 @@ void procgen_generate_room_body(void) BANKED {
                     // this is stage 1's room 0 (cell 0) and nowhere else.
                     if (eid == ENEMY_FACET_RAM && run_state.room_counter == 0)
                         eid = ENEMY_BLUE_CRAWLER;
-                    // #1010: an ordinary stage 1-2 room keeps at most two
-                    // Facet Rams. Each draw rolls its own species, so stage
-                    // 1's room 10 could open with four 30-HP rear-armoured
-                    // bodies. A third becomes the stage's ordinary pack
-                    // species (the filler #641's caps use), after the same
-                    // roll: the RNG stream and the head count are unchanged.
-                    // This branch is ordinary rooms only (arenas, mini-boss
-                    // and shop rooms are built above); stage 3+ and the
-                    // Riftwild are unchanged.
-                    if (eid == ENEMY_FACET_RAM && run_state.bosses_beaten < 2
-                        && !run_state.world_mode) {
-                        if (rams >= 2) {
-                            u8 f = capped_species(eid);
-                            if (f != 0xFF) eid = f;
-                        } else rams++;
-                    }
+                    // #1010/#1025: an ordinary stage 1-2 room keeps at most
+                    // two Facet Rams and six Hornets (four on Easy); extras
+                    // become the stage filler after the same roll, so the
+                    // RNG stream and the head count are unchanged. This
+                    // branch is ordinary rooms only (arenas, mini-boss and
+                    // shop rooms are built above). See capped_pick.
+                    if ((eid == ENEMY_FACET_RAM || eid == ENEMY_HORNET)
+                        && run_state.bosses_beaten < 2
+                        && !run_state.world_mode)
+                        eid = capped_pick(eid);
                     // Mire Spores arm inside a 40px Manhattan radius. An
                     // ordinary three-tile entry rejection can still place a
                     // mine roughly 24px from the arriving feet box, forcing
