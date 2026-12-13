@@ -25,6 +25,7 @@ from test_riftwild_phase import HOLLOW_BIT, RIFTWILD_SHADOW, WAYGEAR_OWNED
 
 ROOT = Path(__file__).resolve().parent.parent
 BG_SHADOW = addr("_palette_bg_shadow")
+VEIL = addr("_palette_veil")   # #1029 LCD-on rebuild
 MAXFX_LIVE = addr("_will_maxfx_live")
 VESPINE = 4
 FLOOR, WALL = 0, 1
@@ -102,7 +103,7 @@ def shift(pb):
         pb.tick()
         if (pb.memory[RS + RIFTWILD_SHADOW] & HOLLOW_BIT) != before:
             flipped = True
-        if flipped and pb.memory[0xFF40] & 0x80:
+        if flipped and pb.memory[0xFF40] & 0x80 and not pb.memory[VEIL]:
             break
     assert flipped, "the Worldglass chord did not shift"
     calm(pb, 60)

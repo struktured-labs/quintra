@@ -44,6 +44,9 @@ local RS_ADDR = tonumber(os.getenv("QUINTRA_RS_ADDR") or "0") or 0
 local PL_ADDR = tonumber(os.getenv("QUINTRA_PL_ADDR") or "0") or 0
 local EN_ADDR = tonumber(os.getenv("QUINTRA_EN_ADDR") or "0") or 0
 local TM_ADDR = tonumber(os.getenv("QUINTRA_TM_ADDR") or "0") or 0
+-- #1029: a room rebuild keeps the LCD on behind a black palette veil, so
+-- "LCD on" no longer means "the room is shown"; the veil must be down too.
+local VEIL_ADDR = tonumber(os.getenv("QUINTRA_VEIL_ADDR") or "0") or 0
 local LS_ADDR = tonumber(os.getenv("QUINTRA_SCREEN_ADDR") or "0") or 0
 local PK_ADDR = tonumber(os.getenv("QUINTRA_PUZZLE_KIND_ADDR") or "0") or 0
 local PLK_ADDR = tonumber(os.getenv("QUINTRA_PUZZLE_LOCK_ADDR") or "0") or 0
@@ -81,6 +84,7 @@ local function settle_display()
     local ready_frames = 0
     for _ = 1, 180 do
         local ready = rd8(0xFF40) >= 0x80
+            and (VEIL_ADDR == 0 or rd8(VEIL_ADDR) == 0)
         if ready and TM_ADDR ~= 0 then
             for i = 0, 359 do
                 if rd8(TM_ADDR + i) >= 0x80 then

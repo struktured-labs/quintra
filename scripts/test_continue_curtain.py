@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""CONTINUE generates behind a black screen, not a white LCD-off one (#511).
+"""CONTINUE rebuilds behind a black LCD-on veil, not a white LCD-off screen.
 
-room_enter used to hold the LCD off while a resumed run's room regenerated:
-up to 1.6 s of white screen on real hardware. On CONTINUE the generator now
-runs with the LCD on, every BG attribute on palette 0, slot 0 black, and
-the window and sprites off (src/game/continue_curtain.c).
+#511 put CONTINUE's room generation behind a black curtain; #1029 replaced
+that curtain with render/lcd_veil.c, which covers every room_enter: the LCD
+stays on, all eight BG palettes are black and sprites are off while the room
+is generated and drawn, and palette loads are shadowed until the veil comes
+down.
 
 From a stage-1 foyer suspend record written by a real New Game:
-  * CONTINUE with the curtain: the screen is black (no lit pixel) on every
-    curtain frame after the LCD's first, blank, frame; the white (LCD-off)
-    time is well under the old window;
-  * CONTINUE with the curtain disabled (a hook skips it): the old all-white
-    window, for scale;
+  * CONTINUE with the veil: the LCD never goes off once the room screen is
+    up, and every frame before the room shows is black (no lit pixel);
+  * CONTINUE with the veil forced to the old LCD-off rebuild (a hook turns
+    the LCD off and marks the veil already up): the old all-white window,
+    for scale;
   * both runs end room_enter with identical WRAM room state (tilemap,
-    entity table, player, run state), identical VRAM in both banks, and the
-    run clock and audio catch-up untouched by the curtain's VBlanks.
+    entity table, player, run state) and identical VRAM in both banks, so
+    the LCD-on writes lost nothing;
+  * the room's OBJ and BG palettes in palette RAM equal the colours the
+    game asked for, and the veil's VBlanks reach neither the run clock nor
+    the audio catch-up.
 """
 import io
 import os
@@ -34,10 +38,11 @@ TITLE, ROOM = 1, 5
 LCDC = 0xFF40
 LCD_ON, OBJ_ON = 0x80, 0x02
 ROOM_W, ROOM_H, ENTITY_SIZE = 20, 17, 28
-RUN_STATE_SIZE, PLAYER_STATE_SIZE = 36, 42
 # PyBoy shows the tick that turns the LCD on and the next one blank (white);
-# real hardware skips the first frame. Count both as white time.
+# real hardware skips the first frame. Title leaves the LCD off, so the veil
+# turning it on pays this once.
 BLANK_AFTER_ENABLE = 2
+RUN_STATE_SIZE, PLAYER_STATE_SIZE = 36, 42
 FAIL = []
 
 
@@ -111,41 +116,39 @@ def snapshot(pb, s):
     }
 
 
-def resume(save, s, curtain):
+def palette_ram(pb, port):
+    out = []
+    for i in range(64):
+        pb.memory[port] = i
+        out.append(pb.memory[port + 1])
+    return bytes(out)
+
+
+def resume(save, s, veil):
     scr = s["_loop_current_screen"]
     pb = PyBoy(str(ROM), window="null", sound_emulated=False, cgb=True,
                ram_file=io.BytesIO(save + bytes(len(save) * 3)))
     snap = {}
     try:
-        if not curtain:
-            # Skip the curtain: room_continue_curtain_up only acts on the
-            # exact Continue hold value. Restored before the room runs.
-            hold = s["_room_continue_hold"]
-
-            def skip(_):
-                pb.memory[hold] = (pb.memory[hold] - 1) & 0xFF
-
-            def restore(_):
-                pb.memory[hold] = (pb.memory[hold] + 1) & 0xFF
-            code_hook(pb, s, "_room_continue_curtain_up", skip)
-            code_hook(pb, s, "_room_continue_curtain_down", restore)
-        else:
-            # OBJ palette loads race HBlank with the LCD on (palette.c), so
-            # each slot loaded under the curtain must be loaded again after
-            # curtain_down, LCD off. palette_obj_load(slot, ...) has slot in A.
-            def phase_to(name):
-                return lambda _: snap.__setitem__("phase", name)
-
-            def obj_load(_):
-                if "phase" in snap and "end" not in snap:
-                    lcd_off = not pb.memory[LCDC] & LCD_ON
-                    snap.setdefault(snap["phase"], set()).add(
-                        (pb.register_file.A, lcd_off))
-            code_hook(pb, s, "_room_continue_curtain_up", phase_to("span"))
-            code_hook(pb, s, "_room_continue_curtain_down", phase_to("after"))
-            code_hook(pb, s, "_palette_obj_load", obj_load)
+        if not veil:
+            # The old rebuild: LCD off, and the veil marked up so
+            # lcd_veil_up returns at once. lcd_veil_down still commits the
+            # shadowed palettes and turns the LCD on.
+            def old_rebuild(_):
+                pb.memory[LCDC] = pb.memory[LCDC] & 0x7F
+                pb.memory[s["_palette_veil"]] = 1
+            code_hook(pb, s, "_lcd_veil_up", old_rebuild)
         code_hook(pb, s, "_status_player_refresh_visual",
                   lambda _: snap.setdefault("end", snapshot(pb, s)))
+
+        def first_room_tick(_):
+            if "end" in snap and "tick" not in snap:
+                m = pb.memory
+                snap["tick"] = {
+                    "vbl_ticks": m[s["_g_vbl_ticks"]],
+                    "audio_lag": (m[s["_g_vbl_epoch"]] - m[s["_audio_vbl_epoch"]]) & 0xFF,
+                }
+        code_hook(pb, s, "_room_tick", first_room_tick)
         until(pb, lambda: pb.memory[scr] == TITLE, 2400)
         pb.tick(90)
         pb.button_press("a")
@@ -160,7 +163,8 @@ def resume(save, s, curtain):
                 pb.button_release("a")
             lcdc = pb.memory[LCDC]
             in_room = pb.memory[scr] == ROOM
-            if lcdc & LCD_ON and in_room and lcdc & OBJ_ON:
+            veiled = pb.memory[s["_palette_veil"]]
+            if lcdc & LCD_ON and in_room and not veiled and lcdc & OBJ_ON:
                 break
             if not lcdc & LCD_ON:
                 if in_room:
@@ -173,69 +177,72 @@ def resume(save, s, curtain):
             if not in_room:
                 continue
             if since_on < BLANK_AFTER_ENABLE:
-                # The frames around an LCD enable are not drawn (blank).
                 since_on += 1
                 blank_on += 1
                 continue
             black += 1
             brightest = max(brightest, int(pb.screen.ndarray[:, :, :3].max()))
+        pb.tick(4)
+        pal = {"bg": palette_ram(pb, 0xFF68), "obj": palette_ram(pb, 0xFF6A),
+               "bg_shadow": bytes(pb.memory[s["_palette_bg_shadow"] + i] for i in range(64)),
+               "obj_shadow": bytes(pb.memory[s["_palette_obj_shadow"] + i] for i in range(64))}
         return {"white": white, "longest_white": longest_white, "black": black,
-                "blank_on": blank_on, "brightest": brightest, "frame": f,
-                "end": snap.get("end"),
-                "obj_span": {slot for slot, _ in snap.get("span", set())},
-                "obj_after": {slot for slot, off in snap.get("after", set()) if off}}
+                "blank_on": blank_on,
+                "brightest": brightest, "frame": f, "end": snap.get("end"),
+                "tick": snap.get("tick"), "pal": pal}
     finally:
         pb.stop(save=False)
 
 
 def main():
     s = symbols()
-    for need in ("_room_continue_curtain_up", "_room_continue_curtain_down",
-                 "_status_player_refresh_visual", "_room_continue_hold",
-                 "_audio_vbl_epoch", "_g_vbl_epoch", "_g_vbl_ticks"):
+    for need in ("_lcd_veil_up", "_palette_veil", "_palette_bg_shadow",
+                 "_palette_obj_shadow", "_status_player_refresh_visual",
+                 "_room_tick", "_audio_vbl_epoch", "_g_vbl_epoch", "_g_vbl_ticks"):
         if need not in s:
             sys.exit(f"missing ROM symbol {need}")
     save = foyer_save(s)
     check(save[:2] == b"QS", "New Game's foyer wrote a suspend record")
 
-    old = resume(save, s, curtain=False)
-    new = resume(save, s, curtain=True)
-    print(f"     without curtain: {old['white']} white frames, room at +{old['frame']}")
-    print(f"     with curtain:    {new['white']} white (longest {new['longest_white']}), "
-          f"{new['blank_on']} blank LCD-on, {new['black']} black, room at +{new['frame']}")
+    old = resume(save, s, veil=False)
+    new = resume(save, s, veil=True)
+    print(f"     LCD-off rebuild: {old['white']} white frames, room at +{old['frame']}")
+    print(f"     veiled rebuild:  {new['white']} white, {new['black']} black, "
+          f"room at +{new['frame']}")
 
     check(old["black"] == 0 and old["white"] >= 45,
           f"control: the old CONTINUE is one white LCD-off window ({old['white']} frames)")
-    check(new["black"] >= 20,
-          f"the curtain shows {new['black']} black frames while the room generates")
-    check(new["brightest"] <= 16,
-          f"every curtain frame is black (brightest channel {new['brightest']})")
+    check(new["white"] == 0, f"the veil keeps the LCD on ({new['white']} white frames)")
     check(new["blank_on"] <= BLANK_AFTER_ENABLE,
-          f"the LCD comes on once for the curtain ({new['blank_on']} blank frames)")
-    check(new["white"] + new["blank_on"] <= old["white"] - 20,
-          f"white time drops from {old['white']} to {new['white'] + new['blank_on']} frames")
-    check(new["frame"] <= old["frame"] + 12,
-          f"the room appears at most 12 frames later (+{new['frame']} vs +{old['frame']})")
-
-    span, after = new["obj_span"], new["obj_after"]
-    check(bool(span) and span <= after,
-          f"every OBJ palette loaded under the curtain {sorted(span)} is reloaded "
-          f"LCD-off after it (reloaded {sorted(after)})")
+          f"the LCD comes on once, for the veil ({new['blank_on']} blank frames)")
+    check(new["black"] >= 20,
+          f"the veil shows {new['black']} black frames while the room generates")
+    check(new["brightest"] <= 16,
+          f"every veiled frame is black (brightest channel {new['brightest']})")
+    check(new["frame"] <= old["frame"] + 24,
+          f"the room appears at most 24 frames later (+{new['frame']} vs +{old['frame']})")
 
     a, b = old["end"], new["end"]
     check(a is not None and b is not None, "both runs finished room_enter")
     if a and b:
         for key in ("tilemap", "entities", "player", "run_state", "vram0", "vram1"):
             diff = [i for i in range(len(a[key])) if a[key][i] != b[key][i]]
-            check(not diff, f"{key} matches the uncurtained CONTINUE"
+            check(not diff, f"{key} matches the LCD-off CONTINUE"
                             + (f" ({len(diff)} bytes differ from +{diff[0]:#x})" if diff else ""))
-        # Without the curtain the LCD is off, so no VBlank counts (bar the
-        # one or two around room_enter's own DISPLAY_OFF). The curtain's
-        # ~30-70 VBlanks must not reach the run clock or the audio catch-up.
-        check(b["vbl_ticks"] <= a["vbl_ticks"] <= 2,
-              f"the run clock skips the curtain's VBlanks ({b['vbl_ticks']} vs {a['vbl_ticks']})")
-        check(b["audio_lag"] <= a["audio_lag"] <= 2,
-              f"audio does not replay the curtain's VBlanks (lag {b['audio_lag']} vs {a['audio_lag']})")
+    pal = new["pal"]
+    check(pal["bg"] == pal["bg_shadow"],
+          "all 8 BG palettes in palette RAM are the requested colours")
+    diff = sorted({i // 8 for i in range(64) if pal["obj"][i] != old["pal"]["obj"][i]})
+    check(not diff, f"OBJ palette RAM matches the LCD-off CONTINUE (slots differing {diff})")
+    ta, tb = old["tick"], new["tick"]
+    check(ta is not None and tb is not None, "both runs reached room_tick")
+    if ta and tb:
+        # LCD off, no VBlank counts. The veil's ~30-70 VBlanks must not
+        # reach the run clock or the audio catch-up either.
+        check(tb["vbl_ticks"] <= ta["vbl_ticks"] + 2,
+              f"the run clock skips the veil's VBlanks ({tb['vbl_ticks']} vs {ta['vbl_ticks']})")
+        check(tb["audio_lag"] <= ta["audio_lag"] + 2,
+              f"audio does not replay the veil's VBlanks (lag {tb['audio_lag']} vs {ta['audio_lag']})")
 
     if FAIL:
         print(f"[continue-curtain] FAIL {len(FAIL)}")

@@ -12,6 +12,7 @@ local LS = assert(tonumber(os.getenv("QUINTRA_SCREEN_ADDR")))
 local WW = assert(tonumber(os.getenv("QUINTRA_WORLD_WIDTH_ADDR")))
 local WH = assert(tonumber(os.getenv("QUINTRA_WORLD_HEIGHT_ADDR")))
 local LR = assert(tonumber(os.getenv("QUINTRA_LARGE_ROOM_ADDR")))
+local VEIL = assert(tonumber(os.getenv("QUINTRA_VEIL_ADDR")))
 -- #282: attract_mute bit 1 (ATTRACT_MUTE_EXIT_SKIP) lets scripted gates
 -- commit on contact. Saved checkpoints clear it so hands-on play from them
 -- shows the real two-A prompt.
@@ -141,6 +142,7 @@ local function settle(normalize_scroll)
     local last_bad = -1
     for _ = 1, 300 do
         local committed = emu:read8(0xFF40) >= 0x80
+            and emu:read8(VEIL) == 0
         last_bad = -1
         if committed then
             for i = 0, 339 do

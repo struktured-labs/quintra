@@ -230,7 +230,8 @@ def settle_checkpoint(pb):
     lit = 0
     for _ in range(240):
         pb.tick()
-        lit = lit + 1 if pb.memory[0xFF40] & 0x80 else 0
+        lit = (lit + 1 if pb.memory[0xFF40] & 0x80
+               and not pb.memory[addr("_palette_veil")] else 0)
         if lit >= 32:
             return
     raise AssertionError("checkpoint room never lit the LCD")
@@ -255,7 +256,12 @@ def main():
         pb.tick()
     assert pb.memory[SCREEN] == 8, "SELECT did not open Compass after wide seam"
     pb.button("b")
+    # The resume rebuilds the field behind the #1029 veil; wait it out.
     for _ in range(30):
+        pb.tick()
+    for _ in range(120):
+        if not pb.memory[addr("_palette_veil")]:
+            break
         pb.tick()
     assert pb.memory[SCREEN] == 5, "Compass did not resume the wide district"
     assert (pb.memory[ORIGIN_X], pb.memory[CAMERA_X], pb.memory[0xFF43]) == (

@@ -404,7 +404,13 @@ def main():
     pb.memory[RS + 28] |= RUN_REQUIRED_PHASE
     # The poked boss count makes the next topology lookup a cold solve
     # (40-80 frames on main), so wait for the transition, not a fixed 45.
+    # The synthetic sanctuary is whatever room the RNG built there; one
+    # with a live encounter re-seals itself (combat seals hold every door,
+    # and transition timing moves the RNG). This contract is the Sigil
+    # gate, so keep combat out of it.
     for _ in range(240):
+        pb.memory[SEALED] = 0
+        clear_entities()
         pb.tick()
         if pb.memory[RS + 1] == STAGE_BOSS_ROOM[1]:
             break

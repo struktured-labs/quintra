@@ -1,6 +1,7 @@
 #pragma bank 14
 
 #include <gb/gb.h>
+#include "render/lcd_veil.h"
 #include "game/riftwild_setpiece.h"
 #include <gb/cgb.h>
 
@@ -175,7 +176,7 @@ u8 riftwild_shift_execute(u8 keys, u8 pressed) BANKED {
     sfx_play_reward(SFX_REWARD_MAGIC);
     animate_shear(1, scroll_x, scroll_y);
 
-    DISPLAY_OFF;
+    lcd_veil_up();   // black LCD-on rebuild, not white (#1029)
     run_state.riftwild_shadow ^= RIFT_SHADOW_HOLLOW_BIT;
     // Keep same cell/direction, but rebuild every terrain, encounter, and
     // reward fixture from the counterpart's deterministic contract.
@@ -195,7 +196,7 @@ u8 riftwild_shift_execute(u8 keys, u8 pressed) BANKED {
     else music_play_riftwild();
     SHOW_SPRITES;
     SHOW_BKG;
-    DISPLAY_ON;
+    lcd_veil_down();
 
     animate_shear(0, scroll_x, scroll_y);
     // The closing shear ends on its own palette. Without this the whole

@@ -38,6 +38,7 @@ EPITHETS = ["IT HEARS YOUR NAME", "COIL OF THE ROOTS", "THE KILN KING",
             "NOON WITHOUT END", "THREE MOUTHS BLEED", "LORD OF THE VOID",
             "THE SIXTH"]
 MUTE, BARK = T.sym("_attract_mute"), T.sym("_bark_state")
+VEIL = T.sym("_palette_veil")
 WY = 0xFF4A
 Y_TILE = 250
 RS_TIMER = 7          # run_state.run_timer (u16)
@@ -98,12 +99,13 @@ def fight(e, k):
     tag = f"boss {k}"
     n = e.until(lambda: e.scr() == T.ROOM and e.m[T.IS_BOSS] == 1, 900)
     T.check(n >= 0, f"{tag}: arena loaded")
-    # ROOM loads with the LCD off for ~40-60 frames; count only lit frames.
+    # ROOM loads for ~40-60 frames behind the #1029 veil (LCD on, palettes
+    # black); count only frames that show the room.
     lit = 0
     for _ in range(200):
         if e.m[BARK] & 0x80:
             break
-        lit += e.m[0xFF40] >> 7
+        lit += (e.m[0xFF40] >> 7) & (e.m[VEIL] == 0)
         e.tick()
     T.check(e.m[BARK] & 0x80 and lit <= 3,
             f"{tag}: card shows on entry ({lit} lit frames before, "

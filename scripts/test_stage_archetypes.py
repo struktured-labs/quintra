@@ -39,6 +39,9 @@ def put16(pb, address, value):
     pb.memory[address + 1] = (value >> 8) & 0xFF
 
 
+VEIL = addr("_palette_veil")
+
+
 def wait_for_generated_room(pb):
     """Return only after the cartridge has committed and displayed the room."""
     previous = None
@@ -48,15 +51,18 @@ def wait_for_generated_room(pb):
     # 30+ frames (seeded-foyer solver, #78), so a stable window only counts
     # once that load blank has been seen. Streamed transitions that never
     # blank fall back to the stable window after 150 frames.
+    # Since #1029 that rebuild keeps the LCD on behind black palettes
+    # (palette_veil set); the veil counts as the load blank.
     loaded = False
     for frame in range(480):
         pb.tick()
-        if not pb.memory[0xFF40] & 0x80:
+        veiled = pb.memory[VEIL]
+        if not pb.memory[0xFF40] & 0x80 or veiled:
             loaded = True
         if not loaded and frame < 150:
             continue
         tiles = bytes(pb.memory[TM + i] for i in range(ROOM_W * ROOM_H))
-        lcd_on = bool(pb.memory[0xFF40] & 0x80)
+        lcd_on = bool(pb.memory[0xFF40] & 0x80) and not veiled
         committed = not any(value & 0x80 for value in tiles)
         stable = stable + 1 if lcd_on and committed and tiles == previous else 0
         previous = tiles

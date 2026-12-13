@@ -82,7 +82,11 @@ def contract(stage, solve):
     pb = tp.enter_mission_cell(stage, "trial")
     assert pb.memory[tp.KIND] == slh.PUZZLE_SUN_LATTICE
     tp.clear_hostiles(pb)
-    for _ in range(90):
+    # 120, not 90: the hero's arrival effect beside the west door (an FX
+    # that is not a lattice spark) lands ~80-91 frames in, depending on how
+    # long the room took to rebuild (#1029's LCD-on veil is a few frames
+    # slower). Let it exist before `leftover` is sampled.
+    for _ in range(120):
         pb.tick()
     if solve:
         tp.solve_sun_lattice(pb)

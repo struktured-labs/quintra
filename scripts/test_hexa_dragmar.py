@@ -316,14 +316,30 @@ def test_limbs_spotlight_and_shunt():
         assert both_active == 0, f"all five limbs were ACTIVE together {both_active} times"
         assert spot_edges >= 1, "spotlight never armed"
         assert clean_edge, "spotlight edge rewrote another limb's countdown"
-        # Forced shunt: three or more telegraphs at the same timer.
-        for i in range(5):
-            pb.memory[LIMB_STATE + i] = TELEGRAPH
-            pb.memory[LIMB_TIMER + i] = 10
-        hold_safe(pb)
-        pb.tick()
-        timers = limb_timers(pb)
-        states = limb_states(pb)
+        # Forced shunt: three or more telegraphs at the same timer. Poke at
+        # hexa_boss_tick's entry and read at its next entry, so the check sees
+        # exactly one whole update. A bare pb.tick() can return partway
+        # through the limb loop (main-loop work spans the frame edge), and
+        # then the poke lands mid-update (#1029: [10, 10, 10, 9, 9]).
+        tick_fn = addr("_hexa_boss_tick")
+        seen = []
+
+        def at_tick(_):
+            if not seen:
+                for i in range(5):
+                    pb.memory[LIMB_STATE + i] = TELEGRAPH
+                    pb.memory[LIMB_TIMER + i] = 10
+            seen.append((limb_states(pb), limb_timers(pb)))
+
+        pb.hook_register(tick_fn >> 16, tick_fn & 0xFFFF, at_tick, None)
+        for _ in range(12):
+            hold_safe(pb)
+            pb.tick()
+            if len(seen) >= 2:
+                break
+        pb.hook_deregister(tick_fn >> 16, tick_fn & 0xFFFF)
+        assert len(seen) >= 2, f"hexa_boss_tick ran {len(seen)}x in 12 frames"
+        states, timers = seen[1]
         assert states[2] == TELEGRAPH and timers[2] >= 19, (
             f"third telegraph was not shunted: states={states} timers={timers}"
         )

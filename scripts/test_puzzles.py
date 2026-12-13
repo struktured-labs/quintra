@@ -1208,12 +1208,13 @@ def deep_phase_contract():
                         echo_log["flashes"].append(i)
             if frame % 4 == 0:
                 gif_frames.append(pb.screen.image.copy())
-            if not pb.memory[0xFF40] & 0x80:
+            veiled = pb.memory[addr("_palette_veil")]   # #1029 LCD-on rebuild
+            if not pb.memory[0xFF40] & 0x80 or veiled:
                 loaded = True
             if not loaded and frame < 150:
                 continue
             tiles = bytes(pb.memory[TM + i] for i in range(ROOM_W * ROOM_H))
-            lcd_on = bool(pb.memory[0xFF40] & 0x80)
+            lcd_on = bool(pb.memory[0xFF40] & 0x80) and not veiled
             committed = not any(value & 0x80 for value in tiles)
             stable = stable + 1 if lcd_on and committed and tiles == previous else 0
             previous = tiles
