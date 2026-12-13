@@ -126,6 +126,7 @@ scripts/test_fold_star_depth.py
 scripts/test_fold_star_bloom.py
 scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
+scripts/test_fold_star_sleep.py
 scripts/test_leybeam.py
 scripts/test_lore_copy.py
 scripts/test_pgm_demo.py

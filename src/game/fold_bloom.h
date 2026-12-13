@@ -9,6 +9,8 @@
 //        the expanded-phase length in frames (0 = no bloom, use the echoes).
 // tick:  one expanded frame: grows / retracts cells and hurts on hot cells.
 // end:   restores every cell to the room's tile.
+// abort: the same at any point of the bloom (#1093): every cell an arm can
+//        reach goes back to the room's tile, live or not.
 // Busy-room valve (#707): when this many enemies other than Fold Stars are
 // awake on camera, a beat uses the plain echo instead of a bloom; N itself is
 // kept, so the star blooms again once the room thins. Six on-camera crawlers
@@ -18,5 +20,9 @@
 u8   fold_bloom_begin(entity_t *e) BANKED;
 void fold_bloom_tick(entity_t *e) BANKED;
 void fold_bloom_end(entity_t *e) BANKED;
+void fold_bloom_abort(entity_t *e) BANKED;
+// After a wide room's camera-sector refresh: every Fold Star that fell
+// asleep (EF_ON_SCREEN clear) ends its bloom and its laser (#1093).
+void fold_star_sleep_sweep(void) BANKED;
 
 #endif
