@@ -263,6 +263,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_line_cap.py
 
+      - name: PyBoy no line over 10 OBJs just after a Colossus falls (#1054)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_post_defeat.py
+
       - name: PyBoy secret door seal
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_secret_door_seal.py
