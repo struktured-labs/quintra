@@ -12,8 +12,12 @@ break_dither() watches the pose. After DITHER_FRAMES frames inside a
 DITHER_BOX px box with no kill, it commits for DITHER_COMMIT frames to a
 direction that really moves: a perpendicular first (toward the nearest
 hostile), then the opposite. Attack bits pass through. A kill, a new room, an
-empty room, a Colossus or real movement restart the watch. This drives it on
-synthetic observations. No ROM.
+empty room, a Colossus or real movement restart the watch.
+
+#1027: a pose back within JITTER_NET px of where it stood DITHER_FRAMES
+frames ago also trips it, and with a known target (slot, class_id) the commit
+detours along the BFS route to a firing pose and fires from the lane for
+DETOUR_FRAMES. This drives it on synthetic observations. No ROM.
 
   uv run --with pyboy python scripts/test_pilot_dither.py
 """
@@ -132,7 +136,58 @@ def main() -> int:
     results.append(check("reset_pilot clears the watch",
                          pilot._dither["box"] is None
                          and pilot._dither["commit"] == 0
+                         and pilot._dither["trail"] == []
+                         and pilot._dither["detour"] is None
                          and pilot._dither["last_pad"] == 0))
+
+    # #1027: a shuttle wider than DITHER_BOX that keeps coming back to where
+    # it stood trips on net displacement (the box alone resets every lap).
+    pilot.reset_pilot()
+    got, y, step = [], 60, ACTION_DOWN
+    for t in range(limit + 2):
+        got.append(pilot.break_dither(obs(100, y), step, t))
+        y += 1 if step == ACTION_DOWN else -1
+        if y >= 60 + 30:                 # 30 px > DITHER_BOX; 60-frame lap
+            step = ACTION_UP
+        elif y <= 60:
+            step = ACTION_DOWN
+    results.append(check(
+        f"a 30 px shuttle (box {pilot.DITHER_BOX}) back where it started "
+        f"{limit} frames ago trips the breaker",
+        pilot._dither["commit"] > 0))
+
+    # #1027: with a known target the breaker detours to a firing pose: it
+    # routes there (not the old perpendicular nudge), holds it for
+    # DETOUR_FRAMES, and fires once the lane is open.
+    target = [{"x": 120, "y": 40, "slot": 4, "kind": 17, "vx": 0, "vy": 0}]
+
+    def seen(x, y):
+        return dict(obs(x, y, target), class_id=2)
+
+    pilot.reset_pilot()
+    for t in range(limit):
+        pilot.break_dither(seen(40, 100), ACTION_UP, t)
+    route = pilot.route_to_hostile(seen(40, 100), target[0], pilot.FIRE_RANGES[2])
+    first = pilot.break_dither(seen(40, 100), ACTION_UP, limit)
+    results.append(check(
+        "the breaker detours along the route to a firing pose",
+        first & 0x0F == route and pilot._dither["detour"] == 4
+        and pilot._dither["commit"] == pilot.DETOUR_FRAMES - 1))
+    lane = pilot.hostile_firing_action(seen(120, 100), target[0], pilot.FIRE_RANGES[2])
+    beats = [pilot.break_dither(seen(120, 100), ACTION_DOWN, limit + 1 + k)
+             for k in range(8)]
+    results.append(check(
+        "in a lane the detour fires at the target",
+        lane and all(b & ACTION_A for b in beats)
+        and any(b & 0x0F == lane for b in beats)))
+    beats = [pilot.break_dither(seen(120, 100), ACTION_DOWN, limit + 9 + k)
+             for k in range(3)]
+    gone = pilot.break_dither(dict(obs(120, 100, [{"x": 40, "y": 24, "slot": 1}]),
+                                   class_id=2), ACTION_DOWN, limit + 20)
+    results.append(check(
+        "the detour ends when its target dies",
+        gone == ACTION_DOWN and pilot._dither["detour"] is None
+        and pilot._dither["commit"] == 0))
 
     src = (ROOT / "scripts/run_pyboy_checkpoints.py").read_text()
     results.append(check(

@@ -284,3 +284,5 @@ scripts/test_tail_fan.py
 scripts/test_hexa_pilot_aim.py
 scripts/test_picsean_mending.py
 scripts/test_corvin_full_health.py
+scripts/test_pilot_shuttle_column.py
+scripts/test_qa_sweep_pos_stall.py
