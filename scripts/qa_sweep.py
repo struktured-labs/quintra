@@ -8,7 +8,8 @@ saves screenshots (every --shot-every frames, on every screen/room change and
 on every flagged event), a contact sheet per task, and these detectors:
 
   hang          loop_frame_counter frozen 180 frames on a play screen
-  pos_stall     hero pose and room unchanged 600 frames with hostiles alive
+  pos_stall     hero within 4 px of where it stood 600 frames ago, inside a
+                24 px box, same room, hostiles alive (catches 1-3 px shuttles)
   no_progress   room unchanged 4000 frames, not counting Colossus-fight frames
   in_wall       hero pose overlaps solid tiles 30 frames running
   enemy_in_wall hostile centre on a solid tile 120 frames running
@@ -100,6 +101,35 @@ def no_progress_count(count: int, giant: bool) -> int:
     the count holds at 0, so it measures only the time after the fight.
     """
     return 0 if giant else count
+
+
+POS_STALL_FRAMES = 600
+POS_STALL_NET = 4    # px between the window's first and last pose
+POS_STALL_BOX = 24   # px; a wider loop is a route, not a stall
+
+
+def pos_stall_step(trail: list, frame: int, pose: tuple[int, int]) -> bool:
+    """Feed one frame's pose; True when the pose has stalled (#1027).
+
+    The old detector needed 600 frames of one exact pose, so a pilot
+    shuttling 1-3 px (stage-5 room 87, seed 0x5EED1234: 2,000+ frames between
+    x 175 and 178) never tripped it. A stall is now a POS_STALL_FRAMES window
+    whose last pose is within POS_STALL_NET px of its first and which stays
+    inside a POS_STALL_BOX px box. ``trail`` is the caller's (frame, x, y)
+    list; it is cleared on a hit so each stall is reported once per window.
+    """
+    trail.append((frame, *pose))
+    while frame - trail[0][0] > POS_STALL_FRAMES:
+        trail.pop(0)
+    if frame - trail[0][0] < POS_STALL_FRAMES:
+        return False
+    xs, ys = [p[1] for p in trail], [p[2] for p in trail]
+    net = abs(trail[0][1] - pose[0]) + abs(trail[0][2] - pose[1])
+    if net > POS_STALL_NET or max(xs) - min(xs) > POS_STALL_BOX \
+            or max(ys) - min(ys) > POS_STALL_BOX:
+        return False
+    trail.clear()
+    return True
 
 
 RUN_SEED_OFFSET = 2  # run_state.run_seed, a u32 after biome_id and room_counter
@@ -231,9 +261,10 @@ def run_task(task: dict) -> dict:
                 seed_run(mem, env.addrs["_run_state"], task["run_seed"])
         frame = 0
         last_counter = None
-        frozen = still = room_still = wall = 0
+        frozen = room_still = wall = 0
+        stall_trail: list = []
         enemy_wall: dict[int, int] = {}
-        last_pose = last_room = last_screen = None
+        last_room = last_screen = None
         silent = 0
         clip = 0
         flagged: set[str] = set()
@@ -268,13 +299,12 @@ def run_task(task: dict) -> dict:
                 if moved is not None:
                     event(frame, "room", moved)  # same f*-room.png as before
                     room_still = 0
+                    stall_trail.clear()
                 last_room = key
                 room_still += 1
                 pose = (obs["x"], obs["y"])
-                still = still + 1 if pose == last_pose else 0
-                last_pose = pose
                 live = [h for h in obs["hostiles"]]
-                if still == 600 and live:
+                if pos_stall_step(stall_trail, frame, pose) and live:
                     event(frame, "pos_stall", f"pose {pose} room {key} hostiles {len(live)}")
                 giant = any(h.get("giant") for h in live)
                 room_still = no_progress_count(room_still, giant)

@@ -457,12 +457,48 @@ DOOR_PUSH_FRAMES = 120
 # frames to a direction that really moves: a perpendicular first (toward the
 # nearest hostile), then the opposite. Attack bits pass through. A kill, a
 # new room, an empty room or a Colossus restarts the watch.
+#
+# #1027: that nudge alone was not enough. Corvin shuttled 1-3 px across its
+# retreat radius for 2,000+ frames in stage-5 room 87 (seed 0x5EED1234): its
+# only firing poses lay in a pocket behind a crystal column, inside the
+# radius, so the route turned back at the radius line every beat; each
+# 40-frame nudge resumed the same shuttle. Two changes:
+# - Net displacement: besides the box, a pose that ends within JITTER_NET px
+#   of where it stood DITHER_FRAMES frames earlier (no kill, same room) trips
+#   the breaker, however wide the jitter in between.
+# - Detour first: the commit now walks the BFS route to a real firing pose on
+#   the nearest hostile, ignoring the retreat radius, and fires from the lane
+#   once it has one (DETOUR_FRAMES). The perpendicular nudge is the fallback
+#   when no firing pose is reachable.
 DITHER_BOX = 24
 DITHER_FRAMES = 300
 DITHER_COMMIT = 40
 DITHER_MIN_TRAVEL = 8
+JITTER_NET = 4
+DETOUR_FRAMES = 240
 _dither = {"box": None, "since": 0, "count": 0, "room": None,
-           "commit": 0, "pad": 0, "last_pad": 0}
+           "commit": 0, "pad": 0, "last_pad": 0,
+           "trail": [], "detour": None}
+
+
+def _dither_nearest(obs: dict) -> dict:
+    px, py = obs["x"], obs["y"]
+    return min(obs["hostiles"], key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+
+
+def _dither_detour(obs: dict, action: int, elapsed: int) -> int | None:
+    """One beat of a detour: fire from a lane on the detour target, or step
+    along the BFS route to one. None when the target is gone or unreachable."""
+    slot = _dither["detour"]
+    enemy = next((h for h in obs["hostiles"] if h.get("slot", -1) == slot), None)
+    if enemy is None:
+        return None
+    reach = FIRE_RANGES[obs.get("class_id", 0) % len(FIRE_RANGES)]
+    lane = hostile_firing_action(obs, enemy, reach)
+    if lane:
+        return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
+    step = route_to_hostile(obs, enemy, reach) & 0x0F
+    return ((action & ~0x0F & ~ACTION_A) | step) if step else None
 
 
 def _dither_escape(obs: dict, last_pad: int) -> int:
@@ -496,25 +532,48 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
         _dither["last_pad"] = pad
     if _dither["commit"]:
         _dither["commit"] -= 1
-        if hostiles:
+        if hostiles and _dither["detour"] is not None:
+            beat = _dither_detour(obs, action, elapsed)
+            if beat is not None:
+                return beat
+            _dither.update(commit=0, detour=None)
+        elif hostiles:
             return (action & ~0x0F) | _dither["pad"]
-        _dither["commit"] = 0
+        _dither.update(commit=0, detour=None)
     x, y = obs["x"], obs["y"]
     count = len({(h["x"], h["y"]) for h in hostiles})
     box = _dither["box"]
-    if (not hostiles or any(h.get("giant") for h in hostiles) or box is None
+    trail = _dither["trail"]
+    if (not hostiles or any(h.get("giant") for h in hostiles)
+            or obs.get("room") != _dither["room"] or count < _dither["count"]):
+        trail.clear()
+    trail.append((elapsed, x, y))
+    while trail and elapsed - trail[0][0] > DITHER_FRAMES:
+        trail.pop(0)
+    jitter = (bool(trail) and elapsed - trail[0][0] >= DITHER_FRAMES
+              and abs(trail[0][1] - x) + abs(trail[0][2] - y) <= JITTER_NET)
+    if not jitter and (
+            not hostiles or any(h.get("giant") for h in hostiles) or box is None
             or obs.get("room") != _dither["room"] or count < _dither["count"]
             or max(box[1], x) - min(box[0], x) > DITHER_BOX
             or max(box[3], y) - min(box[2], y) > DITHER_BOX):
         _dither.update(box=[x, x, y, y], since=elapsed, count=count,
                        room=obs.get("room"))
         return action
-    box[0], box[1] = min(box[0], x), max(box[1], x)
-    box[2], box[3] = min(box[2], y), max(box[3], y)
+    if box is not None:
+        box[0], box[1] = min(box[0], x), max(box[1], x)
+        box[2], box[3] = min(box[2], y), max(box[3], y)
     _dither["count"] = count
-    if elapsed - _dither["since"] >= DITHER_FRAMES:
+    if jitter or elapsed - _dither["since"] >= DITHER_FRAMES:
+        trail.clear()
+        _dither.update(box=None, detour=_dither_nearest(obs).get("slot"))
+        if _dither["detour"] is not None and "class_id" in obs:
+            beat = _dither_detour(obs, action, elapsed)
+            if beat is not None:
+                _dither["commit"] = DETOUR_FRAMES - 1
+                return beat
+        _dither["detour"] = None
         escape = _dither_escape(obs, _dither["last_pad"])
-        _dither.update(box=None)
         if escape:
             _dither.update(commit=DITHER_COMMIT - 1, pad=escape)
             return (action & ~0x0F) | escape
@@ -1093,7 +1152,7 @@ def reset_pilot() -> None:
     _door_push.update(key=None, since=0)
     _taps.update(last_pad=0, press_at={})
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
-                   last_pad=0)
+                   last_pad=0, trail=[], detour=None)
 
 
 def dash_macro(obs: dict, pad: int) -> None:
