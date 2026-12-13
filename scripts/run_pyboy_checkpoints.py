@@ -234,12 +234,19 @@ def hostile_firing_action(obs: dict, enemy: dict, max_range: int,
         return 0
 
     for _, action, tx, ty in sorted(candidates):
-        distance = max(abs(tx - sx), abs(ty - sy))
-        steps = max(1, distance // 4)
+        # #977: walk the shot's own path, not a ray to the target. The cart
+        # moves a shot along its d-pad heading (exactly 45 degrees on a
+        # diagonal) and despawns it when its centre sample (x+4, y+4) lands
+        # on a solid tile. A diagonal lane tolerates |dx| and |dy| up to 9 px
+        # apart, so the straight ray to the target could pass beside a pillar
+        # corner that the real 45-degree path clips (stage-9 room 192: 600
+        # bubbles into one corner, the Fold Star never hit).
+        step_x = (action & ACTION_RIGHT and 2) or (action & ACTION_LEFT and -2) or 0
+        step_y = (action & ACTION_DOWN and 2) or (action & ACTION_UP and -2) or 0
+        distance = max(abs(tx - sx) if step_x else 0, abs(ty - sy) if step_y else 0)
         clear = True
-        for step in range(1, steps):
-            ray_x = sx + (tx - sx) * step // steps
-            ray_y = sy + (ty - sy) * step // steps
+        for step in range(1, max(1, distance // 2)):
+            ray_x, ray_y = sx + step_x * step, sy + step_y * step
             tile_x, tile_y = ray_x // 8, ray_y // 8
             if not (0 <= tile_x < room_w and 0 <= tile_y < room_h
                     and tiles[tile_y * room_w + tile_x] in WALKABLE):
@@ -1509,7 +1516,11 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # use the other three to preserve space. This is ordinary
             # controller kiting, not hidden aim or a cartridge-side assist.
             lane = hostile_firing_action(obs, enemy, fire_ranges[class_id])
-            if class_id in (2, 3) and lane and elapsed % 4 == 0:
+            # #978: every kit takes the lane beat, not only Corvin/Picsean.
+            # A chasing Orc holds itself inside Sauran's and Vespine's 24 px
+            # retreat radius; they backed along the court's top wall for 587
+            # frames with a clear lane and never fired (stage-6 room 141).
+            if lane and elapsed % 4 == 0:
                 return lane | ACTION_A
             if (class_id in (2, 3) and not lane
                     and not enemy["vx"] and not enemy["vy"]):
