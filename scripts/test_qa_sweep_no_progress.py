@@ -18,12 +18,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import qa_sweep  # noqa: E402
 
 
-def run(frames):
+def run(frames, hits=()):
     """Mirror run_task: +1 per room frame, then no_progress_count; return
-    the frame indices where the detector fires."""
-    count, fired = 0, []
+    the frame indices where the detector fires. ``hits`` are the frames on
+    which the room's total hostile HP falls (a hit or a kill)."""
+    count, fired, hits = 0, [], set(hits)
     for i, giant in enumerate(frames):
-        count = qa_sweep.no_progress_count(count + 1, giant)
+        hurt = i in hits
+        count = qa_sweep.no_progress_count(count + 1, giant, hurt)
         if count == qa_sweep.NO_PROGRESS_FRAMES:
             fired.append(i)
     return fired
@@ -41,9 +43,29 @@ def main():
     plain = [False] * (limit + 10)
     results.append(("a room without a giant is flagged at the limit as before",
                     run(plain) == [limit - 1]))
+    # #1037: ten Fold Stars, a hit every 500 frames for 5000 frames.
+    hits = range(499, 5000, 500)
+    results.append(("a long fight that keeps landing hits is not flagged",
+                    not run([False] * 5000, hits)))
+    results.append(("a fight whose hits stop is flagged, counted from the last",
+                    run([False] * (5000 + limit), hits) == [4999 + limit]))
     src = (ROOT / "scripts/qa_sweep.py").read_text()
     results.append(("run_task feeds the detector through no_progress_count",
-                    "room_still = no_progress_count(room_still, giant)" in src))
+                    "room_still = no_progress_count(room_still, giant, hurt)" in src
+                    and "hurt = progress_step(hp_low, live, moved is not None)" in src))
+    low: dict = {}
+    star = {"slot": 1, "hp": 20}
+    leech = {"slot": 2, "hp": 8}
+    qa_sweep.progress_step(low, [star, leech], True)
+    seq = []
+    for hp in (20, 18, 18, 19, 20, 18, 17):            # regrows, then a new low
+        star["hp"] = hp
+        seq.append(qa_sweep.progress_step(low, [star, leech], False))
+    results.append(("a hit counts only when it takes a body below its lowest",
+                    seq == [False, True, False, False, False, False, True]))
+    results.append(("a kill counts", qa_sweep.progress_step(low, [star], False)))
+    results.append(("a new room is not progress",
+                    not qa_sweep.progress_step(low, [{"slot": 5, "hp": 1}], True)))
     for label, ok in results:
         print(f"{'PASS' if ok else 'FAIL'} {label}")
     ok = all(ok for _, ok in results)
