@@ -19,6 +19,7 @@
 #include "audio/sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/dungeon_law.h"
 #include "game/dungeon_director.h"
 #include "game/entity.h"
 #include "game/companion.h"
@@ -646,6 +647,7 @@ u8 riftwild_take_portal(u8 tx, u8 ty) BANKED {
 // Room-generation entry point: dens build their own compact cave; every other
 // room (dungeon, town, Riftwild field) runs the shared procgen body.
 void procgen_generate_current_room(void) BANKED {
+    law_switch_x = 0xFF;   // #1092: dungeon_law_apply_room sets it again
     if (run_state.world_mode
         && run_state.world_screen >= SECRET_CAVE_SCREEN_BASE)
         secret_cave_build_room();
