@@ -163,7 +163,11 @@ def cross(pb, target, x, expected_origin, expected_camera, label):
             f"SCX={pb.memory[0xFF43]}")
     assert all(lcd_samples), f"{label}: seam blanked the LCD"
     assert all(sprite_samples), f"{label}: champion disappeared during seam"
-    assert len(set(scroll_samples)) >= 10, (
+    # 8, not 10: the stream runs near the frame budget, so one lag frame
+    # more or less merges two steps (south 11->12 read 216, 232 on main
+    # and 224, 224 after #1011's few extra cycles a step). A blanked or
+    # snapped seam shows two or three values.
+    assert len(set(scroll_samples)) >= 8, (
         f"{label}: boundary did not visibly stream: {scroll_samples}")
     assert len(music_rows) >= 2, f"{label}: music droned during stream"
     assert pb.memory[LARGE] == 1
@@ -200,7 +204,11 @@ def cross_vertical(pb, target, y, expected_origin, expected_camera, label):
             f"SCY={pb.memory[0xFF42]}")
     assert all(lcd_samples), f"{label}: seam blanked the LCD"
     assert all(sprite_samples), f"{label}: champion disappeared during seam"
-    assert len(set(scroll_samples)) >= 10, (
+    # 8, not 10: the stream runs near the frame budget, so one lag frame
+    # more or less merges two steps (south 11->12 read 216, 232 on main
+    # and 224, 224 after #1011's few extra cycles a step). A blanked or
+    # snapped seam shows two or three values.
+    assert len(set(scroll_samples)) >= 8, (
         f"{label}: boundary did not visibly stream: {scroll_samples}")
     assert len(music_rows) >= 2, f"{label}: music droned during stream"
     assert pb.memory[LARGE] == 1

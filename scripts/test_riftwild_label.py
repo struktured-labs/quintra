@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""The RIFTWILD arrival sign on a panning field (#739).
+"""The RIFTWILD arrival sign on a panning field (#739, #1011).
 
-A Riftwild field is wider than the screen, and the sign is painted in world
-space, so a persistent sign read as a stray "ILD" once the camera panned.
-It now plays the dungeon's two-second beat and row 1 streams back. Checked:
+A Riftwild field is wider than the screen. A sign painted in world space
+read as a stray "ILD" once the camera panned (#739), and even inside its
+two-second beat a pan slid it to "IFTWILD" (#1011). It is now pinned to the
+screen in the bark strip (window row 1, WY 128). Checked:
   * a dungeon countdown carried through the doorway does not cut it short:
-    RIFTWILD is on row 1 at arrival and still there 100 frames later;
-  * then it fades to plain terrain and the timer is spent;
-  * a Pack round trip (a full redraw of the same field) does not repaint it.
+    RIFTWILD is in the strip at arrival and still there 100 frames later;
+  * it is not painted on the field's own row 1;
+  * the camera pans inside the beat and the card's screen pixels do not
+    move (a screenshot diff of its 8 rows, arrival vs after the pan);
+  * then the strip lowers (WY 136) and the timer is spent;
+  * a Pack round trip (a full redraw of the same field) does not show it.
 """
+import os
 import re
 from pathlib import Path
 
@@ -70,6 +75,22 @@ def boot():
     return pb
 
 
+WY = 0xFF4A
+SCX, SCY = 0xFF43, 0xFF42
+CARD_WY, HUD_WY = 128, 136
+
+
+def card(pb):
+    """Window row 1, columns 6..13 (the bark strip), and whether it shows."""
+    return (tuple(pb.memory[0, 0x9C00 + 32 + 6 + i] for i in range(8)),
+            pb.memory[WY])
+
+
+def card_pixels(pb):
+    """The strip's 8 screen rows (window row 1 at y 136..143)."""
+    return pb.screen.ndarray[136:144, :, :3].copy()
+
+
 def row_at(pb, x, y, width):
     ox, oy = pb.memory[ORIGIN_X], pb.memory[ORIGIN_Y]
     return tuple(
@@ -95,23 +116,54 @@ def main():
         for f in range(180):
             pb.memory[PL + 15] = 200
             pb.tick()
-            if row_at(pb, 6, 1, 8) == RIFTWILD:
+            if card(pb) == (RIFTWILD, CARD_WY):
                 seen = f
                 break
         assert pb.memory[RS + 17] == 1
-        assert seen is not None, f"no RIFTWILD on arrival: {row_at(pb, 6, 1, 8)}"
+        assert seen is not None, f"no RIFTWILD card on arrival: {card(pb)}"
         assert pb.memory[WORLD_W] > 160 or pb.memory[WORLD_H] > 136, (
             "expected a panning Riftwild field")
-        for _ in range(100):
+        assert row_at(pb, 6, 1, 8) != RIFTWILD, (
+            "RIFTWILD painted on the field's row 1 (it slides with a pan)")
+        for _ in range(4):              # the frame after the write shows it
             pb.memory[PL + 15] = 200
             pb.tick()
-        assert row_at(pb, 6, 1, 8) == RIFTWILD, (
-            "RIFTWILD faded early (a dungeon countdown leaked through)")
+        if os.environ.get("RIFTWILD_LABEL_PNG"):
+            pb.screen.image.save(os.environ["RIFTWILD_LABEL_PNG"] + "-arrival.png")
+        before = card_pixels(pb)
+        assert len({tuple(p) for p in before.reshape(-1, 3)}) > 1, (
+            "the card's strip is blank on screen")
+        scroll = (pb.memory[SCX], pb.memory[SCY])
+        # Pan inside the beat: drag the hero across the field so the camera
+        # follows (#1011: the old world-space card read "IFTWILD" here).
+        x = pb.memory[PL + 9] | (pb.memory[PL + 10] << 8)
+        y = pb.memory[PL + 11] | (pb.memory[PL + 12] << 8)
+        w, h = pb.memory[WORLD_W], pb.memory[WORLD_H]
+        for i in range(100):
+            pb.memory[PL + 15] = 200
+            if w > 160:
+                x = min(w - 24, x + 2) if x < w // 2 else max(8, x - 2)
+                put16(pb, PL + 9, x)
+            if h > 136:
+                put16(pb, PL + 11, min(h - 24, y + i))
+            pb.tick()
+        assert (pb.memory[SCX], pb.memory[SCY]) != scroll, (
+            f"the camera did not pan ({scroll}); the test proves nothing")
+        assert card(pb) == (RIFTWILD, CARD_WY), (
+            f"RIFTWILD faded early (a dungeon countdown leaked through): {card(pb)}")
+        after = card_pixels(pb)
+        if os.environ.get("RIFTWILD_LABEL_PNG"):
+            pb.screen.image.save(os.environ["RIFTWILD_LABEL_PNG"] + "-panned.png")
+        moved = int((before != after).any(axis=2).sum())
+        assert moved == 0, (
+            f"the card moved with the pan: {moved} of its pixels changed")
         for _ in range(60):
             pb.memory[PL + 15] = 200
             pb.tick()
         assert pb.memory[TICKS] == 0, f"sign timer still {pb.memory[TICKS]}"
-        assert row_at(pb, 6, 1, 8) != RIFTWILD, "RIFTWILD never faded (#739)"
+        assert pb.memory[WY] == HUD_WY, (
+            f"the strip never lowered (WY {pb.memory[WY]})")
+        assert row_at(pb, 6, 1, 8) != RIFTWILD, "RIFTWILD on row 1 (#739)"
         # A Pack round trip redraws the whole field: no second sign.
         tick(pb, 30)
         pb.button_press("start"); tick(pb, 4); pb.button_release("start")
@@ -132,10 +184,12 @@ def main():
             pb.tick()
             assert row_at(pb, 6, 1, 8) != RIFTWILD, (
                 "a redraw of the same field repainted RIFTWILD")
+            assert pb.memory[WY] == HUD_WY, (
+                "a redraw of the same field showed the card again")
     finally:
         pb.stop(save=False)
-    print("[riftwild-label] PASS RIFTWILD plays its arrival beat, fades, "
-          "and a redraw keeps the terrain")
+    print("[riftwild-label] PASS RIFTWILD holds still on screen through a "
+          "pan, lowers after its beat, and a redraw keeps it down")
 
 
 if __name__ == "__main__":

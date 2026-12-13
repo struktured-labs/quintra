@@ -20,6 +20,7 @@
 #include "game/entity.h"
 #include "game/pickup.h"
 #include "game/player.h"
+#include "game/room.h"
 #include "game/run_state.h"
 #include "render/tiles.h"
 
@@ -110,6 +111,9 @@ void bark_update(entity_t *e) BANKED {
     }
     if (bark_state == BARK_SPENT) return;
     if (run_state_is_boss_room()) return;
+    // #1011: a Riftwild arrival card holds the strip for its beat. Stay
+    // armed; the bark speaks once the card lowers, if still in reach.
+    if (run_state.world_mode && room_district_label_ticks) return;
     {
         i16 dx = (i16)e->x - (i16)player.x;
         i16 dy = (i16)e->y - (i16)player.y;
@@ -137,9 +141,37 @@ void bark_reset(void) BANKED {
 // no later room re-armed its bark. Put the HUD back and re-arm. A spent
 // bark stays spent, as before; a rush card never shows across a door (it
 // pauses the room).
+//
+// #1011: a Riftwild arrival card shares the strip. Its timer is zeroed when
+// the next room is built (procgen, dens, caves), so lower the window on
+// every step; the destination's own card is drawn after this.
 void bark_room_change(void) BANKED {
-    if (bark_state & 0x80) {
-        WY_REG = HUD_WY;
-        bark_state = BARK_ARMED;
-    }
+    WY_REG = HUD_WY;
+    if (bark_state & 0x80) bark_state = BARK_ARMED;
+}
+
+// #1011: the Riftwild arrival card, pinned to the screen. A panning field
+// moved the world-space card (tiles_area.c) with the camera inside its
+// two-second beat ("IFTWILD"); the window never scrolls. Same letters and
+// columns as the BG card. room.c lowers the strip when the beat ends, and
+// bark_room_change on any step.
+void bark_area_card(u8 hollow) BANKED {
+    static const u8 riftwild[8] = {
+        BGT_AREA_R, BGT_AREA_I, BGT_AREA_F, BGT_AREA_T,
+        BGT_AREA_W, BGT_AREA_I, BGT_AREA_L, BGT_AREA_D
+    };
+    static const u8 hollow_word[6] = {
+        BGT_AREA_H, BGT_AREA_O, BGT_AREA_L,
+        BGT_AREA_L, BGT_AREA_O, BGT_AREA_W
+    };
+    u8 row[20];
+    u8 attr[20];
+    u8 i;
+    for (i = 0; i < 20; ++i) { row[i] = HUD_BLANK; attr[i] = BGPAL_DOOR; }
+    if (hollow) for (i = 0; i < 6; ++i) row[7 + i] = hollow_word[i];
+    else for (i = 0; i < 8; ++i) row[6 + i] = riftwild[i];
+    VBK_REG = 0; set_win_tiles(0, 1, 20, 1, row);
+    VBK_REG = 1; set_win_tiles(0, 1, 20, 1, attr);
+    VBK_REG = 0;
+    WY_REG = BARK_WY;
 }
