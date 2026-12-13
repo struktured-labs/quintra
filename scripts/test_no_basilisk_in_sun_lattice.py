@@ -8,8 +8,9 @@ rooms keep a small guard pack rolled like any other room, and two roster
 kinds could put a basilisk in it: a Command room's leader is taken from the
 raw stage pool, and a Mixed room rolls the raw pool.
 
-Replay: stage 3, seed 0x1818E811. Its Trial is a Sun Lattice on a Command
-roster. On main 0ed13b15 the leader rolled was the Ley Basilisk ([40, 25, 25,
+Replay: stage 3, seed 0x1818E847. Its Trial is a Sun Lattice on a Command
+roster. (The first replay seed, 0x1818E811, lost its Sun Lattice Trial when
+late floors stopped drawing two Sun Lattices; deep-puzzles PR.) On main 0ed13b15 the leader rolled was the Ley Basilisk ([40, 25, 25,
 25]); stage pool edits later moved the species walk (#576). So a hook at
 new_monsters_post_spawn's entry forces the leader back to a Ley Basilisk,
 carrying its HP/damage bonuses, before the lattice conversion runs. That way
@@ -23,7 +24,7 @@ from pathlib import Path
 from quintra_topology import dungeon_size, mission_graph
 from test_stage_archetypes import EN, addr, generated_room
 
-SEED, STAGE = 0x1818E811, 2
+SEED, STAGE = 0x1818E847, 2
 PUZZLE_SUN_LATTICE = 5
 BASILISKS = {40: "Ley", 42: "Sun", 43: "Nox"}
 LEY_BASILISK = 40

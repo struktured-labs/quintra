@@ -2652,8 +2652,29 @@ end
 -- notes on the second, and the corners plus a centre pivot after that. The
 -- cartridge chooses by bosses beaten, not by stage index, so read which
 -- fixtures are actually drawn instead of guessing from the stage.
+-- Plate positions come from the cart's own room_rune_x/y when the launcher
+-- passes their addresses: the Rune Sequence court and the phase row are
+-- mirrored per seed (deep-puzzles PR), so the authored tables below are the
+-- unmirrored layouts and the fallback when no address is known.
+RUNE_N_ADDR = tonumber(os.getenv("QUINTRA_RUNE_N_ADDR") or "0") or 0
+RUNE_X_ADDR = tonumber(os.getenv("QUINTRA_RUNE_X_ADDR") or "0") or 0
+RUNE_Y_ADDR = tonumber(os.getenv("QUINTRA_RUNE_Y_ADDR") or "0") or 0
+function rune_layout_from_wram()
+    if RUNE_N_ADDR == 0 or RUNE_X_ADDR == 0 or RUNE_Y_ADDR == 0 then return nil end
+    local n = emu:read8(RUNE_N_ADDR)
+    if n < 3 or n > 5 then return nil end
+    local xs, ys = {}, {}
+    for i = 1, n do
+        xs[i] = emu:read8(RUNE_X_ADDR + i - 1)
+        ys[i] = emu:read8(RUNE_Y_ADDR + i - 1)
+    end
+    return n, xs, ys
+end
+
 function puzzle_rune_layout()
     if TM == 0 then return nil end
+    local wn, wxs, wys = rune_layout_from_wram()
+    if wn then return wn, wxs, wys end
     local function plate(x, y) return rune_tile_is_plate(emu:read8(TM + y * 20 + x)) end
     if plate(3, 4) and plate(16, 4) and plate(4, 12) and plate(15, 12) then
         if plate(10, 8) then
@@ -2692,8 +2713,17 @@ end
 -- The phase switch's call-and-response row (rune_row.c): four note plates
 -- staggered across the centre road.
 PHASE_PLATE_X, PHASE_PLATE_Y = {4, 8, 12, 16}, {7, 9, 7, 9}
+-- The row is mirrored per seed; take the live plates from WRAM when the
+-- launcher passes the addresses (room_rune_count is 4 in a phase room).
+function phase_plates_refresh()
+    local n, xs, ys = rune_layout_from_wram()
+    if n == 4 then
+        for i = 1, 4 do PHASE_PLATE_X[i], PHASE_PLATE_Y[i] = xs[i], ys[i] end
+    end
+end
 function puzzle_phase_fixture_at(tx, ty)
     if puzzle_kind_now() ~= 3 then return false end
+    phase_plates_refresh()
     for i = 1, 4 do
         if tx == PHASE_PLATE_X[i] and ty == PHASE_PLATE_Y[i] then return true end
     end
@@ -2937,6 +2967,7 @@ end
 
 function phase_switch_step(room, px, py, frame)
     if TM == 0 then return nil end
+    phase_plates_refresh()
     if phase_switch_solved() then return nil end
     local lit, flash = 0, 0
     for i = 1, 4 do

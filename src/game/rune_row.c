@@ -32,7 +32,7 @@ static void row_set_tiles(u8 lit) {
     u8 i;
     room_rune_lit_mask = lit ? 0x0F : 0;
     for (i = 0; i < 4; ++i)
-        room_tilemap[row_y[i]][row_x[i]] = lit ? RUNE_LIT_TILE(i)
+        room_tilemap[room_rune_y[i]][room_rune_x[i]] = lit ? RUNE_LIT_TILE(i)
                                                : RUNE_IDLE_TILE(i);
 }
 
@@ -146,7 +146,7 @@ void rune_echo_cancel(void) BANKED {
 static u8 row_standing_on_plate(u8 tx, u8 ty, u8 *out) {
     u8 i;
     for (i = 0; i < 4; ++i)
-        if (tx == row_x[i] && ty == row_y[i]) {
+        if (tx == room_rune_x[i] && ty == room_rune_y[i]) {
             if (out) *out = i;
             return 1;
         }
@@ -184,10 +184,22 @@ void rune_row_prepare(u8 bit, u8 mix) BANKED {
         : run_state.bosses_beaten == 1 ? 4 : 5;
     pick_row_phrase(mix, n);
     room_rune_count = 4;
+    // The row is mirrored left-right and top-bottom by two seed bits, so
+    // its plates are not in the same four spots every run (deep-puzzles
+    // design, "Where levels repeat"). The cross lanes are symmetric. Plates
+    // on row 7 get a floor apron on row 6, where the 12px feet box stands
+    // (#235); row-9 plates stand on the road.
     for (i = 0; i < 4; ++i) {
-        room_rune_x[i] = row_x[i];
-        room_rune_y[i] = row_y[i];
+        u8 x = (mix & 0x40) ? (u8)(20 - row_x[i]) : row_x[i];
+        u8 y = (mix & 0x80) ? (u8)(16 - row_y[i]) : row_y[i];
+        room_rune_x[i] = x;
+        room_rune_y[i] = y;
         room_rune_pitch[i] = i;
+        if (y == 7) {
+            room_tilemap[6][(u8)(x - 1)] = BGT_FLOOR;
+            room_tilemap[6][x] = BGT_FLOOR;
+            room_tilemap[6][(u8)(x + 1)] = BGT_FLOOR;
+        }
     }
     solved = (run_state.dungeon_phase & bit) ? 1 : 0;
     row_toggle_earned = solved;

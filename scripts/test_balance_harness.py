@@ -284,6 +284,10 @@ def test_bot_rune_tiles_match_cart():
     assert got.get(5) == five, (got, five)
     assert got.get(4) == five[:4], (got, five)
     assert got.get(3) == three, (got, three)
+    # Rune courts are mirrored per seed, so the bot reads the live plates
+    # from WRAM when the launcher passes these addresses.
+    for name in ("QUINTRA_RUNE_N_ADDR", "QUINTRA_RUNE_X_ADDR", "QUINTRA_RUNE_Y_ADDR"):
+        assert name in bot, f"bot does not read {name}"
 
 
 
