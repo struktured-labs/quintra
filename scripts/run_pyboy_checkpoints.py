@@ -62,6 +62,33 @@ def passable_gates(class_id: int, owned: int) -> set[int]:
 # each beat from the observation. Plain WALKABLE until then.
 _move = {"walkable": WALKABLE}
 
+# Floor tiles the hero can stand on but that hurt (#1062): BGT_SPIKES costs a
+# half-heart per touch. They stay in WALKABLE (qa_sweep's tile checks; shots
+# cross them), but the pilot's own movement treats them as walls, so routes,
+# kiting and dodges go round. The pilot walked the Stage Reaper Hunt's spike
+# jaws in Ember room 56 and lost 52 of 178 HP there; with spikes closed, its
+# seeded Normal deaths there fell from 10 to 5 of 15. A hero already standing
+# on one gets them back for that beat, so it can always step off.
+HAZARD_FLOOR = {31}
+# Firing lanes leave hazard floor out too. The cart's shots do cross spikes,
+# but a firing pose whose lane ran across a spike column held Vespine
+# shuttling beside the column for good (Ember room 55, seed 0xDEC13001: five
+# poses, 400 frames); without such lanes it walks round to a clear one.
+SHOT_LANE_TILES = WALKABLE - HAZARD_FLOOR
+
+
+def move_walkable(obs: dict, gates: set[int]) -> set[int]:
+    """The tile set this beat's movement may enter: WALKABLE plus the hero's
+    passable gates, less HAZARD_FLOOR unless the feet-box centre (x + 8,
+    y + 12), room.c's hazard point, is already on one (then any way off)."""
+    walkable = (WALKABLE | gates) - HAZARD_FLOOR
+    tiles, room_w, room_h = observation_grid(obs)
+    fx, fy = (obs["x"] + 8) // 8, (obs["y"] + 12) // 8
+    if (0 <= fx < room_w and 0 <= fy < room_h
+            and tiles[fy * room_w + fx] in HAZARD_FLOOR):
+        walkable |= HAZARD_FLOOR
+    return walkable
+
 
 def observation_grid(obs: dict) -> tuple[list[int], int, int]:
     """Return the complete public collision field carried by an observation."""
@@ -249,7 +276,7 @@ def hostile_firing_action(obs: dict, enemy: dict, max_range: int,
             ray_x, ray_y = sx + step_x * step, sy + step_y * step
             tile_x, tile_y = ray_x // 8, ray_y // 8
             if not (0 <= tile_x < room_w and 0 <= tile_y < room_h
-                    and tiles[tile_y * room_w + tile_x] in WALKABLE):
+                    and tiles[tile_y * room_w + tile_x] in SHOT_LANE_TILES):
                 clear = False
                 break
         if clear:
@@ -1379,7 +1406,7 @@ def controller_action(obs: dict, elapsed: int) -> int:
         obs = {**obs, "hostiles": [enemy for enemy in obs["hostiles"]
                                    if not is_vanished(obs, enemy)]}
     gates = passable_gates(obs.get("class_id", -1), obs.get("waygear_owned", 0))
-    _move["walkable"] = WALKABLE | gates if gates else WALKABLE
+    _move["walkable"] = move_walkable(obs, gates)
     deliberate = bool(_dash["seq"]) if elapsed else False
     action = _pilot_action(obs, elapsed)
     deliberate = deliberate or bool(_dash["seq"])
