@@ -660,9 +660,12 @@ void procgen_generate_current_room(void) BANKED {
     // the visit so a bounce-back stays empty. A New Monsters foyer warp
     // sets room_respawn_bypass so this room can refill without being
     // treated as a new visit.
+    // #1087: an uncleared room seen recently comes back without the bodies
+    // already felled there.
+    room_respawn_kills = 0;
     if (!room_respawn_bypass) {
-        if (run_state_room_on_cooldown())
-            run_state_despawn_cooled_enemies();
+        u8 cooled = run_state_room_on_cooldown();
+        if (cooled) run_state_despawn_cooled_enemies(cooled);
         run_state_note_room_visit();
     }
 }
