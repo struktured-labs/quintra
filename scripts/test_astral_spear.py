@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from room_reveal import wait_room_shown  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -39,8 +40,7 @@ def main():
     for _ in range(30):
         pb.tick()
     pb.button("a")
-    for _ in range(80):
-        pb.tick()
+    wait_room_shown(pb, after=8)   # the old 80 ticks: 8 after the reveal (#1071)
     assert pb.memory[screen] == 5, "did not enter a live room"
 
     # Feed the real pickup collision/swap path rather than assigning the

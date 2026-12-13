@@ -74,6 +74,34 @@ void tiles_load_area_labels(void) BANKED {
     set_bkg_data(BGT_AREA_R, 17, area_letters[0]);
 }
 
+// Indoor palette per tile id once the puzzle and law-lock overrides are
+// handled (BGPAL_FLOOR is 0, so unlisted ids read as floor). A door's
+// palette depends on the cell, so its 0xFF sends it to wide_attr. One lookup
+// replaces a 25-compare chain that cost a wide room's full paint ~23
+// frames of black (#1071).
+static const u8 indoor_attr_lut[256] = {
+    [HUD_COIN] = BGPAL_CRACK,
+    [HUD_DIGIT_0] = BGPAL_CRACK, [HUD_DIGIT_0 + 1] = BGPAL_CRACK,
+    [HUD_DIGIT_0 + 2] = BGPAL_CRACK, [HUD_DIGIT_0 + 3] = BGPAL_CRACK,
+    [HUD_DIGIT_0 + 4] = BGPAL_CRACK, [HUD_DIGIT_0 + 5] = BGPAL_CRACK,
+    [HUD_DIGIT_0 + 6] = BGPAL_CRACK, [HUD_DIGIT_0 + 7] = BGPAL_CRACK,
+    [HUD_DIGIT_0 + 8] = BGPAL_CRACK, [HUD_DIGIT_0 + 9] = BGPAL_CRACK,
+    [BGT_WALL] = BGPAL_WALL, [BGT_WALL_BOMB] = BGPAL_WALL,
+    [BGT_ARROW_TRAP] = BGPAL_WALL, [BGT_PILLAR] = BGPAL_WALL,
+    [BGT_BLOCK] = BGPAL_WALL, [BGT_BLOCK_TR] = BGPAL_WALL,
+    [BGT_BLOCK_BL] = BGPAL_WALL, [BGT_BLOCK_BR] = BGPAL_WALL,
+    [BGT_ROOF] = BGPAL_WALL, [BGT_FENCE] = BGPAL_WALL,
+    [BGT_TREE] = BGPAL_WALL, [BGT_WILD_STONE] = BGPAL_WALL,
+    [BGT_SPIKES] = BGPAL_CRACK, [BGT_WALL_CRACK] = BGPAL_CRACK,
+    [BGT_BOSS_GATE_L] = BGPAL_CRACK, [BGT_BOSS_GATE_R] = BGPAL_CRACK,
+    [BGT_BOSS_GATE_TOP] = BGPAL_CRACK, [BGT_BOSS_GATE_BOTTOM] = BGPAL_CRACK,
+    [BGT_DOOR_LOCKED] = BGPAL_CRACK,
+    [BGT_DOOR] = 0xFF,
+    [BGT_POT] = BGPAL_DOOR, [BGT_SWITCH] = BGPAL_DOOR,
+    [BGT_SWITCH_PRESSED] = BGPAL_DOOR,
+    [BGT_CRYSTAL] = BGPAL_CRYSTAL, [BGT_PORTAL] = BGPAL_CRYSTAL,
+};
+
 static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
     if (outdoor) {
         if (tile == BGT_GATE_WATER || tile == BGT_GATE_CHASM)
@@ -99,18 +127,6 @@ static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
         u8 gate = LAW_LOCK_ATTR_OVERRIDE(x, y, tile);
         if (gate != 0xFF) return gate;
     }
-    if (tile == BGT_WALL || tile == BGT_WALL_BOMB || tile == BGT_ARROW_TRAP
-        || tile == BGT_PILLAR
-        || tile == BGT_BLOCK || tile == BGT_BLOCK_TR
-        || tile == BGT_BLOCK_BL || tile == BGT_BLOCK_BR
-        || tile == BGT_ROOF || tile == BGT_FENCE
-        || tile == BGT_TREE || tile == BGT_WILD_STONE)
-        return BGPAL_WALL;
-    if (tile == BGT_SPIKES || tile == BGT_WALL_CRACK
-        || tile == BGT_BOSS_GATE_L || tile == BGT_BOSS_GATE_R
-        || tile == BGT_BOSS_GATE_TOP || tile == BGT_BOSS_GATE_BOTTOM)
-        return BGPAL_CRACK;
-    if (tile == BGT_DOOR_LOCKED) return BGPAL_CRACK;
     if (tile == BGT_DOOR) {
         if ((y == 0 && room_objective_dir == DIR_N)
             || (x == ROOM_WIDE_W_TILES - 1
@@ -121,12 +137,7 @@ static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
             return BGPAL_CRYSTAL;
         return BGPAL_DOOR;
     }
-    if (tile == BGT_POT || tile == BGT_SWITCH || tile == BGT_SWITCH_PRESSED)
-        return BGPAL_DOOR;
-    if (tile == BGT_CRYSTAL || tile == BGT_PORTAL) return BGPAL_CRYSTAL;
-    if (tile == HUD_COIN || (tile >= HUD_DIGIT_0
-        && tile <= HUD_DIGIT_0 + 9)) return BGPAL_CRACK;
-    return BGPAL_FLOOR;
+    return indoor_attr_lut[tile];
 }
 
 static u8 wide_door_locked(u8 x, u8 y) {
@@ -324,8 +335,66 @@ static void write_wide_column(u8 physical_x, u8 *tiles, u8 *attrs) {
     VBK_REG = 0;
 }
 
+// One logical indoor row into physical order: wide_tile and wide_attr's
+// answers. Per-cell calls made a wide room's full paint cost ~23 frames
+// behind the veil (#1071), so the row is built in passes: the tile ids are
+// copied straight from the row's arrays, one table lookup gives each
+// palette, and only cells whose palette depends on the cell (doors; every
+// cell of a puzzle or law-lock room) go through wide_attr.
+#define W4 BGT_WALL, BGT_WALL, BGT_WALL, BGT_WALL
+static const u8 ir_wall_row[32] = { W4, W4, W4, W4, W4, W4, W4, W4 };
+#undef W4
+
+// Copy n ids to physical column px onward, wrapping at 32; returns the next.
+static u8 ir_put(u8 *dst, const u8 *src, u8 n, u8 px) {
+    u8 room = (u8)(32 - px);
+    if (n > room) {
+        memcpy(dst + px, src, room);
+        memcpy(dst, src + room, (u8)(n - room));
+        return (u8)(n - room);
+    }
+    memcpy(dst + px, src, n);
+    return (u8)((px + n) & 31);
+}
+
+static void indoor_row(u8 y, u8 *tiles, u8 *attrs) {
+    u8 origin = ROOM_BG_MAP_X(0);
+    u8 live = (PUZZLE_ATTR_LIVE() || law_lock_gate_dirs
+        || law_lock_has_altar) ? 1 : 0;
+    u8 px, n;
+    const u8 *t;
+    u8 *a;
+    if (y < ROOM_H) {
+        px = ir_put(tiles, room_tilemap[y], ROOM_W, origin);
+        px = ir_put(tiles, room_world_extension[y], ROOM_WIDE_EXT_TILES, px);
+        ir_put(tiles, ir_wall_row, 32 - ROOM_WIDE_W_TILES, px);
+    } else if (y < ROOM_WIDE_H_TILES) {
+        px = ir_put(tiles, room_world_bottom[y - ROOM_H], ROOM_WIDE_W_TILES,
+            origin);
+        ir_put(tiles, ir_wall_row, 32 - ROOM_WIDE_W_TILES, px);
+    } else {
+        ir_put(tiles, ir_wall_row, 32, origin);
+    }
+    t = tiles;
+    a = attrs;
+    n = 32;
+    do {
+        *a++ = indoor_attr_lut[*t++];
+    } while (--n);
+    a = attrs;
+    for (px = 0; px < 32; ++px, ++a) {
+        if (live || *a == 0xFF) {
+            u8 x = (u8)((px - origin) & 31);
+            u8 tile = tiles[px];
+            if (tile == BGT_DOOR && wide_door_locked(x, y))
+                tiles[px] = tile = BGT_DOOR_LOCKED;
+            attrs[px] = wide_attr(tile, 0, x, y);
+        }
+    }
+}
+
 void tiles_prepare_wide_field(void) BANKED {
-    u8 logical_x, logical_y;
+    u8 logical_y;
     u8 outdoor = run_state.world_mode;
     u8 tiles[32];
     u8 attrs[32];
@@ -342,13 +411,7 @@ void tiles_prepare_wide_field(void) BANKED {
             riftwild_dress_line(tiles, attrs, logical_y, 0,
                 room_bg_origin_x);
         } else {
-            for (logical_x = 0; logical_x < 32; ++logical_x) {
-                u8 physical_x = ROOM_BG_MAP_X(logical_x);
-                u8 tile = wide_tile(logical_x, logical_y, outdoor);
-                tiles[physical_x] = tile;
-                attrs[physical_x] = wide_attr(tile, outdoor,
-                    logical_x, logical_y);
-            }
+            indoor_row(logical_y, tiles, attrs);
         }
         VBK_REG = 0;
         set_bkg_tiles(0, physical_y, 32, 1, tiles);

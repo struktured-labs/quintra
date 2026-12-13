@@ -47,6 +47,13 @@ STATUS_KIND = addr("_enemy_status_kind")
 STATUS_TICKS = addr("_enemy_status_ticks")
 TILEMAP = addr("_room_tilemap")
 ANIM = addr("_entity_anim_counter")     # one step per logic tick
+RNG_STATE = addr("_rng_state")
+# The spin's procs (statuses that replace STOP and let the dummy drift out of
+# the blade) roll the RNG, so the re-hit count follows the RNG state the
+# earlier sections leave: 10-15 hits over four seeds, the same on every build.
+# Seeding it makes the count a property of the spin, not of how many loop
+# passes boot and the dive took (#1071 shortened a wide paint and moved it).
+SPIN_SEED = 0x13371337
 SPIN_CAP = define("WOLFKIN_SPIN_MAX_TICKS")
 REACH = define("WOLFKIN_DIVE_REACH")
 OUT, BACK, SPIN = 1, 2, 3
@@ -364,6 +371,8 @@ def spin_tests(pb):
     arm(pb, x=72)
     x0, y0 = pos(pb)
     body = crawler(pb, 10, x0 + 22, y0 + 4)
+    for k in range(4):
+        pb.memory[RNG_STATE + k] = (SPIN_SEED >> (8 * k)) & 0xFF
     cast(pb, None)                       # A stays held
     check("spin: starts on A alone", pb.memory[MODE] == SPIN,
           f"mode={pb.memory[MODE]}")

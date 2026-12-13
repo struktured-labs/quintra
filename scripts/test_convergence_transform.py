@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from room_reveal import wait_room_shown  # noqa: E402
 from quintra_hero_dir import slot
 
 
@@ -37,7 +38,7 @@ def boot(class_moves):
         pb.button("down")
         pb.tick(8)
     pb.button("a")
-    pb.tick(140)
+    wait_room_shown(pb, after=70)   # the old tick(140): 70 after the reveal
     # Make the test about the player-visible chord, not a generated room's
     # incidental contact damage or projectiles.
     for i in range(32 * 28):

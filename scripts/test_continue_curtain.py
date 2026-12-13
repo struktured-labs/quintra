@@ -210,7 +210,8 @@ def main():
     print(f"     veiled rebuild:  {new['white']} white, {new['black']} black, "
           f"room at +{new['frame']}")
 
-    check(old["black"] == 0 and old["white"] >= 45,
+    # 30, not 45: the faster wide paint (#1071) shortened the old rebuild.
+    check(old["black"] == 0 and old["white"] >= 30,
           f"control: the old CONTINUE is one white LCD-off window ({old['white']} frames)")
     check(new["white"] == 0, f"the veil keeps the LCD on ({new['white']} white frames)")
     check(new["blank_on"] <= BLANK_AFTER_ENABLE,
