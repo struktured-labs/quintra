@@ -6,7 +6,7 @@
 #include "core/rng.h"
 #include "game/stage_perk.h"
 #include "game/dungeon_director.h"
-#include "game/lattice_guards.h"
+#include "game/room_caps.h"
 #include "game/companion.h"
 #include "game/enemy_ai.h"
 #include "game/antidote.h"

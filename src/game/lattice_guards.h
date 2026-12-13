@@ -15,10 +15,8 @@ u8 lattice_retheme_basilisk(u8 slot) BANKED;
 // Any room: a body past its specialist cap becomes an ordinary stage species
 // (#641). Returns 0 when the stage has no filler; the caller drops it.
 u8 capped_keep_body(u8 slot) BANKED;
-// Procgen's pick through the ordinary stage 1-2 room caps (Facet Ram 2,
-// Hornet 6 / Easy 4; #1010, #1025): eid, or the filler a capped body becomes.
-// capped_pick(CAPPED_PICK_RESET) starts a room's count.
-#define CAPPED_PICK_RESET 0xFF
-u8 capped_pick(u8 eid) BANKED;
+// The ordinary stage species a capped body becomes (#641's filler), or
+// 0xFF. room_caps.c's pick-time caps use it.
+u8 lattice_filler(u8 from) BANKED;
 
 #endif
