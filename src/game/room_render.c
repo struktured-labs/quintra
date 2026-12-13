@@ -3,6 +3,7 @@
 #include <gb/gb.h>
 
 #include "core/types.h"
+#include "game/bark.h"
 #include "game/dungeon_director.h"
 #include "game/procgen.h"
 #include "game/law_lock.h"
@@ -84,8 +85,8 @@ static void present_labels(void) {
     if (run_state.world_mode) {
         // #739: a field wider or taller than the screen pans, and a sign
         // painted in world space then reads as a stray "ILD" on the grass.
-        // There RIFTWILD plays the dungeon's two-second beat and row 1
-        // streams back. The label kind remembers the field (0x80 | screen,
+        // There RIFTWILD plays the dungeon's two-second beat in the window
+        // (#1011: on row 1 it still slid with a pan). The label kind remembers the field (0x80 | screen,
         // never a district or directive kind), so a redraw of the same
         // field (Pack, map, resume) keeps the plain terrain.
         u8 field = (u8)(0x80 | run_state.world_screen);
@@ -96,9 +97,12 @@ static void present_labels(void) {
             if (room_district_label_kind == field) return;
             room_district_label_kind = field;
             room_district_label_ticks = 120;
-        } else {
-            hold_static_sign();
+            // #1011: pinned to the screen in the bark strip, not painted
+            // on world row 1 where a pan inside the beat slid it.
+            bark_area_card(RUN_RIFTWILD_IS_HOLLOW());
+            return;
         }
+        hold_static_sign();
         tiles_draw_area_label(RUN_RIFTWILD_IS_HOLLOW() ? 17 : 1);
         return;
     }
