@@ -28,6 +28,7 @@ void fight_stop_thaw(void) BANKED {
 // average-tier fights for every hero; the other Colossi median 45%).
 #define COLOSSUS_HIT_STAGES 9
 #define PICSEAN_FROST_PCT 85
+#define PICSEAN_MIRE_PCT 80
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
     50, 27, 25,  60, 50, 50,  80, 100, 100 };
 // Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
@@ -52,6 +53,12 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // #1030: Picsean is the stage-4 (Frost) outlier: 34 of 48 average-tier
     // fights lost at 60, against Corvin 20 and Vespine 26.
     if (stage == 3 && player.class_id == 3) v = (u16)((v * PICSEAN_FROST_PCT) / 100u);
+    // #1049: and the stage-5 (Mire Heart) outlier on Normal: 41 of 48
+    // average-tier fights lost at 50, against Wolfkin 14, Sauran 28, Corvin 14
+    // and Vespine 23. At 80% of the share: 18 (70%: 11, 85%: 19; the cliff is
+    // past 85). Easy keeps the plain share: no Easy Picsean died there.
+    if (stage == 4 && player.class_id == 3 && !RUN_IS_EASY())
+        v = (u16)((v * PICSEAN_MIRE_PCT) / 100u);
     v = (u16)((u16)taken * v + colossus_soak_carry);
     colossus_soak_carry = (u8)(v % 100);
     return (u8)(v / 100);
