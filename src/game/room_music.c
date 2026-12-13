@@ -73,7 +73,7 @@ void room_load_dynamic_fx_identity(void) BANKED {
     u8 stage = destination_stage();
     u8 town = RUN_ROOM_IS_TOWN(run_state.room_counter);
     room_load_return_identity();
-    if (!run_state.world_mode && !town) tiles_load_stage_scenery(stage);
+    tiles_load_stage_look(stage);       // scenery + terrain; shared look in towns/Riftwild
     tiles_load_fx_sprites();
     status_effects_load();
     magic_room_enter();

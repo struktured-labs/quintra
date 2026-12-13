@@ -2624,7 +2624,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                         // graphics in VRAM. Restore them on the direct door
                         // path out so the next dungeon does not inherit the
                         // deliberately flat arena treatment.
-                        tiles_load_standard_floor();
+                        tiles_load_stage_floor();
                     }
                     room_draw_tilemap();
                 }
