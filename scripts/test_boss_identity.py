@@ -279,9 +279,9 @@ def main():
     pb.stop(save=False)
     pb, cinder = enter_boss(2, keep_open=True)
     # Ember is now two fights in one: five Kilnback bands followed by Cinder
-    # Rex, with damage restricted to visible vent windows. Normal keeps 27%
-    # of the 240 cap (#661); the Cinder tests drive the authored 240.
-    assert pb.memory[cinder + 14] == 64, (
+    # Rex, with damage restricted to visible vent windows. Normal keeps 24%
+    # of the 240 cap (#661, #1094); the Cinder tests drive the authored 240.
+    assert pb.memory[cinder + 14] == 57, (
         f"Kilnback/Cinder Rex pacing cap drifted: {pb.memory[cinder + 14]}")
     pb.stop(save=False)
     pb, frost = enter_boss(3, keep_open=True)
