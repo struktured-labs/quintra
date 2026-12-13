@@ -36,6 +36,7 @@ void new_monsters_foyer_warp(void) BANKED;
 #include "game/hero_dir.h"
 #include "game/loop.h"
 #include "game/oam_guard.h"
+#include "game/oam_cap.h"
 #include "game/mire_roots.h"
 #include "game/oath_arts.h"
 #include "game/pickup.h"
@@ -2672,6 +2673,7 @@ void room_draw(void) {
     // While this builds shadow OAM, a VBlank shows the last finished build,
     // never a half-written one (no torn metasprites, #512; oam_guard.c).
     oam_guard_begin();
+    oam_cap_restore();   // #1028: un-hide what the last cap pass hid
     if (room_world_width > ROOM_VIEW_W_PX
         || room_world_height > ROOM_VIEW_H_PX) {
         if (room_seam_tail) room_seam_tail_tick();   // #755
@@ -2706,6 +2708,7 @@ void room_draw(void) {
     // bank 1 above its emergency floor).
     room_draw_overlays();
     if (room_major_reward_pending) room_place_major_reward_icon();
+    oam_cap_apply();     // #1028: at most 10 OBJs on any scanline
     oam_guard_end();
 
     if (procgen_current_room_is_boss) VBK_REG = 0;

@@ -27,6 +27,8 @@ void new_monsters_draw(void) BANKED;
 #include "render/large_boss.h"
 #include "game/hexa_boss.h"
 #include "content.h"
+#include "game/oam_cap.h"
+#include "game/oam_guard.h"
 
 void facet_ram_draw(entity_t *e, u8 oam, u8 bx, u8 by, u8 pal) BANKED;
 
@@ -308,6 +310,11 @@ static u8 enemy_is_big16(const entity_t *e) {
 void entity_draw_all(void) {
     u8 i;
     u8 oam = serpent_tail_active ? 16 : cinder_pack_active ? cinder_oam_end : 4;
+    // room_draw guards and caps its own build. The other callers (hit-stop,
+    // death beat, Pack resume, Riftwild phase) draw outside it: guard this
+    // draw too, so a VBlank never shows it half written, and cap it (#1028).
+    u8 own = OAM_GUARD_BUILDING ? 0 : 1;
+    if (own) oam_guard_begin();
 #define ENTITY_DRAW_RUN
 #define ENTITY_DRAW_SX(e) \
     ((u8)(FIX8_TO_INT((e)->x) - room_camera_x + 8))
@@ -320,4 +327,8 @@ void entity_draw_all(void) {
     if (new_monsters_in_room || player_status_kind == QSTATUS_CONFUSION
         || confusion_swirl_live)
         new_monsters_draw();
+    if (own) {
+        oam_cap_apply();
+        oam_guard_end();
+    }
 }

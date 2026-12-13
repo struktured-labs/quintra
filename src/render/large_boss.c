@@ -8,6 +8,8 @@
 #include "game/mire_roots.h"
 
 u8 large_boss_index = 255;
+u8 large_boss_oam_live, large_boss_oam_base, large_boss_oam_y;
+u8 large_boss_oam_w, large_boss_oam_rows;
 
 u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED {
     i16 x=boss->x, y=boss->y;
@@ -81,5 +83,10 @@ u8 large_boss_draw(u8 oam) BANKED {
     og_y = (u8)y; og_x = (u8)x; og_dx = og_dy = 8;
     og_w = width; og_h = height; og_tile = tile; og_prop = pal;
     __critical { oam_grid(); }
+    large_boss_oam_base = oam;
+    large_boss_oam_y = (u8)y;
+    large_boss_oam_w = width;
+    large_boss_oam_rows = height;
+    large_boss_oam_live = 1;
     return (u8)(oam + 24);              /* 6x4 or 4x6 */
 }
