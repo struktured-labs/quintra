@@ -51,8 +51,20 @@ def put_fix8(pb, address, pixels):
         pb.memory[address + i] = (raw >> (i * 8)) & 0xFF
 
 
+def clear_other_shots(mem, keep):
+    """Remove every hostile projectile but ours, so only our shot can land."""
+    for i in range(32):
+        e = EN + i * 28
+        if e != keep and mem[e] == 1 and mem[e + 1] & 1 and not mem[e + 1] & 0x10:
+            mem[e + 1] = 0
+
+
 def hit_once(pb, carry):
-    """Land one hostile shot on the hero; return (hp lost, carry after)."""
+    """Land one hostile shot on the hero; return (hp lost, carry after).
+
+    The Colossus keeps fighting meanwhile, and one of its own shots could
+    land first (#1055: a 2-damage boss shot read as Picsean's stage-2
+    share), so other hostile shots are cleared while ours flies."""
     mem = pb.memory
     hp = mem[PL + 1]
     mem[PL + 2] = hp
@@ -72,6 +84,7 @@ def hit_once(pb, carry):
     mem[shot + 25] = 0x77
     mem[shot + 26] = SHOT_DAMAGE
     for _ in range(30):
+        clear_other_shots(mem, shot)
         pb.tick()
         if mem[PL + 15]:
             break
