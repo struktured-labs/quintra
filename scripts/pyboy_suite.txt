@@ -134,6 +134,7 @@ scripts/test_fractal_laser.py
 scripts/test_enemy_patterns.py
 scripts/test_enemy_spawn_terrain.py
 scripts/test_enemy_wall_samples.py
+scripts/test_balance_arena_wardens.py
 scripts/test_farfold_cache.py
 scripts/test_farfold_guard_notice.py
 scripts/test_finale_acts.py
