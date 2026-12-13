@@ -9,16 +9,19 @@ Two nine-slot tables trim the Normal Colossus fights:
 test_boss_identity.py pins the HP of stages 1-3 and Frost (stage 4). This
 pins Mire Heart (stage 5, 255 -> 114) and the Reaper (stage 6, 255 -> 102),
 and the hit share of stages 1-6: 50, 27 (#951; was 50), 25 (#661) and 60, 50,
-50 (#786),
-the Sun Golem's 80 (stage 7, #943), and stage 8's full 100 as the control
-that a stage-7 change leaves its neighbour alone.
+42 (#786; stage 6 was 50 until #1079),
+the Sun Golem's 68 (stage 7, #943 took it to 80, #1080 to 68), and stage 8's
+full 100 as the control that a stage-7 change leaves its neighbour alone.
 
 Per hero on stage 2 (player.class_id poked before the shots): Corvin and
 Vespine keep 3/4 of the share (#815, #936), and on stage 2 only Corvin keeps
 67% and Picsean 60% of that (#957): 27, 27, 13, 16, 20. On stage 4 Picsean
 keeps 85% of the share (#1030): 60, 60, 45, 51, 45. On stage 5 Picsean
 keeps MIRE_PCT of the share on Normal only (#1049): 50, 50, 37, MIRE, 37,
-and an Easy Picsean there keeps the plain 50.
+and an Easy Picsean there keeps the plain 50. On stage 6 Vespine keeps 80%
+of her 3/4 share (#1079): 42, 42, 31, 42, 24. On stage 7 Corvin keeps 85% of
+his 3/4 share and Picsean 70% (#1080): 68, 68, 43, 47, 51. Easy takes those
+same per-hero shares of its half-heart.
 
 Easy (#1038): run_state.difficulty poked to Easy, the same shot is capped
 at one half-heart and then takes the same share, so an Easy hit never costs
@@ -43,11 +46,15 @@ HP_PCT = {4: 114, 5: 102}                       # stage index -> Normal HP
 MIRE_PCT = 80                                      # #1049, Normal Picsean
 CLASS_PCT = {1: (27, 27, 13, 16, 20),            # stage index -> per class_id
              3: (60, 60, 45, 51, 45),
-             4: (50, 50, 37, 50 * MIRE_PCT // 100, 37)}
-EASY_CLASS_PCT = {4: {3: 50}}                     # #1049: Easy Picsean untouched
+             4: (50, 50, 37, 50 * MIRE_PCT // 100, 37),
+             5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
+             6: (68, 68, 43, 47, 51)}             # #1080: Corvin 85% of 51, Picsean 70%
+EASY_CLASS_PCT = {4: {3: 50},                     # #1049: Easy Picsean untouched
+                  5: {4: 24},                     # #1079/#1080: Easy takes the same share
+                  6: {2: 43, 3: 47}}
 RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
-HIT_PCT = {0: 50, 1: 27, 2: 25, 3: 60, 4: 50, 5: 50, 6: 80, 7: 100}
+HIT_PCT = {0: 50, 1: 27, 2: 25, 3: 60, 4: 50, 5: 42, 6: 68, 7: 100}
 
 
 def put_fix8(pb, address, pixels):
@@ -104,6 +111,21 @@ def hit_once(pb, carry):
     return lost, after
 
 
+def measure(pb):
+    """(raw, lost, carry) for one soaked hit, bracketed by raw controls.
+
+    The hero's raw loss can change mid-fight (on the stage-7 Sun Golem a
+    shot cost 7 and then 3 from Sauran's check on), and a share read
+    against the wrong raw is garbage: retry until both controls agree."""
+    for _ in range(4):
+        raw, _ = hit_once(pb, SOAK_OFF)
+        lost, carry = hit_once(pb, 0)
+        again, _ = hit_once(pb, SOAK_OFF)
+        if raw == again:
+            return raw, lost, carry
+    raise AssertionError(f"raw loss kept changing ({raw} then {again})")
+
+
 def main():
     bad = []
     for stage in sorted(HIT_PCT):
@@ -116,8 +138,7 @@ def main():
                       f"(want {HP_PCT[stage]}) {'ok' if ok else 'FAIL'}")
                 if not ok:
                     bad.append(f"stage {stage + 1} HP {hp} != {HP_PCT[stage]}")
-            raw, _ = hit_once(pb, SOAK_OFF)
-            lost, carry = hit_once(pb, 0)
+            raw, lost, carry = measure(pb)
             assert raw > 0, f"stage {stage + 1}: the control shot did no damage"
             pct = (100 * lost + carry) / raw
             ok = pct == HIT_PCT[stage]
@@ -129,8 +150,7 @@ def main():
             for cls, want in enumerate(CLASS_PCT.get(stage, ())):
                 home = pb.memory[PL]
                 pb.memory[PL] = cls
-                raw, _ = hit_once(pb, SOAK_OFF)
-                lost, carry = hit_once(pb, 0)
+                raw, lost, carry = measure(pb)
                 pb.memory[PL] = home
                 pct = (100 * lost + carry) / raw
                 ok = pct == want
@@ -145,8 +165,7 @@ def main():
                 if stage in CLASS_PCT else HIT_PCT[stage]
             home = pb.memory[RUN_STATE + RS_DIFFICULTY]
             pb.memory[RUN_STATE + RS_DIFFICULTY] = EASY
-            raw, _ = hit_once(pb, SOAK_OFF)
-            lost, carry = hit_once(pb, 0)
+            raw, lost, carry = measure(pb)
             pb.memory[RUN_STATE + RS_DIFFICULTY] = home
             pct = (100 * lost + carry) / raw
             ok = raw == 1 and pct == want
@@ -160,8 +179,7 @@ def main():
                 home_cls = pb.memory[PL]
                 pb.memory[PL] = cls
                 pb.memory[RUN_STATE + RS_DIFFICULTY] = EASY
-                raw, _ = hit_once(pb, SOAK_OFF)
-                lost, carry = hit_once(pb, 0)
+                raw, lost, carry = measure(pb)
                 pb.memory[RUN_STATE + RS_DIFFICULTY] = home
                 pb.memory[PL] = home_cls
                 pct = (100 * lost + carry) / raw
@@ -177,7 +195,7 @@ def main():
         print(f"[colossus-relief] FAIL {bad}")
         return 1
     print("[colossus-relief] PASS Normal relief: stage 5/6 HP and stage 1-8 hit shares,"
-          " stage-2/4/5 per hero, Easy takes the same share of its half-heart")
+          " stage-2/4/5/6/7 per hero, Easy takes the same share of its half-heart")
     return 0
 
 
