@@ -69,7 +69,15 @@ try:
     pb.button_release('up')
     assert pb.memory[rs + 47] & 0x20, 'Raft could not reach the shrine reward'
     assert pb.memory[pl + 3] == before + 2
-    assert pb.memory[a['_room_major_reward_pending']] > 0
+    # The claim flag and the ceremony countdown are set in one loop pass,
+    # but room_start_major_reward does slow work (dialog_prepare_reward,
+    # tile loads) before it writes the countdown, so a frame can end
+    # between them: allow a few frames.
+    for _ in range(4):
+        if pb.memory[a['_room_major_reward_pending']] > 0:
+            break
+        step(1)
+    assert pb.memory[a['_room_major_reward_pending']] > 0, 'Claim started no reward ceremony'
     pb.screen.image.save(str(out / 'claim.png'))
     # The reward card opens about 180 frames after the claim; how many
     # exactly depends on where loop updates end (#646 moved it 5 frames).
