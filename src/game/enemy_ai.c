@@ -101,10 +101,24 @@ u8 enemy_try_step(entity_t *e, i8 dx, i8 dy) BANKED {
         // into a pocket no champion or cardinal projectile could reach,
         // leaving an otherwise-cleared sealed room permanently locked.
         if (!room_player_position_clear(nx, ny)) return 0;
-    } else if (!room_tile_walkable(room_tile_at_px(nx + 1,     ny + 1))
-        || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + 1))
-        || !room_tile_walkable(room_tile_at_px(nx + 1,     ny + ext_y))
-        || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + ext_y))) return 0;
+    } else {
+        if (!room_tile_walkable(room_tile_at_px(nx + 1,     ny + 1))
+            || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + 1))
+            || !room_tile_walkable(room_tile_at_px(nx + 1,     ny + ext_y))
+            || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + ext_y))) return 0;
+        // #1077: a 13px body's corner samples are 13px apart, so a
+        // one-tile (8px) hedge row, column or pillar fits between them and an
+        // Orc, Bomber, Warlock or Stone Sentinel slid into it. A wide axis
+        // also probes its midpoint. The Flutterbat keeps its perch.
+        if (e->ai_data[0] != ENEMY_FLUTTERBAT) {
+            if (ext_x == 14 && (!room_tile_walkable(room_tile_at_px(nx + 8, ny + 1))
+                || !room_tile_walkable(room_tile_at_px(nx + 8, ny + ext_y)))) return 0;
+            if (ext_y == 14 && (!room_tile_walkable(room_tile_at_px(nx + 1, ny + 8))
+                || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + 8)))) return 0;
+            if (ext_x == 14 && ext_y == 14
+                && !room_tile_walkable(room_tile_at_px(nx + 8, ny + 8))) return 0;
+        }
+    }
     e->x = FIX8(nx);
     e->y = FIX8(ny);
     return 1;
@@ -451,9 +465,12 @@ static void teleport_tick(entity_t *e, const enemy_def_t *def) {
             if (adx + ady < 16) continue;          // never on top of you
             if (nx < 8 || nx >= (i16)(room_world_width - 8)) continue;
             if (ny < 8 || ny >= (i16)(room_world_height - 8)) continue;
-            if (!room_tile_walkable(room_tile_at_px(nx + 4, ny + 4))) continue;
+            // #1078: the whole body must fit, as enemy_try_step will
+            // ask of every later step; one centre probe let a Shade appear
+            // with a corner in a wall and stand frozen there.
             e->x = FIX8(nx);
             e->y = FIX8(ny);
+            if (!enemy_try_step(e, 0, 0)) continue;
             e->ai_data[2] = 0;
             // The destination is generated around the hero, so materialize
             // immediately instead of waiting for a camera-sector transition
@@ -463,7 +480,11 @@ static void teleport_tick(entity_t *e, const enemy_def_t *def) {
             fx_spawn(SPR_FX_IMPACT, 2, nx, ny, 8);
             break;
         }
-        // No spot found: stay gone, retry in another 45 frames
+        // No spot found: stay gone (back in limbo), retry in another 45 frames
+        if (e->ai_data[2]) {
+            e->x = FIX8(80);
+            e->y = FIX8(200);
+        }
     }
 }
 
