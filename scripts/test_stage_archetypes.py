@@ -131,7 +131,25 @@ def generated_room(stage, seed=0xCAFE1234, screenshot=None, probe=None,
     select_rom_topology(ROM)
     addrs = symbol_addresses(ROM)
     pb, _ram, _entry = boot_to_stage(ROM, addrs, stage, difficulty, 0)
+    tiles = enter_cell(pb, addrs, stage, seed, local_room, dungeon_phase, pre_cross)
+    if screenshot is not None:
+        screenshot.parent.mkdir(exist_ok=True)
+        pb.screen.image.save(screenshot)
+    if probe is not None:
+        probe(pb, tiles)
+    if keep_running:
+        return pb
+    pb.stop(save=False)
+    return tiles
 
+
+def enter_cell(pb, addrs, stage, seed, local_room=None, dungeon_phase=0, pre_cross=None):
+    """Walk a live stage run into one graph cell of the seed's dungeon.
+
+    The hero is moved to the cell's real predecessor and crosses the shared
+    door, so the room is generated and entered as in play. Used by
+    generated_room() on a fixture boot and by balance_arena.py's mini-boss
+    slices on a progression-matched checkpoint. Returns the room's tiles."""
     # Mission and hidden-secret roles are seed-first. Choose a normal wide
     # court when callers want stage identity, while explicit role/fixture
     # tests can still request an exact local cell.
@@ -178,16 +196,7 @@ def generated_room(stage, seed=0xCAFE1234, screenshot=None, probe=None,
     # counter changes. Select the requested paired-switch state at that
     # observable boundary, before the destination role is prepared.
     pb.memory[RS + 28] = dungeon_phase
-    tiles = wait_for_generated_room(pb)
-    if screenshot is not None:
-        screenshot.parent.mkdir(exist_ok=True)
-        pb.screen.image.save(screenshot)
-    if probe is not None:
-        probe(pb, tiles)
-    if keep_running:
-        return pb
-    pb.stop(save=False)
-    return tiles
+    return wait_for_generated_room(pb)
 
 
 def tile(tiles, x, y):

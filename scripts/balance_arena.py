@@ -18,6 +18,12 @@ Checkpoint kinds:
   boss  live Colossus arena; ends on the kill, death, or --boss-frames.
   entry first room of the stage; ends when its hostiles are gone (room
         clear), on death, or --room-frames.
+  warden, deep_warden
+        the stage's two mini-boss rooms (mission roles "warden" and
+        "deep_warden"). The stage's entry checkpoint is loaded, so the hero
+        is the same progression-matched one, and walks through the real door
+        into that run's mini-boss cell (test_stage_archetypes.enter_cell).
+        Ends like entry: room clear, death, or --boss-frames.
 
 Start jitter (#967): before the pilot's first decision each slice idles a
 number of frames drawn from --jitter-span by a hash of (seed, hero, stage,
@@ -205,6 +211,26 @@ def noi_symbols(rom: Path) -> dict[str, int]:
     return out
 
 
+MINIBOSS_KINDS = ("warden", "deep_warden")
+KINDS = ("boss", "entry") + MINIBOSS_KINDS
+
+
+def enter_miniboss(env, stage: int, kind: str) -> dict:
+    """Walk the checkpoint's hero into its own run's mini-boss cell."""
+    os.environ["QUINTRA_TEST_ROM"] = str(env.rom)
+    import test_stage_archetypes as tsa
+    from quintra_topology import dungeon_size, mission_graph
+    rs = env.addrs["_run_state"]
+    mem = env.pb.memory
+    seed = int.from_bytes(bytes(mem[rs + 2 + i] for i in range(4)), "little")
+    cell = mission_graph(dungeon_size(stage - 1), seed, stage - 1)[kind]
+    env.pb.button_release("a")
+    tsa.enter_cell(env.pb, tsa.symbol_addresses(env.rom), stage - 1, seed, cell)
+    env._held = 0
+    assert mem[rs + 1] == tsa.STAGE_START[stage - 1] + cell, f"not in {kind} cell {cell}"
+    return env.observe()
+
+
 def run_slice(task: dict) -> dict:
     from quintra_pyboy_env import QuintraPyBoyEnv
     from run_pyboy_checkpoints import controller_action
@@ -216,6 +242,8 @@ def run_slice(task: dict) -> dict:
     try:
         obs = env.load_state(task["state"])
         mem = env.pb.memory
+        if task["kind"] in MINIBOSS_KINDS:
+            obs = enter_miniboss(env, task["stage"], task["kind"])
         if task.get("will_cap"):
             # #210: force WILL_LEVEL_CAP (1 + Waygear bits 0-2 owned), and
             # with it Wolfkin's Claw Sword form (CLAW_FORM = cap - 1). Other
@@ -321,8 +349,10 @@ def run_slice(task: dict) -> dict:
             if hp == 0 or terminal:
                 outcome = "won" if obs["victory"] else "died"
                 break
-            if kind == "entry":
-                live = [e for e in obs["hostiles"] if not e["giant"]]
+            if kind == "entry" or kind in MINIBOSS_KINDS:
+                # A mini-boss room is clear only once its Warden is down too.
+                live = [e for e in obs["hostiles"]
+                        if kind in MINIBOSS_KINDS or not e["giant"]]
                 seen_hostile |= bool(live)
                 clear_frames = clear_frames + 1 if (seen_hostile and not live) else 0
                 if clear_frames >= 30:
@@ -372,7 +402,7 @@ def main() -> int:
                     choices=SKILLS)
     ap.add_argument("--heroes", nargs="+", default=list(CHAMPIONS), choices=CHAMPIONS)
     ap.add_argument("--stages", default="1-9")
-    ap.add_argument("--kinds", nargs="+", default=["boss", "entry"], choices=("boss", "entry"))
+    ap.add_argument("--kinds", nargs="+", default=["boss", "entry"], choices=KINDS)
     ap.add_argument("--seeds", type=int, default=4)
     ap.add_argument("--seed-base", type=int, default=1)
     ap.add_argument("--difficulty", choices=("normal", "easy"), default="normal")
@@ -398,14 +428,15 @@ def main() -> int:
         for hero in args.heroes:
             for stage in parse_stages(args.stages):
                 for kind in args.kinds:
-                    state = args.state_dir / f"quintra-stage-{stage:02d}-{kind}-{hero}{suffix}.pyboy"
+                    src = "entry" if kind in MINIBOSS_KINDS else kind
+                    state = args.state_dir / f"quintra-stage-{stage:02d}-{src}-{hero}{suffix}.pyboy"
                     if not state.exists():
                         raise SystemExit(f"missing {state}; run make_stage_states.py first")
                     for i in range(args.seeds):
                         tasks.append(dict(rom=str(args.rom), state=str(state), skill=skill,
                                           cls=CHAMPIONS.index(hero), stage=stage, kind=kind,
                                           seed=args.seed_base + i,
-                                          frames=args.boss_frames if kind == "boss" else args.room_frames,
+                                          frames=args.room_frames if kind == "entry" else args.boss_frames,
                                           will_cap=args.will_cap, start=args.start,
                                           jitter_span=args.jitter_span))
     started = time.time()
