@@ -161,15 +161,17 @@ def main():
     for _ in range(64): pb.tick()
     assert pb.memory[CAMERA_Y] == 0
     assert pb.memory[0xFF42] == ((pb.memory[ORIGIN_Y] << 3) & 0xFF)
-    # The live playfield identifies the region without replacing the walkable
-    # grass/path data that collision and procgen parity consume.
+    # The arrival card identifies the region without replacing the walkable
+    # grass/path data that collision and procgen parity consume. In a
+    # panning field it is pinned to the screen in the bark strip (#1011:
+    # window row 1, WY 128), not painted on the field's row 1.
     pb.memory[0xFF4F] = 0
-    assert bytes(pb.memory[0x9800 + 1 * 32 + 6:0x9800 + 1 * 32 + 14]) == \
-        bytes((76, 77, 78, 79, 80, 77, 81, 82)), \
-        "Riftwild lacks its tile-native in-play landmark"
+    assert bytes(pb.memory[0x9C00 + 1 * 32 + 6:0x9C00 + 1 * 32 + 14]) == \
+        bytes((76, 77, 78, 79, 80, 77, 81, 82)) and pb.memory[0xFF4A] == 128, \
+        "Riftwild lacks its arrival card in the window strip"
     pb.memory[0xFF4F] = 1
-    assert all((pb.memory[0x9800 + 1 * 32 + x] & 7) == 3 for x in range(6, 14)), \
-        "Riftwild landmark is not using the amber door palette"
+    assert all((pb.memory[0x9C00 + 1 * 32 + x] & 7) == 3 for x in range(6, 14)), \
+        "Riftwild card is not using the amber door palette"
     pb.memory[0xFF4F] = 0
     pb.screen.image.save(ROOT / "tmp" / "riftwild-arrival.png")
 
