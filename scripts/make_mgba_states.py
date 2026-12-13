@@ -53,7 +53,7 @@ def symbols(rom: Path) -> dict[str, int]:
                  "_room_world_height", "_procgen_current_room_is_large",
                  "_room_camera_x", "_room_camera_y",
                  "_room_puzzle_kind", "_room_puzzle_locked",
-                 "_attract_mute"):
+                 "_attract_mute", "_palette_veil"):
         match = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", text)
         if not match:
             raise RuntimeError(f"missing {name} in {rom.with_suffix('.noi')}")
@@ -122,6 +122,9 @@ def launch_generator(mgba: str, rom: Path, out: Path, addrs: dict[str, int],
         # #282: scripted gates commit on contact, like the PyBoy set
         # (attract_mute bit 1, ATTRACT_MUTE_EXIT_SKIP in exit_confirm.h).
         "QUINTRA_ATTRACT_MUTE_ADDR": str(addrs["_attract_mute"]),
+        # #1029: room rebuilds keep the LCD on behind a black palette veil;
+        # a save is display-safe only once the veil is down.
+        "QUINTRA_VEIL_ADDR": str(addrs["_palette_veil"]),
     })
     log_path = out / f".{champion}-{difficulty}.log"
     with log_path.open("wb", buffering=0) as log:

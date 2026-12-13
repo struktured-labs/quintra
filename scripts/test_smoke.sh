@@ -45,12 +45,15 @@ RC_ADDR=$(grep 'DEF _room_rune_count ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{pri
 RX_ADDR=$(grep 'DEF _room_rune_x ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 RY_ADDR=$(grep 'DEF _room_rune_y ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 RP_ADDR=$(grep 'DEF _room_rune_pitch ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
+# #1029: room rebuilds keep the LCD on behind a black palette veil.
+VEIL_ADDR=$(grep 'DEF _palette_veil ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 
 echo "[smoke] running $ROM under headless mGBA (run_state @ ${RS_ADDR:-unknown})..."
 unset DISPLAY WAYLAND_DISPLAY
 QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
     QUINTRA_OUT_DIR="$OUT_DIR" QUINTRA_RS_ADDR="$RS_ADDR" QUINTRA_PL_ADDR="$PL_ADDR" \
     QUINTRA_EN_ADDR="$EN_ADDR" QUINTRA_TM_ADDR="$TM_ADDR" QUINTRA_SCREEN_ADDR="$LS_ADDR" \
+    QUINTRA_VEIL_ADDR="$VEIL_ADDR" \
     QUINTRA_PUZZLE_KIND_ADDR="$PK_ADDR" QUINTRA_PUZZLE_LOCK_ADDR="$PLK_ADDR" \
     QUINTRA_WORLD_WIDTH_ADDR="$WW_ADDR" QUINTRA_WORLD_HEIGHT_ADDR="$WH_ADDR" \
     QUINTRA_SOCKET_X_ADDR="$SX_ADDR" QUINTRA_SOCKET_Y_ADDR="$SY_ADDR" \
