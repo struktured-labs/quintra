@@ -62,10 +62,33 @@ def shoot_dead(pb, ep):
     pb.memory[rr.PL + 15] = 120                  # the hero sits it out
 
 
+def pos(pb, ep):
+    return get16(pb, ep + 3), get16(pb, ep + 7)
+
+
+def clear_of(pb, x, y, skip=(), gap=20):
+    """No live body other than those in skip stands within gap px of (x, y)."""
+    for other in enemies(pb):
+        if other in skip:
+            continue
+        ox, oy = pos(pb, other)
+        if abs(ox - x) < gap and abs(oy - y) < gap:
+            return False
+    return True
+
+
+def isolated_first(pb, bodies):
+    """Bodies with no neighbour under the shot first: a shot spends its one
+    hit on the lowest overlapping slot, so a crowded target may not fall."""
+    alone = [ep for ep in bodies if clear_of(pb, *pos(pb, ep), skip=(ep,))]
+    return alone + [ep for ep in bodies if ep not in alone]
+
+
 def kill_real(pb, n, bodies=None):
     """Shoot n bodies dead, one at a time; return how many fell."""
     killed = 0
-    for ep in list(bodies if bodies is not None else enemies(pb))[:n]:
+    pool = list(bodies) if bodies is not None else isolated_first(pb, enemies(pb))
+    for ep in pool[:n]:
         before = pb.memory[rr.RS + RS_KILLS]
         shoot_dead(pb, ep)
         for _ in range(12):
@@ -88,10 +111,37 @@ def spawn_untagged(pb):
     for n in range(rr.ENTITY_SIZE):
         pb.memory[dst + n] = pb.memory[src + n]
     pb.memory[dst + 1] &= ~EF_ROOM_BODY & 0xFF
+    # Stand it on open floor clear of the pack, so the shot that fells it
+    # cannot spend itself on the body it was copied from.
+    sx, sy = pos(pb, src)
+    px, py = get16(pb, rr.PL + 9), get16(pb, rr.PL + 11)
+    spots = [(x, y) for y in range(24, 120, 8) for x in range(16, 140, 8)
+             if footprint_open(pb, x, y) and clear_of(pb, x, y, gap=24)
+             and (abs(x - px) >= 32 or abs(y - py) >= 32)]
+    assert spots, "no open floor for the extra body"
+    x, y = min(spots, key=lambda s: abs(s[0] - sx) + abs(s[1] - sy))
+    pb.memory[dst + 2] = 0
+    put16(pb, dst + 3, x)
+    pb.memory[dst + 6] = 0
+    put16(pb, dst + 7, y)
     pb.memory[dst + 27] = 4 + (dst - rr.EN) // rr.ENTITY_SIZE   # its own OAM slot
     count = addr("_entity_enemy_count")
     pb.memory[count] = pb.memory[count] + 1
     return dst
+
+
+ROOM_W, ROOM_H = 20, 17
+SOLID = (0, 2, 24)     # void, BGT_WALL, BGT_WALL_CRACK
+
+
+def footprint_open(pb, x, y):
+    for dx, dy in ((1, 1), (14, 1), (1, 14), (14, 14)):
+        tx, ty = (x + dx) >> 3, (y + dy) >> 3
+        if tx >= ROOM_W or ty >= ROOM_H:
+            return False
+        if pb.memory[rr.TM + ty * ROOM_W + tx] in SOLID:
+            return False
+    return True
 
 
 def ring(pb):
@@ -131,7 +181,12 @@ def main():
 
     # A body that is not the room's own (a wave, swarm or split) is not counted.
     extra = spawn_untagged(pb)
-    assert kill_real(pb, 1, [extra]) == 1, "the untagged body did not fall"
+    print(f"[partial-respawn] extra body at {pos(pb, extra)}, "
+          f"flags {pb.memory[extra + 1]:#04x}")
+    fell = kill_real(pb, 1, [extra])
+    assert fell == 1, ("the untagged body did not fall: type "
+                       f"{pb.memory[extra]} flags {pb.memory[extra + 1]:#04x} "
+                       f"hp {pb.memory[extra + 14]} kills {pb.memory[rr.RS + RS_KILLS]}")
     stamps = [t for t, i in ring(pb) if i == home and t]
     print(f"[partial-respawn] after an untagged kill: ring {ring(pb)}")
     assert not stamps, f"a body the room did not generate was counted: {stamps}"
