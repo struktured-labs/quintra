@@ -341,17 +341,20 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             }
             a = enemy_spawn(ENEMY_BLUE_CRAWLER, sx, sy);
             b = enemy_spawn(ENEMY_BLUE_CRAWLER, sx, sy);
+            // #1059: each fragment lands on a legal tile or not at all.
             if (a != 0xFF) {
                 entities[a].hp = 2;
                 entities[a].ai_data[1] = 90; // scatter beat
                 entities[a].ai_data[2] = ENEMY_AUX_OOZE_FRAGMENT;
-                enemy_try_step(&entities[a], -1, 0);
+                if (ooze_fragment_settle(a)) enemy_try_step(&entities[a], -1, 0);
+                else entity_kill(a);
             }
             if (b != 0xFF) {
                 entities[b].hp = 2;
                 entities[b].ai_data[1] = 90;
                 entities[b].ai_data[2] = ENEMY_AUX_OOZE_FRAGMENT;
-                enemy_try_step(&entities[b], 1, 0);
+                if (ooze_fragment_settle(b)) enemy_try_step(&entities[b], 1, 0);
+                else entity_kill(b);
             }
             // A still-piercing shot must see a fragment that landed past j.
             if (!shot_spent_for_split) combat_tail_rescan = 1;

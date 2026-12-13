@@ -9,12 +9,21 @@
 #include "render/tiles.h"
 #include "content.h"
 #include "game/enemy_def.h"
+#include "game/loop.h"
 
 // A Rift Ooze's two crawler fragments are real enemies: kill either before
 // their scatter clock ends, or they reverse course and reform a weakened ooze.
 // The merge reuses one fragment slot, so it remains safe at the 32-entity cap.
 void ooze_fragment_update(entity_t *e, u8 idx) BANKED {
     u8 i;
+    // #1059 backstop: a fragment that ends up inside a solid tile (a raised
+    // cairn, a regrown crystal, any placement the split missed) can neither
+    // move nor be shot. Dissolve it rather than let it hold the room's seal.
+    if ((((u8)loop_frame_counter ^ idx) & 15) == 0 && !ooze_fragment_pose_ok(idx)) {
+        fx_spawn(SPR_FX_IMPACT, 0x05, FIX8_TO_INT(e->x), FIX8_TO_INT(e->y), 14);
+        entity_kill(idx);
+        return;
+    }
     if (e->ai_data[1] != 0) {
         e->ai_data[1]--;
         // Scatter in the ordinary crawler cadence before the magnetic return.

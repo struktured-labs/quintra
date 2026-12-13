@@ -95,6 +95,10 @@ void cinder_pack_retire(void) BANKED;
 
 // Bank-6 split/reform behavior for marked Rift Ooze crawler fragments.
 void ooze_fragment_update(entity_t *e, u8 idx) BANKED;
+// #1059 (ooze_split.c): move a fresh split fragment to the nearest legal
+// tile, 0 if none; and whether a fragment's current pose is legal.
+u8 ooze_fragment_settle(u8 slot) BANKED;
+u8 ooze_fragment_pose_ok(u8 slot) BANKED;
 
 // Bank-6 formation behavior. Returns 1 only if another live Hornet makes
 // this a swarm; callers retain the original solo chaser otherwise.
