@@ -19,7 +19,7 @@ Every kill here is a real one (a player shot through combat_defeat_enemy),
 because that is where the count is taken.
 """
 import test_room_respawn as rr
-from test_stage_archetypes import addr, put16
+from test_stage_archetypes import put16
 from test_stage_archetypes import dungeon_predecessor, dungeon_size
 
 OPP = {"up": "down", "down": "up", "left": "right", "right": "left"}
@@ -77,71 +77,61 @@ def clear_of(pb, x, y, skip=(), gap=20):
     return True
 
 
-def isolated_first(pb, bodies):
-    """Bodies with no neighbour under the shot first: a shot spends its one
-    hit on the lowest overlapping slot, so a crowded target may not fall."""
-    alone = [ep for ep in bodies if clear_of(pb, *pos(pb, ep), skip=(ep,))]
-    return alone + [ep for ep in bodies if ep not in alone]
+EF_ON_SCREEN = 0x04
 
 
-def kill_real(pb, n, bodies=None):
-    """Shoot n bodies dead, one at a time; return how many fell."""
-    killed = 0
-    pool = list(bodies) if bodies is not None else isolated_first(pb, enemies(pb))
-    for ep in pool[:n]:
-        before = pb.memory[rr.RS + RS_KILLS]
-        shoot_dead(pb, ep)
-        for _ in range(12):
-            pb.tick()
-            if not (pb.memory[ep] == 2 and pb.memory[ep + 1] & EF_ACTIVE):
-                break
-        if pb.memory[rr.RS + RS_KILLS] != before:
-            killed += 1
+def targets(pb, bodies=None):
+    """Bodies a shot can reach, the ones with no neighbour under it first.
+
+    Combat only hits bodies flagged on screen (a Shade, a burrower and the
+    like hide by clearing that flag), and a shot spends its one hit on the
+    lowest overlapping slot, so a crowded or hidden body may not fall."""
+    pool = [ep for ep in (bodies if bodies is not None else enemies(pb))
+            if pb.memory[ep + 1] & EF_ON_SCREEN]
+    alone = [ep for ep in pool if clear_of(pb, *pos(pb, ep), skip=(ep,))]
+    return alone + [ep for ep in pool if ep not in alone]
+
+
+def fell(pb, ep):
+    """Shoot ep; True when it went down through the real kill path."""
+    before = pb.memory[rr.RS + RS_KILLS]
+    shoot_dead(pb, ep)
+    for _ in range(12):
+        pb.tick()
+        if not (pb.memory[ep] == 2 and pb.memory[ep + 1] & EF_ACTIVE):
+            break
     for _ in range(20):
         pb.tick()
+    return pb.memory[rr.RS + RS_KILLS] != before
+
+
+def alive(pb, ep):
+    return pb.memory[ep] == 2 and pb.memory[ep + 1] & EF_ACTIVE
+
+
+def kill_real(pb, n):
+    """Shoot n bodies dead, trying the next body when one does not fall."""
+    killed = 0
+    for ep in targets(pb):
+        if killed == n:
+            break
+        if alive(pb, ep) and fell(pb, ep):
+            killed += 1
     return killed
 
 
-def spawn_untagged(pb):
-    """Copy a live body into a free slot without the room tag (a wave body)."""
-    src = enemies(pb)[0]
-    free = [rr.EN + i * rr.ENTITY_SIZE for i in range(32)
-            if pb.memory[rr.EN + i * rr.ENTITY_SIZE] == 0]
-    dst = free[-1]
-    for n in range(rr.ENTITY_SIZE):
-        pb.memory[dst + n] = pb.memory[src + n]
-    pb.memory[dst + 1] &= ~EF_ROOM_BODY & 0xFF
-    # Stand it on open floor clear of the pack, so the shot that fells it
-    # cannot spend itself on the body it was copied from.
-    sx, sy = pos(pb, src)
-    px, py = get16(pb, rr.PL + 9), get16(pb, rr.PL + 11)
-    spots = [(x, y) for y in range(24, 120, 8) for x in range(16, 140, 8)
-             if footprint_open(pb, x, y) and clear_of(pb, x, y, gap=24)
-             and (abs(x - px) >= 32 or abs(y - py) >= 32)]
-    assert spots, "no open floor for the extra body"
-    x, y = min(spots, key=lambda s: abs(s[0] - sx) + abs(s[1] - sy))
-    pb.memory[dst + 2] = 0
-    put16(pb, dst + 3, x)
-    pb.memory[dst + 6] = 0
-    put16(pb, dst + 7, y)
-    pb.memory[dst + 27] = 4 + (dst - rr.EN) // rr.ENTITY_SIZE   # its own OAM slot
-    count = addr("_entity_enemy_count")
-    pb.memory[count] = pb.memory[count] + 1
-    return dst
-
-
-ROOM_W, ROOM_H = 20, 17
-SOLID = (0, 2, 24)     # void, BGT_WALL, BGT_WALL_CRACK
-
-
-def footprint_open(pb, x, y):
-    for dx, dy in ((1, 1), (14, 1), (1, 14), (14, 14)):
-        tx, ty = (x + dx) >> 3, (y + dy) >> 3
-        if tx >= ROOM_W or ty >= ROOM_H:
-            return False
-        if pb.memory[rr.TM + ty * ROOM_W + tx] in SOLID:
-            return False
-    return True
+def kill_untagged(pb):
+    """Strip the room tag from one body, as a wave, swarm or split body
+    carries none, and shoot it dead. Returns its slot, or None."""
+    for ep in targets(pb):
+        if not alive(pb, ep):
+            continue
+        pb.memory[ep + 1] &= ~EF_ROOM_BODY & 0xFF
+        if fell(pb, ep):
+            return ep
+        if alive(pb, ep):
+            pb.memory[ep + 1] |= EF_ROOM_BODY        # still up: put it back
+    return None
 
 
 def ring(pb):
@@ -163,13 +153,13 @@ def bounce(pb, addrs, dirs):
 
 
 def main():
-    pb, addrs, local = rr.pick_combat_room()
+    pb, addrs, local = rr.pick_combat_room(min_pack=4)
     home = rr.room_of(pb)
     for _ in range(20):
         pb.tick()
     pack = rr.count_enemies(pb)
     print(f"[partial-respawn] room {home} pack {pack}")
-    assert pack >= 3, pack
+    assert pack >= 4, pack
 
     _, direction_id = dungeon_predecessor(local, dungeon_size(0), 0xCAFE1234, 0)
     first = OPP[DIRS[direction_id]]
@@ -180,13 +170,8 @@ def main():
     assert len(tagged) == pack, "generation did not tag the room's own bodies"
 
     # A body that is not the room's own (a wave, swarm or split) is not counted.
-    extra = spawn_untagged(pb)
-    print(f"[partial-respawn] extra body at {pos(pb, extra)}, "
-          f"flags {pb.memory[extra + 1]:#04x}")
-    fell = kill_real(pb, 1, [extra])
-    assert fell == 1, ("the untagged body did not fall: type "
-                       f"{pb.memory[extra]} flags {pb.memory[extra + 1]:#04x} "
-                       f"hp {pb.memory[extra + 14]} kills {pb.memory[rr.RS + RS_KILLS]}")
+    extra = kill_untagged(pb)
+    assert extra is not None, "no untagged body fell to a shot"
     stamps = [t for t, i in ring(pb) if i == home and t]
     print(f"[partial-respawn] after an untagged kill: ring {ring(pb)}")
     assert not stamps, f"a body the room did not generate was counted: {stamps}"
