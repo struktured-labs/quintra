@@ -15,7 +15,13 @@ that a stage-7 change leaves its neighbour alone.
 
 Per hero on stage 2 (player.class_id poked before the shots): Corvin and
 Vespine keep 3/4 of the share (#815, #936), and on stage 2 only Corvin keeps
-67% and Picsean 60% of that (#957): 27, 27, 13, 16, 20.
+67% and Picsean 60% of that (#957): 27, 27, 13, 16, 20. On stage 4 Picsean
+keeps 85% of the share (#1030): 60, 60, 45, 51, 45.
+
+Easy (#1038): run_state.difficulty poked to Easy, the same shot is capped
+at one half-heart and then takes the same share, so an Easy hit never costs
+more than the Normal one. It used to skip the share (100%), which made
+Easy's Verdant Colossus deadlier than Normal's for Corvin and Picsean.
 
 The hit share is measured, not read: one hostile shot lands with the cut
 off (FIGHT_SOAK_OFF) for the raw loss T, then the same shot with an empty
@@ -32,7 +38,10 @@ CARRY = addr("_colossus_soak_carry")
 SOAK_OFF = 0xFF
 SHOT_DAMAGE = 8
 HP_PCT = {4: 114, 5: 102}                       # stage index -> Normal HP
-CLASS_PCT = {1: (27, 27, 13, 16, 20)}             # stage index -> per class_id
+CLASS_PCT = {1: (27, 27, 13, 16, 20),            # stage index -> per class_id
+             3: (60, 60, 45, 51, 45)}
+RUN_STATE = addr("_run_state")
+RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
 HIT_PCT = {0: 50, 1: 27, 2: 25, 3: 60, 4: 50, 5: 50, 6: 80, 7: 100}
 
 
@@ -112,12 +121,29 @@ def main():
                       f"{'ok' if ok else 'FAIL'}")
                 if not ok:
                     bad.append(f"stage {stage + 1} class {cls} share {pct:g}% != {want}%")
+            # Easy: one half-heart, then the hero's own share of it.
+            assert pb.memory[RUN_STATE + RS_BOSSES] == stage, "run_state layout moved"
+            want = CLASS_PCT.get(stage, ())[pb.memory[PL]] \
+                if stage in CLASS_PCT else HIT_PCT[stage]
+            home = pb.memory[RUN_STATE + RS_DIFFICULTY]
+            pb.memory[RUN_STATE + RS_DIFFICULTY] = EASY
+            raw, _ = hit_once(pb, SOAK_OFF)
+            lost, carry = hit_once(pb, 0)
+            pb.memory[RUN_STATE + RS_DIFFICULTY] = home
+            pct = (100 * lost + carry) / raw
+            ok = raw == 1 and pct == want
+            print(f"[colossus-relief] stage {stage + 1} Easy raw {raw} -> lost {lost} "
+                  f"carry {carry}: {pct:g}% (want 1 half-heart at {want}%) "
+                  f"{'ok' if ok else 'FAIL'}")
+            if not ok:
+                bad.append(f"stage {stage + 1} Easy raw {raw} share {pct:g}% != {want}%")
         finally:
             pb.stop(save=False)
     if bad:
         print(f"[colossus-relief] FAIL {bad}")
         return 1
-    print("[colossus-relief] PASS Normal relief: stage 5/6 HP and stage 1-8 hit shares, stage-2 per hero")
+    print("[colossus-relief] PASS Normal relief: stage 5/6 HP and stage 1-8 hit shares,"
+          " stage-2/4 per hero, Easy takes the same share of its half-heart")
     return 0
 
 
