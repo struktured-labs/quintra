@@ -10,6 +10,7 @@ import re
 from importlib.metadata import version
 from pathlib import Path
 
+import pilot_puzzles
 from quintra_pyboy_env import (
     ACTION_A, ACTION_B, ACTION_DOWN, ACTION_LEFT, ACTION_RIGHT, ACTION_UP,
     DEFAULT_ROM, ROOM_WIDE_H, ROOM_WIDE_W, QuintraPyBoyEnv,
@@ -1223,6 +1224,7 @@ def reset_pilot() -> None:
     _trips.clear()
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
                    last_pad=0, trail=[], detour=None)
+    pilot_puzzles.reset()
 
 
 def dash_macro(obs: dict, pad: int) -> None:
@@ -1465,8 +1467,12 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         _will_press = 0
         return _will_lane | ACTION_A
     _evade["best_hit"] = EVADE_HORIZON + 1
-    action = evade_filter(
-        obs, break_dither(obs, _controller_action(obs, elapsed), elapsed))
+    # #1061: a locked Trial puzzle (Prism / Rune / Sun) comes first, outside
+    # the dither breaker: a strike waits in place for the puzzle to answer.
+    action = pilot_puzzles.puzzle_action(obs, elapsed)
+    if action is None:
+        action = break_dither(obs, _controller_action(obs, elapsed), elapsed)
+    action = evade_filter(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the

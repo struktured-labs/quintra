@@ -186,6 +186,8 @@ scripts/test_powerup_phase2.py
 scripts/test_powerup_roulette.py
 scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py
+scripts/test_pilot_puzzles.py
+scripts/test_pilot_puzzle_rooms.py
 scripts/test_procgen_parity.py
 scripts/test_pyboy_env.py
 scripts/test_quest_guidance.py

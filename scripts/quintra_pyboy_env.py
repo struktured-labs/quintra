@@ -21,6 +21,8 @@ from typing import Any
 
 from pyboy import PyBoy
 
+from pilot_puzzles import PUZZLE_SYMBOLS, read_puzzle
+
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ROM = ROOT / "rom" / "working" / "quintra.gbc"
@@ -85,7 +87,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hexa_spotlight_limb", "_hexa_phase", "_hexa_limb_state",
                  "_hexa_limb_ox", "_hexa_limb_oy",
                  # #940: the hero's status and Confusion's d-pad remap.
-                 "_player_status_kind", "_confusion_mode"):
+                 "_player_status_kind", "_confusion_mode",
+                 # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
+                 *PUZZLE_SYMBOLS):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
         if found:
             result[name] = int(found.group(1), 16)
@@ -481,6 +485,9 @@ class QuintraPyBoyEnv:
             "projectiles": projectiles,
             "pickups": pickups,
             "hazards": self._hazards(mem),
+            # #1061: the room's Trial puzzle (Prism Toggle barriers, Rune
+            # Sequence plates, Sun Lattice vanes), as drawn on screen.
+            "puzzle": read_puzzle(mem, self.addrs),
         }
 
     # Hexa Dragmar (#839). The core entity sits at (72, 40), but in phase 0
