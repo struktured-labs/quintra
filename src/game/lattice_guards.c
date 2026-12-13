@@ -68,6 +68,12 @@ static void retheme(u8 slot, u8 id) {
         : (u8)((6 << 4) | 6);
 }
 
+/* The ordinary pack species a capped specialist becomes, or 0xFF: the
+   same filler capped_keep_body uses, for a cap applied at the pick (#1010). */
+u8 capped_species(u8 from) BANKED {
+    return filler(from);
+}
+
 void lattice_keep_guards(void) BANKED {
     u8 from = room_roster_primary, to, i;
     if (room_roster_kind == ROOM_ROSTER_MIXED || guard_ok(from)) return;
