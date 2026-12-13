@@ -339,6 +339,7 @@ _RIME_LANDMARKS = (0, 2, 5, 8, 11, 15, 17, 23)
 
 
 FORD_STAGE = 3
+TIDE_STAGE = 7
 
 
 def rime_cell_candidates(run_seed: int, stage: int) -> list[int]:
@@ -347,9 +348,10 @@ def rime_cell_candidates(run_seed: int, stage: int) -> list[int]:
     The cartridge takes the first candidate; if an ambient Dungeon Law
     altar owns it the floor has no chamber at all (altars are not mirrored
     here, so treat the first candidate as reserved either way). The Frost
-    Ford (#994) uses the same rule in Frost Vault: ford_cell_candidates.
+    Ford (#994) uses the same rule in Frost Vault: ford_cell_candidates,
+    and so does Bloodmoon's Tidewell: tide_cell_candidates.
     """
-    if stage not in (RIME_STAGE, FORD_STAGE):
+    if stage not in (RIME_STAGE, FORD_STAGE, TIDE_STAGE):
         return []
     return _deepest_free_cells(run_seed, stage)
 
@@ -408,6 +410,11 @@ def ford_cell_candidates(run_seed: int, stage: int) -> list[int]:
     return rime_cell_candidates(run_seed, stage) if stage == FORD_STAGE else []
 
 
+def tide_cell_candidates(run_seed: int, stage: int) -> list[int]:
+    """Mirror the Tidewell's pick: the Rime rule in Bloodmoon."""
+    return rime_cell_candidates(run_seed, stage) if stage == TIDE_STAGE else []
+
+
 KITE_STAGE = 3
 
 
@@ -423,7 +430,8 @@ def rime_reserved_cells(run_seed: int, stage: int) -> set[int]:
     """The cells that host an authored chamber: the first candidate of the
     Rime chamber (Verdant Hollow), the Crucible (Ember Depths), the Mire
     Ferry (Toxic Mire), the Frost Ford and the Kite Kennel (Frost Vault),
-    the Turret Churn (Shadow Keep) or the Tone Path (Golden Temple)."""
+    the Turret Churn (Shadow Keep), the Tone Path (Golden Temple) or the
+    Tidewell (Bloodmoon)."""
     return (set(rime_cell_candidates(run_seed, stage)[:1])
             | set(crux_cell_candidates(run_seed, stage)[:1])
             | set(ferry_cell_candidates(run_seed, stage)[:1])

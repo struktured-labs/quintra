@@ -175,7 +175,7 @@ void rune_echo_tick(void) BANKED {
 }
 
 void rune_row_prepare(u8 bit, u8 mix) BANKED {
-    u8 i, n, solved;
+    u8 n, solved;
     row_phase_bit = bit;
     row_contact = 0;
     room_row_progress = 0;

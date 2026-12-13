@@ -35,6 +35,7 @@
 #include "game/run_state.h"
 #include "game/secret_merchant.h"
 #include "game/tone_room.h"
+#include "game/tide_room.h"
 #include "render/hud.h"
 #include "render/rime_art.h"
 #include "render/text.h"
@@ -139,10 +140,12 @@ u8 rime_pick_cell(void) BANKED {
     // ford_cell_candidates.
     // Toxic Mire hosts the Mire Ferry (#996) with the Rime chamber's own
     // deepest-free-cell scan below. Mirrored by ferry_cell_candidates.
+    // Bloodmoon's Tidewell does too; mirrored by tide_cell_candidates.
     if (run_state.world_mode
         || (run_state.bosses_beaten != RIME_STAGE && !crux
             && run_state.bosses_beaten != FERRY_STAGE
-            && run_state.bosses_beaten != FORD_STAGE)) return 0xFF;
+            && run_state.bosses_beaten != FORD_STAGE
+            && run_state.bosses_beaten != TIDE_STAGE)) return 0xFF;
     mission_graph_ensure();
     size = run_state_dungeon_size();
     rime_entry = run_state_dungeon_entry_cell();
@@ -205,6 +208,7 @@ u8 rime_prepare(void) BANKED {
     if (run_state.bosses_beaten == CHURN_STAGE) return churn_prepare();
     if (run_state.bosses_beaten == FORD_STAGE) return ford_prepare();
     if (run_state.bosses_beaten == TONE_STAGE) return tone_prepare();
+    if (run_state.bosses_beaten == TIDE_STAGE) return tide_prepare();
     if (!procgen_current_room_is_large || room_world_width < ROOM_WIDE_W_PX
         || room_world_height < ROOM_WIDE_H_PX) return 0;
     // Decline (ordinary room) if something that must persist sits in the
@@ -293,6 +297,7 @@ void rime_reset(void) BANKED {
     if (rime_live == 5) { ford_reset(); return; }
     if (rime_live == 6) { kite_reset(); return; }
     if (rime_live == 7) { tone_reset(); return; }
+    if (rime_live == 8) { tide_reset(); return; }
     rime_restore();
     // Puzzle state only: HP, MP and run-long Pack charges are untouched.
     player.x = (i16)PX(1);
@@ -423,6 +428,7 @@ void rime_tick(void) BANKED {
     if (rime_live == 5) { ford_tick(); return; }
     if (rime_live == 6) { kite_tick(); return; }
     if (rime_live == 7) { tone_tick(); return; }
+    if (rime_live == 8) { tide_tick(); return; }
     new_monsters_in_room = 1;
     rime_frame++;
     if (room_freeze_beats && !(rime_frame & 3)) room_freeze_beats--;

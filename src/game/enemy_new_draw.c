@@ -198,6 +198,8 @@ static void rime_draw(void) {
         return;
     }
     xo_quad(rime_jx, rime_jy, t, (u8)(pal | 0x08));
+    /* Tidewell: the Jagger guards its crossing; the rest is BG tiles. */
+    if (rime_live == 8) return;
     if (rime_live == 3) { ferry_draw(); return; }
     if (rime_live == 2) {
         /* Ember Crucible (#325): one pedestal, the key (on its stand,
