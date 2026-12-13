@@ -5,6 +5,7 @@
 #include "audio/music.h"
 #include "core/types.h"
 #include "game/run_state.h"
+#include "game/procgen.h"
 #include "game/dungeon_director.h"
 #include "game/room.h"
 #include "game/boss_projectile.h"
@@ -73,7 +74,14 @@ void room_load_dynamic_fx_identity(void) BANKED {
     u8 stage = destination_stage();
     u8 town = RUN_ROOM_IS_TOWN(run_state.room_counter);
     room_load_return_identity();
-    tiles_load_stage_look(stage);       // scenery + terrain; shared look in towns/Riftwild
+    if (procgen_current_room_is_boss) {
+        // A Colossus arena keeps its old entry work exactly: its fight is
+        // phase-sensitive (test_oam_line_cap, test_oam_post_defeat), and the
+        // arena keeps its quiet floor and whatever walls VRAM already holds.
+        if (!run_state.world_mode && !town) tiles_load_stage_scenery(stage);
+    } else {
+        tiles_load_stage_look(stage);   // scenery + terrain; shared look in towns/Riftwild
+    }
     tiles_load_fx_sprites();
     status_effects_load();
     magic_room_enter();
