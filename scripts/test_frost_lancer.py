@@ -4,7 +4,7 @@
 from pathlib import Path
 
 from test_enemy_identity import generated_sprite, wait_for_obj_tile
-from test_stage_archetypes import EN, TM, generated_room
+from test_stage_archetypes import EN, TM, addr, generated_room
 
 
 ENTITY_SIZE = 28
@@ -35,6 +35,11 @@ def main():
     def probe(pb, _tiles):
         lancer = active_lancer(pb)
         if lancer is None:
+            return
+        # The planted charge below assumes the view starts at the field's
+        # origin. A wide field scrolled past it moves an off-view body back
+        # on screen, which reads as a broken charge: take the next seed.
+        if pb.memory[addr("_room_camera_x")] or pb.memory[addr("_room_camera_y")]:
             return
         seen.append(1)
 

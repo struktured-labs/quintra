@@ -26,6 +26,7 @@
 #include "game/crux_room.h"
 #include "game/ferry_room.h"
 #include "game/ford_room.h"
+#include "game/kite_room.h"
 #include "game/pack_alpha.h"
 #include "game/rime_room.h"
 #include "game/room.h"
@@ -118,6 +119,9 @@ static u8 cell_free(u8 c) {
     return mission_graph_cell_is_role(c) ? 0 : 1;
 }
 
+// For kite_pick_cell (#995), which scans in bank 39.
+u8 rime_cell_free(u8 c) BANKED { return cell_free(c); }
+
 u8 rime_pick_cell(void) BANKED {
     u8 size, c, crux;
     // Ember Depths hosts the Crucible (#325) through the same hooks. It
@@ -151,6 +155,10 @@ u8 rime_pick_cell(void) BANKED {
     }
     for (c = (u8)(size - 4); c >= 1; --c) {
         if (!cell_free(c)) continue;
+        // Frost Vault's Kite Kennel (#995) takes the next free cell below
+        // the Ford's (kite_pick_cell, bank 39, checks the stage; bank 30 is
+        // full).
+        kite_pick_cell(c);
         // An ambient Law altar owns this cell: the floor simply has no
         // chamber (never fall through, so the Python mirror stays exact).
         return law_lock_cell_is_altar(c) ? 0xFF : c;
@@ -188,6 +196,9 @@ static void rime_restore(void) {
 u8 rime_prepare(void) BANKED {
     u8 i, x, y, lost_alpha = 0;
     rime_live = 0;
+    // Every pocket reloads its art on entry: the Kite Kennel (#995) writes
+    // the Cinder Kite over the Jagger's bank-1 tile.
+    rime_art_ok = 0;
     if (run_state.bosses_beaten == CRUX_STAGE) return crux_prepare();
     if (run_state.bosses_beaten == FERRY_STAGE) return ferry_prepare();
     if (run_state.bosses_beaten == CHURN_STAGE) return churn_prepare();
@@ -253,7 +264,6 @@ u8 rime_prepare(void) BANKED {
     rime_jagger_hold = 0;
     rime_resets = 0;
     rime_frame = 0;
-    rime_art_ok = 0;
     rime_on_plate = 0;
     rime_inside = 0;
     rime_live = 1;
@@ -280,6 +290,7 @@ void rime_reset(void) BANKED {
     if (rime_live == 3) { ferry_reset(); return; }
     if (rime_live == 4) { churn_reset(); return; }
     if (rime_live == 5) { ford_reset(); return; }
+    if (rime_live == 6) { kite_reset(); return; }
     if (rime_live == 7) { tone_reset(); return; }
     rime_restore();
     // Puzzle state only: HP, MP and run-long Pack charges are untouched.
@@ -390,6 +401,7 @@ void rime_tick(void) BANKED {
     if (rime_live == 3) { ferry_tick(); return; }
     if (rime_live == 4) { churn_tick(); return; }
     if (rime_live == 5) { ford_tick(); return; }
+    if (rime_live == 6) { kite_tick(); return; }
     if (rime_live == 7) { tone_tick(); return; }
     new_monsters_in_room = 1;
     rime_frame++;

@@ -2,6 +2,7 @@
 #include "game/rime_room.h"
 #include "game/ferry_room.h"
 #include "game/ford_room.h"
+#include "game/kite_room.h"
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
@@ -87,6 +88,9 @@ u8 enemy_try_step(entity_t *e, i8 dx, i8 dy) BANKED {
         && ny + 8 < (i16)((FERRY_Y0 + FERRY_H) * 8)) return 0;
     // The Frost Ford (#994) runs to the field's bottom wall.
     if (rime_live == 5 && nx + 8 >= FORD_KEEP_X0 && ny + 8 >= FORD_KEEP_Y0)
+        return 0;
+    // So does the Kite Kennel (#995).
+    if (rime_live == 6 && nx + 8 >= KITE_KEEP_X0 && ny + 8 >= KITE_KEEP_Y0)
         return 0;
     if (nx + (ground ? 15 : ext_x) >= (i16)room_world_width
         || ny + (ground ? 15 : ext_y) >= (i16)room_world_height) return 0;

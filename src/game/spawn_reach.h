@@ -54,6 +54,11 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   #925): built and read only inside one shot sweep
 //                   (combat_player_shots), which never builds a room, and
 //                   dropped before every hit, whose reward snap may flood
+//   bytes 608..619  the Kite Kennel's room state (kite_room.h, #995): the
+//                   flood never queues past byte 607 and the fit maps run
+//                   only in Riftwild builds, which never host a Kennel;
+//                   kite_prepare rebuilds all 12 bytes on every entry, so a
+//                   reward snap inside the Kennel leaves them intact
 //   bytes 620..641  the Tone Path pocket's state (tone_room.h, #1013):
 //                   rebuilt by tone_prepare on every entry to its room, and
 //                   below byte 608 the flood holds every cell it can queue;
@@ -79,5 +84,6 @@ extern u16 reach_queue[];
 #define SCRATCH_MIRE_ESCAPE ((u8 *)reach_queue + 282)
 #define SCRATCH_FIT_MAPS    ((u8 *)reach_queue + 364)
 #define SCRATCH_CUT_LIST    ((u8 *)reach_queue + 364)
+#define SCRATCH_KITE        ((u8 *)reach_queue + 608)
 
 #endif

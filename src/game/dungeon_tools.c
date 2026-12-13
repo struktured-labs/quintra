@@ -46,9 +46,10 @@ u8 selected_tool;  // global so headless tests can read Pack focus
 // consumes it once after DISPLAY_ON; ordinary gameplay pays no polling call.
 static u8 pending_tool = 0xFF;
 
-// The Frost Ford (rime_live 5, #994) and the Tone Path (7, #1013) have no
-// Pipes: their one extra row, TOOL_PIPES, is RESET ROOM.
-#define NO_PIPES (rime_live == 5 || rime_live == 7)
+// The Frost Ford (rime_live 5, #994), the Kite Kennel (6, #995) and the
+// Tone Path (7, #1013) have no Pipes: their one extra row, TOOL_PIPES, is
+// RESET ROOM.
+#define NO_PIPES (rime_live >= 5)
 #define PIPES_ROW(t) ((t) == TOOL_PIPES && !NO_PIPES)
 
 static u8 tool_total(void) {

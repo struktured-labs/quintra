@@ -13,6 +13,7 @@
 #include "game/procgen.h"
 #include "game/puzzle.h"
 #include "game/rime_room.h"
+#include "game/kite_room.h"
 #include "game/secret_merchant.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -351,6 +352,7 @@ void puzzle_prepare_room(void) BANKED {
     rime_live = 0;
     room_freeze_beats = 0;
     rime_cell = 0xFF;
+    kite_cell = 0xFF;
     if (run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter)
         || procgen_current_room_is_boss || run_state.secret_pending
         || run_state_is_shop() || run_state_is_sanctuary()) return;
@@ -382,6 +384,11 @@ void puzzle_prepare_room(void) BANKED {
         // lore fixture. Ordinary courts still provide ample fuzzy secrets.
         // M1: the optional Rime chamber (Verdant Hollow only).
         if (local == rime_cell && rime_prepare()) {
+            room_puzzle_kind = PUZZLE_RIME_ROOM;
+            return;
+        }
+        // #995: Frost Vault's second pocket, the Kite Kennel.
+        if (local == kite_cell && kite_prepare()) {
             room_puzzle_kind = PUZZLE_RIME_ROOM;
             return;
         }

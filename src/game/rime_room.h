@@ -47,7 +47,8 @@
 
 extern u8 rime_live;            // 1 Rime chamber, 2 Ember Crucible (#325),
                                 // 3 Mire Ferry (#996), 4 Turret Churn (#997),
-                                // 5 Frost Ford (#994), 7 Tone Path (#1013)
+                                // 5 Frost Ford (#994), 6 Kite Kennel (#995),
+                                // 7 Tone Path (#1013)
 extern u8 rime_cell;            // chosen local cell this stage, 0xFF none
 extern u8 rime_charge;          // hero holds a Pipes charge (0/1)
 extern u8 room_freeze_beats;    // room-wide freeze clock (enemy_update gate)
@@ -56,6 +57,7 @@ extern u8 rime_jagger_hold;     // frames the Jagger waits after a reset
 extern u8 rime_resets;          // telemetry: resets this visit
 
 u8 rime_pick_cell(void) BANKED;
+u8 rime_cell_free(u8 c) BANKED;    // the pick's free-cell rule (#995)
 // Called by puzzle_prepare_room for a non-role cell; returns 1 when the
 // chamber was authored here.
 u8 rime_prepare(void) BANKED;
