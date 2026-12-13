@@ -10,9 +10,12 @@ takes the nearest other live hostile, on screen or off.
 
 * Unit: pick_target skips a shunned body for an off-screen one, comes back
   to it when the shun expires, and keeps it when nothing else is left.
-* QA repro (lane6's stage 4-5 sweep): Easy Picsean, stage-4 boss state, run
-  seed 0x13371337. Main parked at (214, 53) in room 102 for the rest of the
-  10,800-frame task; the pilot must now leave room 102 within FRAMES.
+* QA repro (lane6's stage 4-5 sweep): run seed 0x13371337, room 102. Main
+  parked Easy Picsean (stage-4 boss state) at (214, 53) there for the rest
+  of the 10,800-frame task. Once #1077 changed how Orcs and Shades move,
+  that route no longer reaches room 102, so the repro is Easy Corvin from
+  the stage-4 sanctuary state: it reaches room 102 at ~4,600, stalls there
+  at ~5,600, and must still leave within FRAMES (it leaves at ~7,630).
 * qa_sweep's enemy_in_wall now checks wide courts (#1059: a Rift Ooze
   fragment spawned inside a hedge sealed Easy Wolfkin's stage-4 room 94 for
   good). Synthetic: a frozen fragment is named, a perched Flutterbat, a body
@@ -33,7 +36,7 @@ import qa_sweep  # noqa: E402
 import run_pyboy_checkpoints as pilot  # noqa: E402
 
 STATES = ROOT / "tmp/stage-states"
-FRAMES = 9000            # fixed pilot leaves room 102 at ~8,175
+FRAMES = 9000            # the pilot leaves room 102 at ~7,630
 failures: list[str] = []
 
 
@@ -64,11 +67,11 @@ def unit() -> None:
     pilot.reset_pilot()
 
 
-def sweep(hero: str, seed: int, frames: int) -> list[dict]:
-    state = STATES / f"quintra-stage-04-boss-{hero}-easy.pyboy"
+def sweep(hero: str, seed: int, frames: int, kind: str = "boss") -> list[dict]:
+    state = STATES / f"quintra-stage-04-{kind}-{hero}-easy.pyboy"
     out = ROOT / f"tmp/pilot-dead-end/{hero}"
     task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(state),
-                kind="boss", name=f"easy-{hero}-s4-boss-{seed:08x}",
+                kind=kind, name=f"easy-{hero}-s4-{kind}-{seed:08x}",
                 run_seed=seed, frames=frames, shot_every=frames, out=str(out))
     events = qa_sweep.run_task(task).get("events", [])
     errors = [e for e in events if e["kind"] == "task_error"]
@@ -77,13 +80,13 @@ def sweep(hero: str, seed: int, frames: int) -> list[dict]:
     return events
 
 
-def picsean_leaves_room_102() -> None:
-    events = sweep("picsean", 0x13371337, FRAMES)
+def corvin_leaves_room_102() -> None:
+    events = sweep("corvin", 0x13371337, FRAMES, "sanctuary")
     rooms = [e["detail"] for e in events if e["kind"] == "room"]
     entered = any(d.split("->")[1].startswith("(102,") for d in rooms)
     left = any(d.split("->")[0].startswith("(102,") for d in rooms)
     check(entered, f"the route reaches room 102 (fixture check; rooms {rooms[-3:]})")
-    check(left, "Picsean leaves room 102 instead of parking at its east door")
+    check(left, "Corvin leaves room 102 instead of parking at its east door")
 
 
 def walled_fragment_is_named() -> None:
@@ -120,8 +123,8 @@ def walled_fragment_is_named() -> None:
 def main() -> int:
     print("[pilot-dead-end] pick_target passes over a shunned body")
     unit()
-    print("[pilot-dead-end] QA repro: Easy Picsean, stage 4 boss, seed 13371337")
-    picsean_leaves_room_102()
+    print("[pilot-dead-end] QA repro: Easy Corvin, stage 4 sanctuary, seed 13371337")
+    corvin_leaves_room_102()
     print("[pilot-dead-end] enemy_in_wall in a wide court (#1059)")
     walled_fragment_is_named()
     if failures:

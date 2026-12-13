@@ -66,9 +66,10 @@ def enemy_clear(tiles, x, y, enemy_id, hitbox):
     def tile(px, py):
         return tiles[py // 8][px // 8] & 0x7F
 
-    return all(tile(px, py) in WALKABLE for px, py in (
-        (x + 1, y + 1), (x + ext_x, y + 1),
-        (x + 1, y + ext_y), (x + ext_x, y + ext_y)))
+    # #1077: a wide (14 px) axis also probes its midpoint.
+    xs = (1, 8, ext_x) if ext_x == 14 else (1, ext_x)
+    ys = (1, 8, ext_y) if ext_y == 14 else (1, ext_y)
+    return all(tile(x + dx, y + dy) in WALKABLE for dx in xs for dy in ys)
 
 
 def main():
