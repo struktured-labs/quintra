@@ -129,6 +129,19 @@ void run_state_record_room_kills(u8 n) BANKED {
     run_state.room_clear_seq[i] = run_state.room_visit_seq;
 }
 
+// #1087: the room's own bodies, tagged once generation (and any cooled
+// despawn) is done. A wave, swarm or split spawned later starts untagged,
+// and entity_spawn clears the tag when a slot is reused.
+void run_state_mark_room_bodies(void) BANKED {
+    u8 i;
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        if (entities[i].type != ENT_ENEMY || !(entities[i].flags & EF_ACTIVE))
+            continue;
+        if (ENEMY_IS_IMMORTAL_BUBBLE(&entities[i])) continue;
+        entities[i].flags |= EF_ROOM_BODY;
+    }
+}
+
 // ROOM_RESPAWN_FULL despawns the pack; a kill count removes that many bodies
 // (from the top of the table) and carries the count into this visit. An
 // immortal Bubble is a room hazard, not a body, and is never counted.

@@ -668,4 +668,6 @@ void procgen_generate_current_room(void) BANKED {
         if (cooled) run_state_despawn_cooled_enemies(cooled);
         run_state_note_room_visit();
     }
+    // #1087: tag the bodies this room generated; only their deaths count.
+    run_state_mark_room_bodies();
 }

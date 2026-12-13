@@ -7,7 +7,8 @@ hero at one heart or less shrugged it off forever. Now:
 * above one heart it still leaves exactly one heart (no one-shot from full);
 * at one heart or less it is a killing blow: the normal death beat starts;
 * that killing blow goes through the usual revive path, so a Phoenix Thread
-  answers it (the thread is spent, the hero stands at half HP).
+  answers it (the thread is spent, the hero stands at half HP);
+* on Easy the scythe still never kills: one heart stays one heart.
 
 Each case releases a real mortal cast from the return-leg Reaper and steers
 the hero into the scythe itself; the other lanes are retired and the Reaper is
@@ -77,13 +78,13 @@ def take_scythe(pb, target, hp, phoenix=False):
     return pb.memory[PL + 2], pb.memory[death], pb.memory[INVENTORY]
 
 
-def run(case):
+def run(case, easy=0):
     out = {}
     stage = 0
     cell = return_cell(stage)
 
     def prepare(pb, _):
-        pb.memory[RS + 26] = 0                  # Normal
+        pb.memory[RS + 26] = easy               # 0 Normal, 1 Easy
         pb.memory[RS + 23] |= 1 << stage
         pb.memory[RS + 53] |= 1 << cell
 
@@ -118,8 +119,12 @@ def main():
           f'slot {slot:#04x}')
     assert hp == (HP_MAX + 1) >> 1 and not death and slot == 0xFF, \
         'the killing scythe did not go through the Phoenix Thread revive'
+    for start in (2, 1):
+        hp, death, _ = run((start,), easy=1)
+        print(f'[scythe-lethal] Easy hp {start} -> hp {hp}, death_timer {death}')
+        assert hp == start and not death, f'the scythe killed an Easy hero at hp {start}'
     print('[scythe-lethal] PASS one heart from above, lethal at one heart or '
-          'less, Phoenix Thread answers it')
+          'less on Normal, never on Easy, Phoenix Thread answers it')
 
 
 if __name__ == '__main__':

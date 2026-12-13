@@ -232,6 +232,7 @@ u8   run_state_room_on_cooldown(void) BANKED;
 void run_state_note_room_visit(void) BANKED;
 void run_state_record_room_clear(void) BANKED;
 void run_state_record_room_kills(u8 n) BANKED;
+void run_state_mark_room_bodies(void) BANKED;
 void run_state_despawn_cooled_enemies(u8 n) BANKED;
 
 #define DUNGEON_LAW_KIND_MASK 0x03
@@ -318,6 +319,6 @@ u8   run_state_riftwild_guard_screen(void) BANKED;
 u8   run_state_riftwild_guard_down(void) BANKED;
 void run_state_ensure_dungeon_law(void) BANKED;
 u16  run_state_enemies_killed_total(void);
-void run_state_record_enemy_kill(void) BANKED;
+void run_state_record_enemy_kill(u8 slot) BANKED;
 
 #endif

@@ -2157,10 +2157,6 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             run_state_record_room_clear();
             stage_perk_room_clear();   // +1 MP; Farfold relics (#256)
         }
-        // #1087: bodies that fell while others stand are remembered, so a
-        // quick leave and re-entry does not bring the whole pack back.
-        if (alive && alive < hostiles_prev)
-            run_state_record_room_kills((u8)(hostiles_prev - alive));
         hostiles_now = alive;
         hostiles_prev = alive;
     }

@@ -135,7 +135,7 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             if (run_state.bosses_beaten >= BOSSES_TO_WIN) pts = (u16)(pts << 1);
             score_add(pts);
         }
-        run_state_record_enemy_kill();
+        run_state_record_enemy_kill(j);
         if (eid == ENEMY_STAGE_REAPER) {
             run_state.dungeon_puzzles |= RUN_REAPER_CLEARED_BIT;
             run_state.powerup_shrines |= RUN_REAPER_RUN_BIT;
