@@ -481,9 +481,40 @@ _dither = {"box": None, "since": 0, "count": 0, "room": None,
            "trail": [], "detour": None}
 
 
-def _dither_nearest(obs: dict) -> dict:
+# #1052: a target the breaker keeps tripping on is passed over. In a sealed
+# wide court the nearest body can be one no pose reaches or hits: a Blue
+# Crawler in a hedge ring held Easy Wolfkin by the east door for 5,000+
+# frames (stage-4 room 94, seed FACEB00C); each detour walked to the ring and
+# gave up, and the next beat picked the same body while two survivors off
+# screen kept the room sealed. A detour that finds no route, or a second trip
+# on a target whose HP has not fallen, shuns it for SHUN_FRAMES; the pilot,
+# its detour and its escape step then take the nearest other live hostile,
+# on screen or not. With every hostile shunned they take the nearest again.
+SHUN_FRAMES = 900
+_shunned: dict = {}
+_trips: dict = {}
+
+
+def _target_key(obs: dict, enemy: dict) -> tuple:
+    return (obs.get("room"), obs.get("world_screen"), enemy.get("slot"))
+
+
+def _shun(obs: dict, enemy: dict, elapsed: int) -> None:
+    _shunned[_target_key(obs, enemy)] = elapsed + SHUN_FRAMES
+    _trips.pop(_target_key(obs, enemy), None)
+
+
+def pick_target(obs: dict, elapsed: int = 0) -> dict:
+    """The nearest hostile the breaker has not shunned (#1052)."""
     px, py = obs["x"], obs["y"]
-    return min(obs["hostiles"], key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+    welcome = [h for h in obs["hostiles"]
+               if _shunned.get(_target_key(obs, h), -1) <= elapsed]
+    return min(welcome or obs["hostiles"],
+               key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+
+
+def _dither_nearest(obs: dict, elapsed: int = 0) -> dict:
+    return pick_target(obs, elapsed)
 
 
 def _dither_detour(obs: dict, action: int, elapsed: int) -> int | None:
@@ -498,13 +529,16 @@ def _dither_detour(obs: dict, action: int, elapsed: int) -> int | None:
     if lane:
         return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
     step = route_to_hostile(obs, enemy, reach) & 0x0F
-    return ((action & ~0x0F & ~ACTION_A) | step) if step else None
+    if not step:
+        _shun(obs, enemy, elapsed)          # #1052: no route reaches it
+        return None
+    return (action & ~0x0F & ~ACTION_A) | step
 
 
-def _dither_escape(obs: dict, last_pad: int) -> int:
+def _dither_escape(obs: dict, last_pad: int, elapsed: int = 0) -> int:
     """A cardinal pad that moves the hero DITHER_MIN_TRAVEL px or more."""
     px, py = obs["x"], obs["y"]
-    near = min(obs["hostiles"], key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+    near = pick_target(obs, elapsed)
     if last_pad & (ACTION_UP | ACTION_DOWN):
         toward = ACTION_RIGHT if near["x"] >= px else ACTION_LEFT
         side = ACTION_LEFT if toward == ACTION_RIGHT else ACTION_RIGHT
@@ -566,14 +600,21 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
     _dither["count"] = count
     if jitter or elapsed - _dither["since"] >= DITHER_FRAMES:
         trail.clear()
-        _dither.update(box=None, detour=_dither_nearest(obs).get("slot"))
+        target = _dither_nearest(obs, elapsed)
+        key = _target_key(obs, target)
+        if key in _trips and target.get("hp", 0) >= _trips[key]:
+            _shun(obs, target, elapsed)     # #1052: tripped twice, no damage
+            target = _dither_nearest(obs, elapsed)
+            key = _target_key(obs, target)
+        _trips[key] = target.get("hp", 0)
+        _dither.update(box=None, detour=target.get("slot"))
         if _dither["detour"] is not None and "class_id" in obs:
             beat = _dither_detour(obs, action, elapsed)
             if beat is not None:
                 _dither["commit"] = DETOUR_FRAMES - 1
                 return beat
         _dither["detour"] = None
-        escape = _dither_escape(obs, _dither["last_pad"])
+        escape = _dither_escape(obs, _dither["last_pad"], elapsed)
         if escape:
             _dither.update(commit=DITHER_COMMIT - 1, pad=escape)
             return (action & ~0x0F) | escape
@@ -1151,6 +1192,8 @@ def reset_pilot() -> None:
     _world_arrival.update(screen=None, calls=0)
     _door_push.update(key=None, since=0)
     _taps.update(last_pad=0, press_at={})
+    _shunned.clear()
+    _trips.clear()
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
                    last_pad=0, trail=[], detour=None)
 
@@ -1517,8 +1560,7 @@ def _controller_action(obs: dict, elapsed: int) -> int:
         if step:
             return step | ACTION_A
     if obs["hostiles"]:
-        enemy = min(obs["hostiles"],
-                    key=lambda item: abs(item["x"] - px) + abs(item["y"] - py))
+        enemy = pick_target(obs, elapsed)
         if enemy.get("hexa_target"):
             # #839: Hexa's core only takes hits from phase 1; aim and stand
             # on the limb observe() chose. Body avoidance still uses obs.

@@ -12,7 +12,8 @@ on every flagged event), a contact sheet per task, and these detectors:
                 24 px box, same room, hostiles alive (catches 1-3 px shuttles)
   no_progress   room unchanged 4000 frames, not counting Colossus-fight frames
   in_wall       hero pose overlaps solid tiles 30 frames running
-  enemy_in_wall hostile centre on a solid tile 120 frames running
+  enemy_in_wall hostile centre on a solid tile 120 frames running (a wide
+                court: its hitbox centre on the world map, holding one pose)
   enemy_oob     hostile outside the room/world box
   oam_overflow  more than 10 OBJs on one scanline (hardware drops the rest)
   silence       audio exactly silent 300 frames running on a play screen
@@ -107,6 +108,52 @@ def no_progress_count(count: int, giant: bool) -> int:
     the count holds at 0, so it measures only the time after the fight.
     """
     return 0 if giant else count
+
+
+ENEMY_WALL_FRAMES = 120
+
+
+def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
+    """Count one frame of hostile ``h`` sitting in a wall; return the tile id
+    on the frame its run reaches ENEMY_WALL_FRAMES, else None.
+
+    #1059: a wide court (up to 31x31 tiles) is checked on its world map; the
+    compact 20x17 view alone missed a Rift Ooze fragment frozen in a hedge
+    for 6,500 frames. There the body's own hitbox centre counts (a 6x6
+    fragment's sprite-box centre, +8, sat on open floor beside it), and the
+    body must hold one pose: fliers cross hedges, and a Flutterbat perches
+    over one, so flyers are exempt. Compact rooms keep the old rule."""
+    hx, hy = h["x"], h["y"]
+    ww, wh = obs.get("world_width") or 160, obs.get("world_height") or 136
+    tiles, tw, th = obs["tiles"], 20, 17
+    cx, cy = (hx + 8) // 8, (hy + 8) // 8
+    hb = h.get("hitbox") or 0
+    wide = ww > 160 or wh > 136
+    if wide:
+        tw, th = ww // 8, wh // 8
+        tiles = [t & 0x7F for t in obs.get("world_tiles") or []]
+        if hb & 0x0F and hb >> 4:
+            cx = (hx + (hb >> 4) // 2) // 8
+            cy = (hy + (hb & 0x0F) // 2) // 8
+    if (obs.get("world_mode") or len(tiles) != tw * th
+            or not (0 <= cx < tw and 0 <= cy < th)):
+        return None
+    t = tiles[cy * tw + cx]
+    slot = h.get("slot", -1)
+    held = poses.get(slot) == (hx, hy)
+    poses[slot] = (hx, hy)
+    flyer = h.get("kind") in WALL_FLYERS
+    from run_pyboy_checkpoints import WALKABLE   # run_task imports it lazily
+    if t not in WALKABLE and t != 3 and (not wide or (held and not flyer)):
+        counts[slot] = counts.get(slot, 0) + 1
+        return t if counts[slot] == ENEMY_WALL_FRAMES else None
+    counts[slot] = 0
+    return None
+
+
+# content/src/ids.rs flyers: a Flutterbat rests in place, perched over a
+# hedge in a wide court, so a held pose on a solid tile is not stuck there.
+WALL_FLYERS = (2, 12)   # Hornet, Flutterbat
 
 
 POS_STALL_FRAMES = 600
@@ -295,6 +342,7 @@ def run_task(task: dict) -> dict:
         frozen = room_still = wall = 0
         stall_trail: list = []
         enemy_wall: dict[int, int] = {}
+        enemy_wall_pose: dict[int, tuple] = {}
         last_room = last_screen = None
         silent = 0
         clip = 0
@@ -366,19 +414,10 @@ def run_task(task: dict) -> dict:
                         if tag not in flagged:
                             flagged.add(tag)
                             event(frame, "enemy_oob", f"kind {h.get('kind')} at {(hx, hy)} world {ww}x{wh}")
-                    tiles = obs["tiles"]
-                    cx, cy = (hx + 8) // 8, (hy + 8) // 8
-                    if (not obs["world_mode"] and ww <= 160 and wh <= 136
-                            and 0 <= cx < 20 and 0 <= cy < 17):
-                        t = tiles[cy * 20 + cx]
-                        slot = h.get("slot", -1)
-                        if t not in WALKABLE and t != 3:
-                            enemy_wall[slot] = enemy_wall.get(slot, 0) + 1
-                            if enemy_wall[slot] == 120:
-                                event(frame, "enemy_in_wall",
-                                      f"kind {h.get('kind')} at {(hx, hy)} tile {t} room {key}")
-                        else:
-                            enemy_wall[slot] = 0
+                    t = enemy_wall_step(enemy_wall, enemy_wall_pose, obs, h)
+                    if t is not None:
+                        event(frame, "enemy_in_wall",
+                              f"kind {h.get('kind')} at {(hx, hy)} tile {t} room {key}")
                 if not obs["world_mode"]:
                     tiles_seen.update(obs["tiles"])
                 if obs["hp"] > obs["hp_max"]:
