@@ -13,8 +13,12 @@ void fight_stop_thaw(void) BANKED {
 }
 
 // Normal's first three Colossus fights cost this percent of their raw hits
-// (#661: the average-tier pilot could not survive them long enough to win;
-// Easy already caps every hit at one half-heart). Ember covers every Cinder
+// (#661: the average-tier pilot could not survive them long enough to win).
+// #1038: Easy takes the same share of its one-half-heart hit. Easy skipped
+// the cut, so once #951/#957 took Normal's stage-2 hit to 27% (16% for
+// Picsean) a flat half-heart made Easy's Verdant Colossus deadlier than
+// Normal's: average-tier Corvin and Picsean died in 32 and 36 of 48. Now an
+// Easy hit never costs more than the Normal one. Ember covers every Cinder
 // phase: projectiles, body, Kilnbacks and floor brands alike. Damage comes
 // in whole half-hearts, so the cut is carried as a remainder.
 // #202: one slot per stage; 100 leaves that Colossus's hits unchanged.
@@ -23,6 +27,7 @@ void fight_stop_thaw(void) BANKED {
 // #943: the stage-7 Sun Golem keeps 80 (at 100 it killed 70% of seeded
 // average-tier fights for every hero; the other Colossi median 45%).
 #define COLOSSUS_HIT_STAGES 9
+#define PICSEAN_FROST_PCT 85
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
     50, 27, 25,  60, 50, 50,  80, 100, 100 };
 // Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
@@ -33,7 +38,7 @@ u8 colossus_soak_carry;
 u8 fight_colossus_soak(u8 taken) BANKED {
     u16 v;
     u8 stage = run_state.bosses_beaten;
-    if (RUN_IS_EASY() || stage >= COLOSSUS_HIT_STAGES || colossus_soak_carry == FIGHT_SOAK_OFF
+    if (stage >= COLOSSUS_HIT_STAGES || colossus_soak_carry == FIGHT_SOAK_OFF
         || !run_state_is_boss_room()) return taken;
     v = colossus_hit_pct[stage];
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;
@@ -44,6 +49,9 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // 45 of 48 seeded fights at 27); there they keep 67% and 60% of it.
     if (stage == 1 && (player.class_id == 2 || player.class_id == 3))
         v = (u16)((v * (player.class_id == 2 ? 67u : 60u)) / 100u);
+    // #1030: Picsean is the stage-4 (Frost) outlier: 34 of 48 average-tier
+    // fights lost at 60, against Corvin 20 and Vespine 26.
+    if (stage == 3 && player.class_id == 3) v = (u16)((v * PICSEAN_FROST_PCT) / 100u);
     v = (u16)((u16)taken * v + colossus_soak_carry);
     colossus_soak_carry = (u8)(v % 100);
     return (u8)(v / 100);
