@@ -1,6 +1,8 @@
-#pragma bank 30
-// Pinned to cold bank 30 (next to will_maxfx): autobank (255) placed this
-// file in hot banks 1-2 and tripped the bank-1 emergency floor.
+#pragma bank 40
+// Pinned to cold bank 40, beside the Tone Path: autobank (255) placed this
+// file in hot banks 1-2 and tripped the bank-1 emergency floor, and its old
+// home, bank 30, sat on the 256 B floor beside will_maxfx (#1020). Every
+// entry point is BANKED and every helper static, so the move is code-neutral.
 // M1 Rime chamber: Rime Pipes (room-local freeze-all) + Stone Jagger
 // (invincible lane roamer). Spec: docs/superpowers/specs/
 // 2026-11-19-ultima-puzzle-depth.md, M1 + the 2026-11-20 M1 addendum.
@@ -156,8 +158,7 @@ u8 rime_pick_cell(void) BANKED {
     for (c = (u8)(size - 4); c >= 1; --c) {
         if (!cell_free(c)) continue;
         // Frost Vault's Kite Kennel (#995) takes the next free cell below
-        // the Ford's (kite_pick_cell, bank 39, checks the stage; bank 30 is
-        // full).
+        // the Ford's (kite_pick_cell, bank 39, also checks the stage).
         kite_pick_cell(c);
         // An ambient Law altar owns this cell: the floor simply has no
         // chamber (never fall through, so the Python mirror stays exact).
