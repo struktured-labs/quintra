@@ -133,8 +133,10 @@ def walled_fragment_is_named() -> None:
           "a Flutterbat perched over the hedge is not")
     check(run(frag, limit + 10, move=True) == [],
           "a body moving across the hedge is not")
-    check(run({**frag, "x": 216}, limit + 10) == [],
-          "a body beside the hedge is not (its hitbox centre is on floor)")
+    # #1097: a kind-0 fragment walks by the hero's rule; at x 216 its body
+    # row overlaps the pillar, a pose the game refuses. A tile clear is fine.
+    check(run({**frag, "x": 208}, limit + 10) == [],
+          "a body a tile clear of the hedge is not")
 
 
 def main() -> int:

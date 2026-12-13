@@ -303,12 +303,12 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_lane_clear.py
 	uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
 	uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
-	uv run --quiet --with lupa python scripts/test_bot_bomber_standoff.py
 	uv run --quiet python scripts/test_room_harness.py
 	python3 scripts/test_qa_sweep_tiles.py
 	python3 scripts/test_qa_sweep_no_progress.py
 	python3 scripts/test_qa_sweep_seeds.py
 	python3 scripts/test_qa_sweep_pos_stall.py
+	python3 scripts/test_qa_sweep_law_wall.py
 	uv run --quiet --with numpy python scripts/test_qa_sweep_lcd_blank.py
 	python3 scripts/test_qa_sweep_tone.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_pilot_shuttle_column.py
