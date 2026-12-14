@@ -104,6 +104,9 @@ jobs:
       - name: Scripts never hard-code /tmp (#1073)
         run: python3 scripts/check_no_tmp.py
 
+      - name: Auto release tag picks one due tag, never a reused beta
+        run: python3 tools/test_release_tag.py
+
       - name: Pilot WALKABLE matches the cart's room_tile_walkable (#861)
         run: python3 scripts/test_pilot_walkable.py
 
