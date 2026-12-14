@@ -590,10 +590,13 @@ void status_tick(void) BANKED {
     }
 
     for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
+        entity_t *e;
         u8 kind = enemy_status_kind[i];
-        if (kind == QSTATUS_NONE || !enemy_status_ticks[i]
-            || !(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
+        // Most slots carry no status: test that before taking the slot's
+        // address, a multiply by 28 each pass for all 32 (#1166).
+        if (kind == QSTATUS_NONE || !enemy_status_ticks[i]) continue;
+        e = &entities[i];
+        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
         enemy_status_ticks[i]--;
         if ((enemy_status_ticks[i] & 7) == (i & 7)
             && (e->flags & EF_ON_SCREEN))
