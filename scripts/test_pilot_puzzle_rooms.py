@@ -6,14 +6,15 @@ Trial room's shut doors, or chased a penned inmate, for the rest of a QA
 task. Three Trial rooms, each entered directly with
 generated_room on its seed (as qa_sweep's rime tasks start), so a change to
 the pilot's route through the stage cannot move the test (#1113). From
-there the pilot alone drives; nothing writes WRAM:
+there the pilot alone drives; nothing else writes WRAM:
 
   rime-0BADF00D   Verdant room 33, a mirrored Prism Toggle beside the Rime
                   chamber (lane 6's #1068 repro, Easy)
   s1 rune         stage 1, seed 0x54B82DF1, room 12: a Waystone Rune phrase
                   whose room seed picks the falling order (the pilot guesses
                   rising and learns from a dark plate)
-  s2 prism        stage 2, seed 0x7A11C0DE, room 27: a Waystone Prism Toggle
+  s2 prism        stage 2, seed 0x7A11C0DE, room 27: a Waystone Prism Toggle,
+                  its guards retired at the start (the inmate stays penned)
 
 The original repros (seed 0xDEC13001 rooms 13 and 30, played from the stage
 states) passed on #1100 but depended on the pilot's route there (#1113).
@@ -45,16 +46,29 @@ CASES = (
     ("rime-0BADF00D prism", ("rime", 0x0BADF00D, "easy"), 33, pp.PUZZLE_PRISM, 1600),
     # stage index, seed, local cell, difficulty: room = STAGE_START + cell
     # Seeds from test_prism_toggle's search (quintra_topology.puzzle_slot_kind).
-    ("s1 rune", ("room", 0, 0x54B82DF1, 12, "normal"), 12, pp.PUZZLE_RUNE, 3000),
-    ("s2 prism", ("room", 1, 0x7A11C0DE, 7, "normal"), 27, pp.PUZZLE_PRISM, 3000),
+    ("s1 rune", ("room", 0, 0x54B82DF1, 12, "normal", False), 12, pp.PUZZLE_RUNE, 3000),
+    ("s2 prism", ("room", 1, 0x7A11C0DE, 7, "normal", True), 27, pp.PUZZLE_PRISM, 3000),
 )
 
 
-def room_start(stage: int, seed: int, cell: int, difficulty: str, out: Path) -> Path:
-    """Enter the seeded puzzle room itself, as qa_sweep's rime tasks do."""
+def room_start(stage: int, seed: int, cell: int, difficulty: str,
+               solver_only: bool, out: Path) -> Path:
+    """Enter the seeded puzzle room itself, as qa_sweep's rime tasks do.
+
+    solver_only retires every hostile but the Prism's penned inmate once, at
+    the start: this case tests the solver, and whether the pilot wins the
+    guard fight first moved with frame timing (#1107 left the hero pinned at
+    1 HP beside a guard it never kills). The Rime case keeps its guards."""
     import test_stage_archetypes as tsa
     pb = tsa.generated_room(stage, seed, local_room=cell, keep_running=True,
                             difficulty=difficulty)
+    if solver_only:
+        inmate = pb.memory[tsa.addr("_prism_inmate_idx")]
+        for i in range(32):
+            ep = tsa.addr("_entities") + i * 28
+            if i != inmate and pb.memory[ep] == 2 and pb.memory[ep + 1] & 1:
+                pb.memory[ep] = pb.memory[ep + 1] = 0
+        pb.tick()
     path = out / "start.state"
     with open(path, "wb") as f:
         pb.save_state(f)
