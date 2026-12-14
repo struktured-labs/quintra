@@ -1,4 +1,4 @@
-#pragma bank 40   /* off bank 11 for headroom (#1019) */
+#pragma bank 38   /* off bank 11 for headroom (#1019); off bank 40 for the line cap (#1202) */
 
 #include <gb/gb.h>
 
