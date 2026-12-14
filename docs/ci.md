@@ -87,12 +87,31 @@ playtest tag such as `v0.20.20-beta34`. A playtest tag is published as a
 prerelease. Other suffixed tags are ignored. The workflow does not run on
 pull requests or on ordinary pushes to `main`.
 
-1. Bump `QUINTRA_VERSION` and add `docs/releases/vX.Y.Z.md` when that tag
-   should carry those notes. Do not commit `rom/working/quintra.gbc`, and do
-   not put a cartridge SHA back into `tools/build_itch_web.sh`. The script
-   hashes the cartridge it was just given.
-2. Tag the release commit and push the tag:
-   `git tag vX.Y.Z && git push origin vX.Y.Z`.
+Nobody needs to push the tag: merging the release-prep PR is enough.
+
+1. Open and merge a release-prep PR that bumps `QUINTRA_VERSION` in
+   `src/game/version.h` to `vX.Y.Z` and adds `docs/releases/<tag>.md`, where
+   `<tag>` is the tag to publish: `vX.Y.Z-betaN` for a playtest build (N one
+   above the newest beta tag) or `vX.Y.Z` for a full release. The file name is
+   the tag. Do not commit `rom/working/quintra.gbc`, and do not put a
+   cartridge SHA back into `tools/build_itch_web.sh`. The script hashes the
+   cartridge it was just given.
+2. [`.github/workflows/auto-release-tag.yml`](../.github/workflows/auto-release-tag.yml)
+   runs after every main CI run that ends green. When that commit has an
+   untagged `docs/releases/<QUINTRA_VERSION>*.md`, it pushes the annotated tag
+   on that commit and dispatches the release workflow on it (a tag pushed with
+   `GITHUB_TOKEN` does not fire the tag push trigger). Usually that is the
+   release-prep commit itself. If that commit's CI run was superseded or red,
+   the next green main commit gets the tag, since it still carries the notes.
+   Every later green run finds the tag and does nothing.
+   `tools/release_tag.py` makes the decision; it fails the run, and tags
+   nothing, when two untagged notes match the version, the name is not a
+   release tag shape, or the beta number does not go above the newest beta
+   tag. *Auto release tag* can also be run by hand from the Actions tab to
+   re-check the newest green main commit.
+   Pushing a tag by hand still works too:
+   `git tag vX.Y.Z && git push origin vX.Y.Z`. To retry a release, run
+   *Release* from the Actions tab with *Use workflow from* set to the tag.
 3. The workflow links the ROM, runs the same cart checks as CI, and builds
    the itch web directory with `tools/build_itch_web.sh`. The recorded
    SHA-256 is the hash of that built `rom/working/quintra.gbc`.
