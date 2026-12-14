@@ -504,6 +504,9 @@ def main():
         for _ in range(16):
             if not player_projectiles(echo_pb):
                 echo_pb.memory[PL + 22] = 0
+                # No banked Will: a full pip would fire the MAX instead
+                # (Picsean's L1 first pip fills in ~72 frames).
+                echo_pb.memory[PL + 42] = echo_pb.memory[PL + 48] = 0
             echo_pb.tick()
             if player_projectiles(echo_pb):
                 echo_pb.tick()
@@ -569,6 +572,8 @@ def main():
     put16(ricochet_pb, PL + 11, 60)
     ricochet_pb.memory[PL + 13] = 1  # face east
     ricochet_pb.memory[PL + 22] = 0
+    # No banked Will, so A is the plain shot (see the Echo Prism note).
+    ricochet_pb.memory[PL + 42] = ricochet_pb.memory[PL + 48] = 0
     ricochet_pb.memory[TM + 8 * 20 + 7] = 2
     # Hold east with A: the facing byte alone did not aim Picsean's shot.
     ricochet_pb.button_press("right")

@@ -115,7 +115,11 @@ static void veil_magus_tick(entity_t *e, const enemy_def_t *def) {
                 adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
                 ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
                 if (adx + ady < 24) continue;
-                if (!walkable_px(nx, ny)) continue;
+                /* The spawn rule (enemy_spawn_position_clear: the hero's
+                   pose test for ids from Facet Ram on). One probe at
+                   (nx+4, ny+4) let the 16 px figure reappear over a pillar
+                   or the border wall. */
+                if (!room_player_position_clear(nx, ny)) continue;
                 e->x = FIX8(nx);
                 e->y = FIX8(ny);
                 e->flags |= EF_ON_SCREEN;

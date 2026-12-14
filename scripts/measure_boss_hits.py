@@ -40,10 +40,14 @@ def enter(stage, class_id):
 WILL_OFFSET, LEVEL_OFFSET, WILL_MAX = 42, 48, 90
 
 
-def measure(stage, class_id, atk, frames=3600, will=False):
+def measure(stage, class_id, atk, frames=3600, will=False, phase=0):
     """atk 0 keeps the stage-state progression ATK. will=True refills Will
-    before every press, so each press is that class's full-Will MAX."""
+    before every press, so each press is that class's full-Will MAX. phase
+    ticks that many frames first, so the 6-frame press cadence lands on
+    other game frames."""
     pb, boss = enter(stage, class_id)
+    for _ in range(phase):
+        pb.tick()
     try:
         for _ in range(300):
             if pb.memory[boss + 23]:

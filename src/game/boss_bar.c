@@ -18,9 +18,11 @@ u8 boss_bar_oam = 0xFF;
 static u8 bar_max;
 
 // The emblem and five pip-pair tiles (boss_bar_art.h, GPT Image 2 art via
-// sprite-eval), uploaded each time the bar appears: bank-1 OBJ 245..250
-// has no other owner. VBK is set and restored inside one critical section,
-// so a VBlank can never land the art in bank 0 (#556).
+// sprite-eval), uploaded each time the bar appears: bank-1 OBJ 245..250.
+// The odd shot art (odd_art.c) shares those slots and is reloaded on room
+// entry, so room_enter's resume path hides the bar to force a re-upload.
+// VBK is set and restored inside one critical section, so a VBlank can
+// never land the art in bank 0 (#556).
 static void load_tiles(void) {
     CRITICAL {
         VBK_REG = 1;
