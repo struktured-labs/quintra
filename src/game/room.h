@@ -177,6 +177,9 @@ void room_start_death(void) BANKED;
 // Reconcile champion palette + equipped attack/shield art after a relic,
 // boss clear, weapon trade, room load, or suspended-run resume.
 void room_refresh_player_appearance(u8 celebrate) BANKED;
+// Reload OBJ 1/2 for this hero at `tier` (0 = starting colour) without the
+// tile reloads; the Hue Mimic borrows tier 0 while its shell is open.
+void room_hero_palette_tier(u8 tier) BANKED;
 // Frames left of the hero's white blink on a gear-tier rise (#254).
 extern u8 room_gear_flash_ticks;
 void room_gear_flash_tick(void) BANKED;

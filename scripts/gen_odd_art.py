@@ -12,8 +12,11 @@ renders stay out of the repo.
   python3 scripts/gen_odd_art.py --from-gpt RAW   # re-quantize RAW/*.png -> JSON
 
 Bank-1 OBJ layout (docs/superpowers/specs/2026-12-07-odd-monsters.md):
-  slot A 112..119 (and slot B 120..127, unused so far): two 16x16 frames
-  each (TL,TR,BL,BR of frame A, then frame B). Each stage loads one body.
+  slot A 112..119 and slot B 120..127 (the Hue Mimic): two 16x16 frames
+  each (TL,TR,BL,BR of frame A, then frame B). Each stage loads at most one
+  slot-A body. Slot B loads only in a room that holds a Hue Mimic
+  (odd_slot_b_wanted), since late mini-bosses and the Hexa sanctum own
+  120..127 in their own rooms.
   217..220 homing orb (2x2), 221/222 glaive quadrant (two spin frames),
   223 landing shadow / dirt mound half, 245 boulder quadrant, 246 mine
   quadrant, 247/248 lance pointing right (top-left, top-right; the bottom
@@ -36,6 +39,9 @@ BODIES = {
     "grave_mole": (48, 112),
     "glass_knight": (49, 112),
     "rune_weaver": (50, 112),
+    # Hand-drawn placeholder (no GPT render yet): frame A closed shell,
+    # frame B open with the eye showing. quintra-art owns the redraw.
+    "hue_mimic": (51, 120),
 }
 # Body -> raw render basename (v2 compact-silhouette prompts where better).
 SOURCES = {"rim_glaive": "rim_glaive2", "hollow_censer": "hollow_censer2",
@@ -52,6 +58,8 @@ STAGE_BODIES = {
     7: ["grave_mole"],
     8: ["rune_weaver"],
 }
+# Slot B: loaded per room by odd_art_load_slot_b(), never per stage.
+SLOT_B_BODY = "hue_mimic"
 PREVIEW_PALS = {
     "cinder_hopper": [(0, 0, 0), (248, 96, 96), (128, 32, 32), (248, 208, 48)],
     "rim_glaive": [(0, 0, 0), (64, 96, 224), (32, 48, 160), (160, 192, 248)],
@@ -61,6 +69,7 @@ PREVIEW_PALS = {
     "grave_mole": [(0, 0, 0), (112, 168, 72), (32, 40, 32), (216, 224, 200)],
     "glass_knight": [(0, 0, 0), (64, 96, 224), (32, 48, 160), (160, 192, 248)],
     "rune_weaver": [(0, 0, 0), (232, 64, 88), (88, 16, 32), (255, 200, 200)],
+    "hue_mimic": [(0, 0, 0), (224, 176, 112), (112, 64, 32), (240, 224, 160)],
     "boulder": [(0, 0, 0), (200, 104, 40), (88, 32, 16), (248, 208, 64)],
     "lance": [(0, 0, 0), (64, 96, 224), (32, 48, 160), (160, 192, 248)],
     "mine": [(0, 0, 0), (232, 64, 88), (88, 16, 32), (255, 200, 200)],
@@ -172,7 +181,18 @@ def emit(g):
 
 BANKREF(odd_art_load)
 
+/* Set by the Hue Mimic's placement for the room it is in; cleared on
+   every room entry. */
+u8 odd_slot_b_wanted;
+
 {chr(10).join(parts)}
+
+/* The Hue Mimic's frames into slot B, for a room that holds one. */
+void odd_art_load_slot_b(void) BANKED {{
+    VBK_REG = 1;
+    set_sprite_data(ODD_SLOT_B, 8, odd_{SLOT_B_BODY});
+    VBK_REG = 0;
+}}
 
 /* Loads this stage's odd bodies and the shared big-shot tiles into VRAM
    bank 1. Runs on every dungeon room entry and Pack resume. */
@@ -182,6 +202,7 @@ void odd_art_load(u8 stage) BANKED {{
 {chr(10).join(loads)}
         default: break;
     }}
+    if (odd_slot_b_wanted) set_sprite_data(ODD_SLOT_B, 8, odd_{SLOT_B_BODY});
     set_sprite_data(ODD_TILE_ORB, {len(shots) // 16}, odd_shots);
     set_sprite_data(ODD_TILE_BOULDER, {len(shots2) // 16}, odd_shots2);
     VBK_REG = 0;
@@ -205,8 +226,11 @@ void odd_art_load(u8 stage) BANKED {{
 #define ODD_TILE_LANCE_V 249  /* 249 top-left, 250 bottom-left (flip X right) */
 #define ODD_TILE_DOT    251   /* aim-line dot */
 
+extern u8 odd_slot_b_wanted;
+
 BANKREF_EXTERN(odd_art_load)
 void odd_art_load(u8 stage) BANKED;
+void odd_art_load_slot_b(void) BANKED;
 
 #endif
 """
