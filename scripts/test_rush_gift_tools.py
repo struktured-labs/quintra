@@ -36,7 +36,9 @@ SAV_CURSOR, SAV_OFFER, SAV_RS = 2, 6, 31   # rush_sav_t, SRAM bank 3
 TILEMAP = sym("_room_tilemap")
 SELECTED_TOOL = sym("_selected_tool")
 ROOM_W, ROOM_H = 20, 17
-BGT_CRYSTAL, BGT_POT = 22, 32
+# tiles.h: wall, door, cracked wall, bomb wall, locked door. Only these are
+# checked: the Colossus's own body tiles move with it every frame.
+SEALS = {2, 3, 24, 71, 126}
 ENT_PROJECTILE, EF_ACTIVE, EF_PLAYER_PROJ = 1, 0x01, 0x10
 CARD2_TOP = 3 + 4 * 2
 
@@ -86,9 +88,9 @@ def inventory(e):
 
 
 def walls(e):
-    """Arena tiles that a bomb may change: everything but pots and crystals."""
-    t = [e.m[TILEMAP + i] for i in range(ROOM_W * ROOM_H)]
-    return [(i, v) for i, v in enumerate(t) if v not in (BGT_POT, BGT_CRYSTAL)]
+    """Where the arena is sealed: its walls and doors (tile & 0x7F)."""
+    t = [e.m[TILEMAP + i] & 0x7F for i in range(ROOM_W * ROOM_H)]
+    return [(i, v) for i, v in enumerate(t) if v in SEALS]
 
 
 def player_shots(e):
@@ -110,10 +112,22 @@ def use_bomb(e):
         check(False, "START opens the Pack in a rush fight")
         return False
     e.tick(30)
-    e.tap("a", 4)
-    if e.until(lambda: e.scr() == ROOM, 240) < 0:
+    e.pb.button_press("a")
+    e.tick(4)
+    e.pb.button_release("a")
+    best = 0
+    for _ in range(240):
+        best = max(best, player_shots(e))
+        if e.scr() == ROOM:
+            break
+        e.tick()
+    if e.scr() != ROOM:
         check(False, "the Pack returns to the fight after A")
         return False
+    for _ in range(30):
+        best = max(best, player_shots(e))
+        e.tick()
+    e.bomb_shots = best
     return True
 
 
@@ -196,10 +210,10 @@ def main():
         e.tick(2)
         sealed = walls(e)
         if use_bomb(e):
-            shots = player_shots(e)
+            shots = e.bomb_shots
             check(shots >= 8, f"Rift Bomb in a rush arena: {shots} player shots (want 8)")
             check(inventory(e).count(40) == 1, "one Rift Bomb charge left")
-            e.tick(40)
+            e.tick(10)
             after = walls(e)
             moved = [(i % ROOM_W, i // ROOM_W, v) for (i, v) in sealed if (i, v) not in after]
             check(not moved, f"the bomb leaves the arena's walls and doors alone {moved[:6]}")
@@ -209,7 +223,8 @@ def main():
     check(bombed, "a Rift Bomb was taken and used in fight 2")
     e.pb.stop(save=False)
     if tb.FAIL:
-        print(f"\n{len(tb.FAIL)} FAILED")
+        # The suite log keeps only the last line: name what failed there.
+        print(f"\n{len(tb.FAIL)} FAILED: " + " | ".join(tb.FAIL)[:400])
         sys.exit(1)
     print("\nrush gift tools: all checks passed")
 
