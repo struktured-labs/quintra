@@ -168,10 +168,10 @@ jobs:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
           set -euo pipefail
-          curl -fsSL -o "$RUNNER_TEMP/butler.zip" \
-            https://broth.itch.ovh/butler/linux-amd64/LATEST/archive/default
-          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
-          chmod +x "$RUNNER_TEMP/butler/butler"
+          # #1142: a pinned, SHA-256-checked butler from itch's documented
+          # broth.itch.zone host (broth.itch.ovh stopped resolving). It fails
+          # with a ::error naming the URL or the hash before any push.
+          tools/fetch_butler.sh "$RUNNER_TEMP/butler"
           "$RUNNER_TEMP/butler/butler" push \
             --if-changed \
             --userversion "${GITHUB_REF_NAME}" \

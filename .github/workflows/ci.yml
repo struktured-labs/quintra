@@ -77,6 +77,14 @@ jobs:
           node tools/test_itch_pad_calibration.mjs web/itch/player.js
           node tools/test_itch_telemetry.mjs web/itch/player.js
 
+      # #1142: the release's itch step downloads butler. Fetch and verify the
+      # same pinned build here (no key, no push) so a moved host or a changed
+      # archive fails a PR, not the next release tag.
+      - name: Butler fetch for the itch release step (dry run)
+        run: |
+          tools/fetch_butler.sh "$RUNNER_TEMP/butler"
+          "$RUNNER_TEMP/butler/butler" -V
+
   rom:
     name: ROM build and cart smoke
     runs-on: ubuntu-24.04
