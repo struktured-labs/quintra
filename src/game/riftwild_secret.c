@@ -32,16 +32,17 @@
 #include "render/tiles.h"
 
 u8 riftwild_secret_armed;
-u8 riftwild_secret_at = 0xFF;
+u8 riftwild_secret_fa = 0xFF;
 
 // WRAM is full (spawn_reach.h), so the per-region plan is recomputed from
-// the seed on demand and only seven bytes describe the current field.
-// Exported (not static) so the live-ROM test can read them from the .noi.
-u8 riftwild_secret_field = 0xFF;
-u8 riftwild_secret_i, riftwild_secret_k;
-#define cur_field riftwild_secret_field
-#define cur_i riftwild_secret_i
-#define cur_kind riftwild_secret_k
+// the seed on demand and only five bytes describe the current field:
+// riftwild_secret_fa = field << 2 | anchor, riftwild_secret_ik = index << 4
+// | kind. Exported (not static) so the live-ROM test can read them.
+u8 riftwild_secret_ik;
+#define cur_field ((u8)(riftwild_secret_fa >> 2))
+#define cur_i ((u8)(riftwild_secret_ik >> 4))
+#define cur_kind ((u8)(riftwild_secret_ik & 0x0F))
+#define cur_at ((u8)(riftwild_secret_fa & 3))
 static u8 cur_count, cur_last;   // walk progress; CIRCLE keeps its lap in
                                  // cur_count as a signed sum
 
@@ -127,16 +128,17 @@ static u8 claimed(u8 i) {
 
 void riftwild_secret_plan(void) BANKED {
     u8 i;
-    riftwild_secret_at = 0xFF;
+    riftwild_secret_fa = 0xFF;
     if (!run_state.world_mode) return;
     i = riftwild_secret_index(run_state.world_screen);
-    if (i != 0xFF) riftwild_secret_at = plan(i, PLAN_ANCHOR);
+    if (i != 0xFF) riftwild_secret_fa =
+        (u8)((run_state.world_screen << 2) | plan(i, PLAN_ANCHOR));
 }
 
 // ---------------------------------------------------------------- terrain
 
-#define cur_ax anchor_x[riftwild_secret_at]
-#define cur_ay anchor_y[riftwild_secret_at]
+#define cur_ax anchor_x[cur_at]
+#define cur_ay anchor_y[cur_at]
 
 static void world_set(u8 x, u8 y, u8 tile) {
     if (y < ROOM_H) {
@@ -207,18 +209,15 @@ void riftwild_secret_stamp_field(void) BANKED {
     u8 i, x, y, a, floor, mark, done, t;
     const u8 *p;
     riftwild_secret_armed = 0;
-    riftwild_secret_at = 0xFF;
-    cur_field = 0xFF;
+    riftwild_secret_fa = 0xFF;
     if (!run_state.world_mode) return;
     i = riftwild_secret_index(run_state.world_screen);
     if (i == 0xFF) return;
     a = plan(i, PLAN_ANCHOR);
-    riftwild_secret_at = a;
-    cur_i = i;
-    cur_kind = plan(i, PLAN_KIND);
+    riftwild_secret_fa = (u8)((run_state.world_screen << 2) | a);
+    riftwild_secret_ik = (u8)((i << 4) | plan(i, PLAN_KIND));
     cur_count = 0;
     cur_last = 0xFF;
-    cur_field = run_state.world_screen;
     done = claimed(i);
     floor = field_floor();
     // Hollow flowers turn to sinkholes, so its tells use pale ground.

@@ -28,10 +28,8 @@ from test_riftwild_dens import (
 RS_REGION, RS_CAVES = 46, 65
 HOLLOW_BIT = 0x01
 SECRET_SHIFT = 18
-AT, ARMED = addr("_riftwild_secret_at"), addr("_riftwild_secret_armed")
-CUR_FIELD, CUR_I, CUR_K = (addr("_riftwild_secret_field"),
-                           addr("_riftwild_secret_i"),
-                           addr("_riftwild_secret_k"))
+FA, ARMED = addr("_riftwild_secret_fa"), addr("_riftwild_secret_armed")
+IK = addr("_riftwild_secret_ik")   # index << 4 | kind
 ANCHORS = [(21, 19), (2, 19), (21, 10), (21, 1)]
 (STEP_A, STEP_B, SEQ, CIRCLE, BLAST, ISLAND, CHASM, POCKET, CHIME,
  HOLLOW) = range(10)
@@ -123,10 +121,11 @@ def bfs(pb, extra=()):
 
 
 def secret_here(pb):
-    if pb.memory[AT] == 0xFF or pb.memory[CUR_FIELD] != ws(pb):
+    fa, ik = pb.memory[FA], pb.memory[IK]
+    if fa == 0xFF or fa >> 2 != ws(pb):
         return None
-    ax, ay = ANCHORS[pb.memory[AT]]
-    return pb.memory[CUR_I], pb.memory[CUR_K], ax, ay
+    ax, ay = ANCHORS[fa & 3]
+    return ik >> 4, ik & 0x0F, ax, ay
 
 
 def check_layout(pb, field, kind, ax, ay):

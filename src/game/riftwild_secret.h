@@ -30,9 +30,12 @@
 // Nonzero while the current field's secret needs the per-frame tick
 // (2: an Echo Chime was rung in the Pack, handled on the next field frame).
 extern u8 riftwild_secret_armed;
-// Anchor (RS_AT_*) of the current field's secret, 0xFF when none. Set by
-// riftwild_secret_plan() for the set-piece pass and by the stamp.
-extern u8 riftwild_secret_at;
+// Current field and anchor (field << 2 | RS_AT_*), 0xFF when the field has
+// no secret. Set by riftwild_secret_plan() for the set-piece pass and by
+// the stamp. riftwild_secret_at reads the anchor, 0xFF when none.
+extern u8 riftwild_secret_fa;
+#define riftwild_secret_at \
+    ((u8)(riftwild_secret_fa == 0xFF ? 0xFF : (riftwild_secret_fa & 3)))
 // 7x7 footprint anchors (top-left tile) and their approach from the trail
 // cross; riftwild_setpiece.c reserves the same rectangles.
 #define RS_AT_SE 0   // (21, 19); approach x 9..10 y 10..22, y 21..22 x 9..20
