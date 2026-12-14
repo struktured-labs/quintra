@@ -233,7 +233,8 @@ def enter_miniboss(env, stage: int, kind: str) -> dict:
 
 def run_slice(task: dict) -> dict:
     from quintra_pyboy_env import QuintraPyBoyEnv
-    from run_pyboy_checkpoints import controller_action
+    from run_pyboy_checkpoints import (controller_action, door_lip_sidestep,
+                                       steps_out_door)
 
     rom = Path(task["rom"])
     syms = noi_symbols(rom)
@@ -298,6 +299,14 @@ def run_slice(task: dict) -> dict:
                 max(abs(e["x"] - obs["x"]), abs(e["y"] - obs["y"])) <= 40
                 for e in obs["hostiles"])
             action = human.apply(controller_action(view, frame), threatened)
+            if (kind in MINIBOSS_KINDS and obs["hostiles"]
+                    and steps_out_door(obs, action & 0x0F)):
+                # The pilot's own door guard keeps it in a live room, but a
+                # lapse or a slipped aim replays a stale step past it. A
+                # Warden slice measures the Warden room: walking out handed
+                # the fight to the next cell (stage 3, cell 10 into a
+                # Prism Toggle whose penned inmate never clears).
+                action = (action & ~0x0F) | door_lip_sidestep(obs, action & 0x0F)
             obs, _, terminal, _ = env.step(action, 1)
             frame += 1
             hp, hp_max = obs["hp"], obs["hp_max"]
