@@ -5,6 +5,10 @@
 
 BANKREF(odd_art_load)
 
+/* Set by the Hue Mimic's placement for the room it is in; cleared on
+   every room entry. */
+u8 odd_slot_b_wanted;
+
 static const u8 odd_cinder_hopper[128] = {
     0x00, 0x00, 0x00, 0x00, 0x01, 0x03, 0x03, 0x04, 0x07, 0x08, 0x0F, 0x14, 0x0F, 0x31, 0x37, 0x48,
     0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0xC0, 0x30, 0xF0, 0x28, 0xF0, 0x08, 0xF8, 0x04, 0xE8, 0x1E,
@@ -94,6 +98,13 @@ static const u8 odd_shots2[112] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x18, 0x3C, 0x18, 0x3C, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00,
 };
 
+/* The Hue Mimic's frames into slot B, for a room that holds one. */
+void odd_art_load_slot_b(void) BANKED {
+    VBK_REG = 1;
+    set_sprite_data(ODD_SLOT_B, 8, odd_hue_mimic);
+    VBK_REG = 0;
+}
+
 /* Loads this stage's odd bodies and the shared big-shot tiles into VRAM
    bank 1. Runs on every dungeon room entry and Pack resume. */
 void odd_art_load(u8 stage) BANKED {
@@ -101,13 +112,13 @@ void odd_art_load(u8 stage) BANKED {
     switch (stage) {
         case 2: set_sprite_data(112, 8, odd_cinder_hopper); break;
         case 3: set_sprite_data(112, 8, odd_rim_glaive); break;
-        case 4: set_sprite_data(120, 8, odd_hue_mimic); break;
-        case 5: set_sprite_data(112, 8, odd_hollow_censer); set_sprite_data(120, 8, odd_hue_mimic); break;
-        case 6: set_sprite_data(112, 8, odd_glass_knight); set_sprite_data(120, 8, odd_hue_mimic); break;
-        case 7: set_sprite_data(112, 8, odd_grave_mole); set_sprite_data(120, 8, odd_hue_mimic); break;
-        case 8: set_sprite_data(112, 8, odd_rune_weaver); set_sprite_data(120, 8, odd_hue_mimic); break;
+        case 5: set_sprite_data(112, 8, odd_hollow_censer); break;
+        case 6: set_sprite_data(112, 8, odd_glass_knight); break;
+        case 7: set_sprite_data(112, 8, odd_grave_mole); break;
+        case 8: set_sprite_data(112, 8, odd_rune_weaver); break;
         default: break;
     }
+    if (odd_slot_b_wanted) set_sprite_data(ODD_SLOT_B, 8, odd_hue_mimic);
     set_sprite_data(ODD_TILE_ORB, 7, odd_shots);
     set_sprite_data(ODD_TILE_BOULDER, 7, odd_shots2);
     VBK_REG = 0;

@@ -13,7 +13,10 @@ renders stay out of the repo.
 
 Bank-1 OBJ layout (docs/superpowers/specs/2026-12-07-odd-monsters.md):
   slot A 112..119 and slot B 120..127 (the Hue Mimic): two 16x16 frames
-  each (TL,TR,BL,BR of frame A, then frame B). Each stage loads at most one body per slot.
+  each (TL,TR,BL,BR of frame A, then frame B). Each stage loads at most one
+  slot-A body. Slot B loads only in a room that holds a Hue Mimic
+  (odd_slot_b_wanted), since late mini-bosses and the Hexa sanctum own
+  120..127 in their own rooms.
   217..220 homing orb (2x2), 221/222 glaive quadrant (two spin frames),
   223 landing shadow / dirt mound half, 245 boulder quadrant, 246 mine
   quadrant, 247/248 lance pointing right (top-left, top-right; the bottom
@@ -50,12 +53,13 @@ VOTE = {"cinder_hopper"}
 STAGE_BODIES = {
     2: ["cinder_hopper"],
     3: ["rim_glaive"],
-    4: ["hue_mimic"],
-    5: ["hollow_censer", "hue_mimic"],
-    6: ["glass_knight", "hue_mimic"],
-    7: ["grave_mole", "hue_mimic"],
-    8: ["rune_weaver", "hue_mimic"],
+    5: ["hollow_censer"],
+    6: ["glass_knight"],
+    7: ["grave_mole"],
+    8: ["rune_weaver"],
 }
+# Slot B: loaded per room by odd_art_load_slot_b(), never per stage.
+SLOT_B_BODY = "hue_mimic"
 PREVIEW_PALS = {
     "cinder_hopper": [(0, 0, 0), (248, 96, 96), (128, 32, 32), (248, 208, 48)],
     "rim_glaive": [(0, 0, 0), (64, 96, 224), (32, 48, 160), (160, 192, 248)],
@@ -177,7 +181,18 @@ def emit(g):
 
 BANKREF(odd_art_load)
 
+/* Set by the Hue Mimic's placement for the room it is in; cleared on
+   every room entry. */
+u8 odd_slot_b_wanted;
+
 {chr(10).join(parts)}
+
+/* The Hue Mimic's frames into slot B, for a room that holds one. */
+void odd_art_load_slot_b(void) BANKED {{
+    VBK_REG = 1;
+    set_sprite_data(ODD_SLOT_B, 8, odd_{SLOT_B_BODY});
+    VBK_REG = 0;
+}}
 
 /* Loads this stage's odd bodies and the shared big-shot tiles into VRAM
    bank 1. Runs on every dungeon room entry and Pack resume. */
@@ -187,6 +202,7 @@ void odd_art_load(u8 stage) BANKED {{
 {chr(10).join(loads)}
         default: break;
     }}
+    if (odd_slot_b_wanted) set_sprite_data(ODD_SLOT_B, 8, odd_{SLOT_B_BODY});
     set_sprite_data(ODD_TILE_ORB, {len(shots) // 16}, odd_shots);
     set_sprite_data(ODD_TILE_BOULDER, {len(shots2) // 16}, odd_shots2);
     VBK_REG = 0;
@@ -210,8 +226,11 @@ void odd_art_load(u8 stage) BANKED {{
 #define ODD_TILE_LANCE_V 249  /* 249 top-left, 250 bottom-left (flip X right) */
 #define ODD_TILE_DOT    251   /* aim-line dot */
 
+extern u8 odd_slot_b_wanted;
+
 BANKREF_EXTERN(odd_art_load)
 void odd_art_load(u8 stage) BANKED;
+void odd_art_load_slot_b(void) BANKED;
 
 #endif
 """

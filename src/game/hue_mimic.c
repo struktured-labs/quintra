@@ -201,6 +201,9 @@ void hue_mimic_room_enter(void) BANKED {
     hue_colour = 0;
     hue_timer = 0;
     hue_obj1_dirty = 0;      /* room load reloads OBJ 1 */
+    /* Slot B belongs to the late mini-bosses and the Hexa limbs in their
+       own rooms, so its art loads only where a mimic is placed. */
+    odd_slot_b_wanted = 0;
     while (stage >= N_STAGES) stage -= N_STAGES;
     if (stage < 4 || run_state.world_mode || rush_active
         || procgen_current_room_is_boss || run_state_is_boss_room()
@@ -237,5 +240,7 @@ void hue_mimic_room_enter(void) BANKED {
         e->damage = (u8)(def.stats.damage + dmg_bonus);
         e->hitbox = (u8)0xDD;
         e->state = 0;
+        odd_slot_b_wanted = 1;
+        odd_art_load_slot_b();
     }
 }
