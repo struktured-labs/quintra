@@ -10,8 +10,9 @@ room_puzzle_locked), and the old combat seal. While the stale kind lasted,
 run_state_record_room_kills skipped the foyer, so the suspend save written
 by the warp and every one after it lost the foyer's kills.
 
-The test enters the pinned Golden Temple (stage index 6) Waystone (seed 2064128163, a Sun Lattice;
-test_lattice_guards.py uses it too) through its real door, checks the
+The test enters the pinned Golden Temple (stage index 6) Waystone (seed 2064128169, a Sun Lattice;
+test_lattice_guards.py uses it too; the slot picker draws late Waystones
+from a pool, so the seed is one whose Waystone holds a Sun Lattice) through its real door, checks the
 lattice is live and locked, then fires the warp the way the Hand does
 (pending_foyer_warp with new_monsters_in_room set) and checks:
   * the foyer's puzzle kind and lock are the foyer's own: equal to what a
@@ -39,7 +40,7 @@ from test_stage_archetypes import generated_room  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc")).resolve()
-STAGE, SEED = 6, 2064128163      # stage index 6: the Golden Temple
+STAGE, SEED = 6, 2064128169      # stage index 6: the Golden Temple
 PUZZLE_NONE, PUZZLE_SUN_LATTICE = 0, 5
 TITLE, ROOM = 1, 5
 ENT_ENEMY, EF_ACTIVE, ENTITY_SIZE = 2, 0x01, 28

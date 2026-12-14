@@ -292,7 +292,7 @@ def test_bot_rune_tiles_match_cart():
     """
     bot = (ROOT / "scripts/quintra_balance_bot.lua").read_text()
     tiles = (ROOT / "src/render/tiles.h").read_text()
-    puzzle = (ROOT / "src/game/puzzle.c").read_text()
+    layout_c = (ROOT / "src/game/puzzle_layout.c").read_text()
 
     def define(name):
         m = re.search(rf"#define\s+{name}\s+(\d+)", tiles)
@@ -310,11 +310,12 @@ def test_bot_rune_tiles_match_cart():
     rune = bot[bot.index("elseif kind == 2", start):bot.index("elseif kind == 3", start)]
     assert not re.search(r"[~=]=\s*33\b", rune), "rune controller compares against BGT_SWITCH"
 
-    # Plate layouts: puzzle.c's prepare_sequence assigns rune_x[i]/rune_y[i]
-    # for the three-note court, then the four/five-note court.
-    seq = puzzle[puzzle.index("static void prepare_sequence("):]
+    # Plate layouts: puzzle_layout.c's seq_court_place (prepare_sequence's
+    # court, moved out of puzzle.c's full bank) assigns xs[i]/ys[i] for the
+    # three-note court, then the four/five-note court, before its mirror.
+    seq = layout_c[layout_c.index("void seq_court_place("):]
     seq = seq[:seq.index("\n}\n")]
-    pairs = re.findall(r"rune_x\[(\d)\]\s*=\s*(\d+);\s*rune_y\[\1\]\s*=\s*(\d+);", seq)
+    pairs = re.findall(r"xs\[(\d)\]\s*=\s*(\d+);\s*ys\[\1\]\s*=\s*(\d+);", seq)
     three = [(int(x), int(y)) for i, x, y in pairs[:3]]
     five = [(int(x), int(y)) for i, x, y in pairs[3:]]
     assert len(three) == 3 and len(five) == 5, pairs
@@ -327,6 +328,10 @@ def test_bot_rune_tiles_match_cart():
     assert got.get(5) == five, (got, five)
     assert got.get(4) == five[:4], (got, five)
     assert got.get(3) == three, (got, three)
+    # Rune courts are mirrored per seed, so the bot reads the live plates
+    # from WRAM when the launcher passes these addresses.
+    for name in ("QUINTRA_RUNE_N_ADDR", "QUINTRA_RUNE_X_ADDR", "QUINTRA_RUNE_Y_ADDR"):
+        assert name in bot, f"bot does not read {name}"
 
 
 
@@ -339,10 +344,11 @@ def test_bot_phase_switch_matches_cart():
     """
     bot = (ROOT / "scripts/quintra_balance_bot.lua").read_text()
     row = (ROOT / "src/game/rune_row.c").read_text()
+    layout = (ROOT / "src/game/puzzle_layout.c").read_text()
     tiles = (ROOT / "src/render/tiles.h").read_text()
 
     def c_array(name):
-        m = re.search(rf"static const u8 {name}\[4\] = \{{([^}}]*)\}};", row)
+        m = re.search(rf"static const u8 {name}\[4\] = \{{([^}}]*)\}};", layout)
         assert m, name
         return [int(v) for v in m.group(1).split(",")]
 

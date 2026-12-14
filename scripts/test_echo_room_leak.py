@@ -44,7 +44,8 @@ def plant_echo(pb):
 
 
 def main():
-    pb = tp.enter_mission_cell(3, "trial", before_cross=plant_echo)
+    pb = tp.enter_mission_cell(3, "trial", want_kind=tp.slh.PUZZLE_SUN_LATTICE,
+                               before_cross=plant_echo)
     m = pb.memory
     assert PLANTED, "the Trial was the boot room: no edge crossed, nothing planted"
     assert m[tp.RS + 1] != PLANTED[0]

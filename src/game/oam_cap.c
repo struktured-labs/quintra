@@ -707,15 +707,17 @@ static void pack_add(u8 end) {
     if (first != 0xFF) oc_pack_s = first;
 }
 
-// --- The boss bar beside the Cinder Rex (#1229)
-// In the Rex phase the bar (four cells at y 18, before oam_cap_gen_lo) can
-// share screen lines 2-9 with the hero and one 6-wide Rex row: 12 OBJs, and
-// the hardware dropped the same two cells every frame. The hero and the
-// Rex stay solid. After the generic cells are back, bar_turn counts the
-// bar's eight lines exactly (the band pairs over-count stacked Rex rows) and
+// --- The boss bar beside a large boss row (#1229, #1241)
+// The bar (four cells at y 18, before oam_cap_gen_lo) can share screen
+// lines 2-9 with the hero and one 6-wide row of a large body: the Cinder
+// Rex (#1229) or a 6x4 / 4x6 large boss such as the stage-8 Colossus
+// (#1241). That is 12 OBJs, and the hardware dropped the same two cells
+// every frame. The hero and the body stay solid. After the generic cells
+// are back, bar_turn counts the bar's eight lines exactly (the band pairs
+// over-count stacked body rows) and
 // hides only the excess, round robin in the order 0, 2, 1, 3: two over hides
 // cells 0 and 2, then 1 and 3, so each cell shows every other build and the
-// bar as a whole never goes. Every other fight leaves the bar alone.
+// bar as a whole never goes. A fight with no large body leaves the bar alone.
 // The turn steps only on a build that hides: a build counter aliased with
 // the Rex row leaving the line every other build, and every build that hid
 // hid the same two cells. (A short Rex pass can end two builds in a frame,
@@ -728,15 +730,25 @@ static const u8 bar_order[4] = { 0, 2, 1, 3 };
 
 static void bar_turn(void) {
     u8 *st = (u8 *)0xFFC1;                              // 15 of the bands
+    u8 *o;
     u8 i, k, y, b, run, worst;
     b = boss_bar_oam;
     if (b > 36) return;                                 // 0xFF: not drawn
     y = shadow_OAM[b].y;
     if (y != BOSS_BAR_OAM_Y) return;
+    // The bands still hold this build's charges, and they only over-count:
+    // when neither pair around the bar's band is over, no line there is.
+    // Most crowded builds in a large-boss arena are crowded elsewhere (#1241:
+    // the stage-4 arena's frame time).
+    o = (u8 *)(0xFFC1 + ((u8)(BOSS_BAR_OAM_Y - 1) >> 3));
+    if ((u8)(o[-1] + o[0]) <= OAM_CAP_PER_LINE && (u8)(o[0] + o[1]) <= OAM_CAP_PER_LINE)
+        return;
     for (i = 0; i < 15; ++i) st[i] = 0;
     // st[d]: OBJs whose top is y - 7 + d; line y + k sees d in [k, k + 7].
-    for (i = 0; i < 40; ++i) {
-        k = (u8)(shadow_OAM[i].y - (u8)(y - 7));
+    y = (u8)(y - 7);
+    o = (u8 *)shadow_OAM;
+    for (i = 40; i; --i, o += 4) {
+        k = (u8)(*o - y);
         if (k < 15) ++st[k];
     }
     run = 0;
@@ -867,5 +879,9 @@ void oam_cap_apply(void) BANKED {
     walk(oc_mid, oc_mid_n, &oc_ms);
     if (pe) pack_add(pe);
     walk(oc_low, oc_low_n, &oc_s);
-    if (cinder_pack_active && cinder_oam_limit == CINDER_REX_OAM_BASE) bar_turn();
+    // A large body beside the bar: the Rex, or the large boss grid kept above.
+    if ((cinder_pack_active && cinder_oam_limit == CINDER_REX_OAM_BASE)
+        || (large_boss_index != 255 && large_boss_oam_base >= OAM_CAP_PROTECTED
+            && large_boss_oam_base <= 16))
+        bar_turn();
 }

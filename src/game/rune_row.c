@@ -5,6 +5,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/puzzle.h"
+#include "game/puzzle_layout.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/tiles.h"
@@ -15,8 +16,6 @@
 #define ECHO_REST 1
 #define ECHO_PLAY 2
 
-static const u8 row_x[4] = { 4, 8, 12, 16 };
-static const u8 row_y[4] = { 7, 9, 7, 9 };
 
 u8 room_row_len;
 u8 room_row_phrase[5];
@@ -32,7 +31,7 @@ static void row_set_tiles(u8 lit) {
     u8 i;
     room_rune_lit_mask = lit ? 0x0F : 0;
     for (i = 0; i < 4; ++i)
-        room_tilemap[row_y[i]][row_x[i]] = lit ? RUNE_LIT_TILE(i)
+        room_tilemap[room_rune_y[i]][room_rune_x[i]] = lit ? RUNE_LIT_TILE(i)
                                                : RUNE_IDLE_TILE(i);
 }
 
@@ -146,7 +145,7 @@ void rune_echo_cancel(void) BANKED {
 static u8 row_standing_on_plate(u8 tx, u8 ty, u8 *out) {
     u8 i;
     for (i = 0; i < 4; ++i)
-        if (tx == row_x[i] && ty == row_y[i]) {
+        if (tx == room_rune_x[i] && ty == room_rune_y[i]) {
             if (out) *out = i;
             return 1;
         }
@@ -176,7 +175,7 @@ void rune_echo_tick(void) BANKED {
 }
 
 void rune_row_prepare(u8 bit, u8 mix) BANKED {
-    u8 i, n, solved;
+    u8 n, solved;
     row_phase_bit = bit;
     row_contact = 0;
     room_row_progress = 0;
@@ -184,11 +183,9 @@ void rune_row_prepare(u8 bit, u8 mix) BANKED {
         : run_state.bosses_beaten == 1 ? 4 : 5;
     pick_row_phrase(mix, n);
     room_rune_count = 4;
-    for (i = 0; i < 4; ++i) {
-        room_rune_x[i] = row_x[i];
-        room_rune_y[i] = row_y[i];
-        room_rune_pitch[i] = i;
-    }
+    // Plates, their mirror and their aprons live in a cold bank
+    // (puzzle_layout.c).
+    rune_row_place(mix);
     solved = (run_state.dungeon_phase & bit) ? 1 : 0;
     row_toggle_earned = solved;
     row_set_tiles(solved);

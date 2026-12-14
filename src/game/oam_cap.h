@@ -3,8 +3,8 @@
 /* At most 10 OBJs on a scanline: through the large-boss body (#1028), and
    on every other line by hiding, round robin, the generic pass's enemies
    and shots, then FX and pickups first of all (#1038, #1145), and whole
-   Cinder pack Kilnbacks between the two (#1202); beside the Cinder Rex,
-   the boss bar's excess cells, in turn (#1229). See oam_cap.c. */
+   Cinder pack Kilnbacks between the two (#1202); beside a large boss row,
+   the boss bar's excess cells, in turn (#1229, #1241). See oam_cap.c. */
 #include <gb/gb.h>
 #include "core/types.h"
 
