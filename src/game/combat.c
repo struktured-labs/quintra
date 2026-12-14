@@ -557,22 +557,80 @@ static void combat_resolve_player_shot(entity_t *shot, u8 i, u8 *giant_hits) {
     shot_list_ready = 0;
 }
 
+// The player-shot walk (#1075): next slot >= j holding an active player
+// shot, else 0xFF; shot_at = &entities[slot]. Active pickups it passes set
+// entity_pickup_pending, as the C test did. Like contact_next it reads live
+// state on each call, so a shot killed or spawned in the loop body is seen
+// as before. sdcccall(1): j in A.
+typedef char shot_next_layout[(ENT_PROJECTILE == 1 && ENT_PICKUP == 3
+    && EF_ACTIVE == 0x01 && EF_PLAYER_PROJ == 0x10 && MAX_ENTITIES == 32
+    && sizeof(entity_t) == 28 && offsetof(entity_t, type) == 0
+    && offsetof(entity_t, flags) == 1) ? 1 : -1];
+static entity_t *shot_at;
+static u8 shot_next(u8 j) __naked {
+    j;
+    __asm
+        ld  c, a
+        cp  a, #32
+        jr  nc, 9$
+        ld  l, a            ; hl = &entities[j].flags
+        ld  h, #0
+        ld  d, h
+        ld  e, l
+        add hl, hl
+        add hl, de
+        add hl, hl
+        add hl, de
+        add hl, hl
+        add hl, hl
+        ld  de, #(_entities + 1)
+        add hl, de
+        ld  de, #28
+    1$:
+        ld  a, (hl)         ; flags
+        rra
+        jr  nc, 3$          ; inactive
+        dec hl
+        ld  a, (hl+)        ; type
+        cp  a, #3
+        jr  z, 7$           ; a pickup
+        dec a
+        jr  nz, 3$          ; not a shot
+        bit 4, (hl)
+        jr  z, 3$           ; a hostile shot
+        dec hl
+        ld  a, l
+        ld  (_shot_at), a
+        ld  a, h
+        ld  (_shot_at + 1), a
+        ld  a, c
+        ret
+    7$:
+        ld  a, #1
+        ld  (_entity_pickup_pending), a
+    3$:
+        inc c
+        bit 5, c
+        jr  nz, 9$
+        add hl, de
+        jr  1$
+    9$:
+        ld  a, #0xFF
+        ret
+    __endasm;
+}
+
 static void combat_player_shots(void) {
     u8 i;
-    entity_t *shot=entities;
+    entity_t *shot;
     // One chord may hit a giant at most four times in this sweep.
     u8 convergence_giant_hits = 0;
     shot_list_ready = 0;
     cut_list_ok = 0;                // built on the sweep's first blade
-    // 1) Player-projectile -> enemy collisions
-    for (i = 0; i < MAX_ENTITIES; ++i,++shot) {
-        if (!(shot->flags & EF_ACTIVE)) continue;
-        if (shot->type == ENT_PICKUP) {
-            entity_pickup_pending = 1;
-            continue;
-        }
-        if (shot->type != ENT_PROJECTILE) continue;
-        if (!(shot->flags & EF_PLAYER_PROJ)) continue;
+    // 1) Player-projectile -> enemy collisions. shot_next skips every slot
+    // that is not an active player shot and notes the pickups it passes.
+    for (i = 0; (i = shot_next(i)) != 0xFF; ++i) {
+        shot = shot_at;
         // The Tide Vortex applies its own hits through its carrier.
         if (shot->ai_data[6] == PROJ_AUX_VORTEX) continue;
         // Splash arming happens in the next frame's projectile update. It then
