@@ -11,6 +11,7 @@
 #include "game/pickup.h"
 #include "game/prism_toggle.h"
 #include "game/procgen.h"
+#include "game/puzzle_layout.h"
 #include "game/puzzle.h"
 #include "game/rime_room.h"
 #include "game/kite_room.h"
@@ -186,10 +187,18 @@ static void prepare_push(u32 seed) {
     room_puzzle_locked = 1;
 }
 
+// Rune Sequence courts are mirrored left-right and top-bottom by two seed
+// bits, so the plates are not in the same four or five spots every run
+// (deep-puzzles design, "Where levels repeat"). The roads are mirrored with
+// them; every plate keeps its index and pitch.
+// The disguised push cairn stands at (6,6) or, mirrored by a seed bit, at
+// (12,6); its reward mouth is the north wall straight above it.
+#define CAIRN_X(seed) ((u8)(((seed) & 0x8000000UL) ? 12 : 6))
+
 static void prepare_sequence(u32 seed) {
     u8 i;
     u16 folded;
-    u8 order;
+    u8 order, mir;
     // Preserve (seed >> 8) % 6 without linking the generic 32-bit modulo
     // helper into fixed ROM. Because 256^n % 6 == 4 for every n >= 1,
     // folding the three significant bytes into a 16-bit value is exact.
@@ -203,31 +212,9 @@ static void prepare_sequence(u32 seed) {
     // spatial span prevents three adjacent taps from solving every stage.
     rune_count = run_state.bosses_beaten == 0 ? 3
         : run_state.bosses_beaten == 1 ? 4 : 5;
-    if (rune_count == 3) {
-        rune_x[0] = 5;  rune_y[0] = 8;
-        rune_x[1] = 10; rune_y[1] = 5;
-        rune_x[2] = 14; rune_y[2] = 10;
-        // The phrase is mandatory progression, so its three visible aprons
-        // must be one physical circuit even when the generated court beneath
-        // them is a narrow horizontal or vertical lane.  A three-tile road
-        // admits the champion's full 12px body without revealing the order.
-        floor_rect(4, 7, 8, 3);
-        floor_rect(9, 4, 3, 8);
-        floor_rect(10, 9, 6, 3);
-    } else {
-        rune_x[0] = 3;  rune_y[0] = 4;
-        rune_x[1] = 16; rune_y[1] = 4;
-        rune_x[2] = 4;  rune_y[2] = 12;
-        rune_x[3] = 15; rune_y[3] = 12;
-        rune_x[4] = 10; rune_y[4] = 8;
-        // Four/five-note Waystones span the whole compact court. Connect the
-        // upper and lower rune roads through the center pivot before laying
-        // the switches; merely clearing five isolated 3x3 aprons can leave a
-        // lower note marooned behind otherwise valid procedural cover.
-        floor_rect(2, 3, 16, 3);
-        floor_rect(3, 11, 14, 3);
-        floor_rect(9, 3, 3, 11);
-    }
+    mir = (u8)((seed >> 12) & 3);
+    // The court's plates and roads live in bank 40 (puzzle_layout.c).
+    seq_court_place(mir, rune_count, rune_x, rune_y);
     order = (u8)(folded % 6);
     // Each Waystone owns one coherent musical grammar for the whole attempt.
     // The physical plates keep their assigned pitch through resets; only the
@@ -268,13 +255,12 @@ static void prepare_phase_switch(u8 bit, u32 seed) {
     // Body-width cardinal lanes so every authored graph edge stays usable.
     floor_rect(1, 7, ROOM_W - 2, 3);
     floor_rect(9, 1, 3, ROOM_H - 2);
-    // North plates sit at (4,7) and (12,7). puzzle_update_player samples
+    // North plates sit on row 7. puzzle_update_player samples
     // (player.x+8, player.y+12), so the 12px feet box occupies the row
     // above those tiles. KEEP's portcullis is authored on row 6 and used
-    // to leave both north plates unreachable on foot (#235). Clear a
-    // body-wide apron there; the south plates already sit on the road.
-    floor_rect(3, 6, 3, 1);
-    floor_rect(11, 6, 3, 1);
+    // to leave both north plates unreachable on foot (#235).
+    // rune_row_prepare clears a body-wide apron above each of them, wherever
+    // the seeded mirror puts it; the south plates already sit on the road.
     room_puzzle_visual_y = 8;
     room_puzzle_phase_bit = bit;
     /* Fold the 32-bit seed here so the banked prepare does not pay
@@ -285,7 +271,7 @@ static void prepare_phase_switch(u8 bit, u32 seed) {
     }
 }
 
-static void prepare_phase_gate(u8 bit) {
+static void prepare_phase_gate(u8 bit, u8 row) {
     u8 x;
     // This is a remote wall, not a magical lock on every doorway. Procedural
     // fold edges can enter the gate chamber from either side before the hero
@@ -294,10 +280,12 @@ static void prepare_phase_gate(u8 bit) {
     // center barrier but leave two-tile body-width detours at both ends. The
     // remote switch lowers the wall into the fast route, and the sanctuary's
     // objective check remains the hard progression gate.
-    room_puzzle_visual_y = 11;
+    // The wall stands on row 11 or, mirrored by a seed bit, row 5 (deep-
+    // puzzles design, "Where levels repeat").
+    room_puzzle_visual_y = row;
     room_puzzle_phase_bit = bit;
     for (x = 4; x < ROOM_W - 4; ++x)
-        room_tilemap[11][x] = (run_state.dungeon_phase & bit)
+        room_tilemap[row][x] = (run_state.dungeon_phase & bit)
             ? BGT_FLOOR2 : BGT_PILLAR;
     // A remote gate is the final graph node, not merely decoration. It counts
     // only when revisited after its distant switch has changed the dungeon.
@@ -308,12 +296,15 @@ static void prepare_phase_gate(u8 bit) {
 
 // Per-stage puzzle pool (spec 2.1 + batch-1 addendum). One dungeon-level
 // mix picks the Trial (slot 0) and Waystone (slot 1) kinds; the two slots of
-// one dungeon never repeat a kind in Stages 1-2. From Stage 3 the Trial stays
-// a Sun Lattice, and through Stage 6 the Waystone may become a Prism Toggle.
-// Mirrored by puzzle_slot_kinds() in scripts/quintra_topology.py.
-static const u8 puzzle_early_pool[2][3] = {
+// one dungeon never repeat a kind. Stages 1-2 draw from the teaching pool;
+// from Stage 3 the slots draw from Sun Lattice, Prism Toggle and Rune
+// Sequence, so no late floor is two Sun Lattices (deep-puzzles design,
+// "Variety on the main route"). Mirrored by puzzle_slot_kind() in
+// scripts/quintra_topology.py.
+static const u8 puzzle_pool[3][3] = {
     { PUZZLE_PUSH_SEAL, PUZZLE_RUNE_SEQUENCE, PUZZLE_PRISM_TOGGLE },
     { PUZZLE_RUNE_SEQUENCE, PUZZLE_PRISM_TOGGLE, PUZZLE_PUSH_SEAL },
+    { PUZZLE_SUN_LATTICE, PUZZLE_PRISM_TOGGLE, PUZZLE_RUNE_SEQUENCE },
 };
 
 u8 puzzle_slot_kind(u8 slot) BANKED {
@@ -324,13 +315,9 @@ u8 puzzle_slot_kind(u8 slot) BANKED {
     mix ^= (u8)(run_state.run_seed >> 16);
     mix ^= (u8)(run_state.run_seed >> 24);
     mix = (u8)(mix + bb * 51);
-    if (bb < 2) {
-        first = (u8)(mix % 3);
-        if (slot) first = (u8)((first + 1 + ((mix >> 2) & 1)) % 3);
-        return puzzle_early_pool[bb][first];
-    }
-    if (slot && bb <= 5 && ((mix >> 3) & 1)) return PUZZLE_PRISM_TOGGLE;
-    return PUZZLE_SUN_LATTICE;
+    first = (u8)(mix % 3);
+    if (slot) first = (u8)((first + 1 + ((mix >> 2) & 1)) % 3);
+    return puzzle_pool[(bb < 2) ? bb : 2][first];
 }
 
 void puzzle_prepare_room(void) BANKED {
@@ -417,8 +404,9 @@ void puzzle_prepare_room(void) BANKED {
             // secret_door_* only; the full draw that follows paints it.
             u8 mx, my, mx2, my2;
             if (roll + 1 == HIDDEN_SECRET_PUSH) {
-                floor_rect(4, 4, 6, 6);
-                mx = 6; my = 0; mx2 = 7; my2 = 0;
+                mx = CAIRN_X(seed);
+                floor_rect((u8)(mx - 2), 4, 6, 6);
+                my = 0; mx2 = (u8)(mx + 1); my2 = 0;
             } else if (seed & 0x200000UL) {
                 my = (u8)(2 + ((u8)(seed >> 24) % 5));
                 if (seed & 0x100000UL) my = (u8)(my + 9);
@@ -441,7 +429,8 @@ void puzzle_prepare_room(void) BANKED {
         room_hidden_secret_kind = (u8)(roll + 1);
         if (room_hidden_secret_kind == HIDDEN_SECRET_PUSH) {
             u8 i;
-            floor_rect(4, 4, 6, 6);
+            u8 cx = CAIRN_X(seed);
+            floor_rect((u8)(cx - 2), 4, 6, 6);
             // Entities were selected before the puzzle pass. Do not silently
             // entomb a living enemy in the disguised 2x2 cairn; when this
             // particular procedural room already owns its center, keep the
@@ -451,18 +440,19 @@ void puzzle_prepare_room(void) BANKED {
                     && entities[i].type == ENT_ENEMY) {
                     u8 ex = (u8)((FIX8_TO_INT(entities[i].x) + 8) >> 3);
                     u8 ey = (u8)((FIX8_TO_INT(entities[i].y) + 8) >> 3);
-                    if (ex >= 5 && ex <= 8 && ey >= 5 && ey <= 8) {
+                    if (ex >= (u8)(cx - 1) && ex <= (u8)(cx + 2)
+                        && ey >= 5 && ey <= 8) {
                         room_hidden_secret_kind = HIDDEN_SECRET_NONE;
                         return;
                     }
                 }
             }
-            room_hidden_secret_x = 6; room_hidden_secret_y = 6;
-            room_hidden_secret_x2 = 7; room_hidden_secret_y2 = 7;
-            room_tilemap[6][6] = BGT_BLOCK;
-            room_tilemap[6][7] = BGT_BLOCK_TR;
-            room_tilemap[7][6] = BGT_BLOCK_BL;
-            room_tilemap[7][7] = BGT_BLOCK_BR;
+            room_hidden_secret_x = cx; room_hidden_secret_y = 6;
+            room_hidden_secret_x2 = (u8)(cx + 1); room_hidden_secret_y2 = 7;
+            room_tilemap[6][cx] = BGT_BLOCK;
+            room_tilemap[6][(u8)(cx + 1)] = BGT_BLOCK_TR;
+            room_tilemap[7][cx] = BGT_BLOCK_BL;
+            room_tilemap[7][(u8)(cx + 1)] = BGT_BLOCK_BR;
         } else if (seed & 0x200000UL) {
             u8 pos = (u8)(2 + ((u8)(seed >> 24) % 5));
             if (seed & 0x100000UL) pos = (u8)(pos + 9);
@@ -502,17 +492,21 @@ void puzzle_prepare_room(void) BANKED {
     } else if (room_puzzle_kind == PUZZLE_PHASE_SWITCH) {
         prepare_phase_switch(room_puzzle_phase_bit, seed);
     } else {
-        prepare_phase_gate(room_puzzle_phase_bit);
+        prepare_phase_gate(room_puzzle_phase_bit,
+            (u8)((seed & 0x4000UL) ? 5 : 11));
     }
 }
 
-// #443: a cairn's reward mouth is the north wall pair (6,0)-(7,0). Once it
-// opens, point the hidden coordinates at it so the vault arm can tell this
-// mouth from an amber crack in the same court.
+// #443: a cairn's reward mouth is the north wall pair straight above it,
+// (6,0)-(7,0) or the mirrored (12,0)-(13,0). Once it opens, point the
+// hidden coordinates at it so the vault arm can tell this mouth from an
+// amber crack in the same court. Call while room_hidden_secret_x still
+// names the cairn.
 static void open_cairn_mouth(void) {
-    room_hidden_secret_x = 6; room_hidden_secret_y = 0;
-    room_hidden_secret_x2 = 7; room_hidden_secret_y2 = 0;
-    room_open_secret(6, 0);
+    u8 x = room_hidden_secret_x;
+    room_hidden_secret_y = 0;
+    room_hidden_secret_x2 = (u8)(x + 1); room_hidden_secret_y2 = 0;
+    room_open_secret(x, 0);
 }
 
 u8 puzzle_on_block_moved(u8 old_x, u8 old_y) BANKED {

@@ -16,7 +16,8 @@ Headless proof for the optional Toxic Mire pocket that
     the weight plate, and the plate holds the gate open,
   * one Heart key buys one of two rooms: the vault restores HP and MP, the
     closet pays 5 coins, each once per room build,
-  * the Jagger never does damage and eats shots,
+  * the Jagger never does damage and eats shots (the cell's own monsters
+    may still land a hit; those are not counted against it),
   * Pack RESET ROOM, the entrance plate and walking out each restore the
     entry state, and a payout never comes back.
 """
@@ -133,6 +134,7 @@ class Run:
     def __init__(self, pb):
         self.pb = pb
         self.hurts = 0
+        self.other_hurts = 0
         self.lane_violations = 0
 
     def m(self, a):
@@ -170,11 +172,26 @@ class Run:
             hp0 = self.hp()
             self.pb.tick()
             if self.m(SCREEN) == 5 and self.m(LIVE) == 3:
-                if self.hp() < hp0:
-                    self.hurts += 1
                 jx, jy = self.m(JX), self.m(JY)
+                if self.hp() < hp0:
+                    # The cell's own monsters respawn after clear_enemies
+                    # and can land a shot; that is not the Jagger. Count a
+                    # hurt against it only when the hero's hurtbox is within
+                    # a few pixels of the Jagger's touch box (the Crucible's
+                    # rime_jagger_hazards box, jx+2..jx+14, jy+2..jy+16).
+                    if self.near_jagger(jx, jy):
+                        self.hurts += 1
+                    else:
+                        self.other_hurts += 1
                 if not (PX(1) <= jx <= PX(9) and jy == PY(11)):
                     self.lane_violations += 1
+
+    def near_jagger(self, jx, jy, slack=4):
+        x, y = self.pos()
+        hx, hy = x + 5, y + 9                     # hero hurtbox, 6x6
+        bx, by = jx + 2 - slack, jy + 2 - slack
+        return (hx + 6 > bx and hx < bx + 12 + 2 * slack
+                and hy + 6 > by and hy < by + 14 + 2 * slack)
 
     def walk(self, lx, ly, limit=500, axis_first="x"):
         """Hold the d-pad until the hero's feet are mid-cell or it stalls
@@ -566,14 +583,15 @@ def main():
     entry_state(r, "walk out after the entry-side drop")
 
     # The Jagger eats shots and only ever shoves.
-    assert r.hurts == 0, f"the hero lost HP {r.hurts} times in the pocket"
+    assert r.hurts == 0, f"the Jagger cost the hero HP {r.hurts} times"
     assert r.lane_violations == 0, f"Jagger left its lane {r.lane_violations}x"
     assert r.m(puzzles) == solved0, (
         f"dungeon_puzzles changed {solved0:#x} -> {r.m(puzzles):#x}")
     r.pb.stop(save=False)
     print(f"[ferry] PASS seed {SEED:#x} cell {cell}: keys refused/spent, lure "
-          "anywhere + cues, guide talks, belt struggle, flip ferry, gate, vault + closet once, "
-          "three resets, no damage, no solved bit")
+          "anywhere + cues, guide talks, belt struggle, flip ferry, gate, "
+          "vault + closet once, three resets, "
+          f"no Jagger damage ({r.other_hurts} monster hits), no solved bit")
 
 
 if __name__ == "__main__":

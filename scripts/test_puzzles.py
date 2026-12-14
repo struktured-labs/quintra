@@ -9,13 +9,13 @@ from pathlib import Path
 
 from quintra_topology import (
     STAGE_START, dungeon_direction, dungeon_predecessor, dungeon_size,
-    mission_graph,
+    mission_graph, puzzle_slot_kind,
 )
 from make_stage_states import (
     boot_to_stage, cross_graph_edge, normalize_compact_source,
     select_rom_topology, symbol_addresses,
 )
-from test_stage_archetypes import generated_room
+from test_stage_archetypes import enter_cell, generated_room
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -823,8 +823,11 @@ def wide_waystone_circuit_contract():
     # whose mandatory fixture sat on an isolated floor island. Its Waystone
     # is now a Sun Lattice: every vane on the light path must stay reachable
     # by a walking champion in that same wide court.
+    # 2064128163 was the original court; the slot picker now gives it a
+    # Rune Sequence, so the contract runs on the next seed whose Waystone is
+    # still a Sun Lattice (also test_lattice_guards' seed).
     stage = 6
-    seed = 2064128163
+    seed = 2064128169
     waystone = mission_graph(dungeon_size(stage), seed, stage)["waystone"]
 
     def probe(pb, tiles):
@@ -881,7 +884,9 @@ def deep_phase_contract():
         clear_hostiles(pb)
         assert not (pb.memory[RS + 28] & bit)
         addrs = rune_addrs()
-        positions = ((4, 7), (8, 9), (12, 7), (16, 9))
+        # The four plates mirror per room seed (rune_row_place); read them.
+        positions = tuple((pb.memory[addrs["_room_rune_x"] + i],
+                           pb.memory[addrs["_room_rune_y"] + i]) for i in range(4))
         length = pb.memory[addrs["_room_row_len"]]
         phrase = tuple(pb.memory[addrs["_room_row_phrase"] + i]
                        for i in range(length))
@@ -1168,8 +1173,11 @@ def deep_phase_contract():
         assert len(active_hostiles(pb)) >= 4, \
             "closed phase gate did not retain its live guard pack"
         assert visible_hostiles(pb), "closed phase gate looked empty on arrival"
-        assert all(pb.memory[TM + 11 * 20 + x] == 21 for x in range(4, 16))
-        assert all(pb.memory[TM + 11 * 20 + x] != 21
+        # The deep wall stands on row 5 or row 11 by room seed.
+        rows = [r for r in (5, 11)
+                if all(pb.memory[TM + r * 20 + x] == 21 for x in range(4, 16))]
+        assert len(rows) == 1, f"closed phase gate rows {rows}"
+        assert all(pb.memory[TM + rows[0] * 20 + x] != 21
                    for x in (2, 3, 16, 17)), \
             "closed deep wall lost its body-width anti-softlock detours"
 
@@ -1178,7 +1186,8 @@ def deep_phase_contract():
         assert len(active_hostiles(pb)) >= 4, \
             "open phase gate did not retain its live guard pack"
         assert visible_hostiles(pb), "open phase gate looked empty on arrival"
-        assert all(pb.memory[TM + 11 * 20 + x] == 19 for x in range(4, 16))
+        assert any(all(pb.memory[TM + r * 20 + x] == 19 for x in range(4, 16))
+                   for r in (5, 11)), "open phase gate row is not open floor"
         assert pb.memory[RS + 27] & (1 << 6), \
             "revisiting the opened mission gate did not persist its crossing"
 
@@ -1203,7 +1212,9 @@ def deep_phase_contract():
             if mode != 0:
                 echo_log["echo_seen"] = True
             echo_log["envs"].add(pb.memory[0xFF12])
-            for i, (x, y) in enumerate(((4, 7), (8, 9), (12, 7), (16, 9))):
+            plates = [(pb.memory[addr("_room_rune_x") + i],
+                       pb.memory[addr("_room_rune_y") + i]) for i in range(4)]
+            for i, (x, y) in enumerate(plates):
                 if pb.memory[TM + y * 20 + x] == BGT_NOTE_FLASH:
                     if i not in echo_log["flashes"]:
                         echo_log["flashes"].append(i)
@@ -1366,13 +1377,28 @@ def solve_sun_lattice(pb, frames=None):
     return plan
 
 
-def enter_mission_cell(stage, role, seed=0x51A6D00D):
-    """Boot the stage and cross a real maze edge into its Trial/Waystone."""
+def enter_mission_cell(stage, role, seed=0x51A6D00D, want_kind=None):
+    """Boot the stage and cross a real maze edge into its Trial/Waystone.
+
+    The slot picker draws each floor's Trial and Waystone from a pool, so a
+    contract that needs one kind (want_kind) moves to the first seed, from
+    the boot's own, whose slot holds it."""
     stage_index = stage - 1
     select_rom_topology(ROM)
     addrs = symbol_addresses(ROM)
     pb, _ram, _entry = boot_to_stage(ROM, addrs, stage_index, "normal", 0)
     run_seed = sum(pb.memory[RS + 2 + i] << (8 * i) for i in range(4))
+    slot = 0 if role == "trial" else 1
+    if want_kind is not None and puzzle_slot_kind(
+            run_seed, stage_index, slot) != want_kind:
+        pick = run_seed
+        while puzzle_slot_kind(pick, stage_index, slot) != want_kind:
+            pick = (pick + 1) & 0xFFFFFFFF
+        local = mission_graph(dungeon_size(stage_index), pick, stage_index)[role]
+        enter_cell(pb, addrs, stage_index, pick, local)
+        for _ in range(90):
+            pb.tick()
+        return pb
     local = mission_graph(dungeon_size(stage_index), run_seed, stage_index)[role]
     target = STAGE_START[stage_index] + local
     if pb.memory[RS + 1] != target:
@@ -1518,7 +1544,7 @@ def lattice_needs_intent(pb):
 
 
 def sun_lattice_contract(stage, role="trial", gif=None):
-    pb = enter_mission_cell(stage, role)
+    pb = enter_mission_cell(stage, role, want_kind=slh.PUZZLE_SUN_LATTICE)
     bit = 1 if role == "trial" else 1 << 7
     assert pb.memory[KIND] == slh.PUZZLE_SUN_LATTICE, (
         f"stage {stage} {role} is kind {pb.memory[KIND]}, not Sun Lattice")
