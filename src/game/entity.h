@@ -20,7 +20,7 @@ enum {
 #define EF_ACTIVE      0x01
 #define EF_ALIVE       0x02
 #define EF_ON_SCREEN   0x04
-#define EF_DIRTY       0x08
+#define EF_ROOM_BODY   0x08   // #1087: generated with the room (not a wave or split); was the unused EF_DIRTY
 #define EF_PLAYER_PROJ 0x10   // player-owned projectile (vs enemy projectile)
 #define EF_ELITE       0x20   // elite enemy: boss-glow, 2x HP, sure loot
 #define EF_ALPHA       0x40   // one tinted pack leader: tougher + sure loot, normal music

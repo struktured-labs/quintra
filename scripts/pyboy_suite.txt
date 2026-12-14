@@ -128,6 +128,7 @@ scripts/test_fold_star_bloom.py
 scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
 scripts/test_fold_star_sleep.py
+scripts/test_wave_site_law.py
 scripts/test_leybeam.py
 scripts/test_lore_copy.py
 scripts/test_pgm_demo.py
@@ -199,6 +200,7 @@ scripts/test_reaper_cues.py
 scripts/test_reaper_link.py
 scripts/test_reaper_performance.py
 scripts/test_reaper_respec.py
+scripts/test_reaper_scythe_lethal.py
 scripts/test_records_crown.py
 scripts/test_regional_riftwild.py
 scripts/test_reinforcement_caller.py
@@ -221,6 +223,7 @@ scripts/test_rime_room.py
 scripts/test_ferry_room.py
 scripts/test_tone_room.py
 scripts/test_room_respawn.py
+scripts/test_room_partial_respawn.py
 scripts/test_run_clock.py
 scripts/test_rush_card.py
 scripts/test_rush_parity.py
@@ -240,6 +243,7 @@ scripts/test_speed_cap.py
 scripts/test_spiral_table.py
 scripts/test_sprite_audit_fixes.py
 scripts/test_sram_garbage_boot.py
+scripts/test_shim_waits_for_main.py
 scripts/test_stage8_sigil_path.py
 scripts/test_stage_archetypes.py
 scripts/test_stage_entry_pacing.py
@@ -297,6 +301,7 @@ scripts/test_pilot_shuttle_column.py
 scripts/test_pilot_dead_end_target.py
 scripts/test_toxic_veil.py
 scripts/test_law_switch_hitbox.py
+scripts/test_pilot_fold_star_window.py
 scripts/test_qa_sweep_pos_stall.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py

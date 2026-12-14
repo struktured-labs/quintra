@@ -18,7 +18,8 @@ there; a ROM whose stage-state build differs by one frame (#1040) dies. So
 this plays the task from PHASES start offsets and requires, in every one,
 no pos_stall/no_progress in room 87 and no hero still alive in it when the
 run ends (that is the shuttle), and in at least MIN_CLEARS of them a clear
-that leaves the room.
+that leaves the room. A phase whose hero dies on the way, before room 87,
+counts as no clear; a route that misses room 87 alive means the fixture moved.
 
   uv run --with "pyboy==2.7.0" --with pillow --with numpy \
       python scripts/test_pilot_shuttle_column.py
@@ -60,6 +61,7 @@ def play(phase: int) -> dict:
     finally:
         PyBoy.load_state = load
     story = dict(phase=phase, entered=None, left=None, died=None, stalls=[],
+                 died_before=None,
                  error=next((e["detail"] for e in events if e["kind"] == "task_error"), None))
     for e in events:
         if e["kind"] == "room":
@@ -72,6 +74,9 @@ def play(phase: int) -> dict:
         elif (e["kind"] == "death" and story["entered"] is not None
               and story["left"] is None and story["died"] is None):
             story["died"] = e["frame"]
+        elif (e["kind"] == "death" and story["entered"] is None
+              and story["died_before"] is None):
+            story["died_before"] = e["frame"]
         elif e["kind"] in ("pos_stall", "no_progress") and f"({ROOM}," in e["detail"]:
             story["stalls"].append(e)
     return story
@@ -87,6 +92,12 @@ def main() -> int:
         if st["error"]:
             print(f"FAIL task error: {st['error']}")
             return 1
+        if e is None and st["died_before"] is not None:
+            # The same frame-phase chaos as a death in the room, one room
+            # earlier: the route fights through room 86 first (1 phase in 8
+            # died there on the max-Will Phase 1 ROM, 0 in 8 on main).
+            print(f"  (the hero died on the way, frame {st['died_before']})")
+            continue
         if e is None:
             print(f"FAIL the route never reached room {ROOM}: the fixture moved")
             return 1

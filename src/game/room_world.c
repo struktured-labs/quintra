@@ -145,8 +145,16 @@ u8 room_tile_at_px(i16 px, i16 py) NONBANKED {
     {
         u8 tx = (u8)(px >> 3);
         u8 ty = (u8)(py >> 3);
-        if (ty >= ROOM_H || tx >= ROOM_W)
+        if (ty >= ROOM_H || tx >= ROOM_W) {
+            // #1075: a Colossus arena's columns 20..26 are open floor away
+            // from its top and bottom walls (room_tile_at_wide's no-strip
+            // case); answer them here, not with a far call per probe.
+            if ((u8)(ty - 1) < ROOM_H - 2 && tx < ROOM_COLOSSUS_W_TILES - 1
+                    && room_world_height <= ROOM_VIEW_H_PX
+                    && room_world_width > ROOM_VIEW_W_PX)
+                return BGT_FLOOR;
             return room_tile_at_wide(tx, ty);
+        }
         // Bit 7 is generator-only reachability scratch. Room preparation
         // clears it before rendering, but collision must remain correct even
         // if a later diagnostic/placement pass marks the same WRAM tile.

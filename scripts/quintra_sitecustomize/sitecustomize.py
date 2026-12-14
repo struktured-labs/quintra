@@ -30,6 +30,15 @@ from rom/working/quintra.noi in the worktree.
 
 pb.memory reads and writes of 0xD000-0xDFFF always mean WRAM bank 1, even
 on a frame that ends inside the #512 OAM guard's bank-2 copy (#725).
+
+No WRAM write happens before main() (#1117). crt0 spends ~68 frames
+clearing and copying WRAM, and a between-frame write that lands mid-clear
+corrupted a neighbour: when max-Will grew _DATA by 11 bytes, the clear loop
+sat on _attract_mute at a frame end and _attract_demo came out 3, so every
+boot-scripted run got a different seed. The per-frame writes now wait for
+the main() hook (registered even under QUINTRA_KEEP_INTRO=1); load_state
+opens the gate too, since a snapshot is past crt0. Without a _main symbol
+the gate starts open, as before.
 """
 import os
 import re
@@ -128,15 +137,21 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
             self._quintra_syms = None
             rom = args[0] if args else kwargs.get("gamerom") or kwargs.get("filename")
             self._quintra_rom = str(rom) if rom else None
+            # Open until a main() hook is in place (#1117).
+            self._quintra_ready = True
             self._quintra_hook_main()
 
+        def _quintra_main_entered(self):
+            self._quintra_ready = True
+            self._quintra_mute_intro()
+
         def _quintra_hook_main(self):
-            if os.environ.get("QUINTRA_KEEP_INTRO") == "1":
-                return
             try:
                 syms = self._quintra_load_syms()
-                if syms and syms.get("main") is not None and syms.get("mute"):
-                    self.hook_register(0, syms["main"], lambda _c: self._quintra_mute_intro(), None)
+                if syms and syms.get("main") is not None:
+                    self.hook_register(0, syms["main"],
+                                       lambda _c: self._quintra_main_entered(), None)
+                    self._quintra_ready = False
             except Exception:
                 return
 
@@ -191,6 +206,8 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
             # inject START, or clobber the wrong byte.
             if os.environ.get("QUINTRA_KEEP_VIGNETTES") == "1":
                 return
+            if not self._quintra_ready:
+                return
             syms = self._quintra_load_syms()
             if not syms or not syms.get("seen"):
                 return
@@ -202,6 +219,8 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
 
         def _quintra_mute_intro(self):
             if os.environ.get("QUINTRA_KEEP_INTRO") == "1":
+                return
+            if not self._quintra_ready:
                 return
             syms = self._quintra_load_syms()
             if not syms or not syms.get("mute"):
@@ -248,6 +267,8 @@ if _pyboy_mod is not None and not getattr(_pyboy_mod, "_quintra_mute_wrapped", F
         def load_state(self, *args, **kwargs):
             self._quintra_svbk = None
             result = super().load_state(*args, **kwargs)
+            # A snapshot is past crt0's WRAM clear (#1117).
+            self._quintra_ready = True
             self._quintra_svbk_bank1()
             return result
 
