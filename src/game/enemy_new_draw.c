@@ -295,25 +295,51 @@ static void fuse_tell_at(i16 x, i16 y, u8 left) {
     }
 }
 
-void nm_extras_draw(void) BANKED {
-    u8 i, need = 0, nb = 0, pick, draws = 0;
-    entity_t *e;
-    /* One pointer walk (#1194): entities[i].field recomputes i * 28 per
-       field, and three such scans were 10% of a crowded court's frame. It
-       counts what the draw loop below will draw, so a room with no basilisk
-       and no fuse wind-up skips that loop. */
-    for (e = entities, i = 0; i < MAX_ENTITIES; ++i, ++e) {
+u8 nm_draw_mask[MAX_ENTITIES / 8], nm_draw_need;
+u8 nm_scan_flags, nm_scan_shadow;
+
+/* One enemy scan for the whole draw pass (#1194). Six 32-slot scans
+   (Basilisk count, specialist check, live beam, Hand shadow and the
+   extras' count and draw) were a fifth of a crowded court's frame.
+   Nothing in that pass changes an enemy slot: fuse_bombs_tick hurts only
+   the hero, and its debris fx take free slots. Every specialist id lies in
+   VEIL_MAGUS..NOX_BASILISK. Lives here because bank 25 is full. */
+void nm_scan(void) BANKED {
+    u8 i, need = 0, flags = 0, bit = 1, *mask = nm_draw_mask;
+    entity_t *e = entities;
+    mask[0] = mask[1] = mask[2] = mask[3] = 0;
+    nm_scan_shadow = 0xFF;
+    for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
         u8 id;
-        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
+        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) goto next;
         id = e->ai_data[0];
-        if (id == ENEMY_LEYBEAM || id == ENEMY_SUN_BASILISK
-            || id == ENEMY_NOX_BASILISK) {
-            if (e->hp) { need += 16; draws = 1; }
+        if (id < ENEMY_VEIL_MAGUS || id > ENEMY_NOX_BASILISK) goto next;
+        flags |= NM_SCAN_SPEC;
+        if (is_basilisk(id)) {
+            flags |= NM_SCAN_BAS;
+            if (e->hp) {
+                flags |= NM_SCAN_BAS_LIVE;
+                need += 16;
+                *mask |= bit;
+            }
+        } else if (id == ENEMY_VAULT_HAND) {
+            if (PHASE == 3) { if (e->hp) flags |= NM_SCAN_HOLD; }
+            else if (PHASE <= 1) nm_scan_shadow = i;   /* the last one wins */
         } else if (id == ENEMY_FUSE_HURLER && PHASE == 3) {
-            need += 4;
-            draws = 1;
+            need += 4;                                 /* wind-up blast edge */
+            *mask |= bit;
         }
+    next:
+        bit <<= 1;
+        if (!bit) { bit = 1; ++mask; }
     }
+    nm_scan_flags = flags;
+    nm_draw_need = need;
+}
+
+void nm_extras_draw(void) BANKED {
+    u8 i, need = nm_draw_need, nb = 0, pick;
+    entity_t *e;
     for (i = 0; i < FUSE_BOMB_MAX; ++i)
         if (fb_live[i]) {
             if (fb_phase[i] == 2) { need += 16; nb++; }
@@ -330,13 +356,17 @@ void nm_extras_draw(void) BANKED {
             if (pick == 0xFF || pick == i) blast_draw(i);
         } else if (fb_phase[i] == 1) fuse_tell_at(fb_x[i], fb_y[i], fb_timer[i]);
     }
-    if (draws) for (e = entities, i = 0; i < MAX_ENTITIES; ++i, ++e) {
-        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-        if (is_basilisk(e->ai_data[0]) && e->hp) basilisk_draw(i, e);
-        else if (e->ai_data[0] == ENEMY_FUSE_HURLER && PHASE == 3)
-            /* Close-range wind-up shows the same blast edge as a bomb. */
-            fuse_tell_at(FIX8_TO_INT(e->x) + 4, FIX8_TO_INT(e->y) + 4,
-                (u8)(28 - TIMER));
+    for (i = 0; i < MAX_ENTITIES / 8; ++i) {
+        u8 m = nm_draw_mask[i], slot = (u8)(i << 3);
+        for (; m; m >>= 1, ++slot) {
+            if (!(m & 1)) continue;
+            e = &entities[slot];
+            if (is_basilisk(e->ai_data[0])) basilisk_draw(slot, e);
+            else
+                /* Close-range wind-up shows the same blast edge as a bomb. */
+                fuse_tell_at(FIX8_TO_INT(e->x) + 4, FIX8_TO_INT(e->y) + 4,
+                    (u8)(28 - TIMER));
+        }
     }
     if (rime_live) rime_draw();
     {

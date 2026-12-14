@@ -1175,30 +1175,20 @@ void new_monsters_foyer_warp(void) BANKED {
        SCREEN_ROOM, and the nested enter crashes the machine. post_spawn
        already despawns a Hand in the foyer. */
 }
-/* If the Hand is gone (entity_kill, slot reuse, or a kill that skipped
-   vault_hand_tick's PHASE-3 exits) the grab flag must not keep masking
-   the d-pad. room.c locks movement while this flag and new_monsters_in_room
-   are both set, and this draw pass used to treat the flag itself as proof
-   that a specialist is still live, so a stale grab could never clear. */
-static void vault_hand_sync_holding(void) {
-    u8 i;
-    if (!vault_hand_holding) return;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
-        if ((e->flags & EF_ACTIVE) && e->type == ENT_ENEMY
-            && e->hp && e->ai_data[0] == ENEMY_VAULT_HAND && PHASE == 3)
-            return;
-    }
-    vault_hand_holding = 0;
-}
-
 void new_monsters_draw(void) BANKED {
-    u8 i, live_beam = 0, bi, used = 0, any = 0;
-    vault_hand_sync_holding();
+    u8 i, bi, used = 0, any = 0;
+    entity_t *e;
+    nm_scan();                 /* the pass's one enemy scan (#1194) */
+    /* If the Hand is gone (entity_kill, slot reuse, or a kill that skipped
+       vault_hand_tick's PHASE-3 exits) the grab flag must not keep masking
+       the d-pad. room.c locks movement while this flag and new_monsters_in_room
+       are both set, and this draw pass used to treat the flag itself as proof
+       that a specialist is still live, so a stale grab could never clear. */
+    if (!(nm_scan_flags & NM_SCAN_HOLD)) vault_hand_holding = 0;
     /* A Basilisk's poses sit on the bank-1 bomb, roulette and weapon-glyph
        tiles (176..207, #1003). Once the room has none left, put those back.
        Its blast tiles stay loaded, which is what want 4 means. */
-    if (bas_art_have && bas_art_have != 4 && !basilisk_count()) {
+    if (bas_art_have && bas_art_have != 4 && !(nm_scan_flags & NM_SCAN_BAS)) {
         tiles_reload_item_fx_bank1();
         bas_art_have = 4;
     }
@@ -1209,18 +1199,7 @@ void new_monsters_draw(void) BANKED {
     if (leybeam_beam_live || vault_hand_holding || ley_flush
         || leybeam_flush_pending) any = 1;
     if (rime_live) any = 1;   /* Rime chamber actors use the extras pass */
-    if (!any) {
-        entity_t *e = entities;
-        for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
-            u8 id;
-            if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-            id = e->ai_data[0];
-            if (id >= ENEMY_VEIL_MAGUS && id <= ENEMY_NOX_BASILISK) {
-                any = 1;
-                break;
-            }
-        }
-    }
+    if (nm_scan_flags & NM_SCAN_SPEC) any = 1;
     if (!any && player_status_kind != QSTATUS_CONFUSION) {
         new_monsters_busy = 0;
         new_monsters_in_room = 0;
@@ -1235,24 +1214,15 @@ void new_monsters_draw(void) BANKED {
     }
     if (any) { new_monsters_busy = 1; new_monsters_in_room = 1; }
     fuse_bombs_tick();
-    if (leybeam_beam_live) {
-        for (i = 0; i < MAX_ENTITIES; ++i)
-            if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY
-                && is_basilisk(entities[i].ai_data[0]) && entities[i].hp)
-                live_beam = 1;
-        if (!live_beam) leybeam_clear_beam();
-    }
+    if (leybeam_beam_live && !(nm_scan_flags & NM_SCAN_BAS_LIVE))
+        leybeam_clear_beam();
     /* Shadow for a hunting Vault Hand, plus confusion swirl over the hero. */
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
-        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-        if (e->ai_data[0] == ENEMY_VAULT_HAND && (PHASE == 0 || PHASE == 1)) {
-            u8 sx = (u8)(e->ai_data[4] - room_camera_x + 8);
-            u8 sy = (u8)(e->ai_data[5] - room_camera_y + 16);
-            move_sprite(39, sx, sy);
-            set_sprite_tile(39, SPR_FX_IMPACT);
-            set_sprite_prop(39, 0);
-        }
+    if (nm_scan_shadow != 0xFF) {
+        e = &entities[nm_scan_shadow];
+        move_sprite(39, (u8)(e->ai_data[4] - room_camera_x + 8),
+            (u8)(e->ai_data[5] - room_camera_y + 16));
+        set_sprite_tile(39, SPR_FX_IMPACT);
+        set_sprite_prop(39, 0);
     }
     if (player_status_kind == QSTATUS_CONFUSION && !vault_hand_holding
         && !death_timer) {

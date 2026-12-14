@@ -199,6 +199,16 @@ class Run:
                 self.tick()
         return self.pos()
 
+    def nudge_right(self, lx):
+        """Step right one frame at a time until the hero is at or right of
+        cell lx's centre."""
+        tx = at(lx, 0)[0]
+        for _ in range(30):
+            if self.pos()[0] >= tx:
+                break
+            self.press("right", 1, 6)
+        return self.pos()
+
     def press(self, btn, held=5, rel=6):
         self.pb.button_press(btn)
         self.tick(held)
@@ -474,7 +484,13 @@ def main():
     # Back up across the lane at column 3: the east belt drifts the hero
     # right, and the flip plate is at columns 6-7.
     r.walk(5, 13)
+    # At or right of mid-cell: one pixel left of it (inside walk's
+    # tolerance) the hero's feet touch the weight plate column and it cannot
+    # climb column 3, so the next walk crosses row 13 and climbs onto the
+    # flip plate instead. Which side of the cell a walk stops on moves with
+    # how far a pass moves the hero in a frame (#1194).
     r.walk(3, 13)
+    r.nudge_right(3)
     r.walk(3, 9, axis_first="y")
     r.walk(5, 9)
     assert r.m(DIR) == 0, "the climb back stepped on the flip plate"
