@@ -1,7 +1,7 @@
 // Boss Rush page dressing: framed gift cards with 16x16 item icons on the
 // intermission, and a framed boss ladder with marks and the hero's portrait
 // on the results page. boss_rush.c (bank 39) keeps the text; this module
-// (bank 40) owns the tiles, colours and sprites around it.
+// (bank 17) owns the tiles, colours and sprites around it.
 #ifndef QUINTRA_GAME_RUSH_GIFT_H
 #define QUINTRA_GAME_RUSH_GIFT_H
 
