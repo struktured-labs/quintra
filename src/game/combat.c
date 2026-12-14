@@ -557,22 +557,79 @@ static void combat_resolve_player_shot(entity_t *shot, u8 i, u8 *giant_hits) {
     shot_list_ready = 0;
 }
 
+// The sweep's slot walk (#1166): from slot i, the next active player
+// projectile, its address left in combat_shot_at; 0xFF past the table.
+// An active pickup on the way arms entity_pickup_pending, as the C walk
+// did. The C loop spent ~4.6k clocks a pass stepping 32 slots.
+// sdcccall(1): i in A.
+static entity_t *combat_shot_at;
+static u8 combat_next_player_shot(u8 i) __naked {
+    (void)i;
+    __asm
+        ld  c, a            ; c = slot
+        ld  l, a
+        ld  h, #0
+        add hl, hl
+        add hl, hl
+        ld  d, h
+        ld  e, l            ; de = 4i
+        add hl, hl
+        add hl, hl
+        add hl, hl          ; hl = 32i
+        ld  a, l
+        sub a, e
+        ld  l, a
+        ld  a, h
+        sbc a, d
+        ld  h, a            ; hl = 28i
+        ld  de, #_entities
+        add hl, de
+    1$:
+        ld  a, c
+        cp  a, #32          ; MAX_ENTITIES
+        jr  nc, 9$
+        ld  a, (hl+)        ; type
+        ld  b, (hl)         ; flags
+        dec hl
+        bit 0, b            ; EF_ACTIVE
+        jr  z, 7$
+        cp  a, #3           ; ENT_PICKUP
+        jr  nz, 2$
+        ld  a, #1
+        ld  (_entity_pickup_pending), a
+        jr  7$
+    2$:
+        dec a               ; ENT_PROJECTILE
+        jr  nz, 7$
+        bit 4, b            ; EF_PLAYER_PROJ
+        jr  z, 7$
+        ld  a, l
+        ld  (_combat_shot_at), a
+        ld  a, h
+        ld  (_combat_shot_at + 1), a
+        ld  a, c
+        ret
+    7$:
+        ld  de, #28         ; sizeof(entity_t)
+        add hl, de
+        inc c
+        jr  1$
+    9$:
+        ld  a, #0xFF
+        ret
+    __endasm;
+}
+
 static void combat_player_shots(void) {
     u8 i;
-    entity_t *shot=entities;
+    entity_t *shot;
     // One chord may hit a giant at most four times in this sweep.
     u8 convergence_giant_hits = 0;
     shot_list_ready = 0;
     cut_list_ok = 0;                // built on the sweep's first blade
     // 1) Player-projectile -> enemy collisions
-    for (i = 0; i < MAX_ENTITIES; ++i,++shot) {
-        if (!(shot->flags & EF_ACTIVE)) continue;
-        if (shot->type == ENT_PICKUP) {
-            entity_pickup_pending = 1;
-            continue;
-        }
-        if (shot->type != ENT_PROJECTILE) continue;
-        if (!(shot->flags & EF_PLAYER_PROJ)) continue;
+    for (i = 0; (i = combat_next_player_shot(i)) != 0xFF; ++i) {
+        shot = combat_shot_at;
         // The Tide Vortex applies its own hits through its carrier.
         if (shot->ai_data[6] == PROJ_AUX_VORTEX) continue;
         // Splash arming happens in the next frame's projectile update. It then

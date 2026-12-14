@@ -8,17 +8,25 @@
 # frames' inputs. A contract that flips with logging or host load cannot be
 # trusted either way.
 #
-# This plays stage-9 hold 11 (the victory contract's checkpoint) four ways at
-# once: plain, with debug logging, and twice under an artificial host
-# slowdown (QUINTRA_BOT_HOST_DELAY_MS burns host CPU before every frame, one
-# of them with debug logging too). The four CSV rows and the four input
-# traces must match byte for byte.
+# Two checks:
+#  1. scripts/check_bot_host_inputs.py: the bot's Lua reads no host clock and
+#     no host randomness, on any code path. The bot steps the emulator itself
+#     (emu:runFrame in its own loop), so that is the only way host speed can
+#     reach its inputs. This replaced two runs under an artificial host
+#     slowdown, which covered only the path hold 11 takes, burned 171 of the
+#     test's 254 CPU-seconds, and pushed it past the contracts suite's 900 s
+#     cap on slow CI runners (#1212).
+#  2. Stage-9 hold 11 (the victory contract's checkpoint) played to the end
+#     twice at once, plain and with debug logging. The two CSV rows and input
+#     traces must match byte for byte. #1171's logging bug first diverged at
+#     frame 26832, so the run is not shortened.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 QTMP="${TMPDIR:-$ROOT/tmp}"   # never /tmp (scripts/quintra_tmp.py)
 mkdir -p "$QTMP"
 ROM="${1:-$ROOT/rom/working/quintra.gbc}"
+python3 "$ROOT/scripts/check_bot_host_inputs.py"
 STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-09-entry-picsean-easy.ss0"
 if [ ! -s "$STATE" ]; then
   echo "[bot-determinism] missing $STATE: run make mgba-state-smoke" >&2
@@ -31,18 +39,17 @@ HOLD="${QUINTRA_DETERMINISM_HOLD:-11}"
 # Hold 11 wins near frame 30,000 on main; the budget only bounds a stall.
 FRAME_BUDGET="${QUINTRA_DETERMINISM_FRAMES:-40000}"
 
-# name  debug  host delay (ms)
-VARIANTS=("plain 0 0" "debug 1 0" "slow 0 1" "slow-debug 1 2")
+# name  debug
+VARIANTS=("plain 0" "debug 1")
 
 run_variant() {
-  local name=$1 debug=$2 delay=$3 d="$TMP/$1"
+  local name=$1 debug=$2 d="$TMP/$1"
   mkdir -p "$d"
   local dbg=()
   if [ "$debug" = 1 ]; then
     dbg=(QUINTRA_BALANCE_DEBUG=1 QUINTRA_BALANCE_DEBUG_DIR="$d/debug")
   fi
-  env "${dbg[@]}" QUINTRA_BOT_HOST_DELAY_MS="$delay" \
-    QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
+  env "${dbg[@]}" QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
     QUINTRA_BALANCE_RUNS=1 QUINTRA_BALANCE_CLASSES=3 \
     QUINTRA_BALANCE_FRAMES="$FRAME_BUDGET" QUINTRA_BALANCE_HOST_TIMEOUT=840 \
     QUINTRA_BOT_EASY=1 QUINTRA_BOT_THREAT_POLICY=collision \
