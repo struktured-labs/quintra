@@ -16,6 +16,14 @@
 // uploads (the dotted bud for the tell, the straight and diagonal veins for
 // the beam). Every lane cell is derived from the core cell, the direction
 // bit and N, so the tell, the beam and the hit test read the same walk.
+//
+// The core cell the lanes are drawn from is kept in ai_data[4] / ai_data[6]
+// (free on a Fold Star: [2]/[3] steer its expanded beat, [7] is the shared
+// hit flash). A hit knocks a lasing star off its cell, and the lanes once
+// stayed drawn from the old cell when it died there: a ghost band for the
+// rest of the room (#1234). Now a tick that finds the core moved clears
+// the lanes from the drawn cell and redraws them from the new one, and an
+// abort clears from the drawn cell.
 // Lane k changes on frame boundary + k, one lane a frame, and is hot
 // exactly while it is drawn hot.
 //
@@ -130,16 +138,48 @@ static i8 lane_dy(u8 card, u8 k) { return card ? card_dy4[k] : diag_dy[k]; }
 
 // Draw every cell of lane k in state st. The walk stops at the first cell
 // that is not plain floor, so no live cell is ever off the map or on a wall.
-static void paint_lane(entity_t *e, u8 k, u8 st) {
+static void paint_lane_from(entity_t *e, i16 tx, i16 ty, u8 k, u8 st) {
     u8 card = (u8)(e->ai_data[5] & FOLD_LASER_CARD), i, n = FOLD_DEPTH(e);
     i8 sx = lane_dx(card, k), sy = lane_dy(card, k);
     u8 kind = card ? card_kind[k] : diag_kind[k];
-    i16 tx = (i16)FIX8_TO_INT(e->x) >> 3, ty = (i16)FIX8_TO_INT(e->y) >> 3;
     for (i = 0; i < lane_max[n]; ++i) {
         tx += sx;
         ty += sy;
         if (!plain_floor(tx, ty)) return;
         stamp(tx, ty, st, kind);
+    }
+}
+
+#define DRAWN_X(e) ((e)->ai_data[4])
+#define DRAWN_Y(e) ((e)->ai_data[6])
+
+// The lanes are drawn from the core cell in DRAWN_X / DRAWN_Y.
+static void paint_lane(entity_t *e, u8 k, u8 st) {
+    paint_lane_from(e, (i16)DRAWN_X(e), (i16)DRAWN_Y(e), k, st);
+}
+
+// Lane k's state on frame u, after the boundary + k repaints up to u.
+static u8 lane_state(const laser_plan_t *p, u8 u, u8 k) {
+    if (u >= (u8)(p->clear + k)) return CELL_NONE;
+    if (u >= (u8)(p->fade + k)) return CELL_GHOST;
+    if (u >= (u8)(p->hot + k)) return CELL_HOT;
+    if (u >= (u8)(p->tell + k)) return CELL_GHOST;
+    return CELL_NONE;
+}
+
+// #1234: a knockback moved the core off the cell its lanes are drawn from.
+// Clear all four from the drawn cell first (a new lane can cross an old
+// one), then draw them from the new cell as they stand on frame u.
+static void follow_core(entity_t *e, const laser_plan_t *p, u8 u) {
+    i16 cx = (i16)FIX8_TO_INT(e->x) >> 3, cy = (i16)FIX8_TO_INT(e->y) >> 3;
+    u8 k;
+    if (cx == (i16)DRAWN_X(e) && cy == (i16)DRAWN_Y(e)) return;
+    for (k = 0; k < 4; ++k) paint_lane(e, k, CELL_NONE);
+    DRAWN_X(e) = (u8)cx;
+    DRAWN_Y(e) = (u8)cy;
+    for (k = 0; k < 4; ++k) {
+        u8 st = lane_state(p, u, k);
+        if (st != CELL_NONE) paint_lane(e, k, st);
     }
 }
 
@@ -299,6 +339,8 @@ u8 fold_laser_tick(entity_t *e, u8 left) BANKED {
         }
         e->x = (ppos_t)(cx << 3);
         e->y = (ppos_t)(cy << 3);
+        DRAWN_X(e) = (u8)cx;
+        DRAWN_Y(e) = (u8)cy;
         tiles_load_colossus_bg(4);   // Mire bud and veins, as the bloom
         e->ai_data[5] |= FOLD_LASING;
         pips(e, (u8)(p.hot - p.tell));
@@ -310,6 +352,7 @@ u8 fold_laser_tick(entity_t *e, u8 left) BANKED {
         e->ai_data[5] &= (u8)~(FOLD_LASING | FOLD_LASER_PLAN);
         return 0;
     }
+    follow_core(e, &p, u);
     tick_sfx(e, &p, u);
     if (u == p.hot) {
         sfx_play(SFX_ROAR);
