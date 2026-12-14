@@ -28,8 +28,13 @@ void entity_update_from(u8 start) BANKED {
     entity_t *e=&entities[start];
     for (i = start; i < MAX_ENTITIES; ++i,++e) {
         if (!(e->flags & EF_ACTIVE)) continue;
-        if (e->type == ENT_PROJECTILE)
-            projectile_update_one(e, i);
+        if (e->type == ENT_PROJECTILE) {
+            // A boss shot goes straight to its update (#1166): through
+            // projectile_update_one it paid that big function's frame
+            // setup for its first test, the same EF_BOSS_PROJECTILE one.
+            if (e->flags & EF_BOSS_PROJECTILE) boss_projectile_update(e, i);
+            else projectile_update_one(e, i);
+        }
         else if (e->type == ENT_FX)
             fx_update_local(e, i);
         else
