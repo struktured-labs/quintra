@@ -1,4 +1,7 @@
-#pragma bank 40
+#pragma bank 17
+// Cold bank 17: bank 40 dropped under the 256 B floor once main's
+// will_levels.c joined it. Every entry point is BANKED and every helper
+// static; palette_*_load and set_*_data are home-bank calls.
 // Boss Rush gift select and results dressing (see rush_gift.h).
 //
 // Scratch VRAM, all reloaded by room_enter before anything else draws:
