@@ -4,7 +4,7 @@
 // Scratch VRAM, all reloaded by room_enter before anything else draws:
 //   BG tiles 96..107 (dungeon tiles) hold the frame, rule and marks.
 //   OBJ tiles 0..11 (class sprites) hold three 16x16 gift icons, pixel
-//   doubled from the 8x8 item art already in VRAM. The results page uses
+//   doubled from the 8x8 item art in ROM. The results page uses
 //   the class sprites as they are, for the hero portrait.
 // BG palettes 1..6 and OBJ palettes 0..5 are page-local the same way: the
 // next room or the title loads its own.
@@ -152,51 +152,30 @@ static u8 gift_ix(u8 id) {
     return 0;
 }
 
-// OBJ tile of a gift's 8x8 icon; bit 7 of the result = VRAM bank 1.
-static u8 gift_src(u8 id, u8 *bank) {
-    *bank = 0;
-    if (id >= 20u && id <= 29u) return (u8)(SPR_ITEM_IRON_HEART + (u8)(id - 20u));
-    if (id == 45u) return SPR_ITEM_BOOMERANG;
-    if (id == 46u) return SPR_WAYGEAR_HOOK;
-    *bank = 1;
-    if (id == 30u || id == 31u) return (u8)(SPR_WEAPON_GLYPH_B + 1u + (u8)(id - 30u));
-    if (id == 47u) return SPR_ITEM_MORNINGSTAR;
-    if (id == 48u) return SPR_ITEM_BOMB_BAG;
-    *bank = 0;
-    return SPR_ITEM_IRON_HEART;
-}
-
 // 4 bits -> 8 bits, each pixel doubled.
-static u8 dbl(u8 n) {
-    u8 r = 0, i;
-    for (i = 0; i < 4; ++i) {
-        r = (u8)(r << 2);
-        if (n & 8u) r |= 3u;
-        n = (u8)(n << 1);
-    }
-    return r;
-}
+static const u8 dbl[16] = {
+    0x00, 0x03, 0x0C, 0x0F, 0x30, 0x33, 0x3C, 0x3F,
+    0xC0, 0xC3, 0xCC, 0xCF, 0xF0, 0xF3, 0xFC, 0xFF,
+};
 
-// Doubles the 8x8 icon into OBJ tiles dst..dst+3 (TL, TR, BL, BR). LCD off:
-// the source is read straight from VRAM.
+// Doubles the gift's 8x8 icon (copied from ROM, bank 10) into OBJ tiles
+// dst..dst+3: TL, TR, BL, BR.
 static void build_icon(u8 id, u8 dst) {
     u8 src[16];
     u8 out[16];
-    u8 bank, q, r, lo, hi, a, b;
-    const u8 *v;
-    u8 tile = gift_src(id, &bank);
-    VBK_REG = bank;
-    v = (const u8 *)(0x8000u + (u16)tile * 16u);
-    for (r = 0; r < 16; ++r) src[r] = v[r];
-    VBK_REG = 0;
+    u8 q, r, lo, hi, a, b;
+    const u8 *row;
+    tiles_copy_gift_icon(id, src);
     for (q = 0; q < 4; ++q) {
+        row = src + ((q & 2u) ? 8u : 0u);
         for (r = 0; r < 4; ++r) {
-            u8 y = (u8)(((q & 2u) ? 4u : 0u) + r);
-            lo = src[y * 2u];
-            hi = src[y * 2u + 1u];
-            if (!(q & 1u)) { lo = (u8)(lo >> 4); hi = (u8)(hi >> 4); }
-            a = dbl((u8)(lo & 15u));
-            b = dbl((u8)(hi & 15u));
+            lo = row[0];
+            hi = row[1];
+            row += 2;
+            if (q & 1u) { lo &= 15u; hi &= 15u; }
+            else { lo = (u8)(lo >> 4); hi = (u8)(hi >> 4); }
+            a = dbl[lo];
+            b = dbl[hi];
             out[r * 4u] = a; out[r * 4u + 2u] = a;
             out[r * 4u + 1u] = b; out[r * 4u + 3u] = b;
         }
@@ -243,7 +222,6 @@ void rush_gift_dress_cards(const u8 *offer, u8 cursor) BANKED {
     put_tile(17, 2, T_GEM);
     paint(0, 2, 20, P_GOLD);          // CHOOSE A GIFT
     paint(1, 17, 4, P_GOLD);          // NEXT
-    tiles_load_item_sprites();        // a boss atlas may have borrowed them
     for (i = 0; i < 3; ++i) {
         top = RUSH_CARD_TOP(i);
         box(1, top, 18, (u8)(top + 3u));

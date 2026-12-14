@@ -25,6 +25,7 @@ from test_boss_rush import (BOSS, IS_BOSS, PL, PL_HP, ROOM, ROOT,  # noqa: E402
 TL, TR, BL, BR, HT, HB, VL, VR, RULE, GEM, SKULL, RING = range(96, 108)
 P_IDLE, P_SEL, P_GOLD, P_FX, P_FX_SEL, P_RED = 1, 2, 3, 4, 5, 6
 SHOTS = os.environ.get("RUSH_SHOTS")
+READY = []
 
 
 def attr(e, x, y):
@@ -115,6 +116,11 @@ def main():
         e.tick(30)
         kill_boss(e)
         check(e.until(lambda: e.scr() == BOSS, 400) >= 0, "first kill -> intermission")
+        # Other rush tests press A 10 frames after the switch: the page must
+        # be up (LCD on, cards drawn) by then or the press is lost.
+        ready = e.until(lambda: (e.m[0xFF40] & 0x80) and e.row(3, 1, 1) == [TL], 60)
+        READY.append(ready)
+        check(0 <= ready <= 10, f"intermission up {ready} frames after the switch (<= 10)")
         e.tick(10)
         intermission(e)
         if SHOTS:
@@ -131,13 +137,16 @@ def main():
         e.tick(60)
         e.m[PL + PL_HP] = 0
         check(e.until(lambda: e.scr() == BOSS, 900) >= 0, "death in fight 2 -> results")
+        ready = e.until(lambda: (e.m[0xFF40] & 0x80) and e.row(1, 0, 1) == [TL], 60)
+        READY.append(ready)
+        check(ready >= 0, f"results page up after {ready} frames")
         e.tick(30)
         results(e, cls)
         if SHOTS:
             e.pb.screen.image.save(ROOT / "tmp/rush_fallen.png")
         e.pb.stop(save=False)
     if tb.FAIL:
-        print(f"\n{len(tb.FAIL)} FAILED")
+        print(f"\n{len(tb.FAIL)} FAILED (pages up after {READY} frames)")
         sys.exit(1)
     print("\nrush gift screens: all checks passed")
 
