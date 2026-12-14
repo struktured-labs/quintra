@@ -92,14 +92,79 @@ def move_walkable(obs: dict, gates: set[int]) -> set[int]:
 
 
 def observation_grid(obs: dict) -> tuple[list[int], int, int]:
-    """Return the complete public collision field carried by an observation."""
+    """Return the complete public collision field carried by an observation.
+
+    #1227: a Stage 6 fading-floor panel showing its gold warning plate reads
+    as HAZARD_FLOOR here (fading_plate_cells), so routes, stances and kiting
+    go round it like spikes."""
     world = obs.get("world_tiles", [])
     width = max(ROOM_W, obs.get("world_width", ROOM_W * 8) // 8)
     height = max(ROOM_H, obs.get("world_height", ROOM_H * 8) // 8)
     if len(world) == width * height:
-        return [tile & 0x7F for tile in world], width, height
-    # Compatibility with older recorded observations and compact unit fixtures.
-    return [tile & 0x7F for tile in obs["tiles"]], ROOM_W, ROOM_H
+        tiles = [tile & 0x7F for tile in world]
+    else:
+        # Compatibility with older recorded observations and compact unit fixtures.
+        tiles, width, height = [tile & 0x7F for tile in obs["tiles"]], ROOM_W, ROOM_H
+    for cx, cy in fading_plate_cells(obs, tiles, width, height):
+        tiles[cy * width + cx] = FADING_PLATE_AS
+    return tiles, width, height
+
+
+# #1227: Stage 6's fading floor (STAGE_EVENT_FADING_FLOOR). Its eight panels
+# (stage_event_prepare_fading, stage_event_hazards.c) turn into BGT_SWITCH
+# warning plates, hold 60 frames (80 with the Gloam Lamp), then drop to
+# BGT_VOID two frames apart; a hero whose feet centre is on one falls, from
+# any HP. The pilot routed onto the plates as plain floor (33 is WALKABLE,
+# also the puzzle pressure plate) and fell twice from full HP in lane1's
+# QA sweep. Mirror of the panel cells: rows 7 and 10, columns 4/12/20/27 in
+# a wide room, 4/7/12/15 in a compact one.
+STAGE_EVENT_FADING_FLOOR = 4
+BGT_SWITCH = 33
+FADING_PLATE_AS = 31          # HAZARD_FLOOR's tile: kept off, stepped off
+
+
+def fading_panel_cells(world_width: int) -> list[tuple[int, int]]:
+    xs = (4, 12, 20, 27) if world_width > ROOM_W * 8 else (4, 7, 12, 15)
+    return [(x, y) for y in (7, 10) for x in xs]
+
+
+def fading_plate_cells(obs: dict, tiles: list[int], width: int,
+                       height: int) -> list[tuple[int, int]]:
+    """The fading-floor panels showing a warning plate right now."""
+    if obs.get("stage_event_kind", 0) != STAGE_EVENT_FADING_FLOOR:
+        return []
+    return [(x, y) for x, y in fading_panel_cells(obs.get("world_width", ROOM_W * 8))
+            if x < width and y < height and tiles[y * width + x] == BGT_SWITCH]
+
+
+def fading_escape(obs: dict, walkable: set[int]) -> int:
+    """#1227: a direction off a live warning plate under the feet centre, or 0.
+
+    move_walkable lets a hero on hazard floor move any way, which is enough
+    for spikes; on a plate that is about to drop, the pilot must leave. Take
+    the nearest edge whose neighbour tile is plain walkable floor."""
+    if obs.get("stage_event_kind", 0) != STAGE_EVENT_FADING_FLOOR:
+        return 0
+    tiles, width, height = observation_grid(obs)
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    tx, ty = fx // 8, fy // 8
+    if (tx, ty) not in fading_plate_cells(
+            obs, [BGT_SWITCH if t == FADING_PLATE_AS else t for t in tiles],
+            width, height):
+        return 0
+    best = None
+    for bit, dx, dy, dist in ((ACTION_LEFT, -1, 0, fx % 8 + 1),
+                              (ACTION_RIGHT, 1, 0, 8 - fx % 8),
+                              (ACTION_UP, 0, -1, fy % 8 + 1),
+                              (ACTION_DOWN, 0, 1, 8 - fy % 8)):
+        nx, ny = tx + dx, ty + dy
+        if not (0 <= nx < width and 0 <= ny < height):
+            continue
+        tile = tiles[ny * width + nx]
+        if tile in walkable and tile not in HAZARD_FLOOR:
+            if best is None or dist < best[0]:
+                best = (dist, bit)
+    return best[1] if best else 0
 
 
 def sha256(path: Path) -> str:
@@ -1713,6 +1778,9 @@ def controller_action(obs: dict, elapsed: int) -> int:
     _move["walkable"] = move_walkable(obs, gates)
     deliberate = bool(_dash["seq"]) if elapsed else False
     action = _pilot_action(obs, elapsed)
+    escape = fading_escape(obs, _move["walkable"])
+    if escape:
+        action = (action & ~0x0F) | escape
     deliberate = deliberate or bool(_dash["seq"])
     pad = action & 0x0F
     counter = obs.get("loop_counter")
