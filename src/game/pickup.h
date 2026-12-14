@@ -162,6 +162,8 @@ u8   pickup_spawn_waykeeper(fix8_t x, fix8_t y) BANKED;
 u8   pickup_spawn_lorekeeper(fix8_t x, fix8_t y) BANKED;
 u8   pickup_spawn_bellkeeper(fix8_t x, fix8_t y) BANKED;
 u8   pickup_spawn_wayfarer(u8 stage, fix8_t x, fix8_t y) BANKED;
+// Set by pickup_spawn_wayfarer; wayfarer_claim_window clears it.
+extern u8 wayfarer_in_room;
 u8   pickup_spawn_riftwell(fix8_t x, fix8_t y) BANKED;
 u8   pickup_spawn_shop_tag(fix8_t x, fix8_t y) BANKED;
 

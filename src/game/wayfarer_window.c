@@ -22,9 +22,7 @@
 void wayfarer_claim_window(void) BANKED {
     u8 i, lost_alpha = 0;
     entity_t *e = entities;
-    // Runs after the room's spawns, which primed their own frames over any
-    // earlier civic upload (room_enter loads it before procgen).
-    actor_window_stale = 0;
+    wayfarer_in_room = 0;
     // Dungeon courts only. A Riftwild field with a wayfarer can still roll a
     // walker or brute; trimming those changes the overworld's encounters
     // (and test_pilot_shuttle_column's route), which is a balance call.
