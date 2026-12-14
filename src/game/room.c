@@ -1277,6 +1277,13 @@ static screen_id_t room_apply_foyer_warp(void) {
     room_respawn_bypass = 1;
     procgen_generate_current_room();
     room_respawn_bypass = 0;
+    // #1156: author the foyer's own puzzle state, as a door entry does.
+    // Without this the foyer kept the room the Hand pulled the hero out of
+    // (a locked Sun Lattice: amber doors, its kind blocking the foyer's
+    // kill stamps in run_state until the next room load).
+    secret_door_x = secret_door_y = 0xFF;
+    secret_door_x2 = secret_door_y2 = 0xFF;
+    puzzle_prepare_room_role();
     room_draw_tilemap();
     place_player_sprite();
     hud_redraw_all();
