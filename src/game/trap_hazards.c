@@ -367,6 +367,13 @@ static u8 trap_pit_fall(void) {
 }
 
 u8 trap_room_tick(u8 feet_tile) BANKED {
+    // The Riftwild's set-piece fit maps share these scratch bytes and can
+    // run after trap_prepare_room (seam streaming), leaving stray counts.
+    // Traps never live in the Riftwild, so drop them there.
+    if (run_state.world_mode) {
+        trap_pit_count = trap_wall_count = 0;
+        return 0;
+    }
     if (trap_wall_count) trap_wall_tick();
     if (feet_tile == BGT_PIT) {
         if (!TRAP_S->fall_grace) return trap_pit_fall();
