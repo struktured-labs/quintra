@@ -14,7 +14,7 @@ ROM = ROOT / "rom/working/quintra.gbc"
 NOI = ROM.with_suffix(".noi").read_text()
 SRAM_SIZE = 32 * 1024
 PLAYER_SIZE = 42       # accepted pre-Will player layout
-CURRENT_PLAYER_SIZE = 49
+CURRENT_PLAYER_SIZE = 52   # + max-Will level (1) and XP (u16)
 CURRENT_RUN_SIZE = 97
 SCREEN_ROOM = 5
 
@@ -110,6 +110,9 @@ def main():
                     break
             assert pb.memory[SCREEN] == SCREEN_ROOM
             assert pb.memory[PL + 48] == expected, (size, charge, level)
+            # Every pre-max-Will record resumes at mastery L1 with no XP.
+            assert pb.memory[PL + 49] == 1, ("maxwill level", size)
+            assert pb.memory[PL + 50] == pb.memory[PL + 51] == 0, ("maxwill xp", size)
             if size == 49:
                 assert 70 <= pb.memory[PL + 42] < 80
             elif charge == 120:

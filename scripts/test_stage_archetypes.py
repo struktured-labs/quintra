@@ -143,13 +143,18 @@ def generated_room(stage, seed=0xCAFE1234, screenshot=None, probe=None,
     return tiles
 
 
-def enter_cell(pb, addrs, stage, seed, local_room=None, dungeon_phase=0, pre_cross=None):
+def enter_cell(pb, addrs, stage, seed, local_room=None, dungeon_phase=0, pre_cross=None,
+               source=None):
     """Walk a live stage run into one graph cell of the seed's dungeon.
 
     The hero is moved to the cell's real predecessor and crosses the shared
     door, so the room is generated and entered as in play. Used by
     generated_room() on a fixture boot and by balance_arena.py's mini-boss
-    slices on a progression-matched checkpoint. Returns the room's tiles."""
+    slices on a progression-matched checkpoint. Returns the room's tiles.
+
+    ``source`` = (local cell, direction id 0-3: up/right/down/left) crosses
+    from that neighbour instead of the graph predecessor, so a fixture can
+    enter through the door a route used (#1121)."""
     # Mission and hidden-secret roles are seed-first. Choose a normal wide
     # court when callers want stage identity, while explicit role/fixture
     # tests can still request an exact local cell.
@@ -169,7 +174,7 @@ def enter_cell(pb, addrs, stage, seed, local_room=None, dungeon_phase=0, pre_cro
     # room's combat/rune seal into a different graph cell.
     pb.memory[addrs["_room_puzzle_locked"]] = 0
     pb.memory[addr("_room_combat_sealed")] = 0
-    source_local, direction_id = dungeon_predecessor(
+    source_local, direction_id = source or dungeon_predecessor(
         local_room, dungeon_size(stage), seed, stage)
     pb.memory[RS + 1] = STAGE_START[stage] + source_local
     pb.memory[RS + 6] = 0xFF

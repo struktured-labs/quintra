@@ -212,6 +212,24 @@ static void blade_tile(entity_t *e, u8 dir, u8 piece, u8 spin) {
     e->ai_data[4] = f;
 }
 
+/* Stab tile for segment seg at age: the thrust grows out point first.
+ * place_seg stacks every not-yet-grown segment on the leading one, so
+ * drawing them all piled four tiles into one 8x8 smudge for the first
+ * frames. While it grows, the leading segment draws the tip and the ones
+ * still folded behind it draw blank; from age `last` it is the whole blade. */
+static void stab_tile(entity_t *e, u8 dir, u8 seg, u8 age) {
+    u8 last = (u8)((dir & 1) ? DIAG_SEGS - 1 : STAB_SEGS - 1);
+    if (age < last && seg >= age) {
+        if (seg > age) {
+            e->sprite_tile = (u8)SPR_CLAW_BLANK;
+            e->ai_data[4] = 0;
+            return;
+        }
+        seg = last;
+    }
+    blade_tile(e, dir, seg, 0);
+}
+
 void wolfkin_sword_update(entity_t *e) BANKED {
     u8 dir = (u8)(e->ai_data[7] & 7);
     u8 slash = (u8)(e->ai_data[7] & 0x80);
@@ -233,7 +251,7 @@ void wolfkin_sword_update(entity_t *e) BANKED {
     place_seg(e, dir, slash, seg, age);
     sword_touch_tiles(e, slash ? spin_dir(dir, age) : dir);
     if (!slash) {
-        blade_tile(e, dir, seg, 0);
+        stab_tile(e, dir, seg, age);
         /* Sword Dive: hits knock along the leg (away, then home). */
         if (maxb) {
             e->vx = wolfkin_max_leg_dx;
@@ -288,7 +306,7 @@ static u8 spawn_seg(u8 dir, u8 slash, u8 seg, u8 dmg, u8 life) {
         else blade_tile(e, (u8)((dir + 7) & 7),
             ((dir + 7) & 1) ? seg : (u8)(seg + 1), 1);
     } else {
-        blade_tile(e, dir, seg, 0);
+        stab_tile(e, dir, seg, 0);
     }
     /* No ricochet on parented blade segments: they never travel. */
     projectile_apply_attack_traits(e);
