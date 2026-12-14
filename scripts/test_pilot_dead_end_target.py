@@ -46,6 +46,8 @@ import qa_sweep  # noqa: E402
 import run_pyboy_checkpoints as pilot  # noqa: E402
 
 STATES = ROOT / "tmp/stage-states"
+WILL_CHARGE_OFFSET = 42    # player_state_t.will_charge (player.h)
+WILL_LEVEL_OFFSET = 48     # player_state_t.will_level, banked pips
 FIXTURE_FRAMES = 6000    # the pilot leaves the fixture's room 102 at ~2,470
 ROUTE_REPRO = os.environ.get("QUINTRA_PILOT_ROUTE_REPRO") == "1"
 FRAMES = 12000           # the pilot leaves room 102 at ~7,200-9,400
@@ -131,6 +133,13 @@ def picsean_leaves_room_102_fixture() -> None:
         pb.stop(save=False)
         env = QuintraPyBoyEnv(tsa.ROM)
         env.load_state(state, require_manifest=False)
+    # Enter with an empty Will meter. The fixture needs the room's bodies
+    # alive when the pilot reaches them, and a MAX banked on the way in clears
+    # them first. Since #1131 Picsean's stage-4 boot runs at mastery L3, whose
+    # faster clock reached room 102 with Will 71 (39 before), and the MAX
+    # killed all four bodies at once, so no shun happened.
+    env.pb.memory[tsa.PL + WILL_CHARGE_OFFSET] = 0
+    env.pb.memory[tsa.PL + WILL_LEVEL_OFFSET] = 0
     shuns: list[tuple] = []
     real_shun = pilot._shun
 
