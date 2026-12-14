@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import re
 import subprocess
 import sys
@@ -239,6 +240,48 @@ def test_status_involved_and_trim_gates():
         assert res.returncode == 0, res.stdout + res.stderr
 
 
+def test_stage3_room_death_gate():
+    """#1103: past the cap a large sample fails, a small one is flagged."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        csv_path = tmp / "rooms-normal.csv"
+        synthetic_rooms(csv_path, killing_blow_proc=False)    # 5 of 10 die
+        th = {"rooms": {"tier": "average", "min_deaths": 4, "lift10_max_normal": 100.0,
+                        "stage3_room_death_rate_baseline_normal": 0.13,
+                        "stage3_room_death_rate_max_normal": 0.6,
+                        "stage3_room_death_rate_fail_normal": 0.9,
+                        "stage3_room_strict_fights": 10,
+                        "stage3_room_min_fights": 10}}
+        cmd = [sys.executable, str(ROOT / "scripts/balance_rooms_report.py"), str(csv_path),
+               "--out", str(tmp / "rep"), "--check", str(tmp / "th.json")]
+
+        def check(**kw):
+            th["rooms"].update(kw)
+            (tmp / "th.json").write_text(json.dumps(th))
+            env = dict(os.environ, GITHUB_ACTIONS="true")
+            return subprocess.run(cmd, capture_output=True, text=True, env=env)
+
+        res = check()
+        assert res.returncode == 0, res.stdout + res.stderr
+        assert "stage-3 Normal room death rate 50% (5/10 average fights), baseline 13%, gate 60%: ok" \
+            in res.stdout, res.stdout
+        # Past the cap with a strict-size sample: fails.
+        res = check(stage3_room_death_rate_max_normal=0.25)
+        assert res.returncode == 1 and "> the 25% regression gate (#1103)" in res.stdout, res.stdout
+        # Exactly at the cap is not a regression.
+        assert check(stage3_room_death_rate_max_normal=0.5).returncode == 0
+        # Past the cap, sample below the strict size: flagged, not failed.
+        res = check(stage3_room_death_rate_max_normal=0.25, stage3_room_strict_fights=11)
+        assert res.returncode == 0 and "[rooms-check] FLAG" in res.stdout, res.stdout
+        assert "::warning title=Stage-3 room deaths (#1103)::" in res.stdout, res.stdout
+        # ...unless it is past the hard cap too.
+        res = check(stage3_room_death_rate_fail_normal=0.4)
+        assert res.returncode == 1 and "> the 40% regression gate (#1103)" in res.stdout, res.stdout
+        # Too few fights to judge at all: skipped, and says so.
+        res = check(stage3_room_min_fights=11)
+        assert res.returncode == 0 and "gate skipped: 10 fights < 11" in res.stdout, res.stdout
+
+
 def test_bot_rune_tiles_match_cart():
     """#601: rune plates are pitch-coloured note tiles, not BGT_SWITCH (33).
 
@@ -351,6 +394,7 @@ if __name__ == "__main__":
     test_room_report()
     test_pilot_keeps_inside()
     test_status_involved_and_trim_gates()
+    test_stage3_room_death_gate()
     test_bot_rune_tiles_match_cart()
     test_bot_phase_switch_matches_cart()
     test_arena_start_modes()
