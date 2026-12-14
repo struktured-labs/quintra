@@ -44,9 +44,7 @@
 #define FERRY_GOAL_Y 16
 #define FERRY_COIN_X 1          // closet payout spot
 #define FERRY_COIN_Y 16
-#define FERRY_DROP_Y0 9         // lure drop zone: rows 9..13, columns 1..8
-#define FERRY_DROP_Y1 13
-#define FERRY_DROP_X1 8
+#define FERRY_CUE_Y0 9          // past the Star door: the START cue repeats
 
 // Key types (bits of ferry_held / ferry_ped).
 #define FERRY_HEART 1

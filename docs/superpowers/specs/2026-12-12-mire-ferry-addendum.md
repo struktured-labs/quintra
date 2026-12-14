@@ -50,20 +50,22 @@ It is never on the critical path.
    the door. You can hold one key of each type. There is one Heart key for
    two Heart doors, and both rooms are visible through barred windows.
 2. **Lure.** Step on its pedestal to carry it. Pack `TOOL LURE` drops it
-   (START opens the Pack on that row; A drops). It drops anywhere past the
-   Star door and west of the Jagger's rest (rows 9-13, x1-8: the hall, the
-   weight plate, the lane and the preview row), so it always lies west of
-   the Jagger. It can't be picked back up. Cues, since a player who only
-   tries A and B never finds a Pack tool: picking it up shows LURE then
-   START, carrying it into the drop zone shows START again, and a refused
-   drop shows LURE and re-arms that zone cue.
+   (START opens the Pack on that row; A drops), anywhere in the pocket:
+   where to stand was what confused players. It can't be picked back up.
+   Cues, since a player who only tries A and B never finds a Pack tool:
+   picking it up shows LURE then START, and carrying it past the Star door
+   shows START again. A **ferry guide** (wayfarer topic 16) stands on the
+   apron just outside the entrance: its bark is START A DROPS LURE, and A
+   opens two pages (take the lure, START then A, drop it anywhere; the
+   stone one wakes, flip the belt west, it holds the gate).
 3. **Flip conveyor.** The lane starts as an east belt. The Jagger rides a
    belt at 2 px a frame. The hero is pushed 1 px a frame, stopped by walls
    and the Jagger, so crossing the lane drifts about two tiles and never
    lands on the flip plate by accident. The flip plate reverses the lane.
    A fixed west strip shows the other direction before the first flip.
-4. **Combine.** The dropped lure wakes the Stone Jagger. It walks toward the
-   lure but the east belt carries it back. After a flip, the west belt ferries
+4. **Combine.** The dropped lure wakes the Stone Jagger. It walks west,
+   toward the weight plate, wherever the lure lies, but the east belt
+   carries it back. After a flip, the west belt ferries
    it onto W and it settles there. W held down (by the Jagger or the hero)
    opens the gate. The bars never close on the hero.
 5. **Choice.** West Heart door: the closet pays 5 coins, once per room

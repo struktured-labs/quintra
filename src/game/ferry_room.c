@@ -27,6 +27,7 @@
 #include "content.h"
 
 extern u8 new_monsters_in_room;
+extern u8 room_has_speakers;
 
 u8 ferry_held, ferry_ped, ferry_open, ferry_paid;
 u8 ferry_dir;
@@ -225,6 +226,12 @@ u8 ferry_prepare(void) BANKED {
         }
     }
     if (lost_alpha) enemy_pack_promote_heir();
+    // The ferry guide stands on the apron above the corridor, just outside
+    // the entrance. A talks: how to carry and drop the lure, and why.
+    pickup_spawn_wayfarer(WAYFARER_FERRY_GUIDE,
+        FIX8((i16)((u8)(FERRY_X0 - 3) << 3)),
+        FIX8((i16)((u8)(FERRY_Y0 + FERRY_ENTRY_Y - 1) << 3)));
+    room_has_speakers = 1;
     ferry_paid = 0;
     ferry_refusals = 0;
     ferry_hints = 0;
@@ -312,14 +319,11 @@ static i8 belt_at(i16 x, i16 y) {
     return ferry_dir ? -2 : 2;
 }
 
-// The drop zone: anywhere past the Star door and west of the Jagger's
-// rest (rows 9..13, columns 1..8), so a lure always lies west of the
-// Jagger and the west belt can always carry it home. The hero may stand on
-// the weight plate or the lane: that is where a player waits to try it.
-static u8 in_drop_zone(void) {
-    u8 tx = (u8)((player.x + 8) >> 3), ty = (u8)((player.y + 12) >> 3);
-    return (ty >= WY(FERRY_DROP_Y0) && ty <= WY(FERRY_DROP_Y1)
-        && tx >= WX(1) && tx <= WX(FERRY_DROP_X1)) ? 1 : 0;
+// Past the Star door (rows 9..16): carrying the lure in there repeats the
+// START cue. The drop itself works anywhere in the pocket.
+static u8 in_cue_zone(void) {
+    u8 ty = (u8)((player.y + 12) >> 3);
+    return (ty >= WY(FERRY_CUE_Y0) && ty < WY(FERRY_H - 1)) ? 1 : 0;
 }
 
 // START is the cue: the lure is a Pack TOOL, not a B item, so a player who
@@ -329,15 +333,13 @@ static void hint_start(void) {
     hud_show_word(NW_START);
 }
 
-// The lure goes down at the hero's feet, inside the drop zone only.
+// The lure goes down at the hero's feet, anywhere in the pocket: where to
+// stand was the confusing part, and the Jagger heads for the weight plate
+// once woken wherever the lure lies (jagger_step). Carrying it out of the
+// pocket resets the room, so a carried lure is always inside.
 void ferry_drop_lure(void) BANKED {
-    if (rime_live != 3 || ferry_lure != 1 || !in_drop_zone()) {
+    if (rime_live != 3 || ferry_lure != 1) {
         refuse();
-        // Carrying it and refused: say LURE, and START again in the zone.
-        if (rime_live == 3 && ferry_lure == 1) {
-            hud_show_word(NW_LURE);
-            ferry_hinted = 0;
-        }
         return;
     }
     ferry_lure = 2;
@@ -368,10 +370,10 @@ static void jagger_step(void) {
             rime_jx = (u8)(rime_jx + (b > 0 ? 1 : -1));
         return;
     }
-    // Off the belt, a woken Jagger walks toward the lure at half speed.
+    // Off the belt, a woken Jagger walks west, toward the weight plate, at
+    // half speed. Every drop spot counts the same: the belt decides.
     if (ferry_jst != FERRY_J_SEEK || (ferry_frame & 1)) return;
-    if (ferry_lx < rime_jx && jagger_fits((i16)rime_jx - 1)) rime_jx--;
-    else if (ferry_lx > rime_jx && jagger_fits((i16)rime_jx + 1)) rime_jx++;
+    if (jagger_fits((i16)rime_jx - 1)) rime_jx--;
 }
 
 // The hero is pushed 1 px a frame, half the Jagger's ride: crossing the
@@ -543,9 +545,9 @@ void ferry_tick(void) BANKED {
     }
 
     pickups_step();
-    // Carrying the lure into the drop zone repeats the START cue, once per
-    // carry and again after a refused drop.
-    if (ferry_lure == 1 && !ferry_hinted && in_drop_zone()) {
+    // Carrying the lure past the Star door repeats the START cue, once per
+    // carry.
+    if (ferry_lure == 1 && !ferry_hinted && in_cue_zone()) {
         ferry_hinted = 1;
         hint_start();
     }

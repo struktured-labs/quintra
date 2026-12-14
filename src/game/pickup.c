@@ -237,7 +237,8 @@ u8 pickup_spawn_bellkeeper(fix8_t x, fix8_t y) BANKED {
 u8 pickup_spawn_wayfarer(u8 stage, fix8_t x, fix8_t y) BANKED {
     u8 idx = pickup_spawn_resident(
         PICKUP_WAYFARER, SPR_TOWN_RESIDENT_BIG, 0x03, x, y);
-    if (idx != 0xFF) entities[idx].ai_data[1] = stage < 16 ? stage : 12;
+    if (idx != 0xFF)
+        entities[idx].ai_data[1] = stage < WAYFARER_TOPICS ? stage : 12;
     return idx;
 }
 
