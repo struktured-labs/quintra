@@ -504,7 +504,7 @@ DITHER_COMMIT = 40
 DITHER_MIN_TRAVEL = 8
 JITTER_NET = 4
 DETOUR_FRAMES = 240
-_dither = {"box": None, "since": 0, "count": 0, "room": None,
+_dither = {"box": None, "since": 0, "count": 0, "room": None, "hp0": {},
            "commit": 0, "pad": 0, "last_pad": 0,
            "trail": [], "detour": None}
 
@@ -685,7 +685,8 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
             or max(box[1], x) - min(box[0], x) > DITHER_BOX
             or max(box[3], y) - min(box[2], y) > DITHER_BOX):
         _dither.update(box=[x, x, y, y], since=elapsed, count=count,
-                       room=obs.get("room"))
+                       room=obs.get("room"),
+                       hp0={h.get("slot"): h.get("hp", 0) for h in hostiles})
         return action
     if box is not None:
         box[0], box[1] = min(box[0], x), max(box[1], x)
@@ -697,6 +698,18 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
         key = _target_key(obs, target)
         if key in _trips and target.get("hp", 0) >= _trips[key]:
             _shun(obs, target, elapsed)     # #1052: tripped twice, no damage
+            target = _dither_nearest(obs, elapsed)
+            key = _target_key(obs, target)
+        elif (target.get("slot") in _dither["hp0"]
+              and target.get("hp", 0) >= _dither["hp0"][target.get("slot")]):
+            # #1141: the first trip on a target that took no damage while the
+            # hero stayed in one spot (the box or the jitter net) for the
+            # whole window: the pilot spent DITHER_FRAMES lining up a shot it
+            # never got, and a detour only repeats it. Easy Corvin stepped
+            # UP/DOWN at x 206 in stage-4 room 102 under a body bobbing 8 px
+            # off its lane behind cover; the detour walked out and back, and
+            # the second trip shunned it ~840 frames in (pos_stall at 600).
+            _shun(obs, target, elapsed)
             target = _dither_nearest(obs, elapsed)
             key = _target_key(obs, target)
         _trips[key] = target.get("hp", 0)
@@ -1289,7 +1302,7 @@ def reset_pilot() -> None:
     _trips.clear()
     _held_target["key"] = None
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
-                   last_pad=0, trail=[], detour=None)
+                   last_pad=0, trail=[], detour=None, hp0={})
     pilot_puzzles.reset()
 
 
