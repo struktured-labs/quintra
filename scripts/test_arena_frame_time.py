@@ -17,8 +17,8 @@ measure. Phases, from test_boss_identity.enter_boss(3):
 Measured on main 183768f4: fight 1.71, post 1.21 frames a pass. #1075's
 cuts (boss shots past column 19 stay in the SM83 edge scan, the wide-floor
 tile lookup without a far call, the spiral row pointer) give 1.44 / 1.18.
-The SM83 spiral step, room_tick's hostile sweep in bank 38 and the player
-shot walk give 1.29 / 1.21.
+#1158's every-build line cap takes main to 1.48 / 1.20; the SM83 spiral
+step and room_tick's hostile sweep in bank 38 give 1.35 / 1.18.
 Making a fight pass fit one frame is still #1075's goal; when it does,
 lower FIGHT_MAX and tighten test_oam_post_defeat's carve-out.
 
@@ -36,7 +36,7 @@ LBI = addr("_large_boss_index")
 FIGHT_PASSES = 600
 KILL_PASS = 700
 POST_PASSES = 300
-FIGHT_MAX = 1.36          # frames a fight pass (main 1.71, #1107 1.44, #1075 1.29)
+FIGHT_MAX = 1.36          # frames a fight pass (main 1.71, #1158 1.48, #1075 1.35)
 POST_MAX = 1.24           # frames a pass after the kill (main 1.21, #1075 1.18)
 
 
