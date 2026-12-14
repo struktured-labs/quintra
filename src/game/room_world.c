@@ -150,26 +150,111 @@ static u8 room_tile_at_wide(u8 tx, u8 ty) BANKED {
     return BGT_FLOOR;
 }
 
-u8 room_tile_at_px(i16 px, i16 py) NONBANKED {
-    if (px < 0 || py < 0) return BGT_WALL;
-    {
-        u8 tx = (u8)(px >> 3);
-        u8 ty = (u8)(py >> 3);
-        if (ty >= ROOM_H || tx >= ROOM_W) {
-            // #1075: a Colossus arena's columns 20..26 are open floor away
-            // from its top and bottom walls (room_tile_at_wide's no-strip
-            // case); answer them here, not with a far call per probe.
-            if ((u8)(ty - 1) < ROOM_H - 2 && tx < ROOM_COLOSSUS_W_TILES - 1
-                    && room_world_height <= ROOM_VIEW_H_PX
-                    && room_world_width > ROOM_VIEW_W_PX)
-                return BGT_FLOOR;
-            return room_tile_at_wide(tx, ty);
-        }
-        // Bit 7 is generator-only reachability scratch. Room preparation
-        // clears it before rendering, but collision must remain correct even
-        // if a later diagnostic/placement pass marks the same WRAM tile.
-        return (u8)(room_tilemap[ty][tx] & 0x7F);
-    }
+// #1075: SM83, the same answers as the C it replaces (kept in this
+// comment): ~21 probes a pass in the stage-4 arena, where SDCC spilled both
+// arguments to the stack (~550 clocks a probe).
+//
+//   if (px < 0 || py < 0) return BGT_WALL;
+//   tx = (u8)(px >> 3); ty = (u8)(py >> 3);
+//   if (ty >= ROOM_H || tx >= ROOM_W) {
+//       // a Colossus arena's columns 20..26 are open floor away from its
+//       // top and bottom walls (room_tile_at_wide's no-strip case)
+//       if ((u8)(ty - 1) < ROOM_H - 2 && tx < ROOM_COLOSSUS_W_TILES - 1
+//               && room_world_height <= ROOM_VIEW_H_PX
+//               && room_world_width > ROOM_VIEW_W_PX)
+//           return BGT_FLOOR;
+//       return room_tile_at_wide(tx, ty);
+//   }
+//   // bit 7 is generator-only reachability scratch
+//   return (u8)(room_tilemap[ty][tx] & 0x7F);
+//
+// sdcccall(1): px in DE, py in BC, the tile in A.
+typedef char room_tile_at_px_layout[(ROOM_W == 20 && ROOM_H == 17
+    && ROOM_COLOSSUS_W_TILES == 28 && ROOM_VIEW_H_PX == 136
+    && ROOM_VIEW_W_PX == 160 && BGT_WALL == 2 && BGT_FLOOR == 1) ? 1 : -1];
+
+u8 room_tile_at_px(i16 px, i16 py) NONBANKED __naked {
+    (void)px; (void)py;
+    __asm
+        bit 7, d
+        jr  nz, 41090$          ; px < 0
+        bit 7, b
+        jr  nz, 41090$          ; py < 0
+        ld  a, e                ; tx = (u8)(px >> 3)
+        srl a
+        srl a
+        srl a
+        ld  e, a
+        ld  a, d
+        swap a
+        add a, a
+        and a, #0xE0
+        or  a, e
+        ld  e, a                ; e = tx
+        ld  a, c                ; ty = (u8)(py >> 3)
+        srl a
+        srl a
+        srl a
+        ld  c, a
+        ld  a, b
+        swap a
+        add a, a
+        and a, #0xE0
+        or  a, c
+        ld  d, a                ; d = ty
+        cp  a, #17
+        jr  nc, 41010$
+        ld  a, e
+        cp  a, #20
+        jr  nc, 41010$
+        ld  a, d                ; hl = room_tilemap + ty * 20 + tx
+        add a, a
+        add a, a
+        ld  l, a
+        ld  h, #0
+        ld  b, h
+        ld  c, l
+        add hl, hl
+        add hl, hl
+        add hl, bc
+        ld  c, e
+        add hl, bc
+        ld  bc, #_room_tilemap
+        add hl, bc
+        ld  a, (hl)
+        res 7, a
+        ret
+    41010$:                     ; off the 20x17 grid
+        ld  a, d
+        dec a
+        cp  a, #15
+        jr  nc, 41020$
+        ld  a, e
+        cp  a, #27
+        jr  nc, 41020$
+        ld  a, #136
+        ld  hl, #_room_world_height
+        cp  a, (hl)
+        jr  c, 41020$           ; height > 136
+        ld  a, #160
+        ld  hl, #_room_world_width
+        cp  a, (hl)
+        jr  nc, 41020$          ; width <= 160
+        ld  a, #1               ; BGT_FLOOR
+        ret
+    41020$:
+        ld  b, d
+        ld  c, e
+        push bc                 ; room_tile_at_wide(tx, ty)
+        ld  e, #b_room_tile_at_wide
+        ld  hl, #_room_tile_at_wide
+        call ___sdcc_bcall_ehl
+        pop hl
+        ret
+    41090$:
+        ld  a, #2               ; BGT_WALL
+        ret
+    __endasm;
 }
 
 u8 room_player_position_in_bounds(i16 x, i16 y) BANKED {

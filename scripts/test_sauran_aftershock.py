@@ -16,6 +16,24 @@ def _addr(name):
     return addr(name)
 
 
+def run_art_by_pass(pb, on_tick, limit=160):
+    """run_art with on_tick at the start of every room_tick pass (#1075).
+
+    The pins and the tick-47 HP snapshot used to run once per emulator
+    frame, so where a pass straddled a frame boundary they landed at a
+    different point in the pass, and that point moves with loop speed: a
+    faster cartridge read flank B at 0 damage (as #954 saw). At room_tick
+    entry they run before the pass's AI and combat read the bodies.
+    """
+    rt = _addr("_room_tick")
+    bank, addr = rt >> 16, rt & 0xFFFF
+    pb.hook_register(bank, addr, lambda _ctx: on_tick(), None)
+    try:
+        run_art(pb, SAURAN, limit=limit)
+    finally:
+        pb.hook_deregister(bank, addr)
+
+
 def oam_y(pb, slot):
     return pb.memory[SHADOW_OAM + slot * 4]
 
@@ -88,7 +106,7 @@ def east_cast(pb):
 
     arm(pb)
     assert press_max_held(pb, "right"), "Sauran MAX did not fire"
-    run_art(pb, SAURAN, limit=160, on_tick=on_tick)
+    run_art_by_pass(pb, on_tick, limit=160)
     assert pb.memory[LIVE] == 0, "Aftershock art never ended"
     assert pre, "never saw tick 47 (slam done, aftershock not yet)"
     dmg_l = pre["l"] - pb.memory[lane + 14]
@@ -181,7 +199,7 @@ def diag_cast(pb):
     loop_pass_edge(pb)
     arm(pb)
     assert press_max_diag(pb), "Sauran SE MAX did not fire"
-    run_art(pb, SAURAN, limit=160, on_tick=on_tick)
+    run_art_by_pass(pb, on_tick, limit=160)
     assert pb.memory[LIVE] == 0, "SE Aftershock art never ended"
     assert pre, "SE cast never saw tick 47"
     dmg_l = pre["l"] - pb.memory[lane + 14]
