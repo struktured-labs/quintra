@@ -1366,8 +1366,10 @@ def solve_sun_lattice(pb, frames=None):
     return plan
 
 
-def enter_mission_cell(stage, role, seed=0x51A6D00D):
-    """Boot the stage and cross a real maze edge into its Trial/Waystone."""
+def enter_mission_cell(stage, role, seed=0x51A6D00D, before_cross=None):
+    """Boot the stage and cross a real maze edge into its Trial/Waystone.
+    before_cross(pb), when given, runs in the source room just before the
+    crossing (test_echo_room_leak plants a pending echo there)."""
     stage_index = stage - 1
     select_rom_topology(ROM)
     addrs = symbol_addresses(ROM)
@@ -1388,6 +1390,8 @@ def enter_mission_cell(stage, role, seed=0x51A6D00D):
             if pb.memory[ep] == 2:
                 pb.memory[ep] = pb.memory[ep + 1] = 0
         direction = ("up", "right", "down", "left")[direction_id]
+        if before_cross is not None:
+            before_cross(pb)
         cross_graph_edge(pb, PL, TM, direction)
         for _ in range(120):
             pb.tick()
