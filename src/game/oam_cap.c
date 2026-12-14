@@ -25,6 +25,7 @@
 #include "game/oam_guard.h"
 #include "render/large_boss.h"
 #include "game/picsean_vortex.h"
+#include "game/will_maxfx.h"
 #include "game/water_ride.h"
 #include "game/enemy_new_ai.h"
 #include "game/room.h"
@@ -599,8 +600,15 @@ void oam_cap_apply(void) BANKED {
     if (room_major_reward_pending && hi > 39) hi = 39;
     if (water_ride_mode && hi > WATER_RIDE_OAM) hi = WATER_RIDE_OAM;
     if (new_monsters_in_room && hi > 35) hi = 35;
-    if (picsean_vortex_ticks && hi > PICSEAN_VORTEX_OAM_LO)
-        hi = PICSEAN_VORTEX_OAM_LO;
+    // The other heroes' Will MAX arts ride the vortex's dispatch and set
+    // picsean_vortex_ticks for the whole art, but their cels own only
+    // WILL_MAXFX_OAM_LO..+3. Clamping them to the vortex arms' 24 left
+    // nothing to hide beside a Colossus body, and a crowded line dropped
+    // the same OBJs for the whole art (stage-9 QA sweep).
+    if (picsean_vortex_ticks) {
+        u8 top = will_maxfx_live ? WILL_MAXFX_OAM_LO : PICSEAN_VORTEX_OAM_LO;
+        if (hi > top) hi = top;
+    }
     // FX and pickups come off first, so enemies and shots are taken off
     // only from lines that are still over.
     oc_low_n = 0;
