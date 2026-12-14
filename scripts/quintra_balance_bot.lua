@@ -2853,6 +2853,8 @@ function puzzle_phase_fixture_at(tx, ty)
     return false
 end
 
+-- The farthest the hero's feet move in one frame (#1161).
+FIXTURE_STEP_MARGIN = 2
 function exact_body_goal_step(px, py, goal_x, goal_y)
     local stride = QUINTRA_ARENA_W
     local max_player_x = QUINTRA_ARENA_W - 16
@@ -2893,12 +2895,27 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
             local dir = CARD_KEYS[d]
             local nx, ny = x + CARD_DX[d], y + CARD_DY[d]
             local next_key = ny * stride + nx
-            local feet_tx = math.floor((nx + 8) / 8)
-            local feet_ty = math.floor((ny + 12) / 8)
-            local crosses_other_fixture = (puzzle_rune_fixture_at(feet_tx, feet_ty)
-                    or puzzle_phase_fixture_at(feet_tx, feet_ty))
-                and (feet_tx ~= start_feet_tx or feet_ty ~= start_feet_ty)
-                and (feet_tx ~= goal_feet_tx or feet_ty ~= goal_feet_ty)
+            -- #1161: the hero moves up to FIXTURE_STEP_MARGIN px a frame
+            -- (Picsean 1.75), so it can run past a one-pixel turn. A route
+            -- that turned at x=87 just short of a phase plate ran on to 88
+            -- with its feet on the plate: a wrong note that replays the
+            -- echo, on every attempt, for 40,000 frames (stage-9 room 213).
+            -- So a step may not head into another fixture within one
+            -- frame's travel. Only the heading is probed: a margin all
+            -- round hemmed in a hero standing beside a plate, and the
+            -- room-wide "unreachable" cache then froze the route for good.
+            local crosses_other_fixture = false
+            for probe = 0, FIXTURE_STEP_MARGIN, FIXTURE_STEP_MARGIN do
+                local feet_tx = math.floor((nx + CARD_DX[d] * probe + 8) / 8)
+                local feet_ty = math.floor((ny + CARD_DY[d] * probe + 12) / 8)
+                if (puzzle_rune_fixture_at(feet_tx, feet_ty)
+                        or puzzle_phase_fixture_at(feet_tx, feet_ty))
+                    and (feet_tx ~= start_feet_tx or feet_ty ~= start_feet_ty)
+                    and (feet_tx ~= goal_feet_tx or feet_ty ~= goal_feet_ty) then
+                    crosses_other_fixture = true
+                    break
+                end
+            end
             if nx >= 0 and nx <= max_player_x and ny >= 0 and ny <= max_player_y
                 and not seen[next_key] and can_step(x, y, dir)
                 and not body_on_spike(nx, ny) and not crosses_other_fixture then
