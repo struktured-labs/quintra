@@ -47,9 +47,19 @@ pub const EASY_ATK_BONUS: u8 = 4;
 pub const EASY_DEF_BONUS: u8 = 2;
 
 /// Every id the rush can grant (the C `rush_cards[]` table).
-pub const CARD_IDS: [u8; 16] = [
+pub const CARD_IDS: [u8; 21] = [
     20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 45, 46, 47, 48,
+    40, 41, 42, 43, 44,
 ];
+/// The special card's pool, in `rush_specials[]` order (boss_rush.c): the
+/// two weapons, the four key B tools, three Pack tools, two Worldglass relics.
+pub const SPECIALS: [u8; 11] = [
+    ID_FLAIL, ID_SPEAR, 45, 46, 47, 48, 40, 41, 42, 43, 44,
+];
+/// Rift Bomb, Echo Chime, Mirror Shard: consumable Pack charges, never owned.
+pub fn is_tool(id: u8) -> bool { (40..43).contains(&id) }
+/// Charges one tool card grants (Rift Bomb and Echo Chime come as two).
+pub fn tool_charges(id: u8) -> u8 { if id == 40 || id == 41 { 2 } else { 1 } }
 
 /// The seed the cart derives from the frame counter at the B press (#758):
 /// an odd multiplier spreads the 16-bit counter over all 32 bits.
@@ -91,7 +101,7 @@ pub struct Hero {
     pub lck: u8,
     pub weapon: Weapon,
     pub keys: u8,            // bit n = key tool KEY_ITEM_FIRST + n
-    pub inventory: Vec<u8>,  // passive relic ids, deduplicated (as the cart)
+    pub inventory: Vec<u8>,  // relic ids deduplicated, one entry per tool charge (as the cart)
 }
 
 fn add_capped(v: u8, d: u8, cap: u8) -> u8 {
@@ -209,6 +219,7 @@ impl RushContent {
     }
 
     pub fn owns(&self, h: &Hero, id: u8) -> bool {
+        if is_tool(id) { return false; }
         if (KEY_ITEM_FIRST..KEY_ITEM_FIRST + KEY_ITEM_COUNT).contains(&id) {
             return h.keys & (1 << (id - KEY_ITEM_FIRST)) != 0;
         }
@@ -225,6 +236,13 @@ impl RushContent {
             ID_FLAIL => { h.weapon = Weapon::Flail; return; }
             ID_SPEAR => { h.weapon = Weapon::Spear; return; }
             _ => {}
+        }
+        if is_tool(id) {
+            // apply_item_effects(): each charge takes a free Pack slot.
+            for _ in 0..tool_charges(id) {
+                if h.inventory.len() < INVENTORY_SLOTS { h.inventory.push(id); }
+            }
+            return;
         }
         if (KEY_ITEM_FIRST..KEY_ITEM_FIRST + KEY_ITEM_COUNT).contains(&id) {
             h.keys |= 1 << (id - KEY_ITEM_FIRST);
@@ -310,8 +328,8 @@ impl<'a> RushSim<'a> {
 
     fn roll_special(&mut self) -> u8 {
         for _ in 0..8 {
-            let r = self.rng.rmod(6);
-            let id = if r < 2 { ID_FLAIL + r } else { KEY_ITEM_FIRST + r - 2 };
+            let r = self.rng.rmod(SPECIALS.len() as u8);
+            let id = SPECIALS[r as usize];
             if r < 2 && self.k < 3 { continue; }
             if !self.c.owns(&self.h, id) { return id; }
         }
@@ -458,7 +476,9 @@ mod tests {
     fn golden_run_matches_the_cart() {
         // Observed on the ROM by scripts/test_rush_parity.py with seed
         // 5EED112B (frame 11 under the pre-#758 derivation). simulate() takes
-        // the seed itself, so this stays a fixed-seed regression.
+        // the seed itself, so this stays a fixed-seed regression. The offers
+        // were re-derived when the special pool grew from 6 to 11 (Pack tools
+        // and Worldglass relics); test_rush_parity checks the model on the cart.
         let c = content();
         let run = simulate(&c, 0x5EED_112B, None, false, Policy::First, 1);
         let h = &run.doors[0].hero;
@@ -468,8 +488,8 @@ mod tests {
         assert_eq!(inv, vec![21, 26], "kit relics");
         let offers: Vec<[u8; 3]> = run.doors[1..7].iter().map(|d| d.offers.unwrap()).collect();
         assert_eq!(offers, vec![
-            [29, 20, 46], [22, 21, 48], [26, 25, 46],
-            [23, 24, 31], [23, 26, 30], [25, 26, 31],
+            [29, 20, 44], [22, 21, 44], [20, 26, 46],
+            [28, 23, 43], [28, 23, 47], [24, 25, 30],
         ]);
         assert_eq!(seed_from_frame(0), 0x5EED_1A2B);
     }
@@ -566,7 +586,7 @@ mod tests {
                             "seed {seed:08X} offered a weapon after {} fights", door.k);
                     }
                     // The special card never re-offers a tool or weapon in hand.
-                    if o[2] == ID_FLAIL || o[2] == ID_SPEAR || o[2] >= KEY_ITEM_FIRST {
+                    if o[2] == ID_FLAIL || o[2] == ID_SPEAR || o[2] >= 40 {
                         assert!(!c.owns(before, o[2]), "seed {seed:08X} re-offered {}", o[2]);
                     }
                     if o[0] == o[1] || o[0] == o[2] || o[1] == o[2] {

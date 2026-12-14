@@ -161,6 +161,14 @@ static const rush_card_t rush_cards[] = {
     { 46, "HOOKSHOT",    "B TOOL"      },
     { 47, "MORNINGSTAR", "B TOOL"      },
     { 48, "BOMB BAG",    "B TOOL"      },
+    // Pack tools (A on the Pack's TOOL row) and two Worldglass relics that
+    // work in a sealed arena. Not the Antidote: no rush boss poisons, burns
+    // or bleeds. Not the Phoenix Thread: the rush is one life.
+    { 40, "RIFT BOMB",   "BURST X2"    },
+    { 41, "ECHO CHIME",  "HUSH SHOT X2"},
+    { 42, "MIRROR SHARD","REFLECT ALL" },
+    { 43, "BLAST SEED",  "A HIT BURSTS"},
+    { 44, "RIFT LENS",   "3RD A BEAMS" },
 };
 #define RUSH_CARD_COUNT ((u8)(sizeof(rush_cards) / sizeof(rush_cards[0])))
 #define RUSH_ID_FLAIL 30u
@@ -188,8 +196,12 @@ static const rush_card_t *card_for(u8 id) {
     return &rush_cards[0];
 }
 
+// A Pack tool card is a charge, not a keepsake: it is never "owned".
+#define RUSH_IS_TOOL(id) ((u8)((u8)(id) - 40u) < 3u)
+
 static u8 owns_id(u8 id) {
     u8 k;
+    if (RUSH_IS_TOOL(id)) return 0;
     if (id >= KEY_ITEM_FIRST && id < KEY_ITEM_FIRST + KEY_ITEM_COUNT)
         return PLAYER_HAS_KEY(id) ? 1 : 0;
     if (id == RUSH_ID_FLAIL) return player.starter_weapon == RUSH_IDX_FLAIL;
@@ -203,6 +215,8 @@ static void grant(u8 id) {
     if (id == RUSH_ID_FLAIL) { player.starter_weapon = RUSH_IDX_FLAIL; return; }
     if (id == RUSH_ID_SPEAR) { player.starter_weapon = RUSH_IDX_SPEAR; return; }
     pickup_regrant(id);
+    // Rift Bomb and Echo Chime come as two charges (one Pack slot each).
+    if (id == 40u || id == 41u) pickup_regrant(id);
 }
 
 // Stat relic through the game's own build-aware weights (idx 10..19 = id+10).
@@ -210,12 +224,16 @@ static u8 roll_relic(void) {
     return (u8)(pickup_map_stat_relic(rnext()) + 10u);
 }
 
-// A "special" card: a weapon (stage 3+) or an unowned key B tool.
+// A "special" card: a weapon (stage 3+), an unowned key B tool, a Pack
+// tool, or an unowned Worldglass relic.
+static const u8 rush_specials[11] = {
+    RUSH_ID_FLAIL, RUSH_ID_SPEAR, 45, 46, 47, 48, 40, 41, 42, 43, 44 };
+
 static u8 roll_special(void) {
     u8 tries;
     for (tries = 0; tries < 8; ++tries) {
-        u8 r = rmod(6);
-        u8 id = (r < 2) ? (u8)(RUSH_ID_FLAIL + r) : (u8)(KEY_ITEM_FIRST + r - 2);
+        u8 r = rmod(11);
+        u8 id = rush_specials[r];
         if (r < 2 && R->k < 3) continue;
         if (!owns_id(id)) return id;
     }
