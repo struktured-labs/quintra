@@ -616,7 +616,7 @@ function tick(keys)
     end
     emu:setKeys(keys)
     emu:runFrame()
-    tile_cache, puzzle_kind_cache = {}, nil
+    tile_cache, puzzle_kind_cache, rune_layout_cache = {}, nil, nil
 end
 
 function periodic_state(frame)
@@ -2659,16 +2659,26 @@ end
 RUNE_N_ADDR = tonumber(os.getenv("QUINTRA_RUNE_N_ADDR") or "0") or 0
 RUNE_X_ADDR = tonumber(os.getenv("QUINTRA_RUNE_X_ADDR") or "0") or 0
 RUNE_Y_ADDR = tonumber(os.getenv("QUINTRA_RUNE_Y_ADDR") or "0") or 0
+-- Read once a frame, like puzzle_kind_cache: the rune and phase fixture
+-- tests run in route searches, and re-reading the plates per call made a
+-- stage 9 Rune court cost minutes of host CPU.
+rune_layout_cache = nil
 function rune_layout_from_wram()
     if RUNE_N_ADDR == 0 or RUNE_X_ADDR == 0 or RUNE_Y_ADDR == 0 then return nil end
-    local n = emu:read8(RUNE_N_ADDR)
-    if n < 3 or n > 5 then return nil end
-    local xs, ys = {}, {}
-    for i = 1, n do
-        xs[i] = emu:read8(RUNE_X_ADDR + i - 1)
-        ys[i] = emu:read8(RUNE_Y_ADDR + i - 1)
+    if rune_layout_cache == nil then
+        rune_layout_cache = false
+        local n = emu:read8(RUNE_N_ADDR)
+        if n >= 3 and n <= 5 then
+            local xs, ys = {}, {}
+            for i = 1, n do
+                xs[i] = emu:read8(RUNE_X_ADDR + i - 1)
+                ys[i] = emu:read8(RUNE_Y_ADDR + i - 1)
+            end
+            rune_layout_cache = {n, xs, ys}
+        end
     end
-    return n, xs, ys
+    if not rune_layout_cache then return nil end
+    return rune_layout_cache[1], rune_layout_cache[2], rune_layout_cache[3]
 end
 
 function puzzle_rune_layout()
@@ -2756,6 +2766,20 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
         -- let the cheap tile route below make progress instead.
         if body_goal_pixel_route.unreachable then return nil end
     end
+    -- The fixture tiles this route must not cross, built once per search: the
+    -- per-node calls into puzzle_rune_fixture_at/puzzle_phase_fixture_at
+    -- dominated host time in a five-note Rune court (stage 9, PR 1116).
+    local fixture = {}
+    local fixture_kind = puzzle_kind_now()
+    if fixture_kind == 2 then
+        local count, xs, ys = puzzle_rune_layout()
+        for i = 1, count or 0 do fixture[ys[i] * 64 + xs[i]] = true end
+    elseif fixture_kind == 3 then
+        phase_plates_refresh()
+        for i = 1, 4 do fixture[PHASE_PLATE_Y[i] * 64 + PHASE_PLATE_X[i]] = true end
+    end
+    fixture[start_feet_ty * 64 + start_feet_tx] = nil
+    fixture[goal_feet_ty * 64 + goal_feet_tx] = nil
     local qx, qy, head, tail = {px}, {py}, 1, 1
     local seen, previous, step = {[start] = true}, {}, {}
     local found = nil
@@ -2772,10 +2796,7 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
             local next_key = ny * stride + nx
             local feet_tx = math.floor((nx + 8) / 8)
             local feet_ty = math.floor((ny + 12) / 8)
-            local crosses_other_fixture = (puzzle_rune_fixture_at(feet_tx, feet_ty)
-                    or puzzle_phase_fixture_at(feet_tx, feet_ty))
-                and (feet_tx ~= start_feet_tx or feet_ty ~= start_feet_ty)
-                and (feet_tx ~= goal_feet_tx or feet_ty ~= goal_feet_ty)
+            local crosses_other_fixture = fixture[feet_ty * 64 + feet_tx]
             if nx >= 0 and nx <= max_player_x and ny >= 0 and ny <= max_player_y
                 and not seen[next_key] and can_step(x, y, dir)
                 and not body_on_spike(nx, ny) and not crosses_other_fixture then
