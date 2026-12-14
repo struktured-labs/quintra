@@ -21,6 +21,8 @@ F_DL, F_TTL = addr("_cinder_fire_delay"), addr("_cinder_fire_ttl")
 OAM_END, OAM_LIMIT = addr("_cinder_oam_end"), addr("_cinder_oam_limit")
 ORIGIN_X, ORIGIN_Y = addr("_room_bg_origin_x"), addr("_room_bg_origin_y")
 CAM_X, CAM_Y = addr("_room_camera_x"), addr("_room_camera_y")
+DAMAGE_OPEN = addr("_cinder_damage_open")
+REX_OPEN = 120          # an open Slag Spit beat on Normal (#1119)
 
 
 def sprite(pb, i):
@@ -256,6 +258,15 @@ def main():
     assert not take_hit(pb, boss, x1 - 6, cy, 1, REX_CLOSED), "Rex's right edge column hurt"
     assert not take_hit(pb, boss, cx, y0 - 3, 1, REX_CLOSED), "Rex's top spikes hurt"
     assert take_hit(pb, boss, x0 + 7, cy, 1, REX_CLOSED), "Rex contact box lost its body"
+    # #1119: an open head (beat 120 on Normal: open since #1094 at 80) makes the anchor targetable, but its generic hitbox must
+    # not add contact outside the same 36x24 box.
+    hold(pb, boss, 3, 1, REX_OPEN)
+    assert pb.memory[DAMAGE_OPEN], f"Rex's head is not open at beat {REX_OPEN}"
+    assert take_hit(pb, boss, cx, cy, 1, REX_OPEN), "open Rex body centre did not hurt"
+    assert not take_hit(pb, boss, x0 + 5, cy, 1, REX_OPEN), "open Rex's left edge column hurt"
+    assert not take_hit(pb, boss, x1 - 6, cy, 1, REX_OPEN), "open Rex's right edge column hurt"
+    assert not take_hit(pb, boss, cx, y0 - 3, 1, REX_OPEN), "open Rex's top spikes hurt"
+    assert not take_hit(pb, boss, x1 + 2, cy, 1, REX_OPEN), "air beside the open Rex hurt"
     place_player(pb, 40, 112)
 
     # ---- Kiln Stomp: five 24x24 pools around the champion, painted in BG.
