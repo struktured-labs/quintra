@@ -62,6 +62,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/run_state.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_secret.h"
 #include "game/sram.h"
 #include "game/stage_event.h"
 #include "game/status.h"
@@ -1381,6 +1382,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         && riftwild_shift_execute(keys, pressed))
         return vignette_after_shift();
     if (riftwild_den_armed) riftwild_den_tick();
+    if (riftwild_secret_armed) riftwild_secret_tick();
     if (pressed & J_START) {
         return SCREEN_INVENTORY;
     }
