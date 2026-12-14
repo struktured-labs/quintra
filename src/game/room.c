@@ -1444,8 +1444,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             return rush_active ? rush_on_death() : SCREEN_GAMEOVER;
         if (player.iframes) player.iframes--;   // drives the flicker
         entity_update_all();
+        // #1145: a VBlank can show this build, so it is guarded and capped
+        // as room_draw's is (entity_draw_all then leaves both to us).
+        oam_cap_begin();
         place_player_sprite();
         entity_draw_all();
+        oam_cap_end();
         return SCREEN_SELF;
     }
 
@@ -1482,8 +1486,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // but keep drawing so the flash/knockback is visible.
     if (g_hitstop) {
         g_hitstop--;
+        // #1145: a VBlank can show this build, so it is guarded and capped
+        // as room_draw's is (entity_draw_all then leaves both to us).
+        oam_cap_begin();
         place_player_sprite();
         entity_draw_all();
+        oam_cap_end();
         return SCREEN_SELF;
     }
 
@@ -2680,8 +2688,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
 void room_draw(void) {
     // While this builds shadow OAM, a VBlank shows the last finished build,
     // never a half-written one (no torn metasprites, #512; oam_guard.c).
-    oam_guard_begin();
-    oam_cap_restore();   // #1028: un-hide what the last cap pass hid
+    oam_cap_begin();     // + un-hide what the last cap pass hid (#1028)
     if (room_world_width > ROOM_VIEW_W_PX
         || room_world_height > ROOM_VIEW_H_PX) {
         if (room_seam_tail) room_seam_tail_tick();   // #755
@@ -2716,8 +2723,7 @@ void room_draw(void) {
     // bank 1 above its emergency floor).
     room_draw_overlays();
     if (room_major_reward_pending) room_place_major_reward_icon();
-    oam_cap_apply();     // #1028: at most 10 OBJs on any scanline
-    oam_guard_end();
+    oam_cap_end();       // at most 10 OBJs on any scanline (#1028, #1145)
 
     if (procgen_current_room_is_boss) VBK_REG = 0;
 

@@ -26,7 +26,8 @@ def main():
     a = symbol_addresses(ROM)
     noi = ROM.with_suffix('.noi').read_text()
     for name in ('_serpent_tail_visible', '_serpent_tail_x', '_serpent_tail_y',
-                 '_entity_anim_counter', '_serpent_body_dirty', '_serpent_tail_active'):
+                 '_entity_anim_counter', '_serpent_body_dirty', '_serpent_tail_active',
+                 '_oam_cap_lines_off'):
         match = re.search(rf'DEF {name} 0x([0-9A-Fa-f]+)', noi)
         if match:
             a[name] = int(match[1], 16)
@@ -150,6 +151,10 @@ def main():
             pb.memory[e+18] = 2
             pb.memory[e+23] = 0xD0
             pb.memory[e+25] = 0x44
+        # Twelve shots on three lines: this checks that each gets a slot.
+        # The per-line cap would flicker some of them off a crowded line,
+        # so it is off here (#1145; test_oam_line_cap*.py cover it).
+        pb.memory[a['_oam_cap_lines_off']] = 1
         pb.tick(4)
         oam = [list(pb.memory[0xFE00+i*4:0xFE04+i*4]) for i in range(40)]
         report['oam'] = oam

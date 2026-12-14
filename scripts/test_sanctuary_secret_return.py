@@ -142,17 +142,33 @@ def main():
     assert timer % 60 == 1 and timer <= 660, (
         f"hoard clock never reached a second boundary: timer={timer} "
         f"screen={pb.memory[screen]}")
-    pb.memory[0xFF22] = 0
-    # Step until the room loop actually crosses the boundary; a lag frame
-    # can leave the clock on the same value for one emulator frame.
-    boundary = timer
-    for _ in range(10):
-        pb.tick()
-        timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
-        if timer != boundary:
+    # The adjacent boss door growls on CH4 every 180 animation frames
+    # (boss_voice: NR42 0x33, NR43 0x19 here), later in the same pass, so a
+    # growl that lands on a boundary frame covers that second's tick. Where
+    # it lands moves with loop timing (#1145), so try up to three
+    # boundaries and skip one a growl covers; a clean one must tick.
+    heard = []
+    for _ in range(3):
+        pb.memory[0xFF22] = 0
+        # Step until the room loop actually crosses the boundary; a lag
+        # frame can leave the clock on the same value for one emulator frame.
+        boundary = timer
+        for _ in range(10):
+            pb.tick()
+            timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
+            if timer != boundary:
+                break
+        regs = (pb.memory[0xFF22], pb.memory[0xFF21])
+        heard.append(regs)
+        if regs == (0x24, 0x51) or regs != (0x19, 0x33):
             break
-    assert pb.memory[0xFF22] == 0x24 and pb.memory[0xFF21] == 0x51, \
-        "secret-vault second boundary lacks its quiet tick"
+        for _ in range(70):         # to the next boundary
+            if timer % 60 == 1:
+                break
+            pb.tick()
+            timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
+    assert heard[-1] == (0x24, 0x51), \
+        f"secret-vault second boundary lacks its quiet tick: CH4 {heard}"
 
     # Recreate the reported risk: the optional room was found before the
     # stage mission qualified the adjacent boss threshold.

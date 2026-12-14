@@ -336,8 +336,5 @@ void entity_draw_all(void) {
     if (new_monsters_in_room || player_status_kind == QSTATUS_CONFUSION
         || confusion_swirl_live)
         new_monsters_draw();
-    if (own) {
-        oam_cap_apply();
-        oam_guard_end();
-    }
+    if (own) oam_cap_end();
 }
