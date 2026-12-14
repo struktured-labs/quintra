@@ -82,6 +82,33 @@ def unit() -> None:
     pilot.reset_pilot()
 
 
+def first_trip_shuns_an_unhurt_target() -> None:
+    """#1141: the breaker shuns at its first trip a target that took no damage
+    while the hero stayed in one spot for the window; a target that was hurt
+    keeps the #975 detour and is shunned only on a second trip (#1052)."""
+    floor = [1] * (20 * 17)
+
+    def hold(hp_fall: bool) -> dict:
+        body = {"slot": 6, "kind": 2, "x": 154, "y": 46, "hp": 4}
+        other = {"slot": 0, "kind": 34, "x": 96, "y": 24, "hp": 120}
+        obs = {"x": 206, "y": 53, "room": 102, "world_screen": 8,
+               "tiles": floor, "hostiles": [body, other]}
+        pilot.reset_pilot()
+        for f in range(pilot.DITHER_FRAMES + 2):
+            if hp_fall and f == 100:
+                body["hp"] = 3
+            obs["y"] = 53 + (f % 3)              # the UP/DOWN shuffle
+            pilot.break_dither(obs, 0x01 if f % 2 else 0x04, 5000 + f)
+        shunned = dict(pilot._shunned)
+        pilot.reset_pilot()
+        return shunned
+
+    check((102, 8, 6) in hold(hp_fall=False),
+          "an unhurt target is shunned at the first trip")
+    check((102, 8, 6) not in hold(hp_fall=True),
+          "CONTROL: a target hurt in the window keeps its detour, no shun")
+
+
 def sweep(hero: str, seed: int, frames: int, kind: str = "boss",
           phase: int = 0) -> list[dict]:
     state = STATES / f"quintra-stage-04-{kind}-{hero}-easy.pyboy"
@@ -216,6 +243,7 @@ def walled_fragment_is_named() -> None:
 def main() -> int:
     print("[pilot-dead-end] pick_target passes over a shunned body")
     unit()
+    first_trip_shuns_an_unhurt_target()
     print("[pilot-dead-end] room-102 fixture: Easy Picsean, seed 13371337, "
           "east door")
     picsean_leaves_room_102_fixture()
