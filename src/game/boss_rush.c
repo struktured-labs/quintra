@@ -259,20 +259,21 @@ static void roll_offers(void) {
 // Fight 10 (index 9) is Hexa Dragmar at the campaign finale's 255 HP. No
 // pilot attempt in #813 cleared it (0/35), and its share keeps it the
 // hardest fight of the rush: RUSH_FINALE_HP_PCT of 255.
-// Late-rush pass (owner playtest, Dec 13: "slaughtered the last 4 or 5"):
-// the #840 shares were set while fights 6 and 7 still hit at 50% and 100%;
-// the campaign relief since (#943, #1079/#1080: 42% and 68%) also runs in
-// the rush, so those fights got both cuts. Meanwhile the ATK floor climbs
-// one a fight and spoils fill the heart cap by fight 5. An ideal lane
-// (rush_ref model, greedy drafts) killed fights 6-9 in a median 7/4/4/3
-// hits against 10 at fights 4-5. Fights 6-9 now keep 110/120/180/250% of
-// the campaign HP (Wolfkin 112/110/120/110 HP): 11/9/9/8 hits, level with
-// fights 4-5. Shares over 100 are fine: the result stays under 255.
+// Late-rush pass (owner playtests, Dec 13: Corvin cleared Rimeweaver,
+// Bogheart, Golem, Hydra, The Unnamer and Hexa in 8-21 s each): the #840
+// shares were set while fights 6 and 7 still hit at 50% and 100%; the
+// campaign relief since (#943, #1079/#1080: 42% and 68%) also runs in the
+// rush, so those fights got both cuts. With these shares the pilot
+// (balance_rush --continue, 5 heroes x skilled/average x 4 seeds, Normal)
+// clears fights 4-9 in 40/34/34/29/26/25 of 40 (main: 40/40/36/40/30/20).
+// Fight 9 stays at 70%: its World Collapse already ends many rushes, and
+// more HP is more Collapses (at 250% it cleared 0 of 40). Shares over 100
+// are fine: the result fits a u8.
 #define RUSH_HP_FLOOR 10u
 #define RUSH_ATK_BASE_MIN 2u
 #define RUSH_FINALE_HP_PCT 35u
 static const u8 rush_colossus_hp_pct[10] = {
-    70, 65, 60, 80, 80, 110, 120, 180, 250, RUSH_FINALE_HP_PCT };
+    70, 65, 60, 110, 110, 80, 80, 100, 70, RUSH_FINALE_HP_PCT };
 
 // #840: each hero's share of that, fights 1-9 only (Hexa keeps the finale
 // share for everyone). The pilot (balance_rush --heroes, --continue, three
@@ -290,6 +291,23 @@ u8 rush_colossus_hp(u8 stage, u8 hp) BANKED {
     if (stage < RUSH_HERO_STAGES && player.class_id < 5u)
         hp = (u8)((u16)hp * rush_hero_hp_pct[player.class_id] / 100u);
     return hp ? hp : 1u;
+}
+
+// Late-rush pass (owner, Dec 13: "the collision damage is way too low on
+// these bosses"): on Normal a rush Colossus body adds this many half-hearts
+// after the campaign's halving and soak. The pilot said a stronger touch is
+// a wall: skipping the halving (about 2x) cleared fight 5 in 2 of 40 and a
+// full unsoaked hit (4x) in 0 of 40. With this table and the HP shares
+// above the pilot clears fights 6-9 in 25/14/11/18 of 40; melee heroes
+// (Wolfkin, Sauran, Corvin) pay most. Zero the table to go back to HP
+// alone. Easy is unchanged.
+static const u8 rush_body_extra[RUSH_HERO_STAGES] = {
+    0, 0, 0, 0, 0, 1, 1, 1, 1 };
+
+u8 rush_body_hit(u8 taken) BANKED {
+    u8 k = run_state.bosses_beaten;
+    if (k < RUSH_HERO_STAGES) taken += rush_body_extra[k];
+    return taken;
 }
 
 static void apply_kit(void) {

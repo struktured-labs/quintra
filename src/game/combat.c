@@ -29,6 +29,7 @@ u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/fight_relief.h"
+#include "game/boss_rush.h"
 #include "game/status.h"
 #include "game/waygear.h"
 #include "game/will.h"
@@ -865,7 +866,7 @@ u8 combat_resolve(void) BANKED {
         // its own timed drain; ordinary body collision would double-charge
         // damage every iframe cycle.
         for (i = 0; (i = contact_next(i)) != 0xFF; ++i) {
-            u8 touching, taken;
+            u8 touching, taken, rush_body;
             hostile_entity = contact_at;
             if (i == large_boss_index) touching=large_boss_contact(hostile_entity);
             else if (hexa_boss_active && i == hexa_core_entity)
@@ -902,6 +903,7 @@ u8 combat_resolve(void) BANKED {
                 // bullet pattern. Its body is a positioning tax, not a
                 // second full-strength projectile.
                 taken = status_hostile_damage_taken(i);
+                rush_body = 0;
                 if (hostile_entity->type == ENT_ENEMY
                     && hostile_entity->ai_data[0] == ENEMY_STONE_SENTINEL
                     && hostile_entity->ai_data[3]) {
@@ -910,12 +912,16 @@ u8 combat_resolve(void) BANKED {
                     // turning the body into a second full-strength bullet.
                     taken = (u8)((taken + 1) >> 1);
                     if (!taken) taken = 1;
+                    // A Normal Boss Rush body adds a per-fight extra after
+                    // the soak below (rush_body_hit, boss_rush.c).
+                    rush_body = rush_active && !RUN_IS_EASY();
                 }
                 // Tester Easy deliberately makes every impact legible but
                 // inexpensive: one half-heart, regardless of late-game power.
                 // Normal reaches this point unchanged.
                 if (RUN_IS_EASY()) taken = 1;
                 taken = fight_colossus_soak(taken);   // #661: Normal stages 1-3
+                if (rush_body) taken = rush_body_hit(taken);
                 taken = fight_body_share(i, taken);   // #710: melee classes
                 if (boss_link_active) boss_link_share(i,taken);
                 if (player.hp > taken) {
