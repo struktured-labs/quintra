@@ -1,5 +1,7 @@
-#pragma bank 3
+#pragma bank 17
 // VICTORY — boss-defeated screen, returns to TITLE.
+// Bank 17 (#1075): a cold screen, moved out of bank 3 so the hot combat
+// and projectile code there has room.
 
 #include <gb/gb.h>
 #include <gb/cgb.h>
