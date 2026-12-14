@@ -601,6 +601,21 @@ static u8 bp_fast(entity_t *e) __naked {
         add hl, de
         inc (hl)
         ld  a, (hl)             ; age
+        ; #1166: the spiral is a function of age >> 2 and row 0 is all
+        ; zeros, so x and y change only at age 1 (onto the pads) and when
+        ; age reaches a multiple of 4. Place and wall-test only then; on
+        ; the other ticks both would rewrite the same position.
+        ld  c, a
+        and a, #3
+        jr  z, 21224$
+        dec c
+        jr  z, 21225$
+        xor a, a
+        ret
+    21225$:
+        inc c
+    21224$:
+        ld  a, c
         srl a
         srl a
         ld  c, a                ; c = age >> 2
