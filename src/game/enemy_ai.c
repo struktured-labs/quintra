@@ -21,6 +21,8 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/boss_phase.h"
+#include "game/boss_rush.h"
+#include "game/rush_escalate.h"
 #include "game/mire_roots.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -525,6 +527,8 @@ static void boss_tick(entity_t *e) {
         hexa_boss_tick(e);
         return;
     }
+    // Boss Rush only: rallies, wards and arena closers (rush_escalate.c).
+    if ((e->ai_data[3] & 1) && rush_active && rush_esc_tick(e)) return;
     if ((e->ai_data[3] & 1) && boss_phase_tick(e)) return;
 
     // Ember is a bespoke two-act encounter. Its five physical Kilnbacks,

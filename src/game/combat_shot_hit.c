@@ -28,6 +28,7 @@
 #include "content.h"
 #include "game/enemy_def.h"
 #include "game/colossus_guard.h"
+#include "game/rush_escalate.h"
 #include "game/claw_knock.h"
 #include "game/claw_forms.h"
 extern u8 large_boss_index;
@@ -207,6 +208,9 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         }
     }
 
+    // Boss Rush rally ward (rush_escalate.c): the boss clinks until its
+    // minions fall or the ward times out.
+    if (rush_ward_slot1 == (u8)(j + 1)) guarded = 1;
     if (boss_link_active && boss_link_reflect(ej, shot, dmg)) {
         entity_kill(i);
         return 1;
