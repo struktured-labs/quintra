@@ -9,9 +9,12 @@ radius, so each step turned round, and stacked stars kept restarting the
 dither watch (qa_sweep pos_stall at 4,235 and 4,836; it left at 5,564).
 test_pilot_dither_1186.py replays both faults on the recorded observation.
 
-This plays the room from PHASES start offsets and requires, in every one,
-no pos_stall/no_progress in room 201 and the hero out of it (or dead) by
-FRAMES; a run that never reaches room 201 alive means the fixture moved.
+This plays the room from PHASES start offsets and requires, in every one
+that reaches room 201, no pos_stall/no_progress there and the hero out of it
+(or dead) by FRAMES. The route to it depends on frame phase (a draw-only ROM
+change sent two phases out of room 192 by another door), so a phase that
+never enters room 201 is skipped; fewer than MIN_REACH entering it means the
+fixture moved.
 
   uv run --with "pyboy==2.7.0" --with pillow --with numpy \
       python scripts/test_pilot_room201.py
@@ -30,6 +33,8 @@ STATE = ROOT / "tmp/stage-states/quintra-stage-09-entry-wolfkin.pyboy"
 ROOM = 201
 FRAMES = 5200        # entry at ~2,170-2,550; the fixed pilot leaves by ~4,150
 PHASES = (0, 1, 2, 3)  # frames ticked after the state loads
+MIN_REACH = 2          # #1243: a timing-only ROM change sent phases 0-1 out of
+                       # room 192 by another door (to 193), never via 201
 
 
 def play(phase: int) -> dict:
@@ -73,7 +78,7 @@ def play(phase: int) -> dict:
 
 
 def main() -> int:
-    ok = True
+    ok, reached = True, 0
     for phase in PHASES:
         st = play(phase)
         e, l, d = st["entered"], st["left"], st["died"]
@@ -83,15 +88,19 @@ def main() -> int:
             print(f"FAIL task error: {st['error']}")
             return 1
         if e is None:
-            print(f"FAIL the route never reached room {ROOM}"
-                  f" (died at {st['died_before']}): the fixture moved")
-            return 1
+            print(f"  (the route did not enter room {ROOM}; died at {st['died_before']})")
+            continue
+        reached += 1
         if st["stalls"]:
             print(f"FAIL stall reported in room {ROOM}: {st['stalls'][0]}")
             ok = False
         if l is None and d is None:
             print(f"FAIL the pilot was still in room {ROOM}, alive, at frame {FRAMES}")
             ok = False
+    if reached < MIN_REACH:
+        print(f"FAIL only {reached} of {len(PHASES)} phases entered room {ROOM}: "
+              "the fixture moved")
+        ok = False
     print("[pilot-room201] " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
