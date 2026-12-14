@@ -155,7 +155,15 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     for 6,500 frames. There the body's own hitbox centre counts (a 6x6
     fragment's sprite-box centre, +8, sat on open floor beside it), and the
     body must hold one pose: fliers cross hedges, and a Flutterbat perches
-    over one, so flyers are exempt. Compact rooms keep the old rule."""
+    over one, so flyers are exempt. A body asleep off camera holds still by
+    design (entity_visibility.c): sleeping Bombers whose 13x13 box overlaps a
+    hedge were flagged in the stage-2 Ember courts (#1063), so it is skipped.
+    Compact rooms keep the old rule.
+
+    #1097: ground walkers (ground_walker) are placed and moved by the hero's
+    rule, so in a wide court they are judged by it: a 3/4-view pose whose
+    feet are on floor while its top overlaps the law crystal row in front of
+    it is legal, and the hitbox centre named it a wall."""
     hx, hy = h["x"], h["y"]
     ww, wh = obs.get("world_width") or 160, obs.get("world_height") or 136
     tiles, tw, th = obs["tiles"], 20, 17
@@ -171,16 +179,54 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     if (obs.get("world_mode") or len(tiles) != tw * th
             or not (0 <= cx < tw and 0 <= cy < th)):
         return None
-    t = tiles[cy * tw + cx]
     slot = h.get("slot", -1)
+    if wide and not h.get("on_screen", True):
+        counts[slot] = 0        # #1063: asleep off camera, frozen by design
+        return None
+    t = tiles[cy * tw + cx]
+    if wide and ground_walker(h.get("kind")):
+        t = ground_pose_blocked(tiles, tw, th, hx, hy)
     held = poses.get(slot) == (hx, hy)
     poses[slot] = (hx, hy)
     flyer = h.get("kind") in WALL_FLYERS
     from run_pyboy_checkpoints import WALKABLE   # run_task imports it lazily
-    if t not in WALKABLE and t != 3 and (not wide or (held and not flyer)):
+    if t is not None and t not in WALKABLE and t != 3 \
+            and (not wide or (held and not flyer)):
         counts[slot] = counts.get(slot, 0) + 1
         return t if counts[slot] == ENEMY_WALL_FRAMES else None
     counts[slot] = 0
+    return None
+
+
+def ground_walker(kind) -> bool:
+    """enemy_ai.c ground_navigation_enemy and procgen_spawn.c
+    enemy_spawn_position_clear: Blue Crawler, Hornet, Skeleton, Gloam Leech,
+    Rift Cantor, and every id from Facet Ram (33) on walk by the hero's rule."""
+    return kind is not None and (kind in (0, 2, 3, 13, 32) or kind >= 33)
+
+
+def ground_pose_blocked(tiles, tw, th, x, y):
+    """room_player_position_clear, the 12 probes at x+2/8/13: the feet rows
+    (y+8, y+15) must be walkable, the body rows (y, y+7) may not be a pillar
+    or a block. Returns the first offending tile, else None. Off the map
+    counts as wall (BGT_WALL), as the C refuses it."""
+    from run_pyboy_checkpoints import FULL_BODY_BLOCKERS, WALKABLE
+
+    def at(px, py):
+        tx, ty = px // 8, py // 8
+        return tiles[ty * tw + tx] if 0 <= tx < tw and 0 <= ty < th else 2
+
+    cols = (x + 2, x + 8, x + 13)
+    for py in (y + 8, y + 15):
+        for px in cols:
+            t = at(px, py)
+            if t not in WALKABLE and t != 3:
+                return t
+    for py in (y, y + 7):
+        for px in cols:
+            t = at(px, py)
+            if t in FULL_BODY_BLOCKERS:
+                return t
     return None
 
 
