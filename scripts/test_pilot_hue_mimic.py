@@ -54,6 +54,16 @@ def mimic_room(env: QuintraPyBoyEnv) -> None:
     env.pb = pb
 
 
+def mimic_alive(env: QuintraPyBoyEnv) -> bool:
+    """From WRAM, not observe(): a live enemy (type 2, active) whose
+    ai_data[0] is ENEMY_HUE_MIMIC."""
+    entities = env.addrs["_entities"]
+    mem = env.pb.memory
+    return any(mem[entities + i * 28] == 2 and mem[entities + i * 28 + 1] & 1
+               and mem[entities + i * 28 + 17] == ENEMY_HUE_MIMIC
+               for i in range(32))
+
+
 def the_mimic(obs: dict) -> dict | None:
     return next((h for h in obs["hostiles"] if h["kind"] == ENEMY_HUE_MIMIC), None)
 
@@ -83,12 +93,12 @@ def pilot_clears_the_room(env: QuintraPyBoyEnv) -> None:
     killed = cleared = None
     for frame in range(PLAY_FRAMES):
         obs = env.observe()
+        # Before the clear check: the Mimic may be the room's last body.
+        if killed is None and obs["room"] == room and not mimic_alive(env):
+            killed = frame
         if obs["room"] != room or not obs["hostiles"]:
             cleared = frame
             break
-        mimic = the_mimic(obs)
-        if mimic is None and killed is None:
-            killed = frame
         env._set_action(pilot.controller_action(obs, frame))
         env.pb.tick()
     pilot.reset_pilot()
