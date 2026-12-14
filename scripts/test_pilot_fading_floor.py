@@ -58,12 +58,15 @@ STATES = ROOT / "tmp/stage-states"
 FIXTURES = ROOT / "scripts/pilot_fixtures"
 # name, state file, kind, room, frames, the sweep's fatal panel, and that
 # panel's column index in PANEL_COLS (room 116 is one screen wide, room 124
-# wider: (12, 10) is the second column there)
+# wider: (12, 10) is the second column there). The entry task's budget
+# covers a long route: the first fading floor came at frame ~3550 on one
+# build, ~2540 (room 117) on a faster one, and ~9710 (room 124, by way of
+# 130 and 129) on that build merged with #1116's Tidewell (#1166).
 TASKS = (
     ("normal-picsean-s6-court", "quintra-stage-06-court-picsean.pyboy", "court",
      116, 420, (4, 10), 0),
     ("normal-vespine-s6-entry", "quintra-stage-06-entry-vespine.pyboy", "entry",
-     124, 5200, (12, 10), 1),
+     124, 12000, (12, 10), 1),
 )
 PHASE_PLATES, PHASE_DROPPED = 1, 4          # tick_fading
 # stage_event_prepare_fading: the panel columns, one room wide / wider.
