@@ -54,6 +54,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/bomb_wall.h"
 #include "game/vignette.h"
 #include "game/room.h"
+#include "game/room_sweep.h"
 #include "game/exit_confirm.h"
 #include "game/law_lock.h"
 #include "game/secret_merchant.h"
@@ -2056,38 +2057,19 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // ---- Boss HP bar + room-clear detection in one entity sweep.
     // boss_bar caches HP so polling re-tiles only on change.
     {
-        u8 i, found = 0, alive = 0, boss_i = 0xFF, boss_max = 0;
-        // Walk a pointer: `entities[i]` re-multiplies i by the 28-byte
-        // stride on every access, which made this every-frame sweep ~half
-        // of room_tick in a busy room.
-        const entity_t *se = entities;
-        for (i = 0; i < MAX_ENTITIES; ++i, ++se) {
-            if ((se->flags & EF_ACTIVE) == 0 || se->type != ENT_ENEMY) continue;
-            /* Unkillable Bubbles must never block unsealing or rooms_cleared. */
-            if (se->ai_data[0] == ENEMY_BUBBLE && ENEMY_IS_CLEAR_HAZARD(se)) continue;
-            alive++;
-            if (found) continue;
-            if (se->ai_data[0] == ENEMY_STONE_SENTINEL
-                    || (room_encounter_kind == ENCOUNTER_HUNT
-                        && i == room_encounter_target)) {
-                // ai_data[6] = remembered max HP (set on first boss tick);
-                // 0 on the very first frame, which latches current HP.
-                boss_max = se->ai_data[6];
-                boss_i = i;
-                found = 1;
-            } else if (se->ai_data[0] == ENEMY_DREAD_BELL
-                    && se->ai_data[2] == ENEMY_AUX_BELLWARDEN) {
-                // The late mini-boss has no max-HP byte: latch on sight.
-                boss_i = i;
-                found = 1;
-            }
-        }
+        // One far call (#1075): the SM83 sweep in bank 38 counts the
+        // hostiles (an immortal Bubble never blocks unsealing or
+        // rooms_cleared) and finds the (mini)boss: the first Stone Sentinel
+        // or hunt target, whose ai_data[6] is its remembered max HP (0 on
+        // the first frame, which latches current HP), else the first
+        // Bellwarden, which latches on sight.
+        u8 alive = room_enemy_sweep();
         // The overlay bar is the only enemy HP meter (#556); the WINDOW lane
         // below stays the Will meter through (mini)boss fights. Only a
         // (mini)boss or the hunt's Reaper gets it: regular monsters never
         // show a bar, Corvin's included (#569; the raven-sight reveal is
         // gone).
-        boss_bar_track(boss_i, boss_max);
+        boss_bar_track(room_sweep_boss_i, room_sweep_boss_max);
         // The director resolves at the hostile-count boundary: WAVE can add
         // its second formation before the ordinary zero-enemy clear path,
         // while HOLD and ELITE can release the exits with optional enemies
