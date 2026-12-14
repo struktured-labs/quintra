@@ -20,10 +20,15 @@ tile lookup without a far call, the spiral row pointer) give 1.44 / 1.18.
 #1158's every-build line cap takes main to 1.48 / 1.20; the SM83 spiral
 step and room_tick's hostile sweep in bank 38 (#1159) give 1.35 / 1.18,
 and room_tile_at_px in SM83 1.32 / 1.16. #1075 closed there: the rest is a
-long tail of already-tuned code (see its follow-up issue). FIGHT_MAX is the
-best measurement rounded up to the printed precision, so a slowdown fails
-it; lower it as cuts land.
-When a fight pass fits one frame, tighten test_oam_post_defeat's carve-out.
+long tail of already-tuned code. Those numbers are Wolfkin's, the hero the
+default class-select cursor picks.
+
+#1166 measures every hero: class select's cursor is set to the hero at the
+confirming A, which adds no frames, so each run starts on the same clock.
+Its exact cuts (#1199, #1200, #1203, #1208, #1209) leave Wolfkin at 1.29 /
+1.15 and the others at 1.04-1.08 / 1.08-1.09. Lower a hero's pins as cuts
+land. When a fight pass fits one frame, tighten test_oam_post_defeat's
+carve-out.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" --with pillow python scripts/test_arena_frame_time.py
@@ -32,20 +37,59 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_boss_identity import enter_boss, ROM, PL, addr  # noqa: E402
+import test_boss_identity as tbi  # noqa: E402
+from test_boss_identity import ROM, PL, addr  # noqa: E402
 from quintra_pass_input import PassInput  # noqa: E402
 
 LBI = addr("_large_boss_index")
+CURSOR = addr("_class_select_cursor")
 FIGHT_PASSES = 600
 KILL_PASS = 700
 POST_PASSES = 300
-FIGHT_MAX = 1.33          # frames a fight pass (main 1.71, #1158 1.48, #1075 1.32)
-POST_MAX = 1.24           # frames a pass after the kill (main 1.21, #1075 1.18)
+# Per hero (#1166), (fight max, post max) in frames a pass: the measurement
+# after #1166's cuts, rounded up to the printed precision, plus 0.01 so an
+# unrelated PR that shifts the run by a frame or two does not fail it.
+# Measured (fight / post): Wolfkin 1.288 / 1.150, Sauran 1.075 / 1.090,
+# Corvin 1.077 / 1.090, Picsean 1.040 / 1.093, Vespine 1.070 / 1.080.
+# Wolfkin's melee carries the most work (blade tile probes, cut lists).
+HEROES = [
+    ("Wolfkin", 1.30, 1.16),
+    ("Sauran", 1.09, 1.10),
+    ("Corvin", 1.09, 1.10),
+    ("Picsean", 1.05, 1.11),
+    ("Vespine", 1.08, 1.09),
+]
 
 
-def main():
-    pb, boss = enter_boss(3, keep_open=True)
+def enter_as(cid):
+    """enter_boss(3) with class-select's cursor on cid at the confirming A.
+    Setting the cursor adds no frames, so every hero's run starts on the
+    same clock (and seed) as the default Wolfkin run."""
+    real = tbi.PyBoy
+
+    class Picker(real):
+        armed = True
+
+        def button(self, b, *a, **k):
+            if b == "a" and Picker.armed:
+                Picker.armed = False
+                self.memory[CURSOR] = cid
+            return super().button(b, *a, **k)
+
+    tbi.PyBoy = Picker
+    try:
+        return tbi.enter_boss(3, keep_open=True)
+    finally:
+        tbi.PyBoy = real
+
+
+def measure(cid):
+    """(fight, post) frames a pass for hero cid, or a failure string."""
+    pb, boss = enter_as(cid)
     mem = pb.memory
+    if mem[PL] != cid:
+        pb.stop(save=False)
+        return f"class select gave class {mem[PL]}, not {cid}"
     st = {"frame": 0, "frame_at": {}, "down": None}
 
     def on_pass(n):
@@ -65,20 +109,30 @@ def main():
         st["frame"] += 1
     pb.stop(save=False)
 
-    fails = []
     fa = st["frame_at"]
     if st["down"] is None or drive.n <= st["down"] + POST_PASSES:
-        print(f"FAIL: the 1-HP Colossus did not fall and leave {POST_PASSES} passes "
-              f"(down at pass {st['down']}, {drive.n} passes)")
-        sys.exit(1)
+        return (f"the 1-HP Colossus did not fall and leave {POST_PASSES} passes "
+                f"(down at pass {st['down']}, {drive.n} passes)")
     fight = (fa[FIGHT_PASSES] - fa[0]) / FIGHT_PASSES
     post = (fa[st["down"] + POST_PASSES] - fa[st["down"]]) / POST_PASSES
-    print(f"[arena-frame-time] fight {fight:.2f} frames a pass ({FIGHT_PASSES} passes), "
-          f"post {post:.2f} ({POST_PASSES} passes after the fall at pass {st['down']})")
-    if fight > FIGHT_MAX:
-        fails.append(f"fight passes take {fight:.2f} frames (max {FIGHT_MAX})")
-    if post > POST_MAX:
-        fails.append(f"post-defeat passes take {post:.2f} frames (max {POST_MAX})")
+    return fight, post, st["down"]
+
+
+def main():
+    fails = []
+    for cid, (name, fight_max, post_max) in enumerate(HEROES):
+        r = measure(cid)
+        if isinstance(r, str):
+            fails.append(f"{name}: {r}")
+            continue
+        fight, post, down = r
+        print(f"[arena-frame-time] {name}: fight {fight:.2f} frames a pass "
+              f"({FIGHT_PASSES} passes, max {fight_max}), post {post:.2f} "
+              f"({POST_PASSES} passes after the fall at pass {down}, max {post_max})")
+        if fight > fight_max:
+            fails.append(f"{name}: fight passes take {fight:.2f} frames (max {fight_max})")
+        if post > post_max:
+            fails.append(f"{name}: post-defeat passes take {post:.2f} frames (max {post_max})")
     for f in fails:
         print("FAIL:", f)
     if fails:
