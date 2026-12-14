@@ -76,6 +76,11 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   rebuilt by tone_prepare on every entry to its room, and
 //                   below byte 608 the flood holds every cell it can queue;
 //                   the Riftwild fit maps above never build a dungeon room
+//   bytes 642..670  room traps' pit and wall-spike state (trap_hazards.h):
+//                   rebuilt by trap_prepare_room on every dungeon room entry;
+//                   the flood stops at 607 and Tone Path ends at 641; the
+//                   Riftwild fit maps above reach 667 but only run inside
+//                   procgen, before trap_prepare_room resets the state
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood

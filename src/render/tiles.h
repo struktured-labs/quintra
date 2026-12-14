@@ -273,6 +273,13 @@
 // Dungeon-only wall launcher. SELECT temporarily reclaims this address for a
 // Farfold-cache quadrant; room resume restores the trap face with the atlas.
 #define BGT_ARROW_TRAP       125
+// Dungeon-only pit (trap_hazards.c). SELECT overwrites slot 123 with the
+// first Farfold-cache quadrant; tiles_load_dungeon_bg restores the hole.
+// One rimmed quarter: the four tiles of a 2x2 pit take X/Y flips by cell
+// parity (TRAP_PIT_ATTR). Outside room_tile_walkable, so enemies, pickups
+// and spawns treat it as solid; only the hero's own collision lets the
+// feet step onto it.
+#define BGT_PIT              123
 
 // CGB BG palette slot per tile kind (written to VRAM bank 1 attributes)
 #define BGPAL_FLOOR   0

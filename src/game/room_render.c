@@ -13,6 +13,7 @@
 #include "game/cinder_big.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/trap_hazards.h"
 #include "render/tiles.h"
 #include "render/gate_boulder.h"
 
@@ -155,6 +156,8 @@ static u8 render_attr(u8 x, u8 y, u8 tile) {
         return (run_state.dungeon_phase & room_puzzle_phase_bit)
             ? BGPAL_CRYSTAL : BGPAL_CRACK;
     switch (tile) {
+        case BGT_PIT:
+            return TRAP_PIT_ATTR(x, y);
         case BGT_GATE_BOULDER:
             return gate_boulder_attr;
         case BGT_WALL:

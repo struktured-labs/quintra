@@ -35,7 +35,9 @@ u8 aabb_overlap_player_wide(const entity_t *e) BANKED {
 
 static u8 masked_walkable(u8 tile) {
     tile = (u8)(tile & 0x7F);
-    return room_tile_walkable(tile) || WAYGEAR_TILE_PASSABLE(tile);
+    // A pit is open air: only the hero may step out over it (and fall).
+    return room_tile_walkable(tile) || WAYGEAR_TILE_PASSABLE(tile)
+        || tile == BGT_PIT;
 }
 
 static u8 masked_body_block(u8 tile) {
@@ -127,6 +129,10 @@ u8 room_player_push_clear(i16 x, i16 y) BANKED {
     }
     if (dir != DIR_NONE && x >= 0 && y >= 0
         && room_exit_tile_at(dir, tx, ty)) return 0;
+    // A shove stops at a pit's lip: walking or dashing in is the hero's own
+    // choice, a knockback or a stumble never throws them in.
+    if (x >= 0 && y >= 0 && room_tile_at_px(x + 8, y + 12) == BGT_PIT)
+        return 0;
     return room_player_position_clear(x, y);
 }
 
@@ -206,7 +212,8 @@ void room_stumble_off_hazard(void) BANKED {
         ppos_t ny = (ppos_t)(player.y + dy[i]);
         {
             u8 tile = room_tile_at_px(nx + 8, ny + 12);
-            if (tile == BGT_SPIKES || tile == BGT_VOID) continue;
+            if (tile == BGT_SPIKES || tile == BGT_VOID || tile == BGT_PIT)
+                continue;
         }
         if (room_player_push_clear(nx, ny)) {
             player.x = nx;

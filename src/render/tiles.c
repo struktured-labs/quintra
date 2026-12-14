@@ -433,6 +433,14 @@ static const u8 bgt_gate_tiles[5][16] = {
      0xDB,0xDB, 0xDB,0xDB, 0xDB,0xDB, 0xDB,0xDB},
 };
 
+// Pit quarter (top-left of a 2x2 hole; the other three are its flips).
+// Floor palette: colour 2 is the surrounding floor, 3 the bright lip, 1 the
+// hole's far wall and 0 the dark bottom.
+static const u8 bgt_pit_quarter[16] = {
+    0x00,0xFF, 0x7F,0xFF, 0x7F,0xC0, 0x60,0xC0,
+    0x60,0xC0, 0x60,0xC0, 0x60,0xC0, 0x60,0xC0,
+};
+
 void tiles_load_dungeon_bg(void) BANKED {
     // Authored dungeon tileset (slot 0 = void/black; the rest overwrite the
     // former flat placeholders).
@@ -442,6 +450,7 @@ void tiles_load_dungeon_bg(void) BANKED {
     set_bkg_data(BGT_DOOR,    1, bgt_door_frame);
     set_bkg_data(BGT_DOOR_LOCKED, 1, bgt_door_locked);
     set_bkg_data(BGT_ARROW_TRAP, 1, bgt_arrow_trap);
+    set_bkg_data(BGT_PIT, 1, bgt_pit_quarter);
     set_bkg_data(BGT_FLOOR2,  1, bgt_floor_crack);
     set_bkg_data(BGT_FLOOR3,  1, bgt_floor_pebble);
     set_bkg_data(BGT_PILLAR,  1, bgt_pillar);

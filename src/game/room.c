@@ -60,6 +60,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
 #include "game/run_state.h"
+#include "game/trap_hazards.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
 #include "game/sram.h"
@@ -500,7 +501,7 @@ static u8 hidden_walk_at(u8 tx, u8 ty) {
 
 static u8 is_walkable_at(i16 px, i16 py) {
     u8 t = room_tile_at_px(px, py);
-    if (WAYGEAR_TILE_PASSABLE(t)) return 1;
+    if (WAYGEAR_TILE_PASSABLE(t) || t == BGT_PIT) return 1;
     // Keep this rare branch on the champion path, not room_tile_at_px(): that
     // generic accessor is the hottest enemy/projectile collision primitive
     // and paying four hidden-coordinate comparisons for every bullet cost two
@@ -2213,6 +2214,11 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         u8 feet_tile = (rtx < ROOM_W && rty < ROOM_H)
             ? room_tilemap[rty][rtx]
             : room_tile_at_px((i16)player.x + 8, (i16)player.y + 12);
+        // Room traps (trap_hazards.c): one cheap test in trap-free rooms.
+        if ((u8)(trap_pit_count | trap_wall_count) && trap_room_tick(feet_tile)) {
+            room_start_death();
+            return SCREEN_SELF;
+        }
         if (feet_tile == BGT_RUBBLE) {
             room_set_tile_vbl(rtx, rty, BGT_FLOOR, BGPAL_FLOOR);
             sfx_play(SFX_HIT);

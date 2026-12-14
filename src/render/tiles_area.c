@@ -8,6 +8,7 @@
 #include "game/law_lock.h"
 #include "game/puzzle.h"
 #include "game/run_state.h"
+#include "game/trap_hazards.h"
 #include "render/tiles.h"
 #include "render/gate_boulder.h"
 #include "game/riftwild_setpiece.h"
@@ -100,6 +101,7 @@ static const u8 indoor_attr_lut[256] = {
     [BGT_POT] = BGPAL_DOOR, [BGT_SWITCH] = BGPAL_DOOR,
     [BGT_SWITCH_PRESSED] = BGPAL_DOOR,
     [BGT_CRYSTAL] = BGPAL_CRYSTAL, [BGT_PORTAL] = BGPAL_CRYSTAL,
+    [BGT_PIT] = 0xFF,
 };
 
 static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
@@ -127,6 +129,7 @@ static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
         u8 gate = LAW_LOCK_ATTR_OVERRIDE(x, y, tile);
         if (gate != 0xFF) return gate;
     }
+    if (tile == BGT_PIT) return TRAP_PIT_ATTR(x, y);
     if (tile == BGT_DOOR) {
         if ((y == 0 && room_objective_dir == DIR_N)
             || (x == ROOM_WIDE_W_TILES - 1
