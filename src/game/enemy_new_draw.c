@@ -296,19 +296,29 @@ static void fuse_tell_at(i16 x, i16 y, u8 left) {
 }
 
 void nm_extras_draw(void) BANKED {
-    u8 i, need = 0, nb = 0, pick;
-    for (i = 0; i < MAX_ENTITIES; ++i)
-        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY
-            && is_basilisk(entities[i].ai_data[0]) && entities[i].hp) need += 16;
+    u8 i, need = 0, nb = 0, pick, draws = 0;
+    entity_t *e;
+    /* One pointer walk (#1194): entities[i].field recomputes i * 28 per
+       field, and three such scans were 10% of a crowded court's frame. It
+       counts what the draw loop below will draw, so a room with no basilisk
+       and no fuse wind-up skips that loop. */
+    for (e = entities, i = 0; i < MAX_ENTITIES; ++i, ++e) {
+        u8 id;
+        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
+        id = e->ai_data[0];
+        if (id == ENEMY_LEYBEAM || id == ENEMY_SUN_BASILISK
+            || id == ENEMY_NOX_BASILISK) {
+            if (e->hp) { need += 16; draws = 1; }
+        } else if (id == ENEMY_FUSE_HURLER && PHASE == 3) {
+            need += 4;
+            draws = 1;
+        }
+    }
     for (i = 0; i < FUSE_BOMB_MAX; ++i)
         if (fb_live[i]) {
             if (fb_phase[i] == 2) { need += 16; nb++; }
             else if (fb_phase[i] == 1) need += 4;
         }
-    for (i = 0; i < MAX_ENTITIES; ++i)
-        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY
-            && entities[i].ai_data[0] == ENEMY_FUSE_HURLER
-            && entities[i].ai_data[2] == 3) need += 4;
     if (rime_live) need += (rime_live == 3) ? FERRY_XO_NEED : RIME_XO_NEED;
     if (!need) { xo_park(4); return; }
     xo_begin(need > 31 ? 31 : need);
@@ -320,8 +330,7 @@ void nm_extras_draw(void) BANKED {
             if (pick == 0xFF || pick == i) blast_draw(i);
         } else if (fb_phase[i] == 1) fuse_tell_at(fb_x[i], fb_y[i], fb_timer[i]);
     }
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
+    if (draws) for (e = entities, i = 0; i < MAX_ENTITIES; ++i, ++e) {
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
         if (is_basilisk(e->ai_data[0]) && e->hp) basilisk_draw(i, e);
         else if (e->ai_data[0] == ENEMY_FUSE_HURLER && PHASE == 3)
