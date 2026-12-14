@@ -463,6 +463,7 @@ verify: all check-balance-bot
 	bash scripts/test_rift_sigil_pathing.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_sigil_sanctuary_return.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_picsean_victory_replay.sh $(BINDIR)/$(PROJECT).gbc
+	bash scripts/test_balance_bot_determinism.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_weapon_trade_policy.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_town_continuation.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_wolfkin_cadence_policy.sh $(BINDIR)/$(PROJECT).gbc

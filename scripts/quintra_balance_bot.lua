@@ -370,6 +370,10 @@ local OUT = os.getenv("QUINTRA_BOT_OUT") or ((os.getenv("TMPDIR") or "tmp") .. "
 local DEBUG = os.getenv("QUINTRA_BOT_DEBUG") == "1"
 local DEBUG_OUT = os.getenv("QUINTRA_BOT_DEBUG_OUT")
 local DEBUG_SCREEN = os.getenv("QUINTRA_BOT_DEBUG_SCREEN")
+-- Test-only (#1171): burn this many milliseconds of host CPU before every
+-- frame, so scripts/test_balance_bot_determinism.sh can prove a slow host
+-- sends the same inputs as a fast one. Nothing reads the clock otherwise.
+HOST_DELAY = (tonumber(os.getenv("QUINTRA_BOT_HOST_DELAY_MS") or "0") or 0) / 1000
 local TRACE_OUT = os.getenv("QUINTRA_BOT_TRACE_OUT")
 -- Targeted policy diagnostics may start from one of the native five-minute
 -- states emitted below. In that mode the cartridge is already in a stable
@@ -613,6 +617,10 @@ function tick(keys)
             trace_last, trace_count = keys, 1
         end
         trace_frames = trace_frames + 1
+    end
+    if HOST_DELAY > 0 then
+        local until_clock = os.clock() + HOST_DELAY
+        while os.clock() < until_clock do end
     end
     emu:setKeys(keys)
     emu:runFrame()
@@ -8328,8 +8336,13 @@ while frames < LIMIT do
         -- World traversal deliberately clears `target` so combat does not
         -- become mandatory, but debug output still needs the nearest hostile
         -- to explain an overworld hit or an avoidance choice.
+        --
+        -- Only call pure readers here (#1171). door_step and target_step keep
+        -- route caches, target_step_reached and law_wanted, so asking them
+        -- for a debug field changed the next frames' inputs: stage-9 hold 11
+        -- won with QUINTRA_BALANCE_DEBUG=1 and lost without it.
         local debug_target = target or overworld_threat
-        debug_log(string.format("BOTDBG f=%d room=%d world=%d:%d sealed=%d hp=%d mp=%d ifr=%d charge=%d hitstop=%d face=%d acc=%d pos=%d:%02X,%d:%02X cam=%d,%d target=%s keys=%02X door=%02X route=%02X routeok=%d step=%d%d%d%d leech=%d shake=%d orb=%d spike=%d",
+        debug_log(string.format("BOTDBG f=%d room=%d world=%d:%d sealed=%d hp=%d mp=%d ifr=%d charge=%d hitstop=%d face=%d acc=%d pos=%d:%02X,%d:%02X cam=%d,%d target=%s keys=%02X step=%d%d%d%d leech=%d shake=%d orb=%d spike=%d",
             frames, room, world_mode, world_screen,
             SEALED ~= 0 and emu:read8(SEALED) or 0,
             hp, mp, iframes, active_charge,
@@ -8346,11 +8359,6 @@ while frames < LIMIT do
                 no_damage_frames)
                 or (loot and string.format("loot:%d,%d", loot.x, loot.y)
                     or (shop and string.format("shop:%d,%d", shop.x, shop.y) or "door")), keys,
-            door_step(px, py),
-            target and target_step(px, py, target.x, target.y, 0,
-                weapon_route_tiles(held_style)) or 0,
-            target and can_step(px, py, target_step(px, py, target.x, target.y, 0,
-                weapon_route_tiles(held_style))) and 1 or 0,
             can_step(px, py, KEY_LEFT) and 1 or 0,
             can_step(px, py, KEY_RIGHT) and 1 or 0,
             can_step(px, py, KEY_UP) and 1 or 0,
