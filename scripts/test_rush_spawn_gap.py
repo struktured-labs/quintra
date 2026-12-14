@@ -95,11 +95,20 @@ def main():
         check(n >= 0, f"fight {k + 1}: arena loaded")
         if n < 0:
             break
-        e.tick(2)
+        # The screen and the boss-room flag flip before room_enter has
+        # spawned the boss: read the arrival on the first frame it exists.
+        e.until(lambda: boss_frame(e, k) is not None, 240)
         hx, hy = hero(e)
         f = boss_frame(e, k)
         check(f is not None, f"fight {k + 1}: boss body found")
         if f is None:
+            for i in range(N_ENT):
+                b = ENT + i * ENT_SIZE
+                if e.m[b]:
+                    print(f"  slot {i}: type {e.m[b]} flags {e.m[b + 1]:#x} "
+                          f"xy ({i16(e, b + E_X)}, {i16(e, b + E_Y)}) hp {e.m[b + 14]} "
+                          f"ai {[e.m[b + 17 + j] for j in range(8)]}")
+            print(f"  screen {e.scr()} is_boss {e.m[IS_BOSS]} hero {hero(e)}")
             break
         g = gap(hx, hy, *f)
         rows.append((k + 1, hx, hy, f, g))
