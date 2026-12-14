@@ -933,17 +933,19 @@ def sun_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
 
 
 THREAT_PX = 40   # a hostile this close is fought first (the ring guards)
+THREAT_STEPS = 12  # ...and no further than this many cells on foot
 
 
-def _reachable(tiles, room_w: int, room_h: int, start) -> set:
+def _reachable(tiles, room_w: int, room_h: int, start) -> dict:
+    """Walkable cells from start, each with its walking distance in cells."""
     rp = _rp()
-    seen = {start}
+    seen = {start: 0}
     queue = deque([start])
     while queue:
         cur = queue.popleft()
         for nb in _neighbours(cur):
             if nb not in seen and rp.cell_open(tiles, room_w, room_h, *nb):
-                seen.add(nb)
+                seen[nb] = seen[cur] + 1
                 queue.append(nb)
     return seen
 
@@ -952,7 +954,13 @@ def threatened(obs: dict, puzzle: dict) -> bool:
     """A hostile the hero can walk up to is close (the penned inmate of a
     Prism chamber never counts). A guard 39 px away behind the chamber's
     wall is no fight: the combat pilot pushed into that wall for the rest
-    of the 0BADF00D Rime task."""
+    of the 0BADF00D Rime task.
+
+    Close means a short walk, not only a short line (#1250). Stage-2 Prism room 30
+    (Easy Wolfkin, 0x1A2B3C4D): a guard 40 px off across the chamber wall
+    was 21 cells away on foot. Each step up put it inside THREAT_PX and the
+    combat pilot walked down; each step down put it outside and the solver
+    walked up, for 5,000 frames."""
     rp = _rp()
     inmate = puzzle.get("prism_inmate", 0xFF)
     px, py = obs["x"], obs["y"]
@@ -965,8 +973,9 @@ def threatened(obs: dict, puzzle: dict) -> bool:
     reach = _reachable(tiles, room_w, room_h, _start_cell(obs, room_w, room_h))
     for h in near:
         tx, ty = (h["x"] + 4) >> 3, (h["y"] + 4) >> 3
-        if any(c in reach for c in ((tx, ty), (tx, ty + 1), (tx - 1, ty),
-                                    (tx - 1, ty + 1), (tx + 1, ty + 1))):
+        steps = [reach[c] for c in ((tx, ty), (tx, ty + 1), (tx - 1, ty),
+                                    (tx - 1, ty + 1), (tx + 1, ty + 1)) if c in reach]
+        if steps and min(steps) <= THREAT_STEPS:
             return True
     return False
 
