@@ -1210,8 +1210,8 @@ void new_monsters_draw(void) BANKED {
         || leybeam_flush_pending) any = 1;
     if (rime_live) any = 1;   /* Rime chamber actors use the extras pass */
     if (!any) {
-        for (i = 0; i < MAX_ENTITIES; ++i) {
-            entity_t *e = &entities[i];
+        entity_t *e = entities;
+        for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
             u8 id;
             if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
             id = e->ai_data[0];
