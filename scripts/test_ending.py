@@ -12,6 +12,8 @@
   a missing gate names only the missing pieces.
 * Results come back clean: palette-0 attributes, sprites hidden.
 * No frame puts more than ten visible objects on one scanline.
+* The beat line never tears (#1182): no frame shows a line that neither the
+  frame before nor the frame after shows.
 * With --baseline (a ROM built without the ending), every tile Riftwild shows
   after A descends, inside the ending's VRAM ranges, matches the baseline:
   the scene's tiles never leak into play. (Unreferenced slots are content
@@ -182,6 +184,36 @@ def run_to(pb, cart, target):
         assert ticks < 2000, "ending stalled"
     gained = cart.ef(pb) - start_f
     assert gained == ticks, f"lag: {ticks} frames emulated, ending advanced {gained}"
+
+
+def text_mask(pb):
+    """The beat line's cream glyph pixels, screen rows 8..15."""
+    img = pb.screen.image.convert("RGB")
+    return bytes(1 if (lambda p: p[0] > 200 and p[1] > 190 and p[2] < 200)(img.getpixel((x, y)))
+                 else 0 for y in range(8, 16) for x in range(160))
+
+
+def test_beat_line_clean(cart):
+    """#1182: ending_step's palette ramp could push the beat line's write
+    past VBlank, and the LCD drew a half-old, half-new line for a frame at
+    every beat change."""
+    pb = cart.boot_room()
+    try:
+        cart.offer_victory(pb)
+        assert pb.memory[cart.beat] == 0, "Void Lord ending did not start"
+        masks = []
+        while cart.ef(pb) < VOID_FRAMES - 2:
+            pb.tick()
+            masks.append((cart.ef(pb), text_mask(pb)))
+        torn = [f for (f, m), (_, a), (_, b) in zip(masks[1:-1], masks, masks[2:])
+                if m != a and m != b]
+        changes = sum(1 for (_, a), (_, b) in zip(masks, masks[1:]) if a != b)
+        assert changes >= 5, f"the beat line changed only {changes} times"
+        assert not torn, f"the beat line tore on ending frames {torn}"
+        print(f"[ending] PASS beat line never tears ({changes} clean changes "
+              f"in {len(masks)} frames)")
+    finally:
+        pb.stop(save=False)
 
 
 def assert_results(pb, cart, label):
@@ -472,6 +504,7 @@ def main():
     args = ap.parse_args()
     cart = Cart(ROM)
     test_void_ending_not_ready(cart)
+    test_beat_line_clean(cart)
     test_void_ending_ready(cart)
     test_void_ending_partial(cart)
     test_skips(cart)

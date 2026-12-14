@@ -174,6 +174,16 @@ static void text_row(u8 row, const char *s) {
             else if (c >= '0' && c <= '9') buf[x] = (u8)(1 + (c - '0'));
         }
     }
+    // #1182: write while the LCD is away from this row. ending_step's
+    // palette ramp can push the write out of VBlank, and a write while the
+    // LCD draws these lines showed half the old line and half the new one
+    // for a frame at every beat. A row is 8 lines and the write takes about
+    // 2, so wait out the 8 lines above it and the row itself. Not with the
+    // LCD off: ending_start draws its rows then, and LY reads 0.
+    if (LCDC_REG & LCDCF_ON) {
+        u8 top = (u8)(row << 3);
+        while ((u8)(LY_REG - (u8)(top - 8u)) < 16u) {}
+    }
     set_bkg_tiles(0, row, 20, 1, buf);
 }
 
