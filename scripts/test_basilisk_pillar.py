@@ -8,8 +8,16 @@ court drifting from (168,152) to (187,148), onto a pillar at tile column 24,
 while its bottom samples read columns 22 and 25.
 
 qa_sweep's pilot replays that court (normal-wolfkin-s9-court). Every frame,
-every tile under each live Basilisk's box, sampled 8 px apart, must be
+every tile under each live Basilisk's 32x32 body (x-8..x+23, y-16..y+15,
+the box basilisk_body_clear tests, #1176), sampled 8 px apart, must be
 walkable; a body that holds such a pose for HOLD frames fails.
+
+#1197: one replay passed or failed by its lag phase. With 2 or 3 extra
+ticks after the state load the pilot knocked the body back onto the pillar
+(knockback stepped by the hero's coil rule, which ignores the wider body),
+while the 0-tick replay never went there. The replay now runs at PHASES
+extra ticks, and every phase must pass, so a timing-only change elsewhere
+moves the pilot without flipping the verdict.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_basilisk_pillar.py
@@ -29,6 +37,9 @@ ROM = ROOT / "rom/working/quintra.gbc"
 STATE = ROOT / "tmp/stage-states/quintra-stage-09-court-wolfkin.pyboy"
 FRAMES = 2100
 HOLD = 30                         # qa_sweep's ENEMY_WALL_FRAMES
+PHASES = (0, 1, 2, 3)             # extra ticks after load_state (#1197)
+BODY_COLS = (-8, 0, 8, 16, 23)    # basilisk_place.c bas_col / bas_row
+BODY_ROWS = (-16, -8, 0, 8, 15)
 BASILISKS = (40, 42, 43)          # Ley, Sun, Nox (enemies.h)
 
 
@@ -39,15 +50,16 @@ def blocked(o: dict, x: int, y: int) -> list:
     tw, th = (ww // 8, wh // 8) if wide else (20, 17)
     tiles = [t & 0x7F for t in o.get("world_tiles") or []] if wide else list(o["tiles"])
     bad = []
-    for sy in range(y - 16, y + 9, 8):
-        for sx in range(x - 8, x + 17, 8):
-            tx, ty = sx // 8, sy // 8
-            if 0 <= tx < tw and 0 <= ty < th and tiles[ty * tw + tx] not in WALKABLE:
+    for dy in BODY_ROWS:
+        for dx in BODY_COLS:
+            tx, ty = (x + dx) // 8, (y + dy) // 8
+            if 0 <= tx < tw and 0 <= ty < th and tiles[ty * tw + tx] not in WALKABLE \
+                    and (tx, ty, tiles[ty * tw + tx]) not in bad:
                 bad.append((tx, ty, tiles[ty * tw + tx]))
     return bad
 
 
-def run() -> dict:
+def run(phase: int) -> dict:
     res = {"frames": 0, "seen": 0, "worst": 0, "where": None}
     held: dict[int, int] = {}
     n = {"f": 0}
@@ -75,7 +87,16 @@ def run() -> dict:
                 del held[slot]
         return o
 
+    orig_load = env_mod.QuintraPyBoyEnv.load_state
+
+    def load_state(self, *a, **k):
+        r = orig_load(self, *a, **k)
+        for _ in range(phase):
+            self.pb.tick()
+        return r
+
     env_mod.QuintraPyBoyEnv.observe = observe
+    env_mod.QuintraPyBoyEnv.load_state = load_state
     try:
         qa_sweep.run_task(dict(
             rom=str(ROM), state=str(STATE), kind="court", name="basilisk-pillar",
@@ -83,6 +104,7 @@ def run() -> dict:
             out=str(tmp_path("basilisk-pillar"))))
     finally:
         env_mod.QuintraPyBoyEnv.observe = orig
+        env_mod.QuintraPyBoyEnv.load_state = orig_load
     return res
 
 
@@ -90,14 +112,17 @@ def main() -> int:
     if not STATE.exists():
         print(f"[basilisk-pillar] FAIL missing {STATE.relative_to(ROOT)}: run make all")
         return 1
-    r = run()
-    print(f"  {r['seen']} Basilisk frames; longest run on a wall {r['worst']} "
-          f"(frame, x, y, tiles: {r['where']})")
     fails = []
-    if r["seen"] < 300:
-        fails.append(f"only {r['seen']} Basilisk frames: the court no longer spawns one")
-    if r["worst"] >= HOLD:
-        fails.append(f"a Basilisk held a wall tile under its box for {r['worst']} frames")
+    for phase in PHASES:
+        r = run(phase)
+        print(f"  phase +{phase}: {r['seen']} Basilisk frames; longest run on a "
+              f"wall {r['worst']} (frame, x, y, tiles: {r['where']})")
+        if r["seen"] < 300:
+            fails.append(f"phase +{phase}: only {r['seen']} Basilisk frames: "
+                         "the court no longer spawns one")
+        if r["worst"] >= HOLD:
+            fails.append(f"phase +{phase}: a Basilisk held a wall tile under its "
+                         f"body for {r['worst']} frames")
     for f in fails:
         print(f"  FAIL {f}")
     print(f"[basilisk-pillar] {'FAIL' if fails else 'PASS'}")
