@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""The PyBoy pilot solves real Trial puzzle rooms on the cart (#1061, #1068).
+
+Before pilot_puzzles.py the pilot had no puzzle logic: it pushed on a locked
+Trial room's shut doors, or chased a penned inmate, for the rest of a QA
+task. Three Trial rooms, each entered directly with
+generated_room on its seed (as qa_sweep's rime tasks start), so a change to
+the pilot's route through the stage cannot move the test (#1113). From
+there the pilot alone drives; nothing writes WRAM:
+
+  rime-0BADF00D   Verdant room 33, a mirrored Prism Toggle beside the Rime
+                  chamber (lane 6's #1068 repro, Easy)
+  s1 rune         stage 1, seed 0x54B82DF1, room 12: a Waystone Rune phrase
+                  whose room seed picks the falling order (the pilot guesses
+                  rising and learns from a dark plate)
+  s2 prism        stage 2, seed 0x7A11C0DE, room 27: a Waystone Prism Toggle
+
+The original repros (seed 0xDEC13001 rooms 13 and 30, played from the stage
+states) passed on #1100 but depended on the pilot's route there (#1113).
+
+Each case passes when the room's puzzle unlocks while the hero is inside it.
+Room 33 has a time limit as well: the old pilot's stray shots open it at
+frame ~2360 by luck, and the solver opens it at ~1020.
+
+  uv run --with "pyboy==2.7.0" --with pillow --with numpy \
+      python scripts/test_pilot_puzzle_rooms.py
+"""
+from __future__ import annotations
+
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import pilot_puzzles as pp  # noqa: E402
+from qa_sweep import rime_start  # noqa: E402
+from quintra_pyboy_env import QuintraPyBoyEnv  # noqa: E402
+from run_pyboy_checkpoints import controller_action  # noqa: E402
+
+ROM = ROOT / "rom/working/quintra.gbc"
+CASES = (
+    # name, start, room, puzzle kind, frame limit
+    ("rime-0BADF00D prism", ("rime", 0x0BADF00D, "easy"), 33, pp.PUZZLE_PRISM, 1600),
+    # stage index, seed, local cell, difficulty: room = STAGE_START + cell
+    # Seeds from test_prism_toggle's search (quintra_topology.puzzle_slot_kind).
+    ("s1 rune", ("room", 0, 0x54B82DF1, 12, "normal"), 12, pp.PUZZLE_RUNE, 3000),
+    ("s2 prism", ("room", 1, 0x7A11C0DE, 7, "normal"), 27, pp.PUZZLE_PRISM, 3000),
+)
+
+
+def room_start(stage: int, seed: int, cell: int, difficulty: str, out: Path) -> Path:
+    """Enter the seeded puzzle room itself, as qa_sweep's rime tasks do."""
+    import test_stage_archetypes as tsa
+    pb = tsa.generated_room(stage, seed, local_room=cell, keep_running=True,
+                            difficulty=difficulty)
+    path = out / "start.state"
+    with open(path, "wb") as f:
+        pb.save_state(f)
+    pb.stop(save=False)
+    return path
+
+
+def play(start, room: int, kind: int, limit: int) -> tuple[bool, str]:
+    env = QuintraPyBoyEnv(ROM)
+    try:
+        with tempfile.TemporaryDirectory(dir=ROOT / "tmp") as scratch:
+            if start[0] == "rime":
+                state = rime_start({"kind": "rime", "seed": start[1],
+                                    "difficulty": start[2]}, Path(scratch))
+            else:
+                state = room_start(*start[1:], Path(scratch))
+            env.load_state(state, require_manifest=False)
+        seen_locked = False
+        for frame in range(limit):
+            obs = env.observe()
+            puzzle = obs.get("puzzle") or {}
+            if obs.get("room") == room and puzzle.get("kind") == kind:
+                if puzzle.get("locked"):
+                    seen_locked = True
+                elif seen_locked:
+                    return True, f"solved at frame {frame}"
+            env._set_action(controller_action(obs, frame))
+            env.pb.tick()
+        return False, (f"room {room} still locked after {limit} frames"
+                       if seen_locked else f"never reached room {room} locked")
+    finally:
+        env.pb.stop(save=False)
+
+
+def main() -> int:
+    failed = 0
+    for name, start, room, kind, limit in CASES:
+        ok, detail = play(start, room, kind, limit)
+        print(f"{'PASS' if ok else 'FAIL'} {name}: {detail}", flush=True)
+        failed += not ok
+    print(f"[pilot-puzzle-rooms] {'PASS' if not failed else f'FAIL {failed}'}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

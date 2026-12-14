@@ -95,6 +95,8 @@ def clear_arena(pb):
     put16(pb, PLAYER + 9, 80)
     put16(pb, PLAYER + 11, 72)
     pb.memory[PLAYER + 22] = 0
+    # The flat court has no law switch: drop the real room's (#1092).
+    pb.memory[addr("_law_switch_x")] = 0xFF
     reset_shot_box(pb)
 
 

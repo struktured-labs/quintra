@@ -1392,6 +1392,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         room_finish_law_toggle();
         return SCREEN_SELF;
     }
+    // #1092: the room's law switch or altar pulses so it reads as a switch.
+    if (law_switch_x != 0xFF && !(entity_anim_counter & 0x0F))
+        dungeon_law_switch_pulse();
     // Entering the amber threshold's approach gives one low roar and tremor.
     // The room itself is a full-heal sanctuary, so this is a fair commitment
     // warning rather than an ambush or an extra confirmation dialog.

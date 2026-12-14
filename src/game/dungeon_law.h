@@ -15,4 +15,9 @@ u8 dungeon_law_try_player_toggle(void) BANKED;
 u8 dungeon_law_player_at_switch(void) BANKED;
 u8 dungeon_law_try_toggle_at(u8 tx, u8 ty) BANKED;
 
+// #1092: the current room's switch/altar tile (0xFF = none) and its pulse,
+// called by the room loop every 16 frames while law_switch_x != 0xFF.
+extern u8 law_switch_x, law_switch_y;
+void dungeon_law_switch_pulse(void) BANKED;
+
 #endif

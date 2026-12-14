@@ -9,7 +9,8 @@ For Stages 2, 5 and 8 (one gate, two gates, three gates on most seeds):
 * a gated doorway is a solid pillar pair while closed, tinted with the
   colour of the state that opens it, and an ordinary door while open;
   presetting the other Law state opens it (both states checked);
-* an altar room holds a BGT_SWITCH three tiles inside its first doorway;
+* an altar room holds a BGT_SWITCH three tiles inside its first doorway,
+  in its state's colour with a switch-gold pulse (#1092);
   contextual A flips the persistent Law bit and the save byte (no new SRAM);
 * the Spirit Compass shows the LAW legend in the active state's colour.
 
@@ -73,6 +74,16 @@ def attr(pb, x, y):
     ox = pb.memory[addr("_room_bg_origin_x")]
     oy = pb.memory[addr("_room_bg_origin_y")]
     return pb.memory[1, 0x9800 + ((oy + y) & 31) * 32 + ((ox + x) & 31)] & 7
+
+
+def altar_colours(pb, ax, ay, frames=64):
+    """#1092: an altar keeps its state colour and flashes switch gold for 16
+    of every 64 frames. Sample a full cycle and return the colours seen."""
+    seen = set()
+    for _ in range(frames):
+        pb.tick()
+        seen.add(attr(pb, ax, ay))
+    return seen
 
 
 def door_cells(pb, d):
@@ -214,7 +225,9 @@ def run_stage(stage, want_gates):
         ax = pb.memory[sym("_law_lock_altar_x")]
         ay = pb.memory[sym("_law_lock_altar_y")]
         assert tile(pb, ax, ay) == SWITCH, f"{tag}: altar tile {tile(pb, ax, ay)}"
-        assert attr(pb, ax, ay) == BGPAL_CRYSTAL, "WAX altar is not cyan"
+        wax = altar_colours(pb, ax, ay)
+        assert wax == {BGPAL_CRYSTAL, BGPAL_DOOR}, \
+            f"WAX altar should be cyan with a gold pulse (#1092), saw {sorted(wax)}"
         pb.screen.image.save(OUT / f"law-lock-{tag}-altar-wax.png")
         before = pb.memory[RS + RS_LAW]
         for i in range(32):  # this test owns the altar, not combat
@@ -232,7 +245,9 @@ def run_stage(stage, want_gates):
         assert law == before ^ WANE, f"{tag}: altar did not flip ({before:#x}->{law:#x})"
         saved = sram_byte(pb, SUSPEND_BANK, 0xA005 + RS_LAW)
         assert saved == law, "Law flip was not suspend-saved"
-        assert attr(pb, ax, ay) == BGPAL_CRACK, "WANE altar is not warm"
+        wane = altar_colours(pb, ax, ay)
+        assert wane == {BGPAL_CRACK, BGPAL_DOOR}, \
+            f"WANE altar should be warm with a gold pulse (#1092), saw {sorted(wane)}"
         pb.screen.image.save(OUT / f"law-lock-{tag}-altar-wane.png")
         legend = open_compass(pb, OUT / f"law-lock-{tag}-compass-wane.png")
         assert legend == [BGPAL_CRACK] * 3, f"WANE LAW legend palette {legend}"

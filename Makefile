@@ -186,6 +186,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_line_cap.py
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_line_cap_fx.py
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_post_defeat.py
+	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_arena_frame_time.py
 	$(PYBOY_RUN) scripts/test_stage_scenery.py
 	$(PYBOY_RUN) scripts/test_stage_events.py
 	$(PYBOY_RUN) scripts/test_procgen_variety.py
@@ -302,6 +303,7 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_lane_clear.py
 	uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
 	uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
+	uv run --quiet --with lupa python scripts/test_bot_bomber_standoff.py
 	uv run --quiet python scripts/test_room_harness.py
 	python3 scripts/test_qa_sweep_tiles.py
 	python3 scripts/test_qa_sweep_no_progress.py
@@ -312,6 +314,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_pilot_shuttle_column.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_pilot_dead_end_target.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_toxic_veil.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_law_switch_hitbox.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
@@ -323,6 +326,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_plate_reachability.py
 	$(PYBOY_RUN) scripts/test_boss_exit_landing.py
 	$(PYBOY_RUN) scripts/test_prism_toggle.py
+	$(PYBOY_RUN) scripts/test_pilot_puzzles.py
+	$(PYBOY_RUN) scripts/test_pilot_puzzle_rooms.py
 	$(PYBOY_RUN) scripts/test_law_lock.py
 	$(PYBOY_RUN) scripts/test_hidden_secrets.py
 	$(PYBOY_RUN) scripts/test_hidden_secret_reentry.py
@@ -439,6 +444,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_longreach_trail.py
 	$(PYBOY_RUN) scripts/test_enemy_wall_samples.py
 	$(PYBOY_RUN) scripts/test_balance_arena_wardens.py
+	$(PYBOY_RUN) scripts/test_cinder_peel_holds.py
 	$(PYBOY_RUN) scripts/test_powerup_phase2.py
 	$(PYBOY_RUN) scripts/test_powerup_roulette.py
 	$(PYBOY_RUN) scripts/test_powerup_shrine.py

@@ -25,6 +25,7 @@
 #include "game/entity.h"
 #include "game/fold_bloom.h"
 #include "game/fold_depth.h"
+#include "game/fold_laser.h"
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/puzzle.h"
@@ -352,4 +353,35 @@ void fold_bloom_end(entity_t *e) BANKED {
     for (arm = 0; arm < 4; ++arm)
         paint_arm(e, p, arm, p->total, (u8)(p->total - 4), 0);
     e->ai_data[5] &= (u8)~FOLD_BLOOMING;
+}
+
+// A star that falls asleep (its camera sector left behind) is not updated,
+// so a bloom it was drawing would stay painted, inert, until it woke (#1093).
+// fold_bloom_end only repaints the cells that change on the last boundary;
+// mid-bloom the deeper levels are still out. At t = total every cell's state
+// is CELL_NONE, so a forced repaint there restores them all.
+void fold_bloom_abort(entity_t *e) BANKED {
+    const bloom_plan_t *p = PLAN(e);
+    u8 arm;
+    for (arm = 0; arm < 4; ++arm)
+        paint_arm(e, p, arm, p->total, p->total, 1);
+    e->ai_data[5] &= (u8)~FOLD_BLOOMING;
+}
+
+// A wide room's camera-sector refresh clears EF_ON_SCREEN on far bodies, and
+// the entity pass then skips them. A sleeping Fold Star mid-bloom or
+// mid-laser would leave its cells painted, inert and harmless, until it woke
+// (#1093), and would keep every other star's bloom and laser waiting
+// (fold_laser_room_busy). End both here, as entity_kill ends a laser. Runs
+// only on a sector change; bank 7's refresh has no room for it.
+void fold_star_sleep_sweep(void) BANKED {
+    u8 i;
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        entity_t *e = &entities[i];
+        if (e->type != ENT_ENEMY || (e->flags & EF_ON_SCREEN)
+            || !(e->flags & EF_ACTIVE)
+            || e->ai_data[0] != ENEMY_FOLD_STAR) continue;
+        if (e->ai_data[5] & FOLD_BLOOMING) fold_bloom_abort(e);
+        if (e->ai_data[5] & FOLD_LASING) fold_laser_abort(e);
+    }
 }

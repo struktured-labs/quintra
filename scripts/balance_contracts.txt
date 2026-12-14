@@ -14,6 +14,7 @@
 # holds via scripts/balance_holds.sh.
 scripts/test_balance_observation_trace.sh
 scripts/test_balance_replay.sh
+scripts/test_bot_bomber_standoff.sh
 scripts/test_boss_relic_collection.sh
 scripts/test_corvin_boss_policy.sh
 scripts/test_corvin_riftwild_pathing.sh

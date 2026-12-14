@@ -126,6 +126,7 @@ scripts/test_fold_star_depth.py
 scripts/test_fold_star_bloom.py
 scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
+scripts/test_fold_star_sleep.py
 scripts/test_leybeam.py
 scripts/test_lore_copy.py
 scripts/test_pgm_demo.py
@@ -135,6 +136,7 @@ scripts/test_enemy_patterns.py
 scripts/test_enemy_spawn_terrain.py
 scripts/test_enemy_wall_samples.py
 scripts/test_balance_arena_wardens.py
+scripts/test_cinder_peel_holds.py
 scripts/test_farfold_cache.py
 scripts/test_farfold_guard_notice.py
 scripts/test_finale_acts.py
@@ -185,6 +187,8 @@ scripts/test_powerup_phase2.py
 scripts/test_powerup_roulette.py
 scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py
+scripts/test_pilot_puzzles.py
+scripts/test_pilot_puzzle_rooms.py
 scripts/test_procgen_parity.py
 scripts/test_pyboy_env.py
 scripts/test_quest_guidance.py
@@ -293,6 +297,7 @@ scripts/test_corvin_full_health.py
 scripts/test_pilot_shuttle_column.py
 scripts/test_pilot_dead_end_target.py
 scripts/test_toxic_veil.py
+scripts/test_law_switch_hitbox.py
 scripts/test_qa_sweep_pos_stall.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
