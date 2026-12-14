@@ -451,9 +451,18 @@ u8 leybeam_hits_player(void) {
    floor, so the head never pokes through a wall. walkable_px tests the
    tile under (x+4, y+4). */
 static u8 basilisk_clear(i16 x, i16 y) {
-    return walkable_px(x - 8, y - 16) && walkable_px(x + 16, y - 16)
-        && walkable_px(x - 8, y + 8) && walkable_px(x + 16, y + 8)
-        && walkable_px(x + 4, y - 4);
+    // Every tile under x-8..x+16, y-16..y+8, sampled 8 px apart. The four
+    // corners and the centre alone were 24 px apart, so a one-tile pillar
+    // between them let the coil drift onto it (#1185, a stage-9 court).
+    u8 i, j;
+    x -= 8;
+    y -= 16;
+    for (j = 0; j < 4; ++j, y += 8) {
+        i16 sx = x;
+        for (i = 0; i < 4; ++i, sx += 8)
+            if (!walkable_px(sx, y)) return 0;
+    }
+    return 1;
 }
 
 static void basilisk_face(entity_t *e) {
