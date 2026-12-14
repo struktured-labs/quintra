@@ -277,12 +277,23 @@ def hostile_firing_action(obs: dict, enemy: dict, max_range: int,
             ray_x, ray_y = sx + step_x * step, sy + step_y * step
             tile_x, tile_y = ray_x // 8, ray_y // 8
             if not (0 <= tile_x < room_w and 0 <= tile_y < room_h
-                    and tiles[tile_y * room_w + tile_x] in SHOT_LANE_TILES):
+                    and tiles[tile_y * room_w + tile_x] in SHOT_LANE_TILES
+                    and shot_inside_border(ray_x, ray_y, room_w, room_h)):
                 clear = False
                 break
         if clear:
             return action
     return 0
+
+
+def shot_inside_border(centre_x: int, centre_y: int,
+                       room_w: int, room_h: int) -> bool:
+    """#1146: projectile.c despawns player fire whose top-left (its centre
+    sample less 4) is within 8 px of the room edge. A hero on the top row of
+    Riftwild screen 3 held a DOWN lane to a Mire Spore for 600 frames: each
+    shot was born at y 2 and died on its first move."""
+    x, y = centre_x - 4, centre_y - 4
+    return 8 <= x <= room_w * 8 - 8 and 8 <= y <= room_h * 8 - 8
 
 
 def pose_open(obs: dict, px: int, py: int) -> bool:

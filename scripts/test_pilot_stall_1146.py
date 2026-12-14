@@ -20,9 +20,14 @@ taken out (the "control" checks rebuild the old behaviour in place):
     in 163 (45 strikes, 1,700 frames). The solver now needs the fixtures on
     the grid; room 164's own observation still plans.
 
-The fourth #1146 report, Riftwild screen 3, was a Warden fight plus the
-major-item ceremony, not a pilot stall: test_qa_sweep_pos_stall.py covers
-the detector change. No ROM.
+  * Riftwild screen 3, Picsean (riftwild, seed 5EED1234): from the screen's
+    top row the pilot held a DOWN lane to a Mire Spore for 600 frames, but
+    projectile.c despawns player fire within 8 px of the room edge, so no
+    shot lived past its first move. The lane test now applies that border.
+
+The beta109 Riftwild screen 3 report (seed C0FFEE01) was a Warden fight
+plus the major-item ceremony, not a pilot stall: test_qa_sweep_pos_stall.py
+covers the detector change. No ROM.
 
   python3 scripts/test_pilot_stall_1146.py
 """
@@ -213,6 +218,28 @@ def room67() -> None:
           "after MIRROR_REAL_HOLD passes the meeting point is back")
 
 
+def riftwild3() -> None:
+    obs = load("1146-riftwild3-border-lane.json")
+    spore = next(h for h in obs["hostiles"] if h["kind"] == 17)
+    fire = pilot.FIRE_RANGES[obs["class_id"]]
+    check((obs["world_mode"], obs["world_screen"], obs["x"], obs["y"]) == (True, 3, 146, 0)
+          and (spore["x"], spore["y"]) == (144, 64),
+          "fixture: Picsean on Riftwild screen 3's top row, a Mire Spore 64 px below")
+    real = pilot.shot_inside_border
+    pilot.shot_inside_border = lambda *a: True       # no border
+    try:
+        old = pilot.hostile_firing_action(obs, spore, fire)
+    finally:
+        pilot.shot_inside_border = real
+    check(old == ACTION_DOWN, "control: without the border the top row reads as a DOWN lane")
+    check(pilot.hostile_firing_action(obs, spore, fire) == 0,
+          "a shot born within 8 px of the edge despawns: no lane from y 0")
+    check(pilot.hostile_firing_action(obs, spore, fire, player_x=146, player_y=4) == ACTION_DOWN,
+          "from y 4 the shot's first move clears the border: a real lane")
+    check(pilot.route_to_hostile(obs, spore, fire, 56) != 0,
+          "the route leaves the dead pose instead of holding A on it")
+
+
 def room163() -> None:
     foyer = load("1146-room163-stale-sun.json")
     puzzle = foyer["puzzle"]
@@ -240,6 +267,7 @@ def room163() -> None:
 def main() -> int:
     room86()
     room67()
+    riftwild3()
     room163()
     print(f"[pilot-stall-1146] {'FAIL ' + str(len(failures)) if failures else 'OK'}")
     return 1 if failures else 0
