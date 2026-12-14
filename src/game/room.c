@@ -1131,8 +1131,12 @@ void room_enter(void) {
         puzzle_load_note_palettes();
         room_draw_tilemap();
         mire_roots_redraw();
+        // #1175: a VBlank can show this build before room_draw's first one,
+        // so it is guarded and capped as room_draw's is.
+        oam_cap_begin();
         entity_draw_all();
         place_player_sprite();
+        oam_cap_end();
         SCX_REG = room_scroll_x();
         SCY_REG = room_scroll_y();
         status_player_refresh_visual();

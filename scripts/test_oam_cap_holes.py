@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#1175: two holes in the 10-OBJs-a-line cap, where the beta110 stage 1-4 QA
+"""#1175: holes in the 10-OBJs-a-line cap, where the beta110 stage 1-4 QA
 sweep saw 11 to 18 OBJs on a line in boss arenas and sanctuaries.
 
   * The vortex hole (oam_cap.c). The Will MAX arts and the Tide Vortex set
@@ -8,17 +8,32 @@ sweep saw 11 to 18 OBJs on a line in boss arenas and sanctuaries.
     cells. They end at PICSEAN_VORTEX_OAM_HI (36): the generic pass still
     draws 36 and up, which were never hidden, and the arms and art cels are
     cosmetic (their hits ride an inert carrier) yet were never hidden either.
+    The hole is the cells the art draws: from arms_lo() (24, 32 beside a
+    Serpent or Cinder Rex, after a boss bar in 24..27) to 36, under the
+    fixed overlays, whatever entity_oam_high is; arms drawn over a Colossus
+    body's tail are arms.
   * The tableau hole (room.c). The Sigil-claim tableau
     (room_major_reward_pending) redrew every frame outside the guarded,
     capped build, so a VBlank could show its coin and spark burst uncapped:
-    18 OBJs on one line after the stage-4 boss with Sauran.
+    18 OBJs on one line after the stage-4 boss with Sauran. So did
+    room_enter's resume draw (back from dialogue or the Pack).
 
 Two arms, each judged by hardware OAM (0xFE00) every frame, as the sweep was:
 
-  vortex   qa_sweep's pilot replays the stage-4 boss with Picsean (Normal):
-           14 on main, the vortex arms beside the hero and a 6-wide boss row
-           (both kept). No frame over 10, and the vortex live in at least 50
-           builds, so a replay that drifts away cannot pass by missing it.
+  vortex   qa_sweep's pilot replays four Picsean scenes, each until a Tide
+           Vortex case recurs (counted at oam_guard_end, so a replay that
+           drifts away fails rather than passing by missing it):
+             live     stage-4 boss: the arms beside the hero and a 6-wide boss
+                      row (both kept), 14 before #1195;
+             short    stage-2 boss: the entity pass ends inside the arms
+                      (entity_oam_high 34), so a hole clipped to it kept the
+                      last arms, 11;
+             body     stage-1 sanctuary: the arms start inside a 4x4 Colossus
+                      body (13..28) and draw over its tail, 13;
+             serpent  stage-2 sanctuary (Easy, C0FFEE01): beside a Serpent the
+                      arms start at 32, and a hole from 24 kept the generic FX
+                      at 24..31, 11.
+           No frame over 10 in any of them.
   tableau  test_oam_line_cap_fx's crowd (two Crawlers and 14 impact FX on the
            hero's row) held in the Sigil tableau for TABLEAU_FRAMES. Where a
            VBlank lands in the tableau is timing, so the arm also judges the
@@ -43,9 +58,13 @@ from quintra_tmp import tmp_path  # noqa: E402
 
 ROM = ROOT / "rom/working/quintra.gbc"
 NOI = ROM.with_suffix(".noi").read_text()
-VORTEX_STATE = ROOT / "tmp/stage-states/quintra-stage-04-boss-picsean.pyboy"
-VORTEX_FRAMES = 600
-VORTEX_MIN_BUILDS = 50
+STATES = ROOT / "tmp/stage-states"
+# The vortex arm's replay: (state, run seed or None, frames, case, min builds
+# in that case). The other cases are planted (SCENES): their replays drift.
+VORTEX_SCENES = [
+    ("quintra-stage-04-boss-picsean.pyboy", None, 600, "live", 50),
+]
+SCENE_BUILDS = 40
 TABLEAU_FRAMES = 120
 TABLEAU_MIN_DRAWS = 100
 OG_STATE = 0xFF9E            # oam_guard.c: non-zero only inside a guarded build
@@ -67,6 +86,63 @@ def addr(name: str) -> int:
 SHADOW, VORTEX = addr("_shadow_OAM"), addr("_picsean_vortex_ticks")
 REWARD, EN, PL = addr("_room_major_reward_pending"), addr("_entities"), addr("_player")
 LINES_OFF = addr("_oam_cap_lines_off")
+HIGH, SERPENT = addr("_entity_oam_high"), addr("_serpent_tail_active")
+BOSS_LO, BOSS_HI = addr("_oam_cap_boss_lo"), addr("_oam_cap_boss_hi")
+WILL_LIVE = addr("_will_maxfx_live")
+GEN_LO, CINDER = addr("_oam_cap_gen_lo"), addr("_cinder_pack_active")
+BAR_ON, BAR_OAM = addr("_boss_bar_on"), addr("_boss_bar_oam")
+NEWM, WATER = addr("_new_monsters_in_room"), addr("_water_ride_mode")
+APPLY = sym("_oam_cap_apply")
+
+# Planted scenes for the cap pass itself. Every listed cell sits on one line
+# (OAM y = LINE_Y, screen lines 64..71); every other cell is parked. state:
+# the variables oam_cap_apply reads, set at its entry and put back after the
+# build. keep: cells the cap must never hide; free: cells it may, each of
+# which must be shown on some build (the rotation). Enemies come back before
+# FX and arms, so a scene's free cells share one tier wherever the enemies
+# alone could fill the line.
+LINE_Y = 80
+ARM, FX, FOE, BODY, HERO = (200, 0x02), (33, 0x15), (20, 0x03), (60, 0x0C), (0, 0x01)
+
+
+def cells(slots, art):
+    return {i: art for i in slots}
+
+
+SCENES = {
+    # The entity pass ended inside the arms (entity_oam_high 34): a hole
+    # clipped to it kept arms 34 and 35 (stage-2 Picsean boss, 11). Beside
+    # nine kept cells (hero, pre-generic art) those two made 11.
+    "short": dict(
+        state={VORTEX: 40, HIGH: 34, GEN_LO: 20},
+        line={**cells((0, 1), HERO), **cells(range(4, 11), BODY), **cells(range(24, 36), ARM)},
+        keep=(0, 1, *range(4, 11)), free=range(24, 36)),
+    # The arms start at 24 inside a 4x4 Colossus body (13..28) and draw over
+    # its tail; the intact body cells on the line are kept (stage-1 Picsean
+    # sanctuary, 13).
+    "body": dict(
+        state={VORTEX: 40, HIGH: 40, GEN_LO: 4, BOSS_LO: 13, BOSS_HI: 29},
+        line={**cells((0, 1), HERO), **cells(range(21, 24), BODY), **cells(range(24, 36), ARM)},
+        rows={LINE_Y - 16: range(13, 17), LINE_Y - 8: range(17, 21)},
+        keep=(0, 1, 21, 22, 23), free=range(24, 36)),
+    # Beside a Serpent (body before oam_cap_gen_lo, boss bar 16..19) the arms
+    # start at 32; a hole from 24 kept the generic FX at 24..31 (stage-2
+    # Picsean sanctuary, 11).
+    "serpent": dict(
+        state={VORTEX: 40, HIGH: 40, GEN_LO: 20, SERPENT: 1, BAR_ON: 7, BAR_OAM: 16},
+        line={**cells((0, 1), HERO), **cells(range(4, 8), BODY), **cells(range(24, 32), FX),
+              **cells(range(32, 36), ARM), **cells(range(36, 40), FX)},
+        keep=(0, 1, 4, 5, 6, 7), free=range(24, 40)),
+    # A Will MAX art (cels 32..35) with generic cells either side (#1183's
+    # case, and 36 and up, which its clamp kept).
+    "art": dict(
+        state={VORTEX: 40, WILL_LIVE: 1, HIGH: 40, GEN_LO: 20},
+        line={**cells((0, 1), HERO), **cells(range(20, 24), FOE), **cells(range(24, 32), FX),
+              **cells(range(32, 36), ARM), **cells(range(36, 40), FX)},
+        keep=(0, 1), free=range(20, 40)),
+}
+CLEAR = {VORTEX: 0, WILL_LIVE: 0, SERPENT: 0, CINDER: 0, BAR_ON: 0, BOSS_LO: 0,
+         BOSS_HI: 0, REWARD: 0, NEWM: 0, WATER: 0}
 GUARD_END, DRAW_ALL = sym("_oam_guard_end"), sym("_entity_draw_all")
 
 
@@ -83,10 +159,24 @@ def line_max(mem, base: int) -> int:
     return max(rows)
 
 
-def vortex_arm() -> tuple[list[str], str]:
+def vortex_case(mem) -> set[str]:
+    """The ways this build's vortex can open the hole (Tide Vortex, not an art)."""
+    if not mem[VORTEX] or mem[WILL_LIVE]:
+        return set()
+    cases = {"live"}
+    if mem[HIGH] < 36:
+        cases.add("short")            # the entity pass ended inside the arms
+    if mem[BOSS_HI] > 24 and mem[BOSS_LO] < 24:
+        cases.add("body")             # the arms start inside a Colossus body
+    if mem[SERPENT]:
+        cases.add("serpent")          # the arms start at 32
+    return cases
+
+
+def vortex_run(state: str, seed: int | None, frames: int) -> dict:
     import pyboy
     import qa_sweep
-    live = {"n": 0}
+    seen: dict[str, int] = {}
     real = pyboy.PyBoy
 
     class Hooked(real):
@@ -95,25 +185,113 @@ def vortex_arm() -> tuple[list[str], str]:
             self.hook_register(GUARD_END >> 16, GUARD_END & 0xFFFF, self._built, None)
 
         def _built(self, _ctx):
-            live["n"] += bool(self.memory[VORTEX])
+            for c in vortex_case(self.memory):
+                seen[c] = seen.get(c, 0) + 1
 
     pyboy.PyBoy = Hooked
     try:
         r = qa_sweep.run_task(dict(
-            rom=str(ROM), state=str(VORTEX_STATE), kind="boss", name="oam-cap-holes",
-            run_seed=None, frames=VORTEX_FRAMES, shot_every=10 ** 6,
+            rom=str(ROM), state=str(STATES / state), kind="boss", name="oam-cap-holes",
+            run_seed=seed, frames=frames, shot_every=10 ** 6,
             out=str(tmp_path("oam-cap-holes"))))
     finally:
         pyboy.PyBoy = real
-    fails = []
-    if live["n"] < VORTEX_MIN_BUILDS:
-        fails.append(f"vortex: only {live['n']} builds with the vortex live "
-                     f"(< {VORTEX_MIN_BUILDS}): the replay no longer casts it in the crowd")
-    if r["oam_frames"]:
-        fails.append(f"vortex: {r['oam_frames']} frames with more than 10 OBJs on a "
-                     f"line (worst {r['oam_max']})")
-    return fails, (f"vortex: {r['frames']} frames, worst line {r['oam_max']}, "
-                   f"{r['oam_frames']} over 10; {live['n']} builds with the vortex live")
+    return dict(seen=seen, frames=r["frames"], oam_max=r["oam_max"], oam_frames=r["oam_frames"])
+
+
+def vortex_arm() -> tuple[list[str], str]:
+    fails, notes = [], []
+    for state, seed, frames, case, min_builds in VORTEX_SCENES:
+        tag = f"vortex {state.removeprefix('quintra-').removesuffix('.pyboy')}" \
+              f"{'' if seed is None else f' seed {seed:#x}'}"
+        if not (STATES / state).exists():
+            fails.append(f"{tag}: missing tmp/stage-states/{state}: run make all")
+            continue
+        r = vortex_run(state, seed, frames)
+        n = r["seen"].get(case, 0)
+        notes.append(f"{tag}: {r['frames']} frames, worst line {r['oam_max']}, "
+                     f"{r['oam_frames']} over 10; builds in case '{case}' {n}")
+        if n < min_builds:
+            fails.append(f"{tag}: only {n} builds in case '{case}' (< {min_builds}): "
+                         "the replay no longer reaches it")
+        if r["oam_frames"]:
+            fails.append(f"{tag}: {r['oam_frames']} frames with more than 10 OBJs on a "
+                         f"line (worst {r['oam_max']})")
+    return fails, "\n  ".join(notes)
+
+
+def scene_run(name: str, sc: dict, pb) -> dict:
+    mem = pb.memory
+    saved: dict[int, int] = {}
+    res = {"builds": 0, "worst": 0, "kept_hidden": 0, "shown": set()}
+
+    def plant(_ctx):
+        for a in set(CLEAR) | set(sc["state"]):
+            saved.setdefault(a, mem[a])
+        for a, v in {**CLEAR, **sc["state"]}.items():
+            mem[a] = v
+        rows = {LINE_Y: list(sc["line"])}
+        for y, slots in sc.get("rows", {}).items():
+            rows[y] = list(slots)
+        placed = {i: y for y, slots in rows.items() for i in slots}
+        for i in range(40):
+            o = SHADOW + i * 4
+            if i not in placed:
+                mem[o] = 0
+                continue
+            tile, attr = sc["line"].get(i, BODY)
+            mem[o], mem[o + 1] = placed[i], 8 + 4 * i
+            mem[o + 2], mem[o + 3] = tile, attr
+
+    def built(_ctx):
+        if not saved:
+            return
+        res["builds"] += 1
+        res["worst"] = max(res["worst"], line_max(mem, SHADOW))
+        for i in sc["keep"]:
+            res["kept_hidden"] += mem[SHADOW + i * 4] == 0
+        for i in sc["free"]:
+            if mem[SHADOW + i * 4]:
+                res["shown"].add(i)
+        for a, v in saved.items():
+            mem[a] = v
+        saved.clear()
+
+    pb.hook_register(APPLY >> 16, APPLY & 0xFFFF, plant, None)
+    pb.hook_register(GUARD_END >> 16, GUARD_END & 0xFFFF, built, None)
+    for _ in range(SCENE_BUILDS * 3):
+        if res["builds"] >= SCENE_BUILDS:
+            break
+        pb.tick()
+    pb.hook_deregister(APPLY >> 16, APPLY & 0xFFFF)
+    pb.hook_deregister(GUARD_END >> 16, GUARD_END & 0xFFFF)
+    for _ in range(4):                       # let the room redraw itself
+        pb.tick()
+    res["never"] = sorted(set(sc["free"]) - res["shown"])
+    return res
+
+
+def scenes_arm() -> tuple[list[str], str]:
+    from test_performance import boot_room
+    pb = boot_room()
+    fails, notes = [], []
+    for name, sc in SCENES.items():
+        r = scene_run(name, sc, pb)
+        notes.append(f"scene {name}: {len(sc['line'])} on the line, {r['builds']} builds, "
+                     f"worst {r['worst']}, kept cells hidden {r['kept_hidden']}, "
+                     f"never shown {r['never']}")
+        if r["builds"] < SCENE_BUILDS:
+            fails.append(f"scene {name}: only {r['builds']} capped builds ran")
+        if r["worst"] > 10:
+            fails.append(f"scene {name}: a build kept {r['worst']} OBJs on a line")
+        if r["kept_hidden"]:
+            fails.append(f"scene {name}: a cell the cap must keep was hidden "
+                         f"{r['kept_hidden']} times")
+        if r["never"]:
+            fails.append(f"scene {name}: cells {r['never']} were never shown in "
+                         f"{r['builds']} builds (no rotation)")
+    pb.stop(save=False)
+    return fails, "\n  ".join(notes)
 
 
 def tableau_run(capped: bool) -> dict:
@@ -191,11 +369,8 @@ def tableau_arm() -> tuple[list[str], str]:
 
 
 def main() -> int:
-    if not VORTEX_STATE.exists():
-        print(f"[oam-cap-holes] FAIL missing {VORTEX_STATE.relative_to(ROOT)}: run make all")
-        return 1
     fails = []
-    for arm in (tableau_arm, vortex_arm):
+    for arm in (scenes_arm, tableau_arm, vortex_arm):
         f, note = arm()
         print(f"  {note}")
         fails += f
