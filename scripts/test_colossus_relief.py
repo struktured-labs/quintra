@@ -20,8 +20,11 @@ keeps 85% of the share (#1030): 60, 60, 45, 51, 45. On stage 5 Picsean
 keeps MIRE_PCT of the share on Normal only (#1049): 50, 50, 37, MIRE, 37,
 and an Easy Picsean there keeps the plain 50. On stage 6 Vespine keeps 80%
 of her 3/4 share (#1079): 42, 42, 31, 42, 24. On stage 7 Corvin keeps 85% of
-his 3/4 share and Picsean 70% (#1080): 68, 68, 43, 47, 51. Easy takes those
-same per-hero shares of its half-heart.
+his 3/4 share and Picsean 70% (#1080): 68, 68, 43, 47, 51. #1095: Corvin
+keeps 80% of his stage-1 3/4 share (50, 50, 29, 50, 37); on stage 4 Corvin
+keeps 95% and Vespine 85% of theirs (60, 60, 42, 51, 38); on stage 5 Sauran
+keeps 90% (50, 45, 37, MIRE, 37). Easy takes those same per-hero shares of
+its half-heart.
 
 Easy (#1038): run_state.difficulty poked to Easy, the same shot is capped
 at one half-heart and then takes the same share, so an Easy hit never costs
@@ -44,12 +47,15 @@ SOAK_OFF = 0xFF
 SHOT_DAMAGE = 8
 HP_PCT = {4: 114, 5: 102}                       # stage index -> Normal HP
 MIRE_PCT = 80                                      # #1049, Normal Picsean
-CLASS_PCT = {1: (27, 27, 13, 16, 20),            # stage index -> per class_id
-             3: (60, 60, 45, 51, 45),
-             4: (50, 50, 37, 50 * MIRE_PCT // 100, 37),
+CLASS_PCT = {0: (50, 50, 29, 50, 37),            # #1095: Corvin 80% of 37
+             1: (27, 27, 13, 16, 20),            # stage index -> per class_id
+             3: (60, 60, 42, 51, 38),            # #1095: Corvin 95%, Vespine 85% of 45
+             4: (50, 45, 37, 50 * MIRE_PCT // 100, 37),   # #1095: Sauran 90%
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
              6: (68, 68, 43, 47, 51)}             # #1080: Corvin 85% of 51, Picsean 70%
-EASY_CLASS_PCT = {4: {3: 50},                     # #1049: Easy Picsean untouched
+EASY_CLASS_PCT = {0: {2: 29},                     # #1095: Easy takes the same share
+                  3: {2: 42, 4: 38},
+                  4: {1: 45, 3: 50},              # #1049: Easy Picsean untouched
                   5: {4: 24},                     # #1079/#1080: Easy takes the same share
                   6: {2: 43, 3: 47}}
 RUN_STATE = addr("_run_state")
