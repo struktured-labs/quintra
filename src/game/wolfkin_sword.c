@@ -171,17 +171,22 @@ static void place_seg(entity_t *e, u8 dir, u8 slash, u8 seg, u8 age) {
             y = (i16)(y - c);
         }
     } else {
-        u8 n = seg;
+        u8 n = seg, step;
         dx = dir8_dx[dir];
         dy = dir8_dy[dir];
         if (age < n) n = age;           /* thrust grows out from the hand */
-        if (dx && dy) {
-            x = (i16)(body_edge_x(dir) + along(dx, (i16)(DIAG_STEP * n)));
-            y = (i16)(body_edge_y(dir) + along(dy, (i16)(DIAG_STEP * n)));
-        } else {
-            x = (i16)(body_edge_x(dir) + along(dx, (i16)(8 * n)));
-            y = (i16)(body_edge_y(dir) + along(dy, (i16)(8 * n)));
-        }
+        /* #1166: body_edge_x/y + along() inline, as u8 steps (at most
+         * 8 * 3): the edge is +16 / -8 / +4 by the sign of the axis, and
+         * the step goes outward along it. Same sums. */
+        step = (u8)((dx && dy) ? DIAG_STEP * n : 8 * n);
+        x = (i16)player.x;
+        if (dx > 0) x = (i16)(x + 16 + step);
+        else if (dx < 0) x = (i16)(x - 8 - step);
+        else x = (i16)(x + 4);
+        y = (i16)player.y;
+        if (dy > 0) y = (i16)(y + 16 + step);
+        else if (dy < 0) y = (i16)(y - 8 - step);
+        else y = (i16)(y + 4);
     }
     e->x = (ppos_t)x;
     e->y = (ppos_t)y;
@@ -245,8 +250,10 @@ void wolfkin_sword_update(entity_t *e) BANKED {
     blank = (u8)(age < 3);
     if (maxb && slash) {
         age = loop_age(age);
-    } else {
-        blank = (u8)(spin_step(age) == 0xFF || spin_step(age) == 0);
+    } else if (slash) {
+        /* #1166: only the spin's smear reads blank; a stab skips it. */
+        u8 k = spin_step(age);
+        blank = (u8)(k == 0xFF || k == 0);
     }
     place_seg(e, dir, slash, seg, age);
     sword_touch_tiles(e, slash ? spin_dir(dir, age) : dir);
