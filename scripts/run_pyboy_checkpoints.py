@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import heapq
 import json
 import os
 import re
@@ -1557,6 +1558,14 @@ def evade_filter(obs: dict, action: int) -> int:
         haz = sum(hazard_score(obs, x, y)
                   for x, y in (poses[3], poses[7], poses[-1]))
         away = 0
+        void = next((g for g in obs["hostiles"] if void_charging(g)), None)
+        if void is not None and not _signature["armed"]:
+            # #1253: World Collapse charging. Among equally safe pads, keep to
+            # the announced corner: a shot dodge along the top wall carried
+            # Corvin from the corner to 42 px out for the blast.
+            sx, sy = VOID_SAFE[void.get("safe_slot", 0) & 3]
+            ex, ey = poses[-1]
+            away = abs(ex - sx) + abs(ey - sy)
         if _signature["armed"]:
             # A wide strike (Coil Tempest, Miasma Bloom, Event Horizon) is
             # only left by distance: prefer the move that gains the most.
@@ -1772,8 +1781,12 @@ def controller_action(obs: dict, elapsed: int) -> int:
         obs = {**obs, "hostiles": [enemy for enemy in obs["hostiles"]
                                    if not is_clear_hazard(enemy)]}
     if any(is_vanished(obs, enemy) for enemy in obs["hostiles"]):
+        # #1253: not a Void Lord charging World Collapse. Its blink can
+        # leave EF_ON_SCREEN clear in full view (#1255) and the body goes
+        # undrawn, but the corner still flickers and ticks: a player runs.
         obs = {**obs, "hostiles": [enemy for enemy in obs["hostiles"]
-                                   if not is_vanished(obs, enemy)]}
+                                   if not is_vanished(obs, enemy)
+                                   or void_charging(enemy)]}
     gates = passable_gates(obs.get("class_id", -1), obs.get("waygear_owned", 0))
     _move["walkable"] = move_walkable(obs, gates)
     deliberate = bool(_dash["seq"]) if elapsed else False
@@ -1844,7 +1857,9 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         action = break_dither(obs, _controller_action(obs, elapsed), elapsed)
         if not action & 0x0F and obs["hostiles"]:
             action |= unstick_step(obs)
+    routed = action
     action = evade_filter(obs, action)
+    action = collapse_guard(obs, routed, action)
     action = rune_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
@@ -1888,6 +1903,10 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         if _dash["seq"]:
             return _dash["seq"].pop(0)
     will = will_max_lane(obs)
+    if will and any(void_charging(enemy) for enemy in obs["hostiles"]):
+        # #1253: a MAX beat steps into the lane toward the core; mid-charge it
+        # walked Wolfkin from the pocket's edge into the Void Lord's body.
+        will = 0
     if will and not (action & ACTION_B):
         # First beat: let A go (aiming down the lane) so the next press is
         # a fresh edge; holding A through, as the fire stream does, never
@@ -1902,6 +1921,154 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     return action
 
 
+# #1253: the Void Lord's World Collapse (enemy_boss_volley.c case 8). The
+# blast spares a hero within VOID_SAFE_RADIUS (Manhattan) of the announced
+# corner, and the core blinks between four fixed anchors every 36 ticks
+# (enemy_boss_motion.c case 8): a public, cyclic pattern, like the corner.
+VOID_SAFE = ((20, 20), (188, 20), (20, 100), (188, 100))
+VOID_ANCHORS = ((40, 32), (104, 32), (160, 64), (104, 40))
+VOID_SAFE_RADIUS = 20
+VOID_POCKET = 12          # route goal: well inside the blast-safe radius
+VOID_HOLD = 4             # then fine-step onto the corner itself
+VOID_BODY_MARGIN = 3      # px kept off a contact box on the route
+VOID_BODY_COST = 24       # route cost of a cell beside a body: leave, then go round
+
+
+def void_charging(enemy: dict) -> bool:
+    return bool(enemy.get("giant") and enemy.get("pattern") == 8
+                and enemy.get("collapse") == 1)
+
+
+def void_body_touch(px: int, py: int, bodies, margin: int = 0) -> bool:
+    """large_boss_contact for a 6-wide giant anchored at each (x, y): the
+    box x-2..x+34, y+4..y+28 against the hero's x+5..x+11, y+9..y+15."""
+    return any(px + 11 > bx - 2 - margin and px + 5 < bx + 34 + margin
+               and py + 15 > by + 4 - margin and py + 9 < by + 28 + margin
+               for bx, by in bodies)
+
+
+def collapse_guard(obs: dict, routed: int, action: int) -> int:
+    """#1253: during a World Collapse charge, the route outranks body evasion.
+
+    collapse_action already routes around every anchor's contact box.
+    evade_filter's body box is a pixel wider than large_boss_contact on the
+    left, so a hero at the pocket's edge read as inside the body when the
+    core blinked to anchor 0: its 'escape' walked into the body, or it stood
+    still ~20 frames beside anchor 3 and the blast caught it. Keep the routed
+    pad unless a shot would meet it; never take a pad whose next poses touch
+    a body when the routed pad does not."""
+    void = next((enemy for enemy in obs["hostiles"] if void_charging(enemy)), None)
+    pad, want = action & 0x0F, routed & 0x0F
+    if void is None or pad == want:
+        return action
+    bodies = VOID_ANCHORS + ((void["x"], void["y"]),)
+    want_path = _path(obs, want)
+    if any(void_body_touch(x, y, bodies) for x, y in want_path[:8]):
+        return action
+    if (_first_hit(obs, want_path) > EVADE_HORIZON
+            or any(void_body_touch(x, y, bodies) for x, y in _path(obs, pad)[:8])):
+        _evade["best_pad"] = want
+        _evade["best_hit"] = EVADE_HORIZON + 1
+        return (action & ~0x0F) | want
+    return action
+
+
+def _void_route(tiles: list[int], room_w: int, room_h: int,
+                start: tuple[int, int], goals: set, clear) -> tuple:
+    """Cheapest walk to a goal cell: each step costs 1, plus VOID_BODY_COST
+    onto a cell beside a body. A hard ban (BFS allow) left no route at all
+    for a hero who started inside a margin (#1253: Corvin at (67, 38) beside
+    anchor 0), and the unbanned fallback walked straight through the box."""
+    parent = {start: None}
+    best = {start: 0}
+    heap = [(0, start)]
+    while heap:
+        cost, cur = heapq.heappop(heap)
+        if cost > best[cur]:
+            continue
+        if cur in goals:
+            return cur, parent
+        x, y = cur
+        for nxt in ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)):
+            if not cell_open(tiles, room_w, room_h, *nxt):
+                continue
+            c = cost + 1 + (0 if clear(nxt) else VOID_BODY_COST)
+            if c < best.get(nxt, 1 << 30):
+                best[nxt], parent[nxt] = c, cur
+                heapq.heappush(heap, (c, nxt))
+    return None, parent
+
+
+def collapse_action(obs: dict, void: dict) -> int:
+    """Reach the announced corner without touching the Void Lord.
+
+    #1253: the straight walk the pilot used crossed the body, and the core
+    blinked 64 px onto heroes on their way (5 of 13 close body hits in the
+    stage-9 deaths); it also stopped at 16 px, the pocket's edge, where
+    anchor 0's box reaches. Route around every anchor's box (the core is on
+    one of them, or about to be), then hold the corner itself.
+    """
+    px, py = obs["x"], obs["y"]
+    sx, sy = VOID_SAFE[void.get("safe_slot", 0) & 3]
+    if abs(sx - px) + abs(sy - py) <= VOID_HOLD:
+        return 0
+    bodies = VOID_ANCHORS + ((void["x"], void["y"]),)
+    tiles, room_w, room_h = observation_grid(obs)
+
+    def pose(cell):
+        return cell[0] * 8 - 2, cell[1] * 8 - 8
+
+    def clear(cell):
+        return not void_body_touch(*pose(cell), bodies, VOID_BODY_MARGIN)
+
+    start = (max(0, min(room_w - 2, (px + 2) // 8)),
+             max(0, min(room_h - 2, (py + 8) // 8)))
+    goals = {(x, y) for y in range(room_h - 1) for x in range(room_w - 1)
+             if abs(x * 8 - 2 - sx) + abs(y * 8 - 8 - sy) <= VOID_POCKET
+             and cell_open(tiles, room_w, room_h, x, y) and clear((x, y))}
+    if start not in goals:
+        found, parent = _void_route(tiles, room_w, room_h, start, goals, clear)
+        if found is not None:
+            while parent[found] != start:
+                found = parent[found]
+            ddx, ddy = found[0] - start[0], found[1] - start[1]
+            step = grid_step_action(obs, start, ddx, ddy)
+            sdx, sdy = pad_delta(step)
+            if void_body_touch(px + 4 * sdx, py + 4 * sdy, bodies, VOID_BODY_MARGIN):
+                # The route was checked on the cell's aligned pose, up to 7 px
+                # off the real one: a hero walking a clear column 4 px right
+                # of it went up anchor 0's flank. Align across the step first,
+                # 4 px ahead (a hero covers up to 2 px a decision).
+                ax, ay = pose(start)
+                fix = axis_action(ax - px, 0) if ddy else axis_action(0, ay - py)
+                fdx, fdy = pad_delta(fix)
+                if ((ax, ay)[0 if ddy else 1] != (px, py)[0 if ddy else 1]
+                        and pose_open(obs, px + fdx, py + fdy)
+                        and not void_body_touch(px + fdx, py + fdy, bodies)):
+                    return fix
+            return step
+    # In the pocket (or no route): step for the corner. A goal cell's pose
+    # can be 7 px off the real one, inside anchor 0's band, where every
+    # 1 px step still overlaps it: take the step that is clear 3 px on, then
+    # the one nearest the corner (holding still there waited for the blink).
+    dx, dy = sx - px, sy - py
+    primary = axis_action(dx, dy)
+    if abs(dx) >= abs(dy):
+        secondary = ACTION_DOWN if dy >= 0 else ACTION_UP
+    else:
+        secondary = ACTION_RIGHT if dx >= 0 else ACTION_LEFT
+    best, best_key = 0, None
+    for action in (primary, secondary, primary | secondary):
+        step_x, step_y = pad_delta(action)
+        if not pose_open(obs, px + step_x, py + step_y):
+            continue
+        ax, ay = px + 3 * step_x, py + 3 * step_y
+        key = (void_body_touch(ax, ay, bodies), abs(sx - ax) + abs(sy - ay))
+        if best_key is None or key < best_key:
+            best, best_key = action, key
+    return best
+
+
 def _controller_action(obs: dict, elapsed: int) -> int:
     px, py = obs["x"], obs["y"]
     class_id = obs["class_id"]
@@ -1909,29 +2076,12 @@ def _controller_action(obs: dict, elapsed: int) -> int:
     # that player-facing cue before generic projectile reactions; otherwise
     # the isolated boss curriculum measured a pilot ignoring the encounter's
     # defining mechanic, not the cartridge's actual Normal balance.
-    void = next((enemy for enemy in obs["hostiles"]
-                 if enemy.get("giant") and enemy.get("pattern") == 8
-                 and enemy.get("collapse")), None)
+    # #1253: only the charge (collapse 1) flickers a corner. 2 and 3 are the
+    # act's lance and rift beats after the blast, with the old corner stale:
+    # running there spent 15-25% of the stage-9 fight off the boss.
+    void = next((enemy for enemy in obs["hostiles"] if void_charging(enemy)), None)
     if void is not None:
-        safe_x = (20, 188, 20, 188)[void.get("safe_slot", 0) & 3]
-        safe_y = (20, 20, 100, 100)[void.get("safe_slot", 0) & 3]
-        dx, dy = safe_x - px, safe_y - py
-        if abs(dx) + abs(dy) <= 16:
-            return 0
-        primary = axis_action(dx, dy)
-        if abs(dx) >= abs(dy):
-            secondary = ACTION_DOWN if dy >= 0 else ACTION_UP
-        else:
-            secondary = ACTION_RIGHT if dx >= 0 else ACTION_LEFT
-        deltas = {
-            ACTION_UP: (0, -1), ACTION_RIGHT: (1, 0),
-            ACTION_DOWN: (0, 1), ACTION_LEFT: (-1, 0),
-        }
-        for action in (primary, secondary):
-            step_x, step_y = deltas[action]
-            if pose_open(obs, px + step_x, py + step_y):
-                return action
-        return primary
+        return collapse_action(obs, void)
     # #202: plain dodging lives in evade_filter (every shot, every
     # direction), so this beat keeps attacking. Sauran and Picsean keep
     # their genuine B barrier: on an approaching lane they raise it with
