@@ -31,6 +31,7 @@
 extern u8 pending_foyer_warp;
 extern u8 vault_hand_holding;
 extern u8 new_monsters_in_room;
+extern u8 rime_live;
 void new_monsters_foyer_warp(void) BANKED;
 #include "game/hexa_boss.h"
 #include "game/hero_dir.h"
@@ -146,7 +147,7 @@ static u8 room_has_shop_wares;
 // The same room-role cache keeps contextual A from scanning 32 entities on
 // every turbo shot in ordinary combat. Only towns, shops, and authored turn
 // courts can contain a speaker.
-static u8 room_has_speakers;
+u8 room_has_speakers;   // ferry_room.c sets it for its guide
 #define OAM_MAJOR_REWARD_ICON    39
 // Frames remaining in the frozen Zelda-style key-lift tableau. The dialogue
 // follows only after this reaches zero, so its copy never competes with art.
@@ -345,7 +346,7 @@ static void room_refresh_shop_wares(void) {
     // A secret room may hold the Veil Trader, who answers A like any
     // merchant (#295). An ordinary cache has nobody near, so A still fires.
     room_has_speakers = run_state.world_mode || room_has_shop_wares
-        || run_state.secret_pending
+        || run_state.secret_pending || rime_live == 3
         || (!run_state.world_mode && !run_state_is_boss_room()
             && (run_state_dungeon_local() == 5
                 || run_state_dungeon_local() == 11
