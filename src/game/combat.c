@@ -30,6 +30,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "game/status.h"
 #include "game/waygear.h"
 #include "game/will.h"
+#include "game/will_levels.h"
 #include "game/wolfkin_wave.h"
 #include "game/picsean_vortex.h"
 #include "render/tiles.h"
@@ -136,6 +137,7 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             score_add(pts);
         }
         run_state_record_enemy_kill(j);
+        will_levels_on_kill(j);
         if (eid == ENEMY_STAGE_REAPER) {
             run_state.dungeon_puzzles |= RUN_REAPER_CLEARED_BIT;
             run_state.powerup_shrines |= RUN_REAPER_RUN_BIT;
