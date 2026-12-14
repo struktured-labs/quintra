@@ -153,7 +153,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL -o "$RUNNER_TEMP/butler.zip" \
-            https://broth.itch.ovh/butler/linux-amd64/LATEST/archive/default
+            https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
           chmod +x "$RUNNER_TEMP/butler/butler"
           "$RUNNER_TEMP/butler/butler" push \
