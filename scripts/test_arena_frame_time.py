@@ -126,13 +126,13 @@ def main():
             fails.append(f"{name}: {r}")
             continue
         fight, post, down = r
-        print(f"[arena-frame-time] {name}: fight {fight:.2f} frames a pass "
-              f"({FIGHT_PASSES} passes, max {fight_max}), post {post:.2f} "
+        print(f"[arena-frame-time] {name}: fight {fight:.3f} frames a pass "
+              f"({FIGHT_PASSES} passes, max {fight_max}), post {post:.3f} "
               f"({POST_PASSES} passes after the fall at pass {down}, max {post_max})")
         if fight > fight_max:
-            fails.append(f"{name}: fight passes take {fight:.2f} frames (max {fight_max})")
+            fails.append(f"{name}: fight passes take {fight:.3f} frames (max {fight_max})")
         if post > post_max:
-            fails.append(f"{name}: post-defeat passes take {post:.2f} frames (max {post_max})")
+            fails.append(f"{name}: post-defeat passes take {post:.3f} frames (max {post_max})")
     for f in fails:
         print("FAIL:", f)
     if fails:

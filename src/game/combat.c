@@ -5,7 +5,6 @@
 #include "audio/boss_voice.h"
 #include "render/large_boss.h"
 
-u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
 u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "core/rng.h"
 #include "core/types.h"
@@ -456,6 +455,26 @@ static u8 combat_cut_hostile_shot(entity_t *shot, u8 i, entity_t *ej, u8 j) {
 }
 
 // One slot of the melee/splash walk. Returns 1 when the shot is spent.
+// #1166: large_boss_shot_overlap (render/large_boss.c, bank 37) without
+// its far call, read from the same live fields: the wide box is 40x24 at
+// (x - 4, y + 4), the tall one (ai_data[2] == 4) 24x40 at (x + 4, y - 4).
+// Each axis, shot.c + s > b && shot.c < b + n, is the one unsigned test
+// (u16)(shot.c - b + s - 1) < n + s - 1, as aabb_overlap_player_wide does;
+// room coordinates keep every difference far inside i16.
+static u8 boss_box_overlap(const entity_t *shot, const entity_t *boss) {
+    u8 hb = shot->hitbox, s;
+    u8 tall = (u8)(boss->ai_data[2] == 4);
+    u16 d;
+    s = (u8)(hb >> 4);
+    d = (u16)(shot->x - boss->x) + s;
+    d = tall ? (u16)(d - 5) : (u16)(d + 3);          // - 1 - (+4 or -4)
+    if (d >= (u16)(s + (tall ? 23 : 39))) return 0;
+    s = (u8)(hb & 0x0F);
+    d = (u16)(shot->y - boss->y) + s;
+    d = tall ? (u16)(d + 3) : (u16)(d - 5);          // - 1 - (-4 or +4)
+    return d < (u16)(s + (tall ? 39 : 23));
+}
+
 static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
                           u8 *giant_hits) {
     u8 flags = ej->flags;
@@ -469,7 +488,7 @@ static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
     } else if (hexa_boss_active && j == hexa_core_entity) {
         if (!hexa_shot_overlap(shot)) return 0;
     } else if (j == large_boss_index) {
-        if (!large_boss_shot_overlap(shot, ej)) return 0;
+        if (!boss_box_overlap(shot, ej)) return 0;
     } else if (combat_shot_misses(ej)) return 0;
     cut_list_ok = 0;                // a hit can kill, move or spawn
     if (combat_apply_player_shot_hit(shot, i, ej, j, giant_hits)) return 1;
@@ -534,7 +553,7 @@ static void combat_resolve_ordinary(entity_t *shot, u8 i, u8 *giant_hits) {
         if (hexa_boss_active && j == hexa_core_entity) {
             if (!hexa_shot_overlap(shot)) continue;
         } else if (j == large_boss_index) {
-            if (!large_boss_shot_overlap(shot, ej)) continue;
+            if (!boss_box_overlap(shot, ej)) continue;
         }
         cut_list_ok = 0;            // a hit can kill, move or spawn
         if (combat_apply_player_shot_hit(shot, i, ej, j, giant_hits)) return;
