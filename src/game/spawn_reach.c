@@ -5,6 +5,8 @@
 #include "game/player.h"
 #include "game/pickup.h"
 #include "game/room.h"
+#include "game/entity.h"
+#include "game/enemy_ai.h"
 #include "game/spawn_reach.h"
 #include "render/tiles.h"
 
@@ -447,4 +449,67 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED {
         *x = FIX8(px);
         *y = FIX8(py);
     }
+}
+
+// Fixed miniboss bodies and escorts are placed after props have been laid
+// down. A hard-coded 2x2 origin can land behind a seeded pillar ring, creating
+// a sealed room with a live enemy that the player cannot reach or shoot.
+// Pick the nearest champion-sized cell in the player's marked reachable
+// component without consuming RNG, so procedural parity and room seeds stay
+// stable.
+// p is the cell's tile in room_tilemap; the scan's ranges keep the 2x2 inside
+// the compact map, so the old bounds test (tx 1..ROOM_W-3, ty 1..ROOM_H-3)
+// never failed and is gone with the per-cell row multiply (#1192).
+static u8 escort_cell_open(const u8 *p) {
+    // mark_spawn_reachable() uses bit 7 as temporary player-component
+    // metadata. An escort in another open cave island can still make a
+    // sealed room impossible, so its origin must carry that mark as well as
+    // owning a real 2x2 walkable footprint.
+    return (p[0] & 0x80)
+        && room_tile_walkable((u8)(p[0] & 0x7F))
+        && room_tile_walkable((u8)(p[1] & 0x7F))
+        && room_tile_walkable((u8)(p[ROOM_W] & 0x7F))
+        && room_tile_walkable((u8)(p[ROOM_W + 1] & 0x7F));
+}
+
+// Enemy origins are gathered once per call, into the flood queue's head
+// (#1192). Testing every entity slot at every cell indexed the 28-byte entity
+// struct and converted its fixed-point position 224 x 32 times, and a
+// mini-boss room's Sentinel and two escorts held the old room on screen for
+// 84 frames. Same test, same pick. The queue is free here: the flood that
+// marked the component has returned, and the scan ends before enemy_spawn.
+u8 spawn_reachable_enemy(u8 eid, u8 preferred_x, u8 preferred_y) BANKED {
+    u8 *etx = (u8 *)reach_queue;
+    u8 *ety = etx + MAX_ENTITIES;
+    u8 tx, ty, i, n = 0, best_x = 0, best_y = 0, found = 0, best_distance = 0xFF;
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        i16 ex, ey;
+        if (!(entities[i].flags & EF_ACTIVE) || entities[i].type != ENT_ENEMY) continue;
+        ex = FIX8_TO_INT(entities[i].x);
+        ey = FIX8_TO_INT(entities[i].y);
+        if (ex < 0 || ey < 0) continue;
+        etx[n] = (u8)((ex + 4) >> 3);
+        ety[n] = (u8)((ey + 4) >> 3);
+        ++n;
+    }
+    for (ty = 1; ty < ROOM_H - 2; ++ty) {
+        const u8 *row = REACH_CELL(0, ty);
+        for (tx = 1; tx < ROOM_W - 2; ++tx) {
+            u8 dx, dy, distance;
+            if (!escort_cell_open(row + tx)) continue;
+            for (i = 0; i < n; ++i) {
+                u8 x = etx[i], y = ety[i];
+                if (tx < (u8)(x + 2) && (u8)(tx + 2) > x
+                    && ty < (u8)(y + 2) && (u8)(ty + 2) > y) break;
+            }
+            if (i != n) continue;
+            dx = tx > preferred_x ? (u8)(tx - preferred_x) : (u8)(preferred_x - tx);
+            dy = ty > preferred_y ? (u8)(ty - preferred_y) : (u8)(preferred_y - ty);
+            distance = (u8)(dx + dy);
+            if (!found || distance < best_distance) {
+                best_x = tx; best_y = ty; best_distance = distance; found = 1;
+            }
+        }
+    }
+    return found ? enemy_spawn(eid, best_x, best_y) : 0xFF;
 }
