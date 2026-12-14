@@ -59,6 +59,7 @@ BGT_WALL = 2
 BGT_DOOR = 3
 BLANK_SRAM_BYTES = 32 * 1024
 ENEMY_STONE_SENTINEL = 1
+ENEMY_HUE_MIMIC = 51           # #1157: hue_mimic.c, enemy id 51
 
 
 def _symbol_addresses(rom: Path) -> dict[str, int]:
@@ -88,6 +89,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hexa_limb_ox", "_hexa_limb_oy",
                  # #940: the hero's status and Confusion's d-pad remap.
                  "_player_status_kind", "_confusion_mode",
+                 # #1157: the Hue Mimic's live slot and the colour it wears.
+                 "_hue_slot", "_hue_colour",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
                  *PUZZLE_SYMBOLS):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -389,6 +392,15 @@ class QuintraPyBoyEnv:
                 "charging": bool(is_giant and mem[base + 20] & 0x40),
             })
             hostiles[-1]["slot"] = slot
+
+        # #1157: the Hue Mimic (enemy 51) takes hits only while it wears the
+        # hero's starting colour (OBJ palette 1, hue_mimic.c). The colour is
+        # on screen, so a player sees it too; nothing future leaks.
+        if "_hue_slot" in self.addrs and "_hue_colour" in self.addrs:
+            hue_slot = mem[self.addrs["_hue_slot"]]
+            for enemy in hostiles:
+                if enemy["kind"] == ENEMY_HUE_MIMIC and enemy["slot"] == hue_slot:
+                    enemy["hue_open"] = mem[self.addrs["_hue_colour"]] == 1
 
         self._mark_hexa_target(mem, hostiles, player)
 
