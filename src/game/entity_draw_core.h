@@ -21,6 +21,11 @@ if (hexa_boss_active && oam < 24) oam = 24;
 // The (mini)boss HP overlay (#314) takes the first generic cells, so a
 // crowded frame rotates bullets, never the bar.
 if (boss_bar_on) oam = boss_bar_draw(oam);
+// oam_cap (#1145): OBJs this pass writes from here may flicker on a crowded
+// line, except a Colossus body (the boss range below). The art before this
+// cell (large boss, Hexa limbs, the bar) and the hero are never hidden.
+oam_cap_gen_lo = oam;
+oam_cap_boss_hi = 0;
 #ifdef ENTITY_DRAW_RUN
 edr_rot = (u8)(entity_anim_counter >> 1);
 #endif
@@ -90,8 +95,10 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
         if (side == 3) { sx -= 4; sy -= 8; }
         if (flash) e->ai_data[7]--;
         if (oam + (side == 3 ? 9 : 16) > entity_oam_cap) continue;
+        oam_cap_boss_lo = oam;
         oam = colossus_oam_draw(oam, sx, sy, tile, pal, side, e,
             (u8)(flash && (e->ai_data[7] & 1)));
+        oam_cap_boss_hi = oam;
         continue;
     }
 
