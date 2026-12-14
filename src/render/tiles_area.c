@@ -129,7 +129,6 @@ static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
         u8 gate = LAW_LOCK_ATTR_OVERRIDE(x, y, tile);
         if (gate != 0xFF) return gate;
     }
-    if (tile == BGT_PIT) return TRAP_PIT_ATTR(x, y);
     if (tile == BGT_DOOR) {
         if ((y == 0 && room_objective_dir == DIR_N)
             || (x == ROOM_WIDE_W_TILES - 1
@@ -140,7 +139,12 @@ static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
             return BGPAL_CRYSTAL;
         return BGPAL_DOOR;
     }
-    return indoor_attr_lut[tile];
+    {
+        // Doors returned above, so 0xFF here is BGT_PIT: its 2x2 hole
+        // flips by cell parity.
+        u8 a = indoor_attr_lut[tile];
+        return a != 0xFF ? a : TRAP_PIT_ATTR(x, y);
+    }
 }
 
 static u8 wide_door_locked(u8 x, u8 y) {

@@ -289,7 +289,9 @@ static u8 traps_allowed(void) {
         || room_hidden_secret_restored
         || law_lock_has_altar) return 0;
     local = run_state_dungeon_local();
-    return local != run_state_dungeon_entry_cell() && local >= 2;
+    // The relic cache is a reward room: no pit under the claim.
+    return local != run_state_dungeon_entry_cell() && local >= 2
+        && local != run_state_dungeon_cache_cell();
 }
 
 void trap_prepare_room(void) BANKED {
@@ -298,7 +300,8 @@ void trap_prepare_room(void) BANKED {
     TRAP_S->fall_grace = 0;
     trap_safe_x = player.x;
     trap_safe_y = player.y;
-    if (!traps_allowed()) return;
+    // Cheap gates first: this runs on every room entry, seam streams too.
+    if (run_state.world_mode || !run_state.bosses_beaten) return;
     stage = run_state.bosses_beaten > 8 ? 8 : run_state.bosses_beaten;
     r = trap_hash(0);
     // Dungeon 2 meets wall spikes alone in about a quarter of its rooms.
@@ -316,6 +319,7 @@ void trap_prepare_room(void) BANKED {
             if (!walls) walls = 2;
         }
     }
+    if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
     if (pits) place_pits(pits, trap_hash(1));
