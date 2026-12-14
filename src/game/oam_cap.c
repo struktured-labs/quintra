@@ -29,6 +29,9 @@
 #include "game/water_ride.h"
 #include "game/enemy_new_ai.h"
 #include "game/room.h"
+#include "game/boss_bar.h"
+#include "game/cinder_big.h"
+#include "game/enemy_ai.h"
 
 u8 oam_cap_hidden;
 u8 oam_cap_hid_y[40];       // y of each OBJ hidden this build (0 = shown)
@@ -394,7 +397,12 @@ static void grid(u8 lo, u8 w, u8 rows) {
 // one left in any other cell (CGB ignores the bit) is never read.
 static void low_take(void) __naked {
     __asm
-    ld  de, #_oc_low
+    ld  a, (_oc_low_n)              ; append (#1175: one call per segment)
+    add a, #<_oc_low
+    ld  e, a
+    ld  a, #>_oc_low
+    adc a, #0
+    ld  d, a
     ld  a, (0xFFF7)
     ld  hl, #0xFFF6
     sub a, (hl)
@@ -575,8 +583,60 @@ void oam_cap_end(void) BANKED {
     oam_guard_end();
 }
 
+// #1175: list the cells [a, b), ascending, as one or two takes around the
+// hole [h0, h1) (the vortex arms or a Will MAX art's cels).
+static void low_range(u8 a, u8 b) {
+    if (a >= b) return;
+    oc_c0 = (u8)(a << 2); oc_c1 = (u8)(b << 2); low_take();
+}
+
+// #1175: the hole's own cells, the vortex arms or a Will MAX art's cels,
+// are cosmetic (their hits ride an inert carrier), so they join the FX
+// tier whatever their attributes: listed and taken off like a tagged OBJ.
+// A Colossus body drawn into the hole is kept.
+static void hole_take(u8 a, u8 b) {
+    u8 y, *band;
+    for (; a < b; ++a) {
+        if (oam_cap_boss_hi && a >= oam_cap_boss_lo && a < oam_cap_boss_hi)
+            continue;
+        y = shadow_OAM[a].y;
+        if ((u8)(y - 1) >= 159) continue;               // off screen
+        oc_low[oc_low_n++] = (u8)(a << 2);
+        band = (u8 *)(0xFFC1 + (((u8)(y - 1) >> 3) & 31));
+        --*band;
+    }
+}
+
+// The first cell picsean_vortex_draw writes, by its own rule: a Will MAX
+// art's cels at WILL_MAXFX_OAM_LO; the arms at 24, or 32 beside a Serpent
+// or Cinder Rex body, and after the boss bar when it takes 24..27. The cap
+// keeps the cells before it (a body, the bar). Bank 18 has no room to
+// record it there.
+static u8 arms_lo(u8 h0) {
+    u8 o;
+    if (will_maxfx_live) o = WILL_MAXFX_OAM_LO;
+    else {
+        o = (serpent_tail_active || (cinder_pack_active && cinder_oam_limit < 40))
+            ? 32 : PICSEAN_VORTEX_OAM_LO;
+        if (boss_bar_on
+            && (u8)(boss_bar_oam - o) < (u8)(PICSEAN_VORTEX_OAM_HI - o))
+            o = (u8)(boss_bar_oam + 4);
+    }
+    return o > h0 ? o : h0;
+}
+
+static void mid_range(u8 a, u8 b, u8 h0, u8 h1) {
+    if (a >= b) return;
+    if (h0 < h1 && a < h1 && b > h0) {
+        if (a < h0) { oc_c0 = (u8)(a << 2); oc_c1 = (u8)(h0 << 2); mid_take(); }
+        if (b > h1) { oc_c0 = (u8)(h1 << 2); oc_c1 = (u8)(b << 2); mid_take(); }
+        return;
+    }
+    oc_c0 = (u8)(a << 2); oc_c1 = (u8)(b << 2); mid_take();
+}
+
 void oam_cap_apply(void) BANKED {
-    u8 lo, hi;
+    u8 lo, hi, h0, h1;
     if (oam_cap_lines_off) return;
     if (LCDC_REG & LCDCF_OBJ16) return;                 // 8x8 bands only
     lines_scan();
@@ -605,14 +665,29 @@ void oam_cap_apply(void) BANKED {
     // WILL_MAXFX_OAM_LO..+3. Clamping them to the vortex arms' 24 left
     // nothing to hide beside a Colossus body, and a crowded line dropped
     // the same OBJs for the whole art (stage-9 QA sweep).
+    // #1175: the arms and the art are a hole, not a ceiling. Both end below
+    // PICSEAN_VORTEX_OAM_HI (36), and the generic pass still draws 36 and
+    // up when no fixed overlay clamped hi above. Clamping hi to the hole
+    // kept those cells (tagged FX and pickups beside a Will MAX art: 11-16
+    // OBJs on a line in the stage 1-4 boss and sanctuary QA sweep), and the
+    // hole's cells themselves (the arms beside a 6-wide boss row: 13).
+    // The generic cells around it take their tiers; the hole joins FX.
+    h0 = h1 = hi;
     if (picsean_vortex_ticks) {
-        u8 top = will_maxfx_live ? WILL_MAXFX_OAM_LO : PICSEAN_VORTEX_OAM_LO;
-        if (hi > top) hi = top;
+        h0 = will_maxfx_live ? WILL_MAXFX_OAM_LO : PICSEAN_VORTEX_OAM_LO;
+        h1 = PICSEAN_VORTEX_OAM_HI;
+        if (h0 > hi) h0 = hi;
+        if (h1 > hi) h1 = hi;
+        if (h0 < lo) h0 = lo;
+        if (h1 < h0) h1 = h0;
     }
     // FX and pickups come off first, so enemies and shots are taken off
-    // only from lines that are still over.
+    // only from lines that are still over. Of the hole, only the cells the
+    // art draws join them (arms_lo): never a Serpent body or the boss bar.
     oc_low_n = 0;
-    if (lo < hi) { oc_c0 = (u8)(lo << 2); oc_c1 = (u8)(hi << 2); low_take(); }
+    low_range(lo, h0);
+    hole_take(arms_lo(h0), h1);
+    low_range(h1, hi);
     // A pair at HRAM offset k is bands k - 1 and k, so the OBJs charged to
     // bands k0 - 1 .. k1 are on a pair that is over. oc_yr bounds y - 1 to
     // those bands, and below 159 (off screen).
@@ -627,8 +702,8 @@ void oam_cap_apply(void) BANKED {
         if (b0 > hi) b0 = hi;
         if (b1 < b0) b1 = b0;
         if (b1 > hi) b1 = hi;
-        oc_c0 = (u8)(lo << 2); oc_c1 = (u8)(b0 << 2); mid_take();
-        oc_c0 = (u8)(b1 << 2); oc_c1 = (u8)(hi << 2); mid_take();
+        mid_range(lo, b0, h0, h1);
+        mid_range(b1, hi, h0, h1);
     }
     oc_mid_n = (u8)(oc_mid_n - 0xD6);
     oc_lp = oc_mid; oc_ln = oc_mid_n; lines_take();
