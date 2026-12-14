@@ -104,6 +104,7 @@ scripts/test_fractal_performance.py
 scripts/test_fuse_hurler.py
 scripts/test_hex_walker.py
 scripts/test_kill_oam_holes.py
+scripts/test_orb_ring_dedup.py
 scripts/test_large_boss_focus.py
 scripts/test_damage_hud.py
 scripts/test_diagonal_dash.py
