@@ -517,6 +517,7 @@ void tiles_load_item_sprites(void) BANKED;
 void tiles_load_roulette_fx(void) BANKED;
 void tiles_reload_item_fx_bank1(void) BANKED;
 void tiles_load_town_big_sprites(void) BANKED;
+extern u8 actor_window_stale;
 void tiles_load_town_resident_big_sprite(void) BANKED;
 void tiles_load_companion_sprite(void) BANKED;
 void tiles_load_town_waykeeper_sprite(void) BANKED;

@@ -117,12 +117,9 @@ void room_load_dynamic_fx_identity(void) BANKED {
         boss_projectile_load_art();
     if (serpent_tail_active) serpent_body_reset();
     room_refresh_player_appearance(0);
-    // Last, because the loads above wrote 208..223 over any live dungeon
-    // specialist (Hex Walker, Zag Dart, ...), which then drew as a resident
-    // or merchant until its next 16-frame beat. Boss rooms keep their shots.
-    if (run_state.world_mode
-        || !(run_state_is_boss_room() || run_state_was_cleared_boss()))
-        actor_window_reprime();
+    // A civic atlas load since the room's spawns (this field load, or the
+    // Pack screens before a resume) covered live specialists at 208..223.
+    if (actor_window_stale) actor_window_reprime();
 }
 
 void play_stage_music(void) BANKED {
