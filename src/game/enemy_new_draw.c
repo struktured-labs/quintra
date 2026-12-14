@@ -4,6 +4,7 @@
    enemy_new_ai.c (bank 25 is full); the AI state it reads is shared through
    game/enemy_new_draw.h. */
 #include <gb/gb.h>
+#include <stddef.h>
 #include "core/types.h"
 #include "game/enemy_new_ai.h"
 #include "game/enemy_new_draw.h"
@@ -298,6 +299,68 @@ static void fuse_tell_at(i16 x, i16 y, u8 left) {
 u8 nm_draw_mask[MAX_ENTITIES / 8], nm_draw_need;
 u8 nm_scan_flags, nm_scan_shadow;
 
+// The scan's slot walk (#1226): from slot i, the next active enemy whose
+// id is a specialist (VEIL_MAGUS..NOX_BASILISK); 0xFF past the table.
+// Specialists are rare, and the C loop spent ~12k clocks a pass stepping
+// 32 slots in a crowded Riftwild field. No static for the address: WRAM's
+// stack reserve is at its floor.
+// sdcccall(1): i in A.
+typedef char nm_next_spec_layout[(ENT_ENEMY == 2 && EF_ACTIVE == 0x01
+    && MAX_ENTITIES == 32 && sizeof(entity_t) == 28
+    && offsetof(entity_t, type) == 0 && offsetof(entity_t, flags) == 1
+    && offsetof(entity_t, ai_data) == 17
+    && ENEMY_VEIL_MAGUS == 35 && ENEMY_NOX_BASILISK == 43) ? 1 : -1];
+static u8 nm_next_spec(u8 i) __naked {
+    (void)i;
+    __asm
+        ld  c, a            ; c = slot
+        ld  l, a
+        ld  h, #0
+        add hl, hl
+        add hl, hl
+        ld  d, h
+        ld  e, l            ; de = 4i
+        add hl, hl
+        add hl, hl
+        add hl, hl          ; hl = 32i
+        ld  a, l
+        sub a, e
+        ld  l, a
+        ld  a, h
+        sbc a, d
+        ld  h, a            ; hl = 28i
+        ld  de, #_entities
+        add hl, de
+    1$:
+        ld  a, c
+        cp  a, #32          ; MAX_ENTITIES
+        jr  nc, 9$
+        ld  a, (hl+)        ; type; hl = e + 1
+        cp  a, #2           ; ENT_ENEMY
+        jr  nz, 7$
+        bit 0, (hl)         ; EF_ACTIVE
+        jr  z, 7$
+        push hl
+        ld  de, #16
+        add hl, de
+        ld  a, (hl)         ; ai_data[0], the enemy id
+        pop hl
+        sub a, #35          ; ENEMY_VEIL_MAGUS
+        cp  a, #9           ; .. ENEMY_NOX_BASILISK
+        jr  nc, 7$
+        ld  a, c
+        ret
+    7$:
+        ld  de, #27         ; e + 1 -> the next slot
+        add hl, de
+        inc c
+        jr  1$
+    9$:
+        ld  a, #0xFF
+        ret
+    __endasm;
+}
+
 /* One enemy scan for the whole draw pass (#1194). Six 32-slot scans
    (Basilisk count, specialist check, live beam, Hand shadow and the
    extras' count and draw) were a fifth of a crowded court's frame.
@@ -305,15 +368,14 @@ u8 nm_scan_flags, nm_scan_shadow;
    the hero, and its debris fx take free slots. Every specialist id lies in
    VEIL_MAGUS..NOX_BASILISK. Lives here because bank 25 is full. */
 void nm_scan(void) BANKED {
-    u8 i, need = 0, flags = 0, bit = 1, *mask = nm_draw_mask;
-    entity_t *e = entities;
-    mask[0] = mask[1] = mask[2] = mask[3] = 0;
+    u8 i, need = 0, flags = 0;
+    entity_t *e;
+    nm_draw_mask[0] = nm_draw_mask[1] = nm_draw_mask[2] = nm_draw_mask[3] = 0;
     nm_scan_shadow = 0xFF;
-    for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
-        u8 id;
-        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) goto next;
+    for (i = 0; (i = nm_next_spec(i)) != 0xFF; ++i) {
+        u8 id, *mask = &nm_draw_mask[i >> 3], bit = (u8)(1 << (i & 7));
+        e = &entities[i];
         id = e->ai_data[0];
-        if (id < ENEMY_VEIL_MAGUS || id > ENEMY_NOX_BASILISK) goto next;
         flags |= NM_SCAN_SPEC;
         if (is_basilisk(id)) {
             flags |= NM_SCAN_BAS;
@@ -329,9 +391,6 @@ void nm_scan(void) BANKED {
             need += 4;                                 /* wind-up blast edge */
             *mask |= bit;
         }
-    next:
-        bit <<= 1;
-        if (!bit) { bit = 1; ++mask; }
     }
     nm_scan_flags = flags;
     nm_draw_need = need;
