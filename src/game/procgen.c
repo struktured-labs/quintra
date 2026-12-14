@@ -31,9 +31,12 @@
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
 // and Easy); the average-tier pilot could not win them.
 // #202: stages 4-9 joined the table; 100 keeps that Colossus's full HP.
+// #1094: stage 3 keeps 24 (was 27: 64 -> 57 HP). With the Rex's wider
+// window this takes average-tier Normal timeouts under 10%; neither change
+// alone does.
 #define COLOSSUS_HP_STAGES 9
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 32, 27,  75, 45, 40,  40, 45, 20 };
+    40, 32, 24,  75, 45, 40,  40, 45, 20 };
 
 u8 procgen_current_room_is_boss;
 u8 procgen_current_room_is_large;
@@ -1509,7 +1512,7 @@ void procgen_generate_room_body(void) BANKED {
                             + stage_boss_hp[pow]);
                     if (entities[idx].hp > hp_cap) entities[idx].hp = hp_cap;
                     // #579/#661/#202: each Colossus keeps its stage's share
-                    // of that HP (stages 1-3: 220/240/240 -> 88/76/64;
+                    // of that HP (stages 1-3: 220/240/240 -> 88/76/57;
                     // 7-9: 230/150/220 -> 92/67/44), on Easy too so Easy
                     // stays the easier mode. Post-win descent stages (>= 9)
                     // keep the full cap.

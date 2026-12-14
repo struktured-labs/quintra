@@ -49,6 +49,7 @@ KIND = A("_room_puzzle_kind")
 SCREEN = A("_loop_current_screen")
 FRAME = A("_loop_frame_counter")
 SEL = A("_selected_tool")
+ENC_PHASE = A("_room_encounter_phase")
 TM, EXT, BOT = (A("_room_tilemap"), A("_room_world_extension"),
                 A("_room_world_bottom"))
 TOOL_LURE, TOOL_RESET = 4, 5
@@ -152,6 +153,11 @@ class Run:
             e = EN + i * 28
             if self.m(e) == 2:
                 self.pb.memory[e] = self.pb.memory[e + 1] = 0
+        # Retire the room's Director directive too (phase 2 = done, as
+        # finish_directive leaves it). A Wave directive answers an empty room
+        # with Flutterbats, and whether one reaches the hero moved with frame
+        # timing: main failed 2 of 12 start phases on "no damage" (#1098).
+        self.pb.memory[ENC_PHASE] = 2
 
     def tick(self, n=1):
         for _ in range(n):

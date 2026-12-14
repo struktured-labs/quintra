@@ -224,11 +224,16 @@ typedef struct {
 #define ROOM_RESPAWN_SLOTS    6
 
 extern u8 room_respawn_bypass;
+// #1087: bodies felled in the current room while some still stand.
+extern u8 room_respawn_kills;
+#define ROOM_RESPAWN_FULL 0xFFu
 
 u8   run_state_room_on_cooldown(void) BANKED;
 void run_state_note_room_visit(void) BANKED;
 void run_state_record_room_clear(void) BANKED;
-void run_state_despawn_cooled_enemies(void) BANKED;
+void run_state_record_room_kills(u8 n) BANKED;
+void run_state_mark_room_bodies(void) BANKED;
+void run_state_despawn_cooled_enemies(u8 n) BANKED;
 
 #define DUNGEON_LAW_KIND_MASK 0x03
 #define DUNGEON_LAW_READY_BIT 0x40
@@ -314,6 +319,6 @@ u8   run_state_riftwild_guard_screen(void) BANKED;
 u8   run_state_riftwild_guard_down(void) BANKED;
 void run_state_ensure_dungeon_law(void) BANKED;
 u16  run_state_enemies_killed_total(void);
-void run_state_record_enemy_kill(void) BANKED;
+void run_state_record_enemy_kill(u8 slot) BANKED;
 
 #endif
