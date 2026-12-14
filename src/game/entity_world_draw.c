@@ -5,6 +5,7 @@
 #include "core/types.h"
 #include "game/entity.h"
 #include "game/boss_bar.h"
+#include "game/oam_cap.h"
 #include "game/entity_draw_run.h"
 extern u8 new_monsters_in_room;
 extern u8 confusion_swirl_live;

@@ -3,7 +3,7 @@
 
 North and south use a second glyph in VRAM bank 1. OAM cannot rotate.
 """
-from test_boss_identity import EN, enter_boss, put16
+from test_boss_identity import EN, addr, enter_boss, put16
 
 FLIPX = 0x20
 FLIPY = 0x40
@@ -53,6 +53,10 @@ def main():
         place(pb, 5, 32, 80, 4, 216, 8)
         place(pb, 6, 80, 80, 4, 216, 24)
         place(pb, 7, 120, 80, 4, 216, 0)
+        # Six shots on two lines beside the boss: this checks each one's
+        # glyph and flips, so the per-line cap, which would flicker some of
+        # them off, is off here (#1145; test_oam_line_cap*.py cover it).
+        pb.memory[addr("_oam_cap_lines_off")] = 1
         for _ in range(6):
             pb.tick()
         bolts = sprites(pb, {208, 209, 214, 215})

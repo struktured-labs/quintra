@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Riftwild to Toxic Mire shows at most MAX_BLACK black frames (#1071).
+"""Riftwild to Toxic Mire, and to Bloodmoon, show at most MAX_BLACK black
+frames (#1071, #1147).
 
 From the stage-4 Riftwild state the qa_sweep pilot walks into the stage-5
 gate. On main 62eafef1 that entry held the screen black for 94-96 frames
@@ -15,6 +16,12 @@ frames before the world flips from Riftwild to dungeon to WINDOW_AFTER
 frames after it (the pilot skips the card with A), and requires no LCD-off
 frame at all in that window (an LCD-off screen is white on CGB). MAX_BLACK
 leaves two frames of VBlank-phase slack over the measured 30.
+
+#1147: the Riftwild -> Bloodmoon (stage 8) entry measured 58: Bloodmoon is a
+Law Lock dungeon, and its gate maze (ll_generate, ~25 frames) was solved on
+the first room behind the veil, because the cache warmed at the gate held the
+cleared dungeon's mission roles. The gate prompt now solves the next
+dungeon's maze while the Riftwild is still on screen: 30-31 (13 + 17-18).
 
   uv run --with "pyboy==2.7.0" --with pillow python scripts/test_toxic_veil.py
 """
@@ -41,7 +48,10 @@ RUN_STATE = int(re.search(r"DEF _run_state 0x([0-9A-Fa-f]+)", NOI).group(1), 16)
 WORLD_MODE = RUN_STATE + 17   # quintra_pyboy_env reads world_mode here
 
 
-def play(hero: str) -> tuple[list, int | None]:
+ENTRIES = ((4, "Toxic Mire"), (7, "Bloodmoon"))   # Riftwild after stage N
+
+
+def play(hero: str, stage: int = 4) -> tuple[list, int | None]:
     """Run the Riftwild task; return per-frame (black, lcd_off) and the flip frame."""
     from pyboy import PyBoy
     frames: list[tuple[bool, bool]] = []
@@ -66,8 +76,8 @@ def play(hero: str) -> tuple[list, int | None]:
         last_world[0] = world
         return r
     task = dict(rom=str(ROOT / "rom/working/quintra.gbc"),
-                state=str(STATES / f"quintra-riftwild-after-stage-04-{hero}.pyboy"),
-                kind="riftwild", name=f"toxic-veil-{hero}", run_seed=None,
+                state=str(STATES / f"quintra-riftwild-after-stage-{stage:02d}-{hero}.pyboy"),
+                kind="riftwild", name=f"toxic-veil-{stage}-{hero}", run_seed=None,
                 frames=FRAMES, shot_every=FRAMES, out=str(ROOT / "tmp/toxic-veil"))
     PyBoy.tick = watched
     try:
@@ -90,8 +100,9 @@ def runs(window: list[tuple[bool, bool]]) -> list[tuple[int, int]]:
 
 def main() -> int:
     failures = []
-    for hero in HEROES:
-        frames, flip = play(hero)
+    for (stage, dungeon), hero in [(e, h) for e in ENTRIES for h in HEROES]:
+        frames, flip = play(hero, stage)
+        hero = f"{dungeon} {hero}"
         if flip is None:
             failures.append(f"{hero}: the run never left the Riftwild for a dungeon")
             continue

@@ -193,7 +193,7 @@ def near(pb, ware):
     pb.memory[0xFF4F] = 0
 
 
-def buy(pb, ware_kind, purse=99):
+def buy(pb, ware_kind, purse=99, watch=None):
     ware = shop_wares(pb)[ware_kind]
     pb.memory[PL + 16] = purse & 0xFF
     pb.memory[PL + 17] = purse >> 8
@@ -205,9 +205,15 @@ def buy(pb, ware_kind, purse=99):
     # FX that spawns in the same loop takes the freed slot (#926 exposed it).
     for _ in range(30):
         pb.tick()
+        if watch is not None:
+            watch(pb)
         if not holds_ware(pb, ware, ware_kind):
             break
     assert not holds_ware(pb, ware, ware_kind), f"ware {ware_kind} was not purchased"
+    if watch is not None:
+        for _ in range(120):     # the item text and HUD settle after the buy
+            pb.tick()
+            watch(pb)
     return ware
 
 
@@ -472,7 +478,27 @@ def main():
     old_hp_max, old_atk, old_spd = (
         glass_pb.memory[PL + 1], glass_pb.memory[PL + 5],
         glass_pb.memory[PL + 7])
-    buy(glass_pb, 9)
+    # #1177: from full HP, HP must never sit above the lowered max. The
+    # item text (hud_show_item) runs frames, and the clamp used to come
+    # after it. Check where the HUD and the text start, and every frame.
+    glass_pb.memory[PL + 2] = old_hp_max
+    seen = []
+
+    def at(name):
+        def record(_ctx):
+            seen.append((name, glass_pb.memory[PL + 2], glass_pb.memory[PL + 1]))
+        return record
+
+    for name in ("_hud_show_stat_loss", "_hud_show_item"):
+        full = addr(name)
+        glass_pb.hook_register(full >> 16, full & 0xFFFF, at(name), None)
+    buy(glass_pb, 9, watch=lambda pb: seen.append(
+        ("frame", pb.memory[PL + 2], pb.memory[PL + 1])))
+    called = {name for name, _, _ in seen}
+    assert {"_hud_show_stat_loss", "_hud_show_item"} <= called, \
+        f"the Glass buy never reached the HUD/item text hooks: {sorted(called)}"
+    over = [(name, hp, hp_max) for name, hp, hp_max in seen if hp > hp_max]
+    assert not over, f"#1177: HP above max HP during the Glass buy: {over[:4]}"
     assert glass_pb.memory[PL + 1] == old_hp_max - 2
     assert glass_pb.memory[PL + 2] <= old_hp_max - 2
     assert glass_pb.memory[PL + 5] == old_atk + 2
@@ -504,6 +530,9 @@ def main():
         for _ in range(16):
             if not player_projectiles(echo_pb):
                 echo_pb.memory[PL + 22] = 0
+                # No banked Will: a full pip would fire the MAX instead
+                # (Picsean's L1 first pip fills in ~72 frames).
+                echo_pb.memory[PL + 42] = echo_pb.memory[PL + 48] = 0
             echo_pb.tick()
             if player_projectiles(echo_pb):
                 echo_pb.tick()
@@ -569,6 +598,8 @@ def main():
     put16(ricochet_pb, PL + 11, 60)
     ricochet_pb.memory[PL + 13] = 1  # face east
     ricochet_pb.memory[PL + 22] = 0
+    # No banked Will, so A is the plain shot (see the Echo Prism note).
+    ricochet_pb.memory[PL + 42] = ricochet_pb.memory[PL + 48] = 0
     ricochet_pb.memory[TM + 8 * 20 + 7] = 2
     # Hold east with A: the facing byte alone did not aim Picsean's shot.
     ricochet_pb.button_press("right")

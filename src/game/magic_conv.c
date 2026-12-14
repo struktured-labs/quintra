@@ -63,6 +63,10 @@ static u8 conv_dmg;
 #define CHAIN_ARMED 0xFF
 #define CHAIN_DONE  0xFE
 static u8 conv_from;
+// Lanes whose slot_of entry may still name a slot (#1166): the tick's lane
+// loop ran every pass with all eight lanes free. It starts at LANES, not
+// 0, because slot_of boots zeroed (slot 0) until the first tick clears it.
+static u8 conv_lanes = LANES;
 #define conv_lv magic_conv_tier
 #define BEAT ((u8)loop_frame_counter)
 
@@ -107,6 +111,7 @@ static void lane_tile(entity_t *e, u8 k) {
 void magic_conv_drop(void) BANKED {
     u8 k;
     for (k = 0; k < LANES; ++k) slot_of[k] = 0xFF;
+    conv_lanes = 0;
     conv_from = CHAIN_DONE;
 }
 
@@ -124,6 +129,7 @@ void magic_convergence(u8 raw) BANKED {
         u8 s = conv_shape_spawn(k, conv_dmg);   // per-hero shape (#214)
         entity_t *e;
         slot_of[k] = s;
+        conv_lanes = LANES;
         if (s == 0xFF) continue;
         e = &entities[s];
         e->ai_data[3] |= PROJ_FLAG_CONVERGENCE;
@@ -228,9 +234,12 @@ static void shatter(u8 k, u8 ex, u8 ey) {
 }
 
 void magic_conv_tick(void) BANKED {
-    u8 k, c = hero_class();
+    u8 k, c;
     u8 ended = 0, live = 0;
     u8 ex[LANES], ey[LANES];   // u8: room_world_width/height are u8
+    // No lane names a slot and no chain hop is pending: nothing below runs.
+    if (!conv_lanes && conv_from >= CHAIN_DONE) return;
+    c = hero_class();
     // Pass 1: find ended lanes before a shard can reuse a freed slot. A
     // lane whose slot a body or shot already took ends without shards.
     for (k = 0; k < LANES; ++k) {
@@ -250,6 +259,7 @@ void magic_conv_tick(void) BANKED {
         lane_tile(&entities[s], k);
         live++;
     }
+    conv_lanes = live;          // every other lane is 0xFF now
     if (c == 3 && ended) {
         for (k = 0; k < LANES; ++k)
             if (ended & (u8)(1u << k)) shatter(k, ex[k], ey[k]);

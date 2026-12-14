@@ -15,6 +15,7 @@
 #include "game/wolfkin_wave.h"
 #include "game/wolfkin_max.h"
 #include "game/will_maxfx.h"
+#include "game/will_levels.h"
 #include "render/tiles.h"
 #include "content.h"
 
@@ -222,6 +223,7 @@ u8 will_fire_max(u8 weapon_index, u8 dir, u8 damage) BANKED {
         picsean_vortex_begin(damage);
         room_shake(2, 12);
         sfx_play(SFX_ROAR);
+        will_levels_on_max_cast();   // the art fired is the cap's (§3.3)
         return 1;
     // Stinger — Royal Stinger and Venom Sac.
     } else if (player.class_id == 4) {

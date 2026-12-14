@@ -16,7 +16,10 @@
 #define ODD_TILE_LANCE_V 249  /* 249 top-left, 250 bottom-left (flip X right) */
 #define ODD_TILE_DOT    251   /* aim-line dot */
 
+extern u8 odd_slot_b_wanted;
+
 BANKREF_EXTERN(odd_art_load)
 void odd_art_load(u8 stage) BANKED;
+void odd_art_load_slot_b(void) BANKED;
 
 #endif

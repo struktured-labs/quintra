@@ -42,6 +42,10 @@ static void touch_px(entity_t *e, i16 sx, i16 sy) {
     u8 t, tx, ty;
     if (sx < 0 || sy < 0) return;
     t = room_tile_at_px(sx, sy);
+    /* Only these four tiles react below; the blade mostly sweeps floor,
+     * so leave before the tile coordinates and the chain (#1166). */
+    if (t != BGT_CRYSTAL && t != BGT_POT && t != BGT_WALL_CRACK && t != BGT_PILLAR)
+        return;
     tx = (u8)(sx >> 3);
     ty = (u8)(sy >> 3);
     /* A Prism Toggle orb is a crystal tile that room_break_crystal
@@ -69,16 +73,24 @@ static void touch_px(entity_t *e, i16 sx, i16 sy) {
  * points now go straight to touch_px. */
 void sword_touch_tiles(entity_t *e, u8 dir) BANKED {
     i16 px = (i16)e->x, py = (i16)e->y;
-    u8 w = (u8)(e->hitbox >> 4);
-    u8 h = (u8)(e->hitbox & 0x0F);
+    u8 hb = e->hitbox;
+    u8 w = (u8)(hb >> 4);
+    u8 h = (u8)(hb & 0x0F);
     i8 dx = dir8_dx[dir], dy = dir8_dy[dir];
     u8 cx = (u8)(w >> 1), cy = (u8)(h >> 1);
     u8 fx = w ? (u8)(w - 1) : 0, fy = h ? (u8)(h - 1) : 0;
+    /* Tip and near (body-side) offsets per axis, as u8: the nested i16
+     * ternaries compiled to ~375 instructions (#1166). Same points. */
+    u8 tipx, nearx, tipy, neary;
+    if (dx > 0) { tipx = fx; nearx = 0; }
+    else if (dx < 0) { tipx = 0; nearx = fx; }
+    else { tipx = cx; nearx = cx; }
+    if (dy > 0) { tipy = fy; neary = 0; }
+    else if (dy < 0) { tipy = 0; neary = fy; }
+    else { tipy = cy; neary = cy; }
     touch_px(e, (i16)(px + cx), (i16)(py + cy));
-    touch_px(e, (i16)(px + (dx > 0 ? fx : (dx < 0 ? 0 : cx))),
-             (i16)(py + (dy > 0 ? fy : (dy < 0 ? 0 : cy))));
+    touch_px(e, (i16)(px + tipx), (i16)(py + tipy));
     /* Near (body-side) edge too: a 12x12 slash box tucked against the
      * body can cover a crystal cell with neither its center nor its tip. */
-    touch_px(e, (i16)(px + (dx < 0 ? fx : (dx > 0 ? 0 : cx))),
-             (i16)(py + (dy < 0 ? fy : (dy > 0 ? 0 : cy))));
+    touch_px(e, (i16)(px + nearx), (i16)(py + neary));
 }

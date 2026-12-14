@@ -370,6 +370,9 @@ local OUT = os.getenv("QUINTRA_BOT_OUT") or ((os.getenv("TMPDIR") or "tmp") .. "
 local DEBUG = os.getenv("QUINTRA_BOT_DEBUG") == "1"
 local DEBUG_OUT = os.getenv("QUINTRA_BOT_DEBUG_OUT")
 local DEBUG_SCREEN = os.getenv("QUINTRA_BOT_DEBUG_SCREEN")
+-- The bot reads no host clock and no host randomness: it steps the emulator
+-- itself (emu:runFrame below), so host speed cannot reach its inputs.
+-- scripts/test_balance_bot_determinism.sh checks the sources for it (#1212).
 local TRACE_OUT = os.getenv("QUINTRA_BOT_TRACE_OUT")
 -- Targeted policy diagnostics may start from one of the native five-minute
 -- states emitted below. In that mode the cartridge is already in a stable
@@ -1617,33 +1620,40 @@ end
 -- Returns the key that widens the gap, or nil when the hero is clear (or no
 -- step widens it).
 REAPER_BODY_MARGIN = tonumber(os.getenv("QUINTRA_BOT_REAPER_MARGIN") or "") or 4
+-- #1088: Bombers (kind 6) are slow Walkers with 2-damage contact. The
+-- ranged kits' approach-and-fire loop walked into them in the Ember entry
+-- room (20 of 30 Normal holds died there, 108 of 129 contact hits with the
+-- hero closing faster than the Bomber). Same stand-off as the Reaper.
+BOMBER_BODY_MARGIN = tonumber(os.getenv("QUINTRA_BOT_BOMBER_MARGIN") or "") or 4
 function reaper_body_away(px, py)
-    if EN == 0 or REAPER_BODY_MARGIN <= 0 then return nil end
-    local margin = REAPER_BODY_MARGIN
+    if EN == 0 then return nil end
     for i = 0, 31 do
         local p = EN + i * 28
-        if emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
-            and emu:read8(p + 17) == 34 then
+        local kind = emu:read8(p + 17)
+        local margin = kind == 34 and REAPER_BODY_MARGIN
+            or kind == 6 and BOMBER_BODY_MARGIN or 0
+        if margin > 0 and emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1 then
             local rx, ry = emu:read8(p + 3), emu:read8(p + 7)
             local hb = emu:read8(p + 25)
             local w, h = math.floor(hb / 16), hb % 16
             local sepx = math.max(rx - (px + 11), (px + 5) - (rx + w))
             local sepy = math.max(ry - (py + 15), (py + 9) - (ry + h))
-            if math.max(sepx, sepy) >= margin then return nil end
-            local hx, hy = px + 8, py + 12
-            local cx, cy = rx + w / 2, ry + h / 2
-            local ax = hx < cx and KEY_LEFT or KEY_RIGHT
-            local ay = hy < cy and KEY_UP or KEY_DOWN
-            local order
-            if sepx >= sepy then
-                order = {ax, ay, ay == KEY_UP and KEY_DOWN or KEY_UP}
-            else
-                order = {ay, ax, ax == KEY_LEFT and KEY_RIGHT or KEY_LEFT}
+            if math.max(sepx, sepy) < margin then
+                local hx, hy = px + 8, py + 12
+                local cx, cy = rx + w / 2, ry + h / 2
+                local ax = hx < cx and KEY_LEFT or KEY_RIGHT
+                local ay = hy < cy and KEY_UP or KEY_DOWN
+                local order
+                if sepx >= sepy then
+                    order = {ax, ay, ay == KEY_UP and KEY_DOWN or KEY_UP}
+                else
+                    order = {ay, ax, ax == KEY_LEFT and KEY_RIGHT or KEY_LEFT}
+                end
+                for _, key in ipairs(order) do
+                    if can_step(px, py, key) then return key end
+                end
+                return nil
             end
-            for _, key in ipairs(order) do
-                if can_step(px, py, key) then return key end
-            end
-            return nil
         end
     end
     return nil
@@ -2271,6 +2281,152 @@ function giant_orbit_step(px, py, aim, retreat)
     return retreat
 end
 
+-- #1115: a Fold Star of depth 2-3 blooms tendrils in BG tiles (fold_bloom.c,
+-- #263). A hot cell costs a half-heart, never the last. The bot had no model
+-- of it, and in the Ember room 54 a stand-off that flipped UP/DOWN on the
+-- midline stood on an arm for the whole bloom and took a hit every i-frame
+-- cycle. The bloom is a timed window like the Star's damage window, so the
+-- bot plans across the whole bloom, not frame by frame: input that keeps the
+-- hero clear until the bloom ends passes unchanged; input that would step
+-- onto a cell that goes hot before the end is held; a hero standing on such
+-- a cell walks to the nearest spot that stays clear and holds there. Frame-
+-- by-frame sidesteps moved the hero more and added deaths (lane6's #1115
+-- attempts). Cell timing, arm stagger and the vein band mirror fold_bloom.c
+-- exactly; wall clipping is ignored, which only costs a little room.
+BLOOM_GUARD = os.getenv("QUINTRA_BOT_BLOOM_GUARD") ~= "0"
+BLOOM_ARM_LEVEL = {1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3}
+BLOOM_ARM_STEP = {1, 2, 3, 1, 2, 1, 2, 1, 1, 1, 1}
+BLOOM_ARM_KIND = {4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4}
+-- fold_bloom.c cell_lookup: [|dx| * 8 + |dy|] -> 1-based cell index.
+BLOOM_CELL = {}
+do
+    local dx = {1, 2, 3, 2, 1, 4, 5, 0, 2, 6, 4}
+    local dy = {1, 2, 3, 4, 5, 2, 1, 4, 6, 2, 0}
+    for c = 1, 11 do BLOOM_CELL[dx[c] * 8 + dy[c]] = c end
+end
+BLOOM_PLANS = {
+    [2] = {grow={28, 60}, retract={100, 92}, total=112},
+    [3] = {grow={28, 60, 88}, retract={132, 124, 116}, total=144},
+}
+BLOOM_HURT = {{8, 12}, {5, 10}, {11, 10}, {5, 14}, {11, 14}}
+BLOOM_ESCAPE_PX = 32
+
+function bloom_arm_time(arm, u)
+    if u < arm then return 0 end
+    return u - arm - (u - arm) % 4
+end
+
+-- Blooming stars whose arms can reach the hero: {cx, cy, depth, plan, u}.
+function bloom_stars(px, py)
+    local out = {}
+    if EN == 0 or not BLOOM_GUARD then return out end
+    for i = 0, 31 do
+        local p = EN + i * 28
+        if emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
+            and emu:read8(p + 17) == 11 then
+            local flags = emu:read8(p + 22)
+            local depth = math.floor(flags / 2) % 4
+            local plan = BLOOM_PLANS[depth]
+            local cx, cy = emu:read8(p + 19), emu:read8(p + 20)
+            if math.floor(flags / 64) % 2 == 1 and plan
+                and math.abs(math.floor((px + 8) / 8) - cx) <= 9
+                and math.abs(math.floor((py + 12) / 8) - cy) <= 9 then
+                local u = plan.total - 1 - emu:read8(p + 18)
+                -- Hits stop when level 1 retracts (fold_bloom_tick).
+                if u < plan.retract[1] then
+                    out[#out + 1] = {cx=cx, cy=cy, depth=depth, plan=plan, u=u}
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Is pixel (x, y) hot at some frame in [u0, u1] (fold_bloom.c sample_hot)?
+function bloom_point_hot(star, x, y, u0, u1)
+    local dx = math.floor(x / 8) - star.cx
+    local dy = math.floor(y / 8) - star.cy
+    local arm, kind = 0
+    if dx < 0 then arm = arm + 1; dx = -dx end
+    if dy > 0 then arm = arm + 2 else dy = -dy end
+    if dx > 6 or dy > 6 then return false end
+    local c = BLOOM_CELL[dx * 8 + dy]
+    if not c or BLOOM_ARM_LEVEL[c] > star.depth then return false end
+    local l = BLOOM_ARM_LEVEL[c]
+    local hot0 = star.plan.grow[l] + (BLOOM_ARM_STEP[c] - 1) * 4
+    local hot1 = star.plan.retract[l] - 1
+    -- arm_time never decreases, so its range over [u0, u1] is its ends.
+    if bloom_arm_time(arm, u1) < hot0 or bloom_arm_time(arm, u0) > hot1 then
+        return false
+    end
+    kind = BLOOM_ARM_KIND[c]
+    if arm == 1 or arm == 2 then kind = 7 - kind end
+    local rx, ry = x % 8, y % 8
+    local d = kind == 3 and (rx - ry) or (rx + ry - 7)
+    return math.abs(d) <= 1
+end
+
+-- Does any hurt point of a hero at (x, y) touch a hot cell between `ahead`
+-- frames from now and the end of every bloom's hit window?
+function bloom_spot_hit(stars, x, y, ahead)
+    for _, s in ipairs(stars) do
+        local u0 = s.u + ahead
+        local u1 = s.plan.retract[1] - 1
+        if u0 <= u1 then
+            for _, o in ipairs(BLOOM_HURT) do
+                if bloom_point_hot(s, x + o[1], y + o[2], u0, u1) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+BLOOM_DIRS = {{KEY_RIGHT, 1, 0}, {KEY_LEFT, -1, 0},
+              {KEY_DOWN, 0, 1}, {KEY_UP, 0, -1}}
+
+function bloom_keys(px, py, keys)
+    local stars = bloom_stars(px, py)
+    if #stars == 0 then return keys end
+    local function held(key) return math.floor(keys / key) % 2 == 1 end
+    local nx, ny = px, py
+    if held(KEY_RIGHT) then nx = nx + 1 elseif held(KEY_LEFT) then nx = nx - 1 end
+    if held(KEY_DOWN) then ny = ny + 1 elseif held(KEY_UP) then ny = ny - 1 end
+    local ab = keys % 4  -- A and B only: a lined-up shot still fires
+    -- A step is judged from this frame on: whether the cart moves the hero
+    -- before or after the bloom's tick, the new spot is clear either way.
+    if not bloom_spot_hit(stars, nx, ny, 0) then return keys end
+    if not bloom_spot_hit(stars, px, py, 0) then
+        -- Keep the clear axis of a diagonal input, else hold the spot.
+        if nx ~= px and not bloom_spot_hit(stars, nx, py, 0) then
+            return ab + (nx > px and KEY_RIGHT or KEY_LEFT)
+        end
+        if ny ~= py and not bloom_spot_hit(stars, px, ny, 0) then
+            return ab + (ny > py and KEY_DOWN or KEY_UP)
+        end
+        return ab
+    end
+    -- On a cell that goes hot before the end: walk to the nearest spot clear
+    -- for the rest of the bloom. Prefer the input's own direction on a tie.
+    local best, best_n = nil, BLOOM_ESCAPE_PX + 1
+    for _, d in ipairs(BLOOM_DIRS) do
+        local x, y = px, py
+        for n = 1, best_n - 1 do
+            if not can_step(x, y, d[1]) then break end
+            x, y = x + d[2], y + d[3]
+            if body_on_spike(x, y) then break end
+            if not bloom_spot_hit(stars, x, y, n - 1) then
+                if n < best_n or (n == best_n and held(d[1])) then
+                    best, best_n = d[1], n
+                end
+                break
+            end
+        end
+    end
+    return best and (ab + best) or keys
+end
+
 -- Fold Stars are hazardous even while another enemy sorts as the primary
 -- target. Their expanded core is invulnerable and sheds echo pressure, so a
 -- player controller needs to yield space before that core reaches contact
@@ -2740,6 +2896,8 @@ function puzzle_phase_fixture_at(tx, ty)
     return false
 end
 
+-- The farthest the hero's feet move in one frame (#1161).
+FIXTURE_STEP_MARGIN = 2
 function exact_body_goal_step(px, py, goal_x, goal_y)
     local stride = QUINTRA_ARENA_W
     local max_player_x = QUINTRA_ARENA_W - 16
@@ -2794,9 +2952,26 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
             local dir = CARD_KEYS[d]
             local nx, ny = x + CARD_DX[d], y + CARD_DY[d]
             local next_key = ny * stride + nx
-            local feet_tx = math.floor((nx + 8) / 8)
-            local feet_ty = math.floor((ny + 12) / 8)
-            local crosses_other_fixture = fixture[feet_ty * 64 + feet_tx]
+            -- #1161: the hero moves up to FIXTURE_STEP_MARGIN px a frame
+            -- (Picsean 1.75), so it can run past a one-pixel turn. A route
+            -- that turned at x=87 just short of a phase plate ran on to 88
+            -- with its feet on the plate: a wrong note that replays the
+            -- echo, on every attempt, for 40,000 frames (stage-9 room 213).
+            -- So a step may not head into another fixture within one
+            -- frame's travel. Only the heading is probed: a margin all
+            -- round hemmed in a hero standing beside a plate, and the
+            -- room-wide "unreachable" cache then froze the route for good.
+            local crosses_other_fixture = false
+            for probe = 0, FIXTURE_STEP_MARGIN, FIXTURE_STEP_MARGIN do
+                local feet_tx = math.floor((nx + CARD_DX[d] * probe + 8) / 8)
+                local feet_ty = math.floor((ny + CARD_DY[d] * probe + 12) / 8)
+                -- fixture (built above) already leaves out the start and
+                -- goal feet tiles.
+                if fixture[feet_ty * 64 + feet_tx] then
+                    crosses_other_fixture = true
+                    break
+                end
+            end
             if nx >= 0 and nx <= max_player_x and ny >= 0 and ny <= max_player_y
                 and not seen[next_key] and can_step(x, y, dir)
                 and not body_on_spike(nx, ny) and not crosses_other_fixture then
@@ -8108,6 +8283,7 @@ while frames < LIMIT do
         and (not target or target.kind ~= 11)
         and fold_star_guard(px, py) or nil
     if fold_guard_keys ~= nil then keys = fold_guard_keys end
+    if world_mode == 0 and dodge_phase == 0 then keys = bloom_keys(px, py, keys) end
     -- This final override comes after generic bullet dodges and unsticks so a
     -- one-frame evasive input cannot erase the final boss's only safe route.
     -- It applies to this specific announced phase, never to ordinary bosses.
@@ -8209,8 +8385,13 @@ while frames < LIMIT do
         -- World traversal deliberately clears `target` so combat does not
         -- become mandatory, but debug output still needs the nearest hostile
         -- to explain an overworld hit or an avoidance choice.
+        --
+        -- Only call pure readers here (#1171). door_step and target_step keep
+        -- route caches, target_step_reached and law_wanted, so asking them
+        -- for a debug field changed the next frames' inputs: stage-9 hold 11
+        -- won with QUINTRA_BALANCE_DEBUG=1 and lost without it.
         local debug_target = target or overworld_threat
-        debug_log(string.format("BOTDBG f=%d room=%d world=%d:%d sealed=%d hp=%d mp=%d ifr=%d charge=%d hitstop=%d face=%d acc=%d pos=%d:%02X,%d:%02X cam=%d,%d target=%s keys=%02X door=%02X route=%02X routeok=%d step=%d%d%d%d leech=%d shake=%d orb=%d spike=%d",
+        debug_log(string.format("BOTDBG f=%d room=%d world=%d:%d sealed=%d hp=%d mp=%d ifr=%d charge=%d hitstop=%d face=%d acc=%d pos=%d:%02X,%d:%02X cam=%d,%d target=%s keys=%02X step=%d%d%d%d leech=%d shake=%d orb=%d spike=%d",
             frames, room, world_mode, world_screen,
             SEALED ~= 0 and emu:read8(SEALED) or 0,
             hp, mp, iframes, active_charge,
@@ -8227,11 +8408,6 @@ while frames < LIMIT do
                 no_damage_frames)
                 or (loot and string.format("loot:%d,%d", loot.x, loot.y)
                     or (shop and string.format("shop:%d,%d", shop.x, shop.y) or "door")), keys,
-            door_step(px, py),
-            target and target_step(px, py, target.x, target.y, 0,
-                weapon_route_tiles(held_style)) or 0,
-            target and can_step(px, py, target_step(px, py, target.x, target.y, 0,
-                weapon_route_tiles(held_style))) and 1 or 0,
             can_step(px, py, KEY_LEFT) and 1 or 0,
             can_step(px, py, KEY_RIGHT) and 1 or 0,
             can_step(px, py, KEY_UP) and 1 or 0,

@@ -77,6 +77,14 @@ jobs:
           node tools/test_itch_pad_calibration.mjs web/itch/player.js
           node tools/test_itch_telemetry.mjs web/itch/player.js
 
+      # #1142: the release's itch step downloads butler. Fetch and verify the
+      # same pinned build here (no key, no push) so a moved host or a changed
+      # archive fails a PR, not the next release tag.
+      - name: Butler fetch for the itch release step (dry run)
+        run: |
+          tools/fetch_butler.sh "$RUNNER_TEMP/butler"
+          "$RUNNER_TEMP/butler/butler" -V
+
   rom:
     name: ROM build and cart smoke
     runs-on: ubuntu-24.04
@@ -103,6 +111,9 @@ jobs:
 
       - name: Scripts never hard-code /tmp (#1073)
         run: python3 scripts/check_no_tmp.py
+
+      - name: Auto release tag picks one due tag, never a reused beta
+        run: python3 tools/test_release_tag.py
 
       - name: Pilot WALKABLE matches the cart's room_tile_walkable (#861)
         run: python3 scripts/test_pilot_walkable.py
@@ -132,6 +143,10 @@ jobs:
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_stall_fixes.py
       - name: PyBoy pilot breaks a 1-2 px route shuttle (#975)
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_dither.py
+      - name: PyBoy pilot keeps a giant orbit's side, routes to a Mirror Moth's meeting point, skips a Sun puzzle with no lattice (#1146)
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_stall_1146.py
+      - name: PyBoy pilot's Sun Lattice solver gives up an unreachable stance, waits out a vane's debounce (#1164)
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_sun_1164.py
       - name: PyBoy pilot fires only down lanes a real shot travels, every kit on the retreat beat (#977, #978)
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_lane_path.py
 
@@ -270,6 +285,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_post_defeat.py
 
+      - name: PyBoy stage-4 arena loop pass does not slow down (#1075)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_arena_frame_time.py
+
       - name: PyBoy secret door seal
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_secret_door_seal.py
@@ -306,6 +325,8 @@ jobs:
         run: uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
       - name: Balance bot gives up on a sleeper it cannot get closer to (#962)
         run: uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
+      - name: Balance bot keeps out of a Fold Star bloom for its window (#1115)
+        run: uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
       - name: Fixed-room A/B harness scores replays (#203)
         run: uv run --quiet python scripts/test_room_harness.py
       - name: qa_sweep knows every solid tile (no false unknown_tile)
@@ -330,6 +351,10 @@ jobs:
 
       - name: PyBoy post-boss Riftwild landing (all heroes, feet-clear spawn)
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_boss_exit_landing.py
+
+      - name: PyBoy Boss Rush arrivals stay clear of every boss
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_rush_spawn_gap.py
 
       - name: PyBoy Cinder Rex pose
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -407,6 +432,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_picsean_tide_vortex.py
 
+      - name: PyBoy max-Will levels (Picsean L1-L4)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_will_max_levels.py
+
       - name: PyBoy max-Will v2 arts
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_will_max_v2.py
@@ -445,6 +474,10 @@ jobs:
       - name: PyBoy Riftwild dens
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_riftwild_dens.py
+
+      - name: PyBoy Riftwild field secrets
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_riftwild_secrets.py
 
       - name: PyBoy secret merchants (Veil vaults and Riftwild caves)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'

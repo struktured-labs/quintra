@@ -18,6 +18,7 @@ scripts/test_balance_rush_continue.py
 scripts/test_bane_brute.py
 scripts/test_basilisk_art.py
 scripts/test_basilisk_tanky.py
+scripts/test_basilisk_pillar.py
 scripts/test_bank1_obj_owners.py
 scripts/test_basilisk_laser.py
 scripts/test_bellwarden.py
@@ -41,6 +42,9 @@ scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
 scripts/test_boss_rush.py
+scripts/test_hue_mimic.py
+scripts/test_pilot_hue_mimic.py
+scripts/test_rush_gift_screen.py
 scripts/test_lcd_on_transitions.py
 scripts/test_rush_hero_hp.py
 scripts/test_boss_shot_facing.py
@@ -127,6 +131,7 @@ scripts/test_fold_star_bloom.py
 scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
 scripts/test_fold_star_sleep.py
+scripts/test_wave_site_law.py
 scripts/test_leybeam.py
 scripts/test_lore_copy.py
 scripts/test_pgm_demo.py
@@ -164,6 +169,7 @@ scripts/test_medium_cinder.py
 scripts/test_melee_visual.py
 scripts/test_meta_saturation.py
 scripts/test_miniboss_spawn_reach.py
+scripts/test_spawn_reachable_scan.py
 scripts/test_mire_ring.py
 scripts/test_mission_graph.py
 scripts/test_music.py
@@ -171,6 +177,10 @@ scripts/test_no_basilisk_in_sun_lattice.py
 scripts/test_no_roulette_in_merchant_rooms.py
 scripts/test_note_palette_handoff.py
 scripts/test_oam_guard_bank2_reads.py
+scripts/test_oam_line_cap_all.py
+scripts/test_oam_cap_will_art.py
+scripts/test_oam_cap_holes.py
+scripts/test_oam_cap_pack.py
 scripts/test_oath_arts.py
 scripts/test_oath_continue.py
 scripts/test_odd_monsters.py
@@ -198,6 +208,7 @@ scripts/test_reaper_cues.py
 scripts/test_reaper_link.py
 scripts/test_reaper_performance.py
 scripts/test_reaper_respec.py
+scripts/test_reaper_scythe_lethal.py
 scripts/test_records_crown.py
 scripts/test_regional_riftwild.py
 scripts/test_reinforcement_caller.py
@@ -220,6 +231,7 @@ scripts/test_rime_room.py
 scripts/test_ferry_room.py
 scripts/test_tone_room.py
 scripts/test_room_respawn.py
+scripts/test_room_partial_respawn.py
 scripts/test_run_clock.py
 scripts/test_rush_card.py
 scripts/test_rush_parity.py
@@ -239,6 +251,7 @@ scripts/test_speed_cap.py
 scripts/test_spiral_table.py
 scripts/test_sprite_audit_fixes.py
 scripts/test_sram_garbage_boot.py
+scripts/test_shim_waits_for_main.py
 scripts/test_stage8_sigil_path.py
 scripts/test_stage_archetypes.py
 scripts/test_stage_entry_pacing.py
@@ -266,7 +279,11 @@ scripts/test_trap_boss_unstick.py
 scripts/test_unlock_feedback.py
 scripts/test_vampiric_sigil.py
 scripts/test_vault_hand.py
+scripts/test_foyer_warp_puzzle.py
 scripts/test_veil_magus.py
+scripts/test_veil_magus_reappear.py
+scripts/test_basilisk_wall.py
+scripts/test_law_toggle_settles_bodies.py
 scripts/test_victory.py
 scripts/test_village_chart.py
 scripts/test_vignette_walkin.py
@@ -282,6 +299,7 @@ scripts/test_will_cap_notice.py
 scripts/test_will_ready_cue.py
 scripts/test_pack_slots.py
 scripts/test_will_max.py
+scripts/test_will_wash_frame.py
 scripts/test_will_sfx.py
 scripts/test_will_tiers.py
 scripts/test_wolfkin_forms.py
@@ -294,9 +312,19 @@ scripts/test_picsean_mending.py
 scripts/test_corvin_full_health.py
 scripts/test_pilot_shuttle_column.py
 scripts/test_pilot_dead_end_target.py
+scripts/test_pilot_rune_guard.py
+scripts/test_pilot_spike_edge.py
+scripts/test_pilot_prism_door_lip.py
 scripts/test_toxic_veil.py
 scripts/test_law_switch_hitbox.py
+scripts/test_pilot_fold_star_window.py
+scripts/test_pilot_dither_1186.py
+scripts/test_pilot_fading_floor.py
+scripts/test_pilot_room201.py
+scripts/test_pilot_stale_fold_band.py
 scripts/test_qa_sweep_pos_stall.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
 scripts/test_qa_sweep_tone.py
+scripts/test_court_frame_time.py
+scripts/test_riftwild_frame_time.py

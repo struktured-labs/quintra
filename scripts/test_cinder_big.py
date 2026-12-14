@@ -21,6 +21,8 @@ F_DL, F_TTL = addr("_cinder_fire_delay"), addr("_cinder_fire_ttl")
 OAM_END, OAM_LIMIT = addr("_cinder_oam_end"), addr("_cinder_oam_limit")
 ORIGIN_X, ORIGIN_Y = addr("_room_bg_origin_x"), addr("_room_bg_origin_y")
 CAM_X, CAM_Y = addr("_room_camera_x"), addr("_room_camera_y")
+DAMAGE_OPEN = addr("_cinder_damage_open")
+REX_OPEN = 120          # an open Slag Spit beat on Normal (#1119)
 
 
 def sprite(pb, i):
@@ -37,6 +39,12 @@ def bg(pb, bank, x, y):
 
 
 SYNC = None   # LoopSync for the fight: pokes and reads at a fixed loop point
+
+
+# A quiet, closed Slag Spit beat: no shot (28, 68) and before the head opens
+# (Normal 80 since #1094, Easy 64). An open head is also an ordinary
+# targetable body, so it would not test the Rex's own contact box or armor.
+REX_CLOSED = 50
 
 
 def freeze(pb, boss, pattern, timer, hp=110, clear=True):
@@ -224,7 +232,7 @@ def main():
         if pb.memory[CINDER_PHASE] == 2:
             break
     assert pb.memory[CINDER_PHASE] == 2, "Rex never unfolded"
-    hold(pb, boss, 3, 1, 100)
+    hold(pb, boss, 3, 1, REX_CLOSED)
     assert pb.memory[OAM_END] == 4 and pb.memory[OAM_LIMIT] == 16
     vis, x0, y0, x1, y1 = rex_box(pb)
     assert len(vis) == 24, f"Rex is not a 6x4 body: {len(vis)} sprites"
@@ -236,26 +244,35 @@ def main():
     flip = vis[0][3] & 0x20
     tail_x = x0 + 4 if flip else x1 - 8
     shot = place_player_shot(pb, tail_x, y0 + 14)
-    hold(pb, boss, 2, 1, 100, clear=False)
+    hold(pb, boss, 2, 1, REX_CLOSED, clear=False)
     assert not (pb.memory[shot + 1] & 1), "shot passed through Rex's tail armor"
 
     # Contact: the body centre hurts; 2px past the drawn box never does.
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-    assert take_hit(pb, boss, cx, cy, 1, 100), "Rex body centre did not hurt"
-    assert not take_hit(pb, boss, x1 + 2, cy, 1, 100), "air beside Rex hurt"
-    assert not take_hit(pb, boss, cx, y1 + 6, 1, 100), "air below Rex's feet hurt"
+    assert take_hit(pb, boss, cx, cy, 1, REX_CLOSED), "Rex body centre did not hurt"
+    assert not take_hit(pb, boss, x1 + 2, cy, 1, REX_CLOSED), "air beside Rex hurt"
+    assert not take_hit(pb, boss, cx, y1 + 6, 1, REX_CLOSED), "air below Rex's feet hurt"
     # 36x24 contact box, biased down: a dropped 8px edge column or the top
     # spikes never hurt; just inside the box does.
-    assert not take_hit(pb, boss, x0 + 5, cy, 1, 100), "Rex's left edge column hurt"
-    assert not take_hit(pb, boss, x1 - 6, cy, 1, 100), "Rex's right edge column hurt"
-    assert not take_hit(pb, boss, cx, y0 - 3, 1, 100), "Rex's top spikes hurt"
-    assert take_hit(pb, boss, x0 + 7, cy, 1, 100), "Rex contact box lost its body"
+    assert not take_hit(pb, boss, x0 + 5, cy, 1, REX_CLOSED), "Rex's left edge column hurt"
+    assert not take_hit(pb, boss, x1 - 6, cy, 1, REX_CLOSED), "Rex's right edge column hurt"
+    assert not take_hit(pb, boss, cx, y0 - 3, 1, REX_CLOSED), "Rex's top spikes hurt"
+    assert take_hit(pb, boss, x0 + 7, cy, 1, REX_CLOSED), "Rex contact box lost its body"
+    # #1119: an open head (beat 120 on Normal: open since #1094 at 80) makes the anchor targetable, but its generic hitbox must
+    # not add contact outside the same 36x24 box.
+    hold(pb, boss, 3, 1, REX_OPEN)
+    assert pb.memory[DAMAGE_OPEN], f"Rex's head is not open at beat {REX_OPEN}"
+    assert take_hit(pb, boss, cx, cy, 1, REX_OPEN), "open Rex body centre did not hurt"
+    assert not take_hit(pb, boss, x0 + 5, cy, 1, REX_OPEN), "open Rex's left edge column hurt"
+    assert not take_hit(pb, boss, x1 - 6, cy, 1, REX_OPEN), "open Rex's right edge column hurt"
+    assert not take_hit(pb, boss, cx, y0 - 3, 1, REX_OPEN), "open Rex's top spikes hurt"
+    assert not take_hit(pb, boss, x1 + 2, cy, 1, REX_OPEN), "air beside the open Rex hurt"
     place_player(pb, 40, 112)
 
     # ---- Kiln Stomp: five 24x24 pools around the champion, painted in BG.
     for i in range(8):
         pb.memory[F_TTL + i] = 0
-    hold(pb, boss, 4, 1, 100)
+    hold(pb, boss, 4, 1, REX_CLOSED)
     place_player(pb, 120, 96)
 
     def floor(pb):
@@ -290,9 +307,9 @@ def main():
             return
         t0 = bg(pb, 0, tx + 1, ty + 1)
         states.append((pb.memory[F_DL + i], "lit" if t0 >= 68 else "ring"))
-        freeze(pb, boss, 1, 100)
+        freeze(pb, boss, 1, REX_CLOSED)
 
-    freeze(pb, boss, 1, 100)
+    freeze(pb, boss, 1, REX_CLOSED)
     SYNC.run(FLASH + 6, watch)
     runs = [st for k, (_, st) in enumerate(states) if k == 0 or st != states[k - 1][1]]
     assert runs == ["ring", "lit", "ring", "lit"], (
@@ -303,14 +320,14 @@ def main():
     for x, y in cells:
         assert 68 <= bg(pb, 0, x, y) <= 71, f"lit flame not painted at {(x, y)}"
     left, top = tx * 8, ty * 8
-    assert take_hit(pb, boss, left + 12, top + 12, 1, 100), "lit pool centre did not burn"
-    assert take_hit(pb, boss, left + 3, top + 21, 1, 100), "lit pool corner did not burn"
-    assert not take_hit(pb, boss, left - 1, top + 12, 1, 100), "fire left of the square burned"
-    assert not take_hit(pb, boss, left + 12, top + 25, 1, 100), "fire below the square burned"
+    assert take_hit(pb, boss, left + 12, top + 12, 1, REX_CLOSED), "lit pool centre did not burn"
+    assert take_hit(pb, boss, left + 3, top + 21, 1, REX_CLOSED), "lit pool corner did not burn"
+    assert not take_hit(pb, boss, left - 1, top + 12, 1, REX_CLOSED), "fire left of the square burned"
+    assert not take_hit(pb, boss, left + 12, top + 25, 1, REX_CLOSED), "fire below the square burned"
 
     # Expiry restores the exact floor (tile and attribute) under every pool.
     pb.memory[F_TTL + i] = 2
-    hold(pb, boss, 4, 1, 100)
+    hold(pb, boss, 4, 1, REX_CLOSED)
     assert not any(pb.memory[F_TTL + k] for k in range(8))
     after = SYNC.read(floor)
     changed = [c for c, v in snapshot.items() if after[c] != v]
@@ -332,7 +349,7 @@ def main():
         put16(pb, boss + 3, want + off)
         put16(pb, boss + 7, 52)
         place_player(pb, 30 if side == "left" else W - 30, 116)
-        hold(pb, boss, 8, 1, 100)
+        hold(pb, boss, 8, 1, REX_CLOSED)
         bx = (pb.memory[boss + 3] | pb.memory[boss + 4] << 8) - off
         by = (pb.memory[boss + 7] | pb.memory[boss + 8] << 8) - 9
         assert bx == want, f"Rex body not against the {side} wall: x={bx}"
@@ -360,11 +377,11 @@ def main():
             assert all(pb.memory[F_DL + k] >= WARN_P2 - 2 for k in live)
             for k in range(8):
                 pb.memory[F_TTL + k] = 1
-            hold(pb, boss, 2, 1, 100)
+            hold(pb, boss, 2, 1, REX_CLOSED)
     for k, v in zip((3, 4, 7, 8), home):
         pb.memory[boss + k] = v
     place_player(pb, 120, 116)
-    hold(pb, boss, 8, 1, 100)
+    hold(pb, boss, 8, 1, REX_CLOSED)
 
     # ---- Furnace Breath: the wall passes behind the body, and every lane
     # sprite is ahead of the Rex block in OAM, so a crowded scanline drops a

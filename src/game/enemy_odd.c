@@ -30,6 +30,7 @@
 #include "game/enemy_def.h"
 #include "game/enemy_odd.h"
 #include "game/entity.h"
+#include "game/hue_mimic.h"
 #include "game/pack_alpha.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -743,6 +744,8 @@ void odd_monster_update(entity_t *e, const enemy_def_t *def) BANKED {
     /* Two-frame body; the tell holds frame B. */
     e->sprite_tile = (u8)(def->sprite_set
         + ((PHASE == 1 || ((entity_anim_counter >> 4) & 1)) ? 4 : 0));
+    /* The Hue Mimic picks its own frame and colour (hue_mimic.c). */
+    if (e->ai_data[0] == ENEMY_HUE_MIMIC) hue_mimic_tick(e, def->ai_p2);
     switch (def->ai_p0) {
         case ODD_MOVE_LEAP:        leap_tick(e, def, owner);     break;
         case ODD_MOVE_WALL_HUG:    wall_hug_tick(e, def, owner); break;
@@ -1011,4 +1014,5 @@ void odd_monsters_post_spawn(void) BANKED {
             }
         }
     }
+    hue_mimic_room_enter();
 }

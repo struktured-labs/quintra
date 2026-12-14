@@ -31,9 +31,12 @@
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
 // and Easy); the average-tier pilot could not win them.
 // #202: stages 4-9 joined the table; 100 keeps that Colossus's full HP.
+// #1094: stage 3 keeps 24 (was 27: 64 -> 57 HP). With the Rex's wider
+// window this takes average-tier Normal timeouts under 10%; neither change
+// alone does.
 #define COLOSSUS_HP_STAGES 9
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 32, 27,  75, 45, 40,  40, 45, 20 };
+    40, 32, 24,  75, 45, 40,  40, 45, 20 };
 
 u8 procgen_current_room_is_boss;
 u8 procgen_current_room_is_large;
@@ -102,25 +105,6 @@ static void paint_shop_price(u8 tx, u8 price) {
     room_tilemap[10][tx]     = HUD_COIN;
     room_tilemap[10][tx + 1] = (price >= 10) ? (u8)(HUD_DIGIT_0 + price / 10) : HUD_BLANK;
     room_tilemap[10][tx + 2] = (u8)(HUD_DIGIT_0 + price % 10);
-}
-
-// Fixed miniboss bodies and escorts are placed after props have been laid
-// down. A hard-coded 2x2 origin can land behind a seeded pillar ring, creating
-// a sealed room with a live enemy that the player cannot reach or shoot.
-// Pick the nearest champion-sized cell in the player's marked reachable
-// component without consuming RNG, so procedural parity and room seeds stay
-// stable.
-static u8 escort_cell_open(u8 tx, u8 ty) {
-    if (tx < 1 || ty < 1 || tx + 1 >= ROOM_W - 1 || ty + 1 >= ROOM_H - 1) return 0;
-    // mark_spawn_reachable() uses bit 7 as temporary player-component
-    // metadata. An escort in another open cave island can still make a
-    // sealed room impossible, so its origin must carry that mark as well as
-    // owning a real 2x2 walkable footprint.
-    return (room_tilemap[ty][tx] & 0x80)
-        && room_tile_walkable((u8)(room_tilemap[ty][tx] & 0x7F))
-        && room_tile_walkable((u8)(room_tilemap[ty][tx + 1] & 0x7F))
-        && room_tile_walkable((u8)(room_tilemap[ty + 1][tx] & 0x7F))
-        && room_tile_walkable((u8)(room_tilemap[ty + 1][tx + 1] & 0x7F));
 }
 
 // Reachability marking runs in the pathfinding bank, but procgen owns the
@@ -273,41 +257,6 @@ static void open_world_thresholds(u8 edges) {
         room_tilemap[i][0] = BGT_PATH;
     if (edges & 0x02) for (i = 6; i <= 11; ++i)
         room_world_extension[i][10] = BGT_PATH;
-}
-
-static u8 escort_cell_unoccupied(u8 tx, u8 ty) {
-    u8 i;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        i16 ex, ey;
-        if (!(entities[i].flags & EF_ACTIVE) || entities[i].type != ENT_ENEMY) continue;
-        ex = FIX8_TO_INT(entities[i].x);
-        ey = FIX8_TO_INT(entities[i].y);
-        if (ex < 0 || ey < 0) continue;
-        {
-            u8 etx = (u8)((ex + 4) >> 3);
-            u8 ety = (u8)((ey + 4) >> 3);
-            if (tx < (u8)(etx + 2) && (u8)(tx + 2) > etx
-                && ty < (u8)(ety + 2) && (u8)(ty + 2) > ety) return 0;
-        }
-    }
-    return 1;
-}
-
-static u8 spawn_reachable_enemy(u8 eid, u8 preferred_x, u8 preferred_y) {
-    u8 tx, ty, best_x = 0, best_y = 0, found = 0, best_distance = 0xFF;
-    for (ty = 1; ty < ROOM_H - 2; ++ty) {
-        for (tx = 1; tx < ROOM_W - 2; ++tx) {
-            u8 dx, dy, distance;
-            if (!escort_cell_open(tx, ty) || !escort_cell_unoccupied(tx, ty)) continue;
-            dx = tx > preferred_x ? (u8)(tx - preferred_x) : (u8)(preferred_x - tx);
-            dy = ty > preferred_y ? (u8)(ty - preferred_y) : (u8)(preferred_y - ty);
-            distance = (u8)(dx + dy);
-            if (!found || distance < best_distance) {
-                best_x = tx; best_y = ty; best_distance = distance; found = 1;
-            }
-        }
-    }
-    return found ? enemy_spawn(eid, best_x, best_y) : 0xFF;
 }
 
 // Configure the compact Sentinel used by the early required miniboss rooms.
@@ -1509,7 +1458,7 @@ void procgen_generate_room_body(void) BANKED {
                             + stage_boss_hp[pow]);
                     if (entities[idx].hp > hp_cap) entities[idx].hp = hp_cap;
                     // #579/#661/#202: each Colossus keeps its stage's share
-                    // of that HP (stages 1-3: 220/240/240 -> 88/76/64;
+                    // of that HP (stages 1-3: 220/240/240 -> 88/76/57;
                     // 7-9: 230/150/220 -> 92/67/44), on Easy too so Easy
                     // stays the easier mode. Post-win descent stages (>= 9)
                     // keep the full cap.

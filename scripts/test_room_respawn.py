@@ -93,7 +93,7 @@ def dump_ring(pb, label):
           f"tags={tags} ids={ids} seqs={seqs} missions={missions}")
 
 
-def pick_combat_room(stage=0, seed=0xCAFE1234):
+def pick_combat_room(stage=0, seed=0xCAFE1234, min_pack=3):
     """Return a generated ordinary room that has a packed fight."""
     addrs = bind()
     size = dungeon_size(stage)
@@ -108,7 +108,7 @@ def pick_combat_room(stage=0, seed=0xCAFE1234):
         missions = mission_cells(pb)
         print(f"  sample local={local} room={room_of(pb)} enemies={n} puzzle={puzzle} "
               f"size={ww}x{wh} missions={missions}")
-        if n >= 3 and puzzle == 0 and local not in missions:
+        if n >= min_pack and puzzle == 0 and local not in missions:
             return pb, addrs, local
         pb.stop(save=False)
     raise SystemExit("no ordinary combat room found")

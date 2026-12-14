@@ -15,6 +15,9 @@ ROM = Path(os.environ.get('QUINTRA_TEST_ROM', ROOT / "rom/working/quintra.gbc"))
 NOI = ROM.with_suffix(".noi").read_text()
 WILL_OFFSET = 42
 LEVEL_OFFSET = 48
+# Max-Will mastery (player.maxwill_level / maxwill_xp, spec 2026-11-21).
+MAXWILL_OFFSET = 49
+MAXWILL_XP_OFFSET = 50      # u16 little-endian
 WILL_MAX = 90
 ENTITY_SIZE = 28
 
@@ -52,10 +55,13 @@ def put16(pb, address, value):
     pb.memory[address + 1] = (value >> 8) & 0xFF
 
 
-def boot(class_id, clock=None):
+def boot(class_id, clock=None, maxwill=4):
     """Boot into the first room as class_id. clock, when given, pins
     loop_frame_counter at the class-select A, which seeds the run: tests can
-    then judge a chosen dungeon instead of whatever menu timing gives."""
+    then judge a chosen dungeon instead of whatever menu timing gives.
+
+    A run starts at max-Will L1. maxwill (default 4) seeds the cap so the
+    MAX contracts judge the full shipped art; None keeps the run's own."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     press(pb, "start")
@@ -77,6 +83,9 @@ def boot(class_id, clock=None):
     wait_room_shown(pb, after=26, each=mute)
     assert pb.memory[SCREEN] == 5 and pb.memory[PLAYER] == class_id
     mute_vignettes(pb, ROM)
+    if maxwill is not None:
+        pb.memory[PLAYER + MAXWILL_OFFSET] = maxwill
+        put16(pb, PLAYER + MAXWILL_XP_OFFSET, 0)
     return pb
 
 

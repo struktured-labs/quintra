@@ -9,7 +9,9 @@
 #include "game/dungeon_law.h"
 #include "game/law_lock.h"
 #include "game/player.h"
+#include "game/entity.h"
 #include "game/procgen.h"
+#include "game/procgen_spawn.h"
 #include "game/puzzle.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -138,11 +140,32 @@ static u8 law_switch_at(u8 tx, u8 ty) {
     return law_room_has_switch() && tx == LAW_SWITCH_X && ty == LAW_SWITCH_Y;
 }
 
+// #1147: the live toggle moves the wall's opening, and the new wall can close
+// over a body standing in the old one (a sleeping Shade in stage-8 room 174
+// stood inside a pillar until it woke). A body that fitted before the rewrite
+// and does not after moves to the nearest cell its spawn rule accepts, the
+// same search a mid-room spawn uses (procgen_settle_spawn, #1098).
+static u32 law_bodies_clear(void) {
+    u8 i;
+    u32 mask = 0;
+    for (i = 0; i < MAX_ENTITIES; ++i)
+        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY
+            && procgen_spawn_clear(i))
+            mask |= (u32)1 << i;
+    return mask;
+}
+
 static u8 law_try_toggle_at(u8 tx, u8 ty) {
+    u32 before;
+    u8 i;
     if (!law_switch_at(tx, ty)) return 0;
+    before = law_bodies_clear();
     run_state.dungeon_law ^= DUNGEON_LAW_STATE_BIT;
     if (law_lock_has_altar) dungeon_law_apply_room(1);
     else law_apply_room(1);
+    for (i = 0; i < MAX_ENTITIES; ++i)
+        if ((before & ((u32)1 << i)) && !procgen_spawn_clear(i))
+            procgen_settle_spawn(i);
     dungeon_law_toggle_pending = 1;
     return 1;
 }

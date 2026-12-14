@@ -12,6 +12,7 @@
 #include "game/enemy_new_draw.h"
 #include "game/entity.h"
 #include "game/lattice_guards.h"
+#include "game/basilisk_place.h"
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/puzzle.h"
@@ -115,7 +116,11 @@ static void veil_magus_tick(entity_t *e, const enemy_def_t *def) {
                 adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
                 ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
                 if (adx + ady < 24) continue;
-                if (!walkable_px(nx, ny)) continue;
+                /* The spawn rule (enemy_spawn_position_clear: the hero's
+                   pose test for ids from Facet Ram on). One probe at
+                   (nx+4, ny+4) let the 16 px figure reappear over a pillar
+                   or the border wall. */
+                if (!room_player_position_clear(nx, ny)) continue;
                 e->x = FIX8(nx);
                 e->y = FIX8(ny);
                 e->flags |= EF_ON_SCREEN;
@@ -443,14 +448,8 @@ u8 leybeam_hits_player(void) {
     return 0;
 }
 
-/* Body-aware drift: the 32x32 body (x-8..x+23, y-16..y+15) stays on
-   floor, so the head never pokes through a wall. walkable_px tests the
-   tile under (x+4, y+4). */
-static u8 basilisk_clear(i16 x, i16 y) {
-    return walkable_px(x - 8, y - 16) && walkable_px(x + 16, y - 16)
-        && walkable_px(x - 8, y + 8) && walkable_px(x + 16, y + 8)
-        && walkable_px(x + 4, y - 4);
-}
+/* Basilisk placement (basilisk_body_clear, basilisk_settle) lives in
+   basilisk_place.c (#1176); it also covers #1185's one-tile pillar. */
 
 static void basilisk_face(entity_t *e) {
     u8 d = e->ai_data[3] & 3;
@@ -490,7 +489,7 @@ static void leybeam_tick(entity_t *e, const enemy_def_t *def) {
             u8 h = e->state & 3;
             i16 x = FIX8_TO_INT(e->x) + card_dx[h];
             i16 y = FIX8_TO_INT(e->y) + card_dy[h];
-            if (basilisk_clear(x, y)) { e->x = FIX8(x); e->y = FIX8(y); }
+            if (basilisk_body_clear(x, y)) { e->x = FIX8(x); e->y = FIX8(y); }
             else e->state = (u8)(rng_next_u8() & 3);
         }
         basilisk_face(e);
@@ -1068,9 +1067,7 @@ static void basilisk_to_themed(u8 slot) {
 }
 
 static void basilisk_setup(void) {
-    static const i8 nudge_x[8] = { 0, 8, -8, 0, 16, -16, 8, -8 };
-    static const i8 nudge_y[8] = { 8, 0, 0, 16, 8, 8, 16, 16 };
-    u8 i, k, kept = 0;
+    u8 i, kept = 0;
     u8 lattice = sun_lattice_room();
     for (i = 0; i < MAX_ENTITIES; ++i) {
         entity_t *e = &entities[i];
@@ -1088,14 +1085,7 @@ static void basilisk_setup(void) {
         e->ai_data[4] = 0;
         x = FIX8_TO_INT(e->x);
         y = FIX8_TO_INT(e->y);
-        if (basilisk_clear(x, y)) continue;
-        for (k = 0; k < 8; ++k) {
-            if (basilisk_clear(x + nudge_x[k], y + nudge_y[k])) {
-                e->x = FIX8(x + nudge_x[k]);
-                e->y = FIX8(y + nudge_y[k]);
-                break;
-            }
-        }
+        basilisk_settle(e, x, y);
     }
 }
 
@@ -1185,30 +1175,20 @@ void new_monsters_foyer_warp(void) BANKED {
        SCREEN_ROOM, and the nested enter crashes the machine. post_spawn
        already despawns a Hand in the foyer. */
 }
-/* If the Hand is gone (entity_kill, slot reuse, or a kill that skipped
-   vault_hand_tick's PHASE-3 exits) the grab flag must not keep masking
-   the d-pad. room.c locks movement while this flag and new_monsters_in_room
-   are both set, and this draw pass used to treat the flag itself as proof
-   that a specialist is still live, so a stale grab could never clear. */
-static void vault_hand_sync_holding(void) {
-    u8 i;
-    if (!vault_hand_holding) return;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
-        if ((e->flags & EF_ACTIVE) && e->type == ENT_ENEMY
-            && e->hp && e->ai_data[0] == ENEMY_VAULT_HAND && PHASE == 3)
-            return;
-    }
-    vault_hand_holding = 0;
-}
-
 void new_monsters_draw(void) BANKED {
-    u8 i, live_beam = 0, bi, used = 0, any = 0;
-    vault_hand_sync_holding();
+    u8 i, bi, used = 0, any = 0;
+    entity_t *e;
+    nm_scan();                 /* the pass's one enemy scan (#1194) */
+    /* If the Hand is gone (entity_kill, slot reuse, or a kill that skipped
+       vault_hand_tick's PHASE-3 exits) the grab flag must not keep masking
+       the d-pad. room.c locks movement while this flag and new_monsters_in_room
+       are both set, and this draw pass used to treat the flag itself as proof
+       that a specialist is still live, so a stale grab could never clear. */
+    if (!(nm_scan_flags & NM_SCAN_HOLD)) vault_hand_holding = 0;
     /* A Basilisk's poses sit on the bank-1 bomb, roulette and weapon-glyph
        tiles (176..207, #1003). Once the room has none left, put those back.
        Its blast tiles stay loaded, which is what want 4 means. */
-    if (bas_art_have && bas_art_have != 4 && !basilisk_count()) {
+    if (bas_art_have && bas_art_have != 4 && !(nm_scan_flags & NM_SCAN_BAS)) {
         tiles_reload_item_fx_bank1();
         bas_art_have = 4;
     }
@@ -1219,18 +1199,7 @@ void new_monsters_draw(void) BANKED {
     if (leybeam_beam_live || vault_hand_holding || ley_flush
         || leybeam_flush_pending) any = 1;
     if (rime_live) any = 1;   /* Rime chamber actors use the extras pass */
-    if (!any) {
-        for (i = 0; i < MAX_ENTITIES; ++i) {
-            entity_t *e = &entities[i];
-            u8 id;
-            if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-            id = e->ai_data[0];
-            if (id >= ENEMY_VEIL_MAGUS && id <= ENEMY_NOX_BASILISK) {
-                any = 1;
-                break;
-            }
-        }
-    }
+    if (nm_scan_flags & NM_SCAN_SPEC) any = 1;
     if (!any && player_status_kind != QSTATUS_CONFUSION) {
         new_monsters_busy = 0;
         new_monsters_in_room = 0;
@@ -1245,24 +1214,15 @@ void new_monsters_draw(void) BANKED {
     }
     if (any) { new_monsters_busy = 1; new_monsters_in_room = 1; }
     fuse_bombs_tick();
-    if (leybeam_beam_live) {
-        for (i = 0; i < MAX_ENTITIES; ++i)
-            if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY
-                && is_basilisk(entities[i].ai_data[0]) && entities[i].hp)
-                live_beam = 1;
-        if (!live_beam) leybeam_clear_beam();
-    }
+    if (leybeam_beam_live && !(nm_scan_flags & NM_SCAN_BAS_LIVE))
+        leybeam_clear_beam();
     /* Shadow for a hunting Vault Hand, plus confusion swirl over the hero. */
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
-        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-        if (e->ai_data[0] == ENEMY_VAULT_HAND && (PHASE == 0 || PHASE == 1)) {
-            u8 sx = (u8)(e->ai_data[4] - room_camera_x + 8);
-            u8 sy = (u8)(e->ai_data[5] - room_camera_y + 16);
-            move_sprite(39, sx, sy);
-            set_sprite_tile(39, SPR_FX_IMPACT);
-            set_sprite_prop(39, 0);
-        }
+    if (nm_scan_shadow != 0xFF) {
+        e = &entities[nm_scan_shadow];
+        move_sprite(39, (u8)(e->ai_data[4] - room_camera_x + 8),
+            (u8)(e->ai_data[5] - room_camera_y + 16));
+        set_sprite_tile(39, SPR_FX_IMPACT);
+        set_sprite_prop(39, 0);
     }
     if (player_status_kind == QSTATUS_CONFUSION && !vault_hand_holding
         && !death_timer) {

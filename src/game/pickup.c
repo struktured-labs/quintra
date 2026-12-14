@@ -237,7 +237,8 @@ u8 pickup_spawn_bellkeeper(fix8_t x, fix8_t y) BANKED {
 u8 pickup_spawn_wayfarer(u8 stage, fix8_t x, fix8_t y) BANKED {
     u8 idx = pickup_spawn_resident(
         PICKUP_WAYFARER, SPR_TOWN_RESIDENT_BIG, 0x03, x, y);
-    if (idx != 0xFF) entities[idx].ai_data[1] = stage < 16 ? stage : 12;
+    if (idx != 0xFF)
+        entities[idx].ai_data[1] = stage < WAYFARER_TOPICS ? stage : 12;
     return idx;
 }
 
@@ -1397,12 +1398,15 @@ u8 pickup_check_player_collision(void) BANKED {
                                 hud_show_stat_gain(STAT_SPD,
                                     (u8)(player.spd - old_spd));
                                 player.hp_max = (u8)(player.hp_max - 2);
+                                // #1177: clamp where max HP drops. The item
+                                // text below runs frames, and HP sat above
+                                // max HP through it.
+                                if (player.hp > player.hp_max)
+                                    player.hp = player.hp_max;
                                 hud_show_stat_loss(STAT_HP, 2);
                                 // After its own words: a GEAR rise (#254)
                                 // reads last, never mid-description.
                                 grant_special_item(ITEM_ID_GLASS_FANG);
-                                if (player.hp > player.hp_max)
-                                    player.hp = player.hp_max;
                                 hud_redraw_hp();
                                 break;
                             }

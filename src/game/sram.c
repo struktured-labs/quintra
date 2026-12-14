@@ -17,6 +17,7 @@
 #include "game/sram.h"
 #include "game/status.h"
 #include "game/will.h"
+#include "game/will_levels.h"
 
 #define SRAM_BASE     ((volatile u8 *)0xA000)
 #define SAVE_VERSION  1
@@ -50,6 +51,7 @@
 #define PRE_OATH_PL_SIZE 43 // Will-era player layout before Oath selection
 #define PRE_WAYGEAR_PL_SIZE 44 // Pack layout before permanent traversal gear
 #define PRE_CURSE_PL_SIZE 46 // Waygear layout before appended run curses
+#define PRE_MAXWILL_PL_SIZE 49 // layout before the max-Will cap and XP
 
 void sram_migrate_run(u8 saved_rs) BANKED;
 
@@ -142,6 +144,12 @@ u8 sram_load_run(void) BANKED {
         player.will_level = WILL_LEVEL_CAP;
     if (player.will_level >= WILL_LEVEL_CAP) player.will_charge = WILL_MAX;
     else if (player.will_charge >= WILL_NEXT_MAX) player.will_charge = 0;
+    // A suspend from before max-Will levels resumes at L1 with no XP.
+    if (saved_pl <= PRE_MAXWILL_PL_SIZE) {
+        player.maxwill_level = 1;
+        player.maxwill_xp = 0;
+    }
+    will_levels_on_load();
     // Key items left the Pack (#302). An older suspend still has the B
     // tools in slots: lift them out so they are owned and the slots free.
     {

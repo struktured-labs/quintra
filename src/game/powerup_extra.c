@@ -645,10 +645,9 @@ void powerup_helpers_tick(void) BANKED {
         b->y = FIX8(ty);
         b->state_timer = 255;
         if (in_boss_room()) continue; // no contact pop vs boss bodies
-        for (j = 0; j < MAX_ENTITIES; ++j) {
+        for (j = 0; (j = entity_next_of_type_far(j, ENT_PROJECTILE)) != 0xFF; ++j) {
             entity_t *h = &entities[j];
             if (j == buddy_idx[i]) continue;
-            if (!(h->flags & EF_ACTIVE) || h->type != ENT_PROJECTILE) continue;
             if (h->flags & EF_PLAYER_PROJ) continue;
             if (!overlaps(b, h)) continue;
             entity_kill(j);

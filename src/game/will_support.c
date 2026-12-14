@@ -6,6 +6,7 @@
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/will.h"
+#include "game/will_levels.h"
 #include "game/magic.h"
 #include "render/tiles.h"
 #include "audio/sfx.h"
@@ -31,9 +32,18 @@ void will_charge_tick(void) BANKED {
     // Still Heart (Frost Vault relic, #256): a quarter faster.
     if (STAGE_PERK_HAS(STAGE_PERK_STILL)) speed = (u8)(speed + (speed >> 2));
     will_charge_fraction += speed;
-    if (will_charge_fraction < 40) return;
-    will_charge_fraction -= 40;
-    if (++player.will_charge >= WILL_NEXT_MAX) will_bank_charge();
+    // Phase 1 levels only Picsean's clock (will_levels_clock): the others
+    // keep the full-art spend of 40 inline, with no per-frame far call.
+    if (player.class_id != 3) {
+        if (will_charge_fraction < 40) return;
+        will_charge_fraction -= 40;
+        if (++player.will_charge >= WILL_NEXT_MAX) will_bank_charge();
+        return;
+    }
+    if (will_charge_fraction < 16) return;   // below every level's spend
+    // Picsean's first-pip spend follows the max-Will level (16..40, spec
+    // §3.8); a low spend can pay out more than once a frame.
+    if (will_levels_drain()) will_bank_charge();
 }
 
 void will_bank_charge(void) BANKED {

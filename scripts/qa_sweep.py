@@ -9,7 +9,8 @@ on every flagged event), a contact sheet per task, and these detectors:
 
   hang          loop_frame_counter frozen 180 frames on a play screen
   pos_stall     hero within 4 px of where it stood 600 frames ago, inside a
-                24 px box, same room, hostiles alive (catches 1-3 px shuttles)
+                24 px box, same room, hostiles alive (catches 1-3 px shuttles);
+                the window restarts during a major-item ceremony (#1146)
   no_progress   room unchanged 4000 frames with no damage dealt, not counting
                 Colossus-fight frames
   in_wall       hero pose overlaps solid tiles 30 frames running
@@ -155,7 +156,15 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     for 6,500 frames. There the body's own hitbox centre counts (a 6x6
     fragment's sprite-box centre, +8, sat on open floor beside it), and the
     body must hold one pose: fliers cross hedges, and a Flutterbat perches
-    over one, so flyers are exempt. Compact rooms keep the old rule."""
+    over one, so flyers are exempt. A body asleep off camera holds still by
+    design (entity_visibility.c): sleeping Bombers whose 13x13 box overlaps a
+    hedge were flagged in the stage-2 Ember courts (#1063), so it is skipped.
+    Compact rooms keep the old rule.
+
+    #1097: ground walkers (ground_walker) are placed and moved by the hero's
+    rule, so in a wide court they are judged by it: a 3/4-view pose whose
+    feet are on floor while its top overlaps the law crystal row in front of
+    it is legal, and the hitbox centre named it a wall."""
     hx, hy = h["x"], h["y"]
     ww, wh = obs.get("world_width") or 160, obs.get("world_height") or 136
     tiles, tw, th = obs["tiles"], 20, 17
@@ -171,16 +180,54 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     if (obs.get("world_mode") or len(tiles) != tw * th
             or not (0 <= cx < tw and 0 <= cy < th)):
         return None
-    t = tiles[cy * tw + cx]
     slot = h.get("slot", -1)
+    if wide and not h.get("on_screen", True):
+        counts[slot] = 0        # #1063: asleep off camera, frozen by design
+        return None
+    t = tiles[cy * tw + cx]
+    if wide and ground_walker(h.get("kind")):
+        t = ground_pose_blocked(tiles, tw, th, hx, hy)
     held = poses.get(slot) == (hx, hy)
     poses[slot] = (hx, hy)
     flyer = h.get("kind") in WALL_FLYERS
     from run_pyboy_checkpoints import WALKABLE   # run_task imports it lazily
-    if t not in WALKABLE and t != 3 and (not wide or (held and not flyer)):
+    if t is not None and t not in WALKABLE and t != 3 \
+            and (not wide or (held and not flyer)):
         counts[slot] = counts.get(slot, 0) + 1
         return t if counts[slot] == ENEMY_WALL_FRAMES else None
     counts[slot] = 0
+    return None
+
+
+def ground_walker(kind) -> bool:
+    """enemy_ai.c ground_navigation_enemy and procgen_spawn.c
+    enemy_spawn_position_clear: Blue Crawler, Hornet, Skeleton, Gloam Leech,
+    Rift Cantor, and every id from Facet Ram (33) on walk by the hero's rule."""
+    return kind is not None and (kind in (0, 2, 3, 13, 32) or kind >= 33)
+
+
+def ground_pose_blocked(tiles, tw, th, x, y):
+    """room_player_position_clear, the 12 probes at x+2/8/13: the feet rows
+    (y+8, y+15) must be walkable, the body rows (y, y+7) may not be a pillar
+    or a block. Returns the first offending tile, else None. Off the map
+    counts as wall (BGT_WALL), as the C refuses it."""
+    from run_pyboy_checkpoints import FULL_BODY_BLOCKERS, WALKABLE
+
+    def at(px, py):
+        tx, ty = px // 8, py // 8
+        return tiles[ty * tw + tx] if 0 <= tx < tw and 0 <= ty < th else 2
+
+    cols = (x + 2, x + 8, x + 13)
+    for py in (y + 8, y + 15):
+        for px in cols:
+            t = at(px, py)
+            if t not in WALKABLE and t != 3:
+                return t
+    for py in (y, y + 7):
+        for px in cols:
+            t = at(px, py)
+            if t in FULL_BODY_BLOCKERS:
+                return t
     return None
 
 
@@ -225,6 +272,22 @@ def pos_stall_step(trail: list, frame: int, pose: tuple[int, int]) -> bool:
         return False
     trail.clear()
     return True
+
+
+def pos_stall_hold(trail: list, held: bool) -> bool:
+    """Restart the pos_stall window while the cart holds the hero (#1146).
+
+    The major-item ceremony (room.c room_major_reward_pending, 120 frames)
+    freezes every actor and input, then a dialog and the room reload follow:
+    about 175 frames the pilot cannot move. After a Riftwild Warden fight on
+    one spot of screen 3 (stage-4 sanctuary, Picsean, seed C0FFEE01) those
+    frames carried the window to 600 and flagged a pos_stall. ``held`` is
+    that flag; while it is set the window is cleared, as on a room change.
+    Returns ``held``.
+    """
+    if held:
+        trail.clear()
+    return held
 
 
 PUZZLE_NAMES = {0: "none", 1: "push", 2: "rune", 3: "phase-switch", 4: "phase-gate",
@@ -387,6 +450,10 @@ def run_task(task: dict) -> dict:
             env.load_state(rime_start(task, out), require_manifest=False)
         else:
             env.load_state(task["state"])
+            # A caller can start the sweep a few frames late: the pilot is
+            # frame-driven, so a repro can check more than one phase (#1121).
+            for _ in range(task.get("phase_ticks", 0)):
+                pb.tick()
             if task.get("run_seed") is not None:
                 seed_run(mem, env.addrs["_run_state"], task["run_seed"])
         frame = 0
@@ -415,6 +482,7 @@ def run_task(task: dict) -> dict:
         def context() -> str:
             return stall_context(*(mem[a] if a is not None else 0 for a in ctx_at))
         warp_at = sym("_pending_foyer_warp")
+        reward_at = sym("_room_major_reward_pending")
         was_holding = was_warp = 0
         while frame < task["frames"]:
             scr = mem[env.addrs["_loop_current_screen"]]
@@ -442,7 +510,9 @@ def run_task(task: dict) -> dict:
                 room_still += 1
                 pose = (obs["x"], obs["y"])
                 live = [h for h in obs["hostiles"]]
-                if pos_stall_step(stall_trail, frame, pose) and live:
+                held = reward_at is not None and bool(mem[reward_at])
+                if (not pos_stall_hold(stall_trail, held)
+                        and pos_stall_step(stall_trail, frame, pose) and live):
                     event(frame, "pos_stall",
                           f"pose {pose} room {key} hostiles {len(live)} {context()}")
                 giant = any(h.get("giant") for h in live)

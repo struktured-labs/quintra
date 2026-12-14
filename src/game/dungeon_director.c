@@ -1,6 +1,7 @@
 #pragma bank 7
 
 #include <gb/gb.h>
+#include "game/procgen_spawn.h"
 
 #include "audio/sfx.h"
 #include "audio/music_director.h"
@@ -108,8 +109,10 @@ u8 dungeon_director_pick_stage_enemy(u8 stage_raw) BANKED {
 }
 
 // The same nine aprons used by initial wide-court placement. Procgen carves
-// each one before population, so reinforcement bodies cannot appear inside
-// scenery or in the narrow false gaps deliberately closed later.
+// each one before population, but the Dungeon Law is laid after it and its
+// wall moves with the law state: site 1 (26,25) is law wall in state 1.
+// procgen_settle_spawn moves a closed site's body to the nearest clear cell
+// (#1098).
 static const u8 wave_x[9] = { 15, 26, 23, 9, 4, 27, 15, 23, 9 };
 static const u8 wave_y[9] = {  8, 25,  6,23, 8,  6, 19, 19,27 };
 
@@ -133,12 +136,15 @@ static u8 spawn_wave(u8 count, u8 make_target) {
         idx = enemy_spawn(dungeon_director_pick_stage_enemy(
             run_state.bosses_beaten), tx, ty);
         if (idx == 0xFF) break;
+        // #1098: the law wall can close a site (site 1 in law state 1).
+        procgen_settle_spawn(idx);
         {
             u8 stage = run_state.bosses_beaten;
             u8 bonus;
             if (stage > 24) stage = 24;
-            bonus = (u8)(1 + (stage >> 1));
-            if (!RUN_IS_EASY()) bonus++;
+            // Same bonus as before; one expression is 4 bytes smaller and
+            // bank 7 has none to spare.
+            bonus = (u8)((stage >> 1) + (RUN_IS_EASY() ? 1 : 2));
             entities[idx].hp = (u8)(entities[idx].hp + bonus);
             // A dynamic target is always visually and mechanically legible.
             if (make_target && made == 0) {
