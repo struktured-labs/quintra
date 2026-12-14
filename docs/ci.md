@@ -145,6 +145,15 @@ pushes `web`, so the workflow does not create a `rom` channel. The standalone
 `.gbc` is not attached to the GitHub Release. Take it from the `quintra-gbc`
 CI artifact, or build `rom/working/quintra.gbc` locally.
 
+The step gets butler from `tools/fetch_butler.sh` (#1142). That script
+downloads a pinned butler version from itch's documented host
+(`broth.itch.zone`; `broth.itch.ovh` no longer resolves) and checks its
+SHA-256 and reported version. It fails with an `::error` naming the URL or
+the hash before any push. The PR job *Browser player gamepad mapping* runs
+the same fetch with no key and no push, so a moved host fails a PR before it
+fails a release. To bump butler, follow the comment at the top of the
+script.
+
 The step runs only when the repository secret **`BUTLER_API_KEY`** is set
 (an itch.io API key). No other secret is required. `GITHUB_TOKEN` is
 provided by Actions and is what creates the Release.
