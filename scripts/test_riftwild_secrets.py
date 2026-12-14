@@ -154,7 +154,8 @@ def check_layout(pb, field, kind, ax, ay):
         assert t(3, 3) == STONE and t(2, 2) == RUBBLE, where
     elif kind in (ISLAND, CHASM):
         moat = WATER if kind == ISLAND else HOLE
-        assert t(0, 0) == moat and t(3, 3) == FLOOR, where
+        assert t(1, 1) == t(5, 5) == moat and t(3, 3) == FLOOR, where
+        assert t(0, 0) in WALKABLE, f"{where}: outer ring not floor"
         assert centre not in seen, f"{where}: island reachable on foot"
         assert centre in bfs(pb, (moat,)), f"{where}: island unreachable by its verb"
     elif kind == POCKET:

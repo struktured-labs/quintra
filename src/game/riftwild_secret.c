@@ -269,8 +269,10 @@ void riftwild_secret_stamp_field(void) BANKED {
         break;
     case RS_ISLAND:
     case RS_CHASM:
-        for (y = 0; y < 7; ++y)
-            for (x = 0; x < 7; ++x)
+        // A one-tile moat ring round the 3x3 island: the outer ring stays
+        // floor so the field keeps its open ground (test_riftwild_tiles).
+        for (y = 1; y < 6; ++y)
+            for (x = 1; x < 6; ++x)
                 if (x < 2 || x > 4 || y < 2 || y > 4)
                     put(x, y, cur_kind == RS_ISLAND
                         ? BGT_WILD_WATER : BGT_WILD_HOLE);
