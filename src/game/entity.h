@@ -124,5 +124,7 @@ u8   aabb_overlap_player_wide(const entity_t *e) BANKED;   // full visible body 
 u8   fx_spawn(u8 sprite_tile, u8 palette, i16 px, i16 py, u8 ttl);
 // Count of inactive entity slots (fast register-only scan).
 u8   entity_free_slots(void);
+// The next active entity of a type from slot i, or 0xFF (#1226).
+u8   entity_next_of_type_far(u8 i, u8 type) BANKED;
 
 #endif
