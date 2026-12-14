@@ -198,7 +198,13 @@ void enemy_special_reject_hit(u8 shot_idx, u8 enemy_idx) BANKED {
 
 void stage_reaper_mortal_hit(u8 projectile_idx) BANKED {
     special_projectile_idx = projectile_idx;
+    // #1089: the scythe takes the hero down to one heart, never from full,
+    // but at one heart or less it is lethal on Normal. hp 0 falls through to
+    // combat_resolve's death check, so Phoenix Thread, Last Light and the
+    // Farfold Crown answer it like any other killing blow. Easy keeps the
+    // old floor: the scythe never kills there.
     if (player.hp > 2) player.hp = 2;
+    else if (!RUN_IS_EASY()) player.hp = 0;
     player.iframes = RUN_IS_EASY() ? 90 : 45;
     g_hitstop = 6;
     room_shake(2, 14);

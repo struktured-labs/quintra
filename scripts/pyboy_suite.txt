@@ -198,6 +198,7 @@ scripts/test_reaper_cues.py
 scripts/test_reaper_link.py
 scripts/test_reaper_performance.py
 scripts/test_reaper_respec.py
+scripts/test_reaper_scythe_lethal.py
 scripts/test_records_crown.py
 scripts/test_regional_riftwild.py
 scripts/test_reinforcement_caller.py
@@ -220,6 +221,7 @@ scripts/test_rime_room.py
 scripts/test_ferry_room.py
 scripts/test_tone_room.py
 scripts/test_room_respawn.py
+scripts/test_room_partial_respawn.py
 scripts/test_run_clock.py
 scripts/test_rush_card.py
 scripts/test_rush_parity.py

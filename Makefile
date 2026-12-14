@@ -393,6 +393,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_return_echo.py
 	$(PYBOY_RUN) scripts/test_return_miniboss.py
 	$(PYBOY_RUN) scripts/test_reaper_respec.py
+	$(PYBOY_RUN) scripts/test_reaper_scythe_lethal.py
 	$(PYBOY_RUN) scripts/test_boss_bar.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_weapon_glyphs.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_hud_single_enemy_meter.py
