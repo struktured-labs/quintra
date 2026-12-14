@@ -114,6 +114,13 @@ void room_refresh_player_appearance(u8 celebrate) BANKED {
     }
 }
 
+// The Hue Mimic (hue_mimic.c) shows the hero's starting colour on OBJ 1
+// while it is open, then puts the earned tier back. Palette only.
+void room_hero_palette_tier(u8 tier) BANKED {
+    u8 class_id = player.class_id < 5 ? player.class_id : 0;
+    class_palette_load_hero(class_id, tier, weapon_palette_kind());
+}
+
 // Blink white on 4-frame beats, then settle on the new tier's palette.
 void room_gear_flash_tick(void) BANKED {
     u8 class_id = player.class_id < 5 ? player.class_id : 0;

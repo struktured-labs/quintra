@@ -12,8 +12,8 @@ renders stay out of the repo.
   python3 scripts/gen_odd_art.py --from-gpt RAW   # re-quantize RAW/*.png -> JSON
 
 Bank-1 OBJ layout (docs/superpowers/specs/2026-12-07-odd-monsters.md):
-  slot A 112..119 (and slot B 120..127, unused so far): two 16x16 frames
-  each (TL,TR,BL,BR of frame A, then frame B). Each stage loads one body.
+  slot A 112..119 and slot B 120..127 (the Hue Mimic): two 16x16 frames
+  each (TL,TR,BL,BR of frame A, then frame B). Each stage loads at most one body per slot.
   217..220 homing orb (2x2), 221/222 glaive quadrant (two spin frames),
   223 landing shadow / dirt mound half, 245 boulder quadrant, 246 mine
   quadrant, 247/248 lance pointing right (top-left, top-right; the bottom
@@ -36,6 +36,9 @@ BODIES = {
     "grave_mole": (48, 112),
     "glass_knight": (49, 112),
     "rune_weaver": (50, 112),
+    # Hand-drawn placeholder (no GPT render yet): frame A closed shell,
+    # frame B open with the eye showing. quintra-art owns the redraw.
+    "hue_mimic": (51, 120),
 }
 # Body -> raw render basename (v2 compact-silhouette prompts where better).
 SOURCES = {"rim_glaive": "rim_glaive2", "hollow_censer": "hollow_censer2",
@@ -47,10 +50,11 @@ VOTE = {"cinder_hopper"}
 STAGE_BODIES = {
     2: ["cinder_hopper"],
     3: ["rim_glaive"],
-    5: ["hollow_censer"],
-    6: ["glass_knight"],
-    7: ["grave_mole"],
-    8: ["rune_weaver"],
+    4: ["hue_mimic"],
+    5: ["hollow_censer", "hue_mimic"],
+    6: ["glass_knight", "hue_mimic"],
+    7: ["grave_mole", "hue_mimic"],
+    8: ["rune_weaver", "hue_mimic"],
 }
 PREVIEW_PALS = {
     "cinder_hopper": [(0, 0, 0), (248, 96, 96), (128, 32, 32), (248, 208, 48)],
@@ -61,6 +65,7 @@ PREVIEW_PALS = {
     "grave_mole": [(0, 0, 0), (112, 168, 72), (32, 40, 32), (216, 224, 200)],
     "glass_knight": [(0, 0, 0), (64, 96, 224), (32, 48, 160), (160, 192, 248)],
     "rune_weaver": [(0, 0, 0), (232, 64, 88), (88, 16, 32), (255, 200, 200)],
+    "hue_mimic": [(0, 0, 0), (224, 176, 112), (112, 64, 32), (240, 224, 160)],
     "boulder": [(0, 0, 0), (200, 104, 40), (88, 32, 16), (248, 208, 64)],
     "lance": [(0, 0, 0), (64, 96, 224), (32, 48, 160), (160, 192, 248)],
     "mine": [(0, 0, 0), (232, 64, 88), (88, 16, 32), (255, 200, 200)],

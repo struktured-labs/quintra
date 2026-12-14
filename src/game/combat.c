@@ -37,6 +37,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "content.h"
 #include "game/enemy_def.h"
 #include "game/combat_cut.h"
+#include "game/hue_mimic.h"
 
 u8 status_enemy_effective_poise(u8 idx, u8 poise) BANKED;
 u8 status_enemy_hit_damage(u8 idx, u8 damage) BANKED;
@@ -748,6 +749,9 @@ u8 combat_resolve(void) BANKED {
     if (wolfkin_wave_guard_ticks | wolfkin_wave_fx_ticks) wolfkin_wave_tick();
     // A gear-tier rise: the hero's white blink (#254).
     if (room_gear_flash_ticks) room_gear_flash_tick();
+    // The Hue Mimic lent OBJ 1 the hero's starting colour: take it back
+    // if the mimic died or left while open.
+    if (hue_obj1_dirty) hue_mimic_watch();
     // Picsean's Tide Vortex: grow, sweep, wash out shots.
     if (picsean_vortex_ticks) picsean_vortex_tick();
 

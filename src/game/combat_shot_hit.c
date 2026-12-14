@@ -90,7 +90,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     // helper is entered only for authored armor, shell, or projection
     // bodies—not every ordinary contact.
     {
-        u8 armor = (eid == ENEMY_FACET_RAM || eid == ENEMY_FOLD_STAR);
+        u8 armor = (eid == ENEMY_FACET_RAM || eid == ENEMY_FOLD_STAR
+            || eid == ENEMY_HUE_MIMIC);
         if (!armor && eid < N_ENEMIES) {
             enemy_load_def(eid, &combat_edef);
             armor = (combat_edef.ai_kind == AI_COUNTER_GUARD);

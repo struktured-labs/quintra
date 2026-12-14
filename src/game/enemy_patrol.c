@@ -20,6 +20,7 @@
 #include "content.h"
 #include "game/enemy_def.h"
 #include "game/reaper_cast.h"
+#include "game/hue_mimic.h"
 
 // SDCC's banked argument window is not stable across a nested banked/FX call.
 // Preserve the one projectile slot these cold rejection transactions retire
@@ -167,6 +168,11 @@ void enemy_special_reject_hit(u8 shot_idx, u8 enemy_idx) BANKED {
     eid = enemy->ai_data[0];
     if (eid == ENEMY_FACET_RAM) {
         (void)facet_ram_reject_hit(shot_idx, enemy_idx);
+        return;
+    }
+    if (eid == ENEMY_HUE_MIMIC) {
+        /* Wrong colour: the shot bounces off the shell. */
+        if (hue_mimic_reject(shot_idx, enemy_idx)) retire_special_projectile();
         return;
     }
     if (eid < N_ENEMIES && enemy->state == 0) {
