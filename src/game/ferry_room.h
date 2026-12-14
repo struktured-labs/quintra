@@ -44,6 +44,8 @@
 #define FERRY_GOAL_Y 16
 #define FERRY_COIN_X 1          // closet payout spot
 #define FERRY_COIN_Y 16
+#define FERRY_GUIDE_X 9         // ferry guide (9..10, 4..5), entry hall
+#define FERRY_GUIDE_Y 4
 #define FERRY_CUE_Y0 9          // past the Star door: the START cue repeats
 
 // Key types (bits of ferry_held / ferry_ped).

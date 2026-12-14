@@ -8,7 +8,7 @@ Headless proof for the optional Toxic Mire pocket that
     are open, and nothing locked stands between the hero and the exit,
   * a wrong key (or none) is refused at a door and nothing is spent, one
     key of each type is the cap, and a matching key opens its door,
-  * a guide on the apron outside the entrance talks (A) about the lure,
+  * a guide inside the entry hall talks (A) about the lure,
   * the lure drops anywhere in the pocket, START is cued on pickup and
     again past the Star door, and the lure wakes the Stone Jagger, which
     the east belt keeps carrying back, even from a drop on the entry side,
@@ -326,8 +326,8 @@ def main():
     check_tiles(r, "entry")
     solved0 = r.m(puzzles)
     r.clear_enemies()
-    # The guide: a wayfarer on the apron just outside the entrance. A talks.
-    r.set_pos((X0 - 3) * 8, (Y0 + 5) * 8 + 16)
+    # The guide: a wayfarer inside the entry hall at (9..10, 4..5). A talks.
+    r.set_pos(PX(9), PY(6))
     r.tick(2)
     r.press("up", 3, 4)
     r.press("a", 4, 30)

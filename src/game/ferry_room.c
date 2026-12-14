@@ -226,11 +226,11 @@ u8 ferry_prepare(void) BANKED {
         }
     }
     if (lost_alpha) enemy_pack_promote_heir();
-    // The ferry guide stands on the apron above the corridor, just outside
-    // the entrance. A talks: how to carry and drop the lure, and why.
+    // The ferry guide stands inside the entry hall, under the lure's
+    // pedestal and clear of the pedestals, reset plate and entrance rows.
+    // A talks: how to carry and drop the lure, and why.
     pickup_spawn_wayfarer(WAYFARER_FERRY_GUIDE,
-        FIX8((i16)((u8)(FERRY_X0 - 3) << 3)),
-        FIX8((i16)((u8)(FERRY_Y0 + FERRY_ENTRY_Y - 1) << 3)));
+        FIX8((i16)PX(FERRY_GUIDE_X)), FIX8((i16)PY(FERRY_GUIDE_Y)));
     room_has_speakers = 1;
     ferry_paid = 0;
     ferry_refusals = 0;

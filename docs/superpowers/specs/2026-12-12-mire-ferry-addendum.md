@@ -54,8 +54,8 @@ It is never on the critical path.
    where to stand was what confused players. It can't be picked back up.
    Cues, since a player who only tries A and B never finds a Pack tool:
    picking it up shows LURE then START, and carrying it past the Star door
-   shows START again. A **ferry guide** (wayfarer topic 16) stands on the
-   apron just outside the entrance: its bark is START A DROPS LURE, and A
+   shows START again. A **ferry guide** (wayfarer topic 16) stands inside
+   the entry hall at (9..10, 4..5), under the lure pedestal: its bark is START A DROPS LURE, and A
    opens two pages (take the lure, START then A, drop it anywhere; the
    stone one wakes, flip the belt west, it holds the gate).
 3. **Flip conveyor.** The lane starts as an east belt. The Jagger rides a
