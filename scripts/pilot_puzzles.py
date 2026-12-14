@@ -654,6 +654,27 @@ def threatened(obs: dict, puzzle: dict) -> bool:
     return False
 
 
+def sun_fixtures_here(obs: dict, puzzle: dict) -> bool:
+    """Does this room's grid hold the Sun Lattice the puzzle state names?
+
+    #1146: a Vault Hand that carries the hero out of a locked Sun Lattice
+    room (stage-7 room 164) back to the foyer (room 163) leaves
+    room_puzzle_kind / room_puzzle_locked and the sl_* fixture table as they
+    were. The solver then struck vanes that are floor in the foyer: 45
+    strikes over ten failed stances, 1,700 frames in place. A Helio Vane is
+    a BGT_PILLAR cell and the crystal a BGT_CRYSTAL one (sun_lattice.h);
+    with none of them on the grid there is no lattice here to solve.
+    """
+    tiles, room_w, room_h = _rp().observation_grid(obs)
+
+    def tile(x, y):
+        return tiles[y * room_w + x] if 0 <= x < room_w and 0 <= y < room_h else None
+    if any(tile(x, y) == BGT_PILLAR for x, y, _ang, _solved in puzzle.get("vanes", [])):
+        return True
+    cx, cy = puzzle.get("sl_crystal", (0xFF, 0xFF))
+    return tile(cx, cy) == BGT_CRYSTAL
+
+
 def puzzle_action(obs: dict, elapsed: int) -> int | None:
     """One pilot beat for a locked Trial puzzle, or None (not this room's
     business: no puzzle, solved, a guard to fight first, or no plan; the
@@ -662,6 +683,8 @@ def puzzle_action(obs: dict, elapsed: int) -> int | None:
     if puzzle.get("kind") not in PUZZLE_KINDS or not puzzle.get("locked"):
         return None
     if obs.get("world_mode") or threatened(obs, puzzle):
+        return None
+    if puzzle["kind"] == PUZZLE_SUN and not sun_fixtures_here(obs, puzzle):
         return None
     key = _room_key(obs)
     if _state.get("room") != key:

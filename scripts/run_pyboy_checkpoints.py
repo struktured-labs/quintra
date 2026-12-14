@@ -316,10 +316,48 @@ def giant_orbit_action(obs: dict, enemy: dict, aim: int) -> int:
         ACTION_LEFT: (ACTION_RIGHT, 1, 0),
         ACTION_RIGHT: (ACTION_LEFT, -1, 0),
     }[aim]
+    kept = orbit_kept(obs, choices)
+    if kept:
+        return kept
     for action, step_x, step_y in (*choices, retreat):
         if pose_open(obs, px + step_x, py + step_y):
+            orbit_remember(obs, action)
             return action
     return retreat[0]
+
+
+# #1146: the sidestep side above flips at the room's midline (py 60, px 72),
+# so a hero on it stepped across and straight back: Corvin held y 60-61 for
+# 1,000+ frames beside a giant in stage-4 room 86. An orbit keeps its side
+# while that side is open and the orbit is still running (a beat within
+# ORBIT_COMMIT_GAP loop passes, same room); a blocked side, a new room or a
+# lapse re-chooses as before.
+ORBIT_COMMIT_GAP = 8
+_orbit: dict = {}
+
+
+def _orbit_key(obs: dict) -> tuple:
+    return (obs.get("room"), obs.get("world_screen"), obs.get("world_mode"))
+
+
+def orbit_kept(obs: dict, choices) -> int:
+    """The running orbit's side when it is still one of ``choices`` and open."""
+    counter = obs.get("loop_counter")
+    if (counter is None or _orbit.get("key") != _orbit_key(obs)
+            or ((counter - _orbit["counter"]) & 0xFFFF) > ORBIT_COMMIT_GAP):
+        return 0
+    for action, step_x, step_y in choices:
+        if (action == _orbit["pad"]
+                and pose_open(obs, obs["x"] + step_x, obs["y"] + step_y)):
+            _orbit["counter"] = counter
+            return action
+    return 0
+
+
+def orbit_remember(obs: dict, action: int) -> None:
+    counter = obs.get("loop_counter")
+    if counter is not None:
+        _orbit.update(key=_orbit_key(obs), counter=counter, pad=action)
 
 
 def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
@@ -978,9 +1016,87 @@ def route_to_exit(obs: dict, elapsed: int) -> int:
 # beyond min_reach. Read straight after the call (#912).
 _route_outside = {"found": False}
 
+# #1146: a Mirror Moth (content/src/enemies.rs MIRROR_MOTH, enemy_mirror.c)
+# steps one pixel against the hero's own motion every third frame the hero
+# moves. route_to_hostile planned firing poses at its pixel, so each step
+# toward a pose slid the moth the other way, the goal set swapped sides (32
+# poses at y 149, 53 at 150; 68 at x 133, 41 at x 136) and the route turned
+# back: Picsean shuttled 4-14 px for 600+ frames in the stage-4 court (room
+# 67), and the dither breaker's detour chased the same moth. With the hero at
+# h and the moth at m, a walk of d moves it d/3 back, so they line up at
+# (3m + h) / 4 on each axis, and that point stays put while the hero walks
+# toward it. Plan against it; the caller's own lane test still reads the real
+# moth, so the hero fires once the lane is really there. A moth pinned on an
+# axis (enemy_try_step refuses the wall it would step into: the court's
+# south-east corner) does not slide back, and the point then crept with the
+# hero (a 2 px shuffle under it for 600 frames). An axis on which the hero has
+# moved MIRROR_PINNED_PX since the moth last moved on it is planned at the
+# moth's own pixel, and so is a moth whose meeting point gave a pose with no
+# real lane (it held there), for MIRROR_REAL_HOLD loop passes.
+ENEMY_MIRROR_MOTH = 16
+MIRROR_PINNED_PX = 6
+MIRROR_SEEN_GAP = 60
+MIRROR_REAL_HOLD = 120   # loop passes a moth stays planned at its own pixel
+_mirror_seen: dict = {}
+_mirror_real: dict = {}
+
+
+def _mirror_key(obs: dict, enemy: dict) -> tuple:
+    return (obs.get("room"), obs.get("world_screen"), obs.get("world_mode"),
+            enemy.get("slot"))
+
+
+def _mirror_axis_free(obs: dict, enemy: dict, axis: str) -> bool:
+    """Has this moth moved on ``axis`` since the hero last travelled
+    MIRROR_PINNED_PX on it (or is it too early to tell)?"""
+    key = (*_mirror_key(obs, enemy), axis)
+    counter = obs.get("loop_counter")
+    seen = _mirror_seen.get(key)
+    if (seen is None or counter is None or seen["moth"] != enemy[axis]
+            or ((counter - seen["counter"]) & 0xFFFF) > MIRROR_SEEN_GAP):
+        _mirror_seen[key] = {"hero": obs[axis], "moth": enemy[axis], "counter": counter}
+        return True
+    seen["counter"] = counter
+    return abs(obs[axis] - seen["hero"]) < MIRROR_PINNED_PX
+
+
+def route_target(obs: dict, enemy: dict) -> dict:
+    """``enemy`` as route_to_hostile should plan against it (see above)."""
+    if enemy.get("kind") != ENEMY_MIRROR_MOTH:
+        return enemy
+    counter = obs.get("loop_counter")
+    since = _mirror_real.get(_mirror_key(obs, enemy))
+    if (since is not None and counter is not None
+            and ((counter - since) & 0xFFFF) <= MIRROR_REAL_HOLD):
+        return enemy
+    out = dict(enemy)
+    for axis in ("x", "y"):
+        if _mirror_axis_free(obs, enemy, axis):
+            out[axis] = (3 * enemy[axis] + obs[axis]) // 4
+    return out if out != enemy else enemy
+
 
 def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
                      min_reach: int = 0) -> int:
+    """Walk around hard cover until the primary attack has a clear lane
+    (_route_to_lane). A Mirror Moth is planned at its meeting point first
+    (#1146); a plan that holds there while the caller, which only routes
+    without a real lane, still has none is planned again at the moth."""
+    planned = route_target(obs, enemy)
+    if planned is not enemy:
+        step = _route_to_lane(obs, planned, max_range, min_reach)
+        if step:
+            return step
+        # Holding at the meeting point without a real lane: the moth did not
+        # come to it. Plan at the moth for MIRROR_REAL_HOLD passes, or the
+        # next step off the hold re-plans the meeting point and walks back.
+        if obs.get("loop_counter") is not None:
+            _mirror_real[_mirror_key(obs, enemy)] = obs["loop_counter"]
+    return _route_to_lane(obs, enemy, max_range, min_reach)
+
+
+def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
+                   min_reach: int = 0) -> int:
     """Walk around hard cover until the primary attack has a clear lane.
 
     ``min_reach`` is the caller's retreat distance. A firing pose closer than
