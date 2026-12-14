@@ -12,4 +12,9 @@
 // by mix bit 6 and top-bottom by mix bit 7, with body-wide floor aprons.
 void rune_row_place(u8 mix) BANKED;
 
+// Rune Sequence court: the plates (3 notes, or 5 for four/five-note
+// Waystones) and the roads that join them, mirrored by mir (bit 0 x,
+// bit 1 y). Writes count plates to xs/ys and carves the roads.
+void seq_court_place(u8 mir, u8 count, u8 *xs, u8 *ys) BANKED;
+
 #endif

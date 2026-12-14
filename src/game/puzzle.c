@@ -11,6 +11,7 @@
 #include "game/pickup.h"
 #include "game/prism_toggle.h"
 #include "game/procgen.h"
+#include "game/puzzle_layout.h"
 #include "game/puzzle.h"
 #include "game/rime_room.h"
 #include "game/kite_room.h"
@@ -194,17 +195,10 @@ static void prepare_push(u32 seed) {
 // (12,6); its reward mouth is the north wall straight above it.
 #define CAIRN_X(seed) ((u8)(((seed) & 0x8000000UL) ? 12 : 6))
 
-static u8 seq_mx, seq_my;
-static void seq_rect(u8 x0, u8 y0, u8 w, u8 h) {
-    if (seq_mx) x0 = (u8)(ROOM_W - x0 - w);
-    if (seq_my) y0 = (u8)(ROOM_H - y0 - h);
-    floor_rect(x0, y0, w, h);
-}
-
 static void prepare_sequence(u32 seed) {
     u8 i;
     u16 folded;
-    u8 order;
+    u8 order, mir;
     // Preserve (seed >> 8) % 6 without linking the generic 32-bit modulo
     // helper into fixed ROM. Because 256^n % 6 == 4 for every n >= 1,
     // folding the three significant bytes into a 16-bit value is exact.
@@ -218,37 +212,9 @@ static void prepare_sequence(u32 seed) {
     // spatial span prevents three adjacent taps from solving every stage.
     rune_count = run_state.bosses_beaten == 0 ? 3
         : run_state.bosses_beaten == 1 ? 4 : 5;
-    seq_mx = (u8)((seed >> 12) & 1);
-    seq_my = (u8)((seed >> 13) & 1);
-    if (rune_count == 3) {
-        rune_x[0] = 5;  rune_y[0] = 8;
-        rune_x[1] = 10; rune_y[1] = 5;
-        rune_x[2] = 14; rune_y[2] = 10;
-        // The phrase is mandatory progression, so its three visible aprons
-        // must be one physical circuit even when the generated court beneath
-        // them is a narrow horizontal or vertical lane.  A three-tile road
-        // admits the champion's full 12px body without revealing the order.
-        seq_rect(4, 7, 8, 3);
-        seq_rect(9, 4, 3, 8);
-        seq_rect(10, 9, 6, 3);
-    } else {
-        rune_x[0] = 3;  rune_y[0] = 4;
-        rune_x[1] = 16; rune_y[1] = 4;
-        rune_x[2] = 4;  rune_y[2] = 12;
-        rune_x[3] = 15; rune_y[3] = 12;
-        rune_x[4] = 10; rune_y[4] = 8;
-        // Four/five-note Waystones span the whole compact court. Connect the
-        // upper and lower rune roads through the center pivot before laying
-        // the switches; merely clearing five isolated 3x3 aprons can leave a
-        // lower note marooned behind otherwise valid procedural cover.
-        seq_rect(2, 3, 16, 3);
-        seq_rect(3, 11, 14, 3);
-        seq_rect(9, 3, 3, 11);
-    }
-    for (i = 0; i < rune_count; ++i) {
-        if (seq_mx) rune_x[i] = (u8)(ROOM_W - 1 - rune_x[i]);
-        if (seq_my) rune_y[i] = (u8)(ROOM_H - 1 - rune_y[i]);
-    }
+    mir = (u8)((seed >> 12) & 3);
+    // The court's plates and roads live in bank 40 (puzzle_layout.c).
+    seq_court_place(mir, rune_count, rune_x, rune_y);
     order = (u8)(folded % 6);
     // Each Waystone owns one coherent musical grammar for the whole attempt.
     // The physical plates keep their assigned pitch through resets; only the

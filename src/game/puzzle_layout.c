@@ -1,4 +1,4 @@
-#pragma bank 40
+#pragma bank 41
 
 #include <gb/gb.h>
 #include "core/types.h"
@@ -33,5 +33,49 @@ void rune_row_place(u8 mix) BANKED {
             t = *p;
             if (t < BGT_BLOCK || t > BGT_BLOCK_BR) *p = BGT_FLOOR;
         }
+    }
+}
+
+static void seq_rect(u8 mir, u8 x0, u8 y0, u8 w, u8 h) {
+    u8 x, y;
+    if (mir & 1) x0 = (u8)(ROOM_W - x0 - w);
+    if (mir & 2) y0 = (u8)(ROOM_H - y0 - h);
+    for (y = y0; y < (u8)(y0 + h); ++y)
+        for (x = x0; x < (u8)(x0 + w); ++x)
+            room_tilemap[y][x] = BGT_FLOOR;
+}
+
+// Moved out of puzzle.c's bank 6, which has no room left (#1116); this
+// file shares bank 41 with tide_room.c (bank 40 filled up on main).
+void seq_court_place(u8 mir, u8 count, u8 *xs, u8 *ys) BANKED {
+    u8 i;
+    if (count == 3) {
+        xs[0] = 5;  ys[0] = 8;
+        xs[1] = 10; ys[1] = 5;
+        xs[2] = 14; ys[2] = 10;
+        // The phrase is mandatory progression, so its three visible aprons
+        // must be one physical circuit even when the generated court beneath
+        // them is a narrow horizontal or vertical lane.  A three-tile road
+        // admits the champion's full 12px body without revealing the order.
+        seq_rect(mir, 4, 7, 8, 3);
+        seq_rect(mir, 9, 4, 3, 8);
+        seq_rect(mir, 10, 9, 6, 3);
+    } else {
+        xs[0] = 3;  ys[0] = 4;
+        xs[1] = 16; ys[1] = 4;
+        xs[2] = 4;  ys[2] = 12;
+        xs[3] = 15; ys[3] = 12;
+        xs[4] = 10; ys[4] = 8;
+        // Four/five-note Waystones span the whole compact court. Connect the
+        // upper and lower rune roads through the center pivot before laying
+        // the switches; merely clearing five isolated 3x3 aprons can leave a
+        // lower note marooned behind otherwise valid procedural cover.
+        seq_rect(mir, 2, 3, 16, 3);
+        seq_rect(mir, 3, 11, 14, 3);
+        seq_rect(mir, 9, 3, 3, 11);
+    }
+    for (i = 0; i < count; ++i) {
+        if (mir & 1) xs[i] = (u8)(ROOM_W - 1 - xs[i]);
+        if (mir & 2) ys[i] = (u8)(ROOM_H - 1 - ys[i]);
     }
 }
