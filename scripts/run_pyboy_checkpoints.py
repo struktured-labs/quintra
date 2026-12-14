@@ -1593,6 +1593,53 @@ def confusion_premap(obs: dict, action: int) -> int:
     return (action & ~0x0F) | pad
 
 
+RUNE_LOOKAHEAD = 4
+
+
+def _rune_cell(px: int, py: int) -> tuple:
+    """The cart's plate-contact cell for a pose (puzzle_update_player)."""
+    return ((px + 8) >> 3, (py + 12) >> 3)
+
+
+def rune_guard(obs: dict, action: int) -> int:
+    """#1178: never step onto a dark Rune plate that is not the next note.
+
+    A pad step whose contact cell would be a trap (pilot_puzzles.
+    rune_trap_cells) turns into the first perpendicular step that keeps off
+    every trap, or into no step; A and B are kept. Standing on a trap
+    already (knocked there) is left alone: stepping off costs nothing."""
+    pad = action & 0x0F
+    if not pad:
+        return action
+    traps = pilot_puzzles.rune_trap_cells(obs)
+    if not traps:
+        return action
+    px, py = obs["x"], obs["y"]
+    here = _rune_cell(px, py)
+
+    def lands_on_trap(step: int) -> bool:
+        # Input lag and walking speed carry a released step a few pixels
+        # on, so look RUNE_LOOKAHEAD px along it, not one.
+        dx, dy = pad_delta(step)
+        for k in range(1, RUNE_LOOKAHEAD + 1):
+            cell = _rune_cell(px + dx * k, py + dy * k)
+            if cell != here and cell in traps:
+                return True
+        return False
+
+    if not lands_on_trap(pad):
+        return action
+    if pad & (ACTION_LEFT | ACTION_RIGHT):
+        sides = (ACTION_UP, ACTION_DOWN)
+    else:
+        sides = (ACTION_LEFT, ACTION_RIGHT)
+    for side in sides:
+        dx, dy = pad_delta(side)
+        if not lands_on_trap(side) and pose_open(obs, px + dx, py + dy):
+            return (action & ~0x0F) | side
+    return action & ~0x0F
+
+
 def controller_action(obs: dict, elapsed: int) -> int:
     """Pilot beat plus press-edge bookkeeping (see _pilot_action).
 
@@ -1679,6 +1726,7 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     if action is None:
         action = break_dither(obs, _controller_action(obs, elapsed), elapsed)
     action = evade_filter(obs, action)
+    action = rune_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the

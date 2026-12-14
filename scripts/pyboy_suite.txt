@@ -308,6 +308,7 @@ scripts/test_picsean_mending.py
 scripts/test_corvin_full_health.py
 scripts/test_pilot_shuttle_column.py
 scripts/test_pilot_dead_end_target.py
+scripts/test_pilot_rune_guard.py
 scripts/test_toxic_veil.py
 scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
