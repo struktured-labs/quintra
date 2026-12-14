@@ -69,23 +69,28 @@ static u8 wide_tile(u8 tx, u8 ty) {
 // The three probe columns of one row; a repeated column is copied. In a
 // world wide on both axes (courts, Riftwild) every in-range row is stored
 // (room_tile_at_wide's layout), so one row pointer replaces a banked call
-// and a software multiply per tile. Other shapes keep the per-tile lookup.
+// and a software multiply per tile. A row of the bottom strip is read in
+// place whenever the world is taller than the view, wide or not:
+// room_tile_at_wide answers it from the stored row without looking at the
+// width, and a tall sanctuary paid a far call per tile there (#1226).
+// Other shapes keep the per-tile lookup.
 static void wide_row(u8 *t, u8 ty, u8 tx0, u8 tx1, u8 tx2) {
+    if (ty >= ROOM_H && room_world_height > ROOM_VIEW_H_PX
+        && ty < ROOM_WIDE_H_TILES && tx2 < ROOM_WIDE_W_TILES) {
+        const u8 *r = room_world_bottom[ty - ROOM_H];
+        t[0] = (u8)(r[tx0] & 0x7F);
+        t[1] = (u8)(r[tx1] & 0x7F);
+        t[2] = (u8)(r[tx2] & 0x7F);
+        return;
+    }
     if (room_world_width > ROOM_VIEW_W_PX
         && room_world_height > ROOM_VIEW_H_PX
-        && ty < ROOM_WIDE_H_TILES && tx2 < ROOM_WIDE_W_TILES) {
-        if (ty >= ROOM_H) {
-            const u8 *r = room_world_bottom[ty - ROOM_H];
-            t[0] = (u8)(r[tx0] & 0x7F);
-            t[1] = (u8)(r[tx1] & 0x7F);
-            t[2] = (u8)(r[tx2] & 0x7F);
-        } else {
-            const u8 *c = room_tilemap[ty];
-            const u8 *e = room_world_extension[ty];
-            t[0] = (u8)((tx0 < ROOM_W ? c[tx0] : e[tx0 - ROOM_W]) & 0x7F);
-            t[1] = (u8)((tx1 < ROOM_W ? c[tx1] : e[tx1 - ROOM_W]) & 0x7F);
-            t[2] = (u8)((tx2 < ROOM_W ? c[tx2] : e[tx2 - ROOM_W]) & 0x7F);
-        }
+        && ty < ROOM_H && tx2 < ROOM_WIDE_W_TILES) {
+        const u8 *c = room_tilemap[ty];
+        const u8 *e = room_world_extension[ty];
+        t[0] = (u8)((tx0 < ROOM_W ? c[tx0] : e[tx0 - ROOM_W]) & 0x7F);
+        t[1] = (u8)((tx1 < ROOM_W ? c[tx1] : e[tx1 - ROOM_W]) & 0x7F);
+        t[2] = (u8)((tx2 < ROOM_W ? c[tx2] : e[tx2 - ROOM_W]) & 0x7F);
         return;
     }
     t[0] = wide_tile(tx0, ty);

@@ -180,6 +180,8 @@ scripts/test_oam_guard_bank2_reads.py
 scripts/test_oam_line_cap_all.py
 scripts/test_oam_cap_will_art.py
 scripts/test_oam_cap_holes.py
+scripts/test_oam_cap_pack.py
+scripts/test_oam_cap_bar.py
 scripts/test_oath_arts.py
 scripts/test_oath_continue.py
 scripts/test_odd_monsters.py
@@ -313,11 +315,18 @@ scripts/test_pilot_shuttle_column.py
 scripts/test_pilot_dead_end_target.py
 scripts/test_pilot_rune_guard.py
 scripts/test_pilot_spike_edge.py
+scripts/test_pilot_prism_door_lip.py
+scripts/test_fold_laser_knockback.py
 scripts/test_toxic_veil.py
 scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
+scripts/test_pilot_dither_1186.py
+scripts/test_pilot_fading_floor.py
+scripts/test_pilot_room201.py
+scripts/test_pilot_stale_fold_band.py
 scripts/test_qa_sweep_pos_stall.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
 scripts/test_qa_sweep_tone.py
 scripts/test_court_frame_time.py
+scripts/test_riftwild_frame_time.py

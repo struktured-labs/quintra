@@ -11,8 +11,9 @@ fights, reaching the vent only when a wall pinned it.
 From the stage-3 Colossus checkpoint (Wolfkin, Normal), with the hero kept
 alive and still, this waits for a pack peel to start, saves the emulator,
 then plays the rest of the peel twice: once standing still (control) and
-once with the hero moved 32 px. The vent must end on the same spot both
-times, inside the arena clamp, and must have travelled (the peel happened).
+once with the hero moved 32 px. Read at the room_tick entry of timer 180,
+the vent must end on the same spot both times, inside the arena clamp,
+and must have travelled (the peel happened).
 
 Honours QUINTRA_TEST_ROM and QUINTRA_STATE_DIR.
 """
@@ -28,6 +29,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc")).resolve()
 STATES = Path(os.environ.get("QUINTRA_STATE_DIR", ROOT / "tmp/stage-states"))
 
+from quintra_pass_input import PassInput  # noqa: E402
 from quintra_pyboy_env import QuintraPyBoyEnv  # noqa: E402
 
 PEEL, PERIOD = 120, 184
@@ -65,6 +67,18 @@ def main() -> int:
     alive = m[s["_cinder_pack_alive"]]
     vent = alive - 1
     start = (m[s["_cinder_pack_x"] + vent], m[s["_cinder_pack_y"] + vent])
+    # Read the vent at a loop-pass boundary (room_tick entry), not after a
+    # fixed number of video frames: a pass that runs past a frame leaves the
+    # read mid-pass, between the wheel's 2 px nudge and the peel's step back,
+    # and how many passes overrun depends on what else is on screen (main
+    # a8c869e read (154, 62) vs (152, 60) that way).
+    seen: dict[str, tuple[int, int]] = {}
+
+    def on_pass(_n: int) -> None:
+        if "end" not in seen and m[s["_cinder_timer"]] == PERIOD - 4:
+            seen["end"] = (m[s["_cinder_pack_x"] + vent], m[s["_cinder_pack_y"] + vent])
+
+    PassInput(pb, ROM, on_pass=on_pass, keys=lambda _n: 0)
     snap = io.BytesIO()
     pb.save_state(snap)
 
@@ -80,10 +94,13 @@ def main() -> int:
             x = m[pl + 9] | (m[pl + 10] << 8)
             x = x + shift if x < 112 else x - shift
             m[pl + 9], m[pl + 10] = x & 0xFF, (x >> 8) & 0xFF
-        for _ in range(PERIOD - PEEL - 4):
+        seen.clear()
+        for _ in range(4 * PERIOD):
+            if "end" in seen:
+                break
             keep_alive()
             pb.tick()
-        return m[s["_cinder_pack_x"] + vent], m[s["_cinder_pack_y"] + vent]
+        return seen.get("end", (0, 0))
 
     still = play(0)
     moved = play(32)

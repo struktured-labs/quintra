@@ -370,10 +370,9 @@ local OUT = os.getenv("QUINTRA_BOT_OUT") or ((os.getenv("TMPDIR") or "tmp") .. "
 local DEBUG = os.getenv("QUINTRA_BOT_DEBUG") == "1"
 local DEBUG_OUT = os.getenv("QUINTRA_BOT_DEBUG_OUT")
 local DEBUG_SCREEN = os.getenv("QUINTRA_BOT_DEBUG_SCREEN")
--- Test-only (#1171): burn this many milliseconds of host CPU before every
--- frame, so scripts/test_balance_bot_determinism.sh can prove a slow host
--- sends the same inputs as a fast one. Nothing reads the clock otherwise.
-HOST_DELAY = (tonumber(os.getenv("QUINTRA_BOT_HOST_DELAY_MS") or "0") or 0) / 1000
+-- The bot reads no host clock and no host randomness: it steps the emulator
+-- itself (emu:runFrame below), so host speed cannot reach its inputs.
+-- scripts/test_balance_bot_determinism.sh checks the sources for it (#1212).
 local TRACE_OUT = os.getenv("QUINTRA_BOT_TRACE_OUT")
 -- Targeted policy diagnostics may start from one of the native five-minute
 -- states emitted below. In that mode the cartridge is already in a stable
@@ -617,10 +616,6 @@ function tick(keys)
             trace_last, trace_count = keys, 1
         end
         trace_frames = trace_frames + 1
-    end
-    if HOST_DELAY > 0 then
-        local until_clock = os.clock() + HOST_DELAY
-        while os.clock() < until_clock do end
     end
     emu:setKeys(keys)
     emu:runFrame()

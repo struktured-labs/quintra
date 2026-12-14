@@ -50,7 +50,10 @@ u8 large_boss_draw(u8 oam) BANKED {
     if(e->type!=ENT_ENEMY || !(e->flags&EF_ACTIVE) || !(e->ai_data[3]&1)) {
         large_boss_index=255; return oam;
     }
-    if (!(e->flags&EF_ON_SCREEN)) return oam;
+    // Off screen nothing is drawn, so no grid is left for oam_cap to keep:
+    // FX fill these cells, and a grid kept for them held 11 on a line
+    // (stage-5 Hydra off the left edge, lane1 QA sweep, room 110).
+    if (!(e->flags&EF_ON_SCREEN)) { large_boss_oam_base=255; return oam; }
     width=e->ai_data[2]==4 ? 4:6;
     height=e->ai_data[2]==4 ? 6:4;
     // Mire's test is the original lub-dub. Spider and Hydra only pay the
