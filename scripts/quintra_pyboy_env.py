@@ -91,6 +91,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_player_status_kind", "_confusion_mode",
                  # #1157: the Hue Mimic's live slot and the colour it wears.
                  "_hue_slot", "_hue_colour",
+                 # #1227: the room's stage event (4 = Stage 6's fading floor).
+                 "_room_stage_event_kind",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
                  *PUZZLE_SYMBOLS):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -469,6 +471,11 @@ class QuintraPyBoyEnv:
                             if "_player_status_kind" in self.addrs else 0),
             "confusion_mode": (mem[self.addrs["_confusion_mode"]]
                                if "_confusion_mode" in self.addrs else 0),
+            # #1227: the room's stage event. 4 is Stage 6's fading floor,
+            # whose panels show a gold warning plate before they drop; the
+            # plates are on screen and the event starts with a tick SFX.
+            "stage_event_kind": (mem[self.addrs["_room_stage_event_kind"]]
+                                 if "_room_stage_event_kind" in self.addrs else 0),
             "coins": self._u16(mem, player + 16),
             "weapon": mem[player + 21],
             "active_charge": mem[player + 19],
