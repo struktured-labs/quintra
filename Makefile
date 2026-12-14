@@ -211,6 +211,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_riftwild_route.py
 	$(PYBOY_RUN) scripts/test_pilot_door_lip.py
 	$(PYBOY_RUN) scripts/test_pilot_stall_fixes.py
+	$(PYBOY_RUN) scripts/test_pilot_stall_1146.py
 	$(PYBOY_RUN) scripts/test_pilot_dither.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
