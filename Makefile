@@ -289,6 +289,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_sram_compat.py
 	$(PYBOY_RUN) scripts/test_hero_win_crowns.py
 	$(PYBOY_RUN) scripts/test_sram_garbage_boot.py
+	$(PYBOY_RUN) scripts/test_shim_waits_for_main.py
 	python3 scripts/make_mgba_states.py \
 		--rom "$(BINDIR)/$(PROJECT).gbc" --out "$(MGBA_STATE_SMOKE_OUT)" \
 		--mgba "$(MGBA_BIN)" --difficulty easy
