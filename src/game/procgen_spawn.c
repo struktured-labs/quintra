@@ -74,6 +74,11 @@ void procgen_settle_spawn(u8 idx) BANKED {
         place_wide_enemy_clear(e, px, py);
 }
 
+u8 procgen_spawn_clear(u8 idx) BANKED {
+    entity_t *e = &entities[idx];
+    return enemy_spawn_position_clear(e, FIX8_TO_INT(e->x), FIX8_TO_INT(e->y));
+}
+
 void procgen_repair_enemy_spawns(void) BANKED {
     u8 idx;
     for (idx = 0; idx < MAX_ENTITIES; ++idx) {
