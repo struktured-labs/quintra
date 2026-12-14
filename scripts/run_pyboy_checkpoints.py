@@ -1640,6 +1640,37 @@ def rune_guard(obs: dict, action: int) -> int:
     return action & ~0x0F
 
 
+UNSTICK_MAX = 16
+
+
+def unstick_step(obs: dict) -> int:
+    """#1178: a step toward the nearest legal pose when the hero stands in an
+    illegal one, or 0.
+
+    Knocked to a pose whose feet overlap spikes while room.c's hazard point
+    stays on plain floor, the hero's own cell reads as solid to every route
+    search (move_walkable admits hazards only under the hazard point), so
+    _controller_action held no input for 2,000 frames among 13 bodies
+    (stage-5 room 87, Normal Wolfkin). Only that case moves: a legal pose,
+    or a fight that steps anyway, is left alone. The pad heads for the
+    nearest legal pose within UNSTICK_MAX px along the eight pad headings.
+    Admitting hazards for the whole route instead (any foot corner on one)
+    walked heroes across the Sun Lattice's spike fields: 19 pos_stalls vs
+    10 over stage 4-5 entry and Riftwild states."""
+    px, py = obs["x"], obs["y"]
+    if pose_open(obs, px, py):
+        return 0
+    headings = (ACTION_UP, ACTION_DOWN, ACTION_LEFT, ACTION_RIGHT,
+                ACTION_UP | ACTION_LEFT, ACTION_UP | ACTION_RIGHT,
+                ACTION_DOWN | ACTION_LEFT, ACTION_DOWN | ACTION_RIGHT)
+    for dist in range(1, UNSTICK_MAX + 1):
+        for step in headings:
+            dx, dy = pad_delta(step)
+            if pose_open(obs, px + dx * dist, py + dy * dist):
+                return step
+    return 0
+
+
 def controller_action(obs: dict, elapsed: int) -> int:
     """Pilot beat plus press-edge bookkeeping (see _pilot_action).
 
@@ -1725,6 +1756,8 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = pilot_puzzles.puzzle_action(obs, elapsed)
     if action is None:
         action = break_dither(obs, _controller_action(obs, elapsed), elapsed)
+        if not action & 0x0F and obs["hostiles"]:
+            action |= unstick_step(obs)
     action = evade_filter(obs, action)
     action = rune_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
