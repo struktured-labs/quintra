@@ -334,3 +334,4 @@ scripts/test_qa_sweep_lcd_blank.py
 scripts/test_qa_sweep_tone.py
 scripts/test_court_frame_time.py
 scripts/test_riftwild_frame_time.py
+scripts/test_void_lord_blink_visible.py
