@@ -749,11 +749,10 @@ u8 combat_resolve(void) BANKED {
 
     // Wolfkin's Will wave: eat frontal shots, animate, end its flash.
     if (wolfkin_wave_guard_ticks | wolfkin_wave_fx_ticks) wolfkin_wave_tick();
-    // A gear-tier rise: the hero's white blink (#254).
-    if (room_gear_flash_ticks) room_gear_flash_tick();
-    // The Hue Mimic lent OBJ 1 the hero's starting colour: take it back
-    // if the mimic died or left while open.
-    if (hue_obj1_dirty) hue_mimic_watch();
+    // A gear-tier rise: the hero's white blink (#254). The same call
+    // takes OBJ 1 back from a Hue Mimic that died or left while open
+    // (kept out of this bank, which is near full).
+    if (room_gear_flash_ticks | hue_obj1_dirty) room_gear_flash_tick();
     // Picsean's Tide Vortex: grow, sweep, wash out shots.
     if (picsean_vortex_ticks) picsean_vortex_tick();
 
