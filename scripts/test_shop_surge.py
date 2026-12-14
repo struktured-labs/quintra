@@ -645,21 +645,37 @@ def main():
     thorn_pb.stop(save=False)
 
     # War Drum makes each fifth real kill a B-refresh + A+B-resource beat.
-    drum_pb = boot_shop(24)
-    buy(drum_pb, 15)
-    assert 37 in inventory(drum_pb), "War Drum is not recorded"
-    drum_pb.memory[RS + 16] = 4
-    drum_pb.memory[PL + 4] = 0
-    drum_pb.memory[PL + 19] = 100
-    drum_pb.memory[PL + 15] = 60
-    # Read MP on the frame the fifth kill lands, when the drum pays. A frame
-    # later the last-hostile room clear may add its own +1 MP; whether it
-    # does depends on the room's entry countdown, i.e. on build timing.
-    inject_lethal_crawler(drum_pb, done=lambda pb: pb.memory[RS + 16] == 5)
-    assert drum_pb.memory[RS + 16] == 5
-    assert drum_pb.memory[PL + 19] == 0, "War Drum did not ready B"
-    assert drum_pb.memory[PL + 4] == 1, "War Drum did not restore MP"
-    drum_pb.stop(save=False)
+    # The kill's pass may also take +1 MP from the trickle (every 144
+    # passes) or the last-hostile room clear, and which pass that is depends
+    # on how many passes the boot fit in its frames, i.e. on build speed
+    # (#1166: main itself reads 2 with five more frames before the kill).
+    # So a control boot, identical but with the drum taken out of the Pack
+    # just before the kill, reads the same pass phase; the drum's own +1 is
+    # the difference. Nothing reads the relic before the kill, so the two
+    # boots stay pass for pass alike until it lands.
+    def drum_kill(keep_drum):
+        pb = boot_shop(24)
+        buy(pb, 15)
+        assert 37 in inventory(pb), "War Drum is not recorded"
+        if not keep_drum:
+            pb.memory[PL + 24 + inventory(pb).index(37)] = 0
+        pb.memory[RS + 16] = 4
+        pb.memory[PL + 4] = 0
+        pb.memory[PL + 19] = 100
+        pb.memory[PL + 15] = 60
+        # Read MP on the frame the fifth kill lands, when the drum pays.
+        inject_lethal_crawler(pb, done=lambda p: p.memory[RS + 16] == 5)
+        assert pb.memory[RS + 16] == 5
+        got = (pb.memory[PL + 4], pb.memory[PL + 19])
+        pb.stop(save=False)
+        return got
+
+    drum_mp, drum_b = drum_kill(True)
+    bare_mp, bare_b = drum_kill(False)
+    assert drum_b == 0, "War Drum did not ready B"
+    assert bare_b != 0, "B was readied without the War Drum"
+    assert drum_mp == bare_mp + 1, \
+        f"War Drum did not restore MP ({drum_mp} with it, {bare_mp} without)"
 
     # Moon Flask consumes a surplus heart only when it can distill that
     # otherwise-dead recovery into MP.

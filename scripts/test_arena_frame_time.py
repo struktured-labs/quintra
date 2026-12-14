@@ -26,8 +26,13 @@ default class-select cursor picks.
 #1166 measures every hero: class select's cursor is set to the hero at the
 confirming A, which adds no frames, so each run starts on the same clock.
 Its exact cuts (#1199, #1200, #1203, #1208, #1209) leave Wolfkin at 1.29 /
-1.15 and the others at 1.04-1.08 / 1.08-1.09. Lower a hero's pins as cuts
-land. When a fight pass fits one frame, tighten test_oam_post_defeat's
+1.15 and the others at 1.04-1.08 / 1.08-1.09. The second round (spiral
+shots placed only when their age moves them, the player shot's move and
+inert-tile test, the step check's shared cells, the blade's inert probes,
+the Colossus box without a far call, and the Law Lock maze no longer solved
+by an A press after the kill) takes them to 1.20 / 1.03 and 1.01-1.03 /
+1.00-1.01, every loop pass state-identical to main. Lower a hero's pins as
+cuts land. When a fight pass fits one frame, tighten test_oam_post_defeat's
 carve-out.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
@@ -47,17 +52,21 @@ FIGHT_PASSES = 600
 KILL_PASS = 700
 POST_PASSES = 300
 # Per hero (#1166), (fight max, post max) in frames a pass: the measurement
-# after #1166's cuts, rounded up to the printed precision, plus 0.01 so an
-# unrelated PR that shifts the run by a frame or two does not fail it.
-# Measured (fight / post): Wolfkin 1.288 / 1.150, Sauran 1.075 / 1.090,
-# Corvin 1.077 / 1.090, Picsean 1.040 / 1.093, Vespine 1.070 / 1.080.
-# Wolfkin's melee carries the most work (blade tile probes, cut lists).
+# after #1166's cuts, rounded up to two decimals, plus 0.01 so an unrelated
+# PR that shifts the run by a frame or two does not fail it.
+# Measured (fight / post) on main 5e13b1f0: Wolfkin 1.292 / 1.153, Sauran
+# 1.078 / 1.087, Corvin 1.082 / 1.090, Picsean 1.042 / 1.093, Vespine
+# 1.070 / 1.080. With #1166's second round of exact cuts: Wolfkin
+# 1.203 / 1.030, Sauran 1.028 / 0.997, Corvin 1.013 / 1.007, Picsean
+# 1.018 / 1.007, Vespine 1.022 / 0.997, so main fails every pin below.
+# Wolfkin's melee carries the most work: each stab segment is its own shot
+# (placement, tile probes, the cut list and the Colossus box).
 HEROES = [
-    ("Wolfkin", 1.30, 1.16),
-    ("Sauran", 1.09, 1.10),
-    ("Corvin", 1.09, 1.10),
-    ("Picsean", 1.05, 1.11),
-    ("Vespine", 1.08, 1.09),
+    ("Wolfkin", 1.22, 1.04),
+    ("Sauran", 1.04, 1.01),
+    ("Corvin", 1.03, 1.02),
+    ("Picsean", 1.03, 1.02),
+    ("Vespine", 1.04, 1.01),
 ]
 
 
