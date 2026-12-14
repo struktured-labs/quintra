@@ -12,6 +12,7 @@
 #include "game/enemy_new_draw.h"
 #include "game/entity.h"
 #include "game/lattice_guards.h"
+#include "game/basilisk_place.h"
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/puzzle.h"
@@ -447,23 +448,8 @@ u8 leybeam_hits_player(void) {
     return 0;
 }
 
-/* Body-aware drift: the 32x32 body (x-8..x+23, y-16..y+15) stays on
-   floor, so the head never pokes through a wall. walkable_px tests the
-   tile under (x+4, y+4). */
-static u8 basilisk_clear(i16 x, i16 y) {
-    // Every tile under x-8..x+16, y-16..y+8, sampled 8 px apart. The four
-    // corners and the centre alone were 24 px apart, so a one-tile pillar
-    // between them let the coil drift onto it (#1185, a stage-9 court).
-    u8 i, j;
-    x -= 8;
-    y -= 16;
-    for (j = 0; j < 4; ++j, y += 8) {
-        i16 sx = x;
-        for (i = 0; i < 4; ++i, sx += 8)
-            if (!walkable_px(sx, y)) return 0;
-    }
-    return 1;
-}
+/* Basilisk placement (basilisk_body_clear, basilisk_settle) lives in
+   basilisk_place.c (#1176); it also covers #1185's one-tile pillar. */
 
 static void basilisk_face(entity_t *e) {
     u8 d = e->ai_data[3] & 3;
@@ -503,7 +489,7 @@ static void leybeam_tick(entity_t *e, const enemy_def_t *def) {
             u8 h = e->state & 3;
             i16 x = FIX8_TO_INT(e->x) + card_dx[h];
             i16 y = FIX8_TO_INT(e->y) + card_dy[h];
-            if (basilisk_clear(x, y)) { e->x = FIX8(x); e->y = FIX8(y); }
+            if (basilisk_body_clear(x, y)) { e->x = FIX8(x); e->y = FIX8(y); }
             else e->state = (u8)(rng_next_u8() & 3);
         }
         basilisk_face(e);
@@ -1081,9 +1067,7 @@ static void basilisk_to_themed(u8 slot) {
 }
 
 static void basilisk_setup(void) {
-    static const i8 nudge_x[8] = { 0, 8, -8, 0, 16, -16, 8, -8 };
-    static const i8 nudge_y[8] = { 8, 0, 0, 16, 8, 8, 16, 16 };
-    u8 i, k, kept = 0;
+    u8 i, kept = 0;
     u8 lattice = sun_lattice_room();
     for (i = 0; i < MAX_ENTITIES; ++i) {
         entity_t *e = &entities[i];
@@ -1101,14 +1085,7 @@ static void basilisk_setup(void) {
         e->ai_data[4] = 0;
         x = FIX8_TO_INT(e->x);
         y = FIX8_TO_INT(e->y);
-        if (basilisk_clear(x, y)) continue;
-        for (k = 0; k < 8; ++k) {
-            if (basilisk_clear(x + nudge_x[k], y + nudge_y[k])) {
-                e->x = FIX8(x + nudge_x[k]);
-                e->y = FIX8(y + nudge_y[k]);
-                break;
-            }
-        }
+        basilisk_settle(e, x, y);
     }
 }
 

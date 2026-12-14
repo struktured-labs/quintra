@@ -187,6 +187,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_line_cap_fx.py
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_post_defeat.py
 	uv run --quiet --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_oam_line_cap_all.py
+	uv run --quiet --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_basilisk_wall.py
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_arena_frame_time.py
 	$(PYBOY_RUN) scripts/test_stage_scenery.py
 	$(PYBOY_RUN) scripts/test_stage_events.py
