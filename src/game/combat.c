@@ -30,6 +30,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "game/status.h"
 #include "game/waygear.h"
 #include "game/will.h"
+#include "game/will_levels.h"
 #include "game/wolfkin_wave.h"
 #include "game/picsean_vortex.h"
 #include "render/tiles.h"
@@ -136,7 +137,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             if (run_state.bosses_beaten >= BOSSES_TO_WIN) pts = (u16)(pts << 1);
             score_add(pts);
         }
-        run_state_record_enemy_kill();
+        run_state_record_enemy_kill(j);
+        will_levels_on_kill(j);
         if (eid == ENEMY_STAGE_REAPER) {
             run_state.dungeon_puzzles |= RUN_REAPER_CLEARED_BIT;
             run_state.powerup_shrines |= RUN_REAPER_RUN_BIT;
@@ -771,6 +773,16 @@ u8 combat_resolve(void) BANKED {
             else if (hexa_boss_active && i == hexa_core_entity)
                 touching = hexa_touches_player();
             else touching=aabb_overlap_player(hostile_entity);
+            // #1119: the Ember Colossus anchor is on screen only while the
+            // Cinder Rex's head is open (combat's targetability bit), and
+            // its generic hitbox then hurt outside the Rex's 36x24 body box.
+            // cinder_body_contact owns all Ember contact, so the anchor's
+            // own box never hurts. Tested only after a touch.
+            if (touching && hostile_entity->type == ENT_ENEMY
+                    && hostile_entity->ai_data[0] == ENEMY_STONE_SENTINEL
+                    && (hostile_entity->ai_data[3] & 1)
+                    && hostile_entity->ai_data[2] == 2)
+                touching = 0;
             // The rush's frontal guard absorbs this contact; sides and
             // back still land below. Nothing is shoved either way.
             if (touching && wolfkin_wave_guard_ticks

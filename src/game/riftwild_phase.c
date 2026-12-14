@@ -194,9 +194,8 @@ u8 riftwild_shift_execute(u8 keys, u8 pressed) BANKED {
     status_player_refresh_visual();
     if (RUN_RIFTWILD_IS_HOLLOW()) music_play_hollow_riftwild();
     else music_play_riftwild();
-    SHOW_SPRITES;
     SHOW_BKG;
-    lcd_veil_down();
+    lcd_veil_down_sprites();
 
     animate_shear(0, scroll_x, scroll_y);
     // The closing shear ends on its own palette. Without this the whole

@@ -532,13 +532,78 @@ def _shun(obs: dict, enemy: dict, elapsed: int) -> None:
     _trips.pop(_target_key(obs, enemy), None)
 
 
+# #1063: a Fold Star (content/src/enemies.rs FOLDING_STAR) takes hits only
+# while contracted (state 0, closed_ticks 60) and rejects every shot while
+# bloomed (state 1, open_ticks 83, longer with a fractal bloom); phase_timer
+# is its countdown to the next flip (ai_data[1], fold_star_update). Courts of
+# 14 stars at 20 HP desync their phases, yet the nearest body was the target:
+# on the stage-2 Ember court (room 49, seed DEC13001) Sauran's target was
+# bloomed on 643 of 1,300 frames while another star lay open on 1,238, and
+# the room took 4,500 frames. A Fold Star's cost is now its distance plus
+# the frames its window keeps the hero waiting after the walk to firing
+# range: nothing while it stays open long enough, else the wait for the
+# next contraction. A held target keeps the pick unless
+# another is TARGET_STICK cheaper, so open windows on two stars do not flip
+# the route every frame. Every other body keeps the plain nearest pick.
+ENEMY_FOLD_STAR = 11
+FOLD_OPEN_TICKS = 83
+FOLD_WALK_MARGIN = 8        # frames left in a window still worth walking to
+# Frames left for a strike from inside the retreat radius: the bloom bursts
+# from the core when the window closes, and a hero still beside it took it
+# (Normal Wolfkin died in the stage-3 courts striking to the last 8 frames).
+FOLD_STRIKE_MARGIN = 20
+TARGET_STICK = 24
+_held_target: dict = {"key": None}
+
+
+def fire_reach(obs: dict, enemy: dict) -> int:
+    """The firing range _controller_action holds for this kit and body."""
+    class_id = obs.get("class_id", 0) % len(FIRE_RANGES)
+    if not enemy.get("giant"):
+        if class_id == 1:
+            return SAURAN_ROOM_FIRE
+        if class_id == 4:
+            return VESPINE_ROOM_FIRE
+    return FIRE_RANGES[class_id]
+
+
+def fold_open(enemy: dict) -> bool:
+    """A contracted Fold Star (the only phase that takes hits) with
+    FOLD_STRIKE_MARGIN frames of its window left."""
+    return (enemy.get("kind") == ENEMY_FOLD_STAR and enemy.get("state", 1) == 0
+            and enemy.get("phase_timer", 0) >= FOLD_STRIKE_MARGIN)
+
+
+def target_cost(obs: dict, enemy: dict) -> int:
+    """Manhattan distance, plus for a Fold Star the frames its damage window
+    keeps the hero waiting once the walk to firing range is done."""
+    dist = abs(enemy["x"] - obs["x"]) + abs(enemy["y"] - obs["y"])
+    if enemy.get("kind") != ENEMY_FOLD_STAR or "phase_timer" not in enemy:
+        return dist
+    walk = max(0, dist - fire_reach(obs, enemy))
+    timer = enemy.get("phase_timer", 0)
+    if enemy.get("state", 0) == 0:
+        if walk + FOLD_WALK_MARGIN <= timer:
+            return dist
+        return dist + max(0, timer + FOLD_OPEN_TICKS - walk)
+    return dist + max(0, timer - walk)
+
+
 def pick_target(obs: dict, elapsed: int = 0) -> dict:
-    """The nearest hostile the breaker has not shunned (#1052)."""
-    px, py = obs["x"], obs["y"]
+    """The cheapest hostile the breaker has not shunned (#1052): the nearest,
+    with Fold Stars costed by their damage window (#1063)."""
     welcome = [h for h in obs["hostiles"]
                if _shunned.get(_target_key(obs, h), -1) <= elapsed]
-    return min(welcome or obs["hostiles"],
-               key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+    pool = welcome or obs["hostiles"]
+    best = min(pool, key=lambda h: target_cost(obs, h))
+    held = next((h for h in pool
+                 if _target_key(obs, h) == _held_target["key"]), None)
+    if (held is not None and held is not best
+            and held.get("kind") == ENEMY_FOLD_STAR
+            and target_cost(obs, held) <= target_cost(obs, best) + TARGET_STICK):
+        best = held
+    _held_target["key"] = _target_key(obs, best)
+    return best
 
 
 def _dither_nearest(obs: dict, elapsed: int = 0) -> dict:
@@ -1222,6 +1287,7 @@ def reset_pilot() -> None:
     _taps.update(last_pad=0, press_at={})
     _shunned.clear()
     _trips.clear()
+    _held_target["key"] = None
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
                    last_pad=0, trail=[], detour=None)
     pilot_puzzles.reset()
@@ -1654,7 +1720,12 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # A chasing Orc holds itself inside Sauran's and Vespine's 24 px
             # retreat radius; they backed along the court's top wall for 587
             # frames with a clear lane and never fired (stage-6 room 141).
-            if lane and elapsed % 4 == 0:
+            # #1063: a contracted Fold Star is open for 60 frames; backing
+            # off three beats in four spent its window walking away from it.
+            # Not Wolfkin: its Claw lane sits inside the bloom, and striking
+            # every beat there added Normal deaths in the stage-2/3 courts.
+            if lane and (elapsed % 4 == 0
+                         or (class_id != 0 and fold_open(enemy))):
                 return lane | ACTION_A
             if (class_id in (2, 3) and not lane
                     and not enemy["vx"] and not enemy["vy"]):
