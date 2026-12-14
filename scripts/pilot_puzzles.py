@@ -573,6 +573,40 @@ def rune_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     return _walk_beat(obs, start, step)
 
 
+def rune_trap_cells(obs: dict) -> frozenset:
+    """#1178: the plate cells a step must not land on in a locked Rune room.
+
+    puzzle_action hands a threatened room to the fight, and the fight's
+    routes, retreats and dodges crossed dark plates: each wrong note resets
+    the phrase and costs half a heart (puzzle.c update_sequence), so seed
+    0xC0FFEE01's room 21 relit two plates and lost them on the third for
+    4,000+ frames until the hero died. A trap is any dark plate that is not
+    the next note. With nothing lit, both ends of the scale may open the
+    phrase (rising or falling), so neither is a trap; a lit plate is safe.
+    """
+    puzzle = obs.get("puzzle") or {}
+    if (puzzle.get("kind") != PUZZLE_RUNE or not puzzle.get("locked")
+            or obs.get("world_mode")):
+        return frozenset()
+    runes, lit = puzzle.get("runes") or [], puzzle.get("rune_lit", 0)
+    n = len(runes)
+    if n < 2:
+        return frozenset()
+    by_pitch = sorted(range(n), key=lambda i: runes[i][2])
+    safe = {i for i in range(n) if lit >> i & 1}
+    if not lit:
+        safe |= {by_pitch[0], by_pitch[-1]}
+    else:
+        lit_pitch = sorted(runes[i][2] for i in safe)
+        rising = lit_pitch[0] == runes[by_pitch[0]][2]
+        order = by_pitch if rising else by_pitch[::-1]
+        nxt = next((i for i in order if not lit >> i & 1), None)
+        if nxt is not None:
+            safe.add(nxt)
+    return frozenset((runes[i][0], runes[i][1]) for i in range(n)
+                     if i not in safe)
+
+
 def sun_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     rp = _rp()
     tiles, room_w, room_h = rp.observation_grid(obs)
