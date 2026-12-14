@@ -499,9 +499,9 @@ def cell_open(tiles: list[int], room_w: int, room_h: int,
 
 
 def _bfs(tiles: list[int], room_w: int, room_h: int,
-         start: tuple[int, int], goals: set) -> tuple:
+         start: tuple[int, int], goals: set, allow=None) -> tuple:
     """Breadth-first search over open cells. Returns (goal reached or None,
-    parent map)."""
+    parent map). ``allow``, when given, also gates every cell past start."""
     queue = [start]
     parent = {start: None}
     for current in queue:
@@ -509,7 +509,8 @@ def _bfs(tiles: list[int], room_w: int, room_h: int,
             return current, parent
         x, y = current
         for nxt in ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)):
-            if nxt not in parent and cell_open(tiles, room_w, room_h, *nxt):
+            if (nxt not in parent and cell_open(tiles, room_w, room_h, *nxt)
+                    and (allow is None or allow(nxt))):
                 parent[nxt] = current
                 queue.append(nxt)
     return None, parent
@@ -717,7 +718,10 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
             return (action & ~0x0F) | _dither["pad"]
         _dither.update(commit=0, detour=None)
     x, y = obs["x"], obs["y"]
-    count = len({(h["x"], h["y"]) for h in hostiles})
+    # Live bodies by slot (#1186): stacked Fold Stars share a pixel from
+    # frame to frame, so a count of distinct poses fell 4 -> 3 with no kill
+    # and restarted the watch every few frames.
+    count = len({h.get("slot", (h["x"], h["y"])) for h in hostiles})
     box = _dither["box"]
     trail = _dither["trail"]
     if (not hostiles or any(h.get("giant") for h in hostiles)
@@ -1125,10 +1129,12 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
              and hostile_firing_action(obs, enemy, max_range,
                                        player_x=x * 8 - 2,
                                        player_y=y * 8 - 8)}
+    def outside_cell(cell: tuple[int, int]) -> bool:
+        return max(abs(enemy["x"] - (cell[0] * 8 - 2)),
+                   abs(enemy["y"] - (cell[1] * 8 - 8))) >= min_reach
+
     if min_reach:
-        outside = {(x, y) for x, y in goals
-                   if max(abs(enemy["x"] - (x * 8 - 2)),
-                          abs(enemy["y"] - (y * 8 - 8))) >= min_reach}
+        outside = {cell for cell in goals if outside_cell(cell)}
         _route_outside["found"] = bool(outside)
         goals = outside or goals
     if start in goals:
@@ -1146,7 +1152,19 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
                 return step
         return 0
 
-    found, parent = _bfs(tiles, room_w, room_h, start, goals)
+    found = None
+    if min_reach and _route_outside["found"]:
+        # #1186: the shortest walk to a pose outside the retreat radius can
+        # cut through it. The caller backs out of every step inside, so the
+        # hero shuttled across the radius line for 600+ frames without a
+        # swing (Wolfkin at (112,152) in stage-9 room 201, three stacked
+        # Fold Stars below-left: left along the floor, then up, where up
+        # first, then left, stays outside). Walk around the radius when a
+        # route does; otherwise take the shortest one as before.
+        found, parent = _bfs(tiles, room_w, room_h, start, goals,
+                             allow=outside_cell)
+    if found is None:
+        found, parent = _bfs(tiles, room_w, room_h, start, goals)
     if found is None:
         # No reachable firing pose (#720). Holding the straight-line
         # direction pushed the hero into a wall forever. Walk to the
