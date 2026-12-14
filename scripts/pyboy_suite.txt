@@ -301,3 +301,4 @@ scripts/test_qa_sweep_pos_stall.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
 scripts/test_qa_sweep_tone.py
+scripts/test_actor_window.py

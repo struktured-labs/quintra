@@ -1117,6 +1117,7 @@ void new_monsters_post_spawn(void) BANKED {
     confusion_swirl_live = 0;
 
     if (sun_lattice_room()) lattice_keep_guards();
+    wayfarer_claim_window();
     despawn_extra(ENEMY_VEIL_MAGUS, 2);
     despawn_extra(ENEMY_ZAG_DART, 2);
     despawn_extra(ENEMY_HEX_WALKER, 3);

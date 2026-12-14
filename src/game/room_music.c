@@ -4,6 +4,7 @@
 
 #include "audio/music.h"
 #include "core/types.h"
+#include "game/enemy_new_ai.h"
 #include "game/run_state.h"
 #include "game/dungeon_director.h"
 #include "game/room.h"
@@ -116,6 +117,12 @@ void room_load_dynamic_fx_identity(void) BANKED {
         boss_projectile_load_art();
     if (serpent_tail_active) serpent_body_reset();
     room_refresh_player_appearance(0);
+    // Last, because the loads above wrote 208..223 over any live dungeon
+    // specialist (Hex Walker, Zag Dart, ...), which then drew as a resident
+    // or merchant until its next 16-frame beat. Boss rooms keep their shots.
+    if (run_state.world_mode
+        || !(run_state_is_boss_room() || run_state_was_cleared_boss()))
+        actor_window_reprime();
 }
 
 void play_stage_music(void) BANKED {
