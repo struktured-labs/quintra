@@ -3,15 +3,20 @@
 
 Before pilot_puzzles.py the pilot had no puzzle logic: it pushed on a locked
 Trial room's shut doors, or chased a penned inmate, for the rest of a QA
-task. Three of the reported rooms, replayed from the same starts qa_sweep
-uses (the pilot alone drives; no WRAM writes after the start):
+task. Three Trial rooms, each entered directly with
+generated_room on its seed (as qa_sweep's rime tasks start), so a change to
+the pilot's route through the stage cannot move the test (#1113). From
+there the pilot alone drives; nothing writes WRAM:
 
   rime-0BADF00D   Verdant room 33, a mirrored Prism Toggle beside the Rime
                   chamber (lane 6's #1068 repro, Easy)
-  s1-entry rune   Corvin, stage 1, seed 0xDEC13001: room 13's falling Rune
-                  phrase (the pilot guesses rising, learns from a dark plate)
-  s2-entry prism  Corvin, stage 2, seed 0xDEC13001: room 30's Prism Toggle,
-                  where the hero's own strike defers a barrier under it
+  s1 rune         stage 1, seed 0x54B82DF1, room 12: a Waystone Rune phrase
+                  whose room seed picks the falling order (the pilot guesses
+                  rising and learns from a dark plate)
+  s2 prism        stage 2, seed 0x7A11C0DE, room 27: a Waystone Prism Toggle
+
+The original repros (seed 0xDEC13001 rooms 13 and 30, played from the stage
+states) passed on #1100 but depended on the pilot's route there (#1113).
 
 Each case passes when the room's puzzle unlocks while the hero is inside it.
 Room 33 has a time limit as well: the old pilot's stray shots open it at
@@ -30,35 +35,43 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import pilot_puzzles as pp  # noqa: E402
-from qa_sweep import rime_start, seed_run  # noqa: E402
+from qa_sweep import rime_start  # noqa: E402
 from quintra_pyboy_env import QuintraPyBoyEnv  # noqa: E402
 from run_pyboy_checkpoints import controller_action  # noqa: E402
 
 ROM = ROOT / "rom/working/quintra.gbc"
-STATES = ROOT / "tmp/stage-states"
-DEC13001 = 0xDEC13001
 CASES = (
     # name, start, room, puzzle kind, frame limit
     ("rime-0BADF00D prism", ("rime", 0x0BADF00D, "easy"), 33, pp.PUZZLE_PRISM, 1600),
-    ("s1-entry rune", ("state", "quintra-stage-01-entry-corvin.pyboy", DEC13001),
-     13, pp.PUZZLE_RUNE, 4500),
-    ("s2-entry prism", ("state", "quintra-stage-02-entry-corvin.pyboy", DEC13001),
-     30, pp.PUZZLE_PRISM, 4500),
+    # stage index, seed, local cell, difficulty: room = STAGE_START + cell
+    # Seeds from test_prism_toggle's search (quintra_topology.puzzle_slot_kind).
+    ("s1 rune", ("room", 0, 0x54B82DF1, 12, "normal"), 12, pp.PUZZLE_RUNE, 3000),
+    ("s2 prism", ("room", 1, 0x7A11C0DE, 7, "normal"), 27, pp.PUZZLE_PRISM, 3000),
 )
+
+
+def room_start(stage: int, seed: int, cell: int, difficulty: str, out: Path) -> Path:
+    """Enter the seeded puzzle room itself, as qa_sweep's rime tasks do."""
+    import test_stage_archetypes as tsa
+    pb = tsa.generated_room(stage, seed, local_room=cell, keep_running=True,
+                            difficulty=difficulty)
+    path = out / "start.state"
+    with open(path, "wb") as f:
+        pb.save_state(f)
+    pb.stop(save=False)
+    return path
 
 
 def play(start, room: int, kind: int, limit: int) -> tuple[bool, str]:
     env = QuintraPyBoyEnv(ROM)
     try:
-        if start[0] == "rime":
-            with tempfile.TemporaryDirectory(dir=ROOT / "tmp") as scratch:
+        with tempfile.TemporaryDirectory(dir=ROOT / "tmp") as scratch:
+            if start[0] == "rime":
                 state = rime_start({"kind": "rime", "seed": start[1],
-                                    "difficulty": start[2]},
-                                   Path(scratch))
-                env.load_state(state, require_manifest=False)
-        else:
-            env.load_state(STATES / start[1])
-            seed_run(env.pb.memory, env.addrs["_run_state"], start[2])
+                                    "difficulty": start[2]}, Path(scratch))
+            else:
+                state = room_start(*start[1:], Path(scratch))
+            env.load_state(state, require_manifest=False)
         seen_locked = False
         for frame in range(limit):
             obs = env.observe()
