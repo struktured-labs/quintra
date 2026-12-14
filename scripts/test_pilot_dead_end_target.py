@@ -15,7 +15,11 @@ takes the nearest other live hostile, on screen or off.
   a 10,800-frame task. The test now builds that room itself instead of
   walking the route there, which moved with every change to loop timing or
   enemy movement: boot Easy Picsean into stage 4, enter cell 15 from cell
-  16 through the east door as the route did, and pilot from phase 0. A
+  16 through the east door as the route did, and pilot from phase 0 with
+  Will held at zero: Picsean's Max-Will art (Tide Vortex, scaled by
+  mastery since #1131) reaches bodies no firing pose does and cleared the
+  Hornets in 200 frames, so the fixture lost its target (#1139 went red on
+  main). This tests the pilot's target choice, not the art. A
   Hornet (kind 2) at about (154, 45) is the body no pose reaches; the
   pilot must shun it (fixture check) and still leave within FIXTURE_FRAMES
   (it leaves at ~2,470; 2,000-3,850 over phases 0-3 and 7). With _shun
@@ -46,7 +50,9 @@ import qa_sweep  # noqa: E402
 import run_pyboy_checkpoints as pilot  # noqa: E402
 
 STATES = ROOT / "tmp/stage-states"
-FIXTURE_FRAMES = 6000    # the pilot leaves the fixture's room 102 at ~2,470
+FIXTURE_FRAMES = 6000
+PLAYER_WILL_CHARGE = 42  # player_state_t.will_charge; will_level is +6
+ENEMY_HORNET = 2    # the pilot leaves the fixture's room 102 at ~2,470
 ROUTE_REPRO = os.environ.get("QUINTRA_PILOT_ROUTE_REPRO") == "1"
 FRAMES = 12000           # the pilot leaves room 102 at ~7,200-9,400
 PHASES = (0, 1, 2, 3)    # extra ticks after the state loads (#1121)
@@ -147,11 +153,14 @@ def picsean_leaves_room_102_fixture() -> None:
         check(obs["room"] == 102 and (obs["x"], obs["y"]) == (224, 60),
               f"the fixture starts at room 102's east door "
               f"(room {obs['room']}, pose {(obs['x'], obs['y'])})")
+        will = env.addrs["_player"] + PLAYER_WILL_CHARGE
         for frame in range(FIXTURE_FRAMES):
             obs = env.observe()
             if obs["room"] != 102:
                 left = frame
                 break
+            env.pb.memory[will] = 0                  # will_charge
+            env.pb.memory[will + 6] = 0              # will_level (banked)
             env._set_action(pilot.controller_action(obs, frame))
             env.pb.tick()
         last = (obs["x"], obs["y"])
@@ -160,8 +169,9 @@ def picsean_leaves_room_102_fixture() -> None:
         pilot.reset_pilot()
         env.pb.stop(save=False)
     print(f"  shuns {shuns[:3]}, left room 102 at {left}")
-    check(any(room == 102 for _, room, *_ in shuns),
-          "the pilot shuns a body in room 102 (fixture check: the room "
+    check(any(room == 102 and kind == ENEMY_HORNET
+              for _, room, kind, *_ in shuns),
+          "the pilot shuns the Hornet in room 102 (fixture check: the room "
           "still holds a target no pose reaches)")
     check(left is not None,
           "Picsean leaves room 102 instead of parking at its east door"
