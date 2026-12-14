@@ -387,6 +387,10 @@ def run_task(task: dict) -> dict:
             env.load_state(rime_start(task, out), require_manifest=False)
         else:
             env.load_state(task["state"])
+            # A caller can start the sweep a few frames late: the pilot is
+            # frame-driven, so a repro can check more than one phase (#1121).
+            for _ in range(task.get("phase_ticks", 0)):
+                pb.tick()
             if task.get("run_seed") is not None:
                 seed_run(mem, env.addrs["_run_state"], task["run_seed"])
         frame = 0
