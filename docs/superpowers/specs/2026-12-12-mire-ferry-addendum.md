@@ -49,9 +49,14 @@ It is never on the critical path.
    (`SFX_REFUSE`) and spends nothing. A matching key is spent when it opens
    the door. You can hold one key of each type. There is one Heart key for
    two Heart doors, and both rooms are visible through barred windows.
-2. **Lure.** Step on its pedestal to carry it. Pack `TOOL LURE` drops it,
-   but only on plain floor in the ferry hall (rows 9-10, x1-5). It can't be
-   picked back up.
+2. **Lure.** Step on its pedestal to carry it. Pack `TOOL LURE` drops it
+   (START opens the Pack on that row; A drops). It drops anywhere past the
+   Star door and west of the Jagger's rest (rows 9-13, x1-8: the hall, the
+   weight plate, the lane and the preview row), so it always lies west of
+   the Jagger. It can't be picked back up. Cues, since a player who only
+   tries A and B never finds a Pack tool: picking it up shows LURE then
+   START, carrying it into the drop zone shows START again, and a refused
+   drop shows LURE and re-arms that zone cue.
 3. **Flip conveyor.** The lane starts as an east belt. The Jagger rides a
    belt at 2 px a frame. The hero is pushed 1 px a frame, stopped by walls
    and the Jagger, so crossing the lane drifts about two tiles and never

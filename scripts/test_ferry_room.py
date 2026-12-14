@@ -8,8 +8,9 @@ Headless proof for the optional Toxic Mire pocket that
     are open, and nothing locked stands between the hero and the exit,
   * a wrong key (or none) is refused at a door and nothing is spent, one
     key of each type is the cap, and a matching key opens its door,
-  * the lure is refused outside the ferry hall and wakes the Stone Jagger,
-    which the east belt keeps carrying back,
+  * the lure is refused on the entry side and wakes the Stone Jagger,
+    which the east belt keeps carrying back; it can also be dropped from
+    the weight plate, and START is cued on pickup and in the drop zone,
   * the flip plate turns the lane west, the belt ferries the Jagger onto
     the weight plate, and the plate holds the gate open,
   * one Heart key buys one of two rooms: the vault restores HP and MP, the
@@ -45,6 +46,7 @@ HELD, PED, OPEN, PAID, DIR, GATE, WPRESS, LURE, JST, REFUSE = (A(n) for n in (
     "_ferry_held", "_ferry_ped", "_ferry_open", "_ferry_paid", "_ferry_dir",
     "_ferry_gate", "_ferry_wpress", "_ferry_lure", "_ferry_jst",
     "_ferry_refusals"))
+HINTS = A("_ferry_hints")
 KIND = A("_room_puzzle_kind")
 SCREEN = A("_loop_current_screen")
 FRAME = A("_loop_frame_counter")
@@ -502,6 +504,33 @@ def main():
     r.tick(4)
     entry_state(r, "walk out")
 
+    # The lure's cue and its wider drop zone: picking it up says LURE and
+    # START, entering the zone past the Star door says START again, and it
+    # drops from the weight plate, where players wait with it.
+    enter(r)
+    to_ped(6)
+    hints = r.m(HINTS)
+    to_ped(9)
+    assert r.m(LURE) == 1 and r.m(HINTS) == hints + 1, (
+        f"pickup cue: lure={r.m(LURE)} hints {hints} -> {r.m(HINTS)}")
+    to_star_door()
+    assert r.m(OPEN) & DOOR_STAR, "Star door did not open for the cue run"
+    r.walk(5, 9, axis_first="y")
+    assert r.m(HINTS) == hints + 2, f"no START cue in the drop zone: {r.m(HINTS)}"
+    r.walk(1, 9)
+    r.walk(1, 11, axis_first="y")
+    assert r.cell() == (1, 11), f"not on the weight plate: {r.cell()}"
+    r.pack(TOOL_LURE)
+    assert r.m(LURE) == 2 and r.m(JST) == J_SEEK, (
+        f"drop on the weight plate: lure={r.m(LURE)} jagger={r.m(JST)}")
+    assert r.m(HINTS) == hints + 2, "the cue repeated after a good drop"
+    r.walk(1, 9, axis_first="y")
+    r.walk(5, 9)
+    r.walk(5, 7, axis_first="y")
+    r.walk(-3, 7)
+    r.tick(4)
+    entry_state(r, "walk out after the weight-plate drop")
+
     # The Jagger eats shots and only ever shoves.
     assert r.hurts == 0, f"the hero lost HP {r.hurts} times in the pocket"
     assert r.lane_violations == 0, f"Jagger left its lane {r.lane_violations}x"
@@ -509,7 +538,7 @@ def main():
         f"dungeon_puzzles changed {solved0:#x} -> {r.m(puzzles):#x}")
     r.pb.stop(save=False)
     print(f"[ferry] PASS seed {SEED:#x} cell {cell}: keys refused/spent, lure "
-          "rules, belt struggle, flip ferry, gate, vault + closet once, "
+          "rules + cues, belt struggle, flip ferry, gate, vault + closet once, "
           "three resets, no damage, no solved bit")
 
 
