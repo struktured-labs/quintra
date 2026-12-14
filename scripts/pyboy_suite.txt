@@ -320,6 +320,7 @@ scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_room201.py
+scripts/test_pilot_stale_fold_band.py
 scripts/test_qa_sweep_pos_stall.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
