@@ -13,6 +13,7 @@
 # one resumed trajectory flips on cycle-only changes, so each asserts over
 # holds via scripts/balance_holds.sh.
 scripts/test_balance_observation_trace.sh
+scripts/test_balance_bot_determinism.sh
 scripts/test_balance_replay.sh
 scripts/test_bot_bomber_standoff.sh
 scripts/test_boss_relic_collection.sh
