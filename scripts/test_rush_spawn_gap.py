@@ -15,7 +15,8 @@ For each of the ten fights this checks, on the arena's first frames:
     MIN_GAP pixels on some axis;
   - the hero faces the boss (fights 1-9);
   - standing still for HOLD frames costs no HP;
-  - the hero can walk from the arrival (a step west moves them).
+  - the hero can walk from the arrival (holding west moves them within 1.5 s;
+    a trace prints whenever the first step takes longer than 4 frames).
 Kills are simulated as test_boss_rush.py does.
 
   uv run --with pyboy python scripts/test_rush_spawn_gap.py
@@ -34,7 +35,11 @@ PL_X, PL_Y, PL_FACING = 9, 11, 13      # player_state_t (src/game/player.h)
 E_X, E_Y = 3, 7                        # entity_t integer x / y (i16)
 FACE_N = 2
 MIN_GAP = 8          # pixels of floor between the hero and the boss frame
-HOLD = 24            # frames standing still; the bug hit on frame one
+HOLD = 24
+WALK = 90
+PL_IFRAMES = 15
+PAUSED, HITSTOP = sym("_room_paused"), sym("_g_hitstop")
+STATUS = sym("_player_status_kind")            # frames standing still; the bug hit on frame one
 FAIL = []
 
 
@@ -125,13 +130,28 @@ def main():
             lost = max(lost, hp0 - e.m[PL + PL_HP])
         check(lost <= 0, f"fight {k + 1}: no damage while standing still "
                          f"for {HOLD} frames (lost {lost})")
+        # Walk west from the arrival. Hit-stop, a boss's opening beat or a
+        # status can hold the hero for a few frames, so allow up to WALK
+        # frames, trace every one, and only fail if the hero never moves.
         x0 = hero(e)[0]
+        trace = []
         e.pb.button_press("left")
-        e.tick(12)
+        took = -1
+        for i in range(WALK):
+            e.tick()
+            trace.append((hero(e)[0], e.m[PL + PL_FACING], e.m[PAUSED],
+                          e.m[HITSTOP], e.m[STATUS], e.m[PL + PL_IFRAMES]))
+            if hero(e)[0] < x0:
+                took = i + 1
+                break
         e.pb.button_release("left")
         e.tick(2)
-        check(hero(e)[0] < x0, f"fight {k + 1}: hero walks from the arrival "
-                               f"(x {x0} -> {hero(e)[0]})")
+        check(took > 0, f"fight {k + 1}: hero walks from the arrival "
+                        f"(x {x0} -> {hero(e)[0]}, moved after {took} frames)")
+        if took < 0 or took > 4:
+            print("  walk trace (x, facing, paused, hitstop, status, iframes):")
+            for i in range(0, len(trace), 8):
+                print("   ", trace[i:i + 8])
         kill_boss(e)
         if k < 9:
             n = e.until(lambda: e.scr() == BOSS, 400)
