@@ -623,26 +623,10 @@ def fold_open(enemy: dict) -> bool:
             and enemy.get("phase_timer", 0) >= FOLD_STRIKE_MARGIN)
 
 
-# #1157: a Hue Mimic is hittable only while it wears the hero's starting
-# colour ("open", about a third of the time, never more than ~6 s apart).
-# While it is closed every shot bounces, and only then does it attack, so the
-# pilot holds HUE_SAFE px (Chebyshev) off it with A up, and prefers any other
-# body: a closed Mimic costs HUE_CLOSED_COST more than its distance.
-HUE_SAFE = 48
-HUE_CLOSED_COST = 0
-
-
-def hue_closed(enemy: dict) -> bool:
-    return enemy.get("hue_open") is False
-
-
 def target_cost(obs: dict, enemy: dict) -> int:
     """Manhattan distance, plus for a Fold Star the frames its damage window
-    keeps the hero waiting once the walk to firing range is done, and for a
-    closed Hue Mimic a flat HUE_CLOSED_COST (#1157)."""
+    keeps the hero waiting once the walk to firing range is done."""
     dist = abs(enemy["x"] - obs["x"]) + abs(enemy["y"] - obs["y"])
-    if hue_closed(enemy):
-        return dist + HUE_CLOSED_COST
     if enemy.get("kind") != ENEMY_FOLD_STAR or "phase_timer" not in enemy:
         return dist
     walk = max(0, dist - fire_reach(obs, enemy))
@@ -1852,18 +1836,6 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # again; 24/44 kept the most clears with the fewest deaths.
             retreat = VESPINE_ROOM_RETREAT
             fire_ranges = FIRE_RANGES[:4] + (VESPINE_ROOM_FIRE,)
-        if hue_closed(enemy):
-            # #1157: shots bounce off a closed Hue Mimic, and it only attacks
-            # while closed. Keep HUE_SAFE px off it with A up, standing in a
-            # firing lane when the kit reaches that far, so the first beat
-            # after it opens (it never fires then) is a hit, not a walk.
-            if reach < HUE_SAFE:
-                return ordinary_retreat_action(obs, enemy)
-            if (fire_ranges[class_id] < HUE_SAFE
-                    or hostile_firing_action(obs, enemy, fire_ranges[class_id])):
-                return 0
-            return route_to_hostile(obs, enemy, fire_ranges[class_id],
-                                    max(retreat, HUE_SAFE)) & 0x0F
         if reach < retreat:
             if enemy.get("giant"):
                 aim = axis_action(dx, dy)
