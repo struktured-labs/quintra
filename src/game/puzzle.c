@@ -338,8 +338,9 @@ void puzzle_prepare_room(void) BANKED {
     // room.c only ticks puzzles in a puzzle room, so the echo froze through
     // plain rooms and resumed in the next puzzle room, painting note plates
     // at the old row's cells into its tilemap. One on a Sun Lattice beam
-    // left a solved lattice dark and the room locked (#1248).
-    rune_echo_cancel();
+    // left a solved lattice dark and the room locked (#1248). Test the mode
+    // here: an idle echo costs no far call on every room entry.
+    if (room_echo_mode) rune_echo_cancel();
     puzzle_contact = 0;
     secret_merchant_room_ready();
     rime_live = 0;
