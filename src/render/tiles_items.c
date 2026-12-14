@@ -136,6 +136,22 @@ void tiles_load_item_sprites(void) BANKED {
     VBK_REG = 0;
 }
 
+// A Boss Rush gift's 8x8 icon art from ROM into dst[16] (game/rush_gift.c
+// doubles it to 16x16). ids as rush cards: relics 20..29, Rift Flail 30,
+// Astral Spear 31, B tools 45..48; anything else gets Iron Heart.
+void tiles_copy_gift_icon(u8 id, u8 *dst) BANKED {
+    const u8 *src = sprite_item_icons[0];
+    u8 i;
+    if (id >= 20u && id <= 29u) src = sprite_item_icons[id - 20u];
+    else if (id == 30u || id == 31u) src = weapon_glyph_tiles[5u + (u8)(id - 30u)];
+    else if (id == ITEM_ID_BOOMERANG) src = sprite_boomerang;
+    else if (id == ITEM_ID_HOOKSHOT)
+        src = sprite_item_icons[26 + (SPR_WAYGEAR_HOOK - SPR_WAYGEAR_GLOVE)];
+    else if (id == ITEM_ID_MORNINGSTAR) src = sprite_morningstar;
+    else if (id == ITEM_ID_BOMBS) src = sprite_bomb_bag;
+    for (i = 0; i < 16u; ++i) dst[i] = src[i];
+}
+
 void tiles_load_hud_b_icon(u8 item_id) BANKED {
     // Gold "B" on HUD palette 7 (color 2 is coin gold).
     static const u8 letter_b[16] = {

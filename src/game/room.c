@@ -1119,6 +1119,9 @@ void room_enter(void) {
         room_resume_flag = 0;
         room_refresh_shop_wares();
         room_load_dynamic_fx_identity();
+        // That reload puts the odd shot art back over the bar's bank-1
+        // tiles (245..250); hide the bar so the next sweep re-uploads it.
+        boss_bar_on = 0;
         puzzle_load_note_palettes();
         room_draw_tilemap();
         mire_roots_redraw();

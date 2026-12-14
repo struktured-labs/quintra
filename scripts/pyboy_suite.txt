@@ -42,6 +42,7 @@ scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
 scripts/test_boss_rush.py
 scripts/test_hue_mimic.py
+scripts/test_rush_gift_screen.py
 scripts/test_lcd_on_transitions.py
 scripts/test_rush_hero_hp.py
 scripts/test_boss_shot_facing.py
@@ -272,6 +273,7 @@ scripts/test_unlock_feedback.py
 scripts/test_vampiric_sigil.py
 scripts/test_vault_hand.py
 scripts/test_veil_magus.py
+scripts/test_veil_magus_reappear.py
 scripts/test_victory.py
 scripts/test_village_chart.py
 scripts/test_vignette_walkin.py
