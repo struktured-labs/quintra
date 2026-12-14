@@ -1026,9 +1026,14 @@ static void room_draw_major_reward_tableau(void) {
     // Freeze actors exactly where the Sigil was claimed, but retain the live
     // room as the backdrop. The current class's raised-arm atlas occupies its
     // normal four tiles until dialogue resume reloads the complete room art.
+    // #1175: a VBlank can show this build (the Sigil claim's coin and spark
+    // burst put 18 OBJs on a line), so it is guarded and capped as
+    // room_draw's is (entity_draw_all then leaves both to us).
+    oam_cap_begin();
     entity_draw_all();
     place_player_sprite();
     room_place_major_reward_icon();
+    oam_cap_end();
 }
 
 static u8 room_scroll_x(void) {
