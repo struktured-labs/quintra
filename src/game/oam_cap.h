@@ -2,8 +2,8 @@
 #define QUINTRA_GAME_OAM_CAP_H
 /* At most 10 OBJs on a scanline: through the large-boss body (#1028), and
    on every other line by hiding, round robin, the generic pass's enemies
-   and shots, then FX and pickups first of all (#1038, #1145). See
-   oam_cap.c. */
+   and shots, then FX and pickups first of all (#1038, #1145), and whole
+   Cinder pack Kilnbacks between the two (#1202). See oam_cap.c. */
 #include <gb/gb.h>
 #include "core/types.h"
 
