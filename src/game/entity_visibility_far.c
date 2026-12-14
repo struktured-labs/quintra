@@ -42,11 +42,26 @@ static void visibility_apply(entity_t *e, i16 left, i16 top) {
 
 void entity_refresh_world_visibility(void) BANKED {
     u8 i;
-    i16 left = (i16)room_camera_x - 15, top = (i16)room_camera_y - 15;
+    i16 left = (i16)room_camera_x - 15;
+    i16 top = (i16)room_camera_y - 15;
+    i16 right = (i16)room_camera_x + ROOM_VIEW_W_PX + 15;
+    i16 bottom = (i16)room_camera_y + ROOM_VIEW_H_PX + 15;
     for (i = 0; i < MAX_ENTITIES; ++i) {
         entity_t *e = &entities[i];
+        i16 x, y;
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-        visibility_apply(e, left, top);
+        // A Colossus takes the body test; every other body keeps the
+        // anchor test inline, at the old loop's cost.
+        if (e->ai_data[0] == ENEMY_STONE_SENTINEL && (e->ai_data[3] & 1)) {
+            visibility_apply(e, left, top);
+            continue;
+        }
+        x = FIX8_TO_INT(e->x);
+        y = FIX8_TO_INT(e->y);
+        if (x >= left && x < right && y >= top && y < bottom)
+            e->flags |= EF_ON_SCREEN;
+        else
+            e->flags &= (u8)~EF_ON_SCREEN;
     }
 }
 
