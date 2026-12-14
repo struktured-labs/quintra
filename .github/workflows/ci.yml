@@ -313,6 +313,8 @@ jobs:
         run: uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
       - name: Balance bot gives up on a sleeper it cannot get closer to (#962)
         run: uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
+      - name: Balance bot keeps out of a Fold Star bloom for its window (#1115)
+        run: uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
       - name: Fixed-room A/B harness scores replays (#203)
         run: uv run --quiet python scripts/test_room_harness.py
       - name: qa_sweep knows every solid tile (no false unknown_tile)

@@ -2278,6 +2278,152 @@ function giant_orbit_step(px, py, aim, retreat)
     return retreat
 end
 
+-- #1115: a Fold Star of depth 2-3 blooms tendrils in BG tiles (fold_bloom.c,
+-- #263). A hot cell costs a half-heart, never the last. The bot had no model
+-- of it, and in the Ember room 54 a stand-off that flipped UP/DOWN on the
+-- midline stood on an arm for the whole bloom and took a hit every i-frame
+-- cycle. The bloom is a timed window like the Star's damage window, so the
+-- bot plans across the whole bloom, not frame by frame: input that keeps the
+-- hero clear until the bloom ends passes unchanged; input that would step
+-- onto a cell that goes hot before the end is held; a hero standing on such
+-- a cell walks to the nearest spot that stays clear and holds there. Frame-
+-- by-frame sidesteps moved the hero more and added deaths (lane6's #1115
+-- attempts). Cell timing, arm stagger and the vein band mirror fold_bloom.c
+-- exactly; wall clipping is ignored, which only costs a little room.
+BLOOM_GUARD = os.getenv("QUINTRA_BOT_BLOOM_GUARD") ~= "0"
+BLOOM_ARM_LEVEL = {1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3}
+BLOOM_ARM_STEP = {1, 2, 3, 1, 2, 1, 2, 1, 1, 1, 1}
+BLOOM_ARM_KIND = {4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4}
+-- fold_bloom.c cell_lookup: [|dx| * 8 + |dy|] -> 1-based cell index.
+BLOOM_CELL = {}
+do
+    local dx = {1, 2, 3, 2, 1, 4, 5, 0, 2, 6, 4}
+    local dy = {1, 2, 3, 4, 5, 2, 1, 4, 6, 2, 0}
+    for c = 1, 11 do BLOOM_CELL[dx[c] * 8 + dy[c]] = c end
+end
+BLOOM_PLANS = {
+    [2] = {grow={28, 60}, retract={100, 92}, total=112},
+    [3] = {grow={28, 60, 88}, retract={132, 124, 116}, total=144},
+}
+BLOOM_HURT = {{8, 12}, {5, 10}, {11, 10}, {5, 14}, {11, 14}}
+BLOOM_ESCAPE_PX = 32
+
+function bloom_arm_time(arm, u)
+    if u < arm then return 0 end
+    return u - arm - (u - arm) % 4
+end
+
+-- Blooming stars whose arms can reach the hero: {cx, cy, depth, plan, u}.
+function bloom_stars(px, py)
+    local out = {}
+    if EN == 0 or not BLOOM_GUARD then return out end
+    for i = 0, 31 do
+        local p = EN + i * 28
+        if emu:read8(p) == 2 and emu:read8(p + 1) % 2 == 1
+            and emu:read8(p + 17) == 11 then
+            local flags = emu:read8(p + 22)
+            local depth = math.floor(flags / 2) % 4
+            local plan = BLOOM_PLANS[depth]
+            local cx, cy = emu:read8(p + 19), emu:read8(p + 20)
+            if math.floor(flags / 64) % 2 == 1 and plan
+                and math.abs(math.floor((px + 8) / 8) - cx) <= 9
+                and math.abs(math.floor((py + 12) / 8) - cy) <= 9 then
+                local u = plan.total - 1 - emu:read8(p + 18)
+                -- Hits stop when level 1 retracts (fold_bloom_tick).
+                if u < plan.retract[1] then
+                    out[#out + 1] = {cx=cx, cy=cy, depth=depth, plan=plan, u=u}
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Is pixel (x, y) hot at some frame in [u0, u1] (fold_bloom.c sample_hot)?
+function bloom_point_hot(star, x, y, u0, u1)
+    local dx = math.floor(x / 8) - star.cx
+    local dy = math.floor(y / 8) - star.cy
+    local arm, kind = 0
+    if dx < 0 then arm = arm + 1; dx = -dx end
+    if dy > 0 then arm = arm + 2 else dy = -dy end
+    if dx > 6 or dy > 6 then return false end
+    local c = BLOOM_CELL[dx * 8 + dy]
+    if not c or BLOOM_ARM_LEVEL[c] > star.depth then return false end
+    local l = BLOOM_ARM_LEVEL[c]
+    local hot0 = star.plan.grow[l] + (BLOOM_ARM_STEP[c] - 1) * 4
+    local hot1 = star.plan.retract[l] - 1
+    -- arm_time never decreases, so its range over [u0, u1] is its ends.
+    if bloom_arm_time(arm, u1) < hot0 or bloom_arm_time(arm, u0) > hot1 then
+        return false
+    end
+    kind = BLOOM_ARM_KIND[c]
+    if arm == 1 or arm == 2 then kind = 7 - kind end
+    local rx, ry = x % 8, y % 8
+    local d = kind == 3 and (rx - ry) or (rx + ry - 7)
+    return math.abs(d) <= 1
+end
+
+-- Does any hurt point of a hero at (x, y) touch a hot cell between `ahead`
+-- frames from now and the end of every bloom's hit window?
+function bloom_spot_hit(stars, x, y, ahead)
+    for _, s in ipairs(stars) do
+        local u0 = s.u + ahead
+        local u1 = s.plan.retract[1] - 1
+        if u0 <= u1 then
+            for _, o in ipairs(BLOOM_HURT) do
+                if bloom_point_hot(s, x + o[1], y + o[2], u0, u1) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+BLOOM_DIRS = {{KEY_RIGHT, 1, 0}, {KEY_LEFT, -1, 0},
+              {KEY_DOWN, 0, 1}, {KEY_UP, 0, -1}}
+
+function bloom_keys(px, py, keys)
+    local stars = bloom_stars(px, py)
+    if #stars == 0 then return keys end
+    local function held(key) return math.floor(keys / key) % 2 == 1 end
+    local nx, ny = px, py
+    if held(KEY_RIGHT) then nx = nx + 1 elseif held(KEY_LEFT) then nx = nx - 1 end
+    if held(KEY_DOWN) then ny = ny + 1 elseif held(KEY_UP) then ny = ny - 1 end
+    local ab = keys % 4  -- A and B only: a lined-up shot still fires
+    -- A step is judged from this frame on: whether the cart moves the hero
+    -- before or after the bloom's tick, the new spot is clear either way.
+    if not bloom_spot_hit(stars, nx, ny, 0) then return keys end
+    if not bloom_spot_hit(stars, px, py, 0) then
+        -- Keep the clear axis of a diagonal input, else hold the spot.
+        if nx ~= px and not bloom_spot_hit(stars, nx, py, 0) then
+            return ab + (nx > px and KEY_RIGHT or KEY_LEFT)
+        end
+        if ny ~= py and not bloom_spot_hit(stars, px, ny, 0) then
+            return ab + (ny > py and KEY_DOWN or KEY_UP)
+        end
+        return ab
+    end
+    -- On a cell that goes hot before the end: walk to the nearest spot clear
+    -- for the rest of the bloom. Prefer the input's own direction on a tie.
+    local best, best_n = nil, BLOOM_ESCAPE_PX + 1
+    for _, d in ipairs(BLOOM_DIRS) do
+        local x, y = px, py
+        for n = 1, best_n - 1 do
+            if not can_step(x, y, d[1]) then break end
+            x, y = x + d[2], y + d[3]
+            if body_on_spike(x, y) then break end
+            if not bloom_spot_hit(stars, x, y, n - 1) then
+                if n < best_n or (n == best_n and held(d[1])) then
+                    best, best_n = d[1], n
+                end
+                break
+            end
+        end
+    end
+    return best and (ab + best) or keys
+end
+
 -- Fold Stars are hazardous even while another enemy sorts as the primary
 -- target. Their expanded core is invulnerable and sheds echo pressure, so a
 -- player controller needs to yield space before that core reaches contact
@@ -8063,6 +8209,7 @@ while frames < LIMIT do
         and (not target or target.kind ~= 11)
         and fold_star_guard(px, py) or nil
     if fold_guard_keys ~= nil then keys = fold_guard_keys end
+    if world_mode == 0 and dodge_phase == 0 then keys = bloom_keys(px, py, keys) end
     -- This final override comes after generic bullet dodges and unsticks so a
     -- one-frame evasive input cannot erase the final boss's only safe route.
     -- It applies to this specific announced phase, never to ordinary bosses.
