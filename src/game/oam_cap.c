@@ -93,7 +93,8 @@ extern u8 entity_oam_high;
 
 // HRAM 0xFFC0..0xFFD5: guard, bands 0..19, guard; 0xFFD6..0xFFF1 is
 // oc_mid and 0xFFF2..0xFFFE the walk's scalars (#1145). 0xFF9E..0xFFBF is
-// oam_guard's state and DMA routine; nothing else uses HRAM above 0xFF92.
+// oam_guard's state and DMA routine; 0xFF9D the boss bar's turn (#1229);
+// nothing else uses HRAM above 0xFF92.
 static void lines_scan(void) __naked {
     __asm
     xor a, a
@@ -706,6 +707,58 @@ static void pack_add(u8 end) {
     if (first != 0xFF) oc_pack_s = first;
 }
 
+// --- The boss bar beside the Cinder Rex (#1229)
+// In the Rex phase the bar (four cells at y 18, before oam_cap_gen_lo) can
+// share screen lines 2-9 with the hero and one 6-wide Rex row: 12 OBJs, and
+// the hardware dropped the same two cells every frame. The hero and the
+// Rex stay solid. After the generic cells are back, bar_turn counts the
+// bar's eight lines exactly (the band pairs over-count stacked Rex rows) and
+// hides only the excess, round robin in the order 0, 2, 1, 3: two over hides
+// cells 0 and 2, then 1 and 3, so each cell shows every other build and the
+// bar as a whole never goes. Every other fight leaves the bar alone.
+// The turn steps only on a build that hides: a build counter aliased with
+// the Rex row leaving the line every other build, and every build that hid
+// hid the same two cells. (A short Rex pass can end two builds in a frame,
+// so the screen skips one now and then and shows one set twice; each cell
+// still shows about half the time.) The turn lives in free HRAM (WRAM is at
+// its stack floor); the line counts reuse the band counters, done with by
+// then.
+#define oc_bar_s (*(u8 *)0xFF9D)
+static const u8 bar_order[4] = { 0, 2, 1, 3 };
+
+static void bar_turn(void) {
+    u8 *st = (u8 *)0xFFC1;                              // 15 of the bands
+    u8 i, k, y, b, run, worst;
+    b = boss_bar_oam;
+    if (b > 36) return;                                 // 0xFF: not drawn
+    y = shadow_OAM[b].y;
+    if (y != BOSS_BAR_OAM_Y) return;
+    for (i = 0; i < 15; ++i) st[i] = 0;
+    // st[d]: OBJs whose top is y - 7 + d; line y + k sees d in [k, k + 7].
+    for (i = 0; i < 40; ++i) {
+        k = (u8)(shadow_OAM[i].y - (u8)(y - 7));
+        if (k < 15) ++st[k];
+    }
+    run = 0;
+    for (k = 0; k < 8; ++k) run += st[k];
+    worst = run;
+    for (k = 1; k < 8; ++k) {
+        run = (u8)(run + st[k + 7] - st[k - 1]);
+        if (run > worst) worst = run;
+    }
+    if (worst <= OAM_CAP_PER_LINE) return;
+    worst = (u8)(worst - OAM_CAP_PER_LINE);
+    if (worst > 4) worst = 4;
+    run = oc_bar_s;
+    oc_bar_s = (u8)(run + worst);
+    for (k = 0; k < worst; ++k) {
+        i = (u8)(b + bar_order[(u8)(run + k) & 3]);
+        oam_cap_hid_y[i] = shadow_OAM[i].y;
+        shadow_OAM[i].y = 0;
+        ++oam_cap_hidden;
+    }
+}
+
 void oam_cap_apply(void) BANKED {
     u8 lo, hi, h0, h1, a0, a1, blo, bhi, w, pe;
     if (oam_cap_lines_off) return;
@@ -814,4 +867,5 @@ void oam_cap_apply(void) BANKED {
     walk(oc_mid, oc_mid_n, &oc_ms);
     if (pe) pack_add(pe);
     walk(oc_low, oc_low_n, &oc_s);
+    if (cinder_pack_active && cinder_oam_limit == CINDER_REX_OAM_BASE) bar_turn();
 }
