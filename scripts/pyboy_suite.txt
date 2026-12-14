@@ -169,6 +169,7 @@ scripts/test_medium_cinder.py
 scripts/test_melee_visual.py
 scripts/test_meta_saturation.py
 scripts/test_miniboss_spawn_reach.py
+scripts/test_spawn_reachable_scan.py
 scripts/test_mire_ring.py
 scripts/test_mission_graph.py
 scripts/test_music.py

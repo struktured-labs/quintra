@@ -11,6 +11,11 @@ void mark_spawn_reachable(void) BANKED;
 void mark_enemy_spawn_reachable(void) BANKED;
 void clear_spawn_reachable(void) BANKED;
 
+// Spawn eid on the nearest 2x2 cell to (preferred_x, preferred_y) that is in
+// the component mark_spawn_reachable() marked and clear of every live enemy;
+// 0xFF when none. Consumes no RNG. Uses the queue's bytes 0..63 (below).
+u8 spawn_reachable_enemy(u8 eid, u8 preferred_x, u8 preferred_y) BANKED;
+
 // Move a pixel-space reward origin onto the nearest safe 16x16 footprint in
 // that component. This is deliberately a cold, major-treasure path: ordinary
 // enemy coins already originate from reachable enemies and must not pay for a
@@ -28,6 +33,8 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 // is 680 bytes that only mark_spawn_reachable touches, inside one call, so
 // screens that never build a room borrow its head instead of owning WRAM:
 //   bytes   0..63   intro.c fade buffer (in_cur)
+//   bytes   0..63   also spawn_reachable_enemy's enemy origins, inside one
+//                   call after the flood (#1192)
 //   bytes  64..183  class select palette rows (cs_row_names, cs_row_stats)
 //   bytes 184..194  dungeon Compass view and scroll state (map_frame.h)
 //   byte   195      class select selected-name length (#282 freed its byte)
