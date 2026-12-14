@@ -132,14 +132,23 @@ def main():
     )
     # A one-second boundary must play the quiet metallic tick on noise CH4.
     # The secret-found melody owns audio briefly, so sample the next complete
-    # clock boundary after its lock has retired.
+    # clock boundary after its lock has retired. The clock drops one a loop
+    # pass, and a frame can hold no pass or two (a short pass right after a
+    # long one does not wait), so a per-frame read can step over 601 (#1166):
+    # stop one or two counts before the boundary instead.
+    def near_boundary(t):
+        return t % 60 in (1, 2) and t <= 660
+
+    def shown_second(t):
+        return (t + 59) // 60
+
     for _ in range(240):
-        if timer % 60 == 1 and timer <= 660:
+        if near_boundary(timer):
             break
         dismiss_dialogs()
         pb.tick()
         timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
-    assert timer % 60 == 1 and timer <= 660, (
+    assert near_boundary(timer), (
         f"hoard clock never reached a second boundary: timer={timer} "
         f"screen={pb.memory[screen]}")
     # The adjacent boss door growls on CH4 every 180 animation frames
@@ -150,20 +159,21 @@ def main():
     heard = []
     for _ in range(3):
         pb.memory[0xFF22] = 0
-        # Step until the room loop actually crosses the boundary; a lag
-        # frame can leave the clock on the same value for one emulator frame.
-        boundary = timer
+        # Step until the room loop actually crosses the boundary, i.e. the
+        # shown second changes; a lag frame can leave the clock on the same
+        # value for one emulator frame, and from 602 it takes two passes.
+        second = shown_second(timer)
         for _ in range(10):
             pb.tick()
             timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
-            if timer != boundary:
+            if shown_second(timer) != second:
                 break
         regs = (pb.memory[0xFF22], pb.memory[0xFF21])
         heard.append(regs)
         if regs == (0x24, 0x51) or regs != (0x19, 0x33):
             break
         for _ in range(70):         # to the next boundary
-            if timer % 60 == 1:
+            if timer % 60 in (1, 2):
                 break
             pb.tick()
             timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
