@@ -882,6 +882,7 @@ mod tests {
             .filter(|(a, b)| a != b).count();
         assert!(changed > 80, "void blink is too close to the idle pose ({changed})");
         assert_eq!(blink[15][7], 3, "horizon slit did not flare");
+        assert!(blink[15][8..24].iter().all(|&pixel| pixel == 3), "horizon slit is broken");
         assert_eq!(blink[16][2], 0, "left wing is still extended");
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
         assert_eq!(generate_void_pose(), std::fs::read_to_string(
@@ -1104,11 +1105,13 @@ mod tests {
             "Blood Hydra lost one of its three head highlights");
 
         let void_lord = &stages[8];
-        assert!(void_lord[26][12..20].iter().all(|&pixel| pixel == 0)
-            && void_lord[30][9] == 3 && void_lord[30][22] == 3,
-            "Void Lord lost its hollow mantle and lit hanging folds");
-        assert!(void_lord[15][8..24].iter().all(|&pixel| pixel == 3),
-            "Void Lord event-horizon mask is no longer continuous");
+        assert!(void_lord[14][12..20].iter().all(|&pixel| pixel == 2)
+            && void_lord[15][15] == 3 && void_lord[15][16] == 3,
+            "The Unnamer lost its empty face and single point of light");
+        assert!(void_lord[9][0] == 3 && void_lord[9][31] == 3,
+            "The Unnamer lost its raised, clawed sleeves");
+        assert!(void_lord[31][3] == 0 && void_lord[31][0] != 0,
+            "The Unnamer lost its toothed hem");
     }
 
     #[test]

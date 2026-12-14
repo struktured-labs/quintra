@@ -22,7 +22,7 @@ from test_will_max import put16
 
 TIERS = (("Ley", ENEMY_LEYBEAM, 100), ("Sun", ENEMY_SUN_BASILISK, 96),
          ("Nox", ENEMY_NOX_BASILISK, 90))
-VOID_OBJ6 = [(0, 0, 0), (13, 6, 20), (3, 1, 7), (20, 31, 18)]
+VOID_OBJ6 = [(0, 0, 0), (13, 6, 20), (7, 2, 13), (20, 31, 18)]
 S = 4
 SPR_ENEMY_LEYBEAM_CORE = 219  # src/render/tiles.h SPR_ENEMY_LEYBEAM
 

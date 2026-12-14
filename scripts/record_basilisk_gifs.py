@@ -24,7 +24,7 @@ def save_gif(name, frames, duration=40):
     frames[0].save(path, save_all=True, append_images=frames[1:],
                    duration=duration, loop=0, optimize=False)
     print("wrote", path, "frames", len(frames), "bytes", path.stat().st_size)
-VOID_OBJ6 = [(0, 0, 0), (13, 6, 20), (3, 1, 7), (20, 31, 18)]
+VOID_OBJ6 = [(0, 0, 0), (13, 6, 20), (7, 2, 13), (20, 31, 18)]
 
 
 def obj_palette(pb, n, colours):
