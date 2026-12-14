@@ -36,3 +36,25 @@ No HP, damage-cap or guard numbers change.
 
 `test_return_miniboss` still sees the 24x24 champion across OAM rotation with
 the Rams present.
+
+## Amendment: the scythe hit on Normal is capped (#1144)
+
+Stage-4 Normal entry runs died in the hunt room (room 79). In 20 direct fights,
+the "15 to 2 HP" collapse was one 11-14 damage scythe hit. Reaper projectiles
+did most of the damage. Hornets did about 15-25%, almost all of it in the
+first 300 frames.
+
+We tried cutting the escort to 3 staggered Hornets first. It made the room
+deadlier (sweep deaths 4 to 8 of 30) because the Rams took up the slack, so
+that change was dropped and the escort stays 6 Hornets + 2 Rams.
+
+The call: **on Normal, one scythe hit takes at most half the hero's max HP.**
+`stage_reaper_mortal_hit` (`enemy_patrol.c`) now behaves like this:
+- From full HP the hero keeps half.
+- Above half, the hero loses half its max HP.
+- At half or less, the hero still drops to one heart, as before.
+- At one heart or less, the hit is still lethal (#1089), and a revive item
+  such as Phoenix Thread still answers it.
+- Easy is unchanged: the scythe takes the hero to one heart and never kills.
+
+`scripts/test_reaper_scythe_lethal.py` pins each of these HP outcomes.
