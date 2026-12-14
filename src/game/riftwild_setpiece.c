@@ -9,6 +9,7 @@
 #include "game/entity.h"
 #include "game/pickup.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_secret.h"
 #include "game/riftwild_setpiece.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -581,6 +582,15 @@ static void fit_reserve(u8 x0, u8 x1, u8 y0, u8 y1, u8 ylo, u8 yhi) {
 // Rebuild both maps for rows ylo..yhi from the live tiles. Rows 0..16
 // continue past x 20 in room_world_extension, so they are copied into one
 // contiguous run first; rows 17..30 already are one.
+// riftwild_secret.c anchors RS_AT_SE/SW/E/NE: footprint plus ring, then
+// one or two approach rectangles (x0, x1, y0, y1; 0xFF = none).
+static const u8 secret_keep[4][12] = {
+    { 19, 29, 17, 27,   8, 11, 9, 23,    8, 21, 20, 23 },
+    { 0, 10, 17, 27,    8, 11, 9, 26,    0xFF, 0, 0, 0 },
+    { 19, 29, 8, 18,    10, 28, 7, 10,   0xFF, 0, 0, 0 },
+    { 19, 29, 0, 9,     10, 28, 7, 10,   0xFF, 0, 0, 0 },
+};
+
 static void fit_rows(u8 ylo, u8 yhi) {
     u8 y, i;
     for (y = ylo; y <= yhi; ++y) {
@@ -610,6 +620,14 @@ static void fit_rows(u8 ylo, u8 yhi) {
             rw_stamp_y[i] ? (u8)(rw_stamp_y[i] - 1) : 0,
             (u8)(rw_stamp_y[i] + rw_stamp_h[i] - 1), ylo, yhi);
     if (cave_here) fit_reserve(12, 20, 10, 17, ylo, yhi);
+    // The field secret's 7x7 footprint with a two-tile ring, and its
+    // approach with a one-tile margin (riftwild_secret.c).
+    if (riftwild_secret_at < 4) {
+        const u8 *b = secret_keep[riftwild_secret_at];
+        for (i = 0; i < 12; i += 4)
+            if (b[i] != 0xFF)
+                fit_reserve(b[i], b[i + 1], b[i + 2], b[i + 3], ylo, yhi);
+    }
     if (den_here) {
         fit_reserve(19, 28, 17, 27, ylo, yhi);
         fit_reserve(8, 11, 10, 23, ylo, yhi);
@@ -811,6 +829,7 @@ void riftwild_setpiece_apply(u8 base) BANKED {
     FIT_READY = 0;
     den_here = riftwild_den_in_field();
     cave_here = secret_cave_field_index(run_state.world_screen) != 0xFF;
+    riftwild_secret_plan();
     lift_old_blobs(base);
     riftwild_tidy_field(base);
     // Neighbouring fields start from different pieces (screen * 3), and the

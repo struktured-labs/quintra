@@ -6,6 +6,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_secret.h"
 #include "game/antidote.h"
 #include "game/dungeon_tools.h"
 #include "game/inventory.h"
@@ -275,7 +276,7 @@ static void tool_bomb(void) {
             else if (t == BGT_PILLAR) sun_lattice_strike(x, y);
         }
     }
-    riftwild_den_burst(tx, ty);
+    riftwild_secret_burst(tx, ty);
     for (d = 0; d < 8; ++d) {
         u8 shot = projectile_spawn_player(dir8_dx[d], dir8_dy[d],
             (u8)((STATUS_PLAYER_ATK_MODIFIED()
@@ -310,7 +311,7 @@ static void tool_chime(void) {
         // In the Tone Path the chime plays the pocket's phrase (#1013).
         if (!tone_chime() && !secret_merchant_chime()) puzzle_chime_reveal();
         bomb_wall_chime();
-    } else riftwild_den_chime();
+    } else riftwild_secret_chime();
     room_shake(1, 12);
     sfx_play(SFX_PUZZLE);
 }

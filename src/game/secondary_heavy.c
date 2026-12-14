@@ -8,6 +8,7 @@
 #include "game/room.h"
 #include "game/bomb_wall.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_secret.h"
 #include "game/puzzle.h"
 #include "game/powerup.h"
 #include "game/will.h"
@@ -179,7 +180,7 @@ static void bomb_break_tiles(i16 x, i16 y, u8 radius) {
             else if (t == BGT_PILLAR)
                 sun_lattice_strike(tx, ty);
             else if (t == BGT_WILD_STONE)
-                riftwild_den_strike(tx, ty);
+                riftwild_secret_strike(tx, ty);
             else if (t == BGT_WALL) {
                 if (!bomb_wall_try_open(tx, ty)) puzzle_try_hidden_shot(tx, ty);
             }
@@ -258,7 +259,7 @@ void secondary_heavy_update(entity_t *e,u8 idx) BANKED {
             if (sun_lattice_strike((u8)((e->x+4)>>3),(u8)((e->y+4)>>3)))
                 e->ai_data[5]|=1;
         } else if (t==BGT_WILD_STONE)
-            riftwild_den_strike((u8)((e->x+4)>>3),(u8)((e->y+4)>>3));
+            riftwild_secret_strike((u8)((e->x+4)>>3),(u8)((e->y+4)>>3));
         if (tier>=3 && !(e->state_timer&3)) {
             fx_spawn(SPR_FX_IMPACT, 6, e->x+4, e->y+4, 6);
             // Keep VRAM bank 1 so the 16x16 head tiles stay in view.
