@@ -107,6 +107,14 @@ void lcd_veil_down(void) BANKED {
     DISPLAY_ON;
 }
 
+void lcd_veil_down_sprites(void) BANKED {
+    // A SHOW_SPRITES placed before lcd_veil_down could land mid-frame and
+    // draw sprite rows over the black veil until lcd_veil_down hid them.
+    if (palette_veil) veil_sprites = LCDCF_OBJON;
+    else SHOW_SPRITES;
+    lcd_veil_down();
+}
+
 // font_init(); font_set(font_load(font_min)); with the LCD kept on (#1040).
 // GBDK switches the LCD off twice here: font_init's .tmode (only while the
 // LCD is on: display_off, then .remove_LCD, which this cart stubs) and

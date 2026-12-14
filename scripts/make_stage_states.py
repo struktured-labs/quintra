@@ -215,6 +215,13 @@ def normalize_compact_source(pyboy: PyBoy, addrs: dict[str, int]) -> None:
     pyboy.memory[0xFF43] = pyboy.memory[0xFF42] = 0
 
 
+# player.maxwill_level; maxwill_xp (u16) follows it.
+MAXWILL_OFFSET = 49
+# Typical cumulative kill XP entering stage N+1 (spec 2026-11-21, §2 table:
+# ~120 / ~265 / ~410 / ~575 / ~750 after stages 1-5).
+MAXWILL_PRIOR_XP = (0, 120, 265, 410, 575, 750)
+
+
 def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> None:
     """Model the guaranteed build curve earned before this stage.
 
@@ -226,6 +233,19 @@ def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> N
     pickup order (relic, then heart), as apply_item_effects() stores them.
     """
     rewards = (22, 27, 29)
+    # Max-Will mastery (spec 2026-11-21 §2): a typical run's cumulative
+    # kill XP after each cleared stage, spent L1->L2->L3->L4 at 80/160/280.
+    xp = MAXWILL_PRIOR_XP[min(stage, len(MAXWILL_PRIOR_XP) - 1)]
+    maxwill = 1
+    for need in (80, 160, 280):
+        if xp < need:
+            break
+        xp -= need
+        maxwill += 1
+    if maxwill >= 4:
+        xp = 0
+    pyboy.memory[player + MAXWILL_OFFSET] = maxwill
+    put16(pyboy, player + MAXWILL_OFFSET + 1, xp)
     hp_max = pyboy.memory[player + 1]
     atk = pyboy.memory[player + 5]
     spd = pyboy.memory[player + 7]

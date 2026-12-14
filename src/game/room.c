@@ -1132,9 +1132,8 @@ void room_enter(void) {
         status_player_refresh_visual();
         // Music kept running through the pack screen (room_exit no longer stops
         // it), so there's nothing to restart here — resume is seamless.
-        SHOW_SPRITES;
         SHOW_BKG;
-        lcd_veil_down();
+        lcd_veil_down_sprites();
         // Pack tools are queued across the screen swap. Resolve the one-shot
         // action only after the restored room is visible; doing this from the
         // per-frame tick made every ordinary room frame pay a far-call tax.
@@ -1177,9 +1176,8 @@ void room_enter(void) {
         boss_threshold_warned = 0;
         sram_save_run();
         status_player_refresh_visual();
-        SHOW_SPRITES;
         SHOW_BKG;
-        lcd_veil_down();
+        lcd_veil_down_sprites();
         return;
     }
 
@@ -1246,9 +1244,8 @@ void room_enter(void) {
     sram_save_run();
 
     status_player_refresh_visual();
-    SHOW_SPRITES;
     SHOW_BKG;
-    lcd_veil_down();
+    lcd_veil_down_sprites();
 }
 
 void room_exit(void) {
@@ -1282,9 +1279,8 @@ static screen_id_t room_apply_foyer_warp(void) {
     room_draw_tilemap();
     place_player_sprite();
     hud_redraw_all();
-    SHOW_SPRITES;
     SHOW_BKG;
-    lcd_veil_down();
+    lcd_veil_down_sprites();
     sram_save_run();
     return SCREEN_SELF;
 }
@@ -2639,8 +2635,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 // room's actors float across the seam. Restore it before the
                 // rebuilt room is shown; otherwise the player state is live
                 // but the entire sprite layer remains disabled after a door.
-                SHOW_SPRITES;
-                lcd_veil_down();
+                lcd_veil_down_sprites();
                 if (procgen_current_room_is_boss) {
                     sfx_play(SFX_ROAR);
                     // Entry drama: dark, trembling, then the light pops

@@ -2,8 +2,14 @@
 """Claw Sword OBJ tiles for Wolfkin (src/game/wolfkin_sword_art.c).
 
 Hand-placed 4-colour pixel art, redrawn from GPT Image 2 reference renders
-(gpt-image-2.6-sunburst; raw renders are not committed). Colour indices:
+(gpt-image-2.6-sunburst; raw renders are not committed). Drawing indices:
 0 transparent, 1 pale edge highlight, 2 steel, 3 outline.
+
+The cart's OBJ rows put body in colour 1, details in 2 and accents in 3
+(src/render/class_palettes.c): the steel row is 1 light steel, 2 near-black,
+3 white. to_2bpp maps the drawing indices onto that (CART_INDEX), so the
+outline lands on the dark colour and the edge on the white one. Emitting the
+drawing indices as-is drew a white outline round a near-black blade.
 Run: python3 tools/claw_sword_art.py  -> prints the 256-byte C initializer.
 """
 import numpy as np
@@ -130,11 +136,16 @@ def all_tiles():
     t.append(beam())                                      # 15 beam
     return t
 
+# drawing index -> cart palette index: highlight -> 3 accent, steel -> 1 body,
+# outline -> 2 detail (the dark colour in every weapon row).
+CART_INDEX=(0,3,1,2)
+
 def to_2bpp(tile):
     out=[]
     for r in tile:
         lo=hi=0
         for x,v in enumerate(r):
+            v=CART_INDEX[v]
             if v&1: lo|=0x80>>x
             if v&2: hi|=0x80>>x
         out+= [lo,hi]
