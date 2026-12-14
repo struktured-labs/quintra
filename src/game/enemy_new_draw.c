@@ -85,33 +85,111 @@ static void xo_put(i16 wx, i16 wy, u8 tile, u8 prop) {
     it->prop = prop;
 }
 
-/* 4x4 block of OAM. Fully visible blocks take the u8 fast path; edge
-   blocks clip per sprite. tiles[] is row-major, already mirrored. */
-static void xo_block(i16 wx, i16 wy, const u8 *tiles, const u8 *props) {
-    i16 ox = (i16)(wx - (i16)room_camera_x + 8);
-    i16 oy = (i16)(wy - (i16)room_camera_y + 16);
-    u8 r, c, k = 0;
-    if (ox >= 1 && ox <= 136 && oy >= 1 && oy <= 128 && xo + 16 <= XO_CAP) {
-        OAM_item_t *it = &shadow_OAM[xo];
-        u8 y = (u8)oy;
-        for (r = 0; r < 4; ++r, y += 8) {
-            u8 x = (u8)ox;
-            for (c = 0; c < 4; ++c, ++k, x += 8, ++it) {
-                it->y = y;
-                it->x = x;
-                it->tile = tiles[k];
-                it->prop = props[k];
-            }
-        }
-        xo += 16;
-        return;
-    }
-    for (r = 0; r < 4; ++r)
-        for (c = 0; c < 4; ++c, ++k)
-            xo_put(wx + (i16)(c << 3), wy + (i16)(r << 3), tiles[k], props[k]);
+/* A 4x4 block's tile and attribute bytes, interleaved: xb[2k] is sprite
+   k's tile and xb[2k + 1] its attributes, k row-major and already
+   mirrored. One array of the old two's 32 bytes. */
+static u8 xb[32];
+
+/* #1226: emit the block's visible sprites from xb in SM83. E = x0, D = y0
+   (the top-left sprite's OAM x and y), C = the visible columns, B = the
+   visible rows (bit k = column or row k). Same writes as the C fast path
+   and xo_put's slow path: row-major, each sprite takes the next slot
+   until xo reaches XO_CAP. shadow_OAM is 256-aligned (OAM DMA).
+   sdcccall(1): xy in DE, masks in BC. */
+typedef char xo_emit_layout[(XO_CAP == 35 && sizeof(OAM_item_t) == 4) ? 1 : -1];
+static void xo_emit(u16 xy, u16 masks) __naked {
+    (void)xy; (void)masks;
+    __asm
+        ld  a, c
+        swap a
+        or  a, c
+        ld  c, a            ; the column mask in both nibbles: 4 rrc per row
+        ld  hl, #_xb
+        ld  a, #4
+    51001$:                 ; row
+        push af
+        bit 0, b
+        jr  z, 51005$
+        push bc
+        ld  b, #4
+    51002$:                 ; column
+        bit 0, c
+        jr  z, 51004$
+        ld  a, (_xo)
+        cp  a, #35          ; XO_CAP
+        jr  nc, 51004$
+        inc a
+        ld  (_xo), a
+        dec a
+        add a, a
+        add a, a            ; 4 * slot
+        push bc
+        push hl
+        ld  c, (hl)         ; tile
+        inc hl
+        ld  b, (hl)         ; attributes
+        ld  l, a
+        ld  h, #>_shadow_OAM
+        ld  (hl), d         ; y
+        inc l
+        ld  (hl), e         ; x
+        inc l
+        ld  (hl), c
+        inc l
+        ld  (hl), b
+        pop hl
+        pop bc
+    51004$:
+        inc hl
+        inc hl
+        ld  a, e
+        add a, #8
+        ld  e, a
+        rrc c
+        dec b
+        jr  nz, 51002$
+        pop bc
+        ld  a, e
+        sub a, #32
+        ld  e, a            ; back to x0
+        jr  51006$
+    51005$:                 ; a hidden row: skip its four sprites
+        ld  a, l
+        add a, #8
+        ld  l, a
+        adc a, h
+        sub a, l
+        ld  h, a
+    51006$:
+        srl b
+        ld  a, d
+        add a, #8
+        ld  d, a
+        pop af
+        dec a
+        jr  nz, 51001$
+        ret
+    __endasm;
 }
 
-static u8 xb_tile[16], xb_prop[16];
+/* 4x4 block of OAM from xb at world (wx, wy). A fully visible block that
+   fits takes every sprite; an edge block keeps the sprites whose OAM x is
+   1..167 and y 1..159, as xo_put clips each one. */
+static void xo_block(i16 wx, i16 wy) {
+    i16 ox = (i16)(wx - (i16)room_camera_x + 8);
+    i16 oy = (i16)(wy - (i16)room_camera_y + 16);
+    u8 cm = 0x0F, rm = 0x0F, k;
+    if (!(ox >= 1 && ox <= 136 && oy >= 1 && oy <= 128 && xo + 16 <= XO_CAP)) {
+        cm = rm = 0;
+        for (k = 0; k < 4; ++k) {
+            i16 v = (i16)(ox + (i16)(k << 3));
+            if (v > 0 && v < 168) cm |= (u8)(1 << k);
+            v = (i16)(oy + (i16)(k << 3));
+            if (v > 0 && v < 160) rm |= (u8)(1 << k);
+        }
+    }
+    xo_emit((u16)(((u16)(u8)oy << 8) | (u8)ox), (u16)(((u16)rm << 8) | cm));
+}
 
 /* ---- M1 Rime chamber: Stone Jagger, Pipes pedestals ---- */
 static void xo_quad(i16 wx, i16 wy, u8 t, u8 prop) {
@@ -252,12 +330,14 @@ static void basilisk_draw(u8 slot, entity_t *e) {
     if (enemy_status_kind[slot] != QSTATUS_NONE && (entity_anim_counter & 8))
         pal = status_enemy_palette_prop(slot) & 7;
     prop = (u8)(pal | 0x08 | (left ? S_FLIPX : 0));
-    for (k = 0; k < 16; ++k) {
-        xb_tile[k] = (u8)(base + (left ? ((k & 0x0C) | (3 - (k & 3))) : k));
-        xb_prop[k] = prop;
+    {
+        u8 *b = xb;
+        for (k = 0; k < 16; ++k) {
+            *b++ = (u8)(base + (left ? ((k & 0x0C) | (3 - (k & 3))) : k));
+            *b++ = prop;
+        }
     }
-    xo_block(FIX8_TO_INT(e->x) - 8 + dx, FIX8_TO_INT(e->y) - 16 + dy,
-             xb_tile, xb_prop);
+    xo_block(FIX8_TO_INT(e->x) - 8 + dx, FIX8_TO_INT(e->y) - 16 + dy);
 }
 
 /* 32x32 burst from one 16x16 GPT quadrant, mirrored four ways. */
@@ -270,11 +350,12 @@ static const u8 blast_f[16] = {
 static void blast_draw(u8 i) {
     u8 t = fb_timer[i], k;
     u8 f = t < 3 ? 0 : t < 8 ? 1 : t < 14 ? 2 : 3;
+    u8 *b = xb;
     for (k = 0; k < 16; ++k) {
-        xb_tile[k] = BLAST_TILE(f, blast_q[k]);
-        xb_prop[k] = (u8)(BLAST_PAL | 0x08 | blast_f[k]);
+        *b++ = BLAST_TILE(f, blast_q[k]);
+        *b++ = (u8)(BLAST_PAL | 0x08 | blast_f[k]);
     }
-    xo_block(fb_x[i] - 16, fb_y[i] - 16, xb_tile, xb_prop);
+    xo_block(fb_x[i] - 16, fb_y[i] - 16);
 }
 
 /* Fuse tell: the eight edge points of the exact damage square, corners and
