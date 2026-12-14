@@ -155,7 +155,10 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     for 6,500 frames. There the body's own hitbox centre counts (a 6x6
     fragment's sprite-box centre, +8, sat on open floor beside it), and the
     body must hold one pose: fliers cross hedges, and a Flutterbat perches
-    over one, so flyers are exempt. Compact rooms keep the old rule.
+    over one, so flyers are exempt. A body asleep off camera holds still by
+    design (entity_visibility.c): sleeping Bombers whose 13x13 box overlaps a
+    hedge were flagged in the stage-2 Ember courts (#1063), so it is skipped.
+    Compact rooms keep the old rule.
 
     #1097: ground walkers (ground_walker) are placed and moved by the hero's
     rule, so in a wide court they are judged by it: a 3/4-view pose whose
@@ -176,10 +179,13 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     if (obs.get("world_mode") or len(tiles) != tw * th
             or not (0 <= cx < tw and 0 <= cy < th)):
         return None
+    slot = h.get("slot", -1)
+    if wide and not h.get("on_screen", True):
+        counts[slot] = 0        # #1063: asleep off camera, frozen by design
+        return None
     t = tiles[cy * tw + cx]
     if wide and ground_walker(h.get("kind")):
         t = ground_pose_blocked(tiles, tw, th, hx, hy)
-    slot = h.get("slot", -1)
     held = poses.get(slot) == (hx, hy)
     poses[slot] = (hx, hy)
     flyer = h.get("kind") in WALL_FLYERS

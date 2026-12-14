@@ -27,7 +27,7 @@ takes the nearest other live hostile, on screen or off.
 * qa_sweep's enemy_in_wall now checks wide courts (#1059: a Rift Ooze
   fragment spawned inside a hedge sealed Easy Wolfkin's stage-4 room 94 for
   good). Synthetic: a frozen fragment is named, a perched Flutterbat, a body
-  crossing the hedge and a body beside it are not.
+  crossing the hedge, a body beside it and a body asleep off camera are not.
 
   uv run --with "pyboy==2.7.0" --with pillow --with numpy \
       python scripts/test_pilot_dead_end_target.py
@@ -200,6 +200,8 @@ def walled_fragment_is_named() -> None:
     # row overlaps the pillar, a pose the game refuses. A tile clear is fine.
     check(run({**frag, "x": 208}, limit + 10) == [],
           "a body a tile clear of the hedge is not")
+    check(run({**frag, "kind": 6, "on_screen": False}, limit + 10) == [],
+          "a body asleep off camera over the hedge is not (#1063)")
 
 
 def main() -> int:

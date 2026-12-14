@@ -769,6 +769,16 @@ u8 combat_resolve(void) BANKED {
             else if (hexa_boss_active && i == hexa_core_entity)
                 touching = hexa_touches_player();
             else touching=aabb_overlap_player(hostile_entity);
+            // #1119: the Ember Colossus anchor is on screen only while the
+            // Cinder Rex's head is open (combat's targetability bit), and
+            // its generic hitbox then hurt outside the Rex's 36x24 body box.
+            // cinder_body_contact owns all Ember contact, so the anchor's
+            // own box never hurts. Tested only after a touch.
+            if (touching && hostile_entity->type == ENT_ENEMY
+                    && hostile_entity->ai_data[0] == ENEMY_STONE_SENTINEL
+                    && (hostile_entity->ai_data[3] & 1)
+                    && hostile_entity->ai_data[2] == 2)
+                touching = 0;
             // The rush's frontal guard absorbs this contact; sides and
             // back still land below. Nothing is shoved either way.
             if (touching && wolfkin_wave_guard_ticks
