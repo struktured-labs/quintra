@@ -239,6 +239,7 @@ scripts/test_speed_cap.py
 scripts/test_spiral_table.py
 scripts/test_sprite_audit_fixes.py
 scripts/test_sram_garbage_boot.py
+scripts/test_shim_waits_for_main.py
 scripts/test_stage8_sigil_path.py
 scripts/test_stage_archetypes.py
 scripts/test_stage_entry_pacing.py
