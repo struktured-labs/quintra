@@ -147,6 +147,8 @@ jobs:
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_stall_1146.py
       - name: PyBoy pilot's Sun Lattice solver gives up an unreachable stance, waits out a vane's debounce (#1164)
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_sun_1164.py
+      - name: PyBoy pilot rules out Sun collateral and dead stances, latches a Mirror Moth's pinned axis (QA beta113)
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_qa113.py
       - name: PyBoy pilot fires only down lanes a real shot travels, every kit on the retreat beat (#977, #978)
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_lane_path.py
 

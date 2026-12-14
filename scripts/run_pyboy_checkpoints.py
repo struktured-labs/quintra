@@ -1138,7 +1138,16 @@ def _mirror_axis_free(obs: dict, enemy: dict, axis: str) -> bool:
         _mirror_seen[key] = {"hero": obs[axis], "moth": enemy[axis], "counter": counter}
         return True
     seen["counter"] = counter
-    return abs(obs[axis] - seen["hero"]) < MIRROR_PINNED_PX
+    # Latched: once the hero has travelled MIRROR_PINNED_PX on this axis with
+    # the moth still, the axis stays pinned until the moth moves on it. A
+    # moth that is off screen does not tick at all, and the plain threshold
+    # flipped at the 6 px line: stage-4 room 78 (seed 0x1A2B3C4D) routed up
+    # toward the moth at 86, down toward the meeting point at 85, and the
+    # hero shuttled 2 px for 3,000+ frames (QA sweep, beta113).
+    if seen.get("pinned") or abs(obs[axis] - seen["hero"]) >= MIRROR_PINNED_PX:
+        seen["pinned"] = True
+        return False
+    return True
 
 
 def route_target(obs: dict, enemy: dict) -> dict:
