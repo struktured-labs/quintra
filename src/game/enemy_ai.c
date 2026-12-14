@@ -1,5 +1,6 @@
 #pragma bank 2
 #include "game/rime_room.h"
+#include "game/basilisk_place.h"
 #include "game/ferry_room.h"
 #include "game/ford_room.h"
 #include "game/kite_room.h"
@@ -101,6 +102,13 @@ u8 enemy_try_step(entity_t *e, i8 dx, i8 dy) BANKED {
         // into a pocket no champion or cardinal projectile could reach,
         // leaving an otherwise-cleared sealed room permanently locked.
         if (!room_player_position_clear(nx, ny)) return 0;
+        // A Basilisk's 32x32 body is wider than the coil the hero's rule
+        // tests: knockback pushed its art onto a stage-9 court pillar while
+        // the coil stayed legal (#1197). It takes its drift rule here too.
+        if ((e->ai_data[0] == ENEMY_LEYBEAM
+                || e->ai_data[0] == ENEMY_SUN_BASILISK
+                || e->ai_data[0] == ENEMY_NOX_BASILISK)
+            && !basilisk_body_clear(nx, ny)) return 0;
     } else {
         if (!room_tile_walkable(room_tile_at_px(nx + 1,     ny + 1))
             || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + 1))
