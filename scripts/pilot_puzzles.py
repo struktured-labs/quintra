@@ -486,9 +486,61 @@ def _failed_for(signature) -> frozenset:
 # --------------------------------------------------------------------------
 # Per-kind beats
 
+BGT_WALL = 2
+
+
+def door_guard_field(obs: dict, tiles: list[int], room_w: int,
+                     room_h: int) -> list[int]:
+    """The collision field with every pose the door guards refuse made solid.
+
+    A step onto a door tile leaves the room (room.c: x <= 0 and so on), and
+    while hostiles live _pilot_action's steps_out_door also refuses any step
+    toward a door within DOOR_EXIT_MARGIN (12 px) of its edge; door_lip_
+    sidestep turns it into a slide along the wall. A plan through that lip
+    is a plan the hero cannot walk: Prism room 27 (Easy Corvin s1 Riftwild,
+    seed 0xC0FFEE01) planned strikes from poses (8, 64), (6, 64) and
+    finally (-2, 58) beside the west door, so LEFT became UP, the next beat
+    stepped back DOWN, and the hero shuttled 2 px for 5,000+ frames.
+
+    Door tiles are solid always. Lip cells on a door row or column are solid
+    while hostiles live: the room's two outer columns (west, x <= 13 against
+    the guard's 12), W-2 (east, x >= W*8-29 against W*8-28), rows 0-2
+    (north, y <= 15 against 12) and H-2 (south, y >= H*8-31 against H*8-28),
+    as the feet box overlaps them.
+    """
+    door, hostile = _rp().BGT_DOOR, bool(obs.get("hostiles"))
+    out = list(tiles)
+
+    def solid(x: int, y: int) -> None:
+        if 0 <= x < room_w and 0 <= y < room_h:
+            out[y * room_w + x] = BGT_WALL
+
+    for y in range(room_h):
+        if tiles[y * room_w] == door:
+            solid(0, y)
+            if hostile:
+                solid(1, y)
+        if tiles[y * room_w + room_w - 1] == door:
+            solid(room_w - 1, y)
+            if hostile:
+                solid(room_w - 2, y)
+    for x in range(room_w):
+        if tiles[x] == door:
+            solid(x, 0)
+            if hostile:
+                solid(x, 1)
+                solid(x, 2)
+        if tiles[(room_h - 1) * room_w + x] == door:
+            solid(x, room_h - 1)
+            if hostile:
+                solid(x, room_h - 2)
+    return out
+
+
 def prism_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     rp = _rp()
     tiles, room_w, room_h = rp.observation_grid(obs)
+    tiles = door_guard_field(obs, tiles, room_w, room_h)
     classes, raised = puzzle["prism_class"], puzzle["prism_raised"] & 1
     start = _start_cell(obs, room_w, room_h)
     k = kit(obs.get("class_id", 0))
