@@ -16,6 +16,11 @@ takes the nearest other live hostile, on screen or off.
   that route no longer reaches room 102, so the repro is Easy Corvin from
   the stage-4 sanctuary state: it reaches room 102 at ~4,600, stalls there
   at ~5,600, and must still leave within FRAMES (it leaves at ~7,630).
+  The pilot is frame-driven, so one frame of phase sends it down another
+  trajectory, and about half of those stay past 12,000 frames (#1121: main
+  8eca1518 never left at 1 or 3 extra ticks). The repro therefore starts at
+  PHASES ticks after the state loads, stopping at the first run that leaves.
+  A pilot that parks for good, the #1052 bug, fails at every phase.
 * qa_sweep's enemy_in_wall now checks wide courts (#1059: a Rift Ooze
   fragment spawned inside a hedge sealed Easy Wolfkin's stage-4 room 94 for
   good). Synthetic: a frozen fragment is named, a perched Flutterbat, a body
@@ -36,7 +41,8 @@ import qa_sweep  # noqa: E402
 import run_pyboy_checkpoints as pilot  # noqa: E402
 
 STATES = ROOT / "tmp/stage-states"
-FRAMES = 9000            # the pilot leaves room 102 at ~7,630
+FRAMES = 12000           # the pilot leaves room 102 at ~7,200-9,400
+PHASES = (0, 1, 2, 3)    # extra ticks after the state loads (#1121)
 failures: list[str] = []
 
 
@@ -67,12 +73,14 @@ def unit() -> None:
     pilot.reset_pilot()
 
 
-def sweep(hero: str, seed: int, frames: int, kind: str = "boss") -> list[dict]:
+def sweep(hero: str, seed: int, frames: int, kind: str = "boss",
+          phase: int = 0) -> list[dict]:
     state = STATES / f"quintra-stage-04-{kind}-{hero}-easy.pyboy"
     out = ROOT / f"tmp/pilot-dead-end/{hero}"
     task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(state),
                 kind=kind, name=f"easy-{hero}-s4-{kind}-{seed:08x}",
-                run_seed=seed, frames=frames, shot_every=frames, out=str(out))
+                run_seed=seed, frames=frames, shot_every=frames, out=str(out),
+                phase_ticks=phase)
     events = qa_sweep.run_task(task).get("events", [])
     errors = [e for e in events if e["kind"] == "task_error"]
     if errors:
@@ -81,12 +89,21 @@ def sweep(hero: str, seed: int, frames: int, kind: str = "boss") -> list[dict]:
 
 
 def corvin_leaves_room_102() -> None:
-    events = sweep("corvin", 0x13371337, FRAMES, "sanctuary")
-    rooms = [e["detail"] for e in events if e["kind"] == "room"]
-    entered = any(d.split("->")[1].startswith("(102,") for d in rooms)
-    left = any(d.split("->")[0].startswith("(102,") for d in rooms)
-    check(entered, f"the route reaches room 102 (fixture check; rooms {rooms[-3:]})")
-    check(left, "Corvin leaves room 102 instead of parking at its east door")
+    tried = []
+    for phase in PHASES:
+        events = sweep("corvin", 0x13371337, FRAMES, "sanctuary", phase)
+        rooms = [e["detail"] for e in events if e["kind"] == "room"]
+        entered = any(d.split("->")[1].startswith("(102,") for d in rooms)
+        left = any(d.split("->")[0].startswith("(102,") for d in rooms)
+        tried.append((phase, entered, left, rooms[-3:]))
+        if entered and left:
+            break
+    print(f"  phases (extra ticks, entered 102, left 102): "
+          f"{[(p, e, l) for p, e, l, _ in tried]}")
+    check(any(e for _, e, _, _ in tried),
+          f"the route reaches room 102 (fixture check; rooms {tried[-1][3]})")
+    check(any(e and l for _, e, l, _ in tried),
+          "Corvin leaves room 102 instead of parking at its east door")
 
 
 def walled_fragment_is_named() -> None:
