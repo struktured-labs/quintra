@@ -90,6 +90,16 @@ u8 room_apply_world_arena(void) BANKED {
     // than materialising near its centre.
     if (run_state.entered_from == DIR_W)
         player.x = (ppos_t)(ROOM_COLOSSUS_W_PX - 24);
+    // A Boss Rush arena opens from the rush pages, not a doorway, so
+    // entered_from stays DIR_NONE and procgen's centre arrival (72, 60) put
+    // the hero inside the Colossus, which spawns on that same centre cell.
+    // Arrive south of it, facing it, where fight 10 (hexa_sanctum_enter)
+    // already puts the hero: clear of the giant and above the title band.
+    if (rush_active) {
+        player.x = 72;
+        player.y = 96;
+        player.facing = FACE_N;
+    }
     // Column 19 was the compact room border. It is now the walkable seam into
     // the far chamber for every stage, not just Crystal's tutorial arena.
     {
