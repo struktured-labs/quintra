@@ -35,6 +35,7 @@
 #include "game/puzzle_spawner.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/spawn_reach.h"
 #include "game/stat_curve.h"
 #include "game/sun_lattice.h"
 #include "generated/enemies.h"
@@ -47,20 +48,6 @@ u8 puzzle_spawner_clock;
 #define SPAWN_RETRY   8   // no clear cell beside the crystal: try again
 #define SPAWN_CLEAR  28   // px a body keeps from the hero, each axis
 
-// Candidate crystal cells, two tiles in from the walls and clear of the
-// door lanes. A one-screen room's lanes are columns 8-11 and rows 7-9; a
-// dungeon court (31x31) carves columns 9-10 and rows 8-9 the whole way
-// across, and its puzzle fixture sits in the compact top-left 20x17, so
-// most court sites are in the outer strips.
-static const u8 site_x[2][8] = {
-    { 3, 16, 3, 16, 6, 13, 6, 13 },
-    { 3, 16, 26, 26, 26, 16, 3, 3 },
-};
-static const u8 site_y[2][8] = {
-    { 3, 3, 13, 13, 4, 4, 12, 12 },
-    { 3, 3, 3, 15, 26, 26, 26, 15 },
-};
-
 // 0 one screen, 1 a 31x31 court, 2 neither (no spawner).
 static u8 layout(void) {
     if (room_world_width == (u8)(ROOM_W * 8)
@@ -69,6 +56,24 @@ static u8 layout(void) {
         && room_world_height == (u8)(ROOM_WIDE_H_TILES * 8)) return 1;
     return 2;
 }
+
+// Candidate crystal cells. A crystal must be reachable: one in a sealed
+// pocket bred bodies nobody could reach (the stage-4 court contract stalled
+// on them for 6,000-8,000 frames).
+// One screen: two tiles in from the walls, clear of the door lanes
+// (columns 8-11, rows 7-9); reachability is the hero's flood (below).
+// A 31x31 court: its compact 20x17 plane holds the puzzle, so the cells sit
+// in the outer strips, each with its 5x5 floor apron touching a cardinal
+// lane (columns 9-10, rows 8-9), which room_generate_dungeon_court carves
+// end to end, last, from door to door: reachable by construction.
+static const u8 site_x[2][8] = {
+    { 3, 16, 3, 16, 6, 13, 6, 13 },
+    { 24, 12, 27, 7, 24, 12, 27, 7 },
+};
+static const u8 site_y[2][8] = {
+    { 3, 3, 13, 13, 4, 4, 12, 12 },
+    { 6, 22, 11, 26, 11, 26, 6, 22 },
+};
 
 static u8 sx(u8 c) { return site_x[layout()][c]; }
 static u8 sy(u8 c) { return site_y[layout()][c]; }
@@ -125,6 +130,7 @@ static u8 mix(u8 salt) {
 }
 
 static u8 plain_floor(u8 t) {
+    t &= 0x7F;                          // the reachability mark
     return t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3
         || t == BGT_RUBBLE;
 }
@@ -134,8 +140,9 @@ static u8 near(u8 a, u8 b, u8 r) {
 }
 
 // A crystal needs a 5x5 apron of plain floor (so it never sits on or beside
-// a plate, socket, cairn, lattice or prism cell, a pillar or a door lane),
-// 6 tiles from the hero and 4 from any enemy or pickup.
+// a plate, socket, cairn, lattice or prism cell or a pillar),
+// 6 tiles from the hero and 4 from any pickup (the room's guard packs sit on
+// the court lanes; a body never lands on another, so they need no margin).
 static u8 site_ok(u8 x, u8 y) {
     u8 dx, dy, i;
     u8 hx = (u8)((player.x + 8) >> 3), hy = (u8)((player.y + 12) >> 3);
@@ -148,7 +155,7 @@ static u8 site_ok(u8 x, u8 y) {
         entity_t *e = &entities[i];
         u8 ex, ey;
         if (!(e->flags & EF_ACTIVE)
-            || (e->type != ENT_ENEMY && e->type != ENT_PICKUP)) continue;
+            || e->type != ENT_PICKUP) continue;
         ex = (u8)((FIX8_TO_INT(e->x) + 8) >> 3);
         ey = (u8)((FIX8_TO_INT(e->y) + 8) >> 3);
         if (near(x, ex, 4) && near(y, ey, 4)) return 0;
@@ -173,7 +180,7 @@ static u8 mechanism_clear(u8 x, u8 y) {
     } else if (room_puzzle_kind == PUZZLE_PUSH_SEAL) {
         for (by = 0; by < ROOM_H && bx == 0xFF; ++by)
             for (i = 0; i < ROOM_W; ++i)
-                if (room_tilemap[by][i] == BGT_BLOCK) { bx = i; break; }
+                if ((room_tilemap[by][i] & 0x7F) == BGT_BLOCK) { bx = i; break; }
         if (bx == 0xFF) return 0;
         by--;
         lo = (bx < room_socket_x) ? bx : room_socket_x;
@@ -187,6 +194,17 @@ static u8 mechanism_clear(u8 x, u8 y) {
     return 1;
 }
 
+// The hero's body can reach a body cell beside the crystal (the flood's
+// mark sits on a 2x2 origin; all four sides lie in the crystal's floor
+// apron, so one marked side means every side its bodies land on is
+// reachable too). A court's cells are reachable by construction (above).
+#define MARKED(x, y) (room_tilemap[(y)][(x)] & 0x80)
+static u8 reachable(u8 x, u8 y) {
+    if (layout()) return 1;
+    return MARKED((u8)(x + 1), y) || MARKED((u8)(x - 2), y)
+        || MARKED(x, (u8)(y + 1)) || MARKED(x, (u8)(y - 2));
+}
+
 void puzzle_spawner_prepare(void) BANKED {
     static const u8 odds[9] = SPAWNER_ODDS16;
     static const u8 sources[9] = SPAWNER_SOURCES;
@@ -197,16 +215,19 @@ void puzzle_spawner_prepare(void) BANKED {
     if ((u8)(mix(0x5A) & 15) >= odds[s]) return;
     want = sources[s];
     start = (u8)(mix(0xC3) & 7);
+    mark_enemy_spawn_reachable();
     for (i = 0; i < 8 && n < want; ++i) {
         u8 c = (u8)((start + i) & 7);
         u8 x = sx(c), y = sy(c);
-        if (!site_ok(x, y) || !mechanism_clear(x, y)) continue;
+        if (!site_ok(x, y) || !mechanism_clear(x, y) || !reachable(x, y))
+            continue;
         if (n && near(x, sx(first), 8) && near(y, sy(first), 8)) continue;
         if (n) puzzle_spawner_state |= (u8)(c << 3);
         else { puzzle_spawner_state |= c; first = c; }
         n++;
         tile_set(x, y, BGT_CRYSTAL);
     }
+    clear_spawn_reachable();
     if (!n) { puzzle_spawner_state = 0; return; }
     puzzle_spawner_state |= (u8)(n << 6);
     // The first body comes after half a period: time to read the room.

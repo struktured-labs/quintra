@@ -10,7 +10,7 @@
 // reserve), so the whole live state is two bytes: puzzle_spawner_state
 // holds the source count (bits 6-7; 0 = none, or dormant) and each
 // source's site index (bits 0-2 and 3-5) into the eight candidate cells
-// for the room's layout (puzzle_spawner.c); puzzle_spawner_clock counts
+// (puzzle_spawner.c); puzzle_spawner_clock counts
 // 4-frame steps to the next body, its bit 7 the next source's turn. A
 // spawned body carries PUZZLE_SPAWN_TAG in its otherwise unused x_frac
 // byte (entity_spawn zeroes it), so its kill can be told apart.

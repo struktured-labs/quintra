@@ -29,10 +29,11 @@ ENT_ENEMY, ENT_FX = 2, 4
 SPR_FX_MUZZLE = 32
 BGT_CRYSTAL, BGT_RUBBLE = 22, 23
 CAP = (0, 2, 2, 3, 3, 3, 3, 4, 4)       # stat_curve.h SPAWNER_CAP
-# puzzle_spawner.c site_x / site_y: one screen, then a 31x31 court.
+# puzzle_spawner.c site_x / site_y: one screen, then a 31x31 court (outer
+# strips, each apron touching a cardinal lane).
 SITES = (
     ((3, 3), (16, 3), (3, 13), (16, 13), (6, 4), (13, 4), (6, 12), (13, 12)),
-    ((3, 3), (16, 3), (26, 3), (26, 15), (26, 26), (16, 26), (3, 26), (3, 15)),
+    ((24, 6), (12, 22), (27, 11), (7, 26), (24, 11), (12, 26), (27, 6), (7, 22)),
 )
 COUNT = tp.addr("_entity_enemy_count")
 EXT = tp.addr("_room_world_extension")       # rows 0..16, columns 20..30
