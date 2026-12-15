@@ -63,7 +63,10 @@ u8 large_boss_draw(u8 oam) BANKED {
     }
     if (large_boss_index>=MAX_ENTITIES) return oam;
     e=&entities[large_boss_index];
-    if(e->type!=ENT_ENEMY || !(e->flags&EF_ACTIVE) || !ENEMY_IS_COLOSSUS(e)) {
+    // #1298: re-check the cached slot by the enemy kind, not ai_data[3] & 1:
+    // a reused slot holds another kind, and an ordinary body's bit is AI
+    // state. One compare, as before (this runs every frame).
+    if(e->type!=ENT_ENEMY || !(e->flags&EF_ACTIVE) || e->ai_data[0]!=ENEMY_STONE_SENTINEL) {
         large_boss_index=255; return oam;
     }
     // Off screen nothing is drawn, so no grid is left for oam_cap to keep:
