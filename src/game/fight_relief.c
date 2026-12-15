@@ -32,6 +32,13 @@ void fight_stop_thaw(void) BANKED {
 // 68 (was 80: 11/16/23/40/20; now 3/15/11/12/15), with the per-hero entries
 // in fight_colossus_soak. A boss share alone flattened the strong heroes
 // before the outlier came down (stage 6 at 40: Vespine 25, Wolfkin 1).
+// #1354 (after #1311's slower stats and #1276's lower max HP): stage 5's
+// Mire Heart keeps 40 (was 50). It had become the curve's spike: 88.8% of
+// average-tier fights lost (balance_arena, 16 seeds a hero) against 61.2%
+// at stage 4 and 63.8% / 66.2% at stages 6 and 8, and the QA sweep pilot
+// died in 10 of 10. At 40: 61.2%, level with stage 4, QA 7 of 10. Stage 6
+// stays 42: it sits between its neighbours, and 30 took it to 33.8%,
+// under stage 5.
 #define COLOSSUS_HIT_STAGES 9
 #define PICSEAN_FROST_PCT 85
 #define PICSEAN_MIRE_PCT 80
@@ -39,7 +46,7 @@ void fight_stop_thaw(void) BANKED {
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    50, 27, 25,  60, 50, 42,  68, 100, 100 };
+    50, 27, 25,  60, 40, 42,  68, 100, 100 };
 #define CORVIN_CRYSTAL_PCT 80
 #define CORVIN_FROST_PCT 95
 #define VESPINE_FROST_PCT 85
