@@ -30,6 +30,7 @@
 #include "game/run_state.h"
 #include "game/rush_escalate.h"
 #include "game/golem_huge.h"
+#include "game/hydra_huge.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 
@@ -318,7 +319,7 @@ static void unmake_tick(entity_t *e) {
     }
 }
 
-u8 rush_esc_tick(entity_t *e) BANKED {
+static u8 esc_tick(entity_t *e) {
     u8 stage = e->ai_data[2], id, max, hp = e->hp;
     if (!e->x_frac) {
         // First tick of a fight (boss_phase_tick resets the same way).
@@ -367,4 +368,13 @@ u8 rush_esc_tick(entity_t *e) BANKED {
         unmake_tick(e);
     }
     return 0;
+}
+
+u8 rush_esc_tick(entity_t *e) BANKED {
+    if (!(e->ai_data[3] & 1) || !esc_tick(e)) return 0;
+    // A rally roar or a Fang Strike holds the boss: as for the phase
+    // stagger, a huge boss's fists rest rather than freeze mid-attack.
+    if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, 1);
+    else if (e->ai_data[2] == HYDRA_SKIN) hydra_huge_tick(e, 1);
+    return 1;
 }
