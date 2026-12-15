@@ -156,17 +156,16 @@ static void head_tick(u8 i, u8 busy) {
         if (h[HH_HT] > 1) { --h[HH_HT]; return; }
         if (busy || busy_head()) return;
         h[HH_HS] = HH_AIM;
-        h[HH_HT] = rage ? 22 : 32;
+        // A side head rests 16 px further in than before #1330: 8 more
+        // frames of aim (at the same 2 px a frame) carry it as far out as
+        // it reached from the old rest. The tell is still the last 10.
+        h[HH_HT] = (u8)((rage ? 22 : 32) + (i == 1 ? 0 : 8));
         sfx_play(SFX_TICK);
         return;
     }
     case HH_AIM:
         // Drift over the hero; the last 10 frames hold still (the tell).
-        // A side head rests 16 px further in than before #1330, so it drifts
-        // 3 px a frame to reach as far out as it did (its window, reach_lo
-        // and reach_hi, is unchanged).
-        if (h[HH_HT] > 10)
-            h[HH_HX] = toward(h[HH_HX], aim_x(i), (u8)(i == 1 ? 2 : 3));
+        if (h[HH_HT] > 10) h[HH_HX] = toward(h[HH_HX], aim_x(i), 2);
         if (--h[HH_HT]) return;
         h[HH_HS] = HH_LUNGE;
         h[HH_HT] = aim_y(i);                // the strike's depth
@@ -183,9 +182,12 @@ static void head_tick(u8 i, u8 busy) {
         h[HH_HS] = HH_BACK;
         return;
     case HH_BACK:
+        // Home on both axes before idling: idle sets x outright, so a head
+        // still out to the side would jump there in one frame (#1330). A side
+        // head comes back 3 px a frame, its strike reaching up to 56 px out.
         h[HH_HY] = toward(h[HH_HY], rest_y[i], 2);
-        h[HH_HX] = toward(h[HH_HX], (u8)(root_x[i] - 4), 2);
-        if (h[HH_HY] != rest_y[i]) return;
+        h[HH_HX] = toward(h[HH_HX], (u8)(root_x[i] - 4), (u8)(i == 1 ? 2 : 3));
+        if (h[HH_HY] != rest_y[i] || h[HH_HX] != (u8)(root_x[i] - 4)) return;
         h[HH_HS] = HH_IDLE;
         h[HH_HT] = rage ? 24 : 70;
         return;
