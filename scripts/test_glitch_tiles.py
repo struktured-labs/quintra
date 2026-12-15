@@ -39,7 +39,9 @@ NOI = ROM.with_suffix(".noi").read_text()
 DEBUG = bool(os.environ.get("GLITCH_DEBUG"))
 
 PUZZLE_RUNE_SEQUENCE = 2
-QSTATUS_SLOW, QSTATUS_BLIND, QSTATUS_CONFUSION = 3, 5, 6
+QSTATUS_SLOW, QSTATUS_BLIND, QSTATUS_CONFUSION, QSTATUS_SEAL = 3, 5, 6, 15
+# #1294: one natural immunity per hero (status_class_immune_kind).
+IMMUNE = {0: QSTATUS_BLIND, 1: 2, 2: QSTATUS_CONFUSION, 3: QSTATUS_SLOW, 4: 1}
 BGT_FLOOR = 1
 PLAIN_FLOOR = {1, 19, 20}   # BGT_FLOOR, FLOOR2, FLOOR3
 RUNE_IDLE = range(111, 116)
@@ -99,7 +101,8 @@ def plan(bb, seed):
 
 def kind(gseed, i):
     r = xs8((gseed ^ ((i * 0x9D) & 0xFF)) | 1)
-    return QSTATUS_CONFUSION if r < 179 else QSTATUS_SLOW if r < 218 else QSTATUS_BLIND
+    return (QSTATUS_CONFUSION if r < 179 else QSTATUS_SLOW if r < 205
+            else QSTATUS_BLIND if r < 230 else QSTATUS_SEAL)
 
 
 def mirror_contract():
@@ -125,7 +128,7 @@ def mirror_contract():
     total = sum(kinds.values())
     conf = kinds[QSTATUS_CONFUSION] / total
     assert 0.62 <= conf <= 0.78, f"Confusion share {conf:.2f}, want ~0.70"
-    assert kinds[QSTATUS_SLOW] and kinds[QSTATUS_BLIND]
+    assert kinds[QSTATUS_SLOW] and kinds[QSTATUS_BLIND] and kinds[QSTATUS_SEAL]
     print(f"[glitch] mirror: rates by stage 3-10 {[round(r, 2) for r in rates]}, "
           f"Confusion {conf:.2f} of {total} decoys")
 
@@ -268,20 +271,34 @@ def status_probe(pb, label, got, gseed):
     want = {111 + pitch, 111 + STUTTER[pitch]}
     assert seen == want, f"{label}: decoy VRAM tiles {sorted(seen)}, want {sorted(want)}"
     hp, lit = pb.memory[PL + 2], pb.memory[LIT]
+    k = kind(gseed, i)
+    hero = pb.memory[PL]
+    # #1294: Corvin is immune to Confusion. Take one Confusion decoy as Corvin.
+    corvin = k == QSTATUS_CONFUSION and "corvin" not in PROBED
+    if corvin:
+        pb.memory[PL] = 2
+    want_status = 0 if IMMUNE[pb.memory[PL]] == k else k
     pb.memory[STATUS_KIND] = 0
     put16(pb, PL + 9, x * 8 - 8)
     put16(pb, PL + 11, y * 8 - 12)
     for _ in range(6):
         pb.tick()
-    assert pb.memory[STATUS_KIND] == kind(gseed, i), (
-        f"{label}: status {pb.memory[STATUS_KIND]}, want {kind(gseed, i)}")
+    assert pb.memory[STATUS_KIND] == want_status, (
+        f"{label}: status {pb.memory[STATUS_KIND]}, want {want_status} "
+        f"(decoy {k}, hero class {pb.memory[PL]})")
+    pb.memory[PL] = hero
+    if corvin:
+        PROBED.add("corvin")
+    elif want_status:
+        PROBED.add(k)
     assert pb.memory[TM + y * 20 + x] == BGT_FLOOR, f"{label}: decoy did not discharge"
     assert not pb.memory[PHRASE + 3] & (1 << i)
     assert pb.memory[PL + 2] == hp, f"{label}: a decoy cost a heart"
     assert pb.memory[LIT] == lit, f"{label}: a decoy lit a plate"
     assert vram_tile(pb, x, y) == BGT_FLOOR
-    PROBED.add(kind(gseed, i))
-    print(f"[glitch] {label}: decoy ({x},{y}) applied status {kind(gseed, i)} and discharged")
+    print(f"[glitch] {label}: decoy ({x},{y}) status {k} -> "
+          f"{'immune' if not want_status else 'applied'}"
+          f"{' (as Corvin)' if corvin else ''}, discharged")
 
 
 def pick(stages, early, limit=1):
@@ -318,8 +335,9 @@ def main():
         total += n
         print(f"[glitch] stage {stage + 1} rune court {run_seed:#010x}/{cell}: {n} decoys, solvable")
     assert total >= 7, f"too few decoys placed live ({total})"
-    assert QSTATUS_CONFUSION in PROBED and len(PROBED) >= 2, (
-        f"live probes should cover Confusion and another status: {PROBED}")
+    assert {"corvin", QSTATUS_CONFUSION} <= PROBED and len(PROBED) >= 3, (
+        f"live probes should cover Corvin's immunity, an applied Confusion "
+        f"and another status: {PROBED}")
     print("[glitch] PASS: gated from stage 3, solvable around every decoy, "
           "status applied and discharged")
 

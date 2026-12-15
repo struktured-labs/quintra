@@ -5,7 +5,8 @@
 // pitch colour, so at rest it reads as a duplicate note; every 32 frames it
 // stutters for four frames into the neighbouring colour of its own palette.
 // Its feet contact inflicts a status (mostly Confusion) through the normal
-// status_player_apply path, so resistances and per-hero immunities apply,
+// status_player_apply path, so resistances and #1294's per-hero immunities
+// (Corvin shrugs off Confusion, Wolfkin Blind) apply,
 // then it discharges to floor. It never resets the phrase or costs a heart.
 //
 // Decoys are positions, not a tile id: room_tilemap holds an ordinary idle
@@ -68,11 +69,11 @@ u8 glitch_chance(u8 bb) BANKED {
     return (u8)(64 + (u8)((u8)(bb - 2) * 11));
 }
 
-// ~70% Confusion; the rest Slow or Blind. (#1293's Seal joins the
-// minority pool when it lands.)
+// ~70% Confusion; the rest split Slow, Blind and Seal (#1293).
 u8 glitch_kind(u8 i) BANKED {
     u8 r = xs8((u8)((u8)(GLITCH_SEED ^ (u8)(i * 0x9D)) | 1));
-    return r < 179 ? QSTATUS_CONFUSION : r < 218 ? QSTATUS_SLOW : QSTATUS_BLIND;
+    return r < 179 ? QSTATUS_CONFUSION : r < 205 ? QSTATUS_SLOW
+        : r < 230 ? QSTATUS_BLIND : QSTATUS_SEAL;
 }
 
 void glitch_prepare(u8 bb, u8 mix_a, u8 mix_b) BANKED {
