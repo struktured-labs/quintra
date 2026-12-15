@@ -1,5 +1,5 @@
-#pragma bank 42
-// Bank 42 since #1293 (bank 33 fell under its floor); was bank 16 before #316.
+#pragma bank 41
+// Bank 41 since #1293 (bank 33, then 42, fell under the floor); was bank 16 before #316.
 //
 // Status icons (#1293): one cute 2bpp 8x8 icon per condition, in OBJ VRAM
 // bank 1 (kinds 1..14 at 224..237, Seal at 255; 238 is the Antidote,
