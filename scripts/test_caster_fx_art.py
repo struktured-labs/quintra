@@ -9,8 +9,9 @@ In a generated stage-1 court (real room entry):
 - a Hex Walker's tell shows the aim spark (28), its wave is the head (26)
   with the trail (27) behind it, and its ring throws four beads (29). Every
   one has palette 3 with the bank-1 bit, and reaches OAM from bank 1;
-Then a Sun Basilisk arrives and takes tiles 26-39: cfx_loaded clears, a
-wave in flight goes back to the shared head (158, bank 0), and the next
+Then a Sun Basilisk arrives and takes tiles 26-39: cfx_loaded clears, an
+orphaned wave in flight (its walker gone) goes back to the shared head
+(158, bank 0) on the frame of the load, and the next
 tell, wave and trail use the shared tiles (32, 158, 159) in palette 3.
 
     PYTHONPATH=scripts/quintra_sitecustomize uv run --with "pyboy==2.7.0" \\
@@ -218,21 +219,36 @@ def main() -> int:
             if wave:
                 break
         check(wave is not None and pb.memory[wave + OFF_TILE] == HEAD, "a wave is in flight with the art")
+        # Orphan it: the walker is gone (so its trail tick cannot repair the
+        # wave), and the wave holds still so it outlives the Basilisk load.
+        pb.memory[e + 1] = 0
+        if wave is not None:
+            pb.memory[wave + 10] = pb.memory[wave + 11] = 0
         bx, by = tx + 9, max(1, ty - 4)
         slot = caller.call(ENEMY_SPAWN, (SUN_BASILISK, 1), (bx, 1), (by, 1))
         check(slot < MAX_ENTITIES, f"Basilisk spawned ({slot})")
+        orphan = None
         for _ in range(60):
             hold(pb, hx, hy)
             pb.tick()
             if pb.memory[CFX_LOADED] == 0:
+                # Checked on the frame the load lands: only caster_fx_off
+                # can have reverted it.
+                if wave is not None and pb.memory[wave + 1] & EF_ACTIVE \
+                        and pb.memory[wave + OFF_AUX] == PROJ_AUX_HEX_WAVE:
+                    orphan = (pb.memory[wave + OFF_TILE], pb.memory[wave + OFF_PAL])
                 break
         check(pb.memory[CFX_LOADED] == 0, "the Basilisk load cleared cfx_loaded")
-        pb.tick(2)
-        if wave and pb.memory[wave + 1] & EF_ACTIVE and pb.memory[wave + OFF_AUX] == PROJ_AUX_HEX_WAVE:
-            t, p = pb.memory[wave + OFF_TILE], pb.memory[wave + OFF_PAL]
-            check((t, p & 0x08) == (OLD_HEAD, 0), f"the wave in flight went back to the shared head ({t}, {p:#04x})")
+        check(orphan is not None and (orphan[0], orphan[1] & 0x08) == (OLD_HEAD, 0),
+              f"an orphaned wave in flight went back to the shared head in bank 0: {orphan}")
         # Keep the Basilisk out of the picture: it only had to load.
         pb.memory[ENTITIES + slot * ENT + 1] = 0
+        for w in list(live(pb, ENT_PROJECTILE)):
+            if pb.memory[w + OFF_AUX] == PROJ_AUX_HEX_WAVE:
+                pb.memory[w + 1] = 0
+        e = spawn_walker(pb, caller, tx, ty)
+        hold(pb, hx, hy)
+        pb.tick(2)
         seen = watch_cast(pb, e, hx, hy, "fallback")
         check(seen["spark"] == {(OLD_SPARK, PAL_OLD)}, f"fallback spark 32 bank 0: {seen['spark']}")
         check(seen["head"] == {(OLD_HEAD, PAL_OLD)}, f"fallback head 158 bank 0: {seen['head']}")

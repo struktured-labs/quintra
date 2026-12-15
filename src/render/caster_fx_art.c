@@ -9,7 +9,10 @@
 
 #include <gb/gb.h>
 #include "core/types.h"
+#include "game/entity.h"
+#include "game/projectile.h"
 #include "render/caster_fx_art.h"
+#include "render/tiles.h"
 
 static const u8 caster_fx_tiles[64] = {
     0x18, 0x24, 0x3C, 0x7E, 0x7E, 0xE7, 0x7E, 0x81, 0x7E, 0x81, 0x7E, 0xE7, 0x3C, 0x7E, 0x00, 0x3C,
@@ -27,4 +30,29 @@ void caster_fx_room_enter(u8 basilisk_art) BANKED {
     set_sprite_data(CFX_TILE_FIRST, CFX_TILE_COUNT, caster_fx_tiles);
     VBK_REG = 0;
     cfx_loaded = 1;
+}
+
+// The shared tile for each art tile: head, trail, spark, bead.
+static const u8 cfx_shared[CFX_TILE_COUNT] = {
+    SPR_FX_BEAM_HEAD, SPR_FX_BEAM_TAIL, SPR_FX_MUZZLE, SPR_FX_MUZZLE,
+};
+
+void caster_fx_off(void) BANKED {
+    u8 i;
+    if (!cfx_loaded) return;
+    cfx_loaded = 0;
+    // Every caster wave and FX already out goes back to the shared tiles in
+    // bank 0, even one whose walker died. Until now only casters drew
+    // bank-1 26-29.
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        entity_t *w = &entities[i];
+        u8 k = (u8)(w->sprite_tile - CFX_TILE_FIRST);
+        if (!(w->flags & EF_ACTIVE) || !(w->palette & 0x08u)
+            || k >= CFX_TILE_COUNT) continue;
+        if (w->type == ENT_FX || (w->type == ENT_PROJECTILE
+                && w->ai_data[6] == PROJ_AUX_HEX_WAVE)) {
+            w->sprite_tile = cfx_shared[k];
+            w->palette &= (u8)~0x08u;
+        }
+    }
 }

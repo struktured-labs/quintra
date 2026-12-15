@@ -28,15 +28,17 @@ after `eshot_room_enter`, and it loads the four tiles when no Basilisk or
 blast art is loaded.
 
 - `cfx_loaded` (1 byte of WRAM) is 1 while the tiles hold this art.
-  `bas_art_need` clears it when a Basilisk or blast load arrives mid-room.
+  When a Basilisk or blast load arrives mid-room, `bas_art_need` calls
+  `caster_fx_off()` (bank 43), which clears it.
 - `caster_ai.c` picks its tiles from `cfx_pick[cfx_loaded][...]`. The palette
   is 3, with bit 3 set (0x0B) while the art is loaded.
 - The wave head is a hostile shot. It ORs in the bank bit so a confused
   caster's recolour to palette 6 survives. `eshot_sync` only rewrites the
   capsule and shape tiles, so it leaves the head alone, and Oath Arts
   recolours keep the bank bit.
-- A wave in flight when the tiles are taken goes back to the shared head in
-  bank 0 on the next trail tick.
+- `caster_fx_off()` also puts every caster wave and FX entity already out
+  back on its shared tile in bank 0, in the same frame. That includes a wave
+  whose walker has died.
 
 ## Art (2026-12-15)
 
@@ -56,8 +58,8 @@ The PNGs are in `assets/caster_fx/`. `scripts/gen_caster_fx_art.py` writes
 
 ## Cost
 
-- Bank 12 (caster_ai.c) gives up 123 bytes and keeps 272 free.
-- The table, the loader and the art live in bank 43.
+- Bank 12 (caster_ai.c) gives up 89 bytes and keeps 306 free.
+- The art, the loader and `caster_fx_off` live in bank 43.
 - One byte of WRAM: the stack reserve goes from 386 to 385, against a
   384-byte floor that main already warns about.
 

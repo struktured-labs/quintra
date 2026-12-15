@@ -323,13 +323,6 @@ static void hex_wave_trail(entity_t *e) {
         if (!(w->flags & EF_ACTIVE) || w->ai_data[6] != PROJ_AUX_HEX_WAVE
             || w->vx != vx || w->vy != vy) continue;
         live = 1;
-        // A Basilisk or blast load took tiles 26-29 mid-flight (#1304).
-        // Without the art the head is the shared tile already; rewriting
-        // it is cheaper than testing it.
-        if (!cfx_loaded) {
-            w->sprite_tile = SPR_FX_BEAM_HEAD;
-            w->palette &= (u8)~0x08u;
-        }
         cfx_spawn(CFX_TRAIL, (i16)w->x - vx, (i16)w->y - vy, 1);
     }
     if (!live) e->ai_data[2] &= (u8)~HEX_WAVE_LIVE;

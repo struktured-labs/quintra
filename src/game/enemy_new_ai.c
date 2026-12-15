@@ -373,7 +373,7 @@ static void bas_art_need(u8 want) {
     if (bas_art_have == want || (want == 4 && bas_art_have)) return;
     // A tier's fire pose overwrites the enemy shot shapes (#508).
     if (want != 4) eshot_shapes_off();
-    cfx_loaded = 0;   // the caster FX art shares tiles 26-29 (#1304)
+    caster_fx_off();  // the caster FX art shares tiles 26-29 (#1304)
     basilisk_art_load(want == 4 ? 0xFF : (u8)(want - 1));
     bas_art_have = want;
 }
