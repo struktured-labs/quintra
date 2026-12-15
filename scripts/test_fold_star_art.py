@@ -154,9 +154,9 @@ def check_live(grids):
             check(got == want, f"tile {SLOT0 + k} ({names[k]}) is the floor tile with "
                   f"the band art composed on it")
         fold = [i for i in range(1024) if SLOT0 <= pb.memory[0, mapbase + i] <= SLOT0 + 4]
-        pals = sorted({pb.memory[1, mapbase + i] & 7 for i in fold})
-        check(pals == [BGPAL_FLOOR], f"all {len(fold)} fold cells use the floor palette "
-              f"(palettes seen {pals})")
+        attrs = sorted({pb.memory[1, mapbase + i] for i in fold})
+        check(attrs == [BGPAL_FLOOR], f"all {len(fold)} fold cells use the floor palette "
+              f"with no flip or bank bit (attrs seen {attrs})")
     finally:
         pb.stop(save=False)
 

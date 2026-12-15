@@ -123,6 +123,9 @@ static void stamp(i16 tx, i16 ty, u8 st, u8 kind) {
     if (attr == 0xFF) attr = BGPAL_FLOOR;
     if (st == CELL_HOT) tile = (u8)(BGT_COLOSSUS_VOID + kind);
     else if (st == CELL_GHOST) tile = BGT_COLOSSUS_VOID;
+    // Art cells keep only the palette: a flip bit (the ferry belt's
+    // FLOOR2) would mirror a vein off its hit band, and they live in bank 0.
+    if (st != CELL_NONE) attr &= 0x07;
     VBK_REG = 0;
     set_bkg_tiles(mx, my, 1, 1, &tile);
     VBK_REG = 1;
