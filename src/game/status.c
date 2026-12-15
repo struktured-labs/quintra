@@ -370,7 +370,7 @@ void status_enemy_apply(u8 idx, u8 kind, u8 ticks) BANKED {
     if (!ticks) ticks = status_duration(kind);
     // Elites and Colossi resist duration rather than ignoring the system.
     // Stop becomes a short stagger and Mute cannot erase an entire boss phase.
-    if ((e->flags & (EF_ELITE | EF_ALPHA | EF_RARE)) || (e->ai_data[3] & 1)) {
+    if ((e->flags & (EF_ELITE | EF_ALPHA | EF_RARE)) || ENEMY_IS_COLOSSUS(e)) {
         ticks = (u8)((ticks + 2) / 3);
         if (kind == QSTATUS_STOP && ticks > 6) ticks = 6;
         if (kind == QSTATUS_MUTE && ticks > 12) ticks = 12;

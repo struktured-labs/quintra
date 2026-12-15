@@ -49,6 +49,12 @@ enum {
 #define ENEMY_IS_NOTE_CRAWLER(e) \
     ((e)->ai_data[0] == ENEMY_BUBBLE \
      && (e)->ai_data[5] == ENEMY_AUX_NOTE_CRAWLER)
+// #1298: the Colossus (stage giant) is ENEMY_STONE_SENTINEL with ai_data[3]
+// bit 0 set (bit 0 clear is a mini-boss). Ordinary AIs keep their own state
+// in ai_data[3] (a heading, a sign, a counter), so the bit alone never names
+// a Colossus. Bit first: it fails fast on most bodies.
+#define ENEMY_IS_COLOSSUS(e) \
+    (((e)->ai_data[3] & 1) && (e)->ai_data[0] == ENEMY_STONE_SENTINEL)
 // #226: an unkillable Bubble (note crawlers included). Never a homing,
 // chain, or mark target: a spell must not spend itself on it.
 #define ENEMY_IS_IMMORTAL_BUBBLE(e) \

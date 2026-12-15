@@ -10,8 +10,8 @@
    Enemy scratch (ai_data):
      [0] enemy id  [1] TIMER  [2] PHASE  [3] FLAGS (bit 7 initialised,
      bit 6 buried, bit 5 sidestep axis, bits 2-4 aim, bit 1 direction;
-     bit 0 stays clear because status.c reads ai_data[3] & 1 as the
-     Colossus flag on any enemy)
+     bit 0 unused; since #1298 only ENEMY_STONE_SENTINEL reads it as the
+     Colossus flag, see ENEMY_IS_COLOSSUS)
      [4] MB  [5] CD (attack clock)  [6] MA  [7] hit flash
    Aim: 1 down, 2 up, 3 right, 4 left.
    Big shot scratch (hostile ENT_PROJECTILE, ai_data[6] = PROJ_AUX_ODD_SHOT):
