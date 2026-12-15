@@ -29,17 +29,24 @@ def reset(pb):
 def fresh_shot(pb):
     for e in player_shots(pb):
         pb.memory[e] = pb.memory[e+1] = 0
-    pb.memory[PL+22] = 0
+    # The fire cooldown is cleared between loop updates (watch_facing's
+    # hook), not by a poke at the tick's end: a tick can end inside room.c's
+    # `if (player.fire_cooldown) player.fire_cooldown--` with the old value
+    # in A, and the store puts it back over the poke. With one-frame passes
+    # every tick can end there (#1166: room_tick + 0x15dc, 20 frames running).
+    pending['cooldown'] = True
     for _ in range(20):
         pb.tick()
         shots = player_shots(pb)
         if shots:
+            pending['cooldown'] = False
             # #197 Claw Sword: Wolfkin's blade segments carry no velocity
             # (#369); its moving sword beam carries the aim.
             for e in shots:
                 v = signed(pb.memory[e+10]), signed(pb.memory[e+11])
                 if v != (0, 0):
                     return v
+    pending['cooldown'] = False
     raise AssertionError('No A projectile')
 
 # The facing byte as the last whole loop update left it. room.c's movement
@@ -50,12 +57,17 @@ def fresh_shot(pb):
 # input_poll, between updates.
 LOOP_START = after_input_poll(symbols(ROM))
 seen = {}
+pending = {'cooldown': False}
 
 
 def watch_facing(pb):
     seen.clear()
-    pb.hook_register(LOOP_START >> 16, LOOP_START & 0xFFFF,
-                     lambda _: seen.__setitem__('facing', pb.memory[PL+13]), None)
+
+    def at_loop_start(_):
+        seen['facing'] = pb.memory[PL+13]
+        if pending['cooldown']:
+            pb.memory[PL+22] = 0
+    pb.hook_register(LOOP_START >> 16, LOOP_START & 0xFFFF, at_loop_start, None)
 
 
 def facing_now(pb):

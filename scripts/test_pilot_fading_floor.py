@@ -28,9 +28,14 @@ steps off one under its feet (fading_escape). Three arms:
            pilot as it was (fading_plate_cells/fading_escape stubbed) steps
            onto (12, 10) in both recordings.
   live     on this ROM, qa_sweep's pilot plays each task and, on the first
-           beat its room's plates appear (event phase 1), the hero is put
-           with its feet centre on the sweep's fatal panel. It must see the
-           drop (phase 4) and not die.
+           beat a fading-floor room's plates appear (event phase 1), the
+           hero is put with its feet centre on the sweep's fatal panel. It
+           must see the drop (phase 4) and not die. The pilot acts per
+           frame, so its route moves with the ROM's speed (#1166: a faster
+           build took 126 -> 127 -> 128 -> 117, never 124), so the panel is
+           the sweep's by index, in the first fading-floor room reached:
+           stage_event_prepare_fading's layout, which only the room's width
+           changes.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_pilot_fading_floor.py
@@ -51,14 +56,22 @@ from quintra_tmp import tmp_path  # noqa: E402
 ROM = ROOT / "rom/working/quintra.gbc"
 STATES = ROOT / "tmp/stage-states"
 FIXTURES = ROOT / "scripts/pilot_fixtures"
-# name, state file, kind, room, frames, the sweep's fatal panel
+# name, state file, kind, room, frames, the sweep's fatal panel, and that
+# panel's column index in PANEL_COLS (room 116 is one screen wide, room 124
+# wider: (12, 10) is the second column there). The entry task's budget
+# covers a long route: the first fading floor came at frame ~3550 on one
+# build, ~2540 (room 117) on a faster one, and ~9710 (room 124, by way of
+# 130 and 129) on that build merged with #1116's Tidewell (#1166).
 TASKS = (
     ("normal-picsean-s6-court", "quintra-stage-06-court-picsean.pyboy", "court",
-     116, 420, (4, 10)),
+     116, 420, (4, 10), 0),
     ("normal-vespine-s6-entry", "quintra-stage-06-entry-vespine.pyboy", "entry",
-     124, 5200, (12, 10)),
+     124, 12000, (12, 10), 1),
 )
 PHASE_PLATES, PHASE_DROPPED = 1, 4          # tick_fading
+# stage_event_prepare_fading: the panel columns, one room wide / wider.
+PANEL_COLS = ((4, 7, 12, 15), (4, 12, 20, 27))
+ROOM_VIEW_W_PX = 160
 LOOKAHEAD = 2                               # px a beat, the hero's top speed
 STEP = {rp.ACTION_UP: (0, -1), rp.ACTION_DOWN: (0, 1),
         rp.ACTION_LEFT: (-1, 0), rp.ACTION_RIGHT: (1, 0)}
@@ -135,7 +148,7 @@ def fixture_arm() -> tuple[list[str], list[str]]:
     return fails, notes
 
 
-def live_run(name, state, kind, room, frames, panel) -> dict:
+def live_run(name, state, kind, room, frames, panel, col) -> dict:
     """One sweep task with the hero put on `panel` as its room's plates appear."""
     import qa_sweep
     import quintra_pyboy_env as env_mod
@@ -146,18 +159,25 @@ def live_run(name, state, kind, room, frames, panel) -> dict:
         return int(re.search(rf"DEF {n} 0x([0-9A-Fa-f]+)", noi).group(1), 16)
 
     phase_a, pl = sym("_room_stage_event_phase"), sym("_player")
-    seen = {"planted": None, "dropped": False}
+    width_a = sym("_room_world_width")
+    seen = {"planted": None, "dropped": False, "room": None}
     orig = env_mod.QuintraPyBoyEnv.observe
 
     def observe(self, *a, **k):
         obs = orig(self, *a, **k)
         if obs.get("stage_event_kind") != rp.STAGE_EVENT_FADING_FLOOR \
-                or obs.get("room") != room or obs.get("screen") != rp.SCREEN_ROOM:
+                or obs.get("screen") != rp.SCREEN_ROOM:
+            return obs
+        if seen["room"] is not None and obs.get("room") != seen["room"]:
             return obs
         mem = self.pb.memory
         phase = mem[phase_a]
         if seen["planted"] is None and phase == PHASE_PLATES:
-            x, y = panel[0] * 8 + 4 - 8, panel[1] * 8 + 4 - 12   # feet mid-panel
+            tx = (panel[0] if obs.get("room") == room
+                  else PANEL_COLS[mem[width_a] > ROOM_VIEW_W_PX][col])
+            x, y = tx * 8 + 4 - 8, panel[1] * 8 + 4 - 12   # feet mid-panel
+            seen["room"] = obs.get("room")
+            seen["panel"] = (tx, panel[1])
             mem[pl + 9], mem[pl + 10] = x & 0xFF, x >> 8
             mem[pl + 11], mem[pl + 12] = y & 0xFF, y >> 8
             seen["planted"] = (x, y)
@@ -181,15 +201,16 @@ def live_run(name, state, kind, room, frames, panel) -> dict:
 
 def live_arm() -> tuple[list[str], list[str]]:
     fails, notes = [], []
-    for name, state, kind, room, frames, panel in TASKS:
+    for name, state, kind, room, frames, panel, col in TASKS:
         if not (STATES / state).exists():
             fails.append(f"missing tmp/stage-states/{state}: run make")
             continue
-        seen = live_run(name, state, kind, room, frames, panel)
-        notes.append(f"live {name} room {room} panel {panel}: put at {seen['planted']}, "
+        seen = live_run(name, state, kind, room, frames, panel, col)
+        notes.append(f"live {name} (sweep: room {room} panel {panel}): put in room "
+                     f"{seen['room']} on {seen.get('panel')} at {seen['planted']}, "
                      f"drop seen {seen['dropped']}, deaths {seen['deaths']}")
         if seen["planted"] is None:
-            fails.append(f"live {name}: never reached room {room}'s plates (nothing proven)")
+            fails.append(f"live {name}: never reached a fading floor's plates (nothing proven)")
         elif seen["deaths"]:
             fails.append(f"live {name}: died at {seen['deaths']}")
         elif not seen["dropped"]:

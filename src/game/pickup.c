@@ -479,8 +479,12 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
         // buzz; reset it only after the player actually steps away.
         // Since the refusal cue it is also a ~1.5 s countdown, so standing
         // on an unaffordable ware repeats SFX_REFUSE at the notice cadence.
-        if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
-        else if (e->ai_data[4] && e->ai_data[4] != 0xFF) e->ai_data[4]--;
+        // #1166: a clear latch stays clear either way, so the overlap
+        // test (pure) runs only while it is set. Same for the two below.
+        if (e->ai_data[4]) {
+            if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
+            else if (e->ai_data[4] != 0xFF) e->ai_data[4]--;
+        }
         if (e->state > 0) e->state--;
         return;
     }
@@ -499,8 +503,10 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
         || kind == PICKUP_COIN_5
         || kind == PICKUP_ITEM
         || kind == PICKUP_ANTIDOTE) {
-        if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
-        else if (e->ai_data[4]) e->ai_data[4]--;
+        if (e->ai_data[4]) {
+            if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
+            else e->ai_data[4]--;
+        }
     }
     // Hunger-blocked hearts draw in the pale bone palette (OBJ 0) so they
     // read as "not available" instead of as a broken pickup.
@@ -561,8 +567,10 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
     // orb must never silently replace a champion's primary weapon.
     if (kind == PICKUP_WEAPON) {
         if (e->state > 0) e->state--;
-        if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
-        else if (e->ai_data[4]) e->ai_data[4]--;
+        if (e->ai_data[4]) {
+            if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
+            else e->ai_data[4]--;
+        }
         return;
     }
     if (e->ai_data[5] == 0xB1 || e->ai_data[5] == 0xB2) return;

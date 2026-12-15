@@ -55,8 +55,14 @@ static u8 law_room_has_switch(void) {
     // revisable throughout a 20..30-cell expedition without scattering an
     // interactive plate into every combat formation. A Law Lock dungeon
     // replaces these with its validated per-region altars (law_lock.c).
-    if (law_lock_active()) return 0;
-    return (law_room_active() && (run_state_dungeon_local() % 6) == 0) ? 1 : 0;
+    // #1166: the room tests come first; they decide alone whenever they
+    // fail. law_lock_active() solves the stage's maze when its cache is
+    // stale, and a Colossus kill makes it stale: the first A press in the
+    // arena afterwards (this runs on every press) solved the NEXT
+    // dungeon's maze in one pass, a ~25-frame freeze, with roles the
+    // Riftwild gate then rebuilds anyway (riftwild_gate_prepare_law_lock).
+    if (!law_room_active() || (run_state_dungeon_local() % 6) != 0) return 0;
+    return law_lock_active() ? 0 : 1;
 }
 
 static void law_set_raw(u8 x, u8 y, u8 tile) {

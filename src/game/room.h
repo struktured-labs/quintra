@@ -130,6 +130,7 @@ extern u8 room_pending_directive;
 u8 room_tile_at_px(i16 px, i16 py) NONBANKED;
 // Player top-left may occupy the legal door threshold but never pass it.
 u8 room_player_position_in_bounds(i16 x, i16 y) BANKED;
+u8 room_player_step_allowed(i16 x, i16 y) BANKED;   // #1166: room_step.c
 // Full collision contract shared by knockback/recovery paths: six feet
 // samples plus the visible body faces of pillars and pushable blocks.
 u8 room_player_position_clear(i16 x, i16 y) BANKED;
