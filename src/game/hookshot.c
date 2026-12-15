@@ -3,10 +3,13 @@
 #include "audio/sfx.h"
 #include "enemies.h"
 #include "game/entity.h"
+#include "game/enemy_def.h"
+#include "game/boss_phase.h"
 #include "game/player.h"
 #include "game/pickup.h"
 #include "game/projectile.h"
 #include "game/puzzle.h"
+#include "game/rare_enemy.h"
 #include "game/room.h"
 #include "game/status.h"
 #include "game/sun_lattice.h"
@@ -48,6 +51,61 @@ static const u8 hook_box[4]   = {0x66, 0x77, 0x88, 0x99};
 static const u8 hook_pull[4]  = {18, 22, 26, 30};
 static const u8 hook_yank[4]  = {3, 4, 5, 6};
 static const u8 hook_chain[4] = {4, 5, 6, 8};
+// #1266 (Carmelo's beta115 playtest: "not useful enough"): the latch hits for
+// 2 / 3 / 4 / 5 and stops an ordinary monster 30 / 40 / 50 / 60 frames. A
+// boss, Colossus, mini-boss or elite takes half and only the old 4-frame
+// stop (status_enemy_apply cuts that to a short stagger).
+static const u8 hook_damage[4] = {2, 3, 4, 5};
+static const u8 hook_stun[4]   = {30, 40, 50, 60};
+
+u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
+                                u8 j, u8 *giant_hits) BANKED;
+
+static u8 hook_tough(const entity_t *t) {
+    u8 eid = t->ai_data[0];
+    return (t->flags & (EF_ELITE | EF_ALPHA | EF_RARE)) || (t->ai_data[3] & 1)
+        || eid == ENEMY_STONE_SENTINEL || eid == ENEMY_STAGE_REAPER
+        || t->ai_data[2] == ENEMY_AUX_BELLWARDEN;
+}
+
+// A body that turns a shot away (combat_apply_player_shot_hit retires it):
+// armor, a counter guard, an immortal Bubble, a linked boss's reflect. The
+// hook keeps its old latch there (a 4-frame stop and the pull), never lost.
+static u8 hook_turned(const entity_t *t) {
+    u8 eid = t->ai_data[0];
+    enemy_def_t def;
+    if (boss_link_active || ENEMY_IS_CLEAR_HAZARD(t)) return 1;
+    if (eid == ENEMY_FACET_RAM || eid == ENEMY_FOLD_STAR || eid == ENEMY_HUE_MIMIC) return 1;
+    if (eid >= N_ENEMIES) return 0;
+    enemy_load_def(eid, &def);
+    return def.ai_kind == AI_COUNTER_GUARD;
+}
+
+// The latch hit, through the shared pipeline (weakness off: ai_data[1] is
+// the tier here, not an element), then the stop on a survivor. Returns 0 if
+// there is nothing left to pull to: the hit killed the body (a Rift Ooze's
+// fragment can take its slot at once) or a filter spent the hook.
+static u8 hook_strike(entity_t *e, u8 idx, u8 i) {
+    entity_t *t = &entities[i];
+    u8 tier = e->ai_data[1] & 3, tough = hook_tough(t), giant = 0, hp = t->hp;
+    if (hook_turned(t)) {
+        status_enemy_apply(i, QSTATUS_STOP, 4);
+        return 1;
+    }
+    e->damage = tough ? (u8)(hook_damage[tier] >> 1) : hook_damage[tier];
+    e->ai_data[1] = 0;
+    e->ai_data[4] = HOOK_STRIKE;
+    t->ai_data[7] = 0;    // a hit survivor flashes 4 or 7; a new spawn is 0
+    combat_apply_player_shot_hit(e, idx, t, i, &giant);
+    e->ai_data[4] = 0;
+    e->ai_data[1] = tier;
+    if (!(e->flags & EF_ACTIVE)) return 0;
+    if (!(t->flags & EF_ACTIVE) || t->type != ENT_ENEMY) return 0;
+    if (t->ai_data[7] != 4 && t->ai_data[7] != 7
+        && !(tough && t->hp == hp)) return 0;    // a Colossus guard: no damage
+    status_enemy_apply(i, QSTATUS_STOP, tough ? 4 : hook_stun[tier]);
+    return 1;
+}
 
 u8 projectile_throw_hookshot(u8 dir) BANKED {
     u8 i, tier;
@@ -114,9 +172,10 @@ void projectile_update_hookshot(entity_t *e, u8 idx) BANKED {
                     && !ENEMY_IS_NOTE_CRAWLER(&entities[i])
                     && aabb_overlap_ee(e,&entities[i])) {
                     e->state=1; e->ai_data[5]=i+1;
-                    status_enemy_apply(i,QSTATUS_STOP,4);
+                    if (!hook_strike(e,idx,i)) { e->ai_data[5]=0; e->state=2; }
                     break;
                 }
+            if (!(e->flags&EF_ACTIVE)) return;
             if (e->state) break;
         }
         if (!e->state && e->state_timer) return;
