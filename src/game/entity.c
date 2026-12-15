@@ -187,6 +187,9 @@ void entity_update_nonprojectile(u8 idx) {
         case ENT_ENEMY:
             if ((room_world_width <= ROOM_VIEW_W_PX
                     && room_world_height <= ROOM_VIEW_H_PX)
+                // On camera first: the common case, so a body never pays the
+                // off-screen exceptions below (#1298).
+                || (e->flags & EF_ON_SCREEN)
                 // A Colossus owns the complete scrolling arena. Its pattern
                 // cannot freeze merely because a blink, weave, or player
                 // camera move puts its body beyond the current viewport.
@@ -204,8 +207,7 @@ void entity_update_nonprojectile(u8 idx) {
                 // A Vault Hand hides off-camera between drops and surfaces
                 // on the hero by its own timer. Gated here, a wide room
                 // ticked it once per camera sector: hidden for good (#940).
-                || e->ai_data[0] == ENEMY_VAULT_HAND
-                || (e->flags & EF_ON_SCREEN)) {
+                || e->ai_data[0] == ENEMY_VAULT_HAND) {
                 if (enemy_status_kind[idx] == QSTATUS_NONE) {
                     status_enemy_actor = idx;
                     enemy_update(e, idx);
