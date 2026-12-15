@@ -1351,7 +1351,8 @@ function walkable(tile)
         -- screen.
         or (tile >= 40 and tile <= 54)
         or (tile >= 105 and tile <= 107)
-        or (tile >= 111 and tile <= 122)
+        -- note plates, the pressed switch and a dormant spawn source (#1337)
+        or (tile >= 111 and tile <= 123)
 end
 
 -- Strategic routes avoid known floor hazards when a safe lane exists. Pixel

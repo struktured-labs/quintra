@@ -30,7 +30,8 @@
 // 128..255 are the same VRAM as OBJ tiles 128..255, and the old 0xF0/0xF1
 // slots were Vespine's powered-up stride strip (OBJ 240/241), so every HUD
 // redraw drew a gold "B" on her legs (#253). Bank 1 BG tiles below 128 are
-// used up to 98 (Riftwild art, Hexa, Sun Lattice, Leybeam, Cinder fire).
+// used by Riftwild art, Hexa, Sun Lattice, Leybeam and Cinder fire; the free
+// runs and the spawn source tiles are listed at BGT_SPAWN_DORMANT.
 #define HUD_B_LETTER    126
 #define HUD_B_ICON      127
 #define HUD_B_ATTR      0x0F // HUD palette 7 | VRAM bank 1
@@ -273,6 +274,20 @@
 // Dungeon-only wall launcher. SELECT temporarily reclaims this address for a
 // Farfold-cache quadrant; room resume restores the trap face with the atlas.
 #define BGT_ARROW_TRAP       125
+// Puzzle-room spawn sources (#1337). Room terrain ids, drawn from VRAM BANK 1
+// (their attribute carries BKGF_BANK1), so the bank-0 tiles above that share
+// these numbers (a Compass glyph, the window-only Aegis pips) are untouched.
+// No room uploads bank-1 BG tiles 99..111 or 114..125 (Riftwild 0-39 and
+// 64-99, Hexa and the huge bosses 9-20 and 40-55, Sun Lattice 56-62 and
+// 112-113, Leybeam 62-63, Cinder 64-71; the death and game-over screens
+// overwrite everything, then the room is rebuilt). puzzle_spawner.c uploads
+// the pair when it places sources and again on a resume.
+// DORMANT must follow BGT_SWITCH_PRESSED: room_tile_walkable tests the run
+// BGT_NOTE_0..BGT_SPAWN_DORMANT as one range. LIVE is solid.
+#define BGT_SPAWN_DORMANT    123
+#define BGT_SPAWN_LIVE       124
+#define BGA_SPAWN_DORMANT    (BGPAL_FLOOR | 0x08)   // BKGF_BANK1
+#define BGA_SPAWN_LIVE       (BGPAL_DOOR | 0x08)
 
 // CGB BG palette slot per tile kind (written to VRAM bank 1 attributes)
 #define BGPAL_FLOOR   0
