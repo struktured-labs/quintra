@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_vram import vram, vram_write
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom" / "working" / "quintra.gbc"
@@ -182,10 +183,9 @@ def main():
 
     # Class select must own its attribute map: title gold, selected name
     # accent, ROLE label gold, role value accent, A/B/TRAIT labels gold.
-    pb.memory[0xFF4F] = 1
     def attrs(row, start, width):
-        return list(pb.memory[0x9800 + row * 32 + start:
-                              0x9800 + row * 32 + start + width])
+        return vram(pb, 1, 0x9800 + row * 32 + start,
+                    0x9800 + row * 32 + start + width)
     title_attrs = attrs(1, 2, 16)
     assert title_attrs == [1] * 16, f"title not gold: {title_attrs}"
     name_attrs = attrs(3, 4, 7)
@@ -204,7 +204,6 @@ def main():
     assert attrs(16, 8, 12) == [3] * 12, "SEL FOR EASY not lavender"
     assert attrs(17, 1, 1) == [1] and attrs(17, 3, 6) == [3] * 6
     assert attrs(17, 12, 1) == [1] and attrs(17, 14, 4) == [3] * 4
-    pb.memory[0xFF4F] = 0
 
     # Every hero page must fit the 20-column LCD, including the two
     # former overflows (Picsean trait, Vespine trait) and Corvin's B line
@@ -236,13 +235,13 @@ def main():
             pb.tick(8)
         for row, label in page.items():
             expected_row = font_tiles(label)
-            rendered_row = list(pb.memory[
-                0x9800 + row * 32:0x9800 + row * 32 + len(expected_row)
-            ])
+            rendered_row = vram(
+                pb, 0, 0x9800 + row * 32, 0x9800 + row * 32 + len(expected_row)
+            )
             assert rendered_row == expected_row, (
                 f"hero {hero} row {row} clipped or drifted: {rendered_row}"
             )
-            assert all(pb.memory[0x9800 + row * 32 + col] == 0
+            assert all(vram(pb, 0, 0x9800 + row * 32 + col) == 0
                        for col in range(len(expected_row), 20)), (
                 f"hero {hero} row {row} left stale edge glyphs"
             )
@@ -250,17 +249,17 @@ def main():
     pb.button("down")
     pb.tick(8)
 
-    row13_before = list(pb.memory[0x9800 + 13 * 32:0x9800 + 13 * 32 + 20])
+    row13_before = vram(pb, 0, 0x9800 + 13 * 32, 0x9800 + 13 * 32 + 20)
     pb.button("select")
     pb.tick(8)
     easy_hint = font_tiles("EASY MORE HP FEW HEX")
-    assert list(pb.memory[0x9800 + 16 * 32:
-                          0x9800 + 16 * 32 + len(easy_hint)]) == easy_hint, (
+    assert vram(pb, 0, 0x9800 + 16 * 32,
+                0x9800 + 16 * 32 + len(easy_hint)) == easy_hint, (
         "class-select SELECT did not switch the current-mode label to EASY"
     )
     # Row 13 is the highlighted hero's immunity line (#1294); the Easy
     # page must leave it exactly as it was.
-    row13 = list(pb.memory[0x9800 + 13 * 32:0x9800 + 13 * 32 + 20])
+    row13 = vram(pb, 0, 0x9800 + 13 * 32, 0x9800 + 13 * 32 + 20)
     assert row13[:7] == font_tiles("IMMUNE "), f"row 13 is not an immunity line: {row13}"
     assert row13 == row13_before, (
         f"class-select Easy page overwrote the immunity line at row 13: {row13}"
@@ -270,25 +269,22 @@ def main():
     # CGB power-on contents are not a title-screen contract. Poison the CGB
     # attribute map, return through the real screen transition, and require
     # title_enter to restore palette 0 / tile bank 0 / no flips explicitly.
-    pb.memory[0xFF4F] = 1
     for row in range(18):
-        for col in range(20):
-            pb.memory[0x9800 + row * 32 + col] = 0x6F
+        vram_write(pb, 1, 0x9800 + row * 32, [0x6F] * 20)
+    pb.memory[0xFF4F] = 1  # vbk-intent: models a warm Game Over restart arriving with VBK on the attribute bank; title_enter must reselect bank 0
     # Leave VBK on the attribute plane across the real B transition. Pocket
     # hardware can arrive here in that state after a warm Game Over restart;
     # title_enter must select tile-data bank 0 before loading or drawing.
     pb.button("b")
     pb.tick(20)
-    pb.memory[0xFF4F] = 1
-    stale_attrs = [pb.memory[0x9800 + row * 32 + col]
+    stale_attrs = [vram(pb, 1, 0x9800 + row * 32 + col)
                    for row in range(18) for col in range(20)]
-    pb.memory[0xFF4F] = 0
     assert not any(stale_attrs), (
         "title retained stale CGB attributes from the previous screen"
     )
     warm_title = font_tiles("QUINTRA")
-    assert list(pb.memory[0x9800 + 4 * 32 + 6:
-                          0x9800 + 4 * 32 + 6 + len(warm_title)]) == warm_title, (
+    assert vram(pb, 0, 0x9800 + 4 * 32 + 6,
+                0x9800 + 4 * 32 + 6 + len(warm_title)) == warm_title, (
         "title drew into CGB attribute memory after a warm restart"
     )
     pb.stop(save=False)

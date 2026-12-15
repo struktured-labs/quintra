@@ -5,6 +5,7 @@ from pathlib import Path
 from PIL import Image
 
 from test_boss_identity import enter_boss
+from quintra_vram import vram
 
 ART = Path("/opt/cursor/artifacts")
 VERDANT = bytes([0x00, 0x00, 0x6A, 0x3C, 0x1B, 0x61, 0xFF, 0x3B])
@@ -60,12 +61,10 @@ def main():
     assert obj == VERDANT, f"hood palette {obj.hex()} drifted from the coil"
 
     pb.memory[0xFF40] &= 0x7F
-    pb.memory[0xFF4F] = 0
-    idle = bytes(pb.memory[0x8000 + 40 * 16:0x8000 + 52 * 16])
-    pb.memory[0xFF4F] = 1
-    jaw = bytes(pb.memory[0x8000 + 128 * 16:0x8000 + 140 * 16])
-    forbidden = bytes(pb.memory[0x8000 + 40 * 16:0x8000 + 56 * 16])
-    empty = bytes(pb.memory[0x8000 + 140 * 16:0x8000 + 144 * 16])
+    idle = bytes(vram(pb, 0, 0x8000 + 40 * 16, 0x8000 + 52 * 16))
+    jaw = bytes(vram(pb, 1, 0x8000 + 128 * 16, 0x8000 + 140 * 16))
+    forbidden = bytes(vram(pb, 1, 0x8000 + 40 * 16, 0x8000 + 56 * 16))
+    empty = bytes(vram(pb, 1, 0x8000 + 140 * 16, 0x8000 + 144 * 16))
     differ = sum(a != b for a, b in zip(idle, jaw))
     pb.stop(save=False)
     assert differ > 8, f"open jaw matches the closed hood ({differ} bytes)"

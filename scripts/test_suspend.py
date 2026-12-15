@@ -13,6 +13,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 from quintra_sram import SUSPEND_BANK, sram_byte, sram_read
+from quintra_vram import vram
 from quintra_topology import (
     dungeon_entry_room, dungeon_maze_neighbor, dungeon_size,
 )
@@ -91,9 +92,8 @@ def obj_palette(pb, slot):
 
 
 def obj_tiles(pb, slot, count):
-    pb.memory[0xFF4F] = 0
     base = VRAM_TILE + slot * 16
-    return bytes(pb.memory[base:base + count * 16])
+    return bytes(vram(pb, 0, base, base + count * 16))
 
 
 def sentinel_tiles():

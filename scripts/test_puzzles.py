@@ -3,6 +3,7 @@
 
 import os
 from quintra_tmp import tmp_path  # never /tmp (#1073)
+from quintra_vram import vram
 import re
 import subprocess
 from pathlib import Path
@@ -112,11 +113,7 @@ def room_tile_attr(pb, x, y, addrs, origin=None):
         oy = pb.memory[addrs["_room_bg_origin_y"]]
     else:
         ox, oy = origin
-    old = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 1
-    attr = pb.memory[0x9800 + ((oy + y) & 31) * 32 + ((ox + x) & 31)] & 7
-    pb.memory[0xFF4F] = old
-    return attr
+    return vram(pb, 1, 0x9800 + ((oy + y) & 31) * 32 + ((ox + x) & 31)) & 7
 
 
 def cgb_bg_palette(pb, slot):

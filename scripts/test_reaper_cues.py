@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 from test_reaper_link import ROM, ROOT, enter
+from quintra_vram import vram
 
 ROWS = {
     'warning': [8,81,77,91,88,8],
@@ -19,11 +20,7 @@ COLORS = {
 
 
 def row(pb):
-    bank = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
-    result = list(pb.memory[0x9C0A:0x9C10])
-    pb.memory[0xFF4F] = bank
-    return result
+    return vram(pb, 0, 0x9C0A, 0x9C10)
 
 
 def palette(pb):
@@ -38,11 +35,7 @@ def palette(pb):
 
 def pose(pb):
     # #1306: the tall body is bank-1 OBJ 40..59.
-    bank = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 1
-    result = list(pb.memory[0x8280:0x83C0])
-    pb.memory[0xFF4F] = bank
-    return result
+    return vram(pb, 1, 0x8280, 0x83C0)
 
 
 def main():
@@ -85,10 +78,7 @@ def main():
                 colors = palette(pb)
                 assert colors == [r+(g<<5)+(b<<10) for r,g,b in COLORS[name]], (name,colors)
                 assert pb.memory[0xFF4A] == 136, 'cue displaced bottom HUD'
-                old_bank = pb.memory[0xFF4F]
-                pb.memory[0xFF4F] = 0
-                hearts = list(pb.memory[0x9C00:0x9C08])
-                pb.memory[0xFF4F] = old_bank
+                hearts = vram(pb, 0, 0x9C00, 0x9C08)
                 assert all(tile in (4,5,6,8) for tile in hearts), ('cue overwrote hearts', hearts)
                 if name == 'warning':
                     assert 96 <= clock <= 128 and not linked

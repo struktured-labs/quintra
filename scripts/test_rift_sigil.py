@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 import quintra_map_view
+from quintra_vram import vram
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, dungeon_direction,
     dungeon_predecessor, dungeon_size, mission_graph,
@@ -219,14 +220,13 @@ def main():
         if frame == 8:
             pb.button_release("select")
     assert pb.memory[SCREEN] == 8
-    pb.memory[0xFF4F] = 0
     bg = 0x9800
 
     def node_tile(cell):
         # The Compass window follows the hero (#328); ask the host mirror.
         xy = quintra_map_view.node_xy(pb, cell)
         assert xy is not None, f"cell {cell} is outside the Compass window"
-        return pb.memory[bg + xy[1] * 32 + xy[0]]
+        return vram(pb, 0, bg + xy[1] * 32 + xy[0])
 
     assert node_tile(sigil_cell) == BGT_MAP_BIG_GOAL, \
         "unclaimed Sigil lacks its violet 2x2 GOAL node"
@@ -297,7 +297,6 @@ def main():
     for _ in range(120):
         pb.tick()
     assert pb.memory[SCREEN] == SCREEN_MAP
-    pb.memory[0xFF4F] = 0
 
     # The screen-filling Pocket Grid gives every room a readable 2x2 node.
     # Recovery clears the generated completed GOAL and reveals the Warden as the next
@@ -309,7 +308,7 @@ def main():
     assert node_tile(graph0["warden"]) == BGT_MAP_BIG_GOAL, \
         "claimed Sigil did not reveal the Warden GOAL node"
     link_x, link_y = quintra_map_view.shifted(pb, 9, 4)
-    assert pb.memory[bg + link_y * 32 + link_x] == BGT_VOID, \
+    assert vram(pb, 0, bg + link_y * 32 + link_x) == BGT_VOID, \
         "tutorial Compass incorrectly revealed a nonlinear Rift link"
     # Off the hero-following window (#328) the boss cell is not drawn at all.
     if quintra_map_view.node_xy(pb, 19) is not None:

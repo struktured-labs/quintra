@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_vram import vram
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, VILLAGE_ROOM, dungeon_direction,
     dungeon_entry_prefix_mask, dungeon_entry_room, dungeon_predecessor,
@@ -46,8 +47,7 @@ def main():
         # draw. Wait for the glyph rather than a fixed few frames.
         for _ in range(limit):
             tick(1)
-            pb.memory[0xFF4F] = 0
-            if pb.memory[0x9C00 + 12] == glyph:
+            if vram(pb, 0, 0x9C00 + 12) == glyph:
                 return
 
     def entities(kind=None):
@@ -175,23 +175,22 @@ def main():
     # The Waykeeper safely borrows the Rune Lantern's 8x8 VRAM slot only in a
     # town. Keep the exact town bytes so the transition below proves a normal
     # dungeon entry restores combat art rather than merely despawning the NPC.
-    pb.memory[0xFF4F] = 0
-    waykeeper_tile = bytes(pb.memory[0x8000 + 124 * 16:0x8000 + 125 * 16])
+    waykeeper_tile = bytes(vram(pb, 0, 0x8000 + 124 * 16, 0x8000 + 125 * 16))
     assert waykeeper_tile == bytes((
         0x18, 0x18, 0x3C, 0x24, 0x5A, 0x66, 0x5A, 0x7E,
         0x3C, 0x7E, 0x24, 0x3C, 0x24, 0x3C, 0x42, 0x42,
     )), f"town arrival did not load Waykeeper art: {waykeeper_tile.hex()}"
-    bellkeeper_tile = bytes(pb.memory[0x8000 + 79 * 16:0x8000 + 80 * 16])
+    bellkeeper_tile = bytes(vram(pb, 0, 0x8000 + 79 * 16, 0x8000 + 80 * 16))
     assert bellkeeper_tile == bytes((
         0x18, 0x18, 0x3C, 0x24, 0x5A, 0x66, 0x3C, 0x7E,
         0x18, 0x7E, 0x3C, 0x7E, 0x24, 0x7E, 0x3C, 0x3C,
     )), f"town arrival did not load Bellkeeper art: {bellkeeper_tile.hex()}"
-    lorekeeper_tile = bytes(pb.memory[0x8000 + 126 * 16:0x8000 + 127 * 16])
+    lorekeeper_tile = bytes(vram(pb, 0, 0x8000 + 126 * 16, 0x8000 + 127 * 16))
     assert lorekeeper_tile == bytes((
         0x10, 0x10, 0x38, 0x28, 0x7C, 0x44, 0x5A, 0x66,
         0x3C, 0x7E, 0x2C, 0x3C, 0x52, 0x52, 0x42, 0x42,
     )), f"town arrival did not load Lorekeeper art into the Surge-orb slot: {lorekeeper_tile.hex()}"
-    lore_callout_tile = bytes(pb.memory[0x8000 + 125 * 16:0x8000 + 126 * 16])
+    lore_callout_tile = bytes(vram(pb, 0, 0x8000 + 125 * 16, 0x8000 + 126 * 16))
     assert lore_callout_tile == bytes((
         0x3C, 0x00, 0x7E, 0x18, 0xC3, 0x24, 0xBD, 0x42,
         0xBD, 0x42, 0xC3, 0x24, 0x7E, 0x18, 0x3C, 0x00,
@@ -216,8 +215,7 @@ def main():
     assert arrival[12 * 20 + 14] == arrival[13 * 20 + 17] == 37
     assert arrival[6 * 20 + 3] == arrival[11 * 20 + 16] == 36, \
         "arrival square lost its house-to-fountain doorstep paths"
-    pb.memory[0xFF4F] = 0
-    assert bytes(pb.memory[0x9800 + 1 * 32 + 7:0x9800 + 1 * 32 + 14]) == \
+    assert bytes(vram(pb, 0, 0x9800 + 1 * 32 + 7, 0x9800 + 1 * 32 + 14)) == \
         bytes((83, 77, 81, 81, 84, 85, 86)), \
         "arrival square lacks its VILLAGE playfield landmark"
     pb.screen.image.save(ROOT / "tmp" / "town-arrival.png")
@@ -245,13 +243,12 @@ def main():
     pb.button_release("select"); tick(114)
     assert pb.memory[screen] == 8, (
         f"SELECT did not open town compass (screen={pb.memory[screen]})")
-    pb.memory[0xFF4F] = 0
     bg = 0x9800
-    assert pb.memory[bg + 9 * 32 + 9] == BGT_MAP_HERE, \
-        f"arrival square lacks current marker (got {pb.memory[bg + 9 * 32 + 9]})"
-    assert pb.memory[bg + 9 * 32 + 3] == 37, "craft quarter lacks roof marker"
-    assert pb.memory[bg + 9 * 32 + 15] == BGT_MAP_SHOP, "market lacks shop coin marker"
-    assert pb.memory[bg + 4 * 32 + 9] == 3, "town compass lacks north gate"
+    assert vram(pb, 0, bg + 9 * 32 + 9) == BGT_MAP_HERE, \
+        f"arrival square lacks current marker (got {vram(pb, 0, bg + 9 * 32 + 9)})"
+    assert vram(pb, 0, bg + 9 * 32 + 3) == 37, "craft quarter lacks roof marker"
+    assert vram(pb, 0, bg + 9 * 32 + 15) == BGT_MAP_SHOP, "market lacks shop coin marker"
+    assert vram(pb, 0, bg + 4 * 32 + 9) == 3, "town compass lacks north gate"
     pb.screen.image.save(ROOT / "tmp" / "town-tile-map.png")
     pb.button_press("b"); tick(6)
     pb.button_release("b"); tick(24)
@@ -309,20 +306,19 @@ def main():
     # the shelf until those status callouts clear and the offer takes over.
     # Measured: HEALED 100 frames, REGEN 48, the Chartwright's notice 112,
     # then the offer on frame 262.
-    pb.memory[0xFF4F] = 0
     for _ in range(400):
         tick(1)
-        if pb.memory[0x9C00 + 12] == 47:
+        if vram(pb, 0, 0x9C00 + 12) == 47:
             break
-    assert pb.memory[0x9C00 + 12] == 47, \
-        f"nearby Chart lacks route-map offer glyph (got {pb.memory[0x9C00 + 12]})"
+    assert vram(pb, 0, 0x9C00 + 12) == 47, \
+        f"nearby Chart lacks route-map offer glyph (got {vram(pb, 0, 0x9C00 + 12)})"
     # The glyph and its price are two HUD writes; a PyBoy frame can end
     # between them, so give the price the frame, as for the blessing above.
     for _ in range(4):
-        if bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 10, 14)):
+        if bytes(vram(pb, 0, 0x9C00 + 13, 0x9C00 + 16)) == bytes((7, 10, 14)):
             break
         tick(1)
-    assert bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 10, 14)), \
+    assert bytes(vram(pb, 0, 0x9C00 + 13, 0x9C00 + 16)) == bytes((7, 10, 14)), \
         "nearby Chart did not show its $15 price"
     pb.memory[pl + 16], pb.memory[pl + 17] = 15, 0
     for off, value in ((9, cx), (10, 0), (11, cy), (12, 0)):
@@ -365,15 +361,14 @@ def main():
     assert pb.memory[weapon + 19] == 30, "market weapon trade price drifted"
     assert pb.memory[weapon + 20] in {20, 21}, \
         "market weapon trade did not stock a special flail/spear index"
-    pb.memory[0xFF4F] = 0
     item_atlas = {
-        bytes(pb.memory[0x8000 + tile * 16:0x8000 + (tile + 1) * 16])
+        bytes(vram(pb, 0, 0x8000 + tile * 16, 0x8000 + (tile + 1) * 16))
         for tile in range(131, 152)
     }
     assert len(item_atlas) == 21, \
         "world item atlas contains duplicate silhouettes"
-    market_tiles = bytes(pb.memory[
-        0x9800 + 1 * 32 + 7:0x9800 + 1 * 32 + 13])
+    market_tiles = bytes(vram(
+        pb, 0, 0x9800 + 1 * 32 + 7, 0x9800 + 1 * 32 + 13))
     assert market_tiles == bytes((87, 84, 76, 88, 86, 79)), \
         f"east quarter lacks its MARKET playfield landmark: {market_tiles}"
     # A nearby merchant speaks visually before the player risks walking into
@@ -398,20 +393,18 @@ def main():
     # than one PyBoy tick, so poll rather than sample a fixed tick.
     for _ in range(30):
         tick(1)
-        pb.memory[0xFF4F] = 0
-        if pb.memory[0x9C00 + 12] == 40:
+        if vram(pb, 0, 0x9C00 + 12) == 40:
             break
-    assert pb.memory[0x9C00 + 12] == 40, \
-        f"nearby heart stock did not show the healing offer icon: {pb.memory[0x9C00 + 12]}"
-    assert bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 8, 14)), \
+    assert vram(pb, 0, 0x9C00 + 12) == 40, \
+        f"nearby heart stock did not show the healing offer icon: {vram(pb, 0, 0x9C00 + 12)}"
+    assert bytes(vram(pb, 0, 0x9C00 + 13, 0x9C00 + 16)) == bytes((7, 8, 14)), \
         "nearby heart stock did not show its $5 price beside the offer icon"
     for off, value in ((9, 16), (10, 0), (11, 16), (12, 0)):
         pb.memory[pl + off] = value
     tick(6)
-    pb.memory[0xFF4F] = 0
     # The idle lane is no longer blank: cols 10..15 show the selected hero
     # power's B readout. What must go is the offer itself, icon + coin price.
-    lane = bytes(pb.memory[0x9C00 + 12:0x9C00 + 16])
+    lane = bytes(vram(pb, 0, 0x9C00 + 12, 0x9C00 + 16))
     assert lane != bytes((40, 7, 8, 14)) and lane[1] != 7, \
         f"market price HUD stayed after leaving stall: {list(lane)}"
 
@@ -421,9 +414,8 @@ def main():
     for off, value in ((9, sx), (10, 0), (11, sy - 24), (12, 0)):
         pb.memory[pl + off] = value
     tick(6)
-    pb.memory[0xFF4F] = 0
-    assert pb.memory[0x9C00 + 12] == 45, "nearby Surge Tonic lacks lightning offer icon"
-    assert bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 11, 9)), \
+    assert vram(pb, 0, 0x9C00 + 12) == 45, "nearby Surge Tonic lacks lightning offer icon"
+    assert bytes(vram(pb, 0, 0x9C00 + 13, 0x9C00 + 16)) == bytes((7, 11, 9)), \
         "nearby Surge Tonic did not show its $20 price"
     # The far shelf must be a real reachable purchase, not a decorative
     # fourth icon against the border. Buy it through the ordinary walk-into
@@ -451,8 +443,7 @@ def main():
     # The Surge Tonic purchase's two callouts own the lane first (measured
     # 40 + 106 frames); the offer returns on frame 147.
     for _ in range(240):
-        pb.memory[0xFF4F] = 0
-        if pb.memory[0x9C00 + 12] == 40:
+        if vram(pb, 0, 0x9C00 + 12) == 40:
             icon = 40
             break
         tick(1)
@@ -483,10 +474,9 @@ def main():
     for off, value in ((9, wx), (10, 0), (11, wy - 8), (12, 0)):
         pb.memory[pl + off] = value
     await_lane(48)
-    pb.memory[0xFF4F] = 0
-    assert pb.memory[0x9C00 + 12] == 48, \
+    assert vram(pb, 0, 0x9C00 + 12) == 48, \
         "nearby market weapon trade lacks its blade offer glyph"
-    assert bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 12, 9)), \
+    assert bytes(vram(pb, 0, 0x9C00 + 13, 0x9C00 + 16)) == bytes((7, 12, 9)), \
         "nearby market weapon trade did not show its $30 price"
     pb.memory[pl + 16], pb.memory[pl + 17] = 30, 0
     for off, value in ((9, wx), (10, 0), (11, wy), (12, 0)):
@@ -514,7 +504,7 @@ def main():
     # Arrival borrows slot 79 for the Bellkeeper. The craft quarter must
     # reload the real apothecary art after two lateral town transitions;
     # checking only the shared tile number would miss a visual identity leak.
-    apothecary_tile = bytes(pb.memory[0x8000 + 79 * 16:0x8000 + 80 * 16])
+    apothecary_tile = bytes(vram(pb, 0, 0x8000 + 79 * 16, 0x8000 + 80 * 16))
     assert apothecary_tile == bytes((
         0x18, 0x00, 0x3C, 0x18, 0x66, 0x3C, 0x7E, 0x24,
         0x24, 0x18, 0x7E, 0x18, 0x66, 0x24, 0x24, 0x00,
@@ -523,8 +513,7 @@ def main():
     assert any(pb.memory[w + 18] == 22 for w in wares), "quarter lacks Antidote"
     wares = [w for w in wares if pb.memory[w + 18] != 22]
     assert len(wares) == 3 and {pb.memory[w + 18] for w in wares} == {3, 4, 6}
-    pb.memory[0xFF4F] = 0
-    assert bytes(pb.memory[0x9800 + 1 * 32 + 8:0x9800 + 1 * 32 + 13]) == \
+    assert bytes(vram(pb, 0, 0x9800 + 1 * 32 + 8, 0x9800 + 1 * 32 + 13)) == \
         bytes((78, 89, 76, 85, 86)), \
         "west quarter lacks its FORGE playfield landmark"
     assert len({208, 212, pb.memory[smith[0] + 12], pb.memory[apothecary[0] + 12]}) == 4
@@ -539,10 +528,9 @@ def main():
     for off, value in ((9, vx), (10, 0), (11, vy - 24), (12, 0)):
         pb.memory[pl + off] = value
     await_lane(46)
-    pb.memory[0xFF4F] = 0
-    assert pb.memory[0x9C00 + 12] == 46, \
+    assert vram(pb, 0, 0x9C00 + 12) == 46, \
         "nearby Vampiric Sigil lacks the fangs offer glyph"
-    assert bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 18, 18)), \
+    assert bytes(vram(pb, 0, 0x9C00 + 13, 0x9C00 + 16)) == bytes((7, 18, 18)), \
         "nearby Vampiric Sigil did not show its $99 price"
     old_hp_max, old_atk = pb.memory[pl + 1], pb.memory[pl + 5]
     pb.memory[pl + 16], pb.memory[pl + 17] = 99, 0

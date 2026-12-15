@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from pyboy import PyBoy
 from make_stage_states import boot_to_stage, advance_to_court, symbol_addresses, select_rom_topology
+from quintra_vram import vram
 
 rom=Path(os.environ.get('QUINTRA_TEST_ROM','rom/working/quintra.gbc')).resolve()
 sha=hashlib.sha256(rom.read_bytes()).hexdigest()
@@ -27,8 +28,7 @@ pb,_,_=boot_to_stage(rom,a,0,'normal',0)
 advance_to_court(pb,a,0)
 pb.tick(90)
 expected=palette(pb)
-pb.memory[0xFF4F]=0
-expected_atlas=bytes(pb.memory[0x8280:0x8380])
+expected_atlas=bytes(vram(pb,0,0x8280,0x8380))
 battery=io.BytesIO()
 pb.stop(save=True,ram_file=battery)
 (out/'quintra.sav').write_bytes(battery.getvalue())
@@ -39,8 +39,7 @@ try:
     pb.button_press('a');pb.tick(8);pb.button_release('a');pb.tick(180)
     pb.screen.image.save(str(out/'resumed.png'))
     actual=palette(pb)
-    pb.memory[0xFF4F]=0
-    actual_atlas=bytes(pb.memory[0x8280:0x8380])
+    actual_atlas=bytes(vram(pb,0,0x8280,0x8380))
     record=dict(rom_sha256=sha,expected=expected,actual=actual,
                 script_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                 expected_atlas_sha256=hashlib.sha256(expected_atlas).hexdigest(),

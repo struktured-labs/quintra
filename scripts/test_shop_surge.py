@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 import quintra_map_view
+from quintra_vram import vram
 from quintra_topology import (
     STAGE_BOSS_ROOM, dungeon_cache_cell, dungeon_direction,
     dungeon_maze_neighbor, dungeon_size,
@@ -207,7 +208,6 @@ def near(pb, ware):
     # The shelf prompt reaches the window 13 frames after the hero arrives.
     for _ in range(20):
         pb.tick()
-    pb.memory[0xFF4F] = 0
 
 
 def buy(pb, ware_kind, purse=99, watch=None):
@@ -484,8 +484,8 @@ def main():
         "Surge shelf does not use its distinct cyan lightning silhouette"
     assert pb.memory[surge + 19] == 20, "Surge shelf price drifted"
     near(pb, surge)
-    assert pb.memory[0x9C00 + 12] == 45, "Surge shelf lacks lightning HUD icon"
-    assert bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 11, 9))
+    assert vram(pb, 0, 0x9C00 + 12) == 45, "Surge shelf lacks lightning HUD icon"
+    assert bytes(vram(pb, 0, 0x9C00 + 13, 0x9C00 + 16)) == bytes((7, 11, 9))
     pb.memory[PL + 16] = 99
     pb.memory[PL + 17] = 0
     put16(pb, PL + 9, pb.memory[surge + 3])

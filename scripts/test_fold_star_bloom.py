@@ -31,6 +31,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_fold_star_depth as D  # noqa: E402
 from test_boss_identity import EN, PL, addr  # noqa: E402
+from quintra_vram import vram  # noqa: E402
 
 BG_ORIGIN_X = addr("_room_bg_origin_x")
 BG_ORIGIN_Y = addr("_room_bg_origin_y")
@@ -63,11 +64,7 @@ def bg_tile(pb, tx, ty):
     # a frame can end mid-stamp with VBK=1, and PyBoy's 0x9800 then reads
     # the attribute map (0..2) instead of tiles (#572). The LCD reads both
     # banks regardless, so the screen never shows that.
-    vbk = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
-    tile = pb.memory[0x9800 + my * 32 + mx]
-    pb.memory[0xFF4F] = vbk
-    return tile
+    return vram(pb, 0, 0x9800 + my * 32 + mx)
 
 
 def star_xy(pb):
