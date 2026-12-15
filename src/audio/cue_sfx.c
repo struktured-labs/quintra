@@ -1,4 +1,4 @@
-#pragma bank 42
+#pragma bank 43
 
 // Pickup, puzzle-step and menu voices (#1296). The coin's B5 -> E6 chirp is
 // for money only; every other collectible, a puzzle pedestal and the menus
