@@ -263,9 +263,11 @@ static void roll_offers(void) {
 // Bogheart, Golem, Hydra, The Unnamer and Hexa in 8-21 s each): the #840
 // shares were set while fights 6 and 7 still hit at 50% and 100%; the
 // campaign relief since (#943, #1079/#1080: 42% and 68%) also runs in the
-// rush, so those fights got both cuts. With these shares the pilot
-// (balance_rush --continue, 5 heroes x skilled/average x 4 seeds, Normal)
-// clears fights 4-9 in 40/34/34/29/26/25 of 40 (main: 40/40/36/40/30/20).
+// rush, so those fights got both cuts. Re-run on main 9b5b9cb (Dec 15),
+// after the huge Golem and Hydra (#1306): the pilot (balance_rush
+// --continue, 5 heroes x skilled/average x 4 seeds, Normal) killed the new
+// Golem in 14 s at 45% and found the new Hydra already the hardest fight
+// (16 of 40 at 80%). So Golem goes to 120% and Hydra keeps 80%.
 // Fight 9 stays at 70%: its World Collapse already ends many rushes, and
 // more HP is more Collapses (at 250% it cleared 0 of 40). Shares over 100
 // are fine: the result fits a u8.
@@ -273,7 +275,7 @@ static void roll_offers(void) {
 #define RUSH_ATK_BASE_MIN 2u
 #define RUSH_FINALE_HP_PCT 35u
 static const u8 rush_colossus_hp_pct[10] = {
-    70, 65, 60, 110, 110, 80, 80, 100, 70, RUSH_FINALE_HP_PCT };
+    70, 65, 60, 110, 110, 80, 120, 80, 70, RUSH_FINALE_HP_PCT };
 
 // #840: each hero's share of that, fights 1-9 only (Hexa keeps the finale
 // share for everyone). The pilot (balance_rush --heroes, --continue, three
@@ -298,9 +300,9 @@ u8 rush_colossus_hp(u8 stage, u8 hp) BANKED {
 // after the campaign's halving and soak. The pilot said a stronger touch is
 // a wall: skipping the halving (about 2x) cleared fight 5 in 2 of 40 and a
 // full unsoaked hit (4x) in 0 of 40. With this table and the HP shares
-// above the pilot clears fights 6-9 in 25/14/11/18 of 40; melee heroes
-// (Wolfkin, Sauran, Corvin) pay most. Zero the table to go back to HP
-// alone. Easy is unchanged.
+// above the pilot clears fights 6-9 in 25/32/9/16 of 40 on main 9b5b9cb
+// (main: 38/40/16/27); melee heroes pay most. Zero the table to go back to
+// HP alone. Easy is unchanged.
 static const u8 rush_body_extra[RUSH_HERO_STAGES] = {
     0, 0, 0, 0, 0, 1, 1, 1, 1 };
 

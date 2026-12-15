@@ -126,3 +126,18 @@ The owner: "the boss rush is cool however I slaughtered the last 4 or 5 enemies 
 The contact columns show that the pilot, which stands close, is very sensitive to the body hit: doubling it walls fight 5. In the shipped version the melee heroes pay most (Golem: Sauran 0/8, Wolfkin 1/8; Hydra: Corvin 0/8). If that reads as too much in play, zero `rush_body_extra` to get the HP-only column.
 
 ROM cost: bank 3 (combat.c) 336 → 275 free; bank 39 unchanged at 716-719.
+
+### Re-run on main 9b5b9cb (2026-12-15)
+
+Main since added the huge Golem and Hydra (#1306) and Sauran's 3/4 share at the Void Lord (#1261). Same pilot sweep, clears of 40 (median clear seconds):
+
+| fight | Colossus | main 9b5b9cb | Dec 14 shares (Golem 80, Hydra 100) | shipped (Golem 120, Hydra 80) |
+|---|---|---|---|---|
+| 6 | Duskharrow | 38 (33) | 25 (28) | 25 (28) |
+| 7 | Golem | 40 (14) | 39 (20) | 32 (26) |
+| 8 | Hydra | 16 (36) | 7 (50) | 9 (37) |
+| 9 | The Unnamer | 27 (20) | 26 (18) | 16 (21) |
+| 10 | Hexa Dragmar | 19 (17) | 21 (16) | 23 (18) |
+
+The new Golem dies fast, so its share goes from 80% to 120%. The new Hydra is already the pilot's hardest fight on main (Wolfkin 0/8, Corvin 1/8), so it keeps main's 80%. Dropping the extra touch half-heart at Hydra alone left it at 9 of 40, so the touch change stays on fights 6-9. Hydra itself may want a look once the owner has played the new version.
+
