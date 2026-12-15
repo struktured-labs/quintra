@@ -1491,6 +1491,7 @@ u8 pickup_check_player_collision(void) BANKED {
                     // spam while the player remains in contact.
                     if (entities[i].state == 0) {
                         status_player_cure();
+                        status_player_rest();
                         player.hp = player.hp_max;
                         player.mp = player.mp_max;
                         player.iframes = 90;
@@ -1525,9 +1526,11 @@ u8 pickup_check_player_collision(void) BANKED {
                     // landmark farmable. Leave it lit at full resources so
                     // it never pretends to grant an invisible reward.
                     if (player.hp >= player.hp_max && player.mp >= player.mp_max
-                        && player_status_kind == QSTATUS_NONE)
+                        && player_status_kind == QSTATUS_NONE
+                        && !STATUS_PLAYER_TIRED())
                         continue;
                     status_player_cure();
+                    status_player_rest();
                     player.hp = add_capped(player.hp, 4, player.hp_max);
                     player.mp = add_capped(player.mp, 2, player.mp_max);
                     run_state.riftwild_flags |= RIFT_REGION_WELL_USED_BIT;

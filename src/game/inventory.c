@@ -243,7 +243,7 @@ void inventory_enter(void) {
         ? status_player_effective_stat(QSTATUS_STAT_ATK) : player.atk));
     gotoxy(7, 6); text_write("DEF "); text_u16((u16)(STATUS_PLAYER_INVERTED()
         ? status_player_effective_stat(QSTATUS_STAT_DEF) : player.def));
-    gotoxy(13, 6); text_write("SPD "); text_u16((u16)(STATUS_PLAYER_INVERTED()
+    gotoxy(13, 6); text_write("SPD "); text_u16((u16)(STATUS_PLAYER_SPD_MODIFIED()
         ? status_player_effective_stat(QSTATUS_STAT_SPD) : player.spd));
     gotoxy(1, 7); text_write("LCK "); text_u16((u16)(STATUS_PLAYER_INVERTED()
         ? status_player_effective_stat(QSTATUS_STAT_LCK) : player.lck));

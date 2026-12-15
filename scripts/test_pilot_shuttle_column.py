@@ -26,6 +26,7 @@ counts as no clear; a route that misses room 87 alive means the fixture moved.
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -39,7 +40,10 @@ STATE = ROOT / "tmp/stage-states/quintra-riftwild-after-stage-04-corvin.pyboy"
 ROOM = 87
 FRAMES = 6000        # entry is at ~1,750-2,070; the old pilot never left
 PHASES = (0, 1, 2, 3)  # frames ticked after the state loads
-MIN_CLEARS = 2         # main 660101a7 clears at offsets 0-4, not 5
+MIN_CLEARS = 2
+_NOI = (ROOT / "rom/working/quintra.noi").read_text()
+PLAYER, RUN_STATE = (int(re.search(rf"DEF {n} 0x([0-9A-Fa-f]+)", _NOI).group(1), 16)
+                     for n in ("_player", "_run_state"))         # main 660101a7 clears at offsets 0-4, not 5
 
 
 def play(phase: int) -> dict:
@@ -55,11 +59,26 @@ def play(phase: int) -> dict:
         load(pb, f)
         for _ in range(phase):
             pb.tick()
+    # #1293: the route to room 87 is chaos. A one-frame shift in the
+    # stage-state build had the hero die in room 86 from 7 of 10 offsets,
+    # though every offset that arrived cleared the column without a stall.
+    # Keep the hero alive until it reaches room 87, so only the subject
+    # (the column shuttle) is judged; inside room 87 deaths count as before.
+    tick = PyBoy.tick
+
+    def guarded_tick(pb, *a, **k):
+        r = tick(pb, *a, **k)
+        m = pb.memory
+        if m[RUN_STATE + 1] != ROOM and m[PLAYER + 2]:
+            m[PLAYER + 2] = m[PLAYER + 1]
+        return r
     PyBoy.load_state = late_load
+    PyBoy.tick = guarded_tick
     try:
         events = qa_sweep.run_task(task).get("events", [])
     finally:
         PyBoy.load_state = load
+        PyBoy.tick = tick
     story = dict(phase=phase, entered=None, left=None, died=None, stalls=[],
                  died_before=None,
                  error=next((e["detail"] for e in events if e["kind"] == "task_error"), None))

@@ -31,6 +31,8 @@ void will_charge_tick(void) BANKED {
     speed = (u8)(16 + speed);
     // Still Heart (Frost Vault relic, #256): a quarter faster.
     if (STAGE_PERK_HAS(STAGE_PERK_STILL)) speed = (u8)(speed + (speed >> 2));
+    // #1293: Tired charges Will at half rate.
+    if (STATUS_PLAYER_TIRED()) speed >>= 1;
     will_charge_fraction += speed;
     // Phase 1 levels only Picsean's clock (will_levels_clock): the others
     // keep the full-art spend of 40 inline, with no per-frame far call.

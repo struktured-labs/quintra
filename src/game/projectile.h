@@ -64,6 +64,9 @@ extern u8 g_fang_claw;
 // #1279: the Hex Walker's energy wave (caster_ai.c): a hostile shot with
 // the beam-head tile and a one-frame trail segment.
 #define PROJ_AUX_HEX_WAVE      0xE2
+// #1293: the hero's status badge, an FX that rides over the head (bank 3
+// fx_update_local re-seats it each frame; status_effects.c owns it).
+#define PROJ_AUX_STATUS_BADGE  0xE3
 
 // Cached from the run inventory so ordinary fire never scans all eight slots.
 // The cache is refreshed on purchase, new-run reset, and SRAM resume.

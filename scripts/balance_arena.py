@@ -71,8 +71,9 @@ SKILLS = ("bot",) + tuple(PROFILES)
 # missing here crashed every balance_rooms fight it landed in (DISARM, the
 # Bubble's A-lock, in stage 6).
 STATUS_NAMES = ("", "poison", "burn", "slow", "stop", "blind", "confusion", "mute",
-                "brittle", "bleed", "curse", "regen", "haste", "inversion", "disarm")
-HARMFUL = set(range(1, 11)) | {14}
+                "brittle", "bleed", "curse", "regen", "haste", "inversion", "disarm",
+                "seal")
+HARMFUL = set(range(1, 11)) | {14, 15}
 PL_WAYGEAR = 44              # player.waygear_owned (test_claw_forms.py)
 BURST_WINDOW = 120
 BURST_SPIKE_FRACTION = 0.4

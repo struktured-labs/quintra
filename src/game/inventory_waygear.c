@@ -50,9 +50,11 @@ static const char *const nature_names[5] = {
 };
 
 static const char *const pack_status_names[QSTATUS_COUNT] = {
-    "NORMAL", "POISON", "BURNING", "SLOWED", "STOPPED",
-    "BLINDED", "CONFUSED", "MUTED", "BRITTLE", "BLEEDING",
-    "CURSED", "REGEN", "HASTE", "INVERTED", "DISARM"
+    // #1293: Mute and Disarm name the button they take.
+    "NORMAL", "POISON", "BURNING", "SLOWED", "STUNNED",
+    "BLINDED", "CONFUSED", "NO B", "BRITTLE", "BLEEDING",
+    "CURSED", "REGEN", "HASTE", "INVERTED", "NO A",
+    "SEALED"
 };
 
 #define INV_FRAME_BASE ((u8)0xF6u)
@@ -157,7 +159,12 @@ void inventory_status_enter(void) BANKED {
         gotoxy(1, 2); text_write("REMAINS ");
         write_beat_seconds(player_status_ticks);
     } else { gotoxy(1, 2); text_write("NO SHORT CONDITION"); }
-    gotoxy(1, 3); text_write("TIME PAUSED IN PACK");
+    gotoxy(1, 3);
+    // #1293: the lingering Tired condition, in 8-frame beats (2 per step).
+    if (STATUS_PLAYER_TIRED()) {
+        text_write("TIRED   ");
+        write_beat_seconds((u8)((player_tired - STATUS_TIRED_IMMUNE_STEPS) << 1));
+    } else text_write("TIME PAUSED IN PACK");
 
     if (!player.curse_flags) {
         gotoxy(1, 6); text_write("NONE");
