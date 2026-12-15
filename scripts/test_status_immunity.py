@@ -31,7 +31,7 @@ DISARM_IMMUNE = addr("_disarm_immune")
 SHOW_IMMUNE = addr("_hud_show_immune")
 NAMES = ["NONE", "POISON", "BURN", "SLOW", "STOP", "BLIND", "CONFUSION",
          "MUTE", "BRITTLE", "BLEED", "CURSE", "REGEN", "HASTE", "INVERSION",
-         "DISARM"]
+         "DISARM", "SEAL"]
 HEROES = ["Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine"]
 IMMUNE = {0: 5, 1: 2, 2: 6, 3: 3, 4: 1}
 TRIES = 12
