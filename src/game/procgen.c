@@ -4,6 +4,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "core/rng.h"
+#include "game/boss_arena.h"
 #include "game/stage_perk.h"
 #include "game/dungeon_director.h"
 #include "game/room_caps.h"
@@ -27,13 +28,20 @@
 #include "render/large_boss.h"
 #include "content.h"
 #include "game/boss_rush.h"
+#include "game/stat_curve.h"
+#include "game/enemy_curve.h"
+#include "game/golem_huge.h"
+#include "game/hydra_huge.h"
 
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
 // and Easy); the average-tier pilot could not win them.
 // #202: stages 4-9 joined the table; 100 keeps that Colossus's full HP.
+// #1094: stage 3 keeps 24 (was 27: 64 -> 57 HP). With the Rex's wider
+// window this takes average-tier Normal timeouts under 10%; neither change
+// alone does.
 #define COLOSSUS_HP_STAGES 9
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 32, 27,  75, 45, 40,  40, 45, 20 };
+    40, 32, 24,  75, 45, 40,  40, 45, 20 };
 
 u8 procgen_current_room_is_boss;
 u8 procgen_current_room_is_large;
@@ -102,25 +110,6 @@ static void paint_shop_price(u8 tx, u8 price) {
     room_tilemap[10][tx]     = HUD_COIN;
     room_tilemap[10][tx + 1] = (price >= 10) ? (u8)(HUD_DIGIT_0 + price / 10) : HUD_BLANK;
     room_tilemap[10][tx + 2] = (u8)(HUD_DIGIT_0 + price % 10);
-}
-
-// Fixed miniboss bodies and escorts are placed after props have been laid
-// down. A hard-coded 2x2 origin can land behind a seeded pillar ring, creating
-// a sealed room with a live enemy that the player cannot reach or shoot.
-// Pick the nearest champion-sized cell in the player's marked reachable
-// component without consuming RNG, so procedural parity and room seeds stay
-// stable.
-static u8 escort_cell_open(u8 tx, u8 ty) {
-    if (tx < 1 || ty < 1 || tx + 1 >= ROOM_W - 1 || ty + 1 >= ROOM_H - 1) return 0;
-    // mark_spawn_reachable() uses bit 7 as temporary player-component
-    // metadata. An escort in another open cave island can still make a
-    // sealed room impossible, so its origin must carry that mark as well as
-    // owning a real 2x2 walkable footprint.
-    return (room_tilemap[ty][tx] & 0x80)
-        && room_tile_walkable((u8)(room_tilemap[ty][tx] & 0x7F))
-        && room_tile_walkable((u8)(room_tilemap[ty][tx + 1] & 0x7F))
-        && room_tile_walkable((u8)(room_tilemap[ty + 1][tx] & 0x7F))
-        && room_tile_walkable((u8)(room_tilemap[ty + 1][tx + 1] & 0x7F));
 }
 
 // Reachability marking runs in the pathfinding bank, but procgen owns the
@@ -273,41 +262,6 @@ static void open_world_thresholds(u8 edges) {
         room_tilemap[i][0] = BGT_PATH;
     if (edges & 0x02) for (i = 6; i <= 11; ++i)
         room_world_extension[i][10] = BGT_PATH;
-}
-
-static u8 escort_cell_unoccupied(u8 tx, u8 ty) {
-    u8 i;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        i16 ex, ey;
-        if (!(entities[i].flags & EF_ACTIVE) || entities[i].type != ENT_ENEMY) continue;
-        ex = FIX8_TO_INT(entities[i].x);
-        ey = FIX8_TO_INT(entities[i].y);
-        if (ex < 0 || ey < 0) continue;
-        {
-            u8 etx = (u8)((ex + 4) >> 3);
-            u8 ety = (u8)((ey + 4) >> 3);
-            if (tx < (u8)(etx + 2) && (u8)(tx + 2) > etx
-                && ty < (u8)(ety + 2) && (u8)(ty + 2) > ety) return 0;
-        }
-    }
-    return 1;
-}
-
-static u8 spawn_reachable_enemy(u8 eid, u8 preferred_x, u8 preferred_y) {
-    u8 tx, ty, best_x = 0, best_y = 0, found = 0, best_distance = 0xFF;
-    for (ty = 1; ty < ROOM_H - 2; ++ty) {
-        for (tx = 1; tx < ROOM_W - 2; ++tx) {
-            u8 dx, dy, distance;
-            if (!escort_cell_open(tx, ty) || !escort_cell_unoccupied(tx, ty)) continue;
-            dx = tx > preferred_x ? (u8)(tx - preferred_x) : (u8)(preferred_x - tx);
-            dy = ty > preferred_y ? (u8)(ty - preferred_y) : (u8)(preferred_y - ty);
-            distance = (u8)(dx + dy);
-            if (!found || distance < best_distance) {
-                best_x = tx; best_y = ty; best_distance = distance; found = 1;
-            }
-        }
-    }
-    return found ? enemy_spawn(eid, best_x, best_y) : 0xFF;
 }
 
 // Configure the compact Sentinel used by the early required miniboss rooms.
@@ -595,6 +549,9 @@ void procgen_generate_room_body(void) BANKED {
     u8 room_was_visited = (!run_state.world_mode && !is_town)
         ? run_state_dungeon_cell_visited(run_state_dungeon_cell()) : 1;
     procgen_current_room_is_boss = is_boss_room;
+    ARENA_ON = 0;   // a scrolling boss arena (#1301) begins with its boss
+    ARENA_BODY = 0;
+    ARENA_CUE(0)[2] = ARENA_CUE(1)[2] = 0;
     // Resolve every progression role against the seed-folded maze before a
     // room shape, enemy, puzzle, or lore fixture asks what this cell means.
     mission_graph_ensure();
@@ -1244,7 +1201,10 @@ void procgen_generate_room_body(void) BANKED {
             room_tilemap[7][6]  = BGT_CRYSTAL; room_tilemap[9][6]  = BGT_CRYSTAL;
             room_tilemap[7][13] = BGT_CRYSTAL; room_tilemap[9][13] = BGT_CRYSTAL;
             // The hoard: hearts, a stat item, a coin shower, and a
-            // 50% chance of a weapon orb to reroute the build.
+            // 50% chance of a weapon orb to reroute the build. The first
+            // hidden vault of a region (#1276) pays a heart container in
+            // place of the stat item until the hero takes it. The relic
+            // roll's draw stays, so later rolls do not shift.
             pickup_spawn(PICKUP_HEART_HALF, FIX8(72), FIX8(56));
             pickup_spawn(PICKUP_HEART_HALF, FIX8(88), FIX8(56));
             pickup_spawn(PICKUP_COIN_5,     FIX8(72), FIX8(72));
@@ -1252,7 +1212,14 @@ void procgen_generate_room_body(void) BANKED {
             pickup_spawn(PICKUP_COIN_1,     FIX8(64), FIX8(64));
             pickup_spawn(PICKUP_COIN_1,     FIX8(96), FIX8(64));
             pickup_spawn(PICKUP_COIN_1,     FIX8(80), FIX8(48));
-            pickup_spawn_item(pickup_roll_stat_relic(), FIX8(80), FIX8(64));
+            i = pickup_roll_stat_relic();
+            if (!RUN_HIDDEN_HEART_TAKEN()) {
+                i = pickup_spawn_item(ITEM_INDEX_IRON_HEART, FIX8(80), FIX8(64));
+                if (i != 0xFF)
+                    entities[i].ai_data[7] |= PICKUP_HIDDEN_HEART_MARK;
+            } else {
+                pickup_spawn_item(i, FIX8(80), FIX8(64));
+            }
             pickup_spawn_item((u8)(22 + rng_range(3)), FIX8(56), FIX8(80));
             if (rng_next_u8() & 1) {
                 u8 w = pickup_weapon_from_roll(rng_range(pickup_weapon_count()));
@@ -1362,8 +1329,10 @@ void procgen_generate_room_body(void) BANKED {
                 // Flail-or-Spear build fork.
                 if (!(run_state.shop_bought & 0x20))
                     spawn_shop_ware(80, 72, WARE_WEAPON, 30);
+                // A Phoenix Thread, not an Iron Heart (#1276): max HP is
+                // found in secrets, never bought.
                 if (!(run_state.shop_bought & 0x40))
-                    spawn_shop_ware(112, 72, WARE_BIG, 35);
+                    spawn_shop_ware(112, 72, WARE_PHOENIX, 35);
                 // A village stop is an intentional build choice, not just a
                 // refill. The far shelf makes the temporary attack-speed and
                 // damage burst reliably purchasable before the next dungeon.
@@ -1375,16 +1344,16 @@ void procgen_generate_room_body(void) BANKED {
                 pickup_spawn_smith(FIX8(40), FIX8(48));
                 pickup_spawn_apothecary(FIX8(120), FIX8(96));
                 if (!(run_state.shop_civic & 2))
-                    spawn_shop_ware(40, 80, WARE_FORGE, 30);
+                    spawn_shop_ware(40, 80, WARE_FORGE, PRICE_VILLAGE_FORGE);
                 // The apothecary is more than a Mana counter: its crimson
                 // shelf gives every three-dungeon village a legible chance
                 // to buy the run-long sustain build the roguelike promises.
                 // Unlike a random relic roll, the player can plan around
                 // its fifth-kill half-heart rhythm before the next region.
                 if (!(run_state.shop_civic & 4))
-                    spawn_shop_ware(88, 64, WARE_VAMP, 35);
+                    spawn_shop_ware(88, 64, WARE_VAMP, PRICE_VILLAGE_VAMP);
                 if (!(run_state.shop_civic & 8))
-                    spawn_shop_ware(120, 64, WARE_RUNE, 30);
+                    spawn_shop_ware(120, 64, WARE_RUNE, PRICE_VILLAGE_RUNE);
                 // The apothecary also keeps a restocked Antidote shelf
                 // (no purchase bit; buying more is always allowed).
                 spawn_shop_ware(ANTIDOTE_TOWN_X, ANTIDOTE_TOWN_Y,
@@ -1405,7 +1374,10 @@ void procgen_generate_room_body(void) BANKED {
         if (run_state.world_mode && world_kind == ZELDA_CELL_VAULT) {
             u8 vault_slot;
             if (!(run_state.riftwild_flags & RIFT_REGION_VAULT_USED_BIT)) {
-                pickup_spawn_item(pickup_roll_stat_relic(), FIX8(80), FIX8(64));
+                // The heart container replaced this hoard's random relic
+                // (#1276). The relic roll's one draw stays, so every later
+                // roll in the build is unchanged.
+                (void)rng_next_u8();
                 pickup_spawn_item((u8)(22 + rng_range(3)), FIX8(80), FIX8(80));
                 pickup_spawn(PICKUP_COIN_5, FIX8(64), FIX8(72));
                 pickup_spawn(PICKUP_COIN_5, FIX8(96), FIX8(72));
@@ -1414,6 +1386,17 @@ void procgen_generate_room_body(void) BANKED {
                         && (entities[vault_slot].flags & EF_ACTIVE))
                         entities[vault_slot].ai_data[5] = 0xB2;
                 run_state.riftwild_flags |= RIFT_REGION_VAULT_USED_BIT;
+            }
+            // The region's heart container (#1276) waits until it is taken:
+            // pickup_iron_heart_overflow spends it, so leaving the vault or a
+            // Continue inside it cannot lose it as the hoard's coins can.
+            if (!RUN_VAULT_HEART_TAKEN()) {
+                vault_slot = pickup_spawn_item(ITEM_INDEX_IRON_HEART,
+                    FIX8(80), FIX8(64));
+                if (vault_slot != 0xFF) {
+                    entities[vault_slot].ai_data[5] = 0xB2;
+                    entities[vault_slot].ai_data[7] |= PICKUP_VAULT_HEART_MARK;
+                }
             }
             pickup_spawn_wayfarer(12, FIX8(120), FIX8(88));
             player.iframes = 60;
@@ -1474,7 +1457,7 @@ void procgen_generate_room_body(void) BANKED {
             {
                 u8 idx = enemy_spawn(ENEMY_STONE_SENTINEL, (ROOM_W / 2) - 2, (ROOM_H / 2) - 2);
                 if (idx != 0xFF) {
-                    large_boss_index = (skin == 3 || skin == 4 || skin == 7) ? idx : 255;
+                    large_boss_index = (skin == 3 || skin == 4 || skin == 6 || skin == 7) ? idx : 255;
                     entities[idx].sprite_tile = boss_sprite_for_stage(skin);
                     entities[idx].palette     = boss_palette_for_stage(skin);
                     // Crystal's stationary tutorial Colossus keeps the
@@ -1486,6 +1469,8 @@ void procgen_generate_room_body(void) BANKED {
                     entities[idx].hitbox      = (skin == 0) ? (u8)0xFF : (u8)0xDD;
                     entities[idx].ai_data[3]  = 1;              // giant flag
                     entities[idx].ai_data[2]  = skin;          // boss attack pattern
+                    if (skin == GOLEM_SKIN) golem_huge_spawn(&entities[idx]);
+                    else if (skin == HYDRA_SKIN) hydra_huge_spawn(&entities[idx]);
                     if (skin == 0) {
                         // Begin in the middle Crystal well. Its movement bank
                         // subsequently jumps among x=24/96/176 across the
@@ -1509,7 +1494,7 @@ void procgen_generate_room_body(void) BANKED {
                             + stage_boss_hp[pow]);
                     if (entities[idx].hp > hp_cap) entities[idx].hp = hp_cap;
                     // #579/#661/#202: each Colossus keeps its stage's share
-                    // of that HP (stages 1-3: 220/240/240 -> 88/76/64;
+                    // of that HP (stages 1-3: 220/240/240 -> 88/76/57;
                     // 7-9: 230/150/220 -> 92/67/44), on Easy too so Easy
                     // stays the easier mode. Post-win descent stages (>= 9)
                     // keep the full cap.
@@ -1611,9 +1596,9 @@ void procgen_generate_room_body(void) BANKED {
                 clear_reach_marks_local();
             }
         } else if (is_shop) {
-            // MERCHANT room: four readable wares, no enemies. Recovery and a
-            // class-attuned sealed relic remain familiar anchors; separate
-            // build and tactical shelves guarantee an actual run decision.
+            // MERCHANT room: four readable wares, no enemies. Recovery is
+            // the familiar anchor; separate build and tactical shelves
+            // guarantee an actual run decision.
             {
                 u8 build = pickup_dungeon_featured_ware(0);
                 u8 tactical = pickup_dungeon_featured_ware(1);
@@ -1627,8 +1612,12 @@ void procgen_generate_room_body(void) BANKED {
                     paint_shop_price(4, 10);
                 }
                 if (!(run_state.shop_bought & 2)) {
-                    spawn_shop_ware(68, 64, WARE_ITEM, 25);
-                    paint_shop_price(7, 25);
+                    // The class relic is stocked in every third dungeon
+                    // (#1268); enemy_curve.c picks the other dungeons' ware.
+                    u8 slot = enemy_curve_shop_slot(tactical);
+                    u8 slot_price = enemy_curve_shop_price(slot);
+                    spawn_shop_ware(68, 64, slot, slot_price);
+                    paint_shop_price(7, slot_price);
                 }
                 if (!(run_state.shop_bought & 4)) {
                     spawn_shop_ware(92, 64, build, build_price);
@@ -1821,14 +1810,8 @@ void procgen_generate_room_body(void) BANKED {
                             (void)elite_roll;
                             if (idx != 0xFF && has_alpha
                                 && spawned == alpha_ordinal) {
-                                if (!(entities[idx].flags & EF_ELITE)) {
-                                    entities[idx].flags |= EF_ALPHA;
-                                    entities[idx].palette = 0x06;
-                                    entities[idx].hp =
-                                        (u8)(entities[idx].hp << 1);
-                                    entities[idx].damage =
-                                        (u8)(entities[idx].damage + 1);
-                                }
+                                if (!(entities[idx].flags & EF_ELITE))
+                                    enemy_curve_make_alpha(idx);
                             }
                         }
                         if (idx != 0xFF) spawned++;
@@ -1854,11 +1837,7 @@ void procgen_generate_room_body(void) BANKED {
                         has_leader = 1;
                 }
                 if (actual >= 3 && !has_leader && first != 0xFF) {
-                    entity_t *fallback = &entities[first];
-                    fallback->flags |= EF_ALPHA;
-                    fallback->palette = 0x06;
-                    fallback->hp = (u8)(fallback->hp << 1);
-                    fallback->damage = (u8)(fallback->damage + 1);
+                    enemy_curve_make_alpha(first);
                 }
             }
             if (!is_waypoint && !is_puzzle_room

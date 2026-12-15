@@ -3,6 +3,7 @@
 // Five-vessel class selection with live generated loadout previews.
 
 #include <gb/gb.h>
+#include <string.h>
 #include <gb/cgb.h>
 #include <gbdk/console.h>
 #include <gbdk/font.h>
@@ -88,6 +89,24 @@ static const char *const trait_tips[N_CLASSES] = {
     "FAST MOVEMENT", "HEALTH REGEN", "CROSSES HOLES",
     "FAST MP REGEN", "ELEMENT POWER",
 };
+
+// #1294: row 13's text, the highlighted hero's immunity, as finished BG
+// tiles (GBDK's compact font: A-Z are tiles 11-36, space is tile 0; the
+// status_class_immune_kind order). class_select_tick copies it in the
+// VBlank right after the first attribute-row job, so refresh() writes no
+// more text than before: the class-select redraw
+// sits a few hundred cycles from a frame edge, and one more text row
+// overran it, moving loop_frame_counter at A and with it every run seed
+// that headless tests boot into (see text_plus in text.c).
+#define L(c) (u8)(11 + (c) - 'A')
+static const u8 cs_immune_text[5][20] = {
+    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('B'), L('L'), L('I'), L('N'), L('D'), 0, 0, 0, 0, 0, 0, 0, 0 },
+    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('B'), L('U'), L('R'), L('N'), 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('C'), L('O'), L('N'), L('F'), L('U'), L('S'), L('I'), L('O'), L('N'), 0, 0, 0, 0 },
+    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('S'), L('L'), L('O'), L('W'), 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('P'), L('O'), L('I'), L('S'), L('O'), L('N'), 0, 0, 0, 0, 0, 0, 0 },
+};
+#undef L
 
 static void cache_copy(u8 slot, const u16 *colors) {
     u8 i;
@@ -199,6 +218,8 @@ static void render(void) {
     text_write(signature_tips[class_select_cursor]);
     gotoxy(0, 12); text_write("TRAIT ");
     text_write(trait_tips[class_select_cursor]);
+    // Row 13 (the immunity, #1294) is written by the VBlank row job in
+    // palette_vblank.c, not here: see cs_immune_text.
 
     write_stats(c);
     {
@@ -262,35 +283,43 @@ screen_id_t class_select_tick(u8 keys, u8 pressed) {
     // Queued attribute/palette VBlank work. loop_run calls this tick right
     // after input_poll(), still at the top of the blank. Skip on A/B: that
     // frame leaves the screen (and A seeds the run) exactly like main.
-    if (class_select_vbl_work && !(pressed & (J_A | J_B)))
+    if (class_select_vbl_work && !(pressed & (J_A | J_B))) {
+        u8 phase = class_select_attr_phase;
         class_select_vblank_step();
+        // The first row job just ran (phase 1 -> 2): row 13's text, in the
+        // same VBlank, so it is back the frame after render() (#1294; see
+        // cs_immune_text).
+        if (phase == 1 && class_select_attr_phase == 2)
+            memcpy((u8 *)((LCDC_REG & LCDCF_BG9C00) ? 0x9C00 : 0x9800) + 13u * 32u,
+                   cs_immune_text[class_select_cursor < 5 ? class_select_cursor : 0], 20);
+    }
     if (pressed & J_UP) {
         if (class_select_cursor == 0)
             class_select_cursor = (u8)(N_CLASSES - 1);
         else
             class_select_cursor--;
         refresh();
-        sfx_play(SFX_HIT);          // soft move blip
+        sfx_play_cue(SFX_CUE_CURSOR);          // soft move blip
     } else if (pressed & J_DOWN) {
         class_select_cursor++;
         if (class_select_cursor >= N_CLASSES) class_select_cursor = 0;
         refresh();
-        sfx_play(SFX_HIT);
+        sfx_play_cue(SFX_CUE_CURSOR);
     }
 
     if (pressed & J_SELECT) {
         class_select_easy_mode = class_select_easy_mode ? 0 : 1;
         refresh();
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_CURSOR);
     }
 
     if (pressed & J_A) {
-        sfx_play(SFX_COIN);         // confirm
+        sfx_play_cue(SFX_CUE_CONFIRM);         // confirm
         player_init_from_class(class_select_cursor);
         return SCREEN_RUN_INIT;
     }
     if (pressed & J_B) {
-        sfx_play(SFX_HURT);         // cancel
+        sfx_play_cue(SFX_CUE_CANCEL);         // cancel
         return SCREEN_TITLE;
     }
     return SCREEN_SELF;

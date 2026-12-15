@@ -8,8 +8,9 @@ one hero this checks that:
 
   * the hero stands in the run's own cell (mission_graph of the checkpoint's
     seed);
-  * the room holds its Warden: a Stone Sentinel (stages 1-6) or the Dread
-    Bell Bellwarden (stage 7), and nothing reads it as already beaten;
+  * the room holds its Warden: a Stone Sentinel entity (stages 1-5), or
+    the 32x32 late Warden built on one (stage 6, and stage 7 since #1282),
+    and nothing reads it as already beaten;
   * a one-seed slice ends cleared or died, never "empty" (a room with no
     hostiles would make every rate zero, which reads as a perfect fight).
 

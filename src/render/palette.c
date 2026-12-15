@@ -37,6 +37,7 @@ volatile u8 palette_bg_pending_commit;
 // LCD-on rebuild. BG loads then only update the shadow, and lcd_veil_down
 // commits it; palette_obj_veil_dirty marks OBJ slots to write again.
 u8 palette_veil;
+u8 palette_bg_defer;
 u8 palette_obj_veil_dirty;
 
 static void palette_copy8(u8 *dst, const u16 *colors) {
@@ -54,9 +55,12 @@ void palette_bg_load(u8 slot, const u16 *colors) {
     // and disarm the heal.
     palette_copy8((u8 *)palette_bg_shadow[slot], colors);
     if (palette_veil) return;
-    load_to_pal(0, slot, colors);
-    if (slot >= PALETTE_BG_HEAL_SLOTS) return;
     bit = (u8)(1u << slot);
+    // palette_bg_defer: leave a lit room slot to the heal alone (#1188).
+    if (!(palette_bg_defer && slot < PALETTE_BG_HEAL_SLOTS
+          && (LCDC_REG & LCDCF_ON)))
+        load_to_pal(0, slot, colors);
+    if (slot >= PALETTE_BG_HEAL_SLOTS) return;
     if (LCDC_REG & LCDCF_ON) {
         palette_bg_dirty |= bit;
         palette_bg_pending_commit = PALETTE_BG_COMMIT_PASSES;

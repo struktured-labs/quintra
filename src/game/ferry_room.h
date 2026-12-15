@@ -44,6 +44,9 @@
 #define FERRY_GOAL_Y 16
 #define FERRY_COIN_X 1          // closet payout spot
 #define FERRY_COIN_Y 16
+#define FERRY_GUIDE_X 9         // ferry guide (9..10, 4..5), entry hall
+#define FERRY_GUIDE_Y 4
+#define FERRY_CUE_Y0 9          // past the Star door: the START cue repeats
 
 // Key types (bits of ferry_held / ferry_ped).
 #define FERRY_HEART 1
@@ -67,6 +70,7 @@ extern u8 ferry_lure;           // 0 pedestal, 1 carried, 2 down
 extern u8 ferry_lx, ferry_ly;   // dropped lure world px
 extern u8 ferry_jst;
 extern u8 ferry_refusals;       // telemetry: refused bumps and drops
+extern u8 ferry_hints;          // telemetry: START cues shown for the lure
 
 // Belt cells draw BGT_FLOOR2 in the door palette; west is X-flipped.
 #define FERRY_WX(lx) ((u8)(FERRY_X0 + (lx)))

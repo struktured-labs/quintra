@@ -59,6 +59,7 @@ BGT_WALL = 2
 BGT_DOOR = 3
 BLANK_SRAM_BYTES = 32 * 1024
 ENEMY_STONE_SENTINEL = 1
+ENEMY_HUE_MIMIC = 51           # #1157: hue_mimic.c, enemy id 51
 
 
 def _symbol_addresses(rom: Path) -> dict[str, int]:
@@ -88,6 +89,10 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hexa_limb_ox", "_hexa_limb_oy",
                  # #940: the hero's status and Confusion's d-pad remap.
                  "_player_status_kind", "_confusion_mode",
+                 # #1157: the Hue Mimic's live slot and the colour it wears.
+                 "_hue_slot", "_hue_colour",
+                 # #1227: the room's stage event (4 = Stage 6's fading floor).
+                 "_room_stage_event_kind",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
                  *PUZZLE_SYMBOLS):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -390,6 +395,15 @@ class QuintraPyBoyEnv:
             })
             hostiles[-1]["slot"] = slot
 
+        # #1157: the Hue Mimic (enemy 51) takes hits only while it wears the
+        # hero's starting colour (OBJ palette 1, hue_mimic.c). The colour is
+        # on screen, so a player sees it too; nothing future leaks.
+        if "_hue_slot" in self.addrs and "_hue_colour" in self.addrs:
+            hue_slot = mem[self.addrs["_hue_slot"]]
+            for enemy in hostiles:
+                if enemy["kind"] == ENEMY_HUE_MIMIC and enemy["slot"] == hue_slot:
+                    enemy["hue_open"] = mem[self.addrs["_hue_colour"]] == 1
+
         self._mark_hexa_target(mem, hostiles, player)
 
         world_tiles: list[int] = []
@@ -457,6 +471,11 @@ class QuintraPyBoyEnv:
                             if "_player_status_kind" in self.addrs else 0),
             "confusion_mode": (mem[self.addrs["_confusion_mode"]]
                                if "_confusion_mode" in self.addrs else 0),
+            # #1227: the room's stage event. 4 is Stage 6's fading floor,
+            # whose panels show a gold warning plate before they drop; the
+            # plates are on screen and the event starts with a tick SFX.
+            "stage_event_kind": (mem[self.addrs["_room_stage_event_kind"]]
+                                 if "_room_stage_event_kind" in self.addrs else 0),
             "coins": self._u16(mem, player + 16),
             "weapon": mem[player + 21],
             "active_charge": mem[player + 19],
@@ -621,15 +640,47 @@ class QuintraPyBoyEnv:
     report_fold_cells = os.environ.get("QUINTRA_FOLD_CELLS", "1") != "0"
     FOLD_STAR, FOLD_GHOST, FOLD_HOT = 11, 55, (56, 57, 58, 59)
 
+    # #1228: a cell counts only where a live star could have painted it: on
+    # a laser lane (a cardinal or diagonal line from its core, at most
+    # FOLD_LANE_MAX cells; fold_laser.c lane_max) or in its bloom (arms reach
+    # FOLD_BLOOM_REACH cells; fold_bloom.c arm_dx/arm_dy). A star knocked
+    # back mid-laser leaves lanes painted from its old core that nothing
+    # clears or fires (Riftwild-2 room 55, seed 9E3779B9); counted, they held
+    # the pilot in a "warning" for 5,000+ frames. The cart's damage samples
+    # the lanes from the current core too (fold_laser.c touches_player).
+    FOLD_LANE_MAX, FOLD_BLOOM_REACH = 12, 6
+    FOLD_LASING, FOLD_BLOOMING = 0x20, 0x40
+    fold_cells_owned = True     # False: every painted cell (test controls)
+
     def _fold_cells(self, mem) -> list[dict[str, int]]:
         a = self.addrs
         if "_room_bg_origin_x" not in a:
             return []
         entities = a["_entities"]
-        if not any(mem[entities + s * 28] == 2 and mem[entities + s * 28 + 1] & 0x01
-                   and mem[entities + s * 28 + 17] == self.FOLD_STAR
-                   and mem[entities + s * 28 + 22] & 0x60 for s in range(32)):
+        stars = []
+        for s in range(32):
+            base = entities + s * 28
+            bits = mem[base + 22]
+            if (mem[base] == 2 and mem[base + 1] & 0x01
+                    and mem[base + 17] == self.FOLD_STAR and bits & 0x60):
+                stars.append((self._i16(mem, base + 3) >> 3,
+                              self._i16(mem, base + 7) >> 3, bits))
+        if not stars:
             return []
+
+        def owned(tx: int, ty: int) -> bool:
+            if not self.fold_cells_owned:
+                return True
+            for sx, sy, bits in stars:
+                dx, dy = abs(tx - sx), abs(ty - sy)
+                if (bits & self.FOLD_BLOOMING
+                        and max(dx, dy) <= self.FOLD_BLOOM_REACH):
+                    return True
+                if (bits & self.FOLD_LASING
+                        and 0 < max(dx, dy) <= self.FOLD_LANE_MAX
+                        and (dx == 0 or dy == 0 or dx == dy)):
+                    return True
+            return False
         ox, oy = mem[a["_room_bg_origin_x"]], mem[a["_room_bg_origin_y"]]
         cam_x = mem[a["_room_camera_x"]] >> 3
         cam_y = mem[a["_room_camera_y"]] >> 3
@@ -638,7 +689,8 @@ class QuintraPyBoyEnv:
             row = 0x9800 + ((oy + ty) & 31) * 32
             for tx in range(cam_x, cam_x + 21):
                 tile = mem[0, row + ((ox + tx) & 31)]
-                if tile == self.FOLD_GHOST or tile in self.FOLD_HOT:
+                if ((tile == self.FOLD_GHOST or tile in self.FOLD_HOT)
+                        and owned(tx, ty)):
                     out.append({"kind": "fold", "x0": tx * 8, "y0": ty * 8,
                                 "x1": tx * 8 + 8, "y1": ty * 8 + 8,
                                 "delay": 0 if tile in self.FOLD_HOT else 20})

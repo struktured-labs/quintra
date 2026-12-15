@@ -1,3 +1,5 @@
+#include <stddef.h>
+
 #include "core/types.h"
 #include "game/run_state.h"
 
@@ -82,28 +84,38 @@ u8 run_state_dungeon_cell(void) {
     return run_state_dungeon_local();
 }
 
+// Bit `cell` of a 4-byte mask (cells 0..29). The seen bytes are spread
+// through run_state (the suspend layout), so each mask is four offsets; one
+// indexed read replaces four branches and keeps ~250 bytes of bank 0 free
+// (report_budget.py's 384-byte reserve).
+static const u8 cell_seen_at[4] = {
+    offsetof(run_state_t, dungeon_seen),
+    offsetof(run_state_t, dungeon_seen_hi),
+    offsetof(run_state_t, dungeon_seen_xhi),
+    offsetof(run_state_t, dungeon_seen_xxhi),
+};
+static const u8 cell_visited_at[4] = {
+    offsetof(run_state_t, dungeon_visited),
+    offsetof(run_state_t, dungeon_visited_hi),
+    offsetof(run_state_t, dungeon_visited_xhi),
+    offsetof(run_state_t, dungeon_visited_xxhi),
+};
+
+// The offsets are bytes: every mask byte sits in run_state's first 256.
+typedef char cell_masks_fit_u8[(offsetof(run_state_t, dungeon_seen_xxhi) < 256
+    && offsetof(run_state_t, dungeon_visited_xxhi) < 256) ? 1 : -1];
+
+static u8 cell_bit(const u8 *at, u8 cell) {
+    u8 mask;
+    if (cell >= MAX_DUNGEON_CELLS) return 0;
+    mask = ((const u8 *)&run_state)[at[cell >> 3]];
+    return (u8)((mask >> (cell & 7)) & 1);
+}
+
 u8 run_state_dungeon_cell_seen(u8 cell) {
-    if (cell < 8) return (run_state.dungeon_seen & (u8)(1u << cell)) ? 1 : 0;
-    if (cell < 16)
-        return (run_state.dungeon_seen_hi & (u8)(1u << (cell - 8))) ? 1 : 0;
-    if (cell < 24)
-        return (run_state.dungeon_seen_xhi & (u8)(1u << (cell - 16))) ? 1 : 0;
-    if (cell < MAX_DUNGEON_CELLS)
-        return (run_state.dungeon_seen_xxhi & (u8)(1u << (cell - 24))) ? 1 : 0;
-    return 0;
+    return cell_bit(cell_seen_at, cell);
 }
 
 u8 run_state_dungeon_cell_visited(u8 cell) {
-    if (cell < 8)
-        return (run_state.dungeon_visited & (u8)(1u << cell)) ? 1 : 0;
-    if (cell < 16)
-        return (run_state.dungeon_visited_hi
-            & (u8)(1u << (cell - 8))) ? 1 : 0;
-    if (cell < 24)
-        return (run_state.dungeon_visited_xhi
-            & (u8)(1u << (cell - 16))) ? 1 : 0;
-    if (cell < MAX_DUNGEON_CELLS)
-        return (run_state.dungeon_visited_xxhi
-            & (u8)(1u << (cell - 24))) ? 1 : 0;
-    return 0;
+    return cell_bit(cell_visited_at, cell);
 }

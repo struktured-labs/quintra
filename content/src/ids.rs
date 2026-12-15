@@ -30,12 +30,12 @@ pub const ITEM_IRON_HEART:   ItemId = ItemId::new(20);   // +2 HP
 pub const ITEM_SPEED_RING:   ItemId = ItemId::new(21);   // +1 SPD
 pub const ITEM_POWER_STONE:  ItemId = ItemId::new(22);   // +1 ATK
 pub const ITEM_TOUGH_SKIN:   ItemId = ItemId::new(23);   // +1 DEF
-pub const ITEM_LUCKY_COIN:   ItemId = ItemId::new(24);   // +2 LCK
+pub const ITEM_LUCKY_COIN:   ItemId = ItemId::new(24);   // +1 LCK
 pub const ITEM_MANA_GEM:     ItemId = ItemId::new(25);   // +2 MP
 pub const ITEM_WARD_CHARM:   ItemId = ItemId::new(26);   // +1 DEF +1 LCK
 pub const ITEM_SWIFT_FANG:   ItemId = ItemId::new(27);   // +1 SPD +1 ATK
-pub const ITEM_HUNTERS_EYE:  ItemId = ItemId::new(28);   // +3 LCK
-pub const ITEM_BLOOD_SIGIL:  ItemId = ItemId::new(29);   // +1 ATK +1 HP
+pub const ITEM_HUNTERS_EYE:  ItemId = ItemId::new(28);   // +2 LCK
+pub const ITEM_BLOOD_SIGIL:  ItemId = ItemId::new(29);   // +1 ATK (no HP since #1276)
 pub const ITEM_RIFT_FLAIL:   ItemId = ItemId::new(30);   // rare physical weapon swap
 pub const ITEM_ASTRAL_SPEAR: ItemId = ItemId::new(31);   // rare long-reach weapon swap
 pub const ITEM_RIFT_BOMB:    ItemId = ItemId::new(40);   // limited radial terrain breaker
@@ -99,6 +99,7 @@ pub const ENEMY_HOLLOW_CENSER:  EnemyId = EnemyId::new(47);   // figure-8 float,
 pub const ENEMY_GRAVE_MOLE:     EnemyId = EnemyId::new(48);   // burrows hidden, surfaces, splitting boulder
 pub const ENEMY_GLASS_KNIGHT:   EnemyId = EnemyId::new(49);   // mirrors the hero, aim line then lance
 pub const ENEMY_RUNE_WEAVER:    EnemyId = EnemyId::new(50);   // sine-drift lane walker, rune mines
+pub const ENEMY_HUE_MIMIC:      EnemyId = EnemyId::new(51);   // colour clock; hurt only in the hero's starting colour
 
 
 // ----- Biomes
@@ -230,6 +231,8 @@ pub const SPRITE_FUSE_HURLER:   SpriteRef = SpriteRef::new(220);
 // 112..119 holds two 16x16 frames. Bodies that share a slot never share a
 // stage; src/render/odd_art.c loads the stage's set on room entry.
 pub const SPRITE_ODD_SLOT_A:    SpriteRef = SpriteRef::new(112);
+// Slot B 120..127: the Hue Mimic (stages 5-9, alongside that stage's slot-A body).
+pub const SPRITE_ODD_SLOT_B:    SpriteRef = SpriteRef::new(120);
 
 pub const SPRITE_ITEM_CLAW:   SpriteRef = SpriteRef::new(2);
 pub const SPRITE_ITEM_HOWL:   SpriteRef = SpriteRef::new(3);

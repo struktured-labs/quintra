@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Live-ROM contract for Bloodmoon's moving core, without a painted coil."""
+"""Live-ROM contract for Bloodmoon's arena: no room-map mural, a walkable
+floor, the wide camera, and (#1306) a core pinned in the huge Hydra's coil.
+The coil and heads themselves are test_huge_hydra.py's."""
 from pathlib import Path
 
+from quintra_vram import vram
 from test_boss_identity import PL, addr, enter_boss, projection_cells, put16
 
 
@@ -30,10 +33,9 @@ def head_art(frame):
         raise AssertionError("Hydra tile upload did not return")
     lcdc = pb.memory[0xFF40]
     pb.memory[0xFF40] &= 0x7F
-    pb.memory[0xFF4F] = 0
     base = 0x8000 if lcdc & 0x10 else 0x9000
-    side = bytes(pb.memory[base + EYE_TILE * 16:base + (EYE_TILE + 1) * 16])
-    centre = bytes(pb.memory[base + MAW_TILE * 16:base + (MAW_TILE + 1) * 16])
+    side = bytes(vram(pb, 0, base + EYE_TILE * 16, base + (EYE_TILE + 1) * 16))
+    centre = bytes(vram(pb, 0, base + MAW_TILE * 16, base + (MAW_TILE + 1) * 16))
     pb.stop(save=False)
     return side, centre
 
@@ -54,17 +56,15 @@ def main():
     pb.button_release("right")
     assert pb.memory[PL + 9] > before_x, "Hydra projection became collision"
 
-    # The weak point retains the stage's slower broad bounce instead of being
-    # pinned to decorative art.
+    # #1306: the core is pinned at the coil's heart; the heads do the moving.
     before = position(pb, boss)
     pb.memory[boss + 16] = 4
     after = before
-    for _ in range(8):
+    for _ in range(60):
+        pb.memory[PL + 15] = 255
         pb.tick()
         after = position(pb, boss)
-        if after != before:
-            break
-    assert after != before, f"Hydra core stopped weaving: {before}->{after}"
+        assert after == before, f"Hydra core moved: {before}->{after}"
 
     # The late boss now occupies a Penta-scale field with a real eastern
     # chamber, while vertical camera space remains locked to the HUD.
@@ -89,7 +89,7 @@ def main():
     assert side_a != centre_a and any(side_a) and any(centre_a), (
         "Hydra BG atlas lost its distinct head tiles")
 
-    print(f"[colossal-hydra] PASS no mural, moving core {before}->{after}, "
+    print(f"[colossal-hydra] PASS no mural, core pinned at {before}, "
           f"camera 0..64, static atlas, walkable")
 
 

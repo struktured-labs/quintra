@@ -218,7 +218,92 @@ subjects:"""]
                     out.append(f"    gates: {{{', '.join(f'{k}: {val}' for k, val in gates.items())}}}")
                 if notes:
                     out.append("    notes:\n" + "\n".join(f"      - {q(n)}" for n in notes))
+    out += reroll_643()
     print("\n".join(out))
+
+
+def subject(name, d, look, anchor, refs, context, view, inc, style, gates, notes):
+    lines = [f"""  {name}:
+    palette: {q(d['pal'])}   # body, outline, highlight
+    look: {q(look)}
+    colors_desc: {q('a 1-pixel near-black outline, ' + d['colors'])}
+    anchor: {q(anchor)}
+    features:
+      names: {q(d['feats'])}
+      top_peaks: {{side: 1}}
+    references: {{{', '.join(f'{q(k)}: {q(p)}' for k, p in refs.items())}}}
+    context: {{{', '.join(f'{q(k)}: {q(p)}' for k, p in context.items())}}}
+    incumbents: {{{view}: {q(inc)}}}
+    style_refs: {{{', '.join(f'{q(k)}: {q(p)}' for k, p in style.items())}}}""",
+             f"    gates: {{{', '.join(f'{k}: {val}' for k, val in gates.items())}}}",
+             "    notes:\n" + "\n".join(f"      - {q(n)}" for n in notes)]
+    return lines
+
+
+# Re-roll of the three weakest #567 reads (#643). Subjects <name>_r643; the first
+# pass's subjects above are untouched. Powered-up references use the NEW base
+# ($QUINTRA_CUTE_BASE/<hero>_<view>.png: the re-rolled Wolfkin side, Sauran's shipped views).
+SAURAN_POWER = ("a taller flared spiky crest and a row of glowing pale yellow-green belly spots; "
+                "at most two or three tiny sparks touching the body and NO aura ring or halo around it")
+# The first front run with SAURAN_POWER drew the plain base hero (judges: "no flared crest or
+# glowing belly spots"), so the front asks for the highlight colour outright.
+SAURAN_POWER_FRONT = ("a tall flared crest of pale yellow-green spikes standing up from the top of the head, "
+                      "a glowing pale yellow-green belly with a row of round spots, and a thin pale yellow-green "
+                      "edge along the shoulders and arms; clearly MORE pale yellow-green than the base hero, "
+                      "but NO aura ring, halo or detached sparks")
+UPRIGHT = "The big head sits upright directly above the torso, no forward lean."
+PROFILE = ("A STRICT RIGHT PROFILE, not a three-quarter or front view: exactly ONE eye, the muzzle and nose "
+           "jutting out past the head outline to the right, one ear in front of the other, the far arm and "
+           "leg mostly hidden behind the body.")
+
+
+def reroll_643():
+    out = ["", "  # ---- #643 re-roll ----"]
+    w, sa = HEROES["wolfkin"], HEROES["sauran"]
+    side_style = {f"{h2.upper()} SIDE": cur(h2, "side") + ".png" for h2 in HEROES}
+    asc_style = {f"{h2.upper()} POWERED-UP": f"${{QUINTRA_SPRITE_REFS}}/{h2}_ascended.png" for h2 in HEROES}
+    base = "${QUINTRA_CUTE_BASE}"
+    refs = "${QUINTRA_SPRITE_REFS}"
+    # Wolfkin base side: R-K is chunkier than H but still not a true profile.
+    out += subject("wolfkin_side_r643", w, w["look"], f"{refs}/wolfkin_side.png",
+                   {"CURRENT SIDE": f"{refs}/wolfkin_side.png", "CURRENT FRONT": f"{refs}/wolfkin_native.png"},
+                   {"SIDE": f"{refs}/wolfkin_side.png", "FRONT": f"{refs}/wolfkin_native.png",
+                    "SAURAN SIDE": f"{refs}/sauran_native.png", "CORVIN SIDE": f"{refs}/corvin_native.png"},
+                   "side", [f"{refs}/wolfkin_side{s}.png" for s in ("", "_walk_a", "_walk_b")], side_style,
+                   dict(mass_lo=0.72, speckle_max=8, style_mass_min=0.8, style_width_slack=2, lean_max=1.0),
+                   [UPRIGHT, PROFILE])
+    # Wolfkin powered-up side: anchored only on the new base side. No front-facing
+    # CURRENT POWERED-UP image anywhere in the prompt, so it cannot pull the pose frontal.
+    wpow = "a radiant rim of pale cream sparks along the back and taller, glowing ears"
+    out += subject("wolfkin_asc_side_r643", w, f"{w['look']}, in its POWERED-UP form: {wpow}",
+                   f"{base}/wolfkin_side.png", {"NEW BASE SIDE": f"{base}/wolfkin_side.png"},
+                   {"BASE SIDE": f"{base}/wolfkin_side.png", "POWERED-UP SIDE NOW": f"{refs}/wolfkin_asc_side.png"},
+                   # Style vs the five base PROFILES (the powered-up references are wing-spread fronts,
+                   # which failed every profile on mass/width), and the sparks are spurs by design.
+                   "side", [f"{refs}/wolfkin_asc_side.png"], side_style,
+                   dict(mass_lo=0.85, mass_hi=1.5, width_min=0.85, palette_mean_max=48, speckle_max=14,
+                        style_mass_min=0.8, style_width_slack=2, lean_max=1.0, jag_diag_max=1,
+                        jag_spurs_rel=2.0),
+                   [UPRIGHT, PROFILE,
+                    f"This is the hero's powered-up form: exactly the pose, head, face and body of NEW BASE SIDE, "
+                    f"still facing right in strict profile, powered up with {wpow}."])
+    # Sauran powered-up: crest + belly spots, almost no aura (R-K/R-J ballooned into blobs).
+    for v, label in (("down", "FRONT"), ("side", "SIDE")):
+        power = SAURAN_POWER if v == "side" else SAURAN_POWER_FRONT
+        # style_mass_min: the five powered-up references are wing-spread; a thin-aura Sauran is lighter
+        g = dict(mass_lo=0.9, mass_hi=1.3, width_min=0.85, palette_mean_max=48, speckle_max=10, style_mass_min=0.75)
+        shape = ("the same size and proportions as NEW BASE FRONT, with" if v == "down"
+                 else "the SAME silhouette, size and proportions as NEW BASE SIDE, only with")
+        notes = [f"This is the hero's powered-up form: {shape} {power}. The outline hugs the body; "
+                 f"it must not grow into a round blob or a ring."]
+        if v == "side":
+            g.update(style_width_slack=3, lean_max=1.0, jag_diag_max=1)
+            notes = [UPRIGHT] + notes
+        out += subject(f"sauran_asc_{v}_r643", sa, f"{sa['look']}, in its POWERED-UP form: {power}",
+                       f"{base}/sauran_{v}.png", {f"NEW BASE {label}": f"{base}/sauran_{v}.png"},
+                       {f"BASE {label}": f"{base}/sauran_{v}.png", "POWERED-UP NOW": f"{refs}/sauran_ascended.png"},
+                       v, [f"{refs}/sauran_ascended.png"], asc_style, g, notes)
+    return out
 
 
 if __name__ == "__main__":

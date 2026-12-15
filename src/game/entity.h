@@ -20,7 +20,7 @@ enum {
 #define EF_ACTIVE      0x01
 #define EF_ALIVE       0x02
 #define EF_ON_SCREEN   0x04
-#define EF_DIRTY       0x08
+#define EF_ROOM_BODY   0x08   // #1087: generated with the room (not a wave or split); was the unused EF_DIRTY
 #define EF_PLAYER_PROJ 0x10   // player-owned projectile (vs enemy projectile)
 #define EF_ELITE       0x20   // elite enemy: boss-glow, 2x HP, sure loot
 #define EF_ALPHA       0x40   // one tinted pack leader: tougher + sure loot, normal music
@@ -49,6 +49,12 @@ enum {
 #define ENEMY_IS_NOTE_CRAWLER(e) \
     ((e)->ai_data[0] == ENEMY_BUBBLE \
      && (e)->ai_data[5] == ENEMY_AUX_NOTE_CRAWLER)
+// #1298: the Colossus (stage giant) is ENEMY_STONE_SENTINEL with ai_data[3]
+// bit 0 set (bit 0 clear is a mini-boss). Ordinary AIs keep their own state
+// in ai_data[3] (a heading, a sign, a counter), so the bit alone never names
+// a Colossus. Bit first: it fails fast on most bodies.
+#define ENEMY_IS_COLOSSUS(e) \
+    (((e)->ai_data[3] & 1) && (e)->ai_data[0] == ENEMY_STONE_SENTINEL)
 // #226: an unkillable Bubble (note crawlers included). Never a homing,
 // chain, or mark target: a spell must not spend itself on it.
 #define ENEMY_IS_IMMORTAL_BUBBLE(e) \
@@ -110,6 +116,8 @@ u8 colossus_oam_draw(u8 oam, u8 sx, u8 sy, u8 tile, u8 pal, u8 side,
     const entity_t *e, u8 hide) BANKED;
 // Mark only enemies inside the current scrolling camera sector as awake.
 void entity_refresh_world_visibility(void) BANKED;
+// #1255: recompute one body's EF_ON_SCREEN now (after a teleport).
+void entity_refresh_visibility_of(entity_t *e) BANKED;
 
 // AABB test: returns 1 if hitboxes overlap. Hitbox interpreted as
 // 4-bit w in high nibble, 4-bit h in low nibble; box anchored at (x,y).
@@ -124,5 +132,7 @@ u8   aabb_overlap_player_wide(const entity_t *e) BANKED;   // full visible body 
 u8   fx_spawn(u8 sprite_tile, u8 palette, i16 px, i16 py, u8 ttl);
 // Count of inactive entity slots (fast register-only scan).
 u8   entity_free_slots(void);
+// The next active entity of a type from slot i, or 0xFF (#1226).
+u8   entity_next_of_type_far(u8 i, u8 type) BANKED;
 
 #endif

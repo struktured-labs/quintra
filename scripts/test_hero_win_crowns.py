@@ -9,6 +9,7 @@ from pathlib import Path
 from pyboy import PyBoy
 from quintra_sram import META_BANK, sram_read, sram_u16
 from quintra_topology import STAGE_BOSS_ROOM
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -196,12 +197,8 @@ def tile_row(pb, row):
 
 
 def attr_row(pb, row):
-    bank = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 1
     base = 0x9800 + row * 32
-    data = [pb.memory[base + c] for c in range(20)]
-    pb.memory[0xFF4F] = bank
-    return data
+    return vram(pb, 1, base, base + 20)
 
 
 CS_PAL_GOLD = 1

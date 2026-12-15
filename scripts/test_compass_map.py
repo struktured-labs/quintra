@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 import quintra_map_view
+from quintra_vram import vram
 from make_stage_states import cross_graph_edge, normalize_compact_source
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, dungeon_cache_cell,
@@ -278,18 +279,15 @@ def main() -> None:
     expected_pin = map_hero_mini(pb.memory[player])
     lcdc = pb.memory[0xFF40]
     pb.memory[0xFF40] = lcdc & 0x7F
-    pb.memory[0xFF4F] = 0
     tile_base = 0x8000 if lcdc & 0x10 else 0x9000
-    assert bytes(pb.memory[tile_base + BGT_MAP_HERE * 16:
-                           tile_base + (BGT_MAP_HERE + 1) * 16]) == expected_pin, \
+    assert bytes(vram(pb, 0, tile_base + BGT_MAP_HERE * 16,
+                      tile_base + (BGT_MAP_HERE + 1) * 16)) == expected_pin, \
         "Compass current marker reverted from the unambiguous map pin"
-    pb.memory[0xFF4F] = 1
     here_x, here_y = quintra_map_view.node_xy(pb, 0)
-    assert pb.memory[0x9800 + here_y * 32 + here_x] == 7, \
+    assert vram(pb, 1, 0x9800 + here_y * 32 + here_x) == 7, \
         "Compass current node lost its dedicated player palette"
-    assert pb.memory[0x9800 + 17 * 32] == 7, \
+    assert vram(pb, 1, 0x9800 + 17 * 32) == 7, \
         "Compass YOU key does not match the current-node palette"
-    pb.memory[0xFF4F] = 0
     pb.memory[0xFF40] = lcdc
     pb.screen.image.save(ROOT / "tmp" / "compass-first-room.png")
 

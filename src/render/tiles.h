@@ -112,7 +112,7 @@
 #define SUN_LATTICE_TILE       56
 #define SUN_LATTICE_TILE_COUNT 7
 /* Sun Lattice flat panes '-' and '|' (issue #324), VRAM bank 1 BG 112..113:
-   past the Riftwild pieces (64..98) and clear of HUD_B_LETTER (126). Like
+   past the Riftwild pieces (64..99) and clear of HUD_B_LETTER (126). Like
    the slots above they are reloaded whenever a lattice room is painted. */
 #define SUN_LATTICE_FLAT_TILE       112
 #define SUN_LATTICE_FLAT_TILE_COUNT 2
@@ -511,6 +511,7 @@ extern const u8 hud_tiles[][16];
 
 void tiles_load_pickup_sprites(void) BANKED;
 void tiles_load_item_sprites(void) BANKED;
+void tiles_copy_gift_icon(u8 id, u8 *dst) BANKED;
 void tiles_load_roulette_fx(void) BANKED;
 void tiles_reload_item_fx_bank1(void) BANKED;
 void tiles_load_town_big_sprites(void) BANKED;

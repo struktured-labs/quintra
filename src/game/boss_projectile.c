@@ -154,7 +154,8 @@ typedef char bp_asm_layout[(offsetof(entity_t, x_frac) == 2
     && offsetof(entity_t, y) == 7 && offsetof(entity_t, vx) == 10
     && offsetof(entity_t, vy) == 11 && offsetof(entity_t, state) == 15
     && offsetof(entity_t, hitbox) == 25 && sizeof(ppos_t) == 2
-    && ROOM_W == 20 && ROOM_H == 17) ? 1 : -1];
+    && ROOM_W == 20 && ROOM_H == 17 && ROOM_COLOSSUS_W_PX == 224
+    && ROOM_COLOSSUS_W_TILES == 28) ? 1 : -1];
 
 static u8 bp_x, bp_y, bp_rows;
 
@@ -236,7 +237,20 @@ static u8 bp_edges(entity_t *e) __naked {
         srl a
         srl a
         cp  a, #20
+        jr  c, 21092$
+        ; #1075: past column 19 in a room of at most 224x136 (a Colossus
+        ; arena) every tile a box inside the bounds above can touch is
+        ; floor (room_tile_at_wide: rows 0/16 and column 27 are walls, and
+        ; the bounds already kill a box on them), so scan only columns up
+        ; to 19 instead of paying edges_c's far call per tile.
+        ld  a, (_room_world_height)
+        cp  a, #137            ; ROOM_VIEW_H_PX + 1
         jr  nc, 21091$
+        ld  a, (_room_world_width)
+        cp  a, #225            ; ROOM_COLOSSUS_W_PX + 1
+        jr  nc, 21091$
+        ld  a, #19             ; ROOM_W - 1
+    21092$:
         ld  d, a
         ld  a, (_bp_x)
         srl a
@@ -404,11 +418,14 @@ static u8 bp_move(u8 angle, entity_t *e) __naked {
     __endasm;
 }
 
-static u8 blocked(entity_t *e) {
-    u8 left=e->x>>3, top=e->y>>3;
-    u8 right=(e->x+(e->hitbox>>4)-1)>>3;
-    u8 bottom=(e->y+(e->hitbox&15)-1)>>3;
-    u8 x,y,tile;
+/* #1226: x and y are the shot's position after edges_c's bounds check,
+   which keeps x + width and y + height below the world's 8-px border, so
+   they fit a u8 and the box's tile edges need no i16 arithmetic. */
+static u8 blocked(u8 x, u8 y, u8 hitbox) {
+    u8 left=x>>3, top=y>>3;
+    u8 right=(u8)(x+(hitbox>>4)-1)>>3;
+    u8 bottom=(u8)(y+(hitbox&15)-1)>>3;
+    u8 tile;
     for (y=top;y<=bottom;++y) {
         if (y<ROOM_H && right<ROOM_W) {
             const u8 *cell=&room_tilemap[y][left];
@@ -425,10 +442,11 @@ static u8 blocked(entity_t *e) {
 }
 
 static u8 edges_c(entity_t *e) {
-    u8 width = e->hitbox >> 4, height = e->hitbox & 15;
-    if (e->x < 8 || e->y < 8 || e->x + width > room_world_width - 8
-        || e->y + height > room_world_height - 8) return 1;
-    return blocked(e);
+    u8 hitbox = e->hitbox, width = hitbox >> 4, height = hitbox & 15;
+    i16 x = e->x, y = e->y;
+    if (x < 8 || y < 8 || x + width > room_world_width - 8
+        || y + height > room_world_height - 8) return 1;
+    return blocked((u8)x, (u8)y, hitbox);
 }
 
 static void split_projectile(entity_t *e,u8 idx) {
@@ -473,12 +491,17 @@ static u8 return_motion(entity_t *e,u8 idx,u8 age,u8 angle) {
 
 /* The common tick in SM83: timer and once-per-frame guards, age, the ARC
    turn and WAVE wobble, then bp_move(). Returns 0 alive, 1 kill, 2 run
-   edges_c(), or 3 before touching anything for a SPIRAL/RETURN shot or one
-   entering its split, which bp_update_c() then runs from the top. */
+   edges_c(), or 3 before touching anything for a RETURN shot or one
+   entering its split, which bp_update_c() then runs from the top.
+   #1075: a SPIRAL shot with no split left moves here too (21220$), the
+   same table cells as bp_update_c's spiral; every stage-4 arena shot is
+   one, and the C path cost ~3k clocks a shot a frame. */
 typedef char bp_fast_layout[(offsetof(entity_t, state_timer) == 16
     && offsetof(entity_t, ai_data) == 17 && BOSS_SHOT_ARC == 0
     && BOSS_SHOT_WAVE == 1 && BOSS_SHOT_SPIRAL == 3
-    && BOSS_SHOT_RETURN == 4) ? 1 : -1];
+    && BOSS_SHOT_RETURN == 4 && offsetof(entity_t, x) == 3
+    && offsetof(entity_t, x_pad) == 5 && offsetof(entity_t, y) == 7
+    && offsetof(entity_t, y_pad) == 9 && sizeof(ppos_t) == 2) ? 1 : -1];
 
 static u8 bp_fast(entity_t *e) __naked {
     (void)e;
@@ -498,7 +521,7 @@ static u8 bp_fast(entity_t *e) __naked {
         add hl, de
         ld  a, (hl+)            ; pattern
         cp  a, #3
-        jr  z, 21203$
+        jp  z, 21220$
         cp  a, #4
         jr  z, 21203$
         ld  c, a
@@ -564,12 +587,112 @@ static u8 bp_fast(entity_t *e) __naked {
     21203$:
         ld  a, #3
         ret
+    21220$:                     ; SPIRAL (#1075); hl = &ai_data[2]
+        ld  a, (hl)
+        or  a, a
+        jr  nz, 21203$          ; a split left: bp_update_c
+        ld  hl, #24
+        add hl, de
+        ld  (hl), b             ; ai_data[7] = entity_anim_counter
+        ld  hl, #16
+        add hl, de
+        dec (hl)                ; state_timer--
+        ld  hl, #20
+        add hl, de
+        inc (hl)
+        ld  a, (hl)             ; age
+        ; #1166: the spiral is a function of age >> 2 and row 0 is all
+        ; zeros, so x and y change only at age 1 (onto the pads) and when
+        ; age reaches a multiple of 4. Place and wall-test only then; on
+        ; the other ticks both would rewrite the same position.
+        ld  c, a
+        and a, #3
+        jr  z, 21224$
+        dec c
+        jr  z, 21225$
+        xor a, a
+        ret
+    21225$:
+        inc c
+    21224$:
+        ld  a, c
+        srl a
+        srl a
+        ld  c, a                ; c = age >> 2
+        ld  hl, #17
+        add hl, de
+        add a, (hl)
+        and a, #31
+        ld  b, a                ; b = angle = (ai_data[0] + (age >> 2)) & 31
+        ld  a, c
+        cp  a, #25
+        jr  c, 21221$
+        ld  a, #24              ; forward = min(age >> 2, 24)
+    21221$:
+        ld  l, a                ; hl = spiral_offset[forward]
+        ld  h, #0
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        ld  a, l
+        add a, #<_spiral_offset
+        ld  l, a
+        ld  a, h
+        adc a, #>_spiral_offset
+        ld  h, a
+        push hl
+        ld  a, b
+        add a, l
+        ld  l, a
+        adc a, h
+        sub a, l
+        ld  h, a
+        ld  c, (hl)             ; c = row[angle]
+        pop hl
+        ld  a, b
+        add a, #8
+        and a, #31
+        add a, l
+        ld  l, a
+        adc a, h
+        sub a, l
+        ld  h, a
+        ld  b, (hl)             ; b = row[(angle + 8) & 31]
+        ld  hl, #5
+        add hl, de
+        ld  a, (hl)             ; x = x_pad + (i8)c
+        add a, c
+        dec hl
+        dec hl
+        ld  (hl+), a
+        ld  a, #0
+        adc a, #0
+        bit 7, c
+        jr  z, 21222$
+        dec a
+    21222$:
+        ld  (hl), a
+        ld  hl, #9
+        add hl, de
+        ld  a, (hl)             ; y = y_pad - (i8)b
+        sub a, b
+        dec hl
+        dec hl
+        ld  (hl+), a
+        sbc a, a
+        bit 7, b
+        jr  z, 21223$
+        inc a
+    21223$:
+        ld  (hl), a
+        jp  _bp_edges
     __endasm;
 }
 
 static void bp_update_c(entity_t *e, u8 idx) {
-    u8 age, angle, pattern, split_age, edge;
-    i16 forward;
+    u8 age, angle, pattern, split_age, edge, forward;
     if (!e->state_timer) { entity_kill(idx); return; }
     // A child born later in the table must not receive an extra update.
     if (e->ai_data[7] == entity_anim_counter) return;
@@ -598,11 +721,15 @@ static void bp_update_c(entity_t *e, u8 idx) {
     if (pattern == BOSS_SHOT_WAVE)
         angle = (angle + (sine[(age >> 1) & 31] >> 2)) & 31;
     if (pattern == BOSS_SHOT_SPIRAL) {
+        // #1075: a u8 row index and one row pointer; the i16 index made
+        // SDCC multiply twice per shot per frame. Same table cells.
+        const i8 *row;
         forward = age >> 2;
         if (forward > 24) forward = 24;
+        row = spiral_offset[forward];
         angle = (angle + (age >> 2)) & 31;
-        e->x = (i16)e->x_pad + spiral_offset[forward][angle];
-        e->y = (i16)e->y_pad - spiral_offset[forward][(angle+8)&31];
+        e->x = (i16)e->x_pad + row[angle];
+        e->y = (i16)e->y_pad - row[(angle+8)&31];
         edge = bp_edges(e);
     } else if (pattern == BOSS_SHOT_RETURN) {
         if (!return_motion(e,idx,age,angle)) return;

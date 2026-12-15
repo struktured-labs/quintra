@@ -8,6 +8,7 @@ from pathlib import Path
 from pyboy import PyBoy
 from room_reveal import wait_room_shown  # noqa: E402
 from quintra_vignettes import mute_vignettes, reach_title
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -15,6 +16,9 @@ ROM = Path(os.environ.get('QUINTRA_TEST_ROM', ROOT / "rom/working/quintra.gbc"))
 NOI = ROM.with_suffix(".noi").read_text()
 WILL_OFFSET = 42
 LEVEL_OFFSET = 48
+# Max-Will mastery (player.maxwill_level / maxwill_xp, spec 2026-11-21).
+MAXWILL_OFFSET = 49
+MAXWILL_XP_OFFSET = 50      # u16 little-endian
 WILL_MAX = 90
 ENTITY_SIZE = 28
 
@@ -52,10 +56,13 @@ def put16(pb, address, value):
     pb.memory[address + 1] = (value >> 8) & 0xFF
 
 
-def boot(class_id, clock=None):
+def boot(class_id, clock=None, maxwill=4):
     """Boot into the first room as class_id. clock, when given, pins
     loop_frame_counter at the class-select A, which seeds the run: tests can
-    then judge a chosen dungeon instead of whatever menu timing gives."""
+    then judge a chosen dungeon instead of whatever menu timing gives.
+
+    A run starts at max-Will L1. maxwill (default 4) seeds the cap so the
+    MAX contracts judge the full shipped art; None keeps the run's own."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     press(pb, "start")
@@ -77,6 +84,9 @@ def boot(class_id, clock=None):
     wait_room_shown(pb, after=26, each=mute)
     assert pb.memory[SCREEN] == 5 and pb.memory[PLAYER] == class_id
     mute_vignettes(pb, ROM)
+    if maxwill is not None:
+        pb.memory[PLAYER + MAXWILL_OFFSET] = maxwill
+        put16(pb, PLAYER + MAXWILL_XP_OFFSET, 0)
     return pb
 
 
@@ -271,10 +281,8 @@ def main():
     pb.memory[PLAYER + WILL_OFFSET] = 45
     pb.memory[PLAYER + LEVEL_OFFSET] = 0
     pb.tick(16)
-    pb.memory[0xFF4F] = 1
-    assert tuple(pb.memory[0x9C00 + x] for x in range(12, 16)) == (5,) * 4, \
+    assert tuple(vram(pb, 1, 0x9C00 + 12, 0x9C00 + 16)) == (5,) * 4, \
         "Will bar did not select its independent purple WINDOW palette"
-    pb.memory[0xFF4F] = 0
     colors = set(pb.screen.image.crop((96, 136, 128, 144)).getdata())
     assert (192, 64, 248, 255) in colors, \
         f"partial Will bar is not purple: {colors}"

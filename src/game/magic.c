@@ -1006,7 +1006,8 @@ static u8 cast_ward(void) {
             v4(0x51, 0x23, 12);
             break;
         case 3: { // CURE
-            u8 harm = STATUS_KIND_IS_HARM(player_status_kind);
+            u8 harm = STATUS_KIND_IS_HARM(player_status_kind)
+                || STATUS_PLAYER_TIRED();   // #1293: Cure ends Tired too
             u8 can_heal = !STATUS_PLAYER_HEALING_BLOCKED()
                 && player.hp < player.hp_max;
             if (magic_cure_used || (!can_heal && !harm)) return 0;
@@ -1014,7 +1015,7 @@ static u8 cast_ward(void) {
                 player.hp = (u8)(player.hp + lv_dmg(2) + att);
                 if (player.hp > player.hp_max) player.hp = player.hp_max;
             }
-            if (harm) status_player_cure();
+            if (harm) { status_player_cure(); status_player_rest(); }
             i = cure_iframes[lv];
             if (player.iframes < i) player.iframes = i;
             hud_redraw_hp();

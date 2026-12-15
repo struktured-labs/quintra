@@ -75,6 +75,10 @@ typedef struct {
     u8     curse_flags;
     u8     curse_rooms;
     u8     will_level;    // banked charges; appended for suspend compatibility
+    // Max-Will mastery (will_levels.c): the cap level 1..4 and the XP toward
+    // the next one. Separate from will_level, the banked pips above.
+    u8     maxwill_level;
+    u16    maxwill_xp;
 } player_state_t;
 
 extern player_state_t player;

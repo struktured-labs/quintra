@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 
 from quintra_topology import STAGE_BOSS_ROOM
+from quintra_vram import vram
 from test_shop_surge import boot_shop
 from test_will_max import (
     ENTITIES, PLAYER, SCREEN, addr, boot, clear_arena, press, put16,
@@ -50,11 +51,7 @@ SHADOW_OAM = addr("_shadow_OAM")
 
 
 def vram1_tile(pb, tile):
-    old = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 1
-    data = bytes(pb.memory[0x8000 + tile * 16 + i] for i in range(16))
-    pb.memory[0xFF4F] = old
-    return data
+    return bytes(vram(pb, 1, 0x8000 + tile * 16, 0x8000 + tile * 16 + 16))
 
 
 def assert_antidote_icon(pb, entity, where):
@@ -89,8 +86,7 @@ def poison(pb, ticks):
 
 
 def window_notice(pb):
-    pb.memory[0xFF4F] = 0
-    return tuple(pb.memory[0x9C00 + 10 + i] for i in range(5))
+    return tuple(vram(pb, 0, 0x9C00 + 10, 0x9C00 + 15))
 
 
 def wares(pb, ware=None):

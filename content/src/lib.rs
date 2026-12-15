@@ -67,11 +67,26 @@ mod tests {
         let r = registry();
         assert_eq!(r.n_classes(),        5);   // Wolfkin/Sauran/Corvin/Picsean/Vespine
         assert_eq!(r.n_items(),         28);   // + merchant Boomerang
-        assert_eq!(r.n_enemies(),       51);   // + lane-13 odd bodies (45..50)
+        assert_eq!(r.n_enemies(),       52);   // + lane-13 odd bodies (45..50), Hue Mimic (51)
         assert_eq!(r.n_biomes(),         1);
         assert_eq!(r.n_zelda_overworlds(), 1);
         assert_eq!(r.n_room_templates(), 1);
         assert_eq!(r.n_stages(),         9);   // the whole run, in order
+    }
+
+    #[test]
+    fn only_the_heart_container_raises_max_hp() {
+        // #1276: max HP comes from secrets, and the Iron Heart is the heart
+        // container they pay out. No other item (the Blood Sigil lost its
+        // +1) may grant max HP; docs/balance/heart-sources.md is the table.
+        use quintra_content::{Effect, Stat};
+        let r = registry();
+        let raisers: Vec<&str> = r.items.iter()
+            .filter(|it| it.effects.iter().any(|e| matches!(e,
+                Effect::StatBoost { stat: Stat::Hp, delta } if *delta > 0)))
+            .map(|it| it.name)
+            .collect();
+        assert_eq!(raisers, vec!["Iron Heart"]);
     }
 
     #[test]
@@ -486,8 +501,12 @@ mod tests {
             .any(|stage| stage.enemy_pool.iter().any(|&(enemy, _)| enemy == id));
         for enemy in &r.enemies {
             let id = enemy.id.raw();
+            // The Hue Mimic joins no pool: src/game/hue_mimic.c turns one
+            // pooled body into it in about 1 room in 4 of stages 5-9
+            // (scripts/test_hue_mimic.py checks the placement).
             if id != ids::ENEMY_STONE_SENTINEL.raw()
                 && id != ids::ENEMY_STAGE_REAPER.raw()
+                && id != ids::ENEMY_HUE_MIMIC.raw()
             {
                 assert!(pooled(id), "enemy {} ({}) is unreachable from every stage pool",
                     id, enemy.name);

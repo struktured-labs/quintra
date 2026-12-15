@@ -130,7 +130,7 @@ void crux_tick(void) BANKED {
     if (inside && !rime_charge && !room_freeze_beats
         && hero_on(PX(CRUX_PED_X), PY(CRUX_PED_Y))) {
         rime_charge = 1;
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_STEP);
     }
 
     if (!crux_key && hero_on(PX(CRUX_KEY_X), PY(CRUX_KEY_Y))) {
@@ -145,12 +145,9 @@ void crux_tick(void) BANKED {
         crux_paint(1);
         sfx_play(SFX_PUZZLE);
         room_shake(1, 18);
-        // One Pack tool charge, as a mandatory puzzle pays, and one relic
-        // from the ordinary drop table for the two fights.
-        pickup_spawn_item((u8)(22 + (u8)run_state.run_seed % 3),
-            (i16)PX(15), (i16)PY(15));
-        pickup_spawn_item((u8)(10 + (u8)(run_state.run_seed >> 8) % 10),
-            (i16)PX(15), (i16)PY(17));
+        // One Pack tool charge and one relic for the two fights (bank 13:
+        // this bank sits at its floor).
+        pickup_crux_rewards(PX(15), PY(15));
     }
 
     if (crux_fight && !entity_enemy_count) {

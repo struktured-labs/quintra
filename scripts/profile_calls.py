@@ -19,7 +19,8 @@ speed); LY and DIV read from a hook are not reliable mid-frame clocks.
 The scenario names are the ones scripts/perf_survey.py uses: "boss N"
 (0-based stage) runs that survey's phase-2 boss setup; "maxwill N"
 (class id) its max-Will art over eight foes; "crowd N" N crawlers; "claw N"
-#763's Hornet ring.
+#763's Hornet ring; "court N" (class id) the stage-9 court room 194 with its
+18 hostiles (#1194, court_frame_time.py's fixture).
 """
 import argparse
 import collections
@@ -284,7 +285,7 @@ def scenario_crowd(n):
 
 def main(argv):
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["boss", "claw", "maxwill", "crowd"])
+    ap.add_argument("kind", choices=["boss", "claw", "maxwill", "crowd", "court"])
     ap.add_argument("arg", type=int)
     ap.add_argument("--frames", type=int, default=300)
     ap.add_argument("--top", type=int, default=40)
@@ -295,6 +296,8 @@ def main(argv):
 
     if a.kind == "claw":
         pb, ps, step = scenario_claw(a.arg)
+    elif a.kind == "court":
+        pb, ps, step = scenario_court(a.arg)
     elif a.kind == "crowd":
         pb, ps = scenario_crowd(a.arg)
         step = ps.keep_alive
@@ -335,6 +338,39 @@ def main(argv):
         print(f"\n-- children of {parent} (incl% of all frames) --")
         for c, v in kids[:20]:
             print(f"  {c:38s} {100 * v / total:7.2f}")
+
+
+def scenario_court(class_id):
+    """#1194: the stage-9 court, room 194, with its 18 hostiles; the hero
+    held on its arrival spot (court_frame_time.py's fixture), turning and
+    firing by frame. Returns a per-frame step for the loop."""
+    import types
+    from pathlib import Path as _P
+    import court_frame_time as cft
+    from quintra_pass_input import default_keys
+    pb, addrs = cft.enter_court(_P(NOI).with_suffix(".gbc").resolve(), class_id)
+    mem, pl, lfc = pb.memory, addrs["_player"], addrs["_loop_frame_counter"]
+    home = bytes(mem[pl + 9:pl + 13])
+    names = {0x01: "right", 0x02: "left", 0x04: "up", 0x08: "down", 0x10: "a"}
+    state = {"f": 0, "held": 0}
+
+    def step(pb):
+        f = state["f"]
+        state["f"] = f + 1
+        cft.hold_hero(mem, pl, home)
+        keys = default_keys(f)
+        for bit, name in names.items():
+            if keys & bit and not state["held"] & bit:
+                pb.button_press(name)
+            elif state["held"] & bit and not keys & bit:
+                pb.button_release(name)
+        state["held"] = keys
+
+    ps = types.SimpleNamespace(loops=lambda pb: mem[lfc] | mem[lfc + 1] << 8)
+    for _ in range(60):
+        step(pb)
+        pb.tick()
+    return pb, ps, step
 
 
 def line_mode(pb, ps, a, step):

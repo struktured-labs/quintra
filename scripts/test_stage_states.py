@@ -10,6 +10,7 @@ from pathlib import Path
 from quintra_pyboy_env import (
     ACTION_DOWN, ACTION_LEFT, ACTION_RIGHT, ACTION_UP, QuintraPyBoyEnv,
 )
+from quintra_vram import vram
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, VILLAGE_ROOM, dungeon_direction,
     dungeon_size,
@@ -116,8 +117,7 @@ def main() -> None:
                 assert env.pb is not None
                 assert ((env.pb.memory[rs + 23] | env.pb.memory[rs + 24] << 8)
                         & (1 << (stage - 1))), f"{state.name}: missing Rift Sigil"
-                env.pb.memory[0xFF4F] = 0
-                visible = [env.pb.memory[0x9800 + y * 32 + x]
+                visible = [vram(env.pb, 0, 0x9800 + y * 32 + x)
                            for y in range(18) for x in range(20)]
                 assert all(tile in visible for tile in range(72, 76)), \
                     f"{state.name}: sanctuary gate is not marked"

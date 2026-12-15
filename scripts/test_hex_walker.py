@@ -15,7 +15,7 @@ def main():
         pb.tick()
         xs.append(pos(pb, e, OFF_X))
         ys.append(pos(pb, e, OFF_Y))
-        phases.add(pb.memory[e + OFF_AI2])
+        phases.add(pb.memory[e + OFF_AI2] & 3)   # #1279: bits 2-4 hold the locked lane
         bolts = max(bolts, sum(
             1 for i in range(32)
             if pb.memory[ENTITIES + i * ENTITY_SIZE] == 1

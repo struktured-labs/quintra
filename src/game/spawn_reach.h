@@ -11,6 +11,11 @@ void mark_spawn_reachable(void) BANKED;
 void mark_enemy_spawn_reachable(void) BANKED;
 void clear_spawn_reachable(void) BANKED;
 
+// Spawn eid on the nearest 2x2 cell to (preferred_x, preferred_y) that is in
+// the component mark_spawn_reachable() marked and clear of every live enemy;
+// 0xFF when none. Consumes no RNG. Uses the queue's bytes 0..63 (below).
+u8 spawn_reachable_enemy(u8 eid, u8 preferred_x, u8 preferred_y) BANKED;
+
 // Move a pixel-space reward origin onto the nearest safe 16x16 footprint in
 // that component. This is deliberately a cold, major-treasure path: ordinary
 // enemy coins already originate from reachable enemies and must not pay for a
@@ -28,6 +33,8 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 // is 680 bytes that only mark_spawn_reachable touches, inside one call, so
 // screens that never build a room borrow its head instead of owning WRAM:
 //   bytes   0..63   intro.c fade buffer (in_cur)
+//   bytes   0..63   also spawn_reachable_enemy's enemy origins, inside one
+//                   call after the flood (#1192)
 //   bytes  64..183  class select palette rows (cs_row_names, cs_row_stats)
 //   bytes 184..194  dungeon Compass view and scroll state (map_frame.h)
 //   byte   195      class select selected-name length (#282 freed its byte)
@@ -60,6 +67,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   #925): built and read only inside one shot sweep
 //                   (combat_player_shots), which never builds a room, and
 //                   dropped before every hit, whose reward snap may flood
+//   bytes 608..613  also the boss arena's threat cues (boss_arena.h, #1301):
+//                   set only in a boss room (never a Kennel) and cleared on
+//                   every room build; the Kennel rebuilds them on entry
 //   bytes 608..619  the Kite Kennel's room state (kite_room.h, #995): the
 //                   flood never queues past byte 607 and the fit maps run
 //                   only in Riftwild builds, which never host a Kennel;
@@ -69,6 +79,19 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   rebuilt by tone_prepare on every entry to its room, and
 //                   below byte 608 the flood holds every cell it can queue;
 //                   the Riftwild fit maps above never build a dungeon room
+//   bytes 642..645  the scrolling boss arena's camera state (boss_arena.h,
+//                   #1301): set by boss_arena_begin in a boss room and
+//                   cleared on every boss-room entry; a Riftwild room (the
+//                   fit maps' only user) is never a boss room
+//   bytes 646..666  the huge Golem's / Hydra's parts, statue flag and box,
+//                   clock and tile-load flag
+//                   (golem_huge.h, hydra_huge.h, #1306): written when the
+//                   stage-6 or stage-7 Colossus spawns and read only while it lives;
+//                   above byte 607 the flood never queues, and the Riftwild
+//                   fit maps never build a Colossus arena
+//   bytes 668..671  the boss arena's part body (boss_arena.h, #1301): past
+//                   the fit maps and short of the flood pointers, so no
+//                   other borrower writes them; cleared on every room build
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood
@@ -91,6 +114,7 @@ extern u16 reach_queue[];
 #define SCRATCH_FIT_MAPS    ((u8 *)reach_queue + 364)
 #define SCRATCH_CUT_LIST    ((u8 *)reach_queue + 364)
 #define SCRATCH_KITE        ((u8 *)reach_queue + 608)
+#define SCRATCH_GOLEM       ((u8 *)reach_queue + 646)
 #define SCRATCH_VIGNETTE    ((u8 *)reach_queue + 364)
 
 #endif

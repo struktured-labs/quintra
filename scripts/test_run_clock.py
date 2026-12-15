@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_vram import vram
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -64,12 +65,10 @@ def assert_menu_palette_contract(pb, button):
     lcdc = pb.memory[0xFF40]
     bg_map = 0x9C00 if lcdc & 0x08 else 0x9800
     pb.memory[0xFF40] = lcdc & 0x7F
-    pb.memory[0xFF4F] = 1
     attrs = {
-        pb.memory[bg_map + y * 32 + x]
+        vram(pb, 1, bg_map + y * 32 + x)
         for y in range(18) for x in range(20)
     }
-    pb.memory[0xFF4F] = 0
     pb.memory[0xFF40] = lcdc
     # The framed Pack deliberately uses four semantic bands: neutral body,
     # gold headings, blue equipment, and violet quest/tools. The SELECT field

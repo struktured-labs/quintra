@@ -31,16 +31,29 @@ def main():
     pb.memory[serpent + 21] = 0
     serpent_before = pos(pb, serpent)
     samples = []
+    # The diagonal check reads one sample per game frame, taken as room_draw
+    # starts (after every entity's update). A per-tick sample can pair one
+    # frame's east step with the next frame's south step when a tick
+    # boundary falls between the frame counter and the Serpent's update
+    # (#1317: the same cardinal path, one tick of phase apart).
+    room_draw = addr("_room_draw")
+    frames = []
+    pb.hook_register(room_draw >> 16, room_draw & 0xFFFF,
+                     lambda out: out.append(pos(pb, serpent)), frames)
     for _ in range(240):
         pb.memory[PL + 15] = 255
         samples.append(pos(pb, serpent))
         pb.tick()
+    pb.hook_deregister(room_draw >> 16, room_draw & 0xFFFF)
     sx, sy = pos(pb, serpent)
     serpent_after = (sx, sy)
+    assert len(frames) >= 180, f"room_draw ran {len(frames)} times in 240 ticks"
     deltas = [(abs(b[0] - a[0]), abs(b[1] - a[1]))
-              for a, b in zip(samples, samples[1:])]
+              for a, b in zip(frames, frames[1:])]
     assert all(not (dx and dy) for dx, dy in deltas), (
         "Serpent cut diagonally instead of following cardinal spiral legs")
+    assert sum(1 for dx, dy in deltas if dx or dy) >= 60, (
+        "Serpent barely moved; the diagonal check judged nothing")
     assert min(y for _, y in samples) <= 17, (
         f"Serpent never reached its first north corner: {serpent_before}->{serpent_after}")
     assert max(x for x, _ in samples) >= 90, (
@@ -49,8 +62,7 @@ def main():
         "Serpent spiral lost one of its axes")
     pb.stop(save=False)
 
-    # Stage 8's Hydra retains the late-game wall weave as its independent
-    # movement gimmick.
+    # A bounce probe: the core is displaced and set moving NE.
     def bounce_steps(stage):
         pb, boss = enter_boss(stage, keep_open=True)
         put16(pb, boss + 3, 64)
@@ -64,8 +76,10 @@ def main():
         pb.stop(save=False)
         return sum(a != b for a, b in zip(samples, samples[1:]))
 
+    # #1306: the huge Hydra's core is pinned in its coil (its heads strike
+    # instead, test_huge_hydra), so even a displaced core does not weave.
     hydra_steps = bounce_steps(7)
-    assert hydra_steps >= 2, f"Hydra stopped weaving ({hydra_steps} moves)"
+    assert hydra_steps <= 1, f"Hydra core weaves ({hydra_steps} moves)"
 
     # Stage 3 is now five independent Kilnbacks. A fake wheel must resolve
     # into multi-axis positions before the next patterns replace it with a
@@ -187,7 +201,7 @@ def main():
 
     print(f"[boss-motion] PASS Serpent cardinal spiral "
           f"{serpent_before}->{serpent_after}; "
-          f"Hydra weave {hydra_steps} beats; five-body Wheel + descending Kiln Press; "
+          f"Hydra core pinned ({hydra_steps} re-pins); five-body Wheel + descending Kiln Press; "
           f"Spider blink {leap}px/{flank}px flank + four-lane web; "
           f"Mire recovery 34; Hydra recovery 30")
 
