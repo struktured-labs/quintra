@@ -99,16 +99,21 @@ def main():
     # 2. The core is fixed on the sun-heart, through phase changes too.
     home = (ent16(pb, boss, 3), ent16(pb, boss, 7))
     assert TORSO[0] <= home[0] and home[0] + 32 <= TORSO[0] + TORSO[2], home
-    seen_states, line_max = set(), 0
+    seen_states, line_max, tells, prev_tell = set(), 0, 0, 0
     for f in range(400):
         hold_safe(pb)
         pb.tick()
+        tell = pb.memory[boss + 24]           # ai_data[7]: flash / volley tell
+        tells += tell > prev_tell            # a fresh arming
+        prev_tell = tell
         assert (ent16(pb, boss, 3), ent16(pb, boss, 7)) == home, f"core moved at {f}"
         seen_states |= {fist(pb, 0)[FS] & 0x7F, fist(pb, 1)[FS] & 0x7F}
         line_max = max(line_max, oam_line_max(pb))
         if f == 200:
             pb.screen.image.save(SHOTS / "huge-golem-fight.png")
     assert {TRACK, DROP, LANDED}.issubset(seen_states), seen_states
+    # The volley tell re-arms only once the draw has counted the last down.
+    assert tells >= 2, f"the volley tell armed {tells} time(s) in 400 frames"
     assert line_max <= 10, f"{line_max} sprites on one line"
 
     # 3. The statue is a wall: walking north from under it stops at its foot.

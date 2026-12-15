@@ -62,8 +62,7 @@ def main():
         "Serpent spiral lost one of its axes")
     pb.stop(save=False)
 
-    # Stage 8's Hydra retains the late-game wall weave as its independent
-    # movement gimmick.
+    # A bounce probe: the core is displaced and set moving NE.
     def bounce_steps(stage):
         pb, boss = enter_boss(stage, keep_open=True)
         put16(pb, boss + 3, 64)
@@ -77,8 +76,10 @@ def main():
         pb.stop(save=False)
         return sum(a != b for a, b in zip(samples, samples[1:]))
 
+    # #1306: the huge Hydra's core is pinned in its coil (its heads strike
+    # instead, test_huge_hydra), so even a displaced core does not weave.
     hydra_steps = bounce_steps(7)
-    assert hydra_steps >= 2, f"Hydra stopped weaving ({hydra_steps} moves)"
+    assert hydra_steps <= 1, f"Hydra core weaves ({hydra_steps} moves)"
 
     # Stage 3 is now five independent Kilnbacks. A fake wheel must resolve
     # into multi-axis positions before the next patterns replace it with a
@@ -200,7 +201,7 @@ def main():
 
     print(f"[boss-motion] PASS Serpent cardinal spiral "
           f"{serpent_before}->{serpent_after}; "
-          f"Hydra weave {hydra_steps} beats; five-body Wheel + descending Kiln Press; "
+          f"Hydra core pinned ({hydra_steps} re-pins); five-body Wheel + descending Kiln Press; "
           f"Spider blink {leap}px/{flank}px flank + four-lane web; "
           f"Mire recovery 34; Hydra recovery 30")
 

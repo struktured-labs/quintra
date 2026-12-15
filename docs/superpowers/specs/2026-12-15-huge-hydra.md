@@ -1,0 +1,71 @@
+# Huge Hydra (#1306 part B)
+
+The Bloodmoon Colossus (stage index 7, skin 7) becomes a coil of BG tiles
+under the north wall with three sprite heads on sprite necks, in place of the
+weaving 48x32 sprite. Part A, the huge Golem
+(`2026-12-15-huge-golem.md`), set the pattern; this spec lists what differs.
+
+## Shape
+
+- **Coil**: `HH_W x HH_H` = 12 x 5 tiles of bank-1 BG, centred under the
+  north wall (`HH_X0 = (28 - HH_W) / 2`, `HH_Y0 = 1`). Drawn straight to
+  VRAM by `hydra_huge_stamp`, called from `golem_huge_stamp` (itself at the
+  end of `room_draw_tilemap`). It is not in `room_tilemap`, so procgen
+  parity is untouched. Tile ids are the Golem's (40..54, 9..20, 55..63);
+  the two never share an arena. BG palettes 5 and 6 carry the floor's main
+  shade as colour 0 and the Bloodmoon ramp as 1..3, re-asserted every 8
+  ticks because arena fades restore the stage palettes.
+- **Heads**: three 16x16 OBJ (idle and strike poses) on four 8x8 neck
+  segments each, hung from roots along the coil's bottom edge. 8 OBJ a
+  head, 24 at most; `test_huge_hydra` measures at most 8 on one line. The
+  head tiles go to bank-1 OBJ 40..48 on the first tick and every 64 ticks
+  after (a stage identity reload can replace them).
+- **Core**: the entity that owns HP, the bar, the acts and the volleys is
+  pinned at the coil's heart every tick and never drawn. `boss_motion_tick`
+  returns early for skin 7.
+
+## Play
+
+- The heads take turns: one at a time aims (drifts over the hero, then
+  holds still for 10 frames), lunges down to where the hero stood, bites
+  for 10 frames, and draws back. Only a lunging or biting head hurts on
+  touch.
+- Shots hurt the core only on a living head (`hydra_huge_shot`, via
+  `large_boss_shot_overlap`). The coil itself and the hidden core do not
+  take hits.
+- Act II withers the left head and Act III the right one. The middle head
+  rages through Act IV (shorter rests and aims).
+- The Three Heads volley (`finale_acts.c` `hydra_heads`) now fires one lane
+  from each living head's mouth, so it thins as heads wither.
+- The coil is a wall to the hero while the Hydra lives and scenery after the
+  kill, through the Golem's statue flag. That flag now records the skin and
+  the box (`gh_statue_skin`, `gh_box_*`).
+
+## Scratch
+
+Both bosses borrow `spawn_reach.h` bytes 646..666 (`SCRATCH_GOLEM`). The
+Hydra uses 0..11 for its heads (x, y, state, timer each). The shared bytes
+are 12..18 (the statue flag, its room, the skin and the box), 19 (the clock)
+and 20 (OBJ tiles loaded).
+
+## Art
+
+`scripts/gen_hydra_huge_art.py` reads `assets/hydra_huge/` (`body_left.png`
+mirrored, `head.png` with two poses, `neck.png`) and emits
+`src/render/hydra_huge_gen.{c,h}` (bank 43). `--placeholder` cuts the PNGs
+from the old 48x32 Hydra, and `--check` gates drift. Final art comes from the
+sprite-eval pipeline with no code change.
+
+## Tests
+
+`scripts/test_huge_hydra.py` (PyBoy) covers:
+
+- coil tiles and attributes;
+- the core stays fixed;
+- one strike at a time;
+- the ten-sprite line cap;
+- the coil blocks the hero;
+- a bite does damage and an idle or aiming head does not;
+- shots planted on the bare coil and on the core do nothing, and shots at
+  the middle head hurt (a mutant that takes every shot fails the test);
+- heads wither by act.

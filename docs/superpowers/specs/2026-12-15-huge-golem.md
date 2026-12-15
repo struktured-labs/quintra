@@ -38,8 +38,11 @@ Rush review mockup (`huge_golem.png`).
 
 No new WRAM (the stack reserve is at its floor). The Golem is a large boss:
 `large_boss_index` points at its core, so the shot, contact, draw and bar
-plumbing that already special-cases large bosses carries it. Fist state is
-14 bytes of the spawn-reach queue at 646..659 (`SCRATCH_GOLEM`; 642..645 are the arena camera's, #1317): the flood
+plumbing that already special-cases large bosses carries it. Fist state
+lives in the spawn-reach queue at 646..666 (`SCRATCH_GOLEM`; 642..645 are
+the arena camera's, #1317): the fists use bytes 0..9, and bytes 12..20 hold
+the statue flag, its room, skin and box, the clock and the tile-load flag,
+which the huge Hydra shares (`2026-12-15-huge-hydra.md`). The flood
 never queues past byte 607, and the Riftwild fit maps that reach 667 never
 build a dungeon room. It is rebuilt when the boss spawns.
 

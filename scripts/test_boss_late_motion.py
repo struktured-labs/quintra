@@ -2,7 +2,8 @@
 """Late-phase locomotion stays with each boss, and Void's blast matches its marks.
 
 The retired shared stepper is simulated here so the east-wall bias stays
-visible. Live rooms then check Spider, Hydra, Crystal, Void anchors, the
+visible. Live rooms then check Spider, the Hydra's pinned core, Crystal,
+Void anchors, the
 Event Horizon boundary, Reaper's linked fan, and the warp-flash duty cycle.
 """
 from test_boss_identity import EN, PL, addr, enter_boss, put16
@@ -83,14 +84,10 @@ def main():
                for a, b in zip(spider, spider[1:])), \
         f"Spider late phase never blinked: {spider[0]} -> {spider[-1]}"
     assert spider[-1][0] < 200, f"Spider pinned east: {spider[-1]}"
-    # One step per five beats across the 224px Colossus arena: measured,
-    # the first y reflection is at frame 438 and the east-wall x reflection
-    # (x=201) at frame 913, so 400 frames never reached a wall.
-    hydra = track(7, 1000)
-    dx = [b[0] - a[0] for a, b in zip(hydra, hydra[1:])]
-    assert any(step > 0 for step in dx) and any(step < 0 for step in dx), \
-        f"Hydra late phase lost its bounce: {hydra[0]} -> {hydra[-1]}"
-    assert hydra[-1][0] < 200, f"Hydra pinned east: {hydra[-1]}"
+    # #1306: the huge Hydra's core is pinned in its coil; its heads move
+    # (test_huge_hydra), so the late phase must keep the core in place.
+    hydra = track(7, 300)
+    assert len(set(hydra)) == 1, f"Hydra core left its coil: {set(hydra)}"
     crystal = track(0, 220)
     wells = {(24, 48), (96, 32), (176, 72)}
     assert wells.intersection(crystal), f"Crystal left its wells: {set(crystal)}"
