@@ -1,4 +1,4 @@
-#pragma bank 40
+#pragma bank 44
 // Bomber death burst. Lives outside bank 3 so combat.c only pays for a call.
 
 #include <gb/gb.h>

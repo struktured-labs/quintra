@@ -12,7 +12,11 @@ there the pilot alone drives; nothing else writes WRAM:
                   chamber (lane 6's #1068 repro, Easy)
   s1 rune         stage 1, seed 0x54B82DF1, room 12: a Waystone Rune phrase
                   whose room seed picks the falling order (the pilot guesses
-                  rising and learns from a dark plate)
+                  rising and learns from a dark plate), its guards retired
+                  at the start: the seeded court mirror (deep-puzzles PR)
+                  puts the opening plate beside the guard pack, and the
+                  fight, not the solver, then carried the hero out of the
+                  north door
   s2 prism        stage 2, seed 0x7A11C0DE, room 27: a Waystone Prism Toggle,
                   its guards retired at the start (the inmate stays penned)
 
@@ -46,7 +50,7 @@ CASES = (
     ("rime-0BADF00D prism", ("rime", 0x0BADF00D, "easy"), 33, pp.PUZZLE_PRISM, 1600),
     # stage index, seed, local cell, difficulty: room = STAGE_START + cell
     # Seeds from test_prism_toggle's search (quintra_topology.puzzle_slot_kind).
-    ("s1 rune", ("room", 0, 0x54B82DF1, 12, "normal", False), 12, pp.PUZZLE_RUNE, 3000),
+    ("s1 rune", ("room", 0, 0x54B82DF1, 12, "normal", True), 12, pp.PUZZLE_RUNE, 3000),
     ("s2 prism", ("room", 1, 0x7A11C0DE, 7, "normal", True), 27, pp.PUZZLE_PRISM, 3000),
 )
 
@@ -56,7 +60,7 @@ def room_start(stage: int, seed: int, cell: int, difficulty: str,
     """Enter the seeded puzzle room itself, as qa_sweep's rime tasks do.
 
     solver_only retires every hostile but the Prism's penned inmate once, at
-    the start: this case tests the solver, and whether the pilot wins the
+    the start: these cases test the solver, and whether the pilot wins the
     guard fight first moved with frame timing (#1107 left the hero pinned at
     1 HP beside a guard it never kills). The Rime case keeps its guards."""
     import test_stage_archetypes as tsa

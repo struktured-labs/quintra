@@ -2,6 +2,7 @@
 """Cinder Rex (48x32) opens its jaw on the wind-up and strides on the lunge."""
 from test_boss_identity import enter_boss
 from test_colossal_cinder import CINDER_PHASE, keep_alive
+from quintra_vram import vram
 
 BANK = 0x08
 
@@ -42,9 +43,8 @@ def main():
     assert (0, 0) in seen and (1, 0) in seen, f"idle rows vanished: {sorted(seen)}"
 
     pb.memory[0xFF40] &= 0x7F
-    pb.memory[0xFF4F] = 1
-    idle = bytes(pb.memory[0x8000 + 64 * 16:0x8000 + 88 * 16])
-    pose = bytes(pb.memory[0x8000 + 88 * 16:0x8000 + 112 * 16])
+    idle = bytes(vram(pb, 1, 0x8000 + 64 * 16, 0x8000 + 88 * 16))
+    pose = bytes(vram(pb, 1, 0x8000 + 88 * 16, 0x8000 + 112 * 16))
     differ = sum(a != b for a, b in zip(idle, pose))
     pb.stop(save=False)
     assert any(idle) and any(pose), "rex bank-1 tiles were never uploaded"

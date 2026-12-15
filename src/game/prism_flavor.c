@@ -14,9 +14,15 @@
 #include "game/run_state.h"
 #include "render/tiles.h"
 
-// Goal-pocket flood scratch. Kept off the stack: a 132-byte local would
-// blow the Game Boy call stack during room prepare.
-static u8 prism_marked[PRISM_H][PRISM_W];
+// Goal-pocket flood marks live in bit 7 of prism_class (#1344): a 132-byte
+// array here cost the WRAM the stack needs, and a local would blow the call
+// stack during room prepare. PRISM_CLASS_* are 0..4, so the bit is free;
+// prism_mark_goal_pocket() clears every mark before it returns, so no other
+// reader (render attrs, strike, tick) ever sees one.
+#define POCKET_MARK 0x80
+#define prism_marked(y, x) (prism_class[(y)][(x)] & POCKET_MARK)
+#define prism_mark(y, x) (prism_class[(y)][(x)] |= POCKET_MARK)
+#define prism_cls(y, x) ((u8)(prism_class[(y)][(x)] & (u8)~POCKET_MARK))
 
 static u8 prism_inmate_ok(u8 id) {
     return (u8)(id == ENEMY_BLUE_CRAWLER
@@ -31,7 +37,7 @@ static u8 prism_inmate_ok(u8 id) {
 static u8 prism_is_pocket_floor(u8 lx, u8 ly) {
     u8 cls, tile;
     if (lx >= PRISM_W || ly >= PRISM_H) return 0;
-    cls = prism_class[ly][lx];
+    cls = prism_cls(ly, lx);
     tile = room_tilemap[(u8)(PRISM_Y0 + ly)][(u8)(PRISM_X0 + lx)];
     if (tile == BGT_WALL || tile == BGT_PILLAR) return 0;
     if (cls == PRISM_CLASS_ORB || cls == PRISM_CLASS_AMBER
@@ -39,32 +45,32 @@ static u8 prism_is_pocket_floor(u8 lx, u8 ly) {
     return 1;
 }
 
-static void prism_mark_goal_pocket(void) {
+static void prism_mark_goal_pocket_marked(void) {
     u8 x, y, changed, lx, ly;
     for (y = 0; y < PRISM_H; ++y)
         for (x = 0; x < PRISM_W; ++x)
-            prism_marked[y][x] = (u8)(prism_class[y][x] == PRISM_CLASS_GOAL);
+            if (prism_cls(y, x) == PRISM_CLASS_GOAL) prism_mark(y, x);
     changed = 1;
     while (changed) {
         changed = 0;
         for (y = 0; y < PRISM_H; ++y) {
             for (x = 0; x < PRISM_W; ++x) {
-                if (!prism_marked[y][x]) continue;
+                if (!prism_marked(y, x)) continue;
                 if (x && prism_is_pocket_floor((u8)(x - 1), y)
-                    && !prism_marked[y][x - 1]) {
-                    prism_marked[y][x - 1] = 1; changed = 1;
+                    && !prism_marked(y, x - 1)) {
+                    prism_mark(y, x - 1); changed = 1;
                 }
                 if ((u8)(x + 1) < PRISM_W && prism_is_pocket_floor((u8)(x + 1), y)
-                    && !prism_marked[y][x + 1]) {
-                    prism_marked[y][x + 1] = 1; changed = 1;
+                    && !prism_marked(y, x + 1)) {
+                    prism_mark(y, x + 1); changed = 1;
                 }
                 if (y && prism_is_pocket_floor(x, (u8)(y - 1))
-                    && !prism_marked[y - 1][x]) {
-                    prism_marked[y - 1][x] = 1; changed = 1;
+                    && !prism_marked(y - 1, x)) {
+                    prism_mark(y - 1, x); changed = 1;
                 }
                 if ((u8)(y + 1) < PRISM_H && prism_is_pocket_floor(x, (u8)(y + 1))
-                    && !prism_marked[y + 1][x]) {
-                    prism_marked[y + 1][x] = 1; changed = 1;
+                    && !prism_marked(y + 1, x)) {
+                    prism_mark(y + 1, x); changed = 1;
                 }
             }
         }
@@ -77,7 +83,7 @@ static void prism_mark_goal_pocket(void) {
     prism_inmate_ty = 0xFF;
     for (y = 0; y < PRISM_H; ++y) {
         for (x = 0; x < PRISM_W; ++x) {
-            if (!prism_marked[y][x]) continue;
+            if (!prism_marked(y, x)) continue;
             lx = (u8)(PRISM_X0 + x);
             ly = (u8)(PRISM_Y0 + y);
             if (lx < prism_pocket_x0) prism_pocket_x0 = lx;
@@ -91,12 +97,12 @@ static void prism_mark_goal_pocket(void) {
     // fall back to the non-goal floor cell farthest from every seal tile.
     for (y = 0; y + 1 < PRISM_H; ++y) {
         for (x = 0; x + 1 < PRISM_W; ++x) {
-            if (!prism_marked[y][x] || !prism_marked[y][x + 1]
-                || !prism_marked[y + 1][x] || !prism_marked[y + 1][x + 1]) continue;
-            if (prism_class[y][x] == PRISM_CLASS_GOAL
-                || prism_class[y][x + 1] == PRISM_CLASS_GOAL
-                || prism_class[y + 1][x] == PRISM_CLASS_GOAL
-                || prism_class[y + 1][x + 1] == PRISM_CLASS_GOAL)
+            if (!prism_marked(y, x) || !prism_marked(y, x + 1)
+                || !prism_marked(y + 1, x) || !prism_marked(y + 1, x + 1)) continue;
+            if (prism_cls(y, x) == PRISM_CLASS_GOAL
+                || prism_cls(y, x + 1) == PRISM_CLASS_GOAL
+                || prism_cls(y + 1, x) == PRISM_CLASS_GOAL
+                || prism_cls(y + 1, x + 1) == PRISM_CLASS_GOAL)
                 continue;
             prism_inmate_tx = (u8)(PRISM_X0 + x);
             prism_inmate_ty = (u8)(PRISM_Y0 + y);
@@ -108,13 +114,13 @@ static void prism_mark_goal_pocket(void) {
         for (y = 0; y < PRISM_H; ++y) {
             for (x = 0; x < PRISM_W; ++x) {
                 u8 gy, gx, d, min_d;
-                if (!prism_marked[y][x]) continue;
-                if (prism_class[y][x] == PRISM_CLASS_GOAL) continue;
+                if (!prism_marked(y, x)) continue;
+                if (prism_cls(y, x) == PRISM_CLASS_GOAL) continue;
                 min_d = 0xFF;
                 for (gy = 0; gy < PRISM_H; ++gy) {
                     for (gx = 0; gx < PRISM_W; ++gx) {
                         u8 dx, dy;
-                        if (prism_class[gy][gx] != PRISM_CLASS_GOAL) continue;
+                        if (prism_cls(gy, gx) != PRISM_CLASS_GOAL) continue;
                         dx = (gx > x) ? (u8)(gx - x) : (u8)(x - gx);
                         dy = (gy > y) ? (u8)(gy - y) : (u8)(y - gy);
                         d = (u8)(dx + dy);
@@ -129,6 +135,15 @@ static void prism_mark_goal_pocket(void) {
             }
         }
     }
+}
+
+// The flood above returns from several places; clearing here covers all.
+static void prism_mark_goal_pocket(void) {
+    u8 x, y;
+    prism_mark_goal_pocket_marked();
+    for (y = 0; y < PRISM_H; ++y)
+        for (x = 0; x < PRISM_W; ++x)
+            prism_class[y][x] &= (u8)~POCKET_MARK;
 }
 
 static u8 prism_body_in_chamber(u8 idx) {

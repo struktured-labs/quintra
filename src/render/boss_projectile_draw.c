@@ -14,6 +14,15 @@
 // stack shuffling); this keeps the per-cell cost to a few register moves.
 static u8 bp_yx[8];
 static u8 bp_t, bp_p, bp_n;
+// #1243: a converging orb ring puts 8 identical orbs within a few pixels of
+// one point: 8 OBJs on the same lines beside the stage-9 Colossus row, and
+// the hardware dropped 1-2 of them anyway. Ring orbs sit in consecutive
+// slots, so a one-cell shot whose cell would land within 2 px of the cell
+// just drawn (shadow_OAM[oam - 1], this frame's build) with the same tile and
+// attributes is drawn as nothing: it would overlap that orb exactly. A skip
+// leaves oam where it was, so the next orb is judged against the last one
+// kept. Draw only: hitboxes are untouched. The draw order rotates each
+// frame, so which copy is kept rotates too. No WRAM (it is full).
 
 static void bp_emit(u8 *p) __naked {
     p;  /* DE */
@@ -136,6 +145,45 @@ u8 boss_projectile_draw(entity_t *e, u8 oam, u8 x, u8 y) BANKED __naked {
         add hl, de
         ld  a, (hl)
         ld  (_bp_t), a
+        ld  a, (_bp_n)          ; #1243: a one-cell shot that would sit on
+        dec a                   ; the cell just drawn (same tile and attr,
+        jr  nz, 30010$          ; within 2 px) is drawn as nothing
+        ldhl sp, #8
+        ld  a, (hl)             ; oam
+        or  a, a
+        jr  z, 30010$
+        dec a
+        add a, a
+        add a, a
+        add a, #2
+        ld  l, a
+        ld  h, #>(_shadow_OAM)  ; hl = &cell[oam - 1].tile
+        ld  a, (_bp_t)
+        cp  a, (hl)
+        jr  nz, 30010$
+        inc l
+        ld  a, (_bp_p)
+        cp  a, (hl)
+        jr  nz, 30010$
+        dec l
+        dec l
+        ld  a, (hl-)            ; its x
+        ld  b, (hl)             ; its y
+        ldhl sp, #9
+        sub a, (hl)             ; x
+        add a, #2
+        cp  a, #5               ; |dx| <= 2
+        jr  nc, 30010$
+        inc hl
+        ld  a, b
+        sub a, (hl)             ; y
+        add a, #2
+        cp  a, #5               ; |dy| <= 2
+        jr  nc, 30010$
+        ldhl sp, #8
+        ld  a, (hl)             ; oam, unchanged
+        ret
+    30010$:
         ld  hl, #17
         add hl, de
         ld  a, (hl)

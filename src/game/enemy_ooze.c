@@ -52,6 +52,17 @@ void ooze_fragment_update(entity_t *e, u8 idx) BANKED {
             e->x = FIX8((ex + ox) >> 1);
             e->y = FIX8((ey + oy) >> 1);
             e->ai_data[0] = ENEMY_RIFT_OOZE;
+            // #1262: the midpoint of two legal crawler poses can be a wall
+            // for the Ooze (crawlers walk by the feet rule; the Ooze's box
+            // must be clear), and an Ooze reformed there never moves and
+            // cannot be shot. Settle it as the split does (#1059); with no
+            // legal pose near, the pair stays apart this frame.
+            if (!ooze_fragment_settle(idx)) {
+                e->x = FIX8(ex);
+                e->y = FIX8(ey);
+                e->ai_data[0] = ENEMY_BLUE_CRAWLER;
+                return;
+            }
             e->ai_data[1] = e->ai_data[2] = 0;
             e->state = 0;
             e->state_timer = 30;

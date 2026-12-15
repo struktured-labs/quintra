@@ -1,7 +1,8 @@
 #pragma bank 32
 // Late-game mini-boss framework.
 //
-// Stages 6-9 used to reuse the 16x16 Stone Sentinel. This file adds a table
+// Stages 6-9 used to reuse the 16x16 Stone Sentinel (6) or a stage-tinted
+// Dread Bell, the Bellwarden (7-9). This file adds a table
 // of larger (32x32) mini-boss types whose attacks are rows of data: each row
 // names a pattern executor and its wind-up, active and cooldown frames, shot
 // count and speed. One shared state machine runs every row; adding a boss or
@@ -20,8 +21,10 @@
 #include "game/late_miniboss.h"
 #include "game/player.h"
 #include "game/projectile.h"
+#include "game/rare_enemy.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "render/large_boss.h"
 #include "render/late_miniboss_art.h"
 #include "render/tiles.h"
 #include "content.h"
@@ -38,7 +41,10 @@ typedef struct {
     u8 tell_pal;  // OBJ palette the body strobes during the wind-up
 } late_mb_pattern_t;
 
-#define LATE_MB_MAX_PATTERNS 3
+#define LATE_MB_MAX_PATTERNS 6
+// Frames of plain pursuit between the enrage roar and the first enraged
+// wind-up: the hero sees the new colour before anything new is thrown.
+#define LATE_MB_ENRAGE_PAUSE 30
 
 typedef struct {
     u8 hp;            // Normal; Easy halves it, as the Sentinel does
@@ -50,6 +56,11 @@ typedef struct {
     u8 tile_flap;     // 8 outer ring tiles of a 2nd idle frame; 0 = none
     u8 first_delay;   // frames of pursuit before the first wind-up
     u8 n_patterns;
+    // At half HP or less the body roars once and from then on loops
+    // pattern[n_patterns .. n_patterns + n_enrage - 1] instead, resting in
+    // enrage_pal. 0 = no second phase.
+    u8 n_enrage;
+    u8 enrage_pal;
     late_mb_pattern_t pattern[LATE_MB_MAX_PATTERNS];   // run in order, looping
 } late_mb_type_t;
 
@@ -68,7 +79,7 @@ static const late_mb_type_t late_mb_types[] = {
         GLOAM_TILE_IDLE, GLOAM_TILE_TELL, GLOAM_TILE_STRIKE,
         GLOAM_TILE_FLAP,        // wingbeat while resting
         50,                     // first wind-up starts 50 frames after spawn
-        3,
+        3, 0, 6,                // three patterns, no second phase
         {
             //  kind             windup active cooldown shots speed tell_pal
             { LATE_MB_PAT_DASH,   36,    28,    70,      0,    3,    4 },  // red
@@ -76,11 +87,65 @@ static const late_mb_type_t late_mb_types[] = {
             { LATE_MB_PAT_FAN,    32,    14,    60,      3,    2,    3 },  // ice
         },
     },
+    // Stages 7-9 (#1282): the Bellwarden, a 39-47 HP Dread Bell, was a
+    // step down from the Reaver. Each now gets the Reaver's 32x32 body in
+    // its own stage tint (palette 6) and a pattern loop a step past the
+    // last, then a faster enraged loop from half HP, resting in red.
+    // Every wind-up stays at 30 frames or more.
+    {
+        200, 3, 3, 6, 0,        // Gilded Reaver, Golden Temple. Easy: 100
+        GLOAM_TILE_IDLE, GLOAM_TILE_TELL, GLOAM_TILE_STRIKE,
+        GLOAM_TILE_FLAP,
+        50,
+        3, 3, 4,
+        {
+            { LATE_MB_PAT_FAN,    32,    14,    60,      5,    2,    3 },
+            { LATE_MB_PAT_DASH,   36,    28,    64,      0,    3,    4 },
+            { LATE_MB_PAT_RING,   40,    14,    72,     10,    2,    5 },
+            // enraged
+            { LATE_MB_PAT_DASH,   30,    30,    44,      0,    4,    4 },
+            { LATE_MB_PAT_RING,   34,    14,    52,     12,    2,    5 },
+            { LATE_MB_PAT_FAN,    30,    14,    44,      5,    3,    3 },
+        },
+    },
+    {
+        210, 4, 3, 6, 0,        // Blood Reaver, Bloodmoon. Easy: 105
+        GLOAM_TILE_IDLE, GLOAM_TILE_TELL, GLOAM_TILE_STRIKE,
+        GLOAM_TILE_FLAP,
+        46,
+        3, 3, 4,
+        {
+            { LATE_MB_PAT_DASH,   34,    28,    56,      0,    3,    4 },
+            { LATE_MB_PAT_FAN,    30,    14,    56,      5,    3,    3 },
+            { LATE_MB_PAT_RING,   38,    14,    64,     10,    2,    5 },
+            // enraged
+            { LATE_MB_PAT_FAN,    30,    14,    40,      7,    3,    3 },
+            { LATE_MB_PAT_DASH,   30,    30,    40,      0,    4,    4 },
+            { LATE_MB_PAT_RING,   34,    14,    48,     12,    3,    5 },
+        },
+    },
+    {
+        220, 4, 4, 6, 0,        // Void Reaver, Void Sanctum. Easy: 110
+        GLOAM_TILE_IDLE, GLOAM_TILE_TELL, GLOAM_TILE_STRIKE,
+        GLOAM_TILE_FLAP,
+        44,
+        3, 3, 4,
+        {
+            { LATE_MB_PAT_RING,   38,    14,    60,     12,    2,    5 },
+            { LATE_MB_PAT_FAN,    30,    14,    52,      7,    3,    3 },
+            { LATE_MB_PAT_DASH,   32,    30,    52,      0,    4,    4 },
+            // enraged
+            { LATE_MB_PAT_RING,   32,    14,    44,     12,    3,    5 },
+            { LATE_MB_PAT_DASH,   30,    32,    36,      0,    4,    4 },
+            { LATE_MB_PAT_FAN,    30,    14,    36,      7,    3,    3 },
+        },
+    },
 };
 // Which type replaces the Warden Sentinel at each bosses_beaten value.
 // 0xFF keeps that stage exactly as it was.
 static const u8 late_mb_stage_type[9] = {
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0 /* Shadow Keep */, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0 /* Shadow Keep */,
+    1 /* Golden Temple */, 2 /* Bloodmoon */, 3 /* Void Sanctum */,
 };
 // ========================================================================
 
@@ -89,7 +154,15 @@ static const i8 dir16_x[16] = { 0, 1, 2, 2, 2, 2, 2, 1, 0, -1, -2, -2, -2, -2, -
 static const i8 dir16_y[16] = { -2, -2, -2, -1, 0, 1, 2, 2, 2, 2, 2, 1, 0, -1, -2, -2 };
 
 u8 late_mb_live;
-static u8 late_mb_oam_hi;   // end of the OAM run the last draw wrote
+// Bits 0-6: end of the OAM run the last draw wrote (40 at most).
+// LMB_ART_DIRTY: the Warden art sits in bank-1 OBJ 40..103 and 120..127.
+// The Bloodmoon hydra keeps both Colossus poses at 40..87, and the stage OBJ
+// identity is uploaded only when the stage changes, so the next room entry
+// puts the stage's own boss art back (#1282). A bit, not a byte: WRAM is at
+// its stack floor.
+static u8 late_mb_oam_hi;
+#define LMB_ART_DIRTY 0x80
+void reaper_pose_load(u8 pose) BANKED;   // render/reaper_gen.c
 
 extern u8 entity_oam_high;
 extern u8 entity_anim_counter;
@@ -123,7 +196,21 @@ void late_miniboss_tick(entity_t *e) BANKED {
     u8 pi = (u8)(e->ai_data[4] >> 2);
     const late_mb_pattern_t *p = &t->pattern[pi];
     u8 phase = PHASE(e);
-    u8 k;
+    u8 k, first = 0, end = t->n_patterns;
+
+    if (pi >= t->n_patterns) {
+        first = t->n_patterns;
+        end = (u8)(first + t->n_enrage);
+    } else if (t->n_enrage && (u16)e->hp * 2u <= e->ai_data[6]) {
+        // Half HP: whatever was running stops (a cancelled wind-up never
+        // fires), the body roars, and the enraged loop takes over.
+        pi = first = t->n_patterns;
+        end = (u8)(first + t->n_enrage);
+        p = &t->pattern[pi];
+        phase = LATE_MB_PHASE_REST;
+        TIMER = LATE_MB_ENRAGE_PAUSE;
+        sfx_play(SFX_ROAR);
+    }
 
     if (phase == LATE_MB_PHASE_REST) {
         boss_motion_tick(e);            // the Sentinel's own pursuit walk
@@ -172,28 +259,50 @@ void late_miniboss_tick(entity_t *e) BANKED {
         if (!TIMER || done) {
             phase = LATE_MB_PHASE_REST;
             TIMER = p->cooldown;
-            if (++pi >= t->n_patterns) pi = 0;
+            if (++pi >= end) pi = first;
         }
     }
     e->ai_data[4] = (u8)((pi << 2) | phase);
     e->sprite_tile = phase == LATE_MB_PHASE_WINDUP ? t->tile_tell
         : phase == LATE_MB_PHASE_ACTIVE ? t->tile_strike : t->tile_idle;
     e->palette = (u8)(((phase == LATE_MB_PHASE_WINDUP && (TIMER & 4))
-        ? t->pattern[pi].tell_pal : t->palette) | 0x08);
+        ? t->pattern[pi].tell_pal
+        : first ? t->enrage_pal : t->palette) | 0x08);
 }
 
 void late_miniboss_convert(void) BANKED {
     u8 i, type;
     late_mb_live = 0;
+    i = late_mb_oam_hi & LMB_ART_DIRTY;
     late_mb_oam_hi = 0;                 // room entry cleared OAM 4..39
+    // Bank 1 only: the bank-0 SPR_BOSS_BIG range may already hold this
+    // room's return champion, uploaded before the spawns are repaired.
+    // The hydra (stage index 7) and, since #1306, the tall Duskharrow
+    // (stage index 5, bank-1 OBJ 40..59) are the late Colossi with bank-1
+    // art. The Duskharrow's arrival fold rewrites its tiles anyway; the
+    // reload keeps that from being load-bearing.
+    if (i && run_state.bosses_beaten == 7) large_boss_load(7);
+    else if (i && run_state.bosses_beaten == 5) reaper_pose_load(255);
     if (run_state.bosses_beaten >= 9) return;
     type = late_mb_stage_type[run_state.bosses_beaten];
     if (type == 0xFF || !run_state_is_miniboss()) return;
     for (i = 0; i < MAX_ENTITIES; ++i) {
         entity_t *e = &entities[i];
         const late_mb_type_t *t;
-        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY
-            || e->ai_data[0] != ENEMY_STONE_SENTINEL || e->ai_data[3]
+        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
+        if (e->ai_data[0] == ENEMY_DREAD_BELL
+            && e->ai_data[2] == ENEMY_AUX_BELLWARDEN) {
+            // Stages 7-9 spawn their Warden as the Bellwarden. Rewrite it in
+            // place as the Sentinel shell the table drives: same slot, same
+            // apron, and no enemy_spawn (that would draw from the RNG).
+            e->ai_data[0] = ENEMY_STONE_SENTINEL;
+            e->flags &= (u8)~(EF_ELITE | EF_ALPHA | EF_RARE);
+            e->ai_data[3] = 0;
+            e->ai_data[7] = 0;
+            e->state = 0;
+            e->state_timer = 30;
+            e->vx = e->vy = 0;
+        } else if (e->ai_data[0] != ENEMY_STONE_SENTINEL || e->ai_data[3]
             || e->sprite_tile != SPR_BOSS) continue;
         t = &late_mb_types[type];
         e->hp = RUN_IS_EASY() ? (u8)((t->hp + 1) >> 1) : t->hp;
@@ -207,9 +316,25 @@ void late_miniboss_convert(void) BANKED {
         e->ai_data[5] = 0;
         e->ai_data[6] = e->hp;
         late_miniboss_art_load(t->art);
+        late_mb_oam_hi = LMB_ART_DIRTY;
         late_mb_live = (u8)(i + 1);
         return;
     }
+}
+
+void late_miniboss_art_refresh(void) BANKED {
+    const entity_t *e;
+    if (!late_mb_live) return;
+    e = &entities[(u8)(late_mb_live - 1)];
+    // A stale slot from the last room (this can run before the convert
+    // step clears it): only a live tagged body reloads its art.
+    if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY
+        || e->ai_data[0] != ENEMY_STONE_SENTINEL
+        || (e->ai_data[2] & 0xF0) != LATE_MB_TAG
+        || (e->ai_data[2] & 0x0F) >= sizeof late_mb_types / sizeof late_mb_types[0])
+        return;
+    late_miniboss_art_load(late_mb_types[e->ai_data[2] & 0x0F].art);
+    late_mb_oam_hi |= LMB_ART_DIRTY;
 }
 
 // ---- appended OAM: ring of the 32x32 body + wind-up markers ----
@@ -297,6 +422,7 @@ void late_miniboss_draw(void) BANKED {
         }
     }
     k = lo;
-    while (k < late_mb_oam_hi) shadow_OAM[k++].y = 0;
-    late_mb_oam_hi = (lo > start || live) ? lo : 0;
+    while (k < (u8)(late_mb_oam_hi & ~LMB_ART_DIRTY)) shadow_OAM[k++].y = 0;
+    late_mb_oam_hi = (u8)((late_mb_oam_hi & LMB_ART_DIRTY)
+        | ((lo > start || live) ? lo : 0));
 }

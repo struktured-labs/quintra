@@ -9,7 +9,9 @@
 #include "core/types.h"
 #include "game/antidote.h"
 #include "game/pickup.h"
+#include "game/entity.h"
 #include "game/player.h"
+#include "game/run_state.h"
 #include "game/status.h"
 #include "render/hud.h"
 #include "game/curse.h"
@@ -123,6 +125,8 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_R,N_E,N_N,N_D,N__,N__ },          // NW_CLAW_REND  Claw Sword bleeds
     { N_S,N_H,N_A,N_R,N_D,N__ },          // NW_CLAW_SHARD Claw Sword cracks
     { N_R,N_E,N_A,N_P,N__,N__ },          // NW_CLAW_REAP  Claw Sword drags in
+    { N_P,N_I,N_P,N_E,N_S,N__ },          // NW_PIPES    Rime Pipes charge (Churn)
+    { N_O,N_P,N_T,N_I,N_O,N_N },          // NW_OPTION   ...one way, not the only one
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -139,6 +143,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     0, 6, 7, 0,
     6, 7, 0, 6, 7, 0,   // causes wear their GEAR word's colour
     7, 6, 1,            // REND red, SHARD pale blue, REAP violet
+    6, 2,               // PIPES ice blue, OPTION green
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {
@@ -242,16 +247,28 @@ void shop_refuse_explain(u8 ware) BANKED {
 // Iron Heart at the max-HP cap: still a heart, so if the champion is hurt
 // it mends two HP instead of sitting on the floor as a dead white heart.
 // Lives here because the pickup bank (5) sits at its emergency floor.
-u8 pickup_iron_heart_overflow(u8 item_idx) BANKED {
+// idx is the pickup entity: a regional vault heart that is taken (not left
+// lying at the cap and full HP) spends the region's vault heart (#1276).
+u8 pickup_iron_heart_overflow(u8 idx) BANKED {
     u8 hp;
-    if (item_idx >= N_ITEMS || items[item_idx].id != ITEM_ID_IRON_HEART
-        || player.hp_max < HP_CAP || player.hp >= player.hp_max
+    u8 item_idx = entities[idx].ai_data[1];
+    if (item_idx >= N_ITEMS || items[item_idx].id != ITEM_ID_IRON_HEART)
+        return 0;
+    if (player.hp_max < HP_CAP || player.hp < player.hp_max) {
+        if (entities[idx].ai_data[7] & PICKUP_VAULT_HEART_MARK)
+            run_state.rift_sigils |= (u16)RUN_VAULT_HEART_HI(
+                run_state.riftwild_region) << 8;
+        if (entities[idx].ai_data[7] & PICKUP_HIDDEN_HEART_MARK)
+            run_state.rift_sigils |= (u16)RUN_HIDDEN_HEART_HI(
+                RUN_DUNGEON_REGION()) << 8;
+    }
+    if (player.hp_max < HP_CAP || player.hp >= player.hp_max
         || STATUS_PLAYER_HEALING_BLOCKED()) return 0;
     hp = (u8)(player.hp + 2);
     player.hp = hp > player.hp_max ? player.hp_max : hp;
     hud_redraw_hp();
     hud_show_stat_max(STAT_HP);
     hud_show_heal(2);
-    sfx_play(SFX_HEART);
+    sfx_play_cue(SFX_CUE_HEART_UP);   // a heart container, even at the cap
     return 1;
 }

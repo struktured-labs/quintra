@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import re
 import subprocess
 import sys
@@ -239,6 +240,48 @@ def test_status_involved_and_trim_gates():
         assert res.returncode == 0, res.stdout + res.stderr
 
 
+def test_stage3_room_death_gate():
+    """#1103: past the cap a large sample fails, a small one is flagged."""
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        csv_path = tmp / "rooms-normal.csv"
+        synthetic_rooms(csv_path, killing_blow_proc=False)    # 5 of 10 die
+        th = {"rooms": {"tier": "average", "min_deaths": 4, "lift10_max_normal": 100.0,
+                        "stage3_room_death_rate_baseline_normal": 0.13,
+                        "stage3_room_death_rate_max_normal": 0.6,
+                        "stage3_room_death_rate_fail_normal": 0.9,
+                        "stage3_room_strict_fights": 10,
+                        "stage3_room_min_fights": 10}}
+        cmd = [sys.executable, str(ROOT / "scripts/balance_rooms_report.py"), str(csv_path),
+               "--out", str(tmp / "rep"), "--check", str(tmp / "th.json")]
+
+        def check(**kw):
+            th["rooms"].update(kw)
+            (tmp / "th.json").write_text(json.dumps(th))
+            env = dict(os.environ, GITHUB_ACTIONS="true")
+            return subprocess.run(cmd, capture_output=True, text=True, env=env)
+
+        res = check()
+        assert res.returncode == 0, res.stdout + res.stderr
+        assert "stage-3 Normal room death rate 50% (5/10 average fights), baseline 13%, gate 60%: ok" \
+            in res.stdout, res.stdout
+        # Past the cap with a strict-size sample: fails.
+        res = check(stage3_room_death_rate_max_normal=0.25)
+        assert res.returncode == 1 and "> the 25% regression gate (#1103)" in res.stdout, res.stdout
+        # Exactly at the cap is not a regression.
+        assert check(stage3_room_death_rate_max_normal=0.5).returncode == 0
+        # Past the cap, sample below the strict size: flagged, not failed.
+        res = check(stage3_room_death_rate_max_normal=0.25, stage3_room_strict_fights=11)
+        assert res.returncode == 0 and "[rooms-check] FLAG" in res.stdout, res.stdout
+        assert "::warning title=Stage-3 room deaths (#1103)::" in res.stdout, res.stdout
+        # ...unless it is past the hard cap too.
+        res = check(stage3_room_death_rate_fail_normal=0.4)
+        assert res.returncode == 1 and "> the 40% regression gate (#1103)" in res.stdout, res.stdout
+        # Too few fights to judge at all: skipped, and says so.
+        res = check(stage3_room_min_fights=11)
+        assert res.returncode == 0 and "gate skipped: 10 fights < 11" in res.stdout, res.stdout
+
+
 def test_bot_rune_tiles_match_cart():
     """#601: rune plates are pitch-coloured note tiles, not BGT_SWITCH (33).
 
@@ -249,7 +292,7 @@ def test_bot_rune_tiles_match_cart():
     """
     bot = (ROOT / "scripts/quintra_balance_bot.lua").read_text()
     tiles = (ROOT / "src/render/tiles.h").read_text()
-    puzzle = (ROOT / "src/game/puzzle.c").read_text()
+    layout_c = (ROOT / "src/game/puzzle_layout.c").read_text()
 
     def define(name):
         m = re.search(rf"#define\s+{name}\s+(\d+)", tiles)
@@ -267,11 +310,12 @@ def test_bot_rune_tiles_match_cart():
     rune = bot[bot.index("elseif kind == 2", start):bot.index("elseif kind == 3", start)]
     assert not re.search(r"[~=]=\s*33\b", rune), "rune controller compares against BGT_SWITCH"
 
-    # Plate layouts: puzzle.c's prepare_sequence assigns rune_x[i]/rune_y[i]
-    # for the three-note court, then the four/five-note court.
-    seq = puzzle[puzzle.index("static void prepare_sequence("):]
+    # Plate layouts: puzzle_layout.c's seq_court_place (prepare_sequence's
+    # court, moved out of puzzle.c's full bank) assigns xs[i]/ys[i] for the
+    # three-note court, then the four/five-note court, before its mirror.
+    seq = layout_c[layout_c.index("void seq_court_place("):]
     seq = seq[:seq.index("\n}\n")]
-    pairs = re.findall(r"rune_x\[(\d)\]\s*=\s*(\d+);\s*rune_y\[\1\]\s*=\s*(\d+);", seq)
+    pairs = re.findall(r"xs\[(\d)\]\s*=\s*(\d+);\s*ys\[\1\]\s*=\s*(\d+);", seq)
     three = [(int(x), int(y)) for i, x, y in pairs[:3]]
     five = [(int(x), int(y)) for i, x, y in pairs[3:]]
     assert len(three) == 3 and len(five) == 5, pairs
@@ -284,6 +328,10 @@ def test_bot_rune_tiles_match_cart():
     assert got.get(5) == five, (got, five)
     assert got.get(4) == five[:4], (got, five)
     assert got.get(3) == three, (got, three)
+    # Rune courts are mirrored per seed, so the bot reads the live plates
+    # from WRAM when the launcher passes these addresses.
+    for name in ("QUINTRA_RUNE_N_ADDR", "QUINTRA_RUNE_X_ADDR", "QUINTRA_RUNE_Y_ADDR"):
+        assert name in bot, f"bot does not read {name}"
 
 
 
@@ -296,10 +344,11 @@ def test_bot_phase_switch_matches_cart():
     """
     bot = (ROOT / "scripts/quintra_balance_bot.lua").read_text()
     row = (ROOT / "src/game/rune_row.c").read_text()
+    layout = (ROOT / "src/game/puzzle_layout.c").read_text()
     tiles = (ROOT / "src/render/tiles.h").read_text()
 
     def c_array(name):
-        m = re.search(rf"static const u8 {name}\[4\] = \{{([^}}]*)\}};", row)
+        m = re.search(rf"static const u8 {name}\[4\] = \{{([^}}]*)\}};", layout)
         assert m, name
         return [int(v) for v in m.group(1).split(",")]
 
@@ -351,6 +400,7 @@ if __name__ == "__main__":
     test_room_report()
     test_pilot_keeps_inside()
     test_status_involved_and_trim_gates()
+    test_stage3_room_death_gate()
     test_bot_rune_tiles_match_cart()
     test_bot_phase_switch_matches_cart()
     test_arena_start_modes()

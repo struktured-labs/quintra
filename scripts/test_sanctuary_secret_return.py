@@ -113,7 +113,7 @@ def main():
 
     dismiss_dialogs()
 
-    # Every hoard piece shares one visible 12-second clock. Marking lives on
+    # Every hoard piece shares one visible 24-second clock (#1264, was 12). Marking lives on
     # ai_data[7], while the old per-pickup u8 lifespan is disabled.
     timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
     marked = []
@@ -124,35 +124,61 @@ def main():
             marked.append(ep)
             assert pb.memory[ep + 16] == 0, \
                 "secret loot retained its invisible individual expiry"
-    assert 600 < timer <= 720 and len(marked) >= 8, (
-        f"cache did not arm one 12-second hoard clock: timer={timer} "
+    assert 1320 < timer <= 1440 and len(marked) >= 8, (
+        f"cache did not arm one 24-second hoard clock: timer={timer} "
         f"marked={len(marked)} screen={pb.memory[addrs['_loop_current_screen']]} "
         f"secret={pb.memory[rs + 13]} entities="
         f"{[(pb.memory[entities + i * 28], pb.memory[entities + i * 28 + 1], pb.memory[entities + i * 28 + 17], pb.memory[entities + i * 28 + 24]) for i in range(16)]}"
     )
     # A one-second boundary must play the quiet metallic tick on noise CH4.
     # The secret-found melody owns audio briefly, so sample the next complete
-    # clock boundary after its lock has retired.
+    # clock boundary after its lock has retired. The clock drops one a loop
+    # pass, and a frame can hold no pass or two (a short pass right after a
+    # long one does not wait), so a per-frame read can step over 601 (#1166):
+    # stop one or two counts before the boundary instead.
+    def near_boundary(t):
+        return t % 60 in (1, 2) and t <= 1380
+
+    def shown_second(t):
+        return (t + 59) // 60
+
     for _ in range(240):
-        if timer % 60 == 1 and timer <= 660:
+        if near_boundary(timer):
             break
         dismiss_dialogs()
         pb.tick()
         timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
-    assert timer % 60 == 1 and timer <= 660, (
+    assert near_boundary(timer), (
         f"hoard clock never reached a second boundary: timer={timer} "
         f"screen={pb.memory[screen]}")
-    pb.memory[0xFF22] = 0
-    # Step until the room loop actually crosses the boundary; a lag frame
-    # can leave the clock on the same value for one emulator frame.
-    boundary = timer
-    for _ in range(10):
-        pb.tick()
-        timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
-        if timer != boundary:
+    # The adjacent boss door growls on CH4 every 180 animation frames
+    # (boss_voice: NR42 0x33, NR43 0x19 here), later in the same pass, so a
+    # growl that lands on a boundary frame covers that second's tick. Where
+    # it lands moves with loop timing (#1145), so try up to three
+    # boundaries and skip one a growl covers; a clean one must tick.
+    heard = []
+    for _ in range(3):
+        pb.memory[0xFF22] = 0
+        # Step until the room loop actually crosses the boundary, i.e. the
+        # shown second changes; a lag frame can leave the clock on the same
+        # value for one emulator frame, and from 602 it takes two passes.
+        second = shown_second(timer)
+        for _ in range(10):
+            pb.tick()
+            timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
+            if shown_second(timer) != second:
+                break
+        regs = (pb.memory[0xFF22], pb.memory[0xFF21])
+        heard.append(regs)
+        if regs == (0x24, 0x51) or regs != (0x19, 0x33):
             break
-    assert pb.memory[0xFF22] == 0x24 and pb.memory[0xFF21] == 0x51, \
-        "secret-vault second boundary lacks its quiet tick"
+        for _ in range(70):         # to the next boundary
+            if timer % 60 in (1, 2):
+                break
+            pb.tick()
+            timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
+    assert heard[-1] == (0x24, 0x51), \
+        f"secret-vault second boundary lacks its quiet tick: CH4 {heard}"
 
     # Recreate the reported risk: the optional room was found before the
     # stage mission qualified the adjacent boss threshold.

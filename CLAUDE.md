@@ -10,8 +10,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Lineage:** this project began as a Penta Dragon DX colorization effort (that history lives in the separate `penta-dragon-dx` repo) and pivoted into Quintra, a Penta-inspired but wholly original game.
 
-**Current Status:** v0.20.36 (`QUINTRA_VERSION` in `src/game/version.h`;
-latest tag `v0.20.36-beta107`). Playable end to end, **banked ROM** (autobank; see
+**Current Status:** v0.20.45 (`QUINTRA_VERSION` in `src/game/version.h`;
+latest tag `v0.20.45-beta117`). Playable end to end, **banked ROM** (autobank; see
 the 2026-07-05 banking spec — new gameplay files need `#pragma bank 255` +
 `BANKED`, and `scripts/check_rom_layout.py` gates every link). The cartridge
 is not in git. `make` writes `rom/working/quintra.gbc`; the ROM CI job
@@ -158,6 +158,9 @@ The Makefile chains these. `cargo build` failures fail the whole build — no RO
 - SDCC 4.5.1 can pass a stale HL as `&array[i]` right after a compare on
   the same element (#444). Pass the index and take `&array[i]` in the
   callee; `scripts/check_sdcc_hl_reuse.py` gates every link
+- SDCC 4.5.1 can also drop `hit = (a < f); f = a;` outright, with no compare
+  and no store to `f` (#1303). Use temporaries, store, then compare in an `if`;
+  `scripts/check_sdcc_dropped_compare.py` gates every link
 
 ### Rust tooling
 - 2021 edition, MSRV 1.75

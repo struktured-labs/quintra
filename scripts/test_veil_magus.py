@@ -39,7 +39,7 @@ def main():
         pb.memory[PLAYER + 15] = 120
         pb.tick()
         x, y = pos(pb, e, OFF_X), pos(pb, e, OFF_Y)
-        phase = pb.memory[e + OFF_AI2]
+        phase = pb.memory[e + OFF_AI2] & 3   # #1279: bits 2-5 are the linger state
         if phase == 2 or y >= 160:
             vanished = True
             continue
@@ -77,7 +77,7 @@ def check_scrolling_room():
         pb.memory[PLAYER + 15] = 120
         pb.memory[ROOM_WORLD_HEIGHT] = 248
         pb.tick()
-        phase = pb.memory[e + OFF_AI2]
+        phase = pb.memory[e + OFF_AI2] & 3   # #1279: bits 2-5 are the linger state
         if gone_at is None and phase == 2:
             gone_at = frame
         elif gone_at is not None and phase != 2:

@@ -10,6 +10,14 @@ void procgen_place_visible_puzzle_guard(void) BANKED;
 // Final terrain normalisation can close a false gap after population. Repair
 // any body whose complete footprint is no longer open before the LCD returns.
 void procgen_repair_enemy_spawns(void) BANKED;
+// A body spawned mid-room (a Director wave, #1098) keeps its site when the
+// whole body fits the room as it stands now, Dungeon Law walls included;
+// otherwise it moves to the nearest clear cell. It is never dropped.
+void procgen_settle_spawn(u8 idx) BANKED;
+// Does live enemy idx's whole body fit where it stands, by its spawn rule?
+// The live Dungeon Law toggle asks before and after it rewrites the room, and
+// settles only the bodies the new wall closed over (#1147).
+u8 procgen_spawn_clear(u8 idx) BANKED;
 // After population, guarantee the tagged Warden / Bellwarden in its
 // required dungeon cell, and the Sentinel / Bellwarden on an active
 // Riftwild guard field, so a missed compact-plane spawn cannot soft-lock.

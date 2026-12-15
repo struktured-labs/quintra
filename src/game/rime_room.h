@@ -48,7 +48,7 @@
 extern u8 rime_live;            // 1 Rime chamber, 2 Ember Crucible (#325),
                                 // 3 Mire Ferry (#996), 4 Turret Churn (#997),
                                 // 5 Frost Ford (#994), 6 Kite Kennel (#995),
-                                // 7 Tone Path (#1013)
+                                // 7 Tone Path (#1013), 8 Tidewell
 extern u8 rime_cell;            // chosen local cell this stage, 0xFF none
 extern u8 rime_charge;          // hero holds a Pipes charge (0/1)
 extern u8 room_freeze_beats;    // room-wide freeze clock (enemy_update gate)

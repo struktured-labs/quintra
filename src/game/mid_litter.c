@@ -1,4 +1,4 @@
-#pragma bank 40
+#pragma bank 44
 
 // Mid-sized litter (docs/superpowers/specs/2026-12-14-mid-sized-litter.md).
 //
@@ -22,6 +22,7 @@
 #include <string.h>
 #include "core/types.h"
 #include "game/dungeon_director.h"
+#include "game/enemy_curve.h"
 #include "game/enemy_def.h"
 #include "game/entity.h"
 #include "game/mid_litter.h"
@@ -104,17 +105,18 @@ static u8 ordinary_room(void) {
 static void convert(u8 slot, u8 to) {
     entity_t *e = &entities[slot];
     enemy_def_t was, def;
-    u8 hp_bonus, dmg_bonus;
+    u8 dmg_bonus;
     enemy_load_def(e->ai_data[0], &was);
     enemy_load_def(to, &def);
-    hp_bonus = (e->hp > was.stats.hp) ? (u8)(e->hp - was.stats.hp) : 0;
     dmg_bonus = (e->damage > was.stats.damage)
         ? (u8)(e->damage - was.stats.damage) : 0;
     memset(&e->ai_data[1], 0, 6);
     e->ai_data[0] = to;
     e->sprite_tile = def.sprite_set;
     e->palette = def.palette;
-    e->hp = (u8)(def.stats.hp + hp_bonus);
+    // Same rule as become_themed: the body keeps what it had over its own
+    // curved base (#1268 stage curve), on the new species' curved base.
+    e->hp = enemy_curve_retheme_hp(e->hp, was.stats.hp, def.stats.hp);
     e->damage = (u8)(def.stats.damage + dmg_bonus);
     e->hitbox = (u8)0xDD;
     e->vx = e->vy = 0;

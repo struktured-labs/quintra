@@ -8,6 +8,7 @@ writes, per hero <cls>:
   <cls>_native_walk_a/b.png   its walk beats
   <cls>_<view>.png            each hero_dirs view (side/down/up) and its _walk_a/_b
   <cls>_ascended.png          the Spirit Convergence native frame
+  <cls>_asc_<view>.png        each powered-up hero_dirs view (#643)
 plus floor.png, an 8x8 stage-1 dungeon floor tile.
 
   python3 scripts/export_sprite_refs.py [OUT_DIR]   (default tmp/sprite_refs)
@@ -79,6 +80,10 @@ def main():
                 if rows:
                     save(rows, cls, out / f"{cls}_{view.lower()}{suf.lower()}.png")
                     n += 1
+            rows = grid(DIRS, f"{C}_ASC_{view}")   # powered-up views (#567): <cls>_asc_<view>.png
+            if rows:
+                save(rows, cls, out / f"{cls}_asc_{view.lower()}.png")
+                n += 1
     tile = Image.new("RGB", (8, 8), FLOOR)
     tile.putpixel((2, 3), FLOOR_DARK)
     tile.putpixel((6, 6), FLOOR_DARK)

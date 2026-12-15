@@ -11,7 +11,7 @@ EF_PLAYER_PROJ = 0x10
 PICKUP_HEART_HALF = 0
 PICKUP_COIN_5 = 2
 PICKUP_ITEM = 3
-IRON_HEART = 10      # items[] index; every colossus also drops one (#207)
+IRON_HEART = 10      # items[] index; no Colossus drops one since #1276
 MUSIC = addr("_music_track_id")
 SCREEN = addr("_loop_current_screen")
 
@@ -62,11 +62,10 @@ def relic_for_class(class_id, stage=0):
               and pb.memory[EN + index * ENTITY_SIZE + 1] & 1
               and pb.memory[EN + index * ENTITY_SIZE + 17] == PICKUP_ITEM]
     pb.stop(save=False)
-    # The class relic plus the #207 heart container (an Iron Heart, which a
-    # Wolfkin/Sauran relic roll can also be).
-    assert len(relics) == 2 and IRON_HEART in relics, (
+    # The class relic only: no heart container since #1276 (max HP comes
+    # from secrets), and no class pool holds the Iron Heart.
+    assert len(relics) == 1 and IRON_HEART not in relics, (
         f"class {class_id} spawned items {relics}")
-    relics.remove(IRON_HEART)
     return relics[0]
 
 
@@ -130,11 +129,10 @@ def main():
         f"boss clear did not grant its one-heart recovery: hp={pb.memory[PL + 2]}")
     assert kinds.count(PICKUP_HEART_HALF) >= 2, f"missing boss hearts: {kinds}"
     assert kinds.count(PICKUP_COIN_5) >= 2, f"missing boss coins: {kinds}"
-    assert kinds.count(PICKUP_ITEM) == 2, f"missing relic or heart container: {kinds}"
-    assert IRON_HEART in relic_indices, (
-        f"#207: colossus left no heart container: {relic_indices}")
-    relic_indices.remove(IRON_HEART)
-    assert relic_indices[0] in (12, 10, 16), (
+    assert kinds.count(PICKUP_ITEM) == 1, f"missing relic, or an extra item: {kinds}"
+    assert IRON_HEART not in relic_indices, (
+        f"#1276: a Colossus left a heart container: {relic_indices}")
+    assert relic_indices[0] in (12, 13, 16), (
         f"Wolfkin boss reward ignored its combat-relic pool: {relic_indices}")
     assert pb.memory[MUSIC] == 19, "boss clear did not resolve to victory music"
     arena_floor = cgb_palette(pb, 0xFF68, 0xFF69, 0)
@@ -156,8 +154,8 @@ def main():
     pb.stop(save=False)
 
     pools = {
-        0: (12, 10, 16),
-        1: (10, 16, 19),
+        0: (12, 13, 16),   # #1276: Tough Skin, not the Iron Heart
+        1: (13, 16, 19),
         2: (12, 15, 13),
         3: (12, 15, 16),
         4: (12, 13, 15),

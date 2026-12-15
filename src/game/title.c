@@ -282,13 +282,13 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         if (showing_records == 1 && (pressed & J_START)) {
             // Rewatch the lore intro; A, B or START skip it, and the title
             // reopens on this page when it ends.
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_CONFIRM);
             title_reopen_records = 1;
             return intro_watch();
         }
         if (pressed & (J_B | J_START)) {
             showing_records = 0;
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_CANCEL);
             render_title();
             title_draw_spirits();
         } else if (showing_records == 1 && (pressed & J_A)) {
@@ -305,7 +305,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
             title_records_render();
         } else if (pressed & J_SELECT) {
             showing_records = 0;
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_CANCEL);
             render_title();
             title_draw_spirits();
         }
@@ -331,7 +331,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
     }
     if (pressed & J_SELECT) {
         showing_records = 1;
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_CONFIRM);
         // The records page owns the whole text field. Park the title tableau
         // instead of letting the five heroes float over personal statistics.
         title_hide_spirits();
@@ -344,7 +344,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
         // The record failed its range checks and was wiped (#540). Drop the
         // dead CONTINUE line instead of leaving an A that does nothing.
         has_save = 0;
-        sfx_play(SFX_COIN);
+        sfx_play(SFX_REFUSE);
         render_title();
         title_draw_spirits();
         return SCREEN_SELF;
@@ -364,7 +364,7 @@ screen_id_t title_tick(u8 keys, u8 pressed) {
     }
     if (pressed & J_START) {
         title_stage_warp = 0xFF;
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_CONFIRM);
         music_stop();
         return SCREEN_CLASS_SELECT;
     }

@@ -5,6 +5,7 @@
 #include "core/types.h"
 #include "game/entity.h"
 #include "game/boss_bar.h"
+#include "game/oam_cap.h"
 #include "game/entity_draw_run.h"
 extern u8 new_monsters_in_room;
 extern u8 confusion_swirl_live;
@@ -19,6 +20,7 @@ void new_monsters_draw(void) BANKED;
 #include "game/boss_projectile.h"
 #include "game/room.h"
 #include "game/status.h"
+#include "game/blind_hide.h"
 #include "render/tiles.h"
 #include "render/large_boss.h"
 #include "game/hexa_boss.h"

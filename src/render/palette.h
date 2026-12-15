@@ -58,6 +58,11 @@ extern u16 palette_bg_shadow[8][4];
 // writes (sprites are off) and marks the slot in palette_obj_veil_dirty.
 extern u8 palette_veil;
 extern u8 palette_obj_veil_dirty;
+// #1188: while set, palette_bg_load leaves a lit room slot (0..4) to the
+// VBlank heal instead of writing palette RAM now, so a whole-room recolour
+// lands on one frame boundary instead of below the line the beam was on.
+// Set around the call and cleared after it; nothing leaves it set.
+extern u8 palette_bg_defer;
 extern volatile u8 palette_bg_dirty;
 extern volatile u8 palette_bg_pending_commit;
 void palette_bg_commit_vblank(void) BANKED;

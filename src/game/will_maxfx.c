@@ -182,16 +182,23 @@ static const u16 wash_moon[8] = {
 };
 
 static void wash(const u16 *w) {
-    // The sanctum owns its BG palettes; Blind keeps its blackout.
-    if (hexa_boss_active || player_status_kind == QSTATUS_BLIND) return;
+    // The sanctum owns its BG palettes. (Blind no longer darkens the room,
+    // #1294, so it no longer skips the wash.)
+    if (hexa_boss_active) return;
+    // Land on a frame boundary: written mid-frame, the wash showed only
+    // below the beam's line for its first frame (#1188).
+    palette_bg_defer = 1;
     palette_bg_load(BGPAL_FLOOR, w);
     palette_bg_load(BGPAL_WALL, w + 4);
+    palette_bg_defer = 0;
     fx_washed = 1;
 }
 
 static void unwash(void) {
     if (!fx_washed) return;
+    palette_bg_defer = 1;
     room_status_blind_visual(player_status_kind == QSTATUS_BLIND);
+    palette_bg_defer = 0;
     fx_washed = 0;
 }
 

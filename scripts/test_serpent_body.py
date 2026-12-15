@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from test_boss_identity import authored_fight
+from quintra_vram import vram
 from make_stage_states import (boot_to_stage, advance_to_sanctuary, advance_to_boss,
                                symbol_addresses, select_rom_topology, put16)
 
@@ -15,10 +16,14 @@ ROM = Path(os.environ.get('QUINTRA_TEST_ROM', ROOT / 'rom/working/quintra.gbc'))
 
 
 def attrs(pb):
-    pb.memory[0xFF4F] = 1
-    result = list(pb.memory[0x9800:0x9A20])
-    pb.memory[0xFF4F] = 0
-    return result
+    # Read bank 1 directly, never writing VBK (#1276, #1307). A frame can end
+    # mid-upload with VBK=1; forcing it to 0 made the game's next attribute
+    # write land in the tile map (palette 6 became tile 6, #572's trap).
+    return vram(pb, 1, 0x9800, 0x9A20)
+
+
+def bg_tile(pb, cell):
+    return vram(pb, 0, 0x9800 + cell)
 
 
 def main():
@@ -26,7 +31,8 @@ def main():
     a = symbol_addresses(ROM)
     noi = ROM.with_suffix('.noi').read_text()
     for name in ('_serpent_tail_visible', '_serpent_tail_x', '_serpent_tail_y',
-                 '_entity_anim_counter', '_serpent_body_dirty', '_serpent_tail_active'):
+                 '_entity_anim_counter', '_serpent_body_dirty', '_serpent_tail_active',
+                 '_oam_cap_lines_off'):
         match = re.search(rf'DEF {name} 0x([0-9A-Fa-f]+)', noi)
         if match:
             a[name] = int(match[1], 16)
@@ -119,7 +125,7 @@ def main():
             left, right = cell-1 not in settled, cell+1 not in settled
             variant = (5 if left else 6 if right else 1) if top else (
                 (7 if left else 8 if right else 2) if bottom else (3 if left else 4 if right else 0))
-            actual = pb.memory[0x9800+cell]
+            actual = bg_tile(pb, cell)
             report['contour_tiles'].append([cell,actual,55+variant])
             assert actual == 55+variant, ('stale or wrong contour',cell,actual,55+variant)
         pb.screen.image.save(str(out / 'contour-settled.png'))
@@ -150,6 +156,10 @@ def main():
             pb.memory[e+18] = 2
             pb.memory[e+23] = 0xD0
             pb.memory[e+25] = 0x44
+        # Twelve shots on three lines: this checks that each gets a slot.
+        # The per-line cap would flicker some of them off a crowded line,
+        # so it is off here (#1145; test_oam_line_cap*.py cover it).
+        pb.memory[a['_oam_cap_lines_off']] = 1
         pb.tick(4)
         oam = [list(pb.memory[0xFE00+i*4:0xFE04+i*4]) for i in range(40)]
         report['oam'] = oam

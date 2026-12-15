@@ -8,6 +8,7 @@ from pathlib import Path
 from quintra_pyboy_env import (
     ACTION_DOWN, ACTION_LEFT, ACTION_RIGHT, ACTION_UP, QuintraPyBoyEnv,
 )
+from quintra_vram import vram
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, dungeon_maze_neighbor, dungeon_size,
 )
@@ -50,8 +51,7 @@ def redraw_room(pb) -> None:
 
 
 def shown_door(pb, direction: int) -> tuple[int, int]:
-    pb.memory[0xFF4F] = 0
-    return tuple(pb.memory[0x9800 + y * 32 + x]
+    return tuple(vram(pb, 0, 0x9800 + y * 32 + x)
                  for x, y in DOORS[direction])
 
 

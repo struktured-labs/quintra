@@ -6,7 +6,8 @@
 like four in a Colossus fight, and only there:
 
   * stage 8 Colossus (share 100%): four 1-HP hits cost Wolfkin 4, Corvin 3;
-  * stage 8 entry room (no soak): the same four hits cost Corvin 4.
+  * stage 8 entry room (no soak): the same four hits cost Corvin 8, since
+    from stage 6 a hit costs at least 2 outside the Colossus arena (#1268).
 
 #936: Vespine gets the same 3/4 in a Colossus fight (her stinger must close
 in, and her room relief skips boss rooms): four hits cost her 3 there.
@@ -31,7 +32,7 @@ STATES = ROOT / "tmp/stage-states"
 CASES = (("quintra-stage-08-boss-wolfkin.pyboy", 4),
          ("quintra-stage-08-boss-corvin.pyboy", 3),
          ("quintra-stage-08-boss-vespine.pyboy", 3),
-         ("quintra-stage-08-entry-corvin.pyboy", 4))
+         ("quintra-stage-08-entry-corvin.pyboy", 8))
 HITS = 4
 
 

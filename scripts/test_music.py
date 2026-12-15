@@ -558,10 +558,13 @@ def main():
             )
             all_rhythms.extend(rhythms)
             all_melodic_cells.append((label, stage, melodic_trigrams(score)))
+            # A tie extends the sounding note: it may follow a note or
+            # another tie (#1283: quarter and half notes), never a rest or a
+            # section's first row.
             for index, note in enumerate(score):
                 if note != "T_HOLD":
                     continue
-                assert index % 16 and score[index - 1] not in ("T_REST", "T_HOLD"), (
+                assert index % 16 and score[index - 1] != "T_REST", (
                     f"{label} {stage} has an orphan tie at row {index}"
                 )
 

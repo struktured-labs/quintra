@@ -130,6 +130,7 @@ extern u8 room_pending_directive;
 u8 room_tile_at_px(i16 px, i16 py) NONBANKED;
 // Player top-left may occupy the legal door threshold but never pass it.
 u8 room_player_position_in_bounds(i16 x, i16 y) BANKED;
+u8 room_player_step_allowed(i16 x, i16 y) BANKED;   // #1166: room_step.c
 // Full collision contract shared by knockback/recovery paths: six feet
 // samples plus the visible body faces of pillars and pushable blocks.
 u8 room_player_position_clear(i16 x, i16 y) BANKED;
@@ -177,6 +178,9 @@ void room_start_death(void) BANKED;
 // Reconcile champion palette + equipped attack/shield art after a relic,
 // boss clear, weapon trade, room load, or suspended-run resume.
 void room_refresh_player_appearance(u8 celebrate) BANKED;
+// Reload OBJ 1/2 for this hero at `tier` (0 = starting colour) without the
+// tile reloads; the Hue Mimic borrows tier 0 while its shell is open.
+void room_hero_palette_tier(u8 tier) BANKED;
 // Frames left of the hero's white blink on a gear-tier rise (#254).
 extern u8 room_gear_flash_ticks;
 void room_gear_flash_tick(void) BANKED;

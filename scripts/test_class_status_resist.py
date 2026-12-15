@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Per-hero ailment resistance: 50% shrug, -25% duration, never immunity."""
+"""Per-hero ailment resistance: 50% shrug, -25% duration. The separate
+natural immunities (#1294) are test_status_immunity.py; Vespine's identity
+resist moved from Poison (now its immunity) to Brittle."""
 from test_will_max import PLAYER, boot, clear_arena, addr
 
 # kind ids must match status.h
@@ -12,7 +14,7 @@ TABLE = [
     (1, "Sauran", "brittle", 8, 56, "bleed", 9, 60),
     (2, "Corvin", "blind", 5, 56, "bleed", 9, 60),
     (3, "Picsean", "burn", 2, 45, "bleed", 9, 60),
-    (4, "Vespine", "poison", 1, 90, "bleed", 9, 60),
+    (4, "Vespine", "brittle", 8, 57, "bleed", 9, 60),
 ]
 # 75% of 75 = 56.25; we use ticks - (ticks>>2) = 75-18 = 57? 
 # 75 >> 2 = 18, 75-18 = 57. I used 56 in the spec (floor of 75*0.75).
@@ -90,7 +92,7 @@ def main():
         (1, "Sauran", "brittle", 8, 57, "bleed", 9, 60),
         (2, "Corvin", "blind", 5, 57, "bleed", 9, 60),
         (3, "Picsean", "burn", 2, 45, "bleed", 9, 60),
-        (4, "Vespine", "poison", 1, 90, "bleed", 9, 60),
+        (4, "Vespine", "brittle", 8, 57, "bleed", 9, 60),
     ]
     for row in rows:
         test_hero(*row)

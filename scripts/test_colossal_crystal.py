@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from test_boss_identity import PL, RS, addr, enter_boss, projection_cells, put16
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,9 +20,8 @@ def position(pb, entity):
 def bg_tile_art(pb, tile):
     lcdc = pb.memory[0xFF40]
     pb.memory[0xFF40] = lcdc & 0x7F
-    pb.memory[0xFF4F] = 0
     base = 0x8000 if lcdc & 0x10 else 0x9000
-    art = bytes(pb.memory[base + tile * 16:base + (tile + 1) * 16])
+    art = bytes(vram(pb, 0, base + tile * 16, base + (tile + 1) * 16))
     pb.memory[0xFF40] = lcdc
     return art
 

@@ -233,9 +233,7 @@ void entity_draw_run(void) BANKED __naked {
         ld  hl, #13
         add hl, de
         ld  b, (hl)
-        set 4, b                    ; OAM_CAP_LOW: oam_cap may hide it (#1038)
-        ld  hl, #_oam_cap_tagged
-        ld  (hl), #1                ; oam_cap: this build has tags
+        set 4, b                    ; OAM_CAP_LOW: oam_cap hides it first (#1038)
         jr  11130$
     11120$:                         ; projectile
         bit 7, b                    ; EF_BOSS_PROJECTILE

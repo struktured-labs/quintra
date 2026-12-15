@@ -12,6 +12,7 @@
 #include "game/late_miniboss.h"
 #include "game/picsean_vortex.h"
 #include "game/will_maxfx.h"
+#include "game/will_levels.h"
 #include "game/cinder_big.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -277,8 +278,8 @@ static u8 carrier_ensure(void) {
 static void vortex_hit(u8 j, u8 dmg, i16 dx, i16 dy) {
     entity_t *c = &entities[vortex_carrier];
     entity_t *ej = &entities[j];
-    if (vortex_heavy(ej, j) && dmg > PICSEAN_VORTEX_HEAVY_CAP)
-        dmg = PICSEAN_VORTEX_HEAVY_CAP;
+    // Max-Will level factor and heavy-body cap (spec §4).
+    dmg = will_levels_vortex_damage(dmg, vortex_heavy(ej, j));
     c->damage = dmg;
     c->hp = 200;
     // Impact FX are spawned at the carrier: put it on the body.
@@ -345,12 +346,14 @@ void picsean_vortex_begin(u8 damage) BANKED {
     if ((i16)room_camera_y + ROOM_VIEW_H_PX - cy > ay)
         ay = (i16)room_camera_y + ROOM_VIEW_H_PX - cy;
     r = vdist(ax, ay) + 12;
-    vortex_rmax = (u8)(r > PICSEAN_VORTEX_MAX_R ? PICSEAN_VORTEX_MAX_R : r);
+    // The max-Will level caps the reach (L4's 240 is the full room).
+    k = will_levels_vortex();
+    vortex_rmax = (u8)(r > k ? k : r);
     vortex_wx = cx;
     vortex_wy = cy;
     set_sprite_data(SPR_FX_VORTEX_DROP, 4, vortex_tiles);
     palette_obj_load(2, tide_obj_palette);
-    picsean_vortex_ticks = PICSEAN_VORTEX_TICKS;
+    picsean_vortex_ticks = vortex_life;
     picsean_vortex_radius = PICSEAN_VORTEX_START_R;
     seg_n = 0;
     // A recast while the last vortex runs keeps its carrier (no orphan).
@@ -361,7 +364,7 @@ void picsean_vortex_begin(u8 damage) BANKED {
     // ordinary first-pip clock; will_fire_max refuses until ready_at.
     picsean_vortex_slow_charge = 1;
     picsean_vortex_ready_at = (u16)(loop_frame_counter
-        + PICSEAN_VORTEX_RECAST_FRAMES);
+        + will_levels_recast_frames());
 }
 
 // Screen-space clip helpers in 8-bit math (SDCC's 16-bit compares cost
@@ -530,6 +533,7 @@ static void vortex_layout(u8 t, u8 r) {
     }
 #endif
     seg_n = 12;
+    if (vortex_mul) will_levels_vortex_trim(seg_oam);   // below L4
 }
 
 static const u8 slot_bit[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
@@ -548,12 +552,14 @@ void picsean_vortex_tick(void) BANKED {
         vortex_end();
         return;
     }
-    t = (u8)(PICSEAN_VORTEX_TICKS - picsean_vortex_ticks);
+    t = (u8)(vortex_life - picsean_vortex_ticks);
     picsean_vortex_ticks--;
-    if (t <= PICSEAN_VORTEX_GROW_TICKS)
+    if (t <= vortex_grow) {
+        u8 ei = (u8)(((u16)t * vortex_ease_step) >> 8);
+        if (ei > PICSEAN_VORTEX_GROW_TICKS) ei = PICSEAN_VORTEX_GROW_TICKS;
         r = (u8)(PICSEAN_VORTEX_START_R + (u8)(((u16)(vortex_rmax
-            - PICSEAN_VORTEX_START_R) * vortex_ease[t]) >> 8));
-    else
+            - PICSEAN_VORTEX_START_R) * vortex_ease[ei]) >> 8));
+    } else
         r = vortex_rmax;
     picsean_vortex_radius = r;
     vortex_layout(t, r);
@@ -566,15 +572,15 @@ void picsean_vortex_tick(void) BANKED {
         set_sprite_data(SPR_FX_VORTEX_DROP, 4, vortex_tiles);
         vortex_flash(1, 0);
         sfx_play_weapon(PROJ_BUBBLE);
-    } else if (t == PICSEAN_VORTEX_GROW_TICKS) {
+    } else if (t == vortex_grow) {
         set_sprite_data(SPR_FX_VORTEX_DROP, 4, vortex_tiles);
         vortex_flash(1, 1);
         room_shake(3, 10);
     }
     // Crest voice: a surf crash under a three-note bubbling run (max-Will v2).
-    if (t == PICSEAN_VORTEX_GROW_TICKS || t == PICSEAN_VORTEX_GROW_TICKS + 3
-        || t == PICSEAN_VORTEX_GROW_TICKS + 6)
-        will_maxfx_surf((u8)(t - PICSEAN_VORTEX_GROW_TICKS));
+    if (t == vortex_grow || t == (u8)(vortex_grow + 3)
+        || t == (u8)(vortex_grow + 6))
+        will_maxfx_surf((u8)(t - vortex_grow));
 
     if (!carrier_ensure()) {
         // Full table: try again next tick; nothing is marked as hit.
@@ -599,6 +605,7 @@ void picsean_vortex_tick(void) BANKED {
         if (!(flags & EF_ACTIVE) || i == vortex_carrier) continue;
         if (e->type == ENT_PROJECTILE) {
             if (flags & EF_PLAYER_PROJ) continue;
+            if (vortex_mul) continue;   // the shot wash is the L4 art's
             // The Reaper's warned scythe keeps its own contract.
             if (e->ai_data[6] == PROJ_AUX_MORTAL_SCYTHE) continue;
             if (vdist((i16)(e->x + 3) - cx, (i16)(e->y + 3) - cy) > r)

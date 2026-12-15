@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,8 +53,7 @@ def obj_palette(pb, slot):
 
 
 def obj_tile(pb, slot):
-    pb.memory[0xFF4F] = 0
-    return bytes(pb.memory[VRAM_TILE + slot * 16 + i] for i in range(16))
+    return bytes(vram(pb, 0, VRAM_TILE + slot * 16, VRAM_TILE + slot * 16 + 16))
 
 
 def resume_room(pb):

@@ -67,6 +67,18 @@ static void place_wide_enemy_clear(entity_t *e, i16 px, i16 py) {
     }
 }
 
+void procgen_settle_spawn(u8 idx) BANKED {
+    entity_t *e = &entities[idx];
+    i16 px = FIX8_TO_INT(e->x), py = FIX8_TO_INT(e->y);
+    if (!enemy_spawn_position_clear(e, px, py))
+        place_wide_enemy_clear(e, px, py);
+}
+
+u8 procgen_spawn_clear(u8 idx) BANKED {
+    entity_t *e = &entities[idx];
+    return enemy_spawn_position_clear(e, FIX8_TO_INT(e->x), FIX8_TO_INT(e->y));
+}
+
 void procgen_repair_enemy_spawns(void) BANKED {
     u8 idx;
     for (idx = 0; idx < MAX_ENTITIES; ++idx) {
@@ -81,6 +93,14 @@ void procgen_repair_enemy_spawns(void) BANKED {
     procgen_ensure_required_warden();
     // Late stages swap the Warden Sentinel for a table-driven 32x32 body.
     late_miniboss_convert();
+    // Stages 7-9 convert a 6x6 Bellwarden: settle the 15x15 core it became
+    // with the same clearance rule as every other wide spawn (#1282).
+    if (late_mb_live) {
+        entity_t *e = &entities[(u8)(late_mb_live - 1)];
+        i16 px = FIX8_TO_INT(e->x), py = FIX8_TO_INT(e->y);
+        if (!enemy_spawn_position_clear(e, px, py))
+            place_wide_enemy_clear(e, px, py);
+    }
 }
 
 // Twenty non-overlapping, body-valid anchors span the central cross and both

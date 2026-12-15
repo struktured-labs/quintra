@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ROM contract (#661, #202 / #786, #943, #951): Normal's Colossus relief, stages 1-8.
+"""ROM contract (#661, #202 / #786, #943, #951): Normal's Colossus relief, stages 1-9.
 
 Two nine-slot tables trim the Normal Colossus fights:
   * normal_colossus_hp_pct (procgen.c) keeps a share of the authored HP;
@@ -20,8 +20,13 @@ keeps 85% of the share (#1030): 60, 60, 45, 51, 45. On stage 5 Picsean
 keeps MIRE_PCT of the share on Normal only (#1049): 50, 50, 37, MIRE, 37,
 and an Easy Picsean there keeps the plain 50. On stage 6 Vespine keeps 80%
 of her 3/4 share (#1079): 42, 42, 31, 42, 24. On stage 7 Corvin keeps 85% of
-his 3/4 share and Picsean 70% (#1080): 68, 68, 43, 47, 51. Easy takes those
-same per-hero shares of its half-heart.
+his 3/4 share and Picsean 70% (#1080): 68, 68, 43, 47, 51. #1095: Corvin
+keeps 80% of his stage-1 3/4 share (50, 50, 29, 50, 37); on stage 4 Corvin
+keeps 95% and Vespine 85% of theirs (60, 60, 42, 51, 38); on stage 5 Sauran
+keeps 90% (50, 45, 37, MIRE, 37). #1260: at the Void Lord (stage 9) Sauran
+joins Corvin and Vespine in the 3/4 share (100, 75, 75, 100, 75; #1253 left
+it the stage-9 outlier, 3 of 8 Normal deaths). Easy takes those same
+per-hero shares of its half-heart.
 
 Easy (#1038): run_state.difficulty poked to Easy, the same shot is capped
 at one half-heart and then takes the same share, so an Easy hit never costs
@@ -44,17 +49,22 @@ SOAK_OFF = 0xFF
 SHOT_DAMAGE = 8
 HP_PCT = {4: 114, 5: 102}                       # stage index -> Normal HP
 MIRE_PCT = 80                                      # #1049, Normal Picsean
-CLASS_PCT = {1: (27, 27, 13, 16, 20),            # stage index -> per class_id
-             3: (60, 60, 45, 51, 45),
-             4: (50, 50, 37, 50 * MIRE_PCT // 100, 37),
+CLASS_PCT = {0: (50, 50, 29, 50, 37),            # #1095: Corvin 80% of 37
+             1: (27, 27, 13, 16, 20),            # stage index -> per class_id
+             3: (60, 60, 42, 51, 38),            # #1095: Corvin 95%, Vespine 85% of 45
+             4: (50, 45, 37, 50 * MIRE_PCT // 100, 37),   # #1095: Sauran 90%
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
-             6: (68, 68, 43, 47, 51)}             # #1080: Corvin 85% of 51, Picsean 70%
-EASY_CLASS_PCT = {4: {3: 50},                     # #1049: Easy Picsean untouched
+             6: (68, 68, 43, 47, 51),             # #1080: Corvin 85% of 51, Picsean 70%
+             8: (100, 75, 75, 100, 75)}           # #1260: Sauran's 3/4 at the Void Lord
+EASY_CLASS_PCT = {0: {2: 29},                     # #1095: Easy takes the same share
+                  3: {2: 42, 4: 38},
+                  4: {1: 45, 3: 50},              # #1049: Easy Picsean untouched
                   5: {4: 24},                     # #1079/#1080: Easy takes the same share
-                  6: {2: 43, 3: 47}}
+                  6: {2: 43, 3: 47},
+                  8: {1: 75}}                     # #1260
 RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
-HIT_PCT = {0: 50, 1: 27, 2: 25, 3: 60, 4: 50, 5: 42, 6: 68, 7: 100}
+HIT_PCT = {0: 50, 1: 27, 2: 25, 3: 60, 4: 50, 5: 42, 6: 68, 7: 100, 8: 100}
 
 
 def put_fix8(pb, address, pixels):
@@ -194,8 +204,8 @@ def main():
     if bad:
         print(f"[colossus-relief] FAIL {bad}")
         return 1
-    print("[colossus-relief] PASS Normal relief: stage 5/6 HP and stage 1-8 hit shares,"
-          " stage-2/4/5/6/7 per hero, Easy takes the same share of its half-heart")
+    print("[colossus-relief] PASS Normal relief: stage 5/6 HP and stage 1-9 hit shares,"
+          " stage-1/2/4/5/6/7/9 per hero, Easy takes the same share of its half-heart")
     return 0
 
 

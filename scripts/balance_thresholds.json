@@ -25,6 +25,12 @@
     "lands_per_hit_max_normal": 0.3,
     "cinder_death_rate_max_normal": 0.95,
     "cinder_min_finished": 8,
+    "_stage3_room_note": "#1103 (grokbot ruling 2026-12-13): stage-3 Normal room death rate, average tier, deaths over all fights. Baseline 13% (16/120: 2 plain + 2 Cinder rooms per hero, 6 seeds, main fc4d3c62); the same fixtures over 18 seeds give 15.3% (55/360) on fc4d3c62 and 18.3% (66/360) on main e374d47e. Only a rise past 25% counts; a lower rate is never a failure. CI's smoke (3 seeds, 60 fights, about 5 points of noise) flags past 25% and fails past 40%; scripts/check_stage3_room_deaths.sh (18 seeds, 360 fights) fails past 25%.",
+    "stage3_room_death_rate_baseline_normal": 0.13,
+    "stage3_room_death_rate_max_normal": 0.25,
+    "stage3_room_death_rate_fail_normal": 0.4,
+    "stage3_room_strict_fights": 300,
+    "stage3_room_min_fights": 40,
     "run_estimate": {
       "_note": "Per-run status-involved deaths = sum(path_rooms_excluding_boss[s] * rate[s]). Path counts are critical_path_rooms(): mean entry-to-Colossus maze distance (boss room excluded). Stage 3 mixes Maw/Kite vs other rooms at ember_cinder_natural_share (~10% of unforced combat courts in the room-fixture set) because the harness oversamples Cinder rooms. frozen_stage_status_involved_rate fills stages the CI smoke does not run (filled from the PR's stages 1-9 average Normal sweep). status_involved = Poison/Burn/Bleed active at the killing blow, a landing within the 10 s / 600-frame lift window, or a direct Poison/Bleed tick kill. Burn itself cannot kill.",
       "path_rooms_excluding_boss": {

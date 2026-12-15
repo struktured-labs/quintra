@@ -70,6 +70,12 @@ def bot_lua(pb, flash_tile=None):
         end
     """)
     lua.execute(lua_chunk("local RUNE_NOTE_IDLE_LO", "-- The visible Waystone layout"))
+    # The live plate positions: the row is mirrored per seed (deep-puzzles
+    # PR), and the launchers pass these addresses to the real bot too.
+    lua.execute(lua_chunk("RUNE_N_ADDR = ", "function puzzle_rune_layout()"))
+    g.RUNE_N_ADDR = tp.addr("_room_rune_count")
+    g.RUNE_X_ADDR = tp.addr("_room_rune_x")
+    g.RUNE_Y_ADDR = tp.addr("_room_rune_y")
     lua.execute(lua_chunk("PHASE_PLATE_X, PHASE_PLATE_Y", "function exact_body_goal_step"))
     chunk = lua_chunk("local PHASE_NOTE_GAP", "-- Solve every authored non-combat room")
     if flash_tile is not None:
@@ -108,7 +114,8 @@ def drive(pb, g, label, budget=2400):
     """Run the bot's policy until the row is lit; return frames used."""
     held = set()
     g.phase_reset(0)
-    plates = ((4, 7), (8, 9), (12, 7), (16, 9))
+    xs, ys = tp.addr("_room_rune_x"), tp.addr("_room_rune_y")
+    plates = tuple((pb.memory[xs + i], pb.memory[ys + i]) for i in range(4))
     for frame in range(budget):
         tp.clear_hostiles(pb)
         px, py = read_i16(pb, tp.PL + 9), read_i16(pb, tp.PL + 11)

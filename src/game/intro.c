@@ -14,6 +14,7 @@
 
 #include "audio/music.h"
 #include "core/types.h"
+#include "game/splash.h"
 #include "game/spawn_reach.h"
 #include "game/attract.h"
 #include "game/class_select.h"
@@ -42,6 +43,7 @@ u8 attract_demo;
 #define IN_SPARK_TILE 127   // exclusive OBJ range: BG 8800 mode never writes it
 #define IN_SPARK_SPR 20
 #define IN_BOOT_SETTLE 2
+#define IN_SPLASH 3      // in_settle while the studio splash is up (#1277)
 
 static u8 in_attract;       // 0 = power-on intro, 1 = attract replay
 static u8 in_watch;         // 1 = WATCH INTRO from the records page
@@ -373,6 +375,21 @@ screen_id_t intro_tick(u8 keys, u8 pressed) {
     SCX_REG = in_scx;
     SCY_REG = in_scy;
 
+    if (in_settle == IN_SPLASH) {
+        // START skips to the title, as it does in the lore intro. A and B
+        // skip only the splash: the press is an edge, so the intro starts
+        // on the next frame and plays.
+        if (pressed & J_START) {
+            // As begin_intro() would have: attract opens on a demo.
+            attract_next_demo = 1;
+            return intro_finish();
+        }
+        if (splash_step(pressed)) {
+            in_settle = IN_BOOT_SETTLE;
+            begin_intro();
+        }
+        return SCREEN_SELF;
+    }
     if (in_settle < IN_BOOT_SETTLE) {
         // Power-on: two blank frames. intro_boot_screen() already handled
         // CUTSCENES OFF; this catches a harness that can only set
@@ -384,6 +401,12 @@ screen_id_t intro_tick(u8 keys, u8 pressed) {
             // matches a build without the intro.
             loop_frame_counter -= IN_BOOT_SETTLE;
             return intro_finish();
+        }
+        // #1277: the power-on intro opens on the studio splash.
+        if (!in_attract) {
+            in_settle = IN_SPLASH;
+            splash_begin();
+            return SCREEN_SELF;
         }
         begin_intro();
         return SCREEN_SELF;

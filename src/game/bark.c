@@ -35,13 +35,13 @@
 u8 bark_state;
 
 // Wayfarer topics 0..15 (dialog.c wayfarer_lore, verbatim lines).
-static const char *const bark_wayfarer[16] = {
+static const char *const bark_wayfarer[WAYFARER_TOPICS] = {
     "HE GUARDED THE ROAD",  "ROOTS REMEMBER FIVE", "EMBER FED THE OATH",
     "ICE HOLDS A NAME",     "OLD WATER ENDURES",   "SHADOW IS A DOOR",
     "GOLD RECALLS FIRE",    "THE FIVE STILL OWE",  "SPEAK NAMES ALOUD",
     "THIS ARCH IS AWAKE",   "ANOTHER BURNS BLUE",  "DESCEND TO CROSS",
     "ONE VAULT PER WILD",   "ANOTHER ARCH WAITS",  "I STILL SING TO IT",
-    "I WAS LEFT BEHIND",
+    "I WAS LEFT BEHIND",    "START A DROPS LURE",
 };
 
 static u8 bark_glyph(char c) {
@@ -78,7 +78,7 @@ static const char *bark_line(entity_t *e) {
     u8 kind = e->ai_data[0];
     if (kind != PICKUP_WAYFARER) return bark_resident(kind);
     {
-        u8 topic = e->ai_data[1] < 16 ? e->ai_data[1] : 12;
+        u8 topic = e->ai_data[1] < WAYFARER_TOPICS ? e->ai_data[1] : 12;
         if (topic == 13 && run_state.world_screen
                 == run_state_riftwild_gate_screen())
             return "A WARDEN HOLDS IT";

@@ -14,7 +14,7 @@ ways:
 
 Part 1 pins the cart side with PyBoy: Wolfkin and a Ram both held in
 place, the Ram's facing locked. A rear stab at the bot's
-FACET_RAM_MELEE_GAP lands, one at 48px does not, and the armored front
+FACET_RAM_MELEE_GAP lands, one at 52px does not, and the armored front
 rejects it. Part 2 runs the bot's own facet_ram_keys under lupa, with
 stub routing: it does not swing out of reach or point-blank, attacks
 inside the gate, goes round the Ram instead of through it, and leaves
@@ -82,8 +82,12 @@ def test_cart_rear_reach_matches_gate():
     for gap in (min_gap(), melee_gap()):
         assert rear_stab_damage(gap, facing=6) > 0, (
             f"rear stab at the bot's {gap}px gate edge no longer lands")
-    assert rear_stab_damage(48, facing=6) == 0, (
-        "rear stab now lands at 48px: widen FACET_RAM_MELEE_GAP")
+    # 48px is the blade's reach edge: whether it lands there depends on the
+    # boot's frame phase (main 2f0ee39c: 0/0/0/9 damage at +0..3 ticks), so
+    # a one-tick timing shift flipped this control (#1306). 52px misses at
+    # every phase on main and on #1306; the gate (36px) lands at every one.
+    assert rear_stab_damage(52, facing=6) == 0, (
+        "rear stab now lands at 52px: widen FACET_RAM_MELEE_GAP")
     assert rear_stab_damage(40, facing=2) == 0, "front armor took a stab"
 
 
