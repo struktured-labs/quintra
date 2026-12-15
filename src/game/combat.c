@@ -16,6 +16,7 @@ u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
 #include "game/hexa_boss.h"
 #include "game/enemy_ai.h"
 #include "game/dungeon_director.h"
+#include "game/puzzle_spawner.h"
 #include "game/entity.h"
 #include "game/enemy_new_ai.h"
 #include "game/rare_enemy.h"
@@ -321,8 +322,9 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             enemy_load_def(eid, &edef);
             score_add(edef.stats.score);
         }
-    } else if (!antidote_try_drop(eid, entities[j].x, entities[j].y)) {
-        pickup_roll_drop(entities[j].x, entities[j].y);
+    } else {
+        // #1280: spawner bodies, then the Antidote, then the ordinary roll.
+        puzzle_spawner_kill_drop(j, eid);
     }
     {
         // Rift Ooze: the apparent kill is only phase one.

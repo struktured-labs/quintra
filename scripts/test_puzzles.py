@@ -49,6 +49,7 @@ def rune_addrs():
     return {name: addr(name) for name in names}
 
 
+SPAWNER_STATE = addr("_puzzle_spawner_state")
 RS, PL, EN, TM, KIND, LOCKED, COMBAT, WORLD_W, WORLD_H = map(addr, (
     "_run_state", "_player", "_entities", "_room_tilemap",
     "_room_puzzle_kind", "_room_puzzle_locked", "_room_combat_sealed",
@@ -330,6 +331,9 @@ def clear_hostiles(pb):
     for i in active_hostiles(pb):
         ep = EN + i * 28
         pb.memory[ep] = pb.memory[ep + 1] = 0
+    # The mechanism contracts run with no hostiles, so the puzzle-room spawn
+    # crystal (#1280; test_puzzle_spawner covers it) goes quiet too.
+    pb.memory[SPAWNER_STATE] = 0
 
 
 def body_component(tiles, start):
