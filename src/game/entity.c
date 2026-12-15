@@ -194,8 +194,10 @@ void entity_update_nonprojectile(u8 idx) {
                     && e->ai_data[2] != 0)
                 // So does a vanished Veil Magus (phase 2): only its own tick
                 // brings it back, and a still camera never re-flags it (#777).
+                // Its rare off-screen teleport (bit 5, #1279) ticks too, so
+                // the next teleport always brings it back into view.
                 || (e->ai_data[0] == ENEMY_VEIL_MAGUS
-                    && e->ai_data[2] == 2)
+                    && ((e->ai_data[2] & 3) == 2 || (e->ai_data[2] & 0x20)))
                 // A Vault Hand hides off-camera between drops and surfaces
                 // on the hero by its own timer. Gated here, a wide room
                 // ticked it once per camera sector: hidden for good (#940).

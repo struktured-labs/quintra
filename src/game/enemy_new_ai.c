@@ -7,6 +7,7 @@
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/enemy_ai.h"
+#include "game/caster_ai.h"
 #include "game/enemy_new_ai.h"
 #include "game/enemy_odd.h"
 #include "game/enemy_new_draw.h"
@@ -96,104 +97,10 @@ static void puff_at(i16 x, i16 y) {
     fx_spawn(SPR_FX_IMPACT, 2, x, y, 8);
 }
 
-/* ---- Veil Magus: vanish, reappear, tell, bolt ---- */
-/* ai_data: [1] timer [2] phase 0 tell, 1 hold, 2 gone [7] shimmer */
-
-static void veil_magus_tick(entity_t *e, const enemy_def_t *def) {
-    u8 vanish = def->ai_p0 ? def->ai_p0 : 20;
-    u8 tell = def->ai_p1 ? def->ai_p1 : 24;
-    if (RUN_IS_EASY() && tell < 250) tell = (u8)(tell + (tell >> 2));
-
-    if (PHASE == 2) {
-        if (++TIMER < 30 && TIMER < vanish) return;
-        {
-            u8 tries = 8;
-            TIMER = 0;
-            while (tries--) {
-                i16 nx = (i16)(8 + rng_range((u8)(room_world_width - 16)));
-                i16 ny = (i16)(8 + rng_range((u8)(room_world_height - 16)));
-                i16 adx, ady;
-                adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
-                ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
-                if (adx + ady < 24) continue;
-                /* The spawn rule (enemy_spawn_position_clear: the hero's
-                   pose test for ids from Facet Ram on). One probe at
-                   (nx+4, ny+4) let the 16 px figure reappear over a pillar
-                   or the border wall. */
-                if (!room_player_position_clear(nx, ny)) continue;
-                e->x = FIX8(nx);
-                e->y = FIX8(ny);
-                e->flags |= EF_ON_SCREEN;
-                e->ai_data[7] = 6;
-                PHASE = 0;
-                TIMER = 0;
-                puff_at(nx, ny);
-                sfx_play(SFX_TICK);
-                return;
-            }
-            /* stay gone, retry later */
-        }
-        return;
-    }
-    if (PHASE == 0) {
-        if ((++TIMER & 3) == 0) e->ai_data[7] = 4;
-        if (TIMER >= tell) {
-            aim_shot(e, def, 2);
-            sfx_play(SFX_WEAK);
-            PHASE = 1;
-            TIMER = 0;
-        }
-        return;
-    }
-    /* hold, then vanish */
-    if (++TIMER >= 16) {
-        puff_at(FIX8_TO_INT(e->x), FIX8_TO_INT(e->y));
-        e->flags &= (u8)~EF_ON_SCREEN;
-        e->x = FIX8(80);
-        e->y = FIX8(200);
-        PHASE = 2;
-        TIMER = 0;
-    }
-}
-
-/* ---- Hex Walker: walk, tell, one bolt ---- */
-/* [1] timer [2] phase 0 walk 1 tell 2 recover [3] heading 0..3 */
+/* The Veil Magus and Hex Walker live in caster_ai.c (#1279). */
 
 static const i8 card_dx[4] = { 0, 1, 0, -1 };
 static const i8 card_dy[4] = { -1, 0, 1, 0 };
-
-static void hex_walker_tick(entity_t *e, const enemy_def_t *def) {
-    u8 walk = def->ai_p0 ? def->ai_p0 : 48;
-    u8 tell = def->ai_p1 ? def->ai_p1 : 16;
-    if (PHASE == 0) {
-        if ((++e->state_timer & 3) == 0) {
-            u8 h = e->ai_data[3] & 3;
-            if (!enemy_try_step(e, card_dx[h], card_dy[h]))
-                e->ai_data[3] = (u8)((h + 1 + (rng_next_u8() & 1)) & 3);
-        }
-        if (++TIMER >= walk) {
-            PHASE = 1;
-            TIMER = 0;
-            e->ai_data[7] = 8;
-            sfx_play(SFX_TICK);
-        }
-        return;
-    }
-    if (PHASE == 1) {
-        if (++TIMER >= tell) {
-            aim_shot(e, def, 2);
-            PHASE = 2;
-            TIMER = 0;
-        }
-        return;
-    }
-    if (++TIMER >= 12) {
-        PHASE = 0;
-        TIMER = 0;
-        /* new cardinal: heading +/- 90 */
-        e->ai_data[3] = (u8)((e->ai_data[3] + ((rng_next_u8() & 1) ? 1 : 3)) & 3);
-    }
-}
 
 /* ---- Bane Brute: slow walk toward the hero ---- */
 
@@ -871,8 +778,8 @@ static void vault_hand_offer_grab(entity_t *e) {
 
 void new_monster_update(entity_t *e, const enemy_def_t *def) BANKED {
     u8 kind = def->ai_kind;
-    if (kind == AI_BLINK_CASTER) veil_magus_tick(e, def);
-    else if (kind == AI_WALK_CASTER) hex_walker_tick(e, def);
+    if (kind == AI_BLINK_CASTER) caster_veil_tick(e, def);
+    else if (kind == AI_WALK_CASTER) caster_hex_tick(e, def);
     else if (kind == AI_SHOVER) bane_brute_tick(e);
     else if (kind == AI_ZIGZAG) zag_dart_tick(e, def);
     else if (kind == AI_BEAM_CASTER) leybeam_tick(e, def);

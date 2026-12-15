@@ -61,6 +61,9 @@ extern u8 g_fang_claw;
 // The one-per-stage Reaper owns this marker exclusively. On collision its
 // clearly telegraphed scythe sets the champion to one heart, never zero.
 #define PROJ_AUX_MORTAL_SCYTHE 0xE1
+// #1279: the Hex Walker's energy wave (caster_ai.c): a hostile shot with
+// the beam-head tile and a one-frame trail segment.
+#define PROJ_AUX_HEX_WAVE      0xE2
 
 // Cached from the run inventory so ordinary fire never scans all eight slots.
 // The cache is refreshed on purchase, new-run reset, and SRAM resume.
