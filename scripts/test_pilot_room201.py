@@ -31,10 +31,13 @@ import qa_sweep  # noqa: E402
 
 STATE = ROOT / "tmp/stage-states/quintra-stage-09-entry-wolfkin.pyboy"
 ROOM = 201
-FRAMES = 5200        # entry at ~2,170-2,550; the fixed pilot leaves by ~4,150
-PHASES = (0, 1, 2, 3)  # frames ticked after the state loads
+FRAMES = 6400        # entry at ~2,350-2,700; the fixed pilot left by ~4,150
+                     # before #1268's stage-9 HP curve, ~5,000 after it
+PHASES = (9, 18, 26, 28)  # frames ticked after the state loads
 MIN_REACH = 2          # #1243: a timing-only ROM change sent phases 0-1 out of
-                       # room 192 by another door (to 193), never via 201
+                       # room 192 by another door (to 193), never via 201.
+                       # #1268's stage-9 HP curve sent all of 0-3 that way;
+                       # of phases 0-29 only these four still reach room 201.
 
 
 def play(phase: int) -> dict:
