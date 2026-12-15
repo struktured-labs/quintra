@@ -109,7 +109,7 @@ The owner: "the boss rush is cool however I slaughtered the last 4 or 5 enemies 
 
 **Change.**
 - `rush_colossus_hp_pct`: fights 4-9 go from 80/80/70/45/80/70 to 110/110/80/80/100/70. Fights 1-3 and the Hexa finale (35%) are unchanged.
-- Boss contact on Normal rushes: after the campaign's halving and soak, fights 6-9 add one half-heart (`rush_body_extra`, boss_rush.c; hook in combat.c). Easy is unchanged.
+- Boss contact on Normal rushes: after the campaign's halving and soak, fights 6-9 add one half-heart (`rush_body_extra`, boss_rush.c; hook in `fight_body_share`, fight_relief.c). Easy is unchanged.
 
 **Pilot sweeps** (`balance_rush.py --heroes wolfkin sauran corvin picsean vespine --skills skilled average --seeds 4 --seed-base 101 --continue`, Normal, main's player start spot, not #1123). Clears of 40 per fight, median clear time in seconds in brackets:
 
@@ -125,7 +125,7 @@ The owner: "the boss rush is cool however I slaughtered the last 4 or 5 enemies 
 
 The contact columns show that the pilot, which stands close, is very sensitive to the body hit: doubling it walls fight 5. In the shipped version the melee heroes pay most (Golem: Sauran 0/8, Wolfkin 1/8; Hydra: Corvin 0/8). If that reads as too much in play, zero `rush_body_extra` to get the HP-only column.
 
-ROM cost: bank 3 (combat.c) 336 → 275 free; bank 39 unchanged at 716-719.
+ROM cost: bank 39 grows by the two tables and `rush_body_hit`; bank 34 (fight_relief.c) by the hook. combat.c is untouched: a first version put the hook in its contact loop, and the extra work there shifted campaign timing enough to fail `test_late_minibosses` (a Warden missed its one-frame enrage switch).
 
 ### Re-run on main 9b5b9cb (2026-12-15)
 
@@ -141,3 +141,4 @@ Main since added the huge Golem and Hydra (#1306) and Sauran's 3/4 share at the 
 
 The new Golem dies fast, so its share goes from 80% to 120%. The new Hydra is already the pilot's hardest fight on main (Wolfkin 0/8, Corvin 1/8), so it keeps main's 80%. Dropping the extra touch half-heart at Hydra alone left it at 9 of 40, so the touch change stays on fights 6-9. Hydra itself may want a look once the owner has played the new version.
 
+After the hook moved to `fight_body_share` the same sweep cleared fights 6-10 in 29/32/9/21/19 of 40, the same as the combat.c version within run-to-run noise.

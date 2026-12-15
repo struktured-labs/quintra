@@ -38,7 +38,8 @@ screen_id_t rush_on_death(void) BANKED;
 // (hexa_sanctum_enter, #813).
 u8 rush_colossus_hp(u8 stage, u8 hp) BANKED;
 // Normal Boss Rush: a Colossus body's hit after the campaign's halving
-// and soak, plus the fight's extra half-hearts (fights 6-9).
+// and soak, plus the fight's extra half-hearts (fights 6-9). Called from
+// fight_body_share (fight_relief.c).
 u8 rush_body_hit(u8 taken) BANKED;
 
 // Records > RIGHT: the best rush so far (cart SRAM bank 2, checksummed),
