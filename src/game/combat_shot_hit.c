@@ -59,7 +59,9 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     u8 weak, guarded = 0;
 
     eid = ej->ai_data[0];
-    if (shot->ai_data[6] == PROJ_AUX_HOOKSHOT
+    // #1266: the hookshot strikes once, from hookshot.c as it latches; the
+    // body scan never hurts with it.
+    if ((shot->ai_data[6] == PROJ_AUX_HOOKSHOT && shot->ai_data[4] != HOOK_STRIKE)
         || shot->ai_data[6] == PROJ_AUX_FUSE_BOMB) return 0;
     // Per-volley cap of 2 copy hits on boss parts, counted only when the
     // copy actually overlaps a boss/miniboss body (not mid-air, not minions).
