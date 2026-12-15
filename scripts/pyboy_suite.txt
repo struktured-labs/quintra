@@ -296,6 +296,7 @@ scripts/test_sun_lattice_anim.py
 scripts/test_echo_room_leak.py
 scripts/test_sunwheel.py
 scripts/test_surge.py
+scripts/test_pass_timers.py
 scripts/test_text_plus.py
 scripts/test_timed_states.py
 scripts/test_title_stage_warp.py
