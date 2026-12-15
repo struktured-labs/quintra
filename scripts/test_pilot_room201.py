@@ -17,7 +17,8 @@ every one, no pos_stall/no_progress there and the hero out of it (or dead)
 within ROOM_BUDGET frames of entering. The route to it depends on frame phase
 (a draw-only ROM change sent two phases out of room 192 by another door), so
 a phase that never enters room 201 is skipped; fewer than MIN_REACH entering
-it, or the entry leg missing room 202, means the fixture moved.
+it, or no LEG_PHASES phase of the entry leg reaching room 202, means the
+fixture moved.
 
 Why from room 202: every phase walks the same entry leg (~1,500 frames) and
 the choice of 201 or 203 is made on leaving 202. Scanned from stage entry,
@@ -46,6 +47,7 @@ STATE = ROOT / "tmp/stage-states/quintra-stage-09-entry-wolfkin.pyboy"
 ROOM = 201
 LEG = 202            # the entry leg ends at this room's door; the scan starts there
 LEG_FRAMES = 3000    # the leg's cap (it reached 202 at ~1,500-1,750)
+LEG_PHASES = range(6)  # start phases the entry leg tries, in order
 FRAMES = 6000        # a run's cap from the room-202 state; it stops early once
                      # the pilot leaves 201 (phases enter 201 at ~1,300-1,600)
 ROOM_BUDGET = 3600   # frames the pilot may spend in room 201 from entering it:
@@ -85,36 +87,68 @@ def off_route(e: dict, seen: list, task: dict) -> bool:
     return bool(seen) or new not in ROUTE
 
 
-def entry_leg() -> Path | None:
-    """Play the stage-9 entry state once, phase 0, to room 202's door; save
-    that frame beside a manifest so quintra_pyboy_env still pins the ROM and
-    PyBoy. None when the leg never reaches room 202 (the fixture moved)."""
+def leg_start(phase: int, out: Path) -> Path:
+    """The stage-9 entry state `phase` frames late, beside a manifest so
+    quintra_pyboy_env still pins the ROM and PyBoy."""
     from pyboy import PyBoy
-    grabbed: list = []
-    stop = PyBoy.stop
+    pb = PyBoy(str(ROOT / "rom/working/quintra.gbc"), window="null",
+               sound_emulated=False)
+    with open(STATE, "rb") as f:
+        pb.load_state(f)
+    for _ in range(phase):
+        pb.tick()
+    f = io.BytesIO()
+    pb.save_state(f)
+    pb.stop(save=False)
+    state = out / f"stage-09-entry-wolfkin-p{phase}.pyboy"
+    state.write_bytes(f.getvalue())
+    manifest = json.loads((STATE.parent / "manifest.json").read_text())
+    record = dict(next(r for r in manifest["states"] if r["file"] == STATE.name))
+    record.update(file=state.name, sha256=hashlib.sha256(f.getvalue()).hexdigest())
+    manifest["states"] = [record]
+    (out / "manifest.json").write_text(json.dumps(manifest))
+    return state
 
-    def grab(pb, *a, **k):
-        # run_task stops a probe emulator first; the last stop is the run's.
-        f = io.BytesIO()
-        pb.save_state(f)
-        grabbed.append(f.getvalue())
-        return stop(pb, *a, **k)
-    task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(STATE),
-                kind="entry", name="wolfkin-s9-entry-leg", run_seed=None,
-                frames=LEG_FRAMES, shot_every=LEG_FRAMES,
-                out=str(ROOT / "tmp/pilot-room201"),
-                stop=lambda e: new_room(e) == LEG)
-    PyBoy.stop = grab
-    try:
-        events = qa_sweep.run_task(task).get("events", [])
-    finally:
-        PyBoy.stop = stop
-    rooms = [new_room(e) for e in events if new_room(e) is not None]
-    print(f"entry leg: rooms {rooms}")
-    if not rooms or rooms[-1] != LEG or not grabbed:
-        return None
+
+def entry_leg() -> Path | None:
+    """Play the stage-9 entry state to room 202's door, from the first start
+    phase in LEG_PHASES that gets there; save that frame beside a manifest so
+    quintra_pyboy_env still pins the ROM and PyBoy. None when no phase
+    reaches room 202 (the fixture moved). The leg is as phase-chaotic as the
+    rest of the route: on main 420803a3 phases 2 and 5 leave room 192 by
+    another door, and #1166's timing-only cuts moved phase 0 there (a
+    pass-keyed replay of main's input matched until a frame-clocked timer,
+    the weapon surge, ran out on another pass)."""
+    from pyboy import PyBoy
     out = tmp_path("pilot-room201-leg")
     out.mkdir(parents=True, exist_ok=True)
+    for phase in LEG_PHASES:
+        grabbed: list = []
+        stop = PyBoy.stop
+
+        def grab(pb, *a, **k):
+            # run_task stops a probe emulator first; the last stop is the run's.
+            f = io.BytesIO()
+            pb.save_state(f)
+            grabbed.append(f.getvalue())
+            return stop(pb, *a, **k)
+        start = STATE if phase == 0 else leg_start(phase, out)
+        task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(start),
+                    kind="entry", name=f"wolfkin-s9-entry-leg-p{phase}",
+                    run_seed=None, frames=LEG_FRAMES, shot_every=LEG_FRAMES,
+                    out=str(ROOT / "tmp/pilot-room201"),
+                    stop=lambda e: new_room(e) == LEG)
+        PyBoy.stop = grab
+        try:
+            events = qa_sweep.run_task(task).get("events", [])
+        finally:
+            PyBoy.stop = stop
+        rooms = [new_room(e) for e in events if new_room(e) is not None]
+        print(f"entry leg, phase {phase}: rooms {rooms}")
+        if rooms and rooms[-1] == LEG and grabbed:
+            break
+    else:
+        return None
     state = out / "stage-09-room-202-wolfkin.pyboy"
     state.write_bytes(grabbed[-1])
     manifest = json.loads((STATE.parent / "manifest.json").read_text())

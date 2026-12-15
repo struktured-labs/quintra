@@ -37,21 +37,58 @@ u8 oam_cap_hidden;
 u8 oam_cap_hid_y[40];       // y of each OBJ hidden this build (0 = shown)
 u8 oam_cap_gen_lo, oam_cap_boss_lo, oam_cap_boss_hi;   // #1145, oam_cap.h
 
+// #1166: the 40 hid_y bytes are read 8 to a step (~26 clocks each) and only a
+// hidden one takes restore_one; the C loop paid ~5k clocks a build in the
+// stage-4 arena, where the cap hides on most builds.
+static void restore_one(void) __naked {
+    // In: hl = &oam_cap_hid_y[i] + 1, a = its y (nonzero). Keeps hl.
+    __asm
+    ld  c, a                        ; y
+    dec hl
+    xor a, a
+    ld  (hl+), a                    ; hid_y[i] = 0
+    push hl
+    ld  a, l
+    sub a, #<(_oam_cap_hid_y + 1)
+    add a, a
+    add a, a
+    ld  l, a                        ; 4i
+    ld  h, #>_shadow_OAM
+    ld  a, (hl+)
+    or  a, a
+    jr  nz, 00111$                  ; the slot was drawn again
+    ld  a, (hl-)
+    or  a, a
+    jr  z, 00111$                   ; x == 0: parked since (see below)
+    ld  (hl), c                     ; put the y back
+00111$:
+    pop hl
+    ret
+    __endasm;
+}
+
+static void restore_all(void) __naked {
+    __asm
+    ld  hl, #_oam_cap_hid_y
+    ld  b, #5                       ; 5 x 8 slots (bank 40 has no room for 40)
+00112$:
+    .rept 8
+    ld  a, (hl+)
+    or  a, a
+    call nz, _restore_one
+    .endm
+    dec b
+    jr  nz, 00112$
+    ret
+    __endasm;
+}
+
+// Puts back each y the last build hid. A slot whose y is no longer 0 was
+// drawn again; x == 0 means a later draw parked it (move_sprite(i, 0, 0)),
+// so it holds nothing to put back (a hit-stop draw between builds).
 void oam_cap_restore(void) BANKED {
-    u8 i, y;
-    u8 *h;
-    u8 *o;
     if (!oam_cap_hidden) return;
-    h = oam_cap_hid_y;
-    o = (u8 *)shadow_OAM;
-    for (i = 40; i; --i, ++h, o += 4) {
-        y = *h;
-        if (!y) continue;
-        // x == 0: a later draw parked the slot (move_sprite(i, 0, 0)), so
-        // it holds nothing to put back (a hit-stop draw between builds).
-        if (!*o && o[1]) *o = y;
-        *h = 0;
-    }
+    restore_all();
     oam_cap_hidden = 0;
 }
 
