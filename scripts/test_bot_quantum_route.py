@@ -68,6 +68,7 @@ def harness(spd, walls=True, old_search=False):
         FIXTURE_STEP_MARGIN = 2
         emu = {{ read8 = function(_, a) return read8(a) end }}
         body_goal_pixel_routes, body_goal_pixel_route_count = {{}}, 0
+        body_goal_quantum_misses = {{}}
         function puzzle_kind_now() return 0 end
         function body_on_spike(_, _) return false end
         function can_step(px, py, key)

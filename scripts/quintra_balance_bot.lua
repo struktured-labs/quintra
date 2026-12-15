@@ -2776,6 +2776,9 @@ end
 -- full-field pixel BFS (~0.4 s of host time) on every emulator frame: an
 -- endurance trial crawled at ~2 fps and never wrote its CSV row.
 local body_goal_pixel_routes, body_goal_pixel_route_count = {}, 0
+-- #1316: room/goal keys the quantum search could not reach (see
+-- exact_body_goal_step). Bounded with the route cache.
+local body_goal_quantum_misses = {}
 
 -- Rune plates are pitch-coloured note tiles (#115): idle BGT_NOTE_0..4
 -- (111..115), lit BGT_NOTE_LIT_0..4 (116..120), and the reset flash
@@ -2967,11 +2970,20 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
             for d = 1, 4 do
                 local dir = CARD_KEYS[d]
                 local nx, ny, moved, legal = x, y, 0, true
-                for _ = 1, q do
+                for s = 1, q do
                     local sx, sy = nx + CARD_DX[d], ny + CARD_DY[d]
+                    if sx < 0 or sx > max_player_x or sy < 0 or sy > max_player_y then
+                        break
+                    end
+                    -- A last step onto a seen node is skipped before the
+                    -- costly can_step, as the 1-px search always did: it
+                    -- lands on that seen node or, blocked, stops here.
+                    if s == q and seen[sy * stride + sx] then
+                        if q == 1 or can_step(nx, ny, dir) then legal = false end
+                        break
+                    end
                     -- The cart stops at the first blocked pixel.
-                    if sx < 0 or sx > max_player_x or sy < 0 or sy > max_player_y
-                        or not can_step(nx, ny, dir) then break end
+                    if not can_step(nx, ny, dir) then break end
                     -- #1161: a step may not head into another fixture within
                     -- one frame's travel. Only the heading is probed: a margin
                     -- all round hemmed in a hero standing beside a plate, and
@@ -2999,13 +3011,18 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
     end
     local spd = PL ~= 0 and emu:read8(PL + 7) or 0
     local quantum = (spd >= 10 and spd % 5 == 0) and math.floor(spd / 5) or 1
-    local found, previous, step = search(quantum)
-    if not found and quantum > 1 then
-        found, previous, step = search(1)
+    -- A goal the quantum search cannot reach stays unreachable to it for
+    -- this room: replanning floods the field once, not twice, a frame.
+    local found, previous, step = nil, nil, nil
+    if quantum > 1 and not body_goal_quantum_misses[route_key] then
+        found, previous, step = search(quantum)
+        if not found then body_goal_quantum_misses[route_key] = true end
     end
+    if not found then found, previous, step = search(1) end
     -- Bound the cache: a fresh room or a wandering goal starts over.
     if body_goal_pixel_route_count >= 8 then
         body_goal_pixel_routes, body_goal_pixel_route_count = {}, 0
+        body_goal_quantum_misses = {}
     end
     body_goal_pixel_route_count = body_goal_pixel_route_count + 1
     if not found then
