@@ -5,6 +5,7 @@
 #include "audio/music_director.h"
 #include "audio/music_score.h"
 #include "audio/sfx.h"
+#include "game/player.h"
 
 // Long-form adaptive sequencer. CH2 and CH3 carry authored melody/bass while
 // CH1 and CH4 add generated harmony/percussion whenever SFX have released
@@ -42,7 +43,6 @@ u8 music_drum_strong;
 u8 music_drum_soft;
 static u8 score_bank;
 static u8 development_bank;
-static u8 long_form;
 static u8 active_bass_code;
 u8 music_motif;
 u8 music_health_tier;
@@ -62,6 +62,19 @@ static const u8 *cur_development_bass;
 static const u8 *cur_form;
 u8 music_track_id;
 u8 music_stage_number;
+// #1283: two opt-in layers a track turns on after its selector (boss themes
+// now; stage themes later). Bass drive bounces the bass an octave up on the
+// off-beat eighth, a robot-master pulse. The frantic layer is the same song
+// with the hero at MUSIC_FRANTIC_HP or less: a tempo step, a sixteenth-note
+// arpeggio on CH1 and hi-hats on CH4. It is re-read every half bar, so it
+// arrives and leaves (on a heal) on a beat, never restarting the song;
+// music_layers & MUSIC_LAYER_FRANTIC reports it.
+// One byte, because WRAM sits at the stack floor: the long-form flag and
+// the two opt-in layers share it with the live frantic bit.
+#define LAYER_LONG        0x01
+#define LAYER_FRANTIC_OK  0x02
+#define LAYER_DRIVE       0x04
+u8 music_layers;
 
 void music_select_variant(const music_variant_t *v, const u8 *form,
     const u8 *development_melody, const u8 *development_bass,
@@ -92,7 +105,7 @@ void music_select_variant(const music_variant_t *v, const u8 *form,
     cur_form = form;
     cur_development_melody = development_melody;
     cur_development_bass = development_bass;
-    long_form = 1;
+    music_layers = LAYER_LONG;
     music_track_id = id;
     playing = 1;
     music_frame_div = 0;
@@ -129,6 +142,7 @@ void music_play_boss(void) {
         boss_development_melody[stage], boss_development_bass[stage],
         BANK(music_boss_score), BANK(music_development_score),
         (u8)(MUSIC_BOSS_BASE + stage));
+    music_layers |= LAYER_FRANTIC_OK | LAYER_DRIVE;
 }
 
 static void select_home_theme(const u8 *melody_data, const u8 *bass_data,
@@ -148,7 +162,7 @@ static void select_home_theme(const u8 *melody_data, const u8 *bass_data,
     music_drum_timbre = 0x35;
     music_drum_strong = 0x11;
     music_drum_soft = 0x44;
-    long_form = 0;
+    music_layers = 0;
     music_track_id = id;
     playing = 1;
     music_frame_div = 0;
@@ -176,7 +190,7 @@ void music_play_victory(void) {
     current_row_frames = frames_per_row;
     score_bank = BANK(music_development_score);
     phrase_rows = 32;
-    long_form = 0;
+    music_layers = 0;
     music_track_id = MUSIC_VICTORY;
     playing = 1; music_frame_div = 0; music_row = 0;
     music_form_step = 0; music_pattern_row = 0;
@@ -205,13 +219,19 @@ static void play_harmony(void) {
     if (!sfx_music_ch1_clear() || active_bass_code < T_C3 ||
         active_bass_code > T_B3 || music_form_step == 12) return;
 
-    if (!(music_mix_harmony_mask
-        & (u8)(1u << (music_pattern_row & 0x07)))) return;
-    envelope = music_mix_harmony_envelope;
+    if (music_layers & MUSIC_LAYER_FRANTIC) {
+        // A sixteenth-note arpeggio over the bass chord: short plucks.
+        envelope = 0x71;
+        phase = music_pattern_row;
+    } else {
+        if (!(music_mix_harmony_mask
+            & (u8)(1u << (music_pattern_row & 0x07)))) return;
+        envelope = music_mix_harmony_envelope;
+        phase = (u8)((music_pattern_row >> 1) + music_form_step
+            + music_health_tier + music_relic_tier);
+    }
 
     root = active_bass_code - T_C3;
-    phase = (u8)((music_pattern_row >> 1) + music_form_step
-        + music_health_tier + music_relic_tier);
     while (phase >= 3) phase -= 3;
     code = active_harmony[(u8)(root * 3 + phase)];
     note = tone_freq[code];
@@ -253,6 +273,8 @@ static void play_percussion(u8 boss) {
     } else if ((music_context == MUSIC_CONTEXT_MINIBOSS
             || music_threat_tier >= 3) && !(beat & 1)) {
         NR42_REG = 0x42; NR43_REG = music_drum_timbre ^ 0x10;
+    } else if (music_layers & MUSIC_LAYER_FRANTIC) {
+        NR42_REG = 0x31; NR43_REG = 0x00;   // a closed hat, one step a volume
     } else return;
     NR44_REG = 0x80;
 }
@@ -272,21 +294,28 @@ void music_tick(void) {
 
     // Sample live room state and cache the whole 16-row arrangement in one
     // cold-bank crossing. Every row below then consumes only WRAM values.
-    if (long_form && music_pattern_row == 0) {
+    if ((music_layers & LAYER_LONG) && music_pattern_row == 0) {
         u8 boss_track = (u8)(music_track_id - MUSIC_BOSS_BASE)
             < MUSIC_STAGE_COUNT;
         music_adaptive_prepare_section(pulse_envelope, wave_level,
             music_form_step, boss_track);
     }
 
-    if (long_form && music_pattern_row == 0) {
+    if ((music_layers & LAYER_LONG) && (music_pattern_row & 0x07) == 0) {
+        music_layers &= (u8)~MUSIC_LAYER_FRANTIC;
+        if ((music_layers & LAYER_FRANTIC_OK) && player.hp
+            && player.hp <= MUSIC_FRANTIC_HP)
+            music_layers |= MUSIC_LAYER_FRANTIC;
+    }
+
+    if ((music_layers & LAYER_LONG) && music_pattern_row == 0) {
         u8 previous_bank = CURRENT_BANK;
         SWITCH_ROM(development_bank);
         music_motif = cur_form[music_form_step] & 0x07;
         SWITCH_ROM(previous_bank);
     }
 
-    if (long_form) {
+    if (music_layers & LAYER_LONG) {
         if (music_motif >= 4) {
             source_row = (u8)(((music_motif - 4) << 4) | music_pattern_row);
             melody_data = cur_development_melody;
@@ -317,7 +346,7 @@ void music_tick(void) {
     }
 
     if ((source_row & 0x03) == 0) active_bass_code = bass_code;
-    boss = long_form && (u8)(music_track_id - MUSIC_BOSS_BASE)
+    boss = (music_layers & LAYER_LONG) && (u8)(music_track_id - MUSIC_BOSS_BASE)
         < MUSIC_STAGE_COUNT;
 
     note = tone_freq[note_code < T_COUNT ? note_code : T_REST];
@@ -330,7 +359,7 @@ void music_tick(void) {
         // and final return retain the track's identifying timbre.
         NR21_REG = (music_form_step >= 8 && music_form_step < 24) ?
             (pulse_duty ^ 0x40) : pulse_duty;
-        NR22_REG = long_form ? adaptive_lead_envelope() : pulse_envelope;
+        NR22_REG = (music_layers & LAYER_LONG) ? adaptive_lead_envelope() : pulse_envelope;
         NR23_REG = (u8)(note & 0xFF);
         NR24_REG = (u8)(0x80 | (note >> 8));
     } else {
@@ -343,15 +372,22 @@ void music_tick(void) {
         u16 bass = tone_freq[bass_code < T_COUNT ? bass_code : T_REST];
         if (bass != 0) {
             NR31_REG = 0x00;
-            NR32_REG = long_form ? music_mix_wave_level : wave_level;
+            NR32_REG = (music_layers & LAYER_LONG) ? music_mix_wave_level : wave_level;
             NR33_REG = (u8)(bass & 0xFF);
             NR34_REG = (u8)(0x80 | (bass >> 8));
         } else {
             NR32_REG = 0x00;
         }
+    } else if ((music_layers & LAYER_DRIVE) && (source_row & 0x03) == 2
+        && active_bass_code >= T_C3 && active_bass_code <= T_B3) {
+        // The pulse table read on the wave channel sounds an octave below
+        // its pulse pitch: T_C5's entry is C4, an octave over T_C3.
+        u16 bass = tone_freq[(u8)(active_bass_code - T_C3 + T_C5)];
+        NR33_REG = (u8)(bass & 0xFF);
+        NR34_REG = (u8)(0x80 | (bass >> 8));
     }
 
-    if (long_form) {
+    if (music_layers & LAYER_LONG) {
         play_harmony();
         play_percussion(boss);
         music_pattern_row++;
@@ -364,7 +400,9 @@ void music_tick(void) {
         // on every video frame. Long/short pairs retain the same total time;
         // the exposed bridge temporarily returns to a straight pulse.
         current_row_frames = frames_per_row;
-        if (swing_amount && music_form_step != 12) {
+        if ((music_layers & MUSIC_LAYER_FRANTIC) && frames_per_row > 4) {
+            current_row_frames = frames_per_row - 1;   // the tempo step
+        } else if (swing_amount && music_form_step != 12) {
             if (music_pattern_row & 0x01)
                 current_row_frames -= swing_amount;
             else
