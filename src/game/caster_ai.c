@@ -27,7 +27,8 @@
 //   [4] ring cooldown  [5] ring step (bit 7: hit landed)  [6] last hp
 //   [7] shimmer / hit flash (shared with the hit code, as before)
 // Veil [2]: bits 2-4 linger countdown, bit 5 last teleport was off-screen.
-// Hex  [2]: bits 2-4 the locked lane 0-7; its heading lives in e->state.
+// Hex  [2]: bits 2-4 the locked lane 0-7 (kept after the shot), bit 5 its
+//          wave is live; its heading lives in e->state.
 
 #include <gb/gb.h>
 
@@ -291,9 +292,31 @@ static u8 lane_to_hero(const entity_t *e) {
     return 4;
 }
 
+#define HEX_WAVE_LIVE 0x20
+
+// The wave's dimmer trail: one segment a step behind the head, for a frame.
+// The walker draws it for its own live wave (the one on its locked lane), so
+// the per-shot path in projectile_update_hostile costs nothing extra: a
+// compare there for every hostile shot moved frame timing enough to change
+// a PyBoy pilot's route through rooms with no caster at all (#1313).
+static void hex_wave_trail(entity_t *e) {
+    u8 d = (u8)((e->ai_data[2] >> 2) & 7);
+    i8 vx = (i8)(lane_dx[d] * WAVE_SPEED), vy = (i8)(lane_dy[d] * WAVE_SPEED);
+    u8 i, live = 0;
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        entity_t *w = &entities[i];
+        if (!(w->flags & EF_ACTIVE) || w->ai_data[6] != PROJ_AUX_HEX_WAVE
+            || w->vx != vx || w->vy != vy) continue;
+        live = 1;
+        fx_spawn(SPR_FX_BEAM_TAIL, 3, (i16)w->x - vx, (i16)w->y - vy, 1);
+    }
+    if (!live) e->ai_data[2] &= (u8)~HEX_WAVE_LIVE;
+}
+
 void caster_hex_tick(entity_t *e, const enemy_def_t *def) BANKED {
     u8 walk = def->ai_p0 ? def->ai_p0 : 48;
     u8 tell = def->ai_p1 ? def->ai_p1 : 16;
+    if (e->ai_data[2] & HEX_WAVE_LIVE) hex_wave_trail(e);
     if (ring_tick(e, 1, 2)) return;
     if (PHASE == 0) {
         if ((++e->state_timer & 3) == 0) {
@@ -303,7 +326,8 @@ void caster_hex_tick(entity_t *e, const enemy_def_t *def) BANKED {
         }
         if (++TIMER >= walk) {
             // Lock the lane now; the spark shows it through the tell.
-            e->ai_data[2] = (u8)(1 | (lane_to_hero(e) << 2));
+            e->ai_data[2] = (u8)((e->ai_data[2] & HEX_WAVE_LIVE) | 1
+                | (lane_to_hero(e) << 2));
             TIMER = 0;
             e->ai_data[7] = 8;
             sfx_play(SFX_TICK);
@@ -322,6 +346,7 @@ void caster_hex_tick(entity_t *e, const enemy_def_t *def) BANKED {
             if (idx != 0xFF) {
                 entities[idx].sprite_tile = SPR_FX_BEAM_HEAD;
                 entities[idx].ai_data[6] = PROJ_AUX_HEX_WAVE;
+                e->ai_data[2] |= HEX_WAVE_LIVE;
             }
             sfx_play(SFX_FIRE);
             SET_PHASE(2);
@@ -337,7 +362,3 @@ void caster_hex_tick(entity_t *e, const enemy_def_t *def) BANKED {
     }
 }
 
-// The wave's dimmer trail: one segment a step behind the head, for a frame.
-void caster_wave_trail(entity_t *e) BANKED {
-    fx_spawn(SPR_FX_BEAM_TAIL, 3, (i16)e->x - e->vx, (i16)e->y - e->vy, 1);
-}
