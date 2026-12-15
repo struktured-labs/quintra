@@ -896,7 +896,7 @@ void oam_cap_apply(void) BANKED {
     h0 = h1 = hi;
     if (picsean_vortex_ticks) {
         h0 = a0;
-        h1 = PICSEAN_VORTEX_OAM_HI;
+        h1 = a1;            // the art's range, less any Colossus body cells
         if (h0 > hi) h0 = hi;
         if (h1 > hi) h1 = hi;
         if (h0 < lo) h0 = lo;
