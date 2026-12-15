@@ -18,6 +18,7 @@ mod large_bosses;
 mod gbc;
 mod grids;
 mod hero_dirs;
+mod stage_looks;
 
 use gbc::{emit_metasprite_c_array, emit_tile_c_array, parse_grid, scale2x,
           sprite_to_tiles, tile_2bpp_bytes};
@@ -634,6 +635,7 @@ fn main() -> Result<()> {
             write_if_changed(&PathBuf::from("src/render/golem_pose_b.c"), &generate_golem_pose())?;
             write_if_changed(&PathBuf::from("src/render/void_pose_b.c"), &generate_void_pose())?;
             write_if_changed(&PathBuf::from("src/render/serpent_jaw_b.c"), &generate_serpent_jaw())?;
+            write_if_changed(&PathBuf::from("src/render/tiles_stage_look_gen.c"), &stage_looks::generate())?;
         }
     }
     Ok(())

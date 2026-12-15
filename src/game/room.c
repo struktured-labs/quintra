@@ -2514,7 +2514,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 room_refresh_shop_wares();
                 // Town arrivals own two resident-only OBJ tiles. Unlike a
                 // streamed dungeon step, blank briefly before changing them.
-                if (RUN_ROOM_IS_TOWN(run_state.room_counter)) lcd_veil_up();
+                // A step out to the Riftwild (a cleared arena's exit) puts
+                // the shared terrain back below: blank first, or the arena
+                // shows brick walls for a frame (#1110).
+                if (RUN_ROOM_IS_TOWN(run_state.room_counter)
+                    || (run_state.world_mode && !source_world_mode))
+                    lcd_veil_up();
                 // draw_room_tilemap and the compass use CGB VRAM bank 1 for
                 // attributes. Sprite uploads always belong in bank 0; without
                 // this reset a streamed town entry can create its residents
@@ -2597,7 +2602,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                         // graphics in VRAM. Restore them on the direct door
                         // path out so the next dungeon does not inherit the
                         // deliberately flat arena treatment.
-                        tiles_load_standard_floor();
+                        tiles_load_stage_floor();
                     }
                     room_draw_tilemap();
                 }

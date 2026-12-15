@@ -80,8 +80,16 @@ JOBS = int(os.environ.get("QUINTRA_ARENA_JOBS", "4"))
 # moves (1.04 -> 1.08): phase 0 was its luckiest.
 # Wolfkin's melee carries the most work: each stab segment is its own shot
 # (placement, tile probes, the cut list and the Colossus box).
+# Wolfkin fight 1.22 -> 1.24 (#1110), by the rule above on #1110's own worst
+# phase: 1.228 / 1.213 / 1.205 / 1.220 (main 420803a3 reads 1.217 / 1.208 /
+# 1.218 / 1.215, already 1.23 by the rule). The per-stage terrain adds no work
+# to an arena pass: none of its code runs in the arena loop. An earlier room's
+# tile writes land one frame later, which starts the arena two passes later.
+# From the same game state (one run on each ROM reached identical entities and
+# player at the same countdown) the fight costs 1.207 on #1110 and 1.208 on
+# main.
 HEROES = [
-    ("Wolfkin", 1.22, 1.08),
+    ("Wolfkin", 1.24, 1.08),
     ("Sauran", 1.04, 1.01),
     ("Corvin", 1.03, 1.02),
     ("Picsean", 1.03, 1.02),
