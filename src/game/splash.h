@@ -1,6 +1,6 @@
 #ifndef QUINTRA_SPLASH_H
 #define QUINTRA_SPLASH_H
-// Studio splash at power-on (#1277). Bank 41.
+// Studio splash at power-on (#1277). Bank 42.
 #include <gb/gb.h>
 #include "core/types.h"
 

@@ -1,4 +1,4 @@
-#pragma bank 41   /* pinned: banks 1-31 are full (CLAUDE.md) */
+#pragma bank 42   /* pinned: banks 1-31 are full (CLAUDE.md) */
 // Studio splash at power-on (#1277): "struktured labs" for about two
 // seconds, faded in and out, before the lore intro. A or B skips it; START
 // skips to the title (intro.c), as it does in the lore intro.

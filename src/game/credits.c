@@ -1,4 +1,4 @@
-#pragma bank 41   /* pinned: banks 1-31 are full (CLAUDE.md) */
+#pragma bank 42   /* pinned: banks 1-31 are full (CLAUDE.md) */
 // Credits roll (#1277): after the animated ending (Void Lord, or the Hexa
 // coda), a vertical scroll of console-font text over a dark sky, then the
 // results page. MUSIC_VICTORY keeps playing from victory_enter.

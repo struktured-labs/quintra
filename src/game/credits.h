@@ -1,6 +1,6 @@
 #ifndef QUINTRA_CREDITS_H
 #define QUINTRA_CREDITS_H
-// Credits roll after the animated ending (#1277). Bank 41.
+// Credits roll after the animated ending (#1277). Bank 42.
 #include <gb/gb.h>
 #include "core/types.h"
 
