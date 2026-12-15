@@ -335,7 +335,7 @@ screen_id_t map_tick(u8 keys, u8 pressed) {
         return SCREEN_ROOM;
     }
     if (pressed & (J_SELECT | J_B | J_START)) {
-        sfx_play(SFX_COIN); room_request_resume(); return SCREEN_ROOM;
+        sfx_play_cue(SFX_CUE_CANCEL); room_request_resume(); return SCREEN_ROOM;
     }
     return SCREEN_SELF;
 }

@@ -350,8 +350,8 @@ static void run_init_body(void) {
     apply_kit();
 }
 
-// The Colossus spoils (two half-hearts, coins, the class relic and the #207
-// heart container) land around the boss. The campaign hero can walk over at
+// The Colossus spoils (two half-hearts, coins, the class relic and, in a
+// rush only since #1276, the #207 heart container) land around the boss. The campaign hero can walk over at
 // leisure; the rush gives a 3 s beat before the intermission, which a hero
 // across the arena cannot use. Gather them onto the hero so the normal pickup
 // touch collects them: the rush keeps the campaign's per-Colossus power curve.
@@ -591,11 +591,11 @@ static screen_id_t tick_body(u8 pressed) {
             // PICK: class select (Easy toggles there), then RUN_INIT rerolls
             // the kit for that hero. The results page tags the run.
             R->picked = 1;
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_CONFIRM);
             return SCREEN_CLASS_SELECT;
         }
         if (pressed & (J_A | J_START)) {
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_CONFIRM);
             R->fight_start = run_state.run_timer;
             room_stage_seen = 0xFF;
             return SCREEN_ROOM;

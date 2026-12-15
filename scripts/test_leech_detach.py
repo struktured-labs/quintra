@@ -115,8 +115,38 @@ def main():
         f"iframes={pb.memory[PL + 15]} y={pb.memory[leech + 7]}"
     )
     assert leech_y >= 8, f"edge Leech released outside legal floor: y={leech_y}"
+
+    # A pillar between the release box's corners. The riding spot is the hero
+    # + (4, 1), a 14-px box probed at +1 and +13: one BGT_PILLAR tile at
+    # column 10 sits between x 77 and 89 and passed the four-corner probe,
+    # so the Leech was released inside it and could never step out (lane1 QA
+    # sweep, rime room 32, seed 0x0BADF00D: 130+ frames in a pillar column).
+    for i in range(20 * 17):
+        pb.memory[TM + i] = 1
+    pb.memory[TM + 9 * 20 + 10] = 21      # BGT_PILLAR at tile (10, 9)
+    put16(pb, PL + 9, 72)
+    put16(pb, PL + 11, 72)
+    put_fix8(pb, leech + 2, 76)
+    put_fix8(pb, leech + 6, 73)
+    pb.memory[leech + 1] = 7
+    pb.memory[leech + 17] = 13
+    pb.memory[leech + 19] = 0             # ai_data[2..5]: no lockout, no drain
+    pb.memory[leech + 21] = 0
+    pb.memory[leech + 22] = 0
+    pb.memory[leech + 23] = 1
+    pb.memory[PL + 15] = 16
+    for _ in range(2):
+        pb.tick()
+    assert pb.memory[leech + 23] == 0, "pillar Leech stayed attached after dash"
+    lx = pb.memory[leech + 3] | pb.memory[leech + 4] << 8
+    ly = pb.memory[leech + 7] | pb.memory[leech + 8] << 8
+    inside = sorted({((lx + dx) >> 3, (ly + dy) >> 3)
+                     for dx in range(1, 14) for dy in range(1, 14)
+                     if pb.memory[TM + ((ly + dy) >> 3) * 20 + ((lx + dx) >> 3)] == 21})
+    assert not inside, f"Leech released inside a pillar at {(lx, ly)}: tiles {inside}"
     pb.stop(save=False)
-    print(f"[leech-detach] PASS released latch; dash reached x={hero_x}; edge y={leech_y}")
+    print(f"[leech-detach] PASS released latch; dash reached x={hero_x}; edge y={leech_y}; "
+          f"beside a pillar at {(lx, ly)}")
 
 
 if __name__ == "__main__":

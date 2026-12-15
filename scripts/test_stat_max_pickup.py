@@ -2,10 +2,10 @@
 """Live-ROM: capped stat boosts stay put and name the cap (SPDMAX)."""
 
 from test_performance import EN, PL, addr, boot_room, put32
+from quintra_vram import vram
 
 
 WIN = 0x9C00
-VBK = 0xFF4F
 HUD_BLANK = 8
 DIGIT_1 = 10
 A, T, K = 84, 79, 88
@@ -57,10 +57,8 @@ def spawn_on_player(pb, kind, a1=0, a2=0, a3=0):
 
 
 def hud_row(pb):
-    tiles = tuple(pb.memory[WIN + x] for x in range(10, 16))
-    pb.memory[VBK] = 1
-    attrs = tuple(pb.memory[WIN + x] & 7 for x in range(10, 16))
-    pb.memory[VBK] = 0
+    tiles = tuple(vram(pb, 0, WIN + 10, WIN + 16))
+    attrs = tuple(a & 7 for a in vram(pb, 1, WIN + 10, WIN + 16))
     return tiles, attrs
 
 

@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_vram import vram
 
 # The Makefile exports PYTHONPATH=scripts/quintra_sitecustomize, which mutes
 # the lore intro and title attract (CLAUDE.md); set it when running by hand.
@@ -114,12 +115,7 @@ class Rom:
         self.pb.tick(after, False)
 
     def vram1_tile(self, tile):
-        m = self.pb.memory
-        vbk = m[0xFF4F]
-        m[0xFF4F] = 1
-        data = [m[0x8000 + tile * 16 + i] for i in range(16)]
-        m[0xFF4F] = vbk
-        return data
+        return vram(self.pb, 1, 0x8000 + tile * 16, 0x8000 + tile * 16 + 16)
 
 
 def main():

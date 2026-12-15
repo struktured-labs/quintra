@@ -364,7 +364,7 @@ end
 -- QUINTRA_BOT_WATCHDOG_SECONDS of CPU time, logging a traceback and a
 -- `hang` stage row so the sweep keeps the stages already measured.
 local WATCHDOG = tonumber(os.getenv("QUINTRA_BOT_WATCHDOG_SECONDS") or "")
-local frame_clock = os.clock()
+local frame_clock = os.clock() -- host-input-ok: hang watchdog, only aborts
 function QH_ON_HANG(trace)
     local out = os.getenv("QUINTRA_BOT_HANG_OUT")
     if out then
@@ -385,7 +385,7 @@ function QH_BEGIN()
     qh.active = true
     if WATCHDOG and debug and debug.sethook then
         debug.sethook(function()
-            if os.clock() - frame_clock > WATCHDOG then
+            if os.clock() - frame_clock > WATCHDOG then -- host-input-ok: see above
                 debug.sethook()
                 local trace = debug.traceback("controller watchdog", 2)
                 QH_ON_HANG(trace)
@@ -401,7 +401,7 @@ end
 
 function QH_OBSERVE(frame)
     qh.frame = frame
-    frame_clock = os.clock()
+    frame_clock = os.clock() -- host-input-ok: watchdog reset
     if P then scan_projectiles() end
     if Q_RS == 0 or Q_PL == 0 then return end
     local bosses = rd(Q_RS, 11)

@@ -5,6 +5,8 @@ The scythe took the hero to one heart (2 half-hearts) and never lower, so a
 hero at one heart or less shrugged it off forever. Now:
 
 * above one heart it still leaves exactly one heart (no one-shot from full);
+* on Normal one hit takes at most half the hero's max HP (#1144): from full
+  the hero keeps half, so the 15-to-2 collapse needs two scythes;
 * at one heart or less it is a killing blow: the normal death beat starts;
 * that killing blow goes through the usual revive path, so a Phoenix Thread
   answers it (the thread is spent, the hero stands at half HP);
@@ -105,6 +107,15 @@ def run(case, easy=0):
 
 
 def main():
+    hp, death, _ = run((HP_MAX,))
+    print(f'[scythe-lethal] full hp {HP_MAX} -> hp {hp}, death_timer {death}')
+    assert (hp, death) == (HP_MAX - (HP_MAX >> 1), 0), \
+        'from full HP one Normal scythe must take at most half the max HP'
+    hp, death, _ = run((HP_MAX - 2,))
+    print(f'[scythe-lethal] hp {HP_MAX - 2} -> hp {hp}, death_timer {death}')
+    assert (hp, death) == (HP_MAX - 2 - (HP_MAX >> 1), 0), \
+        'a Normal scythe took more than half the max HP'
+
     hp, death, _ = run((6,))
     print(f'[scythe-lethal] 3 hearts -> hp {hp}, death_timer {death}')
     assert (hp, death) == (2, 0), 'from 3 hearts the scythe must leave one heart'
@@ -119,12 +130,16 @@ def main():
           f'slot {slot:#04x}')
     assert hp == (HP_MAX + 1) >> 1 and not death and slot == 0xFF, \
         'the killing scythe did not go through the Phoenix Thread revive'
+    hp, death, _ = run((HP_MAX,), easy=1)
+    print(f'[scythe-lethal] Easy full hp {HP_MAX} -> hp {hp}, death_timer {death}')
+    assert (hp, death) == (2, 0), 'Easy changed: from full the scythe leaves one heart'
     for start in (2, 1):
         hp, death, _ = run((start,), easy=1)
         print(f'[scythe-lethal] Easy hp {start} -> hp {hp}, death_timer {death}')
         assert hp == start and not death, f'the scythe killed an Easy hero at hp {start}'
     print('[scythe-lethal] PASS one heart from above, lethal at one heart or '
-          'less on Normal, never on Easy, Phoenix Thread answers it')
+          'less on Normal, at most half max HP a hit on Normal, never lethal on '
+          'Easy, Phoenix Thread answers it')
 
 
 if __name__ == '__main__':

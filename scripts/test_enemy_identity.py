@@ -657,7 +657,9 @@ def main():
         "Facet Ram's north-facing rear rejected damage")
 
     # The Dread Reaper's signature is intentionally terrifying but fair: a
-    # mortal scythe leaves exactly one visible heart and consumes itself.
+    # mortal scythe consumes itself, and on Normal one hit takes at most half
+    # the max HP (#1144), so a full 12 half-hearts falls to 6. (Below that it
+    # still leaves one heart; test_reaper_scythe_lethal covers the ladder.)
     clear_entities(pb, entities)
     for i in range(20 * 17):
         pb.memory[tilemap + i] = 1
@@ -681,9 +683,9 @@ def main():
     pb.memory[addr("_g_hitstop")] = 0
     for _ in range(4):
         pb.tick()
-        if pb.memory[player + 2] == 2:
+        if pb.memory[player + 2] == 6:
             break
-    assert pb.memory[player + 2] == 2, (
+    assert pb.memory[player + 2] == 6, (
         f"Dread Reaper mortal scythe left {pb.memory[player + 2]} half-hearts; "
         f"shot type/flags={pb.memory[scythe]}/{pb.memory[scythe + 1]} "
         f"xy={pb.memory[scythe + 3]},{pb.memory[scythe + 7]} "

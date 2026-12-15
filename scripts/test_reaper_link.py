@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from make_stage_states import (boot_to_stage, advance_to_sanctuary, advance_to_boss,
                                symbol_addresses, select_rom_topology, put16)
+from quintra_vram import vram
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get('QUINTRA_TEST_ROM', ROOT / 'rom/working/quintra.gbc'))
@@ -207,8 +208,7 @@ def lethal(record, mutual=False, grace=False):
         assert pb.memory[rs+11] == victories+1, ('linked hit failed to defeat boss', trace[-1])
         assert not pb.memory[a['_boss_link_active']]
         assert pb.memory[a['_music_track_id']] == 19, 'missing victory music'
-        pb.memory[0xFF4F] = 0
-        assert list(pb.memory[0x9C0A:0x9C10]) != [91,89,8,84,79,88], \
+        assert vram(pb, 0, 0x9C0A, 0x9C10) != [91,89,8,84,79,88], \
             'victory retained the NO ATK warning'
         assert list(pb.memory[a['_room_tilemap']+9:a['_room_tilemap']+11]) == [3,3], \
             'linked victory left north arena exit closed'

@@ -9,7 +9,8 @@ on every flagged event), a contact sheet per task, and these detectors:
 
   hang          loop_frame_counter frozen 180 frames on a play screen
   pos_stall     hero within 4 px of where it stood 600 frames ago, inside a
-                24 px box, same room, hostiles alive (catches 1-3 px shuttles)
+                24 px box, same room, hostiles alive (catches 1-3 px shuttles);
+                the window restarts during a major-item ceremony (#1146)
   no_progress   room unchanged 4000 frames with no damage dealt, not counting
                 Colossus-fight frames
   in_wall       hero pose overlaps solid tiles 30 frames running
@@ -273,6 +274,22 @@ def pos_stall_step(trail: list, frame: int, pose: tuple[int, int]) -> bool:
     return True
 
 
+def pos_stall_hold(trail: list, held: bool) -> bool:
+    """Restart the pos_stall window while the cart holds the hero (#1146).
+
+    The major-item ceremony (room.c room_major_reward_pending, 120 frames)
+    freezes every actor and input, then a dialog and the room reload follow:
+    about 175 frames the pilot cannot move. After a Riftwild Warden fight on
+    one spot of screen 3 (stage-4 sanctuary, Picsean, seed C0FFEE01) those
+    frames carried the window to 600 and flagged a pos_stall. ``held`` is
+    that flag; while it is set the window is cleared, as on a room change.
+    Returns ``held``.
+    """
+    if held:
+        trail.clear()
+    return held
+
+
 PUZZLE_NAMES = {0: "none", 1: "push", 2: "rune", 3: "phase-switch", 4: "phase-gate",
                 5: "sun", 6: "prism", 7: "pocket"}  # game/puzzle.h
 
@@ -410,8 +427,13 @@ def run_task(task: dict) -> dict:
         pb.screen.image.convert("RGB").save(p)
         shots.append((frame, tag))
 
+    stop = task.get("stop")         # optional: event dict -> True ends the run
+    halted = []
+
     def event(frame, kind, detail="", snap=True):
         events.append(dict(task=task["name"], frame=frame, kind=kind, detail=str(detail)))
+        if stop is not None and stop(events[-1]):
+            halted.append(frame)
         if snap:
             shot(frame, kind)
 
@@ -465,8 +487,9 @@ def run_task(task: dict) -> dict:
         def context() -> str:
             return stall_context(*(mem[a] if a is not None else 0 for a in ctx_at))
         warp_at = sym("_pending_foyer_warp")
+        reward_at = sym("_room_major_reward_pending")
         was_holding = was_warp = 0
-        while frame < task["frames"]:
+        while frame < task["frames"] and not halted:
             scr = mem[env.addrs["_loop_current_screen"]]
             if scr != last_screen:
                 event(frame, "screen", f"{last_screen}->{scr}")
@@ -492,7 +515,9 @@ def run_task(task: dict) -> dict:
                 room_still += 1
                 pose = (obs["x"], obs["y"])
                 live = [h for h in obs["hostiles"]]
-                if pos_stall_step(stall_trail, frame, pose) and live:
+                held = reward_at is not None and bool(mem[reward_at])
+                if (not pos_stall_hold(stall_trail, held)
+                        and pos_stall_step(stall_trail, frame, pose) and live):
                     event(frame, "pos_stall",
                           f"pose {pose} room {key} hostiles {len(live)} {context()}")
                 giant = any(h.get("giant") for h in live)

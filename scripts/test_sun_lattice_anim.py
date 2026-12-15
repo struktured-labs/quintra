@@ -79,7 +79,7 @@ def wall_hits(fixtures, beams_h, beams_v):
 
 
 def contract(stage, solve):
-    pb = tp.enter_mission_cell(stage, "trial")
+    pb = tp.enter_mission_cell(stage, "trial", want_kind=slh.PUZZLE_SUN_LATTICE)
     assert pb.memory[tp.KIND] == slh.PUZZLE_SUN_LATTICE
     tp.clear_hostiles(pb)
     # 120, not 90: the hero's arrival effect beside the west door (an FX

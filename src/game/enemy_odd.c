@@ -10,8 +10,8 @@
    Enemy scratch (ai_data):
      [0] enemy id  [1] TIMER  [2] PHASE  [3] FLAGS (bit 7 initialised,
      bit 6 buried, bit 5 sidestep axis, bits 2-4 aim, bit 1 direction;
-     bit 0 stays clear because status.c reads ai_data[3] & 1 as the
-     Colossus flag on any enemy)
+     bit 0 unused; since #1298 only ENEMY_STONE_SENTINEL reads it as the
+     Colossus flag, see ENEMY_IS_COLOSSUS)
      [4] MB  [5] CD (attack clock)  [6] MA  [7] hit flash
    Aim: 1 down, 2 up, 3 right, 4 left.
    Big shot scratch (hostile ENT_PROJECTILE, ai_data[6] = PROJ_AUX_ODD_SHOT):
@@ -25,11 +25,13 @@
 #include "audio/sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/enemy_curve.h"
 #include "game/dungeon_director.h"
 #include "game/enemy_ai.h"
 #include "game/enemy_def.h"
 #include "game/enemy_odd.h"
 #include "game/entity.h"
+#include "game/hue_mimic.h"
 #include "game/pack_alpha.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -743,6 +745,8 @@ void odd_monster_update(entity_t *e, const enemy_def_t *def) BANKED {
     /* Two-frame body; the tell holds frame B. */
     e->sprite_tile = (u8)(def->sprite_set
         + ((PHASE == 1 || ((entity_anim_counter >> 4) & 1)) ? 4 : 0));
+    /* The Hue Mimic picks its own frame and colour (hue_mimic.c). */
+    if (e->ai_data[0] == ENEMY_HUE_MIMIC) hue_mimic_tick(e, def->ai_p2);
     switch (def->ai_p0) {
         case ODD_MOVE_LEAP:        leap_tick(e, def, owner);     break;
         case ODD_MOVE_WALL_HUG:    wall_hug_tick(e, def, owner); break;
@@ -962,7 +966,7 @@ static void become_themed(u8 slot) {
     entity_t *e = &entities[slot];
     u8 to = room_roster_primary;
     enemy_def_t was, def;
-    u8 hp_bonus, dmg_bonus;
+    u8 dmg_bonus;
     if (to >= ENEMY_FACET_RAM) {
         u8 alpha = e->flags & EF_ALPHA;
         entity_kill(slot);
@@ -971,14 +975,13 @@ static void become_themed(u8 slot) {
     }
     enemy_load_def(e->ai_data[0], &was);
     enemy_load_def(to, &def);
-    hp_bonus = (u8)(e->hp - was.stats.hp);
     dmg_bonus = (u8)(e->damage - was.stats.damage);
     memset(&e->ai_data[1], 0, 6);
     e->ai_data[0] = to;
     e->sprite_tile = def.sprite_set;
     if (!(e->flags & (EF_ELITE | EF_ALPHA))) e->palette = def.palette;
     else e->palette &= (u8)~ODD_BODY_BANK;
-    e->hp = (u8)(def.stats.hp + hp_bonus);
+    e->hp = enemy_curve_retheme_hp(e->hp, was.stats.hp, def.stats.hp);
     e->damage = (u8)(def.stats.damage + dmg_bonus);
     e->hitbox = (to == ENEMY_FLUTTERBAT) ? (u8)0xAA
         : (to == ENEMY_CINDER_MAW) ? (u8)0x8D
@@ -1011,4 +1014,5 @@ void odd_monsters_post_spawn(void) BANKED {
             }
         }
     }
+    hue_mimic_room_enter();
 }

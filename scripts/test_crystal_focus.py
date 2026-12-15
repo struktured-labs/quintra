@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 from test_boss_identity import ROM, ROOT, EN, PL, addr, enter_boss
+from quintra_vram import vram
 
 
 def mural_cells(pb):
@@ -12,11 +13,8 @@ def mural_cells(pb):
     # colossus BG slots while they are active; they are not a projection.
     if pb.memory[addr('_mire_root_active')]:
         return []
-    bank = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
     cells = [(x,y) for y in range(17) for x in range(28)
-             if 55 <= pb.memory[0x9800+y*32+x] <= 63]
-    pb.memory[0xFF4F] = bank
+             if 55 <= vram(pb, 0, 0x9800+y*32+x) <= 63]
     return cells
 
 
@@ -35,10 +33,7 @@ def main():
     record = dict(rom_sha256=sha, script_sha256=script_sha, trace=[])
     pb, boss = enter_boss(stage, keep_open=True)
     try:
-        bank = pb.memory[0xFF4F]
-        pb.memory[0xFF4F] = int(large)
-        atlas = bytes(pb.memory[0x8280:0x8280+atlas_size])
-        pb.memory[0xFF4F] = bank
+        atlas = bytes(vram(pb, int(large), 0x8280, 0x8280+atlas_size))
         pixels = [(atlas[i] >> bit & 1) | ((atlas[i+1] >> bit & 1)<<1)
                   for i in range(0,atlas_size,2) for bit in range(8)]
         record['colors'] = [pixels.count(c) for c in range(4)]
@@ -165,9 +160,7 @@ def main():
         pb.tick(60)
         assert pb.memory[addr('_loop_current_screen')] == 5
         assert not mural_cells(pb), 'menu restored detached boss silhouette'
-        pb.memory[0xFF4F] = int(large)
-        assert bytes(pb.memory[0x8280:0x8280+atlas_size]) == atlas, 'menu lost boss art'
-        pb.memory[0xFF4F] = 0
+        assert bytes(vram(pb, int(large), 0x8280, 0x8280+atlas_size)) == atlas, 'menu lost boss art'
         pb.screen.image.save(str(out / 'menu-resume.png'))
         record['passed'] = True
         print(f'[{name}-focus] PASS broad native facets, moving body in three phases, no murals, menu restoration')

@@ -50,8 +50,16 @@ def hostiles(pb):
             and pb.memory[EN + i * STRIDE + 1] & 1]
 
 
-def main():
-    stage, seed = 6, 2064128163
+# Stage 7 (index 6), a seed whose Waystone is a Sun Lattice on a Command
+# roster. Re-picked when the slot picker stopped making every late
+# Waystone a Sun Lattice (deep-puzzles PR); search_lattice_seeds() below
+# finds another if the roster walk moves again.
+STAGE, SEED = 6, 2064128169
+
+
+def main(stage=None, seed=None):
+    stage = STAGE if stage is None else stage
+    seed = SEED if seed is None else seed
     waystone = mission_graph(dungeon_size(stage), seed, stage)["waystone"]
     seen = {}
 

@@ -77,6 +77,14 @@ jobs:
           node tools/test_itch_pad_calibration.mjs web/itch/player.js
           node tools/test_itch_telemetry.mjs web/itch/player.js
 
+      # #1142: the release's itch step downloads butler. Fetch and verify the
+      # same pinned build here (no key, no push) so a moved host or a changed
+      # archive fails a PR, not the next release tag.
+      - name: Butler fetch for the itch release step (dry run)
+        run: |
+          tools/fetch_butler.sh "$RUNNER_TEMP/butler"
+          "$RUNNER_TEMP/butler/butler" -V
+
   rom:
     name: ROM build and cart smoke
     runs-on: ubuntu-24.04
@@ -103,6 +111,11 @@ jobs:
 
       - name: Scripts never hard-code /tmp (#1073)
         run: python3 scripts/check_no_tmp.py
+
+      - name: Tests never write the VRAM bank register (#1307)
+        run: |
+          python3 scripts/check_vbk_pokes.py --selftest
+          python3 scripts/check_vbk_pokes.py
 
       - name: Auto release tag picks one due tag, never a reused beta
         run: python3 tools/test_release_tag.py
@@ -135,6 +148,12 @@ jobs:
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_stall_fixes.py
       - name: PyBoy pilot breaks a 1-2 px route shuttle (#975)
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_dither.py
+      - name: PyBoy pilot keeps a giant orbit's side, routes to a Mirror Moth's meeting point, skips a Sun puzzle with no lattice (#1146)
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_stall_1146.py
+      - name: PyBoy pilot's Sun Lattice solver gives up an unreachable stance, waits out a vane's debounce (#1164)
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_sun_1164.py
+      - name: PyBoy pilot rules out Sun collateral and dead stances, latches a Mirror Moth's pinned axis (QA beta113)
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_qa113.py
       - name: PyBoy pilot fires only down lanes a real shot travels, every kit on the retreat beat (#977, #978)
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_lane_path.py
 
@@ -313,6 +332,8 @@ jobs:
         run: uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
       - name: Balance bot gives up on a sleeper it cannot get closer to (#962)
         run: uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
+      - name: Balance bot keeps out of a Fold Star bloom for its window (#1115)
+        run: uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
       - name: Fixed-room A/B harness scores replays (#203)
         run: uv run --quiet python scripts/test_room_harness.py
       - name: qa_sweep knows every solid tile (no false unknown_tile)
@@ -461,6 +482,14 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_riftwild_dens.py
 
+      - name: PyBoy den and cave stairs keep the hero visible when the veil lands in the HUD band
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_portal_veil_band.py
+
+      - name: PyBoy Riftwild field secrets
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_riftwild_secrets.py
+
       - name: PyBoy secret merchants (Veil vaults and Riftwild caves)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_secret_merchants.py
@@ -585,9 +614,13 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_crystal_pose.py
 
-      - name: PyBoy Sun Golem pose
+      - name: Huge Golem art matches its PNGs (#1306)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
-        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_golem_pose.py
+        run: uv run --quiet --with pillow python scripts/gen_golem_huge_art.py --check
+
+      - name: Splash wordmark matches its PNGs (#1286)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_splash_wordmark.py --check
 
       - name: PyBoy Void Lord pose
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -666,6 +699,7 @@ jobs:
           uv run --quiet --with "pyboy==2.7.0" python scripts/test_law_lock_readable.py
           uv run --quiet --with "pyboy==2.7.0" python scripts/test_stat_max_pickup.py
           python3 scripts/test_stat_drop_curve.py
+          python3 scripts/test_stat_curve.py
           uv run --quiet --with "pyboy==2.7.0" python scripts/test_pickup_feedback.py
 
       - name: PyBoy temporary power-ups

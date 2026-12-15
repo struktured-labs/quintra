@@ -673,6 +673,24 @@ pub const RUNE_WEAVER: Enemy = Enemy {
     drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
 };
 
+pub const HUE_MIMIC: Enemy = Enemy {
+    id: ENEMY_HUE_MIMIC, symbol: "HUE_MIMIC", name: "Hue Mimic",
+    // The palette is a placeholder: hue_mimic.c repaints the body every
+    // frame from its colour clock (decoys from loaded room slots, OBJ 1
+    // while it wears the hero's starting colour).
+    sprite_set: SPRITE_ODD_SLOT_B, palette: OBJ_PAL_CRAWLER,
+    // Changes colour every 1-2 s. Only while it wears the hero's starting
+    // colour (shell open, eye showing, chime) do hits land; otherwise shots
+    // bounce. Floats in a slow figure-8 and, closed, rings out embers.
+    // Placed by hue_mimic.c (stages 5-9, about one room in four), not by
+    // the stage pools.
+    stats: EnemyStats { hp: 18, damage: 2, speed: 40, score: 80, weakness: 0x00, poise: 1 },
+    ai_script: AiScriptId::Behavior {
+        movement: OddMove::Figure8, attack: OddAttack::Shockwave, period: 150,
+    },
+    drop_table: DROP_SMALL_COIN, biomes: &[BIOME_CRYSTAL_CAVERNS],
+};
+
 pub fn register(r: &mut Registry) {
     r.add_enemy(BLUE_CRAWLER.clone());
     r.add_enemy(STONE_SENTINEL.clone());
@@ -725,4 +743,5 @@ pub fn register(r: &mut Registry) {
     r.add_enemy(GRAVE_MOLE.clone());
     r.add_enemy(GLASS_KNIGHT.clone());
     r.add_enemy(RUNE_WEAVER.clone());
+    r.add_enemy(HUE_MIMIC.clone());
 }

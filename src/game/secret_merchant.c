@@ -478,7 +478,7 @@ static void drink(u8 code) {
         hud_redraw_hp();
         hud_show_heal(2);
     }
-    if (tonic_cures(k)) { status_player_cure(); hud_show_cured(); }
+    if (tonic_cures(k)) { status_player_cure(); status_player_rest(); hud_show_cured(); }
     if (mp) {
         player.mp = (u8)(player.mp + mp);
         if (player.mp > player.mp_max) player.mp = player.mp_max;
@@ -636,7 +636,7 @@ void secret_merchant_room_ready(void) BANKED {
         && secret_cave_field_index(run_state.world_screen) != 0xFF) armed = 1;
     secret_merchant_armed = armed;
     if (armed) riftwild_den_armed |= 0x02;
-    else riftwild_den_armed &= 0x01;
+    else riftwild_den_armed &= (u8)~0x02u;   // only its own bit (#1274)
     glint_pending = armed;
 }
 

@@ -62,18 +62,39 @@ BEFORE = {
     8: (20, 125, 6, 47, 2, 0x66, ENEMY_AUX_BELLWARDEN),
 }
 
-PATTERNS = [
-    dict(kind=m.group(1), windup=int(m.group(2)), active=int(m.group(3)),
-         cooldown=int(m.group(4)), shots=int(m.group(5)), speed=int(m.group(6)),
-         pal=int(m.group(7)))
-    for m in re.finditer(
-        r"\{\s*LATE_MB_PAT_(\w+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),"
-        r"\s*(\d+),\s*(\d+)\s*\}", SRC)
-]
-HEAD = re.search(
-    r"\{\s*(\d+),\s*// HP.*?\n\s*(\d+),\s*// contact damage\s*\n\s*(\d+),"
-    r"\s*// shot damage\s*\n\s*(\d+),\s*// palette", SRC)
-HP, CONTACT, SHOT, PAL = (int(HEAD.group(i)) for i in (1, 2, 3, 4))
+
+
+def parse_types():
+    """late_mb_types[] as dicts, read from the C table itself."""
+    body = re.search(r"late_mb_types\[\] = \{(.*?)\n\};", SRC, re.S).group(1)
+    body = re.sub(r"//[^\n]*|/\*.*?\*/", "", body, flags=re.S)
+    toks = re.findall(r"[{}]|LATE_MB_PAT_\w+|GLOAM_\w+|\d+", body)
+    types, i = [], 0
+    while i < len(toks):
+        assert toks[i] == "{", toks[i:i + 5]
+        head = toks[i + 1:i + 14]
+        assert toks[i + 14] == "{", toks[i:i + 16]
+        j, pats = i + 15, []
+        while toks[j] == "{":
+            row = toks[j + 1:j + 8]
+            assert toks[j + 8] == "}", row
+            pats.append(dict(kind=row[0][len("LATE_MB_PAT_"):],
+                             windup=int(row[1]), active=int(row[2]),
+                             cooldown=int(row[3]), shots=int(row[4]),
+                             speed=int(row[5]), pal=int(row[6])))
+            j += 9
+        assert toks[j] == "}" and toks[j + 1] == "}", toks[j:j + 2]
+        n, n_enrage = int(head[10]), int(head[11])
+        assert len(pats) == n + n_enrage, (head, pats)
+        types.append(dict(hp=int(head[0]), contact=int(head[1]),
+                          shot=int(head[2]), pal=int(head[3]),
+                          enrage_pal=int(head[12]), n=n,
+                          patterns=pats))
+        i = j + 2
+    return types
+
+
+TYPES = parse_types()
 
 
 def g16(pb, address):
@@ -193,17 +214,19 @@ def check_unchanged_stages():
             pb.stop(save=False)
 
 
-def check_spawn(pb, hp):
+def check_spawn(pb, hp, ti=0):
+    t = TYPES[ti]
     e = warden_of(pb)
-    assert e is not None, "Shadow Keep Warden cell has no Warden"
+    assert e is not None, "late Warden cell has no Warden"
     eid, tile, pal, got_hp, dmg, hitbox, aux = describe(pb, e)
-    assert eid == ENEMY_STONE_SENTINEL and aux == LATE_MB_TAG | 0, (
-        f"Shadow Keep Warden is not the Gloam Reaver: id={eid} aux=0x{aux:02X}")
+    assert eid == ENEMY_STONE_SENTINEL and aux == LATE_MB_TAG | ti, (
+        f"Warden is not late type {ti}: id={eid} aux=0x{aux:02X}")
     assert tile in (TILE_IDLE, TILE_TELL, TILE_STRIKE) and tile != SPR_BOSS, (
         f"Reaver still points at the Sentinel art (tile {tile})")
     assert pal & 0x08, "Reaver body is not on the bank-1 OBJ page"
     assert got_hp == hp, f"Reaver HP {got_hp}, table says {hp}"
-    assert dmg == CONTACT, f"Reaver contact damage {dmg}, table says {CONTACT}"
+    assert dmg == t["contact"], (
+        f"Reaver contact damage {dmg}, table says {t['contact']}")
     assert hitbox == 0xFF, f"Reaver hitbox 0x{hitbox:02X}"
     assert pb.memory[e + 23] == hp, "HUD max HP (ai_data[6]) not set"
     assert pb.memory[LIVE] == (e - EN) // ENTITY_SIZE + 1, "late_mb_live wrong"
@@ -211,6 +234,10 @@ def check_spawn(pb, hp):
                  if pb.memory[x + 17] == ENEMY_STONE_SENTINEL
                  and pb.memory[x + 12] == SPR_BOSS]
     assert not sentinels, "a 16x16 Sentinel spawned beside the Reaver"
+    bells = [x for x in ents(pb, ENT_ENEMY)
+             if pb.memory[x + 17] == ENEMY_DREAD_BELL
+             and pb.memory[x + 19] == ENEMY_AUX_BELLWARDEN]
+    assert not bells, "a Bellwarden spawned beside the late Warden"
     return e
 
 
@@ -233,9 +260,16 @@ def check_art(pb, when):
         f"Reaver wingbeat {when}")
 
 
-def check_patterns(pb, e, tiles, out):
-    """Each pattern: full wind-up with a tell, then the attack; shots and
-    the dash both cost the hero health."""
+def check_patterns(pb, e, tiles, out, ti=0, enraged=False, tag=""):
+    """Each pattern of one phase: full wind-up with a tell, then the
+    attack; shots and the dash both cost the hero health. enraged holds
+    the body under half HP, so the second loop runs."""
+    t = TYPES[ti]
+    first = t["n"] if enraged else 0
+    PHASE_SET = t["patterns"][first:] if enraged else t["patterns"][:t["n"]]
+    SHOT = t["shot"]
+    hold = (t["hp"] // 2 - 1) if enraged else t["hp"]
+    rest_pal = (t["enrage_pal"] if enraged else t["pal"]) | 0x08
     drop_escorts(pb, e)
     bx, by = arena(pb, tiles)
     hx, hy = bx + 56, by          # hero due east, on the dash lane
@@ -257,7 +291,7 @@ def check_patterns(pb, e, tiles, out):
             put16(pb, PL + 11, hy)
             pb.memory[PL + 2] = pb.memory[PL + 1]
             pb.memory[PL + 15] = 0
-            pb.memory[e + 14] = HP
+            pb.memory[e + 14] = hold
         hp_before = pb.memory[PL + 2]
         shots_before = enemy_shots(pb)
         pos_before = (g16(pb, e + 3), g16(pb, e + 7))
@@ -265,7 +299,9 @@ def check_patterns(pb, e, tiles, out):
         assert pb.memory[e] == ENT_ENEMY and pb.memory[e + 1] & 1, "Reaver vanished"
         now = pb.memory[e + 21] & 3
         now_pat = pb.memory[e + 21] >> 2
-        p = PATTERNS[now_pat]
+        assert first <= now_pat < first + len(PHASE_SET), (
+            f"pattern {now_pat} outside the {'enraged' if enraged else 'first'} loop")
+        p = t["patterns"][now_pat]
         pos = (g16(pb, e + 3), g16(pb, e + 7))
         new_shots = enemy_shots(pb) - shots_before
         s = state
@@ -283,7 +319,7 @@ def check_patterns(pb, e, tiles, out):
             if ring_tiles_on_screen(pb, TILE_TELL) == 12:
                 s["ring_frames"] += 1
             if frame - s["w_start"] == p["windup"] // 2 and p["kind"] not in shot_done:
-                shot(pb, f"tell_{p['kind'].lower()}", out)
+                shot(pb, f"{tag}tell_{p['kind'].lower()}", out)
         if now == ACTIVE and s["prev"] == WINDUP:
             lasted = frame - s["w_start"]
             assert lasted >= p["windup"] >= 30, (
@@ -310,33 +346,38 @@ def check_patterns(pb, e, tiles, out):
                 assert all(pb.memory[x + 26] == SHOT for x in shots), (
                     f"{p['kind']}: shot damage is not the table's {SHOT}")
                 if p["kind"] == "FAN":
-                    assert (2, 0) in vel, f"fan is not aimed at the hero: {vel}"
+                    assert (p["speed"], 0) in vel, (
+                        f"fan is not aimed at the hero: {vel}")
             if p["kind"] == "DASH":
                 s["moved"] += pos[0] - pos_before[0]
                 assert pos[1] == pos_before[1], "dash left its lane"
                 if pb.memory[PL + 2] < hp_before:
                     hurt["dash"] = True
             if frame - s["a_start"] == 4 and p["kind"] not in shot_done:
-                shot(pb, f"attack_{p['kind'].lower()}", out)
+                shot(pb, f"{tag}attack_{p['kind'].lower()}", out)
                 shot_done.add(p["kind"])
         elif pb.memory[PL + 2] < hp_before and enemy_shots(pb) | shots_before:
             # Hit outside a dash, with the body nowhere near: a projectile.
             if abs(g16(pb, PL + 9) - pos[0]) > 24:
                 hurt["shot"] = True
-        if s["prev"] == ACTIVE and now == REST and PATTERNS[pat]["kind"] == "DASH":
+        if s["prev"] == ACTIVE and now == REST and t["patterns"][pat]["kind"] == "DASH":
             assert s["moved"] >= 24, f"dash only travelled {s['moved']} px"
+        if now == REST and frame > 2:
+            # Every resting frame, not one fixed frame: the first wind-up
+            # starts first_delay frames after spawn, and room entry has
+            # already spent some of them.
+            assert pb.memory[e + 12] == TILE_IDLE, "no idle pose at rest"
+            assert pb.memory[e + 13] == rest_pal, (
+                f"resting palette {pb.memory[e + 13]:#x}, want {rest_pal:#x}")
         if now == REST and pb.memory[e + 12] == TILE_IDLE:
             n = flap_tiles_on_screen(pb)
             if ring_tiles_on_screen(pb, TILE_IDLE) == 12 and n in (0, N_FLAP):
                 if n not in beat:
-                    shot(pb, "idle" if not n else "idle_wingbeat", out)
+                    shot(pb, tag + ("idle" if not n else "idle_wingbeat"), out)
                 beat.add(n)
-        if frame == 20:
-            assert pb.memory[e + 12] == TILE_IDLE, "no idle pose at rest"
-            assert ring_tiles_on_screen(pb, TILE_IDLE) == 12, "idle ring missing"
         s["prev"] = now
-        if len(seen) == len(PATTERNS) and all(hurt.values()) and now == REST \
-                and len(shot_done) == len(PATTERNS):
+        if len(seen) == len(PHASE_SET) and all(hurt.values()) and now == REST \
+                and len(shot_done) == len(PHASE_SET) and len(beat) == 2:
             break
     assert set(seen) == {"DASH", "RING", "FAN"}, f"patterns entered: {seen}"
     assert beat == {0, N_FLAP}, f"idle wingbeat frames seen at rest: {beat}"
@@ -378,14 +419,16 @@ def kill_for_reward(pb, e, expect_real_damage):
 
 
 def check_cold_continue(stage):
-    """Power-cycle inside a live Reaver room, then CONTINUE from the title:
-    the room-entry suspend save must bring back the Reaver, not a Sentinel,
-    with full HP and its art in VRAM."""
+    """Power-cycle inside a live late-Warden room, then CONTINUE from the
+    title: the room-entry suspend save must bring back the same body, not
+    a Sentinel or a Bellwarden, with full HP and its art in VRAM."""
     import io
     from pyboy import PyBoy
     from test_stage_archetypes import ROM
+    ti = STAGE_TYPE[stage]
+    hp = TYPES[ti]["hp"]
     first = boot(stage)
-    check_spawn(first, HP)
+    check_spawn(first, hp, ti)
     room = first.memory[RS + 1]
     first.tick(60)
     # Banked cart-RAM view: no MBC register pokes under the game (#550).
@@ -404,30 +447,82 @@ def check_cold_continue(stage):
         "cold boot CONTINUE did not resume the room")
     assert second.memory[RS + 1] == room, (
         f"CONTINUE resumed room {second.memory[RS + 1]}, expected {room}")
-    check_spawn(second, HP)
+    check_spawn(second, hp, ti)
     check_art(second, "after a cold-boot CONTINUE")
     second.stop(save=False)
 
 
-def main():
-    out = None
-    if len(sys.argv) > 2 and sys.argv[1] == "--captures":
-        out = Path(sys.argv[2])
-    assert [p["kind"] for p in PATTERNS] == ["DASH", "RING", "FAN"], PATTERNS
-    assert all(p["windup"] >= 30 for p in PATTERNS), "wind-up under 30 frames"
+def c_bytes(path, name):
+    text = (ROOT / path).read_text()
+    body = re.search(rf"{name}\[\d+\] = \{{(.*?)\}};", text, re.S).group(1)
+    return [int(b, 16) for b in re.findall(r"0x([0-9A-Fa-f]{2})", body)]
 
-    assert len(STAGE_TYPE) == 9, STAGE_TYPE
-    check_unchanged_stages()
-    if not ENABLED:
-        print("[late-minibosses] PASS framework linked, no stage enabled: "
-              "all nine stages keep their Warden in both Warden cells")
-        return
-    assert ENABLED == [5], f"test covers Shadow Keep only, table has {ENABLED}"
-    stage = 5
 
-    # Both Warden roles, Normal and Easy.
+def check_colossus_art_restored():
+    """Bloodmoon's hydra keeps both Colossus poses in bank-1 OBJ 40..87,
+    under the late Warden's art. The stage identity is uploaded only on a
+    stage change, so the room after the Warden must put the hydra back, or
+    the Colossus fight draws Reaver tiles."""
+    from test_stage_archetypes import ROM, enter_cell, symbol_addresses
+    stage = 7
+    hydra = (c_bytes("src/render/large_boss_gen.c", "large_hydra")
+             + c_bytes("src/render/large_boss_pose_b.c", "large_hydra_strike"))
+    assert len(hydra) == 48 * 16
+
+    def bank1(lo, n):
+        return [pb.memory[1, 0x8000 + lo * 16 + i] for i in range(n * 16)]
+    pb = boot(stage)
+    check_spawn(pb, TYPES[STAGE_TYPE[stage]]["hp"], STAGE_TYPE[stage])
+    check_art(pb, "in the Bloodmoon Warden room")
+    assert bank1(40, 48) != hydra, "Warden art did not land on the hydra's tiles"
+    # A return champion's art sits in bank-0 SPR_BOSS_BIG (OBJ 40..55),
+    # uploaded before the room's spawns are repaired. Mark that range: the
+    # hydra restore must touch bank 1 only, never overwrite it (#1282
+    # review: a backtrack echo room drew a crop of the Colossus).
+    marker = [0xA5, 0x5A] * 8
+    for i, b in enumerate(marker):
+        pb.memory[0, 0x8000 + 40 * 16 + i] = b
+    roles = mission_graph(dungeon_size(stage), SEED, stage)
+    enter_cell(pb, symbol_addresses(ROM), stage, SEED, local_room=roles["sigil"])
+    pb.tick(4)
+    assert pb.memory[RS + 1] == STAGE_START[stage] + roles["sigil"]
+    assert not pb.memory[LIVE], "late_mb_live survived leaving the Warden room"
+    assert bank1(40, 48) == hydra, (
+        "the room after the Bloodmoon Warden still holds its art over the "
+        "hydra's Colossus tiles (bank-1 OBJ 40..87)")
+    got = [pb.memory[0, 0x8000 + 40 * 16 + i] for i in range(16)]
+    assert got == marker, (
+        "restoring the hydra rewrote bank-0 SPR_BOSS_BIG (a return "
+        "champion's art) as well")
+    pb.stop(save=False)
+
+
+def check_enrage_switch(pb, e, ti):
+    """At half HP the first loop stops, the body roars and rests, and the
+    enraged loop takes over in the enrage palette; above half it never does."""
+    t = TYPES[ti]
+    half = t["hp"] // 2
+    pb.memory[e + 14] = half + 1
+    pb.tick(2)
+    assert pb.memory[e + 21] >> 2 < t["n"], "enraged above half HP"
+    pb.memory[e + 14] = half
+    before = enemy_shots(pb)
+    pb.tick(1)
+    pat, phase = pb.memory[e + 21] >> 2, pb.memory[e + 21] & 3
+    assert pat == t["n"] and phase == REST, (
+        f"half HP did not start the enraged loop: pattern {pat} phase {phase}")
+    assert pb.memory[e + 18] >= 28, f"no enrage pause ({pb.memory[e + 18]})"
+    assert not enemy_shots(pb) - before, "the enrage fired something"
+    assert pb.memory[e + 13] == t["enrage_pal"] | 0x08, "no enrage palette"
+
+
+def check_stage(stage, out):
+    ti = STAGE_TYPE[stage]
+    t = TYPES[ti]
+    hp = t["hp"]
+    tag = f"s{stage + 1}_"
     easy = boot(stage, difficulty="easy")
-    check_spawn(easy, (HP + 1) // 2)
+    check_spawn(easy, (hp + 1) // 2, ti)
     easy.stop(save=False)
 
     captured = {}
@@ -439,9 +534,15 @@ def main():
     pb = generated_room(stage, SEED, local_room=local, keep_running=True,
                         probe=keep_tiles)
     pb.tick(4)
-    reaver = check_spawn(pb, HP)
+    body = check_spawn(pb, hp, ti)
     check_art(pb, "after spawn")
-    seen = check_patterns(pb, reaver, captured["tiles"], out)
+    shot(pb, tag + "spawn", out)
+    seen = check_patterns(pb, body, captured["tiles"], out, ti, tag=tag)
+    enraged = {}
+    if len(t["patterns"]) > t["n"]:
+        check_enrage_switch(pb, body, ti)
+        enraged = check_patterns(pb, body, captured["tiles"], out, ti,
+                                 enraged=True, tag=tag + "enraged_")
     # The pack screen must not eat the body's tiles.
     pb.button("start")
     pb.tick(40)
@@ -449,43 +550,99 @@ def main():
     pb.button("start")
     pb.tick(40)
     check_art(pb, "after the pack screen")
-    reaver_kinds = kill_for_reward(pb, reaver, True)
+    kinds = kill_for_reward(pb, body, True)
     assert pb.memory[RS + 27] & RUN_WARDEN_BOON_BIT, (
-        "Reaver kill did not set the Warden Boon")
+        "late Warden kill did not set the Warden Boon")
     pb.tick(4)
     assert not pb.memory[LIVE], "late_mb_live survived the kill"
     assert not any(ring_tiles_on_screen(pb, b)
                    for b in (TILE_IDLE, TILE_TELL, TILE_STRIKE)) \
         and not flap_tiles_on_screen(pb), (
         "ring sprites left on screen after the kill")
-    shot(pb, "defeated_reward", out)
+    shot(pb, tag + "defeated_reward", out)
     pb.stop(save=False)
-
-    # Same kill against the Sentinel Warden one stage earlier: same reward.
-    ref = boot(stage - 1)
-    sentinel = warden_of(ref)
-    sentinel_kinds = kill_for_reward(ref, sentinel, False)
-    assert ref.memory[RS + 27] & RUN_WARDEN_BOON_BIT
-    ref.stop(save=False)
     must = {PICKUP_HEART_HALF, PICKUP_COIN_5, PICKUP_WEAPON}
-    assert must <= set(sentinel_kinds), f"Sentinel reward changed: {sentinel_kinds}"
-    assert must <= set(reaver_kinds), (
-        f"Reaver reward {reaver_kinds} lacks the Sentinel's {sorted(must)}")
+    assert must <= set(kinds), (
+        f"stage {stage + 1} reward {kinds} lacks the Sentinel's {sorted(must)}")
 
     deep = boot(stage, role="deep_warden")
-    deep_reaver = check_spawn(deep, HP)
-    kill_for_reward(deep, deep_reaver, False)
+    deep_body = check_spawn(deep, hp, ti)
+    kill_for_reward(deep, deep_body, False)
     assert deep.memory[RS + 28] & RUN_DEEP_WARDEN_BIT, (
-        "deep Reaver kill did not set the deep-Warden seal")
+        "deep late Warden kill did not set the deep-Warden seal")
     deep.stop(save=False)
+    return seen, enraged
 
-    check_cold_continue(stage)
 
-    print("[late-minibosses] PASS other stages unchanged; Gloam Reaver in "
-          f"Shadow Keep (HP {HP}, Easy {(HP + 1) // 2}); wind-ups "
-          + ", ".join(f"{k} {v}f" for k, v in seen.items())
-          + "; shots and dash hurt; real shots kill; Warden reward + seals; "
-          "cold-boot CONTINUE respawns it")
+def main():
+    out = None
+    if len(sys.argv) > 2 and sys.argv[1] == "--captures":
+        out = Path(sys.argv[2])
+    only = None
+    if len(sys.argv) > 2 and sys.argv[1] == "--stage":
+        only = int(sys.argv[2]) - 1
+    for ti, t in enumerate(TYPES):
+        assert all(p["windup"] >= 30 for p in t["patterns"]), (
+            f"type {ti}: wind-up under 30 frames")
+        for lo, hi in ((0, t["n"]), (t["n"], len(t["patterns"]))):
+            kinds = sorted(p["kind"] for p in t["patterns"][lo:hi])
+            assert kinds in ([], ["DASH", "FAN", "RING"]), (
+                f"type {ti} loop {lo}..{hi}: {kinds}")
+    assert [p["kind"] for p in TYPES[0]["patterns"]] == ["DASH", "RING", "FAN"]
+    assert len(TYPES[0]["patterns"]) == 3, "the Gloam Reaver grew an enrage"
+
+    assert len(STAGE_TYPE) == 9, STAGE_TYPE
+    if not ENABLED:
+        check_unchanged_stages()
+        print("[late-minibosses] PASS framework linked, no stage enabled: "
+              "all nine stages keep their Warden in both Warden cells")
+        return
+    # #1282: Shadow Keep and every stage after it field a 32x32 body; the
+    # last three also change pattern loop at half HP.
+    assert ENABLED == [5, 6, 7, 8], f"test covers stages 6-9, table has {ENABLED}"
+    assert STAGE_TYPE[5:] == [0, 1, 2, 3], STAGE_TYPE
+    for later in (6, 7, 8):
+        a, b = TYPES[STAGE_TYPE[later - 1]], TYPES[STAGE_TYPE[later]]
+        assert b["hp"] >= a["hp"], f"stage {later + 1} body has less HP"
+        assert len(b["patterns"]) >= len(a["patterns"]), (
+            f"stage {later + 1} has fewer patterns than stage {later}")
+    for ti in (1, 2, 3):
+        assert len(TYPES[ti]["patterns"]) > TYPES[ti]["n"], (
+            f"type {ti} has no half-HP phase")
+
+    stages = [only] if only is not None else ENABLED
+    if only is None:
+        check_unchanged_stages()
+    report = []
+    for stage in stages:
+        seen, enraged = check_stage(stage, out)
+        report.append(f"stage {stage + 1} type {STAGE_TYPE[stage]} HP "
+                      f"{TYPES[STAGE_TYPE[stage]]['hp']}: "
+                      + ", ".join(f"{k} {v}f" for k, v in seen.items())
+                      + ("; enraged " + ", ".join(
+                          f"{k} {v}f" for k, v in enraged.items())
+                         if enraged else ""))
+    if only is None:
+        # Same kill against the Sentinel Warden one stage earlier: same reward.
+        ref = boot(4)
+        sentinel = warden_of(ref)
+        sentinel_kinds = kill_for_reward(ref, sentinel, False)
+        assert ref.memory[RS + 27] & RUN_WARDEN_BOON_BIT
+        ref.stop(save=False)
+        must = {PICKUP_HEART_HALF, PICKUP_COIN_5, PICKUP_WEAPON}
+        assert must <= set(sentinel_kinds), (
+            f"Sentinel reward changed: {sentinel_kinds}")
+        check_cold_continue(5)
+        check_cold_continue(6)
+        check_cold_continue(7)
+        check_colossus_art_restored()
+
+    print("[late-minibosses] PASS "
+          + ("" if only is not None else "stages 1-5 unchanged; ")
+          + " | ".join(report)
+          + "; tells, shots and dash hurt; real shots kill; Warden reward "
+          "+ seals" + ("" if only is not None
+                       else "; cold-boot CONTINUE respawns them"))
 
 
 if __name__ == "__main__":

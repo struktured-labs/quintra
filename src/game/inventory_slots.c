@@ -256,7 +256,7 @@ void inventory_slots_enter(void) BANKED {
 u8 inventory_slots_tick(u8 pressed) BANKED {
     u8 id, tap;
     if (pressed & (J_START | J_B)) {
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_CANCEL);
         return INVENTORY_SLOTS_EXIT;
     }
     if (pressed & J_SELECT) return INVENTORY_SLOTS_NEXT;

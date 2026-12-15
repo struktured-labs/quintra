@@ -19,6 +19,7 @@
 #include "game/stage_event.h"
 #include "render/tiles.h"
 #include "content.h"
+#include "game/enemy_curve.h"
 
 u8 room_encounter_kind;
 u8 room_encounter_phase;
@@ -145,17 +146,13 @@ static u8 spawn_wave(u8 count, u8 make_target) {
             // Same bonus as before; one expression is 4 bytes smaller and
             // bank 7 has none to spare.
             bonus = (u8)((stage >> 1) + (RUN_IS_EASY() ? 1 : 2));
-            entities[idx].hp = (u8)(entities[idx].hp + bonus);
+            entities[idx].hp = enemy_curve_wave_hp(entities[idx].hp, bonus);
             // A dynamic target is always visually and mechanically legible.
             if (make_target && made == 0) {
                 entities[idx].flags |= EF_ELITE;
                 entities[idx].palette = 0x06;
                 room_encounter_target = idx;
-                if (RUN_IS_EASY())
-                    entities[idx].hp = (u8)(entities[idx].hp
-                        + ((entities[idx].hp + 1) >> 1));
-                else
-                    entities[idx].hp = (u8)(entities[idx].hp << 1);
+                enemy_curve_elite_hp(idx);
                 entities[idx].damage++;
             }
         }
@@ -266,24 +263,14 @@ void dungeon_director_configure_initial(u8 idx, u8 ordinal) BANKED {
     if (idx >= MAX_ENTITIES) return;
     stage = run_state.bosses_beaten;
     if (stage > 24) stage = 24;
-    // This is the ordinary room depth curve, moved cold-side so procgen's
-    // already-dense bank does not duplicate director-specific branches.
-    entities[idx].hp = (u8)(entities[idx].hp + 1 + (stage >> 1));
-    // Normal Stage 1 enemies need one additional clean hit so its increased
-    // population does not remain a crowd of paper targets. Boss setup never
-    // passes through this ordinary-encounter hook.
-    if (stage == 0 && !RUN_IS_EASY()) entities[idx].hp++;
-    if (room_encounter_kind != ENCOUNTER_SKIRMISH && !RUN_IS_EASY())
-        entities[idx].hp++;
+    // The ordinary room depth curve and the #1268 stage ramp live in
+    // enemy_curve.c (bank 41): this bank has no room for them.
+    enemy_curve_room_body(idx);
     if (room_encounter_kind == ENCOUNTER_ELITE && ordinal == 0) {
         entities[idx].flags |= EF_ELITE;
         entities[idx].palette = 0x06;
         room_encounter_target = idx;
-        if (RUN_IS_EASY())
-            entities[idx].hp = (u8)(entities[idx].hp
-                + ((entities[idx].hp + 1) >> 1));
-        else
-            entities[idx].hp = (u8)(entities[idx].hp << 1);
+        enemy_curve_elite_hp(idx);
         entities[idx].damage++;
         if (room_return_echo_kind == 4) {
             dungeon_return_configure_target(idx, stage);

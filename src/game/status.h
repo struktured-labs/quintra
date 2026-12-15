@@ -26,8 +26,33 @@ enum {
     QSTATUS_HASTE,
     QSTATUS_INVERSION,
     QSTATUS_DISARM,
+    // #1293: blocks A, B and A+B; moving and the dodge-dash still work.
+    // Player only (the enemy draw's palette table stops at DISARM).
+    QSTATUS_SEAL,
     QSTATUS_COUNT,
 };
+
+// #1293: Tired is not a slot condition. It lingers beside whatever holds
+// the slot, across rooms, in one byte counted in 16-frame steps:
+//   player_tired >  STATUS_TIRED_IMMUNE_STEPS: Tired, (value - IMMUNE)
+//                                              steps left
+//   1..STATUS_TIRED_IMMUNE_STEPS:              rested, cannot tire again
+//   0:                                         normal
+// While Tired: MP and Will refill at half rate, ATK and SPD read 1 lower
+// (never below 1) through status_player_effective_stat. An Antidote, the
+// Cure spell, a tonic, the town healer, a Riftwell, or a rest, shop or town
+// room ends it (status_player_rest); a Stop shattered by a hit does not.
+// Not in the suspend save.
+#define STATUS_TIRED_STEPS        105   // 105 x 16 frames = 28 s
+#define STATUS_TIRED_IMMUNE_STEPS 56    // 56 x 16 frames  = 15 s
+// Not a QSTATUS kind: status_hostile_kind_for_enemy's answer for an enemy
+// whose hit tires the hero instead of filling the slot.
+#define STATUS_PROC_TIRED 0x40
+extern u8 player_tired;
+#define STATUS_PLAYER_TIRED() (player_tired > STATUS_TIRED_IMMUNE_STEPS)
+void status_player_tire(void) BANKED;
+void status_badge_update(void) BANKED;   // render/status_effects.c
+void status_player_rest(void) BANKED;
 
 enum {
     QSTATUS_STAT_ATK = 0,
@@ -45,6 +70,7 @@ enum {
 };
 
 extern u8 player_status_kind;
+extern u8 player_status_aux;   // Bleed steps; the Blind seed (#1294)
 // Confusion uses the shared 8-frame status beat. At 60 Hz that is
 // 23 beats = 3.067 s, 75 = 10 s, 150 = 20 s. Player applications roll
 // a triangular duration around 10 s, then clamp to this range. Easy
@@ -57,7 +83,12 @@ extern u8 player_status_kind;
 // not fit in a byte.
 #define STATUS_CONFUSION_IMMUNE_FRAMES 600
 extern u16 confusion_immune;
+// Control immunity (#1293): Stop, Disarm and Seal share it, so one hard
+// control effect can never chain straight into another. Frames.
 extern u8 disarm_immune;
+#define STATUS_CONTROL_IMMUNE_FRAMES 120
+#define STATUS_KIND_IS_CONTROL(k) \
+    ((k) == QSTATUS_STOP || (k) == QSTATUS_DISARM || (k) == QSTATUS_SEAL)
 extern u8 player_status_ticks;
 extern u8 enemy_status_kind[MAX_ENTITIES];
 extern u8 enemy_status_ticks[MAX_ENTITIES];
@@ -131,10 +162,15 @@ u8 status_player_effective_stat(u8 stat) BANKED;
     (player_status_kind == QSTATUS_BURN)
 #define STATUS_PLAYER_DISARMED() \
     (player_status_kind == QSTATUS_DISARM)
-// Burn and Rift Inversion are the only conditions that rewrite ATK
+#define STATUS_PLAYER_SEALED() \
+    (player_status_kind == QSTATUS_SEAL)
+// Burn, Rift Inversion and Tired are the only conditions that rewrite ATK
 // through status_player_effective_stat. A far call is paid only then.
 #define STATUS_PLAYER_ATK_MODIFIED() \
-    (STATUS_PLAYER_INVERTED() || STATUS_PLAYER_BURNED())
+    (STATUS_PLAYER_INVERTED() || STATUS_PLAYER_BURNED() || STATUS_PLAYER_TIRED())
+// Rift Inversion and Tired rewrite SPD.
+#define STATUS_PLAYER_SPD_MODIFIED() \
+    (STATUS_PLAYER_INVERTED() || STATUS_PLAYER_TIRED())
 
 // Damage-over-time conditions. Standing rule: Burn never takes the
 // last half-heart on its own (a hit, not Burn, ends a run). Poison

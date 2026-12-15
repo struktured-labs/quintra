@@ -35,6 +35,23 @@ extern u8 audio_vbl_epoch;
 static u8 veil_ticks;
 static u8 veil_sprites;
 
+// Whether sprites are on, counting the HUD band's own cut as on. From line
+// 135 to the VBlank the band ISR holds OBJ off (LYC = OBJ_BAND_CUT_LYC marks
+// it) and VBlank turns it back on. A veil raised inside that window read
+// LCDC alone, saw sprites off and, once OBJ_HIDE had cleared the mark, never
+// showed them again: a Riftwild portal (den or cave stair) whose rebuild
+// happened to end there left the hero and every sprite invisible until the
+// next cardinal transition. Interrupts are held so the cut cannot land
+// between the two reads.
+static u8 obj_shown(void) {
+    u8 on;
+    __critical {
+        on = (u8)(LCDC_REG & LCDCF_OBJON);
+        if (LYC_REG == OBJ_BAND_CUT_LYC) on = LCDCF_OBJON;
+    }
+    return on;
+}
+
 // One 4-colour slot, each byte written once STAT reads mode 0 or 1. With
 // the LCD off STAT reads mode 0, so the wait falls straight through.
 static void veil_write(u8 obj, u8 slot, const u8 *src) {
@@ -55,7 +72,7 @@ void lcd_veil_up(void) BANKED {
     u8 slot;
     if (palette_veil) return;
     veil_ticks = g_vbl_ticks;
-    veil_sprites = (u8)(LCDC_REG & LCDCF_OBJON);
+    veil_sprites = obj_shown();
     OBJ_HIDE();
     if (LCDC_REG & LCDCF_ON) wait_vbl_done();
     palette_veil = 1;
@@ -81,7 +98,7 @@ void lcd_veil_down(void) BANKED {
     if (palette_veil) {
         // Rebuilds end with SHOW_SPRITES; keep them off until the colours
         // they sit on are back.
-        sprites = (u8)(veil_sprites | (LCDC_REG & LCDCF_OBJON));
+        sprites = (u8)(veil_sprites | obj_shown());
         OBJ_HIDE();
         if (LCDC_REG & LCDCF_ON) wait_vbl_done();
         // Same burst as lcd_veil_up, so the room appears in one frame.

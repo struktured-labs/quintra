@@ -26,6 +26,7 @@
 #include "render/text.h"
 #include "render/tiles.h"
 #include "content.h"
+#include "game/stat_curve.h"
 
 void status_effect(u8 kind, u8 palette, i16 x, i16 y) BANKED;
 
@@ -162,24 +163,33 @@ void pickup_roll_drop(fix8_t x, fix8_t y) BANKED {
     if (RUN_IS_EASY()) {
         if (r < 72) pickup_spawn(PICKUP_HEART_HALF, x, y);
         else if (r < 179) pickup_spawn(PICKUP_COIN_1, x, y);
-        else if (r < 187) pickup_spawn_item(pickup_roll_stat_relic(), x, y);
-        else if (r < 207) pickup_spawn_surge(x, y);
-        else if (r < 212) pickup_spawn_wildcard(x, y);
-        else if (r < 222) powerup_roll_capsule(x, y);
-        else if (r < 227) powerup_roll_roulette_drop(x, y);
+        else if (r < 179 + STAT_ORB_DROP_EASY)
+            pickup_spawn_item(pickup_roll_stat_relic(), x, y);
+        else if (r < 199 + STAT_ORB_DROP_EASY) pickup_spawn_surge(x, y);
+        else if (r < 199 + STAT_ORB_DROP_EASY + WILDCARD_DROP_EASY)
+            pickup_spawn_wildcard(x, y);
+        else if (r < 209 + STAT_ORB_DROP_EASY + WILDCARD_DROP_EASY)
+            powerup_roll_capsule(x, y);
+        else if (r < 214 + STAT_ORB_DROP_EASY + WILDCARD_DROP_EASY)
+            powerup_roll_roulette_drop(x, y);
         // Red Tithe (#256): 13/256 of the nothing band is a half-heart.
-        else if (r < 240 && STAGE_PERK_HAS(STAGE_PERK_TITHE))
+        // Red Tithe keeps Easy's old 227..239 slice (13/256).
+        else if (r >= 227 && r < 240 && STAGE_PERK_HAS(STAGE_PERK_TITHE))
             pickup_spawn(PICKUP_HEART_HALF, x, y);
     } else {
-        if (r < 31) pickup_spawn(PICKUP_HEART_HALF, x, y);
-        else if (r < 146) pickup_spawn(PICKUP_COIN_1, x, y);
-        else if (r < 151) pickup_spawn_item(pickup_roll_stat_relic(), x, y);
-        else if (r < 166) pickup_spawn_surge(x, y);
-        else if (r < 176) pickup_spawn_wildcard(x, y);
-        else if (r < 184) powerup_roll_capsule(x, y);
-        else if (r < 187) powerup_roll_roulette_drop(x, y);
-        else if (r < 200 && STAGE_PERK_HAS(STAGE_PERK_TITHE))
-            pickup_spawn(PICKUP_HEART_HALF, x, y);   // Red Tithe (#256)
+        // Bands from stat_curve.h (#1268). Normal pays no stat relic for an
+        // ordinary kill: stat relics come from secrets, Colossi and shops,
+        // and the freed band is the nothing band.
+        if (r < DROP_HEART_END) pickup_spawn(PICKUP_HEART_HALF, x, y);
+        else if (r < DROP_COIN_END) pickup_spawn(PICKUP_COIN_1, x, y);
+        else if (r < DROP_ORB_END) pickup_spawn_item(pickup_roll_stat_relic(), x, y);
+        else if (r < DROP_SURGE_END) pickup_spawn_surge(x, y);
+        else if (r < DROP_WILDCARD_END) pickup_spawn_wildcard(x, y);
+        else if (r < DROP_CAPSULE_END) powerup_roll_capsule(x, y);
+        else if (r < DROP_ROULETTE_END) powerup_roll_roulette_drop(x, y);
+        // Red Tithe (#256) keeps its 187..199 slice of the nothing band.
+        else if (r >= 187 && r < 200 && STAGE_PERK_HAS(STAGE_PERK_TITHE))
+            pickup_spawn(PICKUP_HEART_HALF, x, y);
     }
 }
 

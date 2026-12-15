@@ -2,9 +2,10 @@
 """Oracle for Quintra ATK/SPD drop weights, class tables, and the explorer curve.
 
 Mirrors:
+  src/game/stat_curve.h          taper bands and weights, kill-drop bands (#1268)
   src/game/pickup_stat_relic.c
   src/game/treasure_guard.c
-  src/game/powerup.c          relic band 5/256
+  src/game/powerup.c          relic band (stat_curve.h; 0/256 on Normal since #1268)
   content/src/classes.rs      + Wolfkin +1 SPD perk
   src/game/player.h           caps ATK 15, SPD 12
   src/game/run_state.c        dungeon sizes
@@ -14,15 +15,26 @@ Used by scripts/test_stat_drop_curve.py. Run this file to print the curve.
 from __future__ import annotations
 
 import random
+import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
+
+def _curve() -> Dict[str, int]:
+    text = (Path(__file__).resolve().parent.parent / "src/game/stat_curve.h").read_text()
+    return {m.group(1): int(m.group(2))
+            for m in re.finditer(r"#define\s+(\w+)\s+(\d+)\b", text)}
+
+
+_C = _curve()
 ATK_CAP, SPD_CAP, DEF_CAP, LCK_CAP = 15, 12, 10, 10
-W_FULL, W_MID, W_HIGH = 4, 2, 1
-ATK_MID, ATK_HIGH = 2, 5
-SPD_EARNED_MID, SPD_ABS_HIGH = 1, 8
-LCK_HIGH = 6
-RELIC_BAND, DROP_MOD = 5, 256
+W_FULL, W_MID, W_HIGH = _C["W_FULL"], _C["W_MID"], _C["W_HIGH"]
+ATK_MID, ATK_HIGH = _C["ATK_MID"], _C["ATK_HIGH"]
+SPD_EARNED_MID, SPD_ABS_HIGH = _C["SPD_EARNED_MID"], _C["SPD_ABS_HIGH"]
+LCK_MID, LCK_HIGH = _C["LCK_MID"], _C["LCK_HIGH"]
+DEF_MID, DEF_HIGH = _C["DEF_MID"], _C["DEF_HIGH"]
+RELIC_BAND, DROP_MOD = _C["STAT_ORB_DROP_NORMAL"], 256
 
 NAMES = ("Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine")
 BASE_ATK = (2, 2, 2, 1, 4)
@@ -32,26 +44,27 @@ BASE_DEF = (1, 2, 1, 1, 1)
 IRON, SPEED, POWER, TOUGH, LUCKY, MANA, WARD, SWIFT, HUNTER, BLOOD = range(10, 20)
 
 # After Carbon review: no structured Speed for any hero; Vespine gets
-# Power / Tough / Mana (keeps her low HP); Wolfkin Power / Iron / Ward.
+# Power / Tough / Mana (keeps her low HP). #1276: no Iron Heart in any pool
+# (max HP comes from secrets); Wolfkin and Sauran take Tough Skin instead.
 POOLS: Dict[int, Tuple[int, int, int]] = {
-    0: (POWER, IRON, WARD),
-    1: (IRON, WARD, BLOOD),
+    0: (POWER, TOUGH, WARD),
+    1: (TOUGH, WARD, BLOOD),
     2: (POWER, MANA, TOUGH),
     3: (POWER, MANA, WARD),
     4: (POWER, TOUGH, MANA),
 }
-BOON_POOL = (IRON, TOUGH, LUCKY, MANA, WARD)
+BOON_POOL = (TOUGH, LUCKY, MANA, WARD)   # no Iron Heart since #1276
 
 DELTAS = {
     IRON:   (0, 0, 0, 0),
     SPEED:  (0, 1, 0, 0),
     POWER:  (1, 0, 0, 0),
     TOUGH:  (0, 0, 1, 0),
-    LUCKY:  (0, 0, 0, 2),
+    LUCKY:  (0, 0, 0, 1),     # #1268: +1 (was +2)
     MANA:   (0, 0, 0, 0),
     WARD:   (0, 0, 1, 1),
     SWIFT:  (1, 1, 0, 0),
-    HUNTER: (0, 0, 0, 3),
+    HUNTER: (0, 0, 0, 2),     # #1268: +2 (was +3)
     BLOOD:  (1, 0, 0, 0),
 }
 
@@ -71,16 +84,22 @@ def relic_deltas(idx: int) -> Tuple[int, int, int, int]:
     return DELTAS[idx]
 
 
-def relic_weights(atk: int, spd: int, lck: int, base_atk: int, base_spd: int) -> List[int]:
+def relic_weights(atk: int, spd: int, lck: int, base_atk: int, base_spd: int,
+                   defense: int = 0, rush: bool = False) -> List[int]:
     atk_r = max(0, atk - base_atk)
     spd_r = max(0, spd - base_spd)
     atk_w = W_HIGH if atk_r >= ATK_HIGH else (W_MID if atk_r >= ATK_MID else W_FULL)
     spd_w = W_HIGH if spd >= SPD_ABS_HIGH else (W_MID if spd_r >= SPD_EARNED_MID else W_FULL)
-    lck_w = W_HIGH if lck >= LCK_HIGH else W_FULL
+    lck_w = W_HIGH if lck >= LCK_HIGH else (W_MID if lck >= LCK_MID else W_FULL)
+    def_w = W_HIGH if defense >= DEF_HIGH else (W_MID if defense >= DEF_MID else W_FULL)
     w = [W_FULL] * 10
+    if not rush:
+        w[IRON - 10] = 0     # #1276: a run's Iron Hearts are in secrets
     w[SPEED - 10] = spd_w
     w[POWER - 10] = atk_w
+    w[TOUGH - 10] = def_w
     w[LUCKY - 10] = lck_w
+    w[WARD - 10] = min(def_w, lck_w)
     w[HUNTER - 10] = lck_w
     w[BLOOD - 10] = atk_w
     w[SWIFT - 10] = 0 if (atk_w <= W_HIGH or spd_w <= W_HIGH) else min(atk_w, spd_w)
@@ -88,9 +107,11 @@ def relic_weights(atk: int, spd: int, lck: int, base_atk: int, base_spd: int) ->
 
 
 def map_stat_relic(r: int, atk: int, spd: int, lck: int,
-                   base_atk: int, base_spd: int) -> int:
-    """Exact oracle for pickup_map_stat_relic. r is an rng_next_u8() value."""
-    w = relic_weights(atk, spd, lck, base_atk, base_spd)
+                   base_atk: int, base_spd: int, defense: int = 0,
+                   rush: bool = False) -> int:
+    """Exact oracle for pickup_map_stat_relic. r is an rng_next_u8() value;
+    rush is a Boss Rush draft, which still weighs the Iron Heart."""
+    w = relic_weights(atk, spd, lck, base_atk, base_spd, defense, rush)
     total = sum(w)
     if total == 40:
         return 10 + (r % 10)
@@ -104,7 +125,7 @@ def map_stat_relic(r: int, atk: int, spd: int, lck: int,
 
 
 def boon_relic(roll: int) -> int:
-    return BOON_POOL[roll % 5]
+    return BOON_POOL[roll % len(BOON_POOL)]
 
 
 def expected_combat_kills(stage: int) -> int:
@@ -213,7 +234,8 @@ def simulate_run(class_id: int, *, seed: int, diminishing: bool = True,
         r = rng.randrange(256)
         if not diminishing:
             return 10 + (r % 10)
-        return map_stat_relic(r, st.atk, st.spd, st.lck, st.base_atk, st.base_spd)
+        return map_stat_relic(r, st.atk, st.spd, st.lck, st.base_atk, st.base_spd,
+                              st.defense)
 
     def drops(n: int):
         n = int(round(n * kill_scale))

@@ -116,7 +116,9 @@ def hook_enemy():
             live=shots(pb,0xF5)
             latched |= any(pb.memory[s+22]==1 for s in live)
         assert latched and pb.memory[P+9]>60,'hook did not pull toward monster'
-        assert pb.memory[e+14]==80,'hook was an unintended damaging bullet'
+        # #1266: the latch strikes once, 2 HP at Will tier 0; the shot is
+        # still never a damaging bullet on its way out or back.
+        assert pb.memory[e+14]==78,f'hook strike took {80-pb.memory[e+14]} HP, want 2'
     finally: pb.stop(save=False)
 
 def thrown_bomb():
