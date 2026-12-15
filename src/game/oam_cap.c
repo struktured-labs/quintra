@@ -708,6 +708,19 @@ static void hole_take(u8 a, u8 b, u8 blo, u8 bhi) {
 // or Cinder Rex body, and after the boss bar when it takes 24..27. The cap
 // keeps the cells before it (a body, the bar). Bank 18 has no room to
 // record it there.
+// #1357: the Will MAX art is drawn over the Colossus body's last row when
+// room_draw_overlays runs after the entity pass. The cap still charged and
+// kept the body as a 4-row grid, a row no longer on screen, and the stage-9
+// Void Lord fight (Wolfkin, Will MAX up) put 11 OBJs on a line. will_maxfx_draw
+// copies will_maxfx_oam as it is, so equal cells mean the art is on top.
+static u8 maxfx_on_top(void) {
+    const u8 *s = will_maxfx_oam;
+    const u8 *d = (const u8 *)&shadow_OAM[WILL_MAXFX_OAM_LO];
+    u8 k = WILL_MAXFX_OAM_N * 4;
+    do { if (*s++ != *d++) return 0; } while (--k);
+    return 1;
+}
+
 static u8 arms_lo(void) {
     u8 o;
     if (will_maxfx_live) return WILL_MAXFX_OAM_LO;
@@ -892,12 +905,14 @@ void oam_cap_apply(void) BANKED {
     // by cell (over-counted, never under).
     blo = oam_cap_boss_lo; bhi = oam_cap_boss_hi;
     if (!bhi) blo = 0;
-    if (bhi && a0 < a1 && will_maxfx_live) {
+    if (bhi && a0 < a1 && will_maxfx_live && !maxfx_on_top()) {
         // A hero's Will MAX art (#1183) owns 32..35 only where no Colossus
-        // body is drawn: the generic pass draws the body over those cells,
-        // so the body keeps them and the art is the rest of its range.
+        // body is drawn: when the generic pass draws the body over those
+        // cells, the body keeps them and the art is the rest of its range.
         // Trimming the body instead hid its bottom row (a Corvin Will MAX
-        // in the stage-6 Colossus fight, #1268's curve).
+        // in the stage-6 Colossus fight, #1268's curve). When the art was
+        // drawn last (room_draw_overlays, after the entity pass), those
+        // cells are the art's and the body ends at a0, below (#1357).
         if (a0 < bhi && a1 > blo) {
             if (a0 < blo) a1 = blo; else a0 = bhi;
             if (a0 >= a1) a0 = a1 = 0;
