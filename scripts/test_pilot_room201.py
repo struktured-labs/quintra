@@ -9,8 +9,9 @@ radius, so each step turned round, and stacked stars kept restarting the
 dither watch (qa_sweep pos_stall at 4,235 and 4,836; it left at 5,564).
 test_pilot_dither_1186.py replays both faults on the recorded observation.
 
-This plays the room from PHASES start offsets and requires, in every one
-that reaches room 201, no pos_stall/no_progress there and the hero out of it
+This plays start offsets from SCAN, cutting short a run whose route leaves
+for a room off the way to 201, until PLAY of them reach room 201, and
+requires, in every one, no pos_stall/no_progress there and the hero out of it
 (or dead) by FRAMES. The route to it depends on frame phase (a draw-only ROM
 change sent two phases out of room 192 by another door), so a phase that
 never enters room 201 is skipped; fewer than MIN_REACH entering it means the
@@ -33,19 +34,39 @@ STATE = ROOT / "tmp/stage-states/quintra-stage-09-entry-wolfkin.pyboy"
 ROOM = 201
 FRAMES = 6400        # entry at ~2,350-2,700; the fixed pilot left by ~4,150
                      # before #1268's stage-9 HP curve, ~5,000 after it
-PHASES = (9, 18, 26, 28)  # frames ticked after the state loads
+SCAN = range(40)       # start phases (frames ticked after the state loads)
+PLAY = 2               # phases that reach room 201 and are played out (the
+                       # suite caps a test at 600 s: ~47k frames on CI here)
+ROUTE = {191, 192, 202, 201}  # rooms on the way: a run that enters any other
+                              # before room 201 is cut short (it cannot count)
 MIN_REACH = 2          # #1243: a timing-only ROM change sent phases 0-1 out of
                        # room 192 by another door (to 193), never via 201.
-                       # #1268's stage-9 HP curve sent all of 0-3 that way;
-                       # of phases 0-29 only these four still reach room 201.
+                       # #1268's stage-9 HP curve sent all of 0-3 that way,
+                       # and #1318's pilot moved the next set: the route is
+                       # phase-chaotic, so the phases are found, not pinned.
+
+
+def off_route(e: dict, seen: list) -> bool:
+    """qa_sweep stop hook: True once the run leaves the route before room 201,
+    or leaves room 201 (its story is then complete)."""
+    if e["kind"] != "room":
+        return False
+    new = int(e["detail"].split("->")[1].split(",")[0].strip("( "))
+    if new == ROOM:
+        seen.append(new)
+        return False
+    return bool(seen) or new not in ROUTE
 
 
 def play(phase: int) -> dict:
-    """One run from the state, `phase` frames late. Returns its room-201 story."""
+    """One run from the state, `phase` frames late. Returns its room-201 story;
+    a run off the route to room 201 stops early with entered None."""
     out = ROOT / "tmp/pilot-room201"
+    seen: list = []
     task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(STATE),
                 kind="entry", name=f"wolfkin-s9-entry-p{phase}",
-                run_seed=None, frames=FRAMES, shot_every=FRAMES, out=str(out))
+                run_seed=None, frames=FRAMES, shot_every=FRAMES, out=str(out),
+                stop=lambda e: off_route(e, seen))
     from pyboy import PyBoy
     load = PyBoy.load_state
 
@@ -82,7 +103,11 @@ def play(phase: int) -> dict:
 
 def main() -> int:
     ok, reached = True, 0
-    for phase in PHASES:
+    tried = 0
+    for phase in SCAN:
+        if reached == PLAY:
+            break
+        tried += 1
         st = play(phase)
         e, l, d = st["entered"], st["left"], st["died"]
         print(f"phase +{phase}: room {ROOM} entered {e}, left {l}, died {d},"
@@ -91,7 +116,6 @@ def main() -> int:
             print(f"FAIL task error: {st['error']}")
             return 1
         if e is None:
-            print(f"  (the route did not enter room {ROOM}; died at {st['died_before']})")
             continue
         reached += 1
         if st["stalls"]:
@@ -100,9 +124,10 @@ def main() -> int:
         if l is None and d is None:
             print(f"FAIL the pilot was still in room {ROOM}, alive, at frame {FRAMES}")
             ok = False
+    print(f"{reached} of {tried} phases entered room {ROOM}")
     if reached < MIN_REACH:
-        print(f"FAIL only {reached} of {len(PHASES)} phases entered room {ROOM}: "
-              "the fixture moved")
+        print(f"FAIL only {reached} of phases {SCAN.start}-{SCAN.stop - 1} entered "
+              f"room {ROOM}: the fixture moved")
         ok = False
     print("[pilot-room201] " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
