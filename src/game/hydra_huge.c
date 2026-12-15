@@ -26,8 +26,16 @@
 
 // Neck roots (the top segment's top-left) and head rests (16x16 top-left).
 // The rests sit at three heights so no more than two heads share a line.
+// The coil narrows to x 23..72 on the root rows (y 32..39), so the side
+// roots sit at 24 and 64, 20 px either side of the middle one: each neck
+// grows out of the body (#1330; they were at 8 and 80, beside it).
 static const u8 root_x[3] = {
-    (u8)(HH_PX_X + 8), (u8)(HH_PX_X + 44), (u8)(HH_PX_X + 80) };
+    (u8)(HH_PX_X + 24), (u8)(HH_PX_X + 44), (u8)(HH_PX_X + 64) };
+// A striking head's reach, from its root. #1330 moved the side roots in by
+// 16 px and kept each window where it was (roots 8 and 80, -44..+36), so
+// the heads strike exactly as far as before.
+static const i8 reach_lo[3] = { -60, -44, -28 };
+static const i8 reach_hi[3] = {  20,  36,  52 };
 static const u8 rest_y[3] = {
     (u8)(HH_ROOT_Y + 20), (u8)(HH_ROOT_Y + 36), (u8)(HH_ROOT_Y + 26) };
 
@@ -112,7 +120,8 @@ static u8 busy_head(void) {
 
 // The head's x over the hero, kept within reach of its own neck.
 static u8 aim_x(u8 i) {
-    i16 x = (i16)player.x, lo = (i16)root_x[i] - 44, hi = (i16)root_x[i] + 36;
+    i16 x = (i16)player.x, lo = (i16)root_x[i] + reach_lo[i],
+        hi = (i16)root_x[i] + reach_hi[i];
     if (x < lo) x = lo;
     if (x > hi) x = hi;
     if (x < 8) x = 8;
@@ -153,7 +162,11 @@ static void head_tick(u8 i, u8 busy) {
     }
     case HH_AIM:
         // Drift over the hero; the last 10 frames hold still (the tell).
-        if (h[HH_HT] > 10) h[HH_HX] = toward(h[HH_HX], aim_x(i), 2);
+        // A side head rests 16 px further in than before #1330, so it drifts
+        // 3 px a frame to reach as far out as it did (its window, reach_lo
+        // and reach_hi, is unchanged).
+        if (h[HH_HT] > 10)
+            h[HH_HX] = toward(h[HH_HX], aim_x(i), (u8)(i == 1 ? 2 : 3));
         if (--h[HH_HT]) return;
         h[HH_HS] = HH_LUNGE;
         h[HH_HT] = aim_y(i);                // the strike's depth
