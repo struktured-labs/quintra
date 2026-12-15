@@ -66,6 +66,12 @@ def reset(pb):
     pb.memory[CONF_IMMUNE] = pb.memory[CONF_IMMUNE + 1] = 0
     pb.memory[DISARM_IMMUNE] = pb.memory[DISARM_IMMUNE + 1] = 0
     pb.memory[PL + 2] = pb.memory[PL + 1]
+    # Drop any puff left by an earlier try, so each try must make its own.
+    for slot in range(32):
+        a = EN + slot * ENTITY_SIZE
+        if pb.memory[a] == ENT_FX:
+            for k in range(ENTITY_SIZE):
+                pb.memory[a + k] = 0
 
 
 def main():

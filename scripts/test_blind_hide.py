@@ -134,6 +134,21 @@ class Room:
         pb.memory[PL + 2] = pb.memory[PL + 1]
         pb.memory[PL + SHIELD] = 0          # a raised Sauran guard stops contact
 
+    def cells(self):
+        """(x, y, tile) of every OBJ in the buffer just written, in room px."""
+        pb = self.pb
+        cx, cy = r16(pb, CAM_X), r16(pb, CAM_Y)
+        out = []
+        for k in range(40):
+            y, x = pb.memory[SHADOW_OAM + 4 * k], pb.memory[SHADOW_OAM + 4 * k + 1]
+            if 0 < y < 160 and 0 < x < 168:
+                out.append((x - 8 + cx, y - 16 + cy, pb.memory[SHADOW_OAM + 4 * k + 2]))
+        return out
+
+    def tiles_on(self, slot, cells):
+        x, y = self.spots[slot]
+        return {t for ox, oy, t in cells if x - 8 <= ox <= x + 16 and y - 8 <= oy <= y + 16}
+
     def drawn(self):
         """Slots with an OBJ on their spot in the buffer just written."""
         pb = self.pb
@@ -183,29 +198,38 @@ class Builds:
     """Every finished build's drawn set, taken at oam_cap_end's entry."""
 
     def __init__(self, pb, room):
-        self.room, self.log = room, []
+        self.room, self.log, self.raw = room, [], []
         v = OAM_CAP_END
         pb.hook_register(v >> 16, v & 0xFFFF, self._hook, None)
 
     def _hook(self, _ctx):
         self.log.append(self.room.drawn())
+        self.raw.append(self.room.cells())
 
     def take(self):
-        out, self.log = self.log, []
+        out, self.log, self.raw = self.log, [], []
+        return out
+
+    def take_tiles(self, slot):
+        """(drawn set, tiles on the slot's spot) per build since the last take."""
+        out = [(d, self.room.tiles_on(slot, c)) for d, c in zip(self.log, self.raw)]
+        self.log, self.raw = [], []
         return out
 
 
 def hurts(pb, room, slot, want_hidden, builds):
-    """Stand on `slot` (waiting for it to be hidden, or shown) and report
-    whether a contact hit lands (HP lost or i-frames started) within 180
-    frames (a Crawler only bites in
-    some phases of its own AI)."""
+    """Stand on `slot` and report whether a contact hit lands (HP lost or
+    i-frames started) on a build where the body is hidden (want_hidden) or
+    drawn. The hero then covers the spot, so visibility on the hit frame is
+    read by the body's own tiles, learned while the hero stands away; a
+    hit on the wrong visibility is discarded and the wait goes on (a
+    Crawler only bites in some phases of its own AI)."""
+    tiles = set()
     for _ in range(200):
         pb.memory[TICKS] = 60
         room.step()
-        got = builds.take()
-        if got and (slot in got[-1]) != want_hidden:
-            break
+        for d, t in builds.take_tiles(slot):
+            tiles |= t
     hp = pb.memory[PL + 1]
     home = room.hx, room.hy
     # The hero's hurt box is 6x6 at (x+5, y+9): stand so the body covers it
@@ -213,18 +237,28 @@ def hurts(pb, room, slot, want_hidden, builds):
     room.hx, room.hy = room.spots[slot][0] - 4, room.spots[slot][1] - 8
     lost = False
     pb.memory[PL + IFRAMES] = 0
-    for _ in range(180):
+    for _ in range(900):
         pb.memory[TICKS] = 60
         room.pin()
         pb.memory[PL + 2] = hp
         D.tick(pb, 1)
+        got = builds.take_tiles(slot)
         # A hit that lands starts i-frames even when DEF takes it to 0.
         if pb.memory[PL + 2] < hp or pb.memory[PL + IFRAMES]:
-            lost = True
-            break
+            shown = bool(got) and bool(got[-1][1] & tiles)
+            if got and shown != want_hidden:
+                lost = True
+                break
+            for _ in range(40):          # let the i-frames run out
+                room.pin()
+                pb.memory[PL + 2] = hp
+                D.tick(pb, 1)
+            builds.take()
+            pb.memory[PL + IFRAMES] = 0
     room.hx, room.hy = home
     room.step(30)
     builds.take()
+    check(bool(tiles), f"slot {slot}: learned its tiles {sorted(tiles)}")
     return lost
 
 
@@ -281,8 +315,13 @@ def blind_case(pb, gif):
               f"control: a shown body hurts on contact (slot {shown[0]})")
         check(hurts(pb, room, hidden[0], True, builds),
               f"a hidden body still hurts on contact (slot {hidden[0]})")
+        # Re-plant them whole: a Crawler's AI state would linger in a
+        # Skeleton and can drop it out of builds.
         for slot in (shown[0], hidden[0]):
-            pb.memory[slot_addr(slot) + D.AI] = SKELETON
+            orc = slot == 3
+            x, y = room.spots[slot]
+            plant(pb, slot, ENT_ENEMY, x, y, ORC if orc else SKELETON,
+                  SPR_ORC if orc else SPR_SKELETON)
     # End it: the next status beat clears Blind.
     pb.memory[TICKS] = 1
     for _ in range(12):
