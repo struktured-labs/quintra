@@ -30,8 +30,9 @@ void puzzle_spawner_tick(void) BANKED;
 // spawned body drops at most a coin; anything else tries the Antidote and
 // then the ordinary roll. Here rather than in bank 3, which is at its floor.
 void puzzle_spawner_kill_drop(u8 j, u8 eid) BANKED;
-// 1 when room tile (x, y) is a live source: it draws in the door palette
-// (room_render.c), apart from a Prism orb or a decorative crystal.
-u8 puzzle_spawner_at(u8 x, u8 y) BANKED;
+// The room resume branch (closing the Pack, the map or a dialog): those
+// screens may reuse VRAM bank 1, so put the source art back when a
+// candidate site holds a live or dormant source (#1337).
+void puzzle_spawner_resume_art(void) BANKED;
 
 #endif

@@ -77,8 +77,16 @@ shot (Hornet volleys, Oath Arts) cannot strand a shape in bank 0, and a
 Basilisk arriving mid-room turns shots in flight back into capsules.
 `ESHOT_SHAPES` in `enemy_shot_art.h` is the off switch.
 `scripts/test_enemy_shot_shapes.py` checks all nine stages and the
-fallback. Tiles 19-25 (the rest of the Basilisk fire pose) and 26-39 (its
-blast, shared with the Fuse Hurler) stay unused outside those fights.
+fallback. Tiles 19-22 now hold the hero shot shapes and 23-25 the Rime art.
+
+Tiles 26-29 of the blast (shared with the Fuse Hurler) now hold the casters'
+FX art (#1304): the Hex Walker's wave head, its trail, the aim spark and the
+ring bead (`src/render/caster_fx_art.c`, generated from `assets/caster_fx/`).
+Room entry loads them when no Basilisk or blast art is loaded, and
+`bas_art_need` clears `cfx_loaded` when it takes the tiles. Casters fall back
+to the shared tiles 158, 159 and 32 without them.
+`scripts/test_caster_fx_art.py` checks both cases. Tiles 30-39 stay unused
+outside those fights.
 
 ## Reproduce
 

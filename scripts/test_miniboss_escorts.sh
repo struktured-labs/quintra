@@ -30,7 +30,12 @@ OUT="$(mktemp "$QTMP/quintra-miniboss-escort.XXXXXX")"
 #   - the median hold clears at least one room.
 # Every hold's row is printed; a failing one replays with
 # QUINTRA_BOT_RESUME_HOLD=<n> and run_balance_bot.sh.
-HOLDS="${QUINTRA_ESCORT_HOLDS:-0 3 5 7 11 13}"
+# Twelve contiguous holds, not six (#1337): a hold either reaches room 16 or
+# stalls in room 10's Facet Ram court, on main too (hold 10). A cycle-only
+# change (#1337's cheaper crystal draw, one frame at f=5336) moved three
+# stalls into the old six-hold set {0,3,5,7,11,13}: 3/6 red, while over
+# holds 0-17 main reached 17/18 and the branch 15/18.
+HOLDS="${QUINTRA_ESCORT_HOLDS:-0 1 2 3 4 5 6 7 8 9 10 11}"
 CSV="$OUT.holds.csv"
 trap 'rm -rf "$OUT" "$CSV"' EXIT
 # shellcheck disable=SC2086
