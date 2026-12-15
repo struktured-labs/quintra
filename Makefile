@@ -426,6 +426,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_riftwild_secrets.py
 	$(PYBOY_RUN) scripts/test_riftwild_hook_gaps.py
 	$(PYBOY_RUN) scripts/test_riftwild_fairy_ring.py
+	$(PYBOY_RUN) scripts/test_riftwild_secret_rocks.py
 	$(PYBOY_RUN) scripts/test_antidote.py
 	$(PYBOY_RUN) scripts/test_status_floor.py
 	$(PYBOY_RUN) scripts/test_riftwild_trader_wares.py

@@ -537,6 +537,23 @@ T["obelisk_base"] = """
 ........"""
 
 
+# Secret rock B's hairline crack (#1278): the field stone (tiles.c
+# bgt_wild_stone, drawn with BGPAL_WALL) with a crack in its own shading.
+# Generated with GPT Image 2 (gpt-image-2.6-sunburst) through sprite-eval
+# (run r2, refine candidate I; judges claude + openai 4.17): one rim pixel
+# at row 2 runs a hairline off the inner shading bar. Subtle by design: the
+# silhouette and colours are the plain stone's.
+T["rock_crack"] = """
+...33...
+..3113..
+.311313.
+.313313.
+.311113.
+.331133.
+..3113..
+...33..."""
+
+
 def big(rows):
     rows = [r for r in rows.strip("\n").split("\n")]
     h, w = len(rows), len(rows[0])
@@ -682,6 +699,7 @@ def tiles():
     pieces += slice_big("great_tree", TREE)
     pieces += [("shard", T["shard"].strip("\n").split("\n"))]
     pieces += [(n, T[n].strip("\n").split("\n")) for n in TRAIL]
+    pieces += [("rock_crack", T["rock_crack"].strip("\n").split("\n"))]
     return out, pieces
 
 

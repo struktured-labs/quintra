@@ -229,6 +229,7 @@ scripts/test_riftwell.py
 scripts/test_riftwild_arch_ring.py
 scripts/test_riftwild_discovery.py
 scripts/test_riftwild_fairy_ring.py
+scripts/test_riftwild_secret_rocks.py
 scripts/test_riftwild_landmarks.py
 scripts/test_riftwild_label.py
 scripts/test_riftwild_oath_sfx.py
