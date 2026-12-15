@@ -360,15 +360,16 @@ pub const SENTRY: [&str; 8] = [   // turret orb: 4 cardinal cannon ports
     "...33...",
 ];
 
-pub const FOLD_STAR: [&str; 8] = [ // contracted diamond with four false rays
-    "1..22..1",
-    ".1.22.1.",
-    "..2332..",
-    "22311322",
-    "22311322",
-    "..2332..",
-    ".1.22.1.",
-    "1..22..1",
+pub const FOLD_STAR: [&str; 8] = [ // round star with a face (#1291, sprite-eval winner L,
+    // gpt-image-2.6-sunburst; panel 3.83, 8/8 duels)
+    "...222..",
+    "..21112.",
+    ".2333332",
+    "21323231",
+    "21323231",
+    ".2133312",
+    "..21112.",
+    "...222..",
 ];
 
 pub const FLUTTERBAT: [&str; 8] = [ // Keese-like swept wings and tiny eyes
@@ -1639,15 +1640,16 @@ pub const ROPE_B: [&str; 8] = [
     "21111112",
     ".222222.",
 ];
-pub const FOLD_STAR_B: [&str; 8] = [
-    "...22...",
-    "..2112..",
-    ".213312.",
-    "21333312",
-    "21333312",
-    ".213312.",
-    "..2112..",
-    "...22...",
+pub const FOLD_STAR_B: [&str; 8] = [ // winner L blinking: the eyes' top row lit, the
+    // rest identical (#1291)
+    "...222..",
+    "..21112.",
+    ".2333332",
+    "21333331",
+    "21323231",
+    ".2133312",
+    "..21112.",
+    "...222..",
 ];
 pub const FLUTTERBAT_B: [&str; 8] = [
     "........",

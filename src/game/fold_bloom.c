@@ -12,8 +12,8 @@
 // hold the levels retract in reverse order, tip first, and a retracting
 // cell is harmless at once.
 //
-// No new art and no new WRAM. The cells reuse the Mire Heart root tiles in
-// the nine colossus BG slots, which an ordinary room never shows; they are
+// No new WRAM. The cells use the Folding Star tiles (render/fold_art.c) in
+// colossus BG slots 55-59, which an ordinary room never shows; they are
 // uploaded when a bloom starts. Every cell is derived from the core cell
 // (ai_data[2], ai_data[3]), N and the phase clock, so nothing is stored per
 // cell: wall clipping and the hit test walk the parent chain on demand.
@@ -32,6 +32,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/hud.h"
+#include "render/fold_art.h"
 #include "render/tiles.h"
 
 #define ARM_CELLS 11
@@ -46,7 +47,7 @@ static const i8 arm_dx[ARM_CELLS] = { 1, 2, 3, 2, 1, 4, 5, 0, 2, 6, 4 };
 static const i8 arm_dy[ARM_CELLS] = { -1, -2, -3, -4, -5, -2, -1, -4, -6, -2, 0 };
 static const u8 arm_level[ARM_CELLS] = { 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3 };
 static const u8 arm_step[ARM_CELLS] = { 1, 2, 3, 1, 2, 1, 2, 1, 1, 1, 1 };
-// Mire root kinds: 3 runs top-left to bottom-right, 4 the other diagonal.
+// Cell kinds: 3 runs top-left to bottom-right, 4 the other diagonal.
 static const u8 arm_kind[ARM_CELLS] = { 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4 };
 static const u8 arm_parent[ARM_CELLS] = {
     NO_PARENT, 0, 1, 2, 3, 2, 5, 4, 4, 6, 6
@@ -136,17 +137,13 @@ static void cell_pos(entity_t *e, u8 arm, u8 cell, i16 *tx, i16 *ty) {
 static void stamp(u8 tx, u8 ty, u8 st, u8 kind) {
     u8 tile, attr;
     u8 mx = ROOM_BG_MAP_X(tx), my = ROOM_BG_MAP_Y(ty);
-    if (st == CELL_HOT) {
-        tile = (u8)(BGT_COLOSSUS_VOID + kind);
-        attr = BGPAL_CRYSTAL;
-    } else if (st == CELL_GHOST) {
-        tile = BGT_COLOSSUS_VOID;
-        attr = BGPAL_WALL;
-    } else {
-        tile = room_tile_at_px((i16)tx << 3, (i16)ty << 3);
-        attr = PUZZLE_ATTR_OVERRIDE(tx, ty, tile);
-        if (attr == 0xFF) attr = BGPAL_FLOOR;
-    }
+    // #1291: every state is drawn on this cell's own floor palette; the
+    // tendril tiles are composed over the floor tile (render/fold_art.c).
+    tile = room_tile_at_px((i16)tx << 3, (i16)ty << 3);
+    attr = PUZZLE_ATTR_OVERRIDE(tx, ty, tile);
+    if (attr == 0xFF) attr = BGPAL_FLOOR;
+    if (st == CELL_HOT) tile = (u8)(BGT_COLOSSUS_VOID + kind);
+    else if (st == CELL_GHOST) tile = BGT_COLOSSUS_VOID;
     VBK_REG = 0;
     set_bkg_tiles(mx, my, 1, 1, &tile);
     VBK_REG = 1;
@@ -310,7 +307,7 @@ u8 fold_bloom_begin(entity_t *e) BANKED {
     e->y = (ppos_t)(cy << 3);
     e->ai_data[2] = (u8)cx;
     e->ai_data[3] = (u8)cy;
-    tiles_load_colossus_bg(4);   // the Mire root bud and vein tiles
+    fold_art_load();      // the tendril and laser cells (#1291)
     e->ai_data[5] |= FOLD_BLOOMING;
     sfx_play(SFX_TICK);
     return PLAN(e)->total;
