@@ -42,7 +42,8 @@ u8 rw_ground_slot;
 static u8 rw_path_attr;
 // Union of every stamp footprint (x1/y1 exclusive); x0 = 0xFF when empty.
 // One bounds test per streamed cell replaces the per-stamp scan.
-static u8 rw_box_x0 = 0xFF, rw_box_y0, rw_box_x1, rw_box_y1;
+// Not static: riftwild_hidden.c adds the secret rock's crack stamp (#1278).
+u8 rw_box_x0 = 0xFF, rw_box_y0, rw_box_x1, rw_box_y1;
 
 // Template alphabet. Unlisted characters (space) leave the terrain alone.
 //  .  base ground          f  meadow flowers      $  cache spot (ground)
@@ -629,7 +630,11 @@ static void fit_rows(u8 ylo, u8 yhi) {
             if (b[i] != 0xFF)
                 fit_reserve(b[i], b[i + 1], b[i + 2], b[i + 3], ylo, yhi);
     }
-    if (den_here) {
+    // #1278: the secret rock row's patch (riftwild_hidden.c stamp_rocks).
+    if (den_here & 2)
+        fit_reserve(RIFT_ROCK_BOX_X0, RIFT_ROCK_BOX_X1,
+            RIFT_ROCK_BOX_LO, RIFT_ROCK_BOX_HI, ylo, yhi);
+    if (den_here & 1) {
         fit_reserve(19, 28, 17, 27, ylo, yhi);
         fit_reserve(8, 11, 10, 23, ylo, yhi);
         fit_reserve(8, 21, 20, 23, ylo, yhi);
@@ -829,6 +834,7 @@ void riftwild_setpiece_apply(u8 base) BANKED {
     hash_state = riftwild_field_salt(1);
     FIT_READY = 0;
     den_here = riftwild_den_in_field();
+    if (riftwild_rock_here() != 0xFF) den_here |= 2;   // #1278
     cave_here = secret_cave_field_index(run_state.world_screen) != 0xFF;
     riftwild_secret_plan();
     lift_old_blobs(base);

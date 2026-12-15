@@ -80,7 +80,7 @@ secret uses:
 | 10 | `RIFT_HIDDEN_RING_OPEN_BIT`: the stair is open |
 | 11 | `RIFT_HIDDEN_RING_CLAIM_BIT`: the Iron Heart was taken |
 | 12 | `RIFT_HIDDEN_RING_GIVEN_BIT`: the coins and heal were laid out |
-| 13..15 | free for #1278 |
+| 13..15 | secret rock A: opened, claimed, given (#1278, `2026-12-15-riftwild-secret-rocks.md`) |
 
 - `run_state_begin_world` clears `RIFT_HIDDEN_MASK` with the region, so
   every region brings a fresh ring. A dungeon trip inside a region keeps it.

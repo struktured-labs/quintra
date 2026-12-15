@@ -533,6 +533,9 @@ void riftwild_secret_tick(void) BANKED {
 
 u8 riftwild_secret_strike(u8 tx, u8 ty) BANKED {
     if (riftwild_den_strike(tx, ty)) return 1;
+    // #1278: a secret rock breaks to a bomb tile or the Morningstar head.
+    if ((riftwild_den_armed & RIFT_HIDDEN_ARMED)
+        && riftwild_rock_strike(tx, ty, 0)) return 1;
     if (!here() || cur_kind != RS_BLAST
         || tx != (u8)(cur_ax + 3) || ty != (u8)(cur_ay + 3)) return 0;
     solve();
@@ -542,6 +545,8 @@ u8 riftwild_secret_strike(u8 tx, u8 ty) BANKED {
 void riftwild_secret_burst(u8 tx, u8 ty) BANKED {
     u8 cx, cy;
     riftwild_den_burst(tx, ty);
+    if (riftwild_den_armed & RIFT_HIDDEN_ARMED)
+        riftwild_rock_strike(tx, ty, 3);   // #1278: and to a Rift Bomb
     if (!here() || cur_kind != RS_BLAST) return;
     cx = (u8)(cur_ax + 3);
     cy = (u8)(cur_ay + 3);
