@@ -674,6 +674,19 @@ static void combat_player_shots(void) {
         // Ordinary bullets only test the on-screen enemy list.
         // Copy-vs-boss cap is applied in combat_apply_player_shot_hit when
         // a boss part is actually overlapped, so mid-air copies stay live.
+        if (shot->ai_data[6] == PROJ_AUX_WOLFKIN_FANG && !shot->state
+            && !(shot->ai_data[7] & 0xF8) && shot->ai_data[2]
+            && !serpent_tail_active) {
+            u8 m = combat_stab_sweep_quiet(shot);
+            if (m) {
+                // The skipped scans would only have left this state.
+                combat_load_shot_box(&entities[(u8)(i + m)]);
+                combat_tail_rescan = 0;
+                shot_list_ready = 0;
+                i = (u8)(i + m);
+                continue;
+            }
+        }
         if (shot->ai_data[2] || shot->ai_data[6] == PROJ_AUX_SPLASH)
             combat_resolve_player_shot(shot, i, &convergence_giant_hits);
         else

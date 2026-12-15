@@ -32,9 +32,6 @@ extern u8 shot_sx_b, shot_sy_b, shot_right_b, shot_bottom_b, shot_box_wide;
 // Rows are 6 bytes: slot, kind, x, x + w, y, y + h. WRAM is full, so the
 // rows borrow the flood queue's head (spawn_reach.h, SCRATCH_CUT_LIST);
 // only the two counters own WRAM.
-#define CUT_BYTE   0    // box cached on the byte grid
-#define CUT_ALWAYS 1    // giant / Hexa body: its own overlap test in combat.c
-#define CUT_SIGNED 2    // off the byte grid: signed 16-bit test, live
 u8 cut_list_ok;
 u8 cut_n;
 
