@@ -75,6 +75,7 @@ def main():
     # 2. Core fixed; heads strike one at a time; line cap.
     home = (ent16(pb, boss, 3), ent16(pb, boss, 7))
     seen, line_max, tells, prev_tell = set(), 0, 0, 0
+    prev_x, jump = [head(pb, i)[0] for i in range(3)], (0, 0, 0)
     for f in range(500):
         hold_safe(pb)
         pb.tick()
@@ -84,6 +85,14 @@ def main():
         assert (ent16(pb, boss, 3), ent16(pb, boss, 7)) == home, f"core moved at {f}"
         st = states(pb)
         seen |= set(st)
+        # A head glides home: no frame moves it more than 4 px across
+        # (#1330: idle used to snap a head still out to the side; 4 is the
+        # idle sway picking up its phase, root-7..root from rest root-4).
+        for i in range(3):
+            x = head(pb, i)[0]
+            if st[i] != DEAD and abs(x - prev_x[i]) > jump[0]:
+                jump = (abs(x - prev_x[i]), i, f)
+            prev_x[i] = x
         active = [s for s in st if s not in (IDLE, DEAD)]
         assert len(active) <= 1, f"two heads striking at once: {st}"
         line_max = max(line_max, oam_line_max(pb))
@@ -93,6 +102,7 @@ def main():
     # The volley tell re-arms only once the draw has counted the last down.
     assert tells >= 2, f"the volley tell armed {tells} time(s) in 500 frames"
     assert line_max <= 10, f"{line_max} sprites on one line"
+    assert jump[0] <= 4, f"head {jump[1]} jumped {jump[0]} px at frame {jump[2]}"
 
     # 3. The coil is a wall.
     put16(pb, PL + 9, COIL[0] + 24)

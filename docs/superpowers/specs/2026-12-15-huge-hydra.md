@@ -16,7 +16,9 @@ weaving 48x32 sprite. Part A, the huge Golem
   shade as colour 0 and the Bloodmoon ramp as 1..3, re-asserted every 8
   ticks because arena fades restore the stage palettes.
 - **Heads**: three 16x16 OBJ (idle and strike poses) on three 8x8 neck
-  segments each, hung from roots along the coil's bottom edge. 7 OBJ a
+  segments each, hung from roots inside the coil's bottom edge (coil x 24,
+  44 and 64, where the body spans 23..72; #1330). A side head strikes as
+  far as it did from the old roots at 8 and 80. 7 OBJ a
   head, 21 at most; `test_huge_hydra` measures at most 8 on one line. Four
   segments (24 OBJ) left the fight's shots too few of the 40 OBJ: 8.3% of
   hostile shot-frames went undrawn (the old 48x32 sprite: 4.8%). With three
