@@ -52,7 +52,7 @@ extern u16 intro_pal[32];
 #define IB_CHOSEN_HERO3 4
 #define IB_CHOSEN_HERO4 5
 #define IPAL_CHOSEN_SETS 1
-// chosen: 22 tiles, bank 28
+// chosen: 22 tiles, bank 41
 #define IB_CLIFF_MAP 0
 #define IB_CLIFF_WILD 1
 #define IB_CLIFF_BIND 2

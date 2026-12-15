@@ -5,6 +5,7 @@
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/projectile.h"
+#include "game/boss_projectile.h"
 #include "game/powerup.h"
 #include "game/wolfkin_sword.h"
 #include "game/room.h"
@@ -235,7 +236,7 @@ static void stab_tile(entity_t *e, u8 dir, u8 seg, u8 age) {
     blade_tile(e, dir, seg, 0);
 }
 
-void wolfkin_sword_update(entity_t *e) BANKED {
+static void blade_step(entity_t *e) {
     u8 dir = (u8)(e->ai_data[7] & 7);
     u8 slash = (u8)(e->ai_data[7] & 0x80);
     u8 maxb = (u8)(e->ai_data[7] & SWORD_MAX_BLADE);
@@ -288,6 +289,126 @@ void wolfkin_sword_update(entity_t *e) BANKED {
     }
 }
 
+
+
+/* #1166: a plain stab updates as one unit. Its segments are spawned
+ * together, so they usually sit in consecutive slots; then nothing runs
+ * between their turns in entity_update_from, and segment 0 can do each
+ * sibling's turn (projectile_update_one's timer tick, then blade_step)
+ * right after its own, in the same order. A sibling is taken only while it
+ * matches exactly what its own turn would see: an active player blade with
+ * the same ai_data[7], its index, the lead's age and a timer one above the
+ * lead's (its tick comes next) that is not 0 (its turn would kill it).
+ * Anything else ends the group and the rest take their own turns. A taken
+ * sibling carries SWORD_GROUPED until its turn, which only clears it. */
+static u8 sib_ok(const entity_t *s, u8 k, u8 d7, u8 age0, u8 t) {
+    return (u8)((s->flags & (EF_ACTIVE | EF_PLAYER_PROJ | EF_BOSS_PROJECTILE))
+            == (EF_ACTIVE | EF_PLAYER_PROJ)
+        && s->type == ENT_PROJECTILE
+        && s->ai_data[6] == PROJ_AUX_WOLFKIN_FANG
+        && s->ai_data[7] == d7 && s->state == k
+        && s->ai_data[0] == age0 && s->state_timer
+        && s->state_timer == t);
+}
+
+static void stab_group(entity_t *e, u8 d7, u8 age0) {
+    u8 k, m, n = (u8)((d7 & 1) ? DIAG_SEGS : STAB_SEGS);
+    u8 dir = (u8)(d7 & 7), age = e->ai_data[0];
+    u8 t = (u8)(e->state_timer + 1);
+    i8 dx = dir8_dx[dir], dy = dir8_dy[dir];
+    u8 unit = (u8)((dx && dy) ? DIAG_STEP : 8);
+    entity_t *s;
+    /* The siblings this turn can take: every one is checked before any is
+     * touched. If the tile check below finds nothing a segment could act
+     * on, a sibling's step changes only its own fields, so each one still
+     * meets the same state at its turn as it would have. */
+    s = e;
+    for (m = 0, k = 1; k < n; ++k) {
+        ++s;
+        if (s == &entities[MAX_ENTITIES] || !sib_ok(s, k, d7, age0, t)) break;
+        m = k;
+    }
+    if (!m) return;
+    /* The quiet test needs the byte grid and the 8x8 box sword_touch_tiles'
+     * fast path reads: anything else steps the old way, one by one. */
+    s = e;
+    for (k = 1; k <= m; ++k) {
+        ++s;
+        if (s->hitbox != 0x88) break;
+    }
+    /* A west or north stab must not wrap below 0 (place_seg's i16 goes
+     * negative there): far, the outermost offset, stays within the lead. */
+    if (k <= m || (u16)e->x > 240 - 8 * STAB_SEGS
+        || (u16)e->y > 240 - 8 * STAB_SEGS
+        || (dx < 0 && (u8)e->x < (u8)(unit * (m < age ? m : age)))
+        || (dy < 0 && (u8)e->y < (u8)(unit * (m < age ? m : age)))) {
+        s = e;
+        for (k = 1; k <= m; ++k) {
+            ++s;
+            if (!sib_ok(s, k, d7, age0, t)) return;
+            s->state_timer--;
+            blade_step(s);
+            s->ai_data[7] = (u8)(d7 | SWORD_GROUPED);
+        }
+        return;
+    }
+    {
+        /* Placement as place_seg: the lead (segment 0) sits at the body
+         * edge, segment k min(k, age) steps further out along dir. Once
+         * the blade has grown (age >= last), stab_tile is blade_tile with
+         * piece k: the lead's tile + k and the lead's flip. */
+        u8 ex = (u8)e->x, ey = (u8)e->y, x0, y0, x1, y1, far;
+        u8 cx = ex, cy = ey;
+        u8 grown = (u8)(age >= (u8)(n - 1));
+        u8 t0 = e->sprite_tile, f0 = e->ai_data[4];
+        i8 sx = (i8)(dx > 0 ? unit : dx < 0 ? -(i8)unit : 0);
+        i8 sy = (i8)(dy > 0 ? unit : dy < 0 ? -(i8)unit : 0);
+        far = (u8)(unit * (m < age ? m : age));
+        s = e;
+        for (k = 1; k <= m; ++k) {
+            ++s;
+            if (k <= age) {
+                cx = (u8)(cx + sx);
+                cy = (u8)(cy + sy);
+            }
+            s->state_timer--;
+            s->ai_data[0] = age;
+            s->x = (ppos_t)cx;
+            s->y = (ppos_t)cy;
+            s->vx = 0;
+            s->vy = 0;
+            if (grown) {
+                s->sprite_tile = (u8)(t0 + k);
+                s->ai_data[4] = f0;
+            } else stab_tile(s, dir, k, age);
+            s->ai_data[7] = (u8)(d7 | SWORD_GROUPED);
+        }
+        /* Every sample sword_touch_tiles takes on these siblings (centre,
+         * tip and near edge of each 8x8 box) lies in this rectangle: one
+         * row (x + 4) or column across a cardinal stab, the box around a
+         * diagonal one. */
+        x0 = ex; x1 = (u8)(ex + 7); y0 = ey; y1 = (u8)(ey + 7);
+        if (dx > 0) x1 = (u8)(ex + far + 7);
+        else if (dx < 0) x0 = (u8)(ex - far);
+        else { x0 = (u8)(ex + 4); x1 = x0; }
+        if (dy > 0) y1 = (u8)(ey + far + 7);
+        else if (dy < 0) y0 = (u8)(ey - far);
+        else { y0 = (u8)(ey + 4); y1 = y0; }
+        if (sword_touch_quiet(x0, y0, x1, y1)) return;
+        s = e;
+        for (k = 1; k <= m; ++k) {
+            ++s;
+            sword_touch_tiles(s, dir);
+        }
+    }
+}
+
+void wolfkin_sword_update(entity_t *e) BANKED {
+    u8 d7 = e->ai_data[7], age0 = e->ai_data[0];
+    blade_step(e);
+    if (!(d7 & (0x80 | SWORD_MAX_BLADE | SWORD_GROUPED)) && e->state == 0)
+        stab_group(e, d7, age0);
+}
 
 static u8 spawn_seg(u8 dir, u8 slash, u8 seg, u8 dmg, u8 life) {
     u8 idx = entity_spawn(ENT_PROJECTILE);

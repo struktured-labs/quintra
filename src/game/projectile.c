@@ -469,6 +469,13 @@ void projectile_update_one(entity_t *e, u8 idx) {
         else secondary_heavy_update(e,idx);
         return;
     }
+    // #1166: a stab segment its lead already updated this pass
+    // (wolfkin_sword.c stab_group): its turn is done.
+    if ((flags & EF_PLAYER_PROJ) && e->ai_data[6] == PROJ_AUX_WOLFKIN_FANG
+        && (e->ai_data[7] & SWORD_GROUPED)) {
+        e->ai_data[7] &= (u8)~SWORD_GROUPED;
+        return;
+    }
     if (e->state_timer == 0) { entity_kill(idx); return; }
     e->state_timer--;
     if ((flags & EF_PLAYER_PROJ) && PROJ_IS_WOLFKIN_BLADE(e)) {

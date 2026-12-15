@@ -83,6 +83,14 @@ static u8 reactive(u8 t) {
     return t == BGT_CRYSTAL || t == BGT_POT || t == BGT_WALL_CRACK || t == BGT_PILLAR;
 }
 
+u8 sword_touch_quiet(u8 x0, u8 y0, u8 x1, u8 y1) BANKED {
+    u8 tx, ty, tx0 = (u8)(x0 >> 3), tx1 = (u8)(x1 >> 3), ty1 = (u8)(y1 >> 3);
+    for (ty = (u8)(y0 >> 3); ty <= ty1; ++ty)
+        for (tx = tx0; tx <= tx1; ++tx)
+            if (reactive(cell_tile((u8)(tx << 3), (u8)(ty << 3)))) return 0;
+    return 1;
+}
+
 /* Three samples in a fixed order: centre, tip edge, near (body-side) edge.
  * Every live blade segment runs this every frame (#763). It used to build
  * an i16 samples[3][2] array on the stack, ~4.6k clocks a call; the same

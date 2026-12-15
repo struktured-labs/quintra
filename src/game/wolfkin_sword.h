@@ -32,6 +32,10 @@
 
 /* ai_data[7]: bits 0-2 dir, 0x80 spin, 0x40 PROJ_FANG_TRAVEL, 0x20 MAX. */
 #define SWORD_MAX_BLADE 0x20
+/* #1166: set on a stab segment its lead (segment 0, in the slot just
+ * before) already updated this pass; projectile_update_one clears it and
+ * returns. Never set outside entity_update_from's walk. */
+#define SWORD_GROUPED 0x08
 
 void wolfkin_sword_load(void) BANKED;
 /* One full-Will MAX blade segment (spin!=0 loops the whirlwind, else a
@@ -53,6 +57,9 @@ u8   wolfkin_sword_live(const entity_t *e) BANKED;
 u8   wolfkin_beam_spawn(i16 x, i16 y, u8 dir, u8 dmg, u8 ttl, u8 aux) BANKED;
 
 void sword_touch_tiles(entity_t *e, u8 dir) BANKED;
+/* #1166: 1 when no cell in the pixel rectangle (byte grid) holds a tile
+ * sword_touch_tiles acts on, so no blade sample inside it can act. */
+u8 sword_touch_quiet(u8 x0, u8 y0, u8 x1, u8 y1) BANKED;
 // Vanes this swing has already turned; cleared when a swing starts.
 extern u8 sword_vane_n;
 

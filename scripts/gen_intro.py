@@ -501,9 +501,17 @@ def scene_bytes(sc):
     return n + len(sc.pal_sets) * 64 + 600
 
 
+# Scenes placed by hand, outside the packing. #1166: "chosen" left bank 28,
+# which wolfkin_sword.c shares and needed for the grouped stab update.
+PINNED_BANKS = {"chosen": 41}
+
+
 def assign_banks(scenes):
     bank, used, out = FIRST_BANK, 0, []
     for sc in scenes:
+        if sc.name in PINNED_BANKS:
+            out.append(PINNED_BANKS[sc.name])
+            continue
         size = scene_bytes(sc)
         if used and used + size > BANK_LIMIT:
             bank, used = bank + 1, 0
