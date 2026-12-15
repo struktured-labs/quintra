@@ -356,6 +356,7 @@ STRIKE_WAIT = 30      # frames to watch for a strike's effect before re-trying
 
 def reset() -> None:
     _state.clear()
+    _threat.clear()
 
 
 def _room_key(obs: dict):
@@ -688,6 +689,68 @@ def _debouncing(target, elapsed: int) -> bool:
     return at is not None and elapsed - at < SL_DEBOUNCE
 
 
+SUN_MISSES = 3      # dead presses (nothing turned) that rule a stance out
+SUN_SIDE_HITS = 2   # presses that turned another vane that rule it out
+
+
+def _note_collateral(elapsed: int) -> None:
+    """Remember a stance whose press turned another vane, not its target.
+
+    The strike model is a 1 px line; the cart's shot is an 8x8 sprite. A
+    line that clears a neighbouring vane's corner by a pixel can still clip
+    it: in stage-4 room 90 (seed 0x1A2B3C4D) Vespine's down-left strike on
+    (3, 12) from cell (9, 6) turned the vane beside it, (8, 6), every time.
+    That vane came back to its solved angle every fourth press, and the
+    failed set is keyed by the vane signature, so the stance was never
+    failed: 59 strikes in 1,200 frames and no turn of the target. A press
+    that turns another vane within STRIKE_WAIT while the target holds marks
+    (target, cell) for the rest of the room, whatever the signature.
+    """
+    commit = _state.get("commit")
+    if commit is None or commit["pressed"] is None:
+        return
+    at, target = commit["pressed"], tuple(commit["target"])
+    key = (target, tuple(commit["cell"]))
+    turned = _state.get("sun_turned", {})
+    if turned.get(target, -1) > at:
+        return
+    # A turn seen on the press's own beat answers an earlier press.
+    if any(c != target and at < t <= at + STRIKE_WAIT for c, t in turned.items()):
+        if commit.get("judged") != at:
+            commit["judged"] = at
+            hits = _state.setdefault("sun_side_hits", {})
+            hits[key] = hits.get(key, 0) + 1
+            if hits[key] >= SUN_SIDE_HITS:
+                _state.setdefault("sun_collateral", set()).add(key)
+        return
+    # A press that turned nothing at all. Whether a stance's shot lands is
+    # geometry, not the vanes' angles, so the misses count across puzzle
+    # states: in Void room 192 (seed 0x9E3779B9) Vespine's stance (13, 9)
+    # spent COMMIT_FRAMES on five dead presses, and again after the next
+    # vane turned, 300 frames for one hit. SUN_MISSES dead presses rule the
+    # stance out for its target.
+    if (elapsed >= at + STRIKE_WAIT and commit.get("judged") != at
+            and target in _state.get("sun_angles", {})):   # a vane, not the crystal
+        commit["judged"] = at
+        misses = _state.setdefault("sun_misses", {})
+        misses[key] = misses.get(key, 0) + 1
+        if misses[key] >= SUN_MISSES:
+            _state.setdefault("sun_collateral", set()).add(key)
+
+
+def _forget_marks(target) -> None:
+    t = tuple(target)
+    coll = _state.get("sun_collateral", set())
+    _state["sun_collateral"] = {(a, c) for a, c in coll if a != t}
+    for name in ("sun_misses", "sun_side_hits"):
+        counts = _state.get(name, {})
+        _state[name] = {key: n for key, n in counts.items() if key[0] != t}
+
+
+def _collateral_for(target) -> frozenset:
+    return frozenset(c for t, c in _state.get("sun_collateral", ()) if t == tuple(target))
+
+
 SUN_BLOCKED_FRAMES = 24   # no step closer to a stance this long: unreachable
 
 
@@ -881,7 +944,11 @@ def sun_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
         return 0          # every vane set: the beam dwells, the room opens
     signature = ("sun", tuple(puzzle.get("vanes", [])), crystal)
     _note_vane_turns(puzzle, elapsed)
+    _note_collateral(elapsed)
     commit = _committed(signature)
+    if commit is not None and tuple(commit["cell"]) in _collateral_for(commit["target"]):
+        _state.pop("commit", None)
+        commit = None
     if commit is not None and _debouncing(commit["target"], elapsed):
         return 0
     if commit is not None and _stance_blocked(obs, commit, signature, elapsed):
@@ -896,7 +963,17 @@ def sun_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     others = {(x, y) for x, y, _ang, _solved in puzzle.get("vanes", [])}
     best = None
     for target in targets:
-        cells = _off_door_lips(obs, _strike_cells(tiles, room_w, room_h, target, k, failed))
+        marked = _collateral_for(target)
+        cells = _off_door_lips(obs, _strike_cells(tiles, room_w, room_h, target, k,
+                                                  failed | marked))
+        if not cells and marked:
+            # Every stance for this vane is marked. A shot a hostile soaked
+            # up also reads as a dead press (stage-5 room 88: five guards),
+            # so the marks are a preference, not a wall: forget this vane's
+            # and plan again rather than leave the room unsolved.
+            _forget_marks(target)
+            cells = _off_door_lips(obs, _strike_cells(tiles, room_w, room_h, target, k,
+                                                      failed))
         for cell, opt in cells.items():
             d = abs(cell[0] - start[0]) + abs(cell[1] - start[1])
             rank = (_grazes(opt, target, others - {tuple(target)}, obs.get("class_id", 0),
@@ -934,6 +1011,8 @@ def sun_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
 
 THREAT_PX = 40   # a hostile this close is fought first (the ring guards)
 THREAT_STEPS = 12  # ...and no further than this many cells on foot
+THREAT_HOLD_PX = 16   # once fought, a guard counts out to THREAT_PX + this
+_threat: dict = {}
 
 
 def _reachable(tiles, room_w: int, room_h: int, start) -> dict:
@@ -964,9 +1043,18 @@ def threatened(obs: dict, puzzle: dict) -> bool:
     rp = _rp()
     inmate = puzzle.get("prism_inmate", 0xFF)
     px, py = obs["x"], obs["y"]
+    # Hysteresis: the fight's own steps take the hero back out of the ring.
+    # A guard creeping along the 40 px line handed the hero to the fight
+    # and back every 2 px (stage-5 room 88: 300 frames at x 85-87, the
+    # solver stepping in, the fight stepping out). A guard that was fought
+    # last beat still counts out to THREAT_PX + THREAT_HOLD_PX.
+    room = _room_key(obs)
+    held = _threat.get("room") == room and _threat.get("on")
+    radius = THREAT_PX + (THREAT_HOLD_PX if held else 0)
     near = [h for h in obs.get("hostiles", [])
             if h.get("slot") != inmate
-            and max(abs(h["x"] - px), abs(h["y"] - py)) <= THREAT_PX]
+            and max(abs(h["x"] - px), abs(h["y"] - py)) <= radius]
+    _threat.update(room=room, on=False)
     if not near:
         return False
     tiles, room_w, room_h = rp.observation_grid(obs)
@@ -976,6 +1064,7 @@ def threatened(obs: dict, puzzle: dict) -> bool:
         steps = [reach[c] for c in ((tx, ty), (tx, ty + 1), (tx - 1, ty),
                                     (tx - 1, ty + 1), (tx + 1, ty + 1)) if c in reach]
         if steps and min(steps) <= THREAT_STEPS:
+            _threat["on"] = True
             return True
     return False
 
