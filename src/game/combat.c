@@ -221,8 +221,9 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
                 hud_redraw_hp();
                 sfx_play(SFX_HEART);
             }
-            // Hearts, coins, the class relic and the heart container
-            // (#207), spawned in bank 13 to keep bank 3 over its floor.
+            // Hearts, coins and the class relic (a heart container only in
+            // a Boss Rush, #1276), spawned in bank 13 to keep bank 3 over
+            // its floor.
             pickup_boss_spoils(boss_x, boss_y);
             // Death explosion: staggered ring of impact FX.
             // These are allowed to drop if a later effect

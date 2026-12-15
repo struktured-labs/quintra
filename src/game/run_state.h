@@ -219,6 +219,13 @@ typedef struct {
 #define RIFT_HIDDEN_RING_CLAIM_BIT ((u16)1u << 11)
 #define RIFT_HIDDEN_RING_GIVEN_BIT ((u16)1u << 12)   // coins + heal laid out
 #define RIFT_HIDDEN_MASK           ((u16)0xFC00u)
+// #1276: the regional vault's heart container, one bit a region in the
+// spare high byte of stage_perks (bits 10..13; bit 9 is the Crown revive).
+// Set when the hero takes the heart, so leaving the vault or a Continue
+// inside it never loses the region's heart.
+#define RUN_VAULT_HEART_HI(r)  ((u8)(0x04u << ((r) & 3u)))
+#define RUN_VAULT_HEART_TAKEN() ((u8)((u8)(run_state.stage_perks >> 8) \
+    & RUN_VAULT_HEART_HI(run_state.riftwild_region)))
 
 #define RUN_VAULT_LOOTED_MASK  0x0Fu
 #define RUN_VAULT_SLOT_SHIFT   4

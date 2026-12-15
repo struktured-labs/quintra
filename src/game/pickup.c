@@ -1031,7 +1031,7 @@ u8 pickup_check_player_collision(void) BANKED {
                     sfx_play(SFX_COIN);
                     break;
                 case PICKUP_ITEM:
-                    if (pickup_iron_heart_overflow(entities[i].ai_data[1])) break;
+                    if (pickup_iron_heart_overflow(i)) break;
                     if (refuse_capped_item(i, entities[i].ai_data[1])) {
                         any = 1;
                         continue;

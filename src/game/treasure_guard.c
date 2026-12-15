@@ -4,6 +4,7 @@
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/pickup.h"
+#include "game/boss_rush.h"
 #include "game/room.h"
 #include "content.h"
 #include "core/rng.h"
@@ -24,9 +25,13 @@ void pickup_boss_spoils(fix8_t x, fix8_t y) BANKED {
     // guaranteed power curve...
     pickup_mark_persistent(pickup_spawn_item(pickup_boss_relic_for_class(),
         x + FIX8(4), y + FIX8(4)));
-    // No heart container (#1276): max HP comes from secrets now
+    // No heart container in a run (#1276): max HP comes from secrets now
     // (docs/balance/heart-sources.md), so a Colossus no longer walks the
-    // hero up to the cap by stage 5.
+    // hero up to the cap by stage 5. A Boss Rush has no secrets, so it
+    // keeps its per-Colossus heart (#207).
+    if (rush_active)
+        pickup_mark_persistent(pickup_spawn_item(ITEM_INDEX_IRON_HEART,
+            x + FIX8(4), y - FIX8(16)));
 }
 
 u8 pickup_farfold_relic_for_class(u8 roll) BANKED {

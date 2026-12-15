@@ -46,6 +46,9 @@
 #define PICKUP_SECRET_TIMER_MARK 0x80
 // Boss and mini-boss rewards stay until collected or the player leaves the room.
 #define PICKUP_VISIT_PERSIST_MARK 0x40
+// The Riftwild regional vault's heart container (#1276): taking it, not
+// generating the vault, spends the region's heart (RUN_VAULT_HEART_*).
+#define PICKUP_VAULT_HEART_MARK 0x20
 
 // Shop ware kinds
 #define WARE_HEART   0   // +2 HP refill, 10 coins
@@ -198,6 +201,6 @@ void shop_note_bought(u8 x) BANKED;
 // Name why a ware the champion can afford still stays on the counter.
 void shop_refuse_explain(u8 ware) BANKED;
 // Iron Heart at the max-HP cap mends 2 HP if hurt (bank 17, pickup_notice.c).
-u8   pickup_iron_heart_overflow(u8 item_idx) BANKED;
+u8   pickup_iron_heart_overflow(u8 idx) BANKED;   // entity index
 
 #endif

@@ -7,8 +7,9 @@ source grants max HP again, or the regional vault stops paying one:
   * A Colossus kill leaves its class relic and no heart container, for every
     hero (no class pool holds the Iron Heart either).
   * A director boon pair never offers the Iron Heart, across the whole pool.
-  * The Riftwild regional vault's hoard is a heart container, and taking it
-    adds 2 max HP (it still mends 2 HP at the cap).
+  * The Riftwild regional vault pays a heart container that waits until it
+    is taken (leaving first does not lose it), adds 2 max HP when taken, and
+    is gone for the region after that.
 
 The market shelf and the Blood Sigil are covered by test_town.py (Phoenix
 Thread on the old Iron Heart shelf; the Sigil adds ATK only), and the
@@ -122,18 +123,38 @@ def take_vault_stairs(pb):
         f"the cell {VAULT_STAIRS} stairs did not reach the vault ({rw.ws(pb)})")
 
 
+def leave_vault(pb):
+    """Step on the vault's own stairs: they return to cell 5."""
+    for _ in range(60):
+        rw.at(pb, 72, 60)
+        pb.memory[rw.TM + 9 * 20 + 10] = rw.PORTAL
+        pb.tick()
+        if rw.ws(pb) == VAULT_STAIRS:
+            break
+    tick(pb, 150)
+    assert rw.ws(pb) == VAULT_STAIRS, f"the vault stairs led to {rw.ws(pb)}"
+
+
+def vault_hearts(pb):
+    return [a for a in pickups(pb, PICKUP_ITEM) if pb.memory[a + 18] == IRON_HEART]
+
+
 def check_vault():
     pb = rw.PyBoy(str(rw.ROM), window="null", cgb=True)
     try:
         rw.enter_riftwild(pb)
         rw.calm(pb)
         take_vault_stairs(pb)
-        hearts = [a for a in pickups(pb, PICKUP_ITEM)
-                  if pb.memory[a + 18] == IRON_HEART]
         items = [pb.memory[a + 18] for a in pickups(pb, PICKUP_ITEM)]
-        assert len(hearts) == 1, (
+        assert len(vault_hearts(pb)) == 1, (
             f"the regional vault paid no heart container: items {items}")
-        a = hearts[0]
+        # Leaving without it keeps the heart for the region (the review of
+        # #1288: the used bit was set when the room was built).
+        leave_vault(pb)
+        take_vault_stairs(pb)
+        assert len(vault_hearts(pb)) == 1, (
+            "leaving the vault lost the region's heart container")
+        a = vault_hearts(pb)[0]
         x, y = pb.memory[a + 3], pb.memory[a + 7]
         pb.memory[PL + 1] = 8
         pb.memory[PL + 2] = 5
@@ -146,6 +167,11 @@ def check_vault():
         assert not pb.memory[a + 1] & 1, "the hero could not take the vault heart"
         got = (pb.memory[PL + 1], pb.memory[PL + 2])
         assert got == (10, 7), f"the vault heart gave {got}, expected (10, 7)"
+        # Taken once, it is gone for the region.
+        rw.at(pb, 20, 20)
+        leave_vault(pb)
+        take_vault_stairs(pb)
+        assert not vault_hearts(pb), "the vault paid its heart twice"
         return items
     finally:
         pb.stop(save=False)

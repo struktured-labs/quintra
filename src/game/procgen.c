@@ -1356,11 +1356,10 @@ void procgen_generate_room_body(void) BANKED {
         if (run_state.world_mode && world_kind == ZELDA_CELL_VAULT) {
             u8 vault_slot;
             if (!(run_state.riftwild_flags & RIFT_REGION_VAULT_USED_BIT)) {
-                // The region's vault keeps a heart container (#1276), not a
-                // random relic. The relic roll's one draw stays, so every
-                // later roll in the build is unchanged.
+                // The heart container replaced this hoard's random relic
+                // (#1276). The relic roll's one draw stays, so every later
+                // roll in the build is unchanged.
                 (void)rng_next_u8();
-                pickup_spawn_item(ITEM_INDEX_IRON_HEART, FIX8(80), FIX8(64));
                 pickup_spawn_item((u8)(22 + rng_range(3)), FIX8(80), FIX8(80));
                 pickup_spawn(PICKUP_COIN_5, FIX8(64), FIX8(72));
                 pickup_spawn(PICKUP_COIN_5, FIX8(96), FIX8(72));
@@ -1369,6 +1368,17 @@ void procgen_generate_room_body(void) BANKED {
                         && (entities[vault_slot].flags & EF_ACTIVE))
                         entities[vault_slot].ai_data[5] = 0xB2;
                 run_state.riftwild_flags |= RIFT_REGION_VAULT_USED_BIT;
+            }
+            // The region's heart container (#1276) waits until it is taken:
+            // pickup_iron_heart_overflow spends it, so leaving the vault or a
+            // Continue inside it cannot lose it as the hoard's coins can.
+            if (!RUN_VAULT_HEART_TAKEN()) {
+                vault_slot = pickup_spawn_item(ITEM_INDEX_IRON_HEART,
+                    FIX8(80), FIX8(64));
+                if (vault_slot != 0xFF) {
+                    entities[vault_slot].ai_data[5] = 0xB2;
+                    entities[vault_slot].ai_data[7] |= PICKUP_VAULT_HEART_MARK;
+                }
             }
             pickup_spawn_wayfarer(12, FIX8(120), FIX8(88));
             player.iframes = 60;

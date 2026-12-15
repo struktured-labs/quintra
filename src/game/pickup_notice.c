@@ -9,7 +9,9 @@
 #include "core/types.h"
 #include "game/antidote.h"
 #include "game/pickup.h"
+#include "game/entity.h"
 #include "game/player.h"
+#include "game/run_state.h"
 #include "game/status.h"
 #include "render/hud.h"
 #include "game/curse.h"
@@ -245,10 +247,18 @@ void shop_refuse_explain(u8 ware) BANKED {
 // Iron Heart at the max-HP cap: still a heart, so if the champion is hurt
 // it mends two HP instead of sitting on the floor as a dead white heart.
 // Lives here because the pickup bank (5) sits at its emergency floor.
-u8 pickup_iron_heart_overflow(u8 item_idx) BANKED {
+// idx is the pickup entity: a regional vault heart that is taken (not left
+// lying at the cap and full HP) spends the region's vault heart (#1276).
+u8 pickup_iron_heart_overflow(u8 idx) BANKED {
     u8 hp;
-    if (item_idx >= N_ITEMS || items[item_idx].id != ITEM_ID_IRON_HEART
-        || player.hp_max < HP_CAP || player.hp >= player.hp_max
+    u8 item_idx = entities[idx].ai_data[1];
+    if (item_idx >= N_ITEMS || items[item_idx].id != ITEM_ID_IRON_HEART)
+        return 0;
+    if ((entities[idx].ai_data[7] & PICKUP_VAULT_HEART_MARK)
+        && (player.hp_max < HP_CAP || player.hp < player.hp_max))
+        run_state.stage_perks |= (u16)RUN_VAULT_HEART_HI(
+            run_state.riftwild_region) << 8;
+    if (player.hp_max < HP_CAP || player.hp >= player.hp_max
         || STATUS_PLAYER_HEALING_BLOCKED()) return 0;
     hp = (u8)(player.hp + 2);
     player.hp = hp > player.hp_max ? player.hp_max : hp;

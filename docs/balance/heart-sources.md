@@ -16,7 +16,9 @@ at the cap.
 | Stat-relic roll: enemy drops, dungeon vault hoards (`pickup_stat_relic.c`) | Iron Heart 1 in 10 | weight 0 (Boss Rush drafts unchanged) | no |
 | Director boons (`boon_pool`) | Iron Heart 1 in 5 | 4-entry pool, no Iron Heart | no |
 | Blood Sigil (`content/src/items.rs`) | +1 ATK, +1 max HP | +1 ATK | no |
-| Riftwild regional vault (`procgen.c`, cell 30 below cell 5's stairs) | random stat relic | Iron Heart, once a region | yes |
+| Riftwild regional vault (`procgen.c`, cell 30 below cell 5's stairs) | random stat relic | Iron Heart, once a region; it waits until taken (`stage_perks` bits 10-13) | yes |
+| Crux room reward (`crux_tick.c`) | seed relic, Iron Heart 1 in 10 | Tough Skin on those seeds | no |
+| Boss Rush Colossus spoils | Iron Heart | unchanged: a rush has no secrets | n/a |
 | Mini dungeon (#1274, lane6) | not built yet | Iron Heart | yes |
 | Rock A / Scar den region heart (#1278) | not built yet | Iron Heart, once a region | yes |
 | Dungeon hidden vaults (cracked walls) | random stat relic | random stat relic, no Iron Heart; see the open call below | yes |

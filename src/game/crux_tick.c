@@ -92,7 +92,7 @@ static void jagger_step(u8 inside) {
 }
 
 void crux_tick(void) BANKED {
-    u8 lx, ly, inside, on_plate;
+    u8 lx, ly, inside, on_plate, relic;
     char c;
     new_monsters_in_room = 1;
     crux_frame++;
@@ -146,12 +146,14 @@ void crux_tick(void) BANKED {
         sfx_play(SFX_PUZZLE);
         room_shake(1, 18);
         // One Pack tool charge, as a mandatory puzzle pays, and one relic
-        // from the ordinary drop table for the two fights.
-        // #1264: both stay until the hero leaves the room.
+        // for the two fights. #1264: both stay until the hero leaves the
+        // room. Never the Iron Heart (#1276): a seed that would roll it
+        // gets Tough Skin.
         pickup_mark_persistent(pickup_spawn_item(
             (u8)(22 + (u8)run_state.run_seed % 3), (i16)PX(15), (i16)PY(15)));
-        pickup_mark_persistent(pickup_spawn_item(
-            (u8)(10 + (u8)(run_state.run_seed >> 8) % 10), (i16)PX(15), (i16)PY(17)));
+        relic = (u8)(10 + (u8)(run_state.run_seed >> 8) % 10);
+        if (relic == ITEM_INDEX_IRON_HEART) relic = 13;
+        pickup_mark_persistent(pickup_spawn_item(relic, (i16)PX(15), (i16)PY(17)));
     }
 
     if (crux_fight && !entity_enemy_count) {
