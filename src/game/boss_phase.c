@@ -214,8 +214,7 @@ u8 boss_phase_tick(entity_t *e) BANKED {
 }
 
 u8 boss_phase_motion(entity_t *e) BANKED {
-    u8 stage = e->ai_data[2], d, clock = boss_phase_clock & 127;
-    i8 dx, dy;
+    u8 stage = e->ai_data[2];
     if (!boss_phase || stage == 1 || stage == 2 || stage == 5) return 0;
     // Crystal wells, Spider blinks, Mire pulses, Hydra bounces, and Void
     // anchors stay active below half health. The shared east/west stepper
@@ -225,27 +224,7 @@ u8 boss_phase_motion(entity_t *e) BANKED {
     // Hexa Dragmar (stage 9) is not this stepper either.
     if (stage == 4 && (mire_root_active
         || (boss_phase_clock >= 112 && boss_phase_clock < 148))) return 1;
-    if (stage != 6) return 0;
-    if (boss_phase_clock >= 64 && boss_phase_clock < 112) return 1;
-    if (stage == 6) {
-        if (clock == 1) {
-            e->vy = magnitude(player.x-e->x)>magnitude(player.y-e->y)
-                ? (player.x>e->x ? 2 : 6) : (player.y>e->y ? 4 : 0);
-            e->ai_data[7]=16;
-        }
-        if (clock>=24 && clock<48) {
-            d=(u8)e->vy&7;
-            enemy_try_step(e,dir8_dx[d],dir8_dy[d]);
-            if (boss_phase==2) enemy_try_step(e,dir8_dx[d],dir8_dy[d]);
-        }
-        if ((clock >= 48 && clock < 64) || clock >= 112) {
-            i16 cx = (room_world_width >> 1) - 16;
-            i16 cy = (room_world_height >> 1) - 16;
-            dx = e->x < cx ? 1 : e->x > cx ? -1 : 0;
-            dy = e->y < cy ? 1 : e->y > cy ? -1 : 0;
-            if (dx) enemy_try_step(e,dx,0);
-            if (dy) enemy_try_step(e,0,dy);
-        }
-    }
-    return 1;
+    // The Golem's charge lived here until #1306 made it a fixed statue
+    // whose fists do the moving (golem_huge.c); no other stage steps here.
+    return 0;
 }

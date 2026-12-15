@@ -16,7 +16,7 @@
 // (Hexa Dragmar first) calls boss_arena_begin on entry and
 // boss_arena_set_phase / _set_focus as its fight changes.
 //
-// No WRAM: the state lives in the spawn-reach scratch, bytes 642..667
+// No WRAM: the state lives in the spawn-reach scratch, bytes 642..645
 // (spawn_reach.h). Those overlap only the Riftwild set-piece fit maps, and a
 // Riftwild room is never a boss room: every frame gate tests
 // procgen_current_room_is_boss first, and every assignment of that flag
