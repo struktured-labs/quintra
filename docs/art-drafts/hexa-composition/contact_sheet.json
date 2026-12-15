@@ -1,0 +1,272 @@
+[
+ {
+  "label": "A",
+  "id": "r2_serpent_from_1_1",
+  "layout": "serpent",
+  "score": 4.25,
+  "unique": 128,
+  "raw_unique": 654,
+  "merge_err": 43.32,
+  "critiques": [
+   "All five heads are distinct and lively and the body is well connected, but the floor is still a horizontal letterbox.",
+   "This is a very strong candidate with a connected arena body, cute readable aspect heads, a clear heart, and a convincing gigantic scale."
+  ],
+  "palettes": [
+   [
+    "#9441bd",
+    "#de8bee",
+    "#411062",
+    "#ded55a"
+   ],
+   [
+    "#6a9c39",
+    "#eede4a",
+    "#182929",
+    "#deeeac"
+   ],
+   [
+    "#c5e6ee",
+    "#5294e6",
+    "#7bcd62",
+    "#182939"
+   ],
+   [
+    "#e6acee",
+    "#201041",
+    "#bd62d5",
+    "#732994"
+   ],
+   [
+    "#e652a4",
+    "#ee9439",
+    "#521841",
+    "#f6d5bd"
+   ]
+  ]
+ },
+ {
+  "label": "B",
+  "id": "r2_star_from_1_1",
+  "layout": "star",
+  "score": 4.25,
+  "unique": 128,
+  "raw_unique": 609,
+  "merge_err": 38.03,
+  "critiques": [
+   "It looks the most epic, with a crowned crow, big wings and five varied heads, but the fish head and tail turn to mush and the floor is cramped.",
+   "A charming and dramatic layout with excellent head personalities and scale, though the left crop and large central body reduce the clean arena-frame feeling."
+  ],
+  "palettes": [
+   [
+    "#dea4ee",
+    "#b44abd",
+    "#29104a",
+    "#621883"
+   ],
+   [
+    "#7b6a39",
+    "#f6e6bd",
+    "#182020",
+    "#e6cd4a"
+   ],
+   [
+    "#eede8b",
+    "#7b2073",
+    "#de4aa4",
+    "#181031"
+   ],
+   [
+    "#944ade",
+    "#94de73",
+    "#202939",
+    "#f6e6de"
+   ],
+   [
+    "#d5cdf6",
+    "#41418b",
+    "#101041",
+    "#7394de"
+   ]
+  ]
+ },
+ {
+  "label": "C",
+  "id": "r2_crown_from_1_0",
+  "layout": "crown",
+  "score": 4.188,
+  "unique": 128,
+  "raw_unique": 531,
+  "merge_err": 34.4,
+  "critiques": [
+   "The heads are charming and there is plenty of floor, but the many spindly legs and claws make the body look like a spider, and there is still no crow.",
+   "A very appealing true-final-boss read with cute distinct heads, strong heart focus, and great scale, though the limb attachments could be clearer."
+  ],
+  "palettes": [
+   [
+    "#eebdde",
+    "#62208b",
+    "#b462de",
+    "#201041"
+   ],
+   [
+    "#f6e6ac",
+    "#201820",
+    "#e6b439",
+    "#7b5a52"
+   ],
+   [
+    "#73cd52",
+    "#e64aa4",
+    "#202031",
+    "#e6ee94"
+   ],
+   [
+    "#f6decd",
+    "#733194",
+    "#cd73de",
+    "#311052"
+   ],
+   [
+    "#c5eeff",
+    "#20399c",
+    "#529cee",
+    "#10104a"
+   ]
+  ]
+ },
+ {
+  "label": "D",
+  "id": "r2_curled_from_1_1",
+  "layout": "curled",
+  "score": 4.125,
+  "unique": 128,
+  "raw_unique": 567,
+  "merge_err": 38.49,
+  "critiques": [
+   "This is the strongest balance: an appealing ring of heads around a big open floor with a clear heart, though the crow is tiny.",
+   "The curled body frames the fight well and feels huge, but the lower-right wasp head crowds the arena and steals attention from the heart."
+  ],
+  "palettes": [
+   [
+    "#eebde6",
+    "#31105a",
+    "#b45acd",
+    "#73319c"
+   ],
+   [
+    "#deee83",
+    "#182929",
+    "#acbd18",
+    "#6ac562"
+   ],
+   [
+    "#cdeef6",
+    "#5a62b4",
+    "#6ab4e6",
+    "#201852"
+   ],
+   [
+    "#e64a9c",
+    "#f6d5a4",
+    "#521841",
+    "#e68b52"
+   ],
+   [
+    "#eecd5a",
+    "#8b4aa4",
+    "#de9ce6",
+    "#29184a"
+   ]
+  ]
+ },
+ {
+  "label": "E",
+  "id": "r1_ring_1",
+  "layout": "ring",
+  "score": 3.688,
+  "unique": 128,
+  "raw_unique": 572,
+  "merge_err": 33.76,
+  "critiques": [
+   "The flame-trimmed ring looks regal, but only three heads read and the rest are faceless purple blobs.",
+   "A strong symmetrical arena-boss layout with good scale, open floor, and readable cute heads, though the creature could use slightly more organic connection between limbs."
+  ],
+  "palettes": [
+   [
+    "#f6d594",
+    "#29184a",
+    "#de5a8b",
+    "#83316a"
+   ],
+   [
+    "#d5c5ee",
+    "#29184a",
+    "#9c7bcd",
+    "#62418b"
+   ],
+   [
+    "#83bd62",
+    "#e6e69c",
+    "#292929",
+    "#cdb441"
+   ],
+   [
+    "#f6d58b",
+    "#292041",
+    "#9c62b4",
+    "#947b41"
+   ],
+   [
+    "#f6d59c",
+    "#41205a",
+    "#bd8bd5",
+    "#9452a4"
+   ]
+  ]
+ },
+ {
+  "label": "F",
+  "id": "r1_spiral_0",
+  "layout": "spiral",
+  "score": 3.688,
+  "unique": 128,
+  "raw_unique": 616,
+  "merge_err": 34.66,
+  "critiques": [
+   "The heart-centred spiral with a cute head at each corner is charming, but the floor is only a thin ring corridor.",
+   "The spiral around the heart is a cool unified monster idea, but it creates narrow lanes rather than a comfortable open boss arena."
+  ],
+  "palettes": [
+   [
+    "#d59ce6",
+    "#201841",
+    "#9c62c5",
+    "#5a317b"
+   ],
+   [
+    "#946a4a",
+    "#f6e69c",
+    "#202029",
+    "#cdb441"
+   ],
+   [
+    "#e65a6a",
+    "#ffde9c",
+    "#4a2052",
+    "#cd83de"
+   ],
+   [
+    "#c5ee9c",
+    "#182931",
+    "#52ac5a",
+    "#7b4aa4"
+   ],
+   [
+    "#bde6f6",
+    "#625ab4",
+    "#62a4ee",
+    "#181852"
+   ]
+  ]
+ }
+]
