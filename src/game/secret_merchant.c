@@ -636,7 +636,7 @@ void secret_merchant_room_ready(void) BANKED {
         && secret_cave_field_index(run_state.world_screen) != 0xFF) armed = 1;
     secret_merchant_armed = armed;
     if (armed) riftwild_den_armed |= 0x02;
-    else riftwild_den_armed &= 0x01;
+    else riftwild_den_armed &= (u8)~0x02u;   // only its own bit (#1274)
     glint_pending = armed;
 }
 

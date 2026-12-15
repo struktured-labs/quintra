@@ -9,6 +9,7 @@
 #include "game/entity.h"
 #include "game/pickup.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_hidden.h"
 #include "game/riftwild_secret.h"
 #include "game/riftwild_setpiece.h"
 #include "game/room.h"
@@ -808,7 +809,7 @@ static void scatter(void) {
 }
 
 void riftwild_setpiece_apply(u8 base) BANKED {
-    u8 id, tries, k;
+    u8 id, tries, k, ring;
     rw_stamp_n = 0;
     rw_box_x0 = 0xFF;
     riftwild_setpiece_id = RW_SETPIECE_NONE;
@@ -838,8 +839,13 @@ void riftwild_setpiece_apply(u8 base) BANKED {
     // Prefer a large authored stamp. Tight fields (return landings, a lake
     // plus the trail cross) fall back to the compact 3x3..4x5 markers.
     id = (u8)((next_hash() + run_state.world_screen * 3u) % PIECE_LARGE);
-    for (k = 0; k < PIECE_LARGE && riftwild_setpiece_id == RW_SETPIECE_NONE;
-         ++k) {
+    // #1274: this region's ring field takes only the fairy ring, by the
+    // exhaustive lattice below; a field too tight for it gets none here and
+    // riftwild_ring_stamp_field carves one. Any fairy ring elsewhere stays
+    // decoration.
+    ring = riftwild_ring_field() == run_state.world_screen;
+    for (k = ring ? PIECE_LARGE : 0;
+         k < PIECE_LARGE && riftwild_setpiece_id == RW_SETPIECE_NONE; ++k) {
         u8 w = piece_w[id], h = piece_h[id];
         // The shard meadow scatters eight lone glass shards: the busiest
         // piece in the library, retired by the tiles pass.
@@ -872,9 +878,10 @@ void riftwild_setpiece_apply(u8 base) BANKED {
         // 2-tile lattice from a seeded origin keeps the worst case to ~130
         // fits() probes per marker, all inside the field build, with no
         // frame yields (yielding here stalled the seam camera and input).
-        id = (u8)(PIECE_LARGE + (next_hash() & 3));
-        for (k = PIECE_LARGE;
-             k < PIECE_COUNT && riftwild_setpiece_id == RW_SETPIECE_NONE;
+        id = ring ? RIFT_RING_PIECE : (u8)(PIECE_LARGE + (next_hash() & 3));
+        for (k = ring ? PIECE_LARGE - 1 : PIECE_LARGE;
+             k < (ring ? PIECE_LARGE : PIECE_COUNT)
+             && riftwild_setpiece_id == RW_SETPIECE_NONE;
              ++k) {
             u8 w = piece_w[id], h = piece_h[id];
             u8 span_x = (u8)(26 - w);
