@@ -28,6 +28,7 @@
 #include "content.h"
 #include "game/enemy_def.h"
 #include "game/note_crawler.h"
+#include "game/enemy_curve.h"
 
 u8 player_status_kind;
 u8 status_apply_req;
@@ -76,6 +77,8 @@ u8 status_hostile_damage_taken(u8 idx) BANKED {
     taken = (incoming > defense) ? (u8)(incoming - defense) : 1;
     if (player_status_kind == QSTATUS_BRITTLE) taken++;
     taken = (u8)(taken + curse_incoming_bonus());
+    // Late stages: a hit costs more after DEF (#1268).
+    taken = (u8)(taken + enemy_curve_hit_bonus());
     return taken;
 }
 

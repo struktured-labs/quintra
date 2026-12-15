@@ -38,8 +38,19 @@ u8 pickup_farfold_relic_for_class(u8 roll) BANKED {
     static const u8 relics[5][3] = {
         {12,10,16}, {10,16,19}, {12,15,13}, {12,15,16}, {12,13,15}
     };
+    const u8 *pool = relics[player.class_id < 5 ? player.class_id : 0];
+    u8 step, best, room, best_room = 0;
     while (roll >= 3) roll -= 3;
-    return relics[player.class_id < 5 ? player.class_id : 0][roll];
+    // From the roll, the relic with the most room left (#1268). Ties keep
+    // the roll's order, so a fresh hero gets the same relic as before.
+    best = pool[roll];
+    for (step = 0; step < 3; ++step) {
+        u8 item = pool[roll];
+        room = pickup_relic_room(item);
+        if (step == 0 || room > best_room) { best = item; best_room = room; }
+        if (++roll >= 3) roll = 0;
+    }
+    return best;
 }
 
 u8 treasure_cache_guarded(void) BANKED {

@@ -27,6 +27,8 @@
 #include "render/large_boss.h"
 #include "content.h"
 #include "game/boss_rush.h"
+#include "game/stat_curve.h"
+#include "game/enemy_curve.h"
 
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
 // and Easy); the average-tier pilot could not win them.
@@ -1324,16 +1326,16 @@ void procgen_generate_room_body(void) BANKED {
                 pickup_spawn_smith(FIX8(40), FIX8(48));
                 pickup_spawn_apothecary(FIX8(120), FIX8(96));
                 if (!(run_state.shop_civic & 2))
-                    spawn_shop_ware(40, 80, WARE_FORGE, 30);
+                    spawn_shop_ware(40, 80, WARE_FORGE, PRICE_VILLAGE_FORGE);
                 // The apothecary is more than a Mana counter: its crimson
                 // shelf gives every three-dungeon village a legible chance
                 // to buy the run-long sustain build the roguelike promises.
                 // Unlike a random relic roll, the player can plan around
                 // its fifth-kill half-heart rhythm before the next region.
                 if (!(run_state.shop_civic & 4))
-                    spawn_shop_ware(88, 64, WARE_VAMP, 35);
+                    spawn_shop_ware(88, 64, WARE_VAMP, PRICE_VILLAGE_VAMP);
                 if (!(run_state.shop_civic & 8))
-                    spawn_shop_ware(120, 64, WARE_RUNE, 30);
+                    spawn_shop_ware(120, 64, WARE_RUNE, PRICE_VILLAGE_RUNE);
                 // The apothecary also keeps a restocked Antidote shelf
                 // (no purchase bit; buying more is always allowed).
                 spawn_shop_ware(ANTIDOTE_TOWN_X, ANTIDOTE_TOWN_Y,
@@ -1576,8 +1578,16 @@ void procgen_generate_room_body(void) BANKED {
                     paint_shop_price(4, 10);
                 }
                 if (!(run_state.shop_bought & 2)) {
-                    spawn_shop_ware(68, 64, WARE_ITEM, 25);
-                    paint_shop_price(7, 25);
+                    // The class relic is stocked in every third dungeon
+                    // (#1268); the others keep four wares with a Chart, or a
+                    // Surge when the tactical shelf already shows a Chart.
+                    u8 slot = (run_state.bosses_beaten % SHOP_RELIC_EVERY
+                            == SHOP_RELIC_EVERY - 1) ? WARE_ITEM
+                        : (tactical == WARE_CHART) ? WARE_SURGE : WARE_CHART;
+                    u8 slot_price = (slot == WARE_ITEM) ? PRICE_SHOP_RELIC
+                        : pickup_dungeon_ware_price(slot);
+                    spawn_shop_ware(68, 64, slot, slot_price);
+                    paint_shop_price(7, slot_price);
                 }
                 if (!(run_state.shop_bought & 4)) {
                     spawn_shop_ware(92, 64, build, build_price);
@@ -1774,7 +1784,7 @@ void procgen_generate_room_body(void) BANKED {
                                     entities[idx].flags |= EF_ALPHA;
                                     entities[idx].palette = 0x06;
                                     entities[idx].hp =
-                                        (u8)(entities[idx].hp << 1);
+                                        ENEMY_HP_DOUBLE(entities[idx].hp);
                                     entities[idx].damage =
                                         (u8)(entities[idx].damage + 1);
                                 }
@@ -1806,7 +1816,7 @@ void procgen_generate_room_body(void) BANKED {
                     entity_t *fallback = &entities[first];
                     fallback->flags |= EF_ALPHA;
                     fallback->palette = 0x06;
-                    fallback->hp = (u8)(fallback->hp << 1);
+                    fallback->hp = ENEMY_HP_DOUBLE(fallback->hp);
                     fallback->damage = (u8)(fallback->damage + 1);
                 }
             }

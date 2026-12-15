@@ -8,6 +8,7 @@
 #include "game/player.h"
 #include "game/run_state.h"
 #include "render/tiles.h"
+#include "game/stat_curve.h"
 
 // Procgen places counters; this module owns deterministic stock identity,
 // payload, art, and prices.
@@ -121,14 +122,17 @@ u8 pickup_dungeon_featured_ware(u8 shelf) BANKED {
 u8 pickup_dungeon_ware_price(u8 ware) BANKED {
     if (ware == WARE_CHART) return 15;
     if (ware == WARE_ASCEND) return 18;
-    if (ware == WARE_SURGE || ware == WARE_GLASS
+    // Stat wares (#1268): their prices live with the curve.
+    if (ware == WARE_GLASS) return PRICE_SHELF_GLASS;
+    if (ware == WARE_VAMP) return PRICE_SHELF_VAMP;
+    if (ware == WARE_SURGE
         || ware == WARE_FLASK) return 20;
     if (ware == WARE_DRUM || ware == WARE_RICOCHET) return 28;
     if (ware == WARE_BLAST) return 32;
     if (ware == WARE_BOOMERANG) return 30;
     if (ware == WARE_HOOKSHOT) return 35;
-    if (ware == WARE_PHOENIX || ware == WARE_VAMP
-        || ware == WARE_BIG || ware == WARE_THORN) return 35;
+    if (ware == WARE_PHOENIX || ware == WARE_BIG
+        || ware == WARE_THORN) return 35;
     return 30;
 }
 

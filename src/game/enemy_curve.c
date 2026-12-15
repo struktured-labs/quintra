@@ -1,0 +1,57 @@
+#pragma bank 41
+
+// The enemy side of the #1268 difficulty curve. Tables in stat_curve.h.
+
+#include <gb/gb.h>
+
+#include "core/types.h"
+#include "game/enemy_curve.h"
+#include "game/entity.h"
+#include "game/dungeon_director.h"
+#include "game/room.h"
+#include "game/run_state.h"
+#include "game/stat_curve.h"
+
+static u8 stage_index(void) {
+    u8 s = run_state.bosses_beaten;
+    return (s > 8) ? 8 : s;            // the post-win descent holds stage 9
+}
+
+u8 enemy_curve_hp(u8 hp) BANKED {
+    static const u8 quarters[9] = STAGE_HP_QUARTERS;
+    u16 scaled = (u16)(((u16)hp * quarters[stage_index()] + 2) >> 2);
+    if (scaled == 0) scaled = 1;
+    return (scaled > 255) ? 255 : (u8)scaled;
+}
+
+static u8 sat_add(u8 a, u8 b) {
+    u16 s = (u16)a + b;
+    return (s > 255) ? 255 : (u8)s;
+}
+
+void enemy_curve_room_body(u8 idx) BANKED {
+    u8 depth = run_state.bosses_beaten;
+    u8 hp;
+    if (depth > 24) depth = 24;
+    hp = enemy_curve_hp(entities[idx].hp);
+    hp = sat_add(hp, (u8)(1 + (depth >> 1)));
+    // Normal Stage 1 enemies need one additional clean hit so its increased
+    // population does not remain a crowd of paper targets. Boss setup never
+    // passes through this ordinary-encounter hook.
+    if (depth == 0 && !RUN_IS_EASY()) hp = sat_add(hp, 1);
+    if (room_encounter_kind != ENCOUNTER_SKIRMISH && !RUN_IS_EASY())
+        hp = sat_add(hp, 1);
+    entities[idx].hp = hp;
+}
+
+void enemy_curve_elite_hp(u8 idx) BANKED {
+    u8 hp = entities[idx].hp;
+    entities[idx].hp = RUN_IS_EASY()
+        ? sat_add(hp, (u8)((hp + 1) >> 1)) : ENEMY_HP_DOUBLE(hp);
+}
+
+u8 enemy_curve_hit_bonus(void) BANKED {
+    static const u8 bonus[9] = STAGE_HIT_BONUS;
+    if (RUN_IS_EASY()) return 0;
+    return bonus[stage_index()];
+}
