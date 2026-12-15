@@ -11,6 +11,7 @@
 #include "game/entity.h"
 #include "game/curse.h"
 #include "game/pickup.h"
+#include "game/stat_curve.h"
 #include "game/secret_merchant.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -394,6 +395,9 @@ u8 pickup_spawn_choice(u8 item_index, fix8_t x, fix8_t y) BANKED {
 void pickup_spawn_boon_pair(u8 roll) BANKED {
     u8 first = pickup_boon_relic(roll);
     u8 second = pickup_boon_relic((u8)(roll + 1));
+    // Both tapered to a Mana Gem (#1268): a choice of two identical relics
+    // is no choice, so the second is a Pack tool charge.
+    if (first == second) second = BOON_TAPER_ALT;
     // The director queues this transaction, then the room calls it only
     // after the director bank has returned. Keep all constructors local to
     // the pickup bank so completion cannot strand a sealed room. Boons use

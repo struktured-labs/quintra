@@ -135,6 +135,7 @@ u8   pickup_roll_stat_relic(void) BANKED;
 u8   pickup_map_stat_relic(u8 r) BANKED;
 // Director boon: one entry from the 5-item sustain/utility table (roll wraps).
 u8   pickup_boon_relic(u8 roll) BANKED;
+u8   pickup_relic_room(u8 item) BANKED;
 
 // Spawn a weapon orb (generated weapon item index). Permanent, never magnetizes;
 // overlap it and press A to swap the A-weapon, dropping the old one in place.

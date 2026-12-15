@@ -427,8 +427,13 @@ def run_task(task: dict) -> dict:
         pb.screen.image.convert("RGB").save(p)
         shots.append((frame, tag))
 
+    stop = task.get("stop")         # optional: event dict -> True ends the run
+    halted = []
+
     def event(frame, kind, detail="", snap=True):
         events.append(dict(task=task["name"], frame=frame, kind=kind, detail=str(detail)))
+        if stop is not None and stop(events[-1]):
+            halted.append(frame)
         if snap:
             shot(frame, kind)
 
@@ -484,7 +489,7 @@ def run_task(task: dict) -> dict:
         warp_at = sym("_pending_foyer_warp")
         reward_at = sym("_room_major_reward_pending")
         was_holding = was_warp = 0
-        while frame < task["frames"]:
+        while frame < task["frames"] and not halted:
             scr = mem[env.addrs["_loop_current_screen"]]
             if scr != last_screen:
                 event(frame, "screen", f"{last_screen}->{scr}")

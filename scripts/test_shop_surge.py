@@ -100,7 +100,13 @@ def put_fix8(pb, where, pixels):
         pb.memory[where + i] = (raw >> (i * 8)) & 0xFF
 
 
-def boot_shop(seed_low, owned=(), class_id=0):
+RS_BOSSES_BEATEN = 11   # run_state.bosses_beaten
+
+
+def boot_shop(seed_low, owned=(), class_id=0, relic=False):
+    """relic: build the shop as a relic dungeon's (#1268: the class relic
+    is stocked when bosses_beaten % SHOP_RELIC_EVERY == 2) and restore the
+    stage-1 count once the room is live."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     for _ in range(240):
         pb.tick()
@@ -147,11 +153,19 @@ def boot_shop(seed_low, owned=(), class_id=0):
     }[direction]
     put16(pb, PL + 9, x)
     put16(pb, PL + 11, y)
+    merchant = addr("_pickup_spawn_merchant")
+    if relic:
+        # Stock as a relic dungeon only while this shop is filled; the
+        # room graph and roles stay stage 1's.
+        def as_relic_dungeon(_ctx):
+            pb.memory[RS + RS_BOSSES_BEATEN] = 2
+        pb.hook_register(merchant >> 16, merchant & 0xFFFF, as_relic_dungeon, None)
     for _ in range(240):
         pb.tick()
         if pb.memory[RS + 1] == target:
             break
     assert pb.memory[RS + 1] == target, "could not enter seeded merchant room"
+
     # room_counter changes when the transition starts, not when the room is
     # live. Entry (procgen + LCD-off redraw) has taken 60-75 frames, so a
     # fixed 60-frame wait could hand back a room that ignores input (#591).
@@ -166,6 +180,9 @@ def boot_shop(seed_low, owned=(), class_id=0):
             break
     pb.hook_deregister(room_tick >> 16, room_tick & 0xFFFF)
     assert ticks, "merchant room never started ticking"
+    if relic:
+        pb.hook_deregister(merchant >> 16, merchant & 0xFFFF)
+        pb.memory[RS + RS_BOSSES_BEATEN] = 0
     for _ in range(60):
         pb.tick()
     return pb
@@ -286,8 +303,10 @@ def inject_lethal_crawler(pb, done=None):
 
 def main():
     # Forty-two adjacent seeds cover the complete 6x7 catalog. Every shop keeps
-    # healing and a class-attuned sealed relic, then guarantees one build
-    # shelf and one tactical shelf without consuming combat RNG.
+    # healing, then guarantees one build shelf and one tactical shelf without
+    # consuming combat RNG. The class relic is stocked in every third dungeon
+    # (#1268); this stage-1 shop shows a Chart there instead, or a Surge when
+    # the tactical shelf is already the Chart.
     build_pool = (6, 8, 9, 12, 13, 14)
     tactical_pool = (5, 7, 10, 11, 15, 16, 18)
     ware_art = {
@@ -297,8 +316,9 @@ def main():
     }
     for seed in range(42):
         pb = boot_shop(seed)
+        tactical = tactical_pool[(seed // 6) % 7]
         expected = {
-            0, 1, build_pool[seed % 6], tactical_pool[(seed // 6) % 7],
+            0, 5 if tactical == 7 else 7, build_pool[seed % 6], tactical,
         }
         assert set(shop_wares(pb)) == expected, (
             f"seed {seed} featured stock drifted: "
@@ -310,12 +330,19 @@ def main():
                 assert pb.memory[wares[ware] + 12] == tile, (
                     f"ware {ware} lost its semantic world silhouette"
                 )
-        assert 131 <= pb.memory[wares[1] + 12] <= 140, \
-            "class-attuned relic fell back to a generic orb"
-        # WARE_ITEM payload is one of Wolfkin's class-attuned combat relics,
-        # not a purchase-time random low-stat roll.
-        assert pb.memory[shop_wares(pb)[1] + 20] in (12, 10, 16)
         pb.stop(save=False)
+
+    # A relic dungeon's shop stocks the class-attuned sealed relic in place
+    # of the Chart.
+    relic_pb = boot_shop(0, relic=True)
+    wares = shop_wares(relic_pb)
+    assert 1 in wares and 7 not in wares, f"relic shop stock {sorted(wares)}"
+    assert 131 <= relic_pb.memory[wares[1] + 12] <= 140, \
+        "class-attuned relic fell back to a generic orb"
+    # WARE_ITEM payload is one of Wolfkin's class-attuned combat relics,
+    # not a purchase-time random low-stat roll.
+    assert relic_pb.memory[wares[1] + 20] in (12, 10, 16)
+    relic_pb.stop(save=False)
 
     # A later merchant must advance past a unique relic already carried.
     # Seed three normally selects Echo; carrying Echo rotates that build
@@ -368,8 +395,11 @@ def main():
 
     # Fully capped stats make the class-attuned relic a no-op. It must remain
     # on the counter rather than charging for no mechanical change.
-    capped_pb = boot_shop(0)
+    capped_pb = boot_shop(0, relic=True)
     capped_item = shop_wares(capped_pb)[1]
+    # A pure stat relic: Ward Charm (16), which this relic roll can stock,
+    # still registers its ward on the first pickup and is rightly sold.
+    capped_pb.memory[capped_item + 20] = 12
     for offset, value in ((1, 16), (3, 20), (5, 15),
                           (6, 10), (7, 9), (8, 10)):
         capped_pb.memory[PL + offset] = value

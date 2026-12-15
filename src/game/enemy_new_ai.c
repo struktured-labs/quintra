@@ -1,5 +1,6 @@
 #pragma bank 25
 
+#include "game/enemy_curve.h"
 #include "game/rime_room.h"
 #include "game/pack_alpha.h"
 #include <gb/gb.h>
@@ -434,8 +435,10 @@ static void leybeam_tick(entity_t *e, const enemy_def_t *def) {
         leybeam_flush_pending = 1;
     }
     if (leybeam_hits_player() && player.iframes == 0 && player.hp && !death_timer) {
-        if (player.hp > 1) player.hp--;
-        else player.hp = 1; /* leave death to combat; beam never instant-kills */
+        /* leave death to combat; beam never instant-kills. #1268: the
+           late-stage hit bonus still applies above the floor. */
+        u8 cost = (u8)(1 + enemy_curve_hit_bonus());
+        player.hp = (player.hp > cost) ? (u8)(player.hp - cost) : 1;
         player.iframes = 20;
         hud_redraw_hp();
         sfx_play(SFX_HURT);
@@ -465,8 +468,10 @@ static void fuse_hurt_at(i16 x, i16 y, u8 radius) {
     if (dy < 0) dy = (i16)-dy;
     if (dx > radius || dy > radius) return;
     if (player.iframes || !player.hp || death_timer) return;
-    if (player.hp > 1) player.hp--;
-    else player.hp = 1;
+    {   /* never the last heart; #1268 late-stage bonus above the floor */
+        u8 cost = (u8)(1 + enemy_curve_hit_bonus());
+        player.hp = (player.hp > cost) ? (u8)(player.hp - cost) : 1;
+    }
     player.iframes = 24;
     hud_redraw_hp();
     sfx_play(SFX_HURT);
