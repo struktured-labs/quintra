@@ -1,0 +1,122 @@
+# Solmar v2 (#1302, Carmelo Dec 15): the v1 drafts read as a cute BEAR. v2 must read as a cute DRAGON
+# at 1x. Same 16x16 front view, GBC 3 colours. Needs sprite-eval >= 0.5.0 (reads_as, busy, unlike).
+project: quintra-solmar
+target: {width: 16, height: 16, colors: 3}
+outline_index: 2
+render_scale: 4
+background: {png: "/home/struktured/projects/sprite-eval/examples/refs/quintra/floor.png"}
+style: >-
+  Retro Game Boy Color hero sprite sheet, true low-resolution pixel art shown enlarged with big
+  crisp square pixels, no anti-aliasing, no gradients, no glow, flat solid black background.
+prompt: |
+  {style}
+  The FIRST reference image ({first_reference}) is a finished {width}x{height} hero sprite from this game; it is NOT the character to draw, it only fixes the size, build and pixel style. The LAST reference image shows the game's other heroes.
+  Exactly {frames} frames in one row, each in its own square of equal size, with a wide gap between them, the same feet line:
+  Frame 1 (left): the {first_reference} reference, redrawn exactly as it is (it anchors the scale).
+  Frame 2 (right): a NEW hero for the same game, drawn as {view_desc}: {look}. {variant}{features_line}
+  Frame 2 is the same {width}x{height} size as frame 1: {height} art pixels from the top of the head to the soles of the feet, the same chunky proportions and overall mass (not thinner, taller, smaller or squashed).
+  Only {color_count} colours plus the background: {colors_desc}. Big simple readable shapes, strong clean silhouette, FEW pixels of interior detail, no texture noise. No text, no labels, no borders.{appeal_line}{critique}
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2
+  output_frame: 1
+views:
+  front:
+    desc: >-
+      a STRICT FRONT VIEW like the reference: facing the viewer straight on, both eyes visible, standing
+      upright with feet apart, the body exactly mirror-symmetric left to right; NOT a three-quarter view,
+      NOT turned, NOT mid-stride. The only asymmetry is a small tail tip peeking out beside one foot
+    beats: front
+    symmetric: true
+    variants:
+      snout: >-
+        The head is a little wider and longer than round, with a short rounded dragon snout under the
+        eyes and two tiny dark nostril dots; two small ROUND horn knobs (2 pixels wide) sticking up clearly above the top of the head outline, not ears.
+      wings: >-
+        Two small ROUND horn knobs sticking up clearly above the head outline, and two little folded wing nubs in the accent
+        colour peeking up behind BOTH shoulders, the same on each side.
+      tail: >-
+        Two small ROUND horn knobs sticking up clearly above the head outline. A short thick rounded tail tip (3 to 4 pixels) peeks out
+        beside ONE foot; everything else is mirror-symmetric.
+      belly: >-
+        Two small ROUND horn knobs sticking up clearly above the head outline, and a lighter scaly belly band made of two or three short
+        horizontal stripes down the chest and tummy, under the chest spark.
+gates:
+  palette_mean_max: 38
+  height_tol: 1
+  mass_lo: 0.85
+  mass_hi: 1.35
+  width_min: 0.75
+  speckle_max: 6
+  orphans_max: 0
+  outline_ring_min: 0.80
+  contrast_min: 40
+  # The tail curling to one side is the one intended asymmetry: a looser symmetry gate, and no
+  # auto-mirroring (it would delete or double the tail).
+  symmetry_max: 0.14
+  # Round horn knobs stand only 1 pixel above the head outline.
+  feature_prominence: 1
+  symmetrize_max: 0
+  # Horn knobs, wing nubs and the tail tip add outline tips and corners by design.
+  jag_corner_rel: 1.4
+  jag_spurs_rel: 1.6
+  # Less busy at 1x than v1 (judges: "face busy", "frill busy"): outline pixels inside the
+  # silhouette at most 20: the heroes' max is 18 (wolfkin), the v1 picks 22-36, so every v1 pick still fails.
+  inner_outline_max: 20
+  avoid_iou_max: 0.86
+appeal:
+  weight: 3
+  desc: "cute and appealing at a glance: a big head, a chunky round body, smooth rounded outlines, a simple readable friendly face; a young adult dragon hero, not a baby"
+  games: ["Kirby's Dream Land 2", "Pokemon Crystal", "Link's Awakening DX"]
+judges:
+  panel: [claude, openai]
+  claude_model: opus
+  openai_model: gpt-5.5
+  weights: {same_character: 0}
+budget:
+  n: 24
+  top: 5
+  refine_passes: 1
+  refine_n: 4
+  max_usd: 15
+  cap_usd: 300
+  ledger: ~/.local/share/argon_usage.jsonl
+_common: &common
+  look: >-
+    Solmar, a Dragmar-kind hero: a small upright DRAGON (a young adult, NOT a baby), who must read as a
+    dragon at a glance and never as a bear, cat, fox or dog. It has NO ears at all. Drawn with FEW, LARGE pixels exactly like the
+    reference sprite (about 16 art pixels tall). Dragon shapes, not bear shapes: a head a little longer
+    than round with a short rounded SNOUT (not a round bear muzzle), NO round ears, two small ROUNDED
+    horns (no spikes), little wing nubs behind the shoulders, a lighter scaly BELLY BAND, a visible
+    TAIL curling out to one side, short sturdy clawed legs and a reptile stance (not a teddy torso,
+    not stubby bear paws). It is NOT a plain lizard like the reference: the horn knobs, wing nubs and the sun spark make it a dragon. A small plus-shaped sun SPARK on the chest is its sun-dawn mark
+  anchor: "/home/struktured/projects/sprite-eval/examples/refs/quintra/wolfkin_native.png"
+  # Run 4: the image model redraws Sauran (earless, snouted) as frame 1 instead of Wolfkin (tall
+  # pointed ears: runs 1-3 kept reading as cat/fox). The gates still measure against Wolfkin (anchor).
+  references: {HERO STYLE REFERENCE: "/home/struktured/projects/sprite-eval/examples/refs/quintra/sauran_down.png"}
+  context: {WOLFKIN: "/home/struktured/projects/sprite-eval/examples/refs/quintra/wolfkin_native.png", SAURAN: "/home/struktured/projects/sprite-eval/examples/refs/quintra/sauran_down.png", CORVIN: "/home/struktured/projects/sprite-eval/examples/refs/quintra/corvin_down.png", PICSEAN: "/home/struktured/projects/sprite-eval/examples/refs/quintra/picsean_native.png", VESPINE: "/home/struktured/projects/sprite-eval/examples/refs/quintra/vespine_native.png", V1 BEAR-LIKE DRAFT: "refs/v1_spark_Q.png"}
+  style_refs: {wolfkin: "/home/struktured/projects/sprite-eval/examples/refs/quintra/wolfkin_native.png", sauran: "/home/struktured/projects/sprite-eval/examples/refs/quintra/sauran_down.png", corvin: "/home/struktured/projects/sprite-eval/examples/refs/quintra/corvin_down.png", picsean: "/home/struktured/projects/sprite-eval/examples/refs/quintra/picsean_native.png", vespine: "/home/struktured/projects/sprite-eval/examples/refs/quintra/vespine_native.png"}
+  # v1 Spark Q, judged as the baseline: a v2 that loses to it has not fixed the read.
+  incumbents: {front: ["refs/v1_spark_Q.png"]}
+  # The bear-like v1 picks: the "unlike" gate rejects a silhouette that repeats one.
+  avoid: {front: ["refs/v1_spark_Q.png", "refs/v1_spark_F.png", "refs/v1_spark_E.png", "refs/v1_spark_I.png", "refs/v1_dawn_S.png"]}
+  reads_as: {is: a cute dragon, not: [bear, teddy bear, cat, fox, dog, hamster], min: 3.5, weight: 2}
+  features:
+    names: ["two small rounded horns", "short rounded dragon snout", "wing nubs behind the shoulders", "a tail curling out to one side", "sun spark on the chest"]
+    top_peaks: {front: 2}
+  asymmetric_views: [anchor]
+  notes:
+    - "Solmar is a NEW sixth hero: the reference views show the OTHER five heroes for size and style only, so do not score it against their looks; the same_character score is unused (weight 0)."
+    - "V1 BEAR-LIKE DRAFT is the rejected first draft: it reads as a bear. Do not reward candidates that look like it."
+    - "Rounded shapes only: no thin spikes, no needle horns, no spiky rays. The tail curling to one side is the one intended asymmetry; every other feature is mirrored."
+subjects:
+  solmar_spark:
+    <<: *common
+    palette: ["#f7ad31", "#5a2910", "#f752c5"]
+    colors_desc: "a 1-pixel dark brown outline, ONE flat body colour (warm sun amber), ONE accent colour (bright magenta) on the horns, the wing membrane, the belly band stripes and the chest spark, the magic sixth spark"
+  solmar_dawn:
+    <<: *common
+    palette: ["#f7a531", "#7b2152", "#f7e6a5"]
+    colors_desc: "a 1-pixel deep plum-magenta outline, ONE flat body colour (warm dawn amber), ONE highlight colour (pale sun cream) on the belly band, the snout tip, the horns and the chest spark"

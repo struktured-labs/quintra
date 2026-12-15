@@ -1,0 +1,171 @@
+run	palette	id	variant	gates	reads_as	seen_as	panel
+run1	solmar_spark	A	snout	reject:symmetry,features,style,jagged,busy	-	-	-
+run1	solmar_spark	B	snout	reject:symmetry,features,jagged	-	-	-
+run1	solmar_spark	C	snout	reject:symmetry,features,jagged,busy	-	-	-
+run1	solmar_spark	D	snout	reject:symmetry,features,jagged	-	-	-
+run1	solmar_spark	E	wings	reject:symmetry,features,busy	-	-	-
+run1	solmar_spark	F	wings	reject:symmetry,features,jagged	-	-	-
+run1	solmar_spark	G	wings	reject:symmetry,features,style,jagged	-	-	-
+run1	solmar_spark	H	wings	reject:height,symmetry,features,busy	-	-	-
+run1	solmar_spark	I	tail	reject:symmetry,features,style,jagged	-	-	-
+run1	solmar_spark	J	tail	reject:symmetry,jagged,busy	-	-	-
+run1	solmar_spark	K	tail	reject:symmetry,features,busy	-	-	-
+run1	solmar_spark	L	tail	reject:symmetry,style,jagged	-	-	-
+run1	solmar_spark	M	ridge	reject:features,jagged,busy	-	-	-
+run1	solmar_spark	N	ridge	reject:symmetry,features,jagged,busy	-	-	-
+run1	solmar_spark	O	ridge	reject:symmetry,features,busy	-	-	-
+run1	solmar_spark	P	ridge	reject:symmetry,features,jagged,busy	-	-	-
+run1	solmar_spark	CUR	incumbent	reject:features,busy	1.0	claude: teddy bear	2.09
+run1	solmar_dawn	A	snout	reject:noise,symmetry,features,jagged,busy	-	-	-
+run1	solmar_dawn	B	snout	reject:symmetry,style,jagged	-	-	-
+run1	solmar_dawn	C	snout	reject:symmetry,features,jagged,busy	-	-	-
+run1	solmar_dawn	D	snout	reject:symmetry,features,jagged	-	-	-
+run1	solmar_dawn	E	wings	reject:symmetry,features,style	-	-	-
+run1	solmar_dawn	F	wings	reject:noise,symmetry,features,style,jagged,busy	-	-	-
+run1	solmar_dawn	G	wings	reject:symmetry,features,jagged,busy	-	-	-
+run1	solmar_dawn	H	wings	reject:symmetry,style,jagged	-	-	-
+run1	solmar_dawn	I	tail	reject:symmetry,jagged	-	-	-
+run1	solmar_dawn	J	tail	reject:symmetry,style,jagged	-	-	-
+run1	solmar_dawn	K	tail	reject:symmetry,jagged	-	-	-
+run1	solmar_dawn	L	tail	reject:symmetry,features,jagged,busy	-	-	-
+run1	solmar_dawn	M	ridge	reject:features,jagged	-	-	-
+run1	solmar_dawn	N	ridge	reject:symmetry,jagged	-	-	-
+run1	solmar_dawn	O	ridge	reject:symmetry,features,style,jagged,busy	-	-	-
+run1	solmar_dawn	P	ridge	reject:symmetry,features,jagged,busy	-	-	-
+run1	solmar_dawn	CUR	incumbent	reject:features,busy	1.75	claude: orange teddy bear; openai: teddy bear	2.52
+run2+3	solmar_spark	A	snout	PASS	3.5	claude: turned imp/dragon; openai: cute dragon	3.29
+run2+3	solmar_spark	B	snout	reject:busy	-	-	-
+run2+3	solmar_spark	C	snout	PASS	3.25	claude: cat/dragon; openai: small dragon	3.18
+run2+3	solmar_spark	D	snout	PASS	3.0	claude: small dragon; openai: bear dragon	3.32
+run2+3	solmar_spark	E	snout	PASS	1.75	claude: hamster/bear; openai: tiny humanoid	2.27
+run2+3	solmar_spark	F	snout	reject:symmetry,jagged,busy	-	-	-
+run2+3	solmar_spark	G	snout	reject:symmetry	-	-	-
+run2+3	solmar_spark	H	snout	reject:jagged,busy	-	-	-
+run2+3	solmar_spark	I	snout	reject:busy	-	-	-
+run2+3	solmar_spark	J	snout	reject:style,jagged,busy	-	-	-
+run2+3	solmar_spark	K	wings	reject:symmetry,style,jagged	-	-	-
+run2+3	solmar_spark	L	wings	reject:jagged,busy	-	-	-
+run2+3	solmar_spark	M	wings	reject:symmetry,jagged,busy	-	-	-
+run2+3	solmar_spark	N	wings	reject:symmetry,jagged	-	-	-
+run2+3	solmar_spark	O	wings	reject:symmetry,jagged,busy	-	-	-
+run2+3	solmar_spark	P	wings	reject:symmetry,jagged,busy	-	-	-
+run2+3	solmar_spark	Q	wings	reject:features,style,jagged	-	-	-
+run2+3	solmar_spark	R	wings	reject:busy	-	-	-
+run2+3	solmar_spark	S	wings	reject:jagged	-	-	-
+run2+3	solmar_spark	T	wings	reject:style,jagged,busy	-	-	-
+run2+3	solmar_spark	U	tail	reject:symmetry,busy	-	-	-
+run2+3	solmar_spark	V	tail	reject:symmetry,jagged,busy	-	-	-
+run2+3	solmar_spark	W	tail	reject:busy	-	-	-
+run2+3	solmar_spark	X	tail	reject:jagged,busy	-	-	-
+run2+3	solmar_spark	Y	tail	reject:busy	-	-	-
+run2+3	solmar_spark	Z	tail	reject:features,busy	-	-	-
+run2+3	solmar_spark	Z26	tail	reject:jagged	-	-	-
+run2+3	solmar_spark	Z27	tail	reject:jagged	-	-	-
+run2+3	solmar_spark	Z28	tail	reject:symmetry,busy	-	-	-
+run2+3	solmar_spark	Z29	tail	reject:jagged	-	-	-
+run2+3	solmar_spark	Z30	belly	reject:symmetry,style,jagged	-	-	-
+run2+3	solmar_spark	Z31	belly	reject:symmetry,jagged	-	-	-
+run2+3	solmar_spark	Z32	belly	reject:symmetry,style,jagged,busy	-	-	-
+run2+3	solmar_spark	Z33	belly	reject:symmetry	-	-	-
+run2+3	solmar_spark	Z34	belly	reject:style,jagged,busy	-	-	-
+run2+3	solmar_spark	Z35	belly	reject:symmetry,style,busy	-	-	-
+run2+3	solmar_spark	Z36	belly	reject:noise,style,jagged	-	-	-
+run2+3	solmar_spark	Z37	belly	reject:jagged	-	-	-
+run2+3	solmar_spark	Z38	belly	reject:style,jagged	-	-	-
+run2+3	solmar_spark	Z39	belly	reject:style	-	-	-
+run2+3	solmar_spark	Z40	refine1	reject:busy	-	-	-
+run2+3	solmar_spark	Z41	refine1	reject:features	-	-	-
+run2+3	solmar_spark	Z42	refine1	reject:jagged	-	-	-
+run2+3	solmar_spark	Z43	refine1	reject:jagged	-	-	-
+run2+3	solmar_spark	CUR	incumbent	reject:features,busy	1.5	claude: bear; openai: bear cub	2.47
+run2+3	solmar_dawn	A	snout	reject:features	-	-	-
+run2+3	solmar_dawn	B	snout	reject:noise,features	-	-	-
+run2+3	solmar_dawn	C	snout	reject:symmetry,style,jagged	-	-	-
+run2+3	solmar_dawn	D	snout	reject:symmetry,style,jagged	-	-	-
+run2+3	solmar_dawn	E	snout	PASS	3.25	claude: cat/fox creature; openai: cute dragon	3.29
+run2+3	solmar_dawn	F	snout	reject:noise,jagged	-	-	-
+run2+3	solmar_dawn	G	snout	reject:jagged,busy	-	-	-
+run2+3	solmar_dawn	H	snout	reject:symmetry	-	-	-
+run2+3	solmar_dawn	I	snout	reject:mass,style,jagged	-	-	-
+run2+3	solmar_dawn	J	snout	reject:noise,symmetry,style,jagged,busy	-	-	-
+run2+3	solmar_dawn	K	wings	PASS	2.5	claude: small dragon/kobold; openai: flame lizard	2.71
+run2+3	solmar_dawn	L	wings	reject:features	-	-	-
+run2+3	solmar_dawn	M	wings	reject:features,busy	-	-	-
+run2+3	solmar_dawn	N	wings	reject:symmetry,features	-	-	-
+run2+3	solmar_dawn	O	wings	reject:jagged	-	-	-
+run2+3	solmar_dawn	P	wings	reject:noise,symmetry,jagged	-	-	-
+run2+3	solmar_dawn	Q	wings	PASS	2.25	claude: hamster/bear cub; openai: round bear	3.18
+run2+3	solmar_dawn	R	wings	reject:symmetry,features,jagged,busy	-	-	-
+run2+3	solmar_dawn	S	wings	reject:symmetry,jagged	-	-	-
+run2+3	solmar_dawn	T	wings	PASS	2.25	claude: fox/creature; openai: flame penguin	2.59
+run2+3	solmar_dawn	U	tail	reject:style,jagged	-	-	-
+run2+3	solmar_dawn	V	tail	PASS	2.75	claude: lizard, three-quarter view; openai: side dragon	2.63
+run2+3	solmar_dawn	W	tail	reject:jagged,busy	-	-	-
+run2+3	solmar_dawn	X	tail	reject:symmetry,style,jagged	-	-	-
+run2+3	solmar_dawn	Y	tail	reject:symmetry	-	-	-
+run2+3	solmar_dawn	Z	tail	reject:noise,style,jagged	-	-	-
+run2+3	solmar_dawn	Z26	tail	reject:mass,noise,style,jagged	-	-	-
+run2+3	solmar_dawn	Z27	tail	reject:mass,style	-	-	-
+run2+3	solmar_dawn	Z28	tail	reject:jagged	-	-	-
+run2+3	solmar_dawn	Z29	tail	reject:noise,style,jagged	-	-	-
+run2+3	solmar_dawn	Z30	belly	PASS	2.75	claude: kangaroo/dog, turned; openai: small dragon	2.82
+run2+3	solmar_dawn	Z31	belly	reject:symmetry,jagged	-	-	-
+run2+3	solmar_dawn	Z32	belly	reject:symmetry,jagged	-	-	-
+run2+3	solmar_dawn	Z33	belly	reject:mass,jagged	-	-	-
+run2+3	solmar_dawn	Z34	belly	reject:features	-	-	-
+run2+3	solmar_dawn	Z35	belly	reject:symmetry,jagged	-	-	-
+run2+3	solmar_dawn	Z36	belly	reject:jagged	-	-	-
+run2+3	solmar_dawn	Z37	belly	reject:noise,style,jagged	-	-	-
+run2+3	solmar_dawn	Z38	belly	reject:symmetry,style,jagged,busy	-	-	-
+run2+3	solmar_dawn	Z39	belly	reject:symmetry,style,jagged	-	-	-
+run2+3	solmar_dawn	CUR	incumbent	reject:features,busy	1.25	claude: bear/teddy bear; openai: teddy bear	2.27
+run4	solmar_spark	A	snout	reject:symmetry,jagged,busy	-	-	-
+run4	solmar_spark	B	snout	PASS	2.75	claude: orange critter, turned; openai: side dragon	2.63
+run4	solmar_spark	C	snout	reject:jagged,busy	-	-	-
+run4	solmar_spark	D	snout	reject:jagged,busy	-	-	-
+run4	solmar_spark	E	snout	reject:symmetry	-	-	-
+run4	solmar_spark	F	snout	reject:noise,jagged	-	-	-
+run4	solmar_spark	G	wings	reject:symmetry,busy	-	-	-
+run4	solmar_spark	H	wings	reject:jagged,busy	-	-	-
+run4	solmar_spark	I	wings	reject:jagged,busy	-	-	-
+run4	solmar_spark	J	wings	reject:symmetry,busy	-	-	-
+run4	solmar_spark	K	wings	reject:symmetry,jagged	-	-	-
+run4	solmar_spark	L	wings	reject:symmetry,jagged	-	-	-
+run4	solmar_spark	M	tail	reject:busy	-	-	-
+run4	solmar_spark	N	tail	reject:busy	-	-	-
+run4	solmar_spark	O	tail	reject:style,busy	-	-	-
+run4	solmar_spark	P	tail	reject:symmetry,jagged,busy	-	-	-
+run4	solmar_spark	Q	tail	PASS	2.25	claude: cat or fox; openai: teddy bear	2.5
+run4	solmar_spark	R	tail	reject:jagged	-	-	-
+run4	solmar_spark	S	belly	reject:jagged,busy	-	-	-
+run4	solmar_spark	T	belly	reject:busy	-	-	-
+run4	solmar_spark	U	belly	reject:symmetry,busy	-	-	-
+run4	solmar_spark	V	belly	reject:busy	-	-	-
+run4	solmar_spark	W	belly	reject:jagged	-	-	-
+run4	solmar_spark	X	belly	reject:symmetry,style,jagged	-	-	-
+run4	solmar_spark	CUR	incumbent	reject:features,busy	1.5	claude: bear; openai: bear costume	2.48
+run4	solmar_dawn	A	snout	reject:busy	-	-	-
+run4	solmar_dawn	B	snout	reject:symmetry,busy	-	-	-
+run4	solmar_dawn	C	snout	reject:noise,busy	-	-	-
+run4	solmar_dawn	D	snout	reject:features,busy	-	-	-
+run4	solmar_dawn	E	snout	reject:jagged	-	-	-
+run4	solmar_dawn	F	snout	reject:jagged,busy	-	-	-
+run4	solmar_dawn	G	wings	reject:noise,symmetry,busy	-	-	-
+run4	solmar_dawn	H	wings	PASS	2.5	claude: orange cat; openai: lizard-dragon	2.63
+run4	solmar_dawn	I	wings	reject:jagged	-	-	-
+run4	solmar_dawn	J	wings	reject:symmetry,busy	-	-	-
+run4	solmar_dawn	K	wings	reject:noise,jagged	-	-	-
+run4	solmar_dawn	L	wings	reject:symmetry,jagged,busy	-	-	-
+run4	solmar_dawn	M	tail	reject:jagged	-	-	-
+run4	solmar_dawn	N	tail	reject:features,jagged	-	-	-
+run4	solmar_dawn	O	tail	reject:symmetry,jagged	-	-	-
+run4	solmar_dawn	P	tail	reject:symmetry,jagged	-	-	-
+run4	solmar_dawn	Q	tail	reject:symmetry	-	-	-
+run4	solmar_dawn	R	tail	reject:noise,features,busy	-	-	-
+run4	solmar_dawn	S	belly	reject:noise,symmetry,features,jagged,busy	-	-	-
+run4	solmar_dawn	T	belly	reject:symmetry,jagged	-	-	-
+run4	solmar_dawn	U	belly	reject:symmetry,jagged	-	-	-
+run4	solmar_dawn	V	belly	PASS	2.5	claude: cat or fox; openai: horned cat	2.72
+run4	solmar_dawn	W	belly	reject:noise	-	-	-
+run4	solmar_dawn	X	belly	reject:jagged,busy	-	-	-
+run4	solmar_dawn	CUR	incumbent	reject:features,busy	1.0	claude: bear; openai: teddy bear	2.13
