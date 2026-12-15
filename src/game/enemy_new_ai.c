@@ -51,7 +51,7 @@ static u8 beam_lane[4];
 static u8 ley_n, ley_k, ley_flush, ley_art_want, ley_art_have;
 /* Resident bank-1 OBJ art: 0 none, 1..3 basilisk tier + blast, 4 blast only.
    Cleared on room entry (vignettes and bosses reuse those tiles). */
-static u8 bas_art_have;
+u8 bas_art_have;   // read by caster_fx_art.h's cfx_loaded (#1304)
 
 
 /* Laser art (#322): ley_art_want 0 means no beam art, and nothing is

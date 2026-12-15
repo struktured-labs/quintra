@@ -21,15 +21,11 @@ static const u8 caster_fx_tiles[64] = {
     0x00, 0x38, 0x38, 0x74, 0x7C, 0xC2, 0x7C, 0x82, 0x7C, 0x86, 0x7C, 0x86, 0x38, 0x44, 0x00, 0x38,
 };
 
-u8 cfx_loaded;
-
 void caster_fx_room_enter(u8 basilisk_art) BANKED {
-    cfx_loaded = 0;
     if (basilisk_art) return;
     VBK_REG = 1;
     set_sprite_data(CFX_TILE_FIRST, CFX_TILE_COUNT, caster_fx_tiles);
     VBK_REG = 0;
-    cfx_loaded = 1;
 }
 
 // The shared tile for each art tile: head, trail, spark, bead.
@@ -39,8 +35,7 @@ static const u8 cfx_shared[CFX_TILE_COUNT] = {
 
 void caster_fx_off(void) BANKED {
     u8 i;
-    if (!cfx_loaded) return;
-    cfx_loaded = 0;
+    if (!cfx_loaded) return;   // called before bas_art_have changes
     // Every caster wave and FX already out goes back to the shared tiles in
     // bank 0, even one whose walker died. Until now only casters drew
     // bank-1 26-29.

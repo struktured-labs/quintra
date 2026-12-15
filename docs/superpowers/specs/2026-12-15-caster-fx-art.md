@@ -27,9 +27,13 @@ loads (`bas_art_need`). Room entry calls `caster_fx_room_enter(bas_art_have)`
 after `eshot_room_enter`, and it loads the four tiles when no Basilisk or
 blast art is loaded.
 
-- `cfx_loaded` (1 byte of WRAM) is 1 while the tiles hold this art.
-  When a Basilisk or blast load arrives mid-room, `bas_art_need` calls
-  `caster_fx_off()` (bank 43), which clears it.
+- `cfx_loaded` is 1 while the tiles hold this art. It is derived, not
+  stored, because WRAM is at the stack floor: it is `bas_art_have == 0`.
+  Room entry zeroes `bas_art_have` and loads the art when it is still 0, and
+  every Basilisk or blast load sets it nonzero. `bas_art_have` stops being
+  `static` for this.
+- When a Basilisk or blast load arrives mid-room, `bas_art_need` calls
+  `caster_fx_off()` (bank 43) before it changes `bas_art_have`.
 - `caster_ai.c` picks its tiles from `cfx_pick[cfx_loaded][...]`. The palette
   is 3, with bit 3 set (0x0B) while the art is loaded.
 - The wave head is a hostile shot. It ORs in the bank bit so a confused
@@ -58,10 +62,9 @@ The PNGs are in `assets/caster_fx/`. `scripts/gen_caster_fx_art.py` writes
 
 ## Cost
 
-- Bank 12 (caster_ai.c) gives up 89 bytes and keeps 306 free.
+- Bank 12 (caster_ai.c) keeps 293 bytes free (the floor is 256).
 - The art, the loader and `caster_fx_off` live in bank 43.
-- One byte of WRAM: the stack reserve goes from 386 to 385, against a
-  384-byte floor that main already warns about.
+- No WRAM. Main's stack reserve already sits at the 384-byte floor.
 
 ## Evidence
 

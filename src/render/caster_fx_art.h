@@ -15,14 +15,18 @@
 #define CFX_RING_BEAD   29u
 #define CFX_PAL         0x0Bu   // hostile OBJ palette 3, VRAM bank 1
 
-// 1 while tiles CFX_TILE_FIRST.. hold this art. Room entry sets it;
-// caster_fx_off (from bas_art_need) clears it when the tiles are taken.
-extern u8 cfx_loaded;
+// 1 while tiles CFX_TILE_FIRST.. hold this art. That is exactly while no
+// Basilisk or blast art is loaded: room entry zeroes bas_art_have and loads
+// the art when it is still 0, and every Basilisk/blast load sets it nonzero.
+// Derived, not stored: WRAM sits at the stack floor.
+extern u8 bas_art_have;
+#define cfx_loaded ((u8)(bas_art_have == 0))
 
 // Room entry: loads the tiles unless basilisk_art (bas_art_have) is set.
 void caster_fx_room_enter(u8 basilisk_art) BANKED;
-// A Basilisk or blast load is taking tiles 26-39: clears cfx_loaded and
-// puts every caster wave and FX already out back on the shared tiles.
+// A Basilisk or blast load is taking tiles 26-39 (call it before
+// bas_art_have changes): puts every caster wave and FX already out back on
+// the shared tiles.
 void caster_fx_off(void) BANKED;
 
 #endif

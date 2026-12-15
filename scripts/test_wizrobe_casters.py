@@ -120,7 +120,7 @@ def wave_speed_and_lane() -> None:
         pb.memory[e + OFF_AI1] = HEX_WALK - 1
         seen, lane, trail = [], None, False
         # Room entry loads the caster art (#1304) unless a Basilisk owns it.
-        art = pb.memory[symbol("_cfx_loaded")]
+        art = int(pb.memory[symbol("_bas_art_have")] == 0)   # cfx_loaded
         head_tile = CFX_WAVE_HEAD if art else SPR_FX_BEAM_HEAD
         tail_tile = CFX_WAVE_TRAIL if art else SPR_FX_BEAM_TAIL
         for f in range(60):

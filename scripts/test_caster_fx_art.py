@@ -4,12 +4,12 @@ spark and the ring bead draw their own art from OBJ VRAM bank 1, tiles
 26-29, borrowed from the Basilisk blast.
 
 In a generated stage-1 court (real room entry):
-- room entry set cfx_loaded and wrote the four tiles into bank 1 26-29,
+- room entry left bas_art_have 0 (cfx_loaded is derived from it) and wrote the four tiles into bank 1 26-29,
   byte for byte as src/render/caster_fx_art.c authors them;
 - a Hex Walker's tell shows the aim spark (28), its wave is the head (26)
   with the trail (27) behind it, and its ring throws four beads (29). Every
   one has palette 3 with the bank-1 bit, and reaches OAM from bank 1;
-Then a Sun Basilisk arrives and takes tiles 26-39: cfx_loaded clears, an
+Then a Sun Basilisk arrives and takes tiles 26-39: bas_art_have turns nonzero, an
 orphaned wave in flight (its walker gone) goes back to the shared head
 (158, bank 0) on the frame of the load, and the next
 tell, wave and trail use the shared tiles (32, 158, 159) in palette 3.
@@ -30,7 +30,7 @@ from test_stage_archetypes import addr, generated_room, ROOM_W, ROOM_H, TM
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "src/render/caster_fx_art.c"
 ENTITIES, PLAYER = addr("_entities"), addr("_player")
-CFX_LOADED = addr("_cfx_loaded")
+BAS_ART_HAVE = addr("_bas_art_have")   # cfx_loaded == (bas_art_have == 0)
 NM_BUSY = addr("_new_monsters_busy")
 ENT, MAX_ENTITIES = 28, 32
 ENT_PROJECTILE, ENT_ENEMY, ENT_FX = 1, 2, 4
@@ -167,7 +167,7 @@ def main() -> int:
         caller = Caller(pb)
         pb.tick(30)
         print("[caster-fx] room entry")
-        check(pb.memory[CFX_LOADED] == 1, "room entry set cfx_loaded")
+        check(pb.memory[BAS_ART_HAVE] == 0, "room entry: no Basilisk art, so the caster art is loaded")
         vram = [pb.memory[1, 0x8000 + HEAD * 16 + i] for i in range(4 * 16)]
         check(vram == art, "bank-1 tiles 26-29 hold the authored art")
 
@@ -231,14 +231,14 @@ def main() -> int:
         for _ in range(60):
             hold(pb, hx, hy)
             pb.tick()
-            if pb.memory[CFX_LOADED] == 0:
+            if pb.memory[BAS_ART_HAVE] != 0:
                 # Checked on the frame the load lands: only caster_fx_off
                 # can have reverted it.
                 if wave is not None and pb.memory[wave + 1] & EF_ACTIVE \
                         and pb.memory[wave + OFF_AUX] == PROJ_AUX_HEX_WAVE:
                     orphan = (pb.memory[wave + OFF_TILE], pb.memory[wave + OFF_PAL])
                 break
-        check(pb.memory[CFX_LOADED] == 0, "the Basilisk load cleared cfx_loaded")
+        check(pb.memory[BAS_ART_HAVE] != 0, "the Basilisk load took the tiles (bas_art_have set)")
         check(orphan is not None and (orphan[0], orphan[1] & 0x08) == (OLD_HEAD, 0),
               f"an orphaned wave in flight went back to the shared head in bank 0: {orphan}")
         # Keep the Basilisk out of the picture: it only had to load.
