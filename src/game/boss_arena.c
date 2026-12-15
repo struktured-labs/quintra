@@ -146,6 +146,7 @@ void boss_arena_body_begin(u8 slot, u8 body_id) BANKED {
     if (body_id >= ARENA_BODY_COUNT) return;
     ARENA_BODY_SLOT = slot;
     if (!body_anchor_ok()) return;
+    ARENA_CUE(0)[2] = ARENA_CUE(1)[2] = 0;
     ARENA_BODY = (u8)(body_id + 1);
     ARENA_PART_LIVE = 0xFF;
     ARENA_HIT_PART = 0xFF;
@@ -163,6 +164,8 @@ static const arena_body_t *live_body(void) {
     if (!ARENA_BODY || ARENA_BODY > ARENA_BODY_COUNT) return 0;
     return &bodies[ARENA_BODY - 1];
 }
+
+static u8 cue_draw(u8 oam);
 
 u8 boss_arena_body_draw(u8 oam) BANKED {
     const arena_body_t *b = live_body();
@@ -204,7 +207,7 @@ u8 boss_arena_body_draw(u8 oam) BANKED {
             }
         }
     }
-    return oam;
+    return cue_draw(oam);
 }
 
 static u8 part_box(const arena_part_t *pt, const entity_t *e,
@@ -247,4 +250,77 @@ u8 boss_arena_touches_player(void) BANKED {
         if (part_box(pt, e, (i16)player.x + 5, (i16)player.y + 9, 6, 6)) return 1;
     }
     return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Step 3: off-screen threat cues.
+
+// A bold arrow (fill colour 1, outline colour 3), right and down; flips give
+// left and up.
+static const u8 cue_art[32] = {
+    0x18,0x18, 0x1C,0x14, 0xFE,0xE2, 0xFF,0x81,
+    0xFF,0x81, 0xFE,0xE2, 0x1C,0x14, 0x18,0x18,
+    0x3C,0x3C, 0x3C,0x24, 0x3C,0x24, 0xFF,0xC3,
+    0xFF,0x81, 0x7E,0x42, 0x3C,0x24, 0x18,0x18,
+};
+
+void boss_arena_cue_tiles_load(void) BANKED {
+    VBK_REG = 1;
+    set_sprite_data(ARENA_CUE_TILE, 1, cue_art);        // right, bank 1
+    VBK_REG = 0;
+    set_sprite_data(ARENA_CUE_TILE, 1, cue_art + 16);   // down, bank 0
+}
+
+static u8 in_view(u8 wx, u8 wy) {
+    return wx >= room_camera_x && wx < (u16)room_camera_x + ROOM_VIEW_W_PX
+        && wy >= room_camera_y && wy < (u16)room_camera_y + ROOM_VIEW_H_PX;
+}
+
+u8 boss_arena_cue(u8 wx, u8 wy, u8 frames, u8 flags) BANKED {
+    u8 n, *c, free_slot = 0xFF;
+    if (!ARENA_BODY || !frames || in_view(wx, wy)) return 0;
+    for (n = 0; n < ARENA_CUES; ++n) {
+        c = ARENA_CUE(n);
+        if (c[2] && c[0] == wx && c[1] == wy) { free_slot = n; break; }
+        if (!c[2] && free_slot == 0xFF) free_slot = n;
+    }
+    if (free_slot == 0xFF) return 0;
+    c = ARENA_CUE(free_slot);
+    c[0] = wx; c[1] = wy; c[2] = frames;
+    if (flags & CUE_RUMBLE) room_shake(1, 8);
+    return 1;
+}
+
+static u8 cue_draw(u8 oam) {
+    u8 n;
+    for (n = 0; n < ARENA_CUES; ++n) {
+        u8 *c = ARENA_CUE(n);
+        i16 px, py;
+        // OBJ palette 4 (heart red, as the boss bar); bank 1 holds the right
+        // arrow, bank 0 the down arrow.
+        u8 prop = 0x04 | 0x08;
+        if (!c[2]) continue;
+        if (in_view(c[0], c[1])) { c[2] = 0; continue; }   // it arrived
+        --c[2];
+        px = (i16)c[0] - room_camera_x;
+        py = (i16)c[1] - room_camera_y;
+        if (px < 0 || px >= ROOM_VIEW_W_PX) {
+            if (px < 0) prop |= S_FLIPX;              // the right arrow, mirrored
+        } else {
+            prop = 0x04;                               // the down arrow
+            if (py < 0) prop |= S_FLIPY;
+        }
+        if (px < 0) px = 0;
+        else if (px > ROOM_VIEW_W_PX - 8) px = ROOM_VIEW_W_PX - 8;
+        if (py < 0) py = 0;
+        else if (py > ROOM_VIEW_H_PX - 8) py = ROOM_VIEW_H_PX - 8;
+        if (!(entity_anim_counter & 4)) continue;     // blink
+        if (oam >= entity_oam_cap) break;
+        shadow_OAM[oam].y = (u8)(py + 16);
+        shadow_OAM[oam].x = (u8)(px + 8);
+        shadow_OAM[oam].tile = ARENA_CUE_TILE;
+        shadow_OAM[oam].prop = prop;
+        ++oam;
+    }
+    return oam;
 }

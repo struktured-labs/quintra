@@ -67,6 +67,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   #925): built and read only inside one shot sweep
 //                   (combat_player_shots), which never builds a room, and
 //                   dropped before every hit, whose reward snap may flood
+//   bytes 608..613  also the boss arena's threat cues (boss_arena.h, #1301):
+//                   set only in a boss room (never a Kennel) and cleared on
+//                   every room build; the Kennel rebuilds them on entry
 //   bytes 608..619  the Kite Kennel's room state (kite_room.h, #995): the
 //                   flood never queues past byte 607 and the fit maps run
 //                   only in Riftwild builds, which never host a Kennel;
