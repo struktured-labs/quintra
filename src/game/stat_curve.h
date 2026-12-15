@@ -61,12 +61,13 @@
 #define PRICE_VILLAGE_RUNE    60  // Quarter: Mana Gem
 
 // Enemy side of the curve (#1268), by stage index (run_state.bosses_beaten).
-// An ordinary body's species HP is scaled by quarters before the depth bonus:
-// stages 1-2 soften to 3/4, 3-4 hold, then Shadow Keep (stage 6) takes 2.25x
-// so a mid-run build needs 2-4 hits; 7-8 hold at 1.75-2x (with the hit bonus
-// they cost 3-4.5 hearts a room at 2.5-2.75x, and 2.5-3.3 with #1276's lower
-// max HP at 2-2.25x) and stage 9 takes 2.75x.
-#define STAGE_HP_QUARTERS  { 3, 3, 4, 4, 6, 9, 7, 8, 11 }
+// An ordinary body's species HP is scaled by quarters before the depth bonus.
+// Tuned on the combined #1268 + #1276 typical-build sweep (lane1/b1268):
+// stage 1 softens to 3/4 and stage 2, where the slower stat curve bites
+// first, to 1/2; 3-4 hold; Shadow Keep (stage 6) takes 2.25x so a mid-run
+// build needs 2-4 hits; 7-8 hold at 1.75x, since with the late hit floor
+// their rooms already cost 2.4-3.5 hearts; stage 9 takes 2.75x.
+#define STAGE_HP_QUARTERS  { 3, 2, 4, 4, 6, 9, 7, 7, 11 }
 // Raises the floor of what a hostile hit costs on Normal after DEF (1 + this)
 // from Shadow Keep on, outside the Colossus arena (enemy_curve_hit_bonus).
 // DEF subtracts and enemies hit for 1-2, so a pre-DEF ramp vanished into
