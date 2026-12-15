@@ -373,3 +373,4 @@ scripts/test_hexa_checkpoint.py
 scripts/test_hexa_carapace.py
 scripts/test_colossus_flag.py
 scripts/test_actor_window.py
+scripts/test_oam_cap_will_over_body.py
