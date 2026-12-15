@@ -262,6 +262,7 @@ void hexa_sanctum_enter(void) BANKED {
     room_bg_origin_y = 0;
     procgen_current_room_is_boss = 1;
     ARENA_ON = 0;   // #1301: never a stale arena byte
+    ARENA_BODY = 0;
     procgen_current_room_is_large = 0;
     serpent_tail_active = 0;
     cinder_pack_active = 0;

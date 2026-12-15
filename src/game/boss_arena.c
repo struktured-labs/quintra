@@ -8,6 +8,8 @@
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/room.h"
+#include "render/large_boss.h"
+#include "content.h"
 
 typedef struct {
     u8 cam_x0, cam_x1;   // camera x bounds (clamped again to the world)
@@ -103,4 +105,146 @@ void boss_arena_camera_tick(void) BANKED {
             p->cam_y0, p->cam_y0, room_world_height, ROOM_VIEW_H_PX, p->step)
         : axis(room_camera_y, ty, p->cam_y0, p->cam_y1,
             room_world_height, ROOM_VIEW_H_PX, p->step);
+}
+
+// ---------------------------------------------------------------------------
+// Step 2: world-space part bodies.
+
+typedef struct {
+    i16 ox, oy;       // the part's top-left, world px from the anchor
+    u8 cols, rows;    // 8x8 cells; the part's box is cols*8 x rows*8
+    u8 tile;          // first cell's OBJ tile (bank 1); cells run row-major
+    u8 flags;         // PART_HURT, PART_TOUCH
+} arena_part_t;
+
+typedef struct {
+    u8 parts;
+    const arena_part_t *part;
+} arena_body_t;
+
+// ARENA_BODY_TEST: a struck and touching core, an arm a full screen east
+// (out of view while the core is in it), and a touch-only tail below.
+static const arena_part_t test_parts[3] = {
+    {   0,  0, 2, 2, 128, PART_HURT | PART_TOUCH },
+    { 160,  0, 2, 2, 132, PART_HURT },
+    {   0, 40, 4, 1, 136, PART_TOUCH },
+};
+
+static const arena_body_t bodies[ARENA_BODY_COUNT] = {
+    { 3, test_parts },
+};
+
+static u8 body_anchor_ok(void) {
+    entity_t *e;
+    if (ARENA_BODY_SLOT >= MAX_ENTITIES) return 0;
+    e = &entities[ARENA_BODY_SLOT];
+    return (e->flags & EF_ACTIVE) && e->type == ENT_ENEMY
+        && e->ai_data[0] == ENEMY_STONE_SENTINEL && (e->ai_data[3] & 1);
+}
+
+void boss_arena_body_begin(u8 slot, u8 body_id) BANKED {
+    if (body_id >= ARENA_BODY_COUNT) return;
+    ARENA_BODY_SLOT = slot;
+    if (!body_anchor_ok()) return;
+    ARENA_BODY = (u8)(body_id + 1);
+    ARENA_PART_LIVE = 0xFF;
+    ARENA_HIT_PART = 0xFF;
+    large_boss_index = slot;
+    large_boss_oam_base = 255;     // no 6x4 grid for the line cap to charge
+    entities[slot].flags |= EF_ON_SCREEN;
+}
+
+void boss_arena_body_end(void) BANKED {
+    ARENA_BODY = 0;
+    large_boss_index = 255;
+}
+
+static const arena_body_t *live_body(void) {
+    if (!ARENA_BODY || ARENA_BODY > ARENA_BODY_COUNT) return 0;
+    return &bodies[ARENA_BODY - 1];
+}
+
+u8 boss_arena_body_draw(u8 oam) BANKED {
+    const arena_body_t *b = live_body();
+    entity_t *e;
+    u8 p, r, c, pal;
+    if (!b || !body_anchor_ok()) {
+        boss_arena_body_end();
+        return oam;
+    }
+    e = &entities[ARENA_BODY_SLOT];
+    // A room render resets the large-boss identity to its rescan marker
+    // (large_boss_reset); the body keeps its own slot and restores it.
+    large_boss_index = ARENA_BODY_SLOT;
+    large_boss_oam_base = 255;
+    pal = (u8)(e->palette | 8);
+    if (e->ai_data[7]) {
+        --e->ai_data[7];
+        if (e->ai_data[7] & 1) pal = 8;
+    }
+    for (p = 0; p < b->parts; ++p) {
+        const arena_part_t *pt = &b->part[p];
+        i16 sx0, sy;
+        u8 tile = pt->tile;
+        if (!(ARENA_PART_LIVE & (u8)(1 << p))) continue;
+        sx0 = (i16)e->x + pt->ox - (i16)room_camera_x + 8;
+        sy = (i16)e->y + pt->oy - (i16)room_camera_y + 16;
+        for (r = 0; r < pt->rows; ++r, sy += 8) {
+            i16 sx = sx0;
+            // OAM y 9..151: on the playfield, never over the HUD window.
+            if (sy <= 8 || sy >= 152) { tile += pt->cols; continue; }
+            for (c = 0; c < pt->cols; ++c, sx += 8, ++tile) {
+                if (sx <= 0 || sx >= 168) continue;
+                if (oam >= entity_oam_cap) return oam;
+                shadow_OAM[oam].y = (u8)sy;
+                shadow_OAM[oam].x = (u8)sx;
+                shadow_OAM[oam].tile = tile;
+                shadow_OAM[oam].prop = pal;
+                ++oam;
+            }
+        }
+    }
+    return oam;
+}
+
+static u8 part_box(const arena_part_t *pt, const entity_t *e,
+                   i16 ax, i16 ay, u8 aw, u8 ah) {
+    i16 x = (i16)e->x + pt->ox, y = (i16)e->y + pt->oy;
+    if ((i16)(ax + aw) <= x || ax >= (i16)(x + (pt->cols << 3))) return 0;
+    if ((i16)(ay + ah) <= y || ay >= (i16)(y + (pt->rows << 3))) return 0;
+    return 1;
+}
+
+u8 boss_arena_shot_part(const entity_t *shot) BANKED {
+    const arena_body_t *b = live_body();
+    const entity_t *e;
+    u8 p;
+    ARENA_HIT_PART = 0xFF;
+    if (!b || ARENA_BODY_SLOT >= MAX_ENTITIES) return 0;
+    e = &entities[ARENA_BODY_SLOT];
+    for (p = 0; p < b->parts; ++p) {
+        const arena_part_t *pt = &b->part[p];
+        if (!(pt->flags & PART_HURT) || !(ARENA_PART_LIVE & (u8)(1 << p))) continue;
+        if (part_box(pt, e, shot->x, shot->y,
+                     (u8)(shot->hitbox >> 4), (u8)(shot->hitbox & 15))) {
+            ARENA_HIT_PART = p;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+u8 boss_arena_touches_player(void) BANKED {
+    const arena_body_t *b = live_body();
+    const entity_t *e;
+    u8 p;
+    if (!b || ARENA_BODY_SLOT >= MAX_ENTITIES) return 0;
+    e = &entities[ARENA_BODY_SLOT];
+    for (p = 0; p < b->parts; ++p) {
+        const arena_part_t *pt = &b->part[p];
+        if (!(pt->flags & PART_TOUCH) || !(ARENA_PART_LIVE & (u8)(1 << p))) continue;
+        // The hero's 6x6 contact box, as hexa_touches_player uses.
+        if (part_box(pt, e, (i16)player.x + 5, (i16)player.y + 9, 6, 6)) return 1;
+    }
+    return 0;
 }

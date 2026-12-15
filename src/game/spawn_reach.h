@@ -85,6 +85,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   the stage-6 Colossus spawns and read only while it lives;
 //                   above byte 607 the flood never queues, and the Riftwild
 //                   fit maps never build a Colossus arena
+//   bytes 668..671  the boss arena's part body (boss_arena.h, #1301): past
+//                   the fit maps and short of the flood pointers, so no
+//                   other borrower writes them; cleared on every room build
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood
