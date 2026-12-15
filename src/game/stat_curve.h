@@ -63,10 +63,12 @@
 // Enemy side of the curve (#1268), by stage index (run_state.bosses_beaten).
 // An ordinary body's species HP is scaled by quarters before the depth bonus:
 // stages 1-2 soften to 3/4, 3-4 hold, then Shadow Keep (stage 6) takes 2.25x
-// so a mid-run build needs 2-4 hits; 7-8 hold near 2x (with the hit bonus
-// they cost 3-4.5 hearts a room at 2.5-2.75x) and stage 9 takes 2.75x.
-#define STAGE_HP_QUARTERS  { 3, 3, 4, 4, 6, 9, 8, 9, 11 }
-// Half-hearts a hostile hit costs on Normal after DEF, from Shadow Keep on.
+// so a mid-run build needs 2-4 hits; 7-8 hold at 1.75-2x (with the hit bonus
+// they cost 3-4.5 hearts a room at 2.5-2.75x, and 2.5-3.3 with #1276's lower
+// max HP at 2-2.25x) and stage 9 takes 2.75x.
+#define STAGE_HP_QUARTERS  { 3, 3, 4, 4, 6, 9, 7, 8, 11 }
+// Half-hearts a hostile hit costs on Normal after DEF, from Shadow Keep on,
+// outside the Colossus arena (enemy_curve_hit_bonus).
 // DEF subtracts and enemies hit for 1-2, so a pre-DEF ramp vanished into
 // the minimum of 1 at mid-run DEF; this is what makes late rooms cost hearts.
 #define STAGE_HIT_BONUS    { 0, 0, 0, 0, 0, 1, 1, 1, 1 }

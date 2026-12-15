@@ -9,6 +9,7 @@
 #include "game/entity.h"
 #include "game/dungeon_director.h"
 #include "game/room.h"
+#include "game/procgen.h"
 #include "game/run_state.h"
 #include "game/stat_curve.h"
 
@@ -68,6 +69,9 @@ u8 enemy_curve_retheme_hp(u8 hp, u8 was_hp, u8 to_hp) BANKED {
 
 u8 enemy_curve_hit_bonus(void) BANKED {
     static const u8 bonus[9] = STAGE_HIT_BONUS;
-    if (RUN_IS_EASY()) return 0;
+    // Easy, and the Colossus arena: a Colossus carries its own per-stage
+    // boss_dmg_bonus, and the combined sweep with #1276's lower max HP made
+    // the stage 6-9 fights lopsided with both.
+    if (RUN_IS_EASY() || procgen_current_room_is_boss) return 0;
     return bonus[stage_index()];
 }
