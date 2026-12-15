@@ -69,6 +69,7 @@ scripts/test_colossal_cinder.py
 scripts/test_colossal_crystal.py
 scripts/test_huge_golem.py
 scripts/test_huge_hydra.py
+scripts/test_hydra_coil.py
 scripts/test_boss_shot_visibility.py
 scripts/test_reaper_art_entry.py
 scripts/test_colossal_hydra.py
@@ -259,6 +260,7 @@ scripts/test_room_partial_respawn.py
 scripts/test_run_clock.py
 scripts/test_rush_card.py
 scripts/test_rush_parity.py
+scripts/test_rush_law_lock.py
 scripts/test_sanctuary_escape.py
 scripts/test_sauran_regen.py
 scripts/test_score.py
