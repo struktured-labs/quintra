@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Per-stage dungeon terrain (#1110) on the real ROM.
 
-- Each of the nine dungeons' generated rooms holds its own look in VRAM: the
-  floor, wall, door and pot tiles match that stage's rows of
-  src/render/tiles_stage_look_gen.c, byte for byte.
+- Each of the nine dungeons' generated rooms holds its own look in VRAM: all
+  eleven terrain tiles (floors, wall, bomb wall, door, pot, block) match
+  that stage's rows of src/render/tiles_stage_look_gen.c, byte for byte.
 - The Spirit Compass (SELECT) and its return through room_enter leave the
   stage's look in place.
-- The stage-4 Colossus arena keeps its quiet floor plane and the walls of
-  the room before it. The door path's floor restore (tiles_load_stage_floor,
-  called here through the banked-call trampoline) finds the look from the
-  wall tile in VRAM, with no WRAM byte for it, and writes that look's floor.
+- The stage-4 Colossus arena keeps its quiet floor plane and shows stage 4's
+  walls, both on entry and after a Compass round trip (room_enter's resume
+  path, which re-uploads the shared atlas). The door path's floor restore
+  (tiles_load_stage_floor, called here through the banked-call trampoline)
+  finds the look from the wall tile in VRAM, with no WRAM byte for it, and
+  writes stage 4's floors.
 
     PYTHONPATH=scripts/quintra_sitecustomize uv run --with "pyboy==2.7.0" \\
         python scripts/test_stage_looks.py
@@ -32,7 +34,10 @@ SCREEN, PLAYER = addr("_loop_current_screen"), addr("_player")
 STAGE_FLOOR = addr("_tiles_load_stage_floor")
 LOOKS, PER_LOOK = 10, 176
 # Tile ids (tiles.h) and their offsets in one look (stage_looks.rs order).
-SLOTS = {"floor": (1, 0), "wall": (2, 48), "door": (3, 80), "pot": (32, 96)}
+SLOTS = {"floor": (1, 0), "crack": (19, 16), "pebble": (20, 32), "wall": (2, 48),
+         "bomb": (71, 64), "door": (3, 80), "pot": (32, 96), "block": (25, 112),
+         "block_tr": (28, 128), "block_bl": (29, 144), "block_br": (30, 160)}
+FLOORS = ("floor", "crack", "pebble")
 STAGES = ["Crystal Caverns", "Verdant Hollow", "Ember Depths", "Frost Vault",
           "Toxic Mire", "Shadow Keep", "Golden Temple", "Bloodmoon",
           "Void Sanctum"]
@@ -79,7 +84,7 @@ def room_looks(all_looks) -> None:
             pb.tick(20)
             seen = {slot: which(pb, all_looks, slot) for slot in SLOTS}
             check(all(v == stage for v in seen.values()),
-                  f"{name}: floor, wall, door and pot are look {stage} ({seen})")
+                  f"{name}: all eleven terrain tiles are look {stage} ({seen})")
             if stage == 0:
                 open_compass(pb, SCREEN, wait_lcd=True)
                 close_compass(pb, SCREEN, PLAYER)
@@ -90,24 +95,28 @@ def room_looks(all_looks) -> None:
             pb.stop(save=False)
 
 
+def arena_walls(pb, all_looks, when: str) -> None:
+    floors = {k: which(pb, all_looks, k) for k in FLOORS}
+    rest = {k: which(pb, all_looks, k) for k in SLOTS if k not in FLOORS}
+    check(all(v is None for v in floors.values()),
+          f"{when}: the arena keeps its quiet floors, not a look's ({floors})")
+    check(all(v == 3 for v in rest.values()),
+          f"{when}: walls, doors, pots and blocks are stage 4's look 3 ({rest})")
+
+
 def arena_restore(all_looks) -> None:
     print("[stage-looks] the stage-4 Colossus arena and the floor restore")
     pb, _boss = tbi.enter_boss(3, keep_open=True)
     try:
-        caller = Caller(pb)
-        floor = which(pb, all_looks, "floor")
-        wall = which(pb, all_looks, "wall")
-        check(floor is None, f"the arena keeps its quiet floor, not a look's ({floor})")
-        # The arena keeps the walls of the room before it. In play that is
-        # the stage's own sanctuary; enter_boss warps in from stage 1's
-        # foyer, so here they are look 0.
-        check(wall == 0, f"the arena keeps the previous room's walls (look {wall})")
-        caller.call(STAGE_FLOOR)
+        arena_walls(pb, all_looks, "arena entry")
+        open_compass(pb, SCREEN, wait_lcd=True)
+        close_compass(pb, SCREEN, PLAYER)
+        arena_walls(pb, all_looks, "back from the Compass")
+        Caller(pb).call(STAGE_FLOOR)
         pb.tick(2)
-        floor = which(pb, all_looks, "floor")
-        check(floor is not None and floor == wall,
-              f"tiles_load_stage_floor writes the floor of the look its walls show "
-              f"(floor look {floor}, walls look {wall})")
+        seen = {k: which(pb, all_looks, k) for k in FLOORS}
+        check(all(v == 3 for v in seen.values()),
+              f"tiles_load_stage_floor restores stage 4's floors from VRAM ({seen})")
     finally:
         pb.stop(save=False)
 

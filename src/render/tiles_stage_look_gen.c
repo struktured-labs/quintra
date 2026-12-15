@@ -65,9 +65,9 @@ void stage_look_write(u8 look, u8 floors) BANKED {
 }
 
 // The look whose wall VRAM holds, else the shared look. Every look's
-// wall is its own (pinned by test) and a Colossus arena never rewrites
-// walls, so the floor restore on the way out of an arena finds the
-// stage's look without keeping a WRAM byte for it.
+// wall is its own (pinned by test) and an arena writes its stage's walls
+// but never its floors, so the floor restore on the way out of an arena
+// finds the stage's look without keeping a WRAM byte for it.
 u8 stage_look_in_vram(void) BANKED {
     u8 look;
     VBK_REG = 0;

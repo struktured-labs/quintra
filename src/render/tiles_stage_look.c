@@ -11,9 +11,10 @@
 // get the shared look back, so a streamed step out of a dungeon cannot carry
 // its masonry into a village.
 //
-// A Colossus arena keeps its deliberately quiet floor plane: the floors are
-// skipped there, and the door path restores them with tiles_load_stage_floor
-// once the hero walks out.
+// An arena (a Colossus, or the Hexa sanctum) takes its stage's walls but
+// keeps its deliberately quiet floor plane: the floors are skipped there,
+// and the door path restores them with tiles_load_stage_floor once the hero
+// walks out.
 
 #include <gb/gb.h>
 

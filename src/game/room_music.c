@@ -79,14 +79,11 @@ void room_load_dynamic_fx_identity(void) BANKED {
     u8 stage = destination_stage();
     u8 town = RUN_ROOM_IS_TOWN(run_state.room_counter);
     room_load_return_identity();
-    if (procgen_current_room_is_boss) {
-        // A Colossus arena keeps its old entry work exactly: its fight is
-        // phase-sensitive (test_oam_line_cap, test_oam_post_defeat), and the
-        // arena keeps its quiet floor and whatever walls VRAM already holds.
-        if (!run_state.world_mode && !town) tiles_load_stage_scenery(stage);
-    } else {
-        tiles_load_stage_look(stage);   // scenery + terrain; shared look in towns/Riftwild
-    }
+    // Scenery + terrain; the shared look in towns and the Riftwild. An arena
+    // (a Colossus, or the Hexa sanctum) gets its stage's walls but keeps its
+    // quiet floor, however it is entered: by the door, back from the Pack or
+    // Compass, or on CONTINUE (#1110).
+    tiles_load_stage_look(stage);
     tiles_load_fx_sprites();
     status_effects_load();
     magic_room_enter();
