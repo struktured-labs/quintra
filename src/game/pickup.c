@@ -579,10 +579,14 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
     if (e->ai_data[7] & PICKUP_SECRET_TIMER_MARK) return;
     if (e->ai_data[7] & PICKUP_VISIT_PERSIST_MARK) return;
     if (e->state_timer == 0) { entity_kill(idx); return; }
-    // #1264: every other pass, so a u8 clock lasts twice as long (drops
-    // 480 passes, items 510). A capsule's blink (state_timer < 45) still
-    // warns before it goes, now for 90 passes.
-    if (entity_anim_counter & 1) e->state_timer--;
+    // #1264: drops and items count every other pass, so a u8 clock lasts
+    // twice as long (drops 480 passes, items 510). Power-Up and roulette
+    // capsules keep the every-pass clock: the roulette cycles its face on
+    // state_timer, their blink warns at < 45, and a capsule left in a
+    // Colossus arena costs frame time while it lives (#1257's pins).
+    if ((entity_anim_counter & 1) || kind == PICKUP_POWERUP
+            || kind == PICKUP_ROULETTE)
+        e->state_timer--;
 
     // Pickups deliberately stay where they drop. The former magnet routine
     // could corrupt coordinates in the banked update path, making a visible
