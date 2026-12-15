@@ -113,6 +113,7 @@ void run_state_begin_world(void) BANKED {
         run_state.shop_bought &= 0x0F;
         run_state.shop_civic = 0;
         run_state.rift_caves = 0;   // a new region brings new caves
+        run_state.stage_perks &= (u16)~RIFT_HIDDEN_MASK;   // and a new ring
     }
     // Every dungeon exit returns to the remembered world. Hollow relic
     // claims remain regional, but a suspend or campaign transition never

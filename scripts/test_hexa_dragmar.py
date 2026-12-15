@@ -141,6 +141,18 @@ def skip_to_results(pb):
             break
         pb.tick()
     press(pb, "start")
+    # #1277: START skips the ending into the credits roll; START again,
+    # after the roll's own guard (it restarts ending_frame), reaches results.
+    for _ in range(60):
+        if pb.memory[BEAT] == 5 and pb.memory[ENDING_FRAME] >= 24:
+            break
+        pb.tick()
+    assert pb.memory[BEAT] == 5, f"START did not reach the credits ({pb.memory[BEAT]})"
+    press(pb, "start")
+    for _ in range(30):
+        if pb.memory[BEAT] == 3:
+            break
+        pb.tick()
     assert pb.memory[SCREEN] == SCREEN_VICTORY
     assert pb.memory[BEAT] == 3, f"START did not reach results ({pb.memory[BEAT]})"
 

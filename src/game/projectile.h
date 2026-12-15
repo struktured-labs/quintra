@@ -51,6 +51,9 @@ extern u8 g_fang_claw;
 #define PROJ_AUX_BEAM_TRAIL    0xF3
 #define PROJ_AUX_BOOMERANG     0xF4
 #define PROJ_AUX_HOOKSHOT      0xF5
+/* #1266: a hookshot's ai_data[4] while hookshot.c strikes its latched body
+ * through combat_apply_player_shot_hit; never set outside that call. */
+#define HOOK_STRIKE            0xA5
 #define PROJ_AUX_MORNINGSTAR   0xF6
 #define PROJ_AUX_FUSE_BOMB     0xF7
 /* Lane-13 16x16 hostile shot (enemy_odd.c): own mover and draw. */

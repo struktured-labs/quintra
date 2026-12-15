@@ -36,6 +36,7 @@ def sym(name):
 
 SCR, CNT, MUTE = sym("_loop_current_screen"), sym("_loop_frame_counter"), sym("_attract_mute")
 DEMO, PL = sym("_attract_demo"), sym("_player")
+SPLASH_T = sym("_reach_queue") + 265   # #1277 splash clock (spawn_reach.h SCRATCH_VICTORY)
 KEYS, RS = sym("_input_keys"), sym("_run_state")
 TITLE, CLASS_SELECT, RUN_INIT, INTRO, ROOM, DIALOG = 1, 2, 3, 4, 5, 10
 IDLE = 720                 # ATTRACT_TITLE_IDLE
@@ -142,6 +143,12 @@ def test_boot_intro():
     for button, at in (("start", 0), ("a", 20), ("b", 500), ("start", 900)):
         e = Emu()
         boot_to_intro(e)
+        if button != "start":
+            # #1277: the boot intro opens on the studio splash; A or B there
+            # skips only the splash, and the lore intro then plays.
+            e.tap(button)
+            check(e.until(lambda: e.m[SPLASH_T] == 0xFF, 10) >= 0 and e.scr() == INTRO,
+                  f"{button.upper()} at the splash skips to the lore intro")
         e.tick(at)
         was = e.scr()
         e.tap(button)

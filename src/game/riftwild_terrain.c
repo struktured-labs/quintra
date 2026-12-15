@@ -6,6 +6,7 @@
 #include "game/riftwild_setpiece.h"
 #include "game/room.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_hidden.h"
 #include "game/riftwild_secret.h"
 #include "game/riftwild_chart.h"
 #include "game/run_state.h"
@@ -281,6 +282,7 @@ void riftwild_terrain_apply(u8 seed_low) BANKED {
             for (x = 23; x <= 25; ++x)
                 if (x != RIFT_DEN_TELL_X || y != RIFT_DEN_TELL_Y)
                     world_put(x, y, BGT_WILD_HOLE);
+    riftwild_ring_stamp_field();  // an opened fairy ring keeps its stair
     riftwild_secret_stamp_field();   // the field secret, after the den pass
     if (arch) riftwild_arch_ring(base);
     riftwild_chart_record();      // the Compass terrain chart (#291)

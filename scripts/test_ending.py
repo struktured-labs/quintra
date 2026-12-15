@@ -42,6 +42,7 @@ COMPANION_DISCOVERED = 0x80
 VOID_FRAMES = 960
 HEXA_FRAMES = 480
 GUARD = 20
+BEAT_RESULTS, BEAT_CREDITS = 3, 5   # #1277: ending -> credits -> results
 
 OAM_SPARK, OAM_SIXTH, OAM_STAR, OAM_SUN = 20, 25, 26, 27
 
@@ -219,7 +220,23 @@ def test_beat_line_clean(cart):
         pb.stop(save=False)
 
 
-def assert_results(pb, cart, label):
+def skip_credits(pb, cart, label):
+    """#1277: an ending hands to the credits roll; START (after its guard)
+    skips the roll to the results page. test_splash_credits.py plays it."""
+    for _ in range(30):                 # credits_start runs with the LCD off
+        if pb.memory[cart.beat] == BEAT_CREDITS:
+            break
+        pb.tick()
+    assert pb.memory[cart.beat] == BEAT_CREDITS, \
+        f"{label}: the ending did not hand to the credits ({pb.memory[cart.beat]})"
+    while cart.ef(pb) < GUARD:
+        pb.tick()
+    press(pb, "start", held=2, released=2)
+
+
+def assert_results(pb, cart, label, via_credits=True):
+    if via_credits:
+        skip_credits(pb, cart, label)
     # show_results() marks the beat first, then redraws with the LCD off.
     pb.tick(8)
     for _ in range(30):
@@ -336,14 +353,21 @@ def test_skips(cart):
             pb.tick()
             pb.button_release("start")
             pb.tick(2)
-            assert pb.memory[cart.beat] == 3, f"START at {at} did not skip"
+            # credits_start keeps the LCD off a few frames: the beat flips to
+            # the credits once it returns, well before the ending would end.
+            for _ in range(12):
+                if pb.memory[cart.beat] == BEAT_CREDITS:
+                    break
+                pb.tick()
+            assert pb.memory[cart.beat] == BEAT_CREDITS and cart.ef(pb) < 4, \
+                f"START at {at} did not skip into the credits (beat {pb.memory[cart.beat]})"
             assert pb.memory[cart.screen] == SCREEN_VICTORY
             assert_results(pb, cart, f"skip@{at}")
             press(pb, "start")
             assert pb.memory[cart.screen] == SCREEN_TITLE, "second START did not end"
         finally:
             pb.stop(save=False)
-    print("[ending] PASS START skips from 20, 500, 956; second START ends")
+    print("[ending] PASS START skips from 20, 500, 956 (to the credits, then results); second START ends")
 
 
 def test_hexa_coda(cart):
@@ -478,10 +502,12 @@ def descend_vram(cart, play_ending):
         cart.offer_victory(pb)
         if play_ending:
             run_to(pb, cart, VOID_FRAMES - 1)
-            pb.tick(12)
+            pb.tick()
         else:
             pb.tick(GUARD + 4)
             press(pb, "start")
+        skip_credits(pb, cart, "descend")
+        pb.tick(12)
         assert pb.memory[cart.beat] == 3
         press(pb, "a")
         for _ in range(200):

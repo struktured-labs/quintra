@@ -185,8 +185,11 @@ def main():
     # deep-Warden cells across every stage.
     def expect_for_stage(stage):
         if stage >= 6:
-            return {"id": ENEMY_DREAD_BELL, "hp": 20, "name": "Bellwarden",
-                    "ai2": ENEMY_AUX_BELLWARDEN}
+            # #1282: the Bellwarden is converted on room entry into the
+            # stage's 32x32 late Warden, a Sentinel entity with a 15x15 core
+            # (ai_data[2] = 0x10 | type), so it must reach like a Sentinel.
+            return {"id": ENEMY_STONE_SENTINEL, "hp": 50,
+                    "name": "late Warden", "ai2": 0x10 | (stage - 5)}
         # Stage-scaled miniboss Sentinels stay well above the ordinary
         # table HP. Stage 0's contract already uses 50; later stages are
         # higher, never lower.

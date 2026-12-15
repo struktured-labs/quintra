@@ -98,7 +98,7 @@ def live_room_21() -> None:
                 kind="riftwild", name="rune-guard-sauran-c0ffee01",
                 run_seed=0xC0FFEE01, frames=LIVE_FRAMES, shot_every=LIVE_FRAMES,
                 out=str(ROOT / "tmp/pilot-rune-guard"))
-    seen = dict(entered=None, solved=None, wrong=0, lit=0)
+    seen = dict(entered=None, solved=None, wrong=0, lit=0, last=None)
     real = pilot.controller_action
 
     def spy(obs, frame):
@@ -108,6 +108,12 @@ def live_room_21() -> None:
             if seen["entered"] is None:
                 seen["entered"] = frame
             lit = pz.get("rune_lit", 0)
+            # A lit phrase that drops to zero while the hero stays in the
+            # room is a wrong plate. Walking back into the room after
+            # leaving it reads 0 too: a revisit, not a lost phrase.
+            if seen["last"] is not None and frame != seen["last"] + 1:
+                seen["lit"] = 0
+            seen["last"] = frame
             seen["wrong"] += lit == 0 and seen["lit"] != 0
             seen["lit"] = lit
             if not pz.get("locked") and seen["solved"] is None:

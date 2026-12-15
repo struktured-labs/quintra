@@ -1941,6 +1941,11 @@ VOID_POCKET = 12          # route goal: well inside the blast-safe radius
 VOID_HOLD = 4             # then fine-step onto the corner itself
 VOID_BODY_MARGIN = 3      # px kept off a contact box on the route
 VOID_BODY_COST = 24       # route cost of a cell beside a body: leave, then go round
+# A hero covers up to 2 px a decision, and the old pad still lands for a
+# frame after a turn (input lag): at 4 px the turn came one step late, and a
+# Sauran walking left into corner 0 at y 22 grazed anchor 0's box by 1 px
+# when a lag shift put the core there (#1283's CI).
+VOID_ALIGN_AHEAD = 6
 
 
 def void_charging(enemy: dict) -> bool:
@@ -2043,11 +2048,12 @@ def collapse_action(obs: dict, void: dict) -> int:
             ddx, ddy = found[0] - start[0], found[1] - start[1]
             step = grid_step_action(obs, start, ddx, ddy)
             sdx, sdy = pad_delta(step)
-            if void_body_touch(px + 4 * sdx, py + 4 * sdy, bodies, VOID_BODY_MARGIN):
+            if void_body_touch(px + VOID_ALIGN_AHEAD * sdx, py + VOID_ALIGN_AHEAD * sdy,
+                               bodies, VOID_BODY_MARGIN):
                 # The route was checked on the cell's aligned pose, up to 7 px
                 # off the real one: a hero walking a clear column 4 px right
                 # of it went up anchor 0's flank. Align across the step first,
-                # 4 px ahead (a hero covers up to 2 px a decision).
+                # VOID_ALIGN_AHEAD px ahead.
                 ax, ay = pose(start)
                 fix = axis_action(ax - px, 0) if ddy else axis_action(0, ay - py)
                 fdx, fdy = pad_delta(fix)

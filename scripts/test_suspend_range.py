@@ -131,7 +131,7 @@ def main():
             "difficulty 7": {("rs", RS_DIFFICULTY): 7},
             "world_mode 2": {("rs", RS_WORLD_MODE): 2},
             "world_screen 200": {("rs", RS_WORLD_MODE): 1, ("rs", RS_WORLD_SCREEN): 200},
-            "world_screen 51": {("rs", RS_WORLD_MODE): 1, ("rs", RS_WORLD_SCREEN): 51},
+            "world_screen 54": {("rs", RS_WORLD_MODE): 1, ("rs", RS_WORLD_SCREEN): 54},
             "hp_max 0": {("pl", PL_HP_MAX): 0},
         }
         for name, edits in rejects.items():
@@ -149,8 +149,9 @@ def main():
             pb.stop(save=False)
 
         # Legal Riftwild screens past the 6x6 fields stay accepted: the last
-        # den room (36 + 2*4 + 3) and the last secret merchant cave (48 + 2).
-        for legal in (47, 50):
+        # den room (36 + 2*4 + 3), the last secret merchant cave (48 + 2) and
+        # the fairy ring's reward room (51 + 2, #1274).
+        for legal in (47, 50, 53):
             pb = boot_with(td, base, {("rs", RS_WORLD_MODE): 1, ("rs", RS_WORLD_SCREEN): legal})
             if pb.memory[SCREEN] == SCREEN_TITLE and sram(pb, 0xA000, 0xA002) != b"QS":
                 failures.append(f"world_screen {legal} (a legal den/cave screen) was refused")
