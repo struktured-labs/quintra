@@ -57,8 +57,8 @@ and Claude judging; nothing is hand-drawn.
   a white field, and the quantizer maps every pixel to palette 3 anyway.
 
 The PNGs are in `assets/caster_fx/`. `scripts/gen_caster_fx_art.py` writes
-`src/render/caster_fx_art.{c,h}`, and `--check` gates drift in CI and
-`make verify`.
+`src/render/caster_fx_art.{c,h}`, and `--check` gates drift in `make verify`
+(the CI step is #1351).
 
 ## Cost
 
