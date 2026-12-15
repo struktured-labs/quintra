@@ -353,7 +353,14 @@ def test_skips(cart):
             pb.tick()
             pb.button_release("start")
             pb.tick(2)
-            assert pb.memory[cart.beat] in (0, BEAT_CREDITS), f"START at {at}: beat {pb.memory[cart.beat]}"
+            # credits_start keeps the LCD off a few frames: the beat flips to
+            # the credits once it returns, well before the ending would end.
+            for _ in range(12):
+                if pb.memory[cart.beat] == BEAT_CREDITS:
+                    break
+                pb.tick()
+            assert pb.memory[cart.beat] == BEAT_CREDITS and cart.ef(pb) < 4, \
+                f"START at {at} did not skip into the credits (beat {pb.memory[cart.beat]})"
             assert pb.memory[cart.screen] == SCREEN_VICTORY
             assert_results(pb, cart, f"skip@{at}")
             press(pb, "start")

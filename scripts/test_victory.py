@@ -256,6 +256,7 @@ def main():
         if skip.memory[beat] == 3 and skip.memory[0xFF40] & 0x80:
             break
         skip.tick()
+    assert skip.memory[beat] == 3, "START did not skip the credits to the results"
     results = bytes(skip.memory[0x9800:0x9C00])
     assert results != tableau, "START did not advance ending to results"
     press(skip, "start")
