@@ -423,6 +423,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_riftwell.py
 	$(PYBOY_RUN) scripts/test_riftwild_dens.py
 	$(PYBOY_RUN) scripts/test_riftwild_secrets.py
+	$(PYBOY_RUN) scripts/test_riftwild_hook_gaps.py
 	$(PYBOY_RUN) scripts/test_antidote.py
 	$(PYBOY_RUN) scripts/test_status_floor.py
 	$(PYBOY_RUN) scripts/test_riftwild_trader_wares.py

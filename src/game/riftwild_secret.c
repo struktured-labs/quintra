@@ -268,14 +268,21 @@ void riftwild_secret_stamp_field(void) BANKED {
         put(3, 3, done ? BGT_FLOOR : BGT_WILD_STONE);
         break;
     case RS_ISLAND:
-    case RS_CHASM:
         // A one-tile moat ring round the 3x3 island: the outer ring stays
         // floor so the field keeps its open ground (test_riftwild_tiles).
         for (y = 1; y < 6; ++y)
             for (x = 1; x < 6; ++x)
                 if (x < 2 || x > 4 || y < 2 || y > 4)
-                    put(x, y, cur_kind == RS_ISLAND
-                        ? BGT_WILD_WATER : BGT_WILD_HOLE);
+                    put(x, y, BGT_WILD_WATER);
+        put(3, 3, BGT_FLOOR);
+        break;
+    case RS_CHASM:
+        // #1267: a 5x5 black pit with one standing stone of floor in it, a
+        // two-tile gap on every side: the Hook's (or Corvin's) island, not
+        // a ring to step over. The outer ring stays floor, as above.
+        for (y = 1; y < 6; ++y)
+            for (x = 1; x < 6; ++x)
+                put(x, y, BGT_WILD_HOLE);
         put(3, 3, BGT_FLOOR);
         break;
     case RS_POCKET:

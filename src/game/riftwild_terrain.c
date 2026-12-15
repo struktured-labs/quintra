@@ -209,7 +209,12 @@ void riftwild_terrain_apply(u8 seed_low) BANKED {
             BGT_WILD_MOUNTAIN, base);
         stamp_land((u8)(18 + ((salt >> 2) & 7)), 22, 7, 4,
             BGT_WILD_MOUNTAIN, base);
-        stamp_land((u8)(22 + ((salt >> 5) & 3)), 5, 3, 3,
+        // #1267: a broad sinkhole field with a fissure running down from
+        // it, not a 3x3 patch to step round. Trail tiles are PATH, which a
+        // stamp never writes, so they bridge it.
+        stamp_land((u8)(22 + ((salt >> 5) & 3)), 6, 7, 4,
+            BGT_WILD_HOLE, base);
+        stamp_land((u8)(20 + ((salt >> 5) & 3)), 12, 4, 3,
             BGT_WILD_HOLE, base);
     } else if (zone == 3) {
         // Riverplain: a connected meander and broad central lake. PATH cells
@@ -235,6 +240,8 @@ void riftwild_terrain_apply(u8 seed_low) BANKED {
             BGT_WILD_WATER, base);
         stamp_land((u8)(20 + ((salt >> 3) & 7)), 21, 6, 5,
             BGT_WILD_REEDS, base);
+        // #1267: the Mire keeps its 3x3: its pools and reeds already hold
+        // it near the open-ground floor (test_riftwild_tiles, field 29).
         stamp_land((u8)(5 + ((salt >> 6) & 3)), 24, 3, 3,
             BGT_WILD_HOLE, base);
         stamp_land((u8)(22 + ((salt >> 1) & 3)), 6, 3, 3,
@@ -243,7 +250,10 @@ void riftwild_terrain_apply(u8 seed_low) BANKED {
         // Sunscar: open sand, a broken canyon, mountain teeth, and one oasis.
         stamp_land((u8)(5 + (salt & 7)), 7, 6, 3,
             BGT_WILD_MOUNTAIN, base);
-        stamp_land((u8)(18 + ((salt >> 3) & 7)), 22, 7, 3,
+        // #1267: the broken canyon is a wide black rift, not a crack.
+        stamp_land((u8)(18 + ((salt >> 3) & 7)), 22, 8, 4,
+            BGT_WILD_HOLE, base);
+        stamp_land((u8)(12 + ((salt >> 3) & 3)), 18, 4, 2,
             BGT_WILD_HOLE, base);
         stamp_land(24, 7, 4, 3, BGT_WILD_WATER, base);
         stamp_land(24, 7, 5, 4, BGT_WILD_FLOWER, base);
@@ -261,6 +271,16 @@ void riftwild_terrain_apply(u8 seed_low) BANKED {
     }
     carve_edge_mouths(terrain_edges(run_state.world_screen), base);
     riftwild_den_stamp_field();   // hidden den clearing, after all terrain
+    // #1267: a SCAR den (the only stamp with a pillar on a sinkhole-ringed
+    // island) becomes a 7x7 black pit with only the stair tile standing:
+    // three tiles of sinkhole on every side, not a ring to step over. Here,
+    // not in riftwild_den.c: bank 18 is at its floor.
+    if (world_tile(23, 21) == BGT_PILLAR
+        && world_tile(21, 19) == BGT_WILD_HOLE)
+        for (y = 21; y <= 23; ++y)
+            for (x = 23; x <= 25; ++x)
+                if (x != RIFT_DEN_TELL_X || y != RIFT_DEN_TELL_Y)
+                    world_put(x, y, BGT_WILD_HOLE);
     riftwild_secret_stamp_field();   // the field secret, after the den pass
     if (arch) riftwild_arch_ring(base);
     riftwild_chart_record();      // the Compass terrain chart (#291)
