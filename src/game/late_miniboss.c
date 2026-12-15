@@ -162,6 +162,7 @@ u8 late_mb_live;
 // its stack floor.
 static u8 late_mb_oam_hi;
 #define LMB_ART_DIRTY 0x80
+void reaper_pose_load(u8 pose) BANKED;   // render/reaper_gen.c
 
 extern u8 entity_oam_high;
 extern u8 entity_anim_counter;
@@ -276,8 +277,12 @@ void late_miniboss_convert(void) BANKED {
     late_mb_oam_hi = 0;                 // room entry cleared OAM 4..39
     // Bank 1 only: the bank-0 SPR_BOSS_BIG range may already hold this
     // room's return champion, uploaded before the spawns are repaired.
-    // The hydra (stage index 7) is the only late Colossus with bank-1 art.
+    // The hydra (stage index 7) and, since #1306, the tall Duskharrow
+    // (stage index 5, bank-1 OBJ 40..59) are the late Colossi with bank-1
+    // art. The Duskharrow's arrival fold rewrites its tiles anyway; the
+    // reload keeps that from being load-bearing.
     if (i && run_state.bosses_beaten == 7) large_boss_load(7);
+    else if (i && run_state.bosses_beaten == 5) reaper_pose_load(255);
     if (run_state.bosses_beaten >= 9) return;
     type = late_mb_stage_type[run_state.bosses_beaten];
     if (type == 0xFF || !run_state_is_miniboss()) return;

@@ -860,8 +860,9 @@ void oam_cap_apply(void) BANKED {
         else if (a0 <= blo && a1 > blo) blo = a1 < bhi ? a1 : bhi;
     }
     hi = (u8)(oam_cap_boss_hi - oam_cap_boss_lo);
-    if (oam_cap_boss_hi && (hi == 16 || hi == 9) && blo == oam_cap_boss_lo) {
-        w = hi == 16 ? 4 : 3;
+    // 16: a 4x4 body; 20: the tall 4x5 Duskharrow (#1306); 9: a 3x3 one.
+    if (oam_cap_boss_hi && (hi == 16 || hi == 20 || hi == 9) && blo == oam_cap_boss_lo) {
+        w = hi == 9 ? 3 : 4;
         hi = (u8)((u8)(bhi - blo) / w);
         if (hi) grid(blo, w, hi);
     }

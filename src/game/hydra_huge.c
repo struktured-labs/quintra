@@ -240,8 +240,9 @@ static u8 put_obj(u8 oam, u8 tile, u8 prop, i16 x, i16 y) {
     return (u8)(oam + 1);
 }
 
-// Per living head: 4 neck segments from its root to the head, then the
-// 16x16 head. 8 OBJ a head, 24 at most.
+// Per living head: 3 neck segments from its root to the head, then the
+// 16x16 head. 7 OBJ a head, 21 at most: with 4 segments (24 OBJ) 8.3% of
+// hostile shot-frames went undrawn under the OBJ cap (#1306).
 u8 hydra_huge_draw(u8 oam) BANKED {
     entity_t *e = &entities[large_boss_index];
     u8 i, k, tile, prop = (u8)(e->palette | 8);
@@ -262,11 +263,11 @@ u8 hydra_huge_draw(u8 oam) BANKED {
         ry = HH_ROOT_Y;
         dx = hx + 4 - rx;
         dy = hy - 4 - ry;
-        for (k = 0; k < 4; ++k) {
+        // At 0, 3/8 and 3/4 of the way to the head.
+        for (k = 0; k < 3; ++k) {
             i16 sx = rx, sy = ry;
-            if (k == 1) { sx += dx >> 2; sy += dy >> 2; }
-            else if (k == 2) { sx += dx >> 1; sy += dy >> 1; }
-            else if (k == 3) { sx += dx - (dx >> 2); sy += dy - (dy >> 2); }
+            if (k == 1) { sx += (dx >> 2) + (dx >> 3); sy += (dy >> 2) + (dy >> 3); }
+            else if (k == 2) { sx += dx - (dx >> 2); sy += dy - (dy >> 2); }
             oam = put_obj(oam, HH_NECK_TILE, prop, sx + ox, sy + oy);
         }
         tile = (h[HH_HS] == HH_LUNGE || h[HH_HS] == HH_BITE)
