@@ -7,6 +7,8 @@ source grants max HP again, or the regional vault stops paying one:
   * A Colossus kill leaves its class relic and no heart container, for every
     hero (no class pool holds the Iron Heart either).
   * A director boon pair never offers the Iron Heart, across the whole pool.
+  * The first dungeon hidden vault of a region pays a heart container in
+    place of its stat relic; once taken, later hidden vaults pay the relic.
   * The Riftwild regional vault pays a heart container that waits until it
     is taken (leaving first does not lose it), adds 2 max HP when taken, and
     is gone for the region after that.
@@ -177,12 +179,90 @@ def check_vault():
         pb.stop(save=False)
 
 
+HEARTS_HI = RS + 24           # run_state.rift_sigils high byte (u16 at +23)
+HIDDEN_HEART_R0 = 0x20        # bit 13: region 0's hidden-vault heart taken
+HIDDEN_HEART_MARK = 0x10      # PICKUP_HIDDEN_HEART_MARK in ai_data[7]
+
+
+def enter_hidden_vault(pre_taken):
+    """Walk through an invisible north door into its cache (the walk-secret
+    path of test_hidden_secrets.py) in stage 1, region 0, and report the
+    hoard. pre_taken marks region 0's hidden heart as already taken."""
+    import test_hidden_secrets as hs
+    out = {}
+
+    def probe(pb, _tiles):
+        hs.clear_board(pb)
+        if pre_taken:
+            pb.memory[HEARTS_HI] |= HIDDEN_HEART_R0
+        else:
+            pb.memory[HEARTS_HI] &= 0xFF ^ HIDDEN_HEART_R0
+        pb.memory[hs.KIND] = 2
+        pb.memory[hs.SECRET_BIT] = 0x20
+        pb.memory[hs.SX], pb.memory[hs.SY] = 10, 0
+        pb.memory[hs.SX2], pb.memory[hs.SY2] = 11, 0
+        pb.memory[hs.TM + 10] = pb.memory[hs.TM + 11] = hs.BGT_WALL
+        hs.put16(pb, PL + 9, 80)
+        hs.put16(pb, PL + 11, 0)
+        pb.button_press("up")
+        for _ in range(120):
+            pb.tick()
+            if pb.memory[RS + 13] == 2:
+                break
+        pb.button_release("up")
+        assert pb.memory[RS + 13] == 2, "the invisible door did not enter its cache"
+        tick(pb, 20)
+        items = [(a, pb.memory[a + 18]) for a in pickups(pb, PICKUP_ITEM)]
+        out["items"] = [i for _, i in items]
+        hearts = [a for a, i in items if i == IRON_HEART]
+        out["hearts"] = len(hearts)
+        if hearts and not pre_taken:
+            a = hearts[0]
+            out["marked"] = bool(pb.memory[a + 24] & HIDDEN_HEART_MARK)  # ai_data[7]
+            x, y = pb.memory[a + 3], pb.memory[a + 7]
+            pb.memory[PL + 1] = 8
+            pb.memory[PL + 2] = 5
+            for _ in range(40):
+                hs.put16(pb, PL + 9, max(0, x - 4))
+                hs.put16(pb, PL + 11, max(0, y - 6))
+                pb.tick()
+                if not pb.memory[a + 1] & 1:
+                    break
+            tick(pb, 4)
+            out["taken"] = not pb.memory[a + 1] & 1
+            out["hp"] = (pb.memory[PL + 1], pb.memory[PL + 2])
+            out["bit"] = bool(pb.memory[HEARTS_HI] & HIDDEN_HEART_R0)
+
+    seed = 0x5EC2E7
+    hs.generated_room(0, seed, probe=probe,
+                      local_room=hs.archetype_sample_cell(0, seed))
+    return out
+
+
+def check_hidden_vault():
+    first = enter_hidden_vault(pre_taken=False)
+    assert first["hearts"] == 1, (
+        f"the region's first hidden vault paid no heart container: {first['items']}")
+    assert first["taken"] and first["hp"] == (10, 7), (
+        f"the hidden-vault heart gave {first.get('hp')}, expected (10, 7)")
+    assert first["marked"], "the hidden-vault heart lacks its region mark"
+    assert first["bit"], "taking the hidden-vault heart did not spend the region's bit"
+    later = enter_hidden_vault(pre_taken=True)
+    assert later["hearts"] == 0, (
+        f"a later hidden vault paid a second heart: {later['items']}")
+    relics = [i for i in later["items"] if 10 <= i <= 19]
+    assert len(relics) == 1, f"a later hidden vault lost its stat relic: {later['items']}"
+    return first["items"], later["items"]
+
+
 def main():
     relics = check_colossus()
     boons = check_boons()
     vault = check_vault()
+    hidden = check_hidden_vault()
     print(f"[heart-sources] PASS Colossus relics {relics} (no heart); boons "
-          f"{sorted(boons)} only; regional vault {vault} pays the heart (8->10)")
+          f"{sorted(boons)} only; regional vault {vault} pays the heart (8->10); "
+          f"hidden vaults: first {hidden[0]}, later {hidden[1]}")
 
 
 if __name__ == "__main__":

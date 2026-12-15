@@ -254,10 +254,14 @@ u8 pickup_iron_heart_overflow(u8 idx) BANKED {
     u8 item_idx = entities[idx].ai_data[1];
     if (item_idx >= N_ITEMS || items[item_idx].id != ITEM_ID_IRON_HEART)
         return 0;
-    if ((entities[idx].ai_data[7] & PICKUP_VAULT_HEART_MARK)
-        && (player.hp_max < HP_CAP || player.hp < player.hp_max))
-        run_state.stage_perks |= (u16)RUN_VAULT_HEART_HI(
-            run_state.riftwild_region) << 8;
+    if (player.hp_max < HP_CAP || player.hp < player.hp_max) {
+        if (entities[idx].ai_data[7] & PICKUP_VAULT_HEART_MARK)
+            run_state.rift_sigils |= (u16)RUN_VAULT_HEART_HI(
+                run_state.riftwild_region) << 8;
+        if (entities[idx].ai_data[7] & PICKUP_HIDDEN_HEART_MARK)
+            run_state.rift_sigils |= (u16)RUN_HIDDEN_HEART_HI(
+                RUN_DUNGEON_REGION()) << 8;
+    }
     if (player.hp_max < HP_CAP || player.hp >= player.hp_max
         || STATUS_PLAYER_HEALING_BLOCKED()) return 0;
     hp = (u8)(player.hp + 2);

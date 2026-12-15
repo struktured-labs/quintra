@@ -49,6 +49,8 @@
 // The Riftwild regional vault's heart container (#1276): taking it, not
 // generating the vault, spends the region's heart (RUN_VAULT_HEART_*).
 #define PICKUP_VAULT_HEART_MARK 0x20
+// The region's first dungeon hidden-vault heart (#1276), the same way.
+#define PICKUP_HIDDEN_HEART_MARK 0x10
 
 // Shop ware kinds
 #define WARE_HEART   0   // +2 HP refill, 10 coins

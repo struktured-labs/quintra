@@ -1193,7 +1193,10 @@ void procgen_generate_room_body(void) BANKED {
             room_tilemap[7][6]  = BGT_CRYSTAL; room_tilemap[9][6]  = BGT_CRYSTAL;
             room_tilemap[7][13] = BGT_CRYSTAL; room_tilemap[9][13] = BGT_CRYSTAL;
             // The hoard: hearts, a stat item, a coin shower, and a
-            // 50% chance of a weapon orb to reroute the build.
+            // 50% chance of a weapon orb to reroute the build. The first
+            // hidden vault of a region (#1276) pays a heart container in
+            // place of the stat item until the hero takes it. The relic
+            // roll's draw stays, so later rolls do not shift.
             pickup_spawn(PICKUP_HEART_HALF, FIX8(72), FIX8(56));
             pickup_spawn(PICKUP_HEART_HALF, FIX8(88), FIX8(56));
             pickup_spawn(PICKUP_COIN_5,     FIX8(72), FIX8(72));
@@ -1201,7 +1204,14 @@ void procgen_generate_room_body(void) BANKED {
             pickup_spawn(PICKUP_COIN_1,     FIX8(64), FIX8(64));
             pickup_spawn(PICKUP_COIN_1,     FIX8(96), FIX8(64));
             pickup_spawn(PICKUP_COIN_1,     FIX8(80), FIX8(48));
-            pickup_spawn_item(pickup_roll_stat_relic(), FIX8(80), FIX8(64));
+            i = pickup_roll_stat_relic();
+            if (!RUN_HIDDEN_HEART_TAKEN()) {
+                i = pickup_spawn_item(ITEM_INDEX_IRON_HEART, FIX8(80), FIX8(64));
+                if (i != 0xFF)
+                    entities[i].ai_data[7] |= PICKUP_HIDDEN_HEART_MARK;
+            } else {
+                pickup_spawn_item(i, FIX8(80), FIX8(64));
+            }
             pickup_spawn_item((u8)(22 + rng_range(3)), FIX8(56), FIX8(80));
             if (rng_next_u8() & 1) {
                 u8 w = pickup_weapon_from_roll(rng_range(pickup_weapon_count()));
