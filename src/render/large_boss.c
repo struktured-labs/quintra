@@ -8,6 +8,7 @@
 #include "game/mire_roots.h"
 #include "game/golem_huge.h"
 #include "game/boss_arena.h"
+#include "game/hydra_huge.h"
 
 u8 large_boss_index = 255;
 u8 large_boss_oam_base, large_boss_oam_y, large_boss_oam_rows;
@@ -18,6 +19,7 @@ u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED {
     if(boss->ai_data[2]==GOLEM_SKIN)
         return shot->x+(shot->hitbox>>4)>GH_PX_X && shot->x<GH_PX_X+GH_PX_W
             && shot->y+(shot->hitbox&15)>GH_PX_Y && shot->y<GH_PX_Y+GH_PX_H;
+    if(boss->ai_data[2]==HYDRA_SKIN) return hydra_huge_shot(shot);
     if(boss->ai_data[2]==4) {x+=4;y-=4;w=24;h=40;}
     else {x-=4;y+=4;}
     return shot->x+(shot->hitbox>>4)>x && shot->x<x+w
@@ -31,6 +33,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED {
     // the contact walk, so that walk keeps main's code.
     if (ARENA_BODY) return boss_arena_touches_player();
     if(boss->ai_data[2]==GOLEM_SKIN) return golem_huge_contact();
+    if(boss->ai_data[2]==HYDRA_SKIN) return hydra_huge_contact();
     if(boss->ai_data[2]==4) {y-=6;h=36;}
     else {x-=6;w=36;}
     return player.x+11>x && player.x+5<x+w
@@ -67,6 +70,7 @@ u8 large_boss_draw(u8 oam) BANKED {
     // FX fill these cells, and a grid kept for them held 11 on a line
     // (stage-5 Hydra off the left edge, lane1 QA sweep, room 110).
     if (e->ai_data[2]==GOLEM_SKIN) return golem_huge_draw(oam);
+    if (e->ai_data[2]==HYDRA_SKIN) return hydra_huge_draw(oam);
     if (!(e->flags&EF_ON_SCREEN)) { large_boss_oam_base=255; return oam; }
     width=e->ai_data[2]==4 ? 4:6;
     height=e->ai_data[2]==4 ? 6:4;

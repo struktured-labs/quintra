@@ -269,6 +269,6 @@ u8 pickup_iron_heart_overflow(u8 idx) BANKED {
     hud_redraw_hp();
     hud_show_stat_max(STAT_HP);
     hud_show_heal(2);
-    sfx_play(SFX_HEART);
+    sfx_play_cue(SFX_CUE_HEART_UP);   // a heart container, even at the cap
     return 1;
 }

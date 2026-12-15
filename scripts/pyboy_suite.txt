@@ -67,6 +67,7 @@ scripts/test_claw_forms.py
 scripts/test_colossal_cinder.py
 scripts/test_colossal_crystal.py
 scripts/test_huge_golem.py
+scripts/test_huge_hydra.py
 scripts/test_colossal_hydra.py
 scripts/test_colossal_mire.py
 scripts/test_colossal_reaper.py
@@ -154,6 +155,7 @@ scripts/test_frost_lancer.py
 scripts/test_full_mp_hud.py
 scripts/test_gameover.py
 scripts/test_heart_pickup.py
+scripts/test_pickup_sfx.py
 scripts/test_hero_gear_word.py
 scripts/test_hero_walk_dirs.py
 scripts/test_hornet_swarm.py
@@ -352,3 +354,4 @@ scripts/test_hookshot_strike.py
 scripts/test_splash_credits.py
 scripts/test_boss_arena_camera.py
 scripts/test_boss_arena_body.py
+scripts/test_boss_arena_cues.py

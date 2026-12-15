@@ -23,6 +23,7 @@
 #include "game/projectile.h"
 #include "game/boss_phase.h"
 #include "game/golem_huge.h"
+#include "game/hydra_huge.h"
 #include "game/mire_roots.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -538,6 +539,7 @@ static void boss_tick(entity_t *e) {
         // The phase-change stagger holds the core, not a fist mid-attack: a
         // frozen sweep or landed fist would keep hurting for 40 frames.
         if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, 1);
+        else if (e->ai_data[2] == HYDRA_SKIN) hydra_huge_tick(e, 1);
         return;
     }
 
@@ -574,8 +576,10 @@ static void boss_tick(entity_t *e) {
         u8 busy = colossus_signature_tick(e);
         // #1306: the huge Golem's fists keep moving through a signature;
         // they only hold back a new attack until it has fired.
-        if ((e->ai_data[3] & 1) && e->ai_data[2] == GOLEM_SKIN)
-            golem_huge_tick(e, busy);
+        if (e->ai_data[3] & 1) {
+            if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, busy);
+            else if (e->ai_data[2] == HYDRA_SKIN) hydra_huge_tick(e, busy);
+        }
         if (busy) return;
     }
 

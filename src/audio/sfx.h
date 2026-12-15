@@ -41,7 +41,22 @@ enum {
     SFX_REWARD_UNLOCK,
 };
 
+// Pickup, puzzle-step and menu voices (#1296, cue_sfx.c). SFX_COIN is for
+// money only: everything else that used to borrow it plays one of these.
+enum {
+    SFX_CUE_HEART_UP = 0,   // Iron Heart / heart container
+    SFX_CUE_KEY,            // a key tool (Boomerang, Hookshot, ...)
+    SFX_CUE_SECRET,         // a secret relic
+    SFX_CUE_STEP,           // a puzzle step (pedestal charge, ferry load)
+    SFX_CUE_CONFIRM,        // menu confirm
+    SFX_CUE_CANCEL,         // menu cancel / back / close
+    SFX_CUE_CURSOR,         // menu cursor move or toggle
+};
+
 void sfx_play(u8 id);
+void sfx_play_cue(u8 kind) BANKED;
+// An item pickup: SFX_CUE_HEART_UP, SFX_CUE_KEY, else the relic voice.
+void sfx_play_item(u8 item_index) BANKED;
 // Banked, low-frequency variants keep weapon/equipment identity out of the
 // precious always-mapped audio dispatcher.
 void sfx_play_weapon(u8 projectile_kind) BANKED;

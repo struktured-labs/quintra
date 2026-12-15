@@ -399,7 +399,7 @@ static void pickups_step(void) {
             ferry_held |= bit;
             ferry_ped &= (u8)~bit;
             ferry_dirty = 1;
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_STEP);
         }
         break;
     }
@@ -410,7 +410,7 @@ static void pickups_step(void) {
             rime_charge = 1;
             ferry_dirty = 1;
             ferry_hinted = 0;
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_STEP);
             // LURE, then START: the same pair a new B item shows.
             hud_show_word(NW_LURE);
             hint_start();

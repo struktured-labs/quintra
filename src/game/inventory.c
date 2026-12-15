@@ -288,7 +288,7 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
         if (inventory_page == 4) {
             u8 aim = inventory_aim_tick(pressed);
             if (aim == 1) {
-                sfx_play(SFX_COIN);
+                sfx_play_cue(SFX_CUE_CONFIRM);
                 room_request_resume();
                 return SCREEN_ROOM;
             }
@@ -312,7 +312,7 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
         }
         if (inventory_page == 3) {
             if (pressed & (J_START | J_B)) {
-                sfx_play(SFX_COIN);
+                sfx_play_cue(SFX_CUE_CANCEL);
                 room_request_resume();
                 return SCREEN_ROOM;
             }
@@ -333,7 +333,7 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
         }
         if (inventory_page == 2) {
             if (pressed & (J_START | J_B)) {
-                sfx_play(SFX_COIN);
+                sfx_play_cue(SFX_CUE_CANCEL);
                 room_request_resume();
                 return SCREEN_ROOM;
             }
@@ -346,7 +346,7 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
         }
         gear_action = inventory_waygear_tick(pressed);
         if (gear_action == INVENTORY_WAYGEAR_EXIT) {
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_CANCEL);
             room_request_resume();
             return SCREEN_ROOM;
         }
@@ -358,7 +358,7 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
         return SCREEN_SELF;
     }
     if (pressed & (J_START | J_B)) {
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_CANCEL);
         room_request_resume();
         return SCREEN_ROOM;
     }

@@ -2,8 +2,8 @@
 """Live-ROM contract (#741): a large Colossus never draws into the south
 wall row or the HUD.
 
-large_boss_draw places the Spider (stage 4), Mire (stage 5) and Blood Hydra
-(stage 8) art from the entity, and movement only clears the hitbox, so a
+large_boss_draw places the Spider (stage 4) and Mire (stage 5) art from the
+entity (the Blood Hydra, stage 8, was one until #1306 made it a BG coil), and movement only clears the hitbox, so a
 boss standing on the south edge used to draw its bottom row over the wall
 row and 1 px into the HUD window. The draw now lifts the art (never the
 entity) so its bottom row ends where the wall row begins.
@@ -29,7 +29,9 @@ from make_stage_states import (advance_to_boss, advance_to_sanctuary,  # noqa: E
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM",
                          ROOT / "rom/working/quintra.gbc")).resolve()
-STAGES = {3: "Spider", 4: "Mire", 7: "Blood Hydra"}
+# #1306: the Blood Hydra (7) is a BG coil with sprite heads, not a sprite
+# body; test_huge_hydra.py covers it.
+STAGES = {3: "Spider", 4: "Mire"}
 
 failures = []
 

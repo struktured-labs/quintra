@@ -31,6 +31,7 @@
 #include "game/stat_curve.h"
 #include "game/enemy_curve.h"
 #include "game/golem_huge.h"
+#include "game/hydra_huge.h"
 
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
 // and Easy); the average-tier pilot could not win them.
@@ -550,6 +551,7 @@ void procgen_generate_room_body(void) BANKED {
     procgen_current_room_is_boss = is_boss_room;
     ARENA_ON = 0;   // a scrolling boss arena (#1301) begins with its boss
     ARENA_BODY = 0;
+    ARENA_CUE(0)[2] = ARENA_CUE(1)[2] = 0;
     // Resolve every progression role against the seed-folded maze before a
     // room shape, enemy, puzzle, or lore fixture asks what this cell means.
     mission_graph_ensure();
@@ -1468,6 +1470,7 @@ void procgen_generate_room_body(void) BANKED {
                     entities[idx].ai_data[3]  = 1;              // giant flag
                     entities[idx].ai_data[2]  = skin;          // boss attack pattern
                     if (skin == GOLEM_SKIN) golem_huge_spawn(&entities[idx]);
+                    else if (skin == HYDRA_SKIN) hydra_huge_spawn(&entities[idx]);
                     if (skin == 0) {
                         // Begin in the middle Crystal well. Its movement bank
                         // subsequently jumps among x=24/96/176 across the

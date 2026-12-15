@@ -67,6 +67,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   #925): built and read only inside one shot sweep
 //                   (combat_player_shots), which never builds a room, and
 //                   dropped before every hit, whose reward snap may flood
+//   bytes 608..613  also the boss arena's threat cues (boss_arena.h, #1301):
+//                   set only in a boss room (never a Kennel) and cleared on
+//                   every room build; the Kennel rebuilds them on entry
 //   bytes 608..619  the Kite Kennel's room state (kite_room.h, #995): the
 //                   flood never queues past byte 607 and the fit maps run
 //                   only in Riftwild builds, which never host a Kennel;
@@ -80,9 +83,10 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   #1301): set by boss_arena_begin in a boss room and
 //                   cleared on every boss-room entry; a Riftwild room (the
 //                   fit maps' only user) is never a boss room
-//   bytes 646..659  the huge Golem's fists, glow clock, tile-load and statue flags
-//                   (golem_huge.h, #1306): written by golem_huge_spawn when
-//                   the stage-6 Colossus spawns and read only while it lives;
+//   bytes 646..666  the huge Golem's / Hydra's parts, statue flag and box,
+//                   clock and tile-load flag
+//                   (golem_huge.h, hydra_huge.h, #1306): written when the
+//                   stage-6 or stage-7 Colossus spawns and read only while it lives;
 //                   above byte 607 the flood never queues, and the Riftwild
 //                   fit maps never build a Colossus arena
 //   bytes 668..671  the boss arena's part body (boss_arena.h, #1301): past

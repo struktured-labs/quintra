@@ -270,27 +270,27 @@ screen_id_t class_select_tick(u8 keys, u8 pressed) {
         else
             class_select_cursor--;
         refresh();
-        sfx_play(SFX_HIT);          // soft move blip
+        sfx_play_cue(SFX_CUE_CURSOR);          // soft move blip
     } else if (pressed & J_DOWN) {
         class_select_cursor++;
         if (class_select_cursor >= N_CLASSES) class_select_cursor = 0;
         refresh();
-        sfx_play(SFX_HIT);
+        sfx_play_cue(SFX_CUE_CURSOR);
     }
 
     if (pressed & J_SELECT) {
         class_select_easy_mode = class_select_easy_mode ? 0 : 1;
         refresh();
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_CURSOR);
     }
 
     if (pressed & J_A) {
-        sfx_play(SFX_COIN);         // confirm
+        sfx_play_cue(SFX_CUE_CONFIRM);         // confirm
         player_init_from_class(class_select_cursor);
         return SCREEN_RUN_INIT;
     }
     if (pressed & J_B) {
-        sfx_play(SFX_HURT);         // cancel
+        sfx_play_cue(SFX_CUE_CANCEL);         // cancel
         return SCREEN_TITLE;
     }
     return SCREEN_SELF;

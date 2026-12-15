@@ -130,7 +130,7 @@ void crux_tick(void) BANKED {
     if (inside && !rime_charge && !room_freeze_beats
         && hero_on(PX(CRUX_PED_X), PY(CRUX_PED_Y))) {
         rime_charge = 1;
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_STEP);
     }
 
     if (!crux_key && hero_on(PX(CRUX_KEY_X), PY(CRUX_KEY_Y))) {

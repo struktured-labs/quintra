@@ -367,6 +367,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_colossal_reaper.py
 	uv run --quiet --with pillow python scripts/gen_golem_huge_art.py --check
 	$(PYBOY_RUN) scripts/test_huge_golem.py
+	uv run --quiet --with pillow python scripts/gen_hydra_huge_art.py --check
+	$(PYBOY_RUN) scripts/test_huge_hydra.py
 	$(PYBOY_RUN) scripts/test_colossal_hydra.py
 	$(PYBOY_RUN) scripts/test_colossal_void.py
 	$(PYBOY_RUN) scripts/test_finale_acts.py
@@ -448,6 +450,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_damage_hud.py
 	uv run --quiet --with pyboy python scripts/test_corvin_hp_bar.py
 	uv run --quiet --with pyboy python scripts/test_heart_pickup.py
+	uv run --quiet --with pyboy python scripts/test_pickup_sfx.py
 	$(PYBOY_RUN) scripts/test_text_plus.py
 	$(PYBOY_RUN) scripts/test_hud_hearts_agree.py
 	$(PYBOY_RUN) scripts/test_pickup_reachability.py

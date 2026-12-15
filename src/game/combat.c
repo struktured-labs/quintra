@@ -500,10 +500,11 @@ static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
     } else if (hexa_boss_active && j == hexa_core_entity) {
         if (!hexa_shot_overlap(shot)) return 0;
     } else if (j == large_boss_index) {
-        // #1306: the huge Golem is hit anywhere on its statue. Tested here,
+        // #1306: the huge Golem is hit anywhere on its statue and the huge
+        // Hydra on a living head (large_boss_shot_overlap). Tested here,
         // not in boss_box_overlap: a branch there made SDCC spill the hot
         // box test (214 -> 310 asm lines; test_arena_frame_time pins it).
-        if (ej->ai_data[2] == GOLEM_SKIN) {
+        if (ej->ai_data[2] == GOLEM_SKIN || ej->ai_data[2] == HYDRA_SKIN) {
             if (!large_boss_shot_overlap(shot, ej)) return 0;
         } else if (!boss_box_overlap(shot, ej)) return 0;
     } else if (combat_shot_misses(ej)) return 0;
@@ -570,7 +571,8 @@ static void combat_resolve_ordinary(entity_t *shot, u8 i, u8 *giant_hits) {
         if (hexa_boss_active && j == hexa_core_entity) {
             if (!hexa_shot_overlap(shot)) continue;
         } else if (j == large_boss_index) {
-            if (ej->ai_data[2] == GOLEM_SKIN) {       // #1306, as above
+            if (ej->ai_data[2] == GOLEM_SKIN
+                || ej->ai_data[2] == HYDRA_SKIN) {   // #1306, as above
                 if (!large_boss_shot_overlap(shot, ej)) continue;
             } else if (!boss_box_overlap(shot, ej)) continue;
         }

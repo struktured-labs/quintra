@@ -17,6 +17,7 @@
 #include "game/enemy_ai.h"
 #include "generated/enemies.h"
 #include "game/golem_huge.h"
+#include "game/hydra_huge.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -85,16 +86,23 @@ void golem_huge_stamp(void) BANKED {
     u8 x, y, i, t = gh_torso_count;
     const u8 *src = gh_torso_tiles;
     // Still standing after the kill, until the hero leaves: a redraw in the
-    // same arena (the Pack closing) keeps the statue as scenery.
+    // same arena (the Pack closing) keeps the body as scenery.
     if (!procgen_current_room_is_boss) { gh_statue = 0; return; }
-    if (golem_huge_find()) {
+    i = golem_huge_find();
+    if (i) {
         gh_statue = GH_STATUE_UP;
         gh_statue_room = run_state.room_counter;
+        gh_statue_skin = i;
     } else if (gh_statue != GH_STATUE_UP
                || gh_statue_room != run_state.room_counter) {
         gh_statue = 0;
         return;
     }
+    if (gh_statue_skin == HYDRA_SKIN) { hydra_huge_stamp(); return; }
+    gh_box_x = GH_X0;
+    gh_box_y = GH_Y0;
+    gh_box_w = GH_W;
+    gh_box_h = GH_H;
     // Upload in id order: 40..54, 9..20, 55..63 (gen_golem_huge_art.py).
     VBK_REG = 1;
     set_bkg_data(40, t < 15 ? t : 15, src);
@@ -120,8 +128,8 @@ u8 golem_huge_find(void) BANKED {
     for (i = 0; i < MAX_ENTITIES; ++i, ++e)
         if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
             && e->ai_data[0] == ENEMY_STONE_SENTINEL && (e->ai_data[3] & 1)
-            && e->ai_data[2] == GOLEM_SKIN)
-            return 1;
+            && (e->ai_data[2] == GOLEM_SKIN || e->ai_data[2] == HYDRA_SKIN))
+            return e->ai_data[2];
     return 0;
 }
 
@@ -251,11 +259,15 @@ u8 golem_huge_contact(void) BANKED {
 
 // Two 16x16 fists, 8 OBJ, pinned by nothing: oam_cap charges them per cell.
 u8 golem_huge_draw(u8 oam) BANKED {
-    const entity_t *e = &entities[large_boss_index];
+    entity_t *e = &entities[large_boss_index];
     u8 i, tile, prop;
     const u8 *f;
     i16 x, y;
     large_boss_oam_base=255;
+    // The hit-flash / volley-tell counter counts down in the boss draw, and
+    // the tell (enemy_ai.c) re-arms only at 0. The fists keep their colours
+    // (the glow is the Golem's tell); only the count is kept here.
+    if(e->ai_data[7]) --e->ai_data[7];
     for(i=0;i<2;++i) {
         f=gh_fist(i);
         tile=((f[GH_FS]&0x7F)>=GH_DROP && (f[GH_FS]&0x7F)!=GH_RETURN) ? 44:40;
