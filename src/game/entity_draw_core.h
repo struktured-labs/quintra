@@ -26,6 +26,11 @@ if (boss_bar_on) oam = boss_bar_draw(oam);
 // cell (large boss, Hexa limbs, the bar) and the hero are never hidden.
 oam_cap_gen_lo = oam;
 oam_cap_boss_hi = 0;
+// #1294: a Blind hero sees about half the enemies only when they wink back
+// in. They are taken off screen for this pass alone, so both the C body and
+// the SM83 run scan skip them like asleep bodies with no per-enemy test;
+// blind_hide_end puts the flag back before anything else reads it.
+if (player_status_kind == QSTATUS_BLIND) blind_hide_begin();
 #ifdef ENTITY_DRAW_RUN
 edr_rot = (u8)(entity_anim_counter >> 1);
 #endif
@@ -179,4 +184,5 @@ while (i < entity_oam_high) {
     i++;
 }
 entity_oam_high = oam;
+if (player_status_kind == QSTATUS_BLIND) blind_hide_end();
 if (hexa_boss_active) hexa_boss_draw(4);

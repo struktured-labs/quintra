@@ -6,6 +6,9 @@
 #include "game/powerup.h"
 #include "game/run_state.h"
 #include "game/status.h"
+#include "game/entity.h"
+#include "render/hud.h"
+#include "render/tiles.h"
 
 BANKREF(status_tick_gate)
 
@@ -14,14 +17,35 @@ const u8 status_class_resist_kind[5] = {
     QSTATUS_BRITTLE,
     QSTATUS_BLIND,
     QSTATUS_BURN,
+    QSTATUS_BRITTLE   // #1294: was Poison, now Vespine's immunity below
+};
+
+/* #1294: one natural immunity per hero, never a boon (Regen, Haste).
+ * Wolfkin hunt by ear and scent (Blind), Sauran scales shed fire (Burn),
+ * Corvin keep their bearings aloft (Confusion), Picsean are at home in a
+ * drag that slows others (Slow), Vespine make venom (Poison). The identity
+ * resist above stays, a 50% shrug of a different status; Vespine's moved from
+ * Poison to Brittle (a chitin shell) so it is not dead under the immunity. */
+const u8 status_class_immune_kind[5] = {
+    QSTATUS_BLIND,
+    QSTATUS_BURN,
+    QSTATUS_CONFUSION,
+    QSTATUS_SLOW,
     QSTATUS_POISON
 };
 
-/* 0xFF = shrugged the identity ailment. Otherwise the duration after
+/* 0xFF = immune, or shrugged the identity ailment. Otherwise the duration after
  * the 25% cut, Easy half, 24-tick floor, and max re-apply. */
 u8 status_resist_adjust(u8 kind, u8 ticks) BANKED {
     u8 identity;
 
+    if (player.class_id < 5 && kind == status_class_immune_kind[player.class_id]) {
+        // A resist puff over the hero's head (the hero would cover one on
+        // its body) and the HUD word IMMUNE.
+        fx_spawn(SPR_FX_IMPACT, 2, (i16)(player.x + 4), (i16)(player.y - 7), 10);
+        hud_show_immune();
+        return 0xFF;
+    }
     identity = (player.class_id < 5)
         && (kind == status_class_resist_kind[player.class_id]);
     if (identity) {

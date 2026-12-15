@@ -70,6 +70,7 @@ enum {
 };
 
 extern u8 player_status_kind;
+extern u8 player_status_aux;   // Bleed steps; the Blind seed (#1294)
 // Confusion uses the shared 8-frame status beat. At 60 Hz that is
 // 23 beats = 3.067 s, 75 = 10 s, 150 = 20 s. Player applications roll
 // a triangular duration around 10 s, then clamp to this range. Easy

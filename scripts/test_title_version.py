@@ -162,6 +162,7 @@ def main():
         10: "A STAB SLASH DASH",
         11: "B HOMING FIRE + WARD",
         12: "TRAIT FAST MOVEMENT",
+        13: "IMMUNE BLIND",   # #1294 (was a blank separator)
         14: "HP8 MP4 AT2 DF1 SP5",
         16: "NORMAL  SEL FOR EASY",
         17: " A CHOOSE   B BACK",
@@ -178,10 +179,6 @@ def main():
                    for col in range(len(expected_row), 20)), (
             f"class-select row {row} left stale edge glyphs"
         )
-    for row in (13,):
-        assert all(pb.memory[0x9800 + row * 32 + col] == 0 for col in range(20)), (
-            f"class-select row {row} should be a blank separator"
-        )
 
     # Class select must own its attribute map: title gold, selected name
     # accent, ROLE label gold, role value accent, A/B/TRAIT labels gold.
@@ -197,6 +194,7 @@ def main():
     assert attrs(9, 6, 13) == [2] * 13, "role value not accent"
     assert attrs(10, 0, 1) == [1] and attrs(11, 0, 1) == [1]
     assert attrs(12, 0, 5) == [1] * 5, "TRAIT label not gold"
+    assert attrs(13, 0, 6) == [1] * 6, "IMMUNE label not gold"
     # HP/MP/AT/DF/SP letters gold, digits and spaces body white.
     stat = attrs(14, 0, 20)
     expected_stat = []
@@ -252,6 +250,7 @@ def main():
     pb.button("down")
     pb.tick(8)
 
+    row13_before = list(pb.memory[0x9800 + 13 * 32:0x9800 + 13 * 32 + 20])
     pb.button("select")
     pb.tick(8)
     easy_hint = font_tiles("EASY MORE HP FEW HEX")
@@ -259,8 +258,12 @@ def main():
                           0x9800 + 16 * 32 + len(easy_hint)]) == easy_hint, (
         "class-select SELECT did not switch the current-mode label to EASY"
     )
-    assert all(pb.memory[0x9800 + 13 * 32 + col] == 0 for col in range(20)), (
-        "class-select Easy page overwrote the blank separator at row 13"
+    # Row 13 is the highlighted hero's immunity line (#1294); the Easy
+    # page must leave it exactly as it was.
+    row13 = list(pb.memory[0x9800 + 13 * 32:0x9800 + 13 * 32 + 20])
+    assert row13[:7] == font_tiles("IMMUNE "), f"row 13 is not an immunity line: {row13}"
+    assert row13 == row13_before, (
+        f"class-select Easy page overwrote the immunity line at row 13: {row13}"
     )
 
     # A browser emulator may retain VRAM across cartridge reloads, and real
