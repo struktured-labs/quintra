@@ -33,7 +33,9 @@ weaving 48x32 sprite. Part A, the huge Golem
 
 - The heads take turns: one at a time aims (drifts over the hero, then
   holds still for 10 frames), lunges down to where the hero stood, bites
-  for 10 frames, and draws back. Only a lunging or biting head hurts on
+  for 10 frames, and draws back. Beside the coil a head also strikes up,
+  as high as the coil's top (#1367): a hero by its upper flanks, above
+  every rest, was out of every strike while the coil caught their shots. Only a lunging or biting head hurts on
   touch.
 - The coil is a body (#1352). A hero whose sprite overlaps the coil's art
   (the contact box's x span, the sprite's full height) takes Colossus body
