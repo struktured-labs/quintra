@@ -1526,6 +1526,30 @@ def reset_pilot() -> None:
     pilot_puzzles.reset()
 
 
+# #1152: dungeon trap pits (trap_hazards.c). Logical BG tile 5 drawn from
+# VRAM bank 1; in the Riftwild that bank-1 slot is atlas art, so only
+# dungeon rooms read it as a pit. The pilot routes round it as solid, but a
+# dodge-dash is not stopped by it: the feet centre crossing one is a fall.
+BGT_PIT = 5
+DASH_REACH = 24               # px: the ~20 px lunge, with a margin
+
+
+def dash_into_pit(obs: dict, pad: int) -> bool:
+    """True when a dash on `pad` would carry the feet centre over a pit."""
+    if obs.get("world_mode"):
+        return False
+    tiles, room_w, room_h = observation_grid(obs)
+    dx = (1 if pad & ACTION_RIGHT else 0) - (1 if pad & ACTION_LEFT else 0)
+    dy = (1 if pad & ACTION_DOWN else 0) - (1 if pad & ACTION_UP else 0)
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    for step in range(1, DASH_REACH + 1):
+        cx, cy = (fx + dx * step) // 8, (fy + dy * step) // 8
+        if (0 <= cx < room_w and 0 <= cy < room_h
+                and tiles[cy * room_w + cx] == BGT_PIT):
+            return True
+    return False
+
+
 def dash_macro(obs: dict, pad: int) -> None:
     """Queue the dodge-dash double tap (room.c: two presses of one axis
     within 12 loop passes; 14 i-frames and a ~20 px lunge). Each tap is
@@ -1779,7 +1803,8 @@ def controller_action(obs: dict, elapsed: int) -> int:
     Twice within the cartridge's tap window is a dodge-dash, and a ~20 px
     lunge from up to DASH_TRAVEL px out carried the hero through the entry
     door mid-fight (balance_rooms, stage 3 Corvin). Drop that re-press while
-    hostiles are alive; dashes queued by dash_macro are deliberate and kept.
+    hostiles are alive, or when it would lunge over a trap pit (#1152);
+    dashes queued by dash_macro are deliberate and kept.
     """
     if any(is_clear_hazard(enemy) for enemy in obs["hostiles"]):
         # #893: the nearest-target fight chased an immortal Bubble for 4000+
@@ -1816,8 +1841,12 @@ def controller_action(obs: dict, elapsed: int) -> int:
             recent = ((counter - last[1]) & 0xFFFF) <= DASH_TAP_PASSES
         else:
             recent = elapsed - last[0] <= DASH_TAP_WINDOW
-        if (not deliberate and obs["hostiles"] and recent
-                and steps_out_door(obs, bit, DOOR_EXIT_MARGIN + DASH_TRAVEL)):
+        # #1152: the same re-press beside a trap pit lunges over its lip
+        # (the lunge is not stopped there the way a wall stops it): a fall.
+        if (not deliberate and recent
+                and ((obs["hostiles"] and steps_out_door(
+                        obs, bit, DOOR_EXIT_MARGIN + DASH_TRAVEL))
+                     or dash_into_pit(obs, bit))):
             action &= ~bit
             if obs.get("world_mode") and not action & 0x0F:
                 # #883: on a field the same drop pinned the hero beside an
@@ -1907,6 +1936,10 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         if obs.get("world_mode") and steps_out_door(obs, pad, DASH_EXIT_MARGIN):
             # #883: the ~20 px lunge crossed a field's boundary path and
             # dropped the hero back onto the previous screen mid-fight.
+            pad = 0
+        if pad and dash_into_pit(obs, pad):
+            # #1152: a trap pit is open air, so the lunge does not stop at
+            # its lip the way it stops at a wall; the hero falls and dies.
             pad = 0
         dash_macro(obs, pad)
         if _dash["seq"]:
