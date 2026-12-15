@@ -5,8 +5,10 @@
     hero at full health with the #207 maximum: Wolfkin/Picsean/Vespine 8
     (Vespine 6 until #710), Sauran 10, Corvin (glass cannon, #214) 6
     half-hearts (all even: no trailing half container).
-  * Every Colossus leaves a heart container (an Iron Heart item pickup) next
-    to its relic. Collecting it below the cap adds 2 max HP and 2 HP.
+  * A heart container (an Iron Heart item pickup) adds 2 max HP and 2 HP
+    below the cap. Since #1276 they come from secrets, not a Colossus, so
+    the test turns the Colossus's relic pickup into one; the sources are
+    test_heart_sources.py's contract.
   * At the 16 half-heart cap the same container mends 2 HP instead.
 """
 import sys
@@ -87,11 +89,11 @@ def kill_colossus():
 
 
 def collect_heart(pb, hp_max, hp):
-    hearts = [h for h in items_near_boss(pb) if h[1] == IRON_HEART]
-    assert hearts, f"no heart container after the Colossus: {items_near_boss(pb)}"
-    # The container sits above the relic; with a Wolfkin Iron Heart relic
-    # roll both qualify, and either one is a heart container.
-    a, _, x, y = min(hearts, key=lambda h: h[3])
+    items = items_near_boss(pb)
+    assert len(items) == 1 and items[0][1] != IRON_HEART, (
+        f"#1276: a Colossus leaves its relic only: {items}")
+    a, _, x, y = items[0]
+    pb.memory[a + 18] = IRON_HEART       # a secret's heart container
     pb.memory[PL + 1] = hp_max
     pb.memory[PL + 2] = hp
     for _ in range(30):
@@ -128,7 +130,7 @@ def main():
     finally:
         pb.stop(save=False)
 
-    print(f"[starting-hearts] PASS starts {starts}; each Colossus heart container "
+    print(f"[starting-hearts] PASS starts {starts}; a heart container "
           f"adds 2 max HP (8->10) and mends 2 at the cap")
 
 

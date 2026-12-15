@@ -4,6 +4,8 @@
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/pickup.h"
+#include "game/run_state.h"
+#include "game/boss_rush.h"
 #include "game/room.h"
 #include "content.h"
 #include "core/rng.h"
@@ -24,10 +26,13 @@ void pickup_boss_spoils(fix8_t x, fix8_t y) BANKED {
     // guaranteed power curve...
     pickup_mark_persistent(pickup_spawn_item(pickup_boss_relic_for_class(),
         x + FIX8(4), y + FIX8(4)));
-    // ...and a heart container (#207): champions start at 3-5 hearts and
-    // climb toward the cap by stage. At the cap it mends two HP instead.
-    pickup_mark_persistent(pickup_spawn_item(ITEM_INDEX_IRON_HEART,
-        x + FIX8(4), y - FIX8(16)));
+    // No heart container in a run (#1276): max HP comes from secrets now
+    // (docs/balance/heart-sources.md), so a Colossus no longer walks the
+    // hero up to the cap by stage 5. A Boss Rush has no secrets, so it
+    // keeps its per-Colossus heart (#207).
+    if (rush_active)
+        pickup_mark_persistent(pickup_spawn_item(ITEM_INDEX_IRON_HEART,
+            x + FIX8(4), y - FIX8(16)));
 }
 
 u8 pickup_farfold_relic_for_class(u8 roll) BANKED {
@@ -35,8 +40,10 @@ u8 pickup_farfold_relic_for_class(u8 roll) BANKED {
        both and is not used here). Wolfkin/Vespine start at SPD 6, so Speed
        Ring is not in their structured pool; Corvin likewise gets mobility
        only from the tapered 10-orb roll. */
+    /* No Iron Heart (index 10) since #1276: max HP comes from secrets.
+       Wolfkin and Sauran take Tough Skin (13) in its place. */
     static const u8 relics[5][3] = {
-        {12,10,16}, {10,16,19}, {12,15,13}, {12,15,16}, {12,13,15}
+        {12,13,16}, {13,16,19}, {12,15,13}, {12,15,16}, {12,13,15}
     };
     const u8 *pool = relics[player.class_id < 5 ? player.class_id : 0];
     u8 step, best, room, best_room = 0;
@@ -102,4 +109,16 @@ void treasure_cache_prepare(void) BANKED {
         entities[idx].ai_data[1] = 60;
         count++;
     }
+}
+
+// The Crux room's prize (moved from crux_tick.c, whose bank sits at its
+// floor): one Pack tool charge, as a mandatory puzzle pays, and one relic for
+// the two fights. #1264: both stay until the hero leaves the room. Never the
+// Iron Heart (#1276): a seed that would roll it gets Tough Skin.
+void pickup_crux_rewards(u8 x, u8 y) BANKED {
+    u8 relic = (u8)(10 + (u8)(run_state.run_seed >> 8) % 10);
+    if (relic == ITEM_INDEX_IRON_HEART) relic = 13;
+    pickup_mark_persistent(pickup_spawn_item(
+        (u8)(22 + (u8)run_state.run_seed % 3), (i16)x, (i16)y));
+    pickup_mark_persistent(pickup_spawn_item(relic, (i16)x, (i16)(y + 16)));
 }

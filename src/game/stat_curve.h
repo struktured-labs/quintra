@@ -42,6 +42,10 @@
 #define DEF_HIGH 6
 // A boon relic whose stat is past its mid band is offered as this instead.
 #define BOON_TAPER_ITEM 15  // Mana Gem
+// Lucky Coin and Hunter's Eye boons hold until LCK reaches this: for
+// Corvin and Vespine, whose class pools have no LCK relic, boons are the
+// only LCK source.
+#define BOON_LCK_TAPER  6
 // ...and when both of a pair taper, the second is a Pack tool charge.
 #define BOON_TAPER_ALT  22
 

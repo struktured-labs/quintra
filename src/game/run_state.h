@@ -219,6 +219,23 @@ typedef struct {
 #define RIFT_HIDDEN_RING_CLAIM_BIT ((u16)1u << 11)
 #define RIFT_HIDDEN_RING_GIVEN_BIT ((u16)1u << 12)   // coins + heal laid out
 #define RIFT_HIDDEN_MASK           ((u16)0xFC00u)
+// #1276: secret heart containers, one bit each a region in the spare high
+// bits of rift_sigils (bits 0..8 are the stage sigils; stage_perks' high
+// byte belongs to the Crown and #1274's mini dungeons). Kept for the run.
+// Bits 10..12: the Riftwild regional vault's heart (region = riftwild_region).
+// Bits 13..15: the first dungeon hidden vault's heart (region = the
+// dungeon's three-stage group). Set when the hero takes the heart, so
+// leaving the vault or a Continue inside it never loses the region's heart.
+#define RUN_REGION_CLAMP(r)    ((u8)((r) > 2u ? 2u : (r)))
+#define RUN_HEART_BITS_HI()    ((u8)(run_state.rift_sigils >> 8))
+#define RUN_VAULT_HEART_HI(r)  ((u8)(0x04u << RUN_REGION_CLAMP(r)))
+#define RUN_VAULT_HEART_TAKEN() ((u8)(RUN_HEART_BITS_HI() \
+    & RUN_VAULT_HEART_HI(run_state.riftwild_region)))
+#define RUN_DUNGEON_REGION()   ((u8)(run_state.bosses_beaten >= 6u ? 2u \
+    : run_state.bosses_beaten >= 3u ? 1u : 0u))
+#define RUN_HIDDEN_HEART_HI(r) ((u8)(0x20u << RUN_REGION_CLAMP(r)))
+#define RUN_HIDDEN_HEART_TAKEN() ((u8)(RUN_HEART_BITS_HI() \
+    & RUN_HIDDEN_HEART_HI(RUN_DUNGEON_REGION())))
 
 #define RUN_VAULT_LOOTED_MASK  0x0Fu
 #define RUN_VAULT_SLOT_SHIFT   4

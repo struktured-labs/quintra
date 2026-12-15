@@ -253,8 +253,10 @@ def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> N
     A real boss gives one of three class-attuned combat relics.  The fixed
     PowerStone/Swift Fang/VampSigil cycle is intentionally representative,
     deterministic, and never stronger than collecting the same live drops.
-    Every Colossus also leaves an Iron Heart (#207): +2 max HP, capped at
-    HP_CAP.  Passive relics coalesce in the Pack, one slot per id, in
+    Max HP comes from secrets (#1276): one heart container (an Iron Heart,
+    +2 max HP, capped at HP_CAP) found a region, the first by the third
+    stage, i.e. after 2, 5 and 8 cleared stages, as run_init.c's stage warp
+    models it.  Passive relics coalesce in the Pack, one slot per id, in
     pickup order (relic, then heart), as apply_item_effects() stores them.
     """
     rewards = (22, 27, 29)
@@ -277,7 +279,8 @@ def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> N
     pack = []
     for i in range(stage):
         item = rewards[i % len(rewards)]
-        for held in (item, IRON_HEART):
+        heart = i in (1, 4, 7)
+        for held in (item, IRON_HEART) if heart else (item,):
             if held not in pack:
                 pack.append(held)
         if item == 22:  # PowerStone: +1 ATK
@@ -285,10 +288,10 @@ def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> N
         elif item == 27:  # Swift Fang: +1 ATK, +1 SPD
             atk = min(15, atk + 1)
             spd = min(9, spd + 1)
-        else:  # VampSigil: +1 ATK, +1 max HP
+        else:  # VampSigil: +1 ATK (no max HP since #1276)
             atk = min(15, atk + 1)
-            hp_max = min(HP_CAP, hp_max + 1)
-        hp_max = min(HP_CAP, hp_max + 2)  # the Colossus's Iron Heart
+        if heart:
+            hp_max = min(HP_CAP, hp_max + 2)  # a secret's Iron Heart
     for k, held in enumerate(pack):
         pyboy.memory[player + 24 + k] = held
     pyboy.memory[player + 1] = hp_max

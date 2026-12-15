@@ -41,6 +41,7 @@ scripts/test_boss_phases.py
 scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
+scripts/test_heart_sources.py
 scripts/test_boss_rush.py
 scripts/test_hue_mimic.py
 scripts/test_pilot_hue_mimic.py
@@ -129,6 +130,7 @@ scripts/test_hero_swing_shapes.py
 scripts/test_firing_performance.py
 scripts/test_fold_star_depth.py
 scripts/test_fold_star_bloom.py
+scripts/test_fold_star_kill_bloom.py
 scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
 scripts/test_fold_star_sleep.py

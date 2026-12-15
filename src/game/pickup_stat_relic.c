@@ -12,15 +12,17 @@
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/run_state.h"
+#include "game/boss_rush.h"
 
 // Taper bands and weights live with the rest of the curve (#1268).
 #include "game/stat_curve.h"
 #include "render/hud.h"          // HP_CAP
 
-// Iron Heart, Tough Skin, Lucky Coin, Mana Gem, Ward Charm. No stacking
-// ATK/SPD, and Hunter's Eye stays off this list so LCK cannot cap mid-run
-// from boons alone.
-static const u8 boon_pool[5] = { 10, 13, 14, 15, 16 };
+// Tough Skin, Lucky Coin, Mana Gem, Ward Charm. No stacking ATK/SPD, and
+// Hunter's Eye stays off this list so LCK cannot cap mid-run from boons
+// alone. No Iron Heart (#1276): max HP comes from secrets.
+#define BOON_POOL_N 4
+static const u8 boon_pool[BOON_POOL_N] = { 13, 14, 15, 16 };
 
 static void stat_raised(u8 *atk_r, u8 *spd_r) {
     u8 id = player.class_id < 5 ? player.class_id : 0;
@@ -48,6 +50,9 @@ u8 pickup_map_stat_relic(u8 r) BANKED {
         : (player.def >= DEF_MID) ? W_MID : W_FULL;
 
     for (i = 0; i < 10; ++i) w[i] = W_FULL;
+    /* Iron Heart: in a run, max HP comes from secrets (#1276). A Boss Rush
+       keeps its own draft as it was (content/src/rush_ref.rs mirrors it). */
+    if (!rush_active) w[0] = 0;
     w[1] = spd_w;              /* Speed Ring */
     w[2] = atk_w;              /* Power Stone */
     w[3] = def_w;              /* Tough Skin */
@@ -62,7 +67,8 @@ u8 pickup_map_stat_relic(u8 r) BANKED {
 
     total = 0;
     for (i = 0; i < 10; ++i) total = (u16)(total + w[i]);
-    /* Fast path: identical to the historical 10 + (rng_next_u8() % 10). */
+    /* Fast path: identical to the historical 10 + (rng_next_u8() % 10).
+       Only a Boss Rush reaches it now: a run never weighs the Iron Heart. */
     if (total == 40) return (u8)(10 + (r % 10));
 
     /* Map 0..255 onto 0..total-1 without an 8-bit software modulo. */
@@ -123,7 +129,7 @@ static u8 boon_tapered(u8 item) {
             if (player.def >= DEF_MID) return BOON_TAPER_ITEM;
             break;
         case 14: case 18:                                // LCK relics
-            if (player.lck >= LCK_MID) return BOON_TAPER_ITEM;
+            if (player.lck >= BOON_LCK_TAPER) return BOON_TAPER_ITEM;
             break;
         case 16:                                         // Ward: DEF and LCK
             if (player.def >= DEF_MID || player.lck >= LCK_MID)
@@ -136,7 +142,7 @@ static u8 boon_tapered(u8 item) {
 }
 
 u8 pickup_boon_relic(u8 roll) BANKED {
-    while (roll >= 5) roll = (u8)(roll - 5);
+    while (roll >= BOON_POOL_N) roll = (u8)(roll - BOON_POOL_N);
     return boon_tapered(boon_pool[roll]);
 }
 

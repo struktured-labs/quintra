@@ -16,27 +16,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sim_stat_drop_curve import (
     ATK_CAP, BASE_ATK, BASE_SPD, BOON_POOL, NAMES, POOLS, SPD_CAP,
     boon_relic, map_stat_relic, relic_deltas, relic_weights, simulate_run,
-    SPEED, POWER, TOUGH, WARD, SWIFT, LUCKY, HUNTER, BLOOD,
+    SPEED, POWER, TOUGH, WARD, SWIFT, LUCKY, HUNTER, BLOOD, IRON,
     W_FULL, W_MID, W_HIGH, ATK_MID, ATK_HIGH, SPD_ABS_HIGH, LCK_HIGH, DEF_MID, DEF_HIGH,
 )
 
 
 def test_full_weight_is_seed_identical():
-    # Vespine at her starting line: every weight is 4, total 40.
+    # Vespine at her starting line in a Boss Rush draft: every weight is 4,
+    # total 40, the historical 10 + r % 10.
     atk, spd, lck = BASE_ATK[4], BASE_SPD[4], 0
     ba, bs = BASE_ATK[4], BASE_SPD[4]
     for r in range(256):
-        got = map_stat_relic(r, atk, spd, lck, ba, bs)
+        got = map_stat_relic(r, atk, spd, lck, ba, bs, rush=True)
         assert got == 10 + (r % 10), (r, got)
-    assert relic_weights(atk, spd, lck, ba, bs) == [4] * 10
+    assert relic_weights(atk, spd, lck, ba, bs, rush=True) == [4] * 10
+    # In a run the Iron Heart is never rolled (#1276): max HP is a secret.
+    assert relic_weights(atk, spd, lck, ba, bs) == [0] + [4] * 9
+    assert all(map_stat_relic(r, atk, spd, lck, ba, bs) != IRON
+               for r in range(256))
 
 
 def test_underflow_stays_full_weight():
     # A cursed or pacted read must never wrap unsigned and trip the taper.
     atk, spd, lck = 0, 0, 0
-    w = relic_weights(atk, spd, lck, base_atk=4, base_spd=6)
+    w = relic_weights(atk, spd, lck, base_atk=4, base_spd=6, rush=True)
     assert w == [4] * 10
-    assert map_stat_relic(11, atk, spd, lck, 4, 6) == 10 + (11 % 10)
+    assert map_stat_relic(11, atk, spd, lck, 4, 6, rush=True) == 10 + (11 % 10)
 
 
 def test_high_taper_rules():
@@ -69,8 +74,8 @@ def test_high_taper_rules():
 
 
 def test_tables():
-    assert POOLS[0] == (12, 10, 16)
-    assert POOLS[1] == (10, 16, 19)
+    assert POOLS[0] == (12, 13, 16)
+    assert POOLS[1] == (13, 16, 19)
     assert POOLS[2] == (12, 15, 13)
     assert POOLS[3] == (12, 15, 16)
     assert POOLS[4] == (12, 13, 15)
@@ -80,15 +85,16 @@ def test_tables():
         spd = sum(1 for i in pool if relic_deltas(i)[1])
         assert atk <= 1 and spd <= 1, (NAMES[cid], pool, atk, spd)
         assert SWIFT not in pool
-    # Boons: five sustain/utility entries, no stacking ATK/SPD, full wrap.
-    assert BOON_POOL == (10, 13, 14, 15, 16)
-    assert len(BOON_POOL) == 5
+    # Boons: four sustain/utility entries, no stacking ATK/SPD, no Iron
+    # Heart (#1276), full wrap.
+    assert BOON_POOL == (13, 14, 15, 16)
+    assert len(BOON_POOL) == 4
     for i in BOON_POOL:
         da, ds, _, _ = relic_deltas(i)
         assert da == 0 and ds == 0, i
-    assert {boon_relic(r) for r in range(5)} == set(BOON_POOL)
-    assert boon_relic(5) == BOON_POOL[0]
-    assert boon_relic(6) == boon_relic(1)
+    assert {boon_relic(r) for r in range(4)} == set(BOON_POOL)
+    assert boon_relic(4) == BOON_POOL[0]
+    assert boon_relic(5) == boon_relic(1)
 
 
 def test_explorer_curve():

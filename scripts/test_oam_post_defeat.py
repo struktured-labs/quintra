@@ -2,7 +2,8 @@
 """#1054: no line holds more than 10 OBJs just after a Colossus falls.
 
 When the stage-4 Colossus dies, combat_defeat_enemy spawns its spoils
-(hearts, coins, the class relic, the heart container) and a ring of five
+(hearts, coins, the class relic; the #207 heart container only in a Boss
+Rush since #1276) and a ring of five
 impact FX around the body, beside the hero and any shots still in flight.
 #1028's body cap stops at that moment, since no body is drawn any more. A
 QA sweep logged 11-12 OBJs on one line for 8-16 frames in that window

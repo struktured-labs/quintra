@@ -57,10 +57,20 @@ def vault_orbs() -> tuple[bool, bool]:
     turns both into hearts; read procgen.c rather than assume either way."""
     src = (ROOT / "src/game/procgen.c").read_text()
     call = "pickup_roll_stat_relic()"
-    m = re.search(r"ZELDA_CELL_VAULT(.*?)RIFT_REGION_VAULT_USED_BIT;", src, re.S)
-    rift = bool(m and call in m.group(1))
+    # The Riftwild hoard: from its world-mode vault branch to the wayfarer.
+    m = re.search(r"world_mode && world_kind == ZELDA_CELL_VAULT\)(.*?)pickup_spawn_wayfarer",
+                  src, re.S)
+    if not m:
+        raise SystemExit("procgen.c: Riftwild vault branch not found")
+    rift = call in m.group(1)
     hidden = src.count(call) - (1 if rift else 0) > 0
     return hidden, rift
+
+
+def hidden_first_heart() -> bool:
+    """#1276 option B: a region's first hidden vault pays a heart container
+    in place of its stat item."""
+    return "RUN_HIDDEN_HEART_TAKEN()" in (ROOT / "src/game/procgen.c").read_text()
 
 
 def header_consts(path: Path) -> dict[str, int]:
@@ -134,6 +144,7 @@ class Hero:
         self.coins = 0
         self.src = "?"
         self.by_src = {}
+        self.hidden_heart_due = False
 
     def gain(self, idx):
         for stat, d in self.items.get(idx, {}).items():
@@ -180,8 +191,11 @@ class Hero:
         if "BOON_TAPER_ITEM" not in k:
             return idx
         g = self.items[idx]
+        # Lucky Coin and Hunter's Eye (LCK only) taper at BOON_LCK_TAPER;
+        # Ward Charm at the DEF or LCK mid band.
+        lck_at = k.get("BOON_LCK_TAPER", k["LCK_MID"]) if set(g) == {"lck"} else k["LCK_MID"]
         past = (("def" in g and self.s["def"] >= k["DEF_MID"])
-                or ("lck" in g and self.s["lck"] >= k["LCK_MID"])
+                or ("lck" in g and self.s["lck"] >= lck_at)
                 or ("atk" in g and self.s["atk"] >= self.base["atk"] + k["ATK_MID"]))
         return k["BOON_TAPER_ITEM"] if past else idx
 
@@ -272,8 +286,13 @@ def run_once(cls_i, name, bases, items, pools, k, rng, vaults_pay, boons_pool, i
         h.coins += binomial(rng, kills, coin_p)
         h.src = 'vault'
         vaults = int(VAULTS) + (rng.random() < VAULTS % 1)
+        if stage % 3 == 0:
+            h.hidden_heart_due = vaults_pay[2]
         for _ in range(vaults):
-            if vaults_pay[0]:
+            if h.hidden_heart_due:
+                h.hidden_heart_due = False
+                h.s["hp"] = min(CAP["hp"], h.s["hp"] + 2)
+            elif vaults_pay[0]:
                 h.gain(h.weighted_orb(rng))
             h.coins += 13
         h.src = 'riftwild'
@@ -325,7 +344,7 @@ def run_once(cls_i, name, bases, items, pools, k, rng, vaults_pay, boons_pool, i
     return out
 
 
-def model(trials=400, seed=1268, assume_1276=False, root=None, header=None):
+def model(trials=400, seed=1268, root=None, header=None):
     """Median stats per class after each stage. root: the source tree to read
     (default this one); header: its stat_curve.h, for a tree without one."""
     global ROOT
@@ -333,24 +352,17 @@ def model(trials=400, seed=1268, assume_1276=False, root=None, header=None):
     if root is not None:
         ROOT = Path(root).resolve()
     try:
-        return _model(trials, seed, assume_1276, header)
+        return _model(trials, seed, header)
     finally:
         ROOT = saved
 
 
-def _model(trials, seed, assume_1276, header):
+def _model(trials, seed, header):
     k = header_consts(Path(header) if header else ROOT / "src/game/stat_curve.h")
     # Class relics steer by headroom where the C does (#1268), read from it.
     k["steer"] = "pickup_relic_room" in (ROOT / "src/game/treasure_guard.c").read_text()
     items, bases, pools = item_stats(), class_bases(), class_pools()
-    boons_pool, iron, pay = boon_pool(), orb_iron_heart(), vault_orbs()
-    if assume_1276:
-        # lane3's #1276 as described on intercom: no Iron Heart in the boon
-        # pool, the class pools or the orb; the Riftwild vault pays a heart;
-        # the hidden vault still pays a stat orb.
-        boons_pool = tuple(i for i in boons_pool if i != 10)
-        pools = [tuple(13 if i == 10 else i for i in p) for p in pools]
-        iron, pay = False, (pay[0], False)
+    boons_pool, iron, pay = boon_pool(), orb_iron_heart(), vault_orbs() + (hidden_first_heart(),)
     rng = random.Random(seed)
     result = {}
     for ci, name in enumerate(CLASSES):
@@ -378,12 +390,10 @@ def main():
     ap.add_argument("--trials", type=int, default=400)
     ap.add_argument("--json", type=Path)
     ap.add_argument("--sources", action="store_true", help="whole-run stat points by source")
-    ap.add_argument("--assume-1276", action="store_true",
-                    help="model #1276's heart changes before they merge")
     a = ap.parse_args()
-    res = model(a.trials, assume_1276=a.assume_1276)
+    res = model(a.trials)
     print(f"source: vault stat orbs (hidden, Riftwild) {vault_orbs()}, boon pool {boon_pool()}, "
-          f"orb Iron Heart {orb_iron_heart()}{'; assuming #1276' if a.assume_1276 else ''}")
+          f"orb Iron Heart {orb_iron_heart()}")
     for name, r in res.items():
         print(f"{name:8} base {r['base']}")
         print("  stage  atk def lck spd  mp  | %atk %def %lck  combat%  coins")

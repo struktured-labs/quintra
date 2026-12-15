@@ -145,13 +145,9 @@ void crux_tick(void) BANKED {
         crux_paint(1);
         sfx_play(SFX_PUZZLE);
         room_shake(1, 18);
-        // One Pack tool charge, as a mandatory puzzle pays, and one relic
-        // from the ordinary drop table for the two fights.
-        // #1264: both stay until the hero leaves the room.
-        pickup_mark_persistent(pickup_spawn_item(
-            (u8)(22 + (u8)run_state.run_seed % 3), (i16)PX(15), (i16)PY(15)));
-        pickup_mark_persistent(pickup_spawn_item(
-            (u8)(10 + (u8)(run_state.run_seed >> 8) % 10), (i16)PX(15), (i16)PY(17)));
+        // One Pack tool charge and one relic for the two fights (bank 13:
+        // this bank sits at its floor).
+        pickup_crux_rewards(PX(15), PY(15));
     }
 
     if (crux_fight && !entity_enemy_count) {
