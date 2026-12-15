@@ -1086,6 +1086,10 @@ void room_enter(void) {
         puzzle_load_note_palettes();
         room_draw_tilemap();
         mire_roots_redraw();
+        // The resume loaders and room_draw_tilemap put bank-0 attributes and
+        // the environment palettes over Hexa Dragmar's carapace (its art is
+        // in bank 1): stamp the sanctum's look back, as its entry does.
+        if (hexa_boss_active) hexa_refresh_attrs();
         // #1175: a VBlank can show this build before room_draw's first one,
         // so it is guarded and capped as room_draw's is.
         oam_cap_begin();
