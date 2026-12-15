@@ -233,6 +233,7 @@ scripts/test_riftwild_terrain_map.py
 scripts/test_kite_room.py
 scripts/test_rime_room.py
 scripts/test_ferry_room.py
+scripts/test_puzzle_tool_cues.py
 scripts/test_tone_room.py
 scripts/test_room_respawn.py
 scripts/test_room_partial_respawn.py

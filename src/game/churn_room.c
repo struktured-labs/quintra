@@ -19,6 +19,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/status.h"
+#include "render/hud.h"
 #include "render/tiles.h"
 
 extern u8 new_monsters_in_room;
@@ -339,6 +340,11 @@ void churn_tick(void) BANKED {
         && hero_hits(PX(CHURN_PED_X), PY(CHURN_PED_Y), 16, 16)) {
         rime_charge = 1;
         sfx_play(SFX_COIN);
+        // The freeze is one of three ways through (churn_room.h): the door
+        // also opens by timing it or by silencing the turret. Say so, so
+        // the pedestal does not read as the required tool (#1265).
+        hud_show_word(NW_PIPES);
+        hud_show_word(NW_OPTION);
     }
 
     if (inside && ly == CHURN_GOAL_Y && (u8)(lx - CHURN_GOAL_X) < 2
