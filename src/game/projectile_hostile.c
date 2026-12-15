@@ -9,8 +9,6 @@
 #include "game/entity.h"
 #include "game/room.h"
 #include "game/enemy_odd.h"
-#include "game/caster_ai.h"
-#include "game/projectile.h"
 #include "render/tiles.h"
 #include "render/enemy_shot_art.h"
 
@@ -89,8 +87,10 @@ void projectile_update_hostile(entity_t *e, u8 idx) BANKED {
         odd_shot_update(e, idx);
         return;
     }
-    if (e->ai_data[6] == PROJ_AUX_HEX_WAVE) caster_wave_trail(e);
-    else eshot_sync(e);
+    // The Hex Walker wave (tile SPR_FX_BEAM_HEAD) passes through: eshot_sync
+    // only retiles capsule and shape tiles. Its trail comes from the
+    // walker's own tick, so ordinary shots pay nothing here (#1313).
+    eshot_sync(e);
     // A nonzero high byte is x/y < 0 or >= 256, which also fails the
     // signed edge test. In-range pixels then compare as plain bytes.
     t = hostile_step(e);
