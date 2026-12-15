@@ -75,4 +75,17 @@
 // A flat +1 instead overshot stage 8's heavy hitters (45% nonexpert deaths).
 #define STAGE_HIT_BONUS    { 0, 0, 0, 0, 0, 1, 1, 1, 1 }
 
+// Puzzle-room spawn sources (#1280, puzzle_spawner.c), by stage index. An
+// unsolved Trial or Waystone puzzle room gets SPAWNER_SOURCES crystals with
+// odds SPAWNER_ODDS16 in 16. Each one sends a stage enemy every
+// SPAWNER_PERIOD frames while fewer than SPAWNER_CAP enemies are alive.
+// Stage 1 teaches the puzzles unharassed; stages 2-3 see a quarter of rooms
+// at a slow rate; from Shadow Keep's run-up (4-6) most rooms, faster; from 7
+// nearly all, two sources and cap 4 by stage 8, with the room's own mixed
+// roster. Easy: half again the period and one fewer alive.
+#define SPAWNER_ODDS16   { 0, 4, 4, 14, 14, 14, 15, 15, 15 }
+#define SPAWNER_PERIOD   { 0, 420, 400, 300, 280, 260, 220, 200, 180 }
+#define SPAWNER_CAP      { 0, 2, 2, 3, 3, 3, 3, 4, 4 }
+#define SPAWNER_SOURCES  { 0, 1, 1, 1, 1, 1, 2, 2, 2 }
+
 #endif

@@ -14,6 +14,7 @@
 #include "game/puzzle_layout.h"
 #include "game/puzzle.h"
 #include "game/glitch_tiles.h"
+#include "game/puzzle_spawner.h"
 #include "game/rime_room.h"
 #include "game/kite_room.h"
 #include "game/secret_merchant.h"
@@ -78,6 +79,8 @@ void puzzle_prepare_room_role(void) BANKED {
         ? 0 : puzzle_combat_seal_policy();
     // #316: unsolved note rooms from Stage 3 get their roaming hazards.
     note_crawler_room_prepare();
+    // #1280: and an unsolved puzzle room can get spawn crystals.
+    puzzle_spawner_prepare();
 }
 
 u8 puzzle_combat_seal_policy(void) BANKED {
@@ -675,6 +678,7 @@ static u8 update_sequence(u8 tx, u8 ty) {
 u8 puzzle_update_player(void) BANKED {
     u8 tx = (u8)((player.x + 8) >> 3);
     u8 ty = (u8)((player.y + 12) >> 3);
+    puzzle_spawner_tick();
     tick_rune_flash();
     rune_echo_tick();
     if (GLITCH_ACTIVE()) glitch_tick(tx, ty);
