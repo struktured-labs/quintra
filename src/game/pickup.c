@@ -101,7 +101,9 @@ u8 pickup_spawn(u8 kind, fix8_t x, fix8_t y) BANKED {
         e->hitbox     = (6 << 4) | 6;
         e->damage     = 0;
         e->hp         = 1;
-        e->state_timer = 240;    // ordinary drops despawn after 4 seconds
+        // Ordinary drops last 480 passes (8 s): pickup_update counts every
+        // other pass, since state_timer is a u8 (#1264, was 4 s).
+        e->state_timer = 240;
         // Specialized pickup constructors replace this default art below;
         // only hearts differ from the coin/orb placeholder here.
         if (kind == PICKUP_HEART_HALF) {
@@ -145,7 +147,7 @@ u8 pickup_spawn_item(u8 item_index, fix8_t x, fix8_t y) BANKED {
         entities[idx].sprite_tile = pickup_item_sprite(item_index);
         entities[idx].palette     = (item_index >= 10 && item_index <= 19)
             ? tint[item_index - 10] : 0x05;
-        entities[idx].state_timer = 255;       // items linger longest
+        entities[idx].state_timer = 255;       // items linger longest: 510 passes
     }
     return idx;
 }
@@ -581,7 +583,14 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
     if (e->ai_data[7] & PICKUP_SECRET_TIMER_MARK) return;
     if (e->ai_data[7] & PICKUP_VISIT_PERSIST_MARK) return;
     if (e->state_timer == 0) { entity_kill(idx); return; }
-    e->state_timer--;
+    // #1264: drops and items count every other pass, so a u8 clock lasts
+    // twice as long (drops 480 passes, items 510). Power-Up and roulette
+    // capsules keep the every-pass clock: the roulette cycles its face on
+    // state_timer, their blink warns at < 45, and a capsule left in a
+    // Colossus arena costs frame time while it lives (#1257's pins).
+    if ((entity_anim_counter & 1) || kind == PICKUP_POWERUP
+            || kind == PICKUP_ROULETTE)
+        e->state_timer--;
 
     // Pickups deliberately stay where they drop. The former magnet routine
     // could corrupt coordinates in the banked update path, making a visible

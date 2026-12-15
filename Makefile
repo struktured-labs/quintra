@@ -214,6 +214,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_stall_fixes.py
 	$(PYBOY_RUN) scripts/test_pilot_stall_1146.py
 	$(PYBOY_RUN) scripts/test_pilot_sun_1164.py
+	$(PYBOY_RUN) scripts/test_pilot_qa113.py
 	$(PYBOY_RUN) scripts/test_pilot_dither.py
 	$(PYBOY_RUN) scripts/test_pilot_dither_1186.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
@@ -423,6 +424,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_riftwell.py
 	$(PYBOY_RUN) scripts/test_riftwild_dens.py
 	$(PYBOY_RUN) scripts/test_riftwild_secrets.py
+	$(PYBOY_RUN) scripts/test_riftwild_hook_gaps.py
 	$(PYBOY_RUN) scripts/test_antidote.py
 	$(PYBOY_RUN) scripts/test_status_floor.py
 	$(PYBOY_RUN) scripts/test_riftwild_trader_wares.py

@@ -81,6 +81,9 @@ enum {
     // The Claw Sword grew a form (#210): Rendclaw, Shardclaw, Reapclaw.
     // Keep in order (indexed by the form).
     NW_CLAW_REND, NW_CLAW_SHARD, NW_CLAW_REAP,
+    // The Turret Churn's Rime Pipes pickup: PIPES, then OPTION, since the
+    // pocket also opens by timing or by shooting the turret (#1265).
+    NW_PIPES, NW_OPTION,
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).

@@ -123,6 +123,8 @@ static const u8 notice_words[NW_COUNT][6] = {
     { N_R,N_E,N_N,N_D,N__,N__ },          // NW_CLAW_REND  Claw Sword bleeds
     { N_S,N_H,N_A,N_R,N_D,N__ },          // NW_CLAW_SHARD Claw Sword cracks
     { N_R,N_E,N_A,N_P,N__,N__ },          // NW_CLAW_REAP  Claw Sword drags in
+    { N_P,N_I,N_P,N_E,N_S,N__ },          // NW_PIPES    Rime Pipes charge (Churn)
+    { N_O,N_P,N_T,N_I,N_O,N_N },          // NW_OPTION   ...one way, not the only one
 };
 // 0 gold, 1 violet, 2 green, 6 MP blue, 7 HUD red.
 static const u8 notice_word_pal[NW_COUNT] = {
@@ -139,6 +141,7 @@ static const u8 notice_word_pal[NW_COUNT] = {
     0, 6, 7, 0,
     6, 7, 0, 6, 7, 0,   // causes wear their GEAR word's colour
     7, 6, 1,            // REND red, SHARD pale blue, REAP violet
+    6, 2,               // PIPES ice blue, OPTION green
 };
 
 u8 hud_notice_word_fill(u8 word, u8 *row) BANKED {
