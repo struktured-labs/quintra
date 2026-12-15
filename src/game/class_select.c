@@ -89,6 +89,11 @@ static const char *const trait_tips[N_CLASSES] = {
     "FAST MP REGEN", "ELEMENT POWER",
 };
 
+// #1294: each hero's natural status immunity (status_class_immune_kind).
+static const char *const immune_tips[N_CLASSES] = {
+    "BLIND", "BURN", "CONFUSION", "SLOW", "POISON",
+};
+
 static void cache_copy(u8 slot, const u16 *colors) {
     u8 i;
     for (i = 0; i < 4; ++i) bg_pal_cache[slot][i] = colors[i];
@@ -199,6 +204,9 @@ static void render(void) {
     text_write(signature_tips[class_select_cursor]);
     gotoxy(0, 12); text_write("TRAIT ");
     text_write(trait_tips[class_select_cursor]);
+    gotoxy(0, 13); text_write("IMMUNE ");
+    text_write(immune_tips[class_select_cursor]);
+    text_write("    ");
 
     write_stats(c);
     {

@@ -8,20 +8,22 @@ bodies still hurt; and the frame Blind ends everything is drawn again.
 Twelve enemies (eleven 8x8 Skeletons through the SM83 run scan and one
 16x16 Orc), an elite Skeleton and a still hostile shot are planted round the
 hero and pinned in place. Blind lands through the game's own request byte
-(status_apply_req -> status_player_apply). Each frame the test reads
-hardware OAM (the last finished build, what the screen shows) and asks which bodies have
-a sprite on their spot. Checks:
+(status_apply_req -> status_player_apply). The test samples every finished
+OAM build (a hook on oam_cap_end; a crowded room lags, so screen frames would
+stretch every duration) and asks which bodies have a sprite on their spot.
+Checks, in builds:
 
+  * before Blind every body is in every build;
   * between a sixth and five sixths of the twelve hide (the half is random);
-  * a hidden body winks in for 4-7 frames, every 33-95 frames, at least
-    three times in 400 frames, and is never drawn otherwise;
-  * the other bodies are drawn every frame;
-  * the elite is drawn at least 85% of frames and never gone for more than
-    three frames in a row;
-  * the hostile shot is drawn every frame;
+  * a hidden body winks in for 4-7 builds, every 33-95 builds, and is never
+    drawn otherwise;
+  * the other bodies are in every build;
+  * the elite is in at least 85% of builds and never gone for more than
+    three in a row;
+  * the hostile shot is in every build;
   * the room's BG palettes are not darkened;
-  * a hidden body still deals contact damage;
-  * within 2 frames of Blind ending every body is drawn, and stays drawn.
+  * a Blue Crawler hurts on contact both shown (the control) and hidden;
+  * once Blind ends every body is in every build.
 
 With --gif PATH it also saves a GIF of the flicker.
 """

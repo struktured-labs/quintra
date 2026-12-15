@@ -32,6 +32,7 @@
 #define HUD_NOTICE_GUARD  0x76
 #define HUD_NOTICE_CURED 0x75
 #define HUD_NOTICE_TIRED HUD_STATUS_TIRED   // 0x74 with the status flag (#1293)
+#define HUD_NOTICE_IMMUNE 0x73   // #1294
 #define HUD_NOTICE_QUEUE  6
 
 u8 hud_notice_ticks;
@@ -141,6 +142,9 @@ static u8 status_word(u8 status, u8 *row) {
         case HUD_NOTICE_HPFULL:
             row[0]=BGT_AREA_H; row[1]=BGT_AREA_P; row[2]=BGT_AREA_F;
             row[3]=HUD_STATUS_U; row[4]=BGT_AREA_L; row[5]=BGT_AREA_L; return 6;
+        case HUD_NOTICE_IMMUNE:
+            row[0]=BGT_AREA_I; row[1]=BGT_AREA_M; row[2]=BGT_AREA_M;
+            row[3]=HUD_STATUS_U; row[4]=BGT_AREA_N; row[5]=BGT_AREA_E; return 6;
         case HUD_NOTICE_GUARD:
             row[0]=BGT_AREA_G; row[1]=HUD_STATUS_U; row[2]=BGT_AREA_A;
             row[3]=BGT_AREA_R; row[4]=BGT_AREA_D; return 5;
@@ -170,7 +174,8 @@ static u8 notice_palette(u8 kind, u8 amount) {
     if (value == QSTATUS_BURN || value == QSTATUS_BRITTLE
         || value == QSTATUS_BLEED) return 7;
     if (value == HUD_NOTICE_MPFULL) return 6;
-    if (value == HUD_NOTICE_HPFULL || value == HUD_NOTICE_GUARD) return 7;
+    if (value == HUD_NOTICE_HPFULL || value == HUD_NOTICE_GUARD
+        || value == HUD_NOTICE_IMMUNE) return 7;
     if (value == QSTATUS_SLOW || value == QSTATUS_STOP
         || value == QSTATUS_HASTE || value == HUD_NOTICE_TIRED) return 6;
     palette_bg_load(5, notice_violet);
@@ -433,6 +438,11 @@ void hud_show_mp_full(void) BANKED {
 
 void hud_show_hp_full(void) BANKED {
     show_unique_notice((u8)(HUD_NOTICE_STATUS | HUD_NOTICE_HPFULL));
+}
+
+// #1294: a hero's natural immunity stopped a status.
+void hud_show_immune(void) BANKED {
+    show_unique_notice((u8)(HUD_NOTICE_STATUS | HUD_NOTICE_IMMUNE));
 }
 
 void hud_show_cured(void) BANKED {
