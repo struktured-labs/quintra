@@ -235,27 +235,26 @@ void status_effect(u8 kind, u8 palette, i16 x, i16 y) BANKED {
     }
 }
 
-// Once a beat while any condition or Tired runs (status_tick). Keeps one
-// badge FX alive over the hero, showing the slot condition; with Tired as
-// well the two alternate every ~1 s, and Tired alone shows Zz. No WRAM: the
-// badge is found by its aux marker. When nothing is left status_tick stops
-// calling, and the badge's 12-frame life runs out on its own.
+// Once a beat while the hero has a condition or is Tired (status_tick).
+// Keeps one badge FX alive over the hero, showing the slot condition; with
+// Tired as well the two alternate every ~1 s, and Tired alone shows Zz. No
+// WRAM: the badge is found by its aux marker. When neither is left
+// status_tick stops calling, and the badge's 12-frame life runs out.
 void status_badge_update(void) BANKED {
     u8 icon = player_status_kind;
     u8 i, found = 0xFF, free = 0;
     if (icon >= QSTATUS_COUNT) icon = QSTATUS_NONE;
     if (STATUS_PLAYER_TIRED() && (icon == QSTATUS_NONE || (status_clock & 64)))
         icon = STATUS_ICON_TIRED;
+    if (icon == QSTATUS_NONE) return;
     for (i = 0; i < MAX_ENTITIES; ++i) {
-        if (!(entities[i].flags & EF_ACTIVE)) free++;
-        else if (entities[i].type == ENT_FX
-            && entities[i].ai_data[6] == PROJ_AUX_STATUS_BADGE) found = i;
-    }
-    if (icon == QSTATUS_NONE) {
-        if (found != 0xFF) entity_kill(found);
-        return;
+        if (entities[i].type == ENT_FX
+            && entities[i].ai_data[6] == PROJ_AUX_STATUS_BADGE
+            && (entities[i].flags & EF_ACTIVE)) { found = i; break; }
     }
     if (found == 0xFF) {
+        for (i = 0; i < MAX_ENTITIES; ++i)
+            if (!(entities[i].flags & EF_ACTIVE)) free++;
         if (free <= 4) return;            // a crowded room keeps its slots
         found = fx_spawn(icon_tile(icon), 8, (i16)player.x + 4,
             (i16)player.y - 10, 12);

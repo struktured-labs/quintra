@@ -598,7 +598,11 @@ void status_tick(void) BANKED {
     }
     if (status_clock & 7) return;
 
-    status_badge_update();
+    // Only the hero's own condition or Tired wears a badge; with neither, a
+    // stale badge runs out its 12-frame life, so enemy-only status (which
+    // keeps this tick running) costs no far call or entity scan.
+    if (player_status_kind != QSTATUS_NONE || STATUS_PLAYER_TIRED())
+        status_badge_update();
 
     // #1293: Tired counts down in 16-frame steps through its rest window.
     if (player_tired && !(status_clock & 8)) {
