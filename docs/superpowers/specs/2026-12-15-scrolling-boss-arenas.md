@@ -1,6 +1,6 @@
 # Scrolling multi-screen boss arenas (#1301)
 
-Status: step 1 (arena camera) merged in #1317, step 2 (part bodies) in #1322; step 3 (threat cues) in this branch. Step 4 is planned.
+Status: step 1 (arena camera) merged in #1317, step 2 (part bodies) in #1322, step 3 (threat cues) in #1324; step 4 (Hexa on the engine) in this branch.
 
 Carmelo (Dec 14) wants bosses bigger than one room: the arena scrolls with the
 hero, and the body spans more than one screen. Hexa Dragmar (#1300) comes
@@ -26,7 +26,7 @@ Hexa fight and art redesign stay with #1300.
   survives scrolling.
 - WRAM sits at the 384-byte stack floor, so new state has to use scratch.
 
-## Step 1: the arena camera (`src/game/boss_arena.c`, bank 42)
+## Step 1: the arena camera (`src/game/boss_arena.c`, bank 44; it moved from bank 42 in step 4 when that bank filled)
 
 A boss arena replaces the plain follow with a per-phase ROM table while
 `ARENA_ON` is set in a boss room:
@@ -175,11 +175,92 @@ on the game's own stack, then `___sdcc_bcall_ehl`). It covers:
 
 Nine mutants each turn it red.
 
-## Step 4: Hexa on the engine (planned)
+## Step 4: Hexa on the engine
 
-Hexa's limb anchors, carapace and hitboxes move to world space on steps 1-3,
-in a sanctum larger than one screen. Its behaviour is unchanged; the redesign
-is #1300's.
+The Hexa Dragmar sanctum runs on the engine, and the fight is unchanged at
+its one-screen size.
+
+**What Hexa takes from the engine.**
+
+- **Camera.** `hexa_sanctum_enter` begins `ARENA_HEXA`, whose three phases
+  follow `hexa_phase`: the hero followed in phases 0 and 1, and the core
+  pulled half into frame in phase 2. The core is the focus.
+- **A free body.** `ARENA_BODY_FREE` is a body whose parts its consumer owns.
+  It is not bound to `large_boss_index`, so none of the table body's dispatch
+  runs. Its consumer keeps the anchor live: `hexa_boss_tick` sets the core's
+  `EF_ON_SCREEN` each tick, after the camera's sector visibility pass and
+  before combat, so a limb out of view is still struck. Keying the shared
+  visibility pass on `ARENA_BODY_SLOT` instead was tried: it spilled a
+  pointer in that function's per-entity loop (301 → 311 instructions) on
+  every sector change in every arena, so it stayed as it was.
+- **World-space draw.** `hexa_boss_draw` (bank 15) places each limb cell
+  with the camera subtracted and skips cells out of view. Threat cues
+  follow (`boss_arena_cue_draw`), and the rest of OAM 4..23 is parked.
+- **Cues.** A limb that starts its telegraph out of view is cued at its world
+  point, and the telegraph lasts at least `ARENA_CUE_MIN_WARN`. The sanctum
+  uploads the arrow tiles itself, since it is entered without passing
+  through the boss-room loader.
+
+**What Hexa keeps.** Its hit, touch and damage hooks (`hexa_shot_overlap`,
+`hexa_touches_player`, `hexa_filter_damage`) and its fixed OAM 4..23. They
+were already world-space and already on the boss-only branches of the hot
+combat and draw functions.
+
+Binding Hexa to `large_boss_index` instead would have changed six behaviours:
+- the boss-shot sprite cap, 12 → 10;
+- a Will MAX body scan;
+- whether the generic pass draws the core;
+- two OAM-guard checks;
+- a `combat_cut` asm read.
+
+It would also have edited four hot functions. As it is, no hot function
+changes.
+
+**Equivalence.** `scripts/hexa_trace.py` ran the same scripted sanctum
+fight on main and on this branch, with input set inside
+`input_poll` (a hook on the `ld (_input_keys), a` after `call _joypad`), so
+lag cannot move a press to another game frame. Each run recorded the hero,
+HP, RNG, every Hexa state byte, the camera and shadow OAM on every game
+frame. The two traces were identical across all three runs, 13,000 frames
+in total:
+
+- 3000 frames in phase 0;
+- 6000 frames through phases 1 and 2 to the kill;
+- 4000 focused frames with 364 broken-limb frames.
+
+**Cost.** The sanctum runs at about 1.55 ticks a game frame, so it sits on
+its frame budget. A first, general per-cell draw cost 51 of the 570 frames
+that `test_hexa_dragmar`'s budget window finishes on main (519 against its
+floor of 520). So:
+
+- A one-screen sanctum keeps the original quad draw, inline.
+- The world-space draw (`draw_world`: in-view quads written whole, edge
+  quads per cell, then cues and parking) runs only when the world is larger
+  than the view.
+- The telegraph's cue call is skipped in a one-screen sanctum.
+
+The result is 567 frames in the budget window against main's 570. The window
+starts one game frame later, because entry uploads the cue tiles. From an
+aligned start, 3000 game frames take 4657 ticks against main's 4649
+(+0.17%). Every hot combat, draw and visibility function is
+instruction-identical to main.
+
+**Test.** `scripts/test_hexa_arena.py` checks:
+
+- the registration;
+- the one-screen cells;
+- a 248-wide sanctum, judging every game frame's cells: camera-relative
+  placement, culling and parking;
+- the core kept live;
+- an out-of-view limb being struck;
+- cues with the minimum warning and left arrows at the west edge;
+- phase-driven camera phases, with the focus pull;
+- unregistering on death.
+
+Twelve mutants each turn it red.
+
+Enlarging the sanctum (the world size, the carapace and the limb layout) is
+#1300's: with the engine in place it is data and layout, not plumbing.
 
 ## Beyond 248 px (not planned)
 
