@@ -89,3 +89,11 @@ hurts (none while tracking), the fists keep moving through the half-HP
 stagger, <= 10 OBJ per line. `test_colossal_golem.py` and `test_golem_pose.py`
 pinned the retired moving 32x32 body and are removed. Boss Rush stays
 covered by `test_boss_rush.py` and `test_rush_card.py`.
+
+## Art (2026-12-15)
+
+The shipped art comes from the sprite-eval pipeline. Renders are by gpt-image-2.6-sunburst, judged by a Claude-only panel, with cute appeal weighted 3x ("cute and chunky over accurate").
+- Each piece is quantized to its boss's stage palette: 1 body, 2 outline, 3 highlight.
+- Large bodies use a single-frame prompt that asks for the full pixel grid. Redrawing beside the 2x-upscaled placeholder made the model copy its coarse pixel grid.
+- Parts that come in pairs (the fists, the Hydra heads) generate their second pose from the first winner, so the pair matches.
+- The configs and winners live in the lane artifacts, outside the repo. The repo keeps only the quantized result: the PNG assets, or the Rust grid for the Duskharrow.
