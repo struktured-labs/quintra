@@ -452,6 +452,11 @@ def scar(pb, frames):
     pb.memory[RS + RS_SHADOW] |= HOLLOW
     teleport_field(pb, SCAR_FIELD)
     assert wide_tile(pb, 24, 22) == PORTAL, "Hollow did not reveal the SCAR stair"
+    # #1267: a 7x7 black pit with only the stair standing, three tiles of
+    # sinkhole on every side, not a ring round a 3x3 island.
+    pit = [wide_tile(pb, x, y) for y in range(19, 26) for x in range(21, 28)
+           if (x, y) != (24, 22)]
+    assert pit.count(HOLE) == 48, f"SCAR pit {pit.count(HOLE)}/48 sinkhole"
     assert not reachable(pb, (24, 22)), "SCAR island reachable without the Hook"
     assert reachable(pb, (24, 22), (HOLE,)), "SCAR island unreachable with Hook"
     snap(pb, frames, "scar_hollow")
@@ -519,7 +524,13 @@ def chime(frames):
         if pb.memory[SCREEN] == 5:
             break
     assert pb.memory[SCREEN] == 5, "a tap of A did not use the tool"
-    tick(pb, 30)
+    # The chime is noted on the Pack screen and acted on by the first field
+    # frame after the field is redrawn, ~31 frames on: a fixed 30-frame wait
+    # had no margin, and one frame more redraw (#1267's wider pits) failed it.
+    for _ in range(120):
+        if pb.memory[RS + RS_SHADOW] & 0x20:
+            break
+        pb.tick()
     assert pb.memory[RS + RS_SHADOW] & 0x20 and not pb.memory[RS + RS_XXHI] & 0x20, \
         "Echo Chime did not record the hint state"
     teleport_field(pb, DROWNED_FIELD - 1)
