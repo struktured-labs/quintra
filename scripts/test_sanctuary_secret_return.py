@@ -113,7 +113,7 @@ def main():
 
     dismiss_dialogs()
 
-    # Every hoard piece shares one visible 12-second clock. Marking lives on
+    # Every hoard piece shares one visible 24-second clock (#1264, was 12). Marking lives on
     # ai_data[7], while the old per-pickup u8 lifespan is disabled.
     timer = pb.memory[loot_timer] | pb.memory[loot_timer + 1] << 8
     marked = []
@@ -124,8 +124,8 @@ def main():
             marked.append(ep)
             assert pb.memory[ep + 16] == 0, \
                 "secret loot retained its invisible individual expiry"
-    assert 600 < timer <= 720 and len(marked) >= 8, (
-        f"cache did not arm one 12-second hoard clock: timer={timer} "
+    assert 1320 < timer <= 1440 and len(marked) >= 8, (
+        f"cache did not arm one 24-second hoard clock: timer={timer} "
         f"marked={len(marked)} screen={pb.memory[addrs['_loop_current_screen']]} "
         f"secret={pb.memory[rs + 13]} entities="
         f"{[(pb.memory[entities + i * 28], pb.memory[entities + i * 28 + 1], pb.memory[entities + i * 28 + 17], pb.memory[entities + i * 28 + 24]) for i in range(16)]}"
@@ -137,7 +137,7 @@ def main():
     # long one does not wait), so a per-frame read can step over 601 (#1166):
     # stop one or two counts before the boundary instead.
     def near_boundary(t):
-        return t % 60 in (1, 2) and t <= 660
+        return t % 60 in (1, 2) and t <= 1380
 
     def shown_second(t):
         return (t + 59) // 60

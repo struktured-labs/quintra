@@ -115,8 +115,10 @@ static void mark_puzzle_solved(u8 delay_fanfare) {
     // Every mandatory puzzle pays one physical tool charge. The seed and
     // local cell choose the implement, so routing changes the tactical Pack
     // without turning tools into generic random enemy trash.
-    pickup_spawn_item((u8)(22 + ((u8)run_state.run_seed
-        + run_state_dungeon_cell()) % 3), player.x, player.y);
+    // #1264: it stays until the hero leaves the room. Solving from the far
+    // side of a big court left too little of the item clock to walk back.
+    pickup_mark_persistent(pickup_spawn_item((u8)(22 + ((u8)run_state.run_seed
+        + run_state_dungeon_cell()) % 3), player.x, player.y));
 }
 
 static void clear_all_cairns(void) {

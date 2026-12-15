@@ -18,7 +18,7 @@
 #include "render/tiles.h"
 
 #define ROOM_MAJOR_REWARD_FRAMES 120
-#define ROOM_SECRET_LOOT_FRAMES  720u
+#define ROOM_SECRET_LOOT_FRAMES  1440u  // 24 s (#1264, was 12 s)
 
 static u8 room_secret_loot_second;
 
@@ -82,7 +82,7 @@ void room_begin_secret_loot_timer(void) BANKED {
     }
     if (found) {
         room_secret_loot_timer = ROOM_SECRET_LOOT_FRAMES;
-        room_secret_loot_second = 12;
+        room_secret_loot_second = 24;
     }
 }
 
