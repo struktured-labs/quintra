@@ -559,17 +559,51 @@ pub const REAPER_WISP: [&str; 32] = [
     "................2...............",
 ];
 
-/// Idle sway: rows 24..31 of every standing pose with the hem blown one
-/// pixel aside and the tatter lengths swapped.
-pub const REAPER_HEM_SWAY: [&str; 8] = [
-    "......21111222211111111112......",
-    ".....2111112222111111111112.....",
-    "......2111112222111111111112....",
-    "......2121112122111211111212....",
-    "......2121112122111211111212....",
-    ".....211211121221112111112112...",
-    ".......121........121...121.....",
-    ".......121........121...........",
+/// The tall Duskharrow's body (#1306), 32x40: the sprite-eval pipeline's
+/// pick (gpt-image-2.6-sunburst, Claude judges, cute appeal weighted 3x),
+/// quantized to the Shadow Keep boss palette. No scythe and no arms: the
+/// standing poses draw those over it (`reaper_scythe`).
+pub const REAPER_TALL_ART: [&str; 40] = [
+    "...............222..............",
+    "..............21112.............",
+    ".............2111112............",
+    "............211111112...........",
+    "...........21111111112..........",
+    "..........2111122211112.........",
+    ".........211122333221112........",
+    "........21122333333322112.......",
+    "........21122333333322112.......",
+    ".......2111232233322321112......",
+    ".......2112332233322332112......",
+    ".......2112333333333332112......",
+    ".......2111233322233321112......",
+    ".......2111223333333221112......",
+    "........21112223332221112.......",
+    ".........221112232211122........",
+    ".........211112222211112........",
+    "........21111111211111112.......",
+    ".......2111111112111111112......",
+    ".......2111111112111111112......",
+    ".......2111111112111111112......",
+    ".......2111111112111111112......",
+    ".......2111111112111111112......",
+    "......211111111121111111112.....",
+    "......211111111121111111112.....",
+    "......211111111121111111112.....",
+    ".....21111111111211111111112....",
+    ".....21111111111211111111112....",
+    ".....21111111111211111111112....",
+    ".....21111111111211111111112....",
+    "....2111111111112111111111112...",
+    "....2111111111112111111111112...",
+    "....2111111111112111111111112...",
+    "....2111111111112111111111112...",
+    "....2111111111112111111111112...",
+    "....2111122111112111112211112...",
+    ".....2112.211122.221112.2112....",
+    ".....2112..2112...2112..2112....",
+    "......212..2112...2112..212.....",
+    ".......2....22.....22....2......",
 ];
 
 /// Number of whole-body Reaper frames `reaper_pose` can return.
@@ -602,11 +636,6 @@ pub fn reaper_tall(g: &Grid) -> Grid {
         .collect()
 }
 
-/// The swayed hem as a 32x8 strip (four tiles).
-pub fn reaper_hem_sway() -> Grid {
-    ascii_grid(&REAPER_HEM_SWAY)
-}
-
 /// Pose 0 rests the scythe on the shoulder. Pose 1 lifts the crescent.
 /// Pose 2 reaches it out on the link. The cloak underneath is shared.
 /// Poses 3..5 are the hand-drawn cast, fold and wisp frames above.
@@ -636,32 +665,75 @@ pub fn reaper_pose(pose: u8) -> Grid {
         span(&mut g, y, 18, 19, 1, 1);
     }
     paint(&mut g, 1, &[(10,15),(10,16),(12,14),(12,17)]);
+    reaper_scythe(&mut g, pose);
+    g
+}
+
+/// The scythe and link arm of standing poses 0..2, drawn over a body.
+fn reaper_scythe(g: &mut Grid, pose: u8) {
     match pose {
         1 => {
-            reaper_haft(&mut g, 4, 22, 20, 22);
-            reaper_crescent(&mut g, &[
+            reaper_haft(g, 4, 22, 20, 22);
+            reaper_crescent(g, &[
                 (1, 10, 22), (2, 9, 12), (2, 20, 23), (3, 10, 11), (3, 21, 22), (4, 11, 18),
             ]);
         }
         2 => {
-            reaper_haft(&mut g, 16, 4, 16, 12);
-            reaper_haft(&mut g, 15, 18, 15, 26);
-            reaper_crescent(&mut g, &[
+            reaper_haft(g, 16, 4, 16, 12);
+            reaper_haft(g, 15, 18, 15, 26);
+            reaper_crescent(g, &[
                 (11, 26, 31), (12, 25, 27), (12, 30, 31), (13, 26, 26), (13, 31, 31), (14, 28, 31),
             ]);
             for x in 6..11 { g[17][x] = 3; }
         }
         _ => {
             // Haft stays on the cloak's right edge so the blade does not
-            // cross the eyes. It stops at row 23: rows 24..31 are the hem
-            // every standing pose shares with the sway frame.
-            reaper_haft(&mut g, 6, 26, 23, 26);
-            reaper_crescent(&mut g, &[
+            // cross the eyes. It stops at row 23, above the hem every
+            // standing pose shares with the sway frame (rows 24..31 of the
+            // 32x32 body, rows 32..39 of the tall one).
+            reaper_haft(g, 6, 26, 23, 26);
+            reaper_crescent(g, &[
                 (2, 20, 30), (3, 19, 22), (3, 28, 31), (4, 20, 21), (4, 29, 30),
             ]);
         }
     }
+}
+
+/// A standing or narrow pose of the tall Duskharrow (#1306), 32x40.
+/// Poses 0..2 are the generated body with the scythe drawn over it; the
+/// cast (3) sweeps the cast frame's blade across it. All four keep the
+/// body's bottom tile row, which the idle sway swaps. The fold (4) and the
+/// wisp (5) are the hand-drawn frames, stretched.
+pub fn reaper_tall_pose(pose: u8) -> Grid {
+    match pose {
+        4 | 5 => return reaper_tall(&reaper_pose(pose)),
+        _ => {}
+    }
+    let mut g = ascii_grid(&REAPER_TALL_ART);
+    match pose {
+        3 => {
+            let cast = ascii_grid(&REAPER_CAST);
+            for y in 11..22 {
+                for x in 0..32 {
+                    if cast[y][x] == 3 { g[y][x] = 3; }
+                }
+            }
+        }
+        _ => reaper_scythe(&mut g, pose),
+    }
     g
+}
+
+/// The tall body's idle sway: its bottom tile row with the lower six rows
+/// blown one pixel aside.
+pub fn reaper_tall_hem_sway() -> Grid {
+    let base = ascii_grid(&REAPER_TALL_ART);
+    base[REAPER_TALL_H - 8..].iter().enumerate()
+        .map(|(i, row)| match i < 2 {
+            true => row.clone(),
+            false => std::iter::once(0).chain(row[..31].iter().copied()).collect(),
+        })
+        .collect()
 }
 
 /// Stage 6 — Golem: separated limbs, temple crown, and a sun-heart.

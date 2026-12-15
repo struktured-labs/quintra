@@ -72,3 +72,11 @@ sprite-eval pipeline with no code change.
 - shots planted on the bare coil and on the core do nothing, and shots at
   the middle head hurt (a mutant that takes every shot fails the test);
 - heads wither by act.
+
+## Art (2026-12-15)
+
+The shipped art comes from the sprite-eval pipeline. Renders are by gpt-image-2.6-sunburst, judged by a Claude-only panel, with cute appeal weighted 3x ("cute and chunky over accurate").
+- Each piece is quantized to its boss's stage palette: 1 body, 2 outline, 3 highlight.
+- Large bodies use a single-frame prompt that asks for the full pixel grid. Redrawing beside the 2x-upscaled placeholder made the model copy its coarse pixel grid.
+- Parts that come in pairs (the fists, the Hydra heads) generate their second pose from the first winner, so the pair matches.
+- The configs and winners live in the lane artifacts, outside the repo. The repo keeps only the quantized result: the PNG assets, or the Rust grid for the Duskharrow.
