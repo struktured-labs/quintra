@@ -259,6 +259,7 @@ scripts/test_room_partial_respawn.py
 scripts/test_run_clock.py
 scripts/test_rush_card.py
 scripts/test_rush_parity.py
+scripts/test_rush_law_lock.py
 scripts/test_sanctuary_escape.py
 scripts/test_sauran_regen.py
 scripts/test_score.py
