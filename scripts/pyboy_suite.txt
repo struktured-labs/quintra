@@ -341,3 +341,4 @@ scripts/test_court_frame_time.py
 scripts/test_riftwild_frame_time.py
 scripts/test_void_lord_blink_visible.py
 scripts/test_hookshot_strike.py
+scripts/test_splash_credits.py

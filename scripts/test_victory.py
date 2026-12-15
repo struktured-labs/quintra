@@ -129,9 +129,10 @@ def main():
     ending_pages.append(bytes(pb.memory[0x9800:0x9C00]))
     assert len(set(ending_pages)) == 4, \
         "animated ending did not change its tilemap between beats"
-    # The ending is 960 frames (#326); A only acts on the results page.
+    # The ending is 960 frames (#326), then the ~915-frame credits roll
+    # (#1277); A only acts on the results page.
     beat = addr("_victory_ending_beat")
-    for _ in range(600):
+    for _ in range(1500):
         if pb.memory[beat] == 3:
             break
         pb.tick()
@@ -241,6 +242,20 @@ def main():
     assert skip.memory[screen] == 12, "A entered endless descent before results"
     press(skip, "start")
     assert skip.memory[screen] == 12, "START skipped past results to title"
+    # #1277: START skips the ending into the credits roll; START again
+    # (after the roll's own 20-frame guard) skips the roll to the results.
+    beat = addr("_victory_ending_beat")
+    for _ in range(120):
+        skip.tick()
+        if skip.memory[beat] == 5 and skip.memory[ending_frame] >= 24:
+            break
+    assert skip.memory[beat] == 5, "START did not skip the ending into the credits"
+    press(skip, "start")
+    assert skip.memory[screen] == 12, "START skipped past results to title"
+    for _ in range(30):
+        if skip.memory[beat] == 3 and skip.memory[0xFF40] & 0x80:
+            break
+        skip.tick()
     results = bytes(skip.memory[0x9800:0x9C00])
     assert results != tableau, "START did not advance ending to results"
     press(skip, "start")
