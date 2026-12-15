@@ -1,0 +1,242 @@
+# Solmar v2 (#1302, Carmelo Dec 15): the v1 drafts read as a cute BEAR. v2 must read as a cute DRAGON
+# at 1x. Same 16x16 front view, GBC 3 colours. Needs sprite-eval >= 0.5.0 (reads_as, busy, unlike).
+project: quintra-solmar-spark-a-set
+target: {width: 16, height: 16, colors: 3}
+outline_index: 2
+render_scale: 4
+background: {png: "/home/struktured/projects/sprite-eval/examples/refs/quintra/floor.png"}
+style: >-
+  Retro Game Boy Color hero sprite sheet, true low-resolution pixel art shown enlarged with big
+  crisp square pixels, no anti-aliasing, no gradients, no glow, flat solid black background.
+prompt_unused: |
+  {style}
+  The FIRST reference image ({first_reference}) is a finished {width}x{height} hero sprite from this game; it is NOT the character to draw, it only fixes the size, build and pixel style. The LAST reference image shows the game's other heroes.
+  Exactly {frames} frames in one row, each in its own square of equal size, with a wide gap between them, the same feet line:
+  Frame 1 (left): the {first_reference} reference, redrawn exactly as it is (it anchors the scale).
+  Frame 2 (right): a NEW hero for the same game, drawn as {view_desc}: {look}. {variant}{features_line}
+  Frame 2 is the same {width}x{height} size as frame 1: {height} art pixels from the top of the head to the soles of the feet, the same chunky proportions and overall mass (not thinner, taller, smaller or squashed).
+  Only {color_count} colours plus the background: {colors_desc}. Big simple readable shapes, strong clean silhouette, FEW pixels of interior detail, no texture noise. No text, no labels, no borders.{appeal_line}{critique}
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2
+  output_frame: 1
+views:
+  walk_a:
+    desc: >-
+      the SAME front view as the reference, mid-step, walking toward the viewer: its LEFT foot (on the viewer's right) lifted and stepping forward, the other foot planted, the arms swinging a little; the head and body exactly as in the reference
+    beats: none
+    symmetric: false
+    variants:
+      bold: "Exaggerate the dragon cues so they read at 1x: two clear round horn knobs, wing nubs in the accent colour sticking out past BOTH shoulders, and a thick tail tip curling out beside one foot."
+      cute: "Cute and chunky like the other heroes' walk a frames: a big head, few pixels of detail, a friendly face."
+  walk_b:
+    desc: >-
+      the SAME front view as the reference, mid-step, walking toward the viewer: its RIGHT foot (on the viewer's left) lifted and stepping forward, the other foot planted, the arms swinging a little; the head and body exactly as in the reference
+    beats: none
+    symmetric: false
+    variants:
+      bold: "Exaggerate the dragon cues so they read at 1x: two clear round horn knobs, wing nubs in the accent colour sticking out past BOTH shoulders, and a thick tail tip curling out beside one foot."
+      cute: "Cute and chunky like the other heroes' walk b frames: a big head, few pixels of detail, a friendly face."
+  hurt:
+    desc: >-
+      the SAME front view as the reference, just HIT and recoiling: arms flung out to both sides, eyes squeezed shut like >< , the body squashed a little and knocked off balance, feet apart; the head shape, horns, wings and tail the same as the reference
+    beats: none
+    symmetric: false
+    variants:
+      bold: "Exaggerate the dragon cues so they read at 1x: two clear round horn knobs, wing nubs in the accent colour sticking out past BOTH shoulders, and a thick tail tip curling out beside one foot."
+      cute: "Cute and chunky like the other heroes' hurt frames: a big head, few pixels of detail, a friendly face."
+  claim:
+    desc: >-
+      the SAME front view as the reference, CELEBRATING a big treasure: both small arms raised up beside the head (hands no higher than the horn tips), a big happy open smile, feet planted apart, the magenta wings spread out wide to both sides; the two round horn knobs, the snout and the tail must stay clearly visible and unchanged
+    beats: none
+    symmetric: false
+    variants:
+      wings: "The magenta wings spread wide to both edges, so it reads as a dragon at 1x; a thick tail tip curls out beside one foot."
+      snout: "The short rounded dragon snout and both round horn knobs are bigger and bolder than in the reference, so it reads as a dragon at 1x even with the arms up."
+  ascended:
+    desc: >-
+      the reference Solmar REDRAWN almost exactly (the same dragon head, snout, face, body, legs and
+      tail, the same 16 art pixels tall), powered up for its ASCENDED Spirit Convergence form with only
+      three changes: its two round horns grow BIGGER and curve up, a small magenta sun crest glows
+      between them, and its magenta wings are a little bigger, raised up behind the shoulders
+    beats: front
+    symmetric: false
+    variants:
+      close: "Keep it as close to the reference as possible; only the horns, the sun crest and the wings change. It must still read instantly as a cute dragon."
+      dragon: "Make the dragon read stronger than in the reference: a clear rounded snout with two nostril dots, the bigger curved horns, the wings and the tail all clearly visible."
+  ascended_step:
+    desc: >-
+      EXACTLY the reference sprite (the ascended Solmar) with every pixel ABOVE THE WAIST unchanged, caught
+      mid-step while walking toward the viewer: its RIGHT foot (on the viewer's right) lifted and tucked up,
+      the left foot planted; only the legs, feet and tail tip below the waist move
+    beats: none
+    symmetric: false
+    variants:
+      step: "Only the bottom half changes: one foot clearly lifted, like the other heroes' step frames."
+      tuck: "The lifted foot tucks up and to the side, the planted foot stays where it was; nothing above the belly band moves."
+gates:
+  palette_mean_max: 38
+  height_tol: 1
+  mass_lo: 0.8
+  mass_hi: 1.4
+  width_min: 0.75
+  speckle_max: 6
+  orphans_max: 0
+  outline_ring_min: 0.80
+  contrast_min: 40
+  symmetry_max: 1.0
+  feature_prominence: 1
+  symmetrize_max: 0
+  jag_corner_rel: 1.5
+  # Calibrated so Spark A itself passes (#1302): it has 4 spurs (horns, wing nubs,
+  # tail tip) and fill 0.684 against the heroes' 0.722.
+  jag_spurs_rel: 4.5
+  style_fill_min: 0.9
+  inner_outline_max: 24
+appeal:
+  weight: 3
+  desc: "cute and appealing at a glance: a big head, a chunky round body, smooth rounded outlines, a simple readable friendly face; a young adult dragon hero, not a baby"
+  games: ["Kirby's Dream Land 2", "Pokemon Crystal", "Link's Awakening DX"]
+judges:
+  panel: [claude, openai]
+  claude_model: opus
+  openai_model: gpt-5.5
+  weights: {same_character: 2}
+budget:
+  n: 10
+  top: 4
+  refine_passes: 1
+  refine_n: 4
+  max_usd: 7
+  cap_usd: 300
+  ledger: ~/.local/share/argon_usage.jsonl
+subjects:
+  solmar_walk_a:
+    palette: ["#f7ad31", "#5a2910", "#f752c5"]
+    colors_desc: "a 1-pixel dark brown outline, ONE flat body colour (warm sun amber), ONE accent colour (bright magenta) on the horns, the wing membrane, the belly band stripes and the chest spark"
+    look: >-
+      Solmar, a Dragmar-kind hero: a small upright cute DRAGON (a young adult, NOT a baby), exactly the
+      character in the SOLMAR SPARK A reference: the same head with two round horn knobs, the same short
+      snout and face, the magenta wing nubs behind the shoulders, the magenta belly band and chest spark,
+      and the tail curling out beside one foot. It never reads as a bear, cat, fox or dog
+    anchor: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png"
+    references: {SOLMAR SPARK A: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png"}
+    context: {SOLMAR SPARK A (IDLE): "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png", WOLFKIN WALK_A: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/wolfkin_walk_a.png", SAURAN WALK_A: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/sauran_walk_a.png", CORVIN WALK_A: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/corvin_walk_a.png", PICSEAN WALK_A: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/picsean_walk_a.png", VESPINE WALK_A: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/vespine_walk_a.png"}
+    style_refs: {wolfkin: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/wolfkin_walk_a.png", sauran: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/sauran_walk_a.png", corvin: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/corvin_walk_a.png", picsean: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/picsean_walk_a.png", vespine: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/vespine_walk_a.png"}
+    reads_as: {is: a cute dragon, not: [bear, teddy bear, cat, fox, dog, hamster], min: 3.5, weight: 2}
+    features:
+      names: ["two small rounded horns", "short rounded dragon snout", "magenta wing nubs behind the shoulders", "a tail curling out to one side", "sun spark on the chest"]
+      top_peaks: 2
+    asymmetric_views: [anchor, walk_a]
+    notes:
+      - "This frame is SOLMAR (the SOLMAR SPARK A reference) in a new pose. same_character means: it is the same Solmar as SPARK A (head, horns, snout, colours, wings, tail)."
+      - "The other heroes' walk a frames show what this pose looks like in this game; Solmar must not look like any of them."
+      - "Rounded shapes only: no thin spikes, no needle horns."
+  solmar_walk_b:
+    palette: ["#f7ad31", "#5a2910", "#f752c5"]
+    colors_desc: "a 1-pixel dark brown outline, ONE flat body colour (warm sun amber), ONE accent colour (bright magenta) on the horns, the wing membrane, the belly band stripes and the chest spark"
+    look: >-
+      Solmar, a Dragmar-kind hero: a small upright cute DRAGON (a young adult, NOT a baby), exactly the
+      character in the SOLMAR SPARK A reference: the same head with two round horn knobs, the same short
+      snout and face, the magenta wing nubs behind the shoulders, the magenta belly band and chest spark,
+      and the tail curling out beside one foot. It never reads as a bear, cat, fox or dog
+    anchor: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png"
+    references: {SOLMAR SPARK A: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png"}
+    context: {SOLMAR SPARK A (IDLE): "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png", WOLFKIN WALK_B: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/wolfkin_walk_b.png", SAURAN WALK_B: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/sauran_walk_b.png", CORVIN WALK_B: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/corvin_walk_b.png", PICSEAN WALK_B: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/picsean_walk_b.png", VESPINE WALK_B: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/vespine_walk_b.png"}
+    style_refs: {wolfkin: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/wolfkin_walk_b.png", sauran: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/sauran_walk_b.png", corvin: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/corvin_walk_b.png", picsean: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/picsean_walk_b.png", vespine: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/vespine_walk_b.png"}
+    reads_as: {is: a cute dragon, not: [bear, teddy bear, cat, fox, dog, hamster], min: 3.5, weight: 2}
+    features:
+      names: ["two small rounded horns", "short rounded dragon snout", "magenta wing nubs behind the shoulders", "a tail curling out to one side", "sun spark on the chest"]
+      top_peaks: 2
+    asymmetric_views: [anchor, walk_b]
+    notes:
+      - "This frame is SOLMAR (the SOLMAR SPARK A reference) in a new pose. same_character means: it is the same Solmar as SPARK A (head, horns, snout, colours, wings, tail)."
+      - "The other heroes' walk b frames show what this pose looks like in this game; Solmar must not look like any of them."
+      - "Rounded shapes only: no thin spikes, no needle horns."
+  solmar_hurt:
+    palette: ["#f7ad31", "#5a2910", "#f752c5"]
+    colors_desc: "a 1-pixel dark brown outline, ONE flat body colour (warm sun amber), ONE accent colour (bright magenta) on the horns, the wing membrane, the belly band stripes and the chest spark"
+    look: >-
+      Solmar, a Dragmar-kind hero: a small upright cute DRAGON (a young adult, NOT a baby), exactly the
+      character in the SOLMAR SPARK A reference: the same head with two round horn knobs, the same short
+      snout and face, the magenta wing nubs behind the shoulders, the magenta belly band and chest spark,
+      and the tail curling out beside one foot. It never reads as a bear, cat, fox or dog
+    anchor: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png"
+    references: {SOLMAR SPARK A: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png"}
+    context: {SOLMAR SPARK A (IDLE): "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png", WOLFKIN HURT: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/wolfkin_hurt.png", SAURAN HURT: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/sauran_hurt.png", CORVIN HURT: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/corvin_hurt.png", PICSEAN HURT: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/picsean_hurt.png", VESPINE HURT: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/vespine_hurt.png"}
+    style_refs: {wolfkin: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/wolfkin_hurt.png", sauran: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/sauran_hurt.png", corvin: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/corvin_hurt.png", picsean: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/picsean_hurt.png", vespine: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/vespine_hurt.png"}
+    reads_as: {is: a cute dragon, not: [bear, teddy bear, cat, fox, dog, hamster], min: 3.5, weight: 2}
+    features:
+      names: ["two small rounded horns", "short rounded dragon snout", "magenta wing nubs behind the shoulders", "a tail curling out to one side", "sun spark on the chest"]
+      top_peaks: 2
+    asymmetric_views: [anchor, hurt]
+    notes:
+      - "This frame is SOLMAR (the SOLMAR SPARK A reference) in a new pose. same_character means: it is the same Solmar as SPARK A (head, horns, snout, colours, wings, tail)."
+      - "The other heroes' hurt frames show what this pose looks like in this game; Solmar must not look like any of them."
+      - "Rounded shapes only: no thin spikes, no needle horns."
+  solmar_claim:
+    palette: ["#f7ad31", "#5a2910", "#f752c5"]
+    colors_desc: "a 1-pixel dark brown outline, ONE flat body colour (warm sun amber), ONE accent colour (bright magenta) on the horns, the wing membrane, the belly band stripes and the chest spark"
+    look: >-
+      Solmar, a Dragmar-kind hero: a small upright cute DRAGON (a young adult, NOT a baby), exactly the
+      character in the SOLMAR SPARK A reference: the same head with two round horn knobs, the same short
+      snout and face, the magenta wing nubs behind the shoulders, the magenta belly band and chest spark,
+      and the tail curling out beside one foot. It never reads as a bear, cat, fox or dog
+    anchor: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png"
+    references: {SOLMAR SPARK A: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png"}
+    context: {SOLMAR SPARK A (IDLE): "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png", WOLFKIN CLAIM: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/wolfkin_claim.png", SAURAN CLAIM: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/sauran_claim.png", CORVIN CLAIM: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/corvin_claim.png", PICSEAN CLAIM: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/picsean_claim.png", VESPINE CLAIM: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/vespine_claim.png"}
+    style_refs: {wolfkin: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/wolfkin_claim.png", sauran: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/sauran_claim.png", corvin: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/corvin_claim.png", picsean: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/picsean_claim.png", vespine: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/vespine_claim.png"}
+    reads_as: {is: a cute dragon, not: [bear, teddy bear, cat, fox, dog, hamster], min: 3.5, weight: 2}
+    features:
+      names: ["two small rounded horns", "short rounded dragon snout", "magenta wing nubs behind the shoulders", "a tail curling out to one side", "sun spark on the chest"]
+      top_peaks: 2
+    asymmetric_views: [anchor, claim]
+    notes:
+      - "This frame is SOLMAR (the SOLMAR SPARK A reference) in a new pose. same_character means: it is the same Solmar as SPARK A (head, horns, snout, colours, wings, tail)."
+      - "The other heroes' claim frames show what this pose looks like in this game; Solmar must not look like any of them."
+      - "Rounded shapes only: no thin spikes, no needle horns."
+  solmar_ascended:
+    palette: ["#f7ad31", "#5a2910", "#f752c5"]
+    colors_desc: "a 1-pixel dark brown outline, ONE flat body colour (warm sun amber), ONE accent colour (bright magenta) on the horns, the wing membrane, the belly band stripes and the chest spark"
+    look: >-
+      Solmar, a Dragmar-kind hero: a small upright cute DRAGON (a young adult, NOT a baby), exactly the
+      character in the SOLMAR SPARK A reference: the same head with two round horn knobs, the same short
+      snout and face, the magenta wing nubs behind the shoulders, the magenta belly band and chest spark,
+      and the tail curling out beside one foot. It never reads as a bear, cat, fox or dog
+    anchor: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png"
+    references: {SOLMAR SPARK A: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png"}
+    context: {SOLMAR SPARK A (IDLE): "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png", WOLFKIN ASCENDED: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/wolfkin_ascended.png", SAURAN ASCENDED: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/sauran_ascended.png", CORVIN ASCENDED: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/corvin_ascended.png", PICSEAN ASCENDED: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/picsean_ascended.png", VESPINE ASCENDED: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/vespine_ascended.png"}
+    # Ascended (#1302): style measured against Spark A itself (no thinner than it); the
+    # heroes' ascended forms are bulkier than any 16x16 redraw of Spark A reaches.
+    style_refs: {spark_a: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/spark_a_idle.png"}
+    gates: {style_mass_min: 0.85, style_width_slack: 2}
+    reads_as: {is: a cute dragon, not: [bear, teddy bear, cat, fox, dog, hamster], min: 3.5, weight: 2}
+    features:
+      names: ["two small rounded horns", "short rounded dragon snout", "magenta wing nubs behind the shoulders", "a tail curling out to one side", "sun spark on the chest"]
+      top_peaks: 2
+    asymmetric_views: [anchor, ascended]
+    notes:
+      - "This frame is SOLMAR (the SOLMAR SPARK A reference) in a new pose. same_character means: it is the same Solmar as SPARK A (head, horns, snout, colours, wings, tail)."
+      - "The other heroes' ascended frames show what this pose looks like in this game; Solmar must not look like any of them."
+      - "Rounded shapes only: no thin spikes, no needle horns."
+  solmar_ascended_step:
+    palette: ["#f7ad31", "#5a2910", "#f752c5"]
+    colors_desc: "a 1-pixel dark brown outline, ONE flat body colour (warm sun amber), ONE accent colour (bright magenta) on the horns, the wing membrane, the belly band stripes and the chest spark"
+    look: >-
+      Solmar's ASCENDED form, exactly the SOLMAR ASCENDED reference: a cute upright dragon with bigger
+      curved horns, a magenta sun crest, raised magenta wings and a tail
+    anchor: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/solmar_ascended.png"
+    references: {SOLMAR ASCENDED: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/solmar_ascended.png"}
+    context: {SOLMAR ASCENDED: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/solmar_ascended.png", WOLFKIN ASCENDED STEP: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/wolfkin_ascended_stepfull.png", SAURAN ASCENDED STEP: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/sauran_ascended_stepfull.png", CORVIN ASCENDED STEP: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/corvin_ascended_stepfull.png", PICSEAN ASCENDED STEP: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/picsean_ascended_stepfull.png", VESPINE ASCENDED STEP: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/vespine_ascended_stepfull.png"}
+    style_refs: {solmar_ascended: "/home/struktured/projects/quintra-artifacts/solmar-drafts/spark-a-set/refs/solmar_ascended.png"}
+    gates: {style_mass_min: 0.85, style_width_slack: 2}
+    reads_as: {is: a cute dragon, not: [bear, teddy bear, cat, fox, dog, hamster], min: 3.5, weight: 2}
+    features:
+      names: ["two curved horns", "short rounded dragon snout", "magenta wings raised behind the shoulders", "a tail", "sun crest"]
+      top_peaks: 2
+    asymmetric_views: [anchor, ascended_step]
+    notes:
+      - "This is the SOLMAR ASCENDED reference mid-step: everything above the waist must match it exactly; only the bottom half (legs, feet, tail tip) changes. The game swaps only the bottom 16x8."
+      - "Rounded shapes only: no thin spikes."
