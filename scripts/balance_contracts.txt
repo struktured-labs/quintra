@@ -47,3 +47,4 @@ scripts/test_wolfkin_leech_lane.sh
 scripts/test_wolfkin_mire_entry.sh
 scripts/test_wolfkin_shop_exit.sh
 scripts/test_wolfkin_unsealed_exit.sh
+scripts/test_bot_quantum_route.sh

@@ -2776,6 +2776,9 @@ end
 -- full-field pixel BFS (~0.4 s of host time) on every emulator frame: an
 -- endurance trial crawled at ~2 fps and never wrote its CSV row.
 local body_goal_pixel_routes, body_goal_pixel_route_count = {}, 0
+-- #1316: room/goal keys the quantum search could not reach (see
+-- exact_body_goal_step). Bounded with the route cache.
+local body_goal_quantum_misses = {}
 
 -- Rune plates are pitch-coloured note tiles (#115): idle BGT_NOTE_0..4
 -- (111..115), lit BGT_NOTE_LIT_0..4 (116..120), and the reset flash
@@ -2938,52 +2941,88 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
     end
     fixture[start_feet_ty * 64 + start_feet_tx] = nil
     fixture[goal_feet_ty * 64 + goal_feet_tx] = nil
-    local qx, qy, head, tail = {px}, {py}, 1, 1
-    local seen, previous, step = {[start] = true}, {}, {}
-    local found = nil
-    while head <= tail do
-        local x, y = qx[head], qy[head]; head = head + 1
-        local key = y * stride + x
-        if x == goal_x and y == goal_y then
-            found = key
-            break
-        end
-        for d = 1, 4 do
-            local dir = CARD_KEYS[d]
-            local nx, ny = x + CARD_DX[d], y + CARD_DY[d]
-            local next_key = ny * stride + nx
-            -- #1161: the hero moves up to FIXTURE_STEP_MARGIN px a frame
-            -- (Picsean 1.75), so it can run past a one-pixel turn. A route
-            -- that turned at x=87 just short of a phase plate ran on to 88
-            -- with its feet on the plate: a wrong note that replays the
-            -- echo, on every attempt, for 40,000 frames (stage-9 room 213).
-            -- So a step may not head into another fixture within one
-            -- frame's travel. Only the heading is probed: a margin all
-            -- round hemmed in a hero standing beside a plate, and the
-            -- room-wide "unreachable" cache then froze the route for good.
-            local crosses_other_fixture = false
-            for probe = 0, FIXTURE_STEP_MARGIN, FIXTURE_STEP_MARGIN do
-                local feet_tx = math.floor((nx + CARD_DX[d] * probe + 8) / 8)
-                local feet_ty = math.floor((ny + CARD_DY[d] * probe + 12) / 8)
-                -- fixture (built above) already leaves out the start and
-                -- goal feet tiles.
-                if fixture[feet_ty * 64 + feet_tx] then
-                    crosses_other_fixture = true
-                    break
+    -- #1316: the cart moves the hero floor(move_acc / 5) one-pixel steps a
+    -- frame and stops at the first blocked pixel (room.c). At SPD 10 that is
+    -- exactly 2 px every frame whatever the accumulator holds, so walking
+    -- never changes the hero's parity. A 1-px search routed a stage-7 rune
+    -- through a lane at an odd y (83) that only a stop against scenery can
+    -- reach; from 84 the route said UP and the hero landed on 82, from 82
+    -- it said DOWN and it landed on 84, for 6,400 frames. So search one
+    -- frame of travel per edge first, stopping where the cart stops, and
+    -- accept the goal within the quantum. Speeds that are not a multiple of
+    -- 5 vary the step frame to frame and keep the 1-px search. A quantum
+    -- search that finds nothing falls back to the 1-px one, so no goal the
+    -- old route reached is lost.
+    local function search(q)
+        local qx, qy, head, tail = {px}, {py}, 1, 1
+        local seen, previous, step = {[start] = true}, {}, {}
+        local found = nil
+        while head <= tail do
+            local x, y = qx[head], qy[head]; head = head + 1
+            local key = y * stride + x
+            -- Not the start: a hero already inside the quantum keeps the
+            -- old answer (a step toward the exact pixel), never "no route".
+            if (x == goal_x and y == goal_y) or (key ~= start
+                and math.abs(x - goal_x) < q and math.abs(y - goal_y) < q) then
+                found = key
+                break
+            end
+            for d = 1, 4 do
+                local dir = CARD_KEYS[d]
+                local nx, ny, moved, legal = x, y, 0, true
+                for s = 1, q do
+                    local sx, sy = nx + CARD_DX[d], ny + CARD_DY[d]
+                    if sx < 0 or sx > max_player_x or sy < 0 or sy > max_player_y then
+                        break
+                    end
+                    -- A last step onto a seen node is skipped before the
+                    -- costly can_step, as the 1-px search always did: it
+                    -- lands on that seen node or, blocked, stops here.
+                    if s == q and seen[sy * stride + sx] then
+                        if q == 1 or can_step(nx, ny, dir) then legal = false end
+                        break
+                    end
+                    -- The cart stops at the first blocked pixel.
+                    if not can_step(nx, ny, dir) then break end
+                    -- #1161: a step may not head into another fixture within
+                    -- one frame's travel. Only the heading is probed: a margin
+                    -- all round hemmed in a hero standing beside a plate, and
+                    -- the room-wide "unreachable" cache then froze the route.
+                    -- A spike or fixture is not a wall: the cart walks onto it.
+                    for probe = 0, FIXTURE_STEP_MARGIN, FIXTURE_STEP_MARGIN do
+                        local feet_tx = math.floor((sx + CARD_DX[d] * probe + 8) / 8)
+                        local feet_ty = math.floor((sy + CARD_DY[d] * probe + 12) / 8)
+                        -- fixture (built above) already leaves out the start
+                        -- and goal feet tiles.
+                        if fixture[feet_ty * 64 + feet_tx] then legal = false; break end
+                    end
+                    if not legal or body_on_spike(sx, sy) then legal = false; break end
+                    nx, ny, moved = sx, sy, moved + 1
+                end
+                local next_key = ny * stride + nx
+                if legal and moved > 0 and not seen[next_key] then
+                    seen[next_key], previous[next_key], step[next_key] = true, key, dir
+                    tail = tail + 1
+                    qx[tail], qy[tail] = nx, ny
                 end
             end
-            if nx >= 0 and nx <= max_player_x and ny >= 0 and ny <= max_player_y
-                and not seen[next_key] and can_step(x, y, dir)
-                and not body_on_spike(nx, ny) and not crosses_other_fixture then
-                seen[next_key], previous[next_key], step[next_key] = true, key, dir
-                tail = tail + 1
-                qx[tail], qy[tail] = nx, ny
-            end
         end
+        return found, previous, step
     end
+    local spd = PL ~= 0 and emu:read8(PL + 7) or 0
+    local quantum = (spd >= 10 and spd % 5 == 0) and math.floor(spd / 5) or 1
+    -- A goal the quantum search cannot reach stays unreachable to it for
+    -- this room: replanning floods the field once, not twice, a frame.
+    local found, previous, step = nil, nil, nil
+    if quantum > 1 and not body_goal_quantum_misses[route_key] then
+        found, previous, step = search(quantum)
+        if not found then body_goal_quantum_misses[route_key] = true end
+    end
+    if not found then found, previous, step = search(1) end
     -- Bound the cache: a fresh room or a wandering goal starts over.
     if body_goal_pixel_route_count >= 8 then
         body_goal_pixel_routes, body_goal_pixel_route_count = {}, 0
+        body_goal_quantum_misses = {}
     end
     body_goal_pixel_route_count = body_goal_pixel_route_count + 1
     if not found then
@@ -3041,20 +3080,25 @@ function body_goal_step(px, py, goal_x, goal_y)
             or (px < goal_x and KEY_RIGHT or KEY_LEFT)
         return can_step(px, py, key) and key or 0
     end
+    -- #1316: the tile graph spans the live arena. It was a fixed 20x17, so
+    -- in a 248px district a hero past x=152 had no start node at all and
+    -- the fallback could only push straight at the goal.
+    local cols = math.floor(QUINTRA_ARENA_W / 8)
+    local rows = math.floor(QUINTRA_ARENA_H / 8)
     local qx, qy, head, tail = {sx}, {sy}, 1, 1
     local seen, prev, prevkey = {}, {}, {}
-    local start = sy * 20 + sx
-    local target = gy * 20 + gx
+    local start = sy * 64 + sx
+    local target = gy * 64 + gx
     seen[start] = true
     while head <= tail and not seen[target] do
         local x, y = qx[head], qy[head]
         head = head + 1
         for d = 1, 4 do
             local nx, ny = x + CARD_DX[d], y + CARD_DY[d]
-            local nk = ny * 20 + nx
-            if nx >= 1 and nx <= 19 and ny >= 1 and ny <= 16
+            local nk = ny * 64 + nx
+            if nx >= 1 and nx <= cols - 1 and ny >= 1 and ny <= rows - 1
                 and not seen[nk] and body_walkable(nx, ny) then
-                seen[nk], prev[nk], prevkey[nk] = true, y * 20 + x, d
+                seen[nk], prev[nk], prevkey[nk] = true, y * 64 + x, d
                 tail = tail + 1
                 qx[tail], qy[tail] = nx, ny
             end
