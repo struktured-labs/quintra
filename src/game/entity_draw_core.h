@@ -70,6 +70,10 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
     // Shade limbo alike. Every enemy spawns with it; only camera streaming or
     // an authored vanish phase clears it.
     if (e->type == ENT_ENEMY && !(e->flags & EF_ON_SCREEN)) continue;
+    // #1294: a Blind hero sees this one only when it winks back in. The
+    // run scan above makes the same call for the bodies it draws itself.
+    if (e->type == ENT_ENEMY && player_status_kind == QSTATUS_BLIND
+        && blind_slot_hidden(slot)) continue;
     sx = ENTITY_DRAW_SX(e);
     sy = ENTITY_DRAW_SY(e);
     pal = e->palette;

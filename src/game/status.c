@@ -81,7 +81,9 @@ u8 status_hostile_damage_taken(u8 idx) BANKED {
 
 u8 status_clock;
 extern u8 hud_notice_ticks;
-static u8 player_status_aux;
+// Bleed's step counter; while the hero is Blind, the seed that picks which
+// enemies hide and when they wink back (#1294, game/blind_hide.h).
+u8 player_status_aux;
 u8 confusion_mode;   // shared with the filter in status_kind.c
 u8 confusion_streak;
 u16 confusion_immune;
@@ -323,7 +325,9 @@ void status_player_apply(u8 kind, u8 ticks) BANKED {
         confusion_immune = STATUS_CONFUSION_IMMUNE_FRAMES;
     player_status_kind = kind;
     player_status_ticks = ticks;
-    player_status_aux = 0;
+    // #1294: a new Blind rolls which enemies hide; a refresh keeps them.
+    if (kind != QSTATUS_BLIND) player_status_aux = 0;
+    else if (!was_blind) player_status_aux = rng_next_u8();
     if (kind == QSTATUS_INVERSION) inversion_tie++;
     if (kind == QSTATUS_BLEED) {
         bleed_last_x = (u8)player.x;

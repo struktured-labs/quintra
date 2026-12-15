@@ -568,8 +568,11 @@ static void room_apply_pause_palettes(u8 dim) {
 }
 
 void room_status_blind_visual(u8 blind) BANKED {
-    // Every caller passes 0 or 1 (a literal or a comparison).
-    room_apply_pause_palettes(blind);
+    // #1294: Blind no longer darkens the room; it hides enemies instead
+    // (game/blind_hide.h). Callers still use this as "put the room's own
+    // palettes back", which is all it does now.
+    (void)blind;
+    room_apply_pause_palettes(0);
 }
 
 // Single-tile rewrite (tile + attr) at the top of vblank.

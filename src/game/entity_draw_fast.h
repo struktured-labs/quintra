@@ -22,6 +22,8 @@ static u8 entity_draw_fast(entity_t *e, u8 slot, u8 oam) {
         if (vis & PROJ_VIS_FLIP_Y) prop |= S_FLIPY;
     } else if (t == ENT_ENEMY) {
         if (!(e->flags & EF_ON_SCREEN)) return oam;   // asleep: not drawn
+        if (player_status_kind == QSTATUS_BLIND && blind_slot_hidden(slot))
+            return oam;                               // Blind (#1294)
         if (e->ai_data[7]) return 0xFF;               // hit flash
         if (enemy_status_kind[slot] != QSTATUS_NONE) return 0xFF;
         if (room_return_echo_kind >= 4 && slot == room_encounter_target)
