@@ -22,9 +22,9 @@
 // in the draw loop: when the hero is not Blind the cost is one compare per
 // build (#1294; a per-enemy test moved lag frames, and with them the
 // balance bot's routes). Collision never runs inside the pass, so contact
-// damage and hitboxes are untouched. All three live in bank 0.
-u8 blind_slot_hidden(u8 slot);
-void blind_hide_begin(void);
-void blind_hide_end(void);
+// damage and hitboxes are untouched. Both live in bank 43 (blind_hide.c),
+// out of the always-mapped bank; they only run while the hero is Blind.
+void blind_hide_begin(void) BANKED;
+void blind_hide_end(void) BANKED;
 
 #endif
