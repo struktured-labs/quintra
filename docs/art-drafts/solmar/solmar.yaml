@@ -1,0 +1,96 @@
+# Solmar (#1302): a NEW sixth hero, front view, drafted in the five heroes' style.
+project: quintra-solmar
+target: {width: 16, height: 16, colors: 3}
+outline_index: 2
+render_scale: 4
+background: {png: "/home/struktured/projects/sprite-eval/examples/refs/quintra/floor.png"}
+style: >-
+  Retro Game Boy Color hero sprite sheet, true low-resolution pixel art shown enlarged with big
+  crisp square pixels, no anti-aliasing, no gradients, no glow, flat solid black background.
+prompt: |
+  {style}
+  The FIRST reference image ({first_reference}) is a finished {width}x{height} hero sprite from this game; it is NOT the character to draw, it only fixes the size, build and pixel style. The LAST reference image shows the game's other heroes.
+  Exactly {frames} frames in one row, each in its own square of equal size, with a wide gap between them, the same feet line:
+  Frame 1 (left): the {first_reference} reference, redrawn exactly as it is (it anchors the scale).
+  Frame 2 (right): a NEW hero for the same game, drawn as {view_desc}: {look}. {variant}{features_line}
+  Frame 2 is the same {width}x{height} size as frame 1: {height} art pixels from the top of the head to the soles of the feet, the same chunky proportions and overall mass (not thinner, taller, smaller or squashed), the same level of detail.
+  Only {color_count} colours plus the background: {colors_desc}. Big simple readable shapes, strong clean silhouette, no texture noise. No text, no labels, no borders.{appeal_line}{critique}
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2
+  output_frame: 1
+views:
+  front:
+    desc: >-
+      a FRONT VIEW: facing the viewer straight on, both eyes visible, standing upright, left and right sides mirror each other
+    beats: front
+    symmetric: true
+    variants:
+      stand: Standing at rest, feet planted, arms at its sides, a calm confident face.
+      chunky: >-
+        Drawn CHUNKY: the head is big (about 8 pixels tall) and round, a round sturdy body, short thick
+        legs and arms held close, no thin limbs.
+      proud: A small heroic stance, chest out so the sun spark shows, a friendly determined smile.
+      halo: The sun crest sits like a low solid half-sun just above and behind the head, clearly separate from the face, with the two horn nubs in front of it.
+gates:
+  palette_mean_max: 38
+  height_tol: 1
+  mass_lo: 0.85
+  mass_hi: 1.35
+  width_min: 0.75
+  speckle_max: 6
+  orphans_max: 0
+  outline_ring_min: 0.80
+  contrast_min: 40
+  symmetry_max: 0.06
+  symmetrize_max: 0.12
+  # The sun crest's rays add outline corners by design; spurs (thin bits) stay at the heroes' level.
+  jag_corner_rel: 1.25
+appeal:
+  weight: 3
+  desc: "cute and appealing at a glance: a big round head, a chunky round body, smooth rounded outlines, a simple readable friendly face; a young adult hero, not a baby"
+  games: ["Kirby's Dream Land 2", "Pokemon Crystal", "Link's Awakening DX"]
+judges:
+  panel: [claude, openai]
+  claude_model: opus
+  openai_model: gpt-5.5
+  weights: {same_character: 0}
+budget:
+  n: 16
+  top: 5
+  refine_passes: 1
+  refine_n: 4
+  max_usd: 15
+  cap_usd: 300
+  ledger: ~/.local/share/argon_usage.jsonl
+_common: &common
+  look: >-
+    Solmar, a Dragmar-kind hero (a small upright dragon-person, a young adult, NOT a baby), drawn with
+    FEW, LARGE pixels exactly like the reference sprite (about 16 art pixels tall, no finer detail).
+    Only three signature shapes: a big round dragon head with a short rounded snout; a SUN FRILL that IS
+    the top edge of the head, a solid rounded fan with three soft bumps like a rising sun (in the
+    highlight colour, attached to the head, not hair, not a hood, it never hangs down the sides); and
+    a small plus-shaped sun spark on the chest. A round chunky body, short thick arms and legs, and at
+    most a short rounded tail tip
+  anchor: "/home/struktured/projects/sprite-eval/examples/refs/quintra/wolfkin_native.png"
+  references: {HERO STYLE REFERENCE: "/home/struktured/projects/sprite-eval/examples/refs/quintra/wolfkin_native.png"}
+  context: {WOLFKIN: "/home/struktured/projects/sprite-eval/examples/refs/quintra/wolfkin_native.png", SAURAN: "/home/struktured/projects/sprite-eval/examples/refs/quintra/sauran_down.png", CORVIN: "/home/struktured/projects/sprite-eval/examples/refs/quintra/corvin_down.png", PICSEAN: "/home/struktured/projects/sprite-eval/examples/refs/quintra/picsean_native.png", VESPINE: "/home/struktured/projects/sprite-eval/examples/refs/quintra/vespine_native.png"}
+  style_refs: {wolfkin: "/home/struktured/projects/sprite-eval/examples/refs/quintra/wolfkin_native.png", sauran: "/home/struktured/projects/sprite-eval/examples/refs/quintra/sauran_down.png", corvin: "/home/struktured/projects/sprite-eval/examples/refs/quintra/corvin_down.png", picsean: "/home/struktured/projects/sprite-eval/examples/refs/quintra/picsean_native.png", vespine: "/home/struktured/projects/sprite-eval/examples/refs/quintra/vespine_native.png"}
+  features:
+    names: ["sun frill on top of the head (three soft bumps)", "sun spark on the chest"]
+    top_peaks: {front: 1}
+  asymmetric_views: [anchor]
+  notes:
+    - "Solmar is a NEW sixth hero: the reference views show the OTHER five heroes for size and style only, so do not score it against their looks; the same_character score is unused (weight 0)."
+    - "Rounded shapes only: no thin spikes, no needle horns, no spiky rays."
+subjects:
+  solmar_dawn:
+    <<: *common
+    palette: ["#f7a531", "#7b2152", "#f7e6a5"]
+    colors_desc: "a 1-pixel deep plum-magenta outline, ONE flat body colour (warm dawn amber), ONE highlight colour (pale sun cream) on the belly, snout, crest rays and chest spark"
+  solmar_spark:
+    <<: *common
+    palette: ["#f7ad31", "#5a2910", "#f752c5"]
+    colors_desc: "a 1-pixel dark brown outline, ONE flat body colour (warm sun amber), ONE highlight colour (bright magenta) on the crest rays, the horn tips and the chest spark, the magic sixth spark"

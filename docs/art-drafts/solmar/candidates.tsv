@@ -1,0 +1,133 @@
+run	palette	id	variant	gates	panel	raw
+runs	solmar_dawn	A	stand	reject:noise,features	-	runs/solmar_dawn/raw/gen_0_stand_0.png
+runs	solmar_dawn	B	stand	reject:noise,features,jagged	-	runs/solmar_dawn/raw/gen_0_stand_1.png
+runs	solmar_dawn	C	stand	reject:jagged	-	runs/solmar_dawn/raw/gen_0_stand_2.png
+runs	solmar_dawn	D	chunky	reject:symmetry	-	runs/solmar_dawn/raw/gen_1_chunky_0.png
+runs	solmar_dawn	E	chunky	reject:noise,symmetry,jagged	-	runs/solmar_dawn/raw/gen_1_chunky_1.png
+runs	solmar_dawn	F	chunky	reject:features,jagged	-	runs/solmar_dawn/raw/gen_1_chunky_2.png
+runs	solmar_dawn	G	proud	reject:jagged	-	runs/solmar_dawn/raw/gen_2_proud_0.png
+runs	solmar_dawn	H	proud	reject:symmetry,features	-	runs/solmar_dawn/raw/gen_2_proud_1.png
+runs	solmar_dawn	I	proud	reject:features	-	runs/solmar_dawn/raw/gen_2_proud_2.png
+runs	solmar_dawn	J	sunrise	reject:jagged	-	runs/solmar_dawn/raw/gen_3_sunrise_0.png
+runs	solmar_dawn	K	sunrise	reject:symmetry,jagged	-	runs/solmar_dawn/raw/gen_3_sunrise_1.png
+runs	solmar_dawn	L	sunrise	reject:features	-	runs/solmar_dawn/raw/gen_3_sunrise_2.png
+runs	solmar_spark	A	stand	reject:noise,jagged	-	runs/solmar_spark/raw/gen_0_stand_0.png
+runs	solmar_spark	B	stand	reject:jagged	-	runs/solmar_spark/raw/gen_0_stand_1.png
+runs	solmar_spark	C	stand	reject:features,jagged	-	runs/solmar_spark/raw/gen_0_stand_2.png
+runs	solmar_spark	D	chunky	PASS	panel 3.17	runs/solmar_spark/raw/gen_1_chunky_0.png
+runs	solmar_spark	E	chunky	reject:noise,symmetry,jagged	-	runs/solmar_spark/raw/gen_1_chunky_1.png
+runs	solmar_spark	F	chunky	reject:noise,jagged	-	runs/solmar_spark/raw/gen_1_chunky_2.png
+runs	solmar_spark	G	proud	PASS	panel 3.33	runs/solmar_spark/raw/gen_2_proud_0.png
+runs	solmar_spark	H	proud	reject:noise,jagged	-	runs/solmar_spark/raw/gen_2_proud_1.png
+runs	solmar_spark	I	proud	reject:symmetry,features,jagged	-	runs/solmar_spark/raw/gen_2_proud_2.png
+runs	solmar_spark	J	sunrise	reject:jagged	-	runs/solmar_spark/raw/gen_3_sunrise_0.png
+runs	solmar_spark	K	sunrise	reject:jagged	-	runs/solmar_spark/raw/gen_3_sunrise_1.png
+runs	solmar_spark	L	sunrise	reject:features,jagged	-	runs/solmar_spark/raw/gen_3_sunrise_2.png
+runs	solmar_spark	M	refine1	reject:jagged	-	runs/solmar_spark/raw/refine_1_0.png
+runs	solmar_spark	N	refine1	PASS	panel 3.45	runs/solmar_spark/raw/refine_1_1.png
+runs	solmar_spark	O	refine1	PASS	panel 2.44	runs/solmar_spark/raw/refine_1_2.png
+runs	solmar_spark	P	refine1	reject:features,jagged	-	runs/solmar_spark/raw/refine_1_3.png
+runs-v1-sauran-anchor	solmar_dawn	A	stand	reject:height,mass,noise,jagged	-	runs/solmar_dawn/raw/gen_0_stand_0.png
+runs-v1-sauran-anchor	solmar_dawn	B	stand	reject:height,mass,noise,jagged	-	runs/solmar_dawn/raw/gen_0_stand_1.png
+runs-v1-sauran-anchor	solmar_dawn	C	stand	reject:height,mass,noise,features,jagged	-	runs/solmar_dawn/raw/gen_0_stand_2.png
+runs-v1-sauran-anchor	solmar_dawn	D	chunky	reject:height,mass,features,jagged	-	runs/solmar_dawn/raw/gen_1_chunky_0.png
+runs-v1-sauran-anchor	solmar_dawn	E	chunky	reject:height,mass,noise,symmetry,jagged	-	runs/solmar_dawn/raw/gen_1_chunky_1.png
+runs-v1-sauran-anchor	solmar_dawn	F	chunky	reject:height,mass,features,jagged	-	runs/solmar_dawn/raw/gen_1_chunky_2.png
+runs-v1-sauran-anchor	solmar_dawn	G	proud	reject:height,mass,noise,features,jagged	-	runs/solmar_dawn/raw/gen_2_proud_0.png
+runs-v1-sauran-anchor	solmar_dawn	H	proud	reject:height,mass,noise,jagged	-	runs/solmar_dawn/raw/gen_2_proud_1.png
+runs-v1-sauran-anchor	solmar_dawn	I	proud	reject:height,mass,features,jagged	-	runs/solmar_dawn/raw/gen_2_proud_2.png
+runs-v1-sauran-anchor	solmar_dawn	J	sunrise	reject:height,mass,jagged	-	runs/solmar_dawn/raw/gen_3_sunrise_0.png
+runs-v1-sauran-anchor	solmar_dawn	K	sunrise	reject:height,mass,features,jagged	-	runs/solmar_dawn/raw/gen_3_sunrise_1.png
+runs-v1-sauran-anchor	solmar_dawn	L	sunrise	reject:mass,noise,features,jagged	-	runs/solmar_dawn/raw/gen_3_sunrise_2.png
+runs-v1-sauran-anchor	solmar_spark	A	stand	reject:height,mass,jagged	-	runs/solmar_spark/raw/gen_0_stand_0.png
+runs-v1-sauran-anchor	solmar_spark	B	stand	reject:height,mass,jagged	-	runs/solmar_spark/raw/gen_0_stand_1.png
+runs-v1-sauran-anchor	solmar_spark	C	stand	reject:height,mass,features,jagged	-	runs/solmar_spark/raw/gen_0_stand_2.png
+runs-v1-sauran-anchor	solmar_spark	D	chunky	reject:height,mass,symmetry,features,jagged	-	runs/solmar_spark/raw/gen_1_chunky_0.png
+runs-v1-sauran-anchor	solmar_spark	E	chunky	reject:height,mass,symmetry,jagged	-	runs/solmar_spark/raw/gen_1_chunky_1.png
+runs-v1-sauran-anchor	solmar_spark	F	chunky	reject:height,mass,features,jagged	-	runs/solmar_spark/raw/gen_1_chunky_2.png
+runs-v1-sauran-anchor	solmar_spark	G	proud	reject:height,mass,jagged	-	runs/solmar_spark/raw/gen_2_proud_0.png
+runs-v1-sauran-anchor	solmar_spark	H	proud	reject:height,mass	-	runs/solmar_spark/raw/gen_2_proud_1.png
+runs-v1-sauran-anchor	solmar_spark	I	proud	reject:height,mass	-	runs/solmar_spark/raw/gen_2_proud_2.png
+runs-v1-sauran-anchor	solmar_spark	J	sunrise	reject:height,mass,jagged	-	runs/solmar_spark/raw/gen_3_sunrise_0.png
+runs-v1-sauran-anchor	solmar_spark	K	sunrise	reject:height,mass,symmetry,features,jagged	-	runs/solmar_spark/raw/gen_3_sunrise_1.png
+runs-v1-sauran-anchor	solmar_spark	L	sunrise	reject:height,mass,jagged	-	runs/solmar_spark/raw/gen_3_sunrise_2.png
+runs4	solmar_dawn	A	stand	reject:jagged	-	runs4/solmar_dawn/raw/gen_0_stand_0.png
+runs4	solmar_dawn	B	stand	reject:noise,symmetry	-	runs4/solmar_dawn/raw/gen_0_stand_1.png
+runs4	solmar_dawn	C	stand	reject:noise	-	runs4/solmar_dawn/raw/gen_0_stand_2.png
+runs4	solmar_dawn	D	stand	reject:symmetry,features,jagged	-	runs4/solmar_dawn/raw/gen_0_stand_3.png
+runs4	solmar_dawn	E	chunky	reject:symmetry	-	runs4/solmar_dawn/raw/gen_1_chunky_0.png
+runs4	solmar_dawn	F	chunky	reject:mass,noise,symmetry,style,jagged	-	runs4/solmar_dawn/raw/gen_1_chunky_1.png
+runs4	solmar_dawn	G	chunky	reject:symmetry,jagged	-	runs4/solmar_dawn/raw/gen_1_chunky_2.png
+runs4	solmar_dawn	H	chunky	PASS	panel 2.72	runs4/solmar_dawn/raw/gen_1_chunky_3.png
+runs4	solmar_dawn	I	proud	reject:symmetry,features,jagged	-	runs4/solmar_dawn/raw/gen_2_proud_0.png
+runs4	solmar_dawn	J	proud	reject:noise	-	runs4/solmar_dawn/raw/gen_2_proud_1.png
+runs4	solmar_dawn	K	proud	reject:symmetry,jagged	-	runs4/solmar_dawn/raw/gen_2_proud_2.png
+runs4	solmar_dawn	L	proud	reject:symmetry	-	runs4/solmar_dawn/raw/gen_2_proud_3.png
+runs4	solmar_dawn	M	halo	reject:symmetry,features	-	runs4/solmar_dawn/raw/gen_3_halo_0.png
+runs4	solmar_dawn	N	halo	reject:style	-	runs4/solmar_dawn/raw/gen_3_halo_1.png
+runs4	solmar_dawn	O	halo	reject:mass,symmetry,style,jagged	-	runs4/solmar_dawn/raw/gen_3_halo_2.png
+runs4	solmar_dawn	P	halo	reject:style	-	runs4/solmar_dawn/raw/gen_3_halo_3.png
+runs4	solmar_dawn	Q	refine1	reject:jagged	-	runs4/solmar_dawn/raw/refine_1_0.png
+runs4	solmar_dawn	R	refine1	reject:symmetry,jagged	-	runs4/solmar_dawn/raw/refine_1_1.png
+runs4	solmar_dawn	S	refine1	reject:symmetry	-	runs4/solmar_dawn/raw/refine_1_2.png
+runs4	solmar_dawn	T	refine1	reject:jagged	-	runs4/solmar_dawn/raw/refine_1_3.png
+runs4	solmar_spark	A	stand	reject:symmetry	-	runs4/solmar_spark/raw/gen_0_stand_0.png
+runs4	solmar_spark	B	stand	PASS	panel 2.95	runs4/solmar_spark/raw/gen_0_stand_1.png
+runs4	solmar_spark	C	stand	reject:symmetry	-	runs4/solmar_spark/raw/gen_0_stand_2.png
+runs4	solmar_spark	D	stand	reject:symmetry,jagged	-	runs4/solmar_spark/raw/gen_0_stand_3.png
+runs4	solmar_spark	E	chunky	reject:symmetry,jagged	-	runs4/solmar_spark/raw/gen_1_chunky_0.png
+runs4	solmar_spark	F	chunky	PASS	panel 3.45	runs4/solmar_spark/raw/gen_1_chunky_1.png
+runs4	solmar_spark	G	chunky	reject:features,jagged	-	runs4/solmar_spark/raw/gen_1_chunky_2.png
+runs4	solmar_spark	H	chunky	reject:jagged	-	runs4/solmar_spark/raw/gen_1_chunky_3.png
+runs4	solmar_spark	I	proud	PASS	panel 3.28	runs4/solmar_spark/raw/gen_2_proud_0.png
+runs4	solmar_spark	J	proud	PASS	panel 2.11	runs4/solmar_spark/raw/gen_2_proud_1.png
+runs4	solmar_spark	K	proud	reject:symmetry	-	runs4/solmar_spark/raw/gen_2_proud_2.png
+runs4	solmar_spark	L	proud	reject:symmetry,features,jagged	-	runs4/solmar_spark/raw/gen_2_proud_3.png
+runs4	solmar_spark	M	halo	reject:symmetry,jagged	-	runs4/solmar_spark/raw/gen_3_halo_0.png
+runs4	solmar_spark	N	halo	PASS	panel 3.45	runs4/solmar_spark/raw/gen_3_halo_1.png
+runs4	solmar_spark	O	halo	reject:jagged	-	runs4/solmar_spark/raw/gen_3_halo_2.png
+runs4	solmar_spark	P	halo	reject:symmetry	-	runs4/solmar_spark/raw/gen_3_halo_3.png
+runs4	solmar_spark	Q	refine1	reject:symmetry,jagged	-	runs4/solmar_spark/raw/refine_1_0.png
+runs4	solmar_spark	R	refine1	reject:features,jagged	-	runs4/solmar_spark/raw/refine_1_1.png
+runs4	solmar_spark	S	refine1	reject:jagged	-	runs4/solmar_spark/raw/refine_1_2.png
+runs4	solmar_spark	T	refine1	reject:symmetry	-	runs4/solmar_spark/raw/refine_1_3.png
+runs5	solmar_dawn	A	stand	reject:noise,features	-	runs5/solmar_dawn/raw/gen_0_stand_0.png
+runs5	solmar_dawn	B	stand	reject:symmetry,features,style	-	runs5/solmar_dawn/raw/gen_0_stand_1.png
+runs5	solmar_dawn	C	stand	reject:mass,symmetry,style,jagged	-	runs5/solmar_dawn/raw/gen_0_stand_2.png
+runs5	solmar_dawn	D	stand	reject:features	-	runs5/solmar_dawn/raw/gen_0_stand_3.png
+runs5	solmar_dawn	E	chunky	reject:features,style	-	runs5/solmar_dawn/raw/gen_1_chunky_0.png
+runs5	solmar_dawn	F	chunky	reject:jagged	-	runs5/solmar_dawn/raw/gen_1_chunky_1.png
+runs5	solmar_dawn	G	chunky	reject:jagged	-	runs5/solmar_dawn/raw/gen_1_chunky_2.png
+runs5	solmar_dawn	H	chunky	reject:style	-	runs5/solmar_dawn/raw/gen_1_chunky_3.png
+runs5	solmar_dawn	I	proud	reject:features	-	runs5/solmar_dawn/raw/gen_2_proud_0.png
+runs5	solmar_dawn	J	proud	reject:features	-	runs5/solmar_dawn/raw/gen_2_proud_1.png
+runs5	solmar_dawn	K	proud	reject:jagged	-	runs5/solmar_dawn/raw/gen_2_proud_2.png
+runs5	solmar_dawn	L	proud	reject:jagged	-	runs5/solmar_dawn/raw/gen_2_proud_3.png
+runs5	solmar_dawn	M	halo	reject:jagged	-	runs5/solmar_dawn/raw/gen_3_halo_0.png
+runs5	solmar_dawn	N	halo	reject:mass,noise,style	-	runs5/solmar_dawn/raw/gen_3_halo_1.png
+runs5	solmar_dawn	O	halo	PASS	panel 2.67	runs5/solmar_dawn/raw/gen_3_halo_2.png
+runs5	solmar_dawn	P	halo	reject:style,jagged	-	runs5/solmar_dawn/raw/gen_3_halo_3.png
+runs5	solmar_dawn	Q	refine1	reject:jagged	-	runs5/solmar_dawn/raw/refine_1_0.png
+runs5	solmar_dawn	R	refine1	reject:symmetry,features,jagged	-	runs5/solmar_dawn/raw/refine_1_1.png
+runs5	solmar_dawn	S	refine1	PASS	panel 3.22	runs5/solmar_dawn/raw/refine_1_2.png
+runs5	solmar_dawn	T	refine1	reject:features,jagged	-	runs5/solmar_dawn/raw/refine_1_3.png
+runs5	solmar_spark	A	stand	reject:symmetry,features	-	runs5/solmar_spark/raw/gen_0_stand_0.png
+runs5	solmar_spark	B	stand	reject:symmetry	-	runs5/solmar_spark/raw/gen_0_stand_1.png
+runs5	solmar_spark	C	stand	reject:features	-	runs5/solmar_spark/raw/gen_0_stand_2.png
+runs5	solmar_spark	D	stand	reject:features	-	runs5/solmar_spark/raw/gen_0_stand_3.png
+runs5	solmar_spark	E	chunky	PASS	panel 3.33	runs5/solmar_spark/raw/gen_1_chunky_0.png
+runs5	solmar_spark	F	chunky	reject:symmetry,jagged	-	runs5/solmar_spark/raw/gen_1_chunky_1.png
+runs5	solmar_spark	G	chunky	reject:features	-	runs5/solmar_spark/raw/gen_1_chunky_2.png
+runs5	solmar_spark	H	chunky	reject:features,jagged	-	runs5/solmar_spark/raw/gen_1_chunky_3.png
+runs5	solmar_spark	I	proud	reject:features,jagged	-	runs5/solmar_spark/raw/gen_2_proud_0.png
+runs5	solmar_spark	J	proud	reject:symmetry,features	-	runs5/solmar_spark/raw/gen_2_proud_1.png
+runs5	solmar_spark	K	proud	reject:symmetry,features	-	runs5/solmar_spark/raw/gen_2_proud_2.png
+runs5	solmar_spark	L	proud	reject:symmetry,features	-	runs5/solmar_spark/raw/gen_2_proud_3.png
+runs5	solmar_spark	M	halo	PASS	panel 2.56	runs5/solmar_spark/raw/gen_3_halo_0.png
+runs5	solmar_spark	N	halo	reject:features	-	runs5/solmar_spark/raw/gen_3_halo_1.png
+runs5	solmar_spark	O	halo	reject:features	-	runs5/solmar_spark/raw/gen_3_halo_2.png
+runs5	solmar_spark	P	halo	PASS	panel 2.39	runs5/solmar_spark/raw/gen_3_halo_3.png
+runs5	solmar_spark	Q	refine1	PASS	panel 3.61	runs5/solmar_spark/raw/refine_1_0.png
+runs5	solmar_spark	R	refine1	PASS	panel 3.39	runs5/solmar_spark/raw/refine_1_1.png
+runs5	solmar_spark	S	refine1	PASS	panel 2.67	runs5/solmar_spark/raw/refine_1_2.png
+runs5	solmar_spark	T	refine1	reject:features	-	runs5/solmar_spark/raw/refine_1_3.png
