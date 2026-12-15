@@ -100,6 +100,7 @@ static const u8 indoor_attr_lut[256] = {
     [BGT_POT] = BGPAL_DOOR, [BGT_SWITCH] = BGPAL_DOOR,
     [BGT_SWITCH_PRESSED] = BGPAL_DOOR,
     [BGT_CRYSTAL] = BGPAL_CRYSTAL, [BGT_PORTAL] = BGPAL_CRYSTAL,
+    [BGT_SPAWN_LIVE] = BGA_SPAWN_LIVE, [BGT_SPAWN_DORMANT] = BGA_SPAWN_DORMANT,
 };
 
 static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {

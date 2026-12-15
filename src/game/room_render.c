@@ -8,7 +8,6 @@
 #include "game/procgen.h"
 #include "game/law_lock.h"
 #include "game/puzzle.h"
-#include "game/puzzle_spawner.h"
 #include "game/sun_lattice.h"
 #include "game/enemy_ai.h"
 #include "game/cinder_big.h"
@@ -144,7 +143,6 @@ void room_present_arrival_labels(void) BANKED {
 }
 
 static u8 render_attr(u8 x, u8 y, u8 tile) {
-    if (tile == BGT_CRYSTAL && puzzle_spawner_at(x, y)) return BGPAL_DOOR;
     {
         u8 fixture = PUZZLE_ATTR_OVERRIDE(x, y, tile);
         if (fixture != 0xFF) return fixture;
@@ -213,6 +211,10 @@ static u8 render_attr(u8 x, u8 y, u8 tile) {
             return BGPAL_FLOOR;
         case BGT_DOOR_LOCKED:
             return BGPAL_CRACK;
+        case BGT_SPAWN_LIVE:
+            return BGA_SPAWN_LIVE;
+        case BGT_SPAWN_DORMANT:
+            return BGA_SPAWN_DORMANT;
         case BGT_DOOR:
             if ((y == 0 && room_objective_dir == DIR_N)
                 || (x == ROOM_W - 1 && room_objective_dir == DIR_E)

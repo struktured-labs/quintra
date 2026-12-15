@@ -4,13 +4,15 @@
 // Puzzle-room spawn sources (#1280). Clearing a puzzle room first used to
 // make its puzzle free: nothing came back while the hero worked it. An
 // unsolved Trial or Waystone puzzle room (push seal, rune sequence, Prism,
-// Sun Lattice) can now hold one or two spawn crystals: solid, unkillable,
-// drawn in the door palette. While the puzzle is unsolved each one sends a
+// Sun Lattice) can now hold one or two spawn sources: a burrow tile of its
+// own (#1337, BGT_SPAWN_LIVE), solid to bodies and unkillable (it is not a
+// BGT_CRYSTAL, so no shot or bomb shatters it; shots pass over it), drawn
+// in the door palette from VRAM bank 1. While the puzzle is unsolved each one sends a
 // stage enemy every so often, as long as fewer than the stage's cap are
 // alive (the room's own bodies count). Every spawn is told twice (a muzzle
 // flash and a tick) and lands beside its crystal, never within 28 px of the
-// hero. The moment the puzzle solves, the crystals crack to rubble and no
-// more come; the bodies already out stay. A solved room is entered with
+// hero. The moment the puzzle solves, the sources seal to a walkable
+// dormant tile (BGT_SPAWN_DORMANT, floor palette) and no more come; the bodies already out stay. A solved room is entered with
 // room_puzzle_locked clear, so it gets no crystals at all. Spawned bodies
 // drop at most a coin, so the source cannot be farmed.
 //
@@ -40,6 +42,8 @@
 #include "game/sun_lattice.h"
 #include "generated/enemies.h"
 #include "render/tiles.h"
+
+#include "game/puzzle_spawner_art.inc"
 
 u8 puzzle_spawner_state;
 u8 puzzle_spawner_clock;
@@ -205,6 +209,32 @@ static u8 reachable(u8 x, u8 y) {
         || MARKED(x, (u8)(y + 1)) || MARKED(x, (u8)(y - 2));
 }
 
+// The two source tiles, dormant then live, into VRAM bank 1 (tiles.h lists
+// why 123/124 are free there). Safe with the LCD on, as the rune plates'
+// upload during a slide is.
+static void load_art(void) {
+    VBK_REG = 1;
+    set_bkg_data(BGT_SPAWN_DORMANT, 2, spawn_source_art);
+    VBK_REG = 0;
+}
+
+void puzzle_spawner_resume_art(void) BANKED {
+    u8 c, t;
+    // The sanctum skips the puzzle pass and keeps the last room's layout
+    // fields, and its art may use bank-1 tiles: never upload there.
+    if (run_state.world_mode
+        || ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
+            && run_state.bosses_beaten == BOSSES_TO_WIN)
+        || layout() > 1) return;
+    for (c = 0; c < 8; ++c) {
+        t = (u8)(tile_get(sx(c), sy(c)) & 0x7F);
+        if (t == BGT_SPAWN_LIVE || t == BGT_SPAWN_DORMANT) {
+            load_art();
+            return;
+        }
+    }
+}
+
 void puzzle_spawner_prepare(void) BANKED {
     static const u8 odds[9] = SPAWNER_ODDS16;
     static const u8 sources[9] = SPAWNER_SOURCES;
@@ -225,25 +255,14 @@ void puzzle_spawner_prepare(void) BANKED {
         if (n) puzzle_spawner_state |= (u8)(c << 3);
         else { puzzle_spawner_state |= c; first = c; }
         n++;
-        tile_set(x, y, BGT_CRYSTAL);
+        tile_set(x, y, BGT_SPAWN_LIVE);
     }
     clear_spawn_reachable();
     if (!n) { puzzle_spawner_state = 0; return; }
+    load_art();
     puzzle_spawner_state |= (u8)(n << 6);
     // The first body comes after half a period: time to read the room.
     puzzle_spawner_clock = (u8)(period_steps() >> 1);
-}
-
-u8 puzzle_spawner_at(u8 x, u8 y) BANKED {
-    u8 i, n = PUZZLE_SPAWNER_N();
-    // A room built without the puzzle pass (the Hexa sanctum) keeps the last
-    // room's state: only an open puzzle room has live sources.
-    if (!n || !puzzle_open()) return 0;
-    for (i = 0; i < n; ++i) {
-        u8 c = PUZZLE_SPAWNER_SITE(i);
-        if (x == sx(c) && y == sy(c)) return 1;
-    }
-    return 0;
 }
 
 // The whole court fits the 32x32 BG map (law_lock.c writes it the same way).
@@ -257,13 +276,13 @@ static void put_tile(u8 x, u8 y, u8 tile, u8 attr) {
     VBK_REG = 0;
 }
 
-// The puzzle solved: the crystals crack to rubble and the room is quiet.
+// The puzzle solved: the sources seal and the room is quiet.
 static void go_dormant(void) {
     u8 i, n = PUZZLE_SPAWNER_N();
     for (i = 0; i < n; ++i) {
         u8 c = PUZZLE_SPAWNER_SITE(i);
         u8 x = sx(c), y = sy(c);
-        put_tile(x, y, BGT_RUBBLE, BGPAL_FLOOR);
+        put_tile(x, y, BGT_SPAWN_DORMANT, BGA_SPAWN_DORMANT);
         (void)fx_spawn(SPR_FX_IMPACT, 2, (i16)x << 3, (i16)y << 3, 14);
     }
     puzzle_spawner_state = 0;
