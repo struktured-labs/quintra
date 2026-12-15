@@ -30,8 +30,8 @@ Two arms:
           screen lines 2-9 and a hook putting the body's top row there too:
             rex       the stage-3 Cinder fight (Wolfkin boss checkpoint)
                       sent into the Rex phase, pinned at cinder_draw;
-            colossus  the stage-8 Colossus (Vespine boss checkpoint, the
-                      6x4 large boss), pinned at large_boss_draw.
+            colossus  the stage-4 Colossus (Vespine boss checkpoint, the
+                      6x4 Frost Spider), pinned at large_boss_draw.
           Judged on hardware OAM (0xFE00) after
           every frame, so a build that a loop overrun shows twice counts
           twice: no line over 10, the hero and the body never hidden by the
@@ -68,7 +68,9 @@ MAX_SHARE = 0.6             # of the frames with a bar cell hidden, per cell
 BAR_OAM, TIMER, BOSS = addr("_boss_bar_oam"), addr("_cinder_timer"), addr("_cinder_boss_index")
 LB_INDEX, LB_BASE, LB_ROWS = addr("_large_boss_index"), addr("_large_boss_oam_base"), \
     addr("_large_boss_oam_rows")
-STATE8 = ROOT / "tmp/stage-states/quintra-stage-08-boss-vespine.pyboy"
+# The Frost Spider (stage 4): since #1306 the Blood Hydra (stage 8) is a BG
+# coil with sprite heads far below the bar, so the Spider is the 6x4 body.
+STATE4 = ROOT / "tmp/stage-states/quintra-stage-04-boss-vespine.pyboy"
 LB = (40, 0x0E)             # a large boss grid cell (lane6: tiles 40-45, attr 0x8/0xE)
 BAR_Y, BAR_X = 18, 132      # boss_bar.h
 BAR = (245, 0x0C)
@@ -109,7 +111,7 @@ SCENES = {
     "rexshots": dict(state=REX_STATE,
                      cells=cells(HERO_C, BAR_C, at(range(16, 22), REX, 16), at((8, 9), SHOT, 84)),
                      keep=(0, 1, *range(16, 22))),
-    # The stage-8 Colossus: a 6x4 grid at OAM 4..27, the bar at 28..31.
+    # A 6x4 large boss (the Frost Spider): OAM 4..27, the bar at 28..31.
     "colossus12": dict(state=COL_STATE,
                        cells=cells(HERO_C, grid(4), at(range(28, 32), BAR, BAR_X)),
                        keep=(0, 1, *range(4, 28)), bar_lo=28),
@@ -268,7 +270,7 @@ def col_up(mem) -> bool:
 FIGHTS = {
     # name: (state, setup, pin hook symbol, pin, body is up, body OAM cells)
     "rex": (STATE, rex_setup, CDRAW, rex_pin, rex_up, lambda mem: range(16, 40)),
-    "colossus": (STATE8, lambda mem: None, LB_DRAW, col_pin, col_up,
+    "colossus": (STATE4, lambda mem: None, LB_DRAW, col_pin, col_up,
                  lambda mem: range(mem[LB_BASE], mem[LB_BASE] + 24)),
 }
 

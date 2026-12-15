@@ -209,8 +209,9 @@ u8 hydra_huge_shot(const entity_t *shot) BANKED {
     for (i = 0; i < 3; ++i) {
         h = hh_head(i);
         if (h[HH_HS] == HH_DEAD) continue;
-        if (sx + sw > (i16)h[HH_HX] - 2 && sx < (i16)h[HH_HX] + 18
-            && sy + sh > (i16)h[HH_HY] - 2 && sy < (i16)h[HH_HY] + 18) return 1;
+        // A generous 24x24 box round the 16x16 head, which sways.
+        if (sx + sw > (i16)h[HH_HX] - 4 && sx < (i16)h[HH_HX] + 20
+            && sy + sh > (i16)h[HH_HY] - 4 && sy < (i16)h[HH_HY] + 20) return 1;
     }
     return 0;
 }

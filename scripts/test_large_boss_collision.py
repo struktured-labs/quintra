@@ -12,7 +12,9 @@ def main():
     out = ROOT / 'builds' / f'large-boss-collision-{sha[:8]}'
     out.mkdir(parents=True, exist_ok=True)
     try:
-        for stage in (3, 4, 7):
+        # #1306: the Blood Hydra (7) is a BG coil with sprite heads, not a
+        # sprite body; test_huge_hydra.py covers its hit boxes.
+        for stage in (3, 4):
             for hit in (True, False):
                 pb, boss = enter_boss(stage, keep_open=True)
                 try:
