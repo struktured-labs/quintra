@@ -4,6 +4,7 @@
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/pickup.h"
+#include "game/run_state.h"
 #include "game/boss_rush.h"
 #include "game/room.h"
 #include "content.h"
@@ -95,4 +96,16 @@ void treasure_cache_prepare(void) BANKED {
         entities[idx].ai_data[1] = 60;
         count++;
     }
+}
+
+// The Crux room's prize (moved from crux_tick.c, whose bank sits at its
+// floor): one Pack tool charge, as a mandatory puzzle pays, and one relic for
+// the two fights. #1264: both stay until the hero leaves the room. Never the
+// Iron Heart (#1276): a seed that would roll it gets Tough Skin.
+void pickup_crux_rewards(u8 x, u8 y) BANKED {
+    u8 relic = (u8)(10 + (u8)(run_state.run_seed >> 8) % 10);
+    if (relic == ITEM_INDEX_IRON_HEART) relic = 13;
+    pickup_mark_persistent(pickup_spawn_item(
+        (u8)(22 + (u8)run_state.run_seed % 3), (i16)x, (i16)y));
+    pickup_mark_persistent(pickup_spawn_item(relic, (i16)x, (i16)(y + 16)));
 }

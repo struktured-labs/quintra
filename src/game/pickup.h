@@ -121,6 +121,9 @@ u8   pickup_boss_relic_for_class(void) BANKED;
 // A Colossus's persistent spoils around (x, y): two half hearts, two coins,
 // the class relic and a heart container (#207), in that spawn order.
 void pickup_boss_spoils(fix8_t x, fix8_t y) BANKED;
+// The Crux room's prize at pixel (x, y): a tool charge, and a relic 16 px
+// below it (treasure_guard.c).
+void pickup_crux_rewards(u8 x, u8 y) BANKED;
 // Seed-pure counterpart used by the optional Farfold Cache. `roll` selects
 // one of the active champion's same three useful build branches.
 u8   pickup_farfold_relic_for_class(u8 roll) BANKED;
