@@ -40,6 +40,7 @@ OFF_AUX = 17 + 6
 OFF_RING = 17 + 5                    # ai_data[5]: the ring step
 PROJ_AUX_HEX_WAVE = 0xE2
 SPR_FX_BEAM_HEAD, SPR_FX_BEAM_TAIL = 158, 159
+CFX_WAVE_HEAD, CFX_WAVE_TRAIL = 26, 27   # #1304's art, while loaded
 HEX_WALK = 48
 RING_COOLDOWN = 120
 CAM_X, CAM_Y = addr("_room_camera_x"), addr("_room_camera_y")
@@ -118,6 +119,10 @@ def wave_speed_and_lane() -> None:
     try:
         pb.memory[e + OFF_AI1] = HEX_WALK - 1
         seen, lane, trail = [], None, False
+        # Room entry loads the caster art (#1304) unless a Basilisk owns it.
+        art = pb.memory[symbol("_cfx_loaded")]
+        head_tile = CFX_WAVE_HEAD if art else SPR_FX_BEAM_HEAD
+        tail_tile = CFX_WAVE_TRAIL if art else SPR_FX_BEAM_TAIL
         for f in range(60):
             # Once the lane locks the hero jumps north-east, past the 2:1
             # boundary: a shot re-aimed at fire time would go NE (lane 1),
@@ -131,12 +136,12 @@ def wave_speed_and_lane() -> None:
                 s = w[0]
                 seen.append((pos(pb, s, OFF_X), pos(pb, s, OFF_Y),
                              pb.memory[s + OFF_SPRITE]))
-                trail |= SPR_FX_BEAM_TAIL in fx_tiles(pb)
+                trail |= tail_tile in fx_tiles(pb)
         check(lane == 2, f"the lane locked at the tell's start is east (2), got {lane}")
         steps = {(b[0] - a[0], b[1] - a[1]) for a, b in zip(seen, seen[1:])}
         check(steps == {(5, 0)}, f"the wave moves (5, 0) a frame, got {steps}")
-        check(bool(seen) and seen[0][2] == SPR_FX_BEAM_HEAD,
-              "the wave draws the beam head")
+        check(bool(seen) and seen[0][2] == head_tile,
+              f"the wave draws the head tile {head_tile} (art {art})")
         check(trail, "a trail segment follows the head")
     finally:
         pb.stop(save=False)

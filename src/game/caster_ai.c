@@ -44,7 +44,21 @@
 #include "game/run_state.h"
 #include "render/hud.h"
 #include "render/tiles.h"
+#include "render/caster_fx_art.h"
 #include "content.h"
+
+// FX art (#1304): bank-1 tiles 26-29 while room entry loaded them, else
+// the shared tiles (a Basilisk or blast room owns 26-39).
+enum { CFX_HEAD, CFX_TRAIL, CFX_SPARK, CFX_BEAD };
+static const u8 cfx_pick[2][4] = {
+    { SPR_FX_BEAM_HEAD, SPR_FX_BEAM_TAIL, SPR_FX_MUZZLE, SPR_FX_MUZZLE },
+    { CFX_WAVE_HEAD, CFX_WAVE_TRAIL, CFX_AIM_SPARK, CFX_RING_BEAD },
+};
+
+static u8 cfx_spawn(u8 which, i16 px, i16 py, u8 ttl) {
+    return fx_spawn(cfx_pick[cfx_loaded][which], (u8)(3 | (cfx_loaded << 3)),
+        px, py, ttl);
+}
 
 #define TIMER  e->ai_data[1]
 #define PHASE  (e->ai_data[2] & 3)
@@ -135,7 +149,7 @@ static u8 ring_tick(entity_t *e, u8 visible, u8 damage) {
             u8 d;
             for (d = 0; d < 8; d += 2) {
                 // An 8x8 segment centred on the 6x6 body.
-                u8 fx = fx_spawn(SPR_FX_MUZZLE, 3,
+                u8 fx = cfx_spawn(CFX_BEAD,
                     (i16)e->x - 1, (i16)e->y - 1, RING_GROW);
                 if (fx != 0xFF) {
                     entities[fx].vx = (i8)(lane_dx[d] * 2);
@@ -309,7 +323,14 @@ static void hex_wave_trail(entity_t *e) {
         if (!(w->flags & EF_ACTIVE) || w->ai_data[6] != PROJ_AUX_HEX_WAVE
             || w->vx != vx || w->vy != vy) continue;
         live = 1;
-        fx_spawn(SPR_FX_BEAM_TAIL, 3, (i16)w->x - vx, (i16)w->y - vy, 1);
+        // A Basilisk or blast load took tiles 26-29 mid-flight (#1304).
+        // Without the art the head is the shared tile already; rewriting
+        // it is cheaper than testing it.
+        if (!cfx_loaded) {
+            w->sprite_tile = SPR_FX_BEAM_HEAD;
+            w->palette &= (u8)~0x08u;
+        }
+        cfx_spawn(CFX_TRAIL, (i16)w->x - vx, (i16)w->y - vy, 1);
     }
     if (!live) e->ai_data[2] &= (u8)~HEX_WAVE_LIVE;
 }
@@ -338,14 +359,16 @@ void caster_hex_tick(entity_t *e, const enemy_def_t *def) BANKED {
     if (PHASE == 1) {
         u8 d = (u8)((e->ai_data[2] >> 2) & 7);
         if ((TIMER & 7) < 4 && !(TIMER & 3))
-            fx_spawn(SPR_FX_MUZZLE, 3, (i16)e->x - 1 + lane_dx[d] * 14,
+            cfx_spawn(CFX_SPARK, (i16)e->x - 1 + lane_dx[d] * 14,
                 (i16)e->y - 1 + lane_dy[d] * 14, 3);
         if (++TIMER >= tell) {
             u8 idx = projectile_spawn_enemy_v((i16)e->x, (i16)e->y,
                 (i8)(lane_dx[d] * WAVE_SPEED), (i8)(lane_dy[d] * WAVE_SPEED),
                 def->stats.damage);
             if (idx != 0xFF) {
-                entities[idx].sprite_tile = SPR_FX_BEAM_HEAD;
+                entities[idx].sprite_tile = cfx_pick[cfx_loaded][CFX_HEAD];
+                // Bank 1 with the art; keeps a confused caster's recolour (6).
+                entities[idx].palette |= (u8)(cfx_loaded << 3);
                 entities[idx].ai_data[6] = PROJ_AUX_HEX_WAVE;
                 e->ai_data[2] |= HEX_WAVE_LIVE;
             }
