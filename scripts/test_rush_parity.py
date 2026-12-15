@@ -128,7 +128,8 @@ def main():
     first_policy_run()
     pick_run()
     if FAIL:
-        print(f"\n{len(FAIL)} FAILED")
+        # The suite log keeps only the last line: name what failed there.
+        print(f"\n{len(FAIL)} FAILED: " + " | ".join(FAIL)[:600])
         sys.exit(1)
     print("\nrush parity: cart matches content/src/rush_ref.rs")
 
