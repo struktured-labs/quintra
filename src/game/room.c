@@ -3,6 +3,7 @@
 // 4-dir movement, 8-dir B-button fire, wall collision, combat resolution.
 // Phase 7 wires procgen to fill from biome.room_template_pool.
 
+#include "render/solmar_art.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
@@ -1046,6 +1047,7 @@ void room_enter(void) {
     tiles_load_all_class_sprites();       // 5 × 16x16 player metasprites (slots 0..19)
     // The active hero's other two views go into the inactive heroes' slots.
     tiles_load_hero_dir_atlas(player.class_id);
+    solmar_art_load();                    // Solmar's poses over his slot
     tiles_load_all_enemy_sprites();       // small, specialist, and bruiser art
     if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
         room_load_town_resident_identity();

@@ -1,5 +1,7 @@
 #pragma bank 7
 
+#include "game/player.h"
+#include "render/solmar_art.h"
 #include <gb/gb.h>
 #include <string.h>
 
@@ -82,11 +84,29 @@ const u16 weapon_obj_palettes[N_WEAPON_OBJ_PALETTES][4] = {
     { BGR555(0,0,0), BGR555(19,11, 5), BGR555( 7, 4, 2), BGR555(29,21,11) },
 };
 
+// Solmar (#1302) has no class row: SOLMAR_LOOK names his colours, from his art
+// (solmar_art.h). The current hero's loaders below use them
+// whenever the player is Solmar; the title's five spirits never ask for 5.
+static const u16 solmar_obj_palette[4] = SOLMAR_OBJ_PALETTE;
+
+static void solmar_colours(u16 *dst) {
+    memcpy(dst, solmar_obj_palette, 8);
+}
+
 void class_palette_load_obj(u8 slot, u8 class_id) BANKED {
+    if (class_id == SOLMAR_LOOK || PLAYER_IS_SOLMAR) {
+        solmar_colours(obj_pal_cache[slot & 7]);
+        palette_obj_load(slot, obj_pal_cache[slot & 7]);
+        return;
+    }
     palette_obj_load(slot, class_obj_palettes[class_id < 5 ? class_id : 0]);
 }
 
 void class_palette_cache_obj(u8 slot, u8 class_id) BANKED {
+    if (class_id == SOLMAR_LOOK) {
+        solmar_colours(obj_pal_cache[slot & 7]);
+        return;
+    }
     // One library copy. The open-coded loop was 101 bytes and put bank 7
     // under the 256-byte floor (249 free).
     if (class_id >= 5) class_id = 0;
@@ -103,6 +123,13 @@ void class_palette_cache_obj(u8 slot, u8 class_id) BANKED {
 // earned (#427).
 void class_palette_load_hero(u8 class_id, u8 tier, u8 weapon_kind) BANKED {
     const u16 *body;
+    if (PLAYER_IS_SOLMAR) {
+        // Solmar keeps his own colours through every gear tier.
+        solmar_colours(obj_pal_cache[1]);
+        palette_obj_load(1, obj_pal_cache[1]);
+        palette_obj_load(2, weapon_obj_palettes[weapon_kind]);
+        return;
+    }
     if (class_id >= 5) class_id = 0;
     body = tier
         ? class_obj_upgrade_palettes[class_id][tier - 1]

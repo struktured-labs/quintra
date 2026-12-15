@@ -140,6 +140,7 @@ scripts/test_fold_star_kill_bloom.py
 scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
 scripts/test_fold_star_sleep.py
+scripts/test_solmar.py
 scripts/test_stage_looks.py
 scripts/test_wave_site_law.py
 scripts/test_leybeam.py
