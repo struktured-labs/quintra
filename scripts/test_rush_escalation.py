@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from quintra_vram import vram  # noqa: E402
 from test_boss_rush import (  # noqa: E402
     Emu, start_rush, kill_boss, sym, ENT, ENT_SIZE, N_ENT, PL, IS_BOSS,
     ROOM, BOSS, ROOT,
@@ -126,15 +127,13 @@ def calm(e, kind=None):
 def bg_cells(e):
     """{(tx, ty): (tile, attr)} for the 28x17 arena (origin 0,0)."""
     ox, oy = e.m[sym("_room_bg_origin_x")], e.m[sym("_room_bg_origin_y")]
-    bank = e.m[0xFF4F]
+    tiles = vram(e.pb, 0, 0x9800, 0x9C00)
+    attrs = vram(e.pb, 1, 0x9800, 0x9C00)
     out = {}
-    e.m[0xFF4F] = 0
-    tiles = {(x, y): e.m[0x9800 + ((oy + y) & 31) * 32 + ((ox + x) & 31)]
-             for y in range(17) for x in range(28)}
-    e.m[0xFF4F] = 1
-    for k, t in tiles.items():
-        out[k] = (t, e.m[0x9800 + ((oy + k[1]) & 31) * 32 + ((ox + k[0]) & 31)])
-    e.m[0xFF4F] = bank
+    for y in range(17):
+        for x in range(28):
+            a = ((oy + y) & 31) * 32 + ((ox + x) & 31)
+            out[(x, y)] = (tiles[a], attrs[a])
     return out
 
 
