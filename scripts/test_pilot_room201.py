@@ -12,7 +12,7 @@ test_pilot_dither_1186.py replays both faults on the recorded observation.
 This plays start offsets from SCAN, cutting short a run whose route leaves
 for a room off the way to 201, until PLAY of them reach room 201, and
 requires, in every one, no pos_stall/no_progress there and the hero out of it
-(or dead) by FRAMES. The route to it depends on frame phase (a draw-only ROM
+(or dead) within ROOM_BUDGET frames of entering. The route to it depends on frame phase (a draw-only ROM
 change sent two phases out of room 192 by another door), so a phase that
 never enters room 201 is skipped; fewer than MIN_REACH entering it means the
 fixture moved.
@@ -32,8 +32,11 @@ import qa_sweep  # noqa: E402
 
 STATE = ROOT / "tmp/stage-states/quintra-stage-09-entry-wolfkin.pyboy"
 ROOM = 201
-FRAMES = 6400        # entry at ~2,350-2,700; the fixed pilot left by ~4,150
-                     # before #1268's stage-9 HP curve, ~5,000 after it
+FRAMES = 7200        # a run's cap; it stops early once the pilot leaves 201
+ROOM_BUDGET = 3600   # frames the pilot may spend in room 201 from entering it:
+                     # ~1,600-1,900 before #1268's stage-9 HP curve, up to
+                     # 2,978 after it. A phase that enters later than
+                     # FRAMES - ROOM_BUDGET is not judged (the scan goes on).
 SCAN = range(40)       # start phases (frames ticked after the state loads)
 PLAY = 2               # phases that reach room 201 and are played out (the
                        # suite caps a test at 600 s: ~47k frames on CI here)
@@ -115,14 +118,15 @@ def main() -> int:
         if st["error"]:
             print(f"FAIL task error: {st['error']}")
             return 1
-        if e is None:
+        if e is None or e > FRAMES - ROOM_BUDGET:
             continue
         reached += 1
         if st["stalls"]:
             print(f"FAIL stall reported in room {ROOM}: {st['stalls'][0]}")
             ok = False
-        if l is None and d is None:
-            print(f"FAIL the pilot was still in room {ROOM}, alive, at frame {FRAMES}")
+        if d is None and (l is None or l - e > ROOM_BUDGET):
+            print(f"FAIL the pilot was still in room {ROOM}, alive, {ROOM_BUDGET} "
+                  "frames after entering it")
             ok = False
     print(f"{reached} of {tried} phases entered room {ROOM}")
     if reached < MIN_REACH:
