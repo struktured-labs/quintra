@@ -4,9 +4,11 @@
 Spec: docs/superpowers/specs/2026-12-15-huge-golem.md
   - the torso is drawn from bank-1 BG tiles where the spec puts it;
   - the core (HP owner) never moves;
-  - the hero cannot walk into the statue, shots that hit it hurt the core;
-  - a fist slams down where the hero stood and hurts only on its way down
-    and just after it lands;
+  - the hero cannot walk into the statue; a shot into the statue away from
+    the core still hurts the core;
+  - a fist slams down where the hero stood, does damage there, and does none
+    while it rests or tracks (enemy bullets are cleared so only fists count);
+  - the fists keep moving through the half-HP stagger;
   - never more than 10 sprites on a line through the fight.
 """
 import re
@@ -64,6 +66,14 @@ def oam_line_max(pb):
     return max(rows)
 
 
+def clear_hostile_shots(pb):
+    en = addr("_entities")
+    for i in range(32):
+        e = en + i * 28
+        if pb.memory[e] == 1 and not pb.memory[e + 1] & 0x10:
+            pb.memory[e] = pb.memory[e + 1] = 0
+
+
 def hold_safe(pb):
     pb.memory[PL + 15] = 255           # i-frames: the probe must not die
 
@@ -111,7 +121,12 @@ def main():
     assert y + 8 >= TORSO[1] + TORSO[3], f"hero walked into the statue (y={y})"
     assert y + 8 <= TORSO[1] + TORSO[3] + 2, f"hero stopped short (y={y})"
 
-    # 4. A shot into the statue hurts the core (fire north at the torso).
+    # 4. A shot into the statue hurts the core. Fire north from the statue's
+    # left shoulder, clear of the core's own 32x32 box (x 96..127), so only
+    # the statue-wide box can register the hit.
+    put16(pb, PL + 9, TORSO[0])
+    put16(pb, PL + 11, TORSO[1] + TORSO[3] - 8)
+    assert TORSO[0] + 14 < home[0], "probe column overlaps the core"
     hp0 = pb.memory[boss + 14]
     for _ in range(90):
         hold_safe(pb)
@@ -120,6 +135,8 @@ def main():
         pb.button_release("a")
         pb.tick()
     assert pb.memory[boss + 14] < hp0, "shots at the statue never hurt the core"
+    assert (ent16(pb, boss, 3), ent16(pb, boss, 7)) == home, (
+        f"shots moved the core: {home} -> {(ent16(pb, boss, 3), ent16(pb, boss, 7))}")
 
     # 5. A slam lands where the hero stood and hurts. Park the hero in the
     # open, wait for a fist to start tracking, then hold still with no
@@ -141,8 +158,11 @@ def main():
     hp_before, hit, landed_at = pb.memory[PLAYER_HP], False, None
     for _ in range(120):
         pb.memory[PL + 15] = 0
+        clear_hostile_shots(pb)
         pb.tick()
         f = fist(pb, slammer)
+        if f[FS] & 0x7F == TRACK:
+            assert pb.memory[PLAYER_HP] == hp_before, "a tracking fist did damage"
         if f[FS] & 0x7F == LANDED and landed_at is None:
             landed_at = (f[FX], f[FY])
             pb.screen.image.save(SHOTS / "huge-golem-slam.png")
@@ -154,10 +174,25 @@ def main():
     assert abs(landed_at[0] - 40) <= 8 and abs(landed_at[1] - 104) <= 8, (
         f"slam missed its mark: landed {landed_at}, hero at (40,104)")
     assert hit, "a slam on the hero did no damage"
+
+    # 6. The half-HP stagger holds the core, not the fists.
+    put16(pb, PL + 9, 16)
+    put16(pb, PL + 11, 112)
+    pb.memory[boss + 14] = max(1, pb.memory[boss + 23] // 2 - 1)
+    staggered, before = False, [fist(pb, 0), fist(pb, 1)]
+    for _ in range(40):
+        hold_safe(pb)
+        pb.tick()
+        staggered |= pb.memory[boss + 5] != 0
+        assert (ent16(pb, boss, 3), ent16(pb, boss, 7)) == home, (
+            f"core moved in the stagger: {home} -> {(ent16(pb, boss, 3), ent16(pb, boss, 7))}")
+    assert staggered, "the half-HP stagger never started"
+    assert [fist(pb, 0), fist(pb, 1)] != before, "fists froze in the stagger"
     pb.stop(save=False)
     print(f"[huge-golem] PASS torso {GH_W}x{GH_H} ({cells} cells) on screen, "
           f"core fixed at {home}, statue blocks, shots hurt ({hp0}->lower), "
-          f"slam landed at {landed_at}, max {line_max} OBJ/line")
+          f"slam landed at {landed_at}, fists move through the stagger, "
+          f"max {line_max} OBJ/line")
 
 
 if __name__ == "__main__":

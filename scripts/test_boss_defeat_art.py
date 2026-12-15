@@ -36,7 +36,9 @@ def main():
                     stable = 0
                     for frame in range(60):
                         large = stage in (3,4,7)
-                        tile_count = 24 if large else 16
+                        # #1306: the huge Golem's body is BG; its two
+                        # fists are the 8 OBJ at tiles 40..47.
+                        tile_count = 24 if large else 8 if stage == 6 else 16
                         count = sum(40 <= pb.memory[0xFE02+i*4] < 40+tile_count
                                     and pb.memory[0xFE00+i*4] != 0
                                     and bool(pb.memory[0xFE03+i*4]&8) == large for i in range(40))

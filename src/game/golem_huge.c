@@ -19,6 +19,7 @@
 #include "game/golem_huge.h"
 #include "game/player.h"
 #include "game/room.h"
+#include "game/run_state.h"
 #include "render/palette.h"
 #include "render/tiles.h"
 #include "generated/stages.h"
@@ -56,11 +57,15 @@ static void load_palettes(u8 bright) {
     palette_bg_load(6, glow);
 }
 
+// The sun-heart: centred on the torso, a third of the way down.
+static void pin_core(entity_t *core) {
+    core->x = (ppos_t)GH_CORE_X;
+    core->y = (ppos_t)GH_CORE_Y;
+}
+
 void golem_huge_spawn(entity_t *core) BANKED {
     u8 i;
-    // The sun-heart: centred on the torso, a third of the way down.
-    core->x = (ppos_t)(GH_PX_X + (GH_PX_W >> 1) - 16);
-    core->y = (ppos_t)(GH_PX_Y + (GH_PX_H >> 1) - 20);
+    pin_core(core);
     for (i = 0; i < 2; ++i) {
         u8 *f = gh_fist(i);
         f[GH_FX] = rest_x(i);
@@ -79,9 +84,17 @@ void golem_huge_spawn(entity_t *core) BANKED {
 void golem_huge_stamp(void) BANKED {
     u8 x, y, i, t = gh_torso_count;
     const u8 *src = gh_torso_tiles;
-    gh_statue = 0;
-    if (!procgen_current_room_is_boss || !golem_huge_find()) return;
-    gh_statue = GH_STATUE_UP;
+    // Still standing after the kill, until the hero leaves: a redraw in the
+    // same arena (the Pack closing) keeps the statue as scenery.
+    if (!procgen_current_room_is_boss) { gh_statue = 0; return; }
+    if (golem_huge_find()) {
+        gh_statue = GH_STATUE_UP;
+        gh_statue_room = run_state.room_counter;
+    } else if (gh_statue != GH_STATUE_UP
+               || gh_statue_room != run_state.room_counter) {
+        gh_statue = 0;
+        return;
+    }
     // Upload in id order: 40..54, 9..20, 55..63 (gen_golem_huge_art.py).
     VBK_REG = 1;
     set_bkg_data(40, t < 15 ? t : 15, src);
@@ -198,10 +211,14 @@ static void fist_tick(u8 i, u8 busy) {
     }
 }
 
-void golem_huge_tick(u8 busy) BANKED {
-    // Stage art lands after the room draw on a stage change (room.c), so
-    // the fist tiles go up on the first tick rather than with the torso.
-    if (!gh_fists_loaded) {
+void golem_huge_tick(entity_t *core, u8 busy) BANKED {
+    // Hits, spells and bombs knock bodies back through several paths; the
+    // statue's heart goes straight back (volleys and Sunfall start here).
+    pin_core(core);
+    // Stage art lands after the room draw on a stage change (room.c), and a
+    // stage identity reload puts the 32x32 Golem back at OBJ 40, so the fist
+    // tiles go up on the first tick and again every 64 ticks.
+    if (!gh_fists_loaded || !(gh_glow & 63)) {
         set_sprite_data(GH_FIST_TILE, 8, gh_fist_tiles);
         gh_fists_loaded = 1;
     }

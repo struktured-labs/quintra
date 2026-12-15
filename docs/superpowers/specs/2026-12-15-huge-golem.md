@@ -80,7 +80,9 @@ half upscaled 2x, mirrored) and the fists from its hand tiles.
 ## Tests
 
 `scripts/test_huge_golem.py`: torso tiles and attributes in the arena, the
-core never moves, the hero cannot enter the torso, a shot in the torso box
-hurts the core, a slam lands where the hero stood and hurts only while
-dropping or landed, <= 10 OBJ per line, Boss Rush fight 7 (Golem) still
-reachable and winnable. `test_colossal_golem.py` is updated for the new body.
+core never moves, the hero cannot enter the torso, a shot into the torso
+away from the core hurts the core, a slam lands where the hero stood and
+hurts (none while tracking), the fists keep moving through the half-HP
+stagger, <= 10 OBJ per line. `test_colossal_golem.py` and `test_golem_pose.py`
+pinned the retired moving 32x32 body and are removed. Boss Rush stays
+covered by `test_boss_rush.py` and `test_rush_card.py`.

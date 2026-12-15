@@ -534,7 +534,12 @@ static void boss_tick(entity_t *e) {
         hexa_boss_tick(e);
         return;
     }
-    if ((e->ai_data[3] & 1) && boss_phase_tick(e)) return;
+    if ((e->ai_data[3] & 1) && boss_phase_tick(e)) {
+        // The phase-change stagger holds the core, not a fist mid-attack: a
+        // frozen sweep or landed fist would keep hurting for 40 frames.
+        if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, 1);
+        return;
+    }
 
     // Ember is a bespoke two-act encounter. Its five physical Kilnbacks,
     // formation windows, metamorphosis, and Cinder Rex attacks own the full
@@ -570,7 +575,7 @@ static void boss_tick(entity_t *e) {
         // #1306: the huge Golem's fists keep moving through a signature;
         // they only hold back a new attack until it has fired.
         if ((e->ai_data[3] & 1) && e->ai_data[2] == GOLEM_SKIN)
-            golem_huge_tick(busy);
+            golem_huge_tick(e, busy);
         if (busy) return;
     }
 
