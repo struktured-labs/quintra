@@ -77,7 +77,7 @@ def inject_ordinary_coin(pb):
         pb.memory[address + 3] = 16    # x
         pb.memory[address + 7] = 16    # y
         pb.memory[address + 14] = 1    # hp
-        pb.memory[address + 16] = 240  # ordinary 4-second drop clock
+        pb.memory[address + 16] = 240  # ordinary drop clock: 480 passes, 8 s (#1264)
         pb.memory[address + 17] = PICKUP_COIN_1
         pb.memory[address + 24] = 0
         pb.memory[address + 25] = 0x66
@@ -105,16 +105,16 @@ def main():
     ordinary = inject_ordinary_coin(pb)
     assert pb.memory[ordinary] == ENT_PICKUP, "ordinary coin was not injected"
 
-    for _ in range(300):
+    for _ in range(540):
         pb.tick()
     slots = pickup_slots(pb)
-    assert_boss_rewards(slots, "after 5 seconds")
+    assert_boss_rewards(slots, "after 9 seconds")
     assert pb.memory[ordinary] == 0 or not (pb.memory[ordinary + 1] & 1), (
-        "ordinary enemy drop still lingered past its 4-second clock")
+        "ordinary enemy drop still lingered past its 8-second clock")
     assert PICKUP_COIN_1 not in kinds(slots), (
         f"ordinary coin was treated as a boss reward: {kinds(slots)}")
 
-    remaining = HOLD_FRAMES - 20 - 300
+    remaining = HOLD_FRAMES - 20 - 540
     for _ in range(remaining):
         pb.tick()
         # Keep the hero parked in case a later room beat tries to walk.
