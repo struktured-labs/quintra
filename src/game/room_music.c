@@ -9,6 +9,7 @@
 #include "game/room.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
+#include "game/late_miniboss.h"
 #include "game/cinder_big.h"
 #include "render/palette.h"
 #include "render/tiles.h"
@@ -62,6 +63,8 @@ void room_load_stage_obj_identity(void) BANKED {
         palette_obj_load(6, return_palette);
     }
     return_identity_loaded = room_return_echo_kind >= 4;
+    // The Bloodmoon hydra shares bank-1 OBJ tiles with the late Warden.
+    late_miniboss_art_refresh();
 }
 
 void room_load_return_identity(void) BANKED {
