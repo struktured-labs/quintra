@@ -265,6 +265,12 @@ void hexa_sanctum_enter(void) BANKED {
     ARENA_BODY = 0;
     ARENA_CUE(0)[2] = ARENA_CUE(1)[2] = 0;
     procgen_current_room_is_large = 0;
+    // An arrival label still counting down from the room before (the Void
+    // Lord's arena) would end by redrawing row 1 with default attributes,
+    // over the carapace's top edge: the sanctum shows no label.
+    room_district_label_ticks = 0;
+    room_label_phase = 0;
+    room_pending_directive = 0;
     serpent_tail_active = 0;
     cinder_pack_active = 0;
     large_boss_index = 255;
