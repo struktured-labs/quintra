@@ -110,6 +110,8 @@ u8 colossus_oam_draw(u8 oam, u8 sx, u8 sy, u8 tile, u8 pal, u8 side,
     const entity_t *e, u8 hide) BANKED;
 // Mark only enemies inside the current scrolling camera sector as awake.
 void entity_refresh_world_visibility(void) BANKED;
+// #1255: recompute one body's EF_ON_SCREEN now (after a teleport).
+void entity_refresh_visibility_of(entity_t *e) BANKED;
 
 // AABB test: returns 1 if hitboxes overlap. Hitbox interpreted as
 // 4-bit w in high nibble, 4-bit h in low nibble; box anchored at (x,y).
