@@ -18,9 +18,9 @@
 use crate::gbc::{parse_grid, scale2x, sprite_to_tiles, tile_2bpp_bytes};
 use crate::grids;
 
-/// ROM bank for the generated table and loader. Banks 1-31 are full; 41 is
-/// otherwise empty, so the 1.8 KB table cannot crowd another file.
-pub const STAGE_LOOK_BANK: u8 = 41;
+/// ROM bank for the generated table and loader. Banks 1-31 are full; 44 had
+/// about 12.9 KB free (Dec 2026), so the 1.8 KB table cannot crowd another file.
+pub const STAGE_LOOK_BANK: u8 = 44;
 
 /// Nine stage looks plus the shared one.
 pub const LOOKS: usize = 10;

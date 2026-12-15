@@ -566,7 +566,7 @@ void tiles_load_dungeon_bg(void) BANKED;          // dungeon tileset (replaces f
 void tiles_load_arena_floor(void) BANKED;         // calm Colossus plane + sparse inlays
 void tiles_load_standard_floor(void) BANKED;      // restore dungeon cracks after a boss
 void tiles_load_stage_scenery(u8 stage) BANKED;   // stage-local pillar/crystal/debris silhouettes
-void tiles_load_stage_look(u8 stage) BANKED;       // per-stage floor/wall/door/pot/block art (bank 41)
+void tiles_load_stage_look(u8 stage) BANKED;       // per-stage floor/wall/door/pot/block art (bank 44)
 void tiles_load_stage_floor(void) BANKED;         // restore this stage's floors after a boss arena
 void tiles_load_cinder_maw_medium_sprite(void) BANKED;
 void tiles_load_map_bg(void) BANKED;              // dungeon set + Compass glyphs

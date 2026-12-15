@@ -1,4 +1,4 @@
-#pragma bank 41
+#pragma bank 44
 // Per-stage dungeon terrain. Each dungeon draws its floor, wall, hidden bomb
 // wall, door frame, pot and pushable block in its own shapes; the art and
 // its writer live in the generated tiles_stage_look_gen.c (same bank), from
