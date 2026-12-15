@@ -22,7 +22,7 @@
 #define GH_CORE_X (GH_PX_X + (GH_PX_W >> 1) - 16)   // the core's 32x32 top-left
 #define GH_CORE_Y (GH_PX_Y + (GH_PX_H >> 1) - 20)
 
-// Fist state in borrowed scratch (spawn_reach.h bytes 642..655), rebuilt by
+// Fist state in borrowed scratch (spawn_reach.h bytes 646..659), rebuilt by
 // golem_huge_spawn. Per fist: ground x/y (world px, the 16x16 top-left),
 // height above the ground, state, timer.
 #define GH_FIST_BYTES 5
