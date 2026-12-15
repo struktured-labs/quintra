@@ -63,7 +63,7 @@ u8 large_boss_draw(u8 oam) BANKED {
     }
     if (large_boss_index>=MAX_ENTITIES) return oam;
     e=&entities[large_boss_index];
-    if(e->type!=ENT_ENEMY || !(e->flags&EF_ACTIVE) || !(e->ai_data[3]&1)) {
+    if(e->type!=ENT_ENEMY || !(e->flags&EF_ACTIVE) || !ENEMY_IS_COLOSSUS(e)) {
         large_boss_index=255; return oam;
     }
     // Off screen nothing is drawn, so no grid is left for oam_cap to keep:

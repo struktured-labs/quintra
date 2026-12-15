@@ -190,7 +190,7 @@ void entity_update_nonprojectile(u8 idx) {
                 // A Colossus owns the complete scrolling arena. Its pattern
                 // cannot freeze merely because a blink, weave, or player
                 // camera move puts its body beyond the current viewport.
-                || (e->ai_data[3] & 1)
+                || ENEMY_IS_COLOSSUS(e)
                 // A Shade deliberately clears EF_ON_SCREEN while vanished;
                 // its hidden return timer must still reach materialization.
                 || (e->ai_data[0] == ENEMY_SHADE

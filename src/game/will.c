@@ -57,7 +57,7 @@ static u8 corvin_mark_aimed(u8 dir, u8 damage) {
         i16 dot, cross;
         u16 score;
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-        if (!(e->flags & EF_ON_SCREEN) && !(e->ai_data[3] & 1)) continue;
+        if (!(e->flags & EF_ON_SCREEN) && !ENEMY_IS_COLOSSUS(e)) continue;
         if (ENEMY_IS_IMMORTAL_BUBBLE(e)) continue;   // #226: never a mark
         dx = (i16)(FIX8_TO_INT(e->x) + 4) - (i16)(player.x + 8);
         dy = (i16)(FIX8_TO_INT(e->y) + 4) - (i16)(player.y + 8);

@@ -63,7 +63,9 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
 
 static u8 hook_tough(const entity_t *t) {
     u8 eid = t->ai_data[0];
-    return (t->flags & (EF_ELITE | EF_ALPHA | EF_RARE)) || (t->ai_data[3] & 1)
+    // #1298: no ai_data[3] & 1 here: ENEMY_STONE_SENTINEL already covers the
+    // Colossus and the mini-bosses, and on any other body the bit is AI state.
+    return (t->flags & (EF_ELITE | EF_ALPHA | EF_RARE))
         || eid == ENEMY_STONE_SENTINEL || eid == ENEMY_STAGE_REAPER
         || t->ai_data[2] == ENEMY_AUX_BELLWARDEN;
 }

@@ -366,3 +366,4 @@ scripts/test_status_controls.py
 scripts/test_hexa_arena.py
 scripts/test_hexa_checkpoint.py
 scripts/test_hexa_carapace.py
+scripts/test_colossus_flag.py
