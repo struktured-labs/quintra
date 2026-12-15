@@ -15,6 +15,8 @@
 #include "game/puzzle.h"
 #include "game/run_state.h"
 #include "game/golem_huge.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
 #include "zelda_overworld.h"
 
 // player.x+16 > e->x && e->x+w > player.x is -w < dx < 16, which is one
@@ -37,8 +39,11 @@ u8 aabb_overlap_player_wide(const entity_t *e) BANKED {
 static u8 masked_walkable(u8 tile) {
     tile = (u8)(tile & 0x7F);
     // A pit is open air: only the hero may step out over it (and fall).
-    return room_tile_walkable(tile) || WAYGEAR_TILE_PASSABLE(tile)
-        || tile == BGT_PIT;
+    // The Waygear gates are tiles BGT_WILD_WATER..BGT_WILD_HOLE (range
+    // checked in room_step.c): one test spares walls the seven compares.
+    return room_tile_walkable(tile) || tile == BGT_PIT
+        || ((u8)(tile - BGT_WILD_WATER) <= (u8)(BGT_WILD_HOLE - BGT_WILD_WATER)
+            && WAYGEAR_TILE_PASSABLE(tile));
 }
 
 static u8 masked_body_block(u8 tile) {
@@ -136,8 +141,10 @@ u8 room_player_push_clear(i16 x, i16 y) BANKED {
     if (dir != DIR_NONE && x >= 0 && y >= 0
         && room_exit_tile_at(dir, tx, ty)) return 0;
     // A shove stops at a pit's lip: walking or dashing in is the hero's own
-    // choice, a knockback or a stumble never throws them in.
-    if (x >= 0 && y >= 0 && room_tile_at_px(x + 8, y + 12) == BGT_PIT)
+    // choice, a knockback or a stumble never throws them in. Only rooms with
+    // pits pay the probe (a boss room's trap bytes are its arena's).
+    if (!procgen_current_room_is_boss && trap_pit_count
+        && x >= 0 && y >= 0 && room_tile_at_px(x + 8, y + 12) == BGT_PIT)
         return 0;
     return room_player_position_clear(x, y);
 }

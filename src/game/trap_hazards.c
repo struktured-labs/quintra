@@ -294,9 +294,13 @@ static u8 traps_allowed(void) {
         || room_hidden_secret_restored
         || law_lock_has_altar) return 0;
     local = run_state_dungeon_local();
-    // The relic cache is a reward room: no pit under the claim.
+    // The relic cache is a reward room: no pit under the claim. A Warden's
+    // court is an authored mini-boss fight: its dashes and volleys are tuned
+    // for open floor, so no traps there either.
     return local != run_state_dungeon_entry_cell() && local >= 2
-        && local != run_state_dungeon_cache_cell();
+        && local != run_state_dungeon_cache_cell()
+        && local != run_state.mission_warden_cell
+        && local != run_state.mission_deep_warden_cell;
 }
 
 void trap_prepare_room(void) BANKED {
