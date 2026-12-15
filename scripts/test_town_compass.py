@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from quintra_pyboy_env import QuintraPyBoyEnv
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,8 +25,8 @@ BGT_AREA_O = 89
 
 
 def row(pb, x, y, width):
-    return bytes(pb.memory[0x9800 + y * 32 + x:
-                           0x9800 + y * 32 + x + width])
+    return bytes(vram(pb, 0, 0x9800 + y * 32 + x,
+                      0x9800 + y * 32 + x + width))
 
 
 def main():
@@ -38,13 +39,10 @@ def main():
         env.pb.button("select", 6)
         env.pb.tick(40)
         assert env.observe(include_tiles=False)["screen"] == SCREEN_MAP
-        env.pb.memory[0xFF4F] = 0
-        assert env.pb.memory[0x9800 + 9 * 32 + 9] == BGT_MAP_HERE, \
+        assert vram(env.pb, 0, 0x9800 + 9 * 32 + 9) == BGT_MAP_HERE, \
             "village arrival node is not the shared player map pin"
-        env.pb.memory[0xFF4F] = 1
-        assert env.pb.memory[0x9800 + 9 * 32 + 9] == 7, \
+        assert vram(env.pb, 1, 0x9800 + 9 * 32 + 9) == 7, \
             "village map pin lost its dedicated player palette"
-        env.pb.memory[0xFF4F] = 0
         assert row(env.pb, 1, 13, 5) == bytes((
             BGT_AREA_F, BGT_AREA_O, BGT_AREA_R, BGT_AREA_G, BGT_AREA_E)), \
             "left civic node lost its FORGE label"

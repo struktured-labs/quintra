@@ -21,6 +21,7 @@ from pathlib import Path
 
 from loop_sync import SHADOW_OAM, LoopSync
 from test_boss_identity import ROM, ROOT, EN, PL, RS, enter_boss, put16
+from quintra_vram import vram
 
 NOI = ROM.with_suffix(".noi").read_text()
 FRAMES = 620                  # seven teleports, six volley bursts
@@ -46,11 +47,7 @@ def c_array(path, name):
 
 
 def obj_tiles(pb, first, count, bank):
-    old = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = bank
-    raw = bytes(pb.memory[0x8000 + first * 16:0x8000 + (first + count) * 16])
-    pb.memory[0xFF4F] = old
-    return raw
+    return bytes(vram(pb, bank, 0x8000 + first * 16, 0x8000 + (first + count) * 16))
 
 
 # #1306: the tall 32x40 Duskharrow is BODY_TILES tiles in bank-1 OBJ 40..59,

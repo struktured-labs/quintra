@@ -4,6 +4,7 @@ floor, the wide camera, and (#1306) a core pinned in the huge Hydra's coil.
 The coil and heads themselves are test_huge_hydra.py's."""
 from pathlib import Path
 
+from quintra_vram import vram
 from test_boss_identity import PL, addr, enter_boss, projection_cells, put16
 
 
@@ -32,10 +33,9 @@ def head_art(frame):
         raise AssertionError("Hydra tile upload did not return")
     lcdc = pb.memory[0xFF40]
     pb.memory[0xFF40] &= 0x7F
-    pb.memory[0xFF4F] = 0
     base = 0x8000 if lcdc & 0x10 else 0x9000
-    side = bytes(pb.memory[base + EYE_TILE * 16:base + (EYE_TILE + 1) * 16])
-    centre = bytes(pb.memory[base + MAW_TILE * 16:base + (MAW_TILE + 1) * 16])
+    side = bytes(vram(pb, 0, base + EYE_TILE * 16, base + (EYE_TILE + 1) * 16))
+    centre = bytes(vram(pb, 0, base + MAW_TILE * 16, base + (MAW_TILE + 1) * 16))
     pb.stop(save=False)
     return side, centre
 

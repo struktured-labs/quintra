@@ -2,6 +2,7 @@
 """Reaper rests, raises, and extends a crescent without changing the windows."""
 from pathlib import Path
 
+from quintra_vram import vram as vram_bank
 from test_boss_identity import enter_boss, put16
 
 ART = Path("/opt/cursor/artifacts")
@@ -20,9 +21,7 @@ def body(pb):
 
 def vram(pb):
     pb.memory[0xFF40] &= 0x7F
-    pb.memory[0xFF4F] = 1
-    raw = bytes(pb.memory[0x8000 + 40 * 16:0x8000 + 60 * 16])
-    pb.memory[0xFF4F] = 0
+    raw = bytes(vram_bank(pb, 1, 0x8000 + 40 * 16, 0x8000 + 60 * 16))
     pb.memory[0xFF40] |= 0x80
     return raw
 

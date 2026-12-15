@@ -19,6 +19,7 @@ also reloads them, so neither is load-bearing alone.)
 from make_stage_states import (advance_to_boss, advance_to_sanctuary,
                                boot_to_stage, select_rom_topology,
                                symbol_addresses)
+from quintra_vram import vram, vram_write
 from test_boss_identity import ROM, addr
 from test_reaper_animation import BODY_TILES, expected_art
 
@@ -27,15 +28,12 @@ STAGE = 5
 
 def bank1(pb, first, count, data=None):
     pb.memory[0xFF40] &= 0x7F                  # VRAM is CPU-visible with LCD off
-    pb.memory[0xFF4F] = 1
     base = 0x8000 + first * 16
     if data is None:
-        out = bytes(pb.memory[base:base + count * 16])
+        out = bytes(vram(pb, 1, base, base + count * 16))
     else:
-        for k, b in enumerate(data):
-            pb.memory[base + k] = b
+        vram_write(pb, 1, base, data)
         out = None
-    pb.memory[0xFF4F] = 0
     pb.memory[0xFF40] |= 0x80
     return out
 

@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 from test_boss_identity import PL, addr, enter_boss, put16
+from quintra_vram import vram
 
 ROOT = Path(__file__).resolve().parent.parent
 GEN = (ROOT / "src/render/golem_huge_gen.c").read_text()
@@ -51,11 +52,7 @@ def fist(pb, i):
 
 
 def bg(pb, bank, x, y):
-    old = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = bank
-    v = pb.memory[0x9800 + y * 32 + x]
-    pb.memory[0xFF4F] = old
-    return v
+    return vram(pb, bank, 0x9800 + y * 32 + x)
 
 
 def oam_line_max(pb):

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 from quintra_vignettes import reach_title, mute_vignettes
+from quintra_vram import vram
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, dungeon_direction, dungeon_size,
 )
@@ -41,12 +42,9 @@ def put16(pb, address, value):
 
 def projection_cells(pb, width=28, height=17):
     """BG cells still using the retired colossus mural ids (55..63)."""
-    bank = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
     count = sum(
-        55 <= pb.memory[0x9800 + y * 32 + x] <= 63
+        55 <= vram(pb, 0, 0x9800 + y * 32 + x) <= 63
         for y in range(height) for x in range(width))
-    pb.memory[0xFF4F] = bank
     return count
 
 
@@ -179,10 +177,9 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None):
     pb.memory[0xFF40] = pb.memory[0xFF40] & 0x7F
     # OBJ tile bytes live in VRAM bank 0, except the tall Duskharrow's
     # (stage 5, bank-1 OBJ 40..59 since #1306).
-    pb.memory[0xFF4F] = 1 if stage == 5 else 0
-    art = bytes(pb.memory[0x8000 + SPR_BOSS_BIG * 16:
-                          0x8000 + (SPR_BOSS_BIG + 16) * 16])
-    pb.memory[0xFF4F] = 0
+    art = bytes(vram(pb, 1 if stage == 5 else 0,
+                     0x8000 + SPR_BOSS_BIG * 16,
+                     0x8000 + (SPR_BOSS_BIG + 16) * 16))
     if keep_open:
         # Restore LCD before handing the live encounter to the phase test.
         pb.memory[0xFF40] = pb.memory[0xFF40] | 0x80

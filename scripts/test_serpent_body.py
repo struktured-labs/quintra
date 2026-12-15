@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from test_boss_identity import authored_fight
+from quintra_vram import vram
 from make_stage_states import (boot_to_stage, advance_to_sanctuary, advance_to_boss,
                                symbol_addresses, select_rom_topology, put16)
 
@@ -15,22 +16,14 @@ ROM = Path(os.environ.get('QUINTRA_TEST_ROM', ROOT / 'rom/working/quintra.gbc'))
 
 
 def attrs(pb):
-    # Put back the game's own VRAM bank (#1276). A frame can end mid-upload
-    # with VBK=1; forcing it to 0 here made the game's next attribute write
-    # land in the tile map (palette 6 became tile 6, #572's trap).
-    vbk = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 1
-    result = list(pb.memory[0x9800:0x9A20])
-    pb.memory[0xFF4F] = vbk
-    return result
+    # Read bank 1 directly, never writing VBK (#1276, #1307). A frame can end
+    # mid-upload with VBK=1; forcing it to 0 made the game's next attribute
+    # write land in the tile map (palette 6 became tile 6, #572's trap).
+    return vram(pb, 1, 0x9800, 0x9A20)
 
 
 def bg_tile(pb, cell):
-    vbk = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
-    tile = pb.memory[0x9800 + cell]
-    pb.memory[0xFF4F] = vbk
-    return tile
+    return vram(pb, 0, 0x9800 + cell)
 
 
 def main():

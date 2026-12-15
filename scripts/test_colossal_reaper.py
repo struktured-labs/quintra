@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from test_boss_identity import PL, addr, enter_boss, projection_cells, put16
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,10 +22,9 @@ def phase_art(frame):
         pb.tick()
     lcdc = pb.memory[0xFF40]
     pb.memory[0xFF40] = lcdc & 0x7F
-    pb.memory[0xFF4F] = 0
     base = 0x8000 if lcdc & 0x10 else 0x9000
-    void = bytes(pb.memory[base + VOID_TILE * 16:base + (VOID_TILE + 1) * 16])
-    eye = bytes(pb.memory[base + EYE_TILE * 16:base + (EYE_TILE + 1) * 16])
+    void = bytes(vram(pb, 0, base + VOID_TILE * 16, base + (VOID_TILE + 1) * 16))
+    eye = bytes(vram(pb, 0, base + EYE_TILE * 16, base + (EYE_TILE + 1) * 16))
     pb.stop(save=False)
     return void, eye
 

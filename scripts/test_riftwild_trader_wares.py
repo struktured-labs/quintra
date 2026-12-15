@@ -21,6 +21,7 @@ from quintra_topology import STAGE_BOSS_ROOM
 from test_overworld import exit_at
 from test_riftwild_landmarks import cross_to
 from test_will_max import ENTITIES, PLAYER, addr, boot, press, put16
+from quintra_vram import vram
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path(os.environ.get("QUINTRA_SHOTS", ROOT / "tmp"))
@@ -66,19 +67,11 @@ def pickups(pb, kind):
 
 
 def obj_tiles(pb, tile, count=4):
-    old = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
-    data = bytes(pb.memory[0x8000 + tile * 16 + i] for i in range(16 * count))
-    pb.memory[0xFF4F] = old
-    return data
+    return bytes(vram(pb, 0, 0x8000 + tile * 16, 0x8000 + tile * 16 + 16 * count))
 
 
 def bg_row(pb, row):
-    old = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
-    data = [pb.memory[0x9800 + row * 32 + c] for c in range(20)]
-    pb.memory[0xFF4F] = old
-    return data
+    return vram(pb, 0, 0x9800 + row * 32, 0x9800 + row * 32 + 20)
 
 
 def reach_riftwell(seed, bosses):

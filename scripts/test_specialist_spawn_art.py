@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 
 from test_will_max import boot
+from quintra_vram import vram, vram_write
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -27,7 +28,6 @@ GEN = (ROOT / "src/render/enemy_anim_gen.c").read_text()
 ENTITY_SIZE = 28
 SPECIALISTS = (35, 36, 37, 38, 39, 41)
 POISON = bytes([0xA5, 0x3C] * 8)
-VBK = 0xFF4F
 
 
 def addr(name):
@@ -64,20 +64,12 @@ def frames(eid):
 
 def vram0(pb, start, length):
     """Read OBJ VRAM bank 0, whatever bank the game has selected."""
-    saved = pb.memory[VBK]
-    pb.memory[VBK] = 0
-    data = bytes(pb.memory[0x8000 + start:0x8000 + start + length])
-    pb.memory[VBK] = saved
-    return data
+    return bytes(vram(pb, 0, 0x8000 + start, 0x8000 + start + length))
 
 
 def poison(pb, slot, n):
-    saved = pb.memory[VBK]
-    pb.memory[VBK] = 0
     for t in range(n):
-        for i, v in enumerate(POISON):
-            pb.memory[0x8000 + (slot + t) * 16 + i] = v
-    pb.memory[VBK] = saved
+        vram_write(pb, 0, 0x8000 + (slot + t) * 16, POISON)
 
 
 class Spawner:

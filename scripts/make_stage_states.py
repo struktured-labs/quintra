@@ -25,6 +25,7 @@ from quintra_topology import (
     dungeon_predecessor, dungeon_size,
 )
 from quintra_vignettes import mute_vignettes
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -822,8 +823,8 @@ def marked_gate_visible(pyboy: PyBoy) -> bool:
     wide-room door can sit past column 19 (#205).
     """
     base = 0x9C00 if pyboy.memory[0xFF40] & 0x08 else 0x9800
-    visible = [pyboy.memory[base + y * 32 + x]
-               for y in range(32) for x in range(32)]
+    # Bank 0 explicitly: the game's VBK may sit on attributes mid-upload.
+    visible = vram(pyboy, 0, base, base + 32 * 32)
     return all(tile in visible for tile in range(
         BGT_BOSS_GATE_L, BGT_BOSS_GATE_L + 4))
 
@@ -919,7 +920,6 @@ def verify_state(rom: Path, addrs: dict[str, int], path: Path,
         checks["full_mp"] = pyboy.memory[player + 4] == pyboy.memory[player + 3]
         checks["sigil"] = bool((pyboy.memory[rs + 23]
                                  | pyboy.memory[rs + 24] << 8) & (1 << stage))
-        pyboy.memory[0xFF4F] = 0
         # A spatial dungeon can approach its last snake cell from either of
         # two reciprocal edges. Verify the complete projected seal anywhere
         # on the visible BG rather than assuming every threshold is north.

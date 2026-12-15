@@ -17,6 +17,7 @@
 import os
 from pathlib import Path
 
+from quintra_vram import vram
 from test_will_max import (
     LEVEL_OFFSET, PLAYER, SCREEN, WILL_OFFSET, addr, boot, clear_arena,
     player_shots, press, put16,
@@ -48,8 +49,7 @@ def tick(pb, frames):
 
 
 def lane(pb):
-    pb.memory[0xFF4F] = 0
-    return tuple(pb.memory[0x9C00 + 10 + i] for i in range(6))
+    return tuple(vram(pb, 0, 0x9C00 + 10, 0x9C00 + 16))
 
 
 def wait_cured(pb, what, frames=150):

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 from quintra_sram import META_BANK, SUSPEND_BANK, sram_byte, sram_read, sram_u16
+from quintra_vram import vram, vram_write
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -107,7 +108,7 @@ def main():
             # A legal warm transition may inherit either VRAM bank. Hold the
             # selector on attributes so Game Over must choose tile bank 0
             # before loading its font and drawing, as Pocket hardware requires.
-            first.memory[0xFF4F] = 1
+            first.memory[0xFF4F] = 1  # vbk-intent: hold attribute bank so Game Over must select bank 0 itself
             first.tick()
             if first.memory[SCREEN] == 11:
                 break
@@ -140,7 +141,7 @@ def main():
         title_at = -1
         for _ in range(240):
             first.tick()
-            row2 = bytes(first.memory[bg_map + 2 * 32:bg_map + 2 * 32 + 20])
+            row2 = bytes(vram(first, 0, bg_map + 2 * 32, bg_map + 2 * 32 + 20))
             title_at = row2.find(game_over)
             if title_at >= 1 and title_at + len(game_over) <= 19:
                 seen = True
@@ -150,12 +151,10 @@ def main():
         )
         for _ in range(4):
             first.tick()
-        first.memory[0xFF4F] = 1
         attrs = b"".join(
-            bytes(first.memory[bg_map + y * 32:bg_map + y * 32 + 20])
+            bytes(vram(first, 1, bg_map + y * 32, bg_map + y * 32 + 20))
             for y in range(18)
         )
-        first.memory[0xFF4F] = 0
         # Authored attributes only: palettes 0-4, optional bank-1 and flips,
         # no leftover dungeon priority or unused bits.
         for i, a in enumerate(attrs):
@@ -234,18 +233,16 @@ def main():
         # Erase one hero and one enemy tile in bank 0, then deliberately leave
         # VBK on bank 1 while choosing the hero. Room entry must restore bank 0
         # before its atlas uploads or Pocket renders those actors black.
-        second.memory[0xFF4F] = 0
         for address in (*range(0x8000, 0x8040), *range(0x8140, 0x8150)):
-            second.memory[address] = 0
-        second.memory[0xFF4F] = 1
+            vram_write(second, 0, address, 0)
+        second.memory[0xFF4F] = 1  # vbk-intent: leave attribute bank selected; room entry must restore bank 0
         press(second, "a")
         for _ in range(80):
             second.tick()
         assert second.memory[SCREEN] == 5, "could not start clean run after death"
-        second.memory[0xFF4F] = 0
-        assert any(second.memory[0x8000:0x8040]), \
+        assert any(vram(second, 0, 0x8000, 0x8040)), \
             "room loaded the hero atlas into CGB VRAM bank 1"
-        assert any(second.memory[0x8140:0x8150]), \
+        assert any(vram(second, 0, 0x8140, 0x8150)), \
             "room loaded the enemy atlas into CGB VRAM bank 1"
         assert sram_read(second, SUSPEND_BANK, 0xA000, 2) == b"QS", \
             "replacement run did not create a fresh suspend"

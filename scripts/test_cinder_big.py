@@ -7,6 +7,7 @@ Covers the body hitboxes (armor and contact), the 16x16 and 24x24 pools
 afterwards) and the scanline layout that keeps shots visible over the boss.
 """
 from loop_sync import LoopSync
+from quintra_vram import vram
 from test_boss_identity import EN, NOI, PL, addr, enter_boss, put16
 
 WARN_P1, WARN_P2, FLASH = 24, 28, 6   # cinder_big.h pool fairness floors
@@ -30,12 +31,8 @@ def sprite(pb, i):
 
 
 def bg(pb, bank, x, y):
-    saved = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = bank
-    v = pb.memory[0x9800 + ((pb.memory[ORIGIN_Y] + y) & 31) * 32
-                  + ((pb.memory[ORIGIN_X] + x) & 31)]
-    pb.memory[0xFF4F] = saved
-    return v
+    return vram(pb, bank, 0x9800 + ((pb.memory[ORIGIN_Y] + y) & 31) * 32
+                + ((pb.memory[ORIGIN_X] + x) & 31))
 
 
 SYNC = None   # LoopSync for the fight: pokes and reads at a fixed loop point
