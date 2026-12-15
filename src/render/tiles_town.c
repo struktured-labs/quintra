@@ -59,7 +59,21 @@ static const u8 sprite_companion_walk[128] = {
     0x3C, 0xF0, 0x18, 0x70, 0x0C, 0x00, 0x30, 0x00,
 };
 
+// The dungeon wayfarer draws these four tiles too, but 208..211 are also
+// the Hex Walker / Bane Brute window, and a door crossing regenerates the
+// room without the full-entry atlas upload. new_monsters_post_spawn calls
+// this for a court that holds a wayfarer, so a walker streamed in an
+// earlier room cannot dress the peaceful creature in its robe and hat.
+void tiles_load_town_resident_big_sprite(void) BANKED {
+    set_sprite_data(SPR_TOWN_RESIDENT_BIG, 4, sprite_town_resident_big);
+}
+
+// Set by every civic upload over 208..223; cleared once the room's spawns
+// have primed (wayfarer_claim_window) or actor_window_reprime ran.
+u8 actor_window_stale;
+
 void tiles_load_town_big_sprites(void) BANKED {
+    actor_window_stale = 1;
     set_sprite_data(SPR_TOWN_RESIDENT_BIG, 4, sprite_town_resident_big);
     set_sprite_data(SPR_TOWN_MERCHANT_BIG, 4, sprite_town_merchant_big);
     set_sprite_data(SPR_TOWN_ARTISAN_BIG, 4, sprite_town_artisan_big);

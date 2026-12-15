@@ -15,6 +15,7 @@
 #include "game/entity.h"
 #include "game/lattice_guards.h"
 #include "game/basilisk_place.h"
+#include "game/pickup.h"
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/puzzle.h"
@@ -1021,6 +1022,11 @@ void new_monsters_post_spawn(void) BANKED {
     confusion_swirl_live = 0;
 
     if (sun_lattice_room()) lattice_keep_guards();
+    // The spawns above primed their own frames over any earlier civic
+    // upload. The court check is a flag test: puzzle rooms are frame-phase
+    // sensitive (test_pilot_puzzle_rooms, test_ferry_room).
+    actor_window_stale = 0;
+    if (wayfarer_in_room) wayfarer_claim_window();
     despawn_extra(ENEMY_VEIL_MAGUS, 2);
     despawn_extra(ENEMY_ZAG_DART, 2);
     despawn_extra(ENEMY_HEX_WALKER, 3);

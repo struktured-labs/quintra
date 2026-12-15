@@ -470,7 +470,10 @@
 #define SPR_WEAPON_GLYPH_B   252
 #define SPR_WEAPON_GLYPH_BANK 0x08
 // Peaceful residents are full champion-scale 16x16 metasprites. These high
-// OBJ slots are town/dungeon-shop fixtures and never overlap combat atlases.
+// OBJ slots are town/dungeon-shop fixtures. Dungeon combat lends 208..223 to
+// the 16x16 specialists (SPR_ENEMY_BANE_BRUTE etc. above), so the turn-court
+// wayfarer, which draws 208..211, keeps that window free of Hex Walkers and
+// Bane Brutes and re-uploads its art (new_monsters_post_spawn).
 #define SPR_TOWN_RESIDENT_BIG 208 // 208..211: elder / ordinary wayfarer
 #define SPR_TOWN_MERCHANT_BIG 212 // 212..215: broad hat, pack, coin satchel
 #define SPR_TOWN_ARTISAN_BIG  216 // 216..219: smith / gate and bell keepers
@@ -530,6 +533,8 @@ void tiles_copy_gift_icon(u8 id, u8 *dst) BANKED;
 void tiles_load_roulette_fx(void) BANKED;
 void tiles_reload_item_fx_bank1(void) BANKED;
 void tiles_load_town_big_sprites(void) BANKED;
+extern u8 actor_window_stale;
+void tiles_load_town_resident_big_sprite(void) BANKED;
 void tiles_load_companion_sprite(void) BANKED;
 void tiles_load_town_waykeeper_sprite(void) BANKED;
 void tiles_load_town_bellkeeper_sprite(void) BANKED;
