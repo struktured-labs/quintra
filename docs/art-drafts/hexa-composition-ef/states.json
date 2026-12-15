@@ -1,0 +1,6 @@
+{"out": "run2/states",
+ "e": [{"id": "e_bold_0", "raw": "run1/raw/e_bold_0.png"}, {"id": "e_r2_0", "raw": "run1/raw/e_r2_0.png"},
+       {"id": "e_r2_1", "raw": "run1/raw/e_r2_1.png"}],
+ "f": [{"id": "f_wide_0", "raw": "run1/raw/f_wide_0.png", "arcs": [[30, 150, 12.5, 16.5]], "hero_at": [116, 216]},
+       {"id": "f_r2_0", "raw": "run1/raw/f_r2_0.png", "arcs": [[30, 150, 13.5, 17.5]], "hero_at": [116, 214]},
+       {"id": "f_r2_1", "raw": "run1/raw/f_r2_1.png", "arcs": [[30, 150, 12.5, 16.5], [200, 320, 5.5, 9.5]], "hero_at": [116, 214]}]}

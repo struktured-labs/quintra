@@ -1,0 +1,245 @@
+{
+ "e_bold_0": {
+  "raw_unique": 594,
+  "unique": 128,
+  "merge_err": 41.72,
+  "palettes": {
+   "BG5 body": [
+    "#20084a",
+    "#62298b",
+    "#ac5acd",
+    "#deacee"
+   ],
+   "BG6 heart": [
+    "#311041",
+    "#ee4183",
+    "#b45acd",
+    "#f6d5a4"
+   ],
+   "BG1 orange": [
+    "#291831",
+    "#e63183",
+    "#eea439",
+    "#eed5d5"
+   ],
+   "BG3 yellow": [
+    "#201839",
+    "#ac5ab4",
+    "#eecd31",
+    "#eedeac"
+   ],
+   "BG2 cool": [
+    "#182039",
+    "#945ab4",
+    "#94e662",
+    "#bdcdf6"
+   ]
+  }
+ },
+ "e_r2_0": {
+  "raw_unique": 594,
+  "unique": 128,
+  "merge_err": 44.75,
+  "palettes": {
+   "BG5 body": [
+    "#180839",
+    "#52297b",
+    "#a44abd",
+    "#d58bee"
+   ],
+   "BG6 heart": [
+    "#291039",
+    "#ee317b",
+    "#bd62cd",
+    "#f6d583"
+   ],
+   "BG1 orange": [
+    "#181020",
+    "#7b5231",
+    "#ee9420",
+    "#eecdc5"
+   ],
+   "BG3 yellow": [
+    "#201831",
+    "#b45ab4",
+    "#f6cd20",
+    "#f6dea4"
+   ],
+   "BG2 cool": [
+    "#181831",
+    "#6294d5",
+    "#83cd4a",
+    "#d5cdee"
+   ]
+  }
+ },
+ "e_r2_1": {
+  "raw_unique": 597,
+  "unique": 128,
+  "merge_err": 43.12,
+  "palettes": {
+   "BG5 body": [
+    "#180839",
+    "#5a207b",
+    "#a44abd",
+    "#d58bee"
+   ],
+   "BG6 heart": [
+    "#291041",
+    "#ee3983",
+    "#b45acd",
+    "#f6d58b"
+   ],
+   "BG1 orange": [
+    "#291831",
+    "#cd73bd",
+    "#ee9429",
+    "#f6e6a4"
+   ],
+   "BG3 yellow": [
+    "#202031",
+    "#b45abd",
+    "#e6cd20",
+    "#eee6a4"
+   ],
+   "BG2 cool": [
+    "#182031",
+    "#6aa4d5",
+    "#83cd41",
+    "#decdee"
+   ]
+  }
+ },
+ "f_wide_0": {
+  "raw_unique": 414,
+  "unique": 128,
+  "merge_err": 34.78,
+  "hazard_cells": 82,
+  "palettes": {
+   "BG5 body": [
+    "#29104a",
+    "#62318b",
+    "#b45ac5",
+    "#e6a4ee"
+   ],
+   "BG6 heart": [
+    "#4a104a",
+    "#ee526a",
+    "#ffd541",
+    "#eecdde"
+   ],
+   "BG1 orange": [
+    "#201029",
+    "#6a4a62",
+    "#e68b31",
+    "#f6dea4"
+   ],
+   "BG3 yellow": [
+    "#201831",
+    "#de62bd",
+    "#eecd39",
+    "#f6e6cd"
+   ],
+   "BG2 cool": [
+    "#202041",
+    "#7383d5",
+    "#83d552",
+    "#d5cdf6"
+   ]
+  },
+  "safe_body_BG5": [
+   "#292041",
+   "#413162",
+   "#6a4a7b",
+   "#836a94"
+  ]
+ },
+ "f_r2_0": {
+  "raw_unique": 462,
+  "unique": 128,
+  "merge_err": 36.91,
+  "hazard_cells": 87,
+  "palettes": {
+   "BG5 body": [
+    "#200839",
+    "#62207b",
+    "#bd52c5",
+    "#e69cee"
+   ],
+   "BG6 heart": [
+    "#100829",
+    "#52185a",
+    "#e64aa4",
+    "#ffe69c"
+   ],
+   "BG1 orange": [
+    "#181020",
+    "#52414a",
+    "#e69429",
+    "#f6de8b"
+   ],
+   "BG3 yellow": [
+    "#201829",
+    "#d53973",
+    "#f6d529",
+    "#f6e6b4"
+   ],
+   "BG2 cool": [
+    "#182029",
+    "#628bde",
+    "#73cd41",
+    "#dee6f6"
+   ]
+  },
+  "safe_body_BG5": [
+   "#201839",
+   "#41315a",
+   "#6a4a7b",
+   "#836a94"
+  ]
+ },
+ "f_r2_1": {
+  "raw_unique": 404,
+  "unique": 128,
+  "merge_err": 36.41,
+  "hazard_cells": 119,
+  "palettes": {
+   "BG5 body": [
+    "#290839",
+    "#6a207b",
+    "#c55acd",
+    "#e69cee"
+   ],
+   "BG6 heart": [
+    "#390839",
+    "#e64183",
+    "#ffc529",
+    "#ffeeb4"
+   ],
+   "BG1 orange": [
+    "#201018",
+    "#5a3941",
+    "#e68b29",
+    "#eedecd"
+   ],
+   "BG3 yellow": [
+    "#291829",
+    "#e65ab4",
+    "#eecd20",
+    "#f6e6b4"
+   ],
+   "BG2 cool": [
+    "#181831",
+    "#4194ee",
+    "#73cd41",
+    "#cdc5ee"
+   ]
+  },
+  "safe_body_BG5": [
+   "#291839",
+   "#41315a",
+   "#6a5283",
+   "#836a94"
+  ]
+ }
+}

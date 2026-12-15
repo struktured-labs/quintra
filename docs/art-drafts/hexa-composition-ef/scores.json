@@ -1,0 +1,179 @@
+{
+ "e": [
+  {
+   "id": "e_r2_1",
+   "score": 4.625,
+   "judges": {
+    "claude": {
+     "heads_distinct": 5,
+     "cute_appeal": 5,
+     "epic_scale": 4,
+     "playable_floor": 4,
+     "one_creature": 4,
+     "heads_read": [
+      "wolf",
+      "lizard",
+      "crow",
+      "fish",
+      "wasp"
+     ],
+     "critique": "The strongest of the three: all five heads are clearly different creatures at 1x (a striped yellow-and-black wasp, a white-masked crow on a neck that comes down from the crown, a whiskered sky-blue fish), and the floor stays open, though the other four heads still float without visible necks to the ring."
+    },
+    "openai": {
+     "heads_distinct": 5,
+     "cute_appeal": 5,
+     "epic_scale": 4,
+     "playable_floor": 4,
+     "one_creature": 4,
+     "heads_read": [
+      "wolf",
+      "lizard",
+      "crow",
+      "fish",
+      "wasp"
+     ],
+     "critique": "This is the clearest read overall: every head has a distinct color and silhouette at 1x, with the fish and crow no longer getting lost."
+    }
+   }
+  },
+  {
+   "id": "e_r2_0",
+   "score": 4.0,
+   "judges": {
+    "claude": {
+     "heads_distinct": 4,
+     "cute_appeal": 4,
+     "epic_scale": 4,
+     "playable_floor": 3,
+     "one_creature": 3,
+     "heads_read": [
+      "wolf",
+      "lizard",
+      "crow",
+      "fish",
+      "wasp (weak)"
+     ],
+     "critique": "The white-masked, gold-beaked crow now stands out clearly from the body and the blue fish reads well, but at 1x the wasp is a yellow blob with no clear stripes, and the thicker ring and big flame clusters leave a smaller floor."
+    },
+    "openai": {
+     "heads_distinct": 5,
+     "cute_appeal": 4,
+     "epic_scale": 4,
+     "playable_floor": 4,
+     "one_creature": 3,
+     "heads_read": [
+      "wolf",
+      "lizard",
+      "crow",
+      "fish",
+      "wasp"
+     ],
+     "critique": "All five heads are nameable at 1x with improved crow and fish separation, though the heads still feel a bit like floating icons inside the ring."
+    }
+   }
+  },
+  {
+   "id": "e_bold_0",
+   "score": 3.625,
+   "judges": {
+    "claude": {
+     "heads_distinct": 3,
+     "cute_appeal": 4,
+     "epic_scale": 4,
+     "playable_floor": 4,
+     "one_creature": 2,
+     "heads_read": [
+      "wolf",
+      "lizard",
+      "fish",
+      "crow (weak: dark purple-black, no white mask, only the gold beak separates it from the body)"
+     ],
+     "critique": "The wolf, lizard and pale fish read well at 1x, but the crow is still dark violet with no white mask, the wasp is only a thin yellow outline with no black stripes so it reads as an unclear bug, and all five heads float loose with no neck tying them to the ring."
+    },
+    "openai": {
+     "heads_distinct": 4,
+     "cute_appeal": 4,
+     "epic_scale": 4,
+     "playable_floor": 4,
+     "one_creature": 3,
+     "heads_read": [
+      "wolf",
+      "lizard",
+      "crow",
+      "fish",
+      "wasp"
+     ],
+     "critique": "Wolf, lizard, and wasp read strongly, but the crow is small and the fish still competes somewhat with the violet body at 1x."
+    }
+   }
+  }
+ ],
+ "f": [
+  {
+   "id": "f_r2_0",
+   "score": 4.333,
+   "judges": {
+    "claude": {
+     "cue_reads_1x": 3,
+     "lanes": 3,
+     "heads_distinct": 5,
+     "cute_appeal": 5,
+     "one_creature": 5,
+     "critique": "The thick cobbled coils and the bold, expressive heads make one cute dragon, but the magenta hazard is the same color as the pink tail fin and doesn't contrast much with the purple safe coils, so at 1x the danger cue is muddy."
+    },
+    "openai": {
+     "cue_reads_1x": 5,
+     "lanes": 4,
+     "heads_distinct": 5,
+     "cute_appeal": 5,
+     "one_creature": 5,
+     "critique": "This has the clearest safe-versus-hazard contrast, very readable cute heads, and a cohesive coiled creature, though some lanes are moderately tight."
+    }
+   }
+  },
+  {
+   "id": "f_r2_1",
+   "score": 4.333,
+   "judges": {
+    "claude": {
+     "cue_reads_1x": 5,
+     "lanes": 3,
+     "heads_distinct": 5,
+     "cute_appeal": 5,
+     "one_creature": 5,
+     "critique": "This is the best one: the gold hazard pops against the dim purple coils at 1x so you can tell at once what's dangerous and what's safe floor, and the creature stays unified and cute, though the thick coils leave only medium-width lanes."
+    },
+    "openai": {
+     "cue_reads_1x": 4,
+     "lanes": 4,
+     "heads_distinct": 5,
+     "cute_appeal": 4,
+     "one_creature": 4,
+     "critique": "The hazard color is vivid but appears in separated upper and lower stretches at 1x, making the active coil slightly less immediately legible despite good heads and usable lanes."
+    }
+   }
+  },
+  {
+   "id": "f_wide_0",
+   "score": 3.944,
+   "judges": {
+    "claude": {
+     "cue_reads_1x": 3,
+     "lanes": 4,
+     "heads_distinct": 4,
+     "cute_appeal": 3,
+     "one_creature": 3,
+     "critique": "The lanes are wide and the gold-and-pink hazard coil stands out at 1x, but the thin coils break into scattered tiles, the hazard is a thin strip that's easy to miss in a fight, and the body reads as loose debris more than one dragon."
+    },
+    "openai": {
+     "cue_reads_1x": 5,
+     "lanes": 4,
+     "heads_distinct": 5,
+     "cute_appeal": 4,
+     "one_creature": 5,
+     "critique": "The bright lower coil reads instantly as the hazard at 1x while the dim body stays walkable, with strong head variety and a clear single-dragon silhouette."
+    }
+   }
+  }
+ ]
+}
