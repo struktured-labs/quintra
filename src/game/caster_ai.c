@@ -115,6 +115,7 @@ static u8 ring_tick(entity_t *e, u8 visible, u8 damage) {
     // Explicit temporaries and an if: SDCC 4.5.1 compiled the one-line
     // `hit = (u8)(e->hp < LAST_HP); LAST_HP = e->hp;` to `hit = e->hp`
     // and dropped the store (a #444 relative), so every caster read as hit.
+    // scripts/check_sdcc_dropped_compare.py fails the link on that shape (#1303).
     LAST_HP = hp;
     if (hp < last) hit = 1;
     if (!step) {

@@ -158,6 +158,9 @@ The Makefile chains these. `cargo build` failures fail the whole build — no RO
 - SDCC 4.5.1 can pass a stale HL as `&array[i]` right after a compare on
   the same element (#444). Pass the index and take `&array[i]` in the
   callee; `scripts/check_sdcc_hl_reuse.py` gates every link
+- SDCC 4.5.1 can also drop `hit = (a < f); f = a;` outright, with no compare
+  and no store to `f` (#1303). Use temporaries, store, then compare in an `if`;
+  `scripts/check_sdcc_dropped_compare.py` gates every link
 
 ### Rust tooling
 - 2021 edition, MSRV 1.75
