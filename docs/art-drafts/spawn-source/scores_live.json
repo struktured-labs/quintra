@@ -1,0 +1,464 @@
+[
+ {
+  "id": "r2-maw-burrow_0",
+  "score": 4.25,
+  "err": 11.827029101703356,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "The burrow with a grinning maw feels alive and a little threatening while staying cute, and the silhouette holds up everywhere."
+   },
+   "openai": {
+    "reads_as_purpose": 5,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 5,
+    "critique": "Strongest spawn-source read, with a cute but threatening little mouth emerging from a burrow."
+   }
+  },
+  "rows": [
+   "00000000",
+   "00022000",
+   "00133100",
+   "01211210",
+   "12000021",
+   "31033013",
+   "03111330",
+   "00000000"
+  ]
+ },
+ {
+  "id": "r2-maw-burrow_1",
+  "score": 4.125,
+  "err": 6.182550774082129,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 3,
+    "not_confusable": 4,
+    "critique": "A clean, bright mound with a mouth; the light fill loses some contrast in the blue and olive palettes."
+   },
+   "openai": {
+    "reads_as_purpose": 5,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "The open maw clearly says monsters come out, though the bright lip can get a little busy at true size."
+   }
+  },
+  "rows": [
+   "00000000",
+   "00033000",
+   "00122100",
+   "01211210",
+   "12000021",
+   "32333323",
+   "31133113",
+   "00000000"
+  ]
+ },
+ {
+  "id": "r2-hive-mound_2",
+  "score": 4.062,
+  "err": 14.446424763998268,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "The peaked hive with a bright tip and a dark mouth has the most personality of the mound set and reads well in all four palettes."
+   },
+   "openai": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 5,
+    "critique": "The striped mound shape reads nicely as a little monster hive and stays distinct from pickups or switches."
+   }
+  },
+  "rows": [
+   "00000000",
+   "00033000",
+   "00133100",
+   "01122110",
+   "11211211",
+   "12200221",
+   "31022213",
+   "03311330"
+  ]
+ },
+ {
+  "id": "r2-hive-mound_0",
+  "score": 3.812,
+  "err": 15.016047512691053,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "A solid stepped mound with a dark doorway reads as a nest and survives every palette, but it is a bit generic."
+   },
+   "openai": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 5,
+    "critique": "Clear non-collectible hive mound with a readable dark entrance, though it lacks much cute personality."
+   }
+  },
+  "rows": [
+   "00000000",
+   "00033000",
+   "00111100",
+   "01122110",
+   "11200211",
+   "12000021",
+   "31022013",
+   "02111120"
+  ]
+ },
+ {
+  "id": "hive_0",
+  "score": 3.75,
+  "err": 26.510702127915785,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "A clear domed mound with a dark entrance arch on a dark backing reads as a hive or burrow in every palette, though it could use a cuter accent."
+   },
+   "openai": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "A solid hive or burrow silhouette with a dark opening, though it is a bit less characterful than the mouth versions."
+   }
+  },
+  "rows": [
+   "00000000",
+   "00033000",
+   "00133100",
+   "01122110",
+   "11211211",
+   "12200221",
+   "31022213",
+   "02000020"
+  ]
+ },
+ {
+  "id": "r2-hive-mound_1",
+  "score": 3.75,
+  "err": 26.007602000181592,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "Similar to mound_0 with more band detail; that detail turns slightly noisy at 1x."
+   },
+   "openai": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 5,
+    "critique": "Very safe as a hive or burrow source and not easily confused, but it is more functional than charming."
+   }
+  },
+  "rows": [
+   "00000000",
+   "00033000",
+   "00111100",
+   "01122110",
+   "11211211",
+   "12200221",
+   "31022213",
+   "02100020"
+  ]
+ },
+ {
+  "id": "egg-hatch_1",
+  "score": 3.5,
+  "err": 9.747948148045763,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 3,
+    "not_confusable": 3,
+    "critique": "The cracked band hints that something is hatching, which helps, but the dark stripe reads more like a lid on a pot than a living nest."
+   },
+   "openai": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "The cracked-open black mouth makes this read well as a hatching monster egg while staying cute and clear."
+   }
+  },
+  "rows": [
+   "11111111",
+   "11133111",
+   "11233211",
+   "13333331",
+   "32330323",
+   "00311000",
+   "10000001",
+   "13111131"
+  ]
+ },
+ {
+  "id": "rift-mouth_0",
+  "score": 3.375,
+  "err": 46.67179164674076,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 3,
+    "not_confusable": 4,
+    "critique": "The magenta skull-like rift feels threatening and distinctive, but at 1x the inner detail runs together and it darkens heavily in the alternate palettes."
+   },
+   "openai": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 3,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 3,
+    "critique": "It reads as a magical rift that could spawn enemies, but less as a living nest and somewhat like a Prism effect."
+   }
+  },
+  "rows": [
+   "00000000",
+   "00222200",
+   "02000020",
+   "22000022",
+   "20200202",
+   "22022022",
+   "02220220",
+   "00222200"
+  ]
+ },
+ {
+  "id": "r2-maw-burrow_2",
+  "score": 3.125,
+  "err": 13.576027384949278,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 3,
+    "not_confusable": 2,
+    "critique": "The round ring with a central eye reads more like an orb or switch than a burrow."
+   },
+   "openai": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 2,
+    "critique": "Cute and readable as an eye or ring, but that also makes it too orb-like and less clearly a burrow."
+   }
+  },
+  "rows": [
+   "00000000",
+   "00133100",
+   "01322310",
+   "13033031",
+   "12000021",
+   "13200211",
+   "01322310",
+   "00111100"
+  ]
+ },
+ {
+  "id": "hive_1",
+  "score": 2.938,
+  "err": 48.41585863931715,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 2,
+    "legible_1x": 2,
+    "all_palettes": 2,
+    "not_confusable": 3,
+    "critique": "A pink blob on an orange square has no clear silhouette, and it goes flat brown in the alternate palettes."
+   },
+   "openai": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "The mound and opening read as a spawn hole, but the flatter shape feels slightly plain."
+   }
+  },
+  "rows": [
+   "11111111",
+   "11100111",
+   "11222211",
+   "12222221",
+   "22100122",
+   "22022122",
+   "11100111",
+   "11111113"
+  ]
+ },
+ {
+  "id": "eye-nest_1",
+  "score": 2.875,
+  "err": 10.771906941630242,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 3,
+    "not_confusable": 1,
+    "critique": "The bright ring around a dark pupil reads strongly as a glowing orb or gem, which is exactly the confusion to avoid."
+   },
+   "openai": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 2,
+    "critique": "Charming little eyeball, but it reads more like a magical orb or pickup than a nest that spawns monsters."
+   }
+  },
+  "rows": [
+   "33333333",
+   "33122133",
+   "31233213",
+   "12300321",
+   "22002022",
+   "12003021",
+   "31222213",
+   "33311333"
+  ]
+ },
+ {
+  "id": "egg-hatch_0",
+  "score": 2.812,
+  "err": 19.307857983582704,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 2,
+    "not_confusable": 2,
+    "critique": "A cute speckled egg on an orange square, but it looks more like a pot or a collectible than a live monster source, and it turns into a brown blob in the blue and olive palettes."
+   },
+   "openai": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 3,
+    "not_confusable": 2,
+    "critique": "Cute egg-like face, but it reads more like a collectible gem or Prism orb than a dangerous spawn source."
+   }
+  },
+  "rows": [
+   "11111111",
+   "11133111",
+   "11323311",
+   "13233231",
+   "13233331",
+   "12000021",
+   "12200221",
+   "11111111"
+  ]
+ },
+ {
+  "id": "eye-nest_0",
+  "score": 2.812,
+  "err": 25.618173111723067,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 3,
+    "legible_1x": 2,
+    "all_palettes": 2,
+    "not_confusable": 3,
+    "critique": "The little face in the box has some character, but at 1x it is a busy square, and in the dark palettes it turns into a murky blotch."
+   },
+   "openai": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 3,
+    "not_confusable": 2,
+    "critique": "The eye idea suggests life, but the square bright frame makes it feel too much like a switch, gem, or orb."
+   }
+  },
+  "rows": [
+   "11111111",
+   "10122101",
+   "11222211",
+   "12033021",
+   "12000021",
+   "12300321",
+   "10122101",
+   "11111111"
+  ]
+ },
+ {
+  "id": "rift-mouth_1",
+  "score": 2.438,
+  "err": 29.75156625221186,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 2,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 1,
+    "critique": "The framed square with a center mark reads almost exactly like a pressure switch or button."
+   },
+   "openai": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 2,
+    "legible_1x": 5,
+    "all_palettes": 4,
+    "not_confusable": 1,
+    "critique": "Very legible, but the square frame makes it look much more like a pressure switch, gem, or portal tile than an organic spawn source."
+   }
+  },
+  "rows": [
+   "00000000",
+   "02222220",
+   "02300220",
+   "02002020",
+   "02002020",
+   "02300320",
+   "02222220",
+   "00000000"
+  ]
+ }
+]

@@ -1,0 +1,365 @@
+[
+ {
+  "id": "cracked-shut_1",
+  "score": 3.938,
+  "err": 5.825490083034219,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 4,
+    "legible_1x": 3,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "A small capped dome silhouette with dark detail is the clearest echo of the live fixture without its black frame, so it reads as the same thing gone quiet."
+   },
+   "openai": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "This reads well as the live dome closed and spent, with a cute low-profile shape and little hazard confusion."
+   }
+  },
+  "rows": [
+   "22222222",
+   "22222222",
+   "22102322",
+   "21220212",
+   "12022021",
+   "21000012",
+   "21232212",
+   "22222222"
+  ]
+ },
+ {
+  "id": "r2-sealed-dome_1",
+  "score": 3.812,
+  "err": 22.422968137158655,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 2,
+    "critique": "The recognisable sealed dome with a highlight glint is strongly legible, but the dark filled square still reads as a hole or an active hazard."
+   },
+   "openai": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 4,
+    "legible_1x": 5,
+    "all_palettes": 5,
+    "not_confusable": 3,
+    "critique": "A clear sealed version with nice readability, though its strong dark silhouette may still imply an active object."
+   }
+  },
+  "rows": [
+   "00000000",
+   "00000010",
+   "00110131",
+   "01000011",
+   "13000011",
+   "01000011",
+   "00100010",
+   "00000000"
+  ]
+ },
+ {
+  "id": "r2-sealed-dome_2",
+  "score": 3.75,
+  "err": 27.131111461190972,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 2,
+    "critique": "Same problem as the other sealed-dome versions: it's clearly the same object but too heavy and dark to read as walkable, and the speckle adds noise."
+   },
+   "openai": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 4,
+    "legible_1x": 5,
+    "all_palettes": 5,
+    "not_confusable": 2,
+    "critique": "It strongly recalls the source, but the hollow dark center risks reading as a hole or still-live portal."
+   }
+  },
+  "rows": [
+   "00000000",
+   "00030000",
+   "00100300",
+   "01000110",
+   "13000011",
+   "01000010",
+   "00100010",
+   "00000000"
+  ]
+ },
+ {
+  "id": "r2-sealed-dome_0",
+  "score": 3.625,
+  "err": 24.410828438506428,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 2,
+    "critique": "It keeps the live source's square and dome silhouette, so it's clearly the same fixture, but the solid dark block looks like a pit or a still-live source in every palette."
+   },
+   "openai": {
+    "reads_as_purpose": 4,
+    "cute_appeal": 3,
+    "legible_1x": 5,
+    "all_palettes": 5,
+    "not_confusable": 2,
+    "critique": "Very legible and closely related to the live fixture, but the dark blocky dome still feels active or switch-like rather than walkable."
+   }
+  },
+  "rows": [
+   "00000000",
+   "00000000",
+   "00100310",
+   "01000110",
+   "13000011",
+   "31000013",
+   "11100011",
+   "00000000"
+  ]
+ },
+ {
+  "id": "broken-shell_0",
+  "score": 3.25,
+  "err": 16.82101380485411,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 2,
+    "legible_1x": 3,
+    "all_palettes": 4,
+    "not_confusable": 3,
+    "critique": "A dark splat of shards reads as debris, but it barely echoes the live dome's shape and looks a little like a crack or a small hole."
+   },
+   "openai": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "Charming little collapsed husk that reads as harmless debris, though it only loosely echoes the live spawn source."
+   }
+  },
+  "rows": [
+   "22222222",
+   "22122122",
+   "21122112",
+   "11100111",
+   "21000012",
+   "21010112",
+   "22211212",
+   "22222222"
+  ]
+ },
+ {
+  "id": "settled_0",
+  "score": 3.188,
+  "err": 6.288556848928005,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 3,
+    "legible_1x": 2,
+    "all_palettes": 3,
+    "not_confusable": 5,
+    "critique": "Light, scattered rubble is clearly harmless floor detail, but it's faint at 1x and only loosely connected to the dome."
+   },
+   "openai": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 3,
+    "not_confusable": 5,
+    "critique": "Safely reads as settled harmless residue, but it is subdued and only somewhat recognizable as the former source."
+   }
+  },
+  "rows": [
+   "22222222",
+   "22222222",
+   "22121122",
+   "21221212",
+   "32022123",
+   "21211212",
+   "23121232",
+   "22222222"
+  ]
+ },
+ {
+  "id": "broken-shell_1",
+  "score": 3.062,
+  "err": 12.8729736040322,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "The open, cup-like broken shell suggests a hatched-and-spent source and looks harmless, though at 1x it's small and a bit vague."
+   },
+   "openai": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "The flat shard feels safely spent, but it loses too much of the original fixture identity at true size."
+   }
+  },
+  "rows": [
+   "22222212",
+   "22122122",
+   "21122122",
+   "11111021",
+   "22000022",
+   "22111122",
+   "22211222",
+   "22222222"
+  ]
+ },
+ {
+  "id": "crumbled_0",
+  "score": 3.0,
+  "err": 5.572462780288603,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 2,
+    "legible_1x": 3,
+    "all_palettes": 4,
+    "not_confusable": 2,
+    "critique": "The dark four-point star looks like a crosshair, a pressure switch or a sparkle rather than crumbled remains."
+   },
+   "openai": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 4,
+    "legible_1x": 4,
+    "all_palettes": 4,
+    "not_confusable": 4,
+    "critique": "The clustered crumbs are appealing and readable as broken remains, though the connection to the live source is moderate."
+   }
+  },
+  "rows": [
+   "22220222",
+   "22220222",
+   "22121120",
+   "21202212",
+   "21000012",
+   "21200212",
+   "22131122",
+   "22220222"
+  ]
+ },
+ {
+  "id": "cracked-shut_0",
+  "score": 2.938,
+  "err": 6.57382989751237,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 3,
+    "legible_1x": 2,
+    "all_palettes": 3,
+    "not_confusable": 4,
+    "critique": "The light outlined diamond or eye shape is airy and harmless but hard to link to the live dome, and it fades on the light-blue and olive palettes."
+   },
+   "openai": {
+    "reads_as_purpose": 3,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 3,
+    "not_confusable": 5,
+    "critique": "A safe sealed crack with good harmlessness, but it is a little faint and not very characterful."
+   }
+  },
+  "rows": [
+   "22222222",
+   "22222222",
+   "22122122",
+   "21211212",
+   "12212221",
+   "31211223",
+   "23121132",
+   "22222222"
+  ]
+ },
+ {
+  "id": "crumbled_1",
+  "score": 2.562,
+  "err": 20.78136799838311,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 2,
+    "legible_1x": 3,
+    "all_palettes": 4,
+    "not_confusable": 3,
+    "critique": "This dark, arrow-like lump reads as a direction marker or a generic rock more than the spent source."
+   },
+   "openai": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 3,
+    "legible_1x": 3,
+    "all_palettes": 3,
+    "not_confusable": 3,
+    "critique": "It reads as a dark smear or shadow more than a spent source, with some pit-like ambiguity in darker palettes."
+   }
+  },
+  "rows": [
+   "22222222",
+   "22222212",
+   "22122112",
+   "21111112",
+   "11100111",
+   "11100111",
+   "22201212",
+   "22212222"
+  ]
+ },
+ {
+  "id": "settled_1",
+  "score": 2.375,
+  "err": 16.685268398141975,
+  "judges": {
+   "claude": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 2,
+    "legible_1x": 1,
+    "all_palettes": 2,
+    "not_confusable": 5,
+    "critique": "The faint dotted outline nearly disappears into the floor and reads as floor texture rather than the source's remains."
+   },
+   "openai": {
+    "reads_as_purpose": 2,
+    "cute_appeal": 2,
+    "legible_1x": 2,
+    "all_palettes": 3,
+    "not_confusable": 5,
+    "critique": "The tiny scattered marks are safely non-threatening, but they are too faint to communicate a spent spawn source clearly."
+   }
+  },
+  "rows": [
+   "22222222",
+   "22122122",
+   "21212222",
+   "12122121",
+   "21222212",
+   "22222122",
+   "22212222",
+   "22222222"
+  ]
+ }
+]
