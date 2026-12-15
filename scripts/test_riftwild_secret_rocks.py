@@ -44,7 +44,7 @@ from test_riftwild_dens import (
     room_tile, teleport_field, tick, wide_tile, ws,
 )
 
-STONE, SWITCH, SWITCH_PRESSED, CRYSTAL = 98, 33, 122, 22
+STONE, SWITCH, SWITCH_PRESSED = 98, 33, 122
 RS_SHRINES = 69   # run_state.powerup_shrines (after rift_caves, +65 u32)
 ROCK_A_OPEN, ROCK_A_CLAIM, ROCK_A_GIVEN = 0x20, 0x40, 0x80   # perks hi 13..15
 ROCK_B_OPEN, ROCK_B_CLAIM = 0x10, 0x20                       # powerup_shrines
@@ -160,6 +160,15 @@ def check_layout(pb, k, seed):
             f"{where}: row stone {i} missing (ws {ws(pb)}); patch "
             + str([[wide_tile(pb, xx, yy) for xx in range(12, 18)]
                    for yy in range(12, 18)]))
+    # The row never walls a route: two open tiles (a 12 px body needs more
+    # than one) past each end, and two rows above and below it.
+    for ex in (ROW_X - 2, ROW_X - 1, ROW_X + ROW_LEN, ROW_X + ROW_LEN + 1):
+        assert wide_tile(pb, ex, y) in D.WALKABLE, \
+            f"{where}: ({ex},{y}) beside the row is not open ground"
+    for i in range(ROW_LEN):
+        for ey in (y - 2, y - 1, y + 1, y + 2):
+            assert wide_tile(pb, ROW_X + i, ey) in D.WALKABLE, \
+                f"{where}: ({ROW_X + i},{ey}) next to the row is not open ground"
     seen = S.bfs(pb)
     assert any(n in seen for n in ((x, y + 1), (x, y - 1))), \
         f"{where}: secret ({x},{y}) cannot be reached on foot"
@@ -318,7 +327,7 @@ def layout(pb):
 
 
 def solve_plates(pb):
-    counts = [sum(room_tile(pb, px - 1 + i, py - 2) == CRYSTAL for i in range(3))
+    counts = [sum(room_tile(pb, px - 1 + i, py - 2) == STONE for i in range(3))
               for px, py in PLATES]
     assert sorted(counts) == [1, 2, 3], f"plate crystal counts {counts}"
     order = sorted(range(3), key=lambda i: counts[i])
@@ -472,11 +481,11 @@ def main():
     reseal(pb, 0, field_a)
     assert wide_tile(pb, *rock_a) == STONE, "reseal left the stair"
     negatives(pb, 0, rock_a)
-    # A tier-0 Fuse Bomb (radius 1) under the row's plain stone farthest from
-    # the secret (two or three columns off) breaks nothing: only the secret
-    # stone's own tile counts, never a neighbour's.
-    far = max(range(ROW_X, ROW_X + ROW_LEN), key=lambda x: abs(x - rock_a[0]))
-    assert abs(far - rock_a[0]) >= 2
+    # A tier-0 Fuse Bomb (radius 1) under the plain stone exactly two columns
+    # from the secret (there is always one in a row of four) hits the stone
+    # beside the secret but not the secret: only its own tile counts.
+    far = next(x for x in (rock_a[0] - 2, rock_a[0] + 2)
+               if ROW_X <= x < ROW_X + ROW_LEN)
     # Will raises the bomb's tile radius (will_b_tier); hold it at tier 0.
     pb.memory[PL + PL_WILL] = pb.memory[PL + PL_WILL_LEVEL] = 0
     R.b_tool(pb, R.BOMBS, (far, rock_a[1] + 1), 120)
@@ -493,7 +502,7 @@ def main():
         "breaking rock A opened another hidden dungeon"
     shot(pb, "rock_a_stair")
 
-    # Rock B: a Rift Bomb.
+    # Rock B: the Morningstar (Fuse and Rift Bombs share the path; rock A).
     field_b, rock_b, _ = go_rock(pb, 1)
     shot(pb, "rock_b_row")
     morningstar_break(pb, 1, rock_b)

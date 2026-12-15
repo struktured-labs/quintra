@@ -632,8 +632,8 @@ static void fit_rows(u8 ylo, u8 yhi) {
     }
     // #1278: the secret rock row's patch (riftwild_hidden.c stamp_rocks).
     if (den_here & 2)
-        fit_reserve(RIFT_ROCK_BOX_LO - 1, RIFT_ROCK_BOX_HI + 1,
-            RIFT_ROCK_BOX_LO - 1, RIFT_ROCK_BOX_HI + 1, ylo, yhi);
+        fit_reserve(RIFT_ROCK_BOX_X0, RIFT_ROCK_BOX_X1,
+            RIFT_ROCK_BOX_LO, RIFT_ROCK_BOX_HI, ylo, yhi);
     if (den_here & 1) {
         fit_reserve(19, 28, 17, 27, ylo, yhi);
         fit_reserve(8, 11, 10, 23, ylo, yhi);

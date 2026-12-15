@@ -254,7 +254,7 @@ static void force_ring(void) {
 static void stamp_rocks(u8 r) {
     u8 x, y, t, floor = field_floor();
     for (y = RIFT_ROCK_BOX_LO; y <= RIFT_ROCK_BOX_HI; ++y)
-        for (x = RIFT_ROCK_BOX_LO; x <= RIFT_ROCK_BOX_HI; ++x) {
+        for (x = RIFT_ROCK_BOX_X0; x <= RIFT_ROCK_BOX_X1; ++x) {
             t = (u8)(world_get(x, y) & 0x7F);
             if (t == BGT_PATH || t == BGT_PORTAL) continue;
             world_set(x, y, (y == RIFT_ROCK_Y(r) && x >= RIFT_ROCK_ROW_X
@@ -333,7 +333,13 @@ void riftwild_ring_swing(void) BANKED {
 }
 
 u8 riftwild_rock_strike(u8 tx, u8 ty, u8 reach) BANKED {
-    u8 r = riftwild_rock_here(), d, x, y, i;
+    u8 r, d, x, y, i;
+    // Off the row (the Morningstar head calls this every frame it touches
+    // any stone): skip the field lookup, a dozen banked calls.
+    if ((u8)(tx + reach) < RIFT_ROCK_ROW_X
+        || tx > (u8)(RIFT_ROCK_ROW_X + RIFT_ROCK_ROW_LEN - 1 + reach)
+        || (u8)(ty + reach) < 14 || ty > (u8)(15 + reach)) return 0;
+    r = riftwild_rock_here();
     if (r == 0xFF) return 0;
     d = (r & RIFT_ROCK_IS_B) ? HD_ROCK_B : HD_ROCK_A;
     x = RIFT_ROCK_X(r);
@@ -473,8 +479,9 @@ static const u8 shard_x[8] = { 2, 3, 16, 17, 2, 3, 16, 17 };
 static const u8 shard_y[8] = { 2, 2, 2, 2, 14, 14, 14, 14 };
 
 // Rock B's trial: three pressure plates, each under a row of one, two or
-// three crystals; step them in that order (the SEQ secret's rule). A wrong
-// plate lifts every pressed one.
+// three stones (stones, not crystals: a shot must not erase the clue); step
+// them in that order (the SEQ secret's rule). A wrong plate lifts every
+// pressed one.
 static const u8 plate_x[3] = { 5, 10, 15 };
 static const u8 plate_y[3] = { 6, 12, 6 };
 static const u8 plate_perm[6][3] = {
@@ -512,7 +519,7 @@ static void paint_room(u8 d, u8 room) {
                 claimed ? BGT_SWITCH_PRESSED : BGT_SWITCH;
             for (y = 0; y < n[x]; ++y)
                 room_tilemap[(u8)(plate_y[x] - 2)][(u8)(plate_x[x] - 1 + y)] =
-                    BGT_CRYSTAL;
+                    BGT_WILD_STONE;
         }
     }
     if (room) room_tilemap[8][0] = room_tilemap[9][0] = BGT_DOOR;

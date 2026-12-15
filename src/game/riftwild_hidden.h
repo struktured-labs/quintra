@@ -24,11 +24,14 @@
 #define RIFT_RING_SIZE          7
 
 // The secret rock row (#1278): four field stones at x 13..16 on row 14 or
-// 15, inside a cleared 6x6 patch (x, y 12..17) the set-piece pass keeps
-// free. riftwild_rock_here() packs the current field's secret rock:
+// 15, inside a cleared patch (x 10..19, y 12..17, metatile aligned) the
+// set-piece pass keeps free: two clear tiles past each end of the row (the
+// hero body is 12 px) and above and below it, so it never walls a route. riftwild_rock_here() packs the current field's secret rock:
 // bits 0..1 its column in the row, bit 2 the lower row, bit 3 "draw the
 // hairline crack" (rock with the crack and not yet broken), bit 4 rock B.
-#define RIFT_ROCK_BOX_LO   12
+#define RIFT_ROCK_BOX_X0   10
+#define RIFT_ROCK_BOX_X1   19
+#define RIFT_ROCK_BOX_LO   12   // rows
 #define RIFT_ROCK_BOX_HI   17
 #define RIFT_ROCK_ROW_X    13
 #define RIFT_ROCK_ROW_LEN  4
