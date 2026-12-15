@@ -41,13 +41,25 @@ u8 pickup_map_stat_relic(u8 r) BANKED {
     u16 total, slot, acc;
 
     stat_raised(&atk_r, &spd_r);
-    atk_w = (atk_r >= ATK_HIGH) ? W_HIGH : (atk_r >= ATK_MID) ? W_MID : W_FULL;
-    spd_w = (player.spd >= SPD_ABS_HIGH) ? W_HIGH
-        : (spd_r >= SPD_EARNED_MID) ? W_MID : W_FULL;
-    lck_w = (player.lck >= LCK_HIGH) ? W_HIGH
-        : (player.lck >= LCK_MID) ? W_MID : W_FULL;
-    def_w = (player.def >= DEF_HIGH) ? W_HIGH
-        : (player.def >= DEF_MID) ? W_MID : W_FULL;
+    if (rush_active) {
+        /* A Boss Rush keeps its draft as it was before #1268 (weight 1 at
+           the high band, ATK high at +5, no DEF or LCK mid band);
+           content/src/rush_ref.rs mirrors it draw for draw. */
+        atk_w = (atk_r >= 5) ? 1 : (atk_r >= ATK_MID) ? W_MID : W_FULL;
+        spd_w = (player.spd >= SPD_ABS_HIGH) ? 1
+            : (spd_r >= SPD_EARNED_MID) ? W_MID : W_FULL;
+        lck_w = (player.lck >= LCK_HIGH) ? 1 : W_FULL;
+        def_w = W_FULL;
+    } else {
+        atk_w = (atk_r >= ATK_HIGH) ? W_HIGH
+            : (atk_r >= ATK_MID) ? W_MID : W_FULL;
+        spd_w = (player.spd >= SPD_ABS_HIGH) ? W_HIGH
+            : (spd_r >= SPD_EARNED_MID) ? W_MID : W_FULL;
+        lck_w = (player.lck >= LCK_HIGH) ? W_HIGH
+            : (player.lck >= LCK_MID) ? W_MID : W_FULL;
+        def_w = (player.def >= DEF_HIGH) ? W_HIGH
+            : (player.def >= DEF_MID) ? W_MID : W_FULL;
+    }
 
     for (i = 0; i < 10; ++i) w[i] = W_FULL;
     /* Iron Heart: in a run, max HP comes from secrets (#1276). A Boss Rush
@@ -62,7 +74,8 @@ u8 pickup_map_stat_relic(u8 r) BANKED {
     w[9] = atk_w;              /* Blood Sigil */
     /* Swift Fang grants ATK and SPD; drop it entirely once either line is
        in the high taper so residual random ATK/SPD does not stay at 3/N. */
-    w[7] = (atk_w <= W_HIGH || spd_w <= W_HIGH) ? 0
+    w[7] = (atk_w <= W_HIGH || spd_w <= W_HIGH
+            || (rush_active && (atk_w <= 1 || spd_w <= 1))) ? 0
         : ((atk_w < spd_w) ? atk_w : spd_w);
 
     total = 0;

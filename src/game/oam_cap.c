@@ -855,7 +855,17 @@ void oam_cap_apply(void) BANKED {
     // by cell (over-counted, never under).
     blo = oam_cap_boss_lo; bhi = oam_cap_boss_hi;
     if (!bhi) blo = 0;
-    if (bhi && a0 < a1) {
+    if (bhi && a0 < a1 && will_maxfx_live) {
+        // A hero's Will MAX art (#1183) owns 32..35 only where no Colossus
+        // body is drawn: the generic pass draws the body over those cells,
+        // so the body keeps them and the art is the rest of its range.
+        // Trimming the body instead hid its bottom row (a Corvin Will MAX
+        // in the stage-6 Colossus fight, #1268's curve).
+        if (a0 < bhi && a1 > blo) {
+            if (a0 < blo) a1 = blo; else a0 = bhi;
+            if (a0 >= a1) a0 = a1 = 0;
+        }
+    } else if (bhi && a0 < a1) {
         if (a0 > blo && a0 < bhi) bhi = a0;
         else if (a0 <= blo && a1 > blo) blo = a1 < bhi ? a1 : bhi;
     }
