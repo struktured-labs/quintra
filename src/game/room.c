@@ -216,6 +216,12 @@ u8 room_transform_ticks;
 // Surge Spark lasts 120 eighth-second beats (about 15 seconds). It is room
 // runtime state, like Spirit Convergence, rather than permanent save data.
 u8 room_weapon_surge_ticks;
+// #1361: the surge and transform beat, 0..59, one step per pass that reaches
+// the weapons block. Both timers tick when it is a multiple of 8: 8 ticks per
+// 60 passes, i.e. today's 7.5-frame tick at one frame a pass (Grand Surge 160
+// = 20 s), but slowdown no longer moves them. They used to key off the run
+// clock's frame fraction, so a 2-frame pass ran them twice as fast.
+static u8 room_beat_pass;
 // South matches the champion's room-entry facing. Hold Aim fires this after
 // the D-pad is released; a later direction replaces it and then sticks.
 u8 player_aim_dir = 4;
@@ -1118,8 +1124,10 @@ void room_enter(void) {
 
     // A brand-new run owns a brand-new fractional clock. Normal room changes
     // retain it so transition screens cannot shave partial seconds either.
-    if (run_state.room_counter == 0 && run_state.run_timer == 0)
+    if (run_state.room_counter == 0 && run_state.run_timer == 0) {
         room_run_clock_fraction = 0;
+        room_beat_pass = 0;          // #1361: a new run, a new beat phase
+    }
 
     player.iframes       = 0;
 
@@ -1837,7 +1845,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             mp_regen = 0;
             player.iframes = 45;
             player.active_charge = 180;
-            room_transform_ticks = 135; // 135 * 8 frames = 18 seconds at 60 Hz
+            room_transform_ticks = 135; // 135 beats of 7.5 passes: ~17 s at one frame a pass (#1361)
             room_player_pose_locked = 1;
             if (!room_hurt_pose_ticks)
                 room_player_pose_base = SPR_CLASS_ASCENDED_BASE;
@@ -1960,7 +1968,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         magic_input(keys, pressed, (u8)(w->p1+1+effective_atk));
         gate_boulder_tick((u8)(keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN)));
         if (player.active_charge) secondary_cooldown_tick();
-        if (room_transform_ticks > 0 && (room_run_clock_fraction & 7) == 0) {
+        if (++room_beat_pass >= 60) room_beat_pass = 0;   // #1361
+        if (room_transform_ticks > 0 && (room_beat_pass & 7) == 0) {
             room_transform_ticks--;
             if (room_transform_ticks == 0 && !room_hurt_pose_ticks) {
                 room_player_pose_locked = 0;
@@ -1970,7 +1979,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     : SPR_CLASS_BASE;
             }
         }
-        if (room_weapon_surge_ticks > 0 && (room_run_clock_fraction & 7) == 0) {
+        if (room_weapon_surge_ticks > 0 && (room_beat_pass & 7) == 0) {
             room_weapon_surge_ticks--;
             if ((room_weapon_surge_ticks & 0x0F) == 0)
                 fx_spawn(SPR_FX_IMPACT, 0x06, (i16)player.x + 4,
