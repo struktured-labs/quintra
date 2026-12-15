@@ -14,11 +14,10 @@
 // splash is up and SPLASH_DONE after, which the headless tests watch.
 #include <gb/gb.h>
 #include <gb/cgb.h>
-#include <gbdk/console.h>
-#include <gbdk/font.h>
 
 #include "core/types.h"
 #include "game/splash.h"
+#include "game/splash_wordmark_gen.h"
 #include "game/spawn_reach.h"
 #include "render/obj_band.h"
 #include "render/palette.h"
@@ -28,7 +27,8 @@
 
 #define SPLASH_FADE   16u        // frames per fade, four 4-frame steps
 
-// Near-black ground, mint text: the struktured labs monogram's colours.
+// Near-black ground, mint art: the struktured labs monogram's colours.
+// The wordmark (splash_wordmark_gen.c) draws with indices 1..3 of this.
 static const u16 splash_full[4] = {
     BGR555( 1,  2,  2),
     BGR555( 6, 10,  8),
@@ -57,15 +57,14 @@ void splash_begin(void) BANKED {
     OBJ_HIDE();
     SCX_REG = 0;
     SCY_REG = 0;
-    font_init();
-    font_set(font_load(font_min));
-    cls();
+    // The wordmark (#1286): sprite-eval art, tile 0 is the blank ground.
+    // splash_t and the timing do not depend on what is drawn here.
+    VBK_REG = 0;
+    set_bkg_data(0, SPLASH_WM_TILES, splash_wm_tiles);
+    fill_bkg_rect(0, 0, 32, 32, 0);
+    set_bkg_tiles(SPLASH_WM_X, SPLASH_WM_Y, SPLASH_WM_W, SPLASH_WM_H, splash_wm_map);
     palette_bg_fill_attrs(0);               // palette 0, tile bank 0
-    // The wordmark. Pending the GPT Image 2 art (#1277), it is the console
-    // font; splash_t and the timing do not depend on what is drawn here.
-    gotoxy(2, 8);
-    text_write("STRUKTURED LABS");
-    text_glyph_have = 0;                    // the intro owns tile memory next
+    text_glyph_have = 0;                    // the font's glyph cache is gone
     splash_level(0);
     splash_t = 1;
     SHOW_BKG;

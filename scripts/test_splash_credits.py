@@ -3,8 +3,10 @@
 
 Splash (QUINTRA_KEEP_INTRO=1, so the harness does not mute the intro):
   * boot: SCREEN_INTRO opens on the splash. splash_t (borrowed scratch,
-    reach_queue + 265) counts 1..120 with the LCD on and STRUKTURED LABS on
-    BG row 8, then reads 0xFF and the lore intro starts (title music);
+    reach_queue + 265) counts 1..120 with the LCD on and the struktured labs
+    wordmark (#1286) drawn: its 16x6 tile map at SPLASH_WM_X/Y, every other
+    visible cell blank, its tile data in VRAM bank 0, attributes palette 0
+    (splash_wordmark_gen.c); then it reads 0xFF and the lore intro starts;
   * skip: A at splash frame 40 ends the splash on that frame; the intro
     still plays (the press does not also skip the intro);
   * START at the splash goes to the title, as START in the intro does;
@@ -82,6 +84,40 @@ def view_row(pb, r):
     return "".join(decode(pb.memory[0, base + x]) for x in range(20)).strip()
 
 
+def wordmark_arrays():
+    """splash_wm_tiles / splash_wm_map and the map origin, from the sources."""
+    src = (ROOT / "src/game/splash_wordmark_gen.c").read_text()
+    def arr(name):
+        body = re.search(rf"{name}\[[^]]*\] = \{{(.*?)\}};", src, re.S).group(1)
+        return [int(v, 0) for v in re.findall(r"0x[0-9A-Fa-f]+|\d+", body)]
+    hdr = (ROOT / "src/game/splash.h").read_text()
+    x = int(re.search(r"#define SPLASH_WM_X\s+(\d+)", hdr).group(1))
+    y = int(re.search(r"#define SPLASH_WM_Y\s+(\d+)", hdr).group(1))
+    return bytes(arr("splash_wm_tiles")), arr("splash_wm_map"), x, y
+
+
+def wordmark_faults(pb):
+    """Ways the splash's BG differs from the generated wordmark (empty: none)."""
+    tiles, tmap, x0, y0 = wordmark_arrays()
+    m, out = pb.memory, []
+    lcdc = m[0xFF40]
+    base = 0x9C00 if lcdc & 0x08 else 0x9800
+    for y in range(18):
+        for x in range(20):
+            got, attr = m[0, base + y * 32 + x], m[1, base + y * 32 + x]
+            inside = x0 <= x < x0 + 16 and y0 <= y < y0 + 6
+            want = tmap[(y - y0) * 16 + (x - x0)] if inside else 0
+            if got != want:
+                out.append(f"cell ({x},{y}) tile {got}, want {want}")
+            if attr != 0:
+                out.append(f"cell ({x},{y}) attr {attr:#04x}, want 0")
+    for i in range(len(tiles) // 16):
+        addr = (0x8000 + i * 16) if lcdc & 0x10 else (0x9000 + i * 16)
+        if bytes(m[0, addr + k] for k in range(16)) != tiles[i * 16:(i + 1) * 16]:
+            out.append(f"tile {i} data differs from splash_wm_tiles")
+    return out
+
+
 def tap(pb, button):
     pb.button_press(button)
     pb.tick()
@@ -93,7 +129,7 @@ def boot_arm():
     print("[splash] power-on shows the splash, then the lore intro")
     pb = PyBoy(str(ROM), window="null", sound_emulated=False, cgb=True)
     try:
-        seen, lcd_on, text_ok, first_intro_track = [], 0, False, None
+        seen, lcd_on, art_faults, first_intro_track = [], 0, ["never sampled"], None
         for f in range(1200):
             pb.tick()
             t = pb.memory[SPLASH_T]
@@ -102,14 +138,15 @@ def boot_arm():
                 lcd_on += bool(pb.memory[0xFF40] & 0x80)
                 if t == 60:
                     save(pb, "01-splash")
-                    text_ok = TE.row_text(pb, 8) == "STRUKTURED LABS"
+                    art_faults = wordmark_faults(pb)
             if t == SPLASH_DONE:
                 break
         check(pb.memory[SCREEN] == INTRO, f"the splash runs on SCREEN_INTRO ({pb.memory[SCREEN]})")
         check(len(seen) >= SPLASH_FRAMES - 2 and seen == sorted(seen),
               f"splash_t counts 1..{SPLASH_FRAMES} ({len(seen)} frames, {seen[:2]}..{seen[-2:]})")
         check(lcd_on >= len(seen) - 2, f"the LCD is on while the splash shows ({lcd_on}/{len(seen)})")
-        check(text_ok, "STRUKTURED LABS is on BG row 8 at splash frame 60")
+        check(not art_faults, "the wordmark's map, tiles and attributes are on the BG at splash "
+              f"frame 60 ({len(art_faults)} faults: {art_faults[:3]})")
         check(pb.memory[SPLASH_T] == SPLASH_DONE, "splash_t reads 0xFF once it ends")
         pb.tick(30)
         first_intro_track = pb.memory[TRACK]
