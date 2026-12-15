@@ -1193,7 +1193,10 @@ void procgen_generate_room_body(void) BANKED {
             room_tilemap[7][6]  = BGT_CRYSTAL; room_tilemap[9][6]  = BGT_CRYSTAL;
             room_tilemap[7][13] = BGT_CRYSTAL; room_tilemap[9][13] = BGT_CRYSTAL;
             // The hoard: hearts, a stat item, a coin shower, and a
-            // 50% chance of a weapon orb to reroute the build.
+            // 50% chance of a weapon orb to reroute the build. The first
+            // hidden vault of a region (#1276) pays a heart container in
+            // place of the stat item until the hero takes it. The relic
+            // roll's draw stays, so later rolls do not shift.
             pickup_spawn(PICKUP_HEART_HALF, FIX8(72), FIX8(56));
             pickup_spawn(PICKUP_HEART_HALF, FIX8(88), FIX8(56));
             pickup_spawn(PICKUP_COIN_5,     FIX8(72), FIX8(72));
@@ -1201,7 +1204,14 @@ void procgen_generate_room_body(void) BANKED {
             pickup_spawn(PICKUP_COIN_1,     FIX8(64), FIX8(64));
             pickup_spawn(PICKUP_COIN_1,     FIX8(96), FIX8(64));
             pickup_spawn(PICKUP_COIN_1,     FIX8(80), FIX8(48));
-            pickup_spawn_item(pickup_roll_stat_relic(), FIX8(80), FIX8(64));
+            i = pickup_roll_stat_relic();
+            if (!RUN_HIDDEN_HEART_TAKEN()) {
+                i = pickup_spawn_item(ITEM_INDEX_IRON_HEART, FIX8(80), FIX8(64));
+                if (i != 0xFF)
+                    entities[i].ai_data[7] |= PICKUP_HIDDEN_HEART_MARK;
+            } else {
+                pickup_spawn_item(i, FIX8(80), FIX8(64));
+            }
             pickup_spawn_item((u8)(22 + rng_range(3)), FIX8(56), FIX8(80));
             if (rng_next_u8() & 1) {
                 u8 w = pickup_weapon_from_roll(rng_range(pickup_weapon_count()));
@@ -1311,8 +1321,10 @@ void procgen_generate_room_body(void) BANKED {
                 // Flail-or-Spear build fork.
                 if (!(run_state.shop_bought & 0x20))
                     spawn_shop_ware(80, 72, WARE_WEAPON, 30);
+                // A Phoenix Thread, not an Iron Heart (#1276): max HP is
+                // found in secrets, never bought.
                 if (!(run_state.shop_bought & 0x40))
-                    spawn_shop_ware(112, 72, WARE_BIG, 35);
+                    spawn_shop_ware(112, 72, WARE_PHOENIX, 35);
                 // A village stop is an intentional build choice, not just a
                 // refill. The far shelf makes the temporary attack-speed and
                 // damage burst reliably purchasable before the next dungeon.
@@ -1354,7 +1366,10 @@ void procgen_generate_room_body(void) BANKED {
         if (run_state.world_mode && world_kind == ZELDA_CELL_VAULT) {
             u8 vault_slot;
             if (!(run_state.riftwild_flags & RIFT_REGION_VAULT_USED_BIT)) {
-                pickup_spawn_item(pickup_roll_stat_relic(), FIX8(80), FIX8(64));
+                // The heart container replaced this hoard's random relic
+                // (#1276). The relic roll's one draw stays, so every later
+                // roll in the build is unchanged.
+                (void)rng_next_u8();
                 pickup_spawn_item((u8)(22 + rng_range(3)), FIX8(80), FIX8(80));
                 pickup_spawn(PICKUP_COIN_5, FIX8(64), FIX8(72));
                 pickup_spawn(PICKUP_COIN_5, FIX8(96), FIX8(72));
@@ -1363,6 +1378,17 @@ void procgen_generate_room_body(void) BANKED {
                         && (entities[vault_slot].flags & EF_ACTIVE))
                         entities[vault_slot].ai_data[5] = 0xB2;
                 run_state.riftwild_flags |= RIFT_REGION_VAULT_USED_BIT;
+            }
+            // The region's heart container (#1276) waits until it is taken:
+            // pickup_iron_heart_overflow spends it, so leaving the vault or a
+            // Continue inside it cannot lose it as the hoard's coins can.
+            if (!RUN_VAULT_HEART_TAKEN()) {
+                vault_slot = pickup_spawn_item(ITEM_INDEX_IRON_HEART,
+                    FIX8(80), FIX8(64));
+                if (vault_slot != 0xFF) {
+                    entities[vault_slot].ai_data[5] = 0xB2;
+                    entities[vault_slot].ai_data[7] |= PICKUP_VAULT_HEART_MARK;
+                }
             }
             pickup_spawn_wayfarer(12, FIX8(120), FIX8(88));
             player.iframes = 60;

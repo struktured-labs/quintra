@@ -15,10 +15,22 @@ ROM = Path(os.environ.get('QUINTRA_TEST_ROM', ROOT / 'rom/working/quintra.gbc'))
 
 
 def attrs(pb):
+    # Put back the game's own VRAM bank (#1276). A frame can end mid-upload
+    # with VBK=1; forcing it to 0 here made the game's next attribute write
+    # land in the tile map (palette 6 became tile 6, #572's trap).
+    vbk = pb.memory[0xFF4F]
     pb.memory[0xFF4F] = 1
     result = list(pb.memory[0x9800:0x9A20])
-    pb.memory[0xFF4F] = 0
+    pb.memory[0xFF4F] = vbk
     return result
+
+
+def bg_tile(pb, cell):
+    vbk = pb.memory[0xFF4F]
+    pb.memory[0xFF4F] = 0
+    tile = pb.memory[0x9800 + cell]
+    pb.memory[0xFF4F] = vbk
+    return tile
 
 
 def main():
@@ -120,7 +132,7 @@ def main():
             left, right = cell-1 not in settled, cell+1 not in settled
             variant = (5 if left else 6 if right else 1) if top else (
                 (7 if left else 8 if right else 2) if bottom else (3 if left else 4 if right else 0))
-            actual = pb.memory[0x9800+cell]
+            actual = bg_tile(pb, cell)
             report['contour_tiles'].append([cell,actual,55+variant])
             assert actual == 55+variant, ('stale or wrong contour',cell,actual,55+variant)
         pb.screen.image.save(str(out / 'contour-settled.png'))

@@ -43,7 +43,8 @@ def assert_boss_rewards(slots, label):
     relics = found.count(PICKUP_ITEM)
     assert hearts >= 2, f"{label}: missing boss hearts {found}"
     assert coins >= 2, f"{label}: missing boss coins {found}"
-    assert relics >= 2, f"{label}: missing boss relic or heart container {found}"
+    # The class relic only: no heart container since #1276.
+    assert relics >= 1, f"{label}: missing boss relic {found}"
     rewards = [slot for slot in slots
                if slot["kind"] in (PICKUP_HEART_HALF, PICKUP_COIN_5, PICKUP_ITEM)]
     assert all(slot["mark"] & PICKUP_VISIT_PERSIST_MARK for slot in rewards), (
@@ -123,8 +124,8 @@ def main():
 
     slots = pickup_slots(pb)
     assert_boss_rewards(slots, "after 61 seconds")
-    # 2 hearts, 2 coins, the relic and the #207 heart container.
-    assert len(slots) == 6, f"unexpected leftover pickups after the hold: {kinds(slots)}"
+    # 2 hearts, 2 coins and the relic (no heart container since #1276).
+    assert len(slots) == 5, f"unexpected leftover pickups after the hold: {kinds(slots)}"
     oam = count_oam(pb)
     free = free_entity_slots(pb)
     assert oam < 40, f"persistent drops exhausted OAM: {oam} in-range sprites"
