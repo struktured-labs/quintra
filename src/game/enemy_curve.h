@@ -19,6 +19,13 @@ void enemy_curve_elite_hp(u8 idx) BANKED;
 u8 enemy_curve_hit_bonus(void) BANKED;
 
 // Elite and alpha bodies double HP; past the ramp that can exceed a u8.
+// An alpha pack leader (procgen.c): tinted, double HP, +1 damage.
+void enemy_curve_make_alpha(u8 idx) BANKED;
+// The merchant's third ware (#1268): the class relic in every
+// SHOP_RELIC_EVERY-th dungeon, else a Chart, or a Surge when the tactical
+// shelf (`tactical`) already shows a Chart. Its price.
+u8 enemy_curve_shop_slot(u8 tactical) BANKED;
+u8 enemy_curve_shop_price(u8 ware) BANKED;
 #define ENEMY_HP_DOUBLE(hp) ((u8)((hp) >= 128 ? 255 : (u8)((hp) << 1)))
 
 #endif

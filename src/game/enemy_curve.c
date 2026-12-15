@@ -12,6 +12,7 @@
 #include "game/procgen.h"
 #include "game/run_state.h"
 #include "game/stat_curve.h"
+#include "game/pickup.h"
 
 static u8 stage_index(void) {
     u8 s = run_state.bosses_beaten;
@@ -74,4 +75,22 @@ u8 enemy_curve_hit_bonus(void) BANKED {
     // the stage 6-9 fights lopsided with both.
     if (RUN_IS_EASY() || procgen_current_room_is_boss) return 0;
     return bonus[stage_index()];
+}
+
+void enemy_curve_make_alpha(u8 idx) BANKED {
+    entity_t *e = &entities[idx];
+    e->flags |= EF_ALPHA;
+    e->palette = 0x06;
+    e->hp = ENEMY_HP_DOUBLE(e->hp);
+    e->damage = (u8)(e->damage + 1);
+}
+
+u8 enemy_curve_shop_slot(u8 tactical) BANKED {
+    if (run_state.bosses_beaten % SHOP_RELIC_EVERY == SHOP_RELIC_EVERY - 1)
+        return WARE_ITEM;
+    return (tactical == WARE_CHART) ? WARE_SURGE : WARE_CHART;
+}
+
+u8 enemy_curve_shop_price(u8 ware) BANKED {
+    return (ware == WARE_ITEM) ? PRICE_SHOP_RELIC : pickup_dungeon_ware_price(ware);
 }

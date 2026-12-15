@@ -1609,13 +1609,9 @@ void procgen_generate_room_body(void) BANKED {
                 }
                 if (!(run_state.shop_bought & 2)) {
                     // The class relic is stocked in every third dungeon
-                    // (#1268); the others keep four wares with a Chart, or a
-                    // Surge when the tactical shelf already shows a Chart.
-                    u8 slot = (run_state.bosses_beaten % SHOP_RELIC_EVERY
-                            == SHOP_RELIC_EVERY - 1) ? WARE_ITEM
-                        : (tactical == WARE_CHART) ? WARE_SURGE : WARE_CHART;
-                    u8 slot_price = (slot == WARE_ITEM) ? PRICE_SHOP_RELIC
-                        : pickup_dungeon_ware_price(slot);
+                    // (#1268); enemy_curve.c picks the other dungeons' ware.
+                    u8 slot = enemy_curve_shop_slot(tactical);
+                    u8 slot_price = enemy_curve_shop_price(slot);
                     spawn_shop_ware(68, 64, slot, slot_price);
                     paint_shop_price(7, slot_price);
                 }
@@ -1810,14 +1806,8 @@ void procgen_generate_room_body(void) BANKED {
                             (void)elite_roll;
                             if (idx != 0xFF && has_alpha
                                 && spawned == alpha_ordinal) {
-                                if (!(entities[idx].flags & EF_ELITE)) {
-                                    entities[idx].flags |= EF_ALPHA;
-                                    entities[idx].palette = 0x06;
-                                    entities[idx].hp =
-                                        ENEMY_HP_DOUBLE(entities[idx].hp);
-                                    entities[idx].damage =
-                                        (u8)(entities[idx].damage + 1);
-                                }
+                                if (!(entities[idx].flags & EF_ELITE))
+                                    enemy_curve_make_alpha(idx);
                             }
                         }
                         if (idx != 0xFF) spawned++;
@@ -1843,11 +1833,7 @@ void procgen_generate_room_body(void) BANKED {
                         has_leader = 1;
                 }
                 if (actual >= 3 && !has_leader && first != 0xFF) {
-                    entity_t *fallback = &entities[first];
-                    fallback->flags |= EF_ALPHA;
-                    fallback->palette = 0x06;
-                    fallback->hp = ENEMY_HP_DOUBLE(fallback->hp);
-                    fallback->damage = (u8)(fallback->damage + 1);
+                    enemy_curve_make_alpha(first);
                 }
             }
             if (!is_waypoint && !is_puzzle_room
