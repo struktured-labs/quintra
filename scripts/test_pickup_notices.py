@@ -215,7 +215,7 @@ def main():
             case(pb, "Swift Fang, ATK capped", ["SPD+1", "ATKMAX"], I, 17,
                  atk=15),
             case(pb, "Hunter's Eye", ["LCK+3"], I, 18),
-            case(pb, "Vampiric Sigil", ["ATK+1", "MAXh+1", "VAMP"], I, 19),
+            case(pb, "Vampiric Sigil", ["ATK+1", "VAMP"], I, 19),   # no max HP (#1276)
             case(pb, "Rift Bomb", ["BURST"], I, 22),
             case(pb, "Echo Chime", ["CHIME"], I, 23),
             case(pb, "Mirror Shard", ["MIRROR"], I, 24),
@@ -248,7 +248,7 @@ def main():
             case(pb, "Ware: Iron Heart", ["MAXh+2"], S, 2, 40),
             case(pb, "Ware: Power Stone", ["ATK+1"], S, 3, 30),
             case(pb, "Ware: Mana Gem", ["MP+2"], S, 4, 30),
-            case(pb, "Ware: Vampiric Sigil", ["ATK+1", "MAXh+1", "VAMP"],
+            case(pb, "Ware: Vampiric Sigil", ["ATK+1", "VAMP"],   # #1276
                  S, 6, 35),
             case(pb, "Ware: Chart", ["CHART"], S, 7, 15),
             case(pb, "Ware: Glass Fang", ["ATK+2", "SPD+1", "MAXh-2"],

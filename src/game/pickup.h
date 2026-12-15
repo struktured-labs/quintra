@@ -50,11 +50,11 @@
 // Shop ware kinds
 #define WARE_HEART   0   // +2 HP refill, 10 coins
 #define WARE_ITEM    1   // random stat item, 25 coins
-#define WARE_BIG     2   // Iron Heart (+2 max HP), 40 coins
+#define WARE_BIG     2   // Iron Heart (+2 max HP); unstocked since #1276
 #define WARE_FORGE   3   // Power Stone (+1 ATK), village forge only
 #define WARE_RUNE    4   // Mana Gem (+2 max MP), village apothecary only
 #define WARE_SURGE   5   // 15-second weapon burst, dungeon premium stock
-#define WARE_VAMP    6   // Vampiric Sigil (+ATK/+max HP; heal every fifth kill)
+#define WARE_VAMP    6   // Vampiric Sigil (+1 ATK; heal every fifth kill)
 #define WARE_CHART   7   // Cartographer's Chart (reveal active/next dungeon)
 #define WARE_WEAPON  8   // seed-stable alternate A-weapon; town market trade
 #define WARE_GLASS   9   // Glass Fang pact: -2 max HP, +2 ATK, +1 SPD

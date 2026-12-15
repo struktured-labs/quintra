@@ -24,10 +24,9 @@ void pickup_boss_spoils(fix8_t x, fix8_t y) BANKED {
     // guaranteed power curve...
     pickup_mark_persistent(pickup_spawn_item(pickup_boss_relic_for_class(),
         x + FIX8(4), y + FIX8(4)));
-    // ...and a heart container (#207): champions start at 3-5 hearts and
-    // climb toward the cap by stage. At the cap it mends two HP instead.
-    pickup_mark_persistent(pickup_spawn_item(ITEM_INDEX_IRON_HEART,
-        x + FIX8(4), y - FIX8(16)));
+    // No heart container (#1276): max HP comes from secrets now
+    // (docs/balance/heart-sources.md), so a Colossus no longer walks the
+    // hero up to the cap by stage 5.
 }
 
 u8 pickup_farfold_relic_for_class(u8 roll) BANKED {
@@ -35,8 +34,10 @@ u8 pickup_farfold_relic_for_class(u8 roll) BANKED {
        both and is not used here). Wolfkin/Vespine start at SPD 6, so Speed
        Ring is not in their structured pool; Corvin likewise gets mobility
        only from the tapered 10-orb roll. */
+    /* No Iron Heart (index 10) since #1276: max HP comes from secrets.
+       Wolfkin and Sauran take Tough Skin (13) in its place. */
     static const u8 relics[5][3] = {
-        {12,10,16}, {10,16,19}, {12,15,13}, {12,15,16}, {12,13,15}
+        {12,13,16}, {13,16,19}, {12,15,13}, {12,15,16}, {12,13,15}
     };
     while (roll >= 3) roll -= 3;
     return relics[player.class_id < 5 ? player.class_id : 0][roll];

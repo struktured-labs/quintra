@@ -75,6 +75,21 @@ mod tests {
     }
 
     #[test]
+    fn only_the_heart_container_raises_max_hp() {
+        // #1276: max HP comes from secrets, and the Iron Heart is the heart
+        // container they pay out. No other item (the Blood Sigil lost its
+        // +1) may grant max HP; docs/balance/heart-sources.md is the table.
+        use quintra_content::{Effect, Stat};
+        let r = registry();
+        let raisers: Vec<&str> = r.items.iter()
+            .filter(|it| it.effects.iter().any(|e| matches!(e,
+                Effect::StatBoost { stat: Stat::Hp, delta } if *delta > 0)))
+            .map(|it| it.name)
+            .collect();
+        assert_eq!(raisers, vec!["Iron Heart"]);
+    }
+
+    #[test]
     fn specialist_windows_never_share_a_stage() {
         // OBJ 208..223 holds 16x16 specialists in four 2x2 windows, each
         // streamed by enemy_anim_tick into the species' canonical slot (#502).

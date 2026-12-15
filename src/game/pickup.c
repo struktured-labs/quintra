@@ -397,7 +397,7 @@ void pickup_spawn_boon_pair(u8 roll) BANKED {
     // The director queues this transaction, then the room calls it only
     // after the director bank has returned. Keep all constructors local to
     // the pickup bank so completion cannot strand a sealed room. Boons use
-    // the sustain/utility table (pickup_boon_relic wraps the full 0..4
+    // the sustain/utility table (pickup_boon_relic wraps the full 0..3
     // range) rather than the class ATK/SPD pool.
     pickup_spawn_choice(first, FIX8(104), FIX8(120));
     pickup_spawn_choice(second, FIX8(136), FIX8(120));
@@ -1299,8 +1299,7 @@ u8 pickup_check_player_collision(void) BANKED {
                         || (ware == WARE_BIG && player.hp_max >= HP_CAP)
                         || (ware == WARE_FORGE && player.atk >= 15)
                         || (ware == WARE_RUNE && player.mp_max >= 20)
-                        || (ware == WARE_VAMP && player.atk >= 15
-                            && player.hp_max >= HP_CAP)
+                        || (ware == WARE_VAMP && player.atk >= 15)
                         || (ware == WARE_VAMP
                             && !player_has_item(ITEM_ID_BLOOD_SIGIL)
                             && !player_has_inventory_space())

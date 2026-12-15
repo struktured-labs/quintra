@@ -348,13 +348,14 @@ def main():
     assert {pb.memory[t + 18] for t in tags} == {
         (w - en) // 28 for w in wares
     }, "sale markers are not bound to their wares"
-    assert {pb.memory[w + 18] for w in wares} == {0, 2, 5, 8}
+    # #1276: the Iron Heart shelf (2) sells a Phoenix Thread (10) now.
+    assert {pb.memory[w + 18] for w in wares} == {0, 5, 8, 10}
     tick(70)
     assert pb.memory[wares[0] + 12] == 30, "heart stock lost its heart art"
-    big = next(w for w in wares if pb.memory[w + 18] == 2)
-    # Gold since #101 (shop.c: WARE_BIG shares the item palette 5).
-    assert pb.memory[big + 12] == 131 and pb.memory[big + 13] == 5, \
-        "Iron Heart stock lost its gold heart-relic silhouette"
+    phoenix = next(w for w in wares if pb.memory[w + 18] == 10)
+    # Gold item palette 5, as WARE_BIG had (#101).
+    assert pb.memory[phoenix + 12] == 144 and pb.memory[phoenix + 13] == 5, \
+        "Phoenix Thread stock lost its gold relic silhouette"
     surge = next(w for w in wares if pb.memory[w + 18] == 5)
     weapon = next(w for w in wares if pb.memory[w + 18] == 8)
     assert pb.memory[surge + 12] == 143 and pb.memory[surge + 13] == 6, \
@@ -551,9 +552,10 @@ def main():
     # the Vampiric Sigil ware itself is gone rather than an empty slot.
     assert not (pb.memory[vamp] == 3 and pb.memory[vamp + 17] == 4
                 and pb.memory[vamp + 18] == 6),         "Vampiric Sigil shelf could not be purchased"
-    assert (pb.memory[pl + 1] == min(16, old_hp_max + 1)
+    # #1276: +1 ATK only; max HP comes from secrets.
+    assert (pb.memory[pl + 1] == old_hp_max
             and pb.memory[pl + 5] == old_atk + 1), \
-        ("Vampiric Sigil did not apply its permanent health/attack build effects "
+        ("Vampiric Sigil did not apply exactly its +1 ATK build effect "
          f"(hp_max {old_hp_max}->{pb.memory[pl + 1]}, atk {old_atk}->{pb.memory[pl + 5]})")
     pb.screen.image.save(ROOT / "tmp" / "town-quarter.png")
 

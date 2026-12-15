@@ -1311,8 +1311,10 @@ void procgen_generate_room_body(void) BANKED {
                 // Flail-or-Spear build fork.
                 if (!(run_state.shop_bought & 0x20))
                     spawn_shop_ware(80, 72, WARE_WEAPON, 30);
+                // A Phoenix Thread, not an Iron Heart (#1276): max HP is
+                // found in secrets, never bought.
                 if (!(run_state.shop_bought & 0x40))
-                    spawn_shop_ware(112, 72, WARE_BIG, 35);
+                    spawn_shop_ware(112, 72, WARE_PHOENIX, 35);
                 // A village stop is an intentional build choice, not just a
                 // refill. The far shelf makes the temporary attack-speed and
                 // damage burst reliably purchasable before the next dungeon.
@@ -1354,7 +1356,11 @@ void procgen_generate_room_body(void) BANKED {
         if (run_state.world_mode && world_kind == ZELDA_CELL_VAULT) {
             u8 vault_slot;
             if (!(run_state.riftwild_flags & RIFT_REGION_VAULT_USED_BIT)) {
-                pickup_spawn_item(pickup_roll_stat_relic(), FIX8(80), FIX8(64));
+                // The region's vault keeps a heart container (#1276), not a
+                // random relic. The relic roll's one draw stays, so every
+                // later roll in the build is unchanged.
+                (void)rng_next_u8();
+                pickup_spawn_item(ITEM_INDEX_IRON_HEART, FIX8(80), FIX8(64));
                 pickup_spawn_item((u8)(22 + rng_range(3)), FIX8(80), FIX8(80));
                 pickup_spawn(PICKUP_COIN_5, FIX8(64), FIX8(72));
                 pickup_spawn(PICKUP_COIN_5, FIX8(96), FIX8(72));
