@@ -2822,6 +2822,10 @@ RUNE_Y_ADDR = tonumber(os.getenv("QUINTRA_RUNE_Y_ADDR") or "0") or 0
 -- bytes 0-2 packed cells ((y - 3) * 16 + (x - 2)), byte 3 the armed mask.
 -- The pilot never steps on one (a status, mostly Confusion).
 GLITCH_ADDR = tonumber(os.getenv("QUINTRA_GLITCH_ADDR") or "0") or 0
+-- #1346: the Aether Lattice row's decoys live in the rune arrays' spare
+-- slot 4: cells at room_rune_x[4] / room_rune_y[4], the armed mask in bits
+-- 0-1 of room_rune_pitch[4]. Read only in a Phase Switch room (kind 3).
+RUNE_PITCH_ADDR = tonumber(os.getenv("QUINTRA_RUNE_PITCH_ADDR") or "0") or 0
 -- Read once a frame, like puzzle_kind_cache: the rune and phase fixture
 -- tests run in route searches, and re-reading the plates per call made a
 -- stage 9 Rune court cost minutes of host CPU.
@@ -2837,7 +2841,16 @@ function rune_layout_from_wram()
                 xs[i] = emu:read8(RUNE_X_ADDR + i - 1)
                 ys[i] = emu:read8(RUNE_Y_ADDR + i - 1)
             end
-            rune_layout_cache = {n, xs, ys, {}}
+            rune_layout_cache = {n, xs, ys, {}, {}}
+            if n == 4 and RUNE_PITCH_ADDR ~= 0 and puzzle_kind_now() == 3 then
+                local meta = emu:read8(RUNE_PITCH_ADDR + 4)
+                for i = 0, 1 do
+                    if meta & (1 << i) ~= 0 then
+                        local c = emu:read8((i == 0 and RUNE_X_ADDR or RUNE_Y_ADDR) + 4)
+                        rune_layout_cache[5][(3 + (c >> 4)) * 32 + 2 + (c & 15)] = true
+                    end
+                end
+            end
             if GLITCH_ADDR ~= 0 then
                 local live = emu:read8(GLITCH_ADDR + 3)
                 for i = 0, 2 do
@@ -2910,7 +2923,8 @@ function puzzle_phase_fixture_at(tx, ty)
     for i = 1, 4 do
         if tx == PHASE_PLATE_X[i] and ty == PHASE_PLATE_Y[i] then return true end
     end
-    return false
+    return rune_layout_cache and rune_layout_cache[5]
+        and rune_layout_cache[5][ty * 32 + tx] or false
 end
 
 -- The farthest the hero's feet move in one frame (#1161).
@@ -2952,6 +2966,12 @@ function exact_body_goal_step(px, py, goal_x, goal_y)
     elseif fixture_kind == 3 then
         phase_plates_refresh()
         for i = 1, 4 do fixture[PHASE_PLATE_Y[i] * 64 + PHASE_PLATE_X[i]] = true end
+        -- #1346: armed Lattice decoys (a status on contact).
+        if rune_layout_cache and rune_layout_cache[5] then
+            for k in pairs(rune_layout_cache[5]) do
+                fixture[(k >> 5) * 64 + (k & 31)] = true
+            end
+        end
     end
     fixture[start_feet_ty * 64 + start_feet_tx] = nil
     fixture[goal_feet_ty * 64 + goal_feet_tx] = nil
