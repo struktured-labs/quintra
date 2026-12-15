@@ -477,8 +477,11 @@ void projectile_update_one(entity_t *e, u8 idx) {
         /* Parented longsword: re-anchor without a traveling wall despawn.
          * Crystal / pot / vane touches live in wolfkin_sword_update.
          * Will wave / Howl / Moonfang spikes keep the FANG aux but are
-         * marked PROJ_FANG_TRAVEL so they keep moving and keep their art. */
-        wolfkin_sword_update(e);
+         * marked PROJ_FANG_TRAVEL so they keep moving and keep their art.
+         * A stab segment goes straight to its own update, with its slot
+         * (#1166: the blade's first segment updates it all). */
+        if (e->ai_data[7] & 0x80) wolfkin_sword_update(e);
+        else wolfkin_stab_update(e, idx);
         return;
     }
 

@@ -41,6 +41,11 @@ void wolfkin_sword_tiles_load(void) BANKED;
 #define SWORD_HIT_MAX 8
 
 static u8 sword_hit[SWORD_HIT_MAX];
+/* #1166: the long stab is one collider. Its segments, in spawn order, as
+ * wolfkin_sword_fire spawned them (wolfkin_sword.h). */
+u8 wolfkin_stab_slot[STAB_SEGS], wolfkin_stab_n, wolfkin_stab_key;
+u8 wolfkin_stab_live[STAB_SEGS], wolfkin_stab_live_n, wolfkin_stab_pass;
+i16 wolfkin_stab_box[4];
 static u8 sword_hit_n;
 static u8 tiles_loaded;
 
@@ -235,7 +240,7 @@ void wolfkin_sword_update(entity_t *e) BANKED {
     u8 maxb = (u8)(e->ai_data[7] & SWORD_MAX_BLADE);
     u8 age, seg, blank;
     if (!(e->ai_data[7] & 0x80)) {      /* the long stab (#1166) */
-        wolfkin_stab_update(e);
+        wolfkin_stab_update(e, 0xFF);
         return;
     }
     /* The spin. The whirlwind's age is its shared frame phase, set by
@@ -350,10 +355,14 @@ u8 wolfkin_sword_fire(u8 dir, u8 slash, u8 damage) BANKED {
     }
     sword_hit_n = 0;
     sword_vane_n = 0;
+    wolfkin_stab_n = 0;         /* #1166: a new swing, a new blade list */
+    wolfkin_stab_live_n = 0;
+    wolfkin_stab_key = dir;     /* a stab segment's ai_data[7] */
     first = 0xFF;
     for (i = 0; i < n; ++i) {
         shot = spawn_seg(dir, slash, i, damage, life);
         if (first == 0xFF) first = shot;
+        if (!slash && shot != 0xFF) wolfkin_stab_slot[wolfkin_stab_n++] = shot;
         if (shot != 0xFF && powerup_id == POWERUP_LONGREACH) {
             /* Cap growth: +2 spin / +8 stab, never a mid-range wall. */
             u8 hb = entities[shot].hitbox;
