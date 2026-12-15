@@ -75,10 +75,14 @@ u8 status_hostile_damage_taken(u8 idx) BANKED {
         && incoming > 1)
         incoming = (u8)((incoming + 1) >> 1);
     taken = (incoming > defense) ? (u8)(incoming - defense) : 1;
+    {   // Late stages raise the floor a hit costs after DEF (#1268): DEF no
+        // longer turns every late hit into a single half-heart, and a hit
+        // that already costs more is not inflated further.
+        u8 floor = (u8)(1 + enemy_curve_hit_bonus());
+        if (taken < floor) taken = floor;
+    }
     if (player_status_kind == QSTATUS_BRITTLE) taken++;
     taken = (u8)(taken + curse_incoming_bonus());
-    // Late stages: a hit costs more after DEF (#1268).
-    taken = (u8)(taken + enemy_curve_hit_bonus());
     return taken;
 }
 

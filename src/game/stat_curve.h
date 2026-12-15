@@ -67,10 +67,11 @@
 // they cost 3-4.5 hearts a room at 2.5-2.75x, and 2.5-3.3 with #1276's lower
 // max HP at 2-2.25x) and stage 9 takes 2.75x.
 #define STAGE_HP_QUARTERS  { 3, 3, 4, 4, 6, 9, 7, 8, 11 }
-// Half-hearts a hostile hit costs on Normal after DEF, from Shadow Keep on,
-// outside the Colossus arena (enemy_curve_hit_bonus).
+// Raises the floor of what a hostile hit costs on Normal after DEF (1 + this)
+// from Shadow Keep on, outside the Colossus arena (enemy_curve_hit_bonus).
 // DEF subtracts and enemies hit for 1-2, so a pre-DEF ramp vanished into
 // the minimum of 1 at mid-run DEF; this is what makes late rooms cost hearts.
+// A flat +1 instead overshot stage 8's heavy hitters (45% nonexpert deaths).
 #define STAGE_HIT_BONUS    { 0, 0, 0, 0, 0, 1, 1, 1, 1 }
 
 #endif
