@@ -8,6 +8,7 @@ from test_boss_identity import (
     CAMERA_X, CAMERA_Y, EN, LARGE, PL, ROOM_W, RS, TM, WORLD_H, WORLD_W,
     enter_boss, put16,
 )
+from quintra_vram import vram
 from quintra_topology import STAGE_BOSS_ROOM, STAGE_START, dungeon_direction
 
 ART = Path("/opt/cursor/artifacts")
@@ -30,9 +31,7 @@ def crystal_sprites(pb):
 
 def bank1_tiles(pb, tile, count):
     pb.memory[0xFF40] &= 0x7F
-    pb.memory[0xFF4F] = 1
-    data = bytes(pb.memory[0x8000 + tile * 16:0x8000 + (tile + count) * 16])
-    pb.memory[0xFF4F] = 0
+    data = bytes(vram(pb, 1, 0x8000 + tile * 16, 0x8000 + (tile + count) * 16))
     pb.memory[0xFF40] |= 0x80
     return data
 
@@ -100,11 +99,9 @@ def main():
     assert bits == {0, 8}, f"both poses must appear, saw {sorted(bits)}"
 
     pb.memory[0xFF40] &= 0x7F
-    pb.memory[0xFF4F] = 0
-    idle = bytes(pb.memory[0x8000 + 40 * 16:0x8000 + 56 * 16])
-    pb.memory[0xFF4F] = 1
-    bent = bytes(pb.memory[0x8000 + 128 * 16:0x8000 + 144 * 16])
-    forbidden = bytes(pb.memory[0x8000 + 40 * 16:0x8000 + 56 * 16])
+    idle = bytes(vram(pb, 0, 0x8000 + 40 * 16, 0x8000 + 56 * 16))
+    bent = bytes(vram(pb, 1, 0x8000 + 128 * 16, 0x8000 + 144 * 16))
+    forbidden = bytes(vram(pb, 1, 0x8000 + 40 * 16, 0x8000 + 56 * 16))
     differ = sum(a != b for a, b in zip(idle, bent))
     assert differ > 32, f"bank-1 refraction matches the idle upload ({differ} bytes)"
     assert forbidden != bent, "refraction was uploaded over bank-1 tiles 40..55"

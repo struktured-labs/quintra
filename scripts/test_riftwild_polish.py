@@ -106,7 +106,11 @@ try:
     put16(pb, pl+9, 0); put16(pb, pl+11, 64)
     pb.button_press('left'); step(100); pb.button_release('left'); step(120)
     assert pb.memory[rs+18] == 30
-    assert all(pb.memory[e+17] == 21 for e in pickups()), 'Vault became farmable'
+    # #1276: the region's heart container waits until it is taken; the
+    # coins and the tool are one-shot.
+    rest = [(pb.memory[e+17], pb.memory[e+18]) for e in pickups()
+            if pb.memory[e+17] != 21]
+    assert rest == [(3, 10)], f'Vault became farmable: {rest}'
     report['status'] = 'PASS'
     print('[riftwild-polish] PASS sealed-arch identity, vault wait, dialogue, coin collection')
 finally:

@@ -10,11 +10,13 @@
 #include "game/room.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
+#include "game/late_miniboss.h"
 #include "game/cinder_big.h"
 #include "render/palette.h"
 #include "render/tiles.h"
 #include "render/odd_art.h"
 #include "content.h"
+#include "game/boss_arena.h"
 
 static u8 return_identity_loaded;
 void status_effects_load(void) BANKED;
@@ -63,6 +65,8 @@ void room_load_stage_obj_identity(void) BANKED {
         palette_obj_load(6, return_palette);
     }
     return_identity_loaded = room_return_echo_kind >= 4;
+    // The Bloodmoon hydra shares bank-1 OBJ tiles with the late Warden.
+    late_miniboss_art_refresh();
 }
 
 void room_load_return_identity(void) BANKED {
@@ -113,8 +117,10 @@ void room_load_dynamic_fx_identity(void) BANKED {
     // resident tiles 208..223: the wayside trader and wayfarers drew as
     // fireballs. The open world has no Colossus; restore the residents.
     if (run_state.world_mode) tiles_load_town_big_sprites();
-    else if (run_state_is_boss_room() || run_state_was_cleared_boss())
+    else if (run_state_is_boss_room() || run_state_was_cleared_boss()) {
         boss_projectile_load_art();
+        boss_arena_cue_tiles_load();     // #1301: OBJ 255 in both banks
+    }
     if (serpent_tail_active) serpent_body_reset();
     room_refresh_player_appearance(0);
     // A civic atlas load since the room's spawns (this field load, or the

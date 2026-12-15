@@ -5,6 +5,9 @@
 #
 #   bash scripts/balance_full_sweep.sh            # defaults below
 #   SEEDS=8 JOBS=20 RUN_SEEDS=2 bash scripts/balance_full_sweep.sh
+#   BUILD=typical bash scripts/balance_full_sweep.sh   # #1268: the stat model's
+#       median build per stage instead of the guaranteed-only one; MODEL_ROOT
+#       and MODEL_HEADER point the model at another tree (a "before" ROM)
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -14,7 +17,11 @@ RUN_SEEDS="${RUN_SEEDS:-1}"
 JOBS="${JOBS:-$(( $(nproc) * 3 / 4 ))}"
 DIFFICULTY="${DIFFICULTY:-normal}"
 TIERS="${TIERS:-bot skilled average nonexpert}"
-ROM="$ROOT/rom/working/quintra.gbc"
+BUILD="${BUILD:-guaranteed}"
+BUILD_ARGS=(--build "$BUILD")
+[ -n "${MODEL_ROOT:-}" ] && BUILD_ARGS+=(--model-root "$MODEL_ROOT")
+[ -n "${MODEL_HEADER:-}" ] && BUILD_ARGS+=(--model-header "$MODEL_HEADER")
+ROM="${ROM:-$ROOT/rom/working/quintra.gbc}"
 PY=(uv run --quiet --with "pyboy==2.7.0" --with pillow python)
 export PYTHONPATH="$ROOT/scripts/quintra_sitecustomize"
 export QUINTRA_STATE_WAIVE_CHECKS="${QUINTRA_STATE_WAIVE_CHECKS:-marked_gate}"
@@ -22,13 +29,13 @@ mkdir -p "$OUT"
 LOG="$OUT/sweep.log"
 : > "$LOG"
 {
-  echo "[full] $(date) rom $(sha256sum "$ROM" | cut -c1-12) seeds=$SEEDS jobs=$JOBS"
+  echo "[full] $(date) rom $(sha256sum "$ROM" | cut -c1-12) seeds=$SEEDS jobs=$JOBS build=$BUILD"
   STATES="$OUT/stage-states"
   if [ ! -f "$STATES/manifest.json" ] || ! grep -q "$(sha256sum "$ROM" | cut -d' ' -f1)" "$STATES/manifest.json"; then
     rm -rf "$STATES" "$OUT/stage-parts" && mkdir -p "$OUT/stage-parts"
     for s in 1 2 3 4 5 6 7 8 9; do
       for h in wolfkin sauran corvin picsean vespine; do
-        "${PY[@]}" scripts/make_stage_states.py --rom "$ROM" --stage "$s" --champion "$h" \
+        "${PY[@]}" scripts/make_stage_states.py --rom "$ROM" --stage "$s" --champion "$h" "${BUILD_ARGS[@]}" \
           --difficulty "$DIFFICULTY" --out "$OUT/stage-parts/s$s-$h" \
           > "$OUT/stage-parts/s$s-$h.log" 2>&1 \
           || echo "[full] state generation failed s$s $h: $(tail -1 "$OUT/stage-parts/s$s-$h.log")" &

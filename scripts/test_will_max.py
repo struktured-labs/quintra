@@ -8,6 +8,7 @@ from pathlib import Path
 from pyboy import PyBoy
 from room_reveal import wait_room_shown  # noqa: E402
 from quintra_vignettes import mute_vignettes, reach_title
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -280,10 +281,8 @@ def main():
     pb.memory[PLAYER + WILL_OFFSET] = 45
     pb.memory[PLAYER + LEVEL_OFFSET] = 0
     pb.tick(16)
-    pb.memory[0xFF4F] = 1
-    assert tuple(pb.memory[0x9C00 + x] for x in range(12, 16)) == (5,) * 4, \
+    assert tuple(vram(pb, 1, 0x9C00 + 12, 0x9C00 + 16)) == (5,) * 4, \
         "Will bar did not select its independent purple WINDOW palette"
-    pb.memory[0xFF4F] = 0
     colors = set(pb.screen.image.crop((96, 136, 128, 144)).getdata())
     assert (192, 64, 248, 255) in colors, \
         f"partial Will bar is not purple: {colors}"

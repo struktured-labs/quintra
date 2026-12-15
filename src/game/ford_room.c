@@ -332,8 +332,9 @@ static void solve(void) {
     sfx_play(SFX_PUZZLE);
     room_shake(1, 18);
     // Same reward as a mandatory puzzle: one physical Pack tool charge.
-    pickup_spawn_item((u8)(22 + ((u8)run_state.run_seed + rime_cell) % 3),
-        player.x, player.y);
+    // #1264: a puzzle's reward stays until the hero leaves the room.
+    pickup_mark_persistent(pickup_spawn_item((u8)(22 + ((u8)run_state.run_seed + rime_cell) % 3),
+        player.x, player.y));
 }
 
 // One 2x2 region per frame. Off camera: one distinct cue per press, then a

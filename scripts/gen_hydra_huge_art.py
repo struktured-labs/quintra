@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Huge Hydra art (#1306 part B): coil BG tiles + head/neck OBJ tiles -> C.
+
+Spec: docs/superpowers/specs/2026-12-15-huge-hydra.md
+
+Input art lives in assets/hydra_huge/ as 4-colour indexed PNGs (index 0 =
+background, 1..3 = the ramp):
+  body_left.png  the LEFT half of the coil, W/2 x H px (multiples of 8);
+                 the right half is its mirror (BG X-flip).
+  glow.png       optional, same size: non-zero marks a glow cell (BG pal 6).
+  head.png       32x16: two 16x16 poses side by side (idle, strike).
+  neck.png       8x8: one neck segment.
+
+  --placeholder  writes those PNGs from the current 48x32 Hydra
+                 (src/render/large_boss_gen.c large_hydra, and the strike
+                 pose in large_boss_pose_b.c).
+  --check        fail if src/render/hydra_huge_gen.{c,h} drift from the PNGs.
+
+Body tiles share the Golem's bank-1 BG ids (the two never share an arena).
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gen_golem_huge_art as g  # noqa: E402  (shared codec and tile ids)
+
+ROOT = g.ROOT
+ASSETS = ROOT / "assets" / "hydra_huge"
+OUT_C = ROOT / "src" / "render" / "hydra_huge_gen.c"
+OUT_H = ROOT / "src" / "render" / "hydra_huge_gen.h"
+BANK = 43
+
+
+def large_art(path: str, name: str) -> Image.Image:
+    src = (ROOT / path).read_text()
+    body = re.search(name + r"\[384\]\s*=\s*\{([^}]*)\}", src).group(1)
+    data = bytes(int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{2})", body))
+    img = Image.new("P", (48, 32), 0)
+    for t in range(24):
+        px = g.decode_tile(data[16 * t:16 * t + 16])
+        for r in range(8):
+            for c in range(8):
+                img.putpixel(((t % 6) * 8 + c, (t // 6) * 8 + r), px[r][c])
+    return img
+
+
+def write_placeholder() -> None:
+    ASSETS.mkdir(parents=True, exist_ok=True)
+    pal = [0, 0, 0, 120, 30, 40, 200, 60, 60, 255, 200, 180]
+    idle = large_art("src/render/large_boss_gen.c", "large_hydra")
+    strike = large_art("src/render/large_boss_pose_b.c", "large_hydra_strike")
+    body = idle.crop((0, 12, 24, 32)).resize((48, 40), Image.NEAREST)
+    body.putpalette(pal)
+    body.save(ASSETS / "body_left.png")
+    head = Image.new("P", (32, 16), 0)
+    head.paste(idle.crop((16, 0, 32, 16)), (0, 0))
+    head.paste(strike.crop((16, 0, 32, 16)), (16, 0))
+    head.putpalette(pal)
+    head.save(ASSETS / "head.png")
+    neck = idle.crop((20, 18, 28, 26))
+    neck.putpalette(pal)
+    neck.save(ASSETS / "neck.png")
+
+
+def build():
+    left = Image.open(ASSETS / "body_left.png")
+    hw, h = left.size
+    assert hw % 8 == 0 and h % 8 == 0, "body size must be a multiple of 8"
+    gw, gh = 2 * hw // 8, h // 8
+    glow_img = Image.open(ASSETS / "glow.png") if (ASSETS / "glow.png").exists() else None
+    uniq, keys = [], {}
+
+    def lookup(px):
+        for flips, f in ((0, lambda t: t), (g.ATTR_XFLIP, g.flip_x), (g.ATTR_YFLIP, g.flip_y),
+                         (g.ATTR_XFLIP | g.ATTR_YFLIP, lambda t: g.flip_x(g.flip_y(t)))):
+            k = g.encode_tile(f(px))
+            if k in keys:
+                return keys[k], flips
+        keys[g.encode_tile(px)] = len(uniq)
+        uniq.append(px)
+        return len(uniq) - 1, 0
+
+    tmap, attr = [0] * (gw * gh), [0] * (gw * gh)
+    for cy in range(gh):
+        for cx in range(gw // 2):
+            px = g.cells(left, cx * 8, cy * 8)
+            if not any(any(r) for r in px):
+                continue
+            glow = bool(glow_img) and any(
+                glow_img.getpixel((cx * 8 + c, cy * 8 + r))
+                for r in range(8) for c in range(8))
+            idx, flips = lookup(px)
+            pal = g.PAL_GLOW if glow else g.PAL_BODY
+            li, ri = cy * gw + cx, cy * gw + (gw - 1 - cx)
+            tmap[li] = tmap[ri] = idx + 1
+            attr[li] = g.ATTR_BANK1 | pal | flips
+            attr[ri] = g.ATTR_BANK1 | pal | (flips ^ g.ATTR_XFLIP)
+    if len(uniq) > len(g.TILE_IDS):
+        sys.exit(f"coil needs {len(uniq)} unique tiles; {len(g.TILE_IDS)} fit")
+    ids = [g.TILE_IDS[v - 1] if v else 0 for v in tmap]
+
+    head = Image.open(ASSETS / "head.png")
+    assert head.size == (32, 16), "head.png is two 16x16 poses side by side"
+    neck = Image.open(ASSETS / "neck.png")
+    assert neck.size == (8, 8), "neck.png is one 8x8 segment"
+    obj = b""
+    for pose in range(2):
+        for ty in range(2):
+            for tx in range(2):
+                obj += g.encode_tile(g.cells(head, pose * 16 + tx * 8, ty * 8))
+    obj += g.encode_tile(g.cells(neck, 0, 0))
+
+    def arr(name, data, per=16):
+        rows = [", ".join(f"0x{b:02X}" for b in data[i:i + per]) for i in range(0, len(data), per)]
+        return f"const u8 {name}[{len(data)}] = {{\n    " + ",\n    ".join(rows) + "\n};\n"
+
+    tiles = b"".join(g.encode_tile(t) for t in uniq)
+    c = (
+        f"#pragma bank {BANK}   /* pinned: banks 1-31 are full (CLAUDE.md) */\n"
+        "// Generated by scripts/gen_hydra_huge_art.py from assets/hydra_huge/.\n"
+        "// Do not edit: change the PNGs and regenerate (--check gates drift).\n"
+        "#include \"core/types.h\"\n#include \"render/hydra_huge_gen.h\"\n\n"
+        f"const u8 hh_body_count = {len(uniq)};\n"
+        + arr("hh_body_tiles", tiles)
+        + arr("hh_body_map", bytes(ids), gw)
+        + arr("hh_body_attr", bytes(attr), gw)
+        + arr("hh_obj_tiles", obj)
+    )
+    hdr = (
+        "#ifndef QUINTRA_HYDRA_HUGE_GEN_H\n#define QUINTRA_HYDRA_HUGE_GEN_H\n"
+        f"// Generated by scripts/gen_hydra_huge_art.py. Bank {BANK}.\n"
+        "#include \"core/types.h\"\n\n"
+        f"#define HH_W {gw}            // coil width in tiles\n"
+        f"#define HH_H {gh}            // coil height in tiles\n"
+        "extern const u8 hh_body_count;\n"
+        "extern const u8 hh_body_tiles[];   // ids 40..54, 9..20, 55..63\n"
+        "extern const u8 hh_body_map[];     // HH_W*HH_H BG ids, 0 = floor\n"
+        "extern const u8 hh_body_attr[];    // bank-1 + palette + flips\n"
+        "extern const u8 hh_obj_tiles[];    // head idle TL,TR,BL,BR; strike x4; neck\n\n#endif\n"
+    )
+    return c, hdr, gw, gh, len(uniq)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--placeholder", action="store_true")
+    ap.add_argument("--check", action="store_true")
+    a = ap.parse_args()
+    if a.placeholder:
+        write_placeholder()
+    c, h, gw, gh, n = build()
+    if a.check:
+        ok = OUT_C.read_text() == c and OUT_H.read_text() == h
+        print(f"[hydra-huge] {'PASS' if ok else 'FAIL'} generated C matches assets/hydra_huge/")
+        return 0 if ok else 1
+    OUT_C.write_text(c)
+    OUT_H.write_text(h)
+    print(f"[hydra-huge] coil {gw}x{gh} tiles, {n} unique (of {len(g.TILE_IDS)}), 9 OBJ tiles")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

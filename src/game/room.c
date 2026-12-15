@@ -31,6 +31,7 @@
 extern u8 pending_foyer_warp;
 extern u8 vault_hand_holding;
 extern u8 new_monsters_in_room;
+extern u8 rime_live;
 void new_monsters_foyer_warp(void) BANKED;
 #include "game/hexa_boss.h"
 #include "game/hero_dir.h"
@@ -42,6 +43,7 @@ void new_monsters_foyer_warp(void) BANKED;
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/procgen.h"
+#include "game/boss_arena.h"
 #include "game/projectile.h"
 #include "game/wolfkin_sword.h"
 #include "game/wolfkin_max.h"
@@ -54,6 +56,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/bomb_wall.h"
 #include "game/vignette.h"
 #include "game/room.h"
+#include "game/room_sweep.h"
 #include "game/exit_confirm.h"
 #include "game/law_lock.h"
 #include "game/secret_merchant.h"
@@ -61,6 +64,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/run_state.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_secret.h"
 #include "game/sram.h"
 #include "game/stage_event.h"
 #include "game/status.h"
@@ -145,7 +149,7 @@ static u8 room_has_shop_wares;
 // The same room-role cache keeps contextual A from scanning 32 entities on
 // every turbo shot in ordinary combat. Only towns, shops, and authored turn
 // courts can contain a speaker.
-static u8 room_has_speakers;
+u8 room_has_speakers;   // ferry_room.c sets it for its guide
 #define OAM_MAJOR_REWARD_ICON    39
 // Frames remaining in the frozen Zelda-style key-lift tableau. The dialogue
 // follows only after this reaches zero, so its copy never competes with art.
@@ -344,7 +348,7 @@ static void room_refresh_shop_wares(void) {
     // A secret room may hold the Veil Trader, who answers A like any
     // merchant (#295). An ordinary cache has nobody near, so A still fires.
     room_has_speakers = run_state.world_mode || room_has_shop_wares
-        || run_state.secret_pending
+        || run_state.secret_pending || rime_live == 3
         || (!run_state.world_mode && !run_state_is_boss_room()
             && (run_state_dungeon_local() == 5
                 || run_state_dungeon_local() == 11
@@ -497,62 +501,11 @@ static u8 hidden_walk_at(u8 tx, u8 ty) {
             || (tx == room_hidden_secret_x2 && ty == room_hidden_secret_y2));
 }
 
-static u8 is_walkable_at(i16 px, i16 py) {
-    u8 t = room_tile_at_px(px, py);
-    if (WAYGEAR_TILE_PASSABLE(t)) return 1;
-    // Keep this rare branch on the champion path, not room_tile_at_px(): that
-    // generic accessor is the hottest enemy/projectile collision primitive
-    // and paying four hidden-coordinate comparisons for every bullet cost two
-    // gameplay loops per three-second performance sample.
-    if (t == BGT_WALL && hidden_walk_at((u8)(px >> 3), (u8)(py >> 3)))
-        return 1;
-    return room_tile_walkable(t);
-}
-
-// Most scenery deliberately uses a Zelda-style feet collision box, allowing
-// the upper sprite to overlap a wall.  Crates and the small stone pillars are
-// physical objects, though: entering either through its lower edge looks like
-// clipping through it.  Treat their whole visible body as solid.
-static u8 is_full_body_obstacle_at(i16 px, i16 py) {
-    u8 t = room_tile_at_px(px, py);
-    return (t == BGT_PILLAR
-         || t == BGT_BLOCK || t == BGT_BLOCK_TR
-         || t == BGT_BLOCK_BL || t == BGT_BLOCK_BR);
-}
-
-// A 12px-wide collision box can straddle three 8px tiles. Checking only its
-// corners lets a one-tile pillar sit invisibly beneath the body's centre:
-// the hero can walk through its lower edge and become trapped on the far
-// side. Sample the centre column as well as both edges for every move.
-static u8 player_feet_blocked_at(i16 x, i16 y) {
-    u8 n = 0;
-    if (!is_walkable_at(x + 2,  y + 8))  n++;
-    if (!is_walkable_at(x + 8,  y + 8))  n++;
-    if (!is_walkable_at(x + 13, y + 8))  n++;
-    if (!is_walkable_at(x + 2,  y + 15)) n++;
-    if (!is_walkable_at(x + 8,  y + 15)) n++;
-    if (!is_walkable_at(x + 13, y + 15)) n++;
-    return n;
-}
-
-static u8 player_body_obstacles_at(i16 x, i16 y) {
-    u8 n = 0;
-    if (is_full_body_obstacle_at(x + 2,  y))     n++;
-    if (is_full_body_obstacle_at(x + 8,  y))     n++;
-    if (is_full_body_obstacle_at(x + 13, y))     n++;
-    if (is_full_body_obstacle_at(x + 2,  y + 7)) n++;
-    if (is_full_body_obstacle_at(x + 8,  y + 7)) n++;
-    if (is_full_body_obstacle_at(x + 13, y + 7)) n++;
-    return n;
-}
-
-// Walking and damage knockback now share the same complete collision
-// contract. There is deliberately no "already overlapping" exception here:
-// it turned a one-pixel controller route into a tunnel through scenery.
+// #1166: the step check (is_walkable_at, the full-body obstacles and the
+// six-point feet/body samples) lives in room_step.c (bank 30); bank 1 had
+// no room for its cell dedupe.
 static u8 player_step_allowed(i16 nx, i16 y) {
-    return room_player_position_in_bounds(nx, y)
-        && player_feet_blocked_at(nx, y) == 0
-        && player_body_obstacles_at(nx, y) == 0;
+    return room_player_step_allowed(nx, y);
 }
 
 // The Sword Dive (bank 32) walks the same collision contract.
@@ -615,8 +568,11 @@ static void room_apply_pause_palettes(u8 dim) {
 }
 
 void room_status_blind_visual(u8 blind) BANKED {
-    // Every caller passes 0 or 1 (a literal or a comparison).
-    room_apply_pause_palettes(blind);
+    // #1294: Blind no longer darkens the room; it hides enemies instead
+    // (game/blind_hide.h). Callers still use this as "put the room's own
+    // palettes back", which is all it does now.
+    (void)blind;
+    room_apply_pause_palettes(0);
 }
 
 // Single-tile rewrite (tile + attr) at the top of vblank.
@@ -1025,9 +981,14 @@ static void room_draw_major_reward_tableau(void) {
     // Freeze actors exactly where the Sigil was claimed, but retain the live
     // room as the backdrop. The current class's raised-arm atlas occupies its
     // normal four tiles until dialogue resume reloads the complete room art.
+    // #1175: a VBlank can show this build (the Sigil claim's coin and spark
+    // burst put 18 OBJs on a line), so it is guarded and capped as
+    // room_draw's is (entity_draw_all then leaves both to us).
+    oam_cap_begin();
     entity_draw_all();
     place_player_sprite();
     room_place_major_reward_icon();
+    oam_cap_end();
 }
 
 static u8 room_scroll_x(void) {
@@ -1119,11 +1080,22 @@ void room_enter(void) {
         room_resume_flag = 0;
         room_refresh_shop_wares();
         room_load_dynamic_fx_identity();
+        // That reload puts the odd shot art back over the bar's bank-1
+        // tiles (245..250); hide the bar so the next sweep re-uploads it.
+        boss_bar_on = 0;
         puzzle_load_note_palettes();
         room_draw_tilemap();
         mire_roots_redraw();
+        // The resume loaders and room_draw_tilemap put bank-0 attributes and
+        // the environment palettes over Hexa Dragmar's carapace (its art is
+        // in bank 1): stamp the sanctum's look back, as its entry does.
+        if (hexa_boss_active) hexa_refresh_attrs();
+        // #1175: a VBlank can show this build before room_draw's first one,
+        // so it is guarded and capped as room_draw's is.
+        oam_cap_begin();
         entity_draw_all();
         place_player_sprite();
+        oam_cap_end();
         SCX_REG = room_scroll_x();
         SCY_REG = room_scroll_y();
         status_player_refresh_visual();
@@ -1273,6 +1245,13 @@ static screen_id_t room_apply_foyer_warp(void) {
     room_respawn_bypass = 1;
     procgen_generate_current_room();
     room_respawn_bypass = 0;
+    // #1156: author the foyer's own puzzle state, as a door entry does.
+    // Without this the foyer kept the room the Hand pulled the hero out of
+    // (a locked Sun Lattice: amber doors, its kind blocking the foyer's
+    // kill stamps in run_state until the next room load).
+    secret_door_x = secret_door_y = 0xFF;
+    secret_door_x2 = secret_door_y2 = 0xFF;
+    puzzle_prepare_room_role();
     room_draw_tilemap();
     place_player_sprite();
     hud_redraw_all();
@@ -1361,6 +1340,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         && riftwild_shift_execute(keys, pressed))
         return vignette_after_shift();
     if (riftwild_den_armed) riftwild_den_tick();
+    if (riftwild_secret_armed) riftwild_secret_tick();
     if (pressed & J_START) {
         return SCREEN_INVENTORY;
     }
@@ -1441,8 +1421,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             return rush_active ? rush_on_death() : SCREEN_GAMEOVER;
         if (player.iframes) player.iframes--;   // drives the flicker
         entity_update_all();
+        // #1145: a VBlank can show this build, so it is guarded and capped
+        // as room_draw's is (entity_draw_all then leaves both to us).
+        oam_cap_begin();
         place_player_sprite();
         entity_draw_all();
+        oam_cap_end();
         return SCREEN_SELF;
     }
 
@@ -1479,8 +1463,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // but keep drawing so the flash/knockback is visible.
     if (g_hitstop) {
         g_hitstop--;
+        // #1145: a VBlank can show this build, so it is guarded and capped
+        // as room_draw's is (entity_draw_all then leaves both to us).
+        oam_cap_begin();
         place_player_sprite();
         entity_draw_all();
+        oam_cap_end();
         return SCREEN_SELF;
     }
 
@@ -1525,7 +1513,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             player.facing = previous_facing;
 
         if (moved) {
-            u8 move_stat = STATUS_PLAYER_INVERTED()
+            u8 move_stat = STATUS_PLAYER_SPD_MODIFIED()
                 ? status_player_effective_stat(QSTATUS_STAT_SPD) : player.spd;
             if (STATUS_PLAYER_HASTED() && move_stat < 13)
                 move_stat = (u8)(move_stat + 2);
@@ -1992,7 +1980,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
 
         // MP trickle: +1 every 2.4s while below max (B spells spend it);
         // Picsean's MP-attuned passive (perk 4) keeps 1 per 1.6s.
-        if (player.mp < player.mp_max) {
+        // #1293: Tired counts every other frame, so it refills at half rate.
+        if (player.mp < player.mp_max
+            && (!STATUS_PLAYER_TIRED() || (entity_anim_counter & 1))) {
             u8 thresh = (player.class_id == 3) ? 96 : 144;
             if (++mp_regen >= thresh) {
                 mp_regen = 0;
@@ -2045,38 +2035,19 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // ---- Boss HP bar + room-clear detection in one entity sweep.
     // boss_bar caches HP so polling re-tiles only on change.
     {
-        u8 i, found = 0, alive = 0, boss_i = 0xFF, boss_max = 0;
-        // Walk a pointer: `entities[i]` re-multiplies i by the 28-byte
-        // stride on every access, which made this every-frame sweep ~half
-        // of room_tick in a busy room.
-        const entity_t *se = entities;
-        for (i = 0; i < MAX_ENTITIES; ++i, ++se) {
-            if ((se->flags & EF_ACTIVE) == 0 || se->type != ENT_ENEMY) continue;
-            /* Unkillable Bubbles must never block unsealing or rooms_cleared. */
-            if (se->ai_data[0] == ENEMY_BUBBLE && ENEMY_IS_CLEAR_HAZARD(se)) continue;
-            alive++;
-            if (found) continue;
-            if (se->ai_data[0] == ENEMY_STONE_SENTINEL
-                    || (room_encounter_kind == ENCOUNTER_HUNT
-                        && i == room_encounter_target)) {
-                // ai_data[6] = remembered max HP (set on first boss tick);
-                // 0 on the very first frame, which latches current HP.
-                boss_max = se->ai_data[6];
-                boss_i = i;
-                found = 1;
-            } else if (se->ai_data[0] == ENEMY_DREAD_BELL
-                    && se->ai_data[2] == ENEMY_AUX_BELLWARDEN) {
-                // The late mini-boss has no max-HP byte: latch on sight.
-                boss_i = i;
-                found = 1;
-            }
-        }
+        // One far call (#1075): the SM83 sweep in bank 38 counts the
+        // hostiles (an immortal Bubble never blocks unsealing or
+        // rooms_cleared) and finds the (mini)boss: the first Stone Sentinel
+        // or hunt target, whose ai_data[6] is its remembered max HP (0 on
+        // the first frame, which latches current HP), else the first
+        // Bellwarden, which latches on sight.
+        u8 alive = room_enemy_sweep();
         // The overlay bar is the only enemy HP meter (#556); the WINDOW lane
         // below stays the Will meter through (mini)boss fights. Only a
         // (mini)boss or the hunt's Reaper gets it: regular monsters never
         // show a bar, Corvin's included (#569; the raven-sight reveal is
         // gone).
-        boss_bar_track(boss_i, boss_max);
+        boss_bar_track(room_sweep_boss_i, room_sweep_boss_max);
         // The director resolves at the hostile-count boundary: WAVE can add
         // its second formation before the ordinary zero-enemy clear path,
         // while HOLD and ELITE can release the exits with optional enemies
@@ -2677,8 +2648,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
 void room_draw(void) {
     // While this builds shadow OAM, a VBlank shows the last finished build,
     // never a half-written one (no torn metasprites, #512; oam_guard.c).
-    oam_guard_begin();
-    oam_cap_restore();   // #1028: un-hide what the last cap pass hid
+    oam_cap_begin();     // + un-hide what the last cap pass hid (#1028)
     if (room_world_width > ROOM_VIEW_W_PX
         || room_world_height > ROOM_VIEW_H_PX) {
         if (room_seam_tail) room_seam_tail_tick();   // #755
@@ -2690,7 +2660,12 @@ void room_draw(void) {
             // steps after a checkpoint warp or fast dash.
             camera_follow_ticks = 64;
         }
-        if (camera_follow_ticks) {
+        if (procgen_current_room_is_boss && ARENA_ON) {
+            // A scrolling boss arena (#1301) steers the camera by its
+            // phase table; entities are then projected with it as placed.
+            boss_arena_camera_tick();
+            entity_draw_all();
+        } else if (camera_follow_ticks) {
             // One banked call follows both camera axes and projects every
             // entity. The former split paid three cross-bank calls.
             entity_draw_all_world();
@@ -2713,8 +2688,7 @@ void room_draw(void) {
     // bank 1 above its emergency floor).
     room_draw_overlays();
     if (room_major_reward_pending) room_place_major_reward_icon();
-    oam_cap_apply();     // #1028: at most 10 OBJs on any scanline
-    oam_guard_end();
+    oam_cap_end();       // at most 10 OBJs on any scanline (#1028, #1145)
 
     if (procgen_current_room_is_boss) VBK_REG = 0;
 

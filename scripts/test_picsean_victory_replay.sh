@@ -38,6 +38,11 @@ FRAME_BUDGET="${QUINTRA_VICTORY_FRAME_BUDGET:-60000}"
 # proves the first hold's recorded buttons, idle hold frames included.
 # Hold 11 died in room 212 until #937 taught the bot to step around stage
 # 9's note crawlers on the phase plates (#927).
+# #1161: on one #1145 build hold 3 replayed room 213's phase-switch phrase
+# for 40,000 frames. The plate route turned one pixel short of a plate and
+# the hero (1.75 px a frame) ran onto it, a wrong note every attempt. The
+# route now keeps a frame's travel from the plates; holds 0-11 all win on
+# that build and on main.
 HOLDS="${QUINTRA_VICTORY_HOLDS:-3 11}"
 REPLAY_HOLD="${HOLDS%% *}"
 

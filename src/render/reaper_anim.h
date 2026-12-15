@@ -20,7 +20,8 @@
 // Volley countdown values at or below this show the cast frame.
 #define REAPER_CAST_TICKS    8
 
-// Pose whose tiles are in OBJ 40..55 (render/reaper_gen.c). Below
+// Pose whose tiles are in bank-1 OBJ 40..59 (render/reaper_gen.c, the tall
+// 32x40 body, #1306). Below
 // REAPER_POSE_FOLD the body is standing and the draw may sway its hem.
 extern u8 reaper_loaded;
 

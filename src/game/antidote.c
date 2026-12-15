@@ -43,6 +43,7 @@ u8 antidote_grant(void) BANKED {
 
 void antidote_cure(void) BANKED {
     status_player_cure();
+    status_player_rest();   // #1293: an Antidote also ends Tired
     hud_show_cured();
     sfx_play_reward(SFX_REWARD_MAGIC);
 }

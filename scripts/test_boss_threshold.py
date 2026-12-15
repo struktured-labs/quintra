@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_vram import vram
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, dungeon_direction, dungeon_maze_neighbor,
     dungeon_size,
@@ -136,19 +137,19 @@ def main() -> None:
 
     # The opening sanctuary's real boss neighbor is west; its north return
     # remains ordinary gold.
-    pb.memory[0xFF4F] = 1
-    boss_attr = pb.memory[
+    boss_attr = vram(
+        pb, 1,
         0x9800 + SEALS[boss_direction][0][1] * 32
         + SEALS[boss_direction][0][0]
-    ]
-    return_attr = pb.memory[
+    )
+    return_attr = vram(
+        pb, 1,
         0x9800 + DOORS[return_direction][0][1] * 32
         + DOORS[return_direction][0][0]
-    ]
-    pb.memory[0xFF4F] = 0
-    boss_tiles = tuple(pb.memory[0x9800 + y * 32 + x]
+    )
+    boss_tiles = tuple(vram(pb, 0, 0x9800 + y * 32 + x)
                        for x, y in SEALS[boss_direction])
-    return_tiles = tuple(pb.memory[0x9800 + y * 32 + x]
+    return_tiles = tuple(vram(pb, 0, 0x9800 + y * 32 + x)
                          for x, y in DOORS[return_direction])
     assert boss_tiles == (BGT_BOSS_GATE_L, BGT_BOSS_GATE_R,
                           BGT_BOSS_GATE_TOP, BGT_BOSS_GATE_BOTTOM), (
@@ -185,11 +186,9 @@ def main() -> None:
                     (1 << 0) | (1 << 3) | (1 << 6) | (1 << 7)
                 pb.memory[rs + 28] = (1 << 7) | (1 << 2)
                 set_cardinal_fixture(pb, rs, tilemap, direction)
-                pb.memory[0xFF4F] = 0
-                shown = tuple(pb.memory[0x9800 + y * 32 + x]
+                shown = tuple(vram(pb, 0, 0x9800 + y * 32 + x)
                               for x, y in SEALS[direction])
-                pb.memory[0xFF4F] = 1
-                attrs = tuple(pb.memory[0x9800 + y * 32 + x]
+                attrs = tuple(vram(pb, 1, 0x9800 + y * 32 + x)
                               for x, y in SEALS[direction])
                 assert shown == expected_seal, (
                     f"stage {stage + 1} cell {source} direction {direction} "

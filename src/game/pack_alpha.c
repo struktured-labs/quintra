@@ -7,6 +7,7 @@
 #include "game/entity.h"
 #include "game/pack_alpha.h"
 #include "game/rare_enemy.h"
+#include "game/enemy_curve.h"
 
 void enemy_pack_promote_heir(void) BANKED {
     u8 i, n = 0;
@@ -21,6 +22,6 @@ void enemy_pack_promote_heir(void) BANKED {
     if (n < 3 || !heir) return;
     heir->flags |= EF_ALPHA;
     heir->palette = 0x06;
-    heir->hp = (u8)(heir->hp << 1);
+    heir->hp = ENEMY_HP_DOUBLE(heir->hp);
     heir->damage = (u8)(heir->damage + 1);
 }

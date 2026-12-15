@@ -24,6 +24,10 @@ Checkpoint kinds:
         is the same progression-matched one, and walks through the real door
         into that run's mini-boss cell (test_stage_archetypes.enter_cell).
         Ends like entry: room clear, death, or --boss-frames.
+  hexa  Hexa Dragmar (#1300 baseline). The stage-9 boss checkpoint's hero
+        (that hero's real end-of-run build) goes through the victory page
+        into the sanctum as a qualified run does. Ends on the kill, death,
+        or --boss-frames. Use --stages 9.
 
 Start jitter (#967): before the pilot's first decision each slice idles a
 number of frames drawn from --jitter-span by a hash of (seed, hero, stage,
@@ -71,8 +75,9 @@ SKILLS = ("bot",) + tuple(PROFILES)
 # missing here crashed every balance_rooms fight it landed in (DISARM, the
 # Bubble's A-lock, in stage 6).
 STATUS_NAMES = ("", "poison", "burn", "slow", "stop", "blind", "confusion", "mute",
-                "brittle", "bleed", "curse", "regen", "haste", "inversion", "disarm")
-HARMFUL = set(range(1, 11)) | {14}
+                "brittle", "bleed", "curse", "regen", "haste", "inversion", "disarm",
+                "seal")
+HARMFUL = set(range(1, 11)) | {14, 15}
 PL_WAYGEAR = 44              # player.waygear_owned (test_claw_forms.py)
 BURST_WINDOW = 120
 BURST_SPIKE_FRACTION = 0.4
@@ -212,7 +217,32 @@ def noi_symbols(rom: Path) -> dict[str, int]:
 
 
 MINIBOSS_KINDS = ("warden", "deep_warden")
-KINDS = ("boss", "entry") + MINIBOSS_KINDS
+KINDS = ("boss", "entry") + MINIBOSS_KINDS + ("hexa",)
+
+
+def enter_hexa(env) -> dict:
+    """#1300 baseline: take the stage-9 Void Lord checkpoint's hero (the real
+    end-of-run build for that hero) through the victory page into Hexa
+    Dragmar's sanctum, as a qualified run does (Reaper Cache opened, the
+    companion found). Ends with the core live and the pilot in control."""
+    import test_hexa_dragmar as th
+    assert Path(env.rom).resolve() == th.ROM.resolve(), "hexa slices read rom/working symbols"
+    pb = env.pb
+    pb.button_release("a")
+    th.offer_victory(pb, reaper=True, companion=True)
+    th.skip_to_results(pb)
+    th.enter_sanctum(pb)
+    env._held = 0
+    return env.observe()
+
+
+def hexa_core_hp(env) -> int:
+    """Hexa's core HP, or 0 once the sanctum's fight is over."""
+    a, mem = env.addrs, env.pb.memory
+    if not mem[a["_hexa_boss_active"]]:
+        return 0
+    slot = mem[a["_hexa_core_entity"]]
+    return mem[a["_entities"] + slot * 28 + 14] if slot < 32 else 0
 
 
 def enter_miniboss(env, stage: int, kind: str) -> dict:
@@ -233,7 +263,8 @@ def enter_miniboss(env, stage: int, kind: str) -> dict:
 
 def run_slice(task: dict) -> dict:
     from quintra_pyboy_env import QuintraPyBoyEnv
-    from run_pyboy_checkpoints import controller_action
+    from run_pyboy_checkpoints import (controller_action, door_lip_sidestep,
+                                       steps_out_door)
 
     rom = Path(task["rom"])
     syms = noi_symbols(rom)
@@ -244,6 +275,8 @@ def run_slice(task: dict) -> dict:
         mem = env.pb.memory
         if task["kind"] in MINIBOSS_KINDS:
             obs = enter_miniboss(env, task["stage"], task["kind"])
+        if task["kind"] == "hexa":
+            obs = enter_hexa(env)
         if task.get("will_cap"):
             # #210: force WILL_LEVEL_CAP (1 + Waygear bits 0-2 owned), and
             # with it Wolfkin's Claw Sword form (CLAW_FORM = cap - 1). Other
@@ -263,6 +296,8 @@ def run_slice(task: dict) -> dict:
         kind, cap = task["kind"], task["frames"]
         giants = [e for e in obs["hostiles"] if e["giant"]]
         boss_start = giants[0]["hp"] if giants else 0
+        if kind == "hexa":
+            boss_start = hexa_core_hp(env)
         boss_last = boss_start
         before_bosses = obs["bosses"]
         hp_start = last_hp = hp_min = obs["hp"]
@@ -298,12 +333,25 @@ def run_slice(task: dict) -> dict:
                 max(abs(e["x"] - obs["x"]), abs(e["y"] - obs["y"])) <= 40
                 for e in obs["hostiles"])
             action = human.apply(controller_action(view, frame), threatened)
+            if (kind in MINIBOSS_KINDS and obs["hostiles"]
+                    and steps_out_door(obs, action & 0x0F)):
+                # The pilot's own door guard keeps it in a live room, but a
+                # lapse or a slipped aim replays a stale step past it. A
+                # Warden slice measures the Warden room: walking out handed
+                # the fight to the next cell (stage 3, cell 10 into a
+                # Prism Toggle whose penned inmate never clears).
+                action = (action & ~0x0F) | door_lip_sidestep(obs, action & 0x0F)
             obs, _, terminal, _ = env.step(action, 1)
             frame += 1
             hp, hp_max = obs["hp"], obs["hp_max"]
             boss_alive = any(e["giant"] for e in obs["hostiles"])
             if boss_alive:
                 boss_last = next(e["hp"] for e in obs["hostiles"] if e["giant"])
+            if kind == "hexa":
+                core_hp = hexa_core_hp(env)
+                boss_alive = core_hp > 0
+                if boss_alive:
+                    boss_last = core_hp
             if hp < last_hp:
                 taken = last_hp - hp
                 dmg += taken
@@ -346,8 +394,14 @@ def run_slice(task: dict) -> dict:
             if kind == "boss" and obs["bosses"] > before_bosses:
                 outcome = "cleared"
                 break
+            if kind == "hexa" and hp > 0 and not boss_alive:
+                outcome = "cleared"
+                break
             if hp == 0 or terminal:
+                # A Hexa kill opens the victory page: that is the clear.
                 outcome = "won" if obs["victory"] else "died"
+                if kind == "hexa" and outcome == "won":
+                    outcome = "cleared"
                 break
             if kind == "entry" or kind in MINIBOSS_KINDS:
                 # A mini-boss room is clear only once its Warden is down too.
@@ -366,7 +420,7 @@ def run_slice(task: dict) -> dict:
         row.update(outcome=outcome, frames=frame, dmg_taken=dmg, dmg_dealt=dealt,
                    hits=hits, hp_start=hp_start, hp_end=obs["hp"], hp_min=hp_min,
                    hp_max=obs["hp_max"], boss_hp_start=boss_start,
-                   boss_hp_end=0 if outcome == "cleared" and kind == "boss" else boss_last,
+                   boss_hp_end=0 if outcome == "cleared" and kind in ("boss", "hexa") else boss_last,
                    burst_max_2s=burst_max, burst_spikes=spikes, status_lands=lands,
                    status_harmful=harmful, status_in_boss=in_boss, status_low_hp=low_hp,
                    status_kinds=";".join(f"{k}:{v}" for k, v in sorted(kinds.items())),
@@ -428,7 +482,10 @@ def main() -> int:
         for hero in args.heroes:
             for stage in parse_stages(args.stages):
                 for kind in args.kinds:
-                    src = "entry" if kind in MINIBOSS_KINDS else kind
+                    src = ("entry" if kind in MINIBOSS_KINDS
+                           else "boss" if kind == "hexa" else kind)
+                    if kind == "hexa" and stage != 9:
+                        continue  # Hexa follows the Void Lord: stage-9 heroes only
                     state = args.state_dir / f"quintra-stage-{stage:02d}-{src}-{hero}{suffix}.pyboy"
                     if not state.exists():
                         raise SystemExit(f"missing {state}; run make_stage_states.py first")

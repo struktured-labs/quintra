@@ -31,6 +31,7 @@ from pyboy import PyBoy  # noqa: E402
 from make_stage_states import new_emulator  # noqa: E402
 from quintra_sram import sram_bank, suspend_complete  # noqa: E402
 from quintra_vignettes import mute_after_class_select  # noqa: E402
+from quintra_vram import vram  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc")).resolve()
@@ -98,19 +99,14 @@ def code_hook(pb, s, name, fn):
 
 def snapshot(pb, s):
     m = pb.memory
-    keep = m[0xFF4F]
-    vram = []
-    for bank in (0, 1):
-        m[0xFF4F] = bank
-        vram.append(bytes(m[0x8000:0xA000]))
-    m[0xFF4F] = keep
+    banks = [bytes(vram(pb, bank, 0x8000, 0xA000)) for bank in (0, 1)]
     return {
         "tilemap": bytes(m[s["_room_tilemap"]:s["_room_tilemap"] + ROOM_W * ROOM_H]),
         "entities": bytes(m[s["_entities"]:s["_entities"] + 32 * ENTITY_SIZE]),
         "player": bytes(m[s["_player"]:s["_player"] + PLAYER_STATE_SIZE]),
         "run_state": bytes(m[s["_run_state"]:s["_run_state"] + RUN_STATE_SIZE]),
-        "vram0": vram[0],
-        "vram1": vram[1],
+        "vram0": banks[0],
+        "vram1": banks[1],
         "vbl_ticks": m[s["_g_vbl_ticks"]],
         "audio_lag": (m[s["_g_vbl_epoch"]] - m[s["_audio_vbl_epoch"]]) & 0xFF,
     }

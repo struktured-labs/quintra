@@ -19,6 +19,7 @@ os.environ["QUINTRA_KEEP_EXIT_CONFIRM"] = "1"   # this test owns the prompt
 
 from quintra_topology import STAGE_BOSS_ROOM, VILLAGE_ROOM  # noqa: E402
 from test_will_max import PLAYER, addr, boot, press  # noqa: E402
+from quintra_vram import vram  # noqa: E402
 
 RS = addr("_run_state")
 TILEMAP = addr("_room_tilemap")
@@ -77,8 +78,7 @@ def clear_hostiles(pb):
 
 def bg_tile(pb, x, y):
     ox, oy = pb.memory[BG_ORIGIN_X], pb.memory[BG_ORIGIN_Y]
-    pb.memory[0xFF4F] = 0
-    return pb.memory[0x9800 + ((oy + y) & 31) * 32 + ((ox + x) & 31)]
+    return vram(pb, 0, 0x9800 + ((oy + y) & 31) * 32 + ((ox + x) & 31))
 
 
 def name_on_screen(pb, first_tile):

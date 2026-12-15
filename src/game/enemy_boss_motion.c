@@ -9,6 +9,7 @@
 #include "game/mire_roots.h"
 #include "game/entity.h"
 #include "game/boss_phase.h"
+#include "game/golem_huge.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "render/hud.h"
@@ -85,6 +86,7 @@ static u8 boss_warp_near_player(entity_t *e) {
             || !room_tile_walkable(room_tile_at_px(nx + ext, ny + ext))) continue;
         fx_spawn(SPR_FX_IMPACT, 2, FIX8_TO_INT(e->x) + 8, FIX8_TO_INT(e->y) + 8, 10);
         e->x = FIX8(nx); e->y = FIX8(ny); e->ai_data[7] = 10;
+        entity_refresh_visibility_of(e);    // #1255: never a stale flag
         fx_spawn(SPR_FX_IMPACT, 2, nx + 8, ny + 8, 12);
         return 1;
     }
@@ -122,6 +124,9 @@ void boss_motion_tick(entity_t *e) BANKED {
     // Mini-bosses retain the simpler pursuit behavior; giant stages receive
     // the more theatrical movement language below.
     if (!(e->ai_data[3] & 1)) { boss_chase_tick(e, 3); return; }
+    // #1306: the huge Golem's core is a statue; its fists move from
+    // boss_tick (enemy_ai.c), which runs them through signatures too.
+    if (e->ai_data[2] == GOLEM_SKIN || e->ai_data[2] == HYDRA_SKIN) return;
     if (boss_phase_motion(e)) return;
 
     switch (e->ai_data[2]) {
@@ -140,6 +145,7 @@ void boss_motion_tick(entity_t *e) BANKED {
                 e->state = next;
                 e->x = FIX8(anchor_x[next]);
                 e->y = FIX8(anchor_y[next]);
+                entity_refresh_visibility_of(e);    // #1255
                 e->ai_data[7] = 6;
                 // Leave a reliable half-second punish window even when a
                 // banked update straddles an emulator/video frame boundary.
@@ -238,6 +244,10 @@ void boss_motion_tick(entity_t *e) BANKED {
             e->state = next;
             e->x = FIX8(anchor_x[next]);
             e->y = FIX8(anchor_y[next]);
+            // #1255: the jump recomputes the on-screen flag on this tick.
+            // A flag left from the old anchor kept the core undrawn and
+            // unhittable until the camera next changed sector.
+            entity_refresh_visibility_of(e);
             // Draw hides on the odd value after each decrement. Twelve
             // ticks hide 6 frames (6/36 of the hold). Four ticks hide 2.
             e->ai_data[7] = 4;

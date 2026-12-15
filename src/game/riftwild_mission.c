@@ -3,6 +3,7 @@
 #include <gb/gb.h>
 
 #include "core/types.h"
+#include "game/law_lock.h"
 #include "game/riftwild_mission.h"
 #include "game/run_state.h"
 #include "render/text.h"
@@ -118,4 +119,36 @@ const char *riftwild_seek_line(void) BANKED {
     }
     *dst = 0;
     return seek_line;
+}
+
+// #1147 (called by exit_confirm.c's stage-gate prompt; bank 33 is full):
+// warm law_lock_ensure's cache for the dungeon this gate leads to.
+// Its maze solve (ll_generate, ~25 frames) ran on the first room, behind the
+// black entry veil: the Riftwild -> stage-8 entry showed 58 black frames to
+// Toxic Mire's 30. All it reads is fixed by the run seed and bosses_beaten,
+// but run_state's mission roles still describe the dungeon just cleared;
+// entry (run_state_begin_dungeon) rebuilds them, so do the same here and put
+// the live roles back. A hero who turns away from the gate keeps them.
+void riftwild_gate_prepare_law_lock(void) BANKED {
+    u8 saved[9];
+    saved[0] = run_state.mission_ready;
+    saved[1] = run_state.mission_order;
+    saved[2] = run_state.mission_trial_cell;
+    saved[3] = run_state.mission_sigil_cell;
+    saved[4] = run_state.mission_warden_cell;
+    saved[5] = run_state.mission_waystone_cell;
+    saved[6] = run_state.mission_deep_warden_cell;
+    saved[7] = run_state.mission_deep_switch_cell;
+    saved[8] = run_state.mission_deep_gate_cell;
+    run_state.mission_ready = 0;
+    law_lock_ensure();
+    run_state.mission_ready = saved[0];
+    run_state.mission_order = saved[1];
+    run_state.mission_trial_cell = saved[2];
+    run_state.mission_sigil_cell = saved[3];
+    run_state.mission_warden_cell = saved[4];
+    run_state.mission_waystone_cell = saved[5];
+    run_state.mission_deep_warden_cell = saved[6];
+    run_state.mission_deep_switch_cell = saved[7];
+    run_state.mission_deep_gate_cell = saved[8];
 }

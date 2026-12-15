@@ -12,14 +12,19 @@
 #include "game/player.h"
 #include "game/room.h"
 
+// The box is probed every 6 px (x and y + 1, 7, 13): its four corners are
+// 12 px apart, so a one-tile pillar between them passed, and a Leech shaken
+// loose beside a pillar column was put inside it, where it can never step
+// out (lane1 QA sweep, rime room 32, seed 0x0BADF00D).
 static u8 leech_release_place(entity_t *e, i16 nx, i16 ny) {
+    u8 dx, dy;
     if (nx < 8 || ny < 8
         || nx + 13 >= (i16)room_world_width
         || ny + 13 >= (i16)room_world_height) return 0;
-    if (!room_tile_walkable(room_tile_at_px(nx + 1,  ny + 1))
-        || !room_tile_walkable(room_tile_at_px(nx + 13, ny + 1))
-        || !room_tile_walkable(room_tile_at_px(nx + 1,  ny + 13))
-        || !room_tile_walkable(room_tile_at_px(nx + 13, ny + 13))) return 0;
+    for (dy = 1; dy <= 13; dy += 6)
+        for (dx = 1; dx <= 13; dx += 6)
+            if (!room_tile_walkable(room_tile_at_px(nx + dx, ny + dy)))
+                return 0;
     e->x = FIX8(nx);
     e->y = FIX8(ny);
     return 1;

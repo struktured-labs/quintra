@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,6 +56,7 @@ def sym(name):
 
 PLAYER = sym("player")
 RUN_STATE = sym("run_state")
+RUN_CLOCK_FRACTION = sym("room_run_clock_fraction")
 ENTITIES = sym("entities")
 SCREEN = sym("loop_current_screen")
 TILEMAP = sym("room_tilemap")
@@ -114,8 +116,7 @@ def companions(pb):
 
 
 def obj_tile(pb, tile):
-    pb.memory[0xFF4F] = 0
-    return bytes(pb.memory[0x8000 + tile * 16 + i] for i in range(64))
+    return bytes(vram(pb, 0, 0x8000 + tile * 16, 0x8000 + tile * 16 + 64))
 
 
 def clear_board(pb):
@@ -294,6 +295,13 @@ def test_ask(pb, follower):
     before_cooldown = (pb.memory[RUN_STATE + RS_COMPANION_COOLDOWN]
                        & COMPANION_COOLDOWN_MASK)
     old_timer = get16(pb, RUN_STATE + RS_RUN_TIMER)
+    # Count only the second added here (#1075). The follower spends
+    # run_timer - ai_data[2] seconds; a natural second it has not yet seen,
+    # or one rolling over in these 4 frames, would be spent too (20->18), at
+    # a phase that moves with build and loop speed. Sync its stamp, and
+    # start the window at the top of a second.
+    pb.memory[follower + 19] = old_timer & 0xFF
+    pb.memory[RUN_CLOCK_FRACTION] = 0
     put16(pb, RUN_STATE + RS_RUN_TIMER, (old_timer + 1) & 0xFFFF)
     tick(pb, 4)
     state = pb.memory[RUN_STATE + RS_COMPANION_COOLDOWN]

@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import test_b_item_picker as B
+from quintra_vram import vram
 
 OUT = Path(os.environ.get("QUINTRA_PACK_SLOTS_OUT", str(B.ROOT / "tmp" / "pack-slots")))
 OUT.mkdir(parents=True, exist_ok=True)
@@ -42,10 +43,7 @@ def oam(pb, i):
 
 def cell_attr(pb, slot):
     col, row = 2 + (slot & 7) * 2, 2 + (2 if slot & 8 else 0)
-    vbk = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 1
-    pal = pb.memory[B.map_base(pb) + row * 32 + col] & 7
-    pb.memory[0xFF4F] = vbk
+    pal = vram(pb, 1, B.map_base(pb) + row * 32 + col) & 7
     return pal
 
 
