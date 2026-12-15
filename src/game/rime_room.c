@@ -456,7 +456,7 @@ void rime_tick(void) BANKED {
         && (hero_hits(PX(RIME_PED_FOYER_X), PY(RIME_PED_FOYER_Y), 16, 16)
             || hero_hits(PX(RIME_PED_VAULT_X), PY(RIME_PED_VAULT_Y), 16, 16))) {
         rime_charge = 1;
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_STEP);
     }
 
     if (inside && fty == WY(RIME_GOAL_Y)

@@ -464,7 +464,7 @@ screen_id_t dialog_tick(u8 keys, u8 pressed) {
         return SCREEN_SELF;
     }
     if (pressed & (J_A | J_B | J_START)) {
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_CONFIRM);
         room_request_resume();
         return SCREEN_ROOM;
     }

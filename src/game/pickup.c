@@ -1043,7 +1043,8 @@ u8 pickup_check_player_collision(void) BANKED {
                     }
                     // Permanent build growth has a forged relic voice; hearts,
                     // currency, MP, Sigils, and temporary Surges each differ.
-                    sfx_play_reward(SFX_REWARD_RELIC);
+                    // A heart container and a key tool have their own (#1296).
+                    sfx_play_item(entities[i].ai_data[1]);
                     if (entities[i].ai_data[5] == 0xB1) {
                         run_state.riftwild_flags |= 0x20;
                         room_start_major_reward(PICKUP_FARFOLD_RELIC, entities[i].ai_data[1]);
@@ -1215,7 +1216,7 @@ u8 pickup_check_player_collision(void) BANKED {
                         any = 1;
                         continue;
                     }
-                    sfx_play_reward(SFX_REWARD_RELIC);
+                    sfx_play_cue(SFX_CUE_SECRET);   // a secret's relic (#1296)
                     room_start_major_reward(PICKUP_HOLLOW_RELIC, item_id);
                     break;
                 }

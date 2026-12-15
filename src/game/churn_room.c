@@ -340,7 +340,7 @@ void churn_tick(void) BANKED {
     if (inside && !rime_charge && !room_freeze_beats
         && hero_hits(PX(CHURN_PED_X), PY(CHURN_PED_Y), 16, 16)) {
         rime_charge = 1;
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_STEP);
         // The freeze is one of three ways through (churn_room.h): the door
         // also opens by timing it or by silencing the turret. Say so, so
         // the pedestal does not read as the required tool (#1265).

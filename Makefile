@@ -447,6 +447,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_damage_hud.py
 	uv run --quiet --with pyboy python scripts/test_corvin_hp_bar.py
 	uv run --quiet --with pyboy python scripts/test_heart_pickup.py
+	uv run --quiet --with pyboy python scripts/test_pickup_sfx.py
 	$(PYBOY_RUN) scripts/test_text_plus.py
 	$(PYBOY_RUN) scripts/test_hud_hearts_agree.py
 	$(PYBOY_RUN) scripts/test_pickup_reachability.py
