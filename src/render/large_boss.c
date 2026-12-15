@@ -7,6 +7,7 @@
 #include "game/player.h"
 #include "game/mire_roots.h"
 #include "game/golem_huge.h"
+#include "game/boss_arena.h"
 
 u8 large_boss_index = 255;
 u8 large_boss_oam_base, large_boss_oam_y, large_boss_oam_rows;
@@ -26,6 +27,9 @@ u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED {
 u8 large_boss_contact(const entity_t *boss) BANKED {
     i16 x=boss->x+4,y=boss->y+4;
     u8 w=24,h=24;
+    // A part body (#1301): its own world boxes. Dispatched here, not in
+    // the contact walk, so that walk keeps main's code.
+    if (ARENA_BODY) return boss_arena_touches_player();
     if(boss->ai_data[2]==GOLEM_SKIN) return golem_huge_contact();
     if(boss->ai_data[2]==4) {y-=6;h=36;}
     else {x-=6;w=36;}
@@ -39,6 +43,9 @@ u8 large_boss_draw(u8 oam) BANKED {
     entity_t *e;
     u8 i, width, height, tile=40, pal;
     i16 x,y;
+    // A part body (#1301) draws its own parts. Dispatched here, not in the
+    // entity draw pass, so that pass keeps main's code.
+    if (ARENA_BODY) return boss_arena_body_draw(oam);
     if (large_boss_index==254) {
         large_boss_index=255;
         for(i=0;i<MAX_ENTITIES;++i) {

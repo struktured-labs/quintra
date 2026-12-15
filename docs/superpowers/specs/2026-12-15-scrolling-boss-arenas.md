@@ -1,6 +1,6 @@
 # Scrolling multi-screen boss arenas (#1301)
 
-Status: step 1 (arena camera) implemented in this branch. Steps 2-4 are planned.
+Status: step 1 (arena camera) merged in #1317; step 2 (part bodies) in this branch. Steps 3-4 are planned.
 
 Carmelo (Dec 14) wants bosses bigger than one room: the arena scrolls with the
 hero, and the body spans more than one screen. Hexa Dragmar (#1300) comes
@@ -60,16 +60,74 @@ Colossus fight. It covers follow and its clamps, a Y lock in a 248-tall world,
 focus framing both ways round, a dead focus, the hand-back to the plain follow,
 the per-tick step limit and speed, and the boss bar's fixed position.
 
-## Step 2: world-space body parts (planned)
+## Step 2: world-space part bodies (`boss_arena.c`)
 
-A ROM part table per boss:
+A part body is a giant Colossus anchor (`ENEMY_STONE_SENTINEL`,
+`ai_data[3] & 1`) whose body is a ROM table of parts:
 
-- BG stamp regions, painted once into the 31x31 map. Body tiles stay walkable.
-- OBJ parts, each with a world offset, size and hitbox.
+| field | meaning |
+|---|---|
+| `ox`, `oy` (i16) | the part's top-left, world px from the anchor; past one screen is fine |
+| `cols`, `rows` | 8x8 cells; the part's box is `cols*8 x rows*8` |
+| `tile` | first cell's OBJ tile (VRAM bank 1); cells run row-major |
+| `flags` | `PART_HURT`: player shots strike it; `PART_TOUCH`: it hurts the hero |
 
-OBJ parts are drawn with the camera subtracted, into a reserved OAM range the
-line cap keeps. Part hit-tests run in world space and ignore `EF_ON_SCREEN`,
-so a part that is off-screen at spawn can still be hit and still acts.
+API: `boss_arena_body_begin(slot, body_id)`, `boss_arena_body_end()`.
+`ARENA_PART_LIVE` (a bit per part) drops a broken part; `ARENA_HIT_PART`
+names the part the last hit struck, for the consumer's damage rules.
+
+**Zero cost outside a boss fight; the hot walks keep main's code.** The body
+rides the existing large-boss identity (`large_boss_index`). Every branch it
+needs already runs only for the large boss: shot overlap, body contact, the
+draw, the line cap (cells drawn before `oam_cap_gen_lo` are never hidden), the
+boss projectile budget, and the boss exemptions in magic, Will and the vortex.
+
+The dispatches sit in large-boss-only callees, never in the per-shot or
+per-entity walks. A first cut that tested `ARENA_BODY` at the call sites
+changed SDCC's register allocation for all of `combat_scan_one`, and the
+stage-4 Wolfkin arena went from 1.212 to 1.228 frames a pass
+(`test_arena_frame_time` caps it at 1.22). Where each dispatch sits now:
+
+- `boss_box_overlap` is a two-line wrapper. It passes a body's shots through,
+  and its box test (`boss_box_test`) compiles exactly as main's.
+- `combat_apply_player_shot_hit` runs only on a hit. It drops a passed shot
+  that strikes no live `PART_HURT` part.
+- `large_boss_contact` and `large_boss_draw` each test `ARENA_BODY` first.
+- `combat_scan_one`, `combat_resolve_ordinary`, `combat_resolve` and both
+  `entity_draw_all` variants compile instruction for instruction as on main.
+
+The arena worst is 1.217 (1.218 once rebased on #1314).
+
+**Live off-screen.** `boss_arena_body_begin` sets the anchor's
+`EF_ON_SCREEN`, and while the body is live the sector refresh and the
+per-body refresh leave it alone. A consumer may still clear the flag for an
+untargetable window. So a part out of
+view is still struck (player shots live to the world edge, not the view)
+and still hurts, and the anchor's AI keeps running. Each part is drawn cell
+by cell with the camera subtracted; a cell out of view, or over the HUD
+window (OAM y 152 and up), is skipped and takes no OAM.
+
+**Repair.** A room render resets `large_boss_index` to its rescan marker
+(254, `large_boss_reset`); the body keeps its own slot (`ARENA_BODY_SLOT`)
+and restores it on the next draw.
+
+State: `reach_queue + 668..671` (body, live mask, hit part, slot). Those bytes
+sit past the Riftwild fit maps (..667) and before the flood's pointers
+(672..), so nothing else in the scratch writes them. Every room build clears
+`ARENA_BODY` anyway.
+
+Test: `scripts/test_boss_arena_body.py` drives `ARENA_BODY_TEST` (a core,
+an arm a screen east, a touch-only tail) on the stage-1 Colossus while the
+step-1 camera scrolls. It covers:
+
+- drawing cell for cell, with the core and the arm each in and out of view;
+- the anchor staying live with the camera far east;
+- strikes on the arm in view and on the core out of view;
+- shots passing the touch-only tail and a broken arm;
+- the touch rules;
+- the rescan repair.
+
+Eight mutants each turn it red.
 
 ## Step 3: off-screen threat cues (planned)
 

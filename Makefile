@@ -307,6 +307,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_phase_switch.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_facet_ram.py
 	uv run --quiet --with lupa python scripts/test_bot_prism_strike.py
+	uv run --quiet --with lupa python scripts/test_bot_quantum_route.py
 	uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py
 	uv run --quiet --with lupa python scripts/test_bot_bubble_reaper.py
 	uv run --quiet --with lupa python scripts/test_bot_lane_clear.py
