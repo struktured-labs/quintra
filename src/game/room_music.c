@@ -4,6 +4,7 @@
 
 #include "audio/music.h"
 #include "core/types.h"
+#include "game/enemy_new_ai.h"
 #include "game/run_state.h"
 #include "game/procgen.h"
 #include "game/dungeon_director.h"
@@ -130,6 +131,9 @@ void room_load_dynamic_fx_identity(void) BANKED {
     }
     if (serpent_tail_active) serpent_body_reset();
     room_refresh_player_appearance(0);
+    // A civic atlas load since the room's spawns (this field load, or the
+    // Pack screens before a resume) covered live specialists at 208..223.
+    if (actor_window_stale) actor_window_reprime();
 }
 
 void play_stage_music(void) BANKED {

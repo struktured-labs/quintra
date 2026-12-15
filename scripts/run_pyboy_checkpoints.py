@@ -31,7 +31,7 @@ DIR_ACTIONS = (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT)
 # screen-scale Colossus projections.
 WALKABLE = {1, 3, 7, *range(9, 21), 23, 31, 33, 34, 35, 36,
             *range(40, 55), *range(55, 64), 96, *range(105, 108),
-            *range(111, 123)}
+            *range(111, 124)}   # notes, pressed switch, dormant source
 FULL_BODY_BLOCKERS = {21, 25, 28, 29, 30}
 ENTRY_STATE_RE = re.compile(
     r"quintra-stage-(\d{2})-entry-([a-z]+)(-easy)?\.pyboy$")
