@@ -688,8 +688,9 @@ fn reaper_scythe(g: &mut Grid, pose: u8) {
         }
         _ => {
             // Haft stays on the cloak's right edge so the blade does not
-            // cross the eyes. It stops at row 23: rows 24..31 are the hem
-            // every standing pose shares with the sway frame.
+            // cross the eyes. It stops at row 23, above the hem every
+            // standing pose shares with the sway frame (rows 24..31 of the
+            // 32x32 body, rows 32..39 of the tall one).
             reaper_haft(g, 6, 26, 23, 26);
             reaper_crescent(g, &[
                 (2, 20, 30), (3, 19, 22), (3, 28, 31), (4, 20, 21), (4, 29, 30),
