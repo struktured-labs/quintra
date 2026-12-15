@@ -188,6 +188,7 @@ scripts/test_oath_continue.py
 scripts/test_odd_monsters.py
 scripts/test_ooze_cycle.py
 scripts/test_ooze_split_clear.py
+scripts/test_ooze_merge_wall.py
 scripts/test_opening_dynamics.py
 scripts/test_opening_projectiles.py
 scripts/test_overworld.py
