@@ -4,6 +4,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "core/rng.h"
+#include "game/boss_arena.h"
 #include "game/stage_perk.h"
 #include "game/dungeon_director.h"
 #include "game/room_caps.h"
@@ -544,6 +545,7 @@ void procgen_generate_room_body(void) BANKED {
     u8 room_was_visited = (!run_state.world_mode && !is_town)
         ? run_state_dungeon_cell_visited(run_state_dungeon_cell()) : 1;
     procgen_current_room_is_boss = is_boss_room;
+    ARENA_ON = 0;   // a scrolling boss arena (#1301) begins with its boss
     // Resolve every progression role against the seed-folded maze before a
     // room shape, enemy, puzzle, or lore fixture asks what this cell means.
     mission_graph_ensure();

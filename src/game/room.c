@@ -43,6 +43,7 @@ void new_monsters_foyer_warp(void) BANKED;
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/procgen.h"
+#include "game/boss_arena.h"
 #include "game/projectile.h"
 #include "game/wolfkin_sword.h"
 #include "game/wolfkin_max.h"
@@ -2650,7 +2651,12 @@ void room_draw(void) {
             // steps after a checkpoint warp or fast dash.
             camera_follow_ticks = 64;
         }
-        if (camera_follow_ticks) {
+        if (procgen_current_room_is_boss && ARENA_ON) {
+            // A scrolling boss arena (#1301) steers the camera by its
+            // phase table; entities are then projected with it as placed.
+            boss_arena_camera_tick();
+            entity_draw_all();
+        } else if (camera_follow_ticks) {
             // One banked call follows both camera axes and projects every
             // entity. The former split paid three cross-bank calls.
             entity_draw_all_world();
