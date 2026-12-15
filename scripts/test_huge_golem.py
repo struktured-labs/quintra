@@ -31,7 +31,9 @@ def array(name):
 
 
 TMAP, TATTR = array("gh_torso_map"), array("gh_torso_attr")
-SCRATCH = addr("_reach_queue") + 642
+SCRATCH = addr("_reach_queue") + int(re.search(
+    r"SCRATCH_GOLEM\s+\(\(u8 \*\)reach_queue \+ (\d+)\)",
+    (ROOT / "src/game/spawn_reach.h").read_text()).group(1))
 FX, FY, FH, FS, FT = range(5)
 REST, TRACK, DROP, LANDED, RETURN, SWEEP = range(6)
 LANDED_TICKS, HURT_LANDED = 36, 6
