@@ -58,6 +58,17 @@ void trap_prepare_room(void) BANKED;
 // (feet_tile) is on a pit. Returns 1 when the fall kills.
 u8 trap_room_tick(u8 feet_tile) BANKED;
 
+// Trap pits are 2x2 holes drawn from one flipped quarter (TRAP_PIT_ATTR).
+// Seam streams run near the frame budget, so a wide-field line gets its
+// pit flips in a second pass, only while this room has pits: a test on
+// every streamed tile cost a seam step (test_continuous_districts). A boss
+// room never has pits; its arena camera shares the trap bytes, so its
+// count is not read there. Needs game/procgen.h.
+#define TRAP_PITS_LIVE() (!procgen_current_room_is_boss && trap_pit_count)
+// tiles/attrs: one hardware BG line (32 cells, rotated by the BG origin).
+// `line` is that row's logical y, or the column's logical x when `column`.
+void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
+
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \
     || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_HOOK)))

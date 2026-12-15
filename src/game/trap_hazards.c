@@ -279,7 +279,7 @@ static void trap_wall_tick(void) {
 static u8 traps_allowed(void) {
     u8 local;
     // Only the scrolling 31x31 dungeon fields (every combat and objective
-    // cell) host traps: tiles_area.c flips the pit quarters there, and the
+    // cell) host traps: trap_pit_flips flips the pit quarters there, and the
     // compact renderer (room_render.c, a full bank) has no pit attributes.
     if (!procgen_current_room_is_large
         || run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter)
@@ -404,4 +404,14 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
         trap_safe_y = player.y;
     }
     return 0;
+}
+
+void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
+    u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
+    for (i = 0; i < 32; ++i) {
+        u8 p = (u8)((i + rotate) & 31);
+        if (tiles[p] == BGT_PIT)
+            attrs[p] = column ? TRAP_PIT_ATTR(line, i)
+                              : TRAP_PIT_ATTR(i, line);
+    }
 }
