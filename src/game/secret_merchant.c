@@ -478,7 +478,7 @@ static void drink(u8 code) {
         hud_redraw_hp();
         hud_show_heal(2);
     }
-    if (tonic_cures(k)) { status_player_cure(); hud_show_cured(); }
+    if (tonic_cures(k)) { status_player_cure(); status_player_rest(); hud_show_cured(); }
     if (mp) {
         player.mp = (u8)(player.mp + mp);
         if (player.mp > player.mp_max) player.mp = player.mp_max;
