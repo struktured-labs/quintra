@@ -53,6 +53,7 @@ void magic_convergence(u8 raw) BANKED;
 void secondary_cooldown_tick(void) BANKED;
 void stage_event_resolve_fall(void) BANKED;
 #include "game/puzzle.h"
+#include "game/puzzle_spawner.h"
 #include "game/bomb_wall.h"
 #include "game/vignette.h"
 #include "game/room.h"
@@ -689,6 +690,10 @@ static u8 attr_for_tile(u8 t) {
         case BGT_POT:
         case BGT_SWITCH:
         case BGT_SWITCH_PRESSED: return BGPAL_DOOR; // gold-ish, reads as interactive
+        // Spawn sources draw from VRAM bank 1 (#1337); slides and the crate
+        // repaint read this table, not room_render's.
+        case BGT_SPAWN_LIVE:    return BGA_SPAWN_LIVE;
+        case BGT_SPAWN_DORMANT: return BGA_SPAWN_DORMANT;
         case BGT_CRYSTAL:
         case BGT_PORTAL:
         case BGT_WILD_FLOWER:
@@ -1081,6 +1086,7 @@ void room_enter(void) {
         room_resume_flag = 0;
         room_refresh_shop_wares();
         room_load_dynamic_fx_identity();
+        puzzle_spawner_resume_art();
         // That reload puts the odd shot art back over the bar's bank-1
         // tiles (245..250); hide the bar so the next sweep re-uploads it.
         boss_bar_on = 0;

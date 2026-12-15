@@ -3,6 +3,7 @@
 
 #include "core/types.h"
 #include "render/tiles.h"
+#include "game/run_state.h"
 #include "render/sprites_gen.h"
 
 #include "render/large_boss.h"
@@ -450,7 +451,6 @@ void tiles_load_dungeon_bg(void) BANKED {
     set_bkg_data(BGT_DOOR,    1, bgt_door_frame);
     set_bkg_data(BGT_DOOR_LOCKED, 1, bgt_door_locked);
     set_bkg_data(BGT_ARROW_TRAP, 1, bgt_arrow_trap);
-    set_bkg_data(BGT_PIT, 1, bgt_pit_quarter);
     set_bkg_data(BGT_FLOOR2,  1, bgt_floor_crack);
     set_bkg_data(BGT_FLOOR3,  1, bgt_floor_pebble);
     set_bkg_data(BGT_PILLAR,  1, bgt_pillar);
@@ -477,6 +477,13 @@ void tiles_load_dungeon_bg(void) BANKED {
     set_bkg_data(BGT_WILD_STUMP,  1, bgt_wild_stump);
     set_bkg_data(BGT_GATE_BOULDER, 5, bgt_gate_tiles[0]);
     set_bkg_data(BGT_WILD_MUD, 6, bgt_wild_climate[0]);
+    // The pit quarter lives in VRAM bank 1 (BGT_PIT), whose tile 5 the
+    // Riftwild atlas owns outdoors; every dungeon room entry restores it.
+    if (!run_state.world_mode) {
+        VBK_REG = 1;
+        set_bkg_data(BGT_PIT, 1, bgt_pit_quarter);
+        VBK_REG = 0;
+    }
 }
 
 // Colossus rooms need a different texture hierarchy from ordinary dungeon

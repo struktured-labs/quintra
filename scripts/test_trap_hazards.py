@@ -21,7 +21,7 @@ from pathlib import Path
 from test_stage_archetypes import ROM, RS, generated_room
 from test_stage_events import PL, addr, clear_entities, put16, world_tile
 
-BGT_FLOOR, BGT_SPIKES, BGT_PIT, BGT_ARROW_TRAP = 1, 31, 123, 125
+BGT_FLOOR, BGT_SPIKES, BGT_PIT, BGT_ARROW_TRAP = 1, 31, 5, 125
 PHOENIX_THREAD = 33
 INV = PL + 24
 TRAP = addr("_reach_queue") + 642

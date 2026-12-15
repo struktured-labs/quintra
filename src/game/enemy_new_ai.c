@@ -15,6 +15,7 @@
 #include "game/entity.h"
 #include "game/lattice_guards.h"
 #include "game/basilisk_place.h"
+#include "game/pickup.h"
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/puzzle.h"
@@ -26,6 +27,7 @@
 #include "render/hud.h"
 #include "render/tiles.h"
 #include "render/enemy_shot_art.h"
+#include "render/caster_fx_art.h"
 #include "game/basilisk_beam_art.h"
 #include "content.h"
 
@@ -50,7 +52,7 @@ static u8 beam_lane[4];
 static u8 ley_n, ley_k, ley_flush, ley_art_want, ley_art_have;
 /* Resident bank-1 OBJ art: 0 none, 1..3 basilisk tier + blast, 4 blast only.
    Cleared on room entry (vignettes and bosses reuse those tiles). */
-static u8 bas_art_have;
+u8 bas_art_have;   // read by caster_fx_art.h's cfx_loaded (#1304)
 
 
 /* Laser art (#322): ley_art_want 0 means no beam art, and nothing is
@@ -372,6 +374,7 @@ static void bas_art_need(u8 want) {
     if (bas_art_have == want || (want == 4 && bas_art_have)) return;
     // A tier's fire pose overwrites the enemy shot shapes (#508).
     if (want != 4) eshot_shapes_off();
+    caster_fx_off();  // the caster FX art shares tiles 26-29 (#1304)
     basilisk_art_load(want == 4 ? 0xFF : (u8)(want - 1));
     bas_art_have = want;
 }
@@ -1019,6 +1022,11 @@ void new_monsters_post_spawn(void) BANKED {
     confusion_swirl_live = 0;
 
     if (sun_lattice_room()) lattice_keep_guards();
+    // The spawns above primed their own frames over any earlier civic
+    // upload. The court check is a flag test: puzzle rooms are frame-phase
+    // sensitive (test_pilot_puzzle_rooms, test_ferry_room).
+    actor_window_stale = 0;
+    if (wayfarer_in_room) wayfarer_claim_window();
     despawn_extra(ENEMY_VEIL_MAGUS, 2);
     despawn_extra(ENEMY_ZAG_DART, 2);
     despawn_extra(ENEMY_HEX_WALKER, 3);
@@ -1047,6 +1055,8 @@ void new_monsters_post_spawn(void) BANKED {
     }
     // Enemy shot shapes borrow the Basilisk's bank-1 fire tiles (#508).
     eshot_room_enter(bas_art_have);
+    // The casters' FX art borrows the blast's tiles 26-29 (#1304).
+    caster_fx_room_enter(bas_art_have);
 
     if (!count_id(ENEMY_BANE_BRUTE)) return;
     for (i = 0; i < MAX_ENTITIES; ++i)

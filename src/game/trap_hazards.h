@@ -8,7 +8,8 @@
 
 // Pits are 2x2 holes. Their top-left tile sits on an even column and row,
 // so one quarter tile drawn with CGB X/Y flips makes the whole rimmed hole.
-#define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_FLOOR \
+// The quarter lives in VRAM bank 1 (0x08, see BGT_PIT).
+#define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_FLOOR | 0x08u \
     | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
 
 #define TRAP_PIT_MAX  3
