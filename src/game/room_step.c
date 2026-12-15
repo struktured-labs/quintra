@@ -10,6 +10,7 @@
 #include "game/waygear.h"
 #include "game/puzzle.h"
 #include "render/tiles.h"
+#include "game/golem_huge.h"
 
 static u8 step_hidden_walk_at(u8 tx, u8 ty) {
     return room_hidden_secret_kind == HIDDEN_SECRET_WALK
@@ -71,6 +72,8 @@ static u8 body_row_clear(i16 x, i16 py, u8 cols) {
 u8 room_player_step_allowed(i16 nx, i16 y) BANKED {
     u8 c0, c1, c2, cols;
     if (!room_player_position_in_bounds(nx, y)) return 0;
+    // #1306: the huge Golem's statue is a wall (golem_huge.h).
+    if (GOLEM_STATUE_BLOCKS(nx, y)) return 0;
     c0 = (u8)((u16)(nx + 2) >> 3);
     c1 = (u8)((u16)(nx + 8) >> 3);
     c2 = (u8)((u16)(nx + 13) >> 3);

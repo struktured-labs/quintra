@@ -4,8 +4,10 @@
 #include "game/powerup.h"
 #include "audio/boss_voice.h"
 #include "render/large_boss.h"
+#include "game/golem_huge.h"
 
 u8 large_boss_contact(const entity_t *boss) BANKED;
+u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/antidote.h"
@@ -466,6 +468,9 @@ static u8 boss_box_overlap(const entity_t *shot, const entity_t *boss) {
     u8 hb = shot->hitbox, s;
     u8 tall = (u8)(boss->ai_data[2] == 4);
     u16 d;
+    // #1306: the huge Golem is hit anywhere on its statue (golem_huge.h).
+    if (boss->ai_data[2] == GOLEM_SKIN)
+        return large_boss_shot_overlap(shot, boss);
     s = (u8)(hb >> 4);
     d = (u16)(shot->x - boss->x) + s;
     d = tall ? (u16)(d - 5) : (u16)(d + 3);          // - 1 - (+4 or -4)

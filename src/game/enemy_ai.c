@@ -22,6 +22,7 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/boss_phase.h"
+#include "game/golem_huge.h"
 #include "game/mire_roots.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -564,7 +565,14 @@ static void boss_tick(entity_t *e) {
     // The old shared four-shot riftbreak has become nine authored, warned
     // screen-shaping attacks. The banked dispatcher owns its countdown and
     // freezes ordinary movement/volleys until the announced geometry fires.
-    if (colossus_signature_tick(e)) return;
+    {
+        u8 busy = colossus_signature_tick(e);
+        // #1306: the huge Golem's fists keep moving through a signature;
+        // they only hold back a new attack until it has fired.
+        if ((e->ai_data[3] & 1) && e->ai_data[2] == GOLEM_SKIN)
+            golem_huge_tick(busy);
+        if (busy) return;
+    }
 
     boss_motion_tick(e);
 

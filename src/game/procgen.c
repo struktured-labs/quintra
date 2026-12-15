@@ -28,6 +28,7 @@
 #include "render/large_boss.h"
 #include "content.h"
 #include "game/boss_rush.h"
+#include "game/golem_huge.h"
 
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
 // and Easy); the average-tier pilot could not win them.
@@ -1451,7 +1452,7 @@ void procgen_generate_room_body(void) BANKED {
             {
                 u8 idx = enemy_spawn(ENEMY_STONE_SENTINEL, (ROOM_W / 2) - 2, (ROOM_H / 2) - 2);
                 if (idx != 0xFF) {
-                    large_boss_index = (skin == 3 || skin == 4 || skin == 7) ? idx : 255;
+                    large_boss_index = (skin == 3 || skin == 4 || skin == 6 || skin == 7) ? idx : 255;
                     entities[idx].sprite_tile = boss_sprite_for_stage(skin);
                     entities[idx].palette     = boss_palette_for_stage(skin);
                     // Crystal's stationary tutorial Colossus keeps the
@@ -1463,6 +1464,7 @@ void procgen_generate_room_body(void) BANKED {
                     entities[idx].hitbox      = (skin == 0) ? (u8)0xFF : (u8)0xDD;
                     entities[idx].ai_data[3]  = 1;              // giant flag
                     entities[idx].ai_data[2]  = skin;          // boss attack pattern
+                    if (skin == GOLEM_SKIN) golem_huge_spawn(&entities[idx]);
                     if (skin == 0) {
                         // Begin in the middle Crystal well. Its movement bank
                         // subsequently jumps among x=24/96/176 across the

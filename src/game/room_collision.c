@@ -14,6 +14,7 @@
 #include "render/tiles.h"
 #include "game/puzzle.h"
 #include "game/run_state.h"
+#include "game/golem_huge.h"
 #include "zelda_overworld.h"
 
 // player.x+16 > e->x && e->x+w > player.x is -w < dx < 16, which is one
@@ -139,6 +140,9 @@ u8 room_player_position_clear(i16 x, i16 y) BANKED {
     if (x < 0 || y < 0
         || x > (i16)(room_world_width - 16)
         || y > (i16)(room_world_height - 16)) return 0;
+    // #1306: the huge Golem's statue is a wall to the hero (its tiles are
+    // drawn straight to VRAM, so the tile probes below never see it).
+    if (GOLEM_STATUE_BLOCKS(x, y)) return 0;
     // The 12 probes: feet at y+8/y+15 must be walkable, the body at y/y+7
     // must not be a pillar or block, each at x+2/x+8/x+13. Inside the compact
     // map each row pointer replaces three tile lookups, and a repeated row is
