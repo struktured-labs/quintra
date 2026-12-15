@@ -1562,9 +1562,9 @@ void procgen_generate_room_body(void) BANKED {
                 clear_reach_marks_local();
             }
         } else if (is_shop) {
-            // MERCHANT room: four readable wares, no enemies. Recovery and a
-            // class-attuned sealed relic remain familiar anchors; separate
-            // build and tactical shelves guarantee an actual run decision.
+            // MERCHANT room: four readable wares, no enemies. Recovery is
+            // the familiar anchor; separate build and tactical shelves
+            // guarantee an actual run decision.
             {
                 u8 build = pickup_dungeon_featured_ware(0);
                 u8 tactical = pickup_dungeon_featured_ware(1);

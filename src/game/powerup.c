@@ -186,8 +186,9 @@ void pickup_roll_drop(fix8_t x, fix8_t y) BANKED {
         else if (r < DROP_WILDCARD_END) pickup_spawn_wildcard(x, y);
         else if (r < DROP_CAPSULE_END) powerup_roll_capsule(x, y);
         else if (r < DROP_ROULETTE_END) powerup_roll_roulette_drop(x, y);
-        else if (r < DROP_ROULETTE_END + 13 && STAGE_PERK_HAS(STAGE_PERK_TITHE))
-            pickup_spawn(PICKUP_HEART_HALF, x, y);   // Red Tithe (#256)
+        // Red Tithe (#256) keeps its 187..199 slice of the nothing band.
+        else if (r >= 187 && r < 200 && STAGE_PERK_HAS(STAGE_PERK_TITHE))
+            pickup_spawn(PICKUP_HEART_HALF, x, y);
     }
 }
 
