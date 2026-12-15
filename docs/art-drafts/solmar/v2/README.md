@@ -15,7 +15,7 @@ Claude Opus + GPT-5.5 judge panel. Config: `solmar_v2.yaml`; every candidate: `c
   the v1 judges flagged busy faces and frills.
 - **unlike**: silhouette IoU at most 0.86 against each of the five v1 picks.
 
-**Result: 1 pick passes the dragon gate, 3 are near misses.** 4 runs, 176 renders, about $15:
+**Result: 1 pick passes the dragon gate, 3 are near misses.** 4 runs, 164 renders (incl. 4 refines), $14.21:
 
 | run | change | pass gates | read as dragon |
 |---|---|---|---|
