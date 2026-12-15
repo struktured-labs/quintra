@@ -164,7 +164,14 @@ u8 fight_gameover_record(void) BANKED {
     // where the hero fell; it is false once the Colossus is beaten. Every
     // room entry writes the suspend save and nothing saves mid-fight, so the
     // kept save is the arena door (Normal and Easy).
-    if (run_state_is_boss_room()) return FIGHT_CHECKPOINT;
+    // Hexa Dragmar's sanctum is the same kind of fight (#1300): its entry
+    // writes the suspend save with RUN_HEXA_SANCTUM_BIT set, and room_enter
+    // rebuilds the sanctum from exactly this condition, so CONTINUE retries
+    // the fight instead of the whole run ending with it.
+    if (run_state_is_boss_room()
+        || ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
+            && run_state.bosses_beaten == BOSSES_TO_WIN))
+        return FIGHT_CHECKPOINT;
     sram_clear_run();   // run over -> suspend save dies with it
     return sram_meta_record(run_state.score, 0, run_state.run_timer);
 }

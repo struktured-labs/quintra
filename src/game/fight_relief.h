@@ -31,8 +31,9 @@ u8 fight_colossus_soak(u8 taken) BANKED;
 u8 fight_body_share(u8 idx, u8 taken) BANKED;
 // After a contact hit has set the hero's recovery: the Fold Star rule above.
 void fight_contact_recover(u8 idx) BANKED;
-// Game Over bookkeeping. A fall in a live Colossus fight keeps the
-// arena-door suspend save and records nothing: returns FIGHT_CHECKPOINT.
+// Game Over bookkeeping. A fall in a live Colossus fight or in Hexa
+// Dragmar's sanctum keeps the arena-door (or sanctum-entry) suspend save and
+// records nothing: returns FIGHT_CHECKPOINT.
 // Otherwise the suspend save is cleared and the run recorded: returns
 // sram_meta_record()'s new-best flags.
 u8 fight_gameover_record(void) BANKED;
