@@ -50,7 +50,9 @@ void hud_show_mp_full(void) BANKED;
 void hud_show_hp_full(void) BANKED;
 // Antidote cue: CURED in green.
 void hud_show_cured(void) BANKED;
-void hud_show_tired(void) BANKED;     // TIRED card (#1293)
+// #1293: hud_show_status(HUD_STATUS_TIRED) shows the TIRED card; Tired is
+// not a slot kind (QSTATUS_COUNT <= it < the 0x75 special notices).
+#define HUD_STATUS_TIRED 0x74
 void hud_show_cache_guarded(void) BANKED;
 // Name the capped stat when a boost cannot apply, e.g. SPDMAX.
 void hud_show_stat_max(u8 stat) BANKED;

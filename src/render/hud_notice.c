@@ -31,7 +31,7 @@
 #define HUD_NOTICE_STATMAX 0x77
 #define HUD_NOTICE_GUARD  0x76
 #define HUD_NOTICE_CURED 0x75
-#define HUD_NOTICE_TIRED 0x74   // with the status flag (#1293); 0x74 alone is WORD
+#define HUD_NOTICE_TIRED HUD_STATUS_TIRED   // 0x74 with the status flag (#1293)
 #define HUD_NOTICE_QUEUE  6
 
 u8 hud_notice_ticks;
@@ -173,7 +173,6 @@ static u8 notice_palette(u8 kind, u8 amount) {
     if (value == HUD_NOTICE_HPFULL || value == HUD_NOTICE_GUARD) return 7;
     if (value == QSTATUS_SLOW || value == QSTATUS_STOP
         || value == QSTATUS_HASTE || value == HUD_NOTICE_TIRED) return 6;
-    if (value == QSTATUS_SEAL) { palette_bg_load(5, notice_gold); return 5; }
     palette_bg_load(5, notice_violet);
     return 5;
 }
@@ -393,7 +392,9 @@ void hud_show_stat_gain(u8 stat, u8 amount) BANKED {
 
 void hud_show_status(u8 status) BANKED {
     u8 kind;
-    if (status == QSTATUS_NONE || status >= QSTATUS_COUNT) return;
+    // #1293: HUD_STATUS_TIRED is not a slot kind but shares the card.
+    if (status == QSTATUS_NONE
+        || (status >= QSTATUS_COUNT && status != HUD_STATUS_TIRED)) return;
     kind = (u8)(HUD_NOTICE_STATUS | status);
     if (hud_notice_ticks) {
         if (notice_already_queued(kind)) return;
@@ -409,11 +410,6 @@ static void show_unique_notice(u8 kind) {
         return;
     }
     begin_notice(kind, 0);
-}
-
-// #1293: Tired is not a slot kind; it has its own card.
-void hud_show_tired(void) BANKED {
-    show_unique_notice((u8)(HUD_NOTICE_STATUS | HUD_NOTICE_TIRED));
 }
 
 // Heart/shop refusals under Hunger spell out the rule: HUNGER, NOHEAL.

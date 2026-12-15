@@ -700,7 +700,7 @@ void status_player_tire(void) BANKED {
         player_tired = (u8)((STATUS_TIRED_STEPS >> 1) + STATUS_TIRED_IMMUNE_STEPS);
     fx_spawn(SPR_FX_IMPACT, 3, (i16)player.x + 4, (i16)player.y + 2, 10);
     sfx_play(SFX_WEAK);
-    hud_show_tired();
+    hud_show_status(HUD_STATUS_TIRED);
 }
 
 // Ends Tired early (heal item, fountain, rest or shop room, any cure).
