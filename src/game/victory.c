@@ -1,5 +1,7 @@
-#pragma bank 3
+#pragma bank 17
 // VICTORY — boss-defeated screen, returns to TITLE.
+// Bank 17 (#1075): a cold screen, moved out of bank 3 so the hot combat
+// and projectile code there has room.
 
 #include <gb/gb.h>
 #include <gb/cgb.h>
@@ -12,6 +14,7 @@
 #include "game/spawn_reach.h"
 #include "game/companion.h"
 #include "game/ending.h"
+#include "game/credits.h"
 #include "game/player.h"
 #include "game/run_state.h"
 #include "game/sram.h"
@@ -145,10 +148,17 @@ void victory_enter(void) {
 void victory_exit(void) {}
 
 screen_id_t victory_tick(u8 keys, u8 pressed) {
-    keys;
+    if (victory_ending_beat == VICTORY_BEAT_CREDITS) {
+        // #1277: the roll, then the results page.
+        if (credits_step(keys, pressed)) { credits_stop(); show_results(); }
+        return SCREEN_SELF;
+    }
     if (victory_ending_beat != 3) {
-        // START skips (after a short guard); A waits for the results page.
-        if (ending_step(pressed)) show_results();
+        // START skips (after a short guard); A waits for the credits.
+        if (ending_step(pressed)) {
+            credits_start();
+            victory_ending_beat = VICTORY_BEAT_CREDITS;
+        }
         return SCREEN_SELF;
     }
     if (pressed & J_START) return SCREEN_TITLE;

@@ -9,6 +9,8 @@
 #include "game/entity.h"
 #include "game/pickup.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_hidden.h"
+#include "game/riftwild_secret.h"
 #include "game/riftwild_setpiece.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -40,7 +42,8 @@ u8 rw_ground_slot;
 static u8 rw_path_attr;
 // Union of every stamp footprint (x1/y1 exclusive); x0 = 0xFF when empty.
 // One bounds test per streamed cell replaces the per-stamp scan.
-static u8 rw_box_x0 = 0xFF, rw_box_y0, rw_box_x1, rw_box_y1;
+// Not static: riftwild_hidden.c adds the secret rock's crack stamp (#1278).
+u8 rw_box_x0 = 0xFF, rw_box_y0, rw_box_x1, rw_box_y1;
 
 // Template alphabet. Unlisted characters (space) leave the terrain alone.
 //  .  base ground          f  meadow flowers      $  cache spot (ground)
@@ -581,6 +584,15 @@ static void fit_reserve(u8 x0, u8 x1, u8 y0, u8 y1, u8 ylo, u8 yhi) {
 // Rebuild both maps for rows ylo..yhi from the live tiles. Rows 0..16
 // continue past x 20 in room_world_extension, so they are copied into one
 // contiguous run first; rows 17..30 already are one.
+// riftwild_secret.c anchors RS_AT_SE/SW/E/NE: footprint plus ring, then
+// one or two approach rectangles (x0, x1, y0, y1; 0xFF = none).
+static const u8 secret_keep[4][12] = {
+    { 19, 29, 17, 27,   8, 11, 9, 23,    8, 21, 20, 23 },
+    { 0, 10, 17, 27,    8, 11, 9, 26,    0xFF, 0, 0, 0 },
+    { 19, 29, 8, 18,    10, 28, 7, 10,   0xFF, 0, 0, 0 },
+    { 19, 29, 0, 9,     10, 28, 7, 10,   0xFF, 0, 0, 0 },
+};
+
 static void fit_rows(u8 ylo, u8 yhi) {
     u8 y, i;
     for (y = ylo; y <= yhi; ++y) {
@@ -610,7 +622,19 @@ static void fit_rows(u8 ylo, u8 yhi) {
             rw_stamp_y[i] ? (u8)(rw_stamp_y[i] - 1) : 0,
             (u8)(rw_stamp_y[i] + rw_stamp_h[i] - 1), ylo, yhi);
     if (cave_here) fit_reserve(12, 20, 10, 17, ylo, yhi);
-    if (den_here) {
+    // The field secret's 7x7 footprint with a two-tile ring, and its
+    // approach with a one-tile margin (riftwild_secret.c).
+    if (riftwild_secret_at < 4) {
+        const u8 *b = secret_keep[riftwild_secret_at];
+        for (i = 0; i < 12; i += 4)
+            if (b[i] != 0xFF)
+                fit_reserve(b[i], b[i + 1], b[i + 2], b[i + 3], ylo, yhi);
+    }
+    // #1278: the secret rock row's patch (riftwild_hidden.c stamp_rocks).
+    if (den_here & 2)
+        fit_reserve(RIFT_ROCK_BOX_X0, RIFT_ROCK_BOX_X1,
+            RIFT_ROCK_BOX_LO, RIFT_ROCK_BOX_HI, ylo, yhi);
+    if (den_here & 1) {
         fit_reserve(19, 28, 17, 27, ylo, yhi);
         fit_reserve(8, 11, 10, 23, ylo, yhi);
         fit_reserve(8, 21, 20, 23, ylo, yhi);
@@ -790,7 +814,7 @@ static void scatter(void) {
 }
 
 void riftwild_setpiece_apply(u8 base) BANKED {
-    u8 id, tries, k;
+    u8 id, tries, k, ring;
     rw_stamp_n = 0;
     rw_box_x0 = 0xFF;
     riftwild_setpiece_id = RW_SETPIECE_NONE;
@@ -810,7 +834,9 @@ void riftwild_setpiece_apply(u8 base) BANKED {
     hash_state = riftwild_field_salt(1);
     FIT_READY = 0;
     den_here = riftwild_den_in_field();
+    if (riftwild_rock_here() != 0xFF) den_here |= 2;   // #1278
     cave_here = secret_cave_field_index(run_state.world_screen) != 0xFF;
+    riftwild_secret_plan();
     lift_old_blobs(base);
     riftwild_tidy_field(base);
     // Neighbouring fields start from different pieces (screen * 3), and the
@@ -819,8 +845,13 @@ void riftwild_setpiece_apply(u8 base) BANKED {
     // Prefer a large authored stamp. Tight fields (return landings, a lake
     // plus the trail cross) fall back to the compact 3x3..4x5 markers.
     id = (u8)((next_hash() + run_state.world_screen * 3u) % PIECE_LARGE);
-    for (k = 0; k < PIECE_LARGE && riftwild_setpiece_id == RW_SETPIECE_NONE;
-         ++k) {
+    // #1274: this region's ring field takes only the fairy ring, by the
+    // exhaustive lattice below; a field too tight for it gets none here and
+    // riftwild_ring_stamp_field carves one. Any fairy ring elsewhere stays
+    // decoration.
+    ring = riftwild_ring_field() == run_state.world_screen;
+    for (k = ring ? PIECE_LARGE : 0;
+         k < PIECE_LARGE && riftwild_setpiece_id == RW_SETPIECE_NONE; ++k) {
         u8 w = piece_w[id], h = piece_h[id];
         // The shard meadow scatters eight lone glass shards: the busiest
         // piece in the library, retired by the tiles pass.
@@ -853,9 +884,10 @@ void riftwild_setpiece_apply(u8 base) BANKED {
         // 2-tile lattice from a seeded origin keeps the worst case to ~130
         // fits() probes per marker, all inside the field build, with no
         // frame yields (yielding here stalled the seam camera and input).
-        id = (u8)(PIECE_LARGE + (next_hash() & 3));
-        for (k = PIECE_LARGE;
-             k < PIECE_COUNT && riftwild_setpiece_id == RW_SETPIECE_NONE;
+        id = ring ? RIFT_RING_PIECE : (u8)(PIECE_LARGE + (next_hash() & 3));
+        for (k = ring ? PIECE_LARGE - 1 : PIECE_LARGE;
+             k < (ring ? PIECE_LARGE : PIECE_COUNT)
+             && riftwild_setpiece_id == RW_SETPIECE_NONE;
              ++k) {
             u8 w = piece_w[id], h = piece_h[id];
             u8 span_x = (u8)(26 - w);

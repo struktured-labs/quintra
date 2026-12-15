@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from pyboy import PyBoy
 from quintra_topology import STAGE_BOSS_ROOM, dungeon_entry_cell, dungeon_size
+from quintra_vram import vram
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -165,14 +166,11 @@ def main():
     # grass/path data that collision and procgen parity consume. In a
     # panning field it is pinned to the screen in the bark strip (#1011:
     # window row 1, WY 128), not painted on the field's row 1.
-    pb.memory[0xFF4F] = 0
-    assert bytes(pb.memory[0x9C00 + 1 * 32 + 6:0x9C00 + 1 * 32 + 14]) == \
+    assert bytes(vram(pb, 0, 0x9C00 + 1 * 32 + 6, 0x9C00 + 1 * 32 + 14)) == \
         bytes((76, 77, 78, 79, 80, 77, 81, 82)) and pb.memory[0xFF4A] == 128, \
         "Riftwild lacks its arrival card in the window strip"
-    pb.memory[0xFF4F] = 1
-    assert all((pb.memory[0x9C00 + 1 * 32 + x] & 7) == 3 for x in range(6, 14)), \
+    assert all((vram(pb, 1, 0x9C00 + 1 * 32 + x) & 7) == 3 for x in range(6, 14)), \
         "Riftwild card is not using the amber door palette"
-    pb.memory[0xFF4F] = 0
     pb.screen.image.save(ROOT / "tmp" / "riftwild-arrival.png")
 
     # The generated encounter inhabits both halves of the field. Follow the
@@ -268,41 +266,39 @@ def main():
     # Tile rendering is a deliberate multi-VBlank transaction on real CGB
     # hardware; wait for DISPLAY_ON before judging the composed screen.
     for _ in range(90): pb.tick()
-    pb.memory[0xFF4F] = 0
     bg = 0x9800
     # The field begins below the heading and uses the same compact one-glyph
     # graph language as the dungeon Compass. The old 3x3 terrain thumbnails
     # consumed the LCD without explaining the two colored squares.
-    assert bytes(pb.memory[bg + 0 * 32 + 8:bg + 0 * 32 + 11]) == bytes((87, 84, 94)), \
+    assert bytes(vram(pb, 0, bg + 0 * 32 + 8, bg + 0 * 32 + 11)) == bytes((87, 84, 94)), \
         "Riftwild map heading was overwritten by its top row"
     # The current cell here is also the woken gate: its glyph alternates
     # between the GATE mark (34) and the YOU pin (50). Judge the pin phase.
     for _ in range(64):
-        if pb.memory[bg + 4 * 32 + 5] == 50:
+        if vram(pb, 0, bg + 4 * 32 + 5) == 50:
             break
         pb.tick()
-        pb.memory[0xFF4F] = 0
-    assert pb.memory[bg + 4 * 32 + 5] == 50, "current cell lacks player map pin"
-    assert pb.memory[bg + 12 * 32 + 1] == 52, "visited vault lacks violet glyph"
-    assert pb.memory[bg + 12 * 32 + 11] == 95, \
+    assert vram(pb, 0, bg + 4 * 32 + 5) == 50, "current cell lacks player map pin"
+    assert vram(pb, 0, bg + 12 * 32 + 1) == 52, "visited vault lacks violet glyph"
+    assert vram(pb, 0, bg + 12 * 32 + 11) == 95, \
         "unseen cell lost its dim 6x6-grid placeholder"
-    assert sum(pb.memory[bg + y * 32 + x] == 95
+    assert sum(vram(pb, 0, bg + y * 32 + x) == 95
                for y in (2, 4, 6, 8, 10, 12)
                for x in (1, 3, 5, 7, 9, 11)) == 28, \
         "Riftwild map did not expose all twenty-eight unseen field slots"
-    assert all(pb.memory[bg + 2 * 32 + x] == 53
+    assert all(vram(pb, 0, bg + 2 * 32 + x) == 53
                for x in (2, 4, 6, 8, 10)), \
         "Riftwild graph lost its visited east-west links"
-    assert pb.memory[bg + 3 * 32 + 5] == 54, \
+    assert vram(pb, 0, bg + 3 * 32 + 5) == 54, \
         "Riftwild graph lost its visited south link"
     # The route symbols explain themselves in the live 20x18 tilemap.
-    assert tuple(pb.memory[bg + 2 * 32 + x] for x in range(13, 17)) == \
+    assert tuple(vram(pb, 0, bg + 2 * 32 + x) for x in range(13, 17)) == \
         (50, 64, 65, 66), "Riftwild map lost YOU legend"
-    assert tuple(pb.memory[bg + 5 * 32 + x] for x in range(13, 18)) == \
+    assert tuple(vram(pb, 0, bg + 5 * 32 + x) for x in range(13, 18)) == \
         (34, 85, 84, 93, 86), "Riftwild map lost GATE legend"
-    assert tuple(pb.memory[bg + 8 * 32 + x] for x in range(13, 18)) == \
+    assert tuple(vram(pb, 0, bg + 8 * 32 + x) for x in range(13, 18)) == \
         (90, 91, 68, 92, 93), "Riftwild map lost RIFT legend"
-    assert tuple(pb.memory[bg + 11 * 32 + x] for x in range(13, 18)) == \
+    assert tuple(vram(pb, 0, bg + 11 * 32 + x) for x in range(13, 18)) == \
         (51, 71, 65, 67, 67), "Riftwild map lost BOSS legend"
     # Semantic colors must survive actual CGB rendering, not just nominal
     # palette attributes.

@@ -26,6 +26,7 @@ from pathlib import Path
 from pyboy import PyBoy
 from make_stage_states import normalize_compact_source, symbol_addresses
 from quintra_sram import SUSPEND_BANK, sram_byte, sram_read
+from quintra_vram import vram
 from quintra_topology import (
     STAGE_BOSS_ROOM, VILLAGE_ROOM, dungeon_entry_room,
 )
@@ -124,19 +125,11 @@ def close_compass(pb):
 
 
 def bg_row(pb, y, vbk):
-    old = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = vbk
-    row = tuple(pb.memory[0x9800 + y * 32 + x] for x in range(5))
-    pb.memory[0xFF4F] = old
-    return row
+    return tuple(vram(pb, vbk, 0x9800 + y * 32, 0x9800 + y * 32 + 5))
 
 
 def tile_bytes(pb, tile):
-    old = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
-    data = bytes(pb.memory[0x9000 + tile * 16:0x9000 + tile * 16 + 16])
-    pb.memory[0xFF4F] = old
-    return data
+    return bytes(vram(pb, 0, 0x9000 + tile * 16, 0x9000 + tile * 16 + 16))
 
 
 def assert_no_tag(pb, where):

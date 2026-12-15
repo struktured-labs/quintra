@@ -29,6 +29,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/rush_escalate.h"
+#include "game/golem_huge.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 
@@ -101,6 +102,10 @@ static void paint_row(u8 ty) {
     for (tx = 1; tx < ARENA_TW - 1; ++tx) {
         t = room_tile_at_px((i16)tx << 3, (i16)ty << 3);
         if (t != BGT_FLOOR && t != BGT_FLOOR2 && t != BGT_FLOOR3) continue;
+        // A huge boss's body (golem_huge.c) is drawn into VRAM only, over
+        // tilemap floor: never paint over it.
+        if (GOLEM_STATUE_FLAG() && tx >= gh_box_x && tx < gh_box_x + gh_box_w
+            && ty >= gh_box_y && ty < gh_box_y + gh_box_h) continue;
         lvl = zone_level(tx, ty);
         // Warned: spikes still down (dim). Burning: spikes up, glowing.
         attr = lvl == 2 ? BGPAL_CRACK : lvl ? BGPAL_DOOR : BGPAL_FLOOR;

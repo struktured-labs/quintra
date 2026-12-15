@@ -188,7 +188,7 @@ def fuse_bomb_spins(pb, fixtures, tiles):
 
 
 def contract(stage, gif_dir=None):
-    pb = tp.enter_mission_cell(stage, "trial")
+    pb = tp.enter_mission_cell(stage, "trial", want_kind=slh.PUZZLE_SUN_LATTICE)
     tp.clear_hostiles(pb)
     assert pb.memory[tp.KIND] == slh.PUZZLE_SUN_LATTICE and pb.memory[tp.LOCKED]
     for _ in range(60):
@@ -233,7 +233,7 @@ def contract(stage, gif_dir=None):
 
 def demo(stage, vane, lane_index, out):
     """Record one Hookshot throw at a vane (before/after evidence only)."""
-    pb = tp.enter_mission_cell(stage, "trial")
+    pb = tp.enter_mission_cell(stage, "trial", want_kind=slh.PUZZLE_SUN_LATTICE)
     tp.clear_hostiles(pb)
     for _ in range(60):
         pb.tick()

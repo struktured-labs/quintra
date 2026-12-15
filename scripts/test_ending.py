@@ -11,7 +11,12 @@
 * Hexa Dragmar gate: a ready clear shows the sixth spark and DRAGMAR AWAITS;
   a missing gate names only the missing pieces.
 * Results come back clean: palette-0 attributes, sprites hidden.
-* No frame puts more than ten visible objects on one scanline.
+* No frame puts more than ten objects on one scanline, hidden behind the
+  hills or not (#1225): the sun's rows below the horizon are parked, and
+  the outer champions stand and hop below every drawn sun row. The sun
+  still rises: all nine tiles are up once it has cleared the hills.
+* The beat line never tears (#1182): no frame shows a line that neither the
+  frame before nor the frame after shows.
 * With --baseline (a ROM built without the ending), every tile Riftwild shows
   after A descends, inside the ending's VRAM ranges, matches the baseline:
   the scene's tiles never leak into play. (Unreferenced slots are content
@@ -37,6 +42,7 @@ COMPANION_DISCOVERED = 0x80
 VOID_FRAMES = 960
 HEXA_FRAMES = 480
 GUARD = 20
+BEAT_RESULTS, BEAT_CREDITS = 3, 5   # #1277: ending -> credits -> results
 
 OAM_SPARK, OAM_SIXTH, OAM_STAR, OAM_SUN = 20, 25, 26, 27
 
@@ -184,7 +190,53 @@ def run_to(pb, cart, target):
     assert gained == ticks, f"lag: {ticks} frames emulated, ending advanced {gained}"
 
 
-def assert_results(pb, cart, label):
+def text_mask(pb):
+    """The beat line's cream glyph pixels, screen rows 8..15."""
+    img = pb.screen.image.convert("RGB")
+    return bytes(1 if (lambda p: p[0] > 200 and p[1] > 190 and p[2] < 200)(img.getpixel((x, y)))
+                 else 0 for y in range(8, 16) for x in range(160))
+
+
+def test_beat_line_clean(cart):
+    """#1182: ending_step's palette ramp could push the beat line's write
+    past VBlank, and the LCD drew a half-old, half-new line for a frame at
+    every beat change."""
+    pb = cart.boot_room()
+    try:
+        cart.offer_victory(pb)
+        assert pb.memory[cart.beat] == 0, "Void Lord ending did not start"
+        masks = []
+        while cart.ef(pb) < VOID_FRAMES - 2:
+            pb.tick()
+            masks.append((cart.ef(pb), text_mask(pb)))
+        torn = [f for (f, m), (_, a), (_, b) in zip(masks[1:-1], masks, masks[2:])
+                if m != a and m != b]
+        changes = sum(1 for (_, a), (_, b) in zip(masks, masks[1:]) if a != b)
+        assert changes >= 5, f"the beat line changed only {changes} times"
+        assert not torn, f"the beat line tore on ending frames {torn}"
+        print(f"[ending] PASS beat line never tears ({changes} clean changes "
+              f"in {len(masks)} frames)")
+    finally:
+        pb.stop(save=False)
+
+
+def skip_credits(pb, cart, label):
+    """#1277: an ending hands to the credits roll; START (after its guard)
+    skips the roll to the results page. test_splash_credits.py plays it."""
+    for _ in range(30):                 # credits_start runs with the LCD off
+        if pb.memory[cart.beat] == BEAT_CREDITS:
+            break
+        pb.tick()
+    assert pb.memory[cart.beat] == BEAT_CREDITS, \
+        f"{label}: the ending did not hand to the credits ({pb.memory[cart.beat]})"
+    while cart.ef(pb) < GUARD:
+        pb.tick()
+    press(pb, "start", held=2, released=2)
+
+
+def assert_results(pb, cart, label, via_credits=True):
+    if via_credits:
+        skip_credits(pb, cart, label)
     # show_results() marks the beat first, then redraws with the LCD off.
     pb.tick(8)
     for _ in range(30):
@@ -301,14 +353,21 @@ def test_skips(cart):
             pb.tick()
             pb.button_release("start")
             pb.tick(2)
-            assert pb.memory[cart.beat] == 3, f"START at {at} did not skip"
+            # credits_start keeps the LCD off a few frames: the beat flips to
+            # the credits once it returns, well before the ending would end.
+            for _ in range(12):
+                if pb.memory[cart.beat] == BEAT_CREDITS:
+                    break
+                pb.tick()
+            assert pb.memory[cart.beat] == BEAT_CREDITS and cart.ef(pb) < 4, \
+                f"START at {at} did not skip into the credits (beat {pb.memory[cart.beat]})"
             assert pb.memory[cart.screen] == SCREEN_VICTORY
             assert_results(pb, cart, f"skip@{at}")
             press(pb, "start")
             assert pb.memory[cart.screen] == SCREEN_TITLE, "second START did not end"
         finally:
             pb.stop(save=False)
-    print("[ending] PASS START skips from 20, 500, 956; second START ends")
+    print("[ending] PASS START skips from 20, 500, 956 (to the credits, then results); second START ends")
 
 
 def test_hexa_coda(cart):
@@ -369,23 +428,19 @@ def test_room_heal_disarmed(cart):
         pb.stop(save=False)
 
 
-def scanline_overflow(pb):
-    """First line where the 10-object limit would drop a VISIBLE object.
+def line_counts(pb):
+    """Objects on each screen line, every OAM entry on screen, in OAM order.
 
-    The CGB keeps the first ten objects per line in OAM order. A dropped sun
-    tile on a hill row (behind-BG priority, line >= 88) is hidden anyway.
+    The CGB draws only the first ten objects of a line. No exemption for a
+    sun tile behind the hills (#1225): the ground under them is BG colour 0,
+    so a sun drawn there showed, and the limit dropped a visible row.
     """
     objs = []
     for i in range(40):
-        y, x, _tile, prop = (pb.memory[0xFE00 + i * 4 + k] for k in range(4))
+        y, x = pb.memory[0xFE00 + i * 4], pb.memory[0xFE00 + i * 4 + 1]
         if 0 < y < 160 and 0 < x < 168:
-            objs.append((i, y - 16, prop))
-    for ly in range(144):
-        on = [o for o in objs if o[1] <= ly < o[1] + 8]
-        lost = [o[0] for o in on[10:] if not (o[2] & 0x80 and ly >= 88)]
-        if lost:
-            return ly, lost
-    return None
+            objs.append((i, y - 16))
+    return [[i for i, y in objs if y <= ly < y + 8] for ly in range(144)]
 
 
 def test_scanline_budget(cart):
@@ -393,15 +448,32 @@ def test_scanline_budget(cart):
                               ("ready", dict(reaper=True, companion=True), VOID_FRAMES),
                               ("hexa", dict(bosses=10, hexa=True), HEXA_FRAMES)):
         pb = cart.boot_room()
+        worst, sun_whole, sun_from = (0, 0, 0), 0, None
+        # The sun reaches SUN_HIGH_Y at frame 758 of the Void ending and the
+        # coda opens on it: from then on all nine tiles must show.
+        whole_from = 0 if label == "hexa" else 758
         try:
             cart.offer_victory(pb, **kw)
             while 0 < cart.ef(pb) < frames - 1:
-                bad = scanline_overflow(pb)
-                assert not bad, f"{label} frame {cart.ef(pb)}: line {bad[0]} drops objects {bad[1]}"
+                f = cart.ef(pb)
+                for ly, on in enumerate(line_counts(pb)):
+                    if len(on) > worst[0]:
+                        worst = (len(on), f, ly)
+                    assert len(on) <= 10, (f"{label} frame {f}: line {ly} has {len(on)} objects, "
+                                           f"the CGB drops {on[10:]}")
+                whole = all(visible(pb, OAM_SUN + t) for t in range(9))
+                assert whole or f < whole_from, f"{label} frame {f}: the sun is not whole"
+                sun_whole += whole
+                if sun_from is None and any(visible(pb, OAM_SUN + t) for t in range(9)):
+                    sun_from = f
                 pb.tick()
         finally:
             pb.stop(save=False)
-    print("[ending] PASS never more than 10 visible objects on a line (CGB limit)")
+        assert sun_from is not None and (label == "hexa" or sun_from <= 631), \
+            f"{label}: the sun first shows at frame {sun_from}"
+        print(f"[ending] {label}: worst line {worst[0]} objects (frame {worst[1]}, line {worst[2]}); "
+              f"sun up from frame {sun_from}, whole on {sun_whole} frames")
+    print("[ending] PASS never more than 10 objects on a line (CGB limit), whole ending")
 
 
 def referenced_tiles(pb):
@@ -430,10 +502,12 @@ def descend_vram(cart, play_ending):
         cart.offer_victory(pb)
         if play_ending:
             run_to(pb, cart, VOID_FRAMES - 1)
-            pb.tick(12)
+            pb.tick()
         else:
             pb.tick(GUARD + 4)
             press(pb, "start")
+        skip_credits(pb, cart, "descend")
+        pb.tick(12)
         assert pb.memory[cart.beat] == 3
         press(pb, "a")
         for _ in range(200):
@@ -472,6 +546,7 @@ def main():
     args = ap.parse_args()
     cart = Cart(ROM)
     test_void_ending_not_ready(cart)
+    test_beat_line_clean(cart)
     test_void_ending_ready(cart)
     test_void_ending_partial(cart)
     test_skips(cart)

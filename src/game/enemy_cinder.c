@@ -560,7 +560,10 @@ static void cinder_rex_tick(entity_t *e, u8 damage) {
     if ((cinder_pattern == 0 && cinder_timer >= 36) || cinder_breath_lanes)
         cinder_lanes_skip_body(rex_bx(e), rex_by(e));
     if (cinder_timer == 0) cinder_rex_begin(e);
-    cinder_damage_open = cinder_timer >= (RUN_IS_EASY() ? 64 : 112);
+    // #1094: Normal opens the head at 80 (was 112): an 80-frame window in
+    // each 160-frame pattern, up from 48. Every timeout left on #1101's
+    // build ended in this phase. Easy stays at 64.
+    cinder_damage_open = cinder_timer >= (RUN_IS_EASY() ? 64 : 80);
     e->state = (u8)(4 + cinder_pattern);
     switch (cinder_pattern) {
         case 0: // Furnace Breath: two broad walls with different approach.

@@ -32,6 +32,9 @@ extern u8 late_mb_live;
 BANKREF_EXTERN(late_miniboss_convert)
 // Room spawn: turn this stage's Warden Sentinel into its table type.
 void late_miniboss_convert(void) BANKED;
+// A stage OBJ identity upload (stage change, CONTINUE) runs after the room's
+// Warden was converted and can land on the Warden's tiles: load them again.
+void late_miniboss_art_refresh(void) BANKED;
 // Per-frame AI, entered from boss_tick for tagged bodies.
 void late_miniboss_tick(entity_t *e) BANKED;
 // Outer ring of the 32x32 body plus the wind-up markers (appended OAM).

@@ -18,5 +18,7 @@ u8   riftwild_compass_goal_icon(u8 cell, u8 icon) BANKED;
 // "SEEK ^3NORTHEAST" for the current target, in a WRAM buffer so the
 // dialog bank can read it with its own bank mapped.
 const char *riftwild_seek_line(void) BANKED;
+// Solve the next dungeon's Law Lock maze at its Riftwild gate (#1147).
+void riftwild_gate_prepare_law_lock(void) BANKED;
 
 #endif

@@ -29,6 +29,11 @@ u8 status_hostile_kind_for_enemy(u8 eid) BANKED {
         case ENEMY_BOG_TOAD:       return QSTATUS_BRITTLE;
         case ENEMY_FROST_LANCER:   return QSTATUS_SLOW;
         case ENEMY_BUBBLE:         return QSTATUS_DISARM;
+        // #1293: the Veil Magus's telegraphed bolt seals both buttons;
+        // the Hollow Censer's smoke and the Bane Brute's shove tire.
+        case ENEMY_VEIL_MAGUS:     return QSTATUS_SEAL;
+        case ENEMY_HOLLOW_CENSER:
+        case ENEMY_BANE_BRUTE:     return STATUS_PROC_TIRED;
         default:                   return QSTATUS_NONE;
     }
 }
@@ -80,12 +85,18 @@ void status_player_filter_input(u8 *keys, u8 *pressed) BANKED {
         *pressed &= (u8)~(J_LEFT | J_RIGHT | J_UP | J_DOWN | J_A | J_B);
         return;
     }
-    if (player_status_kind == QSTATUS_DISARM) {
+    if (player_status_kind == QSTATUS_DISARM
+        || player_status_kind == QSTATUS_SEAL) {
         // #226: talking and altars still answer A (never with B: Oath).
         if ((*pressed & J_A) && !(*keys & J_B) && status_disarm_keeps_a())
             return;
         *keys &= (u8)~J_A;
         *pressed &= (u8)~J_A;
+        // #1293: Seal takes B too, so A+B (Oath) is gone with it.
+        if (player_status_kind == QSTATUS_SEAL) {
+            *keys &= (u8)~J_B;
+            *pressed &= (u8)~J_B;
+        }
         return;
     }
     if (player_status_kind == QSTATUS_SLOW && (status_clock & 1)) {

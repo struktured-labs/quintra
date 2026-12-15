@@ -20,6 +20,7 @@
 #include "content.h"
 #include "game/enemy_def.h"
 #include "game/reaper_cast.h"
+#include "game/hue_mimic.h"
 
 // SDCC's banked argument window is not stable across a nested banked/FX call.
 // Preserve the one projectile slot these cold rejection transactions retire
@@ -169,6 +170,11 @@ void enemy_special_reject_hit(u8 shot_idx, u8 enemy_idx) BANKED {
         (void)facet_ram_reject_hit(shot_idx, enemy_idx);
         return;
     }
+    if (eid == ENEMY_HUE_MIMIC) {
+        /* Wrong colour: the shot bounces off the shell. */
+        if (hue_mimic_reject(shot_idx, enemy_idx)) retire_special_projectile();
+        return;
+    }
     if (eid < N_ENEMIES && enemy->state == 0) {
         enemy_def_t edef;
         enemy_load_def(eid, &edef);
@@ -198,7 +204,22 @@ void enemy_special_reject_hit(u8 shot_idx, u8 enemy_idx) BANKED {
 
 void stage_reaper_mortal_hit(u8 projectile_idx) BANKED {
     special_projectile_idx = projectile_idx;
-    if (player.hp > 2) player.hp = 2;
+    // #1089: the scythe takes the hero down to one heart, never from full,
+    // but at one heart or less it is lethal on Normal. hp 0 falls through to
+    // combat_resolve's death check, so Phoenix Thread, Last Light and the
+    // Farfold Crown answer it like any other killing blow. Easy keeps the
+    // old floor: the scythe never kills there.
+    // #1144: on Normal one hit takes at most half the hero's max HP, so a
+    // full-health hero keeps half; only a hero already at half or less
+    // falls to one heart or dies. Easy keeps its floor, unchanged.
+    if (RUN_IS_EASY()) {
+        if (player.hp > 2) player.hp = 2;
+    } else {
+        u8 cap = (u8)(player.hp_max >> 1);
+        u8 floor_hp = player.hp > 2 ? 2 : 0;
+        if ((u8)(player.hp - floor_hp) > cap) player.hp = (u8)(player.hp - cap);
+        else player.hp = floor_hp;
+    }
     player.iframes = RUN_IS_EASY() ? 90 : 45;
     g_hitstop = 6;
     room_shake(2, 14);

@@ -1,4 +1,8 @@
-#pragma bank 10
+#pragma bank 30
+// Pinned to cold bank 30 beside will_maxfx: bank 10 fell under the 256 B
+// floor once the Boss Rush gift icons (#1124) joined the item tiles there.
+// Every entry point is BANKED and every helper static, and it only calls
+// home-bank entity_spawn/fx_spawn, so the move is code-neutral.
 
 #include <gb/gb.h>
 

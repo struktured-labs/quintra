@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_vram import vram_write
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,10 +60,7 @@ def read16(pb, address):
 
 
 def paint_vram(pb, x, y, tile):
-    bank = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
-    pb.memory[0x9800 + y * 32 + x] = tile
-    pb.memory[0xFF4F] = bank
+    vram_write(pb, 0, 0x9800 + y * 32 + x, tile)
 
 
 def set_tile(pb, x, y, tile):

@@ -526,3 +526,69 @@ subjects:
     gates: {jag_diag_max: 2, mass_lo: 0.9, mass_hi: 1.8, width_min: 0.85, palette_mean_max: 48, speckle_max: 14}
     notes:
       - "This is the hero's powered-up form: unmistakably the same cute hero as NEW BASE BACK (same head, face, body and proportions), powered up with big orange wings raised high on both sides, as in CURRENT POWERED-UP."
+
+  # ---- #643 re-roll ----
+  wolfkin_side_r643:
+    palette: ["#e6b573", "#734221", "#f7e6a5"]   # body, outline, highlight
+    look: "a wolf-man beast warrior: pointed wolf ears, brows over lit eyes, pale muzzle with a dark nose, clawed hands"
+    colors_desc: "a 1-pixel near-black outline, ONE flat body colour (tan brown), ONE highlight colour (pale cream)"
+    anchor: "${QUINTRA_SPRITE_REFS}/wolfkin_side.png"
+    features:
+      names: ["two pointed wolf ears", "pale muzzle with a dark nose", "clawed hands"]
+      top_peaks: {side: 1}
+    references: {"CURRENT SIDE": "${QUINTRA_SPRITE_REFS}/wolfkin_side.png", "CURRENT FRONT": "${QUINTRA_SPRITE_REFS}/wolfkin_native.png"}
+    context: {"SIDE": "${QUINTRA_SPRITE_REFS}/wolfkin_side.png", "FRONT": "${QUINTRA_SPRITE_REFS}/wolfkin_native.png", "SAURAN SIDE": "${QUINTRA_SPRITE_REFS}/sauran_native.png", "CORVIN SIDE": "${QUINTRA_SPRITE_REFS}/corvin_native.png"}
+    incumbents: {side: ["${QUINTRA_SPRITE_REFS}/wolfkin_side.png", "${QUINTRA_SPRITE_REFS}/wolfkin_side_walk_a.png", "${QUINTRA_SPRITE_REFS}/wolfkin_side_walk_b.png"]}
+    style_refs: {"WOLFKIN SIDE": "${QUINTRA_SPRITE_REFS}/wolfkin_side.png", "SAURAN SIDE": "${QUINTRA_SPRITE_REFS}/sauran_native.png", "CORVIN SIDE": "${QUINTRA_SPRITE_REFS}/corvin_native.png", "PICSEAN SIDE": "${QUINTRA_SPRITE_REFS}/picsean_side.png", "VESPINE SIDE": "${QUINTRA_SPRITE_REFS}/vespine_side.png"}
+    gates: {mass_lo: 0.72, speckle_max: 8, style_mass_min: 0.8, style_width_slack: 2, lean_max: 1.0}
+    notes:
+      - "The big head sits upright directly above the torso, no forward lean."
+      - "A STRICT RIGHT PROFILE, not a three-quarter or front view: exactly ONE eye, the muzzle and nose jutting out past the head outline to the right, one ear in front of the other, the far arm and leg mostly hidden behind the body."
+  wolfkin_asc_side_r643:
+    palette: ["#e6b573", "#734221", "#f7e6a5"]   # body, outline, highlight
+    look: "a wolf-man beast warrior: pointed wolf ears, brows over lit eyes, pale muzzle with a dark nose, clawed hands, in its POWERED-UP form: a radiant rim of pale cream sparks along the back and taller, glowing ears"
+    colors_desc: "a 1-pixel near-black outline, ONE flat body colour (tan brown), ONE highlight colour (pale cream)"
+    anchor: "${QUINTRA_CUTE_BASE}/wolfkin_side.png"
+    features:
+      names: ["two pointed wolf ears", "pale muzzle with a dark nose", "clawed hands"]
+      top_peaks: {side: 1}
+    references: {"NEW BASE SIDE": "${QUINTRA_CUTE_BASE}/wolfkin_side.png"}
+    context: {"BASE SIDE": "${QUINTRA_CUTE_BASE}/wolfkin_side.png", "POWERED-UP SIDE NOW": "${QUINTRA_SPRITE_REFS}/wolfkin_asc_side.png"}
+    incumbents: {side: ["${QUINTRA_SPRITE_REFS}/wolfkin_asc_side.png"]}
+    style_refs: {"WOLFKIN SIDE": "${QUINTRA_SPRITE_REFS}/wolfkin_side.png", "SAURAN SIDE": "${QUINTRA_SPRITE_REFS}/sauran_native.png", "CORVIN SIDE": "${QUINTRA_SPRITE_REFS}/corvin_native.png", "PICSEAN SIDE": "${QUINTRA_SPRITE_REFS}/picsean_side.png", "VESPINE SIDE": "${QUINTRA_SPRITE_REFS}/vespine_side.png"}
+    gates: {mass_lo: 0.85, mass_hi: 1.5, width_min: 0.85, palette_mean_max: 48, speckle_max: 14, style_mass_min: 0.8, style_width_slack: 2, lean_max: 1.0, jag_diag_max: 1, jag_spurs_rel: 2.0}
+    notes:
+      - "The big head sits upright directly above the torso, no forward lean."
+      - "A STRICT RIGHT PROFILE, not a three-quarter or front view: exactly ONE eye, the muzzle and nose jutting out past the head outline to the right, one ear in front of the other, the far arm and leg mostly hidden behind the body."
+      - "This is the hero's powered-up form: exactly the pose, head, face and body of NEW BASE SIDE, still facing right in strict profile, powered up with a radiant rim of pale cream sparks along the back and taller, glowing ears."
+  sauran_asc_down_r643:
+    palette: ["#52c542", "#216321", "#c5f763"]   # body, outline, highlight
+    look: "a lizard-man: a spiky dorsal crest running over the head and down the back, long snout, pale belly scales, a thick tail, in its POWERED-UP form: a tall flared crest of pale yellow-green spikes standing up from the top of the head, a glowing pale yellow-green belly with a row of round spots, and a thin pale yellow-green edge along the shoulders and arms; clearly MORE pale yellow-green than the base hero, but NO aura ring, halo or detached sparks"
+    colors_desc: "a 1-pixel near-black outline, ONE flat body colour (green), ONE highlight colour (pale yellow-green)"
+    anchor: "${QUINTRA_CUTE_BASE}/sauran_down.png"
+    features:
+      names: ["spiky dorsal crest", "long snout", "thick tail"]
+      top_peaks: {side: 1}
+    references: {"NEW BASE FRONT": "${QUINTRA_CUTE_BASE}/sauran_down.png"}
+    context: {"BASE FRONT": "${QUINTRA_CUTE_BASE}/sauran_down.png", "POWERED-UP NOW": "${QUINTRA_SPRITE_REFS}/sauran_ascended.png"}
+    incumbents: {down: ["${QUINTRA_SPRITE_REFS}/sauran_ascended.png"]}
+    style_refs: {"WOLFKIN POWERED-UP": "${QUINTRA_SPRITE_REFS}/wolfkin_ascended.png", "SAURAN POWERED-UP": "${QUINTRA_SPRITE_REFS}/sauran_ascended.png", "CORVIN POWERED-UP": "${QUINTRA_SPRITE_REFS}/corvin_ascended.png", "PICSEAN POWERED-UP": "${QUINTRA_SPRITE_REFS}/picsean_ascended.png", "VESPINE POWERED-UP": "${QUINTRA_SPRITE_REFS}/vespine_ascended.png"}
+    gates: {mass_lo: 0.9, mass_hi: 1.3, width_min: 0.85, palette_mean_max: 48, speckle_max: 10, style_mass_min: 0.75}
+    notes:
+      - "This is the hero's powered-up form: the same size and proportions as NEW BASE FRONT, with a tall flared crest of pale yellow-green spikes standing up from the top of the head, a glowing pale yellow-green belly with a row of round spots, and a thin pale yellow-green edge along the shoulders and arms; clearly MORE pale yellow-green than the base hero, but NO aura ring, halo or detached sparks. The outline hugs the body; it must not grow into a round blob or a ring."
+  sauran_asc_side_r643:
+    palette: ["#52c542", "#216321", "#c5f763"]   # body, outline, highlight
+    look: "a lizard-man: a spiky dorsal crest running over the head and down the back, long snout, pale belly scales, a thick tail, in its POWERED-UP form: a taller flared spiky crest and a row of glowing pale yellow-green belly spots; at most two or three tiny sparks touching the body and NO aura ring or halo around it"
+    colors_desc: "a 1-pixel near-black outline, ONE flat body colour (green), ONE highlight colour (pale yellow-green)"
+    anchor: "${QUINTRA_CUTE_BASE}/sauran_side.png"
+    features:
+      names: ["spiky dorsal crest", "long snout", "thick tail"]
+      top_peaks: {side: 1}
+    references: {"NEW BASE SIDE": "${QUINTRA_CUTE_BASE}/sauran_side.png"}
+    context: {"BASE SIDE": "${QUINTRA_CUTE_BASE}/sauran_side.png", "POWERED-UP NOW": "${QUINTRA_SPRITE_REFS}/sauran_ascended.png"}
+    incumbents: {side: ["${QUINTRA_SPRITE_REFS}/sauran_ascended.png"]}
+    style_refs: {"WOLFKIN POWERED-UP": "${QUINTRA_SPRITE_REFS}/wolfkin_ascended.png", "SAURAN POWERED-UP": "${QUINTRA_SPRITE_REFS}/sauran_ascended.png", "CORVIN POWERED-UP": "${QUINTRA_SPRITE_REFS}/corvin_ascended.png", "PICSEAN POWERED-UP": "${QUINTRA_SPRITE_REFS}/picsean_ascended.png", "VESPINE POWERED-UP": "${QUINTRA_SPRITE_REFS}/vespine_ascended.png"}
+    gates: {mass_lo: 0.9, mass_hi: 1.3, width_min: 0.85, palette_mean_max: 48, speckle_max: 10, style_mass_min: 0.75, style_width_slack: 3, lean_max: 1.0, jag_diag_max: 1}
+    notes:
+      - "The big head sits upright directly above the torso, no forward lean."
+      - "This is the hero's powered-up form: the SAME silhouette, size and proportions as NEW BASE SIDE, only with a taller flared spiky crest and a row of glowing pale yellow-green belly spots; at most two or three tiny sparks touching the body and NO aura ring or halo around it. The outline hugs the body; it must not grow into a round blob or a ring."

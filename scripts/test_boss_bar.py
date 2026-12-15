@@ -8,7 +8,9 @@ Warden mini-boss and the return-leg Reaper hunt:
     fill), two per cell;
   * the pips read ceil(hp * 12 / max) half pips, emptying right to left, so
     Cinder Rex's 60-HP HUD segment (#277) still spans several steps;
-  * the bar disappears once the (mini)boss is gone.
+  * the bar disappears once the (mini)boss is gone;
+  * it shows its own art again after the Pack or the map (both reload the
+    odd shot art into the same bank-1 tiles on the way back).
 Regular monsters never get the bar (test_corvin_hp_bar.py).
 """
 import math
@@ -88,10 +90,47 @@ def check_bar(pb, boss, label, latched=True):
     return max_hp, seen
 
 
+def check_menu_round_trip(pb, boss, label):
+    """The Pack (START) and the map (SELECT) leave the room and come back
+    through its resume path, which reloads the odd shot art into bank-1
+    OBJ 245..251. The bar must show its own art again afterwards."""
+    from test_boss_identity import addr
+    scr = addr('_loop_current_screen')
+    room = pb.memory[scr]
+    for button in ('start', 'select'):
+        pb.button_press(button)
+        tick(pb, 4)
+        pb.button_release(button)
+        for _ in range(120):
+            tick(pb, 1)
+            if pb.memory[scr] != room:
+                break
+        assert pb.memory[scr] != room, (label, button, 'menu never opened')
+        tick(pb, 20)
+        for close in (button, 'b'):
+            pb.button_press(close)
+            tick(pb, 4)
+            pb.button_release(close)
+            for _ in range(60):
+                tick(pb, 1)
+                if pb.memory[scr] == room:
+                    break
+            if pb.memory[scr] == room:
+                break
+        assert pb.memory[scr] == room, (label, button, 'menu never closed')
+        tick(pb, 30)
+        assert pb.memory[boss + 14], (label, button, 'boss died during the check')
+        vram = bytes(pb.memory[1, 0x8000 + BAR_TILE * 16:0x8000 + (BAR_TILE + BAR_TILES) * 16])
+        assert vram == art_bytes(), (label, button, 'bar art overwritten after the menu', vram.hex())
+        assert len(bar_cells(pb)) == 4, (label, button, 'bar cells after the menu', bar_cells(pb))
+
+
 def check_stage(stage, label):
     # Ember's bar steps are checked on the authored 240-HP fight (#661).
     pb, boss = enter_boss(stage, keep_open=True, authored_hp=240 if stage == 2 else None)
     max_hp, seen = check_bar(pb, boss, label)
+    if stage == 0:
+        check_menu_round_trip(pb, boss, label)
     if stage == 2:
         # The Kilnback act starts the generic cells at 24, inside the Tide
         # Vortex range (24..35). Cast a real Picsean MAX vortex: it must
@@ -185,4 +224,4 @@ if __name__ == '__main__':
     check_stage(7, 'hydra')
     check_warden(0, 'warden-crystal')
     check_hunt()
-    print('[boss-bar] PASS pip bar tracks HP for Colossi, Wardens and the hunt, hides after')
+    print('[boss-bar] PASS pip bar tracks HP for Colossi, Wardens and the hunt, survives the Pack and map, hides after')

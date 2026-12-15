@@ -11,6 +11,7 @@
 #include "game/entity.h"
 #include "game/curse.h"
 #include "game/pickup.h"
+#include "game/stat_curve.h"
 #include "game/secret_merchant.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -100,7 +101,9 @@ u8 pickup_spawn(u8 kind, fix8_t x, fix8_t y) BANKED {
         e->hitbox     = (6 << 4) | 6;
         e->damage     = 0;
         e->hp         = 1;
-        e->state_timer = 240;    // ordinary drops despawn after 4 seconds
+        // Ordinary drops last 480 passes (8 s): pickup_update counts every
+        // other pass, since state_timer is a u8 (#1264, was 4 s).
+        e->state_timer = 240;
         // Specialized pickup constructors replace this default art below;
         // only hearts differ from the coin/orb placeholder here.
         if (kind == PICKUP_HEART_HALF) {
@@ -144,7 +147,7 @@ u8 pickup_spawn_item(u8 item_index, fix8_t x, fix8_t y) BANKED {
         entities[idx].sprite_tile = pickup_item_sprite(item_index);
         entities[idx].palette     = (item_index >= 10 && item_index <= 19)
             ? tint[item_index - 10] : 0x05;
-        entities[idx].state_timer = 255;       // items linger longest
+        entities[idx].state_timer = 255;       // items linger longest: 510 passes
     }
     return idx;
 }
@@ -237,7 +240,8 @@ u8 pickup_spawn_bellkeeper(fix8_t x, fix8_t y) BANKED {
 u8 pickup_spawn_wayfarer(u8 stage, fix8_t x, fix8_t y) BANKED {
     u8 idx = pickup_spawn_resident(
         PICKUP_WAYFARER, SPR_TOWN_RESIDENT_BIG, 0x03, x, y);
-    if (idx != 0xFF) entities[idx].ai_data[1] = stage < 16 ? stage : 12;
+    if (idx != 0xFF)
+        entities[idx].ai_data[1] = stage < WAYFARER_TOPICS ? stage : 12;
     return idx;
 }
 
@@ -391,10 +395,13 @@ u8 pickup_spawn_choice(u8 item_index, fix8_t x, fix8_t y) BANKED {
 void pickup_spawn_boon_pair(u8 roll) BANKED {
     u8 first = pickup_boon_relic(roll);
     u8 second = pickup_boon_relic((u8)(roll + 1));
+    // Both tapered to a Mana Gem (#1268): a choice of two identical relics
+    // is no choice, so the second is a Pack tool charge.
+    if (first == second) second = BOON_TAPER_ALT;
     // The director queues this transaction, then the room calls it only
     // after the director bank has returned. Keep all constructors local to
     // the pickup bank so completion cannot strand a sealed room. Boons use
-    // the sustain/utility table (pickup_boon_relic wraps the full 0..4
+    // the sustain/utility table (pickup_boon_relic wraps the full 0..3
     // range) rather than the class ATK/SPD pool.
     pickup_spawn_choice(first, FIX8(104), FIX8(120));
     pickup_spawn_choice(second, FIX8(136), FIX8(120));
@@ -478,8 +485,12 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
         // buzz; reset it only after the player actually steps away.
         // Since the refusal cue it is also a ~1.5 s countdown, so standing
         // on an unaffordable ware repeats SFX_REFUSE at the notice cadence.
-        if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
-        else if (e->ai_data[4] && e->ai_data[4] != 0xFF) e->ai_data[4]--;
+        // #1166: a clear latch stays clear either way, so the overlap
+        // test (pure) runs only while it is set. Same for the two below.
+        if (e->ai_data[4]) {
+            if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
+            else if (e->ai_data[4] != 0xFF) e->ai_data[4]--;
+        }
         if (e->state > 0) e->state--;
         return;
     }
@@ -498,8 +509,10 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
         || kind == PICKUP_COIN_5
         || kind == PICKUP_ITEM
         || kind == PICKUP_ANTIDOTE) {
-        if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
-        else if (e->ai_data[4]) e->ai_data[4]--;
+        if (e->ai_data[4]) {
+            if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
+            else e->ai_data[4]--;
+        }
     }
     // Hunger-blocked hearts draw in the pale bone palette (OBJ 0) so they
     // read as "not available" instead of as a broken pickup.
@@ -560,15 +573,24 @@ void pickup_update(entity_t *e, u8 idx) BANKED {
     // orb must never silently replace a champion's primary weapon.
     if (kind == PICKUP_WEAPON) {
         if (e->state > 0) e->state--;
-        if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
-        else if (e->ai_data[4]) e->ai_data[4]--;
+        if (e->ai_data[4]) {
+            if (!aabb_overlap_player_wide(e)) e->ai_data[4] = 0;
+            else e->ai_data[4]--;
+        }
         return;
     }
     if (e->ai_data[5] == 0xB1 || e->ai_data[5] == 0xB2) return;
     if (e->ai_data[7] & PICKUP_SECRET_TIMER_MARK) return;
     if (e->ai_data[7] & PICKUP_VISIT_PERSIST_MARK) return;
     if (e->state_timer == 0) { entity_kill(idx); return; }
-    e->state_timer--;
+    // #1264: drops and items count every other pass, so a u8 clock lasts
+    // twice as long (drops 480 passes, items 510). Power-Up and roulette
+    // capsules keep the every-pass clock: the roulette cycles its face on
+    // state_timer, their blink warns at < 45, and a capsule left in a
+    // Colossus arena costs frame time while it lives (#1257's pins).
+    if ((entity_anim_counter & 1) || kind == PICKUP_POWERUP
+            || kind == PICKUP_ROULETTE)
+        e->state_timer--;
 
     // Pickups deliberately stay where they drop. The former magnet routine
     // could corrupt coordinates in the banked update path, making a visible
@@ -1013,7 +1035,7 @@ u8 pickup_check_player_collision(void) BANKED {
                     sfx_play(SFX_COIN);
                     break;
                 case PICKUP_ITEM:
-                    if (pickup_iron_heart_overflow(entities[i].ai_data[1])) break;
+                    if (pickup_iron_heart_overflow(i)) break;
                     if (refuse_capped_item(i, entities[i].ai_data[1])) {
                         any = 1;
                         continue;
@@ -1025,7 +1047,8 @@ u8 pickup_check_player_collision(void) BANKED {
                     }
                     // Permanent build growth has a forged relic voice; hearts,
                     // currency, MP, Sigils, and temporary Surges each differ.
-                    sfx_play_reward(SFX_REWARD_RELIC);
+                    // A heart container and a key tool have their own (#1296).
+                    sfx_play_item(entities[i].ai_data[1]);
                     if (entities[i].ai_data[5] == 0xB1) {
                         run_state.riftwild_flags |= 0x20;
                         room_start_major_reward(PICKUP_FARFOLD_RELIC, entities[i].ai_data[1]);
@@ -1197,7 +1220,7 @@ u8 pickup_check_player_collision(void) BANKED {
                         any = 1;
                         continue;
                     }
-                    sfx_play_reward(SFX_REWARD_RELIC);
+                    sfx_play_cue(SFX_CUE_SECRET);   // a secret's relic (#1296)
                     room_start_major_reward(PICKUP_HOLLOW_RELIC, item_id);
                     break;
                 }
@@ -1281,8 +1304,7 @@ u8 pickup_check_player_collision(void) BANKED {
                         || (ware == WARE_BIG && player.hp_max >= HP_CAP)
                         || (ware == WARE_FORGE && player.atk >= 15)
                         || (ware == WARE_RUNE && player.mp_max >= 20)
-                        || (ware == WARE_VAMP && player.atk >= 15
-                            && player.hp_max >= HP_CAP)
+                        || (ware == WARE_VAMP && player.atk >= 15)
                         || (ware == WARE_VAMP
                             && !player_has_item(ITEM_ID_BLOOD_SIGIL)
                             && !player_has_inventory_space())
@@ -1397,12 +1419,15 @@ u8 pickup_check_player_collision(void) BANKED {
                                 hud_show_stat_gain(STAT_SPD,
                                     (u8)(player.spd - old_spd));
                                 player.hp_max = (u8)(player.hp_max - 2);
+                                // #1177: clamp where max HP drops. The item
+                                // text below runs frames, and HP sat above
+                                // max HP through it.
+                                if (player.hp > player.hp_max)
+                                    player.hp = player.hp_max;
                                 hud_show_stat_loss(STAT_HP, 2);
                                 // After its own words: a GEAR rise (#254)
                                 // reads last, never mid-description.
                                 grant_special_item(ITEM_ID_GLASS_FANG);
-                                if (player.hp > player.hp_max)
-                                    player.hp = player.hp_max;
                                 hud_redraw_hp();
                                 break;
                             }
@@ -1470,6 +1495,7 @@ u8 pickup_check_player_collision(void) BANKED {
                     // spam while the player remains in contact.
                     if (entities[i].state == 0) {
                         status_player_cure();
+                        status_player_rest();
                         player.hp = player.hp_max;
                         player.mp = player.mp_max;
                         player.iframes = 90;
@@ -1504,9 +1530,11 @@ u8 pickup_check_player_collision(void) BANKED {
                     // landmark farmable. Leave it lit at full resources so
                     // it never pretends to grant an invisible reward.
                     if (player.hp >= player.hp_max && player.mp >= player.mp_max
-                        && player_status_kind == QSTATUS_NONE)
+                        && player_status_kind == QSTATUS_NONE
+                        && !STATUS_PLAYER_TIRED())
                         continue;
                     status_player_cure();
+                    status_player_rest();
                     player.hp = add_capped(player.hp, 4, player.hp_max);
                     player.mp = add_capped(player.mp, 2, player.mp_max);
                     run_state.riftwild_flags |= RIFT_REGION_WELL_USED_BIT;

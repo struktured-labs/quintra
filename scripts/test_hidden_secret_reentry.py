@@ -181,11 +181,17 @@ def close_dialog(pb, label):
         f"{label}: stuck on screen {pb.memory[SCREEN]}")
 
 
-def enter_mouth(pb, label):
-    """Walk north through the cairn mouth at (6,0)-(7,0) into the vault."""
+def cairn_x(rseed):
+    """The disguised cairn stands at x 6, or 12 when seed bit 27 mirrors it
+    (puzzle.c CAIRN_X); its mouth is the north wall straight above."""
+    return 12 if rseed & 0x8000000 else 6
+
+
+def enter_mouth(pb, label, cx=6):
+    """Walk north through the cairn mouth at (cx,0)-(cx+1,0) into the vault."""
     close_dialog(pb, label)
     kill_enemies(pb)
-    put16(pb, PL + 9, 48)
+    put16(pb, PL + 9, cx * 8)
     put16(pb, PL + 11, 0)
     pb.button_press("up")
     for _ in range(180):
@@ -321,10 +327,11 @@ def push_leave_return():
                 # optional cairn. Try the next hidden-push court.
                 continue
             bit = secret_bit(seed, cell)
+            cx = cairn_x(room_seed(seed, target))
             assert not pb.memory[RS + RS_DUNGEON_PHASE] & bit
             kill_enemies(pb)
             # Shove the 2x2 cairn north (the established ten-frame push).
-            put16(pb, PL + 9, 48)
+            put16(pb, PL + 9, cx * 8)
             put16(pb, PL + 11, 64)
             pb.button_press("up")
             for _ in range(40):
@@ -333,7 +340,7 @@ def push_leave_return():
                     break
             pb.button_release("up")
             assert pb.memory[KIND] == 0, "cairn shove did not reveal the cache"
-            assert tile(pb, 6, 0) == tile(pb, 7, 0) == BGT_DOOR
+            assert tile(pb, cx, 0) == tile(pb, cx + 1, 0) == BGT_DOOR
             assert pb.memory[RS + RS_DUNGEON_PHASE] & bit
             for _ in range(10):
                 pb.tick()
@@ -347,15 +354,15 @@ def push_leave_return():
 
             assert pb.memory[KIND] == 0, "unsolved cairn was put back"
             assert pb.memory[RESTORED] == 1, "revisit did not restore mouth"
-            assert tile(pb, 6, 0) == tile(pb, 7, 0) == BGT_DOOR, (
+            assert tile(pb, cx, 0) == tile(pb, cx + 1, 0) == BGT_DOOR, (
                 f"#437 mouth vanished after leave/return: "
-                f"({tile(pb, 6, 0)}, {tile(pb, 7, 0)})")
-            assert mouth(pb) == (6, 0, 7, 0), f"secret_door_* = {mouth(pb)}"
+                f"({tile(pb, cx, 0)}, {tile(pb, cx + 1, 0)})")
+            assert mouth(pb) == (cx, 0, cx + 1, 0), f"secret_door_* = {mouth(pb)}"
 
             # The Road Echo is still undiscovered on this path: walk in.
             pb.memory[RS + RS_COMPANION] &= 0xFF ^ COMPANION_DISCOVERED_BIT
             slot = secret_slot(seed, cell)
-            enter_mouth(pb, "first entry")
+            enter_mouth(pb, "first entry", cx)
             assert pb.memory[RS + RS_COMPANION] & COMPANION_DISCOVERED_BIT, (
                 "walking into the restored mouth did not discover the companion")
             vault = pb.memory[RS + RS_VAULT]
@@ -368,7 +375,7 @@ def push_leave_return():
 
             # Entering and leaving empty-handed keeps it too.
             leave_vault(pb, "empty-handed exit")
-            enter_mouth(pb, "second entry")
+            enter_mouth(pb, "second entry", cx)
             assert hoard(pb), "entering without looting emptied the vault"
 
             with tempfile.TemporaryDirectory(prefix="quintra-vault-") as td:
@@ -384,7 +391,7 @@ def push_leave_return():
                     f"{pb.memory[RS + RS_VAULT]:#x}")
                 leave_vault(pb, "looted exit")
                 assert pb.memory[RS + RS_VAULT] == 1 << slot
-                enter_mouth(pb, "looted revisit")
+                enter_mouth(pb, "looted revisit", cx)
                 assert not hoard(pb), "a looted vault respawned its hoard"
 
                 # Continue inside the looted vault: still empty.
@@ -395,7 +402,7 @@ def push_leave_return():
                 # A pre-#443 suspend (size 94) treats opened mouths as looted.
                 leave_vault(pb, "pre-443 exit")
                 pb.memory[RS + RS_VAULT] = 0
-                enter_mouth(pb, "pre-443 entry")
+                enter_mouth(pb, "pre-443 entry", cx)
                 assert hoard(pb)
                 pb = power_cycle(pb, td, "pre443", patch=downgrade_to_pre443)
                 phase = pb.memory[RS + RS_DUNGEON_PHASE]

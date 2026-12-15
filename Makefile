@@ -138,6 +138,7 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
 	@python3 scripts/check_rom_layout.py $(BINDIR)/$(PROJECT)
 	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
+	@python3 scripts/check_sdcc_dropped_compare.py $(OBJDIR)
 	@python3 scripts/check_obj_band.py $(BINDIR)/$(PROJECT)
 	@GBDK=$(GBDK) python3 scripts/check_decl_after_stmt.py $(SRCDIR)
 
@@ -186,6 +187,8 @@ verify: all check-balance-bot
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_line_cap.py
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_line_cap_fx.py
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_post_defeat.py
+	uv run --quiet --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_oam_line_cap_all.py
+	uv run --quiet --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_basilisk_wall.py
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_arena_frame_time.py
 	$(PYBOY_RUN) scripts/test_stage_scenery.py
 	$(PYBOY_RUN) scripts/test_stage_events.py
@@ -206,11 +209,16 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pickup_feedback.py
 	$(PYBOY_RUN) scripts/test_stat_max_pickup.py
 	python3 scripts/test_stat_drop_curve.py
+	python3 scripts/test_stat_curve.py
 	python3 scripts/test_pilot_walkable.py
 	$(PYBOY_RUN) scripts/test_pilot_riftwild_route.py
 	$(PYBOY_RUN) scripts/test_pilot_door_lip.py
 	$(PYBOY_RUN) scripts/test_pilot_stall_fixes.py
+	$(PYBOY_RUN) scripts/test_pilot_stall_1146.py
+	$(PYBOY_RUN) scripts/test_pilot_sun_1164.py
+	$(PYBOY_RUN) scripts/test_pilot_qa113.py
 	$(PYBOY_RUN) scripts/test_pilot_dither.py
+	$(PYBOY_RUN) scripts/test_pilot_dither_1186.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
@@ -220,6 +228,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_will_max.py
 	$(PYBOY_RUN) scripts/test_will_tiers.py
 	$(PYBOY_RUN) scripts/test_picsean_tide_vortex.py
+	$(PYBOY_RUN) scripts/test_will_max_levels.py
 	$(PYBOY_RUN) scripts/test_will_max_v2.py
 	$(PYBOY_RUN) scripts/test_cut_list_oracle.py
 	$(PYBOY_RUN) scripts/test_rare_champions.py
@@ -289,32 +298,40 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_sram_compat.py
 	$(PYBOY_RUN) scripts/test_hero_win_crowns.py
 	$(PYBOY_RUN) scripts/test_sram_garbage_boot.py
+	$(PYBOY_RUN) scripts/test_shim_waits_for_main.py
 	python3 scripts/make_mgba_states.py \
 		--rom "$(BINDIR)/$(PROJECT).gbc" --out "$(MGBA_STATE_SMOKE_OUT)" \
 		--mgba "$(MGBA_BIN)" --difficulty easy
 	$(PYBOY_RUN) scripts/test_puzzles.py
+	$(PYBOY_RUN) scripts/test_glitch_tiles.py
+	$(PYBOY_RUN) scripts/test_lattice_glitch.py
 	$(PYBOY_RUN) scripts/test_kite_room.py
 	$(PYBOY_RUN) scripts/test_hornet_cap.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_phase_switch.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_glitch_avoid.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_lattice_avoid.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_facet_ram.py
 	uv run --quiet --with lupa python scripts/test_bot_prism_strike.py
+	uv run --quiet --with lupa python scripts/test_bot_quantum_route.py
 	uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py
 	uv run --quiet --with lupa python scripts/test_bot_bubble_reaper.py
 	uv run --quiet --with lupa python scripts/test_bot_lane_clear.py
 	uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
 	uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
-	uv run --quiet --with lupa python scripts/test_bot_bomber_standoff.py
+	uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
 	uv run --quiet python scripts/test_room_harness.py
 	python3 scripts/test_qa_sweep_tiles.py
 	python3 scripts/test_qa_sweep_no_progress.py
 	python3 scripts/test_qa_sweep_seeds.py
 	python3 scripts/test_qa_sweep_pos_stall.py
+	python3 scripts/test_qa_sweep_law_wall.py
 	uv run --quiet --with numpy python scripts/test_qa_sweep_lcd_blank.py
 	python3 scripts/test_qa_sweep_tone.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_pilot_shuttle_column.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_pilot_dead_end_target.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_toxic_veil.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_law_switch_hitbox.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_pilot_fold_star_window.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
@@ -353,7 +370,13 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_colossal_mire.py
 	$(PYBOY_RUN) scripts/test_mire_roots.py
 	$(PYBOY_RUN) scripts/test_colossal_reaper.py
-	$(PYBOY_RUN) scripts/test_colossal_golem.py
+	uv run --quiet --with pillow python scripts/gen_golem_huge_art.py --check
+	uv run --quiet --with pillow python scripts/gen_splash_wordmark.py --check
+	$(PYBOY_RUN) scripts/test_huge_golem.py
+	uv run --quiet --with pillow python scripts/gen_hydra_huge_art.py --check
+	$(PYBOY_RUN) scripts/test_huge_hydra.py
+	$(PYBOY_RUN) scripts/test_boss_shot_visibility.py
+	$(PYBOY_RUN) scripts/test_reaper_art_entry.py
 	$(PYBOY_RUN) scripts/test_colossal_hydra.py
 	$(PYBOY_RUN) scripts/test_colossal_void.py
 	$(PYBOY_RUN) scripts/test_finale_acts.py
@@ -392,6 +415,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_return_echo.py
 	$(PYBOY_RUN) scripts/test_return_miniboss.py
 	$(PYBOY_RUN) scripts/test_reaper_respec.py
+	$(PYBOY_RUN) scripts/test_reaper_scythe_lethal.py
 	$(PYBOY_RUN) scripts/test_boss_bar.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_weapon_glyphs.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_hud_single_enemy_meter.py
@@ -412,6 +436,10 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pgm_demo.py
 	uv run --quiet --with pyboy python scripts/test_riftwell.py
 	$(PYBOY_RUN) scripts/test_riftwild_dens.py
+	$(PYBOY_RUN) scripts/test_riftwild_secrets.py
+	$(PYBOY_RUN) scripts/test_riftwild_hook_gaps.py
+	$(PYBOY_RUN) scripts/test_riftwild_fairy_ring.py
+	$(PYBOY_RUN) scripts/test_riftwild_secret_rocks.py
 	$(PYBOY_RUN) scripts/test_antidote.py
 	$(PYBOY_RUN) scripts/test_status_floor.py
 	$(PYBOY_RUN) scripts/test_riftwild_trader_wares.py
@@ -430,6 +458,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_damage_hud.py
 	uv run --quiet --with pyboy python scripts/test_corvin_hp_bar.py
 	uv run --quiet --with pyboy python scripts/test_heart_pickup.py
+	uv run --quiet --with pyboy python scripts/test_pickup_sfx.py
 	$(PYBOY_RUN) scripts/test_text_plus.py
 	$(PYBOY_RUN) scripts/test_hud_hearts_agree.py
 	$(PYBOY_RUN) scripts/test_pickup_reachability.py
@@ -456,6 +485,7 @@ verify: all check-balance-bot
 	bash scripts/test_rift_sigil_pathing.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_sigil_sanctuary_return.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_picsean_victory_replay.sh $(BINDIR)/$(PROJECT).gbc
+	bash scripts/test_balance_bot_determinism.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_weapon_trade_policy.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_town_continuation.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_wolfkin_cadence_policy.sh $(BINDIR)/$(PROJECT).gbc

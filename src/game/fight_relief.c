@@ -40,6 +40,22 @@ void fight_stop_thaw(void) BANKED {
 #define CORVIN_SUN_PCT 85
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
     50, 27, 25,  60, 50, 42,  68, 100, 100 };
+#define CORVIN_CRYSTAL_PCT 80
+#define CORVIN_FROST_PCT 95
+#define VESPINE_FROST_PCT 85
+#define SAURAN_MIRE_PCT 90
+// { stage, class_id, percent of the share }: the per-hero Colossus cuts.
+#define HERO_STAGE_CUTS 8
+static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
+    { 0, 2, CORVIN_CRYSTAL_PCT },   // #1095
+    { 3, 3, PICSEAN_FROST_PCT },    // #1030
+    { 3, 2, CORVIN_FROST_PCT },     // #1095
+    { 3, 4, VESPINE_FROST_PCT },    // #1095
+    { 4, 1, SAURAN_MIRE_PCT },      // #1095
+    { 5, 4, VESPINE_KEEP_PCT },     // #1079
+    { 6, 3, PICSEAN_SUN_PCT },      // #1080
+    { 6, 2, CORVIN_SUN_PCT },       // #1080
+};
 // Not static: PyBoy mechanics tests write FIGHT_SOAK_OFF to drive the
 // authored fight (authored_fight() in scripts/test_boss_identity.py). A real
 // carry is always under 100.
@@ -54,14 +70,17 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;
     // rooms keep the glass cannon's price. #936: Vespine too, whose stinger
     // must close to a Colossus that her room relief (fight_body_share) skips.
-    if (player.class_id == 2 || player.class_id == 4) v = (u16)((v * 3u) >> 2);
+    // #1260: Sauran too at the Void Lord (stage 9) only: its Tail Spike lane
+    // holds it beside the 36 px body: 3 of 8 Normal deaths against the
+    // pack's 0-1, 17 touches at 2.59 HP (#1253, after the pilot fix #1258).
+    if (player.class_id == 2 || player.class_id == 4
+        || (player.class_id == 1 && stage == 8)) v = (u16)((v * 3u) >> 2);
     // #957: Corvin and Picsean lose the stage-2 serpent's damage race (43 and
     // 45 of 48 seeded fights at 27); there they keep 67% and 60% of it.
     if (stage == 1 && (player.class_id == 2 || player.class_id == 3))
         v = (u16)((v * (player.class_id == 2 ? 67u : 60u)) / 100u);
     // #1030: Picsean is the stage-4 (Frost) outlier: 34 of 48 average-tier
-    // fights lost at 60, against Corvin 20 and Vespine 26.
-    if (stage == 3 && player.class_id == 3) v = (u16)((v * PICSEAN_FROST_PCT) / 100u);
+    // fights lost at 60, against Corvin 20 and Vespine 26 (hero_stage_cut).
     // #1049: and the stage-5 (Mire Heart) outlier on Normal: 41 of 48
     // average-tier fights lost at 50, against Wolfkin 14, Sauran 28, Corvin 14
     // and Vespine 23. At 80% of the share: 18 (70%: 11, 85%: 19; the cliff is
@@ -70,10 +89,22 @@ u8 fight_colossus_soak(u8 taken) BANKED {
         v = (u16)((v * PICSEAN_MIRE_PCT) / 100u);
     // #1079: Vespine at the stage-6 (Shadow Keep) Colossus keeps 80% of her
     // 3/4 share; #1080: at the stage-7 Sun Golem Picsean keeps 70% and
-    // Corvin 85% of his 3/4. Easy takes the same shares of its half-heart.
-    if (stage == 5 && player.class_id == 4) v = (u16)((v * VESPINE_KEEP_PCT) / 100u);
-    if (stage == 6 && player.class_id == 3) v = (u16)((v * PICSEAN_SUN_PCT) / 100u);
-    if (stage == 6 && player.class_id == 2) v = (u16)((v * CORVIN_SUN_PCT) / 100u);
+    // Corvin 85% of his 3/4 (hero_stage_cut). Easy takes the same shares of
+    // its half-heart.
+    // #1095 (main 1ed2d85b, average tier, Normal, 48 seeds): Corvin at the
+    // stage-1 Colossus (31 deaths), Corvin and Vespine at Frost (22, 28) and
+    // Sauran at the Mire Heart (23) were still over the ~40% bar. These and
+    // the single-hero cuts above share one table: each (stage, class) pair
+    // appears once, so the order is the old one.
+    {
+        u8 i;
+        for (i = 0; i < HERO_STAGE_CUTS; ++i)
+            if (hero_stage_cut[i][0] == stage
+                && hero_stage_cut[i][1] == player.class_id) {
+                v = (u16)((v * hero_stage_cut[i][2]) / 100u);
+                break;
+            }
+    }
     v = (u16)((u16)taken * v + colossus_soak_carry);
     colossus_soak_carry = (u8)(v % 100);
     return (u8)(v / 100);
@@ -85,6 +116,7 @@ static const u8 body_hit_pct[5] = { 100, 50, 100, 100, 25 };
 // grokbot call on #710: Vespine also takes a share of enemy shots: 50
 // (#906; was 75), once shots were her top killer in stages 1 and 3.
 static const u8 shot_hit_pct[5] = { 100, 100, 100, 100, 50 };
+#define WOLFKIN_VERDANT_WARDEN_PCT 70
 // No WRAM of its own (the stack floor has no byte to spare): it shares
 // colossus_soak_carry. The two never touch the same hit, since this skips
 // boss rooms, where the soak runs.
@@ -96,7 +128,13 @@ u8 fight_body_share(u8 idx, u8 taken) BANKED {
     if (RUN_IS_EASY() || run_state.world_mode
         || player.class_id >= 5 || colossus_soak_carry == FIGHT_SOAK_OFF
         || run_state_is_boss_room()) return taken;
-    if (e->type == ENT_PROJECTILE) pct = shot_hit_pct[player.class_id];
+    // #1095: Wolfkin in the stage-2 (Verdant) mini-boss rooms keeps this
+    // share of every hit, the giant Warden's body included. Average tier,
+    // Normal, 48 seeds on main 1ed2d85b: Warden 24 and deep Warden 27
+    // deaths; his other mini-boss rooms, stages 1-7, were 15 or fewer.
+    if (player.class_id == 0 && run_state.bosses_beaten == 1
+        && run_state_is_miniboss()) pct = WOLFKIN_VERDANT_WARDEN_PCT;
+    else if (e->type == ENT_PROJECTILE) pct = shot_hit_pct[player.class_id];
     else if (e->type == ENT_ENEMY
              && !(e->ai_data[0] == ENEMY_STONE_SENTINEL && e->ai_data[3]))
         pct = body_hit_pct[player.class_id];
@@ -126,7 +164,14 @@ u8 fight_gameover_record(void) BANKED {
     // where the hero fell; it is false once the Colossus is beaten. Every
     // room entry writes the suspend save and nothing saves mid-fight, so the
     // kept save is the arena door (Normal and Easy).
-    if (run_state_is_boss_room()) return FIGHT_CHECKPOINT;
+    // Hexa Dragmar's sanctum is the same kind of fight (#1300): its entry
+    // writes the suspend save with RUN_HEXA_SANCTUM_BIT set, and room_enter
+    // rebuilds the sanctum from exactly this condition, so CONTINUE retries
+    // the fight instead of the whole run ending with it.
+    if (run_state_is_boss_room()
+        || ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
+            && run_state.bosses_beaten == BOSSES_TO_WIN))
+        return FIGHT_CHECKPOINT;
     sram_clear_run();   // run over -> suspend save dies with it
     return sram_meta_record(run_state.score, 0, run_state.run_timer);
 }

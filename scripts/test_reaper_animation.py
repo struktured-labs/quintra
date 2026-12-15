@@ -21,6 +21,7 @@ from pathlib import Path
 
 from loop_sync import SHADOW_OAM, LoopSync
 from test_boss_identity import ROM, ROOT, EN, PL, RS, enter_boss, put16
+from quintra_vram import vram
 
 NOI = ROM.with_suffix(".noi").read_text()
 FRAMES = 620                  # seven teleports, six volley bursts
@@ -46,34 +47,39 @@ def c_array(path, name):
 
 
 def obj_tiles(pb, first, count, bank):
-    old = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = bank
-    raw = bytes(pb.memory[0x8000 + first * 16:0x8000 + (first + count) * 16])
-    pb.memory[0xFF4F] = old
-    return raw
+    return bytes(vram(pb, bank, 0x8000 + first * 16, 0x8000 + (first + count) * 16))
+
+
+# #1306: the tall 32x40 Duskharrow is BODY_TILES tiles in bank-1 OBJ 40..59,
+# its hem row 56..59 (the sway swaps in bank-1 128..131).
+BODY_ROWS = 5
+BODY_TILES = BODY_ROWS * 4
+HEM_FIRST = 40 + BODY_TILES - 4
 
 
 def expected_art(pose):
-    """The 16 tiles OBJ 40..55 must hold for a pose, from the generated C."""
+    """The tiles bank-1 OBJ 40..59 must hold for a pose, from the generated C."""
+    top_bytes = (BODY_TILES - 4) * 16
     if pose < FOLD:
         top = c_array("src/render/reaper_gen.c", "reaper_poses")
         hem = c_array("src/render/reaper_gen.c", "reaper_hem")
-        return top[pose * 192:pose * 192 + 192] + hem
+        return top[pose * top_bytes:(pose + 1) * top_bytes] + hem
     narrow = c_array("src/render/reaper_narrow_gen.c", "reaper_narrow")
-    narrow = narrow[(pose - FOLD) * 128:(pose - FOLD) * 128 + 128]
+    size = BODY_ROWS * 32
+    narrow = narrow[(pose - FOLD) * size:(pose - FOLD + 1) * size]
     out = b""
-    for row in range(4):
+    for row in range(BODY_ROWS):
         out += bytes(16) + narrow[row * 32:row * 32 + 32] + bytes(16)
     return out
 
 
 def body_oam(pb):
-    """(y, x, tile, prop) of the Reaper's sixteen body sprites, hidden or not,
+    """(y, x, tile, prop) of the Reaper's body sprites, hidden or not,
     from shadow OAM: the frame the game just drew (#464)."""
     cells = []
     for i in range(4, 40):
         y, x, tile, prop = (pb.memory[SHADOW_OAM + i * 4 + k] for k in range(4))
-        if 40 <= tile <= 55 and not prop & 8:
+        if 40 <= tile < 40 + BODY_TILES and prop & 8:
             cells.append((y, x, tile, prop))
         elif 128 <= tile <= 131 and prop & 8:
             cells.append((y, x, tile, prop))
@@ -119,7 +125,7 @@ def run():
             frames.append(record)
             pose = record["pose"]
             if pose is not None and pose not in art:
-                art[pose] = obj_tiles(pb, 40, 16, 0).hex()
+                art[pose] = obj_tiles(pb, 40, BODY_TILES, 1).hex()
 
         LoopSync(pb, NOI).run(FRAMES, record_frame)
         hem_bank1 = obj_tiles(pb, 128, 4, 1).hex()
@@ -264,7 +270,7 @@ def check_candidate(result):
     for pose in (REST, CAST_POSE, FOLD, WISP):
         assert pose in result["art"], f"pose {pose} never appeared"
         assert bytes.fromhex(result["art"][pose]) == expected_art(pose), (
-            f"OBJ 40..55 does not hold pose {pose}")
+            f"bank-1 OBJ 40..{39 + BODY_TILES} does not hold pose {pose}")
     assert bytes.fromhex(result["hem_bank1"]) == c_array(
         "src/render/reaper_narrow_gen.c", "reaper_hem_sway"), "swayed hem not in bank-1 OBJ 128..131"
 
@@ -274,10 +280,10 @@ def check_candidate(result):
         shown = [c for c in record["oam"] if c[0]]
         settled = record["y"] == last_y      # a step redraws the body next frame
         last_y = record["y"]
-        if record["pose"] != REST or len(shown) != 16 or not settled:
+        if record["pose"] != REST or len(shown) != BODY_TILES or not settled:
             previous, still = None, 0
             continue
-        hem = tuple(sorted(c[2] for c in shown if c[2] >= 52))
+        hem = tuple(sorted(c[2] for c in shown if c[2] >= HEM_FIRST))
         hems.add(hem)
         top = min(c[0] for c in shown)
         bob = top - (record["y"] - record["cam"][1] + 16)
@@ -286,7 +292,8 @@ def check_candidate(result):
         still = still + 1 if key == previous else 1
         longest_still = max(longest_still, still)
         previous = key
-    assert hems == {(52, 53, 54, 55), (128, 129, 130, 131)}, f"hem never swayed: {hems}"
+    assert hems == {tuple(range(HEM_FIRST, HEM_FIRST + 4)), (128, 129, 130, 131)}, (
+        f"hem never swayed: {hems}")
     assert bobs == {0, -1}, f"body never bobbed: {bobs}"
     assert longest_still <= 24, f"resting Reaper held one picture for {longest_still} frames"
 

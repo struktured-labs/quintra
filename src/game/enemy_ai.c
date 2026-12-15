@@ -1,5 +1,6 @@
 #pragma bank 2
 #include "game/rime_room.h"
+#include "game/basilisk_place.h"
 #include "game/ferry_room.h"
 #include "game/ford_room.h"
 #include "game/kite_room.h"
@@ -23,6 +24,8 @@
 #include "game/boss_phase.h"
 #include "game/boss_rush.h"
 #include "game/rush_escalate.h"
+#include "game/golem_huge.h"
+#include "game/hydra_huge.h"
 #include "game/mire_roots.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -103,6 +106,13 @@ u8 enemy_try_step(entity_t *e, i8 dx, i8 dy) BANKED {
         // into a pocket no champion or cardinal projectile could reach,
         // leaving an otherwise-cleared sealed room permanently locked.
         if (!room_player_position_clear(nx, ny)) return 0;
+        // A Basilisk's 32x32 body is wider than the coil the hero's rule
+        // tests: knockback pushed its art onto a stage-9 court pillar while
+        // the coil stayed legal (#1197). It takes its drift rule here too.
+        if ((e->ai_data[0] == ENEMY_LEYBEAM
+                || e->ai_data[0] == ENEMY_SUN_BASILISK
+                || e->ai_data[0] == ENEMY_NOX_BASILISK)
+            && !basilisk_body_clear(nx, ny)) return 0;
     } else {
         if (!room_tile_walkable(room_tile_at_px(nx + 1,     ny + 1))
             || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + 1))
@@ -528,8 +538,20 @@ static void boss_tick(entity_t *e) {
         return;
     }
     // Boss Rush only: rallies, wards and arena closers (rush_escalate.c).
-    if ((e->ai_data[3] & 1) && rush_active && rush_esc_tick(e)) return;
-    if ((e->ai_data[3] & 1) && boss_phase_tick(e)) return;
+    if ((e->ai_data[3] & 1) && rush_active && rush_esc_tick(e)) {
+        // A rally roar or a Fang Strike holds the boss: as for the phase
+        // stagger, a huge boss's fists rest rather than freeze mid-attack.
+        if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, 1);
+        else if (e->ai_data[2] == HYDRA_SKIN) hydra_huge_tick(e, 1);
+        return;
+    }
+    if ((e->ai_data[3] & 1) && boss_phase_tick(e)) {
+        // The phase-change stagger holds the core, not a fist mid-attack: a
+        // frozen sweep or landed fist would keep hurting for 40 frames.
+        if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, 1);
+        else if (e->ai_data[2] == HYDRA_SKIN) hydra_huge_tick(e, 1);
+        return;
+    }
 
     // Ember is a bespoke two-act encounter. Its five physical Kilnbacks,
     // formation windows, metamorphosis, and Cinder Rex attacks own the full
@@ -560,7 +582,16 @@ static void boss_tick(entity_t *e) {
     // The old shared four-shot riftbreak has become nine authored, warned
     // screen-shaping attacks. The banked dispatcher owns its countdown and
     // freezes ordinary movement/volleys until the announced geometry fires.
-    if (colossus_signature_tick(e)) return;
+    {
+        u8 busy = colossus_signature_tick(e);
+        // #1306: the huge Golem's fists keep moving through a signature;
+        // they only hold back a new attack until it has fired.
+        if (e->ai_data[3] & 1) {
+            if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, busy);
+            else if (e->ai_data[2] == HYDRA_SKIN) hydra_huge_tick(e, busy);
+        }
+        if (busy) return;
+    }
 
     boss_motion_tick(e);
 

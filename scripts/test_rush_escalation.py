@@ -15,6 +15,7 @@ Unnamer (fight 9):
   uv run --with pyboy==2.7.0 python scripts/test_rush_escalation.py
 """
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -102,9 +103,18 @@ def minions(e, kind):
     return out
 
 
+GOLEM_SCRATCH = sym("_reach_queue") + int(re.search(
+    r"SCRATCH_GOLEM\s+\(\(u8 \*\)reach_queue \+ (\d+)\)",
+    (ROOT / "src/game/spawn_reach.h").read_text()).group(1))
+
+
 def calm(e, kind=None):
     """Remove enemy shots (and, given a kind, those minions) so only the
-    mechanic under test can hurt the hero."""
+    mechanic under test can hurt the hero. In the Golem fight its two huge
+    fists (golem_huge.c) are also held at rest."""
+    if kind == SUNWHEEL:
+        for f in range(2):
+            e.m[GOLEM_SCRATCH + f * 5 + 3] = 0   # GH_FS = GH_REST
     for i in range(N_ENT):
         b = ENT + i * ENT_SIZE
         if e.m[b] == ENT_PROJECTILE and not (e.m[b + 1] & 0x10):

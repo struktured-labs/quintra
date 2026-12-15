@@ -128,7 +128,15 @@ def main() -> int:
             if pb.memory[ESHOT_TILE_ADDR] == SPR_BULLET_B:
                 break
         check(pb.memory[ESHOT_TILE_ADDR] == SPR_BULLET_B, "the Basilisk took the tiles back")
-        pb.tick(2)
+        # The swap lands within a frame or two of the tiles going back; how
+        # many depends on the room's CPU load (#1176 added a frame), so
+        # poll instead of checking one fixed frame.
+        for _ in range(6):
+            pb.tick()
+            if not (pb.memory[e] == ENT_PROJECTILE and pb.memory[e + 1] & EF_ACTIVE):
+                break
+            if pb.memory[e + 12] in (SPR_BULLET, SPR_BULLET_B):
+                break
         if pb.memory[e] == ENT_PROJECTILE and pb.memory[e + 1] & EF_ACTIVE:
             t, p = pb.memory[e + 12], pb.memory[e + 13]
             check(t in (SPR_BULLET, SPR_BULLET_B) and not p & 0x08,
