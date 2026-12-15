@@ -41,7 +41,7 @@ import sim_stat_drop_curve as oracle  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 STAGES = 9
 CLASSES = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
-CAP = {"atk": 15, "def": 10, "lck": 10, "spd": 12, "mp": 20}
+CAP = {"atk": 15, "def": 10, "lck": 10, "spd": 12, "mp": 20, "hp": 16}
 VAULTS = 1.5
 COIN_SINK = 40   # hearts, antidotes, tools and charts bought a stage
 ITEM_IDS = {"IRON_HEART": 10, "SPEED_RING": 11, "POWER_STONE": 12,
@@ -93,7 +93,8 @@ def class_bases() -> dict[str, dict[str, int]]:
             raise SystemExit(f"classes.rs: no {name}")
         body = m.group(1)
         base = {}
-        for key, stat in (("atk", "atk"), ("def", "def"), ("spd", "spd"), ("mp_max", "mp")):
+        for key, stat in (("atk", "atk"), ("def", "def"), ("spd", "spd"), ("mp_max", "mp"),
+                          ("hp_max", "hp")):
             v = re.search(rf"\b{key}:\s*(\d+)", body)
             base[stat] = int(v.group(1)) if v else 0
         base["lck"] = 0
@@ -215,8 +216,8 @@ class Hero:
     def class_relic(self, pool, roll):
         """pickup_farfold_relic_for_class(): of the class pool, starting at the
         roll, the relic whose stat has the most room left (#1268). Ties keep
-        the roll's order, so a fresh hero gets exactly the old pick."""
-        if "CLASS_RELIC_TAPER" not in self.k:
+        the roll's order. Iron Heart's room is max-HP headroom."""
+        if not self.k.get("steer"):
             return pool[roll % 3]
         best, best_room = pool[roll % 3], -1
         for step in range(3):
@@ -290,6 +291,8 @@ def run_once(cls_i, name, bases, items, pools, k, rng, vaults_pay, boons_pool, i
         for _ in range(boons):
             pair = h.boon_pair(boons_pool, rng.randrange(len(boons_pool)))
             h.gain(min(pair, key=BOON_PREF.index))
+        if stage in (1, 4, 7):                   # #1276: a heart a region
+            h.s["hp"] = min(CAP["hp"], h.s["hp"] + 2)
         h.src = 'colossus'
         h.coins += 10                            # Colossus coins
         h.coins = max(0, h.coins - COIN_SINK)
@@ -337,6 +340,8 @@ def model(trials=400, seed=1268, assume_1276=False, root=None, header=None):
 
 def _model(trials, seed, assume_1276, header):
     k = header_consts(Path(header) if header else ROOT / "src/game/stat_curve.h")
+    # Class relics steer by headroom where the C does (#1268), read from it.
+    k["steer"] = "pickup_relic_room" in (ROOT / "src/game/treasure_guard.c").read_text()
     items, bases, pools = item_stats(), class_bases(), class_pools()
     boons_pool, iron, pay = boon_pool(), orb_iron_heart(), vault_orbs()
     if assume_1276:

@@ -41,8 +41,10 @@ u8 pickup_farfold_relic_for_class(u8 roll) BANKED {
     const u8 *pool = relics[player.class_id < 5 ? player.class_id : 0];
     u8 step, best, room, best_room = 0;
     while (roll >= 3) roll -= 3;
-    // From the roll, the relic with the most room left (#1268). Ties keep
-    // the roll's order, so a fresh hero gets the same relic as before.
+    // From the roll, the relic with the most room left in its stat, in
+    // eighths of the cap (#1268); ties keep the roll's order. A fresh hero
+    // usually takes Ward Charm or Power Stone first, Iron Heart once its
+    // max HP lags behind.
     best = pool[roll];
     for (step = 0; step < 3; ++step) {
         u8 item = pool[roll];

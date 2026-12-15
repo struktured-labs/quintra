@@ -15,6 +15,7 @@
 
 // Taper bands and weights live with the rest of the curve (#1268).
 #include "game/stat_curve.h"
+#include "render/hud.h"          // HP_CAP
 
 // Iron Heart, Tough Skin, Lucky Coin, Mana Gem, Ward Charm. No stacking
 // ATK/SPD, and Hunter's Eye stays off this list so LCK cannot cap mid-run
@@ -89,6 +90,7 @@ static u8 room8(u8 stat, u8 cap) {
 u8 pickup_relic_room(u8 item) BANKED {
     u8 best = 0, r;
     switch (item) {
+        case 10: return room8(player.hp_max, HP_CAP);        // Iron Heart
         case 11: return room8(player.spd, PLAYER_SPD_MAX);   // Speed Ring
         case 12: case 19: return room8(player.atk, 15);       // ATK relics
         case 13: return room8(player.def, 10);                // Tough Skin

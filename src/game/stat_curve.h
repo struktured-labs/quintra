@@ -44,9 +44,6 @@
 #define BOON_TAPER_ITEM 15  // Mana Gem
 // ...and when both of a pair taper, the second is a Pack tool charge.
 #define BOON_TAPER_ALT  22
-// A class relic (Colossus, shop, Farfold) whose stat is past its high band
-// steps to the next relic in the class pool that still has room.
-#define CLASS_RELIC_TAPER 1
 
 // Stat ware prices, in coins. Two digits at most: the HUD offer and the
 // painted tag have room for no more (hud_show_offer).

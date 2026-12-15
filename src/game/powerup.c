@@ -173,7 +173,8 @@ void pickup_roll_drop(fix8_t x, fix8_t y) BANKED {
         else if (r < 214 + STAT_ORB_DROP_EASY + WILDCARD_DROP_EASY)
             powerup_roll_roulette_drop(x, y);
         // Red Tithe (#256): 13/256 of the nothing band is a half-heart.
-        else if (r < 240 && STAGE_PERK_HAS(STAGE_PERK_TITHE))
+        // Red Tithe keeps Easy's old 227..239 slice (13/256).
+        else if (r >= 227 && r < 240 && STAGE_PERK_HAS(STAGE_PERK_TITHE))
             pickup_spawn(PICKUP_HEART_HALF, x, y);
     } else {
         // Bands from stat_curve.h (#1268). Normal pays no stat relic for an

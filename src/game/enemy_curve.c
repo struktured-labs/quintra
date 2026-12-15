@@ -19,7 +19,11 @@ static u8 stage_index(void) {
 
 u8 enemy_curve_hp(u8 hp) BANKED {
     static const u8 quarters[9] = STAGE_HP_QUARTERS;
-    u16 scaled = (u16)(((u16)hp * quarters[stage_index()] + 2) >> 2);
+    u8 q = quarters[stage_index()];
+    u16 scaled;
+    // Easy is a coarse assist: it keeps the early softening, not the ramp.
+    if (q > 4 && RUN_IS_EASY()) q = 4;
+    scaled = (u16)(((u16)hp * q + 2) >> 2);
     if (scaled == 0) scaled = 1;
     return (scaled > 255) ? 255 : (u8)scaled;
 }
@@ -48,6 +52,18 @@ void enemy_curve_elite_hp(u8 idx) BANKED {
     u8 hp = entities[idx].hp;
     entities[idx].hp = RUN_IS_EASY()
         ? sat_add(hp, (u8)((hp + 1) >> 1)) : ENEMY_HP_DOUBLE(hp);
+}
+
+u8 enemy_curve_wave_hp(u8 hp, u8 bonus) BANKED {
+    return sat_add(enemy_curve_hp(hp), bonus);
+}
+
+// A body turning into another species keeps what it had on top of its own
+// curved base (depth, elite doubling), now on the new species' curved base.
+// At a 1x stage this is the old additive delta; a negative one clamps to 0.
+u8 enemy_curve_retheme_hp(u8 hp, u8 was_hp, u8 to_hp) BANKED {
+    u8 base = enemy_curve_hp(was_hp);
+    return sat_add(enemy_curve_hp(to_hp), (u8)(hp > base ? hp - base : 0));
 }
 
 u8 enemy_curve_hit_bonus(void) BANKED {

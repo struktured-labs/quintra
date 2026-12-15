@@ -6,6 +6,10 @@
 
 // Stage HP ramp for an ordinary room or director body (#1268).
 u8 enemy_curve_hp(u8 hp) BANKED;
+// A director wave body: the ramp, then its depth bonus, saturating.
+u8 enemy_curve_wave_hp(u8 hp, u8 bonus) BANKED;
+// HP for a body rethemed from species HP was_hp to species HP to_hp.
+u8 enemy_curve_retheme_hp(u8 hp, u8 was_hp, u8 to_hp) BANKED;
 // An ordinary room body's HP: the stage ramp, then the depth curve
 // (+1, +1 per two bosses, +1 on Normal stage 1, +1 outside a skirmish).
 void enemy_curve_room_body(u8 idx) BANKED;

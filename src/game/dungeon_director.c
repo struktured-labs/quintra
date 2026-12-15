@@ -146,7 +146,7 @@ static u8 spawn_wave(u8 count, u8 make_target) {
             // Same bonus as before; one expression is 4 bytes smaller and
             // bank 7 has none to spare.
             bonus = (u8)((stage >> 1) + (RUN_IS_EASY() ? 1 : 2));
-            entities[idx].hp = (u8)(enemy_curve_hp(entities[idx].hp) + bonus);
+            entities[idx].hp = enemy_curve_wave_hp(entities[idx].hp, bonus);
             // A dynamic target is always visually and mechanically legible.
             if (make_target && made == 0) {
                 entities[idx].flags |= EF_ELITE;
