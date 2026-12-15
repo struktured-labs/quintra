@@ -145,13 +145,17 @@ void sram_clear_run(void) BANKED {
 
 // Riftwild world_screen: fields 0..35 (vault stairs stay inside them), den d
 // room r at 36 + d*4 + r, the secret merchant caves at 48..50, then the
-// fairy-ring rooms at 51..53 (#1274). Keep this in step with any new base.
+// hidden mini dungeons at 51..59: the fairy ring 51..53 (#1274), secret
+// rock A 54..56 and rock B 57..59 (#1278). Keep this in step with any new base.
 #define SRAM_MAX_WORLD_SCREEN RIFT_HIDDEN_SCREEN_END
 #if RIFT_DEN_SCREEN_BASE + RIFT_DEN_COUNT * 4 > SECRET_CAVE_SCREEN_BASE
 #error "Riftwild den screens overlap the secret caves; widen SRAM_MAX_WORLD_SCREEN"
 #endif
 #if SECRET_CAVE_SCREEN_BASE + SECRET_CAVE_COUNT > RIFT_HIDDEN_SCREEN_BASE
 #error "Riftwild caves overlap the fairy-ring rooms; widen SRAM_MAX_WORLD_SCREEN"
+#endif
+#if RIFT_HIDDEN_SCREEN_END != 60 || RIFT_HIDDEN_SCREEN_END > 63
+#error "hidden dungeon screens must end at 60 and fit world_return_screen's 6 bits"
 #endif
 
 // The 8-bit additive checksum passes ~1 in 256 random corruptions and every

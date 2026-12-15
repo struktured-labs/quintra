@@ -15,6 +15,7 @@
 #include "game/run_state.h"
 #include "render/tiles.h"
 #include "render/gate_boulder.h"
+#include "game/golem_huge.h"
 
 u8 room_district_label_ticks;
 static u8 room_district_label_kind;
@@ -292,6 +293,7 @@ void room_draw_tilemap(void) BANKED {
         tiles_prepare_colossal_edges();
     if (room_puzzle_kind == PUZZLE_SUN_LATTICE) sun_lattice_paint_all();
     if (cinder_pack_active) cinder_fire_repaint();
+    golem_huge_stamp();
     VBK_REG = 0;
     present_labels();
 }

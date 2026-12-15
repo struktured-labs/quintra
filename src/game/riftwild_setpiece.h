@@ -16,6 +16,8 @@
 #define RW_CACHE_BIT_SHIFT 4
 
 extern u8 rw_stamp_n;
+// The stamps' bounding box (x0 == 0xFF: none), [x0, x1) x [y0, y1).
+extern u8 rw_box_x0, rw_box_y0, rw_box_x1, rw_box_y1;
 extern u8 rw_stamp_x[RW_STAMP_MAX];
 extern u8 rw_stamp_y[RW_STAMP_MAX];
 extern u8 rw_stamp_w[RW_STAMP_MAX];

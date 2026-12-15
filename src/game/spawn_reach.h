@@ -76,6 +76,15 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   rebuilt by tone_prepare on every entry to its room, and
 //                   below byte 608 the flood holds every cell it can queue;
 //                   the Riftwild fit maps above never build a dungeon room
+//   bytes 642..645  the scrolling boss arena's camera state (boss_arena.h,
+//                   #1301): set by boss_arena_begin in a boss room and
+//                   cleared on every boss-room entry; a Riftwild room (the
+//                   fit maps' only user) is never a boss room
+//   bytes 646..659  the huge Golem's fists, glow clock, tile-load and statue flags
+//                   (golem_huge.h, #1306): written by golem_huge_spawn when
+//                   the stage-6 Colossus spawns and read only while it lives;
+//                   above byte 607 the flood never queues, and the Riftwild
+//                   fit maps never build a Colossus arena
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood
@@ -98,6 +107,7 @@ extern u16 reach_queue[];
 #define SCRATCH_FIT_MAPS    ((u8 *)reach_queue + 364)
 #define SCRATCH_CUT_LIST    ((u8 *)reach_queue + 364)
 #define SCRATCH_KITE        ((u8 *)reach_queue + 608)
+#define SCRATCH_GOLEM       ((u8 *)reach_queue + 646)
 #define SCRATCH_VIGNETTE    ((u8 *)reach_queue + 364)
 
 #endif

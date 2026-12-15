@@ -4,8 +4,10 @@
 #include "game/powerup.h"
 #include "audio/boss_voice.h"
 #include "render/large_boss.h"
+#include "game/golem_huge.h"
 
 u8 large_boss_contact(const entity_t *boss) BANKED;
+u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/antidote.h"
@@ -489,7 +491,12 @@ static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
     } else if (hexa_boss_active && j == hexa_core_entity) {
         if (!hexa_shot_overlap(shot)) return 0;
     } else if (j == large_boss_index) {
-        if (!boss_box_overlap(shot, ej)) return 0;
+        // #1306: the huge Golem is hit anywhere on its statue. Tested here,
+        // not in boss_box_overlap: a branch there made SDCC spill the hot
+        // box test (214 -> 310 asm lines; test_arena_frame_time pins it).
+        if (ej->ai_data[2] == GOLEM_SKIN) {
+            if (!large_boss_shot_overlap(shot, ej)) return 0;
+        } else if (!boss_box_overlap(shot, ej)) return 0;
     } else if (combat_shot_misses(ej)) return 0;
     cut_list_ok = 0;                // a hit can kill, move or spawn
     if (combat_apply_player_shot_hit(shot, i, ej, j, giant_hits)) return 1;
@@ -554,7 +561,9 @@ static void combat_resolve_ordinary(entity_t *shot, u8 i, u8 *giant_hits) {
         if (hexa_boss_active && j == hexa_core_entity) {
             if (!hexa_shot_overlap(shot)) continue;
         } else if (j == large_boss_index) {
-            if (!boss_box_overlap(shot, ej)) continue;
+            if (ej->ai_data[2] == GOLEM_SKIN) {       // #1306, as above
+                if (!large_boss_shot_overlap(shot, ej)) continue;
+            } else if (!boss_box_overlap(shot, ej)) continue;
         }
         cut_list_ok = 0;            // a hit can kill, move or spawn
         if (combat_apply_player_shot_hit(shot, i, ej, j, giant_hits)) return;

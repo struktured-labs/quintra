@@ -66,7 +66,7 @@ scripts/test_cinder_phase_heal.py
 scripts/test_claw_forms.py
 scripts/test_colossal_cinder.py
 scripts/test_colossal_crystal.py
-scripts/test_colossal_golem.py
+scripts/test_huge_golem.py
 scripts/test_colossal_hydra.py
 scripts/test_colossal_mire.py
 scripts/test_colossal_reaper.py
@@ -231,6 +231,7 @@ scripts/test_riftwell.py
 scripts/test_riftwild_arch_ring.py
 scripts/test_riftwild_discovery.py
 scripts/test_riftwild_fairy_ring.py
+scripts/test_riftwild_secret_rocks.py
 scripts/test_riftwild_landmarks.py
 scripts/test_riftwild_label.py
 scripts/test_riftwild_oath_sfx.py
@@ -349,3 +350,4 @@ scripts/test_riftwild_frame_time.py
 scripts/test_void_lord_blink_visible.py
 scripts/test_hookshot_strike.py
 scripts/test_splash_credits.py
+scripts/test_boss_arena_camera.py

@@ -4,6 +4,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "core/rng.h"
+#include "game/boss_arena.h"
 #include "game/stage_perk.h"
 #include "game/dungeon_director.h"
 #include "game/room_caps.h"
@@ -29,6 +30,7 @@
 #include "game/boss_rush.h"
 #include "game/stat_curve.h"
 #include "game/enemy_curve.h"
+#include "game/golem_huge.h"
 
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
 // and Easy); the average-tier pilot could not win them.
@@ -546,6 +548,7 @@ void procgen_generate_room_body(void) BANKED {
     u8 room_was_visited = (!run_state.world_mode && !is_town)
         ? run_state_dungeon_cell_visited(run_state_dungeon_cell()) : 1;
     procgen_current_room_is_boss = is_boss_room;
+    ARENA_ON = 0;   // a scrolling boss arena (#1301) begins with its boss
     // Resolve every progression role against the seed-folded maze before a
     // room shape, enemy, puzzle, or lore fixture asks what this cell means.
     mission_graph_ensure();
@@ -1451,7 +1454,7 @@ void procgen_generate_room_body(void) BANKED {
             {
                 u8 idx = enemy_spawn(ENEMY_STONE_SENTINEL, (ROOM_W / 2) - 2, (ROOM_H / 2) - 2);
                 if (idx != 0xFF) {
-                    large_boss_index = (skin == 3 || skin == 4 || skin == 7) ? idx : 255;
+                    large_boss_index = (skin == 3 || skin == 4 || skin == 6 || skin == 7) ? idx : 255;
                     entities[idx].sprite_tile = boss_sprite_for_stage(skin);
                     entities[idx].palette     = boss_palette_for_stage(skin);
                     // Crystal's stationary tutorial Colossus keeps the
@@ -1463,6 +1466,7 @@ void procgen_generate_room_body(void) BANKED {
                     entities[idx].hitbox      = (skin == 0) ? (u8)0xFF : (u8)0xDD;
                     entities[idx].ai_data[3]  = 1;              // giant flag
                     entities[idx].ai_data[2]  = skin;          // boss attack pattern
+                    if (skin == GOLEM_SKIN) golem_huge_spawn(&entities[idx]);
                     if (skin == 0) {
                         // Begin in the middle Crystal well. Its movement bank
                         // subsequently jumps among x=24/96/176 across the

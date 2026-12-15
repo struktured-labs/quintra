@@ -19,8 +19,9 @@ at the cap.
 | Riftwild regional vault (`procgen.c`, cell 30 below cell 5's stairs) | random stat relic | Iron Heart, once a region; it waits until taken (`rift_sigils` bits 10-12) | yes |
 | Crux room reward (`crux_tick.c`) | seed relic, Iron Heart 1 in 10 | Tough Skin on those seeds | no |
 | Boss Rush Colossus spoils | Iron Heart | unchanged: a rush has no secrets | n/a |
-| Mini dungeon (#1274, lane6) | not built yet | Iron Heart | yes |
-| Rock A / Scar den region heart (#1278) | not built yet | Iron Heart, once a region | yes |
+| Fairy-ring mini dungeon (#1274, `riftwild_hidden.c`) | not built | Iron Heart, once a region; laid out until taken (`stage_perks` bits 10-12) | yes |
+| Secret rock A mini dungeon (#1278, `riftwild_hidden.c`) | not built | Iron Heart, once a region; laid out until taken (`stage_perks` bits 13-15). The Scar den keeps its relic choice | yes |
+| Secret rock B mini dungeon (#1278) | not built | no heart: Wild Chart or a dungeon tool, coins, full heal | yes |
 | Dungeon hidden vaults (cracked walls, walk and push secrets) | random stat relic | the region's first: Iron Heart in place of the relic, until taken (`rift_sigils` bits 13-15); later ones: stat relic, never an Iron Heart | yes |
 | Glass Fang pact | -2 max HP | unchanged | no |
 
@@ -37,8 +38,8 @@ A region is three dungeons plus their village and Riftwild (stages 1-3, 4-6
 and 7-9). Each region has up to four secret hearts:
 - the first dungeon hidden vault (grokbot's call on #1276);
 - the Riftwild regional vault;
-- the #1278 rock;
-- the #1274 mini dungeon.
+- the #1278 secret rock A (rock B pays no heart);
+- the #1274 fairy-ring mini dungeon.
 
 Each is +2, from a start of 8, and the cap is 16, so four hearts in a whole
 run reach the cap.
