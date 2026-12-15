@@ -15,11 +15,13 @@ UP from Wolfkin and DOWN from Vespine both land on him.
 - Press A again, then LEFT/RIGHT to pick the hero whose **magic** he casts.
 - Press A a third time to start the run.
 - UP/DOWN switches between the two rows, and B steps back.
-- The A, B and TRAIT rows show the picks. The prompt reads `<> HERO   A NEXT`.
+- The A, B and TRAIT rows show the picks. The prompt reads `LR HERO    A NEXT`.
+- SELECT still toggles Easy on the kit rows.
 
 **His class-select page:**
-- **Role:** ANY HERO'S KIT.
-- **Stats:** HP 8, MP 6, AT 2, DF 1, SP 5. These are the five heroes' average
+- **Role:** ANY HERO KIT.
+- **Stats:** HP 8, MP 6, AT 2, DF 1, SP 5, plus Wolfkin's +1 SP trait when he
+  carries Wolfkin's attack. These are the five heroes' average
   stats. None is the best, and only DF ties the lowest, with four heroes.
 - **Immunity:** IMMUNE STUN. Stun is the status the game calls STOP. He has no
   identity resist.

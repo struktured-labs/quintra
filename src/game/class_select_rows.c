@@ -51,7 +51,7 @@ void class_select_draw_rows(void) BANKED {
         text_write(sol ? "> SOLMAR" : "  SOLMAR");
     }
     gotoxy(0, 9);  text_write("ROLE  ");
-    text_write(sol ? "ANY HERO'S KIT" : role_tips[class_select_cursor]);
+    text_write(sol ? "ANY HERO KIT" : role_tips[class_select_cursor]);
     gotoxy(0, 10); text_write("A ");
     text_write(primary_tips[ka]);
     gotoxy(0, 11); text_write("B ");
@@ -65,5 +65,5 @@ void class_select_draw_rows(void) BANKED {
         class_select_name_len = 6;   // SOLMAR
     }
     gotoxy(1, 17);
-    text_write(sol && solmar_focus ? "<> HERO   A NEXT " : "A CHOOSE   B BACK");
+    text_write(sol && solmar_focus ? "LR HERO    A NEXT" : "A CHOOSE   B BACK");
 }

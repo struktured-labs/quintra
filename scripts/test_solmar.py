@@ -54,7 +54,9 @@ PL_SOLMAR = 52            # player_state_t's last byte
 QSTATUS_STOP, QSTATUS_BLIND = 4, 5
 SFX_REWARD_UNLOCK = 5
 SOLMAR_PREVIEW_TILE = 24
-SOLMAR_STATS = {"mp_max": 6, "atk": 2, "def": 1, "spd": 5}   # HP: run_init's rules
+# With Wolfkin's attack: his SP 5 plus Wolfkin's +1 speed trait. HP follows
+# run_init's rules.
+SOLMAR_STATS = {"mp_max": 6, "atk": 2, "def": 1, "spd": 6}
 # OBJ bands (tiles.h) and Solmar's pose in each, at Wolfkin's slot 0.
 BANDS = {"idle": 0, "walk_a": 82, "walk_b": 160, "hurt": 180, "ascended": 102,
          "ascended_step": 232}
@@ -131,8 +133,13 @@ def locked_and_code() -> None:
               f"the preview is his Spark A idle (OAM tile {oam0})")
         check(tile_row(pb, 13)[:11] == letters("IMMUNE") + [0] + letters("STUN"),
               "his immunity row reads IMMUNE STUN")
-        # His stat row is coloured from Wolfkin's: digit counts must match.
-        check(all(len(str(v)) == 1 for v in (8, 6, 2, 1, 5)), "his stats are single digits")
+        # His stat row is coloured from Wolfkin's (class_select_crowns.c), so
+        # each stat must have as many digits as Wolfkin's.
+        hdr = (ROOT / "src/game/solmar.h").read_text()
+        mine = [int(re.search(rf"#define SOLMAR_{k}\s+(\d+)u", hdr).group(1))
+                for k in ("HP", "MP", "ATK", "DEF", "SPD")]
+        check([len(str(v)) for v in mine] == [1, 1, 1, 1, 1],
+              f"his stats {mine} have Wolfkin's digit counts (8/4/2/1/5)")
         # Wrap: DOWN from him goes to Wolfkin, UP from Wolfkin back to him.
         press(pb, "down"); pb.tick(8)
         check(pb.memory[CURSOR] == 0, "DOWN from him goes to Wolfkin")
@@ -142,6 +149,15 @@ def locked_and_code() -> None:
         press(pb, "a"); pb.tick(8)
         check(pb.memory[FOCUS] == 1, "A on him picks his attack")
         press(pb, "right"); pb.tick(6); press(pb, "left"); pb.tick(6)
+        # SELECT on the kit rows toggles Easy as a choice; a SELECT hold for
+        # the code still puts it back.
+        press(pb, "select"); pb.tick(8)
+        check(pb.memory[EASY] == 1 and pb.memory[FOCUS] == 1,
+              f"SELECT on his kit rows toggles Easy ({pb.memory[EASY]})")
+        hold_select_code(pb, ["left"])
+        check(pb.memory[EASY] == 1, f"a SELECT+LEFT hold leaves that choice ({pb.memory[EASY]})")
+        press(pb, "select"); pb.tick(8)
+        check(pb.memory[EASY] == 0, "SELECT again turns Easy off")
         press(pb, "a"); pb.tick(8)
         check(pb.memory[FOCUS] == 2, "A again picks his magic")
         for _ in range(3):

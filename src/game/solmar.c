@@ -17,11 +17,12 @@ u8 solmar_focus;
 u8 solmar_pick_atk;
 u8 solmar_pick_mag;
 u8 solmar_visible;
-// Code progress 0..9; bit 7: this SELECT hold already undid its Easy toggle.
+// Code progress 0..9; bit 7: this SELECT hold's press toggled Easy, and the
+// first code key has not yet put it back.
 static u8 solmar_code_step;
 
 #define CODE_LEN 10u
-#define CODE_UNDID 0x80u
+#define CODE_TOGGLED 0x80u
 static const u8 solmar_code[CODE_LEN] = {
     J_UP, J_UP, J_DOWN, J_DOWN, J_LEFT, J_RIGHT, J_LEFT, J_RIGHT, J_B, J_A,
 };
@@ -37,7 +38,9 @@ void player_init_solmar(u8 atk, u8 mag) BANKED {
     player.mp_max = player.mp = SOLMAR_MP;
     player.atk = SOLMAR_ATK;
     player.def = SOLMAR_DEF;
-    player.spd = SOLMAR_SPD;
+    // Traits are the attack hero's: Wolfkin's +1 speed (player_apply_class's
+    // perk 1) stays on top of his own.
+    player.spd = (u8)(SOLMAR_SPD + (atk == 0 ? 1u : 0u));
     player.lck = 0;
     // The B item is the magic hero's power (items 10..14).
     player.active_item = (u8)(10u + mag);
@@ -65,7 +68,7 @@ u8 solmar_cs_star_row(void) BANKED {
 
 // One code key. 1 when it completes the code.
 static u8 code_key(u8 key) {
-    u8 s = (u8)(solmar_code_step & (u8)~CODE_UNDID);
+    u8 s = (u8)(solmar_code_step & (u8)~CODE_TOGGLED);
     if (key == solmar_code[s]) {
         s++;
     } else if (key == J_UP) {
@@ -74,10 +77,10 @@ static u8 code_key(u8 key) {
         s = 0;
     }
     if (s == CODE_LEN) {
-        solmar_code_step &= CODE_UNDID;
+        solmar_code_step &= CODE_TOGGLED;
         return 1;
     }
-    solmar_code_step = (u8)((solmar_code_step & CODE_UNDID) | s);
+    solmar_code_step = (u8)((solmar_code_step & CODE_TOGGLED) | s);
     return 0;
 }
 
@@ -90,13 +93,23 @@ u8 solmar_cs_input(u8 keys, u8 pressed) BANKED {
     u8 r = SOLMAR_CS_NONE;
     if (!(keys & J_SELECT)) {
         solmar_code_step = 0;
-    } else if (!(pressed & J_SELECT) && (pressed & CODE_KEYS)) {
-        // SELECT held: the keys are the code, never menu moves. Its press
-        // toggled Easy; the first code key puts that back.
+    } else if (pressed & J_SELECT) {
+        // A new SELECT press toggles Easy: class_select_tick does it on the
+        // list, here on the kit rows (whose other keys this returns before).
+        solmar_code_step = CODE_TOGGLED;
+        if (class_select_cursor == SOLMAR_CURSOR && solmar_focus) {
+            class_select_easy_mode = class_select_easy_mode ? 0 : 1;
+            sfx_play_cue(SFX_CUE_CURSOR);
+            return SOLMAR_CS_REDRAW;
+        }
+        return SOLMAR_CS_NONE;
+    } else if (pressed & CODE_KEYS) {
+        // SELECT held: the keys are the code, never menu moves. The press
+        // that began this hold toggled Easy; the first code key puts it back.
         u8 k;
         r = SOLMAR_CS_EATEN;
-        if (!(solmar_code_step & CODE_UNDID)) {
-            solmar_code_step |= CODE_UNDID;
+        if (solmar_code_step & CODE_TOGGLED) {
+            solmar_code_step &= (u8)~CODE_TOGGLED;
             class_select_easy_mode = class_select_easy_mode ? 0 : 1;
             r = SOLMAR_CS_REDRAW;
         }
