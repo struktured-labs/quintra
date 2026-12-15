@@ -547,6 +547,7 @@ void procgen_generate_room_body(void) BANKED {
         ? run_state_dungeon_cell_visited(run_state_dungeon_cell()) : 1;
     procgen_current_room_is_boss = is_boss_room;
     ARENA_ON = 0;   // a scrolling boss arena (#1301) begins with its boss
+    ARENA_BODY = 0;
     // Resolve every progression role against the seed-folded maze before a
     // room shape, enemy, puzzle, or lore fixture asks what this cell means.
     mission_graph_ensure();

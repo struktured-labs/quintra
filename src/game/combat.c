@@ -40,6 +40,7 @@ u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
 #include "game/enemy_def.h"
 #include "game/combat_cut.h"
 #include "game/hue_mimic.h"
+#include "game/boss_arena.h"
 
 u8 status_enemy_effective_poise(u8 idx, u8 poise) BANKED;
 u8 status_enemy_hit_damage(u8 idx, u8 damage) BANKED;
@@ -464,7 +465,7 @@ static u8 combat_cut_hostile_shot(entity_t *shot, u8 i, entity_t *ej, u8 j) {
 // Each axis, shot.c + s > b && shot.c < b + n, is the one unsigned test
 // (u16)(shot.c - b + s - 1) < n + s - 1, as aabb_overlap_player_wide does;
 // room coordinates keep every difference far inside i16.
-static u8 boss_box_overlap(const entity_t *shot, const entity_t *boss) {
+static u8 boss_box_test(const entity_t *shot, const entity_t *boss) {
     u8 hb = shot->hitbox, s;
     u8 tall = (u8)(boss->ai_data[2] == 4);
     u16 d;
@@ -476,6 +477,14 @@ static u8 boss_box_overlap(const entity_t *shot, const entity_t *boss) {
     d = (u16)(shot->y - boss->y) + s;
     d = tall ? (u16)(d + 3) : (u16)(d - 5);          // - 1 - (-4 or +4)
     return d < (u16)(s + (tall ? 39 : 23));
+}
+
+// A part body (#1301) passes every shot on to combat_apply_player_shot_hit,
+// which tests its parts' world boxes. The box test above keeps main's code,
+// and so do the per-shot walks that call this.
+static u8 boss_box_overlap(const entity_t *shot, const entity_t *boss) {
+    if (ARENA_BODY) return 1;
+    return boss_box_test(shot, boss);
 }
 
 static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,

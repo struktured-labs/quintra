@@ -25,6 +25,7 @@
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/spawn_reach.h"
+#include "game/entity.h"
 
 #define SCRATCH_ARENA   ((u8 *)reach_queue + 642)
 #define ARENA_ON        (SCRATCH_ARENA[0])   // nonzero: the arena camera rules
@@ -33,6 +34,23 @@
 #define ARENA_FOCUS     (SCRATCH_ARENA[3])   // entity slot, 0xFF none
 
 #define ARENA_NO_FOCUS  0xFF
+
+// Step 2 (#1301): a world-space part body. Its bytes sit at 668..671, past
+// the Riftwild fit maps (..667) and short of the flood's pointers (672..):
+// nothing else in the scratch writes them, and every room build clears
+// ARENA_BODY anyway.
+#define ARENA_BODY      (SCRATCH_ARENA[26])  // body id + 1; 0 none
+#define ARENA_PART_LIVE (SCRATCH_ARENA[27])  // bit n: part n is present
+#define ARENA_HIT_PART  (SCRATCH_ARENA[28])  // the part the last hit struck
+#define ARENA_BODY_SLOT (SCRATCH_ARENA[29])  // the anchor's entity slot
+
+// Body ids (the tables in boss_arena.c).
+#define ARENA_BODY_TEST 0   // a core, a far arm and a tail; tests only
+#define ARENA_BODY_COUNT 1
+
+// Part flags.
+#define PART_HURT  0x01   // player shots strike it (damage goes to the anchor)
+#define PART_TOUCH 0x02   // touching it hurts the hero
 
 // Arena ids (the tables in boss_arena.c).
 #define ARENA_GENERIC   0   // hero follow, full bounds; test and fallback
@@ -49,5 +67,26 @@ void boss_arena_end(void) BANKED;
 // Once a frame from room_draw while ARENA_ON in a boss room: moves
 // room_camera_x/y by the current phase's rules.
 void boss_arena_camera_tick(void) BANKED;
+
+// A part body: a giant Colossus anchor whose body is a ROM table of parts,
+// each a grid of 8x8 cells at a world offset from the anchor. It rides the
+// large-boss identity (large_boss_index), so every boss-only branch already
+// in combat, contact, the line cap and the boss exemptions takes it, and an
+// ordinary room pays nothing. The camera's visibility refreshes leave the
+// anchor's EF_ON_SCREEN alone while the body is live (begin sets it), so a
+// part out of view is still struck and still hurts, and the anchor's AI
+// keeps running; a consumer may still clear it for an untargetable window. A hit's damage goes to the anchor;
+// ARENA_HIT_PART names the part for the consumer.
+// Requires a giant anchor (ENEMY_STONE_SENTINEL, ai_data[3] & 1); else no-op.
+void boss_arena_body_begin(u8 slot, u8 body_id) BANKED;
+void boss_arena_body_end(void) BANKED;
+// Draws the live parts from `oam` with the camera subtracted, cells out of
+// view skipped; returns the next free cell. Called in place of
+// large_boss_draw while ARENA_BODY is set.
+u8 boss_arena_body_draw(u8 oam) BANKED;
+// 1 when the shot overlaps a live PART_HURT part (ARENA_HIT_PART set).
+u8 boss_arena_shot_part(const entity_t *shot) BANKED;
+// 1 when the hero touches a live PART_TOUCH part.
+u8 boss_arena_touches_player(void) BANKED;
 
 #endif

@@ -8,6 +8,8 @@
 #include "game/entity.h"
 #include "game/room.h"
 #include "content.h"
+#include "game/boss_arena.h"
+#include "render/large_boss.h"
 
 // Scrolling-field bodies persist across a 248x248 district, but should not
 // march or shoot from an unseen camera sector. The shared flag gates AI,
@@ -53,7 +55,10 @@ void entity_refresh_world_visibility(void) BANKED {
         // A Colossus takes the body test; every other body keeps the
         // anchor test inline, at the old loop's cost.
         if (e->ai_data[0] == ENEMY_STONE_SENTINEL && (e->ai_data[3] & 1)) {
-            visibility_apply(e, left, top);
+            // A part body's anchor stays live wherever the camera is: its
+            // parts are struck and drawn by their own world boxes (#1301).
+            if (i == large_boss_index && ARENA_BODY) e->flags |= EF_ON_SCREEN;
+            else visibility_apply(e, left, top);
             continue;
         }
         x = FIX8_TO_INT(e->x);
@@ -72,5 +77,6 @@ void entity_refresh_world_visibility(void) BANKED {
 void entity_refresh_visibility_of(entity_t *e) BANKED {
     if (room_world_width <= ROOM_VIEW_W_PX
         && room_world_height <= ROOM_VIEW_H_PX) return;
+    if (ARENA_BODY && e == &entities[ARENA_BODY_SLOT]) return;   // #1301
     visibility_apply(e, (i16)room_camera_x - 15, (i16)room_camera_y - 15);
 }
