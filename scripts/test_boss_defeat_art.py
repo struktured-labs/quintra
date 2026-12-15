@@ -44,12 +44,16 @@ def main():
                     for frame in range(60):
                         large = stage in (3,4,7)
                         # #1306: the huge Golem's body is BG; its two
-                        # fists are the 8 OBJ at tiles 40..47. The huge
-                        # Hydra's 3 heads (4 OBJ) and 12 necks make 24.
-                        tile_count = 24 if large else 8 if stage == 6 else 16
+                        # fists are the 8 OBJ at tiles 40..47.
+                        # The tall Duskharrow is 20 bank-1 OBJ (4x5); the
+                        # huge Hydra's heads and 3-segment necks are 21.
+                        tile_count = (21 if stage == 7 else 24 if large
+                                      else 8 if stage == 6
+                                      else 20 if stage == 5 else 16)
+                        bank1 = large or stage == 5
                         count = sum(40 <= pb.memory[0xFE02+i*4] < 40+tile_count
                                     and pb.memory[0xFE00+i*4] != 0
-                                    and bool(pb.memory[0xFE03+i*4]&8) == large for i in range(40))
+                                    and bool(pb.memory[0xFE03+i*4]&8) == bank1 for i in range(40))
                         r['entry_oam_trace'].append([frame,count,pb.memory[boss+24]])
                         stable = stable+1 if count == tile_count else 0
                         if stable >= 3:

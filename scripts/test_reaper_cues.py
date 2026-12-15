@@ -37,9 +37,10 @@ def palette(pb):
 
 
 def pose(pb):
+    # #1306: the tall body is bank-1 OBJ 40..59.
     bank = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
-    result = list(pb.memory[0x8280:0x8380])
+    pb.memory[0xFF4F] = 1
+    result = list(pb.memory[0x8280:0x83C0])
     pb.memory[0xFF4F] = bank
     return result
 
@@ -74,8 +75,9 @@ def main():
             previous = tiles
             visible = sum(0 < pb.memory[0xFE00+i*4] < 152
                           and 0 < pb.memory[0xFE01+i*4] < 168
-                          and 40 <= pb.memory[0xFE02+i*4] < 56 for i in range(40))
-            visible_streak = visible_streak+1 if visible == 16 and stable and standing() else 0
+                          and 40 <= pb.memory[0xFE02+i*4] < 60
+                          and bool(pb.memory[0xFE03+i*4] & 8) for i in range(40))
+            visible_streak = visible_streak+1 if visible == 20 and stable and standing() else 0
             report['trace'].append([frame, clock, linked, tiles, visible])
             for name, expected in ROWS.items():
                 if visible_streak < 3 or tiles != expected or name in report['observed']:

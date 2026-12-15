@@ -177,9 +177,12 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None):
     shot.parent.mkdir(exist_ok=True)
     pb.screen.image.save(shot)
     pb.memory[0xFF40] = pb.memory[0xFF40] & 0x7F
-    pb.memory[0xFF4F] = 0  # OBJ tile bytes live in VRAM bank 0
+    # OBJ tile bytes live in VRAM bank 0, except the tall Duskharrow's
+    # (stage 5, bank-1 OBJ 40..59 since #1306).
+    pb.memory[0xFF4F] = 1 if stage == 5 else 0
     art = bytes(pb.memory[0x8000 + SPR_BOSS_BIG * 16:
                           0x8000 + (SPR_BOSS_BIG + 16) * 16])
+    pb.memory[0xFF4F] = 0
     if keep_open:
         # Restore LCD before handing the live encounter to the phase test.
         pb.memory[0xFF40] = pb.memory[0xFF40] | 0x80

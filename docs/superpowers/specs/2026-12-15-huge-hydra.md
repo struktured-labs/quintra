@@ -15,9 +15,12 @@ weaving 48x32 sprite. Part A, the huge Golem
   the two never share an arena. BG palettes 5 and 6 carry the floor's main
   shade as colour 0 and the Bloodmoon ramp as 1..3, re-asserted every 8
   ticks because arena fades restore the stage palettes.
-- **Heads**: three 16x16 OBJ (idle and strike poses) on four 8x8 neck
-  segments each, hung from roots along the coil's bottom edge. 8 OBJ a
-  head, 24 at most; `test_huge_hydra` measures at most 8 on one line. The
+- **Heads**: three 16x16 OBJ (idle and strike poses) on three 8x8 neck
+  segments each, hung from roots along the coil's bottom edge. 7 OBJ a
+  head, 21 at most; `test_huge_hydra` measures at most 8 on one line. Four
+  segments (24 OBJ) left the fight's shots too few of the 40 OBJ: 8.3% of
+  hostile shot-frames went undrawn (the old 48x32 sprite: 4.8%). With three
+  it is 1.1% (`test_boss_shot_visibility`). The
   head tiles go to bank-1 OBJ 40..48 on the first tick and every 64 ticks
   after (a stage identity reload can replace them).
 - **Core**: the entity that owns HP, the bar, the acts and the volleys is

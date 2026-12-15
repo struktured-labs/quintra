@@ -581,6 +581,27 @@ fn ascii_grid(art: &[&str]) -> Grid {
         .collect()
 }
 
+/// Rows of the tall Duskharrow (#1306): 32x40, five tile rows. Six (48)
+/// drew 24 OBJ and left the fight's shots too few slots: 14.5% of hostile
+/// shot-frames went undrawn against 0% at 32x32.
+pub const REAPER_TALL_H: usize = 40;
+
+/// The tall Duskharrow (#1306) from a 32x32 frame: the hood and crescent
+/// (rows 0..11) as drawn, the robe (rows 12..23) lengthened by
+/// `REAPER_TALL_H - 32` rows, and the hem (rows 24..31) as the bottom tile
+/// row, so the sway strip still joins it. The head stays over the entity's
+/// hitbox; the robe hangs lower than the 32x32 body did.
+pub fn reaper_tall(g: &Grid) -> Grid {
+    let robe = REAPER_TALL_H - 20;
+    (0..REAPER_TALL_H)
+        .map(|r| match r {
+            0..=11 => g[r].clone(),
+            _ if r < 12 + robe => g[12 + (r - 12) * 12 / robe].clone(),
+            _ => g[r + 32 - REAPER_TALL_H].clone(),
+        })
+        .collect()
+}
+
 /// The swayed hem as a 32x8 strip (four tiles).
 pub fn reaper_hem_sway() -> Grid {
     ascii_grid(&REAPER_HEM_SWAY)
