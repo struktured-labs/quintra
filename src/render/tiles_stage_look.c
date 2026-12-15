@@ -25,9 +25,7 @@
 #define STAGE_LOOK_SHARED 9
 
 void stage_look_write(u8 look, u8 floors) BANKED;
-
-// Look + 1 of the room last dressed; 0 means none yet (the shared look).
-static u8 stage_look_plus1;
+u8 stage_look_in_vram(void) BANKED;
 
 static u8 stage_look_arena(void) {
     if ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
@@ -44,11 +42,10 @@ void tiles_load_stage_look(u8 stage) BANKED {
         tiles_load_stage_scenery(stage);
         look = (u8)(stage % 9);
     }
-    stage_look_plus1 = (u8)(look + 1);
     stage_look_write(look, stage_look_arena() ? 0 : 1);
 }
 
+// No WRAM for the current look: VRAM's wall tile names it (#1110).
 void tiles_load_stage_floor(void) BANKED {
-    stage_look_write(stage_look_plus1 ? (u8)(stage_look_plus1 - 1)
-                                      : STAGE_LOOK_SHARED, 1);
+    stage_look_write(stage_look_in_vram(), 1);
 }

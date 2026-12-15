@@ -744,6 +744,18 @@ pub fn generate() -> String {
          \x20   set_bkg_data(BGT_POT, 1, t + 96);\n\
          \x20   set_bkg_data(BGT_BLOCK, 1, t + 112);\n\
          \x20   set_bkg_data(BGT_BLOCK_TR, 3, t + 128);\n\
+         }}\n\n\
+         // The look whose wall VRAM holds, else the shared look. Every look's\n\
+         // wall is its own (pinned by test) and a Colossus arena never rewrites\n\
+         // walls, so the floor restore on the way out of an arena finds the\n\
+         // stage's look without keeping a WRAM byte for it.\n\
+         u8 stage_look_in_vram(void) BANKED {{\n\
+         \x20   u8 look;\n\
+         \x20   VBK_REG = 0;\n\
+         \x20   for (look = 0; look != {LOOKS}; ++look)\n\
+         \x20       if (stage_look_resident(BGT_WALL,\n\
+         \x20               stage_look_art + (u16)look * {per_look}u + 48u)) return look;\n\
+         \x20   return {shared};\n\
          }}\n",
         shared = LOOKS - 1));
     o
