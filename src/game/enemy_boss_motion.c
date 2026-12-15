@@ -126,7 +126,7 @@ void boss_motion_tick(entity_t *e) BANKED {
     if (!(e->ai_data[3] & 1)) { boss_chase_tick(e, 3); return; }
     // #1306: the huge Golem's core is a statue; its fists move from
     // boss_tick (enemy_ai.c), which runs them through signatures too.
-    if (e->ai_data[2] == GOLEM_SKIN) return;
+    if (e->ai_data[2] == GOLEM_SKIN || e->ai_data[2] == HYDRA_SKIN) return;
     if (boss_phase_motion(e)) return;
 
     switch (e->ai_data[2]) {

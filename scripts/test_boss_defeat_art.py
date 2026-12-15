@@ -2,9 +2,16 @@
 """Native projected-body cleanup after lethal collision and menu redraw."""
 import hashlib
 import json
+import re
 from pathlib import Path
 from test_boss_identity import (
     ROM, ROOT, EN, PL, RS, TM, addr, enter_boss, projection_cells, put16)
+
+
+# #1306: the huge Hydra's heads (x, y, state, timer each) in borrowed scratch.
+HYDRA_HEADS = addr('_reach_queue') + int(re.search(
+    r"SCRATCH_GOLEM\s+\(\(u8 \*\)reach_queue \+ (\d+)\)",
+    (ROOT / 'src/game/spawn_reach.h').read_text()).group(1))
 
 
 def projection_count(pb):
@@ -37,7 +44,8 @@ def main():
                     for frame in range(60):
                         large = stage in (3,4,7)
                         # #1306: the huge Golem's body is BG; its two
-                        # fists are the 8 OBJ at tiles 40..47.
+                        # fists are the 8 OBJ at tiles 40..47. The huge
+                        # Hydra's 3 heads (4 OBJ) and 12 necks make 24.
                         tile_count = 24 if large else 8 if stage == 6 else 16
                         count = sum(40 <= pb.memory[0xFE02+i*4] < 40+tile_count
                                     and pb.memory[0xFE00+i*4] != 0
@@ -73,8 +81,14 @@ def main():
                 shot = EN if EN != boss else EN+28
                 pb.memory[shot] = 1
                 pb.memory[shot+1] = 0x17
-                put16(pb, shot+3, pb.memory[boss+3])
-                put16(pb, shot+7, pb.memory[boss+7])
+                if stage == 7:
+                    # #1306: only a living head takes the huge Hydra's
+                    # hits; the middle one never withers.
+                    put16(pb, shot+3, pb.memory[HYDRA_HEADS+4]+4)
+                    put16(pb, shot+7, pb.memory[HYDRA_HEADS+5]+4)
+                else:
+                    put16(pb, shot+3, pb.memory[boss+3])
+                    put16(pb, shot+7, pb.memory[boss+7])
                 pb.memory[shot+14] = 1
                 pb.memory[shot+16] = 120
                 pb.memory[shot+25] = 0xEE

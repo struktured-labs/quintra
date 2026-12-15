@@ -29,6 +29,7 @@
 #include "content.h"
 #include "game/boss_rush.h"
 #include "game/golem_huge.h"
+#include "game/hydra_huge.h"
 
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
 // and Easy); the average-tier pilot could not win them.
@@ -1466,6 +1467,7 @@ void procgen_generate_room_body(void) BANKED {
                     entities[idx].ai_data[3]  = 1;              // giant flag
                     entities[idx].ai_data[2]  = skin;          // boss attack pattern
                     if (skin == GOLEM_SKIN) golem_huge_spawn(&entities[idx]);
+                    else if (skin == HYDRA_SKIN) hydra_huge_spawn(&entities[idx]);
                     if (skin == 0) {
                         // Begin in the middle Crystal well. Its movement bank
                         // subsequently jumps among x=24/96/176 across the
