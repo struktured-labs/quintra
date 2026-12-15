@@ -14,10 +14,17 @@
 // lands (player_status_aux) and entity_anim_counter: no state per enemy,
 // and normal drawing returns on the first frame Blind ends.
 //
-// Bank 0, so every renderer can call it: entity_draw_core.h (both the room
-// and world passes) and the SM83 run scan (entity_draw_run.c), which calls
-// it with the slot in A. Callers test player_status_kind first, so it costs
-// nothing unless the hero is Blind.
+// entity_draw_core.h (the room and world passes) calls blind_hide_begin
+// before its slot loop and blind_hide_end after it, both only while the hero
+// is Blind. Begin clears EF_ON_SCREEN on each hidden enemy and marks it in
+// the top bit of oam_slot; end restores exactly those. So the C body and the
+// SM83 run scan skip a hidden enemy as an asleep one, with no per-enemy test
+// in the draw loop: when the hero is not Blind the cost is one compare per
+// build (#1294; a per-enemy test moved lag frames, and with them the
+// balance bot's routes). Collision never runs inside the pass, so contact
+// damage and hitboxes are untouched. All three live in bank 0.
 u8 blind_slot_hidden(u8 slot);
+void blind_hide_begin(void);
+void blind_hide_end(void);
 
 #endif

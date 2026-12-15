@@ -157,18 +157,6 @@ void entity_draw_run(void) BANKED __naked {
         jr  nz, 11197$              ; anything else: general path
         bit 2, b                    ; EF_ON_SCREEN
         jp  z, 11190$               ; asleep: not drawn
-        ld  a, (_player_status_kind)
-        cp  a, #5                   ; QSTATUS_BLIND (#1294)
-        jr  nz, 11109$
-        push bc
-        push de
-        ld  a, c
-        call _blind_slot_hidden     ; bank 0: hidden this frame?
-        pop de
-        pop bc
-        or  a, a
-        jp  nz, 11190$              ; skipped like an asleep body
-    11109$:
         ld  a, (_room_return_echo_kind)
         cp  a, #4
         jr  c, 11103$

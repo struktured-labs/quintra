@@ -338,6 +338,33 @@ u8 blind_slot_hidden(u8 slot) {
     return (u8)((u8)((t & 63) - start) >= (u8)(4 + ((hs >> 1) & 3)));
 }
 
+// oam_slot is written once at spawn (4 + slot, below 0x80) and read by
+// nothing, so its top bit marks "taken off screen by Blind for this pass".
+#define BLIND_HID 0x80
+
+void blind_hide_begin(void) {
+    u8 slot;
+    entity_t *e = entities;
+    for (slot = 0; slot < MAX_ENTITIES; ++slot, ++e) {
+        if (e->type != ENT_ENEMY
+            || (e->flags & (EF_ACTIVE | EF_ON_SCREEN)) != (EF_ACTIVE | EF_ON_SCREEN))
+            continue;
+        if (!blind_slot_hidden(slot)) continue;
+        e->flags &= (u8)~EF_ON_SCREEN;
+        e->oam_slot |= BLIND_HID;
+    }
+}
+
+void blind_hide_end(void) {
+    u8 slot;
+    entity_t *e = entities;
+    for (slot = 0; slot < MAX_ENTITIES; ++slot, ++e) {
+        if (!(e->oam_slot & BLIND_HID)) continue;
+        e->oam_slot &= (u8)~BLIND_HID;
+        e->flags |= EF_ON_SCREEN;
+    }
+}
+
 
 #define ENTITY_DRAW_SX(e) \
     ((u8)(FIX8_TO_INT((e)->x) - room_camera_x + 8))

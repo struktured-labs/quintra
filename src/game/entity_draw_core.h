@@ -26,6 +26,11 @@ if (boss_bar_on) oam = boss_bar_draw(oam);
 // cell (large boss, Hexa limbs, the bar) and the hero are never hidden.
 oam_cap_gen_lo = oam;
 oam_cap_boss_hi = 0;
+// #1294: a Blind hero sees about half the enemies only when they wink back
+// in. They are taken off screen for this pass alone, so both the C body and
+// the SM83 run scan skip them like asleep bodies with no per-enemy test;
+// blind_hide_end puts the flag back before anything else reads it.
+if (player_status_kind == QSTATUS_BLIND) blind_hide_begin();
 #ifdef ENTITY_DRAW_RUN
 edr_rot = (u8)(entity_anim_counter >> 1);
 #endif
@@ -70,10 +75,6 @@ for (i = 0; i < MAX_ENTITIES; ++i) {
     // Shade limbo alike. Every enemy spawns with it; only camera streaming or
     // an authored vanish phase clears it.
     if (e->type == ENT_ENEMY && !(e->flags & EF_ON_SCREEN)) continue;
-    // #1294: a Blind hero sees this one only when it winks back in. The
-    // run scan above makes the same call for the bodies it draws itself.
-    if (e->type == ENT_ENEMY && player_status_kind == QSTATUS_BLIND
-        && blind_slot_hidden(slot)) continue;
     sx = ENTITY_DRAW_SX(e);
     sy = ENTITY_DRAW_SY(e);
     pal = e->palette;
@@ -183,4 +184,5 @@ while (i < entity_oam_high) {
     i++;
 }
 entity_oam_high = oam;
+if (player_status_kind == QSTATUS_BLIND) blind_hide_end();
 if (hexa_boss_active) hexa_boss_draw(4);
