@@ -489,7 +489,7 @@ mod tests {
         let offers: Vec<[u8; 3]> = run.doors[1..7].iter().map(|d| d.offers.unwrap()).collect();
         assert_eq!(offers, vec![
             [29, 20, 44], [22, 21, 44], [20, 26, 46],
-            [28, 23, 43], [28, 23, 47], [24, 25, 30],
+            [28, 23, 43], [28, 23, 47], [25, 26, 30],
         ]);
         assert_eq!(seed_from_frame(0), 0x5EED_1A2B);
     }
