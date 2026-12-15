@@ -70,7 +70,11 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;
     // rooms keep the glass cannon's price. #936: Vespine too, whose stinger
     // must close to a Colossus that her room relief (fight_body_share) skips.
-    if (player.class_id == 2 || player.class_id == 4) v = (u16)((v * 3u) >> 2);
+    // #1260: Sauran too at the Void Lord (stage 9) only: its Tail Spike lane
+    // holds it beside the 36 px body: 3 of 8 Normal deaths against the
+    // pack's 0-1, 17 touches at 2.59 HP (#1253, after the pilot fix #1258).
+    if (player.class_id == 2 || player.class_id == 4
+        || (player.class_id == 1 && stage == 8)) v = (u16)((v * 3u) >> 2);
     // #957: Corvin and Picsean lose the stage-2 serpent's damage race (43 and
     // 45 of 48 seeded fights at 27); there they keep 67% and 60% of it.
     if (stage == 1 && (player.class_id == 2 || player.class_id == 3))
