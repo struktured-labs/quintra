@@ -8,6 +8,7 @@
 #include "game/room.h"
 #include "game/bomb_wall.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_hidden.h"
 #include "game/riftwild_secret.h"
 #include "game/puzzle.h"
 #include "game/powerup.h"
@@ -230,6 +231,8 @@ u8 secondary_heavy_fire(u8 dir,u8 moving) BANKED {
         e->hitbox=mstar_box[tier];
         e->damage=player.atk+mstar_bonus[tier];
         e->state_timer=mstar_life[tier];
+        // #1274: only the ring field arms this (riftwild_ring_stamp_field).
+        if (riftwild_den_armed & RIFT_HIDDEN_ARMED) riftwild_ring_swing();
         if (tier>=3) {
             room_shake(1, 8);
             // Max-Will orbits used to leave the gauge armed, so a second

@@ -31,6 +31,7 @@
 #include "game/powerup.h"
 #include "game/procgen.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_hidden.h"
 #include "game/exit_confirm.h"
 #include "game/riftwild_phase.h"
 #include "game/room.h"
@@ -603,6 +604,7 @@ static void field_tick(void) {
 // Bit 1 rides the same room_tick guard for the secret-merchant charms
 // (secret_merchant.c), so ordinary rooms pay no extra per-frame check.
 void riftwild_den_tick(void) BANKED {
+    if (riftwild_den_armed & RIFT_HIDDEN_ARMED) riftwild_hidden_tick();
     if (riftwild_den_armed & 0x02) secret_merchant_tick();
     if (!(riftwild_den_armed & 0x01)) return;
     if (!run_state.world_mode) { riftwild_den_armed &= 0x02; return; }
@@ -620,56 +622,4 @@ void riftwild_den_burst(u8 tx, u8 ty) BANKED {
     if (tx + 3 >= RIFT_DEN_TELL_X && tx <= RIFT_DEN_TELL_X + 3
         && ty + 3 >= RIFT_DEN_TELL_Y && ty <= RIFT_DEN_TELL_Y + 3)
         riftwild_den_strike(RIFT_DEN_TELL_X, RIFT_DEN_TELL_Y);
-}
-
-// Every Riftwild portal tile: a den stair first, then the authored arch,
-// vault, and cave staircase fixtures (moved here from bank 1 unchanged).
-u8 riftwild_take_portal(u8 tx, u8 ty) BANKED {
-    const zelda_screen_t *cell;
-    if (secret_cave_portal(tx, ty)) return 0;
-    if (riftwild_den_portal(tx, ty)) return 0;
-    cell = &zelda_overworlds[0].screen_grid[run_state.world_screen];
-    if (cell->kind == ZELDA_CELL_DUNGEON_ENTRANCE) {
-        // #282: a stage gate holds on its two-A prompt (1 = stay put).
-        if (exit_confirm_portal()) return 1;
-        run_state_enter_from_world();
-    } else if (cell->kind == ZELDA_CELL_VAULT) {
-        run_state.world_screen =
-            (u8)(run_state.world_return_screen & 0x3Fu);
-    } else if (cell->stairs != ID_NONE_U8) {
-        run_state.world_return_screen = (u8)(run_state.world_screen
-            | (run_state.world_return_screen & RIFTWELL_USED_FLAG));
-        run_state.world_screen = cell->stairs;
-    }
-    return 0;
-}
-
-// Room-generation entry point: dens build their own compact cave; every other
-// room (dungeon, town, Riftwild field) runs the shared procgen body.
-void procgen_generate_current_room(void) BANKED {
-    law_switch_x = 0xFF;   // #1092: dungeon_law_apply_room sets it again
-    if (run_state.world_mode
-        && run_state.world_screen >= SECRET_CAVE_SCREEN_BASE)
-        secret_cave_build_room();
-    else if (RUN_IN_RIFT_DEN()) riftwild_den_build_room();
-    else procgen_generate_room_body();
-    // After the room body (or a den/cave) so bank 4 does not pay for the
-    // banked call. The function no-ops unless this is the shrine cell.
-    powerup_place_room_shrine();
-    new_monsters_post_spawn();
-    odd_monsters_post_spawn();
-    // Despawn after the body so tile/loot RNG stays identical; then count
-    // the visit so a bounce-back stays empty. A New Monsters foyer warp
-    // sets room_respawn_bypass so this room can refill without being
-    // treated as a new visit.
-    // #1087: an uncleared room seen recently comes back without the bodies
-    // already felled there.
-    room_respawn_kills = 0;
-    if (!room_respawn_bypass) {
-        u8 cooled = run_state_room_on_cooldown();
-        if (cooled) run_state_despawn_cooled_enemies(cooled);
-        run_state_note_room_visit();
-    }
-    // #1087: tag the bodies this room generated; only their deaths count.
-    run_state_mark_room_bodies();
 }

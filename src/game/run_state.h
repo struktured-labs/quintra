@@ -210,8 +210,15 @@ typedef struct {
     // Farfold stage relics (#256, spec 2026-11-27-stage-perk-items.md).
     // Bit s: stage s's cache relic is owned this run. Bits 9..15 spare.
     // Appended so older suspends (size 95) load with no relics.
+    // Bits 10..15 are the Riftwild hidden mini dungeons (#1274), regional:
+    // RIFT_HIDDEN_*_BIT below, cleared with the region.
     u16 stage_perks;
 } run_state_t;
+
+#define RIFT_HIDDEN_RING_OPEN_BIT  ((u16)1u << 10)
+#define RIFT_HIDDEN_RING_CLAIM_BIT ((u16)1u << 11)
+#define RIFT_HIDDEN_RING_GIVEN_BIT ((u16)1u << 12)   // coins + heal laid out
+#define RIFT_HIDDEN_MASK           ((u16)0xFC00u)
 
 #define RUN_VAULT_LOOTED_MASK  0x0Fu
 #define RUN_VAULT_SLOT_SHIFT   4

@@ -22,6 +22,7 @@
 #include "game/powerup.h"
 #include "game/projectile.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_hidden.h"
 #include "game/riftwild_secret.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -555,5 +556,6 @@ void riftwild_secret_burst(u8 tx, u8 ty) BANKED {
 // (riftwild_secret_tick, armed == 2) open the stones or show the hint.
 void riftwild_secret_chime(void) BANKED {
     riftwild_den_chime();
+    riftwild_ring_chime();   // #1274: the fairy ring's heart glints
     if (here()) riftwild_secret_armed = 2;
 }

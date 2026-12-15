@@ -13,6 +13,7 @@
 #include "game/attract.h"
 #include "game/boss_rush.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_hidden.h"
 #include "game/secret_merchant.h"
 #include "generated/classes.h"
 
@@ -143,11 +144,14 @@ void sram_clear_run(void) BANKED {
 }
 
 // Riftwild world_screen: fields 0..35 (vault stairs stay inside them), den d
-// room r at 36 + d*4 + r, then the secret merchant caves at 48..50. Keep this
-// in step with any new screen base.
-#define SRAM_MAX_WORLD_SCREEN (SECRET_CAVE_SCREEN_BASE + SECRET_CAVE_COUNT)
+// room r at 36 + d*4 + r, the secret merchant caves at 48..50, then the
+// fairy-ring rooms at 51..53 (#1274). Keep this in step with any new base.
+#define SRAM_MAX_WORLD_SCREEN RIFT_HIDDEN_SCREEN_END
 #if RIFT_DEN_SCREEN_BASE + RIFT_DEN_COUNT * 4 > SECRET_CAVE_SCREEN_BASE
 #error "Riftwild den screens overlap the secret caves; widen SRAM_MAX_WORLD_SCREEN"
+#endif
+#if SECRET_CAVE_SCREEN_BASE + SECRET_CAVE_COUNT > RIFT_HIDDEN_SCREEN_BASE
+#error "Riftwild caves overlap the fairy-ring rooms; widen SRAM_MAX_WORLD_SCREEN"
 #endif
 
 // The 8-bit additive checksum passes ~1 in 256 random corruptions and every
