@@ -24,6 +24,11 @@
 // Head state in SCRATCH_GOLEM[0..11]: per head x, y (the 16x16 top-left,
 // world px), state, timer.
 #define HH_HEAD_BYTES 4
+// hydra_huge_shot's answer (#1352): 0 a miss, 1 a living head, HH_SHOT_COIL
+// the coil caught it. combat.c hands a coil catch to hydra_huge_coil_hit;
+// a carrier aimed at the core (magic.c hit_body spells, Will, Vortex, the
+// hookshot strike) skips this test and still hurts.
+#define HH_SHOT_COIL  2
 #define hh_head(i)    (SCRATCH_GOLEM + (i) * HH_HEAD_BYTES)
 #define HH_HX 0
 #define HH_HY 1
@@ -47,6 +52,13 @@ void hydra_huge_tick(entity_t *core, u8 busy) BANKED;
 // large_boss.c: shots hit a living head; a striking head hurts on touch;
 // the heads and necks draw from oam (24 OBJ at most).
 u8 hydra_huge_shot(const entity_t *shot) BANKED;
+// combat.c, when hydra_huge_shot says HH_SHOT_COIL for player shot i (slot
+// j is the Hydra): spend the shot as a
+// Colossus guard refusal does: tick, impact spark, pierce, no damage, no
+// cap, credit or roll. A cut already locked out of the Hydra, and a shot
+// that never hits (hookshot in flight, fuse bomb, boomerang), pass on.
+// Returns 1 when the shot is gone.
+u8 hydra_huge_coil_hit(entity_t *shot, u8 i, u8 j) BANKED;
 u8 hydra_huge_contact(void) BANKED;
 u8 hydra_huge_draw(u8 oam) BANKED;
 
