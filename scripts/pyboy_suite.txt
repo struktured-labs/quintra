@@ -83,6 +83,7 @@ scripts/test_confusion_fx.py
 scripts/test_crystal_rhythm.py
 scripts/test_death_card.py
 scripts/test_fold_star_hazards.py
+scripts/test_fold_star_art.py
 scripts/test_fold_star_unpin.py
 scripts/test_companion.py
 scripts/test_compass_hero_icon.py
@@ -295,6 +296,7 @@ scripts/test_vault_hand.py
 scripts/test_foyer_warp_puzzle.py
 scripts/test_veil_magus.py
 scripts/test_veil_magus_reappear.py
+scripts/test_wizrobe_casters.py
 scripts/test_basilisk_wall.py
 scripts/test_law_toggle_settles_bodies.py
 scripts/test_victory.py

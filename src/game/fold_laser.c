@@ -12,8 +12,8 @@
 // for 4 frames and clear. Attacks alternate: diagonal (an X, parallel to
 // the tendrils), then cardinal (a +), then diagonal again.
 //
-// No new art and no new WRAM. The lanes reuse the Mire root tiles the bloom
-// uploads (the dotted bud for the tell, the straight and diagonal veins for
+// No new WRAM. The lanes use the Folding Star cell tiles the bloom
+// uploads (the ghost bead for the tell, the straight and diagonal bands for
 // the beam). Every lane cell is derived from the core cell, the direction
 // bit and N, so the tell, the beam and the hit test read the same walk.
 //
@@ -44,6 +44,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/hud.h"
+#include "render/fold_art.h"
 #include "render/tiles.h"
 #include "content.h"
 
@@ -65,7 +66,7 @@ static const i8 diag_dx[4] = { 1, -1, 1, -1 };
 static const i8 diag_dy[4] = { -1, -1, 1, 1 };
 static const i8 card_dx4[4] = { 0, 1, 0, -1 };
 static const i8 card_dy4[4] = { -1, 0, 1, 0 };
-// Mire root kinds: 1 horizontal, 2 vertical, 3 runs top-left to
+// Cell kinds: 1 horizontal, 2 vertical, 3 runs top-left to
 // bottom-right, 4 the other diagonal.
 static const u8 diag_kind[4] = { 4, 3, 3, 4 };
 static const u8 card_kind[4] = { 2, 1, 2, 1 };
@@ -115,17 +116,16 @@ static u8 plain_floor(i16 tx, i16 ty) {
 static void stamp(i16 tx, i16 ty, u8 st, u8 kind) {
     u8 tile, attr;
     u8 mx = ROOM_BG_MAP_X(tx), my = ROOM_BG_MAP_Y(ty);
-    if (st == CELL_HOT) {
-        tile = (u8)(BGT_COLOSSUS_VOID + kind);
-        attr = BGPAL_CRYSTAL;
-    } else if (st == CELL_GHOST) {
-        tile = BGT_COLOSSUS_VOID;
-        attr = BGPAL_WALL;
-    } else {
-        tile = room_tile_at_px(tx << 3, ty << 3);
-        attr = PUZZLE_ATTR_OVERRIDE((u8)tx, (u8)ty, tile);
-        if (attr == 0xFF) attr = BGPAL_FLOOR;
-    }
+    // #1291: every state is drawn on this cell's own floor palette; the
+    // lane tiles are composed over the floor tile (render/fold_art.c).
+    tile = room_tile_at_px(tx << 3, ty << 3);
+    attr = PUZZLE_ATTR_OVERRIDE((u8)tx, (u8)ty, tile);
+    if (attr == 0xFF) attr = BGPAL_FLOOR;
+    if (st == CELL_HOT) tile = (u8)(BGT_COLOSSUS_VOID + kind);
+    else if (st == CELL_GHOST) tile = BGT_COLOSSUS_VOID;
+    // Art cells keep only the palette: a flip bit (the ferry belt's
+    // FLOOR2) would mirror a vein off its hit band, and they live in bank 0.
+    if (st != CELL_NONE) attr &= 0x07;
     VBK_REG = 0;
     set_bkg_tiles(mx, my, 1, 1, &tile);
     VBK_REG = 1;
@@ -341,7 +341,7 @@ u8 fold_laser_tick(entity_t *e, u8 left) BANKED {
         e->y = (ppos_t)(cy << 3);
         DRAWN_X(e) = (u8)cx;
         DRAWN_Y(e) = (u8)cy;
-        tiles_load_colossus_bg(4);   // Mire bud and veins, as the bloom
+        fold_art_load();             // lane cells, as the bloom (#1291)
         e->ai_data[5] |= FOLD_LASING;
         pips(e, (u8)(p.hot - p.tell));
     }

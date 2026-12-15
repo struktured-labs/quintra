@@ -47,6 +47,7 @@ def main() -> int:
     last: dict[int, tuple] = {}
     reappears, bad = 0, []
     room = None
+    prev_tiles = None
     for frame in range(FRAMES):
         mem[player + 2] = mem[player + 1]           # hp = hp_max
         obs = env.observe()
@@ -67,6 +68,13 @@ def main() -> int:
             if was == LIMBO and pose != LIMBO:
                 reappears += 1
                 blocked = ground_pose_blocked(tiles, tw, th, *pose)
+                # The court's switch cells cycle 19 -> 33 -> 0: a reappear in
+                # the very tick a cell flips was judged on the tiles before
+                # the flip (#1279 met it at f2709, (33, 70)), so a pose clear
+                # on either side of the tick is the cart's rule holding.
+                if blocked is not None and prev_tiles is not None and \
+                        ground_pose_blocked(prev_tiles, tw, th, *pose) is None:
+                    blocked = None
                 if blocked is not None:
                     bad.append((frame, slot, pose, blocked))
             if frame % FORCE_EVERY == 0 and pose != LIMBO:
@@ -77,6 +85,7 @@ def main() -> int:
                 mem[b + 1] &= ~0x04 & 0xFF
                 mem[b + 18], mem[b + 19] = 29, 2
                 last[slot] = LIMBO
+        prev_tiles = tiles
         env.pb.tick()
     env.pb.stop(save=False)
     print(f"[veil-magus] room {room}: {reappears} reappears in {FRAMES} frames")
