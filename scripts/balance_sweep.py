@@ -54,6 +54,7 @@ ADDR_ENV = {
     "QUINTRA_RUNE_N_ADDR": "_room_rune_count",
     "QUINTRA_RUNE_X_ADDR": "_room_rune_x",
     "QUINTRA_RUNE_Y_ADDR": "_room_rune_y",
+    "QUINTRA_GLITCH_ADDR": "_room_row_phrase",
     "QUINTRA_CINDER_OPEN_ADDR": "_cinder_damage_open",
 }
 STATUS_HEADER = "skill,run,class,stage,frame,status,in_boss,low_hp,hp,hp_max"

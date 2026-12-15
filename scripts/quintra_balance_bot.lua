@@ -2818,6 +2818,10 @@ end
 RUNE_N_ADDR = tonumber(os.getenv("QUINTRA_RUNE_N_ADDR") or "0") or 0
 RUNE_X_ADDR = tonumber(os.getenv("QUINTRA_RUNE_X_ADDR") or "0") or 0
 RUNE_Y_ADDR = tonumber(os.getenv("QUINTRA_RUNE_Y_ADDR") or "0") or 0
+-- #1299: a Rune court's corrupted decoy plates borrow room_row_phrase:
+-- bytes 0-2 packed cells ((y - 3) * 16 + (x - 2)), byte 3 the armed mask.
+-- The pilot never steps on one (a status, mostly Confusion).
+GLITCH_ADDR = tonumber(os.getenv("QUINTRA_GLITCH_ADDR") or "0") or 0
 -- Read once a frame, like puzzle_kind_cache: the rune and phase fixture
 -- tests run in route searches, and re-reading the plates per call made a
 -- stage 9 Rune court cost minutes of host CPU.
@@ -2833,7 +2837,16 @@ function rune_layout_from_wram()
                 xs[i] = emu:read8(RUNE_X_ADDR + i - 1)
                 ys[i] = emu:read8(RUNE_Y_ADDR + i - 1)
             end
-            rune_layout_cache = {n, xs, ys}
+            rune_layout_cache = {n, xs, ys, {}}
+            if GLITCH_ADDR ~= 0 then
+                local live = emu:read8(GLITCH_ADDR + 3)
+                for i = 0, 2 do
+                    if live & (1 << i) ~= 0 then
+                        local c = emu:read8(GLITCH_ADDR + i)
+                        rune_layout_cache[4][(3 + (c >> 4)) * 32 + 2 + (c & 15)] = true
+                    end
+                end
+            end
         end
     end
     if not rune_layout_cache then return nil end
@@ -2876,7 +2889,8 @@ function puzzle_rune_fixture_at(tx, ty)
     for i = 1, count do
         if xs[i] == tx and ys[i] == ty then return true end
     end
-    return false
+    return rune_layout_cache and rune_layout_cache[4]
+        and rune_layout_cache[4][ty * 32 + tx] or false
 end
 
 -- The phase switch's call-and-response row (rune_row.c): four note plates

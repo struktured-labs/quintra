@@ -13,6 +13,7 @@
 #include "game/procgen.h"
 #include "game/puzzle_layout.h"
 #include "game/puzzle.h"
+#include "game/glitch_tiles.h"
 #include "game/rime_room.h"
 #include "game/kite_room.h"
 #include "game/secret_merchant.h"
@@ -335,6 +336,7 @@ void puzzle_prepare_room(void) BANKED {
     room_socket_x = room_socket_y = 0xFF;
     room_rune_count = 0;
     room_rune_lit_mask = 0;
+    GLITCH_LIVE = 0;
     rune_cancel_flash();
     // An Aether Lattice echo left mid-phrase must not follow the hero out.
     // room.c only ticks puzzles in a puzzle room, so the echo froze through
@@ -486,7 +488,14 @@ void puzzle_prepare_room(void) BANKED {
     if (room_puzzle_kind == PUZZLE_PUSH_SEAL) {
         if (!puzzle_solved()) prepare_push(seed);
     } else if (room_puzzle_kind == PUZZLE_RUNE_SEQUENCE) {
-        if (!puzzle_solved()) prepare_sequence(seed);
+        if (!puzzle_solved()) {
+            prepare_sequence(seed);
+            // #1299: corrupted decoy plates, seeded so a revisit or
+            // CONTINUE rebuilds the same ones.
+            glitch_prepare(run_state.bosses_beaten,
+                (u8)((u8)seed ^ (u8)(seed >> 16)),
+                (u8)((u8)(seed >> 8) ^ (u8)(seed >> 24)));
+        }
     } else if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE) {
         u8 solved = puzzle_solved();
         clear_all_cairns();
@@ -668,6 +677,7 @@ u8 puzzle_update_player(void) BANKED {
     u8 ty = (u8)((player.y + 12) >> 3);
     tick_rune_flash();
     rune_echo_tick();
+    if (GLITCH_ACTIVE()) glitch_tick(tx, ty);
     if (room_puzzle_kind == PUZZLE_RIME_ROOM) {
         rime_tick();
         return 0;
