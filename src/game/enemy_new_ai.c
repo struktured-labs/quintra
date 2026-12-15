@@ -1,5 +1,6 @@
 #pragma bank 25
 
+#include "game/enemy_curve.h"
 #include "game/rime_room.h"
 #include "game/pack_alpha.h"
 #include <gb/gb.h>
@@ -7,6 +8,7 @@
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/enemy_ai.h"
+#include "game/caster_ai.h"
 #include "game/enemy_new_ai.h"
 #include "game/enemy_odd.h"
 #include "game/enemy_new_draw.h"
@@ -96,104 +98,10 @@ static void puff_at(i16 x, i16 y) {
     fx_spawn(SPR_FX_IMPACT, 2, x, y, 8);
 }
 
-/* ---- Veil Magus: vanish, reappear, tell, bolt ---- */
-/* ai_data: [1] timer [2] phase 0 tell, 1 hold, 2 gone [7] shimmer */
-
-static void veil_magus_tick(entity_t *e, const enemy_def_t *def) {
-    u8 vanish = def->ai_p0 ? def->ai_p0 : 20;
-    u8 tell = def->ai_p1 ? def->ai_p1 : 24;
-    if (RUN_IS_EASY() && tell < 250) tell = (u8)(tell + (tell >> 2));
-
-    if (PHASE == 2) {
-        if (++TIMER < 30 && TIMER < vanish) return;
-        {
-            u8 tries = 8;
-            TIMER = 0;
-            while (tries--) {
-                i16 nx = (i16)(8 + rng_range((u8)(room_world_width - 16)));
-                i16 ny = (i16)(8 + rng_range((u8)(room_world_height - 16)));
-                i16 adx, ady;
-                adx = nx - (i16)player.x; if (adx < 0) adx = -adx;
-                ady = ny - (i16)player.y; if (ady < 0) ady = -ady;
-                if (adx + ady < 24) continue;
-                /* The spawn rule (enemy_spawn_position_clear: the hero's
-                   pose test for ids from Facet Ram on). One probe at
-                   (nx+4, ny+4) let the 16 px figure reappear over a pillar
-                   or the border wall. */
-                if (!room_player_position_clear(nx, ny)) continue;
-                e->x = FIX8(nx);
-                e->y = FIX8(ny);
-                e->flags |= EF_ON_SCREEN;
-                e->ai_data[7] = 6;
-                PHASE = 0;
-                TIMER = 0;
-                puff_at(nx, ny);
-                sfx_play(SFX_TICK);
-                return;
-            }
-            /* stay gone, retry later */
-        }
-        return;
-    }
-    if (PHASE == 0) {
-        if ((++TIMER & 3) == 0) e->ai_data[7] = 4;
-        if (TIMER >= tell) {
-            aim_shot(e, def, 2);
-            sfx_play(SFX_WEAK);
-            PHASE = 1;
-            TIMER = 0;
-        }
-        return;
-    }
-    /* hold, then vanish */
-    if (++TIMER >= 16) {
-        puff_at(FIX8_TO_INT(e->x), FIX8_TO_INT(e->y));
-        e->flags &= (u8)~EF_ON_SCREEN;
-        e->x = FIX8(80);
-        e->y = FIX8(200);
-        PHASE = 2;
-        TIMER = 0;
-    }
-}
-
-/* ---- Hex Walker: walk, tell, one bolt ---- */
-/* [1] timer [2] phase 0 walk 1 tell 2 recover [3] heading 0..3 */
+/* The Veil Magus and Hex Walker live in caster_ai.c (#1279). */
 
 static const i8 card_dx[4] = { 0, 1, 0, -1 };
 static const i8 card_dy[4] = { -1, 0, 1, 0 };
-
-static void hex_walker_tick(entity_t *e, const enemy_def_t *def) {
-    u8 walk = def->ai_p0 ? def->ai_p0 : 48;
-    u8 tell = def->ai_p1 ? def->ai_p1 : 16;
-    if (PHASE == 0) {
-        if ((++e->state_timer & 3) == 0) {
-            u8 h = e->ai_data[3] & 3;
-            if (!enemy_try_step(e, card_dx[h], card_dy[h]))
-                e->ai_data[3] = (u8)((h + 1 + (rng_next_u8() & 1)) & 3);
-        }
-        if (++TIMER >= walk) {
-            PHASE = 1;
-            TIMER = 0;
-            e->ai_data[7] = 8;
-            sfx_play(SFX_TICK);
-        }
-        return;
-    }
-    if (PHASE == 1) {
-        if (++TIMER >= tell) {
-            aim_shot(e, def, 2);
-            PHASE = 2;
-            TIMER = 0;
-        }
-        return;
-    }
-    if (++TIMER >= 12) {
-        PHASE = 0;
-        TIMER = 0;
-        /* new cardinal: heading +/- 90 */
-        e->ai_data[3] = (u8)((e->ai_data[3] + ((rng_next_u8() & 1) ? 1 : 3)) & 3);
-    }
-}
 
 /* ---- Bane Brute: slow walk toward the hero ---- */
 
@@ -527,8 +435,10 @@ static void leybeam_tick(entity_t *e, const enemy_def_t *def) {
         leybeam_flush_pending = 1;
     }
     if (leybeam_hits_player() && player.iframes == 0 && player.hp && !death_timer) {
-        if (player.hp > 1) player.hp--;
-        else player.hp = 1; /* leave death to combat; beam never instant-kills */
+        /* leave death to combat; beam never instant-kills. #1268: the
+           late-stage hit bonus still applies above the floor. */
+        u8 cost = (u8)(1 + enemy_curve_hit_bonus());
+        player.hp = (player.hp > cost) ? (u8)(player.hp - cost) : 1;
         player.iframes = 20;
         hud_redraw_hp();
         sfx_play(SFX_HURT);
@@ -558,8 +468,10 @@ static void fuse_hurt_at(i16 x, i16 y, u8 radius) {
     if (dy < 0) dy = (i16)-dy;
     if (dx > radius || dy > radius) return;
     if (player.iframes || !player.hp || death_timer) return;
-    if (player.hp > 1) player.hp--;
-    else player.hp = 1;
+    {   /* never the last heart; #1268 late-stage bonus above the floor */
+        u8 cost = (u8)(1 + enemy_curve_hit_bonus());
+        player.hp = (player.hp > cost) ? (u8)(player.hp - cost) : 1;
+    }
     player.iframes = 24;
     hud_redraw_hp();
     sfx_play(SFX_HURT);
@@ -871,8 +783,8 @@ static void vault_hand_offer_grab(entity_t *e) {
 
 void new_monster_update(entity_t *e, const enemy_def_t *def) BANKED {
     u8 kind = def->ai_kind;
-    if (kind == AI_BLINK_CASTER) veil_magus_tick(e, def);
-    else if (kind == AI_WALK_CASTER) hex_walker_tick(e, def);
+    if (kind == AI_BLINK_CASTER) caster_veil_tick(e, def);
+    else if (kind == AI_WALK_CASTER) caster_hex_tick(e, def);
     else if (kind == AI_SHOVER) bane_brute_tick(e);
     else if (kind == AI_ZIGZAG) zag_dart_tick(e, def);
     else if (kind == AI_BEAM_CASTER) leybeam_tick(e, def);
@@ -1175,30 +1087,20 @@ void new_monsters_foyer_warp(void) BANKED {
        SCREEN_ROOM, and the nested enter crashes the machine. post_spawn
        already despawns a Hand in the foyer. */
 }
-/* If the Hand is gone (entity_kill, slot reuse, or a kill that skipped
-   vault_hand_tick's PHASE-3 exits) the grab flag must not keep masking
-   the d-pad. room.c locks movement while this flag and new_monsters_in_room
-   are both set, and this draw pass used to treat the flag itself as proof
-   that a specialist is still live, so a stale grab could never clear. */
-static void vault_hand_sync_holding(void) {
-    u8 i;
-    if (!vault_hand_holding) return;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
-        if ((e->flags & EF_ACTIVE) && e->type == ENT_ENEMY
-            && e->hp && e->ai_data[0] == ENEMY_VAULT_HAND && PHASE == 3)
-            return;
-    }
-    vault_hand_holding = 0;
-}
-
 void new_monsters_draw(void) BANKED {
-    u8 i, live_beam = 0, bi, used = 0, any = 0;
-    vault_hand_sync_holding();
+    u8 i, bi, used = 0, any = 0;
+    entity_t *e;
+    nm_scan();                 /* the pass's one enemy scan (#1194) */
+    /* If the Hand is gone (entity_kill, slot reuse, or a kill that skipped
+       vault_hand_tick's PHASE-3 exits) the grab flag must not keep masking
+       the d-pad. room.c locks movement while this flag and new_monsters_in_room
+       are both set, and this draw pass used to treat the flag itself as proof
+       that a specialist is still live, so a stale grab could never clear. */
+    if (!(nm_scan_flags & NM_SCAN_HOLD)) vault_hand_holding = 0;
     /* A Basilisk's poses sit on the bank-1 bomb, roulette and weapon-glyph
        tiles (176..207, #1003). Once the room has none left, put those back.
        Its blast tiles stay loaded, which is what want 4 means. */
-    if (bas_art_have && bas_art_have != 4 && !basilisk_count()) {
+    if (bas_art_have && bas_art_have != 4 && !(nm_scan_flags & NM_SCAN_BAS)) {
         tiles_reload_item_fx_bank1();
         bas_art_have = 4;
     }
@@ -1209,18 +1111,7 @@ void new_monsters_draw(void) BANKED {
     if (leybeam_beam_live || vault_hand_holding || ley_flush
         || leybeam_flush_pending) any = 1;
     if (rime_live) any = 1;   /* Rime chamber actors use the extras pass */
-    if (!any) {
-        entity_t *e = entities;
-        for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
-            u8 id;
-            if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-            id = e->ai_data[0];
-            if (id >= ENEMY_VEIL_MAGUS && id <= ENEMY_NOX_BASILISK) {
-                any = 1;
-                break;
-            }
-        }
-    }
+    if (nm_scan_flags & NM_SCAN_SPEC) any = 1;
     if (!any && player_status_kind != QSTATUS_CONFUSION) {
         new_monsters_busy = 0;
         new_monsters_in_room = 0;
@@ -1235,24 +1126,15 @@ void new_monsters_draw(void) BANKED {
     }
     if (any) { new_monsters_busy = 1; new_monsters_in_room = 1; }
     fuse_bombs_tick();
-    if (leybeam_beam_live) {
-        for (i = 0; i < MAX_ENTITIES; ++i)
-            if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY
-                && is_basilisk(entities[i].ai_data[0]) && entities[i].hp)
-                live_beam = 1;
-        if (!live_beam) leybeam_clear_beam();
-    }
+    if (leybeam_beam_live && !(nm_scan_flags & NM_SCAN_BAS_LIVE))
+        leybeam_clear_beam();
     /* Shadow for a hunting Vault Hand, plus confusion swirl over the hero. */
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
-        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-        if (e->ai_data[0] == ENEMY_VAULT_HAND && (PHASE == 0 || PHASE == 1)) {
-            u8 sx = (u8)(e->ai_data[4] - room_camera_x + 8);
-            u8 sy = (u8)(e->ai_data[5] - room_camera_y + 16);
-            move_sprite(39, sx, sy);
-            set_sprite_tile(39, SPR_FX_IMPACT);
-            set_sprite_prop(39, 0);
-        }
+    if (nm_scan_shadow != 0xFF) {
+        e = &entities[nm_scan_shadow];
+        move_sprite(39, (u8)(e->ai_data[4] - room_camera_x + 8),
+            (u8)(e->ai_data[5] - room_camera_y + 16));
+        set_sprite_tile(39, SPR_FX_IMPACT);
+        set_sprite_prop(39, 0);
     }
     if (player_status_kind == QSTATUS_CONFUSION && !vault_hand_holding
         && !death_timer) {

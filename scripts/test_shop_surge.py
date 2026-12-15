@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 import quintra_map_view
+from quintra_vram import vram
 from quintra_topology import (
     STAGE_BOSS_ROOM, dungeon_cache_cell, dungeon_direction,
     dungeon_maze_neighbor, dungeon_size,
@@ -100,7 +101,13 @@ def put_fix8(pb, where, pixels):
         pb.memory[where + i] = (raw >> (i * 8)) & 0xFF
 
 
-def boot_shop(seed_low, owned=(), class_id=0):
+RS_BOSSES_BEATEN = 11   # run_state.bosses_beaten
+
+
+def boot_shop(seed_low, owned=(), class_id=0, relic=False):
+    """relic: build the shop as a relic dungeon's (#1268: the class relic
+    is stocked when bosses_beaten % SHOP_RELIC_EVERY == 2) and restore the
+    stage-1 count once the room is live."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     for _ in range(240):
         pb.tick()
@@ -147,11 +154,19 @@ def boot_shop(seed_low, owned=(), class_id=0):
     }[direction]
     put16(pb, PL + 9, x)
     put16(pb, PL + 11, y)
+    merchant = addr("_pickup_spawn_merchant")
+    if relic:
+        # Stock as a relic dungeon only while this shop is filled; the
+        # room graph and roles stay stage 1's.
+        def as_relic_dungeon(_ctx):
+            pb.memory[RS + RS_BOSSES_BEATEN] = 2
+        pb.hook_register(merchant >> 16, merchant & 0xFFFF, as_relic_dungeon, None)
     for _ in range(240):
         pb.tick()
         if pb.memory[RS + 1] == target:
             break
     assert pb.memory[RS + 1] == target, "could not enter seeded merchant room"
+
     # room_counter changes when the transition starts, not when the room is
     # live. Entry (procgen + LCD-off redraw) has taken 60-75 frames, so a
     # fixed 60-frame wait could hand back a room that ignores input (#591).
@@ -166,6 +181,9 @@ def boot_shop(seed_low, owned=(), class_id=0):
             break
     pb.hook_deregister(room_tick >> 16, room_tick & 0xFFFF)
     assert ticks, "merchant room never started ticking"
+    if relic:
+        pb.hook_deregister(merchant >> 16, merchant & 0xFFFF)
+        pb.memory[RS + RS_BOSSES_BEATEN] = 0
     for _ in range(60):
         pb.tick()
     return pb
@@ -190,7 +208,6 @@ def near(pb, ware):
     # The shelf prompt reaches the window 13 frames after the hero arrives.
     for _ in range(20):
         pb.tick()
-    pb.memory[0xFF4F] = 0
 
 
 def buy(pb, ware_kind, purse=99, watch=None):
@@ -286,8 +303,10 @@ def inject_lethal_crawler(pb, done=None):
 
 def main():
     # Forty-two adjacent seeds cover the complete 6x7 catalog. Every shop keeps
-    # healing and a class-attuned sealed relic, then guarantees one build
-    # shelf and one tactical shelf without consuming combat RNG.
+    # healing, then guarantees one build shelf and one tactical shelf without
+    # consuming combat RNG. The class relic is stocked in every third dungeon
+    # (#1268); this stage-1 shop shows a Chart there instead, or a Surge when
+    # the tactical shelf is already the Chart.
     build_pool = (6, 8, 9, 12, 13, 14)
     tactical_pool = (5, 7, 10, 11, 15, 16, 18)
     ware_art = {
@@ -297,8 +316,9 @@ def main():
     }
     for seed in range(42):
         pb = boot_shop(seed)
+        tactical = tactical_pool[(seed // 6) % 7]
         expected = {
-            0, 1, build_pool[seed % 6], tactical_pool[(seed // 6) % 7],
+            0, 5 if tactical == 7 else 7, build_pool[seed % 6], tactical,
         }
         assert set(shop_wares(pb)) == expected, (
             f"seed {seed} featured stock drifted: "
@@ -310,12 +330,19 @@ def main():
                 assert pb.memory[wares[ware] + 12] == tile, (
                     f"ware {ware} lost its semantic world silhouette"
                 )
-        assert 131 <= pb.memory[wares[1] + 12] <= 140, \
-            "class-attuned relic fell back to a generic orb"
-        # WARE_ITEM payload is one of Wolfkin's class-attuned combat relics,
-        # not a purchase-time random low-stat roll.
-        assert pb.memory[shop_wares(pb)[1] + 20] in (12, 10, 16)
         pb.stop(save=False)
+
+    # A relic dungeon's shop stocks the class-attuned sealed relic in place
+    # of the Chart.
+    relic_pb = boot_shop(0, relic=True)
+    wares = shop_wares(relic_pb)
+    assert 1 in wares and 7 not in wares, f"relic shop stock {sorted(wares)}"
+    assert 131 <= relic_pb.memory[wares[1] + 12] <= 140, \
+        "class-attuned relic fell back to a generic orb"
+    # WARE_ITEM payload is one of Wolfkin's class-attuned combat relics,
+    # not a purchase-time random low-stat roll.
+    assert relic_pb.memory[wares[1] + 20] in (12, 10, 16)
+    relic_pb.stop(save=False)
 
     # A later merchant must advance past a unique relic already carried.
     # Seed three normally selects Echo; carrying Echo rotates that build
@@ -368,8 +395,11 @@ def main():
 
     # Fully capped stats make the class-attuned relic a no-op. It must remain
     # on the counter rather than charging for no mechanical change.
-    capped_pb = boot_shop(0)
+    capped_pb = boot_shop(0, relic=True)
     capped_item = shop_wares(capped_pb)[1]
+    # A pure stat relic: Ward Charm (16), which this relic roll can stock,
+    # still registers its ward on the first pickup and is rightly sold.
+    capped_pb.memory[capped_item + 20] = 12
     for offset, value in ((1, 16), (3, 20), (5, 15),
                           (6, 10), (7, 9), (8, 10)):
         capped_pb.memory[PL + offset] = value
@@ -454,8 +484,8 @@ def main():
         "Surge shelf does not use its distinct cyan lightning silhouette"
     assert pb.memory[surge + 19] == 20, "Surge shelf price drifted"
     near(pb, surge)
-    assert pb.memory[0x9C00 + 12] == 45, "Surge shelf lacks lightning HUD icon"
-    assert bytes(pb.memory[0x9C00 + 13:0x9C00 + 16]) == bytes((7, 11, 9))
+    assert vram(pb, 0, 0x9C00 + 12) == 45, "Surge shelf lacks lightning HUD icon"
+    assert bytes(vram(pb, 0, 0x9C00 + 13, 0x9C00 + 16)) == bytes((7, 11, 9))
     pb.memory[PL + 16] = 99
     pb.memory[PL + 17] = 0
     put16(pb, PL + 9, pb.memory[surge + 3])
@@ -464,7 +494,9 @@ def main():
     put16(pb, PL + 11, (pb.memory[surge + 7] - 8) & 0xFF)
     for _ in range(8):
         pb.tick()
-    assert pb.memory[surge] == 0, (
+    # #1293: the bought Surge hastes the hero, whose badge FX may take the
+    # freed slot at once, so check that the ware itself is gone.
+    assert not (pb.memory[surge] == 3 and pb.memory[surge + 12] == 143), (
         "purchased Surge remained in stock "
         f"player={list(pb.memory[PL + 9:PL + 18])} "
         f"ware={list(pb.memory[surge:surge + 26])}")
@@ -645,21 +677,37 @@ def main():
     thorn_pb.stop(save=False)
 
     # War Drum makes each fifth real kill a B-refresh + A+B-resource beat.
-    drum_pb = boot_shop(24)
-    buy(drum_pb, 15)
-    assert 37 in inventory(drum_pb), "War Drum is not recorded"
-    drum_pb.memory[RS + 16] = 4
-    drum_pb.memory[PL + 4] = 0
-    drum_pb.memory[PL + 19] = 100
-    drum_pb.memory[PL + 15] = 60
-    # Read MP on the frame the fifth kill lands, when the drum pays. A frame
-    # later the last-hostile room clear may add its own +1 MP; whether it
-    # does depends on the room's entry countdown, i.e. on build timing.
-    inject_lethal_crawler(drum_pb, done=lambda pb: pb.memory[RS + 16] == 5)
-    assert drum_pb.memory[RS + 16] == 5
-    assert drum_pb.memory[PL + 19] == 0, "War Drum did not ready B"
-    assert drum_pb.memory[PL + 4] == 1, "War Drum did not restore MP"
-    drum_pb.stop(save=False)
+    # The kill's pass may also take +1 MP from the trickle (every 144
+    # passes) or the last-hostile room clear, and which pass that is depends
+    # on how many passes the boot fit in its frames, i.e. on build speed
+    # (#1166: main itself reads 2 with five more frames before the kill).
+    # So a control boot, identical but with the drum taken out of the Pack
+    # just before the kill, reads the same pass phase; the drum's own +1 is
+    # the difference. Nothing reads the relic before the kill, so the two
+    # boots stay pass for pass alike until it lands.
+    def drum_kill(keep_drum):
+        pb = boot_shop(24)
+        buy(pb, 15)
+        assert 37 in inventory(pb), "War Drum is not recorded"
+        if not keep_drum:
+            pb.memory[PL + 24 + inventory(pb).index(37)] = 0
+        pb.memory[RS + 16] = 4
+        pb.memory[PL + 4] = 0
+        pb.memory[PL + 19] = 100
+        pb.memory[PL + 15] = 60
+        # Read MP on the frame the fifth kill lands, when the drum pays.
+        inject_lethal_crawler(pb, done=lambda p: p.memory[RS + 16] == 5)
+        assert pb.memory[RS + 16] == 5
+        got = (pb.memory[PL + 4], pb.memory[PL + 19])
+        pb.stop(save=False)
+        return got
+
+    drum_mp, drum_b = drum_kill(True)
+    bare_mp, bare_b = drum_kill(False)
+    assert drum_b == 0, "War Drum did not ready B"
+    assert bare_b != 0, "B was readied without the War Drum"
+    assert drum_mp == bare_mp + 1, \
+        f"War Drum did not restore MP ({drum_mp} with it, {bare_mp} without)"
 
     # Moon Flask consumes a surplus heart only when it can distill that
     # otherwise-dead recovery into MP.

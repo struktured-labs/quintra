@@ -51,6 +51,9 @@ extern u8 g_fang_claw;
 #define PROJ_AUX_BEAM_TRAIL    0xF3
 #define PROJ_AUX_BOOMERANG     0xF4
 #define PROJ_AUX_HOOKSHOT      0xF5
+/* #1266: a hookshot's ai_data[4] while hookshot.c strikes its latched body
+ * through combat_apply_player_shot_hit; never set outside that call. */
+#define HOOK_STRIKE            0xA5
 #define PROJ_AUX_MORNINGSTAR   0xF6
 #define PROJ_AUX_FUSE_BOMB     0xF7
 /* Lane-13 16x16 hostile shot (enemy_odd.c): own mover and draw. */
@@ -58,6 +61,12 @@ extern u8 g_fang_claw;
 // The one-per-stage Reaper owns this marker exclusively. On collision its
 // clearly telegraphed scythe sets the champion to one heart, never zero.
 #define PROJ_AUX_MORTAL_SCYTHE 0xE1
+// #1279: the Hex Walker's energy wave (caster_ai.c): a hostile shot with
+// the beam-head tile and a one-frame trail segment.
+#define PROJ_AUX_HEX_WAVE      0xE2
+// #1293: the hero's status badge, an FX that rides over the head (bank 3
+// fx_update_local re-seats it each frame; status_effects.c owns it).
+#define PROJ_AUX_STATUS_BADGE  0xE3
 
 // Cached from the run inventory so ordinary fire never scans all eight slots.
 // The cache is refreshed on purchase, new-run reset, and SRAM resume.

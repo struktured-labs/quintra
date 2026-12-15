@@ -1,5 +1,6 @@
 #pragma bank 3
 #include <gb/gb.h>
+#include <stddef.h>
 
 #include "audio/sfx.h"
 #include "core/types.h"
@@ -249,6 +250,208 @@ static u8 projectile_update_player(entity_t *e, u8 idx) {
 // Bank 16. Bank 3 cannot hold this beside the shot scan and the 256-byte floor.
 void projectile_update_hostile(entity_t *e, u8 idx) BANKED;
 
+// #1166: the common player shot in SM83. SDCC spent ~4.3k clocks a shot
+// a frame on the i16 move and the open-floor test below (the stage-4
+// arena's long passes are the hero's own shots).
+typedef char pshot_layout[(offsetof(entity_t, x) == 3
+    && offsetof(entity_t, y) == 7 && offsetof(entity_t, vx) == 10
+    && offsetof(entity_t, vy) == 11 && offsetof(entity_t, ai_data) == 17
+    && sizeof(ppos_t) == 2 && BGT_WALL == 2 && BGT_FLOOR3 == 20
+    && PROJ_AUX_BOOMERANG == 0xF4 && PROJ_FLAG_RICOCHET == 0x02
+    && ROOM_W == 20 && ROOM_VIEW_W_PX == 160 && ROOM_VIEW_H_PX == 136)
+    ? 1 : -1];
+
+// e->x += e->vx; e->y += e->vy (sign-extended, as the i16 C sums).
+static void pshot_move(entity_t *e) __naked {
+    (void)e;
+    __asm
+        ld  hl, #10
+        add hl, de
+        ld  a, (hl+)
+        ld  b, a                ; vx
+        ld  c, (hl)             ; vy
+        ld  hl, #3
+        add hl, de
+        ld  a, b
+        add a, (hl)
+        ld  (hl+), a
+        ld  a, #0
+        adc a, (hl)
+        bit 7, b
+        jr  z, 32001$
+        dec a
+    32001$:
+        ld  (hl), a
+        ld  hl, #7
+        add hl, de
+        ld  a, c
+        add a, (hl)
+        ld  (hl+), a
+        ld  a, #0
+        adc a, (hl)
+        bit 7, c
+        jr  z, 32002$
+        dec a
+    32002$:
+        ld  (hl), a
+        ret
+    __endasm;
+}
+
+// The inert-tile head of the tile test in projectile_update_one, on the
+// byte grid (x and y in 0..251). The C below ends in the same 8 px edge
+// despawn for every tile but the ones it acts on, so a shot that is not a
+// boomerang or a ricochet, over any other tile, needs only that despawn.
+// The acted-on tiles: BGT_WALL 2, PILLAR 21, CRYSTAL 22, WALL_CRACK 24,
+// SPIKES 31, POT 32, SWITCH 33, TREE 39, WALL_BOMB 71, NOTE_0..NOTE_LIT_4
+// 111..120. The tile is the C's: the raw tilemap byte on the 20x17 grid,
+// and room_tile_at_px's open floor past column 19 of a Colossus arena
+// (rows 1..15, columns below 27, at most 136 px tall). 0 = alive, 1 = kill
+// at the edge, 2 = anything else, which the C below runs whole.
+typedef char pshot_tiles[(BGT_PILLAR == 21 && BGT_CRYSTAL == 22
+    && BGT_WALL_CRACK == 24 && BGT_SPIKES == 31 && BGT_POT == 32
+    && BGT_SWITCH == 33 && BGT_TREE == 39 && BGT_WALL_BOMB == 71
+    && BGT_NOTE_0 == 111 && BGT_NOTE_LIT_4 == 120 && BGT_FLOOR == 1
+    && ROOM_COLOSSUS_W_TILES == 28) ? 1 : -1];
+
+static u8 pshot_probe(entity_t *e) __naked {
+    (void)e;
+    __asm
+        ld  hl, #4
+        add hl, de
+        ld  a, (hl-)            ; x high
+        or  a, a
+        jp  nz, 32092$
+        ld  a, (hl)
+        cp  a, #252
+        jp  nc, 32092$
+        ld  b, a                ; b = px
+        ld  hl, #8
+        add hl, de
+        ld  a, (hl-)            ; y high
+        or  a, a
+        jp  nz, 32092$
+        ld  a, (hl)
+        cp  a, #252
+        jp  nc, 32092$
+        ld  c, a                ; c = py
+        ld  a, (_room_world_height)
+        dec a
+        ld  h, a                ; rh - 1
+        ld  a, c
+        add a, #4               ; sy = py + 4, at most rh - 1
+        cp  a, h
+        jr  c, 32011$
+        ld  a, h
+    32011$:
+        cp  a, #136
+        jp  nc, 32092$
+        srl a
+        srl a
+        srl a
+        ld  l, a                ; l = ty (< 17)
+        ld  a, (_room_world_width)
+        dec a
+        ld  h, a                ; rw - 1
+        ld  a, b
+        add a, #4               ; sx = px + 4, at most rw - 1
+        cp  a, h
+        jr  c, 32010$
+        ld  a, h
+    32010$:
+        srl a
+        srl a
+        srl a                   ; a = tx
+        cp  a, #20
+        jr  nc, 32020$          ; past column 19
+        push de
+        ld  e, a                ; e = tx
+        ld  a, l
+        ld  d, a
+        add a, a
+        add a, a
+        add a, d                ; 5 ty (< 85)
+        ld  l, a
+        ld  h, #0
+        add hl, hl
+        add hl, hl              ; 20 ty
+        ld  d, #0
+        add hl, de              ; + tx
+        ld  de, #_room_tilemap
+        add hl, de
+        ld  a, (hl)             ; t, raw as the C reads it
+        pop de
+        cp  a, #2
+        jr  z, 32092$
+        cp  a, #21
+        jr  c, 32030$           ; 0..20 but the wall
+        cp  a, #23
+        jr  c, 32092$           ; pillar, crystal
+        cp  a, #24
+        jr  z, 32092$           ; cracked wall
+        cp  a, #31
+        jr  c, 32030$
+        cp  a, #34
+        jr  c, 32092$           ; spikes, pot, switch
+        cp  a, #39
+        jr  z, 32092$           ; tree
+        cp  a, #71
+        jr  z, 32092$           ; bomb wall
+        cp  a, #111
+        jr  c, 32030$
+        cp  a, #121
+        jr  c, 32092$           ; note plates
+        jr  32030$
+    32020$:                     ; a = tx >= 20, l = ty
+        cp  a, #27
+        jr  nc, 32092$
+        ld  a, l
+        dec a
+        cp  a, #15
+        jr  nc, 32092$          ; row 0 or 16
+        ld  a, (_room_world_height)
+        cp  a, #137
+        jr  nc, 32092$          ; taller than 136
+        ld  a, (_room_world_width)
+        cp  a, #161
+        jr  c, 32092$           ; not wider than 160
+    32030$:                     ; an inert tile
+        ld  hl, #23
+        add hl, de
+        ld  a, (hl)             ; ai_data[6]
+        cp  a, #0xF4
+        jr  z, 32092$           ; a boomerang
+        ld  hl, #20
+        add hl, de
+        bit 1, (hl)             ; ai_data[3] & PROJ_FLAG_RICOCHET
+        jr  nz, 32092$
+        ld  a, b                ; px < 8 || px > rw - 8
+        cp  a, #8
+        jr  c, 32091$
+        ld  a, (_room_world_width)
+        sub a, #8
+        jr  c, 32091$
+        cp  a, b
+        jr  c, 32091$
+        ld  a, c                ; py < 8 || py > rh - 8
+        cp  a, #8
+        jr  c, 32091$
+        ld  a, (_room_world_height)
+        sub a, #8
+        jr  c, 32091$
+        cp  a, c
+        jr  c, 32091$
+        xor a, a
+        ret
+    32091$:
+        ld  a, #1
+        ret
+    32092$:
+        ld  a, #2
+        ret
+    __endasm;
+}
+
 void projectile_update_one(entity_t *e, u8 idx) {
     // Cache flags for the dense bullet path. SDCC otherwise reloads this
     // struct byte for each material check below; twelve simultaneous hostile
@@ -282,8 +485,7 @@ void projectile_update_one(entity_t *e, u8 idx) {
         return;
     }
 
-    e->x = (ppos_t)(e->x + e->vx);
-    e->y = (ppos_t)(e->y + e->vy);
+    pshot_move(e);   // e->x += e->vx; e->y += e->vy
 
     // Area bursts are born during combat resolution, after this updater has
     // already passed. Arm them here on the following frame so their collision
@@ -291,6 +493,12 @@ void projectile_update_one(entity_t *e, u8 idx) {
     // Hostile shots returned above; this tail is player fire only.
     if (!projectile_update_player(e, idx)) return;
 
+    {
+        // #1166: an inert tile on the byte grid ends here (pshot_probe).
+        u8 r = pshot_probe(e);
+        if (r == 0) return;
+        if (r == 1) { entity_kill(idx); return; }
+    }
     {
         i16 px = FIX8_TO_INT(e->x);
         i16 py = FIX8_TO_INT(e->y);

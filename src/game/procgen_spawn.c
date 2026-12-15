@@ -93,6 +93,14 @@ void procgen_repair_enemy_spawns(void) BANKED {
     procgen_ensure_required_warden();
     // Late stages swap the Warden Sentinel for a table-driven 32x32 body.
     late_miniboss_convert();
+    // Stages 7-9 convert a 6x6 Bellwarden: settle the 15x15 core it became
+    // with the same clearance rule as every other wide spawn (#1282).
+    if (late_mb_live) {
+        entity_t *e = &entities[(u8)(late_mb_live - 1)];
+        i16 px = FIX8_TO_INT(e->x), py = FIX8_TO_INT(e->y);
+        if (!enemy_spawn_position_clear(e, px, py))
+            place_wide_enemy_clear(e, px, py);
+    }
 }
 
 // Twenty non-overlapping, body-valid anchors span the central cross and both

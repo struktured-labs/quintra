@@ -43,7 +43,7 @@ def get16(pb, address):
 
 
 def pit_tiles(pb):
-    w, h = pb.memory[TRAP + 26], pb.memory[TRAP + 27]
+    w, h = pb.memory[TRAP + 22], pb.memory[TRAP + 23]
     return [(x, y) for y in range(h) for x in range(w)
             if world_tile(pb, x, y) == BGT_PIT]
 
@@ -125,7 +125,7 @@ def wall_cycle():
         count = pb.memory[TRAP + 5]
         assert count >= 2, f"no wall traps in the sample room ({count})"
         x, y, d = (pb.memory[TRAP + 6], pb.memory[TRAP + 10],
-                   pb.memory[TRAP + 14])
+                   pb.memory[TRAP + 14] >> 2)
         faces = [(x, y), (x + 1, y)] if d < 2 else [(x, y), (x, y + 1)]
         assert all(world_tile(pb, fx, fy) == BGT_ARROW_TRAP
                    for fx, fy in faces), (x, y, d)
@@ -137,7 +137,7 @@ def wall_cycle():
         # first tile and no grace frames.
         for want in (2, 0):
             for _ in range(300):
-                if pb.memory[TRAP + 18] == want:
+                if (pb.memory[TRAP + 14] & 3) == want:
                     break
                 pb.tick()
                 clear_entities(pb)
@@ -154,7 +154,7 @@ def wall_cycle():
         for frame in range(400):
             pb.tick()
             clear_entities(pb)
-            phase = pb.memory[TRAP + 18]
+            phase = pb.memory[TRAP + 14] & 3
             if not phases or phases[-1] != phase:
                 phases.append(phase)
             warn_frames += phase == 1
@@ -174,7 +174,7 @@ def wall_cycle():
             for _ in range(300):
                 pb.tick()
                 clear_entities(pb)
-                if pb.memory[TRAP + 18] == want:
+                if (pb.memory[TRAP + 14] & 3) == want:
                     break
             pb.tick(12)
             pb.screen.image.save(str(out / f"{name}.png"))

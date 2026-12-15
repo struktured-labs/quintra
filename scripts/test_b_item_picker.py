@@ -14,6 +14,7 @@ from pathlib import Path
 from pyboy import PyBoy
 from PIL import Image
 from quintra_vignettes import mute_vignettes
+from quintra_vram import vram
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom" / "working" / "quintra.gbc"
@@ -143,10 +144,7 @@ def well_corners(pb, slot):
 
 def well_attr(pb, slot):
     col = WELL_COLS[slot]
-    vbk = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 1
-    pal = pb.memory[map_base(pb) + 4 * 32 + col] & 7
-    pb.memory[0xFF4F] = vbk
+    pal = vram(pb, 1, map_base(pb) + 4 * 32 + col) & 7
     return pal
 
 

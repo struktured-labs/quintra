@@ -20,6 +20,7 @@ void new_monsters_draw(void) BANKED;
 #include "game/boss_projectile.h"
 #include "game/room.h"
 #include "game/status.h"
+#include "game/blind_hide.h"
 #include "render/tiles.h"
 #include "render/large_boss.h"
 #include "game/hexa_boss.h"

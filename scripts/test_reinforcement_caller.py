@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from test_stage_archetypes import EN, PL, RS, TM, generated_room, put16, addr
+from quintra_vram import vram
 
 
 ENTITY_SIZE = 28
@@ -89,9 +90,8 @@ def assert_cantor_art_loaded(pb):
     assert expected != merchant
     frames = {expected, cantor_anim_frame_b()}
     assert merchant not in frames
-    pb.memory[0xFF4F] = 0
     start = 0x8000 + 70 * 16
-    actual = bytes(pb.memory[start + i] for i in range(16))
+    actual = bytes(vram(pb, 0, start, start + 16))
     assert actual in frames, (
         f"combat room retained merchant art in Cantor slot: {actual.hex()}"
     )

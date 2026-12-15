@@ -8,14 +8,15 @@
 #include "game/procgen.h"
 #include "game/law_lock.h"
 #include "game/puzzle.h"
+#include "game/puzzle_spawner.h"
 #include "game/sun_lattice.h"
 #include "game/enemy_ai.h"
 #include "game/cinder_big.h"
 #include "game/room.h"
 #include "game/run_state.h"
-#include "game/trap_hazards.h"
 #include "render/tiles.h"
 #include "render/gate_boulder.h"
+#include "game/golem_huge.h"
 
 u8 room_district_label_ticks;
 static u8 room_district_label_kind;
@@ -143,6 +144,7 @@ void room_present_arrival_labels(void) BANKED {
 }
 
 static u8 render_attr(u8 x, u8 y, u8 tile) {
+    if (tile == BGT_CRYSTAL && puzzle_spawner_at(x, y)) return BGPAL_DOOR;
     {
         u8 fixture = PUZZLE_ATTR_OVERRIDE(x, y, tile);
         if (fixture != 0xFF) return fixture;
@@ -156,8 +158,6 @@ static u8 render_attr(u8 x, u8 y, u8 tile) {
         return (run_state.dungeon_phase & room_puzzle_phase_bit)
             ? BGPAL_CRYSTAL : BGPAL_CRACK;
     switch (tile) {
-        case BGT_PIT:
-            return TRAP_PIT_ATTR(x, y);
         case BGT_GATE_BOULDER:
             return gate_boulder_attr;
         case BGT_WALL:
@@ -295,6 +295,7 @@ void room_draw_tilemap(void) BANKED {
         tiles_prepare_colossal_edges();
     if (room_puzzle_kind == PUZZLE_SUN_LATTICE) sun_lattice_paint_all();
     if (cinder_pack_active) cinder_fire_repaint();
+    golem_huge_stamp();
     VBK_REG = 0;
     present_labels();
 }

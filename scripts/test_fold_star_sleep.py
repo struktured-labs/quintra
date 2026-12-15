@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_performance import (  # noqa: E402
     CX, CY, EC, EN, PL, addr, boot_room, put32)
+from quintra_vram import vram  # noqa: E402
 
 RS = addr("_run_state")
 BG_ORIGIN_X = addr("_room_bg_origin_x")
@@ -52,11 +53,7 @@ def check(cond, msg):
 def bg_tile(pb, tx, ty):
     mx = (pb.memory[BG_ORIGIN_X] + tx) & 31
     my = (pb.memory[BG_ORIGIN_Y] + ty) & 31
-    vbk = pb.memory[0xFF4F]   # read tiles, not attributes (#572)
-    pb.memory[0xFF4F] = 0
-    tile = pb.memory[0x9800 + my * 32 + mx]
-    pb.memory[0xFF4F] = vbk
-    return tile
+    return vram(pb, 0, 0x9800 + my * 32 + mx)   # tiles, not attributes (#572)
 
 
 def put_hero(pb, x, y):

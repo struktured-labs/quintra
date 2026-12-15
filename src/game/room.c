@@ -31,6 +31,7 @@
 extern u8 pending_foyer_warp;
 extern u8 vault_hand_holding;
 extern u8 new_monsters_in_room;
+extern u8 rime_live;
 void new_monsters_foyer_warp(void) BANKED;
 #include "game/hexa_boss.h"
 #include "game/hero_dir.h"
@@ -42,6 +43,7 @@ void new_monsters_foyer_warp(void) BANKED;
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/procgen.h"
+#include "game/boss_arena.h"
 #include "game/projectile.h"
 #include "game/wolfkin_sword.h"
 #include "game/wolfkin_max.h"
@@ -63,6 +65,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/trap_hazards.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
+#include "game/riftwild_secret.h"
 #include "game/sram.h"
 #include "game/stage_event.h"
 #include "game/status.h"
@@ -147,7 +150,7 @@ static u8 room_has_shop_wares;
 // The same room-role cache keeps contextual A from scanning 32 entities on
 // every turbo shot in ordinary combat. Only towns, shops, and authored turn
 // courts can contain a speaker.
-static u8 room_has_speakers;
+u8 room_has_speakers;   // ferry_room.c sets it for its guide
 #define OAM_MAJOR_REWARD_ICON    39
 // Frames remaining in the frozen Zelda-style key-lift tableau. The dialogue
 // follows only after this reaches zero, so its copy never competes with art.
@@ -346,7 +349,7 @@ static void room_refresh_shop_wares(void) {
     // A secret room may hold the Veil Trader, who answers A like any
     // merchant (#295). An ordinary cache has nobody near, so A still fires.
     room_has_speakers = run_state.world_mode || room_has_shop_wares
-        || run_state.secret_pending
+        || run_state.secret_pending || rime_live == 3
         || (!run_state.world_mode && !run_state_is_boss_room()
             && (run_state_dungeon_local() == 5
                 || run_state_dungeon_local() == 11
@@ -499,62 +502,11 @@ static u8 hidden_walk_at(u8 tx, u8 ty) {
             || (tx == room_hidden_secret_x2 && ty == room_hidden_secret_y2));
 }
 
-static u8 is_walkable_at(i16 px, i16 py) {
-    u8 t = room_tile_at_px(px, py);
-    if (WAYGEAR_TILE_PASSABLE(t) || t == BGT_PIT) return 1;
-    // Keep this rare branch on the champion path, not room_tile_at_px(): that
-    // generic accessor is the hottest enemy/projectile collision primitive
-    // and paying four hidden-coordinate comparisons for every bullet cost two
-    // gameplay loops per three-second performance sample.
-    if (t == BGT_WALL && hidden_walk_at((u8)(px >> 3), (u8)(py >> 3)))
-        return 1;
-    return room_tile_walkable(t);
-}
-
-// Most scenery deliberately uses a Zelda-style feet collision box, allowing
-// the upper sprite to overlap a wall.  Crates and the small stone pillars are
-// physical objects, though: entering either through its lower edge looks like
-// clipping through it.  Treat their whole visible body as solid.
-static u8 is_full_body_obstacle_at(i16 px, i16 py) {
-    u8 t = room_tile_at_px(px, py);
-    return (t == BGT_PILLAR
-         || t == BGT_BLOCK || t == BGT_BLOCK_TR
-         || t == BGT_BLOCK_BL || t == BGT_BLOCK_BR);
-}
-
-// A 12px-wide collision box can straddle three 8px tiles. Checking only its
-// corners lets a one-tile pillar sit invisibly beneath the body's centre:
-// the hero can walk through its lower edge and become trapped on the far
-// side. Sample the centre column as well as both edges for every move.
-static u8 player_feet_blocked_at(i16 x, i16 y) {
-    u8 n = 0;
-    if (!is_walkable_at(x + 2,  y + 8))  n++;
-    if (!is_walkable_at(x + 8,  y + 8))  n++;
-    if (!is_walkable_at(x + 13, y + 8))  n++;
-    if (!is_walkable_at(x + 2,  y + 15)) n++;
-    if (!is_walkable_at(x + 8,  y + 15)) n++;
-    if (!is_walkable_at(x + 13, y + 15)) n++;
-    return n;
-}
-
-static u8 player_body_obstacles_at(i16 x, i16 y) {
-    u8 n = 0;
-    if (is_full_body_obstacle_at(x + 2,  y))     n++;
-    if (is_full_body_obstacle_at(x + 8,  y))     n++;
-    if (is_full_body_obstacle_at(x + 13, y))     n++;
-    if (is_full_body_obstacle_at(x + 2,  y + 7)) n++;
-    if (is_full_body_obstacle_at(x + 8,  y + 7)) n++;
-    if (is_full_body_obstacle_at(x + 13, y + 7)) n++;
-    return n;
-}
-
-// Walking and damage knockback now share the same complete collision
-// contract. There is deliberately no "already overlapping" exception here:
-// it turned a one-pixel controller route into a tunnel through scenery.
+// #1166: the step check (is_walkable_at, the full-body obstacles and the
+// six-point feet/body samples) lives in room_step.c (bank 30); bank 1 had
+// no room for its cell dedupe.
 static u8 player_step_allowed(i16 nx, i16 y) {
-    return room_player_position_in_bounds(nx, y)
-        && player_feet_blocked_at(nx, y) == 0
-        && player_body_obstacles_at(nx, y) == 0;
+    return room_player_step_allowed(nx, y);
 }
 
 // The Sword Dive (bank 32) walks the same collision contract.
@@ -617,8 +569,11 @@ static void room_apply_pause_palettes(u8 dim) {
 }
 
 void room_status_blind_visual(u8 blind) BANKED {
-    // Every caller passes 0 or 1 (a literal or a comparison).
-    room_apply_pause_palettes(blind);
+    // #1294: Blind no longer darkens the room; it hides enemies instead
+    // (game/blind_hide.h). Callers still use this as "put the room's own
+    // palettes back", which is all it does now.
+    (void)blind;
+    room_apply_pause_palettes(0);
 }
 
 // Single-tile rewrite (tile + attr) at the top of vblank.
@@ -1132,6 +1087,10 @@ void room_enter(void) {
         puzzle_load_note_palettes();
         room_draw_tilemap();
         mire_roots_redraw();
+        // The resume loaders and room_draw_tilemap put bank-0 attributes and
+        // the environment palettes over Hexa Dragmar's carapace (its art is
+        // in bank 1): stamp the sanctum's look back, as its entry does.
+        if (hexa_boss_active) hexa_refresh_attrs();
         // #1175: a VBlank can show this build before room_draw's first one,
         // so it is guarded and capped as room_draw's is.
         oam_cap_begin();
@@ -1382,6 +1341,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         && riftwild_shift_execute(keys, pressed))
         return vignette_after_shift();
     if (riftwild_den_armed) riftwild_den_tick();
+    if (riftwild_secret_armed) riftwild_secret_tick();
     if (pressed & J_START) {
         return SCREEN_INVENTORY;
     }
@@ -1554,7 +1514,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             player.facing = previous_facing;
 
         if (moved) {
-            u8 move_stat = STATUS_PLAYER_INVERTED()
+            u8 move_stat = STATUS_PLAYER_SPD_MODIFIED()
                 ? status_player_effective_stat(QSTATUS_STAT_SPD) : player.spd;
             if (STATUS_PLAYER_HASTED() && move_stat < 13)
                 move_stat = (u8)(move_stat + 2);
@@ -2021,7 +1981,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
 
         // MP trickle: +1 every 2.4s while below max (B spells spend it);
         // Picsean's MP-attuned passive (perk 4) keeps 1 per 1.6s.
-        if (player.mp < player.mp_max) {
+        // #1293: Tired counts every other frame, so it refills at half rate.
+        if (player.mp < player.mp_max
+            && (!STATUS_PLAYER_TIRED() || (entity_anim_counter & 1))) {
             u8 thresh = (player.class_id == 3) ? 96 : 144;
             if (++mp_regen >= thresh) {
                 mp_regen = 0;
@@ -2215,7 +2177,11 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             ? room_tilemap[rty][rtx]
             : room_tile_at_px((i16)player.x + 8, (i16)player.y + 12);
         // Room traps (trap_hazards.c): one cheap test in trap-free rooms.
-        if ((u8)(trap_pit_count | trap_wall_count) && trap_room_tick(feet_tile)) {
+        // A boss room never has traps, and its arena and Colossus share the
+        // trap scratch bytes, so they are never read there.
+        if (!procgen_current_room_is_boss
+            && (u8)(trap_pit_count | trap_wall_count)
+            && trap_room_tick(feet_tile)) {
             room_start_death();
             return SCREEN_SELF;
         }
@@ -2704,7 +2670,12 @@ void room_draw(void) {
             // steps after a checkpoint warp or fast dash.
             camera_follow_ticks = 64;
         }
-        if (camera_follow_ticks) {
+        if (procgen_current_room_is_boss && ARENA_ON) {
+            // A scrolling boss arena (#1301) steers the camera by its
+            // phase table; entities are then projected with it as placed.
+            boss_arena_camera_tick();
+            entity_draw_all();
+        } else if (camera_follow_ticks) {
             // One banked call follows both camera axes and projects every
             // entity. The former split paid three cross-bank calls.
             entity_draw_all_world();

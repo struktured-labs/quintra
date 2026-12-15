@@ -67,6 +67,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   #925): built and read only inside one shot sweep
 //                   (combat_player_shots), which never builds a room, and
 //                   dropped before every hit, whose reward snap may flood
+//   bytes 608..613  also the boss arena's threat cues (boss_arena.h, #1301):
+//                   set only in a boss room (never a Kennel) and cleared on
+//                   every room build; the Kennel rebuilds them on entry
 //   bytes 608..619  the Kite Kennel's room state (kite_room.h, #995): the
 //                   flood never queues past byte 607 and the fit maps run
 //                   only in Riftwild builds, which never host a Kennel;
@@ -76,11 +79,26 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   rebuilt by tone_prepare on every entry to its room, and
 //                   below byte 608 the flood holds every cell it can queue;
 //                   the Riftwild fit maps above never build a dungeon room
-//   bytes 642..670  room traps' pit and wall-spike state (trap_hazards.h):
-//                   rebuilt by trap_prepare_room on every dungeon room entry;
-//                   the flood stops at 607 and Tone Path ends at 641; the
-//                   Riftwild fit maps above reach 667 but only run inside
-//                   procgen, before trap_prepare_room resets the state
+//   bytes 642..645  the scrolling boss arena's camera state (boss_arena.h,
+//                   #1301): set by boss_arena_begin in a boss room and
+//                   cleared on every boss-room entry; a Riftwild room (the
+//                   fit maps' only user) is never a boss room
+//   bytes 646..666  the huge Golem's / Hydra's parts, statue flag and box,
+//                   clock and tile-load flag
+//                   (golem_huge.h, hydra_huge.h, #1306): written when the
+//                   stage-6 or stage-7 Colossus spawns and read only while it lives;
+//                   above byte 607 the flood never queues, and the Riftwild
+//                   fit maps never build a Colossus arena
+//   bytes 668..671  the boss arena's part body (boss_arena.h, #1301): past
+//                   the fit maps and short of the flood pointers, so no
+//                   other borrower writes them; cleared on every room build
+//   bytes 642..666  also room traps' pit and wall-spike state
+//                   (trap_hazards.h): rebuilt by trap_prepare_room on every
+//                   dungeon room entry except a boss room, which never has
+//                   traps, and the room frame reads it only outside boss
+//                   rooms, so it never meets the arena or the Colossus; the
+//                   Riftwild fit maps run only inside procgen, before
+//                   trap_prepare_room
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood
@@ -103,6 +121,7 @@ extern u16 reach_queue[];
 #define SCRATCH_FIT_MAPS    ((u8 *)reach_queue + 364)
 #define SCRATCH_CUT_LIST    ((u8 *)reach_queue + 364)
 #define SCRATCH_KITE        ((u8 *)reach_queue + 608)
+#define SCRATCH_GOLEM       ((u8 *)reach_queue + 646)
 #define SCRATCH_VIGNETTE    ((u8 *)reach_queue + 364)
 
 #endif

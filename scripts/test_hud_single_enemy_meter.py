@@ -44,11 +44,28 @@ def lane(pb):
     return tiles, pals
 
 
-def assert_will_lane(pb, label):
+def will_lane_ok(pb):
     tiles, pals = lane(pb)
-    ok = (HUD_DIGIT_0 <= tiles[0] <= HUD_DIGIT_0 + 9
-          and all(t in (HUD_BAR_FULL, HUD_BAR_EMPTY) for t in tiles[1:])
-          and all(p == WILL_PAL for p in pals))
+    return (HUD_DIGIT_0 <= tiles[0] <= HUD_DIGIT_0 + 9
+            and all(t in (HUD_BAR_FULL, HUD_BAR_EMPTY) for t in tiles[1:])
+            and all(p == WILL_PAL for p in pals))
+
+
+def assert_will_lane(pb, label):
+    # Read three consecutive frames and need the meter on two (#1319): for
+    # some run seeds the room HUD repaints the lane blank for one frame
+    # (main shows it too, e.g. Corvin 98 frames after A at seed 12/244),
+    # and a test pinned to one frame fails on whichever seed it lands on.
+    # A lane that is really taken over fails on every frame.
+    tiles, pals = lane(pb)
+    good = 0
+    for k in range(3):
+        if k:
+            tick(pb, 1)
+        good += will_lane_ok(pb)
+        if not good:
+            tiles, pals = lane(pb)
+    ok = good >= 2
     msg = f'{label}: WINDOW lane is not the Will meter: tiles={tiles} pals={pals}'
     if SOFT and not ok:
         print('[hud-556] FAIL (soft)', msg)

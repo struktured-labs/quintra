@@ -2,6 +2,7 @@
 """Live-ROM contract for the BG-body/OBJ-core Void Colossus arena."""
 from pathlib import Path
 
+from quintra_vram import vram
 from test_boss_identity import EN, PL, addr, enter_boss, projection_cells, put16
 
 
@@ -37,12 +38,11 @@ def eye_art_at(frame=None):
             sample.tick()
     lcdc = sample.memory[0xFF40]
     sample.memory[0xFF40] &= 0x7F
-    sample.memory[0xFF4F] = 0
     # Quintra uses the signed BG tile-data region (LCDC.4=0); OBJ data at
     # 0x8000 shares numeric tile IDs but is a different address here.
     base = 0x8000 if lcdc & 0x10 else 0x9000
     tile_addr = base + EYE_TILE * 16
-    art = bytes(sample.memory[tile_addr:tile_addr + 16])
+    art = bytes(vram(sample, 0, tile_addr, tile_addr + 16))
     observed_frame = sample.memory[FRAME] | sample.memory[FRAME + 1] << 8
     sample.stop(save=False)
     return art, observed_frame

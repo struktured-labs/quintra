@@ -4,9 +4,10 @@
 #include "game/powerup.h"
 #include "audio/boss_voice.h"
 #include "render/large_boss.h"
+#include "game/golem_huge.h"
 
-u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
 u8 large_boss_contact(const entity_t *boss) BANKED;
+u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/antidote.h"
@@ -15,6 +16,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "game/hexa_boss.h"
 #include "game/enemy_ai.h"
 #include "game/dungeon_director.h"
+#include "game/puzzle_spawner.h"
 #include "game/entity.h"
 #include "game/enemy_new_ai.h"
 #include "game/rare_enemy.h"
@@ -39,6 +41,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "game/enemy_def.h"
 #include "game/combat_cut.h"
 #include "game/hue_mimic.h"
+#include "game/boss_arena.h"
 
 u8 status_enemy_effective_poise(u8 idx, u8 poise) BANKED;
 u8 status_enemy_hit_damage(u8 idx, u8 damage) BANKED;
@@ -222,8 +225,9 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
                 hud_redraw_hp();
                 sfx_play(SFX_HEART);
             }
-            // Hearts, coins, the class relic and the heart container
-            // (#207), spawned in bank 13 to keep bank 3 over its floor.
+            // Hearts, coins and the class relic (a heart container only in
+            // a Boss Rush, #1276), spawned in bank 13 to keep bank 3 over
+            // its floor.
             pickup_boss_spoils(boss_x, boss_y);
             // Death explosion: staggered ring of impact FX.
             // These are allowed to drop if a later effect
@@ -318,8 +322,9 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             enemy_load_def(eid, &edef);
             score_add(edef.stats.score);
         }
-    } else if (!antidote_try_drop(eid, entities[j].x, entities[j].y)) {
-        pickup_roll_drop(entities[j].x, entities[j].y);
+    } else {
+        // #1280: spawner bodies, then the Antidote, then the ordinary roll.
+        puzzle_spawner_kill_drop(j, eid);
     }
     {
         // Rift Ooze: the apparent kill is only phase one.
@@ -456,6 +461,34 @@ static u8 combat_cut_hostile_shot(entity_t *shot, u8 i, entity_t *ej, u8 j) {
 }
 
 // One slot of the melee/splash walk. Returns 1 when the shot is spent.
+// #1166: large_boss_shot_overlap (render/large_boss.c, bank 37) without
+// its far call, read from the same live fields: the wide box is 40x24 at
+// (x - 4, y + 4), the tall one (ai_data[2] == 4) 24x40 at (x + 4, y - 4).
+// Each axis, shot.c + s > b && shot.c < b + n, is the one unsigned test
+// (u16)(shot.c - b + s - 1) < n + s - 1, as aabb_overlap_player_wide does;
+// room coordinates keep every difference far inside i16.
+static u8 boss_box_test(const entity_t *shot, const entity_t *boss) {
+    u8 hb = shot->hitbox, s;
+    u8 tall = (u8)(boss->ai_data[2] == 4);
+    u16 d;
+    s = (u8)(hb >> 4);
+    d = (u16)(shot->x - boss->x) + s;
+    d = tall ? (u16)(d - 5) : (u16)(d + 3);          // - 1 - (+4 or -4)
+    if (d >= (u16)(s + (tall ? 23 : 39))) return 0;
+    s = (u8)(hb & 0x0F);
+    d = (u16)(shot->y - boss->y) + s;
+    d = tall ? (u16)(d + 3) : (u16)(d - 5);          // - 1 - (-4 or +4)
+    return d < (u16)(s + (tall ? 39 : 23));
+}
+
+// A part body (#1301) passes every shot on to combat_apply_player_shot_hit,
+// which tests its parts' world boxes. The box test above keeps main's code,
+// and so do the per-shot walks that call this.
+static u8 boss_box_overlap(const entity_t *shot, const entity_t *boss) {
+    if (ARENA_BODY) return 1;
+    return boss_box_test(shot, boss);
+}
+
 static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
                           u8 *giant_hits) {
     u8 flags = ej->flags;
@@ -469,7 +502,13 @@ static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
     } else if (hexa_boss_active && j == hexa_core_entity) {
         if (!hexa_shot_overlap(shot)) return 0;
     } else if (j == large_boss_index) {
-        if (!large_boss_shot_overlap(shot, ej)) return 0;
+        // #1306: the huge Golem is hit anywhere on its statue and the huge
+        // Hydra on a living head (large_boss_shot_overlap). Tested here,
+        // not in boss_box_overlap: a branch there made SDCC spill the hot
+        // box test (214 -> 310 asm lines; test_arena_frame_time pins it).
+        if (ej->ai_data[2] == GOLEM_SKIN || ej->ai_data[2] == HYDRA_SKIN) {
+            if (!large_boss_shot_overlap(shot, ej)) return 0;
+        } else if (!boss_box_overlap(shot, ej)) return 0;
     } else if (combat_shot_misses(ej)) return 0;
     cut_list_ok = 0;                // a hit can kill, move or spawn
     if (combat_apply_player_shot_hit(shot, i, ej, j, giant_hits)) return 1;
@@ -534,7 +573,10 @@ static void combat_resolve_ordinary(entity_t *shot, u8 i, u8 *giant_hits) {
         if (hexa_boss_active && j == hexa_core_entity) {
             if (!hexa_shot_overlap(shot)) continue;
         } else if (j == large_boss_index) {
-            if (!large_boss_shot_overlap(shot, ej)) continue;
+            if (ej->ai_data[2] == GOLEM_SKIN
+                || ej->ai_data[2] == HYDRA_SKIN) {   // #1306, as above
+                if (!large_boss_shot_overlap(shot, ej)) continue;
+            } else if (!boss_box_overlap(shot, ej)) continue;
         }
         cut_list_ok = 0;            // a hit can kill, move or spawn
         if (combat_apply_player_shot_hit(shot, i, ej, j, giant_hits)) return;
@@ -557,22 +599,79 @@ static void combat_resolve_player_shot(entity_t *shot, u8 i, u8 *giant_hits) {
     shot_list_ready = 0;
 }
 
+// The sweep's slot walk (#1166): from slot i, the next active player
+// projectile, its address left in combat_shot_at; 0xFF past the table.
+// An active pickup on the way arms entity_pickup_pending, as the C walk
+// did. The C loop spent ~4.6k clocks a pass stepping 32 slots.
+// sdcccall(1): i in A.
+static entity_t *combat_shot_at;
+static u8 combat_next_player_shot(u8 i) __naked {
+    (void)i;
+    __asm
+        ld  c, a            ; c = slot
+        ld  l, a
+        ld  h, #0
+        add hl, hl
+        add hl, hl
+        ld  d, h
+        ld  e, l            ; de = 4i
+        add hl, hl
+        add hl, hl
+        add hl, hl          ; hl = 32i
+        ld  a, l
+        sub a, e
+        ld  l, a
+        ld  a, h
+        sbc a, d
+        ld  h, a            ; hl = 28i
+        ld  de, #_entities
+        add hl, de
+    1$:
+        ld  a, c
+        cp  a, #32          ; MAX_ENTITIES
+        jr  nc, 9$
+        ld  a, (hl+)        ; type
+        ld  b, (hl)         ; flags
+        dec hl
+        bit 0, b            ; EF_ACTIVE
+        jr  z, 7$
+        cp  a, #3           ; ENT_PICKUP
+        jr  nz, 2$
+        ld  a, #1
+        ld  (_entity_pickup_pending), a
+        jr  7$
+    2$:
+        dec a               ; ENT_PROJECTILE
+        jr  nz, 7$
+        bit 4, b            ; EF_PLAYER_PROJ
+        jr  z, 7$
+        ld  a, l
+        ld  (_combat_shot_at), a
+        ld  a, h
+        ld  (_combat_shot_at + 1), a
+        ld  a, c
+        ret
+    7$:
+        ld  de, #28         ; sizeof(entity_t)
+        add hl, de
+        inc c
+        jr  1$
+    9$:
+        ld  a, #0xFF
+        ret
+    __endasm;
+}
+
 static void combat_player_shots(void) {
     u8 i;
-    entity_t *shot=entities;
+    entity_t *shot;
     // One chord may hit a giant at most four times in this sweep.
     u8 convergence_giant_hits = 0;
     shot_list_ready = 0;
     cut_list_ok = 0;                // built on the sweep's first blade
     // 1) Player-projectile -> enemy collisions
-    for (i = 0; i < MAX_ENTITIES; ++i,++shot) {
-        if (!(shot->flags & EF_ACTIVE)) continue;
-        if (shot->type == ENT_PICKUP) {
-            entity_pickup_pending = 1;
-            continue;
-        }
-        if (shot->type != ENT_PROJECTILE) continue;
-        if (!(shot->flags & EF_PLAYER_PROJ)) continue;
+    for (i = 0; (i = combat_next_player_shot(i)) != 0xFF; ++i) {
+        shot = combat_shot_at;
         // The Tide Vortex applies its own hits through its carrier.
         if (shot->ai_data[6] == PROJ_AUX_VORTEX) continue;
         // Splash arming happens in the next frame's projectile update. It then

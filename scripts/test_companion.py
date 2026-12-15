@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -115,8 +116,7 @@ def companions(pb):
 
 
 def obj_tile(pb, tile):
-    pb.memory[0xFF4F] = 0
-    return bytes(pb.memory[0x8000 + tile * 16 + i] for i in range(64))
+    return bytes(vram(pb, 0, 0x8000 + tile * 16, 0x8000 + tile * 16 + 64))
 
 
 def clear_board(pb):

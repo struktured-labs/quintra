@@ -356,6 +356,7 @@ STRIKE_WAIT = 30      # frames to watch for a strike's effect before re-trying
 
 def reset() -> None:
     _state.clear()
+    _threat.clear()
 
 
 def _room_key(obs: dict):
@@ -486,9 +487,61 @@ def _failed_for(signature) -> frozenset:
 # --------------------------------------------------------------------------
 # Per-kind beats
 
+BGT_WALL = 2
+
+
+def door_guard_field(obs: dict, tiles: list[int], room_w: int,
+                     room_h: int) -> list[int]:
+    """The collision field with every pose the door guards refuse made solid.
+
+    A step onto a door tile leaves the room (room.c: x <= 0 and so on), and
+    while hostiles live _pilot_action's steps_out_door also refuses any step
+    toward a door within DOOR_EXIT_MARGIN (12 px) of its edge; door_lip_
+    sidestep turns it into a slide along the wall. A plan through that lip
+    is a plan the hero cannot walk: Prism room 27 (Easy Corvin s1 Riftwild,
+    seed 0xC0FFEE01) planned strikes from poses (8, 64), (6, 64) and
+    finally (-2, 58) beside the west door, so LEFT became UP, the next beat
+    stepped back DOWN, and the hero shuttled 2 px for 5,000+ frames.
+
+    Door tiles are solid always. Lip cells on a door row or column are solid
+    while hostiles live: the room's two outer columns (west, x <= 13 against
+    the guard's 12), W-2 (east, x >= W*8-29 against W*8-28), rows 0-2
+    (north, y <= 15 against 12) and H-2 (south, y >= H*8-31 against H*8-28),
+    as the feet box overlaps them.
+    """
+    door, hostile = _rp().BGT_DOOR, bool(obs.get("hostiles"))
+    out = list(tiles)
+
+    def solid(x: int, y: int) -> None:
+        if 0 <= x < room_w and 0 <= y < room_h:
+            out[y * room_w + x] = BGT_WALL
+
+    for y in range(room_h):
+        if tiles[y * room_w] == door:
+            solid(0, y)
+            if hostile:
+                solid(1, y)
+        if tiles[y * room_w + room_w - 1] == door:
+            solid(room_w - 1, y)
+            if hostile:
+                solid(room_w - 2, y)
+    for x in range(room_w):
+        if tiles[x] == door:
+            solid(x, 0)
+            if hostile:
+                solid(x, 1)
+                solid(x, 2)
+        if tiles[(room_h - 1) * room_w + x] == door:
+            solid(x, room_h - 1)
+            if hostile:
+                solid(x, room_h - 2)
+    return out
+
+
 def prism_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     rp = _rp()
     tiles, room_w, room_h = rp.observation_grid(obs)
+    tiles = door_guard_field(obs, tiles, room_w, room_h)
     classes, raised = puzzle["prism_class"], puzzle["prism_raised"] & 1
     start = _start_cell(obs, room_w, room_h)
     k = kit(obs.get("class_id", 0))
@@ -607,11 +660,280 @@ def rune_trap_cells(obs: dict) -> frozenset:
                      if i not in safe)
 
 
+SL_DEBOUNCE = 8   # sun_lattice.h: a vane ignores strikes this long after a turn
+
+
+def _note_vane_turns(puzzle: dict, elapsed: int) -> None:
+    """Remember the frame each Helio Vane last turned (#1164)."""
+    angles = {(x, y): ang for x, y, ang, _solved in puzzle.get("vanes", [])}
+    before = _state.get("sun_angles")
+    turned = _state.setdefault("sun_turned", {})
+    if before is not None:
+        for cell, ang in angles.items():
+            if before.get(cell, ang) != ang:
+                turned[cell] = elapsed
+    _state["sun_angles"] = angles
+
+
+def _debouncing(target, elapsed: int) -> bool:
+    """Is ``target`` a vane still inside its post-turn debounce?
+
+    #1164: spin() (sun_lattice.c) consumes a strike that lands within
+    SL_DEBOUNCE frames of the vane's last turn and turns nothing. A vane
+    that needs two or three turns got its next press the very beat the
+    first turn showed, the shot landed inside the window, and the solver
+    then sat out STRIKE_WAIT before pressing again: about 30 frames lost
+    per extra turn. Hold the press until the window has passed.
+    """
+    at = _state.get("sun_turned", {}).get(tuple(target))
+    return at is not None and elapsed - at < SL_DEBOUNCE
+
+
+SUN_MISSES = 3      # dead presses (nothing turned) that rule a stance out
+SUN_SIDE_HITS = 2   # presses that turned another vane that rule it out
+
+
+def _note_collateral(elapsed: int) -> None:
+    """Remember a stance whose press turned another vane, not its target.
+
+    The strike model is a 1 px line; the cart's shot is an 8x8 sprite. A
+    line that clears a neighbouring vane's corner by a pixel can still clip
+    it: in stage-4 room 90 (seed 0x1A2B3C4D) Vespine's down-left strike on
+    (3, 12) from cell (9, 6) turned the vane beside it, (8, 6), every time.
+    That vane came back to its solved angle every fourth press, and the
+    failed set is keyed by the vane signature, so the stance was never
+    failed: 59 strikes in 1,200 frames and no turn of the target. A press
+    that turns another vane within STRIKE_WAIT while the target holds marks
+    (target, cell) for the rest of the room, whatever the signature.
+    """
+    commit = _state.get("commit")
+    if commit is None or commit["pressed"] is None:
+        return
+    at, target = commit["pressed"], tuple(commit["target"])
+    key = (target, tuple(commit["cell"]))
+    turned = _state.get("sun_turned", {})
+    if turned.get(target, -1) > at:
+        return
+    # A turn seen on the press's own beat answers an earlier press.
+    if any(c != target and at < t <= at + STRIKE_WAIT for c, t in turned.items()):
+        if commit.get("judged") != at:
+            commit["judged"] = at
+            hits = _state.setdefault("sun_side_hits", {})
+            hits[key] = hits.get(key, 0) + 1
+            if hits[key] >= SUN_SIDE_HITS:
+                _state.setdefault("sun_collateral", set()).add(key)
+        return
+    # A press that turned nothing at all. Whether a stance's shot lands is
+    # geometry, not the vanes' angles, so the misses count across puzzle
+    # states: in Void room 192 (seed 0x9E3779B9) Vespine's stance (13, 9)
+    # spent COMMIT_FRAMES on five dead presses, and again after the next
+    # vane turned, 300 frames for one hit. SUN_MISSES dead presses rule the
+    # stance out for its target.
+    if (elapsed >= at + STRIKE_WAIT and commit.get("judged") != at
+            and target in _state.get("sun_angles", {})):   # a vane, not the crystal
+        commit["judged"] = at
+        misses = _state.setdefault("sun_misses", {})
+        misses[key] = misses.get(key, 0) + 1
+        if misses[key] >= SUN_MISSES:
+            _state.setdefault("sun_collateral", set()).add(key)
+
+
+def _forget_marks(target) -> None:
+    t = tuple(target)
+    coll = _state.get("sun_collateral", set())
+    _state["sun_collateral"] = {(a, c) for a, c in coll if a != t}
+    for name in ("sun_misses", "sun_side_hits"):
+        counts = _state.get(name, {})
+        _state[name] = {key: n for key, n in counts.items() if key[0] != t}
+
+
+def _collateral_for(target) -> frozenset:
+    return frozenset(c for t, c in _state.get("sun_collateral", ()) if t == tuple(target))
+
+
+SUN_BLOCKED_FRAMES = 24   # no step closer to a stance this long: unreachable
+
+
+def _stance_blocked(obs: dict, commit: dict, signature, elapsed: int) -> bool:
+    """Give up a stance the hero has stopped approaching (#1164).
+
+    The pilot's grid can call a stance open that the cart will not let the
+    hero reach: in Riftwild-after-stage-3 room 65 every stance beside the
+    sealed west door sat 5 px past where the hero could walk, and the solver
+    pushed into it for the full COMMIT_FRAMES before trying the next cell
+    of the same doorway, 1,600 frames without a strike. A stance whose
+    distance has not shrunk for SUN_BLOCKED_FRAMES is failed at once, with
+    the cells beside it (their stances share the same wall).
+    """
+    if commit["pressed"] is not None:
+        return False
+    # Only frames the solver itself drove count: a fight that pulled the
+    # hero away (puzzle_action answered None) restarts the clock.
+    driven = commit.get("driven")
+    commit["driven"] = elapsed
+    d = abs(commit["pose"][0] - obs["x"]) + abs(commit["pose"][1] - obs["y"])
+    best = commit.get("closest")
+    if best is None or d < best[0] or driven is None or elapsed - driven > 2:
+        commit["closest"] = (d, elapsed)
+        return False
+    if d == 0 or elapsed - best[1] < SUN_BLOCKED_FRAMES:
+        return False
+    cx, cy = commit["cell"]
+    failed = _state.setdefault("failed", set())
+    for nx in (cx - 1, cx, cx + 1):
+        for ny in (cy - 1, cy, cy + 1):
+            failed.add((signature, (nx, ny)))
+    _state.pop("commit", None)
+    return True
+
+
+def _on_door_lip(obs: dict, pose) -> bool:
+    """Would the controller refuse the step that reaches ``pose``?
+
+    With hostiles in the room, run_pyboy_checkpoints' steps_out_door guard
+    turns any step toward a door within DOOR_EXIT_MARGIN px of it into a
+    sidestep, so a stance on a door lip can never be reached mid-fight.
+    """
+    rp = _rp()
+    probe = {**obs, "x": pose[0], "y": pose[1]}
+    return any(rp.steps_out_door(probe, pad) for pad in
+               (rp.ACTION_LEFT, rp.ACTION_RIGHT, rp.ACTION_UP, rp.ACTION_DOWN))
+
+
+def _off_door_lips(obs: dict, cells: dict) -> dict:
+    """``cells`` without the stances on a door lip, while hostiles are up (#1164).
+
+    The Sun stances beside an entry door (rooms 65 and 78) sat on the lip:
+    the controller swapped every step onto it for a sidestep, the hero
+    shuttled between two poses, and the solver held that plan for 1,600
+    (room 65) to 2,600 (room 78) frames.
+    """
+    if not obs.get("hostiles") or obs.get("world_mode"):
+        return cells
+    lips = _state.setdefault("door_lips", {})
+    out = {}
+    for cell, (heading, pose) in cells.items():
+        if pose not in lips:
+            lips[pose] = _on_door_lip(obs, pose)
+        if not lips[pose]:
+            out[cell] = (heading, pose)
+    return out
+
+
+def _walk_blocked(obs: dict, nxt, elapsed: int) -> bool:
+    """A route step the hero has stopped closing on (#1164).
+
+    The stance give-up (_stance_blocked) left the walk unguarded: in room 78
+    on seed 0xC0FFEE01 the last vane's stances all sat by the sealed west
+    door, and once the nearest were failed the route kept stepping toward
+    another doorway cell the cart would not let the hero into, 2,600
+    frames without a strike. A step whose distance has not shrunk for
+    SUN_BLOCKED_FRAMES is forbidden for the rest of the room.
+    """
+    walk = _state.get("sun_walk")
+    target = (nxt[0] * 8 - 2, nxt[1] * 8 - 8)
+    d = abs(target[0] - obs["x"]) + abs(target[1] - obs["y"])
+    if (walk is None or walk["nxt"] != nxt or d < walk["closest"]
+            or elapsed - walk["driven"] > 2):
+        _state["sun_walk"] = {"nxt": nxt, "closest": d, "since": elapsed,
+                              "driven": elapsed}
+        return False
+    walk["driven"] = elapsed
+    if elapsed - walk["since"] < SUN_BLOCKED_FRAMES:
+        return False
+    _state.pop("sun_walk", None)
+    return True
+
+
+def _aim_from_here(obs: dict, tiles, room_w: int, room_h: int, commit: dict,
+                   k: dict, vanes=frozenset()) -> None:
+    """Swap the committed heading for one that lands from the hero's pose.
+
+    #1164: the solver walked to the planned stance even when the hero
+    already stood where another heading reached the target. Only a firm
+    line counts: it must still land after the press's 2 px drift.
+    """
+    here = (obs["x"], obs["y"])
+    if strike_hits(tiles, room_w, room_h, here, commit["heading"], commit["target"], k):
+        return
+    for heading in k["headings"]:
+        dx, dy = _unit(heading)
+        drift = (here[0] + 2 * dx, here[1] + 2 * dy)   # the press moves it first
+        if strike_hits(tiles, room_w, room_h, here, heading, commit["target"], k) \
+                and strike_hits(tiles, room_w, room_h, drift, heading, commit["target"], k) \
+                and not _grazes((heading, here), commit["target"],
+                                set(vanes) - {tuple(commit["target"])},
+                                obs.get("class_id", 0), tiles, room_w, room_h, k):
+            commit["heading"] = heading
+            commit["pose"] = here
+            return
+
+
+SAURAN = 1
+FAN_REACH = 48   # projectile.c: the Tail Spike fan ends on one 48 px arc
+FAN_SLOP = 4     # px either way the fan check allows for the spike's spawn
+
+
+def _fan_sides(heading: int) -> list[int]:
+    """The two neighbouring dir8 headings of a heading (45 degrees off)."""
+    rp = _rp()
+    dx, dy = _unit(heading)
+
+    def action(ux, uy):
+        sx = (ux > 0) - (ux < 0)
+        sy = (uy > 0) - (uy < 0)
+        a = 0
+        if sx:
+            a |= rp.ACTION_RIGHT if sx > 0 else rp.ACTION_LEFT
+        if sy:
+            a |= rp.ACTION_DOWN if sy > 0 else rp.ACTION_UP
+        return a
+    return [action(dx - dy, dx + dy), action(dx + dy, dy - dx)]
+
+
+def _grazes(opt, target, vanes, class_id: int, tiles, room_w: int, room_h: int,
+            k: dict) -> int:
+    """1 when this strike also turns a vane other than its target (#1164).
+
+    Sauran's Tail Spike fans (projectile_tail_fan): a spike on each
+    neighbouring diagonal joins the aimed one. In room 115 those side
+    spikes kept turning vanes the solver had already set (143 strikes, 93
+    turns, unsolved after 2,400 frames). A stance whose side spikes reach
+    another vane ranks behind one whose fan stays clean; it is still used
+    when nothing else lands. Every other kit fires one shot.
+    """
+    if class_id != SAURAN or not vanes:
+        return 0
+    key = (opt, tuple(target), frozenset(vanes))
+    cache = _state.setdefault("grazes", {})
+    if key not in cache:
+        if len(cache) > 4096:
+            cache.clear()
+        heading, pose = opt
+        side_k = {**k, "reach": FAN_REACH,
+                  "headings": {h: k["headings"].get(h, (6, 6)) for h in _fan_sides(heading)}}
+        # The spike is an 8x8 sprite sampled at its centre, and its exact
+        # spawn point is the cart's, not this model's: allow FAN_SLOP px
+        # either way. In room 115 a side spike the 1 px line missed by 4 px
+        # turned its vane all the same.
+        cache[key] = int(any(
+            strike_hits(tiles, room_w, room_h, (pose[0] + sx, pose[1] + sy), h, v, side_k)
+            for sx in (-FAN_SLOP, 0, FAN_SLOP) for sy in (-FAN_SLOP, 0, FAN_SLOP)
+            for h in side_k["headings"] for v in vanes))
+    return cache[key]
+
+
 def sun_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     rp = _rp()
     tiles, room_w, room_h = rp.observation_grid(obs)
     start = _start_cell(obs, room_w, room_h)
     k = kit(obs.get("class_id", 0))
+    if obs.get("class_id", 0) == SAURAN:
+        # The Tail Spike ends on a 48 px arc, so a diagonal spike covers
+        # about 33 px per axis (projectile_tail_fan's 181/256 trim). Planning at
+        # the 52 px combat range picked stances the spike never reached:
+        # 128 strikes for 19 turns in room 78 (#1164).
+        k = {**k, "reach": FAN_REACH * 181 // 256}
     cx, cy = puzzle.get("sl_crystal", (0xFF, 0xFF))
     crystal = (cx != 0xFF and 0 <= cx < room_w and 0 <= cy < room_h
                and tiles[cy * room_w + cx] == BGT_CRYSTAL)
@@ -621,46 +943,88 @@ def sun_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     if not targets:
         return 0          # every vane set: the beam dwells, the room opens
     signature = ("sun", tuple(puzzle.get("vanes", [])), crystal)
+    _note_vane_turns(puzzle, elapsed)
+    _note_collateral(elapsed)
     commit = _committed(signature)
+    if commit is not None and tuple(commit["cell"]) in _collateral_for(commit["target"]):
+        _state.pop("commit", None)
+        commit = None
+    if commit is not None and _debouncing(commit["target"], elapsed):
+        return 0
+    if commit is not None and _stance_blocked(obs, commit, signature, elapsed):
+        commit = None
     if commit is not None:
+        _aim_from_here(obs, tiles, room_w, room_h, commit, k,
+                       {(x, y) for x, y, _a, _s in puzzle.get("vanes", [])})
         return _strike_beat(obs, tiles, room_w, room_h, commit["cell"],
                             commit["target"], commit["heading"], commit["pose"],
                             signature, k, elapsed)
     failed = _failed_for(signature)
+    others = {(x, y) for x, y, _ang, _solved in puzzle.get("vanes", [])}
     best = None
     for target in targets:
-        cells = _strike_cells(tiles, room_w, room_h, target, k, failed)
+        marked = _collateral_for(target)
+        cells = _off_door_lips(obs, _strike_cells(tiles, room_w, room_h, target, k,
+                                                  failed | marked))
+        if not cells and marked:
+            # Every stance for this vane is marked. A shot a hostile soaked
+            # up also reads as a dead press (stage-5 room 88: five guards),
+            # so the marks are a preference, not a wall: forget this vane's
+            # and plan again rather than leave the room unsolved.
+            _forget_marks(target)
+            cells = _off_door_lips(obs, _strike_cells(tiles, room_w, room_h, target, k,
+                                                      failed))
         for cell, opt in cells.items():
             d = abs(cell[0] - start[0]) + abs(cell[1] - start[1])
-            if best is None or d < best[0]:
-                best = (d, cell, opt, cells, target)
+            rank = (_grazes(opt, target, others - {tuple(target)}, obs.get("class_id", 0),
+                            tiles, room_w, room_h, k), d)
+            if best is None or rank < best[0]:
+                best = (rank, cell, opt, cells, target)
         if best is not None and crystal:
             break         # the crystal blocks the first run: it goes first
     if best is None:
         return None
-    _, cell, (heading, pose), cells, target = best
-    if start in cells:
+    (dirty, _d), cell, (heading, pose), cells, target = best
+    others_t = others - {tuple(target)}
+    cls = obs.get("class_id", 0)
+
+    def clean(c):
+        return not _grazes(cells[c], target, others_t, cls, tiles, room_w, room_h, k)
+    # A stance here strikes at once, unless its fan would turn another vane
+    # and a clean stance exists (#1164: two vanes undoing each other).
+    if start in cells and (dirty or clean(start)):
+        if _debouncing(target, elapsed):
+            return 0
         heading, pose = cells[start]
         return _strike_beat(obs, tiles, room_w, room_h, start, target, heading,
                             pose, signature, k, elapsed)
-    nxt = _route(tiles, room_w, room_h, start, set(cells))
+    forbid = _state.setdefault("sun_forbid", set())
+    goals = {c for c in cells if (dirty or clean(c)) and c not in forbid}
+    nxt = _route(tiles, room_w, room_h, start, goals, frozenset(forbid))
     if nxt is None:
         return None
+    if _walk_blocked(obs, nxt, elapsed):
+        forbid.add(nxt)
+        return 0
     return _walk_beat(obs, start, nxt)
 
 
 THREAT_PX = 40   # a hostile this close is fought first (the ring guards)
+THREAT_STEPS = 12  # ...and no further than this many cells on foot
+THREAT_HOLD_PX = 16   # once fought, a guard counts out to THREAT_PX + this
+_threat: dict = {}
 
 
-def _reachable(tiles, room_w: int, room_h: int, start) -> set:
+def _reachable(tiles, room_w: int, room_h: int, start) -> dict:
+    """Walkable cells from start, each with its walking distance in cells."""
     rp = _rp()
-    seen = {start}
+    seen = {start: 0}
     queue = deque([start])
     while queue:
         cur = queue.popleft()
         for nb in _neighbours(cur):
             if nb not in seen and rp.cell_open(tiles, room_w, room_h, *nb):
-                seen.add(nb)
+                seen[nb] = seen[cur] + 1
                 queue.append(nb)
     return seen
 
@@ -669,21 +1033,38 @@ def threatened(obs: dict, puzzle: dict) -> bool:
     """A hostile the hero can walk up to is close (the penned inmate of a
     Prism chamber never counts). A guard 39 px away behind the chamber's
     wall is no fight: the combat pilot pushed into that wall for the rest
-    of the 0BADF00D Rime task."""
+    of the 0BADF00D Rime task.
+
+    Close means a short walk, not only a short line (#1250). Stage-2 Prism room 30
+    (Easy Wolfkin, 0x1A2B3C4D): a guard 40 px off across the chamber wall
+    was 21 cells away on foot. Each step up put it inside THREAT_PX and the
+    combat pilot walked down; each step down put it outside and the solver
+    walked up, for 5,000 frames."""
     rp = _rp()
     inmate = puzzle.get("prism_inmate", 0xFF)
     px, py = obs["x"], obs["y"]
+    # Hysteresis: the fight's own steps take the hero back out of the ring.
+    # A guard creeping along the 40 px line handed the hero to the fight
+    # and back every 2 px (stage-5 room 88: 300 frames at x 85-87, the
+    # solver stepping in, the fight stepping out). A guard that was fought
+    # last beat still counts out to THREAT_PX + THREAT_HOLD_PX.
+    room = _room_key(obs)
+    held = _threat.get("room") == room and _threat.get("on")
+    radius = THREAT_PX + (THREAT_HOLD_PX if held else 0)
     near = [h for h in obs.get("hostiles", [])
             if h.get("slot") != inmate
-            and max(abs(h["x"] - px), abs(h["y"] - py)) <= THREAT_PX]
+            and max(abs(h["x"] - px), abs(h["y"] - py)) <= radius]
+    _threat.update(room=room, on=False)
     if not near:
         return False
     tiles, room_w, room_h = rp.observation_grid(obs)
     reach = _reachable(tiles, room_w, room_h, _start_cell(obs, room_w, room_h))
     for h in near:
         tx, ty = (h["x"] + 4) >> 3, (h["y"] + 4) >> 3
-        if any(c in reach for c in ((tx, ty), (tx, ty + 1), (tx - 1, ty),
-                                    (tx - 1, ty + 1), (tx + 1, ty + 1))):
+        steps = [reach[c] for c in ((tx, ty), (tx, ty + 1), (tx - 1, ty),
+                                    (tx - 1, ty + 1), (tx + 1, ty + 1)) if c in reach]
+        if steps and min(steps) <= THREAT_STEPS:
+            _threat["on"] = True
             return True
     return False
 

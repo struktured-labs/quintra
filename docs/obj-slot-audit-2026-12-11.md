@@ -43,6 +43,7 @@ Read from main `500b4c87` (after #713).
 | bank 1 120-127 | Hexa limbs (88-127) | `enemy_hexa.c:243` |
 | bank 1 158 | Wolfkin sword frames (144-159) | `wolfkin_sword_art.c:33` |
 | bank 0 200-203 | MAX-art effects: Wolfkin wave, Picsean vortex, `will_maxfx` | `wolfkin_wave.c:72`, `picsean_vortex.c:349`, `will_maxfx.c:777` |
+| bank 0 255, bank 1 255 | Claimed 2026-12-15 by the boss arena's off-screen cue arrows (#1301): down at bank 0, right at bank 1, uploaded on every boss-room entry and resume. The death screen, title, intro and vignettes also write 255, but none of them runs in a boss room | `boss_arena.c` (`boss_arena_cue_tiles_load`), `room_music.c` |
 | both banks 255 | Vignette borrowed BG slot, blanked on vignette exit | `vignette.c:129`, `vignette_data.h:15` |
 
 So no tile is free everywhere.

@@ -81,7 +81,13 @@ def main():
     # sampling a new controller edge.
     for _ in range(12):
         pb.tick()
-    pb.memory[player + 22] = 0      # fire cooldown
+    # The loop can straddle a PyBoy tick, and a write landing mid-frame is
+    # lost to its own cooldown decrement (#1293 moved this phase). Write
+    # it across two ticks so one lands between frames.
+    for _ in range(2):
+        pb.memory[player + 22] = 0
+        pb.tick()
+    pb.memory[player + 22] = 0
     pb.button("a")
     for _ in range(3):
         pb.tick()

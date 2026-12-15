@@ -418,11 +418,14 @@ static u8 bp_move(u8 angle, entity_t *e) __naked {
     __endasm;
 }
 
-static u8 blocked(entity_t *e) {
-    u8 left=e->x>>3, top=e->y>>3;
-    u8 right=(e->x+(e->hitbox>>4)-1)>>3;
-    u8 bottom=(e->y+(e->hitbox&15)-1)>>3;
-    u8 x,y,tile;
+/* #1226: x and y are the shot's position after edges_c's bounds check,
+   which keeps x + width and y + height below the world's 8-px border, so
+   they fit a u8 and the box's tile edges need no i16 arithmetic. */
+static u8 blocked(u8 x, u8 y, u8 hitbox) {
+    u8 left=x>>3, top=y>>3;
+    u8 right=(u8)(x+(hitbox>>4)-1)>>3;
+    u8 bottom=(u8)(y+(hitbox&15)-1)>>3;
+    u8 tile;
     for (y=top;y<=bottom;++y) {
         if (y<ROOM_H && right<ROOM_W) {
             const u8 *cell=&room_tilemap[y][left];
@@ -439,10 +442,11 @@ static u8 blocked(entity_t *e) {
 }
 
 static u8 edges_c(entity_t *e) {
-    u8 width = e->hitbox >> 4, height = e->hitbox & 15;
-    if (e->x < 8 || e->y < 8 || e->x + width > room_world_width - 8
-        || e->y + height > room_world_height - 8) return 1;
-    return blocked(e);
+    u8 hitbox = e->hitbox, width = hitbox >> 4, height = hitbox & 15;
+    i16 x = e->x, y = e->y;
+    if (x < 8 || y < 8 || x + width > room_world_width - 8
+        || y + height > room_world_height - 8) return 1;
+    return blocked((u8)x, (u8)y, hitbox);
 }
 
 static void split_projectile(entity_t *e,u8 idx) {
@@ -597,6 +601,21 @@ static u8 bp_fast(entity_t *e) __naked {
         add hl, de
         inc (hl)
         ld  a, (hl)             ; age
+        ; #1166: the spiral is a function of age >> 2 and row 0 is all
+        ; zeros, so x and y change only at age 1 (onto the pads) and when
+        ; age reaches a multiple of 4. Place and wall-test only then; on
+        ; the other ticks both would rewrite the same position.
+        ld  c, a
+        and a, #3
+        jr  z, 21224$
+        dec c
+        jr  z, 21225$
+        xor a, a
+        ret
+    21225$:
+        inc c
+    21224$:
+        ld  a, c
         srl a
         srl a
         ld  c, a                ; c = age >> 2

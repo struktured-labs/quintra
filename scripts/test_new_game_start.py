@@ -50,6 +50,7 @@ def sym(name):
 
 SCR, PL, DEMO = sym("_loop_current_screen"), sym("_player"), sym("_attract_demo")
 TRACK, ROW = sym("_music_track_id"), sym("_music_row")
+SPLASH_T = sym("_reach_queue") + 265   # #1277 splash clock (spawn_reach.h SCRATCH_VICTORY)
 TITLE, CLASS_SELECT, RUN_INIT, INTRO, ROOM, VIGNETTE = 1, 2, 3, 4, 5, 6
 HEROES = ["Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine"]
 SPR_CLASS_BASE, SPR_CLASS_WALK_A_BASE, STRIDE = 0, 82, 4   # render/tiles.h
@@ -113,6 +114,13 @@ def to_title(e, path):
     n = e.until(lambda: e.scr() == INTRO, 600)
     if path in ("start", "a", "b"):
         e.tick(30)
+        if path != "start":
+            # #1277: A/B at the studio splash skip only the splash; tap again
+            # in the lore intro so this path still skips the intro itself.
+            e.tap(path)
+            if e.until(lambda: e.m[SPLASH_T] == 0xFF, 10) < 0:
+                return False
+            e.tick(30)
         e.tap(path)
     n = e.until(lambda: e.scr() == TITLE, 2400)
     if path == "played" and n < 1200:

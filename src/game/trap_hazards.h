@@ -14,23 +14,25 @@
 #define TRAP_PIT_MAX  3
 #define TRAP_WALL_MAX 4
 
-// WRAM is full, so the trap state borrows reach_queue bytes 642..670
+// WRAM is full, so the trap state borrows reach_queue bytes 642..666
 // (spawn_reach.h lists every borrower). The flood never queues past byte
 // 607, the Tone Path pocket ends at 641, the Riftwild fit maps run only
-// inside procgen (before trap_prepare_room) and the flood's own pointers
-// start at 672. trap_prepare_room rebuilds all of it on every room entry.
+// inside procgen (before trap_prepare_room) and the boss arena's part body
+// starts at 668. The scrolling boss arena and the Colossus parts share
+// these bytes, but only in a boss room, where traps never run:
+// trap_prepare_room writes nothing there and the room frame skips the
+// trap tick. Everywhere else trap_prepare_room rebuilds all of it on entry.
 // Playtest contract (read by scripts/test_trap_hazards.py at
 // _reach_queue + TRAP_SCRATCH_OFS): the last spot the hero stood on solid
-// ground, counts, and each wall trap's site and phase (0 idle, 1 warning,
-// 2 spikes out).
+// ground, counts, each wall trap's site, and its state byte, the facing in
+// bits 2..3 and the phase in bits 0..1 (0 idle, 1 warning, 2 spikes out).
 typedef struct {
     ppos_t safe_x, safe_y;
     u8 pit_count;
     u8 wall_count;
     u8 wall_x[TRAP_WALL_MAX];
     u8 wall_y[TRAP_WALL_MAX];
-    u8 wall_dir[TRAP_WALL_MAX];
-    u8 wall_phase[TRAP_WALL_MAX];
+    u8 wall_state[TRAP_WALL_MAX];   // dir << 2 | phase
     u8 wall_timer[TRAP_WALL_MAX];
     u8 world_w, world_h;
     u8 fall_grace;      // frames a climbed-out hero bumps off pit edges
@@ -44,8 +46,7 @@ extern u16 reach_queue[];
 #define trap_wall_count (TRAP_S->wall_count)
 #define trap_wall_x     (TRAP_S->wall_x)
 #define trap_wall_y     (TRAP_S->wall_y)
-#define trap_wall_dir   (TRAP_S->wall_dir)
-#define trap_wall_phase (TRAP_S->wall_phase)
+#define trap_wall_state (TRAP_S->wall_state)
 #define trap_wall_timer (TRAP_S->wall_timer)
 
 // After the room's terrain, law and stage event are authored, and before

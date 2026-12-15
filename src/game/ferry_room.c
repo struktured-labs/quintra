@@ -27,6 +27,7 @@
 #include "content.h"
 
 extern u8 new_monsters_in_room;
+extern u8 room_has_speakers;
 
 u8 ferry_held, ferry_ped, ferry_open, ferry_paid;
 u8 ferry_dir;
@@ -35,7 +36,9 @@ u8 ferry_lure;
 u8 ferry_lx, ferry_ly;
 u8 ferry_jst;
 u8 ferry_refusals;
+u8 ferry_hints;
 static u8 ferry_frame;
+static u8 ferry_hinted;         // the drop zone said START for this carry
 static u8 ferry_cool;           // flip plate re-arm frames
 static u8 ferry_edge;           // standing-on latches, below
 static u8 ferry_touch;          // doors touched last frame
@@ -170,6 +173,7 @@ static void restore(void) {
     ferry_wpress = 0;
     ferry_lure = 0;
     rime_charge = 0;
+    ferry_hinted = 0;
     ferry_jst = FERRY_J_IDLE;
     rime_jx = PX(FERRY_REST_X);
     rime_jy = PY(FERRY_LANE_Y);
@@ -222,8 +226,15 @@ u8 ferry_prepare(void) BANKED {
         }
     }
     if (lost_alpha) enemy_pack_promote_heir();
+    // The ferry guide stands inside the entry hall, under the lure's
+    // pedestal and clear of the pedestals, reset plate and entrance rows.
+    // A talks: how to carry and drop the lure, and why.
+    pickup_spawn_wayfarer(WAYFARER_FERRY_GUIDE,
+        FIX8((i16)PX(FERRY_GUIDE_X)), FIX8((i16)PY(FERRY_GUIDE_Y)));
+    room_has_speakers = 1;
     ferry_paid = 0;
     ferry_refusals = 0;
+    ferry_hints = 0;
     ferry_edge = 0;
     restore();
     paint(0, 0);
@@ -308,20 +319,33 @@ static i8 belt_at(i16 x, i16 y) {
     return ferry_dir ? -2 : 2;
 }
 
-// The lure goes down at the hero's feet, on plain floor of the ferry hall
-// only: never the entry side, the flip plate, the lane or the plates.
+// Past the Star door (rows 9..16): carrying the lure in there repeats the
+// START cue. The drop itself works anywhere in the pocket.
+static u8 in_cue_zone(void) {
+    u8 ty = (u8)((player.y + 12) >> 3);
+    return (ty >= WY(FERRY_CUE_Y0) && ty < WY(FERRY_H - 1)) ? 1 : 0;
+}
+
+// START is the cue: the lure is a Pack TOOL, not a B item, so a player who
+// only tries A and B never finds it. Word cards, existing art only.
+static void hint_start(void) {
+    ferry_hints++;
+    hud_show_word(NW_START);
+}
+
+// The lure goes down at the hero's feet, anywhere in the pocket: where to
+// stand was the confusing part, and the Jagger heads for the weight plate
+// once woken wherever the lure lies (jagger_step). Carrying it out of the
+// pocket resets the room, so a carried lure is always inside.
 void ferry_drop_lure(void) BANKED {
-    u8 tx = (u8)((player.x + 8) >> 3), ty = (u8)((player.y + 12) >> 3);
-    if (rime_live != 3 || ferry_lure != 1 || ty < WY(9) || ty > WY(10)
-        || tx < WX(1) || tx > WX(5)
-        || room_tile_at_px((i16)(tx << 3), (i16)(ty << 3)) != BGT_FLOOR) {
+    if (rime_live != 3 || ferry_lure != 1) {
         refuse();
         return;
     }
     ferry_lure = 2;
     rime_charge = 0;
-    ferry_lx = (u8)(tx << 3);
-    ferry_ly = (u8)(ty << 3);
+    ferry_lx = (u8)(((player.x + 8) >> 3) << 3);
+    ferry_ly = (u8)(((player.y + 12) >> 3) << 3);
     ferry_dirty = 1;
     if (ferry_jst == FERRY_J_IDLE) ferry_jst = FERRY_J_SEEK;
     sfx_play(SFX_DOOR);
@@ -346,10 +370,10 @@ static void jagger_step(void) {
             rime_jx = (u8)(rime_jx + (b > 0 ? 1 : -1));
         return;
     }
-    // Off the belt, a woken Jagger walks toward the lure at half speed.
+    // Off the belt, a woken Jagger walks west, toward the weight plate, at
+    // half speed. Every drop spot counts the same: the belt decides.
     if (ferry_jst != FERRY_J_SEEK || (ferry_frame & 1)) return;
-    if (ferry_lx < rime_jx && jagger_fits((i16)rime_jx - 1)) rime_jx--;
-    else if (ferry_lx > rime_jx && jagger_fits((i16)rime_jx + 1)) rime_jx++;
+    if (jagger_fits((i16)rime_jx - 1)) rime_jx--;
 }
 
 // The hero is pushed 1 px a frame, half the Jagger's ride: crossing the
@@ -375,7 +399,7 @@ static void pickups_step(void) {
             ferry_held |= bit;
             ferry_ped &= (u8)~bit;
             ferry_dirty = 1;
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_STEP);
         }
         break;
     }
@@ -385,7 +409,11 @@ static void pickups_step(void) {
             ferry_lure = 1;
             rime_charge = 1;
             ferry_dirty = 1;
-            sfx_play(SFX_COIN);
+            ferry_hinted = 0;
+            sfx_play_cue(SFX_CUE_STEP);
+            // LURE, then START: the same pair a new B item shows.
+            hud_show_word(NW_LURE);
+            hint_start();
         }
     }
     ferry_edge = on ? (u8)(ferry_edge | EDGE_PED) : (u8)(ferry_edge & ~EDGE_PED);
@@ -517,6 +545,12 @@ void ferry_tick(void) BANKED {
     }
 
     pickups_step();
+    // Carrying the lure past the Star door repeats the START cue, once per
+    // carry.
+    if (ferry_lure == 1 && !ferry_hinted && in_cue_zone()) {
+        ferry_hinted = 1;
+        hint_start();
+    }
     on = foot_on(FERRY_FLIP_X, FERRY_FLIP_Y);
     if (!on) ferry_edge &= (u8)~EDGE_FLIP;
     else if (!(ferry_edge & EDGE_FLIP) && !ferry_cool) {

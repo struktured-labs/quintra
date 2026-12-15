@@ -22,6 +22,8 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/boss_phase.h"
+#include "game/golem_huge.h"
+#include "game/hydra_huge.h"
 #include "game/mire_roots.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -533,7 +535,13 @@ static void boss_tick(entity_t *e) {
         hexa_boss_tick(e);
         return;
     }
-    if ((e->ai_data[3] & 1) && boss_phase_tick(e)) return;
+    if ((e->ai_data[3] & 1) && boss_phase_tick(e)) {
+        // The phase-change stagger holds the core, not a fist mid-attack: a
+        // frozen sweep or landed fist would keep hurting for 40 frames.
+        if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, 1);
+        else if (e->ai_data[2] == HYDRA_SKIN) hydra_huge_tick(e, 1);
+        return;
+    }
 
     // Ember is a bespoke two-act encounter. Its five physical Kilnbacks,
     // formation windows, metamorphosis, and Cinder Rex attacks own the full
@@ -564,7 +572,16 @@ static void boss_tick(entity_t *e) {
     // The old shared four-shot riftbreak has become nine authored, warned
     // screen-shaping attacks. The banked dispatcher owns its countdown and
     // freezes ordinary movement/volleys until the announced geometry fires.
-    if (colossus_signature_tick(e)) return;
+    {
+        u8 busy = colossus_signature_tick(e);
+        // #1306: the huge Golem's fists keep moving through a signature;
+        // they only hold back a new attack until it has fired.
+        if (e->ai_data[3] & 1) {
+            if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, busy);
+            else if (e->ai_data[2] == HYDRA_SKIN) hydra_huge_tick(e, busy);
+        }
+        if (busy) return;
+    }
 
     boss_motion_tick(e);
 

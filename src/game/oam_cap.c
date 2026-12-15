@@ -76,10 +76,11 @@ void oam_cap_restore(void) BANKED {
 // over (the mid tier), and adds the mid tier back, then the tagged, each
 // round robin from the first one the last build hid. One whose pairs have
 // no room is hidden (y = 0, put back by oam_cap_restore). A grid body is
-// charged row by row first (grid_fix). Never hidden: the hero
-// (OAM 0..3), a Colossus body (oam_cap_boss_lo..hi), everything drawn before
-// the generic pass (large boss, Hexa limbs, the boss bar) and the fixed
-// overlay cells while they are live.
+// charged row by row first (grid_fix). The Cinder pack's Kilnbacks, drawn
+// before the generic pass, are a tier of their own (#1202, below). Never
+// hidden: the hero (OAM 0..3), a Colossus body (oam_cap_boss_lo..hi), the
+// Cinder Rex, everything else drawn before the generic pass (large boss,
+// Hexa limbs, the boss bar) and the fixed overlay cells while they are live.
 //
 // #1038 ran the pass only while the loop pass still fit in a frame. The
 // crowded fights overrun a frame anyway, so it almost never ran where it
@@ -92,7 +93,8 @@ extern u8 entity_oam_high;
 
 // HRAM 0xFFC0..0xFFD5: guard, bands 0..19, guard; 0xFFD6..0xFFF1 is
 // oc_mid and 0xFFF2..0xFFFE the walk's scalars (#1145). 0xFF9E..0xFFBF is
-// oam_guard's state and DMA routine; nothing else uses HRAM above 0xFF92.
+// oam_guard's state and DMA routine; 0xFF9D the boss bar's turn (#1229);
+// nothing else uses HRAM above 0xFF92.
 static void lines_scan(void) __naked {
     __asm
     xor a, a
@@ -297,20 +299,21 @@ static void add_seg(void) __naked {
 // one by one, two rows fall in every pair of bands, though a line crosses
 // only one: the 6-wide spider would leave no room on its rows at all.
 // grid_fix takes each on-screen row's charge back off (the cells are row
-// major, w to a row, and a row shares one y) and charges w to every other
-// band over the body's span instead, so each pair on it holds w once (and
-// at most one band below it, w too many).
+// major, w to a row) and charges w to every other band over the body's span
+// (its least to greatest y) instead, so each pair on it holds w once (and
+// at most one band below it, w too many). #1263: a row need not share one
+// y. The stage-9 Colossus staggers its bottom row (y 80/81, bands 9/10):
+// undoing w from the first cell's band alone took 4 off band 9 where 2
+// were charged, and 11 OBJs on line 60 passed the cap. A cell off the row
+// y now moves its undo to its own band; a cell on it costs one compare
+// (a walk of every cell's band cost the stage-4 arena 0.03 frames a pass).
 // In: oc_c0 the body's first cell (shadow_OAM offset), 0xFFF2 its width w,
-// 0xFFF3 its rows, 0xFFF7 -w. Uses 0xFFF4/5 for its top and bottom y. All
+// 0xFFF3 its rows. Uses 0xFFF4/5 for its top and bottom y. All
 // are free until low_take and lines_pairs.
 static void grid_fix(void) __naked {
     __asm
     xor a, a
     ld  (0xFFF4), a                 ; top: none yet
-    ld  a, (0xFFF2)
-    add a, a
-    add a, a
-    ld  e, a                        ; a row: w cells
     ld  a, (0xFFF3)
     ld  d, a
     ld  a, (0xFFF6)
@@ -328,12 +331,11 @@ static void grid_fix(void) __naked {
     and a, #31
     add a, #0xC1
     ld  c, a
-    push hl
-    ld  hl, #0xFFF7
+    ld  a, (0xFFF2)
+    ld  e, a
     ldh a, (c)
-    add a, (hl)
+    sub a, e
     ldh (c), a                      ; the row charge, undone
-    pop hl
     ld  a, (0xFFF4)
     or  a, a
     jr  nz, 00321$
@@ -342,12 +344,70 @@ static void grid_fix(void) __naked {
 00321$:
     ld  a, b
     ld  (0xFFF5), a
-00322$:
-    ld  a, l
-    add a, e
-    ld  l, a
+    dec e
+    jr  z, 00328$                   ; a 1-wide row
+00327$:                             ; the row's other cells
+    inc l
+    inc l
+    inc l
+    inc l
+    ld  a, (hl)
+    cp  a, b
+    jr  nz, 00331$                  ; #1263: a cell on its own y
+00326$:
+    dec e
+    jr  nz, 00327$
+00328$:
+    inc l
+    inc l
+    inc l
+    inc l                           ; the next row
     dec d
     jr  nz, 00320$
+    jr  00330$
+00322$:
+    ld  a, (0xFFF2)
+    add a, a
+    add a, a
+    add a, l
+    ld  l, a                        ; past the row
+    dec d
+    jr  nz, 00320$
+    jr  00330$
+00331$:
+    push bc
+    ld  b, a
+    ldh a, (c)
+    inc a
+    ldh (c), a                      ; not the row band's after all
+    ld  a, b
+    dec a
+    cp  a, #159
+    jr  nc, 00325$                  ; off screen: never charged
+    rrca
+    rrca
+    rrca
+    and a, #31
+    add a, #0xC1
+    ld  c, a
+    ldh a, (c)
+    dec a
+    ldh (c), a                      ; its own band's charge, undone
+    ld  a, (0xFFF4)
+    cp  a, b
+    jr  c, 00329$                   ; top < y: kept
+    ld  a, b
+    ld  (0xFFF4), a
+00329$:
+    ld  a, (0xFFF5)
+    cp  a, b
+    jr  nc, 00325$                  ; bottom >= y: kept
+    ld  a, b
+    ld  (0xFFF5), a
+00325$:
+    pop bc
+    jr  00326$
+00330$:
     ld  a, (0xFFF4)
     or  a, a
     ret z                           ; all off screen
@@ -387,7 +447,7 @@ static void grid_fix(void) __naked {
 
 static void grid(u8 lo, u8 w, u8 rows) {
     oc_c0 = (u8)(lo << 2);
-    *(u8 *)0xFFF2 = w; *(u8 *)0xFFF3 = rows; *(u8 *)0xFFF7 = (u8)(0 - w);
+    *(u8 *)0xFFF2 = w; *(u8 *)0xFFF3 = rows;
     grid_fix();
 }
 
@@ -632,8 +692,145 @@ static void mid_range(u8 a, u8 b, u8 h0, u8 h1) {
     oc_c0 = (u8)(a << 2); oc_c1 = (u8)(b << 2); mid_take();
 }
 
+// --- The Cinder pack (#1202) ------------------------------------------
+//
+// The pack's Kilnbacks are 16x16 bodies, four cells each at OAM 4 up,
+// before the generic pass, so the tiers above never hide them. The hero
+// plus five Kilnbacks on one line is 12 OBJs, and the hardware dropped the
+// same two cells on every frame for as long as the row held. While the pack
+// is up and the Rex is not (cinder_oam_limit == 40: the Rex owns 16..39
+// only in its own phase), the bodies are a tier between the enemies and
+// shots and the FX: they go back after the enemies and shots and before the
+// FX, whole bodies only, round robin from the first body the last build
+// hid. Hiding k of n bodies a build moves the hidden run k bodies on each
+// build, so no body is hidden for more than ceil(k / (n - k)) builds in a
+// row: 1 with one body over, 2 up to three of five. The hero, the Rex,
+// shots and bolts are never in this tier.
+static u8 oc_pack_s;        // the first body hidden last build (cell offset)
+
+static u8 *pack_band(u8 c) {
+    u8 y = shadow_OAM[c].y;
+    if ((u8)(y - 1) >= 159) return 0;                   // off screen
+    return (u8 *)(0xFFC1 + (((u8)(y - 1) >> 3) & 31));
+}
+
+// A Kilnback's cells are two rows of two (cinder_draw_member), each row on
+// one y. lines_scan charged each row to its band: two neighbouring bands,
+// though no line crosses both rows. pack_take takes those charges off;
+// pack_put charges the body as grid_fix does a Colossus row pair: 2 to the
+// top row's band, and 2 two bands on when its 16 lines reach that far.
+// pack_put charges d (2, or 0xFE to undo) and returns 1 when a pair it
+// touches is over 10. Two bands on from band 18 or 19 is below the screen:
+// no line there to charge.
+static void pack_take(u8 c) {
+    u8 *b;
+    if ((b = pack_band(c))) *b -= 2;
+    if ((b = pack_band((u8)(c + 2)))) *b -= 2;
+}
+
+static u8 pack_over(u8 *b, u8 d) {
+    *b += d;
+    return (u8)(b[-1] + b[0]) > OAM_CAP_PER_LINE
+        || (u8)(b[0] + b[1]) > OAM_CAP_PER_LINE;
+}
+
+static u8 pack_put(u8 c, u8 d) {
+    u8 *t = pack_band(c), *u = pack_band((u8)(c + 2));
+    u8 over = 0;
+    if (t && u)
+        u = (((u8)(shadow_OAM[c].y - 1) & 7) && t < (u8 *)0xFFD3) ? t + 2 : 0;
+    if (t) over = pack_over(t, d);
+    if (u) over |= pack_over(u, d);
+    return over;
+}
+
+static void pack_add(u8 end) {
+    u8 c, n, i, first = 0xFF;
+    c = oc_pack_s;
+    if (c < OAM_CAP_PROTECTED || c >= end) c = OAM_CAP_PROTECTED;
+    for (n = (u8)((u8)(end - OAM_CAP_PROTECTED) >> 2); n; --n) {
+        if (pack_put(c, 2)) {
+            pack_put(c, 0xFE);                        // off again: hidden
+            for (i = c; i < (u8)(c + 4); ++i) {
+                if (!pack_band(i)) continue;
+                oam_cap_hid_y[i] = shadow_OAM[i].y;
+                shadow_OAM[i].y = 0;
+                ++oam_cap_hidden;
+            }
+            if (first == 0xFF) first = c;
+        }
+        c += 4;
+        if (c >= end) c = OAM_CAP_PROTECTED;
+    }
+    if (first != 0xFF) oc_pack_s = first;
+}
+
+// --- The boss bar beside a large boss row (#1229, #1241)
+// The bar (four cells at y 18, before oam_cap_gen_lo) can share screen
+// lines 2-9 with the hero and one 6-wide row of a large body: the Cinder
+// Rex (#1229) or a 6x4 / 4x6 large boss such as the stage-8 Colossus
+// (#1241). That is 12 OBJs, and the hardware dropped the same two cells
+// every frame. The hero and the body stay solid. After the generic cells
+// are back, bar_turn counts the bar's eight lines exactly (the band pairs
+// over-count stacked body rows) and
+// hides only the excess, round robin in the order 0, 2, 1, 3: two over hides
+// cells 0 and 2, then 1 and 3, so each cell shows every other build and the
+// bar as a whole never goes. A fight with no large body leaves the bar alone.
+// The turn steps only on a build that hides: a build counter aliased with
+// the Rex row leaving the line every other build, and every build that hid
+// hid the same two cells. (A short Rex pass can end two builds in a frame,
+// so the screen skips one now and then and shows one set twice; each cell
+// still shows about half the time.) The turn lives in free HRAM (WRAM is at
+// its stack floor); the line counts reuse the band counters, done with by
+// then.
+#define oc_bar_s (*(u8 *)0xFF9D)
+static const u8 bar_order[4] = { 0, 2, 1, 3 };
+
+static void bar_turn(void) {
+    u8 *st = (u8 *)0xFFC1;                              // 15 of the bands
+    u8 *o;
+    u8 i, k, y, b, run, worst;
+    b = boss_bar_oam;
+    if (b > 36) return;                                 // 0xFF: not drawn
+    y = shadow_OAM[b].y;
+    if (y != BOSS_BAR_OAM_Y) return;
+    // The bands still hold this build's charges, and they only over-count:
+    // when neither pair around the bar's band is over, no line there is.
+    // Most crowded builds in a large-boss arena are crowded elsewhere (#1241:
+    // the stage-4 arena's frame time).
+    o = (u8 *)(0xFFC1 + ((u8)(BOSS_BAR_OAM_Y - 1) >> 3));
+    if ((u8)(o[-1] + o[0]) <= OAM_CAP_PER_LINE && (u8)(o[0] + o[1]) <= OAM_CAP_PER_LINE)
+        return;
+    for (i = 0; i < 15; ++i) st[i] = 0;
+    // st[d]: OBJs whose top is y - 7 + d; line y + k sees d in [k, k + 7].
+    y = (u8)(y - 7);
+    o = (u8 *)shadow_OAM;
+    for (i = 40; i; --i, o += 4) {
+        k = (u8)(*o - y);
+        if (k < 15) ++st[k];
+    }
+    run = 0;
+    for (k = 0; k < 8; ++k) run += st[k];
+    worst = run;
+    for (k = 1; k < 8; ++k) {
+        run = (u8)(run + st[k + 7] - st[k - 1]);
+        if (run > worst) worst = run;
+    }
+    if (worst <= OAM_CAP_PER_LINE) return;
+    worst = (u8)(worst - OAM_CAP_PER_LINE);
+    if (worst > 4) worst = 4;
+    run = oc_bar_s;
+    oc_bar_s = (u8)(run + worst);
+    for (k = 0; k < worst; ++k) {
+        i = (u8)(b + bar_order[(u8)(run + k) & 3]);
+        oam_cap_hid_y[i] = shadow_OAM[i].y;
+        shadow_OAM[i].y = 0;
+        ++oam_cap_hidden;
+    }
+}
+
 void oam_cap_apply(void) BANKED {
-    u8 lo, hi, h0, h1, a0, a1, blo, bhi, w;
+    u8 lo, hi, h0, h1, a0, a1, blo, bhi, w, pe;
     if (oam_cap_lines_off) return;
     if (LCDC_REG & LCDCF_OBJ16) return;                 // 8x8 bands only
     lines_scan();
@@ -658,13 +855,24 @@ void oam_cap_apply(void) BANKED {
     // by cell (over-counted, never under).
     blo = oam_cap_boss_lo; bhi = oam_cap_boss_hi;
     if (!bhi) blo = 0;
-    if (bhi && a0 < a1) {
+    if (bhi && a0 < a1 && will_maxfx_live) {
+        // A hero's Will MAX art (#1183) owns 32..35 only where no Colossus
+        // body is drawn: the generic pass draws the body over those cells,
+        // so the body keeps them and the art is the rest of its range.
+        // Trimming the body instead hid its bottom row (a Corvin Will MAX
+        // in the stage-6 Colossus fight, #1268's curve).
+        if (a0 < bhi && a1 > blo) {
+            if (a0 < blo) a1 = blo; else a0 = bhi;
+            if (a0 >= a1) a0 = a1 = 0;
+        }
+    } else if (bhi && a0 < a1) {
         if (a0 > blo && a0 < bhi) bhi = a0;
         else if (a0 <= blo && a1 > blo) blo = a1 < bhi ? a1 : bhi;
     }
     hi = (u8)(oam_cap_boss_hi - oam_cap_boss_lo);
-    if (oam_cap_boss_hi && (hi == 16 || hi == 9) && blo == oam_cap_boss_lo) {
-        w = hi == 16 ? 4 : 3;
+    // 16: a 4x4 body; 20: the tall 4x5 Duskharrow (#1306); 9: a 3x3 one.
+    if (oam_cap_boss_hi && (hi == 16 || hi == 20 || hi == 9) && blo == oam_cap_boss_lo) {
+        w = hi == 9 ? 3 : 4;
         hi = (u8)((u8)(bhi - blo) / w);
         if (hi) grid(blo, w, hi);
     }
@@ -689,7 +897,7 @@ void oam_cap_apply(void) BANKED {
     h0 = h1 = hi;
     if (picsean_vortex_ticks) {
         h0 = a0;
-        h1 = PICSEAN_VORTEX_OAM_HI;
+        h1 = a1;            // the art's range, less any Colossus body cells
         if (h0 > hi) h0 = hi;
         if (h1 > hi) h1 = hi;
         if (h0 < lo) h0 = lo;
@@ -701,6 +909,20 @@ void oam_cap_apply(void) BANKED {
     low_range(lo, h0);
     hole_take(a0, a1, blo, bhi);
     low_range(h1, hi);
+    // #1202: the Cinder pack's bodies come off too, before the enemies and
+    // shots are listed, so a line that is over only by the pack keeps them.
+    // The pack draws [4, cinder_oam_end) and the generic pass starts there
+    // (entity.c); while the Rex is up its 16..39 are not the pack's.
+    pe = (cinder_pack_active && cinder_oam_limit == 40) ? cinder_oam_end : 0;
+    if (pe) {
+        for (w = OAM_CAP_PROTECTED; w < pe; w += 4) pack_take(w);
+        // The hero is two rows of two as well, when its rows are 8 apart.
+        if (shadow_OAM[1].y == shadow_OAM[0].y && shadow_OAM[3].y == shadow_OAM[2].y
+            && shadow_OAM[2].y == (u8)(shadow_OAM[0].y + 8)) {
+            pack_take(0);
+            pack_put(0, 2);
+        }
+    }
     // A pair at HRAM offset k is bands k - 1 and k, so the OBJs charged to
     // bands k0 - 1 .. k1 are on a pair that is over. oc_yr bounds y - 1 to
     // those bands, and below 159 (off screen).
@@ -724,5 +946,11 @@ void oam_cap_apply(void) BANKED {
     // round robin from where the last build stopped showing, so a crowded
     // line flickers through its OBJs.
     walk(oc_mid, oc_mid_n, &oc_ms);
+    if (pe) pack_add(pe);
     walk(oc_low, oc_low_n, &oc_s);
+    // A large body beside the bar: the Rex, or the large boss grid kept above.
+    if ((cinder_pack_active && cinder_oam_limit == CINDER_REX_OAM_BASE)
+        || (large_boss_index != 255 && large_boss_oam_base >= OAM_CAP_PROTECTED
+            && large_boss_oam_base <= 16))
+        bar_turn();
 }

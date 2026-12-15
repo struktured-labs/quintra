@@ -31,6 +31,7 @@ from pyboy import PyBoy
 
 import test_dialogue as td
 import test_doors as tdr
+from quintra_vram import vram as vram_bank
 from quintra_topology import STAGE_START, dungeon_maze_neighbor, dungeon_size
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -135,14 +136,8 @@ def check_gbdk_font():
 
 
 def page_snapshot(pb):
-    m = pb.memory
-    keep = m[0xFF4F]
-    vram = []
-    for bank in (0, 1):
-        m[0xFF4F] = bank
-        vram.append(bytes(m[0x8000:0xA000]))
-    m[0xFF4F] = keep
-    return vram, pb.screen.ndarray[:, :, :3].copy()
+    banks = [bytes(vram_bank(pb, bank, 0x8000, 0xA000)) for bank in (0, 1)]
+    return banks, pb.screen.ndarray[:, :, :3].copy()
 
 
 def wait_page(pb, rec, page):

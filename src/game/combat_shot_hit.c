@@ -30,6 +30,7 @@
 #include "game/colossus_guard.h"
 #include "game/claw_knock.h"
 #include "game/claw_forms.h"
+#include "game/boss_arena.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -59,7 +60,13 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     u8 weak, guarded = 0;
 
     eid = ej->ai_data[0];
-    if (shot->ai_data[6] == PROJ_AUX_HOOKSHOT
+    // A part body (#1301): boss_box_overlap passed the shot through; only a
+    // live PART_HURT part takes it (ARENA_HIT_PART names which).
+    if (ARENA_BODY && j == large_boss_index && !boss_arena_shot_part(shot))
+        return 0;
+    // #1266: the hookshot strikes once, from hookshot.c as it latches; the
+    // body scan never hurts with it.
+    if ((shot->ai_data[6] == PROJ_AUX_HOOKSHOT && shot->ai_data[4] != HOOK_STRIKE)
         || shot->ai_data[6] == PROJ_AUX_FUSE_BOMB) return 0;
     // Per-volley cap of 2 copy hits on boss parts, counted only when the
     // copy actually overlaps a boss/miniboss body (not mid-air, not minions).

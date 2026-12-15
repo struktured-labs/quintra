@@ -17,6 +17,9 @@
 #define MUSIC_HOLLOW_RIFTWILD 23
 #define MUSIC_RIFTWILD_DEN 24     // hidden mini-dungeons (#279)
 #define MUSIC_STOPPED     0xFF
+// #1283: at or below this many half-hearts (2 hearts) a boss theme turns
+// frantic; above it, back to the heroic arrangement.
+#define MUSIC_FRANTIC_HP  4
 
 enum {
     MUSIC_CONTEXT_EXPLORE = 0,
@@ -47,6 +50,8 @@ extern u8 music_relic_target;
 extern u8 music_drum_timbre;
 extern u8 music_drum_strong;
 extern u8 music_drum_soft;
+extern u8 music_layers;          // MUSIC_LAYER_FRANTIC: the low-HP layer plays (#1283)
+#define MUSIC_LAYER_FRANTIC 0x80
 
 void music_play_stage(void);    // unique ids 0..8
 void music_play_boss(void);     // matching boss ids 9..17

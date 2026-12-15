@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 44   // new files pin to bank 32 and up (Makefile); autobank left bank 12 short
 // Room traps (#pit / wall spikes). Pits are 2x2 holes in open floor: walk
 // in and the fall is fatal unless a second chance (Phoenix Thread, then
 // Last Light, then the Farfold Crown) answers it, exactly as when the
@@ -224,8 +224,7 @@ static void place_walls(u8 want, u8 seed) {
             if (!wall_site_ok(x, y, dir)) continue;
             trap_wall_x[trap_wall_count] = x;
             trap_wall_y[trap_wall_count] = y;
-            trap_wall_dir[trap_wall_count] = dir;
-            trap_wall_phase[trap_wall_count] = 0;
+            trap_wall_state[trap_wall_count] = (u8)(dir << 2);   // idle
             // Staggered starts make a row of faces fire as a ripple.
             trap_wall_timer[trap_wall_count] =
                 (u8)(WALL_IDLE_FRAMES - 24 - trap_wall_count * 30);
@@ -239,7 +238,7 @@ static void place_walls(u8 want, u8 seed) {
 }
 
 static void wall_paint(u8 i, u8 phase) {
-    u8 x = trap_wall_x[i], y = trap_wall_y[i], dir = trap_wall_dir[i];
+    u8 x = trap_wall_x[i], y = trap_wall_y[i], dir = trap_wall_state[i] >> 2;
     u8 k, d;
     u8 face_attr = phase ? BGPAL_CRACK : BGPAL_WALL;
     wait_vbl_done();
@@ -260,14 +259,16 @@ static void wall_paint(u8 i, u8 phase) {
 static void trap_wall_tick(void) {
     u8 i;
     for (i = 0; i < trap_wall_count; ++i) {
-        u8 limit = trap_wall_phase[i] == 0 ? WALL_IDLE_FRAMES
-            : trap_wall_phase[i] == 1 ? WALL_WARN_FRAMES : WALL_OUT_FRAMES;
+        u8 phase = trap_wall_state[i] & 3;
+        u8 limit = phase == 0 ? WALL_IDLE_FRAMES
+            : phase == 1 ? WALL_WARN_FRAMES : WALL_OUT_FRAMES;
         if (++trap_wall_timer[i] < limit) continue;
         trap_wall_timer[i] = 0;
-        trap_wall_phase[i] = (u8)((trap_wall_phase[i] + 1) % 3);
-        wall_paint(i, trap_wall_phase[i]);
-        if (trap_wall_phase[i] == 1) sfx_play(SFX_TICK);
-        else if (trap_wall_phase[i] == 2) sfx_play(SFX_HIT);
+        phase = phase == 2 ? 0 : (u8)(phase + 1);
+        trap_wall_state[i] = (u8)((trap_wall_state[i] & 0x0C) | phase);
+        wall_paint(i, phase);
+        if (phase == 1) sfx_play(SFX_TICK);
+        else if (phase == 2) sfx_play(SFX_HIT);
         // One repaint a frame keeps a ripple from stalling the loop.
         return;
     }
@@ -277,7 +278,11 @@ static void trap_wall_tick(void) {
 
 static u8 traps_allowed(void) {
     u8 local;
-    if (run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter)
+    // Only the scrolling 31x31 dungeon fields (every combat and objective
+    // cell) host traps: tiles_area.c flips the pit quarters there, and the
+    // compact renderer (room_render.c, a full bank) has no pit attributes.
+    if (!procgen_current_room_is_large
+        || run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter)
         || rush_active
         || procgen_current_room_is_boss || run_state.secret_pending
         || run_state_is_shop() || run_state_is_sanctuary()
@@ -296,6 +301,9 @@ static u8 traps_allowed(void) {
 
 void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0;
+    // A boss room never has traps, and its arena camera and Colossus parts
+    // share the trap bytes (spawn_reach.h): write nothing there.
+    if (procgen_current_room_is_boss) return;
     trap_pit_count = trap_wall_count = 0;
     TRAP_S->fall_grace = 0;
     trap_safe_x = player.x;

@@ -113,16 +113,24 @@ def main() -> int:
         print(f"[basilisk-pillar] FAIL missing {STATE.relative_to(ROOT)}: run make all")
         return 1
     fails = []
+    total = 0
     for phase in PHASES:
         r = run(phase)
+        total += r["seen"]
         print(f"  phase +{phase}: {r['seen']} Basilisk frames; longest run on a "
               f"wall {r['worst']} (frame, x, y, tiles: {r['where']})")
-        if r["seen"] < 300:
-            fails.append(f"phase +{phase}: only {r['seen']} Basilisk frames: "
+        # #1291: one phase's pilot can leave the court early (it walked out at
+        # frame 937 with the Basilisk alive), so the per-phase check is only
+        # that the court spawns one; coverage is floored on the total below.
+        if r["seen"] == 0:
+            fails.append(f"phase +{phase}: no Basilisk frames: "
                          "the court no longer spawns one")
         if r["worst"] >= HOLD:
             fails.append(f"phase +{phase}: a Basilisk held a wall tile under its "
                          f"body for {r['worst']} frames")
+    if total < 300 * len(PHASES):
+        fails.append(f"only {total} Basilisk frames over {len(PHASES)} phases "
+                     f"(floor {300 * len(PHASES)}): too little coverage")
     for f in fails:
         print(f"  FAIL {f}")
     print(f"[basilisk-pillar] {'FAIL' if fails else 'PASS'}")

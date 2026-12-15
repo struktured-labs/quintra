@@ -10,8 +10,8 @@
    Enemy scratch (ai_data):
      [0] enemy id  [1] TIMER  [2] PHASE  [3] FLAGS (bit 7 initialised,
      bit 6 buried, bit 5 sidestep axis, bits 2-4 aim, bit 1 direction;
-     bit 0 stays clear because status.c reads ai_data[3] & 1 as the
-     Colossus flag on any enemy)
+     bit 0 unused; since #1298 only ENEMY_STONE_SENTINEL reads it as the
+     Colossus flag, see ENEMY_IS_COLOSSUS)
      [4] MB  [5] CD (attack clock)  [6] MA  [7] hit flash
    Aim: 1 down, 2 up, 3 right, 4 left.
    Big shot scratch (hostile ENT_PROJECTILE, ai_data[6] = PROJ_AUX_ODD_SHOT):
@@ -25,6 +25,7 @@
 #include "audio/sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/enemy_curve.h"
 #include "game/dungeon_director.h"
 #include "game/enemy_ai.h"
 #include "game/enemy_def.h"
@@ -965,7 +966,7 @@ static void become_themed(u8 slot) {
     entity_t *e = &entities[slot];
     u8 to = room_roster_primary;
     enemy_def_t was, def;
-    u8 hp_bonus, dmg_bonus;
+    u8 dmg_bonus;
     if (to >= ENEMY_FACET_RAM) {
         u8 alpha = e->flags & EF_ALPHA;
         entity_kill(slot);
@@ -974,14 +975,13 @@ static void become_themed(u8 slot) {
     }
     enemy_load_def(e->ai_data[0], &was);
     enemy_load_def(to, &def);
-    hp_bonus = (u8)(e->hp - was.stats.hp);
     dmg_bonus = (u8)(e->damage - was.stats.damage);
     memset(&e->ai_data[1], 0, 6);
     e->ai_data[0] = to;
     e->sprite_tile = def.sprite_set;
     if (!(e->flags & (EF_ELITE | EF_ALPHA))) e->palette = def.palette;
     else e->palette &= (u8)~ODD_BODY_BANK;
-    e->hp = (u8)(def.stats.hp + hp_bonus);
+    e->hp = enemy_curve_retheme_hp(e->hp, was.stats.hp, def.stats.hp);
     e->damage = (u8)(def.stats.damage + dmg_bonus);
     e->hitbox = (to == ENEMY_FLUTTERBAT) ? (u8)0xAA
         : (to == ENEMY_CINDER_MAW) ? (u8)0x8D

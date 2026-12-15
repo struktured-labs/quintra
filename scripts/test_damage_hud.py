@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_vram import vram
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / "rom/working/quintra.gbc"
@@ -142,8 +143,7 @@ def main():
     clear_entities(pb)
     for _ in range(2):
         pb.tick()
-    pb.memory[0xFF4F] = 0
-    before = bytes(pb.memory[0x9C00:0x9C08])
+    before = bytes(vram(pb, 0, 0x9C00, 0x9C08))
 
     iframes = take_hostile_hit(pb)
     assert pb.memory[PL + 2] == 7, (
@@ -151,8 +151,7 @@ def main():
         f"iframes={iframes}"
     )
     assert iframes == 30, f"ordinary dungeon hit grace drifted: {iframes}"
-    pb.memory[0xFF4F] = 0
-    after = bytes(pb.memory[0x9C00:0x9C08])
+    after = bytes(vram(pb, 0, 0x9C00, 0x9C08))
     assert before != after, f"heart row stayed stale after damage: {before.hex()}"
     assert after[3] in (5, 6) and after[:3] == bytes([4, 4, 4]), \
         f"damage did not visibly reduce the fourth heart: {after.hex()}"

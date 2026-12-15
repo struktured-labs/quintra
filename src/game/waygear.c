@@ -68,6 +68,14 @@ static void stamp_pocket(u8 gate) {
     // Keep rows 8/9 untouched: they are the field's complete east/west trail.
     room_tilemap[7][14] = gate;
     room_tilemap[7][15] = gate;
+    // #1267: a chasm mouth is a whole pit band, the grove's full width and
+    // two rows deep, so it reads as the Hook's gap at a glance and has no
+    // edge to slip past. The grove keeps rows 3-5 (the wayfarer stands on
+    // row 5); the tree posts at columns 12 and 18 still close the corners.
+    if (gate == BGT_GATE_CHASM)
+        for (y = 6; y <= 7; ++y)
+            for (x = 13; x < 18; ++x)
+                room_tilemap[y][x] = gate;
 }
 
 void waygear_prepare_world_field(void) BANKED {

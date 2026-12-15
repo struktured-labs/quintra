@@ -25,6 +25,7 @@ from quintra_topology import (
     dungeon_predecessor, dungeon_size,
 )
 from quintra_vignettes import mute_vignettes
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -222,14 +223,41 @@ MAXWILL_OFFSET = 49
 MAXWILL_PRIOR_XP = (0, 120, 265, 410, 575, 750)
 
 
+# --build typical (#1268): per class, the stats a thorough run has on
+# entering each stage, from scripts/balance_stat_curve.py. None keeps the
+# guaranteed-only build every test fixture is made with.
+TYPICAL_BUILD: dict | None = None
+
+
+def load_typical_build(model_root: Path | None, header: Path | None) -> dict:
+    import balance_stat_curve as curve
+    res = curve.model(400, root=model_root, header=header)
+    return {CHAMPIONS.index(name): r["after_stage"] for name, r in res.items()}
+
+
+def apply_typical_build(pyboy: PyBoy, player: int, stage: int) -> None:
+    """Overwrite ATK/DEF/SPD/LCK and max MP with the model's median after
+    `stage` cleared stages. Max HP stays apply_prior_progression's (#1276)."""
+    if TYPICAL_BUILD is None or stage == 0:
+        return
+    row = TYPICAL_BUILD[pyboy.memory[player]][stage - 1]
+    pyboy.memory[player + 5] = int(row["atk"])
+    pyboy.memory[player + 6] = int(row["def"])
+    pyboy.memory[player + 7] = int(row["spd"])
+    pyboy.memory[player + 8] = int(row["lck"])
+    pyboy.memory[player + 3] = pyboy.memory[player + 4] = int(row["mp"])
+
+
 def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> None:
     """Model the guaranteed build curve earned before this stage.
 
     A real boss gives one of three class-attuned combat relics.  The fixed
     PowerStone/Swift Fang/VampSigil cycle is intentionally representative,
     deterministic, and never stronger than collecting the same live drops.
-    Every Colossus also leaves an Iron Heart (#207): +2 max HP, capped at
-    HP_CAP.  Passive relics coalesce in the Pack, one slot per id, in
+    Max HP comes from secrets (#1276): one heart container (an Iron Heart,
+    +2 max HP, capped at HP_CAP) found a region, the first by the third
+    stage, i.e. after 2, 5 and 8 cleared stages, as run_init.c's stage warp
+    models it.  Passive relics coalesce in the Pack, one slot per id, in
     pickup order (relic, then heart), as apply_item_effects() stores them.
     """
     rewards = (22, 27, 29)
@@ -252,7 +280,8 @@ def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> N
     pack = []
     for i in range(stage):
         item = rewards[i % len(rewards)]
-        for held in (item, IRON_HEART):
+        heart = i in (1, 4, 7)
+        for held in (item, IRON_HEART) if heart else (item,):
             if held not in pack:
                 pack.append(held)
         if item == 22:  # PowerStone: +1 ATK
@@ -260,10 +289,10 @@ def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> N
         elif item == 27:  # Swift Fang: +1 ATK, +1 SPD
             atk = min(15, atk + 1)
             spd = min(9, spd + 1)
-        else:  # VampSigil: +1 ATK, +1 max HP
+        else:  # VampSigil: +1 ATK (no max HP since #1276)
             atk = min(15, atk + 1)
-            hp_max = min(HP_CAP, hp_max + 1)
-        hp_max = min(HP_CAP, hp_max + 2)  # the Colossus's Iron Heart
+        if heart:
+            hp_max = min(HP_CAP, hp_max + 2)  # a secret's Iron Heart
     for k, held in enumerate(pack):
         pyboy.memory[player + 24 + k] = held
     pyboy.memory[player + 1] = hp_max
@@ -735,6 +764,7 @@ def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
     pyboy.memory[rs + 25] = 0
     pyboy.memory[rs + 26] = 1 if difficulty == "easy" else 0
     apply_prior_progression(pyboy, rs, player, stage)
+    apply_typical_build(pyboy, player, stage)
     for i in range(32):
         entity = entities + i * 28
         if pyboy.memory[entity] == 2:
@@ -793,8 +823,8 @@ def marked_gate_visible(pyboy: PyBoy) -> bool:
     wide-room door can sit past column 19 (#205).
     """
     base = 0x9C00 if pyboy.memory[0xFF40] & 0x08 else 0x9800
-    visible = [pyboy.memory[base + y * 32 + x]
-               for y in range(32) for x in range(32)]
+    # Bank 0 explicitly: the game's VBK may sit on attributes mid-upload.
+    visible = vram(pyboy, 0, base, base + 32 * 32)
     return all(tile in visible for tile in range(
         BGT_BOSS_GATE_L, BGT_BOSS_GATE_L + 4))
 
@@ -890,7 +920,6 @@ def verify_state(rom: Path, addrs: dict[str, int], path: Path,
         checks["full_mp"] = pyboy.memory[player + 4] == pyboy.memory[player + 3]
         checks["sigil"] = bool((pyboy.memory[rs + 23]
                                  | pyboy.memory[rs + 24] << 8) & (1 << stage))
-        pyboy.memory[0xFF4F] = 0
         # A spatial dungeon can approach its last snake cell from either of
         # two reciprocal edges. Verify the complete projected seal anywhere
         # on the visible BG rather than assuming every threshold is north.
@@ -922,6 +951,12 @@ def verify_state(rom: Path, addrs: dict[str, int], path: Path,
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, default=DEFAULT_ROM)
+    parser.add_argument("--build", choices=("guaranteed", "typical"), default="guaranteed",
+                        help="typical: the stat model's median build per stage (#1268)")
+    parser.add_argument("--model-root", type=Path,
+                        help="source tree the stat model reads (default: this one)")
+    parser.add_argument("--model-header", type=Path,
+                        help="stat_curve.h for a tree that has none (main before #1268)")
     parser.add_argument("--out", type=Path, default=ROOT / "tmp/stage-states")
     parser.add_argument("--stage", type=int, action="append", dest="stages",
                         help="human stage number (1 through 9); repeatable")
@@ -932,6 +967,9 @@ def main() -> None:
     args = parser.parse_args()
     args.rom = args.rom.resolve()
     select_rom_topology(args.rom)
+    if args.build == "typical":
+        global TYPICAL_BUILD
+        TYPICAL_BUILD = load_typical_build(args.model_root, args.model_header)
     stages = args.stages or list(range(1, 10))
     difficulties = args.difficulty or ["normal", "easy"]
     champions = args.champion or list(CHAMPIONS)

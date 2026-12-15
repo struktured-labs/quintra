@@ -70,7 +70,11 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;
     // rooms keep the glass cannon's price. #936: Vespine too, whose stinger
     // must close to a Colossus that her room relief (fight_body_share) skips.
-    if (player.class_id == 2 || player.class_id == 4) v = (u16)((v * 3u) >> 2);
+    // #1260: Sauran too at the Void Lord (stage 9) only: its Tail Spike lane
+    // holds it beside the 36 px body: 3 of 8 Normal deaths against the
+    // pack's 0-1, 17 touches at 2.59 HP (#1253, after the pilot fix #1258).
+    if (player.class_id == 2 || player.class_id == 4
+        || (player.class_id == 1 && stage == 8)) v = (u16)((v * 3u) >> 2);
     // #957: Corvin and Picsean lose the stage-2 serpent's damage race (43 and
     // 45 of 48 seeded fights at 27); there they keep 67% and 60% of it.
     if (stage == 1 && (player.class_id == 2 || player.class_id == 3))
@@ -160,7 +164,14 @@ u8 fight_gameover_record(void) BANKED {
     // where the hero fell; it is false once the Colossus is beaten. Every
     // room entry writes the suspend save and nothing saves mid-fight, so the
     // kept save is the arena door (Normal and Easy).
-    if (run_state_is_boss_room()) return FIGHT_CHECKPOINT;
+    // Hexa Dragmar's sanctum is the same kind of fight (#1300): its entry
+    // writes the suspend save with RUN_HEXA_SANCTUM_BIT set, and room_enter
+    // rebuilds the sanctum from exactly this condition, so CONTINUE retries
+    // the fight instead of the whole run ending with it.
+    if (run_state_is_boss_room()
+        || ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
+            && run_state.bosses_beaten == BOSSES_TO_WIN))
+        return FIGHT_CHECKPOINT;
     sram_clear_run();   // run over -> suspend save dies with it
     return sram_meta_record(run_state.score, 0, run_state.run_timer);
 }

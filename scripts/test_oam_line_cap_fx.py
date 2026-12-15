@@ -29,6 +29,19 @@ Two arms, reading hardware OAM (0xFE00) every frame:
              * the hiding is shared: every FX is drawn on some frames and no
                FX stays hidden more than MAX_RUN frames in a row;
              * no meaningful lag: loop frames within LAG_TOLERANCE of off.
+  stale    a live large boss that is off screen, on the stage-1 first room:
+           every build, before the entities draw, a slot holds an active
+           Stone Sentinel boss without EF_ON_SCREEN and large_boss_index
+           names it, with large_boss_oam_base/rows left at 4 and 6 as an
+           earlier on-screen build left them; large_boss_draw draws nothing
+           then. At oam_cap_end shadow OAM is set to the lane1 QA sweep's
+           frame (stage-5 Hydra off the left edge, room 110,
+           normal-vespine-s5-sanctuary f1846): the hero, a boss bar in 4..7
+           and nine shots and sparks in 8..16, 11 on one line. A grid kept
+           at 4 un-charges each row start's band by 4 (it takes a row to be
+           4 OBJs on one y), so the line read as under 10 and nothing was
+           hidden. The control runs the same frame with the pass off: it
+           must hold 11. Capped: at most 10 on every line.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" --with pillow python scripts/test_oam_line_cap_fx.py
@@ -64,6 +77,13 @@ def addr(name: str) -> int:
 
 EN, PL, OFF, LOOP = (addr(n) for n in (
     "_entities", "_player", "_oam_cap_lines_off", "_loop_frame_counter"))
+LB_INDEX, LB_BASE, LB_ROWS = (addr(n) for n in (
+    "_large_boss_index", "_large_boss_oam_base", "_large_boss_oam_rows"))
+STALE_SLOT = 20          # emptied every crowd frame: never on screen
+
+
+def full_addr(name: str) -> int:
+    return int(re.search(rf"DEF {name} 0x([0-9A-Fa-f]+)", NOI).group(1), 16)
 
 
 def oam(mem):
@@ -191,6 +211,53 @@ def crowd(capped: bool) -> dict:
     return res
 
 
+# Shadow OAM at the sweep's frame: (y, x, tile, attr) for cells 0..16.
+STALE_OAM = [(45, 80, 176, 1), (45, 88, 177, 1), (53, 80, 178, 1), (53, 88, 179, 1),
+             (18, 132, 245, 12), (18, 140, 246, 12), (18, 148, 248, 12), (18, 156, 250, 12),
+             (54, 16, 209, 3), (56, 18, 209, 3), (58, 17, 209, 3), (59, 15, 209, 3),
+             (59, 13, 209, 3), (57, 12, 209, 3), (55, 12, 209, 3), (53, 14, 209, 3),
+             (59, 14, 33, 21)]
+
+
+def stale_boss(capped: bool) -> dict:
+    pb = boot_room()
+    mem = pb.memory
+    shadow, gen_lo, high = (addr(n) for n in (
+        "_shadow_OAM", "_oam_cap_gen_lo", "_entity_oam_high"))
+
+    def boss(_ctx):
+        ep = EN + STALE_SLOT * 28
+        for b in range(28):
+            mem[ep + b] = 0
+        mem[ep], mem[ep + 1] = 2, 0x01              # ENT_ENEMY, active, off screen
+        mem[ep + 14] = 40
+        mem[ep + 17], mem[ep + 19], mem[ep + 20] = 1, 4, 1   # sentinel, 4x6, boss
+        mem[LB_INDEX], mem[LB_BASE], mem[LB_ROWS] = STALE_SLOT, 4, 6
+
+    def frame(_ctx):
+        for i in range(40):
+            cell = STALE_OAM[i] if i < len(STALE_OAM) else (0, 0, 0, 0)
+            for k in range(4):
+                mem[shadow + i * 4 + k] = cell[k]
+        mem[gen_lo], mem[high] = 8, len(STALE_OAM)
+        mem[OFF] = 0 if capped else 1
+
+    for name, fn in (("_entity_draw_all", boss), ("_oam_cap_end", frame)):
+        a = full_addr(name)
+        pb.hook_register(a >> 16, a & 0xFFFF, fn, None)
+    res = {"max": 0, "over": 0, "frames": 0}
+    for f in range(60):
+        pb.tick()
+        if f < SETTLE:
+            continue
+        m = line_max(oam(mem))
+        res["frames"] += 1
+        res["max"] = max(res["max"], m)
+        res["over"] += m > 10
+    pb.stop(save=False)
+    return res
+
+
 def main() -> int:
     fails: list[str] = []
     off, on = crowd(False), crowd(True)
@@ -213,6 +280,14 @@ def main() -> int:
         fails.append(f"crowd: an FX stayed hidden {on['fx_max_run']} frames in a row")
     if on["loops"] < off["loops"] * (1 - LAG_TOLERANCE):
         fails.append(f"lag: {on['loops']} loop frames on vs {off['loops']} off")
+    s_off, s_on = stale_boss(False), stale_boss(True)
+    print(f"  stale large boss off: worst line {s_off['max']}, {s_off['over']}/{s_off['frames']} over; "
+          f"on: worst line {s_on['max']}, {s_on['over']} over")
+    if s_off["max"] < 11:
+        fails.append(f"stale control: the sweep's frame held {s_off['max']} with the pass off")
+    if s_on["over"]:
+        fails.append(f"stale: an undrawn large boss kept its grid, {s_on['over']} frames over 10 "
+                     f"(worst {s_on['max']})")
     if REPRO.exists():
         repro_fails, note = repro_arm()
         print(f"  {note}")

@@ -20,32 +20,107 @@ tile lookup without a far call, the spiral row pointer) give 1.44 / 1.18.
 #1158's every-build line cap takes main to 1.48 / 1.20; the SM83 spiral
 step and room_tick's hostile sweep in bank 38 (#1159) give 1.35 / 1.18,
 and room_tile_at_px in SM83 1.32 / 1.16. #1075 closed there: the rest is a
-long tail of already-tuned code (see its follow-up issue). FIGHT_MAX is the
-best measurement rounded up to the printed precision, so a slowdown fails
-it; lower it as cuts land.
-When a fight pass fits one frame, tighten test_oam_post_defeat's carve-out.
+long tail of already-tuned code. Those numbers are Wolfkin's, the hero the
+default class-select cursor picks.
+
+#1166 measures every hero: class select's cursor is set to the hero at the
+confirming A, which adds no frames, so each run starts on the same clock.
+Its exact cuts (#1199, #1200, #1203, #1208, #1209) leave Wolfkin at 1.29 /
+1.15 and the others at 1.04-1.08 / 1.08-1.09. The second round (spiral
+shots placed only when their age moves them, the player shot's move and
+inert-tile test, the step check's shared cells, the blade's inert probes,
+the Colossus box without a far call, and the Law Lock maze no longer solved
+by an A press after the kill) takes them to 1.20 / 1.03 and 1.01-1.03 /
+1.00-1.01, every loop pass state-identical to main.
+
+#1257 measures each hero at start phases 0/2/3/4 (PHASES, 20 runs on a
+pool of QUINTRA_ARENA_JOBS, default 4) and pins the worst: one phase was
+luck, and a PR with no per-pass cost could flip it. Lower a hero's pins as
+cuts land, from the worst phase the test prints. When a fight pass fits one frame, tighten test_oam_post_defeat's
+carve-out.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" --with pillow python scripts/test_arena_frame_time.py
 """
 import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_boss_identity import enter_boss, ROM, PL, addr  # noqa: E402
+import test_boss_identity as tbi  # noqa: E402
+from test_boss_identity import ROM, PL, addr  # noqa: E402
 from quintra_pass_input import PassInput  # noqa: E402
 
 LBI = addr("_large_boss_index")
+CURSOR = addr("_class_select_cursor")
 FIGHT_PASSES = 600
 KILL_PASS = 700
 POST_PASSES = 300
-FIGHT_MAX = 1.33          # frames a fight pass (main 1.71, #1158 1.48, #1075 1.32)
-POST_MAX = 1.24           # frames a pass after the kill (main 1.21, #1075 1.18)
+# #1257: each pin is checked at several start phases, idle frames between
+# reaching the arena and the run. Inputs are keyed to passes, but where a
+# pass ends against VBlank is not, so one phase is luck: on main f96ab60f the
+# same ROM read Wolfkin post 1.153 / 1.153 / 1.180 / 1.200 at 0-3 idle
+# frames, and a PR that added one far call at room entry (no per-pass cost)
+# moved phase 0 from 1.15 to 1.18. One idle frame changes nothing (the first
+# tick is absorbed), so the phases are 0, 2, 3 and 4. Further out the fight
+# itself changes (Vespine at 6 kills on pass 1086, not 769), which is no
+# longer the same run. A pin holds the worst of these phases.
+PHASES = (0, 2, 3, 4)
+JOBS = int(os.environ.get("QUINTRA_ARENA_JOBS", "4"))
+# Per hero (#1166), (fight max, post max) in frames a pass: the WORST of
+# PHASES (#1257), rounded up to two decimals, plus 0.01.
+# Measured (fight / post) on main 5e13b1f0: Wolfkin 1.292 / 1.153, Sauran
+# 1.078 / 1.087, Corvin 1.082 / 1.090, Picsean 1.042 / 1.093, Vespine
+# 1.070 / 1.080, at phase 0 only. #1166's second round of exact cuts (#1252)
+# took phase 0 to Wolfkin 1.203 / 1.030, Sauran 1.028 / 0.997, Corvin
+# 1.013 / 1.007, Picsean 1.018 / 1.007, Vespine 1.022 / 0.997. Worst of
+# phases 0/2/3/4 on main 016238a0: Wolfkin 1.207 / 1.070 (post 1.030,
+# 1.050, 1.070, 1.070), Sauran 1.030 / 0.997, Corvin 1.020 / 1.007,
+# Picsean 1.018 / 1.007, Vespine 1.027 / 0.997. Only Wolfkin's post pin
+# moves (1.04 -> 1.08): phase 0 was its luckiest.
+# Wolfkin's melee carries the most work: each stab segment is its own shot
+# (placement, tile probes, the cut list and the Colossus box).
+HEROES = [
+    ("Wolfkin", 1.22, 1.08),
+    ("Sauran", 1.04, 1.01),
+    ("Corvin", 1.03, 1.02),
+    ("Picsean", 1.03, 1.02),
+    ("Vespine", 1.04, 1.01),
+]
 
 
-def main():
-    pb, boss = enter_boss(3, keep_open=True)
+def enter_as(cid):
+    """enter_boss(3) with class-select's cursor on cid at the confirming A.
+    Setting the cursor adds no frames, so every hero's run starts on the
+    same clock (and seed) as the default Wolfkin run."""
+    real = tbi.PyBoy
+
+    class Picker(real):
+        armed = True
+
+        def button(self, b, *a, **k):
+            if b == "a" and Picker.armed:
+                Picker.armed = False
+                self.memory[CURSOR] = cid
+            return super().button(b, *a, **k)
+
+    tbi.PyBoy = Picker
+    try:
+        return tbi.enter_boss(3, keep_open=True)
+    finally:
+        tbi.PyBoy = real
+
+
+def measure(cid, phase=0):
+    """(fight, post, down) frames a pass for hero cid, after `phase` idle
+    frames in the arena before the run, or a failure string."""
+    pb, boss = enter_as(cid)
+    for _ in range(phase):
+        pb.tick()
     mem = pb.memory
+    if mem[PL] != cid:
+        pb.stop(save=False)
+        return f"class select gave class {mem[PL]}, not {cid}"
     st = {"frame": 0, "frame_at": {}, "down": None}
 
     def on_pass(n):
@@ -65,25 +140,52 @@ def main():
         st["frame"] += 1
     pb.stop(save=False)
 
-    fails = []
     fa = st["frame_at"]
     if st["down"] is None or drive.n <= st["down"] + POST_PASSES:
-        print(f"FAIL: the 1-HP Colossus did not fall and leave {POST_PASSES} passes "
-              f"(down at pass {st['down']}, {drive.n} passes)")
-        sys.exit(1)
+        return (f"the 1-HP Colossus did not fall and leave {POST_PASSES} passes "
+                f"(down at pass {st['down']}, {drive.n} passes)")
     fight = (fa[FIGHT_PASSES] - fa[0]) / FIGHT_PASSES
     post = (fa[st["down"] + POST_PASSES] - fa[st["down"]]) / POST_PASSES
-    print(f"[arena-frame-time] fight {fight:.2f} frames a pass ({FIGHT_PASSES} passes), "
-          f"post {post:.2f} ({POST_PASSES} passes after the fall at pass {st['down']})")
-    if fight > FIGHT_MAX:
-        fails.append(f"fight passes take {fight:.2f} frames (max {FIGHT_MAX})")
-    if post > POST_MAX:
-        fails.append(f"post-defeat passes take {post:.2f} frames (max {POST_MAX})")
+    return fight, post, st["down"]
+
+
+def _measure_job(job):
+    cid, phase = job
+    return cid, phase, measure(cid, phase)
+
+
+def main():
+    jobs = [(cid, phase) for cid in range(len(HEROES)) for phase in PHASES]
+    # One PyBoy per job, JOBS at a time (each ~150 MB).
+    with ProcessPoolExecutor(max_workers=JOBS) as pool:
+        results = list(pool.map(_measure_job, jobs))
+    fails = []
+    for cid, (name, fight_max, post_max) in enumerate(HEROES):
+        runs = [(phase, r) for c, phase, r in results if c == cid]
+        bad = [f"{name} phase {phase}: {r}" for phase, r in runs if isinstance(r, str)]
+        if bad:
+            fails += bad
+            continue
+        for phase, (fight, post, down) in runs:
+            print(f"[arena-frame-time] {name} phase {phase}: fight {fight:.3f}, "
+                  f"post {post:.3f} (fall at pass {down})")
+        fight, f_phase = max((r[0], phase) for phase, r in runs)
+        post, p_phase = max((r[1], phase) for phase, r in runs)
+        print(f"[arena-frame-time] {name}: worst fight {fight:.3f} frames a pass "
+              f"(phase {f_phase}, {FIGHT_PASSES} passes, max {fight_max}), worst post "
+              f"{post:.3f} (phase {p_phase}, {POST_PASSES} passes after the fall, "
+              f"max {post_max})")
+        if fight > fight_max:
+            fails.append(f"{name}: fight passes take {fight:.3f} frames at phase "
+                         f"{f_phase} (max {fight_max})")
+        if post > post_max:
+            fails.append(f"{name}: post-defeat passes take {post:.3f} frames at phase "
+                         f"{p_phase} (max {post_max})")
     for f in fails:
         print("FAIL:", f)
     if fails:
         sys.exit(1)
-    print("PASS: test_arena_frame_time")
+    print(f"PASS: test_arena_frame_time ({len(HEROES)} heroes x phases {PHASES})")
 
 
 if __name__ == "__main__":

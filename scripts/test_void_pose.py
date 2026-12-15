@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Void Lord shows a bank-1 collapsed pose before its existing blink."""
+from quintra_vram import vram
 from test_boss_identity import enter_boss
 
 
@@ -35,11 +36,9 @@ def main():
     assert bits == {0, 8}, f"both poses must appear, saw {sorted(bits)}"
 
     pb.memory[0xFF40] &= 0x7F
-    pb.memory[0xFF4F] = 0
-    idle = bytes(pb.memory[0x8000 + 40 * 16:0x8000 + 56 * 16])
-    pb.memory[0xFF4F] = 1
-    blink = bytes(pb.memory[0x8000 + 128 * 16:0x8000 + 144 * 16])
-    forbidden = bytes(pb.memory[0x8000 + 40 * 16:0x8000 + 56 * 16])
+    idle = bytes(vram(pb, 0, 0x8000 + 40 * 16, 0x8000 + 56 * 16))
+    blink = bytes(vram(pb, 1, 0x8000 + 128 * 16, 0x8000 + 144 * 16))
+    forbidden = bytes(vram(pb, 1, 0x8000 + 40 * 16, 0x8000 + 56 * 16))
     differ = sum(a != b for a, b in zip(idle, blink))
     pb.stop(save=False)
     assert differ > 32, f"bank-1 blink matches the idle upload ({differ} bytes)"
