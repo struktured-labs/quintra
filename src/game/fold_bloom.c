@@ -385,3 +385,11 @@ void fold_star_sleep_sweep(void) BANKED {
         if (e->ai_data[5] & FOLD_LASING) fold_laser_abort(e);
     }
 }
+
+// A star killed mid-bloom (#1290) left every painted tendril cell on the
+// map: entity_kill ended only a laser. Both aborts repaint every cell their
+// effect can reach, so they work at any phase and fractal level.
+void fold_star_kill_cleanup(entity_t *e) BANKED {
+    if (e->ai_data[5] & FOLD_BLOOMING) fold_bloom_abort(e);
+    if (e->ai_data[5] & FOLD_LASING) fold_laser_abort(e);
+}

@@ -24,5 +24,8 @@ void fold_bloom_abort(entity_t *e) BANKED;
 // After a wide room's camera-sector refresh: every Fold Star that fell
 // asleep (EF_ON_SCREEN clear) ends its bloom and its laser (#1093).
 void fold_star_sleep_sweep(void) BANKED;
+// entity_kill on a Fold Star: end its bloom and its laser (#1290), at any
+// phase and fractal level, so no tendril or lane cell outlives the star.
+void fold_star_kill_cleanup(entity_t *e) BANKED;
 
 #endif

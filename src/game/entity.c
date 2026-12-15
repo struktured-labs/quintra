@@ -119,11 +119,13 @@ void entity_kill(u8 idx) {
         if (entities[idx].ai_data[0] == ENEMY_VAULT_HAND
             && entities[idx].ai_data[2] == 3)
             vault_hand_holding = 0;
-        /* A Fold Star is open to hits while it fires (#263): put its
-           lanes back to the room's tiles. */
+        /* A Fold Star can die while it fires (#263) or blooms (#1290).
+           Shots bounce off a bloom, but room mechanics (a ford's current,
+           a churn, the crux) remove bodies whatever their phase: put its
+           lanes and tendril cells back to the room's tiles. */
         if (entities[idx].ai_data[0] == ENEMY_FOLD_STAR
-            && (entities[idx].ai_data[5] & FOLD_LASING))
-            fold_laser_abort(&entities[idx]);
+            && (entities[idx].ai_data[5] & (FOLD_LASING | FOLD_BLOOMING)))
+            fold_star_kill_cleanup(&entities[idx]);
         if (entity_enemy_count)
             entity_enemy_count--;
     }
