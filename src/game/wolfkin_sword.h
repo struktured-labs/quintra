@@ -47,6 +47,11 @@ u8   wolfkin_sword_fire(u8 dir, u8 slash, u8 damage) BANKED;
 void wolfkin_sword_try_fire(u8 keys, u8 atk, u8 weapon_dmg,
     u8 weapon_rate, u8 muted) BANKED;
 void wolfkin_sword_update(entity_t *e) BANKED;
+// #1166: a stab segment's frame (wolfkin_stab.c, bank 43);
+// wolfkin_sword_update hands every stab segment to it.
+void wolfkin_stab_update(entity_t *e) BANKED;
+#define WOLFKIN_STAB_SEGS 4   /* cardinal stab: pommel .. fang tip */
+#define WOLFKIN_DIAG_SEGS 3   /* diagonal stab: hilt, blade, tip */
 u8   wolfkin_sword_already_hit(u8 enemy_idx) BANKED;
 void wolfkin_sword_mark_hit(u8 enemy_idx) BANKED;
 u8   wolfkin_sword_live(const entity_t *e) BANKED;
