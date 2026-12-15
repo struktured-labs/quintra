@@ -56,7 +56,8 @@
 
 // Body ids (the tables in boss_arena.c).
 #define ARENA_BODY_TEST 0   // a core, a far arm and a tail; tests only
-#define ARENA_BODY_COUNT 1
+#define ARENA_BODY_FREE 1   // the consumer owns its parts (Hexa Dragmar)
+#define ARENA_BODY_COUNT 2
 
 // Part flags.
 #define PART_HURT  0x01   // player shots strike it (damage goes to the anchor)
@@ -64,7 +65,8 @@
 
 // Arena ids (the tables in boss_arena.c).
 #define ARENA_GENERIC   0   // hero follow, full bounds; test and fallback
-#define ARENA_COUNT     1
+#define ARENA_HEXA      1   // Hexa Dragmar's sanctum, phases = hexa_phase
+#define ARENA_COUNT     2
 
 // Phase lock flags.
 #define ARENA_LOCK_X    0x01
@@ -88,6 +90,14 @@ void boss_arena_camera_tick(void) BANKED;
 // keeps running; a consumer may still clear it for an untargetable window. A hit's damage goes to the anchor;
 // ARENA_HIT_PART names the part for the consumer.
 // Requires a giant anchor (ENEMY_STONE_SENTINEL, ai_data[3] & 1); else no-op.
+//
+// ARENA_BODY_FREE (step 4) is a body whose parts its consumer owns: it is
+// NOT bound to large_boss_index, so none of the table body's dispatch runs;
+// the consumer keeps its own hit, touch and draw hooks (Hexa's predate the
+// engine and are world-space), keeps its anchor's EF_ON_SCREEN set (the
+// sector visibility pass keys on large_boss_index), and calls
+// boss_arena_cue_draw from its draw. The engine gives it the camera, the
+// cues, and an anchor the motion code's visibility refresh leaves alone.
 void boss_arena_body_begin(u8 slot, u8 body_id) BANKED;
 void boss_arena_body_end(void) BANKED;
 // Draws the live parts from `oam` with the camera subtracted, cells out of
@@ -104,10 +114,13 @@ u8 boss_arena_touches_player(void) BANKED;
 // it, cleared once the point comes into view or the frames run out. Returns
 // 1 when the point is out of view (the cue is shown), so a consumer can
 // hold an attack that starts off-screen for ARENA_CUE_MIN_WARN frames.
-// Cues are drawn by the part body (boss_arena_body_draw); with none live,
-// or both cue slots busy, nothing is shown and 0 is returned.
+// Cues are drawn by the part body (boss_arena_body_draw, or a free body's
+// own draw through boss_arena_cue_draw); with no body live, or both cue
+// slots busy, nothing is shown and 0 is returned.
 #define ARENA_CUE_MIN_WARN 30
 u8 boss_arena_cue(u8 wx, u8 wy, u8 frames, u8 flags) BANKED;
+// Draws the live cues from `oam`, short of `limit`; returns the next cell.
+u8 boss_arena_cue_draw(u8 oam, u8 limit) BANKED;
 // The cue arrows: right at OBJ 255 in VRAM bank 1, down at OBJ 255 in bank
 // 0. No room loads or draws either (the death screen, title, intro and
 // vignettes, which can, never run in a boss room); room_load_dynamic_fx_identity

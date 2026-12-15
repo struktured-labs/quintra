@@ -1,4 +1,4 @@
-#pragma bank 42
+#pragma bank 44
 // #1301: scrolling multi-screen boss arenas (see boss_arena.h).
 
 #include <gb/gb.h>
@@ -32,8 +32,19 @@ static const arena_phase_t generic_phases[3] = {
     { 0, 255, 0, 255, 0,            1, 2 },
 };
 
+// ARENA_HEXA, one phase per hexa_phase: the hero followed while the limbs
+// cycle (0, 1), then the core pulled half into frame for the convergence
+// (2). The sanctum is one screen today (160x128), where every phase holds
+// the camera at 0; a larger sanctum (#1300) scrolls by these rules.
+static const arena_phase_t hexa_phases[3] = {
+    { 0, 255, 0, 255, 0, 0, 2 },
+    { 0, 255, 0, 255, 0, 0, 2 },
+    { 0, 255, 0, 255, 0, 1, 2 },
+};
+
 static const arena_def_t arenas[ARENA_COUNT] = {
     { 3, generic_phases },
+    { 3, hexa_phases },
 };
 
 // The hero's top-left that puts it at the view centre (as the plain follow).
@@ -132,6 +143,7 @@ static const arena_part_t test_parts[3] = {
 
 static const arena_body_t bodies[ARENA_BODY_COUNT] = {
     { 3, test_parts },
+    { 0, 0 },          // ARENA_BODY_FREE: its consumer owns the parts
 };
 
 static u8 body_anchor_ok(void) {
@@ -150,22 +162,22 @@ void boss_arena_body_begin(u8 slot, u8 body_id) BANKED {
     ARENA_BODY = (u8)(body_id + 1);
     ARENA_PART_LIVE = 0xFF;
     ARENA_HIT_PART = 0xFF;
+    entities[slot].flags |= EF_ON_SCREEN;
+    if (body_id == ARENA_BODY_FREE) return;
     large_boss_index = slot;
     large_boss_oam_base = 255;     // no 6x4 grid for the line cap to charge
-    entities[slot].flags |= EF_ON_SCREEN;
 }
 
 void boss_arena_body_end(void) BANKED {
+    // A free body never took the large-boss identity.
+    if (ARENA_BODY != (u8)(ARENA_BODY_FREE + 1)) large_boss_index = 255;
     ARENA_BODY = 0;
-    large_boss_index = 255;
 }
 
 static const arena_body_t *live_body(void) {
     if (!ARENA_BODY || ARENA_BODY > ARENA_BODY_COUNT) return 0;
     return &bodies[ARENA_BODY - 1];
 }
-
-static u8 cue_draw(u8 oam);
 
 u8 boss_arena_body_draw(u8 oam) BANKED {
     const arena_body_t *b = live_body();
@@ -207,7 +219,7 @@ u8 boss_arena_body_draw(u8 oam) BANKED {
             }
         }
     }
-    return cue_draw(oam);
+    return boss_arena_cue_draw(oam, entity_oam_cap);
 }
 
 static u8 part_box(const arena_part_t *pt, const entity_t *e,
@@ -291,7 +303,7 @@ u8 boss_arena_cue(u8 wx, u8 wy, u8 frames, u8 flags) BANKED {
     return 1;
 }
 
-static u8 cue_draw(u8 oam) {
+u8 boss_arena_cue_draw(u8 oam, u8 limit) BANKED {
     u8 n;
     for (n = 0; n < ARENA_CUES; ++n) {
         u8 *c = ARENA_CUE(n);
@@ -315,7 +327,7 @@ static u8 cue_draw(u8 oam) {
         if (py < 0) py = 0;
         else if (py > ROOM_VIEW_H_PX - 8) py = ROOM_VIEW_H_PX - 8;
         if (!(entity_anim_counter & 4)) continue;     // blink
-        if (oam >= entity_oam_cap) break;
+        if (oam >= limit) break;
         shadow_OAM[oam].y = (u8)(py + 16);
         shadow_OAM[oam].x = (u8)(px + 8);
         shadow_OAM[oam].tile = ARENA_CUE_TILE;

@@ -306,6 +306,15 @@ void hexa_sanctum_enter(void) BANKED {
             e->hp = rush_colossus_hp(HEXA_STAGE, 255);
             e->ai_data[6] = e->hp;
         }
+        // #1301 step 4: the sanctum runs on the arena engine. Its camera
+        // phases follow hexa_phase, the core is the focus, and the body is
+        // a free one (Hexa keeps its own world-space limb hooks) whose
+        // anchor stays live off-screen and which shows the threat cues.
+        // At today's one-screen size every phase holds the camera at 0.
+        boss_arena_begin(ARENA_HEXA);
+        boss_arena_set_focus(idx);
+        boss_arena_body_begin(idx, ARENA_BODY_FREE);
+        boss_arena_cue_tiles_load();
     }
     for (i = 0; i < 5; ++i) {
         hexa_limb_state[i] = HEXA_LIMB_IDLE;
@@ -548,6 +557,16 @@ static void limb_tick(u8 i) {
         hexa_limb_state[i] = HEXA_LIMB_TELEGRAPH;
         hexa_limb_timer[i] = tele_len[i];
         limb_burst[i] = 0;
+        // A limb winding up out of view is cued at the view's edge, and its
+        // telegraph lasts at least the engine's minimum warning (#1301).
+        // The cue outlives the longest telegraph the shunt can stretch
+        // (30 + 30) and clears early once the limb is in view. A one-screen
+        // sanctum has nothing out of view, so it skips the far call.
+        if ((room_world_width > ROOM_VIEW_W_PX || room_world_height > ROOM_VIEW_H_PX)
+            && boss_arena_cue((u8)(limb_x[i] + 8), (u8)(limb_y[i] + 8),
+                           (u8)(ARENA_CUE_MIN_WARN + 30), 0)
+            && hexa_limb_timer[i] < ARENA_CUE_MIN_WARN)
+            hexa_limb_timer[i] = ARENA_CUE_MIN_WARN;
         return;
     }
     if (hexa_limb_state[i] == HEXA_LIMB_TELEGRAPH) {
@@ -591,6 +610,7 @@ static void phase_tick(entity_t *e) {
         attack_noise(1);
         room_shake(1, 16);
         hexa_bg_set_phase(hexa_phase, hexa_spotlight_limb);
+        boss_arena_set_phase(hexa_phase);
     }
     if (roar_timer) roar_timer--;
 }
@@ -630,6 +650,11 @@ void hexa_boss_tick(entity_t *e) BANKED {
     if (!hexa_boss_active || !e) return;
     e->x = 72;
     e->y = 40;
+    // The core is live wherever the arena camera is (#1301): this tick runs
+    // after the camera's visibility pass and before combat, so a limb out
+    // of view is still struck. (A free arena body's consumer keeps its
+    // anchor live; the shared visibility pass stays as it was.)
+    e->flags |= EF_ON_SCREEN;
     fight_clock++;
     half_tick ^= 1;
     phase_tick(e);
