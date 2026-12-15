@@ -98,6 +98,7 @@ RUNE_N=$(awk '/DEF _room_rune_count / {print $3}' "$NOI")
 RUNE_X=$(awk '/DEF _room_rune_x / {print $3}' "$NOI")
 RUNE_Y=$(awk '/DEF _room_rune_y / {print $3}' "$NOI")
 GLITCH=$(awk '/DEF _room_row_phrase / {print $3}' "$NOI")
+RUNE_PITCH=$(awk '/DEF _room_rune_pitch / {print $3}' "$NOI")
 mkdir -p "$(dirname "$OUT")"
 mkdir -p "$TRIAL_DIR"
 # An endurance matrix can outlive a `make` in the same tree. Pin every trial to
@@ -190,6 +191,7 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_RUNE_LIT_ADDR="$RUNE_LIT" \
         QUINTRA_RUNE_N_ADDR="$RUNE_N" QUINTRA_RUNE_X_ADDR="$RUNE_X" \
         QUINTRA_RUNE_Y_ADDR="$RUNE_Y" QUINTRA_GLITCH_ADDR="$GLITCH" \
+        QUINTRA_RUNE_PITCH_ADDR="$RUNE_PITCH" \
         QUINTRA_BOT_RUN="$run" QUINTRA_BOT_CLASS="$class" \
         QUINTRA_BOT_RESUME_STATE="$RESUME_STATE" \
         QUINTRA_BOT_TARGET_FRAME="$TARGET_FRAME" \

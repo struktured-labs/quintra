@@ -5,6 +5,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/puzzle.h"
+#include "game/glitch_tiles.h"
 #include "game/puzzle_layout.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -195,11 +196,15 @@ void rune_row_prepare(u8 bit, u8 mix) BANKED {
     } else {
         row_echo_start(20);
     }
+    // #1346: corrupted decoy plates on an unsolved row (glitch_tiles.c).
+    glitch_lattice_prepare(run_state.bosses_beaten, mix, solved);
 }
 
 void rune_row_tick(u8 tx, u8 ty) BANKED {
     u8 touched = 0xFF;
-    u8 on = row_standing_on_plate(tx, ty, &touched);
+    u8 on;
+    if (LGLITCH_LIVE) glitch_tick(tx, ty);
+    on = row_standing_on_plate(tx, ty, &touched);
     if (room_echo_mode != ECHO_IDLE) {
         if (on) row_contact = 1;
         return;
@@ -241,6 +246,9 @@ void rune_row_force_press(u8 tx, u8 ty) BANKED {
 }
 
 void puzzle_phase_switch_hit(u8 tx, u8 ty) BANKED {
+    // Only the four row plates are switches: a corrupted decoy (#1346)
+    // wears a note tile, and must never zap the gate from range.
+    if (!row_standing_on_plate(tx, ty, 0)) return;
     // An unsolved row must still be walked (or struck) note by note.
     // After the phrase has been earned this visit (or was already open),
     // lightning remains the remote close/reopen tool.
