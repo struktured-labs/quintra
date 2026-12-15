@@ -28,7 +28,6 @@
 
 #define ROULETTE_LOCK_FRAMES 20
 #define ROULETTE_MAX_FACES   6
-#define SPR_STATUS_STAR      229
 
 static u8 roulette_faces[ROULETTE_MAX_FACES];
 static u8 roulette_count;
@@ -663,23 +662,6 @@ void powerup_helpers_tick(void) BANKED {
         // Both lost: the power-up ends (spec: 20 s or both lost).
         powerup_ticks = 1;
     }
-}
-
-void powerup_confusion_stars(void) BANKED {
-    static u8 star_clock;
-    i16 cx, cy;
-    u8 ph;
-    if (free_slots() <= 3) return; // status FX cap of 3, leave a slot
-    star_clock++;
-    if (star_clock & 3) return;
-    cx = (i16)player.x + 4;
-    cy = (i16)player.y - 6;
-    ph = (u8)((star_clock >> 3) & 3);
-    // Orbit 8 px, 32-frame period, alternating palettes 6 and 5.
-    // Palette | 8: the status glyphs are VRAM bank 1 tiles, like every
-    // status_effect() spawn. Without the bit these drew bank-0 tile 229.
-    if (ph == 0) fx_spawn(SPR_STATUS_STAR, 6 | 8, cx + 8, cy, 8);
-    else if (ph == 2) fx_spawn(SPR_STATUS_STAR, 5 | 8, cx - 8, cy, 8);
 }
 
 static u8 shrine_reserved_cell(u8 cell) {

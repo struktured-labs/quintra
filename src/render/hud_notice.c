@@ -31,6 +31,7 @@
 #define HUD_NOTICE_STATMAX 0x77
 #define HUD_NOTICE_GUARD  0x76
 #define HUD_NOTICE_CURED 0x75
+#define HUD_NOTICE_TIRED HUD_STATUS_TIRED   // 0x74 with the status flag (#1293)
 #define HUD_NOTICE_QUEUE  6
 
 u8 hud_notice_ticks;
@@ -119,6 +120,12 @@ static u8 status_word(u8 status, u8 *row) {
         case QSTATUS_DISARM:
             row[0]=BGT_AREA_D; row[1]=BGT_AREA_I; row[2]=HUD_STATUS_S;
             row[3]=BGT_AREA_A; row[4]=BGT_AREA_R; row[5]=BGT_AREA_M; return 6;
+        case QSTATUS_SEAL:
+            row[0]=HUD_STATUS_S; row[1]=BGT_AREA_E; row[2]=BGT_AREA_A;
+            row[3]=BGT_AREA_L; row[4]=BGT_AREA_E; row[5]=BGT_AREA_D; return 6;
+        case HUD_NOTICE_TIRED:
+            row[0]=BGT_AREA_T; row[1]=BGT_AREA_I; row[2]=BGT_AREA_R;
+            row[3]=BGT_AREA_E; row[4]=BGT_AREA_D; return 5;
         case HUD_NOTICE_HUNGER:
             row[0]=BGT_AREA_H; row[1]=HUD_STATUS_U; row[2]=BGT_AREA_N;
             row[3]=BGT_AREA_G; row[4]=BGT_AREA_E; row[5]=BGT_AREA_R; return 6;
@@ -165,7 +172,7 @@ static u8 notice_palette(u8 kind, u8 amount) {
     if (value == HUD_NOTICE_MPFULL) return 6;
     if (value == HUD_NOTICE_HPFULL || value == HUD_NOTICE_GUARD) return 7;
     if (value == QSTATUS_SLOW || value == QSTATUS_STOP
-        || value == QSTATUS_HASTE) return 6;
+        || value == QSTATUS_HASTE || value == HUD_NOTICE_TIRED) return 6;
     palette_bg_load(5, notice_violet);
     return 5;
 }
@@ -385,7 +392,9 @@ void hud_show_stat_gain(u8 stat, u8 amount) BANKED {
 
 void hud_show_status(u8 status) BANKED {
     u8 kind;
-    if (status == QSTATUS_NONE || status >= QSTATUS_COUNT) return;
+    // #1293: HUD_STATUS_TIRED is not a slot kind but shares the card.
+    if (status == QSTATUS_NONE
+        || (status >= QSTATUS_COUNT && status != HUD_STATUS_TIRED)) return;
     kind = (u8)(HUD_NOTICE_STATUS | status);
     if (hud_notice_ticks) {
         if (notice_already_queued(kind)) return;

@@ -169,7 +169,8 @@ void dungeon_tools_draw_pack(void) BANKED {
 static u8 use_selected_tool(void) {
     u8 i;
     // An Antidote only spends itself on an actual Poison, Burn or Bleed.
-    if (selected_tool == TOOL_ANTIDOTE && !STATUS_PLAYER_DOT()) {
+    if (selected_tool == TOOL_ANTIDOTE && !STATUS_PLAYER_DOT()
+        && !STATUS_PLAYER_TIRED()) {
         sfx_play(SFX_HURT);
         return 1;
     }

@@ -494,7 +494,9 @@ def main():
     put16(pb, PL + 11, (pb.memory[surge + 7] - 8) & 0xFF)
     for _ in range(8):
         pb.tick()
-    assert pb.memory[surge] == 0, (
+    # #1293: the bought Surge hastes the hero, whose badge FX may take the
+    # freed slot at once, so check that the ware itself is gone.
+    assert not (pb.memory[surge] == 3 and pb.memory[surge + 12] == 143), (
         "purchased Surge remained in stock "
         f"player={list(pb.memory[PL + 9:PL + 18])} "
         f"ware={list(pb.memory[surge:surge + 26])}")

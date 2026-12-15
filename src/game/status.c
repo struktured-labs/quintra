@@ -93,9 +93,13 @@ u8 confusion_mode;   // shared with the filter in status_kind.c
 u8 confusion_streak;
 u16 confusion_immune;
 u8 disarm_immune;
+u8 player_tired;
 static u8 inversion_tie;
-static ppos_t bleed_last_x;
-static ppos_t bleed_last_y;
+// Bleed only asks "did the hero move this frame?": the low bytes answer
+// that exactly (no move covers 256 px), and the two bytes saved pay for
+// player_tired (#1293; WRAM sits at the stack floor).
+static u8 bleed_last_x;
+static u8 bleed_last_y;
 
 u8 status_player_palette_prop(void) BANKED {
     switch (player_status_kind) {
@@ -109,7 +113,8 @@ u8 status_player_palette_prop(void) BANKED {
         case QSTATUS_CONFUSION:
         case QSTATUS_CURSE:
         case QSTATUS_INVERSION: return 6;
-        case QSTATUS_HASTE:     return 5;
+        case QSTATUS_HASTE:
+        case QSTATUS_SEAL:      return 5;
         default:                return 0;
     }
 }
@@ -155,7 +160,7 @@ static u8 status_duration(u8 kind) {
     switch (kind) {
         case QSTATUS_POISON:    return 120; // 16 seconds
         case QSTATUS_BURN:      return 60;  // 8 seconds, faster damage
-        case QSTATUS_SLOW:      return 90;
+        case QSTATUS_SLOW:      return 28;  // ~3.7 s (#1293: was 12 s)
         // Brief, fair hard disable: 40 frames (#579/#661 cut it from 112,
         // and its end grants STOP_END_IFRAMES). Easy halves it as usual.
         case QSTATUS_STOP:      return 5;
@@ -169,6 +174,7 @@ static u8 status_duration(u8 kind) {
         case QSTATUS_HASTE:     return 90;
         case QSTATUS_INVERSION: return 75;
         case QSTATUS_DISARM:    return 30; // ~4 seconds; Easy halves it
+        case QSTATUS_SEAL:      return 19; // ~2.5 s, then control immunity
         default:               return 0;
     }
 }
@@ -185,7 +191,8 @@ static u8 status_palette(u8 kind) {
         case QSTATUS_CONFUSION:
         case QSTATUS_CURSE:
         case QSTATUS_INVERSION: return 6; // rift violet
-        case QSTATUS_HASTE:     return 5; // gold
+        case QSTATUS_HASTE:
+        case QSTATUS_SEAL:      return 5; // gold
         default:               return 0; // Blind/Mute: drained grey
     }
 }
@@ -221,6 +228,7 @@ void status_reset_all(void) BANKED {
     confusion_streak = 0;
     confusion_immune = 0;
     disarm_immune = 0;
+    player_tired = 0;
     inversion_tie = 0;
     bleed_last_x = bleed_last_y = 0;
     powerup_reset();
@@ -229,7 +237,10 @@ void status_reset_all(void) BANKED {
 void status_player_cure(void) BANKED {
     u8 was_blind = (player_status_kind == QSTATUS_BLIND);
     if (player_status_kind == QSTATUS_CONFUSION) confusion_immune = STATUS_CONFUSION_IMMUNE_FRAMES;
-    if (player_status_kind == QSTATUS_DISARM) disarm_immune = 120;
+    // A Stop shattered by a hit keeps its own thaw grace (fight_stop_thaw)
+    // and no control immunity, so guaranteed Stop shots still land after.
+    if (player_status_kind == QSTATUS_DISARM || player_status_kind == QSTATUS_SEAL)
+        disarm_immune = STATUS_CONTROL_IMMUNE_FRAMES;
     player_status_kind = QSTATUS_NONE;
     player_status_ticks = 0;
     player_status_aux = 0;
@@ -239,9 +250,15 @@ void status_player_cure(void) BANKED {
         (i16)player.y + 2, 14);
 }
 
+// Called on every room change. #1293: a rest (sanctuary), shop or town
+// room ends Tired; anywhere else it carries on.
 void status_player_refresh_visual(void) BANKED {
     if (player_status_kind == QSTATUS_BLIND)
         room_status_blind_visual(1);
+    if (STATUS_PLAYER_TIRED()
+        && (run_state_is_sanctuary() || run_state_is_shop()
+            || RUN_ROOM_IS_TOWN(run_state.room_counter)))
+        status_player_rest();
 }
 
 static u8 confusion_roll_ticks(void) {
@@ -279,13 +296,30 @@ void status_player_apply(u8 kind, u8 ticks) BANKED {
     // present, but halve hostile duration so one unlucky proc cannot erase a
     // long test run after the initiating enemy is already gone.
     if (kind == QSTATUS_CONFUSION && confusion_immune) return;
-    if (kind == QSTATUS_DISARM && disarm_immune) return;
+    // #1293: Stop, Disarm and Seal share one immunity window, so control
+    // never chains...
+    if (STATUS_KIND_IS_CONTROL(kind) && disarm_immune) return;
+    // ...and a live control condition is never replaced by another one.
+    if (STATUS_KIND_IS_CONTROL(kind) && STATUS_KIND_IS_CONTROL(player_status_kind)
+        && kind != player_status_kind) return;
     /* An unkillable Bubble must not refresh DISARM on every contact,
        or the 4s timer never reaches zero and the immunity window never
-       starts. */
-    if (kind == QSTATUS_DISARM && player_status_kind == QSTATUS_DISARM) return;
+       starts. The same holds for Seal. */
+    if ((kind == QSTATUS_DISARM || kind == QSTATUS_SEAL)
+        && player_status_kind == kind) return;
     ticks = status_resist_adjust(kind, ticks);
     if (ticks == 0xFF) return;
+    // #1293: Slow and Haste cancel to normal speed. After the resist
+    // check, so a status the hero shrugs (or is immune to) cancels nothing.
+    if ((kind == QSTATUS_SLOW && player_status_kind == QSTATUS_HASTE)
+        || (kind == QSTATUS_HASTE && player_status_kind == QSTATUS_SLOW)) {
+        player_status_kind = QSTATUS_NONE;
+        player_status_ticks = 0;
+        player_status_aux = 0;
+        fx_spawn(SPR_FX_IMPACT, 5, (i16)player.x + 4, (i16)player.y + 2, 10);
+        sfx_play(SFX_TICK);
+        return;
+    }
     if (kind == QSTATUS_CONFUSION) {
         ticks = confusion_roll_ticks();
         // Horizontal mirror or full reverse only; never reshuffle.
@@ -299,8 +333,8 @@ void status_player_apply(u8 kind, u8 ticks) BANKED {
     player_status_aux = 0;
     if (kind == QSTATUS_INVERSION) inversion_tie++;
     if (kind == QSTATUS_BLEED) {
-        bleed_last_x = player.x;
-        bleed_last_y = player.y;
+        bleed_last_x = (u8)player.x;
+        bleed_last_y = (u8)player.y;
     }
     if (was_blind && kind != QSTATUS_BLIND) room_status_blind_visual(0);
     if (kind == QSTATUS_BLIND) room_status_blind_visual(1);
@@ -364,9 +398,16 @@ void status_try_hostile_hit(u8 hostile_idx) BANKED {
             ? status_hostile_kind_for_enemy((u8)(e->ai_data[5] - 1))
             : QSTATUS_NONE)
         : status_hostile_kind_for_enemy(e->ai_data[0]);
-    if (kind == QSTATUS_NONE || kind >= QSTATUS_COUNT) return;
+    if (kind == QSTATUS_NONE
+        || (kind >= QSTATUS_COUNT && kind != STATUS_PROC_TIRED)) return;
+    if (kind == STATUS_PROC_TIRED) {
+        // #1293: a Tired hit never touches the condition slot.
+        if (rng_percent() < status_hostile_proc_chance(kind, 0))
+            status_player_tire();
+        return;
+    }
     if (kind == QSTATUS_CONFUSION && confusion_immune) return;
-    if (kind == QSTATUS_DISARM && disarm_immune) return;
+    if (STATUS_KIND_IS_CONTROL(kind) && disarm_immune) return;
     // #316: a note crawler always stuns the attack, briefly.
     if (e->type == ENT_ENEMY && ENEMY_IS_NOTE_CRAWLER(e)) {
         status_player_apply(QSTATUS_DISARM, NOTE_CRAWLER_DISARM_TICKS);
@@ -437,7 +478,17 @@ void status_try_player_shot(u8 enemy_idx, u8 shot_idx) BANKED {
 
 // remap_dirs and status_player_filter_input live in status_kind.c (bank 33).
 
+static u8 status_player_stat_view(u8 stat);
+
+// #1293: Tired reads ATK and SPD one lower, never below 1.
 u8 status_player_effective_stat(u8 stat) BANKED {
+    u8 v = status_player_stat_view(stat);
+    if (STATUS_PLAYER_TIRED() && v > 1
+        && (stat == QSTATUS_STAT_ATK || stat == QSTATUS_STAT_SPD)) v--;
+    return v;
+}
+
+static u8 status_player_stat_view(u8 stat) {
     u8 values[4];
     u8 hi, lo, i;
     values[0] = player.atk;
@@ -535,14 +586,14 @@ void status_tick(void) BANKED {
     if (confusion_immune) confusion_immune--;
     if (disarm_immune) disarm_immune--;
     powerup_tick_cooldown();
-    if (player_status_kind == QSTATUS_CONFUSION)
-        powerup_confusion_stars();
+    // #1293: the hero's badge replaced the confusion orbit and the rising
+    // particles; every condition now reads the same way.
     status_clock++;
     if (powerup_id) powerup_tick();
     if (player_status_kind == QSTATUS_BLEED) {
-        if (player.x != bleed_last_x || player.y != bleed_last_y) {
-            bleed_last_x = player.x;
-            bleed_last_y = player.y;
+        if ((u8)player.x != bleed_last_x || (u8)player.y != bleed_last_y) {
+            bleed_last_x = (u8)player.x;
+            bleed_last_y = (u8)player.y;
             // Count frames spent moving. A full Normal Bleed (480 frames)
             // costs at most three half-hearts even while sprinting the whole
             // time; standing still costs nothing.
@@ -553,6 +604,21 @@ void status_tick(void) BANKED {
         }
     }
     if (status_clock & 7) return;
+
+    // Only the hero's own condition or Tired wears a badge; with neither, a
+    // stale badge runs out its 12-frame life, so enemy-only status (which
+    // keeps this tick running) costs no far call or entity scan.
+    if (player_status_kind != QSTATUS_NONE || STATUS_PLAYER_TIRED())
+        status_badge_update();
+
+    // #1293: Tired counts down in 16-frame steps through its rest window.
+    if (player_tired && !(status_clock & 8)) {
+        player_tired--;
+        if (player_tired == STATUS_TIRED_IMMUNE_STEPS) {
+            fx_spawn(SPR_FX_IMPACT, 5, (i16)player.x + 4, (i16)player.y + 2, 10);
+            hud_show_cured();
+        }
+    }
 
     if (player_status_kind != QSTATUS_NONE && player_status_ticks) {
         u8 kind = player_status_kind;
@@ -576,12 +642,11 @@ void status_tick(void) BANKED {
             hud_redraw_hp();
             sfx_play(SFX_HEART);
         }
-        if ((player_status_ticks & 3) == 0)
-            status_effect(kind,status_palette(kind),player.x+4,player.y+2);
         if (player_status_ticks == 0) {
             u8 was_blind = (kind == QSTATUS_BLIND);
             if (kind == QSTATUS_CONFUSION) confusion_immune = STATUS_CONFUSION_IMMUNE_FRAMES;
-            if (kind == QSTATUS_DISARM) disarm_immune = 120;
+            if (STATUS_KIND_IS_CONTROL(kind))
+                disarm_immune = STATUS_CONTROL_IMMUNE_FRAMES;
             // #579: a thawing hero gets a beat to move before the next hit
             // (Stop was the top status killer: frozen, then hit on release).
             if (kind == QSTATUS_STOP) fight_stop_thaw();
@@ -631,4 +696,22 @@ void status_tick(void) BANKED {
             enemy_status_aux[i] = 0;
         }
     }
+}
+
+// #1293: Tired. A hit while Tired or resting does nothing (no refresh, no
+// back-to-back); otherwise the hero tires for STATUS_TIRED_STEPS steps.
+void status_player_tire(void) BANKED {
+    if (player_tired) return;
+    player_tired = (u8)(STATUS_TIRED_STEPS + STATUS_TIRED_IMMUNE_STEPS);
+    if (RUN_IS_EASY())
+        player_tired = (u8)((STATUS_TIRED_STEPS >> 1) + STATUS_TIRED_IMMUNE_STEPS);
+    fx_spawn(SPR_FX_IMPACT, 3, (i16)player.x + 4, (i16)player.y + 2, 10);
+    sfx_play(SFX_WEAK);
+    hud_show_status(HUD_STATUS_TIRED);
+}
+
+// Ends Tired early (heal item, fountain, rest or shop room, any cure).
+// Rest leaves the immunity window, so the next hit cannot re-tire at once.
+void status_player_rest(void) BANKED {
+    if (STATUS_PLAYER_TIRED()) player_tired = STATUS_TIRED_IMMUNE_STEPS;
 }

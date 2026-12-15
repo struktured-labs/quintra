@@ -1506,7 +1506,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             player.facing = previous_facing;
 
         if (moved) {
-            u8 move_stat = STATUS_PLAYER_INVERTED()
+            u8 move_stat = STATUS_PLAYER_SPD_MODIFIED()
                 ? status_player_effective_stat(QSTATUS_STAT_SPD) : player.spd;
             if (STATUS_PLAYER_HASTED() && move_stat < 13)
                 move_stat = (u8)(move_stat + 2);
@@ -1973,7 +1973,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
 
         // MP trickle: +1 every 2.4s while below max (B spells spend it);
         // Picsean's MP-attuned passive (perk 4) keeps 1 per 1.6s.
-        if (player.mp < player.mp_max) {
+        // #1293: Tired counts every other frame, so it refills at half rate.
+        if (player.mp < player.mp_max
+            && (!STATUS_PLAYER_TIRED() || (entity_anim_counter & 1))) {
             u8 thresh = (player.class_id == 3) ? 96 : 144;
             if (++mp_regen >= thresh) {
                 mp_regen = 0;

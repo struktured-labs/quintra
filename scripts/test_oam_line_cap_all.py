@@ -73,6 +73,9 @@ def addr(name: str) -> int:
 SHADOW, HID_Y, OFF = addr("_shadow_OAM"), addr("_oam_cap_hid_y"), addr("_oam_cap_lines_off")
 HIDDEN, GEN_LO = addr("_oam_cap_hidden"), addr("_oam_cap_gen_lo")
 BOSS_LO, BOSS_HI = addr("_oam_cap_boss_lo"), addr("_oam_cap_boss_hi")
+# A live Will MAX art's cels (WILL_MAXFX_OAM_LO..+3) are cosmetic: oam_cap's
+# hole_take puts them in the low tier with the FX (#1175), untagged.
+VORTEX, MAXFX_LIVE, MAXFX_LO = addr("_picsean_vortex_ticks"), addr("_will_maxfx_live"), 32
 GUARD_END = sym("_oam_guard_end")
 
 
@@ -114,12 +117,14 @@ def run(capped: bool) -> dict:
             if mem[HIDDEN]:
                 res["engaged"] += 1
             boss = range(mem[BOSS_LO], mem[BOSS_HI])
+            art = (range(MAXFX_LO, MAXFX_LO + 4)
+                   if mem[VORTEX] and mem[MAXFX_LIVE] else range(0))
             shown_tag_bands = set()
             hid_bands = set()
             for i in range(40):
                 hy = mem[HID_Y + i]
                 y = mem[SHADOW + i * 4]
-                tagged = mem[SHADOW + i * 4 + 3] & TAG
+                tagged = (mem[SHADOW + i * 4 + 3] & TAG) or i in art
                 if hy:
                     run_len[i] += 1
                     k = "max_run_tag" if tagged else "max_run"

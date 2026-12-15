@@ -46,10 +46,14 @@ void status_tick_gate(void) BANKED {
     }
     if (player_status_kind != QSTATUS_NONE || status_enemy_active
         || powerup_id || powerup_world_live || confusion_immune
-        || disarm_immune)
+        || disarm_immune || STATUS_PLAYER_TIRED())
         status_tick();
-    else
+    else {
         status_clock++;
+        // #1293: the rest window after Tired counts down here, without the
+        // far call, at status_tick's pace (once per 16 frames).
+        if (player_tired && !(status_clock & 15)) player_tired--;
+    }
 }
 
 u8 status_hostile_proc_chance(u8 kind, u8 guaranteed) BANKED {
@@ -63,6 +67,10 @@ u8 status_hostile_proc_chance(u8 kind, u8 guaranteed) BANKED {
     /* #661: Stop was the top status before a death; it lands half as often
      * as the other hostile statuses. */
     if (kind == QSTATUS_STOP) return RUN_IS_EASY() ? 8 : 21;
+    /* #1293: Seal is as rare as Stop; Tired a little more common, since it
+     * is mild and cannot land back to back. */
+    if (kind == QSTATUS_SEAL) return RUN_IS_EASY() ? 8 : 21;
+    if (kind == STATUS_PROC_TIRED) return RUN_IS_EASY() ? 10 : 25;
     return RUN_IS_EASY() ? 16 : 42;
 }
 

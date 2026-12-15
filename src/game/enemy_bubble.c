@@ -68,14 +68,17 @@ void bubble_tick(entity_t *e) BANKED {
 
 void status_draw_pack_label(void) BANKED {
     static const char *const names[QSTATUS_COUNT] = {
-        "NORMAL ", "POISON ", "BURNING", "SLOWED ", "STOPPED",
-        "BLINDED", "CONFUSE", "MUTED  ", "BRITTLE", "BLEED  ",
-        "CURSED ", "REGEN  ", "HASTED ", "INVERT ", "DISARM "
+        // #1293: Mute and Disarm name the button they take.
+        "NORMAL ", "POISON ", "BURNING", "SLOWED ", "STUNNED",
+        "BLINDED", "CONFUSE", "NO B   ", "BRITTLE", "BLEED  ",
+        "CURSED ", "REGEN  ", "HASTED ", "INVERT ", "NO A   ",
+        "SEALED "
     };
     u8 kind = player_status_kind < QSTATUS_COUNT
         ? player_status_kind : QSTATUS_NONE;
     gotoxy(12, 1);
-    text_write(names[kind]);
+    text_write((kind == QSTATUS_NONE && STATUS_PLAYER_TIRED())
+        ? "TIRED  " : names[kind]);
 }
 
 

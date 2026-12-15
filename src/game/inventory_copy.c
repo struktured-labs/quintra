@@ -1,4 +1,4 @@
-#pragma bank 14
+#pragma bank 41   // #1293: moved from bank 14 (under its floor)
 
 #include <gb/gb.h>
 

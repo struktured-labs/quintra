@@ -10,6 +10,7 @@
 #include "game/entity.h"
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
+#include "game/player.h"
 
 // Internal bank-3 entry point from projectile.c. It deliberately is not part
 // of the cross-bank public API.
@@ -21,6 +22,10 @@ static void fx_update_local(entity_t *e, u8 idx) {
     e->state_timer--;
     if (e->ai_data[6] == PROJ_AUX_BEAM_TRAIL) {
         e->x += e->vx; e->y += e->vy;
+    } else if (e->ai_data[6] == PROJ_AUX_STATUS_BADGE) {
+        // #1293: over the hero's head, bobbing a pixel every 16 frames.
+        e->x = FIX8((i16)player.x + 4);
+        e->y = FIX8((i16)player.y - 10 + ((entity_anim_counter >> 4) & 1));
     }
 }
 
