@@ -279,6 +279,8 @@ scripts/test_stage_states.py
 scripts/test_start_cell_distribution.py
 scripts/test_status_effects.py
 scripts/test_status_visuals.py
+scripts/test_status_immunity.py
+scripts/test_blind_hide.py
 scripts/test_sun_lattice_anim.py
 scripts/test_echo_room_leak.py
 scripts/test_sunwheel.py

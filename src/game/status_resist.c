@@ -17,14 +17,15 @@ const u8 status_class_resist_kind[5] = {
     QSTATUS_BRITTLE,
     QSTATUS_BLIND,
     QSTATUS_BURN,
-    QSTATUS_POISON
+    QSTATUS_BRITTLE   // #1294: was Poison, now Vespine's immunity below
 };
 
 /* #1294: one natural immunity per hero, never a boon (Regen, Haste).
  * Wolfkin hunt by ear and scent (Blind), Sauran scales shed fire (Burn),
  * Corvin keep their bearings aloft (Confusion), Picsean are at home in a
  * drag that slows others (Slow), Vespine make venom (Poison). The identity
- * resist above stays: a 50% shrug of a different status. */
+ * resist above stays, a 50% shrug of a different status; Vespine's moved from
+ * Poison to Brittle (a chitin shell) so it is not dead under the immunity. */
 const u8 status_class_immune_kind[5] = {
     QSTATUS_BLIND,
     QSTATUS_BURN,

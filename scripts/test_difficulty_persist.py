@@ -153,15 +153,14 @@ def run_mode(cart: Path, *, easy: bool) -> None:
             assert row_text(first, 16) != font_tiles("SPEED 6 SEL NORMAL"), (
                 "Easy page still looks like the current mode is NORMAL"
             )
-            assert row_text(first, 13) == [0] * 20, (
-                "Easy page overwrote the blank separator at row 13"
-            )
+            # Row 13 is the hero's immunity line (#1294); Easy keeps it.
+            assert_row(first, 13, "IMMUNE BLIND")
             expected = DIFFICULTY_EASY
             hp_max = 16
         else:
             assert_row(first, 16, "NORMAL  SEL FOR EASY")
             assert_row(first, 14, "HP8 MP4 AT2 DF1 SP5")
-            assert row_text(first, 13) == [0] * 20
+            assert_row(first, 13, "IMMUNE BLIND")
             assert "HARD" not in "NORMAL  SEL FOR EASY"
             expected = DIFFICULTY_NORMAL
             hp_max = 8
