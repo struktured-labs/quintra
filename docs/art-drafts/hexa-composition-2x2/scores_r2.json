@@ -1,0 +1,95 @@
+[
+ {
+  "id": "c_r2_0",
+  "score": 4.222,
+  "judges": {
+   "claude": {
+    "faithful_thick": 4,
+    "heads_distinct": 5,
+    "hazard_reads_1x": 4,
+    "screens_play": 4,
+    "cute_appeal": 5,
+    "critique": "This is the strongest candidate: the heads are large and clearly different (the crow has a white mask and gold beak, the wasp is bold yellow and black), and the bright pink hazards stand out from the dim purple coils, apart from dark tile artifacts near the crow.",
+    "fixes": [
+     "Remove the dark navy attribute blocks behind the crow head at the top",
+     "Clean up the cream and pink fringe on the upper-right hazard coil so it reads as one solid segment",
+     "Add a dim safe-coil route from the wolf to the crow so the top-left camera window points the hero along a path"
+    ]
+   },
+   "openai": {
+    "faithful_thick": 4,
+    "heads_distinct": 4,
+    "hazard_reads_1x": 4,
+    "screens_play": 4,
+    "cute_appeal": 4,
+    "critique": "This keeps the full-body spiral and readable hazard bands, but the crow head and upper staging feel a bit detached and some heads are pushed awkwardly toward edges.",
+    "fixes": [
+     "Remove or integrate the dark rectangular backing near the crow so it feels attached to the same dragon body.",
+     "Reposition the upper heads slightly inward so each 160x144 view has a cleaner focal point."
+    ]
+   }
+  }
+ },
+ {
+  "id": "c_faithful_0",
+  "score": 4.056,
+  "judges": {
+   "claude": {
+    "faithful_thick": 4,
+    "heads_distinct": 3,
+    "hazard_reads_1x": 4,
+    "screens_play": 3,
+    "cute_appeal": 3,
+    "critique": "The spiral stays thick and scaly, but the crow head is small and mostly purple-blue, so it lacks the white mask, and the pink hazard coils break into blocky, ragged chunks at the attribute boundaries.",
+    "fixes": [
+     "Give the crow a clear white mask and enlarge it to match the other heads",
+     "Line the hazard coil edges up with 8x8 attribute tiles so the bright segments have clean outlines instead of jagged pink fragments",
+     "Thicken the crow's neck to match the body width so the 'no thinning' rule holds"
+    ]
+   },
+   "openai": {
+    "faithful_thick": 5,
+    "heads_distinct": 5,
+    "hazard_reads_1x": 4,
+    "screens_play": 4,
+    "cute_appeal": 5,
+    "critique": "The thick coiled spiral is very faithful and the five cute class heads read well, though some bright hazard coil segments blend into busy crossings at 1x.",
+    "fixes": [
+     "Add a stronger dark outline or glow rim to hazardous pink coils in the 1x camera windows.",
+     "Place a few clearer safe gaps and landmarks along the spiral path to guide travel between heads."
+    ]
+   }
+  }
+ },
+ {
+  "id": "c_r2_1",
+  "score": 3.944,
+  "judges": {
+   "claude": {
+    "faithful_thick": 4,
+    "heads_distinct": 4,
+    "hazard_reads_1x": 4,
+    "screens_play": 4,
+    "cute_appeal": 4,
+    "critique": "It has a strong central heart and big lizard and fish heads, but the wasp is pushed into the corner and partly clipped, and the upper hazard coil has a boxy, staircase outline.",
+    "fixes": [
+     "Move the wasp head inward so it is not cut off at the top-right edge and pick a wasp body color that contrasts with the hazard pink",
+     "Smooth the staircase edges on the upper-right hazard coil",
+     "Remove the stray dark tile beside the crow neck"
+    ]
+   },
+   "openai": {
+    "faithful_thick": 4,
+    "heads_distinct": 4,
+    "hazard_reads_1x": 4,
+    "screens_play": 3,
+    "cute_appeal": 4,
+    "critique": "The dragon remains thick, scaly, and appealing, but the arena composition is less balanced and several camera windows feel cramped or edge-heavy for navigation.",
+    "fixes": [
+     "Redistribute the heads and bright hazard stretches so each quadrant has a clearer encounter space.",
+     "Tighten the spiral path around the heart to make the route between heads more obvious in scrolling play."
+    ]
+   }
+  }
+ }
+]

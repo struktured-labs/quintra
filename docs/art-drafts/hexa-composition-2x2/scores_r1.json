@@ -1,0 +1,126 @@
+[
+ {
+  "id": "c_faithful_0",
+  "score": 4.278,
+  "judges": {
+   "claude": {
+    "faithful_thick": 4,
+    "heads_distinct": 4,
+    "hazard_reads_1x": 4,
+    "screens_play": 3,
+    "cute_appeal": 4,
+    "critique": "The thick, scaly spiral comes through well, and the pink/gold hazard tail is clearly brighter than the dim purple coils. But only the tail segment is a hazard, the inner coils thin a little near the top neck, and the crow and fish heads both lean blue/periwinkle.",
+    "fixes": [
+     "Push the crow toward a white mask with a gold beak and the fish toward true sky blue so the two cool heads stop blending together",
+     "Add at least one hazard coil in the upper half (e.g. one ring arc), so the top camera windows have danger in them and not just heads",
+     "Thicken the upper neck segments so the coils stay full all the way out"
+    ]
+   },
+   "openai": {
+    "faithful_thick": 5,
+    "heads_distinct": 5,
+    "hazard_reads_1x": 4,
+    "screens_play": 4,
+    "cute_appeal": 5,
+    "critique": "Very faithful to the chosen thick scaly spiral with five charming readable heads, though the bright hazard is mostly concentrated along the bottom and could be clearer in every camera window.",
+    "fixes": [
+     "Add a few bright hazard coil sections inside the upper and central spiral so the mechanic is visible beyond the bottom tail.",
+     "Increase the dim/bright separation on mid-purple coils at 1x, especially where safe coils overlap near the heart."
+    ]
+   }
+  }
+ },
+ {
+  "id": "c_tiled_0",
+  "score": 4.111,
+  "judges": {
+   "claude": {
+    "faithful_thick": 5,
+    "heads_distinct": 4,
+    "hazard_reads_1x": 4,
+    "screens_play": 4,
+    "cute_appeal": 4,
+    "critique": "This has the thickest and most consistent scaly spiral with clean tiling and a strong glowing heart, and the 1x windows each frame a head or the heart well. As in the other candidates, hazards sit only on the bottom tail, and the crow and fish are close in hue.",
+    "fixes": [
+     "Spread hazard coils around the spiral (alternate bright arcs) so travelling between heads means crossing danger",
+     "Give the crow a white mask and gold beak and recolour the fish sky blue to separate them",
+     "Add black bands to the wasp head"
+    ]
+   },
+   "openai": {
+    "faithful_thick": 4,
+    "heads_distinct": 4,
+    "hazard_reads_1x": 4,
+    "screens_play": 4,
+    "cute_appeal": 4,
+    "critique": "A solid thick spiral with good hazard contrast, but the repeated tile texture makes some body sections feel mechanical and a couple heads are less expressive at 1x.",
+    "fixes": [
+     "Vary scale clusters and edge fins to reduce the tiled/repeated look on long body runs.",
+     "Sharpen the crow and fish head silhouettes so their class identities pop faster in camera windows."
+    ]
+   }
+  }
+ },
+ {
+  "id": "c_faithful_1",
+  "score": 3.889,
+  "judges": {
+   "claude": {
+    "faithful_thick": 3,
+    "heads_distinct": 4,
+    "hazard_reads_1x": 4,
+    "screens_play": 3,
+    "cute_appeal": 3,
+    "critique": "The orange hazard tail stands out strongly, but the palette budget leaves magenta/white specks all over the spines, the coils look thinner and more spread out with large empty gaps, and the wolf and wasp heads are clipped and noisy.",
+    "fixes": [
+     "Fix the palette assignment that leaks magenta/white pixels onto the spines and the edges of the heads",
+     "Tighten the coil spacing and widen the body so the spiral reads as full, not stringy",
+     "Clean up the wasp sprite and add black stripes so it reads as a wasp"
+    ]
+   },
+   "openai": {
+    "faithful_thick": 4,
+    "heads_distinct": 5,
+    "hazard_reads_1x": 4,
+    "screens_play": 5,
+    "cute_appeal": 4,
+    "critique": "The arena reads very well across the four screens and the heads are distinct, but parts of the spiral feel a little flatter and less fully coiled than the strongest version.",
+    "fixes": [
+     "Thicken and scale-detail the upper-right and central coil spans so they feel like full body mass rather than paths.",
+     "Push the hazardous orange-pink coil brightness slightly higher in the 1x views."
+    ]
+   }
+  }
+ },
+ {
+  "id": "c_tiled_1",
+  "score": 3.833,
+  "judges": {
+   "claude": {
+    "faithful_thick": 4,
+    "heads_distinct": 3,
+    "hazard_reads_1x": 4,
+    "screens_play": 3,
+    "cute_appeal": 3,
+    "critique": "The body is solid and thick, but there is a visible tile glitch (a white/pale block) near the tail flame, the wasp face is broken up, and stray magenta tiles appear along the right edge.",
+    "fixes": [
+     "Fix the corrupted tile at the end of the tail and the stray magenta tiles on the right border",
+     "Redraw the wasp head with a readable face and black stripes",
+     "Add hazard arcs in the upper coils so the top screens have gameplay"
+    ]
+   },
+   "openai": {
+    "faithful_thick": 4,
+    "heads_distinct": 5,
+    "hazard_reads_1x": 4,
+    "screens_play": 4,
+    "cute_appeal": 4,
+    "critique": "The five heads are readable and cute and the spiral composition is strong, but some upper coils lose thickness and the hazard-safe relationship is clearest only near the lower edge.",
+    "fixes": [
+     "Restore more body thickness and visible scales to the top-right horizontal coil section.",
+     "Place one or two small bright hazard overlaps in the upper camera routes to teach that dangerous coils draw in front of the hero."
+    ]
+   }
+  }
+ }
+]
