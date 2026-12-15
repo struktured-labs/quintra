@@ -685,6 +685,8 @@ def main():
     # just before the kill, reads the same pass phase; the drum's own +1 is
     # the difference. Nothing reads the relic before the kill, so the two
     # boots stay pass for pass alike until it lands.
+    DRUM_SETTLE = 4      # frames after the kill before MP and B are read
+
     def drum_kill(keep_drum):
         pb = boot_shop(24)
         buy(pb, 15)
@@ -695,9 +697,16 @@ def main():
         pb.memory[PL + 4] = 0
         pb.memory[PL + 19] = 100
         pb.memory[PL + 15] = 60
-        # Read MP on the frame the fifth kill lands, when the drum pays.
+        # Read MP a few frames after the fifth kill lands. The drum can pay
+        # on the next pass rather than the kill's own: after #1342's room
+        # entry art load, the trickle's +1 landed on the kill frame in both
+        # boots and the drum's one frame later (main 420803a31 read 1 and
+        # 1). Both boots tick the same frames, so the difference is still
+        # the drum's alone.
         inject_lethal_crawler(pb, done=lambda p: p.memory[RS + 16] == 5)
         assert pb.memory[RS + 16] == 5
+        for _ in range(DRUM_SETTLE):
+            pb.tick()
         got = (pb.memory[PL + 4], pb.memory[PL + 19])
         pb.stop(save=False)
         return got
