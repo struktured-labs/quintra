@@ -299,20 +299,21 @@ static void add_seg(void) __naked {
 // one by one, two rows fall in every pair of bands, though a line crosses
 // only one: the 6-wide spider would leave no room on its rows at all.
 // grid_fix takes each on-screen row's charge back off (the cells are row
-// major, w to a row, and a row shares one y) and charges w to every other
-// band over the body's span instead, so each pair on it holds w once (and
-// at most one band below it, w too many).
+// major, w to a row) and charges w to every other band over the body's span
+// (its least to greatest y) instead, so each pair on it holds w once (and
+// at most one band below it, w too many). #1263: a row need not share one
+// y. The stage-9 Colossus staggers its bottom row (y 80/81, bands 9/10):
+// undoing w from the first cell's band alone took 4 off band 9 where 2
+// were charged, and 11 OBJs on line 60 passed the cap. A cell off the row
+// y now moves its undo to its own band; a cell on it costs one compare
+// (a walk of every cell's band cost the stage-4 arena 0.03 frames a pass).
 // In: oc_c0 the body's first cell (shadow_OAM offset), 0xFFF2 its width w,
-// 0xFFF3 its rows, 0xFFF7 -w. Uses 0xFFF4/5 for its top and bottom y. All
+// 0xFFF3 its rows. Uses 0xFFF4/5 for its top and bottom y. All
 // are free until low_take and lines_pairs.
 static void grid_fix(void) __naked {
     __asm
     xor a, a
     ld  (0xFFF4), a                 ; top: none yet
-    ld  a, (0xFFF2)
-    add a, a
-    add a, a
-    ld  e, a                        ; a row: w cells
     ld  a, (0xFFF3)
     ld  d, a
     ld  a, (0xFFF6)
@@ -330,12 +331,11 @@ static void grid_fix(void) __naked {
     and a, #31
     add a, #0xC1
     ld  c, a
-    push hl
-    ld  hl, #0xFFF7
+    ld  a, (0xFFF2)
+    ld  e, a
     ldh a, (c)
-    add a, (hl)
+    sub a, e
     ldh (c), a                      ; the row charge, undone
-    pop hl
     ld  a, (0xFFF4)
     or  a, a
     jr  nz, 00321$
@@ -344,12 +344,70 @@ static void grid_fix(void) __naked {
 00321$:
     ld  a, b
     ld  (0xFFF5), a
-00322$:
-    ld  a, l
-    add a, e
-    ld  l, a
+    dec e
+    jr  z, 00328$                   ; a 1-wide row
+00327$:                             ; the row's other cells
+    inc l
+    inc l
+    inc l
+    inc l
+    ld  a, (hl)
+    cp  a, b
+    jr  nz, 00331$                  ; #1263: a cell on its own y
+00326$:
+    dec e
+    jr  nz, 00327$
+00328$:
+    inc l
+    inc l
+    inc l
+    inc l                           ; the next row
     dec d
     jr  nz, 00320$
+    jr  00330$
+00322$:
+    ld  a, (0xFFF2)
+    add a, a
+    add a, a
+    add a, l
+    ld  l, a                        ; past the row
+    dec d
+    jr  nz, 00320$
+    jr  00330$
+00331$:
+    push bc
+    ld  b, a
+    ldh a, (c)
+    inc a
+    ldh (c), a                      ; not the row band's after all
+    ld  a, b
+    dec a
+    cp  a, #159
+    jr  nc, 00325$                  ; off screen: never charged
+    rrca
+    rrca
+    rrca
+    and a, #31
+    add a, #0xC1
+    ld  c, a
+    ldh a, (c)
+    dec a
+    ldh (c), a                      ; its own band's charge, undone
+    ld  a, (0xFFF4)
+    cp  a, b
+    jr  c, 00329$                   ; top < y: kept
+    ld  a, b
+    ld  (0xFFF4), a
+00329$:
+    ld  a, (0xFFF5)
+    cp  a, b
+    jr  nc, 00325$                  ; bottom >= y: kept
+    ld  a, b
+    ld  (0xFFF5), a
+00325$:
+    pop bc
+    jr  00326$
+00330$:
     ld  a, (0xFFF4)
     or  a, a
     ret z                           ; all off screen
@@ -389,7 +447,7 @@ static void grid_fix(void) __naked {
 
 static void grid(u8 lo, u8 w, u8 rows) {
     oc_c0 = (u8)(lo << 2);
-    *(u8 *)0xFFF2 = w; *(u8 *)0xFFF3 = rows; *(u8 *)0xFFF7 = (u8)(0 - w);
+    *(u8 *)0xFFF2 = w; *(u8 *)0xFFF3 = rows;
     grid_fix();
 }
 
