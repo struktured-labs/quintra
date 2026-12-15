@@ -163,7 +163,7 @@ def main():
             assert (a & 0x90) == 0, f"illegal attribute bits {a:#x} at cell {i}"
         # Every results line stays inside columns 1..18.
         for y in (2, 13, 14, 15, 16):
-            row = bytes(first.memory[bg_map + y * 32:bg_map + y * 32 + 20])
+            row = bytes(vram(first, 0, bg_map + y * 32, bg_map + y * 32 + 20))
             assert row[0] == 0 and row[19] == 0, (
                 f"row {y} used a margin column: {list(row)}"
             )
@@ -172,7 +172,7 @@ def main():
             f"GAME OVER must use title palette 3 in bank 0: {list(title_attrs)}"
         )
         easy_hint = font_tiles("TRY EASY MODE")
-        row13 = bytes(first.memory[bg_map + 13 * 32:bg_map + 13 * 32 + 20])
+        row13 = bytes(vram(first, 0, bg_map + 13 * 32, bg_map + 13 * 32 + 20))
         hint_at = row13.find(easy_hint)
         assert hint_at >= 1 and hint_at + len(easy_hint) <= 19, (
             f"Normal game-over omitted Easy-mode recovery hint: {list(row13)}"
