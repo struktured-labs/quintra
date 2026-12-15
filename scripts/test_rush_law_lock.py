@@ -26,9 +26,11 @@ VEIL = tb.sym("_palette_veil")
 GATE_DIRS = tb.sym("_law_lock_gate_dirs")
 HAS_ALTAR = tb.sym("_law_lock_has_altar")
 LL_GEN = tb.sym("_ll_generate")
-# Campaign Law Lock arrivals measured 20-31 black frames; the maze solve
-# alone was ~25 more and pushed rush hand-offs to 60-65.
-VEIL_MAX = 45
+# A backstop: the ll_generate hook is the exact check. Fixed, the worst
+# hand-off reads 42-43 frames (gift 8 -> the Unnamer, and it grows with
+# stage art); main's solves gave 50 39 45 49 46 56 60 69 19, four of them
+# at or over this cap.
+VEIL_MAX = 50
 
 
 def main():
