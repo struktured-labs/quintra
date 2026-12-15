@@ -31,16 +31,29 @@ def main():
     pb.memory[serpent + 21] = 0
     serpent_before = pos(pb, serpent)
     samples = []
+    # The diagonal check reads one sample per game frame, taken as room_draw
+    # starts (after every entity's update). A per-tick sample can pair one
+    # frame's east step with the next frame's south step when a tick
+    # boundary falls between the frame counter and the Serpent's update
+    # (#1317: the same cardinal path, one tick of phase apart).
+    room_draw = addr("_room_draw")
+    frames = []
+    pb.hook_register(room_draw >> 16, room_draw & 0xFFFF,
+                     lambda out: out.append(pos(pb, serpent)), frames)
     for _ in range(240):
         pb.memory[PL + 15] = 255
         samples.append(pos(pb, serpent))
         pb.tick()
+    pb.hook_deregister(room_draw >> 16, room_draw & 0xFFFF)
     sx, sy = pos(pb, serpent)
     serpent_after = (sx, sy)
+    assert len(frames) >= 180, f"room_draw ran {len(frames)} times in 240 ticks"
     deltas = [(abs(b[0] - a[0]), abs(b[1] - a[1]))
-              for a, b in zip(samples, samples[1:])]
+              for a, b in zip(frames, frames[1:])]
     assert all(not (dx and dy) for dx, dy in deltas), (
         "Serpent cut diagonally instead of following cardinal spiral legs")
+    assert sum(1 for dx, dy in deltas if dx or dy) >= 60, (
+        "Serpent barely moved; the diagonal check judged nothing")
     assert min(y for _, y in samples) <= 17, (
         f"Serpent never reached its first north corner: {serpent_before}->{serpent_after}")
     assert max(x for x, _ in samples) >= 90, (

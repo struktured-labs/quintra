@@ -76,6 +76,10 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   rebuilt by tone_prepare on every entry to its room, and
 //                   below byte 608 the flood holds every cell it can queue;
 //                   the Riftwild fit maps above never build a dungeon room
+//   bytes 642..645  the scrolling boss arena's camera state (boss_arena.h,
+//                   #1301): set by boss_arena_begin in a boss room and
+//                   cleared on every boss-room entry; a Riftwild room (the
+//                   fit maps' only user) is never a boss room
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood
