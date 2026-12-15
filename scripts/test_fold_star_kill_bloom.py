@@ -31,6 +31,7 @@ import test_fold_star_bloom as B  # noqa: E402
 import test_fold_star_depth as D  # noqa: E402
 from test_boss_identity import EN, PL  # noqa: E402
 from test_boss_rewards import setup_projectile  # noqa: E402
+from quintra_tmp import tmp_path  # noqa: E402  never /tmp (#1073)
 
 ENT_ENEMY, ENT_FX = 2, 4
 BLOOMING = 0x40
@@ -170,7 +171,7 @@ def main():
                 if when == "peak":
                     check(cells == peak, f"N={n}: the peak kill had every "
                           f"cell out ({cells} of {peak})")
-        pb.screen.image.save(str(Path("tmp") / "fold_kill_bloom_last.png"))
+        pb.screen.image.save(str(tmp_path("fold_kill_bloom_last.png")))
     finally:
         pb.stop(save=False)
     if failures:
