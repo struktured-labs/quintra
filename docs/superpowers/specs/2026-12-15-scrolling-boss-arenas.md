@@ -1,6 +1,6 @@
 # Scrolling multi-screen boss arenas (#1301)
 
-Status: step 1 (arena camera) merged in #1317; step 2 (part bodies) in this branch. Steps 3-4 are planned.
+Status: step 1 (arena camera) merged in #1317, step 2 (part bodies) in #1322; step 3 (threat cues) in this branch. Step 4 is planned.
 
 Carmelo (Dec 14) wants bosses bigger than one room: the arena scrolls with the
 hero, and the body spans more than one screen. Hexa Dragmar (#1300) comes
@@ -129,13 +129,51 @@ step-1 camera scrolls. It covers:
 
 Eight mutants each turn it red.
 
-## Step 3: off-screen threat cues (planned)
+## Step 3: off-screen threat cues (`boss_arena.c`)
 
-- An edge arrow (one OBJ, at most two live) is pinned to the screen edge
-  facing an attack that starts out of view, and clears when the attack enters
-  view.
-- An optional short rumble uses `room_shake`.
-- Attacks that start out of view get a minimum warning time.
+`boss_arena_cue(wx, wy, frames, flags)` warns of an attack from a world point.
+While that point is out of view, a blinking arrow (4 frames on, 4 off) sits on
+the view's edge facing it, level with the point. The cue clears once the point
+comes into view or `frames` run out. `CUE_RUMBLE` also starts a short
+`room_shake`.
+
+The call returns 1 when the point is out of view, so a consumer can hold an
+attack that starts off-screen for at least `ARENA_CUE_MIN_WARN` (30) frames.
+A point already in view is refused (0), and so is a third cue while two are
+live. Cues are drawn by the part body, in its protected OAM cells, so they
+cost nothing elsewhere.
+
+**Tiles.** The right arrow is OBJ 255 in VRAM bank 1 (flip X for left). The
+down arrow is OBJ 255 in bank 0 (flip Y for up). Both use OBJ palette 4,
+heart red, like the boss bar. A whole-tree audit of every OBJ upload found
+both tiles unowned in every room: only the death screen, title, intro and
+vignettes write 255, and none of them runs in a boss room. The claim is
+recorded in `docs/obj-slot-audit-2026-12-11.md`.
+`room_load_dynamic_fx_identity` uploads both on every boss-room entry and
+resume (Pack, arena-door CONTINUE), beside the boss shot art.
+
+**State.** Two cues, 3 bytes each (u8 x, u8 y, frames), at `reach_queue +
+608..613`, shared with the Kite Kennel's room state: the Kennel is a puzzle
+pocket and never a boss room, ticks only inside itself and rebuilds those
+bytes on entry, and the flood never queues past 607. The bytes after the
+camera (646..666) went to the huge Golem and Hydra (#1321). Cleared on every
+room build.
+
+**Test.** `scripts/test_boss_arena_cues.py` calls the real function from a
+PyBoy hook, the way compiled code calls a BANKED function
+(`scripts/quintra_rom_call.py`: arguments and a bank-0 `add sp, #n; ret` stub
+on the game's own stack, then `___sdcc_bcall_ehl`). It covers:
+
+- the uploaded tiles;
+- a call with no body live;
+- the in-view refusal;
+- right, left and up arrows at their exact edge cells, with the blink;
+- arrival;
+- timeout;
+- the two-cue capacity;
+- the rumble.
+
+Nine mutants each turn it red.
 
 ## Step 4: Hexa on the engine (planned)
 

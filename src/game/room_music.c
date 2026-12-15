@@ -15,6 +15,7 @@
 #include "render/tiles.h"
 #include "render/odd_art.h"
 #include "content.h"
+#include "game/boss_arena.h"
 
 static u8 return_identity_loaded;
 void status_effects_load(void) BANKED;
@@ -115,8 +116,10 @@ void room_load_dynamic_fx_identity(void) BANKED {
     // resident tiles 208..223: the wayside trader and wayfarers drew as
     // fireballs. The open world has no Colossus; restore the residents.
     if (run_state.world_mode) tiles_load_town_big_sprites();
-    else if (run_state_is_boss_room() || run_state_was_cleared_boss())
+    else if (run_state_is_boss_room() || run_state_was_cleared_boss()) {
         boss_projectile_load_art();
+        boss_arena_cue_tiles_load();     // #1301: OBJ 255 in both banks
+    }
     if (serpent_tail_active) serpent_body_reset();
     room_refresh_player_appearance(0);
 }

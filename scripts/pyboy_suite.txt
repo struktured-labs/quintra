@@ -352,3 +352,4 @@ scripts/test_hookshot_strike.py
 scripts/test_splash_credits.py
 scripts/test_boss_arena_camera.py
 scripts/test_boss_arena_body.py
+scripts/test_boss_arena_cues.py

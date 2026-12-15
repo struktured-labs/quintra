@@ -44,6 +44,16 @@
 #define ARENA_HIT_PART  (SCRATCH_ARENA[28])  // the part the last hit struck
 #define ARENA_BODY_SLOT (SCRATCH_ARENA[29])  // the anchor's entity slot
 
+// Step 3 (#1301): off-screen threat cues, at most ARENA_CUES at a time.
+// Each cue is a world point (u8 x, u8 y: worlds are at most 248 px) and a
+// frame count, 3 bytes at reach_queue 608..613, shared with the Kite
+// Kennel's room state (spawn_reach.h): the Kennel is a puzzle pocket, never
+// a boss room, ticks only inside its pocket and rebuilds those bytes on
+// entry; the flood never queues past 607. Cleared on every room build.
+#define ARENA_CUES      2
+#define ARENA_CUE(n)    ((u8 *)reach_queue + 608 + (n) * 3)   // [0] x, [1] y, [2] frames
+#define CUE_RUMBLE      0x01   // boss_arena_cue flag: a short room_shake too
+
 // Body ids (the tables in boss_arena.c).
 #define ARENA_BODY_TEST 0   // a core, a far arm and a tail; tests only
 #define ARENA_BODY_COUNT 1
@@ -88,5 +98,22 @@ u8 boss_arena_body_draw(u8 oam) BANKED;
 u8 boss_arena_shot_part(const entity_t *shot) BANKED;
 // 1 when the hero touches a live PART_TOUCH part.
 u8 boss_arena_touches_player(void) BANKED;
+
+// Warns of an attack from world (wx, wy) for up to `frames` frames: while
+// that point is out of view a blinking arrow sits on the view's edge facing
+// it, cleared once the point comes into view or the frames run out. Returns
+// 1 when the point is out of view (the cue is shown), so a consumer can
+// hold an attack that starts off-screen for ARENA_CUE_MIN_WARN frames.
+// Cues are drawn by the part body (boss_arena_body_draw); with none live,
+// or both cue slots busy, nothing is shown and 0 is returned.
+#define ARENA_CUE_MIN_WARN 30
+u8 boss_arena_cue(u8 wx, u8 wy, u8 frames, u8 flags) BANKED;
+// The cue arrows: right at OBJ 255 in VRAM bank 1, down at OBJ 255 in bank
+// 0. No room loads or draws either (the death screen, title, intro and
+// vignettes, which can, never run in a boss room); room_load_dynamic_fx_identity
+// uploads both on every boss-room entry and resume (Pack, arena-door
+// CONTINUE), as it does the boss shot art.
+#define ARENA_CUE_TILE  255
+void boss_arena_cue_tiles_load(void) BANKED;
 
 #endif
