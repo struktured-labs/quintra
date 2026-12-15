@@ -222,6 +222,31 @@ MAXWILL_OFFSET = 49
 MAXWILL_PRIOR_XP = (0, 120, 265, 410, 575, 750)
 
 
+# --build typical (#1268): per class, the stats a thorough run has on
+# entering each stage, from scripts/balance_stat_curve.py. None keeps the
+# guaranteed-only build every test fixture is made with.
+TYPICAL_BUILD: dict | None = None
+
+
+def load_typical_build(model_root: Path | None, header: Path | None) -> dict:
+    import balance_stat_curve as curve
+    res = curve.model(400, root=model_root, header=header)
+    return {CHAMPIONS.index(name): r["after_stage"] for name, r in res.items()}
+
+
+def apply_typical_build(pyboy: PyBoy, player: int, stage: int) -> None:
+    """Overwrite ATK/DEF/SPD/LCK and max MP with the model's median after
+    `stage` cleared stages. Max HP stays apply_prior_progression's (#1276)."""
+    if TYPICAL_BUILD is None or stage == 0:
+        return
+    row = TYPICAL_BUILD[pyboy.memory[player]][stage - 1]
+    pyboy.memory[player + 5] = int(row["atk"])
+    pyboy.memory[player + 6] = int(row["def"])
+    pyboy.memory[player + 7] = int(row["spd"])
+    pyboy.memory[player + 8] = int(row["lck"])
+    pyboy.memory[player + 3] = pyboy.memory[player + 4] = int(row["mp"])
+
+
 def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> None:
     """Model the guaranteed build curve earned before this stage.
 
@@ -735,6 +760,7 @@ def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
     pyboy.memory[rs + 25] = 0
     pyboy.memory[rs + 26] = 1 if difficulty == "easy" else 0
     apply_prior_progression(pyboy, rs, player, stage)
+    apply_typical_build(pyboy, player, stage)
     for i in range(32):
         entity = entities + i * 28
         if pyboy.memory[entity] == 2:
@@ -922,6 +948,12 @@ def verify_state(rom: Path, addrs: dict[str, int], path: Path,
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, default=DEFAULT_ROM)
+    parser.add_argument("--build", choices=("guaranteed", "typical"), default="guaranteed",
+                        help="typical: the stat model's median build per stage (#1268)")
+    parser.add_argument("--model-root", type=Path,
+                        help="source tree the stat model reads (default: this one)")
+    parser.add_argument("--model-header", type=Path,
+                        help="stat_curve.h for a tree that has none (main before #1268)")
     parser.add_argument("--out", type=Path, default=ROOT / "tmp/stage-states")
     parser.add_argument("--stage", type=int, action="append", dest="stages",
                         help="human stage number (1 through 9); repeatable")
@@ -932,6 +964,9 @@ def main() -> None:
     args = parser.parse_args()
     args.rom = args.rom.resolve()
     select_rom_topology(args.rom)
+    if args.build == "typical":
+        global TYPICAL_BUILD
+        TYPICAL_BUILD = load_typical_build(args.model_root, args.model_header)
     stages = args.stages or list(range(1, 10))
     difficulties = args.difficulty or ["normal", "easy"]
     champions = args.champion or list(CHAMPIONS)

@@ -322,8 +322,21 @@ def run_once(cls_i, name, bases, items, pools, k, rng, vaults_pay, boons_pool, i
     return out
 
 
-def model(trials=400, seed=1268, assume_1276=False):
-    k = header_consts(ROOT / "src/game/stat_curve.h")
+def model(trials=400, seed=1268, assume_1276=False, root=None, header=None):
+    """Median stats per class after each stage. root: the source tree to read
+    (default this one); header: its stat_curve.h, for a tree without one."""
+    global ROOT
+    saved = ROOT
+    if root is not None:
+        ROOT = Path(root).resolve()
+    try:
+        return _model(trials, seed, assume_1276, header)
+    finally:
+        ROOT = saved
+
+
+def _model(trials, seed, assume_1276, header):
+    k = header_consts(Path(header) if header else ROOT / "src/game/stat_curve.h")
     items, bases, pools = item_stats(), class_bases(), class_pools()
     boons_pool, iron, pay = boon_pool(), orb_iron_heart(), vault_orbs()
     if assume_1276:
