@@ -38,6 +38,18 @@ static u8 tile_at(u8 x, u8 y) {
     return room_tile_at_px((i16)x << 3, (i16)y << 3);
 }
 
+// The tile store read directly, as room_tile_at_wide does for a 31x31
+// field (bit 7 is a flag; outside the field is wall). tile_at goes through
+// a cross-bank call there, which made each site try cost ~3k cycles.
+static u8 raw_at(u8 x, u8 y) {
+    if (x >= world_w || y >= world_h) return BGT_WALL;
+    if (y < ROOM_H) {
+        if (x < ROOM_W) return (u8)(room_tilemap[y][x] & 0x7F);
+        return (u8)(room_world_extension[y][x - ROOM_W] & 0x7F);
+    }
+    return (u8)(room_world_bottom[y - ROOM_H][x] & 0x7F);
+}
+
 static void set_raw(u8 x, u8 y, u8 tile) {
     if (y < ROOM_H) {
         if (x < ROOM_W) room_tilemap[y][x] = tile;
@@ -98,6 +110,42 @@ static u8 near_hero(u8 cx, u8 cy, u8 dist) {
     return (u8)(dx + dy) < dist;
 }
 
+// The room's door cells, gathered once per placement (on the stack: WRAM
+// has no room), the first time a site gets as far as the door test. A
+// 14x14 door_near scan for every site that passed its floor box was most
+// of a failed placement's cost.
+#define DOOR_LIST_MAX 16
+typedef struct {
+    u8 n;                    // cells listed; 0xFE not gathered, 0xFF too many
+    u8 x[DOOR_LIST_MAX], y[DOOR_LIST_MAX];
+} door_list_t;
+
+static void door_list_gather(door_list_t *d) {
+    u8 x, y, t;
+    d->n = 0;
+    for (y = 0; y < world_h; ++y)
+        for (x = 0; x < world_w; ++x) {
+            t = raw_at(x, y);
+            if (t != BGT_DOOR && !(t == BGT_PILLAR && (x == 0 || y == 0
+                || x == (u8)(world_w - 1) || y == (u8)(world_h - 1)))) continue;
+            if (d->n >= DOOR_LIST_MAX) { d->n = 0xFF; return; }
+            d->x[d->n] = x;
+            d->y[d->n] = y;
+            d->n++;
+        }
+}
+
+// door_near over the listed cells (the same rectangle, the same tiles).
+static u8 door_listed_near(door_list_t *d, i8 x0, i8 y0, i8 x1, i8 y1) {
+    u8 k;
+    if (d->n == 0xFE) door_list_gather(d);
+    if (d->n == 0xFF) return door_near(x0, y0, x1, y1);
+    for (k = 0; k < d->n; ++k)
+        if ((i8)d->x[k] >= x0 && (i8)d->x[k] <= x1
+            && (i8)d->y[k] >= y0 && (i8)d->y[k] <= y1) return 1;
+    return 0;
+}
+
 static u8 law_cell(u8 x, u8 y) {
     if (!procgen_current_room_is_large) return 0;
     return (y >= 3 && y <= 7 && x >= 19)
@@ -107,6 +155,7 @@ static u8 law_cell(u8 x, u8 y) {
 #define PIVOT_HOLD_FRAMES 180   // the channel holds about three seconds
 #define PIVOT_WARN_FRAMES  48   // then warns: amber, and a creak when near
 #define PIVOT_WAIT_MAX     60   // extra warning frames while a body is on it
+#define PIVOT_TRIES       128   // candidate sites tried at room build
 #define PIVOT_RAIL_ATTR  (BGPAL_WALL | 0x08)    // bank-1 rail art
 #define PIVOT_WARN_ATTR  (BGPAL_CRACK | 0x08)
 
@@ -149,16 +198,13 @@ static void pivot_paint(u8 i, u8 ch, u8 warn, u8 live) {
 
 // The 4x4 section and a two-tile walkway round it: plain floor, away from
 // doors, the hero's arrival, bodies and the other traps.
-static u8 pivot_site_ok(u8 x, u8 y) {
+static u8 pivot_site_ok(u8 x, u8 y, door_list_t *doors) {
     u8 i, j;
     if (x < 3 || y < 3) return 0;
     if ((u8)(x + 6) >= (u8)(world_w - 1) || (u8)(y + 6) >= (u8)(world_h - 1))
         return 0;
-    for (j = (u8)(y - 2); j <= (u8)(y + 5); ++j)
-        for (i = (u8)(x - 2); i <= (u8)(x + 5); ++i) {
-            if (!plain_floor(tile_at(i, j))) return 0;
-            if (law_cell(i, j)) return 0;
-        }
+    // The cheap tests first: a full room scan runs inside the room build.
+    if (near_hero((u8)(x + 2), (u8)(y + 2), 10)) return 0;
     for (i = 0; i < trap_wall_count; ++i) {
         u8 ddx = trap_wall_x[i] > x ? (u8)(trap_wall_x[i] - x)
             : (u8)(x - trap_wall_x[i]);
@@ -171,26 +217,50 @@ static u8 pivot_site_ok(u8 x, u8 y) {
             && (u8)(trap_wall_y[i] + 4) >= y && trap_wall_y[i] <= (u8)(y + 7))
             return 0;
     }
-    if (near_hero((u8)(x + 2), (u8)(y + 2), 10)) return 0;
+    // Six cells (the box's corners and its core) turn most sites away
+    // before the full 64-cell scan.
+    if (!plain_floor(raw_at((u8)(x - 2), (u8)(y - 2)))
+        || !plain_floor(raw_at((u8)(x + 5), (u8)(y + 5)))
+        || !plain_floor(raw_at((u8)(x + 5), (u8)(y - 2)))
+        || !plain_floor(raw_at((u8)(x - 2), (u8)(y + 5)))
+        || !plain_floor(raw_at((u8)(x + 1), (u8)(y + 1)))
+        || !plain_floor(raw_at((u8)(x + 2), (u8)(y + 2)))) return 0;
+    for (j = (u8)(y - 2); j <= (u8)(y + 5); ++j)
+        for (i = (u8)(x - 2); i <= (u8)(x + 5); ++i) {
+            if (!plain_floor(raw_at(i, j))) return 0;
+            if (law_cell(i, j)) return 0;
+        }
+    // The entity walk (32 slots) and the door scan last: few sites get here.
     if (body_near((u8)(x - 2), (u8)(y - 2), (u8)(x + 5), (u8)(y + 5))) return 0;
-    return !door_near((i8)(x - 5), (i8)(y - 5), (i8)(x + 8), (i8)(y + 8));
+    return !door_listed_near(doors, (i8)(x - 5), (i8)(y - 5), (i8)(x + 8), (i8)(y + 8));
 }
 
 void trap_pivot_place(u8 seed) BANKED {
-    u16 n = (u16)world_w * world_h;
-    u16 k, start = (u16)((u16)seed * 59u % n);
-    u8 slot = trap_wall_count, x, y, j;
-    if (slot >= TRAP_WALL_MAX) return;
-    x = (u8)(start % world_w);
-    y = (u8)(start / world_w);
-    // Every cell once, 13 apart (13 is prime to 31x31), stepping x and y.
-    for (k = 0; k < n; ++k) {
+    // Only the interior where a section and its walkway fit: x and y in
+    // 3..world-7 (pivot_site_ok's bounds), a 22x22 grid in a 31x31 room.
+    u8 span_x = (u8)(world_w - 9), span_y = (u8)(world_h - 9);
+    u16 n = (u16)span_x * span_y;
+    u16 k, start;
+    u8 slot = trap_wall_count, x, y, j, ix, iy;
+    door_list_t doors;
+    if (slot >= TRAP_WALL_MAX || world_w < 12 || world_h < 12) return;
+    start = (u16)((u16)seed * 59u % n);
+    doors.n = 0xFE;
+    ix = (u8)(start % span_x);
+    iy = (u8)(start / span_x);
+    // Up to PIVOT_TRIES sites, 13 apart, stepping x and y. The scan runs
+    // inside the room build: a whole-room walk (961 cells, each up to a
+    // 64-cell floor box) held a build for hundreds of frames when no site
+    // fitted, so the cheap tests run first and the walk is capped.
+    for (k = 0; k < n && k < PIVOT_TRIES; ++k) {
         if (k) {
-            x = (u8)(x + 13);
-            while (x >= world_w) { x = (u8)(x - world_w); ++y; }
-            if (y >= world_h) y = (u8)(y - world_h);
+            ix = (u8)(ix + 13);
+            while (ix >= span_x) { ix = (u8)(ix - span_x); ++iy; }
+            if (iy >= span_y) iy = (u8)(iy - span_y);
         }
-        if (!pivot_site_ok(x, y)) continue;
+        x = (u8)(ix + 3);
+        y = (u8)(iy + 3);
+        if (!pivot_site_ok(x, y, &doors)) continue;
         trap_wall_x[slot] = x;
         trap_wall_y[slot] = y;
         trap_wall_state[slot] = (u8)(TRAP_KIND_PIVOT | ((seed >> 7) << 2));
