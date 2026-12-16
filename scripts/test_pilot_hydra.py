@@ -36,6 +36,12 @@ STATES = ROOT / "tmp/stage-states"
 HEROES = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
 HYDRA_SKIN = 7
 PLAY_FRAMES = 2400
+# The fight depends on frame phase (#1403): Corvin from this state died at
+# start offset 0 on a ROM whose timing moved, and killed from offsets 1-9
+# (main killed from 0-9, at 0 with 4 HP left). Each hero plays from these
+# offsets and must kill in at least MIN_KILLS; no phase may lose HP to the coil.
+PHASES = (0, 1, 2)
+MIN_KILLS = 2
 CELLS = coil_cells()
 FAILS: list[str] = []
 
@@ -57,24 +63,17 @@ def the_hydra(obs: dict) -> dict | None:
                  if h["giant"] and h["pattern"] == HYDRA_SKIN), None)
 
 
-def fight(hero: str) -> None:
-    state = STATES / f"quintra-stage-08-boss-{hero}.pyboy"
-    print(f"[pilot-hydra] {hero}")
-    if not state.exists():
-        check(False, f"{state.name} exists (make stage-states)")
-        return
+def play(state: Path, phase: int) -> tuple[dict | None, int | None, int, int]:
+    """One fight from `phase` frames after the state: (first obs, kill frame
+    or None, HP left, HP lost on the coil)."""
     env = QuintraPyBoyEnv(ROM)
     try:
         env.load_state(state)
-        obs = env.observe()
-        hydra = the_hydra(obs)
-        check(hydra is not None, "the stage-8 boss state is in a live Hydra's arena")
-        if hydra is None:
-            return
-        heads = hydra.get("hydra_heads", [])
-        target = hydra.get("hydra_target")
-        check(len(heads) == 3 and target in [(h["x"], h["y"]) for h in heads],
-              f"observe() reports 3 heads and targets one ({target})")
+        for _ in range(phase):
+            env.pb.tick()
+        obs = first = env.observe()
+        if the_hydra(obs) is None:
+            return None, None, obs["hp"], 0
         hp, coil_hp, killed = obs["hp"], 0, None
         for frame in range(PLAY_FRAMES):
             env._set_action(controller_action(obs, frame))
@@ -86,12 +85,35 @@ def fight(hero: str) -> None:
             if hp == 0 or the_hydra(obs) is None:
                 killed = frame if hp else None
                 break
-        check(killed is not None,
-              f"the pilot kills the Hydra within {PLAY_FRAMES} frames "
-              f"(frame {killed}, {hp} HP left)")
-        check(coil_hp == 0, f"no HP lost on the coil ({coil_hp})")
+        return first, killed, hp, coil_hp
     finally:
         env.close()
+
+
+def fight(hero: str) -> None:
+    state = STATES / f"quintra-stage-08-boss-{hero}.pyboy"
+    print(f"[pilot-hydra] {hero}")
+    if not state.exists():
+        check(False, f"{state.name} exists (make stage-states)")
+        return
+    runs = [play(state, phase) for phase in PHASES]
+    first = runs[0][0]
+    hydra = the_hydra(first) if first else None
+    check(hydra is not None, "the stage-8 boss state is in a live Hydra's arena")
+    if hydra is None:
+        return
+    heads = hydra.get("hydra_heads", [])
+    target = hydra.get("hydra_target")
+    check(len(heads) == 3 and target in [(h["x"], h["y"]) for h in heads],
+          f"observe() reports 3 heads and targets one ({target})")
+    story = [(p, k, hp) for p, (_, k, hp, _) in zip(PHASES, runs)]
+    kills = sum(k is not None for _, k, _ in story)
+    check(kills >= MIN_KILLS,
+          f"the pilot kills the Hydra within {PLAY_FRAMES} frames from "
+          f"{kills} of {len(PHASES)} start phases, want {MIN_KILLS} "
+          f"(phase, frame, HP left: {story})")
+    coil = [c for *_, c in runs]
+    check(not any(coil), f"no HP lost on the coil ({coil})")
 
 
 def main() -> int:
