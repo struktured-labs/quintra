@@ -100,6 +100,31 @@ def main():
                     f"Furnace Breath lost its unified vertical wall: {shots}")
                 report.append(f"3:Kilnback/Cinder Rex Furnace Breath={len(shots)}")
                 continue
+            if stage == 0:
+                # Harkstone (#1445) casts its own Prism Lance, on every other
+                # landing from Act II (harkstone.c lance_*), in place of the
+                # shared half/quarter cast: a 48-tick tell, then three bolts.
+                lance = addr("_hk_lance_t")
+                pb.memory[boss + 14] = maximum * 3 // 4 - 2
+                initial_timer, shots = 0, []
+                for _ in range(600):
+                    pb.memory[PL + 15] = 255
+                    pb.memory[PL + 2] = 16
+                    if pb.memory[lance] > 1:
+                        initial_timer = max(initial_timer, pb.memory[lance])
+                    if initial_timer:
+                        clear_disposable(pb)   # the volley's shots are not the Lance
+                    pb.tick()
+                    if initial_timer and not pb.memory[lance]:
+                        snap = sync.read(Snap)
+                        shots = hostile_projectiles(snap)
+                        break
+                assert initial_timer >= 40, (
+                    f"stage 1 {name} lost its long warning: {initial_timer}")
+                assert len(shots) >= expected and len(set(shots)) == 1, (
+                    f"stage 1 {name} lost its unified fat lane: {shots}")
+                report.append(f"1:{name}={len(shots)}")
+                continue
             pb.memory[boss + 14] = maximum // 2
 
             saw_warning = False

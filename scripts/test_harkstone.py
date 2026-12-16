@@ -39,6 +39,9 @@ BODY_MAP, BODY_ATTR = array("hk_body_map"), array("hk_body_attr")
 WRECK_MAP = array("hk_wreck_map")
 WRECK_TILES = bytes(array("hk_wreck_tiles"))
 HK_WELL, HK_WINDOW, HK_DEAD = addr("_hk_well"), addr("_hk_window"), addr("_hk_dead")
+GEN_H = (ROOT / "src/render/harkstone_gen.h").read_text()
+EAR_ID = int(re.search(r"#define HK_EAR_ID (\d+)", GEN_H).group(1))
+EAR_STILL = 10                               # harkstone.c HK_EAR_STILL
 
 
 def ent16(pb, e, off):
@@ -384,6 +387,310 @@ def hearing():
           "the meter, a full meter turns the jump to the hero and fires the Echo, quiet decays it")
 
 
+def ring_cells(w, r):
+    """The Floor Ripple's cross at radius r around well w (harkstone.c
+    rip_cell), before the floor/well filters."""
+    tx, ty = WELLS[w]
+    return [(tx + 2, ty - r), (tx + 3, ty - r),
+            (tx + 2, ty + HK - 1 + r), (tx + 3, ty + HK - 1 + r),
+            (tx - r, ty + 2), (tx - r, ty + 3),
+            (tx + HK - 1 + r, ty + 2), (tx + HK - 1 + r, ty + 3)]
+
+
+def open_floor(pb, x, y):
+    if not (0 <= x < 28 and 1 <= y <= 15):
+        return False
+    if x >= ROOM_W:
+        return 3 <= y <= 13
+    return pb.memory[TM + y * ROOM_W + x] in (1, 19, 20, 23)
+
+
+def palette_word(pb, slot, colour):
+    # palette_bg_shadow[slot][colour]
+    a = addr("_palette_bg_shadow") + (slot * 4 + colour) * 2
+    return pb.memory[a] | pb.memory[a + 1] << 8
+
+
+def acts():
+    """Spec §6: four acts; the Floor Ripple (II, IV); Act IV's darkness and
+    Name Call ring; the stagger opens the core."""
+    pb, boss = enter_boss(0, keep_open=True, authored_hp=220)
+    act = addr("_boss_act")
+    top = pb.memory[boss + 23]
+    # 1. Three quarters: Act II, behind a 40-tick stagger that opens the core.
+    pb.memory[boss + 14] = top * 3 // 4 - 2
+    for _ in range(4):
+        hold_safe(pb)
+        pb.tick()
+    assert pb.memory[act] == 1, f"act {pb.memory[act]} at 3/4 HP, want 1 (Act II)"
+    assert pb.memory[boss + 5], "no act-change stagger"
+    # 2. The Floor Ripple: cracks out to 5 tiles, then a spike front that
+    # hurts. Park the hero on the first spike cell of the landing well.
+    while pb.memory[boss + 5]:
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        pb.tick()
+    wait_vx(pb, boss, 4)
+    w = pb.memory[boss + 15]
+    dest = (w + 1) % 3
+    cells = {r: [c for c in ring_cells(dest, r) if open_floor(pb, *c)
+                 and not any(0 <= c[0] - WELLS[j][0] < HK and 0 <= c[1] - WELLS[j][1] < HK
+                             for j in range(3))] for r in range(1, 6)}
+    assert cells[1], f"no ripple cell at radius 1 around well {dest}"
+    hx, hy = cells[1][0]
+    put16(pb, PL + 9, hx * 8 - 4)
+    put16(pb, PL + 11, hy * 8 - 10)
+    wait_jump(pb, boss)
+    assert pb.memory[boss + 15] == dest
+    for _ in range(6):
+        pb.memory[PL + 15] = 255
+        put16(pb, PL + 9, hx * 8 - 4)
+        put16(pb, PL + 11, hy * 8 - 10)
+        clear_hostile_shots(pb)
+        pb.tick()
+    cracked = [c for c in cells[5] if bg(pb, 0, *c) == 19]
+    assert cracked == cells[5], f"ripple cracks at radius 5: {cracked} of {cells[5]}"
+    pb.memory[PLAYER_HP] = 12
+    hp_before, hurt, spiked = 12, False, set()
+    for _ in range(40):
+        pb.memory[PL + 15] = 0
+        put16(pb, PL + 9, hx * 8 - 4)
+        put16(pb, PL + 11, hy * 8 - 10)
+        clear_hostile_shots(pb)
+        pb.tick()
+        spiked |= {r for r in cells for c in cells[r] if bg(pb, 0, *c) == 31}
+        if pb.memory[PLAYER_HP] < hp_before:
+            hurt = True
+    assert spiked == set(cells), f"spike front reached radii {sorted(spiked)}"
+    assert hurt, "the ripple's spikes did no damage"
+    for _ in range(10):
+        hold_safe(pb)
+        pb.tick()
+    left = [c for r in cells for c in cells[r] if bg(pb, 0, *c) in (19, 31)]
+    assert not left, f"ripple left cells behind: {left}"
+    # 3. Half: Act III, the Choir. After the stunner a stone stands in every
+    # well; only the real one (the core's) has the live ear tile.
+    pb.memory[boss + 14] = top // 2 - 2
+    for _ in range(4):
+        hold_safe(pb)
+        pb.tick()
+    assert pb.memory[act] == 2, f"act {pb.memory[act]} at 1/2 HP, want 2 (Act III)"
+    for _ in range(60):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, 8)
+        put16(pb, PL + 11, 112)
+        pb.tick()
+    real = pb.memory[boss + 15]
+    ear_cells = [i for i, t in enumerate(BODY_MAP) if t == EAR_ID]
+    for k in range(3):
+        tx, ty = WELLS[k]
+        want_ear = EAR_ID if k == real else EAR_STILL
+        body = [i for i, t in enumerate(BODY_MAP)
+                if t and i not in ear_cells and bg(pb, 0, tx + i % HK, ty + i // HK) != t]
+        ears = [bg(pb, 0, tx + i % HK, ty + i // HK) for i in ear_cells]
+        assert not body, f"Choir: well {k} body cells wrong {body[:4]}"
+        assert set(ears) == {want_ear}, f"Choir: well {k} ears {ears}, want {want_ear}"
+    pb.screen.image.save(SHOTS / "harkstone-choir.png")
+    # A shot into an echo is spent with a full noise step and no damage.
+    echo_w = (real + 1) % 3
+    ex, ey = WELLS[echo_w]
+    pb.memory[addr("_hk_noise")] = 0
+    hp0 = pb.memory[boss + 14]
+    for f in range(70):                 # the camera pans to the echo first
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        if pb.memory[boss + 15] != real or pb.memory[addr("_hk_noise")]:
+            break
+        put16(pb, PL + 9, ex * 8 + 16)
+        put16(pb, PL + 11, ey * 8 + HK * 8 + 2)
+        pb.button_press("a") if f & 1 else pb.button_release("a")
+        pb.tick()
+    pb.button_release("a")
+    heard = pb.memory[addr("_hk_noise")]
+    if pb.memory[boss + 15] == real:
+        assert heard == 1, f"a sweep into an echo made {heard} steps of noise, want 1"
+        assert pb.memory[boss + 14] == hp0, "a shot into an echo hurt the core"
+    # An echo fires its fan on alternate landings.
+    fans = 0
+    for _ in range(260):
+        hold_safe(pb)
+        put16(pb, PL + 9, 8)
+        put16(pb, PL + 11, 112)
+        pb.tick()
+        fans = max(fans, hostile_shots(pb))
+        if pb.memory[addr("_hk_noise")]:
+            pb.memory[addr("_hk_noise")] = 0
+    assert fans >= 3, f"no echo fan in two landings ({fans} shots)"
+    # 4. A quarter: Act IV goes dark and calls a Shard Ring on each landing;
+    # the echoes go back to floor.
+    bright = palette_word(pb, 0, 3)
+    pb.memory[boss + 14] = top // 4 - 2
+    for _ in range(4):
+        hold_safe(pb)
+        pb.tick()
+    assert pb.memory[act] == 3, f"act {pb.memory[act]} at 1/4 HP, want 3 (Act IV)"
+    dark = palette_word(pb, 0, 3)
+    assert dark != bright and (dark & 31) <= (bright & 31) // 2, (
+        f"Act IV did not darken the floor: {bright:#06x} -> {dark:#06x}")
+    real = pb.memory[boss + 15]
+    for k in range(3):
+        if k == real:
+            continue
+        tx, ty = WELLS[k]
+        stone = [i for i, t in enumerate(BODY_MAP) if t and bg(pb, 0, tx + i % HK, ty + i // HK) in (t, EAR_STILL)]
+        assert not stone, f"Act IV: echo at well {k} still stands ({len(stone)} cells)"
+    while pb.memory[boss + 5]:
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        pb.tick()
+    for _ in range(300):                # the lance may be charging: wait it out
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, 8)
+        put16(pb, PL + 11, 112)
+        pb.tick()
+        if 0 < pb.memory[boss + 10] < 4:
+            break
+    w = pb.memory[boss + 15]
+    for _ in range(10):
+        hold_safe(pb)
+        put16(pb, PL + 9, 8)
+        put16(pb, PL + 11, 112)
+        pb.tick()
+        if pb.memory[boss + 15] != w:
+            break
+    pb.tick()
+    shots = hostile_shots(pb)
+    assert shots >= 8, f"Name Call fired {shots} shots on landing, want a ring of 8"
+    pb.screen.image.save(SHOTS / "harkstone-act4.png")
+    # 5. The kill relights the room.
+    pb.memory[boss + 14] = 1
+    tx, ty = WELLS[pb.memory[boss + 15]]
+    for _ in range(300):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        keep = pb.memory[boss + 15]
+        tx, ty = WELLS[keep]
+        put16(pb, PL + 9, tx * 8 + 16)
+        put16(pb, PL + 11, ty * 8 + HK * 8 + 2)
+        pb.button_press("a")
+        pb.tick()
+        pb.button_release("a")
+        pb.tick()
+        if pb.memory[HK_DEAD]:
+            break
+    assert pb.memory[HK_DEAD], "Harkstone never fell in Act IV"
+    pb.tick(4)
+    assert palette_word(pb, 0, 3) == bright, "the kill did not relight the room"
+    pb.stop(save=False)
+    print("[harkstone] PASS acts at 3/4, 1/2 and 1/4 with a stagger, the Choir (three stones, live ears on the real one, echoes clank loud and fire), the Floor Ripple cracks, "
+          f"spikes (radii {sorted(spiked)}) and hurts then clears, Act IV darkens and "
+          f"calls a ring of {shots}, the kill relights")
+
+
+PYLONS = [(8, 12), (13, 11), (18, 5)]           # harkstone.c pylon_tx/ty
+DOWN, UP, TUNED = 0, 1, 2
+
+
+def resonance():
+    """Spec §6 Act II: pylons rise; a shot tunes, a second shatters; a tuned
+    pylon between the hero and the stone refracts the Prism Lance into it;
+    without one the Lance hits the hero."""
+    pb, boss = enter_boss(0, keep_open=True, authored_hp=220)
+    pylon, lance = addr("_hk_pylon"), addr("_hk_lance_t")
+    top = pb.memory[boss + 23]
+    pb.memory[boss + 14] = top * 3 // 4 - 2
+    for _ in range(50):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, 8)
+        put16(pb, PL + 11, 112)
+        pb.tick()
+    up = [p for p in range(3) if pb.memory[pylon + p] == UP]
+    assert 1 in up, f"pylon 1 (below well B) did not rise: states {[pb.memory[pylon + p] for p in range(3)]}"
+    for p in up:
+        tx, ty = PYLONS[p]
+        assert bg(pb, 0, tx, ty) == 22 and bg(pb, 0, tx + 1, ty + 1) == 22, f"pylon {p} not drawn"
+    # 1. Shoot pylon 0 from below: tuned (amber), then shattered (floor).
+    p = up[0]
+    tx, ty = PYLONS[p]
+    seen = []
+    for f in range(90):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, tx * 8)
+        put16(pb, PL + 11, ty * 8 + 20)
+        pb.button_press("a") if f % 12 == 0 else pb.button_release("a")
+        pb.tick()
+        st = pb.memory[pylon + p]
+        if not seen or seen[-1] != st:
+            seen.append(st)
+        if st >= 3:
+            break
+    pb.button_release("a")
+    assert TUNED in seen and seen[-1] >= 3, f"pylon {p} states under fire: {seen}"
+    assert bg(pb, 0, tx, ty) != 22, "a shattered pylon still stands"
+    # 2. Refraction: the hero south of well B with pylon 1 tuned between.
+    def armed_at_b(hero):
+        for _ in range(600):
+            hold_safe(pb)
+            clear_hostile_shots(pb)
+            put16(pb, PL + 9, hero[0])
+            put16(pb, PL + 11, hero[1])
+            pb.tick()
+            if pb.memory[lance] >= 40 and pb.memory[boss + 15] == 1:
+                return True
+        return False
+    assert armed_at_b((104, 118)), "no Lance armed at well B"
+    pb.memory[pylon + 1] = TUNED
+    hp0 = pb.memory[boss + 14]
+    staggered = False
+    for _ in range(60):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, 104)
+        put16(pb, PL + 11, 118)
+        pb.tick()
+        staggered |= pb.memory[boss + 5] >= 80
+        if not pb.memory[lance]:
+            break
+    pb.tick()
+    drop = hp0 - pb.memory[boss + 14]
+    assert drop >= top // 10, f"refracted Lance took {drop} HP, want {top // 10}"
+    assert staggered, "no stagger after a refracted Lance"
+    assert pb.memory[pylon + 1] >= 3, "the refracting pylon did not shatter"
+    pb.screen.image.save(SHOTS / "harkstone-refract.png")
+    # 3. No tuned pylon: the Lance hits the hero in its lane.
+    for _ in range(120):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        pb.tick()
+        if not pb.memory[boss + 5]:
+            break
+    for p in range(3):
+        if pb.memory[pylon + p] == TUNED:
+            pb.memory[pylon + p] = UP
+    assert armed_at_b((104, 118)), "no second Lance at well B"
+    pb.memory[PLAYER_HP] = 12
+    hurt = False
+    for _ in range(60):
+        pb.memory[PL + 15] = 0
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, 104)
+        put16(pb, PL + 11, 118)
+        pb.tick()
+        if pb.memory[PLAYER_HP] < 12:
+            hurt = True
+            break
+    assert hurt, "the Lance missed a hero standing in its lane"
+    pb.stop(save=False)
+    print(f"[harkstone] PASS Act II pylons rise ({len(up)}), tune then shatter under fire, "
+          f"a tuned pylon refracts the Lance ({drop} HP and a stagger), else the Lance hits")
+
+
 if __name__ == "__main__":
     main()
     hearing()
+    acts()
+    resonance()

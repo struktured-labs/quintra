@@ -22,7 +22,8 @@ static u8 area_x, area_y;
 static u8 summon_sites;
 static u8 area_armed;
 
-#define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
+// #1445: Harkstone (stage 1, skin 0) has four acts too.
+#define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2 || !(e)->ai_data[2])
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -147,7 +148,7 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     if (!(e->ai_data[3] & 1)) return 0;
     if (e->hp <= (e->ai_data[6] >> 1)) phase = 1;
     if (e->hp <= (e->ai_data[6] >> 2)) phase = 2;
-    // Blood Hydra and Void Lord add an act at 3/4 health (#318). x_frac
+    // Blood Hydra, Void Lord and Harkstone add an act at 3/4 health (#318). x_frac
     // holds act + 1; boss_phase keeps the shared half/quarter meaning.
     // Kept off the common path: room tests are sensitive to its cost.
     if (FINALE_STAGE(e)) {

@@ -56,6 +56,7 @@ extern u8 hk_well;           // the well whose body is drawn (0xFF none)
 extern u8 hk_window;         // ticks the core stays open
 extern u8 hk_dead;           // 1 after the kill: the wreck stands
 extern u8 hk_noise;          // the hearing meter, 0..HK_NOISE_MAX
+extern u8 hk_dark;           // Act IV: the room palettes are dimmed
 
 // procgen: reset the stone for a new fight (the core already sits at well B).
 void harkstone_spawn(entity_t *core) BANKED;

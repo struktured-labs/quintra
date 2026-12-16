@@ -106,8 +106,9 @@ def main():
                 record = dict(stage=stage, maximum=maximum, trace=[])
                 records.append(record)
                 # Blood Hydra and Void Lord (stage indexes 7, 8) are four-act
-                # fights with an extra act at 3/4 health (#318).
-                if stage in (7, 8):
+                # fights with an extra act at 3/4 health (#318), and so is
+                # Harkstone (stage index 0, #1445).
+                if stage in (0, 7, 8):
                     levels = [maximum, maximum - (maximum >> 2), maximum >> 1, maximum >> 2]
                 else:
                     levels = [maximum >> phase for phase in range(3)]
