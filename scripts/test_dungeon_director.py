@@ -18,7 +18,7 @@ ENT_ENEMY, ENT_PICKUP = 2, 3
 EF_ACTIVE, EF_ELITE = 0x01, 0x20
 PICKUP_BOON_CHOICE = 20
 ROOM_W, ROOM_H = 20, 17
-WALKABLE = {1, 3, 7, *range(9, 21), 23, 31, 33, 34, 35, 36,
+WALKABLE = {1, 3, 7, *range(9, 21), 23, 26, 27, 31, 33, 34, 35, 36,
             96, *range(55, 64)}
 FULL_BODY_OBSTACLES = {21, 25, 28, 29, 30}
 

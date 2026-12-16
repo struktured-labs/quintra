@@ -44,8 +44,11 @@ SKIND, STICKS = addr("_player_status_kind"), addr("_player_status_ticks")
 Q_SLOW, Q_STOP = 3, 4   # status.h enum
 # (stage, seed, cell) of real generated rooms with a seal (found by sweeping
 # generated_room over stages 3..8 and three seeds; none below stage 5).
-KEEP_ROOM = (5, 0xCAFE1234, 8)
-VOID_ROOM = (8, 0xCAFE1234, 5)
+# On the floor-hazard stack (#1397 wheels, #1407 thorns) a seal never
+# shares a room with a swell, wheel or pod, and #1406's Shadow Keep cell 8
+# and Void Sanctum cell 5 roll spike wheels there; these two keep a seal.
+KEEP_ROOM = (6, 0xCAFE1234, 16)   # Golden Temple
+VOID_ROOM = (8, 0xCAFE1234, 23)
 NONE_ROOMS = [(3, 0xCAFE1234, c) for c in (2, 6, 9, 16)] + \
     [(4, 0xCAFE1234, c) for c in (2, 6, 9, 16)]
 

@@ -277,6 +277,8 @@ u8 room_tile_walkable(u8 t) NONBANKED {
     return (t == BGT_FLOOR || t == BGT_DOOR || t == HUD_COIN
          || (t >= HUD_DIGIT_0 && t <= BGT_FLOOR3)
          || t == BGT_RUBBLE || t == BGT_SPIKES
+         // A spike wheel's ball and shadow (trap_wheel.c, #1376).
+         || (t >= BGT_WHEEL_BALL && t <= BGT_WHEEL_SHADOW)
          || (t >= BGT_SWITCH && t <= BGT_PATH)
          // Note plates, the pressed switch and a dormant spawn source.
          || (t >= BGT_NOTE_0 && t <= BGT_SPAWN_DORMANT)

@@ -29,7 +29,7 @@ DIR_ACTIONS = (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT)
 # them as walls), 40..54 Hexa's body art (#861: left out, every limb sat
 # inside a wall and three kits timed out at full Hexa HP), 55..63 the
 # screen-scale Colossus projections.
-WALKABLE = {1, 3, 7, *range(9, 21), 23, 31, 33, 34, 35, 36,
+WALKABLE = {1, 3, 7, *range(9, 21), 23, 26, 27, 31, 33, 34, 35, 36,
             *range(40, 55), *range(55, 64), 96, *range(105, 108),
             *range(111, 124)}   # notes, pressed switch, dormant source
 FULL_BODY_BLOCKERS = {21, 25, 28, 29, 30}
@@ -1841,6 +1841,49 @@ def rune_guard(obs: dict, action: int) -> int:
     return action & ~0x0F
 
 
+PIT_LOOKAHEAD = 4
+
+
+def pit_guard(obs: dict, action: int) -> int:
+    """#1152: never walk the feet centre onto a trap pit.
+
+    Routes keep a pose's four foot corners off pits (pose_open), but an
+    evade, unstick or attack step does not go through pose_open, and a pit
+    is a fall from any HP. On one stack build the stage-6 Vespine entry
+    pilot walked down onto room 125's pit beside a Void Bat at full hearts
+    (#1397). As rune_guard: a pad step whose feet centre would reach a pit
+    within PIT_LOOKAHEAD px turns into the first perpendicular step that
+    keeps off it, or into no step; A and B are kept. Already over a pit
+    (knocked there), the step is left alone."""
+    pad = action & 0x0F
+    if not pad or obs.get("world_mode"):
+        return action
+    tiles, room_w, room_h = observation_grid(obs)
+    px, py = obs["x"], obs["y"]
+    here = _rune_cell(px, py)
+
+    def lands_in_pit(step: int) -> bool:
+        dx, dy = pad_delta(step)
+        for k in range(1, PIT_LOOKAHEAD + 1):
+            cx, cy = _rune_cell(px + dx * k, py + dy * k)
+            if ((cx, cy) != here and 0 <= cx < room_w and 0 <= cy < room_h
+                    and tiles[cy * room_w + cx] == BGT_PIT):
+                return True
+        return False
+
+    if not lands_in_pit(pad):
+        return action
+    if pad & (ACTION_LEFT | ACTION_RIGHT):
+        sides = (ACTION_UP, ACTION_DOWN)
+    else:
+        sides = (ACTION_LEFT, ACTION_RIGHT)
+    for side in sides:
+        dx, dy = pad_delta(side)
+        if not lands_in_pit(side) and pose_open(obs, px + dx, py + dy):
+            return (action & ~0x0F) | side
+    return action & ~0x0F
+
+
 UNSTICK_MAX = 16
 
 
@@ -1983,6 +2026,7 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = evade_filter(obs, action)
     action = collapse_guard(obs, routed, action)
     action = rune_guard(obs, action)
+    action = pit_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the
