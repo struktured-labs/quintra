@@ -16,7 +16,7 @@ W, H = 20, 17
 DX = (0, 1, 0, -1)
 DY = (-1, 0, 1, 0)
 PASSABLE = {1, 19, 20, 31, 33, 97, 101, 102, 103, 104, 108}
-WALKABLE = {1, 3, 7, 19, 20, 23, 31, 33, 34, *range(9, 19)}
+WALKABLE = {1, 3, 7, 19, 20, 23, 26, 27, 31, 33, 34, *range(9, 19)}
 PILLAR = 21
 PATH_CAP, QUEUE = 32, 5
 # Vane angles 0 '/', 1 '\\', 2 '-', 3 '|'; one strike turns 45 degrees (#324).

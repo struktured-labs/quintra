@@ -1,4 +1,4 @@
-#pragma bank 43   // bank 44 (trap_hazards.c) is full; 43 has the room
+#pragma bank 48   // own bank: 43 overflowed once the hazard trunks met (#1371)
 // Pendulum blades (#1375), the room-trap family's swinging hazard. It lives
 // in one of trap_hazards.c's wall slots (TRAP_KIND_PENDULUM); trap_hazards.c
 // places it (trap_prepare_room) and steps it (trap_wall_tick), and

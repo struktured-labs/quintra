@@ -7,13 +7,16 @@
 #include "game/golem_huge.h"
 
 u8 large_boss_contact(const entity_t *boss) BANKED;
-u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
+u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/antidote.h"
 #include "game/combat.h"
 #include "game/claw_knock.h"
 #include "game/hexa_boss.h"
+#include "game/wolfkin_sword.h"
+#include "game/enemy_def.h"
+#include "content.h"
 #include "game/enemy_ai.h"
 #include "game/dungeon_director.h"
 #include "game/puzzle_spawner.h"
@@ -390,11 +393,18 @@ static u8 shot_list_ready;
     || shot_bottom <= (ej)->y \
     || (i16)((ej)->y + (u8)((ej)->hitbox & 0x0F)) <= shot_sy)
 
+static void combat_box_bytes(void);
+
 static void combat_load_shot_box(const entity_t *shot) {
     shot_sx = shot->x;
     shot_sy = shot->y;
     shot_right = (i16)(shot_sx + (u8)(shot->hitbox >> 4));
     shot_bottom = (i16)(shot_sy + (u8)(shot->hitbox & 0x0F));
+    combat_box_bytes();
+}
+
+// The byte-grid copies of the shot box in shot_sx .. shot_bottom.
+static void combat_box_bytes(void) {
     shot_sx_b = (u8)shot_sx;
     shot_sy_b = (u8)shot_sy;
     shot_right_b = (u8)shot_right;
@@ -503,11 +513,14 @@ static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
         if (!hexa_shot_overlap(shot)) return 0;
     } else if (j == large_boss_index) {
         // #1306: the huge Golem is hit anywhere on its statue and the huge
-        // Hydra on a living head (large_boss_shot_overlap). Tested here,
+        // Hydra on a living head (large_boss_shot_hit, which also spends a
+        // shot the Hydra's coil catches, #1352). Tested here,
         // not in boss_box_overlap: a branch there made SDCC spill the hot
         // box test (214 -> 310 asm lines; test_arena_frame_time pins it).
         if (ej->ai_data[2] == GOLEM_SKIN || ej->ai_data[2] == HYDRA_SKIN) {
-            if (!large_boss_shot_overlap(shot, ej)) return 0;
+            // #1352: 0 a miss (or the Hydra's coil spent it), 2 gone.
+            u8 o = large_boss_shot_hit(shot, i, j);
+            if (o != 1) return o >> 1;
         } else if (!boss_box_overlap(shot, ej)) return 0;
     } else if (combat_shot_misses(ej)) return 0;
     cut_list_ok = 0;                // a hit can kill, move or spawn
@@ -555,6 +568,104 @@ static void combat_scan_listed(entity_t *shot, u8 i, u8 *giant_hits) {
     }
 }
 
+// #1166: the long stab is one collider. Its live segments (wolfkin_stab_
+// live, slot order, from wolfkin_stab_update) walk the cut list once, with
+// the box that covers them all, in place of one walk each. Each slot that
+// box reaches is offered to every segment in slot order, through the same
+// combat_scan_one as before, so each hit, parry and pierce is the one a
+// segment of main's walk made. A giant's plain body box is first tested
+// against the covering box: a segment inside it can touch the body only if
+// that box does. What moves is the order: main finished one segment's walk
+// before the next began, this offers each slot to the segments in turn.
+static u8 stab_member(const entity_t *m) {
+    return (m->flags & EF_ACTIVE) && m->type == ENT_PROJECTILE
+        && m->ai_data[6] == PROJ_AUX_WOLFKIN_FANG
+        && m->ai_data[7] == wolfkin_stab_key;
+}
+
+// #1166 round 4: an ordinary enemy this swing has already hit. Every
+// segment's combat_apply_player_shot_hit returns 0 at the sword latch (or
+// earlier, at wolfkin_sword_live) without acting, unless a check before
+// the latch acts first: the immortal Bubble's rejection, or an armoured
+// body's (Facet Ram, Fold Star, Hue Mimic, a counter guard). Skip such a
+// slot for the whole blade, and with it the cut-list rebuild that
+// combat_scan_one's "a hit can kill" would force. The Colossus row is
+// skipped too: boss_arena_shot_part only writes ARENA_HIT_PART, which
+// nothing reads. The huge Golem and Hydra (large_boss_shot_hit spends a
+// shot the coil catches) and the Hexa core are never skipped.
+static enemy_def_t stab_edef;
+static u8 stab_latched(entity_t *ej, u8 j) {
+    u8 eid;
+    if (ej->type != ENT_ENEMY || (hexa_boss_active && j == hexa_core_entity))
+        return 0;
+    if (j == large_boss_index
+        && (ej->ai_data[2] == GOLEM_SKIN || ej->ai_data[2] == HYDRA_SKIN))
+        return 0;
+    if (!wolfkin_sword_already_hit(j)) return 0;
+    eid = ej->ai_data[0];
+    if (eid == ENEMY_BUBBLE && ej->ai_data[2] == ENEMY_AUX_BUBBLE_IMMORTAL)
+        return 0;
+    if (eid == ENEMY_FACET_RAM || eid == ENEMY_FOLD_STAR
+        || eid == ENEMY_HUE_MIMIC)
+        return 0;
+    if (eid < N_ENEMIES) {
+        enemy_load_def(eid, &stab_edef);
+        if (stab_edef.ai_kind == AI_COUNTER_GUARD) return 0;
+    }
+    return 1;
+}
+
+static void combat_stab(u8 lead, u8 *giant_hits) {
+    u8 k = 0, q, j, s, bit, spent = 0;
+    u8 all = (u8)((1 << wolfkin_stab_live_n) - 1);
+    // The covering box, from wolfkin_stab_update this pass: a segment
+    // spent since only makes it larger than needed.
+    i16 x0 = wolfkin_stab_box[0], y0 = wolfkin_stab_box[1];
+    i16 x1 = wolfkin_stab_box[2], y1 = wolfkin_stab_box[3];
+    entity_t *m, *ej;
+    combat_tail_rescan = 0;
+    if (!cut_list_ok) combat_cut_collect();
+    for (;;) {
+        shot_sx = x0; shot_sy = y0; shot_right = x1; shot_bottom = y1;
+        combat_box_bytes();
+        if ((k = combat_next_cut_candidate(lead, k)) == 0xFF) break;
+        j = CUT_SLOT(k);
+        ej = &entities[j];
+        // boss_box_test's boxes: 40x24 at (x - 4, y + 4), tall 24x40 at
+        // (x + 4, y - 4). Only for the plain body (combat_scan_one's
+        // last giant case).
+        if (j == large_boss_index && !ARENA_BODY
+            && !(hexa_boss_active && j == hexa_core_entity)
+            && ej->ai_data[2] != GOLEM_SKIN && ej->ai_data[2] != HYDRA_SKIN) {
+            u8 tall = (u8)(ej->ai_data[2] == 4);
+            i16 bx = (i16)(ej->x + (tall ? 4 : -4));
+            i16 by = (i16)(ej->y + (tall ? -4 : 4));
+            if (x1 <= bx || x0 >= (i16)(bx + (tall ? 24 : 40))
+                || y1 <= by || y0 >= (i16)(by + (tall ? 40 : 24))) goto next;
+        }
+        if (stab_latched(ej, j)) goto next;
+        // A segment whose scan_one returns 1 is spent for this sweep, as
+        // its own walk on main stopped there: each slot still goes to the
+        // first unspent segment that reaches it, in slot order.
+        for (q = 0, bit = 1; q < wolfkin_stab_live_n; ++q, bit <<= 1) {
+            if (spent & bit) continue;
+            s = wolfkin_stab_live[q];
+            m = &entities[s];
+            if (!stab_member(m)) continue;
+            combat_load_shot_box(m);
+            if (combat_scan_one(m, s, ej, j, giant_hits)) spent |= bit;
+        }
+        if (spent == all) break;
+    next:
+        if (cut_list_ok) {
+            ++k;
+            continue;
+        }
+        k = combat_cut_collect_after(j);
+    }
+    shot_list_ready = 0;
+}
+
 // Ordinary bullets only overlap on-screen enemies. Build that slot list
 // once, in ascending order, and test the box inline. A split re-enters
 // the full walk so a new fragment is not skipped.
@@ -575,7 +686,11 @@ static void combat_resolve_ordinary(entity_t *shot, u8 i, u8 *giant_hits) {
         } else if (j == large_boss_index) {
             if (ej->ai_data[2] == GOLEM_SKIN
                 || ej->ai_data[2] == HYDRA_SKIN) {   // #1306, as above
-                if (!large_boss_shot_overlap(shot, ej)) continue;
+                u8 o = large_boss_shot_hit(shot, i, j);   // #1352
+                if (o != 1) {
+                    if (o) return;
+                    continue;
+                }
             } else if (!boss_box_overlap(shot, ej)) continue;
         }
         cut_list_ok = 0;            // a hit can kill, move or spawn
@@ -662,11 +777,19 @@ static u8 combat_next_player_shot(u8 i) __naked {
     __endasm;
 }
 
+static u8 stab_listed(u8 i) {
+    u8 q;
+    for (q = 0; q < wolfkin_stab_live_n; ++q)
+        if (wolfkin_stab_live[q] == i) return 1;
+    return 0;
+}
+
 static void combat_player_shots(void) {
     u8 i;
     entity_t *shot;
     // One chord may hit a giant at most four times in this sweep.
     u8 convergence_giant_hits = 0;
+    u8 stab_done = 0;
     shot_list_ready = 0;
     cut_list_ok = 0;                // built on the sweep's first blade
     // 1) Player-projectile -> enemy collisions
@@ -697,6 +820,17 @@ static void combat_player_shots(void) {
         // Ordinary bullets only test the on-screen enemy list.
         // Copy-vs-boss cap is applied in combat_apply_player_shot_hit when
         // a boss part is actually overlapped, so mid-air copies stay live.
+        // #1166: a long stab segment: the blade's first one tests it all.
+        if (wolfkin_stab_live_n && wolfkin_stab_pass == entity_update_pass
+            && !serpent_tail_active
+            && shot->ai_data[6] == PROJ_AUX_WOLFKIN_FANG
+            && shot->ai_data[7] == wolfkin_stab_key && stab_listed(i)) {
+            if (!stab_done) {
+                stab_done = 1;
+                combat_stab(i, &convergence_giant_hits);
+            }
+            continue;
+        }
         if (shot->ai_data[2] || shot->ai_data[6] == PROJ_AUX_SPLASH)
             combat_resolve_player_shot(shot, i, &convergence_giant_hits);
         else

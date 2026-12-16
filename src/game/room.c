@@ -3,6 +3,7 @@
 // 4-dir movement, 8-dir B-button fire, wall collision, combat resolution.
 // Phase 7 wires procgen to fill from biome.room_template_pool.
 
+#include "render/solmar_art.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
@@ -64,6 +65,8 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/powerup.h"
 #include "game/run_state.h"
 #include "game/trap_hazards.h"
+#include "game/trap_magma.h"
+#include "game/trap_sink.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
 #include "game/riftwild_secret.h"
@@ -217,6 +220,12 @@ u8 room_transform_ticks;
 // Surge Spark lasts 120 eighth-second beats (about 15 seconds). It is room
 // runtime state, like Spirit Convergence, rather than permanent save data.
 u8 room_weapon_surge_ticks;
+// #1361: the surge and transform beat, 0..59, one step per pass that reaches
+// the weapons block. Both timers tick when it is a multiple of 8: 8 ticks per
+// 60 passes, i.e. today's 7.5-frame tick at one frame a pass (Grand Surge 160
+// = 20 s), but slowdown no longer moves them. They used to key off the run
+// clock's frame fraction, so a 2-frame pass ran them twice as fast.
+static u8 room_beat_pass;
 // South matches the champion's room-entry facing. Hold Aim fires this after
 // the D-pad is released; a later direction replaces it and then sticks.
 u8 player_aim_dir = 4;
@@ -1047,6 +1056,7 @@ void room_enter(void) {
     tiles_load_all_class_sprites();       // 5 × 16x16 player metasprites (slots 0..19)
     // The active hero's other two views go into the inactive heroes' slots.
     tiles_load_hero_dir_atlas(player.class_id);
+    solmar_art_load();                    // Solmar's poses over his slot
     tiles_load_all_enemy_sprites();       // small, specialist, and bruiser art
     if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
         room_load_town_resident_identity();
@@ -1120,8 +1130,10 @@ void room_enter(void) {
 
     // A brand-new run owns a brand-new fractional clock. Normal room changes
     // retain it so transition screens cannot shave partial seconds either.
-    if (run_state.room_counter == 0 && run_state.run_timer == 0)
+    if (run_state.room_counter == 0 && run_state.run_timer == 0) {
         room_run_clock_fraction = 0;
+        room_beat_pass = 0;          // #1361: a new run, a new beat phase
+    }
 
     player.iframes       = 0;
 
@@ -1226,6 +1238,7 @@ void room_enter(void) {
 }
 
 void room_exit(void) {
+    palette_bg_lock = 0;   // the Hexa sanctum's palettes (#1300 step 4)
     OBJ_HIDE();
     hud_hide();
     // Settle any in-flight shake so the next screen isn't skewed
@@ -1265,6 +1278,9 @@ static screen_id_t room_apply_foyer_warp(void) {
     secret_door_x2 = secret_door_y2 = 0xFF;
     puzzle_prepare_room_role();
     trap_pit_count = trap_wall_count = 0;   // after the build's scratch use
+    // The foyer never has a Rift Sink; drop the seal of the room the Hand
+    // pulled the hero out of (#1380).
+    trap_sink.x = 0;
     room_draw_tilemap();
     place_player_sprite();
     hud_redraw_all();
@@ -1844,7 +1860,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             mp_regen = 0;
             player.iframes = 45;
             player.active_charge = 180;
-            room_transform_ticks = 135; // 135 * 8 frames = 18 seconds at 60 Hz
+            room_transform_ticks = 135; // 135 beats of 7.5 passes: ~17 s at one frame a pass (#1361)
             room_player_pose_locked = 1;
             if (!room_hurt_pose_ticks)
                 room_player_pose_base = SPR_CLASS_ASCENDED_BASE;
@@ -1967,7 +1983,8 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         magic_input(keys, pressed, (u8)(w->p1+1+effective_atk));
         gate_boulder_tick((u8)(keys & (J_LEFT | J_RIGHT | J_UP | J_DOWN)));
         if (player.active_charge) secondary_cooldown_tick();
-        if (room_transform_ticks > 0 && (room_run_clock_fraction & 7) == 0) {
+        if (++room_beat_pass >= 60) room_beat_pass = 0;   // #1361
+        if (room_transform_ticks > 0 && (room_beat_pass & 7) == 0) {
             room_transform_ticks--;
             if (room_transform_ticks == 0 && !room_hurt_pose_ticks) {
                 room_player_pose_locked = 0;
@@ -1977,7 +1994,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                     : SPR_CLASS_BASE;
             }
         }
-        if (room_weapon_surge_ticks > 0 && (room_run_clock_fraction & 7) == 0) {
+        if (room_weapon_surge_ticks > 0 && (room_beat_pass & 7) == 0) {
             room_weapon_surge_ticks--;
             if ((room_weapon_surge_ticks & 0x0F) == 0)
                 fx_spawn(SPR_FX_IMPACT, 0x06, (i16)player.x + 4,
@@ -2194,6 +2211,18 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         if (!procgen_current_room_is_boss
             && (u8)(trap_pit_count | trap_wall_count)
             && trap_room_tick(feet_tile)) {
+            room_start_death();
+            return SCREEN_SELF;
+        }
+        // Magma swells (trap_magma.c, #1374): the same one-byte test.
+        if (!procgen_current_room_is_boss && magma_count
+            && trap_magma_tick(feet_tile)) {
+            room_start_death();
+            return SCREEN_SELF;
+        }
+        // The Rift Sink (trap_sink.c, #1380): its own WRAM byte, cleared
+        // on every room build, so one test covers every room.
+        if (trap_sink.x && trap_sink_tick()) {
             room_start_death();
             return SCREEN_SELF;
         }

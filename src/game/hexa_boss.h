@@ -8,9 +8,15 @@
 #include "game/entity.h"
 
 #define HEXA_STAGE 9
-/* VRAM bank 1, 40 tiles (88..127). Bank 1 tiles 40..87 are the animated
-   Spider/Mire/Hydra poses, and 208..213 are reserved for vertical shot glyphs. */
+/* Before #1300 step 4 the limbs were OBJ quads at bank-1 OBJ 88..127. They
+   are the sanctum's BG art now (render/hexa_bg.c); the core entity keeps this
+   id as its sprite tile but is never drawn. */
 #define HEXA_LIMB_TILE 88
+
+/* Coil hazards (#1300 step 4): a lit wave flashes for at least half a
+   second, then burns; only a burning coil hurts. */
+#define HEXA_COIL_WARN_FRAMES 36
+#define HEXA_COIL_HOT_FRAMES 70
 
 #define HEXA_LIMB_IDLE 0
 #define HEXA_LIMB_TELEGRAPH 1
@@ -32,6 +38,12 @@ extern u8 hexa_mark_y;
 // so they own no WRAM.
 extern u8 hexa_audio_ch1_claims;
 extern u8 hexa_audio_ch4_claims;
+// Off-screen telegraph chirps (#1300 step 4): count and last limb (0..5).
+extern u8 hexa_chirp_count;
+extern u8 hexa_chirp_limb;
+extern u8 hexa_chirp_mask;
+// The coil scheduler's state: HEXA_COIL_OFF / _WARN / _HOT (render/hexa_bg.h).
+extern u8 hexa_coil_phase;
 
 void hexa_sanctum_enter(void) BANKED;
 void hexa_boss_clear(void) BANKED;

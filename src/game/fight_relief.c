@@ -3,6 +3,7 @@
 #include "game/enemy_ai.h"
 #include "game/player.h"
 #include "game/run_state.h"
+#include "game/boss_rush.h"
 #include "game/sram.h"
 #include "content.h"
 
@@ -32,6 +33,19 @@ void fight_stop_thaw(void) BANKED {
 // 68 (was 80: 11/16/23/40/20; now 3/15/11/12/15), with the per-hero entries
 // in fight_colossus_soak. A boss share alone flattened the strong heroes
 // before the outlier came down (stage 6 at 40: Vespine 25, Wolfkin 1).
+// #1354 (after #1311's slower stats and #1276's lower max HP): stage 5's
+// Mire Heart keeps 40 (was 50). It had become the curve's spike: 88.8% of
+// average-tier fights lost (balance_arena, 16 seeds a hero) against 61.2%
+// at stage 4 and 63.8% / 66.2% at stages 6 and 8, and the QA sweep pilot
+// died in 10 of 10. At 40: 61.2%, level with stage 4, QA 7 of 10. Stage 6
+// stays 42: it sits between its neighbours, and 30 took it to 33.8%,
+// under stage 5.
+// #1369: the stage-7 Sun Golem costs 120% of its raw hits on Normal (was
+// 68), with its full HP (procgen.c): 1.2% -> 55.0% average-tier deaths,
+// level with stage 6. 130 gave 57.5% and added only Corvin and Vespine
+// deaths; Wolfkin's frontal guard wins it at any share. A share over 100
+// is an extra cost, carried like the cut. Easy and Boss Rush keep 68.
+#define EASY_SUN_GOLEM_PCT 68
 #define COLOSSUS_HIT_STAGES 9
 #define PICSEAN_FROST_PCT 85
 #define PICSEAN_MIRE_PCT 80
@@ -39,7 +53,7 @@ void fight_stop_thaw(void) BANKED {
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    50, 27, 25,  60, 50, 42,  68, 100, 100 };
+    50, 27, 25,  60, 40, 42,  120, 100, 100 };
 #define CORVIN_CRYSTAL_PCT 80
 #define CORVIN_FROST_PCT 95
 #define VESPINE_FROST_PCT 85
@@ -67,6 +81,8 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     if (stage >= COLOSSUS_HIT_STAGES || colossus_soak_carry == FIGHT_SOAK_OFF
         || !run_state_is_boss_room()) return taken;
     v = colossus_hit_pct[stage];
+    if (stage == 6 && (RUN_IS_EASY() || rush_active))   // #1369
+        v = EASY_SUN_GOLEM_PCT;
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;
     // rooms keep the glass cannon's price. #936: Vespine too, whose stinger
     // must close to a Colossus that her room relief (fight_body_share) skips.
