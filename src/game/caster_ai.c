@@ -47,6 +47,8 @@
 #include "render/tiles.h"
 #include "render/caster_fx_art.h"
 #include "content.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
 
 // FX art (#1304): bank-1 tiles 26-29 while room entry loaded them, else
 // the shared tiles (a Basilisk or blast room owns 26-39).

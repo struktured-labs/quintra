@@ -67,6 +67,8 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/trap_hazards.h"
 #include "game/trap_magma.h"
 #include "game/trap_sink.h"
+#include "game/trap_drift.h"
+#include "game/trap_holes.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
 #include "game/riftwild_secret.h"
@@ -1097,7 +1099,9 @@ void room_enter(void) {
         room_refresh_shop_wares();
         room_load_dynamic_fx_identity();
         puzzle_spawner_resume_art();
-        trap_pivot_resume_art();   // #1378 rails, bank-1 BG 109..110
+        // #1378 rails (bank-1 BG 109..110); a live fault line (#1382)
+        // goes back to idle, since the redraw below wipes its warning.
+        trap_set_piece_resume();
         // That reload puts the odd shot art back over the bar's bank-1
         // tiles (245..250); hide the bar so the next sweep re-uploads it.
         boss_bar_on = 0;
@@ -1270,6 +1274,10 @@ static screen_id_t room_apply_foyer_warp(void) {
     room_respawn_bypass = 1;
     procgen_generate_current_room();
     room_respawn_bypass = 0;
+    // The foyer is rebuilt without trap_prepare_room: drop the old room's
+    // traps, or a hole cell's beat would repaint the foyer's floor (#1379).
+    trap_pit_count = trap_wall_count = 0;
+    trap_holes.count = 0;
     // #1156: author the foyer's own puzzle state, as a door entry does.
     // Without this the foyer kept the room the Hand pulled the hero out of
     // (a locked Sun Lattice: amber doors, its kind blocking the foyer's
@@ -2226,6 +2234,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             room_start_death();
             return SCREEN_SELF;
         }
+        // Drift lanes (trap_drift.c, #1381): bit 7 of one byte, which only
+        // a room with lanes sets (trap_drift.h).
+        if (drift_state & DRIFT_LIVE) trap_drift_tick(feet_tile);
         if (feet_tile == BGT_RUBBLE) {
             room_set_tile_vbl(rtx, rty, BGT_FLOOR, BGPAL_FLOOR);
             sfx_play(SFX_HIT);

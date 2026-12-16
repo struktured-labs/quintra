@@ -37,6 +37,8 @@
 #include "game/enemy_def.h"
 #include "game/note_crawler.h"
 #include "game/leech_release.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
 
 // Per-AI scratch layout in entity_t:
 //   ai_data[0] = content enemy id (all AIs)

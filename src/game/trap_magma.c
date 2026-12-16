@@ -228,17 +228,22 @@ static void magma_roll(u8 stage) {
 // The floor hazards of one dungeon room: magma swells, else a spike wheel
 // (trap_wheel.c, #1376). They share the scratch bytes, so never both.
 void trap_magma_prepare(void) BANKED {
-    u8 stage;
+    u8 stage, theme, home;
     magma_count = 0;
     if (run_state.world_mode || procgen_current_room_is_boss
-        || run_state.bosses_beaten < 2) return;
-    stage = run_state.bosses_beaten > 8 ? 8 : run_state.bosses_beaten;
+        || !run_state.bosses_beaten) return;
     if (!magma_allowed()) return;
+    stage = run_state.bosses_beaten > 8 ? 8 : run_state.bosses_beaten;
     // The post-win descent cycles the nine themes again (room_stage): its
-    // Frost Vault is bosses_beaten 12, which the clamp above calls stage 8,
-    // so the Frost Vault test reads the theme.
-    if ((u8)(run_state.bosses_beaten % 9) != 3) magma_roll(stage);
+    // Frost Vault is bosses_beaten 12, which the clamp calls stage 8.
+    theme = (u8)(run_state.bosses_beaten % 9);
+    // Thorn blooms (#1383) belong to Verdant Hollow and Toxic Mire, so
+    // they roll first there and last everywhere else.
+    home = (u8)(theme == 1 || theme == 4);
+    if (home) trap_thorn_prepare(theme);
+    if (!magma_count && stage >= 2 && theme != 3) magma_roll(stage);
     if (!magma_count && stage >= 3) trap_wheel_prepare(stage);
+    if (!magma_count && !home) trap_thorn_prepare(theme);
 }
 
 // ---- The beat ----------------------------------------------------------------
@@ -327,6 +332,7 @@ u8 trap_magma_tick(u8 feet_tile) BANKED {
         return 0;
     }
     if (magma_count == WHEEL_MARK) return trap_wheel_tick(feet_tile);
+    if (magma_count == THORN_MARK) return trap_thorn_tick(feet_tile);
     for (k = 0; k < magma_count; ++k) {
         if (MS->timer[k] > 1) { MS->timer[k]--; continue; }
         // One repaint a pass keeps two swells changing together from
