@@ -45,13 +45,23 @@ from quintra_pyboy_env import QuintraPyBoyEnv  # noqa: E402
 from run_pyboy_checkpoints import controller_action  # noqa: E402
 
 ROM = ROOT / "rom/working/quintra.gbc"
+# #1388: the rune cases play every one of these start offsets (frames ticked
+# after the start state loads). The case used to pass at phase 0 only: at
+# phases 1-5 the guard fight backed onto the north edge beside the door
+# and slid into it, and the hero walked out of the locked room.
+RUNE_PHASES = (0, 1, 2, 3, 4, 5)
 CASES = (
-    # name, start, room, puzzle kind, frame limit
-    ("rime-0BADF00D prism", ("rime", 0x0BADF00D, "easy"), 33, pp.PUZZLE_PRISM, 1600),
+    # name, start, room, puzzle kind, frame limit, start phases
+    ("rime-0BADF00D prism", ("rime", 0x0BADF00D, "easy"), 33, pp.PUZZLE_PRISM, 1600, (0,)),
     # stage index, seed, local cell, difficulty: room = STAGE_START + cell
     # Seeds from test_prism_toggle's search (quintra_topology.puzzle_slot_kind).
-    ("s1 rune", ("room", 0, 0x54B82DF1, 12, "normal", True), 12, pp.PUZZLE_RUNE, 3000),
-    ("s2 prism", ("room", 1, 0x7A11C0DE, 7, "normal", True), 27, pp.PUZZLE_PRISM, 3000),
+    ("s1 rune", ("room", 0, 0x54B82DF1, 12, "normal", True), 12, pp.PUZZLE_RUNE, 3000,
+     RUNE_PHASES),
+    # The same room with its guards: the solver must hold the room through
+    # their fight (main 024985b9 held it at 1 of these 6 phases).
+    ("s1 rune guarded", ("room", 0, 0x54B82DF1, 12, "normal", False), 12, pp.PUZZLE_RUNE,
+     3000, RUNE_PHASES),
+    ("s2 prism", ("room", 1, 0x7A11C0DE, 7, "normal", True), 27, pp.PUZZLE_PRISM, 3000, (0,)),
 )
 
 
@@ -67,7 +77,11 @@ def room_start(stage: int, seed: int, cell: int, difficulty: str,
     pb = tsa.generated_room(stage, seed, local_room=cell, keep_running=True,
                             difficulty=difficulty)
     if solver_only:
-        inmate = pb.memory[tsa.addr("_prism_inmate_idx")]
+        # Only a Prism room has an inmate: elsewhere _prism_inmate_idx is a
+        # stale slot, and the rune room's slot-0 guard survived (#1388).
+        kind = pb.memory[tsa.addr("_room_puzzle_kind")]
+        inmate = (pb.memory[tsa.addr("_prism_inmate_idx")]
+                  if kind == pp.PUZZLE_PRISM else 0xFF)
         for i in range(32):
             ep = tsa.addr("_entities") + i * 28
             if i != inmate and pb.memory[ep] == 2 and pb.memory[ep + 1] & 1:
@@ -80,16 +94,13 @@ def room_start(stage: int, seed: int, cell: int, difficulty: str,
     return path
 
 
-def play(start, room: int, kind: int, limit: int) -> tuple[bool, str]:
+def play(state: Path, room: int, kind: int, limit: int,
+         phase: int) -> tuple[bool, str]:
     env = QuintraPyBoyEnv(ROM)
     try:
-        with tempfile.TemporaryDirectory(dir=ROOT / "tmp") as scratch:
-            if start[0] == "rime":
-                state = rime_start({"kind": "rime", "seed": start[1],
-                                    "difficulty": start[2]}, Path(scratch))
-            else:
-                state = room_start(*start[1:], Path(scratch))
-            env.load_state(state, require_manifest=False)
+        env.load_state(state, require_manifest=False)
+        for _ in range(phase):
+            env.pb.tick()
         seen_locked = False
         for frame in range(limit):
             obs = env.observe()
@@ -109,10 +120,19 @@ def play(start, room: int, kind: int, limit: int) -> tuple[bool, str]:
 
 def main() -> int:
     failed = 0
-    for name, start, room, kind, limit in CASES:
-        ok, detail = play(start, room, kind, limit)
-        print(f"{'PASS' if ok else 'FAIL'} {name}: {detail}", flush=True)
-        failed += not ok
+    for name, start, room, kind, limit, phases in CASES:
+        with tempfile.TemporaryDirectory(dir=ROOT / "tmp") as scratch:
+            if start[0] == "rime":
+                state = rime_start({"kind": "rime", "seed": start[1],
+                                    "difficulty": start[2]}, Path(scratch))
+            else:
+                state = room_start(*start[1:], Path(scratch))
+            for phase in phases:
+                ok, detail = play(state, room, kind, limit, phase)
+                tag = f" phase +{phase}" if len(phases) > 1 else ""
+                print(f"{'PASS' if ok else 'FAIL'} {name}{tag}: {detail}",
+                      flush=True)
+                failed += not ok
     print(f"[pilot-puzzle-rooms] {'PASS' if not failed else f'FAIL {failed}'}")
     return 1 if failed else 0
 

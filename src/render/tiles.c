@@ -435,11 +435,12 @@ static const u8 bgt_gate_tiles[5][16] = {
 };
 
 // Pit quarter (top-left of a 2x2 hole; the other three are its flips).
-// Floor palette: colour 2 is the surrounding floor, 3 the bright lip, 1 the
-// hole's far wall and 0 the dark bottom.
+// Amber danger palette (BGPAL_CRACK, as spikes): a striped yellow and amber
+// warning rim (3/2), a dark orange inner edge (1) and a near-black bottom
+// (0), so a deadly pit reads apart from a Riftwild hook gap.
 static const u8 bgt_pit_quarter[16] = {
-    0x00,0xFF, 0x7F,0xFF, 0x7F,0xC0, 0x60,0xC0,
-    0x60,0xC0, 0x60,0xC0, 0x60,0xC0, 0x60,0xC0,
+    0xCC,0xFF, 0xFF,0x80, 0x40,0x80, 0x40,0x80,
+    0xC0,0x80, 0xC0,0x80, 0x40,0x80, 0x40,0x80,
 };
 
 void tiles_load_dungeon_bg(void) BANKED {

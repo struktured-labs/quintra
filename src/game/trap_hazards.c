@@ -1,4 +1,4 @@
-#pragma bank 44   // new files pin to bank 32 and up (Makefile); autobank left bank 12 short
+#pragma bank 45   // own bank: bank 44 filled up with the stage looks and the Hexa sanctum (#1384)
 // Room traps (#pit / wall spikes). Pits are 2x2 holes in open floor: walk
 // in and the fall is fatal unless a second chance (Phoenix Thread, then
 // Last Light, then the Farfold Crown) answers it, exactly as when the
@@ -26,6 +26,8 @@
 #include "game/run_state.h"
 #include "game/stage_event.h"
 #include "game/trap_hazards.h"
+#include "game/trap_sentry.h"
+#include "render/caster_fx_art.h"   // bas_art_have
 #include "game/waygear.h"
 #include "render/hud.h"
 #include "render/tiles.h"
@@ -668,6 +670,122 @@ static void place_shears(u8 want, u8 seed) {
     }
 }
 
+// ---- Wall slot footprints (#1381) -------------------------------------------
+
+// The tiles wall slot i ever touches, at rest, warning or moving, as an
+// inclusive box (x0, y0, x1, y1). A hazard placed after the traps (the
+// drift lanes) keeps clear of a slot by its box: at rest a press plate is
+// plain FLOOR2 and a shear's run is floor, so their tiles do not show them.
+// A kind this does not know answers the whole room, so a caller lays
+// nothing beside it until it is taught.
+void trap_slot_box(u8 i, u8 *box) BANKED {
+    i16 x = trap_wall_x[i], y = trap_wall_y[i];
+    u8 dir = (u8)((trap_wall_state[i] >> 2) & 3);
+    i16 ax = x, ay = y, bx, by;
+    switch (trap_wall_state[i] & TRAP_KIND_MASK) {
+    case TRAP_KIND_WALL:      // two faces and the spike apron, three deep
+        bx = x + face_dx[dir] + in_dx[dir] * 3;
+        by = y + face_dy[dir] + in_dy[dir] * 3;
+        break;
+    case TRAP_KIND_PRESS:     // the 2x2 plate
+        bx = x + 1;
+        by = y + 1;
+        break;
+    case TRAP_KIND_SHEARS:    // the housing and the blade's whole run
+        bx = x + in_dx[dir] * (SHEAR_RUN + 1) + face_dx[dir];
+        by = y + in_dy[dir] * (SHEAR_RUN + 1) + face_dy[dir];
+        break;
+    case TRAP_KIND_PENDULUM:  // the swing (3 tiles from the pivot) and head
+        ax = x - 3; ay = y - 3; bx = x + 4; by = y + 4;
+        break;
+    case TRAP_KIND_PIVOT:     // the 4x4 section and the tile around it
+        ax = x - 1; ay = y - 1; bx = x + 4; by = y + 4;
+        break;
+    default:
+        ax = ay = 0; bx = by = 255;
+        break;
+    }
+    if (bx < ax) { i16 t = ax; ax = bx; bx = t; }
+    if (by < ay) { i16 t = ay; ay = by; by = t; }
+    box[0] = ax < 0 ? 0 : (u8)ax;
+    box[1] = ay < 0 ? 0 : (u8)ay;
+    box[2] = bx > 255 ? 255 : (u8)bx;
+    box[3] = by > 255 ? 255 : (u8)by;
+}
+
+// ---- Glare Sentries (#1377) ---------------------------------------------------
+
+// A 2x2 dome needs the pit's 6x6 window of plain floor (a two-tile lane runs
+// all round it, so it never cuts a route). It keeps six tiles from every
+// door and ten from where the hero arrives, so a room never opens on a lock;
+// two tiles from any monster or pickup (an enemy's spawn ring); four from
+// a wall trap's face, whose spike bed would overwrite it; and ten from the
+// other sentry.
+static u8 sentry_site_ok(u8 x, u8 y) {
+    u8 i, j, k;
+    if (x < 4 || y < 4 || (u8)(x + 6) > world_w || (u8)(y + 6) > world_h)
+        return 0;
+    if (x == 8 || x == 10 || y == 8) return 0;
+    for (j = (u8)(y - 2); j <= (u8)(y + 3); ++j)
+        for (i = (u8)(x - 2); i <= (u8)(x + 3); ++i) {
+            if (!plain_floor(tile_at(i, j))) return 0;
+            if (law_cell(i, j)) return 0;
+        }
+    if (near_hero((u8)(x + 1), (u8)(y + 1), 10)) return 0;
+    if (body_near((u8)(x - 2), (u8)(y - 2), (u8)(x + 3), (u8)(y + 3)))
+        return 0;
+    for (k = 0; k < trap_wall_count; ++k) {
+        u8 ddx = trap_wall_x[k] > x ? (u8)(trap_wall_x[k] - x)
+            : (u8)(x - trap_wall_x[k]);
+        u8 ddy = trap_wall_y[k] > y ? (u8)(trap_wall_y[k] - y)
+            : (u8)(y - trap_wall_y[k]);
+        if ((u8)(ddx + ddy) < 5) return 0;
+    }
+    for (k = 0; k < trap_sentry_count; ++k) {
+        u8 ddx = SENTRY_S->x[k] > x ? (u8)(SENTRY_S->x[k] - x)
+            : (u8)(x - SENTRY_S->x[k]);
+        u8 ddy = SENTRY_S->y[k] > y ? (u8)(SENTRY_S->y[k] - y)
+            : (u8)(y - SENTRY_S->y[k]);
+        if ((u8)(ddx + ddy) < 10) return 0;
+    }
+    return !door_near((i8)(x - 6), (i8)(y - 6), (i8)(x + 7), (i8)(y + 7));
+}
+
+static void place_sentries(u8 want, u8 seed) {
+    u8 cols = (u8)((world_w - 8) >> 1); // even x from 4
+    u8 rows = (u8)((world_h - 8) >> 1); // even y from 4
+    u16 n, k, start;
+    u8 step;
+    // The Basilisks' and Fuse Hurler's blast art owns bank-1 OBJ 26..39, the
+    // eye's 37..39 among them. The room build (new_monsters_post_spawn) has
+    // already loaded it by now when one of them is in the room.
+    if (world_w < 12 || world_h < 12 || bas_art_have) return;
+    n = (u16)cols * rows;
+    start = (u16)(seed % n);
+    step = (n % 7u) ? 7 : (n % 11u) ? 11 : 1;
+    for (k = 0; k < n && trap_sentry_count < want; ++k) {
+        u16 c = (u16)((start + k * step) % n);
+        u8 x = (u8)(4 + ((c % cols) << 1));
+        u8 y = (u8)(4 + ((c / cols) << 1));
+        u8 s;
+        if (!sentry_site_ok(x, y)) continue;
+        s = trap_sentry_count;
+        set_raw(x, y, BGT_SENTRY);
+        set_raw((u8)(x + 1), y, BGT_SENTRY);
+        set_raw(x, (u8)(y + 1), BGT_SENTRY);
+        set_raw((u8)(x + 1), (u8)(y + 1), BGT_SENTRY);
+        SENTRY_S->x[s] = x;
+        SENTRY_S->y[s] = y;
+        // A seeded starting heading; the two never sweep in step.
+        SENTRY_S->head[s] = (u8)(seed + s * 128u);
+        SENTRY_S->phase[s] = SENTRY_PHASE_SWEEP;
+        SENTRY_S->timer[s] = 0;
+        SENTRY_S->bolt[s] = 0xFF;
+        trap_sentry_count++;
+    }
+    if (trap_sentry_count) trap_sentry_load_art();
+}
+
 // ---- Room preparation --------------------------------------------------------
 
 static u8 traps_allowed(void) {
@@ -699,9 +817,11 @@ static u8 traps_allowed(void) {
 
 void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0, pend = 0;
-    u8 pivot = 0, fault = 0;
+    u8 sentries = 0, pivot = 0, fault = 0;
     trap_pend_live = trap_pivot_live = 0;   // every room build, boss rooms included
     entity_oam_top = 40;
+    // The sentry count is its own byte, so it is dropped in every room.
+    trap_sentry_count = 0;
     // A boss room never has traps, and its arena camera and Colossus parts
     // share the trap bytes (spawn_reach.h): write nothing else there.
     if (procgen_current_room_is_boss) return;
@@ -740,6 +860,17 @@ void trap_prepare_room(void) BANKED {
     r = trap_hash(6);
     // Not in a mini-boss room: the late mini-boss ring draws up to OAM 34.
     if (stage >= 3 && (r & 3) == 1 && !run_state_is_miniboss()) pend = 1;
+    // Glare Sentries (#1377), rolled apart from the pits and spikes: from
+    // Ember Depths on, three rooms in five roll one (two in one of those
+    // three from the Golden Temple on); the room rules and open floor leave
+    // fewer. None in the Frost Vault, whose ice already makes dodging a bolt
+    // a skating lesson. trap_hash is linear (XOR and shifts), so any one of
+    // its bits is the same fixed pattern of cells in every run, flipped at
+    // most; a remainder by 5 is not, and varies the rooms with the seed.
+    if (stage >= 2 && stage != 3) {
+        u8 s = (u8)(trap_hash(8) % 5);
+        if (s < 3) sentries = (u8)(1 + (stage >= 6 && s == 0));
+    }
     // A pivot floor (#1378): a room in four from Toxic Mire (never in
     // Frost Vault), one at most, never with a pendulum.
     r = trap_hash(TRAP_SALT_PIVOT_ROLL);
@@ -752,7 +883,7 @@ void trap_prepare_room(void) BANKED {
     r = trap_hash(TRAP_SALT_FAULT_ROLL);
     if (stage >= 4 && !pend && !pivot && (u8)(r % 3u) == 0
         && (u8)(run_state.bosses_beaten % 9u) != 3) fault = 1;
-    if (!(pits | walls | presses | shears | pend | pivot | fault)) return;
+    if (!(u8)(pits | walls | presses | shears | pend | sentries | pivot | fault)) return;
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
@@ -760,6 +891,8 @@ void trap_prepare_room(void) BANKED {
     if (walls) place_walls(walls, trap_hash(2));
     if (shears) place_shears(shears, trap_hash(4));
     if (presses) place_presses(presses, trap_hash(5));
+    // Sentry domes are tiles, so the pendulum's floor test steers clear.
+    if (sentries) place_sentries(sentries, trap_hash(9));
     if (pend) trap_pendulum_place(trap_hash(7));
     if (pivot) trap_pivot_place(trap_hash(TRAP_SALT_PIVOT_PLACE));
     if (fault) trap_fault_place(trap_hash(TRAP_SALT_FAULT_PLACE));
@@ -815,11 +948,13 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     // Traps never live in the Riftwild, so drop them there.
     if (run_state.world_mode) {
         trap_pit_count = trap_wall_count = 0;
+        trap_sentry_count = 0;
         trap_pend_live = trap_pivot_live = 0;
         entity_oam_top = 40;
         return 0;
     }
     if (trap_wall_count && trap_wall_tick()) return 1;
+    if (trap_sentry_count) trap_sentry_tick();
     if (feet_tile == BGT_PIT) {
         if (!TRAP_S->fall_grace) return trap_pit_fall();
         player.x = trap_safe_x;
@@ -839,8 +974,37 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
     for (i = 0; i < 32; ++i) {
         u8 p = (u8)((i + rotate) & 31);
-        if (tiles[p] == BGT_PIT)
+        u8 t = tiles[p];
+        if (t == BGT_PIT)
             attrs[p] = column ? TRAP_PIT_ATTR(line, i)
                               : TRAP_PIT_ATTR(i, line);
+        // The Rift Sink's seal (trap_sink.c, #1380): four plain tiles.
+        else if ((u8)(t - BGT_SINK) < BGT_SINK_COUNT)
+            attrs[p] = BGA_SINK;
     }
+    // Sentry domes: only inside a dome's own 2x2, so tile 8 anywhere else
+    // (a price tag's blank) keeps its own attribute.
+    for (i = 0; i < trap_sentry_count; ++i) {
+        u8 sx = SENTRY_S->x[i], sy = SENTRY_S->y[i], k;
+        // This line's logical index along the dome's other axis.
+        u8 lo = column ? sy : sx, at = column ? sx : sy;
+        if ((u8)(line - at) > 1) continue;
+        for (k = lo; k <= (u8)(lo + 1); ++k) {
+            u8 p = (u8)((k + rotate) & 31);
+            if (tiles[p] == BGT_SENTRY)
+                attrs[p] = column ? SENTRY_ATTR(line, k) : SENTRY_ATTR(k, line);
+        }
+    }
+}
+
+// ---- Shared with the timed floor hazards (trap_magma.c, #1374) -------------
+
+// The same room exclusions and seed as pits and wall traps, so every hazard
+// in the family stays out of the same rooms and rebuilds the same way.
+u8 trap_room_allowed(void) BANKED {
+    return traps_allowed();
+}
+
+u8 trap_seed(u8 salt) BANKED {
+    return trap_hash(salt);
 }

@@ -26,6 +26,15 @@ u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED {
         && shot->y+(shot->hitbox&15)>y && shot->y<y+h;
 }
 
+// The Golem's and the Hydra's shot test from combat.c (#1352): 1 a hit to
+// apply, 0 a miss. The Hydra's coil (HH_SHOT_COIL) is armour: the shot is
+// spent here (hydra_huge_coil_hit), 2 if that took it, else 0.
+u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED {
+    u8 o = large_boss_shot_overlap(shot, &entities[j]);
+    if (o != HH_SHOT_COIL) return o;
+    return hydra_huge_coil_hit(shot, i, j) ? 2 : 0;
+}
+
 u8 large_boss_contact(const entity_t *boss) BANKED {
     i16 x=boss->x+4,y=boss->y+4;
     u8 w=24,h=24;

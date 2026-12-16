@@ -29,7 +29,7 @@ DIR_ACTIONS = (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT)
 # them as walls), 40..54 Hexa's body art (#861: left out, every limb sat
 # inside a wall and three kits timed out at full Hexa HP), 55..63 the
 # screen-scale Colossus projections.
-WALKABLE = {1, 3, 7, *range(9, 21), 23, 31, 33, 34, 35, 36,
+WALKABLE = {1, 3, 7, *range(9, 21), 23, 26, 27, 31, 33, 34, 35, 36,
             *range(40, 55), *range(55, 64), 96, *range(105, 108),
             *range(111, 124)}   # notes, pressed switch, dormant source
 FULL_BODY_BLOCKERS = {21, 25, 28, 29, 30}
@@ -108,7 +108,72 @@ def observation_grid(obs: dict) -> tuple[list[int], int, int]:
         tiles, width, height = [tile & 0x7F for tile in obs["tiles"]], ROOM_W, ROOM_H
     for cx, cy in fading_plate_cells(obs, tiles, width, height):
         tiles[cy * width + cx] = FADING_PLATE_AS
+    for cx, cy in hydra_coil_cells(obs, width, height):
+        tiles[cy * width + cx] = HYDRA_COIL_AS
+    for cx, cy in hexa_limb_cells(obs, width, height):
+        tiles[cy * width + cx] = HYDRA_COIL_AS
     return tiles, width, height
+
+
+# #1300 step 4: Hexa's limbs are no targets but their 24x24 boxes hurt on
+# touch (hexa_touches_player), and the whole sanctum is floor to the cart.
+# The router planned through a head, evade_filter refused the step, and the
+# pilot stood still for 8 minutes with the last brood across the sanctum
+# (bot Wolfkin seed 1). A cell whose hero pose (x*8-2, y*8-8) puts the
+# hurtbox (+5..+11, +9..+15) on a limb's box is a wall to the pilot.
+HEXA_LIMB_HALF = 12
+
+
+def hexa_limb_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]:
+    core = next((h for h in obs.get("hostiles", []) if "hexa_limbs" in h), None)
+    if core is None:
+        return []
+    cells = []
+    for lx, ly in core["hexa_limbs"]:
+        for cy in range(height):
+            hy = cy * 8 - 8 + 9
+            if hy + 6 <= ly - HEXA_LIMB_HALF or hy >= ly + HEXA_LIMB_HALF:
+                continue
+            for cx in range(width):
+                hx = cx * 8 - 2 + 5
+                if hx + 6 <= lx - HEXA_LIMB_HALF or hx >= lx + HEXA_LIMB_HALF:
+                    continue
+                cells.append((cx, cy))
+    return cells
+
+
+# #1391: the huge Hydra's coil (hydra_huge_gen.c, drawn at tile (8, 1)) is a
+# body while the Hydra lives (#1352): a hero whose sprite overlaps its art
+# takes half a hit. The game's wall box only stops the hero's feet (y+8..15)
+# above y 48, so a hero at y 40..46 under the coil stood in the art and was
+# hurt there again and again, as the pilot was: 9-12 of its 12 HP in the
+# Normal stage-8 boss tasks. Its cells (rows 1-2: tile columns 11-16, rows
+# 3-5: 10-17) and the row under it are walls to the pilot, so the feet stay
+# at y >= 56 and the sprite clear of the art.
+HYDRA_COIL_AS = 2                    # BGT_WALL
+HYDRA_COIL_ROWS = ((1, 11, 16), (2, 11, 16), (3, 10, 17), (4, 10, 17),
+                   (5, 10, 17), (6, 10, 17))
+
+
+def hydra_coil_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]:
+    if not any("hydra_heads" in h for h in obs.get("hostiles", [])):
+        return []
+    return [(cx, cy) for cy, x0, x1 in HYDRA_COIL_ROWS if cy < height
+            for cx in range(x0, x1 + 1) if cx < width]
+
+
+def hydra_coil_escape(obs: dict) -> int:
+    """Step down off the Hydra's coil. A head's knockback can throw the hero
+    into the walled cells (Wolfkin, Normal stage 8: from y 61 to 40, 21 px).
+    From there every pad's simulated path starts in a wall, so evasion found
+    nothing to choose and held Up into the coil until its i-frames ran out.
+    The way out is down, away from the body above."""
+    px, py = obs["x"], obs["y"]
+    for cx, cy in hydra_coil_cells(obs, 255, 255):
+        if (px + 2 < cx * 8 + 8 and px + 13 >= cx * 8
+                and py + 1 < cy * 8 + 8 and py + 15 >= cy * 8):
+            return ACTION_DOWN
+    return 0
 
 
 # #1227: Stage 6's fading floor (STAGE_EVENT_FADING_FLOOR). Its eight panels
@@ -494,6 +559,7 @@ def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
 
 BGT_DOOR = 3
 DOOR_EXIT_MARGIN = 12
+LIP_SLIDE = 6   # px a step along a door's edge may carry the hero (#1388)
 DASH_EXIT_MARGIN = 28       # a dodge-dash lunges ~20 px, plus input lag (#883)
 
 
@@ -524,12 +590,26 @@ def steps_out_door(obs: dict, pad: int,
                 and tiles[ty * room_w + tx] in exits)
 
     row, col = (py + 12) // 8, (px + 8) // 8
-    return ((dx < 0 and px <= margin and door(0, row))
+    if ((dx < 0 and px <= margin and door(0, row))
             or (dx > 0 and px >= room_w * 8 - 16 - margin
                 and door(room_w - 1, row))
             or (dy < 0 and py <= margin and door(col, 0))
             or (dy > 0 and py >= room_h * 8 - 16 - margin
-                and door(col, room_h - 1)))
+                and door(col, room_h - 1))):
+        return True
+    # #1388: a hero already on an edge's threshold leaves as soon as the
+    # body's column (row) reaches a door there, so a step ALONG the edge
+    # exits too: a fight in stage-1 rune room 12 backed onto the north edge
+    # beside the door and slid into it (12 -> 11 at phases 1-5). Look
+    # LIP_SLIDE px along the step, as input lag carries a tap.
+    nx, ny = px + dx * LIP_SLIDE, py + dy * LIP_SLIDE
+    ncol, nrow = (nx + 8) // 8, (ny + 12) // 8
+    return bool((dx and ((py <= 0 and door(ncol, 0))
+                         or (py >= room_h * 8 - 16
+                             and door(ncol, room_h - 1))))
+                or (dy and ((px <= 0 and door(0, nrow))
+                            or (px >= room_w * 8 - 16
+                                and door(room_w - 1, nrow)))))
 
 
 def door_lip_sidestep(obs: dict, pad: int) -> int:
@@ -736,6 +816,12 @@ def pick_target(obs: dict, elapsed: int = 0) -> dict:
     welcome = [h for h in obs["hostiles"]
                if _shunned.get(_target_key(obs, h), -1) <= elapsed]
     pool = welcome or obs["hostiles"]
+    # #1300 step 4: Hexa's closed heart is no target while a brood lives,
+    # even one the breaker shunned: the whole sanctum is floor, and the idle
+    # core would only walk the pilot between summoning points (a 10-minute
+    # stall with the last brood asleep off view, bot Wolfkin seed 1).
+    pool = ([h for h in pool if not h.get("hexa_idle")]
+            or [h for h in obs["hostiles"] if not h.get("hexa_idle")] or pool)
     best = min(pool, key=lambda h: target_cost(obs, h))
     held = next((h for h in pool
                  if _target_key(obs, h) == _held_target["key"]), None)
@@ -1790,6 +1876,49 @@ def rune_guard(obs: dict, action: int) -> int:
     return action & ~0x0F
 
 
+PIT_LOOKAHEAD = 4
+
+
+def pit_guard(obs: dict, action: int) -> int:
+    """#1152: never walk the feet centre onto a trap pit.
+
+    Routes keep a pose's four foot corners off pits (pose_open), but an
+    evade, unstick or attack step does not go through pose_open, and a pit
+    is a fall from any HP. On one stack build the stage-6 Vespine entry
+    pilot walked down onto room 125's pit beside a Void Bat at full hearts
+    (#1397). As rune_guard: a pad step whose feet centre would reach a pit
+    within PIT_LOOKAHEAD px turns into the first perpendicular step that
+    keeps off it, or into no step; A and B are kept. Already over a pit
+    (knocked there), the step is left alone."""
+    pad = action & 0x0F
+    if not pad or obs.get("world_mode"):
+        return action
+    tiles, room_w, room_h = observation_grid(obs)
+    px, py = obs["x"], obs["y"]
+    here = _rune_cell(px, py)
+
+    def lands_in_pit(step: int) -> bool:
+        dx, dy = pad_delta(step)
+        for k in range(1, PIT_LOOKAHEAD + 1):
+            cx, cy = _rune_cell(px + dx * k, py + dy * k)
+            if ((cx, cy) != here and 0 <= cx < room_w and 0 <= cy < room_h
+                    and tiles[cy * room_w + cx] == BGT_PIT):
+                return True
+        return False
+
+    if not lands_in_pit(pad):
+        return action
+    if pad & (ACTION_LEFT | ACTION_RIGHT):
+        sides = (ACTION_UP, ACTION_DOWN)
+    else:
+        sides = (ACTION_LEFT, ACTION_RIGHT)
+    for side in sides:
+        dx, dy = pad_delta(side)
+        if not lands_in_pit(side) and pose_open(obs, px + dx, py + dy):
+            return (action & ~0x0F) | side
+    return action & ~0x0F
+
+
 UNSTICK_MAX = 16
 
 
@@ -1850,7 +1979,7 @@ def controller_action(obs: dict, elapsed: int) -> int:
     _move["walkable"] = move_walkable(obs, gates)
     deliberate = bool(_dash["seq"]) if elapsed else False
     action = _pilot_action(obs, elapsed)
-    escape = fading_escape(obs, _move["walkable"])
+    escape = fading_escape(obs, _move["walkable"]) or hydra_coil_escape(obs)
     if escape:
         action = (action & ~0x0F) | escape
     else:
@@ -1932,6 +2061,7 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = evade_filter(obs, action)
     action = collapse_guard(obs, routed, action)
     action = rune_guard(obs, action)
+    action = pit_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the
@@ -2199,9 +2329,15 @@ def _controller_action(obs: dict, elapsed: int) -> int:
     if obs["hostiles"]:
         enemy = pick_target(obs, elapsed)
         if enemy.get("hexa_target"):
-            # #839: Hexa's core only takes hits from phase 1; aim and stand
-            # on the limb observe() chose. Body avoidance still uses obs.
+            # #1300 step 4: the open heart, or, with no brood alive, the
+            # point where the next one is summoned (observe() chose).
             tx, ty = enemy["hexa_target"]
+            enemy = {**enemy, "x": tx, "y": ty}
+        elif enemy.get("hydra_target"):
+            # #1391: the huge Hydra's core sits in the coil, which is armour
+            # (#1352); only its heads take hits. Aim at the nearest head
+            # observe() chose; observation_grid walls the coil off.
+            tx, ty = enemy["hydra_target"]
             enemy = {**enemy, "x": tx, "y": ty}
         dx, dy = enemy["x"] - px, enemy["y"] - py
         reach = max(abs(dx), abs(dy))

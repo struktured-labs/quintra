@@ -6,11 +6,14 @@
 #include <gb/gb.h>
 #include "core/types.h"
 #include "render/tiles.h"
+#include "game/trap_sentry.h"
 
 // Pits are 2x2 holes. Their top-left tile sits on an even column and row,
 // so one quarter tile drawn with CGB X/Y flips makes the whole rimmed hole.
-// The quarter lives in VRAM bank 1 (0x08, see BGT_PIT).
-#define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_FLOOR | 0x08u \
+// The quarter lives in VRAM bank 1 (0x08, see BGT_PIT) and wears the amber
+// danger palette that spikes use, so a deadly pit never reads as a
+// Riftwild hook gap (a plain black hole).
+#define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_CRACK | 0x08u \
     | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
 
 #define TRAP_PIT_MAX  3
@@ -75,6 +78,10 @@ extern u16 reach_queue[];
 // After the room's terrain, law and stage event are authored, and before
 // enemy spawns are repaired (an enemy on a pit is moved off it).
 void trap_prepare_room(void) BANKED;
+// The tiles wall slot i (< trap_wall_count) ever touches, as an inclusive
+// box written to box[0..3] (x0, y0, x1, y1); an unknown kind answers the
+// whole room. For hazards placed after the traps (trap_drift.c, #1381).
+void trap_slot_box(u8 i, u8 *box) BANKED;
 // One room frame while the room has traps: steps the wall traps, records
 // the hero's last solid footing and handles a fall when the feet centre
 // (feet_tile) is on a pit. Returns 1 when the fall kills.
@@ -85,10 +92,14 @@ u8 trap_room_tick(u8 feet_tile) BANKED;
 // pit flips in a second pass, only while this room has pits: a test on
 // every streamed tile cost a seam step (test_continuous_districts). A boss
 // room never has pits; its arena camera shares the trap bytes, so its
-// count is not read there. Needs game/procgen.h.
-#define TRAP_PITS_LIVE() (!procgen_current_room_is_boss && trap_pit_count)
+// count is not read there. Sentry domes (#1377) take the same pass: they
+// are drawn from one flipped quarter too. Needs game/procgen.h.
+#define TRAP_PITS_LIVE() (!procgen_current_room_is_boss \
+    && (u8)(trap_pit_count | trap_sentry_count))
 // tiles/attrs: one hardware BG line (32 cells, rotated by the BG origin).
 // `line` is that row's logical y, or the column's logical x when `column`.
+// It also gives the Rift Sink's seal tiles their attribute (trap_sink.h's
+// TRAP_FLOOR_ATTRS_LIVE runs it while a room has pits or a seal).
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 
 // trap_hash salts, one per independent roll, so no two hazards share a
@@ -109,7 +120,7 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 // included, so a boss room pays nothing per frame (#1257's frame budget).
 #define PEND_OAM_LO 34
 extern u8 trap_pend_live;
-// trap_pendulum.c (bank 43): placed last in trap_prepare_room, in a free
+// trap_pendulum.c (bank 48): placed last in trap_prepare_room, in a free
 // wall slot; stepped and drawn by trap_wall_tick (returns 1 on a fatal hit).
 void trap_pendulum_place(u8 seed) BANKED;
 u8 trap_pendulum_tick(u8 i) BANKED;
@@ -134,5 +145,32 @@ void trap_set_piece_resume(void) BANKED;
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \
     || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_HOOK)))
+
+// For the timed floor hazards (trap_magma.c, #1374): #1152's room
+// exclusions (traps_allowed) and its run-seed hash (trap_hash).
+u8 trap_room_allowed(void) BANKED;
+u8 trap_seed(u8 salt) BANKED;
+// trap_hash / trap_seed salts, one per independent roll, so no two hazards
+// draw the same value from one room. Keep this list the single source:
+//   0..2   room trap roll, pits, wall spikes (#1152)
+//   3..5   crusher/shear roll, door shears, crusher presses (#1384)
+//   6..7   pendulum blades (#1375)
+//   8..9   Glare Sentry roll and placement (#1377)
+//   10..11 drift lanes (#1381, below)
+//   12..13 Rift Sink roll and placement (below, #1380)
+//   14..15 pit fields (#1379)
+//   16..19 the timed floor hazards below
+//   20..21 fault lines (#1382), 22..23 pivot floors, 26..27 thorns;
+//   24..25 free. #1371 keeps the same list.
+#define TRAP_SALT_MAGMA_ROLL   16   // trap_magma.c (#1374)
+#define TRAP_SALT_MAGMA_PLACE  17
+#define TRAP_SALT_WHEEL_ROLL   18   // trap_wheel.c (#1376)
+#define TRAP_SALT_WHEEL_PLACE  19
+#define TRAP_SALT_DRIFT_ROLL   10   // trap_drift.c (#1381)
+#define TRAP_SALT_DRIFT_PLACE  11
+#define TRAP_SALT_SINK_ROLL    12   // trap_sink.c (#1380)
+#define TRAP_SALT_SINK_PLACE   13
+#define TRAP_SALT_THORN_ROLL   26   // trap_thorn.c (#1383)
+#define TRAP_SALT_THORN_PLACE  27
 
 #endif

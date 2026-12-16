@@ -284,6 +284,18 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_hazards.py
 
+      - name: PyBoy Glare Sentry sweep, lock, telegraph, bolt, cover (#1377)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_sentry.py
+
+      - name: Magma swells glow, melt, burn and sink back (#1374)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_magma.py
+
+      - name: Spike wheels turn behind a shadow, hurt and never wall a door (#1376)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_spike_wheel.py
+
       - name: PyBoy crusher presses and door shears (#1372, #1373)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_press_shears.py
@@ -296,6 +308,10 @@ jobs:
       - name: Fault lines crack in amber, then erupt along one lane (#1382)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_fault.py
+
+      - name: Thorn blooms pulse, grow out and back with a gap, and never near a door (#1383)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_thorn.py
 
       - name: PyBoy Colossus signatures fire (Miasma Bloom included)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -634,6 +650,26 @@ jobs:
       - name: Huge Golem art matches its PNGs (#1306)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with pillow python scripts/gen_golem_huge_art.py --check
+
+      - name: Caster FX art matches its PNGs (#1304)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_caster_fx_art.py --check
+
+      - name: Glare Sentry art matches its JSON (#1377)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: python3 scripts/gen_sentry_art.py --check
+
+      - name: Magma swell art matches its PNGs (#1374)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_magma_art.py --check
+
+      - name: Spike wheel art matches its PNGs (#1376)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_wheel_art.py --check
+
+      - name: Thorn bloom art matches its PNGs (#1383)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_thorn_art.py --check
 
       - name: Splash wordmark matches its PNGs (#1286)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'

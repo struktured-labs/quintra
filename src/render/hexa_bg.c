@@ -1,85 +1,58 @@
-#pragma bank 15
-// Hexa Dragmar sanctum background. Fixed bank 15: the 16-tile set does not
-// fit bank 4's emergency floor, and autobank previously dropped a similar
-// blob into bank 2.
+#pragma bank 46
+// Hexa Dragmar's 31x31 sanctum (#1300 step 4): the whole beast is the
+// background. The art (hexa_sanctum_art.c, generated, in this bank) is
+// painted once on entry and on every resume. After that a frame only
+// rewrites the few cells a limb's pose or a coil hazard changes, inside a
+// per-frame cell budget; tile data never changes mid-fight.
+//
+// Collision: room_tilemap holds BGT_FLOOR for every cell (the hero walks
+// over the coils, and room_player_position_in_bounds keeps it in the
+// world); the real tile ids live only in VRAM. A room_tilemap id is also a
+// collision id, so art ids never go there (epic spec, section 2).
 
 #include <gb/gb.h>
 #include <gb/cgb.h>
+#include <stddef.h>
 
 #include "core/types.h"
 #include "game/room.h"
+#include "game/spawn_reach.h"
 #include "render/hexa_bg.h"
+#include "render/hexa_sanctum_art.h"
 #include "render/palette.h"
 #include "render/tiles.h"
 
-static const u8 hexa_bg_tiles[256] = {
-    /* GPT Image 2.6 Sunburst pass 2: same 16-tile atlas and flips,
-       with ridge/socket highlights lifted from the quantized reference. */
-    0xEF,0x10,0xBF,0x01,0xFB,0x00,0xFF,0x80,0xFF,0x10,0xBE,0x01,0xFB,0x00,0xFF,0x00,
-    0x03,0x00,0x0F,0x03,0x3F,0x0C,0x3F,0x10,0x7F,0x22,0x7F,0x20,0xFB,0x40,0xFF,0x40,
-    0x00,0x00,0xFF,0x00,0xFF,0xFF,0xFF,0x22,0xFF,0x00,0xBF,0x04,0xFF,0x00,0xFF,0x20,
-    0x7F,0x20,0x7F,0x22,0x7F,0x20,0x7B,0x30,0x7F,0x20,0x7D,0x22,0x7F,0x20,0x7B,0x20,
-    0x00,0x00,0x38,0x18,0x38,0x1C,0x1C,0x0E,0x1F,0x06,0x0F,0x02,0x07,0x00,0x03,0x00,
-    0xEF,0x06,0xEF,0x07,0xEF,0x02,0xE7,0x00,0xEF,0x06,0xEF,0x07,0xEF,0x02,0xE7,0x00,
-    0xFF,0x00,0xE7,0x00,0xDB,0x00,0xBD,0x00,0xFF,0x18,0xFF,0x3C,0xFF,0x3C,0xBD,0x00,
-    0xFB,0x70,0xF5,0x38,0xBF,0x1C,0xDD,0x0E,0xEE,0x07,0xB7,0x43,0xFB,0x01,0xFD,0x00,
-    0xFF,0x00,0x80,0x00,0xBF,0x1F,0xBF,0x38,0xB8,0x30,0xB7,0x23,0xB7,0x24,0xB7,0x24,
-    0xFF,0x00,0x00,0x00,0xFF,0xFF,0xFF,0x22,0x00,0x00,0xFF,0xFF,0xFF,0x00,0xFF,0x00,
-    0xBF,0x20,0xBF,0x38,0xBD,0x20,0xBF,0x20,0xBF,0x38,0xBB,0x20,0xBF,0x20,0xBF,0x20,
-    0xC0,0x00,0xBF,0x1F,0x7F,0x30,0x70,0x60,0x67,0x41,0x6C,0x44,0x68,0x40,0x68,0x48,
-    0x21,0x1E,0x5E,0x21,0xAD,0x42,0x53,0x8C,0x6C,0x93,0x6A,0x94,0x55,0xA8,0xB6,0x41,
-    0x2E,0x1F,0x5D,0x33,0xB3,0x61,0x63,0xC7,0xC6,0x8F,0xCC,0x9E,0xB9,0xDD,0x73,0xFB,
-    0x7F,0x3F,0xCD,0x7F,0x85,0xCD,0x8D,0xDF,0xD9,0xFD,0xF3,0xFB,0xA7,0xF7,0xFF,0xFF,
-    0x00,0x00,0x66,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x66,0x00,0x00,0x00,0x00,0x00,
-};
+// Fight state in the spawn-reach scratch, bytes 614..641: the Kite
+// Kennel's and Tone Path's pocket bytes, which tick only inside their own
+// puzzle pockets, never in a boss room (spawn_reach.h). A brood spawn's
+// flood stays below byte 608, and the arena's cues hold 608..613.
+typedef struct {
+    u8 pose_have[HEXA_BG_LIMBS];   // pose on screen per limb (0 idle, 1, 2)
+    u8 pose_want[HEXA_BG_LIMBS];
+    u8 pose_limb;                  // limb being rewritten, 0xFF none
+    u8 pose_from;                  // its old pose (those cells go back to idle)
+    u8 pose_to;
+    u8 pose_i;                     // cell cursor in the list being written
+    u8 coil_seg[HEXA_COIL_MAX];    // the lit wave's segments, 0 unused
+    u8 coil_state;                 // HEXA_COIL_OFF / _WARN / _HOT
+    u8 coil_slot;                  // segment slot being painted; MAX: done
+    u8 coil_run;                   // run cursor in that segment
+    u8 flash;                      // the warning flash's frame count
+} hexa_bg_state_t;
 
-static const u8 hexa_bg_map[208] = {
-    0x00,0x2C,0x29,0x2A,0x00,0x00,0x29,0x2C,0x2C,0x29,0x00,0x00,0x2A,0x29,0x2C,0x00,
-    0x29,0x28,0x28,0x2F,0x29,0x2A,0x2B,0x33,0x33,0x2B,0x2A,0x29,0x2F,0x28,0x28,0x29,
-    0x2B,0x28,0x28,0x28,0x2F,0x30,0x31,0x33,0x33,0x31,0x30,0x2F,0x28,0x28,0x28,0x2B,
-    0x2B,0x33,0x33,0x2E,0x2E,0x32,0x28,0x2D,0x2D,0x28,0x32,0x2E,0x2E,0x33,0x33,0x2B,
-    0x29,0x33,0x33,0x28,0x32,0x31,0x28,0x34,0x34,0x31,0x32,0x28,0x28,0x33,0x33,0x29,
-    0x00,0x2A,0x2A,0x00,0x37,0x30,0x31,0x34,0x34,0x31,0x30,0x37,0x00,0x2A,0x2A,0x00,
-    0x00,0x00,0x37,0x37,0x37,0x2F,0x37,0x2D,0x2D,0x37,0x2F,0x37,0x37,0x37,0x00,0x00,
-    0x00,0x29,0x2A,0x2A,0x2F,0x37,0x37,0x37,0x37,0x37,0x37,0x2F,0x2A,0x2A,0x29,0x00,
-    0x00,0x2B,0x33,0x33,0x28,0x2A,0x00,0x00,0x00,0x00,0x2A,0x28,0x33,0x33,0x2B,0x00,
-    0x00,0x2B,0x33,0x33,0x28,0x2B,0x00,0x00,0x00,0x00,0x2B,0x28,0x33,0x33,0x2B,0x00,
-    0x00,0x29,0x28,0x28,0x29,0x00,0x00,0x00,0x00,0x00,0x00,0x29,0x28,0x28,0x29,0x00,
-    0x00,0x00,0x2C,0x2A,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x2A,0x2C,0x00,0x00,
-    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-};
-static const u8 hexa_bg_attr[208] = {
-    0x00,0x0D,0x0D,0x0D,0x00,0x00,0x0D,0x0D,0x2D,0x2D,0x00,0x00,0x0D,0x2D,0x2D,0x00,
-    0x0D,0x0D,0x0D,0x0D,0x0D,0x0D,0x0D,0x0D,0x2D,0x2D,0x0D,0x2D,0x2D,0x0D,0x0D,0x2D,
-    0x0D,0x0D,0x0D,0x0D,0x0D,0x0D,0x0D,0x4D,0x6D,0x0D,0x2D,0x2D,0x0D,0x0D,0x0D,0x2D,
-    0x0D,0x0D,0x2D,0x0D,0x0D,0x0D,0x0D,0x0D,0x2D,0x0D,0x2D,0x0D,0x0D,0x0D,0x2D,0x2D,
-    0x4D,0x4D,0x6D,0x0D,0x0D,0x0D,0x0D,0x0D,0x2D,0x0D,0x2D,0x0D,0x0D,0x4D,0x6D,0x6D,
-    0x00,0x4D,0x4D,0x00,0x0D,0x4D,0x4D,0x4D,0x6D,0x4D,0x6D,0x0D,0x00,0x4D,0x4D,0x00,
-    0x00,0x00,0x0D,0x0D,0x0D,0x4D,0x0D,0x0D,0x2D,0x0D,0x6D,0x0D,0x0D,0x0D,0x00,0x00,
-    0x00,0x0D,0x0D,0x0D,0x4D,0x0D,0x0D,0x0D,0x0D,0x0D,0x0D,0x6D,0x0D,0x0D,0x2D,0x00,
-    0x00,0x0D,0x0D,0x2D,0x0D,0x4D,0x00,0x00,0x00,0x00,0x4D,0x0D,0x0D,0x2D,0x2D,0x00,
-    0x00,0x0D,0x4D,0x6D,0x0D,0x0D,0x00,0x00,0x00,0x00,0x2D,0x0D,0x4D,0x6D,0x2D,0x00,
-    0x00,0x4D,0x0D,0x0D,0x4D,0x00,0x00,0x00,0x00,0x00,0x00,0x4D,0x0D,0x0D,0x6D,0x00,
-    0x00,0x00,0x4D,0x4D,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x4D,0x6D,0x00,0x00,
-    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-};
+#define ST ((hexa_bg_state_t *)((u8 *)reach_queue + HEXA_BG_SCRATCH_OFS))
+typedef char hexa_bg_fits[(HEXA_BG_SCRATCH_OFS + sizeof(hexa_bg_state_t) <= 642) ? 1 : -1];
+// HEXA_BG_POSE_HAVE / HEXA_BG_POSE_LIMB (hexa_bg.h) read these two fields.
+typedef char hexa_bg_pose_have_at_0[(offsetof(hexa_bg_state_t, pose_have) == 0) ? 1 : -1];
+typedef char hexa_bg_pose_limb_at[(offsetof(hexa_bg_state_t, pose_limb) == 2 * HEXA_BG_LIMBS) ? 1 : -1];
 
-/* 4x4 neighborhoods around the five 2x2 sockets. */
-static const u8 win_x[5] = { 3, 13, 2, 14, 8 };
-static const u8 win_y[5] = { 8, 8, 3, 3, 1 };
-static const u8 core_i[4] = { 4 * 16 + 7, 4 * 16 + 8, 5 * 16 + 7, 5 * 16 + 8 };
+// Cells a frame may rewrite (a map byte and an attribute each, or one
+// attribute for a coil). A pose list is at most ~55 cells and a segment
+// ~57, so a swap lands in 2-4 frames.
+#define CELL_BUDGET 20
 
-static const u16 body_bg[4] = {
-    BGR555(3, 2, 6), BGR555(6, 4, 10), BGR555(10, 7, 15), BGR555(15, 11, 20)
-};
-static const u16 core_bg[4] = {
-    BGR555(3, 2, 6), BGR555(10, 3, 12), BGR555(24, 6, 18), BGR555(31, 28, 22)
-};
 static const u16 floor_bg[4] = {
     BGR555(18, 16, 22), BGR555(13, 11, 17), BGR555(8, 6, 12), BGR555(4, 3, 7)
-};
-static const u16 limb_obj[4] = {
-    BGR555(0, 0, 0), BGR555(4, 3, 7), BGR555(16, 13, 22), BGR555(26, 23, 30)
 };
 static const u16 shot_warm[4] = {
     BGR555(0, 0, 0), BGR555(2, 1, 4), BGR555(31, 14, 22), BGR555(31, 31, 29)
@@ -87,132 +60,358 @@ static const u16 shot_warm[4] = {
 static const u16 shot_cool[4] = {
     BGR555(0, 0, 0), BGR555(2, 1, 4), BGR555(10, 29, 31), BGR555(31, 31, 29)
 };
-/* c0 matches the carapace so a lit socket does not draw a hard box. */
-static const u16 spot_bg[20] = {
-    BGR555(3, 2, 6), BGR555(10, 4, 5), BGR555(24, 9, 7), BGR555(31, 29, 26),
-    BGR555(3, 2, 6), BGR555(10, 7, 2), BGR555(24, 18, 4), BGR555(31, 30, 22),
-    BGR555(3, 2, 6), BGR555(8, 4, 14), BGR555(19, 10, 28), BGR555(29, 28, 31),
-    BGR555(3, 2, 6), BGR555(2, 9, 13), BGR555(5, 21, 27), BGR555(25, 31, 31),
-    BGR555(3, 2, 6), BGR555(9, 10, 2), BGR555(21, 25, 4), BGR555(30, 31, 22)
-};
 
-static void put_tile(u8 x, u8 y, u8 tile) {
-    VBK_REG = 0;
-    set_bkg_tiles(x, y, 1, 1, &tile);
+// hexa31_palettes order: BG 1, 2, 3, 4 (the hot coil), 5 (body), 6 (heart).
+#define PAL_HOT   (&hexa31_palettes[12])
+#define PAL_BODY  (&hexa31_palettes[16])
+#define PAL_HEART (&hexa31_palettes[20])
+
+static u8 *map_addr(u8 x, u8 y) {
+    return (u8 *)(0x9800u + ((u16)ROOM_BG_MAP_Y(y) << 5) + ROOM_BG_MAP_X(x));
 }
 
-static void put_attr(u8 x, u8 y, u8 attr) {
+// The attribute a cell should show now: its art's, or the lit coil's.
+static u8 live_attr(u16 idx) {
+    hexa_bg_state_t *s = ST;
+    u8 a = hexa31_attr[idx];
+    u8 seg = hexa31_seg[idx];
+    u8 k;
+    if (!seg || s->coil_state == HEXA_COIL_OFF) return a;
+    for (k = 0; k < HEXA_COIL_MAX; ++k) {
+        if (s->coil_seg[k] != seg) continue;
+        a = (u8)((a & 0x68) | 4);
+        if (s->coil_state == HEXA_COIL_HOT) a |= 0x80;
+        break;
+    }
+    return a;
+}
+
+static void put_cell(u8 x, u8 y, u8 tile, u8 attr) {
+    u8 *p = map_addr(x, y);
+    VBK_REG = 0;
+    set_vram_byte(p, tile);
     VBK_REG = 1;
-    set_bkg_tiles(x, y, 1, 1, &attr);
+    set_vram_byte(p, attr);
     VBK_REG = 0;
 }
 
-static void load_body_colors(void) {
-    palette_bg_load(0, floor_bg);
-    palette_bg_load(5, body_bg);
-    palette_obj_load(3, shot_warm);
-    palette_obj_load(4, shot_cool);
-    palette_obj_load(5, limb_obj);
+static void load_tiles(void) {
+    const u8 *src = hexa31_tiles_b0;
+    const u8 *run = hexa31_b0_runs;
+    VBK_REG = 1;
+    set_bkg_data(0, HEXA31_TILES_B1, hexa31_tiles_b1);
+    VBK_REG = 0;
+    while (run[1]) {
+        set_bkg_data(run[0], run[1], src);
+        src += (u16)run[1] << 4;
+        run += 2;
+    }
 }
 
-static void tint_window(u8 limb, u8 pal) {
-    u8 r, c;
-    for (r = 0; r < 4; ++r) {
-        for (c = 0; c < 4; ++c) {
-            u8 x = (u8)(win_x[limb] + c);
-            u8 y = (u8)(win_y[limb] + r);
-            u8 idx = (u8)((y - 1) * 16 + (x - 2));
-            if (!hexa_bg_map[idx]) continue;
-            put_attr(x, y, (u8)((hexa_bg_attr[idx] & 0x68) | pal));
+// The sanctum owns BG slots 0..6 while it is up (palette.h palette_bg_lock):
+// its own loads lift the lock around the write.
+#define HEXA_PAL_LOCK 0x7F
+
+static void own_load(u8 slot, const u16 *colors) {
+    u8 lock = palette_bg_lock;
+    palette_bg_lock = 0;
+    palette_bg_load(slot, colors);
+    palette_bg_lock = lock;
+}
+
+// The warning flash rewrites slot 4 every 4 frames. palette_bg_load would
+// arm the VBlank heal each time, and on a busy frame the heal waits a whole
+// VBlank: a flash that costs a frame. The flash is cosmetic, and the state
+// changes (hexa_bg_coil_hot/_end) still go through own_load and its heal,
+// so this writes one colour at the start of each of four HBlanks (or now,
+// in VBlank or with the LCD off) and keeps the shadow true for the veil.
+static void flash_load(const u16 *colors) {
+    const u8 *src = (const u8 *)colors;
+    u8 *shadow = (u8 *)palette_bg_shadow[4];
+    u8 c, lo, hi;
+    for (c = 0; c < 8; ++c) shadow[c] = src[c];
+    if (palette_veil) return;
+    for (c = 0; c < 8; c += 2) {
+        u8 done = 0;
+        lo = src[c];
+        hi = src[c + 1];
+        while (!done) {
+            if ((LCDC_REG & LCDCF_ON) && LY_REG < 144u) {
+                // STAT mode bits: wait for mode 3, then for mode 0 to begin.
+                // From the last lines this waits out VBlank, about 10 lines.
+                while ((STAT_REG & 3u) != 3u) ;
+                while (STAT_REG & 3u) ;
+            }
+            // #1300 step 4: an interrupt between the two data writes pushed
+            // the high byte into mode 3, which ignores it: one colour showed
+            // the hot low byte over the body's high byte (0x2CD1) until the
+            // next flash, 4 frames. Write index and both bytes with
+            // interrupts off, and only in mode 0 or 1: mode 2's 80 dots
+            // always follow, so the three writes never reach mode 3. Mode 2
+            // itself could end mid-write, so it retries like a missed HBlank.
+            CRITICAL {
+                if (!(LCDC_REG & LCDCF_ON) || !(STAT_REG & 2u)) {
+                    rBCPS = (u8)(0x80 | (4u << 3) | c);
+                    rBCPD = lo;
+                    rBCPD = hi;
+                    done = 1;
+                }
+            }
         }
     }
 }
 
-static void core_tiles(u8 phase) {
-    u8 i;
-    u8 id = (u8)(HEXA_BG_CC + phase);
-    if (phase > 2) id = HEXA_BG_CP;
-    for (i = 0; i < 4; ++i) {
-        u8 idx = core_i[i];
-        u8 x = (u8)((idx & 15) + 2);
-        u8 y = (u8)((idx >> 4) + 1);
-        room_tilemap[y][x] = id;
-        put_tile(x, y, id);
-    }
-}
-
-static void core_attr(u8 pal) {
+static void heart_colors(u8 phase, u8 dim) {
+    u16 c[4];
     u8 i;
     for (i = 0; i < 4; ++i) {
-        u8 idx = core_i[i];
-        u8 x = (u8)((idx & 15) + 2);
-        u8 y = (u8)((idx >> 4) + 1);
-        put_attr(x, y, (u8)((hexa_bg_attr[idx] & 0x68) | pal));
+        u16 v = PAL_HEART[i];
+        // Dim halves every channel. The last phase runs the heart hotter:
+        // its mid tone takes the highlight.
+        if (dim) v = (u16)((v >> 1) & 0x3DEF);
+        else if (phase >= 2 && i == 2) v = PAL_HEART[3];
+        c[i] = v;
     }
+    own_load(6, c);
 }
 
-static u8 core_pal(u8 spotlight, u8 phase) {
-    if (spotlight < 5 || phase >= 1) return 6;
-    return 5;
+static void load_colors(u8 phase) {
+    u8 p;
+    own_load(0, floor_bg);           // the HUD window's lane, as before
+    for (p = 0; p < 3; ++p) own_load((u8)(p + 1), &hexa31_palettes[p * 4]);
+    own_load(4, ST->coil_state == HEXA_COIL_HOT ? PAL_HOT : PAL_BODY);
+    own_load(5, PAL_BODY);
+    heart_colors(phase, 0);
+    palette_obj_load(3, shot_warm);
+    palette_obj_load(4, shot_cool);
 }
 
 void hexa_bg_prepare(void) BANKED {
-    u8 x, y, i;
-    VBK_REG = 1;
-    set_bkg_data(HEXA_BG_TILE, HEXA_BG_COUNT, hexa_bg_tiles);
-    VBK_REG = 0;
-    for (y = 0; y < ROOM_H; ++y) {
-        for (x = 0; x < ROOM_W; ++x) {
-            u8 tile = BGT_FLOOR;
-            if (x == 0 || y == 0 || x == (ROOM_W - 1)) tile = BGT_WALL;
-            else if (x >= 2 && x <= 17 && y >= 1 && y <= 13) {
-                i = (u8)((y - 1) * 16 + (x - 2));
-                if (hexa_bg_map[i]) tile = hexa_bg_map[i];
-            }
-            room_tilemap[y][x] = tile;
-        }
+    hexa_bg_state_t *s = ST;
+    u8 x, y;
+    for (y = 0; y < ROOM_H; ++y)
+        for (x = 0; x < ROOM_W; ++x) room_tilemap[y][x] = BGT_FLOOR;
+    for (y = 0; y < ROOM_H; ++y)
+        for (x = 0; x < ROOM_WIDE_EXT_TILES; ++x) room_world_extension[y][x] = BGT_FLOOR;
+    for (y = 0; y < ROOM_WIDE_BOTTOM_ROWS; ++y)
+        for (x = 0; x < ROOM_WIDE_W_TILES; ++x) room_world_bottom[y][x] = BGT_FLOOR;
+    for (x = 0; x < HEXA_BG_LIMBS; ++x) s->pose_have[x] = s->pose_want[x] = 0;
+    for (x = 0; x < HEXA_COIL_MAX; ++x) s->coil_seg[x] = 0;
+    s->pose_limb = 0xFF;
+    s->coil_state = HEXA_COIL_OFF;
+    s->coil_slot = HEXA_COIL_MAX;
+    s->coil_run = 0;
+    s->flash = 0;
+}
+
+void hexa_bg_paint(void) BANKED {
+    u8 y;
+    for (y = 0; y < HEXA31_N; ++y) {
+        VBK_REG = 0;
+        set_bkg_tiles(ROOM_BG_MAP_X(0), ROOM_BG_MAP_Y(y), HEXA31_N, 1,
+                      &hexa31_map[(u16)y * HEXA31_N]);
+        VBK_REG = 1;
+        set_bkg_tiles(ROOM_BG_MAP_X(0), ROOM_BG_MAP_Y(y), HEXA31_N, 1,
+                      &hexa31_attr[(u16)y * HEXA31_N]);
     }
+    VBK_REG = 0;
 }
 
 void hexa_bg_stamp(u8 spotlight, u8 phase) BANKED {
-    u8 x, y, i, attr;
-    load_body_colors();
-    if (spotlight < 5) palette_bg_load(6, &spot_bg[spotlight * 4]);
-    else if (phase >= 1) palette_bg_load(6, core_bg);
-    for (y = 1; y <= 13; ++y) {
-        for (x = 2; x <= 17; ++x) {
-            i = (u8)((y - 1) * 16 + (x - 2));
-            attr = hexa_bg_attr[i];
-            if (spotlight < 5 && hexa_bg_map[i]) {
-                u8 lx = win_x[spotlight];
-                u8 ly = win_y[spotlight];
-                if (x >= lx && x < (u8)(lx + 4) && y >= ly && y < (u8)(ly + 4))
-                    attr = (u8)((attr & 0x68) | 6);
-            }
-            put_attr(x, y, attr);
-        }
+    hexa_bg_state_t *s = ST;
+    u8 i;
+    (void)spotlight;
+    // room_draw_tilemap has just drawn the all-floor collision proxies (and
+    // a Colossus arena's far chamber): the art goes over all of it. Bank 6
+    // has no room for a sanctum branch there, so it costs a second paint on
+    // entry and resume only.
+    hexa_bg_paint();
+    load_tiles();
+    load_colors(phase);
+    palette_bg_lock = HEXA_PAL_LOCK;
+    // Every cell is idle art now: the tick lays the live poses and the lit
+    // wave down again. A hot wave stops hurting until it is drawn again
+    // (hexa_bg_coil_hits).
+    for (i = 0; i < HEXA_BG_LIMBS; ++i) s->pose_have[i] = 0;
+    s->pose_limb = 0xFF;
+    if (s->coil_state != HEXA_COIL_OFF) {
+        s->coil_slot = 0;
+        s->coil_run = 0;
     }
-    core_tiles(phase);
-    core_attr(core_pal(spotlight, phase));
-}
-
-void hexa_bg_retint(u8 previous, u8 next, u8 phase) BANKED {
-    if (previous < 5) tint_window(previous, 5);
-    if (next < 5) {
-        palette_bg_load(6, &spot_bg[next * 4]);
-        tint_window(next, 6);
-    } else if (phase >= 1) {
-        palette_bg_load(6, core_bg);
-    }
-    core_attr(core_pal(next, phase));
 }
 
 void hexa_bg_set_phase(u8 phase, u8 spotlight) BANKED {
-    if (spotlight >= 5 && phase >= 1) palette_bg_load(6, core_bg);
-    core_tiles(phase);
-    core_attr(core_pal(spotlight, phase));
+    (void)spotlight;
+    heart_colors(phase, 0);
 }
 
 void hexa_bg_core_blink(u8 dim) BANKED {
-    core_attr(dim ? 5 : 6);
+    heart_colors(2, dim);
+}
+
+void hexa_bg_pose(u8 limb, u8 pose) BANKED {
+    if (limb < HEXA_BG_LIMBS && pose <= HEXA_POSE_ATTACK) ST->pose_want[limb] = pose;
+}
+
+u8 hexa_bg_pose_shown(u8 limb) BANKED {
+    hexa_bg_state_t *s = ST;
+    if (limb >= HEXA_BG_LIMBS || s->pose_limb == limb) return 0xFF;
+    return s->pose_have[limb];
+}
+
+static void coil_repaint(u8 state) {
+    hexa_bg_state_t *s = ST;
+    s->coil_state = state;
+    s->coil_slot = 0;
+    s->coil_run = 0;
+}
+
+void hexa_bg_coil_start(const u8 *segs) BANKED {
+    hexa_bg_state_t *s = ST;
+    u8 k;
+    for (k = 0; k < HEXA_COIL_MAX; ++k)
+        s->coil_seg[k] = (segs[k] <= HEXA31_SEGS) ? segs[k] : 0;
+    s->flash = 0;
+    own_load(4, PAL_BODY);
+    coil_repaint(HEXA_COIL_WARN);
+}
+
+void hexa_bg_coil_hot(void) BANKED {
+    if (ST->coil_state == HEXA_COIL_OFF) return;
+    own_load(4, PAL_HOT);
+    coil_repaint(HEXA_COIL_HOT);
+}
+
+void hexa_bg_coil_end(void) BANKED {
+    if (ST->coil_state == HEXA_COIL_OFF) return;
+    // The painter puts the art's attributes back (live_attr keys on the
+    // state, now off); the segments are dropped once it has.
+    own_load(4, PAL_BODY);
+    coil_repaint(HEXA_COIL_OFF);
+}
+
+u8 hexa_bg_coil_state(void) BANKED {
+    hexa_bg_state_t *s = ST;
+    if (s->coil_slot < HEXA_COIL_MAX) return 0xFF;
+    return s->coil_state;
+}
+
+u8 hexa_bg_coil_hits(u8 tx, u8 ty) BANKED {
+    hexa_bg_state_t *s = ST;
+    u8 seg, k;
+    if (s->coil_state != HEXA_COIL_HOT || s->coil_slot < HEXA_COIL_MAX) return 0;
+    if (tx >= HEXA31_N || ty >= HEXA31_N) return 0;
+    seg = hexa31_seg[(u16)ty * HEXA31_N + tx];
+    if (!seg) return 0;
+    for (k = 0; k < HEXA_COIL_MAX; ++k)
+        if (s->coil_seg[k] == seg) return 1;
+    return 0;
+}
+
+// Writes up to `budget` cells of the pose swap in progress (starting the
+// next one when none is); returns the budget left.
+static u8 pose_step(u8 budget) {
+    hexa_bg_state_t *s = ST;
+    while (budget) {
+        u16 first, last;
+        u8 list_pose;
+        if (s->pose_limb == 0xFF) {
+            u8 l;
+            // A wind-up pose goes first: the head waits for it before it
+            // strikes (enemy_hexa.c), and an attack or a rest can lag.
+            for (l = 0; l < HEXA_BG_LIMBS; ++l)
+                if (s->pose_want[l] == HEXA_POSE_TELEGRAPH
+                    && s->pose_have[l] != HEXA_POSE_TELEGRAPH) break;
+            if (l == HEXA_BG_LIMBS)
+                for (l = 0; l < HEXA_BG_LIMBS; ++l)
+                    if (s->pose_have[l] != s->pose_want[l]) break;
+            if (l == HEXA_BG_LIMBS) return budget;
+            s->pose_limb = l;
+            s->pose_from = s->pose_have[l];
+            s->pose_to = s->pose_want[l];
+            s->pose_i = 0;
+        }
+        // The old pose's cells go back to idle first, then the new pose's
+        // are written (a cell in both lists is written twice).
+        list_pose = s->pose_from ? s->pose_from : s->pose_to;
+        if (!list_pose) {
+            s->pose_have[s->pose_limb] = 0;
+            s->pose_limb = 0xFF;
+            continue;
+        }
+        first = hexa31_pose_ofs[s->pose_limb * 2 + list_pose - 1];
+        last = hexa31_pose_ofs[s->pose_limb * 2 + list_pose];
+        while (budget && first + s->pose_i < last) {
+            const u8 *c = &hexa31_pose_cells[(first + s->pose_i) << 2];
+            if (s->pose_from) {
+                u16 idx = (u16)c[1] * HEXA31_N + c[0];
+                put_cell(c[0], c[1], hexa31_map[idx], live_attr(idx));
+            } else {
+                put_cell(c[0], c[1], c[2], c[3]);
+            }
+            s->pose_i++;
+            budget--;
+        }
+        if (first + s->pose_i < last) return 0;
+        s->pose_i = 0;
+        if (s->pose_from) {
+            s->pose_from = 0;
+            continue;
+        }
+        s->pose_have[s->pose_limb] = s->pose_to;
+        s->pose_limb = 0xFF;
+    }
+    return 0;
+}
+
+static void coil_step(u8 budget) {
+    hexa_bg_state_t *s = ST;
+    while (budget && s->coil_slot < HEXA_COIL_MAX) {
+        u8 seg = s->coil_seg[s->coil_slot];
+        u16 r, end;
+        if (!seg) {
+            s->coil_slot++;
+            s->coil_run = 0;
+            continue;
+        }
+        r = hexa31_seg_ofs[seg - 1] + s->coil_run;
+        end = hexa31_seg_ofs[seg];
+        while (budget && r < end) {
+            const u8 *run = &hexa31_seg_runs[r * 3];
+            u16 idx = (u16)run[0] * HEXA31_N + run[1];
+            u8 *p = map_addr(run[1], run[0]);
+            u8 n = run[2];
+            VBK_REG = 1;
+            while (n--) {
+                // A run never wraps a map row: the sanctum's origin is 0.
+                set_vram_byte(p++, live_attr(idx++));
+            }
+            VBK_REG = 0;
+            budget = (budget > run[2]) ? (u8)(budget - run[2]) : 0;
+            ++r;
+            s->coil_run++;
+        }
+        if (r >= end) {
+            s->coil_slot++;
+            s->coil_run = 0;
+        }
+    }
+    if (s->coil_slot >= HEXA_COIL_MAX && s->coil_state == HEXA_COIL_OFF) {
+        u8 k;
+        for (k = 0; k < HEXA_COIL_MAX; ++k) s->coil_seg[k] = 0;
+    }
+}
+
+void hexa_bg_tick(void) BANKED {
+    hexa_bg_state_t *s = ST;
+    u8 budget;
+    // The warning flash: the lit segments blink between the body's colours
+    // and the hot ones every 4 frames for the whole warning.
+    if (s->coil_state == HEXA_COIL_WARN) {
+        s->flash++;
+        if ((s->flash & 3) == 0)
+            flash_load((s->flash & 4) ? PAL_HOT : PAL_BODY);
+    }
+    budget = pose_step(CELL_BUDGET);
+    if (budget) coil_step(budget);
 }

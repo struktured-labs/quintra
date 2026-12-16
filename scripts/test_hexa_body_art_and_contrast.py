@@ -1,197 +1,166 @@
 #!/usr/bin/env python3
-"""Hexa Dragmar body art: silhouette, reserved VRAM, and luminance."""
-import os
+"""Hexa Dragmar body art (#1300 step 4): palettes, coil flash, heart, crow.
 
-from test_hexa_dragmar import (
-    EN,
-    HEXA_CORE,
-    PHASE,
-    SPOT,
-    SPOT_T,
-    hold_safe,
-    qualified_sanctum,
-)
+The 31x31 sanctum (render/hexa_bg.c) owns BG palettes 1..6 while it is up
+(palette_bg_lock): nothing else may recolour the beast. This test reads the
+export (render/hexa_sanctum_art.c) and checks palette RAM against it:
 
-HEXA_BG = 40
-HEXA_LAST = 55
-SL = 51
-CC, CO, CP = 52, 53, 54
-FLOOR = 1
-# Sockets are 2x2, top-left tile, in TL/TR/BL/BR order.
-SOCKETS = ((9, 2), (3, 4), (15, 4), (4, 9), (14, 9))
-CORE = (9, 5)
-CORVIN_WIN = (2, 3)
+  palettes  BG 1..3 (limb colours), 5 (body) and 6 (heart, phase 0) are the
+            exported colours on entry, and 1..3 and 5 never change over 600
+            frames of fight (the stage and HUD reloads are locked out)
+  coil      BG 4 is the body colours while no wave is up, flashes between
+            the body and the hot colours through a warning, and is the hot
+            colours while a wave is lit
+  heart     the last phase runs the heart hotter (its mid tone takes the
+            highlight)
+  crow      the crow head (Corvin) is drawn in the yellow palette 3, so its
+            pale face and beak read against the violet body
+  contrast  the hostile shots (OBJ 3, 4) stand off the body's colours
+
+  uv run --with pyboy python scripts/test_hexa_body_art_and_contrast.py
+"""
+import re
+import sys
+from pathlib import Path
+
+from test_hexa_dragmar import (PHASE, addr, clear_to_phase, hold_safe,  # noqa: E402
+                               qualified_sanctum)
+
+ROOT = Path(__file__).resolve().parent.parent
+ART = (ROOT / "src/render/hexa_sanctum_art.c").read_text()
+N = 31
+COIL_OFF, COIL_WARN, COIL_HOT = 0, 1, 2
+CROW = (120, 28)   # HEXA31_LIMB_X/Y for cart limb 2
+
+
+def array(name):
+    body = re.search(rf"\b{name}\[\d+\] = \{{([^}}]*)\}}", ART).group(1)
+    return [int(v, 0) for v in body.replace("\n", " ").split(",") if v.strip()]
+
+
+PALS = array("hexa31_palettes")
+EXPORT = {1: PALS[0:4], 2: PALS[4:8], 3: PALS[8:12], "hot": PALS[12:16],
+          5: PALS[16:20], 6: PALS[20:24]}
+MAP_ATTR = array("hexa31_attr")
 
 
 def y_of(color):
-    red = color & 31
-    green = (color >> 5) & 31
-    blue = (color >> 10) & 31
-    return 0.299 * red + 0.587 * green + 0.114 * blue
+    return 0.299 * (color & 31) + 0.587 * ((color >> 5) & 31) + 0.114 * ((color >> 10) & 31)
 
 
-def bg_color(pb, slot, index):
-    base = slot * 8 + index * 2
-    pb.memory[0xFF68] = base
-    lo = pb.memory[0xFF69]
-    pb.memory[0xFF68] = base + 1
-    hi = pb.memory[0xFF69]
-    return lo | (hi << 8)
-
-
-def obj_color(pb, slot, index):
-    base = slot * 8 + index * 2
-    pb.memory[0xFF6A] = base
-    lo = pb.memory[0xFF6B]
-    pb.memory[0xFF6A] = base + 1
-    hi = pb.memory[0xFF6B]
-    return lo | (hi << 8)
-
-
-def wcag_l(color):
-    """WCAG relative luminance of a CGB BGR555 colour (sRGB = 5-bit << 3)."""
-    out = 0.0
-    for shift, weight in ((0, 0.2126), (5, 0.7152), (10, 0.0722)):
-        c = (((color >> shift) & 31) << 3) / 255.0
-        c = c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-        out += weight * c
+def bg_pal(pb, slot):
+    out = []
+    for i in range(4):
+        pb.memory[0xFF68] = slot * 8 + i * 2
+        lo = pb.memory[0xFF69]
+        pb.memory[0xFF68] = slot * 8 + i * 2 + 1
+        out.append(lo | (pb.memory[0xFF69] << 8))
     return out
 
 
-def ratio(a, b):
-    la, lb = wcag_l(a), wcag_l(b)
-    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-
-
-# Floor/monster separation (2026-11-10 redesign, owner hard requirement).
-# Report-only by default because beta36 fails it; HEXA_CONTRAST_GATE=1
-# turns it into a gate once the redesigned palettes land.
-CONTRAST_MIN = {
-    "floor/body c2": 3.0,
-    "floor/body c3": 3.0,
-    "floor/limb c2": 3.0,
-    "body c2/shot warm c2": 3.0,
-    "body c2/shot cool c2": 3.0,
-    "floor/shot warm c2": 3.0,
-    "floor/shot cool c2": 3.0,
-}
-
-
-def floor_monster_contrast(pb):
-    # Floor tile BGT_FLOOR is dominated by colour index 2 of BG palette 0.
-    floor = bg_color(pb, 0, 2)
-    got = {
-        "floor/body c2": ratio(floor, bg_color(pb, 5, 2)),
-        "floor/body c3": ratio(floor, bg_color(pb, 5, 3)),
-        "floor/limb c2": ratio(floor, obj_color(pb, 5, 2)),
-        "body c2/shot warm c2": ratio(bg_color(pb, 5, 2), obj_color(pb, 3, 2)),
-        "body c2/shot cool c2": ratio(bg_color(pb, 5, 2), obj_color(pb, 4, 2)),
-        "floor/shot warm c2": ratio(floor, obj_color(pb, 3, 2)),
-        "floor/shot cool c2": ratio(floor, obj_color(pb, 4, 2)),
-    }
-    for name, value in got.items():
-        print(f"[hexa-art] contrast {name}: {value:.2f}:1 (min {CONTRAST_MIN[name]})")
-    if os.environ.get("HEXA_CONTRAST_GATE") == "1":
-        bad = {k: round(v, 2) for k, v in got.items() if v < CONTRAST_MIN[k]}
-        assert not bad, f"floor/monster contrast below minimum: {bad}"
-
-
-def cell(pb, x, y):
-    return pb.memory[0x9800 + y * 32 + x]
-
-
-def attr(pb, x, y):
-    return pb.memory[1, 0x9800 + y * 32 + x]
+def obj_pal(pb, slot):
+    out = []
+    for i in range(4):
+        pb.memory[0xFF6A] = slot * 8 + i * 2
+        lo = pb.memory[0xFF6B]
+        pb.memory[0xFF6A] = slot * 8 + i * 2 + 1
+        out.append(lo | (pb.memory[0xFF6B] << 8))
+    return out
 
 
 def main():
     pb = qualified_sanctum()
+    fails = []
+
+    def check(ok, msg):
+        if not ok:
+            fails.append(msg)
+
     try:
-        pattern = bytes(pb.memory[1, 0x9000 + HEXA_BG * 16:0x9000 + HEXA_BG * 16 + 16])
-        assert pattern[:2] == bytes((0xEF, 0x10)), (
-            f"body patterns missing from VRAM bank 1 tile {HEXA_BG}: {pattern[:4].hex()}"
-        )
-        bank0 = bytes(pb.memory[0, 0x9000 + HEXA_BG * 16:0x9000 + HEXA_BG * 16 + 2])
-        assert bank0 != pattern[:2], "body art overwrote VRAM bank 0"
-        for tile in (64, 88, 208):
-            slot = bytes(pb.memory[1, 0x8000 + tile * 16:0x8000 + tile * 16 + 16])
-            assert slot != pattern, f"body art landed on bank-1 OBJ tile {tile}"
+        coil = addr("_hexa_coil_phase")
+        for slot in (1, 2, 3, 5, 6):
+            got = bg_pal(pb, slot)
+            check(got == EXPORT[slot], f"entry: BG {slot} {got} != export {EXPORT[slot]}")
+        entry = {s: bg_pal(pb, s) for s in (0, 1, 2, 3, 5)}
 
-        floors = 0
-        seen = set()
-        for y in range(1, 14):
-            for x in range(2, 18):
-                tile = cell(pb, x, y)
-                bits = attr(pb, x, y)
-                if tile == FLOOR:
-                    floors += 1
-                    assert (bits & 0x08) == 0, f"floor {(x, y)} used VRAM bank 1"
-                    continue
-                assert HEXA_BG <= tile <= HEXA_LAST, f"tile {(x, y)} is {tile}"
-                assert bits & 0x08, f"dragon {(x, y)} is not on VRAM bank 1"
-                assert (bits & 7) == 5, f"dragon {(x, y)} pal {bits & 7}"
-                seen.add(tile)
-        assert floors >= 36, f"only {floors} perimeter floor cells"
-        assert len(seen) <= 16
-        flips = (0x00, 0x20, 0x40, 0x60)
-        for origin in SOCKETS:
-            for dy, dx in ((0, 0), (0, 1), (1, 0), (1, 1)):
-                x, y = origin[0] + dx, origin[1] + dy
-                assert cell(pb, x, y) == SL, f"socket {(x, y)} tile {cell(pb, x, y)}"
-                assert (attr(pb, x, y) & 0x60) == flips[dy * 2 + dx]
+        # Fight: the locked slots hold, and BG 4 follows the coil state.
+        drift, seen = set(), {COIL_OFF: set(), COIL_WARN: set(), COIL_HOT: set()}
+        hot_frames = hot_ok = 0
+        prev_state = pb.memory[coil]
+        for f in range(600):
+            hold_safe(pb)
+            pb.tick()
+            for s, want in entry.items():
+                if bg_pal(pb, s) != want:
+                    drift.add(s)
+            st = pb.memory[coil]
+            p4 = tuple(bg_pal(pb, 4))
+            seen[st].add(p4)
+            # The first frame of a state may still carry the last one's load.
+            if st == COIL_HOT and prev_state == COIL_HOT:
+                hot_frames += 1
+                hot_ok += p4 == tuple(EXPORT["hot"])
+            prev_state = st
+        body, hot = tuple(EXPORT[5]), tuple(EXPORT["hot"])
+        print(f"fight: drifted slots {sorted(drift)}; BG 4 off {len(seen[COIL_OFF])} "
+              f"warn {len(seen[COIL_WARN])} hot {len(seen[COIL_HOT])} distinct; "
+              f"hot frames {hot_ok}/{hot_frames} hot-coloured")
+        check(not drift, f"fight: BG slots {sorted(drift)} were recoloured")
+        check(seen[COIL_OFF] <= {body, hot} and body in seen[COIL_OFF],
+              "coil: BG 4 is not the body colours with no wave up")
+        # The flash writes one colour per HBlank (hexa_bg.c flash_load), so a
+        # sample can land mid-write: each colour must still be the body's or
+        # the hot one's, and both whole palettes must show.
+        torn_ok = all(all(c in (body[i], hot[i]) for i, c in enumerate(p))
+                      for p in seen[COIL_WARN])
+        check(torn_ok and {body, hot} <= seen[COIL_WARN],
+              f"coil: the warning did not flash body/hot ({len(seen[COIL_WARN])} palettes)")
+        check(hot_frames >= 60 and hot_ok == hot_frames,
+              f"coil: lit wave hot-coloured on {hot_ok}/{hot_frames} frames")
 
-        bg5 = [y_of(bg_color(pb, 5, i)) for i in range(4)]
-        assert bg5[0] <= 4.0 and bg5[1] <= 6.5 and bg5[2] <= 10.5 and bg5[3] <= 15.0, bg5
-        limb = y_of(obj_color(pb, 5, 3))
-        shot3 = y_of(obj_color(pb, 3, 3))
-        shot4 = y_of(obj_color(pb, 4, 3))
-        assert limb - bg5[1] >= 18.0, (limb, bg5[1])
-        assert shot3 - bg5[2] >= 19.0 and shot4 - bg5[2] >= 19.0, (shot3, shot4, bg5[2])
-        floor_monster_contrast(pb)
+        # Heart: the last phase runs hotter.
+        # #1300 step 4: the phase advances when the broods are cleared.
+        clear_to_phase(pb, 2)
+        for _ in range(4):
+            hold_safe(pb)
+            pb.tick()
+        heart = bg_pal(pb, 6)
+        print(f"heart: phase {pb.memory[PHASE]}, BG 6 {[hex(c) for c in heart]}")
+        check(pb.memory[PHASE] == 2 and heart[2] == EXPORT[6][3] and heart[3] == EXPORT[6][3],
+              f"heart: phase {pb.memory[PHASE]} colours {heart}")
 
-        pb.memory[SPOT] = 2
-        pb.memory[SPOT_T] = 120
-        hold_safe(pb)
-        pb.tick(2)
-        assert pb.memory[SPOT] == 2
-        for y in range(CORVIN_WIN[1], CORVIN_WIN[1] + 4):
-            for x in range(CORVIN_WIN[0], CORVIN_WIN[0] + 4):
-                if not (HEXA_BG <= cell(pb, x, y) <= HEXA_LAST):
-                    continue
-                assert (attr(pb, x, y) & 7) == 6, f"corvin {(x, y)} pal {attr(pb, x, y) & 7}"
-                assert attr(pb, x, y) & 0x08
-        for y in range(1, 14):
-            for x in range(2, 18):
-                if not (HEXA_BG <= cell(pb, x, y) <= HEXA_LAST):
-                    continue
-                inside = (CORVIN_WIN[0] <= x < CORVIN_WIN[0] + 4
-                          and CORVIN_WIN[1] <= y < CORVIN_WIN[1] + 4)
-                core = CORE[0] <= x < CORE[0] + 2 and CORE[1] <= y < CORE[1] + 2
-                pal = attr(pb, x, y) & 7
-                if inside or core:
-                    assert pal == 6, f"{(x, y)} pal {pal}"
-                else:
-                    assert pal == 5, f"{(x, y)} pal {pal}"
-                assert (attr(pb, x, y) & 0x60) in flips
+        # Crow: the cells of the crow head's box use the yellow palette 3.
+        # Read VRAM with the crow shown idle: its poses repaint part of the
+        # head (hexa_bg.c; pose_have at reach_queue + 614, the limb being
+        # rewritten at + 626).
+        rq = addr("_reach_queue")
+        for _ in range(600):
+            if pb.memory[rq + 614 + 2] == 0 and pb.memory[rq + 626] != 2:
+                break
+            hold_safe(pb)
+            pb.tick()
+        cx, cy = CROW[0] // 8, CROW[1] // 8
+        box = [(x, y) for y in range(cy - 2, cy + 2) for x in range(cx - 2, cx + 2)]
+        yellow = sum(1 for (x, y) in box if MAP_ATTR[y * N + x] & 7 == 3)
+        vram = sum(1 for (x, y) in box if pb.memory[1, 0x9800 + y * 32 + x] & 7 == 3)
+        print(f"crow: {yellow} of {len(box)} head cells yellow in the export, {vram} in VRAM")
+        check(yellow >= 8 and vram >= 8, f"crow: only {yellow}/{vram} yellow head cells")
 
-        ent = pb.memory[HEXA_CORE]
-        base = EN + ent * 28
-        assert cell(pb, 9, 5) == CC
-        pb.memory[base + 14] = 100
-        pb.memory[base + 23] = 255
-        hold_safe(pb)
-        pb.tick()
-        assert pb.memory[PHASE] == 1
-        assert cell(pb, 9, 5) == CO and cell(pb, 10, 6) == CO
-        pb.memory[base + 14] = 40
-        hold_safe(pb)
-        pb.tick()
-        assert pb.memory[PHASE] == 2
-        assert cell(pb, 9, 5) == CP and cell(pb, 10, 6) == CP
-        print("[hexa-art] PASS silhouette, reserved VRAM, contrast, spotlight, phase core")
+        # Contrast: the shots' brightest colour against the body's mid tones.
+        body_y = [y_of(c) for c in EXPORT[5]]
+        shot3 = y_of(obj_pal(pb, 3)[3])
+        shot4 = y_of(obj_pal(pb, 4)[3])
+        print(f"contrast: body Y {[round(v, 1) for v in body_y]}, "
+              f"shot Y {shot3:.1f} {shot4:.1f}")
+        check(shot3 - body_y[2] >= 19.0 and shot4 - body_y[2] >= 19.0,
+              f"contrast: shots {shot3:.1f}/{shot4:.1f} vs body mid {body_y[2]:.1f}")
     finally:
         pb.stop(save=False)
+    for f in fails:
+        print("FAIL:", f)
+    print("[hexa-art] PASS" if not fails else f"[hexa-art] FAIL ({len(fails)})")
+    return 0 if not fails else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

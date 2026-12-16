@@ -1,26 +1,28 @@
 #!/usr/bin/env python3
-"""ROM contract (#1301 step 4): Hexa Dragmar runs on the boss arena engine.
+"""ROM contract (#1301 step 4, #1300 step 4): Hexa Dragmar runs on the boss
+arena engine in its 31x31-cell sanctum.
 
-At its one-screen size (160x128) the fight is unchanged: a game-frame-exact
-trace (hero, HP, RNG, every Hexa state byte, camera and shadow OAM) matched
-main for 13,000 frames over all three phases and broken limbs when this
-landed. This test pins the engine side, and widens the sanctum to 248 px to
-exercise what #1300 will use:
+Since #1300 step 4 the beast is background art: the limbs are drawn in the
+BG map (render/hexa_bg.c) and no longer use OBJ cells. This test pins the
+engine side of the 248x248 sanctum:
 
   register  sanctum entry: arena ARENA_HEXA on, focus the core, a FREE body
             anchored on the core and NOT bound to large_boss_index; the cue
             arrows uploaded (OBJ 255, both banks)
-  onescreen camera 0, every limb's four cells at OAM 4 + 4i, as before
-  scroll    world 248 wide, hero east: the camera follows to 88; each frame
-            the visible limb cells sit at world - camera in OAM 4.., cells
-            out of view are skipped, and the rest of 4..23 is parked
-  live      the core (out of view) keeps EF_ON_SCREEN
-  strike    a player shot on an out-of-view limb strikes it (flash, damage)
-  cue       a limb winding up out of view is cued (its world point), shows
-            a left arrow at the view's west edge, and telegraphs >= 30 frames
+  sanctum   the world is 248x248 and the camera follows the hero, clamped
+            to the world, on both axes; shadow OAM 4..23 holds only cue
+            arrows (tile 255) or parked cells, never limb quads
+  cue       a head winding up out of view is cued at its own world point,
+            chirps (its own pitch), shows an arrow, and telegraphs at least
+            ARENA_CUE_MIN_WARN (30) frames before it can strike
+  live      the core keeps EF_ON_SCREEN wherever the camera is
+  strike    a player shot on the open heart strikes it (#1300 step 4: the
+            limbs are no targets)
   phase     hexa_phase 1 and 2 set the arena phase; phase 2 pulls the
             camera half way toward the core
   death     an inactive core ends the arena and the body
+
+  uv run --with pyboy --with pillow python scripts/test_hexa_arena.py
 """
 from __future__ import annotations
 
@@ -34,19 +36,23 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import test_hexa_dragmar as th  # noqa: E402
 
 ENTITY = th.ENTITY
-FLIPX = 0x20
 ARENA_HEXA = 1
 ARENA_BODY_FREE = 1
 TELEGRAPH, BROKEN = 1, 4
 CUE_MIN_WARN = 30
-LIMB_X = (32, 112, 24, 120, 72)
-LIMB_Y = (72, 72, 32, 32, 16)
-HEXA_LIMB_TILE = int(re.search(r"#define HEXA_LIMB_TILE\s+(\d+)",
-                               (ROOT / "src/game/hexa_boss.h").read_text()).group(1))
+WORLD = 248
+VIEW_W, VIEW_H = 160, 136
 
 
-def s8(v):
-    return v - 256 if v > 127 else v
+def sanctum_macro(name):
+    text = (ROOT / "src/render/hexa_sanctum_art.h").read_text()
+    return [int(v) for v in re.search(
+        rf"#define {name}\s+\{{([^}}]*)\}}", text).group(1).split(",")]
+
+
+# Cart limb order: wolf, lizard, crow, fish, wasp, tail (centres, world px).
+LIMB_X = sanctum_macro("HEXA31_LIMB_X")
+LIMB_Y = sanctum_macro("HEXA31_LIMB_Y")
 
 
 class Rig:
@@ -64,36 +70,12 @@ class Rig:
         self.cx, self.cy = a("_room_camera_x"), a("_room_camera_y")
         self.ww = a("_room_world_width")
         self.wh = a("_room_world_height")
-        self.ox, self.oy = a("_hexa_limb_ox"), a("_hexa_limb_oy")
         self.flash = a("_hexa_limb_flash")
+        self.chirps = a("_hexa_chirp_count")
+        self.chirp_limb = a("_hexa_chirp_limb")
         self.shadow = a("_shadow_OAM")
-        self.hero = (72, 96)
+        self.hero = (84, 152)
         self.fails = []
-        # A tick can end between Hexa's tick and its draw, so cells are
-        # judged per game frame: the expectation is taken at the draw's entry
-        # (state final for the frame) and checked against shadow OAM at the
-        # next room_draw entry (the finished build of that frame).
-        self.expect, self.bad, self.frames_checked = None, None, 0
-        self.judging = False
-        hd, rd = a("_hexa_boss_draw"), a("_room_draw")
-        pb.hook_register(hd >> 16, hd & 0xFFFF, self._at_draw, None)
-        pb.hook_register(rd >> 16, rd & 0xFFFF, self._at_room_draw, None)
-
-    def _at_draw(self, _):
-        if self.judging:
-            self.expect = self.want_cells()
-
-    def _at_room_draw(self, _):
-        if not self.judging or self.expect is None:
-            return
-        r = self.match_frame(self.expect)
-        self.frames_checked += 1
-        if r and self.bad is None:
-            self.bad = r
-        self.expect = None
-
-    def judge(self, on):
-        self.judging, self.expect, self.bad, self.frames_checked = on, None, None, 0
 
     def check(self, ok, msg):
         if not ok:
@@ -116,37 +98,12 @@ class Rig:
         m, s = self.m, self.shadow
         return [tuple(m[s + i * 4 + k] for k in range(4)) for i in range(4, 24)]
 
-    def want_cells(self):
-        """The limb cells the draw must emit, from Hexa's live state."""
-        m = self.m
-        cam_x, cam_y = m[self.cx], m[self.cy]
-        out = []
-        for i in range(5):
-            st = m[th.LIMB_STATE + i]
-            pose = 4 if st in (1, 2) else 0
-            sx = LIMB_X[i] + s8(m[self.ox + i]) + 8 - cam_x
-            sy = LIMB_Y[i] + s8(m[self.oy + i]) + 16 - cam_y + (4 if st == BROKEN else 0)
-            for c in range(4):
-                x = sx + (8 if c & 1 else 0)
-                y = sy + (8 if c & 2 else 0)
-                if x <= 0 or x >= 168 or y <= 8 or y >= 152:
-                    continue
-                out.append((y, x, HEXA_LIMB_TILE + i * 8 + pose + c))
-        return out
+    def camera(self):
+        return self.m[self.cx], self.m[self.cy]
 
-    def match_frame(self, want):
-        """None if shadow OAM 4..23 holds exactly the visible limb cells,
-        then only cue arrows (tile 255), then parked cells."""
-        got = self.cells()
-        head = [(y, x, t) for (y, x, t, _p) in got[:len(want)]]
-        if head != want:
-            return f"limb cells {head} != {want}"
-        for (y, x, t, _p) in got[len(want):]:
-            if t == 255:
-                continue
-            if y != 0:
-                return f"unparked cell {(y, x, t)} after the limbs"
-        return None
+    def in_view(self, x, y):
+        cx, cy = self.camera()
+        return cx <= x < cx + VIEW_W and cy <= y < cy + VIEW_H
 
 
 def main():
@@ -165,81 +122,83 @@ def main():
                   bytes(m[0, 0x8000 + 255 * 16 + k] for k in range(16)))
         rig.check(all(any(a) for a in arrows), "register: cue arrows not uploaded")
 
-        # onescreen
-        rig.judge(True)
-        visible = set()
-        for _ in range(60):
-            rig.tick()
-            visible.add(len(rig.want_cells()))
-            if m[rig.cx] or m[rig.cy]:
-                rig.bad = rig.bad or f"camera moved to {(m[rig.cx], m[rig.cy])}"
-        bad, n = rig.bad, rig.frames_checked
-        rig.judge(False)
-        print(f"onescreen: {n} frames, cells {'ok' if bad is None else bad}, visible {visible}")
-        rig.check(bad is None and n >= 40 and visible == {20}, f"onescreen: {bad} {n} {visible}")
+        # sanctum: the camera follows the hero over the whole world.
+        world = (m[rig.ww], m[rig.wh])
+        rig.check(world == (WORLD, WORLD), f"sanctum: world {world}, want 248x248")
+        seen, stray = {}, []
+        for hero in ((20, 20), (220, 20), (20, 220), (220, 220), (120, 120)):
+            rig.hero = hero
+            rig.tick(90)
+            seen[hero] = rig.camera()
+            for _ in range(30):
+                rig.tick()
+                for (y, x, t, _p) in rig.cells():
+                    if y and t != 255:
+                        stray.append((y, x, t))
+        print(f"sanctum: world {world}, camera by hero {seen}, stray OAM {stray[:4]}")
+        xs = {c[0] for c in seen.values()}
+        ys = {c[1] for c in seen.values()}
+        rig.check(min(xs) == 0 and max(xs) == WORLD - VIEW_W,
+                  f"sanctum: camera x {sorted(xs)} does not span 0..{WORLD - VIEW_W}")
+        rig.check(min(ys) == 0 and max(ys) == WORLD - VIEW_H,
+                  f"sanctum: camera y {sorted(ys)} does not span 0..{WORLD - VIEW_H}")
+        rig.check(not stray, f"sanctum: limb-like OBJ cells in OAM 4..23: {stray[:4]}")
 
-        # scroll
-        m[rig.ww] = 248
-        rig.hero = (220, 96)
-        rig.tick(70)
-        cam = m[rig.cx]
-        print(f"scroll: camera x {cam}")
-        rig.check(cam == 88, f"scroll: camera {cam}, want 88")
-        rig.judge(True)
-        visible = set()
-        for _ in range(240):
-            rig.tick()
-            visible.add(len(rig.want_cells()))
-        bad, n = rig.bad, rig.frames_checked
-        rig.judge(False)
-        print(f"  {n} frames, cells {'ok' if bad is None else bad}, visible cell counts {sorted(visible)}")
-        rig.check(bad is None and n >= 180 and max(visible) < 20,
-                  f"scroll: {bad} {n} {sorted(visible)}")
-
-        # cue: watch out-of-view limbs (0, 2, 4) enter their telegraph.
-        cued, tele_ok, arrow = [], [], set()
+        # cue: from the south-east corner the wolf, lizard, crow and wasp
+        # heads are out of view. Watch them enter their telegraph.
+        rig.hero = (220, 230)
+        rig.tick(90)
+        cued, tele_ok, chirped, arrow = [], [], [], 0
         prev = [m[th.LIMB_STATE + i] for i in range(5)]
-        for _ in range(400):
+        for _ in range(600):
+            c0 = m[rig.chirps]
             rig.tick()
-            for i in (0, 2, 4):
+            for i in range(5):
                 st = m[th.LIMB_STATE + i]
-                if st == TELEGRAPH and prev[i] != TELEGRAPH:
-                    pt = (LIMB_X[i] + 8, LIMB_Y[i] + 8)
-                    slots = [tuple(m[rig.cues + n * 3 + k] for k in range(3)) for n in range(2)]
-                    hit = [s for s in slots if (s[0], s[1]) == pt and s[2]]
-                    if hit:
+                if st == TELEGRAPH and prev[i] != TELEGRAPH \
+                        and not rig.in_view(LIMB_X[i], LIMB_Y[i]):
+                    slots = [tuple(m[rig.cues + n * 3 + k] for k in range(3))
+                             for n in range(2)]
+                    if any((s[0], s[1]) == (LIMB_X[i], LIMB_Y[i]) and s[2] for s in slots):
                         cued.append(i)
                         tele_ok.append(m[th.LIMB_TIMER + i] >= CUE_MIN_WARN - 2)
+                    if m[rig.chirps] != c0:
+                        chirped.append((i, m[rig.chirp_limb]))
                 prev[i] = st
-            for (y, x, t, p) in rig.cells():
-                if t == 255 and y:
-                    arrow.add((x, p & FLIPX))
-        print(f"cue: cued limbs {cued}, telegraph >= min {tele_ok}, arrows {sorted(arrow)}")
-        rig.check(len(cued) >= 2, f"cue: only {cued} cued")
+            arrow += any(t == 255 and y for (y, _x, t, _p) in rig.cells())
+        print(f"cue: cued heads {cued}, telegraph >= min {tele_ok}, chirps {chirped}, "
+              f"frames with an arrow {arrow}")
+        rig.check(len(set(cued)) >= 2, f"cue: only {cued} cued")
         rig.check(tele_ok and all(tele_ok), f"cue: telegraphs short of the minimum {tele_ok}")
-        rig.check(arrow and all(x == 8 and f for (x, f) in arrow),
-                  f"cue: arrows {sorted(arrow)}, want left arrows at x 8")
+        rig.check(chirped and all(i == limb for (i, limb) in chirped),
+                  f"cue: chirps {chirped} (head, chirping head)")
+        rig.check(arrow >= 30, f"cue: an arrow showed on only {arrow} frames")
 
-        # live: a tall world with the hero at the bottom takes the core (its
-        # 48 px padded box) wholly out of view, which the visibility pass
-        # (on every 16 px camera sector) would otherwise clear.
-        m[rig.wh] = 248
-        rig.hero = (220, 230)
+        # live: wherever the camera is, the core stays EF_ON_SCREEN.
         lost = 0
-        for _ in range(90):
-            rig.tick()
-            lost += not (m[rig.ce + 1] & 0x04)
-        print(f"live: camera {(m[rig.cx], m[rig.cy])}, core flags {m[rig.ce + 1]:02x}, frames without EF_ON_SCREEN {lost}")
-        rig.check(m[rig.cy] >= 96 and lost == 0,
-                  f"live: camera {(m[rig.cx], m[rig.cy])}, core off-screen flag lost on {lost} frames")
+        for hero in ((20, 20), (220, 230)):
+            rig.hero = hero
+            for _ in range(60):
+                rig.tick()
+                lost += not (m[rig.ce + 1] & 0x04)
+        print(f"live: core flags {m[rig.ce + 1]:02x}, frames without EF_ON_SCREEN {lost}")
+        rig.check(lost == 0, f"live: core off-screen flag lost on {lost} frames")
 
-        # strike: a shot on limb 0 (out of view) strikes it.
-        hp0 = m[rig.ce + 14] = 200
+        # strike: the open heart takes a shot (#1300 step 4: the limbs are
+        # no targets; the heart is the only one, once the broods are
+        # cleared). It sits at the world's centre, inside every camera view
+        # (a 160x136 view over 248x248), so this checks the hit, not a view.
+        rig.hero = (8, 8)
+        rig.tick(30)
+        m[th.PHASE] = 2
+        m[th.HEART] = 1
+        hp0 = m[rig.ce + 14] = 50
         struck = False
-        for attempt in range(40):
-            if m[th.LIMB_STATE + 0] != BROKEN and m[th.PHASE] == 0:
-                x = LIMB_X[0] + s8(m[rig.ox]) + 4
-                y = LIMB_Y[0] + s8(m[rig.oy]) + 4
+        cex = m[rig.ce + 3] | (m[rig.ce + 4] << 8)
+        cey = m[rig.ce + 7] | (m[rig.ce + 8] << 8)
+        for _attempt in range(40):
+            x, y = cex + 4, cey + 4
+            if True:
                 for i in range(31, -1, -1):
                     ep = th.EN + i * ENTITY
                     if not m[ep + 1] & 1:
@@ -251,26 +210,36 @@ def main():
                         m[ep + 25], m[ep + 26] = 0x66, 1
                         break
                 rig.tick()
-                if m[rig.flash] or m[rig.ce + 14] < hp0:
+                if m[rig.ce + 14] < hp0:
                     struck = True
                     break
             rig.tick(3)
-        print(f"strike: out-of-view limb 0 struck {struck}, core HP {hp0}->{m[rig.ce + 14]}")
-        rig.check(struck, "strike: an out-of-view limb took no hit")
+        print(f"strike: open heart struck {struck}, core HP {hp0}->{m[rig.ce + 14]}")
+        rig.check(struck, "strike: the open heart took no hit")
+        m[th.HEART] = 0
+        m[th.PHASE] = 0
 
-        # phase
-        m[rig.ce + 14] = 100
+        # phase: the focus pull, from a hero where neither axis clamps.
+        rig.hero = (150, 150)
+        rig.tick(90)
+        cam0 = rig.camera()
+        th.clear_to_phase(rig.pb, 1)
         rig.tick(4)
         p1 = (m[th.PHASE], m[rig.arena + 2])
-        m[rig.ce + 14] = 50
+        th.clear_to_phase(rig.pb, 2)
         rig.tick(4)
         p2 = (m[th.PHASE], m[rig.arena + 2])
-        rig.tick(60)
-        cam = m[rig.cx]
-        # focus pull: hero 220, core 72: centre 220 + (72 - 220) / 2 = 146.
-        print(f"phase: (hexa, arena) {p1} {p2}; camera with the focus pull {cam}")
+        rig.tick(90)
+        cam2 = rig.camera()
+        cex = m[rig.ce + 3] | (m[rig.ce + 4] << 8)
+        cey = m[rig.ce + 7] | (m[rig.ce + 8] << 8)
+        want = ((cex - 150) >> 1, (cey - 150) >> 1)
+        got = (cam2[0] - cam0[0], cam2[1] - cam0[1])
+        print(f"phase: (hexa, arena) {p1} {p2}; camera {cam0} -> {cam2}, "
+              f"shift {got}, want {want} (half way to the core at {(cex, cey)})")
         rig.check(p1 == (1, 1) and p2 == (2, 2), f"phase: {p1} {p2}")
-        rig.check(70 <= cam <= 78, f"phase: camera {cam}, want ~74 (pulled toward the core)")
+        rig.check(abs(got[0] - want[0]) <= 2 and abs(got[1] - want[1]) <= 2,
+                  f"phase: camera shift {got}, want {want}")
 
         # death
         m[rig.ce + 1] &= 0xFE

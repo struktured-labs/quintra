@@ -40,6 +40,8 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   byte   195      class select selected-name length (#282 freed its byte)
 //   bytes 196..261  Game Over palettes, shards and animation state (#189);
 //                   the design-fold death card uses 196..198 (#572)
+//   bytes 196..215  also class select's Solmar row colours (#1302): the
+//                   two screens never overlap and each rebuilds on entry
 //   bytes 262..264  PACK SLOTS cursor and A-hold drop state (#301)
 //   byte   265      victory screen pulse (#256)
 //   bytes 266..274  animated ending frame counter and scene state (#326)
@@ -79,6 +81,14 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   rebuilt by tone_prepare on every entry to its room, and
 //                   below byte 608 the flood holds every cell it can queue;
 //                   the Riftwild fit maps above never build a dungeon room
+//   bytes 627..640  Glare Sentries' state (trap_sentry.h, #1377): written
+//                   only when trap_prepare_room places a sentry and read
+//                   only while trap_sentry_count (its own WRAM byte, zeroed
+//                   on every room build) is set. A sentry room is never a
+//                   puzzle room (traps_allowed), so the Tide (608..630) and
+//                   Tone Path (620..641) pockets that share these bytes are
+//                   never live with it; the Riftwild fit maps run inside
+//                   procgen, before placement, and never in a dungeon room
 //   bytes 642..645  the scrolling boss arena's camera state (boss_arena.h,
 //                   #1301): set by boss_arena_begin in a boss room and
 //                   cleared on every boss-room entry; a Riftwild room (the
@@ -99,6 +109,23 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   rooms, so it never meets the arena or the Colossus; the
 //                   Riftwild fit maps run only inside procgen, before
 //                   trap_prepare_room
+//   bytes 608..626  also the magma swells' state (trap_magma.h, #1374):
+//                   written only when trap_magma_prepare places a swell,
+//                   which it never does in a boss room, the Kite Kennel or a
+//                   stage pocket (rime_cell: the Rime chamber, the Ember
+//                   Crucible, the Tone Path ...), the other users of 608..641
+//   byte   641      also the drift lanes' whole state (trap_drift.h, #1381):
+//                   the Tone Path's last field (`inside`, 0 or 1) is the
+//                   same byte, so drift's live mark is bit 7, and
+//                   trap_drift_prepare clears it on every room build except
+//                   while the Tone Path is live (rime_live 7), whose own
+//                   preparation has just run; the Riftwild fit maps write it
+//                   only inside procgen, and the drift tick drops it there
+//   byte   667      the magma swell count (trap_magma.h): zeroed on every
+//                   dungeon room build; past the traps (642..666) and short
+//                   of the arena's part body (668), so only the Riftwild fit
+//                   maps (inside procgen) ever write it, and the swell tick
+//                   drops it in the Riftwild
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood
@@ -111,6 +138,7 @@ extern u16 reach_queue[];
 #define SCRATCH_MAP_VIEW    ((u8 *)(reach_queue + 92))
 #define SCRATCH_CS_NAME_LEN (((u8 *)reach_queue)[195])
 #define SCRATCH_GAMEOVER    ((u8 *)reach_queue + 196)
+#define SCRATCH_CS_SOLMAR   ((u8 *)reach_queue + 196)   // = &reach_queue[98]
 #define SCRATCH_PACK_SLOTS  ((u8 *)reach_queue + 262)
 #define SCRATCH_VICTORY     ((u8 *)reach_queue + 265)
 #define SCRATCH_ENDING      ((u8 *)reach_queue + 266)
