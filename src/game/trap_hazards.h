@@ -5,6 +5,7 @@
 #include <gb/gb.h>
 #include "core/types.h"
 #include "render/tiles.h"
+#include "game/trap_sentry.h"
 
 // Pits are 2x2 holes. Their top-left tile sits on an even column and row,
 // so one quarter tile drawn with CGB X/Y flips makes the whole rimmed hole.
@@ -63,8 +64,10 @@ u8 trap_room_tick(u8 feet_tile) BANKED;
 // pit flips in a second pass, only while this room has pits: a test on
 // every streamed tile cost a seam step (test_continuous_districts). A boss
 // room never has pits; its arena camera shares the trap bytes, so its
-// count is not read there. Needs game/procgen.h.
-#define TRAP_PITS_LIVE() (!procgen_current_room_is_boss && trap_pit_count)
+// count is not read there. Sentry domes (#1377) take the same pass: they
+// are drawn from one flipped quarter too. Needs game/procgen.h.
+#define TRAP_PITS_LIVE() (!procgen_current_room_is_boss \
+    && (u8)(trap_pit_count | trap_sentry_count))
 // tiles/attrs: one hardware BG line (32 cells, rotated by the BG origin).
 // `line` is that row's logical y, or the column's logical x when `column`.
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;

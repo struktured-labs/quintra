@@ -79,6 +79,13 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   rebuilt by tone_prepare on every entry to its room, and
 //                   below byte 608 the flood holds every cell it can queue;
 //                   the Riftwild fit maps above never build a dungeon room
+//   bytes 627..637  Glare Sentries' state (trap_sentry.h, #1377): rebuilt
+//                   by trap_prepare_room on every dungeon room entry except a
+//                   boss room; read only by the room frame and draw outside
+//                   boss rooms. Inside the Tone Path pocket's bytes, but a
+//                   pocket sets room_puzzle_kind and traps_allowed refuses
+//                   it; the Riftwild fit maps run only inside procgen, and
+//                   trap_room_tick drops the count in the Riftwild
 //   bytes 642..645  the scrolling boss arena's camera state (boss_arena.h,
 //                   #1301): set by boss_arena_begin in a boss room and
 //                   cleared on every boss-room entry; a Riftwild room (the

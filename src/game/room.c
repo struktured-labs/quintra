@@ -2197,7 +2197,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // A boss room never has traps, and its arena and Colossus share the
         // trap scratch bytes, so they are never read there.
         if (!procgen_current_room_is_boss
-            && (u8)(trap_pit_count | trap_wall_count)
+            && (u8)(trap_pit_count | trap_wall_count | trap_sentry_count)
             && trap_room_tick(feet_tile)) {
             room_start_death();
             return SCREEN_SELF;
@@ -2705,6 +2705,11 @@ void room_draw(void) {
         } else {
             entity_draw_all();
         }
+        // Glare Sentry eyes (#1377), after every entity from entity_oam_high
+        // up, either renderer. A boss room never has traps (its arena shares
+        // the trap bytes); sentries only live in these wide fields.
+        if (!procgen_current_room_is_boss && trap_sentry_count)
+            trap_sentry_draw();
         place_player_sprite();
     } else {
         room_camera_x = room_camera_y = 0;
