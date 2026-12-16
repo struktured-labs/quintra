@@ -626,6 +626,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with pillow python scripts/gen_golem_huge_art.py --check
 
+      - name: Caster FX art matches its PNGs (#1304)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_caster_fx_art.py --check
+
       - name: Splash wordmark matches its PNGs (#1286)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with pillow python scripts/gen_splash_wordmark.py --check

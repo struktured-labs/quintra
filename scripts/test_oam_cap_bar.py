@@ -38,10 +38,10 @@ Two arms:
           cap, the bar never wholly hidden on any frame, no bar cell hidden
           by two builds in a row, each cell hidden on at most MAX_SHARE of
           the frames a cell is hidden at all (the turn is fair), no cell
-          hidden for more frames in a row than two builds' screen time (a
-          boss-fight build is shown up to ~4 frames, and a short pass can
-          end two builds in a frame, so the screen skips one and shows one
-          set twice), and the bar flickering at all.
+          hidden for more frames in a row than two builds' screen time plus
+          one frame (a boss-fight build is shown up to ~4 frames, and a
+          short pass can end two builds in a frame, so the screen skips one
+          and shows one set twice), and the bar flickering at all.
           Each fight's control runs it with the line pass off: its worst
           line must pass 10, or the arm proves nothing.
 
@@ -365,9 +365,15 @@ def fight_arm() -> tuple[list[str], str]:
             fails.append(f"{tag}: the whole bar was hidden on {f.whole} frames")
         if any(m > 1 for m in b.max_run):
             fails.append(f"{tag}: a bar cell stayed hidden {max(b.max_run)} builds in a row")
-        if not r["longest"] or any(m > 2 * r["longest"] for m in f.max_run):
+        # Two builds' screen time, plus the frame a skipped build adds: a
+        # frame that ends two builds never shows the first, so the builds
+        # either side of it (each hiding the cell at most once in a row,
+        # checked above) can meet on screen (#1166: once a faster arena
+        # build is shown at most 1 frame, main's 3-frame runs read as 2x1).
+        limit = 2 * r["longest"] + 1
+        if not r["longest"] or any(m > limit for m in f.max_run):
             fails.append(f"{tag}: a bar cell stayed hidden {max(f.max_run)} frames in a row, "
-                         f"longer than two builds are shown ({2 * r['longest']})")
+                         f"longer than two builds are shown plus a skipped one ({limit})")
         if f.flicker and max(f.hid) > MAX_SHARE * f.flicker:
             fails.append(f"{tag}: a bar cell was hidden on {max(f.hid)} of {f.flicker} frames "
                          f"(> {MAX_SHARE:.0%}): the turn is not fair")
