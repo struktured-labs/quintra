@@ -213,7 +213,10 @@ void trap_magma_prepare(void) BANKED {
     // seven. The trap rules (traps_allowed) then rule out about half.
     // trap_hash's low bits ignore the stage (the same cells would roll in
     // every dungeon), so each roll takes a modulo, which mixes them all.
-    if (stage < 2 || stage == 3) return;
+    // The post-win descent cycles the nine themes again (room_stage): its
+    // Frost Vault is bosses_beaten 12, which the clamp above calls stage 8,
+    // so the Frost Vault test reads the theme.
+    if (stage < 2 || (u8)(run_state.bosses_beaten % 9) == 3) return;
     r = trap_seed(TRAP_SALT_MAGMA_ROLL);
     if (stage == 2) {
         if ((u8)(r % 5) >= 3) return;
