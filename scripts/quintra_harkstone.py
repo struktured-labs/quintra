@@ -1,0 +1,46 @@
+"""Harkstone (stage 1's Colossus, #1445) for tests that use it as "a boss".
+
+Harkstone's core is shut except in the 34-tick window after each landing, so
+a shot on the shut stone does nothing (harkstone_shot). Tests of other
+systems (damage caps, rewards, Convergence, Flag hooks) that shoot the stage-1
+Colossus where it stands call hold_open() each frame: the core stays open and
+takes hits exactly as an unarmoured Colossus would. Armour itself is pinned by
+test_harkstone.py.
+"""
+import os
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc"))
+PUNISH_TICKS = 34
+
+
+def _window_addr(rom=ROM):
+    noi = Path(rom).with_suffix(".noi").read_text()
+    match = re.search(r"DEF _hk_window 0x([0-9A-Fa-f]+)", noi)
+    return int(match.group(1), 16) if match else None
+
+
+HK_WINDOW = _window_addr()
+
+
+def hold_open(pb, stage=0):
+    """Keep Harkstone's core open this frame (a no-op off stage 1, or on a
+    ROM without Harkstone)."""
+    if stage == 0 and HK_WINDOW is not None:
+        pb.memory[HK_WINDOW] = PUNISH_TICKS
+
+
+def keep_open(pb, stage=0):
+    """Hold the core open on every later pb.tick() of this PyBoy instance."""
+    if stage != 0 or HK_WINDOW is None:
+        return pb
+    tick = pb.tick
+
+    def open_tick(*args, **kwargs):
+        pb.memory[HK_WINDOW] = PUNISH_TICKS
+        return tick(*args, **kwargs)
+
+    pb.tick = open_tick
+    return pb

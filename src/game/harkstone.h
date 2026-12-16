@@ -13,8 +13,19 @@
 #include "core/types.h"
 #include "game/entity.h"
 #include "render/harkstone_gen.h"
+#include "game/golem_huge.h"
+#include "game/procgen.h"
+#include "game/boss_arena.h"
 
 #define HARK_SKIN 0
+
+// 1 while this boss room's huge body is Harkstone's (golem_huge_stamp raised
+// it). Skin 0 is also every giant's default, so Harkstone's paths are taken
+// only when this holds: a skin-0 giant anywhere else keeps the old OBJ-box
+// rules (test_colossus_flag's court Colossus), and a part body (#1301) hosted
+// on the stage-1 anchor owns its own rules (test_boss_arena_body).
+#define HK_LIVE() (procgen_current_room_is_boss && gh_statue == GH_STATUE_UP \
+    && gh_statue_skin == HARK_SKIN && !ARENA_BODY)
 
 // The three wells: the core's anchor (the old 32x32 top-left, kept from the
 // original jump table) and the body's top-left tile, 8 px up and left.

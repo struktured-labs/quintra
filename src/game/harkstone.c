@@ -260,6 +260,7 @@ static void crush(u8 w) {
 void harkstone_tick(entity_t *core, u8 busy) BANKED {
     u8 w = core->state, lit;
     (void)busy;
+    if (!HK_LIVE()) return;             // a skin-0 giant outside its arena
     if (w >= HK_WELLS) w = 1;
     // Hits, spells and bombs knock bodies back; the core goes straight back
     // to its well (the volley and the Lance start from it).
@@ -347,7 +348,7 @@ u8 harkstone_draw(u8 oam) BANKED {
 
 void harkstone_fall(void) BANKED {
     u8 r, w = hk_well;
-    if (w >= HK_WELLS) return;
+    if (w >= HK_WELLS || !HK_LIVE()) return;
     hk_dead = 1;
     hk_window = 0;
     // Clear the living stone (and a half-done jump), then stand the wreck:

@@ -74,38 +74,37 @@ the same PR.
 
 ---
 
-## 3. The body: a 56×56 BG-tile stone
+## 3. The body: a 48×48 BG-tile stone
 
 | | |
 |---|---|
-| Size | 7×7 tiles (56×56 px), about 3× the old area |
+| Size | 6×6 tiles (48×48 px), 2.25× the old area. The draft said 7×7; the art pipeline read best at 48 (§11), and a smaller stone keeps wider lanes between wells. |
 | Layer | VRAM bank-1 BG tiles, stamped straight to VRAM like the huge Golem. It is not in `room_tilemap`, so procgen parity is untouched. |
 | Tile ids | The Golem's pool: 40..54, 9..20 and 55..63 (36 ids). Golem, Hydra and Harkstone never share an arena. |
-| Symmetry | Left and right halves mirror through the X-flip attribute, so the body needs at most 28 unique tiles. That leaves about 8 for pose blocks, the floor-ripple and spike tiles, and the empty-well socket. |
+| Symmetry | Left and right halves mirror through the X-flip attribute. The cut body has 16 unique tiles and the wreck 30 (`scripts/gen_harkstone_art.py`), which leaves room in the 36-id pool for pose blocks, the floor-ripple and spike tiles, and the empty-well socket. |
 | Palettes | BG 5 is the stone ramp. BG 6 is the glow (eyes, chest prism, ears). Colour 0 of each is the arena floor shade, as for the Golem. |
-| Core | The HP owner (`ENEMY_STONE_SENTINEL`, skin 0) stays at the well anchor and is never drawn as OBJ. The body is stamped so the anchor sits at the chest prism: origin = anchor − (16,16). |
+| Core | The HP owner (`ENEMY_STONE_SENTINEL`, skin 0) stays at the well anchor and is never drawn as OBJ. Each well has a fixed body origin (table below) with the anchor inside the chest. |
 
 Well footprints in tiles (cols × rows) in the 28×17 arena:
 
 | well | anchor | body cols | body rows |
 |---|---|---|---|
-| A | (24,48) | 1..7 | 4..10 |
-| B | (96,32) | 10..16 | 2..8 |
-| C | (176,72) | 20..26 | 7..13 |
+| A | (24,48) | 2..7 | 5..10 |
+| B | (96,32) | 11..16 | 3..8 |
+| C | (176,72) | 21..26 | 8..13 |
 
-The gaps are at least 16 px (A–B cols 8..9, B–C cols 17..19), with open
-floor under A and B and both above and below C. A 16×16 hero can always
+The gaps are at least 24 px (A–B cols 8..10, B–C cols 17..20), with open
+floor under A and B and above C. (Below C, rows 14–15 are the wide arena's
+solid inlays, as before.) A 16×16 hero can always
 route around, even in Act III when all three wells are filled. An empty well
 shows a small crystal socket (2×1 tiles) so its location is always readable.
 
-**Sprites carry the fast details (8 OBJ at most, down from 16):**
-- Two **ear crystals** on the crown: 2× 8×16, 4 OBJ.
-- The **chest-prism glint**: 2 OBJ.
-- Two shard particles: 2 OBJ.
-
-These are drawn before `oam_cap_gen_lo`, so the line cap never hides them.
-Freeing 8 OBJ from the old body returns shot visibility headroom, which
-`test_boss_shot_visibility` measures.
+**The ears are BG too.** The draft put them on OBJ. As built they are crown
+tiles (`HK_EAR_ID`) whose pattern is swapped between a rest and a 1-px tilt
+(`hk_ear_rest` / `hk_ear_tilt`), and they glow on BG 6. The stone itself
+uses **no OBJ** (`harkstone_draw` returns its slots), which returns all 16 of
+the old body's sprites to shots; `test_boss_shot_visibility` measures that.
+Shards and a glint, if added later, stay within 4 OBJ.
 
 ### Animation by moving and redrawing tiles
 
@@ -115,10 +114,10 @@ still.
 | technique | used for | cost per frame (ceiling) |
 |---|---|---|
 | **Tile-data swap** (re-upload ≤ 8 tile patterns into the same ids) | breathing shoulders (32-tick beat), chest prism open or closed, eyes lit or dim, head tilt when staggered | ≤ 128 B to VRAM |
-| **Row streaming** (one 7-tile map row + attrs a frame) | the jump: the old well dissolves top-down into shards while the new well **grows bottom-up out of the floor**, 7 frames each, interleaved | 14 map bytes + 14 attr bytes |
+| **Row streaming** (one 6-tile map row + attrs a frame) | the jump: the old well dissolves top-down into shards while the new well **grows bottom-up out of the floor**, 6 frames each, interleaved | 12 map bytes + 12 attr bytes |
 | **BG-as-sprite** (Gauntlet trick) | the Act II floor ripple and the Act III spike rings are BG tiles that march tile by tile across the floor, with no OAM | ≤ 1 ripple ring segment (≤ 12 cells) a frame |
 | **Palette animation** | the glow pulse, the tick-warning flash, the Act III prism sweep, the Act IV darkness | 1–2 palette writes |
-| **OBJ parts** | ear tilt toward the hero (listening), glint, shards | 8 OBJ |
+| **Ear tilt** | ear tiles toward the hero (listening): a 1-tile pattern swap | 16 B |
 
 A per-frame streaming budget (one queued job a frame, worst case one row
 plus one tile-data block) keeps the "never slows down" rule.
@@ -274,7 +273,7 @@ case for BG bodies.
 - **Only one is real**: the HP owner. The other two are **echoes** (BG
   only, with no entity).
 - On every tick warning all three flash, but **only the real one's ears
-  ring and tilt toward the hero**. The ears are its only OBJ. A player who
+  ring and tilt toward the hero** (an ear-tile swap only it gets). A player who
   is listening can tell which is real.
 - All three "jump" together on the 96-tick cycle: they reshuffle, and the
   real one lands in a new well with its 34-tick window, as always.
@@ -300,7 +299,7 @@ Desperation, in the dark.
 - The noise meter fills **twice as fast**: in the dark, it hears everything.
   The quiet long window (50 ticks) is worth the most here.
 - Kill: Harkstone **cracks top-down**. Rows stream into wreck tiles (§7) in
-  step with the death explosions, and the ears fall as OBJ shards.
+  step with the death explosions.
 
 ---
 
@@ -427,10 +426,10 @@ Golem. The quantization is: 1 body, 2 outline, 3 highlight (glow on BG 6).
 
 | piece | size | frames |
 |---|---|---|
-| Harkstone body | 56×56 (7×7, mirrored) | rest, breathe |
+| Harkstone body | 48×48 (6×6, mirrored) | rest, breathe |
 | Pose blocks | tile-data blocks | chest-prism open, crown flare, head tilt, eyes dim or lit |
-| Ear crystals | 8×16 ×2 OBJ | idle, ringing |
-| Wreck | 56×56 | 1 |
+| Ear crystals | crown BG tiles | rest, tilt |
+| Wreck | 48×48 | 1 |
 | Spike/ripple, socket | 8×8 BG | 2–3 tiles |
 
 Paired pieces (the ears) generate their second pose from the first winner.

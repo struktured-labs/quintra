@@ -4,6 +4,8 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from quintra_harkstone import keep_open as keep_core_open
+from quintra_vram import vram
 from test_boss_identity import (
     ROM, ROOT, EN, PL, RS, TM, addr, enter_boss, projection_cells, put16)
 
@@ -14,8 +16,23 @@ HYDRA_HEADS = addr('_reach_queue') + int(re.search(
     (ROOT / 'src/game/spawn_reach.h').read_text()).group(1))
 
 
-def projection_count(pb):
-    return projection_cells(pb)
+# Harkstone (#1445): its wreck stands on pool ids 40..54, 9..20 and 55..57
+# for the rest of the visit, so its own footprint is not a projection.
+HK_WELL = addr('_hk_well')
+HK_WELLS = [(2, 5), (11, 3), (21, 8)]
+
+
+def wreck_cells(pb):
+    w = pb.memory[HK_WELL]
+    if w >= len(HK_WELLS):
+        return 0
+    tx, ty = HK_WELLS[w]
+    return sum(55 <= vram(pb, 0, 0x9800 + y * 32 + x) <= 63
+               for y in range(ty, ty + 6) for x in range(tx, tx + 6))
+
+
+def projection_count(pb, stage=None):
+    return projection_cells(pb) - (wreck_cells(pb) if stage == 0 else 0)
 
 
 def main():
@@ -37,7 +54,12 @@ def main():
                     # logical arena must stay floor so the overlay is not terrain.
                     logical = sum(55 <= v <= 63 for v in pb.memory[TM:TM + 20 * 17])
                     assert logical == 0, 'Mire roots wrote the logical map'
-                elif stage in (0, 3, 5, 6, 7, 8):
+                elif stage == 0:
+                    # Harkstone's stone is BG and uses no OBJ (#1445).
+                    assert r['initial_projection_cells'] == 0, 'Harkstone still has a detached mural'
+                    assert pb.memory[HK_WELL] < 3, 'Harkstone stone not standing'
+                    keep_core_open(pb)       # its shut stone eats shots
+                elif stage in (3, 5, 6, 7, 8):
                     assert r['initial_projection_cells'] == 0, 'Moving boss still has a detached mural'
                     r['entry_oam_trace'] = []
                     stable = 0
@@ -101,7 +123,7 @@ def main():
                 put16(pb, PL+11, 112)
                 for frame in range(120):
                     pb.tick()
-                    count = projection_count(pb) if pb.memory[screen] == 5 else -1
+                    count = projection_count(pb, stage) if pb.memory[screen] == 5 else -1
                     map_count = sum(55 <= v <= 63 for v in pb.memory[TM:TM+340])
                     r['trace'].append([frame,pb.memory[RS+11],pb.memory[screen],count,map_count])
                     if pb.memory[RS+11] == stage+1 and count == 0 and map_count == 0:
@@ -119,7 +141,7 @@ def main():
                     if stage in (3,4,7):
                         assert not any(pb.memory[0xFE00+i*4] and pb.memory[0xFE03+i*4]&8
                                        for i in range(40)), 'large boss survived death in OAM'
-                    assert projection_count(pb) == 0
+                    assert projection_count(pb, stage) == 0
                     pb.screen.image.save(str(out / f'{stage}-after.png'))
                     r['menu_trace'] = []
                     pb.button_press('start')
@@ -140,7 +162,7 @@ def main():
                     pb.button_release('b')
                     pb.tick(4)
                     assert pb.memory[screen] == 5
-                    assert projection_count(pb) == 0, (stage, 'menu restored dead projection')
+                    assert projection_count(pb, stage) == 0, (stage, 'menu restored dead projection')
                     assert list(pb.memory[TM+9:TM+11]) == [3,3]
                     assert pb.memory[addr('_music_track_id')] == 19
                     pb.screen.image.save(str(out / f'{stage}-menu-resume.png'))
