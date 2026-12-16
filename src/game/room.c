@@ -1249,7 +1249,9 @@ static u8 room_aim_from_step(i8 dx, i8 dy) {
 
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
-    trap_pend_live = trap_pivot_live = 0;   // the foyer build skips trap_prepare_room (#1375)
+    // The foyer build skips trap_prepare_room: drop the last room's traps
+    // (#1375, #1395).
+    trap_pend_live = trap_pivot_live = 0;
     entity_oam_top = 40;
     lcd_veil_up();
     room_respawn_bypass = 1;
@@ -1262,6 +1264,7 @@ static screen_id_t room_apply_foyer_warp(void) {
     secret_door_x = secret_door_y = 0xFF;
     secret_door_x2 = secret_door_y2 = 0xFF;
     puzzle_prepare_room_role();
+    trap_pit_count = trap_wall_count = 0;   // after the build's scratch use
     room_draw_tilemap();
     place_player_sprite();
     hud_redraw_all();

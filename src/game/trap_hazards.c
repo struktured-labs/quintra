@@ -742,7 +742,9 @@ void trap_prepare_room(void) BANKED {
     // A pivot floor (#1378): a room in four from Toxic Mire (never in
     // Frost Vault), one at most, never with a pendulum.
     r = trap_hash(8);
-    if (stage >= 4 && (r & 3) == 2 && !pend) pivot = 1;
+    // The post-win descent repeats the themes, so test the theme for Frost.
+    if (stage >= 4 && (r & 3) == 2 && !pend
+        && (u8)(run_state.bosses_beaten % 9u) != 3) pivot = 1;
     if (!(pits | walls | presses | shears | pend | pivot)) return;
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);

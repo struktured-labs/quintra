@@ -290,6 +290,40 @@ def room_a():
         clear_entities(pb)
         assert turned is None and pivot(pb)["phase"] == 0, record
         assert channel_ok(layout(pb, p), hold_ch), record
+
+        # A Vault Hand grab warps to the foyer, a build that skips
+        # trap_prepare_room: the pivot must not keep turning there.
+        armed = []
+        warp, fresh = addr("_pending_foyer_warp"), addr("_new_monsters_in_room")
+
+        def grab(_ctx):
+            if not armed:
+                pb.memory[fresh] = 1
+                pb.memory[warp] = 1
+                armed.append(1)
+        full = int(__import__("re").search(
+            r"DEF _room_tick 0x([0-9A-Fa-f]+)", ROM.with_suffix(".noi").read_text()
+        ).group(1), 16)
+        pb.hook_register(full >> 16, full & 0xFFFF, grab, None)
+        for _ in range(60):
+            pb.tick()
+            if armed and pb.memory[warp] == 0:
+                break
+        pb.hook_deregister(full >> 16, full & 0xFFFF)
+        pb.tick(30)
+        box = [(i, j) for j in range(y, y + 4) for i in range(x, x + 4)]
+        before = [world_tile(pb, i, j) for i, j in box]
+        for _ in range(HOLD + WARN + 80):
+            pb.tick()
+            clear_entities(pb)
+        after = [world_tile(pb, i, j) for i, j in box]
+        record = dict(case="foyer-warp", warped=bool(armed) and pb.memory[warp] == 0,
+                      walls=pb.memory[TRAP + 5], live=pb.memory[PIVOT_LIVE],
+                      unchanged=before == after,
+                      rails=sum(t in (RAIL_H, RAIL_V) for t in after))
+        records.append(record)
+        assert record["warped"] and record["walls"] == 0 and record["live"] == 0, record
+        assert record["unchanged"] and record["rails"] == 0, record
     generated_room(ROOM_A[0], seed=SEED, local_room=ROOM_A[1], probe=probe)
 
 
@@ -326,8 +360,8 @@ try:
     early_stages()
     print("[trap-pivot] PASS a 4x4 turnstile holds, warns in amber, turns a"
           " quarter without changing door connectivity, turns a hero with it,"
-          " puts a straddling hero clear, waits for a body, rebuilds on a"
-          " revisit, none before Toxic Mire")
+          " puts a straddling hero clear, waits for a body, stops on a foyer"
+          " warp, rebuilds on a revisit, none before Toxic Mire")
 finally:
     (out / "capture.json").write_text(json.dumps(
         dict(rom_sha256=sha, records=records), indent=2, default=str))

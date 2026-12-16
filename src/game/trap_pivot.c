@@ -165,6 +165,11 @@ static u8 pivot_site_ok(u8 x, u8 y) {
         u8 ddy = trap_wall_y[i] > y ? (u8)(trap_wall_y[i] - y)
             : (u8)(y - trap_wall_y[i]);
         if ((u8)(ddx + ddy) < 9) return 0;
+        // Nor a press plate or a spike apron (up to 2 tiles from its
+        // origin) inside the walkway box x-2..x+5.
+        if ((u8)(trap_wall_x[i] + 4) >= x && trap_wall_x[i] <= (u8)(x + 7)
+            && (u8)(trap_wall_y[i] + 4) >= y && trap_wall_y[i] <= (u8)(y + 7))
+            return 0;
     }
     if (near_hero((u8)(x + 2), (u8)(y + 2), 10)) return 0;
     if (body_near((u8)(x - 2), (u8)(y - 2), (u8)(x + 5), (u8)(y + 5))) return 0;
@@ -246,8 +251,8 @@ static u8 pivot_turn(u8 i) {
     i16 hx = px + 8, hy = py + 10;   // the body's centre
     u8 on;
     if (body_near(x, y, (u8)(x + 3), (u8)(y + 3))) return 0;
-    // The body (x+3..x+12, y+4..y+15) touches the section.
-    on = px + 12 >= bx && px + 3 < bx + 32 && py + 15 >= by && py + 4 < by + 32;
+    // The feet (x+2..x+13, y+4..y+15, room_step.c) touch the section.
+    on = px + 13 >= bx && px + 2 < bx + 32 && py + 15 >= by && py + 4 < by + 32;
     ch ^= 1;
     pivot_paint(i, ch, 0, 1);
     trap_wall_state[i] = (u8)((trap_wall_state[i] & ~0x07) | (ch << 2));
@@ -276,7 +281,10 @@ static u8 pivot_turn(u8 i) {
 void trap_pivot_tick(u8 i) BANKED {
     u8 state = trap_wall_state[i];
     u8 ch = (u8)((state >> 2) & 1);
-    u8 t = ++trap_wall_timer[i];
+    u8 t;
+    // A room build without trap_prepare_room (the foyer warp) clears it.
+    if (!trap_pivot_live) return;
+    t = ++trap_wall_timer[i];
     if (!(state & 1)) {
         if (t < PIVOT_HOLD_FRAMES) return;
         pivot_paint(i, ch, 1, 1);   // amber: the rails and the cells about to close
