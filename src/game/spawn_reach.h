@@ -114,6 +114,13 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   which it never does in a boss room, the Kite Kennel or a
 //                   stage pocket (rime_cell: the Rime chamber, the Ember
 //                   Crucible, the Tone Path ...), the other users of 608..641
+//   byte   641      also the drift lanes' whole state (trap_drift.h, #1381):
+//                   the Tone Path's last field (`inside`, 0 or 1) is the
+//                   same byte, so drift's live mark is bit 7, and
+//                   trap_drift_prepare clears it on every room build except
+//                   while the Tone Path is live (rime_live 7), whose own
+//                   preparation has just run; the Riftwild fit maps write it
+//                   only inside procgen, and the drift tick drops it there
 //   byte   667      the magma swell count (trap_magma.h): zeroed on every
 //                   dungeon room build; past the traps (642..666) and short
 //                   of the arena's part body (668), so only the Riftwild fit

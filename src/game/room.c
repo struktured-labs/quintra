@@ -67,6 +67,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/trap_hazards.h"
 #include "game/trap_magma.h"
 #include "game/trap_sink.h"
+#include "game/trap_drift.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
 #include "game/riftwild_secret.h"
@@ -2226,6 +2227,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             room_start_death();
             return SCREEN_SELF;
         }
+        // Drift lanes (trap_drift.c, #1381): bit 7 of one byte, which only
+        // a room with lanes sets (trap_drift.h).
+        if (drift_state & DRIFT_LIVE) trap_drift_tick(feet_tile);
         if (feet_tile == BGT_RUBBLE) {
             room_set_tile_vbl(rtx, rty, BGT_FLOOR, BGPAL_FLOOR);
             sfx_play(SFX_HIT);

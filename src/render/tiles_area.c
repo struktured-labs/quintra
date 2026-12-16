@@ -111,6 +111,8 @@ static const u8 indoor_attr_lut[256] = {
     [BGT_PIT] = BGPAL_CRACK | 0x08,
     // Magma swells' glow and molten tiles (trap_magma.c), bank 1.
     [BGT_MAGMA_GLOW] = BGA_MAGMA, [BGT_MAGMA_MOLTEN] = BGA_MAGMA,
+    // Drift lane chevrons (trap_drift.c, #1381), bank 1.
+    [BGT_DRIFT_H] = BGA_DRIFT, [BGT_DRIFT_V] = BGA_DRIFT,
     // Spike wheel ball and shadow (trap_wheel.c), bank 1.
     [BGT_WHEEL_BALL] = BGA_WHEEL, [BGT_WHEEL_SHADOW] = BGA_WHEEL,
 };
