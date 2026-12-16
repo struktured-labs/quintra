@@ -304,14 +304,9 @@ void trap_holes_tick(u8 feet_tile, u8 painted) BANKED {
     }
 }
 
-// ---- Bodies and pits (called from trap_hazards.c, spawn, casters, AI) ----
-
-u8 trap_body_over_pit(i16 x, i16 y) BANKED {
-    return room_tile_at_px(x + 2, y + 8) == BGT_PIT
-        || room_tile_at_px(x + 13, y + 8) == BGT_PIT
-        || room_tile_at_px(x + 2, y + 15) == BGT_PIT
-        || room_tile_at_px(x + 13, y + 15) == BGT_PIT;
-}
+// ---- The hero beside a hole (called from trap_hazards.c) ----------------
+// Monsters keep off every pit through trap_magma.c's floor-hazard helpers
+// (#1415), which cover BGT_PIT with the magma tiles.
 
 // room_stumble_off_hazard's four-way step, which also refuses a moving hole
 // cell (#1379, it may open). For trap_hazards.c's climb_out; kept out of

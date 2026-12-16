@@ -43,20 +43,30 @@ for h in "$@"; do
 done
 wait "${pids[@]}" || true
 
-missing=0
+# QUINTRA_HOLD_ALLOW_MISSING=1 (a win-rate caller, #1423): a hold that wrote
+# no row is reported and left out of out.csv instead of failing the call; the
+# caller counts it as a loss. Exit 1 only when no hold wrote a row.
+missing=0 present=0
 for h in "$@"; do
   csv="$WORK/hold-$h/run.csv"
   if [ "$(wc -l < "$csv" 2>/dev/null || echo 0)" -lt 2 ]; then
     echo "[balance-holds] hold $h wrote no result row" >&2
     tail -5 "$WORK/hold-$h/bot.log" >&2 2>/dev/null || true
     missing=1
+  else
+    present=1
   fi
 done
-[ "$missing" = 0 ] || exit 1
+if [ "${QUINTRA_HOLD_ALLOW_MISSING:-0}" = 1 ]; then
+  [ "$present" = 1 ] || exit 1
+else
+  [ "$missing" = 0 ] || exit 1
+fi
 
 first=1
 for h in "$@"; do
   csv="$WORK/hold-$h/run.csv"
+  [ -f "$csv" ] && [ "$(wc -l < "$csv")" -ge 2 ] || continue
   if [ "$first" = 1 ]; then
     printf 'hold,%s\n' "$(head -1 "$csv")" > "$OUT"
     first=0

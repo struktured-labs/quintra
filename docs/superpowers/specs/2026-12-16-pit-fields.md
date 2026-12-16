@@ -59,9 +59,10 @@ the hero, which would make a crumble or a hatch a coin flip.
   lands on a cell that may open.
 - Monsters never stand on a pit. Ground enemies from Facet Ram on move,
   settle and blink by the hero's pose test, which lets a body hang over a
-  pit, because the hero may step in. `trap_body_over_pit()` now refuses that
-  for spawn repair, caster blinks and ground walking (the walk probe only
-  in rooms with pits). This was latent with #1152's lone pits;
+  pit, because the hero may step in. trap_magma.c's floor-hazard helpers
+  (#1415, which replaced #1408's `trap_body_over_pit()`) refuse that, and
+  live magma, for spawn repair, caster blinks and ground walking (the walk
+  probe only in rooms with pits or swells). This was latent with #1152's lone pits;
   `test_enemy_spawn_terrain` caught it once fields covered more floor.
 - Knockback and stumbles stop at an open cell's lip (it is a plain
   `BGT_PIT`, so #1152's rules apply unchanged).
