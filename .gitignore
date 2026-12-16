@@ -77,3 +77,7 @@ setenv.sh
 # Desktop wrapper (Electron) build products
 desktop/node_modules/
 desktop/app/
+
+# music-only render ROM (make music-render, #1431)
+obj-music-render/
+rom/music-render/

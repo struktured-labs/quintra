@@ -389,7 +389,11 @@ def authored_forms(filename, name):
     )
     assert match, f"missing {name}"
     rows = re.findall(r"\{([^{}]+)\}", match.group(1))
-    forms = [[int(value) for value in re.findall(r"\b[0-7]\b", row)]
+    # A boss form byte carries section effects above its motif (#1430,
+    # music_score.h FX_*): the motif is the low three bits.
+    forms = [[int(value, 0) & 0x07
+              for value in re.findall(r"\b(?:0x[0-9A-Fa-f]+|\d+)\b",
+                                      re.sub(r"//[^\n]*", "", row))]
              for row in rows]
     assert len(forms) == 9 and all(len(row) == 32 for row in forms), (
         f"{name} must contain nine authored 32-section forms: {forms}"
@@ -649,8 +653,12 @@ def main():
     engine = (ROOT / "src/audio/music.c").read_text()
     director = (ROOT / "src/audio/music_director.c").read_text()
     data_engine = (ROOT / "src/audio/music_data.c").read_text()
-    assert "play_harmony()" in engine and "play_percussion(boss)" in engine
-    assert "sfx_music_ch1_clear()" in engine and "sfx_music_ch4_clear()" in engine
+    # #1430: the CH1 harmony and CH4 drum voices live in banked music_fx.c,
+    # called once a row through music_fx_voices.
+    voices = (ROOT / "src/audio/music_fx.c").read_text()
+    assert "music_fx_voices(note_code, boss)" in engine
+    assert "play_harmony(lead)" in voices and "play_percussion(boss)" in voices
+    assert "sfx_music_ch1_clear()" in voices and "sfx_music_ch4_clear()" in voices
     assert "music_adaptive_prepare_section" in engine
     for layer in ("health", "threat", "context", "power", "relic"):
         assert f"music_{layer}_target" in director, (

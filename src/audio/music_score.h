@@ -23,8 +23,21 @@ enum {
     T_C5, T_CS5, T_D5, T_DS5, T_E5, T_F5,
     T_FS5, T_G5, T_GS5, T_A5, T_AS5, T_B5,
     T_C6, T_CS6, T_D6, T_DS6, T_E6,
+    // #1430: three more, so a section lifted +3 still reaches its top E6.
+    // Scores stay within C5-E6; only a lift sounds these.
+    T_F6, T_FS6, T_G6,
     T_COUNT
 };
+
+// #1430: a boss form byte is its section's motif (0..7, A..H) plus effects
+// in the top five bits, so a theme can twist and double down in its second
+// half instead of replaying the same arrangement.
+#define FX_MOTIF   0x07
+#define FX_DENSE   0x08   // kick every beat, snare on the off-eighths, hats between
+#define FX_DOUBLE  0x10   // CH1 doubles the lead an octave below
+#define FX_TAP     0x20   // CH2 taps a fast chord arpeggio; CH1 carries the lead
+#define FX_LIFT1   0x40   // key lift: the top two bits are 0..3 semitones up
+#define FX_LIFT(n) ((u8)((n) << 6))
 
 BANKREF_EXTERN(music_stage_score)
 BANKREF_EXTERN(music_boss_score)
