@@ -29,8 +29,8 @@ u8 class_select_easy_mode;
 u8 class_select_attr_phase;
 u8 class_select_pal_steps;
 u8 class_select_vbl_work;
-u8 class_select_hero_wins[HERO_TROPHY_SLOTS];
-u8 class_select_hero_tier[HERO_TROPHY_SLOTS];
+u8 class_select_hero_wins[CROWN_SLOTS];
+u8 class_select_hero_tier[CROWN_SLOTS];
 
 static const u16 cs_palette[4] = {
     BGR555( 0,  2,  6),    // 0: deep blue
