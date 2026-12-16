@@ -1,7 +1,11 @@
-#pragma bank 3
+#pragma bank 44
+// #1166: bank 44, out of the hot combat/projectile bank 3 (a menu screen;
+// the screen table reaches it through BANK(class_select_enter)).
 // CLASS_SELECT — pick a class for this run.
 // Five-vessel class selection with live generated loadout previews.
 
+#include "game/solmar.h"
+#include "render/solmar_art.h"
 #include <gb/gb.h>
 #include <string.h>
 #include <gb/cgb.h>
@@ -27,8 +31,8 @@ u8 class_select_easy_mode;
 u8 class_select_attr_phase;
 u8 class_select_pal_steps;
 u8 class_select_vbl_work;
-u8 class_select_hero_wins[HERO_TROPHY_SLOTS];
-u8 class_select_hero_tier[HERO_TROPHY_SLOTS];
+u8 class_select_hero_wins[CROWN_SLOTS];
+u8 class_select_hero_tier[CROWN_SLOTS];
 
 static const u16 cs_palette[4] = {
     BGR555( 0,  2,  6),    // 0: deep blue
@@ -68,27 +72,8 @@ static const u16 cursor_palette[4] = {
     BGR555(31, 31,  4),
 };
 
-// Selection copy is deliberately player language, not content-table jargon.
-// Each complete prefixed line fits the physical 20-column LCD.
-static const char *const role_tips[N_CLASSES] = {
-    "BLADE FIGHTER", "ARMORED TANK", "RANGED HUNTER",
-    "MAGIC CASTER", "FAST STRIKER",
-};
-
-static const char *const primary_tips[N_CLASSES] = {
-    "STAB SLASH DASH", "HEAVY TAIL STRIKE", "RETURNING FEATHER",
-    "PIERCING BUBBLE", "FAST STINGER",
-};
-
-static const char *const signature_tips[N_CLASSES] = {
-    "HOMING FIRE + WARD", "THUNDER + SHIELD", "HEX + SHADOW VEIL",
-    "STEER ICE + CURE", "BRAMBLE + MIRROR",
-};
-
-static const char *const trait_tips[N_CLASSES] = {
-    "FAST MOVEMENT", "HEALTH REGEN", "CROSSES HOLES",
-    "FAST MP REGEN", "ELEMENT POWER",
-};
+// Selection copy (role, A, B, trait rows) lives with Solmar's rows in
+// class_select_rows.c (bank 43, #1302).
 
 // #1294: row 13's text, the highlighted hero's immunity, as finished BG
 // tiles (GBDK's compact font: A-Z are tiles 11-36, space is tile 0; the
@@ -99,12 +84,14 @@ static const char *const trait_tips[N_CLASSES] = {
 // overran it, moving loop_frame_counter at A and with it every run seed
 // that headless tests boot into (see text_plus in text.c).
 #define L(c) (u8)(11 + (c) - 'A')
-static const u8 cs_immune_text[5][20] = {
+static const u8 cs_immune_text[6][20] = {
     { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('B'), L('L'), L('I'), L('N'), L('D'), 0, 0, 0, 0, 0, 0, 0, 0 },
     { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('B'), L('U'), L('R'), L('N'), 0, 0, 0, 0, 0, 0, 0, 0, 0 },
     { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('C'), L('O'), L('N'), L('F'), L('U'), L('S'), L('I'), L('O'), L('N'), 0, 0, 0, 0 },
     { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('S'), L('L'), L('O'), L('W'), 0, 0, 0, 0, 0, 0, 0, 0, 0 },
     { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('P'), L('O'), L('I'), L('S'), L('O'), L('N'), 0, 0, 0, 0, 0, 0, 0 },
+    // Solmar (#1302): Stun, the status the game calls STOP.
+    { L('I'), L('M'), L('M'), L('U'), L('N'), L('E'), 0, L('S'), L('T'), L('U'), L('N'), 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 #undef L
 
@@ -158,6 +145,9 @@ static void cache_and_arm_palettes(void) {
 static void update_preview(void) {
     u8 base = (u8)(SPR_CLASS_BASE + (u8)(class_select_cursor * SPR_CLASS_STRIDE));
     u8 sx = 128, sy = 72;
+    u8 star = solmar_cs_star_row();   // Solmar's rows (#1302), else 0
+    if (star) base = SOLMAR_PREVIEW_TILE;
+    else star = (u8)(3 + class_select_cursor);
     set_sprite_tile(0, base);
     set_sprite_tile(1, (u8)(base + 1));
     set_sprite_tile(2, (u8)(base + 2));
@@ -171,7 +161,7 @@ static void update_preview(void) {
     // Cursor star beside the highlighted class row
     set_sprite_tile(4, SPR_BULLET);
     set_sprite_prop(4, 0x02);
-    move_sprite(4, 16, (u8)((3 + class_select_cursor) * 8 + 16));
+    move_sprite(4, 16, (u8)(star * 8 + 16));
     // Crown follows the preview origin so a later idle bob carries it.
     class_select_place_head_crown(sx, sy);
 }
@@ -195,7 +185,8 @@ static void write_stats(const class_def_t *c) {
 }
 
 static void render(void) {
-    const class_def_t *c = &classes[class_select_cursor];
+    u8 sol = class_select_cursor >= N_CLASSES;   // Solmar (#1302)
+    const class_def_t *c = &classes[sol ? 0 : class_select_cursor];
     u8 i;
 
     cls();
@@ -210,17 +201,11 @@ static void render(void) {
     class_select_draw_crowns();
 
     class_select_draw_lore();
-    gotoxy(0, 9);  text_write("ROLE  ");
-    text_write(role_tips[class_select_cursor]);
-    gotoxy(0, 10); text_write("A ");
-    text_write(primary_tips[class_select_cursor]);
-    gotoxy(0, 11); text_write("B ");
-    text_write(signature_tips[class_select_cursor]);
-    gotoxy(0, 12); text_write("TRAIT ");
-    text_write(trait_tips[class_select_cursor]);
+    // ROLE, A, B and TRAIT rows, the prompt row, and Solmar's rows.
+    class_select_draw_rows();
     // Row 13 (the immunity, #1294) is written by the VBlank row job in
     // palette_vblank.c, not here: see cs_immune_text.
-
+    if (!sol) {
     write_stats(c);
     {
         const char *name = c->name;
@@ -228,11 +213,11 @@ static void render(void) {
         while (name[n]) n++;
         class_select_name_len = n;
     }
+    }
 
     gotoxy(0, 16);
     text_write(class_select_easy_mode ? "EASY MORE HP FEW HEX"
                                       : "NORMAL  SEL FOR EASY");
-    gotoxy(1, 17); text_write("A CHOOSE   B BACK");
     class_select_attr_prepare();
     class_select_attr_phase = 1;
 }
@@ -257,6 +242,7 @@ void class_select_enter(void) {
     class_select_cursor = 0;
     class_select_easy_mode = 0;
     class_select_load_crowns();
+    solmar_cs_enter();
     render();
     update_preview();
     cache_and_arm_palettes();
@@ -279,7 +265,6 @@ void class_select_exit(void) {
 }
 
 screen_id_t class_select_tick(u8 keys, u8 pressed) {
-    keys;
     // Queued attribute/palette VBlank work. loop_run calls this tick right
     // after input_poll(), still at the top of the blank. Skip on A/B: that
     // frame leaves the screen (and A seeds the run) exactly like main.
@@ -291,7 +276,13 @@ screen_id_t class_select_tick(u8 keys, u8 pressed) {
         // cs_immune_text).
         if (phase == 1 && class_select_attr_phase == 2)
             memcpy((u8 *)((LCDC_REG & LCDCF_BG9C00) ? 0x9C00 : 0x9800) + 13u * 32u,
-                   cs_immune_text[class_select_cursor < 5 ? class_select_cursor : 0], 20);
+                   cs_immune_text[class_select_cursor <= N_CLASSES ? class_select_cursor : 0], 20);
+    }
+    {
+        u8 r = solmar_cs_input(keys, pressed);
+        if (r == SOLMAR_CS_START) return SCREEN_RUN_INIT;
+        if (r == SOLMAR_CS_REDRAW) refresh();
+        if (r) return SCREEN_SELF;
     }
     if (pressed & J_UP) {
         if (class_select_cursor == 0)

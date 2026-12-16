@@ -221,8 +221,8 @@ static void draw_page(void) {
     gotoxy(5, 4); text_write(" NATURE ");
     gotoxy(6, 8); text_write(" LOADOUT ");
     gotoxy(6, 13); text_write(" RULE ");
-    gotoxy(1, 1); text_write(player.class_id < N_CLASSES
-        ? classes[player.class_id].name : "?");
+    gotoxy(1, 1); text_write(PLAYER_IS_SOLMAR ? "SOLMAR"   /* #1302 */
+        : player.class_id < N_CLASSES ? classes[player.class_id].name : "?");
     gotoxy(1, 2); text_write("INNATE ");
     text_write(player.class_id < 5 ? nature_names[player.class_id] : "?");
     gotoxy(1, 5); text_write("OWNED = ALWAYS ON");

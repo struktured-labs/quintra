@@ -1,4 +1,4 @@
-#pragma bank 44   // new files pin to bank 32 and up (Makefile); autobank left bank 12 short
+#pragma bank 45   // own bank: bank 44 filled up with the stage looks and the Hexa sanctum (#1384)
 // Room traps (#pit / wall spikes). Pits are 2x2 holes in open floor: walk
 // in and the fall is fatal unless a second chance (Phoenix Thread, then
 // Last Light, then the Farfold Crown) answers it, exactly as when the
@@ -822,8 +822,24 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
     for (i = 0; i < 32; ++i) {
         u8 p = (u8)((i + rotate) & 31);
-        if (tiles[p] == BGT_PIT)
+        u8 t = tiles[p];
+        if (t == BGT_PIT)
             attrs[p] = column ? TRAP_PIT_ATTR(line, i)
                               : TRAP_PIT_ATTR(i, line);
+        // The Rift Sink's seal (trap_sink.c, #1380): four plain tiles.
+        else if ((u8)(t - BGT_SINK) < BGT_SINK_COUNT)
+            attrs[p] = BGA_SINK;
     }
+}
+
+// ---- Shared with the timed floor hazards (trap_magma.c, #1374) -------------
+
+// The same room exclusions and seed as pits and wall traps, so every hazard
+// in the family stays out of the same rooms and rebuilds the same way.
+u8 trap_room_allowed(void) BANKED {
+    return traps_allowed();
+}
+
+u8 trap_seed(u8 salt) BANKED {
+    return trap_hash(salt);
 }

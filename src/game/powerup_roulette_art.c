@@ -118,31 +118,126 @@ static u8 emit(u8 oam, u8 x, u8 y, u8 tile, u8 prop) {
     return (u8)(oam + 1);
 }
 
+// #1166: the icon bob and the four bezel cells, in SM83. In: dc_oam,
+// dc_sx, dc_sy and a = flags & RF_FRAME; out: the same three as the C
+// did them (sx/sy read back from the bobbed icon). Each cell is emit()'s
+// test and write. The C cost ~3k clocks on every pass a roulette spins
+// (the stage-4 arena keeps one up the whole fight).
+static u8 dc_oam, dc_sx, dc_sy;
+typedef char deco_frame_layout[(S_FLIPX == 0x20 && S_FLIPY == 0x40
+    && RF_FRAME == 0x01) ? 1 : -1];
+static void deco_frame(u8 frame) __naked {
+    (void)frame;
+    __asm
+    ld  b, a                        ; flags & RF_FRAME
+    ld  a, (_dc_oam)
+    or  a, a
+    jr  z, 00410$                   ; no icon to bob
+    dec a
+    add a, a
+    add a, a
+    ld  l, a
+    ld  h, #>_shadow_OAM            ; the icon, shadow_OAM[oam - 1]
+    ld  a, (_powerup_roulette_bob)
+    ld  c, a
+    ld  a, (hl)
+    add a, c                        ; ny = y + bob
+    bit 7, c
+    jr  z, 00401$
+    jr  nc, 00403$                  ; bob < 0 and ny < 0
+    jr  00402$
+00401$:
+    jr  c, 00403$                   ; bob >= 0 and ny > 255
+00402$:
+    cp  a, #17
+    jr  c, 00403$                   ; ny <= 16
+    cp  a, #152
+    jr  nc, 00403$                  ; ny >= 152
+    ld  (hl), a
+00403$:
+    ld  a, (hl+)
+    ld  (_dc_sy), a
+    ld  a, (hl)
+    ld  (_dc_sx), a
+00410$:
+    ld  a, b
+    or  a, a
+    ret z
+    ld  a, (_dc_sy)
+    sub a, #4
+    ld  d, a                        ; sy - 4
+    ld  a, (_dc_sx)
+    sub a, #4
+    ld  e, a                        ; sx - 4
+    ld  c, #SPR_ROULETTE_PROP
+    call 00420$
+    ld  a, e
+    add a, #8
+    ld  e, a                        ; sx + 4
+    ld  c, #(SPR_ROULETTE_PROP | 0x20)    ; S_FLIPX
+    call 00420$
+    ld  a, d
+    add a, #8
+    ld  d, a                        ; sy + 4
+    ld  a, e
+    sub a, #8
+    ld  e, a                        ; sx - 4
+    ld  c, #(SPR_ROULETTE_PROP | 0x40)    ; S_FLIPY
+    call 00420$
+    ld  a, e
+    add a, #8
+    ld  e, a                        ; sx + 4
+    ld  c, #(SPR_ROULETTE_PROP | 0x60)    ; both
+00420$:                             ; emit(dc_oam, e, d, FRAME, c)
+    ld  a, (_entity_oam_cap)
+    ld  b, a
+    ld  a, (_dc_oam)
+    cp  a, b
+    ret nc                          ; oam >= entity_oam_cap
+    ld  b, a
+    ld  a, d
+    cp  a, #9
+    ret c                           ; y <= 8
+    cp  a, #152
+    ret nc                          ; y >= 152
+    ld  a, e
+    or  a, a
+    ret z                           ; x == 0
+    cp  a, #168
+    ret nc                          ; x >= 168
+    ld  a, b
+    add a, a
+    add a, a
+    ld  l, a
+    ld  h, #>_shadow_OAM
+    ld  a, d
+    ld  (hl+), a
+    ld  a, e
+    ld  (hl+), a
+    ld  (hl), #SPR_ROULETTE_FRAME
+    inc l
+    ld  (hl), c
+    ld  a, b
+    inc a
+    ld  (_dc_oam), a
+    ret
+    __endasm;
+}
+
 u8 powerup_roulette_decorate(u8 oam, u8 sx, u8 sy) BANKED {
     u8 flags = powerup_roulette_fxflags;
     u8 t, i, k, tile, pal;
-    i16 ny;
     if (!flags) return oam;
 
-    /* Apply the bounce to the icon we just wrote, then to the FX. */
-    if (oam) {
-        OAM_item_t *icon = &shadow_OAM[oam - 1];
-        ny = (i16)icon->y + powerup_roulette_bob;
-        if (ny > 16 && ny < 152) icon->y = (u8)ny;
-        sy = icon->y;
-        sx = icon->x;
-    }
-
-    if (flags & RF_FRAME) {
-        pal = SPR_ROULETTE_PROP;
-        oam = emit(oam, (u8)(sx - 4), (u8)(sy - 4), SPR_ROULETTE_FRAME, pal);
-        oam = emit(oam, (u8)(sx + 4), (u8)(sy - 4), SPR_ROULETTE_FRAME,
-            (u8)(pal | S_FLIPX));
-        oam = emit(oam, (u8)(sx - 4), (u8)(sy + 4), SPR_ROULETTE_FRAME,
-            (u8)(pal | S_FLIPY));
-        oam = emit(oam, (u8)(sx + 4), (u8)(sy + 4), SPR_ROULETTE_FRAME,
-            (u8)(pal | S_FLIPX | S_FLIPY));
-    }
+    /* Apply the bounce to the icon we just wrote (shadow_OAM[oam - 1]),
+       then to the FX; the bezel is four FRAME cells round it. */
+    dc_oam = oam;
+    dc_sx = sx;
+    dc_sy = sy;
+    deco_frame((u8)(flags & RF_FRAME));
+    oam = dc_oam;
+    sx = dc_sx;
+    sy = dc_sy;
     if (flags & RF_SMEAR)
         oam = emit(oam, sx, sy, SPR_ROULETTE_SMEAR, SPR_ROULETTE_PROP);
     if (flags & RF_SPARK) {

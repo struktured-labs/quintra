@@ -40,6 +40,8 @@ entity_t entities[MAX_ENTITIES];
 // keep paying the banked camera-sector scan while its last bullets expire.
 u8 entity_enemy_count;
 u8 entity_pickup_pending;
+// #1166: pickup_scan_slots still lists every pickup from slot 0 (pickup.c).
+u8 pickup_list_ok;
 // Visibility is a camera-sector concern, not an animation concern. A sentinel
 // forces the first wide-field population scan; subsequent scans happen only
 // after the camera crosses a 16px sector boundary.
@@ -50,6 +52,8 @@ static u8 visibility_sector_y;
 // sprite is X-flipped (OAM attr bit 5), reading as a 2-frame idle/walk motion
 // with no extra tile art.
 u8 entity_anim_counter;
+// #1166: one tick per entity_update_all (wolfkin_stab_update's pass stamp).
+u8 entity_update_pass;
 // Highest OAM cursor used by the previous entity draw. Only slots that became
 // unused need parking; rewriting every remaining hardware sprite each frame
 // wastes a large share of the Riftwild video budget.
@@ -93,7 +97,7 @@ u8 entity_spawn(u8 type) {
     enemy_status_kind[i] = QSTATUS_NONE;
     slot->type    = type;
     slot->flags   = EF_ACTIVE | EF_ALIVE;
-    if (type == ENT_PICKUP) entity_pickup_pending = 1;
+    if (type == ENT_PICKUP) entity_pickup_pending = 1, pickup_list_ok = 0;
     if (type == ENT_ENEMY) {
         // Compact-room bodies are visible immediately. Wide fields
         // run the forced first camera-sector refresh below and clear
@@ -234,6 +238,8 @@ void entity_update_nonprojectile(u8 idx) {
 void entity_update_all(void) {
     u8 i;
     entity_t *e=entities;
+    ++entity_update_pass;
+    pickup_list_ok = 0;    // the pickup list lasts one pass (pickup.c)
     // Scrolling fields can hold a full district population, but only the
     // current camera cluster spends AI/projectile time. Refresh when either
     // camera axis enters a new 16px sector. This keeps activation responsive

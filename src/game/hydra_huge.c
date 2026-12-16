@@ -15,14 +15,21 @@
 #include "game/hydra_huge.h"
 #include "game/player.h"
 #include "game/room.h"
+#include "game/magic.h"
+#include "game/projectile.h"
+#include "game/wolfkin_sword.h"
 #include "render/large_boss.h"
 #include "render/palette.h"
+#include "render/tiles.h"
 #include "generated/stages.h"
 
 #define HH_OBJ_TILE  40          // bank-1 OBJ: the retired 48x32 Hydra's cells
 #define HH_NECK_TILE (HH_OBJ_TILE + 8)
 #define HH_ROOT_Y    ((u8)(HH_PX_Y + HH_PX_H - 8))
-#define HH_BITE_MAX  104         // the lowest a head reaches (its top, px)
+// The lowest a head reaches (its top, px): the hero's lowest y (112, the
+// floor above the arena's south wall) less aim_y's 2. At 104 the strip
+// y 109..112 was out of every strike (#1391).
+#define HH_BITE_MAX  110
 
 // Neck roots (the top segment's top-left) and head rests (16x16 top-left).
 // The rests sit at three heights so no more than two heads share a line.
@@ -118,19 +125,45 @@ static u8 busy_head(void) {
     return 0;
 }
 
-// The head's x over the hero, kept within reach of its own neck.
+// 1 when no living head's reach window comes within touch of the hero: a
+// head at hx touches a hero at hx-10..hx+10. #1391: the arena's sides (and,
+// once heads wither, most of both flanks) were out of every strike, and the
+// volleys spray down and out from the heart, so a hero parked there was
+// never hurt while their shots met the coil.
+static u8 out_of_reach(void) {
+    u8 i;
+    i16 x = (i16)player.x;
+    for (i = 0; i < 3; ++i) {
+        if (hh_head(i)[HH_HS] == HH_DEAD) continue;
+        if (x > (i16)root_x[i] + reach_lo[i] - 11
+            && x < (i16)root_x[i] + reach_hi[i] + 11) return 0;
+    }
+    return 1;
+}
+
+// The head's x over the hero, kept within reach of its own neck, unless the
+// hero is out of every living head's reach: then the striking head stretches
+// to them, so no spot is safe from every strike (#1391).
 static u8 aim_x(u8 i) {
     i16 x = (i16)player.x, lo = (i16)root_x[i] + reach_lo[i],
         hi = (i16)root_x[i] + reach_hi[i];
-    if (x < lo) x = lo;
-    if (x > hi) x = hi;
+    if (!out_of_reach()) {
+        if (x < lo) x = lo;
+        if (x > hi) x = hi;
+    }
     if (x < 8) x = 8;
     return (u8)x;
 }
 
-static u8 aim_y(u8 i) {
+// A strike's depth: to the hero, down from the rest or up from it, as high
+// as the coil's top. A hero above every rest was out of every strike, and
+// the coil caught their shots, so neither side could hurt the other: by the
+// coil's upper flanks (#1367), and at (151, 40), right of the coil's art but
+// inside its 64..160 box, which #1367's "beside the coil" test used (#1391).
+// So no spot is above a strike.
+static u8 aim_y(void) {
     i16 y = (i16)player.y - 2;
-    if (y < (i16)rest_y[i]) y = rest_y[i];
+    if (y < HH_PX_Y) y = HH_PX_Y;
     if (y > HH_BITE_MAX) y = HH_BITE_MAX;
     return (u8)y;
 }
@@ -165,10 +198,16 @@ static void head_tick(u8 i, u8 busy) {
     }
     case HH_AIM:
         // Drift over the hero; the last 10 frames hold still (the tell).
-        if (h[HH_HT] > 10) h[HH_HX] = toward(h[HH_HX], aim_x(i), 2);
+        if (h[HH_HT] > 10) {
+            u8 ax = aim_x(i);
+            h[HH_HX] = toward(h[HH_HX], ax, 2);
+            // A stretch past the windows (#1391) can be longer than the aim:
+            // the tell waits until the head is over the hero.
+            if (h[HH_HT] == 11 && h[HH_HX] != ax && out_of_reach()) return;
+        }
         if (--h[HH_HT]) return;
         h[HH_HS] = HH_LUNGE;
-        h[HH_HT] = aim_y(i);                // the strike's depth
+        h[HH_HT] = aim_y();                // the strike's depth
         return;
     case HH_LUNGE:
         h[HH_HY] = toward(h[HH_HY], h[HH_HT], 5);
@@ -216,7 +255,25 @@ void hydra_huge_tick(entity_t *core, u8 busy) BANKED {
     head_tick(2, busy);
 }
 
-u8 hydra_huge_shot(const entity_t *shot) BANKED {
+// 1 when the world box [x0, x1) x [y0, y1) covers a coil cell (#1352):
+// the coil is a body, not scenery. At most a 3x3 cell walk for a shot.
+static u8 coil_box(i16 x0, i16 y0, i16 x1, i16 y1) {
+    i16 cx0, cy0, cx1, cy1, x;
+    if (x1 <= HH_PX_X || x0 >= HH_PX_X + HH_PX_W
+        || y1 <= HH_PX_Y || y0 >= HH_PX_Y + HH_PX_H) return 0;
+    cx0 = x0 <= HH_PX_X ? 0 : (x0 - HH_PX_X) >> 3;
+    cy0 = y0 <= HH_PX_Y ? 0 : (y0 - HH_PX_Y) >> 3;
+    cx1 = (x1 - 1 - HH_PX_X) >> 3;
+    cy1 = (y1 - 1 - HH_PX_Y) >> 3;
+    if (cx1 >= HH_W) cx1 = HH_W - 1;
+    if (cy1 >= HH_H) cy1 = HH_H - 1;
+    for (; cy0 <= cy1; ++cy0)
+        for (x = cx0; x <= cx1; ++x)
+            if (hh_body_map[(u8)(cy0 * HH_W + x)]) return 1;
+    return 0;
+}
+
+static u8 head_hit(const entity_t *shot) {
     u8 i;
     const u8 *h;
     i16 sx = shot->x, sy = shot->y;
@@ -231,6 +288,40 @@ u8 hydra_huge_shot(const entity_t *shot) BANKED {
     return 0;
 }
 
+// A living head first, then the coil: a shot into the coil is armour that
+// combat.c spends through hydra_huge_coil_hit (#1352); it used to fly on
+// through the body unseen.
+u8 hydra_huge_shot(const entity_t *shot) BANKED {
+    if (head_hit(shot)) return 1;
+    return coil_box(shot->x, shot->y, shot->x + (shot->hitbox >> 4),
+                    shot->y + (shot->hitbox & 15)) ? HH_SHOT_COIL : 0;
+}
+
+u8 hydra_huge_coil_hit(entity_t *shot, u8 i, u8 j) BANKED {
+    u8 aux = shot->ai_data[6];
+    if (aux == PROJ_AUX_HOOKSHOT || aux == PROJ_AUX_FUSE_BOMB
+        || aux == PROJ_AUX_BOOMERANG) return 0;           // as before
+    // The blade, fang and spell lockouts hold: a cut that lingers on the
+    // coil sparks once.
+    if (PROJ_IS_WOLFKIN_BLADE(shot) || aux == PROJ_AUX_SWORD_BEAM) {
+        if (aux != PROJ_AUX_SWORD_BEAM && !wolfkin_sword_live(shot)) return 0;
+        if (wolfkin_sword_already_hit(j)) return 0;
+        wolfkin_sword_mark_hit(j);
+    } else if (aux == PROJ_AUX_WOLFKIN_FANG || (!aux && MAGIC_IS_SHOT(shot))) {
+        if (shot->ai_data[5] == j) return 0;
+        shot->ai_data[5] = j;
+    }
+    sfx_play(SFX_TICK);
+    fx_spawn(SPR_FX_IMPACT, 2, (i16)FIX8_TO_INT(shot->x),
+             (i16)FIX8_TO_INT(shot->y), 4);
+    if (shot->hp <= 1) {
+        entity_kill(i);
+        return 1;
+    }
+    shot->hp--;
+    return 0;
+}
+
 u8 hydra_huge_contact(void) BANKED {
     u8 i, s;
     const u8 *h;
@@ -241,7 +332,12 @@ u8 hydra_huge_contact(void) BANKED {
         if (player.x + 13 > h[HH_HX] + 2 && player.x + 3 < h[HH_HX] + 14
             && player.y + 15 > h[HH_HY] + 4 && player.y + 9 < h[HH_HY] + 14) return 1;
     }
-    return 0;
+    // #1352: the coil is a body. A hero whose sprite overlaps its art (the
+    // contact box's x span, the sprite's full height) touches it, as any
+    // Colossus body: half a hit, knocked back from the core at its heart.
+    // Parked under it, the heads (which strike down) never reached them.
+    return coil_box((i16)player.x + 3, (i16)player.y + 1,
+                    (i16)player.x + 13, (i16)player.y + 16);
 }
 
 static u8 put_obj(u8 oam, u8 tile, u8 prop, i16 x, i16 y) {

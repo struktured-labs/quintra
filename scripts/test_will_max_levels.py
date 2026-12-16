@@ -217,7 +217,7 @@ def continue_compat():
     finally:
         pb.stop(save=False)
     assert sram[:2] == b"QS", "no suspend save after the first room"
-    assert sram[4] == 52, f"player record is {sram[4]} bytes, expected 52"
+    assert sram[4] == 53, f"player record is {sram[4]} bytes, expected 53"
     got = continue_run(forge(sram, 3, 100))
     check("Continue keeps L3 / 100 XP", got == (3, 100), f"got={got}")
     got = continue_run(forge(sram, 3, 100, pl_size=49))

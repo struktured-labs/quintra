@@ -25,8 +25,8 @@ void wolfkin_sword_tiles_load(void) BANKED;
  * clockwise through all 8 headings, 2 frames each, and returns to the front.
  * A held d-pad is the unchanged long stab. */
 #define STAB_LIFE   10
-#define STAB_SEGS   4
-#define DIAG_SEGS   3
+#define STAB_SEGS   WOLFKIN_STAB_SEGS
+#define DIAG_SEGS   WOLFKIN_DIAG_SEGS
 #define DIAG_STEP   6          /* diagonal chain overlaps 2 px: no pinched joints */
 #define SPIN_WINDUP 3
 #define SPIN_STEP   2
@@ -41,6 +41,11 @@ void wolfkin_sword_tiles_load(void) BANKED;
 #define SWORD_HIT_MAX 8
 
 static u8 sword_hit[SWORD_HIT_MAX];
+/* #1166: the long stab is one collider. Its segments, in spawn order, as
+ * wolfkin_sword_fire spawned them (wolfkin_sword.h). */
+u8 wolfkin_stab_slot[STAB_SEGS], wolfkin_stab_n, wolfkin_stab_key;
+u8 wolfkin_stab_live[STAB_SEGS], wolfkin_stab_live_n, wolfkin_stab_pass;
+i16 wolfkin_stab_box[4];
 static u8 sword_hit_n;
 static u8 tiles_loaded;
 
@@ -232,33 +237,27 @@ static void stab_tile(entity_t *e, u8 dir, u8 seg, u8 age) {
 
 void wolfkin_sword_update(entity_t *e) BANKED {
     u8 dir = (u8)(e->ai_data[7] & 7);
-    u8 slash = (u8)(e->ai_data[7] & 0x80);
     u8 maxb = (u8)(e->ai_data[7] & SWORD_MAX_BLADE);
-    u8 age = e->ai_data[0];
-    u8 seg = e->state;
-    u8 blank;
-    /* The whirlwind's age is its shared frame phase, set by wolfkin_max.c
-     * (17..32, never blank), which also clears the latch and each piece's
-     * last-body memory once per revolution (#544). */
-    if (!(maxb && slash) && age < 0xF0) e->ai_data[0] = (u8)(age + 1);
+    u8 age, seg, blank;
+    if (!(e->ai_data[7] & 0x80)) {      /* the long stab (#1166) */
+        wolfkin_stab_update(e, 0xFF);
+        return;
+    }
+    /* The spin. The whirlwind's age is its shared frame phase, set by
+     * wolfkin_max.c (17..32, never blank), which also clears the latch and
+     * each piece's last-body memory once per revolution (#544). */
     age = e->ai_data[0];
-    blank = (u8)(age < 3);
-    if (maxb && slash) {
+    seg = e->state;
+    if (!maxb && age < 0xF0) e->ai_data[0] = (u8)(age + 1);
+    age = e->ai_data[0];
+    if (maxb) {
+        blank = (u8)(age < 3);
         age = loop_age(age);
     } else {
         blank = (u8)(spin_step(age) == 0xFF || spin_step(age) == 0);
     }
-    place_seg(e, dir, slash, seg, age);
-    sword_touch_tiles(e, slash ? spin_dir(dir, age) : dir);
-    if (!slash) {
-        stab_tile(e, dir, seg, age);
-        /* Sword Dive: hits knock along the leg (away, then home). */
-        if (maxb) {
-            e->vx = wolfkin_max_leg_dx;
-            e->vy = wolfkin_max_leg_dy;
-        }
-        return;
-    }
+    place_seg(e, dir, 1, seg, age);
+    sword_touch_tiles(e, spin_dir(dir, age));
     if (seg == SPIN_SMEAR) {
         u8 h = (u8)((spin_dir(dir, age) + 7) & 7);
         u8 f = 0;
@@ -356,10 +355,14 @@ u8 wolfkin_sword_fire(u8 dir, u8 slash, u8 damage) BANKED {
     }
     sword_hit_n = 0;
     sword_vane_n = 0;
+    wolfkin_stab_n = 0;         /* #1166: a new swing, a new blade list */
+    wolfkin_stab_live_n = 0;
+    wolfkin_stab_key = dir;     /* a stab segment's ai_data[7] */
     first = 0xFF;
     for (i = 0; i < n; ++i) {
         shot = spawn_seg(dir, slash, i, damage, life);
         if (first == 0xFF) first = shot;
+        if (!slash && shot != 0xFF) wolfkin_stab_slot[wolfkin_stab_n++] = shot;
         if (shot != 0xFF && powerup_id == POWERUP_LONGREACH) {
             /* Cap growth: +2 spin / +8 stab, never a mid-range wall. */
             u8 hb = entities[shot].hitbox;
