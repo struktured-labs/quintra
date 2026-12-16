@@ -42,6 +42,7 @@ scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
 scripts/test_caster_fx_art.py
+scripts/test_foyer_warp_traps.py
 scripts/test_heart_sources.py
 scripts/test_boss_rush.py
 scripts/test_hue_mimic.py

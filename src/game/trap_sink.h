@@ -41,7 +41,7 @@
 // room has none: trap_floor_prepare clears it on every room build (the
 // three door/portal build paths call stage_event_prepare_room), so the room frame's one-byte
 // test never sees a stale seal. The Vault Hand's foyer warp builds a room
-// without it and clears the seal itself (room.c).
+// without it; trap_reset_room (trap_hazards.c, #1395) clears the seal there.
 // Playtest contract (scripts/test_trap_rift_sink.py reads _trap_sink).
 typedef struct {
     u8 x;       // top-left tile + 1; 0 = no seal
