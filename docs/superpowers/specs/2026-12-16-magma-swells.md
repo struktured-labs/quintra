@@ -14,7 +14,7 @@ framework (`trap_hazards.c`) and uses that framework's room rules and seed.
   so on) and the Kite Kennel, which own the same scratch bytes.
 - No swells in a boss room, the Riftwild, stages 0-1 or the Frost Vault.
 - Ember Depths, the magma dungeon, rolls for swells in 3 rooms in 5 (one or
-  two swells). From Toxic Mire on, 1 room in 4 rolls (one to three swells).
+  two swells). From Toxic Mire on, 2 rooms in 7 roll (one to three swells). The rolls take a modulo: `trap_hash`'s low bits ignore the stage.
   About half of the rolled rooms then fail the trap rules. The rolls are
   `trap_seed(3)` and `trap_seed(4)`: seeded from the run, the stage and the
   cell, so a resume rebuilds the same room.

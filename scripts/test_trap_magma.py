@@ -30,8 +30,8 @@ CRUST, GLOWING, MOLTEN_PH, COOLING = 0, 1, 2, 3
 Q = addr("_reach_queue")
 MS, COUNT = Q + 608, Q + 667
 SEED = 0xCAFE1234
-EMBER_ROOM = (2, 2)               # Ember Depths: two swells for this seed
-KEEP_ROOM = (5, 8)                # Shadow Keep: one
+EMBER_ROOM = (2, 8)               # Ember Depths: two swells for this seed
+KEEP_ROOM = (5, 11)               # Shadow Keep: two
 FROST_ROOM = (3, 2)               # Frost Vault never has swells
 
 sha = hashlib.sha256(ROM.read_bytes()).hexdigest()

@@ -209,16 +209,18 @@ void trap_magma_prepare(void) BANKED {
         || !run_state.bosses_beaten) return;
     stage = run_state.bosses_beaten > 8 ? 8 : run_state.bosses_beaten;
     // Ember Depths (stage index 2) is the magma dungeon: three rooms in five
-    // roll for swells. Frost Vault (3) never; Toxic Mire on (4..8) one in
-    // four. The trap rules (traps_allowed) then rule out about half.
+    // roll for swells. Frost Vault (3) never; Toxic Mire on (4..8) two in
+    // seven. The trap rules (traps_allowed) then rule out about half.
+    // trap_hash's low bits ignore the stage (the same cells would roll in
+    // every dungeon), so each roll takes a modulo, which mixes them all.
     if (stage < 2 || stage == 3) return;
     r = trap_seed(3);
     if (stage == 2) {
         if ((u8)(r % 5) >= 3) return;
-        want = (u8)(1 + ((r >> 4) & 1));
+        want = (u8)(1 + ((u8)(r % 5) & 1));
     } else {
-        if ((r & 3) != 0) return;
-        want = (u8)(1 + (stage >= 6) + ((r >> 5) & 1));
+        if ((u8)(r % 7) >= 2) return;
+        want = (u8)(1 + (stage >= 6) + ((u8)(r % 5) & 1));
         if (want > MAGMA_MAX) want = MAGMA_MAX;
     }
     if (!magma_allowed()) return;
