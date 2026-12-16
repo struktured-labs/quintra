@@ -83,6 +83,21 @@ extern u16 reach_queue[];
 // After the room's terrain, law and stage event are authored, and before
 // enemy spawns are repaired (an enemy on a pit is moved off it).
 void trap_prepare_room(void) BANKED;
+
+// The placers' floor map (#1438). trap_prepare_room starts it before its
+// first placer: bit x of row y (byte x >> 3, bit x & 7) is set while tile
+// (x, y) is plain floor and, in a large room, not a Law cell, which is the
+// test the placers' site rings made one room_tile_at_px call a tile for.
+// Every placement write (set_raw here and in trap_holes.c) keeps it in step,
+// so a later placer reads the floor an earlier one left. Live only inside
+// trap_prepare_room's own placers (trap_floor_bits_live); nothing else
+// reads it.
+// A row is built the first time a placer tests it (trap_floor_row_built).
+#define TRAP_FLOOR_ROWS 31
+extern u8 trap_floor_bits[TRAP_FLOOR_ROWS][4];
+extern u8 trap_floor_row_built[TRAP_FLOOR_ROWS];
+extern u8 trap_floor_bits_live;
+void trap_floor_row(u8 y) BANKED;
 // The tiles wall slot i (< trap_wall_count) ever touches, as an inclusive
 // box written to box[0..3] (x0, y0, x1, y1); an unknown kind answers the
 // whole room. For hazards placed after the traps (trap_drift.c, #1381).
