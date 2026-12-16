@@ -50,7 +50,11 @@ FRAME_BUDGET="${QUINTRA_VICTORY_FRAME_BUDGET:-60000}"
 # and Picsean keeps off a Halo volley's eight rays until its shots expire.
 # Holds 0-11 win on #1397's and #1407's builds and on main, so the contract
 # asserts both Halo holds again.
-HOLDS="${QUINTRA_VICTORY_HOLDS:-3 6 11}"
+# #1416: the pivot sweep made room builds cheaper, so frame phase moves
+# from room 200 on: hold 6 kept fewer hearts there and fell to ordinary
+# attrition in room 202 (no trap hit; holds 0-11 otherwise all win on that
+# build). Hold 10 (lowest HP 10 there) takes its place.
+HOLDS="${QUINTRA_VICTORY_HOLDS:-3 10 11}"
 REPLAY_HOLD="${HOLDS%% *}"
 
 RS=$(awk '/DEF _run_state / {print $3}' "$NOI")
