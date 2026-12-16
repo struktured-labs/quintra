@@ -122,20 +122,20 @@ const u8 boss7_bass[16] = {
     T_C3,T_C3,T_A3,T_A3, T_D3,T_D3,T_G3,T_G3,
 };
 
-// Blood Hydra: the bloodmoon's A-C-E-G# omen, three heads in harmonic minor
+// Blood Hydra: Suno pilot (#1434): take 569c4170's hook (bar C opens on the omen cell), then take 83696c64's A-pedal tapping climax
 const u8 boss8_melody[64] = {
+    T_A5,T_REST,T_C6,T_HOLD, T_C6,T_HOLD,T_C6,T_C6,
+    T_B5,T_A5,T_E5,T_B5, T_HOLD,T_B5,T_C6,T_REST,
+    T_A5,T_HOLD,T_C6,T_HOLD, T_C6,T_HOLD,T_C6,T_B5,
+    T_HOLD,T_B5,T_C6,T_B5, T_HOLD,T_B5,T_B5,T_REST,
     T_A5,T_REST,T_C6,T_E6, T_GS5,T_A5,T_B5,T_C6,
-    T_A5,T_HOLD,T_HOLD,T_E6, T_HOLD,T_D6,T_C6,T_HOLD,
-    T_B5,T_HOLD,T_HOLD,T_GS5, T_HOLD,T_A5,T_HOLD,T_B5,
-    T_HOLD,T_C6,T_D6,T_HOLD, T_REST,T_REST,T_REST,T_REST,
-    T_A5,T_REST,T_C6,T_E6, T_GS5,T_A5,T_B5,T_C6,
-    T_F5,T_HOLD,T_HOLD,T_E5, T_HOLD,T_F5,T_GS5,T_HOLD,
-    T_C6,T_HOLD,T_A5,T_REST, T_E5,T_REST,T_GS5,T_HOLD,
-    T_HOLD,T_B5,T_REST,T_A5, T_HOLD,T_HOLD,T_REST,T_REST,
+    T_B5,T_A5,T_E5,T_B5, T_HOLD,T_B5,T_C6,T_REST,
+    T_F5,T_HOLD,T_C6,T_HOLD, T_C6,T_HOLD,T_E6,T_HOLD,
+    T_D6,T_HOLD,T_D6,T_C6, T_HOLD,T_GS5,T_HOLD,T_REST,
 };
 const u8 boss8_bass[16] = {
-    T_A3,T_A3,T_E3,T_E3, T_E3,T_E3,T_A3,T_A3,
-    T_F3,T_F3,T_D3,T_D3, T_E3,T_E3,T_A3,T_A3,
+    T_A3,T_A3,T_A3,T_A3, T_A3,T_A3,T_A3,T_A3,
+    T_A3,T_A3,T_A3,T_A3, T_F3,T_F3,T_GS3,T_GS3,
 };
 
 // Void Lord: the sanctum's octatonic C-F#-C fracture, resolved into a last stand

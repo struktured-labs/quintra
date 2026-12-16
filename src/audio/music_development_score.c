@@ -185,14 +185,14 @@ const u8 boss_development_melody[MUSIC_STAGE_COUNT][64] = {
         T_D5,T_HOLD,T_G5,T_HOLD, T_C6,T_HOLD,T_REST,T_REST,
     },
     { // Blood Hydra: bridge and development
-        T_F5,T_HOLD,T_HOLD,T_A5, T_HOLD,T_C6,T_HOLD,T_HOLD,
-        T_B5,T_HOLD,T_GS5,T_HOLD, T_A5,T_REST,T_REST,T_REST,
-        T_D5,T_HOLD,T_F5,T_HOLD, T_HOLD,T_A5,T_HOLD,T_GS5,
-        T_HOLD,T_B5,T_HOLD,T_E5, T_HOLD,T_HOLD,T_REST,T_REST,
-        T_E6,T_REST,T_C6,T_REST, T_A5,T_REST,T_GS5,T_HOLD,
-        T_HOLD,T_B5,T_REST,T_E5, T_REST,T_A5,T_HOLD,T_REST,
-        T_F5,T_REST,T_D5,T_REST, T_B5,T_HOLD,T_HOLD,T_GS5,
-        T_REST,T_E5,T_REST,T_B5, T_REST,T_A5,T_HOLD,T_REST,
+        T_REST,T_REST,T_A5,T_A5, T_E6,T_D6,T_A5,T_C6,
+        T_A5,T_D6,T_A5,T_C6, T_A5,T_D6,T_A5,T_C6,
+        T_A5,T_A5,T_A5,T_C6, T_A5,T_D6,T_A5,T_C6,
+        T_A5,T_F5,T_A5,T_C6, T_REST,T_A5,T_REST,T_C6,
+        T_A5,T_A5,T_A5,T_C6, T_A5,T_D6,T_A5,T_C6,
+        T_A5,T_D6,T_A5,T_C6, T_A5,T_D6,T_A5,T_C6,
+        T_A5,T_A5,T_A5,T_C6, T_REST,T_D6,T_A5,T_C6,
+        T_REST,T_F5,T_A5,T_C6, T_A5,T_D6,T_HOLD,T_REST,
     },
     { // Void Lord: bridge and development
         T_DS5,T_HOLD,T_HOLD,T_FS5, T_HOLD,T_A5,T_HOLD,T_HOLD,
@@ -214,7 +214,7 @@ const u8 boss_development_bass[MUSIC_STAGE_COUNT][16] = {
     { T_GS3,T_GS3,T_DS3,T_DS3, T_C3,T_C3,T_G3,T_G3, T_AS3,T_AS3,T_C3,T_C3, T_DS3,T_DS3,T_F3,T_F3 },
     { T_F3,T_F3,T_D3,T_D3, T_G3,T_G3,T_A3,T_A3, T_AS3,T_AS3,T_A3,T_A3, T_CS3,T_E3,T_D3,T_D3 },
     { T_E3,T_E3,T_A3,T_A3, T_D3,T_D3,T_FS3,T_FS3, T_A3,T_A3,T_D3,T_D3, T_G3,T_G3,T_C3,T_C3 },
-    { T_F3,T_F3,T_D3,T_D3, T_D3,T_D3,T_E3,T_E3, T_C3,T_C3,T_E3,T_E3, T_D3,T_E3,T_A3,T_A3 },
+    { T_GS3,T_A3,T_A3,T_A3, T_A3,T_A3,T_A3,T_A3, T_A3,T_A3,T_A3,T_A3, T_A3,T_A3,T_A3,T_A3 },
     { T_DS3,T_DS3,T_FS3,T_FS3, T_B3,T_B3,T_GS3,T_GS3, T_A3,T_A3,T_F3,T_F3, T_DS3,T_FS3,T_C3,T_C3 },
 };
 
@@ -240,7 +240,7 @@ const u8 boss_forms[MUSIC_STAGE_COUNT][MUSIC_FORM_SECTIONS] = {
     { 0,1,2,3, 0,1,2,3, 6,4,5,7, 0,1,2,3, 4,5,6,7, 0,1,2,3, 4,5,6,7, 0,1,2,3 },
     { 0,1,2,3, 0,1,2,3, 5,6,4,7, 0,1,2,3, 4,5,6,7, 0,1,2,3, 4,5,6,7, 0,1,2,3 },
     { 0,1,2,3, 0,1,2,3, 6,5,4,7, 0,1,2,3, 4,5,6,7, 0,1,2,3, 4,5,6,7, 0,1,2,3 },
-    { 0,1,2,3, 0,1,2,3, 7,4,5,6, 0,1,2,3, 4,5,6,7, 0,1,2,3, 4,5,6,7, 0,1,2,3 },
+    { 0,1,2,3, 0,1,2,3, 4,5,6,7, 0,1,2,3, 4,5,6,7, 0,1,2,3, 4,5,6,7, 0,1,2,3 },
     { 0,1,2,3, 0,1,2,3, 7,6,5,4, 0,1,2,3, 4,5,6,7, 0,1,2,3, 4,5,6,7, 0,1,2,3 },
 };
 
