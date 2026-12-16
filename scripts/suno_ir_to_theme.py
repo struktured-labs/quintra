@@ -15,6 +15,9 @@ music_compose.py's notation, eight 16-row bars and four bass notes a bar:
 
 Then the adaptation a Quintra boss theme needs (music_compose.py check):
   --from-key/--to-key  transpose the take's tonic to the stage's (D -> A);
+  --shift N            the transposition itself, overriding the nearest key
+                       (each bar is then moved by whole octaves as one
+                       phrase, and only notes still out of range fold);
   --scale              snap every pitch class into the stage mode, e.g.
                        "0 2 3 5 7 8 11" relative to the tonic (harmonic minor);
   --quote BAR:TOKENS   lay a stage leitmotif cell over the start of a bar
@@ -80,14 +83,36 @@ def adapt(n: int, shift: int, tonic: int | None, scale: list[int] | None) -> int
     return n
 
 
+def phrase_octave(pitches: list[int], lo: int, hi: int) -> int:
+    """The one octave shift that lands most of a phrase in lo..hi.
+
+    Folding each note on its own keeps the pitch classes but not the line: a
+    pedal under its figure ends up on top of it. Moving the window as one,
+    then folding only what still sticks out, keeps the contour.
+    """
+    if not pitches:
+        return 0
+    mid = (lo + hi) / 2
+    def score(k):
+        moved = [p + 12 * k for p in pitches]
+        inside = sum(lo <= p <= hi for p in moved)
+        return (inside, -abs(sum(moved) / len(moved) - mid))
+    return 12 * max(range(-4, 5), key=score)
+
+
 def lead_bars(lead, start_bar: int, fix=lambda n: n) -> list[str]:
     grid: list[str] = ["."] * (ROWS * BARS)
     base = start_bar * ROWS
+    # One octave per bar: a bar is the phrase unit (the form replays bars out
+    # of order), and an 8-bar window can span more than the lead's 17 semitones.
+    octave = [phrase_octave([fix(n) for row, _, n in lead
+                             if (row - base) // ROWS == b and row >= base],
+                            LEAD_LO, LEAD_HI) for b in range(BARS)]
     for row, rows, n in lead:
         r = row - base
         if not 0 <= r < len(grid):
             continue
-        grid[r] = name(fold(fix(n), LEAD_LO, LEAD_HI))
+        grid[r] = name(fold(fix(n) + octave[r // ROWS], LEAD_LO, LEAD_HI))
         for k in range(1, rows):
             if r + k < len(grid) and grid[r + k] == ".":
                 grid[r + k] = "-"
@@ -139,6 +164,8 @@ def main() -> None:
     ap.add_argument("--json", type=Path, help="also write the theme as JSON here")
     ap.add_argument("--from-key", help="the take's tonic, e.g. D")
     ap.add_argument("--to-key", help="the stage's tonic, e.g. A")
+    ap.add_argument("--shift", type=int,
+                    help="semitones to transpose, overriding the nearest-key shift")
     ap.add_argument("--scale", help='mode as semitones over the tonic, e.g. "0 2 3 5 7 8 11"')
     ap.add_argument("--quote", action="append", default=[],
                     help='BAR:TOKENS, e.g. 0:"A5 . C6 E6 G#5" (bars count from 0)')
@@ -151,6 +178,8 @@ def main() -> None:
         shift = (NAMES.index(a.to_key) - NAMES.index(a.from_key)) % 12
         if shift > 6:
             shift -= 12
+    if a.shift is not None:
+        shift = a.shift
     if a.to_key:
         tonic = NAMES.index(a.to_key)
     scale = [int(x) for x in a.scale.split()] if a.scale else None
