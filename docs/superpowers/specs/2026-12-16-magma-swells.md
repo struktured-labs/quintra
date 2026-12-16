@@ -16,7 +16,7 @@ framework (`trap_hazards.c`) and uses that framework's room rules and seed.
 - Ember Depths, the magma dungeon, rolls for swells in 3 rooms in 5 (one or
   two swells). From Toxic Mire on, 2 rooms in 7 roll (one to three swells). The rolls take a modulo: `trap_hash`'s low bits ignore the stage.
   About half of the rolled rooms then fail the trap rules. The rolls are
-  `trap_seed(3)` and `trap_seed(4)`: seeded from the run, the stage and the
+  `trap_seed(TRAP_SALT_MAGMA_ROLL)` and `trap_seed(TRAP_SALT_MAGMA_PLACE)` (salts 16/17; the salt list in `trap_hazards.h` keeps the hazard family collision-free): seeded from the run, the stage and the
   cell, so a resume rebuilds the same room.
 - Shapes are 4x2 and 2x4 bands, plus 4x4 pools from Shadow Keep on. Every
   swell is at least 2x2.

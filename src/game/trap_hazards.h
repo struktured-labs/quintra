@@ -77,5 +77,15 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 // exclusions (traps_allowed) and its run-seed hash (trap_hash).
 u8 trap_room_allowed(void) BANKED;
 u8 trap_seed(u8 salt) BANKED;
+// trap_hash / trap_seed salts, one per independent roll, so no two hazards
+// draw the same value from one room. Keep this list the single source:
+//   0..2   room trap roll, pits, wall spikes (#1152)
+//   3..5   crusher/shear roll, door shears, crusher presses (#1384)
+//   6..15  free for the hazards still to come (#1377, ...)
+//   16..   the timed floor hazards below
+#define TRAP_SALT_MAGMA_ROLL   16   // trap_magma.c (#1374)
+#define TRAP_SALT_MAGMA_PLACE  17
+#define TRAP_SALT_WHEEL_ROLL   18   // trap_wheel.c (#1376)
+#define TRAP_SALT_WHEEL_PLACE  19
 
 #endif

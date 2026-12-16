@@ -9,7 +9,7 @@
 // Each swell starts its beat at a different point, so the room's safe floor
 // moves as you fight. Swells are authored after the room's terrain from the
 // run seed and the dungeon cell (trap_seed, #1152's hash with its own
-// salts), so a revisit or a Continue rebuilds the same swells without
+// salts, TRAP_SALT_MAGMA_*), so a revisit or a Continue rebuilds the same swells without
 // touching procgen's RNG stream (the C/Rust parity check).
 //
 // Tiles: glow and molten are logical tiles 4 and 6, the full and empty
@@ -214,7 +214,7 @@ void trap_magma_prepare(void) BANKED {
     // trap_hash's low bits ignore the stage (the same cells would roll in
     // every dungeon), so each roll takes a modulo, which mixes them all.
     if (stage < 2 || stage == 3) return;
-    r = trap_seed(3);
+    r = trap_seed(TRAP_SALT_MAGMA_ROLL);
     if (stage == 2) {
         if ((u8)(r % 5) >= 3) return;
         want = (u8)(1 + ((u8)(r % 5) & 1));
@@ -224,7 +224,7 @@ void trap_magma_prepare(void) BANKED {
         if (want > MAGMA_MAX) want = MAGMA_MAX;
     }
     if (!magma_allowed()) return;
-    place(want, trap_seed(4), stage >= 5);
+    place(want, trap_seed(TRAP_SALT_MAGMA_PLACE), stage >= 5);
     if (!magma_count) return;
     MS->anim = 0;
     magma_upload();

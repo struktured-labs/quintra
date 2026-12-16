@@ -8,7 +8,7 @@ warning, harmless) for most of a second, turns molten (costs a heart, then
 the hero stumbles off), cools and crusts over again. It never sits within
 four tiles of a door, on the hero's entry or on an enemy's spawn.
 
-Rooms are real generated dungeon cells (seed 0xCAFE1234). The swell state
+Rooms are real generated dungeon cells (seeds 0x1374BEEF and 0xCAFE1234). The swell state
 lives at _reach_queue + 608, the count at + 667 (src/game/trap_magma.h).
 Writes builds/trap-magma-<sha>/ with stills, capture.json and frames for
 the capture GIF (--gif PATH assembles it).
@@ -30,9 +30,10 @@ CRUST, GLOWING, MOLTEN_PH, COOLING = 0, 1, 2, 3
 Q = addr("_reach_queue")
 MS, COUNT = Q + 608, Q + 667
 SEED = 0xCAFE1234
-EMBER_ROOM = (2, 8)               # Ember Depths: two swells for this seed
-KEEP_ROOM = (5, 11)               # Shadow Keep: two
-FROST_ROOM = (3, 2)               # Frost Vault never has swells
+# (stage, seed, cell) of real generated rooms.
+EMBER_ROOM = (2, 0x1374BEEF, 2)   # Ember Depths: two swells
+KEEP_ROOM = (5, 0x1374BEEF, 10)   # Shadow Keep: a 4x4 pool
+FROST_ROOM = (3, SEED, 2)         # Frost Vault never has swells
 
 sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
 out = Path("builds") / f"trap-magma-{sha[:8]}"
@@ -114,7 +115,7 @@ def placement():
             assert hero not in cells(s), rec
         pb.screen.image.save(str(out / "placed.png"))
     # The spawn check reads the enemies the room built, before any tick.
-    generated_room(EMBER_ROOM[0], seed=SEED, local_room=EMBER_ROOM[1], probe=probe)
+    generated_room(EMBER_ROOM[0], seed=EMBER_ROOM[1], local_room=EMBER_ROOM[2], probe=probe)
 
 
 def beat_and_burn():
@@ -222,7 +223,7 @@ def beat_and_burn():
             step(pb)
         rec["death_hp"] = pb.memory[PL + 2]
         assert rec["death_hp"] == 0, rec
-    generated_room(EMBER_ROOM[0], seed=SEED, local_room=EMBER_ROOM[1], probe=probe)
+    generated_room(EMBER_ROOM[0], seed=EMBER_ROOM[1], local_room=EMBER_ROOM[2], probe=probe)
 
 
 def later_stage_and_never():
@@ -230,12 +231,14 @@ def later_stage_and_never():
         ss = swells(pb)
         records.append(dict(case="shadow-keep", swells=ss))
         assert len(ss) >= 1 and all(s["w"] >= 2 and s["h"] >= 2 for s in ss), ss
-    generated_room(KEEP_ROOM[0], seed=SEED, local_room=KEEP_ROOM[1], probe=keep)
+        # From Shadow Keep the shapes include the 4x4 pool.
+        assert any(s["w"] == 4 and s["h"] == 4 for s in ss), ss
+    generated_room(KEEP_ROOM[0], seed=KEEP_ROOM[1], local_room=KEEP_ROOM[2], probe=keep)
 
     def frost(pb, _tiles):
         records.append(dict(case="frost", count=pb.memory[COUNT]))
         assert pb.memory[COUNT] == 0
-    generated_room(FROST_ROOM[0], seed=SEED, local_room=FROST_ROOM[1], probe=frost)
+    generated_room(FROST_ROOM[0], seed=FROST_ROOM[1], local_room=FROST_ROOM[2], probe=frost)
 
 
 try:
