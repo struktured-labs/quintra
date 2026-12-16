@@ -48,14 +48,28 @@
 #define PH_CRAWL 1
 #define PH_ERUPT 2
 #define ST_WEST  0x04
-#define ST_HIT   0x08
+#define ST_HIT   0x08   // the eruption has hit
+#define ST_CRAWLED 0x40 // the crawl has crossed the lane once
 
+// The tile store read directly, as room_tile_at_wide does for a 31x31
+// field (bit 7 is a flag; outside the field is wall): tile_at's
+// cross-bank call costs ~500 cycles a cell there, and the aim reads up to
+// 62 cells in a frame.
 static u8 tile_at(u8 x, u8 y) {
-    return room_tile_at_px((i16)x << 3, (i16)y << 3);
+    if (x >= world_w || y >= world_h) return BGT_WALL;
+    if (y < ROOM_H) {
+        if (x < ROOM_W) return (u8)(room_tilemap[y][x] & 0x7F);
+        return (u8)(room_world_extension[y][x - ROOM_W] & 0x7F);
+    }
+    return (u8)(room_world_bottom[y - ROOM_H][x] & 0x7F);
 }
 
+// Plain floor that keeps the floor palette. BGT_FLOOR2 is left alone: it
+// is also a press plate (grey at rest, amber in its warning), an ice
+// bridge (crystal) and the pivot's centre, whose colours a revert to
+// BGPAL_FLOOR would wipe.
 static u8 plain_floor(u8 t) {
-    return t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3;
+    return t == BGT_FLOOR || t == BGT_FLOOR3;
 }
 
 // The BG map only (tile in VRAM bank 0, attribute in bank 1); the tile
@@ -100,7 +114,7 @@ static u8 fault_aim(u8 i) {
     u8 row = (u8)(((i16)player.y + 8) >> 3), col, cells = 0;
     if (row < 1) row = 1;
     if (row > (u8)(world_h - 3)) row = (u8)(world_h - 3);
-    for (col = 0; col < world_w; ++col) {
+    for (col = 0; col < world_w && cells < FAULT_MIN_CELLS; ++col) {
         cells += plain_floor(tile_at(col, row));
         cells += plain_floor(tile_at(col, (u8)(row + 1)));
     }
@@ -179,15 +193,23 @@ u8 trap_fault_tick(u8 i) BANKED {
     }
     t = ++trap_wall_timer[i];
     if (phase == PH_CRAWL) {
-        // The crack advances one column every FAULT_CRAWL_STEP frames.
-        if (head < world_w && !(t & (FAULT_CRAWL_STEP - 1))) {
+        // The crack advances one column every FAULT_CRAWL_STEP frames. Past
+        // the far wall it starts over, repainting, so a cell a camera
+        // stream wiped is amber again within one pass.
+        if (!(t & (FAULT_CRAWL_STEP - 1))) {
             paint_column(row, head, 1);
             head = west ? (head ? (u8)(head - 1) : 0xFF) : (u8)(head + 1);
+            if (head >= world_w) {
+                head = west ? (u8)(world_w - 1) : 0;
+                state |= ST_CRAWLED;
+                trap_wall_state[i] = state;
+            }
             trap_wall_y[i] = head;
         }
-        if (head < world_w || t < FAULT_WARN_MIN) return 0;
+        // At least one whole pass, and never sooner than FAULT_WARN_MIN.
+        if (!(state & ST_CRAWLED) || t < FAULT_WARN_MIN) return 0;
         // Erupt from the same wall the crack started at.
-        trap_wall_state[i] = (u8)((state & ~3) | PH_ERUPT);
+        trap_wall_state[i] = (u8)((state & ~(3 | ST_CRAWLED)) | PH_ERUPT);
         trap_wall_y[i] = west ? (u8)(world_w - 1) : 0;
         trap_wall_timer[i] = 0;
         sfx_play(SFX_HIT);
@@ -216,4 +238,14 @@ u8 trap_fault_tick(u8 i) BANKED {
     head = west ? (u8)(head + 1) : (u8)(head - 1);
     if (head >= world_w) return 0;
     return fault_hit(i, head);
+}
+
+void trap_fault_resume(void) BANKED {
+    u8 i;
+    for (i = 0; i < trap_wall_count; ++i) {
+        if ((trap_wall_state[i] & TRAP_KIND_MASK) != TRAP_KIND_FAULT) continue;
+        if (!(trap_wall_state[i] & 3)) continue;
+        trap_wall_state[i] = (u8)(TRAP_KIND_FAULT | (trap_wall_state[i] & ST_WEST));
+        trap_wall_timer[i] = FAULT_ENTRY_FRAMES;
+    }
 }

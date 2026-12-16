@@ -282,8 +282,10 @@ void trap_pivot_place(u8 seed) BANKED {
     }
 }
 
-void trap_pivot_resume_art(void) BANKED {
-    if (trap_pivot_live && !run_state.world_mode) load_art();
+void trap_set_piece_resume(void) BANKED {
+    if (run_state.world_mode) return;
+    if (trap_pivot_live) load_art();
+    trap_fault_resume();
 }
 
 // Where a hero who cannot turn with the section goes: just outside it, on

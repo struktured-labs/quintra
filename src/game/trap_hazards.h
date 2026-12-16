@@ -119,14 +119,17 @@ u8 trap_pendulum_tick(u8 i) BANKED;
 // hit). It writes the BG map only, never the tile store.
 void trap_fault_place(u8 seed) BANKED;
 u8 trap_fault_tick(u8 i) BANKED;
+// A live event goes back to idle (the resume's redraw wiped its warning).
+void trap_fault_resume(void) BANKED;
 
 // trap_pivot.c (bank 42): a pivot floor (#1378), placed in trap_prepare_room
 // and stepped by trap_wall_tick. trap_pivot_live is its wall slot + 1, or
-// 0; the room resume re-uploads its rail art (trap_pivot_resume_art).
+// 0; the room resume re-uploads its rail art (trap_set_piece_resume).
 extern u8 trap_pivot_live;
 void trap_pivot_place(u8 seed) BANKED;
 void trap_pivot_tick(u8 i) BANKED;
-void trap_pivot_resume_art(void) BANKED;
+// The Pack-screen return: the pivot's rail art, and trap_fault_resume.
+void trap_set_piece_resume(void) BANKED;
 
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \

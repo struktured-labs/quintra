@@ -26,12 +26,16 @@ RS = addr("_run_state")
 RS_BOSSES = 11
 SEED = 0xCAFE1234
 KIND_MASK, KIND_FAULT = 0xB0, 0x90
-WARN_MIN = 48
+WARN_MIN = 64      # the code's floor; the design asks for 48
 ROOM_A = (6, 5)     # stage index 6 (Golden Temple), cell 5
 ROOM_B = (6, 11)    # stage index 6, cell 11 (with wall spikes)
 ORIGIN_X, ORIGIN_Y = addr("_room_bg_origin_x"), addr("_room_bg_origin_y")
 WORLD_W, WORLD_H = addr("_room_world_width"), addr("_room_world_height")
-PLAIN = {BGT_FLOOR, BGT_FLOOR2, BGT_FLOOR3}
+# BGT_FLOOR2 is also a press plate, an ice bridge and a pivot centre, with
+# their own colours: the fault leaves it alone.
+PLAIN = {BGT_FLOOR, BGT_FLOOR3}
+SCREEN = addr("_loop_current_screen")
+SCREEN_ROOM, SCREEN_INVENTORY = 5, 9
 
 sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
 out = Path("builds") / f"trap-fault-{sha[:8]}"
@@ -149,6 +153,11 @@ def room_a():
         sx, sy = floor_spot(pb, avoid=row)
         ready_hero(pb, sx, sy)
         cells = lane_cells(pb, row)
+        w, _ = dims(pb)
+        others = [(x, y) for y in (row, row + 1) for x in range(w)
+                  if world_tile(pb, x, y) not in PLAIN]
+        others_before = [vram(pb, *c) for c in others]
+        others_changed = set()
         crawl, amber_seen, erupt_at = 0, set(), None
         band, cols = [], []
         for frame in range(400):
@@ -157,6 +166,9 @@ def room_a():
             if frame % 2 == 0:
                 gif.append(pb.screen.image.copy())
             f = fault(pb)
+            for c, v in zip(others, others_before):
+                if vram(pb, *c) != v:
+                    others_changed.add(c)
             if f["phase"] == 1:
                 crawl += 1
                 for c in cells:
@@ -183,13 +195,46 @@ def room_a():
                       hp=pb.memory[PL + 2], store_same=store(pb) == before,
                       reverted=all(v == (world_tile(pb, *c), BGPAL_FLOOR)
                                    for c, v in zip(cells, after_vram)),
-                      phase=fault(pb)["phase"])
+                      phase=fault(pb)["phase"], other_cells=len(others),
+                      others_changed=sorted(others_changed))
         records.append(record)
         assert record["crawl_frames"] >= WARN_MIN, record
         assert record["amber"] == record["cells"], record
         assert len(cols) == 2 and cols[1] - cols[0] == 1, record
         assert record["hp"] == 20 and record["store_same"], record
         assert record["reverted"] and record["phase"] == 0, record
+        # Walls, props and BGT_FLOOR2 cells (press plates) keep their look.
+        assert not record["others_changed"], record
+
+        # 1b. The Pack screen mid-crawl: its redraw wipes the amber, so the
+        # event goes back to idle rather than erupt unwarned.
+        ready_hero(pb, hx, hy)
+        for _ in range(10):
+            pb.tick()
+            hold(pb, hx, hy)
+        trigger(pb)
+        for _ in range(40):
+            pb.tick()
+            hold(pb, hx, hy)
+        mid = fault(pb)
+        pb.button_press("start"); pb.tick(8); pb.button_release("start")
+        pb.tick(40)
+        opened = pb.memory[SCREEN]
+        pb.button_press("b"); pb.tick(8); pb.button_release("b")
+        for _ in range(40):
+            pb.tick()
+            hold(pb, hx, hy)
+        back = fault(pb)
+        record = dict(case="pack-resume", mid=mid, opened=opened,
+                      screen=pb.memory[SCREEN], back=back,
+                      lane_clean=all(vram(pb, *c) == (world_tile(pb, *c), BGPAL_FLOOR)
+                                     for c in lane_cells(pb, mid["row"])),
+                      hp=pb.memory[PL + 2])
+        records.append(record)
+        assert mid["phase"] == 1 and opened == SCREEN_INVENTORY, record
+        assert record["screen"] == SCREEN_ROOM and back["phase"] == 0, record
+        assert back["timer"] > 60 and record["lane_clean"], record
+        assert record["hp"] == 20, record
 
         # 2. Stand in the lane: one heart, knocked out, one hit per event.
         ready_hero(pb, hx, hy)
@@ -255,9 +300,8 @@ def none_where_barred():
         generated_room(stage, seed=SEED, local_room=cell, probe=probe)
     # The post-win descent repeats the themes as bosses_beaten % 9: 12 is
     # Frost Vault again, 13 Toxic Mire, both at stage 8. Force the count
-    # only while trap_prepare_room rolls (stage-6 cells, walked in as
-    # usual), and compare: none at 12, and some at 13, so the guard, not
-    # luck, keeps Frost clear.
+    # from trap_prepare_room's entry, in stage-8 cells walked in as usual:
+    # none at 12, some at 13.
     import re
     full = int(re.search(r"DEF _trap_prepare_room 0x([0-9A-Fa-f]+)",
                          ROM.with_suffix(".noi").read_text()).group(1), 16)
@@ -288,6 +332,11 @@ def none_where_barred():
     record = dict(case="barred", rooms=rooms)
     records.append(record)
     assert not any(len(r) == 4 and r[3] is True for r in rooms), record
+    # Rooms with traps were really built at 12 (not every entry failing),
+    # and the descent does roll fault lines (13). The two counts use
+    # different trap_hash rolls, so the mutation run (theme test removed:
+    # 4 fault lines at 12) is what shows the guard is the cause.
+    assert seen[12][0] >= 12 and seen[12][1] >= 4, record
     assert descent[12] == 0 and descent[13] >= 1, record
 
 
