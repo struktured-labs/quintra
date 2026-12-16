@@ -4,16 +4,44 @@
 #include <gb/gb.h>
 #include "core/types.h"
 
-/* Upload the sanctum dragon and write its tile ids into room_tilemap.
-   Call before room_draw_tilemap. Attributes are stamped afterwards. */
+// Hexa Dragmar's 31x31 sanctum background (#1300 step 4). See hexa_bg.c.
+
+#define HEXA_BG_LIMBS 6        // the five class limbs, then the tail (5)
+#define HEXA_POSE_IDLE 0
+#define HEXA_POSE_TELEGRAPH 1
+#define HEXA_POSE_ATTACK 2
+#define HEXA_COIL_MAX 4        // segments lit in one wave
+#define HEXA_COIL_OFF 0
+#define HEXA_COIL_WARN 1
+#define HEXA_COIL_HOT 2
+
+/* Collision proxies (every cell floor) and a fresh pose/coil state. Call
+   before room_draw_tilemap. */
 void hexa_bg_prepare(void) BANKED;
-/* Full attribute, palette, and core-tile pass. spotlight is 0..4 or 0xFF. */
+/* The whole 31x31 map and its attributes, idle art (hexa_bg_stamp). */
+void hexa_bg_paint(void) BANKED;
+/* After room_draw_tilemap, on entry and every resume: the whole map, tile
+   data (both VRAM banks) and palettes; the live poses and coil wave are laid
+   down again over the next frames. */
 void hexa_bg_stamp(u8 spotlight, u8 phase) BANKED;
-/* Recolor only the sockets that changed, plus the core. */
-void hexa_bg_retint(u8 previous, u8 next, u8 phase) BANKED;
-/* Swap the 2x2 core between sealed, open, and phase-2 iris. */
+/* The heart's colours for a phase; blink dims them. */
 void hexa_bg_set_phase(u8 phase, u8 spotlight) BANKED;
-/* Heartbeat: dim=1 uses body palette 5, dim=0 restores palette 6. */
 void hexa_bg_core_blink(u8 dim) BANKED;
+/* Ask for a limb's pose; the tick swaps it in within its cell budget. */
+void hexa_bg_pose(u8 limb, u8 pose) BANKED;
+/* The pose on screen, 0xFF while it is being rewritten. */
+u8 hexa_bg_pose_shown(u8 limb) BANKED;
+/* Coil hazards: segs is HEXA_COIL_MAX segment ids (0 unused). start warns
+   (a flash), hot lights them, end puts them back. */
+void hexa_bg_coil_start(const u8 *segs) BANKED;
+void hexa_bg_coil_hot(void) BANKED;
+void hexa_bg_coil_end(void) BANKED;
+/* The wave's state once fully drawn, 0xFF while it is being painted. */
+u8 hexa_bg_coil_state(void) BANKED;
+/* 1 when world cell (tx, ty) is part of a hot, fully drawn wave. */
+u8 hexa_bg_coil_hits(u8 tx, u8 ty) BANKED;
+/* Once a frame while the sanctum is up: the warning flash, then pose and
+   coil cells within the frame's cell budget. */
+void hexa_bg_tick(void) BANKED;
 
 #endif

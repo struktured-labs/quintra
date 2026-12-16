@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 17   // pinned where autobank kept it before #1300 step 4 freed bank 15 (the floor check)
 /* Appended OAM for the bank-25 specialists: the 32x32 basilisk bodies, the
    32x32 bomb burst, and fuse/wind-up blast-edge markers. Split from
    enemy_new_ai.c (bank 25 is full); the AI state it reads is shared through
