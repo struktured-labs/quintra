@@ -13,7 +13,7 @@ Checks, on real generated Shadow Keep and later rooms:
   - the pull: a hero standing in reach is drawn toward the centre at half
     their walking rate; nothing pulls while the seal rests;
   - escape: walking away during the pull always gains ground, even at the
-    lowest SPD (1);
+    lowest SPD (1) and under Slow; Stop suspends the pull;
   - the centre costs one heart and flings the hero out of the core; with
     one heart left it kills;
   - never in the Frost Vault or Toxic Mire (before Shadow Keep).
@@ -40,6 +40,8 @@ FLOORS = (1, 19, 20)
 REST, WARN, PULL = 0, 1, 2
 PULL_TILES, CORE_PX = 5, 4
 TS = addr("_trap_sink")
+SKIND, STICKS = addr("_player_status_kind"), addr("_player_status_ticks")
+Q_SLOW, Q_STOP = 3, 4   # status.h enum
 # (stage, seed, cell) of real generated rooms with a seal (found by sweeping
 # generated_room over stages 3..8 and three seeds; none below stage 5).
 KEEP_ROOM = (5, 0xCAFE1234, 6)
@@ -262,9 +264,11 @@ def beat_pull_escape_hurt():
             grab(pb)
             step(pb, 3)
 
-        # Escape: walking away gains ground during the pull, even at SPD 1.
+        # Escape: walking away gains ground during the pull, at the hero's
+        # SPD, at SPD 1, and under Slow (which masks the D-pad every other
+        # frame instead of lowering SPD).
         button = {(1, 0): "right", (-1, 0): "left", (0, 1): "down", (0, -1): "up"}[(dx, dy)]
-        for slow in (spd, 1):
+        for slow, status in ((spd, 0), (1, 0), (spd, Q_SLOW), (1, Q_SLOW)):
             assert wait_phase(pb, REST) and wait_phase(pb, PULL)
             pb.memory[PL + 7] = slow
             pb.memory[PL + 15] = 0
@@ -273,16 +277,32 @@ def beat_pull_escape_hurt():
             start = feet_px(pb)
             pb.button_press(button)
             for f in range(90):
+                pb.memory[SKIND] = status
+                pb.memory[STICKS] = 40 if status else 0
                 step(pb)
-                if slow == spd and f % 3 == 0:
+                if slow == spd and not status and f % 3 == 0:
                     grab(pb)
             pb.button_release(button)
+            pb.memory[SKIND] = pb.memory[STICKS] = 0
             end = feet_px(pb)
             gained = (end[0] - start[0]) * dx + (end[1] - start[1]) * dy
-            rec.setdefault("escape", []).append(dict(spd=slow, gained=gained,
+            rec.setdefault("escape", []).append(dict(spd=slow, status=status, gained=gained,
                                                      still_pull=sink(pb)["phase"] == PULL))
             assert gained > 0, rec
             pb.memory[PL + 7] = spd
+
+        # Stop takes the D-pad away: the seal lets go while it lasts.
+        assert wait_phase(pb, REST) and wait_phase(pb, PULL)
+        pb.memory[PL + 15] = 0
+        park_feet(pb, cx + dx * near, cy + dy * near)
+        before = feet_px(pb)
+        for _ in range(30):
+            pb.memory[SKIND] = Q_STOP
+            pb.memory[STICKS] = 40
+            step(pb)
+        pb.memory[SKIND] = pb.memory[STICKS] = 0
+        rec["stop"] = dict(before=before, after=feet_px(pb))
+        assert feet_px(pb) == before, rec
 
         # The centre: one heart, then flung clear of the core.
         assert wait_phase(pb, PULL)

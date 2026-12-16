@@ -1271,6 +1271,9 @@ static screen_id_t room_apply_foyer_warp(void) {
     secret_door_x = secret_door_y = 0xFF;
     secret_door_x2 = secret_door_y2 = 0xFF;
     puzzle_prepare_room_role();
+    // The foyer never has a Rift Sink; drop the seal of the room the Hand
+    // pulled the hero out of (#1380).
+    trap_sink.x = 0;
     room_draw_tilemap();
     place_player_sprite();
     hud_redraw_all();

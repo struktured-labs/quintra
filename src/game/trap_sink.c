@@ -8,14 +8,18 @@
 //          the centre costs a heart and flings the hero clear
 //                                                      SINK_PULL_PASSES
 // The pull always loses to walking: it moves the hero half as fast as the
-// hero's own effective SPD on each axis, slowed or not, and never during a
-// dash or i-frames (a hit, a knockback, the fling). It reaches
+// hero's own walking rate on each axis (effective SPD, halved again under
+// Slow, whose input mask halves the walk), and never during a dash, Stop or
+// i-frames (a hit, a knockback, the fling). It reaches
 // SINK_PULL_TILES from the centre, and the seal sits further than that from
 // every door and from where the hero arrives.
 //
 // Placement comes from the run seed and the dungeon cell (trap_seed with
-// TRAP_SALT_SINK_*), after the room's terrain, so a revisit or a Continue
-// rebuilds the same seal without touching procgen's RNG stream.
+// TRAP_SALT_SINK_*), after the room's terrain, without touching procgen's
+// RNG stream. The site also keeps clear of where the hero arrives and of
+// the live enemies, as magma swells do, so a Continue (same door, same
+// spawns) rebuilds the same seal; a revisit through another door or after
+// the room is cleared can place it elsewhere or not at all.
 //
 // Tiles: BGT_SINK..BGT_SINK+3 (see tiles.h), four bank-1 tiles drawn in the
 // stage's crystal palette. trap_sink.c uploads a frame of art to them when
@@ -268,8 +272,10 @@ static u8 pull(void) {
     i16 dx, dy;
     u8 adx, ady, spd;
     // A hit, a knockback, the fling and a dash all carry i-frames or the
-    // dash timer: the seal lets go for them.
-    if (player.iframes || room_dash_timer) return 0;
+    // dash timer: the seal lets go for them. Stop takes the D-pad away, so
+    // it lets go then too.
+    if (player.iframes || room_dash_timer
+        || player_status_kind == QSTATUS_STOP) return 0;
     // From the feet to the centre of the seal.
     dx = (i16)((((u16)trap_sink.x - 1) << 3) + 8) - (i16)(player.x + 8);
     dy = (i16)(((u16)trap_sink.y << 3) + 8) - (i16)(player.y + 12);
@@ -287,6 +293,9 @@ static u8 pull(void) {
     }
     spd = STATUS_PLAYER_SPD_MODIFIED()
         ? status_player_effective_stat(QSTATUS_STAT_SPD) : player.spd;
+    // Slow masks the D-pad on every other frame (status_player_filter_input),
+    // halving the walk without touching SPD: halve the pull to match.
+    if (player_status_kind == QSTATUS_SLOW) spd = (u8)(spd >> 1);
     trap_sink.acc = (u8)(trap_sink.acc + spd);
     if (trap_sink.acc < SINK_PULL_ACC) return 0;
     trap_sink.acc = (u8)(trap_sink.acc - SINK_PULL_ACC);

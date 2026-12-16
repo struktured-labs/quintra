@@ -20,15 +20,17 @@
 #define SINK_PULL_PASSES 120
 // The first warning comes this many passes after entry.
 #define SINK_FIRST_PASSES 120
-// Art frames flip every this many passes while warning or pulling.
-#define SINK_FRAME_PASSES   6
+// Art frames flip every 8 passes while warning or pulling (trap_sink.c
+// shifts the timer by 3, so this must stay 8).
+#define SINK_FRAME_PASSES   8
 
 // The pull reaches this many tiles from the seal's centre (Chebyshev, at
 // the hero's feet). Doors and the hero's arrival keep further away.
 #define SINK_PULL_TILES     5
 // The pull moves the hero one pixel on each axis per SINK_PULL_ACC of
 // accumulated effective SPD: half the hero's own walking rate, so walking
-// against it always wins, even slowed (SPD is fifths of a pixel a frame).
+// against it always wins (SPD is fifths of a pixel a frame). Under Slow it
+// is halved again; under Stop there is none.
 #define SINK_PULL_ACC      10
 // The hurting core: the feet within this many pixels of the centre.
 #define SINK_CORE_PX        4
@@ -36,9 +38,10 @@
 // The seal's state, five bytes of WRAM (the stack reserve allows it; the
 // reach_queue tail at 668 is read by the arena code outside boss rooms, so
 // it cannot be borrowed). x is the seal's top-left tile + 1, 0 when the
-// room has none: trap_sink_prepare clears it on every room build (all three
-// build paths call stage_event_prepare_room), so the room frame's one-byte
-// test never sees a stale seal.
+// room has none: trap_floor_prepare clears it on every room build (the
+// three door/portal build paths call stage_event_prepare_room), so the room frame's one-byte
+// test never sees a stale seal. The Vault Hand's foyer warp builds a room
+// without it and clears the seal itself (room.c).
 // Playtest contract (scripts/test_trap_rift_sink.py reads _trap_sink).
 typedef struct {
     u8 x;       // top-left tile + 1; 0 = no seal
