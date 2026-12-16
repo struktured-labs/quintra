@@ -303,3 +303,34 @@ void trap_holes_tick(u8 feet_tile, u8 painted) BANKED {
         painted = 1;
     }
 }
+
+// ---- Bodies and pits (called from trap_hazards.c, spawn, casters, AI) ----
+
+u8 trap_body_over_pit(i16 x, i16 y) BANKED {
+    return room_tile_at_px(x + 2, y + 8) == BGT_PIT
+        || room_tile_at_px(x + 13, y + 8) == BGT_PIT
+        || room_tile_at_px(x + 2, y + 15) == BGT_PIT
+        || room_tile_at_px(x + 13, y + 15) == BGT_PIT;
+}
+
+// room_stumble_off_hazard's four-way step, which also refuses a moving hole
+// cell (#1379, it may open). For trap_hazards.c's climb_out; kept out of
+// room_collision.c (bank 35) and trap_hazards.c, both near full.
+void trap_holes_stumble_off(void) BANKED {
+    static const i8 dx[4] = { 0, 8, 0, -8 };
+    static const i8 dy[4] = { -8, 0, 8, 0 };
+    u8 i;
+    for (i = 0; i < 4; ++i) {
+        ppos_t nx = (ppos_t)(player.x + dx[i]);
+        ppos_t ny = (ppos_t)(player.y + dy[i]);
+        u8 t = room_tile_at_px(nx + 8, ny + 12);
+        if (t == BGT_SPIKES || t == BGT_VOID || t == BGT_PIT
+            || (u8)(t - BGT_CRUMBLE) <= (u8)(BGT_HATCH_WARN - BGT_CRUMBLE))
+            continue;
+        if (room_player_push_clear(nx, ny)) {
+            player.x = nx;
+            player.y = ny;
+            return;
+        }
+    }
+}

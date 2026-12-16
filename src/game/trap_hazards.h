@@ -81,6 +81,7 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 // corners. The hero's pose test (room_player_position_clear) lets a body
 // hang out over a pit, because the hero may step in and fall; a monster
 // using that test must not (spawn repair, caster blinks, ground walking).
+// Defined in trap_holes.c (bank 47): trap_hazards.c's bank is near full.
 u8 trap_body_over_pit(i16 x, i16 y) BANKED;
 
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).

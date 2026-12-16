@@ -52,4 +52,8 @@ void trap_holes_place(u8 stage, u8 want, u8 field_seed, u8 cell_seed) BANKED;
 // none when `painted` (a wall trap already waited for VBlank this pass).
 void trap_holes_tick(u8 feet_tile, u8 painted) BANKED;
 
+// trap_hazards.c's climb_out: a four-way step off a hazard that, unlike
+// room_stumble_off_hazard, also refuses a moving cell.
+void trap_holes_stumble_off(void) BANKED;
+
 #endif
