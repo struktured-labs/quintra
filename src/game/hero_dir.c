@@ -17,23 +17,38 @@ static u8 hero_dir_rank(u8 profile, u8 view) {
     return view == HERO_VIEW_DOWN ? 0 : 1;
 }
 
+// Solmar's pose: his side view (rank 1, mirrored west) and back view (rank 2)
+// sit in his attack hero's extra-view slots (solmar_art_load); the front is
+// rank 0. Only the walk bands turn: his Convergence form, hurt and claim keep
+// the front view, unflipped.
+static u16 solmar_pose(u8 band, u8 class_id, u8 directional, u8 west) {
+    u8 rank = 0;
+    u8 side = 0;
+    if (directional && band != SPR_CLASS_ASCENDED_BASE) {
+        if (player.facing == FACE_N) rank = 2;
+        else if (player.facing != FACE_S) rank = 1, side = 1;
+    }
+    return (u16)((u16)(side & west) << 8) | (u16)((u16)side << 9)
+        | (u8)(band + (u8)(hero_dir_slot(class_id, rank) * SPR_CLASS_STRIDE));
+}
+
 u16 hero_pose(u8 band) BANKED {
     u8 class_id = (player.class_id < 5) ? player.class_id : 0;
     u8 bit = (u8)(1u << class_id);
-    // Solmar (#1302) draws front-first like Wolfkin whatever attack he
-    // carries: his side and back walk views sit in the attack hero's rank 1
-    // and 2 slots (solmar_art_load).
-    u8 profile = (!PLAYER_IS_SOLMAR && (bit & HERO_PROFILE_MASK)) ? 1 : 0;
+    u8 profile = (bit & HERO_PROFILE_MASK) ? 1 : 0;
     u8 west = player.facing == FACE_W;
-    // Solmar's Convergence form has its front view only (#1302): it stays
-    // on his native slot, unflipped, like hurt and claim.
     u8 directional = band == SPR_CLASS_WALK_A_BASE
         || band == SPR_CLASS_WALK_B_BASE
-        || (band == SPR_CLASS_ASCENDED_BASE && !PLAYER_IS_SOLMAR)
+        || band == SPR_CLASS_ASCENDED_BASE
         || (band == SPR_CLASS_BASE && !room_major_reward_pending);
     u8 rank = 0;
     u8 flip;
     u8 side = 0;
+    // Solmar (#1302) draws front-first whatever attack he carries; his own
+    // function, so the five heroes' path is exactly what it was (the
+    // balance-bot contracts are sensitive to its cycle count).
+    if (PLAYER_IS_SOLMAR)
+        return solmar_pose(band, class_id, directional, west);
     if (directional) {
         u8 view = player.facing == FACE_N ? HERO_VIEW_UP
             : player.facing == FACE_S ? HERO_VIEW_DOWN : HERO_VIEW_SIDE;
