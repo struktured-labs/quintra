@@ -125,6 +125,15 @@ def main():
               f"heart: phase {pb.memory[PHASE]} colours {heart}")
 
         # Crow: the cells of the crow head's box use the yellow palette 3.
+        # Read VRAM with the crow shown idle: its poses repaint part of the
+        # head (hexa_bg.c; pose_have at reach_queue + 614, the limb being
+        # rewritten at + 626).
+        rq = addr("_reach_queue")
+        for _ in range(600):
+            if pb.memory[rq + 614 + 2] == 0 and pb.memory[rq + 626] != 2:
+                break
+            hold_safe(pb)
+            pb.tick()
         cx, cy = CROW[0] // 8, CROW[1] // 8
         box = [(x, y) for y in range(cy - 2, cy + 2) for x in range(cx - 2, cx + 2)]
         yellow = sum(1 for (x, y) in box if MAP_ATTR[y * N + x] & 7 == 3)
