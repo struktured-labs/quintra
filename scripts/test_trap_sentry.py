@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live-ROM contract for the Glare Sentry hazard (#1377).
 
-A seeded Ember Depths room carries one sentry: a 2x2 stone dome whose eye
+A seeded Golden Temple room carries one sentry: a 2x2 stone dome whose eye
 sweeps a cone round the room. When the hero stands in the cone, in range and
 in clear sight, it locks and flashes for a 48-frame telegraph, fires one
 bolt along the aim it froze at lock, then rests before sweeping again.
@@ -32,7 +32,7 @@ from test_stage_events import EN, PL, addr, put16, world_tile, TM, EXT, BOTTOM, 
 import json
 
 SEED = 0xCAFE1234
-ROOM = (2, 8)                 # Ember Depths: one sentry at (20, 24)
+ROOM = (6, 16)                # Golden Temple: one sentry at (20, 24)
 FROST_CELLS = (2, 3, 4, 5)
 REACH = addr("_reach_queue")
 S = REACH + 627
