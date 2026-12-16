@@ -1270,10 +1270,6 @@ static screen_id_t room_apply_foyer_warp(void) {
     room_respawn_bypass = 1;
     procgen_generate_current_room();
     room_respawn_bypass = 0;
-    // The foyer is rebuilt without trap_prepare_room: drop the old room's
-    // traps, or a hole cell's beat would repaint the foyer's floor (#1379).
-    trap_pit_count = trap_wall_count = 0;
-    trap_holes.count = 0;
     // #1156: author the foyer's own puzzle state, as a door entry does.
     // Without this the foyer kept the room the Hand pulled the hero out of
     // (a locked Sun Lattice: amber doors, its kind blocking the foyer's

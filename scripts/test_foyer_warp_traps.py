@@ -86,6 +86,7 @@ def banked(sym):
 PEND_LIVE = opt_addr("_trap_pend_live")
 PIVOT_LIVE = opt_addr("_trap_pivot_live")
 SENTRY_COUNT = opt_addr("_trap_sentry_count")
+HOLES = opt_addr("_trap_holes")
 SINK = opt_addr("_trap_sink")
 OAM_TOP = opt_addr("_entity_oam_top")   # with the pendulum (#1375)
 SHADOW_OAM = addr("_shadow_OAM")
@@ -102,6 +103,11 @@ def slot_kinds(pb):
 
 def magma(pb):
     return pb.memory[MAGMA_COUNT] if has("_trap_magma_prepare") else 0
+
+
+def holes(pb):
+    """Pit fields' moving cells (#1379): trap_holes_t.count, after 3 x 4."""
+    return pb.memory[HOLES + 12] if HOLES is not None else 0
 
 
 def drift_live(pb):
@@ -128,6 +134,7 @@ KINDS = {
     "sentry": ("_trap_sentry_tick", lambda pb: pb.memory[SENTRY_COUNT] > 0),
     "rift sink": ("_trap_sink_tick", lambda pb: pb.memory[SINK] != 0),
     "drift lanes": ("_trap_drift_prepare", drift_live),
+    "pit fields": ("_trap_holes_place", lambda pb: holes(pb) > 0),
 }
 
 # Real generated rooms (stage index, seed, local cell), mostly the hazard
@@ -148,6 +155,7 @@ ROOMS = [
     (2, SEED, 8),          # a Glare Sentry
     (6, SEED, 16),         # the Rift Sink
     (6, SEED, 11),         # pits, wall spikes, fault lines and thorns together
+    (4, 0xCAFE1234, 5),    # pit fields with crumble cells (test_trap_pit_fields)
 ]
 ROOMS = list(dict.fromkeys(ROOMS))
 
@@ -163,13 +171,14 @@ MODULES = {
     "trap_sentry.c": ("sentry",),
     "trap_sink.c": ("rift sink",),
     "trap_drift.c": ("drift lanes",),
+    "trap_holes.c": ("pit fields",),
 }
 
 # Everything a live hazard runs in a room pass; none may run in the foyer.
 TICKS = ("_trap_room_tick", "_trap_magma_tick", "_trap_wheel_tick",
          "_trap_thorn_tick", "_trap_sink_tick", "_trap_drift_tick",
          "_trap_sentry_tick", "_trap_sentry_draw", "_trap_pendulum_tick",
-         "_trap_pivot_tick", "_trap_fault_tick")
+         "_trap_pivot_tick", "_trap_fault_tick", "_trap_holes_tick")
 
 
 def live_state(pb):
@@ -189,6 +198,8 @@ def live_state(pb):
         out["sink"] = pb.memory[SINK]
     if has("_trap_drift_prepare"):
         out["drift"] = pb.memory[DRIFT_STATE] & DRIFT_LIVE
+    if HOLES is not None:
+        out["hole cells"] = holes(pb)
     return {k: v for k, v in out.items() if v}
 
 

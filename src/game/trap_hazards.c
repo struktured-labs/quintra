@@ -990,6 +990,7 @@ void trap_reset_room(void) BANKED {
     entity_oam_top = 40;
     trap_sentry_count = 0;
     trap_sink.x = 0;          // the Rift Sink's seal: its own WRAM byte
+    trap_holes.count = 0;     // pit fields' moving cells (#1379): own WRAM
     // The rest live in reach_queue bytes a boss arena owns (spawn_reach.h),
     // as trap_prepare_room knows: a boss room never has these hazards, so
     // never write them there. (The foyer is never a boss room today:
