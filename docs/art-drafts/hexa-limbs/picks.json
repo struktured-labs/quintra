@@ -1,0 +1,8 @@
+{
+ "wolf":   {"telegraph": "r2_wolf_telegraph_0",   "attack": "r1_wolf_attack_0"},
+ "crow":   {"telegraph": "r3_crow_telegraph_1",   "attack": "r1_crow_attack_0"},
+ "wasp":   {"telegraph": "r2_wasp_telegraph_0",   "attack": "r2_wasp_attack_0"},
+ "lizard": {"telegraph": "r1_lizard_telegraph_0", "attack": "r1_lizard_attack_0"},
+ "fish":   {"telegraph": "r1_fish_telegraph_0",   "attack": "r1_fish_attack_0"},
+ "tail":   {"telegraph": "r1_tail_telegraph_0",   "attack": "r1_tail_attack_0"}
+}

@@ -1,0 +1,60 @@
+{
+ "wolf": {
+  "r1_wolf_telegraph_0": {
+   "score": 3.8,
+   "critique": "Flattened ears and a snarling mouth with a pink tongue read well as a wind-up, but the jagged mane fringe on the left is noisy. The wide-open mouth also looks too much like the bite itself. Fix: keep the mouth closer to a clenched toothy grin and pull the head back a few pixels so the bite has somewhere to go. / A clear, appealing open-mouth wind-up, but the huge dark mouth weakens the toothy underbite, so define the lower jaw/teeth more crisply."
+  },
+  "r2_wolf_telegraph_0": {
+   "score": 4.25,
+   "critique": "This is the strongest wind-up: the pink tongue and white fangs contrast well and stay readable at 1x. The face is crowded, though, and the underbite has turned into an open roar, which loses the cheeky pup. Fix: show the lower fangs jutting up over the lip and drop 2-3 stray pixels from the mane. / The best cheeky scrappy-pup telegraph with a strong readable yell at 1x; just clean a few tiny brow/muzzle pixels so the face stays sharp."
+  },
+  "r3_wolf_telegraph_0": {
+   "score": 3.0,
+   "critique": "Squashing the head sideways is a good wind-up idea, but it turns the head into a wide orange smear. The eyes and mouth get lost and the snout is a broken little block. Fix: keep the squash but restore a clear dark eye and a solid snout outline, and widen the tongue so the face still reads at 1x. / The low squashed snarl reads as a warning but loses some cute wolf-pup charm, so raise the ears/brow and simplify the mouth silhouette."
+  },
+  "r3_wolf_telegraph_1": {
+   "score": 3.3,
+   "critique": "With no pink tongue and a pale mouth, the wind-up is hard to tell from idle at 1x, and the speckled mane and snout edge look messy. Fix: add the pink mouth interior or a bright fang highlight, and clean up the scattered dark pixels around the eyes and snout. / A nice fierce snarl that still feels like the same head, but it is less obviously a wind-up than A or B, so exaggerate the open jaw or add a clearer held-back coil."
+  },
+  "r1_wolf_attack_0": {
+   "score": 4.0,
+   "critique": "It is clearly the idle wolf with its grin turned into an open chomp, but it sits in almost the same spot as idle and opens its mouth less than the telegraphs do, so at 1x it barely reads as the strike. Fix: shove the head 4-6 px forward toward the player, open the jaw wider than any telegraph, and add a small bite or motion streak. / The lunge reads clearly as an attack and keeps the cheeky wolf identity, but pushing the snout/jaw farther forward would make the bite feel more forceful."
+  }
+ },
+ "crow": {
+  "r2_crow_telegraph_0": {
+   "score": 2.95,
+   "critique": "The raised head and spiky crest read as a wind-up, but there are stray red and blue specks at the crest, beak tip and neck, and a loose yellow pixel hangs under the beak; remove them, join the beak into one shape, and narrow the eye into a smug squint. / The raised crest gives a wind-up feel, but the face gets busy and less crow-like at 1x; simplify the crest/mask shapes and keep the gold beak silhouette closer to idle."
+  },
+  "r3_crow_telegraph_0": {
+   "score": 3.55,
+   "critique": "The tall rear-back and big crest flare make the clearest warning at 1x, but the blue specks on the neck and the gap in the beak look broken, and the oversized crest moves away from idle's silhouette; remove the specks, close the beak, and cut the crest back by about two spikes. / This is the clearest telegraph, with a smug lifted head and readable beak, though the beak hook could be shortened slightly to keep it cuter and closer to the idle head."
+  },
+  "r3_crow_telegraph_1": {
+   "score": 3.7,
+   "critique": "This is the cleanest and cutest telegraph, but at 1x it sits close to idle; tilt the head back more, open the beak slightly or add a sly half-lidded eye so the warning shows. / The expression and colours stay on-model, but the pose change is a little small at 1x; push the head farther back/up or exaggerate the crest to make the warning read faster."
+  },
+  "r1_crow_attack_0": {
+   "score": 4.05,
+   "critique": "The wide-open gold beak with the red mouth reads as a smug cackle-snap, but the head barely moves from idle and the lower beak tapers into thin broken lines; push the head forward and down 3-4 px into a lunge and thicken the lower beak into a solid wedge. / The wide snapping beak reads very clearly as an attack while staying recognizable, though cleaning the inner mouth pixels would make the open-beak shape sharper."
+  }
+ },
+ "wasp": {
+  "r2_wasp_telegraph_0": {
+   "score": 3.9,
+   "critique": "It is the same head with the antennae raised and angry brows, but at 1x it looks almost the same as idle. Pull the head back or squash it, widen the eyes, and add a stinger flash or motion ticks so the wind-up reads at real size. / Strong, readable wind-up with raised twitchy antennae and the same cute wasp face; push the crouch or add a tiny vibration mark if you want it to warn even harder at 1x."
+  },
+  "r2_wasp_attack_0": {
+   "score": 3.75,
+   "critique": "The forward lunge with the stinger works, but the yellow stinger line is thin and detached and the face is squeezed. Make the stinger thicker, connect it to the body, and keep both eyes fully visible. / This keeps the buzzy wasp identity well and reads as a lunge, but the low yellow strike shape gets a little thin at 1x, so thicken or shorten it to avoid looking like a stray pixel trail."
+  },
+  "r3_wasp_attack_0": {
+   "score": 2.0,
+   "critique": "This is a broken yellow-and-orange blob with no face, stripes or antennae, and it smears over the dragon body. Redraw it from the idle line art as a lunge or sting with the eyes and stripes kept. / The big yellow burst reads clearly as an attack, but it hides the eyes, stripes, and antennae too much, so leave part of the wasp face or striped body visible around the blast."
+  },
+  "r3_wasp_attack_1": {
+   "score": 2.0,
+   "critique": "It is the same broken blob as B, with mottled orange and brown edges and stray dark specks, and the wasp is unrecognizable. Throw it out and rebuild it from idle with a clear stinger-jab silhouette. / The attack effect is bold at 1x, but the head becomes mostly a generic explosion shape, so expose the round eye and black-yellow striping more clearly on one side of the impact."
+  }
+ }
+}

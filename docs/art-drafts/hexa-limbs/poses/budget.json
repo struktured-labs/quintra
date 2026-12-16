@@ -1,0 +1,72 @@
+{
+ "body_tiles": 447,
+ "limb_new_unique": 236,
+ "per_limb": {
+  "wolf": {
+   "telegraph": {
+    "new_tiles": 21,
+    "map_cells_changed": 32
+   },
+   "attack": {
+    "new_tiles": 19,
+    "map_cells_changed": 22
+   },
+   "limb_unique_new": 40
+  },
+  "crow": {
+   "telegraph": {
+    "new_tiles": 25,
+    "map_cells_changed": 29
+   },
+   "attack": {
+    "new_tiles": 11,
+    "map_cells_changed": 13
+   },
+   "limb_unique_new": 36
+  },
+  "wasp": {
+   "telegraph": {
+    "new_tiles": 17,
+    "map_cells_changed": 28
+   },
+   "attack": {
+    "new_tiles": 23,
+    "map_cells_changed": 36
+   },
+   "limb_unique_new": 40
+  },
+  "lizard": {
+   "telegraph": {
+    "new_tiles": 19,
+    "map_cells_changed": 21
+   },
+   "attack": {
+    "new_tiles": 21,
+    "map_cells_changed": 21
+   },
+   "limb_unique_new": 40
+  },
+  "fish": {
+   "telegraph": {
+    "new_tiles": 25,
+    "map_cells_changed": 38
+   },
+   "attack": {
+    "new_tiles": 16,
+    "map_cells_changed": 24
+   },
+   "limb_unique_new": 40
+  },
+  "tail": {
+   "telegraph": {
+    "new_tiles": 27,
+    "map_cells_changed": 66
+   },
+   "attack": {
+    "new_tiles": 19,
+    "map_cells_changed": 73
+   },
+   "limb_unique_new": 40
+  }
+ }
+}

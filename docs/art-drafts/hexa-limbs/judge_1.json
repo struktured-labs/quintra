@@ -1,0 +1,110 @@
+{
+ "crow": {
+  "r1_crow_telegraph_0": {
+   "score": 3.25,
+   "critique": "The neck rearing back and the ruffled crest work as a wind-up, but the bright green speck left of the crest and the red specks near the beak and neck look like noise, and the beak shrinks so much the gold barely reads at 1x. Delete the stray pixels and keep the beak at its idle size, tilted back. / Nice tall recoil, but at 1x the beak and face compress and lose some smug crow read; enlarge the gold beak or sharpen the mask/eye silhouette."
+  },
+  "r1_crow_telegraph_1": {
+   "score": 3.1,
+   "critique": "The eye and the mask's eye patch are gone, so the face reads as a blank spiky shape instead of the smug crow. The blue patch at the throat and the red drips under the beak look like errors. Put back the idle eye, maybe as a sly squint, and remove the blue and red stray pixels. / Strong wind-up with a readable pulled-back head and recognizable crow features; clean the neck/body overlap slightly for an even clearer 1x silhouette."
+  },
+  "r1_crow_attack_0": {
+   "score": 4.2,
+   "critique": "The wide gold beak with the pink tongue is clear and on-model, but the head and neck stay exactly in idle position, so at 1x only the beak changes. Lunge the head forward and down by 2-4 px and narrow the eye into a smug squint to show attitude. / Best attack read, with a smug snapping beak that stays clearly on-model; tighten the red mouth pixels and lower beak point to reduce tiny jaggies at 1x."
+  },
+  "r1_crow_attack_1": {
+   "score": 3.8,
+   "critique": "At 1x this is almost the same as ATTACK 0, with only the beak angle a little different, so it adds no motion. Make it the follow-through: neck fully stretched forward, beak snapping shut or mid-peck, and the crest swept back. / The open beak is appealing and on-model, but the overall silhouette is too close to idle at 1x; push the head farther forward or open the beak wider."
+  }
+ },
+ "fish": {
+  "r1_fish_telegraph_0": {
+   "score": 3.8,
+   "critique": "The puckered 'O' mouth with a bubble is a cute wind-up, but it drops the wide smile and at 1x the bubble mostly reads as a dot. Make the cheeks puff out and lean the head back a pixel or two so it reads as inhaling, and clear the stray green specks on the top fin edges. / Cute puffed-cheek wind-up with clear fishy fins, though the big round mouth/bubble could be pushed slightly farther forward to distinguish the warning from a projectile."
+  },
+  "r1_fish_telegraph_1": {
+   "score": 3.8,
+   "critique": "The splayed whiskers add some goofy charge, but this pose is almost a copy of TELEGRAPH 0 and is hard to tell apart at 1x. Make it a clearly different step, such as a bigger bubble, cheeks fully puffed or eyes squeezed shut, and remove the loose green pixels on the left fin and the dangling whisker tip. / The puckered goofy expression fits the fish head, but at 1x it reads a bit busy and close to idle, so enlarge or simplify the central wind-up shape."
+  },
+  "r1_fish_attack_0": {
+   "score": 4.4,
+   "critique": "This is the strongest pose: the big spat-out bubble and wide-open mouth read instantly as an attack even at 1x. The bubble's outline crowds the left fin, so separate them with a one-pixel gap of dark background. / The huge open mouth and bubble shot read strongly as an attack and keep the goofy fish personality, though cleaning the dark mouth outline would make it less cluttered."
+  },
+  "r1_fish_attack_1": {
+   "score": 3.7,
+   "critique": "The huge gaping mouth fits the character, but the flat pale-green blob in the mouth reads as a tongue or a mess rather than a water blast. Shade it with blue highlights or a ring so it looks like water, and remove the stray green speck inside it. / The big blast reads as an attack, but it hides too much of the recognizable face, so keep one eye or whisker more visible around the mouth."
+  }
+ },
+ "lizard": {
+  "r1_lizard_telegraph_0": {
+   "score": 4.05,
+   "critique": "The puffed cheeks around the glowing spark are cute and read clearly as a charge-up, but the toothy grin is gone; show a couple of teeth at the corners of the pursed mouth so it stays the grinning lizard. / The puffed cheeks and little pink charge feel cute and goofy, though the wind-up would read even faster at 1x if the charge were one pixel larger or brighter."
+  },
+  "r1_lizard_telegraph_1": {
+   "score": 3.55,
+   "critique": "The cheeks have swollen into a pale shapeless blob that merges with the snout and barely differs from TELEGRAPH 0 at 1x; outline the cheek bulges in dark green, give the eyes a goofy squint, and make the spark bigger so it reads as the later stage of the wind-up. / This keeps the lizard identity well and the centered charge reads as a warning, but exaggerating the cheek puff or eye squint slightly would separate it more from idle."
+  },
+  "r1_lizard_attack_0": {
+   "score": 4.25,
+   "critique": "A strong toothy open-jaw fire breath that keeps the idle face; tidy the few loose yellow flame pixels near the upper jaw and make the flame a little longer so it reads more clearly at 1x. / The small flame burst is appealing and still feels like the same goofy lizard, but enlarging or extending the flame by a few pixels would make the attack read stronger at 1x."
+  },
+  "r1_lizard_attack_1": {
+   "score": 3.8,
+   "critique": "The wide gape and bigger flame show the attack well, but the lower jaw has stretched into a thin pale outline that breaks the silhouette; thicken the jaw with dark-green shading and fill it so the mouth holds together at 1x. / The wide mouth and flame read very clearly as an attack, but the huge black maw makes it a bit less cute, so keeping a touch more cheek/teeth shape would preserve the friendly lizard feel."
+  }
+ },
+ "tail": {
+  "r1_tail_telegraph_0": {
+   "score": 4.1,
+   "critique": "The coiled tail with the raised, swollen fin reads well as a wind-up and clearly differs from idle at 1x, but the coil's inner scales have speckled, broken outlines; redraw the spiral scales as solid plates with one continuous dark outline. / The coiled wind-up gives the tail a playful springy personality, but the fin is partly crowded/cropped at the bottom so give it a few pixels of breathing room or reduce its height."
+  },
+  "r1_tail_telegraph_1": {
+   "score": 3.75,
+   "critique": "The tighter spiral is too close to TELEGRAPH 0, and the fin is cut off by the bottom of the frame so its flame shape gets lost, while the coil has stray fragmented scale bits; move the fin up so it fits whole and clean up the loose pixels inside the spiral. / The tight curl reads very clearly as a wind-up at 1x and keeps the flame-fin identity, with only minor scale clutter that could be simplified inside the coil."
+  },
+  "r1_tail_attack_0": {
+   "score": 4.05,
+   "critique": "The fin sweeping up and to the right with speed streaks sells a lash, but the tail thins to a broken, stringy neck just before the fin and the streaks look like detached scale shards; thicken that join to idle width and turn the streaks into 2-3 clean arcs. / The sweeping fin and motion streaks read as an attack, but the body-to-fin connection is a little less distinct at 1x, so strengthen the tail segment leading into the fin."
+  },
+  "r1_tail_attack_1": {
+   "score": 3.8,
+   "critique": "The fin's position and shape are almost the same as idle, so at 1x it reads as idle plus a few streaks rather than a strike, and the tail is drawn as thin broken links; push the fin far forward or flare it wide, and keep the tail thickness solid. / This is the clearest lash attack, with a strong flame-fin silhouette and good continuity from idle; just trim or align the lowest motion streak so it feels less like a stray pixel band."
+  }
+ },
+ "wasp": {
+  "r1_wasp_telegraph_0": {
+   "score": 3.75,
+   "critique": "The angry brow and wide-open mandibles work as a wind-up, but the frown shrinks the big round eyes and loses the cuteness. Keep the eyes round with just a small brow tilt, and bend the antennae forward and apart so the change shows at 1x. / The hunched face, raised antennae, and angry eyes make a strong buzzy wind-up, though the face could stay a touch rounder to preserve the idle cuteness."
+  },
+  "r1_wasp_telegraph_1": {
+   "score": 3.7,
+   "critique": "The stiff, straight-up antennae and spread mandibles give the clearest 'about to strike' look at 1x. Let the eyes stay round and add a 1px twitch or kink at the antenna tips so it feels hyper rather than just stern. / The tall twitchy antennae read well as a warning at 1x, but the front-on shape gets a bit stiff, so add more wobble or squash to keep it hyper and cute."
+  },
+  "r1_wasp_attack_0": {
+   "score": 3.3,
+   "critique": "Apart from a tiny 2px dart this is the idle pose, so at 1x it doesn't read as an attack at all. Lunge the head about 3px toward the target, open the mouth, sweep the antennae back, and make the stinger dart bigger (about 4x2 with a clear black-and-yellow tip). / It still looks like the same appealing wasp head, but the attack is mostly just a tiny shot, so exaggerate the lunge, mouth/stinger action, or projectile to read clearly at 1x."
+  },
+  "r1_wasp_attack_1": {
+   "score": 3.45,
+   "critique": "The dart's speed trail helps a little, but the trail pixels are loose specks and the head still matches idle. Join the trail into one solid streak and make this the follow-through frame: head pushed forward, eyes squeezed into happy arcs, antennae flung back. / The pose stays on-model, but the tiny red-yellow attack mark reads like a stray pixel at 1x, so make the projectile or striking motion larger and cleaner."
+  }
+ },
+ "wolf": {
+  "r1_wolf_telegraph_0": {
+   "score": 3.9,
+   "critique": "The flattened ears and narrowed eyes make a clear snarl wind-up that reads at 1x, but the brown streaks above the brow are noisy; cut them to one or two clean brow lines and keep the underbite teeth visible so it stays the cheeky pup instead of a generic angry beast. / Strong cheeky wind-up with a nice nasty grin, but the tongue and lower jaw get a little mushy at 1x, so add a darker separation pixel/line inside the mouth."
+  },
+  "r1_wolf_telegraph_1": {
+   "score": 2.8,
+   "critique": "The squashed head, missing ears and scattered tiger-like stripes make it look like a different animal and turn into mush at 1x; bring back the ear silhouette, remove the stripe speckle, and show the wind-up with a backward lean or a crouch instead of redrawing the face. / The lowered snarl has good intent, but the brow/ear/muzzle cluster is noisy at 1x, so simplify the forehead shapes and exaggerate the crouched wind-up silhouette."
+  },
+  "r1_wolf_attack_0": {
+   "score": 4.2,
+   "critique": "It is clearly the idle head with a wide-open bark, but the silhouette stays where idle is, so at 1x it reads more like a yap than a strike; push the head 3-4px forward toward the player and add a small bite-flash or snap lines. / This reads as the clearest attack with a fierce open bite while staying recognizable, though a couple of mouth-to-neck pixels could be cleaned to keep the jaw shape crisp."
+  },
+  "r1_wolf_attack_1": {
+   "score": 4.2,
+   "critique": "The toothy grin-snap with the underbite fits the scrappy pup best, but it barely differs from ATTACK 0 and idle at 1x; move it forward or tilt it toward the player, and make the jaw shut with the fangs interlocking so the two attack frames are clearly different. / Very cute and on-model, but it feels close to an excited idle rather than an attack, so push the head forward and open the jaw wider for a stronger bite read."
+  }
+ }
+}
