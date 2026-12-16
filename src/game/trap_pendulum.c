@@ -32,6 +32,18 @@ static u8 tile_at(u8 x, u8 y) {
     return room_tile_at_px((i16)x << 3, (i16)y << 3);
 }
 
+// The tile store read directly, as room_tile_at_wide does for a 31x31
+// field (bit 7 is a flag; outside the field is wall). tile_at goes through
+// a cross-bank call there, which made each site try cost ~3k cycles.
+static u8 raw_at(u8 x, u8 y) {
+    if (x >= world_w || y >= world_h) return BGT_WALL;
+    if (y < ROOM_H) {
+        if (x < ROOM_W) return (u8)(room_tilemap[y][x] & 0x7F);
+        return (u8)(room_world_extension[y][x - ROOM_W] & 0x7F);
+    }
+    return (u8)(room_world_bottom[y - ROOM_H][x] & 0x7F);
+}
+
 static void set_raw(u8 x, u8 y, u8 tile) {
     if (y < ROOM_H) {
         if (x < ROOM_W) room_tilemap[y][x] = tile;
@@ -158,7 +170,7 @@ static u8 pend_site_ok(u8 x, u8 y, u8 axis) {
     }
     for (j = y0; j <= y1; ++j)
         for (i = x0; i <= x1; ++i) {
-            if (!plain_floor(tile_at(i, j))) return 0;
+            if (!plain_floor(raw_at(i, j))) return 0;
             if (law_cell(i, j)) return 0;
         }
     // The entity walk (32 slots) and the door scan last: few sites get here.
