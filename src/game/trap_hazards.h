@@ -16,7 +16,12 @@
 #define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_CRACK | 0x08u \
     | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
 
-#define TRAP_PIT_MAX  3
+// A moving hole cell's quarter (BGT_CRUMBLE..BGT_HATCH_WARN, #1379) takes
+// the same flips in the floor palette its art was drawn for.
+#define TRAP_HOLE_ATTR(x, y) ((u8)(BGPAL_FLOOR | 0x08u \
+    | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
+
+#define TRAP_PIT_MAX  3   // #1152's own pits; fields (#1379) add up to 2
 #define TRAP_WALL_MAX 4
 
 #define TRAP_KIND_WALL   0x00
@@ -86,6 +91,10 @@ void trap_slot_box(u8 i, u8 *box) BANKED;
 // the hero's last solid footing and handles a fall when the feet centre
 // (feet_tile) is on a pit. Returns 1 when the fall kills.
 u8 trap_room_tick(u8 feet_tile) BANKED;
+// Drops every room hazard's live state (all of them, not only this file's)
+// without laying new ones: the Vault Hand's foyer warp, a room build that
+// skips the hazards' prepares (#1395). Call it after the build.
+void trap_reset_room(void) BANKED;
 
 // Trap pits are 2x2 holes drawn from one flipped quarter (TRAP_PIT_ATTR).
 // Seam streams run near the frame budget, so a wide-field line gets its
@@ -142,6 +151,9 @@ void trap_pivot_tick(u8 i) BANKED;
 // The Pack-screen return: the pivot's rail art, and trap_fault_resume.
 void trap_set_piece_resume(void) BANKED;
 
+// Monsters keep off pits and live magma through trap_magma.h's
+// trap_monster_step_blocked / trap_monster_floor_blocked (#1415).
+
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \
     || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_HOOK)))
@@ -172,5 +184,7 @@ u8 trap_seed(u8 salt) BANKED;
 #define TRAP_SALT_SINK_PLACE   13
 #define TRAP_SALT_THORN_ROLL   26   // trap_thorn.c (#1383)
 #define TRAP_SALT_THORN_PLACE  27
+#define TRAP_SALT_HOLE_FIELD  14   // trap_holes.c (#1379)
+#define TRAP_SALT_HOLE_CELL   15
 
 #endif

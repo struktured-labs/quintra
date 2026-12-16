@@ -9,6 +9,10 @@
 #   scripts/test_picsean_endurance.sh  power-on Picsean dies to Facet Ram
 #     attrition in a stage-2 Reaper hunt before four wins (#203, lane 2)
 #
+# test_picsean_victory_replay.sh runs as its own CI step after this list
+# (#1423): it plays twelve holds, about 2 CPU-minutes each, which does not
+# fit beside the other contracts under the per-script timeout.
+#
 # Resumed contracts run several trajectories (QUINTRA_BOT_RESUME_HOLD, #914):
 # one resumed trajectory flips on cycle-only changes, so each asserts over
 # holds via scripts/balance_holds.sh.
@@ -27,7 +31,6 @@ scripts/test_miniboss_escorts.sh
 scripts/test_picsean_convergence_policy.sh
 scripts/test_picsean_frost_lane.sh
 scripts/test_picsean_riftwild_guard.sh
-scripts/test_picsean_victory_replay.sh
 scripts/test_rift_sigil_pathing.sh
 scripts/test_sauran_boss_policy.sh
 scripts/test_sauran_edge_lane.sh

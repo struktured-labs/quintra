@@ -27,9 +27,9 @@ WS, MARK = Q + 608, Q + 667
 WHEEL_MARK = 0x80
 # (stage, seed, cell): rooms these seeds give a wheel.
 FROST = (3, 0xCAFE1234, 11)       # Frost Vault, one arm, counter-clockwise
-# Golden Temple, clockwise, two arms. Toxic Mire rolls thorn blooms first
-# (#1383), and with every hazard in no clockwise room is left one-armed.
-CW = (6, 0x0BADF00D, 3)
+# Void Sanctum, clockwise, two arms. Toxic Mire rolls thorn blooms first
+# (#1383), and pit fields (#1379) took Golden Temple cell 3's open square.
+CW = (8, 0x0BADF00D, 23)
 TWO = (7, 0xCAFE1234, 17)         # Bloodmoon, two opposite arms (Shadow Keep cell 8 now holds a pivot floor, #1378)
 EMBER = (2, 0xCAFE1234, 3)        # Ember Depths: never a wheel
 
