@@ -216,10 +216,15 @@ static u8 wall_site_ok(u8 x, u8 y, u8 dir) {
     return !door_near((i8)(x - 3), (i8)(y - 3), (i8)(x + 4), (i8)(y + 4));
 }
 
+// The wall slots the spikes, shears and presses may fill: one fewer while
+// a rolled pivot floor waits for its own (#1420; trap_prepare_room).
+static u8 wall_cap;
+
 static void place_walls(u8 want, u8 seed) {
     u16 n = (u16)world_w * world_h;
     u16 k, start = (u16)((u16)seed * 37u % n);
-    for (k = 0; k < n && trap_wall_count < want; ++k) {
+    for (k = 0; k < n && trap_wall_count < want && trap_wall_count < wall_cap;
+         ++k) {
         u16 c = (u16)((start + k * 11u) % n);
         u8 x = (u8)(c % world_w);
         u8 y = (u8)(c / world_w);
@@ -341,7 +346,7 @@ static void place_presses(u8 want, u8 seed) {
     n = (u16)cols * rows;
     start = (u16)(seed % n);
     step = (n % 7u) ? 7 : (n % 11u) ? 11 : 1;
-    for (k = 0; k < n && want && trap_wall_count < TRAP_WALL_MAX; ++k) {
+    for (k = 0; k < n && want && trap_wall_count < wall_cap; ++k) {
         u16 c = (u16)((start + k * step) % n);
         u8 x = (u8)(4 + ((c % cols) << 1));
         u8 y = (u8)(4 + ((c / cols) << 1));
@@ -650,7 +655,7 @@ static u8 try_shears(u8 dx, u8 dy, u8 edge, u8 side) {
 // hero just came through (nor any within eight tiles of the hero).
 static void place_shears(u8 want, u8 seed) {
     u8 edge, p, len, n;
-    for (n = 0; n < 4 && want && trap_wall_count < TRAP_WALL_MAX; ++n) {
+    for (n = 0; n < 4 && want && trap_wall_count < wall_cap; ++n) {
         edge = (u8)((seed + n) & 3);
         len = edge < 2 ? world_w : world_h;
         for (p = 1; (u8)(p + 1) < len; ++p) {
@@ -745,6 +750,14 @@ static u8 sentry_site_ok(u8 x, u8 y) {
         u8 ddy = trap_wall_y[k] > y ? (u8)(trap_wall_y[k] - y)
             : (u8)(y - trap_wall_y[k]);
         if ((u8)(ddx + ddy) < 5) return 0;
+        // A pivot floor (placed before the domes since #1420) keeps its 4x4
+        // section and two-tile walkway, (px-2, py-2)-(px+5, py+5), to
+        // itself: the dome's window stays out of that box.
+        if ((trap_wall_state[k] & TRAP_KIND_MASK) == TRAP_KIND_PIVOT
+            && (u8)(x + 3) >= (u8)(trap_wall_x[k] - 2)
+            && (u8)(x - 2) <= (u8)(trap_wall_x[k] + 5)
+            && (u8)(y + 3) >= (u8)(trap_wall_y[k] - 2)
+            && (u8)(y - 2) <= (u8)(trap_wall_y[k] + 5)) return 0;
     }
     for (k = 0; k < trap_sentry_count; ++k) {
         u8 ddx = SENTRY_S->x[k] > x ? (u8)(SENTRY_S->x[k] - x)
@@ -823,6 +836,7 @@ static u8 traps_allowed(void) {
 void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0, pend = 0;
     u8 sentries = 0, pivot = 0, fault = 0;
+    u8 placed_walls, placed_shears, placed_presses;
     trap_pend_live = trap_pivot_live = 0;   // every room build, boss rooms included
     entity_oam_top = 40;
     // The sentry count is its own byte, so it is dropped in every room.
@@ -892,14 +906,40 @@ void trap_prepare_room(void) BANKED {
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
+    // The placement order (#1420). Every roll above keeps its own salt, so
+    // this decides where traps go, never which rooms roll them.
+    //  1. Pits (tiles, no slot).
+    //  2. Wall spikes, door shears, presses: the four wall slots, spikes
+    //     first. A rolled pivot floor holds one slot back from them.
+    //  3. The pivot floor, in that slot. If it finds no site, the placers
+    //     the held slot stopped go again, in the same order and salts.
+    //  4. Sentry domes (tiles; they keep out of a pivot's walkway box).
+    //  5. The pendulum and the fault line, in a slot left free (neither
+    //     rolls with a pivot).
+    wall_cap = pivot ? (u8)(TRAP_WALL_MAX - 1) : TRAP_WALL_MAX;
     if (pits) place_pits(pits, trap_hash(1));
     if (walls) place_walls(walls, trap_hash(2));
+    placed_walls = trap_wall_count;
     if (shears) place_shears(shears, trap_hash(4));
+    placed_shears = (u8)(trap_wall_count - placed_walls);
     if (presses) place_presses(presses, trap_hash(5));
+    placed_presses = (u8)(trap_wall_count - placed_walls - placed_shears);
+    if (pivot) {
+        u8 held = trap_wall_count == wall_cap;
+        trap_pivot_place(trap_hash(TRAP_SALT_PIVOT_PLACE));
+        wall_cap = TRAP_WALL_MAX;
+        if (held && !trap_pivot_live) {
+            // The held slot is free again: whoever it stopped goes on.
+            if (placed_walls < walls) place_walls(walls, trap_hash(2));
+            if (placed_shears < shears)
+                place_shears((u8)(shears - placed_shears), trap_hash(4));
+            if (placed_presses < presses)
+                place_presses((u8)(presses - placed_presses), trap_hash(5));
+        }
+    }
     // Sentry domes are tiles, so the pendulum's floor test steers clear.
     if (sentries) place_sentries(sentries, trap_hash(9));
     if (pend) trap_pendulum_place(trap_hash(7));
-    if (pivot) trap_pivot_place(trap_hash(TRAP_SALT_PIVOT_PLACE));
     if (fault) trap_fault_place(trap_hash(TRAP_SALT_FAULT_PLACE));
 }
 
