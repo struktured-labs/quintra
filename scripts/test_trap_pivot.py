@@ -29,8 +29,12 @@ PIVOT_LIVE = addr("_trap_pivot_live")
 SEED = 0xCAFE1234
 KIND_MASK, KIND_PIVOT = 0xB0, 0x80
 HOLD, WARN = 180, 48
-ROOM_A = (5, 8)     # Shadow Keep (stage index 5), cell 8
-ROOM_B = (5, 8)     # the same room, built again
+# Pivot rooms are rare (#1416), and the hazards share sites (the Glare
+# Sentry took Shadow Keep cell 8), so the fixture seed is its own,
+# found by a scan of five seeds on the stacked build.
+PIVOT_SEED = 0x1378BEEF
+ROOM_A = (8, 5)     # Void Sanctum (stage index 8), cell 5
+ROOM_B = (8, 4)     # Void Sanctum, cell 4: a second pivot room
 ART = Path(__file__).resolve().parent.parent / "src" / "render" / "pivot_art.h"
 ORIGIN_X, ORIGIN_Y = addr("_room_bg_origin_x"), addr("_room_bg_origin_y")
 WALKABLE = {BGT_FLOOR, BGT_DOOR, BGT_FLOOR2, BGT_FLOOR3}
@@ -324,7 +328,7 @@ def room_a():
         records.append(record)
         assert record["warped"] and record["walls"] == 0 and record["live"] == 0, record
         assert record["unchanged"] and record["rails"] == 0, record
-    generated_room(ROOM_A[0], seed=SEED, local_room=ROOM_A[1], probe=probe)
+    generated_room(ROOM_A[0], seed=PIVOT_SEED, local_room=ROOM_A[1], probe=probe)
 
 
 def revisit():
@@ -333,8 +337,8 @@ def revisit():
     def probe(pb, _tiles):
         p = pivot(pb)
         sites.append((p["x"], p["y"], p["ch"]))
-    generated_room(ROOM_B[0], seed=SEED, local_room=ROOM_B[1], probe=probe)
-    generated_room(ROOM_B[0], seed=SEED, local_room=ROOM_B[1], probe=probe)
+    generated_room(ROOM_B[0], seed=PIVOT_SEED, local_room=ROOM_B[1], probe=probe)
+    generated_room(ROOM_B[0], seed=PIVOT_SEED, local_room=ROOM_B[1], probe=probe)
     record = dict(case="revisit", sites=sites)
     records.append(record)
     assert sites[0] == sites[1], record
