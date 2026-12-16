@@ -14,6 +14,8 @@
 #include "game/run_state.h"
 #include "game/stage_event.h"
 #include "game/trap_hazards.h"
+#include "game/trap_magma.h"
+#include "game/trap_sink.h"
 #include "render/tiles.h"
 
 #define ROOT_COUNT 3
@@ -140,6 +142,7 @@ static void prepare_events(void) {
 void stage_event_prepare_room(void) BANKED {
     prepare_events();
     trap_prepare_room();
+    trap_floor_prepare();   // magma swells, then the Rift Sink
 }
 
 void stage_event_on_crystal_break(u8 tx, u8 ty) BANKED {

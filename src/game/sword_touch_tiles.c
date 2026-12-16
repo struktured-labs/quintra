@@ -160,6 +160,12 @@ static void touch_once(entity_t *e, i16 sx, i16 sy) {
  * this frame. Returns 1 when one is, and the segments' own samples then
  * run in their order. Cells left of or above the map are skipped, as
  * touch_px skips them. */
+/* #1166 round 6: one collision tile by cell, masked like room_tile_at_px. */
+static u8 cell_at(u8 tx, u8 ty) {
+    if (tx < ROOM_W && ty < ROOM_H) return (u8)(room_tilemap[ty][tx] & 0x7F);
+    return room_tile_at_px((i16)tx << 3, (i16)ty << 3);
+}
+
 static u8 line_reactive(void) {
     entity_t *e = &entities[wolfkin_stab_live[0]];
     u8 hb = e->hitbox, k;
@@ -181,13 +187,21 @@ static u8 line_reactive(void) {
     }
     if (c < 0) return 0;
     if (a < 0) a = 0;
-    while (a <= b) {
-        if (reactive(vertical ? room_tile_at_px(c, a)
-                              : room_tile_at_px(a, c)))
-            return 1;
-        a = (i16)((a | 7) + 1);                        /* next cell */
+    if (a > b) return 0;
+    /* #1166 round 6: one probe per cell from a's to b's, as the pixel walk
+     * (a = (a | 7) + 1) visited them. Every probe is on the non-negative
+     * grid, where room_tile_at_px answers from the cell alone, so a cell of
+     * the 20x17 compact map is read in place. */
+    {
+        u8 lo = (u8)((u16)a >> 3), hi = (u8)((u16)b >> 3);
+        u8 cc = (u8)((u16)c >> 3);
+        for (;;) {
+            if (reactive(vertical ? cell_at(cc, lo) : cell_at(lo, cc)))
+                return 1;
+            if (lo == hi) return 0;
+            ++lo;
+        }
     }
-    return 0;
 }
 
 void sword_touch_stab(void) BANKED {

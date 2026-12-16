@@ -242,7 +242,7 @@ def assert_no_false_one_tile_gaps(label, tiles):
 
 
 def reachable_exits(tiles, start):
-    walkable = {1, 3, 7, 19, 20, 23, 31, 33, 34, *range(9, 19)}
+    walkable = {1, 3, 7, 19, 20, 23, 26, 27, 31, 33, 34, *range(9, 19)}
 
     def body_ok(x, y):
         return (1 <= x <= 19 and 1 <= y <= 16

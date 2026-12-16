@@ -16,7 +16,7 @@ WIDE_W = 31
 ENTITY_SIZE = 28
 ENT_PICKUP = 3
 COLLECTIBLE = {*range(7), 11, 14, 16, 19, 20}
-WALKABLE = {1, 3, 7, *range(9, 19), 19, 20, 23, 31, 33, 34,
+WALKABLE = {1, 3, 7, *range(9, 19), 19, 20, 23, 26, 27, 31, 33, 34,
             35, 36, 96, *range(55, 64)}
 SAFE_REWARD = WALKABLE - {31, 33, 34}
 SEED = 0x5A17C0DE
