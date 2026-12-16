@@ -78,6 +78,11 @@ JOBS = int(os.environ.get("QUINTRA_ARENA_JOBS", "4"))
 # 1.050, 1.070, 1.070), Sauran 1.030 / 0.997, Corvin 1.020 / 1.007,
 # Picsean 1.018 / 1.007, Vespine 1.027 / 0.997. Only Wolfkin's post pin
 # moves (1.04 -> 1.08): phase 0 was its luckiest.
+# #1166 round 3, exact cuts (oam_cap_restore, the boss bar, the pickup slot
+# scan, the roulette bezel and projectile_spawn_player), worst of phases on
+# main 804a530f -> this tree: Wolfkin 1.218 -> 1.192 / 1.060 -> 1.060,
+# Sauran 1.040 -> 1.027 / 0.997, Corvin 1.027 -> 1.012 / 1.007, Picsean
+# 1.030 -> 1.010 / 1.007, Vespine 1.032 -> 1.013 / 0.997.
 # Wolfkin's melee carries the most work: each stab segment is its own shot
 # (placement, tile probes, the cut list and the Colossus box).
 # Wolfkin fight 1.22 -> 1.24 (#1110), by the rule above on #1110's own worst
@@ -89,11 +94,11 @@ JOBS = int(os.environ.get("QUINTRA_ARENA_JOBS", "4"))
 # player at the same countdown) the fight costs 1.207 on #1110 and 1.208 on
 # main.
 HEROES = [
-    ("Wolfkin", 1.24, 1.08),
+    ("Wolfkin", 1.21, 1.08),
     ("Sauran", 1.04, 1.01),
     ("Corvin", 1.03, 1.02),
-    ("Picsean", 1.03, 1.02),
-    ("Vespine", 1.04, 1.01),
+    ("Picsean", 1.02, 1.02),
+    ("Vespine", 1.03, 1.01),
 ]
 
 

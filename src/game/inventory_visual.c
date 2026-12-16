@@ -1,5 +1,6 @@
 #pragma bank 9
 
+#include "render/solmar_art.h"
 #include <gb/gb.h>
 
 #include "core/types.h"
@@ -41,6 +42,7 @@ void inventory_prepare_sprites(void) BANKED {
     palette_obj_load(2, gold);
     palette_obj_load(3, magic);
     tiles_load_all_class_sprites();
+    solmar_art_load();
     tiles_load_pickup_sprites();
     for (i = 0; i < 40; ++i) move_sprite(i, 0, 0);
     for (i = 0; i < 4; ++i) {
