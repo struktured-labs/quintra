@@ -20,7 +20,8 @@
 #define TRAP_KIND_PRESS  0x10
 #define TRAP_KIND_SHEARS 0x20
 #define TRAP_KIND_PENDULUM 0x30
-#define TRAP_KIND_MASK   0x30
+#define TRAP_KIND_PIVOT  0x80   // bit 7: the two-bit kind field is full
+#define TRAP_KIND_MASK   0xB0
 #define TRAP_IN_LANE     0x40
 
 // WRAM is full, so the trap state borrows reach_queue bytes 642..666
@@ -101,6 +102,14 @@ extern u8 trap_pend_live;
 // wall slot; stepped and drawn by trap_wall_tick (returns 1 on a fatal hit).
 void trap_pendulum_place(u8 seed) BANKED;
 u8 trap_pendulum_tick(u8 i) BANKED;
+
+// trap_pivot.c (bank 42): a pivot floor (#1378), placed in trap_prepare_room
+// and stepped by trap_wall_tick. trap_pivot_live is its wall slot + 1, or
+// 0; the room resume re-uploads its rail art (trap_pivot_resume_art).
+extern u8 trap_pivot_live;
+void trap_pivot_place(u8 seed) BANKED;
+void trap_pivot_tick(u8 i) BANKED;
+void trap_pivot_resume_art(void) BANKED;
 
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \

@@ -272,6 +272,7 @@ static u8 trap_wall_tick(void) {
         if (kind == TRAP_KIND_PRESS) fatal |= press_tick(i);
         else if (kind == TRAP_KIND_SHEARS) shears_tick(i);
         else if (kind == TRAP_KIND_PENDULUM) fatal |= trap_pendulum_tick(i);
+        else if (kind == TRAP_KIND_PIVOT) trap_pivot_tick(i);
     }
     for (i = 0; i < trap_wall_count; ++i) {
         u8 phase = trap_wall_state[i] & 3;
@@ -697,7 +698,8 @@ static u8 traps_allowed(void) {
 
 void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0, pend = 0;
-    trap_pend_live = 0;   // every room build, boss rooms included
+    u8 pivot = 0;
+    trap_pend_live = trap_pivot_live = 0;   // every room build, boss rooms included
     entity_oam_top = 40;
     // A boss room never has traps, and its arena camera and Colossus parts
     // share the trap bytes (spawn_reach.h): write nothing else there.
@@ -737,7 +739,11 @@ void trap_prepare_room(void) BANKED {
     r = trap_hash(6);
     // Not in a mini-boss room: the late mini-boss ring draws up to OAM 34.
     if (stage >= 3 && (r & 3) == 1 && !run_state_is_miniboss()) pend = 1;
-    if (!(pits | walls | presses | shears | pend)) return;
+    // A pivot floor (#1378): a room in four from Toxic Mire (never in
+    // Frost Vault), one at most, never with a pendulum.
+    r = trap_hash(8);
+    if (stage >= 4 && (r & 3) == 2 && !pend) pivot = 1;
+    if (!(pits | walls | presses | shears | pend | pivot)) return;
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
@@ -746,6 +752,7 @@ void trap_prepare_room(void) BANKED {
     if (shears) place_shears(shears, trap_hash(4));
     if (presses) place_presses(presses, trap_hash(5));
     if (pend) trap_pendulum_place(trap_hash(7));
+    if (pivot) trap_pivot_place(trap_hash(9));
 }
 
 // ---- Falling -------------------------------------------------------------------
@@ -798,7 +805,7 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     // Traps never live in the Riftwild, so drop them there.
     if (run_state.world_mode) {
         trap_pit_count = trap_wall_count = 0;
-        trap_pend_live = 0;
+        trap_pend_live = trap_pivot_live = 0;
         entity_oam_top = 40;
         return 0;
     }

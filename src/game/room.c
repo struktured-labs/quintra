@@ -1087,6 +1087,7 @@ void room_enter(void) {
         room_refresh_shop_wares();
         room_load_dynamic_fx_identity();
         puzzle_spawner_resume_art();
+        trap_pivot_resume_art();   // #1378 rails, bank-1 BG 109..110
         // That reload puts the odd shot art back over the bar's bank-1
         // tiles (245..250); hide the bar so the next sweep re-uploads it.
         boss_bar_on = 0;
@@ -1248,7 +1249,7 @@ static u8 room_aim_from_step(i8 dx, i8 dy) {
 
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
-    trap_pend_live = 0;   // the foyer build skips trap_prepare_room (#1375)
+    trap_pend_live = trap_pivot_live = 0;   // the foyer build skips trap_prepare_room (#1375)
     entity_oam_top = 40;
     lcd_veil_up();
     room_respawn_bypass = 1;

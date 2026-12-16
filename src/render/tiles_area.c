@@ -103,6 +103,9 @@ static const u8 indoor_attr_lut[256] = {
     [BGT_SWITCH_PRESSED] = BGPAL_DOOR,
     [BGT_CRYSTAL] = BGPAL_CRYSTAL, [BGT_PORTAL] = BGPAL_CRYSTAL,
     [BGT_SPAWN_LIVE] = BGA_SPAWN_LIVE, [BGT_SPAWN_DORMANT] = BGA_SPAWN_DORMANT,
+    // Bank-1 pivot-floor rails (#1378); the Riftwild's own ridge and reeds
+    // take the outdoor branch of wide_attr instead.
+    [BGT_PIVOT_RAIL_H] = BGPAL_WALL | 0x08, [BGT_PIVOT_RAIL_V] = BGPAL_WALL | 0x08,
     // Bank-1 pit quarter; trap_pit_flips adds the 2x2 hole's flips.
     [BGT_PIT] = BGPAL_FLOOR | 0x08,
 };

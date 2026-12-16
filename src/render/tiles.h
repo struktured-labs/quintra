@@ -222,6 +222,11 @@
 #define BGT_WILD_HOLE     108 // solid sinkhole / broken earth
 #define BGT_WILD_MOUNTAIN 109 // solid high ridge
 #define BGT_WILD_REEDS    110 // solid wetland growth
+// Pivot-floor rails (#1378): the same ids in dungeon rooms, drawn from VRAM
+// bank 1 (no room uploads bank-1 BG 100..111 there, see BGT_SPAWN_*), so
+// they stay solid without a new collision case. trap_pivot.c uploads them.
+#define BGT_PIVOT_RAIL_H  BGT_WILD_MOUNTAIN
+#define BGT_PIVOT_RAIL_V  BGT_WILD_REEDS
 
 // Rune-sequence pitch plates. SELECT overwrites 110..121 with Compass
 // node art; puzzle_load_note_palettes restores these when play resumes.
