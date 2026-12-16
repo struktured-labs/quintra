@@ -55,7 +55,7 @@ static u8 *bg_map(void) {
 }
 
 static u8 class_item(void) {
-    return (u8)(10 + player.class_id);
+    return (u8)(10 + PLAYER_MAGIC_CLASS);   // Solmar: his magic hero's
 }
 
 static u8 slot_item(u8 slot) {
