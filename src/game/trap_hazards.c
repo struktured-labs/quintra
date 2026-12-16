@@ -1,4 +1,4 @@
-#pragma bank 44   // new files pin to bank 32 and up (Makefile); autobank left bank 12 short
+#pragma bank 45   // own bank: bank 44 filled up with the stage looks and the Hexa sanctum (#1384)
 // Room traps (#pit / wall spikes). Pits are 2x2 holes in open floor: walk
 // in and the fall is fatal unless a second chance (Phoenix Thread, then
 // Last Light, then the Farfold Crown) answers it, exactly as when the
