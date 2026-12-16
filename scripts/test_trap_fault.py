@@ -14,6 +14,7 @@ A capture (PNGs and an animated GIF) goes to builds/trap-fault-<rom sha>/.
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from test_stage_archetypes import ROM, generated_room
@@ -340,15 +341,48 @@ def none_where_barred():
     assert descent[12] == 0 and descent[13] >= 1, record
 
 
+def boss_pack():
+    """A boss room never resumes a fault. Its trap bytes are the Colossus's
+    parts (spawn_reach.h), so a trap_wall_count there is a part coordinate,
+    and a resume walking it would rewrite live boss state (#1382 review)."""
+    from test_boss_identity import enter_boss
+    noi = ROM.with_suffix(".noi").read_text()
+    def sym(name):
+        return int(re.search(rf"DEF {name} 0x([0-9A-Fa-f]+)", noi).group(1), 16)
+    pb, _boss = enter_boss(7, keep_open=True)
+    calls = {"piece": 0, "fault": 0}
+    for name, key in (("_trap_set_piece_resume", "piece"),
+                      ("_trap_fault_resume", "fault")):
+        full = sym(name)
+        pb.hook_register(full >> 16, full & 0xFFFF,
+                         lambda _c, key=key: calls.__setitem__(key, calls[key] + 1),
+                         None)
+    pb.tick(30)
+    # A fist's y, as the Golem/Hydra leaves byte 647 mid-fight.
+    pb.memory[TRAP + 5] = 100
+    pb.button_press("start"); pb.tick(8); pb.button_release("start")
+    pb.tick(40)
+    opened = pb.memory[SCREEN]
+    pb.button_press("b"); pb.tick(8); pb.button_release("b")
+    pb.tick(60)
+    record = dict(case="boss-pack", opened=opened, screen=pb.memory[SCREEN],
+                  calls=dict(calls))
+    records.append(record)
+    pb.stop(save=False)
+    assert opened == SCREEN_INVENTORY and record["screen"] == SCREEN_ROOM, record
+    assert calls["piece"] >= 1 and calls["fault"] == 0, record
+
+
 try:
     room_a()
+    boss_pack()
     revisit()
     none_where_barred()
     print("[trap-fault] PASS a crack crawls the hero's lane in amber for 48+"
           " frames, a 2x2 band of shards races along it and reverts, a"
           " sidestep is safe, standing in it costs one heart once, the tile"
           " store (doors, collision) never changes, none before Toxic Mire"
-          " or in Frost Vault")
+          " or in Frost Vault, never resumed in a boss room")
 finally:
     (out / "capture.json").write_text(json.dumps(
         dict(rom_sha256=sha, records=records), indent=2, default=str))

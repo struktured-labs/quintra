@@ -283,7 +283,10 @@ void trap_pivot_place(u8 seed) BANKED {
 }
 
 void trap_set_piece_resume(void) BANKED {
-    if (run_state.world_mode) return;
+    // A boss room's trap bytes are the Colossus's parts (spawn_reach.h) and
+    // trap_prepare_room leaves them alone there: its trap_wall_count is a
+    // part coordinate, not a count, so nothing here may walk the slots.
+    if (run_state.world_mode || procgen_current_room_is_boss) return;
     if (trap_pivot_live) load_art();
     trap_fault_resume();
 }

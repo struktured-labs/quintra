@@ -111,7 +111,8 @@ void trap_fault_place(u8 seed) BANKED {
 // Aims at the hero's two rows and commits. Returns 0 when the lane has
 // too little floor to be worth a crack.
 static u8 fault_aim(u8 i) {
-    u8 row = (u8)(((i16)player.y + 8) >> 3), col, cells = 0;
+    // The hero's body is y+4..y+15: rows (y+4)>>3 and the one below it.
+    u8 row = (u8)(((i16)player.y + 4) >> 3), col, cells = 0;
     if (row < 1) row = 1;
     if (row > (u8)(world_h - 3)) row = (u8)(world_h - 3);
     for (col = 0; col < world_w && cells < FAULT_MIN_CELLS; ++col) {
