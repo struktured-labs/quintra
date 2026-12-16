@@ -235,6 +235,9 @@ void room_stumble_off_hazard(void) BANKED {
             u8 tile = room_tile_at_px(nx + 8, ny + 12);
             if (tile == BGT_SPIKES || tile == BGT_VOID || tile == BGT_PIT)
                 continue;
+            // A moving hole cell (#1379) may open under the hero.
+            if ((u8)(tile - BGT_CRUMBLE) <= (u8)(BGT_HATCH_WARN - BGT_CRUMBLE))
+                continue;
         }
         if (room_player_push_clear(nx, ny)) {
             player.x = nx;

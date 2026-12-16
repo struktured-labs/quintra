@@ -257,7 +257,8 @@ static void wall_paint(u8 i, u8 phase) {
     }
 }
 
-static void trap_wall_tick(void) {
+// Returns 1 when it repainted (and so waited for VBlank) this pass.
+static u8 trap_wall_tick(void) {
     u8 i;
     for (i = 0; i < trap_wall_count; ++i) {
         u8 phase = trap_wall_state[i] & 3;
@@ -271,8 +272,9 @@ static void trap_wall_tick(void) {
         if (phase == 1) sfx_play(SFX_TICK);
         else if (phase == 2) sfx_play(SFX_HIT);
         // One repaint a frame keeps a ripple from stalling the loop.
-        return;
+        return 1;
     }
+    return 0;
 }
 
 // ---- Room preparation --------------------------------------------------------
@@ -308,9 +310,9 @@ void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0, fields = 0;
     // A boss room never has traps, and its arena camera and Colossus parts
     // share the trap bytes (spawn_reach.h): write nothing there.
+    trap_holes.count = 0;   // its own WRAM, safe to clear in a boss room
     if (procgen_current_room_is_boss) return;
     trap_pit_count = trap_wall_count = 0;
-    trap_holes.count = 0;
     TRAP_S->fall_grace = 0;
     trap_safe_x = player.x;
     trap_safe_y = player.y;
@@ -402,8 +404,11 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
         trap_holes.count = 0;
         return 0;
     }
-    if (trap_wall_count) trap_wall_tick();
-    if (trap_holes.count) trap_holes_tick(feet_tile);
+    {
+        u8 painted = trap_wall_count ? trap_wall_tick() : 0;
+        // At most one VBlank wait a pass across walls and holes.
+        if (trap_holes.count) trap_holes_tick(feet_tile, painted);
+    }
     if (feet_tile == BGT_PIT) {
         if (!TRAP_S->fall_grace) return trap_pit_fall();
         player.x = trap_safe_x;
@@ -423,13 +428,14 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
 
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
+    u8 holes = trap_holes.count;   // plain pit rooms skip the hole test
     for (i = 0; i < 32; ++i) {
         u8 p = (u8)((i + rotate) & 31);
         u8 t = tiles[p];
         if (t == BGT_PIT)
             attrs[p] = column ? TRAP_PIT_ATTR(line, i)
                               : TRAP_PIT_ATTR(i, line);
-        else if (t >= BGT_CRUMBLE && t <= BGT_HATCH_WARN && trap_holes.count)
+        else if (holes && t >= BGT_CRUMBLE && t <= BGT_HATCH_WARN)
             attrs[p] = column ? TRAP_HOLE_ATTR(line, i)
                               : TRAP_HOLE_ATTR(i, line);
     }

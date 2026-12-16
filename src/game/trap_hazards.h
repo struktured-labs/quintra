@@ -19,7 +19,7 @@
 #define TRAP_HOLE_ATTR(x, y) ((u8)(BGPAL_FLOOR | 0x08u \
     | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
 
-#define TRAP_PIT_MAX  3
+#define TRAP_PIT_MAX  3   // #1152's own pits; fields (#1379) add up to 2
 #define TRAP_WALL_MAX 4
 
 // WRAM is full, so the trap state borrows reach_queue bytes 642..666

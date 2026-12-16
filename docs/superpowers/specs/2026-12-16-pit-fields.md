@@ -50,9 +50,11 @@ the hero, which would make a crumble or a hatch a coin flip.
 - No door within four tiles of the box, the hero's arrival more than six
   tiles away, nothing on the door-to-door cross lanes (columns 9-10, rows
   8-9) or the Law cells, no body within a tile at placement.
-- A cell never opens under an enemy, pickup or fixture (it waits
-  `HOLE_WAIT_PASSES` and tries again); a crumble cell never re-forms under
-  the hero.
+- A cell never opens under an enemy, pickup or fixture, nor under a hero
+  held by Stop (it waits `HOLE_WAIT_PASSES` and tries again); a crumble
+  cell never re-forms under the hero. Slow halves the hero's pace, which
+  still clears a cell's 8 px half in well under the 30-pass crack.
+- A climb-out's stumble never lands on a moving cell.
 - No moving cell counts as the last solid footing, so a climb-out never
   lands on a cell that may open.
 - Knockback and stumbles stop at an open cell's lip (it is a plain
@@ -75,13 +77,17 @@ the hero, which would make a crumble or a hatch a coin flip.
 - **Boss frames:** zero. The room frame reaches the hole tick only through
   `trap_room_tick`, which a boss room never calls.
 - **Frame cost:** a repaint waits for VBlank once (all four quarters), at
-  most one cell a pass, as the wall traps do.
+  most one cell a pass, and never in a pass where a wall trap repainted:
+  one VBlank wait a pass at most. Streamed lines in plain #1152 pit rooms
+  pay one extra byte test a tile.
 
 ## State and determinism
 
 Authored after terrain from the run seed and dungeon cell (salts 14 and
-15), so a revisit or a Continue rebuilds the same fields without touching
-procgen's RNG stream (C/Rust parity holds). The beats restart on every
+15), without touching procgen's RNG stream (C/Rust parity holds). A
+Continue rebuilds the same fields (the save is made at the same arrival);
+as with #1152's pits, a revisit through another door can lay different
+fields or none, because placement keeps clear of where the hero arrives. The beats restart on every
 entry. `trap_holes.count` is zeroed by every dungeon room build, by the
 Vault Hand's foyer warp (`room_apply_foyer_warp`, which rebuilds without
 `trap_prepare_room`), and in the Riftwild.

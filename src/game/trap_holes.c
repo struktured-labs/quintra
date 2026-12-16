@@ -33,6 +33,7 @@
 #include "game/procgen.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/status.h"
 #include "game/trap_hazards.h"
 #include "game/trap_holes.h"
 #include "render/hole_art.h"
@@ -194,7 +195,9 @@ void trap_holes_place(u8 stage, u8 want, u8 field_seed, u8 cell_seed) BANKED {
     // Bands in Ember Depths, Ls from Toxic Mire, the block from Golden Temple.
     shapes = stage >= 6 ? 7 : stage >= 4 ? 6 : 2;
     for (f = 0; f < want; ++f) {
-        u8 shape = (u8)((u8)(field_seed >> 1) + f * 3) % shapes;
+        // The roll fixed field_seed's low nibble (trap_prepare_room): take
+        // the shape from the high one, or Ember would only ever get one band.
+        u8 shape = (u8)((u8)(field_seed >> 4) + f * 3) % shapes;
         u16 seed = (u16)field_seed * 13u + f * 101u;
         u8 cs = (u8)(cell_seed + f * 0x55);
         // A shape that fits nowhere falls back to a band.
@@ -249,8 +252,8 @@ static u8 body_on(u8 i) {
     return body_near(x, y, (u8)(x + 1), (u8)(y + 1));
 }
 
-void trap_holes_tick(u8 feet_tile) BANKED {
-    u8 i, painted = 0;
+void trap_holes_tick(u8 feet_tile, u8 painted) BANKED {
+    u8 i;
     // The feet on intact crumble crack it at once.
     if (feet_tile == BGT_CRUMBLE) {
         for (i = 0; i < trap_holes.count; ++i) {
@@ -273,7 +276,10 @@ void trap_holes_tick(u8 feet_tile) BANKED {
         if (trap_holes.timer[i] > 1) { trap_holes.timer[i]--; continue; }
         // One repaint a pass; the rest wait a pass (their timers stay 1).
         if (painted) continue;
-        if (phase == HOLE_WARN && body_on(i)) {
+        // Never open under a body, nor under a hero who cannot move (Stop):
+        // the warning is only fair to a hero who can step off.
+        if (phase == HOLE_WARN && (body_on(i)
+            || (player_status_kind == QSTATUS_STOP && hero_on(i)))) {
             trap_holes.timer[i] = HOLE_WAIT_PASSES;
             continue;
         }

@@ -30,7 +30,7 @@
 
 // The moving cells, 13 bytes of WRAM (the reach_queue trap scratch at
 // 642..666 is full, and puzzle pockets own other borrowed bytes). count is
-// zeroed on every dungeon room build (trap_prepare_room) and by the Vault
+// zeroed on every room build (trap_prepare_room) and by the Vault
 // Hand's foyer warp; the room frame reaches the tick only through
 // trap_room_tick, which a boss room never calls, so boss frames pay nothing.
 // Playtest contract (scripts/test_trap_pit_fields.py reads _trap_holes).
@@ -48,7 +48,8 @@ extern trap_holes_t trap_holes;
 // cell_seed are trap_hash(TRAP_SALT_HOLE_FIELD) and (..._CELL).
 void trap_holes_place(u8 stage, u8 want, u8 field_seed, u8 cell_seed) BANKED;
 // trap_room_tick, while trap_holes.count is set: cracks a crumble cell the
-// feet are on, steps every cell's beat and repaints at most one a pass.
-void trap_holes_tick(u8 feet_tile) BANKED;
+// feet are on, steps every cell's beat and repaints at most one a pass;
+// none when `painted` (a wall trap already waited for VBlank this pass).
+void trap_holes_tick(u8 feet_tile, u8 painted) BANKED;
 
 #endif
