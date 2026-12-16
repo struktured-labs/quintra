@@ -25,16 +25,18 @@ extern u8 music_active_harmony[36];
 // codes (rest, tie) pass through.
 u8 music_fx_lift_lead(u8 code) BANKED;
 u8 music_fx_lift_bass(u8 code) BANKED;
-// One score row on CH1 in a DOUBLE or TAP section: the lead (already lifted
-// by the caller), an octave below when doubling, at pitch under a tap. A tie
-// sustains, a rest cuts. Called only when SFX have released CH1.
+// One score row on CH1 in a DOUBLE section: the lead (already lifted by
+// the caller) an octave below. A tie sustains, a rest cuts. Called only when
+// SFX have released CH1.
 void music_fx_lead_ch1(u8 code) BANKED;
-// One tap of the arpeggio on CH2, when the frame is a tap frame: root,
-// third, fifth, octave and back over the bass chord, lifted. frame is the
-// frame within the row; frantic taps every second frame, else twice a row.
+// Once a frame in a TAP section: every third frame (every second in the
+// frantic layer) one tap of the bar's chord on CH1, under the CH2 lead, in
+// root, third, fifth, octave, fifth, third order, lifted with the section.
+// restart (a section's first row) starts the figure again from its root.
 void music_fx_tap(u8 restart, u8 frantic) BANKED;
-// One score row's generated voices: CH1 harmony (or the lead, in a DOUBLE
-// or TAP section) and CH4 percussion, each when SFX have released it.
+// One score row's generated voices: CH1 harmony (the lead an octave below in
+// a DOUBLE section, nothing in a TAP section, whose CH1 is the tap) and CH4
+// percussion, each when SFX have released it.
 void music_fx_voices(u8 lead, u8 boss) BANKED;
 
 #endif
