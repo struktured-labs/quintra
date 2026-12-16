@@ -101,7 +101,7 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 // included, so a boss room pays nothing per frame (#1257's frame budget).
 #define PEND_OAM_LO 34
 extern u8 trap_pend_live;
-// trap_pendulum.c (bank 43): placed last in trap_prepare_room, in a free
+// trap_pendulum.c (bank 48): placed last in trap_prepare_room, in a free
 // wall slot; stepped and drawn by trap_wall_tick (returns 1 on a fatal hit).
 void trap_pendulum_place(u8 seed) BANKED;
 u8 trap_pendulum_tick(u8 i) BANKED;
