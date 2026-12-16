@@ -1266,18 +1266,10 @@ static u8 room_aim_from_step(i8 dx, i8 dy) {
 
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
-    // The foyer build skips trap_prepare_room: drop the last room's traps
-    // (#1375, #1395).
-    trap_pend_live = trap_pivot_live = 0;
-    entity_oam_top = 40;
     lcd_veil_up();
     room_respawn_bypass = 1;
     procgen_generate_current_room();
     room_respawn_bypass = 0;
-    // The foyer is rebuilt without trap_prepare_room: drop the old room's
-    // traps, or a hole cell's beat would repaint the foyer's floor (#1379).
-    trap_pit_count = trap_wall_count = 0;
-    trap_holes.count = 0;
     // #1156: author the foyer's own puzzle state, as a door entry does.
     // Without this the foyer kept the room the Hand pulled the hero out of
     // (a locked Sun Lattice: amber doors, its kind blocking the foyer's
@@ -1285,10 +1277,11 @@ static screen_id_t room_apply_foyer_warp(void) {
     secret_door_x = secret_door_y = 0xFF;
     secret_door_x2 = secret_door_y2 = 0xFF;
     puzzle_prepare_room_role();
-    trap_pit_count = trap_wall_count = 0;   // after the build's scratch use
-    // The foyer never has a Rift Sink; drop the seal of the room the Hand
-    // pulled the hero out of (#1380).
-    trap_sink.x = 0;
+    // #1395: the foyer build skips every hazard's prepare, so drop the state
+    // of the room the Hand pulled the hero out of, every kind at once, and
+    // after the build (its generator scratch shares the trap bytes). The
+    // foyer lays none of its own here: a warp lands mid-fight.
+    trap_reset_room();
     room_draw_tilemap();
     place_player_sprite();
     hud_redraw_all();

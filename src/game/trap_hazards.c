@@ -27,6 +27,9 @@
 #include "game/stage_event.h"
 #include "game/trap_hazards.h"
 #include "game/trap_sentry.h"
+#include "game/trap_magma.h"
+#include "game/trap_sink.h"
+#include "game/trap_drift.h"
 #include "render/caster_fx_art.h"   // bas_art_have
 #include "game/trap_holes.h"
 #include "game/waygear.h"
@@ -965,6 +968,40 @@ static u8 trap_pit_fall(void) {
         return 0;
     }
     return 1;
+}
+
+// #1395: drops every room hazard's live state without laying new ones.
+// The Vault Hand's foyer warp (room_apply_foyer_warp) rebuilds the foyer in
+// place, a build that skips trap_prepare_room, trap_floor_prepare and
+// trap_drift_prepare, where each hazard drops the last room's state; without
+// this the room the Hand pulled the hero out of kept ticking in the foyer
+// (presses and shears drew into its tilemap, a pendulum held OAM 34..39, a
+// swell, wheel, thorn, seal, sentry or lane kept its beat). Call it after the
+// build: the generator's scratch shares these bytes. A new hazard adds its
+// live state here; scripts/test_foyer_warp_traps.py fails on any trap_*.c
+// module it does not know.
+void trap_reset_room(void) BANKED {
+    u8 n;
+    // A live pendulum drew OAM 34..39 above the entity ceiling: park them
+    // (pend_retire's way) before the entity pass gets them back.
+    if (trap_pend_live)
+        for (n = PEND_OAM_LO; n < 40; ++n) shadow_OAM[n].y = 0;
+    trap_pend_live = trap_pivot_live = 0;
+    entity_oam_top = 40;
+    trap_sentry_count = 0;
+    trap_sink.x = 0;          // the Rift Sink's seal: its own WRAM byte
+    trap_holes.count = 0;     // pit fields' moving cells (#1379): own WRAM
+    // The rest live in reach_queue bytes a boss arena owns (spawn_reach.h),
+    // as trap_prepare_room knows: a boss room never has these hazards, so
+    // never write them there. (The foyer is never a boss room today:
+    // run_state_dungeon_entry_cell picks a cell below size - 3.)
+    if (procgen_current_room_is_boss) return;
+    // Pits, wall spikes, presses, shears, pendulum, pivot and fault lines.
+    trap_pit_count = trap_wall_count = 0;
+    magma_count = 0;          // swells, and a spike wheel's or thorn's mark
+    // Byte 641 is also the Tone Path's inside flag (0/1): drop only the
+    // drift lanes' live bit.
+    if (drift_state & DRIFT_LIVE) drift_state = 0;
 }
 
 u8 trap_room_tick(u8 feet_tile) BANKED {
