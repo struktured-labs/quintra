@@ -652,6 +652,11 @@ def test_fight_rules():
                 if slot == 0xFF:
                     continue
                 b = EN + slot * ENTITY
+                if pb.memory[b] != 2 or not (pb.memory[b + 1] & 1):
+                    # The brood died and its entity slot already holds a drop
+                    # or a shot; the boss tick's prune (which checks the type
+                    # and the enemy id) has not run yet on a lag frame.
+                    continue
                 if slot not in known:
                     eid = pb.memory[b + 17]
                     assert eid in BROOD_EID, f"brood slot {slot} is enemy {eid}"
@@ -676,7 +681,8 @@ def test_fight_rules():
             if frame == HOLD:
                 assert n == CAP, f"after {HOLD} frames unshot, {n} broods live, wanted {CAP}"
             for slot in list(known):
-                if not (pb.memory[EN + slot * ENTITY + 1] & 1):
+                e = EN + slot * ENTITY
+                if not (pb.memory[e + 1] & 1) or pb.memory[e] != 2:
                     del known[slot]
                     kills += 1
         assert live_enemies(pb) == 0, "the heart opened with broods alive"
