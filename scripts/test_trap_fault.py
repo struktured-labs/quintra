@@ -67,9 +67,19 @@ def dims(pb):
     return pb.memory[WORLD_W] // 8, pb.memory[WORLD_H] // 8
 
 
+BGT_THORN_POD, BGT_THORN = 99, 107   # a thorn bloom's own store cells
+
+
 def store(pb):
     w, h = dims(pb)
     return [world_tile(pb, x, y) for y in range(h) for x in range(w)]
+
+
+def same_store(a, b):
+    """The fault writes the BG map only. A thorn bloom (#1383) may share the
+    room, and it does write the store, so its cells are left out."""
+    thorn = (BGT_THORN_POD, BGT_THORN)
+    return all(x == y for x, y in zip(a, b) if x not in thorn and y not in thorn)
 
 
 def vram(pb, x, y):
@@ -193,7 +203,7 @@ def room_a():
         record = dict(case="sidestep", row=row, crawl_frames=crawl + 1,
                       amber=len(amber_seen), cells=len(cells),
                       band_cols=cols, band_cells=len(band),
-                      hp=pb.memory[PL + 2], store_same=store(pb) == before,
+                      hp=pb.memory[PL + 2], store_same=same_store(store(pb), before),
                       reverted=all(v == (world_tile(pb, *c), BGPAL_FLOOR)
                                    for c, v in zip(cells, after_vram)),
                       phase=fault(pb)["phase"], other_cells=len(others),
@@ -267,7 +277,7 @@ def room_a():
         lane_top, lane_bot = row * 8, row * 8 + 16
         record = dict(case="hit", hits=hits, hp=pb.memory[PL + 2],
                       pushed=pushed, lane=(lane_top, lane_bot),
-                      store_same=store(pb) == before)
+                      store_same=same_store(store(pb), before))
         records.append(record)
         assert hits == 1 and record["hp"] == 18, record
         # Knocked across the lane, not along it.

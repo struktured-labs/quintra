@@ -701,7 +701,12 @@ void trap_slot_box(u8 i, u8 *box) BANKED {
     case TRAP_KIND_PIVOT:     // the 4x4 section and the tile around it
         ax = x - 1; ay = y - 1; bx = x + 4; by = y + 4;
         break;
-    default:
+    case TRAP_KIND_FAULT:     // claims nothing: it cracks plain floor only,
+        // and a drift lane's tiles are not plain floor, so the two share a
+        // room. (255,255) lies outside every room, so no margin reaches it.
+        ax = ay = bx = by = 255;
+        break;
+    default:                  // an unknown kind claims the whole room
         ax = ay = 0; bx = by = 255;
         break;
     }
