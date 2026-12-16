@@ -1,0 +1,122 @@
+# Hexa Dragmar's broods (#1300): one 8x8 hatchling per limb, replacing the
+# ordinary enemy tiles the broods borrowed in step 4. Each subject is drawn in
+# the OBJ palette its brood already has in the sanctum (measured live; lane 5
+# keeps those fixed), so nothing but the tile changes.
+# Refs: assets/hexa_broods/refs (<limb>_anchor.png = the borrowed tile in its
+# sanctum palette, size anchor only; floor.png = the sanctum's open floor;
+# hero.png = the Wolfkin at 16x16, for reviewers only).
+# Run: SPRITE_EVAL_CONFIG=tools/sprite_eval/quintra-hexa-brood.yaml SPRITE_EVAL_NO_EXPORT=1 \
+#        scripts/sprite_eval.sh run --subject wolf --view top --out tmp/sprite_eval/brood/wolf
+# Winners -> scripts/gen_hexa_brood_art.py --import; the hurt frames come from
+# quintra-hexa-brood-hurt.yaml with the winning idle as the reference.
+project: quintra-hexa-brood
+target: {width: 8, height: 8, colors: 3}
+outline_index: 2
+render_scale: 8
+background: {png: "${QUINTRA_BROOD_REFS}/floor.png"}
+style: >-
+  Retro Game Boy Color top-down action game sprite sheet, true low-resolution pixel art shown
+  enlarged with big crisp square pixels, no anti-aliasing, no gradients, no glow, flat solid black background.
+prompt: |-
+  {style}
+  The reference image ({reference_names}) is a tiny {width}x{height} pixel monster from the same game (a different
+  monster), shown for size and style only.
+  Exactly {frames} frames in one row, each in its own square of equal size, with a wide gap between them:
+  Frame 1 (left): the {first_reference} reference, redrawn exactly as it is.
+  Frame 2 (right): a NEW, TINY {width}x{height} pixel sprite, only {width} by {height} pixels in all: {look}.
+  {view_desc} {variant}{features_line}
+  It is a baby: the hatchling of a giant five-headed dragon, small next to the heroes. Frame 2 fills its
+  {width}x{height} square with ONE chunky, round, CUTE silhouette that reads at 1x on a tiny Game Boy screen:
+  a big head, two clear eyes, a tiny body.
+  Only {color_count} colours plus the background: {colors_desc}. The fewest pixels that say what it is,
+  no texture, no single stray pixels. No text, no labels, no borders.{critique}
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2
+  output_frame: 1
+  style_refs: false
+views:
+  top:
+    desc: "Seen from the front and slightly above, as in a top-down Zelda-style dungeon, facing the viewer."
+    beats: none
+    symmetric: true
+    variants:
+      round: "Round as a ball: the head is most of the body, two big eyes, one signature feature oversized."
+      iconic: "Iconic and simple: the fewest shapes that say what animal it is, high contrast between body and eyes."
+  side:
+    desc: "Seen side-on, facing RIGHT, as a fish reads best: one big eye, the tail fin behind it."
+    beats: none
+    symmetric: false
+    variants:
+      round: "Round as a ball: a fat round body, one big eye, a forked tail and a fin on top."
+      iconic: "Iconic and simple: the classic fish shape, a big eye, a forked tail, high contrast."
+gates:
+  palette_mean_max: 45
+  height_tol: 2
+  mass_lo: 0.5
+  mass_hi: 1.7
+  width_min: 0.6
+  speckle_max: 3
+  orphans_max: 0
+  outline_ring_min: 0.5
+  contrast_min: 0
+  symmetry_max: 0.12
+  symmetrize_max: 0.12
+judges:
+  panel: [claude, openai]
+  claude_model: opus
+  openai_model: gpt-5.5
+appeal:
+  weight: 3
+  desc: "cute and readable at a glance: a tiny round baby monster with big eyes, clearly the young of its parent head"
+  games: ["The Legend of Zelda: Link's Awakening (GB)", "Final Fantasy Adventure (GB)", "Kirby's Dream Land (GB)"]
+budget:
+  n: 6
+  top: 3
+  refine_passes: 1
+  refine_n: 3
+  max_usd: 15
+  cap_usd: 300
+  ledger: ~/.local/share/argon_usage.jsonl
+subjects:
+  wolf:
+    palette: ["#ffc562", "#ffffa4", "#ffffff"]   # OBJ 7 in the sanctum (the rope's)
+    outline_index: 1
+    look: "a wolf pup, the Wolfkin head's brood: a round fluffy puppy face with two pointed ears on top, a tiny muzzle, two dark-ringed eyes"
+    colors_desc: "ONE warm orange outline colour (the darkest), ONE pale yellow body colour, ONE white accent (muzzle and eye shine)"
+    anchor: "${QUINTRA_BROOD_REFS}/wolf_anchor.png"
+    references: {REFERENCE: "${QUINTRA_BROOD_REFS}/wolf_anchor.png"}
+    features: {names: [two pointed ears]}
+  saur:
+    palette: ["#e6e6d5", "#6a6a7b", "#f6a494"]   # OBJ 0: the echo guard's shield-down tell; it rests in 5 (gold), same roles
+    look: "a baby saurian lizard, the Sauran head's brood: a round lizard face peeking out of a cracked eggshell helmet, a little snout, two eyes"
+    colors_desc: "ONE dark slate-grey outline colour, ONE pale cream body colour, ONE pink accent (snout and cheeks)"
+    gates: {speckle_max: 5}   # a stripe or shell crack is a 1-px feature at 8x8
+    anchor: "${QUINTRA_BROOD_REFS}/saur_anchor.png"
+    references: {REFERENCE: "${QUINTRA_BROOD_REFS}/saur_anchor.png"}
+    features: {names: [eggshell helmet]}
+  crow:
+    palette: ["#e6e6d5", "#6a6a7b", "#f6a494"]   # OBJ 0 (the wisp's)
+    look: "a crow chick, the Corvin head's brood: a round fluffy chick with a tuft of feathers on top, two tiny stub wings, a small pointed beak"
+    colors_desc: "ONE dark slate-grey outline colour, ONE pale cream body colour, ONE pink accent (beak and feet)"
+    anchor: "${QUINTRA_BROOD_REFS}/crow_anchor.png"
+    references: {REFERENCE: "${QUINTRA_BROOD_REFS}/crow_anchor.png"}
+    features: {names: [feather tuft, pointed beak]}
+  fish:
+    palette: ["#100820", "#52eeff", "#ffffee"]   # OBJ 4 (the gloam leech's)
+    outline_index: 1
+    look: "a fish fry, the Picsean head's brood: a round little fish, one big round eye, a forked tail fin, a small fin on top, a tiny pouting mouth"
+    colors_desc: "ONE near-black outline colour, ONE bright cyan body colour, ONE white accent (eyes and belly)"
+    anchor: "${QUINTRA_BROOD_REFS}/fish_anchor.png"
+    references: {REFERENCE: "${QUINTRA_BROOD_REFS}/fish_anchor.png"}
+    features: {names: [forked tail fin]}
+  wasp:
+    palette: ["#ffc520", "#946200", "#ffff73"]   # OBJ 5 (the hornet's)
+    look: "a baby wasp, the Vespine head's brood: a round fuzzy bee-like grub with dark stripes, two tiny wings on top, two little antennae"
+    colors_desc: "ONE dark amber-brown outline colour (also the stripes), ONE gold body colour, ONE pale yellow accent (wings and eyes)"
+    gates: {speckle_max: 5, palette_mean_max: 55}   # stripes are 1-px at 8x8; the gold renders drift
+    anchor: "${QUINTRA_BROOD_REFS}/wasp_anchor.png"
+    references: {REFERENCE: "${QUINTRA_BROOD_REFS}/wasp_anchor.png"}
+    features: {names: [two tiny wings, stripes]}
