@@ -106,7 +106,7 @@ extern u16 reach_queue[];
 #define SCRATCH_MAP_VIEW    ((u8 *)(reach_queue + 92))
 #define SCRATCH_CS_NAME_LEN (((u8 *)reach_queue)[195])
 #define SCRATCH_GAMEOVER    ((u8 *)reach_queue + 196)
-#define SCRATCH_CS_SOLMAR   ((u8 *)reach_queue + 196)
+#define SCRATCH_CS_SOLMAR   ((u8 *)reach_queue + 196)   // = &reach_queue[98]
 #define SCRATCH_PACK_SLOTS  ((u8 *)reach_queue + 262)
 #define SCRATCH_VICTORY     ((u8 *)reach_queue + 265)
 #define SCRATCH_ENDING      ((u8 *)reach_queue + 266)
