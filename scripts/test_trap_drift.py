@@ -49,7 +49,8 @@ DRIFT_H, DRIFT_V = 105, 106
 BGA_DRIFT = 2 | 0x08                     # BGPAL_CRYSTAL | VRAM bank 1
 PLAIN = {1, 19, 20}
 RING = PLAIN | {2, 21, 22, 23}            # floor, wall, pillar, crystal, rubble
-HAZARD = {4, 5, 6, 31, 125}               # magma glow, pit, lava, spikes, launcher
+# magma glow, pit, lava, spikes, launcher, and the Rift Sink's seal (45..48)
+HAZARD = {4, 5, 6, 31, 125, 45, 46, 47, 48}
 BGT_DOOR = 3
 LIVE, NEG, BEAT = 0x80, 0x40, 0x3F
 BEAT_UNITS, WARN_UNIT = 40, 32

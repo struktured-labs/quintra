@@ -22,9 +22,9 @@
 // every door and from where the hero arrives, never starts under an enemy,
 // never lies along the door-to-door cross lanes (it may cross them), and
 // keeps three tiles (four past either end, both of which lead downstream on
-// some beat) from pits, spikes, wall launchers and magma swells, so the
-// carry always ends on safe ground, or against scenery that stops it, with
-// room to react.
+// some beat) from pits, spikes, wall launchers, Rift Sink seals and magma
+// swells, so the carry always ends on safe ground, or against scenery that
+// stops it, with room to react.
 
 #include <gb/gb.h>
 #include <gb/cgb.h>
@@ -129,10 +129,12 @@ static void drift_upload(u8 o, u8 neg, u8 flash) {
     || ((u8)((x) - 24) <= 4 && (y) >= 22))
 
 // Tiles that hurt or swallow: a pit, magma glow and lava (4..6), floor
-// spikes, a wall launcher.
+// spikes, a wall launcher, a Rift Sink's seal (trap_sink.c, #1380), so no
+// lane delivers the hero into its pull.
 static u8 hazard_tile(u8 t) {
     return (u8)(t - BGT_MAGMA_GLOW) <= (u8)(BGT_MAGMA_MOLTEN - BGT_MAGMA_GLOW)
-        || t == BGT_SPIKES || t == BGT_ARROW_TRAP;
+        || t == BGT_SPIKES || t == BGT_ARROW_TRAP
+        || (u8)(t - BGT_SINK) < BGT_SINK_COUNT;
 }
 
 // Any door (or a pillar standing in a doorway) in tiles x0..x1, y0..y1.

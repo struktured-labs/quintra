@@ -44,9 +44,10 @@ the magma swells (#1374). Code: `src/game/trap_drift.c` (bank 46), with
 - Two lanes keep 2 tiles of floor between them.
 - Hazards stay 3 tiles from the lane's sides and 4 from either end (both
   ends lead downstream on some beat). These are pits, magma glow and lava,
-  floor spikes, wall launchers and magma swells, the swells tested by their
-  rectangles because a crust is ordinary cracked floor. So the carry always
-  ends on safe ground, or against scenery that stops it, with room to react.
+  floor spikes, wall launchers, Rift Sink seals (#1380) and magma swells,
+  the swells tested by their rectangles because a crust is ordinary cracked
+  floor. So the carry always ends on safe ground, or against scenery that
+  stops it, with room to react.
 - Never on Law cells.
 
 ### Search cost
