@@ -25,8 +25,8 @@ static const u8 crown_tiles[2][16] = {
 // Pixels right of the 16x16 preview origin, and pixels to lift the 8x8
 // crown. Lift 4 puts the Easy band on the first preview row (1px overlap
 // with ear/crest/antenna tips; the taller Normal jewel overlaps 1px more).
-static const u8 crown_ox[HERO_TROPHY_SLOTS]   = { 4, 4, 3, 4, 4 };
-static const u8 crown_lift[HERO_TROPHY_SLOTS] = { 4, 4, 4, 4, 4 };
+static const u8 crown_ox[CROWN_SLOTS]   = { 4, 4, 3, 4, 4, 4 };
+static const u8 crown_lift[CROWN_SLOTS] = { 4, 4, 4, 4, 4, 4 };
 
 
 // Same metal/ruby as the BG gold/royal slots, but color 0 is transparent.
@@ -54,6 +54,16 @@ void class_select_arm_crown_pals(void) BANKED {
 void class_select_load_crowns(void) BANKED {
     set_sprite_data(SPR_CROWN_EASY, 2, crown_tiles[0]);
     sram_meta_hero_trophies(class_select_hero_wins, class_select_hero_tier);
+    // Solmar's row (#1302): his count in gold (Easy) or royal (Normal), as
+    // the heroes'. Built once here, not per redraw: class select's redraws
+    // sit at a frame edge, and a lag frame moves the run seed. Gold and royal
+    // share the body's colour 0, so the count cells stay invisible while
+    // his row (or his count) is not drawn.
+    memset(cs_row_solmar, CS_PAL_BODY, 20);
+    if (class_select_hero_wins[SOLMAR_TROPHY])
+        memset(cs_row_solmar + CS_COUNT_COL,
+               class_select_hero_tier[SOLMAR_TROPHY] >= CROWN_TIER_NORMAL
+                   ? CS_PAL_ROYAL : CS_PAL_GOLD, 3);
 }
 
 void class_select_draw_crowns(void) BANKED {
@@ -77,7 +87,7 @@ void class_select_hide_head_crown(void) BANKED {
 void class_select_place_head_crown(u8 sx, u8 sy) BANKED {
     u8 id = class_select_cursor;
     u8 tile, pal;
-    if (id >= HERO_TROPHY_SLOTS || !class_select_hero_wins[id]) {
+    if (id >= CROWN_SLOTS || !class_select_hero_wins[id]) {
         class_select_hide_head_crown();
         return;
     }
