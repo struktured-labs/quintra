@@ -239,6 +239,7 @@ void entity_update_all(void) {
     u8 i;
     entity_t *e=entities;
     ++entity_update_pass;
+    pickup_list_ok = 0;    // the pickup list lasts one pass (pickup.c)
     // Scrolling fields can hold a full district population, but only the
     // current camera cluster spends AI/projectile time. Refresh when either
     // camera axis enters a new 16px sector. This keeps activation responsive

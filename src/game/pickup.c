@@ -861,13 +861,15 @@ typedef char pickup_scan_collect_layout[(ENT_PICKUP == 3 && EF_ACTIVE == 0x01
     && offsetof(entity_t, type) == 0 && offsetof(entity_t, flags) == 1)
     ? 1 : -1];
 // #1166: both consumers (world_tick, then pickup_check_player_collision)
-// collected every pickup slot from 0 each pass, ~2k clocks each. A full
-// list stays exact until a pickup is spawned (entity_spawn clears
-// pickup_list_ok) or the room is reset: a killed pickup, or a slot reused
-// by another type, is caught by both walks' flags and type tests, and only
-// entity_spawn makes a slot a pickup. A partial collect (from a later
-// slot) is a suffix, never the full list. The
-// routine keeps the flag itself (bank 5 had no room for a C wrapper).
+// collected every pickup slot from 0 in the same pass, ~2k clocks each.
+// The full list lasts one pass: entity_update_all clears pickup_list_ok
+// before either consumer runs, so the second reuses the first's list.
+// Within the pass it stays exact until a pickup is spawned (entity_spawn
+// clears the flag) or the room is reset: a killed pickup, or a slot
+// reused by another type, is caught by both walks' flags and type tests,
+// and only entity_spawn makes a slot a pickup. A partial collect (from a
+// later slot) is a suffix, never the full list. The routine keeps the
+// flag itself (bank 5 had no room for a C wrapper).
 static void pickup_scan_collect(u8 from) __naked {
     from;
     __asm
