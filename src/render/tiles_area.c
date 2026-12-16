@@ -10,6 +10,7 @@
 #include "game/procgen.h"
 #include "game/run_state.h"
 #include "game/trap_hazards.h"
+#include "game/trap_sink.h"
 #include "render/tiles.h"
 #include "render/gate_boulder.h"
 #include "game/riftwild_setpiece.h"
@@ -401,7 +402,7 @@ static void indoor_row(u8 y, u8 *tiles, u8 *attrs) {
             attrs[px] = wide_attr(tile, 0, x, y);
         }
     }
-    if (TRAP_PITS_LIVE()) trap_pit_flips(tiles, attrs, y, 0);
+    if (TRAP_FLOOR_ATTRS_LIVE()) trap_pit_flips(tiles, attrs, y, 0);
 }
 
 void tiles_prepare_wide_field(void) BANKED {
@@ -448,7 +449,7 @@ void tiles_stream_wide_column(u8 logical_x, u8 physical_x) BANKED {
             attrs[physical_y] = wide_attr(tile, outdoor,
                 logical_x, logical_y);
         }
-        if (TRAP_PITS_LIVE()) trap_pit_flips(tiles, attrs, logical_x, 1);
+        if (TRAP_FLOOR_ATTRS_LIVE()) trap_pit_flips(tiles, attrs, logical_x, 1);
     }
     write_wide_column(physical_x, tiles, attrs);
 }
@@ -469,7 +470,7 @@ static void stream_wide_row(u8 logical_y, u8 physical_y) {
             attrs[physical_x] = wide_attr(tile, outdoor,
                 logical_x, logical_y);
         }
-        if (TRAP_PITS_LIVE()) trap_pit_flips(tiles, attrs, logical_y, 0);
+        if (TRAP_FLOOR_ATTRS_LIVE()) trap_pit_flips(tiles, attrs, logical_y, 0);
     }
     write_wide_row(physical_y, tiles, attrs);
 }

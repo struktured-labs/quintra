@@ -326,6 +326,23 @@
 #error "the drift lane tiles must stay one range"
 #endif
 
+// The Rift Sink seal (trap_sink.c, #1380): a 2x2 piece of four tiles, TL TR
+// BL BR, drawn from VRAM bank 1 in the stage's crystal palette. Logical
+// 45..48 are HUD offer icons in bank 0, which only the window draws; bank-1
+// 45..48 belong to the Hexa and huge-Colossus arenas, boss rooms that
+// upload their own art on entry, and the Rift Sink never sits in a boss
+// room. 40..54 is walkable terrain for everyone (room_tile_walkable), shots
+// fly over it (projectile.c lists no stop for it), and spawn_reach does not
+// list it as walkable, so nothing spawns on a seal. Only trap_sink_attrs
+// (tiles_area.c, while a seal is live) gives these ids their bank-1
+// attribute, so no other room's attributes change.
+#define BGT_SINK             HUD_OFFER_SURGE
+#define BGT_SINK_COUNT       4
+#define BGA_SINK             (BGPAL_CRYSTAL | 0x08)
+#if BGT_SINK < 40 || BGT_SINK + BGT_SINK_COUNT > 55
+#error "the Rift Sink seal must stay in the walkable 40..54 range"
+#endif
+
 // CGB BG palette slot per tile kind (written to VRAM bank 1 attributes)
 #define BGPAL_FLOOR   0
 #define BGPAL_WALL    1
