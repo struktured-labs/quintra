@@ -70,6 +70,7 @@ scripts/test_colossal_crystal.py
 scripts/test_huge_golem.py
 scripts/test_huge_hydra.py
 scripts/test_hydra_coil.py
+scripts/test_hydra_flanks.py
 scripts/test_boss_shot_visibility.py
 scripts/test_reaper_art_entry.py
 scripts/test_colossal_hydra.py
