@@ -305,6 +305,9 @@ jobs:
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_pendulum.py
       - name: Pivot floors turn a quarter on a telegraphed beat (#1378)
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_pivot.py
+      - name: Fault lines crack in amber, then erupt along one lane (#1382)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_fault.py
 
       - name: Thorn blooms pulse, grow out and back with a gap, and never near a door (#1383)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -880,7 +883,9 @@ jobs:
   balance-contracts:
     name: mGBA balance-bot contracts
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # The suite (23-29 min) plus the Victory win-rate step (#1423, about 8
+    # min; its own 25 min cap) must fit, or the job cancel skips the upload.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -901,6 +906,7 @@ jobs:
       # The contracts drive scripts/quintra_balance_bot.lua through the
       # pinned mGBA and resume the Easy smoke checkpoints (#603).
       - name: Build ROM and mGBA smoke checkpoints
+        id: contract_build
         run: |
           set -euo pipefail
           make gen
@@ -912,6 +918,11 @@ jobs:
           PYBOY_SUITE_OUT: tmp/balance-contracts
           PYBOY_SUITE_TIMEOUT: "900"
         run: scripts/run_pyboy_suite.sh scripts/balance_contracts.txt "$(nproc)"
+
+      - name: Picsean Victory over holds 0-11, at least 10 win, first winner replayed (#1423)
+        if: (success() || failure()) && steps.contract_build.outcome == 'success'
+        timeout-minutes: 25
+        run: bash scripts/test_picsean_victory_replay.sh rom/working/quintra.gbc
 
       - name: Upload contract logs
         if: failure()
