@@ -23,7 +23,8 @@ import re
 import sys
 from pathlib import Path
 
-from test_hexa_dragmar import EN, HEXA_CORE, PHASE, addr, hold_safe, qualified_sanctum
+from test_hexa_dragmar import (PHASE, addr, clear_to_phase, hold_safe,  # noqa: E402
+                               qualified_sanctum)
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = (ROOT / "src/render/hexa_sanctum_art.c").read_text()
@@ -107,15 +108,19 @@ def main():
         check(not drift, f"fight: BG slots {sorted(drift)} were recoloured")
         check(seen[COIL_OFF] <= {body, hot} and body in seen[COIL_OFF],
               "coil: BG 4 is not the body colours with no wave up")
-        check(seen[COIL_WARN] == {body, hot},
+        # The flash writes one colour per HBlank (hexa_bg.c flash_load), so a
+        # sample can land mid-write: each colour must still be the body's or
+        # the hot one's, and both whole palettes must show.
+        torn_ok = all(all(c in (body[i], hot[i]) for i, c in enumerate(p))
+                      for p in seen[COIL_WARN])
+        check(torn_ok and {body, hot} <= seen[COIL_WARN],
               f"coil: the warning did not flash body/hot ({len(seen[COIL_WARN])} palettes)")
         check(hot_frames >= 60 and hot_ok == hot_frames,
               f"coil: lit wave hot-coloured on {hot_ok}/{hot_frames} frames")
 
         # Heart: the last phase runs hotter.
-        core = EN + pb.memory[HEXA_CORE] * 28
-        pb.memory[core + 14] = 40
-        pb.memory[core + 23] = 255
+        # #1300 step 4: the phase advances when the broods are cleared.
+        clear_to_phase(pb, 2)
         for _ in range(4):
             hold_safe(pb)
             pb.tick()
