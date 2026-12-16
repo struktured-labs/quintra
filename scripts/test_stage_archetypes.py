@@ -208,6 +208,30 @@ def tile(tiles, x, y):
     return tiles[y * ROOM_W + x]
 
 
+def pivot_boxes(pb):
+    """The 4x4 boxes of the room's pivot floors (#1378): wall-trap slots of
+    kind 0x80 at _reach_queue + 642 (src/game/trap_hazards.h)."""
+    trap = addr("_reach_queue") + 642
+    n = pb.memory[trap + 5]
+    return [(pb.memory[trap + 6 + i], pb.memory[trap + 10 + i])
+            for i in range(n) if pb.memory[trap + 14 + i] & 0xB0 == 0x80]
+
+
+def without_pivots(tiles, boxes):
+    """The layout under the pivot floors. A pivot is a trap laid over the
+    terrain after procgen; it always keeps a two-tile walkway round it, and
+    test_trap_pivot floods the whole room before and after a turn. This
+    flood sees only the 20x17 compact window, which can cut that walkway
+    off at the window's edge, so it checks the terrain beneath instead."""
+    out = list(tiles)
+    for bx, by in boxes:
+        for y in range(by, by + 4):
+            for x in range(bx, bx + 4):
+                if x < ROOM_W and y < ROOM_H:
+                    out[y * ROOM_W + x] = 19   # BGT_FLOOR2, the pivot's floor
+    return out
+
+
 def assert_no_false_one_tile_gaps(label, tiles):
     """Every visible opening between permanent masses admits the champion.
 
@@ -599,11 +623,14 @@ def main():
     # underhang in the full controller replay: the hero could be knocked into
     # the lower-right pocket but full-sprite vertical collision could not
     # release them. Keep the room-four regression explicit.
-    void_trap = generated_room(8, 2064128163, local_room=4)
+    pivots = []
+    void_trap = generated_room(8, 2064128163, local_room=4,
+                               probe=lambda pb, _t: pivots.extend(pivot_boxes(pb)))
     assert_escape_rails("Void Sanctum room-four replay", void_trap)
     assert_graph_exits(
         "Void Sanctum room-four replay",
-        reachable_exits(void_trap, (18, 9)), 8, 4, 2064128163
+        reachable_exits(without_pivots(void_trap, pivots), (18, 9)),
+        8, 4, 2064128163
     )
     assert len(set(void_signatures)) == 2, (
         "Void Sanctum seed variants collapsed or became unstable"

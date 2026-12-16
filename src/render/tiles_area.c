@@ -104,10 +104,15 @@ static const u8 indoor_attr_lut[256] = {
     [BGT_SWITCH_PRESSED] = BGPAL_DOOR,
     [BGT_CRYSTAL] = BGPAL_CRYSTAL, [BGT_PORTAL] = BGPAL_CRYSTAL,
     [BGT_SPAWN_LIVE] = BGA_SPAWN_LIVE, [BGT_SPAWN_DORMANT] = BGA_SPAWN_DORMANT,
+    // Bank-1 pivot-floor rails (#1378); the Riftwild's own ridge and reeds
+    // take the outdoor branch of wide_attr instead.
+    [BGT_PIVOT_RAIL_H] = BGPAL_WALL | 0x08, [BGT_PIVOT_RAIL_V] = BGPAL_WALL | 0x08,
     // Bank-1 pit quarter; trap_pit_flips adds the 2x2 hole's flips.
     [BGT_PIT] = BGPAL_CRACK | 0x08,
     // Magma swells' glow and molten tiles (trap_magma.c), bank 1.
     [BGT_MAGMA_GLOW] = BGA_MAGMA, [BGT_MAGMA_MOLTEN] = BGA_MAGMA,
+    // Drift lane chevrons (trap_drift.c, #1381), bank 1.
+    [BGT_DRIFT_H] = BGA_DRIFT, [BGT_DRIFT_V] = BGA_DRIFT,
     // Spike wheel ball and shadow (trap_wheel.c), bank 1.
     [BGT_WHEEL_BALL] = BGA_WHEEL, [BGT_WHEEL_SHADOW] = BGA_WHEEL,
     // Thorn bloom pod and thorns (trap_thorn.c), bank 1.

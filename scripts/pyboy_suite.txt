@@ -71,6 +71,8 @@ scripts/test_huge_golem.py
 scripts/test_huge_hydra.py
 scripts/test_hydra_coil.py
 scripts/test_hydra_flanks.py
+scripts/test_hydra_reach.py
+scripts/test_pilot_hydra.py
 scripts/test_boss_shot_visibility.py
 scripts/test_reaper_art_entry.py
 scripts/test_colossal_hydra.py
@@ -143,6 +145,8 @@ scripts/test_fold_bloom_busy.py
 scripts/test_fold_bloom_plan.py
 scripts/test_fold_star_sleep.py
 scripts/test_solmar.py
+scripts/test_solmar_views.py
+scripts/test_solmar_crown.py
 scripts/test_stage_looks.py
 scripts/test_wave_site_law.py
 scripts/test_leybeam.py
@@ -308,6 +312,7 @@ scripts/test_town_compass.py
 scripts/test_town_entry_lanes.py
 scripts/test_transition_audio.py
 scripts/test_trap_boss_unstick.py
+scripts/test_trap_drift.py
 scripts/test_trap_rift_sink.py
 scripts/test_unlock_feedback.py
 scripts/test_vampiric_sigil.py
@@ -337,6 +342,7 @@ scripts/test_will_wash_frame.py
 scripts/test_will_sfx.py
 scripts/test_will_tiers.py
 scripts/test_wolfkin_forms.py
+scripts/test_wolfkin_stab_collider.py
 scripts/test_world_interactions.py
 scripts/test_zag_dart.py
 scripts/test_colossus_relief.py
@@ -376,6 +382,7 @@ scripts/test_status_controls.py
 scripts/test_hexa_arena.py
 scripts/test_hexa_checkpoint.py
 scripts/test_hexa_carapace.py
+scripts/test_hexa_sanctum.py
 scripts/test_colossus_flag.py
 scripts/test_actor_window.py
 scripts/test_oam_cap_will_over_body.py

@@ -97,6 +97,25 @@ static u8 arm_spawn(u8 angle) {
 // and they hurt rather than block. Enemies may start in the sweep (they
 // walk over the arm unharmed), but never on the hub or its ring. The
 // thorn bloom's pod (trap_thorn.c) uses the same rules at r = 3 or 2.
+// A pickup whose 16 px box overlaps tiles x0..x1, y0..y1. The solid 2x2
+// centre (a wheel's hub, a thorn pod) must not bury one: procgen places
+// rewards (a sigil-room pickup, say) before the floor hazards, and a pickup
+// under a solid tile can't be collected (test_pickup_reachability).
+static u8 pickup_near(u8 x0, u8 y0, u8 x1, u8 y1) {
+    u8 i;
+    i16 l = (i16)x0 << 3, t = (i16)y0 << 3;
+    i16 rt = ((i16)x1 << 3) + 8, b = ((i16)y1 << 3) + 8;
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        i16 ex, ey;
+        if (!(entities[i].flags & EF_ACTIVE)
+            || entities[i].type != ENT_PICKUP) continue;
+        ex = FIX8_TO_INT(entities[i].x);
+        ey = FIX8_TO_INT(entities[i].y);
+        if (ex + 16 > l && ex < rt && ey + 16 > t && ey < b) return 1;
+    }
+    return 0;
+}
+
 static u8 site_ok(u8 hx, u8 hy, u8 r) {
     u8 x0 = (u8)(hx - r), y0 = (u8)(hy - r);
     u8 x1 = (u8)(hx + 1 + r), y1 = (u8)(hy + 1 + r), i, j;
@@ -110,6 +129,7 @@ static u8 site_ok(u8 hx, u8 hy, u8 r) {
     if (tf_hero_within(x0, y0, x1, y1, 3)) return 0;
     if (tf_enemy_near((u8)(hx - 1), (u8)(hy - 1), (u8)(hx + 2), (u8)(hy + 2)))
         return 0;
+    if (pickup_near(hx, hy, (u8)(hx + 1), (u8)(hy + 1))) return 0;
     return !tf_door_near((i8)(x0 - 4), (i8)(y0 - 4), (i8)(x1 + 4), (i8)(y1 + 4));
 }
 

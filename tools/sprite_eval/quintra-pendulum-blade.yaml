@@ -1,0 +1,78 @@
+# Quintra pendulum blade (#1375): the 16x16 swinging head, seen from above.
+# Refs: $QUINTRA_SPRITE_REFS (scripts/sprite_eval.sh exports floor.png and the
+# heroes' native sprites; wolfkin_native.png anchors the 16x16 scale).
+# Winner -> assets/pendulum/blade.png; scripts/gen_pendulum_art.py packs it.
+project: quintra-pendulum-blade
+target: {width: 16, height: 16, colors: 3}
+outline_index: 2
+render_scale: 6
+background: {png: "${QUINTRA_SPRITE_REFS}/floor.png"}
+style: >-
+  Retro Game Boy Color dungeon trap sprite sheet, true low-resolution pixel art shown enlarged with
+  big crisp square pixels, no anti-aliasing, no gradients, no glow, flat solid black background.
+prompt: |-
+  {style}
+  The reference image ({reference_names}) is a {width}x{height} pixel hero sprite from the same game, for scale and style only.
+  Exactly {frames} frames in one row, each in its own square of equal size, with a wide gap between them:
+  Frame 1 (left): the {first_reference} reference, redrawn exactly as it is.
+  Frame 2 (right): a NEW {width}x{height} pixel sprite: {look}. {view_desc} {variant}{features_line}
+  Frame 2 fills its {width}x{height} pixel square, readable at 1x on a tiny Game Boy screen, CUTE and
+  chunky, like a classic 8-bit Zelda dungeon trap.
+  Only {color_count} colours plus the background: {colors_desc}. Big simple readable shapes, strong clean
+  silhouette, no texture noise. No chain, no rope, no ceiling, no shadow, no text, no borders.{critique}
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2
+  output_frame: 1
+  style_refs: false
+judges:
+  panel: [claude]
+  claude_model: opus
+appeal:
+  weight: 2
+  desc: "cute and readable at a glance: a chunky, friendly-looking but clearly dangerous swinging blade"
+  games: ["The Legend of Zelda: Link's Awakening (GB)", "Final Fantasy Adventure (GB)"]
+budget:
+  n: 8
+  top: 4
+  refine_passes: 1
+  refine_n: 4
+  max_usd: 15
+  cap_usd: 300
+  ledger: ~/.local/share/argon_usage.jsonl
+views:
+  top:
+    desc: "Seen from straight above (top-down), centred, symmetric left to right."
+    beats: none
+    symmetric: true
+    variants:
+      labrys: "A heavy double-headed axe blade: two wide crescent edges facing up and down, a round iron hub in the middle."
+      disc: "A round, heavy pendulum disc with a sharp toothed rim and a rivet hub in the middle, like a big spinning saw seen from above."
+      crescent: "A fat half-moon blade, curved edge facing down, a thick round weight on top of it."
+      spiked-bob: "A chunky round iron pendulum weight ringed with four short sharp blades pointing outwards."
+gates:
+  palette_mean_max: 45
+  height_tol: 4
+  mass_lo: 0.45
+  mass_hi: 1.4
+  width_min: 0.6
+  speckle_max: 6
+  orphans_max: 0
+  outline_ring_min: 0.6
+  contrast_min: 20  # OBJ palette 0 (the skeleton's) outline vs the floor measures 25
+  symmetry_max: 0.08
+  symmetrize_max: 0.2
+subjects:
+  blade:
+    palette: ["#e6e6d6", "#6b6b7b", "#f7a594"]   # OBJ palette 0: steel white, slate outline, salmon glint
+    look: "a swinging pendulum blade trap from a dungeon: polished steel with a dark outline"
+    colors_desc: "ONE dark slate grey (the 1-pixel outline and the hub), ONE pale steel white (the blade faces), ONE warm salmon (a small glint on the sharp edge)"
+    anchor: "${QUINTRA_SPRITE_REFS}/wolfkin_native.png"
+    references: {HERO: "${QUINTRA_SPRITE_REFS}/wolfkin_native.png"}
+    context: {HERO: "${QUINTRA_SPRITE_REFS}/wolfkin_native.png"}
+    asymmetric_views: [anchor, HERO]
+    notes:
+      - "reads instantly as a sharp, dangerous blade at 1x"
+      - "a solid chunky body, no thin 1-pixel spikes that vanish on a Game Boy screen"

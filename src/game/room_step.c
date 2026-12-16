@@ -28,8 +28,18 @@ static u8 step_hidden_walk_at(u8 tx, u8 ty) {
 #error "a Waygear gate tile left the BGT_WILD_WATER..BGT_WILD_HOLE range"
 #endif
 
-static u8 is_walkable_at(i16 px, i16 py) {
-    u8 t = room_tile_at_px(px, py);
+// #1166 round 4: the probes take tile cells, not pixels. Every sample is
+// on the non-negative grid (the bounds check runs first), where
+// room_tile_at_px answers from (px >> 3, py >> 3) alone, so a cell on the
+// 20x17 compact map is read in place and only an off-map cell pays the
+// call. Same tiles, same order, same answers.
+static u8 step_tile(u8 tx, u8 ty) {
+    if (tx < ROOM_W && ty < ROOM_H) return (u8)(room_tilemap[ty][tx] & 0x7F);
+    return room_tile_at_px((i16)tx << 3, (i16)ty << 3);
+}
+
+static u8 is_walkable_cell(u8 tx, u8 ty) {
+    u8 t = step_tile(tx, ty);
     // A trap pit (BGT_PIT) is walkable: stepping in is how you fall. So are
     // a magma swell's glow and molten lava (#1374), one range with the pit.
     if ((u8)(t - BGT_MAGMA_GLOW) <= (u8)(BGT_MAGMA_MOLTEN - BGT_MAGMA_GLOW))
@@ -40,8 +50,7 @@ static u8 is_walkable_at(i16 px, i16 py) {
     // generic accessor is the hottest enemy/projectile collision primitive
     // and paying four hidden-coordinate comparisons for every bullet cost two
     // gameplay loops per three-second performance sample.
-    if (t == BGT_WALL && step_hidden_walk_at((u8)(px >> 3), (u8)(py >> 3)))
-        return 1;
+    if (t == BGT_WALL && step_hidden_walk_at(tx, ty)) return 1;
     return room_tile_walkable(t);
 }
 
@@ -49,8 +58,8 @@ static u8 is_walkable_at(i16 px, i16 py) {
 // the upper sprite to overlap a wall.  Crates and the small stone pillars are
 // physical objects, though: entering either through its lower edge looks like
 // clipping through it.  Treat their whole visible body as solid.
-static u8 is_full_body_obstacle_at(i16 px, i16 py) {
-    u8 t = room_tile_at_px(px, py);
+static u8 is_full_body_obstacle_cell(u8 tx, u8 ty) {
+    u8 t = step_tile(tx, ty);
     return (t == BGT_PILLAR
          || t == BGT_BLOCK || t == BGT_BLOCK_TR
          || t == BGT_BLOCK_BL || t == BGT_BLOCK_BR);
@@ -64,20 +73,21 @@ static u8 is_full_body_obstacle_at(i16 px, i16 py) {
 //
 // #1166: both tests answer from the sample's tile cell alone, so a column or
 // row in the same cell as the one before it is the same answer, and the
-// step is refused at the first blocked sample. The bounds check comes first,
-// so every sample is on the non-negative grid. Same answers, 4-8 probes a
+// step is refused at the first blocked sample. Same answers, 4-8 probes a
 // step in place of 12.
-static u8 feet_row_clear(i16 x, i16 py, u8 cols) {
-    if (!is_walkable_at(x + 2, py)) return 0;
-    if ((cols & 1) && !is_walkable_at(x + 8, py)) return 0;
-    if ((cols & 2) && !is_walkable_at(x + 13, py)) return 0;
+static u8 step_c0, step_c1, step_c2, step_cols;
+
+static u8 feet_row_clear(u8 ty) {
+    if (!is_walkable_cell(step_c0, ty)) return 0;
+    if ((step_cols & 1) && !is_walkable_cell(step_c1, ty)) return 0;
+    if ((step_cols & 2) && !is_walkable_cell(step_c2, ty)) return 0;
     return 1;
 }
 
-static u8 body_row_clear(i16 x, i16 py, u8 cols) {
-    if (is_full_body_obstacle_at(x + 2, py)) return 0;
-    if ((cols & 1) && is_full_body_obstacle_at(x + 8, py)) return 0;
-    if ((cols & 2) && is_full_body_obstacle_at(x + 13, py)) return 0;
+static u8 body_row_clear(u8 ty) {
+    if (is_full_body_obstacle_cell(step_c0, ty)) return 0;
+    if ((step_cols & 1) && is_full_body_obstacle_cell(step_c1, ty)) return 0;
+    if ((step_cols & 2) && is_full_body_obstacle_cell(step_c2, ty)) return 0;
     return 1;
 }
 
@@ -90,19 +100,22 @@ static u8 golem_statue_box(i16 x, i16 y) {
 // contract. There is deliberately no "already overlapping" exception here:
 // it turned a one-pixel controller route into a tunnel through scenery.
 u8 room_player_step_allowed(i16 nx, i16 y) BANKED {
-    u8 c0, c1, c2, cols;
+    u8 r0, r1;
     if (!room_player_position_in_bounds(nx, y)) return 0;
     // #1306: the huge Golem's statue is a wall (golem_huge.h).
     if (GOLEM_STATUE_FLAG() && golem_statue_box(nx, y)) return 0;
-    c0 = (u8)((u16)(nx + 2) >> 3);
-    c1 = (u8)((u16)(nx + 8) >> 3);
-    c2 = (u8)((u16)(nx + 13) >> 3);
-    cols = (u8)((c1 != c0 ? 1 : 0) | (c2 != c1 ? 2 : 0));
-    if (!feet_row_clear(nx, y + 8, cols)) return 0;
-    if (((u16)(y + 15) >> 3) != ((u16)(y + 8) >> 3)
-        && !feet_row_clear(nx, y + 15, cols)) return 0;
-    if (!body_row_clear(nx, y, cols)) return 0;
-    if (((u16)(y + 7) >> 3) != ((u16)y >> 3)
-        && !body_row_clear(nx, y + 7, cols)) return 0;
+    step_c0 = (u8)((u16)(nx + 2) >> 3);
+    step_c1 = (u8)((u16)(nx + 8) >> 3);
+    step_c2 = (u8)((u16)(nx + 13) >> 3);
+    step_cols = (u8)((step_c1 != step_c0 ? 1 : 0)
+                     | (step_c2 != step_c1 ? 2 : 0));
+    r0 = (u8)((u16)(y + 8) >> 3);
+    r1 = (u8)((u16)(y + 15) >> 3);
+    if (!feet_row_clear(r0)) return 0;
+    if (r1 != r0 && !feet_row_clear(r1)) return 0;
+    r0 = (u8)((u16)y >> 3);
+    r1 = (u8)((u16)(y + 7) >> 3);
+    if (!body_row_clear(r0)) return 0;
+    if (r1 != r0 && !body_row_clear(r1)) return 0;
     return 1;
 }

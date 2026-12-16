@@ -222,6 +222,11 @@
 #define BGT_WILD_HOLE     108 // solid sinkhole / broken earth
 #define BGT_WILD_MOUNTAIN 109 // solid high ridge
 #define BGT_WILD_REEDS    110 // solid wetland growth
+// Pivot-floor rails (#1378): the same ids in dungeon rooms, drawn from VRAM
+// bank 1 (no room uploads bank-1 BG 100..111 there, see BGT_SPAWN_*), so
+// they stay solid without a new collision case. trap_pivot.c uploads them.
+#define BGT_PIVOT_RAIL_H  BGT_WILD_MOUNTAIN
+#define BGT_PIVOT_RAIL_V  BGT_WILD_REEDS
 
 // Rune-sequence pitch plates. SELECT overwrites 110..121 with Compass
 // node art; puzzle_load_note_palettes restores these when play resumes.
@@ -310,6 +315,20 @@
 #define BGA_MAGMA            (BGPAL_CRACK | 0x08)
 #if BGT_MAGMA_GLOW + 1 != BGT_PIT || BGT_PIT + 1 != BGT_MAGMA_MOLTEN
 #error "the hero-only floor hazards must stay one range (4..6)"
+#endif
+// Drift lanes (trap_drift.c, #1381): a horizontal and a vertical chevron
+// floor. In dungeon rooms they reuse the Riftwild's mud and sand ids, which
+// room_tile_walkable already passes for the hero and for enemies, and draw
+// from VRAM bank 1 in the crystal palette (no room uploads bank-1 BG
+// 99..111, see BGT_SPAWN_*; the Riftwild draws its mud and sand from bank 0
+// and never hosts a lane). trap_drift.c uploads the scrolling art. Shots
+// fly over them. Not in the spawn flood's table: a reward never snaps onto
+// a lane.
+#define BGT_DRIFT_H          BGT_WILD_MUD
+#define BGT_DRIFT_V          BGT_WILD_SAND
+#define BGA_DRIFT            (BGPAL_CRYSTAL | 0x08)
+#if BGT_DRIFT_H + 1 != BGT_DRIFT_V
+#error "the drift lane tiles must stay one range"
 #endif
 // Spike wheels (trap_wheel.c, #1376): an arm's spiked ball and the shadow
 // of where it lands next. Logical 26 and 27 are the Will bar's tiles in

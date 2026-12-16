@@ -87,8 +87,8 @@ void golem_huge_stamp(void) BANKED {
     const u8 *src = gh_torso_tiles;
     // Still standing after the kill, until the hero leaves: a redraw in the
     // same arena (the Pack closing) keeps the body as scenery.
-    // Outside boss rooms gh_statue is trap_wall_state[2] (spawn_reach.h):
-    // clear only a statue left from an arena, never a wall trap's state.
+    // Outside a boss room these bytes may be the room traps' (spawn_reach.h):
+    // lower only a raised flag, so a trap slot's state is never zeroed.
     if (!procgen_current_room_is_boss) {
         if (gh_statue == GH_STATUE_UP) gh_statue = 0;
         return;
