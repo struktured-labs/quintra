@@ -44,14 +44,20 @@ moved="If the host moved again, check itch.io/docs/butler/installing.html and up
 attempts="${QUINTRA_BUTLER_ATTEMPTS:-6}"
 read -ra delays <<< "${QUINTRA_BUTLER_DELAYS:-10 20 40 60 60}"
 for ((try = 1; ; try++)); do
-  code=$(curl -sSL -o "$zip" -w '%{http_code}' --connect-timeout 15 --max-time 120 "$url" 2>"$dir/curl.err") || true
-  [[ "$code" == 200 ]] && break
+  rc=0
+  code=$(curl -sSL -o "$zip" -w '%{http_code}' --connect-timeout 15 --max-time 120 "$url" 2>"$dir/curl.err") || rc=$?
+  [[ "$code" == 200 && "$rc" == 0 ]] && break
+  # A 200 whose body was cut off (connection drop, --max-time) is curl's
+  # exit code, not the status: retry it, or the SHA check would blame the
+  # archive for a dropped connection.
+  [[ "$code" == 200 ]] && code="200-cut-off(curl $rc)"
   case "$code" in
-    000|429|5??) ;;                       # transient: no answer, rate limit, server error
+    000|200-*|408|429|5??) ;;            # transient: no answer, cut off, timeout, rate limit, server error
     *) fail "could not download butler $BUTLER_VERSION from $url (HTTP $code). $moved" ;;
   esac
   if (( try >= attempts )); then
-    fail "could not download butler $BUTLER_VERSION from $url: HTTP $code on all $attempts attempts ($(head -c 200 "$dir/curl.err")). $moved"
+    err=$(head -n 1 "$dir/curl.err" | head -c 200)
+    fail "could not download butler $BUTLER_VERSION from $url: HTTP $code on all $attempts attempts${err:+ ($err)}. $moved"
   fi
   wait_s="${delays[try - 1]:-${delays[-1]}}"
   echo "::warning title=butler download retry::attempt $try/$attempts got HTTP $code from $url; retrying in ${wait_s}s (#1425)"
