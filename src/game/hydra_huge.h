@@ -38,7 +38,7 @@
 // Head states.
 #define HH_IDLE  0
 #define HH_AIM   1   // drifts over the hero; the last frames hold still
-#define HH_LUNGE 2   // strikes down at the marked spot
+#define HH_LUNGE 2   // strikes at the marked spot (down; up too beside the coil, #1367)
 #define HH_BITE  3   // holds at the bottom of the strike
 #define HH_BACK  4   // draws back to its rest
 #define HH_DEAD  5   // withered at an act change

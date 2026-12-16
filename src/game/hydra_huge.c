@@ -132,9 +132,16 @@ static u8 aim_x(u8 i) {
     return (u8)x;
 }
 
+// A strike's depth: down from the rest to the hero. Beside the coil a head
+// strikes up as well, as high as the coil's top (#1367): a hero parked by
+// its upper flanks, above every rest, was out of every strike, and the coil
+// caught their shots, so neither side could hurt the other. Under the coil
+// strikes stay downward (its body is there).
 static u8 aim_y(u8 i) {
-    i16 y = (i16)player.y - 2;
-    if (y < (i16)rest_y[i]) y = rest_y[i];
+    i16 y = (i16)player.y - 2, top = (i16)rest_y[i];
+    if ((i16)player.x + 13 <= HH_PX_X || (i16)player.x + 3 >= HH_PX_X + HH_PX_W)
+        top = HH_PX_Y;
+    if (y < top) y = top;
     if (y > HH_BITE_MAX) y = HH_BITE_MAX;
     return (u8)y;
 }

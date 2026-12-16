@@ -83,18 +83,18 @@ u8 boss_door(u8 stage) BANKED {
     return 1;
 }
 
-static const char *const cs_epithets[5] = {
+static const char *const cs_epithets[6] = {
     "FANG OF FLAME", "SCALE OF STONE", "WING OF SHADOW",
-    "FIN OF TIDE", "STING OF BLOOM",
+    "FIN OF TIDE", "STING OF BLOOM", "SPARK OF DAWN",
 };
 
-static const char *const cs_vows[5] = {
+static const char *const cs_vows[6] = {
     "FANG GUARDS FLAME", "SCALE HOLDS STONE", "WING READS SHADOW",
-    "FIN REMEMBERS TIDE", "STING DEFIES ROT",
+    "FIN REMEMBERS TIDE", "STING DEFIES ROT", "SPARK WAKES DAWN",
 };
 
 void class_select_draw_lore(void) BANKED {
-    u8 c = class_select_cursor < 5 ? class_select_cursor : 0;
+    u8 c = class_select_cursor < 6 ? class_select_cursor : 0;   // 5: Solmar
     gotoxy(1, 8);  text_write(cs_epithets[c]);
     gotoxy(1, 15); text_write(cs_vows[c]);
 }

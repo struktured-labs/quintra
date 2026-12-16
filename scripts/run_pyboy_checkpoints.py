@@ -469,6 +469,7 @@ def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
 
 BGT_DOOR = 3
 DOOR_EXIT_MARGIN = 12
+LIP_SLIDE = 6   # px a step along a door's edge may carry the hero (#1388)
 DASH_EXIT_MARGIN = 28       # a dodge-dash lunges ~20 px, plus input lag (#883)
 
 
@@ -499,12 +500,26 @@ def steps_out_door(obs: dict, pad: int,
                 and tiles[ty * room_w + tx] in exits)
 
     row, col = (py + 12) // 8, (px + 8) // 8
-    return ((dx < 0 and px <= margin and door(0, row))
+    if ((dx < 0 and px <= margin and door(0, row))
             or (dx > 0 and px >= room_w * 8 - 16 - margin
                 and door(room_w - 1, row))
             or (dy < 0 and py <= margin and door(col, 0))
             or (dy > 0 and py >= room_h * 8 - 16 - margin
-                and door(col, room_h - 1)))
+                and door(col, room_h - 1))):
+        return True
+    # #1388: a hero already on an edge's threshold leaves as soon as the
+    # body's column (row) reaches a door there, so a step ALONG the edge
+    # exits too: a fight in stage-1 rune room 12 backed onto the north edge
+    # beside the door and slid into it (12 -> 11 at phases 1-5). Look
+    # LIP_SLIDE px along the step, as input lag carries a tap.
+    nx, ny = px + dx * LIP_SLIDE, py + dy * LIP_SLIDE
+    ncol, nrow = (nx + 8) // 8, (ny + 12) // 8
+    return bool((dx and ((py <= 0 and door(ncol, 0))
+                         or (py >= room_h * 8 - 16
+                             and door(ncol, room_h - 1))))
+                or (dy and ((px <= 0 and door(0, nrow))
+                            or (px >= room_w * 8 - 16
+                                and door(room_w - 1, nrow)))))
 
 
 def door_lip_sidestep(obs: dict, pad: int) -> int:
