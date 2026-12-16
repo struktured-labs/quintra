@@ -191,15 +191,24 @@ static void draw_row(u8 w, u8 r, u8 mode) {
     const u8 *map = (wreck ? hk_wreck_map : hk_body_map) + r * HK_W;
     const u8 *attr = (wreck ? hk_wreck_attr : hk_body_attr) + r * HK_W;
     u8 x, tx = well_tx[w], ty = (u8)(well_ty[w] + r);
+    u8 tile[HK_W], at[HK_W];
+    // One row-wide write per VRAM bank (review: per-cell writes cost about
+    // 36 calls a tick in the Choir). Open cells take the room's own tile.
     for (x = 0; x < HK_W; ++x) {
-        u8 t = map[x];
-        if (!t) continue;
+        u8 t = map[x], wx = (u8)(tx + x);
+        if (!t) {
+            t = wx < ROOM_W ? room_tilemap[ty][wx] : BGT_FLOOR;
+            tile[x] = t;
+            at[x] = floor_attr(t);
+            continue;
+        }
         if (mode == DRAW_ECHO && t == HK_EAR_ID) t = HK_EAR_STILL;
-        set_bkg_tiles((u8)(tx + x), ty, 1, 1, &t);
-        VBK_REG = 1;
-        set_bkg_tiles((u8)(tx + x), ty, 1, 1, &attr[x]);
-        VBK_REG = 0;
+        tile[x] = t;
+        at[x] = attr[x];
     }
+    VBK_REG = 0; set_bkg_tiles(tx, ty, HK_W, 1, tile);
+    VBK_REG = 1; set_bkg_tiles(tx, ty, HK_W, 1, at);
+    VBK_REG = 0;
 }
 
 static void set_box(u8 w) {
@@ -270,8 +279,9 @@ void harkstone_stamp(void) BANKED {
     entity_t *core;
     if (hk_dead) {
         if (hk_well >= HK_WELLS) return;
+        // The wreck is in the floor palette (gen_harkstone_art.py): slots
+        // 5 and 6 are the HUD's again.
         upload_tiles(1);
-        load_palettes(0);
         for (r = 0; r < HK_H; ++r) draw_row(hk_well, r, 1);
         return;
     }
@@ -281,9 +291,19 @@ void harkstone_stamp(void) BANKED {
     upload_tiles(0);
     hk_loaded = 1;
     load_palettes(hk_window ? 1 : 0);
-    // A redraw mid-jump finishes it: the old well is the room's again.
+    // A redraw mid-jump finishes it: the old well is the room's again. A
+    // landing harkstone_tick has not seen yet (the motion ran after it this
+    // frame) goes where the cracks said and stays pending, so the tick still
+    // opens the core and clears the cracks (review).
+    if (hk_well < HK_WELLS && w != hk_well) {
+        if (hk_dest < HK_WELLS && hk_dest != hk_well) {
+            w = hk_dest;
+            core->state = w;
+        }
+    } else {
+        hk_well = w;
+    }
     hk_from = 0xFF;
-    hk_well = w;
     hk_rows = HK_H;
     if (hk_choir == 2) {
         VBK_REG = 1;
@@ -294,7 +314,7 @@ void harkstone_stamp(void) BANKED {
         for (r = 0; r < HK_H; ++r) draw_row(w, r, DRAW_BODY);
     }
     set_box(w);
-    if (hk_cracked && hk_dest < HK_WELLS) draw_cracks(hk_dest, 1);
+    if (hk_cracked && hk_dest < HK_WELLS && hk_dest != w) draw_cracks(hk_dest, 1);
     hk_ears = 0xFF;                     // reload the ear picture next tick
     hk_rip_w = 0xFF;                    // the redraw wiped the ripple
     {
@@ -325,11 +345,14 @@ static void crush(u8 w) {
     i16 cand_x[4], cand_y[4];
     u8 order[4], i, k;
     i16 dl, dr, du, dd;
-    if (px + 13 < bx + 4 || px + 2 >= bx + HK_BODY_PX - 4
-        || py + 15 < by + 4 || py + 1 >= by + HK_BODY_PX - 2) return;
+    u8 ring;
+    // Exactly GOLEM_STATUE_BOX's test: anyone the box would hold is moved,
+    // or they could not step at all until the next jump (review).
+    if (px + 13 < bx || px + 2 >= bx + HK_BODY_PX
+        || py + 15 < by || py + 8 >= by + HK_BODY_PX) return;
     cand_x[0] = bx - 17;              cand_y[0] = py;   // west
     cand_x[1] = bx + HK_BODY_PX + 1;  cand_y[1] = py;   // east
-    cand_x[2] = px;  cand_y[2] = by - 17;               // north
+    cand_x[2] = px;  cand_y[2] = by - 17;               // north (y+15 < by)
     cand_x[3] = px;  cand_y[3] = by + HK_BODY_PX + 1;   // south
     dl = px - cand_x[0];
     dr = cand_x[1] - px;
@@ -344,12 +367,20 @@ static void crush(u8 w) {
         k = order[0]; order[0] = order[2]; order[2] = k;
         k = order[1]; order[1] = order[3]; order[3] = k;
     }
-    for (i = 0; i < 4; ++i) {
-        k = order[i];
-        if (room_player_position_clear(cand_x[k], cand_y[k])) {
-            player.x = cand_x[k];
-            player.y = cand_y[k];
-            break;
+    // Nearest clear spot beside the stone, then one 16 px further out.
+    for (ring = 0; ring < 2; ++ring) {
+        i16 out = ring ? 16 : 0;
+        for (i = 0; i < 4; ++i) {
+            i16 x, y;
+            k = order[i];
+            x = cand_x[k] + (k == 0 ? -out : k == 1 ? out : 0);
+            y = cand_y[k] + (k == 2 ? -out : k == 3 ? out : 0);
+            if (room_player_position_clear(x, y)) {
+                player.x = x;
+                player.y = y;
+                ring = 2;
+                break;
+            }
         }
     }
     hurt(2);
@@ -472,7 +503,7 @@ static u8 rip_cell(u8 w, u8 r, u8 k, u8 *cx, u8 *cy) {
     if (x >= (u8)(room_world_width >> 3) || y < 1 || y > 15) return 0;
     if (x < ROOM_W) {
         if (!room_tile_walkable(room_tilemap[y][x])) return 0;
-    } else if (y < 3 || y > 13) return 0;    // the wide arena's inlays
+    } else if (y < 3 || y > 13 || x >= 27) return 0;   // inlays, east wall
     for (j = 0; j < HK_WELLS; ++j)
         if ((u8)(x - well_tx[j]) < HK_W && (u8)(y - well_ty[j]) < HK_H) return 0;
     // A standing pylon stops the ring's cells on it.
@@ -989,9 +1020,9 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
                 fx_spawn(SPR_SHIELD_AURA, 2, (i16)anchor_x[k] + 12, (i16)anchor_y[k] + 12, 10);
                 sfx_play(SFX_TICK);
             }
-        } else {
-            crush(w);
         }
+        // A hero in the footprint (an echo's, in the Choir) is moved out.
+        crush(w);
         if (hk_act == 1 || hk_act == 3) {
             ripple_clear();
             hk_rip_w = w;
@@ -1045,7 +1076,13 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
     // every 8 ticks, as the Golem's.
     lit = (hk_window || hk_stagger) ? 1 : 0;
     if (core->ai_data[7] & 1) lit = 2;
-    if (lit != hk_lit || !(++hk_clock & 7)) load_palettes(lit);
+    if (lit != hk_lit || !(++hk_clock & 7)) {
+        load_palettes(lit);
+        // A Will wash, a vortex or Blind's end reloads the room's bright
+        // palettes (room_apply_pause_palettes): darken them again.
+        if (hk_dark && palette_bg_shadow[BGPAL_FLOOR][3] != dim(hk_bright[0][3]))
+            darkness(1);
+    }
 }
 
 // ------------------------------------------------------------ combat
@@ -1076,9 +1113,14 @@ u8 harkstone_shot(const entity_t *shot) BANKED {
         return 0;
     }
     if (hk_window || hk_stagger) return 1;
-    if (++hk_clanks >= HK_CLANKS_PER_NOISE) {
-        hk_clanks = 0;
-        harkstone_noise();
+    // One clank per 16 ticks: a sword held on the stone, or a piercing shot
+    // flying through it, is tested every frame (review).
+    if (!hk_echo_cool) {
+        hk_echo_cool = 16;
+        if (++hk_clanks >= HK_CLANKS_PER_NOISE) {
+            hk_clanks = 0;
+            harkstone_noise();
+        }
     }
     return HK_SHOT_ARMOUR;
 }
@@ -1121,7 +1163,6 @@ void harkstone_fall(void) BANKED {
             restore_row(well_tx[hk_from], (u8)(well_ty[hk_from] + r));
     }
     hk_from = 0xFF;
-    upload_tiles(1);
-    load_palettes(0);
+    upload_tiles(1);                    // floor palette: 5/6 are the HUD's
     for (r = 0; r < HK_H; ++r) draw_row(w, r, 1);
 }

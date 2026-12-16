@@ -37,6 +37,7 @@ def array(name):
 
 BODY_MAP, BODY_ATTR = array("hk_body_map"), array("hk_body_attr")
 WRECK_MAP = array("hk_wreck_map")
+WRECK_ATTR = array("hk_wreck_attr")
 WRECK_TILES = bytes(array("hk_wreck_tiles"))
 HK_WELL, HK_WINDOW, HK_DEAD = addr("_hk_well"), addr("_hk_window"), addr("_hk_dead")
 GEN_H = (ROOT / "src/render/harkstone_gen.h").read_text()
@@ -212,6 +213,29 @@ def main():
     assert pb.memory[boss + 15] == dest, "the core did not land on the hero's well"
     assert not inside, f"hero left inside the stone at {(px, py)}"
     assert pb.memory[PLAYER_HP] < hp_before, "the landing did not hurt"
+    # 5b. The statue box's edge band (hero overlapping the west 4 px of the
+    # box) is also cleared, or the hero could not move until the next jump.
+    for _ in range(400):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        pb.tick()
+        if pb.memory[boss + 15] == 2 and 0 < pb.memory[boss + 10] < 30:
+            break
+    dest = 0
+    dx, dy = WELLS[dest][0] * 8, WELLS[dest][1] * 8
+    for _ in range(40):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, dx - 12)
+        put16(pb, PL + 11, dy + 16)
+        pb.tick()
+        if pb.memory[boss + 15] == dest:
+            break
+    pb.tick(3)
+    px, py = ent16(pb, PL, 9), ent16(pb, PL, 11)
+    boxed = px + 13 >= dx and px + 2 < dx + HK * 8 and py + 15 >= dy and py + 8 < dy + HK * 8
+    assert pb.memory[boss + 15] == dest, "the core did not land at well A"
+    assert not boxed, f"hero left in the statue box's edge at {(px, py)}"
 
     # 6. The kill: the wreck stands where the stone stood, its tiles are
     # loaded, and the hero can walk into it.
@@ -242,7 +266,7 @@ def main():
     for _ in range(30):
         hold_safe(pb)
         pb.tick()
-    assert not stone_at(pb, w, WRECK_MAP, None), f"wreck cells wrong: {stone_at(pb, w, WRECK_MAP, None)[:4]}"
+    assert not stone_at(pb, w, WRECK_MAP, WRECK_ATTR), f"wreck cells wrong: {stone_at(pb, w, WRECK_MAP, WRECK_ATTR)[:4]}"
     pb.screen.image.save(SHOTS / "harkstone-wreck.png")
     lcdc = pb.memory[0xFF40]
     pb.memory[0xFF40] = lcdc & 0x7F
@@ -271,7 +295,17 @@ def main():
         pb.button_release(key)
         assert pb.memory[screen] == want, (key, pb.memory[screen])
         pb.tick(30)
-    assert not stone_at(pb, w, WRECK_MAP, None), "the wreck did not survive the redraw"
+    assert not stone_at(pb, w, WRECK_MAP, WRECK_ATTR), "the wreck did not survive the redraw"
+    # The wreck is drawn in the floor palette, so BG 5/6 are the HUD's again
+    # (notices, Will, MP): a HUD write to slot 5 stays put.
+    a5 = addr("_palette_bg_shadow") + (5 * 4 + 1) * 2
+    pb.memory[a5], pb.memory[a5 + 1] = 0x1F, 0x00
+    pb.tick(20)
+    assert palette_word(pb, 5, 1) == 0x001F, "the dead stone still claims BG 5 from the HUD"
+    wx, wy = WELLS[w]
+    pals = {bg(pb, 1, wx + c, wy + r) & 7
+            for r in range(HK) for c in range(HK) if WRECK_MAP[r * HK + c]}
+    assert pals == {0}, f"wreck cells are not on the floor palette: {pals}"
     pb.stop(save=False)
     print(f"[harkstone] PASS stone at its wells, jumps every {gaps[0]} frames with "
           f"the floor restored, wall, {hits} open-core hits and 0 on the shut stone, "
@@ -328,6 +362,19 @@ def hearing():
     tx, ty = WELLS[w]
     n0 = pb.memory[noise]
     for f in range(40):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, tx * 8 + 16)
+        put16(pb, PL + 11, ty * 8 + HK * 8 + 2)
+        pb.button_press("a") if f & 1 else pb.button_release("a")
+        pb.tick()
+    assert pb.memory[noise] - n0 <= 1, (
+        f"40 frames of fire on the shut stone made {pb.memory[noise] - n0} noise steps (clanks are 1/16 ticks)")
+    # Keep at it (following the stone) until a third clank makes a step.
+    for f in range(300):
+        if pb.memory[noise] > n0:
+            break
+        tx, ty = WELLS[min(pb.memory[HK_WELL], 2)]
         hold_safe(pb)
         clear_hostile_shots(pb)
         put16(pb, PL + 9, tx * 8 + 16)
@@ -401,7 +448,7 @@ def open_floor(pb, x, y):
     if not (0 <= x < 28 and 1 <= y <= 15):
         return False
     if x >= ROOM_W:
-        return 3 <= y <= 13
+        return 3 <= y <= 13 and x < 27        # column 27 is the east wall
     return pb.memory[TM + y * ROOM_W + x] in (1, 19, 20, 23)
 
 
@@ -533,6 +580,14 @@ def acts():
     dark = palette_word(pb, 0, 3)
     assert dark != bright and (dark & 31) <= (bright & 31) // 2, (
         f"Act IV did not darken the floor: {bright:#06x} -> {dark:#06x}")
+    # Something relights the room (a Will wash, Blind ending): the shadow goes
+    # bright; Act IV darkens it again within a few ticks.
+    a0 = addr("_palette_bg_shadow") + 3 * 2
+    pb.memory[a0], pb.memory[a0 + 1] = bright & 0xFF, bright >> 8
+    for _ in range(20):
+        hold_safe(pb)
+        pb.tick()
+    assert palette_word(pb, 0, 3) == dark, "Act IV did not re-darken a relit room"
     real = pb.memory[boss + 15]
     for k in range(3):
         if k == real:

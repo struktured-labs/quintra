@@ -41,6 +41,13 @@ ATTR_BANK1 = 0x08
 ATTR_XFLIP = 0x20
 ATTR_YFLIP = 0x40
 PAL_BODY, PAL_GLOW = 5, 6
+# The wreck is drawn in the room's floor palette (slot 0), the one slot nothing
+# borrows after the kill: slots 5/6 are the HUD's notice and MP palettes once
+# the stone is gone, and slot 2 is the opened exit door's (room_doors.c).
+# Floor colour 2 is the arena floor itself; the light has gone out of the
+# stone, so the crystal shades become grey stone with dark edges.
+PAL_WRECK = 0
+WRECK_REMAP = (2, 3, 0, 3)    # wreck.png index -> boss_arena_floor_palette index
 W = H = 6                     # tiles
 BANK = 49
 
@@ -75,8 +82,10 @@ def cell(img, cx, cy):
     return [[img.getpixel((cx * 8 + c, cy * 8 + r)) & 3 for c in range(8)] for r in range(8)]
 
 
-def pack(img, mirrored):
-    """Unique tiles (deduped with flips), the W*H id map (0 = open) and attrs."""
+def pack(img, mirrored, remap=None, pal_all=None):
+    """Unique tiles (deduped with flips), the W*H id map (0 = open) and attrs.
+    remap recolours pixel indices after the open-cell test; pal_all sets one
+    palette for every cell."""
     uniq, keys = [], {}
 
     def lookup(px):
@@ -97,9 +106,13 @@ def pack(img, mirrored):
             px = cell(img, cx, cy)
             if not any(any(r) for r in px):
                 continue
+            if remap:
+                px = [[remap[v] for v in r] for r in px]
             idx, flips = lookup(px)
             slot[(cx, cy)] = idx
             pal = PAL_GLOW if ((cx, cy) in GLOW or (cx, cy) in EARS) and mirrored else PAL_BODY
+            if pal_all is not None:
+                pal = pal_all
             tmap[cy * W + cx] = idx + 1
             attr[cy * W + cx] = ATTR_BANK1 | pal | flips
             if mirrored:
@@ -131,7 +144,7 @@ def build():
     if mism:
         sys.exit(f"body.png is not left/right symmetric ({mism} px)")
     b_uniq, b_ids, b_attr, b_slot = pack(body, True)
-    w_uniq, w_ids, w_attr, _ = pack(wreck, False)
+    w_uniq, w_ids, w_attr, _ = pack(wreck, False, WRECK_REMAP, PAL_WRECK)
     tilt = ear_tilt(body)
     ear_ids = [TILE_IDS[b_slot[e]] for e in EARS]
 

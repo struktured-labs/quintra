@@ -25,17 +25,23 @@ def _window_addr(rom=ROM):
 HK_WINDOW = _window_addr()
 
 
+def _require():
+    if HK_WINDOW is None:
+        raise RuntimeError(f"{ROM}: no _hk_window symbol; this ROM has no Harkstone")
+
+
 def hold_open(pb, stage=0):
-    """Keep Harkstone's core open this frame (a no-op off stage 1, or on a
-    ROM without Harkstone)."""
-    if stage == 0 and HK_WINDOW is not None:
+    """Keep Harkstone's core open this frame (a no-op off stage 1)."""
+    if stage == 0:
+        _require()
         pb.memory[HK_WINDOW] = PUNISH_TICKS
 
 
 def keep_open(pb, stage=0):
     """Hold the core open on every later pb.tick() of this PyBoy instance."""
-    if stage != 0 or HK_WINDOW is None:
+    if stage != 0:
         return pb
+    _require()
     tick = pb.tick
 
     def open_tick(*args, **kwargs):
