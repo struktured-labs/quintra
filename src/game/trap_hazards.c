@@ -653,9 +653,13 @@ static u8 try_shears(u8 dx, u8 dy, u8 edge, u8 side) {
 
 // Doors are two-cell runs of BGT_DOOR on the border. Never the door the
 // hero just came through (nor any within eight tiles of the hero).
+// Where the edge walk stopped: a retry after the held pivot slot (#1420)
+// goes on from the next edge, as one uncapped pass would have.
+static u8 shear_next;
+
 static void place_shears(u8 want, u8 seed) {
     u8 edge, p, len, n;
-    for (n = 0; n < 4 && want && trap_wall_count < wall_cap; ++n) {
+    for (n = shear_next; n < 4 && want && trap_wall_count < wall_cap; ++n) {
         edge = (u8)((seed + n) & 3);
         len = edge < 2 ? world_w : world_h;
         for (p = 1; (u8)(p + 1) < len; ++p) {
@@ -673,6 +677,7 @@ static void place_shears(u8 want, u8 seed) {
             }
         }
     }
+    shear_next = n;
 }
 
 // ---- Wall slot footprints (#1381) -------------------------------------------
@@ -917,6 +922,7 @@ void trap_prepare_room(void) BANKED {
     //  5. The pendulum and the fault line, in a slot left free (neither
     //     rolls with a pivot).
     wall_cap = pivot ? (u8)(TRAP_WALL_MAX - 1) : TRAP_WALL_MAX;
+    shear_next = 0;
     if (pits) place_pits(pits, trap_hash(1));
     if (walls) place_walls(walls, trap_hash(2));
     placed_walls = trap_wall_count;
@@ -930,7 +936,10 @@ void trap_prepare_room(void) BANKED {
         wall_cap = TRAP_WALL_MAX;
         if (held && !trap_pivot_live) {
             // The held slot is free again: whoever it stopped goes on.
-            if (placed_walls < walls) place_walls(walls, trap_hash(2));
+            // place_walls counts slots in all; the others count their own.
+            if (placed_walls < walls)
+                place_walls((u8)(trap_wall_count + walls - placed_walls),
+                    trap_hash(2));
             if (placed_shears < shears)
                 place_shears((u8)(shears - placed_shears), trap_hash(4));
             if (placed_presses < presses)

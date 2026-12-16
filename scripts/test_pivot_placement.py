@@ -147,6 +147,7 @@ def play(seed: int, stage: int, cell: int) -> dict:
         live = m[LIVE]
         out["live"] = live
         out["final_slots"] = m[TS + 5]
+        out["last_kind"] = m[TS + 14 + m[TS + 5] - 1] & 0xB0 if m[TS + 5] else None
         if live:
             out["site"] = (m[TS + 6 + live - 1], m[TS + 10 + live - 1])
 
@@ -207,6 +208,8 @@ def main() -> int:
         failures.append(f"{tag}: the retry fixture has a site: it moved")
     elif r["final_slots"] != TRAP_WALL_MAX:
         failures.append(f"{tag}: the retry left {r['final_slots']} slots, not {TRAP_WALL_MAX}: the held slot was lost")
+    elif r["last_kind"] != 0x10:
+        failures.append(f"{tag}: the held slot went to kind {r['last_kind']:#x}, not the press it held back")
     for f in failures:
         print("FAIL", f)
     print("[pivot-placement]", "FAIL" if failures else "PASS")
