@@ -76,6 +76,13 @@ u8 trap_room_tick(u8 feet_tile) BANKED;
 // `line` is that row's logical y, or the column's logical x when `column`.
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 
+// A 16x16 body at (x, y) whose feet box (x+2..x+13, y+8..y+15) touches a
+// trap pit. A 2x2 pit cannot touch that box without covering one of its
+// corners. The hero's pose test (room_player_position_clear) lets a body
+// hang out over a pit, because the hero may step in and fall; a monster
+// using that test must not (spawn repair, caster blinks, ground walking).
+u8 trap_body_over_pit(i16 x, i16 y) BANKED;
+
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \
     || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_HOOK)))

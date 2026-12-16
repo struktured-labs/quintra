@@ -426,6 +426,13 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     return 0;
 }
 
+u8 trap_body_over_pit(i16 x, i16 y) BANKED {
+    return room_tile_at_px(x + 2, y + 8) == BGT_PIT
+        || room_tile_at_px(x + 13, y + 8) == BGT_PIT
+        || room_tile_at_px(x + 2, y + 15) == BGT_PIT
+        || room_tile_at_px(x + 13, y + 15) == BGT_PIT;
+}
+
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
     u8 holes = trap_holes.count;   // plain pit rooms skip the hole test
