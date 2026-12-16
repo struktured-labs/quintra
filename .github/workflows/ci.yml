@@ -284,6 +284,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_hazards.py
 
+      - name: Magma swells glow, melt, burn and sink back (#1374)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_magma.py
+
       - name: PyBoy Colossus signatures fire (Miasma Bloom included)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_colossus_signatures.py
@@ -625,6 +629,10 @@ jobs:
       - name: Caster FX art matches its PNGs (#1304)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with pillow python scripts/gen_caster_fx_art.py --check
+
+      - name: Magma swell art matches its PNGs (#1374)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_magma_art.py --check
 
       - name: Splash wordmark matches its PNGs (#1286)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'

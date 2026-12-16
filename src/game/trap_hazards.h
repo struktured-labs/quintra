@@ -73,4 +73,9 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \
     || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_HOOK)))
 
+// For the timed floor hazards (trap_magma.c, #1374): #1152's room
+// exclusions (traps_allowed) and its run-seed hash (trap_hash).
+u8 trap_room_allowed(void) BANKED;
+u8 trap_seed(u8 salt) BANKED;
+
 #endif

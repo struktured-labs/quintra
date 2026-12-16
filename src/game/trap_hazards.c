@@ -415,3 +415,15 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
                               : TRAP_PIT_ATTR(i, line);
     }
 }
+
+// ---- Shared with the timed floor hazards (trap_magma.c, #1374) -------------
+
+// The same room exclusions and seed as pits and wall traps, so every hazard
+// in the family stays out of the same rooms and rebuilds the same way.
+u8 trap_room_allowed(void) BANKED {
+    return traps_allowed();
+}
+
+u8 trap_seed(u8 salt) BANKED {
+    return trap_hash(salt);
+}

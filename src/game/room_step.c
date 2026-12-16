@@ -30,8 +30,10 @@ static u8 step_hidden_walk_at(u8 tx, u8 ty) {
 
 static u8 is_walkable_at(i16 px, i16 py) {
     u8 t = room_tile_at_px(px, py);
-    // A trap pit (BGT_PIT) is walkable: stepping in is how you fall.
-    if (t == BGT_PIT) return 1;
+    // A trap pit (BGT_PIT) is walkable: stepping in is how you fall. So are
+    // a magma swell's glow and molten lava (#1374), one range with the pit.
+    if ((u8)(t - BGT_MAGMA_GLOW) <= (u8)(BGT_MAGMA_MOLTEN - BGT_MAGMA_GLOW))
+        return 1;
     if ((u8)(t - BGT_WILD_WATER) <= (u8)(BGT_WILD_HOLE - BGT_WILD_WATER)
         && WAYGEAR_TILE_PASSABLE(t)) return 1;
     // Keep this rare branch on the champion path, not room_tile_at_px(): that

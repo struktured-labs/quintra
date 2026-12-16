@@ -99,6 +99,16 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   rooms, so it never meets the arena or the Colossus; the
 //                   Riftwild fit maps run only inside procgen, before
 //                   trap_prepare_room
+//   bytes 608..626  also the magma swells' state (trap_magma.h, #1374):
+//                   written only when trap_magma_prepare places a swell,
+//                   which it never does in a boss room, the Kite Kennel or a
+//                   stage pocket (rime_cell: the Rime chamber, the Ember
+//                   Crucible, the Tone Path ...), the other users of 608..641
+//   byte   667      the magma swell count (trap_magma.h): zeroed on every
+//                   dungeon room build; past the traps (642..666) and short
+//                   of the arena's part body (668), so only the Riftwild fit
+//                   maps (inside procgen) ever write it, and the swell tick
+//                   drops it in the Riftwild
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood

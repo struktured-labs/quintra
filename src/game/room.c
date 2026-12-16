@@ -65,6 +65,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/powerup.h"
 #include "game/run_state.h"
 #include "game/trap_hazards.h"
+#include "game/trap_magma.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
 #include "game/riftwild_secret.h"
@@ -2199,6 +2200,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         if (!procgen_current_room_is_boss
             && (u8)(trap_pit_count | trap_wall_count)
             && trap_room_tick(feet_tile)) {
+            room_start_death();
+            return SCREEN_SELF;
+        }
+        // Magma swells (trap_magma.c, #1374): the same one-byte test.
+        if (!procgen_current_room_is_boss && magma_count
+            && trap_magma_tick(feet_tile)) {
             room_start_death();
             return SCREEN_SELF;
         }

@@ -297,6 +297,20 @@
 // enemies, pickups and spawns treat it as solid; only the hero's own
 // collision lets the feet step onto it.
 #define BGT_PIT              HUD_HEART_HALF
+// Magma swells (trap_magma.c, #1374), drawn from VRAM bank 1 like the pit,
+// in the amber crack palette. Logical 4 and 6 are the full and empty
+// hearts in bank 0, which only the HUD and notices draw; bank-1 tiles 4 and
+// 6 belong to the Riftwild atlas alone, and trap_magma.c uploads the art on
+// entry to a room with swells and every 12 passes. 4..6 is one range with
+// the pit: only the hero may step there (room_step.c, room_collision.c),
+// and ids under BGT_FLOOR3 let shots fly over (projectile.c). A swell's
+// crust is the stage's own cracked floor, BGT_FLOOR2.
+#define BGT_MAGMA_GLOW       HUD_HEART_FULL
+#define BGT_MAGMA_MOLTEN     HUD_HEART_EMPTY
+#define BGA_MAGMA            (BGPAL_CRACK | 0x08)
+#if BGT_MAGMA_GLOW + 1 != BGT_PIT || BGT_PIT + 1 != BGT_MAGMA_MOLTEN
+#error "the hero-only floor hazards must stay one range (4..6)"
+#endif
 
 // CGB BG palette slot per tile kind (written to VRAM bank 1 attributes)
 #define BGPAL_FLOOR   0
