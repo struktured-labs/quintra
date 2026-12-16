@@ -1,0 +1,2424 @@
+{
+ "project": "quintra-solmar-views",
+ "config": "/home/struktured/projects/quintra-artifacts/solmar-views/views.yaml",
+ "subject": "solmar_up",
+ "view": "up",
+ "judges": [
+  "claude",
+  "openai"
+ ],
+ "judge_notes": [],
+ "n": 8,
+ "refine_passes": 1,
+ "ranking": [
+  "B",
+  "G"
+ ],
+ "top3": [
+  "G"
+ ],
+ "winner": "G",
+ "incumbent_beats_winner": false,
+ "incumbent": null,
+ "candidates": [
+  {
+   "id": "A",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/gen_0_ridge_0.png",
+   "variant": "ridge",
+   "symmetrized": {
+    "ratio_before": 0.03,
+    "kept": "left",
+    "axis": 7.0
+   },
+   "stats": {
+    "pal_mean": 20.0065458855439,
+    "pal_p90": 46.359349042162805
+   },
+   "pitch": 38.62,
+   "raw_hw": [
+    [
+     16,
+     16
+    ],
+    [
+     17,
+     16
+    ]
+   ],
+   "gate_ok": false,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 20.0,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 15,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": false,
+     "mass": 136,
+     "anchor_mass": 175,
+     "ratio": 0.78
+    },
+    "width": {
+     "pass": true,
+     "w": 15,
+     "anchor_w": 16,
+     "ratio": 0.94
+    },
+    "noise": {
+     "pass": false,
+     "orphans": 0,
+     "speckle": 7
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": -1
+    },
+    "style": {
+     "pass": true,
+     "h": 15,
+     "w": 15,
+     "mass": 136,
+     "fill": 0.604,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 5,
+     "diag": 0,
+     "corner_ratio": 1.2,
+     "iso_outline": 7,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.243,
+     "colour_changes": 19,
+     "inner_outline": 14,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "frames": [
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211111112....",
+     "...211111112....",
+     "..22211111222...",
+     ".2332213122332..",
+     "232321111123232.",
+     ".2231113111322..",
+     "...211111112....",
+     "...211131112....",
+     "...211212112....",
+     "...211232112....",
+     "....22.2.22.....",
+     "................"
+    ],
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211111112....",
+     "...211111112....",
+     "..22211111222...",
+     ".2332213122332..",
+     "232321111123232.",
+     ".2231113111322..",
+     "...211111112....",
+     "...211131112....",
+     "...211212112....",
+     "........2112....",
+     ".........22.....",
+     "................"
+    ],
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211111112....",
+     "...211111112....",
+     "..22211111222...",
+     ".2332213122332..",
+     "232321111123232.",
+     ".2231113111322..",
+     "...211111112....",
+     "...211131112....",
+     "...211212112....",
+     "...21123........",
+     "....22.2........",
+     "................"
+    ]
+   ]
+  },
+  {
+   "id": "B",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/gen_0_ridge_1.png",
+   "variant": "ridge",
+   "symmetrized": {
+    "ratio_before": 0.014,
+    "kept": "right",
+    "axis": 7.0
+   },
+   "stats": {
+    "pal_mean": 17.584929929476743,
+    "pal_p90": 44.33508734031564
+   },
+   "pitch": 40.25,
+   "raw_hw": [
+    [
+     16,
+     16
+    ],
+    [
+     17,
+     16
+    ]
+   ],
+   "gate_ok": true,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 17.6,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 16,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": true,
+     "mass": 143,
+     "anchor_mass": 175,
+     "ratio": 0.82
+    },
+    "width": {
+     "pass": true,
+     "w": 15,
+     "anchor_w": 16,
+     "ratio": 0.94
+    },
+    "noise": {
+     "pass": true,
+     "orphans": 0,
+     "speckle": 3
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": -1
+    },
+    "style": {
+     "pass": true,
+     "h": 16,
+     "w": 15,
+     "mass": 143,
+     "fill": 0.596,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 5,
+     "diag": 0,
+     "corner_ratio": 1.3,
+     "iso_outline": 11,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.273,
+     "colour_changes": 23,
+     "inner_outline": 16,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "judges": {
+    "claude": {
+     "reads_as": 3,
+     "seen_as": "lizard creature",
+     "cute_appeal": 2.5,
+     "same_character": 3,
+     "believable_view": 3,
+     "clean_silhouette": 2.5,
+     "pixel_quality": 3,
+     "walk_legibility": 3,
+     "feature_retention": 3,
+     "style_match": 2.5,
+     "critique": "The wings look lopsided and spiky and the body is narrow and gaunt. The spine stripe adds noise.",
+     "fixes": [
+      "Mirror the left wing nub onto the right so the sprite is symmetric",
+      "Round off the spiky wing tips into 2x2 blobs",
+      "Widen the torso by 1px on each side to match the chunky style references",
+      "Shorten the spine stripe to the lower back only"
+     ]
+    },
+    "openai": {
+     "reads_as": 3,
+     "seen_as": "tiny dragon",
+     "cute_appeal": 3,
+     "same_character": 4,
+     "believable_view": 4,
+     "clean_silhouette": 3,
+     "pixel_quality": 3,
+     "walk_legibility": 3,
+     "feature_retention": 4,
+     "style_match": 3,
+     "critique": "Good feature retention, but the sprite is thin and a bit spiky versus the chunky style.",
+     "fixes": [
+      "Thicken the torso one pixel for a rounder body mass.",
+      "Soften the side wing pixels into rounded nubs.",
+      "Make horn knobs rounder and less spike-like.",
+      "Keep the tail centered and thick in all walk frames.",
+      "Remove stray dark side pixels that make the outline noisy."
+     ]
+    }
+   },
+   "judge_means": {
+    "claude": 2.81,
+    "openai": 3.31
+   },
+   "panel": 3.06,
+   "disagree": 0.5,
+   "reads_as": 3.0,
+   "seen_as": [
+    "lizard creature",
+    "tiny dragon"
+   ],
+   "reads_ok": false,
+   "wins": 1,
+   "games": 1,
+   "frames": [
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211131112....",
+     "...211131112....",
+     "..22211111222...",
+     ".2332213122332..",
+     "232321111123232.",
+     ".2231113111322..",
+     "...211131112....",
+     "..21111111112...",
+     "..21112321112...",
+     "...211232112....",
+     "....2223222.....",
+     ".......2........"
+    ],
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211131112....",
+     "...211131112....",
+     "..22211111222...",
+     ".2332213122332..",
+     "232321111123232.",
+     ".2231113111322..",
+     "...211131112....",
+     "..21111111112...",
+     "..21112321112...",
+     ".......22112....",
+     "........222.....",
+     "................"
+    ],
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211131112....",
+     "...211131112....",
+     "..22211111222...",
+     ".2332213122332..",
+     "232321111123232.",
+     ".2231113111322..",
+     "...211131112....",
+     "..21111111112...",
+     "..21112321112...",
+     "...21123........",
+     "....2223........",
+     ".......2........"
+    ]
+   ]
+  },
+  {
+   "id": "C",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/gen_0_ridge_2.png",
+   "variant": "ridge",
+   "symmetrized": {
+    "ratio_before": 0.081,
+    "kept": "left",
+    "axis": 7.5
+   },
+   "stats": {
+    "pal_mean": 22.143834110137586,
+    "pal_p90": 45.967379738244816
+   },
+   "pitch": 28.62,
+   "raw_hw": [
+    [
+     21,
+     21
+    ],
+    [
+     23,
+     20
+    ]
+   ],
+   "gate_ok": true,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 22.1,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 16,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": true,
+     "mass": 152,
+     "anchor_mass": 175,
+     "ratio": 0.87
+    },
+    "width": {
+     "pass": true,
+     "w": 14,
+     "anchor_w": 16,
+     "ratio": 0.88
+    },
+    "noise": {
+     "pass": true,
+     "orphans": 0,
+     "speckle": 0
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": 0
+    },
+    "style": {
+     "pass": true,
+     "h": 16,
+     "w": 14,
+     "mass": 152,
+     "fill": 0.679,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 0,
+     "diag": 0,
+     "corner_ratio": 1.0,
+     "iso_outline": 2,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.276,
+     "colour_changes": 28,
+     "inner_outline": 14,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "judges": {
+    "claude": {
+     "reads_as": 3,
+     "seen_as": "round bear-ish creature",
+     "cute_appeal": 3,
+     "same_character": 3,
+     "believable_view": 3,
+     "clean_silhouette": 3,
+     "pixel_quality": 3,
+     "walk_legibility": 3,
+     "feature_retention": 2,
+     "style_match": 4,
+     "critique": "Chunky and round, but the wing nubs sit on top like ears, so at 1x it reads as a bear.",
+     "fixes": [
+      "Move the magenta wing nubs down from the head top to past the shoulder line",
+      "Make the horn knobs separate, distinct 2px knobs above the head",
+      "Make the tail wider and more visible between the feet"
+     ]
+    },
+    "openai": {
+     "reads_as": 2.0,
+     "seen_as": "bear cub",
+     "cute_appeal": 3.0,
+     "same_character": 2.4,
+     "believable_view": 2.6,
+     "clean_silhouette": 3.0,
+     "pixel_quality": 3.0,
+     "walk_legibility": 2.7,
+     "feature_retention": 2.0,
+     "style_match": 2.6,
+     "critique": "Reads as a small bear with side blocks; dragon horns, wings, and tail are not clear.",
+     "fixes": [
+      "Add two round horn knobs clearly above the head corners.",
+      "Push magenta wing nubs behind both shoulders instead of square side arms.",
+      "Draw a dark-outlined orange tail hanging below the body center.",
+      "Round the head/body into one chunky dragon silhouette, not a teddy shape."
+     ]
+    }
+   },
+   "judge_means": {
+    "claude": 3.0,
+    "openai": 2.59
+   },
+   "panel": 2.79,
+   "disagree": 0.41,
+   "reads_as": 2.5,
+   "seen_as": [
+    "round bear-ish creature",
+    "bear cub"
+   ],
+   "reads_ok": false,
+   "frames": [
+    [
+     ".....22..22.....",
+     "....23322332....",
+     "....23311332....",
+     "...2111111112...",
+     "...2111111112...",
+     "..221111111122..",
+     ".23322133122332.",
+     ".23322111122332.",
+     "..232113311232..",
+     "...2111111112...",
+     "...2111331112...",
+     "...2111111112...",
+     "...2111331112...",
+     "...2112332112...",
+     "....22233222....",
+     ".......22......."
+    ],
+    [
+     ".....22..22.....",
+     "....23322332....",
+     "....23311332....",
+     "...2111111112...",
+     "...2111111112...",
+     "..221111111122..",
+     ".23322133122332.",
+     ".23322111122332.",
+     "..232113311232..",
+     "...2111111112...",
+     "...2111331112...",
+     "...2111111112...",
+     "...2111331112...",
+     ".......232112...",
+     "........3222....",
+     "........2......."
+    ],
+    [
+     ".....22..22.....",
+     "....23322332....",
+     "....23311332....",
+     "...2111111112...",
+     "...2111111112...",
+     "..221111111122..",
+     ".23322133122332.",
+     ".23322111122332.",
+     "..232113311232..",
+     "...2111111112...",
+     "...2111331112...",
+     "...2111111112...",
+     "...2111331112...",
+     "...211232.......",
+     "....2223........",
+     ".......2........"
+    ]
+   ]
+  },
+  {
+   "id": "D",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/gen_1_tail_0.png",
+   "variant": "tail",
+   "symmetrized": {
+    "ratio_before": 0.044,
+    "kept": "left",
+    "axis": 8.0
+   },
+   "stats": {
+    "pal_mean": 19.636078891868426,
+    "pal_p90": 45.211714265613445
+   },
+   "pitch": 39.0,
+   "raw_hw": [
+    [
+     17,
+     16
+    ],
+    [
+     18,
+     15
+    ]
+   ],
+   "gate_ok": false,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 19.6,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 16,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": false,
+     "mass": 139,
+     "anchor_mass": 175,
+     "ratio": 0.79
+    },
+    "width": {
+     "pass": true,
+     "w": 13,
+     "anchor_w": 16,
+     "ratio": 0.81
+    },
+    "noise": {
+     "pass": true,
+     "orphans": 0,
+     "speckle": 2
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": 1
+    },
+    "style": {
+     "pass": true,
+     "h": 16,
+     "w": 13,
+     "mass": 139,
+     "fill": 0.668,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 3,
+     "diag": 0,
+     "corner_ratio": 1.1,
+     "iso_outline": 7,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.223,
+     "colour_changes": 11,
+     "inner_outline": 20,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "frames": [
+    [
+     ".....22...22....",
+     "....233222332...",
+     "....233111332...",
+     "....211111112...",
+     "....211111112...",
+     "....221111122...",
+     "...23221112232..",
+     "..2333211123332.",
+     "..2322111112232.",
+     "...22111111122..",
+     "....211212112...",
+     "....211212112...",
+     "....212131212...",
+     "....212333212...",
+     ".....2.232.2....",
+     "........2......."
+    ],
+    [
+     ".....22...22....",
+     "....233222332...",
+     "....233111332...",
+     "....211111112...",
+     "....211111112...",
+     "....221111122...",
+     "...23221112232..",
+     "..2333211123332.",
+     "..2322111112232.",
+     "...22111111122..",
+     "....211212112...",
+     "....211212112...",
+     "....212131212...",
+     "........33212...",
+     "........32.2....",
+     "........2......."
+    ],
+    [
+     ".....22...22....",
+     "....233222332...",
+     "....233111332...",
+     "....211111112...",
+     "....211111112...",
+     "....221111122...",
+     "...23221112232..",
+     "..2333211123332.",
+     "..2322111112232.",
+     "...22111111122..",
+     "....211212112...",
+     "....211212112...",
+     "....212131212...",
+     "....21232.......",
+     ".....2.2........",
+     "................"
+    ]
+   ]
+  },
+  {
+   "id": "E",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/gen_1_tail_1.png",
+   "variant": "tail",
+   "stats": {
+    "pal_mean": 19.72166381295059,
+    "pal_p90": 43.70354676682432
+   },
+   "pitch": 38.38,
+   "raw_hw": [
+    [
+     16,
+     16
+    ],
+    [
+     17,
+     16
+    ]
+   ],
+   "gate_ok": false,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 19.7,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 16,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": false,
+     "mass": 139,
+     "anchor_mass": 175,
+     "ratio": 0.79
+    },
+    "width": {
+     "pass": true,
+     "w": 15,
+     "anchor_w": 16,
+     "ratio": 0.94
+    },
+    "noise": {
+     "pass": true,
+     "orphans": 0,
+     "speckle": 2
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": -1
+    },
+    "style": {
+     "pass": true,
+     "h": 16,
+     "w": 15,
+     "mass": 139,
+     "fill": 0.579,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 5,
+     "diag": 0,
+     "corner_ratio": 1.1,
+     "iso_outline": 9,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.209,
+     "colour_changes": 5,
+     "inner_outline": 24,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "frames": [
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211111112....",
+     "...211111112....",
+     "..22211111222...",
+     ".2332211122332..",
+     "232333212333232.",
+     ".2232211122322..",
+     "...221111122....",
+     "...211212112....",
+     "...211212112....",
+     "...211232112....",
+     "....2223222.....",
+     ".......2........"
+    ],
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211111112....",
+     "...211111112....",
+     "..22211111222...",
+     ".2332211122332..",
+     "232333212333232.",
+     ".2232211122322..",
+     "...221111122....",
+     "...211212112....",
+     "...211212112....",
+     ".......22112....",
+     "........222.....",
+     "................"
+    ],
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211111112....",
+     "...211111112....",
+     "..22211111222...",
+     ".2332211122332..",
+     "232333212333232.",
+     ".2232211122322..",
+     "...221111122....",
+     "...211212112....",
+     "...211212112....",
+     "...21123........",
+     "....2223........",
+     ".......2........"
+    ]
+   ]
+  },
+  {
+   "id": "F",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/gen_1_tail_2.png",
+   "variant": "tail",
+   "symmetrized": {
+    "ratio_before": 0.041,
+    "kept": "left",
+    "axis": 8.0
+   },
+   "stats": {
+    "pal_mean": 17.49527039860617,
+    "pal_p90": 43.977266854592045
+   },
+   "pitch": 38.75,
+   "raw_hw": [
+    [
+     17,
+     16
+    ],
+    [
+     17,
+     16
+    ]
+   ],
+   "gate_ok": true,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 17.5,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 16,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": true,
+     "mass": 151,
+     "anchor_mass": 175,
+     "ratio": 0.86
+    },
+    "width": {
+     "pass": true,
+     "w": 15,
+     "anchor_w": 16,
+     "ratio": 0.94
+    },
+    "noise": {
+     "pass": true,
+     "orphans": 0,
+     "speckle": 2
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": 1
+    },
+    "style": {
+     "pass": true,
+     "h": 16,
+     "w": 15,
+     "mass": 151,
+     "fill": 0.629,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 4,
+     "diag": 0,
+     "corner_ratio": 1.143,
+     "iso_outline": 8,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.219,
+     "colour_changes": 11,
+     "inner_outline": 22,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "judges": {
+    "claude": {
+     "reads_as": 2.5,
+     "seen_as": "face-like blob",
+     "cute_appeal": 2,
+     "same_character": 2,
+     "believable_view": 2,
+     "clean_silhouette": 2,
+     "pixel_quality": 2,
+     "walk_legibility": 2,
+     "feature_retention": 3,
+     "style_match": 2,
+     "critique": "The curled tail and dark lower shapes read as a face, which muddles the back view; the walk frames are messy.",
+     "fixes": [
+      "Replace the curled tail with a straight, thick tail hanging between the feet",
+      "Remove the dark interior outline clusters on the lower body that read as eyes or a mouth",
+      "Simplify the walk frames so each one changes only the feet"
+     ]
+    },
+    "openai": {
+     "reads_as": 4.1,
+     "seen_as": "winged dragon",
+     "cute_appeal": 3.5,
+     "same_character": 4.1,
+     "believable_view": 4.0,
+     "clean_silhouette": 3.4,
+     "pixel_quality": 3.5,
+     "walk_legibility": 3.7,
+     "feature_retention": 4.4,
+     "style_match": 3.3,
+     "critique": "Best feature retention, but the wings and lower outline are busy and slightly spiky at 1x.",
+     "fixes": [
+      "Simplify each magenta wing nub to a rounded 2-3 pixel lobe.",
+      "Round off the bottom feet/tail cluster to avoid jagged stair steps.",
+      "Make both horn knobs equally round and evenly spaced.",
+      "Keep the tail centered and one pixel thicker near the body."
+     ]
+    }
+   },
+   "judge_means": {
+    "claude": 2.15,
+    "openai": 3.78
+   },
+   "panel": 2.96,
+   "disagree": 1.63,
+   "reads_as": 3.3,
+   "seen_as": [
+    "face-like blob",
+    "winged dragon"
+   ],
+   "reads_ok": false,
+   "frames": [
+    [
+     "......2...2.....",
+     ".....2322232....",
+     ".....2311132....",
+     "....211111112...",
+     "....211111112...",
+     "....211111112...",
+     "...22211111222..",
+     "..2332211122332.",
+     ".232333111333232",
+     "..2232211122322.",
+     "....211111112...",
+     "...21112121112..",
+     "...21122122112..",
+     "....212111212...",
+     "....211333112...",
+     ".....2222222...."
+    ],
+    [
+     "......2...2.....",
+     ".....2322232....",
+     ".....2311132....",
+     "....211111112...",
+     "....211111112...",
+     "....211111112...",
+     "...22211111222..",
+     "..2332211122332.",
+     ".232333111333232",
+     "..2232211122322.",
+     "....211111112...",
+     "...21112121112..",
+     "...21122122112..",
+     ".....22211212...",
+     "........33112...",
+     "........2222...."
+    ],
+    [
+     "......2...2.....",
+     ".....2322232....",
+     ".....2311132....",
+     "....211111112...",
+     "....211111112...",
+     "....211111112...",
+     "...22211111222..",
+     "..2332211122332.",
+     ".232333111333232",
+     "..2232211122322.",
+     "....211111112...",
+     "...21112121112..",
+     "...21122122112..",
+     "....21212222....",
+     "....2113........",
+     ".....222........"
+    ]
+   ]
+  },
+  {
+   "id": "G",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/gen_2_wings_0.png",
+   "variant": "wings",
+   "symmetrized": {
+    "ratio_before": 0.014,
+    "kept": "right",
+    "axis": 7.0
+   },
+   "stats": {
+    "pal_mean": 18.283700815556305,
+    "pal_p90": 44.702313413713426
+   },
+   "pitch": 33.5,
+   "raw_hw": [
+    [
+     16,
+     16
+    ],
+    [
+     17,
+     16
+    ]
+   ],
+   "gate_ok": true,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 18.3,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 16,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": true,
+     "mass": 143,
+     "anchor_mass": 175,
+     "ratio": 0.82
+    },
+    "width": {
+     "pass": true,
+     "w": 15,
+     "anchor_w": 16,
+     "ratio": 0.94
+    },
+    "noise": {
+     "pass": true,
+     "orphans": 0,
+     "speckle": 5
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": -1
+    },
+    "style": {
+     "pass": true,
+     "h": 16,
+     "w": 15,
+     "mass": 143,
+     "fill": 0.596,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 5,
+     "diag": 0,
+     "corner_ratio": 1.3,
+     "iso_outline": 11,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.217,
+     "colour_changes": 15,
+     "inner_outline": 16,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "judges": {
+    "claude": {
+     "reads_as": 3.5,
+     "seen_as": "chunky dragon",
+     "cute_appeal": 3.5,
+     "same_character": 4,
+     "believable_view": 3.5,
+     "clean_silhouette": 3.5,
+     "pixel_quality": 3.5,
+     "walk_legibility": 3,
+     "feature_retention": 3.5,
+     "style_match": 3.5,
+     "critique": "Best balance: chunky body, both horns and both wings on the sides; the wing edges are slightly spiky.",
+     "fixes": [
+      "Round off the wing nub tips to remove the single-pixel points",
+      "Thicken the tail by 1px so it reads at 1x",
+      "Make the left and right wing shapes exactly symmetric"
+     ]
+    },
+    "openai": {
+     "reads_as": 3.8,
+     "seen_as": "tiny dragon",
+     "cute_appeal": 3.8,
+     "same_character": 3.7,
+     "believable_view": 3.8,
+     "clean_silhouette": 4.0,
+     "pixel_quality": 3.8,
+     "walk_legibility": 3.4,
+     "feature_retention": 3.5,
+     "style_match": 3.9,
+     "critique": "Cute and clean, but the tail and wing nubs are a little too small to confirm instantly.",
+     "fixes": [
+      "Extend the tail one pixel lower between the feet with a dark outline.",
+      "Enlarge both magenta wing nubs by one pixel outward.",
+      "Keep both horns visible in every walk frame, not clipped by the step pose.",
+      "Add one dark pixel under the body to separate tail from legs."
+     ]
+    }
+   },
+   "judge_means": {
+    "claude": 3.54,
+    "openai": 3.75
+   },
+   "panel": 3.65,
+   "disagree": 0.21,
+   "reads_as": 3.65,
+   "seen_as": [
+    "chunky dragon",
+    "tiny dragon"
+   ],
+   "reads_ok": true,
+   "wins": 0,
+   "games": 1,
+   "frames": [
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211111112....",
+     "...211111112....",
+     "..22211111222...",
+     ".2332211122332..",
+     "232321111123232.",
+     ".2231113111322..",
+     "...211111112....",
+     "..21111311112...",
+     "..21112121112...",
+     "...211212112....",
+     "....2223222.....",
+     ".......2........"
+    ],
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211111112....",
+     "...211111112....",
+     "..22211111222...",
+     ".2332211122332..",
+     "232321111123232.",
+     ".2231113111322..",
+     "...211111112....",
+     "..21111311112...",
+     "..21112121112...",
+     ".......22112....",
+     "........222.....",
+     "................"
+    ],
+    [
+     ".....2...2......",
+     "....2322232.....",
+     "....2311132.....",
+     "...211111112....",
+     "...211111112....",
+     "...211111112....",
+     "..22211111222...",
+     ".2332211122332..",
+     "232321111123232.",
+     ".2231113111322..",
+     "...211111112....",
+     "..21111311112...",
+     "..21112121112...",
+     "...21121........",
+     "....2223........",
+     ".......2........"
+    ]
+   ]
+  },
+  {
+   "id": "H",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/gen_2_wings_1.png",
+   "variant": "wings",
+   "symmetrized": {
+    "ratio_before": 0.072,
+    "kept": "left",
+    "axis": 8.5
+   },
+   "stats": {
+    "pal_mean": 17.661031735842762,
+    "pal_p90": 44.533123025644784
+   },
+   "pitch": 36.0,
+   "raw_hw": [
+    [
+     16,
+     16
+    ],
+    [
+     18,
+     16
+    ]
+   ],
+   "gate_ok": true,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 17.7,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 16,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": true,
+     "mass": 144,
+     "anchor_mass": 175,
+     "ratio": 0.82
+    },
+    "width": {
+     "pass": true,
+     "w": 14,
+     "anchor_w": 16,
+     "ratio": 0.88
+    },
+    "noise": {
+     "pass": true,
+     "orphans": 0,
+     "speckle": 0
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": 2
+    },
+    "style": {
+     "pass": true,
+     "h": 16,
+     "w": 14,
+     "mass": 144,
+     "fill": 0.643,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 2,
+     "diag": 0,
+     "corner_ratio": 1.158,
+     "iso_outline": 4,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.292,
+     "colour_changes": 24,
+     "inner_outline": 18,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "judges": {
+    "claude": {
+     "reads_as": 3.5,
+     "seen_as": "dragon with spine",
+     "cute_appeal": 3,
+     "same_character": 3.5,
+     "believable_view": 3.5,
+     "clean_silhouette": 3,
+     "pixel_quality": 3,
+     "walk_legibility": 3,
+     "feature_retention": 3.5,
+     "style_match": 3.5,
+     "critique": "Solid chunky back view; the magenta spine stripe adds clutter that isn't in the reference.",
+     "fixes": [
+      "Remove or shorten the magenta spine stripe to reduce noise",
+      "Round the wing nubs into smooth 2-3px bumps",
+      "Make the horn knobs larger and rounder at the top corners of the head"
+     ]
+    },
+    "openai": {
+     "reads_as": 2.7,
+     "seen_as": "winged bear",
+     "cute_appeal": 3.7,
+     "same_character": 3.3,
+     "believable_view": 3.1,
+     "clean_silhouette": 3.4,
+     "pixel_quality": 3.4,
+     "walk_legibility": 3.0,
+     "feature_retention": 2.9,
+     "style_match": 3.4,
+     "critique": "Chunky and cute, but it reads more like a teddy or crab than Solmar\u2019s back view.",
+     "fixes": [
+      "Raise and round the two horn knobs so they do not read as bear ears.",
+      "Narrow the side wings to magenta shoulder nubs, not wide arms.",
+      "Add a visible thick orange tail centered below the body.",
+      "Remove or shrink the belly-like magenta center marks on the back."
+     ]
+    }
+   },
+   "judge_means": {
+    "claude": 3.27,
+    "openai": 3.25
+   },
+   "panel": 3.26,
+   "disagree": 0.02,
+   "reads_as": 3.1,
+   "seen_as": [
+    "dragon with spine",
+    "winged bear"
+   ],
+   "reads_ok": false,
+   "frames": [
+    [
+     "......2....2....",
+     ".....23222232...",
+     ".....23111132...",
+     "....2111111112..",
+     "....2111111112..",
+     "....2211111122..",
+     "...232211112232.",
+     "..23332133123332",
+     "..23221111112232",
+     "...221113311122.",
+     "....2111111112..",
+     "....2111331112..",
+     "....2112112112..",
+     ".....22233222...",
+     ".......2332.....",
+     "........22......"
+    ],
+    [
+     "......2....2....",
+     ".....23222232...",
+     ".....23111132...",
+     "....2111111112..",
+     "....2111111112..",
+     "....2211111122..",
+     "...232211112232.",
+     "..23332133123332",
+     "..23221111112232",
+     "...221113311122.",
+     "....2111111112..",
+     "....2111331112..",
+     "....2112112112..",
+     "........33222...",
+     "........332.....",
+     "........22......"
+    ],
+    [
+     "......2....2....",
+     ".....23222232...",
+     ".....23111132...",
+     "....2111111112..",
+     "....2111111112..",
+     "....2211111122..",
+     "...232211112232.",
+     "..23332133123332",
+     "..23221111112232",
+     "...221113311122.",
+     "....2111111112..",
+     "....2111331112..",
+     "....2112112112..",
+     ".....22222......",
+     ".......2........",
+     "................"
+    ]
+   ]
+  },
+  {
+   "id": "I",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/refine_1_0.png",
+   "variant": "refine1",
+   "symmetrized": {
+    "ratio_before": 0.06,
+    "kept": "left",
+    "axis": 7.5
+   },
+   "stats": {
+    "pal_mean": 17.256484771480466,
+    "pal_p90": 44.72357742813524
+   },
+   "pitch": 29.38,
+   "raw_hw": [
+    [
+     22,
+     20
+    ],
+    [
+     23,
+     20
+    ]
+   ],
+   "gate_ok": true,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 17.3,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 16,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": true,
+     "mass": 170,
+     "anchor_mass": 175,
+     "ratio": 0.97
+    },
+    "width": {
+     "pass": true,
+     "w": 14,
+     "anchor_w": 16,
+     "ratio": 0.88
+    },
+    "noise": {
+     "pass": true,
+     "orphans": 0,
+     "speckle": 0
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": 0
+    },
+    "style": {
+     "pass": true,
+     "h": 16,
+     "w": 14,
+     "mass": 170,
+     "fill": 0.759,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 2,
+     "diag": 0,
+     "corner_ratio": 1.091,
+     "iso_outline": 4,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.306,
+     "colour_changes": 34,
+     "inner_outline": 18,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "judges": {
+    "claude": {
+     "reads_as": 3,
+     "seen_as": "winged critter",
+     "cute_appeal": 3,
+     "same_character": 3,
+     "believable_view": 3,
+     "clean_silhouette": 3,
+     "pixel_quality": 3,
+     "walk_legibility": 3,
+     "feature_retention": 3,
+     "style_match": 3,
+     "critique": "Wide boxy torso with busy magenta around the edges. Horns read as bows, and the tail is barely visible at 1x.",
+     "fixes": [
+      "Round the shoulder corners by removing the outline pixels at the square corners",
+      "Make the horn knobs 2x2 orange-tipped rounds instead of magenta bow shapes",
+      "Add a 2px-wide tail wedge between the feet extending one row below them",
+      "Trim the wing nubs to 2px stubs to cut the clutter"
+     ]
+    },
+    "openai": {
+     "reads_as": 3,
+     "seen_as": "dragon mascot",
+     "cute_appeal": 4,
+     "same_character": 4,
+     "believable_view": 1,
+     "clean_silhouette": 4,
+     "pixel_quality": 4,
+     "walk_legibility": 4,
+     "feature_retention": 3,
+     "style_match": 4,
+     "critique": "Cute and readable, but it shows a face/front view instead of the back.",
+     "fixes": [
+      "Remove eyes and snout pixels entirely.",
+      "Replace face with a plain orange back-of-head shape.",
+      "Show both horn knobs symmetrically at the top.",
+      "Move magenta wing nubs behind both shoulders.",
+      "Add a centered thick tail hanging between the feet."
+     ]
+    }
+   },
+   "judge_means": {
+    "claude": 3.0,
+    "openai": 3.54
+   },
+   "panel": 3.27,
+   "disagree": 0.54,
+   "reads_as": 3.0,
+   "seen_as": [
+    "winged critter",
+    "dragon mascot"
+   ],
+   "reads_ok": false,
+   "frames": [
+    [
+     "....222..222....",
+     "...2333223332...",
+     "....23311332....",
+     "...2111111112...",
+     "...2111331112...",
+     "...2111331112...",
+     "..222111111222..",
+     ".23322233222332.",
+     ".23332133123332.",
+     ".23231111113232.",
+     "..221113311122..",
+     "..211111111112..",
+     "..211113311112..",
+     "...2112332112...",
+     "...2112332112...",
+     "....22.22.22...."
+    ],
+    [
+     "....222..222....",
+     "...2333223332...",
+     "....23311332....",
+     "...2111111112...",
+     "...2111331112...",
+     "...2111331112...",
+     "..222111111222..",
+     ".23322233222332.",
+     ".23332133123332.",
+     ".23231111113232.",
+     "..221113311122..",
+     "..211111111112..",
+     "..211113311112..",
+     "....22.222112...",
+     ".........2112...",
+     "..........22...."
+    ],
+    [
+     "....222..222....",
+     "...2333223332...",
+     "....23311332....",
+     "...2111111112...",
+     "...2111331112...",
+     "...2111331112...",
+     "..222111111222..",
+     ".23322233222332.",
+     ".23332133123332.",
+     ".23231111113232.",
+     "..221113311122..",
+     "..211111111112..",
+     "..211113311112..",
+     "...211233.22....",
+     "...211233.......",
+     "....22.22......."
+    ]
+   ]
+  },
+  {
+   "id": "J",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/refine_1_1.png",
+   "variant": "refine1",
+   "symmetrized": {
+    "ratio_before": 0.068,
+    "kept": "right",
+    "axis": 8.0
+   },
+   "stats": {
+    "pal_mean": 20.250334051674134,
+    "pal_p90": 45.2658811910251
+   },
+   "pitch": 20.75,
+   "raw_hw": [
+    [
+     31,
+     28
+    ],
+    [
+     33,
+     28
+    ]
+   ],
+   "gate_ok": true,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 20.3,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 16,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": true,
+     "mass": 181,
+     "anchor_mass": 175,
+     "ratio": 1.03
+    },
+    "width": {
+     "pass": true,
+     "w": 15,
+     "anchor_w": 16,
+     "ratio": 0.94
+    },
+    "noise": {
+     "pass": true,
+     "orphans": 0,
+     "speckle": 0
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": 1
+    },
+    "style": {
+     "pass": true,
+     "h": 16,
+     "w": 15,
+     "mass": 181,
+     "fill": 0.754,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 0,
+     "diag": 0,
+     "corner_ratio": 1.043,
+     "iso_outline": 10,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.304,
+     "colour_changes": 35,
+     "inner_outline": 20,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "judges": {
+    "claude": {
+     "reads_as": 3,
+     "seen_as": "bug / moth",
+     "cute_appeal": 2,
+     "same_character": 3,
+     "believable_view": 3,
+     "clean_silhouette": 2,
+     "pixel_quality": 3,
+     "walk_legibility": 3,
+     "feature_retention": 3,
+     "style_match": 2,
+     "critique": "The magenta spine stripe and the stacked wing nubs make it read as an insect. The silhouette is jagged and fussy.",
+     "fixes": [
+      "Replace the full-length spine stripe with 2-3 small back-plate dots",
+      "Merge the two wing nubs on each side into one rounded nub per shoulder",
+      "Smooth the stair-step jaggies on the outer outline of the arms and hips",
+      "Widen the tail base to 2px and darken its outline"
+     ]
+    },
+    "openai": {
+     "reads_as": 3,
+     "seen_as": "dragon bug",
+     "cute_appeal": 3,
+     "same_character": 4,
+     "believable_view": 4,
+     "clean_silhouette": 4,
+     "pixel_quality": 4,
+     "walk_legibility": 4,
+     "feature_retention": 4,
+     "style_match": 4,
+     "critique": "Best back-view read, but the central magenta stripe makes it slightly insect-like.",
+     "fixes": [
+      "Round the head sides more to separate head from body.",
+      "Reduce the vertical magenta stripe to smaller back markings.",
+      "Make the tail base thicker and more obviously centered.",
+      "Keep both wing nubs equally visible in every frame."
+     ]
+    }
+   },
+   "judge_means": {
+    "claude": 2.62,
+    "openai": 3.62
+   },
+   "panel": 3.12,
+   "disagree": 1.0,
+   "reads_as": 3.0,
+   "seen_as": [
+    "bug / moth",
+    "dragon bug"
+   ],
+   "reads_ok": false,
+   "frames": [
+    [
+     "....2332.2332...",
+     "....233222332...",
+     "....233111332...",
+     "...21111111112..",
+     "...21113331112..",
+     "...21111311112..",
+     "..2321113111232.",
+     ".233321333123332",
+     ".233321111123332",
+     "..2321133311232.",
+     "...21113331112..",
+     "..2111111111112.",
+     "..2111223221112.",
+     "...21122322112..",
+     "...21122322112..",
+     "....22.232.22..."
+    ],
+    [
+     "....2332.2332...",
+     "....233222332...",
+     "....233111332...",
+     "...21111111112..",
+     "...21113331112..",
+     "...21111311112..",
+     "..2321113111232.",
+     ".233321333123332",
+     ".233321111123332",
+     "..2321133311232.",
+     "...21113331112..",
+     "..2111111111112.",
+     "..2111223221112.",
+     "....22.2322112..",
+     "........322112..",
+     "........32.22..."
+    ],
+    [
+     "....2332.2332...",
+     "....233222332...",
+     "....233111332...",
+     "...21111111112..",
+     "...21113331112..",
+     "...21111311112..",
+     "..2321113111232.",
+     ".233321333123332",
+     ".233321111123332",
+     "..2321133311232.",
+     "...21113331112..",
+     "..2111111111112.",
+     "..2111223221112.",
+     "...2112232.22...",
+     "...21122........",
+     "....22.2........"
+    ]
+   ]
+  },
+  {
+   "id": "K",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/refine_1_2.png",
+   "variant": "refine1",
+   "symmetrized": {
+    "ratio_before": 0.014,
+    "kept": "right",
+    "axis": 7.5
+   },
+   "stats": {
+    "pal_mean": 19.714683000763436,
+    "pal_p90": 44.61612164573688
+   },
+   "pitch": 37.12,
+   "raw_hw": [
+    [
+     18,
+     16
+    ],
+    [
+     19,
+     17
+    ]
+   ],
+   "gate_ok": true,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 19.7,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 15,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": true,
+     "mass": 148,
+     "anchor_mass": 175,
+     "ratio": 0.85
+    },
+    "width": {
+     "pass": true,
+     "w": 14,
+     "anchor_w": 16,
+     "ratio": 0.88
+    },
+    "noise": {
+     "pass": true,
+     "orphans": 0,
+     "speckle": 0
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": 0
+    },
+    "style": {
+     "pass": true,
+     "h": 15,
+     "w": 14,
+     "mass": 148,
+     "fill": 0.705,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 2,
+     "diag": 0,
+     "corner_ratio": 1.3,
+     "iso_outline": 10,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.284,
+     "colour_changes": 30,
+     "inner_outline": 12,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "judges": {
+    "claude": {
+     "reads_as": 3.5,
+     "seen_as": "small dragon",
+     "cute_appeal": 3.5,
+     "same_character": 3,
+     "believable_view": 3.5,
+     "clean_silhouette": 3.5,
+     "pixel_quality": 3.5,
+     "walk_legibility": 3,
+     "feature_retention": 3,
+     "style_match": 3.5,
+     "critique": "Cleanest, roundest shape of the five and nicely symmetric, but the wing nubs are faint and the head is small for the style.",
+     "fixes": [
+      "Widen the head by 1px on each side so it matches the reference's head-to-body ratio",
+      "Push the magenta wing nubs 1px past each shoulder outline",
+      "Make the tail 2px wide with a rounded tip that is visible below the feet",
+      "Exaggerate the leg offset in walk A/B by 1px"
+     ]
+    },
+    "openai": {
+     "reads_as": 3,
+     "seen_as": "small dragon",
+     "cute_appeal": 3,
+     "same_character": 3,
+     "believable_view": 3,
+     "clean_silhouette": 3,
+     "pixel_quality": 3,
+     "walk_legibility": 3,
+     "feature_retention": 3,
+     "style_match": 3,
+     "critique": "Acceptable but narrow and fussy; wings and tail are too weak at 1x.",
+     "fixes": [
+      "Widen the body by one pixel on each side.",
+      "Enlarge both magenta wing nubs by one pixel.",
+      "Make the tail a thicker centered orange/dark shape.",
+      "Round the top horn knobs so they do not read as ears.",
+      "Simplify the belly/back markings for 1x clarity."
+     ]
+    }
+   },
+   "judge_means": {
+    "claude": 3.35,
+    "openai": 3.0
+   },
+   "panel": 3.17,
+   "disagree": 0.35,
+   "reads_as": 3.25,
+   "seen_as": [
+    "small dragon",
+    "small dragon"
+   ],
+   "reads_ok": false,
+   "frames": [
+    [
+     ".....22..22.....",
+     "....23322332....",
+     "....23322332....",
+     "...2111111112...",
+     "...2111331112...",
+     "...2111331112...",
+     "...2211111122...",
+     "..232213312232..",
+     ".23321111112332.",
+     "..231113311132..",
+     "...2111331112...",
+     "..211111111112..",
+     "..211123321112..",
+     "...2112332112...",
+     "....22.22.22....",
+     "................"
+    ],
+    [
+     ".....22..22.....",
+     "....23322332....",
+     "....23322332....",
+     "...2111111112...",
+     "...2111331112...",
+     "...2111331112...",
+     "...2211111122...",
+     "..232213312232..",
+     ".23321111112332.",
+     "..231113311132..",
+     "...2111331112...",
+     "..211111111112..",
+     "..211123321112..",
+     "........32112...",
+     "........2.22....",
+     "................"
+    ],
+    [
+     ".....22..22.....",
+     "....23322332....",
+     "....23322332....",
+     "...2111111112...",
+     "...2111331112...",
+     "...2111331112...",
+     "...2211111122...",
+     "..232213312232..",
+     ".23321111112332.",
+     "..231113311132..",
+     "...2111331112...",
+     "..211111111112..",
+     "..211123321112..",
+     "...21123........",
+     "....22.2........",
+     "................"
+    ]
+   ]
+  },
+  {
+   "id": "L",
+   "src": "/home/struktured/projects/quintra-artifacts/solmar-views/runs/solmar_up_r2/raw/refine_1_3.png",
+   "variant": "refine1",
+   "symmetrized": {
+    "ratio_before": 0.098,
+    "kept": "right",
+    "axis": 7.0
+   },
+   "stats": {
+    "pal_mean": 18.72923832581499,
+    "pal_p90": 44.6878003360231
+   },
+   "pitch": 28.88,
+   "raw_hw": [
+    [
+     22,
+     19
+    ],
+    [
+     23,
+     20
+    ]
+   ],
+   "gate_ok": true,
+   "gates": {
+    "palette": {
+     "pass": true,
+     "pal_mean": 18.7,
+     "values": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    "height": {
+     "pass": true,
+     "h": 16,
+     "anchor_h": 16
+    },
+    "mass": {
+     "pass": true,
+     "mass": 169,
+     "anchor_mass": 175,
+     "ratio": 0.97
+    },
+    "width": {
+     "pass": true,
+     "w": 15,
+     "anchor_w": 16,
+     "ratio": 0.94
+    },
+    "noise": {
+     "pass": true,
+     "orphans": 0,
+     "speckle": 0
+    },
+    "walk": {
+     "pass": true,
+     "upper_unchanged": true,
+     "legs_move": true
+    },
+    "readable": {
+     "pass": true,
+     "outline_ring": 1.0,
+     "outline_vs_background": 83.6
+    },
+    "symmetry": {
+     "pass": true,
+     "mismatch_px": 0,
+     "ratio": 0.0,
+     "colour_mismatch_px": 0,
+     "axis_shift": -1
+    },
+    "style": {
+     "pass": true,
+     "h": 16,
+     "w": 15,
+     "mass": 169,
+     "fill": 0.704,
+     "ref_mass": 148.6,
+     "ref_w": 13.0,
+     "ref_fill": 0.715
+    },
+    "jagged": {
+     "pass": true,
+     "spurs": 0,
+     "diag": 0,
+     "corner_ratio": 1.0,
+     "iso_outline": 4,
+     "spurs_max": 7,
+     "corner_max": 1.428
+    },
+    "busy": {
+     "pass": true,
+     "busy": 0.314,
+     "colour_changes": 42,
+     "inner_outline": 11,
+     "busy_max": null,
+     "inner_outline_max": 24
+    }
+   },
+   "judges": {
+    "claude": {
+     "reads_as": 2.5,
+     "seen_as": "bear with wings",
+     "cute_appeal": 3,
+     "same_character": 3,
+     "believable_view": 3,
+     "clean_silhouette": 3,
+     "pixel_quality": 3,
+     "walk_legibility": 3,
+     "feature_retention": 3,
+     "style_match": 3,
+     "critique": "Horns sit like ear cups, so it reads as a bear. The oversized wings overwhelm the body width.",
+     "fixes": [
+      "Move the horn knobs inward and make them smaller and rounder so they stop reading as ears",
+      "Shrink the wings to 2-3px nubs just past the shoulders",
+      "Add a clear tail shape between the feet",
+      "Remove the horizontal magenta bands on the torso"
+     ]
+    },
+    "openai": {
+     "reads_as": 2,
+     "seen_as": "blocky bear",
+     "cute_appeal": 2,
+     "same_character": 2,
+     "believable_view": 2,
+     "clean_silhouette": 2,
+     "pixel_quality": 2,
+     "walk_legibility": 2,
+     "feature_retention": 1,
+     "style_match": 2,
+     "critique": "Too square and feature-poor; it loses horns, tail, and dragon identity.",
+     "fixes": [
+      "Add two round horn knobs on the head top.",
+      "Round the head and body outline; remove boxy corners.",
+      "Add both magenta wing nubs past the shoulders.",
+      "Add a thick centered tail below the body.",
+      "Restore Solmar orange/yellow body balance instead of a flat magenta block."
+     ]
+    }
+   },
+   "judge_means": {
+    "claude": 2.92,
+    "openai": 1.92
+   },
+   "panel": 2.42,
+   "disagree": 1.0,
+   "reads_as": 2.25,
+   "seen_as": [
+    "bear with wings",
+    "blocky bear"
+   ],
+   "reads_ok": false,
+   "frames": [
+    [
+     "....22...22.....",
+     "...233222332....",
+     "...233111332....",
+     "...211111112....",
+     "...211333112....",
+     "...211333112....",
+     ".2221111111222..",
+     "233321333123332.",
+     "233321131123332.",
+     ".2331111111332..",
+     "..21113331112...",
+     ".2111111111112..",
+     ".2111122211112..",
+     "..22113331122...",
+     "...211333112....",
+     "....2222222....."
+    ],
+    [
+     "....22...22.....",
+     "...233222332....",
+     "...233111332....",
+     "...211111112....",
+     "...211333112....",
+     "...211333112....",
+     ".2221111111222..",
+     "233321333123332.",
+     "233321131123332.",
+     ".2331111111332..",
+     "..21113331112...",
+     ".2111111111112..",
+     ".2111122211112..",
+     "....222231122...",
+     "........3112....",
+     "........222....."
+    ],
+    [
+     "....22...22.....",
+     "...233222332....",
+     "...233111332....",
+     "...211111112....",
+     "...211333112....",
+     "...211333112....",
+     ".2221111111222..",
+     "233321333123332.",
+     "233321131123332.",
+     ".2331111111332..",
+     "..21113331112...",
+     ".2111111111112..",
+     ".2111122211112..",
+     "..221133222.....",
+     "...21133........",
+     "....2222........"
+    ]
+   ]
+  }
+ ],
+ "games": [
+  {
+   "round": "r0",
+   "judge": "claude",
+   "left": "B",
+   "right": "G",
+   "winner": "B",
+   "why": "Pink spine ridge reads clearly as a dragon from behind; round, chunky, cute shape."
+  }
+ ],
+ "run_usd_est": 1.1958,
+ "ledger_total_usd": 225.71
+}
