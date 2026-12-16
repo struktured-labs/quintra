@@ -274,6 +274,7 @@ static u8 trap_wall_tick(void) {
         if (kind == TRAP_KIND_PRESS) fatal |= press_tick(i);
         else if (kind == TRAP_KIND_SHEARS) shears_tick(i);
         else if (kind == TRAP_KIND_PENDULUM) fatal |= trap_pendulum_tick(i);
+        else if (kind == TRAP_KIND_PIVOT) trap_pivot_tick(i);
     }
     for (i = 0; i < trap_wall_count; ++i) {
         u8 phase = trap_wall_state[i] & 3;
@@ -772,8 +773,8 @@ static u8 traps_allowed(void) {
 
 void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0, pend = 0;
-    u8 sentries = 0;
-    trap_pend_live = 0;   // every room build, boss rooms included
+    u8 sentries = 0, pivot = 0;
+    trap_pend_live = trap_pivot_live = 0;   // every room build, boss rooms included
     entity_oam_top = 40;
     // The sentry count is its own byte, so it is dropped in every room.
     trap_sentry_count = 0;
@@ -826,7 +827,13 @@ void trap_prepare_room(void) BANKED {
         u8 s = (u8)(trap_hash(8) % 5);
         if (s < 3) sentries = (u8)(1 + (stage >= 6 && s == 0));
     }
-    if (!(u8)(pits | walls | presses | shears | pend | sentries)) return;
+    // A pivot floor (#1378): a room in four from Toxic Mire (never in
+    // Frost Vault), one at most, never with a pendulum.
+    r = trap_hash(TRAP_SALT_PIVOT_ROLL);
+    // The post-win descent repeats the themes, so test the theme for Frost.
+    if (stage >= 4 && (r & 3) == 2 && !pend
+        && (u8)(run_state.bosses_beaten % 9u) != 3) pivot = 1;
+    if (!(u8)(pits | walls | presses | shears | pend | sentries | pivot)) return;
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
@@ -837,6 +844,7 @@ void trap_prepare_room(void) BANKED {
     // Sentry domes are tiles, so the pendulum's floor test steers clear.
     if (sentries) place_sentries(sentries, trap_hash(9));
     if (pend) trap_pendulum_place(trap_hash(7));
+    if (pivot) trap_pivot_place(trap_hash(TRAP_SALT_PIVOT_PLACE));
 }
 
 // ---- Falling -------------------------------------------------------------------
@@ -890,7 +898,7 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     if (run_state.world_mode) {
         trap_pit_count = trap_wall_count = 0;
         trap_sentry_count = 0;
-        trap_pend_live = 0;
+        trap_pend_live = trap_pivot_live = 0;
         entity_oam_top = 40;
         return 0;
     }
