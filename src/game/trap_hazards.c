@@ -410,9 +410,13 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
     for (i = 0; i < 32; ++i) {
         u8 p = (u8)((i + rotate) & 31);
-        if (tiles[p] == BGT_PIT)
+        u8 t = tiles[p];
+        if (t == BGT_PIT)
             attrs[p] = column ? TRAP_PIT_ATTR(line, i)
                               : TRAP_PIT_ATTR(i, line);
+        // The Rift Sink's seal (trap_sink.c, #1380): four plain tiles.
+        else if ((u8)(t - BGT_SINK) < BGT_SINK_COUNT)
+            attrs[p] = BGA_SINK;
     }
 }
 
