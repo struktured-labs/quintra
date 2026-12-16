@@ -1,4 +1,4 @@
-#pragma bank 46   // its own bank: 44 holds the trap framework, magma and the spike wheels (#1397), 45 the Glare Sentry (#1377), 42-43 pivot and pendulum
+#pragma bank 50   // own bank: 46 (with the Rift Sink and the Hexa sanctum art) overflowed once the hazard trunks met (#1371)
 // Drift lanes (#1381). A lane is a band of chevron floor, two tiles wide and
 // six to ten long, running across the room or down it. Anything whose feet
 // centre is on a lane, the hero or a walking enemy, is nudged along it one
