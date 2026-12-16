@@ -96,7 +96,7 @@ DAMAGE_LABELS = {
     "fold_laser": {"fold_laser_tick": "fold_laser"},
     "puzzle": {"update_sequence": "rune_penalty"},
     "rime_room": {"rime_jagger_hazards": "rime_jagger"},
-    "room": {"room_tick": "spikes"},
+    "room": {"room_tick": "spikes"},     # on Easy also a fading-floor fall (one line)
     "stage_event_hazards": {"stage_event_resolve_fall": "fading_floor"},
     "status": {"player_status_damage": "dot"},
     "trap_fault": {"fault_hit": "fault"},
@@ -110,7 +110,7 @@ MAGMA_COUNT_OFS, WHEEL_MARK, THORN_MARK = 667, 0x80, 0x81
 HP_WRITE = re.compile(r"(?<![\w.])player\.hp\s*(?:=(?!=)|--|\+\+|-=|\+=)|--player\.hp\b")
 
 
-def damage_sites(syms: dict[str, int], root: Path = ROOT) -> dict[int, str]:
+def damage_sites(syms: dict[str, int], rom_byte, root: Path = ROOT) -> dict[int, str]:
     """Banked address -> label for every C line that writes player.hp.
 
     The hook goes on the first instruction of the line (from the module's
@@ -122,14 +122,19 @@ def damage_sites(syms: dict[str, int], root: Path = ROOT) -> dict[int, str]:
     by a loss it could be blamed for); a write outside DAMAGE_LABELS is
     labelled ``other:<module>``. Every DAMAGE_LABELS function must place at
     least one site, or this raises: a renamed or moved damage function must
-    not turn its hits into "other"."""
+    not turn its hits into "other". ``rom_byte(addr)`` reads the loaded
+    cartridge: each site's opcode must be the one its listing shows, so an
+    obj/ that does not belong to that ROM raises instead of hooking stray
+    code."""
     out: dict[int, str] = {}
     missing: list[str] = []
+    codeless: list[str] = []
+    stale: list[str] = []
     found: set[tuple[str, str]] = set()
     for src in sorted((root / "src/game").glob("*.c")):
         mod = src.stem
         lines = {i + 1 for i, t in enumerate(src.read_text().splitlines())
-                 if HP_WRITE.search(t.split("//")[0]) and "hp_max" not in t.split("=")[0]}
+                 if HP_WRITE.search(t.split("//")[0])}
         if not lines:
             continue
         obj = root / "obj/src/game"
@@ -161,12 +166,17 @@ def damage_sites(syms: dict[str, int], root: Path = ROOT) -> dict[int, str]:
                 continue
             m = re.search(rf";src/game/{mod}\.c:(\d+):", row)
             if m:
+                if want is not None:
+                    codeless.append(f"{mod}.c:{want}")
                 want = int(m.group(1)) if int(m.group(1)) in lines else None
                 continue
-            m = re.match(r"^\s+([0-9A-F]{8}) [0-9A-Fr]+\s", row)
+            m = re.match(r"^\s+([0-9A-F]{8}) ([0-9A-F]{2})[0-9A-Fr]*\s", row)
             if m and want is not None:
                 label = DAMAGE_LABELS.get(mod, {}).get(fn, f"other:{mod}")
-                out[base + int(m.group(1), 16)] = label
+                at = base + int(m.group(1), 16)
+                if rom_byte(at) != int(m.group(2), 16):
+                    stale.append(f"{mod}.c:{want}@{at:#x}")
+                out[at] = label
                 if fn in DAMAGE_LABELS.get(mod, {}):
                     found.add((mod, fn))
                 want = None
@@ -174,6 +184,13 @@ def damage_sites(syms: dict[str, int], root: Path = ROOT) -> dict[int, str]:
                 if (m, f) not in found and m not in missing]
     if missing:
         raise RuntimeError(f"HP write sites not placed (build the ROM in this tree?): {missing}")
+    if stale:
+        raise RuntimeError(f"obj/ listings do not match the loaded ROM at {stale[:5]} "
+                           f"({len(stale)} sites): rebuild, or run the ROM this tree built")
+    if codeless:
+        # A write line with no code under its own comment (SDCC folded it
+        # into a neighbour) cannot be hooked: say so rather than miss it.
+        raise RuntimeError(f"HP write lines with no code of their own: {codeless}")
     return out
 
 
@@ -184,12 +201,15 @@ class HitSources(list):
     hit through ``status_hostile_damage_taken(idx)`` and (``hazard``, "") per
     spike or fall the hero stumbles off, since the last ``clear()``.
 
-    ``attribute(hp_before)`` names an HP loss exactly: every C line that
-    writes the HP is hooked (damage_sites) with its label and the HP it saw,
-    and the loss came right after the last site that still saw
-    ``hp_before``. ``clear()`` keeps that last entry, so a write whose hook
-    ran at the end of one tick and whose store landed in the next is still
-    named."""
+    ``attribute(hp_before)`` names an HP loss exactly. Every C line that
+    writes the HP is hooked (damage_sites) and logs its label with the HP it
+    saw; the HP each logged site left is what the next entry (or the HP now)
+    sees. The loss is named by the last site that lowered the HP, so a heal
+    earlier in the tick or a second, killing loss after a first is handled.
+    ``clear()`` carries the last entry into the next tick (and, if that entry
+    is the combat loop's write, the body/shot record before it), so a write
+    whose hook ran at the end of one tick and whose store landed in the next
+    is still named."""
 
     def __init__(self, mem, hp_addr: int, magma_count: int | None):
         super().__init__()
@@ -198,26 +218,40 @@ class HitSources(list):
 
     def clear(self):
         super().clear()
-        del self.log[:-1]
+        keep = len(self.log) - 1
+        if keep > 0 and self.log[keep][0] == "contact":
+            rec = [i for i, e in enumerate(self.log[:keep]) if e[0] in ("body", "shot")]
+            if rec:
+                keep = rec[-1]
+        del self.log[:max(keep, 0)]
 
     def enter(self, label: str, kind: str = ""):
+        if label == "floor_hazard":
+            # Read the shared mark now: a room change may reuse it later.
+            mark = self.mem[self.magma_count] if self.magma_count is not None else None
+            label = ("wheel" if mark == WHEEL_MARK else
+                     "thorn" if mark == THORN_MARK else "magma")
         self.log.append((label, kind, self.mem[self.hp_addr]))
 
     def attribute(self, hp_before: int) -> tuple[str, str]:
-        hp_now = self.mem[self.hp_addr]
-        seq = self.log + [("<end>", "", hp_now)]
-        for i, ((label, kind, hp), (_l, _k, hp_next)) in enumerate(zip(seq, seq[1:])):
-            if hp == hp_before and hp_next < hp_before:
-                if label == "contact":
-                    # The combat loop's write: its body/shot record precedes it.
-                    for lb, kd, _h in reversed(seq[:i]):
-                        if lb in ("body", "shot"):
-                            return lb, kd
-                if label == "floor_hazard" and self.magma_count is not None:
-                    mark = self.mem[self.magma_count]
-                    label = ("wheel" if mark == WHEEL_MARK else
-                             "thorn" if mark == THORN_MARK else "magma")
-                return label, kind
+        seq = self.log + [("<end>", "", self.mem[self.hp_addr])]
+        for i in range(len(seq) - 2, -1, -1):
+            label, kind, hp = seq[i]
+            if seq[i + 1][2] >= hp:
+                continue
+            # A site carried from an earlier tick counts only while its store
+            # is still pending: it saw the HP this tick started with.
+            if i == 0 and hp != hp_before:
+                break
+            if label in ("body", "shot"):
+                continue     # a record, not a write: the write follows it
+            if label == "contact":
+                # The combat loop's write: its body/shot record precedes it.
+                for lb, kd, _h in reversed(seq[:i]):
+                    if lb in ("body", "shot"):
+                        return lb, kd
+                return "hostile", ""
+            return label, kind
         return "other", ""
 
 
@@ -259,7 +293,8 @@ def hook_hit_sources(pb, syms: dict[str, int], ent: int,
     haz = syms["_room_stumble_off_hazard"]
     pb.hook_register(haz >> 16, haz & 0xFFFF, on_hazard, None)
     if hp_addr is not None:
-        for a, label in damage_sites(syms).items():
+        sites = damage_sites(syms, lambda a: mem[a >> 16, a & 0xFFFF])
+        for a, label in sites.items():
             pb.hook_register(a >> 16, a & 0xFFFF, lambda _c, lb=label: seen.enter(lb), None)
     return seen
 

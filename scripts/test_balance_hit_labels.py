@@ -80,8 +80,9 @@ def _load_state(self, *a, **k):
         out = tick()
         frame[0] += 1
         if mem[hp] < before:
-            # The #710 rule, for contrast: the last hook record this tick.
-            legacy = src[-1] if len(src) else ("other", "")
+            # This tick's #710 records: empty for a hit whose record (or
+            # whole write) came a tick earlier.
+            legacy = src[-1] if len(src) else ("", "")
             losses.append((frame[0], before, mem[hp]) + src.attribute(before) + legacy)
         return out
 
@@ -110,50 +111,70 @@ def run_case(name, frames):
     return RUN["losses"]
 
 
-def check_sites() -> int:
-    """damage_sites' addresses hold the code its listings say they do."""
-    import re
+def rom_reader(data: bytes):
+    return lambda a: data[(a & 0xFFFF) if a >> 16 == 0 else (a >> 16) * 0x4000 + (a & 0xFFFF) - 0x4000]
+
+
+def check_sites() -> None:
+    """damage_sites places every write on the code its listing shows, and
+    refuses a ROM its obj/ did not build."""
     from balance_rooms import damage_sites
     syms = noi_symbols(Path(DEFAULT_ROM))
-    sites = damage_sites(syms)
     rom = Path(DEFAULT_ROM).read_bytes()
-    want = {}
-    # Recompute each site's first byte from its module listing.
-    checked = 0
-    for src in sorted((ROOT / "src/game").glob("*.c")):
-        mod = src.stem
-        lst = ROOT / f"obj/src/game/{mod}.lst"
-        sym = ROOT / f"obj/src/game/{mod}.sym"
-        if not lst.exists() or not sym.exists():
-            continue
-        text = sym.read_text()
-        areas = {n: i for i, n, sz in re.findall(
-            r"^\s*(\d+) (_CODE(?:_\d+)?)\s+size\s+([0-9A-F]+)", text, re.M) if int(sz, 16)}
-        code = next((areas[k] for k in areas if k != "_CODE"), areas.get("_CODE"))
-        base = next((syms[f"_{n}"] - int(o, 16) for i, n, o in re.findall(
-            r"^\s*(\d+) _(\w+)\s+([0-9A-F]{8}) GR\b", text, re.M)
-            if i == code and f"_{n}" in syms), None)
-        if base is None:
-            continue
-        for row in lst.read_text().splitlines():
-            m = re.match(r"^\s+([0-9A-F]{8}) ([0-9A-F]{2})", row)
-            if m and base + int(m.group(1), 16) in sites:
-                want[base + int(m.group(1), 16)] = int(m.group(2), 16)
-    bad = []
-    for a in sites:
-        bank, lo = a >> 16, a & 0xFFFF
-        off = lo if bank == 0 else bank * 0x4000 + lo - 0x4000
-        checked += 1
-        if a not in want or rom[off] != want[a]:
-            bad.append(hex(a))
-    assert not bad, f"HP write sites whose ROM bytes do not match the listing: {bad}"
+    sites = damage_sites(syms, rom_reader(rom))      # raises on any opcode mismatch
     labels = set(sites.values())
     for lab in ("contact", "spikes", "pit", "fault", "fold_bloom", "caster_bolt",
                 "reaper_mortal", "rune_penalty", "dot", "floor_hazard"):
         assert lab in labels, f"no HP write site labelled {lab}"
-    print(f"[hit-labels] ok   {checked} HP write sites hooked, each on its listing's code",
-          flush=True)
-    return checked
+    first = min(sites)
+    bank, lo = first >> 16, first & 0xFFFF
+    off = lo if bank == 0 else bank * 0x4000 + lo - 0x4000
+    wrong = bytearray(rom)
+    wrong[off] ^= 0xFF
+    try:
+        damage_sites(syms, rom_reader(bytes(wrong)))
+    except RuntimeError as e:
+        assert "do not match the loaded ROM" in str(e), e
+    else:
+        raise AssertionError("damage_sites accepted a ROM its obj/ did not build")
+    print(f"[hit-labels] ok   {len(sites)} HP write sites, each on its listing's opcode; "
+          "a foreign ROM is refused", flush=True)
+
+
+def check_attribute() -> None:
+    """HitSources.attribute on hand-made logs (the review cases of #1453)."""
+    from balance_rooms import HitSources
+    mem = {0: 0}
+
+    def run(hp_before, steps, hp_now, carry=None):
+        src = HitSources(mem, 0, None)
+        src.log = list(carry or [])
+        for label, kind, hp in steps:
+            mem[0] = hp
+            src.enter(label, kind)
+        mem[0] = hp_now
+        return src.attribute(hp_before), src
+
+    cases = [
+        ("heal then hit", (5, [("regen", "", 5), ("body", "7", 6), ("contact", "", 6)], 4), ("body", "7")),
+        ("dot then fatal contact", (3, [("dot", "", 3), ("shot", "14", 2), ("contact", "", 2)], 0), ("shot", "14")),
+        ("record then write", (6, [("body", "11", 6), ("contact", "", 6)], 4), ("body", "11")),
+        ("hazard", (6, [("fault", "", 6)], 4), ("fault", "")),
+        ("no site", (6, [], 4), ("other", "")),
+        ("stale carry", (3, [], 1, [("pit", "", 5)]), ("other", "")),
+        ("pending carry", (3, [], 1, [("pit", "", 3)]), ("pit", "")),
+    ]
+    for name, (hb, steps, now, *carry), want in cases:
+        got, _ = run(hb, steps, now, carry[0] if carry else None)
+        assert got == want, f"{name}: want {want} got {got}"
+    # A tick that ends between the record and the combat loop's store keeps
+    # the record, so the next tick names the body, not the internal label.
+    _, src = run(6, [("body", "11", 6), ("spikes", "", 6), ("contact", "", 6)], 6)
+    src.clear()
+    mem[0] = 4
+    got = src.attribute(6)
+    assert got == ("body", "11"), f"contact across a tick: got {got}"
+    print(f"[hit-labels] ok   attribute: {len(cases) + 1} hand-made logs", flush=True)
 
 
 def main() -> int:
@@ -162,14 +183,16 @@ def main() -> int:
     a = ap.parse_args()
     ids = enemy_ids()
     check_sites()
-    failed, legacy_misses = [], []
+    check_attribute()
+    failed, cross_tick = [], []
     for name, frames, pins in CASES:
         losses = run_case(name, frames)
         got = {f: (lab, kind) for f, _b, _h, lab, kind, _ol, _ok in losses}
+        assert len(got) == len(losses)
         old = {f: (ol, ok) for f, _b, _h, _l, _k, ol, ok in losses}
         if a.record:
             for f, b, h, lab, kind, ol, ok in losses:
-                print(f"[hit-labels] {name} f{f} {b}->{h} {lab} {kind} (#710: {ol} {ok})", flush=True)
+                print(f"[hit-labels] {name} f{f} {b}->{h} {lab} {kind} (tick record: {ol} {ok})", flush=True)
             continue
         bad = []
         for f, lab, enemy in pins:
@@ -178,8 +201,9 @@ def main() -> int:
             if have is None or have[0] != want[0] or (enemy and have[1] != want[1]):
                 bad.append(f"f{f} want {want} got {have}")
             o = old.get(f)
-            if o is not None and (o[0] != want[0] or (enemy and o[1] != want[1])):
-                legacy_misses.append(f"{name} f{f}: {want[0]}, #710 said {o[0]}")
+            if have == want or (have and not enemy and have[0] == want[0]):
+                if want[0] in ("body", "shot") and o is not None and o[0] == "":
+                    cross_tick.append(f"{name} f{f}")
         other = [(f, lab) for f, (lab, _k) in got.items() if lab.startswith("other")]
         if other:
             bad.append(f"unattributed losses at {other}")
@@ -190,11 +214,11 @@ def main() -> int:
             failed.append(name)
     if a.record:
         return 0
-    # The pins must be ones the #710 rule got wrong, or this test guards nothing.
-    print(f"[hit-labels] the #710 rule misses {len(legacy_misses)} pins: {legacy_misses}",
-          flush=True)
-    if len(legacy_misses) < 8:
-        failed.append("pins no longer discriminate the #710 rule")
+    # The carry is only guarded if some pinned contact really lands a tick
+    # after its record (this tick saw no #710 record at all).
+    print(f"[hit-labels] cross-tick contacts pinned: {cross_tick}", flush=True)
+    if len(cross_tick) < 2:
+        failed.append("fewer than 2 pinned contacts cross a tick; re-pin")
     if failed:
         print(f"[hit-labels] FAIL {failed}", flush=True)
         return 1
