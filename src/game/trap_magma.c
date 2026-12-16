@@ -297,6 +297,27 @@ u8 tf_hurt(u8 dmg, u8 iframes) {
     return 1;
 }
 
+static u8 hero_only(i16 px, i16 py) {
+    return (u8)((u8)(room_tile_at_px(px, py) & 0x7F) - BGT_MAGMA_GLOW)
+        <= (u8)(BGT_MAGMA_MOLTEN - BGT_MAGMA_GLOW);
+}
+
+u8 trap_body_on_floor_hazard(i16 x, i16 y) BANKED {
+    return hero_only(x + 2, y + 8) || hero_only(x + 13, y + 8)
+        || hero_only(x + 2, y + 15) || hero_only(x + 13, y + 15);
+}
+
+u8 trap_monster_step_blocked(const void *body, i16 nx, i16 ny) BANKED {
+    const entity_t *e = (const entity_t *)body;
+    return TRAP_FLOOR_HAZARD_LIVE() && trap_body_on_floor_hazard(nx, ny)
+        && !trap_body_on_floor_hazard((i16)FIX8_TO_INT(e->x),
+                                      (i16)FIX8_TO_INT(e->y));
+}
+
+u8 trap_monster_floor_blocked(i16 x, i16 y) BANKED {
+    return TRAP_FLOOR_HAZARD_LIVE() && trap_body_on_floor_hazard(x, y);
+}
+
 u8 trap_magma_tick(u8 feet_tile) BANKED {
     u8 k, painted = 0;
     // The Riftwild's fit maps can leave byte 667 set; swells never live
