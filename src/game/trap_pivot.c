@@ -66,10 +66,6 @@ static void put_live(u8 x, u8 y, u8 tile, u8 attr) {
     VBK_REG = 0;
 }
 
-static u8 plain_floor(u8 t) {
-    return t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3;
-}
-
 static u8 door_near(i8 x0, i8 y0, i8 x1, i8 y1) {
     i8 x, y;
     if (x0 < 0) x0 = 0;
@@ -146,16 +142,9 @@ static u8 door_listed_near(door_list_t *d, i8 x0, i8 y0, i8 x1, i8 y1) {
     return 0;
 }
 
-static u8 law_cell(u8 x, u8 y) {
-    if (!procgen_current_room_is_large) return 0;
-    return (y >= 3 && y <= 7 && x >= 19)
-        || (x >= 24 && x <= 28 && y >= 22);
-}
-
 #define PIVOT_HOLD_FRAMES 180   // the channel holds about three seconds
 #define PIVOT_WARN_FRAMES  48   // then warns: amber, and a creak when near
 #define PIVOT_WAIT_MAX     60   // extra warning frames while a body is on it
-#define PIVOT_TRIES       128   // candidate sites tried at room build
 #define PIVOT_RAIL_ATTR  (BGPAL_WALL | 0x08)    // bank-1 rail art
 #define PIVOT_WARN_ATTR  (BGPAL_CRACK | 0x08)
 
@@ -197,13 +186,14 @@ static void pivot_paint(u8 i, u8 ch, u8 warn, u8 live) {
 }
 
 // The 4x4 section and a two-tile walkway round it: plain floor, away from
-// doors, the hero's arrival, bodies and the other traps.
+// doors, the hero's arrival, bodies and the other traps. trap_pivot_place's
+// sweep has already proved the 8x8 floor box (no law cells) of every site it
+// asks about, so only the bounds and the rest are tested here.
 static u8 pivot_site_ok(u8 x, u8 y, door_list_t *doors) {
-    u8 i, j;
+    u8 i;
     if (x < 3 || y < 3) return 0;
     if ((u8)(x + 6) >= (u8)(world_w - 1) || (u8)(y + 6) >= (u8)(world_h - 1))
         return 0;
-    // The cheap tests first: a full room scan runs inside the room build.
     if (near_hero((u8)(x + 2), (u8)(y + 2), 10)) return 0;
     for (i = 0; i < trap_wall_count; ++i) {
         u8 ddx = trap_wall_x[i] > x ? (u8)(trap_wall_x[i] - x)
@@ -217,73 +207,82 @@ static u8 pivot_site_ok(u8 x, u8 y, door_list_t *doors) {
             && (u8)(trap_wall_y[i] + 4) >= y && trap_wall_y[i] <= (u8)(y + 7))
             return 0;
     }
-    // Six cells (the box's corners and its core) turn most sites away
-    // before the full 64-cell scan.
-    if (!plain_floor(raw_at((u8)(x - 2), (u8)(y - 2)))
-        || !plain_floor(raw_at((u8)(x + 5), (u8)(y + 5)))
-        || !plain_floor(raw_at((u8)(x + 5), (u8)(y - 2)))
-        || !plain_floor(raw_at((u8)(x - 2), (u8)(y + 5)))
-        || !plain_floor(raw_at((u8)(x + 1), (u8)(y + 1)))
-        || !plain_floor(raw_at((u8)(x + 2), (u8)(y + 2)))) return 0;
-    for (j = (u8)(y - 2); j <= (u8)(y + 5); ++j)
-        for (i = (u8)(x - 2); i <= (u8)(x + 5); ++i) {
-            if (!plain_floor(raw_at(i, j))) return 0;
-            if (law_cell(i, j)) return 0;
-        }
     // The entity walk (32 slots) and the door scan last: few sites get here.
     if (body_near((u8)(x - 2), (u8)(y - 2), (u8)(x + 5), (u8)(y + 5))) return 0;
     return !door_listed_near(doors, (i8)(x - 5), (i8)(y - 5), (i8)(x + 8), (i8)(y + 8));
 }
 
 void trap_pivot_place(u8 seed) BANKED {
-    // Only the interior where a section and its walkway fit: x and y in
-    // 3..world-7 (pivot_site_ok's bounds), a 22x22 grid in a 31x31 room.
-    u8 span_x = (u8)(world_w - 9), span_y = (u8)(world_h - 9);
-    u16 n = (u16)span_x * span_y;
-    u16 k, start;
-    u8 slot = trap_wall_count, x, y, j, ix, iy;
+    // #1416: one pass over the room finds every site whose 8x8 box
+    // (x-2..x+5, y-2..y+5) is plain floor with no law cell. run counts the
+    // clear cells ending at column i of this row; col[i] the rows in a row,
+    // up to 8, whose run at i reached 8. col[i] == 8 means the box ending at
+    // (i, j) is clear: its site is (i - 5, j - 5). About 961 tile reads, one
+    // each, where 128 strided tries (a quarter of the sites) read up to 64
+    // apiece and missed most rooms' few sites. Of the sites that pass the
+    // rest of the rule, the one with the lowest seeded key is used, so the
+    // section still moves with the seed.
+    u8 col[ROOM_WIDE_W_TILES];
+    u8 slot = trap_wall_count, x, y, j, i, run, t, key, best = 0;
+    u8 bx = 0, by = 0, found = 0, large = procgen_current_room_is_large;
+    const u8 *row, *ext;
     door_list_t doors;
-    if (slot >= TRAP_WALL_MAX || world_w < 12 || world_h < 12) return;
-    start = (u16)((u16)seed * 59u % n);
+    if (slot >= TRAP_WALL_MAX || world_w < 12 || world_h < 12
+        || world_w > ROOM_WIDE_W_TILES) return;
     doors.n = 0xFE;
-    ix = (u8)(start % span_x);
-    iy = (u8)(start / span_x);
-    // Up to PIVOT_TRIES sites, 13 apart, stepping x and y. The scan runs
-    // inside the room build: a whole-room walk (961 cells, each up to a
-    // 64-cell floor box) held a build for hundreds of frames when no site
-    // fitted, so the cheap tests run first and the walk is capped.
-    for (k = 0; k < n && k < PIVOT_TRIES; ++k) {
-        if (k) {
-            ix = (u8)(ix + 13);
-            while (ix >= span_x) { ix = (u8)(ix - span_x); ++iy; }
-            if (iy >= span_y) iy = (u8)(iy - span_y);
+    for (i = 0; i < world_w; ++i) col[i] = 0;
+    for (j = 0; j < world_h; ++j) {
+        if (j < ROOM_H) { row = room_tilemap[j]; ext = room_world_extension[j]; }
+        else { row = room_world_bottom[j - ROOM_H]; ext = row + ROOM_W; }
+        run = 0;
+        for (i = 0; i < world_w; ++i) {
+            t = (u8)((i < ROOM_W ? row[i] : ext[i - ROOM_W]) & 0x7F);
+            // Plain floor, and not a law cell (trap_hazards.c's law_cell).
+            if ((t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3)
+                && !(large && ((j >= 3 && j <= 7 && i >= 19)
+                    || (i >= 24 && i <= 28 && j >= 22)))) {
+                if (run < 8) ++run;
+            } else run = 0;
+            if (run < 8) { col[i] = 0; continue; }
+            if (col[i] < 8) ++col[i];
+            if (col[i] < 8) continue;
+            x = (u8)(i - 5);
+            y = (u8)(j - 5);
+            key = (u8)((u8)(x * 37u) ^ (u8)(y * 101u) ^ seed);
+            if ((found && key >= best) || !pivot_site_ok(x, y, &doors)) continue;
+            found = 1;
+            best = key;
+            bx = x;
+            by = y;
         }
-        x = (u8)(ix + 3);
-        y = (u8)(iy + 3);
-        if (!pivot_site_ok(x, y, &doors)) continue;
-        trap_wall_x[slot] = x;
-        trap_wall_y[slot] = y;
-        trap_wall_state[slot] = (u8)(TRAP_KIND_PIVOT | ((seed >> 7) << 2));
-        // The first turn comes a little sooner than a full hold.
-        trap_wall_timer[slot] = (u8)(PIVOT_HOLD_FRAMES / 2);
-        trap_wall_count++;
-        trap_pivot_live = (u8)(slot + 1);
-        for (j = 0; j < 4; ++j) {
-            u8 c;
-            for (c = 0; c < 4; ++c) set_raw((u8)(x + c), (u8)(y + j), BGT_FLOOR2);
-        }
-        set_raw(x, y, BGT_PILLAR);
-        set_raw((u8)(x + 3), y, BGT_PILLAR);
-        set_raw(x, (u8)(y + 3), BGT_PILLAR);
-        set_raw((u8)(x + 3), (u8)(y + 3), BGT_PILLAR);
-        pivot_paint(slot, (u8)((seed >> 7) & 1), 0, 0);
-        load_art();
-        return;
     }
+    if (!found) return;
+    x = bx;
+    y = by;
+    trap_wall_x[slot] = x;
+    trap_wall_y[slot] = y;
+    trap_wall_state[slot] = (u8)(TRAP_KIND_PIVOT | ((seed >> 7) << 2));
+    // The first turn comes a little sooner than a full hold.
+    trap_wall_timer[slot] = (u8)(PIVOT_HOLD_FRAMES / 2);
+    trap_wall_count++;
+    trap_pivot_live = (u8)(slot + 1);
+    for (j = 0; j < 4; ++j)
+        for (i = 0; i < 4; ++i) set_raw((u8)(x + i), (u8)(y + j), BGT_FLOOR2);
+    set_raw(x, y, BGT_PILLAR);
+    set_raw((u8)(x + 3), y, BGT_PILLAR);
+    set_raw(x, (u8)(y + 3), BGT_PILLAR);
+    set_raw((u8)(x + 3), (u8)(y + 3), BGT_PILLAR);
+    pivot_paint(slot, (u8)((seed >> 7) & 1), 0, 0);
+    load_art();
 }
 
-void trap_pivot_resume_art(void) BANKED {
-    if (trap_pivot_live && !run_state.world_mode) load_art();
+void trap_set_piece_resume(void) BANKED {
+    // A boss room's trap bytes are the Colossus's parts (spawn_reach.h) and
+    // trap_prepare_room leaves them alone there: its trap_wall_count is a
+    // part coordinate, not a count, so nothing here may walk the slots.
+    if (run_state.world_mode || procgen_current_room_is_boss) return;
+    if (trap_pivot_live) load_art();
+    trap_fault_resume();
 }
 
 // Where a hero who cannot turn with the section goes: just outside it, on

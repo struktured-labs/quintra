@@ -92,6 +92,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hexa_heart_open",
                  # #1300 step 4: the coil wave (state in reach_queue).
                  "_hexa_coil_phase", "_reach_queue",
+                 # #1300 step 5: the area attack's floor mark.
+                 "_hexa_area_kind", "_hexa_area_box",
                  # #940: the hero's status and Confusion's d-pad remap.
                  "_player_status_kind", "_confusion_mode",
                  # #1157: the Hue Mimic's live slot and the colour it wears.
@@ -703,6 +705,24 @@ class QuintraPyBoyEnv:
                             "delay": 0 if state == self.HEXA_COIL_HOT else 1})
         return out
 
+    def _hexa_mark_cells(self, mem) -> list[dict[str, int]]:
+        """#1300 step 5: a slam's square or the tail's band (minus its safe
+        lane) while it warns or burns, as feet-point boxes."""
+        a = self.addrs
+        if "_hexa_area_box" not in a or not mem[a["_hexa_boss_active"]]:
+            return []
+        state = mem[a["_hexa_coil_phase"]]
+        if state not in (self.HEXA_COIL_WARN, self.HEXA_COIL_HOT):
+            return []
+        x0, y0, x1, y1, g0, g1 = (mem[a["_hexa_area_box"] + k] for k in range(6))
+        if x0 == 0xFF or mem[a["_hexa_area_kind"]] == 0:
+            return []
+        spans = [(x0, x1)] if g0 > g1 else [(x0, g0 - 1), (g1 + 1, x1)]
+        delay = 0 if state == self.HEXA_COIL_HOT else 1
+        return [{"kind": "mark", "x0": lo * 8, "y0": y0 * 8,
+                 "x1": (hi + 1) * 8, "y1": (y1 + 1) * 8, "delay": delay}
+                for lo, hi in spans if lo <= hi]
+
     def _hazards(self, mem) -> list[dict[str, int]]:
         """On-screen boss threats that are not entities (#202).
 
@@ -754,6 +774,7 @@ class QuintraPyBoyEnv:
                         "y0": ly + 8 - half - 2, "x1": lx + 8 + half + 3,
                         "y1": ly + 8 + half + 3, "delay": 0})
         out.extend(self._hexa_coil_cells(mem))
+        out.extend(self._hexa_mark_cells(mem))
         # #1391: the huge Hydra's heads in their tell and strike, from
         # _mark_hydra_target (observe calls it first).
         out.extend(getattr(self, "_hydra_hazards", ()))

@@ -16,7 +16,12 @@
 #define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_CRACK | 0x08u \
     | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
 
-#define TRAP_PIT_MAX  3
+// A moving hole cell's quarter (BGT_CRUMBLE..BGT_HATCH_WARN, #1379) takes
+// the same flips in the floor palette its art was drawn for.
+#define TRAP_HOLE_ATTR(x, y) ((u8)(BGPAL_FLOOR | 0x08u \
+    | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
+
+#define TRAP_PIT_MAX  3   // #1152's own pits; fields (#1379) add up to 2
 #define TRAP_WALL_MAX 4
 
 #define TRAP_KIND_WALL   0x00
@@ -24,6 +29,7 @@
 #define TRAP_KIND_SHEARS 0x20
 #define TRAP_KIND_PENDULUM 0x30
 #define TRAP_KIND_PIVOT  0x80   // bit 7: the two-bit kind field is full
+#define TRAP_KIND_FAULT  0x90   // bit 7 with the press bit (#1382)
 #define TRAP_KIND_MASK   0xB0
 #define TRAP_IN_LANE     0x40
 
@@ -85,6 +91,10 @@ void trap_slot_box(u8 i, u8 *box) BANKED;
 // the hero's last solid footing and handles a fall when the feet centre
 // (feet_tile) is on a pit. Returns 1 when the fall kills.
 u8 trap_room_tick(u8 feet_tile) BANKED;
+// Drops every room hazard's live state (all of them, not only this file's)
+// without laying new ones: the Vault Hand's foyer warp, a room build that
+// skips the hazards' prepares (#1395). Call it after the build.
+void trap_reset_room(void) BANKED;
 
 // Trap pits are 2x2 holes drawn from one flipped quarter (TRAP_PIT_ATTR).
 // Seam streams run near the frame budget, so a wide-field line gets its
@@ -101,18 +111,22 @@ u8 trap_room_tick(u8 feet_tile) BANKED;
 // TRAP_FLOOR_ATTRS_LIVE runs it while a room has pits or a seal).
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 
+// trap_hash salts, one per independent roll, so no two hazards share a
+// roll (the hazard map on #1371): 0..2 pits/wall spikes, 3..5 crushers and
+// door shears, 6/7 pendulum, 8/9 sentry (#1398), 10/11 rift sink / drift
+// lanes, 16..19 magma and spike wheels, 20/21 fault lines, 22/23 pivot
+// floors.
+#define TRAP_SALT_FAULT_ROLL   20
+#define TRAP_SALT_FAULT_PLACE  21
+#define TRAP_SALT_PIVOT_ROLL   22
+#define TRAP_SALT_PIVOT_PLACE  23
+
 // The pendulum (#1375) owns OAM 34..39: the pivot, the 2x2 head and a chain
 // link, drawn from its tick before the entity pass. While one is live
 // entity_oam_top (entity.h) is 34, so the entity pass and the line cap stop
 // below it. trap_pend_live is the pendulum's wall slot + 1, or 0: a plain
 // WRAM byte, cleared with entity_oam_top on every room build, boss rooms
 // included, so a boss room pays nothing per frame (#1257's frame budget).
-// trap_hash salts, one per independent roll, so no two hazards share a
-// roll (the hazard map on #1371): 0..2 pits/wall spikes, 3..5 crushers and
-// door shears, 6/7 pendulum, 8/9 sentry (#1398), 10/11 rift sink / drift
-// lanes, 16..19 magma and spike wheels, 22/23 pivot floors.
-#define TRAP_SALT_PIVOT_ROLL   22
-#define TRAP_SALT_PIVOT_PLACE  23
 #define PEND_OAM_LO 34
 extern u8 trap_pend_live;
 // trap_pendulum.c (bank 48): placed last in trap_prepare_room, in a free
@@ -120,13 +134,25 @@ extern u8 trap_pend_live;
 void trap_pendulum_place(u8 seed) BANKED;
 u8 trap_pendulum_tick(u8 i) BANKED;
 
+// trap_fault.c (bank 42): a fault line (#1382), placed last in
+// trap_prepare_room and stepped by trap_wall_tick (returns 1 on a fatal
+// hit). It writes the BG map only, never the tile store.
+void trap_fault_place(u8 seed) BANKED;
+u8 trap_fault_tick(u8 i) BANKED;
+// A live event goes back to idle (the resume's redraw wiped its warning).
+void trap_fault_resume(void) BANKED;
+
 // trap_pivot.c (bank 42): a pivot floor (#1378), placed in trap_prepare_room
 // and stepped by trap_wall_tick. trap_pivot_live is its wall slot + 1, or
-// 0; the room resume re-uploads its rail art (trap_pivot_resume_art).
+// 0; the room resume re-uploads its rail art (trap_set_piece_resume).
 extern u8 trap_pivot_live;
 void trap_pivot_place(u8 seed) BANKED;
 void trap_pivot_tick(u8 i) BANKED;
-void trap_pivot_resume_art(void) BANKED;
+// The Pack-screen return: the pivot's rail art, and trap_fault_resume.
+void trap_set_piece_resume(void) BANKED;
+
+// Monsters keep off pits and live magma through trap_magma.h's
+// trap_monster_step_blocked / trap_monster_floor_blocked (#1415).
 
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \
@@ -158,5 +184,7 @@ u8 trap_seed(u8 salt) BANKED;
 #define TRAP_SALT_SINK_PLACE   13
 #define TRAP_SALT_THORN_ROLL   26   // trap_thorn.c (#1383)
 #define TRAP_SALT_THORN_PLACE  27
+#define TRAP_SALT_HOLE_FIELD  14   // trap_holes.c (#1379)
+#define TRAP_SALT_HOLE_CELL   15
 
 #endif
