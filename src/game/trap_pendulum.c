@@ -156,12 +156,13 @@ static u8 pend_site_ok(u8 x, u8 y, u8 axis) {
             : (u8)(y - trap_wall_y[i]);
         if ((u8)(ddx + ddy) < 8) return 0;
     }
-    if (body_near(x0, y0, x1, y1)) return 0;
     for (j = y0; j <= y1; ++j)
         for (i = x0; i <= x1; ++i) {
             if (!plain_floor(tile_at(i, j))) return 0;
             if (law_cell(i, j)) return 0;
         }
+    // The entity walk (32 slots) and the door scan last: few sites get here.
+    if (body_near(x0, y0, x1, y1)) return 0;
     return !door_near((i8)(x0 - 3), (i8)(y0 - 3), (i8)(x1 + 3), (i8)(y1 + 3));
 }
 
