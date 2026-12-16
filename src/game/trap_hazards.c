@@ -26,7 +26,7 @@
 #include "game/stage_event.h"
 #include "game/trap_hazards.h"
 #include "game/trap_sentry.h"
-#include "generated/enemies.h"
+#include "render/caster_fx_art.h"   // bas_art_have
 #include "game/waygear.h"
 #include "render/hud.h"
 #include "render/tiles.h"
@@ -314,23 +314,15 @@ static u8 sentry_site_ok(u8 x, u8 y) {
     return !door_near((i8)(x - 6), (i8)(y - 6), (i8)(x + 7), (i8)(y + 7));
 }
 
-// The Basilisk's blast art owns bank-1 OBJ 26..39 while one is in the room,
-// and the sentry's eye lives at 37..39: no sentry in a Basilisk's room.
-static u8 basilisk_here(void) {
-    u8 i;
-    for (i = 0; i < MAX_ENTITIES; ++i)
-        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY
-            && (entities[i].ai_data[0] == ENEMY_SUN_BASILISK
-                || entities[i].ai_data[0] == ENEMY_NOX_BASILISK)) return 1;
-    return 0;
-}
-
 static void place_sentries(u8 want, u8 seed) {
     u8 cols = (u8)((world_w - 8) >> 1); // even x from 4
     u8 rows = (u8)((world_h - 8) >> 1); // even y from 4
     u16 n, k, start;
     u8 step;
-    if (world_w < 12 || world_h < 12 || basilisk_here()) return;
+    // The Basilisks' and Fuse Hurler's blast art owns bank-1 OBJ 26..39, the
+    // eye's 37..39 among them. The room build (new_monsters_post_spawn) has
+    // already loaded it by now when one of them is in the room.
+    if (world_w < 12 || world_h < 12 || bas_art_have) return;
     n = (u16)cols * rows;
     start = (u16)(seed % n);
     step = (n % 7u) ? 7 : (n % 11u) ? 11 : 1;
@@ -351,6 +343,7 @@ static void place_sentries(u8 want, u8 seed) {
         SENTRY_S->head[s] = (u8)(seed + s * 128u);
         SENTRY_S->phase[s] = SENTRY_PHASE_SWEEP;
         SENTRY_S->timer[s] = 0;
+        SENTRY_S->bolt[s] = 0xFF;
         trap_sentry_count++;
     }
     if (trap_sentry_count) trap_sentry_load_art();
@@ -387,11 +380,12 @@ static u8 traps_allowed(void) {
 
 void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0, sentries = 0;
+    // The sentry count is its own byte, so it is dropped in every room.
+    trap_sentry_count = 0;
     // A boss room never has traps, and its arena camera and Colossus parts
     // share the trap bytes (spawn_reach.h): write nothing there.
     if (procgen_current_room_is_boss) return;
     trap_pit_count = trap_wall_count = 0;
-    trap_sentry_count = 0;
     TRAP_S->fall_grace = 0;
     trap_safe_x = player.x;
     trap_safe_y = player.y;

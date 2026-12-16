@@ -60,17 +60,23 @@
 // _reach_queue + SENTRY_SCRATCH_OFS): count, then per sentry the top-left
 // tile, the heading (0 east, 64 south), the phase and its timer.
 typedef struct {
-    u8 count;
     u8 x[SENTRY_MAX];
     u8 y[SENTRY_MAX];
     u8 head[SENTRY_MAX];
     u8 phase[SENTRY_MAX];
     u8 timer[SENTRY_MAX];
+    u8 bolt[SENTRY_MAX];     // entity slot of its bolt in flight, 0xFF none
+    u8 bolt_t[SENTRY_MAX];   // frames since that bolt left
 } sentry_state_t;
+// 14 bytes at reach_queue 627..640 (spawn_reach.h). Read only while
+// trap_sentry_count is set, which only a sentry room's placement does.
 #define SENTRY_SCRATCH_OFS 627
 extern u16 reach_queue[];
 #define SENTRY_S ((sentry_state_t *)((u8 *)reach_queue + SENTRY_SCRATCH_OFS))
-#define trap_sentry_count (SENTRY_S->count)
+// The count is its own WRAM byte, not scratch: the Tide (608..630) and
+// Tone Path (620..641) pockets own these bytes in their rooms, and every
+// room build zeroes the count, so their state can never read as sentries.
+extern u8 trap_sentry_count;
 
 // Uploads the body quarter (BG bank 1) and the eye, pupil and dot (OBJ
 // bank 1). trap_prepare_room calls it once it has placed a sentry.

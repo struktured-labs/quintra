@@ -17,10 +17,14 @@
 #include "game/trap_sentry.h"
 #include "render/tiles.h"
 #include "render/sentry_art.h"
+#include "render/caster_fx_art.h"   // bas_art_have
+#include "game/enemy_new_draw.h"    // nm_xo_hi
 
 extern u8 entity_oam_high;
 
 // cos of (i * 2pi / 64), scaled by 32; sin is cos 16 steps back.
+u8 trap_sentry_count;
+
 static const i8 cos64[64] = {
     32, 32, 31, 31, 30, 28, 27, 25, 23, 20, 18, 15, 12, 9, 6, 3,
     0, -3, -6, -9, -12, -15, -18, -20, -23, -25, -27, -28, -30, -31, -31, -32,
@@ -80,22 +84,75 @@ static u8 clear_sight(u8 cx, u8 cy, i16 dx, i16 dy) {
     return 1;
 }
 
+#define BOLT_SPEED 3
+#define BOLT_STEER_FRAMES 40   // past the 56 px range at 3 px a frame
+
+// Pixels along one axis after t frames of flight: c is that axis's cosine
+// (x32), rounded half away from zero.
+static i16 line_off(i8 c, u8 t) {
+    i16 p = (i16)c * (i16)(BOLT_SPEED * t);
+    return p >= 0 ? (i16)((p + 16) >> 5) : (i16)-((16 - p) >> 5);
+}
+
 static void fire(u8 i) {
     u8 actor = status_enemy_actor;
     u8 h = SENTRY_S->head[i];
-    i8 vx = scale32(COS(h), 3), vy = scale32(SIN(h), 3);
+    i8 vx = scale32(COS(h), BOLT_SPEED), vy = scale32(SIN(h), BOLT_SPEED);
     // The eye is the dome's middle; an 8x8 shot centred there.
     i16 px = (i16)((u16)SENTRY_S->x[i] << 3) + 4;
     i16 py = (i16)((u16)SENTRY_S->y[i] << 3) + 4;
     // Not an enemy's shot: no status payload, no Mute or Blind roll.
     status_enemy_actor = 0xFF;
-    projectile_spawn_enemy_v(px, py, vx, vy, SENTRY_BOLT_DAMAGE);
+    SENTRY_S->bolt[i] = projectile_spawn_enemy_v(px, py, vx, vy,
+        SENTRY_BOLT_DAMAGE);
+    SENTRY_S->bolt_t[i] = 0;
     status_enemy_actor = actor;
     sfx_play(SFX_FIRE);
 }
 
+// A shot moves whole pixels a frame, so a fixed (vx, vy) of length 3 can
+// only point in a few directions: up to 9 degrees off the aim, which misses
+// a hero standing still near the edge of the range. While the bolt flies
+// the sentry sets its step each frame so it stays on the exact line it
+// froze at lock: never toward where the hero is now, so a step aside still
+// dodges it. It lets go once the slot holds anything else (a hit or a wall
+// ended the bolt, a reflect made it the hero's, or another shot took it).
+static void steer(u8 i) {
+    u8 k = SENTRY_S->bolt[i], t, h;
+    entity_t *e;
+    i16 tx, ty;
+    if (k >= MAX_ENTITIES) return;
+    e = &entities[k];
+    t = ++SENTRY_S->bolt_t[i];
+    if (t > BOLT_STEER_FRAMES || !(e->flags & EF_ACTIVE)
+        || e->type != ENT_PROJECTILE || (e->flags & EF_PLAYER_PROJ)
+        || e->damage != SENTRY_BOLT_DAMAGE || e->ai_data[5]) {
+        SENTRY_S->bolt[i] = 0xFF;
+        return;
+    }
+    h = SENTRY_S->head[i];
+    tx = (i16)((u16)SENTRY_S->x[i] << 3) + 4 + line_off(COS(h), t);
+    ty = (i16)((u16)SENTRY_S->y[i] << 3) + 4 + line_off(SIN(h), t);
+    tx -= e->x;
+    ty -= e->y;
+    // Its own bolt is never more than a step off the line; anything further
+    // is another shot that took the slot (the shot's tile is no tell: the
+    // shot shapes of #508 replace it in flight).
+    if (tx > 5 || tx < -5 || ty > 5 || ty < -5) {
+        SENTRY_S->bolt[i] = 0xFF;
+        return;
+    }
+    if (!tx && !ty) return;   // a zero step would read as a dead shot
+    e->vx = (i8)tx;
+    e->vy = (i8)ty;
+}
+
 void trap_sentry_tick(void) BANKED {
     u8 i;
+    // A Basilisk's or Fuse Hurler's blast art (bank-1 OBJ 26..39) overwrote
+    // the eye: placement skips their rooms, but a wave can bring one. The
+    // sentry then sleeps for the rest of the visit, a plain dome.
+    if (bas_art_have) return;
     for (i = 0; i < trap_sentry_count; ++i) {
         // The bolt's middle at launch (fire: an 8x8 shot at +4, a 6x6 box
         // whose middle is +3 on that), so a hero who stands still is hit.
@@ -138,6 +195,7 @@ void trap_sentry_tick(void) BANKED {
             SENTRY_S->phase[i] = SENTRY_PHASE_REST;
             SENTRY_S->timer[i] = 0;
         } else {
+            steer(i);
             if (++SENTRY_S->timer[i] < SENTRY_REST_FRAMES) continue;
             SENTRY_S->phase[i] = SENTRY_PHASE_SWEEP;
             SENTRY_S->timer[i] = 0;
@@ -162,6 +220,9 @@ static const i8 dot_turn[SENTRY_DOTS] = { 0, -SENTRY_HALF_CONE, SENTRY_HALF_CONE
 
 void trap_sentry_draw(void) BANKED {
     u8 i, k, oam = entity_oam_high;
+    if (bas_art_have) return;   // asleep: see trap_sentry_tick
+    // Above the new monsters' extras too, which never raise entity_oam_high.
+    if (nm_xo_hi > oam) oam = nm_xo_hi;
     for (i = 0; i < trap_sentry_count; ++i) {
         // World middle of the dome, then screen space (OAM is +8, +16).
         i16 mx = (i16)((u16)SENTRY_S->x[i] << 3) + 8 - room_camera_x;

@@ -34,7 +34,11 @@ import json
 SEED = 0xCAFE1234
 ROOM = (2, 8)                 # Ember Depths: one sentry at (20, 24)
 FROST_CELLS = (2, 3, 4, 5)
-S = addr("_reach_queue") + 627
+REACH = addr("_reach_queue")
+S = REACH + 627
+COUNT = addr("_trap_sentry_count")
+BAS_ART = addr("_bas_art_have")
+CAM_X, CAM_Y = addr("_room_camera_x"), addr("_room_camera_y")
 OAM = addr("_shadow_OAM")
 BGT_SENTRY = 8
 DOOR = 3
@@ -46,9 +50,9 @@ OUT = tmp_path("trap_sentry")
 
 
 def sentry(pb, i=0):
-    return dict(count=pb.memory[S], x=pb.memory[S + 1 + i], y=pb.memory[S + 3 + i],
-                head=pb.memory[S + 5 + i], phase=pb.memory[S + 7 + i],
-                timer=pb.memory[S + 9 + i])
+    return dict(count=pb.memory[COUNT], x=pb.memory[S + i], y=pb.memory[S + 2 + i],
+                head=pb.memory[S + 4 + i], phase=pb.memory[S + 6 + i],
+                timer=pb.memory[S + 8 + i], bolt=pb.memory[S + 10 + i])
 
 
 def get16(pb, a):
@@ -106,15 +110,18 @@ def sprites(pb):
     return out
 
 
-def stand_spot(pb, mx, my, dist):
+def stand_spot(pb, mx, my, dist, bearings=None):
     """A hero middle at `dist` px from the dome's middle with floor under it
-    and floor on the straight line between them; the first of 16 bearings."""
-    for b in range(16):
-        a = b * math.tau / 16
+    and floor on the straight line between them; the first clear bearing of
+    `bearings` (degrees; default every 22.5)."""
+    for deg in (bearings or [b * 22.5 for b in range(16)]):
+        a = math.radians(deg)
         cx, cy = int(mx + dist * math.cos(a)), int(my + dist * math.sin(a))
-        cells = {((cx + dx) >> 3, (cy + dy) >> 3) for dx in (-8, 7) for dy in (-8, 7)}
-        steps = [(int(mx + (cx - mx) * s / 12) >> 3, int(my + (cy - my) * s / 12) >> 3)
-                 for s in range(3, 12)]
+        # The sprite around a hurtbox middle: x -8..+7, y -12..+3.
+        cells = {((cx + dx) >> 3, (cy + dy) >> 3)
+                 for dx in (-8, 0, 7) for dy in (-12, -4, 3)}
+        steps = [(int(mx - 1 + (cx - mx + 1) * s / 16) >> 3,
+                  int(my - 1 + (cy - my + 1) * s / 16) >> 3) for s in range(4, 17)]
         tiles = [world_tile(pb, x, y) for x, y in cells | set(steps)]
         if all(t in FLOORS for t in tiles):
             return cx, cy
@@ -134,6 +141,27 @@ def run_until(pb, cond, frames, frames_out=None):
 
 def wait_lock(pb, frames=320, frames_out=None):
     return run_until(pb, lambda: sentry(pb)["phase"] == 1, frames, frames_out)
+
+
+def dome_pattern(pb, x, y, art):
+    """The dome on screen is the quarter mirrored into a 2x2 from bank 1:
+    pixels the art gives one colour index share one colour, and different
+    indices differ (the eye OBJ covers the middle 8x8, so it is skipped)."""
+    q = [[int(c) for c in row] for row in art["body_quarter"]]
+    want = [[q[j if j < 8 else 15 - j][i if i < 8 else 15 - i] for i in range(16)]
+            for j in range(16)]
+    sx, sy = x * 8 - pb.memory[CAM_X], y * 8 - pb.memory[CAM_Y]
+    assert 0 <= sx <= 144 and 0 <= sy <= 112, ("dome off screen", sx, sy)
+    img = pb.screen.image.convert("RGB")
+    seen = {}
+    for j in range(16):
+        for i in range(16):
+            if 4 <= i < 12 and 4 <= j < 12:
+                continue
+            seen.setdefault(want[j][i], set()).add(img.getpixel((sx + i, sy + j)))
+    assert all(len(c) == 1 for c in seen.values()), f"dome pixels mixed: {seen}"
+    colours = [next(iter(c)) for c in seen.values()]
+    assert len(set(colours)) == len(colours), f"dome indices share a colour: {seen}"
 
 
 placements = []
@@ -168,6 +196,9 @@ def main():
         got_obj = [pb.memory[1, 0x8000 + EYE * 16 + i] for i in range(48)]
         assert got_bg == want_bg, "dome quarter missing from BG VRAM bank 1"
         assert got_obj == want_obj, "eye/pupil/dot missing from OBJ VRAM bank 1"
+
+        # The count is its own byte, never in the scratch a pocket owns.
+        assert not REACH <= COUNT < REACH + 680, hex(COUNT)
 
         mx, my = x * 8 + 8, y * 8 + 8
         quiet(pb)
@@ -214,6 +245,7 @@ def main():
             hot |= (EYE, HOT) in sprites(pb)
             assert frames < 80, "no shot after the telegraph"
         assert frames >= 45, f"telegraph only {frames} frames"
+        dome_pattern(pb, x, y, art)
         assert hot, "the eye never flashed hot during the telegraph"
         assert sentry(pb)["phase"] == 2, sentry(pb)
         (sx, sy, vx, vy, dmg), = shots(pb)
@@ -246,6 +278,48 @@ def main():
         assert run_until(pb, lambda: pb.memory[PL + 2] < hp0, 50) is None, \
             "the bolt turned to follow a dodging hero"
         report.update(dodged_to=side)
+
+        # Off the axes, where a whole-pixel bolt would drift off the aim, a
+        # hero standing still near the range's edge is still hit.
+        run_until(pb, lambda: sentry(pb)["phase"] == 0, REST_FRAMES + 4)
+        # Bearings ordered by how far a fixed whole-pixel bolt (length 3,
+        # rounded) would pass beside the hero; only spots where that drift
+        # is over 6 px, enough to miss, count.
+        def drift(deg, dist):
+            # trap_sentry.c's own math: a 64-step cosine table (x32), then
+            # scale32 rounding half away from zero, for a length-3 step.
+            cos64 = [round(32 * math.cos(k * math.tau / 64)) for k in range(64)]
+            k = (round(deg * 256 / 360) & 255) >> 2
+            sc = lambda c: (c * 3 + 16) >> 5 if c >= 0 else -((16 - c * 3) >> 5)
+            vx, vy = sc(cos64[k]), sc(cos64[(k - 16) & 63])
+            return abs(math.sin(math.atan2(vy, vx) - math.radians(deg))) * dist
+        odd = None
+        for dist in (52, 48, 44):
+            off_axis = sorted((d for d in range(0, 360, 2) if drift(d, dist) > 7),
+                              key=lambda d: -drift(d, dist))
+            try:
+                odd = stand_spot(pb, mx, my, dist, off_axis)
+                break
+            except AssertionError:
+                continue
+        assert odd is not None, "no clear spot where a fixed bolt would miss"
+        hero(pb, *odd)
+        assert wait_lock(pb, 320) is not None, f"no lock at {odd}"
+        assert (get16(pb, PL + 9) + 8, get16(pb, PL + 11) + 12) == odd, "hero moved"
+        hp0 = pb.memory[PL + 2]
+        assert run_until(pb, lambda: bool(shots(pb)), 60) is not None
+        assert run_until(pb, lambda: pb.memory[PL + 2] < hp0, 40) is not None, \
+            f"the bolt missed a hero standing still at {odd}"
+        report.update(off_axis_hit=odd)
+
+        # Blast art (a Basilisk or Fuse Hurler wave) overwrites the eye's
+        # tiles: the sentry sleeps, drawing nothing and never locking.
+        run_until(pb, lambda: sentry(pb)["phase"] == 0, REST_FRAMES + 4)
+        pb.memory[BAS_ART] = 4
+        hero(pb, *spot)
+        assert run_until(pb, lambda: bool(sprites(pb)) or sentry(pb)["phase"] != 0,
+                         300) is None, "a sleeping sentry drew or locked"
+        pb.memory[BAS_ART] = 0
 
         # Cover: a wall between them blocks the sight line.
         run_until(pb, lambda: sentry(pb)["phase"] == 0, REST_FRAMES + 4)
