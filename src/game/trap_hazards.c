@@ -275,6 +275,7 @@ static u8 trap_wall_tick(void) {
         else if (kind == TRAP_KIND_SHEARS) shears_tick(i);
         else if (kind == TRAP_KIND_PENDULUM) fatal |= trap_pendulum_tick(i);
         else if (kind == TRAP_KIND_PIVOT) trap_pivot_tick(i);
+        else if (kind == TRAP_KIND_FAULT) fatal |= trap_fault_tick(i);
     }
     for (i = 0; i < trap_wall_count; ++i) {
         u8 phase = trap_wall_state[i] & 3;
@@ -669,6 +670,54 @@ static void place_shears(u8 want, u8 seed) {
     }
 }
 
+// ---- Wall slot footprints (#1381) -------------------------------------------
+
+// The tiles wall slot i ever touches, at rest, warning or moving, as an
+// inclusive box (x0, y0, x1, y1). A hazard placed after the traps (the
+// drift lanes) keeps clear of a slot by its box: at rest a press plate is
+// plain FLOOR2 and a shear's run is floor, so their tiles do not show them.
+// A kind this does not know answers the whole room, so a caller lays
+// nothing beside it until it is taught.
+void trap_slot_box(u8 i, u8 *box) BANKED {
+    i16 x = trap_wall_x[i], y = trap_wall_y[i];
+    u8 dir = (u8)((trap_wall_state[i] >> 2) & 3);
+    i16 ax = x, ay = y, bx, by;
+    switch (trap_wall_state[i] & TRAP_KIND_MASK) {
+    case TRAP_KIND_WALL:      // two faces and the spike apron, three deep
+        bx = x + face_dx[dir] + in_dx[dir] * 3;
+        by = y + face_dy[dir] + in_dy[dir] * 3;
+        break;
+    case TRAP_KIND_PRESS:     // the 2x2 plate
+        bx = x + 1;
+        by = y + 1;
+        break;
+    case TRAP_KIND_SHEARS:    // the housing and the blade's whole run
+        bx = x + in_dx[dir] * (SHEAR_RUN + 1) + face_dx[dir];
+        by = y + in_dy[dir] * (SHEAR_RUN + 1) + face_dy[dir];
+        break;
+    case TRAP_KIND_PENDULUM:  // the swing (3 tiles from the pivot) and head
+        ax = x - 3; ay = y - 3; bx = x + 4; by = y + 4;
+        break;
+    case TRAP_KIND_PIVOT:     // the 4x4 section and the tile around it
+        ax = x - 1; ay = y - 1; bx = x + 4; by = y + 4;
+        break;
+    case TRAP_KIND_FAULT:     // claims nothing: it cracks plain floor only,
+        // and a drift lane's tiles are not plain floor, so the two share a
+        // room. (255,255) lies outside every room, so no margin reaches it.
+        ax = ay = bx = by = 255;
+        break;
+    default:                  // an unknown kind claims the whole room
+        ax = ay = 0; bx = by = 255;
+        break;
+    }
+    if (bx < ax) { i16 t = ax; ax = bx; bx = t; }
+    if (by < ay) { i16 t = ay; ay = by; by = t; }
+    box[0] = ax < 0 ? 0 : (u8)ax;
+    box[1] = ay < 0 ? 0 : (u8)ay;
+    box[2] = bx > 255 ? 255 : (u8)bx;
+    box[3] = by > 255 ? 255 : (u8)by;
+}
+
 // ---- Glare Sentries (#1377) ---------------------------------------------------
 
 // A 2x2 dome needs the pit's 6x6 window of plain floor (a two-tile lane runs
@@ -773,7 +822,7 @@ static u8 traps_allowed(void) {
 
 void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0, pend = 0;
-    u8 sentries = 0, pivot = 0;
+    u8 sentries = 0, pivot = 0, fault = 0;
     trap_pend_live = trap_pivot_live = 0;   // every room build, boss rooms included
     entity_oam_top = 40;
     // The sentry count is its own byte, so it is dropped in every room.
@@ -833,7 +882,13 @@ void trap_prepare_room(void) BANKED {
     // The post-win descent repeats the themes, so test the theme for Frost.
     if (stage >= 4 && (r & 3) == 2 && !pend
         && (u8)(run_state.bosses_beaten % 9u) != 3) pivot = 1;
-    if (!(u8)(pits | walls | presses | shears | pend | sentries | pivot)) return;
+    // A fault line (#1382): a room in three of the rest from Toxic Mire
+    // (never in Frost Vault), one at most, never with a pendulum or a pivot
+    // floor, so a room has one big set-piece.
+    r = trap_hash(TRAP_SALT_FAULT_ROLL);
+    if (stage >= 4 && !pend && !pivot && (u8)(r % 3u) == 0
+        && (u8)(run_state.bosses_beaten % 9u) != 3) fault = 1;
+    if (!(u8)(pits | walls | presses | shears | pend | sentries | pivot | fault)) return;
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
@@ -845,6 +900,7 @@ void trap_prepare_room(void) BANKED {
     if (sentries) place_sentries(sentries, trap_hash(9));
     if (pend) trap_pendulum_place(trap_hash(7));
     if (pivot) trap_pivot_place(trap_hash(TRAP_SALT_PIVOT_PLACE));
+    if (fault) trap_fault_place(trap_hash(TRAP_SALT_FAULT_PLACE));
 }
 
 // ---- Falling -------------------------------------------------------------------

@@ -305,6 +305,13 @@ jobs:
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_pendulum.py
       - name: Pivot floors turn a quarter on a telegraphed beat (#1378)
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_pivot.py
+      - name: Fault lines crack in amber, then erupt along one lane (#1382)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_fault.py
+
+      - name: Thorn blooms pulse, grow out and back with a gap, and never near a door (#1383)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_thorn.py
 
       - name: PyBoy Colossus signatures fire (Miasma Bloom included)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -659,6 +666,10 @@ jobs:
       - name: Spike wheel art matches its PNGs (#1376)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with pillow python scripts/gen_wheel_art.py --check
+
+      - name: Thorn bloom art matches its PNGs (#1383)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_thorn_art.py --check
 
       - name: Splash wordmark matches its PNGs (#1286)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
