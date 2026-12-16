@@ -3,6 +3,7 @@
 
 #include "core/types.h"
 #include "render/tiles.h"
+#include "game/run_state.h"
 #include "render/sprites_gen.h"
 
 #include "render/large_boss.h"
@@ -433,6 +434,15 @@ static const u8 bgt_gate_tiles[5][16] = {
      0xDB,0xDB, 0xDB,0xDB, 0xDB,0xDB, 0xDB,0xDB},
 };
 
+// Pit quarter (top-left of a 2x2 hole; the other three are its flips).
+// Amber danger palette (BGPAL_CRACK, as spikes): a striped yellow and amber
+// warning rim (3/2), a dark orange inner edge (1) and a near-black bottom
+// (0), so a deadly pit reads apart from a Riftwild hook gap.
+static const u8 bgt_pit_quarter[16] = {
+    0xCC,0xFF, 0xFF,0x80, 0x40,0x80, 0x40,0x80,
+    0xC0,0x80, 0xC0,0x80, 0x40,0x80, 0x40,0x80,
+};
+
 void tiles_load_dungeon_bg(void) BANKED {
     // Authored dungeon tileset (slot 0 = void/black; the rest overwrite the
     // former flat placeholders).
@@ -468,6 +478,13 @@ void tiles_load_dungeon_bg(void) BANKED {
     set_bkg_data(BGT_WILD_STUMP,  1, bgt_wild_stump);
     set_bkg_data(BGT_GATE_BOULDER, 5, bgt_gate_tiles[0]);
     set_bkg_data(BGT_WILD_MUD, 6, bgt_wild_climate[0]);
+    // The pit quarter lives in VRAM bank 1 (BGT_PIT), whose tile 5 the
+    // Riftwild atlas owns outdoors; every dungeon room entry restores it.
+    if (!run_state.world_mode) {
+        VBK_REG = 1;
+        set_bkg_data(BGT_PIT, 1, bgt_pit_quarter);
+        VBK_REG = 0;
+    }
 }
 
 // Colossus rooms need a different texture hierarchy from ordinary dungeon

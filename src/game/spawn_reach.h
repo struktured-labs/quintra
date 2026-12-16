@@ -94,6 +94,13 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   bytes 668..671  the boss arena's part body (boss_arena.h, #1301): past
 //                   the fit maps and short of the flood pointers, so no
 //                   other borrower writes them; cleared on every room build
+//   bytes 642..666  also room traps' pit and wall-spike state
+//                   (trap_hazards.h): rebuilt by trap_prepare_room on every
+//                   dungeon room entry except a boss room, which never has
+//                   traps, and the room frame reads it only outside boss
+//                   rooms, so it never meets the arena or the Colossus; the
+//                   Riftwild fit maps run only inside procgen, before
+//                   trap_prepare_room
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood

@@ -7,7 +7,9 @@
 #include "game/room.h"
 #include "game/law_lock.h"
 #include "game/puzzle.h"
+#include "game/procgen.h"
 #include "game/run_state.h"
+#include "game/trap_hazards.h"
 #include "render/tiles.h"
 #include "render/gate_boulder.h"
 #include "game/riftwild_setpiece.h"
@@ -101,6 +103,8 @@ static const u8 indoor_attr_lut[256] = {
     [BGT_SWITCH_PRESSED] = BGPAL_DOOR,
     [BGT_CRYSTAL] = BGPAL_CRYSTAL, [BGT_PORTAL] = BGPAL_CRYSTAL,
     [BGT_SPAWN_LIVE] = BGA_SPAWN_LIVE, [BGT_SPAWN_DORMANT] = BGA_SPAWN_DORMANT,
+    // Bank-1 pit quarter; trap_pit_flips adds the 2x2 hole's flips.
+    [BGT_PIT] = BGPAL_CRACK | 0x08,
 };
 
 static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
@@ -140,6 +144,7 @@ static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
     }
     return indoor_attr_lut[tile];
 }
+
 
 static u8 wide_door_locked(u8 x, u8 y) {
     u8 dir = DIR_NONE;
@@ -392,6 +397,7 @@ static void indoor_row(u8 y, u8 *tiles, u8 *attrs) {
             attrs[px] = wide_attr(tile, 0, x, y);
         }
     }
+    if (TRAP_PITS_LIVE()) trap_pit_flips(tiles, attrs, y, 0);
 }
 
 void tiles_prepare_wide_field(void) BANKED {
@@ -438,6 +444,7 @@ void tiles_stream_wide_column(u8 logical_x, u8 physical_x) BANKED {
             attrs[physical_y] = wide_attr(tile, outdoor,
                 logical_x, logical_y);
         }
+        if (TRAP_PITS_LIVE()) trap_pit_flips(tiles, attrs, logical_x, 1);
     }
     write_wide_column(physical_x, tiles, attrs);
 }
@@ -458,6 +465,7 @@ static void stream_wide_row(u8 logical_y, u8 physical_y) {
             attrs[physical_x] = wide_attr(tile, outdoor,
                 logical_x, logical_y);
         }
+        if (TRAP_PITS_LIVE()) trap_pit_flips(tiles, attrs, logical_y, 0);
     }
     write_wide_row(physical_y, tiles, attrs);
 }

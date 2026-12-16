@@ -288,6 +288,15 @@
 #define BGT_SPAWN_LIVE       124
 #define BGA_SPAWN_DORMANT    (BGPAL_FLOOR | 0x08)   // BKGF_BANK1
 #define BGA_SPAWN_LIVE       (BGPAL_DOOR | 0x08)
+// Dungeon-only pit (trap_hazards.c), drawn from VRAM bank 1 like the spawn
+// sources. Logical 5 is the half heart in bank 0, which only the HUD and
+// notices draw, never room terrain; bank-1 tile 5 belongs to the Riftwild
+// atlas alone, so tiles_load_dungeon_bg puts the hole back on every dungeon
+// room entry. One rimmed quarter: the four tiles of a 2x2 pit take X/Y
+// flips by cell parity (TRAP_PIT_ATTR). Outside room_tile_walkable, so
+// enemies, pickups and spawns treat it as solid; only the hero's own
+// collision lets the feet step onto it.
+#define BGT_PIT              HUD_HEART_HALF
 
 // CGB BG palette slot per tile kind (written to VRAM bank 1 attributes)
 #define BGPAL_FLOOR   0

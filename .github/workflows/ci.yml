@@ -280,6 +280,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_mire_roots.py
 
+      - name: PyBoy room traps (pits, Phoenix save, wall spikes)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_hazards.py
+
       - name: PyBoy Colossus signatures fire (Miasma Bloom included)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_colossus_signatures.py

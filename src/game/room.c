@@ -64,6 +64,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
 #include "game/run_state.h"
+#include "game/trap_hazards.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
 #include "game/riftwild_secret.h"
@@ -2193,6 +2194,15 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         u8 feet_tile = (rtx < ROOM_W && rty < ROOM_H)
             ? room_tilemap[rty][rtx]
             : room_tile_at_px((i16)player.x + 8, (i16)player.y + 12);
+        // Room traps (trap_hazards.c): one cheap test in trap-free rooms.
+        // A boss room never has traps, and its arena and Colossus share the
+        // trap scratch bytes, so they are never read there.
+        if (!procgen_current_room_is_boss
+            && (u8)(trap_pit_count | trap_wall_count)
+            && trap_room_tick(feet_tile)) {
+            room_start_death();
+            return SCREEN_SELF;
+        }
         if (feet_tile == BGT_RUBBLE) {
             room_set_tile_vbl(rtx, rty, BGT_FLOOR, BGPAL_FLOOR);
             sfx_play(SFX_HIT);

@@ -18,6 +18,16 @@ static u8 step_hidden_walk_at(u8 tx, u8 ty) {
             || (tx == room_hidden_secret_x2 && ty == room_hidden_secret_y2));
 }
 
+// #1152: the Waygear gates are tiles BGT_WILD_WATER..BGT_WILD_HOLE, so one
+// range test spares floor and walls WAYGEAR_TILE_PASSABLE's seven compares
+// on this, the hero's hottest probe; that saving pays for the pit's test.
+#if BGT_GATE_BOULDER < BGT_WILD_WATER || BGT_GATE_WATER < BGT_WILD_WATER \
+    || BGT_GATE_CHASM < BGT_WILD_WATER || BGT_GATE_THORNS < BGT_WILD_WATER \
+    || BGT_GATE_VENT < BGT_WILD_WATER || BGT_GATE_VENT > BGT_WILD_HOLE \
+    || BGT_GATE_BOULDER > BGT_WILD_HOLE || BGT_GATE_CHASM > BGT_WILD_HOLE
+#error "a Waygear gate tile left the BGT_WILD_WATER..BGT_WILD_HOLE range"
+#endif
+
 // #1166 round 4: the probes take tile cells, not pixels. Every sample is
 // on the non-negative grid (the bounds check runs first), where
 // room_tile_at_px answers from (px >> 3, py >> 3) alone, so a cell on the
@@ -30,7 +40,10 @@ static u8 step_tile(u8 tx, u8 ty) {
 
 static u8 is_walkable_cell(u8 tx, u8 ty) {
     u8 t = step_tile(tx, ty);
-    if (WAYGEAR_TILE_PASSABLE(t)) return 1;
+    // A trap pit (BGT_PIT) is walkable: stepping in is how you fall.
+    if (t == BGT_PIT) return 1;
+    if ((u8)(t - BGT_WILD_WATER) <= (u8)(BGT_WILD_HOLE - BGT_WILD_WATER)
+        && WAYGEAR_TILE_PASSABLE(t)) return 1;
     // Keep this rare branch on the champion path, not room_tile_at_px(): that
     // generic accessor is the hottest enemy/projectile collision primitive
     // and paying four hidden-coordinate comparisons for every bullet cost two
