@@ -85,16 +85,19 @@ u8 trap_seed(u8 salt) BANKED;
 // draw the same value from one room. Keep this list the single source:
 //   0..2   room trap roll, pits, wall spikes (#1152)
 //   3..5   crusher/shear roll, door shears, crusher presses (#1384)
-//   6      pendulum blades (#1375)
+//   6..7   pendulum blades (#1375)
 //   8..9   Glare Sentry roll and placement (#1377)
-//   10..11 Rift Sink roll and placement (below, #1380)
-//   7, 12..15  free for the hazards still to come
-//   16..   the timed floor hazards below
+//   10..11 drift lanes (#1381)
+//   12..13 Rift Sink roll and placement (below, #1380)
+//   14..15 pit fields (#1379)
+//   16..19 the timed floor hazards below
+//   20..21 fault lines (#1382), 22..23 pivot floors, 26..27 thorns;
+//   24..25 free. #1371 keeps the same list.
 #define TRAP_SALT_MAGMA_ROLL   16   // trap_magma.c (#1374)
 #define TRAP_SALT_MAGMA_PLACE  17
 #define TRAP_SALT_WHEEL_ROLL   18   // trap_wheel.c (#1376)
 #define TRAP_SALT_WHEEL_PLACE  19
-#define TRAP_SALT_SINK_ROLL    10   // trap_sink.c (#1380)
-#define TRAP_SALT_SINK_PLACE   11
+#define TRAP_SALT_SINK_ROLL    12   // trap_sink.c (#1380)
+#define TRAP_SALT_SINK_PLACE   13
 
 #endif
