@@ -34,6 +34,8 @@
 #include "game/enemy_def.h"
 #include "game/note_crawler.h"
 #include "game/leech_release.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
 
 // Per-AI scratch layout in entity_t:
 //   ai_data[0] = content enemy id (all AIs)
@@ -104,6 +106,9 @@ u8 enemy_try_step(entity_t *e, i8 dx, i8 dy) BANKED {
         // into a pocket no champion or cardinal projectile could reach,
         // leaving an otherwise-cleared sealed room permanently locked.
         if (!room_player_position_clear(nx, ny)) return 0;
+        // That rule lets the hero step out over a trap pit (and fall); a
+        // monster never walks onto one. Only rooms with pits pay the probe.
+        if (TRAP_PITS_LIVE() && trap_body_over_pit(nx, ny)) return 0;
         // A Basilisk's 32x32 body is wider than the coil the hero's rule
         // tests: knockback pushed its art onto a stage-9 court pillar while
         // the coil stayed legal (#1197). It takes its drift rule here too.

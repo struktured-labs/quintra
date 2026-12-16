@@ -46,6 +46,8 @@
 #include "render/tiles.h"
 #include "render/caster_fx_art.h"
 #include "content.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
 
 // FX art (#1304): bank-1 tiles 26-29 while room entry loaded them, else
 // the shared tiles (a Basilisk or blast room owns 26-39).
@@ -220,6 +222,7 @@ static u8 veil_place(entity_t *e) {
         // for ids from Facet Ram on). One probe at (nx+4, ny+4) let the
         // 16 px figure reappear over a pillar or the border wall.
         if (!room_player_position_clear(nx, ny)) continue;
+        if (TRAP_PITS_LIVE() && trap_body_over_pit(nx, ny)) continue;
         e->x = nx;
         e->y = ny;
         // Off-view it drops the flag (the #1255 rule: a teleport never keeps
