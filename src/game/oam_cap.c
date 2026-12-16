@@ -22,6 +22,7 @@
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/oam_cap.h"
+#include "game/trap_hazards.h"
 #include "game/oam_guard.h"
 #include "render/large_boss.h"
 #include "game/picsean_vortex.h"
@@ -886,6 +887,7 @@ void oam_cap_apply(void) BANKED {
     if (room_major_reward_pending) w = 39;
     if (water_ride_mode && w > WATER_RIDE_OAM) w = WATER_RIDE_OAM;
     if (new_monsters_in_room && w > 35) w = 35;
+    if (TRAP_PEND_LIVE() && w > PEND_OAM_LO) w = PEND_OAM_LO;   // #1375
     hi = entity_oam_high;
     if (hi > w) hi = w;
     if (a1 > w) a1 = w;

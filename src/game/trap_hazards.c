@@ -65,6 +65,8 @@ static u8 plain_floor(u8 t) {
     return t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3;
 }
 
+u8 trap_pend_live;   // trap_hazards.h
+
 static u8 trap_hash(u8 salt) {
     u16 h = (u16)run_state.run_seed ^ (u16)(run_state.run_seed >> 16);
     h ^= (u16)((u16)run_state.bosses_beaten << 11);
@@ -269,6 +271,7 @@ static u8 trap_wall_tick(void) {
         kind = trap_wall_state[i] & TRAP_KIND_MASK;
         if (kind == TRAP_KIND_PRESS) fatal |= press_tick(i);
         else if (kind == TRAP_KIND_SHEARS) shears_tick(i);
+        else if (kind == TRAP_KIND_PENDULUM) fatal |= trap_pendulum_tick(i);
     }
     for (i = 0; i < trap_wall_count; ++i) {
         u8 phase = trap_wall_state[i] & 3;
@@ -693,9 +696,10 @@ static u8 traps_allowed(void) {
 }
 
 void trap_prepare_room(void) BANKED {
-    u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0;
+    u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0, pend = 0;
+    trap_pend_live = 0;   // every room build, boss rooms included
     // A boss room never has traps, and its arena camera and Colossus parts
-    // share the trap bytes (spawn_reach.h): write nothing there.
+    // share the trap bytes (spawn_reach.h): write nothing else there.
     if (procgen_current_room_is_boss) return;
     trap_pit_count = trap_wall_count = 0;
     TRAP_S->fall_grace = 0;
@@ -726,7 +730,12 @@ void trap_prepare_room(void) BANKED {
     r = trap_hash(3);
     if ((r & 3) == 0) presses = (u8)(1 + (stage >= 4) + (stage >= 7));
     if (stage >= 2 && (r & 0x30) == 0x10) shears = (u8)(1 + (stage >= 6));
-    if (!(pits | walls | presses | shears)) return;
+    // A pendulum blade (#1375): a room in four from Frost Vault, one at
+    // most, after the other traps, in a slot they left free. Never beside
+    // the new monsters (their art and specialists share its tiles and OAM).
+    r = trap_hash(6);
+    if (stage >= 3 && (r & 3) == 1) pend = 1;
+    if (!(pits | walls | presses | shears | pend)) return;
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
@@ -734,6 +743,7 @@ void trap_prepare_room(void) BANKED {
     if (walls) place_walls(walls, trap_hash(2));
     if (shears) place_shears(shears, trap_hash(4));
     if (presses) place_presses(presses, trap_hash(5));
+    if (pend) trap_pendulum_place(trap_hash(7));
 }
 
 // ---- Falling -------------------------------------------------------------------
@@ -786,6 +796,7 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     // Traps never live in the Riftwild, so drop them there.
     if (run_state.world_mode) {
         trap_pit_count = trap_wall_count = 0;
+        trap_pend_live = 0;
         return 0;
     }
     if (trap_wall_count && trap_wall_tick()) return 1;

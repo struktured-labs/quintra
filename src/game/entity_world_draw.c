@@ -4,6 +4,7 @@
 
 #include "core/types.h"
 #include "game/entity.h"
+#include "game/trap_hazards.h"
 #include "game/boss_bar.h"
 #include "game/oam_cap.h"
 #include "game/entity_draw_run.h"

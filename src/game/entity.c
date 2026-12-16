@@ -3,6 +3,7 @@
 
 #include "core/types.h"
 #include "game/companion.h"
+#include "game/trap_hazards.h"
 #include "game/dungeon_director.h"
 #include "game/entity.h"
 #include "game/boss_bar.h"

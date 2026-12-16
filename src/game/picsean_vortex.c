@@ -2,6 +2,7 @@
 
 #include <gb/gb.h>
 #include "game/boss_bar.h"
+#include "game/trap_hazards.h"
 #include <string.h>
 
 #include "audio/sfx.h"
@@ -684,4 +685,6 @@ void room_draw_overlays(void) BANKED {
     if (picsean_vortex_ticks) picsean_vortex_draw();
     if (late_mb_live) late_miniboss_draw();
     if (rush_active) rush_card_hold();   // Boss Rush title band (bank 35)
+    // Last, so its cells win over the arts' 34..35 (#1375).
+    if (TRAP_PEND_LIVE()) trap_pendulum_draw();
 }
