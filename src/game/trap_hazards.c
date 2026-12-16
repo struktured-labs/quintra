@@ -27,7 +27,11 @@
 #include "game/stage_event.h"
 #include "game/trap_hazards.h"
 #include "game/trap_sentry.h"
+#include "game/trap_magma.h"
+#include "game/trap_sink.h"
+#include "game/trap_drift.h"
 #include "render/caster_fx_art.h"   // bas_art_have
+#include "game/trap_holes.h"
 #include "game/waygear.h"
 #include "render/hud.h"
 #include "render/tiles.h"
@@ -247,10 +251,16 @@ static void place_walls(u8 want, u8 seed) {
     }
 }
 
+// Set by wall_paint (which waits for VBlank), cleared every room pass: the
+// hole cells (#1379) skip their repaint in a pass that already waited. A
+// flag, not trap_wall_tick's return, which other hazards use for a hit.
+static u8 trap_repainted;
+
 static void wall_paint(u8 i, u8 phase) {
     u8 x = trap_wall_x[i], y = trap_wall_y[i], dir = trap_wall_state[i] >> 2;
     u8 k, d;
     u8 face_attr = phase ? BGPAL_CRACK : BGPAL_WALL;
+    trap_repainted = 1;
     wait_vbl_done();
     for (k = 0; k < 2; ++k) {
         u8 fx = (u8)(x + face_dx[dir] * k);
@@ -840,8 +850,9 @@ static u8 traps_allowed(void) {
 
 void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0, pend = 0;
-    u8 sentries = 0, pivot = 0, fault = 0;
+    u8 sentries = 0, pivot = 0, fault = 0, fields = 0;
     u8 placed_walls, placed_shears, placed_presses;
+    trap_holes.count = 0;   // its own WRAM, safe to clear in a boss room
     trap_pend_live = trap_pivot_live = 0;   // every room build, boss rooms included
     entity_oam_top = 40;
     // The sentry count is its own byte, so it is dropped in every room.
@@ -907,13 +918,22 @@ void trap_prepare_room(void) BANKED {
     r = trap_hash(TRAP_SALT_FAULT_ROLL);
     if (stage >= 4 && !pend && !pivot && (u8)(r % 3u) == 0
         && (u8)(run_state.bosses_beaten % 9u) != 3) fault = 1;
-    if (!(u8)(pits | walls | presses | shears | pend | sentries | pivot | fault)) return;
+    // Pit fields (#1379, trap_holes.c), on their own roll from Ember Depths,
+    // more often each dungeon: 2 rooms in 16 there, 6 from Golden Temple.
+    if (stage >= 2) {
+        u8 f = trap_hash(TRAP_SALT_HOLE_FIELD);
+        if ((u8)(f & 15) < (stage >= 6 ? 6 : stage))
+            fields = (u8)(1 + (stage >= 6 && (f & 0x80)));
+    }
+    if (!(u8)(pits | walls | presses | shears | pend | sentries | pivot | fault
+              | fields)) return;
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
     // The placement order (#1420). Every roll above keeps its own salt, so
     // this decides where traps go, never which rooms roll them.
-    //  1. Pits (tiles, no slot).
+    //  1. Pit fields (they need the most open floor; each counts as a pit),
+    //     then pits (tiles, no slot).
     //  2. Wall spikes, door shears, presses: the four wall slots, spikes
     //     first. A rolled pivot floor holds one slot back from them.
     //  3. The pivot floor, in that slot. If it finds no site, the placers
@@ -923,7 +943,10 @@ void trap_prepare_room(void) BANKED {
     //     rolls with a pivot).
     wall_cap = pivot ? (u8)(TRAP_WALL_MAX - 1) : TRAP_WALL_MAX;
     shear_next = 0;
-    if (pits) place_pits(pits, trap_hash(1));
+    if (fields)
+        trap_holes_place(stage, fields, trap_hash(TRAP_SALT_HOLE_FIELD),
+            trap_hash(TRAP_SALT_HOLE_CELL));
+    if (pits) place_pits((u8)(trap_pit_count + pits), trap_hash(1));
     if (walls) place_walls(walls, trap_hash(2));
     placed_walls = trap_wall_count;
     if (shears) place_shears(shears, trap_hash(4));
@@ -964,7 +987,7 @@ static void climb_out(u8 grace) {
         player.x = trap_safe_x;
         player.y = trap_safe_y;
     } else {
-        room_stumble_off_hazard();
+        trap_holes_stumble_off();
         trap_safe_x = player.x;
         trap_safe_y = player.y;
     }
@@ -996,6 +1019,40 @@ static u8 trap_pit_fall(void) {
     return 1;
 }
 
+// #1395: drops every room hazard's live state without laying new ones.
+// The Vault Hand's foyer warp (room_apply_foyer_warp) rebuilds the foyer in
+// place, a build that skips trap_prepare_room, trap_floor_prepare and
+// trap_drift_prepare, where each hazard drops the last room's state; without
+// this the room the Hand pulled the hero out of kept ticking in the foyer
+// (presses and shears drew into its tilemap, a pendulum held OAM 34..39, a
+// swell, wheel, thorn, seal, sentry or lane kept its beat). Call it after the
+// build: the generator's scratch shares these bytes. A new hazard adds its
+// live state here; scripts/test_foyer_warp_traps.py fails on any trap_*.c
+// module it does not know.
+void trap_reset_room(void) BANKED {
+    u8 n;
+    // A live pendulum drew OAM 34..39 above the entity ceiling: park them
+    // (pend_retire's way) before the entity pass gets them back.
+    if (trap_pend_live)
+        for (n = PEND_OAM_LO; n < 40; ++n) shadow_OAM[n].y = 0;
+    trap_pend_live = trap_pivot_live = 0;
+    entity_oam_top = 40;
+    trap_sentry_count = 0;
+    trap_sink.x = 0;          // the Rift Sink's seal: its own WRAM byte
+    trap_holes.count = 0;     // pit fields' moving cells (#1379): own WRAM
+    // The rest live in reach_queue bytes a boss arena owns (spawn_reach.h),
+    // as trap_prepare_room knows: a boss room never has these hazards, so
+    // never write them there. (The foyer is never a boss room today:
+    // run_state_dungeon_entry_cell picks a cell below size - 3.)
+    if (procgen_current_room_is_boss) return;
+    // Pits, wall spikes, presses, shears, pendulum, pivot and fault lines.
+    trap_pit_count = trap_wall_count = 0;
+    magma_count = 0;          // swells, and a spike wheel's or thorn's mark
+    // Byte 641 is also the Tone Path's inside flag (0/1): drop only the
+    // drift lanes' live bit.
+    if (drift_state & DRIFT_LIVE) drift_state = 0;
+}
+
 u8 trap_room_tick(u8 feet_tile) BANKED {
     // The Riftwild's set-piece fit maps share these scratch bytes and can
     // run after trap_prepare_room (seam streaming), leaving stray counts.
@@ -1003,12 +1060,16 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     if (run_state.world_mode) {
         trap_pit_count = trap_wall_count = 0;
         trap_sentry_count = 0;
+        trap_holes.count = 0;
         trap_pend_live = trap_pivot_live = 0;
         entity_oam_top = 40;
         return 0;
     }
+    trap_repainted = 0;
     if (trap_wall_count && trap_wall_tick()) return 1;
     if (trap_sentry_count) trap_sentry_tick();
+    // At most one VBlank wait a pass across walls and holes.
+    if (trap_holes.count) trap_holes_tick(feet_tile, trap_repainted);
     if (feet_tile == BGT_PIT) {
         if (!TRAP_S->fall_grace) return trap_pit_fall();
         player.x = trap_safe_x;
@@ -1016,8 +1077,10 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     }
     if (TRAP_S->fall_grace) TRAP_S->fall_grace--;
     // The last solid footing: a save climbs back out here. Floor spikes
-    // (including a wall trap's) never count as a place to land.
-    if (feet_tile != BGT_SPIKES) {
+    // (including a wall trap's) and the moving hole cells (#1379), which
+    // may open, never count as a place to land.
+    if (feet_tile != BGT_SPIKES
+        && (u8)(feet_tile - BGT_CRUMBLE) > (u8)(BGT_HATCH_WARN - BGT_CRUMBLE)) {
         trap_safe_x = player.x;
         trap_safe_y = player.y;
     }
@@ -1026,6 +1089,7 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
 
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
+    u8 holes = trap_holes.count;   // plain pit rooms skip the hole test
     for (i = 0; i < 32; ++i) {
         u8 p = (u8)((i + rotate) & 31);
         u8 t = tiles[p];
@@ -1035,6 +1099,9 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
         // The Rift Sink's seal (trap_sink.c, #1380): four plain tiles.
         else if ((u8)(t - BGT_SINK) < BGT_SINK_COUNT)
             attrs[p] = BGA_SINK;
+        else if (holes && t >= BGT_CRUMBLE && t <= BGT_HATCH_WARN)
+            attrs[p] = column ? TRAP_HOLE_ATTR(line, i)
+                              : TRAP_HOLE_ATTR(i, line);
     }
     // Sentry domes: only inside a dome's own 2x2, so tile 8 anywhere else
     // (a price tag's blank) keeps its own attribute.

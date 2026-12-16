@@ -10,7 +10,8 @@ that export and compares VRAM with it:
             tile data, byte for byte
   map       every one of the 961 cells shows its exported tile and attribute,
             or one of its limb pose cells (a pose swap), or, on a coil cell,
-            the hazard overlay (palette 4, priority when lit)
+            the hazard overlay (palette 4, priority when lit), or on any
+            cell a floor mark (palette 4, #1300 step 5)
 
 It checks on entry, every 6 frames through a 600-frame fight, and after the
 Pack (START) and the map (SELECT) close. Those two used to put default
@@ -60,6 +61,10 @@ def allowed_cells():
     for k in range(0, len(POSE_CELLS), 4):
         x, y, t, a = POSE_CELLS[k:k + 4]
         ok[y * N + x].add((t, a))
+    # #1300 step 5: a floor mark (a slam's square, the tail's band) may lie
+    # over any cell: palette 4, flips and bank kept, never BG priority.
+    for cell in ok:
+        cell |= {(t, (a & 0x68) | 4) for t, a in list(cell)}
     return ok
 
 
