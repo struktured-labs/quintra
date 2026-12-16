@@ -54,6 +54,7 @@ void player_clear_fields(void) BANKED {
     player.curse_rooms = 0;
     player.maxwill_level = 1;   // every run starts at the L1 art
     player.maxwill_xp = 0;
+    player.solmar = 0;
 }
 
 void player_apply_class(u8 class_id) BANKED {

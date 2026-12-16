@@ -3,7 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
-from test_boss_identity import ROM, PL, EN, addr, enter_boss, put16
+from test_boss_identity import ROM, PL, EN, addr, authored_fight, enter_boss, put16
 
 
 def settle_ring(pb, boss):
@@ -46,6 +46,9 @@ def main():
     try:
         for name,dx,dy,damaged in cases:
             pb,boss = enter_boss(4, keep_open=True)
+            # Ring geometry, not Normal's hit share: at the stage-5 share (40%,
+            # #1354) one ring hit can round to zero and carry its remainder.
+            authored_fight(pb)
             record = dict(case=name, trace=[])
             report['records'].append(record)
             try:

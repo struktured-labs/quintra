@@ -39,14 +39,17 @@ const u8 status_class_immune_kind[5] = {
 u8 status_resist_adjust(u8 kind, u8 ticks) BANKED {
     u8 identity;
 
-    if (player.class_id < 5 && kind == status_class_immune_kind[player.class_id]) {
+    // Solmar (#1302) is immune to Stun (STOP) and has no identity resist.
+    if (PLAYER_IS_SOLMAR ? kind == QSTATUS_STOP
+            : (player.class_id < 5
+               && kind == status_class_immune_kind[player.class_id])) {
         // A resist puff over the hero's head (the hero would cover one on
         // its body) and the HUD word IMMUNE.
         fx_spawn(SPR_FX_IMPACT, 2, (i16)(player.x + 4), (i16)(player.y - 7), 10);
         hud_show_immune();
         return 0xFF;
     }
-    identity = (player.class_id < 5)
+    identity = (player.class_id < 5) && !PLAYER_IS_SOLMAR
         && (kind == status_class_resist_kind[player.class_id]);
     if (identity) {
         if (rng_percent() < 50) return 0xFF;

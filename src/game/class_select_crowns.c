@@ -111,7 +111,11 @@ static u8 *cs_label(u8 *p, u8 space) {
 }
 
 void class_select_attr_prepare(void) BANKED {
-    const class_def_t *c = &classes[class_select_cursor];
+    // Solmar (cursor 5, #1302) colours his stat row from Wolfkin's: the row
+    // depends only on each stat's digit count, and his 8/6/2/1/5 match
+    // Wolfkin's 8/4/2/1/5 (test_solmar pins it).
+    const class_def_t *c = &classes[class_select_cursor < N_CLASSES
+        ? class_select_cursor : 0];
     u8 *p = cs_row_stats;
     u8 i;
     // Every name row: selected name in its accent, optional win count

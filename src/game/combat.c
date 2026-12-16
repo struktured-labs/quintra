@@ -7,7 +7,7 @@
 #include "game/golem_huge.h"
 
 u8 large_boss_contact(const entity_t *boss) BANKED;
-u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
+u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/antidote.h"
@@ -503,11 +503,14 @@ static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
         if (!hexa_shot_overlap(shot)) return 0;
     } else if (j == large_boss_index) {
         // #1306: the huge Golem is hit anywhere on its statue and the huge
-        // Hydra on a living head (large_boss_shot_overlap). Tested here,
+        // Hydra on a living head (large_boss_shot_hit, which also spends a
+        // shot the Hydra's coil catches, #1352). Tested here,
         // not in boss_box_overlap: a branch there made SDCC spill the hot
         // box test (214 -> 310 asm lines; test_arena_frame_time pins it).
         if (ej->ai_data[2] == GOLEM_SKIN || ej->ai_data[2] == HYDRA_SKIN) {
-            if (!large_boss_shot_overlap(shot, ej)) return 0;
+            // #1352: 0 a miss (or the Hydra's coil spent it), 2 gone.
+            u8 o = large_boss_shot_hit(shot, i, j);
+            if (o != 1) return o >> 1;
         } else if (!boss_box_overlap(shot, ej)) return 0;
     } else if (combat_shot_misses(ej)) return 0;
     cut_list_ok = 0;                // a hit can kill, move or spawn
@@ -575,7 +578,11 @@ static void combat_resolve_ordinary(entity_t *shot, u8 i, u8 *giant_hits) {
         } else if (j == large_boss_index) {
             if (ej->ai_data[2] == GOLEM_SKIN
                 || ej->ai_data[2] == HYDRA_SKIN) {   // #1306, as above
-                if (!large_boss_shot_overlap(shot, ej)) continue;
+                u8 o = large_boss_shot_hit(shot, i, j);   // #1352
+                if (o != 1) {
+                    if (o) return;
+                    continue;
+                }
             } else if (!boss_box_overlap(shot, ej)) continue;
         }
         cut_list_ok = 0;            // a hit can kill, move or spawn

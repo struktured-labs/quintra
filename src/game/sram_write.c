@@ -51,6 +51,7 @@
 #define PRE_CURSE_PL_SIZE 46
 #define PRE_TIER_PL_SIZE 48
 #define PRE_MAXWILL_PL_SIZE 49
+#define PRE_SOLMAR_PL_SIZE 52   // before Solmar's byte (#1302)
 
 static void sram_write_open(void) {
     /* VBlank must not run while cart RAM is unlocked: the ISR clobbers
@@ -97,6 +98,7 @@ u8 sram_run_valid(void) BANKED {
             || SRAM_BASE[3] == PRE_SIGIL_RS_SIZE
             || SRAM_BASE[3] == LEGACY_RS_SIZE)
         && (SRAM_BASE[4] == (u8)sizeof(player_state_t)
+            || SRAM_BASE[4] == PRE_SOLMAR_PL_SIZE
             || SRAM_BASE[4] == PRE_MAXWILL_PL_SIZE
             || SRAM_BASE[4] == PRE_TIER_PL_SIZE
             || SRAM_BASE[4] == PRE_CURSE_PL_SIZE
@@ -165,6 +167,7 @@ void sram_clear_run(void) BANKED {
 // unchecked: the post-win descent wraps past nine.
 u8 sram_run_fields_ok(void) BANKED {
     if (player.class_id >= N_CLASSES
+            || (player.solmar & 0x78u) || (u8)(player.solmar & 0x07u) >= 5u
             || run_state.difficulty > DIFFICULTY_EASY
             || run_state.world_mode > 1
             || (run_state.world_mode

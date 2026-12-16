@@ -12,6 +12,7 @@
 // BG palettes 1..6 and OBJ palettes 0..5 are page-local the same way: the
 // next room or the title loads its own.
 
+#include "render/solmar_art.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
@@ -275,6 +276,7 @@ void rush_gift_dress_results(u8 beaten, u8 failed) BANKED {
     paint(1, 17, 5, P_GOLD);          // START
     // The hero's portrait beside the totals, greyed down for a fall.
     tiles_load_all_class_sprites();
+    solmar_art_load();
     class_palette_load_hero(player.class_id, room_appearance_tier, 0);
     if (failed) {
         u16 p[4];

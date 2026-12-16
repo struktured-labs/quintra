@@ -82,7 +82,11 @@ u8 projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED {
     u8 idx;
     entity_t *e;
     u8 speed, ttl, pierce;
+    // #1166: the Wolfkin-blade test, once (it was spelled out four times).
+    u8 wolf;
     if (dx == 0 && dy == 0) return 0xFF;
+    wolf = (u8)(player.class_id == 0 && kind == PROJ_SPIKE
+        && player.starter_weapon == classes[0].starter_weapon);
 
     // Kind shapes the projectile's physics:
     switch (kind) {
@@ -98,8 +102,7 @@ u8 projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED {
             // Fang Claw (A, melee-only): a slow 6-frame arc held at arm
             // length, about 10 px past his body; three bodies per swing.
             // Max/Oath/Convergence spike lanes keep the old thrust.
-            if (player.class_id == 0
-                && player.starter_weapon == classes[0].starter_weapon) {
+            if (wolf) {
                 if (g_fang_claw) { speed = 1; ttl = 6; pierce = 3; }
                 else { speed = 3; ttl = 18; pierce = 2; }
             }
@@ -134,16 +137,18 @@ u8 projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED {
     // Stinger keep their established projectile origin/range; they share
     // physical arc rendering without silently changing their seeded combat
     // geometry or wall-clearance behaviour.
-    if (player.class_id == 0 && kind == PROJ_SPIKE
-        && player.starter_weapon == classes[0].starter_weapon) {
+    if (wolf) {
         // The claw starts 2 px further out so its tile sample still
         // reaches a wall face one row beyond his own edge.
         u8 lead = g_fang_claw ? 10 : 8;
-        e->x = (ppos_t)(e->x + (i16)dx * lead);
-        e->y = (ppos_t)(e->y + (i16)dy * lead);
+        if (dx > 0) e->x = (ppos_t)(e->x + lead);
+        else if (dx < 0) e->x = (ppos_t)(e->x - lead);
+        if (dy > 0) e->y = (ppos_t)(e->y + lead);
+        else if (dy < 0) e->y = (ppos_t)(e->y - lead);
     }
-    e->vx          = (i8)((i16)dx * speed);
-    e->vy          = (i8)((i16)dy * speed);
+    // dx, dy are -1, 0 or 1 (dir8): no __mulint (#1166).
+    e->vx          = (i8)(dx > 0 ? speed : dx < 0 ? -(i8)speed : 0);
+    e->vy          = (i8)(dy > 0 ? speed : dy < 0 ? -(i8)speed : 0);
     e->sprite_tile = (kind == PROJ_SPEAR) ? SPR_FX_SPEAR
         : (kind == PROJ_SPIKE || kind == PROJ_FLAIL) ? SPR_FX_SWING
         : SPR_BULLET;
@@ -154,9 +159,7 @@ u8 projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED {
     // box to that visible edge so a diagonal Fang Stab does not appear to
     // touch a small enemy while missing by the old one-pixel square gap.
     // Other projectiles retain their established 7x7 collision geometry.
-    e->hitbox      = (player.class_id == 0 && kind == PROJ_SPIKE
-        && player.starter_weapon == classes[0].starter_weapon)
-        ? (g_fang_claw ? 0xAA : 0x88) : 0x77;
+    e->hitbox      = wolf ? (g_fang_claw ? 0xAA : 0x88) : 0x77;
     e->damage      = damage;
     e->ai_data[0]  = 0;              // anim phase
     e->ai_data[1]  = g_shot_element; // element for weakness bonus
@@ -173,8 +176,7 @@ u8 projectile_spawn_player(i8 dx, i8 dy, u8 damage, u8 kind) BANKED {
     // next collision sweep, so Fang's nominal two-target cleave silently
     // became two full hits on the same enemy. Remember its last body slot;
     // combat still lets the stroke continue into a distinct second target.
-    if (player.class_id == 0 && kind == PROJ_SPIKE
-        && player.starter_weapon == classes[0].starter_weapon) {
+    if (wolf) {
         e->ai_data[5] = 0xFF;
         e->ai_data[6] = PROJ_AUX_WOLFKIN_FANG;
         /* Assign, do not OR: a recycled slot must not keep dir/slash bits. */

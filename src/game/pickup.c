@@ -853,7 +853,7 @@ void pickup_glass_fang_pact(u8 on) BANKED {
 // through pickup_scan_from; the two passes never nest (status_tick runs
 // before combat_resolve in room.c). The C walk over all 32 slots was most
 // of the cost of both in boss arenas: SDCC rebuilt &entities[i] or kept
-// the slot pointer on the stack. Here an empty slot costs ~14 M.
+// the slot pointer on the stack. Here a slot that is no pickup costs 13 M.
 // sdcccall(1): from in A. Layout: type +0, flags +1, 28-byte entities.
 u8 pickup_scan_slots[MAX_ENTITIES + 1];
 typedef char pickup_scan_collect_layout[(ENT_PICKUP == 3 && EF_ACTIVE == 0x01
@@ -866,7 +866,7 @@ static void pickup_scan_collect(u8 from) __naked {
         cp  a, #32
         jr  nc, 8$
         ld  c, a            ; c = from
-        ld  l, a            ; hl = entities + from * 28 + 1 (32i - 4i)
+        ld  l, a            ; hl = entities + from * 28 (32i - 4i)
         ld  h, #0
         add hl, hl
         add hl, hl
@@ -881,22 +881,21 @@ static void pickup_scan_collect(u8 from) __naked {
         ld  a, h
         sbc a, d
         ld  h, a
-        ld  de, #(_entities + 1)
-        add hl, de          ; hl walks each slot flags byte
+        ld  de, #_entities
+        add hl, de          ; hl walks each slot type byte
         ld  a, #32
         sub a, c
         ld  c, a            ; c = slots left (index = 32 - c)
         ld  b, #0           ; b = slots listed
-        ld  de, #28         ; de = stride: an empty slot costs 12 M
+        ld  de, #28         ; de = stride: a slot that is no pickup costs 13 M
     1$:
-        ld  a, (hl)         ; flags
-        rra
-        jr  nc, 2$          ; inactive
-        dec hl
-        ld  a, (hl)         ; type
-        inc hl
-        cp  a, #3           ; ENT_PICKUP
+        ld  a, (hl)         ; type first (#1166): most arena slots are
+        cp  a, #3           ; active bodies and shots, never ENT_PICKUP
         jr  nz, 2$
+        inc hl
+        bit 0, (hl)         ; flags & EF_ACTIVE
+        dec hl
+        jr  z, 2$           ; a stale pickup slot
         push hl             ; pickup_scan_slots[b] = 32 - c
         ld  hl, #_pickup_scan_slots
         ld  a, l
