@@ -169,6 +169,8 @@ def main() -> int:
         failures.append(f"{tag}: the no-site fixture has {len(r['sites'])} sites: it moved")
     if r["live"]:
         failures.append(f"{tag}: placed a pivot with no rule site")
+    if r["ticks"] == 0:
+        failures.append(f"{tag}: 0 ticks measured: sys_time did not run, the cost check is blind")
     if r["ticks"] > NO_SITE_TICKS:
         failures.append(f"{tag}: a room with no site took {r['ticks']} ticks > {NO_SITE_TICKS}")
     for f in failures:

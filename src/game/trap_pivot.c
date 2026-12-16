@@ -222,13 +222,13 @@ void trap_pivot_place(u8 seed) BANKED {
     // apiece and missed most rooms' few sites. Of the sites that pass the
     // rest of the rule, the one with the lowest seeded key is used, so the
     // section still moves with the seed.
-    u8 col[31];
+    u8 col[ROOM_WIDE_W_TILES];
     u8 slot = trap_wall_count, x, y, j, i, run, t, key, best = 0;
     u8 bx = 0, by = 0, found = 0, large = procgen_current_room_is_large;
     const u8 *row, *ext;
     door_list_t doors;
     if (slot >= TRAP_WALL_MAX || world_w < 12 || world_h < 12
-        || world_w > 31) return;
+        || world_w > ROOM_WIDE_W_TILES) return;
     doors.n = 0xFE;
     for (i = 0; i < world_w; ++i) col[i] = 0;
     for (j = 0; j < world_h; ++j) {
