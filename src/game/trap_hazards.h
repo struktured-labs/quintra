@@ -77,6 +77,10 @@ extern u16 reach_queue[];
 // After the room's terrain, law and stage event are authored, and before
 // enemy spawns are repaired (an enemy on a pit is moved off it).
 void trap_prepare_room(void) BANKED;
+// The tiles wall slot i (< trap_wall_count) ever touches, as an inclusive
+// box written to box[0..3] (x0, y0, x1, y1); an unknown kind answers the
+// whole room. For hazards placed after the traps (trap_drift.c, #1381).
+void trap_slot_box(u8 i, u8 *box) BANKED;
 // One room frame while the room has traps: steps the wall traps, records
 // the hero's last solid footing and handles a fall when the feet centre
 // (feet_tile) is on a pit. Returns 1 when the fall kills.
@@ -138,7 +142,7 @@ u8 trap_seed(u8 salt) BANKED;
 //   3..5   crusher/shear roll, door shears, crusher presses (#1384)
 //   6..7   pendulum blades (#1375)
 //   8..9   Glare Sentry roll and placement (#1377)
-//   10..11 drift lanes (#1381)
+//   10..11 drift lanes (#1381, below)
 //   12..13 Rift Sink roll and placement (below, #1380)
 //   14..15 pit fields (#1379)
 //   16..19 the timed floor hazards below
@@ -148,7 +152,11 @@ u8 trap_seed(u8 salt) BANKED;
 #define TRAP_SALT_MAGMA_PLACE  17
 #define TRAP_SALT_WHEEL_ROLL   18   // trap_wheel.c (#1376)
 #define TRAP_SALT_WHEEL_PLACE  19
+#define TRAP_SALT_DRIFT_ROLL   10   // trap_drift.c (#1381)
+#define TRAP_SALT_DRIFT_PLACE  11
 #define TRAP_SALT_SINK_ROLL    12   // trap_sink.c (#1380)
 #define TRAP_SALT_SINK_PLACE   13
+#define TRAP_SALT_THORN_ROLL   26   // trap_thorn.c (#1383)
+#define TRAP_SALT_THORN_PLACE  27
 
 #endif

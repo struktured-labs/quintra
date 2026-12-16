@@ -104,8 +104,10 @@ hand-drawn.
 fixtures:
 
 - Frost Vault: one arm, counter-clockwise.
-- Stage 4: clockwise.
-- Shadow Keep: two opposite arms, counter-clockwise.
+- Golden Temple: clockwise, two arms. (Toxic Mire rolls thorn blooms first
+  since #1383, which took the old stage-4 room.)
+- Bloodmoon: two opposite arms, clockwise. (Shadow Keep's room now holds a
+  pivot floor, #1378.)
 
 It checks:
 
