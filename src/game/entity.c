@@ -50,6 +50,8 @@ static u8 visibility_sector_y;
 // sprite is X-flipped (OAM attr bit 5), reading as a 2-frame idle/walk motion
 // with no extra tile art.
 u8 entity_anim_counter;
+// #1166: one tick per entity_update_all (wolfkin_stab_update's pass stamp).
+u8 entity_update_pass;
 // Highest OAM cursor used by the previous entity draw. Only slots that became
 // unused need parking; rewriting every remaining hardware sprite each frame
 // wastes a large share of the Riftwild video budget.
@@ -234,6 +236,7 @@ void entity_update_nonprojectile(u8 idx) {
 void entity_update_all(void) {
     u8 i;
     entity_t *e=entities;
+    ++entity_update_pass;
     // Scrolling fields can hold a full district population, but only the
     // current camera cluster spends AI/projectile time. Refresh when either
     // camera axis enters a new 16px sector. This keeps activation responsive

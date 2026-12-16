@@ -1,4 +1,6 @@
-#pragma bank 3
+#pragma bank 44
+// #1166: bank 44, out of the hot combat/projectile bank 3 (a menu screen;
+// the screen table reaches it through BANK(class_select_enter)).
 // CLASS_SELECT — pick a class for this run.
 // Five-vessel class selection with live generated loadout previews.
 
