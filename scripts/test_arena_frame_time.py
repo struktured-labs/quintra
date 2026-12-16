@@ -94,8 +94,12 @@ JOBS = int(os.environ.get("QUINTRA_ARENA_JOBS", "4"))
 # The long stab as one collider (#1166 round 3): one update places the
 # blade, one sweep tests its covering box, one pass of tile probes; worst
 # of phases Wolfkin 1.192 -> 1.123 / 1.060 -> 1.033, others unchanged.
+# #1166 round 4, exact cuts (a stab segment skips a body its swing already
+# hit; the hero's step check probes tile cells): worst of phases Wolfkin
+# 1.127 -> 1.113 / 1.037 -> 1.033, Corvin 1.015 -> 1.012, Vespine 1.015 ->
+# 1.013, Sauran and Picsean unchanged.
 HEROES = [
-    ("Wolfkin", 1.14, 1.05),
+    ("Wolfkin", 1.13, 1.05),
     ("Sauran", 1.04, 1.01),
     ("Corvin", 1.03, 1.02),
     ("Picsean", 1.02, 1.02),
