@@ -43,13 +43,14 @@ FRAME_BUDGET="${QUINTRA_VICTORY_FRAME_BUDGET:-60000}"
 # the hero (1.75 px a frame) ran onto it, a wrong note every attempt. The
 # route now keeps a frame's travel from the plates; holds 0-11 all win on
 # that build and on main.
-# #1407: a code-layout shift alone (the thorn bloom ROM with thorns
-# disabled plays the same game as #1397's) flipped hold 3 to a Void Halo
-# death in room 200, same frame with thorns on or off. Holds 0-11 on the two
-# builds: #1397 lost hold 8 (source 51, room 213); #1407 lost 3 and 6 (Void
-# Halo, rooms 200 and 204). Holds 0 and 11 win and replay on both. The
-# Halo deaths are the bot's, open on #1407.
-HOLDS="${QUINTRA_VICTORY_HOLDS:-0 11}"
+# #1412: on #1407's build holds 3 and 6 died to Void Halos in rooms 200 and
+# 204, so #1407 ran 0 11. Hold 3 stood in a wide court steering for a seam
+# its pillars block, which pre-empted the stall recovery. The bot now benches
+# a steering rule that has not moved the hero (the seam after three seconds),
+# and Picsean keeps off a Halo volley's eight rays until its shots expire.
+# Holds 0-11 win on #1397's and #1407's builds and on main, so the contract
+# asserts both Halo holds again.
+HOLDS="${QUINTRA_VICTORY_HOLDS:-3 6 11}"
 REPLAY_HOLD="${HOLDS%% *}"
 
 RS=$(awk '/DEF _run_state / {print $3}' "$NOI")

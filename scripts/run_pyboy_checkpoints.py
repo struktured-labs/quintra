@@ -110,7 +110,36 @@ def observation_grid(obs: dict) -> tuple[list[int], int, int]:
         tiles[cy * width + cx] = FADING_PLATE_AS
     for cx, cy in hydra_coil_cells(obs, width, height):
         tiles[cy * width + cx] = HYDRA_COIL_AS
+    for cx, cy in hexa_limb_cells(obs, width, height):
+        tiles[cy * width + cx] = HYDRA_COIL_AS
     return tiles, width, height
+
+
+# #1300 step 4: Hexa's limbs are no targets but their 24x24 boxes hurt on
+# touch (hexa_touches_player), and the whole sanctum is floor to the cart.
+# The router planned through a head, evade_filter refused the step, and the
+# pilot stood still for 8 minutes with the last brood across the sanctum
+# (bot Wolfkin seed 1). A cell whose hero pose (x*8-2, y*8-8) puts the
+# hurtbox (+5..+11, +9..+15) on a limb's box is a wall to the pilot.
+HEXA_LIMB_HALF = 12
+
+
+def hexa_limb_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]:
+    core = next((h for h in obs.get("hostiles", []) if "hexa_limbs" in h), None)
+    if core is None:
+        return []
+    cells = []
+    for lx, ly in core["hexa_limbs"]:
+        for cy in range(height):
+            hy = cy * 8 - 8 + 9
+            if hy + 6 <= ly - HEXA_LIMB_HALF or hy >= ly + HEXA_LIMB_HALF:
+                continue
+            for cx in range(width):
+                hx = cx * 8 - 2 + 5
+                if hx + 6 <= lx - HEXA_LIMB_HALF or hx >= lx + HEXA_LIMB_HALF:
+                    continue
+                cells.append((cx, cy))
+    return cells
 
 
 # #1391: the huge Hydra's coil (hydra_huge_gen.c, drawn at tile (8, 1)) is a
@@ -787,6 +816,12 @@ def pick_target(obs: dict, elapsed: int = 0) -> dict:
     welcome = [h for h in obs["hostiles"]
                if _shunned.get(_target_key(obs, h), -1) <= elapsed]
     pool = welcome or obs["hostiles"]
+    # #1300 step 4: Hexa's closed heart is no target while a brood lives,
+    # even one the breaker shunned: the whole sanctum is floor, and the idle
+    # core would only walk the pilot between summoning points (a 10-minute
+    # stall with the last brood asleep off view, bot Wolfkin seed 1).
+    pool = ([h for h in pool if not h.get("hexa_idle")]
+            or [h for h in obs["hostiles"] if not h.get("hexa_idle")] or pool)
     best = min(pool, key=lambda h: target_cost(obs, h))
     held = next((h for h in pool
                  if _target_key(obs, h) == _held_target["key"]), None)
@@ -2294,8 +2329,8 @@ def _controller_action(obs: dict, elapsed: int) -> int:
     if obs["hostiles"]:
         enemy = pick_target(obs, elapsed)
         if enemy.get("hexa_target"):
-            # #839: Hexa's core only takes hits from phase 1; aim and stand
-            # on the limb observe() chose. Body avoidance still uses obs.
+            # #1300 step 4: the open heart, or, with no brood alive, the
+            # point where the next one is summoned (observe() chose).
             tx, ty = enemy["hexa_target"]
             enemy = {**enemy, "x": tx, "y": ty}
         elif enemy.get("hydra_target"):
