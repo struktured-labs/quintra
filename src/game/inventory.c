@@ -207,7 +207,9 @@ void inventory_enter(void) {
     gotoxy(1, 17); text_write("A USE  HOLD A DROP");
     inventory_prepare_sprites();
 
-    gotoxy(4, 1); write_field(class_name(player.class_id), 7);
+    // Solmar's own name, not his attack hero's (#1302).
+    gotoxy(4, 1);
+    write_field(PLAYER_IS_SOLMAR ? "SOLMAR" : class_name(player.class_id), 7);
     if (player_status_kind != QSTATUS_NONE) status_draw_pack_label();
     else if (player.curse_flags) curse_draw_pack_label();
     else if (room_weapon_surge_ticks || room_transform_ticks

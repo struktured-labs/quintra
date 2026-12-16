@@ -371,6 +371,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_mire_roots.py
 	$(PYBOY_RUN) scripts/test_colossal_reaper.py
 	uv run --quiet --with pillow python scripts/gen_caster_fx_art.py --check
+	uv run --quiet --with pillow python scripts/gen_pendulum_art.py --check
+	uv run --quiet --with pillow python scripts/gen_pivot_art.py --check
 	uv run --quiet --with pillow python scripts/gen_rift_sink_art.py --check
 	python3 scripts/gen_solmar_art.py --check
 	uv run --quiet --with pillow python scripts/gen_golem_huge_art.py --check

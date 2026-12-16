@@ -222,6 +222,11 @@
 #define BGT_WILD_HOLE     108 // solid sinkhole / broken earth
 #define BGT_WILD_MOUNTAIN 109 // solid high ridge
 #define BGT_WILD_REEDS    110 // solid wetland growth
+// Pivot-floor rails (#1378): the same ids in dungeon rooms, drawn from VRAM
+// bank 1 (no room uploads bank-1 BG 100..111 there, see BGT_SPAWN_*), so
+// they stay solid without a new collision case. trap_pivot.c uploads them.
+#define BGT_PIVOT_RAIL_H  BGT_WILD_MOUNTAIN
+#define BGT_PIVOT_RAIL_V  BGT_WILD_REEDS
 
 // Rune-sequence pitch plates. SELECT overwrites 110..121 with Compass
 // node art; puzzle_load_note_palettes restores these when play resumes.
@@ -324,6 +329,19 @@
 #define BGA_DRIFT            (BGPAL_CRYSTAL | 0x08)
 #if BGT_DRIFT_H + 1 != BGT_DRIFT_V
 #error "the drift lane tiles must stay one range"
+#endif
+// Spike wheels (trap_wheel.c, #1376): an arm's spiked ball and the shadow
+// of where it lands next. Logical 26 and 27 are the Will bar's tiles in
+// bank 0, which only the window draws; their bank-1 slots belong to the
+// Riftwild atlas alone. Both are floor to everyone (room_tile_walkable), so
+// a turning arm never walls an enemy in; only the hero's feet on a ball
+// hurt. Ids above BGT_FLOOR3 still let shots fly over (projectile.c lists
+// what stops a shot).
+#define BGT_WHEEL_BALL       HUD_BAR_FULL
+#define BGT_WHEEL_SHADOW     HUD_BAR_EMPTY
+#define BGA_WHEEL            (BGPAL_CRACK | 0x08)
+#if BGT_WHEEL_BALL + 1 != BGT_WHEEL_SHADOW
+#error "the spike wheel's tiles must stay one range (26..27)"
 #endif
 
 // The Rift Sink seal (trap_sink.c, #1380): a 2x2 piece of four tiles, TL TR

@@ -1,4 +1,6 @@
-#pragma bank 3
+#pragma bank 44
+// #1166: bank 44, out of the hot combat/projectile bank 3 (a menu screen;
+// the screen table reaches it through BANK(class_select_enter)).
 // CLASS_SELECT — pick a class for this run.
 // Five-vessel class selection with live generated loadout previews.
 
@@ -29,8 +31,8 @@ u8 class_select_easy_mode;
 u8 class_select_attr_phase;
 u8 class_select_pal_steps;
 u8 class_select_vbl_work;
-u8 class_select_hero_wins[HERO_TROPHY_SLOTS];
-u8 class_select_hero_tier[HERO_TROPHY_SLOTS];
+u8 class_select_hero_wins[CROWN_SLOTS];
+u8 class_select_hero_tier[CROWN_SLOTS];
 
 static const u16 cs_palette[4] = {
     BGR555( 0,  2,  6),    // 0: deep blue

@@ -49,6 +49,26 @@ extern u16 reach_queue[];
 #define MAGMA_S ((magma_state_t *)((u8 *)reach_queue + MAGMA_SCRATCH_OFS))
 #define magma_count (((u8 *)reach_queue)[MAGMA_COUNT_OFS])
 
+// A spike wheel (trap_wheel.c, #1376) takes the same bytes in a room with
+// no swells; magma_count == WHEEL_MARK says so. Playtest contract
+// (scripts/test_trap_spike_wheel.py): the hub's top-left tile, the arm's
+// angle (0 = north, clockwise in eighths), passes to the next step, the
+// turn (+1 clockwise, 7 counter-clockwise) and the arm count (1 or 2).
+typedef struct {
+    u8 hx, hy;
+    u8 angle;
+    u8 timer;
+    u8 dir;
+    u8 arms;
+} wheel_state_t;
+#define WHEEL_MARK 0x80
+// The beat in room passes: a step every WHEEL_STEP_PASSES (a turn in about
+// six seconds), with the shadow of the next position up for the last
+// WHEEL_SHADOW_PASSES of each.
+#define WHEEL_STEP_PASSES    48
+#define WHEEL_SHADOW_PASSES  24
+#define WHEEL_S ((wheel_state_t *)((u8 *)reach_queue + MAGMA_SCRATCH_OFS))
+
 // After trap_prepare_room (stage_event_prepare_room): zeroes the count on
 // every room entry, then places swells in Ember Depths and later dungeons.
 void trap_magma_prepare(void) BANKED;

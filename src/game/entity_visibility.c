@@ -20,6 +20,7 @@ void entity_init_room(void) BANKED {
     u8 dir;
     u8 large;
     memset(entities, 0, sizeof(entities));
+    pickup_list_ok = 0;    // a new room, a new pickup list (pickup.c)
     magic_room_serial++;   // spells drop room-bound state (magic.c)
     status_clear_enemies();
     entity_enemy_count = 0;
