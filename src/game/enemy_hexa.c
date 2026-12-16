@@ -13,6 +13,7 @@
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
+#include "game/hexa_brood_art.h"
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/room.h"
@@ -601,6 +602,7 @@ static void summon(u8 limb) {
     b->x = hexa_brood_x[limb];
     b->y = hexa_brood_y[limb];
     if (rush_active) b->hp = rush_colossus_hp(HEXA_STAGE, b->hp);
+    hexa_brood_dress(idx, limb);   // its own hatchling art (#1300)
     hexa_brood_slot[free] = idx;
     brood_limb[free] = limb;
     hexa_brood_unspawned--;
@@ -625,6 +627,7 @@ static u8 brood_alive(void) {
             if (hexa_brood_owed) hexa_brood_owed--;
             continue;
         }
+        hexa_brood_look(s, brood_limb[k]);   // hurt face after a hit
         n++;
     }
     return n;

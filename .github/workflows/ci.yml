@@ -675,6 +675,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with pillow python scripts/gen_thorn_art.py --check
 
+      - name: Hexa brood art matches its PNGs (#1300)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_hexa_brood_art.py --check
+
       - name: Splash wordmark matches its PNGs (#1286)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with pillow python scripts/gen_splash_wordmark.py --check

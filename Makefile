@@ -373,6 +373,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pillow python scripts/gen_caster_fx_art.py --check
 	uv run --quiet --with pillow python scripts/gen_pendulum_art.py --check
 	uv run --quiet --with pillow python scripts/gen_pivot_art.py --check
+	uv run --quiet --with pillow python scripts/gen_hexa_brood_art.py --check
 	uv run --quiet --with pillow python scripts/gen_rift_sink_art.py --check
 	python3 scripts/gen_solmar_art.py --check
 	python3 scripts/gen_sentry_art.py --check
