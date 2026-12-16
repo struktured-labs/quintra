@@ -28,7 +28,7 @@ bash "$ROOT/scripts/check_mgba_state_rom.sh" "$(dirname "$STATE")" "$ROM"
 # 11 17: main won 5/5 at frames 29.6k-32.8k; without #911's immortal-Bubble
 # skip hold 17 died to a Bubble in room 213; without its sleeping-Reaper
 # rule hold 0 timed out at 60k. "Most holds win" would have hidden both, so
-# every hold must win. test_picsean_victory_replay.sh covers holds 3 and 11.
+# every hold must win. test_picsean_victory_replay.sh asserts a win rate over holds 0-11 (#1423).
 # Hold 7 left the set on #1418 (#1424): the bot idles against a Nox Basilisk
 # it cannot line up on in Void Sanctum room 206. A 16-hold sweep found 15/16
 # wins on both main (hold 4: a Bubble death) and #1418 (hold 7), so 9, a win
