@@ -234,8 +234,7 @@ void music_tick(void) {
     if (!playing) return;
     if (++music_frame_div < current_row_frames) {
         if (music_section_fx & FX_TAP)
-            music_fx_tap(music_frame_div, music_pattern_row,
-                music_layers & MUSIC_LAYER_FRANTIC);
+            music_fx_tap(0, music_layers & MUSIC_LAYER_FRANTIC);
         return;
     }
     music_frame_div = 0;
@@ -307,14 +306,12 @@ void music_tick(void) {
         < MUSIC_STAGE_COUNT;
 
     if (music_section_fx) note_code = music_fx_lift_lead(note_code);
-    if (music_section_fx & FX_TAP) {
-        // The tap owns CH2 for the section; the lead moves to CH1.
-        music_fx_tap(0, music_pattern_row, music_layers & MUSIC_LAYER_FRANTIC);
-        note = 0;
-    } else {
-        note = tone_freq[note_code < T_COUNT ? note_code : T_REST];
-    }
-    if (note_code == T_HOLD || (music_section_fx & FX_TAP)) {
+    // A tapping section sweeps its chord on CH1 (music_fx.c) under the
+    // lead, which stays on CH2 with the director's rising volume.
+    if (music_section_fx & FX_TAP)
+        music_fx_tap(music_pattern_row == 0, music_layers & MUSIC_LAYER_FRANTIC);
+    note = tone_freq[note_code < T_COUNT ? note_code : T_REST];
+    if (note_code == T_HOLD) {
         // A tie consumes its score row but deliberately preserves CH2's
         // oscillator and envelope; this is what makes authored durations
         // audible rather than retriggering every eighth-note pulse.

@@ -20,6 +20,8 @@ static const u16 fx_freq[T_COUNT] = {
 
 // Root, third, fifth, octave, fifth, third: a tapped figure over the chord.
 static const u8 tap_shape[6] = { 0, 1, 2, 3, 2, 1 };
+static u8 tap_clock;    // frames to the next tap
+static u8 tap_step;     // where in tap_shape the next tap falls
 
 u8 music_fx_lift_lead(u8 code) BANKED {
     u8 lift = music_section_fx >> 6;
@@ -50,42 +52,35 @@ void music_fx_lead_ch1(u8 code) BANKED {
         NR14_REG = 0x80;
         return;
     }
-    if (!(music_section_fx & FX_TAP)) {
-        // Doubling: an octave below. The low pulse rows (T_C3..T_B3 read
-        // on a pulse channel) sound C4..B4, an octave under T_C5..T_B5.
-        code = (u8)(code - (T_C5 - T_C3));
-        ch1_note(code, 0x93);
-    } else {
-        ch1_note(code, 0xC4);                // under a tap CH1 is the lead
-    }
+    // Doubling: an octave below. The low pulse rows (T_C3..T_B3 read on a
+    // pulse channel) sound C4..B4, an octave under T_C5..T_B5.
+    ch1_note((u8)(code - (T_C5 - T_C3)), 0x93);
 }
 
-void music_fx_tap(u8 frame, u8 row, u8 frantic) BANKED {
+// Once a frame in a tapping section: a tap on CH1 every third frame (every
+// other one in the frantic layer), sweeping the bar's chord in tap_shape
+// order. restart starts the figure again from its root at a section start. CH1 is
+// decoration here, so an SFX that holds it only silences the taps; the lead
+// stays on CH2.
+void music_fx_tap(u8 restart, u8 frantic) BANKED {
     u8 step, root, code;
-    u16 f;
-    if (frantic) {
-        if (frame & 1) return;
-        step = (u8)(row * 3 + (frame >> 1));
-    } else {
-        if (frame != 0 && frame != 3) return;
-        step = (u8)(row * 2 + (frame != 0));
+    if (restart) tap_step = 0;      // the clock runs on: even spacing
+    if (tap_clock) {
+        --tap_clock;
+        return;
     }
+    tap_clock = frantic ? 1 : 2;
+    step = tap_shape[tap_step];
+    if (++tap_step >= 6) tap_step = 0;
+    if (!sfx_music_ch1_clear()) return;
     if (music_active_bass < T_C3 || music_active_bass > T_B3) return;
-    while (step >= 6) step -= 6;
     root = (u8)((music_active_bass - T_C3) * 3);
-    step = tap_shape[step];
-    if (step == 3) {
-        code = (u8)(music_active_harmony[root] + 12);
-    } else {
-        code = music_active_harmony[(u8)(root + step)];
-    }
-    code = music_fx_lift_lead(code);
-    if (code > T_E6 + 3) code -= 12;        // keep the octave tap on the table
-    f = fx_freq[code];
-    NR21_REG = music_pulse_duty;
-    NR22_REG = frantic ? 0xD1 : 0xB1;
-    NR23_REG = (u8)(f & 0xFF);
-    NR24_REG = (u8)(0x80 | (f >> 8));
+    code = music_fx_lift_lead(music_active_harmony[(u8)(root + (step == 3 ? 0 : step))]);
+    if (step == 3) code += 12;               // the octave, after the lift
+    // Past the table's top, the octave drops two: a low pulse row (T_C3..B3
+    // sound C4..B4 on CH1) taps an octave under the root instead.
+    if (code > T_G6) code -= 24;
+    ch1_note(code, frantic ? 0xD1 : 0xB1);
 }
 
 // ---- The generated voices (moved out of the home bank, #1430) ----------
@@ -101,8 +96,10 @@ static void play_harmony(u8 lead) {
     u8 envelope;
     u16 note;
     if (!sfx_music_ch1_clear()) return;
-    // #1430: a doubled or tapped section gives CH1 the lead itself.
-    if (music_section_fx & (FX_DOUBLE | FX_TAP)) {
+    // #1430: a tapping section's CH1 is the tap (music_fx_tap); a doubled
+    // one plays the lead an octave below.
+    if (music_section_fx & FX_TAP) return;
+    if (music_section_fx & FX_DOUBLE) {
         music_fx_lead_ch1(lead);
         return;
     }

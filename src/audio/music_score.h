@@ -35,7 +35,7 @@ enum {
 #define FX_MOTIF   0x07
 #define FX_DENSE   0x08   // kick every beat, snare on the off-eighths, hats between
 #define FX_DOUBLE  0x10   // CH1 doubles the lead an octave below
-#define FX_TAP     0x20   // CH2 taps a fast chord arpeggio; CH1 carries the lead
+#define FX_TAP     0x20   // CH1 taps a fast chord arpeggio under the CH2 lead
 #define FX_LIFT1   0x40   // key lift: the top two bits are 0..3 semitones up
 #define FX_LIFT(n) ((u8)((n) << 6))
 

@@ -16,8 +16,9 @@ eight-bar acts, using the sequencer's section effects (music_compose.py):
   8-15   the twist (the theme's own development order) over dense drums,
          then a doubled-lead build out of it
   16-23  the key lifts a whole step: the hook and the development doubled
-  24-31  the key lifts again: a tapping arpeggio lead over dense drums, the
-         peak, ending on the turnaround; the loop then drops home
+  24-31  the key lifts again: a tapped chord arpeggio (CH1) under the lead,
+         over dense drums, the peak, ending on the turnaround; the loop then
+         drops home
 
 The frantic low-HP layer (two hearts) goes further on top: a faster tempo,
 dense drums and hats everywhere, and every doubled section taps.
@@ -30,11 +31,25 @@ def escalate(twist: tuple[str, str, str, str], peak: tuple[str, str, str, str]) 
     return ["A", "B", "C", "D",
             "Ad", "Bd", "Cd", "Dd",
             *(f"{m}d" for m in twist),
-            "Hx", "Gx", "Hxd", "Dxd",
-            "A2x", "B2x", "C2xd", "D2xd",
+            "Hxd", "Gxd", "Hxd", "Dxd",
+            "A2xd", "B2xd", "C2xd", "D2xd",
             "E2xd", "F2xd", "G2xd", "H2xd",
             "A3td", "B3td", "C3td", "G3td",
             *(f"{m}3td" for m in peak)]
+
+
+# Blood Hydra (Carmelo): the tapping lead is the song's pinnacle from the
+# middle to the end, so it starts at the midpoint, a lift earlier than the
+# shared plan, under the hook and its answers rather than the written
+# arpeggio bars, and climbs a second time for the last act.
+HYDRA_FORM = ["A", "B", "C", "D",
+              "Ad", "Bd", "Cd", "Dd",
+              "Ed", "Fd", "Ed", "Fd",
+              "Hxd", "Gxd", "Hxd", "Dxd",
+              "A2td", "B2td", "C2td", "D2td",
+              "E2td", "F2td", "C2td", "D2td",
+              "A3td", "B3td", "C3td", "F3td",
+              "A3td", "C3td", "E3td", "D3td"]
 
 
 BOSS_THEMES = [
@@ -140,13 +155,13 @@ BOSS_THEMES = [
              "C5 E5 G5 C6 B5 G5 E5 G5 D5 F#5 A5 D6 C6 A5 F#5 -",
              "E6 - D6 . E6 - D6 . C6 B5 C6 D6 C6 - - .",
          ],
-         bass=["C3 C3 G3 G3", "C3 C3 D3 G3", "C3 C3 E3 A3", "D3 D3 G3 G3",
+         bass=["C3 C3 C3 G3", "C3 C3 D3 G3", "C3 C3 E3 A3", "D3 D3 G3 G3",
                "E3 E3 A3 A3", "D3 D3 B3 B3", "C3 C3 D3 D3", "A3 B3 C3 C3"],
          form=escalate(("G", "E", "F", "E"), ("H", "G", "G", "D"))),
     dict(name="Blood Hydra",
          lore="the bloodmoon's A-C-E-G# omen, three heads in harmonic minor, tapped to a frenzy",
          bars=[
-             "A5 . C6 E6 G#5 A5 B5 C6 A5 - - E6 - D6 C6 -",
+             "A5 . C6 E6 G#5 A5 B5 C6 B5 - G#5 E6 - D6 C6 -",
              "B5 . B5 G#5 . A5 B5 . C6 . D6 E6 D6 - - .",
              "A5 . C6 E6 G#5 A5 B5 C6 D6 - C6 . B5 - G#5 .",
              "A5 B5 C6 B5 A5 G#5 F5 E5 F5 G#5 B5 G#5 A5 - - .",
@@ -157,7 +172,7 @@ BOSS_THEMES = [
          ],
          bass=["A3 A3 E3 E3", "E3 E3 A3 A3", "A3 A3 D3 E3", "D3 D3 E3 A3",
                "A3 A3 D3 D3", "E3 E3 A3 A3", "A3 A3 E3 E3", "D3 D3 E3 E3"],
-         form=escalate(("E", "E", "F", "F"), ("G", "H", "G", "H"))),
+         form=HYDRA_FORM),
     dict(name="Void Lord",
          lore="the sanctum's octatonic C-F#-C fracture, stacked in minor thirds into a last stand",
          bars=[

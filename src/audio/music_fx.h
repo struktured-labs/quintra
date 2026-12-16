@@ -32,7 +32,7 @@ void music_fx_lead_ch1(u8 code) BANKED;
 // One tap of the arpeggio on CH2, when the frame is a tap frame: root,
 // third, fifth, octave and back over the bass chord, lifted. frame is the
 // frame within the row; frantic taps every second frame, else twice a row.
-void music_fx_tap(u8 frame, u8 row, u8 frantic) BANKED;
+void music_fx_tap(u8 restart, u8 frantic) BANKED;
 // One score row's generated voices: CH1 harmony (or the lead, in a DOUBLE
 // or TAP section) and CH4 percussion, each when SFX have released it.
 void music_fx_voices(u8 lead, u8 boss) BANKED;

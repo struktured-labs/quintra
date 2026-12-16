@@ -11,7 +11,7 @@ effects (#1430, music_score.h FX_*):
   1 2 3  key lift: the section sounds that many semitones up
   d      dense drums: kick every beat, snare between, hats
   x      doubled lead: CH1 plays the lead an octave below
-  t      tapping lead: CH2 taps a fast chord arpeggio, CH1 takes the lead
+  t      tapping: CH1 taps a fast chord arpeggio under the lead
 e.g. "A", "C2x", "A3td". A-D are the opening (`<name>_melody` / `_bass`), E-H the
 development (`<kind>_development_melody[stage]`), as the sequencer reads them.
 
