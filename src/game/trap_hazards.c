@@ -238,10 +238,16 @@ static void place_walls(u8 want, u8 seed) {
     }
 }
 
+// Set by wall_paint (which waits for VBlank), cleared every room pass: the
+// hole cells (#1379) skip their repaint in a pass that already waited. A
+// flag, not trap_wall_tick's return, which other hazards use for a hit.
+static u8 trap_repainted;
+
 static void wall_paint(u8 i, u8 phase) {
     u8 x = trap_wall_x[i], y = trap_wall_y[i], dir = trap_wall_state[i] >> 2;
     u8 k, d;
     u8 face_attr = phase ? BGPAL_CRACK : BGPAL_WALL;
+    trap_repainted = 1;
     wait_vbl_done();
     for (k = 0; k < 2; ++k) {
         u8 fx = (u8)(x + face_dx[dir] * k);
@@ -257,8 +263,7 @@ static void wall_paint(u8 i, u8 phase) {
     }
 }
 
-// Returns 1 when it repainted (and so waited for VBlank) this pass.
-static u8 trap_wall_tick(void) {
+static void trap_wall_tick(void) {
     u8 i;
     for (i = 0; i < trap_wall_count; ++i) {
         u8 phase = trap_wall_state[i] & 3;
@@ -272,9 +277,8 @@ static u8 trap_wall_tick(void) {
         if (phase == 1) sfx_play(SFX_TICK);
         else if (phase == 2) sfx_play(SFX_HIT);
         // One repaint a frame keeps a ripple from stalling the loop.
-        return 1;
+        return;
     }
-    return 0;
 }
 
 // ---- Room preparation --------------------------------------------------------
@@ -357,13 +361,34 @@ static u8 pit_under(ppos_t x, ppos_t y) {
     return room_tile_at_px(x + 8, y + 12) == BGT_PIT;
 }
 
+// room_stumble_off_hazard's four-way step, which also refuses a moving hole
+// cell (#1379, it may open). Kept here: room_collision.c's bank is full.
+static void stumble_off(void) {
+    static const i8 dx[4] = { 0, 8, 0, -8 };
+    static const i8 dy[4] = { -8, 0, 8, 0 };
+    u8 i;
+    for (i = 0; i < 4; ++i) {
+        ppos_t nx = (ppos_t)(player.x + dx[i]);
+        ppos_t ny = (ppos_t)(player.y + dy[i]);
+        u8 t = room_tile_at_px(nx + 8, ny + 12);
+        if (t == BGT_SPIKES || t == BGT_VOID || t == BGT_PIT
+            || (u8)(t - BGT_CRUMBLE) <= (u8)(BGT_HATCH_WARN - BGT_CRUMBLE))
+            continue;
+        if (room_player_push_clear(nx, ny)) {
+            player.x = nx;
+            player.y = ny;
+            return;
+        }
+    }
+}
+
 static void climb_out(u8 grace) {
     if (!pit_under(trap_safe_x, trap_safe_y)
         && room_player_position_clear(trap_safe_x, trap_safe_y)) {
         player.x = trap_safe_x;
         player.y = trap_safe_y;
     } else {
-        room_stumble_off_hazard();
+        stumble_off();
         trap_safe_x = player.x;
         trap_safe_y = player.y;
     }
@@ -404,11 +429,10 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
         trap_holes.count = 0;
         return 0;
     }
-    {
-        u8 painted = trap_wall_count ? trap_wall_tick() : 0;
-        // At most one VBlank wait a pass across walls and holes.
-        if (trap_holes.count) trap_holes_tick(feet_tile, painted);
-    }
+    trap_repainted = 0;
+    if (trap_wall_count) trap_wall_tick();
+    // At most one VBlank wait a pass across walls and holes.
+    if (trap_holes.count) trap_holes_tick(feet_tile, trap_repainted);
     if (feet_tile == BGT_PIT) {
         if (!TRAP_S->fall_grace) return trap_pit_fall();
         player.x = trap_safe_x;
