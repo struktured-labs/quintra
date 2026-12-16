@@ -208,7 +208,7 @@ static void sink_prepare(void) {
     // the nine stages; never the Frost Vault's floor. Three rooms in seven
     // roll; the trap rules rule out about half, and the seal's site rules
     // (the pull's reach kept from doors and the arrival) most of the rest:
-    // about one late room in fifteen has a seal. trap_seed's low bits
+    // about one late room in thirteen has a seal. trap_seed's low bits
     // ignore the stage, so the roll takes a modulo, which mixes them all.
     if ((u8)(run_state.bosses_beaten % N_STAGES) == FROST_STAGE) return;
     r = trap_seed(TRAP_SALT_SINK_ROLL);
