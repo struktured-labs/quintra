@@ -210,10 +210,11 @@ def main():
         # phases: wave size by phase.
         core = th.EN + m[th.HEXA_CORE] * th.ENTITY
         sizes = {}
-        for phase, hp_core in ((0, None), (1, 100), (2, 40)):
-            if hp_core is not None:
-                m[core + 14] = hp_core
-                m[core + 23] = 255
+        for phase in (0, 1, 2):
+            if phase:
+                # #1300 step 4: a phase begins when the last one's broods
+                # are cleared.
+                th.clear_to_phase(rig.pb, phase)
             seen = 0
             for _ in range(900):
                 rig.tick()

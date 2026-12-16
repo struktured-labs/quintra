@@ -88,6 +88,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hexa_boss_active", "_hexa_core_entity",
                  "_hexa_spotlight_limb", "_hexa_phase", "_hexa_limb_state",
                  "_hexa_limb_ox", "_hexa_limb_oy",
+                 # #1300 step 4: the heart opens once the broods are cleared.
+                 "_hexa_heart_open",
                  # #1300 step 4: the coil wave (state in reach_queue).
                  "_hexa_coil_phase", "_reach_queue",
                  # #940: the hero's status and Confusion's d-pad remap.
@@ -556,13 +558,26 @@ class QuintraPyBoyEnv:
     # QUINTRA_HEXA_AIM=core|spotlight reproduces the other rows.
     HEXA_AIM = os.environ.get("QUINTRA_HEXA_AIM", "nearest")
 
-    def _mark_hexa_target(self, mem, hostiles: list[dict], player: int) -> None:
-        """Give Hexa's core hostile a ``hexa_target`` (top-left x, y).
+    def _hexa_brood_points(self) -> list[tuple[int, int]]:
+        """Each limb's summoning point (enemy_hexa.c hexa_brood_x/_y)."""
+        if not hasattr(self, "_brood_points"):
+            text = (Path(__file__).resolve().parents[1]
+                    / "src/game/enemy_hexa.c").read_text()
+            xs, ys = (
+                [int(v) for v in re.search(
+                    rf"hexa_brood_{axis}\[5\] = \{{([^}}]*)\}}", text).group(1).split(",")]
+                for axis in ("x", "y"))
+            self._brood_points = list(zip(xs, ys))
+        return self._brood_points
 
-        The target is the nearest unbroken limb (or the spotlit one under
-        QUINTRA_HEXA_AIM=spotlight), else the core once it is open (phase
-        1+). Body avoidance keeps using the core entity; only where the pilot
-        aims and stands changes.
+    def _mark_hexa_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """Where the pilot aims in Hexa's sanctum (#1300 step 4).
+
+        The limbs are not targets. Until the heart opens, the core hostile is
+        ``hexa_idle`` (pick_target prefers any brood) and its ``hexa_target``
+        is the spotlit limb's summoning point, where the next brood appears;
+        once the heart is open the core itself is the target. Body avoidance
+        keeps using the core entity.
         """
         a = self.addrs
         if "_hexa_boss_active" not in a or not mem[a["_hexa_boss_active"]]:
@@ -573,21 +588,24 @@ class QuintraPyBoyEnv:
         core = next((h for h in hostiles if h.get("slot") == core_slot), None)
         if core is None:
             return
-        live = self._hexa_live_limbs(mem)
-        spot = mem[a["_hexa_spotlight_limb"]]
         phase = mem[a["_hexa_phase"]]
-        target = None
-        if spot < 5 and self.HEXA_AIM == "spotlight":
-            target = next(((x, y) for i, x, y in live if i == spot), None)
-        if target is None and live:
+        core["hexa_phase"] = phase
+        # Each limb's centre: its 24x24 box hurts on touch (the pilot walls
+        # it off, run_pyboy_checkpoints.hexa_limb_cells).
+        core["hexa_limbs"] = [(self.HEXA_LIMB_X[i] + 8, self.HEXA_LIMB_Y[i] + 8)
+                              for i in range(5)]
+        if "_hexa_heart_open" in a and mem[a["_hexa_heart_open"]]:
+            core["hexa_target"] = (core["x"], core["y"])
+            return
+        core["hexa_idle"] = True
+        points = self._hexa_brood_points()
+        spot = mem[a["_hexa_spotlight_limb"]]
+        if spot < 5:
+            core["hexa_target"] = points[spot]
+        else:
             hx = self._u16(mem, player + 9)
             hy = self._u16(mem, player + 11)
-            _, x, y = min(live, key=lambda t: abs(t[1] - hx) + abs(t[2] - hy))
-            target = (x, y)
-        if target is None and phase >= 1:
-            target = (core["x"], core["y"])
-        core["hexa_target"] = target
-        core["hexa_phase"] = phase
+            core["hexa_target"] = min(points, key=lambda p: abs(p[0] - hx) + abs(p[1] - hy))
 
     # The huge Hydra (#1306, #1391): the core entity is pinned at the coil's
     # heart, and a shot into the coil is armour (#1352), so only the three

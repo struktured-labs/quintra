@@ -18,6 +18,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/spawn_reach.h"
+#include "game/status.h"
 #include "render/hexa_bg.h"
 #include "render/hexa_sanctum_art.h"
 #include "render/large_boss.h"
@@ -48,7 +49,6 @@ static u16 fight_clock;
 static u8 limb_aim[5];
 static u8 limb_attack[5];
 static u8 limb_cycle[5];
-static u8 limb_stagger[5];
 u8 hexa_limb_flash[5];
 static u8 limb_burst[5];
 i8 hexa_limb_ox[5];
@@ -84,6 +84,31 @@ static const u8 active_a[5] = { 18, 20, 16, 14, 10 };
 static const u8 active_b[5] = { 12, 28, 16, 36, 80 };
 static const u8 rec_len[5] = { 34, 32, 30, 36, 28 };
 static const u8 spawn_idle[5] = { 19, 43, 11, 53, 31 };
+
+/* #1300 step 4, the fight rules: the limbs are characters, not targets.
+   Each limb summons its brood when its spotlight turn starts; a phase owes
+   brood_quota broods, at most HEXA_BROOD_CAP alive at once; clearing them
+   all makes the beast recoil into the next phase, and clearing phase 3
+   opens the heart, the only target, whose kill is the Colossus kill. */
+static const u8 brood_quota[3] = { HEXA_QUOTA_0, HEXA_QUOTA_1, HEXA_QUOTA_2 };
+// One ordinary enemy per class aspect, steering or anchored, no pathing:
+// Wolfkin's charger, Sauran's counter guard, Corvin's shooter, Picsean's
+// leech, Vespine's hornet.
+const u8 hexa_brood_eid[5] = {
+    ENEMY_ROPE, ENEMY_ECHO_GUARD, ENEMY_WISP, ENEMY_GLOAM_LEECH, ENEMY_HORNET
+};
+// Each limb's summoning point: the top-left of an open 2x2 floor patch
+// (no body art, so a burning coil's BG priority never hides the brood)
+// 30-40 px from its head (scripts/test_hexa_dragmar.py checks the map).
+const u8 hexa_brood_x[5] = { 64, 40, 80, 200, 192 };
+const u8 hexa_brood_y[5] = { 16, 104, 32, 176, 64 };
+u8 hexa_brood_slot[HEXA_BROOD_CAP];
+static u8 brood_limb[HEXA_BROOD_CAP];
+u8 hexa_brood_owed;     // broods this phase still owes: unspawned + alive
+u8 hexa_brood_unspawned;
+u8 hexa_heart_open;
+u8 hexa_fight_max;      // the boss bar's whole-fight maximum (ai_data[6])
+static u8 heart_hp;     // the heart's HP once open (Boss Rush scales it)
 
 static const u16 tele_obj[4] = {
     BGR555(0, 0, 0), BGR555(31, 24, 12), BGR555(31, 31, 20), BGR555(31, 31, 31)
@@ -213,16 +238,6 @@ static u8 spawn_at(i16 x, i16 y, u8 dir, u8 pattern, u8 speed,
     return slot;
 }
 
-static void clear_limb_shots(u8 limb) {
-    u8 i;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        if ((entities[i].flags & EF_ACTIVE)
-            && entities[i].type == ENT_PROJECTILE
-            && (entities[i].ai_data[5] & 0x87) == (u8)(0x80 | limb))
-            entity_kill(i);
-    }
-}
-
 static void clear_player_near(i16 x, i16 y) {
     u8 i;
     for (i = 0; i < MAX_ENTITIES; ++i) {
@@ -298,7 +313,6 @@ void hexa_sanctum_enter(void) BANKED {
         e->y = CORE_Y;
         e->vx = 0;
         e->vy = 0;
-        e->hp = 255;
         e->damage = 1;
         e->hitbox = 0xEE;
         e->palette = 5;
@@ -313,12 +327,16 @@ void hexa_sanctum_enter(void) BANKED {
         e->ai_data[7] = 0;
         e->flags |= EF_ON_SCREEN | EF_ACTIVE | EF_ALIVE;
         e->type = ENT_ENEMY;
-        // #813: Boss Rush fight 10 keeps the rush's finale share. ai_data[6]
-        // is the max HP phase_tick halves, so the phases scale with it.
-        if (rush_active) {
-            e->hp = rush_colossus_hp(HEXA_STAGE, 255);
-            e->ai_data[6] = e->hp;
-        }
+        // The core's HP is the fight's remaining foreground (#1300 step
+        // 4): the heart plus HEXA_BROOD_UNIT for every brood still owed.
+        // #813: Boss Rush fight 10 keeps the rush's finale share as the
+        // heart's and each brood's HP, never as more broods.
+        heart_hp = rush_active ? rush_colossus_hp(HEXA_STAGE, HEXA_HEART_HP)
+                               : HEXA_HEART_HP;
+        hexa_fight_max = (u8)(heart_hp + (u8)(HEXA_QUOTA_0 + HEXA_QUOTA_1
+                                              + HEXA_QUOTA_2) * HEXA_BROOD_UNIT);
+        e->hp = hexa_fight_max;
+        e->ai_data[6] = hexa_fight_max;
         // #1301 step 4: the sanctum runs on the arena engine. Its camera
         // phases follow hexa_phase, the core is the focus, and the body is
         // a free one (Hexa keeps its own world-space limb hooks) whose
@@ -344,7 +362,6 @@ void hexa_sanctum_enter(void) BANKED {
         limb_aim[i] = 4;
         limb_attack[i] = 0;
         limb_cycle[i] = 0;
-        limb_stagger[i] = 0;
         hexa_limb_flash[i] = 0;
         limb_burst[i] = 0;
         hexa_limb_ox[i] = 0;
@@ -361,6 +378,9 @@ void hexa_sanctum_enter(void) BANKED {
     half_tick = 0;
     fight_clock = 0;
     hexa_phase = 0;
+    hexa_heart_open = 0;
+    hexa_brood_owed = hexa_brood_unspawned = brood_quota[0];
+    for (i = 0; i < HEXA_BROOD_CAP; ++i) hexa_brood_slot[i] = 0xFF;
     hexa_mark_x = HEXA31_HEART_X;
     hexa_mark_y = HEXA31_HEART_Y;
     hexa_audio_ch1_claims = 0;
@@ -512,6 +532,70 @@ static void shunt(void) {
     }
 }
 
+// Limb `limb` summons its brood at its floor point, if the phase still owes
+// one and fewer than HEXA_BROOD_CAP are alive. A full entity table just
+// waits for the next spotlight turn. The summon is the limb's, never the
+// core's: a Mute a Hex ring left on the closed core must not cancel it.
+static void summon(u8 limb) {
+    u8 k, idx, actor, free = 0xFF;
+    entity_t *b;
+    if (hexa_heart_open || !hexa_brood_unspawned) return;
+    for (k = 0; k < HEXA_BROOD_CAP; ++k)
+        if (hexa_brood_slot[k] == 0xFF) free = k;
+    if (free == 0xFF) return;
+    actor = status_enemy_actor;
+    status_enemy_actor = 0xFF;
+    idx = enemy_spawn(hexa_brood_eid[limb], 0, 0);
+    status_enemy_actor = actor;
+    if (idx == 0xFF) return;
+    b = &entities[idx];
+    b->x = hexa_brood_x[limb];
+    b->y = hexa_brood_y[limb];
+    if (rush_active) b->hp = rush_colossus_hp(HEXA_STAGE, b->hp);
+    hexa_brood_slot[free] = idx;
+    brood_limb[free] = limb;
+    hexa_brood_unspawned--;
+    fx_spawn(SPR_FX_IMPACT, 6, (i16)b->x, (i16)b->y, 12);
+    // A brood arriving out of view is cued at the edge (#1301's arrows).
+    if (off_view((u8)(b->x + 8), (u8)(b->y + 8)))
+        (void)boss_arena_cue((u8)(b->x + 8), (u8)(b->y + 8), 90, 0);
+}
+
+// The broods still alive: a slot whose body died (or was reused by a
+// shot or a pickup) is released, and counts as cleared.
+static u8 brood_alive(void) {
+    u8 k, n = 0;
+    for (k = 0; k < HEXA_BROOD_CAP; ++k) {
+        u8 s = hexa_brood_slot[k];
+        entity_t *b;
+        if (s == 0xFF) continue;
+        b = &entities[s];
+        if (!(b->flags & EF_ACTIVE) || b->type != ENT_ENEMY
+            || b->ai_data[0] != hexa_brood_eid[brood_limb[k]]) {
+            hexa_brood_slot[k] = 0xFF;
+            if (hexa_brood_owed) hexa_brood_owed--;
+            continue;
+        }
+        n++;
+    }
+    return n;
+}
+
+// A brood out of view sleeps where it stands (entity.c ticks only bodies on
+// camera). When none is in view, every 128 frames the first live one is
+// cued at the view's edge, so the hero can always find the foreground.
+static void recue(void) {
+    u8 k, first = 0xFF;
+    for (k = 0; k < HEXA_BROOD_CAP; ++k) {
+        u8 s = hexa_brood_slot[k];
+        if (s == 0xFF) continue;
+        if (entities[s].flags & EF_ON_SCREEN) return;
+        if (first == 0xFF) first = s;
+    }
+    if (first != 0xFF)
+        (void)boss_arena_cue((u8)(entities[first].x + 8), (u8)(entities[first].y + 8), 90, 0);
+}
+
 static void spotlight_tick(void) {
     u8 gap = (hexa_phase >= 1) ? 45 : 90;
     if (hexa_spotlight_timer) hexa_spotlight_timer--;
@@ -519,16 +603,13 @@ static void spotlight_tick(void) {
         if (hexa_spotlight_limb == 0xFF) {
             u8 n = last_spot;
             u8 step = (u8)(1u + (run_state.room_counter & 1));
-            u8 k;
             if (n > 4) n = 4;
-            for (k = 0; k < 5; ++k) {
-                n = (u8)((n + step) % 5);
-                if (hexa_limb_state[n] != HEXA_LIMB_BROKEN) break;
-            }
+            n = (u8)((n + step) % 5);
             hexa_spotlight_limb = n;
             last_spot = n;
             hexa_spotlight_timer = 150;
             motif(n);
+            summon(n);
         } else {
             hexa_spotlight_limb = 0xFF;
             hexa_spotlight_timer = gap;
@@ -549,19 +630,6 @@ static void spotlight_tick(void) {
 }
 
 static void limb_tick(u8 i) {
-    if (hexa_limb_state[i] == HEXA_LIMB_BROKEN) {
-        hexa_limb_ox[i] = 0;
-        hexa_limb_oy[i] = 0;
-        want_pose(i, HEXA_POSE_IDLE);
-        if (half_tick) return;
-        if (hexa_limb_timer[i]) hexa_limb_timer[i]--;
-        if (!hexa_limb_timer[i]) {
-            hexa_limb_state[i] = HEXA_LIMB_IDLE;
-            hexa_limb_timer[i] = 24;
-            limb_stagger[i] = 0;
-        }
-        return;
-    }
     place_head(i);
     if (hexa_limb_flash[i]) hexa_limb_flash[i]--;
     if (hexa_limb_state[i] == HEXA_LIMB_TELEGRAPH
@@ -626,24 +694,50 @@ static void limb_tick(u8 i) {
         hexa_limb_timer[i] = (u8)(hexa_limb_timer[i] - 6);
 }
 
+// The beast recoils into the next phase: the shots are wiped, it roars,
+// the heart's colours and the arena camera follow.
+static void recoil(void) {
+    u8 i;
+    roar_timer = 40;
+    for (i = 0; i < MAX_ENTITIES; ++i) {
+        if (entities[i].type == ENT_PROJECTILE
+            && (entities[i].flags & EF_ACTIVE)
+            && !(entities[i].flags & EF_PLAYER_PROJ))
+            entity_kill(i);
+    }
+    attack_noise(1);
+    room_shake(1, 16);
+    hexa_bg_set_phase(hexa_phase, hexa_spotlight_limb);
+    boss_arena_set_phase(hexa_phase);
+}
+
+// Clearing the foreground drives the fight: a phase whose broods are all
+// spawned and killed advances, and phase 3's clear opens the heart. While
+// the heart is closed the core's HP is the bar's remaining foreground,
+// rewritten every tick so Miasma, a DOT or a linked hit never drains it.
 static void phase_tick(entity_t *e) {
-    u8 next = 0, i;
-    if (e->ai_data[6] == 0) e->ai_data[6] = 255;
-    if (e->hp <= (u8)(e->ai_data[6] >> 1)) next = 1;
-    if (e->hp <= (u8)(e->ai_data[6] >> 2)) next = 2;
-    if (next > hexa_phase) {
-        hexa_phase = next;
-        roar_timer = 40;
-        for (i = 0; i < MAX_ENTITIES; ++i) {
-            if (entities[i].type == ENT_PROJECTILE
-                && (entities[i].flags & EF_ACTIVE)
-                && !(entities[i].flags & EF_PLAYER_PROJ))
-                entity_kill(i);
+    u8 later = 0, i;
+    if (!hexa_heart_open) {
+        (void)brood_alive();
+        if (!(((u8)fight_clock) & 127)) recue();
+        if (!hexa_brood_owed) {
+            if (hexa_phase < 2) {
+                hexa_phase++;
+                hexa_brood_owed = hexa_brood_unspawned = brood_quota[hexa_phase];
+                recoil();
+            } else {
+                hexa_heart_open = 1;
+                e->hp = heart_hp;
+                recoil();
+            }
         }
-        attack_noise(1);
-        room_shake(1, 16);
-        hexa_bg_set_phase(hexa_phase, hexa_spotlight_limb);
-        boss_arena_set_phase(hexa_phase);
+    }
+    if (!hexa_heart_open) {
+        for (i = (u8)(hexa_phase + 1); i < 3; ++i) later = (u8)(later + brood_quota[i]);
+        e->hp = (u8)(heart_hp + (u8)(hexa_brood_owed + later) * HEXA_BROOD_UNIT);
+    } else if (!converge && (((u8)fight_clock) & 15) == 0) {
+        // The open heart beats.
+        hexa_bg_core_blink((((u8)fight_clock) & 16) ? 1 : 0);
     }
     if (roar_timer) roar_timer--;
 }
@@ -791,26 +885,12 @@ static u8 hero_hits(i16 x, i16 y, u8 w, u8 h) {
     return 1;
 }
 
+// The limbs are not targets (#1300 step 4): a shot or a blade passes over
+// them. Only the open heart takes hits.
 u8 hexa_shot_overlap(const entity_t *shot) BANKED {
-    u8 i;
     hit_part = 0xFF;
-    if (!hexa_boss_active) return 0;
-    if (hexa_spotlight_limb < 5 && hexa_limb_state[hexa_spotlight_limb] != HEXA_LIMB_BROKEN) {
-        i = hexa_spotlight_limb;
-        if (box_hit(shot, (i16)limb_cx[i] - LIMB_HALF, (i16)limb_cy[i] - LIMB_HALF, 24, 24)) {
-            hit_part = i;
-            return 1;
-        }
-    }
-    for (i = 0; i < 5; ++i) {
-        if (i == hexa_spotlight_limb) continue;
-        if (hexa_limb_state[i] == HEXA_LIMB_BROKEN) continue;
-        if (box_hit(shot, (i16)limb_cx[i] - LIMB_HALF, (i16)limb_cy[i] - LIMB_HALF, 24, 24)) {
-            hit_part = i;
-            return 1;
-        }
-    }
-    if (hexa_phase >= 1 && box_hit(shot, CORE_X, CORE_Y, 16, 16)) {
+    if (!hexa_boss_active || !hexa_heart_open) return 0;
+    if (box_hit(shot, CORE_X, CORE_Y, 16, 16)) {
         hit_part = 5;
         return 1;
     }
@@ -821,7 +901,6 @@ u8 hexa_touches_player(void) BANKED {
     u8 i;
     if (!hexa_boss_active) return 0;
     for (i = 0; i < 5; ++i) {
-        if (hexa_limb_state[i] == HEXA_LIMB_BROKEN) continue;
         if (hero_hits((i16)limb_cx[i] - LIMB_HALF, (i16)limb_cy[i] - LIMB_HALF, 24, 24))
             return 1;
     }
@@ -835,52 +914,13 @@ u8 hexa_touches_player(void) BANKED {
     return hero_hits(CORE_X, CORE_Y, 16, 16);
 }
 
+// A hit on the core (only the open heart is ever hit, hexa_shot_overlap):
+// capped at 3 a hit, halved while Sauran's head guards. A closed heart
+// takes nothing, whatever path reached it.
 u8 hexa_filter_damage(u8 dmg) BANKED {
-    u8 part = hit_part;
-    u8 cap = 3;
-    entity_t *boss;
     if (!hexa_boss_active || hexa_core_entity >= MAX_ENTITIES) return dmg;
-    boss = &entities[hexa_core_entity];
-    if (part == 1 && sauran_guard) {
-        sfx_play(SFX_HIT);
-        note_ch4();
-        return 0;
-    }
-    if (part == 3 && limb_burst[3] == 1 && limb_attack[3]
-        && hexa_limb_state[3] == HEXA_LIMB_ACTIVE) {
-        limb_burst[3] = 2;
-        sfx_play(SFX_HIT);
-        note_ch4();
-        return 0;
-    }
-    if (part < 5 && hexa_spotlight_limb == part) cap = 5;
-    if (dmg > cap) dmg = cap;
-    if (part == 5 && sauran_guard) {
-        dmg >>= 1;
-        if (!dmg) dmg = 1;
-    }
-    if (part < 5 && hexa_limb_state[part] != HEXA_LIMB_BROKEN) {
-        u8 sum = (u8)(limb_stagger[part] + dmg);
-        if (sum < limb_stagger[part]) sum = 255;
-        limb_stagger[part] = sum;
-        hexa_limb_flash[part] = 6;
-        if (limb_stagger[part] >= 60) {
-            limb_stagger[part] = 0;
-            hexa_limb_state[part] = HEXA_LIMB_BROKEN;
-            hexa_limb_timer[part] = 180;
-            clear_limb_shots(part);
-            if (boss->hp > 16) boss->hp = (u8)(boss->hp - 15);
-            else if (boss->hp > 1) boss->hp = 1;
-            attack_noise(1);
-            room_shake(1, 12);
-        }
-        if ((part == 0 || part == 2) && sauran_guard) {
-            sauran_guard = 0;
-            if (hexa_limb_state[1] == HEXA_LIMB_ACTIVE && limb_attack[1]) {
-                hexa_limb_state[1] = HEXA_LIMB_RECOVERY;
-                hexa_limb_timer[1] = rec_len[1];
-            }
-        }
-    }
+    if (!hexa_heart_open || hit_part != 5) return 0;
+    if (dmg > 3) dmg = 3;
+    if (sauran_guard) dmg >>= 1;
     return dmg ? dmg : 1;
 }

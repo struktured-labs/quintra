@@ -132,17 +132,32 @@ static void flash_load(const u16 *colors) {
     for (c = 0; c < 8; ++c) shadow[c] = src[c];
     if (palette_veil) return;
     for (c = 0; c < 8; c += 2) {
+        u8 done = 0;
         lo = src[c];
         hi = src[c + 1];
-        if ((LCDC_REG & LCDCF_ON) && LY_REG < 144u) {
-            // STAT mode bits: wait for mode 3, then for mode 0 to begin.
-            // From the last lines this waits out VBlank, about 10 lines.
-            while ((STAT_REG & 3u) != 3u) ;
-            while (STAT_REG & 3u) ;
+        while (!done) {
+            if ((LCDC_REG & LCDCF_ON) && LY_REG < 144u) {
+                // STAT mode bits: wait for mode 3, then for mode 0 to begin.
+                // From the last lines this waits out VBlank, about 10 lines.
+                while ((STAT_REG & 3u) != 3u) ;
+                while (STAT_REG & 3u) ;
+            }
+            // #1300 step 4: an interrupt between the two data writes pushed
+            // the high byte into mode 3, which ignores it: one colour showed
+            // the hot low byte over the body's high byte (0x2CD1) until the
+            // next flash, 4 frames. Write index and both bytes with
+            // interrupts off, and only in mode 0 or 1: mode 2's 80 dots
+            // always follow, so the three writes never reach mode 3. Mode 2
+            // itself could end mid-write, so it retries like a missed HBlank.
+            CRITICAL {
+                if (!(LCDC_REG & LCDCF_ON) || !(STAT_REG & 2u)) {
+                    rBCPS = (u8)(0x80 | (4u << 3) | c);
+                    rBCPD = lo;
+                    rBCPD = hi;
+                    done = 1;
+                }
+            }
         }
-        rBCPS = (u8)(0x80 | (4u << 3) | c);
-        rBCPD = lo;
-        rBCPD = hi;
     }
 }
 

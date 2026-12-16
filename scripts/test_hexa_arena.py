@@ -16,7 +16,8 @@ engine side of the 248x248 sanctum:
             chirps (its own pitch), shows an arrow, and telegraphs at least
             ARENA_CUE_MIN_WARN (30) frames before it can strike
   live      the core keeps EF_ON_SCREEN wherever the camera is
-  strike    a player shot on an out-of-view limb strikes it (flash, damage)
+  strike    a player shot on the open heart strikes it (#1300 step 4: the
+            limbs are no targets)
   phase     hexa_phase 1 and 2 set the arena phase; phase 2 pulls the
             camera half way toward the core
   death     an inactive core ends the arena and the body
@@ -183,14 +184,21 @@ def main():
         print(f"live: core flags {m[rig.ce + 1]:02x}, frames without EF_ON_SCREEN {lost}")
         rig.check(lost == 0, f"live: core off-screen flag lost on {lost} frames")
 
-        # strike: a shot on the wolf head (out of view from the corner).
-        rig.hero = (220, 230)
+        # strike: the open heart takes a shot (#1300 step 4: the limbs are
+        # no targets; the heart is the only one, once the broods are
+        # cleared). It sits at the world's centre, inside every camera view
+        # (a 160x136 view over 248x248), so this checks the hit, not a view.
+        rig.hero = (8, 8)
         rig.tick(30)
-        hp0 = m[rig.ce + 14] = 200
+        m[th.PHASE] = 2
+        m[th.HEART] = 1
+        hp0 = m[rig.ce + 14] = 50
         struck = False
+        cex = m[rig.ce + 3] | (m[rig.ce + 4] << 8)
+        cey = m[rig.ce + 7] | (m[rig.ce + 8] << 8)
         for _attempt in range(40):
-            if m[th.LIMB_STATE + 0] != BROKEN and m[th.PHASE] == 0:
-                x, y = LIMB_X[0] - 4, LIMB_Y[0] - 4
+            x, y = cex + 4, cey + 4
+            if True:
                 for i in range(31, -1, -1):
                     ep = th.EN + i * ENTITY
                     if not m[ep + 1] & 1:
@@ -202,22 +210,23 @@ def main():
                         m[ep + 25], m[ep + 26] = 0x66, 1
                         break
                 rig.tick()
-                if m[rig.flash] or m[rig.ce + 14] < hp0:
+                if m[rig.ce + 14] < hp0:
                     struck = True
                     break
             rig.tick(3)
-        print(f"strike: out-of-view wolf struck {struck} "
-              f"(in view {rig.in_view(LIMB_X[0], LIMB_Y[0])}), core HP {hp0}->{m[rig.ce + 14]}")
-        rig.check(struck, "strike: an out-of-view limb took no hit")
+        print(f"strike: open heart struck {struck}, core HP {hp0}->{m[rig.ce + 14]}")
+        rig.check(struck, "strike: the open heart took no hit")
+        m[th.HEART] = 0
+        m[th.PHASE] = 0
 
         # phase: the focus pull, from a hero where neither axis clamps.
         rig.hero = (150, 150)
         rig.tick(90)
         cam0 = rig.camera()
-        m[rig.ce + 14] = 100
+        th.clear_to_phase(rig.pb, 1)
         rig.tick(4)
         p1 = (m[th.PHASE], m[rig.arena + 2])
-        m[rig.ce + 14] = 50
+        th.clear_to_phase(rig.pb, 2)
         rig.tick(4)
         p2 = (m[th.PHASE], m[rig.arena + 2])
         rig.tick(90)

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""#839: the PyBoy pilot aims at Hexa Dragmar's limbs, not its closed core.
+"""#839, #1300 step 4: where the PyBoy pilot aims in Hexa Dragmar's sanctum.
 
-In phase 0 only the five limbs take hits (enemy_hexa.c hexa_shot_overlap);
-the core box opens from phase 1. quintra_pyboy_env.observe() therefore gives
-the core hostile a ``hexa_target`` on the nearest unbroken limb and lists
-every unbroken limb as a "limb" contact hazard. This pins both against the
-real cartridge's WRAM.
+The limbs are no targets (enemy_hexa.c hexa_shot_overlap): the broods are,
+then the open heart. quintra_pyboy_env.observe() marks the closed core
+``hexa_idle`` (pick_target prefers any brood) with a ``hexa_target`` on the
+next summoning point, aims at the core once the heart opens, and lists every
+limb as a "limb" contact hazard. This pins all of it against the cart's WRAM.
 
 #1300 step 4: the 31x31 sanctum. The limb and core positions come from the
 sanctum export (render/hexa_sanctum_art.h), not the env's own table, and a
@@ -24,7 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from quintra_pyboy_env import QuintraPyBoyEnv, _symbol_addresses  # noqa: E402
 from run_pyboy_checkpoints import (FIRE_RANGES, WALKABLE, cell_open,  # noqa: E402
                                    hazard_score, hostile_firing_action,
-                                   observation_grid)
+                                   hexa_limb_cells, observation_grid,
+                                   pick_target)
 import test_hexa_dragmar as H  # noqa: E402
 
 failures = 0
@@ -84,63 +85,66 @@ def main():
         return 1
     check(core["hexa_phase"] == 0, f"fight opens in phase 0 ({core['hexa_phase']})")
 
-    limbs = limb_boxes(env)
+    # #1300 step 4: the limbs are no targets. Until the heart opens the core
+    # is idle (any brood comes first) and aims at the next summoning point.
+    check(core.get("hexa_idle") is True, "the closed heart is an idle target")
+    points = env._hexa_brood_points()
+    spot = pb.memory[env.addrs["_hexa_spotlight_limb"]]
     hx, hy = obs["x"], obs["y"]
-    nearest = min(limbs.values(), key=lambda p: abs(p[0] - hx) + abs(p[1] - hy))
-    check(tuple(core["hexa_target"]) == nearest,
-          f"target is the nearest unbroken limb {nearest}, not the core "
-          f"(got {core['hexa_target']})")
+    want = (points[spot] if spot < 5 else
+            min(points, key=lambda p: abs(p[0] - hx) + abs(p[1] - hy)))
+    check(tuple(core["hexa_target"]) == want,
+          f"target is the next summoning point {want} (got {core['hexa_target']})")
+    limbs = limb_boxes(env)
+    check(all(tuple(core["hexa_target"]) != p for p in limbs.values()),
+          "no limb is a target")
     hz = [h for h in obs["hazards"] if h["kind"] == "limb"]
     check(len(hz) == len(limbs) == 5, f"five limb hazards ({len(hz)})")
+    lx, ly = next(iter(limbs.values()))
+    check(hazard_score(obs, lx, ly - 8) > 0, "a pose on a limb is a hazard")
 
-    # A hero pose touching a limb (hexa_touches_player's own boxes) scores
-    # as a hazard; one well clear of every limb and the core does not.
-    lx, ly = nearest
-    check(hazard_score(obs, lx, ly - 8) > 0, "a pose on the nearest limb is a hazard")
+    # pick_target: a live brood beats the idle core, wherever it is; alone,
+    # the core is the target (it walks the pilot to the next brood).
+    brood = {**core, "slot": 31, "x": 230, "y": 230, "giant": False,
+             "kind": 9, "hexa_idle": False}
+    brood.pop("hexa_target", None)
+    two = {**obs, "hostiles": [core, brood]}
+    check(pick_target(two)["slot"] == 31, "a brood is picked over the idle core")
+    check(pick_target({**obs, "hostiles": [core]}) is core, "the core alone is picked")
 
-    # #861: the arena's body art (tiles 40..54) is floor to the cart
-    # (room_tile_walkable). The pilot read it as walls, so no limb had a
-    # firing lane and the short kits timed out at full HP. Every arena tile
-    # but the border must be pilot floor, and Vespine's 52 px Stinger must
-    # find a firing pose on the nearest limb.
+    # #861: the sanctum's art is floor to the cart; every arena tile but the
+    # border is pilot floor, and Vespine's 52 px Stinger finds a firing pose
+    # on a brood at the Wolfkin head's summoning point.
+    # The limbs' 24x24 contact boxes are walls to the pilot (hexa_limb_cells:
+    # it routed through a head and stalled for 8 minutes); nothing else is.
     tobs = env.observe()
     tiles, w, h = observation_grid(tobs)
-    inner = {tiles[y * w + x] for y in range(1, h - 1) for x in range(1, w - 1)}
-    check(inner <= WALKABLE, f"every arena tile is pilot floor (not: {sorted(inner - WALKABLE)})")
-    target = {**core, "x": nearest[0], "y": nearest[1]}
+    walled = set(hexa_limb_cells(tobs, w, h))
+    inner = {tiles[y * w + x] for y in range(1, h - 1) for x in range(1, w - 1)
+             if (x, y) not in walled}
+    check(inner <= WALKABLE, f"every arena tile but the limbs is pilot floor (not: {sorted(inner - WALKABLE)})")
+    for i in range(5):
+        lx, ly = LIMB_CX[i], LIMB_CY[i]
+        cell = ((lx - 8 + 2) // 8, (ly - 12 + 8) // 8)
+        check(cell in walled and tiles[cell[1] * w + cell[0]] not in WALKABLE,
+              f"limb {i}'s centre cell {cell} is a pilot wall")
+    target = {**core, "x": points[0][0], "y": points[0][1]}
     poses = [(x, y) for y in range(h - 1) for x in range(w - 1)
              if cell_open(tiles, w, h, x, y)
              and hostile_firing_action(tobs, target, FIRE_RANGES[4],
                                        player_x=x * 8 - 2, player_y=y * 8 - 8)]
-    check(len(poses) > 0, f"a 52 px kit has a firing pose on the nearest limb ({len(poses)})")
+    check(len(poses) > 0, f"a 52 px kit has a firing pose on a summoning point ({len(poses)})")
 
-    # Break that limb: it leaves both the hazards and the target.
-    idx = next(i for i, p in limbs.items() if p == nearest)
-    pb.memory[env.addrs["_hexa_limb_state"] + idx] = QuintraPyBoyEnv.HEXA_LIMB_BROKEN
+    # The open heart is the target.
+    pb.memory[env.addrs["_hexa_heart_open"]] = 1
     obs = env.observe(include_tiles=False)
     core = core_of(obs)
-    hz = [h for h in obs["hazards"] if h["kind"] == "limb"]
-    check(len(hz) == 4, f"a broken limb is no longer a hazard ({len(hz)})")
-    check(core is not None and tuple(core["hexa_target"]) != nearest,
-          f"a broken limb is no longer the target ({core and core['hexa_target']})")
-
-    # Every limb broken: phase 0 has nothing to aim at (no target), phase 1
-    # opens the core.
-    for i in range(5):
-        pb.memory[env.addrs["_hexa_limb_state"] + i] = QuintraPyBoyEnv.HEXA_LIMB_BROKEN
-    obs = env.observe(include_tiles=False)
-    check(core_of(obs)["hexa_target"] is None,
-          "phase 0 with every limb broken leaves no target")
-    pb.memory[env.addrs["_hexa_phase"]] = 1
-    obs = env.observe(include_tiles=False)
-    check(tuple(core_of(obs)["hexa_target"]) == CORE,
-          "phase 1 with every limb broken aims at the open core")
+    check(tuple(core["hexa_target"]) == CORE and not core.get("hexa_idle"),
+          f"the open heart is the target ({core['hexa_target']})")
+    pb.memory[env.addrs["_hexa_heart_open"]] = 0
 
     # #1300 step 4: a lit coil. Wait for a wave to burn, then a pose whose
     # feet stand on a lit run is a hazard and the cart agrees it hurts.
-    for i in range(5):
-        pb.memory[env.addrs["_hexa_limb_state"] + i] = 0
-    pb.memory[env.addrs["_hexa_phase"]] = 0
     coil = env.addrs["_hexa_coil_phase"]
     for _ in range(900):
         H.hold_safe(pb)
