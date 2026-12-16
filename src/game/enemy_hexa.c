@@ -743,7 +743,7 @@ static void limb_tick(u8 i) {
         return;
     }
     hexa_limb_state[i] = HEXA_LIMB_IDLE;
-    hexa_limb_timer[i] = idle_reload[i];
+    hexa_limb_timer[i] = (u8)(idle_reload[i] + HEXA_RELOAD_PAD);
     if (hexa_phase >= 1 && hexa_limb_timer[i] > 8)
         hexa_limb_timer[i] = (u8)(hexa_limb_timer[i] - 6);
 }
@@ -831,7 +831,7 @@ static void converge_tick(void) {
 // coil waves and slams first, the tail's sweep from the second phase, the
 // shockwave in the last. More coil segments light in later phases, and the
 // rests shorten.
-static const u8 coil_rest[3] = { 150, 110, 80 };
+static const u8 coil_rest[3] = { HEXA_AREA_REST_0, HEXA_AREA_REST_1, HEXA_AREA_REST_2 };
 static const u8 area_rot[3][5] = {
     { HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_COIL, HEXA_AREA_SLAM, 0xFF },
     { HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL, HEXA_AREA_SLAM, 0xFF },

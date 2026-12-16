@@ -4385,18 +4385,6 @@ function recovery_unpin_keys(keys, px, py, aim, frame, room, target, mp)
     return cover_recovery_step(px, py, aim, math.floor(frame / 30))
 end
 
--- body_goal_step answers 0 both at its goal and when no step leads there.
--- A seam goal can sit under room furniture: Void Sanctum room 206 put a
--- spike wheel's hub pillar on (72,136), so the route was 0 every frame and
--- Picsean stood still for 46k frames, never reaching the no-damage
--- recovery the seam branch sits in front of (#1424). Short of the goal, a
--- 0 hands the chase back (nil) to the ordinary pursuit.
-function wide_court_seam_goal(px, py, goal_x, goal_y)
-    local step = body_goal_step(px, py, goal_x, goal_y)
-    if step == 0 and (px ~= goal_x or py ~= goal_y) then return nil end
-    return step
-end
-
 -- A scrolling court can put a moving target on the opposite side of the
 -- former viewport band. Commit to the authored cardinal cross while crossing
 -- that band so a continuously replanned chase does not oscillate between
@@ -4410,10 +4398,10 @@ function wide_court_seam_step(px, py, ex, ey)
     -- hero does, never closed (Sauran stage-4 court hold 13, 6,305 frames,
     -- #929).
     if py < 128 and ey >= 128 then
-        return wide_court_seam_goal(px, py, 72, 136)
+        return body_goal_step(px, py, 72, 136)
     end
     if py > 120 and ey <= 120 then
-        return wide_court_seam_goal(px, py, 72, 112)
+        return body_goal_step(px, py, 72, 112)
     end
     -- The guaranteed east/west seam is the northern y=56..60 cross. Once
     -- both bodies are in the southern extension, forcing the hero back to
@@ -4421,10 +4409,10 @@ function wide_court_seam_step(px, py, ex, ey)
     -- a north/south loop. Let the full-field body BFS use the southern ruin
     -- openings there; reserve this canonical seam for two northern bodies.
     if py <= 120 and ey <= 120 and px <= 136 and ex >= 152 then
-        return wide_court_seam_goal(px, py, 160, 56)
+        return body_goal_step(px, py, 160, 56)
     end
     if py <= 120 and ey <= 120 and px >= 152 and ex <= 144 then
-        return wide_court_seam_goal(px, py, 136, 56)
+        return body_goal_step(px, py, 136, 56)
     end
     return nil
 end
