@@ -12,6 +12,7 @@
 
 #include <gb/gb.h>
 #include <gb/cgb.h>
+#include <stddef.h>
 
 #include "core/types.h"
 #include "game/room.h"
@@ -39,9 +40,11 @@ typedef struct {
     u8 flash;                      // the warning flash's frame count
 } hexa_bg_state_t;
 
-#define HEXA_BG_SCRATCH_OFS 614
 #define ST ((hexa_bg_state_t *)((u8 *)reach_queue + HEXA_BG_SCRATCH_OFS))
 typedef char hexa_bg_fits[(HEXA_BG_SCRATCH_OFS + sizeof(hexa_bg_state_t) <= 642) ? 1 : -1];
+// HEXA_BG_POSE_HAVE / HEXA_BG_POSE_LIMB (hexa_bg.h) read these two fields.
+typedef char hexa_bg_pose_have_at_0[(offsetof(hexa_bg_state_t, pose_have) == 0) ? 1 : -1];
+typedef char hexa_bg_pose_limb_at[(offsetof(hexa_bg_state_t, pose_limb) == 2 * HEXA_BG_LIMBS) ? 1 : -1];
 
 // Cells a frame may rewrite (a map byte and an attribute each, or one
 // attribute for a coil). A pose list is at most ~55 cells and a segment
@@ -299,8 +302,14 @@ static u8 pose_step(u8 budget) {
         u8 list_pose;
         if (s->pose_limb == 0xFF) {
             u8 l;
+            // A wind-up pose goes first: the head waits for it before it
+            // strikes (enemy_hexa.c), and an attack or a rest can lag.
             for (l = 0; l < HEXA_BG_LIMBS; ++l)
-                if (s->pose_have[l] != s->pose_want[l]) break;
+                if (s->pose_want[l] == HEXA_POSE_TELEGRAPH
+                    && s->pose_have[l] != HEXA_POSE_TELEGRAPH) break;
+            if (l == HEXA_BG_LIMBS)
+                for (l = 0; l < HEXA_BG_LIMBS; ++l)
+                    if (s->pose_have[l] != s->pose_want[l]) break;
             if (l == HEXA_BG_LIMBS) return budget;
             s->pose_limb = l;
             s->pose_from = s->pose_have[l];

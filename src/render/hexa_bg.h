@@ -11,6 +11,13 @@
 #define HEXA_POSE_TELEGRAPH 1
 #define HEXA_POSE_ATTACK 2
 #define HEXA_COIL_MAX 4        // segments lit in one wave
+
+/* Where hexa_bg's state lives in reach_queue (hexa_bg.c), and the two bytes
+   the fight reads without a far call: a limb's pose on screen, and the limb
+   being rewritten (0xFF none). Needs game/spawn_reach.h's reach_queue. */
+#define HEXA_BG_SCRATCH_OFS 614
+#define HEXA_BG_POSE_HAVE(l) (((u8 *)reach_queue)[HEXA_BG_SCRATCH_OFS + (l)])
+#define HEXA_BG_POSE_LIMB (((u8 *)reach_queue)[HEXA_BG_SCRATCH_OFS + 2 * HEXA_BG_LIMBS])
 #define HEXA_COIL_OFF 0
 #define HEXA_COIL_WARN 1
 #define HEXA_COIL_HOT 2

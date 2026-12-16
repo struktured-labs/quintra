@@ -10,19 +10,24 @@ cartridge:
             and while a pose is shown its cells in VRAM are exactly the
             exported pose cells (tile and attribute)
   coil      a wave warns (flashes) for at least ARENA_CUE_MIN_WARN (30)
-            frames before it burns, burns for its set time, then rests
+            frames before it burns, as scheduled and as drawn in VRAM (a lit
+            cell's palette 4 to its BG priority), burns, then rests
   damage    standing on a lit segment during the warning costs nothing; the
             same cell once it burns hurts
   phases    the waves grow with the phase: 2 segments in phase 0, 4 in
             phase 2 (three phases)
-  tail      the tail, out of view, chirps (its own pitch) and is cued at
-            least 30 frames before it strikes
+  off-view  from either corner, every head or the tail that is out of view
+            during its wind-up chirps (its own pitch) at least 30 frames
+            before it strikes, whether or not it got one of the two cue slots
+  export    render/hexa_sanctum_art.{c,h} are what scripts/gen_hexa_sanctum.py
+            makes of assets/hexa/sanctum31.json (its --check)
 
   uv run --with pyboy python scripts/test_hexa_sanctum.py
 """
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -51,6 +56,10 @@ POSE_OFS = array("hexa31_pose_ofs")
 POSE_CELLS = array("hexa31_pose_cells")
 SEG = array("hexa31_seg")
 TAIL = (204, 220)
+ACTIVE_STATE = 2   # HEXA_LIMB_ACTIVE
+ART_H = (ROOT / "src/render/hexa_sanctum_art.h").read_text()
+LIMB = list(zip(*[[int(v) for v in re.search(rf"#define {n}\s+\{{([^}}]*)\}}", ART_H)
+                  .group(1).split(",")] for n in ("HEXA31_LIMB_X", "HEXA31_LIMB_Y")]))
 
 
 def pose_cells(limb, pose):
@@ -66,6 +75,7 @@ class Rig:
         self.have, self.want, self.segs = q + 614, q + 620, q + 630
         self.coil = a("_hexa_coil_phase")
         self.chirps, self.chirp_limb = a("_hexa_chirp_count"), a("_hexa_chirp_limb")
+        self.mask = a("_hexa_chirp_mask")
         self.cx, self.cy = a("_room_camera_x"), a("_room_camera_y")
         src = (ROOT / "src/game/boss_arena.h").read_text()
         self.cues = q + int(re.search(
@@ -101,6 +111,13 @@ class Rig:
 
 
 def main():
+    gen = subprocess.run([sys.executable, str(ROOT / "scripts/gen_hexa_sanctum.py"), "--check"],
+                         capture_output=True, text=True)
+    print(f"export: gen_hexa_sanctum.py --check exit {gen.returncode} {gen.stdout.strip()[-120:]}")
+    if gen.returncode:
+        print(gen.stderr[-400:])
+        print("FAIL: the sanctum export is stale; run scripts/gen_hexa_sanctum.py")
+        return 1
     pb = th.qualified_sanctum()
     rig = Rig(pb)
     m = rig.m
@@ -124,22 +141,38 @@ def main():
                   f"poses: not every head showed both poses {shown}")
         rig.check(not wrong, f"poses: shown poses differ from the export {wrong[:3]}")
 
-        # coil: time the states of a few waves.
+        # coil: time the states of a few waves, and the warning as drawn:
+        # from a lit cell turning palette 4 in VRAM to it taking BG priority.
         runs, state, count = [], m[rig.coil], 0
-        for _ in range(1500):
+        drawn, cell, warn_at = [], None, None
+        for f in range(1500):
             rig.tick()
-            s = m[rig.coil]
-            if s == state:
+            s_ = m[rig.coil]
+            if s_ == WARN and cell is None and rig.lit():
+                seg = rig.lit()[0]
+                cell = next((i % N, i // N) for i in range(N * N) if SEG[i] == seg)
+                warn_at = None
+            if cell is not None:
+                attr = rig.vram(*cell)[1]
+                if warn_at is None and attr & 7 == 4 and not attr & 0x80:
+                    warn_at = f
+                if warn_at is not None and attr & 0x80:
+                    drawn.append(f - warn_at)
+                    cell = None
+            if s_ == state:
                 count += 1
                 continue
             runs.append((state, count))
-            state, count = s, 1
-        warns = [c for s, c in runs[1:] if s == WARN]
-        hots = [c for s, c in runs[1:] if s == HOT]
-        order = [s for s, _ in runs]
-        print(f"coil: warn lengths {warns}, hot lengths {hots}, order {order[:9]}")
+            state, count = s_, 1
+        warns = [c for s_, c in runs[1:] if s_ == WARN]
+        hots = [c for s_, c in runs[1:] if s_ == HOT]
+        order = [s_ for s_, _ in runs]
+        print(f"coil: warn lengths {warns}, hot lengths {hots}, order {order[:9]}, "
+              f"drawn warnings {drawn}")
         rig.check(warns and min(warns) >= CUE_MIN_WARN and min(warns) >= WARN_FRAMES - 1,
                   f"coil: a warning shorter than {CUE_MIN_WARN} frames: {warns}")
+        rig.check(len(drawn) >= 3 and min(drawn) >= CUE_MIN_WARN,
+                  f"coil: a drawn warning shorter than {CUE_MIN_WARN} frames: {drawn}")
         rig.check(hots and min(hots) >= HOT_FRAMES - 1, f"coil: burns {hots}")
         rig.check(all(order[i + 1] == (order[i] + 1) % 3 for i in range(len(order) - 1)),
                   f"coil: states out of order {order}")
@@ -193,29 +226,51 @@ def main():
         rig.check(sizes[0] == (0, 2) and sizes[1] == (1, 3) and sizes[2] == (2, 4),
                   f"phases: wave sizes {sizes}")
 
-        # tail: hero in the north-west corner, the tail out of view.
-        rig.hero = (20, 20)
-        rig.tick(60)
-        cam = (m[rig.cx], m[rig.cy])
-        out = not (cam[0] <= TAIL[0] < cam[0] + VIEW_W and cam[1] <= TAIL[1] < cam[1] + VIEW_H)
-        leads, cued = [], []
-        chirp_at = None
-        for f in range(900):
-            c0 = m[rig.chirps]
-            prev = m[rig.want + 5]
-            rig.tick()
-            if m[rig.chirps] != c0 and m[rig.chirp_limb] == 5:
-                chirp_at = f
-                slots = [tuple(m[rig.cues + n * 3 + k] for k in range(3)) for n in range(2)]
-                cued.append(any((s[0], s[1]) == TAIL and s[2] for s in slots))
-            if prev != ATTACK and m[rig.want + 5] == ATTACK and chirp_at is not None:
-                leads.append(f - chirp_at)
-                chirp_at = None
-        print(f"tail: out of view {out} (camera {cam}), cued {cued}, chirp-to-strike {leads}")
-        rig.check(out, f"tail: in view from the corner (camera {cam})")
-        rig.check(cued and all(cued), f"tail: chirps without a cue {cued}")
-        rig.check(leads and min(leads) >= CUE_MIN_WARN,
-                  f"tail: struck {leads} frames after its chirp, want >= {CUE_MIN_WARN}")
+        # off-view strikes: with the hero in a corner several heads (or the
+        # tail) are out of view. Every one that is out of view at any point
+        # of its wind-up must have chirped at least 30 frames before it
+        # strikes, cue slot or not. A strike without a chirp fails.
+        for corner in ((20, 20), (220, 230)):
+            rig.hero = corner
+            rig.tick(60)
+            m[rig.mask] = 0
+            chirped = [None] * 6
+            hidden = [False] * 6
+            prev = [m[th.LIMB_STATE + i] for i in range(5)] + [m[rig.want + 5]]
+            # A wind-up already running began (and may have chirped) before
+            # the mask was cleared: judge only wind-ups that start here.
+            skip = [p == TELE for p in prev]
+            leads, silent = [], []
+            for f in range(1500):
+                rig.tick()
+                bits = m[rig.mask]
+                m[rig.mask] = 0
+                cam = (m[rig.cx], m[rig.cy])
+                for i in range(6):
+                    st = m[th.LIMB_STATE + i] if i < 5 else m[rig.want + 5]
+                    winding = st == TELE   # limb state 1, or the tail's wind-up pose
+                    if winding and prev[i] != st:
+                        chirped[i], hidden[i], skip[i] = None, False, False
+                    if winding and not (cam[0] <= LIMB[i][0] < cam[0] + VIEW_W
+                                        and cam[1] <= LIMB[i][1] < cam[1] + VIEW_H):
+                        hidden[i] = True
+                    if bits >> i & 1 and chirped[i] is None:
+                        chirped[i] = f
+                    strike = (st == ACTIVE_STATE) if i < 5 else (st == ATTACK)
+                    if strike and prev[i] != st and hidden[i] and not skip[i]:
+                        if chirped[i] is None:
+                            silent.append(i)
+                        else:
+                            leads.append((i, f - chirped[i]))
+                        hidden[i] = False
+                    prev[i] = st
+            print(f"off-view {corner}: chirp-to-strike {leads}, silent strikes {silent}")
+            rig.check(not silent, f"off-view {corner}: struck without a chirp {silent}")
+            rig.check(leads and min(l for _, l in leads) >= CUE_MIN_WARN,
+                      f"off-view {corner}: chirp leads {leads}, want >= {CUE_MIN_WARN}")
+            if corner == (20, 20):
+                rig.check(5 in {i for i, _ in leads} | set(silent),
+                          "off-view: the tail never struck out of view")
     finally:
         pb.stop(save=False)
     for f in rig.fails:

@@ -17,6 +17,7 @@
 #include "game/procgen.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/spawn_reach.h"
 #include "render/hexa_bg.h"
 #include "render/hexa_sanctum_art.h"
 #include "render/large_boss.h"
@@ -67,11 +68,16 @@ static const u8 limb_cy[HEXA_BG_LIMBS] = HEXA31_LIMB_Y;
 static u8 limb_pose_req[HEXA_BG_LIMBS];
 u8 hexa_chirp_count;          // test-visible: off-screen telegraph chirps
 u8 hexa_chirp_limb;
+u8 hexa_chirp_mask;           // test-visible: bit per limb that chirped
 u8 hexa_coil_phase;           // HEXA_COIL_OFF / _WARN / _HOT, the scheduler's
 static u8 coil_timer;
 static u8 coil_wave;
 static u8 tail_state;
 static u8 tail_timer;
+// #1300 step 4: bit i set once limb i (5 the tail) has chirped in its
+// current wind-up, and the frames a head has waited for its wind-up pose.
+static u8 limb_warned;
+static u8 pose_wait[5];
 static const u8 idle_reload[5] = { 37, 43, 35, 41, 29 };
 static const u8 tele_len[5] = { 20, 24, 18, 22, 16 };
 static const u8 active_a[5] = { 18, 20, 16, 14, 10 };
@@ -126,6 +132,29 @@ static void motif(u8 limb) {
 
 // The off-screen warning chirp (#1300 step 4): a short CH1 note sweeping
 // up from the head's own pitch; the tail's starts an octave down.
+// The view the camera shows, in world pixels.
+static u8 off_view(u8 x, u8 y) {
+    return (x < room_camera_x || (u8)(x - room_camera_x) >= ROOM_VIEW_W_PX
+            || y < room_camera_y || (u8)(y - room_camera_y) >= ROOM_VIEW_H_PX) ? 1 : 0;
+}
+
+static void chirp(u8 limb);
+
+// A head (or the tail, 5) winding up out of view: the first frame of its
+// wind-up it is out of view, it chirps in its own pitch, is cued at the
+// view's edge if a cue slot is free (two are shared by six), and its
+// wind-up runs at least ARENA_CUE_MIN_WARN more frames. This does not
+// depend on the cue slot, and it also catches a head the camera leaves
+// mid-wind-up.
+static void warn_if_hidden(u8 i, u8 *timer) {
+    u8 bit = (u8)(1u << i);
+    if ((limb_warned & bit) || !off_view(limb_cx[i], limb_cy[i])) return;
+    limb_warned |= bit;
+    chirp(i);
+    (void)boss_arena_cue(limb_cx[i], limb_cy[i], (u8)(ARENA_CUE_MIN_WARN + 30), 0);
+    if (*timer < ARENA_CUE_MIN_WARN) *timer = ARENA_CUE_MIN_WARN;
+}
+
 static void chirp(u8 limb) {
     static const u16 pitch[HEXA_BG_LIMBS] = { 1480, 1120, 1760, 1600, 1880, 900 };
     u16 freq = pitch[limb];
@@ -137,6 +166,7 @@ static void chirp(u8 limb) {
     NR14_REG = (u8)(0x80 | (freq >> 8));
     note_ch1();
     hexa_chirp_limb = limb;
+    hexa_chirp_mask |= (u8)(1u << limb);
     if (hexa_chirp_count < 255) hexa_chirp_count++;
 }
 
@@ -306,6 +336,8 @@ void hexa_sanctum_enter(void) BANKED {
     coil_wave = 0;
     tail_state = 0;
     tail_timer = 150;
+    limb_warned = 0;
+    for (i = 0; i < 5; ++i) pose_wait[i] = 0;
     for (i = 0; i < 5; ++i) {
         hexa_limb_state[i] = HEXA_LIMB_IDLE;
         hexa_limb_timer[i] = spawn_idle[i];
@@ -535,6 +567,8 @@ static void limb_tick(u8 i) {
     if (hexa_limb_state[i] == HEXA_LIMB_TELEGRAPH
         && limb_attack[i] && i == 2 && (hexa_limb_timer[i] & 7) == 0)
         fx_spawn(SPR_FX_MUZZLE, 7, player.x, player.y, 8);
+    if (hexa_limb_state[i] == HEXA_LIMB_TELEGRAPH)
+        warn_if_hidden(i, &hexa_limb_timer[i]);
     if (hexa_limb_timer[i]) {
         hexa_limb_timer[i]--;
         if (hexa_limb_state[i] == HEXA_LIMB_TELEGRAPH && hexa_limb_timer[i] == 8) {
@@ -552,21 +586,23 @@ static void limb_tick(u8 i) {
         hexa_limb_state[i] = HEXA_LIMB_TELEGRAPH;
         hexa_limb_timer[i] = tele_len[i];
         limb_burst[i] = 0;
-        // A limb winding up out of view is cued at the view's edge, and its
-        // telegraph lasts at least the engine's minimum warning (#1301).
-        // The cue outlives the longest telegraph the shunt can stretch
-        // (30 + 30) and clears early once the limb is in view. A one-screen
-        // sanctum has nothing out of view, so it skips the far call.
-        // #1300 step 4: an off-screen head also chirps, rising, in its
-        // own pitch, at least ARENA_CUE_MIN_WARN frames before it strikes.
-        if (boss_arena_cue(limb_cx[i], limb_cy[i], (u8)(ARENA_CUE_MIN_WARN + 30), 0)) {
-            chirp(i);
-            if (hexa_limb_timer[i] < ARENA_CUE_MIN_WARN)
-                hexa_limb_timer[i] = ARENA_CUE_MIN_WARN;
-        }
+        pose_wait[i] = 0;
+        // A limb winding up out of view is cued and chirps, and its
+        // telegraph lasts at least the engine's minimum warning (#1301,
+        // #1300 step 4): warn_if_hidden, now and on every wind-up frame.
+        limb_warned &= (u8)~(1u << i);
+        warn_if_hidden(i, &hexa_limb_timer[i]);
         return;
     }
     if (hexa_limb_state[i] == HEXA_LIMB_TELEGRAPH) {
+        // The wind-up pose is BG cells swapped in under a budget: strike
+        // only once it is on screen, waiting at most 12 frames for it.
+        if (HEXA_BG_POSE_LIMB == i || HEXA_BG_POSE_HAVE(i) != HEXA_POSE_TELEGRAPH) {
+            if (pose_wait[i] < 12) {
+                pose_wait[i]++;
+                return;
+            }
+        }
         if (i == 2 && limb_attack[i]) lock_mark();
         hexa_limb_state[i] = HEXA_LIMB_ACTIVE;
         hexa_limb_timer[i] = limb_attack[i] ? active_b[i] : active_a[i];
@@ -688,6 +724,7 @@ static const u8 tail_rest[3] = { 220, 170, 120 };
 
 static void tail_tick(void) {
     i16 x = limb_cx[5], y = limb_cy[5];
+    if (tail_state == 1) warn_if_hidden(5, &tail_timer);
     if (tail_timer) {
         tail_timer--;
         if (tail_state == 2 && tail_timer == 16)
@@ -698,7 +735,8 @@ static void tail_tick(void) {
         tail_state = 1;
         tail_timer = 44;
         want_pose(5, HEXA_POSE_TELEGRAPH);
-        if (boss_arena_cue((u8)x, (u8)y, (u8)(ARENA_CUE_MIN_WARN + 20), 0)) chirp(5);
+        limb_warned &= (u8)~(1u << 5);
+        warn_if_hidden(5, &tail_timer);
     } else if (tail_state == 1) {
         u8 d = aim8(x, y);
         tail_state = 2;

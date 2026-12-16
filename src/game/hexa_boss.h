@@ -41,6 +41,7 @@ extern u8 hexa_audio_ch4_claims;
 // Off-screen telegraph chirps (#1300 step 4): count and last limb (0..5).
 extern u8 hexa_chirp_count;
 extern u8 hexa_chirp_limb;
+extern u8 hexa_chirp_mask;
 // The coil scheduler's state: HEXA_COIL_OFF / _WARN / _HOT (render/hexa_bg.h).
 extern u8 hexa_coil_phase;
 
