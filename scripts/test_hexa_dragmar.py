@@ -21,8 +21,19 @@ RUN_REAPER = 1 << 2
 RUN_HEXA = 1 << 4
 COMPANION_DISCOVERED = 0x80
 IDLE, TELEGRAPH, ACTIVE, RECOVERY = 0, 1, 2, 3
-HEXA_BG_TILE = 40
-HEXA_BG_LAST = 55
+ENT_FX = 4
+WOLF = (36, 36)   # the Wolfkin head's centre (HEXA31_LIMB_X/Y, limb 0)
+
+
+def _pose_xy():
+    """Every cell any head's pose rewrites (render/hexa_sanctum_art.c)."""
+    art = (ROOT / "src/render/hexa_sanctum_art.c").read_text()
+    body = re.search(r"\bhexa31_pose_cells\[\d+\] = \{([^}]*)\}", art).group(1)
+    cells = [int(v, 0) for v in body.replace("\n", " ").split(",") if v.strip()]
+    return {(cells[i], cells[i + 1]) for i in range(0, len(cells), 4)}
+
+
+POSE_XY = _pose_xy()
 
 
 def addr(name):
@@ -158,10 +169,14 @@ def skip_to_results(pb):
 
 
 def enter_sanctum(pb):
+    # #1300 step 4: the 31x31 sanctum is painted under the veil, so wait
+    # for the room to be shown (palette_veil 0) as well as Hexa's flag.
+    veil = addr("_palette_veil")
     press(pb, "a")
-    for _ in range(120):
+    for _ in range(180):
         pb.tick()
-        if pb.memory[HEXA_ON] == 1 and pb.memory[SCREEN] == SCREEN_ROOM:
+        if (pb.memory[HEXA_ON] == 1 and pb.memory[SCREEN] == SCREEN_ROOM
+                and pb.memory[veil] == 0):
             pb.tick(8)
             return
     raise AssertionError(
@@ -241,8 +256,9 @@ def test_unlock_kill():
         assert pb.memory[core + 19] == 9, "sanctum boss is not stage 9"
         assert pb.memory[core + 20] & 1, "sanctum boss lost the giant flag"
         assert pb.memory[RS + 27] & RUN_HEXA, "sanctum bit was not set"
-        assert pb.memory[WORLD_W] == 160 and pb.memory[WORLD_H] == 128
-        assert pb.memory[CAM_X] == 0 and pb.memory[CAM_Y] == 0
+        # #1300 step 4: the 31x31-cell sanctum, the camera on the hero.
+        assert pb.memory[WORLD_W] == 248 and pb.memory[WORLD_H] == 248
+        assert pb.memory[CAM_X] <= 248 - 160 and pb.memory[CAM_Y] <= 248 - 136
         print("[hexa] PASS unlock from a real Void Lord kill, wins stay canonical")
     finally:
         pb.stop(save=False)
@@ -363,16 +379,22 @@ def test_limbs_spotlight_and_shunt():
 
 
 def boss_bbox(pb):
-    minx, miny, maxx, maxy = 999, 999, -1, -1
-    for y in range(16):
-        for x in range(20):
-            tile = pb.memory[0x9800 + y * 32 + x]
-            if HEXA_BG_TILE <= tile <= HEXA_BG_LAST:
-                minx = min(minx, x * 8)
-                miny = min(miny, y * 8)
-                maxx = max(maxx, x * 8 + 8)
-                maxy = max(maxy, y * 8 + 8)
-    return maxx - minx, maxy - miny
+    """The beast's footprint in the 31x31 sanctum map (#1300 step 4): its
+    span in cells and its share of the 961 cells. The floor is the commonest
+    (tile, attr) pair."""
+    cells = {}
+    for y in range(31):
+        for x in range(31):
+            at = 0x9800 + y * 32 + x
+            cells[(x, y)] = (pb.memory[0, at], pb.memory[1, at])
+    counts = {}
+    for c in cells.values():
+        counts[c] = counts.get(c, 0) + 1
+    floor = max(counts, key=counts.get)
+    body = [xy for xy, c in cells.items() if c != floor]
+    xs = [x for x, _ in body]
+    ys = [y for _, y in body]
+    return max(xs) - min(xs) + 1, max(ys) - min(ys) + 1, len(body) / 961
 
 
 def test_budget_and_stalls():
@@ -388,11 +410,11 @@ def test_budget_and_stalls():
             hold_safe(pb)
             pb.tick()
         pb.screen.image.save(ART / "hexa-sanctum-open.png")
-        width, height = boss_bbox(pb)
-        assert width >= 128 and height >= 96, (
-            f"carapace span is {width}x{height}, wanted at least 128x96"
+        width, height, share = boss_bbox(pb)
+        assert width >= 28 and height >= 28, (
+            f"the beast spans {width}x{height} cells, wanted at least 28x28 of 31"
         )
-        assert width / 160 >= 0.75 and height / 128 >= 0.75
+        assert share >= 0.60, f"the beast fills {share:.0%} of the sanctum, wanted 60%"
         peak_shots = 0
         worst_scan = 0
         shot = False
@@ -417,13 +439,14 @@ def test_budget_and_stalls():
             assert len(live) <= 40, f"frame {frame} used {len(live)} sprites"
             for i in range(4):
                 assert sprites[i][0] not in (0,), f"player sprite {i} hidden"
-            limb = sprites[4:24]
-            assert all(s[0] != 0 for s in limb), f"limb OAM vacated on frame {frame}"
-            tops = [s[0] - 16 for s in limb]
-            for scan in range(128):
+            # The limbs are BG art (#1300 step 4): OAM 4..23 holds only the
+            # cue arrows (tile 255) or parked cells.
+            stray = [s for s in sprites[4:24] if s[0] and s[2] != 255]
+            assert not stray, f"limb-like OBJ cells on frame {frame}: {stray[:3]}"
+            tops = [s[0] - 16 for s in sprites if s[0]]
+            for scan in range(144):
                 n = sum(1 for top in tops if top <= scan < top + 8)
                 worst_scan = max(worst_scan, n)
-                assert n <= 6, f"scanline {scan} held {n} limb sprites"
             shots = 0
             for i in range(32):
                 base = EN + i * ENTITY
@@ -466,7 +489,7 @@ def test_budget_and_stalls():
         assert longest <= 8, f"phase 2 stalled for {longest} frames"
         print(
             "[hexa] PASS footprint "
-            f"{width}x{height} scanline {worst_scan} "
+            f"{width}x{height} cells ({share:.0%}) busiest scanline {worst_scan} "
             f"phase0-peak-shots {peak_shots} phase0-stall {stall} "
             f"phase2-peak-shots {phase_shots} longest-stall {longest} "
             f"updates {updates}/600"
@@ -479,34 +502,41 @@ def test_budget_and_stalls():
 def test_palette_and_audio():
     pb = qualified_sanctum()
     try:
-        floor = []
-        for offset in range(8):
+        # The spotlight (#1300 step 4): the limbs are BG art, so the spotlit
+        # head glints (sparkle FX around it) and nothing is recoloured.
+        bg = []
+        for offset in range(56):
             pb.memory[0xFF68] = offset
-            floor.append(pb.memory[0xFF69])
+            bg.append(pb.memory[0xFF69])
+        attrs = bytes(pb.memory[1, 0x9800 + i] for i in range(32 * 31))
         pb.memory[SPOT] = 0
         pb.memory[SPOT_T] = 120
-        hold_safe(pb)
-        pb.tick(2)
+        near = 0
+        for _ in range(48):
+            hold_safe(pb)
+            pb.tick()
+            for i in range(32):
+                base = EN + i * ENTITY
+                if pb.memory[base] == ENT_FX and pb.memory[base + 1] & 1:
+                    x, y = pb.memory[base + 3], pb.memory[base + 7]
+                    if abs(x - WOLF[0]) <= 20 and abs(y - WOLF[1]) <= 20:
+                        near += 1
         assert pb.memory[SPOT] == 0
-        # Wolfkin socket is the 4x4 at tile (3, 8). Others stay palette 5.
-        def attr(x, y):
-            return pb.memory[1, 0x9800 + y * 32 + x] & 7
-        for y in range(8, 12):
-            for x in range(3, 7):
-                assert attr(x, y) == 6, f"wolfkin socket {(x, y)} pal {attr(x, y)}"
-        for origin in ((13, 8), (2, 3), (14, 3), (8, 1)):
-            assert attr(*origin) == 5, f"socket {origin} was not downplayed"
-        assert attr(1, 8) != 6, "spotlight recolored the floor lane"
+        assert near, "the spotlit Wolfkin head never sparkled"
         after = []
-        for offset in range(8):
+        for offset in range(56):
             pb.memory[0xFF68] = offset
             after.append(pb.memory[0xFF69])
-        assert tuple(after) == tuple(floor), "spotlight rewrote BG palette 0"
-        sprites = oam_sprites(pb)
-        wolf = [s[3] & 7 for s in sprites[4:8]]
-        others = [s[3] & 7 for s in sprites[8:24]]
-        assert wolf == [6, 6, 6, 6], f"wolfkin OBJ pal {wolf}"
-        assert all(p == 5 for p in others), f"other limbs left palette 5: {others}"
+        # Slot 4 (bytes 32..39) is the coil palette, which a wave may flash.
+        assert after[:32] == bg[:32] and after[40:] == bg[40:], \
+            "the spotlight rewrote a BG palette"
+        # Cells whose palette changed, other than coil cells (palette 4) and
+        # the heads' pose cells (a pose swap brings its own palette).
+        changed = sum(1 for i in range(32 * 31)
+                      if (pb.memory[1, 0x9800 + i] ^ attrs[i]) & 0x07
+                      and 4 not in (pb.memory[1, 0x9800 + i] & 7, attrs[i] & 7)
+                      and (i % 32, i // 32) not in POSE_XY)
+        assert changed == 0, f"the spotlight recoloured {changed} cells"
         for _ in range(300):
             hold_safe(pb)
             pb.tick()
@@ -518,7 +548,8 @@ def test_palette_and_audio():
         assert pb.memory[CH1] > 0 and pb.memory[CH4] > 0, (
             f"expected CH1/CH4 cues, got {pb.memory[CH1]}/{pb.memory[CH4]}"
         )
-        print("[hexa] PASS local spotlight palettes and CH2/CH3 reservation")
+        print(f"[hexa] PASS spotlight sparkle ({near} FX near the head), no recolour, "
+              "CH2/CH3 reservation")
     finally:
         pb.stop(save=False)
 
@@ -534,14 +565,14 @@ def test_hexa_kill_and_migration():
             pb.memory[slot + off] = 0
         pb.memory[slot] = 1
         pb.memory[slot + 1] = 0x13
-        pb.memory[slot + 3] = 32
-        pb.memory[slot + 7] = 72
+        pb.memory[slot + 3] = WOLF[0] - 4
+        pb.memory[slot + 7] = WOLF[1] - 4
         pb.memory[slot + 14] = 1
         pb.memory[slot + 16] = 90
         pb.memory[slot + 25] = 0xFF
         pb.memory[slot + 26] = 255
-        # The Wolfkin limb's 16x16 head sits on this tile. Phase is irrelevant
-        # for a limb hit; the shared HP pool still dies.
+        # An 8x8 shot on the Wolfkin head's centre (its 24x24 box). Phase is
+        # irrelevant for a limb hit; the shared HP pool still dies.
         pb.memory[LIMB_STATE] = ACTIVE
         for _ in range(120):
             pb.tick()

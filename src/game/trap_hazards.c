@@ -1,4 +1,4 @@
-#pragma bank 44   // new files pin to bank 32 and up (Makefile); autobank left bank 12 short
+#pragma bank 45   // own bank: bank 44 filled up with the stage looks and the Hexa sanctum (#1384)
 // Room traps (#pit / wall spikes). Pits are 2x2 holes in open floor: walk
 // in and the fall is fatal unless a second chance (Phoenix Thread, then
 // Last Light, then the Farfold Crown) answers it, exactly as when the
@@ -14,6 +14,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/boss_rush.h"
+#include "game/combat.h"
 #include "game/dungeon_director.h"
 #include "game/entity.h"
 #include "game/law_lock.h"
@@ -65,6 +66,8 @@ static void put_live(u8 x, u8 y, u8 tile, u8 attr) {
 static u8 plain_floor(u8 t) {
     return t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3;
 }
+
+u8 trap_pend_live;   // trap_hazards.h
 
 static u8 trap_hash(u8 salt) {
     u16 h = (u16)run_state.run_seed ^ (u16)(run_state.run_seed >> 16);
@@ -258,12 +261,25 @@ static void wall_paint(u8 i, u8 phase) {
     }
 }
 
-static void trap_wall_tick(void) {
-    u8 i;
+static u8 press_tick(u8 i);
+static u8 shears_tick(u8 i);
+
+// Returns 1 when a press came down on the hero and the hit is fatal.
+static u8 trap_wall_tick(void) {
+    u8 i, kind, fatal = 0;
+    // Presses and shears draw without waiting for VBlank (a few tiles a
+    // frame), so every one of them steps each frame.
+    for (i = 0; i < trap_wall_count; ++i) {
+        kind = trap_wall_state[i] & TRAP_KIND_MASK;
+        if (kind == TRAP_KIND_PRESS) fatal |= press_tick(i);
+        else if (kind == TRAP_KIND_SHEARS) shears_tick(i);
+        else if (kind == TRAP_KIND_PENDULUM) fatal |= trap_pendulum_tick(i);
+    }
     for (i = 0; i < trap_wall_count; ++i) {
         u8 phase = trap_wall_state[i] & 3;
         u8 limit = phase == 0 ? WALL_IDLE_FRAMES
             : phase == 1 ? WALL_WARN_FRAMES : WALL_OUT_FRAMES;
+        if (trap_wall_state[i] & TRAP_KIND_MASK) continue;
         if (++trap_wall_timer[i] < limit) continue;
         trap_wall_timer[i] = 0;
         phase = phase == 2 ? 0 : (u8)(phase + 1);
@@ -272,7 +288,383 @@ static void trap_wall_tick(void) {
         if (phase == 1) sfx_play(SFX_TICK);
         else if (phase == 2) sfx_play(SFX_HIT);
         // One repaint a frame keeps a ripple from stalling the loop.
-        return;
+        break;
+    }
+    return fatal;
+}
+
+// ---- Crusher presses (#1372) ----------------------------------------------
+// A 2x2 plate of grey cracked floor. On its beat the plate glows amber with
+// a click (longer than a dodge-dash), then the press slams down as a solid
+// 2x2 block, rests, and lifts. Feet caught under it lose a heart; anyone
+// else it brushes is shoved clear. It never lands on an enemy or a pickup:
+// it waits in its warning until the spot is clear.
+
+#define PRESS_UP_FRAMES   88
+#define PRESS_WARN_FRAMES 44
+#define PRESS_DOWN_FRAMES 40
+#define PRESS_WAIT_MAX    60   // extra warning frames while a body is under it
+#define PRESS_DAMAGE       2   // half hearts: one heart
+
+// Same window as a pit: the block always leaves a two-tile lane round it.
+static u8 press_site_ok(u8 x, u8 y) {
+    u8 k;
+    if (!pit_site_ok(x, y)) return 0;
+    for (k = 0; k < trap_wall_count; ++k) {
+        u8 ddx = trap_wall_x[k] > x ? (u8)(trap_wall_x[k] - x)
+            : (u8)(x - trap_wall_x[k]);
+        u8 ddy = trap_wall_y[k] > y ? (u8)(trap_wall_y[k] - y)
+            : (u8)(y - trap_wall_y[k]);
+        if ((u8)(ddx + ddy) < 6) return 0;
+    }
+    return 1;
+}
+
+static void press_paint(u8 i, u8 phase) {
+    u8 x = trap_wall_x[i], y = trap_wall_y[i];
+    u8 tile = phase == 2 ? BGT_PILLAR : BGT_FLOOR2;
+    u8 attr = phase == 1 ? BGPAL_CRACK : BGPAL_WALL;
+    put_live(x, y, tile, attr);
+    put_live((u8)(x + 1), y, tile, attr);
+    put_live(x, (u8)(y + 1), tile, attr);
+    put_live((u8)(x + 1), (u8)(y + 1), tile, attr);
+}
+
+static void place_presses(u8 want, u8 seed) {
+    u8 cols = (u8)((world_w - 6) >> 1);
+    u8 rows = (u8)((world_h - 6) >> 1);
+    u16 n, k, start;
+    u8 step;
+    if (world_w < 10 || world_h < 10) return;
+    n = (u16)cols * rows;
+    start = (u16)(seed % n);
+    step = (n % 7u) ? 7 : (n % 11u) ? 11 : 1;
+    for (k = 0; k < n && want && trap_wall_count < TRAP_WALL_MAX; ++k) {
+        u16 c = (u16)((start + k * step) % n);
+        u8 x = (u8)(4 + ((c % cols) << 1));
+        u8 y = (u8)(4 + ((c / cols) << 1));
+        u8 i;
+        if (!press_site_ok(x, y)) continue;
+        i = trap_wall_count++;
+        trap_wall_x[i] = x;
+        trap_wall_y[i] = y;
+        // Phase 3 asks the first frame to tint the plate (the room is not
+        // on screen yet).
+        trap_wall_state[i] = TRAP_KIND_PRESS | 3;
+        // Presses in one room slam on a staggered beat.
+        trap_wall_timer[i] = (u8)(want * 26u);
+        set_raw(x, y, BGT_FLOOR2);
+        set_raw((u8)(x + 1), y, BGT_FLOOR2);
+        set_raw(x, (u8)(y + 1), BGT_FLOOR2);
+        set_raw((u8)(x + 1), (u8)(y + 1), BGT_FLOOR2);
+        want--;
+    }
+}
+
+// Where to put a hero the press is landing on: the nearest clear spot just
+// off one of the block's four sides. 0 when there is none.
+static u8 press_eject(i16 bx, i16 by, ppos_t *ox, ppos_t *oy) {
+    i16 cand_x[4], cand_y[4];
+    u16 dist[4];
+    u8 i, j, best;
+    i16 px = (i16)player.x, py = (i16)player.y;
+    cand_x[0] = bx - 14; cand_y[0] = py;          // left
+    cand_x[1] = bx + 14; cand_y[1] = py;          // right
+    cand_x[2] = px;      cand_y[2] = by - 16;     // above
+    cand_x[3] = px;      cand_y[3] = by + 16;     // below
+    for (i = 0; i < 4; ++i) {
+        i16 dx = cand_x[i] - px, dy = cand_y[i] - py;
+        dist[i] = (u16)((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy));
+    }
+    for (j = 0; j < 4; ++j) {
+        best = 0xFF;
+        for (i = 0; i < 4; ++i)
+            if (dist[i] != 0xFFFF && (best == 0xFF || dist[i] < dist[best]))
+                best = i;
+        if (best == 0xFF) break;
+        dist[best] = 0xFFFF;
+        if (cand_x[best] < 0 || cand_y[best] < 0) continue;
+        if (room_tile_at_px(cand_x[best] + 8, cand_y[best] + 12) == BGT_PIT)
+            continue;
+        if (room_player_position_clear(cand_x[best], cand_y[best])) {
+            *ox = (ppos_t)cand_x[best];
+            *oy = (ppos_t)cand_y[best];
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// The press lands. Returns 0 when it cannot (a body under it, or a hero it
+// could not shove clear), 1 when it is down, 3 when it is down and the hit
+// killed the hero.
+static u8 press_slam(u8 i) {
+    u8 x = trap_wall_x[i], y = trap_wall_y[i];
+    i16 bx = (i16)x << 3, by = (i16)y << 3;
+    i16 px = (i16)player.x, py = (i16)player.y;
+    ppos_t ex = 0, ey = 0;
+    u8 hero_under, crushed;
+    if (body_near(x, y, (u8)(x + 1), (u8)(y + 1))) return 0;
+    // The hero's collision body is x+2..x+13, y..y+15.
+    hero_under = px + 13 >= bx && px + 2 < bx + 16
+        && py + 15 >= by && py < by + 16;
+    crushed = hero_under && px + 8 >= bx && px + 8 < bx + 16
+        && py + 12 >= by && py + 12 < by + 16;
+    if (hero_under && !press_eject(bx, by, &ex, &ey)) return 0;
+    press_paint(i, 2);
+    sfx_play(SFX_HIT);
+    room_shake(1, 4);
+    if (!hero_under) return 1;
+    player.x = ex;
+    player.y = ey;
+    trap_safe_x = ex;
+    trap_safe_y = ey;
+    if (!crushed || player.iframes) return 1;
+    g_hitstop = 2;
+    room_shake(2, 10);
+    sfx_play(SFX_HURT);
+    if (player.hp > PRESS_DAMAGE) {
+        player.hp = (u8)(player.hp - PRESS_DAMAGE);
+        player.iframes = 60;
+        hud_redraw_hp();
+        return 1;
+    }
+    player.hp = 0;
+    if (pickup_try_phoenix_revive()) {
+        if (player.iframes < 120) player.iframes = 120;
+        return 1;
+    }
+    return 3;
+}
+
+static u8 press_tick(u8 i) {
+    u8 state = trap_wall_state[i];
+    u8 phase = state & 3;
+    u8 t = ++trap_wall_timer[i];
+    if (phase == 3) {
+        press_paint(i, 0);
+        trap_wall_state[i] = (u8)(state & ~3);
+        return 0;
+    }
+    if (phase == 0) {
+        if (t < PRESS_UP_FRAMES) return 0;
+        phase = 1;
+        press_paint(i, 1);
+        sfx_play(SFX_TICK);
+    } else if (phase == 1) {
+        u8 r;
+        if (t < PRESS_WARN_FRAMES) return 0;
+        r = press_slam(i);
+        if (!r) {
+            // Something is under it: keep warning, then give the beat up.
+            if (t < (u8)(PRESS_WARN_FRAMES + PRESS_WAIT_MAX)) return 0;
+            phase = 0;
+            press_paint(i, 0);
+        } else {
+            phase = 2;
+            trap_wall_timer[i] = 0;
+            trap_wall_state[i] = (u8)((state & ~3) | phase);
+            return (u8)(r >> 1);
+        }
+    } else {
+        if (t < PRESS_DOWN_FRAMES) return 0;
+        phase = 0;
+        press_paint(i, 0);
+    }
+    trap_wall_timer[i] = 0;
+    trap_wall_state[i] = (u8)((state & ~3) | phase);
+    return 0;
+}
+
+// ---- Door shears (#1373) --------------------------------------------------
+// A solid 2x2 housing sits beside a doorway's lane, two and three tiles in
+// from the door. Stepping into the lane sets it off once: the housing
+// glints amber with a click, then a 2x2 bed of blade spikes runs across the
+// lane at a tile a frame, holds on the far side, and creeps back. While it
+// holds, creeps back and rests, the lane is safe: bait it, then walk through.
+
+#define SHEAR_WARN_FRAMES 14
+#define SHEAR_RUN          8   // tiles the blade travels
+#define SHEAR_HOLD_FRAMES 20
+#define SHEAR_BACK_STEP    4   // frames per tile on the way back
+#define SHEAR_REST_FRAMES 70
+
+// Cell a (0 = the housing's anchor column/row along the run, increasing
+// along the run) and k (0 or 1 across it) of shears slot i.
+static u8 shear_cx(u8 i, i8 a, i8 k) {
+    u8 dir = (trap_wall_state[i] >> 2) & 3;
+    return (u8)((i8)trap_wall_x[i] + in_dx[dir] * a + face_dx[dir] * k);
+}
+static u8 shear_cy(u8 i, i8 a, i8 k) {
+    u8 dir = (trap_wall_state[i] >> 2) & 3;
+    return (u8)((i8)trap_wall_y[i] + in_dy[dir] * a + face_dy[dir] * k);
+}
+
+// Draws the run cells from..to (inclusive) with the blade at offset o:
+// the housing at rest, spikes out on the floor, floor elsewhere.
+static void shear_draw(u8 i, u8 from, u8 to, u8 o, u8 attr_rest) {
+    u8 a, k;
+    for (a = from; a <= to; ++a)
+        for (k = 0; k < 2; ++k) {
+            u8 cx = shear_cx(i, (i8)a, (i8)k), cy = shear_cy(i, (i8)a, (i8)k);
+            if (a == o || a == (u8)(o + 1)) {
+                if (o == 0) put_live(cx, cy, BGT_ARROW_TRAP, attr_rest);
+                else put_live(cx, cy, BGT_SPIKES, BGPAL_CRACK);
+            } else {
+                put_live(cx, cy, BGT_FLOOR, BGPAL_FLOOR);
+            }
+        }
+}
+
+static u8 shear_offset(u8 phase, u8 t) {
+    if (phase == 2) return t > SHEAR_RUN ? SHEAR_RUN : t;
+    if (phase == 3) {
+        u8 back = (u8)(t / SHEAR_BACK_STEP);
+        return back >= SHEAR_RUN ? 0 : (u8)(SHEAR_RUN - back);
+    }
+    return 0;
+}
+
+// The doorway lane: the door's two cells across, one to six tiles in.
+static u8 hero_in_lane(u8 i) {
+    u8 hx = (u8)((player.x + 8) >> 3);
+    u8 hy = (u8)((player.y + 12) >> 3);
+    u8 dir = (trap_wall_state[i] >> 2) & 3;
+    // The lane crosses the run at its cells 4 and 5 (the door's two cells),
+    // and runs inward across k from the border.
+    i8 a, k;
+    if (dir < 2) {   // run along y: the door is on the left or right edge
+        a = (i8)((i8)hy - (i8)trap_wall_y[i]);
+        if (dir == 1) a = (i8)-a;
+        k = (i8)((i8)hx - (i8)trap_wall_x[i]);
+        if (trap_wall_x[i] > 4) k = (i8)(1 - k);   // right edge: mirror
+    } else {
+        a = (i8)((i8)hx - (i8)trap_wall_x[i]);
+        if (dir == 3) a = (i8)-a;
+        k = (i8)((i8)hy - (i8)trap_wall_y[i]);
+        if (trap_wall_y[i] > 4) k = (i8)(1 - k);   // bottom edge: mirror
+    }
+    // k = -1 is the row between door and run; k 2..4 the approach inside.
+    return a >= 3 && a <= 6 && k >= -1 && k <= 4;
+}
+
+static u8 shears_tick(u8 i) {
+    u8 state = trap_wall_state[i];
+    u8 phase = state & 3;
+    u8 in_lane = hero_in_lane(i);
+    u8 was = state & TRAP_IN_LANE;
+    u8 t = trap_wall_timer[i];
+    u8 o_old = shear_offset(phase, t), o_new;
+    state = (u8)(in_lane ? (state | TRAP_IN_LANE) : (state & ~TRAP_IN_LANE));
+    if (t != 0xFF) t++;
+    if (phase == 0) {
+        if (t >= SHEAR_REST_FRAMES && in_lane && !was) {
+            phase = 1;
+            t = 0;
+            shear_draw(i, 0, 1, 0, BGPAL_CRACK);
+            sfx_play(SFX_TICK);
+        }
+    } else if (phase == 1) {
+        if (t >= SHEAR_WARN_FRAMES) {
+            phase = 2;
+            t = 0;
+            sfx_play(SFX_DASH);
+        }
+    } else if (phase == 2) {
+        if (t >= (u8)(SHEAR_RUN + SHEAR_HOLD_FRAMES)) {
+            phase = 3;
+            t = 0;
+        }
+    } else if (shear_offset(3, t) == 0) {
+        phase = 0;
+        t = 0;
+        shear_draw(i, 0, 2, 0, BGPAL_WALL);
+        o_old = 0;
+    }
+    o_new = shear_offset(phase, t);
+    if (o_new != o_old) {
+        u8 lo = o_new < o_old ? o_new : o_old;
+        u8 hi = (u8)((o_new > o_old ? o_new : o_old) + 1);
+        shear_draw(i, lo, hi, o_new, BGPAL_WALL);
+    }
+    trap_wall_timer[i] = t;
+    trap_wall_state[i] = (u8)((state & ~3) | phase);
+    return 0;
+}
+
+// Run cells a = -1..SHEAR_RUN+2 by k = -1..2 must be plain floor: the
+// blade's whole path, a floor ring round it, and nothing else's trap.
+static u8 shear_site_ok(u8 i) {
+    i8 a, k;
+    for (a = -1; a <= SHEAR_RUN + 2; ++a)
+        for (k = -1; k <= 2; ++k) {
+            u8 cx = shear_cx(i, a, k), cy = shear_cy(i, a, k);
+            if (cx >= world_w || cy >= world_h) return 0;
+            if (!plain_floor(tile_at(cx, cy)) || law_cell(cx, cy)) return 0;
+        }
+    return !body_near(shear_cx(i, 0, 0) < shear_cx(i, 1, 1)
+            ? shear_cx(i, 0, 0) : shear_cx(i, 1, 1),
+        shear_cy(i, 0, 0) < shear_cy(i, 1, 1)
+            ? shear_cy(i, 0, 0) : shear_cy(i, 1, 1),
+        shear_cx(i, 0, 0) > shear_cx(i, 1, 1)
+            ? shear_cx(i, 0, 0) : shear_cx(i, 1, 1),
+        shear_cy(i, 0, 0) > shear_cy(i, 1, 1)
+            ? shear_cy(i, 0, 0) : shear_cy(i, 1, 1));
+}
+
+// Try a housing for the door whose first cell is (dx, dy) on the border
+// edge `edge` (0 top, 1 bottom, 2 left, 3 right), on side `side` of the
+// lane. Takes the next free slot on success.
+static u8 try_shears(u8 dx, u8 dy, u8 edge, u8 side) {
+    u8 i = trap_wall_count, ax, ay, dir;
+    if (edge < 2) {
+        // Door across the top or bottom: the blade runs along x on rows
+        // two and three in from the border.
+        ay = edge == 0 ? 2 : (u8)(world_h - 4);
+        if (side == 0) { ax = (u8)(dx - 4); dir = 2; }
+        else { ax = (u8)(dx + 5); dir = 3; }
+        if (dx < 6 || (u8)(dx + 7) >= world_w) return 0;
+    } else {
+        ax = edge == 2 ? 2 : (u8)(world_w - 4);
+        if (side == 0) { ay = (u8)(dy - 4); dir = 0; }
+        else { ay = (u8)(dy + 5); dir = 1; }
+        if (dy < 6 || (u8)(dy + 7) >= world_h) return 0;
+    }
+    trap_wall_x[i] = ax;
+    trap_wall_y[i] = ay;
+    trap_wall_state[i] = (u8)(TRAP_KIND_SHEARS | (dir << 2));
+    if (!shear_site_ok(i)) return 0;
+    trap_wall_timer[i] = SHEAR_REST_FRAMES;
+    if (hero_in_lane(i)) trap_wall_state[i] |= TRAP_IN_LANE;
+    set_raw(shear_cx(i, 0, 0), shear_cy(i, 0, 0), BGT_ARROW_TRAP);
+    set_raw(shear_cx(i, 0, 1), shear_cy(i, 0, 1), BGT_ARROW_TRAP);
+    set_raw(shear_cx(i, 1, 0), shear_cy(i, 1, 0), BGT_ARROW_TRAP);
+    set_raw(shear_cx(i, 1, 1), shear_cy(i, 1, 1), BGT_ARROW_TRAP);
+    trap_wall_count++;
+    return 1;
+}
+
+// Doors are two-cell runs of BGT_DOOR on the border. Never the door the
+// hero just came through (nor any within eight tiles of the hero).
+static void place_shears(u8 want, u8 seed) {
+    u8 edge, p, len, n;
+    for (n = 0; n < 4 && want && trap_wall_count < TRAP_WALL_MAX; ++n) {
+        edge = (u8)((seed + n) & 3);
+        len = edge < 2 ? world_w : world_h;
+        for (p = 1; (u8)(p + 1) < len; ++p) {
+            u8 dx, dy;
+            if (edge < 2) { dx = p; dy = edge == 0 ? 0 : (u8)(world_h - 1); }
+            else { dy = p; dx = edge == 2 ? 0 : (u8)(world_w - 1); }
+            if (tile_at(dx, dy) != BGT_DOOR) continue;
+            if (edge < 2 ? tile_at((u8)(dx - 1), dy) == BGT_DOOR
+                : tile_at(dx, (u8)(dy - 1)) == BGT_DOOR) continue;
+            if (near_hero(dx, dy, 9)) continue;
+            if (try_shears(dx, dy, edge, (u8)((seed >> 3) & 1))
+                || try_shears(dx, dy, edge, (u8)(((seed >> 3) & 1) ^ 1))) {
+                want--;
+                break;
+            }
+        }
     }
 }
 
@@ -379,11 +771,14 @@ static u8 traps_allowed(void) {
 }
 
 void trap_prepare_room(void) BANKED {
-    u8 r, stage, pits = 0, walls = 0, sentries = 0;
+    u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0, pend = 0;
+    u8 sentries = 0;
+    trap_pend_live = 0;   // every room build, boss rooms included
+    entity_oam_top = 40;
     // The sentry count is its own byte, so it is dropped in every room.
     trap_sentry_count = 0;
     // A boss room never has traps, and its arena camera and Colossus parts
-    // share the trap bytes (spawn_reach.h): write nothing there.
+    // share the trap bytes (spawn_reach.h): write nothing else there.
     if (procgen_current_room_is_boss) return;
     trap_pit_count = trap_wall_count = 0;
     TRAP_S->fall_grace = 0;
@@ -406,6 +801,20 @@ void trap_prepare_room(void) BANKED {
             if (!walls) walls = 2;
         }
     }
+    // The timed hazards roll on their own (#1371), so the pit and wall
+    // rooms above stay as they were. Presses: a room in four from Verdant
+    // Hollow, two or three of them later. Door shears: a room in four from
+    // Ember Depths, both sides of the room from Shadow Keep. They share the
+    // four wall slots, which wall spikes fill first.
+    r = trap_hash(3);
+    if ((r & 3) == 0) presses = (u8)(1 + (stage >= 4) + (stage >= 7));
+    if (stage >= 2 && (r & 0x30) == 0x10) shears = (u8)(1 + (stage >= 6));
+    // A pendulum blade (#1375): a room in four from Frost Vault, one at
+    // most, after the other traps, in a slot they left free. Never beside
+    // the new monsters (their art and specialists share its tiles and OAM).
+    r = trap_hash(6);
+    // Not in a mini-boss room: the late mini-boss ring draws up to OAM 34.
+    if (stage >= 3 && (r & 3) == 1 && !run_state_is_miniboss()) pend = 1;
     // Glare Sentries (#1377), rolled apart from the pits and spikes: from
     // Ember Depths on, three rooms in five roll one (two in one of those
     // three from the Golden Temple on); the room rules and open floor leave
@@ -417,13 +826,17 @@ void trap_prepare_room(void) BANKED {
         u8 s = (u8)(trap_hash(8) % 5);
         if (s < 3) sentries = (u8)(1 + (stage >= 6 && s == 0));
     }
-    if (!(u8)(pits | walls | sentries)) return;
+    if (!(u8)(pits | walls | presses | shears | pend | sentries)) return;
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
     if (pits) place_pits(pits, trap_hash(1));
     if (walls) place_walls(walls, trap_hash(2));
+    if (shears) place_shears(shears, trap_hash(4));
+    if (presses) place_presses(presses, trap_hash(5));
+    // Sentry domes are tiles, so the pendulum's floor test steers clear.
     if (sentries) place_sentries(sentries, trap_hash(9));
+    if (pend) trap_pendulum_place(trap_hash(7));
 }
 
 // ---- Falling -------------------------------------------------------------------
@@ -477,9 +890,11 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     if (run_state.world_mode) {
         trap_pit_count = trap_wall_count = 0;
         trap_sentry_count = 0;
+        trap_pend_live = 0;
+        entity_oam_top = 40;
         return 0;
     }
-    if (trap_wall_count) trap_wall_tick();
+    if (trap_wall_count && trap_wall_tick()) return 1;
     if (trap_sentry_count) trap_sentry_tick();
     if (feet_tile == BGT_PIT) {
         if (!TRAP_S->fall_grace) return trap_pit_fall();
@@ -500,9 +915,13 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
     for (i = 0; i < 32; ++i) {
         u8 p = (u8)((i + rotate) & 31);
-        if (tiles[p] == BGT_PIT)
+        u8 t = tiles[p];
+        if (t == BGT_PIT)
             attrs[p] = column ? TRAP_PIT_ATTR(line, i)
                               : TRAP_PIT_ATTR(i, line);
+        // The Rift Sink's seal (trap_sink.c, #1380): four plain tiles.
+        else if ((u8)(t - BGT_SINK) < BGT_SINK_COUNT)
+            attrs[p] = BGA_SINK;
     }
     // Sentry domes: only inside a dome's own 2x2, so tile 8 anywhere else
     // (a price tag's blank) keeps its own attribute.
@@ -517,4 +936,16 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
                 attrs[p] = column ? SENTRY_ATTR(line, k) : SENTRY_ATTR(k, line);
         }
     }
+}
+
+// ---- Shared with the timed floor hazards (trap_magma.c, #1374) -------------
+
+// The same room exclusions and seed as pits and wall traps, so every hazard
+// in the family stays out of the same rooms and rebuilds the same way.
+u8 trap_room_allowed(void) BANKED {
+    return traps_allowed();
+}
+
+u8 trap_seed(u8 salt) BANKED {
+    return trap_hash(salt);
 }

@@ -371,6 +371,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_mire_roots.py
 	$(PYBOY_RUN) scripts/test_colossal_reaper.py
 	uv run --quiet --with pillow python scripts/gen_caster_fx_art.py --check
+	uv run --quiet --with pillow python scripts/gen_pendulum_art.py --check
+	uv run --quiet --with pillow python scripts/gen_rift_sink_art.py --check
 	python3 scripts/gen_solmar_art.py --check
 	python3 scripts/gen_sentry_art.py --check
 	$(PYBOY_RUN) scripts/test_trap_sentry.py
@@ -486,6 +488,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_miniboss_spawn_reach.py
 	uv run --quiet --with pyboy python scripts/test_riftwild_guard_spawn.py
 	$(PYBOY_RUN) scripts/test_trap_boss_unstick.py
+	$(PYBOY_RUN) scripts/test_trap_rift_sink.py
 	bash scripts/test_rift_sigil_pathing.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_sigil_sanctuary_return.sh $(BINDIR)/$(PROJECT).gbc
 	bash scripts/test_picsean_victory_replay.sh $(BINDIR)/$(PROJECT).gbc

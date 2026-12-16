@@ -65,6 +65,8 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/powerup.h"
 #include "game/run_state.h"
 #include "game/trap_hazards.h"
+#include "game/trap_magma.h"
+#include "game/trap_sink.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
 #include "game/riftwild_secret.h"
@@ -1235,6 +1237,7 @@ void room_enter(void) {
 }
 
 void room_exit(void) {
+    palette_bg_lock = 0;   // the Hexa sanctum's palettes (#1300 step 4)
     OBJ_HIDE();
     hud_hide();
     // Settle any in-flight shake so the next screen isn't skewed
@@ -1258,6 +1261,8 @@ static u8 room_aim_from_step(i8 dx, i8 dy) {
 
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
+    trap_pend_live = 0;   // the foyer build skips trap_prepare_room (#1375)
+    entity_oam_top = 40;
     lcd_veil_up();
     room_respawn_bypass = 1;
     procgen_generate_current_room();
@@ -1269,6 +1274,9 @@ static screen_id_t room_apply_foyer_warp(void) {
     secret_door_x = secret_door_y = 0xFF;
     secret_door_x2 = secret_door_y2 = 0xFF;
     puzzle_prepare_room_role();
+    // The foyer never has a Rift Sink; drop the seal of the room the Hand
+    // pulled the hero out of (#1380).
+    trap_sink.x = 0;
     room_draw_tilemap();
     place_player_sprite();
     hud_redraw_all();
@@ -2199,6 +2207,18 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         if (!procgen_current_room_is_boss
             && (u8)(trap_pit_count | trap_wall_count | trap_sentry_count)
             && trap_room_tick(feet_tile)) {
+            room_start_death();
+            return SCREEN_SELF;
+        }
+        // Magma swells (trap_magma.c, #1374): the same one-byte test.
+        if (!procgen_current_room_is_boss && magma_count
+            && trap_magma_tick(feet_tile)) {
+            room_start_death();
+            return SCREEN_SELF;
+        }
+        // The Rift Sink (trap_sink.c, #1380): its own WRAM byte, cleared
+        // on every room build, so one test covers every room.
+        if (trap_sink.x && trap_sink_tick()) {
             room_start_death();
             return SCREEN_SELF;
         }

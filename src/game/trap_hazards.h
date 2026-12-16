@@ -1,4 +1,5 @@
-// Room traps: pits you can walk into and spikes that poke out of walls.
+// Room traps: pits you can walk into, spikes that poke out of walls,
+// crusher presses that slam down on a beat and blade shears by doorways.
 #ifndef QUINTRA_GAME_TRAP_HAZARDS_H
 #define QUINTRA_GAME_TRAP_HAZARDS_H
 
@@ -9,12 +10,21 @@
 
 // Pits are 2x2 holes. Their top-left tile sits on an even column and row,
 // so one quarter tile drawn with CGB X/Y flips makes the whole rimmed hole.
-// The quarter lives in VRAM bank 1 (0x08, see BGT_PIT).
-#define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_FLOOR | 0x08u \
+// The quarter lives in VRAM bank 1 (0x08, see BGT_PIT) and wears the amber
+// danger palette that spikes use, so a deadly pit never reads as a
+// Riftwild hook gap (a plain black hole).
+#define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_CRACK | 0x08u \
     | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
 
 #define TRAP_PIT_MAX  3
 #define TRAP_WALL_MAX 4
+
+#define TRAP_KIND_WALL   0x00
+#define TRAP_KIND_PRESS  0x10
+#define TRAP_KIND_SHEARS 0x20
+#define TRAP_KIND_PENDULUM 0x30
+#define TRAP_KIND_MASK   0x30
+#define TRAP_IN_LANE     0x40
 
 // WRAM is full, so the trap state borrows reach_queue bytes 642..666
 // (spawn_reach.h lists every borrower). The flood never queues past byte
@@ -28,6 +38,18 @@
 // _reach_queue + TRAP_SCRATCH_OFS): the last spot the hero stood on solid
 // ground, counts, each wall trap's site, and its state byte, the facing in
 // bits 2..3 and the phase in bits 0..1 (0 idle, 1 warning, 2 spikes out).
+// The wall slots also hold the timed hazards (#1371): bits 4..5 are the
+// kind (TRAP_KIND_*). A crusher press (#1372) keeps its 2x2 footprint's
+// top-left in wall_x/y, phases 0 up, 1 warning, 2 down. Door shears (#1373)
+// keep the blade housing's anchor in wall_x/y and their run direction in
+// bits 2..3 (in_dx/in_dy order: down, up, right, left); phases 0 resting
+// (armed once the timer passes the rest), 1 warning, 2 run out and hold,
+// 3 drawing back; bit 6 remembers that the hero stood in the doorway lane
+// last frame, so only stepping into the lane sets them off. A pendulum
+// blade (#1375) keeps its pivot tile in wall_x/y (the swing's centre is the
+// pivot tile's bottom-right corner), its axis in bit 2 (0: the blade swings
+// along y, across an east-west lane; 1: along x), and its beat in
+// wall_timer (0..PEND_PERIOD-1); trap_pend_live is its slot + 1, or 0.
 typedef struct {
     ppos_t safe_x, safe_y;
     u8 pit_count;
@@ -70,10 +92,48 @@ u8 trap_room_tick(u8 feet_tile) BANKED;
     && (u8)(trap_pit_count | trap_sentry_count))
 // tiles/attrs: one hardware BG line (32 cells, rotated by the BG origin).
 // `line` is that row's logical y, or the column's logical x when `column`.
+// It also gives the Rift Sink's seal tiles their attribute (trap_sink.h's
+// TRAP_FLOOR_ATTRS_LIVE runs it while a room has pits or a seal).
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
+
+// The pendulum (#1375) owns OAM 34..39: the pivot, the 2x2 head and a chain
+// link, drawn from its tick before the entity pass. While one is live
+// entity_oam_top (entity.h) is 34, so the entity pass and the line cap stop
+// below it. trap_pend_live is the pendulum's wall slot + 1, or 0: a plain
+// WRAM byte, cleared with entity_oam_top on every room build, boss rooms
+// included, so a boss room pays nothing per frame (#1257's frame budget).
+#define PEND_OAM_LO 34
+extern u8 trap_pend_live;
+// trap_pendulum.c (bank 48): placed last in trap_prepare_room, in a free
+// wall slot; stepped and drawn by trap_wall_tick (returns 1 on a fatal hit).
+void trap_pendulum_place(u8 seed) BANKED;
+u8 trap_pendulum_tick(u8 i) BANKED;
 
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \
     || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_HOOK)))
+
+// For the timed floor hazards (trap_magma.c, #1374): #1152's room
+// exclusions (traps_allowed) and its run-seed hash (trap_hash).
+u8 trap_room_allowed(void) BANKED;
+u8 trap_seed(u8 salt) BANKED;
+// trap_hash / trap_seed salts, one per independent roll, so no two hazards
+// draw the same value from one room. Keep this list the single source:
+//   0..2   room trap roll, pits, wall spikes (#1152)
+//   3..5   crusher/shear roll, door shears, crusher presses (#1384)
+//   6..7   pendulum blades (#1375)
+//   8..9   Glare Sentry roll and placement (#1377)
+//   10..11 drift lanes (#1381)
+//   12..13 Rift Sink roll and placement (below, #1380)
+//   14..15 pit fields (#1379)
+//   16..19 the timed floor hazards below
+//   20..21 fault lines (#1382), 22..23 pivot floors, 26..27 thorns;
+//   24..25 free. #1371 keeps the same list.
+#define TRAP_SALT_MAGMA_ROLL   16   // trap_magma.c (#1374)
+#define TRAP_SALT_MAGMA_PLACE  17
+#define TRAP_SALT_WHEEL_ROLL   18   // trap_wheel.c (#1376)
+#define TRAP_SALT_WHEEL_PLACE  19
+#define TRAP_SALT_SINK_ROLL    12   // trap_sink.c (#1380)
+#define TRAP_SALT_SINK_PLACE   13
 
 #endif

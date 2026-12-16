@@ -47,14 +47,18 @@ from test_boss_identity import EN, PL, addr, enter_boss  # noqa: E402
 CARRY = addr("_colossus_soak_carry")
 SOAK_OFF = 0xFF
 SHOT_DAMAGE = 8
-HP_PCT = {4: 114, 5: 102}                       # stage index -> Normal HP
+# #1369: at 120% an 8-damage shot (7 raw) costs an 8-HP hero all of it,
+# and the measurement dies on GAMEOVER. A smaller shot still reads the
+# share exactly through the carry.
+STAGE_SHOT_DAMAGE = {6: 4}
+HP_PCT = {4: 114, 5: 102, 6: 230, 8: 55}       # stage index -> Normal HP (#1369: 7, 9)
 MIRE_PCT = 80                                      # #1049, Normal Picsean
 CLASS_PCT = {0: (50, 50, 29, 50, 37),            # #1095: Corvin 80% of 37
              1: (27, 27, 13, 16, 20),            # stage index -> per class_id
              3: (60, 60, 42, 51, 38),            # #1095: Corvin 95%, Vespine 85% of 45
              4: (40, 36, 30, 40 * MIRE_PCT // 100, 30),   # #1095: Sauran 90%; #1354: 40
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
-             6: (68, 68, 43, 47, 51),             # #1080: Corvin 85% of 51, Picsean 70%
+             6: (120, 120, 76, 84, 90),           # #1080: Corvin 85% of 3/4, Picsean 70%; #1369: 120
              8: (100, 75, 75, 100, 75)}           # #1260: Sauran's 3/4 at the Void Lord
 EASY_CLASS_PCT = {0: {2: 29},                     # #1095: Easy takes the same share
                   3: {2: 42, 4: 38},
@@ -62,9 +66,13 @@ EASY_CLASS_PCT = {0: {2: 29},                     # #1095: Easy takes the same s
                   5: {4: 24},                     # #1079/#1080: Easy takes the same share
                   6: {2: 43, 3: 47},
                   8: {1: 75}}                     # #1260
+# #1369: Easy (and Boss Rush) keep the stage-7 Sun Golem's old 68 family.
+OLD_CLASS_PCT = {6: (68, 68, 43, 47, 51)}
+EASY_HP = {6: 92, 8: 44}                        # 230 x 0.40, 220 x 0.20 (#202)
+RUSH_STATE, RUSH_LIVE = addr("_rush_state"), 1
 RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
-HIT_PCT = {0: 50, 1: 27, 2: 25, 3: 60, 4: 40, 5: 42, 6: 68, 7: 100, 8: 100}
+HIT_PCT = {0: 50, 1: 27, 2: 25, 3: 60, 4: 40, 5: 42, 6: 120, 7: 100, 8: 100}
 
 
 def put_fix8(pb, address, pixels):
@@ -104,7 +112,7 @@ def hit_once(pb, carry):
     mem[shot + 14] = 1
     mem[shot + 16] = 20
     mem[shot + 25] = 0x77
-    mem[shot + 26] = SHOT_DAMAGE
+    mem[shot + 26] = STAGE_SHOT_DAMAGE.get(mem[RUN_STATE + RS_BOSSES], SHOT_DAMAGE)
     for _ in range(30):
         clear_other_shots(mem, shot)
         pb.tick()
@@ -171,8 +179,8 @@ def main():
                     bad.append(f"stage {stage + 1} class {cls} share {pct:g}% != {want}%")
             # Easy: one half-heart, then the hero's own share of it.
             assert pb.memory[RUN_STATE + RS_BOSSES] == stage, "run_state layout moved"
-            want = CLASS_PCT.get(stage, ())[pb.memory[PL]] \
-                if stage in CLASS_PCT else HIT_PCT[stage]
+            family = OLD_CLASS_PCT.get(stage, CLASS_PCT.get(stage))
+            want = family[pb.memory[PL]] if family else HIT_PCT[stage]
             home = pb.memory[RUN_STATE + RS_DIFFICULTY]
             pb.memory[RUN_STATE + RS_DIFFICULTY] = EASY
             raw, lost, carry = measure(pb)
@@ -184,6 +192,18 @@ def main():
                   f"{'ok' if ok else 'FAIL'}")
             if not ok:
                 bad.append(f"stage {stage + 1} Easy raw {raw} share {pct:g}% != {want}%")
+            # Boss Rush on Normal keeps the old share too (#1369): its own
+            # HP shares were tuned on the old fight.
+            if stage in OLD_CLASS_PCT:
+                pb.memory[RUSH_STATE] = RUSH_LIVE
+                raw, lost, carry = measure(pb)
+                pb.memory[RUSH_STATE] = 0
+                pct = (100 * lost + carry) / raw
+                ok = pct == want
+                print(f"[colossus-relief] stage {stage + 1} Rush raw {raw} -> lost {lost} "
+                      f"carry {carry}: {pct:g}% (want {want}%) {'ok' if ok else 'FAIL'}")
+                if not ok:
+                    bad.append(f"stage {stage + 1} Rush share {pct:g}% != {want}%")
             # Per-hero Easy shares, where a Normal-only entry must not reach.
             for cls, want in EASY_CLASS_PCT.get(stage, {}).items():
                 home_cls = pb.memory[PL]
@@ -201,10 +221,21 @@ def main():
                     bad.append(f"stage {stage + 1} Easy class {cls} share {pct:g}% != {want}%")
         finally:
             pb.stop(save=False)
+    for stage, want in EASY_HP.items():
+        pb, boss = enter_boss(stage, keep_open=True, easy=True)
+        try:
+            hp = pb.memory[boss + 14]
+        finally:
+            pb.stop(save=False)
+        ok = hp == want
+        print(f"[colossus-relief] stage {stage + 1} Easy HP {hp} (want {want}) "
+              f"{'ok' if ok else 'FAIL'}")
+        if not ok:
+            bad.append(f"stage {stage + 1} Easy HP {hp} != {want}")
     if bad:
         print(f"[colossus-relief] FAIL {bad}")
         return 1
-    print("[colossus-relief] PASS Normal relief: stage 5/6 HP and stage 1-9 hit shares,"
+    print("[colossus-relief] PASS Normal relief: stage 5/6/7/9 HP and stage 1-9 hit shares,"
           " stage-1/2/4/5/6/7/9 per hero, Easy takes the same share of its half-heart")
     return 0
 

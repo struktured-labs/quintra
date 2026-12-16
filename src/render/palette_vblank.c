@@ -90,8 +90,10 @@ static const u8 cs_row_easy[20] = {
 static const u8 cs_row_prompt[20] = {
     0, G, 0, L, L, L, L, L, L, 0, 0, 0, G, 0, L, L, L, L, 0, 0 };
 
+// Row 2 is Solmar's (#1302): class_select_attr_prepare builds it in
+// borrowed scratch, so the job copies it with no branch of its own.
 static const u8 *const cs_rows[18] = {
-    cs_row_zero, cs_row_title, cs_row_zero,
+    cs_row_zero, cs_row_title, (const u8 *)&reach_queue[98],   // byte 196
     cs_row_zero, cs_row_zero, cs_row_zero, cs_row_zero, cs_row_zero,
     cs_row_epithet, cs_row_role, cs_row_ab, cs_row_ab, cs_row_trait,
     cs_row_immune, 0, cs_row_vow, 0, cs_row_prompt,
