@@ -34,6 +34,10 @@ SEED = 0xCAFE1234
 EMBER_ROOM = (2, 0x1374BEEF, 2)   # Ember Depths: two swells
 KEEP_ROOM = (5, 0x1374BEEF, 10)   # Shadow Keep: a 4x4 pool
 FROST_ROOM = (3, SEED, 2)         # Frost Vault never has swells
+# The post-win descent's Frost Vault (bosses_beaten 12) on a Void Sanctum
+# layout. Before the theme check, this cell got two swells: the stage clamp
+# reads 12 as 8.
+DESCENT_FROST = (8, 0x1374BEEF, 11, 12)
 
 sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
 out = Path("builds") / f"trap-magma-{sha[:8]}"
@@ -240,13 +244,22 @@ def later_stage_and_never():
         assert pb.memory[COUNT] == 0
     generated_room(FROST_ROOM[0], seed=FROST_ROOM[1], local_room=FROST_ROOM[2], probe=frost)
 
+    def descent(pb, addrs):
+        pb.memory[addrs["_run_state"] + 11] = DESCENT_FROST[3]   # bosses_beaten
+
+    def descent_frost(pb, _tiles):
+        records.append(dict(case="descent-frost", count=pb.memory[COUNT]))
+        assert pb.memory[COUNT] == 0, "swells in the post-win descent's Frost Vault"
+    generated_room(DESCENT_FROST[0], seed=DESCENT_FROST[1], local_room=DESCENT_FROST[2],
+                   probe=descent_frost, pre_cross=descent)
+
 
 try:
     placement()
     beat_and_burn()
     later_stage_and_never()
     print("[trap-magma] PASS swells place clear of doors and spawns, glow before "
-          "they melt, burn a heart, sink back on the beat; none in Frost Vault")
+          "they melt, burn a heart, sink back on the beat; none in Frost Vault, descent included")
 finally:
     (out / "capture.json").write_text(json.dumps(
         dict(rom_sha256=sha, records=records), indent=2))

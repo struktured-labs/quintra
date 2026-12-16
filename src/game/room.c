@@ -66,6 +66,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/run_state.h"
 #include "game/trap_hazards.h"
 #include "game/trap_magma.h"
+#include "game/trap_sink.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
 #include "game/riftwild_secret.h"
@@ -1270,6 +1271,9 @@ static screen_id_t room_apply_foyer_warp(void) {
     secret_door_x = secret_door_y = 0xFF;
     secret_door_x2 = secret_door_y2 = 0xFF;
     puzzle_prepare_room_role();
+    // The foyer never has a Rift Sink; drop the seal of the room the Hand
+    // pulled the hero out of (#1380).
+    trap_sink.x = 0;
     room_draw_tilemap();
     place_player_sprite();
     hud_redraw_all();
@@ -2206,6 +2210,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // Magma swells (trap_magma.c, #1374): the same one-byte test.
         if (!procgen_current_room_is_boss && magma_count
             && trap_magma_tick(feet_tile)) {
+            room_start_death();
+            return SCREEN_SELF;
+        }
+        // The Rift Sink (trap_sink.c, #1380): its own WRAM byte, cleared
+        // on every room build, so one test covers every room.
+        if (trap_sink.x && trap_sink_tick()) {
             room_start_death();
             return SCREEN_SELF;
         }

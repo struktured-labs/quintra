@@ -206,15 +206,16 @@ static u8 magma_allowed(void) {
 static void magma_roll(u8 stage) {
     u8 r = trap_seed(TRAP_SALT_MAGMA_ROLL), want;
     // Ember Depths (stage index 2) is the magma dungeon: three rooms in five
-    // roll for swells. Frost Vault (3) never; Toxic Mire on (4..8) two in
-    // seven. The trap rules (traps_allowed) then rule out about half.
+    // roll for swells. Frost Vault never (the caller skips it, descent
+    // included); Toxic Mire on (4..8) two in seven. The trap rules
+    // (traps_allowed) then rule out about half.
     // trap_hash's low bits ignore the stage (the same cells would roll in
     // every dungeon), so each roll takes a modulo, which mixes them all.
     if (stage == 2) {
         if ((u8)(r % 5) >= 3) return;
         want = (u8)(1 + ((u8)(r % 5) & 1));
     } else {
-        if (stage == 3 || (u8)(r % 7) >= 2) return;
+        if ((u8)(r % 7) >= 2) return;
         want = (u8)(1 + (stage >= 6) + ((u8)(r % 5) & 1));
         if (want > MAGMA_MAX) want = MAGMA_MAX;
     }
@@ -233,7 +234,10 @@ void trap_magma_prepare(void) BANKED {
         || run_state.bosses_beaten < 2) return;
     stage = run_state.bosses_beaten > 8 ? 8 : run_state.bosses_beaten;
     if (!magma_allowed()) return;
-    magma_roll(stage);
+    // The post-win descent cycles the nine themes again (room_stage): its
+    // Frost Vault is bosses_beaten 12, which the clamp above calls stage 8,
+    // so the Frost Vault test reads the theme.
+    if ((u8)(run_state.bosses_beaten % 9) != 3) magma_roll(stage);
     if (!magma_count && stage >= 3) trap_wheel_prepare(stage);
 }
 

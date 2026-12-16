@@ -69,6 +69,8 @@ u8 trap_room_tick(u8 feet_tile) BANKED;
 #define TRAP_PITS_LIVE() (!procgen_current_room_is_boss && trap_pit_count)
 // tiles/attrs: one hardware BG line (32 cells, rotated by the BG origin).
 // `line` is that row's logical y, or the column's logical x when `column`.
+// It also gives the Rift Sink's seal tiles their attribute (trap_sink.h's
+// TRAP_FLOOR_ATTRS_LIVE runs it while a room has pits or a seal).
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
@@ -83,11 +85,16 @@ u8 trap_seed(u8 salt) BANKED;
 // draw the same value from one room. Keep this list the single source:
 //   0..2   room trap roll, pits, wall spikes (#1152)
 //   3..5   crusher/shear roll, door shears, crusher presses (#1384)
-//   6..15  free for the hazards still to come (#1377, ...)
+//   6      pendulum blades (#1375)
+//   8..9   Glare Sentry roll and placement (#1377)
+//   10..11 Rift Sink roll and placement (below, #1380)
+//   7, 12..15  free for the hazards still to come
 //   16..   the timed floor hazards below
 #define TRAP_SALT_MAGMA_ROLL   16   // trap_magma.c (#1374)
 #define TRAP_SALT_MAGMA_PLACE  17
 #define TRAP_SALT_WHEEL_ROLL   18   // trap_wheel.c (#1376)
 #define TRAP_SALT_WHEEL_PLACE  19
+#define TRAP_SALT_SINK_ROLL    10   // trap_sink.c (#1380)
+#define TRAP_SALT_SINK_PLACE   11
 
 #endif
