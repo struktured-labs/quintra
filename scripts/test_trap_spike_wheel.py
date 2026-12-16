@@ -28,7 +28,7 @@ WHEEL_MARK = 0x80
 # (stage, seed, cell): rooms these seeds give a wheel.
 FROST = (3, 0xCAFE1234, 11)       # Frost Vault, one arm, counter-clockwise
 CW = (4, 0x0BADF00D, 5)           # clockwise
-TWO = (5, 0xCAFE1234, 8)          # Shadow Keep, two opposite arms
+TWO = (7, 0xCAFE1234, 17)         # Bloodmoon, two opposite arms (Shadow Keep cell 8 now holds a pivot floor, #1378)
 EMBER = (2, 0xCAFE1234, 3)        # Ember Depths: never a wheel
 
 ARM_DX = [(1, 1, 1), (2, 3), (2, 3, 4), (2, 3), (0, 0, 0), (-1, -2), (-1, -2, -3), (-1, -2)]
@@ -235,7 +235,7 @@ def never_in_ember():
 try:
     rotation(FROST, "frost", want_dir=7, want_arms=1, gif=True)
     rotation(CW, "cw", want_dir=1, want_arms=1, steps=4)
-    rotation(TWO, "two-arms", want_dir=7, want_arms=2, steps=4)
+    rotation(TWO, "two-arms", want_dir=1, want_arms=2, steps=4)
     hurt()
     never_in_ember()
     print("[trap-wheel] PASS hubs clear of doors and the entry, arms step through "
