@@ -308,6 +308,7 @@ scripts/test_town_compass.py
 scripts/test_town_entry_lanes.py
 scripts/test_transition_audio.py
 scripts/test_trap_boss_unstick.py
+scripts/test_trap_drift.py
 scripts/test_unlock_feedback.py
 scripts/test_vampiric_sigil.py
 scripts/test_vault_hand.py

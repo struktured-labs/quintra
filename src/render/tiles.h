@@ -311,6 +311,20 @@
 #if BGT_MAGMA_GLOW + 1 != BGT_PIT || BGT_PIT + 1 != BGT_MAGMA_MOLTEN
 #error "the hero-only floor hazards must stay one range (4..6)"
 #endif
+// Drift lanes (trap_drift.c, #1381): a horizontal and a vertical chevron
+// floor. In dungeon rooms they reuse the Riftwild's mud and sand ids, which
+// room_tile_walkable already passes for the hero and for enemies, and draw
+// from VRAM bank 1 in the crystal palette (no room uploads bank-1 BG
+// 99..111, see BGT_SPAWN_*; the Riftwild draws its mud and sand from bank 0
+// and never hosts a lane). trap_drift.c uploads the scrolling art. Shots
+// fly over them. Not in the spawn flood's table: a reward never snaps onto
+// a lane.
+#define BGT_DRIFT_H          BGT_WILD_MUD
+#define BGT_DRIFT_V          BGT_WILD_SAND
+#define BGA_DRIFT            (BGPAL_CRYSTAL | 0x08)
+#if BGT_DRIFT_H + 1 != BGT_DRIFT_V
+#error "the drift lane tiles must stay one range"
+#endif
 
 // CGB BG palette slot per tile kind (written to VRAM bank 1 attributes)
 #define BGPAL_FLOOR   0

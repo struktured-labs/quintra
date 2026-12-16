@@ -107,6 +107,8 @@ static const u8 indoor_attr_lut[256] = {
     [BGT_PIT] = BGPAL_FLOOR | 0x08,
     // Magma swells' glow and molten tiles (trap_magma.c), bank 1.
     [BGT_MAGMA_GLOW] = BGA_MAGMA, [BGT_MAGMA_MOLTEN] = BGA_MAGMA,
+    // Drift lane chevrons (trap_drift.c, #1381), bank 1.
+    [BGT_DRIFT_H] = BGA_DRIFT, [BGT_DRIFT_V] = BGA_DRIFT,
 };
 
 static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
