@@ -45,12 +45,11 @@ and sweep search.
   for the hero. The gap turns a quarter with each bloom.
 - **Hurt:** a thorn under the hero's feet costs one heart (2 HP), then 50
   i-frames and a stumble. The gap and the pod never hurt.
-  - The stumble (`room_stumble_off_hazard`, bank 35) skips spikes, void and
-    magma but not thorns, so it can land on the next thorn of the same
-    band. The 50 i-frames cover most of a step, and the ring moves on, so a
-    hero who keeps standing there is hit again only after the i-frames,
-    like any hazard. Bank 35 has 258 B free against its 256 B floor; the
-    wheel's ball has the same gap for the same reason.
+  - The stumble (`room_stumble_off_hazard`, bank 35) skips thorns and
+    wheel balls as well as spikes, void and magma (#1413), so a hit on a
+    side band never lands on the next thorn of the same ring. Bank 35 had
+    room once stage_perk.c moved to bank 49. The test's side-band arm fails
+    on the old stumble (landed on a thorn, HP 16).
 - **The pod** is solid to everyone and stops shots. Thorns are floor to
   everyone, so enemies walk through a ring unharmed, shots fly over it,
   and a ring never walls anyone in.

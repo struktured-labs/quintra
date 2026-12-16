@@ -42,6 +42,7 @@ scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
 scripts/test_caster_fx_art.py
+scripts/test_foyer_warp_traps.py
 scripts/test_heart_sources.py
 scripts/test_boss_rush.py
 scripts/test_hue_mimic.py
@@ -314,6 +315,8 @@ scripts/test_transition_audio.py
 scripts/test_trap_boss_unstick.py
 scripts/test_trap_drift.py
 scripts/test_trap_rift_sink.py
+scripts/test_trap_floor_bodies.py
+scripts/test_trap_pit_fields.py
 scripts/test_unlock_feedback.py
 scripts/test_vampiric_sigil.py
 scripts/test_vault_hand.py

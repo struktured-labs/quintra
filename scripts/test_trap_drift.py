@@ -60,7 +60,7 @@ STATE = Q + 641
 SEED = 0xCAFE1234
 GT_TWO_H = (6, SEED, 11)                  # Golden Temple: two across lanes
 GT_PRESSES = (6, SEED, 13)                # Golden Temple: a lane among two presses
-VOID_V = (8, SEED, 8)                     # Void Sanctum: a down lane
+DOWN_V = (7, SEED, 16)                    # Bloodmoon: a down lane (#1416: Void Sanctum cell 8 now has a pivot)
 # A spike wheel's room that still lays lanes, clear of the wheel's sweep
 # (#1407: the room mark read as a swell count used to turn every lane down).
 WHEEL_ROOM = (6, 0x0BADF00D, 3)
@@ -370,7 +370,7 @@ def placement():
 
     first = check(GT_TWO_H, "temple-11")
     check(GT_PRESSES, "temple-13")
-    check(VOID_V, "void-8")
+    check(DOWN_V, "blood-16")
     check(WHEEL_ROOM, "temple-wheel")
     # A revisit or a Continue builds the same lanes (a fresh boot here).
     again = check(GT_TWO_H, "temple-11-again")
@@ -458,7 +458,7 @@ def carry():
 
 
 def enemy_carry():
-    pb = enter(VOID_V)
+    pb = enter(DOWN_V)
     ls = lanes(pb)
     v_lane = next(l for l in ls if l[0] == DRIFT_V)
     _, x0, y0, x1, y1, _ = v_lane
