@@ -1,4 +1,5 @@
-// Room traps: pits you can walk into and spikes that poke out of walls.
+// Room traps: pits you can walk into, spikes that poke out of walls,
+// crusher presses that slam down on a beat and blade shears by doorways.
 #ifndef QUINTRA_GAME_TRAP_HAZARDS_H
 #define QUINTRA_GAME_TRAP_HAZARDS_H
 
@@ -15,6 +16,12 @@
 #define TRAP_PIT_MAX  3
 #define TRAP_WALL_MAX 4
 
+#define TRAP_KIND_WALL   0x00
+#define TRAP_KIND_PRESS  0x10
+#define TRAP_KIND_SHEARS 0x20
+#define TRAP_KIND_MASK   0x30
+#define TRAP_IN_LANE     0x40
+
 // WRAM is full, so the trap state borrows reach_queue bytes 642..666
 // (spawn_reach.h lists every borrower). The flood never queues past byte
 // 607, the Tone Path pocket ends at 641, the Riftwild fit maps run only
@@ -27,6 +34,14 @@
 // _reach_queue + TRAP_SCRATCH_OFS): the last spot the hero stood on solid
 // ground, counts, each wall trap's site, and its state byte, the facing in
 // bits 2..3 and the phase in bits 0..1 (0 idle, 1 warning, 2 spikes out).
+// The wall slots also hold the timed hazards (#1371): bits 4..5 are the
+// kind (TRAP_KIND_*). A crusher press (#1372) keeps its 2x2 footprint's
+// top-left in wall_x/y, phases 0 up, 1 warning, 2 down. Door shears (#1373)
+// keep the blade housing's anchor in wall_x/y and their run direction in
+// bits 2..3 (in_dx/in_dy order: down, up, right, left); phases 0 resting
+// (armed once the timer passes the rest), 1 warning, 2 run out and hold,
+// 3 drawing back; bit 6 remembers that the hero stood in the doorway lane
+// last frame, so only stepping into the lane sets them off.
 typedef struct {
     ppos_t safe_x, safe_y;
     u8 pit_count;
