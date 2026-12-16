@@ -33,11 +33,25 @@ weaving 48x32 sprite. Part A, the huge Golem
 
 - The heads take turns: one at a time aims (drifts over the hero, then
   holds still for 10 frames), lunges down to where the hero stood, bites
-  for 10 frames, and draws back. Only a lunging or biting head hurts on
+  for 10 frames, and draws back. Beside the coil a head also strikes up,
+  as high as the coil's top (#1367): a hero by its upper flanks, above
+  every rest, was out of every strike while the coil caught their shots. Only a lunging or biting head hurts on
   touch.
-- Shots hurt the core only on a living head (`hydra_huge_shot`, via
-  `large_boss_shot_overlap`). The coil itself and the hidden core do not
-  take hits.
+- The coil is a body (#1352). A hero whose sprite overlaps the coil's art
+  (the contact box's x span, the sprite's full height) takes Colossus body
+  contact from `hydra_huge_contact`: half a hit, the 45-frame recovery, and
+  a knockback away from the core at the coil's heart. The heads strike only
+  down from their rests, so before this a hero parked at the coil's foot was
+  out of every strike.
+- Shots hurt the core only on a living head. A shot that the coil catches
+  instead is armour (#1352). `hydra_huge_shot` tests the heads, then the
+  coil cells, and answers `HH_SHOT_COIL`. combat.c's giant branch asks
+  `large_boss_shot_hit`, which hands such a shot to `hydra_huge_coil_hit`.
+  That spends it as a Colossus guard refusal does: tick, impact spark, pierce,
+  no damage. No per-volley cap, guard credit or roll is touched, and the
+  blade, fang and spell lockouts hold. A carrier aimed at the hidden core
+  (magic.c `hit_body` spells such as Thunder, Will MAX, the Vortex, the
+  hookshot strike) never takes that test and still hurts.
 - Act II withers the left head and Act III the right one. The middle head
   rages through Act IV (shorter rests and aims).
 - The Three Heads volley (`finale_acts.c` `hydra_heads`) now fires one lane

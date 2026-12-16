@@ -63,11 +63,12 @@ def authored_fight(pb, boss=None, stage=None):
         pb.memory[boss + 14] = pb.memory[boss + 23] = AUTHORED_COLOSSUS_HP[stage]
 
 
-def enter_boss(stage, keep_open=False, clock=None, authored_hp=None):
+def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False):
     """Warp into stage's Colossus arena. `authored_hp` restores the authored
     fight (HP, the latched max in ai_data[6] and full damage) for mechanics
     tests; see authored_fight(). `clock` pins loop_frame_counter before the
-    confirming A (#572 seed drift)."""
+    confirming A (#572 seed drift). `easy` switches the run to Easy before the
+    arena spawns (#1369's Easy HP pins)."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     pb.button("start")
@@ -92,6 +93,8 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None):
             muted = True
     if not muted:
         mute_vignettes(pb, ROM)
+    if easy:
+        pb.memory[RS + 26] = 1   # run_state.difficulty = DIFFICULTY_EASY
 
     target = STAGE_BOSS_ROOM[stage]
     pb.memory[RS + 1] = target - 1
@@ -201,12 +204,12 @@ def main():
     pb, void_lord = enter_boss(8, keep_open=True)
     # The final encounter's authored cap is 220 HP (it avoids a deterministic
     # late-collapse loss after the full World Collapse positioning test);
-    # Normal and Easy keep 20% of it (#202).
-    assert pb.memory[void_lord + 14] == 44, (  # 220 x 0.20
+    # Normal keeps 25% of it (#1369; Easy and Boss Rush 20%, #202).
+    assert pb.memory[void_lord + 14] == 55, (  # 220 x 0.25
         f"Void Lord HP balance cap drifted: {pb.memory[void_lord + 14]}")
     pb.stop(save=False)
     pb, temple = enter_boss(6, keep_open=True)
-    assert pb.memory[temple + 14] == 92, (  # 230 x 0.40 (#202)
+    assert pb.memory[temple + 14] == 230, (  # Normal full HP (#1369; Easy 40%)
         f"Golden Temple HP balance cap drifted: {pb.memory[temple + 14]}")
     pb.stop(save=False)
     pb, hydra = enter_boss(7, keep_open=True)

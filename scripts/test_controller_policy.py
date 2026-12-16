@@ -204,6 +204,18 @@ def main() -> None:
     # on the door yet, but the step still leaves (stage 3 court, Corvin).
     assert steps_out_door({"x": 136, "y": 56, "tiles": tiles}, ACTION_RIGHT), \
         "a step toward the door inside the exit margin leaves"
+    # #1388: a hero already on an edge leaves once its body column reaches a
+    # door there, so a slide along the edge exits too (stage-1 rune room 12:
+    # the fight backed onto the north edge at x 89 and slid west into the
+    # door at columns 9-10).
+    north = [1] * (20 * 17)
+    north[9] = north[10] = 3
+    assert steps_out_door({"x": 84, "y": 0, "tiles": north}, ACTION_LEFT), \
+        "a slide along the north edge into its door leaves"
+    assert not steps_out_door({"x": 84, "y": 0, "tiles": north}, ACTION_RIGHT), \
+        "a slide along the edge away from the door stays"
+    assert not steps_out_door({"x": 84, "y": 20, "tiles": north}, ACTION_LEFT), \
+        "off the edge, a step beside the door is no exit"
 
     # The pilot's own taps: RIGHT, LEFT, RIGHT inside the cartridge's tap
     # window is an unintended dodge-dash, and from x 110 its lunge reaches

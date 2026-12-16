@@ -92,6 +92,7 @@ extern u8 entity_enemy_count;
 // combat_resolve clears it, then skips the pickup scan if it stays clear.
 extern u8 entity_pickup_pending;
 extern u8 entity_anim_counter;
+extern u8 entity_update_pass;
 // Streams the current two-frame enemy beat into OBJ VRAM (enemy_anim_gen.c).
 void enemy_anim_tick(void) BANKED;
 // Uploads one enemy type's current beat now, for a body spawned between
