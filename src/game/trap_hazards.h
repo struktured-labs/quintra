@@ -77,6 +77,10 @@ extern u16 reach_queue[];
 // After the room's terrain, law and stage event are authored, and before
 // enemy spawns are repaired (an enemy on a pit is moved off it).
 void trap_prepare_room(void) BANKED;
+// The tiles wall slot i (< trap_wall_count) ever touches, as an inclusive
+// box written to box[0..3] (x0, y0, x1, y1); an unknown kind answers the
+// whole room. For hazards placed after the traps (trap_drift.c, #1381).
+void trap_slot_box(u8 i, u8 *box) BANKED;
 // One room frame while the room has traps: steps the wall traps, records
 // the hero's last solid footing and handles a fall when the feet centre
 // (feet_tile) is on a pit. Returns 1 when the fall kills.

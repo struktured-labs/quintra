@@ -59,7 +59,7 @@ Q = addr("_reach_queue")
 STATE = Q + 641
 SEED = 0xCAFE1234
 GT_TWO_H = (6, SEED, 11)                  # Golden Temple: two across lanes
-GT_H_AND_V = (6, SEED, 13)                # Golden Temple: one each way
+GT_PRESSES = (6, SEED, 13)                # Golden Temple: a lane among two presses
 VOID_V = (8, SEED, 8)                     # Void Sanctum: a down lane
 TONE = (6, SEED, 7)                       # Golden Temple's Tone Path pocket
 
@@ -87,6 +87,51 @@ def hero_xy(pb):
 def feet(pb):
     x, y = hero_xy(pb)
     return (x + 8) >> 3, (y + 12) >> 3
+
+
+# Wall slots (trap_hazards.h: trap_state_t at reach_queue 642) and Glare
+# Sentry domes (trap_sentry.h, reach_queue 627), read where placement sees
+# them. The footprints are written out here from the trap code's own
+# geometry, independently of trap_slot_box, so the test checks that too.
+TRAP_SLOTS = addr("_reach_queue") + 642
+SENTRY_S = addr("_reach_queue") + 627
+FACE_DX, FACE_DY = (1, 1, 0, 0), (0, 0, 1, 1)
+IN_DX, IN_DY = (0, 0, 1, -1), (1, -1, 0, 0)
+SHEAR_RUN = 8
+
+
+def has_sym(name):
+    return re.search(rf"DEF {name} ", NOI) is not None
+
+
+def hazard_boxes(pb):
+    """[(kind, x0, y0, x1, y1)] for every wall slot and sentry dome."""
+    out = []
+    n = pb.memory[TRAP_SLOTS + 5]
+    for i in range(min(n, 4)):
+        x, y = pb.memory[TRAP_SLOTS + 6 + i], pb.memory[TRAP_SLOTS + 10 + i]
+        st = pb.memory[TRAP_SLOTS + 14 + i]
+        kind, d = st & 0xB0, (st >> 2) & 3
+        if kind == 0x00:      # wall spikes: two faces and a 3-deep apron
+            b = (x, y, x + FACE_DX[d] + IN_DX[d] * 3, y + FACE_DY[d] + IN_DY[d] * 3)
+        elif kind == 0x10:    # a press plate
+            b = (x, y, x + 1, y + 1)
+        elif kind == 0x20:    # a shear's housing and run
+            b = (x, y, x + IN_DX[d] * (SHEAR_RUN + 1) + FACE_DX[d],
+                 y + IN_DY[d] * (SHEAR_RUN + 1) + FACE_DY[d])
+        elif kind == 0x30:    # a pendulum's swing
+            b = (x - 3, y - 3, x + 4, y + 4)
+        elif kind == 0x80:    # a pivot floor
+            b = (x - 1, y - 1, x + 4, y + 4)
+        else:                 # unknown: lanes must stay out of the room
+            b = (0, 0, 255, 255)
+        out.append((hex(kind), min(b[0], b[2]), min(b[1], b[3]),
+                    max(b[0], b[2]), max(b[1], b[3])))
+    if has_sym("_trap_sentry_count"):
+        for i in range(min(pb.memory[addr("_trap_sentry_count")], 2)):
+            x, y = pb.memory[SENTRY_S + i], pb.memory[SENTRY_S + 2 + i]
+            out.append(("sentry", x, y, x + 1, y + 1))
+    return out
 
 
 def enemies_now(pb):
@@ -237,6 +282,7 @@ def placement():
 
             def snap(name, sp, now):
                 prof["enemies"] = enemies_now(pb)
+                prof["slots"] = hazard_boxes(pb)
                 enter_fn(name, sp, now)
             p._enter = snap
         pb = enter(room, hooks)
@@ -251,6 +297,7 @@ def placement():
         rec = dict(case="placement", room=tag, state=state, hero=hero,
                    build_frames=round(cost["frames"], 2), prepares=cost["calls"],
                    lanes=[dict(kind=t, box=[x0, y0, x1, y1]) for t, x0, y0, x1, y1, _ in ls])
+        rec["slots"] = prof["slots"]
         records.append(rec)
         assert state & LIVE, rec
         assert 1 <= len(ls) <= 2, rec
@@ -275,6 +322,12 @@ def placement():
             for y in range(max(0, y0 - ey), min(H, y1 + ey + 1)):
                 for x in range(max(0, x0 - ex), min(W, x1 + ex + 1)):
                     assert world_tile(pb, x, y) not in HAZARD, (rec, "hazard", x, y)
+            # Wall slots and sentry domes, by area: a press plate and a
+            # shear's run are plain floor at rest.
+            for kind, bx0, by0, bx1, by1 in rec["slots"]:
+                assert not (bx1 >= x0 - ex and bx0 <= x1 + ex
+                            and by1 >= y0 - ey and by0 <= y1 + ey), \
+                    (rec, "slot", kind, (bx0, by0, bx1, by1))
             # Not along a cross lane.
             assert not (t == DRIFT_V and x0 <= 10 and x1 >= 9), rec
             assert not (t == DRIFT_H and y0 <= 9 and y1 >= 8), rec
@@ -298,7 +351,7 @@ def placement():
         return boxes
 
     first = check(GT_TWO_H, "temple-11")
-    check(GT_H_AND_V, "temple-13")
+    check(GT_PRESSES, "temple-13")
     check(VOID_V, "void-8")
     # A revisit or a Continue builds the same lanes (a fresh boot here).
     again = check(GT_TWO_H, "temple-11-again")
@@ -306,7 +359,7 @@ def placement():
 
 
 def carry():
-    pb = enter(GT_H_AND_V)
+    pb = enter(GT_PRESSES)
     ls = lanes(pb)
     h_lane = next(l for l in ls if l[0] == DRIFT_H)
     _, x0, y0, x1, y1, _ = h_lane
@@ -386,7 +439,7 @@ def carry():
 
 
 def enemy_carry():
-    pb = enter(GT_H_AND_V)
+    pb = enter(VOID_V)
     ls = lanes(pb)
     v_lane = next(l for l in ls if l[0] == DRIFT_V)
     _, x0, y0, x1, y1, _ = v_lane

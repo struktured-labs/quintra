@@ -22,9 +22,10 @@
 // every door and from where the hero arrives, never starts under an enemy,
 // never lies along the door-to-door cross lanes (it may cross them), and
 // keeps three tiles (four past either end, both of which lead downstream on
-// some beat) from pits, spikes, wall launchers, Rift Sink seals and magma
-// swells, so the carry always ends on safe ground, or against scenery that
-// stops it, with room to react.
+// some beat) from pits, spikes, wall launchers, Rift Sink seals, magma
+// swells, every wall slot (wall spikes, crusher presses, door shears, a
+// pendulum, a pivot floor) and every Glare Sentry dome, so the carry always
+// ends on safe ground, or against scenery that stops it, with room to react.
 
 #include <gb/gb.h>
 #include <gb/cgb.h>
@@ -43,6 +44,7 @@
 #include "game/trap_drift.h"
 #include "game/trap_hazards.h"
 #include "game/trap_magma.h"
+#include "game/trap_sentry.h"
 #include "render/tiles.h"
 
 #include "game/trap_drift_art.h"
@@ -209,9 +211,16 @@ static u8 hero_within(u8 x0, u8 y0, u8 x1, u8 y1, u8 margin) {
 }
 
 // Lanes placed so far this build (place()'s locals; WRAM is full).
+// The other hazards a lane keeps clear of by area, not by tile, as inclusive
+// boxes: every wall slot (wall spikes, presses, shears, the pendulum, the
+// pivot; trap_slot_box) and every Glare Sentry dome. A press plate and a
+// shear's run are plain floor at rest, so the tile test cannot see them.
+#define DRIFT_HZ (TRAP_WALL_MAX + SENTRY_MAX)
 typedef struct {
     u8 x[DRIFT_MAX], y[DRIFT_MAX], w[DRIFT_MAX], h[DRIFT_MAX];
     u8 n;
+    u8 hz[DRIFT_HZ][4];
+    u8 nhz;
 } drift_sites_t;
 
 // The four cells across a lane at (x,y): the ring cell, the two lane
@@ -268,6 +277,19 @@ static u8 site_cheap(const drift_sites_t *s, u8 x, u8 y, u8 w, u8 h) {
     // lane may cross one, which only ever speeds or slows the walk.
     if (!horiz && x <= 10 && x1 >= 9) return 0;
     if (horiz && y <= 9 && y1 >= 8) return 0;
+    // The wall slots and sentry domes, by area, with the hazard margin
+    // site_ok gives tiles (three beside, four past either end). Here, not
+    // there: a spot near a press would pay for every tile scan first.
+    {
+        u8 ex = horiz ? 4 : 3, ey = horiz ? 3 : 4;
+        u8 hx0 = (u8)(x - ex), hy0 = (u8)(y - ey);   // clamped below
+        u8 hx1 = (u8)(x1 + ex), hy1 = (u8)(y1 + ey);
+        if (x < ex) hx0 = 0;
+        if (y < ey) hy0 = 0;
+        for (k = 0; k < s->nhz; ++k)
+            if (s->hz[k][2] >= hx0 && s->hz[k][0] <= hx1
+                && s->hz[k][3] >= hy0 && s->hz[k][1] <= hy1) return 0;
+    }
     // Two tiles of floor between lanes.
     for (k = 0; k < s->n; ++k) {
         if ((u8)(s->x[k] + s->w[k] + 2) > x && (u8)(x1 + 3) > s->x[k]
@@ -335,6 +357,18 @@ static u8 place(u8 want, u8 seed) {
     u16 n, start;
     s.n = 0;
     if (drift_w < 16 || drift_h < 16) return 0;
+    // The wall slots and sentries this room already holds (the traps are
+    // placed before the lanes): one banked call per slot, not per spot.
+    s.nhz = 0;
+    for (k = 0; k < trap_wall_count && k < TRAP_WALL_MAX; ++k)
+        trap_slot_box(k, s.hz[s.nhz++]);
+    for (k = 0; k < trap_sentry_count && k < SENTRY_MAX; ++k) {
+        u8 *b = s.hz[s.nhz++];
+        b[0] = SENTRY_S->x[k];
+        b[1] = SENTRY_S->y[k];
+        b[2] = (u8)(SENTRY_S->x[k] + 1);
+        b[3] = (u8)(SENTRY_S->y[k] + 1);
+    }
     cols = (u8)(drift_w - 6);
     rows = (u8)(drift_h - 6);
     n = (u16)cols * rows;

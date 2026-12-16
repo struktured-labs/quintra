@@ -669,6 +669,49 @@ static void place_shears(u8 want, u8 seed) {
     }
 }
 
+// ---- Wall slot footprints (#1381) -------------------------------------------
+
+// The tiles wall slot i ever touches, at rest, warning or moving, as an
+// inclusive box (x0, y0, x1, y1). A hazard placed after the traps (the
+// drift lanes) keeps clear of a slot by its box: at rest a press plate is
+// plain FLOOR2 and a shear's run is floor, so their tiles do not show them.
+// A kind this does not know answers the whole room, so a caller lays
+// nothing beside it until it is taught.
+void trap_slot_box(u8 i, u8 *box) BANKED {
+    i16 x = trap_wall_x[i], y = trap_wall_y[i];
+    u8 dir = (u8)((trap_wall_state[i] >> 2) & 3);
+    i16 ax = x, ay = y, bx, by;
+    switch (trap_wall_state[i] & TRAP_KIND_MASK) {
+    case TRAP_KIND_WALL:      // two faces and the spike apron, three deep
+        bx = x + face_dx[dir] + in_dx[dir] * 3;
+        by = y + face_dy[dir] + in_dy[dir] * 3;
+        break;
+    case TRAP_KIND_PRESS:     // the 2x2 plate
+        bx = x + 1;
+        by = y + 1;
+        break;
+    case TRAP_KIND_SHEARS:    // the housing and the blade's whole run
+        bx = x + in_dx[dir] * (SHEAR_RUN + 1) + face_dx[dir];
+        by = y + in_dy[dir] * (SHEAR_RUN + 1) + face_dy[dir];
+        break;
+    case TRAP_KIND_PENDULUM:  // the swing (3 tiles from the pivot) and head
+        ax = x - 3; ay = y - 3; bx = x + 4; by = y + 4;
+        break;
+    case TRAP_KIND_PIVOT:     // the 4x4 section and the tile around it
+        ax = x - 1; ay = y - 1; bx = x + 4; by = y + 4;
+        break;
+    default:
+        ax = ay = 0; bx = by = 255;
+        break;
+    }
+    if (bx < ax) { i16 t = ax; ax = bx; bx = t; }
+    if (by < ay) { i16 t = ay; ay = by; by = t; }
+    box[0] = ax < 0 ? 0 : (u8)ax;
+    box[1] = ay < 0 ? 0 : (u8)ay;
+    box[2] = bx > 255 ? 255 : (u8)bx;
+    box[3] = by > 255 ? 255 : (u8)by;
+}
+
 // ---- Glare Sentries (#1377) ---------------------------------------------------
 
 // A 2x2 dome needs the pit's 6x6 window of plain floor (a two-tile lane runs
