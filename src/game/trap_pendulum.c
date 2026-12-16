@@ -108,6 +108,7 @@ static u8 law_cell(u8 x, u8 y) {
 // It owns OAM 34..39 (pivot, head, chain link) and bank-1 OBJ tiles 30..35,
 // which only the Basilisk and Fuse Hurler borrow (never in a pendulum room).
 
+#define PEND_TRIES 64      // candidate sites tried at room build
 #define PEND_PERIOD   120  // frames for a full swing there and back
 #define PEND_HALF      60
 #define PEND_AMP       24  // px from the pivot to either end of the swing
@@ -146,11 +147,8 @@ static u8 pend_site_ok(u8 x, u8 y, u8 axis) {
         x0 = (u8)(x - 1); x1 = (u8)(x + 2); y0 = (u8)(y - 3); y1 = (u8)(y + 4);
     }
     if (x1 >= (u8)(world_w - 1) || y1 >= (u8)(world_h - 1)) return 0;
-    for (j = y0; j <= y1; ++j)
-        for (i = x0; i <= x1; ++i) {
-            if (!plain_floor(tile_at(i, j))) return 0;
-            if (law_cell(i, j)) return 0;
-        }
+    // The cheap tests first: the scan runs inside the room build.
+    if (near_hero(x, y, 10)) return 0;
     for (i = 0; i < trap_wall_count; ++i) {
         u8 ddx = trap_wall_x[i] > x ? (u8)(trap_wall_x[i] - x)
             : (u8)(x - trap_wall_x[i]);
@@ -158,8 +156,12 @@ static u8 pend_site_ok(u8 x, u8 y, u8 axis) {
             : (u8)(y - trap_wall_y[i]);
         if ((u8)(ddx + ddy) < 8) return 0;
     }
-    if (near_hero(x, y, 10)) return 0;
     if (body_near(x0, y0, x1, y1)) return 0;
+    for (j = y0; j <= y1; ++j)
+        for (i = x0; i <= x1; ++i) {
+            if (!plain_floor(tile_at(i, j))) return 0;
+            if (law_cell(i, j)) return 0;
+        }
     return !door_near((i8)(x0 - 3), (i8)(y0 - 3), (i8)(x1 + 3), (i8)(y1 + 3));
 }
 
@@ -188,9 +190,11 @@ void trap_pendulum_place(u8 seed) BANKED {
     // Never beside the new monsters: the Basilisk's and Fuse Hurler's art
     // takes its tiles and the specialists its OAM.
     if (slot >= TRAP_WALL_MAX || new_monsters_in_room) return;
-    // Visit every cell once, 13 apart (13 is prime to 31x31), stepping x
-    // and y rather than dividing: the scan runs on the door-seam path.
-    for (k = 0; k < n; ++k) {
+    // Up to PEND_TRIES cells, 13 apart (13 is prime to 31x31), stepping x
+    // and y rather than dividing: the scan runs inside the room build. A
+    // whole-room scan (961 sites, two axes each, a floor box and a door
+    // scan) held the build for hundreds of frames when nothing fit.
+    for (k = 0; k < n && k < PEND_TRIES; ++k) {
         u8 axis = (u8)((seed >> 7) & 1);
         if (k) {
             x = (u8)(x + 13);
