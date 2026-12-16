@@ -31,7 +31,11 @@ from run_pyboy_checkpoints import controller_action  # noqa: E402
 ROM = ROOT / "rom/working/quintra.gbc"
 NOI = ROM.with_suffix(".noi").read_text()
 STATE = ROOT / "tmp/stage-states/quintra-stage-05-court-sauran.pyboy"
-FRAMES = 1000
+# The pilot reaches the mini-boss room at about frame 850 without fault
+# lines and 1100 with one live in the court before it (#1382: two hits and
+# their knockback), so the walk gets room to spare; the scan limits below
+# are what this test measures.
+FRAMES = 2000
 MAX_LINES = 600            # ~4 frames; main took ~1,970-2,080 lines a call, this ~320-410
 
 

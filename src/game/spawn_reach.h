@@ -81,6 +81,14 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   rebuilt by tone_prepare on every entry to its room, and
 //                   below byte 608 the flood holds every cell it can queue;
 //                   the Riftwild fit maps above never build a dungeon room
+//   bytes 627..640  Glare Sentries' state (trap_sentry.h, #1377): written
+//                   only when trap_prepare_room places a sentry and read
+//                   only while trap_sentry_count (its own WRAM byte, zeroed
+//                   on every room build) is set. A sentry room is never a
+//                   puzzle room (traps_allowed), so the Tide (608..630) and
+//                   Tone Path (620..641) pockets that share these bytes are
+//                   never live with it; the Riftwild fit maps run inside
+//                   procgen, before placement, and never in a dungeon room
 //   bytes 642..645  the scrolling boss arena's camera state (boss_arena.h,
 //                   #1301): set by boss_arena_begin in a boss room and
 //                   cleared on every boss-room entry; a Riftwild room (the
@@ -106,6 +114,13 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   which it never does in a boss room, the Kite Kennel or a
 //                   stage pocket (rime_cell: the Rime chamber, the Ember
 //                   Crucible, the Tone Path ...), the other users of 608..641
+//   byte   641      also the drift lanes' whole state (trap_drift.h, #1381):
+//                   the Tone Path's last field (`inside`, 0 or 1) is the
+//                   same byte, so drift's live mark is bit 7, and
+//                   trap_drift_prepare clears it on every room build except
+//                   while the Tone Path is live (rime_live 7), whose own
+//                   preparation has just run; the Riftwild fit maps write it
+//                   only inside procgen, and the drift tick drops it there
 //   byte   667      the magma swell count (trap_magma.h): zeroed on every
 //                   dungeon room build; past the traps (642..666) and short
 //                   of the arena's part body (668), so only the Riftwild fit

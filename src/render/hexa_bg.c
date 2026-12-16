@@ -41,6 +41,15 @@ typedef struct {
 } hexa_bg_state_t;
 
 #define ST ((hexa_bg_state_t *)((u8 *)reach_queue + HEXA_BG_SCRATCH_OFS))
+
+// #1300 step 5: a floor mark, the area attacks' other shape (a slam's
+// square, the tail's band with its safe lane). It shares the coil wave's
+// state (s->coil_state) and palette 4: one area attack at a time.
+// Columns gap0..gap1 of the box are left unmarked (gap0 > gap1: none).
+static u8 mark_on;
+static u8 mark_x0, mark_y0, mark_x1, mark_y1, mark_gap0, mark_gap1;
+static u8 mark_row;           // row being painted; past mark_y1: done
+static u8 mark_col;
 typedef char hexa_bg_fits[(HEXA_BG_SCRATCH_OFS + sizeof(hexa_bg_state_t) <= 642) ? 1 : -1];
 // HEXA_BG_POSE_HAVE / HEXA_BG_POSE_LIMB (hexa_bg.h) read these two fields.
 typedef char hexa_bg_pose_have_at_0[(offsetof(hexa_bg_state_t, pose_have) == 0) ? 1 : -1];
@@ -70,13 +79,23 @@ static u8 *map_addr(u8 x, u8 y) {
     return (u8 *)(0x9800u + ((u16)ROOM_BG_MAP_Y(y) << 5) + ROOM_BG_MAP_X(x));
 }
 
-// The attribute a cell should show now: its art's, or the lit coil's.
-static u8 live_attr(u16 idx) {
+static u8 in_mark(u8 x, u8 y) {
+    if (!mark_on || x < mark_x0 || x > mark_x1 || y < mark_y0 || y > mark_y1) return 0;
+    return (x < mark_gap0 || x > mark_gap1) ? 1 : 0;
+}
+
+// The attribute a cell should show now: its art's, the lit coil's, or a
+// floor mark's (palette 4, never over the sprites: the hero must see its
+// own feet in a slam).
+static u8 live_attr(u16 idx, u8 x, u8 y) {
     hexa_bg_state_t *s = ST;
     u8 a = hexa31_attr[idx];
     u8 seg = hexa31_seg[idx];
     u8 k;
-    if (!seg || s->coil_state == HEXA_COIL_OFF) return a;
+    if (s->coil_state == HEXA_COIL_OFF) return a;
+    if (mark_on && in_mark(x, y))
+        return (u8)((a & 0x68) | 4);
+    if (!seg) return a;
     for (k = 0; k < HEXA_COIL_MAX; ++k) {
         if (s->coil_seg[k] != seg) continue;
         a = (u8)((a & 0x68) | 4);
@@ -132,17 +151,32 @@ static void flash_load(const u16 *colors) {
     for (c = 0; c < 8; ++c) shadow[c] = src[c];
     if (palette_veil) return;
     for (c = 0; c < 8; c += 2) {
+        u8 done = 0;
         lo = src[c];
         hi = src[c + 1];
-        if ((LCDC_REG & LCDCF_ON) && LY_REG < 144u) {
-            // STAT mode bits: wait for mode 3, then for mode 0 to begin.
-            // From the last lines this waits out VBlank, about 10 lines.
-            while ((STAT_REG & 3u) != 3u) ;
-            while (STAT_REG & 3u) ;
+        while (!done) {
+            if ((LCDC_REG & LCDCF_ON) && LY_REG < 144u) {
+                // STAT mode bits: wait for mode 3, then for mode 0 to begin.
+                // From the last lines this waits out VBlank, about 10 lines.
+                while ((STAT_REG & 3u) != 3u) ;
+                while (STAT_REG & 3u) ;
+            }
+            // #1300 step 4: an interrupt between the two data writes pushed
+            // the high byte into mode 3, which ignores it: one colour showed
+            // the hot low byte over the body's high byte (0x2CD1) until the
+            // next flash, 4 frames. Write index and both bytes with
+            // interrupts off, and only in mode 0 or 1: mode 2's 80 dots
+            // always follow, so the three writes never reach mode 3. Mode 2
+            // itself could end mid-write, so it retries like a missed HBlank.
+            CRITICAL {
+                if (!(LCDC_REG & LCDCF_ON) || !(STAT_REG & 2u)) {
+                    rBCPS = (u8)(0x80 | (4u << 3) | c);
+                    rBCPD = lo;
+                    rBCPD = hi;
+                    done = 1;
+                }
+            }
         }
-        rBCPS = (u8)(0x80 | (4u << 3) | c);
-        rBCPD = lo;
-        rBCPD = hi;
     }
 }
 
@@ -187,6 +221,8 @@ void hexa_bg_prepare(void) BANKED {
     s->coil_slot = HEXA_COIL_MAX;
     s->coil_run = 0;
     s->flash = 0;
+    mark_on = 0;
+    mark_row = 0xFF;
 }
 
 void hexa_bg_paint(void) BANKED {
@@ -222,6 +258,8 @@ void hexa_bg_stamp(u8 spotlight, u8 phase) BANKED {
     if (s->coil_state != HEXA_COIL_OFF) {
         s->coil_slot = 0;
         s->coil_run = 0;
+        mark_row = mark_on ? mark_y0 : 0xFF;
+        mark_col = mark_x0;
     }
 }
 
@@ -249,11 +287,14 @@ static void coil_repaint(u8 state) {
     s->coil_state = state;
     s->coil_slot = 0;
     s->coil_run = 0;
+    mark_row = mark_on ? mark_y0 : 0xFF;
+    mark_col = mark_x0;
 }
 
 void hexa_bg_coil_start(const u8 *segs) BANKED {
     hexa_bg_state_t *s = ST;
     u8 k;
+    mark_on = 0;
     for (k = 0; k < HEXA_COIL_MAX; ++k)
         s->coil_seg[k] = (segs[k] <= HEXA31_SEGS) ? segs[k] : 0;
     s->flash = 0;
@@ -261,9 +302,36 @@ void hexa_bg_coil_start(const u8 *segs) BANKED {
     coil_repaint(HEXA_COIL_WARN);
 }
 
+void hexa_bg_mark_start(u8 x0, u8 y0, u8 x1, u8 y1, u8 gap0, u8 gap1) BANKED {
+    hexa_bg_state_t *s = ST;
+    u8 k;
+    for (k = 0; k < HEXA_COIL_MAX; ++k) s->coil_seg[k] = 0;
+    if (x1 >= HEXA31_N) x1 = HEXA31_N - 1;
+    if (y1 >= HEXA31_N) y1 = HEXA31_N - 1;
+    mark_x0 = x0; mark_y0 = y0; mark_x1 = x1; mark_y1 = y1;
+    mark_gap0 = gap0; mark_gap1 = gap1;
+    mark_on = 1;
+    s->flash = 0;
+    own_load(4, PAL_BODY);
+    coil_repaint(HEXA_COIL_WARN);
+}
+
+u8 hexa_bg_mark_hits(u8 tx, u8 ty) BANKED {
+    if (ST->coil_state != HEXA_COIL_HOT || ST->coil_slot < HEXA_COIL_MAX
+        || mark_row != 0xFF) return 0;
+    return in_mark(tx, ty);
+}
+
 void hexa_bg_coil_hot(void) BANKED {
     if (ST->coil_state == HEXA_COIL_OFF) return;
     own_load(4, PAL_HOT);
+    // A floor mark's cells already show palette 4 (no BG priority to add,
+    // unlike a coil): only the colours turn hot, so nothing is repainted
+    // and it burns from this frame, once its warning was fully drawn.
+    if (mark_on) {
+        ST->coil_state = HEXA_COIL_HOT;
+        return;
+    }
     coil_repaint(HEXA_COIL_HOT);
 }
 
@@ -277,14 +345,15 @@ void hexa_bg_coil_end(void) BANKED {
 
 u8 hexa_bg_coil_state(void) BANKED {
     hexa_bg_state_t *s = ST;
-    if (s->coil_slot < HEXA_COIL_MAX) return 0xFF;
+    if (s->coil_slot < HEXA_COIL_MAX || mark_row != 0xFF) return 0xFF;
     return s->coil_state;
 }
 
 u8 hexa_bg_coil_hits(u8 tx, u8 ty) BANKED {
     hexa_bg_state_t *s = ST;
     u8 seg, k;
-    if (s->coil_state != HEXA_COIL_HOT || s->coil_slot < HEXA_COIL_MAX) return 0;
+    if (s->coil_state != HEXA_COIL_HOT || s->coil_slot < HEXA_COIL_MAX
+        || mark_row != 0xFF) return 0;
     if (tx >= HEXA31_N || ty >= HEXA31_N) return 0;
     seg = hexa31_seg[(u16)ty * HEXA31_N + tx];
     if (!seg) return 0;
@@ -330,7 +399,9 @@ static u8 pose_step(u8 budget) {
             const u8 *c = &hexa31_pose_cells[(first + s->pose_i) << 2];
             if (s->pose_from) {
                 u16 idx = (u16)c[1] * HEXA31_N + c[0];
-                put_cell(c[0], c[1], hexa31_map[idx], live_attr(idx));
+                put_cell(c[0], c[1], hexa31_map[idx], live_attr(idx, c[0], c[1]));
+            } else if (s->coil_state != HEXA_COIL_OFF && in_mark(c[0], c[1])) {
+                put_cell(c[0], c[1], c[2], (u8)((c[3] & 0x68) | 4));
             } else {
                 put_cell(c[0], c[1], c[2], c[3]);
             }
@@ -366,10 +437,11 @@ static void coil_step(u8 budget) {
             u16 idx = (u16)run[0] * HEXA31_N + run[1];
             u8 *p = map_addr(run[1], run[0]);
             u8 n = run[2];
+            u8 cx = run[1];
             VBK_REG = 1;
             while (n--) {
                 // A run never wraps a map row: the sanctum's origin is 0.
-                set_vram_byte(p++, live_attr(idx++));
+                set_vram_byte(p++, live_attr(idx++, cx++, run[0]));
             }
             VBK_REG = 0;
             budget = (budget > run[2]) ? (u8)(budget - run[2]) : 0;
@@ -381,9 +453,47 @@ static void coil_step(u8 budget) {
             s->coil_run = 0;
         }
     }
-    if (s->coil_slot >= HEXA_COIL_MAX && s->coil_state == HEXA_COIL_OFF) {
+    // The floor mark, row by row, after the segments. A marked cell keeps
+    // the bank and flips of the tile it shows now, which may be a limb's
+    // pose; clearing puts the idle art back, and the posed limbs are then
+    // drawn again (below). The lane's cells are never written.
+    while (budget && s->coil_slot >= HEXA_COIL_MAX && mark_row != 0xFF) {
+        u16 idx = (u16)mark_row * HEXA31_N + mark_col;
+        u8 *p = map_addr(mark_col, mark_row);
+        VBK_REG = 1;
+        while (budget && mark_col <= mark_x1) {
+            if (mark_col < mark_gap0 || mark_col > mark_gap1) {
+                if (s->coil_state == HEXA_COIL_OFF)
+                    set_vram_byte(p, hexa31_attr[idx]);
+                else
+                    set_vram_byte(p, (u8)((get_vram_byte(p) & 0x68) | 4));
+                budget--;
+            }
+            p++;
+            idx++;
+            mark_col++;
+        }
+        VBK_REG = 0;
+        if (mark_col > mark_x1) {
+            mark_col = mark_x0;
+            mark_row = (mark_row >= mark_y1) ? 0xFF : (u8)(mark_row + 1);
+        }
+    }
+    if (s->coil_slot >= HEXA_COIL_MAX && mark_row == 0xFF
+        && s->coil_state == HEXA_COIL_OFF) {
         u8 k;
         for (k = 0; k < HEXA_COIL_MAX; ++k) s->coil_seg[k] = 0;
+        if (mark_on) {
+            // The clear wrote idle attributes over any posed head in the
+            // box: draw every posed head again (a swap in progress starts
+            // over, so its old cells are put back and its new ones laid).
+            for (k = 0; k < HEXA_BG_LIMBS; ++k) {
+                if (s->pose_limb == k) s->pose_i = 0;
+                else if (s->pose_have[k] && s->pose_have[k] == s->pose_want[k])
+                    s->pose_have[k] = 0;
+            }
+        }
+        mark_on = 0;
     }
 }
 

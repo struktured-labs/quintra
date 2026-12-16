@@ -44,9 +44,27 @@ def sym(name):
 SCR, PL, RS = sym("_loop_current_screen"), sym("_player"), sym("_run_state")
 ENT, HEXA_ON = sym("_entities"), sym("_hexa_boss_active")
 HEXA_CORE = sym("_hexa_core_entity")
-# #813: fight 10 keeps RUSH_FINALE_HP_PCT (boss_rush.c) of Hexa's 255 HP,
-# and its phase thresholds (ai_data[6]) count from that.
-RUSH_FINALE_HP = 255 * 35 // 100
+# #813: fight 10 keeps RUSH_FINALE_HP_PCT (boss_rush.c, 35) as the share of
+# Hexa's heart and every brood's HP (#1300 step 4), never as more broods.
+# The core's HP is the boss bar's remaining foreground: the heart plus
+# HEXA_BROOD_UNIT per brood owed (hexa_boss.h), the same as its max.
+_HB = (ROOT / "src/game/hexa_boss.h").read_text()
+
+
+def _hb(name):
+    return int(re.search(rf"#define {name}\s+(\d+)", _HB).group(1))
+
+
+RUSH_HEART_HP = _hb("HEXA_HEART_HP") * 35 // 100
+RUSH_FINALE_HP = RUSH_HEART_HP + _hb("HEXA_BROOD_UNIT") * sum(
+    _hb(f"HEXA_QUOTA_{i}") for i in range(3))
+HEXA_BROOD_SLOT = sym("_hexa_brood_slot")
+# The broods' content HP (src/generated/enemies.c), by enemy id.
+_ENC = (ROOT / "src/generated/enemies.c").read_text()
+_ENH = (ROOT / "src/generated/enemies.h").read_text()
+_HPS = [int(v) for v in re.findall(r"\.hp=(\d+)", _ENC)]
+BROOD_BASE_HP = {int(i): _HPS[int(i)] for i in re.findall(
+    r"#define ENEMY_\w+\s+(\d+)\s*$", _ENH, re.M)}
 IS_BOSS = sym("_procgen_current_room_is_boss")
 RUSH_STATE = sym("_rush_state")   # 0 off, else 1 + post-kill countdown (#572)
 TITLE, ROOM, BOSS = 1, 5, 7
@@ -205,7 +223,18 @@ def full_run():
     e.tick(30)
     core = ENT + e.m[HEXA_CORE] * ENT_SIZE
     check(e.m[core + 14] == RUSH_FINALE_HP and e.m[core + 17 + 6] == RUSH_FINALE_HP,
-          f"fight 10 Hexa HP {e.m[core + 14]} / phase max {e.m[core + 17 + 6]} == {RUSH_FINALE_HP}")
+          f"fight 10 Hexa HP {e.m[core + 14]} / bar max {e.m[core + 17 + 6]} == {RUSH_FINALE_HP}")
+    # The first brood carries the rush share of its HP.
+    n = e.until(lambda: any(e.m[HEXA_BROOD_SLOT + k] != 0xFF for k in range(3)), 600)
+    check(n >= 0, "fight 10 summons a brood")
+    if n >= 0:
+        slot = next(e.m[HEXA_BROOD_SLOT + k] for k in range(3)
+                    if e.m[HEXA_BROOD_SLOT + k] != 0xFF)
+        b = ENT + slot * ENT_SIZE
+        base = BROOD_BASE_HP[e.m[b + 17]]
+        want = max(1, base * 35 // 100)
+        check(e.m[b + 14] == want,
+              f"fight 10 brood (enemy {e.m[b + 17]}) HP {e.m[b + 14]} == {want} of {base}")
     kill_boss(e)
     n = e.until(lambda: e.scr() == BOSS, 400)
     check(n >= 0, "Hexa kill -> results page")

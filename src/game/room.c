@@ -67,6 +67,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/trap_hazards.h"
 #include "game/trap_magma.h"
 #include "game/trap_sink.h"
+#include "game/trap_drift.h"
 #include "game/trap_holes.h"
 #include "game/riftwild_phase.h"
 #include "game/riftwild_den.h"
@@ -1098,6 +1099,9 @@ void room_enter(void) {
         room_refresh_shop_wares();
         room_load_dynamic_fx_identity();
         puzzle_spawner_resume_art();
+        // #1378 rails (bank-1 BG 109..110); a live fault line (#1382)
+        // goes back to idle, since the redraw below wipes its warning.
+        trap_set_piece_resume();
         // That reload puts the odd shot art back over the bar's bank-1
         // tiles (245..250); hide the bar so the next sweep re-uploads it.
         boss_bar_on = 0;
@@ -1262,7 +1266,9 @@ static u8 room_aim_from_step(i8 dx, i8 dy) {
 
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
-    trap_pend_live = 0;   // the foyer build skips trap_prepare_room (#1375)
+    // The foyer build skips trap_prepare_room: drop the last room's traps
+    // (#1375, #1395).
+    trap_pend_live = trap_pivot_live = 0;
     entity_oam_top = 40;
     lcd_veil_up();
     room_respawn_bypass = 1;
@@ -1279,6 +1285,7 @@ static screen_id_t room_apply_foyer_warp(void) {
     secret_door_x = secret_door_y = 0xFF;
     secret_door_x2 = secret_door_y2 = 0xFF;
     puzzle_prepare_room_role();
+    trap_pit_count = trap_wall_count = 0;   // after the build's scratch use
     // The foyer never has a Rift Sink; drop the seal of the room the Hand
     // pulled the hero out of (#1380).
     trap_sink.x = 0;
@@ -2210,7 +2217,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // A boss room never has traps, and its arena and Colossus share the
         // trap scratch bytes, so they are never read there.
         if (!procgen_current_room_is_boss
-            && (u8)(trap_pit_count | trap_wall_count)
+            && (u8)(trap_pit_count | trap_wall_count | trap_sentry_count)
             && trap_room_tick(feet_tile)) {
             room_start_death();
             return SCREEN_SELF;
@@ -2227,6 +2234,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             room_start_death();
             return SCREEN_SELF;
         }
+        // Drift lanes (trap_drift.c, #1381): bit 7 of one byte, which only
+        // a room with lanes sets (trap_drift.h).
+        if (drift_state & DRIFT_LIVE) trap_drift_tick(feet_tile);
         if (feet_tile == BGT_RUBBLE) {
             room_set_tile_vbl(rtx, rty, BGT_FLOOR, BGPAL_FLOOR);
             sfx_play(SFX_HIT);
@@ -2730,6 +2740,11 @@ void room_draw(void) {
         } else {
             entity_draw_all();
         }
+        // Glare Sentry eyes (#1377), after every entity from entity_oam_high
+        // up, either renderer. A boss room never has traps (its arena shares
+        // the trap bytes); sentries only live in these wide fields.
+        if (!procgen_current_room_is_boss && trap_sentry_count)
+            trap_sentry_draw();
         place_player_sprite();
     } else {
         room_camera_x = room_camera_y = 0;
