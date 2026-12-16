@@ -1,0 +1,14 @@
+{
+ "150": {
+  "unique": 150,
+  "raw_unique": 672,
+  "merge_err": 38.84,
+  "art_cells": 684
+ },
+ "180": {
+  "unique": 180,
+  "raw_unique": 672,
+  "merge_err": 34.06,
+  "art_cells": 684
+ }
+}
