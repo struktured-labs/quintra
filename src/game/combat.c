@@ -5,6 +5,7 @@
 #include "audio/boss_voice.h"
 #include "render/large_boss.h"
 #include "game/golem_huge.h"
+#include "game/harkstone.h"
 
 u8 large_boss_contact(const entity_t *boss) BANKED;
 u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
@@ -205,6 +206,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             // before effects. Rewards therefore remain real
             // pickups even in a completely saturated fight.
             if (entities[j].ai_data[2] == 4) mire_roots_clear();
+            // #1445: Harkstone cracks into its wreck where it stood.
+            else if (entities[j].ai_data[2] == HARK_SKIN) harkstone_fall();
             entity_kill(j);
             boss_retired_for_rewards = 1;
             boss_link_active = boss_link_pending = 0;
@@ -517,7 +520,7 @@ static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
         // shot the Hydra's coil catches, #1352). Tested here,
         // not in boss_box_overlap: a branch there made SDCC spill the hot
         // box test (214 -> 310 asm lines; test_arena_frame_time pins it).
-        if (ej->ai_data[2] == GOLEM_SKIN || ej->ai_data[2] == HYDRA_SKIN) {
+        if (HUGE_BG_SKIN(ej->ai_data[2])) {
             // #1352: 0 a miss (or the Hydra's coil spent it), 2 gone.
             u8 o = large_boss_shot_hit(shot, i, j);
             if (o != 1) return o >> 1;
@@ -599,7 +602,7 @@ static u8 stab_latched(entity_t *ej, u8 j) {
     if (ej->type != ENT_ENEMY || (hexa_boss_active && j == hexa_core_entity))
         return 0;
     if (j == large_boss_index
-        && (ej->ai_data[2] == GOLEM_SKIN || ej->ai_data[2] == HYDRA_SKIN))
+        && (HUGE_BG_SKIN(ej->ai_data[2])))
         return 0;
     if (!wolfkin_sword_already_hit(j)) return 0;
     eid = ej->ai_data[0];
@@ -636,7 +639,7 @@ static void combat_stab(u8 lead, u8 *giant_hits) {
         // last giant case).
         if (j == large_boss_index && !ARENA_BODY
             && !(hexa_boss_active && j == hexa_core_entity)
-            && ej->ai_data[2] != GOLEM_SKIN && ej->ai_data[2] != HYDRA_SKIN) {
+            && !HUGE_BG_SKIN(ej->ai_data[2])) {
             u8 tall = (u8)(ej->ai_data[2] == 4);
             i16 bx = (i16)(ej->x + (tall ? 4 : -4));
             i16 by = (i16)(ej->y + (tall ? -4 : 4));
@@ -684,8 +687,7 @@ static void combat_resolve_ordinary(entity_t *shot, u8 i, u8 *giant_hits) {
         if (hexa_boss_active && j == hexa_core_entity) {
             if (!hexa_shot_overlap(shot)) continue;
         } else if (j == large_boss_index) {
-            if (ej->ai_data[2] == GOLEM_SKIN
-                || ej->ai_data[2] == HYDRA_SKIN) {   // #1306, as above
+            if (HUGE_BG_SKIN(ej->ai_data[2])) {   // #1306, as above
                 u8 o = large_boss_shot_hit(shot, i, j);   // #1352
                 if (o != 1) {
                     if (o) return;

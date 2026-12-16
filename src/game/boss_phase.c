@@ -1,6 +1,7 @@
 #pragma bank 15
 #include "game/fight_relief.h"
 #include "game/boss_phase.h"
+#include "game/harkstone.h"
 #include "game/mire_roots.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
@@ -183,6 +184,10 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     // The Reaper's picture follows its timers on every tick, including the
     // stagger and Death Sweep ticks that return before its motion runs.
     if (e->ai_data[2] == 5) reaper_anim_tick(e);
+    // #1445: Harkstone's stone (harkstone.c) runs every tick, the stagger
+    // included. boss_tick's bank is full, so it is called from here, before
+    // the jump: a landing is seen the tick after it.
+    else if (e->ai_data[2] == HARK_SKIN) harkstone_tick(e, e->x_pad);
     if (e->x_pad) { e->x_pad--; return 1; }
     boss_phase_clock = ++e->y_frac;
     if (e->ai_data[2] == 4 && mire_roots_service(e)) hurt(2);

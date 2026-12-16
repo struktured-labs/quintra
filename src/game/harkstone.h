@@ -1,0 +1,55 @@
+#ifndef QUINTRA_HARKSTONE_H
+#define QUINTRA_HARKSTONE_H
+// Harkstone (#1445): the stage-1 Crystal Colossus as a 48x48 BG-tile stone
+// that jumps among three wells. Spec:
+// docs/superpowers/specs/2026-12-16-harkstone-overhaul.md
+//
+// The core entity (ENEMY_STONE_SENTINEL, skin 0) owns HP, the bar, phases,
+// the volley and the Prism Lance. It keeps the well-jump timing of
+// enemy_boss_motion.c case 0 (96 ticks, the tick at 18, the 34-tick punish
+// window) and is pinned to its well's anchor; the stone is drawn around it
+// on BG tiles and streamed row by row when it jumps.
+#include <gb/gb.h>
+#include "core/types.h"
+#include "game/entity.h"
+#include "render/harkstone_gen.h"
+
+#define HARK_SKIN 0
+
+// The three wells: the core's anchor (the old 32x32 top-left, kept from the
+// original jump table) and the body's top-left tile, 8 px up and left.
+#define HK_WELLS 3
+#define HK_BODY_PX (HK_W * 8)
+
+// hk_shot's answers, as hydra_huge_shot's: 0 a miss, 1 a hit on the open
+// core, HK_SHOT_ARMOUR the closed stone caught it (combat spends it through
+// hydra_huge_coil_hit: a tick and a spark, no damage).
+#define HK_SHOT_ARMOUR 2
+
+// The windows the stone opens: the punish window after a landing (34 ticks,
+// as the volley lockout in enemy_boss_motion.c), and the long window after a
+// quiet landing (the spec's 50).
+#define HK_PUNISH_TICKS 34
+#define HK_QUIET_TICKS  50
+
+extern u8 hk_well;           // the well whose body is drawn (0xFF none)
+extern u8 hk_window;         // ticks the core stays open
+extern u8 hk_dead;           // 1 after the kill: the wreck stands
+
+// procgen: reset the stone for a new fight (the core already sits at well B).
+void harkstone_spawn(entity_t *core) BANKED;
+// golem_huge_stamp, in Harkstone's arena (live or just won): upload the
+// stone's (or the wreck's) tiles and palettes and draw it at its well.
+void harkstone_stamp(void) BANKED;
+// boss_phase_tick, every update: pin the core, stream a jump's rows, open and
+// close the core, pulse the palettes.
+void harkstone_tick(entity_t *core, u8 busy) BANKED;
+// large_boss.c: a player shot's answer (above), the hero's contact (the
+// stone is a wall, so 0: a landing's crush is dealt here), the OBJ parts.
+u8 harkstone_shot(const entity_t *shot) BANKED;
+u8 harkstone_contact(void) BANKED;
+u8 harkstone_draw(u8 oam) BANKED;
+// combat_defeat_enemy, on the kill: the stone cracks into its wreck.
+void harkstone_fall(void) BANKED;
+
+#endif
