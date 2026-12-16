@@ -273,6 +273,7 @@ static u8 trap_wall_tick(void) {
         else if (kind == TRAP_KIND_SHEARS) shears_tick(i);
         else if (kind == TRAP_KIND_PENDULUM) fatal |= trap_pendulum_tick(i);
         else if (kind == TRAP_KIND_PIVOT) trap_pivot_tick(i);
+        else if (kind == TRAP_KIND_FAULT) fatal |= trap_fault_tick(i);
     }
     for (i = 0; i < trap_wall_count; ++i) {
         u8 phase = trap_wall_state[i] & 3;
@@ -698,7 +699,7 @@ static u8 traps_allowed(void) {
 
 void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0, pend = 0;
-    u8 pivot = 0;
+    u8 pivot = 0, fault = 0;
     trap_pend_live = trap_pivot_live = 0;   // every room build, boss rooms included
     entity_oam_top = 40;
     // A boss room never has traps, and its arena camera and Colossus parts
@@ -745,7 +746,13 @@ void trap_prepare_room(void) BANKED {
     // The post-win descent repeats the themes, so test the theme for Frost.
     if (stage >= 4 && (r & 3) == 2 && !pend
         && (u8)(run_state.bosses_beaten % 9u) != 3) pivot = 1;
-    if (!(pits | walls | presses | shears | pend | pivot)) return;
+    // A fault line (#1382): a room in three of the rest from Toxic Mire
+    // (never in Frost Vault), one at most, never with a pendulum or a pivot
+    // floor, so a room has one big set-piece.
+    r = trap_hash(TRAP_SALT_FAULT_ROLL);
+    if (stage >= 4 && !pend && !pivot && (u8)(r % 3u) == 0
+        && (u8)(run_state.bosses_beaten % 9u) != 3) fault = 1;
+    if (!(pits | walls | presses | shears | pend | pivot | fault)) return;
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
@@ -755,6 +762,7 @@ void trap_prepare_room(void) BANKED {
     if (presses) place_presses(presses, trap_hash(5));
     if (pend) trap_pendulum_place(trap_hash(7));
     if (pivot) trap_pivot_place(trap_hash(TRAP_SALT_PIVOT_PLACE));
+    if (fault) trap_fault_place(trap_hash(TRAP_SALT_FAULT_PLACE));
 }
 
 // ---- Falling -------------------------------------------------------------------

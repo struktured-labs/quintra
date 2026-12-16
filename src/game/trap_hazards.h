@@ -21,6 +21,7 @@
 #define TRAP_KIND_SHEARS 0x20
 #define TRAP_KIND_PENDULUM 0x30
 #define TRAP_KIND_PIVOT  0x80   // bit 7: the two-bit kind field is full
+#define TRAP_KIND_FAULT  0x90   // bit 7 with the press bit (#1382)
 #define TRAP_KIND_MASK   0xB0
 #define TRAP_IN_LANE     0x40
 
@@ -90,24 +91,34 @@ u8 trap_room_tick(u8 feet_tile) BANKED;
 // `line` is that row's logical y, or the column's logical x when `column`.
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 
+// trap_hash salts, one per independent roll, so no two hazards share a
+// roll (the hazard map on #1371): 0..2 pits/wall spikes, 3..5 crushers and
+// door shears, 6/7 pendulum, 8/9 sentry (#1398), 10/11 rift sink / drift
+// lanes, 16..19 magma and spike wheels, 20/21 fault lines, 22/23 pivot
+// floors.
+#define TRAP_SALT_FAULT_ROLL   20
+#define TRAP_SALT_FAULT_PLACE  21
+#define TRAP_SALT_PIVOT_ROLL   22
+#define TRAP_SALT_PIVOT_PLACE  23
+
 // The pendulum (#1375) owns OAM 34..39: the pivot, the 2x2 head and a chain
 // link, drawn from its tick before the entity pass. While one is live
 // entity_oam_top (entity.h) is 34, so the entity pass and the line cap stop
 // below it. trap_pend_live is the pendulum's wall slot + 1, or 0: a plain
 // WRAM byte, cleared with entity_oam_top on every room build, boss rooms
 // included, so a boss room pays nothing per frame (#1257's frame budget).
-// trap_hash salts, one per independent roll, so no two hazards share a
-// roll (the hazard map on #1371): 0..2 pits/wall spikes, 3..5 crushers and
-// door shears, 6/7 pendulum, 8/9 sentry (#1398), 10/11 rift sink / drift
-// lanes, 16..19 magma and spike wheels, 22/23 pivot floors.
-#define TRAP_SALT_PIVOT_ROLL   22
-#define TRAP_SALT_PIVOT_PLACE  23
 #define PEND_OAM_LO 34
 extern u8 trap_pend_live;
 // trap_pendulum.c (bank 43): placed last in trap_prepare_room, in a free
 // wall slot; stepped and drawn by trap_wall_tick (returns 1 on a fatal hit).
 void trap_pendulum_place(u8 seed) BANKED;
 u8 trap_pendulum_tick(u8 i) BANKED;
+
+// trap_fault.c (bank 42): a fault line (#1382), placed last in
+// trap_prepare_room and stepped by trap_wall_tick (returns 1 on a fatal
+// hit). It writes the BG map only, never the tile store.
+void trap_fault_place(u8 seed) BANKED;
+u8 trap_fault_tick(u8 i) BANKED;
 
 // trap_pivot.c (bank 42): a pivot floor (#1378), placed in trap_prepare_room
 // and stepped by trap_wall_tick. trap_pivot_live is its wall slot + 1, or
