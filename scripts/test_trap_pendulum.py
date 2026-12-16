@@ -23,6 +23,7 @@ INV = PL + 24
 TRAP = addr("_reach_queue") + 642
 PEND_SLOT = addr("_trap_pend_live")
 ENTITY_OAM_CAP = addr("_entity_oam_cap")
+NEW_MONSTERS = addr("_new_monsters_in_room")
 SCREEN = addr("_loop_current_screen")
 SEED = 0xCAFE1234
 KIND_MASK, KIND_PEND = 0x30, 0x30
@@ -178,12 +179,20 @@ def y_pendulum():
                       before=(hx, hy), after=after, iframes=pb.memory[PL + 15])
         records.append(record)
         assert record["hp"] == 18, record
-        assert after[0] == hx and 6 <= abs(after[1] - hy) <= 12, record
+        # Knocked across the swing, out of the band, never along it.
+        assert after[1] == hy and abs(after[0] - hx) == 12, record
         assert record["iframes"] >= 50, record
-        for _ in range(40):
+        # Standing where the knock left it, the hero is not hit again: two
+        # full beats, long past the i-frames.
+        for _ in range(2 * PERIOD):
+            put16(pb, PL + 9, after[0])
+            put16(pb, PL + 11, after[1])
             pb.tick()
             frame(pb)
             clear_entities(pb)
+        record = dict(case="y-no-second-hit", hp=pb.memory[PL + 2])
+        records.append(record)
+        assert record["hp"] == 18, record
 
         # A safe crossing: walk the band's top rows while the blade is at
         # the bottom half of its beat. Head core vs body never meet.
@@ -248,6 +257,23 @@ def x_pendulum():
         pb.screen.image.save(str(out / f"x-swing-{len(seen['sites'])}.png"))
         seen.setdefault("span", []).append(max(xs) - min(xs))
         seen.setdefault("hp", []).append(pb.memory[PL + 2])
+        if len(seen["sites"]) == 2:
+            # A wave brings a Basilisk in mid-room: its art takes the blade's
+            # tiles, so the pendulum retires for good, even after it dies.
+            pb.memory[NEW_MONSTERS] = 1
+            pb.tick(2)
+            seen["retired"] = pb.memory[PEND_SLOT]
+            pb.memory[NEW_MONSTERS] = 0
+            ready_hero(pb)
+            put16(pb, PL + 9, p["x"] * 8)
+            put16(pb, PL + 11, p["y"] * 8)
+            for _ in range(PERIOD):
+                pb.tick()
+                clear_entities(pb)
+            seen["after_retire"] = dict(live=pb.memory[PEND_SLOT],
+                                        hp=pb.memory[PL + 2],
+                                        cap=pb.memory[ENTITY_OAM_CAP],
+                                        head_y=oam(pb, OAM_LO + 1)[0])
     # Twice: a revisit (a fresh boot of the same seed and cell) rebuilds the
     # same pendulum.
     generated_room(X_ROOM[0], seed=SEED, local_room=X_ROOM[1], probe=probe)
@@ -257,6 +283,8 @@ def x_pendulum():
     assert seen["sites"][0] == seen["sites"][1], record
     assert seen["span"] == [2 * AMP, 2 * AMP], record
     assert seen["hp"] == [20, 20], record
+    assert seen["retired"] == 0, record
+    assert seen["after_retire"] == dict(live=0, hp=20, cap=40, head_y=0), record
 
 
 def early_stages():
@@ -279,7 +307,8 @@ try:
     early_stages()
     print("[trap-pendulum] PASS swings 2x24 px on a 120-frame beat, flashes at"
           " its reach, hits for a heart with knockback, a timed crossing is"
-          " safe, Phoenix saves, a revisit rebuilds it, none before Frost Vault")
+          " safe, Phoenix saves, a revisit rebuilds it, new monsters retire it,"
+          " none before Frost Vault")
 finally:
     (out / "capture.json").write_text(json.dumps(
         dict(rom_sha256=sha, records=records), indent=2, default=str))

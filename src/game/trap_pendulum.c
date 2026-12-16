@@ -19,8 +19,10 @@
 #include "game/procgen.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/picsean_vortex.h"
 #include "game/trap_hazards.h"
 #include "game/water_ride.h"
+#include "game/will_maxfx.h"
 #include "render/hud.h"
 #include "render/pendulum_art.h"
 #include "render/tiles.h"
@@ -163,16 +165,19 @@ static u8 pend_site_ok(u8 x, u8 y, u8 axis) {
     return !door_near((i8)(x0 - 3), (i8)(y0 - 3), (i8)(x1 + 3), (i8)(y1 + 3));
 }
 
-// The four floor cells at the ends of the swing, where the blade dwells.
-static void pend_ends(u8 i, u8 attr) {
+// The two floor cells at each end of the swing. The end the blade dwells
+// at glows amber; the other goes back to plain floor.
+static void pend_ends(u8 i, u8 far_end) {
     u8 x = trap_wall_x[i], y = trap_wall_y[i], k;
+    u8 lo = far_end ? BGPAL_FLOOR : BGPAL_CRACK;
+    u8 hi = far_end ? BGPAL_CRACK : BGPAL_FLOOR;
     for (k = 0; k < 2; ++k) {
         if (trap_wall_state[i] & 4) {
-            put_live((u8)(x - 3), (u8)(y + k), BGT_FLOOR2, attr);
-            put_live((u8)(x + 4), (u8)(y + k), BGT_FLOOR2, attr);
+            put_live((u8)(x - 3), (u8)(y + k), BGT_FLOOR2, lo);
+            put_live((u8)(x + 4), (u8)(y + k), BGT_FLOOR2, hi);
         } else {
-            put_live((u8)(x + k), (u8)(y - 3), BGT_FLOOR2, attr);
-            put_live((u8)(x + k), (u8)(y + 4), BGT_FLOOR2, attr);
+            put_live((u8)(x + k), (u8)(y - 3), BGT_FLOOR2, lo);
+            put_live((u8)(x + k), (u8)(y + 4), BGT_FLOOR2, hi);
         }
     }
 }
@@ -181,14 +186,19 @@ void trap_pendulum_place(u8 seed) BANKED {
     u16 n = (u16)world_w * world_h;
     u16 k, start = (u16)((u16)seed * 53u % n);
     u8 slot = trap_wall_count;
+    u8 x = (u8)(start % world_w), y = (u8)(start / world_w);
     // Never beside the new monsters: the Basilisk's and Fuse Hurler's art
     // takes its tiles and the specialists its OAM.
     if (slot >= TRAP_WALL_MAX || new_monsters_in_room) return;
+    // Visit every cell once, 13 apart (13 is prime to 31x31), stepping x
+    // and y rather than dividing: the scan runs on the door-seam path.
     for (k = 0; k < n; ++k) {
-        u16 c = (u16)((start + k * 13u) % n);
-        u8 x = (u8)(c % world_w);
-        u8 y = (u8)(c / world_w);
         u8 axis = (u8)((seed >> 7) & 1);
+        if (k) {
+            x = (u8)(x + 13);
+            while (x >= world_w) { x = (u8)(x - world_w); ++y; }
+            if (y >= world_h) y = (u8)(y - world_h);
+        }
         if (!pend_site_ok(x, y, axis)) {
             axis ^= 1;
             if (!pend_site_ok(x, y, axis)) continue;
@@ -219,11 +229,16 @@ void trap_pendulum_place(u8 seed) BANKED {
     }
 }
 
-// The pendulum is inert (and hidden) while it cannot be drawn: a Basilisk's
-// or Fuse Hurler's art holds its tiles, or the hero rides the Tide Raft
-// (OAM 36..38) on water, where the blade cannot reach anyway.
-static u8 pend_inert(void) {
-    return new_monsters_in_room || water_ride_mode;
+// A Basilisk or Fuse Hurler that a wave brings in mid-room loads its art
+// over the blade's tiles and draws its specialists in OAM 35..39: the
+// pendulum retires for the rest of the room (trap_pend_live = 0 gives the
+// entity pass its cells back) and parks what it drew this frame.
+static u8 pend_retire(void) {
+    u8 n;
+    if (!new_monsters_in_room) return 0;
+    trap_pend_live = 0;
+    for (n = PEND_OAM_LO; n < 40; ++n) shadow_OAM[n].y = 0;
+    return 1;
 }
 
 // Returns 1 when the blade's hit is fatal.
@@ -235,14 +250,15 @@ static u8 pend_hit(u8 i, i16 hx, i16 hy, i8 v) {
     if (px + 12 < hx - 6 || px + 3 >= hx + 6
         || py + 15 < hy - 6 || py + 4 >= hy + 6) return 0;
     if (player.iframes || player.shield_timer) return 0;
-    // Knocked along the swing, away from the blade's centre (or with its
-    // travel when dead centre).
+    // Knocked across the swing, out of the band, to the side the hero
+    // stands on. Knocked along it, the hero would land ahead of the blade
+    // and meet it again as the i-frames ran out.
     {
-        i16 d = axis ? (px + 8) - hx : (py + 10) - hy;
+        i16 d = axis ? (py + 10) - hy : (px + 8) - hx;
         dir = d > 0 ? 1 : d < 0 ? -1 : (v >= 0 ? 1 : -1);
     }
     for (k = 0; k < PEND_PUSH; ++k) {
-        i16 nx = axis ? px + dir : px, ny = axis ? py : py + dir;
+        i16 nx = axis ? px : px + dir, ny = axis ? py + dir : py;
         if (!room_player_push_clear(nx, ny)) break;
         px = nx; py = ny;
     }
@@ -269,13 +285,16 @@ u8 trap_pendulum_tick(u8 i) BANKED {
     u8 t = trap_wall_timer[i];
     i8 off, prev;
     i16 hx, hy;
-    if (pend_inert()) return 0;
+    // Retired (a room build clears trap_pend_live; a retired slot stays put
+    // in the wall list), or held while the hero rides the Tide Raft on
+    // water, where the blade cannot reach and the raft owns OAM 36..38.
+    if (!trap_pend_live || pend_retire() || water_ride_mode) return 0;
     t = (u8)(t + 1 >= PEND_PERIOD ? 0 : t + 1);
     trap_wall_timer[i] = t;
     off = pend_offset(t);
     // The extremes: the floor at the reach glows, and a click when near.
     if (t == PEND_HALF / 2 || t == PEND_HALF + PEND_HALF / 2) {
-        pend_ends(i, BGPAL_CRACK);
+        pend_ends(i, t == PEND_HALF / 2);
         if (near_hero(trap_wall_x[i], trap_wall_y[i], 12)) sfx_play(SFX_TICK);
     }
     hx = pend_cx(i);
@@ -285,10 +304,13 @@ u8 trap_pendulum_tick(u8 i) BANKED {
     return pend_hit(i, hx, hy, (i8)(off - prev));
 }
 
+static u8 pend_keep;
+
 static void pend_cell(u8 n, i16 wx, i16 wy, u8 tile, u8 prop) {
     OAM_item_t *it = &shadow_OAM[n];
     i16 sx = wx - room_camera_x + 8, sy = wy - room_camera_y + 16;
     if (sx <= 0 || sx >= 168 || sy <= 0 || sy >= 160) {
+        if (pend_keep && n < PEND_OAM_LO + 2) return;
         it->y = 0;
         return;
     }
@@ -309,15 +331,17 @@ void trap_pendulum_draw(void) BANKED {
         trap_pend_live = 0;
         return;
     }
-    if (pend_inert()) {
-        // Park what it drew; the raft keeps its own 36..38.
+    if (pend_retire()) return;
+    if (water_ride_mode) {
+        // Held while the hero rides: park what it drew, never the raft's
+        // own 36..38.
         shadow_OAM[PEND_OAM_LO].y = shadow_OAM[PEND_OAM_LO + 1].y = 0;
         shadow_OAM[PEND_OAM_LO + 5].y = 0;
-        if (!water_ride_mode)
-            shadow_OAM[PEND_OAM_LO + 2].y = shadow_OAM[PEND_OAM_LO + 3].y
-                = shadow_OAM[PEND_OAM_LO + 4].y = 0;
         return;
     }
+    // Will MAX art (32..35) and the Tide Vortex's arms (24..35) redraw their
+    // cells every frame: an off-screen pivot or head leaves 34..35 to them.
+    pend_keep = (u8)(will_maxfx_live || picsean_vortex_ticks);
     off = pend_offset(trap_wall_timer[i]);
     prop = (u8)(off >= PEND_END || off <= -PEND_END ? PEND_FLASH : PEND_PROP);
     cx = pend_cx(i);

@@ -734,7 +734,8 @@ void trap_prepare_room(void) BANKED {
     // most, after the other traps, in a slot they left free. Never beside
     // the new monsters (their art and specialists share its tiles and OAM).
     r = trap_hash(6);
-    if (stage >= 3 && (r & 3) == 1) pend = 1;
+    // Not in a mini-boss room: the late mini-boss ring draws up to OAM 34.
+    if (stage >= 3 && (r & 3) == 1 && !run_state_is_miniboss()) pend = 1;
     if (!(pits | walls | presses | shears | pend)) return;
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);

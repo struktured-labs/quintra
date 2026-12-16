@@ -1248,6 +1248,7 @@ static u8 room_aim_from_step(i8 dx, i8 dy) {
 
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
+    trap_pend_live = 0;   // the foyer build skips trap_prepare_room (#1375)
     lcd_veil_up();
     room_respawn_bypass = 1;
     procgen_generate_current_room();
