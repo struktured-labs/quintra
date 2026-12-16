@@ -151,13 +151,8 @@ void trap_pivot_tick(u8 i) BANKED;
 // The Pack-screen return: the pivot's rail art, and trap_fault_resume.
 void trap_set_piece_resume(void) BANKED;
 
-// A 16x16 body at (x, y) whose feet box (x+2..x+13, y+8..y+15) touches a
-// trap pit. A 2x2 pit cannot touch that box without covering one of its
-// corners. The hero's pose test (room_player_position_clear) lets a body
-// hang out over a pit, because the hero may step in and fall; a monster
-// using that test must not (spawn repair, caster blinks, ground walking).
-// Defined in trap_holes.c (bank 47): trap_hazards.c's bank is near full.
-u8 trap_body_over_pit(i16 x, i16 y) BANKED;
+// Monsters keep off pits and live magma through trap_magma.h's
+// trap_monster_step_blocked / trap_monster_floor_blocked (#1415).
 
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \

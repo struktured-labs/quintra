@@ -9,6 +9,7 @@
 #include "game/procgen_spawn.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/trap_magma.h"
 #include "game/trap_drift.h"
 #include "content.h"
 #include "game/procgen.h"
@@ -20,9 +21,9 @@ static u8 enemy_spawn_position_clear(entity_t *e, i16 x, i16 y) {
     if (id == ENEMY_BLUE_CRAWLER || id == ENEMY_HORNET
         || id == ENEMY_SKELETON || id == ENEMY_GLOAM_LEECH
         || id == ENEMY_RIFT_CANTOR || id >= ENEMY_FACET_RAM)
-        // Pits (#1152) and pit fields (#1379) are laid before this repair.
+        // The hero's pose test, without the hero-only floor (#1415).
         return room_player_position_clear(x, y)
-            && !(TRAP_PITS_LIVE() && trap_body_over_pit(x, y));
+            && !trap_monster_floor_blocked(x, y);
 
     ext_x = ((e->hitbox >> 4) >= 10) ? 14 : 6;
     ext_y = ((e->hitbox & 0x0F) >= 10) ? 14 : 6;
