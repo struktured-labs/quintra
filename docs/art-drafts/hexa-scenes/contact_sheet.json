@@ -1,0 +1,614 @@
+[
+ {
+  "label": "stir1",
+  "id": "r1_stir_2",
+  "scene": "stir",
+  "score": 3.929,
+  "unique": 128,
+  "raw_unique": 165,
+  "merge_err": 7.13,
+  "critiques": [
+   "The motion marks by the wolf and the glowing heart hint at stirring, and it is the best stir, but the cue is too subtle and the coil is still noisy.",
+   "A very appealing awakening portrait with strong framing, clear head colours, and a bright central heart, even if the motion cue is modest."
+  ],
+  "palettes": [
+   [
+    "#eed5bd",
+    "#201839",
+    "#f6d510",
+    "#de8341"
+   ],
+   [
+    "#e683de",
+    "#62207b",
+    "#ac4abd",
+    "#291041"
+   ],
+   [
+    "#cde6bd",
+    "#201839",
+    "#737bbd",
+    "#5ac54a"
+   ],
+   [
+    "#ee5acd",
+    "#ffde20",
+    "#5a105a",
+    "#ffee9c"
+   ],
+   [
+    "#eebd20",
+    "#201041",
+    "#e69cde",
+    "#8b52a4"
+   ],
+   [
+    "#8b4aac",
+    "#de7bd5",
+    "#201041",
+    "#d5e6c5"
+   ]
+  ]
+ },
+ {
+  "label": "stir2",
+  "id": "r3_stir_0",
+  "scene": "stir",
+  "score": 3.786,
+  "unique": 128,
+  "raw_unique": 162,
+  "merge_err": 6.5,
+  "critiques": [
+   "The glowing pink heart, flying debris and the fox's motion lines sell an awakening, but the roaring heads are more fierce than cute, and the fox and crow are clipped and noisy.",
+   "The lifted heads, motion marks, and central heart make this a lively awakening scene, though the bottom and side edges are somewhat crowded."
+  ],
+  "palettes": [
+   [
+    "#a44abd",
+    "#de94e6",
+    "#291841",
+    "#f6d510"
+   ],
+   [
+    "#deeec5",
+    "#201039",
+    "#cd6ad5",
+    "#627bbd"
+   ],
+   [
+    "#ac41b4",
+    "#ffeeb4",
+    "#41184a",
+    "#f662de"
+   ],
+   [
+    "#f6a429",
+    "#181039",
+    "#a4628b",
+    "#f6cdd5"
+   ],
+   [
+    "#d5eebd",
+    "#181839",
+    "#8373cd",
+    "#62c552"
+   ],
+   [
+    "#ee5abd",
+    "#ffee9c",
+    "#7b1062",
+    "#ffd529"
+   ]
+  ]
+ },
+ {
+  "label": "stir3",
+  "id": "r1_stir_0",
+  "scene": "stir",
+  "score": 3.571,
+  "unique": 128,
+  "raw_unique": 165,
+  "merge_err": 7.74,
+  "critiques": [
+   "It is the faithful full beast with a bright heart, but nothing suggests waking: no motion, closed eyes or light change, and it is nearly identical to the face candidates.",
+   "The glowing heart and drifting debris make a lively awakening scene, though the many coils are slightly busy at tile scale."
+  ],
+  "palettes": [
+   [
+    "#f6debd",
+    "#291841",
+    "#ee8b31",
+    "#b45abd"
+   ],
+   [
+    "#628bcd",
+    "#d5e6cd",
+    "#202052",
+    "#a452bd"
+   ],
+   [
+    "#e683e6",
+    "#29104a",
+    "#a452bd",
+    "#622083"
+   ],
+   [
+    "#52b44a",
+    "#d5eecd",
+    "#201839",
+    "#947bc5"
+   ],
+   [
+    "#eecd20",
+    "#201839",
+    "#e6ace6",
+    "#7b4a94"
+   ],
+   [
+    "#ffe683",
+    "#9c2994",
+    "#f66acd",
+    "#291041"
+   ]
+  ]
+ },
+ {
+  "label": "scale1",
+  "id": "r2_scale_from_2_1",
+  "scene": "scale",
+  "score": 4.786,
+  "unique": 128,
+  "raw_unique": 158,
+  "merge_err": 1.76,
+  "critiques": [
+   "Just as charming, with a bigger, rounder eye, a double highlight and a heart sparkle, though the eye sits slightly low and right so the lower lid feels cramped.",
+   "This is a very appealing close-up with readable scales, a huge golden eye, and a cute heart glint that links it better to the beast."
+  ],
+  "palettes": [
+   [
+    "#733194",
+    "#ffe694",
+    "#291041",
+    "#ee5ac5"
+   ],
+   [
+    "#d58bee",
+    "#29104a",
+    "#9452bd",
+    "#6a319c"
+   ],
+   [
+    "#ee29a4",
+    "#f6e6f6",
+    "#181041",
+    "#f6bd18"
+   ],
+   [
+    "#ee9cf6",
+    "#201041",
+    "#8b41ac",
+    "#dea408"
+   ],
+   [
+    "#f620a4",
+    "#ffffff",
+    "#f65283",
+    "#ff8b4a"
+   ],
+   [
+    "#eebd08",
+    "#291841",
+    "#7b39a4",
+    "#de6ade"
+   ]
+  ]
+ },
+ {
+  "label": "scale2",
+  "id": "r2_scale_from_2_0",
+  "scene": "scale",
+  "score": 4.572,
+  "unique": 128,
+  "raw_unique": 156,
+  "merge_err": 1.43,
+  "critiques": [
+   "Excellent: big, clean scales and a glossy gold eye with a pink pupil and heart sparkle make it instantly readable, cute and very GBC-friendly.",
+   "The huge opening eye and purple scales read excellently and survive the budget well, but it shows little of the specific five-headed heart-dragon identity."
+  ],
+  "palettes": [
+   [
+    "#f6acee",
+    "#291841",
+    "#de9c08",
+    "#a473b4"
+   ],
+   [
+    "#e694ee",
+    "#291041",
+    "#a462c5",
+    "#733994"
+   ],
+   [
+    "#fff6ee",
+    "#ee209c",
+    "#291839",
+    "#f6c510"
+   ],
+   [
+    "#c59410",
+    "#d583e6",
+    "#291041",
+    "#8b41ac"
+   ],
+   [
+    "#f683e6",
+    "#201041",
+    "#dea410",
+    "#833994"
+   ],
+   [
+    "#6a398b",
+    "#e69cee",
+    "#291041",
+    "#9452bd"
+   ]
+  ]
+ },
+ {
+  "label": "scale3",
+  "id": "r1_scale_2",
+  "scene": "scale",
+  "score": 4.143,
+  "unique": 128,
+  "raw_unique": 157,
+  "merge_err": 1.06,
+  "critiques": [
+   "This is the strongest image of the set: bold, clean, large scales and a huge gold eye with a pink slit read instantly and survive quantization perfectly, though the slit pupil and lashes feel more menacing than cute.",
+   "This is the clearest and strongest scale close-up, with a wonderfully readable opening eye, though it barely identifies Hexa Dragmar beyond purple scales."
+  ],
+  "palettes": [
+   [
+    "#ffffcd",
+    "#201039",
+    "#d58b00",
+    "#ffd510"
+   ],
+   [
+    "#de94d5",
+    "#291841",
+    "#9c5abd",
+    "#733994"
+   ],
+   [
+    "#ffcd10",
+    "#f65a6a",
+    "#f6ac29",
+    "#f629a4"
+   ],
+   [
+    "#d59400",
+    "#ac62c5",
+    "#de9cee",
+    "#291841"
+   ],
+   [
+    "#6a398b",
+    "#e69cee",
+    "#201839",
+    "#945ab4"
+   ],
+   [
+    "#de9c08",
+    "#291839",
+    "#f6c5f6",
+    "#ac41a4"
+   ]
+  ]
+ },
+ {
+  "label": "face1",
+  "id": "r3_face_1",
+  "scene": "face",
+  "score": 4.143,
+  "unique": 128,
+  "raw_unique": 160,
+  "merge_err": 4.97,
+  "critiques": [
+   "The best face candidate: the blue hero stands out against the purple and the heads are friendly-cute, but the heads still sit at the edges looking away instead of crowding down at the hero.",
+   "This reads very clearly as the tiny hero facing the looming five-headed beast, with a strong centered composition and good character silhouettes."
+  ],
+  "palettes": [
+   [
+    "#e65abd",
+    "#ffdec5",
+    "#201839",
+    "#f6cd20"
+   ],
+   [
+    "#c5eede",
+    "#18184a",
+    "#528be6",
+    "#7b529c"
+   ],
+   [
+    "#62297b",
+    "#de83d5",
+    "#201041",
+    "#9c52ac"
+   ],
+   [
+    "#c5e6cd",
+    "#181839",
+    "#8362b4",
+    "#62bd39"
+   ],
+   [
+    "#8b5aa4",
+    "#eee6c5",
+    "#201039",
+    "#f69431"
+   ],
+   [
+    "#734194",
+    "#f6b4ee",
+    "#201841",
+    "#b46acd"
+   ]
+  ]
+ },
+ {
+  "label": "face2",
+  "id": "r3_face_2",
+  "scene": "face",
+  "score": 4.072,
+  "unique": 128,
+  "raw_unique": 161,
+  "merge_err": 5.54,
+  "critiques": [
+   "The yellow hero clashes with the gold heart and the wasp's palette and gets lost against the busy coil texture at the bottom.",
+   "The cutest and most instantly readable face scene, with a tiny brave hero, a warm heart focal point, and all five heads framing the beast well."
+  ],
+  "palettes": [
+   [
+    "#e652ac",
+    "#ffe6bd",
+    "#201839",
+    "#f6b431"
+   ],
+   [
+    "#d5eecd",
+    "#181839",
+    "#4a7bde",
+    "#83ac7b"
+   ],
+   [
+    "#cdf6bd",
+    "#201839",
+    "#4ac541",
+    "#835ab4"
+   ],
+   [
+    "#f662cd",
+    "#201839",
+    "#f6de94",
+    "#734183"
+   ],
+   [
+    "#f6acde",
+    "#181839",
+    "#f6d529",
+    "#835a39"
+   ],
+   [
+    "#de94cd",
+    "#201039",
+    "#944aac",
+    "#522073"
+   ]
+  ]
+ },
+ {
+  "label": "face3",
+  "id": "r1_face_2",
+  "scene": "face",
+  "score": 3.786,
+  "unique": 128,
+  "raw_unique": 160,
+  "merge_err": 8.63,
+  "critiques": [
+   "This has the best-defined heads of the face set and a nice heart glow, but the same problem remains: the hero is a speck at the bottom and the picture reads as 'beast idle'.",
+   "This is the most appealing face-off composition, with clear colourful heads and a friendly boss shape, though the hero still needs more emphasis."
+  ],
+  "palettes": [
+   [
+    "#622083",
+    "#ee9cee",
+    "#201041",
+    "#ac52bd"
+   ],
+   [
+    "#f6c5bd",
+    "#201039",
+    "#9c6241",
+    "#9c41b4"
+   ],
+   [
+    "#d5e6d5",
+    "#181039",
+    "#6a7bcd",
+    "#5acd41"
+   ],
+   [
+    "#e65ad5",
+    "#f6e6b4",
+    "#291841",
+    "#f69429"
+   ],
+   [
+    "#eeeec5",
+    "#9c52b4",
+    "#201041",
+    "#f683ee"
+   ],
+   [
+    "#de39b4",
+    "#e6cd10",
+    "#291839",
+    "#f6acee"
+   ]
+  ]
+ },
+ {
+  "label": "farewell1",
+  "id": "r3_farewell_1",
+  "scene": "farewell",
+  "score": 4.072,
+  "unique": 128,
+  "raw_unique": 160,
+  "merge_err": 4.89,
+  "critiques": [
+   "The strongest farewell: the rising sparkles and softly glowing heart feel gentle and magical, and the heads stay readable though slightly faded.",
+   "The sparkles and open space make this feel the most like a gentle final farewell, while still keeping the heart and heads recognizable."
+  ],
+  "palettes": [
+   [
+    "#ac52b4",
+    "#f6e6ac",
+    "#201839",
+    "#f69c20"
+   ],
+   [
+    "#de94d5",
+    "#201041",
+    "#a452b4",
+    "#622983"
+   ],
+   [
+    "#dec5c5",
+    "#181031",
+    "#f6cd08",
+    "#6a9c41"
+   ],
+   [
+    "#eeb429",
+    "#291839",
+    "#f69cde",
+    "#b44a8b"
+   ],
+   [
+    "#6a94bd",
+    "#cdeed5",
+    "#291041",
+    "#ac5abd"
+   ],
+   [
+    "#ac52ac",
+    "#ffe6a4",
+    "#311841",
+    "#f673bd"
+   ]
+  ]
+ },
+ {
+  "label": "farewell2",
+  "id": "r1_farewell_0",
+  "scene": "farewell",
+  "score": 3.785,
+  "unique": 128,
+  "raw_unique": 141,
+  "merge_err": 1.23,
+  "critiques": [
+   "The soft desaturated fade, sparkles and calm heads give a gentle, bittersweet goodbye; it's the cutest farewell, though the coil texture is still a little busy and the heads are small.",
+   "The sparkles and softer spacing feel like a farewell, but the beast still looks active rather than gently fading or defeated."
+  ],
+  "palettes": [
+   [
+    "#f6cd20",
+    "#9c52ac",
+    "#eebdcd",
+    "#291839"
+   ],
+   [
+    "#7b529c",
+    "#eee6ac",
+    "#291841",
+    "#ee83cd"
+   ],
+   [
+    "#ac5ab4",
+    "#ffcd62",
+    "#392041",
+    "#e65a7b"
+   ],
+   [
+    "#e6cdb4",
+    "#201039",
+    "#5ac552",
+    "#9462b4"
+   ],
+   [
+    "#d583cd",
+    "#6a3983",
+    "#a452ac",
+    "#291041"
+   ],
+   [
+    "#f6cdb4",
+    "#291039",
+    "#e68b41",
+    "#944a6a"
+   ]
+  ]
+ },
+ {
+  "label": "farewell3",
+  "id": "r1_farewell_1",
+  "scene": "farewell",
+  "score": 3.715,
+  "unique": 128,
+  "raw_unique": 151,
+  "merge_err": 2.32,
+  "critiques": [
+   "The dimmed heart and sparkles read as fading, but the mottled dark coil leans muddy and the heads are hard to read.",
+   "A sweet, balanced farewell image with gentle sparkles and all heads visible, though the fade effect could be clearer."
+  ],
+  "palettes": [
+   [
+    "#e673d5",
+    "#291841",
+    "#e6eebd",
+    "#7b94cd"
+   ],
+   [
+    "#eec529",
+    "#201039",
+    "#cd7bcd",
+    "#73416a"
+   ],
+   [
+    "#e69cd5",
+    "#291841",
+    "#a45ab4",
+    "#62297b"
+   ],
+   [
+    "#d5deb4",
+    "#201839",
+    "#62d552",
+    "#7b5aa4"
+   ],
+   [
+    "#f6deb4",
+    "#e68b39",
+    "#ac4a8b",
+    "#39184a"
+   ],
+   [
+    "#ffe6ac",
+    "#31184a",
+    "#b46ac5",
+    "#7b4194"
+   ]
+  ]
+ }
+]
