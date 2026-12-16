@@ -25,6 +25,7 @@
 #include "game/run_state.h"
 #include "game/stage_event.h"
 #include "game/trap_hazards.h"
+#include "game/trap_holes.h"
 #include "game/waygear.h"
 #include "render/hud.h"
 #include "render/tiles.h"
@@ -304,11 +305,12 @@ static u8 traps_allowed(void) {
 }
 
 void trap_prepare_room(void) BANKED {
-    u8 r, stage, pits = 0, walls = 0;
+    u8 r, stage, pits = 0, walls = 0, fields = 0;
     // A boss room never has traps, and its arena camera and Colossus parts
     // share the trap bytes (spawn_reach.h): write nothing there.
     if (procgen_current_room_is_boss) return;
     trap_pit_count = trap_wall_count = 0;
+    trap_holes.count = 0;
     TRAP_S->fall_grace = 0;
     trap_safe_x = player.x;
     trap_safe_y = player.y;
@@ -320,10 +322,8 @@ void trap_prepare_room(void) BANKED {
     // From Ember Depths on, two rooms in five carry a trap, pits or spikes,
     // and from Shadow Keep some rooms carry both.
     if (stage == 1) {
-        if ((r & 3) != 0) return;
-        walls = 2;
-    } else {
-        if ((u8)(r % 5) >= 2) return;
+        if ((r & 3) == 0) walls = 2;
+    } else if ((u8)(r % 5) < 2) {
         if (r & 0x20) pits = (u8)(1 + (stage >= 4) + (stage >= 7));
         else walls = (u8)(2 + (stage >= 4) + (stage >= 7));
         if (stage >= 5 && (r & 0x40)) {
@@ -331,10 +331,21 @@ void trap_prepare_room(void) BANKED {
             if (!walls) walls = 2;
         }
     }
-    if (!traps_allowed()) return;
+    // Pit fields (#1379, trap_holes.c), on their own roll from Ember Depths,
+    // more often each dungeon: 2 rooms in 16 there, 6 from Golden Temple.
+    if (stage >= 2) {
+        u8 f = trap_hash(TRAP_SALT_HOLE_FIELD);
+        if ((u8)(f & 15) < (stage >= 6 ? 6 : stage))
+            fields = (u8)(1 + (stage >= 6 && (f & 0x80)));
+    }
+    if (!(u8)(pits | walls | fields) || !traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
-    if (pits) place_pits(pits, trap_hash(1));
+    // Fields first: they need the most open floor. Each counts as a pit.
+    if (fields)
+        trap_holes_place(stage, fields, trap_hash(TRAP_SALT_HOLE_FIELD),
+            trap_hash(TRAP_SALT_HOLE_CELL));
+    if (pits) place_pits((u8)(trap_pit_count + pits), trap_hash(1));
     if (walls) place_walls(walls, trap_hash(2));
 }
 
@@ -388,9 +399,11 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     // Traps never live in the Riftwild, so drop them there.
     if (run_state.world_mode) {
         trap_pit_count = trap_wall_count = 0;
+        trap_holes.count = 0;
         return 0;
     }
     if (trap_wall_count) trap_wall_tick();
+    if (trap_holes.count) trap_holes_tick(feet_tile);
     if (feet_tile == BGT_PIT) {
         if (!TRAP_S->fall_grace) return trap_pit_fall();
         player.x = trap_safe_x;
@@ -398,8 +411,10 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     }
     if (TRAP_S->fall_grace) TRAP_S->fall_grace--;
     // The last solid footing: a save climbs back out here. Floor spikes
-    // (including a wall trap's) never count as a place to land.
-    if (feet_tile != BGT_SPIKES) {
+    // (including a wall trap's) and the moving hole cells (#1379), which
+    // may open, never count as a place to land.
+    if (feet_tile != BGT_SPIKES
+        && (u8)(feet_tile - BGT_CRUMBLE) > (u8)(BGT_HATCH_WARN - BGT_CRUMBLE)) {
         trap_safe_x = player.x;
         trap_safe_y = player.y;
     }
@@ -410,8 +425,12 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
     for (i = 0; i < 32; ++i) {
         u8 p = (u8)((i + rotate) & 31);
-        if (tiles[p] == BGT_PIT)
+        u8 t = tiles[p];
+        if (t == BGT_PIT)
             attrs[p] = column ? TRAP_PIT_ATTR(line, i)
                               : TRAP_PIT_ATTR(i, line);
+        else if (t >= BGT_CRUMBLE && t <= BGT_HATCH_WARN && trap_holes.count)
+            attrs[p] = column ? TRAP_HOLE_ATTR(line, i)
+                              : TRAP_HOLE_ATTR(i, line);
     }
 }

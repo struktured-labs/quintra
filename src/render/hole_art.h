@@ -2,7 +2,7 @@
 #ifndef QUINTRA_RENDER_HOLE_ART_H
 #define QUINTRA_RENDER_HOLE_ART_H
 
-// Bank 45, read only by trap_holes.c (the same bank): the crumble,
+// Bank 47, read only by trap_holes.c (the same bank): the crumble,
 // cracking, hatch and hatch-warning quarters, in that order.
 extern const unsigned char hole_art_tiles[64];
 

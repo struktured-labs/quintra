@@ -14,6 +14,11 @@
 #define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_CRACK | 0x08u \
     | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
 
+// A moving hole cell's quarter (BGT_CRUMBLE..BGT_HATCH_WARN, #1379) takes
+// the same flips in the floor palette its art was drawn for.
+#define TRAP_HOLE_ATTR(x, y) ((u8)(BGPAL_FLOOR | 0x08u \
+    | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
+
 #define TRAP_PIT_MAX  3
 #define TRAP_WALL_MAX 4
 
@@ -74,5 +79,12 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \
     || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_HOOK)))
+
+// trap_hash salts. The registry is on #1371: 0..2 #1152, 3..5 #1384,
+// 6..7 pendulum, 8..9 sentry, 10..11 drift lanes, 12..13 Rift Sink,
+// 14..15 pit fields, 16..19 magma and wheels, 20..21 fault lines,
+// 22..23 pivot floors, 26..27 thorns.
+#define TRAP_SALT_HOLE_FIELD  14   // trap_holes.c (#1379)
+#define TRAP_SALT_HOLE_CELL   15
 
 #endif

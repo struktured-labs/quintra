@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "assets" / "traps" / "hole_art.json"
 OUT_C = ROOT / "src" / "render" / "hole_art.c"
 OUT_H = ROOT / "src" / "render" / "hole_art.h"
-BANK = 45   # trap_holes.c uploads these, so they live in its bank
+BANK = 47   # trap_holes.c uploads these, so they live in its bank
 ORDER = ("crumble", "cracking", "hatch", "hatch_warn")
 
 

@@ -297,6 +297,22 @@
 // enemies, pickups and spawns treat it as solid; only the hero's own
 // collision lets the feet step onto it.
 #define BGT_PIT              HUD_HEART_HALF
+// Floors with holes (#1379, trap_holes.c): the crumble, cracking, hatch
+// and hatch-warning quarters, each a 2x2 cell drawn from one quarter with the
+// pit's X/Y flips (TRAP_HOLE_ATTR), from VRAM bank 1 in the floor palette.
+// Logical 41..44 are HUD offer icons in bank 0, which only the window draws;
+// bank-1 41..44 belong to the Hexa and huge-Colossus arenas, boss rooms that
+// upload their own art, and a boss room never has holes. 40..54 is walkable
+// for everyone (room_tile_walkable), so a shut cell is floor to enemies too;
+// a cell never opens while an enemy stands on it. An open cell is a plain
+// BGT_PIT.
+#define BGT_CRUMBLE          HUD_OFFER_RELIC
+#define BGT_CRACKING         (BGT_CRUMBLE + 1)
+#define BGT_HATCH            (BGT_CRUMBLE + 2)
+#define BGT_HATCH_WARN       (BGT_CRUMBLE + 3)
+#if BGT_CRUMBLE < 40 || BGT_HATCH_WARN > 54
+#error "the hole quarters must stay in the walkable 40..54 range"
+#endif
 
 // CGB BG palette slot per tile kind (written to VRAM bank 1 attributes)
 #define BGPAL_FLOOR   0
