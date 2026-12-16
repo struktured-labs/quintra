@@ -3995,11 +3995,23 @@ function prism_toggle_step(room, px, py, frame)
                     "BOTPRISM f=%d room=%d pos=%d,%d off-grid cands=%d",
                     frame, room, px, py, #cands))
             end
+            -- #1390: walk back in only toward a cell the model has work
+            -- from (a strike or move plan, or a goal cell). A cell whose
+            -- plan is empty yields at once on arrival, so pulling the hero
+            -- there made the off-grid step and the combat chase take turns,
+            -- UP then DOWN across the model's edge, for 8,900 frames while a
+            -- Bomber walked the court (vespine-mirror hold 11, room 83).
+            local useful = false
             for i = 1, math.min(6, #cands) do
-                local key = exact_body_goal_step(px, py,
-                    cands[i][1] * 8, cands[i][2] * 8)
-                if key ~= nil and key ~= 0 then return key end
+                local gx, gy = cands[i][1], cands[i][2]
+                if prism_plan(grid, gx, gy, c)
+                    or grid[(gy + 1) * 20 + gx + 1] == "g" then
+                    useful = true
+                    local key = exact_body_goal_step(px, py, gx * 8, gy * 8)
+                    if key ~= nil and key ~= 0 then return key end
+                end
             end
+            if not useful then return nil end
             return body_goal_step(px, py, 8, 8)
         end
         sx, sy = best[1], best[2]
