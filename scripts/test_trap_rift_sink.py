@@ -44,8 +44,8 @@ SKIND, STICKS = addr("_player_status_kind"), addr("_player_status_ticks")
 Q_SLOW, Q_STOP = 3, 4   # status.h enum
 # (stage, seed, cell) of real generated rooms with a seal (found by sweeping
 # generated_room over stages 3..8 and three seeds; none below stage 5).
-KEEP_ROOM = (5, 0xCAFE1234, 6)
-VOID_ROOM = (8, 0xCAFE1234, 19)
+KEEP_ROOM = (5, 0xCAFE1234, 8)
+VOID_ROOM = (8, 0xCAFE1234, 5)
 NONE_ROOMS = [(3, 0xCAFE1234, c) for c in (2, 6, 9, 16)] + \
     [(4, 0xCAFE1234, c) for c in (2, 6, 9, 16)]
 
