@@ -5,9 +5,16 @@ The four corners are fixed posts and the 2x2 centre is always floor. Two
 opposite sides are closed by solid rails (bank-1 BG art), so the section is a
 two-tile channel, west-east or north-south. It holds, warns in amber (the
 rails and the cells about to close), then turns: the rails swap sides. It
-sits in an 8x8 box of plain floor away from doors, so the turn changes which
-way through it is open and never which doors connect. A hero inside turns
-with it; a body on it holds the turn.
+sits in a box of plain floor away from doors, a walkway two tiles wide on one
+axis and one or two on the other (6x8 or 8x6, #1421), so the turn changes
+which way through it is open and never which doors connect. A hero inside
+turns with it; a body on it holds the turn.
+
+#1421's walkway case checks every site the rule accepts in seven real rooms,
+not only the one placed: (a) every pair of doors a 2x2-tile body could
+travel between, it still can with the section in either channel; (b) in
+both turns, every hero spot the turn blocks has a clear hero-sized spot to
+go to, the rotated one or one of pivot_eject's four (pivot_rule.py).
 
 Rooms are real generated dungeon cells (seed 0xCAFE1234); the state lives in
 a wall-trap slot at _reach_queue + 642 (src/game/trap_hazards.h), kind 0x80.
@@ -18,6 +25,9 @@ import json
 from collections import deque
 from pathlib import Path
 
+from pyboy import PyBoy
+
+import pivot_rule
 from test_stage_archetypes import ROM, generated_room
 from test_stage_events import EN, PL, addr, clear_entities, put16, world_tile
 
@@ -163,18 +173,23 @@ def room_a():
         x, y = p["x"], p["y"]
         bx, by = x * 8, y * 8
         lay = layout(pb, p)
-        box = [world_tile(pb, i, j) for j in range(y - 2, y + 6)
-               for i in range(x - 2, x + 6)
-               if not (x <= i <= x + 3 and y <= j <= y + 3)]
-        doors = [(i, j) for j in range(y - 5, y + 9) for i in range(x - 5, x + 9)
+        # The walkway: two tiles on one axis, one or two on the other (#1421).
+        def ring(ax, ay):
+            return [world_tile(pb, i, j) for j in range(y - ay, y + 4 + ay)
+                    for i in range(x - ax, x + 4 + ax)
+                    if not (x <= i <= x + 3 and y <= j <= y + 3)]
+        boxes = [(ax, ay) for ax, ay in ((1, 2), (2, 1))
+                 if all(t in (BGT_FLOOR, BGT_FLOOR2, BGT_FLOOR3) for t in ring(ax, ay))]
+        ax, ay = boxes[0] if boxes else (2, 2)
+        doors = [(i, j) for j in range(y - ay - 3, y + 7 + ay)
+                 for i in range(x - ax - 3, x + 7 + ax)
                  if world_tile(pb, i, j) == BGT_DOOR]
         # BG tiles 109..110: the $8000 block, or $9000 when LCDC bit 4 is clear.
         lcdc = pb.memory[0xFF40]
         base = 0x8000 if lcdc & 0x10 else 0x9000
         vram = [pb.memory[1, base + RAIL_H * 16 + k] for k in range(32)]
         record = dict(case="placement", site=(x, y), channel=p["ch"], layout=lay,
-                      walkway_plain=all(t in (BGT_FLOOR, BGT_FLOOR2, BGT_FLOOR3)
-                                        for t in box),
+                      walkway_plain=bool(boxes), walkway=(ax, ay),
                       doors_near=doors, live=pb.memory[PIVOT_LIVE],
                       vram_ok=vram == art_bytes())
         records.append(record)
@@ -183,24 +198,33 @@ def room_a():
         assert record["live"] == p["i"] + 1, record
         assert record["vram_ok"], record
 
-        # Watch a beat from the walkway beside it.
-        ready_hero(pb, bx - 24, by + 8)
+        # Watch a beat from the walkway beside it, on a two-tile side: above
+        # a tall (6x8) walkway, left of a wide (8x6) one.
+        if ay == 2:
+            ready_hero(pb, bx + 8, by - 16)
+        else:
+            ready_hero(pb, bx - 16, by + 8)
         for _ in range(60):
             pb.tick()
             clear_entities(pb)
         before = doors_connected(pb)
-        ch0 = pivot(pb)["ch"]
-        # Into the warning.
+        # Into the warning: its first frame, so the hold must be seen first
+        # (the settle above can end inside a warning, and timing one from
+        # its middle comes up short).
         warned = None
-        for f in range(HOLD + 10):
+        held = pivot(pb)["phase"] == 0
+        for f in range(HOLD + WARN + 20):
             pb.tick()
             clear_entities(pb)
             if f % 2 == 0:
                 gif.append(pb.screen.image.copy())
-            if pivot(pb)["phase"] == 1:
+            if pivot(pb)["phase"] == 0:
+                held = True
+            elif held:
                 warned = f
                 break
         assert warned is not None, pivot(pb)
+        ch0 = pivot(pb)["ch"]
         pb.tick(10)
         ns, we = sides(x, y)
         rails, closing = (ns, we) if ch0 == 0 else (we, ns)
@@ -232,8 +256,13 @@ def room_a():
 
         # A hero standing in the channel turns with it.
         ch = pivot(pb)["ch"]
-        # In the channel, one cell in from an open side.
-        hx, hy = (bx + 2, by + 6) if ch == 0 else (bx + 8, by + 1)
+        # In the channel, one cell in from an open side. In channel 1 the
+        # spot is (bx+8, by+4), whose turn lands on (bx+10, by+6): from
+        # (bx+8, by+1) it would land on (bx+13, by+6), the body probe at
+        # x+13 on the north-east post, and the hero (clear where it stood,
+        # a rail at head height) would stay put. #1421's fixture is the
+        # first to reach this branch.
+        hx, hy = (bx + 2, by + 6) if ch == 0 else (bx + 8, by + 4)
         ready_hero(pb, hx, hy)
 
         def stay():
@@ -333,6 +362,91 @@ def room_a():
     generated_room(ROOM_A[0], seed=PIVOT_SEED, local_room=ROOM_A[1], probe=probe)
 
 
+# Rooms whose every rule site gets (a) and (b): test_pivot_placement.py's
+# placing fixtures, and two census rooms with many sites and two door
+# openings (8:5 and 4:5 are dead ends: one opening, nothing to keep linked).
+# 113 sites at the call, 75 of them only #1421's, 69 with a door pair;
+# the no-walkway control turns 66 down.
+SAFETY_ROOMS = [(0x1378BEEF, 8, 4), (0x1378BEEF, 8, 5), (0xCAFE1234, 4, 8),
+                (0xCAFE1234, 8, 8), (0x1378BEEF, 4, 5), (0x1378BEEF, 4, 17),
+                (0x12345678, 5, 4)]
+PLACE = int(next(line.split()[2] for line in open(str(ROM)[:-4] + ".noi")
+                 if line.startswith("DEF _trap_pivot_place ")), 16)
+
+
+def walkway_safety():
+    """(a) and (b) for every rule site at the call. The tiles are the call's
+    (no pivot yet), plus the exits the room opens once it is cleared: at
+    build time a room shows only the door it was entered by."""
+    seen = []
+    snaps = []
+    init = PyBoy.__init__
+
+    def hooked(self, *a, **k):
+        init(self, *a, **k)
+
+        def at_place(pb):
+            w, h, t = pivot_rule.room_tiles(pb)
+            snaps.append(dict(w=w, h=h, t=t, sites=pivot_rule.rule_sites(pb)))
+        self.hook_register(PLACE >> 16, PLACE & 0xFFFF, at_place, self)
+
+    def opened(pb, _tiles):
+        for _ in range(90):
+            pb.tick()
+            clear_entities(pb)
+        snap = snaps[-1]
+        w, h = snap["w"], snap["h"]
+        snap["exits"] = [(x, y) for y in range(h) for x in range(w)
+                         if (x in (0, w - 1) or y in (0, h - 1))
+                         and world_tile(pb, x, y) & 0x7F == BGT_DOOR]
+
+    PyBoy.__init__ = hooked
+    try:
+        for seed, stage, cell in SAFETY_ROOMS:
+            generated_room(stage, seed=seed, local_room=cell, probe=opened)
+            snap = snaps[-1]
+            snap["room"] = f"{seed:#x} {stage}:{cell}"
+    finally:
+        PyBoy.__init__ = init
+    for snap in snaps:
+        w, h, t = snap["w"], snap["h"], [row[:] for row in snap["t"]]
+        for x, y in snap["exits"]:
+            t[y][x] = BGT_DOOR
+        for x, y in snap["sites"]:
+            before, cut = pivot_rule.doors_kept(t, w, h, x, y)
+            seen.append(dict(room=snap["room"], site=(x, y),
+                             relaxed=not pivot_rule.old_rule(snap["t"], x, y),
+                             linked=len(before), cut=sorted(cut),
+                             stuck=pivot_rule.eject_ok(t, w, h, x, y)))
+    # The control: every 4x4 section of plain floor, no walkway at all. The
+    # checks must turn some of those down, or they could pass anything.
+    control = 0
+    for snap in snaps:
+        w, h, t = snap["w"], snap["h"], [row[:] for row in snap["t"]]
+        for x, y in snap["exits"]:
+            t[y][x] = BGT_DOOR
+        for y in range(1, h - 4):
+            for x in range(1, w - 4):
+                if all(snap["t"][j][i] in pivot_rule.FLOOR
+                       for j in range(y, y + 4) for i in range(x, x + 4)):
+                    control += bool(pivot_rule.doors_kept(t, w, h, x, y)[1]
+                                    or pivot_rule.eject_ok(t, w, h, x, y))
+    bad = [s for s in seen if s["cut"] or s["stuck"]]
+    record = dict(case="walkway-safety", sites=len(seen),
+                  relaxed=sum(s["relaxed"] for s in seen),
+                  with_door_pairs=sum(s["linked"] > 0 for s in seen),
+                  rooms={s["room"]: dict(sites=len(s["sites"]), exits=len(s["exits"]),
+                                         pairs=max((e["linked"] for e in seen
+                                                    if e["room"] == s["room"]), default=0))
+                         for s in snaps}, control_turned_down=control, bad=bad)
+    records.append(record)
+    # Not vacuous: the relaxed rule's own sites, in rooms with doors to keep
+    # linked.
+    assert record["relaxed"] >= 60 and record["with_door_pairs"] >= 50, record
+    assert control > 0, record
+    assert not bad, record
+
+
 def revisit():
     sites = []
 
@@ -362,12 +476,15 @@ def early_stages():
 
 try:
     room_a()
+    walkway_safety()
     revisit()
     early_stages()
     print("[trap-pivot] PASS a 4x4 turnstile holds, warns in amber, turns a"
           " quarter without changing door connectivity, turns a hero with it,"
           " puts a straddling hero clear, waits for a body, stops on a foyer"
-          " warp, rebuilds on a revisit, none before Toxic Mire")
+          " warp, keeps doors linked for a 2x2 body and a clear spot for a"
+          " hero at every site of the relaxed walkway rule, rebuilds on a"
+          " revisit, none before Toxic Mire")
 finally:
     (out / "capture.json").write_text(json.dumps(
         dict(rom_sha256=sha, records=records), indent=2, default=str))
