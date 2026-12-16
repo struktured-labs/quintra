@@ -204,6 +204,31 @@ def fading_escape(obs: dict, walkable: set[int]) -> int:
     return best[1] if best else 0
 
 
+def onto_fading_plate(obs: dict, pad: int, reach: int = 4) -> bool:
+    """#1227: True when `pad` would carry feet that are off every live
+    warning plate onto one within `reach` px. Route steps already go round
+    the plates (observation_grid), but aim taps and kiting press raw
+    directions; beside a plate that see-sawed the feet on and off its edge
+    until the drop (normal-vespine-s6-entry, the #1384 ROM)."""
+    if obs.get("stage_event_kind", 0) != STAGE_EVENT_FADING_FLOOR:
+        return False
+    dx = (1 if pad & ACTION_RIGHT else 0) - (1 if pad & ACTION_LEFT else 0)
+    dy = (1 if pad & ACTION_DOWN else 0) - (1 if pad & ACTION_UP else 0)
+    if not dx and not dy:
+        return False
+    tiles, width, height = observation_grid(obs)
+    plates = set(fading_plate_cells(
+        obs, [BGT_SWITCH if t == FADING_PLATE_AS else t for t in tiles],
+        width, height))
+    if not plates:
+        return False
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    if (fx // 8, fy // 8) in plates:
+        return False
+    return any(((fx + dx * step) // 8, (fy + dy * step) // 8) in plates
+               for step in range(1, reach + 1))
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -1879,6 +1904,14 @@ def controller_action(obs: dict, elapsed: int) -> int:
     escape = fading_escape(obs, _move["walkable"]) or hydra_coil_escape(obs)
     if escape:
         action = (action & ~0x0F) | escape
+    else:
+        # Off a live plate, keep off it: drop any pad bit (alone, or as
+        # part of a diagonal) whose next few px land the feet on one.
+        for bit in DIR_ACTIONS:
+            if action & bit and onto_fading_plate(obs, bit):
+                action &= ~bit
+        if action & 0x0F and onto_fading_plate(obs, action & 0x0F):
+            action &= ~0x0F
     deliberate = deliberate or bool(_dash["seq"])
     pad = action & 0x0F
     counter = obs.get("loop_counter")
