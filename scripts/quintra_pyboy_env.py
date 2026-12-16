@@ -91,6 +91,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_player_status_kind", "_confusion_mode",
                  # #1157: the Hue Mimic's live slot and the colour it wears.
                  "_hue_slot", "_hue_colour",
+                 # #1391: borrowed scratch holding the huge Hydra's heads.
+                 "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
                  "_room_stage_event_kind",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
@@ -405,6 +407,7 @@ class QuintraPyBoyEnv:
                     enemy["hue_open"] = mem[self.addrs["_hue_colour"]] == 1
 
         self._mark_hexa_target(mem, hostiles, player)
+        self._mark_hydra_target(mem, hostiles, player)
 
         world_tiles: list[int] = []
         if include_tiles:
@@ -561,6 +564,66 @@ class QuintraPyBoyEnv:
         core["hexa_target"] = target
         core["hexa_phase"] = phase
 
+    # The huge Hydra (#1306, #1391): the core entity is pinned at the coil's
+    # heart, and a shot into the coil is armour (#1352), so only the three
+    # sprite heads take hits. Their state is in borrowed scratch
+    # (SCRATCH_GOLEM, spawn_reach.h): x, y (16x16 top-left), state, timer per
+    # head. The heads are on screen, and a striking head opens its jaws.
+    HYDRA_SKIN = 7
+    HYDRA_DEAD = 5
+    HYDRA_AIM = 1
+    HYDRA_STRIKING = (2, 3)        # HH_LUNGE, HH_BITE
+
+    def _hydra_heads_at(self) -> int | None:
+        if not hasattr(self, "_hydra_scratch"):
+            self._hydra_scratch = None
+            text = (Path(__file__).resolve().parents[1]
+                    / "src/game/spawn_reach.h").read_text()
+            found = re.search(r"SCRATCH_GOLEM\s+\(\(u8 \*\)reach_queue \+ (\d+)\)", text)
+            if found and "_reach_queue" in self.addrs:
+                self._hydra_scratch = self.addrs["_reach_queue"] + int(found.group(1))
+        return self._hydra_scratch
+
+    def _mark_hydra_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """Give the Hydra's core hostile ``hydra_heads`` (each living head's
+        x, y and whether it is striking) and ``hydra_target``, the nearest
+        living head's top-left. The pilot aims there; body avoidance keeps
+        the core and, in observation_grid, the coil."""
+        self._hydra_hazards = []
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.HYDRA_SKIN), None)
+        base = self._hydra_heads_at()
+        if core is None or base is None:
+            return
+        heads = []
+        for i in range(3):
+            hx, hy, state, timer = (mem[base + i * 4 + k] for k in range(4))
+            if state == self.HYDRA_DEAD:
+                continue
+            heads.append({"x": hx, "y": hy,
+                          "striking": state in self.HYDRA_STRIKING})
+            # hydra_huge_contact, in hero-centre space: a head at (hx, hy)
+            # touches a centre in hx-3..hx+18, hy+1..hy+16. The tell (the
+            # last 10 aim frames, the head still over the hero) marks the
+            # column it is about to strike, since a strike reaches any y;
+            # a lunge marks its path to the depth in its timer.
+            if state == self.HYDRA_AIM and timer <= 10:
+                y0, y1 = 9, 128
+            elif state == self.HYDRA_STRIKING[0]:
+                y0, y1 = min(hy, timer) + 1, max(hy, timer) + 17
+            elif state == self.HYDRA_STRIKING[1]:
+                y0, y1 = hy + 1, hy + 17
+            else:
+                continue
+            self._hydra_hazards.append({"kind": "hydra_head", "x0": hx - 3,
+                                        "y0": y0, "x1": hx + 19, "y1": y1,
+                                        "delay": 0})
+        core["hydra_heads"] = heads
+        if heads:
+            px, py = self._u16(mem, player + 9), self._u16(mem, player + 11)
+            near = min(heads, key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+            core["hydra_target"] = (near["x"], near["y"])
+
     def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:
         """(index, top-left x, top-left y) of every unbroken Hexa limb."""
         a = self.addrs
@@ -622,6 +685,9 @@ class QuintraPyBoyEnv:
         for _, lx, ly in self._hexa_live_limbs(mem):
             out.append({"kind": "limb", "x0": lx - 2, "y0": ly - 2,
                         "x1": lx + 19, "y1": ly + 19, "delay": 0})
+        # #1391: the huge Hydra's heads in their tell and strike, from
+        # _mark_hydra_target (observe calls it first).
+        out.extend(getattr(self, "_hydra_hazards", ()))
         if self.report_fold_cells:
             out.extend(self._fold_cells(mem))
         return out

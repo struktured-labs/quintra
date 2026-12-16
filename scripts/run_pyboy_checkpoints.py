@@ -108,7 +108,43 @@ def observation_grid(obs: dict) -> tuple[list[int], int, int]:
         tiles, width, height = [tile & 0x7F for tile in obs["tiles"]], ROOM_W, ROOM_H
     for cx, cy in fading_plate_cells(obs, tiles, width, height):
         tiles[cy * width + cx] = FADING_PLATE_AS
+    for cx, cy in hydra_coil_cells(obs, width, height):
+        tiles[cy * width + cx] = HYDRA_COIL_AS
     return tiles, width, height
+
+
+# #1391: the huge Hydra's coil (hydra_huge_gen.c, drawn at tile (8, 1)) is a
+# body while the Hydra lives (#1352): a hero whose sprite overlaps its art
+# takes half a hit. The game's wall box only stops the hero's feet (y+8..15)
+# above y 48, so a hero at y 40..46 under the coil stood in the art and was
+# hurt there again and again, as the pilot was: 9-12 of its 12 HP in the
+# Normal stage-8 boss tasks. Its cells (rows 1-2: tile columns 11-16, rows
+# 3-5: 10-17) and the row under it are walls to the pilot, so the feet stay
+# at y >= 56 and the sprite clear of the art.
+HYDRA_COIL_AS = 2                    # BGT_WALL
+HYDRA_COIL_ROWS = ((1, 11, 16), (2, 11, 16), (3, 10, 17), (4, 10, 17),
+                   (5, 10, 17), (6, 10, 17))
+
+
+def hydra_coil_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]:
+    if not any("hydra_heads" in h for h in obs.get("hostiles", [])):
+        return []
+    return [(cx, cy) for cy, x0, x1 in HYDRA_COIL_ROWS if cy < height
+            for cx in range(x0, x1 + 1) if cx < width]
+
+
+def hydra_coil_escape(obs: dict) -> int:
+    """Step down off the Hydra's coil. A head's knockback can throw the hero
+    into the walled cells (Wolfkin, Normal stage 8: from y 61 to 40, 21 px).
+    From there every pad's simulated path starts in a wall, so evasion found
+    nothing to choose and held Up into the coil until its i-frames ran out.
+    The way out is down, away from the body above."""
+    px, py = obs["x"], obs["y"]
+    for cx, cy in hydra_coil_cells(obs, 255, 255):
+        if (px + 2 < cx * 8 + 8 and px + 13 >= cx * 8
+                and py + 1 < cy * 8 + 8 and py + 15 >= cy * 8):
+            return ACTION_DOWN
+    return 0
 
 
 # #1227: Stage 6's fading floor (STAGE_EVENT_FADING_FLOOR). Its eight panels
@@ -1815,7 +1851,7 @@ def controller_action(obs: dict, elapsed: int) -> int:
     _move["walkable"] = move_walkable(obs, gates)
     deliberate = bool(_dash["seq"]) if elapsed else False
     action = _pilot_action(obs, elapsed)
-    escape = fading_escape(obs, _move["walkable"])
+    escape = fading_escape(obs, _move["walkable"]) or hydra_coil_escape(obs)
     if escape:
         action = (action & ~0x0F) | escape
     deliberate = deliberate or bool(_dash["seq"])
@@ -2151,6 +2187,12 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # #839: Hexa's core only takes hits from phase 1; aim and stand
             # on the limb observe() chose. Body avoidance still uses obs.
             tx, ty = enemy["hexa_target"]
+            enemy = {**enemy, "x": tx, "y": ty}
+        elif enemy.get("hydra_target"):
+            # #1391: the huge Hydra's core sits in the coil, which is armour
+            # (#1352); only its heads take hits. Aim at the nearest head
+            # observe() chose; observation_grid walls the coil off.
+            tx, ty = enemy["hydra_target"]
             enemy = {**enemy, "x": tx, "y": ty}
         dx, dy = enemy["x"] - px, enemy["y"] - py
         reach = max(abs(dx), abs(dy))
