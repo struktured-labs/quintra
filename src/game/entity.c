@@ -40,6 +40,8 @@ entity_t entities[MAX_ENTITIES];
 // keep paying the banked camera-sector scan while its last bullets expire.
 u8 entity_enemy_count;
 u8 entity_pickup_pending;
+// #1166: pickup_scan_slots still lists every pickup from slot 0 (pickup.c).
+u8 pickup_list_ok;
 // Visibility is a camera-sector concern, not an animation concern. A sentinel
 // forces the first wide-field population scan; subsequent scans happen only
 // after the camera crosses a 16px sector boundary.
@@ -95,7 +97,7 @@ u8 entity_spawn(u8 type) {
     enemy_status_kind[i] = QSTATUS_NONE;
     slot->type    = type;
     slot->flags   = EF_ACTIVE | EF_ALIVE;
-    if (type == ENT_PICKUP) entity_pickup_pending = 1;
+    if (type == ENT_PICKUP) entity_pickup_pending = 1, pickup_list_ok = 0;
     if (type == ENT_ENEMY) {
         // Compact-room bodies are visible immediately. Wide fields
         // run the forced first camera-sector refresh below and clear
