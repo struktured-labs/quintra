@@ -39,6 +39,7 @@ volatile u8 palette_bg_pending_commit;
 u8 palette_veil;
 u8 palette_bg_defer;
 u8 palette_obj_veil_dirty;
+u8 palette_bg_lock;
 
 static void palette_copy8(u8 *dst, const u16 *colors) {
     const u8 *src = (const u8 *)colors;
@@ -47,7 +48,9 @@ static void palette_copy8(u8 *dst, const u16 *colors) {
 }
 
 void palette_bg_load(u8 slot, const u16 *colors) {
-    u8 bit;
+    u8 bit = (u8)(1u << slot);
+    // #1300 step 4: a slot the Hexa sanctum owns ignores everyone else.
+    if (palette_bg_lock & bit) return;
     // The shadow holds every slot's last requested colours, so the veil can
     // restore all eight. Only room slots 0..4 are healed: HUD lanes 5..7
     // are rewritten by their owners on every change and must not steal the
@@ -55,7 +58,6 @@ void palette_bg_load(u8 slot, const u16 *colors) {
     // and disarm the heal.
     palette_copy8((u8 *)palette_bg_shadow[slot], colors);
     if (palette_veil) return;
-    bit = (u8)(1u << slot);
     // palette_bg_defer: leave a lit room slot to the heal alone (#1188).
     if (!(palette_bg_defer && slot < PALETTE_BG_HEAL_SLOTS
           && (LCDC_REG & LCDCF_ON)))

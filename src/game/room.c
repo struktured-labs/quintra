@@ -1237,6 +1237,7 @@ void room_enter(void) {
 }
 
 void room_exit(void) {
+    palette_bg_lock = 0;   // the Hexa sanctum's palettes (#1300 step 4)
     OBJ_HIDE();
     hud_hide();
     // Settle any in-flight shake so the next screen isn't skewed

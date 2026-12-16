@@ -14,8 +14,7 @@ Class select, fresh save (he is locked):
 In the run (Wolfkin's attack, Picsean's magic):
 - The player is class 0 with Solmar's byte 0x83 and his balanced stats.
 - His seven poses sit in Wolfkin's slot of every hero band, his colours
-  are on OBJ 1, and facing east he still draws his one front view (no
-  borrowed side view, no flip).
+  are on OBJ 1, and facing east he draws his own side view, unflipped.
 - He is immune to Stun (STOP), not to Wolfkin's Blind, and a B tap casts
   Picsean's spell (Blizzard).
 - The suspend save carries his byte and loads it back.
@@ -192,8 +191,9 @@ def in_run(pb) -> None:
     pb.button_release("right")
     pb.tick(4)
     tile, attr = m[0xFE02], m[0xFE03]
-    check(tile in (0, 82, 160) and not (attr & 0x20),
-          f"facing east he draws his front view, unflipped (tile {tile}, attr {attr:#x})")
+    # His side view sits in Wolfkin's rank-1 slot, 1 (test_solmar_views.py).
+    check(tile in (4, 86, 164) and not (attr & 0x20),
+          f"facing east he draws his side view, unflipped (tile {tile}, attr {attr:#x})")
     caller = Caller(pb)
     r_stop = caller.call(STATUS_RESIST, (QSTATUS_STOP, 1), (40, 1))
     r_blind = caller.call(STATUS_RESIST, (QSTATUS_BLIND, 1), (40, 1))

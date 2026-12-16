@@ -32,17 +32,29 @@ weaving 48x32 sprite. Part A, the huge Golem
 ## Play
 
 - The heads take turns: one at a time aims (drifts over the hero, then
-  holds still for 10 frames), lunges down to where the hero stood, bites
-  for 10 frames, and draws back. Beside the coil a head also strikes up,
-  as high as the coil's top (#1367): a hero by its upper flanks, above
-  every rest, was out of every strike while the coil caught their shots. Only a lunging or biting head hurts on
-  touch.
+  holds still for 10 frames), lunges to where the hero stood, bites for 10
+  frames, and draws back. Only a lunging or biting head hurts on touch.
+- No spot is out of every strike (#1367, #1391):
+  - **Height.** A strike reaches the hero at any y: up from its rest as
+    high as the coil's top, and down to the floor (`HH_BITE_MAX` 110, for
+    the hero's lowest y, 112).
+    - #1367 let heads strike up only "beside the coil", tested against the
+      coil's 64..160 box. A Boss Rush hero at (149, 40), right of the art
+      but inside the box, sat 40,000 frames with neither side losing HP.
+    - At 104, the floor strip y 109..112 was out of every bite.
+  - **Width.** Each head aims within its own reach window. When the hero
+    is beyond every living head's window (the arena's sides, and most of
+    both flanks once heads wither), the striking head stretches to them,
+    and its tell waits until it is over the hero. Inside the windows,
+    strikes are unchanged.
+  - The volleys spray down and out from the heart and never covered those
+    spots.
 - The coil is a body (#1352). A hero whose sprite overlaps the coil's art
   (the contact box's x span, the sprite's full height) takes Colossus body
   contact from `hydra_huge_contact`: half a hit, the 45-frame recovery, and
-  a knockback away from the core at the coil's heart. The heads strike only
-  down from their rests, so before this a hero parked at the coil's foot was
-  out of every strike.
+  a knockback away from the core at the coil's heart. When the heads struck
+  only down from their rests, a hero parked at the coil's foot was out of
+  every strike.
 - Shots hurt the core only on a living head. A shot that the coil catches
   instead is armour (#1352). `hydra_huge_shot` tests the heads, then the
   coil cells, and answers `HH_SHOT_COIL`. combat.c's giant branch asks
@@ -88,6 +100,20 @@ sprite-eval pipeline with no code change.
 - shots planted on the bare coil and on the core do nothing, and shots at
   the middle head hurt (a mutant that takes every shot fails the test);
 - heads wither by act.
+
+`scripts/test_hydra_reach.py` pins a hero at every standable spot off the
+coil's art, on a grid that includes (149, 40) and the #1367 corners, for
+each act's heads. A head's strike must land and cost HP within 500 frames
+(the worst measured is 318). `scripts/test_hydra_flanks.py` keeps the #1367
+spots.
+
+`scripts/test_pilot_hydra.py` runs the PyBoy pilot from each hero's Normal
+stage-8 boss state. It must kill the Hydra (measured at frames 630-1,058)
+without losing HP on the coil. For this, `observe()` gives the core
+`hydra_heads` and `hydra_target` (the nearest living head), and publishes a
+head in its tell or strike as a hazard. `observation_grid` walls the coil
+plus the row under it, and `hydra_coil_escape` steps the hero down off the
+coil.
 
 ## Art (2026-12-15)
 

@@ -49,9 +49,23 @@ PLAYER, RUN_STATE = (int(re.search(rf"DEF {n} 0x([0-9A-Fa-f]+)", _NOI).group(1),
 def play(phase: int) -> dict:
     """One run from the state, `phase` frames late. Returns its room-87 story."""
     out = ROOT / "tmp/pilot-shuttle-column"
+    # The story is decided once the hero leaves room 87 or dies in it, so
+    # stop there. Played on to FRAMES, a run that cleared early wandered
+    # into the next rooms (a Prism Toggle room's pilot planning took most
+    # of the test's time) and could pass CI's 600 s cap (#1403).
+    seen = dict(entered=False)
+
+    def decided(e):
+        if e["kind"] == "room":
+            inside = e["detail"].split("->")[1].startswith(f"({ROOM},")
+            if inside:
+                seen["entered"] = True
+            return seen["entered"] and not inside
+        return e["kind"] == "death" and seen["entered"]
     task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(STATE),
                 kind="riftwild", name=f"corvin-s4r-5eed1234-p{phase}",
-                run_seed=SEED, frames=FRAMES, shot_every=FRAMES, out=str(out))
+                run_seed=SEED, frames=FRAMES, shot_every=FRAMES, out=str(out),
+                stop=decided)
     from pyboy import PyBoy
     load = PyBoy.load_state
 

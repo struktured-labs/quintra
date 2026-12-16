@@ -26,7 +26,10 @@
 #define HH_OBJ_TILE  40          // bank-1 OBJ: the retired 48x32 Hydra's cells
 #define HH_NECK_TILE (HH_OBJ_TILE + 8)
 #define HH_ROOT_Y    ((u8)(HH_PX_Y + HH_PX_H - 8))
-#define HH_BITE_MAX  104         // the lowest a head reaches (its top, px)
+// The lowest a head reaches (its top, px): the hero's lowest y (112, the
+// floor above the arena's south wall) less aim_y's 2. At 104 the strip
+// y 109..112 was out of every strike (#1391).
+#define HH_BITE_MAX  110
 
 // Neck roots (the top segment's top-left) and head rests (16x16 top-left).
 // The rests sit at three heights so no more than two heads share a line.
@@ -122,26 +125,45 @@ static u8 busy_head(void) {
     return 0;
 }
 
-// The head's x over the hero, kept within reach of its own neck.
+// 1 when no living head's reach window comes within touch of the hero: a
+// head at hx touches a hero at hx-10..hx+10. #1391: the arena's sides (and,
+// once heads wither, most of both flanks) were out of every strike, and the
+// volleys spray down and out from the heart, so a hero parked there was
+// never hurt while their shots met the coil.
+static u8 out_of_reach(void) {
+    u8 i;
+    i16 x = (i16)player.x;
+    for (i = 0; i < 3; ++i) {
+        if (hh_head(i)[HH_HS] == HH_DEAD) continue;
+        if (x > (i16)root_x[i] + reach_lo[i] - 11
+            && x < (i16)root_x[i] + reach_hi[i] + 11) return 0;
+    }
+    return 1;
+}
+
+// The head's x over the hero, kept within reach of its own neck, unless the
+// hero is out of every living head's reach: then the striking head stretches
+// to them, so no spot is safe from every strike (#1391).
 static u8 aim_x(u8 i) {
     i16 x = (i16)player.x, lo = (i16)root_x[i] + reach_lo[i],
         hi = (i16)root_x[i] + reach_hi[i];
-    if (x < lo) x = lo;
-    if (x > hi) x = hi;
+    if (!out_of_reach()) {
+        if (x < lo) x = lo;
+        if (x > hi) x = hi;
+    }
     if (x < 8) x = 8;
     return (u8)x;
 }
 
-// A strike's depth: down from the rest to the hero. Beside the coil a head
-// strikes up as well, as high as the coil's top (#1367): a hero parked by
-// its upper flanks, above every rest, was out of every strike, and the coil
-// caught their shots, so neither side could hurt the other. Under the coil
-// strikes stay downward (its body is there).
-static u8 aim_y(u8 i) {
-    i16 y = (i16)player.y - 2, top = (i16)rest_y[i];
-    if ((i16)player.x + 13 <= HH_PX_X || (i16)player.x + 3 >= HH_PX_X + HH_PX_W)
-        top = HH_PX_Y;
-    if (y < top) y = top;
+// A strike's depth: to the hero, down from the rest or up from it, as high
+// as the coil's top. A hero above every rest was out of every strike, and
+// the coil caught their shots, so neither side could hurt the other: by the
+// coil's upper flanks (#1367), and at (151, 40), right of the coil's art but
+// inside its 64..160 box, which #1367's "beside the coil" test used (#1391).
+// So no spot is above a strike.
+static u8 aim_y(void) {
+    i16 y = (i16)player.y - 2;
+    if (y < HH_PX_Y) y = HH_PX_Y;
     if (y > HH_BITE_MAX) y = HH_BITE_MAX;
     return (u8)y;
 }
@@ -176,10 +198,16 @@ static void head_tick(u8 i, u8 busy) {
     }
     case HH_AIM:
         // Drift over the hero; the last 10 frames hold still (the tell).
-        if (h[HH_HT] > 10) h[HH_HX] = toward(h[HH_HX], aim_x(i), 2);
+        if (h[HH_HT] > 10) {
+            u8 ax = aim_x(i);
+            h[HH_HX] = toward(h[HH_HX], ax, 2);
+            // A stretch past the windows (#1391) can be longer than the aim:
+            // the tell waits until the head is over the hero.
+            if (h[HH_HT] == 11 && h[HH_HX] != ax && out_of_reach()) return;
+        }
         if (--h[HH_HT]) return;
         h[HH_HS] = HH_LUNGE;
-        h[HH_HT] = aim_y(i);                // the strike's depth
+        h[HH_HT] = aim_y();                // the strike's depth
         return;
     case HH_LUNGE:
         h[HH_HY] = toward(h[HH_HY], h[HH_HT], 5);

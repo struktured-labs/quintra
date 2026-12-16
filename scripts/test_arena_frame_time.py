@@ -83,8 +83,6 @@ JOBS = int(os.environ.get("QUINTRA_ARENA_JOBS", "4"))
 # main 804a530f -> this tree: Wolfkin 1.218 -> 1.192 / 1.060 -> 1.060,
 # Sauran 1.040 -> 1.027 / 0.997, Corvin 1.027 -> 1.012 / 1.007, Picsean
 # 1.030 -> 1.010 / 1.007, Vespine 1.032 -> 1.013 / 0.997.
-# Wolfkin's melee carries the most work: each stab segment is its own shot
-# (placement, tile probes, the cut list and the Colossus box).
 # Wolfkin fight 1.22 -> 1.24 (#1110), by the rule above on #1110's own worst
 # phase: 1.228 / 1.213 / 1.205 / 1.220 (main 420803a3 reads 1.217 / 1.208 /
 # 1.218 / 1.215, already 1.23 by the rule). The per-stage terrain adds no work
@@ -93,8 +91,15 @@ JOBS = int(os.environ.get("QUINTRA_ARENA_JOBS", "4"))
 # From the same game state (one run on each ROM reached identical entities and
 # player at the same countdown) the fight costs 1.207 on #1110 and 1.208 on
 # main.
+# The long stab as one collider (#1166 round 3): one update places the
+# blade, one sweep tests its covering box, one pass of tile probes; worst
+# of phases Wolfkin 1.192 -> 1.123 / 1.060 -> 1.033, others unchanged.
+# #1166 round 4, exact cuts (a stab segment skips a body its swing already
+# hit; the hero's step check probes tile cells): worst of phases Wolfkin
+# 1.127 -> 1.113 / 1.037 -> 1.033, Corvin 1.015 -> 1.012, Vespine 1.015 ->
+# 1.013, Sauran and Picsean unchanged.
 HEROES = [
-    ("Wolfkin", 1.21, 1.08),
+    ("Wolfkin", 1.13, 1.05),
     ("Sauran", 1.04, 1.01),
     ("Corvin", 1.03, 1.02),
     ("Picsean", 1.02, 1.02),
