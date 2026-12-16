@@ -11,6 +11,7 @@
 // START skips from frame 8. The room returns through room_request_resume(),
 // which reloads every BG tile range the vignette borrowed.
 
+#include "render/solmar_art.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include <string.h>
@@ -411,6 +412,7 @@ void vignette_enter(void) {
     // The back and front views the walk-in uses (#568) live in the hero-dir
     // atlas. The room loads it on entry; the new-run foyer has no room yet.
     tiles_load_hero_dir_atlas(player.class_id);
+    solmar_art_load();
     SHOW_SPRITES;
     vig_load = 0;
     vig_t = 0;

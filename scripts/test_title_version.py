@@ -12,6 +12,8 @@ ROM = ROOT / "rom" / "working" / "quintra.gbc"
 HEADER = ROOT / "src" / "game" / "version.h"
 README = ROOT / "README.md"
 CLASS_SELECT = (ROOT / "src" / "game" / "class_select.c").read_text()
+# The ROLE/A/B/TRAIT tips moved to bank 43 with Solmar's rows (#1302).
+CLASS_SELECT_ROWS = (ROOT / "src" / "game" / "class_select_rows.c").read_text()
 
 
 def _text_marks():
@@ -208,11 +210,11 @@ def main():
     # Every hero page must fit the 20-column LCD, including the two
     # former overflows (Picsean trait, Vespine trait) and Corvin's B line
     # which can no longer rely on a missing '+' glyph.
-    # The four tip lines come from class_select.c's own tables, so a copy
+    # The four tip lines come from class_select_rows.c's tables, so a copy
     # change cannot strand this test; what it pins is that every line
     # renders exactly and fits. The stat lines stay pinned here.
     tips = {name: re.findall(r'"([^"]*)"', re.search(
-        rf"{name}\[N_CLASSES\] = \{{([^}}]*)\}}", CLASS_SELECT).group(1))
+        rf"{name}\[N_CLASSES\] = \{{([^}}]*)\}}", CLASS_SELECT_ROWS).group(1))
         for name in ("role_tips", "primary_tips", "signature_tips",
                      "trait_tips")}
     stat_rows = ['HP8 MP4 AT2 DF1 SP5', 'HP10 MP3 AT2 DF2 SP4', 'HP6 MP8 AT2 DF1 SP4', 'HP8 MP10 AT1 DF1 SP4', 'HP8 MP5 AT4 DF1 SP7']

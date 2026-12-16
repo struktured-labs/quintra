@@ -29,6 +29,9 @@ u16 hero_pose(u8 band) BANKED {
     u8 rank = 0;
     u8 flip;
     u8 side = 0;
+    // Solmar (#1302) has one front view, in his attack hero's own slot.
+    if (PLAYER_IS_SOLMAR)
+        return (u8)(band + (u8)(class_id * SPR_CLASS_STRIDE));
     if (directional) {
         u8 view = player.facing == FACE_N ? HERO_VIEW_UP
             : player.facing == FACE_S ? HERO_VIEW_DOWN : HERO_VIEW_SIDE;
