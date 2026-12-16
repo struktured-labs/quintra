@@ -61,6 +61,9 @@ SEED = 0xCAFE1234
 GT_TWO_H = (6, SEED, 11)                  # Golden Temple: two across lanes
 GT_PRESSES = (6, SEED, 13)                # Golden Temple: a lane among two presses
 VOID_V = (8, SEED, 8)                     # Void Sanctum: a down lane
+# A spike wheel's room that still lays lanes, clear of the wheel's sweep
+# (#1407: the room mark read as a swell count used to turn every lane down).
+WHEEL_ROOM = (6, 0x0BADF00D, 3)
 TONE = (6, SEED, 7)                       # Golden Temple's Tone Path pocket
 
 sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
@@ -131,6 +134,19 @@ def hazard_boxes(pb):
         for i in range(min(pb.memory[addr("_trap_sentry_count")], 2)):
             x, y = pb.memory[SENTRY_S + i], pb.memory[SENTRY_S + 2 + i]
             out.append(("sentry", x, y, x + 1, y + 1))
+    # #1407: byte 667 is magma_count or a room mark. A spike wheel (0x80)
+    # sweeps hx-3..hx+4 round its 2x2 hub; a thorn bloom (0x81) px-r..
+    # px+1+r round its pod; an unknown mark keeps lanes out of the room.
+    mc = pb.memory[Q + 667]
+    if mc == 0x80:
+        hx, hy = pb.memory[Q + 608], pb.memory[Q + 609]
+        out.append(("wheel", hx - 3, hy - 3, hx + 4, hy + 4))
+    elif mc == 0x81:
+        px, py, r = (pb.memory[Q + 608], pb.memory[Q + 609],
+                     pb.memory[Q + 616])
+        out.append(("thorn", px - r, py - r, px + 1 + r, py + 1 + r))
+    elif mc > 0x81:
+        out.append(("mark?", 0, 0, 255, 255))
     return out
 
 
@@ -353,6 +369,7 @@ def placement():
     first = check(GT_TWO_H, "temple-11")
     check(GT_PRESSES, "temple-13")
     check(VOID_V, "void-8")
+    check(WHEEL_ROOM, "temple-wheel")
     # A revisit or a Continue builds the same lanes (a fresh boot here).
     again = check(GT_TWO_H, "temple-11-again")
     assert first == again, (first, again)

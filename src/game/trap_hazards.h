@@ -156,5 +156,7 @@ u8 trap_seed(u8 salt) BANKED;
 #define TRAP_SALT_DRIFT_PLACE  11
 #define TRAP_SALT_SINK_ROLL    12   // trap_sink.c (#1380)
 #define TRAP_SALT_SINK_PLACE   13
+#define TRAP_SALT_THORN_ROLL   26   // trap_thorn.c (#1383)
+#define TRAP_SALT_THORN_PLACE  27
 
 #endif

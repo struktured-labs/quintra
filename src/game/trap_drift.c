@@ -176,15 +176,32 @@ static u8 door_near(u8 x0, u8 y0, u8 x1, u8 y1) {
 }
 
 // A magma swell's crust is the stage's own cracked floor, so the swells are
-// checked by their rectangles, not their tiles.
+// checked by their rectangles, not their tiles. magma_count doubles as the
+// room's mark: WHEEL_MARK / THORN_MARK say a spike wheel or a thorn bloom
+// holds the scratch instead, and its sweep (2x2 centre plus reach) is the
+// rectangle. Read as a count, either mark walked 128 phantom swells and
+// turned every lane down (#1407).
 static u8 magma_near(u8 x0, u8 y0, u8 x1, u8 y1) {
-    u8 k;
-    for (k = 0; k < magma_count; ++k) {
-        if ((u8)(MAGMA_S->x[k] + MAGMA_S->w[k]) > x0 && MAGMA_S->x[k] <= x1
-            && (u8)(MAGMA_S->y[k] + MAGMA_S->h[k]) > y0 && MAGMA_S->y[k] <= y1)
-            return 1;
+    u8 k, cx, cy, r;
+    if (magma_count < WHEEL_MARK) {
+        for (k = 0; k < magma_count; ++k) {
+            if ((u8)(MAGMA_S->x[k] + MAGMA_S->w[k]) > x0 && MAGMA_S->x[k] <= x1
+                && (u8)(MAGMA_S->y[k] + MAGMA_S->h[k]) > y0 && MAGMA_S->y[k] <= y1)
+                return 1;
+        }
+        return 0;
     }
-    return 0;
+    // The sweep is inclusive: the 2x2 centre c..c+1 plus r each side, so
+    // c-r .. c+1+r on both axes (trap_wheel.c site_ok).
+    if (magma_count == WHEEL_MARK) {
+        cx = WHEEL_S->hx; cy = WHEEL_S->hy; r = 3;
+    } else if (magma_count == THORN_MARK) {
+        cx = THORN_S->px; cy = THORN_S->py; r = THORN_S->reach;
+    } else {
+        return 1;   // a mark this file doesn't know: keep off the whole room
+    }
+    return (u8)(cx + 2 + r) > x0 && (u8)(cx - r) <= x1
+        && (u8)(cy + 2 + r) > y0 && (u8)(cy - r) <= y1;
 }
 
 // Any live enemy whose 16x16 box touches tiles x0..x1, y0..y1.
