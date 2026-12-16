@@ -219,7 +219,8 @@ def pivot_boxes(pb):
 
 def without_pivots(tiles, boxes):
     """The layout under the pivot floors. A pivot is a trap laid over the
-    terrain after procgen; it always keeps a two-tile walkway round it, and
+    terrain after procgen; it always keeps a walkway round it (two tiles on
+    one axis, one or two on the other since #1421), and
     test_trap_pivot floods the whole room before and after a turn. This
     flood sees only the 20x17 compact window, which can cut that walkway
     off at the window's edge, so it checks the terrain beneath instead."""

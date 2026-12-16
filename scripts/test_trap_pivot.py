@@ -403,7 +403,11 @@ def walkway_safety():
     PyBoy.__init__ = hooked
     try:
         for seed, stage, cell in SAFETY_ROOMS:
+            n = len(snaps)
             generated_room(stage, seed=seed, local_room=cell, probe=opened)
+            # One placement per room: a room that never rolls one (or a
+            # walk through another that does) would mislabel the snapshot.
+            assert len(snaps) == n + 1, (hex(seed), stage, cell, len(snaps) - n)
             snap = snaps[-1]
             snap["room"] = f"{seed:#x} {stage}:{cell}"
     finally:

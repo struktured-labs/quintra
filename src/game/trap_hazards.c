@@ -751,14 +751,12 @@ static u8 sentry_site_ok(u8 x, u8 y) {
     if (x < 4 || y < 4 || (u8)(x + 6) > world_w || (u8)(y + 6) > world_h)
         return 0;
     if (x == 8 || x == 10 || y == 8) return 0;
-    for (j = (u8)(y - 2); j <= (u8)(y + 3); ++j)
-        for (i = (u8)(x - 2); i <= (u8)(x + 3); ++i) {
-            if (!plain_floor(tile_at(i, j))) return 0;
-            if (law_cell(i, j)) return 0;
-        }
+    // The arithmetic tests first (#1421): the hero, the trap slots (a pivot
+    // floor's box among them) and the other domes. Most sites a placed
+    // pivot rules out used to pay the 36 cross-bank tile reads below first,
+    // ~0.085 frames each: 121 of them took a stage-8 room's domes from 2.2
+    // to 17.7 frames.
     if (near_hero((u8)(x + 1), (u8)(y + 1), 10)) return 0;
-    if (body_near((u8)(x - 2), (u8)(y - 2), (u8)(x + 3), (u8)(y + 3)))
-        return 0;
     for (k = 0; k < trap_wall_count; ++k) {
         u8 ddx = trap_wall_x[k] > x ? (u8)(trap_wall_x[k] - x)
             : (u8)(x - trap_wall_x[k]);
@@ -766,8 +764,9 @@ static u8 sentry_site_ok(u8 x, u8 y) {
             : (u8)(y - trap_wall_y[k]);
         if ((u8)(ddx + ddy) < 5) return 0;
         // A pivot floor (placed before the domes since #1420) keeps its 4x4
-        // section and two-tile walkway, (px-2, py-2)-(px+5, py+5), to
-        // itself: the dome's window stays out of that box.
+        // section and walkway to itself: the dome's window stays out of the
+        // 8x8 box (px-2, py-2)-(px+5, py+5), which holds both of #1421's
+        // 6x8 and 8x6 walkways.
         if ((trap_wall_state[k] & TRAP_KIND_MASK) == TRAP_KIND_PIVOT
             && (u8)(x + 3) >= (u8)(trap_wall_x[k] - 2)
             && (u8)(x - 2) <= (u8)(trap_wall_x[k] + 5)
@@ -781,14 +780,21 @@ static u8 sentry_site_ok(u8 x, u8 y) {
             : (u8)(y - SENTRY_S->y[k]);
         if ((u8)(ddx + ddy) < 10) return 0;
     }
+    for (j = (u8)(y - 2); j <= (u8)(y + 3); ++j)
+        for (i = (u8)(x - 2); i <= (u8)(x + 3); ++i) {
+            if (!plain_floor(tile_at(i, j))) return 0;
+            if (law_cell(i, j)) return 0;
+        }
+    if (body_near((u8)(x - 2), (u8)(y - 2), (u8)(x + 3), (u8)(y + 3)))
+        return 0;
     return !door_near((i8)(x - 6), (i8)(y - 6), (i8)(x + 7), (i8)(y + 7));
 }
 
 static void place_sentries(u8 want, u8 seed) {
     u8 cols = (u8)((world_w - 8) >> 1); // even x from 4
     u8 rows = (u8)((world_h - 8) >> 1); // even y from 4
-    u16 n, k, start;
-    u8 step;
+    u16 n, k, start, c;
+    u8 step, cx, cy;
     // The Basilisks' and Fuse Hurler's blast art owns bank-1 OBJ 26..39, the
     // eye's 37..39 among them. The room build (new_monsters_post_spawn) has
     // already loaded it by now when one of them is in the room.
@@ -796,11 +802,24 @@ static void place_sentries(u8 want, u8 seed) {
     n = (u16)cols * rows;
     start = (u16)(seed % n);
     step = (n % 7u) ? 7 : (n % 11u) ? 11 : 1;
+    // Candidate c = (start + k * step) % n, column c % cols, row c / cols,
+    // stepped by adds (#1421): a u16 divide per candidate is SDCC's helper
+    // call, and a placed pivot rules out most sites, so the loop runs long.
+    // Passing n subtracts n = cols * rows, i.e. `rows` from the row; a step
+    // can pass n (and cols) more than once in a small room.
+    c = start;
+    cx = (u8)(start % cols);
+    cy = (u8)(start / cols);
     for (k = 0; k < n && trap_sentry_count < want; ++k) {
-        u16 c = (u16)((start + k * step) % n);
-        u8 x = (u8)(4 + ((c % cols) << 1));
-        u8 y = (u8)(4 + ((c / cols) << 1));
-        u8 s;
+        u8 x, y, s;
+        if (k) {
+            c += step;
+            cx += step;
+            while (cx >= cols) { cx -= cols; ++cy; }
+            while (c >= n) { c -= n; cy -= rows; }
+        }
+        x = (u8)(4 + (cx << 1));
+        y = (u8)(4 + (cy << 1));
         if (!sentry_site_ok(x, y)) continue;
         s = trap_sentry_count;
         set_raw(x, y, BGT_SENTRY);
