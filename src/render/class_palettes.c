@@ -88,6 +88,7 @@ const u16 weapon_obj_palettes[N_WEAPON_OBJ_PALETTES][4] = {
 // (solmar_art.h). The current hero's loaders below use them
 // whenever the player is Solmar; the title's five spirits never ask for 5.
 static const u16 solmar_obj_palette[4] = SOLMAR_OBJ_PALETTE;
+static const u16 solmar_tier_palettes[3][4] = SOLMAR_OBJ_TIER_PALETTES;
 
 static void solmar_colours(u16 *dst) {
     memcpy(dst, solmar_obj_palette, 8);
@@ -123,17 +124,15 @@ void class_palette_cache_obj(u8 slot, u8 class_id) BANKED {
 // earned (#427).
 void class_palette_load_hero(u8 class_id, u8 tier, u8 weapon_kind) BANKED {
     const u16 *body;
-    if (PLAYER_IS_SOLMAR) {
-        // Solmar keeps his own colours through every gear tier.
-        solmar_colours(obj_pal_cache[1]);
-        palette_obj_load(1, obj_pal_cache[1]);
-        palette_obj_load(2, weapon_obj_palettes[weapon_kind]);
-        return;
-    }
     if (class_id >= 5) class_id = 0;
-    body = tier
-        ? class_obj_upgrade_palettes[class_id][tier - 1]
-        : class_obj_palettes[class_id];
+    if (PLAYER_IS_SOLMAR) {
+        // Solmar's own colours, and his own gear tiers (#1302).
+        body = tier ? solmar_tier_palettes[tier - 1] : solmar_obj_palette;
+    } else {
+        body = tier
+            ? class_obj_upgrade_palettes[class_id][tier - 1]
+            : class_obj_palettes[class_id];
+    }
     memcpy(obj_pal_cache[1], body, 8);
     palette_obj_load(1, obj_pal_cache[1]);
     palette_obj_load(2, weapon_obj_palettes[weapon_kind]);

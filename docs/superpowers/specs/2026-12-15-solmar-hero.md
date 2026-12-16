@@ -57,8 +57,8 @@ Only these places read the byte:
 | Stats | `player_init_solmar` (solmar.c), after `player_init_from_class(atk)` |
 | Immunity | `status_resist.c`: STOP, and no identity resist |
 | Art | `solmar_art_load` / `solmar_claim_load` (render/solmar_art.c, bank 43) |
-| Pose | `hero_pose` (hero_dir.c): his one front view, never flipped |
-| Colours | `class_palette_load_hero` / `_load_obj`; `_cache_obj(slot, SOLMAR_LOOK)` on class select |
+| Pose | `hero_pose` (hero_dir.c): front-first like Wolfkin; side view east (mirrored west), back view north; Convergence, hurt and claim keep his front view, unflipped |
+| Colours | `class_palette_load_hero` / `_load_obj`; `_cache_obj(slot, SOLMAR_LOOK)` on class select; gear tiers 1-3 from `SOLMAR_OBJ_TIER_PALETTES` |
 | Trophies | `victory.c`: his win is not credited to his attack hero |
 | Boss Rush reveal | `boss_rush.c` shows SOLMAR |
 
@@ -80,6 +80,12 @@ loads. That covers rooms, the foyer vignette, the Pack, Boss Rush gifts and the
 claim pose. Class select shows his preview in OBJ 24–27, which nothing on that
 screen uses.
 
+His side and back walk views (idle and both stride beats, from
+`assets/solmar/views.json`) go where the attack hero's own extra views go:
+the slots `hero_dir_slot(class, 1)` and `hero_dir_slot(class, 2)` of the
+idle and stride bands, written by `solmar_art_load` after
+`tiles_load_hero_dir_atlas`.
+
 ## Budget
 
 - **Bank 3:** class select's ROLE, A, B and TRAIT tips moved to
@@ -93,7 +99,9 @@ screen uses.
 
 ## Not covered yet (follow-ups after the playtest)
 
-- He has no directional views (side/back art) or gear-tier colours.
+- His Convergence form has only its front view: no powered-up side or back
+  art passed the sprite-eval dragon gate (`docs/art-drafts/solmar/views/` on
+  `art/solmar-drafts`), so it is a re-roll for later.
 - He has no trophy slot or crown. The SRAM trophy block has no room for one
   without a re-layout.
 - The ending's five champions, the Compass map icon (his attack hero's shape in
