@@ -7,9 +7,16 @@ pixel rows ('.' transparent, 1 body, 2 outline, 3 accent). The art came from
 the sprite-eval pipeline (gpt-image-2.6-sunburst, Carmelo's Spark A pick);
 docs/art-drafts/solmar/spark-a-set/ on art/solmar-drafts has the runs.
 
+assets/solmar/views.json adds his right-facing side view and his back view
+(idle and the two walk beats) and his three gear-tier colour sets. His
+Convergence form keeps its one front view (hero_dir.c). They come from the same pipeline; see
+docs/art-drafts/solmar/views/ on art/solmar-drafts.
+
 Solmar has no hero slot of his own: OBJ VRAM is full around every hero band.
 He channels one of the five heroes' attacks, and that hero's slot in each band
-holds nothing else while he plays, so his poses are written over it.
+holds nothing else while he plays, so his poses are written over it. His side
+and back views go where the attack hero's own extra views go (hero_dir.h): the
+slots hero_dir_slot(class, 1) and hero_dir_slot(class, 2), after the atlas.
 
   --check   regenerate in memory and fail if the checked-in C differs.
 """
@@ -22,6 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "assets" / "solmar" / "spark_a_frames.json"
+VIEWS = ROOT / "assets" / "solmar" / "views.json"
 OUT_C = ROOT / "src" / "render" / "solmar_art.c"
 OUT_H = ROOT / "src" / "render" / "solmar_art.h"
 BANK = 43
@@ -34,6 +42,10 @@ BANDS = (
     ("ascended", "SPR_CLASS_ASCENDED_BASE", 4, "SPR_CLASS_STRIDE"),
     ("ascended_step", "SPR_CLASS_ASCENDED_STEP_BASE", 2, "2u"),
 )
+
+# A view's poses, in the bands tiles_load_hero_dir_atlas fills (rank 1 = side, rank 2 = back).
+VIEW_POSES = ("idle", "walk_a", "walk_b")
+VIEW_RANK = (("side", 1), ("up", 2))
 
 
 def hex_rgb(s: str) -> tuple[int, int, int]:
@@ -70,9 +82,29 @@ def build() -> tuple[str, str]:
         body = "\n".join("    " + ", ".join(f"0x{b:02X}" for b in data[i:i + 16]) + ","
                          for i in range(0, len(data), 16))
         arrays.append(f"static const u8 solmar_{pose}[{len(data)}] = {{\n{body}\n}};")
+    v = json.loads(VIEWS.read_text())
+    for view, _ in VIEW_RANK:
+        for pose in VIEW_POSES:
+            rows = v["views"][view][pose]
+            assert len(rows) == 16, f"{view} {pose}: row count"
+            data = tiles(rows)
+            body = "\n".join("    " + ", ".join(f"0x{b:02X}" for b in data[i:i + 16]) + ","
+                             for i in range(0, len(data), 16))
+            arrays.append(f"static const u8 solmar_{view}_{pose}[{len(data)}] = {{\n{body}\n}};")
     pal = d["palette"]
     rgb = [hex_rgb(pal["1 body"]), hex_rgb(pal["2 outline"]), hex_rgb(pal["3 accent"])]
     cols = ", ".join(f"BGR555({r >> 3:2d}, {g >> 3:2d}, {b >> 3:2d})" for r, g, b in rgb)
+    tiers = []
+    for t in v["tiers"]:
+        assert all(0 <= c <= 31 for k in ("body", "outline", "accent") for c in t[k]), "tier colours are 5-bit"
+        tiers.append("{ BGR555( 0,  0,  0), " + ", ".join(
+            "BGR555({:2d}, {:2d}, {:2d})".format(*t[k]) for k in ("body", "outline", "accent")) + " }")
+    assert len(tiers) == 3, "three gear tiers"
+    tier_s = ", \\\n    ".join(tiers)
+    view_writes = "\n".join(
+        f"    solmar_view_write(hero_dir_slot(slot, {rank}), solmar_{view}_idle, solmar_{view}_walk_a,\n"
+        f"        solmar_{view}_walk_b);"
+        for view, rank in VIEW_RANK)
     writes = "\n".join(
         f"    set_sprite_data((u8)({band} + (u8)(slot * {stride})), {n}, solmar_{pose});"
         for pose, band, n, stride in BANDS)
@@ -88,6 +120,7 @@ def build() -> tuple[str, str]:
 
 #include <gb/gb.h>
 #include "core/types.h"
+#include "game/hero_dir.h"
 #include "game/player.h"
 #include "render/solmar_art.h"
 #include "render/tiles.h"
@@ -101,9 +134,23 @@ static void solmar_art_write(u8 slot) {{
 {writes}
 }}
 
+// One extra walk view into a free slot, in the idle and stride bands.
+// (His Convergence form draws its front view in every direction.)
+static void solmar_view_write(u8 slot, const u8 *idle, const u8 *walk_a,
+        const u8 *walk_b) {{
+    set_sprite_data((u8)(SPR_CLASS_BASE + (u8)(slot * SPR_CLASS_STRIDE)), 4, idle);
+    set_sprite_data((u8)(SPR_CLASS_WALK_A_BASE + (u8)(slot * SPR_CLASS_STRIDE)), 4, walk_a);
+    set_sprite_data((u8)(SPR_CLASS_WALK_B_BASE + (u8)(slot * SPR_CLASS_STRIDE)), 4, walk_b);
+}}
+
+// His front poses over the attack hero's slot, then his side and back walk
+// views over the slots the attack hero's own extra views were just loaded into.
 void solmar_art_load(void) BANKED {{
+    u8 slot;
     if (!PLAYER_IS_SOLMAR) return;
-    solmar_art_write(player.class_id < 5 ? player.class_id : 0);
+    slot = player.class_id < 5 ? player.class_id : 0;
+    solmar_art_write(slot);
+{view_writes}
 }}
 
 void solmar_claim_load(void) BANKED {{
@@ -129,10 +176,15 @@ void solmar_preview_load(u8 tile) BANKED {{
 // Solmar's OBJ colours (0 transparent, body, outline, accent), as an
 // initializer: class_palettes.c keeps its copy in its own bank.
 #define SOLMAR_OBJ_PALETTE { BGR555( 0,  0,  0), %s }
+// His gear tiers 1-3 (blue, red, pearl-gold), the same order and colour slots.
+#define SOLMAR_OBJ_TIER_PALETTES { \\
+    %s }
 
 // Writes Solmar's poses over the native slot of the hero whose attack he
 // carries (player.class_id), in the idle, stride, hurt, Convergence and
-// Convergence-step bands. No-op unless the player is Solmar.
+// Convergence-step bands, and his side and back walk views over that hero's
+// two extra-view slots in the idle and stride bands (call it after
+// tiles_load_hero_dir_atlas). No-op unless the player is Solmar.
 void solmar_art_load(void) BANKED;
 // The claim pose over the idle slot (after tiles_load_class_claim_sprite).
 void solmar_claim_load(void) BANKED;
@@ -140,7 +192,7 @@ void solmar_claim_load(void) BANKED;
 void solmar_preview_load(u8 tile) BANKED;
 
 #endif
-""" % cols
+""" % (cols, tier_s)
     return c, h
 
 

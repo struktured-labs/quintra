@@ -108,7 +108,43 @@ def observation_grid(obs: dict) -> tuple[list[int], int, int]:
         tiles, width, height = [tile & 0x7F for tile in obs["tiles"]], ROOM_W, ROOM_H
     for cx, cy in fading_plate_cells(obs, tiles, width, height):
         tiles[cy * width + cx] = FADING_PLATE_AS
+    for cx, cy in hydra_coil_cells(obs, width, height):
+        tiles[cy * width + cx] = HYDRA_COIL_AS
     return tiles, width, height
+
+
+# #1391: the huge Hydra's coil (hydra_huge_gen.c, drawn at tile (8, 1)) is a
+# body while the Hydra lives (#1352): a hero whose sprite overlaps its art
+# takes half a hit. The game's wall box only stops the hero's feet (y+8..15)
+# above y 48, so a hero at y 40..46 under the coil stood in the art and was
+# hurt there again and again, as the pilot was: 9-12 of its 12 HP in the
+# Normal stage-8 boss tasks. Its cells (rows 1-2: tile columns 11-16, rows
+# 3-5: 10-17) and the row under it are walls to the pilot, so the feet stay
+# at y >= 56 and the sprite clear of the art.
+HYDRA_COIL_AS = 2                    # BGT_WALL
+HYDRA_COIL_ROWS = ((1, 11, 16), (2, 11, 16), (3, 10, 17), (4, 10, 17),
+                   (5, 10, 17), (6, 10, 17))
+
+
+def hydra_coil_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]:
+    if not any("hydra_heads" in h for h in obs.get("hostiles", [])):
+        return []
+    return [(cx, cy) for cy, x0, x1 in HYDRA_COIL_ROWS if cy < height
+            for cx in range(x0, x1 + 1) if cx < width]
+
+
+def hydra_coil_escape(obs: dict) -> int:
+    """Step down off the Hydra's coil. A head's knockback can throw the hero
+    into the walled cells (Wolfkin, Normal stage 8: from y 61 to 40, 21 px).
+    From there every pad's simulated path starts in a wall, so evasion found
+    nothing to choose and held Up into the coil until its i-frames ran out.
+    The way out is down, away from the body above."""
+    px, py = obs["x"], obs["y"]
+    for cx, cy in hydra_coil_cells(obs, 255, 255):
+        if (px + 2 < cx * 8 + 8 and px + 13 >= cx * 8
+                and py + 1 < cy * 8 + 8 and py + 15 >= cy * 8):
+            return ACTION_DOWN
+    return 0
 
 
 # #1227: Stage 6's fading floor (STAGE_EVENT_FADING_FLOOR). Its eight panels
@@ -166,6 +202,31 @@ def fading_escape(obs: dict, walkable: set[int]) -> int:
             if best is None or dist < best[0]:
                 best = (dist, bit)
     return best[1] if best else 0
+
+
+def onto_fading_plate(obs: dict, pad: int, reach: int = 4) -> bool:
+    """#1227: True when `pad` would carry feet that are off every live
+    warning plate onto one within `reach` px. Route steps already go round
+    the plates (observation_grid), but aim taps and kiting press raw
+    directions; beside a plate that see-sawed the feet on and off its edge
+    until the drop (normal-vespine-s6-entry, the #1384 ROM)."""
+    if obs.get("stage_event_kind", 0) != STAGE_EVENT_FADING_FLOOR:
+        return False
+    dx = (1 if pad & ACTION_RIGHT else 0) - (1 if pad & ACTION_LEFT else 0)
+    dy = (1 if pad & ACTION_DOWN else 0) - (1 if pad & ACTION_UP else 0)
+    if not dx and not dy:
+        return False
+    tiles, width, height = observation_grid(obs)
+    plates = set(fading_plate_cells(
+        obs, [BGT_SWITCH if t == FADING_PLATE_AS else t for t in tiles],
+        width, height))
+    if not plates:
+        return False
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    if (fx // 8, fy // 8) in plates:
+        return False
+    return any(((fx + dx * step) // 8, (fy + dy * step) // 8) in plates
+               for step in range(1, reach + 1))
 
 
 def sha256(path: Path) -> str:
@@ -469,6 +530,7 @@ def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
 
 BGT_DOOR = 3
 DOOR_EXIT_MARGIN = 12
+LIP_SLIDE = 6   # px a step along a door's edge may carry the hero (#1388)
 DASH_EXIT_MARGIN = 28       # a dodge-dash lunges ~20 px, plus input lag (#883)
 
 
@@ -499,12 +561,26 @@ def steps_out_door(obs: dict, pad: int,
                 and tiles[ty * room_w + tx] in exits)
 
     row, col = (py + 12) // 8, (px + 8) // 8
-    return ((dx < 0 and px <= margin and door(0, row))
+    if ((dx < 0 and px <= margin and door(0, row))
             or (dx > 0 and px >= room_w * 8 - 16 - margin
                 and door(room_w - 1, row))
             or (dy < 0 and py <= margin and door(col, 0))
             or (dy > 0 and py >= room_h * 8 - 16 - margin
-                and door(col, room_h - 1)))
+                and door(col, room_h - 1))):
+        return True
+    # #1388: a hero already on an edge's threshold leaves as soon as the
+    # body's column (row) reaches a door there, so a step ALONG the edge
+    # exits too: a fight in stage-1 rune room 12 backed onto the north edge
+    # beside the door and slid into it (12 -> 11 at phases 1-5). Look
+    # LIP_SLIDE px along the step, as input lag carries a tap.
+    nx, ny = px + dx * LIP_SLIDE, py + dy * LIP_SLIDE
+    ncol, nrow = (nx + 8) // 8, (ny + 12) // 8
+    return bool((dx and ((py <= 0 and door(ncol, 0))
+                         or (py >= room_h * 8 - 16
+                             and door(ncol, room_h - 1))))
+                or (dy and ((px <= 0 and door(0, nrow))
+                            or (px >= room_w * 8 - 16
+                                and door(room_w - 1, nrow)))))
 
 
 def door_lip_sidestep(obs: dict, pad: int) -> int:
@@ -1868,9 +1944,17 @@ def controller_action(obs: dict, elapsed: int) -> int:
     _move["walkable"] = move_walkable(obs, gates)
     deliberate = bool(_dash["seq"]) if elapsed else False
     action = _pilot_action(obs, elapsed)
-    escape = fading_escape(obs, _move["walkable"])
+    escape = fading_escape(obs, _move["walkable"]) or hydra_coil_escape(obs)
     if escape:
         action = (action & ~0x0F) | escape
+    else:
+        # Off a live plate, keep off it: drop any pad bit (alone, or as
+        # part of a diagonal) whose next few px land the feet on one.
+        for bit in DIR_ACTIONS:
+            if action & bit and onto_fading_plate(obs, bit):
+                action &= ~bit
+        if action & 0x0F and onto_fading_plate(obs, action & 0x0F):
+            action &= ~0x0F
     deliberate = deliberate or bool(_dash["seq"])
     pad = action & 0x0F
     counter = obs.get("loop_counter")
@@ -2213,6 +2297,12 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # #839: Hexa's core only takes hits from phase 1; aim and stand
             # on the limb observe() chose. Body avoidance still uses obs.
             tx, ty = enemy["hexa_target"]
+            enemy = {**enemy, "x": tx, "y": ty}
+        elif enemy.get("hydra_target"):
+            # #1391: the huge Hydra's core sits in the coil, which is armour
+            # (#1352); only its heads take hits. Aim at the nearest head
+            # observe() chose; observation_grid walls the coil off.
+            tx, ty = enemy["hydra_target"]
             enemy = {**enemy, "x": tx, "y": ty}
         dx, dy = enemy["x"] - px, enemy["y"] - py
         reach = max(abs(dx), abs(dy))

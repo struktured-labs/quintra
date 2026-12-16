@@ -7,6 +7,7 @@
 #include "core/types.h"
 #include "game/class_select.h"
 #include "game/solmar.h"
+#include "render/crown_tiles.h"
 #include "render/text.h"
 #include "content.h"
 
@@ -49,6 +50,12 @@ void class_select_draw_rows(void) BANKED {
     if (solmar_visible) {
         gotoxy(2, SOLMAR_ROW);
         text_write(sol ? "> SOLMAR" : "  SOLMAR");
+        // His win count, as the heroes' (class_select_draw_crowns); the
+        // row's colours are palette_vblank.c's cs_row_solmar_*.
+        if (class_select_hero_wins[SOLMAR_TROPHY]) {
+            gotoxy(CS_COUNT_COL, SOLMAR_ROW);
+            text_u16((u16)class_select_hero_wins[SOLMAR_TROPHY]);
+        }
     }
     gotoxy(0, 9);  text_write("ROLE  ");
     text_write(sol ? "ANY HERO KIT" : role_tips[class_select_cursor]);

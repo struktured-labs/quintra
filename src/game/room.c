@@ -1237,6 +1237,7 @@ void room_enter(void) {
 }
 
 void room_exit(void) {
+    palette_bg_lock = 0;   // the Hexa sanctum's palettes (#1300 step 4)
     OBJ_HIDE();
     hud_hide();
     // Settle any in-flight shake so the next screen isn't skewed
@@ -1260,6 +1261,8 @@ static u8 room_aim_from_step(i8 dx, i8 dy) {
 
 static screen_id_t room_apply_foyer_warp(void) {
     new_monsters_foyer_warp();
+    trap_pend_live = 0;   // the foyer build skips trap_prepare_room (#1375)
+    entity_oam_top = 40;
     lcd_veil_up();
     room_respawn_bypass = 1;
     procgen_generate_current_room();

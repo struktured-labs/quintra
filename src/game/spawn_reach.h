@@ -40,6 +40,8 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   byte   195      class select selected-name length (#282 freed its byte)
 //   bytes 196..261  Game Over palettes, shards and animation state (#189);
 //                   the design-fold death card uses 196..198 (#572)
+//   bytes 196..215  also class select's Solmar row colours (#1302): the
+//                   two screens never overlap and each rebuilds on entry
 //   bytes 262..264  PACK SLOTS cursor and A-hold drop state (#301)
 //   byte   265      victory screen pulse (#256)
 //   bytes 266..274  animated ending frame counter and scene state (#326)
@@ -121,6 +123,7 @@ extern u16 reach_queue[];
 #define SCRATCH_MAP_VIEW    ((u8 *)(reach_queue + 92))
 #define SCRATCH_CS_NAME_LEN (((u8 *)reach_queue)[195])
 #define SCRATCH_GAMEOVER    ((u8 *)reach_queue + 196)
+#define SCRATCH_CS_SOLMAR   ((u8 *)reach_queue + 196)   // = &reach_queue[98]
 #define SCRATCH_PACK_SLOTS  ((u8 *)reach_queue + 262)
 #define SCRATCH_VICTORY     ((u8 *)reach_queue + 265)
 #define SCRATCH_ENDING      ((u8 *)reach_queue + 266)

@@ -1,4 +1,7 @@
-#pragma bank 35
+#pragma bank 49
+// Bank 49, not 35 (#1371 hazard stack): room_collision.c's trap-tile edits
+// left bank 35 under its 256-byte floor. Every export here is BANKED and its
+// strings are read only while this bank is mapped (text_write is home-bank).
 // Banks 1-31 are full; new files live in bank 32 and up (33 is full too).
 //
 // Farfold stage relics (#256). See stage_perk.h and the spec

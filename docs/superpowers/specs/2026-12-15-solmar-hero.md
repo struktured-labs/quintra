@@ -57,10 +57,10 @@ Only these places read the byte:
 | Stats | `player_init_solmar` (solmar.c), after `player_init_from_class(atk)` |
 | Immunity | `status_resist.c`: STOP, and no identity resist |
 | Art | `solmar_art_load` / `solmar_claim_load` (render/solmar_art.c, bank 43) |
-| Pose | `hero_pose` (hero_dir.c): his one front view, never flipped |
-| Colours | `class_palette_load_hero` / `_load_obj`; `_cache_obj(slot, SOLMAR_LOOK)` on class select |
-| Trophies | `victory.c`: his win is not credited to his attack hero |
-| Boss Rush reveal | `boss_rush.c` shows SOLMAR |
+| Pose | `hero_pose` (hero_dir.c): front-first like Wolfkin; side view east (mirrored west), back view north; Convergence, hurt and claim keep his front view, unflipped |
+| Colours | `class_palette_load_hero` / `_load_obj`; `_cache_obj(slot, SOLMAR_LOOK)` on class select; gear tiers 1-3 from `SOLMAR_OBJ_TIER_PALETTES` |
+| Trophies | `victory.c`: his win is his own crown (`SOLMAR_TROPHY`), not his attack hero's |
+| Names | Pack header (`inventory.c`), Waygear page, Boss Rush reveal, results and best-rush record (`boss_rush.c`, hero 5) |
 
 **Saves.** Suspend records written before this change were 52 bytes. They load
 with the byte at 0, which means one of the five heroes. `sram_write.c` accepts
@@ -80,6 +80,12 @@ loads. That covers rooms, the foyer vignette, the Pack, Boss Rush gifts and the
 claim pose. Class select shows his preview in OBJ 24–27, which nothing on that
 screen uses.
 
+His side and back walk views (idle and both stride beats, from
+`assets/solmar/views.json`) go where the attack hero's own extra views go:
+the slots `hero_dir_slot(class, 1)` and `hero_dir_slot(class, 2)` of the
+idle and stride bands, written by `solmar_art_load` after
+`tiles_load_hero_dir_atlas`.
+
 ## Budget
 
 - **Bank 3:** class select's ROLE, A, B and TRAIT tips moved to
@@ -93,11 +99,33 @@ screen uses.
 
 ## Not covered yet (follow-ups after the playtest)
 
-- He has no directional views (side/back art) or gear-tier colours.
-- He has no trophy slot or crown. The SRAM trophy block has no room for one
-  without a re-layout.
+- His Convergence form has only its front view: no powered-up side or back
+  art passed the sprite-eval dragon gate (`docs/art-drafts/solmar/views/` on
+  `art/solmar-drafts`), so it is a re-roll for later.
 - The ending's five champions, the Compass map icon (his attack hero's shape in
   his colours) and the attract demos are unchanged.
+
+## His crown
+
+His crown lives in its own block in SRAM bank 1, after the five heroes'
+(`sram_meta.c`). Neither checksum covers the other, and older firmware, which
+stops at byte 22, never sees it:
+
+`[23] 'S' | [24] ver 1 | [25] wins | [26] tier | [27] sum([23..26])`
+
+- A win as Solmar counts there with the heroes' rule: Easy gives the Easy
+  crown, and Normal (or harder) the jewelled one.
+- A cart without the block, or with a bad sum, reads as no wins. It is not
+  corruption, and his next win writes a fresh block.
+- Class select's crown arrays have a sixth entry (`CROWN_SLOTS`, +2 WRAM
+  bytes). His row shows his count, gold or royal, from a row built in Game
+  Over's borrowed scratch (`SCRATCH_CS_SOLMAR`; the two screens never
+  overlap). His preview wears the head crown at the heroes' offsets.
+- The five-hero unlock still reads only the five heroes.
+
+The Boss Rush record keeps its hero in 3 bits, so Solmar is hero 5 there. Old
+records never hold 5. `scripts/test_solmar_crown.py` covers the crown, the
+names and CONTINUE.
 
 ## Tests
 
