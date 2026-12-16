@@ -27,7 +27,9 @@ WS, MARK = Q + 608, Q + 667
 WHEEL_MARK = 0x80
 # (stage, seed, cell): rooms these seeds give a wheel.
 FROST = (3, 0xCAFE1234, 11)       # Frost Vault, one arm, counter-clockwise
-CW = (4, 0x0BADF00D, 5)           # clockwise
+# Golden Temple, clockwise, two arms. (Toxic Mire rolls thorn blooms
+# first since #1383, which took the old stage-4 fixture.)
+CW = (6, 0xCAFE1234, 5)
 TWO = (5, 0xCAFE1234, 8)          # Shadow Keep, two opposite arms
 EMBER = (2, 0xCAFE1234, 3)        # Ember Depths: never a wheel
 
@@ -234,7 +236,7 @@ def never_in_ember():
 
 try:
     rotation(FROST, "frost", want_dir=7, want_arms=1, gif=True)
-    rotation(CW, "cw", want_dir=1, want_arms=1, steps=4)
+    rotation(CW, "cw", want_dir=1, want_arms=2, steps=4)
     rotation(TWO, "two-arms", want_dir=7, want_arms=2, steps=4)
     hurt()
     never_in_ember()

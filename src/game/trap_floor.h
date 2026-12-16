@@ -1,7 +1,7 @@
 // Shared helpers of the timed floor hazards (#1371): magma swells
-// (trap_magma.c, #1374) and spike wheels (trap_wheel.c, #1376). Both files
-// are pinned to bank 44, so these are plain same-bank calls: never call
-// them from another bank.
+// (trap_magma.c, #1374), spike wheels (trap_wheel.c, #1376) and thorn
+// blooms (trap_thorn.c, #1383). All three files are pinned to bank 44, so
+// these are plain same-bank calls: never call them from another bank.
 #ifndef QUINTRA_GAME_TRAP_FLOOR_H
 #define QUINTRA_GAME_TRAP_FLOOR_H
 
@@ -27,9 +27,19 @@ u8 tf_enemy_near(u8 x0, u8 y0, u8 x1, u8 y1);
 u8 tf_hero_within(u8 x0, u8 y0, u8 x1, u8 y1, u8 margin);
 // dmg half-hearts, i-frames, a stumble to safe floor; 1 when it killed.
 u8 tf_hurt(u8 dmg, u8 iframes);
+// A square of plain floor reaching r tiles out round a 2x2 centre (8x8 at
+// r = 3), clear of doors, the hero and spawns (trap_wheel.c): the wheel's
+// sweep and the thorn bloom's reach.
+u8 tf_find_sweep(u8 s, u8 r, u8 *hx, u8 *hy);
+void tf_clear_sweep(u8 hx, u8 hy, u8 r, u8 hub);
 
 // The spike wheel (trap_wheel.c), reached through trap_magma.c.
 void trap_wheel_prepare(u8 stage) BANKED;
 u8 trap_wheel_tick(u8 feet_tile) BANKED;
+
+// The thorn bloom (trap_thorn.c, #1383), reached the same way. theme is
+// the stage theme, bosses_beaten % 9 (the post-win descent cycles them).
+void trap_thorn_prepare(u8 theme) BANKED;
+u8 trap_thorn_tick(u8 feet_tile) BANKED;
 
 #endif

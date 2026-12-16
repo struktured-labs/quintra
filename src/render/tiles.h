@@ -324,6 +324,15 @@
 #if BGT_WHEEL_BALL + 1 != BGT_WHEEL_SHADOW
 #error "the spike wheel's tiles must stay one range (26..27)"
 #endif
+// Thorn bloom (trap_thorn.c, #1383): the pod and the thorns borrow two
+// Riftwild ids that no dungeon room draws. The pod is a stump (solid to
+// everyone; no Waygear passes it) and the thorns are snow (floor to
+// everyone, so a ring hurts but never walls anyone in). Their art lives at
+// bank-1 tiles 99 and 107 in the amber crack palette, which the Riftwild
+// reloads on entry.
+#define BGT_THORN_POD        BGT_WILD_STUMP
+#define BGT_THORN            BGT_WILD_SNOW
+#define BGA_THORN            (BGPAL_CRACK | 0x08)
 
 // The Rift Sink seal (trap_sink.c, #1380): a 2x2 piece of four tiles, TL TR
 // BL BR, drawn from VRAM bank 1 in the stage's crystal palette. Logical

@@ -90,14 +90,16 @@ static u8 arm_spawn(u8 angle) {
     return 0;
 }
 
-// A hub at (hx, hy) needs the whole 8x8 sweep on plain floor (off the Law
-// cells), every door four tiles clear of it and the hero three tiles clear.
-// The arm never seals a route: it only ever covers a few tiles of an open
-// square, and they hurt rather than block. Enemies may start in the sweep
-// (they walk over the arm unharmed), but never on the hub or its ring.
-static u8 site_ok(u8 hx, u8 hy) {
-    u8 x0 = (u8)(hx - 3), y0 = (u8)(hy - 3);
-    u8 x1 = (u8)(hx + 4), y1 = (u8)(hy + 4), i, j;
+// A hub at (hx, hy) needs the whole sweep, the square r tiles out round it
+// (8x8 for the wheel's r = 3), on plain floor (off the Law cells), every
+// door four tiles clear of it and the hero three tiles clear. The arm
+// never seals a route: it only ever covers a few tiles of an open square,
+// and they hurt rather than block. Enemies may start in the sweep (they
+// walk over the arm unharmed), but never on the hub or its ring. The
+// thorn bloom's pod (trap_thorn.c) uses the same rules at r = 3 or 2.
+static u8 site_ok(u8 hx, u8 hy, u8 r) {
+    u8 x0 = (u8)(hx - r), y0 = (u8)(hy - r);
+    u8 x1 = (u8)(hx + 1 + r), y1 = (u8)(hy + 1 + r), i, j;
     if (x0 < 1 || y0 < 1 || (u8)(x1 + 2) > tf_world_w
         || (u8)(y1 + 2) > tf_world_h) return 0;
     for (j = y0; j <= y1; ++j)
@@ -111,31 +113,51 @@ static u8 site_ok(u8 hx, u8 hy) {
     return !tf_door_near((i8)(x0 - 4), (i8)(y0 - 4), (i8)(x1 + 4), (i8)(y1 + 4));
 }
 
-// trap_magma_prepare calls this in a dungeon room with no swells, from the
-// Frost Vault (stage index 3) on, once the trap rules allowed the room.
-void trap_wheel_prepare(u8 stage) BANKED {
-    u8 r = trap_seed(TRAP_SALT_WHEEL_ROLL), s = trap_seed(TRAP_SALT_WHEEL_PLACE);
-    u8 cols, rows, hx, hy, i, j;
+// The first square of reach r, walking a grid of every other tile (hx from
+// r + 1) from seed s with a prime stride, whose 2x2 centre (*hx, *hy)
+// passes site_ok; 0 when the room has none.
+u8 tf_find_sweep(u8 s, u8 r, u8 *hx, u8 *hy) {
+    u8 cols, rows, step, lo = (u8)(r + 1), span = (u8)(2 * r + 4);
     u16 n, k, start, c;
-    u8 step;
-    // Four rooms in seven roll for a wheel; the sweep needs a big open
-    // square, which about half of the big rooms have. trap_hash's low bits
-    // ignore the stage, so every roll here takes a modulo, which mixes
-    // them all.
-    if ((u8)(r % 7) >= 4) return;
-    if (tf_world_w < 18 || tf_world_h < 18) return;
-    cols = (u8)(((tf_world_w - 10) >> 1) + 1);   // even hx from 4
-    rows = (u8)(((tf_world_h - 10) >> 1) + 1);
+    if (tf_world_w < (u8)(span + 8) || tf_world_h < (u8)(span + 8)) return 0;
+    cols = (u8)(((tf_world_w - span) >> 1) + 1);
+    rows = (u8)(((tf_world_h - span) >> 1) + 1);
     n = (u16)cols * rows;
     start = (u16)(s % n);
     step = (n % 7u) ? 7 : (n % 11u) ? 11 : 1;
     for (k = 0; k < n; ++k) {
         c = (u16)((start + k * step) % n);
-        hx = (u8)(4 + ((c % cols) << 1));
-        hy = (u8)(4 + ((c / cols) << 1));
-        if (site_ok(hx, hy)) break;
+        *hx = (u8)(lo + ((c % cols) << 1));
+        *hy = (u8)(lo + ((c / cols) << 1));
+        if (site_ok(*hx, *hy, r)) return 1;
     }
-    if (k == n) return;
+    return 0;
+}
+
+// The sweep reads as one clean square of the stage's plain floor, round a
+// solid 2x2 centre of `hub` (backing store only: the room is drawn later).
+void tf_clear_sweep(u8 hx, u8 hy, u8 r, u8 hub) {
+    u8 i, j;
+    for (j = (u8)(hy - r); j <= (u8)(hy + 1 + r); ++j)
+        for (i = (u8)(hx - r); i <= (u8)(hx + 1 + r); ++i)
+            tf_set_raw(i, j, BGT_FLOOR);
+    tf_set_raw(hx, hy, hub);
+    tf_set_raw((u8)(hx + 1), hy, hub);
+    tf_set_raw(hx, (u8)(hy + 1), hub);
+    tf_set_raw((u8)(hx + 1), (u8)(hy + 1), hub);
+}
+
+// trap_magma_prepare calls this in a dungeon room with no swells, from the
+// Frost Vault (stage index 3) on, once the trap rules allowed the room.
+void trap_wheel_prepare(u8 stage) BANKED {
+    u8 r = trap_seed(TRAP_SALT_WHEEL_ROLL), s = trap_seed(TRAP_SALT_WHEEL_PLACE);
+    u8 hx, hy, i;
+    // Four rooms in seven roll for a wheel; the sweep needs a big open
+    // square, which about half of the big rooms have. trap_hash's low bits
+    // ignore the stage, so every roll here takes a modulo, which mixes
+    // them all.
+    if ((u8)(r % 7) >= 4) return;
+    if (!tf_find_sweep(s, 3, &hx, &hy)) return;
     // ... nor where the arm starts: turn it to clear the spawns.
     WS->hx = hx;
     WS->hy = hy;
@@ -147,14 +169,7 @@ void trap_wheel_prepare(u8 stage) BANKED {
     if (i == 8) return;
     // A beat and a half before the first step, so the hero sees it settled.
     WS->timer = WHEEL_STEP_PASSES + (WHEEL_STEP_PASSES >> 1);
-    // The sweep reads as one clean disc of the stage's plain floor.
-    for (j = (u8)(hy - 3); j <= (u8)(hy + 4); ++j)
-        for (i = (u8)(hx - 3); i <= (u8)(hx + 4); ++i)
-            tf_set_raw(i, j, BGT_FLOOR);
-    tf_set_raw(hx, hy, BGT_PILLAR);
-    tf_set_raw((u8)(hx + 1), hy, BGT_PILLAR);
-    tf_set_raw(hx, (u8)(hy + 1), BGT_PILLAR);
-    tf_set_raw((u8)(hx + 1), (u8)(hy + 1), BGT_PILLAR);
+    tf_clear_sweep(hx, hy, 3, BGT_PILLAR);
     arms(WS->angle, BGT_WHEEL_BALL, BGA_WHEEL, 0);
     magma_count = WHEEL_MARK;
     wheel_upload();

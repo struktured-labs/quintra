@@ -96,5 +96,9 @@ u8 trap_seed(u8 salt) BANKED;
 #define TRAP_SALT_WHEEL_PLACE  19
 #define TRAP_SALT_SINK_ROLL    10   // trap_sink.c (#1380)
 #define TRAP_SALT_SINK_PLACE   11
+//   20..23 fault lines (#1382), pivot floors (#1378); 24..25 left for drift
+//   lanes (#1381), whose first claim (10/11) the Rift Sink holds (#1371)
+#define TRAP_SALT_THORN_ROLL   26   // trap_thorn.c (#1383)
+#define TRAP_SALT_THORN_PLACE  27
 
 #endif
