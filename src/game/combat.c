@@ -15,6 +15,8 @@ u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "game/claw_knock.h"
 #include "game/hexa_boss.h"
 #include "game/wolfkin_sword.h"
+#include "game/enemy_def.h"
+#include "content.h"
 #include "game/enemy_ai.h"
 #include "game/dungeon_director.h"
 #include "game/puzzle_spawner.h"
@@ -581,6 +583,38 @@ static u8 stab_member(const entity_t *m) {
         && m->ai_data[7] == wolfkin_stab_key;
 }
 
+// #1166 round 4: an ordinary enemy this swing has already hit. Every
+// segment's combat_apply_player_shot_hit returns 0 at the sword latch (or
+// earlier, at wolfkin_sword_live) without acting, unless a check before
+// the latch acts first: the immortal Bubble's rejection, or an armoured
+// body's (Facet Ram, Fold Star, Hue Mimic, a counter guard). Skip such a
+// slot for the whole blade, and with it the cut-list rebuild that
+// combat_scan_one's "a hit can kill" would force. The Colossus row is
+// skipped too: boss_arena_shot_part only writes ARENA_HIT_PART, which
+// nothing reads. The huge Golem and Hydra (large_boss_shot_hit spends a
+// shot the coil catches) and the Hexa core are never skipped.
+static enemy_def_t stab_edef;
+static u8 stab_latched(entity_t *ej, u8 j) {
+    u8 eid;
+    if (ej->type != ENT_ENEMY || (hexa_boss_active && j == hexa_core_entity))
+        return 0;
+    if (j == large_boss_index
+        && (ej->ai_data[2] == GOLEM_SKIN || ej->ai_data[2] == HYDRA_SKIN))
+        return 0;
+    if (!wolfkin_sword_already_hit(j)) return 0;
+    eid = ej->ai_data[0];
+    if (eid == ENEMY_BUBBLE && ej->ai_data[2] == ENEMY_AUX_BUBBLE_IMMORTAL)
+        return 0;
+    if (eid == ENEMY_FACET_RAM || eid == ENEMY_FOLD_STAR
+        || eid == ENEMY_HUE_MIMIC)
+        return 0;
+    if (eid < N_ENEMIES) {
+        enemy_load_def(eid, &stab_edef);
+        if (stab_edef.ai_kind == AI_COUNTER_GUARD) return 0;
+    }
+    return 1;
+}
+
 static void combat_stab(u8 lead, u8 *giant_hits) {
     u8 k = 0, q, j, s, bit, spent = 0;
     u8 all = (u8)((1 << wolfkin_stab_live_n) - 1);
@@ -609,6 +643,7 @@ static void combat_stab(u8 lead, u8 *giant_hits) {
             if (x1 <= bx || x0 >= (i16)(bx + (tall ? 24 : 40))
                 || y1 <= by || y0 >= (i16)(by + (tall ? 40 : 24))) goto next;
         }
+        if (stab_latched(ej, j)) goto next;
         // A segment whose scan_one returns 1 is spent for this sweep, as
         // its own walk on main stopped there: each slot still goes to the
         // first unspent segment that reaches it, in slot order.

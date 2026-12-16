@@ -119,10 +119,15 @@ def obj0(pb):
 
 
 def face(pb, button: str):
+    # The views are the walk bands'. A body touching the hero shows the hurt
+    # pose, and when it touches depends on the loop's timing: a faster loop
+    # moved one hit into the sample (#1166). I-frames keep him untouched.
     pb.button_press(button)
-    pb.tick(20)
-    pb.button_release(button)
-    pb.tick(4)
+    for f in range(24):
+        if f == 20:
+            pb.button_release(button)
+        pb.memory[PL + 15] = 60
+        pb.tick()
     return obj0(pb)
 
 
