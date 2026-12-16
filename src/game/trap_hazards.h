@@ -96,6 +96,12 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 // below it. trap_pend_live is the pendulum's wall slot + 1, or 0: a plain
 // WRAM byte, cleared with entity_oam_top on every room build, boss rooms
 // included, so a boss room pays nothing per frame (#1257's frame budget).
+// trap_hash salts, one per independent roll, so no two hazards share a
+// roll (the hazard map on #1371): 0..2 pits/wall spikes, 3..5 crushers and
+// door shears, 6/7 pendulum, 8/9 sentry (#1398), 10/11 rift sink / drift
+// lanes, 16..19 magma and spike wheels, 22/23 pivot floors.
+#define TRAP_SALT_PIVOT_ROLL   22
+#define TRAP_SALT_PIVOT_PLACE  23
 #define PEND_OAM_LO 34
 extern u8 trap_pend_live;
 // trap_pendulum.c (bank 43): placed last in trap_prepare_room, in a free
