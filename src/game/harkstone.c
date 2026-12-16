@@ -19,6 +19,8 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/boss_phase.h"
+#include "game/boss_projectile.h"
+#include "game/magic.h"
 #include "game/entity.h"
 #include "game/enemy_ai.h"
 #include "game/fight_relief.h"
@@ -49,6 +51,18 @@ static u8 hk_rows;         // rows of the new body drawn (0..HK_H)
 static u8 hk_clock;        // palette beat
 static u8 hk_lit;          // palette state loaded: bit 0 glow, bit 1 flash
 static u8 hk_loaded;       // the body's tiles are in VRAM
+// Milestone 2 (spec §4): where the next jump lands, and the hearing.
+static u8 hk_dest;         // the well the next jump lands in (0xFF unchosen)
+static u8 hk_cracked;      // its floor shows the landing cracks
+static u8 hk_answer;       // the next landing answers a full meter (Echo)
+u8 hk_noise;               // 0..HK_NOISE_MAX
+static u8 hk_clanks;       // clanks toward the next noise step
+static u8 hk_quiet;        // ticks since the last noise, toward a decay
+static u8 hk_ears;         // ear picture loaded: 0 rest, 1 tilt
+static u8 hk_fire_dir;     // dir8 of the hero's last shot
+static u8 hk_last_cd, hk_last_dash, hk_last_cast;
+static u8 hk_half;         // Easy: a noise waiting for its pair
+static void draw_cracks(u8 w, u8 on);
 
 // ------------------------------------------------------------ palettes
 
@@ -163,6 +177,17 @@ void harkstone_spawn(entity_t *core) BANKED {
     hk_clock = 0;
     hk_lit = 0;
     hk_loaded = 0;
+    hk_dest = 0xFF;
+    hk_cracked = 0;
+    hk_answer = 0;
+    hk_noise = 0;
+    hk_clanks = 0;
+    hk_quiet = 0;
+    hk_ears = 0;
+    hk_fire_dir = 0;
+    hk_half = 0;
+    hk_last_cd = hk_last_dash = 0;
+    hk_last_cast = magic_casts;
 }
 
 // The live core, else 0: a room draw resets large_boss_index to its rescan
@@ -202,6 +227,8 @@ void harkstone_stamp(void) BANKED {
     hk_rows = HK_H;
     for (r = 0; r < HK_H; ++r) draw_row(w, r, 0);
     set_box(w);
+    if (hk_cracked && hk_dest < HK_WELLS) draw_cracks(hk_dest, 1);
+    hk_ears = 0xFF;                     // reload the ear picture next tick
 }
 
 // ------------------------------------------------------------ the hero
@@ -255,6 +282,98 @@ static void crush(u8 w) {
     room_shake(2, 10);
 }
 
+// ------------------------------------------------------------ the landing
+
+// The cracks: the floor cells the stone's bottom row will cover, as the
+// room's own cracked-floor tile on the amber crack palette. The rising
+// stone draws that row first, over them.
+static void draw_cracks(u8 w, u8 on) {
+    const u8 *map = hk_body_map + (HK_H - 1) * HK_W;
+    u8 x, tx = well_tx[w], ty = (u8)(well_ty[w] + HK_H - 1);
+    u8 t = BGT_FLOOR2, a = BGPAL_CRACK;
+    if (!on) { restore_row(tx, ty); return; }
+    for (x = 0; x < HK_W; ++x) {
+        if (!map[x]) continue;
+        set_bkg_tiles((u8)(tx + x), ty, 1, 1, &t);
+        VBK_REG = 1;
+        set_bkg_tiles((u8)(tx + x), ty, 1, 1, &a);
+        VBK_REG = 0;
+    }
+}
+
+// The well nearest the hero other than w (the answer hunts the sound).
+static u8 nearest_well(u8 w) {
+    u8 k, best = 0xFF;
+    u16 d, best_d = 0xFFFF;
+    for (k = 0; k < HK_WELLS; ++k) {
+        i16 dx, dy;
+        if (k == w) continue;
+        dx = player.x - (i16)(anchor_x[k] + 16);
+        dy = player.y - (i16)(anchor_y[k] + 16);
+        if (dx < 0) dx = -dx;
+        if (dy < 0) dy = -dy;
+        d = (u16)(dx + dy);
+        if (d < best_d) { best_d = d; best = k; }
+    }
+    return best;
+}
+
+// ------------------------------------------------------------ the hearing
+
+static void ears(u8 tilt) {
+    if (tilt == hk_ears) return;
+    VBK_REG = 1;
+    set_bkg_data(HK_EAR_ID, 1, tilt ? hk_ear_tilt : hk_ear_rest);
+    VBK_REG = 0;
+    hk_ears = tilt;
+}
+
+void harkstone_noise(void) BANKED {
+    hk_quiet = 0;
+    if (hk_noise >= HK_NOISE_MAX || hk_dead) return;
+    // Easy hears at half rate: every other noise is a step (spec §9).
+    if (RUN_IS_EASY() && !(hk_half ^= 1)) return;
+    ++hk_noise;
+    sfx_play(SFX_TICK);
+}
+
+// The Echo: a fan back down the hero's last firing line.
+static void echo(entity_t *core) {
+    u8 d = (u8)((hk_fire_dir + 4) & 7), k, slot;
+    u8 damage = core->damage > 3 ? 3 : core->damage;
+    i16 cx = core->x + 12, cy = core->y + 12;
+    if (!damage) damage = 1;
+    boss_projectile_batch(1);
+    for (k = 0; k < 3; ++k) {
+        u8 dk = (u8)((d + k + 7) & 7);
+        slot = boss_projectile_spawn(cx, cy, (u8)(dk << 2), BOSS_SHOT_ARC, 0, damage);
+        if (slot != 0xFF) entities[slot].state = k == 1 ? 3 : 2;
+    }
+    boss_projectile_batch(0);
+    room_shake(1, 8);
+}
+
+// Noise from the hero this tick: a dash, a spell, and the firing line.
+static void listen(void) {
+    u8 cd = player.fire_cooldown, dash = room_dash_timer, cast = magic_casts;
+    if (cd > hk_last_cd) {
+        // A shot left: remember its line (facing S, E, N, W).
+        static const u8 face_dir[4] = { 4, 2, 0, 6 };
+        hk_fire_dir = face_dir[player.facing & 3];
+    }
+    if (dash > hk_last_dash) harkstone_noise();
+    if (cast != hk_last_cast) harkstone_noise();
+    hk_last_cd = cd;
+    hk_last_dash = dash;
+    hk_last_cast = cast;
+    if (hk_noise && ++hk_quiet >= HK_NOISE_DECAY) {
+        hk_quiet = 0;
+        --hk_noise;
+    }
+    // Ears: rest when quiet, leaning in while it hears, ringing when full.
+    ears(hk_noise >= HK_NOISE_MAX ? ((hk_clock >> 2) & 1) : hk_noise ? 1 : 0);
+}
+
 // ------------------------------------------------------------ the fight
 
 void harkstone_tick(entity_t *core, u8 busy) BANKED {
@@ -285,15 +404,39 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         hk_rows = 0;
         set_box(w);
     } else if (w != hk_well) {
-        // The core jumped (enemy_boss_motion.c): stream the move and open
-        // the punish window, as long as the volley lockout.
+        // The core jumped (enemy_boss_motion.c, which steps the wells in
+        // turn): it lands where the cracks said. Then stream the move and
+        // open the core: the punish window, as long as the volley lockout,
+        // or the long one when it heard nothing coming.
+        if (hk_dest < HK_WELLS && hk_dest != hk_well && w != hk_dest) {
+            w = hk_dest;
+            core->state = w;
+            core->x = anchor_x[w];
+            core->y = anchor_y[w];
+        }
+        hk_dest = 0xFF;
+        hk_cracked = 0;
         hk_from = hk_well;
         hk_well = w;
         hk_rows = 0;
         set_box(w);
-        hk_window = HK_PUNISH_TICKS;
+        hk_window = hk_noise ? HK_PUNISH_TICKS : HK_QUIET_TICKS;
         crush(w);
+        if (hk_answer) {
+            echo(core);
+            hk_answer = 0;
+            hk_noise = 0;
+            hk_clanks = 0;
+        }
+    } else if (core->vx == HK_CRACK_TICKS && hk_dest == 0xFF) {
+        // The next landing: the next well in turn, or, at a full meter,
+        // the well nearest the hero. Its floor cracks now.
+        hk_answer = hk_noise >= HK_NOISE_MAX;
+        hk_dest = hk_answer ? nearest_well(w) : (u8)(w == HK_WELLS - 1 ? 0 : w + 1);
+        draw_cracks(hk_dest, 1);
+        hk_cracked = 1;
     }
+    listen();
     // One row a tick each way: the old well dissolves top-down while the
     // new stone grows bottom-up.
     if (hk_rows < HK_H) {
@@ -328,7 +471,12 @@ static u8 box_hit(i16 x0, i16 y0, i16 x1, i16 y1) {
 u8 harkstone_shot(const entity_t *shot) BANKED {
     if (!box_hit(shot->x, shot->y, shot->x + (shot->hitbox >> 4),
                  shot->y + (shot->hitbox & 15))) return 0;
-    return hk_window ? 1 : HK_SHOT_ARMOUR;
+    if (hk_window) return 1;
+    if (++hk_clanks >= HK_CLANKS_PER_NOISE) {
+        hk_clanks = 0;
+        harkstone_noise();
+    }
+    return HK_SHOT_ARMOUR;
 }
 
 u8 harkstone_contact(void) BANKED {
@@ -349,8 +497,11 @@ u8 harkstone_draw(u8 oam) BANKED {
 void harkstone_fall(void) BANKED {
     u8 r, w = hk_well;
     if (w >= HK_WELLS || !HK_LIVE()) return;
+    if (hk_cracked && hk_dest < HK_WELLS) draw_cracks(hk_dest, 0);
+    hk_cracked = 0;
     hk_dead = 1;
     hk_window = 0;
+    hk_noise = 0;
     // Clear the living stone (and a half-done jump), then stand the wreck:
     // its tiles go over the same ids, so the old map must be gone first.
     for (r = 0; r < HK_H; ++r) {

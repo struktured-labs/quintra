@@ -16,7 +16,7 @@ Spec: docs/superpowers/specs/2026-12-16-harkstone-overhaul.md
 import re
 from pathlib import Path
 
-from test_boss_identity import PL, TM, addr, enter_boss, put16
+from test_boss_identity import EN, ENEMY_STATUS as STATUS, PL, TM, addr, enter_boss, put16
 from quintra_vram import vram
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -154,7 +154,7 @@ def main():
     # 4. Armour: fire north into the stone across whole cycles. HP may only
     # fall on a frame the core is open (or the frame it shut).
     hp0 = pb.memory[boss + 14]
-    hits, closed_hits, prev_window = 0, 0, 0
+    hits, closed_hits, prev_window, closed = 0, 0, 0, []
     for f in range(480):
         hold_safe(pb)
         clear_hostile_shots(pb)
@@ -167,14 +167,20 @@ def main():
             pb.button_release("a")
         pb.tick()
         window = pb.memory[HK_WINDOW]
+        slot = (boss - EN) // 28
+        dot = pb.memory[STATUS + slot] in (1, 2, 9)   # poison, burn, bleed
         if pb.memory[boss + 14] < hp:
             hits += 1
-            if not window and not prev_window:
+            # A damage-over-time status from an open-window hit keeps
+            # ticking (1 HP) on the shut stone; only shots are armoured.
+            if not window and not prev_window and not (dot and hp - pb.memory[boss + 14] == 1):
                 closed_hits += 1
+                closed.append((f, hp, pb.memory[boss + 14], pb.memory[boss + 15],
+                               pb.memory[HK_WELL], pb.memory[boss + 5]))
         prev_window = window
     pb.button_release("a")
     assert hits, "no shot ever hurt the open core"
-    assert closed_hits == 0, f"{closed_hits} hits landed on the shut stone"
+    assert closed_hits == 0, f"{closed_hits} hits landed on the shut stone: {closed}"
     assert pb.memory[boss + 14] < hp0
 
     # 5. Crush: stand in the next well's footprint; the landing puts the hero
@@ -269,5 +275,115 @@ def main():
           f"crush pushes clear, wreck stands, lets the hero through and survives a redraw")
 
 
+def wait_vx(pb, boss, below, limit=200):
+    """Tick until the jump timer (entity vx) is under `below`."""
+    for _ in range(limit):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        pb.tick()
+        if 0 < pb.memory[boss + 10] < below:
+            return
+    raise AssertionError("the jump timer never ran down")
+
+
+def hostile_shots(pb):
+    en = addr("_entities")
+    return sum(1 for i in range(32)
+               if pb.memory[en + i * 28] == 1 and pb.memory[en + i * 28 + 1] & 1
+               and not pb.memory[en + i * 28 + 1] & 0x10)
+
+
+def hearing():
+    """Spec §4: cracks, the meter, the answer and the long quiet window."""
+    pb, boss = enter_boss(0, keep_open=True, authored_hp=220)
+    noise = addr("_hk_noise")
+    # 1. Cracks: 36 ticks out, the next well's floor (under the stone's
+    # bottom row) shows the cracked tile on the amber crack palette.
+    wait_jump(pb, boss)
+    w = pb.memory[boss + 15]
+    nxt = (w + 1) % 3
+    wait_vx(pb, boss, 34)
+    tx, ty = WELLS[nxt]
+    row = BODY_MAP[(HK - 1) * HK:]
+    cracked = [c for c in range(HK) if row[c]
+               and bg(pb, 0, tx + c, ty + HK - 1) == 19 and bg(pb, 1, tx + c, ty + HK - 1) & 7 == 4]
+    assert len(cracked) == sum(1 for c in row if c), f"cracks at well {nxt}: {cracked}"
+    # 2. A quiet landing opens the long window.
+    pb.memory[noise] = 0
+    wait_jump(pb, boss)
+    pb.tick()
+    assert pb.memory[boss + 15] == nxt, "the stone did not land on its cracks"
+    assert pb.memory[HK_WINDOW] >= 45, f"quiet landing window {pb.memory[HK_WINDOW]}, want ~50"
+    # 3. Clanks on the shut stone fill the meter (every third is a step).
+    for _ in range(200):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        pb.tick()
+        if not pb.memory[HK_WINDOW] and pb.memory[boss + 10] > 40:
+            break
+    w = pb.memory[boss + 15]
+    tx, ty = WELLS[w]
+    n0 = pb.memory[noise]
+    for f in range(40):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, tx * 8 + 16)
+        put16(pb, PL + 11, ty * 8 + HK * 8 + 2)
+        pb.button_press("a") if f & 1 else pb.button_release("a")
+        pb.tick()
+    pb.button_release("a")
+    assert pb.memory[noise] > n0, f"clanks made no noise ({n0} -> {pb.memory[noise]})"
+    # 4. A full meter is answered: the jump goes to the well nearest the
+    # hero (not the next in turn), the Echo fires, and the meter empties.
+    wait_jump(pb, boss)                 # a fresh cycle: its landing is unchosen
+    w = pb.memory[boss + 15]
+    turn = (w + 1) % 3
+    target = [k for k in range(3) if k not in (w, turn)][0]
+    ax, ay = ANCHORS[target]
+    for _ in range(300):
+        pb.memory[noise] = 3
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, ax + 8)
+        put16(pb, PL + 11, ay + 56 if target != 2 else ay - 40)
+        pb.tick()
+        if 0 < pb.memory[boss + 10] < 34:
+            break
+    tx, ty = WELLS[target]
+    c = next(c for c in range(HK) if BODY_MAP[(HK - 1) * HK + c])
+    assert bg(pb, 0, tx + c, ty + HK - 1) == 19, (
+        f"the answer's cracks are not at the hero's well {target} (from {w}, turn {turn})")
+    put16(pb, PL + 9, 8)                # out of the crush and the fan's path
+    put16(pb, PL + 11, 112)
+    shots, landed = 0, False
+    for _ in range(60):
+        hold_safe(pb)
+        pb.tick()
+        if pb.memory[boss + 15] != w:
+            landed = True
+            pb.tick()
+            shots = hostile_shots(pb)
+            break
+    assert landed and pb.memory[boss + 15] == target, (
+        f"answer landed at well {pb.memory[boss + 15]}, want {target}")
+    assert shots >= 3, f"the Echo fired {shots} shots"
+    assert pb.memory[noise] == 0, "the meter did not empty after the answer"
+    assert pb.memory[HK_WINDOW] <= PUNISH, "a loud landing opened the long window"
+    pb.screen.image.save(SHOTS / "harkstone-echo.png")
+    # 5. Quiet decays the meter: one step per 192 ticks.
+    pb.memory[noise] = 1
+    for _ in range(230):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, 8)
+        put16(pb, PL + 11, 112)
+        pb.tick()
+    assert pb.memory[noise] == 0, "noise never decayed"
+    pb.stop(save=False)
+    print("[harkstone] PASS cracks mark the landing, quiet landing opens 50, clanks fill "
+          "the meter, a full meter turns the jump to the hero and fires the Echo, quiet decays it")
+
+
 if __name__ == "__main__":
     main()
+    hearing()

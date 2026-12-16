@@ -43,9 +43,19 @@
 #define HK_PUNISH_TICKS 34
 #define HK_QUIET_TICKS  50
 
+// The hearing (spec §4): a 0..3 meter. Every third clank, each dodge-dash
+// and each spell is a step; 192 quiet ticks take one off. A full meter turns
+// the next jump toward the hero and fires the Echo on landing; a landing at
+// 0 opens the long window. The landing well's floor cracks at 36 ticks.
+#define HK_NOISE_MAX        3
+#define HK_CLANKS_PER_NOISE 3
+#define HK_NOISE_DECAY      192
+#define HK_CRACK_TICKS      36
+
 extern u8 hk_well;           // the well whose body is drawn (0xFF none)
 extern u8 hk_window;         // ticks the core stays open
 extern u8 hk_dead;           // 1 after the kill: the wreck stands
+extern u8 hk_noise;          // the hearing meter, 0..HK_NOISE_MAX
 
 // procgen: reset the stone for a new fight (the core already sits at well B).
 void harkstone_spawn(entity_t *core) BANKED;
@@ -60,6 +70,8 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED;
 u8 harkstone_shot(const entity_t *shot) BANKED;
 u8 harkstone_contact(void) BANKED;
 u8 harkstone_draw(u8 oam) BANKED;
+// One step of noise (and its chime), from the stone's own senses.
+void harkstone_noise(void) BANKED;
 // combat_defeat_enemy, on the kill: the stone cracks into its wreck.
 void harkstone_fall(void) BANKED;
 
