@@ -8,8 +8,10 @@
 
 // Pits are 2x2 holes. Their top-left tile sits on an even column and row,
 // so one quarter tile drawn with CGB X/Y flips makes the whole rimmed hole.
-// The quarter lives in VRAM bank 1 (0x08, see BGT_PIT).
-#define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_FLOOR | 0x08u \
+// The quarter lives in VRAM bank 1 (0x08, see BGT_PIT) and wears the amber
+// danger palette that spikes use, so a deadly pit never reads as a
+// Riftwild hook gap (a plain black hole).
+#define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_CRACK | 0x08u \
     | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
 
 #define TRAP_PIT_MAX  3

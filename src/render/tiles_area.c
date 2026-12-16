@@ -104,7 +104,7 @@ static const u8 indoor_attr_lut[256] = {
     [BGT_CRYSTAL] = BGPAL_CRYSTAL, [BGT_PORTAL] = BGPAL_CRYSTAL,
     [BGT_SPAWN_LIVE] = BGA_SPAWN_LIVE, [BGT_SPAWN_DORMANT] = BGA_SPAWN_DORMANT,
     // Bank-1 pit quarter; trap_pit_flips adds the 2x2 hole's flips.
-    [BGT_PIT] = BGPAL_FLOOR | 0x08,
+    [BGT_PIT] = BGPAL_CRACK | 0x08,
 };
 
 static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
