@@ -80,6 +80,11 @@ jobs:
       # #1142: the release's itch step downloads butler. Fetch and verify the
       # same pinned build here (no key, no push) so a moved host or a changed
       # archive fails a PR, not the next release tag.
+      # #1425: the download retries transient host errors (5xx, 429, no
+      # answer) with back-off and fails fast on a moved archive.
+      - name: Butler fetch retries an itch outage, fails fast on a moved host
+        run: tools/test_fetch_butler.sh
+
       - name: Butler fetch for the itch release step (dry run)
         run: |
           tools/fetch_butler.sh "$RUNNER_TEMP/butler"
