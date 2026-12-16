@@ -50,10 +50,15 @@ LEG_FRAMES = 3000    # the leg's cap (it reached 202 at ~1,500-1,750)
 LEG_PHASES = range(6)  # start phases the entry leg tries, in order
 FRAMES = 6000        # a run's cap from the room-202 state; it stops early once
                      # the pilot leaves 201 (phases enter 201 at ~1,300-1,600)
-ROOM_BUDGET = 3600   # frames the pilot may spend in room 201 from entering it:
+ROOM_BUDGET = 4200   # frames the pilot may spend in room 201 from entering it:
                      # ~1,600-1,900 before #1268's stage-9 HP curve, up to
-                     # 2,978 after it. A phase that enters later than
-                     # FRAMES - ROOM_BUDGET is not judged (the scan goes on).
+                     # 2,978 after it. On the hazard stack (#1398) phase 1
+                     # took 3,995 with no stall: a 46 HP Bubble, a Hue Mimic
+                     # and Fold Stars rising from two to five, enemy HP
+                     # falling in every 120-frame sample, the room clear at
+                     # 3,764 in. The dither this guards (#1186) shows as
+                     # pos_stall, which is still checked. A phase that enters
+                     # later than FRAMES - ROOM_BUDGET is not judged.
 SCAN = range(40)       # start phases (frames ticked after the state loads)
 PLAY = 2               # phases that reach room 201 and are played out (the
                        # suite caps a test at 600 s: ~47k frames on CI here)
