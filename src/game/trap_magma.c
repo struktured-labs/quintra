@@ -9,7 +9,7 @@
 // Each swell starts its beat at a different point, so the room's safe floor
 // moves as you fight. Swells are authored after the room's terrain from the
 // run seed and the dungeon cell (trap_seed, #1152's hash with its own
-// salts, TRAP_SALT_MAGMA_*), so a revisit or a Continue rebuilds the same swells without
+// salts), so a revisit or a Continue rebuilds the same swells without
 // touching procgen's RNG stream (the C/Rust parity check).
 //
 // Tiles: glow and molten are logical tiles 4 and 6, the full and empty
@@ -37,6 +37,7 @@
 #include "game/run_state.h"
 #include "game/trap_hazards.h"
 #include "game/trap_magma.h"
+#include "game/trap_floor.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 
@@ -50,18 +51,18 @@
 #define magma_w ((u8)(room_world_width >> 3))
 #define magma_h ((u8)(room_world_height >> 3))
 
-static u8 tile_at(u8 x, u8 y) {
+u8 tf_tile_at(u8 x, u8 y) {
     return room_tile_at_px((i16)x << 3, (i16)y << 3);
 }
 
-static void set_raw(u8 x, u8 y, u8 tile) {
+void tf_set_raw(u8 x, u8 y, u8 tile) {
     if (y < ROOM_H) {
         if (x < ROOM_W) room_tilemap[y][x] = tile;
         else room_world_extension[y][x - ROOM_W] = tile;
     } else room_world_bottom[y - ROOM_H][x] = tile;
 }
 
-static u8 plain_floor(u8 t) {
+u8 tf_plain_floor(u8 t) {
     return t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3;
 }
 
@@ -81,11 +82,11 @@ static void magma_upload(void) {
 
 // Ambient Law architecture rewrites these cells when its altar turns
 // (the same cells trap_hazards.c keeps pits off).
-static u8 law_cell(u8 x, u8 y) {
+u8 tf_law_cell(u8 x, u8 y) {
     return (y >= 3 && y <= 7 && x >= 19) || (x >= 24 && x <= 28 && y >= 22);
 }
 
-static u8 door_near(i8 x0, i8 y0, i8 x1, i8 y1) {
+u8 tf_door_near(i8 x0, i8 y0, i8 x1, i8 y1) {
     i8 x, y;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
@@ -93,7 +94,7 @@ static u8 door_near(i8 x0, i8 y0, i8 x1, i8 y1) {
     if (y1 >= (i8)magma_h) y1 = (i8)(magma_h - 1);
     for (y = y0; y <= y1; ++y)
         for (x = x0; x <= x1; ++x) {
-            u8 t = tile_at((u8)x, (u8)y);
+            u8 t = tf_tile_at((u8)x, (u8)y);
             if (t == BGT_DOOR) return 1;
             if (t == BGT_PILLAR && (x == 0 || y == 0
                 || x == (i8)(magma_w - 1) || y == (i8)(magma_h - 1))) return 1;
@@ -103,7 +104,7 @@ static u8 door_near(i8 x0, i8 y0, i8 x1, i8 y1) {
 
 // Any live enemy whose 16x16 box touches tiles x0..x1, y0..y1. Pickups
 // don't count: a coin on the crust must not hold a swell off forever.
-static u8 enemy_near(u8 x0, u8 y0, u8 x1, u8 y1) {
+u8 tf_enemy_near(u8 x0, u8 y0, u8 x1, u8 y1) {
     u8 i;
     i16 l = (i16)x0 << 3, t = (i16)y0 << 3;
     i16 r = ((i16)x1 << 3) + 8, b = ((i16)y1 << 3) + 8;
@@ -118,7 +119,7 @@ static u8 enemy_near(u8 x0, u8 y0, u8 x1, u8 y1) {
     return 0;
 }
 
-static u8 hero_within(u8 x0, u8 y0, u8 x1, u8 y1, u8 margin) {
+u8 tf_hero_within(u8 x0, u8 y0, u8 x1, u8 y1, u8 margin) {
     u8 hx = (u8)((player.x + 8) >> 3);
     u8 hy = (u8)((player.y + 12) >> 3);
     return (u8)(hx + margin) >= x0 && hx <= (u8)(x1 + margin)
@@ -146,14 +147,14 @@ static u8 site_ok(u8 x, u8 y, u8 w, u8 h) {
     }
     for (j = (u8)(y - 1); j <= (u8)(y1 + 1); ++j)
         for (i = (u8)(x - 1); i <= (u8)(x1 + 1); ++i) {
-            if (!plain_floor(tile_at(i, j))) return 0;
-            if (procgen_current_room_is_large && law_cell(i, j)) return 0;
+            if (!tf_plain_floor(tf_tile_at(i, j))) return 0;
+            if (procgen_current_room_is_large && tf_law_cell(i, j)) return 0;
         }
-    if (hero_within(x, y, x1, y1, 5)) return 0;
+    if (tf_hero_within(x, y, x1, y1, 5)) return 0;
     // Never on a spawn: no enemy may start on the swell or its ring.
-    if (enemy_near((u8)(x - 1), (u8)(y - 1), (u8)(x1 + 1), (u8)(y1 + 1)))
+    if (tf_enemy_near((u8)(x - 1), (u8)(y - 1), (u8)(x1 + 1), (u8)(y1 + 1)))
         return 0;
-    return !door_near((i8)(x - 4), (i8)(y - 4), (i8)(x1 + 4), (i8)(y1 + 4));
+    return !tf_door_near((i8)(x - 4), (i8)(y - 4), (i8)(x1 + 4), (i8)(y1 + 4));
 }
 
 // Shapes in tiles: a band either way, and from Shadow Keep a 4x4 pool.
@@ -188,7 +189,7 @@ static void place(u8 want, u8 seed, u8 pools) {
         MS->timer[magma_count] = (u8)(120 + magma_count * 60);
         for (j = 0; j < h; ++j)
             for (i = 0; i < w; ++i)
-                set_raw((u8)(x + i), (u8)(y + j), BGT_FLOOR2);
+                tf_set_raw((u8)(x + i), (u8)(y + j), BGT_FLOOR2);
         magma_count++;
     }
 }
@@ -202,32 +203,38 @@ static u8 magma_allowed(void) {
     return local != rime_cell && local != kite_cell;
 }
 
-void trap_magma_prepare(void) BANKED {
-    u8 r, stage, want;
-    magma_count = 0;
-    if (run_state.world_mode || procgen_current_room_is_boss
-        || !run_state.bosses_beaten) return;
-    stage = run_state.bosses_beaten > 8 ? 8 : run_state.bosses_beaten;
+static void magma_roll(u8 stage) {
+    u8 r = trap_seed(TRAP_SALT_MAGMA_ROLL), want;
     // Ember Depths (stage index 2) is the magma dungeon: three rooms in five
     // roll for swells. Frost Vault (3) never; Toxic Mire on (4..8) two in
     // seven. The trap rules (traps_allowed) then rule out about half.
     // trap_hash's low bits ignore the stage (the same cells would roll in
     // every dungeon), so each roll takes a modulo, which mixes them all.
-    if (stage < 2 || stage == 3) return;
-    r = trap_seed(TRAP_SALT_MAGMA_ROLL);
     if (stage == 2) {
         if ((u8)(r % 5) >= 3) return;
         want = (u8)(1 + ((u8)(r % 5) & 1));
     } else {
-        if ((u8)(r % 7) >= 2) return;
+        if (stage == 3 || (u8)(r % 7) >= 2) return;
         want = (u8)(1 + (stage >= 6) + ((u8)(r % 5) & 1));
         if (want > MAGMA_MAX) want = MAGMA_MAX;
     }
-    if (!magma_allowed()) return;
     place(want, trap_seed(TRAP_SALT_MAGMA_PLACE), stage >= 5);
     if (!magma_count) return;
     MS->anim = 0;
     magma_upload();
+}
+
+// The floor hazards of one dungeon room: magma swells, else a spike wheel
+// (trap_wheel.c, #1376). They share the scratch bytes, so never both.
+void trap_magma_prepare(void) BANKED {
+    u8 stage;
+    magma_count = 0;
+    if (run_state.world_mode || procgen_current_room_is_boss
+        || run_state.bosses_beaten < 2) return;
+    stage = run_state.bosses_beaten > 8 ? 8 : run_state.bosses_beaten;
+    if (!magma_allowed()) return;
+    magma_roll(stage);
+    if (!magma_count && stage >= 3) trap_wheel_prepare(stage);
 }
 
 // ---- The beat ----------------------------------------------------------------
@@ -246,27 +253,34 @@ static void paint(u8 k) {
     u8 i, j;
     for (j = 0; j < h; ++j)
         for (i = 0; i < w; ++i)
-            set_raw((u8)(x + i), (u8)(y + j), tile);
+            tf_set_raw((u8)(x + i), (u8)(y + j), tile);
     // The whole patch in one VBlank: at most 16 cells of tile and attribute.
     wait_vbl_done();
     for (j = 0; j < h; ++j)
-        for (i = 0; i < w; ++i) {
-            u8 mx = ROOM_BG_MAP_X(x + i), my = ROOM_BG_MAP_Y(y + j);
-            VBK_REG = 0;
-            set_bkg_tiles(mx, my, 1, 1, &tile);
-            VBK_REG = 1;
-            set_bkg_tiles(mx, my, 1, 1, &attr);
-        }
+        for (i = 0; i < w; ++i)
+            tf_draw_cell((u8)(x + i), (u8)(y + j), tile, attr);
+}
+
+// One cell's tile and attribute into the BG map (call inside VBlank). Ends
+// with VRAM bank 0 selected.
+void tf_draw_cell(u8 x, u8 y, u8 tile, u8 attr) {
+    u8 mx = ROOM_BG_MAP_X(x), my = ROOM_BG_MAP_Y(y);
+    VBK_REG = 0;
+    set_bkg_tiles(mx, my, 1, 1, &tile);
+    VBK_REG = 1;
+    set_bkg_tiles(mx, my, 1, 1, &attr);
     VBK_REG = 0;
 }
 
-static u8 burn(void) {
+// A floor hazard's hit: dmg half-hearts, then i-frames and a stumble to
+// safe floor. Returns 1 when it killed (no Phoenix Thread to spare).
+u8 tf_hurt(u8 dmg, u8 iframes) {
     room_shake(1, 8);
     sfx_play(SFX_HURT);
     g_hitstop = 2;
-    if (player.hp > 2) {
-        player.hp = (u8)(player.hp - 2);
-        player.iframes = 50;
+    if (player.hp > dmg) {
+        player.hp = (u8)(player.hp - dmg);
+        player.iframes = iframes;
         room_stumble_off_hazard();
         hud_redraw_hp();
         return 0;
@@ -287,13 +301,14 @@ u8 trap_magma_tick(u8 feet_tile) BANKED {
         magma_count = 0;
         return 0;
     }
+    if (magma_count == WHEEL_MARK) return trap_wheel_tick(feet_tile);
     for (k = 0; k < magma_count; ++k) {
         if (MS->timer[k] > 1) { MS->timer[k]--; continue; }
         // One repaint a pass keeps two swells changing together from
         // stalling the loop; the second waits a pass (its timer stays 1).
         if (painted) continue;
         if (MS->phase[k] == MAGMA_CRUST
-            && enemy_near(MS->x[k], MS->y[k],
+            && tf_enemy_near(MS->x[k], MS->y[k],
                 (u8)(MS->x[k] + MS->w[k] - 1), (u8)(MS->y[k] + MS->h[k] - 1))) {
             // A monster stands on the crust: wait half a second.
             MS->timer[k] = 30;
@@ -307,6 +322,6 @@ u8 trap_magma_tick(u8 feet_tile) BANKED {
     }
     if (++MS->anim >= 24) MS->anim = 0;
     if (MS->anim == 0 || MS->anim == 12) magma_upload();
-    if (feet_tile == BGT_MAGMA_MOLTEN && !player.iframes) return burn();
+    if (feet_tile == BGT_MAGMA_MOLTEN && !player.iframes) return tf_hurt(2, 50);
     return 0;
 }

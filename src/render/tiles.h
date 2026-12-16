@@ -311,6 +311,19 @@
 #if BGT_MAGMA_GLOW + 1 != BGT_PIT || BGT_PIT + 1 != BGT_MAGMA_MOLTEN
 #error "the hero-only floor hazards must stay one range (4..6)"
 #endif
+// Spike wheels (trap_wheel.c, #1376): an arm's spiked ball and the shadow
+// of where it lands next. Logical 26 and 27 are the Will bar's tiles in
+// bank 0, which only the window draws; their bank-1 slots belong to the
+// Riftwild atlas alone. Both are floor to everyone (room_tile_walkable), so
+// a turning arm never walls an enemy in; only the hero's feet on a ball
+// hurt. Ids above BGT_FLOOR3 still let shots fly over (projectile.c lists
+// what stops a shot).
+#define BGT_WHEEL_BALL       HUD_BAR_FULL
+#define BGT_WHEEL_SHADOW     HUD_BAR_EMPTY
+#define BGA_WHEEL            (BGPAL_CRACK | 0x08)
+#if BGT_WHEEL_BALL + 1 != BGT_WHEEL_SHADOW
+#error "the spike wheel's tiles must stay one range (26..27)"
+#endif
 
 // CGB BG palette slot per tile kind (written to VRAM bank 1 attributes)
 #define BGPAL_FLOOR   0
