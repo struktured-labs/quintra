@@ -11,6 +11,8 @@
 #include "game/run_state.h"
 #include "game/trap_drift.h"
 #include "content.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
 
 static u8 enemy_spawn_position_clear(entity_t *e, i16 x, i16 y) {
     u8 id = e->ai_data[0];
@@ -18,7 +20,9 @@ static u8 enemy_spawn_position_clear(entity_t *e, i16 x, i16 y) {
     if (id == ENEMY_BLUE_CRAWLER || id == ENEMY_HORNET
         || id == ENEMY_SKELETON || id == ENEMY_GLOAM_LEECH
         || id == ENEMY_RIFT_CANTOR || id >= ENEMY_FACET_RAM)
-        return room_player_position_clear(x, y);
+        // Pits (#1152) and pit fields (#1379) are laid before this repair.
+        return room_player_position_clear(x, y)
+            && !(TRAP_PITS_LIVE() && trap_body_over_pit(x, y));
 
     ext_x = ((e->hitbox >> 4) >= 10) ? 14 : 6;
     ext_y = ((e->hitbox & 0x0F) >= 10) ? 14 : 6;

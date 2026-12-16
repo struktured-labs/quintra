@@ -48,7 +48,7 @@ Q_SLOW, Q_STOP = 3, 4   # status.h enum
 # shares a room with a swell, wheel or pod, and #1406's Shadow Keep cell 8
 # and Void Sanctum cell 5 roll spike wheels there; these two keep a seal.
 KEEP_ROOM = (6, 0xCAFE1234, 16)   # Golden Temple
-VOID_ROOM = (8, 0xCAFE1234, 23)
+VOID_ROOM = (8, 0x1374BEEF, 3)    # no pit field here (#1379 fields exclude a seal)
 NONE_ROOMS = [(3, 0xCAFE1234, c) for c in (2, 6, 9, 16)] + \
     [(4, 0xCAFE1234, c) for c in (2, 6, 9, 16)]
 

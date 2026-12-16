@@ -16,7 +16,12 @@
 #define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_CRACK | 0x08u \
     | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
 
-#define TRAP_PIT_MAX  3
+// A moving hole cell's quarter (BGT_CRUMBLE..BGT_HATCH_WARN, #1379) takes
+// the same flips in the floor palette its art was drawn for.
+#define TRAP_HOLE_ATTR(x, y) ((u8)(BGPAL_FLOOR | 0x08u \
+    | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
+
+#define TRAP_PIT_MAX  3   // #1152's own pits; fields (#1379) add up to 2
 #define TRAP_WALL_MAX 4
 
 #define TRAP_KIND_WALL   0x00
@@ -146,6 +151,14 @@ void trap_pivot_tick(u8 i) BANKED;
 // The Pack-screen return: the pivot's rail art, and trap_fault_resume.
 void trap_set_piece_resume(void) BANKED;
 
+// A 16x16 body at (x, y) whose feet box (x+2..x+13, y+8..y+15) touches a
+// trap pit. A 2x2 pit cannot touch that box without covering one of its
+// corners. The hero's pose test (room_player_position_clear) lets a body
+// hang out over a pit, because the hero may step in and fall; a monster
+// using that test must not (spawn repair, caster blinks, ground walking).
+// Defined in trap_holes.c (bank 47): trap_hazards.c's bank is near full.
+u8 trap_body_over_pit(i16 x, i16 y) BANKED;
+
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \
     || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_HOOK)))
@@ -176,5 +189,7 @@ u8 trap_seed(u8 salt) BANKED;
 #define TRAP_SALT_SINK_PLACE   13
 #define TRAP_SALT_THORN_ROLL   26   // trap_thorn.c (#1383)
 #define TRAP_SALT_THORN_PLACE  27
+#define TRAP_SALT_HOLE_FIELD  14   // trap_holes.c (#1379)
+#define TRAP_SALT_HOLE_CELL   15
 
 #endif
