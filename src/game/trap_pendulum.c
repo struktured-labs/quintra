@@ -19,10 +19,8 @@
 #include "game/procgen.h"
 #include "game/room.h"
 #include "game/run_state.h"
-#include "game/picsean_vortex.h"
 #include "game/trap_hazards.h"
 #include "game/water_ride.h"
-#include "game/will_maxfx.h"
 #include "render/hud.h"
 #include "render/pendulum_art.h"
 #include "render/tiles.h"
@@ -211,6 +209,7 @@ void trap_pendulum_place(u8 seed) BANKED {
         trap_wall_timer[slot] = PEND_HALF / 2;
         trap_wall_count++;
         trap_pend_live = (u8)(slot + 1);
+        entity_oam_top = PEND_OAM_LO;   // the entity pass stops below it
         if (axis) {
             set_raw((u8)(x - 3), y, BGT_FLOOR2);
             set_raw((u8)(x - 3), (u8)(y + 1), BGT_FLOOR2);
@@ -237,6 +236,7 @@ static u8 pend_retire(void) {
     u8 n;
     if (!new_monsters_in_room) return 0;
     trap_pend_live = 0;
+    entity_oam_top = 40;
     for (n = PEND_OAM_LO; n < 40; ++n) shadow_OAM[n].y = 0;
     return 1;
 }
@@ -281,14 +281,50 @@ static u8 pend_hit(u8 i, i16 hx, i16 hy, i8 v) {
     return 1;
 }
 
+static void pend_cell(u8 n, i16 wx, i16 wy, u8 tile, u8 prop) {
+    OAM_item_t *it = &shadow_OAM[n];
+    i16 sx = wx - room_camera_x + 8, sy = wy - room_camera_y + 16;
+    if (sx <= 0 || sx >= 168 || sy <= 0 || sy >= 160) {
+        it->y = 0;
+        return;
+    }
+    it->y = (u8)sy;
+    it->x = (u8)sx;
+    it->tile = tile;
+    it->prop = prop;
+}
+
+// Drawn from the trap tick, before the entity pass (which stops at
+// entity_oam_top = 34 and parks only what it drew), so a boss room, which
+// never runs the trap tick, pays nothing for it. Will MAX art and the Tide
+// Vortex, drawn later, take 34..35 back while they show.
+static void pend_draw(u8 i, i8 off) {
+    u8 prop = (u8)(off >= PEND_END || off <= -PEND_END ? PEND_FLASH : PEND_PROP);
+    i16 cx = pend_cx(i), cy = pend_cy(i), hx = cx, hy = cy;
+    if (trap_wall_state[i] & 4) hx += off; else hy += off;
+    pend_cell(PEND_OAM_LO, cx - 4, cy - 4, PEND_TILE + 4, PEND_PROP);
+    pend_cell(PEND_OAM_LO + 1, hx - 8, hy - 8, PEND_TILE, prop);
+    pend_cell(PEND_OAM_LO + 2, hx, hy - 8, PEND_TILE + 1, prop);
+    pend_cell(PEND_OAM_LO + 3, hx - 8, hy, PEND_TILE + 2, prop);
+    pend_cell(PEND_OAM_LO + 4, hx, hy, PEND_TILE + 3, prop);
+    pend_cell(PEND_OAM_LO + 5, ((cx + hx) >> 1) - 4, ((cy + hy) >> 1) - 4,
+        PEND_TILE + 5, PEND_PROP);
+}
+
 u8 trap_pendulum_tick(u8 i) BANKED {
-    u8 t = trap_wall_timer[i];
+    u8 t = trap_wall_timer[i], fatal;
     i8 off, prev;
     i16 hx, hy;
     // Retired (a room build clears trap_pend_live; a retired slot stays put
-    // in the wall list), or held while the hero rides the Tide Raft on
-    // water, where the blade cannot reach and the raft owns OAM 36..38.
-    if (!trap_pend_live || pend_retire() || water_ride_mode) return 0;
+    // in the wall list).
+    if (!trap_pend_live || pend_retire()) return 0;
+    if (water_ride_mode) {
+        // Held while the hero rides the Tide Raft on water, where the blade
+        // cannot reach: park what it drew, never the raft's own 36..38.
+        shadow_OAM[PEND_OAM_LO].y = shadow_OAM[PEND_OAM_LO + 1].y = 0;
+        shadow_OAM[PEND_OAM_LO + 5].y = 0;
+        return 0;
+    }
     t = (u8)(t + 1 >= PEND_PERIOD ? 0 : t + 1);
     trap_wall_timer[i] = t;
     off = pend_offset(t);
@@ -301,59 +337,7 @@ u8 trap_pendulum_tick(u8 i) BANKED {
     hy = pend_cy(i);
     if (trap_wall_state[i] & 4) hx += off; else hy += off;
     prev = pend_offset((u8)(t ? t - 1 : PEND_PERIOD - 1));
-    return pend_hit(i, hx, hy, (i8)(off - prev));
-}
-
-static u8 pend_keep;
-
-static void pend_cell(u8 n, i16 wx, i16 wy, u8 tile, u8 prop) {
-    OAM_item_t *it = &shadow_OAM[n];
-    i16 sx = wx - room_camera_x + 8, sy = wy - room_camera_y + 16;
-    if (sx <= 0 || sx >= 168 || sy <= 0 || sy >= 160) {
-        if (pend_keep && n < PEND_OAM_LO + 2) return;
-        it->y = 0;
-        return;
-    }
-    it->y = (u8)sy;
-    it->x = (u8)sx;
-    it->tile = tile;
-    it->prop = prop;
-}
-
-void trap_pendulum_draw(void) BANKED {
-    u8 i = (u8)(trap_pend_live - 1);
-    i8 off;
-    u8 prop;
-    i16 cx, cy, hx, hy;
-    // A room build clears trap_pend_live; this only covers a frame drawn
-    // between a Riftwild entry and that build.
-    if (run_state.world_mode) {
-        trap_pend_live = 0;
-        return;
-    }
-    if (pend_retire()) return;
-    if (water_ride_mode) {
-        // Held while the hero rides: park what it drew, never the raft's
-        // own 36..38.
-        shadow_OAM[PEND_OAM_LO].y = shadow_OAM[PEND_OAM_LO + 1].y = 0;
-        shadow_OAM[PEND_OAM_LO + 5].y = 0;
-        return;
-    }
-    // Will MAX art (32..35) and the Tide Vortex's arms (24..35) redraw their
-    // cells every frame: an off-screen pivot or head leaves 34..35 to them.
-    pend_keep = (u8)(will_maxfx_live || picsean_vortex_ticks);
-    off = pend_offset(trap_wall_timer[i]);
-    prop = (u8)(off >= PEND_END || off <= -PEND_END ? PEND_FLASH : PEND_PROP);
-    cx = pend_cx(i);
-    cy = pend_cy(i);
-    hx = cx;
-    hy = cy;
-    if (trap_wall_state[i] & 4) hx += off; else hy += off;
-    pend_cell(PEND_OAM_LO, cx - 4, cy - 4, PEND_TILE + 4, PEND_PROP);
-    pend_cell(PEND_OAM_LO + 1, hx - 8, hy - 8, PEND_TILE, prop);
-    pend_cell(PEND_OAM_LO + 2, hx, hy - 8, PEND_TILE + 1, prop);
-    pend_cell(PEND_OAM_LO + 3, hx - 8, hy, PEND_TILE + 2, prop);
-    pend_cell(PEND_OAM_LO + 4, hx, hy, PEND_TILE + 3, prop);
-    pend_cell(PEND_OAM_LO + 5, ((cx + hx) >> 1) - 4, ((cy + hy) >> 1) - 4,
-        PEND_TILE + 5, PEND_PROP);
+    fatal = pend_hit(i, hx, hy, (i8)(off - prev));
+    pend_draw(i, off);
+    return fatal;
 }

@@ -7,10 +7,8 @@
 entity_anim_counter++;
 // The 48x32 Cinder Rex owns the OAM tail (16..39) so a crowded scanline drops
 // a boss edge, never a shot. Every generic writer respects this cap.
-entity_oam_cap = cinder_pack_active ? cinder_oam_limit : 40;
-// A pendulum blade (#1375) owns 34..39 (trap_hazards.h). It never shares
-// a room with Cinder Rex (a boss), so it can overwrite the cap.
-if (TRAP_PEND_LIVE()) entity_oam_cap = PEND_OAM_LO;
+// entity_oam_top is 40, or 34 while a pendulum blade (#1375) owns 34..39.
+entity_oam_cap = cinder_pack_active ? cinder_oam_limit : entity_oam_top;
 // Two-frame enemy animation replaces the old whole-sprite X flip: on each
 // 16-frame beat the present enemy types stream their frame into OBJ VRAM.
 // Rooms with no hostiles (shops, towns) and the Hexa sanctum, which runs on a

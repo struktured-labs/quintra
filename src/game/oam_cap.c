@@ -22,7 +22,6 @@
 #include <gb/gb.h>
 #include "core/types.h"
 #include "game/oam_cap.h"
-#include "game/trap_hazards.h"
 #include "game/oam_guard.h"
 #include "render/large_boss.h"
 #include "game/picsean_vortex.h"
@@ -91,6 +90,7 @@ u8 oam_cap_lines_off;
 static u8 oc_low[40];       // tagged slots, as shadow_OAM offsets (slot * 4)
 static u8 oc_low_n, oc_s, oc_over;   // oc_s: the low tier's oc_ms
 extern u8 entity_oam_high;
+extern u8 entity_oam_top;   // entity.h
 
 // HRAM 0xFFC0..0xFFD5: guard, bands 0..19, guard; 0xFFD6..0xFFF1 is
 // oc_mid and 0xFFF2..0xFFFE the walk's scalars (#1145). 0xFF9E..0xFFBF is
@@ -883,11 +883,10 @@ void oam_cap_apply(void) BANKED {
     // reward icon 39, the raft 36..38, the new-monster specialists 35..39.
     lo = oam_cap_gen_lo;
     if (lo < OAM_CAP_PROTECTED) lo = OAM_CAP_PROTECTED;
-    w = 40;                                             // the overlay ceiling
+    w = entity_oam_top;          // the overlay ceiling: 34 under a pendulum
     if (room_major_reward_pending) w = 39;
     if (water_ride_mode && w > WATER_RIDE_OAM) w = WATER_RIDE_OAM;
     if (new_monsters_in_room && w > 35) w = 35;
-    if (TRAP_PEND_LIVE() && w > PEND_OAM_LO) w = PEND_OAM_LO;   // #1375
     hi = entity_oam_high;
     if (hi > w) hi = w;
     if (a1 > w) a1 = w;

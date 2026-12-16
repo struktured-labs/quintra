@@ -90,20 +90,17 @@ u8 trap_room_tick(u8 feet_tile) BANKED;
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 
 // The pendulum (#1375) owns OAM 34..39: the pivot, the 2x2 head and a chain
-// link. The entity pass and the line cap stop below it while one is live
-// (entity_draw_core.h, oam_cap.c). trap_pend_live is the pendulum's wall
-// slot + 1, or 0: a plain WRAM byte, not a scratch byte, so the per-frame
-// test is one load (the boss arena's frame budget has no slack, #1257).
-// trap_prepare_room clears it on every room build, boss rooms included.
+// link, drawn from its tick before the entity pass. While one is live
+// entity_oam_top (entity.h) is 34, so the entity pass and the line cap stop
+// below it. trap_pend_live is the pendulum's wall slot + 1, or 0: a plain
+// WRAM byte, cleared with entity_oam_top on every room build, boss rooms
+// included, so a boss room pays nothing per frame (#1257's frame budget).
 #define PEND_OAM_LO 34
 extern u8 trap_pend_live;
-#define TRAP_PEND_LIVE() (trap_pend_live)
 // trap_pendulum.c (bank 43): placed last in trap_prepare_room, in a free
-// wall slot; stepped by trap_wall_tick (returns 1 on a fatal hit); drawn
-// by room_draw_overlays, last, so its cells win.
+// wall slot; stepped and drawn by trap_wall_tick (returns 1 on a fatal hit).
 void trap_pendulum_place(u8 seed) BANKED;
 u8 trap_pendulum_tick(u8 i) BANKED;
-void trap_pendulum_draw(void) BANKED;
 
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \

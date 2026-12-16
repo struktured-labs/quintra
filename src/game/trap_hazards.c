@@ -698,6 +698,7 @@ static u8 traps_allowed(void) {
 void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0, pend = 0;
     trap_pend_live = 0;   // every room build, boss rooms included
+    entity_oam_top = 40;
     // A boss room never has traps, and its arena camera and Colossus parts
     // share the trap bytes (spawn_reach.h): write nothing else there.
     if (procgen_current_room_is_boss) return;
@@ -798,6 +799,7 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     if (run_state.world_mode) {
         trap_pit_count = trap_wall_count = 0;
         trap_pend_live = 0;
+        entity_oam_top = 40;
         return 0;
     }
     if (trap_wall_count && trap_wall_tick()) return 1;

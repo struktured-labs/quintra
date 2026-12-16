@@ -123,6 +123,10 @@ void entity_refresh_visibility_of(entity_t *e) BANKED;
 // 4-bit w in high nibble, 4-bit h in low nibble; box anchored at (x,y).
 // Exclusive end of the OAM window generic entities may write this frame.
 extern u8 entity_oam_cap;
+// The cap outside Cinder Rex's fight: 40, or PEND_OAM_LO (34) while a
+// pendulum blade owns 34..39 (trap_hazards.h). Set on room build, so the
+// per-frame cost is one load where a literal 40 was (#1375).
+extern u8 entity_oam_top;
 u8   aabb_overlap_ee(const entity_t *a, const entity_t *b);
 u8   aabb_overlap_player(const entity_t *e);        // small center HURTBOX
 u8   aabb_overlap_player_wide(const entity_t *e) BANKED;   // full visible body (pickups)
