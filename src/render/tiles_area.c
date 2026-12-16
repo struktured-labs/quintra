@@ -105,7 +105,7 @@ static const u8 indoor_attr_lut[256] = {
     [BGT_CRYSTAL] = BGPAL_CRYSTAL, [BGT_PORTAL] = BGPAL_CRYSTAL,
     [BGT_SPAWN_LIVE] = BGA_SPAWN_LIVE, [BGT_SPAWN_DORMANT] = BGA_SPAWN_DORMANT,
     // Bank-1 pit quarter; trap_pit_flips adds the 2x2 hole's flips.
-    [BGT_PIT] = BGPAL_FLOOR | 0x08,
+    [BGT_PIT] = BGPAL_CRACK | 0x08,
     // Magma swells' glow and molten tiles (trap_magma.c), bank 1.
     [BGT_MAGMA_GLOW] = BGA_MAGMA, [BGT_MAGMA_MOLTEN] = BGA_MAGMA,
 };

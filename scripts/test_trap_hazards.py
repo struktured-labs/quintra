@@ -22,6 +22,7 @@ from test_stage_archetypes import ROM, RS, generated_room
 from test_stage_events import PL, addr, clear_entities, put16, world_tile
 
 BGT_FLOOR, BGT_SPIKES, BGT_PIT, BGT_ARROW_TRAP = 1, 31, 5, 125
+BGT_FLOOR2, BGT_FLOOR3 = 19, 20  # cracked and pebbled floor
 PHOENIX_THREAD = 33
 INV = PL + 24
 TRAP = addr("_reach_queue") + 642
@@ -123,7 +124,21 @@ def walk_into_pit(label, hero=0, gear=0, easy=0, phoenix=False):
 def wall_cycle():
     def probe(pb, _tiles):
         count = pb.memory[TRAP + 5]
-        assert count >= 2, f"no wall traps in the sample room ({count})"
+        assert count >= 3, f"too few wall traps in the sample room ({count})"
+        # Every trap keeps its direction once the room is drawn: the Golem
+        # statue byte shares trap_wall_state[2] (spawn_reach.h), and a
+        # non-boss room draw used to zero it.
+        for i in range(count):
+            x, y, d = (pb.memory[TRAP + 6 + i], pb.memory[TRAP + 10 + i],
+                       pb.memory[TRAP + 14 + i] >> 2)
+            faces = [(x, y), (x + 1, y)] if d < 2 else [(x, y), (x, y + 1)]
+            step = ((0, 1), (0, -1), (1, 0), (-1, 0))[d]
+            bed = [world_tile(pb, fx + step[0] * k, fy + step[1] * k)
+                   for fx, fy in faces for k in (1, 2)]
+            assert all(t in (BGT_FLOOR, BGT_FLOOR2, BGT_FLOOR3, BGT_SPIKES)
+                       for t in bed), (
+                f"wall trap {i} at {(x, y)} lost its direction "
+                f"(state {pb.memory[TRAP + 14 + i]:#x}, bed {bed})")
         x, y, d = (pb.memory[TRAP + 6], pb.memory[TRAP + 10],
                    pb.memory[TRAP + 14] >> 2)
         faces = [(x, y), (x + 1, y)] if d < 2 else [(x, y), (x, y + 1)]
