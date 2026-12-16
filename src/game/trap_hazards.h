@@ -86,6 +86,10 @@ void trap_slot_box(u8 i, u8 *box) BANKED;
 // the hero's last solid footing and handles a fall when the feet centre
 // (feet_tile) is on a pit. Returns 1 when the fall kills.
 u8 trap_room_tick(u8 feet_tile) BANKED;
+// Drops every room hazard's live state (all of them, not only this file's)
+// without laying new ones: the Vault Hand's foyer warp, a room build that
+// skips the hazards' prepares (#1395). Call it after the build.
+void trap_reset_room(void) BANKED;
 
 // Trap pits are 2x2 holes drawn from one flipped quarter (TRAP_PIT_ATTR).
 // Seam streams run near the frame budget, so a wide-field line gets its
