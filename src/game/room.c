@@ -1098,7 +1098,9 @@ void room_enter(void) {
         room_refresh_shop_wares();
         room_load_dynamic_fx_identity();
         puzzle_spawner_resume_art();
-        trap_pivot_resume_art();   // #1378 rails, bank-1 BG 109..110
+        // #1378 rails (bank-1 BG 109..110); a live fault line (#1382)
+        // goes back to idle, since the redraw below wipes its warning.
+        trap_set_piece_resume();
         // That reload puts the odd shot art back over the bar's bank-1
         // tiles (245..250); hide the bar so the next sweep re-uploads it.
         boss_bar_on = 0;
