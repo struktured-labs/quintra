@@ -207,6 +207,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_procgen_variety.py
 	$(PYBOY_RUN) scripts/test_stage_entry_pacing.py
 	uv run --quiet --with pyboy python scripts/test_music.py
+	python3 scripts/test_music_drums.py
 	$(PYBOY_RUN) scripts/test_sfx_priority.py
 	$(PYBOY_RUN) scripts/test_portal_sfx.py
 	uv run --quiet --with pyboy python scripts/test_adaptive_music.py

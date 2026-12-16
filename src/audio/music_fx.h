@@ -38,5 +38,10 @@ void music_fx_tap(u8 restart, u8 frantic) BANKED;
 // a DOUBLE section, nothing in a TAP section, whose CH1 is the tap) and CH4
 // percussion, each when SFX have released it.
 void music_fx_voices(u8 lead, u8 boss) BANKED;
+// #1456: a drum hit is a short frame program on CH4 (a kick's pitch drop,
+// a snare's body then crack, a hard cut). While one runs, music_drum_hold is
+// set and music_tick calls music_fx_drum_frame once a frame to advance it.
+extern u8 music_drum_hold;
+void music_fx_drum_frame(void) BANKED;
 
 #endif

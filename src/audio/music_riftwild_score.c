@@ -55,10 +55,11 @@ static const u8 riftwild_form[MUSIC_FORM_SECTIONS] = {
 
 static const music_variant_t riftwild_music = {
     riftwild_melody, riftwild_bass,
-    // Hollow-organ wave, firmer lead, and a two-level processional drum
-    // lattice give the road real epic weight while the form still opens
+    // Hollow-organ wave, firmer lead, and a processional kick under a plain
+    // backbeat (#1456: the old lattice hit every eighth) give the road epic
+    // weight while the form still opens
     // sparsely (the sequencer withholds drums for its first two sections).
-    8, 0x80, 0x93, 0x20, 4, 0xD5, 1, 0x05AD, 0x2D, 0x99, 0x66,
+    8, 0x80, 0x93, 0x20, 4, 0xD5, 1, 0x05AD, 0x2D, 0x19, 0x44,
 };
 
 // The Road Unremembered — the title oath survives, but its answer falls into

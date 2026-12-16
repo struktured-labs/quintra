@@ -130,43 +130,197 @@ static void play_harmony(u8 lead) {
     NR14_REG = (u8)(0x80 | (note >> 8));
 }
 
-static void play_percussion(u8 boss) {
-    u8 beat = music_pattern_row & 0x07;
-    u8 bit = (u8)(1u << beat);
-    u8 strong = music_drum_strong, soft = music_drum_soft;
-    // #1430: dense sections, and the frantic layer everywhere, drive a kick
-    // every beat and a snare between.
-    if (music_section_fx & FX_DENSE || (music_layers & MUSIC_LAYER_FRANTIC)) {
-        strong |= 0x11;
-        soft |= 0x44;
+// ---- Drums (#1456) ------------------------------------------------------
+//
+// CH4 plays a small kit. Each piece is a short frame program: one
+// (NR42, NR43) step a frame, so a kick can fall in pitch and every hit can
+// stop dead instead of ringing into the next. One step:
+//   DR_KEEP, poly   change the noise clock only (no retrigger)
+//   env, poly       retrigger with this envelope
+//   DR_CUT          silence CH4 (volume 0) and end
+//   DR_END          end, letting the envelope finish on its own
+// NR43 is shift << 4 | width << 3 | divisor: a larger shift is a lower,
+// darker noise. Before #1456 every hit was one noise colour (the soft hit
+// flipped the 7-bit width bit), and a boss's two masks covered all eight
+// rows with ~250 ms envelopes, so it read as one hammer on every eighth.
+#define DR_KEEP 0xFF
+#define DR_CUT  0x00
+#define DR_END  0xFE
+#define DR_LEN  10          // bytes a program: four steps and a terminator
+
+enum {
+    DR_KICK_PUNCH, DR_KICK_DEEP, DR_KICK_TIGHT, DR_KICK_BOOM,
+    DR_SNARE_CRISP, DR_SNARE_FAT, DR_SNARE_CLAP, DR_SNARE_DARK,
+    DR_HAT, DR_HAT_GHOST, DR_HAT_OPEN, DR_CRASH,
+    DR_TOM_HI, DR_TOM_MID, DR_TOM_LO, DR_SNARE_GHOST,
+    DR_COUNT
+};
+
+static const u8 drum_program[DR_COUNT][DR_LEN] = {
+    // Kicks: low 15-bit noise whose clock falls each frame (~4 kHz to
+    // ~300 Hz for 0x44..0x77): a thump that drops, then a cut. Measured
+    // steady, 0x77 is 97% under 1 kHz; 7-bit mode stays a bright buzz.
+    { 0xF1,0x44, DR_KEEP,0x55, DR_KEEP,0x66, DR_KEEP,0x77, DR_CUT,0 },
+    { 0xF1,0x55, DR_KEEP,0x66, DR_KEEP,0x77, DR_KEEP,0x77, DR_CUT,0 },
+    { 0xE1,0x44, DR_KEEP,0x55, DR_KEEP,0x66, DR_CUT,0,     0,0 },
+    { 0xF2,0x55, DR_KEEP,0x66, DR_KEEP,0x77, DR_KEEP,0x77, DR_END,0 },
+    // Snares: one frame of low body, then the bright crack, cut at ~70 ms.
+    { 0xC2,0x44, DR_KEEP,0x21, DR_KEEP,0x21, DR_KEEP,0x22, DR_CUT,0 },
+    { 0xD2,0x55, DR_KEEP,0x32, DR_KEEP,0x32, DR_KEEP,0x33, DR_CUT,0 },
+    { 0xB1,0x33, DR_KEEP,0x10, DR_KEEP,0x11, DR_CUT,0,     0,0 },
+    { 0xC3,0x55, DR_KEEP,0x24, DR_KEEP,0x24, DR_KEEP,0x25, DR_CUT,0 },
+    // Hats: the top of the noise range, two frames (one for a ghost).
+    { 0x61,0x00, DR_KEEP,0x00, DR_CUT,0,     0,0,          0,0 },
+    { 0x31,0x00, DR_CUT,0,     0,0,          0,0,          0,0 },
+    // Open hat and crash ring on their envelopes (the next hit cuts them).
+    { 0x73,0x01, DR_END,0,     0,0,          0,0,          0,0 },
+    { 0xA5,0x44, DR_KEEP,0x11, DR_END,0,     0,0,          0,0 },
+    // Toms for fills: the kick's falling clock, shorter and higher.
+    { 0xD1,0x33, DR_KEEP,0x44, DR_KEEP,0x44, DR_CUT,0,     0,0 },
+    { 0xD1,0x44, DR_KEEP,0x55, DR_KEEP,0x55, DR_CUT,0,     0,0 },
+    { 0xD1,0x55, DR_KEEP,0x66, DR_KEEP,0x66, DR_CUT,0,     0,0 },
+    // A ghost snare for rolls: the crack alone, quiet and short.
+    { 0x61,0x21, DR_KEEP,0x21, DR_CUT,0,     0,0,          0,0 },
+};
+
+// The running program: drum_step indexes drum_program[drum_piece & 0x7F].
+// DRUM_SOFT (bit 7 of drum_piece) plays it at 5/8 volume: exploration
+// drums sit under the melody; a boss, a crowd or a dense section hits full.
+// music_drum_hold tells music_tick (home bank) to call music_fx_drum_frame.
+#define DRUM_SOFT 0x80
+u8 music_drum_hold;
+static u8 drum_piece;
+static u8 drum_step;
+
+static void drum_run(void) {
+    const u8 *p = &drum_program[drum_piece & 0x7F][drum_step];
+    u8 env = p[0];
+    if (env == DR_END) {
+        music_drum_hold = 0;
+        return;
     }
+    if (env == DR_CUT) {
+        // Volume 0, DAC on: the hit stops this frame without the pop a
+        // DAC switch-off makes.
+        NR42_REG = 0x08;
+        NR44_REG = 0x80;
+        music_drum_hold = 0;
+        return;
+    }
+    if (env == DR_KEEP) {
+        NR43_REG = p[1];            // a new noise clock, same envelope
+    } else {
+        if (drum_piece & DRUM_SOFT) {
+            u8 vol = env >> 4;
+            vol = (u8)((vol >> 1) + (vol >> 3));    // 15 -> 8, 12 -> 7, 6 -> 3
+            env = (u8)((vol << 4) | (env & 0x0F));
+        }
+        NR42_REG = env;
+        NR43_REG = p[1];
+        NR44_REG = 0x80;
+    }
+    drum_step += 2;
+    if (drum_step >= DR_LEN) music_drum_hold = 0;
+}
+
+static u8 drum_soft;   // play_percussion's choice for this row's hit
+
+static void drum_hit(u8 piece) {
+    drum_piece = piece | drum_soft;
+    drum_step = 0;
+    music_drum_hold = 1;
+    drum_run();
+}
+
+void music_fx_drum_frame(void) BANKED {
+    // An SFX that took CH4 owns it until it releases: drop the hit.
+    if (!sfx_music_ch4_clear()) {
+        music_drum_hold = 0;
+        return;
+    }
+    drum_run();
+}
+
+// The kit a track asked for: music_drum_timbre bits 0-1 the snare, 2-3 the
+// kick, 4-5 the fill (0 snare roll, 1 tom run, 2 a two-hit pickup, 3 toms
+// and roll in turn), bit 6 an open hat on the last eighth of the bar.
+#define KIT_SNARE()  (DR_SNARE_CRISP + (music_drum_timbre & 0x03))
+#define KIT_KICK()   (DR_KICK_PUNCH + ((music_drum_timbre >> 2) & 0x03))
+#define KIT_FILL()   ((music_drum_timbre >> 4) & 0x03)
+#define KIT_OPEN_HAT 0x40
+
+// Fills on the last four rows (a beat) of a phrase. Each row: a piece, or 0
+// for a rest (row index into the bar's 16 sixteenths, 12..15).
+static const u8 fill_shape[4][4] = {
+    { DR_SNARE_GHOST, DR_SNARE_GHOST, 0xFE, 0xFE },   // roll into the 1
+    { DR_TOM_HI, DR_TOM_HI, DR_TOM_MID, DR_TOM_LO },  // tom run
+    { 0xFE, 0, 0xFE, 0xFE },                           // pickup
+    { DR_TOM_HI, DR_TOM_MID, 0xFE, DR_TOM_LO },        // toms and a crack
+};
+
+static void play_percussion(u8 boss) {
+    u8 row = music_pattern_row;          // a sixteenth: 16 rows a bar
+    u8 eighth = row >> 1;
+    u8 bit = (u8)(1u << eighth);
+    u8 kick = music_drum_strong, snare = music_drum_soft;
+    u8 dense = (music_section_fx & FX_DENSE)
+        || (music_layers & MUSIC_LAYER_FRANTIC);
+    u8 heavy = boss || music_context == MUSIC_CONTEXT_MINIBOSS
+        || music_threat_tier >= 3;
+    u8 piece, crash;
+    drum_soft = (heavy || dense) ? 0 : DRUM_SOFT;
     // A boss theme drums from its first bar; stage themes keep their intro.
     if (!sfx_music_ch4_clear() || (music_form_step < 2 && !boss)
         || BRIDGE_STEP()
         || music_context == MUSIC_CONTEXT_SANCTUARY
         || music_context == MUSIC_CONTEXT_MERCHANT) return;
-    // Explore drums decay in one envelope step a volume (period 1, about
-    // 78 ms from volume 5). With period 2 a hit lasted ~156 ms, as long as
-    // a 9-frame row, so the 15-bit hits ran together into a continuous
-    // surf-like hiss the moment combat stopped covering CH4 (#192).
-    if (strong & bit) {
-        NR42_REG = (boss || music_context == MUSIC_CONTEXT_MINIBOSS)
-            ? 0x82 : 0x51;
-        NR43_REG = music_drum_timbre;
-    } else if (soft & bit) {
-        NR42_REG = (boss || music_context == MUSIC_CONTEXT_MINIBOSS)
-            ? 0x72 : 0x41;
-        NR43_REG = music_drum_timbre ^ 0x08;
-    } else if (music_health_tier == 3 && (beat == 0 || beat == 4)) {
-        NR42_REG = 0x62; NR43_REG = 0x55;
-    } else if ((music_context == MUSIC_CONTEXT_MINIBOSS
-            || music_threat_tier >= 3) && !(beat & 1)) {
-        NR42_REG = 0x42; NR43_REG = music_drum_timbre ^ 0x10;
-    } else if (music_layers & MUSIC_LAYER_FRANTIC
-            || (music_section_fx & FX_DENSE)) {
-        NR42_REG = 0x31; NR43_REG = 0x00;   // a closed hat, one step a volume
-    } else return;
-    NR44_REG = 0x80;
+    // #1430's dense sections and the frantic layer: kick on 1 and 3, the
+    // backbeat on 2 and 4, a sixteenth kick pushing into beat 3 (unless
+    // the groove already kicks on the "and" of 2), and
+    // sixteenth hats. The critical-health heartbeat is a kick on 1 and 3.
+    if (dense || music_health_tier == 3) kick |= 0x11;
+    if (dense) snare |= 0x44;
+
+    // A crash opens each act (sections 0, 8, 16, 24) and a stage theme's
+    // first drummed bar; the hats rest under it for the beat.
+    crash = (music_form_step & 0x07) == 0 || (!boss && music_form_step == 2);
+    if (row == 0 && crash) {
+        drum_hit(DR_CRASH);
+        return;
+    }
+
+    // A fill on the last beat of every fourth bar (a tom run every
+    // eighth bar when the kit's fill is a roll), and of every second bar
+    // in a dense section.
+    if (row >= 12 && ((music_form_step & 0x03) == 0x03
+            || (dense && (music_form_step & 0x01)))) {
+        u8 shape = KIT_FILL();
+        if (shape == 0 && (music_form_step & 0x07) == 0x07) shape = 1;
+        piece = fill_shape[shape][row - 12];
+        if (piece == 0xFE) piece = KIT_SNARE();
+        if (piece) drum_hit(piece);
+        return;
+    }
+
+    if (!(row & 1)) {
+        if (snare & bit) { drum_hit(KIT_SNARE()); return; }
+        if (kick & bit)  { drum_hit(KIT_KICK()); return; }
+        if (eighth == 7 && (music_drum_timbre & KIT_OPEN_HAT)
+                && (heavy || dense)) {
+            drum_hit(DR_HAT_OPEN);
+            return;
+        }
+        // Eighth hats: always under a boss or a crowd, from the fourth
+        // section of a stage theme, every other eighth before that.
+        if (crash && row < 4) return;
+        if (heavy || dense || music_form_step >= 4 || !(eighth & 1))
+            drum_hit(DR_HAT);
+        return;
+    }
+    // Odd rows: the sixteenth push into beat 3 and sixteenth ghost hats
+    // in a dense section; otherwise CH4 lets the last hit finish.
+    if (dense && row == 7 && !(kick & 0x08)) { drum_hit(KIT_KICK()); return; }
+    if (dense && !(crash && row < 4)) drum_hit(DR_HAT_GHOST);
 }
 
 void music_fx_voices(u8 lead, u8 boss) BANKED {

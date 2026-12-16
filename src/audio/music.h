@@ -47,6 +47,8 @@ extern u8 music_threat_target;
 extern u8 music_context_target;
 extern u8 music_power_target;
 extern u8 music_relic_target;
+// The track's drums (#1456, music_data.c): the kit byte, then the kick and
+// snare grooves, one bit an eighth of the bar.
 extern u8 music_drum_timbre;
 extern u8 music_drum_strong;
 extern u8 music_drum_soft;
