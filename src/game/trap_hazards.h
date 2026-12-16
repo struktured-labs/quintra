@@ -21,6 +21,7 @@
 #define TRAP_KIND_WALL   0x00
 #define TRAP_KIND_PRESS  0x10
 #define TRAP_KIND_SHEARS 0x20
+#define TRAP_KIND_PENDULUM 0x30
 #define TRAP_KIND_MASK   0x30
 #define TRAP_IN_LANE     0x40
 
@@ -43,7 +44,11 @@
 // bits 2..3 (in_dx/in_dy order: down, up, right, left); phases 0 resting
 // (armed once the timer passes the rest), 1 warning, 2 run out and hold,
 // 3 drawing back; bit 6 remembers that the hero stood in the doorway lane
-// last frame, so only stepping into the lane sets them off.
+// last frame, so only stepping into the lane sets them off. A pendulum
+// blade (#1375) keeps its pivot tile in wall_x/y (the swing's centre is the
+// pivot tile's bottom-right corner), its axis in bit 2 (0: the blade swings
+// along y, across an east-west lane; 1: along x), and its beat in
+// wall_timer (0..PEND_PERIOD-1); trap_pend_live is its slot + 1, or 0.
 typedef struct {
     ppos_t safe_x, safe_y;
     u8 pit_count;
@@ -87,6 +92,19 @@ u8 trap_room_tick(u8 feet_tile) BANKED;
 // It also gives the Rift Sink's seal tiles their attribute (trap_sink.h's
 // TRAP_FLOOR_ATTRS_LIVE runs it while a room has pits or a seal).
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
+
+// The pendulum (#1375) owns OAM 34..39: the pivot, the 2x2 head and a chain
+// link, drawn from its tick before the entity pass. While one is live
+// entity_oam_top (entity.h) is 34, so the entity pass and the line cap stop
+// below it. trap_pend_live is the pendulum's wall slot + 1, or 0: a plain
+// WRAM byte, cleared with entity_oam_top on every room build, boss rooms
+// included, so a boss room pays nothing per frame (#1257's frame budget).
+#define PEND_OAM_LO 34
+extern u8 trap_pend_live;
+// trap_pendulum.c (bank 48): placed last in trap_prepare_room, in a free
+// wall slot; stepped and drawn by trap_wall_tick (returns 1 on a fatal hit).
+void trap_pendulum_place(u8 seed) BANKED;
+u8 trap_pendulum_tick(u8 i) BANKED;
 
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \
