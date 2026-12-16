@@ -876,7 +876,9 @@ jobs:
   balance-contracts:
     name: mGBA balance-bot contracts
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # The suite (23-29 min) plus the Victory win-rate step (#1423, about 8
+    # min; its own 25 min cap) must fit, or the job cancel skips the upload.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 

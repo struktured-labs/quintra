@@ -33,9 +33,8 @@ MGBA_BIN="${QUINTRA_MGBA_BIN:-mgba-headless}"
 # only; the cartridge's Easy assist, enemies, procgen, and bosses remain real.
 THREAT_POLICY="${QUINTRA_VICTORY_THREAT_POLICY:-collision}"
 FRAME_BUDGET="${QUINTRA_VICTORY_FRAME_BUDGET:-60000}"
-# Several trajectories, every one must win (#914): see the removal check in
-# test_final_sigil_controller.sh, which covers holds 0 7 17. The replay
-# proves the first hold's recorded buttons, idle hold frames included.
+# Several trajectories (#914; since #1423 a win rate, below). The replay
+# proves a winning hold's recorded buttons, idle hold frames included.
 # Hold 11 died in room 212 until #937 taught the bot to step around stage
 # 9's note crawlers on the phase plates (#927).
 # #1161: on one #1145 build hold 3 replayed room 213's phase-switch phrase
@@ -62,8 +61,8 @@ ALL_HOLDS="0 1 2 3 4 5 6 7 8 9 10 11"
 VICTORY_MIN_WINS=10
 if [ -n "${QUINTRA_VICTORY_HOLDS:-}" ]; then
   HOLDS="$QUINTRA_VICTORY_HOLDS"
-  set -- $HOLDS
-  MIN_WINS="${QUINTRA_VICTORY_MIN_WINS:-$#}"
+  read -ra HOLD_LIST <<< "$HOLDS"
+  MIN_WINS="${QUINTRA_VICTORY_MIN_WINS:-${#HOLD_LIST[@]}}"
 else
   HOLDS="$ALL_HOLDS"
   MIN_WINS="${QUINTRA_VICTORY_MIN_WINS:-$VICTORY_MIN_WINS}"
@@ -83,11 +82,18 @@ QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
   QUINTRA_BOT_EASY=1 \
   QUINTRA_BOT_THREAT_POLICY="$THREAT_POLICY" \
   QUINTRA_HOLD_TRACE_DIR="$TRACE_DIR" TMPDIR="$TMP" \
-  QUINTRA_HOLD_JOBS="${QUINTRA_HOLD_JOBS:-$(nproc)}" \
+  QUINTRA_HOLD_JOBS="${QUINTRA_HOLD_JOBS:-$(nproc)}" QUINTRA_HOLD_ALLOW_MISSING=1 \
   bash "$ROOT/scripts/balance_holds.sh" "$ROM" "$CSV" $HOLDS
 
 # One line per hold on stderr; stdout is the first winning hold, or nothing.
-REPLAY_HOLD=$(awk -F, -v frame_budget="$FRAME_BUDGET" -v min_wins="$MIN_WINS" '
+# Keep the rows where CI uploads contract logs on failure.
+mkdir -p "$ROOT/tmp/balance-contracts"
+cp "$CSV" "$ROOT/tmp/balance-contracts/picsean-victory-holds.csv"
+read -ra HOLD_LIST <<< "$HOLDS"
+# A hold with no row (host timeout, crash) was reported by balance_holds.sh
+# and counts as a loss: the rate is over the holds asked for, not rows seen.
+REPLAY_HOLD=$(awk -F, -v frame_budget="$FRAME_BUDGET" -v min_wins="$MIN_WINS" \
+  -v asked="${#HOLD_LIST[@]}" '
   NR == 1 { for (i = 1; i <= NF; ++i) col[$i] = i; next }
   {
     n++
@@ -105,7 +111,8 @@ REPLAY_HOLD=$(awk -F, -v frame_budget="$FRAME_BUDGET" -v min_wins="$MIN_WINS" '
     }
   }
   END {
-    printf "[picsean-victory] %d of %d holds won (need %d)\n", wins, n, min_wins > "/dev/stderr"
+    printf "[picsean-victory] %d of %d holds won, %d wrote no row (need %d)\n", \
+      wins, asked, asked - n, min_wins > "/dev/stderr"
     if (n && wins >= min_wins) print first
   }
 ' "$CSV")
