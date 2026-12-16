@@ -126,6 +126,8 @@ def hazard_boxes(pb):
             b = (x - 3, y - 3, x + 4, y + 4)
         elif kind == 0x80:    # a pivot floor
             b = (x - 1, y - 1, x + 4, y + 4)
+        elif kind == 0x90:    # a fault line (#1382) cracks plain floor only,
+            b = (255, 255, 255, 255)  # never a lane's tiles: it claims nothing
         else:                 # unknown: lanes must stay out of the room
             b = (0, 0, 255, 255)
         out.append((hex(kind), min(b[0], b[2]), min(b[1], b[3]),

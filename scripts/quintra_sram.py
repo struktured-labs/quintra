@@ -68,4 +68,10 @@ def suspend_complete(data):
     end = 5 + n
     if end >= len(data):
         return False
+    # sram_save_run writes the header first and the payload a byte at a
+    # time, so a frame boundary can land mid-write. Over zero-filled SRAM
+    # that partial record (header, zero payload, zero sum) checksums. A real
+    # record is never all zero (hp_max > 0), so it is not complete yet.
+    if not any(data[5:end]):
+        return False
     return sum(data[5:end]) & 0xFF == data[end]

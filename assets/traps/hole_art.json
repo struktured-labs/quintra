@@ -1,0 +1,49 @@
+{
+ "_note": "Floors with holes (#1379): each 2x2 cell is ONE 8x8 quarter drawn with X/Y flips (the #1152 pit's trick), in the room's floor palette (0 darkest gap, 1 dark stone, 2 floor, 3 highlight). From the sprite-eval pipeline (gpt-image-2.6-sunburst); regenerate src/render/hole_art.{c,h} with scripts/gen_hole_art.py.",
+ "sources": {
+  "crumble": "crumble_r1_0",
+  "cracking": "cracking_r1_1",
+  "hatch": "hatch_r1_0",
+  "hatch_warn": "hatch_warn_r1_1"
+ },
+ "crumble": [
+  "03302230",
+  "32220220",
+  "32022220",
+  "22222220",
+  "02222220",
+  "02222220",
+  "22222220",
+  "00222000"
+ ],
+ "cracking": [
+  "03331110",
+  "32222220",
+  "32112220",
+  "22122220",
+  "22212230",
+  "22222300",
+  "12221000",
+  "01000000"
+ ],
+ "hatch": [
+  "32222123",
+  "20001111",
+  "20201111",
+  "20000000",
+  "21110222",
+  "21122022",
+  "21132202",
+  "31132220"
+ ],
+ "hatch_warn": [
+  "11333333",
+  "13122221",
+  "31122222",
+  "31012222",
+  "31201111",
+  "31220000",
+  "31221000",
+  "31221000"
+ ]
+}

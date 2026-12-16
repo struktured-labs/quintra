@@ -162,6 +162,41 @@ def main():
         box = lit[0]
         px, py = box["x0"] - 8 + 4, box["y0"] - 12 + 4    # feet point inside the run
         check(hazard_score(obs, px, py) > 0, f"a pose on a lit run {box} is a hazard")
+
+    # #1300 step 5: a slam's square and (from the second phase) the tail's
+    # band are "mark" hazards while they warn and burn; the tail's safe lane
+    # is not.
+    kind_at, box_at = env.addrs["_hexa_area_kind"], env.addrs["_hexa_area_box"]
+
+    def wait_area(kind):
+        for _ in range(4000):
+            H.hold_safe(pb)
+            H.set_hero(pb, *H.HERO_PARK)
+            pb.tick()
+            if pb.memory[coil] == 1 and pb.memory[kind_at] == kind:
+                return [pb.memory[box_at + k] for k in range(6)]
+        return None
+
+    box = wait_area(1)
+    obs = env.observe(include_tiles=False)
+    marks = [h for h in obs["hazards"] if h["kind"] == "mark"]
+    check(box is not None and len(marks) == 1 and marks[0]["delay"] == 1
+          and (marks[0]["x0"], marks[0]["y0"], marks[0]["x1"], marks[0]["y1"])
+          == (box[0] * 8, box[1] * 8, (box[2] + 1) * 8, (box[3] + 1) * 8),
+          f"a warning slam {box} is one delayed mark hazard ({marks})")
+    if box:
+        cx, cy = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+        check(hazard_score(obs, cx * 8 - 8 + 4, cy * 8 - 12 + 4) > 0,
+              "a pose in the slam's square is a hazard")
+    H.clear_to_phase(pb, 1)
+    box = wait_area(2)
+    obs = env.observe(include_tiles=False)
+    marks = [h for h in obs["hazards"] if h["kind"] == "mark"]
+    check(box is not None and len(marks) == 2, f"the tail's band {box} is two mark boxes ({marks})")
+    if box:
+        lx, ly = box[4] + 1, (box[1] + box[3]) // 2
+        inside = [m for m in marks if m["x0"] <= lx * 8 < m["x1"] and m["y0"] <= ly * 8 < m["y1"]]
+        check(not inside, f"the tail's safe lane cell {(lx, ly)} is in no mark")
     print("FAILURES:", failures)
     return 1 if failures else 0
 

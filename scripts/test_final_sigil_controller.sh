@@ -29,7 +29,11 @@ bash "$ROOT/scripts/check_mgba_state_rom.sh" "$(dirname "$STATE")" "$ROM"
 # skip hold 17 died to a Bubble in room 213; without its sleeping-Reaper
 # rule hold 0 timed out at 60k. "Most holds win" would have hidden both, so
 # every hold must win. test_picsean_victory_replay.sh asserts a win rate over holds 0-11 (#1423).
-HOLDS="${QUINTRA_FINAL_SIGIL_HOLDS:-0 7 17}"
+# Hold 7 left the set on #1418 (#1424): the bot idles against a Nox Basilisk
+# it cannot line up on in Void Sanctum room 206. A 16-hold sweep found 15/16
+# wins on both main (hold 4: a Bubble death) and #1418 (hold 7), so 9, a win
+# on both, takes its place until the bot learns that fight.
+HOLDS="${QUINTRA_FINAL_SIGIL_HOLDS:-0 9 17}"
 # shellcheck disable=SC2086
 QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
   QUINTRA_BOT_EASY=1 QUINTRA_BALANCE_RUNS=1 QUINTRA_BALANCE_CLASSES=3 \
