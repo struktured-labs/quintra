@@ -29,6 +29,7 @@ scripts/test_bomb_wall.py
 scripts/test_boss_area_warning.py
 scripts/test_boss_bar.py
 scripts/test_boss_body_art.py
+scripts/test_boss_gallery_body_count.py
 scripts/test_boss_contact.py
 scripts/test_boss_defeat_art.py
 scripts/test_boss_dense_performance.py
@@ -318,6 +319,7 @@ scripts/test_trap_drift.py
 scripts/test_trap_rift_sink.py
 scripts/test_trap_floor_bodies.py
 scripts/test_trap_pit_fields.py
+scripts/test_room_entry_veil.py
 scripts/test_hazard_overlap.py
 scripts/test_unlock_feedback.py
 scripts/test_vampiric_sigil.py

@@ -2356,6 +2356,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             || room_world_height > ROOM_VIEW_H_PX);
         u8 source_world_mode = run_state.world_mode;
         u8 seamless_wide = 0;
+        u8 slide = 0;
         u8 from_boss_world = 0;
         if (player.y <= 0) {
             dir = DIR_N; tx = (u8)((player.x + 8) >> 3); ty = 0;
@@ -2564,6 +2565,20 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 if (!seamless_wide) {
                     room_bg_origin_x = room_bg_origin_y = 0;
                 }
+                // A compact step within one stage slides; a wide-to-wide
+                // seam streams. Anything else is rebuilt behind the veil:
+                // raise it now, so the hazards' placement and the rest of
+                // the build run behind black, not under the frozen room
+                // the hero just left (#1438).
+                slide = (!seamless_wide && !source_was_wide
+                    && room_world_width <= ROOM_VIEW_W_PX
+                    && room_world_height <= ROOM_VIEW_H_PX
+                    && !RUN_ROOM_IS_TOWN(run_state.room_counter)
+                    && !procgen_current_room_is_boss
+                    && room_stage() == room_stage_seen
+                    && (dir == DIR_E || dir == DIR_W
+                        || dir == DIR_S || dir == DIR_N)) ? 1 : 0;
+                if (!seamless_wide && !slide) lcd_veil_up();
                 boss_threshold_warned = 0;
                 arrival_sprite_grace = 60;
                 bark_room_change();
@@ -2612,36 +2627,16 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 // retain the safe blanked rebuild.
                 if (seamless_wide) {
                     room_stream_wide_seam(dir);
-                } else if (!source_was_wide
-                    && room_world_width <= ROOM_VIEW_W_PX
-                    && room_world_height <= ROOM_VIEW_H_PX
-                    && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_E
-                    && !procgen_current_room_is_boss
-                    && room_stage() == room_stage_seen) {
+                } else if (slide && dir == DIR_E) {
                     OBJ_HIDE();
                     room_slide_east();
-                } else if (!source_was_wide
-                    && room_world_width <= ROOM_VIEW_W_PX
-                    && room_world_height <= ROOM_VIEW_H_PX
-                    && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_W
-                    && !procgen_current_room_is_boss
-                    && room_stage() == room_stage_seen) {
+                } else if (slide && dir == DIR_W) {
                     OBJ_HIDE();
                     room_slide_west();
-                } else if (!source_was_wide
-                    && room_world_width <= ROOM_VIEW_W_PX
-                    && room_world_height <= ROOM_VIEW_H_PX
-                    && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_S
-                    && !procgen_current_room_is_boss
-                    && room_stage() == room_stage_seen) {
+                } else if (slide && dir == DIR_S) {
                     OBJ_HIDE();
                     room_slide_south();
-                } else if (!source_was_wide
-                    && room_world_width <= ROOM_VIEW_W_PX
-                    && room_world_height <= ROOM_VIEW_H_PX
-                    && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_N
-                    && !procgen_current_room_is_boss
-                    && room_stage() == room_stage_seen) {
+                } else if (slide && dir == DIR_N) {
                     OBJ_HIDE();
                     room_slide_north();
                 } else {
