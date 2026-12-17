@@ -518,6 +518,13 @@ PICSEAN_GIANT_GUARD_RANGE = tonumber(os.getenv("QUINTRA_BOT_PICSEAN_GIANT_GUARD_
 if PICSEAN_GIANT_GUARD_RANGE < 32 then PICSEAN_GIANT_GUARD_RANGE = 32 end
 if PICSEAN_GIANT_GUARD_RANGE > 64 then PICSEAN_GIANT_GUARD_RANGE = 64 end
 local trace_last, trace_count, trace_rows, trace_frames = nil, 0, {}, 0
+-- #1475: an opt-in progress line, rewritten every PROGRESS_EVERY emulated
+-- frames, so a run killed by a host timeout still says how far it got. It
+-- only reads memory. Globals, not locals: the main chunk is near Lua's
+-- 200-local limit.
+PROGRESS_OUT = os.getenv("QUINTRA_BOT_PROGRESS_OUT")
+PROGRESS_EVERY = 1800
+progress_frames = 0
 obs_rows, obs_last_room, obs_last_hp, obs_last_kind, obs_last_slot = {}, -1, -1, -1, -1
 obs_last_charge, obs_last_shield, obs_last_iframes, obs_last_weapon = -1, -1, -1, -1
 obs_last_threat, obs_last_threat_eta = -1, -1
@@ -620,6 +627,19 @@ function tick(keys)
     emu:setKeys(keys)
     emu:runFrame()
     tile_cache, puzzle_kind_cache, rune_layout_cache = {}, nil, nil
+    if PROGRESS_OUT then
+        progress_frames = progress_frames + 1
+        if progress_frames % PROGRESS_EVERY == 0 then
+            local pf = io.open(PROGRESS_OUT, "w")
+            if pf then
+                pf:write(string.format(
+                    "frame=%d room=%d bosses=%d screen=%d hp=%d\n",
+                    progress_frames, emu:read8(RS + 1), emu:read8(RS + 11),
+                    LS ~= 0 and emu:read8(LS) or -1, emu:read8(PL + 2)))
+                pf:close()
+            end
+        end
+    end
 end
 
 function periodic_state(frame)

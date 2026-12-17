@@ -8,6 +8,7 @@
 #include "core/types.h"
 #include "game/fight_relief.h"
 #include "game/enemy_ai.h"
+#include "game/briar_crown.h"
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -60,20 +61,8 @@ void boss_volley_tick(entity_t *e) BANKED {
     // Only volley_shot() spawns below, so one entity sweep serves it all.
     boss_projectile_batch(1);
     switch (e->ai_data[2]) {
-        case 1: // Serpent: aimed fangs plus a counter-rotating tail wake.
-            d = volley_aim(cx, cy);
-            volley_shot(cx, cy, d, 3, damage);
-            volley_shot(cx, cy, (u8)((d + 1) & 7), 2, damage);
-            volley_shot(cx, cy, (u8)((d + 7) & 7), 2, damage);
-            d = (u8)(e->ai_data[5] & 7);
-            cx = serpent_tail_x[serpent_tail_visible];
-            cy = serpent_tail_y[serpent_tail_visible];
-            volley_shot(cx, cy, d, 1, damage);
-            volley_shot(cx, cy, (u8)((d + 4) & 7), 2, damage);
-            cx = serpent_tail_x[serpent_tail_visible >> 1];
-            cy = serpent_tail_y[serpent_tail_visible >> 1];
-            volley_shot(cx, cy, (u8)((d + 2) & 7), 2, damage);
-            cadence = 30;
+        case 1: // Briar Crown (#1467): Thorn Darts or Pollen Storm
+            cadence = briar_volley(e);
             break;
         case 3: // Spider: alternating cardinal/diagonal web.
             for (d = (u8)(e->ai_data[5] & 1); d < 8; d = (u8)(d + 2))

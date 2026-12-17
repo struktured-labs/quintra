@@ -54,7 +54,7 @@
 // Names: lane 15's finals (as on the Colossus door card). Epithets: the
 // lore drafts' NAME / EPITHET card rule; Hexa keeps "THE SIXTH".
 static const char *const rc_name[RUSH_BOSSES] = {
-    "HARKSTONE", "STORM SERPENT", "CINDER REX", "RIMEWEAVER", "BOGHEART",
+    "HARKSTONE", "BRIAR CROWN", "CINDER REX", "RIMEWEAVER", "BOGHEART",
     "DUSKHARROW", "SUN GOLEM", "BLOOD HYDRA", "THE UNNAMER", "HEXA DRAGMAR",
 };
 static const char *const rc_epithet[RUSH_BOSSES] = {

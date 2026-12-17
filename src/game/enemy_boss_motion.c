@@ -6,6 +6,7 @@
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/enemy_ai.h"
+#include "game/briar_crown.h"
 #include "game/mire_roots.h"
 #include "game/entity.h"
 #include "game/boss_phase.h"
@@ -158,8 +159,8 @@ void boss_motion_tick(entity_t *e) BANKED {
             return;
         }
 
-        case 1: // Storm Serpent: eat, grow, constrict, discharge, contract
-            serpent_motion_tick(e);
+        case 1: // Briar Crown (#1467): feed, constrict, lunge, unwind
+            briar_motion(e);
             return;
 
         case 2: // Cinder Maw: wind-up, hard lunge, recover

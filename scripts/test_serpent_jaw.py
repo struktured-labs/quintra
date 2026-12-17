@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""The serpent opens its jaw on the meal and the charge, and the coil matches the hood."""
+"""Briar Crown (#1467) shows its bloom exactly while it can be hurt, and the
+hedge matches the crown."""
 from pathlib import Path
 
 from PIL import Image
 
-from test_boss_identity import enter_boss
+from test_boss_identity import addr, enter_boss
 from quintra_vram import vram
 
 ART = Path("/opt/cursor/artifacts")
@@ -41,19 +42,28 @@ def main():
     assert closed and set(closed) == {0}, f"idle hood is not the bank-0 head: {closed}"
     pb.screen.image.save(ART / "serpent-after-closed.png")
 
+    bloom = addr("_br_bloom")
+    # The old cobra opened on the charge; the crown stays shut through it.
     pb.memory[boss + 15] = 1
     for _ in range(8):
         pb.tick(1, render=True, sound=False)
-    opened = hood(pb)
-    assert opened and set(opened) == {8}, f"charge did not open the jaw: {opened}"
-    pb.screen.image.save(ART / "serpent-after-open.png")
-
+    charged = hood(pb)
+    assert charged and set(charged) == {0}, f"the crown opened on the charge: {charged}"
     pb.memory[boss + 15] = 0
     pb.memory[boss + 11] = 0
+
+    pb.memory[bloom] = 20
     for _ in range(4):
         pb.tick(1, render=True, sound=False)
+    opened = hood(pb)
+    assert opened and set(opened) == {8}, f"the bloom did not open the crown: {opened}"
+    pb.screen.image.save(ART / "serpent-after-open.png")
+
+    for _ in range(24):
+        pb.tick(1, render=True, sound=False)
+    assert pb.memory[bloom] == 0, "the bloom did not run out"
     shut = hood(pb)
-    assert shut and set(shut) == {0}, f"jaw stayed open after the charge: {shut}"
+    assert shut and set(shut) == {0}, f"the crown stayed open after its bloom: {shut}"
 
     bg = pal_slot(pb, 0xFF68, 0xFF69, 6)
     obj = pal_slot(pb, 0xFF6A, 0xFF6B, pb.memory[boss + 13])
@@ -67,7 +77,7 @@ def main():
     empty = bytes(vram(pb, 1, 0x8000 + 140 * 16, 0x8000 + 144 * 16))
     differ = sum(a != b for a, b in zip(idle, jaw))
     pb.stop(save=False)
-    assert differ > 8, f"open jaw matches the closed hood ({differ} bytes)"
+    assert differ > 8, f"the bloom matches the shut crown ({differ} bytes)"
     assert forbidden != jaw[: len(forbidden)], "jaw was uploaded over bank-1 tiles 40..55"
     assert empty == bytes(64), "tiles 140..143 were not left empty"
     print(f"serpent jaw ok, vram bytes differ {differ}")
