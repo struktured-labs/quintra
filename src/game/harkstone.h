@@ -1,0 +1,97 @@
+#ifndef QUINTRA_HARKSTONE_H
+#define QUINTRA_HARKSTONE_H
+// Harkstone (#1445): the stage-1 Crystal Colossus as a 48x48 BG-tile stone
+// that jumps among three wells. Spec:
+// docs/superpowers/specs/2026-12-16-harkstone-overhaul.md
+//
+// The core entity (ENEMY_STONE_SENTINEL, skin 0) owns HP, the bar, phases,
+// the volley and the Prism Lance. It keeps the well-jump timing of
+// enemy_boss_motion.c case 0 (96 ticks, the tick at 18, the 34-tick punish
+// window) and is pinned to its well's anchor; the stone is drawn around it
+// on BG tiles and streamed row by row when it jumps.
+#include <gb/gb.h>
+#include "core/types.h"
+#include "game/entity.h"
+#include "render/harkstone_gen.h"
+#include "game/golem_huge.h"
+#include "game/procgen.h"
+#include "game/boss_arena.h"
+
+#define HARK_SKIN 0
+
+// 1 while this boss room's huge body is Harkstone's (golem_huge_stamp raised
+// it). Skin 0 is also every giant's default, so Harkstone's paths are taken
+// only when this holds: a skin-0 giant anywhere else keeps the old OBJ-box
+// rules (test_colossus_flag's court Colossus), and a part body (#1301) hosted
+// on the stage-1 anchor owns its own rules (test_boss_arena_body).
+#define HK_LIVE() (procgen_current_room_is_boss && gh_statue == GH_STATUE_UP \
+    && gh_statue_skin == HARK_SKIN && !ARENA_BODY)
+
+// The three wells: the core's anchor (the old 32x32 top-left, kept from the
+// original jump table) and the body's top-left tile, 8 px up and left.
+#define HK_WELLS 3
+#define HK_BODY_PX (HK_W * 8)
+
+// hk_shot's answers, as hydra_huge_shot's: 0 a miss, 1 a hit on the open
+// core, HK_SHOT_ARMOUR the closed stone caught it (combat spends it through
+// hydra_huge_coil_hit: a tick and a spark, no damage).
+#define HK_SHOT_ARMOUR 2
+
+// The windows the stone opens: the punish window after a landing (34 ticks,
+// as the volley lockout in enemy_boss_motion.c), and the long window after a
+// quiet landing (the spec's 50).
+#define HK_PUNISH_TICKS 34
+#define HK_QUIET_TICKS  50
+
+// The hearing (spec §4): a 0..3 meter. Every third clank, each dodge-dash
+// and each spell is a step; 192 quiet ticks take one off. A full meter turns
+// the next jump toward the hero and fires the Echo on landing; a landing at
+// 0 opens the long window. The landing well's floor cracks at 36 ticks.
+#define HK_NOISE_MAX        3
+#define HK_CLANKS_PER_NOISE 3
+#define HK_NOISE_DECAY      192
+// Playtest tuning (#1445 §10): one winning average-tier attempt lasts
+// minutes, not seconds. Every Harkstone hit is 1, and the old Crystal
+// volley under it fires HK_VOLLEY_SLOW ticks later than its own cadence.
+#define HK_HIT 1
+#define HK_EASY_HP_PCT 30u
+#define HK_VOLLEY_SLOW 120
+// Neither is a multiple of the three wells, so the open well and the Lance's
+// well move round.
+#define HK_LANCE_EVERY 4
+#define HK_BREATH_EVERY 7
+// Easy opens one landing in five, and its windows last half again as long:
+// at one in seven the mGBA Wolfkin pilot (test_wolfkin_boss_policy) spent
+// 5,028 frames in the Choir at 1 HP a window, and a music-only ROM change
+// was enough to push it past the contract's stall limit.
+#define HK_BREATH_EVERY_EASY 5
+#define HK_CRACK_TICKS      36
+
+extern u8 hk_well;           // the well whose body is drawn (0xFF none)
+extern u8 hk_window;         // ticks the core stays open
+extern u8 hk_dead;           // 1 after the kill: the wreck stands
+extern u8 hk_noise;          // the hearing meter, 0..HK_NOISE_MAX
+extern u8 hk_dark;           // Act IV: the room palettes are dimmed
+
+// procgen: reset the stone for a new fight (the core already sits at well B).
+void harkstone_spawn(entity_t *core) BANKED;
+// golem_huge_stamp, in Harkstone's arena (live or just won): upload the
+// stone's (or the wreck's) tiles and palettes and draw it at its well.
+void harkstone_stamp(void) BANKED;
+// boss_phase_tick, every update: pin the core, stream a jump's rows, open and
+// close the core, pulse the palettes.
+void harkstone_tick(entity_t *core, u8 busy) BANKED;
+// large_boss.c: a player shot's answer (above), the hero's contact (the
+// stone is a wall, so 0: a landing's crush is dealt here), the OBJ parts.
+u8 harkstone_shot(const entity_t *shot) BANKED;
+u8 harkstone_contact(void) BANKED;
+u8 harkstone_draw(u8 oam) BANKED;
+// One step of noise (and its chime), from the stone's own senses.
+void harkstone_noise(void) BANKED;
+// combat_defeat_enemy, on the kill: the stone cracks into its wreck.
+void harkstone_fall(void) BANKED;
+// 1 if slot j is Harkstone's core and the stone is shut: a hero spell
+// (magic.c hit_body) clanks off it like a shot does.
+u8 harkstone_shut(u8 j) BANKED;
+
+#endif

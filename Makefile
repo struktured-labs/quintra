@@ -142,6 +142,8 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
 	@python3 scripts/check_rom_layout.py $(BINDIR)/$(PROJECT)
 	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
+	@python3 scripts/check_queue_leases.py $(OBJDIR) src
+	@python3 scripts/check_puzzle_overlay.py $(OBJDIR) src
 	@python3 scripts/check_sdcc_dropped_compare.py $(OBJDIR)
 	@python3 scripts/check_obj_band.py $(BINDIR)/$(PROJECT)
 	@GBDK=$(GBDK) python3 scripts/check_decl_after_stmt.py $(SRCDIR)
@@ -330,6 +332,7 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py
 	uv run --quiet --with lupa python scripts/test_bot_bubble_reaper.py
 	uv run --quiet --with lupa python scripts/test_bot_lane_clear.py
+	uv run --quiet --with lupa python scripts/test_bot_harkstone_windows.py
 	uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
 	uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
 	uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
@@ -399,6 +402,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_huge_golem.py
 	uv run --quiet --with pillow python scripts/gen_hydra_huge_art.py --check
 	$(PYBOY_RUN) scripts/test_huge_hydra.py
+	uv run --quiet --with pillow python scripts/gen_harkstone_art.py --check
+	$(PYBOY_RUN) scripts/test_harkstone.py
 	$(PYBOY_RUN) scripts/test_boss_shot_visibility.py
 	$(PYBOY_RUN) scripts/test_reaper_art_entry.py
 	$(PYBOY_RUN) scripts/test_colossal_hydra.py

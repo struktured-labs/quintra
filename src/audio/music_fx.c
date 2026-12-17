@@ -1,4 +1,4 @@
-#pragma bank 49   // new files pin to bank 32 and up; 49 has the room
+#pragma bank 48   // pinned: banks 1-31 are full; 49 filled up once Harkstone landed (#1464)
 // Boss-theme section effects (#1430). See music_fx.h.
 
 #include <gb/gb.h>
