@@ -7,7 +7,10 @@
 #include "game/room.h"
 #include "game/law_lock.h"
 #include "game/puzzle.h"
+#include "game/procgen.h"
 #include "game/run_state.h"
+#include "game/trap_hazards.h"
+#include "game/trap_sink.h"
 #include "render/tiles.h"
 #include "render/gate_boulder.h"
 #include "game/riftwild_setpiece.h"
@@ -100,6 +103,20 @@ static const u8 indoor_attr_lut[256] = {
     [BGT_POT] = BGPAL_DOOR, [BGT_SWITCH] = BGPAL_DOOR,
     [BGT_SWITCH_PRESSED] = BGPAL_DOOR,
     [BGT_CRYSTAL] = BGPAL_CRYSTAL, [BGT_PORTAL] = BGPAL_CRYSTAL,
+    [BGT_SPAWN_LIVE] = BGA_SPAWN_LIVE, [BGT_SPAWN_DORMANT] = BGA_SPAWN_DORMANT,
+    // Bank-1 pivot-floor rails (#1378); the Riftwild's own ridge and reeds
+    // take the outdoor branch of wide_attr instead.
+    [BGT_PIVOT_RAIL_H] = BGPAL_WALL | 0x08, [BGT_PIVOT_RAIL_V] = BGPAL_WALL | 0x08,
+    // Bank-1 pit quarter; trap_pit_flips adds the 2x2 hole's flips.
+    [BGT_PIT] = BGPAL_CRACK | 0x08,
+    // Magma swells' glow and molten tiles (trap_magma.c), bank 1.
+    [BGT_MAGMA_GLOW] = BGA_MAGMA, [BGT_MAGMA_MOLTEN] = BGA_MAGMA,
+    // Drift lane chevrons (trap_drift.c, #1381), bank 1.
+    [BGT_DRIFT_H] = BGA_DRIFT, [BGT_DRIFT_V] = BGA_DRIFT,
+    // Spike wheel ball and shadow (trap_wheel.c), bank 1.
+    [BGT_WHEEL_BALL] = BGA_WHEEL, [BGT_WHEEL_SHADOW] = BGA_WHEEL,
+    // Thorn bloom pod and thorns (trap_thorn.c), bank 1.
+    [BGT_THORN_POD] = BGA_THORN, [BGT_THORN] = BGA_THORN,
 };
 
 static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
@@ -139,6 +156,7 @@ static u8 wide_attr(u8 tile, u8 outdoor, u8 x, u8 y) {
     }
     return indoor_attr_lut[tile];
 }
+
 
 static u8 wide_door_locked(u8 x, u8 y) {
     u8 dir = DIR_NONE;
@@ -391,6 +409,7 @@ static void indoor_row(u8 y, u8 *tiles, u8 *attrs) {
             attrs[px] = wide_attr(tile, 0, x, y);
         }
     }
+    if (TRAP_FLOOR_ATTRS_LIVE()) trap_pit_flips(tiles, attrs, y, 0);
 }
 
 void tiles_prepare_wide_field(void) BANKED {
@@ -437,6 +456,7 @@ void tiles_stream_wide_column(u8 logical_x, u8 physical_x) BANKED {
             attrs[physical_y] = wide_attr(tile, outdoor,
                 logical_x, logical_y);
         }
+        if (TRAP_FLOOR_ATTRS_LIVE()) trap_pit_flips(tiles, attrs, logical_x, 1);
     }
     write_wide_column(physical_x, tiles, attrs);
 }
@@ -457,6 +477,7 @@ static void stream_wide_row(u8 logical_y, u8 physical_y) {
             attrs[physical_x] = wide_attr(tile, outdoor,
                 logical_x, logical_y);
         }
+        if (TRAP_FLOOR_ATTRS_LIVE()) trap_pit_flips(tiles, attrs, logical_y, 0);
     }
     write_wide_row(physical_y, tiles, attrs);
 }

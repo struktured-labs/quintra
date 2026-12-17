@@ -14,7 +14,7 @@ ENEMY_STONE_SENTINEL = 1
 ENEMY_DREAD_BELL = 20
 ENEMY_STAGE_REAPER = 34
 ENEMY_AUX_BELLWARDEN = 0xB1
-WALKABLE = {1, 3, 7, 19, 20, 23, 31, 33, 34, *range(9, 19)}
+WALKABLE = {1, 3, 7, 19, 20, 23, 26, 27, 31, 33, 34, *range(9, 19)}
 WORLD_EXT, WORLD_BOTTOM, WORLD_W, WORLD_H = map(addr, (
     "_room_world_extension", "_room_world_bottom",
     "_room_world_width", "_room_world_height",

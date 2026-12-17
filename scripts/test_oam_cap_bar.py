@@ -9,7 +9,10 @@ sweep) and the stage-8 Colossus's 6x4 grid (#1241, lane6's stage 7-9 sweep).
 The cap now hides only the excess bar cells, round robin (0 and 2, then 1
 and 3), while a large body is drawn: the Rex phase, or a 6x4 / 4x6 large
 boss. The hero and the body stay solid, and a fight without one keeps its
-bar.
+bar. #1452 (lane3's stage 2-8 sweep): a late miniboss's 32x32 ring row and
+a wind-up marker, drawn after the generic cells so never hidden, put 11 on
+the bar's lines in stage 8 room 173 (seed 0x2); bar_turn now runs beside a
+live late miniboss too. Its ring and markers are the fight's tell and stay.
 
 Two arms:
 
@@ -22,7 +25,12 @@ Two arms:
                        grid (OAM 4..27, the bar at 28): 12, two cells off;
             nocinder   the hero + the bar + six pre-generic cells, no large
                        body: 12 kept (as before), the bar untouched;
-            pack       the same in the Cinder pack phase: the bar untouched.
+            pack       the same in the Cinder pack phase: the bar untouched;
+            latemb11   the hero + the bar + a late miniboss ring row and a
+                       marker a line lower, after the generic cells: 11, one
+                       bar cell off, the ring and marker kept;
+            latemb12   the same with two markers: 12, two cells off;
+            latemb_off latemb11 with no late miniboss live: the bar untouched.
           Every build: no line over 10 in the large-body scenes, the hero and
           the body never hidden, never the whole bar, and no bar cell hidden
           two builds in a row; every bar cell shown on some build.
@@ -38,10 +46,10 @@ Two arms:
           cap, the bar never wholly hidden on any frame, no bar cell hidden
           by two builds in a row, each cell hidden on at most MAX_SHARE of
           the frames a cell is hidden at all (the turn is fair), no cell
-          hidden for more frames in a row than two builds' screen time (a
-          boss-fight build is shown up to ~4 frames, and a short pass can
-          end two builds in a frame, so the screen skips one and shows one
-          set twice), and the bar flickering at all.
+          hidden for more frames in a row than two builds' screen time plus
+          one frame (a boss-fight build is shown up to ~4 frames, and a
+          short pass can end two builds in a frame, so the screen skips one
+          and shows one set twice), and the bar flickering at all.
           Each fight's control runs it with the line pass off: its worst
           line must pass 10, or the arm proves nothing.
 
@@ -66,6 +74,7 @@ FIGHT_MIN_FLICKER = 100     # frames with a bar cell hidden: the case is live
 MAX_SHARE = 0.6             # of the frames with a bar cell hidden, per cell
 
 BAR_OAM, TIMER, BOSS = addr("_boss_bar_oam"), addr("_cinder_timer"), addr("_cinder_boss_index")
+LATE_LIVE = addr("_late_mb_live")
 LB_INDEX, LB_BASE, LB_ROWS = addr("_large_boss_index"), addr("_large_boss_oam_base"), \
     addr("_large_boss_oam_rows")
 # The Frost Spider (stage 4): since #1306 the Blood Hydra (stage 8) is a BG
@@ -101,6 +110,10 @@ def grid(lo, x0=16, y0=BAR_Y, w=6, h=4) -> dict:
     return {lo + r * w + c: (y0 + 8 * r, x0 + 8 * c, *LB) for r in range(h) for c in range(w)}
 
 
+LATE_STATE = {**NO_LB, CINDER: 0, C_LIMIT: 40, C_END: 4, GEN_LO: 8, HIGH: 8, BAR_ON: 12,
+              BAR_OAM: BAR_LO, LATE_LIVE: 1}
+LATE_ROW = at(range(13, 17), (68, 0x0C), 73, BAR_Y + 1)    # ring tiles, bank 1
+MARKER = (33, 0x03)                                         # SPR_FX_IMPACT
 HERO_C = at((0, 1), HERO, 64)
 BAR_C = at(range(BAR_LO, BAR_LO + 4), BAR, BAR_X)
 SCENES = {
@@ -124,6 +137,20 @@ SCENES = {
                         BAR_ON: 12, BAR_OAM: BAR_LO},
                  cells=cells(HERO_C, BAR_C, at(range(8, 14), REX, 16)),
                  keep=(0, 1, *range(4, 14)), solid=True),
+    # #1452, stage 8 room 173: a late miniboss's 32x32 ring row and wind-up
+    # markers, drawn after the generic cells (none here: 8..8), a line below
+    # the bar: 11 and 12 on lines 3-9. They are the fight's tell and stay;
+    # one, then two bar cells go. Without a live late miniboss the bar keeps.
+    "latemb11": dict(state=LATE_STATE,
+                     cells=cells(HERO_C, BAR_C, LATE_ROW, at((25,), MARKER, 60, BAR_Y + 1)),
+                     keep=(0, 1, *range(13, 17), 25)),
+    "latemb12": dict(state=LATE_STATE,
+                     cells=cells(HERO_C, BAR_C, LATE_ROW,
+                                 at((25, 26), MARKER, 60, BAR_Y + 1, dx=-12)),
+                     keep=(0, 1, *range(13, 17), 25, 26)),
+    "latemb_off": dict(state={**LATE_STATE, LATE_LIVE: 0},
+                       cells=cells(HERO_C, BAR_C, LATE_ROW, at((25,), MARKER, 60, BAR_Y + 1)),
+                       keep=(0, 1, *range(4, 8), *range(13, 17), 25), solid=True),
 }
 
 
@@ -365,9 +392,15 @@ def fight_arm() -> tuple[list[str], str]:
             fails.append(f"{tag}: the whole bar was hidden on {f.whole} frames")
         if any(m > 1 for m in b.max_run):
             fails.append(f"{tag}: a bar cell stayed hidden {max(b.max_run)} builds in a row")
-        if not r["longest"] or any(m > 2 * r["longest"] for m in f.max_run):
+        # Two builds' screen time, plus the frame a skipped build adds: a
+        # frame that ends two builds never shows the first, so the builds
+        # either side of it (each hiding the cell at most once in a row,
+        # checked above) can meet on screen (#1166: once a faster arena
+        # build is shown at most 1 frame, main's 3-frame runs read as 2x1).
+        limit = 2 * r["longest"] + 1
+        if not r["longest"] or any(m > limit for m in f.max_run):
             fails.append(f"{tag}: a bar cell stayed hidden {max(f.max_run)} frames in a row, "
-                         f"longer than two builds are shown ({2 * r['longest']})")
+                         f"longer than two builds are shown plus a skipped one ({limit})")
         if f.flicker and max(f.hid) > MAX_SHARE * f.flicker:
             fails.append(f"{tag}: a bar cell was hidden on {max(f.hid)} of {f.flicker} frames "
                          f"(> {MAX_SHARE:.0%}): the turn is not fair")

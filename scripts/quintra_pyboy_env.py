@@ -18,6 +18,7 @@ import re
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
+from functools import lru_cache
 
 from pyboy import PyBoy
 
@@ -87,10 +88,18 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hexa_boss_active", "_hexa_core_entity",
                  "_hexa_spotlight_limb", "_hexa_phase", "_hexa_limb_state",
                  "_hexa_limb_ox", "_hexa_limb_oy",
+                 # #1300 step 4: the heart opens once the broods are cleared.
+                 "_hexa_heart_open",
+                 # #1300 step 4: the coil wave (state in reach_queue).
+                 "_hexa_coil_phase", "_reach_queue",
+                 # #1300 step 5: the area attack's floor mark.
+                 "_hexa_area_kind", "_hexa_area_box",
                  # #940: the hero's status and Confusion's d-pad remap.
                  "_player_status_kind", "_confusion_mode",
                  # #1157: the Hue Mimic's live slot and the colour it wears.
                  "_hue_slot", "_hue_colour",
+                 # #1391: borrowed scratch holding the huge Hydra's heads.
+                 "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
                  "_room_stage_event_kind",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
@@ -99,6 +108,20 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
         if found:
             result[name] = int(found.group(1), 16)
     return result
+
+
+@lru_cache(maxsize=1)
+def _hexa_coil_runs() -> tuple[list[int], list[int]]:
+    """Hexa's coil segments from the sanctum export (#1300 step 4):
+    hexa31_seg_ofs and hexa31_seg_runs, each run (y, x, length)."""
+    text = (Path(__file__).resolve().parent.parent
+            / "src/render/hexa_sanctum_art.c").read_text()
+
+    def array(name: str) -> list[int]:
+        body = re.search(rf"\b{name}\[\d+\] = \{{([^}}]*)\}}", text).group(1)
+        return [int(v, 0) for v in body.replace("\n", " ").split(",") if v.strip()]
+
+    return array("hexa31_seg_ofs"), array("hexa31_seg_runs")
 
 
 class QuintraPyBoyEnv:
@@ -405,6 +428,7 @@ class QuintraPyBoyEnv:
                     enemy["hue_open"] = mem[self.addrs["_hue_colour"]] == 1
 
         self._mark_hexa_target(mem, hostiles, player)
+        self._mark_hydra_target(mem, hostiles, player)
 
         world_tiles: list[int] = []
         if include_tiles:
@@ -509,15 +533,23 @@ class QuintraPyBoyEnv:
             "puzzle": read_puzzle(mem, self.addrs),
         }
 
-    # Hexa Dragmar (#839). The core entity sits at (72, 40), but in phase 0
-    # only the five limbs take hits (enemy_hexa.c hexa_shot_overlap): the
-    # core box opens from phase 1. The limbs are BG art, not entities, so a
-    # pilot aiming at the nearest hostile fired at an untouchable core.
-    # limb_x/limb_y mirror the const tables in enemy_hexa.c; the drift and
-    # the spotlight are public state.
-    HEXA_LIMB_X = (32, 112, 24, 120, 72)
-    HEXA_LIMB_Y = (72, 72, 32, 32, 16)
+    # Hexa Dragmar (#839). In phase 0 only the five limbs take hits
+    # (enemy_hexa.c hexa_shot_overlap): the core box opens from phase 1. The
+    # limbs are BG art, not entities, so a pilot aiming at the nearest
+    # hostile fired at an untouchable core.
+    # #1300 step 4: the 31x31 sanctum. A limb's hit and touch box is 24x24
+    # on its centre (HEXA31_LIMB_X/Y in render/hexa_sanctum_art.h); the
+    # tables below hold centre - 8, so a target's x + 8 is the centre, as
+    # for a 16x16 body.
+    HEXA_LIMB_X = (28, 20, 112, 204, 208)
+    HEXA_LIMB_Y = (28, 140, 20, 140, 36)
+    HEXA_LIMB_HALF = 12
     HEXA_LIMB_BROKEN = 4
+    # The coil wave (render/hexa_bg.c): hexa_bg_state_t at reach_queue + 614,
+    # coil_seg[4] at + 630. A lit segment burns the hero whose feet cell
+    # ((x + 8) >> 3, (y + 12) >> 3) is on it (hexa_touches_player).
+    HEXA_COIL_SEGS = 630
+    HEXA_COIL_WARN, HEXA_COIL_HOT = 1, 2
     # Measured on a 5-hero x 4-seed bot rush (balance_rush.py --continue),
     # damage dealt to Hexa / zero-damage fights / deaths:
     #   core (main before #839)   1599 / 12 / 9
@@ -528,13 +560,26 @@ class QuintraPyBoyEnv:
     # QUINTRA_HEXA_AIM=core|spotlight reproduces the other rows.
     HEXA_AIM = os.environ.get("QUINTRA_HEXA_AIM", "nearest")
 
-    def _mark_hexa_target(self, mem, hostiles: list[dict], player: int) -> None:
-        """Give Hexa's core hostile a ``hexa_target`` (top-left x, y).
+    def _hexa_brood_points(self) -> list[tuple[int, int]]:
+        """Each limb's summoning point (enemy_hexa.c hexa_brood_x/_y)."""
+        if not hasattr(self, "_brood_points"):
+            text = (Path(__file__).resolve().parents[1]
+                    / "src/game/enemy_hexa.c").read_text()
+            xs, ys = (
+                [int(v) for v in re.search(
+                    rf"hexa_brood_{axis}\[5\] = \{{([^}}]*)\}}", text).group(1).split(",")]
+                for axis in ("x", "y"))
+            self._brood_points = list(zip(xs, ys))
+        return self._brood_points
 
-        The target is the nearest unbroken limb (or the spotlit one under
-        QUINTRA_HEXA_AIM=spotlight), else the core once it is open (phase
-        1+). Body avoidance keeps using the core entity; only where the pilot
-        aims and stands changes.
+    def _mark_hexa_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """Where the pilot aims in Hexa's sanctum (#1300 step 4).
+
+        The limbs are not targets. Until the heart opens, the core hostile is
+        ``hexa_idle`` (pick_target prefers any brood) and its ``hexa_target``
+        is the spotlit limb's summoning point, where the next brood appears;
+        once the heart is open the core itself is the target. Body avoidance
+        keeps using the core entity.
         """
         a = self.addrs
         if "_hexa_boss_active" not in a or not mem[a["_hexa_boss_active"]]:
@@ -545,21 +590,84 @@ class QuintraPyBoyEnv:
         core = next((h for h in hostiles if h.get("slot") == core_slot), None)
         if core is None:
             return
-        live = self._hexa_live_limbs(mem)
-        spot = mem[a["_hexa_spotlight_limb"]]
         phase = mem[a["_hexa_phase"]]
-        target = None
-        if spot < 5 and self.HEXA_AIM == "spotlight":
-            target = next(((x, y) for i, x, y in live if i == spot), None)
-        if target is None and live:
+        core["hexa_phase"] = phase
+        # Each limb's centre: its 24x24 box hurts on touch (the pilot walls
+        # it off, run_pyboy_checkpoints.hexa_limb_cells).
+        core["hexa_limbs"] = [(self.HEXA_LIMB_X[i] + 8, self.HEXA_LIMB_Y[i] + 8)
+                              for i in range(5)]
+        if "_hexa_heart_open" in a and mem[a["_hexa_heart_open"]]:
+            core["hexa_target"] = (core["x"], core["y"])
+            return
+        core["hexa_idle"] = True
+        points = self._hexa_brood_points()
+        spot = mem[a["_hexa_spotlight_limb"]]
+        if spot < 5:
+            core["hexa_target"] = points[spot]
+        else:
             hx = self._u16(mem, player + 9)
             hy = self._u16(mem, player + 11)
-            _, x, y = min(live, key=lambda t: abs(t[1] - hx) + abs(t[2] - hy))
-            target = (x, y)
-        if target is None and phase >= 1:
-            target = (core["x"], core["y"])
-        core["hexa_target"] = target
-        core["hexa_phase"] = phase
+            core["hexa_target"] = min(points, key=lambda p: abs(p[0] - hx) + abs(p[1] - hy))
+
+    # The huge Hydra (#1306, #1391): the core entity is pinned at the coil's
+    # heart, and a shot into the coil is armour (#1352), so only the three
+    # sprite heads take hits. Their state is in borrowed scratch
+    # (SCRATCH_GOLEM, spawn_reach.h): x, y (16x16 top-left), state, timer per
+    # head. The heads are on screen, and a striking head opens its jaws.
+    HYDRA_SKIN = 7
+    HYDRA_DEAD = 5
+    HYDRA_AIM = 1
+    HYDRA_STRIKING = (2, 3)        # HH_LUNGE, HH_BITE
+
+    def _hydra_heads_at(self) -> int | None:
+        if not hasattr(self, "_hydra_scratch"):
+            self._hydra_scratch = None
+            text = (Path(__file__).resolve().parents[1]
+                    / "src/game/spawn_reach.h").read_text()
+            found = re.search(r"SCRATCH_GOLEM\s+\(\(u8 \*\)reach_queue \+ (\d+)\)", text)
+            if found and "_reach_queue" in self.addrs:
+                self._hydra_scratch = self.addrs["_reach_queue"] + int(found.group(1))
+        return self._hydra_scratch
+
+    def _mark_hydra_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """Give the Hydra's core hostile ``hydra_heads`` (each living head's
+        x, y and whether it is striking) and ``hydra_target``, the nearest
+        living head's top-left. The pilot aims there; body avoidance keeps
+        the core and, in observation_grid, the coil."""
+        self._hydra_hazards = []
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.HYDRA_SKIN), None)
+        base = self._hydra_heads_at()
+        if core is None or base is None:
+            return
+        heads = []
+        for i in range(3):
+            hx, hy, state, timer = (mem[base + i * 4 + k] for k in range(4))
+            if state == self.HYDRA_DEAD:
+                continue
+            heads.append({"x": hx, "y": hy,
+                          "striking": state in self.HYDRA_STRIKING})
+            # hydra_huge_contact, in hero-centre space: a head at (hx, hy)
+            # touches a centre in hx-3..hx+18, hy+1..hy+16. The tell (the
+            # last 10 aim frames, the head still over the hero) marks the
+            # column it is about to strike, since a strike reaches any y;
+            # a lunge marks its path to the depth in its timer.
+            if state == self.HYDRA_AIM and timer <= 10:
+                y0, y1 = 9, 128
+            elif state == self.HYDRA_STRIKING[0]:
+                y0, y1 = min(hy, timer) + 1, max(hy, timer) + 17
+            elif state == self.HYDRA_STRIKING[1]:
+                y0, y1 = hy + 1, hy + 17
+            else:
+                continue
+            self._hydra_hazards.append({"kind": "hydra_head", "x0": hx - 3,
+                                        "y0": y0, "x1": hx + 19, "y1": y1,
+                                        "delay": 0})
+        core["hydra_heads"] = heads
+        if heads:
+            px, py = self._u16(mem, player + 9), self._u16(mem, player + 11)
+            near = min(heads, key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+            core["hydra_target"] = (near["x"], near["y"])
 
     def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:
         """(index, top-left x, top-left y) of every unbroken Hexa limb."""
@@ -574,6 +682,46 @@ class QuintraPyBoyEnv:
             y = self.HEXA_LIMB_Y[i] + self._i8(mem[a["_hexa_limb_oy"] + i])
             live.append((i, x, y))
         return live
+
+    def _hexa_coil_cells(self, mem) -> list[dict[str, int]]:
+        """#1300 step 4: the lit coil wave, one box per run of cells, in the
+        feet-point space hazard_score uses. A warning is a delayed hazard."""
+        a = self.addrs
+        if "_hexa_coil_phase" not in a or not mem[a["_hexa_boss_active"]]:
+            return []
+        state = mem[a["_hexa_coil_phase"]]
+        if state not in (self.HEXA_COIL_WARN, self.HEXA_COIL_HOT):
+            return []
+        ofs, runs = _hexa_coil_runs()
+        out = []
+        for k in range(4):
+            seg = mem[a["_reach_queue"] + self.HEXA_COIL_SEGS + k]
+            if not seg or seg > len(ofs) - 1:
+                continue
+            for r in range(ofs[seg - 1], ofs[seg]):
+                y, x, n = runs[r * 3:r * 3 + 3]
+                out.append({"kind": "coil", "x0": x * 8, "y0": y * 8,
+                            "x1": (x + n) * 8, "y1": y * 8 + 8,
+                            "delay": 0 if state == self.HEXA_COIL_HOT else 1})
+        return out
+
+    def _hexa_mark_cells(self, mem) -> list[dict[str, int]]:
+        """#1300 step 5: a slam's square or the tail's band (minus its safe
+        lane) while it warns or burns, as feet-point boxes."""
+        a = self.addrs
+        if "_hexa_area_box" not in a or not mem[a["_hexa_boss_active"]]:
+            return []
+        state = mem[a["_hexa_coil_phase"]]
+        if state not in (self.HEXA_COIL_WARN, self.HEXA_COIL_HOT):
+            return []
+        x0, y0, x1, y1, g0, g1 = (mem[a["_hexa_area_box"] + k] for k in range(6))
+        if x0 == 0xFF or mem[a["_hexa_area_kind"]] == 0:
+            return []
+        spans = [(x0, x1)] if g0 > g1 else [(x0, g0 - 1), (g1 + 1, x1)]
+        delay = 0 if state == self.HEXA_COIL_HOT else 1
+        return [{"kind": "mark", "x0": lo * 8, "y0": y0 * 8,
+                 "x1": (hi + 1) * 8, "y1": (y1 + 1) * 8, "delay": delay}
+                for lo, hi in spans if lo <= hi]
 
     def _hazards(self, mem) -> list[dict[str, int]]:
         """On-screen boss threats that are not entities (#202).
@@ -619,9 +767,17 @@ class QuintraPyBoyEnv:
         # hero box x+5..x+11, y+9..y+15 against the limb's 16x16). In
         # hero-centre space that is the half-open box below. Without it a
         # pilot aiming at a limb walked into the one it was aiming at.
+        # #1300 step 4: the box is 24x24 on the limb's centre (lx + 8).
         for _, lx, ly in self._hexa_live_limbs(mem):
-            out.append({"kind": "limb", "x0": lx - 2, "y0": ly - 2,
-                        "x1": lx + 19, "y1": ly + 19, "delay": 0})
+            half = self.HEXA_LIMB_HALF
+            out.append({"kind": "limb", "x0": lx + 8 - half - 2,
+                        "y0": ly + 8 - half - 2, "x1": lx + 8 + half + 3,
+                        "y1": ly + 8 + half + 3, "delay": 0})
+        out.extend(self._hexa_coil_cells(mem))
+        out.extend(self._hexa_mark_cells(mem))
+        # #1391: the huge Hydra's heads in their tell and strike, from
+        # _mark_hydra_target (observe calls it first).
+        out.extend(getattr(self, "_hydra_hazards", ()))
         if self.report_fold_cells:
             out.extend(self._fold_cells(mem))
         return out

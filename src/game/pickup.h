@@ -175,6 +175,8 @@ u8   pickup_spawn_wayfarer(u8 stage, fix8_t x, fix8_t y) BANKED;
 // Mire Ferry's guide (#996). Keep WAYFARER_TOPICS one past the last.
 #define WAYFARER_FERRY_GUIDE 16
 #define WAYFARER_TOPICS 17
+// Set by pickup_spawn_wayfarer; wayfarer_claim_window clears it.
+extern u8 wayfarer_in_room;
 u8   pickup_spawn_riftwell(fix8_t x, fix8_t y) BANKED;
 u8   pickup_spawn_shop_tag(fix8_t x, fix8_t y) BANKED;
 

@@ -9,7 +9,11 @@
 #include "game/procgen_spawn.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/trap_magma.h"
+#include "game/trap_drift.h"
 #include "content.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
 
 static u8 enemy_spawn_position_clear(entity_t *e, i16 x, i16 y) {
     u8 id = e->ai_data[0];
@@ -17,7 +21,9 @@ static u8 enemy_spawn_position_clear(entity_t *e, i16 x, i16 y) {
     if (id == ENEMY_BLUE_CRAWLER || id == ENEMY_HORNET
         || id == ENEMY_SKELETON || id == ENEMY_GLOAM_LEECH
         || id == ENEMY_RIFT_CANTOR || id >= ENEMY_FACET_RAM)
-        return room_player_position_clear(x, y);
+        // The hero's pose test, without the hero-only floor (#1415).
+        return room_player_position_clear(x, y)
+            && !trap_monster_floor_blocked(x, y);
 
     ext_x = ((e->hitbox >> 4) >= 10) ? 14 : 6;
     ext_y = ((e->hitbox & 0x0F) >= 10) ? 14 : 6;
@@ -101,6 +107,11 @@ void procgen_repair_enemy_spawns(void) BANKED {
         if (!enemy_spawn_position_clear(e, px, py))
             place_wide_enemy_clear(e, px, py);
     }
+    // Drift lanes (#1381) go down last, once every spawn is settled: a lane
+    // is walkable, so a repair above could move a body onto one, and no
+    // lane may start under an enemy. Every room build runs this after
+    // stage_event_prepare_room (the traps and the magma swells).
+    trap_drift_prepare();
 }
 
 // Twenty non-overlapping, body-valid anchors span the central cross and both

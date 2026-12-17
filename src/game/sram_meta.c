@@ -31,6 +31,17 @@
 #define META_EXT_SUM_OFF   22
 #define META_EXT_VERSION   1
 
+// Solmar's crown (#1302), its own block after the heroes' so neither
+// checksum covers the other and older firmware (which stops at 22) never
+// sees it. A missing or bad block reads as no wins, not corruption:
+// [23] 'S' | [24] ver 1 | [25] wins | [26] tier | [27] sum([23..26]).
+#define META_SOL_MAGIC_OFF 23
+#define META_SOL_VER_OFF   24
+#define META_SOL_WINS_OFF  25
+#define META_SOL_TIER_OFF  26
+#define META_SOL_SUM_OFF   27
+#define META_SOL_VERSION   1
+
 static void meta_open(void)  {
     /* Pair with sram_write_open: keep VBlank off while cart RAM is unlocked. */
     disable_interrupts();
@@ -62,6 +73,26 @@ static u8 ext_valid(void) {
         && SRAM_BASE[META_EXT_VER_OFF] == META_EXT_VERSION
         && SRAM_BASE[META_EXT_SUM_OFF]
             == meta_sum_range(META_EXT_MAGIC_OFF, META_EXT_SUM_OFF)) ? 1 : 0;
+}
+
+static u8 sol_valid(void) {
+    return (SRAM_BASE[META_SOL_MAGIC_OFF] == 'S'
+        && SRAM_BASE[META_SOL_VER_OFF] == META_SOL_VERSION
+        && SRAM_BASE[META_SOL_SUM_OFF]
+            == meta_sum_range(META_SOL_MAGIC_OFF, META_SOL_SUM_OFF)) ? 1 : 0;
+}
+
+static void sol_seal(void) {
+    SRAM_BASE[META_SOL_SUM_OFF] = meta_sum_range(META_SOL_MAGIC_OFF,
+                                                META_SOL_SUM_OFF);
+}
+
+static void sol_reset(void) {
+    SRAM_BASE[META_SOL_MAGIC_OFF] = 'S';
+    SRAM_BASE[META_SOL_VER_OFF] = META_SOL_VERSION;
+    SRAM_BASE[META_SOL_WINS_OFF] = 0;
+    SRAM_BASE[META_SOL_TIER_OFF] = 0;
+    sol_seal();
 }
 
 static void ext_reset(void) {
@@ -102,6 +133,7 @@ static void meta_reset(void) {
     SRAM_BASE[11] = 0;
     meta_seal();
     ext_reset();
+    sol_reset();
 }
 
 static u16 meta_get16(u8 off) {
@@ -205,6 +237,12 @@ void sram_meta_set_flag(u8 bit, u8 on) BANKED {
 
 u8 sram_meta_hero_wins(u8 class_id) BANKED {
     u8 v = 0;
+    if (class_id == SOLMAR_TROPHY) {
+        meta_open();
+        if (meta_valid() && sol_valid()) v = SRAM_BASE[META_SOL_WINS_OFF];
+        meta_close();
+        return v;
+    }
     if (class_id >= HERO_TROPHY_SLOTS) return 0;
     meta_open();
     if (meta_valid() && ext_valid())
@@ -215,6 +253,12 @@ u8 sram_meta_hero_wins(u8 class_id) BANKED {
 
 u8 sram_meta_hero_tier(u8 class_id) BANKED {
     u8 v = 0;
+    if (class_id == SOLMAR_TROPHY) {
+        meta_open();
+        if (meta_valid() && sol_valid()) v = SRAM_BASE[META_SOL_TIER_OFF];
+        meta_close();
+        return v;
+    }
     if (class_id >= HERO_TROPHY_SLOTS) return 0;
     meta_open();
     if (meta_valid() && ext_valid())
@@ -233,6 +277,9 @@ void sram_meta_hero_trophies(u8 *wins, u8 *tiers) BANKED {
         wins[i] = ok ? SRAM_BASE[META_EXT_WINS_OFF + i] : 0;
         tiers[i] = ok ? (u8)((bits >> (i * 2)) & 3) : 0;
     }
+    ok = (u8)(meta_valid() && sol_valid());
+    wins[SOLMAR_TROPHY] = ok ? SRAM_BASE[META_SOL_WINS_OFF] : 0;
+    tiers[SOLMAR_TROPHY] = ok ? SRAM_BASE[META_SOL_TIER_OFF] : 0;
     meta_close();
 }
 
@@ -240,11 +287,19 @@ void sram_meta_record_hero_win(u8 class_id, u8 difficulty) BANKED {
     u8 tier, cur, shift;
     u16 bits;
     if (attract_demo) return;
-    if (class_id >= HERO_TROPHY_SLOTS) return;
+    if (class_id > SOLMAR_TROPHY) return;
     // Easy stays simple; Normal and any future harder mode are majestic.
     tier = (difficulty == DIFFICULTY_EASY) ? CROWN_TIER_EASY : CROWN_TIER_NORMAL;
     meta_open();
     if (!meta_valid()) meta_reset();
+    if (class_id == SOLMAR_TROPHY) {
+        if (!sol_valid()) sol_reset();
+        if (SRAM_BASE[META_SOL_WINS_OFF] != 0xFF) SRAM_BASE[META_SOL_WINS_OFF]++;
+        if (tier > SRAM_BASE[META_SOL_TIER_OFF]) SRAM_BASE[META_SOL_TIER_OFF] = tier;
+        sol_seal();
+        meta_close();
+        return;
+    }
     ext_ensure();
     if (SRAM_BASE[META_EXT_WINS_OFF + class_id] != 0xFF)
         SRAM_BASE[META_EXT_WINS_OFF + class_id]++;

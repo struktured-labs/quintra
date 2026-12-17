@@ -29,6 +29,9 @@
 #include "game/mire_roots.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
+#include "game/trap_magma.h"
 #include "game/status.h"
 #include "render/hud.h"
 #include "render/tiles.h"
@@ -36,6 +39,8 @@
 #include "game/enemy_def.h"
 #include "game/note_crawler.h"
 #include "game/leech_release.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
 
 // Per-AI scratch layout in entity_t:
 //   ai_data[0] = content enemy id (all AIs)
@@ -106,6 +111,15 @@ u8 enemy_try_step(entity_t *e, i8 dx, i8 dy) BANKED {
         // into a pocket no champion or cardinal projectile could reach,
         // leaving an otherwise-cleared sealed room permanently locked.
         if (!room_player_position_clear(nx, ny)) return 0;
+        // That test lets the hero step onto a pit or live magma (and fall
+        // or burn); a monster never walks onto one (#1415), and one put
+        // there some other way may walk off.
+        // Inline only the cheap half of TRAP_FLOOR_HAZARD_LIVE (bank 2 is
+        // full); the call tests the rest. A boss room pays nothing.
+        if (!procgen_current_room_is_boss
+            && (u8)(trap_pit_count | magma_count)
+            && trap_monster_step_blocked(e, nx, ny))
+            return 0;
         // A Basilisk's 32x32 body is wider than the coil the hero's rule
         // tests: knockback pushed its art onto a stage-9 court pillar while
         // the coil stayed legal (#1197). It takes its drift rule here too.

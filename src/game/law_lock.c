@@ -10,6 +10,7 @@
 #include <gb/cgb.h>
 
 #include "core/types.h"
+#include "game/boss_rush.h"
 #include "game/law_lock.h"
 #include "game/mission_graph.h"
 #include "game/room.h"
@@ -32,6 +33,17 @@ u8 law_lock_tag;   // bosses_beaten + 1; 0 = nothing cached
 void law_lock_ensure(void) BANKED {
     u8 c, d, mix;
     if (law_lock_cache_hit()) return;
+    // #1353: a Boss Rush arena has no maze. Each fight's new bosses_beaten
+    // missed the cache, so every arena entry re-solved a stage maze (~25
+    // frames) behind the black veil: about a second of black after a gift.
+    // No gates, no altars, and nothing cached (tag 0), so the next campaign
+    // run solves its own. Past the cache test: the campaign pays nothing.
+    if (rush_active) {
+        ll_gate_n = 0;
+        ll_altar_n = 0;
+        law_lock_tag = 0;
+        return;
+    }
     ll_size = run_state_dungeon_size();
     if (ll_size > LL_CELLS) ll_size = LL_CELLS;
     for (c = 0; c < ll_size; ++c)

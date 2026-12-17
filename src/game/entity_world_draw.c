@@ -31,6 +31,7 @@ void facet_ram_draw(entity_t *e, u8 oam, u8 bx, u8 by, u8 pal) BANKED;
 extern u8 entity_anim_counter;
 extern u8 entity_oam_high;
 u8 entity_oam_cap = 40;
+u8 entity_oam_top = 40;
 
 static u8 enemy_is_big16(const entity_t *e) {
     u8 eid = e->ai_data[0];

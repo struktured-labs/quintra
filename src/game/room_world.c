@@ -266,6 +266,10 @@ u8 room_player_position_in_bounds(i16 x, i16 y) BANKED {
 // Like room_tile_at_px(), this predicate is used many times per movement
 // probe from several gameplay banks. Keep it always mapped so stricter
 // six-point collision does not pay a ROM-bank round trip for every sample.
+// One range covers the note plates, the pressed switch and a spent source.
+typedef char walk_note_run[(BGT_NOTE_FLASH + 1 == BGT_SWITCH_PRESSED
+    && BGT_SWITCH_PRESSED + 1 == BGT_SPAWN_DORMANT) ? 1 : -1];
+
 u8 room_tile_walkable(u8 t) NONBANKED {
     // HUD digits 9..18 flow directly into the two floor variants at 19/20;
     // grouping that complete interval saves hot-bank comparisons while
@@ -273,9 +277,11 @@ u8 room_tile_walkable(u8 t) NONBANKED {
     return (t == BGT_FLOOR || t == BGT_DOOR || t == HUD_COIN
          || (t >= HUD_DIGIT_0 && t <= BGT_FLOOR3)
          || t == BGT_RUBBLE || t == BGT_SPIKES
+         // A spike wheel's ball and shadow (trap_wheel.c, #1376).
+         || (t >= BGT_WHEEL_BALL && t <= BGT_WHEEL_SHADOW)
          || (t >= BGT_SWITCH && t <= BGT_PATH)
-         || (t >= BGT_NOTE_0 && t <= BGT_NOTE_FLASH)
-         || t == BGT_SWITCH_PRESSED
+         // Note plates, the pressed switch and a dormant spawn source.
+         || (t >= BGT_NOTE_0 && t <= BGT_SPAWN_DORMANT)
          || (t >= HEXA_BG_TILE && t < BGT_COLOSSUS_VOID)
          || (t >= BGT_COLOSSUS_VOID && t <= BGT_COLOSSUS_HORN)
          || t == BGT_WILD_FLOWER

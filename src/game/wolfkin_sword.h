@@ -47,6 +47,25 @@ u8   wolfkin_sword_fire(u8 dir, u8 slash, u8 damage) BANKED;
 void wolfkin_sword_try_fire(u8 keys, u8 atk, u8 weapon_dmg,
     u8 weapon_rate, u8 muted) BANKED;
 void wolfkin_sword_update(entity_t *e) BANKED;
+#define WOLFKIN_STAB_SEGS 4   /* cardinal stab: pommel .. fang tip */
+#define WOLFKIN_DIAG_SEGS 3   /* diagonal stab: hilt, blade, tip */
+// #1166: a stab segment's frame (wolfkin_stab.c, bank 43);
+// wolfkin_sword_update hands every stab segment to it.
+void wolfkin_stab_update(entity_t *e, u8 idx) BANKED;   // idx: e's slot, 0xFF if unknown
+// #1166: one collider for the long stab. wolfkin_sword_fire records the
+// blade's segment slots (spawn order) and its key, the segments'
+// ai_data[7]. Each pass the first live segment in slot order updates the
+// whole blade and leaves the live segments, in slot order, in
+// wolfkin_stab_live; combat tests them as one blade
+// (combat_player_shots). wolfkin_stab_n = 0: no stab blade.
+extern u8 wolfkin_stab_slot[WOLFKIN_STAB_SEGS], wolfkin_stab_n, wolfkin_stab_key;
+extern u8 wolfkin_stab_live[WOLFKIN_STAB_SEGS], wolfkin_stab_live_n;
+// The pass (entity_update_pass) that built the live list, and the box
+// (x0, y0, x1, y1: right and bottom exclusive) covering its segments.
+extern u8 wolfkin_stab_pass;
+extern i16 wolfkin_stab_box[4];
+// Tile touches for the whole live blade, in slot order (bank 26).
+void sword_touch_stab(void) BANKED;
 u8   wolfkin_sword_already_hit(u8 enemy_idx) BANKED;
 void wolfkin_sword_mark_hit(u8 enemy_idx) BANKED;
 u8   wolfkin_sword_live(const entity_t *e) BANKED;
