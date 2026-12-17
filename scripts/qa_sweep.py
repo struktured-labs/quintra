@@ -10,7 +10,8 @@ on every flagged event), a contact sheet per task, and these detectors:
   hang          loop_frame_counter frozen 180 frames on a play screen
   pos_stall     hero within 4 px of where it stood 600 frames ago, inside a
                 24 px box, same room, hostiles alive (catches 1-3 px shuttles);
-                the window restarts during a major-item ceremony (#1146)
+                the window restarts during a major-item ceremony (#1146) and
+                on any frame that deals real damage (a melee Colossus fight)
   no_progress   room unchanged 4000 frames with no damage dealt, not counting
                 Colossus-fight frames
   in_wall       hero pose overlaps solid tiles 30 frames running
@@ -135,22 +136,36 @@ def no_progress_count(count: int, giant: bool, hurt: bool = False) -> int:
     return 0 if giant or hurt else count
 
 
+PROGRESS_SETTLE = 2  # frames a body's HP reads before it sets its low
+
+
 def progress_step(hp_low: dict, live: list, new_room: bool) -> bool:
     """True when this frame dealt real damage: a hostile fell below the
     lowest HP it has shown in this room, or one is gone (a kill). A body
     that regrows and is chipped back down to its old low is no progress, so
     a pilot trading hits with a regenerating enemy still counts as stalled.
-    ``hp_low`` (slot -> lowest HP) is the caller's per-room memory."""
+    ``hp_low`` (slot -> [lowest HP, frames seen]) is the caller's per-room
+    memory.
+
+    A body's first PROGRESS_SETTLE frames only record its HP. The stage-7
+    golem reads 50 on its first frame in room 162, before the Colossus init
+    writes 230; taken as its low, nothing short of HP < 50 was progress, and
+    Corvin's 230 -> 107 fight still read as a pos_stall (#1487, lane 4).
+    """
     slots = {h.get("slot", i): h.get("hp", 0) for i, h in enumerate(live)}
     if new_room:
         hp_low.clear()
-        hp_low.update(slots)
+        hp_low.update({slot: [hp, 1] for slot, hp in slots.items()})
         return False
     hurt = any(slot not in slots for slot in hp_low)
     for slot, hp in slots.items():
-        if slot in hp_low and hp < hp_low[slot]:
-            hurt = True
-        hp_low[slot] = min(hp, hp_low.get(slot, hp))
+        low, seen = hp_low.get(slot, [hp, 0])
+        seen += 1
+        if seen <= PROGRESS_SETTLE:
+            low = hp
+        elif hp < low:
+            hurt, low = True, hp
+        hp_low[slot] = [low, seen]
     for slot in [slot for slot in hp_low if slot not in slots]:
         del hp_low[slot]
     return hurt
@@ -332,6 +347,21 @@ def pos_stall_hold(trail: list, held: bool) -> bool:
     if held:
         trail.clear()
     return held
+
+
+def pos_stall_progress(trail: list, hurt: bool) -> bool:
+    """Restart the pos_stall window when this frame dealt real damage.
+
+    A melee hero holds its lane beside a Colossus for the whole fight: the
+    stage-7 golem pinned Wolfkin's pose inside the 24 px box for 600+
+    frames while its HP fell, a pos_stall on every seed (lane 5's QA soak of
+    973686898), though the fight went on to the kill. ``hurt`` is
+    progress_step's verdict (a hostile reached a new low or died), the same
+    rule that restarts no_progress (#1037). Returns ``hurt``.
+    """
+    if hurt:
+        trail.clear()
+    return hurt
 
 
 PUZZLE_NAMES = {0: "none", 1: "push", 2: "rune", 3: "phase-switch", 4: "phase-gate",
@@ -565,12 +595,13 @@ def run_task(task: dict) -> dict:
                 pose = (obs["x"], obs["y"])
                 live = [h for h in obs["hostiles"]]
                 held = reward_at is not None and bool(mem[reward_at])
+                hurt = progress_step(hp_low, live, moved is not None)
                 if (not pos_stall_hold(stall_trail, held)
+                        and not pos_stall_progress(stall_trail, hurt)
                         and pos_stall_step(stall_trail, frame, pose) and live):
                     event(frame, "pos_stall",
                           f"pose {pose} room {key} hostiles {len(live)} {context()}")
                 giant = any(h.get("giant") for h in live)
-                hurt = progress_step(hp_low, live, moved is not None)
                 room_still = no_progress_count(room_still, giant, hurt)
                 if room_still == NO_PROGRESS_FRAMES:
                     event(frame, "no_progress", f"room {key} {context()}")
