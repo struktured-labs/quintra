@@ -16,6 +16,13 @@ scripts/quintra_human_model.lua (test_balance_harness.py keeps them equal).
 
 Checkpoint kinds:
   boss  live Colossus arena; ends on the kill, death, or --boss-frames.
+
+  Caps (#1473): --boss-frames, when given, caps every non-entry kind. When
+  not, each kind has its own default (KIND_FRAMES_DEFAULT): 32400 frames for
+  boss (stage-3 kills run past 4 minutes, #1477), 10800 for the mini-bosses,
+  43200 for hexa, whose kills run 4-5 minutes. A
+  slice cut off by its cap is outcome=timeout; the run ends with a per-kind
+  outcome table and a WARNING on stderr for any kind that timed out.
   entry first room of the stage; ends when its hostiles are gone (room
         clear), on death, or --room-frames.
   warden, deep_warden
@@ -218,6 +225,57 @@ def noi_symbols(rom: Path) -> dict[str, int]:
 
 MINIBOSS_KINDS = ("warden", "deep_warden")
 KINDS = ("boss", "entry") + MINIBOSS_KINDS + ("hexa",)
+
+# Per-kind slice caps when --boss-frames is not given (#1473). A slice that
+# reaches its cap ends as "timeout", which says nothing about the fight, so
+# each cap must clear that kind's real kill time with room to spare. Since
+# #1458 (#1300 step 7) a Hexa kill takes 4-5.3 minutes (the slowest recorded
+# kill is HEXA_STEP7_KILL_FRAMES_MAX), past the 3-minute boss cap.
+# #1477: Colossus kills also outrun 3 minutes. The slowest measured (stage 3,
+# Vespine, average tier) is BOSS_KILL_FRAMES_MAX; every other stage's slowest
+# was under 7200. Uncapped sweeps, 2026-12-17: 120 stage-3 slices over three
+# tiers and 180 slices over stages 1-9, average tier; all ended (0 timeouts).
+MINIBOSS_FRAMES_DEFAULT = 10800       # 3 minutes
+BOSS_FRAMES_DEFAULT = 32400           # 9 minutes, over 2x BOSS_KILL_FRAMES_MAX
+BOSS_KILL_FRAMES_MAX = 15322          # quintra-artifacts/stage3-timeout (#1477)
+HEXA_STEP7_KILL_FRAMES_MAX = 19142    # quintra-artifacts/hexa-tuning, sweep H3
+KIND_FRAMES_DEFAULT = {"boss": BOSS_FRAMES_DEFAULT, "warden": MINIBOSS_FRAMES_DEFAULT,
+                       "deep_warden": MINIBOSS_FRAMES_DEFAULT, "hexa": 43200}
+
+
+def slice_cap(kind: str, boss_frames, room_frames: int) -> int:
+    """Frames a slice of `kind` may run: --room-frames for entry rooms; an
+    explicit --boss-frames for every other kind; else that kind's default."""
+    if kind == "entry":
+        return room_frames
+    if boss_frames is not None:
+        return boss_frames
+    return KIND_FRAMES_DEFAULT[kind]
+
+
+def outcome_summary(rows, caps) -> tuple[list[str], list[str]]:
+    """Per-kind outcome lines (cleared / died / timeout / other) and the
+    warnings for kinds whose slices ended at their cap. A timeout is neither
+    a win nor a loss: the fight was cut off, so it must never be read as one."""
+    by: dict[str, dict[str, int]] = {}
+    for r in rows:
+        oc = by.setdefault(r["kind"], {})
+        oc[r["outcome"]] = oc.get(r["outcome"], 0) + 1
+    lines, warnings = [], []
+    for kind in sorted(by):
+        oc = by[kind]
+        n = sum(oc.values())
+        other = n - oc.get("cleared", 0) - oc.get("died", 0) - oc.get("timeout", 0)
+        lines.append(f"[arena] {kind:<11} {n:4d} slices: cleared {oc.get('cleared', 0)}, "
+                     f"died {oc.get('died', 0)}, timeout {oc.get('timeout', 0)}"
+                     + (f", other {other}" if other else ""))
+        if oc.get("timeout"):
+            warnings.append(
+                f"[arena] WARNING: {oc['timeout']} of {n} {kind} slices ended at the "
+                f"{caps.get(kind, '?')}-frame cap (outcome=timeout). A timeout is NOT a loss "
+                f"or a win: the fight was cut off. Raise --boss-frames (or --room-frames) "
+                f"and rerun before reading {kind} rates.")
+    return lines, warnings
 
 
 def enter_hexa(env) -> dict:
@@ -447,7 +505,7 @@ def parse_stages(spec: str) -> list[int]:
     return out
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rom", type=Path, default=ROOT / "rom/working/quintra.gbc")
@@ -460,7 +518,10 @@ def main() -> int:
     ap.add_argument("--seeds", type=int, default=4)
     ap.add_argument("--seed-base", type=int, default=1)
     ap.add_argument("--difficulty", choices=("normal", "easy"), default="normal")
-    ap.add_argument("--boss-frames", type=int, default=10800)
+    ap.add_argument("--boss-frames", type=int, default=None,
+                    help="cap for every non-entry slice; default per kind: "
+                         + ", ".join(f"{k} {v}" for k, v in KIND_FRAMES_DEFAULT.items())
+                         + " (#1473)")
     ap.add_argument("--room-frames", type=int, default=3600)
     ap.add_argument("--will-cap", type=int, choices=(1, 2, 3, 4), default=None,
                     help="force WILL_LEVEL_CAP (Waygear bits 0-2) on every slice; for "
@@ -473,6 +534,11 @@ def main() -> int:
                     help="start phases a jittered seed draws from (default %(default)s frames)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/balance/arena.csv")
+    return ap
+
+
+def main() -> int:
+    ap = build_parser()
     args = ap.parse_args()
     if args.jitter_span < 1:
         ap.error("--jitter-span must be at least 1")
@@ -493,7 +559,7 @@ def main() -> int:
                         tasks.append(dict(rom=str(args.rom), state=str(state), skill=skill,
                                           cls=CHAMPIONS.index(hero), stage=stage, kind=kind,
                                           seed=args.seed_base + i,
-                                          frames=args.room_frames if kind == "entry" else args.boss_frames,
+                                          frames=slice_cap(kind, args.boss_frames, args.room_frames),
                                           will_cap=args.will_cap, start=args.start,
                                           jitter_span=args.jitter_span))
     started = time.time()
@@ -518,8 +584,17 @@ def main() -> int:
             "kinds": args.kinds, "seeds": args.seeds, "difficulty": args.difficulty,
             "will_cap": args.will_cap, "start": args.start,
             "jitter_span": args.jitter_span if args.start == "jitter" else None}
+    caps = {k: slice_cap(k, args.boss_frames, args.room_frames) for k in args.kinds}
+    lines, warnings = outcome_summary(rows, caps)
+    meta["frames_cap"] = caps
+    meta["timeouts"] = {k: sum(r["kind"] == k and r["outcome"] == "timeout" for r in rows)
+                        for k in args.kinds}
     args.out.with_suffix(".json").write_text(json.dumps(meta, indent=2))
     print(f"[arena] {len(rows)} slices in {meta['seconds']}s -> {args.out}")
+    for line in lines:
+        print(line)
+    for line in warnings:
+        print(line, file=sys.stderr)
     return 0
 
 
