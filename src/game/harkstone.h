@@ -54,7 +54,7 @@
 // minutes, not seconds. Every Harkstone hit is 1, and the old Crystal
 // volley under it fires HK_VOLLEY_SLOW ticks later than its own cadence.
 #define HK_HIT 1
-#define HK_EASY_HP_PCT 40u
+#define HK_EASY_HP_PCT 30u
 #define HK_VOLLEY_SLOW 120
 // Neither is a multiple of the three wells, so the open well and the Lance's
 // well move round.

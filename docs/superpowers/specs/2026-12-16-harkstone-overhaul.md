@@ -370,11 +370,16 @@ The playtest bot asserts "no unavoidable hit" (§10).
 - the noise meter fills at half rate;
 - Act III has one echo, not two;
 - Act IV keeps the light: no darkness, only a dimming;
-- HP is 40% of Normal's (41 of 102, `HK_EASY_HP_PCT`, campaign only).
-  At full HP an Easy average-tier win took 2.4–8.3 minutes (PyBoy, 47/50),
-  longer than a Normal win, and the mGBA balance-bot contracts timed out
-  on it: the Lua bot left it at 42–75 HP after 7,000–12,000 frames. At
-  40% PyBoy wins 50/50 in 1.0–3.7 minutes.
+- HP is 30% of Normal's (31 of 102, `HK_EASY_HP_PCT`, campaign only).
+  - At full HP an Easy average-tier win took 2.4–8.3 minutes (PyBoy,
+    47/50), longer than a Normal win.
+  - The mGBA balance-bot contracts timed out on it: the Lua bot left it at
+    42–75 HP after 7,000–12,000 frames.
+  - At 40%, PyBoy won 50/50 in 1.0–3.7 minutes, but the contracts still
+    ended at the margin. The relic run's kill came at frame 6,965 of 7,000,
+    and Wolfkin stopped with 8 HP left.
+  - The relic contract's budget is now 9,000 frames, since pickup is what
+    it tests.
 
 ---
 
