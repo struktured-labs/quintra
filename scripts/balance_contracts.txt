@@ -52,3 +52,5 @@ scripts/test_wolfkin_mire_entry.sh
 scripts/test_wolfkin_shop_exit.sh
 scripts/test_wolfkin_unsealed_exit.sh
 scripts/test_bot_quantum_route.sh
+# `make verify` ran it, CI did not (#1442).
+scripts/test_sauran_open_room_exit.sh
