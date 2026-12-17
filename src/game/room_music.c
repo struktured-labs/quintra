@@ -4,7 +4,9 @@
 
 #include "audio/music.h"
 #include "core/types.h"
+#include "game/enemy_new_ai.h"
 #include "game/run_state.h"
+#include "game/procgen.h"
 #include "game/dungeon_director.h"
 #include "game/room.h"
 #include "game/boss_projectile.h"
@@ -77,7 +79,11 @@ void room_load_dynamic_fx_identity(void) BANKED {
     u8 stage = destination_stage();
     u8 town = RUN_ROOM_IS_TOWN(run_state.room_counter);
     room_load_return_identity();
-    if (!run_state.world_mode && !town) tiles_load_stage_scenery(stage);
+    // Scenery + terrain; the shared look in towns and the Riftwild. An arena
+    // (a Colossus, or the Hexa sanctum) gets its stage's walls but keeps its
+    // quiet floor, however it is entered: by the door, back from the Pack or
+    // Compass, or on CONTINUE (#1110).
+    tiles_load_stage_look(stage);
     tiles_load_fx_sprites();
     status_effects_load();
     magic_room_enter();
@@ -122,6 +128,9 @@ void room_load_dynamic_fx_identity(void) BANKED {
     }
     if (serpent_tail_active) serpent_body_reset();
     room_refresh_player_appearance(0);
+    // A civic atlas load since the room's spawns (this field load, or the
+    // Pack screens before a resume) covered live specialists at 208..223.
+    if (actor_window_stale) actor_window_reprime();
 }
 
 void play_stage_music(void) BANKED {

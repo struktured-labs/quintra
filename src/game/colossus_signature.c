@@ -7,6 +7,7 @@
 #include "core/types.h"
 #include "game/fight_relief.h"
 #include "game/enemy_ai.h"
+#include "game/briar_crown.h"
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -209,6 +210,8 @@ static void signature_fire(entity_t *e) {
 
 u8 colossus_signature_tick(entity_t *e) BANKED {
     if (!(e->ai_data[3] & 1)) return 0;
+    // Briar Crown's crises are its acts (#1467): no Coil Tempest.
+    if (e->ai_data[2] == BRIAR_SKIN) return 0;
     if (e->ai_data[3] & 0x40) {
         if (e->ai_data[1] <= 1) {
             e->ai_data[3] &= (u8)~0x40;

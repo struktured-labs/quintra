@@ -518,6 +518,13 @@ PICSEAN_GIANT_GUARD_RANGE = tonumber(os.getenv("QUINTRA_BOT_PICSEAN_GIANT_GUARD_
 if PICSEAN_GIANT_GUARD_RANGE < 32 then PICSEAN_GIANT_GUARD_RANGE = 32 end
 if PICSEAN_GIANT_GUARD_RANGE > 64 then PICSEAN_GIANT_GUARD_RANGE = 64 end
 local trace_last, trace_count, trace_rows, trace_frames = nil, 0, {}, 0
+-- #1475: an opt-in progress line, rewritten every PROGRESS_EVERY emulated
+-- frames, so a run killed by a host timeout still says how far it got. It
+-- only reads memory. Globals, not locals: the main chunk is near Lua's
+-- 200-local limit.
+PROGRESS_OUT = os.getenv("QUINTRA_BOT_PROGRESS_OUT")
+PROGRESS_EVERY = 1800
+progress_frames = 0
 obs_rows, obs_last_room, obs_last_hp, obs_last_kind, obs_last_slot = {}, -1, -1, -1, -1
 obs_last_charge, obs_last_shield, obs_last_iframes, obs_last_weapon = -1, -1, -1, -1
 obs_last_threat, obs_last_threat_eta = -1, -1
@@ -620,6 +627,19 @@ function tick(keys)
     emu:setKeys(keys)
     emu:runFrame()
     tile_cache, puzzle_kind_cache, rune_layout_cache = {}, nil, nil
+    if PROGRESS_OUT then
+        progress_frames = progress_frames + 1
+        if progress_frames % PROGRESS_EVERY == 0 then
+            local pf = io.open(PROGRESS_OUT, "w")
+            if pf then
+                pf:write(string.format(
+                    "frame=%d room=%d bosses=%d screen=%d hp=%d\n",
+                    progress_frames, emu:read8(RS + 1), emu:read8(RS + 11),
+                    LS ~= 0 and emu:read8(LS) or -1, emu:read8(PL + 2)))
+                pf:close()
+            end
+        end
+    end
 end
 
 function periodic_state(frame)
@@ -1351,7 +1371,8 @@ function walkable(tile)
         -- screen.
         or (tile >= 40 and tile <= 54)
         or (tile >= 105 and tile <= 107)
-        or (tile >= 111 and tile <= 122)
+        -- note plates, the pressed switch and a dormant spawn source (#1337)
+        or (tile >= 111 and tile <= 123)
 end
 
 -- Strategic routes avoid known floor hazards when a safe lane exists. Pixel
@@ -3994,11 +4015,23 @@ function prism_toggle_step(room, px, py, frame)
                     "BOTPRISM f=%d room=%d pos=%d,%d off-grid cands=%d",
                     frame, room, px, py, #cands))
             end
+            -- #1390: walk back in only toward a cell the model has work
+            -- from (a strike or move plan, or a goal cell). A cell whose
+            -- plan is empty yields at once on arrival, so pulling the hero
+            -- there made the off-grid step and the combat chase take turns,
+            -- UP then DOWN across the model's edge, for 8,900 frames while a
+            -- Bomber walked the court (vespine-mirror hold 11, room 83).
+            local useful = false
             for i = 1, math.min(6, #cands) do
-                local key = exact_body_goal_step(px, py,
-                    cands[i][1] * 8, cands[i][2] * 8)
-                if key ~= nil and key ~= 0 then return key end
+                local gx, gy = cands[i][1], cands[i][2]
+                if prism_plan(grid, gx, gy, c)
+                    or grid[(gy + 1) * 20 + gx + 1] == "g" then
+                    useful = true
+                    local key = exact_body_goal_step(px, py, gx * 8, gy * 8)
+                    if key ~= nil and key ~= 0 then return key end
+                end
             end
+            if not useful then return nil end
             return body_goal_step(px, py, 8, 8)
         end
         sx, sy = best[1], best[2]
@@ -4372,6 +4405,18 @@ function recovery_unpin_keys(keys, px, py, aim, frame, room, target, mp)
     return cover_recovery_step(px, py, aim, math.floor(frame / 30))
 end
 
+-- body_goal_step answers 0 both at its goal and when no step leads there.
+-- A seam goal can sit under room furniture: Void Sanctum room 206 put a
+-- spike wheel's hub pillar on (72,136), so the route was 0 every frame and
+-- Picsean stood still for 46k frames, never reaching the no-damage
+-- recovery the seam branch sits in front of (#1424). Short of the goal, a
+-- 0 hands the chase back (nil) to the ordinary pursuit.
+function wide_court_seam_goal(px, py, goal_x, goal_y)
+    local step = body_goal_step(px, py, goal_x, goal_y)
+    if step == 0 and (px ~= goal_x or py ~= goal_y) then return nil end
+    return step
+end
+
 -- A scrolling court can put a moving target on the opposite side of the
 -- former viewport band. Commit to the authored cardinal cross while crossing
 -- that band so a continuously replanned chase does not oscillate between
@@ -4385,10 +4430,10 @@ function wide_court_seam_step(px, py, ex, ey)
     -- hero does, never closed (Sauran stage-4 court hold 13, 6,305 frames,
     -- #929).
     if py < 128 and ey >= 128 then
-        return body_goal_step(px, py, 72, 136)
+        return wide_court_seam_goal(px, py, 72, 136)
     end
     if py > 120 and ey <= 120 then
-        return body_goal_step(px, py, 72, 112)
+        return wide_court_seam_goal(px, py, 72, 112)
     end
     -- The guaranteed east/west seam is the northern y=56..60 cross. Once
     -- both bodies are in the southern extension, forcing the hero back to
@@ -4396,12 +4441,107 @@ function wide_court_seam_step(px, py, ex, ey)
     -- a north/south loop. Let the full-field body BFS use the southern ruin
     -- openings there; reserve this canonical seam for two northern bodies.
     if py <= 120 and ey <= 120 and px <= 136 and ex >= 152 then
-        return body_goal_step(px, py, 160, 56)
+        return wide_court_seam_goal(px, py, 160, 56)
     end
     if py <= 120 and ey <= 120 and px >= 152 and ex <= 144 then
-        return body_goal_step(px, py, 136, 56)
+        return wide_court_seam_goal(px, py, 136, 56)
     end
     return nil
+end
+
+-- #1412: the Void Halo (kind 31, enemy_spinner.c) stops to fire. For 16
+-- ticks it flashes (ai_data[1] counts 16..1), then for 64 ticks
+-- (ai_data[4] > 0) it stands still and sends one shot every 8 ticks along
+-- one of the eight compass rays through its centre, turning one ray per
+-- shot. Each shot lives 110 ticks, so the rays stay live well after the
+-- volley ends and the Halo walks on. halo_watch keeps the volley's origin
+-- until its last shot is gone: a hero off all eight of its rays cannot be
+-- hit by it.
+halo_watch = nil
+HALO_CLEAR = 3   -- px of clearance the hero keeps from a live ray
+function halo_firing(target)
+    if EN == 0 or target.slot == nil then return false end
+    local p = EN + target.slot * 28
+    local volley, clock = emu:read8(p + 21), emu:read8(p + 18)
+    return volley > 0 or (clock > 0 and clock <= 16)
+end
+
+-- The origin whose rays are live this frame, or nil.
+function halo_danger(target, room, frame)
+    if EN == 0 or target.slot == nil then return nil end
+    local p = EN + target.slot * 28
+    local volley, clock = emu:read8(p + 21), emu:read8(p + 18)
+    if volley > 0 or (clock > 0 and clock <= 16) then
+        local left = volley > 0 and volley or (clock + 64)
+        halo_watch = {room=room, slot=target.slot, x=target.x, y=target.y,
+            until_frame=frame + left + 116}
+    end
+    local w = halo_watch
+    if w == nil or w.room ~= room or w.slot ~= target.slot
+        or frame >= w.until_frame then
+        return nil
+    end
+    return w
+end
+
+function halo_ray_gap(hx, hy, ex, ey)
+    -- Clearance, in pixels, between the hero's 6x6 hurtbox (x+5..x+11,
+    -- y+9..y+15) and the nearest of the eight rays a 6x6 shot sweeps from
+    -- (ex+6, ey+6): a cardinal ray touches the hurtbox inside 6 px of its
+    -- line, a diagonal one while |dx| and |dy| differ by under 12. A shot
+    -- dies after 110 one-pixel ticks, so a hero past that is clear.
+    local ax = math.abs((hx + 8) - (ex + 9))
+    local ay = math.abs((hy + 12) - (ey + 9))
+    if math.max(ax, ay) > 118 then return 99 end
+    return math.min(ax - 6, ay - 6, math.abs(ax - ay) - 12)
+end
+
+function halo_off_ray_step(px, py, ex, ey)
+    local here = halo_ray_gap(px, py, ex, ey)
+    if here >= HALO_CLEAR then return 0 end
+    local best, best_gap = 0, here
+    for d = 1, 4 do
+        local key = CARD_KEYS[d]
+        if can_step(px, py, key) then
+            local gap = halo_ray_gap(px + CARD_DX[d] * 2, py + CARD_DY[d] * 2,
+                ex, ey)
+            -- Keep some distance as well: point-blank, the rays are close.
+            local far = math.abs(px + CARD_DX[d] - ex)
+                + math.abs(py + CARD_DY[d] - ey)
+            if gap > best_gap or (gap == best_gap and best ~= 0 and far > 40) then
+                best, best_gap = key, gap
+            end
+        end
+    end
+    return best
+end
+
+-- #1412: true while a steering rule is not moving the hero. Only consulted
+-- on frames the rule would steer, so a rule that keeps moving makes exactly
+-- the calls it made before. `limit` frames with under 12 px of travel bench
+-- the rule for 600 frames in that room, so the next branch can take over.
+stall_watches = {}
+function pos_stalled(name, limit, room, px, py, frame)
+    local w = stall_watches[name]
+    if w == nil or w.room ~= room or frame - w.last > 30 then
+        local blocked = (w ~= nil and w.room == room) and w.blocked or -1
+        w = {room=room, x=px, y=py, since=frame, last=frame, blocked=blocked}
+        stall_watches[name] = w
+    end
+    w.last = frame
+    if frame < w.blocked then return true end
+    if math.abs(px - w.x) + math.abs(py - w.y) > 12 then
+        w.x, w.y, w.since = px, py, frame
+    end
+    if frame - w.since >= limit then
+        w.blocked, w.since, w.x, w.y = frame + 600, frame + 600, px, py
+        if DEBUG then
+            debug_log(string.format("BOTSTALLBENCH f=%d rule=%s room=%d pos=%d,%d",
+                frame, name, room, px, py))
+        end
+        return true
+    end
+    return false
 end
 
 function fold_star_pixel_step(room, px, py, ex, ey, fallback, max_range)
@@ -6824,6 +6964,41 @@ while frames < LIMIT do
                 keys = KEY_A + target_step(px, py, target.x, target.y, aim,
                     routed_reach)
             end
+        elseif target.kind == 31 and CLASS == 3 and EASY
+            and not pos_stalled("halo", 600, room, px, py, frames) then
+            -- #1412: see halo_firing. The generic chase walked Picsean along
+            -- the Halo's rays into every volley. Easy only: on Normal and
+            -- above enemy_pattern_emit fires boss wave shots, not the
+            -- straight one-pixel rays halo_ray_gap models.
+            local origin = halo_danger(target, room, frames)
+            if origin ~= nil and halo_ray_gap(px, py, origin.x, origin.y) < HALO_CLEAR then
+                keys = halo_off_ray_step(px, py, origin.x, origin.y)
+            elseif active_charge == 0 and mp >= 2
+                and projectile_lane_clear(px, py, target.x, target.y, aim) then
+                keys = KEY_B + aim
+            else
+                local halo_step, halo_ready = fold_star_pixel_step(
+                    room, px, py, target.x, target.y, aim, 88)
+                if origin ~= nil and halo_step ~= 0 then
+                    -- Live rays: no step that lands back on one.
+                    local sx = ((halo_step & KEY_RIGHT) ~= 0 and 2 or 0)
+                        - ((halo_step & KEY_LEFT) ~= 0 and 2 or 0)
+                    local sy = ((halo_step & KEY_DOWN) ~= 0 and 2 or 0)
+                        - ((halo_step & KEY_UP) ~= 0 and 2 or 0)
+                    if halo_ray_gap(px + sx, py + sy, origin.x, origin.y) < HALO_CLEAR then
+                        halo_step = 0
+                    end
+                end
+                keys = halo_ready and (KEY_A + halo_step) or halo_step
+            end
+            if DEBUG and frames % 60 == 0 then
+                debug_log(string.format(
+                    "BOTHALO f=%d room=%d pos=%d,%d halo=%d,%d firing=%d live=%d gap=%d keys=%02X",
+                    frames, room, px, py, target.x, target.y,
+                    halo_firing(target) and 1 or 0, origin ~= nil and 1 or 0,
+                    origin ~= nil and halo_ray_gap(px, py, origin.x, origin.y)
+                        or halo_ray_gap(px, py, target.x, target.y), keys))
+            end
         elseif target.kind == 18 or target.kind == 30 then
             -- Echo Guards and Shard Crabs are bait-and-punish enemies. Route
             -- to a close physical shot lane so the first A can raise the
@@ -7084,8 +7259,16 @@ while frames < LIMIT do
         -- at the seam band: recovery walked north to the opening it found,
         -- the seam sent the hero back south, and Wolfkin shuttled a few
         -- pixels at x=72 for 86k frames (stage 1 room 4, run 3).
+        -- #1412: the seam is a fixed cross, and not every 248px court keeps
+        -- it open. In Void Sanctum room 200 a pillar mass sits on x=72 below
+        -- the band, so the seam step could not move the hero, and as it runs
+        -- before the stall check below, that recovery never armed: Picsean
+        -- stood still at (73,112) for 5,600 frames while a wedged Void Halo's
+        -- sweeps wore it down. A seam that has not moved the hero 12 px in
+        -- three seconds stands down for ten, so the recovery can take over.
         elseif QUINTRA_ARENA_H > 136 and flank_timer == 0
-            and wide_court_seam_step(px, py, target.x, target.y) ~= nil then
+            and wide_court_seam_step(px, py, target.x, target.y) ~= nil
+            and not pos_stalled("seam", 180, room, px, py, frames) then
             -- Large dungeon courts have a guaranteed cardinal cross between
             -- their streamed halves. A walker can roam through that seam and
             -- settle behind the district wall; local firing-lane searches

@@ -40,8 +40,16 @@
 // window this takes average-tier Normal timeouts under 10%; neither change
 // alone does.
 #define COLOSSUS_HP_STAGES 9
+// #1369 (Normal, average tier, balance_arena 16 seeds a hero): the stage-7
+// Sun Golem keeps its full 230 HP (was 40%: 92 HP fell in ~1,000 frames
+// for 1.2% deaths) and the stage-9 Void Lord 25% (was 20: 44 -> 55 HP;
+// 52.5% -> 68.8% deaths, above stages 6-7). Easy keeps the old shares
+// below, so Easy stays the easier mode and its contracts keep their fights;
+// Boss Rush keeps them too (its own shares, #840, were tuned on 92 and 44).
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 32, 24,  75, 45, 40,  40, 45, 20 };
+    40, 36, 24,  75, 45, 40,  100, 45, 25 };   // #1467: Briar Crown 36
+#define EASY_SUN_GOLEM_HP_PCT 40
+#define EASY_VOID_LORD_HP_PCT 20
 
 u8 procgen_current_room_is_boss;
 u8 procgen_current_room_is_large;
@@ -1495,12 +1503,20 @@ void procgen_generate_room_body(void) BANKED {
                     if (entities[idx].hp > hp_cap) entities[idx].hp = hp_cap;
                     // #579/#661/#202: each Colossus keeps its stage's share
                     // of that HP (stages 1-3: 220/240/240 -> 88/76/57;
-                    // 7-9: 230/150/220 -> 92/67/44), on Easy too so Easy
-                    // stays the easier mode. Post-win descent stages (>= 9)
-                    // keep the full cap.
-                    if (stage < COLOSSUS_HP_STAGES)
+                    // 7-9 on Normal: 230/150/220 -> 230/67/55, #1369), on
+                    // Easy too so Easy stays the easier mode. Post-win
+                    // descent stages (>= 9) keep the full cap.
+                    if (stage < COLOSSUS_HP_STAGES) {
+                        u8 pct = normal_colossus_hp_pct[stage];
+                        // #1369: Normal campaign only. Easy and Boss Rush
+                        // (whose shares were tuned on 92/44) keep the old.
+                        if (RUN_IS_EASY() || rush_active) {
+                            if (stage == 6) pct = EASY_SUN_GOLEM_HP_PCT;
+                            else if (stage == 8) pct = EASY_VOID_LORD_HP_PCT;
+                        }
                         entities[idx].hp = (u8)((u16)entities[idx].hp
-                            * normal_colossus_hp_pct[stage] / 100);
+                            * pct / 100);
+                    }
                     if (rush_active)   // #757: Boss Rush HP share
                         entities[idx].hp = rush_colossus_hp(stage, entities[idx].hp);
                     entities[idx].damage = (u8)(entities[idx].damage

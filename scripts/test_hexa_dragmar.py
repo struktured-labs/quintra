@@ -21,8 +21,19 @@ RUN_REAPER = 1 << 2
 RUN_HEXA = 1 << 4
 COMPANION_DISCOVERED = 0x80
 IDLE, TELEGRAPH, ACTIVE, RECOVERY = 0, 1, 2, 3
-HEXA_BG_TILE = 40
-HEXA_BG_LAST = 55
+ENT_FX = 4
+WOLF = (36, 36)   # the Wolfkin head's centre (HEXA31_LIMB_X/Y, limb 0)
+
+
+def _pose_xy():
+    """Every cell any head's pose rewrites (render/hexa_sanctum_art.c)."""
+    art = (ROOT / "src/render/hexa_sanctum_art.c").read_text()
+    body = re.search(r"\bhexa31_pose_cells\[\d+\] = \{([^}]*)\}", art).group(1)
+    cells = [int(v, 0) for v in body.replace("\n", " ").split(",") if v.strip()]
+    return {(cells[i], cells[i + 1]) for i in range(0, len(cells), 4)}
+
+
+POSE_XY = _pose_xy()
 
 
 def addr(name):
@@ -49,6 +60,37 @@ WORLD_W = addr("_room_world_width")
 WORLD_H = addr("_room_world_height")
 CAM_X = addr("_room_camera_x")
 CAM_Y = addr("_room_camera_y")
+# #1300 step 4: the fight rules (enemy_hexa.c, hexa_boss.h).
+HEART = addr("_hexa_heart_open")
+OWED = addr("_hexa_brood_owed")
+UNSPAWNED = addr("_hexa_brood_unspawned")
+BROOD_SLOT = addr("_hexa_brood_slot")
+FIGHT_MAX = addr("_hexa_fight_max")
+_HB = (ROOT / "src/game/hexa_boss.h").read_text()
+_EH = (ROOT / "src/game/enemy_hexa.c").read_text()
+
+
+def _define(name):
+    return int(re.search(rf"#define {name}\s+(\d+)", _HB).group(1))
+
+
+def _table(name):
+    body = re.search(rf"\b{name}\[5\] = \{{([^}}]*)\}}", _EH).group(1)
+    return [v.strip() for v in body.split(",")]
+
+
+QUOTA = [_define(f"HEXA_QUOTA_{i}") for i in range(3)]
+UNIT = _define("HEXA_BROOD_UNIT")
+HEART_HP = _define("HEXA_HEART_HP")
+CAP = _define("HEXA_BROOD_CAP")
+_ENH = (ROOT / "src/generated/enemies.h").read_text()
+BROOD_EID = [int(re.search(rf"#define {n}\s+(\d+)", _ENH).group(1))
+             for n in _table("hexa_brood_eid")]
+_STATUS = re.search(r"enum \{(.*?)\}", (ROOT / "src/game/status.h").read_text(), re.S).group(1)
+QSTATUS_MUTE = [n.split("=")[0].strip() for n in _STATUS.split(",")].index("QSTATUS_MUTE")
+STATUS_KIND = addr("_enemy_status_kind")
+STATUS_TICKS = addr("_enemy_status_ticks")
+BROOD_XY = list(zip(map(int, _table("hexa_brood_x")), map(int, _table("hexa_brood_y"))))
 
 
 def press(pb, button, held=4, released=6):
@@ -158,10 +200,14 @@ def skip_to_results(pb):
 
 
 def enter_sanctum(pb):
+    # #1300 step 4: the 31x31 sanctum is painted under the veil, so wait
+    # for the room to be shown (palette_veil 0) as well as Hexa's flag.
+    veil = addr("_palette_veil")
     press(pb, "a")
-    for _ in range(120):
+    for _ in range(180):
         pb.tick()
-        if pb.memory[HEXA_ON] == 1 and pb.memory[SCREEN] == SCREEN_ROOM:
+        if (pb.memory[HEXA_ON] == 1 and pb.memory[SCREEN] == SCREEN_ROOM
+                and pb.memory[veil] == 0):
             pb.tick(8)
             return
     raise AssertionError(
@@ -241,8 +287,9 @@ def test_unlock_kill():
         assert pb.memory[core + 19] == 9, "sanctum boss is not stage 9"
         assert pb.memory[core + 20] & 1, "sanctum boss lost the giant flag"
         assert pb.memory[RS + 27] & RUN_HEXA, "sanctum bit was not set"
-        assert pb.memory[WORLD_W] == 160 and pb.memory[WORLD_H] == 128
-        assert pb.memory[CAM_X] == 0 and pb.memory[CAM_Y] == 0
+        # #1300 step 4: the 31x31-cell sanctum, the camera on the hero.
+        assert pb.memory[WORLD_W] == 248 and pb.memory[WORLD_H] == 248
+        assert pb.memory[CAM_X] <= 248 - 160 and pb.memory[CAM_Y] <= 248 - 136
         print("[hexa] PASS unlock from a real Void Lord kill, wins stay canonical")
     finally:
         pb.stop(save=False)
@@ -363,16 +410,22 @@ def test_limbs_spotlight_and_shunt():
 
 
 def boss_bbox(pb):
-    minx, miny, maxx, maxy = 999, 999, -1, -1
-    for y in range(16):
-        for x in range(20):
-            tile = pb.memory[0x9800 + y * 32 + x]
-            if HEXA_BG_TILE <= tile <= HEXA_BG_LAST:
-                minx = min(minx, x * 8)
-                miny = min(miny, y * 8)
-                maxx = max(maxx, x * 8 + 8)
-                maxy = max(maxy, y * 8 + 8)
-    return maxx - minx, maxy - miny
+    """The beast's footprint in the 31x31 sanctum map (#1300 step 4): its
+    span in cells and its share of the 961 cells. The floor is the commonest
+    (tile, attr) pair."""
+    cells = {}
+    for y in range(31):
+        for x in range(31):
+            at = 0x9800 + y * 32 + x
+            cells[(x, y)] = (pb.memory[0, at], pb.memory[1, at])
+    counts = {}
+    for c in cells.values():
+        counts[c] = counts.get(c, 0) + 1
+    floor = max(counts, key=counts.get)
+    body = [xy for xy, c in cells.items() if c != floor]
+    xs = [x for x, _ in body]
+    ys = [y for _, y in body]
+    return max(xs) - min(xs) + 1, max(ys) - min(ys) + 1, len(body) / 961
 
 
 def test_budget_and_stalls():
@@ -388,11 +441,11 @@ def test_budget_and_stalls():
             hold_safe(pb)
             pb.tick()
         pb.screen.image.save(ART / "hexa-sanctum-open.png")
-        width, height = boss_bbox(pb)
-        assert width >= 128 and height >= 96, (
-            f"carapace span is {width}x{height}, wanted at least 128x96"
+        width, height, share = boss_bbox(pb)
+        assert width >= 28 and height >= 28, (
+            f"the beast spans {width}x{height} cells, wanted at least 28x28 of 31"
         )
-        assert width / 160 >= 0.75 and height / 128 >= 0.75
+        assert share >= 0.60, f"the beast fills {share:.0%} of the sanctum, wanted 60%"
         peak_shots = 0
         worst_scan = 0
         shot = False
@@ -417,13 +470,14 @@ def test_budget_and_stalls():
             assert len(live) <= 40, f"frame {frame} used {len(live)} sprites"
             for i in range(4):
                 assert sprites[i][0] not in (0,), f"player sprite {i} hidden"
-            limb = sprites[4:24]
-            assert all(s[0] != 0 for s in limb), f"limb OAM vacated on frame {frame}"
-            tops = [s[0] - 16 for s in limb]
-            for scan in range(128):
+            # The limbs are BG art (#1300 step 4): OAM 4..23 holds only the
+            # cue arrows (tile 255) or parked cells.
+            stray = [s for s in sprites[4:24] if s[0] and s[2] != 255]
+            assert not stray, f"limb-like OBJ cells on frame {frame}: {stray[:3]}"
+            tops = [s[0] - 16 for s in sprites if s[0]]
+            for scan in range(144):
                 n = sum(1 for top in tops if top <= scan < top + 8)
                 worst_scan = max(worst_scan, n)
-                assert n <= 6, f"scanline {scan} held {n} limb sprites"
             shots = 0
             for i in range(32):
                 base = EN + i * ENTITY
@@ -438,10 +492,11 @@ def test_budget_and_stalls():
         assert presented >= 520, f"only {presented} frames finished a draw"
         assert stall <= 4, f"phase 0 stalled for {stall} frames"
         assert shot and peak_shots >= 1, "limbs never produced a hostile shot"
-        # Densest phase: quarter HP, every limb still running.
-        core = EN + pb.memory[HEXA_CORE] * ENTITY
-        pb.memory[core + 14] = 40
-        pb.memory[core + 23] = 255
+        # Densest phase: phase 3 (hexa_phase 2), reached the real way, by
+        # clearing phase 2's broods (written: none owed), then left to run
+        # so the spotlight summons up to the cap of live broods.
+        clear_to_phase(pb, 2)
+        peak_broods = 0
         previous = pb.memory[CLOCK]
         updates = longest = streak = 0
         phase_shots = 0
@@ -460,15 +515,17 @@ def test_budget_and_stalls():
                 if (pb.memory[base + 1] & 1) and pb.memory[base] == 1 and not (pb.memory[base + 1] & 0x10):
                     shots += 1
             phase_shots = max(phase_shots, shots)
+            peak_broods = max(peak_broods, live_broods(pb))
         pb.screen.image.save(ART / "hexa-phase2.png")
-        assert pb.memory[PHASE] == 2, f"quarter HP did not reach phase 2 ({pb.memory[PHASE]})"
+        assert pb.memory[PHASE] == 2, f"clearing phase 2 did not reach phase 3 ({pb.memory[PHASE]})"
+        assert peak_broods == CAP, f"phase 3 peaked at {peak_broods} live broods, wanted {CAP}"
         assert updates >= 480, f"phase 2 updated only {updates}/600 frames"
         assert longest <= 8, f"phase 2 stalled for {longest} frames"
         print(
             "[hexa] PASS footprint "
-            f"{width}x{height} scanline {worst_scan} "
+            f"{width}x{height} cells ({share:.0%}) busiest scanline {worst_scan} "
             f"phase0-peak-shots {peak_shots} phase0-stall {stall} "
-            f"phase2-peak-shots {phase_shots} longest-stall {longest} "
+            f"phase2-peak-shots {phase_shots} broods {peak_broods} longest-stall {longest} "
             f"updates {updates}/600"
         )
         return peak_shots, phase_shots, longest, updates
@@ -476,37 +533,568 @@ def test_budget_and_stalls():
         pb.stop(save=False)
 
 
+def live_broods(pb):
+    return sum(1 for k in range(CAP) if pb.memory[BROOD_SLOT + k] != 0xFF)
+
+
+def live_enemies(pb):
+    """Every live enemy but the core: in the sanctum, those are the broods."""
+    core = pb.memory[HEXA_CORE]
+    return sum(1 for i in range(32) if i != core
+               and (pb.memory[EN + i * ENTITY + 1] & 1)
+               and pb.memory[EN + i * ENTITY] == 2)
+
+
+def plant_shot(pb, x, y, dmg=255):
+    """A player shot (8x8, one pierce) at world (x, y); its slot or None."""
+    for i in range(32):
+        base = EN + i * ENTITY
+        if pb.memory[base + 1] & 1:
+            continue
+        for off in range(ENTITY):
+            pb.memory[base + off] = 0
+        pb.memory[base] = 1
+        pb.memory[base + 1] = 0x13
+        pb.memory[base + 3] = x & 0xFF
+        pb.memory[base + 4] = (x >> 8) & 0xFF
+        pb.memory[base + 7] = y & 0xFF
+        pb.memory[base + 8] = (y >> 8) & 0xFF
+        pb.memory[base + 14] = 1
+        pb.memory[base + 16] = 30
+        pb.memory[base + 25] = 0xFF
+        pb.memory[base + 26] = dmg
+        return i
+    return None
+
+
+def clear_to_phase(pb, phase):
+    """Reach hexa_phase `phase` (1, 2) the real way: the phase before owes
+    no more broods, so the next boss tick recoils into it. 3 opens the heart."""
+    pb.memory[PHASE] = phase - 1
+    pb.memory[UNSPAWNED] = 0
+    pb.memory[OWED] = 0
+    # The broods still alive leave with their phase (so a later prune can't
+    # cut the new phase's count). Their slots go back to the table.
+    for k in range(CAP):
+        slot = pb.memory[BROOD_SLOT + k]
+        if slot != 0xFF:
+            pb.memory[EN + slot * ENTITY + 1] = 0
+            pb.memory[BROOD_SLOT + k] = 0xFF
+
+
+def bar_expected(pb):
+    later = sum(QUOTA[pb.memory[PHASE] + 1:])
+    return HEART_HP + (pb.memory[OWED] + later) * UNIT
+
+
+def test_fight_rules():
+    """#1300 step 4: limbs are no targets, each limb summons its brood at
+    its point, at most CAP live, a phase's clear advances it, phase 3's
+    opens the heart, and the bar is the fight's remaining foreground."""
+    pb = qualified_sanctum()
+    try:
+        core = EN + pb.memory[HEXA_CORE] * ENTITY
+        total = HEART_HP + sum(QUOTA) * UNIT
+        assert pb.memory[FIGHT_MAX] == total and pb.memory[core + 23] == total, (
+            f"bar max {pb.memory[FIGHT_MAX]}/{pb.memory[core + 23]} != {total}")
+        assert pb.memory[core + 14] == total, f"core HP {pb.memory[core + 14]} != {total}"
+        assert pb.memory[HEART] == 0 and pb.memory[OWED] == QUOTA[0]
+        # A killing shot on every limb's centre passes over it: the shot
+        # is not spent and the core does not move.
+        planted = []
+        for i in range(5):
+            cx, cy = art_xy(i)
+            slot = plant_shot(pb, cx - 4, cy - 4)
+            assert slot is not None
+            planted.append(slot)
+        for _ in range(3):
+            hold_safe(pb)
+            pb.tick()
+        spent = [i for i, slot in enumerate(planted)
+                 if not (pb.memory[EN + slot * ENTITY + 1] & 1)]
+        assert not spent, f"limbs {spent} took a shot"
+        for _ in range(17):
+            hold_safe(pb)
+            pb.tick()
+        assert pb.memory[core + 14] == total, (
+            f"a limb hit moved the core to {pb.memory[core + 14]}")
+        assert pb.memory[SCREEN] == SCREEN_ROOM
+        # Play the broods out: each live brood takes a killing shot. Check
+        # every frame: the cap, each brood's type and summoning point, the
+        # bar, and the phase advancing only on a clear.
+        seen_limbs = set()
+        known = {}
+        phases = [0]
+        kills = 0
+        spawns = 0
+        core_slot = pb.memory[HEXA_CORE]
+        HOLD = 1500
+        # About 310 frames a brood once the shooting starts (9000 frames for
+        # 24 broods before #1300 step 7); the quotas set the length.
+        for frame in range(HOLD + 320 * sum(QUOTA)):
+            hold_safe(pb)
+            # A Hex ring can Mute the closed core; the limbs still summon.
+            pb.memory[STATUS_KIND + core_slot] = QSTATUS_MUTE
+            pb.memory[STATUS_TICKS + core_slot] = 12
+            pb.tick()
+            n = live_enemies(pb)
+            assert n <= CAP and live_broods(pb) <= CAP, f"frame {frame}: {n} live broods"
+            if pb.memory[HEART]:
+                break
+            assert pb.memory[core + 14] == bar_expected(pb), (
+                f"frame {frame}: bar {pb.memory[core + 14]} != {bar_expected(pb)} "
+                f"(phase {pb.memory[PHASE]} owed {pb.memory[OWED]})")
+            if pb.memory[PHASE] != phases[-1]:
+                # The new phase's first summon may land on the same tick.
+                assert n <= 1, f"phase {pb.memory[PHASE]} began with {n} broods alive"
+                phases.append(pb.memory[PHASE])
+                assert pb.memory[OWED] == QUOTA[pb.memory[PHASE]], "new phase owes the wrong count"
+            for k in range(CAP):
+                slot = pb.memory[BROOD_SLOT + k]
+                if slot == 0xFF:
+                    continue
+                b = EN + slot * ENTITY
+                if pb.memory[b] != 2 or not (pb.memory[b + 1] & 1):
+                    # The brood died and its entity slot already holds a drop
+                    # or a shot; the boss tick's prune (which checks the type
+                    # and the enemy id) has not run yet on a lag frame.
+                    continue
+                if slot not in known:
+                    eid = pb.memory[b + 17]
+                    assert eid in BROOD_EID, f"brood slot {slot} is enemy {eid}"
+                    limb = BROOD_EID.index(eid)
+                    known[slot] = limb
+                    spawns += 1
+                    seen_limbs.add(limb)
+                    assert pb.memory[SPOT] == limb, (
+                        f"limb {limb}'s brood arrived on limb {pb.memory[SPOT]}'s turn")
+                    x = pb.memory[b + 3] | (pb.memory[b + 4] << 8)
+                    y = pb.memory[b + 7] | (pb.memory[b + 8] << 8)
+                    # It may already have taken its first step this frame.
+                    bx, by = BROOD_XY[limb]
+                    assert abs(x - bx) <= 3 and abs(y - by) <= 3, (
+                        f"limb {limb}'s brood at {(x, y)}, wanted {BROOD_XY[limb]}")
+                # Hold fire for the first HOLD frames: enough spotlight turns
+                # (one about every 240 frames) to try a summon past the cap.
+                if frame >= HOLD and frame % 6 == 0:
+                    x = pb.memory[b + 3] | (pb.memory[b + 4] << 8)
+                    y = pb.memory[b + 7] | (pb.memory[b + 8] << 8)
+                    plant_shot(pb, x + 4, y + 4)
+            if frame == HOLD:
+                assert n == CAP, f"after {HOLD} frames unshot, {n} broods live, wanted {CAP}"
+            for slot in list(known):
+                e = EN + slot * ENTITY
+                if not (pb.memory[e + 1] & 1) or pb.memory[e] != 2:
+                    del known[slot]
+                    kills += 1
+        assert live_enemies(pb) == 0, "the heart opened with broods alive"
+        pb.memory[STATUS_KIND + core_slot] = 0
+        pb.memory[STATUS_TICKS + core_slot] = 0
+        assert pb.memory[HEART] == 1, (
+            f"heart never opened (phase {pb.memory[PHASE]} owed {pb.memory[OWED]})")
+        assert phases == [0, 1, 2], f"phases ran {phases}"
+        assert spawns == sum(QUOTA), f"{spawns} broods summoned, the phases owe {sum(QUOTA)}"
+        assert seen_limbs == set(range(5)), f"only limbs {sorted(seen_limbs)} summoned"
+        assert pb.memory[core + 14] == HEART_HP, f"open heart HP {pb.memory[core + 14]}"
+        # The open heart is the target: a hit is capped at 3.
+        for _ in range(4):
+            hold_safe(pb)
+            pb.tick()
+        before = pb.memory[core + 14]
+        cx = pb.memory[core + 3] | (pb.memory[core + 4] << 8)
+        cy = pb.memory[core + 7] | (pb.memory[core + 8] << 8)
+        assert plant_shot(pb, cx + 4, cy + 4) is not None
+        for _ in range(6):
+            hold_safe(pb)
+            pb.tick()
+        took = before - pb.memory[core + 14]
+        assert took in (1, 3), f"the open heart took {took} from a 255 shot"
+        print(f"[hexa] PASS fight rules: limbs no target, {kills}+ brood kills over "
+              f"phases {phases}, all five broods, cap {CAP}, bar = foreground, "
+              f"heart opens at {HEART_HP} and takes {took}")
+    finally:
+        pb.stop(save=False)
+
+
+def art_xy(i):
+    art = (ROOT / "src/render/hexa_sanctum_art.h").read_text()
+    xs = [int(v) for v in re.search(r"HEXA31_LIMB_X\s+\{([^}]*)\}", art).group(1).split(",")]
+    ys = [int(v) for v in re.search(r"HEXA31_LIMB_Y\s+\{([^}]*)\}", art).group(1).split(",")]
+    return xs[i], ys[i]
+
+
+def test_brood_points_open_floor():
+    """Every summoning point is an open 2x2 floor patch in the sanctum map."""
+    art = (ROOT / "src/render/hexa_sanctum_art.c").read_text()
+    body = re.search(r"hexa31_map\[961\] = \{(.*?)\};", art, re.S).group(1)
+    cells = [int(v, 16) for v in re.findall(r"0x[0-9A-Fa-f]+", body)]
+    floor = max(set(cells), key=cells.count)
+    for limb, (x, y) in enumerate(BROOD_XY):
+        assert x % 8 == 0 and y % 8 == 0, f"limb {limb}'s point {(x, y)} is off grid"
+        cx, cy = x // 8, y // 8
+        patch = [cells[(cy + dy) * 31 + cx + dx] for dy in (0, 1) for dx in (0, 1)]
+        assert all(c == floor for c in patch), f"limb {limb}'s point {(x, y)} is on the body"
+    print("[hexa] PASS brood points are open floor")
+
+
+AREA_PHASE = addr("_hexa_coil_phase")
+AREA_KIND = addr("_hexa_area_kind")
+AREA_BOX = addr("_hexa_area_box")
+MIN_WARN = int(re.search(r"#define ARENA_CUE_MIN_WARN\s+(\d+)",
+                         (ROOT / "src/game/boss_arena.h").read_text()).group(1))
+SLAM_HALF = _define("HEXA_SLAM_HALF")
+TAIL_HALF = _define("HEXA_TAIL_HALF")
+TAIL_LANE = _define("HEXA_TAIL_LANE")
+AREA_NAMES = {_define(f"HEXA_AREA_{n}"): n for n in ("COIL", "SLAM", "TAIL", "SHOCK")}
+_ROT = re.search(r"area_rot\[3\]\[5\] = \{(.*?)\};", _EH, re.S).group(1)
+AREA_ROT = [[_define(t) if t.startswith("HEXA_") else None
+             for t in re.findall(r"HEXA_AREA_\w+|0xFF", row)]
+            for row in re.findall(r"\{([^{}]*)\}", _ROT)]
+HERO_PARK = (84, 152)       # HERO_START: the open pocket south-west of the heart
+
+
+def set_hero(pb, x, y):
+    for off, v in ((9, x), (11, y)):
+        pb.memory[PL + off] = v & 0xFF
+        pb.memory[PL + off + 1] = (v >> 8) & 0xFF
+
+
+def feet_cell(pb):
+    x = pb.memory[PL + 9] | pb.memory[PL + 10] << 8
+    y = pb.memory[PL + 11] | pb.memory[PL + 12] << 8
+    return ((x + 8) & 0xFF) >> 3, ((y + 12) & 0xFF) >> 3
+
+
+def bg_attr(pb, cx, cy):
+    """The attribute byte VRAM shows for sanctum cell (cx, cy) (origin 0)."""
+    return pb.memory[1, 0x9800 + cy * 32 + cx]
+
+
+HELD_HEAD = []    # a head held in its wind-up pose (test_area_attacks)
+
+
+def quiet(pb):
+    """No shot and no brood can touch the hero: only the floor can."""
+    for i in HELD_HEAD:
+        pb.memory[LIMB_STATE + i] = 1
+        pb.memory[LIMB_TIMER + i] = 200
+    for i in range(32):
+        base = EN + i * ENTITY
+        if not (pb.memory[base + 1] & 1) or i == pb.memory[HEXA_CORE]:
+            continue
+        if pb.memory[base] in (1, 2):
+            pb.memory[base + 1] = 0
+    for k in range(CAP):
+        pb.memory[BROOD_SLOT + k] = 0xFF
+
+
+def mark_cells(box):
+    x0, y0, x1, y1, g0, g1 = box
+    return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)
+            if not (g0 <= x <= g1)]
+
+
+def test_area_attacks():
+    import test_hexa_carapace as carapace
+    """#1300 step 5: area attacks run one at a time in each phase's
+    rotation. A slam marks a square on the hero's feet, the tail a band with
+    a safe lane, a shockwave lands with a ring of waves; each warns at least
+    ARENA_CUE_MIN_WARN updates on palette 4, burns only inside its mark and
+    only while hot, and leaves the floor as it found it."""
+    pb = qualified_sanctum()
+    try:
+        seen = {0: [], 1: [], 2: []}
+        hurt_checks = {"in": 0, "lane": 0, "out": 0, "warn": 0}
+        drawn_warn = []
+        cleanup = []
+        for phase in (0, 1, 2):
+            if phase:
+                clear_to_phase(pb, phase)
+                for _ in range(4):
+                    quiet(pb)
+                    hold_safe(pb)
+                    pb.tick()
+                assert pb.memory[PHASE] == phase, f"phase {pb.memory[PHASE]} != {phase}"
+            # Let any attack in flight finish, then watch a full rotation.
+            want = len([k for k in AREA_ROT[phase] if k is not None]) + 1
+            state = pb.memory[AREA_PHASE]
+            for _ in range(6000):
+                if len(seen[phase]) >= want:
+                    break
+                quiet(pb)
+                hold_safe(pb)
+                if state == 0:
+                    set_hero(pb, *HERO_PARK)
+                pb.tick()
+                new = pb.memory[AREA_PHASE]
+                if not (state == 0 and new == 1):
+                    state = new
+                    continue
+                # A new area attack has started warning.
+                state = new
+                kind = pb.memory[AREA_KIND]
+                box = [pb.memory[AREA_BOX + k] for k in range(6)]
+                fx, fy = feet_cell(pb)
+                name = AREA_NAMES[kind]
+                cells = mark_cells(box) if kind else []
+                # The tail's band crosses head 1's pose cells (rows 14-22):
+                # hold that head wound up through the sweep and its clear,
+                # so the clear must draw a posed head back, not wait for
+                # the head's next pose change.
+                HELD_HEAD[:] = [1] if kind == 2 else []
+                before = {c: None for c in cells}
+                if kind in (1, 3):
+                    assert box[2] - box[0] == 2 * SLAM_HALF and box[3] - box[1] == 2 * SLAM_HALF, f"{name} box {box}"
+                    assert (box[0] + box[2]) // 2 == fx and (box[1] + box[3]) // 2 == fy, (
+                        f"{name} box {box} not centred on the feet cell {(fx, fy)}")
+                elif kind == 2:
+                    assert box[0] == 0 and box[2] == 30, f"tail band {box} not across the sanctum"
+                    assert box[1] <= fy <= box[3] and box[3] - box[1] == 2 * TAIL_HALF, f"tail band {box}, feet row {fy}"
+                    assert box[5] - box[4] == TAIL_LANE - 1, f"tail lane {box[4:]}"
+                    cam = pb.memory[CAM_X] >> 3
+                    assert cam <= box[4] and box[5] < cam + 20, f"lane {box[4:]} out of view (cam cell {cam})"
+                # The warning: count game updates until it burns.
+                warn = 0
+                clock = pb.memory[CLOCK]
+                painted = False
+                mid_warn = None
+                while pb.memory[AREA_PHASE] == 1:
+                    quiet(pb)
+                    hold_safe(pb)
+                    pb.tick()
+                    now = pb.memory[CLOCK]
+                    warn += (now - clock) & 255
+                    clock = now
+                    if kind and not painted and all(bg_attr(pb, *c) & 7 == 4 for c in cells):
+                        painted = warn
+                        # A marked cell keeps the tile it shows (a posed head
+                        # too): its bank and flips match that tile's.
+                        bad = carapace.map_faults(pb.memory)
+                        assert not bad, f"{name} drew cells off the export: {bad[:4]}"
+                        if kind == 2:
+                            for x in range(box[4], box[5] + 1):
+                                for y in range(box[1], box[3] + 1):
+                                    assert bg_attr(pb, x, y) & 7 != 4, f"tail lane cell {(x, y)} is marked"
+                    if kind and mid_warn is None and warn > 12:
+                        # Standing in the mark while it only warns: no hurt.
+                        mid_warn = True
+                        hp = pb.memory[PL + 2]
+                        set_hero(pb, cells[len(cells) // 2][0] * 8 - 8 + 4, cells[len(cells) // 2][1] * 8 - 12 + 4)
+                        for _ in range(4):
+                            quiet(pb)
+                            pb.memory[PL + 15] = 0
+                            pb.tick()
+                        assert pb.memory[PL + 2] == hp, f"{name} hurt while only warning"
+                        hurt_checks["warn"] += 1
+                        hold_safe(pb)
+                        set_hero(pb, *HERO_PARK)
+                assert warn >= MIN_WARN, f"{name} warned only {warn} updates (< {MIN_WARN})"
+                if kind:
+                    # The warning as drawn: from the last cell turning.
+                    assert painted is not False and warn - painted >= MIN_WARN, (
+                        f"{name} was fully drawn only {warn - painted if painted is not False else 0} "
+                        f"updates before it burned (< {MIN_WARN})")
+                    drawn_warn.append(warn - painted)
+                landed = sum(1 for i in range(32)
+                             if (pb.memory[EN + i * ENTITY + 1] & 1) and pb.memory[EN + i * ENTITY] == 1
+                             and pb.memory[EN + i * ENTITY + 22] & 0x87 == 0x85)
+                if kind == 3:
+                    assert landed >= 6, f"the shockwave threw only {landed} waves"
+                if kind:
+                    # Burning: the mark hurts, the lane does not.
+                    for _ in range(6):
+                        hold_safe(pb)
+                        pb.tick()
+                    target = cells[len(cells) // 2]
+                    tries = [("in", target)]
+                    if kind in (1, 3):
+                        # Just past the box's right edge (or left, at the wall).
+                        ox = box[2] + 1 if box[2] < 30 else box[0] - 1
+                        tries.append(("out", (ox, (box[1] + box[3]) // 2)))
+                    if kind == 2:
+                        tries.append(("lane", (box[4] + 1, box[1] + TAIL_HALF)))
+                    for label, (cx, cy) in tries:
+                        if pb.memory[AREA_PHASE] != 2:
+                            break
+                        pb.memory[PL + 2] = pb.memory[PL + 1]
+                        hp = pb.memory[PL + 2]
+                        set_hero(pb, cx * 8 - 8 + 4, cy * 8 - 12 + 4)
+                        for _ in range(4):
+                            quiet(pb)
+                            pb.memory[PL + 15] = 0
+                            set_hero(pb, cx * 8 - 8 + 4, cy * 8 - 12 + 4)
+                            pb.tick()
+                        dropped = pb.memory[PL + 2] < hp
+                        assert dropped == (label == "in"), (
+                            f"{name} at cell {(cx, cy)} ({label}): hp {hp} -> {pb.memory[PL + 2]}")
+                        hurt_checks[label] += 1
+                        hold_safe(pb)
+                        set_hero(pb, *HERO_PARK)
+                # The floor goes back as it was.
+                for _ in range(400):
+                    if pb.memory[AREA_PHASE] == 0:
+                        break
+                    quiet(pb)
+                    hold_safe(pb)
+                    pb.tick()
+                left = cells
+                for t in range(60):
+                    left = [c for c in left if bg_attr(pb, *c) & 7 == 4]
+                    if not left:
+                        break
+                    quiet(pb)
+                    hold_safe(pb)
+                    pb.tick()
+                assert not left, f"{name} cells {left[:4]} still marked 60 frames after it ended"
+                # Posed heads the clear wrote over are drawn again at once
+                # (a head's own next pose change would hide a miss: ~100 frames).
+                for t2 in range(24):
+                    bad = carapace.map_faults(pb.memory)
+                    if not bad:
+                        break
+                    quiet(pb)
+                    hold_safe(pb)
+                    pb.tick()
+                assert not bad, f"{name} left cells off the export 24 frames after it ended: {bad[:4]}"
+                if HELD_HEAD:
+                    pb.memory[LIMB_TIMER + 1] = 1
+                    HELD_HEAD[:] = []
+                cleanup.append(t + t2)
+                seen[phase].append(name)
+                state = pb.memory[AREA_PHASE]
+            rot = [AREA_NAMES[k] for k in AREA_ROT[phase] if k is not None]
+            got = seen[phase]
+            assert len(got) >= len(rot), f"phase {phase}: only {got}"
+            # One full rotation appears in order, from wherever it started.
+            joined = ",".join(got)
+            assert any(",".join((rot * 3)[i:i + len(rot)]) in joined for i in range(len(rot))), (
+                f"phase {phase}: {got} does not follow {rot}")
+        assert (hurt_checks["in"] >= 4 and hurt_checks["lane"] >= 1 and hurt_checks["out"] >= 3
+                and hurt_checks["warn"] >= 4), hurt_checks
+        print(f"[hexa] PASS area attacks: {seen}, checks {hurt_checks}, drawn warnings {drawn_warn}, cleanup frames {cleanup}")
+    finally:
+        pb.stop(save=False)
+
+
+BREATH = addr("_hexa_limb_breath")
+BREATH_SHOTS = _define("HEXA_BREATH_SHOTS")
+
+
+def hostile_shots(pb):
+    out = []
+    for i in range(32):
+        base = EN + i * ENTITY
+        if (pb.memory[base + 1] & 1) and pb.memory[base] == 1 and not (pb.memory[base + 1] & 0x10):
+            out.append(i)
+    return out
+
+
+def busiest_line(pb):
+    tops = [s[0] - 16 for s in oam_sprites(pb) if s[0]]
+    return max((sum(1 for t in tops if t <= scan < t + 8) for scan in range(144)), default=0)
+
+
+def shot_keys(pb, shots):
+    return {(k, pb.memory[EN + k * ENTITY + 17], pb.memory[EN + k * ENTITY + 22]) for k in shots}
+
+
+def test_breath_sweep():
+    """#1300 step 5: no head breathes in phase 1; from phase 2 the spotlit
+    head's strong attack is a breath, a stream of bolts sweeping across its
+    aim one angle step at a time, and the hostile shots stay within the
+    engine's cap and the 10-a-line sprite limit all the while."""
+    pb = qualified_sanctum()
+    try:
+        for _ in range(1500):
+            hold_safe(pb)
+            pb.tick()
+            assert not any(pb.memory[BREATH + i] for i in range(5)), "a head breathed in phase 1"
+        clear_to_phase(pb, 1)
+        breaths = []
+        peak_shots = peak_line = 0
+        watching = None
+        angles = []
+        known = set()
+        for _ in range(6000):
+            hold_safe(pb)
+            pb.tick()
+            shots = hostile_shots(pb)
+            peak_shots = max(peak_shots, len(shots))
+            peak_line = max(peak_line, busiest_line(pb))
+            if watching is None:
+                for i in range(5):
+                    if pb.memory[BREATH + i]:
+                        assert i != 1, "Sauran's head breathed (its strong attack is a guard)"
+                        assert pb.memory[SPOT] == i, f"head {i} breathed out of the spotlight"
+                        watching, angles = i, []
+                        known = shot_keys(pb, shots)
+                        break
+                continue
+            # A shot is its slot, angle (ai_data[0]) and limb tag (ai_data[5]):
+            # a slot freed and taken again in one tick by the next bolt holds
+            # the next angle, or another head's tag if the angles happen to match.
+            now = shot_keys(pb, shots)
+            for key in now - known:
+                base = EN + key[0] * ENTITY
+                if pb.memory[base + 22] & 0x87 == 0x80 | watching:
+                    angles.append(pb.memory[base + 17])
+            known = now
+            if not pb.memory[BREATH + watching]:
+                breaths.append((watching, angles))
+                watching = None
+                if len(breaths) >= 3:
+                    break
+        assert len(breaths) >= 2, f"only {len(breaths)} breaths in phase 2"
+        for head, got in breaths:
+            assert len(got) == BREATH_SHOTS, f"head {head} breathed {len(got)} bolts, not {BREATH_SHOTS}: {got}"
+            steps = [(b - a) & 31 for a, b in zip(got, got[1:])]
+            assert all(st == 1 for st in steps), f"head {head}'s breath does not sweep one step a bolt: {got}"
+        assert peak_shots <= 12, f"{peak_shots} hostile shots at once"
+        assert peak_line <= 10, f"{peak_line} sprites on one line"
+        print(f"[hexa] PASS breath sweep: {[(h, len(a)) for h, a in breaths]}, "
+              f"peak shots {peak_shots}, busiest line {peak_line}")
+    finally:
+        pb.stop(save=False)
+
+
 def test_palette_and_audio():
     pb = qualified_sanctum()
     try:
-        floor = []
-        for offset in range(8):
+        # The spotlight (#1300 step 4): the limbs are BG art, so the spotlit
+        # head glints (sparkle FX around it) and nothing is recoloured.
+        bg = []
+        for offset in range(56):
             pb.memory[0xFF68] = offset
-            floor.append(pb.memory[0xFF69])
+            bg.append(pb.memory[0xFF69])
+        attrs = bytes(pb.memory[1, 0x9800 + i] for i in range(32 * 31))
         pb.memory[SPOT] = 0
         pb.memory[SPOT_T] = 120
-        hold_safe(pb)
-        pb.tick(2)
+        near = 0
+        for _ in range(48):
+            hold_safe(pb)
+            pb.tick()
+            for i in range(32):
+                base = EN + i * ENTITY
+                if pb.memory[base] == ENT_FX and pb.memory[base + 1] & 1:
+                    x, y = pb.memory[base + 3], pb.memory[base + 7]
+                    if abs(x - WOLF[0]) <= 20 and abs(y - WOLF[1]) <= 20:
+                        near += 1
         assert pb.memory[SPOT] == 0
-        # Wolfkin socket is the 4x4 at tile (3, 8). Others stay palette 5.
-        def attr(x, y):
-            return pb.memory[1, 0x9800 + y * 32 + x] & 7
-        for y in range(8, 12):
-            for x in range(3, 7):
-                assert attr(x, y) == 6, f"wolfkin socket {(x, y)} pal {attr(x, y)}"
-        for origin in ((13, 8), (2, 3), (14, 3), (8, 1)):
-            assert attr(*origin) == 5, f"socket {origin} was not downplayed"
-        assert attr(1, 8) != 6, "spotlight recolored the floor lane"
+        assert near, "the spotlit Wolfkin head never sparkled"
         after = []
-        for offset in range(8):
+        for offset in range(56):
             pb.memory[0xFF68] = offset
             after.append(pb.memory[0xFF69])
-        assert tuple(after) == tuple(floor), "spotlight rewrote BG palette 0"
-        sprites = oam_sprites(pb)
-        wolf = [s[3] & 7 for s in sprites[4:8]]
-        others = [s[3] & 7 for s in sprites[8:24]]
-        assert wolf == [6, 6, 6, 6], f"wolfkin OBJ pal {wolf}"
-        assert all(p == 5 for p in others), f"other limbs left palette 5: {others}"
+        # Slot 4 (bytes 32..39) is the coil palette, which a wave may flash.
+        assert after[:32] == bg[:32] and after[40:] == bg[40:], \
+            "the spotlight rewrote a BG palette"
+        # Cells whose palette changed, other than coil cells (palette 4) and
+        # the heads' pose cells (a pose swap brings its own palette).
+        changed = sum(1 for i in range(32 * 31)
+                      if (pb.memory[1, 0x9800 + i] ^ attrs[i]) & 0x07
+                      and 4 not in (pb.memory[1, 0x9800 + i] & 7, attrs[i] & 7)
+                      and (i % 32, i // 32) not in POSE_XY)
+        assert changed == 0, f"the spotlight recoloured {changed} cells"
         for _ in range(300):
             hold_safe(pb)
             pb.tick()
@@ -518,7 +1106,8 @@ def test_palette_and_audio():
         assert pb.memory[CH1] > 0 and pb.memory[CH4] > 0, (
             f"expected CH1/CH4 cues, got {pb.memory[CH1]}/{pb.memory[CH4]}"
         )
-        print("[hexa] PASS local spotlight palettes and CH2/CH3 reservation")
+        print(f"[hexa] PASS spotlight sparkle ({near} FX near the head), no recolour, "
+              "CH2/CH3 reservation")
     finally:
         pb.stop(save=False)
 
@@ -528,21 +1117,22 @@ def test_hexa_kill_and_migration():
     try:
         wins_before, _ = read_wins(pb)
         core = EN + pb.memory[HEXA_CORE] * ENTITY
+        # #1300 step 4: only the open heart is a target.
+        pb.memory[PHASE] = 2
+        pb.memory[HEART] = 1
         pb.memory[core + 14] = 1
         slot = EN + 4 * ENTITY
         for off in range(ENTITY):
             pb.memory[slot + off] = 0
         pb.memory[slot] = 1
         pb.memory[slot + 1] = 0x13
-        pb.memory[slot + 3] = 32
-        pb.memory[slot + 7] = 72
+        pb.memory[slot + 3] = pb.memory[core + 3] + 4
+        pb.memory[slot + 7] = pb.memory[core + 7] + 4
         pb.memory[slot + 14] = 1
         pb.memory[slot + 16] = 90
         pb.memory[slot + 25] = 0xFF
         pb.memory[slot + 26] = 255
-        # The Wolfkin limb's 16x16 head sits on this tile. Phase is irrelevant
-        # for a limb hit; the shared HP pool still dies.
-        pb.memory[LIMB_STATE] = ACTIVE
+        # An 8x8 shot on the open heart's 16x16 box.
         for _ in range(120):
             pb.tick()
             if pb.memory[SCREEN] == SCREEN_VICTORY:
@@ -601,6 +1191,10 @@ def main():
     test_budget_and_stalls()
     test_palette_and_audio()
     test_hexa_kill_and_migration()
+    test_brood_points_open_floor()
+    test_fight_rules()
+    test_area_attacks()
+    test_breath_sweep()
     print("[hexa] PASS all contracts")
 
 

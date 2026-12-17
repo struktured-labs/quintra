@@ -13,6 +13,9 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/stage_event.h"
+#include "game/trap_hazards.h"
+#include "game/trap_magma.h"
+#include "game/trap_sink.h"
 #include "render/tiles.h"
 
 #define ROOT_COUNT 3
@@ -108,7 +111,7 @@ static void prepare_furnace(void) {
     room_encounter_kind = ENCOUNTER_STAGE_EVENT;
 }
 
-void stage_event_prepare_room(void) BANKED {
+static void prepare_events(void) {
     u8 local;
     room_stage_event_kind = STAGE_EVENT_NONE;
     room_stage_event_phase = 0;
@@ -132,6 +135,14 @@ void stage_event_prepare_room(void) BANKED {
     else if (run_state.bosses_beaten == 2) prepare_furnace();
     else if (run_state.bosses_beaten == 3) stage_event_prepare_arrows();
     else if (run_state.bosses_beaten == 5) stage_event_prepare_fading();
+}
+
+// Room traps go down after the stage event so they can stay out of its
+// rooms; one call here keeps the three room-build paths in bank 1 lean.
+void stage_event_prepare_room(void) BANKED {
+    prepare_events();
+    trap_prepare_room();
+    trap_floor_prepare();   // magma swells, then the Rift Sink
 }
 
 void stage_event_on_crystal_break(u8 tx, u8 ty) BANKED {

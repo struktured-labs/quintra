@@ -1,0 +1,87 @@
+# Quintra drift lane chevron (#1381): the 8x8 floor tile a drift lane is paved with, pointing
+# DOWN (the way the lane carries). trap_drift.c scrolls it along the lane and scripts/gen_drift_art.py
+# turns it into the other three directions (mirror and transpose), so only one tile is drawn here.
+# Drawn in the stage's crystal palette (BGPAL_CRYSTAL; Golden Temple's gold ramp below), on the
+# palette's own near-black colour 0, which is the lane's ground.
+# Refs ($QUINTRA_DRIFT_REFS): lane.png = an 8x8 swatch of that ground (background);
+# ref_chevron.png = a plain programmatic chevron, the gate anchor only (scale and mass).
+# Winner -> assets/drift/chevron.png (scripts/gen_drift_art.py --import).
+project: quintra-drift-chevron
+target: {width: 8, height: 8, colors: 3}
+outline_index: 1
+render_scale: 8
+background: {png: "${QUINTRA_DRIFT_REFS}/lane.png"}
+style: >-
+  Retro Game Boy Color dungeon floor tile sheet, true low-resolution pixel art shown enlarged with
+  big crisp square pixels, no anti-aliasing, no gradients, no glow, flat solid near-black background.
+prompt: |-
+  {style}
+  The reference image ({reference_names}) is a plain {width}x{height} pixel arrow, for scale only.
+  Exactly {frames} frames in one row, each in its own square of equal size, with a wide gap between them:
+  Frame 1 (left): the {first_reference} reference, redrawn exactly as it is.
+  Frame 2 (right): a NEW {width}x{height} pixel floor tile: {look}. {view_desc} {variant}{features_line}
+  Frame 2 fills its {width}x{height} pixel square, readable at 1x on a tiny Game Boy screen, CUTE,
+  chunky and friendly, like a classic 8-bit Zelda conveyor or wind-current floor. The tile repeats
+  in a long strip, so the arrow must read when many sit end to end.
+  Only {color_count} colours plus the background: {colors_desc}. Big simple readable shapes, strong
+  clean silhouette, no texture noise. No text, no borders, no frame around the tile.{critique}
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2
+  output_frame: 1
+  style_refs: false
+judges:
+  panel: [claude]
+  claude_model: opus
+appeal:
+  weight: 2
+  desc: "cute and readable at a glance: a chunky, cheerful arrow that says 'this floor carries you this way'"
+  games: ["The Legend of Zelda: Link's Awakening (GB)", "Kirby's Dream Land 2 (GB)"]
+budget:
+  n: 8
+  top: 4
+  refine_passes: 1
+  refine_n: 4
+  max_usd: 12
+  cap_usd: 300
+  ledger: ~/.local/share/argon_usage.jsonl
+views:
+  down:
+    desc: >-
+      Seen from straight above. One bold chevron (a V shape, like a 'v' or a downward arrowhead)
+      pointing straight DOWN, centred, symmetric left to right. A still floor tile, not a character:
+      identical frames are correct.
+    beats: none
+    symmetric: true
+    variants:
+      chevron: "A single fat chevron, two thick strokes meeting in a point at the bottom."
+      double: "Two small stacked chevrons, one above the other, both pointing down."
+      arrowhead: "A chunky solid arrowhead (a filled triangle pointing down) with a short stem above it."
+      wind: "A soft rounded chevron like a gust of wind, with a little highlight on its upper edge."
+gates:
+  palette_mean_max: 80   # the model renders a warmer gold than the ramp (64-69 measured); quantizing maps it cleanly
+  height_tol: 3
+  mass_lo: 0.35
+  mass_hi: 2.4
+  width_min: 0.5
+  speckle_max: 4
+  orphans_max: 0
+  outline_ring_min: 0.3
+  contrast_min: 30
+  symmetry_max: 0.1
+  symmetrize_max: 0.25
+subjects:
+  chevron:
+    palette: ["#e6b521", "#ffef42", "#ffffb5"]   # Golden Temple crystal ramp: gold (1), bright gold (2), pale cream (3)
+    look: "a drift-lane floor arrow: a glowing golden chevron painted on a dark stone conveyor strip"
+    colors_desc: "ONE deep gold (the 1-pixel outline), ONE bright gold (the arrow's body), ONE pale cream (a small highlight along its top edge)"
+    anchor: "${QUINTRA_DRIFT_REFS}/ref_chevron.png"
+    references: {ARROW: "${QUINTRA_DRIFT_REFS}/ref_chevron.png"}
+    context: {ARROW: "${QUINTRA_DRIFT_REFS}/ref_chevron.png"}
+    asymmetric_views: [anchor, ARROW]
+    notes:
+      - "points straight down and reads as an arrow at 1x"
+      - "chunky strokes at least 2 pixels thick, no thin 1-pixel lines that vanish on a Game Boy screen"
+      - "leaves some dark ground around it so a strip of them reads as separate arrows"

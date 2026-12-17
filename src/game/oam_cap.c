@@ -32,26 +32,64 @@
 #include "game/boss_bar.h"
 #include "game/cinder_big.h"
 #include "game/enemy_ai.h"
+#include "game/late_miniboss.h"
 
 u8 oam_cap_hidden;
 u8 oam_cap_hid_y[40];       // y of each OBJ hidden this build (0 = shown)
 u8 oam_cap_gen_lo, oam_cap_boss_lo, oam_cap_boss_hi;   // #1145, oam_cap.h
 
+// #1166: the 40 hid_y bytes are read 8 to a step (~26 clocks each) and only a
+// hidden one takes restore_one; the C loop paid ~5k clocks a build in the
+// stage-4 arena, where the cap hides on most builds.
+static void restore_one(void) __naked {
+    // In: hl = &oam_cap_hid_y[i] + 1, a = its y (nonzero). Keeps hl.
+    __asm
+    ld  c, a                        ; y
+    dec hl
+    xor a, a
+    ld  (hl+), a                    ; hid_y[i] = 0
+    push hl
+    ld  a, l
+    sub a, #<(_oam_cap_hid_y + 1)
+    add a, a
+    add a, a
+    ld  l, a                        ; 4i
+    ld  h, #>_shadow_OAM
+    ld  a, (hl+)
+    or  a, a
+    jr  nz, 00111$                  ; the slot was drawn again
+    ld  a, (hl-)
+    or  a, a
+    jr  z, 00111$                   ; x == 0: parked since (see below)
+    ld  (hl), c                     ; put the y back
+00111$:
+    pop hl
+    ret
+    __endasm;
+}
+
+static void restore_all(void) __naked {
+    __asm
+    ld  hl, #_oam_cap_hid_y
+    ld  b, #5                       ; 5 x 8 slots (bank 40 has no room for 40)
+00112$:
+    .rept 8
+    ld  a, (hl+)
+    or  a, a
+    call nz, _restore_one
+    .endm
+    dec b
+    jr  nz, 00112$
+    ret
+    __endasm;
+}
+
+// Puts back each y the last build hid. A slot whose y is no longer 0 was
+// drawn again; x == 0 means a later draw parked it (move_sprite(i, 0, 0)),
+// so it holds nothing to put back (a hit-stop draw between builds).
 void oam_cap_restore(void) BANKED {
-    u8 i, y;
-    u8 *h;
-    u8 *o;
     if (!oam_cap_hidden) return;
-    h = oam_cap_hid_y;
-    o = (u8 *)shadow_OAM;
-    for (i = 40; i; --i, ++h, o += 4) {
-        y = *h;
-        if (!y) continue;
-        // x == 0: a later draw parked the slot (move_sprite(i, 0, 0)), so
-        // it holds nothing to put back (a hit-stop draw between builds).
-        if (!*o && o[1]) *o = y;
-        *h = 0;
-    }
+    restore_all();
     oam_cap_hidden = 0;
 }
 
@@ -90,6 +128,7 @@ u8 oam_cap_lines_off;
 static u8 oc_low[40];       // tagged slots, as shadow_OAM offsets (slot * 4)
 static u8 oc_low_n, oc_s, oc_over;   // oc_s: the low tier's oc_ms
 extern u8 entity_oam_high;
+extern u8 entity_oam_top;   // entity.h
 
 // HRAM 0xFFC0..0xFFD5: guard, bands 0..19, guard; 0xFFD6..0xFFF1 is
 // oc_mid and 0xFFF2..0xFFFE the walk's scalars (#1145). 0xFF9E..0xFFBF is
@@ -671,6 +710,19 @@ static void hole_take(u8 a, u8 b, u8 blo, u8 bhi) {
 // or Cinder Rex body, and after the boss bar when it takes 24..27. The cap
 // keeps the cells before it (a body, the bar). Bank 18 has no room to
 // record it there.
+// #1357: the Will MAX art is drawn over the Colossus body's last row when
+// room_draw_overlays runs after the entity pass. The cap still charged and
+// kept the body as a 4-row grid, a row no longer on screen, and the stage-9
+// Void Lord fight (Wolfkin, Will MAX up) put 11 OBJs on a line. will_maxfx_draw
+// copies will_maxfx_oam as it is, so equal cells mean the art is on top.
+static u8 maxfx_on_top(void) {
+    const u8 *s = will_maxfx_oam;
+    const u8 *d = (const u8 *)&shadow_OAM[WILL_MAXFX_OAM_LO];
+    u8 k = WILL_MAXFX_OAM_N * 4;
+    do { if (*s++ != *d++) return 0; } while (--k);
+    return 1;
+}
+
 static u8 arms_lo(void) {
     u8 o;
     if (will_maxfx_live) return WILL_MAXFX_OAM_LO;
@@ -768,8 +820,9 @@ static void pack_add(u8 end) {
 // --- The boss bar beside a large boss row (#1229, #1241)
 // The bar (four cells at y 18, before oam_cap_gen_lo) can share screen
 // lines 2-9 with the hero and one 6-wide row of a large body: the Cinder
-// Rex (#1229) or a 6x4 / 4x6 large boss such as the stage-8 Colossus
-// (#1241). That is 12 OBJs, and the hardware dropped the same two cells
+// Rex (#1229), a 6x4 / 4x6 large boss such as the stage-8 Colossus
+// (#1241), or a late miniboss's 4-wide ring row and its wind-up markers
+// (#1452). That is 12 OBJs, and the hardware dropped the same two cells
 // every frame. The hero and the body stay solid. After the generic cells
 // are back, bar_turn counts the bar's eight lines exactly (the band pairs
 // over-count stacked body rows) and
@@ -791,7 +844,10 @@ static void bar_turn(void) {
     u8 *o;
     u8 i, k, y, b, run, worst;
     b = boss_bar_oam;
-    if (b > 36) return;                                 // 0xFF: not drawn
+    // boss_bar_oam keeps its last value when the bar goes off (#1452: since
+    // the gate admits a late miniboss, not before the bar shows or after the
+    // kill), so the bar's own flag first.
+    if (!boss_bar_on || b > 36) return;                 // 0xFF: not drawn
     y = shadow_OAM[b].y;
     if (y != BOSS_BAR_OAM_Y) return;
     // The bands still hold this build's charges, and they only over-count:
@@ -855,12 +911,14 @@ void oam_cap_apply(void) BANKED {
     // by cell (over-counted, never under).
     blo = oam_cap_boss_lo; bhi = oam_cap_boss_hi;
     if (!bhi) blo = 0;
-    if (bhi && a0 < a1 && will_maxfx_live) {
+    if (bhi && a0 < a1 && will_maxfx_live && !maxfx_on_top()) {
         // A hero's Will MAX art (#1183) owns 32..35 only where no Colossus
-        // body is drawn: the generic pass draws the body over those cells,
-        // so the body keeps them and the art is the rest of its range.
+        // body is drawn: when the generic pass draws the body over those
+        // cells, the body keeps them and the art is the rest of its range.
         // Trimming the body instead hid its bottom row (a Corvin Will MAX
-        // in the stage-6 Colossus fight, #1268's curve).
+        // in the stage-6 Colossus fight, #1268's curve). When the art was
+        // drawn last (room_draw_overlays, after the entity pass), those
+        // cells are the art's and the body ends at a0, below (#1357).
         if (a0 < bhi && a1 > blo) {
             if (a0 < blo) a1 = blo; else a0 = bhi;
             if (a0 >= a1) a0 = a1 = 0;
@@ -882,7 +940,7 @@ void oam_cap_apply(void) BANKED {
     // reward icon 39, the raft 36..38, the new-monster specialists 35..39.
     lo = oam_cap_gen_lo;
     if (lo < OAM_CAP_PROTECTED) lo = OAM_CAP_PROTECTED;
-    w = 40;                                             // the overlay ceiling
+    w = entity_oam_top;          // the overlay ceiling: 34 under a pendulum
     if (room_major_reward_pending) w = 39;
     if (water_ride_mode && w > WATER_RIDE_OAM) w = WATER_RIDE_OAM;
     if (new_monsters_in_room && w > 35) w = 35;
@@ -948,9 +1006,13 @@ void oam_cap_apply(void) BANKED {
     walk(oc_mid, oc_mid_n, &oc_ms);
     if (pe) pack_add(pe);
     walk(oc_low, oc_low_n, &oc_s);
-    // A large body beside the bar: the Rex, or the large boss grid kept above.
+    // A large body beside the bar: the Rex, the large boss grid kept above,
+    // or a late miniboss's 32x32 ring (#1452: drawn after the generic cells,
+    // it is never hidden; stage 8 room 173 put its top row and a wind-up
+    // marker on the bar's lines with the hero, 11 OBJs).
     if ((cinder_pack_active && cinder_oam_limit == CINDER_REX_OAM_BASE)
         || (large_boss_index != 255 && large_boss_oam_base >= OAM_CAP_PROTECTED
-            && large_boss_oam_base <= 16))
+            && large_boss_oam_base <= 16)
+        || late_mb_live)
         bar_turn();
 }

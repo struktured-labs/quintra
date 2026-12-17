@@ -30,7 +30,7 @@ OUT = ROOT / "tmp" / "rush_card"
 OUT.mkdir(parents=True, exist_ok=True)
 TILES_H = (ROOT / "src/render/tiles.h").read_text()
 
-NAMES = ["HARKSTONE", "STORM SERPENT", "CINDER REX", "RIMEWEAVER", "BOGHEART",
+NAMES = ["HARKSTONE", "BRIAR CROWN", "CINDER REX", "RIMEWEAVER", "BOGHEART",
          "DUSKHARROW", "SUN GOLEM", "BLOOD HYDRA", "THE UNNAMER",
          "HEXA DRAGMAR"]
 EPITHETS = ["IT HEARS YOUR NAME", "COIL OF THE ROOTS", "THE KILN KING",
