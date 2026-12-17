@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pyboy import PyBoy  # noqa: E402
 from test_boss_identity import EN, PL, ROM, addr, enter_boss  # noqa: E402
+from quintra_harkstone import keep_open  # noqa: E402
 from test_boss_rewards import setup_projectile  # noqa: E402
 
 SCREEN = addr("_loop_current_screen")
@@ -79,6 +80,7 @@ def items_near_boss(pb):
 
 def kill_colossus():
     pb, boss = enter_boss(0, keep_open=True)
+    keep_open(pb, 0)                      # Harkstone's core (#1445)
     pb.memory[boss + 14] = 1
     shot = next(EN + k * ENTITY_SIZE for k in range(32) if EN + k * ENTITY_SIZE != boss)
     setup_projectile(pb, shot, pb.memory[boss + 3], pb.memory[boss + 7], player_owned=True)

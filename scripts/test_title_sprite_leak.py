@@ -37,10 +37,12 @@ WALK_BASE = 82
 STRIDE = 4
 SETTLE = 16
 OUT = ROOT / "tmp" / "title-sprite-leak"
-# SPR_BOSS_BIG is the 4x4 Colossus, sixteen tiles. The refraction pose
-# uses the same sixteen sprites at bank-1 OBJ 128..143.
+# The OBJ Colossus body: the stage-4 6x4 quad (render/large_boss.c) draws
+# 24 tiles from 40. Stage 1 was the 4x4 SPR_BOSS_BIG (40..55) until
+# Harkstone (#1445) became a BG-tile stone. The refraction pose uses
+# bank-1 OBJ 128..143.
 BODY_LO = 40
-BODY_HI = 55
+BODY_HI = 63
 POSE_B_LO = 128
 POSE_B_HI = 143
 # Boss rooms replace the resident atlas at 208..223 with shot art
@@ -438,7 +440,8 @@ def new_game_from_title(pb, label):
 
 
 def park_colossus_tail(pb):
-    """Line the crystal quad's bottom row up with the title leak.
+    """Line the Colossus quad's bottom row up with the title leak (written
+    for stage 1's old 4x4 quad; the stage-4 6x4 quad reaches 20..27 anyway).
 
     Game over samples OAM after 99 more draws. The quad is 16 sprites
     from slot 4, so tiles 52..55 stay below that leak unless one of the
@@ -456,7 +459,10 @@ def boss_death(reference, room_reference):
     # Pin the run seed: the Colossus' volley (and so whether pellets are
     # still in OAM 20..39 at the fall) follows the run RNG, which menu-timing
     # changes used to reroll. 181 is beta89's counter at enter_boss's A.
-    pb, _boss = enter_boss(0, keep_open=True, clock=181)
+    # #1445: stage 1's Harkstone is a BG-tile stone with no OBJ body, so
+    # the OBJ Colossus this guards is stage 4's 6x4 quad, whose bottom rows
+    # sit in OAM 20..27.
+    pb, _boss = enter_boss(3, keep_open=True, clock=181)
     park_colossus_tail(pb)
     # The owner's title capture is this exact pair: body tiles on the
     # prompt, and boss pellets (tile 208) still queued behind them.
@@ -464,11 +470,11 @@ def boss_death(reference, room_reference):
     # CONTINUE menu, so compare its sprites and palettes, not the picture
     # of the fresh-boot PRESS START title.
     kill_to_title(
-        pb, "crystal boss", need_body=True, projectile_tiles=BOSS_SHOT_TILES,
+        pb, "stage-4 colossus", need_body=True, projectile_tiles=BOSS_SHOT_TILES,
         checkpoint=True,
     )
-    assert_title_palettes(pb, reference, "crystal boss")
-    save_frame(pb, "crystal-title-after.png")
+    assert_title_palettes(pb, reference, "stage-4 colossus")
+    save_frame(pb, "colossus-title-after.png")
     # Class select shows sprites too, and it only rewrites objects 0..4.
     # The tail has to already be gone before that screen enables them.
     press(pb, "start")
@@ -482,8 +488,8 @@ def boss_death(reference, room_reference):
     assert not leaked, f"class select inherited title/fight sprites: {leaked}"
     pin_start_frame(pb)
     press(pb, "a")
-    wait_room_ready(pb, "new game after crystal death")
-    assert_room_palettes(pb, room_reference, "new game after crystal death")
+    wait_room_ready(pb, "new game after colossus death")
+    assert_room_palettes(pb, room_reference, "new game after colossus death")
     pb.stop(save=False)
 
 
@@ -553,7 +559,7 @@ def main():
     crowded_enemy_death(reference, room_reference)
     continue_then_die(reference, room_reference)
     print(
-        "[title-sprite-leak] PASS crystal boss (body and pellets), "
+        "[title-sprite-leak] PASS stage-4 colossus (body and pellets), "
         "enemy volley, and continue-then-death leave only the five "
         "title spirits, with fresh-boot BG and OBJ palettes on the "
         "title and in the first room"
