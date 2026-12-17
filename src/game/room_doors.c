@@ -1,5 +1,6 @@
 #pragma bank 7
 
+#include "game/golem_huge.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
@@ -42,8 +43,12 @@ void room_unseal_doors(void) BANKED {
                     VBK_REG = 1; set_bkg_tiles(x, y, 1, 1, &attr);
                 }
         VBK_REG = 0;
-        if (room_world_width > ROOM_VIEW_W_PX)
+        if (room_world_width > ROOM_VIEW_W_PX) {
             tiles_prepare_crystal_wide_arena();
+            // #1445: that repaints columns 20..28, where Harkstone's third
+            // well stands; put a huge boss's body (its wreck) back.
+            golem_huge_stamp();
+        }
     }
     // Ordinary exits already retain BGT_DOOR beneath their amber seal, so
     // releasing a puzzle/combat room is only a palette change. A defeated

@@ -53,7 +53,7 @@ void fight_stop_thaw(void) BANKED {
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    50, 27, 50,  60, 40, 42,  120, 100, 100 };
+    17, 27, 50,  60, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50
 // #1480: Sauran's guard and Tail Spike won 8 of 10 average-tier Kiln King
 // fights at the 50 share (Wolfkin 0, Corvin 1, Picsean 3, Vespine 1); it
 // takes the whole hit there.
@@ -66,11 +66,16 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 #define VESPINE_FROST_PCT 85
 #define SAURAN_MIRE_PCT 90
 // { stage, class_id, percent of the share }: the per-hero Colossus cuts.
-#define HERO_STAGE_CUTS 10
+// #1445: Harkstone at 17 (one winning average-tier attempt lasts minutes):
+// Sauran's ten hearts won 4 of 10 against 1 of 40 for the rest (balance_arena,
+// 10 seeds); it pays 130% of the share there (115: 5 of 12; 130: 0 of 10).
+#define SAURAN_HARK_PCT 130
+#define HERO_STAGE_CUTS 11
 static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 2, 1, SAURAN_KILN_PCT },      // #1480
     { 2, 4, VESPINE_KILN_PCT },     // #1480
     { 0, 2, CORVIN_CRYSTAL_PCT },   // #1095
+    { 0, 1, SAURAN_HARK_PCT },      // #1445
     { 3, 3, PICSEAN_FROST_PCT },    // #1030
     { 3, 2, CORVIN_FROST_PCT },     // #1095
     { 3, 4, VESPINE_FROST_PCT },    // #1095

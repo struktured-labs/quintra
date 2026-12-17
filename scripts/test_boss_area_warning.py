@@ -45,7 +45,7 @@ def main():
                     put16(pb,boss+3,160); put16(pb,boss+7,24)
                     pb.memory[boss+14]=pb.memory[boss+23]//2
                     # Half HP is act 3 of the four-act Hydra/Void (#318).
-                    pb.memory[boss+2]=3 if stage in (7,8) else 2
+                    pb.memory[boss+2]=3 if stage in (0,7,8) else 2   # four-act fights (#318, #1445)
                     pb.memory[boss+5]=0
                     pb.memory[boss+6]=63
                     pb.memory[PL+2]=pb.memory[PL+1]
@@ -58,6 +58,11 @@ def main():
                     for frame in range(140):
                         pb.memory[boss+18]=250
                         pb.memory[boss+20]=1
+                        # Harkstone's own Act IV (#1445: landings, Name Call)
+                        # is unrelated here: with its statue flag down
+                        # (gh_statue, reach_queue + 646 + 12) the stage-1
+                        # core is a plain, pinnable Colossus.
+                        if stage==0: pb.memory[addr('_reach_queue')+646+12]=0
                         pb.tick()
                         clock=pb.memory[addr('_boss_phase_clock')]
                         marks=[(pb.memory[EN+i*28+3],pb.memory[EN+i*28+7]) for i in range(32)
