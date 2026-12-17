@@ -629,7 +629,9 @@ def test_fight_rules():
         spawns = 0
         core_slot = pb.memory[HEXA_CORE]
         HOLD = 1500
-        for frame in range(9000):
+        # About 310 frames a brood once the shooting starts (9000 frames for
+        # 24 broods before #1300 step 7); the quotas set the length.
+        for frame in range(HOLD + 320 * sum(QUOTA)):
             hold_safe(pb)
             # A Hex ring can Mute the closed core; the limbs still summon.
             pb.memory[STATUS_KIND + core_slot] = QSTATUS_MUTE
@@ -992,6 +994,10 @@ def busiest_line(pb):
     return max((sum(1 for t in tops if t <= scan < t + 8) for scan in range(144)), default=0)
 
 
+def shot_keys(pb, shots):
+    return {(k, pb.memory[EN + k * ENTITY + 17], pb.memory[EN + k * ENTITY + 22]) for k in shots}
+
+
 def test_breath_sweep():
     """#1300 step 5: no head breathes in phase 1; from phase 2 the spotlit
     head's strong attack is a breath, a stream of bolts sweeping across its
@@ -1021,12 +1027,13 @@ def test_breath_sweep():
                         assert i != 1, "Sauran's head breathed (its strong attack is a guard)"
                         assert pb.memory[SPOT] == i, f"head {i} breathed out of the spotlight"
                         watching, angles = i, []
-                        known = {(k, pb.memory[EN + k * ENTITY + 17]) for k in shots}
+                        known = shot_keys(pb, shots)
                         break
                 continue
-            # A shot is its slot and its angle (ai_data[0]): a slot freed and
-            # taken again in one tick by the next bolt holds the next angle.
-            now = {(k, pb.memory[EN + k * ENTITY + 17]) for k in shots}
+            # A shot is its slot, angle (ai_data[0]) and limb tag (ai_data[5]):
+            # a slot freed and taken again in one tick by the next bolt holds
+            # the next angle, or another head's tag if the angles happen to match.
+            now = shot_keys(pb, shots)
             for key in now - known:
                 base = EN + key[0] * ENTITY
                 if pb.memory[base + 22] & 0x87 == 0x80 | watching:
