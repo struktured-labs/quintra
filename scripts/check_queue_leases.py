@@ -19,8 +19,12 @@ assumption fails the link instead of corrupting a room:
      single-call borrower (the flood, a reward snap, the Riftwild fit maps,
      the shot sweep, the Mire escape search, a boss volley) or interrupt
      handler can.
-  5. loop_run's screen dispatch is the only call through a pointer, so the
-     call graph in 3 and 4 is complete.
+  5. The only calls through a pointer are loop.c's screen dispatch (the
+     screens[] table 4 reads), so the call graph in 3 and 4 is complete.
+     SDCC emits a pointer call as ___sdcc_call_hl, `push rr; ret` or
+     `jp (hl)`; a `jp (hl)` from a switch's local jump table (`ld hl, #NNN$`)
+     or a callee-cleanup return (`pop hl`), and a `pop rr; push rr; ret`
+     return, are not pointer calls.
 
 usage: check_queue_leases.py OBJDIR [SRCDIR]
 """
@@ -56,12 +60,32 @@ ONE_CALL = ("mark_spawn_reachable", "mark_enemy_spawn_reachable",
             "snap_major_pickup_to_reachable", "riftwild_setpiece_apply",
             "combat_player_shots", "escape_ok", "boss_projectile_batch")
 ISRS = ("obj_band_isr", "loop_vbl_isr")
-DISPATCH = ("game/loop", "loop_run")
+DISPATCH = {("game/loop", "loop_run"), ("game/loop", "loop_switch"),
+            ("game/loop", "loop_init")}
 
 FUNC = re.compile(r";\s*Function\s+(\w+)")
 CALL = re.compile(r"\b(?:call|jp)\s+(?:\w+,\s*)?_(\w+)\b")
 ADDR = re.compile(r"\bld\s+(?:hl|de|bc),\s*#_(\w+)\b")
 INDIRECT = re.compile(r"___sdcc_call_hl|___sdcc_call_iy")
+INSN = re.compile(r"^\s+[0-9A-F]{8}\s+\S+\s+\[\s*\d+\]\s+\d+\s+([^;]*)")
+
+
+def pointer_jump(insns, i):
+    """True when insns[i] jumps through a pointer (see the docstring, 5)."""
+    op = insns[i]
+    if op == "ret" and i:
+        m = re.match(r"push\s+(hl|de|bc)$", insns[i - 1])
+        return bool(m) and not (i > 1 and re.match(rf"pop\s+{m.group(1)}$", insns[i - 2]))
+    if re.match(r"jp\s+\(hl\)$", op):
+        for prev in reversed(insns[max(0, i - 12):i]):
+            if re.match(r"pop\s+hl$", prev):
+                return False
+            if re.match(r"ld\s+hl,\s*#\d+\$$", prev):
+                return False
+            if re.match(r"ld\s+hl,", prev):
+                return True
+        return True
+    return False
 QREF = re.compile(r"_reach_queue\b\s*(?:\+\s*(0x[0-9a-fA-F]+|\d+))?")
 
 failures = []
@@ -83,9 +107,14 @@ def load(objdir):
     defs = collections.defaultdict(set)
     raw, indirect, qrefs = {}, set(), collections.defaultdict(set)
     for mod, path in listings(objdir):
-        cur = None
+        cur, insns = None, []
         with open(path, errors="replace") as fh:
             for line in fh:
+                m = INSN.match(line)
+                if m and cur is not None:
+                    insns.append(re.sub(r"\s+", " ", m.group(1).strip()).replace(" ,", ","))
+                    if pointer_jump(insns, len(insns) - 1):
+                        indirect.add(cur)
                 code = line.split(";")[0]
                 if ".globl" not in code and ".ds" not in code:
                     for m in QREF.finditer(code):
@@ -93,6 +122,7 @@ def load(objdir):
                 m = FUNC.search(line)
                 if m:
                     cur = (mod, m.group(1))
+                    insns = []
                     defs[m.group(1)].add(mod)
                     raw.setdefault(cur, [])
                     continue
@@ -219,15 +249,15 @@ def main():
         p = path(graph, start, law)
         if p:
             fail(f"{fn} reaches the Law Lock generator: {p}")
-    p = path(graph, {DISPATCH}, law)
+    p = path(graph, DISPATCH & set(graph), law)
     if p:
         fail(f"the main loop reaches the Law Lock generator outside a screen: {p}")
 
     # 5. Completeness.
-    others = sorted(f"{m}:{f}" for m, f in indirect if (m, f) != DISPATCH)
+    others = sorted(f"{m}:{f}" for m, f in indirect if (m, f) not in DISPATCH)
     if others:
-        fail(f"calls through a pointer outside loop_run ({others}): the call "
-             "graph this check relies on is incomplete")
+        fail(f"calls through a pointer outside loop.c's screen dispatch "
+             f"({others}): the call graph this check relies on is incomplete")
 
     if failures:
         for f in failures:
