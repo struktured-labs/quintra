@@ -72,9 +72,13 @@ means they kill.
 
 A slice cut off by its frame cap is `outcome=timeout`: the fight did not
 end, so it is neither a win nor a loss. With no `--boss-frames`, each kind
-has its own cap (`KIND_FRAMES_DEFAULT` in `balance_arena.py`): 10800 frames
-for `boss`, `warden` and `deep_warden`, and 43200 for `hexa`, whose step-7
-kills run 4-5.3 minutes (#1458). An explicit `--boss-frames` caps every
+has its own cap (`KIND_FRAMES_DEFAULT` in `balance_arena.py`): 32400 frames
+for `boss`, 10800 for `warden` and `deep_warden`, and 43200 for `hexa`, whose
+step-7 kills run 4-5.3 minutes (#1458). The boss cap is over twice the
+slowest measured Colossus kill, 15322 frames on stage 3 (#1477). Stage-3
+kills have a long tail: 9 of 120 uncapped slices ran past 3 minutes, which
+CI's smoke had been counting as a loss. Every stage's fights ended uncapped,
+so the tail is long fights, not stalls. An explicit `--boss-frames` caps every
 non-entry kind, and entry rooms keep `--room-frames`. The caps used and the
 timeout counts per kind are recorded in the run's `.json`. A run ends with a
 per-kind table (cleared, died, timeout) and a `WARNING` on stderr for any
