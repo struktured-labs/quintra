@@ -222,8 +222,9 @@ def main():
         f"Bloodmoon Hydra endurance window drifted: {pb.memory[hydra + 14]}")
     pb.stop(save=False)
     pb, boss = enter_boss(0, keep_open=True)
-    # Stages 1-3 on Normal keep 40/32/27% of the authored cap (#579/#661).
-    assert pb.memory[boss + 14] == 88, (  # 220 x 0.40
+    # Stages 1-3 on Normal keep 40/32/27% of the authored cap (#579/#661);
+    # Harkstone scales its share to the design doc's 255 cap (#1445).
+    assert pb.memory[boss + 14] == 102, (  # 220 x 0.40 = 88, x 255/220
         f"starter Colossus pacing drifted: {pb.memory[boss + 14]}")
     assert pb.memory[boss + 25] == 0xFF, "early Colossus contact body drifted"
     max_hp = pb.memory[boss + 23]  # ai_data[6], captured by boss_tick

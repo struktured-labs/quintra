@@ -50,6 +50,15 @@
 #define HK_NOISE_MAX        3
 #define HK_CLANKS_PER_NOISE 3
 #define HK_NOISE_DECAY      192
+// Playtest tuning (#1445 §10): one winning average-tier attempt lasts
+// minutes, not seconds. Every Harkstone hit is 1, and the old Crystal
+// volley under it fires HK_VOLLEY_SLOW ticks later than its own cadence.
+#define HK_HIT 1
+#define HK_VOLLEY_SLOW 120
+// Neither is a multiple of the three wells, so the open well and the Lance's
+// well move round.
+#define HK_LANCE_EVERY 4
+#define HK_BREATH_EVERY 7
 #define HK_CRACK_TICKS      36
 
 extern u8 hk_well;           // the well whose body is drawn (0xFF none)
@@ -75,5 +84,8 @@ u8 harkstone_draw(u8 oam) BANKED;
 void harkstone_noise(void) BANKED;
 // combat_defeat_enemy, on the kill: the stone cracks into its wreck.
 void harkstone_fall(void) BANKED;
+// 1 if slot j is Harkstone's core and the stone is shut: a hero spell
+// (magic.c hit_body) clanks off it like a shot does.
+u8 harkstone_shut(u8 j) BANKED;
 
 #endif

@@ -1488,7 +1488,6 @@ void procgen_generate_room_body(void) BANKED {
                         entities[idx].x = FIX8(96);
                         entities[idx].y = FIX8(32);
                         entities[idx].state = 1;
-                        harkstone_spawn(&entities[idx]);
                     }
                     // A stage transition must never resolve into an instant
                     // ring on the hero's arrival tile. The boss still closes
@@ -1524,6 +1523,8 @@ void procgen_generate_room_body(void) BANKED {
                         entities[idx].hp = rush_colossus_hp(stage, entities[idx].hp);
                     entities[idx].damage = (u8)(entities[idx].damage
                         + stage_boss_dmg[pow]);
+                    // After HP: Harkstone scales its share (#1445).
+                    if (skin == 0) harkstone_spawn(&entities[idx]);
                 }
             }
         } else if (is_miniboss) {

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from test_boss_identity import EN, ENEMY_STATUS as STATUS, PL, TM, addr, enter_boss, put16
 from quintra_vram import vram
+from quintra_harkstone import breathe_next, guard_next
 
 ROOT = Path(__file__).resolve().parent.parent
 GEN = (ROOT / "src/render/harkstone_gen.c").read_text()
@@ -155,8 +156,9 @@ def main():
     y = ent16(pb, PL, 11)
     assert y + 8 >= by + HK * 8, f"hero walked into the stone (y={y})"
 
-    # 4. Armour: fire north into the stone across whole cycles. HP may only
-    # fall on a frame the core is open (or the frame it shut).
+    # 4. Armour: fire north into the stone across whole cycles, every landing
+    # pinned to a breath landing. HP may only fall on a frame the core is open
+    # (or the frame it shut).
     hp0 = pb.memory[boss + 14]
     hits, closed_hits, prev_window, closed = 0, 0, 0, []
     for f in range(480):
@@ -164,6 +166,8 @@ def main():
         clear_hostile_shots(pb)
         put16(pb, PL + 9, bx + 16)
         put16(pb, PL + 11, by + HK * 8 + 2)
+        if pb.memory[boss + 10] > 36:
+            breathe_next(pb)
         hp = pb.memory[boss + 14]
         if f & 1:
             pb.button_press("a")
@@ -175,8 +179,8 @@ def main():
         dot = pb.memory[STATUS + slot] in (1, 2, 9)   # poison, burn, bleed
         if pb.memory[boss + 14] < hp:
             hits += 1
-            # A damage-over-time status from an open-window hit keeps
-            # ticking (1 HP) on the shut stone; only shots are armoured.
+            # A damage-over-time status from an open-window hit may tick
+            # (1 HP) on the frame the stone shuts, before it is shrugged off.
             if not window and not prev_window and not (dot and hp - pb.memory[boss + 14] == 1):
                 closed_hits += 1
                 closed.append((f, hp, pb.memory[boss + 14], pb.memory[boss + 15],
@@ -254,6 +258,7 @@ def main():
         clear_hostile_shots(pb)
         put16(pb, PL + 9, tx * 8 + 16)
         put16(pb, PL + 11, ty * 8 + HK * 8 + 2)
+        pb.memory[HK_WINDOW] = 34            # held open: the kill, not the beat
         pb.button_press("a")
         pb.tick()
         pb.button_release("a")
@@ -335,8 +340,23 @@ def hearing():
     pb, boss = enter_boss(0, keep_open=True, authored_hp=220)
     noise = addr("_hk_noise")
     # 1. Cracks: 36 ticks out, the next well's floor (under the stone's
-    # bottom row) shows the cracked tile on the amber crack palette.
+    # bottom row) shows the cracked tile: amber on a breath landing (the core
+    # opens), the wall's grey on a guard landing (it stays shut).
     wait_jump(pb, boss)
+    guard_next(pb)
+    w = pb.memory[boss + 15]
+    gnext = (w + 1) % 3
+    wait_vx(pb, boss, 34)
+    tx, ty = WELLS[gnext]
+    row = BODY_MAP[(HK - 1) * HK:]
+    grey = [c for c in range(HK) if row[c]
+            and bg(pb, 0, tx + c, ty + HK - 1) == 19 and bg(pb, 1, tx + c, ty + HK - 1) & 7 == 1]
+    assert len(grey) == sum(1 for c in row if c), f"guard cracks at well {gnext}: {grey}"
+    wait_jump(pb, boss)
+    pb.tick()
+    assert pb.memory[boss + 15] == gnext and pb.memory[HK_WINDOW] == 0, (
+        f"a guard landing opened the core ({pb.memory[HK_WINDOW]})")
+    breathe_next(pb)
     w = pb.memory[boss + 15]
     nxt = (w + 1) % 3
     wait_vx(pb, boss, 34)
@@ -460,7 +480,7 @@ def palette_word(pb, slot, colour):
 
 def acts():
     """Spec §6: four acts; the Floor Ripple (II, IV); Act IV's darkness and
-    Name Call ring; the stagger opens the core."""
+    Name Call ring on its guard landings; an act change staggers it shut."""
     pb, boss = enter_boss(0, keep_open=True, authored_hp=220)
     act = addr("_boss_act")
     top = pb.memory[boss + 23]
@@ -599,11 +619,19 @@ def acts():
         hold_safe(pb)
         clear_hostile_shots(pb)
         pb.tick()
+    for _ in range(200):                # a fresh jump, before its crack tick
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        pb.tick()
+        if pb.memory[boss + 10] > 40:
+            break
     for _ in range(300):                # the lance may be charging: wait it out
         hold_safe(pb)
         clear_hostile_shots(pb)
         put16(pb, PL + 9, 8)
         put16(pb, PL + 11, 112)
+        if pb.memory[boss + 10] > 36:
+            guard_next(pb)              # the ring is a guard landing's
         pb.tick()
         if 0 < pb.memory[boss + 10] < 4:
             break
@@ -629,6 +657,7 @@ def acts():
         tx, ty = WELLS[keep]
         put16(pb, PL + 9, tx * 8 + 16)
         put16(pb, PL + 11, ty * 8 + HK * 8 + 2)
+        pb.memory[HK_WINDOW] = 34            # held open: the kill, not the beat
         pb.button_press("a")
         pb.tick()
         pb.button_release("a")
@@ -688,7 +717,9 @@ def resonance():
     assert bg(pb, 0, tx, ty) != 22, "a shattered pylon still stands"
     # 2. Refraction: the hero south of well B with pylon 1 tuned between.
     def armed_at_b(hero):
-        for _ in range(600):
+        # A Lance every HK_LANCE_EVERY landings walks the wells: up to 12
+        # landings before one arms at well B.
+        for _ in range(1400):
             hold_safe(pb)
             clear_hostile_shots(pb)
             put16(pb, PL + 9, hero[0])
@@ -707,7 +738,7 @@ def resonance():
         put16(pb, PL + 9, 104)
         put16(pb, PL + 11, 118)
         pb.tick()
-        staggered |= pb.memory[boss + 5] >= 80
+        staggered |= pb.memory[boss + 5] >= 40
         if not pb.memory[lance]:
             break
     pb.tick()

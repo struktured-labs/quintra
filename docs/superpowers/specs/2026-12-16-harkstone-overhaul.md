@@ -414,6 +414,62 @@ Runs are headless PyBoy under
 - **Gates:** `check_rom_layout.py`, `report_budget.py`, the SDCC checks
   (#444, #1303) and `make verify`. Code is pinned to bank 32 or higher.
 
+### Playtest results (2026-12-16)
+
+grokbot's ruling (on #1445): "kill time 4–8 minutes" means **one winning
+attempt**, not time across retries. 3+ minutes, with every act seen in a
+winning attempt, is acceptable if 4 is out of reach. The tuning below is
+measured with `scripts/balance_arena.py --skills average --stages 1
+--kinds boss --boss-frames 36000`, Normal, every hero.
+
+| Build | Fights | Wins | Winning fights | Median fight |
+|---|---|---|---|---|
+| Old Crystal Colossus (fork point) | 30 | 26 (87%) | 20–55 s | 34 s |
+| Harkstone as first built | 30 | 2 (7%) | 33–39 s | 39 s |
+| **Harkstone as tuned** | 60 | 2 (3%) | 121 s, 257 s | 224 s (3.7 min) |
+
+Most tuned fights end with the stone at 20–60% HP after 3–4 minutes, so a
+full kill paces at about 4.5–5 minutes. The 121 s win is the Refraction
+route (three refracted Lances); the other route-free win took 4.3 minutes.
+No hero took more than 1 damage in any 2 seconds.
+
+What the first build got wrong, from a per-source probe (`hk_hurt_src` and
+the bots' hits):
+- The old Crystal volley still fired under Harkstone, on every landing.
+- Hero spells (`magic.c hit_body`) and the Picsean Vortex hit the body
+  directly, past the armour: Sauran's Thunder took 4 HP off the shut stone
+  each cast.
+- A poison or burn from an open window ticked on under the armour.
+- A refracted Lance's 90-tick open stagger let refraction carry a fight
+  (Vespine won in 85 s).
+- The bots, like any player who does not read the floor, mostly fell to
+  the telegraphed attacks: Lance 37%, Ripple 29%, crush 20%.
+
+The tuning:
+- **Breath and guard landings.** One landing in `HK_BREATH_EVERY` (7) is
+  a breath landing: amber cracks, and the 34/50-tick window as before. The
+  others are guard landings: grey cracks (the wall palette), and the core
+  stays shut. The jump timing itself (96/18/34) is unchanged. 7 is not a
+  multiple of the three wells, so the open well moves round.
+- **The old volley fires only on guard landings**, and its re-arm waits
+  `HK_VOLLEY_SLOW` (120) more ticks.
+- **Every Harkstone hit is 1** (`HK_HIT`): crush, Lance, volleys, Echo,
+  fans and the Shard Ring. The Shard Ring is a guard landing's.
+- **The Lance comes every `HK_LANCE_EVERY` (4) landings**, from each well
+  in turn.
+- **The armour turns spells and the Vortex** (`harkstone_shut`).
+- **Statuses end when the stone shuts.**
+- **Only a refracted Lance's stagger opens the core**, now 48 ticks (the
+  doc said 90). An act change's stagger stays shut.
+- **HP: the doc's cap.** `harkstone_spawn` scales the stage share by
+  255/220, so Normal's 40% gives 102 (was 88). Content keeps 220, since the
+  stage-to-stage HP order is validated.
+- **Hit share (#661): stage 1 pays 17% of raw hits** (was 50), and Sauran
+  130% of that (`SAURAN_HARK_PCT`: at 115 it won 5 of 12; at 130, 0 of 10).
+
+Not yet done from this section: the oracle bot's unavoidable-hit audit and
+the scripted Rhythm/Hush/Refraction route runs.
+
 ## 11. Art
 
 The art goes through the sprite-eval pipeline:

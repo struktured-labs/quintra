@@ -50,3 +50,30 @@ def keep_open(pb, stage=0):
 
     pb.tick = open_tick
     return pb
+
+
+def _header_int(name):
+    h = (Path(__file__).resolve().parent.parent / "src/game/harkstone.h").read_text()
+    return int(re.search(rf"#define {name} (\d+)", h).group(1))
+
+
+BREATH_EVERY = _header_int("HK_BREATH_EVERY")
+
+
+def _beat_addr(rom=ROM):
+    noi = Path(rom).with_suffix(".noi").read_text()
+    match = re.search(r"DEF _hk_beat 0x([0-9A-Fa-f]+)", noi)
+    if not match:
+        raise RuntimeError(f"{rom}: no _hk_beat symbol")
+    return int(match.group(1), 16)
+
+
+def breathe_next(pb):
+    """Make the next decided landing (its cracks, 36 ticks out) a breath
+    landing: the core opens. Call before the crack tick."""
+    pb.memory[_beat_addr()] = BREATH_EVERY - 1
+
+
+def guard_next(pb):
+    """Make the next decided landing a guard landing: the core stays shut."""
+    pb.memory[_beat_addr()] = 0

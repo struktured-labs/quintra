@@ -30,6 +30,8 @@
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/status.h"
+#include "game/boss_rush.h"
 #include "render/hud.h"
 #include "render/large_boss.h"
 #include "render/palette.h"
@@ -90,7 +92,14 @@ u8 hk_pylon[HK_PYLONS];          // PYLON_* below (tests read it)
 static u8 hk_pylons_up;          // the pylons have been raised this fight
 u8 hk_lance_t;                   // ticks to the Lance (0 none)
 static u8 hk_lance_dir;          // dir8 (0, 2, 4, 6)
-static u8 hk_lance_odd;          // landings: the Lance comes on every other
+static u8 hk_vol_last;           // the volley timer last tick (HK_VOLLEY_SLOW)
+static u8 hk_lance_odd;          // landings until the next Lance
+// Breath and guard landings (#1445 §10 playtest): one landing in
+// HK_BREATH_EVERY opens the core; a guard landing keeps it shut, its cracks
+// in the wall's grey instead of amber.
+static u8 hk_guard;
+u8 hk_beat;                // global: tests pin the next landing's kind
+static u8 hk_refract;      // this stagger is a refracted Lance's: it opens
 static u16 hk_sweep[2][4]; // the wall and crystal colours under the sweep
 static void draw_cracks(u8 w, u8 on);
 static void darkness(u8 on);
@@ -223,6 +232,12 @@ void harkstone_spawn(entity_t *core) BANKED {
     // with the pylons): the generic signature's two casts are marked spent
     // (colossus_signature.c, bits 7 and 5).
     core->ai_data[3] |= 0xA0;
+    // The design doc's HP cap, 255 for the authored 220 (Normal's 40%
+    // share: 88 -> 102): the armour sets the pace (§5). Campaign only.
+    if (!run_state.bosses_beaten && !rush_active)
+        core->hp = (u8)((u16)core->hp * 255u / 220u);
+    core->damage = HK_HIT;              // its volleys and body hit for 1
+    hk_vol_last = 0;
     hk_well = 0xFF;
     hk_from = 0xFF;
     hk_rows = 0;
@@ -251,6 +266,9 @@ void harkstone_spawn(entity_t *core) BANKED {
     hk_pylons_up = 0;
     hk_lance_t = 0;
     hk_lance_odd = 0;
+    hk_guard = 1;
+    hk_beat = HK_BREATH_EVERY - 1;      // the first decided landing opens
+    hk_refract = 0;
     {
         u8 p;
         for (p = 0; p < HK_PYLONS; ++p) hk_pylon[p] = PYLON_DOWN;
@@ -327,6 +345,10 @@ void harkstone_stamp(void) BANKED {
 
 // ------------------------------------------------------------ the hero
 
+// Which Harkstone hit last hurt the hero (1 crush, 2 ripple, 3 Lance):
+// read by the playtest probes, never by the game.
+u8 hk_hurt_src;
+
 static void hurt(u8 damage) {
     if (player.iframes || player.shield_timer) return;
     if (RUN_IS_EASY()) damage = 1;
@@ -383,7 +405,7 @@ static void crush(u8 w) {
             }
         }
     }
-    hurt(2);
+    hk_hurt_src = 1; hurt(HK_HIT);
     room_shake(2, 10);
 }
 
@@ -395,7 +417,7 @@ static void crush(u8 w) {
 static void draw_cracks(u8 w, u8 on) {
     const u8 *map = hk_body_map + (HK_H - 1) * HK_W;
     u8 x, tx = well_tx[w], ty = (u8)(well_ty[w] + HK_H - 1);
-    u8 t = BGT_FLOOR2, a = BGPAL_CRACK;
+    u8 t = BGT_FLOOR2, a = hk_guard ? BGPAL_WALL : BGPAL_CRACK;
     if (!on) { restore_row(tx, ty); return; }
     for (x = 0; x < HK_W; ++x) {
         if (!map[x]) continue;
@@ -445,7 +467,7 @@ void harkstone_noise(void) BANKED {
 // The Echo: a fan back down the hero's last firing line.
 static void echo(entity_t *core) {
     u8 d = (u8)((hk_fire_dir + 4) & 7), k, slot;
-    u8 damage = core->damage > 3 ? 3 : core->damage;
+    u8 damage = HK_HIT;
     i16 cx = core->x + 12, cy = core->y + 12;
     if (!damage) damage = 1;
     boss_projectile_batch(1);
@@ -541,7 +563,7 @@ static void rip_touch(u8 w, u8 r) {
         if (!rip_cell(w, r, k, &x, &y)) continue;
         if (px + 13 >= (i16)x * 8 && px + 2 < (i16)x * 8 + 8
             && py + 15 >= (i16)y * 8 && py + 8 < (i16)y * 8 + 8) {
-            hurt(1);
+            hk_hurt_src = 2; hurt(1);
             return;
         }
     }
@@ -604,7 +626,7 @@ static void darkness(u8 on) {
 
 // Name Call (Act IV): a Shard Ring on every landing.
 static void shard_ring(entity_t *core) {
-    u8 d, slot, damage = core->damage > 3 ? 3 : core->damage;
+    u8 d, slot, damage = HK_HIT;
     i16 cx = core->x + 12, cy = core->y + 12;
     if (!damage) damage = 1;
     boss_projectile_batch(1);
@@ -719,7 +741,7 @@ static void choir_stunner(entity_t *core, u8 w) {
 // An echo's fan, from its own well at the hero (alternate landings).
 static void echo_fan(entity_t *core) {
     u8 k = (u8)(hk_well == HK_WELLS - 1 ? 0 : hk_well + 1), d, slot;
-    u8 damage = core->damage > 3 ? 3 : core->damage;
+    u8 damage = HK_HIT;
     i16 cx = (i16)anchor_x[k] + 12, cy = (i16)anchor_y[k] + 12;
     i8 sx, sy;
     if (choir_role(k, hk_well) == 0xFF) return;
@@ -843,7 +865,9 @@ static void pylons_shots(void) {
 // shatters.
 #define LANCE_TELL   48
 #define LANCE_HALF   13           // the lane's half-width (px)
-#define LANCE_STAGGER 90
+// The doc's 90 ticks let a refraction alone carry a fight (playtest, #1445
+// §10: Vespine's average-tier wins in 85 s); 48 still outlasts a window.
+#define LANCE_STAGGER 48
 
 static i16 iabs(i16 v) { return v < 0 ? -v : v; }
 
@@ -870,7 +894,7 @@ static void lane_of(entity_t *core, i16 x, i16 y, i16 *along, i16 *off) {
 static void lance_fire(entity_t *core) {
     u8 p, k, best = 0xFF;
     i16 along, off, hero_along, hero_off, best_along = 0x7FFF;
-    u8 damage = core->damage > 3 ? 3 : core->damage;
+    u8 damage = HK_HIT;
     static const i8 spread[3] = { -6, 0, 6 };
     if (!damage) damage = 1;
     lane_of(core, player.x + 8, player.y + 12, &hero_along, &hero_off);
@@ -890,6 +914,7 @@ static void lance_fire(entity_t *core) {
         if (!chunk) chunk = 1;
         core->hp = core->hp > chunk ? (u8)(core->hp - chunk) : 1;
         core->x_pad = LANCE_STAGGER;
+        hk_refract = 1;
         core->ai_data[7] = 16;
         fx_spawn(SPR_FX_IMPACT, 2, core->x + 12, core->y + 12, 16);
         boss_voice(HARK_SKIN, BOSS_VOICE_PHASE);
@@ -903,7 +928,7 @@ static void lance_fire(entity_t *core) {
             (i8)(dir8_dx[hk_lance_dir] * 3), (i8)(dir8_dy[hk_lance_dir] * 3),
             damage, BOSS_SHOT_BOLT, 0);
     }
-    if (hero_along > 0 && hero_off < LANCE_HALF) hurt(damage < 2 ? 2 : damage);
+    if (hero_along > 0 && hero_off < LANCE_HALF) { hk_hurt_src = 3; hurt(HK_HIT); }
     boss_voice(HARK_SKIN, BOSS_VOICE_ATTACK);
 }
 
@@ -953,7 +978,15 @@ static void act_begin(u8 act) {
 void harkstone_tick(entity_t *core, u8 busy) BANKED {
     u8 w = core->state, lit;
     if (!HK_LIVE()) return;             // a skin-0 giant outside its arena
-    hk_stagger = busy;
+    // Only a refracted Lance's stagger opens the core; an act change's is
+    // its stunner and its shots cleared (#1445 §10 playtest).
+    if (!busy) hk_refract = 0;
+    hk_stagger = busy && hk_refract;
+    // The old Crystal volley still fires under Harkstone, later: when its
+    // timer was just re-armed, it waits HK_VOLLEY_SLOW more (#1445 §10).
+    if (core->ai_data[1] > hk_vol_last && core->ai_data[1] < 200)
+        core->ai_data[1] = (u8)(core->ai_data[1] + HK_VOLLEY_SLOW);
+    hk_vol_last = core->ai_data[1];
     if (boss_act != hk_act) act_begin(boss_act);
     if (w >= HK_WELLS) w = 1;
     // Hits, spells and bombs knock bodies back; the core goes straight back
@@ -1005,7 +1038,10 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         hk_well = w;
         hk_rows = 0;
         set_box(w);
-        hk_window = hk_noise ? HK_PUNISH_TICKS : HK_QUIET_TICKS;
+        hk_window = hk_guard ? 0 : hk_noise ? HK_PUNISH_TICKS : HK_QUIET_TICKS;
+        // The old volley (fired 34 ticks after each landing by the motion)
+        // keeps to guard landings: a breath landing is the punish beat.
+        if (!hk_guard) core->ai_data[1] = 220;
         if (hk_choir) {
             // The Choir reshuffles: every body sinks and rises in place
             // (one row of each a tick); the real one is wherever the core
@@ -1028,10 +1064,12 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
             hk_rip_w = w;
             hk_rip_t = 0;
         }
-        if (hk_act == 3) shard_ring(core);
+        if (hk_act == 3 && hk_guard) shard_ring(core);
         if (hk_act >= 1) {
             pylons_landing();
-            if (++hk_lance_odd & 1) lance_arm(core);
+            // Every HK_LANCE_EVERY landings: not a multiple of the three
+            // wells, so the Lance comes from each in turn.
+            if (!hk_lance_odd--) { hk_lance_odd = HK_LANCE_EVERY - 1; lance_arm(core); }
         }
         if (hk_answer) {
             echo(core);
@@ -1043,6 +1081,8 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         // The next landing: the next well in turn, or, at a full meter,
         // the well nearest the hero. Its floor cracks now.
         hk_answer = hk_noise >= HK_NOISE_MAX;
+        if (++hk_beat >= HK_BREATH_EVERY) hk_beat = 0;
+        hk_guard = hk_beat;
         hk_dest = hk_answer ? nearest_well(w) : (u8)(w == HK_WELLS - 1 ? 0 : w + 1);
         // The Choir stands in every well: no cracks, nor a crush, to give
         // the real one away.
@@ -1070,6 +1110,13 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         if (++hk_rows == HK_H) hk_from = 0xFF;
     }
     if (hk_window) --hk_window;
+    else if (!hk_stagger) {
+        // Shut, the stone shrugs off what got in through the window: a
+        // poison or a burn does not tick on under the armour (§5).
+        u8 j = (u8)(core - entities);
+        enemy_status_kind[j] = 0;
+        enemy_status_ticks[j] = 0;
+    }
     // Palettes: the hit flash on odd counts (the boss draw counts it down),
     // the glow while the core is open. Arena fades and the HUD's own MP and
     // Will colours (BG 5 and 6) write these slots, so they are re-asserted
@@ -1138,6 +1185,13 @@ u8 harkstone_draw(u8 oam) BANKED {
     // re-arms the tell only at 0); the stone shows it through its palette.
     if (e->ai_data[7]) --e->ai_data[7];
     return oam;
+}
+
+u8 harkstone_shut(u8 j) BANKED {
+    entity_t *e = &entities[j];
+    if (!HK_LIVE() || e->ai_data[0] != ENEMY_STONE_SENTINEL
+        || !(e->ai_data[3] & 1) || e->ai_data[2] != HARK_SKIN) return 0;
+    return !(hk_window || hk_stagger);
 }
 
 void harkstone_fall(void) BANKED {
