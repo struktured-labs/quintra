@@ -13,6 +13,7 @@
 #include "game/enemy_ai.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
+#include "game/hexa_brood_art.h"
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/room.h"
@@ -51,6 +52,11 @@ static u8 limb_attack[5];
 static u8 limb_cycle[5];
 u8 hexa_limb_flash[5];
 static u8 limb_burst[5];
+u8 hexa_limb_breath[5];
+static u8 breath_retry[5];    // beats a starved breath may still wait  // #1300 step 5: the head is breathing a sweep (test-visible)
+u8 hexa_area_kind;
+u8 hexa_area_box[6];
+static u8 area_n;
 i8 hexa_limb_ox[5];
 i8 hexa_limb_oy[5];
 
@@ -205,11 +211,11 @@ static void attack_noise(u8 roar) {
     note_ch4();
 }
 
-static u8 spawn_at(i16 x, i16 y, u8 dir, u8 pattern, u8 speed,
-                   u8 dmg, u8 ttl, u8 limb, u8 hitbox) {
-    u8 slot, i, tag, angle;
-    dir &= 7;
-    angle = (u8)(dir << 2);
+static u8 spawn_ang(i16 x, i16 y, u8 angle, u8 pattern, u8 speed,
+                    u8 dmg, u8 ttl, u8 limb, u8 hitbox) {
+    u8 slot, i, tag;
+    u8 dir = (u8)(((u8)(angle + 2) >> 2) & 7);
+    angle &= 31;
     slot = boss_projectile_spawn(x, y, angle, pattern, 0, dmg);
     if (slot == 0xFF) {
         for (i = 0; i < MAX_ENTITIES; ++i) {
@@ -236,6 +242,11 @@ static u8 spawn_at(i16 x, i16 y, u8 dir, u8 pattern, u8 speed,
     }
     entities[slot].ai_data[5] = tag;
     return slot;
+}
+
+static u8 spawn_at(i16 x, i16 y, u8 dir, u8 pattern, u8 speed,
+                   u8 dmg, u8 ttl, u8 limb, u8 hitbox) {
+    return spawn_ang(x, y, (u8)((dir & 7) << 2), pattern, speed, dmg, ttl, limb, hitbox);
 }
 
 static void clear_player_near(i16 x, i16 y) {
@@ -352,6 +363,10 @@ void hexa_sanctum_enter(void) BANKED {
     hexa_coil_phase = HEXA_COIL_OFF;
     coil_timer = 120;          // the first wave after two seconds
     coil_wave = 0;
+    area_n = 0;
+    hexa_area_kind = HEXA_AREA_COIL;
+    hexa_area_box[0] = 0xFF;
+    for (i = 0; i < 5; ++i) hexa_limb_breath[i] = 0;
     tail_state = 0;
     tail_timer = 150;
     limb_warned = 0;
@@ -411,11 +426,26 @@ static void fire_open(u8 i) {
     i8 px = (i8)(-dir8_dy[d] * 6);
     i8 py = (i8)(dir8_dx[d] * 6);
     limb_burst[i] = 0;
+    hexa_limb_breath[i] = 0;
+    // #1300 step 5: from the second phase the spotlit head's strong attack
+    // is a breath, a stream of bolts sweeping across the hero's line
+    // (fire_sustain). Sauran's guard stays a guard.
+    if (limb_attack[i] && hexa_spotlight_limb == i && hexa_phase >= 1 && i != 1) {
+        hexa_limb_breath[i] = 1;
+        breath_retry[i] = 12;
+        hexa_limb_timer[i] = (u8)(HEXA_BREATH_SHOTS * 4 + 2);
+        attack_noise(1);
+        return;
+    }
     if (!limb_attack[i]) {
         if (i == 0) {
             spawn_at(x, y, d, BOSS_SHOT_BOLT, 3, 1, 24, i, 0);
             spawn_at((i16)(x + px), (i16)(y + py), d, BOSS_SHOT_BOLT, 3, 1, 24, i, 0);
             spawn_at((i16)(x - px), (i16)(y - py), d, BOSS_SHOT_BOLT, 3, 1, 24, i, 0);
+            if (hexa_phase >= 2) {   // the last phase fans five
+                spawn_at((i16)(x + px * 2), (i16)(y + py * 2), d, BOSS_SHOT_BOLT, 3, 1, 24, i, 0);
+                spawn_at((i16)(x - px * 2), (i16)(y - py * 2), d, BOSS_SHOT_BOLT, 3, 1, 24, i, 0);
+            }
         } else if (i == 1) {
             spawn_at(x, y, d, BOSS_SHOT_BOLT, 4, 2, 28, i, 0);
         } else if (i == 2) {
@@ -455,6 +485,10 @@ static void fire_open(u8 i) {
         spawn_at(x, y, (u8)(d + 2), BOSS_SHOT_WAVE, 2, 1, 80, i, 0xEE);
         spawn_at(x, y, (u8)(d + 6), BOSS_SHOT_WAVE, 2, 1, 80, i, 0xEE);
         spawn_at(x, y, (u8)(d + 1), BOSS_SHOT_WAVE, 2, 1, 80, i, 0xEE);
+        if (hexa_phase >= 2) {
+            spawn_at(x, y, (u8)(d + 3), BOSS_SHOT_WAVE, 2, 1, 80, i, 0xEE);
+            spawn_at(x, y, (u8)(d + 5), BOSS_SHOT_WAVE, 2, 1, 80, i, 0xEE);
+        }
         limb_burst[i] = 1;
     } else {
         spawn_at(x, y, d, BOSS_SHOT_ARC, 4, 1, 24, i, 0);
@@ -467,6 +501,22 @@ static void fire_sustain(u8 i) {
     u8 d = limb_aim[i] & 7;
     i16 x = (i16)limb_cx[i];
     i16 y = (i16)limb_cy[i];
+    if (hexa_limb_breath[i]) {
+        if ((hexa_limb_timer[i] & 3) == 0 && limb_burst[i] < HEXA_BREATH_SHOTS) {
+            // A full field (the engine's shot cap) holds the sweep for a
+            // beat instead of leaving a hole in it, a few times at most.
+            // Straight one-sprite orbs (the engine's sprite budget): a bolt
+            // costs two, and five bolts filled the field.
+            if (spawn_ang(x, y, (u8)((d << 2) - (HEXA_BREATH_SHOTS / 2) + limb_burst[i]),
+                          BOSS_SHOT_LANE, 4, 1, 24, i, 0) != 0xFF) {
+                limb_burst[i]++;
+            } else if (breath_retry[i]) {
+                breath_retry[i]--;
+                hexa_limb_timer[i] = (u8)(hexa_limb_timer[i] + 4);
+            }
+        }
+        return;
+    }
     if (i == 1 && !limb_attack[i] && limb_burst[i] == 0
         && hexa_limb_timer[i] == 8) {
         spawn_at(x, y, (u8)(d + 7), BOSS_SHOT_BOLT, 3, 1, 16, i, 0);
@@ -552,6 +602,7 @@ static void summon(u8 limb) {
     b->x = hexa_brood_x[limb];
     b->y = hexa_brood_y[limb];
     if (rush_active) b->hp = rush_colossus_hp(HEXA_STAGE, b->hp);
+    hexa_brood_dress(idx, limb);   // its own hatchling art (#1300)
     hexa_brood_slot[free] = idx;
     brood_limb[free] = limb;
     hexa_brood_unspawned--;
@@ -576,6 +627,7 @@ static u8 brood_alive(void) {
             if (hexa_brood_owed) hexa_brood_owed--;
             continue;
         }
+        hexa_brood_look(s, brood_limb[k]);   // hurt face after a hit
         n++;
     }
     return n;
@@ -678,7 +730,9 @@ static void limb_tick(u8 i) {
         return;
     }
     if (hexa_limb_state[i] == HEXA_LIMB_ACTIVE) {
-        if (i == 4 && limb_attack[i] && limb_burst[i] < 6) {
+        if (hexa_limb_breath[i]) {
+            hexa_limb_breath[i] = 0;
+        } else if (i == 4 && limb_attack[i] && limb_burst[i] < 6) {
             spawn_at((i16)limb_cx[i], (i16)limb_cy[i],
                      (u8)(limb_aim[i] + limb_burst[i]), BOSS_SHOT_ARC, 4, 1, 24, i, 0);
             limb_burst[i]++;
@@ -689,7 +743,7 @@ static void limb_tick(u8 i) {
         return;
     }
     hexa_limb_state[i] = HEXA_LIMB_IDLE;
-    hexa_limb_timer[i] = idle_reload[i];
+    hexa_limb_timer[i] = (u8)(idle_reload[i] + HEXA_RELOAD_PAD);
     if (hexa_phase >= 1 && hexa_limb_timer[i] > 8)
         hexa_limb_timer[i] = (u8)(hexa_limb_timer[i] - 6);
 }
@@ -772,11 +826,99 @@ static void converge_tick(void) {
     }
 }
 
-// Coil hazards (#1300 step 4): a wave of segments flashes for
-// HEXA_COIL_WARN_FRAMES, burns for HEXA_COIL_HOT_FRAMES, then rests. More
-// segments light in later phases, and the rests shorten.
-static const u8 coil_rest[3] = { 150, 110, 80 };
+// Area attacks (#1300 steps 4-5), one at a time: each warns (flashing
+// body/hot on palette 4), burns, then rests. The kinds rotate per phase:
+// coil waves and slams first, the tail's sweep from the second phase, the
+// shockwave in the last. More coil segments light in later phases, and the
+// rests shorten.
+static const u8 coil_rest[3] = { HEXA_AREA_REST_0, HEXA_AREA_REST_1, HEXA_AREA_REST_2 };
+static const u8 area_rot[3][5] = {
+    { HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_COIL, HEXA_AREA_SLAM, 0xFF },
+    { HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL, HEXA_AREA_SLAM, 0xFF },
+    { HEXA_AREA_SHOCK, HEXA_AREA_TAIL, HEXA_AREA_COIL, HEXA_AREA_SLAM, HEXA_AREA_TAIL },
+};
 static u8 coil_rng;
+
+static void coil_begin(void) {
+    u8 segs[HEXA_COIL_MAX] = { 0, 0, 0, 0 };
+    u8 n = (u8)(2 + hexa_phase), k, j;
+    if (n > HEXA_COIL_MAX) n = HEXA_COIL_MAX;
+    for (k = 0; k < n; ++k) {
+        u8 seg = (u8)(1 + ((u8)(coil_rng + k * 7 + coil_wave * 3) % HEXA31_SEGS));
+        for (j = 0; j < k; ++j)
+            if (segs[j] == seg) seg = (u8)(seg % HEXA31_SEGS + 1);
+        segs[k] = seg;
+    }
+    coil_wave++;
+    hexa_bg_coil_start(segs);
+    coil_timer = HEXA_COIL_WARN_FRAMES;
+}
+
+static void mark_begin(u8 x0, u8 y0, u8 x1, u8 y1, u8 gap0, u8 gap1) {
+    // A slam at the sanctum's edge is cut to it (cells 0..HEXA31_N-1).
+    if (x1 >= HEXA31_N) x1 = HEXA31_N - 1;
+    if (y1 >= HEXA31_N) y1 = HEXA31_N - 1;
+    hexa_area_box[0] = x0; hexa_area_box[1] = y0;
+    hexa_area_box[2] = x1; hexa_area_box[3] = y1;
+    hexa_area_box[4] = gap0; hexa_area_box[5] = gap1;
+    hexa_bg_mark_start(x0, y0, x1, y1, gap0, gap1);
+}
+
+static u8 lo_cell(u8 c, u8 r) { return (c > r) ? (u8)(c - r) : 0; }
+
+static void area_begin(u8 kind) {
+    // The hero's feet cell (hexa_touches_player's).
+    u8 fx = (u8)((u8)(player.x + 8) >> 3);
+    u8 fy = (u8)((u8)(player.y + 12) >> 3);
+    hexa_area_kind = kind;
+    hexa_area_box[0] = 0xFF;
+    if (kind == HEXA_AREA_COIL) {
+        coil_begin();
+    } else if (kind == HEXA_AREA_TAIL) {
+        // The band across the sanctum at the hero's row, with a safe lane
+        // somewhere in view: step out of the band or into the lane.
+        u8 cam = (u8)((u8)room_camera_x >> 3);
+        u8 lane = (u8)(cam + 2 + coil_rng % (20 - 4 - HEXA_TAIL_LANE));
+        mark_begin(0, lo_cell(fy, HEXA_TAIL_HALF), HEXA31_N - 1,
+                   (u8)(fy + HEXA_TAIL_HALF), lane, (u8)(lane + HEXA_TAIL_LANE - 1));
+        coil_timer = HEXA_TAIL_WARN_FRAMES;
+        want_pose(5, HEXA_POSE_TELEGRAPH);
+        limb_warned &= (u8)~(1u << 5);
+        warn_if_hidden(5, &coil_timer);
+    } else {
+        mark_begin(lo_cell(fx, HEXA_SLAM_HALF), lo_cell(fy, HEXA_SLAM_HALF),
+                   (u8)(fx + HEXA_SLAM_HALF), (u8)(fy + HEXA_SLAM_HALF), 0xFF, 0);
+        coil_timer = HEXA_SLAM_WARN_FRAMES;
+    }
+    hexa_coil_phase = HEXA_COIL_WARN;
+    sfx_play(SFX_TICK);
+    note_ch4();
+}
+
+static void area_land(void) {
+    hexa_bg_coil_hot();
+    hexa_coil_phase = HEXA_COIL_HOT;
+    if (hexa_area_kind == HEXA_AREA_COIL) {
+        coil_timer = HEXA_COIL_HOT_FRAMES;
+        room_shake(1, 6);
+    } else if (hexa_area_kind == HEXA_AREA_TAIL) {
+        coil_timer = HEXA_TAIL_HOT_FRAMES;
+        want_pose(5, HEXA_POSE_ATTACK);
+        room_shake(1, 10);
+        attack_noise(0);
+    } else {
+        coil_timer = HEXA_SLAM_HOT_FRAMES;
+        room_shake(2, 10);
+        attack_noise(1);
+        if (hexa_area_kind == HEXA_AREA_SHOCK) {
+            i16 cx = (i16)(((hexa_area_box[0] + hexa_area_box[2] + 1) << 3) >> 1);
+            i16 cy = (i16)(((hexa_area_box[1] + hexa_area_box[3] + 1) << 3) >> 1);
+            u8 k;
+            for (k = 0; k < 8; ++k)
+                spawn_at(cx, cy, k, BOSS_SHOT_WAVE, 2, 1, 80, 5, 0xEE);
+        }
+    }
+}
 
 static void coil_tick(void) {
     if (coil_timer) {
@@ -784,31 +926,27 @@ static void coil_tick(void) {
         return;
     }
     if (hexa_coil_phase == HEXA_COIL_OFF) {
-        u8 segs[HEXA_COIL_MAX] = { 0, 0, 0, 0 };
-        u8 n = (u8)(2 + hexa_phase), k, j;
-        if (n > HEXA_COIL_MAX) n = HEXA_COIL_MAX;
+        const u8 *rot = area_rot[hexa_phase > 2 ? 2 : hexa_phase];
+        u8 kind;
         coil_rng = (u8)(coil_rng * 5 + 17 + coil_wave);
-        for (k = 0; k < n; ++k) {
-            u8 seg = (u8)(1 + ((u8)(coil_rng + k * 7 + coil_wave * 3) % HEXA31_SEGS));
-            for (j = 0; j < k; ++j)
-                if (segs[j] == seg) seg = (u8)(seg % HEXA31_SEGS + 1);
-            segs[k] = seg;
+        kind = rot[area_n % 5];
+        if (kind == 0xFF) {
+            area_n = 0;
+            kind = rot[0];
         }
-        coil_wave++;
-        hexa_bg_coil_start(segs);
-        hexa_coil_phase = HEXA_COIL_WARN;
-        coil_timer = HEXA_COIL_WARN_FRAMES;
-        sfx_play(SFX_TICK);
-        note_ch4();
+        area_n++;
+        area_begin(kind);
     } else if (hexa_coil_phase == HEXA_COIL_WARN) {
-        hexa_bg_coil_hot();
-        hexa_coil_phase = HEXA_COIL_HOT;
-        coil_timer = HEXA_COIL_HOT_FRAMES;
-        room_shake(1, 6);
+        area_land();
     } else {
         hexa_bg_coil_end();
         hexa_coil_phase = HEXA_COIL_OFF;
         coil_timer = coil_rest[hexa_phase > 2 ? 2 : hexa_phase];
+        if (hexa_area_kind == HEXA_AREA_TAIL) {
+            want_pose(5, HEXA_POSE_IDLE);
+            tail_state = 0;
+            tail_timer = 60;
+        }
     }
 }
 
@@ -818,6 +956,7 @@ static const u8 tail_rest[3] = { 220, 170, 120 };
 
 static void tail_tick(void) {
     i16 x = limb_cx[5], y = limb_cy[5];
+    if (hexa_area_kind == HEXA_AREA_TAIL && hexa_coil_phase != HEXA_COIL_OFF) return;
     if (tail_state == 1) warn_if_hidden(5, &tail_timer);
     if (tail_timer) {
         tail_timer--;
@@ -909,7 +1048,8 @@ u8 hexa_touches_player(void) BANKED {
     {
         u8 fx = (u8)((u8)(player.x + 8) >> 3);
         u8 fy = (u8)((u8)(player.y + 12) >> 3);
-        if (hexa_coil_phase == HEXA_COIL_HOT && hexa_bg_coil_hits(fx, fy)) return 1;
+        if (hexa_coil_phase == HEXA_COIL_HOT
+            && (hexa_bg_coil_hits(fx, fy) || hexa_bg_mark_hits(fx, fy))) return 1;
     }
     return hero_hits(CORE_X, CORE_Y, 16, 16);
 }

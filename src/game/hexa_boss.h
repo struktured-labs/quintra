@@ -18,15 +18,38 @@
 #define HEXA_COIL_WARN_FRAMES 36
 #define HEXA_COIL_HOT_FRAMES 70
 
+/* Area attacks (#1300 step 5): one at a time, sharing the coil's palette.
+   A slam marks a square centred on the hero's feet; the tail's sweep marks a
+   band of rows across the sanctum with a safe lane; a shockwave is a slam
+   that also throws a ring of waves when it lands. */
+#define HEXA_AREA_COIL 0
+#define HEXA_AREA_SLAM 1
+#define HEXA_AREA_TAIL 2
+#define HEXA_AREA_SHOCK 3
+#define HEXA_SLAM_HALF 2          // a slam marks (2*HALF+1)^2 cells
+#define HEXA_SLAM_WARN_FRAMES 48
+#define HEXA_SLAM_HOT_FRAMES 24
+#define HEXA_TAIL_HALF 1          // the band is 2*HALF+1 rows
+#define HEXA_TAIL_LANE 3          // the safe lane's width in cells
+#define HEXA_TAIL_WARN_FRAMES 54
+#define HEXA_TAIL_HOT_FRAMES 30
+#define HEXA_BREATH_SHOTS 13      // the breath sweeps +-6 of 32 angles
+
 /* The fight rules (#1300 step 4). The core's HP is the boss bar's
    remaining foreground: the heart's HP plus HEXA_BROOD_UNIT for every brood
    still owed, so it must fit a u8 with Boss Rush's unscaled heart. */
 #define HEXA_BROOD_CAP 3       // live broods at once (spec section 8)
-#define HEXA_QUOTA_0 6         // broods each phase owes
-#define HEXA_QUOTA_1 8
-#define HEXA_QUOTA_2 10
-#define HEXA_BROOD_UNIT 6      // bar HP per brood owed
-#define HEXA_HEART_HP 60
+#define HEXA_QUOTA_0 12         // broods each phase owes
+#define HEXA_QUOTA_1 16
+#define HEXA_QUOTA_2 20
+#define HEXA_BROOD_UNIT 3      // bar HP per brood owed
+#define HEXA_HEART_HP 80
+// Pressure (#1300 step 7): rests between area attacks per phase, and frames
+// added to every head's reload after its recovery.
+#define HEXA_AREA_REST_0 202
+#define HEXA_AREA_REST_1 154
+#define HEXA_AREA_REST_2 115
+#define HEXA_RELOAD_PAD 10
 typedef char hexa_bar_fits_u8[((HEXA_QUOTA_0 + HEXA_QUOTA_1 + HEXA_QUOTA_2)
     * HEXA_BROOD_UNIT + HEXA_HEART_HP <= 255) ? 1 : -1];
 
@@ -51,6 +74,8 @@ extern u8 hexa_brood_slot[HEXA_BROOD_CAP];   // entity slots, 0xFF free
 extern u8 hexa_brood_owed;       // this phase: unspawned + alive
 extern u8 hexa_brood_unspawned;
 extern u8 hexa_heart_open;
+extern u8 hexa_area_kind;       // HEXA_AREA_*, the area attack shown
+extern u8 hexa_area_box[6];     // its mark: x0, y0, x1, y1, gap0, gap1 (cells)
 extern u8 hexa_fight_max;
 extern u8 hexa_mark_y;
 // Test-visible cue counters. CH2/CH3 stay with the music: nothing in

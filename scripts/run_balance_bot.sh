@@ -107,6 +107,19 @@ mkdir -p "$TRIAL_DIR"
 ROM_SNAPSHOT="$TRIAL_DIR/rom-$$.gbc"
 cp "$ROM" "$ROM_SNAPSHOT"
 trap 'rm -f "$ROM_SNAPSHOT"' EXIT
+# The mGBA below runs under `timeout`, which makes its own process group, so
+# a TERM to this wrapper's group (a contract suite's timeout, a caller's own
+# limit) never reached it: mGBA played on for up to HOST_TIMEOUT, loading the
+# host under every later contract (#1475). Pass the signal on, then go.
+pid=""
+stop_mgba() {
+  if [ -n "$pid" ]; then
+    kill -TERM "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
+  exit 143
+}
+trap stop_mgba TERM INT HUP
 ROM="$ROM_SNAPSHOT"
 if [ -n "$TRACE_DIR" ]; then mkdir -p "$TRACE_DIR"; fi
 if [ -n "$DEBUG_DIR" ]; then mkdir -p "$DEBUG_DIR"; fi
@@ -222,6 +235,7 @@ for run in "${RUN_IDS[@]}"; do
       # mistaking its forked parent for a completed emulator.
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
+      pid=""                    # reaped: stop_mgba must not signal it
       grep 'BALANCE' "$log" || true
       if [ "$now" -eq $((before + 1)) ]; then
         # A previous wrapper can finish while a resumed wrapper is already in

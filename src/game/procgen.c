@@ -47,7 +47,7 @@
 // below, so Easy stays the easier mode and its contracts keep their fights;
 // Boss Rush keeps them too (its own shares, #840, were tuned on 92 and 44).
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 32, 24,  75, 45, 40,  100, 45, 25 };
+    40, 36, 24,  75, 45, 40,  100, 45, 25 };   // #1467: Briar Crown 36
 #define EASY_SUN_GOLEM_HP_PCT 40
 #define EASY_VOID_LORD_HP_PCT 20
 

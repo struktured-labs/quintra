@@ -518,6 +518,13 @@ PICSEAN_GIANT_GUARD_RANGE = tonumber(os.getenv("QUINTRA_BOT_PICSEAN_GIANT_GUARD_
 if PICSEAN_GIANT_GUARD_RANGE < 32 then PICSEAN_GIANT_GUARD_RANGE = 32 end
 if PICSEAN_GIANT_GUARD_RANGE > 64 then PICSEAN_GIANT_GUARD_RANGE = 64 end
 local trace_last, trace_count, trace_rows, trace_frames = nil, 0, {}, 0
+-- #1475: an opt-in progress line, rewritten every PROGRESS_EVERY emulated
+-- frames, so a run killed by a host timeout still says how far it got. It
+-- only reads memory. Globals, not locals: the main chunk is near Lua's
+-- 200-local limit.
+PROGRESS_OUT = os.getenv("QUINTRA_BOT_PROGRESS_OUT")
+PROGRESS_EVERY = 1800
+progress_frames = 0
 obs_rows, obs_last_room, obs_last_hp, obs_last_kind, obs_last_slot = {}, -1, -1, -1, -1
 obs_last_charge, obs_last_shield, obs_last_iframes, obs_last_weapon = -1, -1, -1, -1
 obs_last_threat, obs_last_threat_eta = -1, -1
@@ -620,6 +627,19 @@ function tick(keys)
     emu:setKeys(keys)
     emu:runFrame()
     tile_cache, puzzle_kind_cache, rune_layout_cache = {}, nil, nil
+    if PROGRESS_OUT then
+        progress_frames = progress_frames + 1
+        if progress_frames % PROGRESS_EVERY == 0 then
+            local pf = io.open(PROGRESS_OUT, "w")
+            if pf then
+                pf:write(string.format(
+                    "frame=%d room=%d bosses=%d screen=%d hp=%d\n",
+                    progress_frames, emu:read8(RS + 1), emu:read8(RS + 11),
+                    LS ~= 0 and emu:read8(LS) or -1, emu:read8(PL + 2)))
+                pf:close()
+            end
+        end
+    end
 end
 
 function periodic_state(frame)
@@ -4385,6 +4405,18 @@ function recovery_unpin_keys(keys, px, py, aim, frame, room, target, mp)
     return cover_recovery_step(px, py, aim, math.floor(frame / 30))
 end
 
+-- body_goal_step answers 0 both at its goal and when no step leads there.
+-- A seam goal can sit under room furniture: Void Sanctum room 206 put a
+-- spike wheel's hub pillar on (72,136), so the route was 0 every frame and
+-- Picsean stood still for 46k frames, never reaching the no-damage
+-- recovery the seam branch sits in front of (#1424). Short of the goal, a
+-- 0 hands the chase back (nil) to the ordinary pursuit.
+function wide_court_seam_goal(px, py, goal_x, goal_y)
+    local step = body_goal_step(px, py, goal_x, goal_y)
+    if step == 0 and (px ~= goal_x or py ~= goal_y) then return nil end
+    return step
+end
+
 -- A scrolling court can put a moving target on the opposite side of the
 -- former viewport band. Commit to the authored cardinal cross while crossing
 -- that band so a continuously replanned chase does not oscillate between
@@ -4398,10 +4430,10 @@ function wide_court_seam_step(px, py, ex, ey)
     -- hero does, never closed (Sauran stage-4 court hold 13, 6,305 frames,
     -- #929).
     if py < 128 and ey >= 128 then
-        return body_goal_step(px, py, 72, 136)
+        return wide_court_seam_goal(px, py, 72, 136)
     end
     if py > 120 and ey <= 120 then
-        return body_goal_step(px, py, 72, 112)
+        return wide_court_seam_goal(px, py, 72, 112)
     end
     -- The guaranteed east/west seam is the northern y=56..60 cross. Once
     -- both bodies are in the southern extension, forcing the hero back to
@@ -4409,10 +4441,10 @@ function wide_court_seam_step(px, py, ex, ey)
     -- a north/south loop. Let the full-field body BFS use the southern ruin
     -- openings there; reserve this canonical seam for two northern bodies.
     if py <= 120 and ey <= 120 and px <= 136 and ex >= 152 then
-        return body_goal_step(px, py, 160, 56)
+        return wide_court_seam_goal(px, py, 160, 56)
     end
     if py <= 120 and ey <= 120 and px >= 152 and ex <= 144 then
-        return body_goal_step(px, py, 136, 56)
+        return wide_court_seam_goal(px, py, 136, 56)
     end
     return nil
 end

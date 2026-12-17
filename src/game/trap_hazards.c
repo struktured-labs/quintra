@@ -10,6 +10,7 @@
 
 #include <gb/gb.h>
 #include <gb/cgb.h>
+#include <string.h>
 
 #include "audio/sfx.h"
 #include "core/types.h"
@@ -27,7 +28,11 @@
 #include "game/stage_event.h"
 #include "game/trap_hazards.h"
 #include "game/trap_sentry.h"
+#include "game/trap_magma.h"
+#include "game/trap_sink.h"
+#include "game/trap_drift.h"
 #include "render/caster_fx_art.h"   // bas_art_have
+#include "game/trap_holes.h"
 #include "game/waygear.h"
 #include "render/hud.h"
 #include "render/tiles.h"
@@ -46,11 +51,165 @@ static u8 tile_at(u8 x, u8 y) {
     return room_tile_at_px((i16)x << 3, (i16)y << 3);
 }
 
+static u8 plain_floor(u8 t);
+static u8 law_cell(u8 x, u8 y);
+
+// ---- The placers' floor map (#1438, trap_hazards.h) ------------------------
+// A pit's or a sentry's 6x6 ring used to cost 36 tile reads, each a call
+// through room_tile_at_px plus plain_floor and law_cell: about 10K cycles a
+// candidate site, and a stage-8 court tries hundreds (141 frames on one
+// door). The map answers a whole row of a ring at once.
+
+u8 trap_floor_bits[TRAP_FLOOR_ROWS][4];
+u8 trap_floor_row_built[TRAP_FLOOR_ROWS];
+u8 trap_floor_bits_live;
+
+static const u8 bit8[8] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
+// floor_lo[k]: bits 0..k-1.
+static const u32 floor_lo[33] = {
+    0x00000000UL, 0x00000001UL, 0x00000003UL, 0x00000007UL,
+    0x0000000FUL, 0x0000001FUL, 0x0000003FUL, 0x0000007FUL,
+    0x000000FFUL, 0x000001FFUL, 0x000003FFUL, 0x000007FFUL,
+    0x00000FFFUL, 0x00001FFFUL, 0x00003FFFUL, 0x00007FFFUL,
+    0x0000FFFFUL, 0x0001FFFFUL, 0x0003FFFFUL, 0x0007FFFFUL,
+    0x000FFFFFUL, 0x001FFFFFUL, 0x003FFFFFUL, 0x007FFFFFUL,
+    0x00FFFFFFUL, 0x01FFFFFFUL, 0x03FFFFFFUL, 0x07FFFFFFUL,
+    0x0FFFFFFFUL, 0x1FFFFFFFUL, 0x3FFFFFFFUL, 0x7FFFFFFFUL,
+    0xFFFFFFFFUL
+};
+
+static void floor_bit_put(u8 x, u8 y, u8 tile) {
+    u8 *b = &trap_floor_bits[y][x >> 3];
+    if (plain_floor(tile) && !law_cell(x, y)) *b |= bit8[x & 7];
+    else *b &= (u8)~bit8[x & 7];
+}
+
+// Tile (x, y) is plain floor off the Law cells. In the room only.
+static u8 floor_bit(u8 x, u8 y) {
+    if (!trap_floor_row_built[y]) trap_floor_row(y);
+    return trap_floor_bits[y][x >> 3] & bit8[x & 7];
+}
+
+// Every tile of x0..x1, y0..y1 is plain floor off the Law cells. The box
+// must lie in the room (x1 < 32, y1 < TRAP_FLOOR_ROWS).
+static u8 floor_box_ok(u8 x0, u8 y0, u8 x1, u8 y1) {
+    u32 mask = floor_lo[(u8)(x1 + 1)] & ~floor_lo[x0];
+    for (; y0 <= y1; ++y0) {
+        if (!trap_floor_row_built[y0]) trap_floor_row(y0);
+        if ((*(const u32 *)trap_floor_bits[y0] & mask) != mask) return 0;
+    }
+    return 1;
+}
+
+// Read the room as set_raw writes it: the 20x17 core, its 11-column
+// extension and the rows below. A row is copied out whole and packed 8
+// tiles a byte (2D indexing and two calls a tile cost ~5 frames for a
+// 31x31 court), then its Law cells are masked off.
+#if BGT_FLOOR3 != BGT_FLOOR2 + 1
+#error "floor_bits_build packs FLOOR2 and FLOOR3 as one range"
+#endif
+#define FB_FLOOR(v) ((v) == BGT_FLOOR || (u8)((v) - BGT_FLOOR2) < 2u)
+
+static u8 fb_byte(const u8 *t) {
+    u8 b = 0, v;
+    v = t[0]; if (FB_FLOOR(v)) b |= 0x01;
+    v = t[1]; if (FB_FLOOR(v)) b |= 0x02;
+    v = t[2]; if (FB_FLOOR(v)) b |= 0x04;
+    v = t[3]; if (FB_FLOOR(v)) b |= 0x08;
+    v = t[4]; if (FB_FLOOR(v)) b |= 0x10;
+    v = t[5]; if (FB_FLOOR(v)) b |= 0x20;
+    v = t[6]; if (FB_FLOOR(v)) b |= 0x40;
+    v = t[7]; if (FB_FLOOR(v)) b |= 0x80;
+    return b;
+}
+
+// One row, the first time a placer tests it: a placer that tries few
+// sites reads few rows.
+void trap_floor_row(u8 y) BANKED {
+    u8 w = world_w > 32 ? 32 : world_w;
+    u8 row[32];
+    u8 *out = trap_floor_bits[y];
+    trap_floor_row_built[y] = 1;
+    if (y >= world_h) {
+        out[0] = out[1] = out[2] = out[3] = 0;
+        return;
+    }
+    memset(row + w, 0, (u8)(32 - w));
+    if (y >= ROOM_H) {
+        memcpy(row, room_world_bottom[y - ROOM_H], w);
+    } else if (w <= ROOM_W) {
+        memcpy(row, room_tilemap[y], w);
+    } else {
+        memcpy(row, room_tilemap[y], ROOM_W);
+        memcpy(row + ROOM_W, room_world_extension[y], (u8)(w - ROOM_W));
+    }
+    out[0] = fb_byte(row);
+    out[1] = fb_byte(row + 8);
+    out[2] = fb_byte(row + 16);
+    out[3] = fb_byte(row + 24);
+    // law_cell: rows 3-7 from column 19, columns 24-28 from row 22.
+    if (procgen_current_room_is_large) {
+        if (y >= 3 && y <= 7)
+            *(u32 *)out &= floor_lo[19];
+        else if (y >= 22)
+            *(u32 *)out &= ~(floor_lo[29] & ~floor_lo[24]);
+    }
+}
+
+static void floor_bits_build(void) {
+    memset(trap_floor_row_built, 0, TRAP_FLOOR_ROWS);
+    trap_floor_bits_live = 1;
+}
+
 static void set_raw(u8 x, u8 y, u8 tile) {
     if (y < ROOM_H) {
         if (x < ROOM_W) room_tilemap[y][x] = tile;
         else room_world_extension[y][x - ROOM_W] = tile;
     } else room_world_bottom[y - ROOM_H][x] = tile;
+}
+
+// A placement write: set_raw, and the floor map kept in step for the
+// placers after this one (a row not read yet is built from the tiles when
+// it is). Runtime repaints (put_live) stay plain set_raw.
+static void set_placed(u8 x, u8 y, u8 tile) {
+    set_raw(x, y, tile);
+    if (trap_floor_bits_live && trap_floor_row_built[y])
+        floor_bit_put(x, y, tile);
+}
+
+// ---- Strided walks ----------------------------------------------------------
+// The placers visit c = (start + k * step) % n for k = 0..n-1 and split c
+// into (c % cols, c / cols). Stepping c and its split together gives the
+// same sequence without three u16 divisions a candidate (#1438).
+static u16 walk_c, walk_n;
+static u8 walk_x, walk_y, walk_cols, walk_step;
+
+static void walk_split(void) {
+    walk_x = (u8)(walk_c % walk_cols);
+    walk_y = (u8)(walk_c / walk_cols);
+}
+
+static void walk_begin(u16 start, u16 n, u8 cols, u8 step) {
+    walk_c = start;
+    walk_n = n;
+    walk_cols = cols;
+    walk_step = step;
+    walk_split();
+}
+
+static void walk_next(void) {
+    walk_c += walk_step;
+    if (walk_c >= walk_n) {
+        // Wraps about `step` times a walk: divide then.
+        do walk_c -= walk_n; while (walk_c >= walk_n);
+        walk_split();
+        return;
+    }
+    walk_x += walk_step;
+    while (walk_x >= walk_cols) {
+        walk_x -= walk_cols;
+        ++walk_y;
+    }
 }
 
 // The caller has waited for VBlank once for the whole batch.
@@ -138,17 +297,13 @@ static u8 law_cell(u8 x, u8 y) {
 // can never cut a route. It keeps four tiles from every door, five from
 // where the hero arrives, and off the door-to-door cross.
 static u8 pit_site_ok(u8 x, u8 y) {
-    u8 i, j;
     if (x < 3 || y < 3 || (u8)(x + 5) > world_w || (u8)(y + 5) > world_h)
         return 0;
     // Never on the straight lanes between the core's opposite doorways
     // (columns 9-10, rows 8-9), which wide rooms also use as their seams.
     if (x == 8 || x == 10 || y == 8) return 0;
-    for (j = (u8)(y - 2); j <= (u8)(y + 3); ++j)
-        for (i = (u8)(x - 2); i <= (u8)(x + 3); ++i) {
-            if (!plain_floor(tile_at(i, j))) return 0;
-            if (law_cell(i, j)) return 0;
-        }
+    if (!floor_box_ok((u8)(x - 2), (u8)(y - 2), (u8)(x + 3), (u8)(y + 3)))
+        return 0;
     if (near_hero((u8)(x + 1), (u8)(y + 1), 6)) return 0;
     if (body_near((u8)(x - 1), (u8)(y - 1), (u8)(x + 2), (u8)(y + 2)))
         return 0;
@@ -165,15 +320,15 @@ static void place_pits(u8 want, u8 seed) {
     start = (u16)(seed % n);
     // A prime stride that does not divide n visits every candidate once.
     step = (n % 7u) ? 7 : (n % 11u) ? 11 : 1;
-    for (k = 0; k < n && trap_pit_count < want; ++k) {
-        u16 c = (u16)((start + k * step) % n);
-        u8 x = (u8)(4 + ((c % cols) << 1));
-        u8 y = (u8)(4 + ((c / cols) << 1));
+    walk_begin(start, n, cols, step);
+    for (k = 0; k < n && trap_pit_count < want; ++k, walk_next()) {
+        u8 x = (u8)(4 + (walk_x << 1));
+        u8 y = (u8)(4 + (walk_y << 1));
         if (!pit_site_ok(x, y)) continue;
-        set_raw(x, y, BGT_PIT);
-        set_raw((u8)(x + 1), y, BGT_PIT);
-        set_raw(x, (u8)(y + 1), BGT_PIT);
-        set_raw((u8)(x + 1), (u8)(y + 1), BGT_PIT);
+        set_placed(x, y, BGT_PIT);
+        set_placed((u8)(x + 1), y, BGT_PIT);
+        set_placed(x, (u8)(y + 1), BGT_PIT);
+        set_placed((u8)(x + 1), (u8)(y + 1), BGT_PIT);
         trap_pit_count++;
     }
 }
@@ -201,8 +356,7 @@ static u8 wall_site_ok(u8 x, u8 y, u8 dir) {
             i8 py = (i8)(cy + in_dy[dir] * d);
             if (px < 0 || py < 0 || px >= (i8)world_w || py >= (i8)world_h)
                 return 0;
-            if (!plain_floor(tile_at((u8)px, (u8)py))) return 0;
-            if (law_cell((u8)px, (u8)py)) return 0;
+            if (!floor_bit((u8)px, (u8)py)) return 0;
         }
     }
     for (k = 0; k < trap_wall_count; ++k) {
@@ -216,13 +370,18 @@ static u8 wall_site_ok(u8 x, u8 y, u8 dir) {
     return !door_near((i8)(x - 3), (i8)(y - 3), (i8)(x + 4), (i8)(y + 4));
 }
 
+// The wall slots the spikes, shears and presses may fill: one fewer while
+// a rolled pivot floor waits for its own (#1420; trap_prepare_room).
+static u8 wall_cap;
+
 static void place_walls(u8 want, u8 seed) {
     u16 n = (u16)world_w * world_h;
     u16 k, start = (u16)((u16)seed * 37u % n);
-    for (k = 0; k < n && trap_wall_count < want; ++k) {
-        u16 c = (u16)((start + k * 11u) % n);
-        u8 x = (u8)(c % world_w);
-        u8 y = (u8)(c / world_w);
+    walk_begin(start, n, world_w, 11);
+    for (k = 0; k < n && trap_wall_count < want && trap_wall_count < wall_cap;
+         ++k, walk_next()) {
+        u8 x = walk_x;
+        u8 y = walk_y;
         u8 dir;
         if (tile_at(x, y) != BGT_WALL) continue;
         for (dir = 0; dir < 4; ++dir) {
@@ -233,8 +392,8 @@ static void place_walls(u8 want, u8 seed) {
             // Staggered starts make a row of faces fire as a ripple.
             trap_wall_timer[trap_wall_count] =
                 (u8)(WALL_IDLE_FRAMES - 24 - trap_wall_count * 30);
-            set_raw(x, y, BGT_ARROW_TRAP);
-            set_raw((u8)(x + face_dx[dir]), (u8)(y + face_dy[dir]),
+            set_placed(x, y, BGT_ARROW_TRAP);
+            set_placed((u8)(x + face_dx[dir]), (u8)(y + face_dy[dir]),
                 BGT_ARROW_TRAP);
             trap_wall_count++;
             break;
@@ -242,10 +401,16 @@ static void place_walls(u8 want, u8 seed) {
     }
 }
 
+// Set by wall_paint (which waits for VBlank), cleared every room pass: the
+// hole cells (#1379) skip their repaint in a pass that already waited. A
+// flag, not trap_wall_tick's return, which other hazards use for a hit.
+static u8 trap_repainted;
+
 static void wall_paint(u8 i, u8 phase) {
     u8 x = trap_wall_x[i], y = trap_wall_y[i], dir = trap_wall_state[i] >> 2;
     u8 k, d;
     u8 face_attr = phase ? BGPAL_CRACK : BGPAL_WALL;
+    trap_repainted = 1;
     wait_vbl_done();
     for (k = 0; k < 2; ++k) {
         u8 fx = (u8)(x + face_dx[dir] * k);
@@ -341,10 +506,11 @@ static void place_presses(u8 want, u8 seed) {
     n = (u16)cols * rows;
     start = (u16)(seed % n);
     step = (n % 7u) ? 7 : (n % 11u) ? 11 : 1;
-    for (k = 0; k < n && want && trap_wall_count < TRAP_WALL_MAX; ++k) {
-        u16 c = (u16)((start + k * step) % n);
-        u8 x = (u8)(4 + ((c % cols) << 1));
-        u8 y = (u8)(4 + ((c / cols) << 1));
+    walk_begin(start, n, cols, step);
+    for (k = 0; k < n && want && trap_wall_count < wall_cap;
+         ++k, walk_next()) {
+        u8 x = (u8)(4 + (walk_x << 1));
+        u8 y = (u8)(4 + (walk_y << 1));
         u8 i;
         if (!press_site_ok(x, y)) continue;
         i = trap_wall_count++;
@@ -355,10 +521,10 @@ static void place_presses(u8 want, u8 seed) {
         trap_wall_state[i] = TRAP_KIND_PRESS | 3;
         // Presses in one room slam on a staggered beat.
         trap_wall_timer[i] = (u8)(want * 26u);
-        set_raw(x, y, BGT_FLOOR2);
-        set_raw((u8)(x + 1), y, BGT_FLOOR2);
-        set_raw(x, (u8)(y + 1), BGT_FLOOR2);
-        set_raw((u8)(x + 1), (u8)(y + 1), BGT_FLOOR2);
+        set_placed(x, y, BGT_FLOOR2);
+        set_placed((u8)(x + 1), y, BGT_FLOOR2);
+        set_placed(x, (u8)(y + 1), BGT_FLOOR2);
+        set_placed((u8)(x + 1), (u8)(y + 1), BGT_FLOOR2);
         want--;
     }
 }
@@ -602,7 +768,7 @@ static u8 shear_site_ok(u8 i) {
         for (k = -1; k <= 2; ++k) {
             u8 cx = shear_cx(i, a, k), cy = shear_cy(i, a, k);
             if (cx >= world_w || cy >= world_h) return 0;
-            if (!plain_floor(tile_at(cx, cy)) || law_cell(cx, cy)) return 0;
+            if (!floor_bit(cx, cy)) return 0;
         }
     return !body_near(shear_cx(i, 0, 0) < shear_cx(i, 1, 1)
             ? shear_cx(i, 0, 0) : shear_cx(i, 1, 1),
@@ -638,19 +804,23 @@ static u8 try_shears(u8 dx, u8 dy, u8 edge, u8 side) {
     if (!shear_site_ok(i)) return 0;
     trap_wall_timer[i] = SHEAR_REST_FRAMES;
     if (hero_in_lane(i)) trap_wall_state[i] |= TRAP_IN_LANE;
-    set_raw(shear_cx(i, 0, 0), shear_cy(i, 0, 0), BGT_ARROW_TRAP);
-    set_raw(shear_cx(i, 0, 1), shear_cy(i, 0, 1), BGT_ARROW_TRAP);
-    set_raw(shear_cx(i, 1, 0), shear_cy(i, 1, 0), BGT_ARROW_TRAP);
-    set_raw(shear_cx(i, 1, 1), shear_cy(i, 1, 1), BGT_ARROW_TRAP);
+    set_placed(shear_cx(i, 0, 0), shear_cy(i, 0, 0), BGT_ARROW_TRAP);
+    set_placed(shear_cx(i, 0, 1), shear_cy(i, 0, 1), BGT_ARROW_TRAP);
+    set_placed(shear_cx(i, 1, 0), shear_cy(i, 1, 0), BGT_ARROW_TRAP);
+    set_placed(shear_cx(i, 1, 1), shear_cy(i, 1, 1), BGT_ARROW_TRAP);
     trap_wall_count++;
     return 1;
 }
 
 // Doors are two-cell runs of BGT_DOOR on the border. Never the door the
 // hero just came through (nor any within eight tiles of the hero).
+// Where the edge walk stopped: a retry after the held pivot slot (#1420)
+// goes on from the next edge, as one uncapped pass would have.
+static u8 shear_next;
+
 static void place_shears(u8 want, u8 seed) {
     u8 edge, p, len, n;
-    for (n = 0; n < 4 && want && trap_wall_count < TRAP_WALL_MAX; ++n) {
+    for (n = shear_next; n < 4 && want && trap_wall_count < wall_cap; ++n) {
         edge = (u8)((seed + n) & 3);
         len = edge < 2 ? world_w : world_h;
         for (p = 1; (u8)(p + 1) < len; ++p) {
@@ -668,6 +838,7 @@ static void place_shears(u8 want, u8 seed) {
             }
         }
     }
+    shear_next = n;
 }
 
 // ---- Wall slot footprints (#1381) -------------------------------------------
@@ -718,6 +889,25 @@ void trap_slot_box(u8 i, u8 *box) BANKED {
     box[3] = by > 255 ? 255 : (u8)by;
 }
 
+// A floor hazard placed after the traps (magma swells, spike wheels, thorn
+// blooms; #1439) keeps its box, inclusive tiles x0..x1, y0..y1, off every
+// wall slot's footprint and every Glare Sentry dome. A press plate and the
+// floor under a shear's run or a pendulum's swing read as plain floor, so
+// the placers' tile tests cannot see them. 1 when the box is clear.
+u8 trap_box_clear(u8 x0, u8 y0, u8 x1, u8 y1) BANKED {
+    u8 k, b[4];
+    for (k = 0; k < trap_wall_count; ++k) {
+        trap_slot_box(k, b);
+        if (b[0] <= x1 && x0 <= b[2] && b[1] <= y1 && y0 <= b[3]) return 0;
+    }
+    for (k = 0; k < trap_sentry_count; ++k) {
+        u8 sx = SENTRY_S->x[k], sy = SENTRY_S->y[k];
+        if (sx <= x1 && x0 <= (u8)(sx + 1) && sy <= y1 && y0 <= (u8)(sy + 1))
+            return 0;
+    }
+    return 1;
+}
+
 // ---- Glare Sentries (#1377) ---------------------------------------------------
 
 // A 2x2 dome needs the pit's 6x6 window of plain floor (a two-tile lane runs
@@ -727,15 +917,12 @@ void trap_slot_box(u8 i, u8 *box) BANKED {
 // a wall trap's face, whose spike bed would overwrite it; and ten from the
 // other sentry.
 static u8 sentry_site_ok(u8 x, u8 y) {
-    u8 i, j, k;
+    u8 k;
     if (x < 4 || y < 4 || (u8)(x + 6) > world_w || (u8)(y + 6) > world_h)
         return 0;
     if (x == 8 || x == 10 || y == 8) return 0;
-    for (j = (u8)(y - 2); j <= (u8)(y + 3); ++j)
-        for (i = (u8)(x - 2); i <= (u8)(x + 3); ++i) {
-            if (!plain_floor(tile_at(i, j))) return 0;
-            if (law_cell(i, j)) return 0;
-        }
+    if (!floor_box_ok((u8)(x - 2), (u8)(y - 2), (u8)(x + 3), (u8)(y + 3)))
+        return 0;
     if (near_hero((u8)(x + 1), (u8)(y + 1), 10)) return 0;
     if (body_near((u8)(x - 2), (u8)(y - 2), (u8)(x + 3), (u8)(y + 3)))
         return 0;
@@ -745,6 +932,14 @@ static u8 sentry_site_ok(u8 x, u8 y) {
         u8 ddy = trap_wall_y[k] > y ? (u8)(trap_wall_y[k] - y)
             : (u8)(y - trap_wall_y[k]);
         if ((u8)(ddx + ddy) < 5) return 0;
+        // A pivot floor (placed before the domes since #1420) keeps its 4x4
+        // section and two-tile walkway, (px-2, py-2)-(px+5, py+5), to
+        // itself: the dome's window stays out of that box.
+        if ((trap_wall_state[k] & TRAP_KIND_MASK) == TRAP_KIND_PIVOT
+            && (u8)(x + 3) >= (u8)(trap_wall_x[k] - 2)
+            && (u8)(x - 2) <= (u8)(trap_wall_x[k] + 5)
+            && (u8)(y + 3) >= (u8)(trap_wall_y[k] - 2)
+            && (u8)(y - 2) <= (u8)(trap_wall_y[k] + 5)) return 0;
     }
     for (k = 0; k < trap_sentry_count; ++k) {
         u8 ddx = SENTRY_S->x[k] > x ? (u8)(SENTRY_S->x[k] - x)
@@ -768,17 +963,17 @@ static void place_sentries(u8 want, u8 seed) {
     n = (u16)cols * rows;
     start = (u16)(seed % n);
     step = (n % 7u) ? 7 : (n % 11u) ? 11 : 1;
-    for (k = 0; k < n && trap_sentry_count < want; ++k) {
-        u16 c = (u16)((start + k * step) % n);
-        u8 x = (u8)(4 + ((c % cols) << 1));
-        u8 y = (u8)(4 + ((c / cols) << 1));
+    walk_begin(start, n, cols, step);
+    for (k = 0; k < n && trap_sentry_count < want; ++k, walk_next()) {
+        u8 x = (u8)(4 + (walk_x << 1));
+        u8 y = (u8)(4 + (walk_y << 1));
         u8 s;
         if (!sentry_site_ok(x, y)) continue;
         s = trap_sentry_count;
-        set_raw(x, y, BGT_SENTRY);
-        set_raw((u8)(x + 1), y, BGT_SENTRY);
-        set_raw(x, (u8)(y + 1), BGT_SENTRY);
-        set_raw((u8)(x + 1), (u8)(y + 1), BGT_SENTRY);
+        set_placed(x, y, BGT_SENTRY);
+        set_placed((u8)(x + 1), y, BGT_SENTRY);
+        set_placed(x, (u8)(y + 1), BGT_SENTRY);
+        set_placed((u8)(x + 1), (u8)(y + 1), BGT_SENTRY);
         SENTRY_S->x[s] = x;
         SENTRY_S->y[s] = y;
         // A seeded starting heading; the two never sweep in step.
@@ -822,7 +1017,9 @@ static u8 traps_allowed(void) {
 
 void trap_prepare_room(void) BANKED {
     u8 r, stage, pits = 0, walls = 0, presses = 0, shears = 0, pend = 0;
-    u8 sentries = 0, pivot = 0, fault = 0;
+    u8 sentries = 0, pivot = 0, fault = 0, fields = 0;
+    u8 placed_walls, placed_shears, placed_presses;
+    trap_holes.count = 0;   // its own WRAM, safe to clear in a boss room
     trap_pend_live = trap_pivot_live = 0;   // every room build, boss rooms included
     entity_oam_top = 40;
     // The sentry count is its own byte, so it is dropped in every room.
@@ -888,18 +1085,64 @@ void trap_prepare_room(void) BANKED {
     r = trap_hash(TRAP_SALT_FAULT_ROLL);
     if (stage >= 4 && !pend && !pivot && (u8)(r % 3u) == 0
         && (u8)(run_state.bosses_beaten % 9u) != 3) fault = 1;
-    if (!(u8)(pits | walls | presses | shears | pend | sentries | pivot | fault)) return;
+    // Pit fields (#1379, trap_holes.c), on their own roll from Ember Depths,
+    // more often each dungeon: 2 rooms in 16 there, 6 from Golden Temple.
+    if (stage >= 2) {
+        u8 f = trap_hash(TRAP_SALT_HOLE_FIELD);
+        if ((u8)(f & 15) < (stage >= 6 ? 6 : stage))
+            fields = (u8)(1 + (stage >= 6 && (f & 0x80)));
+    }
+    if (!(u8)(pits | walls | presses | shears | pend | sentries | pivot | fault
+              | fields)) return;
     if (!traps_allowed()) return;
     world_w = (u8)(room_world_width >> 3);
     world_h = (u8)(room_world_height >> 3);
-    if (pits) place_pits(pits, trap_hash(1));
+    // The placement order (#1420). Every roll above keeps its own salt, so
+    // this decides where traps go, never which rooms roll them.
+    //  1. Pit fields (they need the most open floor; each counts as a pit),
+    //     then pits (tiles, no slot).
+    //  2. Wall spikes, door shears, presses: the four wall slots, spikes
+    //     first. A rolled pivot floor holds one slot back from them.
+    //  3. The pivot floor, in that slot. If it finds no site, the placers
+    //     the held slot stopped go again, in the same order and salts.
+    //  4. Sentry domes (tiles; they keep out of a pivot's walkway box).
+    //  5. The pendulum and the fault line, in a slot left free (neither
+    //     rolls with a pivot).
+    wall_cap = pivot ? (u8)(TRAP_WALL_MAX - 1) : TRAP_WALL_MAX;
+    shear_next = 0;
+    // The placers read a floor map (#1438), built row by row on first use.
+    if ((u8)(fields | pits | walls | shears | presses | sentries))
+        floor_bits_build();
+    if (fields)
+        trap_holes_place(stage, fields, trap_hash(TRAP_SALT_HOLE_FIELD),
+            trap_hash(TRAP_SALT_HOLE_CELL));
+    if (pits) place_pits((u8)(trap_pit_count + pits), trap_hash(1));
     if (walls) place_walls(walls, trap_hash(2));
+    placed_walls = trap_wall_count;
     if (shears) place_shears(shears, trap_hash(4));
+    placed_shears = (u8)(trap_wall_count - placed_walls);
     if (presses) place_presses(presses, trap_hash(5));
+    placed_presses = (u8)(trap_wall_count - placed_walls - placed_shears);
+    if (pivot) {
+        u8 held = trap_wall_count == wall_cap;
+        trap_pivot_place(trap_hash(TRAP_SALT_PIVOT_PLACE));
+        wall_cap = TRAP_WALL_MAX;
+        if (held && !trap_pivot_live) {
+            // The held slot is free again: whoever it stopped goes on.
+            // place_walls counts slots in all; the others count their own.
+            if (placed_walls < walls)
+                place_walls((u8)(trap_wall_count + walls - placed_walls),
+                    trap_hash(2));
+            if (placed_shears < shears)
+                place_shears((u8)(shears - placed_shears), trap_hash(4));
+            if (placed_presses < presses)
+                place_presses((u8)(presses - placed_presses), trap_hash(5));
+        }
+    }
     // Sentry domes are tiles, so the pendulum's floor test steers clear.
     if (sentries) place_sentries(sentries, trap_hash(9));
+    trap_floor_bits_live = 0;   // the placers below read tiles
     if (pend) trap_pendulum_place(trap_hash(7));
-    if (pivot) trap_pivot_place(trap_hash(TRAP_SALT_PIVOT_PLACE));
     if (fault) trap_fault_place(trap_hash(TRAP_SALT_FAULT_PLACE));
 }
 
@@ -915,7 +1158,7 @@ static void climb_out(u8 grace) {
         player.x = trap_safe_x;
         player.y = trap_safe_y;
     } else {
-        room_stumble_off_hazard();
+        trap_holes_stumble_off();
         trap_safe_x = player.x;
         trap_safe_y = player.y;
     }
@@ -947,6 +1190,40 @@ static u8 trap_pit_fall(void) {
     return 1;
 }
 
+// #1395: drops every room hazard's live state without laying new ones.
+// The Vault Hand's foyer warp (room_apply_foyer_warp) rebuilds the foyer in
+// place, a build that skips trap_prepare_room, trap_floor_prepare and
+// trap_drift_prepare, where each hazard drops the last room's state; without
+// this the room the Hand pulled the hero out of kept ticking in the foyer
+// (presses and shears drew into its tilemap, a pendulum held OAM 34..39, a
+// swell, wheel, thorn, seal, sentry or lane kept its beat). Call it after the
+// build: the generator's scratch shares these bytes. A new hazard adds its
+// live state here; scripts/test_foyer_warp_traps.py fails on any trap_*.c
+// module it does not know.
+void trap_reset_room(void) BANKED {
+    u8 n;
+    // A live pendulum drew OAM 34..39 above the entity ceiling: park them
+    // (pend_retire's way) before the entity pass gets them back.
+    if (trap_pend_live)
+        for (n = PEND_OAM_LO; n < 40; ++n) shadow_OAM[n].y = 0;
+    trap_pend_live = trap_pivot_live = 0;
+    entity_oam_top = 40;
+    trap_sentry_count = 0;
+    trap_sink.x = 0;          // the Rift Sink's seal: its own WRAM byte
+    trap_holes.count = 0;     // pit fields' moving cells (#1379): own WRAM
+    // The rest live in reach_queue bytes a boss arena owns (spawn_reach.h),
+    // as trap_prepare_room knows: a boss room never has these hazards, so
+    // never write them there. (The foyer is never a boss room today:
+    // run_state_dungeon_entry_cell picks a cell below size - 3.)
+    if (procgen_current_room_is_boss) return;
+    // Pits, wall spikes, presses, shears, pendulum, pivot and fault lines.
+    trap_pit_count = trap_wall_count = 0;
+    magma_count = 0;          // swells, and a spike wheel's or thorn's mark
+    // Byte 641 is also the Tone Path's inside flag (0/1): drop only the
+    // drift lanes' live bit.
+    if (drift_state & DRIFT_LIVE) drift_state = 0;
+}
+
 u8 trap_room_tick(u8 feet_tile) BANKED {
     // The Riftwild's set-piece fit maps share these scratch bytes and can
     // run after trap_prepare_room (seam streaming), leaving stray counts.
@@ -954,12 +1231,16 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     if (run_state.world_mode) {
         trap_pit_count = trap_wall_count = 0;
         trap_sentry_count = 0;
+        trap_holes.count = 0;
         trap_pend_live = trap_pivot_live = 0;
         entity_oam_top = 40;
         return 0;
     }
+    trap_repainted = 0;
     if (trap_wall_count && trap_wall_tick()) return 1;
     if (trap_sentry_count) trap_sentry_tick();
+    // At most one VBlank wait a pass across walls and holes.
+    if (trap_holes.count) trap_holes_tick(feet_tile, trap_repainted);
     if (feet_tile == BGT_PIT) {
         if (!TRAP_S->fall_grace) return trap_pit_fall();
         player.x = trap_safe_x;
@@ -967,8 +1248,10 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
     }
     if (TRAP_S->fall_grace) TRAP_S->fall_grace--;
     // The last solid footing: a save climbs back out here. Floor spikes
-    // (including a wall trap's) never count as a place to land.
-    if (feet_tile != BGT_SPIKES) {
+    // (including a wall trap's) and the moving hole cells (#1379), which
+    // may open, never count as a place to land.
+    if (feet_tile != BGT_SPIKES
+        && (u8)(feet_tile - BGT_CRUMBLE) > (u8)(BGT_HATCH_WARN - BGT_CRUMBLE)) {
         trap_safe_x = player.x;
         trap_safe_y = player.y;
     }
@@ -977,6 +1260,7 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
 
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
+    u8 holes = trap_holes.count;   // plain pit rooms skip the hole test
     for (i = 0; i < 32; ++i) {
         u8 p = (u8)((i + rotate) & 31);
         u8 t = tiles[p];
@@ -986,6 +1270,9 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
         // The Rift Sink's seal (trap_sink.c, #1380): four plain tiles.
         else if ((u8)(t - BGT_SINK) < BGT_SINK_COUNT)
             attrs[p] = BGA_SINK;
+        else if (holes && t >= BGT_CRUMBLE && t <= BGT_HATCH_WARN)
+            attrs[p] = column ? TRAP_HOLE_ATTR(line, i)
+                              : TRAP_HOLE_ATTR(i, line);
     }
     // Sentry domes: only inside a dome's own 2x2, so tile 8 anywhere else
     // (a price tag's blank) keeps its own attribute.

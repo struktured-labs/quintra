@@ -34,7 +34,9 @@ HOLD, WARN = 180, 48
 # found by a scan of five seeds on the stacked build.
 PIVOT_SEED = 0x1378BEEF
 ROOM_A = (8, 5)     # Void Sanctum (stage index 8), cell 5
-ROOM_B = (8, 4)     # Void Sanctum, cell 4: a second pivot room
+# A second pivot room, on its own seed: pit fields (#1379) took the open
+# floor of PIVOT_SEED's cell 4.
+ROOM_B = (8, 0x1379BEEF, 5)   # Void Sanctum, cell 5
 ART = Path(__file__).resolve().parent.parent / "src" / "render" / "pivot_art.h"
 ORIGIN_X, ORIGIN_Y = addr("_room_bg_origin_x"), addr("_room_bg_origin_y")
 WALKABLE = {BGT_FLOOR, BGT_DOOR, BGT_FLOOR2, BGT_FLOOR3}
@@ -337,8 +339,8 @@ def revisit():
     def probe(pb, _tiles):
         p = pivot(pb)
         sites.append((p["x"], p["y"], p["ch"]))
-    generated_room(ROOM_B[0], seed=PIVOT_SEED, local_room=ROOM_B[1], probe=probe)
-    generated_room(ROOM_B[0], seed=PIVOT_SEED, local_room=ROOM_B[1], probe=probe)
+    generated_room(ROOM_B[0], seed=ROOM_B[1], local_room=ROOM_B[2], probe=probe)
+    generated_room(ROOM_B[0], seed=ROOM_B[1], local_room=ROOM_B[2], probe=probe)
     record = dict(case="revisit", sites=sites)
     records.append(record)
     assert sites[0] == sites[1], record

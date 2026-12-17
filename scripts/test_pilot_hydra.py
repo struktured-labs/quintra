@@ -63,12 +63,37 @@ def the_hydra(obs: dict) -> dict | None:
                  if h["giant"] and h["pattern"] == HYDRA_SKIN), None)
 
 
+def contact_hook(env: QuintraPyBoyEnv) -> list[bool]:
+    """Record, each time the cart runs hydra_huge_contact, whether the hero
+    is on the coil then. That is before the hit lands and before its
+    knockback: a shot that hits the hero beside the coil can knock them onto
+    it, and their position after the frame would blame the coil for the
+    shot (#1438: Sauran, phase 1, a shot at (123, 61) knocked the hero from
+    (120, 48) to (116, 45))."""
+    seen = [False]
+    noi = ROM.with_suffix(".noi").read_text()
+    addr = int(next(line.split()[2] for line in noi.splitlines()
+                    if line.startswith("DEF _hydra_huge_contact ")), 16)
+    player = env.addrs["_player"]
+    mem = env.pb.memory
+
+    def on_contact(_ctx):
+        x = mem[player + 9] | mem[player + 10] << 8
+        y = mem[player + 11] | mem[player + 12] << 8
+        seen[0] = seen[0] or on_coil(x, y)
+
+    env.pb.hook_register(addr >> 16, addr & 0xFFFF, on_contact, None)
+    return seen
+
+
 def play(state: Path, phase: int) -> tuple[dict | None, int | None, int, int]:
     """One fight from `phase` frames after the state: (first obs, kill frame
-    or None, HP left, HP lost on the coil)."""
+    or None, HP left, HP lost on the coil: lost on a frame the hero was on
+    the coil when the cart tested contact)."""
     env = QuintraPyBoyEnv(ROM)
     try:
         env.load_state(state)
+        touched = contact_hook(env)
         for _ in range(phase):
             env.pb.tick()
         obs = first = env.observe()
@@ -77,9 +102,10 @@ def play(state: Path, phase: int) -> tuple[dict | None, int | None, int, int]:
         hp, coil_hp, killed = obs["hp"], 0, None
         for frame in range(PLAY_FRAMES):
             env._set_action(controller_action(obs, frame))
+            touched[0] = False
             env.pb.tick()
             obs = env.observe()
-            if obs["hp"] < hp and on_coil(obs["x"], obs["y"]):
+            if obs["hp"] < hp and touched[0]:
                 coil_hp += hp - obs["hp"]
             hp = obs["hp"]
             if hp == 0 or the_hydra(obs) is None:

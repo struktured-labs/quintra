@@ -629,7 +629,9 @@ def test_fight_rules():
         spawns = 0
         core_slot = pb.memory[HEXA_CORE]
         HOLD = 1500
-        for frame in range(9000):
+        # About 310 frames a brood once the shooting starts (9000 frames for
+        # 24 broods before #1300 step 7); the quotas set the length.
+        for frame in range(HOLD + 320 * sum(QUOTA)):
             hold_safe(pb)
             # A Hex ring can Mute the closed core; the limbs still summon.
             pb.memory[STATUS_KIND + core_slot] = QSTATUS_MUTE
@@ -733,6 +735,326 @@ def test_brood_points_open_floor():
         patch = [cells[(cy + dy) * 31 + cx + dx] for dy in (0, 1) for dx in (0, 1)]
         assert all(c == floor for c in patch), f"limb {limb}'s point {(x, y)} is on the body"
     print("[hexa] PASS brood points are open floor")
+
+
+AREA_PHASE = addr("_hexa_coil_phase")
+AREA_KIND = addr("_hexa_area_kind")
+AREA_BOX = addr("_hexa_area_box")
+MIN_WARN = int(re.search(r"#define ARENA_CUE_MIN_WARN\s+(\d+)",
+                         (ROOT / "src/game/boss_arena.h").read_text()).group(1))
+SLAM_HALF = _define("HEXA_SLAM_HALF")
+TAIL_HALF = _define("HEXA_TAIL_HALF")
+TAIL_LANE = _define("HEXA_TAIL_LANE")
+AREA_NAMES = {_define(f"HEXA_AREA_{n}"): n for n in ("COIL", "SLAM", "TAIL", "SHOCK")}
+_ROT = re.search(r"area_rot\[3\]\[5\] = \{(.*?)\};", _EH, re.S).group(1)
+AREA_ROT = [[_define(t) if t.startswith("HEXA_") else None
+             for t in re.findall(r"HEXA_AREA_\w+|0xFF", row)]
+            for row in re.findall(r"\{([^{}]*)\}", _ROT)]
+HERO_PARK = (84, 152)       # HERO_START: the open pocket south-west of the heart
+
+
+def set_hero(pb, x, y):
+    for off, v in ((9, x), (11, y)):
+        pb.memory[PL + off] = v & 0xFF
+        pb.memory[PL + off + 1] = (v >> 8) & 0xFF
+
+
+def feet_cell(pb):
+    x = pb.memory[PL + 9] | pb.memory[PL + 10] << 8
+    y = pb.memory[PL + 11] | pb.memory[PL + 12] << 8
+    return ((x + 8) & 0xFF) >> 3, ((y + 12) & 0xFF) >> 3
+
+
+def bg_attr(pb, cx, cy):
+    """The attribute byte VRAM shows for sanctum cell (cx, cy) (origin 0)."""
+    return pb.memory[1, 0x9800 + cy * 32 + cx]
+
+
+HELD_HEAD = []    # a head held in its wind-up pose (test_area_attacks)
+
+
+def quiet(pb):
+    """No shot and no brood can touch the hero: only the floor can."""
+    for i in HELD_HEAD:
+        pb.memory[LIMB_STATE + i] = 1
+        pb.memory[LIMB_TIMER + i] = 200
+    for i in range(32):
+        base = EN + i * ENTITY
+        if not (pb.memory[base + 1] & 1) or i == pb.memory[HEXA_CORE]:
+            continue
+        if pb.memory[base] in (1, 2):
+            pb.memory[base + 1] = 0
+    for k in range(CAP):
+        pb.memory[BROOD_SLOT + k] = 0xFF
+
+
+def mark_cells(box):
+    x0, y0, x1, y1, g0, g1 = box
+    return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)
+            if not (g0 <= x <= g1)]
+
+
+def test_area_attacks():
+    import test_hexa_carapace as carapace
+    """#1300 step 5: area attacks run one at a time in each phase's
+    rotation. A slam marks a square on the hero's feet, the tail a band with
+    a safe lane, a shockwave lands with a ring of waves; each warns at least
+    ARENA_CUE_MIN_WARN updates on palette 4, burns only inside its mark and
+    only while hot, and leaves the floor as it found it."""
+    pb = qualified_sanctum()
+    try:
+        seen = {0: [], 1: [], 2: []}
+        hurt_checks = {"in": 0, "lane": 0, "out": 0, "warn": 0}
+        drawn_warn = []
+        cleanup = []
+        for phase in (0, 1, 2):
+            if phase:
+                clear_to_phase(pb, phase)
+                for _ in range(4):
+                    quiet(pb)
+                    hold_safe(pb)
+                    pb.tick()
+                assert pb.memory[PHASE] == phase, f"phase {pb.memory[PHASE]} != {phase}"
+            # Let any attack in flight finish, then watch a full rotation.
+            want = len([k for k in AREA_ROT[phase] if k is not None]) + 1
+            state = pb.memory[AREA_PHASE]
+            for _ in range(6000):
+                if len(seen[phase]) >= want:
+                    break
+                quiet(pb)
+                hold_safe(pb)
+                if state == 0:
+                    set_hero(pb, *HERO_PARK)
+                pb.tick()
+                new = pb.memory[AREA_PHASE]
+                if not (state == 0 and new == 1):
+                    state = new
+                    continue
+                # A new area attack has started warning.
+                state = new
+                kind = pb.memory[AREA_KIND]
+                box = [pb.memory[AREA_BOX + k] for k in range(6)]
+                fx, fy = feet_cell(pb)
+                name = AREA_NAMES[kind]
+                cells = mark_cells(box) if kind else []
+                # The tail's band crosses head 1's pose cells (rows 14-22):
+                # hold that head wound up through the sweep and its clear,
+                # so the clear must draw a posed head back, not wait for
+                # the head's next pose change.
+                HELD_HEAD[:] = [1] if kind == 2 else []
+                before = {c: None for c in cells}
+                if kind in (1, 3):
+                    assert box[2] - box[0] == 2 * SLAM_HALF and box[3] - box[1] == 2 * SLAM_HALF, f"{name} box {box}"
+                    assert (box[0] + box[2]) // 2 == fx and (box[1] + box[3]) // 2 == fy, (
+                        f"{name} box {box} not centred on the feet cell {(fx, fy)}")
+                elif kind == 2:
+                    assert box[0] == 0 and box[2] == 30, f"tail band {box} not across the sanctum"
+                    assert box[1] <= fy <= box[3] and box[3] - box[1] == 2 * TAIL_HALF, f"tail band {box}, feet row {fy}"
+                    assert box[5] - box[4] == TAIL_LANE - 1, f"tail lane {box[4:]}"
+                    cam = pb.memory[CAM_X] >> 3
+                    assert cam <= box[4] and box[5] < cam + 20, f"lane {box[4:]} out of view (cam cell {cam})"
+                # The warning: count game updates until it burns.
+                warn = 0
+                clock = pb.memory[CLOCK]
+                painted = False
+                mid_warn = None
+                while pb.memory[AREA_PHASE] == 1:
+                    quiet(pb)
+                    hold_safe(pb)
+                    pb.tick()
+                    now = pb.memory[CLOCK]
+                    warn += (now - clock) & 255
+                    clock = now
+                    if kind and not painted and all(bg_attr(pb, *c) & 7 == 4 for c in cells):
+                        painted = warn
+                        # A marked cell keeps the tile it shows (a posed head
+                        # too): its bank and flips match that tile's.
+                        bad = carapace.map_faults(pb.memory)
+                        assert not bad, f"{name} drew cells off the export: {bad[:4]}"
+                        if kind == 2:
+                            for x in range(box[4], box[5] + 1):
+                                for y in range(box[1], box[3] + 1):
+                                    assert bg_attr(pb, x, y) & 7 != 4, f"tail lane cell {(x, y)} is marked"
+                    if kind and mid_warn is None and warn > 12:
+                        # Standing in the mark while it only warns: no hurt.
+                        mid_warn = True
+                        hp = pb.memory[PL + 2]
+                        set_hero(pb, cells[len(cells) // 2][0] * 8 - 8 + 4, cells[len(cells) // 2][1] * 8 - 12 + 4)
+                        for _ in range(4):
+                            quiet(pb)
+                            pb.memory[PL + 15] = 0
+                            pb.tick()
+                        assert pb.memory[PL + 2] == hp, f"{name} hurt while only warning"
+                        hurt_checks["warn"] += 1
+                        hold_safe(pb)
+                        set_hero(pb, *HERO_PARK)
+                assert warn >= MIN_WARN, f"{name} warned only {warn} updates (< {MIN_WARN})"
+                if kind:
+                    # The warning as drawn: from the last cell turning.
+                    assert painted is not False and warn - painted >= MIN_WARN, (
+                        f"{name} was fully drawn only {warn - painted if painted is not False else 0} "
+                        f"updates before it burned (< {MIN_WARN})")
+                    drawn_warn.append(warn - painted)
+                landed = sum(1 for i in range(32)
+                             if (pb.memory[EN + i * ENTITY + 1] & 1) and pb.memory[EN + i * ENTITY] == 1
+                             and pb.memory[EN + i * ENTITY + 22] & 0x87 == 0x85)
+                if kind == 3:
+                    assert landed >= 6, f"the shockwave threw only {landed} waves"
+                if kind:
+                    # Burning: the mark hurts, the lane does not.
+                    for _ in range(6):
+                        hold_safe(pb)
+                        pb.tick()
+                    target = cells[len(cells) // 2]
+                    tries = [("in", target)]
+                    if kind in (1, 3):
+                        # Just past the box's right edge (or left, at the wall).
+                        ox = box[2] + 1 if box[2] < 30 else box[0] - 1
+                        tries.append(("out", (ox, (box[1] + box[3]) // 2)))
+                    if kind == 2:
+                        tries.append(("lane", (box[4] + 1, box[1] + TAIL_HALF)))
+                    for label, (cx, cy) in tries:
+                        if pb.memory[AREA_PHASE] != 2:
+                            break
+                        pb.memory[PL + 2] = pb.memory[PL + 1]
+                        hp = pb.memory[PL + 2]
+                        set_hero(pb, cx * 8 - 8 + 4, cy * 8 - 12 + 4)
+                        for _ in range(4):
+                            quiet(pb)
+                            pb.memory[PL + 15] = 0
+                            set_hero(pb, cx * 8 - 8 + 4, cy * 8 - 12 + 4)
+                            pb.tick()
+                        dropped = pb.memory[PL + 2] < hp
+                        assert dropped == (label == "in"), (
+                            f"{name} at cell {(cx, cy)} ({label}): hp {hp} -> {pb.memory[PL + 2]}")
+                        hurt_checks[label] += 1
+                        hold_safe(pb)
+                        set_hero(pb, *HERO_PARK)
+                # The floor goes back as it was.
+                for _ in range(400):
+                    if pb.memory[AREA_PHASE] == 0:
+                        break
+                    quiet(pb)
+                    hold_safe(pb)
+                    pb.tick()
+                left = cells
+                for t in range(60):
+                    left = [c for c in left if bg_attr(pb, *c) & 7 == 4]
+                    if not left:
+                        break
+                    quiet(pb)
+                    hold_safe(pb)
+                    pb.tick()
+                assert not left, f"{name} cells {left[:4]} still marked 60 frames after it ended"
+                # Posed heads the clear wrote over are drawn again at once
+                # (a head's own next pose change would hide a miss: ~100 frames).
+                for t2 in range(24):
+                    bad = carapace.map_faults(pb.memory)
+                    if not bad:
+                        break
+                    quiet(pb)
+                    hold_safe(pb)
+                    pb.tick()
+                assert not bad, f"{name} left cells off the export 24 frames after it ended: {bad[:4]}"
+                if HELD_HEAD:
+                    pb.memory[LIMB_TIMER + 1] = 1
+                    HELD_HEAD[:] = []
+                cleanup.append(t + t2)
+                seen[phase].append(name)
+                state = pb.memory[AREA_PHASE]
+            rot = [AREA_NAMES[k] for k in AREA_ROT[phase] if k is not None]
+            got = seen[phase]
+            assert len(got) >= len(rot), f"phase {phase}: only {got}"
+            # One full rotation appears in order, from wherever it started.
+            joined = ",".join(got)
+            assert any(",".join((rot * 3)[i:i + len(rot)]) in joined for i in range(len(rot))), (
+                f"phase {phase}: {got} does not follow {rot}")
+        assert (hurt_checks["in"] >= 4 and hurt_checks["lane"] >= 1 and hurt_checks["out"] >= 3
+                and hurt_checks["warn"] >= 4), hurt_checks
+        print(f"[hexa] PASS area attacks: {seen}, checks {hurt_checks}, drawn warnings {drawn_warn}, cleanup frames {cleanup}")
+    finally:
+        pb.stop(save=False)
+
+
+BREATH = addr("_hexa_limb_breath")
+BREATH_SHOTS = _define("HEXA_BREATH_SHOTS")
+
+
+def hostile_shots(pb):
+    out = []
+    for i in range(32):
+        base = EN + i * ENTITY
+        if (pb.memory[base + 1] & 1) and pb.memory[base] == 1 and not (pb.memory[base + 1] & 0x10):
+            out.append(i)
+    return out
+
+
+def busiest_line(pb):
+    tops = [s[0] - 16 for s in oam_sprites(pb) if s[0]]
+    return max((sum(1 for t in tops if t <= scan < t + 8) for scan in range(144)), default=0)
+
+
+def shot_keys(pb, shots):
+    return {(k, pb.memory[EN + k * ENTITY + 17], pb.memory[EN + k * ENTITY + 22]) for k in shots}
+
+
+def test_breath_sweep():
+    """#1300 step 5: no head breathes in phase 1; from phase 2 the spotlit
+    head's strong attack is a breath, a stream of bolts sweeping across its
+    aim one angle step at a time, and the hostile shots stay within the
+    engine's cap and the 10-a-line sprite limit all the while."""
+    pb = qualified_sanctum()
+    try:
+        for _ in range(1500):
+            hold_safe(pb)
+            pb.tick()
+            assert not any(pb.memory[BREATH + i] for i in range(5)), "a head breathed in phase 1"
+        clear_to_phase(pb, 1)
+        breaths = []
+        peak_shots = peak_line = 0
+        watching = None
+        angles = []
+        known = set()
+        for _ in range(6000):
+            hold_safe(pb)
+            pb.tick()
+            shots = hostile_shots(pb)
+            peak_shots = max(peak_shots, len(shots))
+            peak_line = max(peak_line, busiest_line(pb))
+            if watching is None:
+                for i in range(5):
+                    if pb.memory[BREATH + i]:
+                        assert i != 1, "Sauran's head breathed (its strong attack is a guard)"
+                        assert pb.memory[SPOT] == i, f"head {i} breathed out of the spotlight"
+                        watching, angles = i, []
+                        known = shot_keys(pb, shots)
+                        break
+                continue
+            # A shot is its slot, angle (ai_data[0]) and limb tag (ai_data[5]):
+            # a slot freed and taken again in one tick by the next bolt holds
+            # the next angle, or another head's tag if the angles happen to match.
+            now = shot_keys(pb, shots)
+            for key in now - known:
+                base = EN + key[0] * ENTITY
+                if pb.memory[base + 22] & 0x87 == 0x80 | watching:
+                    angles.append(pb.memory[base + 17])
+            known = now
+            if not pb.memory[BREATH + watching]:
+                breaths.append((watching, angles))
+                watching = None
+                if len(breaths) >= 3:
+                    break
+        assert len(breaths) >= 2, f"only {len(breaths)} breaths in phase 2"
+        for head, got in breaths:
+            assert len(got) == BREATH_SHOTS, f"head {head} breathed {len(got)} bolts, not {BREATH_SHOTS}: {got}"
+            steps = [(b - a) & 31 for a, b in zip(got, got[1:])]
+            assert all(st == 1 for st in steps), f"head {head}'s breath does not sweep one step a bolt: {got}"
+        assert peak_shots <= 12, f"{peak_shots} hostile shots at once"
+        assert peak_line <= 10, f"{peak_line} sprites on one line"
+        print(f"[hexa] PASS breath sweep: {[(h, len(a)) for h, a in breaths]}, "
+              f"peak shots {peak_shots}, busiest line {peak_line}")
+    finally:
+        pb.stop(save=False)
 
 
 def test_palette_and_audio():
@@ -871,6 +1193,8 @@ def main():
     test_hexa_kill_and_migration()
     test_brood_points_open_floor()
     test_fight_rules()
+    test_area_attacks()
+    test_breath_sweep()
     print("[hexa] PASS all contracts")
 
 
