@@ -154,8 +154,15 @@ def c_files(src):
 
 
 def guarded(lines, i, kinds):
-    window = " ".join(lines[max(0, i - 3):i + 1])
-    return any(re.search(rf"room_puzzle_kind\s*==\s*{k}\b", window) for k in kinds)
+    """A kind test on the line or the three before it. A test joined to
+    anything by `||` is not a guard: it no longer limits the call to that
+    puzzle."""
+    for line in lines[max(0, i - 3):i + 1]:
+        code = line.split("//")[0]
+        if any(re.search(rf"room_puzzle_kind\s*==\s*{k}\b", code) for k in kinds):
+            if "||" not in code:
+                return True
+    return False
 
 
 def enclosing(lines, i):
