@@ -243,8 +243,11 @@ local function enter_room(target)
   while f < 180 and room() ~= target do
     if screen() == SCREEN_DIALOG then
       emu:setKeys(0); emu:runFrame()
-      emu:setKeys(KEY_A); emu:runFrame()
-      emu:setKeys(0); emu:runFrame()
+      -- The card may close by itself on that frame; never send A to a room.
+      if screen() == SCREEN_DIALOG then
+        emu:setKeys(KEY_A); emu:runFrame()
+        emu:setKeys(0); emu:runFrame()
+      end
       f = f + 3
     else
       emu:setKeys(key); emu:runFrame()
