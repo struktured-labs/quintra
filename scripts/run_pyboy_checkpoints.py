@@ -74,7 +74,8 @@ _move = {"walkable": WALKABLE}
 # seeded Normal deaths there fell from 10 to 5 of 15. A hero already standing
 # on one gets them back for that beat, so it can always step off.
 HAZARD_FLOOR = {31}
-HAZARD_FLOOR_AS = 31             # BGT_SPIKES: how a floor patch reads (#1659)
+HAZARD_FLOOR_AS = 31             # BGT_SPIKES: how a floor patch (#1659) or a thorn reads
+THORN_TILE = 107   # BGT_THORN == BGT_WILD_SNOW (render/tiles.h)
 # Firing lanes leave hazard floor out too. The cart's shots do cross spikes,
 # but a firing pose whose lane ran across a spike column held Vespine
 # shuttling beside the column for good (Ember room 55, seed 0xDEC13001: five
@@ -148,6 +149,11 @@ def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, 
             for cx in range(tx, min(tx + w, width)):
                 if tiles[cy * width + cx] in WALKABLE:
                     tiles[cy * width + cx] = HAZARD_FLOOR_AS
+    if not obs.get("world_mode"):
+        # #1495: a thorn bloom's ring borrows the Riftwild snow id, which is
+        # walkable ground only in the Riftwild. In a dungeon room it is
+        # always a thorn (trap_thorn.c): spikes to the pilot.
+        tiles = [HAZARD_FLOOR_AS if t == THORN_TILE else t for t in tiles]
     return tiles, width, height
 
 
@@ -2121,7 +2127,11 @@ HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2,
                  # band is already one cell wider than the cart's.
                  "thorn": 1,
                  # #1628: the obs box is the cart's own; 2 px of margin.
-                 "icicle": 2}
+                 "icicle": 2,
+                 # #1495: a fault lane and a thorn ring come exact from the
+                 # env (the cart's own hit boxes in hero-centre space), so
+                 # they need no margin.
+                 "fault": 0, "thorn_bloom": 0}
 HAZARD_WARN_FRAMES = 40
 # #1495: a Fold Star's body hurts in both phases (combat.c's contact walk;
 # the contracted core only differs in taking hits). In the stage 2-8 soak
