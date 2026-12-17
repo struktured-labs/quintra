@@ -85,6 +85,9 @@ u8 br_pollen_t;
 u8 br_pollen_col[4];
 static u8 spin, spin_r;
 static u8 br_ready;
+u8 br_dead;
+static u8 dead_room, wreck_tx, wreck_ty;
+static u8 wreck_cells[68];
 static u8 br_clank_cool;
 
 // The crown is live only in a skin-1 Colossus arena, where the serpent body
@@ -132,6 +135,7 @@ void briar_reset(void) BANKED {
     u8 k;
     br_ready = 0;
     br_bloom = 0;
+    br_dead = 0;
     br_clank_cool = 0;
     br_wither = 0xFF;
     regrow_t = 0;
@@ -605,6 +609,86 @@ u8 briar_bud_shot(u8 tx, u8 ty) BANKED {
         return 1;
     }
     return 0;
+}
+
+// ---- The wreck (#1443) -------------------------------------------------------
+
+static void put(u8 x, u8 y, u8 tile, u8 attr) {
+    VBK_REG = 0; set_bkg_tiles(x, y, 1, 1, &tile);
+    VBK_REG = 1; set_bkg_tiles(x, y, 1, 1, &attr);
+}
+
+static void wreck_draw(void) {
+    u8 i, bit, x, y, mask, k;
+    static const u8 pick[4] = { BR_T_DEAD, BR_T_DEAD + 1, BR_T_DEAD + 2, BR_T_DEAD + 1 };
+    VBK_REG = 1;
+    set_bkg_data(BR_T_DEAD, 3, br_dead_tiles);
+    set_bkg_data(BR_T_WRECK, BR_WRECK_TILES, br_wreck_tiles);
+    for (i = 4; i < 64; ++i) {
+        if (!wreck_cells[i]) continue;
+        y = i >> 2;
+        x = (u8)((i & 3) << 3);
+        for (bit = 0, mask = 1; bit < 8; ++bit, ++x, mask <<= 1)
+            if (wreck_cells[i] & mask) put(x, y, pick[(u8)(x + y) & 3], BR_ATTR_DEAD);
+    }
+    // The wilted crown over it, where the crown fell.
+    for (k = 0; k < 12; ++k) {
+        if (br_wreck_map[k] == 0xFF) continue;
+        put((u8)(wreck_tx + (k & 3)), (u8)(wreck_ty + (k >> 2)),
+            (u8)(BR_T_WRECK + br_wreck_map[k]), BR_ATTR_DEAD);
+    }
+    VBK_REG = 0;
+}
+
+void briar_fall(u8 j) BANKED {
+    entity_t *e;
+    u8 i, x, y, mask, bit, t;
+    if (!is_crown(j)) return;
+    e = &entities[j];
+    for (i = 0; i < 68; ++i) wreck_cells[i] = serpent_body_cells[i];
+    // Pollen marks go back to floor: the wreck covers only the hedge.
+    for (i = 4; i < 64; ++i) {
+        if (!serpent_body_pollen[i]) continue;
+        y = i >> 2;
+        x = (u8)((i & 3) << 3);
+        for (bit = 0, mask = 1; bit < 8; ++bit, ++x, mask <<= 1) {
+            if (!(serpent_body_pollen[i] & mask) || (wreck_cells[i] & mask)) continue;
+            t = room_tile_at_px((i16)x << 3, (i16)y << 3);
+            put(x, y, t, t == BGT_WALL ? BGPAL_WALL : t == BGT_DOOR ? BGPAL_DOOR : BGPAL_FLOOR);
+        }
+        serpent_body_pollen[i] = 0;
+    }
+    br_pollen_t = 0;
+    // The crown's 4x3 block, kept inside the 28x17 arena (doors are on its
+    // edge).
+    x = (u8)((FIX8_TO_INT(e->x) + 4) >> 3);
+    y = (u8)((FIX8_TO_INT(e->y) + 4) >> 3);
+    if (x < 1) x = 1;
+    if (x > 23) x = 23;
+    if (y < 1) y = 1;
+    if (y > 12) y = 12;
+    wreck_tx = x;
+    wreck_ty = y;
+    br_dead = 1;
+    dead_room = run_state.room_counter;
+    br_bloom = 0;
+    // The serpent body stops drawing: a pending draw would see a dead head
+    // and clear every cell to floor. Its bitmap is the wreck's now.
+    serpent_tail_active = 0;
+    serpent_tail_visible = 0;
+    serpent_body_dirty = 0;
+    for (i = 0; i < 68; ++i) serpent_body_cells[i] = serpent_body_touch[i] = 0;
+    // Petals drop as the crown wilts.
+    for (i = 0; i < 6; ++i)
+        fx_spawn(SPR_SHIELD_AURA, 6, (i16)((x << 3) + (i << 2) + 2),
+            (i16)((y << 3) + ((i & 1) << 3)), (u8)(20 + (i << 2)));
+    wreck_draw();
+}
+
+void briar_wreck_stamp(void) BANKED {
+    if (!br_dead || dead_room != run_state.room_counter
+        || !procgen_current_room_is_boss) return;
+    wreck_draw();
 }
 
 u8 briar_shut(u8 j) BANKED {

@@ -16,11 +16,22 @@
 5. Act IV: no buds, the hedge dies back to 16, each unwind corner sends an
    8-way thorn ring 12 ticks later, and every 4th unwind is a Last Bloom
    at the arena centre: open, with slow spirals.
+6. The wreck (#1443): the kill leaves no live hedge, but every hedge cell
+   becomes dead bramble (floor palette, bank-1 9..11) under the wilted
+   crown (40..50). It neither blocks shots nor lashes, and it is still
+   there after the Pack opens and closes (a full arena redraw).
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize \\
        uv run --with pyboy python scripts/test_briar_acts.py
 """
 from test_boss_identity import addr, enter_boss, put16, EN, PL
+from test_briar_crown import vram_cell
+from quintra_vram import vram as vram_raw
+
+
+def vram_tiles(pb, bank):
+    """The 32x17 BG map, one VRAM bank, read without touching VBK."""
+    return vram_raw(pb, bank, 0x9800, 0x9800 + 32 * 17)
 
 ACT = addr("_boss_act")
 VISIBLE = addr("_serpent_tail_visible")
@@ -31,6 +42,7 @@ POLLEN_T, POLLEN_COL = addr("_br_pollen_t"), addr("_br_pollen_col")
 VOLLEYS, UNWINDS = addr("_br_volleys"), addr("_br_unwinds")
 LUNGE_DIR, DIEBACK_T = addr("_br_lunge_dir"), addr("_br_dieback_t")
 BUD_PHASE, BUD_GAP = addr("_br_bud_phase"), addr("_br_bud_gap")
+DEAD = addr("_br_dead")
 TELL, DASH, SNAG, LAST = 3, 4, 5, 6
 
 
@@ -201,13 +213,8 @@ def check_snag(f, hp):
 
 
 def vram(pb, cell):
-    a = 0x9800 + cell[1] * 32 + cell[0]
-    pb.memory[0xFF4F] = 0
-    t = pb.memory[a]
-    pb.memory[0xFF4F] = 1
-    at = pb.memory[a]
-    pb.memory[0xFF4F] = 0
-    return t, at
+    """(tile, attr) of a BG map cell, without touching VBK (#1276)."""
+    return vram_cell(pb, cell)
 
 
 def check_bloom(f):
@@ -323,7 +330,61 @@ def check_wither(f):
     assert f.mem(boss + 15) != LAST, "the Last Bloom never ended"
 
 
+def wreck_counts(pb):
+    tiles = vram_tiles(pb, 0)
+    attrs = vram_tiles(pb, 1)
+    bramble = sum(1 for t, a in zip(tiles, attrs) if a == 0x08 and 9 <= t <= 11)
+    crown = sum(1 for t, a in zip(tiles, attrs) if a == 0x08 and 40 <= t <= 50)
+    live = sum(1 for a in attrs if a & 7 == 6)
+    return bramble, crown, live
+
+
+def check_wreck():
+    f = Fight()
+    pb, boss = f.pb, f.boss
+    pb.memory[boss + 21] = 4
+    pb.memory[VISIBLE] = 48
+    f.tick(200)
+    hp_cells = wreck_counts(pb)[2]
+    assert hp_cells >= 20, f"only {hp_cells} live hedge cells before the kill"
+    pb.memory[boss + 14] = 1
+    pb.memory[BLOOM] = 60
+    cx, cy = f.crown()
+    shot = next(EN + i * 28 for i in range(32) if pb.memory[EN + i * 28] == 0)
+    for b in range(28):
+        pb.memory[shot + b] = 0
+    pb.memory[shot] = 1
+    pb.memory[shot + 1] = 0x17
+    put16(pb, shot + 3, cx)
+    put16(pb, shot + 7, cy)
+    pb.memory[shot + 14] = 1
+    pb.memory[shot + 16] = 40
+    pb.memory[shot + 25] = 0xDD
+    pb.memory[shot + 26] = 10
+    for _ in range(40):
+        pb.tick(1, render=True, sound=False)
+        if pb.memory[boss] != 2 and pb.memory[DEAD]:
+            break
+    assert pb.memory[DEAD], "the kill left no wreck"
+    pb.tick(6, render=True, sound=False)
+    bramble, crown, live = wreck_counts(pb)
+    assert live == 0, f"{live} live hedge cells after the kill"
+    assert bramble >= 20, f"the dead hedge has only {bramble} cells"
+    assert crown >= 8, f"the wilted crown has only {crown} tiles"
+    pb.screen.image.save("tmp/briar-wreck.png")
+    # The Pack opens and closes: the arena is redrawn, the wreck with it.
+    for button in ("start", "b"):
+        pb.button(button)
+        pb.tick(90, render=True, sound=False)
+    after = wreck_counts(pb)
+    assert after[0] >= bramble - 2 and after[1] == crown, (
+        f"the Pack's redraw lost the wreck: {bramble}/{crown} -> {after[0]}/{after[1]}")
+    pb.stop(save=False)
+    return bramble, crown
+
+
 def main():
+    bramble, crown = check_wreck()
     f = Fight()
     hp = f.set_act(1)
     f.full_growth(hp)
@@ -334,7 +395,8 @@ def main():
     f.pb.stop(save=False)
     print(f"[briar-acts] PASS acts 1-3, lunge tell {tell} ticks (off lane 0 hits, "
           f"on lane 1), snag, {roses} rose cells, pollen {grains} grains with the "
-          "gap safe, die-back to 16, corner ring, Last Bloom")
+          f"gap safe, die-back to 16, corner ring, Last Bloom, wreck of {bramble} "
+          f"bramble cells and {crown} crown tiles that survives a redraw")
 
 
 if __name__ == "__main__":

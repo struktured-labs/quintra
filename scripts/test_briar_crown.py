@@ -19,6 +19,7 @@ usage: PYTHONPATH=scripts/quintra_sitecustomize \\
        uv run --with pyboy python scripts/test_briar_crown.py
 """
 from test_boss_identity import addr, enter_boss, put16, EN, PL, TM
+from quintra_vram import vram
 
 TAIL_X, TAIL_Y = addr("_serpent_tail_x"), addr("_serpent_tail_y")
 VISIBLE, DIRTY = addr("_serpent_tail_visible"), addr("_serpent_body_dirty")
@@ -113,14 +114,11 @@ def fire(pb, boss, cell, frames=6):
 
 
 def vram_cell(pb, cell):
-    """(tile id, attr) of the BG map cell, read through the CGB VRAM bank."""
-    addr_ = 0x9800 + cell[1] * 32 + cell[0]
-    pb.memory[0xFF4F] = 0
-    tile = pb.memory[addr_]
-    pb.memory[0xFF4F] = 1
-    attr = pb.memory[addr_]
-    pb.memory[0xFF4F] = 0
-    return tile, attr
+    """(tile id, attr) of the BG map cell. Read both VRAM banks without
+    touching VBK: a write there can land the game's next upload in the
+    wrong bank (#1276, #1307)."""
+    a = 0x9800 + cell[1] * 32 + cell[0]
+    return vram(pb, 0, a, a + 1)[0], vram(pb, 1, a, a + 1)[0]
 
 
 def live(pb, cell):

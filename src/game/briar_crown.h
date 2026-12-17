@@ -41,6 +41,7 @@ extern u8 br_wither;
 #define BR_T_DEAD   9               // 9..11
 #define BR_T_ROSE   12              // 12..13, Act III's flowering hedge
 #define BR_T_POLLEN 14              // Pollen Storm's column mark
+#define BR_T_WRECK  40              // 40..50, the wilted crown (#1443)
 #define BR_ATTR_BUD  (6 | 0x08)     // hedge palette, VRAM bank 1
 #define BR_ATTR_DEAD (0 | 0x08)     // floor palette, VRAM bank 1
 
@@ -66,6 +67,17 @@ void briar_motion(entity_t *e) BANKED;
 // Its volley (enemy_boss_volley.c): Thorn Darts, or in Act III's bloom a
 // Pollen Storm every third. Returns the cadence.
 u8 briar_volley(entity_t *e) BANKED;
+
+// The wreck (#1443, design doc §8): 1 after the kill. The dead hedge stays
+// where it fell as dry bramble, and the wilted crown lies where the crown
+// was, in BG tiles on the floor palette. BG art only: no collision, no
+// shot block, no lash.
+extern u8 br_dead;
+// From the kill (combat.c), before the body is retired: stand the wreck.
+void briar_fall(u8 j) BANKED;
+// From golem_huge_stamp, at the end of every arena draw (room entry, a Pack
+// close): redraw the wreck in the arena it fell in.
+void briar_wreck_stamp(void) BANKED;
 
 // Every boss tick, from boss_phase_tick (bank 15), stagger included.
 void briar_tick(entity_t *e) BANKED;

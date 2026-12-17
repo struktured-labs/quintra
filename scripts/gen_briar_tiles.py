@@ -7,13 +7,24 @@ bramble tiles use the floor palette (BGPAL_FLOOR; Verdant: 0 darkest green,
 1 floor, 2 light, 3 pale): dry twigs lying on the floor, for withered hedge
 cells and the wreck. All of them load into VRAM bank 1 (briar_crown.h).
 
-usage: python3 scripts/gen_briar_tiles.py [--check]
+The wreck crown (#1443) is not hand-made: assets/briar/wreck.png is the
+sprite-eval pipeline's judged winner (gpt-image-2.6-sunburst, Claude judge;
+configs in the boss lane's artifacts), 32x24 in the crown's colours. It is
+cut into 4x3 tiles on the floor palette: the outline goes to the darkest
+shade, the petals to the light one and the yellow to the palest, so the
+dead crown reads as a dry, faded husk. A tile with no art is left out
+(0xFF in the map) and the floor shows through.
+
+usage: python3 scripts/gen_briar_tiles.py [--check]  (needs Pillow: uv run --with pillow)
 """
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "src/game/briar_tiles_gen.h"
+WRECK = ROOT / "assets/briar/wreck.png"
+# Crown colours -> floor palette index (0 darkest, 1 floor, 2 light, 3 pale).
+WRECK_MAP = {(0x50, 0x18, 0x78): 0, (0xD8, 0x40, 0xC0): 2, (0xF8, 0xF8, 0x70): 3}
 
 # Bud on a plate: a swelling knot (purple ring, magenta) and the ripe bud
 # (bigger, yellow heart, petal tips).
@@ -123,6 +134,34 @@ def tile_bytes(art):
     return out
 
 
+def wreck_tiles():
+    from PIL import Image
+    im = Image.open(WRECK).convert("RGBA")
+    assert im.size == (32, 24), im.size
+    tiles, tmap = [], []
+    for ty in range(3):
+        for tx in range(4):
+            rows, used = [], False
+            for y in range(8):
+                row = ""
+                for x in range(8):
+                    p = im.getpixel((tx * 8 + x, ty * 8 + y))
+                    if p[3] < 128:
+                        row += "1"
+                        continue
+                    if p[:3] not in WRECK_MAP:
+                        raise SystemExit(f"wreck.png: colour {p[:3]} at {tx*8+x},{ty*8+y} is off-palette")
+                    row += str(WRECK_MAP[p[:3]])
+                    used = True
+                rows.append(row)
+            if used:
+                tmap.append(len(tiles))
+                tiles.append("\n".join(rows))
+            else:
+                tmap.append(0xFF)
+    return tiles, tmap
+
+
 def emit():
     def arr(name, tiles):
         data = [b for t in tiles for b in tile_bytes(t)]
@@ -134,7 +173,20 @@ def emit():
             + arr("br_bud_tiles", [BUD_SWELL, BUD_RIPE])
             + arr("br_dead_tiles", DEAD)
             + arr("br_rose_tiles", ROSE)
-            + arr("br_pollen_tiles", [POLLEN]))
+            + arr("br_pollen_tiles", [POLLEN])
+            + wreck_block())
+
+
+def wreck_block():
+    tiles, tmap = wreck_tiles()
+    data = [b for t in tiles for b in tile_bytes(t)]
+    body = ",\n".join("    " + ", ".join(f"0x{b:02X}" for b in data[i:i + 16])
+                      for i in range(0, len(data), 16))
+    cells = ", ".join(f"0x{v:02X}" for v in tmap)
+    return (f"#define BR_WRECK_TILES {len(tiles)}\n"
+            f"static const u8 br_wreck_tiles[{len(data)}] = {{\n{body}\n}};\n"
+            "// The 4x3 block, row by row: a tile index, or 0xFF for bare floor.\n"
+            f"static const u8 br_wreck_map[12] = {{ {cells} }};\n")
 
 
 def main():

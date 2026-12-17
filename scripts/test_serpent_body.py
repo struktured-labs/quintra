@@ -234,13 +234,31 @@ def main():
             pb.tick()
             active = pb.memory[a['_serpent_tail_active']]
             report['defeat_frames'].append([frame, pb.memory[boss], active])
-            if not active:
+            # briar_fall (#1467) drops the renderer just before the kill
+            # retires the body; a frame can end between the two (#760).
+            if not active and pb.memory[boss] != 2:
                 break
         assert pb.memory[boss] != 2, 'lethal collision did not retire boss'
         assert pb.memory[a['_serpent_tail_active']] == 0, 'Serpent renderer retained reward slot'
-        assert not any(body_attr(v) for v in attrs(pb)), 'body remained after defeat'
+        # #1467/#1443: no live hedge is left, but the body is not cleared to
+        # floor: it lies where it fell as dead bramble (floor palette, VRAM
+        # bank 1, tiles 9..11) under the wilted crown (tiles 40..50).
+        pb.tick(4)
+        cell_attrs = attrs(pb)
+        assert not any(v & 7 == 6 for v in cell_attrs), 'live hedge remained after defeat'
+        tiles = vram(pb, 0, 0x9800, 0x9A20)
+        bramble = sum(1 for t, v in zip(tiles, cell_attrs) if v == 0x08 and 9 <= t <= 11)
+        crown = sum(1 for t, v in zip(tiles, cell_attrs) if v == 0x08 and 40 <= t <= 50)
+        report['wreck'] = dict(bramble=bramble, crown=crown)
+        # The fixture above folds all 48 segments onto one cell (10, 8);
+        # test_briar_acts checks a full-length wreck and its redraw.
+        dead = 8 * 32 + 10
+        assert cell_attrs[dead] == 0x08 and (9 <= tiles[dead] <= 11 or 40 <= tiles[dead] <= 50), (
+            f'the dead hedge cell is {tiles[dead]}/{cell_attrs[dead]:#x}, not bramble')
+        assert crown >= 8, f'the wilted crown is missing ({crown} tiles)'
         report['passed'] = True
-        print('[serpent-body] PASS 48 segments, broad BG body, menu restore, 12 shots + head, defeat cleanup')
+        print(f'[serpent-body] PASS 48 segments, broad BG body, menu restore, 12 shots + head, '
+              f'defeat leaves the wreck ({bramble} bramble cells, {crown} crown tiles)')
     finally:
         pb.stop(save=False)
         (out / 'capture.json').write_text(json.dumps(report, indent=2))
