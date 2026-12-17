@@ -2351,6 +2351,22 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # point where the next one is summoned (observe() chose).
             tx, ty = enemy["hexa_target"]
             enemy = {**enemy, "x": tx, "y": ty}
+        elif enemy.get("briar_target"):
+            # #1467: Briar Crown's shut crown is armour; a ripe bud on its
+            # hedge opens it (observe() chose the nearest). A shot pops it
+            # only on its own 8x8 cell.
+            tx, ty = enemy["briar_target"]
+            bud = {**enemy, "x": tx, "y": ty, "hitbox": 0x88, "giant": False}
+            # A bud is a small, still target, not a body to orbit: fire
+            # from a lane, else walk to one (evade_filter keeps the hero off
+            # the live hedge). Without either, fight the crown as before.
+            reach = FIRE_RANGES[class_id]
+            lane = hostile_firing_action(obs, bud, reach)
+            if lane:
+                return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
+            step = route_to_hostile(obs, bud, reach, 16)
+            if step:
+                return step
         elif enemy.get("hydra_target"):
             # #1391: the huge Hydra's core sits in the coil, which is armour
             # (#1352); only its heads take hits. Aim at the nearest head
