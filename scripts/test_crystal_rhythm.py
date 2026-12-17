@@ -12,6 +12,8 @@ from test_boss_identity import ROM, EN, PL, RS, addr, enter_boss, put16
 # updates share one displayed frame (measured 57 for the authored 58).
 MOTION = addr('_boss_motion_tick')
 VOLLEY = addr('_boss_volley_tick')
+from quintra_harkstone import _header_int
+VOLLEY_SLOW = _header_int("HK_VOLLEY_SLOW")
 
 sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
 out = Path('builds') / f'crystal-rhythm-{sha[:8]}'
@@ -58,7 +60,9 @@ try:
                               cooldown=probe['cooldown'], angles=[pb.memory[e+17] for e in shots])
                 records.append(record)
                 assert len(shots) == expected, record
-                assert record['cooldown'] == (46 if easy else 58 if volley else 30), record
+                # Harkstone (#1445) re-arms the old volley HK_VOLLEY_SLOW
+                # ticks later; its shapes and warning are Crystal's.
+                assert record['cooldown'] == (46 if easy else 58 if volley else 30) + VOLLEY_SLOW, record
                 assert warned, record
                 if not easy and not volley: assert sorted(record['angles']) == [8,12,16], record
                 pb.tick(8)

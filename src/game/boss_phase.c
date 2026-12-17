@@ -1,6 +1,7 @@
 #pragma bank 15
 #include "game/fight_relief.h"
 #include "game/boss_phase.h"
+#include "game/harkstone.h"
 #include "game/briar_crown.h"
 #include "game/mire_roots.h"
 #include "game/boss_projectile.h"
@@ -23,8 +24,10 @@ static u8 summon_sites;
 static u8 area_armed;
 
 #define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
-// Briar Crown (#1467) has the finale's four acts too, at 75 / 50 / 25%.
-#define FOUR_ACTS(e) (FINALE_STAGE(e) || (e)->ai_data[2] == BRIAR_SKIN)
+// Harkstone (#1445, stage 1, skin 0) and Briar Crown (#1467) have the
+// finale's four acts too, at 75 / 50 / 25%.
+#define FOUR_ACTS(e) (FINALE_STAGE(e) || !(e)->ai_data[2] \
+    || (e)->ai_data[2] == BRIAR_SKIN)
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -149,7 +152,7 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     if (!(e->ai_data[3] & 1)) return 0;
     if (e->hp <= (e->ai_data[6] >> 1)) phase = 1;
     if (e->hp <= (e->ai_data[6] >> 2)) phase = 2;
-    // Blood Hydra and Void Lord add an act at 3/4 health (#318). x_frac
+    // Blood Hydra, Void Lord and Harkstone add an act at 3/4 health (#318). x_frac
     // holds act + 1; boss_phase keeps the shared half/quarter meaning.
     // Kept off the common path: room tests are sensitive to its cost.
     if (FOUR_ACTS(e)) {
@@ -189,6 +192,10 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     // The Reaper's picture follows its timers on every tick, including the
     // stagger and Death Sweep ticks that return before its motion runs.
     if (e->ai_data[2] == 5) reaper_anim_tick(e);
+    // #1445: Harkstone's stone (harkstone.c) runs every tick, the stagger
+    // included. boss_tick's bank is full, so it is called from here, before
+    // the jump: a landing is seen the tick after it.
+    else if (e->ai_data[2] == HARK_SKIN) harkstone_tick(e, e->x_pad);
     if (e->x_pad) { e->x_pad--; return 1; }
     boss_phase_clock = ++e->y_frac;
     if (e->ai_data[2] == 4 && mire_roots_service(e)) hurt(2);

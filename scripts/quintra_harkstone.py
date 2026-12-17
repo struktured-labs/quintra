@@ -1,0 +1,79 @@
+"""Harkstone (stage 1's Colossus, #1445) for tests that use it as "a boss".
+
+Harkstone's core is shut except in the 34-tick window after each landing, so
+a shot on the shut stone does nothing (harkstone_shot). Tests of other
+systems (damage caps, rewards, Convergence, Flag hooks) that shoot the stage-1
+Colossus where it stands call hold_open() each frame: the core stays open and
+takes hits exactly as an unarmoured Colossus would. Armour itself is pinned by
+test_harkstone.py.
+"""
+import os
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc"))
+PUNISH_TICKS = 34
+
+
+def _window_addr(rom=ROM):
+    noi = Path(rom).with_suffix(".noi").read_text()
+    match = re.search(r"DEF _hk_window 0x([0-9A-Fa-f]+)", noi)
+    return int(match.group(1), 16) if match else None
+
+
+HK_WINDOW = _window_addr()
+
+
+def _require():
+    if HK_WINDOW is None:
+        raise RuntimeError(f"{ROM}: no _hk_window symbol; this ROM has no Harkstone")
+
+
+def hold_open(pb, stage=0):
+    """Keep Harkstone's core open this frame (a no-op off stage 1)."""
+    if stage == 0:
+        _require()
+        pb.memory[HK_WINDOW] = PUNISH_TICKS
+
+
+def keep_open(pb, stage=0):
+    """Hold the core open on every later pb.tick() of this PyBoy instance."""
+    if stage != 0:
+        return pb
+    _require()
+    tick = pb.tick
+
+    def open_tick(*args, **kwargs):
+        pb.memory[HK_WINDOW] = PUNISH_TICKS
+        return tick(*args, **kwargs)
+
+    pb.tick = open_tick
+    return pb
+
+
+def _header_int(name):
+    h = (Path(__file__).resolve().parent.parent / "src/game/harkstone.h").read_text()
+    return int(re.search(rf"#define {name} (\d+)", h).group(1))
+
+
+BREATH_EVERY = _header_int("HK_BREATH_EVERY")
+
+
+def _beat_addr(rom=ROM):
+    noi = Path(rom).with_suffix(".noi").read_text()
+    match = re.search(r"DEF _hk_beat 0x([0-9A-Fa-f]+)", noi)
+    if not match:
+        raise RuntimeError(f"{rom}: no _hk_beat symbol")
+    return int(match.group(1), 16)
+
+
+def breathe_next(pb):
+    """Make the next decided landing (its cracks, 36 ticks out) a breath
+    landing: the core opens. Call before the crack tick."""
+    pb.memory[_beat_addr()] = BREATH_EVERY - 1
+
+
+def guard_next(pb):
+    """Make the next decided landing a guard landing: the core stays shut."""
+    pb.memory[_beat_addr()] = 0
