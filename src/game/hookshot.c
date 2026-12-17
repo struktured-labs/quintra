@@ -11,6 +11,7 @@
 #include "game/puzzle.h"
 #include "game/rare_enemy.h"
 #include "game/room.h"
+#include "game/harkstone.h"
 #include "game/status.h"
 #include "game/briar_crown.h"
 #include "game/sun_lattice.h"
@@ -92,7 +93,8 @@ static u8 hook_turned(const entity_t *t) {
 static u8 hook_strike(entity_t *e, u8 idx, u8 i) {
     entity_t *t = &entities[i];
     u8 tier = e->ai_data[1] & 3, tough = hook_tough(t), giant = 0, hp = t->hp;
-    if (hook_turned(t)) {
+    // #1445: Harkstone's shut stone turns the hook like armour.
+    if (hook_turned(t) || harkstone_shut(i)) {
         status_enemy_apply(i, QSTATUS_STOP, 4);
         return 1;
     }

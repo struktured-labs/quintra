@@ -398,6 +398,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_huge_golem.py
 	uv run --quiet --with pillow python scripts/gen_hydra_huge_art.py --check
 	$(PYBOY_RUN) scripts/test_huge_hydra.py
+	uv run --quiet --with pillow python scripts/gen_harkstone_art.py --check
+	$(PYBOY_RUN) scripts/test_harkstone.py
 	$(PYBOY_RUN) scripts/test_boss_shot_visibility.py
 	$(PYBOY_RUN) scripts/test_reaper_art_entry.py
 	$(PYBOY_RUN) scripts/test_colossal_hydra.py
