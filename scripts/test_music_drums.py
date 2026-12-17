@@ -20,6 +20,9 @@ Static, no ROM. From src/audio/music_fx.c and the variant tables:
     at least two eighths free for hats (the old masks covered all 8);
   * the grooves stay distinct within each table, and a stage, boss and
     Riftwild track all set a kit byte with only the defined bits;
+  * every piece exploration can play decays one envelope step a volume
+    (#192's surf hiss); the open hat and crash are kept to a boss, a crowd
+    or a dense section;
   * the cut is volume 0 with the DAC on (NR42 0x08), not a DAC switch-off,
     and music_tick advances a running program every frame.
 
@@ -123,6 +126,20 @@ def main() -> int:
         grooves = [(k, s) for _, k, s in rows]
         check(len(set(grooves)) == len(grooves), f"{label} grooves are distinct")
 
+    # #192 (test_crystal_drum_hiss, live): an exploration 15-bit hit must
+    # decay one envelope step a volume. The open hat and crash ring longer,
+    # so play_percussion keeps them to a boss, a crowd or a dense section.
+    for name, prog in progs.items():
+        envs = [prog[i] for i in range(0, len(prog), 2) if prog[i] not in (0x00, 0xFE, 0xFF)]
+        polys, _ = steps(prog)
+        if name in ("DR_HAT_OPEN", "DR_CRASH"):
+            continue
+        check(all((e & 0x07) <= 1 for e in envs) or all(p & 0x08 for p in polys),
+              f"{name} decays one envelope step a volume ({[hex(e) for e in envs]})")
+    body = FX.split("static void play_percussion(u8 boss) {")[1]
+    check("drum_hit((heavy || dense) ? DR_CRASH : KIT_KICK());" in body
+          and "&& (heavy || dense)) {\n            drum_hit(DR_HAT_OPEN);" in body,
+          "the crash and the open hat play only under a boss, a crowd or a dense section")
     check("NR42_REG = 0x08;" in FX and "NR42_REG = 0x00;" not in FX,
           "a cut is volume 0 with the DAC on, never a DAC switch-off")
     check("if (music_drum_hold) music_fx_drum_frame();" in ENGINE,

@@ -163,16 +163,19 @@ static const u8 drum_program[DR_COUNT][DR_LEN] = {
     { 0xF1,0x44, DR_KEEP,0x55, DR_KEEP,0x66, DR_KEEP,0x77, DR_CUT,0 },
     { 0xF1,0x55, DR_KEEP,0x66, DR_KEEP,0x77, DR_KEEP,0x77, DR_CUT,0 },
     { 0xE1,0x44, DR_KEEP,0x55, DR_KEEP,0x66, DR_CUT,0,     0,0 },
-    { 0xF2,0x55, DR_KEEP,0x66, DR_KEEP,0x77, DR_KEEP,0x77, DR_END,0 },
+    { 0xF1,0x55, DR_KEEP,0x66, DR_KEEP,0x77, DR_KEEP,0x77, DR_END,0 },
     // Snares: one frame of low body, then the bright crack, cut at ~70 ms.
-    { 0xC2,0x44, DR_KEEP,0x21, DR_KEEP,0x21, DR_KEEP,0x22, DR_CUT,0 },
-    { 0xD2,0x55, DR_KEEP,0x32, DR_KEEP,0x32, DR_KEEP,0x33, DR_CUT,0 },
+    // Every piece an exploration theme can play decays one envelope step
+    // a volume (period 1): #192's surf hiss was 15-bit hits on period 2.
+    { 0xC1,0x44, DR_KEEP,0x21, DR_KEEP,0x21, DR_KEEP,0x22, DR_CUT,0 },
+    { 0xD1,0x55, DR_KEEP,0x32, DR_KEEP,0x32, DR_KEEP,0x33, DR_CUT,0 },
     { 0xB1,0x33, DR_KEEP,0x10, DR_KEEP,0x11, DR_CUT,0,     0,0 },
-    { 0xC3,0x55, DR_KEEP,0x24, DR_KEEP,0x24, DR_KEEP,0x25, DR_CUT,0 },
+    { 0xC1,0x55, DR_KEEP,0x24, DR_KEEP,0x24, DR_KEEP,0x25, DR_CUT,0 },
     // Hats: the top of the noise range, two frames (one for a ghost).
     { 0x61,0x00, DR_KEEP,0x00, DR_CUT,0,     0,0,          0,0 },
     { 0x31,0x00, DR_CUT,0,     0,0,          0,0,          0,0 },
     // Open hat and crash ring on their envelopes (the next hit cuts them).
+    // Both play only under a boss, a crowd or a dense section.
     { 0x73,0x01, DR_END,0,     0,0,          0,0,          0,0 },
     { 0xA5,0x44, DR_KEEP,0x11, DR_END,0,     0,0,          0,0 },
     // Toms for fills: the kick's falling clock, shorter and higher.
@@ -282,10 +285,12 @@ static void play_percussion(u8 boss) {
     if (dense) snare |= 0x44;
 
     // A crash opens each act (sections 0, 8, 16, 24) and a stage theme's
-    // first drummed bar; the hats rest under it for the beat.
+    // first drummed bar; the hats rest under it for the beat. In
+    // exploration the act opens on a kick instead: a crash rings on a long
+    // envelope, #192's surf hiss.
     crash = (music_form_step & 0x07) == 0 || (!boss && music_form_step == 2);
     if (row == 0 && crash) {
-        drum_hit(DR_CRASH);
+        drum_hit((heavy || dense) ? DR_CRASH : KIT_KICK());
         return;
     }
 
