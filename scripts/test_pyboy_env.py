@@ -213,6 +213,11 @@ def main():
             # A up for two calls after B so the spell releases. This is a
             # fresh, unrelated encounter, so start without that carry-over.
             run_pyboy_checkpoints._b_release_beats = 0
+            # Stage four's giant is the Frost Wyrm (#1505), whose own pilot
+            # (wyrm_action) stands it off below the head. This probe is about
+            # the generic giant aim across the seam, so drop the Wyrm marker.
+            for enemy in far["hostiles"]:
+                enemy.pop("wyrm_target", None)
             action = controller_action(far, 24)
             assert action & ACTION_RIGHT and action & ACTION_A, \
                 f"pilot did not track/fight east-chamber giant: {action}"

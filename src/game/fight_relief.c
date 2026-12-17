@@ -53,9 +53,9 @@ void fight_stop_thaw(void) BANKED {
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    17, 27, 25,  60, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17
+    17, 27, 25,  19, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1505: Wyrm 19
 #define CORVIN_CRYSTAL_PCT 80
-#define CORVIN_FROST_PCT 95
+#define CORVIN_FROST_PCT 70
 #define VESPINE_FROST_PCT 85
 #define SAURAN_MIRE_PCT 90
 // { stage, class_id, percent of the share }: the per-hero Colossus cuts.

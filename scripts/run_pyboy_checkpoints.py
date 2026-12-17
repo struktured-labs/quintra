@@ -1277,6 +1277,58 @@ def route_target(obs: dict, enemy: dict) -> dict:
     return out if out != enemy else enemy
 
 
+WYRM_REAR, WYRM_BITE, WYRM_INHALE, WYRM_BREATH = 2, 3, 6, 8
+WYRM_WAIT_Y = 72      # mid-room: a stuck head then leaves floor under it
+
+
+def wyrm_action(w: dict, px: int, py: int, elapsed: int) -> int | None:
+    """#1505: the Frost Wyrm's body is armour and bites down the 80 px column
+    to the hero's row, so the pilot steps out of the column at the tell (and
+    out of the breath's fan), then shoots up from under the stuck head. It
+    waits mid-room, swaying 8 px every 32 frames off an icicle's mark, and
+    fires at the throat while the wyrm inhales. In the whiteout it shoots
+    the eyes from just south of where the body would surface round them."""
+    cx, cy = px + 8, py + 12
+    marks = w.get("icicles", ())
+    if any(abs(cx - mx) < 12 and abs(cy - my) < 12 for mx, my in marks):
+        # On a mark (they fall in ~40 ticks, from Act II in a row): take
+        # the first step whose spot 12 px on is clear of every mark.
+        for act, sx, sy in ((ACTION_DOWN, 0, 12), (ACTION_UP, 0, -12),
+                            (ACTION_RIGHT, 12, 0), (ACTION_LEFT, -12, 0)):
+            if not any(abs(cx + sx - mx) < 12 and abs(cy + sy - my) < 12
+                       for mx, my in marks):
+                return act
+        return ACTION_DOWN
+    if w["eyes"] is not None:
+        gx, gy, fire = w["eyes"][0] - 1, w["eyes"][1] + 16, True
+    else:
+        bx, by, mode = w["x"], w["y"], w["mode"]
+        # Only the jaws bite (the head's columns, body px 24..56), and the
+        # breath fans out of the head: step clear of them at the tell.
+        under_jaws = px + 13 >= bx + 20 and px + 2 < bx + 60
+        if mode in (WYRM_REAR, WYRM_BITE, WYRM_BREATH):
+            if under_jaws:
+                return ACTION_LEFT if px + 8 < bx + 40 else ACTION_RIGHT
+            return 0          # clear of the jaws: hold until the lunge lands
+        gx = bx + 32
+        if w["open"] or mode == WYRM_INHALE:
+            gy, fire = by + 44, True
+        else:
+            gy, fire = WYRM_WAIT_Y, False
+            gx += -8 if elapsed % 64 < 32 else 8
+    if fire and abs(px - gx) <= 10 and py >= gy - 4 and elapsed % 2 == 0:
+        return ACTION_UP | ACTION_A
+    if py < gy - 2:
+        return ACTION_DOWN
+    if py > gy + 6:
+        return ACTION_UP
+    if px < gx - 2:
+        return ACTION_RIGHT
+    if px > gx + 2:
+        return ACTION_LEFT
+    return 0
+
+
 def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
                      min_reach: int = 0) -> int:
     """Walk around hard cover until the primary attack has a clear lane
@@ -2367,6 +2419,10 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             step = route_to_hostile(obs, bud, reach, 16)
             if step:
                 return step
+        elif enemy.get("wyrm_target"):
+            action = wyrm_action(enemy["wyrm_target"], px, py, elapsed)
+            if action is not None:
+                return action
         elif enemy.get("hydra_target"):
             # #1391: the huge Hydra's core sits in the coil, which is armour
             # (#1352); only its heads take hits. Aim at the nearest head

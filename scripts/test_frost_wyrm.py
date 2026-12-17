@@ -146,7 +146,7 @@ def main():
         pb.tick()
     assert pb.memory[boss + 19] == 3, "not the stage-4 Colossus"
     max_hp = pb.memory[boss + 23]
-    assert max_hp == 112, f"Normal HP drifted: {max_hp}"
+    assert max_hp == 255, f"Normal HP drifted: {max_hp}"   # WYRM_HP (#1505 balance)
 
     # 1. The body stands at (wy_tx, wy_ty), tile for tile.
     assert not body_at(pb), f"body cells wrong: {body_at(pb)[:4]}"
@@ -195,16 +195,22 @@ def main():
     shown = [bg(pb, 0, tx + c % W, ty + c // W) for c in THROAT_CELLS]
     assert shown == THROAT, f"the throat did not open: {shown} != {THROAT}"
     choked = [False]
+    at_choke = []                 # (boss HP, open) on the choke's first frame
 
     def inhale(pb):
         if pb.memory[WY["mode"]] == WM["WM_CHOKE"]:
+            if not choked[0]:
+                at_choke.append((pb.memory[boss + 14], pb.memory[WY["open"]]))
             choked[0] = True
         if not choked[0]:
             freeze(pb, WM["WM_INHALE"], 2)
             pb.memory[WY["open"]] = 0
     fire(pb, 40, inhale)
     assert choked[0], f"a throat shot did not choke it (mode {pb.memory[WY['mode']]})"
-    assert pb.memory[boss + 14] == hp1 or pb.memory[WY["open"]], "choke without an opening"
+    # Judge the choke itself: the open window (WY_CHOKE_TICKS) can close
+    # inside the 40 fire frames once later shots have landed in it.
+    assert at_choke[0][0] == hp1, f"the choking shot did damage: {hp1} -> {at_choke[0][0]}"
+    assert at_choke[0][1], "choke without an opening"
     shown = [bg(pb, 0, tx + c % W, ty + c // W) for c in THROAT_CELLS]
     assert shown == [BODY_MAP[c] for c in THROAT_CELLS], "the throat stayed open after the choke"
 

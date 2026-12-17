@@ -335,6 +335,18 @@ SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
 PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
 PRISM_RAISED_ADDR = tonumber(os.getenv("QUINTRA_PRISM_RAISED_ADDR") or "0") or 0
 CINDER_OPEN = tonumber(os.getenv("QUINTRA_CINDER_OPEN_ADDR") or "0") or 0
+-- #1505: the Frost Wyrm's state (frost_wyrm.h), 0 when the build lacks it.
+WY_MODE = tonumber(os.getenv("QUINTRA_WY_MODE_ADDR") or "") or 0
+WY_OPEN = tonumber(os.getenv("QUINTRA_WY_OPEN_ADDR") or "") or 0
+WY_DEAD = tonumber(os.getenv("QUINTRA_WY_DEAD_ADDR") or "") or 0
+WY_TX = tonumber(os.getenv("QUINTRA_WY_TX_ADDR") or "") or 0
+WY_TY = tonumber(os.getenv("QUINTRA_WY_TY_ADDR") or "") or 0
+WY_SUNK = tonumber(os.getenv("QUINTRA_WY_SUNK_ADDR") or "") or 0
+WY_EYE_X = tonumber(os.getenv("QUINTRA_WY_EYE_X_ADDR") or "") or 0
+WY_EYE_Y = tonumber(os.getenv("QUINTRA_WY_EYE_Y_ADDR") or "") or 0
+WY_IC_X = tonumber(os.getenv("QUINTRA_WY_IC_X_ADDR") or "") or 0
+WY_IC_Y = tonumber(os.getenv("QUINTRA_WY_IC_Y_ADDR") or "") or 0
+WY_IC_T = tonumber(os.getenv("QUINTRA_WY_IC_T_ADDR") or "") or 0
 -- #282: stage gates and the village exit hold the hero on "A TWICE" until
 -- two A presses; B, START or SELECT cancels. exit_confirm_state & 3 is the
 -- phase (0 idle, 1 shown, 2 armed).
@@ -5251,7 +5263,80 @@ end
 -- Giant tactics are isolated from the rollout loop so policy changes do not
 -- consume its scarce local-variable budget. This remains a pure input choice:
 -- it reads the live target and returns an ordinary button mask.
+-- #1505: the Frost Wyrm (stage 4, pattern 3). Its 80px body is armour and
+-- lunges down to the row the hero stood on at the tell; only the jaws (the
+-- head's 32 columns) bite, so the pilot steps clear of them at the tell
+-- (and of the breath's fan),
+-- then shoots up from under the stuck head. It waits mid-room, swaying 8px
+-- every 32 frames off an icicle's mark, and shoots the throat while the
+-- wyrm inhales. In the whiteout only the eyes show: stand just south of
+-- where the body would surface round them and shoot up. Mirrors
+-- run_pyboy_checkpoints.wyrm_action. nil when the wyrm is not live.
+function wyrm_combat_keys(px, py, frame)
+    if WY_MODE == 0 or target_wyrm_live() == false then return nil end
+    local gx, gy, fire
+    if WY_IC_T ~= 0 and wyrm_on_mark(px + 8, py + 12) then
+        -- On a mark (from Act II in a row): the first step whose spot
+        -- 12 px on is clear of every mark.
+        if not wyrm_on_mark(px + 8, py + 24) then return KEY_DOWN end
+        if not wyrm_on_mark(px + 8, py) then return KEY_UP end
+        if not wyrm_on_mark(px + 20, py + 12) then return KEY_RIGHT end
+        if not wyrm_on_mark(px - 4, py + 12) then return KEY_LEFT end
+        return KEY_DOWN
+    end
+    if emu:read8(WY_SUNK) ~= 0 then
+        gx = emu:read8(WY_EYE_X) - 1
+        gy = emu:read8(WY_EYE_Y) + 16
+        fire = true
+    else
+        local bx, by = emu:read8(WY_TX) * 8, emu:read8(WY_TY) * 8
+        local m = emu:read8(WY_MODE)
+        -- Only the jaws bite (body px 24..56): step clear at the tell.
+        if m == 2 or m == 3 or m == 8 then
+            if px + 13 >= bx + 20 and px + 2 < bx + 60 then
+                return (px + 8 < bx + 40) and KEY_LEFT or KEY_RIGHT
+            end
+            return 0          -- clear of the jaws: hold until the lunge lands
+        end
+        gx = bx + 32
+        if emu:read8(WY_OPEN) ~= 0 or m == 6 then
+            gy, fire = by + 44, true
+        else
+            gy, fire = 72, false
+            gx = gx + ((math.floor(frame / 32) % 2 == 0) and -8 or 8)
+        end
+    end
+    if gy > QUINTRA_ARENA_H - 24 then gy = QUINTRA_ARENA_H - 24 end
+    if fire and math.abs(px - gx) <= 10 and py >= gy - 4 and frame % 2 == 0 then
+        return KEY_A + KEY_UP
+    end
+    if py < gy - 2 and can_step(px, py, KEY_DOWN) then return KEY_DOWN end
+    if py > gy + 6 and can_step(px, py, KEY_UP) then return KEY_UP end
+    if px < gx - 2 and can_step(px, py, KEY_RIGHT) then return KEY_RIGHT end
+    if px > gx + 2 and can_step(px, py, KEY_LEFT) then return KEY_LEFT end
+    return 0
+end
+
+function wyrm_on_mark(cx, cy)
+    for k = 0, 2 do
+        if emu:read8(WY_IC_T + k) ~= 0
+            and math.abs(cx - emu:read8(WY_IC_X + k)) < 12
+            and math.abs(cy - emu:read8(WY_IC_Y + k)) < 12 then
+            return true
+        end
+    end
+    return false
+end
+
+function target_wyrm_live()
+    return emu:read8(WY_DEAD) == 0
+end
+
 function quintra_giant_combat_keys(target, dx, dy, aim, held_style, frame, px, py)
+    if target.pattern == 3 then
+        local w = wyrm_combat_keys(px, py, frame)
+        if w then return w end
+    end
     local adx, ady = math.abs(dx), math.abs(dy)
     local reach = (adx > ady) and adx or ady
     local offaxis = (aim == KEY_UP or aim == KEY_DOWN) and adx or ady

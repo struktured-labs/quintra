@@ -74,7 +74,11 @@ static u8 wy_clink;          // clink cool-down
 static u8 wy_white;          // the room palettes are the blizzard's
 static u8 wy_ice_t;          // ticks to the next icicle volley
 static u8 wy_tri;            // 0..2 each tick: a third-tick cadence with no %
-static u8 ic_x[ICICLES], ic_y[ICICLES], ic_t[ICICLES];
+// Global for the pilots: the marks are on screen (SPR_SHIELD_AURA).
+u8 wy_ic_x[ICICLES], wy_ic_y[ICICLES], wy_ic_t[ICICLES];
+#define ic_x wy_ic_x
+#define ic_y wy_ic_y
+#define ic_t wy_ic_t
 static u16 wy_bright[3][4];  // the room's own floor, wall and door colours
 
 // ------------------------------------------------------------ palettes
@@ -245,6 +249,12 @@ static u8 crush(u8 bite) {
     i16 cx[4], cy[4];
     u8 k;
     if (!hero_in(wy_tx, wy_ty)) return 0;
+    // Only the jaws bite: the head's 32 columns (body px 24..56). The coils
+    // either side shove the hero out unhurt. A bite of the whole 80px body
+    // could not be dodged from under the head in the tell (48 px to clear).
+    // A lunge's coils still chill for 1 (#1505 balance): clear of the jaws
+    // is the quick dodge, clear of the whole column the safe one.
+    if (bite && (px + 13 < bx + 24 || px + 2 >= bx + 56)) bite = 2;
     cx[0] = px; cy[0] = by + bh + 1;          // south first: the open floor
     cx[1] = bx - 17; cy[1] = py;
     cx[2] = bx + bw + 1; cy[2] = py;
@@ -256,9 +266,10 @@ static u8 crush(u8 bite) {
             player.y = cy[k];
             break;
         }
-    if (bite) hurt(2);
     room_shake(2, 10);
-    return 1;
+    if (bite == 1) { hurt(EASY ? 2 : 3); return 2; }
+    if (bite == 2) hurt(2);
+    return 1;                       // a shove: the coils, or no bite
 }
 
 // ------------------------------------------------------------ moves
@@ -313,10 +324,16 @@ static void begin(u8 mode) {
 
 static void icicles_drop(void) {
     u8 k, n = EASY ? 2 : 3;
+    // Marks on the hero's row: one in Act I (and on Easy), a pair from
+    // Act II, the whole row in Act IV. A row is escaped up or down.
+    u8 aimed = EASY ? 1 : wy_act >= 3 ? 3 : wy_act >= 1 ? 2 : 1;
     for (k = 0; k < n; ++k) {
         if (ic_t[k]) continue;
-        if (!k) {                        // one on the hero: they must move
-            ic_x[k] = (u8)(player.x + 8);
+        if (k < aimed) {                 // on the hero's row: they must move
+            u8 x = (u8)(player.x + 8);
+            if (k == 1) x = x < 200 ? (u8)(x + 16) : (u8)(x - 32);
+            else if (k == 2) x = x > 24 ? (u8)(x - 16) : (u8)(x + 32);
+            ic_x[k] = x;
             ic_y[k] = (u8)(player.y + 12);
         } else {
             ic_x[k] = (u8)(16 + (rng_next_u8() % 192u));
@@ -337,7 +354,7 @@ static void icicles_tick(void) {
         sfx_play(SFX_TICK);
         {
             i16 dx = (i16)player.x + 8 - ic_x[k], dy = (i16)player.y + 12 - ic_y[k];
-            if (dx > -9 && dx < 9 && dy > -9 && dy < 9) hurt(1);
+            if (dx > -9 && dx < 9 && dy > -9 && dy < 9) hurt(EASY ? 1 : 2);
         }
     }
 }
@@ -423,6 +440,12 @@ void wyrm_spawn(entity_t *core) BANKED {
     // The generic Crucifix and its quarter-health repeat are spent: the
     // wyrm's acts are its crises (colossus_signature.c, bits 7 and 5).
     core->ai_data[3] |= 0xA0;
+    // The table's 112 lasted a minute against the arena pilot once it read
+    // the fight (#1505 balance): the wyrm takes WYRM_HP outside Boss Rush.
+    if (!rush_active) {
+        core->hp = WYRM_HP;
+        if (core->ai_data[6]) core->ai_data[6] = core->hp;
+    }
     if (RUN_IS_EASY() && !rush_active) {
         core->hp = (u8)((u16)core->hp * WYRM_EASY_HP_PCT / 100u);
         if (core->ai_data[6]) core->ai_data[6] = core->hp;
@@ -528,8 +551,10 @@ static void mode_tick(entity_t *core) {
         break;
     case WM_BITE:
         if (t & 1) break;                        // a row every 2 ticks
-        if (move_to(wy_tx, (u8)(wy_ty + 1), 1)) {
-            begin(WM_RETRACT);                   // it bit: back it goes
+        // The jaws bit (2): back it goes. A coil shove (1) is a miss, and
+        // the lunge goes on to its row: fangs in the ice.
+        if (move_to(wy_tx, (u8)(wy_ty + 1), 1) == 2) {
+            begin(WM_RETRACT);
         } else if (wy_ty >= wy_goal) {
             wy_open = LONG(WY_STUCK_TICKS);      // fangs in the ice
             room_shake(1, 8);
@@ -554,7 +579,8 @@ static void mode_tick(entity_t *core) {
             fx_spawn(SPR_SHIELD_AURA, 5, x - 4 + (i16)(rng_next_u8() & 15) - 8,
                      y + (i16)(rng_next_u8() & 15), 8);
         }
-        if (t >= LONG(WY_INHALE_TICKS)) begin(WM_BREATH);
+        // Act IV's thaw breathes sooner: a choke needs the hero in place.
+        if (t >= (wy_act >= 3 && !EASY ? 40 : LONG(WY_INHALE_TICKS))) begin(WM_BREATH);
         break;
     case WM_BREATH:
         if (t == 16) breath(core);
@@ -621,7 +647,7 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
     icicles_tick();
     if (!busy || wy_mode == WM_SINK) {
         if (!busy && !wy_sunk && --wy_ice_t == 0) {
-            wy_ice_t = wy_act >= 3 ? LONG(100) : LONG(150);
+            wy_ice_t = wy_act >= 3 ? LONG(60) : LONG(90);
             icicles_drop();
         } else if (!busy && wy_sunk && --wy_ice_t == 0) {
             wy_ice_t = LONG(120);

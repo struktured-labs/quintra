@@ -26,7 +26,13 @@
 #define WYRM_W 10                // body tiles
 #define WYRM_H 6
 #define WYRM_REST_TY 1           // the body's top row at rest
-#define WYRM_BITE_TY 6           // the deepest lunge: rows 12..15 stay free
+// The deepest lunge: rows 9..14, row 15 (the south door's) stays free. At 6
+// (rows 12..15 free) standing low was a sanctuary: every bite missed, so the
+// head opened on schedule and the arena pilot won 149 of 150 fights in under
+// a minute. Now the dodge is at the tell: out of the 32px jaws (the coils
+// still chill for 2) or out of the whole 80px column (no damage).
+#define WYRM_BITE_TY 9
+#define WYRM_HP 255
 #define WYRM_EASY_HP_PCT 30u
 
 // wyrm_shot's answers, as harkstone_shot's: 0 a miss, 1 a hit on the open
@@ -49,11 +55,11 @@
 #define WM_CRACK   11            // the surfacing bite's crack line
 
 // The windows (ticks; Easy x1.5).
-#define WY_STUCK_TICKS   90
-#define WY_CHOKE_TICKS   72
+#define WY_STUCK_TICKS   32
+#define WY_CHOKE_TICKS   32
 #define WY_SURFACE_TICKS 72
 #define WY_INHALE_TICKS  72
-#define WY_REAR_TICKS    24
+#define WY_REAR_TICKS    32   // a human reaction plus a 24px step clear of the jaws
 #define WY_CRACK_TICKS   40
 #define WY_ICICLE_TICKS  40
 #define WY_EYE_HITS      3
@@ -66,6 +72,7 @@ extern u8 wy_sunk;           // 1 while the body is under the ice
 extern u8 wy_set;            // 0 the standing set, 1 the cracked (Act IV)
 extern u8 wy_eye_x, wy_eye_y;// the left eye's world px (whiteout)
 extern u8 wy_eye_hits;
+extern u8 wy_ic_x[3], wy_ic_y[3], wy_ic_t[3];  // icicle marks: centre px, ticks to fall
 extern u8 wy_t;              // ticks in this mode
 
 // procgen, after HP: Easy's share, reset the fight.

@@ -79,18 +79,22 @@ What goes:
 
 ### Act I: the vault wakes (full to ¾)
 - **Sway:** the head moves post to post (a 16-tick lean tell).
-- **Icicle rain:** 3–5 shadows mark the floor, then icicles land
-  (40-tick warning, 60 on Easy). An icicle is dodge-only.
-- **Bite:** the head rears (a 24-tick tell: it pulls up a row and its eyes
-  flash), then strikes south by 2–4 tiles toward the hero's column.
-  - A bite that misses buries its fangs in the ice: the head is **stuck**
-    for 90 ticks (135 on Easy). This is the **close route**.
+- **Icicle rain:** shadows mark the floor, then icicles land (40-tick
+  warning, 60 on Easy; 2 damage, 1 on Easy). One mark is on the hero;
+  from Act II two share the hero's row, and in Act IV all three do, so a
+  row is escaped up or down. A drop every 90 ticks, 60 in Act IV.
+- **Bite:** the head rears (a 32-tick tell: it pulls up a row and its eyes
+  flash), then strikes south toward the hero's column, down to row 9.
+  - The jaws (the middle 32 px) bite for 3. The coils beside them shove
+    and chill for 2. Out of the whole 80 px column is no damage.
+  - A bite that does not land buries its fangs in the ice: the head is
+    **stuck** for 32 ticks (48 on Easy). This is the **close route**.
 
 ### Act II: frost breath (¾ to ½)
 - **Inhale:** the head rears and glows; its throat opens for 72 ticks
   (108 on Easy). Frost particles stream toward it, which is the tell.
   - A shot into the open throat **chokes** it: the breath fizzles, the
-    head slumps for 72 ticks, and the whole head is open. This is the
+    head slumps for 32 ticks (48 on Easy), and the whole head is open. This is the
     **ranged route**. The throat sits at the head's front, so it is
     reachable from anywhere in the head's column, near or far.
 - **Breath:** an unchoked inhale ends in a cone of frost down the head's
@@ -118,7 +122,7 @@ What goes:
 ### Act IV: the thaw (¼ to 0)
 - The **cracked** set: the coil splits, meltwater shows through.
 - Everything from Acts I and II, faster: breath every other cycle, a bite
-  every cycle, icicles in pairs. No Easy breath.
+  every cycle, the inhale cut to 40 ticks, icicle rows. No Easy breath.
 - **Shatter-bite:** a bite that misses cracks the floor around the fangs
   (a ring of rime patches) as well as sticking.
 
@@ -141,13 +145,14 @@ the hookshot, status DoT, splash shots.
 |---|---|---|
 | sway | head leans | 16 |
 | icicle | floor shadow | 40 (60) |
-| bite | head rears, eyes flash | 24 (36) |
-| inhale | throat glows, frost streams in | 72 (108) |
+| bite | head rears, eyes flash | 32 (48) |
+| inhale | throat glows, frost streams in | 72 (108); Act IV 40 |
 | breath | the cone row flashes | 16 |
 | surfacing bite | crack line | 40 (60) |
 
-No attack is unavoidable. A bite never reaches the bottom 4 rows. Icicles
-never land within 16 px of every free tile at once.
+No attack is unavoidable. A bite never reaches the bottom 2 rows (row 15,
+the south door's, stays free). Icicle marks never cover a whole column, so
+a step up or down always clears them.
 
 ## 7. The visual-stunner moment
 
@@ -177,9 +182,12 @@ review fix).
 
 ## 10. HP, soak and Easy
 
-- **HP:** today 112 (75% of 150). Target set in playtest, expected 120–160:
-  its windows are rationed like the Kiln's.
-- **Soak:** stage index 3's share starts at 60, tuned per hero.
+- **HP:** 255 on Normal (set by `wyrm_spawn`, outside Boss Rush). The
+  old 112 lasted about a minute once the pilot read the fight.
+- **Soak:** stage index 3's share is 19 (the share of a hit the hero
+  takes). Corvin keeps 70% of it at Frost (was 95), Picsean and Vespine
+  their 85%. The share is a cliff: 10 gave 98% average-tier wins, 22 gave
+  6%, 45 gave none.
 - **Easy:** 30% of the HP, applied at spawn (the Harkstone and Kiln
   precedent: the mGBA pilot crosses this fight). All tells 1.5× longer,
   no Act IV breath.
@@ -194,6 +202,14 @@ review fix).
   from range during the inhale; treat the coil as a wall.
 - Targets: 0–10% average-tier first-try wins; one winning attempt 3–8
   min showing all four acts; no unavoidable damage.
+- Result (`balance_arena --stages 4 --kinds boss --seeds 10`, Normal,
+  150 fights): average tier 4/50 (8%), skilled 14/50, nonexpert 1/50.
+  Every hero wins at some tier; wins take 2.0–3.9 min. Easy (60 fights,
+  average and nonexpert): 60/60 at 76 HP.
+- Pilots: `wyrm_action` (PyBoy) and `wyrm_combat_keys` (Lua) wait below
+  the head, hold still during the tell when clear of the jaws (else step
+  out of them), step off icicle marks up or down first, and shoot the
+  open head, the throat, or the eyes.
 - Gates: the mGBA contracts, Easy included.
 
 ## 12. Art (budget $2.50–3.50, GPT Image 2 only, no Gemini)
