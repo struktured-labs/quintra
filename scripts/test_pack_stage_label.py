@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from quintra_topology import STAGE_BOSS_ROOM, STAGE_START  # noqa: E402
+from quintra_harkstone import keep_open  # noqa: E402
 from test_boss_identity import (  # noqa: E402
     EN, PL, RS, TM, SCREEN, ROOM_W, enter_boss, put16,
 )
@@ -169,6 +170,7 @@ def enter_next_dungeon(pb, stage):
 def cleared_arena(stage):
     """Kill the stage Colossus; return the emulator still inside its arena."""
     pb, boss = enter_boss(stage, keep_open=True)
+    keep_open(pb, stage)                  # Harkstone's core (#1445)
     keep_alive(pb, 30)
     assert pb.memory[RS + BOSSES] == stage
     pack_label(pb, f"stage {stage + 1} live arena",

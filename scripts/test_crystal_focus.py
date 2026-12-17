@@ -20,7 +20,8 @@ def mural_cells(pb):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--stage', type=int, choices=(0,3,4,6,7,8), default=0)
+    # Stage 1 (0) left this test with #1445: Harkstone is BG, with no OBJ body.
+    parser.add_argument('--stage', type=int, choices=(3,4,6,7,8), default=3)
     stage = parser.parse_args().stage
     large = stage in (3,4,7)
     tile_count = 24 if large else 16
