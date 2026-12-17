@@ -18,8 +18,9 @@ Checkpoint kinds:
   boss  live Colossus arena; ends on the kill, death, or --boss-frames.
 
   Caps (#1473): --boss-frames, when given, caps every non-entry kind. When
-  not, each kind has its own default (KIND_FRAMES_DEFAULT): 10800 frames for
-  boss and the mini-bosses, 43200 for hexa, whose kills run 4-5 minutes. A
+  not, each kind has its own default (KIND_FRAMES_DEFAULT): 32400 frames for
+  boss (stage-3 kills run past 4 minutes, #1477), 10800 for the mini-bosses,
+  43200 for hexa, whose kills run 4-5 minutes. A
   slice cut off by its cap is outcome=timeout; the run ends with a per-kind
   outcome table and a WARNING on stderr for any kind that timed out.
   entry first room of the stage; ends when its hostiles are gone (room
@@ -230,10 +231,16 @@ KINDS = ("boss", "entry") + MINIBOSS_KINDS + ("hexa",)
 # each cap must clear that kind's real kill time with room to spare. Since
 # #1458 (#1300 step 7) a Hexa kill takes 4-5.3 minutes (the slowest recorded
 # kill is HEXA_STEP7_KILL_FRAMES_MAX), past the 3-minute boss cap.
-BOSS_FRAMES_DEFAULT = 10800           # 3 minutes
+# #1477: Colossus kills also outrun 3 minutes. The slowest measured (stage 3,
+# Vespine, average tier) is BOSS_KILL_FRAMES_MAX; every other stage's slowest
+# was under 7200. Uncapped sweeps, 2026-12-17: 120 stage-3 slices over three
+# tiers and 180 slices over stages 1-9, average tier; all ended (0 timeouts).
+MINIBOSS_FRAMES_DEFAULT = 10800       # 3 minutes
+BOSS_FRAMES_DEFAULT = 32400           # 9 minutes, over 2x BOSS_KILL_FRAMES_MAX
+BOSS_KILL_FRAMES_MAX = 15322          # quintra-artifacts/stage3-timeout (#1477)
 HEXA_STEP7_KILL_FRAMES_MAX = 19142    # quintra-artifacts/hexa-tuning, sweep H3
-KIND_FRAMES_DEFAULT = {"boss": BOSS_FRAMES_DEFAULT, "warden": BOSS_FRAMES_DEFAULT,
-                       "deep_warden": BOSS_FRAMES_DEFAULT, "hexa": 43200}
+KIND_FRAMES_DEFAULT = {"boss": BOSS_FRAMES_DEFAULT, "warden": MINIBOSS_FRAMES_DEFAULT,
+                       "deep_warden": MINIBOSS_FRAMES_DEFAULT, "hexa": 43200}
 
 
 def slice_cap(kind: str, boss_frames, room_frames: int) -> int:

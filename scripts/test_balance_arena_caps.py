@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Emulator-free contracts for balance_arena's slice caps (#1473).
 
+* The Colossus cap clears the slowest measured boss kill (stage 3's long
+  tail, #1477) with room to spare: at 3 minutes CI's stage-3 smoke cut off
+  a fight 8 HP from the kill and its win rate counted it as a loss.
 * With no --boss-frames, each kind gets its own cap, and Hexa's clears the
   step-7 kill time (#1458) with room to spare: under the old shared
   3-minute cap every surviving Hexa slice ended as a timeout, and 0/12 wins
@@ -22,7 +25,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from balance_arena import (BOSS_FRAMES_DEFAULT, FIELDS, HEXA_STEP7_KILL_FRAMES_MAX,  # noqa: E402
+from balance_arena import (BOSS_FRAMES_DEFAULT, BOSS_KILL_FRAMES_MAX, FIELDS,  # noqa: E402
+                           HEXA_STEP7_KILL_FRAMES_MAX, MINIBOSS_FRAMES_DEFAULT,
                            KIND_FRAMES_DEFAULT, KINDS, build_parser, outcome_summary,
                            slice_cap)
 from quintra_tmp import tmp_root  # noqa: E402
@@ -42,6 +46,15 @@ def test_hexa_cap_clears_the_step7_kill():
         f"hexa default cap {cap} frames is under twice the slowest step-7 kill "
         f"({HEXA_STEP7_KILL_FRAMES_MAX}): long kills would end as timeouts")
     assert cap > BOSS_FRAMES_DEFAULT
+
+
+def test_boss_cap_clears_the_slowest_colossus_kill():
+    assert BOSS_KILL_FRAMES_MAX > MINIBOSS_FRAMES_DEFAULT, (
+        "the measured slow kill should be the one the old 3-minute cap cut off")
+    assert BOSS_FRAMES_DEFAULT >= 2 * BOSS_KILL_FRAMES_MAX, (
+        f"boss default cap {BOSS_FRAMES_DEFAULT} frames is under twice the slowest "
+        f"Colossus kill ({BOSS_KILL_FRAMES_MAX}): long stage-3 fights would end as timeouts")
+    assert KIND_FRAMES_DEFAULT["boss"] == BOSS_FRAMES_DEFAULT
 
 
 def test_default_is_per_kind():
