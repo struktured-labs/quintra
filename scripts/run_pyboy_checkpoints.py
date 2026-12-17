@@ -1695,6 +1695,37 @@ def dash_into_pit(obs: dict, pad: int) -> bool:
     return False
 
 
+def _touches_body(obs: dict, hx: int, hy: int, margin: int) -> bool:
+    """The hero's hurt box at pose (hx, hy) meets a hostile's box, grown by
+    `margin` px a side (the body keeps walking during the lunge)."""
+    for enemy in obs["hostiles"]:
+        if "hitbox" not in enemy:       # a hand-built policy probe
+            continue
+        w, h = enemy["hitbox"] >> 4, enemy["hitbox"] & 0x0F
+        if (enemy["x"] - margin < hx + 12 and hx + 4 < enemy["x"] + w + margin
+                and enemy["y"] - margin < hy + 13
+                and hy + 5 < enemy["y"] + h + margin):
+            return True
+    return False
+
+
+def dash_into_body(obs: dict, pad: int) -> bool:
+    """True when a dash on `pad` would carry the hero into a live body it
+    does not already touch (#1495). The 14 i-frames end before the ~20 px
+    lunge's contact does: stage 5's Warden took 2 of 4 HP from Wolfkin 13
+    frames after an aim-tap re-press dashed it under the body, and Corvin
+    the same way. A hero already in contact keeps every move."""
+    if obs.get("world_mode") or not obs["hostiles"]:
+        return False
+    dx = (1 if pad & ACTION_RIGHT else 0) - (1 if pad & ACTION_LEFT else 0)
+    dy = (1 if pad & ACTION_DOWN else 0) - (1 if pad & ACTION_UP else 0)
+    px, py = obs["x"], obs["y"]
+    if _touches_body(obs, px, py, 0):
+        return False
+    return any(_touches_body(obs, px + dx * step, py + dy * step, 2)
+               for step in range(2, DASH_REACH + 1, 2))
+
+
 def dash_macro(obs: dict, pad: int) -> None:
     """Queue the dodge-dash double tap (room.c: two presses of one axis
     within 12 loop passes; 14 i-frames and a ~20 px lunge). Each tap is
@@ -2058,10 +2089,12 @@ def controller_action(obs: dict, elapsed: int) -> int:
             recent = elapsed - last[0] <= DASH_TAP_WINDOW
         # #1152: the same re-press beside a trap pit lunges over its lip
         # (the lunge is not stopped there the way a wall stops it): a fall.
+        # #1495: and one that lunges into a body takes its contact hit.
         if (not deliberate and recent
                 and ((obs["hostiles"] and steps_out_door(
                         obs, bit, DOOR_EXIT_MARGIN + DASH_TRAVEL))
-                     or dash_into_pit(obs, bit))):
+                     or dash_into_pit(obs, bit)
+                     or dash_into_body(obs, bit))):
             action &= ~bit
             if obs.get("world_mode") and not action & 0x0F:
                 # #883: on a field the same drop pinned the hero beside an
