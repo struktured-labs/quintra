@@ -889,6 +889,25 @@ void trap_slot_box(u8 i, u8 *box) BANKED {
     box[3] = by > 255 ? 255 : (u8)by;
 }
 
+// A floor hazard placed after the traps (magma swells, spike wheels, thorn
+// blooms; #1439) keeps its box, inclusive tiles x0..x1, y0..y1, off every
+// wall slot's footprint and every Glare Sentry dome. A press plate and the
+// floor under a shear's run or a pendulum's swing read as plain floor, so
+// the placers' tile tests cannot see them. 1 when the box is clear.
+u8 trap_box_clear(u8 x0, u8 y0, u8 x1, u8 y1) BANKED {
+    u8 k, b[4];
+    for (k = 0; k < trap_wall_count; ++k) {
+        trap_slot_box(k, b);
+        if (b[0] <= x1 && x0 <= b[2] && b[1] <= y1 && y0 <= b[3]) return 0;
+    }
+    for (k = 0; k < trap_sentry_count; ++k) {
+        u8 sx = SENTRY_S->x[k], sy = SENTRY_S->y[k];
+        if (sx <= x1 && x0 <= (u8)(sx + 1) && sy <= y1 && y0 <= (u8)(sy + 1))
+            return 0;
+    }
+    return 1;
+}
+
 // ---- Glare Sentries (#1377) ---------------------------------------------------
 
 // A 2x2 dome needs the pit's 6x6 window of plain floor (a two-tile lane runs
