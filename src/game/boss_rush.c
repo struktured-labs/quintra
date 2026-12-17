@@ -134,7 +134,7 @@ static const u16 rush_palette[4] = {
 
 // Final picks from /tmp/quintra-lore-drafts.md (pending owner review).
 static const char * const rush_boss_name[RUSH_BOSSES] = {
-    "HARKSTONE", "SERPENT", "CINDER REX", "RIMEWEAVER", "BOGHEART",
+    "HARKSTONE", "BRIAR", "CINDER REX", "RIMEWEAVER", "BOGHEART",
     "DUSKHARROW", "GOLEM", "HYDRA", "THE UNNAMER", "HEXA DRAGMAR",
 };
 

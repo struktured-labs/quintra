@@ -10,7 +10,7 @@ from test_boss_identity import EN, NOI, PL, ROM, addr, enter_boss
 ENTITY_SIZE = 28
 EXPECTED = (3, 8, 7, 8, 8, 5, 8, 5, 8)
 NAMES = (
-    "Prism Lance", "Coil Tempest", "Furnace Breath",
+    "Prism Lance", "(Briar Crown: acts)", "Furnace Breath",
     "Web Crucifix", "Miasma Bloom", "Death Sweep",
     "Sunfall", "Threefold Deluge", "Event Horizon",
 )
@@ -70,6 +70,21 @@ def main():
             clear_disposable(pb)
             maximum = pb.memory[boss + 23]
             assert maximum > 1, f"stage {stage + 1} never captured max HP"
+            if stage == 1:
+                # Briar Crown (#1467) replaced Coil Tempest with its four
+                # acts: at half HP it changes act and never arms a signature.
+                act = addr("_boss_act")
+                pb.memory[boss + 14] = maximum // 2 - 1
+                armed = 0
+                for _ in range(240):
+                    pb.memory[PL + 15] = 255
+                    pb.memory[PL + 2] = 16
+                    pb.tick()
+                    armed |= pb.memory[boss + 20] & 0xC0
+                assert not armed, f"Briar Crown armed a signature: {armed:#x}"
+                assert pb.memory[act] == 2, f"Briar Crown at half HP is in act {pb.memory[act]}"
+                report.append("2:Briar Crown acts, no signature")
+                continue
             if stage == 2:
                 # Ember no longer enters the shared one-shot signature
                 # dispatcher: its entire fight is a pack/Rex curriculum. Force

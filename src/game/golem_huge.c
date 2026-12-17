@@ -12,6 +12,7 @@
 
 #include "audio/sfx.h"
 #include "core/types.h"
+#include "game/briar_crown.h"
 #include "game/boss_phase.h"
 #include "game/entity.h"
 #include "game/enemy_ai.h"
@@ -94,6 +95,8 @@ void golem_huge_stamp(void) BANKED {
         if (gh_statue == GH_STATUE_UP) gh_statue = 0;
         return;
     }
+    // #1467: Briar Crown's wreck is redrawn the same way.
+    briar_wreck_stamp();
     // golem_huge_find tags its answer (skin | 0x80): Harkstone is skin 0.
     i = golem_huge_find();
     if (i) {

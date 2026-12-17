@@ -584,6 +584,7 @@ check-balance-bot:
 	  echo "check-balance-bot: $(LUAC) is not Lua 5.3+; install lua5.4 (mGBA's Lua)" >&2; exit 1; }
 	@$(LUAC) -p scripts/quintra_balance_bot.lua
 	python3 scripts/test_balance_arena_caps.py
+	python3 scripts/test_final_sigil_rate.py
 
 balance: all check-balance-bot
 	QUINTRA_BALANCE_MIN_SHOP_RUNS=2 \

@@ -2,6 +2,7 @@
 #include "game/fight_relief.h"
 #include "game/boss_phase.h"
 #include "game/harkstone.h"
+#include "game/briar_crown.h"
 #include "game/mire_roots.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
@@ -22,8 +23,11 @@ static u8 area_x, area_y;
 static u8 summon_sites;
 static u8 area_armed;
 
-// #1445: Harkstone (stage 1, skin 0) has four acts too.
-#define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2 || !(e)->ai_data[2])
+#define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
+// Harkstone (#1445, stage 1, skin 0) and Briar Crown (#1467) have the
+// finale's four acts too, at 75 / 50 / 25%.
+#define FOUR_ACTS(e) (FINALE_STAGE(e) || !(e)->ai_data[2] \
+    || (e)->ai_data[2] == BRIAR_SKIN)
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -151,7 +155,7 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     // Blood Hydra, Void Lord and Harkstone add an act at 3/4 health (#318). x_frac
     // holds act + 1; boss_phase keeps the shared half/quarter meaning.
     // Kept off the common path: room tests are sensitive to its cost.
-    if (FINALE_STAGE(e)) {
+    if (FOUR_ACTS(e)) {
         if (phase) phase++;
         else if (e->hp <= (u8)(e->ai_data[6] - (e->ai_data[6] >> 2))) phase = 1;
     }
@@ -177,11 +181,14 @@ u8 boss_phase_tick(entity_t *e) BANKED {
         boss_voice(e->ai_data[2],BOSS_VOICE_PHASE);
         if (e->ai_data[2] == 5) hud_show_boss_link(2);
         // The shake grows with each act (1, 2, 3).
-        if (FINALE_STAGE(e)) room_shake(phase,24);
+        if (FOUR_ACTS(e)) room_shake(phase,24);
     }
     boss_phase = boss_act = e->x_frac - 1;
-    if (boss_phase && FINALE_STAGE(e)) boss_phase--;
+    if (boss_phase && FOUR_ACTS(e)) boss_phase--;
     boss_phase_clock = e->y_frac;
+    // #1467: Briar Crown's armour and bloom run every tick, stagger included.
+    if (e->ai_data[2] == BRIAR_SKIN) briar_tick(e);
+
     // The Reaper's picture follows its timers on every tick, including the
     // stagger and Death Sweep ticks that return before its motion runs.
     if (e->ai_data[2] == 5) reaper_anim_tick(e);

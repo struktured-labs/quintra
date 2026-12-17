@@ -9,6 +9,7 @@
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/boss_rush.h"
+#include "game/briar_crown.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 #include "content.h"
@@ -111,6 +112,7 @@ u8 room_apply_world_arena(void) BANKED {
     if (stage == 1) {
         // The moving body follows this head; there is no static projection.
         serpent_tail_reset(76, 60);
+        briar_reset();                  // #1467
     } else if (stage == 2) {
         // The old 112x64 background furnace plus generic moving core made
         // Ember read as Crystal with a sprite swap. Five real Kilnback bodies

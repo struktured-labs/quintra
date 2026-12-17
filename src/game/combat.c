@@ -1,6 +1,7 @@
 #pragma bank 3
 #include <stddef.h>
 #include "audio/sfx.h"
+#include "game/briar_crown.h"
 #include "game/powerup.h"
 #include "audio/boss_voice.h"
 #include "render/large_boss.h"
@@ -208,6 +209,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             if (entities[j].ai_data[2] == 4) mire_roots_clear();
             // #1445: Harkstone cracks into its wreck where it stood.
             else if (entities[j].ai_data[2] == HARK_SKIN) harkstone_fall();
+            // #1467: Briar Crown wilts into its wreck where it fell.
+            else if (entities[j].ai_data[2] == BRIAR_SKIN) briar_fall(j);
             entity_kill(j);
             boss_retired_for_rewards = 1;
             boss_link_active = boss_link_pending = 0;

@@ -8,6 +8,7 @@ from quintra_harkstone import keep_open as keep_core_open
 from quintra_vram import vram
 from test_boss_identity import (
     ROM, ROOT, EN, PL, RS, TM, addr, enter_boss, projection_cells, put16)
+from quintra_briar import keep_open as briar_keep_open
 
 
 # #1306: the huge Hydra's heads (x, y, state, timer each) in borrowed scratch.
@@ -45,6 +46,7 @@ def main():
     try:
         for stage in range(9):
             pb, boss = enter_boss(stage, keep_open=True)
+            briar_keep_open(pb, stage)     # #1467: Briar Crown's crown
             r = dict(stage=stage, trace=[])
             report['records'].append(r)
             try:

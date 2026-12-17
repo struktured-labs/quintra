@@ -892,9 +892,10 @@ jobs:
   balance-contracts:
     name: mGBA balance-bot contracts
     runs-on: ubuntu-24.04
-    # The suite (23-29 min) plus the Victory win-rate step (#1423, about 8
-    # min; its own 25 min cap) must fit, or the job cancel skips the upload.
-    timeout-minutes: 75
+    # The suite (23-29 min) plus the Victory and Final Sigil win-rate steps
+    # (#1423, #1485: about 8 min each, 25 min caps) must fit, or the job
+    # cancel skips the upload.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -932,6 +933,11 @@ jobs:
         if: (success() || failure()) && steps.contract_build.outcome == 'success'
         timeout-minutes: 25
         run: bash scripts/test_picsean_victory_replay.sh rom/working/quintra.gbc
+
+      - name: Final Sigil over holds 0-11, at least 9 win (#1485)
+        if: (success() || failure()) && steps.contract_build.outcome == 'success'
+        timeout-minutes: 25
+        run: bash scripts/test_final_sigil_controller.sh rom/working/quintra.gbc
 
       - name: Upload contract logs
         if: failure()
