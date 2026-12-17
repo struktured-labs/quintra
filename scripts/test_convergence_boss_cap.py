@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Live-ROM regression: Spirit Convergence and Rift Armor damage contracts."""
 from test_boss_identity import EN, PL, RS, enter_boss
+from quintra_harkstone import keep_open as keep_core_open
 
 
 ENTITY_SIZE = 28
@@ -31,6 +32,7 @@ def setup_shot(pb, address, x, y, *, convergence=False):
 
 def hit_boss(*, convergence, stage=0, easy=False):
     pb, boss = enter_boss(stage, keep_open=True)
+    keep_core_open(pb, stage)     # Harkstone (#1445): its shut stone eats shots
     # The Void Lord's first update lands 26 frames after enter_boss returns;
     # shots placed before it measured 0 damage. boss_tick records max HP in
     # ai_data[6] on that first update, so wait for it.

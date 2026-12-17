@@ -116,6 +116,12 @@ void room_stream_wide_seam(u8 dir) BANKED;
 extern u8 room_seam_tail;
 void room_seam_tail_tick(void) BANKED;
 void room_draw_tilemap(void) BANKED;
+// One compact-room cell's tile and attribute as room_draw_tilemap draws them.
+void room_render_cell(u8 x, u8 y, u8 *tile, u8 *attr) BANKED;
+// Any arena cell's tile and attribute as the room draw leaves them, the wide
+// Colossus arena's far chamber included (room_cell.c). Code that paints over
+// the floor for a while restores it from here instead of keeping a copy.
+void room_floor_cell(u8 x, u8 y, u8 *tile, u8 *attr) BANKED;
 void room_unseal_doors(void) BANKED;
 void room_show_district_label(u8 kind) BANKED;
 void room_show_directive_label(u8 kind) BANKED;
