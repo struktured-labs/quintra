@@ -61,12 +61,19 @@ def main():
                     assert r['initial_projection_cells'] == 0, 'Harkstone still has a detached mural'
                     assert pb.memory[HK_WELL] < 3, 'Harkstone stone not standing'
                     keep_core_open(pb)       # its shut stone eats shots
-                elif stage in (3, 5, 6, 7, 8):
+                elif stage == 3:
+                    # The Frost Wyrm's body is BG and uses no OBJ (#1505):
+                    # the Spider's 24-OBJ body is gone. Its head is shut
+                    # but for its punish windows, so hold it open.
+                    assert r['initial_projection_cells'] == 0, 'Frost Wyrm still has a detached mural'
+                    assert pb.memory[addr('_wy_dead')] == 0, 'Frost Wyrm not standing'
+                    keep_core_open(pb, 3)
+                elif stage in (5, 6, 7, 8):
                     assert r['initial_projection_cells'] == 0, 'Moving boss still has a detached mural'
                     r['entry_oam_trace'] = []
                     stable = 0
                     for frame in range(60):
-                        large = stage in (3,4,7)
+                        large = stage in (4,7)
                         # #1306: the huge Golem's body is BG; its two
                         # fists are the 8 OBJ at tiles 40..47.
                         # The tall Duskharrow is 20 bank-1 OBJ (4x5); the

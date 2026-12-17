@@ -107,9 +107,9 @@ def main():
                 records.append(record)
                 # Blood Hydra and Void Lord (stage indexes 7, 8) are four-act
                 # fights with an extra act at 3/4 health (#318), and so is
-                # Harkstone (stage index 0, #1445) and Briar Crown (1, #1467):
-                # FOUR_ACTS in boss_phase.c.
-                if stage in (0, 1, 7, 8):
+                # Harkstone (stage index 0, #1445), Briar Crown (1, #1467) and
+                # the Frost Wyrm (3, #1505): FOUR_ACTS in boss_phase.c.
+                if stage in (0, 1, 3, 7, 8):
                     levels = [maximum, maximum - (maximum >> 2), maximum >> 1, maximum >> 2]
                 else:
                     levels = [maximum >> phase for phase in range(3)]

@@ -25,6 +25,11 @@ def main():
         for stage in range(9):
             if stage == 2:
                 continue  # Cinder's bespoke attack driver is qualified separately.
+            if stage == 3:
+                # #1505: the Frost Wyrm holds the shared volley off; its bite,
+                # breath and icicles are test_frost_wyrm's and the breath
+                # test_colossus_signatures'.
+                continue
             pb, _, _ = boot_to_stage(ROM, a, stage, 'normal', 0)
             try:
                 advance_to_sanctuary(pb, a, stage)
