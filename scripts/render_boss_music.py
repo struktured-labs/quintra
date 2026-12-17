@@ -36,6 +36,8 @@ FRANTIC_HP = 4  # MUSIC_FRANTIC_HP: two hearts, in half hearts
 BOSSES = ("Crystal Colossus", "Briar Crown", "Kilnback / Cinder Rex",
           "Frost Wyrm", "Mire Sovereign", "Shadow Reaper", "Sun Golem",
           "Blood Hydra", "Void Lord")
+CUES = ("Title", "Game Over", "Victory")                 # 0x40 | 0..2
+FIELDS = ("Village", "Riftwild", "Hollow Riftwild", "Riftwild Den")  # 0x40 | 3..6
 STAGES = ("Crystal Caverns", "Verdant Hollow", "Ember Depths", "Frost Vault",
           "Toxic Mire", "Shadow Keep", "Golden Temple", "Bloodmoon",
           "Void Sanctum")
@@ -60,6 +62,10 @@ class Renderer:
         self.form_step = sym["_music_form_step"]
         self.pattern_row = sym["_music_pattern_row"]
         self.layers = sym["_music_layers"]
+        self.music_row = sym["_music_row"]
+        self.music_context = sym["_music_context"]
+        self.entities = sym["_entities"]
+        self.context: int | None = None
         self.pb = PyBoy(str(rom), window="null", cgb=True,
                         sound_emulated=True, sound_sample_rate=SAMPLE_RATE)
         self.pb.set_emulation_speed(0)
@@ -84,6 +90,13 @@ class Renderer:
         self.sfx_calls.append(name)
 
     def tick(self) -> np.ndarray | None:
+        if self.context is not None:
+            # The render ROM has no room: the director, which sets the
+            # context each section from the entity table, sees one on-screen
+            # elite enemy in slot 0, as in a miniboss fight (#1501).
+            e = self.entities
+            self.pb.memory[e] = 2                 # ENT_ENEMY
+            self.pb.memory[e + 1] = 0x27           # ACTIVE|ALIVE|ON_SCREEN|ELITE
         self.pb.tick()
         frame = self.pb.sound.ndarray
         return frame.copy() if frame.size else None
@@ -100,11 +113,37 @@ class Renderer:
         for _ in range(4):
             self.pb.tick()
 
-    def full_form(self, stage: int, hp: int) -> tuple[np.ndarray, dict]:
+    def cue_loops(self, track: int, loops: int = 4) -> tuple[np.ndarray, dict]:
+        """A home cue (no form): `loops` passes of its 32-row phrase."""
+        self.set_hp(20)
+        self.start(track)
+        track_id = self.pb.memory[self.track_id]
+        for _ in range(240):
+            self.tick()
+            if self.pb.memory[self.music_row] == 1:
+                break
+        chunks, frames, wraps, last = [], 0, 0, 1
+        for _ in range(60 * 60):
+            frame = self.tick()
+            row = self.pb.memory[self.music_row]
+            if row < last:
+                wraps += 1
+            last = row
+            if wraps == loops and row == 1:
+                break
+            frames += 1
+            if frame is not None:
+                chunks.append(frame)
+        pcm = np.concatenate(chunks, axis=0)
+        return pcm, dict(track_id=track_id, frames=frames, frantic_frames=0,
+                         seconds=round(len(pcm) / SAMPLE_RATE, 2))
+
+    def full_form(self, stage: int, hp: int, context: int | None = None) -> tuple[np.ndarray, dict]:
         """One complete form: from the frame section 0 row 0 sounds to the
         frame it sounds again."""
         self.set_hp(hp)
         self.start(stage)
+        self.context = context
         boss_id = self.pb.memory[self.track_id]
         for _ in range(240):
             self.tick()
@@ -156,24 +195,39 @@ def main() -> int:
     ap.add_argument("--rom", type=Path, default=ROM)
     ap.add_argument("--stage", type=int, action="append",
                     help="stage 1-9, repeatable (default all)")
-    ap.add_argument("--theme", choices=("boss", "stage"), default="boss",
-                    help="the Colossus themes (normal + frantic) or the stage "
-                         "themes (normal only: they have no frantic layer)")
+    ap.add_argument("--theme", choices=("boss", "stage", "miniboss", "cue", "field"),
+                    default="boss",
+                    help="the Colossus themes (normal + frantic), the stage "
+                         "themes (normal only), a stage theme in the miniboss "
+                         "context (#1501), the home cues (--stage 1-3: title, "
+                         "game over, victory) or the field scores (--stage "
+                         "1-4: village, Riftwild, Hollow Riftwild, the Den)")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     r = Renderer(args.rom)
     print(f"[render] hooked {len(r.hooked)} SFX entry points", flush=True)
-    stages = args.stage or list(range(1, 10))
+    names = {"boss": BOSSES, "stage": STAGES, "miniboss": STAGES,
+             "cue": CUES, "field": FIELDS}[args.theme]
+    stages = args.stage or list(range(1, len(names) + 1))
     manifest = dict(rom=str(args.rom),
                     rom_sha256=hashlib.sha256(args.rom.read_bytes()).hexdigest(),
                     sfx_hooks=r.hooked, tracks=[])
-    stage_theme = args.theme == "stage"
-    variants = (("normal", 20),) if stage_theme else (
-        ("normal", 20), ("frantic", FRANTIC_HP))
+    variants = (("normal", 20), ("frantic", FRANTIC_HP)) if args.theme == "boss" \
+        else (("normal", 20),)
     for stage in stages:
-        name = (STAGES if stage_theme else BOSSES)[stage - 1]
+        name = names[stage - 1]
         for variant, hp in variants:
-            pcm, info = r.full_form((stage - 1) | (0x80 if stage_theme else 0), hp)
+            if args.theme == "cue":
+                pcm, info = r.cue_loops(0x40 | (stage - 1))
+            elif args.theme == "field":
+                pcm, info = r.full_form(0x40 | (stage + 2), hp)
+            elif args.theme == "miniboss":
+                pcm, info = r.full_form(0x80 | (stage - 1), hp, context=3)
+            else:
+                pcm, info = r.full_form((stage - 1) | (0x80 if args.theme == "stage" else 0), hp)
+            r.context = None
+            for k in range(28):                  # clear the planted elite
+                r.pb.memory[r.entities + k] = 0
             if variant == "normal" and info["frantic_frames"]:
                 raise RuntimeError(f"{name}: frantic at full HP")
             if variant == "frantic" and info["frantic_frames"] < info["frames"] - 60:
@@ -181,13 +235,16 @@ def main() -> int:
             peak = int(np.abs(pcm.astype(np.int16)).max())
             if peak < 8:
                 raise RuntimeError(f"{name} {variant}: silent take")
-            prefix = "stage-" if stage_theme else ""
+            prefix = "" if args.theme == "boss" else f"{args.theme}-"
             path = args.out / f"{prefix}{stage:02d}-{slug(name)}-{variant}.wav"
             write_wave(path, pcm)
             info.update(stage=stage, theme=args.theme, variant=variant,
-                        **{"stage_name" if stage_theme else "boss": name},
-                        file=path.name,
+                        name=name, file=path.name,
                         peak=peak, sfx_calls=len(r.sfx_calls))
+            if args.theme == "boss":
+                info["boss"] = name
+            elif args.theme in ("stage", "miniboss"):
+                info["stage_name"] = name
             manifest["tracks"].append(info)
             print(f"[render] {path.name} {info['seconds']}s peak {peak} "
                   f"sfx {len(r.sfx_calls)}", flush=True)
