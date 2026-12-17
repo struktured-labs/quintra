@@ -235,6 +235,7 @@ void music_tick(void) {
     const u8 *bass_data;
     u16 note;
     if (!playing) return;
+    if (music_drum_hold) music_fx_drum_frame();   // #1456: a hit's next frame
     if (++music_frame_div < current_row_frames) {
         if (music_section_fx & FX_TAP)
             music_fx_tap(0, music_layers & MUSIC_LAYER_FRANTIC);
@@ -265,6 +266,12 @@ void music_tick(void) {
         SWITCH_ROM(previous_bank);
         music_motif = music_section_fx & FX_MOTIF;
         music_section_fx &= (u8)~FX_MOTIF;
+        // #1501: a miniboss fight plays the stage theme as a boss theme does:
+        // CH1 taps the chord, the kit drums dense. Not over the intro or
+        // the bridge, which stay bare; a stage form has no FX bits of its own.
+        if (music_context == MUSIC_CONTEXT_MINIBOSS && music_form_step >= 2
+            && music_form_step != 12)
+            music_section_fx |= FX_TAP | FX_DENSE;
     }
     // #1430: at two hearts a doubled section taps instead, and a heal puts
     // the doubling back, on the half bar like the rest of the frantic layer.
@@ -376,6 +383,7 @@ void music_tick(void) {
         }
         music_row++; // 8-bit position telemetry; form_step proves full loop
     } else {
+        music_fx_home_drums();          // #1501: title, game over, victory
         music_row++;
         if (music_row >= phrase_rows) music_row = 0;
     }

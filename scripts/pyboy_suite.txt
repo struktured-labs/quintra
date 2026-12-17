@@ -196,6 +196,7 @@ scripts/test_spawn_reachable_scan.py
 scripts/test_mire_ring.py
 scripts/test_mission_graph.py
 scripts/test_music.py
+scripts/test_music_drums.py
 scripts/test_boss_frantic_music.py
 scripts/test_no_basilisk_in_sun_lattice.py
 scripts/test_no_roulette_in_merchant_rooms.py
