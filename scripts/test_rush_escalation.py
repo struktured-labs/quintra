@@ -26,9 +26,12 @@ from test_boss_rush import (  # noqa: E402
     ROOM, BOSS, ROOT,
 )
 
-WARD = sym("_rush_ward_slot1")
-ATK_T = sym("_rush_esc_atk_t")
-ZONE_STAGE = sym("_rush_zone_stage")
+# The state is borrowed scratch (rush_escalate.h, spawn_reach.h): bytes
+# 614.. of the BFS queue, [0] ward, [7] attack timeline, [10] zone stage.
+RUSH_ESC = sym("_reach_queue") + 614
+WARD = RUSH_ESC + 0
+ATK_T = RUSH_ESC + 7
+ZONE_STAGE = RUSH_ESC + 10
 ROPE, SUNWHEEL, VOID_HALO = 9, 24, 31
 PL_HP_MAX, PL_HP, PL_X, PL_Y, PL_IFRAMES = 1, 2, 9, 11, 14
 ENT_PROJECTILE, ENT_ENEMY = 1, 2
