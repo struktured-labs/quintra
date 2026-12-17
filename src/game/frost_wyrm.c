@@ -73,6 +73,7 @@ static u8 wy_rows;           // Act III: rows still standing while it sinks
 static u8 wy_clink;          // clink cool-down
 static u8 wy_white;          // the room palettes are the blizzard's
 static u8 wy_ice_t;          // ticks to the next icicle volley
+static u8 wy_tri;            // 0..2 each tick: a third-tick cadence with no %
 static u8 ic_x[ICICLES], ic_y[ICICLES], ic_t[ICICLES];
 static u16 wy_bright[3][4];  // the room's own floor, wall and door colours
 
@@ -499,6 +500,7 @@ static void next_cycle(void) {
 
 static void mode_tick(entity_t *core) {
     u8 t = ++wy_t;
+    if (++wy_tri >= 3) wy_tri = 0;
     switch (wy_mode) {
     case WM_IDLE:
         if (t >= (wy_act >= 3 ? LONG(30) : LONG(54))) next_cycle();
@@ -539,7 +541,7 @@ static void mode_tick(entity_t *core) {
         if (wy_mode == WM_SINK) wy_rows = WYRM_H;
         break;
     case WM_RETRACT:
-        if (t % 3) break;
+        if (wy_tri) break;
         if (wy_ty > WYRM_REST_TY) move_to(wy_tx, (u8)(wy_ty - 1), 0);
         else begin(WM_IDLE);
         break;
@@ -558,7 +560,7 @@ static void mode_tick(entity_t *core) {
         break;
     case WM_SINK:
         // One row a 3 ticks goes under, top first.
-        if (t % 3) break;
+        if (wy_tri) break;
         if (wy_rows) {
             floor_row(wy_tx, (u8)(wy_ty + WYRM_H - wy_rows), WYRM_W);
             --wy_rows;
@@ -583,7 +585,7 @@ static void mode_tick(entity_t *core) {
         if (t >= LONG(90)) begin(WM_CRACK);
         break;
     case WM_CRACK:
-        if ((t % 6) == 0)
+        if ((t & 7) == 0)
             fx_spawn(SPR_FX_IMPACT, 1, (i16)wy_eye_x + 3, (i16)wy_eye_y + 12, 10);
         if (t == 1) sfx_play(SFX_TICK);
         if (t >= LONG(WY_CRACK_TICKS)) surface_at_eyes(1);
@@ -628,9 +630,13 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
     pin(core);
     if (!wy_open) {
         // Shut, the wyrm shrugs off a poison or a burn.
-        u8 j = (u8)(core - entities);
-        enemy_status_kind[j] = 0;
-        enemy_status_ticks[j] = 0;
+        // The core is the large boss (procgen.c): its index, not
+        // core - entities, which SDCC divides by 28 every frame.
+        u8 j = large_boss_index;
+        if (j < MAX_ENTITIES) {
+            enemy_status_kind[j] = 0;
+            enemy_status_ticks[j] = 0;
+        }
     }
     lit = wy_open ? 1 : 0;
     if ((wy_mode == WM_REAR || wy_mode == WM_INHALE || (wy_mode == WM_SWAY && wy_t < 16))
