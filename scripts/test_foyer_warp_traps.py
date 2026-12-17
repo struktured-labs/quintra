@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#1395: a Vault Hand foyer warp leaves every room hazard behind.
+"""#1395, #1429: a Vault Hand foyer warp leaves every room hazard and stage event behind.
 
 A Vault Hand's grab ends in room_apply_foyer_warp, which rebuilds the
 stage's entry cell in place. That build skips stage_event_prepare_room
@@ -27,6 +27,12 @@ hero at 20 HP and no i-frames. Per room it asserts:
   * the foyer's tilemap never changes once built (a stale press or shear
     would put_live into it), no pendulum sprite stays up, and the hero
     takes no damage.
+
+The same warp skipped prepare_events, the only place that clears a stage
+event (#1429): out of a roots room, breaking a foyer crystal on an old root
+cell paid the surge; out of a fading-floor room, foyer void fell as a
+fading panel. test_stage_events.py's four event rooms are rows here too,
+and the event's kind, phase and remaining count must be 0 in the foyer.
 
 Coverage, both ways: every src/game/trap_*.c module must be claimed in
 MODULES (so a new hazard cannot land without a kind here and a line in
@@ -94,6 +100,10 @@ IS_BOSS = addr("_procgen_current_room_is_boss")
 MAGMA_COUNT = RQ + 667
 DRIFT_STATE = RQ + 641
 WARP, FRESH = addr("_pending_foyer_warp"), addr("_new_monsters_in_room")
+SE_KIND = addr("_room_stage_event_kind")
+SE_PHASE = addr("_room_stage_event_phase")
+SE_REMAINING = addr("_room_stage_event_remaining")
+EVENT_ROOTS, EVENT_FURNACE, EVENT_ARROWS, EVENT_FADING = 1, 2, 3, 4   # stage_event.h
 
 
 def slot_kinds(pb):
@@ -135,6 +145,11 @@ KINDS = {
     "rift sink": ("_trap_sink_tick", lambda pb: pb.memory[SINK] != 0),
     "drift lanes": ("_trap_drift_prepare", drift_live),
     "pit fields": ("_trap_holes_place", lambda pb: holes(pb) > 0),
+    # Stage events (#1429): not hazards, but the warp skipped their reset too.
+    "roots event": ("_room_stage_event_kind", lambda pb: pb.memory[SE_KIND] == EVENT_ROOTS),
+    "furnace event": ("_room_stage_event_kind", lambda pb: pb.memory[SE_KIND] == EVENT_FURNACE),
+    "wall arrows event": ("_room_stage_event_kind", lambda pb: pb.memory[SE_KIND] == EVENT_ARROWS),
+    "fading floor event": ("_room_stage_event_kind", lambda pb: pb.memory[SE_KIND] == EVENT_FADING),
 }
 
 # Real generated rooms (stage index, seed, local cell), mostly the hazard
@@ -156,6 +171,11 @@ ROOMS = [
     (6, SEED, 16),         # the Rift Sink
     (6, SEED, 11),         # pits, wall spikes, fault lines and thorns together
     (4, 0xCAFE1234, 5),    # pit fields with crumble cells (test_trap_pit_fields)
+    # test_stage_events.py's rooms: local 5 holds each biome's event.
+    (1, SEED, 5),          # roots (Verdant Hollow)
+    (2, SEED, 5),          # furnace (Ember Depths)
+    (3, SEED, 5),          # wall arrows (Frost Vault)
+    (5, SEED, 5),          # fading floor (Shadow Keep)
 ]
 ROOMS = list(dict.fromkeys(ROOMS))
 
@@ -200,6 +220,9 @@ def live_state(pb):
         out["drift"] = pb.memory[DRIFT_STATE] & DRIFT_LIVE
     if HOLES is not None:
         out["hole cells"] = holes(pb)
+    out["event kind"] = pb.memory[SE_KIND]
+    out["event phase"] = pb.memory[SE_PHASE]
+    out["event remaining"] = pb.memory[SE_REMAINING]
     return {k: v for k, v in out.items() if v}
 
 
@@ -345,7 +368,7 @@ def main():
                      gap)
     assert not failed, failed
     print(f"[foyer-warp-traps] PASS a Vault Hand foyer warp leaves all "
-          f"{len(present)} hazard kinds in this build behind ({len(ROOMS)} rooms): "
+          f"{len(present)} hazard and stage-event kinds in this build behind ({len(ROOMS)} rooms): "
           "no live state, no tick, no tile, no sprite, no damage in the foyer",
           flush=True)
 
