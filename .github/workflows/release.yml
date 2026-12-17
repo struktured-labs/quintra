@@ -172,8 +172,21 @@ jobs:
           # broth.itch.zone host (broth.itch.ovh stopped resolving). It fails
           # with a ::error naming the URL or the hash before any push.
           tools/fetch_butler.sh "$RUNNER_TEMP/butler"
-          "$RUNNER_TEMP/butler/butler" push \
-            --if-changed \
-            --userversion "${GITHUB_REF_NAME}" \
-            builds/itch-web \
-            struktured/quintra:web
+          # #1425: itch's hosts answer 500 for minutes at a time. Three
+          # tries, 30 s then 60 s apart; --if-changed makes a re-push of the
+          # same build a no-op.
+          for try in 1 2 3; do
+            if "$RUNNER_TEMP/butler/butler" push \
+                --if-changed \
+                --userversion "${GITHUB_REF_NAME}" \
+                builds/itch-web \
+                struktured/quintra:web; then
+              break
+            fi
+            if [ "$try" = 3 ]; then
+              echo "::error title=itch.io push failed::butler push failed 3 times; push by hand (docs/ci.md, Local butler fallback)"
+              exit 1
+            fi
+            echo "::warning title=itch.io push retry::butler push attempt $try failed; retrying in $((try * 30))s (#1425)"
+            sleep $((try * 30))
+          done

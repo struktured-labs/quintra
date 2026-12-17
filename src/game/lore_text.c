@@ -22,12 +22,12 @@ BANKREF(class_select_draw_lore)
 // Lore A3: the Colossus title card text (dialog.c draws the frame).
 // Names are lane 15's finals; the lines are lane 14's Colossus codex copy.
 static const char *const boss_card_name[9] = {
-    "HARKSTONE", "STORM SERPENT", "CINDER REX", "RIMEWEAVER", "BOGHEART",
+    "HARKSTONE", "BRIAR CROWN", "CINDER REX", "RIMEWEAVER", "BOGHEART",
     "DUSKHARROW", "SUN GOLEM", "BLOOD HYDRA", "THE UNNAMER",
 };
 static const char *const boss_card_lines[9][3] = {
     { "IT HEARS YOUR NAME", "STONE THAT LISTENS", "IT HEARD THE TEAR" },
-    { "COIL OF THE ROOTS",  "ROOTS FED IT RAIN",  "NOW IT EATS STORMS" },
+    { "COIL OF THE ROOTS",  "ROOTS FED IT RAIN",  "IT WEARS THE STORM" },
     { "THE KILN KING",      "THE KILN WOKE IT",   "ASH KEEPS THE OATH" },
     { "IT BINDS THE THAW",  "IT SPINS THE COLD",  "INTO SILVER WEBS" },
     { "THE DROWNED PULSE",  "A HEART SANK HERE",  "STILL IT BEATS" },
