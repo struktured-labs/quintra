@@ -1,0 +1,91 @@
+#ifndef QUINTRA_FROST_WYRM_H
+#define QUINTRA_FROST_WYRM_H
+// The Frost Wyrm (#1505): the stage-4 Colossus as an 80x48 BG-tile wyrm.
+// Spec: docs/superpowers/specs/2026-12-17-frost-wyrm-overhaul.md
+//
+// The core entity (ENEMY_STONE_SENTINEL, skin 3) owns HP, the bar and the
+// acts; it is pinned to the wyrm's head (or, in the whiteout, its eyes).
+// The body is drawn around it on bank-1 BG tiles, straight to VRAM like
+// Harkstone's stone, and is a wall to the hero through the statue box
+// (golem_huge.h). The as-built fight moves the whole body: it slides between
+// three posts on the north wall and lunges south to bite.
+#include <gb/gb.h>
+#include "core/types.h"
+#include "game/entity.h"
+#include "game/golem_huge.h"
+#include "game/procgen.h"
+#include "game/boss_arena.h"
+
+#define WYRM_SKIN 3
+
+// 1 while this boss room's huge body is the wyrm's (golem_huge_stamp raised
+// it); a part body (#1301) on the stage-4 anchor keeps its own rules.
+#define WYRM_LIVE() (procgen_current_room_is_boss && gh_statue == GH_STATUE_UP \
+    && gh_statue_skin == WYRM_SKIN && !ARENA_BODY)
+
+#define WYRM_W 10                // body tiles
+#define WYRM_H 6
+#define WYRM_REST_TY 1           // the body's top row at rest
+#define WYRM_BITE_TY 6           // the deepest lunge: rows 12..15 stay free
+#define WYRM_EASY_HP_PCT 30u
+
+// wyrm_shot's answers, as harkstone_shot's: 0 a miss, 1 a hit on the open
+// head, WYRM_SHOT_ARMOUR the coil (or a shut head, a throat choke, an eye)
+// caught it (combat spends it through hydra_huge_coil_hit).
+#define WYRM_SHOT_ARMOUR 2
+
+// Modes (wy_mode; tests read it).
+#define WM_IDLE    0
+#define WM_SWAY    1             // the lean, then the slide to wy_goal
+#define WM_REAR    2             // the bite's tell
+#define WM_BITE    3             // the lunge south
+#define WM_STUCK   4             // fangs in the ice: the head is open
+#define WM_RETRACT 5
+#define WM_INHALE  6             // the throat is open (Act II on)
+#define WM_CHOKE   7             // a throat shot: the head is open
+#define WM_BREATH  8             // the cone's flash, then the cone
+#define WM_SINK    9             // Act III: the body goes under the ice
+#define WM_GLIDE   10            // only the eyes show
+#define WM_CRACK   11            // the surfacing bite's crack line
+
+// The windows (ticks; Easy x1.5).
+#define WY_STUCK_TICKS   90
+#define WY_CHOKE_TICKS   72
+#define WY_SURFACE_TICKS 72
+#define WY_INHALE_TICKS  72
+#define WY_REAR_TICKS    24
+#define WY_CRACK_TICKS   40
+#define WY_ICICLE_TICKS  40
+#define WY_EYE_HITS      3
+
+extern u8 wy_mode;           // WM_* above
+extern u8 wy_open;           // ticks the head stays open (tests pin it)
+extern u8 wy_dead;           // 1 after the kill: the wreck stands
+extern u8 wy_tx, wy_ty;      // the body's top-left tile
+extern u8 wy_sunk;           // 1 while the body is under the ice
+extern u8 wy_set;            // 0 the standing set, 1 the cracked (Act IV)
+extern u8 wy_eye_x, wy_eye_y;// the left eye's world px (whiteout)
+extern u8 wy_eye_hits;
+extern u8 wy_t;              // ticks in this mode
+
+// procgen, after HP: Easy's share, reset the fight.
+void wyrm_spawn(entity_t *core) BANKED;
+// procgen, after HP, for every Colossus: Harkstone's or the wyrm's spawn by
+// skin (one call: procgen's bank 4 is full).
+void colossus_body_spawn(entity_t *core) BANKED;
+// golem_huge_stamp, in the wyrm's arena (live or just won).
+void wyrm_stamp(void) BANKED;
+// boss_phase_tick, every update (the stagger included: `busy`).
+void wyrm_tick(entity_t *core, u8 busy) BANKED;
+// large_boss.c: a player shot's answer, the hero's contact (0: the coil is a
+// wall, a lunge's bite is dealt in the tick), the eyes' OBJ.
+u8 wyrm_shot(const entity_t *shot) BANKED;
+u8 wyrm_contact(void) BANKED;
+u8 wyrm_draw(u8 oam) BANKED;
+// combat_defeat_enemy, on the kill: the wyrm shatters into its wreck.
+void wyrm_fall(void) BANKED;
+// 1 if slot j is the wyrm's core and its head is shut: spells, the vortex,
+// Will MAX and the hookshot clink off it like a shot.
+u8 wyrm_shut(u8 j) BANKED;
+
+#endif

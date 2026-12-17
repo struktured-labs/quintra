@@ -32,6 +32,7 @@
 #include "game/enemy_curve.h"
 #include "game/golem_huge.h"
 #include "game/harkstone.h"
+#include "game/frost_wyrm.h"
 #include "game/hydra_huge.h"
 
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
@@ -1523,8 +1524,9 @@ void procgen_generate_room_body(void) BANKED {
                         entities[idx].hp = rush_colossus_hp(stage, entities[idx].hp);
                     entities[idx].damage = (u8)(entities[idx].damage
                         + stage_boss_dmg[pow]);
-                    // After HP: Harkstone scales its share (#1445).
-                    if (skin == 0) harkstone_spawn(&entities[idx]);
+                    // After HP: Harkstone (#1445) and the Frost Wyrm
+                    // (#1505) scale their shares; one call, bank 4 is full.
+                    colossus_body_spawn(&entities[idx]);
                 }
             }
         } else if (is_miniboss) {

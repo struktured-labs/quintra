@@ -2,6 +2,7 @@
 #include "game/fight_relief.h"
 #include "game/boss_phase.h"
 #include "game/harkstone.h"
+#include "game/frost_wyrm.h"
 #include "game/briar_crown.h"
 #include "game/mire_roots.h"
 #include "game/boss_projectile.h"
@@ -24,10 +25,10 @@ static u8 summon_sites;
 static u8 area_armed;
 
 #define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
-// Harkstone (#1445, stage 1, skin 0) and Briar Crown (#1467) have the
-// finale's four acts too, at 75 / 50 / 25%.
+// Harkstone (#1445, stage 1, skin 0), Briar Crown (#1467) and the Frost
+// Wyrm (#1505, skin 3) have the finale's four acts too, at 75 / 50 / 25%.
 #define FOUR_ACTS(e) (FINALE_STAGE(e) || !(e)->ai_data[2] \
-    || (e)->ai_data[2] == BRIAR_SKIN)
+    || (e)->ai_data[2] == BRIAR_SKIN || (e)->ai_data[2] == WYRM_SKIN)
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -196,6 +197,14 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     // included. boss_tick's bank is full, so it is called from here, before
     // the jump: a landing is seen the tick after it.
     else if (e->ai_data[2] == HARK_SKIN) harkstone_tick(e, e->x_pad);
+    // #1505: the Frost Wyrm (frost_wyrm.c) owns its attacks: no area
+    // strike, no Hornet summons.
+    else if (e->ai_data[2] == WYRM_SKIN) {
+        wyrm_tick(e, e->x_pad);
+        if (e->x_pad) { e->x_pad--; return 1; }
+        boss_phase_clock = ++e->y_frac;
+        return 0;
+    }
     if (e->x_pad) { e->x_pad--; return 1; }
     boss_phase_clock = ++e->y_frac;
     if (e->ai_data[2] == 4 && mire_roots_service(e)) hurt(2);
