@@ -99,6 +99,18 @@ static void evict_one_non_warden(void) {
     }
 }
 
+// This dungeon cell's Warden (or deep Warden) already fell: the real kill
+// (combat.c) or the clear-room net (room.c) set its bit.
+static u8 procgen_warden_beaten(void) {
+    u8 local = run_state_dungeon_local();
+    if (run_state.world_mode) return 0;
+    if (local == run_state.mission_deep_warden_cell)
+        return (run_state.dungeon_phase & RUN_DEEP_WARDEN_BIT) ? 1 : 0;
+    if (local == run_state.mission_warden_cell)
+        return (run_state.dungeon_puzzles & RUN_WARDEN_BOON_BIT) ? 1 : 0;
+    return 0;
+}
+
 void procgen_ensure_required_warden(void) BANKED {
     u8 local, idx, stage, tx, ty;
     u8 world_guard = 0;
@@ -129,12 +141,14 @@ void procgen_ensure_required_warden(void) BANKED {
             && local != run_state.mission_deep_warden_cell)
             return;
         // Don't respawn a Warden after a real kill or the clear-room safety net.
-        if (local == run_state.mission_deep_warden_cell
-            && (run_state.dungeon_phase & RUN_DEEP_WARDEN_BIT))
+        if (procgen_warden_beaten()) {
+            // #1516: nor let procgen.c's mini-boss spawn bring it back.
+            // Mission cells skip the respawn cooldown, so that spawn put a
+            // full-HP Warden, its escorts and its rewards in the cell on
+            // every visit. Take them back the way a cleared room's pack is.
+            run_state_despawn_cooled_enemies(ROOM_RESPAWN_FULL);
             return;
-        if (local == run_state.mission_warden_cell
-            && (run_state.dungeon_puzzles & RUN_WARDEN_BOON_BIT))
-            return;
+        }
     }
     if (required_warden_present()) {
         if (world_guard) world_guard_unrepaired = 0;
