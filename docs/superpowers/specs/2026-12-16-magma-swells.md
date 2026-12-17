@@ -26,6 +26,12 @@ framework (`trap_hazards.c`) and uses that framework's room rules and seed.
   2 tiles from another swell. It stays off the door-to-door lanes (columns
   9-10, rows 8-9) and off the Law altar cells, and it never covers an enemy
   spawn or that spawn's ring.
+- A swell shares no tile with another hazard's footprint (#1439,
+  `trap_box_clear`): a wall slot's `trap_slot_box` (spike apron, press
+  plate, shear run, pendulum swing, pivot ring) or a Glare Sentry dome. A
+  press plate and a pendulum's swing read as plain floor, so the tile test
+  alone let a swell cover them. Only the swell's own tiles are tested, not
+  its ring, so a swell beside a plate stays where it was.
 - A swell may close a lane, but only while it is molten, which is under a
   third of the beat. The hero waits for the crust, so it never seals a
   route. A pit, which is open for good, needs the 2-tile ring instead.

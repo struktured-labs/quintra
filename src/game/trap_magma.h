@@ -109,4 +109,27 @@ void trap_magma_prepare(void) BANKED;
 // Returns 1 when the burn kills.
 u8 trap_magma_tick(u8 feet_tile) BANKED;
 
+// Monsters and the hero-only floor (#1415). Tiles 4..6 (glow, trap pit,
+// molten) are floor to the hero's pose test, room_player_position_clear,
+// because the hero may step in and fall or burn. Monsters that settle,
+// blink or walk with that test (ids from Facet Ram on, the casters) must
+// not, so those three paths also ask trap_body_on_floor_hazard. Only a
+// dungeon room with pits or live swells pays: the Riftwild draws its own
+// terrain on ids 4 and 6, and a boss room's trap bytes are its arena's.
+// Needs run_state.h, procgen.h and trap_hazards.h.
+#define TRAP_FLOOR_HAZARD_LIVE() (!run_state.world_mode \
+    && !procgen_current_room_is_boss \
+    && (trap_pit_count || (u8)(magma_count - 1) < MAGMA_MAX))
+// A 16x16 body at (x, y) whose feet box (x+2..x+13, y+8..y+15) touches a
+// tile in 4..6. A 2x2 pit or a swell cannot touch the box without covering
+// one of its corners.
+u8 trap_body_on_floor_hazard(i16 x, i16 y) BANKED;
+// enemy_try_step's rule, gate included: a step onto 4..6 is refused,
+// unless the body already stands on one. A Cinder Hopper landing as a crust glows, a Vault
+// Hand's snap or the spawn fallback can put it there; it walks off.
+u8 trap_monster_step_blocked(const void *e, i16 nx, i16 ny) BANKED;
+// The same with the gate inside, for the cold paths (spawn repair, caster
+// blinks): one far call and no inline gate at the call site.
+u8 trap_monster_floor_blocked(i16 x, i16 y) BANKED;
+
 #endif
