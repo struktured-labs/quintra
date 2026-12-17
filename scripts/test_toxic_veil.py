@@ -49,9 +49,15 @@ WORLD_MODE = RUN_STATE + 17   # quintra_pyboy_env reads world_mode here
 
 
 ENTRIES = ((4, "Toxic Mire"), (7, "Bloodmoon"))   # Riftwild after stage N
+# The pilot only has to get the hero to the gate; the black frames at the flip
+# are what is judged. Its Riftwild route is chaotic in frame phase: a one-frame
+# lag shift from an unrelated code-layout change killed Wolfkin on the way
+# (#1130, phase 0 only; phases 1-5 reached the gate). So each run tries these
+# start phases in turn and judges the first that reaches a dungeon.
+START_PHASES = (0, 1, 2, 3)
 
 
-def play(hero: str, stage: int = 4) -> tuple[list, int | None]:
+def play(hero: str, stage: int = 4, phase: int = 0) -> tuple[list, int | None]:
     """Run the Riftwild task; return per-frame (black, lcd_off) and the flip frame."""
     from pyboy import PyBoy
     frames: list[tuple[bool, bool]] = []
@@ -78,7 +84,8 @@ def play(hero: str, stage: int = 4) -> tuple[list, int | None]:
     task = dict(rom=str(ROOT / "rom/working/quintra.gbc"),
                 state=str(STATES / f"quintra-riftwild-after-stage-{stage:02d}-{hero}.pyboy"),
                 kind="riftwild", name=f"toxic-veil-{stage}-{hero}", run_seed=None,
-                frames=FRAMES, shot_every=FRAMES, out=str(ROOT / "tmp/toxic-veil"))
+                frames=FRAMES, shot_every=FRAMES, out=str(ROOT / "tmp/toxic-veil"),
+                phase_ticks=phase)
     PyBoy.tick = watched
     try:
         qa_sweep.run_task(task)
@@ -101,10 +108,15 @@ def runs(window: list[tuple[bool, bool]]) -> list[tuple[int, int]]:
 def main() -> int:
     failures = []
     for (stage, dungeon), hero in [(e, h) for e in ENTRIES for h in HEROES]:
-        frames, flip = play(hero, stage)
+        for phase in START_PHASES:
+            frames, flip = play(hero, stage, phase)
+            if flip is not None:
+                break
+            print(f"{dungeon} {hero}: phase {phase} never left the Riftwild; next phase")
         hero = f"{dungeon} {hero}"
         if flip is None:
-            failures.append(f"{hero}: the run never left the Riftwild for a dungeon")
+            failures.append(f"{hero}: no start phase in {START_PHASES} left the"
+                            " Riftwild for a dungeon")
             continue
         lo = max(0, flip - WINDOW_BEFORE)
         window = frames[lo:flip + WINDOW_AFTER]

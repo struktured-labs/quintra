@@ -31,6 +31,7 @@ FAILS: list[str] = []
 SPIKES = 31                 # BGT_SPIKES (src/render/tiles.h)
 ROOM = 87
 FRAMES = 5200               # main left room 87 at 6151 after a 2,000-frame freeze
+START_PHASES = (0, 1, 2, 3)  # see live(): the route to the room is phase-chaotic
 
 
 def check(cond: bool, msg: str) -> None:
@@ -68,15 +69,23 @@ def live() -> None:
     print(f"[live] Normal Wolfkin, after-stage-4 Riftwild, room {ROOM}")
     import qa_sweep
     state = ROOT / "tmp/stage-states/quintra-riftwild-after-stage-04-wolfkin.pyboy"
-    task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(state),
-                kind="riftwild", name="spike-edge-wolfkin", run_seed=None,
-                frames=FRAMES, shot_every=FRAMES,
-                out=str(ROOT / "tmp/pilot-spike-edge"))
-    events = qa_sweep.run_task(task).get("events", [])
-    errors = [e["detail"] for e in events if e["kind"] == "task_error"]
-    rooms = [e for e in events if e["kind"] == "room"]
-    entered = next((e["frame"] for e in rooms
-                    if e["detail"].split("->")[1].startswith(f"({ROOM},")), None)
+    # The route to room 87 is chaotic in frame phase: a one-frame lag shift
+    # from an unrelated code-layout change killed Wolfkin on the way (#1130,
+    # phase 0 only). Reaching the room is the fixture, not the claim, so try
+    # START_PHASES in turn and judge the first run that enters it.
+    for phase in START_PHASES:
+        task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(state),
+                    kind="riftwild", name="spike-edge-wolfkin", run_seed=None,
+                    frames=FRAMES, shot_every=FRAMES,
+                    out=str(ROOT / "tmp/pilot-spike-edge"), phase_ticks=phase)
+        events = qa_sweep.run_task(task).get("events", [])
+        errors = [e["detail"] for e in events if e["kind"] == "task_error"]
+        rooms = [e for e in events if e["kind"] == "room"]
+        entered = next((e["frame"] for e in rooms
+                        if e["detail"].split("->")[1].startswith(f"({ROOM},")), None)
+        if entered is not None or errors:
+            break
+        print(f"  phase {phase}: the route did not reach room {ROOM}; next phase")
     left = next((e["frame"] for e in rooms
                  if e["detail"].split("->")[0].startswith(f"({ROOM},")), None)
     stalls = [e for e in events if e["kind"] == "pos_stall"
