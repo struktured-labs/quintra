@@ -87,15 +87,24 @@ KNOWN_SOLID = {0, 2, 4, 5, 6, 8, 21, 22, 24, 25, 26, 27, 28, 29, 30, 32, 37, 38,
 # hero playing may cross as floor (#892).
 PLAYER_WAYGEAR = 44  # player.waygear_owned: bit 0 Glove, 1 Raft, 2 Hook
 
+# Pits (BGT_PIT 5) and live magma (BGT_MAGMA_GLOW 4, BGT_MAGMA_MOLTEN 6) are
+# hazards, not walls: the cart judges a fall or a burn by the feet tile
+# alone, and the pilot's WALKABLE leaves them out only so it routes round
+# them. A hero beside one with a box corner over its edge is free to move,
+# so the in_wall test reads them as floor (#1440: all six in_wall events of
+# a stage 3-8 sweep on main were a hero beside a pit).
+OPEN_HAZARD = {4, 5, 6}
+
 
 def hero_pose_open(pose_open, obs: dict, px: int, py: int, gates: set[int]) -> bool:
     """pose_open, with the gates this hero may cross read as floor, and spikes
     too: the cart walks them; only the pilot's own movement avoids them
-    (HAZARD_FLOOR, #1062), so a hero knocked onto one is not in a wall."""
+    (HAZARD_FLOOR, #1062), so a hero knocked onto one is not in a wall.
+    Pits and live magma likewise (OPEN_HAZARD, #1440)."""
     if pose_open(obs, px, py):
         return True
     from run_pyboy_checkpoints import HAZARD_FLOOR
-    passable = gates | HAZARD_FLOOR
+    passable = gates | HAZARD_FLOOR | OPEN_HAZARD
     floor = lambda ts: [1 if (t & 0x7F) in passable else t for t in ts]
     return pose_open(dict(obs, tiles=floor(obs["tiles"]),
                           world_tiles=floor(obs.get("world_tiles", []))), px, py)
@@ -164,7 +173,9 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     #1097: ground walkers (ground_walker) are placed and moved by the hero's
     rule, so in a wide court they are judged by it: a 3/4-view pose whose
     feet are on floor while its top overlaps the law crystal row in front of
-    it is legal, and the hitbox centre named it a wall."""
+    it is legal, and the hitbox centre named it a wall.
+
+    #1461: a hovering body (HOVERERS) over a hole (HOLE_TILES) is open."""
     hx, hy = h["x"], h["y"]
     ww, wh = obs.get("world_width") or 160, obs.get("world_height") or 136
     tiles, tw, th = obs["tiles"], 20, 17
@@ -190,8 +201,9 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     held = poses.get(slot) == (hx, hy)
     poses[slot] = (hx, hy)
     flyer = h.get("kind") in WALL_FLYERS
+    hover_hole = h.get("kind") in HOVERERS and t in HOLE_TILES
     from run_pyboy_checkpoints import WALKABLE   # run_task imports it lazily
-    if t is not None and t not in WALKABLE and t != 3 \
+    if t is not None and t not in WALKABLE and t != 3 and not hover_hole \
             and (not wide or (held and not flyer)):
         counts[slot] = counts.get(slot, 0) + 1
         return t if counts[slot] == ENEMY_WALL_FRAMES else None
@@ -234,6 +246,16 @@ def ground_pose_blocked(tiles, tw, th, x, y):
 # content/src/ids.rs flyers: a Flutterbat rests in place, perched over a
 # hedge in a wide court, so a held pose on a solid tile is not stuck there.
 WALL_FLYERS = (2, 12)   # Hornet, Flutterbat
+# Bodies that hover: the Flutterbat (12) and the Fold Star (11), both moved
+# by enemy_try_step's non-ground branch. Over a hole they are not in a wall
+# (#1461: a Fold Star drifting over a fading-floor hole in a stage-6 court
+# held still on it 120 frames). A hole is BGT_VOID (0, a faded floor or
+# chasm) or BGT_PIT (5). Over a wall, pillar or hedge they keep their old
+# rule. The Hornet is not one: for all its "flyer" note it walks by the
+# hero's rule (enemy_ai.c ground_navigation_enemy), and a ground walker over
+# a pit is still flagged (#1415: a monster never walks onto one).
+HOVERERS = (12, 11)
+HOLE_TILES = (0, 5)
 
 
 POS_STALL_FRAMES = 600

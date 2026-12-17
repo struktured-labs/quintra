@@ -32,6 +32,7 @@
 #include "game/boss_bar.h"
 #include "game/cinder_big.h"
 #include "game/enemy_ai.h"
+#include "game/late_miniboss.h"
 
 u8 oam_cap_hidden;
 u8 oam_cap_hid_y[40];       // y of each OBJ hidden this build (0 = shown)
@@ -819,8 +820,9 @@ static void pack_add(u8 end) {
 // --- The boss bar beside a large boss row (#1229, #1241)
 // The bar (four cells at y 18, before oam_cap_gen_lo) can share screen
 // lines 2-9 with the hero and one 6-wide row of a large body: the Cinder
-// Rex (#1229) or a 6x4 / 4x6 large boss such as the stage-8 Colossus
-// (#1241). That is 12 OBJs, and the hardware dropped the same two cells
+// Rex (#1229), a 6x4 / 4x6 large boss such as the stage-8 Colossus
+// (#1241), or a late miniboss's 4-wide ring row and its wind-up markers
+// (#1452). That is 12 OBJs, and the hardware dropped the same two cells
 // every frame. The hero and the body stay solid. After the generic cells
 // are back, bar_turn counts the bar's eight lines exactly (the band pairs
 // over-count stacked body rows) and
@@ -842,7 +844,10 @@ static void bar_turn(void) {
     u8 *o;
     u8 i, k, y, b, run, worst;
     b = boss_bar_oam;
-    if (b > 36) return;                                 // 0xFF: not drawn
+    // boss_bar_oam keeps its last value when the bar goes off (#1452: since
+    // the gate admits a late miniboss, not before the bar shows or after the
+    // kill), so the bar's own flag first.
+    if (!boss_bar_on || b > 36) return;                 // 0xFF: not drawn
     y = shadow_OAM[b].y;
     if (y != BOSS_BAR_OAM_Y) return;
     // The bands still hold this build's charges, and they only over-count:
@@ -1001,9 +1006,13 @@ void oam_cap_apply(void) BANKED {
     walk(oc_mid, oc_mid_n, &oc_ms);
     if (pe) pack_add(pe);
     walk(oc_low, oc_low_n, &oc_s);
-    // A large body beside the bar: the Rex, or the large boss grid kept above.
+    // A large body beside the bar: the Rex, the large boss grid kept above,
+    // or a late miniboss's 32x32 ring (#1452: drawn after the generic cells,
+    // it is never hidden; stage 8 room 173 put its top row and a wind-up
+    // marker on the bar's lines with the hero, 11 OBJs).
     if ((cinder_pack_active && cinder_oam_limit == CINDER_REX_OAM_BASE)
         || (large_boss_index != 255 && large_boss_oam_base >= OAM_CAP_PROTECTED
-            && large_boss_oam_base <= 16))
+            && large_boss_oam_base <= 16)
+        || late_mb_live)
         bar_turn();
 }

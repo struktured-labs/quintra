@@ -51,13 +51,6 @@ static u8 tile_at(u8 x, u8 y) {
     return room_tile_at_px((i16)x << 3, (i16)y << 3);
 }
 
-static void set_raw(u8 x, u8 y, u8 tile) {
-    if (y < ROOM_H) {
-        if (x < ROOM_W) room_tilemap[y][x] = tile;
-        else room_world_extension[y][x - ROOM_W] = tile;
-    } else room_world_bottom[y - ROOM_H][x] = tile;
-}
-
 static u8 plain_floor(u8 t) {
     return t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3;
 }
@@ -65,6 +58,76 @@ static u8 plain_floor(u8 t) {
 // Ambient Law architecture rewrites these cells when its altar turns.
 static u8 law_cell(u8 x, u8 y) {
     return (y >= 3 && y <= 7 && x >= 19) || (x >= 24 && x <= 28 && y >= 22);
+}
+
+// trap_prepare_room's floor map (trap_hazards.h, #1438), live while the
+// fields are placed: the rings test a row of it at a time.
+static const u8 bit8[8] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
+// floor_lo[k]: bits 0..k-1.
+static const u32 floor_lo[33] = {
+    0x00000000UL, 0x00000001UL, 0x00000003UL, 0x00000007UL,
+    0x0000000FUL, 0x0000001FUL, 0x0000003FUL, 0x0000007FUL,
+    0x000000FFUL, 0x000001FFUL, 0x000003FFUL, 0x000007FFUL,
+    0x00000FFFUL, 0x00001FFFUL, 0x00003FFFUL, 0x00007FFFUL,
+    0x0000FFFFUL, 0x0001FFFFUL, 0x0003FFFFUL, 0x0007FFFFUL,
+    0x000FFFFFUL, 0x001FFFFFUL, 0x003FFFFFUL, 0x007FFFFFUL,
+    0x00FFFFFFUL, 0x01FFFFFFUL, 0x03FFFFFFUL, 0x07FFFFFFUL,
+    0x0FFFFFFFUL, 0x1FFFFFFFUL, 0x3FFFFFFFUL, 0x7FFFFFFFUL,
+    0xFFFFFFFFUL
+};
+
+// Every tile of x0..x1, y0..y1 is plain floor off the Law cells.
+static u8 floor_box_ok(u8 x0, u8 y0, u8 x1, u8 y1) {
+    u32 mask = floor_lo[(u8)(x1 + 1)] & ~floor_lo[x0];
+    for (; y0 <= y1; ++y0) {
+        if (!trap_floor_row_built[y0]) trap_floor_row(y0);
+        if ((*(const u32 *)trap_floor_bits[y0] & mask) != mask) return 0;
+    }
+    return 1;
+}
+
+static void set_raw(u8 x, u8 y, u8 tile) {
+    if (y < ROOM_H) {
+        if (x < ROOM_W) room_tilemap[y][x] = tile;
+        else room_world_extension[y][x - ROOM_W] = tile;
+    } else room_world_bottom[y - ROOM_H][x] = tile;
+}
+
+// A placement write: set_raw, and the floor map kept in step for the
+// placers after this one. The beat's repaint (paint) stays plain set_raw.
+static void set_placed(u8 x, u8 y, u8 tile) {
+    set_raw(x, y, tile);
+    if (trap_floor_bits_live && trap_floor_row_built[y]) {
+        u8 *b = &trap_floor_bits[y][x >> 3];
+        if (plain_floor(tile)
+            && !(procgen_current_room_is_large && law_cell(x, y)))
+            *b |= bit8[x & 7];
+        else *b &= (u8)~bit8[x & 7];
+    }
+}
+
+// The fields' strided walk: c = (start + k * step) % n split into
+// (c % cols, c / cols), stepped without a division a candidate (#1438).
+static u16 walk_c, walk_n;
+static u8 walk_x, walk_y, walk_cols, walk_step;
+
+static void walk_split(void) {
+    walk_x = (u8)(walk_c % walk_cols);
+    walk_y = (u8)(walk_c / walk_cols);
+}
+
+static void walk_next(void) {
+    walk_c += walk_step;
+    if (walk_c >= walk_n) {
+        do walk_c -= walk_n; while (walk_c >= walk_n);
+        walk_split();
+        return;
+    }
+    walk_x += walk_step;
+    while (walk_x >= walk_cols) {
+        walk_x -= walk_cols;
+        ++walk_y;
+    }
 }
 
 static u8 door_near(i8 x0, i8 y0, i8 x1, i8 y1) {
@@ -113,7 +176,7 @@ static const u8 shape_mask[7] = { 0x3, 0x5, 0x7, 0xB, 0xD, 0xE, 0xF };
 // tiles and the hero's arrival more than six tiles from the box. The cheap
 // tests run first: this runs on room entry, seam streams included.
 static u8 field_site_ok(u8 x, u8 y, u8 w, u8 h) {
-    u8 i, j, hx, hy;
+    u8 hx, hy;
     u8 x1 = (u8)(x + w - 1), y1 = (u8)(y + h - 1);
     if ((u8)(x1 + 5) > holes_w || (u8)(y1 + 5) > holes_h) return 0;
     if (x <= 10 && x1 >= 9) return 0;
@@ -122,21 +185,18 @@ static u8 field_site_ok(u8 x, u8 y, u8 w, u8 h) {
     hy = (u8)((player.y + 12) >> 3);
     if ((u8)(hx + 6) >= x && hx <= (u8)(x1 + 6)
         && (u8)(hy + 6) >= y && hy <= (u8)(y1 + 6)) return 0;
-    for (j = (u8)(y - 2); j <= (u8)(y1 + 2); ++j)
-        for (i = (u8)(x - 2); i <= (u8)(x1 + 2); ++i) {
-            if (!plain_floor(tile_at(i, j))) return 0;
-            if (procgen_current_room_is_large && law_cell(i, j)) return 0;
-        }
+    if (!floor_box_ok((u8)(x - 2), (u8)(y - 2), (u8)(x1 + 2), (u8)(y1 + 2)))
+        return 0;
     if (body_near((u8)(x - 1), (u8)(y - 1), (u8)(x1 + 1), (u8)(y1 + 1)))
         return 0;
     return !door_near((i8)(x - 4), (i8)(y - 4), (i8)(x1 + 4), (i8)(y1 + 4));
 }
 
 static void set_cell(u8 x, u8 y, u8 tile) {
-    set_raw(x, y, tile);
-    set_raw((u8)(x + 1), y, tile);
-    set_raw(x, (u8)(y + 1), tile);
-    set_raw((u8)(x + 1), (u8)(y + 1), tile);
+    set_placed(x, y, tile);
+    set_placed((u8)(x + 1), y, tile);
+    set_placed(x, (u8)(y + 1), tile);
+    set_placed((u8)(x + 1), (u8)(y + 1), tile);
 }
 
 // The field's moving cells: one in Toxic Mire and Shadow Keep, up to two
@@ -173,10 +233,14 @@ static u8 place_field(u8 shape, u16 seed, u8 stage, u8 cell_seed) {
     u8 cols = (u8)((holes_w - 10) >> 1), rows = (u8)((holes_h - 10) >> 1);
     u16 n = (u16)cols * rows, k, start = (u16)(seed % n);
     u8 step = (n % 7u) ? 7 : (n % 11u) ? 11 : 1;
-    for (k = 0; k < n; ++k) {
-        u16 c = (u16)((start + k * step) % n);
-        u8 x = (u8)(4 + ((c % cols) << 1));
-        u8 y = (u8)(4 + ((c / cols) << 1));
+    walk_c = start;
+    walk_n = n;
+    walk_cols = cols;
+    walk_step = step;
+    walk_split();
+    for (k = 0; k < n; ++k, walk_next()) {
+        u8 x = (u8)(4 + (walk_x << 1));
+        u8 y = (u8)(4 + (walk_y << 1));
         if (!field_site_ok(x, y, w, h)) continue;
         for (q = 0; q < 4; ++q)
             if (mask & (u8)(1 << q))
