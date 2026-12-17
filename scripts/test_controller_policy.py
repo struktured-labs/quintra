@@ -271,9 +271,25 @@ def main() -> None:
     assert ACTION_RIGHT not in pads, "a hazard within the next frames keeps holding"
     pilot.reset_pilot()
 
+    # #1487: the cart's step test (room_step.c) samples columns x + 2, x + 8
+    # and x + 13. With only the edge columns, a one-tile pillar under the
+    # body's centre read open: Sauran at x 99 held Up into a column-13
+    # pillar for 1,200 frames beside a Fold Star (Void room 213, seed 0x1).
+    tiles = [1] * (20 * 17)
+    tiles[6 * 20 + 13] = 21                    # pillar, columns 12/14 floor
+    room = {"x": 99, "y": 56, "tiles": tiles, "hostiles": [], "projectiles": []}
+    assert pilot.pose_open(room, 99, 56), "the hero's own pose is open"
+    assert not pilot.pose_open(room, 99, 55), \
+        "a pillar under the body's centre column blocks the step up"
+    assert pilot.pose_open(room, 89, 55) and pilot.pose_open(room, 110, 55), \
+        "a pose clear of the pillar's column stays open"
+    tiles[6 * 20 + 13], tiles[8 * 20 + 13] = 1, 2   # wall under the feet centre
+    assert not pilot.pose_open(room, 99, 50), \
+        "a wall under the feet's centre column blocks the pose"
+
     print("[controller-policy] PASS cardinal aim + honest approach/retreat"
           " + no routes under full-body blockers + dialogs closed"
-          " + evasion holds only for near hazards")
+          " + evasion holds only for near hazards + centre-column collision")
 
 
 if __name__ == "__main__":
