@@ -19,15 +19,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from qa_sweep import (POS_STALL_BOX, POS_STALL_FRAMES, pos_stall_hold,  # noqa: E402
-                      pos_stall_step, stall_context)
+                      pos_stall_progress, pos_stall_step, stall_context)
 
 
-def run(poses, held=frozenset()) -> list[int]:
-    """Frames that report a stall; ``held`` frames are ceremony frames, fed
-    the way run_task feeds them."""
+def run(poses, held=frozenset(), hurt=frozenset()) -> list[int]:
+    """Frames that report a stall; ``held`` frames are ceremony frames and
+    ``hurt`` frames deal real damage, fed the way run_task feeds them."""
     trail: list = []
     return [f for f, pose in enumerate(poses)
-            if not pos_stall_hold(trail, f in held) and pos_stall_step(trail, f, pose)]
+            if not pos_stall_hold(trail, f in held)
+            and not pos_stall_progress(trail, f in hurt)
+            and pos_stall_step(trail, f, pose)]
 
 
 def check(label, ok):
@@ -49,6 +51,15 @@ def main() -> int:
         check("steady travel never stalls", run(travel) == []),
         check(f"a lap wider than {POS_STALL_BOX} px is a route, not a stall",
               run(wide) == []),
+    ]
+    # A melee hero landing hits from one spot (the stage-7 golem's flank)
+    # is fighting, not stuck: each damaging frame restarts the window.
+    every_200 = frozenset(range(0, 2 * n + 2, 200))
+    results += [
+        check("a still hero landing a hit every 200 frames never stalls",
+              run(still, hurt=every_200) == []),
+        check("one hit only restarts the window: a still hero stalls a window later",
+              run(still, hurt={10}) == [n + 11]),
     ]
     # #1064: stall events carry the room's puzzle lock and combat seal.
     results += [
@@ -80,10 +91,14 @@ def main() -> int:
               pos_stall_hold(trail := [(0, 1, 2)], False) is False and trail == [(0, 1, 2)]
               and pos_stall_hold(trail, True) is True and trail == []),
     ]
-    results.append(check("run_task feeds every play frame outside a ceremony to pos_stall_step",
+    results.append(check("run_task feeds every play frame outside a ceremony, and every "
+                         "damaging frame, to the pos_stall window",
                          "held = reward_at is not None and bool(mem[reward_at])" in src
                          and "if (not pos_stall_hold(stall_trail, held)\n"
+                             "                        and not pos_stall_progress(stall_trail, hurt)\n"
                              "                        and pos_stall_step(stall_trail, frame, pose) and live):" in src
+                         and src.index("hurt = progress_step(hp_low, live, moved is not None)")
+                         < src.index("not pos_stall_progress(stall_trail, hurt)")
                          and 'reward_at = sym("_room_major_reward_pending")' in src))
     print(f"[qa-sweep-pos-stall] {sum(results)}/{len(results)} passed")
     return 0 if all(results) else 1
