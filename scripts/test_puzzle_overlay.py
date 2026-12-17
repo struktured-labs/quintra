@@ -15,7 +15,12 @@ waystone in cell 4), in one run that goes Sun -> Prism -> Sun:
 * each room's puzzle state (the whole class map, the beams, the fixtures,
   the room tilemap) equals a fresh boot straight into that room, so the
   other puzzle's visit left nothing behind;
-* the overlay functions of both puzzles actually ran.
+* the main overlay functions of both puzzles (both prepares, the trace, the
+  beam memory and flare, the prism tick) each ran.
+
+Not covered here: strikes, shots, bombs and the hookshot. Those paths are
+guarded statically by the gate and exercised per puzzle by
+test_prism_toggle.py and test_sun_lattice_tools.py.
 
 Run: uv run --with pyboy python scripts/test_puzzle_overlay.py
 """
@@ -33,6 +38,10 @@ STAGE, SEED, SUN_CELL, PRISM_CELL = 2, 0x7A11C0DE, 14, 4
 NOI = ROM.with_suffix(".noi").read_text()
 KINDS = {"PUZZLE_SUN_LATTICE": 5, "PUZZLE_PRISM_TOGGLE": 6}
 SL_BITS, SL_MAX_FIX, CLASS_BYTES = 43, 20, 132
+OVERLAY_BYTES = 3 * SL_BITS       # SL_OVERLAY_END: the Sun Lattice's share
+# Every one of these must run at least once, so a misplaced hook cannot pass.
+MUST_RUN = {"sl_generate", "sl_trace", "remember_beams", "beam_flare",
+            "prism_prepare", "prism_tick"}
 TM_BYTES = 20 * 17
 
 
@@ -53,7 +62,7 @@ def lst_offsets(mod):
 
 def toucher_hooks():
     """(kind, name, bank, addr) for every overlay-touching function."""
-    graph, _ind, _prefs, touch = gate.load(str(ROOT / "obj"))
+    graph, _ind, _prefs, touch, _tables = gate.load(str(ROOT / "obj"))
     hooks = []
     for kind, mods in gate.GROUPS.items():
         for mod in mods:
@@ -78,6 +87,7 @@ def state(pb):
         return bytes(pb.memory[base + i] for i in range(n))
     return {
         "class": rd("prism_class", CLASS_BYTES),
+        "overlay": rd("prism_class", OVERLAY_BYTES),
         "beam_h": rd("sl_beam_h", SL_BITS), "beam_v": rd("sl_beam_v", SL_BITS),
         "sl_x": rd("sl_x", SL_MAX_FIX), "sl_y": rd("sl_y", SL_MAX_FIX),
         "sl_kind": rd("sl_kind", SL_MAX_FIX), "sl_n": rd("sl_n", 1),
@@ -122,9 +132,11 @@ def main():
     s1, p, s2 = boot([SUN_CELL, PRISM_CELL, SUN_CELL], hooks, log)
     wrong = [(f, k, got) for f, k, got in log if got != KINDS[k]]
     assert not wrong, f"overlay touched under another puzzle kind: {wrong[:6]}"
-    ran = {k for _f, k, _g in log}
-    assert ran == set(KINDS), f"only {ran} touched the overlay; the test missed a puzzle"
-    sun_keys = ("class", "beam_h", "beam_v", "sl_x", "sl_y", "sl_kind", "sl_n", "tiles")
+    ran = {f for f, _k, _g in log}
+    assert MUST_RUN <= ran, f"never ran: {sorted(MUST_RUN - ran)}; ran {sorted(ran)}"
+    # The class map's last 3 bytes are Prism-only, so a Sun room keeps
+    # whatever the last Prism room left there; compare the overlay's share.
+    sun_keys = ("overlay", "beam_h", "beam_v", "sl_x", "sl_y", "sl_kind", "sl_n", "tiles")
     compare("sun, first visit", s1, fresh_sun, sun_keys)
     compare("prism after sun", p, fresh_prism, ("class", "tiles"))
     compare("sun after prism", s2, fresh_sun, sun_keys)

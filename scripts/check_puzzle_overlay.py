@@ -16,12 +16,17 @@ it fails the link instead of corrupting a puzzle:
      puzzles may read it only through a line that tests
      room_puzzle_kind == PUZZLE_PRISM_TOGGLE (or PUZZLE_ATTR_OVERRIDE, whose
      definition does).
-  3. Every function of either puzzle that is called from outside it and can
-     reach an overlay byte is guarded: its own body starts with
-     `if (room_puzzle_kind != PUZZLE_<kind>) return`, or each call site
-     tests `room_puzzle_kind == PUZZLE_<kind>` on its line or the three
-     before it. A call through a static wrapper counts when every call of
-     the wrapper is guarded that way.
+  3. Every function of either puzzle that is called from outside it (or
+     named in a data table) and can reach an overlay byte is guarded: its
+     own body starts with `if (room_puzzle_kind != PUZZLE_<kind>) return`;
+     or it never touches the overlay itself and its body tests the kind
+     before each line that can; or each call site, in a .c or a header, is
+     governed by `room_puzzle_kind == PUZZLE_<kind>` within six lines. That
+     means the test is a condition of the `if`/`while`/`&&`/`?` that holds
+     the call (not negated, no `||` beside it, no `;`, `}` or `:` between),
+     or the call is inside the block `if (... test ...) {` opens and that
+     block has not closed. A call through a static wrapper counts when every call of the
+     wrapper is governed by the same kind.
   4. Neither puzzle calls through a pointer, so 3 sees every path.
 
 usage: check_puzzle_overlay.py OBJDIR [SRCDIR]
@@ -41,6 +46,12 @@ SUN = "PUZZLE_SUN_LATTICE"
 READERS = ("game/fold_bloom", "game/fold_laser", "game/room_render", "render/tiles_area",
            "game/room_breakables", "game/sword_touch_tiles")
 ACCESSORS = re.compile(r"\b(prism_class|PRISM_CLASS|PRISM_ATTR_AT|PRISM_IS_ORB)\b")
+# Inside the puzzles, the overlay is also reached through these names.
+BODY_ACCESSORS = re.compile(r"\b(prism_class|PRISM_CLASS|PRISM_ATTR_AT|PRISM_IS_ORB|"
+                            r"prism_cls|prism_marked|prism_mark|sl_overlay|sl_fixbits|"
+                            r"sl_occ|old_h)\b")
+TABLE = re.compile(r"\.dw\s+_(\w+)\b")
+GLOBL = re.compile(r"\.globl\s+_(\w+)\b")
 
 FUNC = re.compile(r";\s*Function\s+(\w+)")
 CALL = re.compile(r"\b(?:call|jp)\s+(?:\w+,\s*)?_(\w+)\b")
@@ -90,6 +101,8 @@ def listings(objdir):
 def load(objdir):
     defs = collections.defaultdict(set)
     labels = collections.defaultdict(set)    # module -> every _name: it defines
+    globls = collections.defaultdict(set)    # module -> names it exports
+    tables = collections.defaultdict(set)    # module -> names in its .dw tables
     raw, indirect = {}, set()
     prefs = collections.defaultdict(set)      # module -> offsets
     touch = set()                             # (module, fn) referencing prism_class
@@ -112,6 +125,9 @@ def load(objdir):
                 lm = LABEL.match(code)
                 if lm:
                     labels[mod].add(lm.group(1))
+                for g in GLOBL.findall(code):
+                    globls[mod].add(g)
+                tables[mod].update(TABLE.findall(code))
                 if ".globl" in code or ".ds" in code:
                     continue
                 for m in PREF.finditer(code):
@@ -131,9 +147,22 @@ def load(objdir):
             if c in labels[mod] and mod not in (mods or ()):
                 continue    # the module's own data of that name, not a function
             if mods:
-                out.add((mod, c) if mod in mods else (sorted(mods)[0], c))
+                out.add((mod, c) if mod in mods else (resolve(c, mods, globls), c))
         graph[(mod, fn)] = out
-    return graph, indirect, prefs, touch
+    ext_tables = {}
+    for mod, names in tables.items():
+        for c in names:
+            mods = defs.get(c)
+            if mods and mod not in mods:
+                ext_tables[(resolve(c, mods, globls), c)] = mod
+    return graph, indirect, prefs, touch, ext_tables
+
+
+def resolve(name, mods, globls):
+    """Another module's call reaches the copy that is exported, not a static
+    of the same name elsewhere."""
+    exported = sorted(m for m in mods if name in globls[m])
+    return exported[0] if exported else sorted(mods)[0]
 
 
 def header_int(src, path, name):
@@ -145,24 +174,49 @@ def header_int(src, path, name):
     return m.group(1).strip()
 
 
-def c_files(src):
-    for dirpath, _, files in os.walk(src):
+def c_files(src, headers=False):
+    for dirpath, _, files in sorted(os.walk(src)):
         for f in sorted(files):
-            if f.endswith(".c"):
+            if f.endswith(".c") or (headers and f.endswith(".h")):
                 path = os.path.join(dirpath, f)
-                yield os.path.relpath(path, src)[:-2], path
+                yield os.path.relpath(path, src).rsplit(".", 1)[0], path
 
 
-def guarded(lines, i, kinds):
-    """A kind test on the line or the three before it. A test joined to
-    anything by `||` is not a guard: it no longer limits the call to that
-    puzzle."""
-    for line in lines[max(0, i - 3):i + 1]:
-        code = line.split("//")[0]
-        if any(re.search(rf"room_puzzle_kind\s*==\s*{k}\b", code) for k in kinds):
-            if "||" not in code:
-                return True
-    return False
+def guarded(lines, i, kinds, name):
+    """`name` on line i is governed by a kind test (see 3): the nearest
+    `room_puzzle_kind == K` before it, on that line or the three before, is
+    a condition of the if/while/&&/? that holds it."""
+    lo = max(0, i - 6)
+    parts = [l.split("//")[0] for l in lines[lo:i + 1]]
+    text = "\n".join(parts)
+    start = len(text) - len(parts[-1])
+    m = re.search(rf"\b{name}\b", text[start:])
+    if not m:
+        return False
+    pos = start + m.start()
+    best = None
+    for k in kinds:
+        for g in re.finditer(rf"room_puzzle_kind\s*==\s*{k}\b", text[:pos]):
+            if best is None or g.start() > best.start():
+                best = g
+    if best is None:
+        return False
+    between = text[best.end():pos]
+    if re.search(r"[;}:]|\|\|", between):
+        # Or the call is inside the block that the test opens: the
+        # condition closes with `) {` and that block is still open.
+        m = re.match(r"^[^;{}|:]*\)\s*\{", between)
+        if not m:
+            return False
+        depth = 1
+        for ch in between[m.end():]:
+            depth += {"{": 1, "}": -1}.get(ch, 0)
+            if depth < 1:
+                return False
+    stmt = re.split(r"[;{}]", text[:best.start()])[-1]
+    if "||" in stmt or re.search(r"!\s*\(*\s*$", stmt):
+        return False
+    return bool(re.search(r"\b(?:if|while)\s*\(|\?|&&|^\s*\(+\s*$|\(\s*$", stmt))
 
 
 def enclosing(lines, i):
@@ -175,13 +229,14 @@ def enclosing(lines, i):
 
 def call_sites(src, fn, skip_mods):
     pat = re.compile(rf"\b{fn}\s*\(")
-    for mod, path in c_files(src):
+    decl = re.compile(rf"^\s*(?!return\b|else\b)(?:extern\s+|static\s+|const\s+)*\w+[\s\*]+{fn}\s*\(")
+    for mod, path in c_files(src, headers=True):
         if mod in skip_mods:
             continue
         lines = open(path, errors="replace").read().split("\n")
         for i, line in enumerate(lines):
             code = line.split("//")[0]
-            if pat.search(code) and not CDEF.match(line):
+            if pat.search(code) and not CDEF.match(line) and not decl.match(code):
                 yield mod, path, lines, i
 
 
@@ -191,12 +246,12 @@ def site_ok(src, fn, kinds, skip_mods, depth=0):
     bad, found = [], 0
     for mod, path, lines, i in call_sites(src, fn, skip_mods):
         found += 1
-        if guarded(lines, i, kinds):
+        if guarded(lines, i, kinds, fn):
             continue
         wrap = enclosing(lines, i)
         text = "\n".join(lines)
         if depth == 0 and wrap and re.search(rf"^static\s[^;]*\b{wrap}\s*\(", text, re.M):
-            sub = [s for s in site_ok(src, wrap, tuple(GROUPS), set(), 1)
+            sub = [s for s in site_ok(src, wrap, kinds, set(), 1)
                    if s.startswith(path)]
             if not sub and any(True for _ in call_sites(src, wrap, set())):
                 continue
@@ -208,8 +263,8 @@ def site_ok(src, fn, kinds, skip_mods, depth=0):
     return bad
 
 
-def self_guard(src, kind, fn):
-    for mod in GROUPS[kind]:
+def self_guard(src, kind, fn, only=None):
+    for mod in ([only] if only else GROUPS[kind]):
         path = os.path.join(src, mod + ".c")
         text = open(path).read()
         m = re.search(rf"^\w[^;{{]*\b{fn}\s*\([^)]*\)[^{{;]*\{{((?:\s*(?:u8|u16|i8|i16|entity_t)\b[^;]*;)*)\s*if\s*\(\s*room_puzzle_kind\s*!=\s*{kind}\s*\)\s*return\b",
@@ -222,7 +277,8 @@ def self_guard(src, kind, fn):
 def body_guarded(src, kind, mods, fn, reaching_names):
     """fn's own body tests the kind before every line that can reach an
     overlay byte: a call to a reaching function of the same puzzle, or an
-    accessor."""
+    accessor. The caller has ruled out an fn that touches the overlay
+    itself."""
     for mod in mods:
         path = os.path.join(src, mod + ".c")
         lines = open(path, errors="replace").read().split("\n")
@@ -233,9 +289,11 @@ def body_guarded(src, kind, mods, fn, reaching_names):
             depth, j, ok = 0, i, True
             while j < len(lines):
                 code = lines[j].split("//")[0]
-                if j > i and (ACCESSORS.search(code) or any(
-                        re.search(rf"\b{r}\s*\(", code) for r in reaching_names)):
-                    ok = ok and guarded(lines, j, (kind,))
+                if j > i:
+                    hits = [mm.group(1) for mm in BODY_ACCESSORS.finditer(code)]
+                    hits += [r for r in reaching_names if re.search(rf"\b{r}\s*\(", code)]
+                    for name in hits:
+                        ok = ok and guarded(lines, j, (kind,), name)
                 depth += code.count("{") - code.count("}")
                 if "{" in "".join(lines[i:j + 1]) and depth <= 0:
                     break
@@ -250,7 +308,7 @@ def main(argv):
         return 2
     objdir = argv[1]
     src = argv[2] if len(argv) > 2 else "src"
-    graph, indirect, prefs, touch = load(objdir)
+    graph, indirect, prefs, touch, ext_tables = load(objdir)
 
     # 1. Fit and offsets.
     bits = int(header_int(src, "game/sun_lattice.h", "SL_BITS") or 0)
@@ -286,7 +344,8 @@ def main(argv):
             continue
         lines = open(path, errors="replace").read().split("\n")
         for i, line in enumerate(lines):
-            if ACCESSORS.search(line.split("//")[0]) and not guarded(lines, i, ("PUZZLE_PRISM_TOGGLE",)):
+            hit = ACCESSORS.search(line.split("//")[0])
+            if hit and not guarded(lines, i, ("PUZZLE_PRISM_TOGGLE",), hit.group(1)):
                 fail(f"{path}:{i + 1} reads prism_class without testing "
                      "room_puzzle_kind == PUZZLE_PRISM_TOGGLE")
     hdr = open(os.path.join(src, "game/puzzle.h")).read()
@@ -320,12 +379,16 @@ def main(argv):
             for c in callees:
                 if c in inside and reaches(c):
                     entries.add(c)
+        for node, tmod in sorted(ext_tables.items()):
+            if node in inside and reaches(node) and not self_guard(src, kind, node[1], node[0]):
+                fail(f"{tmod} names {node[1]} in a data table ({kind}'s overlay bytes); "
+                     f"a pointer call must reach a function that tests room_puzzle_kind itself")
         for mod, fn in sorted(entries):
             entries_seen += 1
-            if self_guard(src, kind, fn):
+            if self_guard(src, kind, fn, mod):
                 continue
             names = {n[1] for n in inside if reaches(n) and n[1] != fn}
-            if body_guarded(src, kind, mods, fn, names):
+            if (mod, fn) not in touchers and body_guarded(src, kind, mods, fn, names):
                 continue
             bad = site_ok(src, fn, (kind,), set(mods))
             for site in bad:
