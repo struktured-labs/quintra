@@ -139,6 +139,7 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	@python3 scripts/check_rom_layout.py $(BINDIR)/$(PROJECT)
 	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
 	@python3 scripts/check_queue_leases.py $(OBJDIR) src
+	@python3 scripts/check_puzzle_overlay.py $(OBJDIR) src
 	@python3 scripts/check_sdcc_dropped_compare.py $(OBJDIR)
 	@python3 scripts/check_obj_band.py $(BINDIR)/$(PROJECT)
 	@GBDK=$(GBDK) python3 scripts/check_decl_after_stmt.py $(SRCDIR)
