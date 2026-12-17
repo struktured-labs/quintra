@@ -20,6 +20,7 @@ local SCREEN = tonumber(os.getenv("QUINTRA_SCREEN_ADDR") or "0") or 0
 local MUTE = tonumber(os.getenv("QUINTRA_MUTE_ADDR") or "0") or 0
 local ATTRACT_MUTE_EXIT_SKIP = 0x02
 local SCREEN_TITLE, SCREEN_CLASS_SELECT, SCREEN_INTRO, SCREEN_ROOM = 1, 2, 4, 5
+local SCREEN_DIALOG = 10
 local BOSS1, SHOP1, SANCTUARY1, TOWN1, STAGE3_SIGIL, COMPASS_ROOM, FINAL_BOSS
 if TOPOLOGY >= 30 then
   BOSS1, SHOP1, SANCTUARY1 = 19, 17, 18
@@ -234,9 +235,21 @@ local function enter_room(target)
   emu:write8(RS + 6, 0xFF)
   emu:write8(TM + door1, 3); emu:write8(TM + door2, 3)
   put16(PL + 9, px); put16(PL + 11, py)
-  for _=1,90 do
-    emu:setKeys(key); emu:runFrame()
-    if room() == target then break end
+  -- Nearing a Colossus door opens its title card (SCREEN_DIALOG, "A/B/START
+  -- FACE IT"; lore_text.c boss_door). Holding the direction cannot close it,
+  -- so the boss walk used to stall on the card (#1466). Tap A through it
+  -- and keep walking; these setup frames are not captured.
+  local f = 0
+  while f < 180 and room() ~= target do
+    if screen() == SCREEN_DIALOG then
+      emu:setKeys(0); emu:runFrame()
+      emu:setKeys(KEY_A); emu:runFrame()
+      emu:setKeys(0); emu:runFrame()
+      f = f + 3
+    else
+      emu:setKeys(key); emu:runFrame()
+      f = f + 1
+    end
   end
   emu:setKeys(0); tick(50)
   return room() == target
