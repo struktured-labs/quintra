@@ -133,22 +133,36 @@ def no_progress_count(count: int, giant: bool, hurt: bool = False) -> int:
     return 0 if giant or hurt else count
 
 
+PROGRESS_SETTLE = 2  # frames a body's HP reads before it sets its low
+
+
 def progress_step(hp_low: dict, live: list, new_room: bool) -> bool:
     """True when this frame dealt real damage: a hostile fell below the
     lowest HP it has shown in this room, or one is gone (a kill). A body
     that regrows and is chipped back down to its old low is no progress, so
     a pilot trading hits with a regenerating enemy still counts as stalled.
-    ``hp_low`` (slot -> lowest HP) is the caller's per-room memory."""
+    ``hp_low`` (slot -> [lowest HP, frames seen]) is the caller's per-room
+    memory.
+
+    A body's first PROGRESS_SETTLE frames only record its HP. The stage-7
+    golem reads 50 on its first frame in room 162, before the Colossus init
+    writes 230; taken as its low, nothing short of HP < 50 was progress, and
+    Corvin's 230 -> 107 fight still read as a pos_stall (#1487, lane 4).
+    """
     slots = {h.get("slot", i): h.get("hp", 0) for i, h in enumerate(live)}
     if new_room:
         hp_low.clear()
-        hp_low.update(slots)
+        hp_low.update({slot: [hp, 1] for slot, hp in slots.items()})
         return False
     hurt = any(slot not in slots for slot in hp_low)
     for slot, hp in slots.items():
-        if slot in hp_low and hp < hp_low[slot]:
-            hurt = True
-        hp_low[slot] = min(hp, hp_low.get(slot, hp))
+        low, seen = hp_low.get(slot, [hp, 0])
+        seen += 1
+        if seen <= PROGRESS_SETTLE:
+            low = hp
+        elif hp < low:
+            hurt, low = True, hp
+        hp_low[slot] = [low, seen]
     for slot in [slot for slot in hp_low if slot not in slots]:
         del hp_low[slot]
     return hurt
