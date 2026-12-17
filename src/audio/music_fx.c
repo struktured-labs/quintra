@@ -57,6 +57,25 @@ void music_fx_lead_ch1(u8 code) BANKED {
     ch1_note((u8)(code - (T_C5 - T_C3)), 0x93);
 }
 
+static u8 scale_has(u8 pitch) {
+    while (pitch >= 12) pitch -= 12;
+    return (music_scale & (u16)(1u << pitch)) != 0;
+}
+
+// Tone `phase` (0 root, 1 third, 2 fifth) of the triad on `root` (0-11) in
+// the track's scale: a major or minor third, a perfect or flat fifth, the
+// fifth folded down an octave past T_C5 + 16. Worked out on demand from
+// music_scale (it was a 36-byte table in WRAM, #1433).
+static u8 chord_tone(u8 root, u8 phase) {
+    u8 pitch = root;
+    if (phase == 1) pitch += scale_has((u8)(root + 4)) ? 4 : 3;
+    else if (phase == 2) {
+        pitch += scale_has((u8)(root + 7)) ? 7 : 6;
+        if (pitch > 16) pitch -= 12;
+    }
+    return (u8)(T_C5 + pitch);
+}
+
 // Once a frame in a tapping section: a tap on CH1 every third frame (every
 // other one in the frantic layer), sweeping the bar's chord in tap_shape
 // order. restart starts the figure again from its root at a section start. CH1 is
@@ -74,8 +93,8 @@ void music_fx_tap(u8 restart, u8 frantic) BANKED {
     if (++tap_step >= 6) tap_step = 0;
     if (!sfx_music_ch1_clear()) return;
     if (music_active_bass < T_C3 || music_active_bass > T_B3) return;
-    root = (u8)((music_active_bass - T_C3) * 3);
-    code = music_fx_lift_lead(music_active_harmony[(u8)(root + (step == 3 ? 0 : step))]);
+    root = (u8)(music_active_bass - T_C3);
+    code = music_fx_lift_lead(chord_tone(root, step == 3 ? 0 : step));
     if (step == 3) code += 12;               // the octave, after the lift
     // Past the table's top, the octave drops two: a low pulse row (T_C3..B3
     // sound C4..B4 on CH1) taps an octave under the root instead.
@@ -120,7 +139,7 @@ static void play_harmony(u8 lead) {
 
     root = music_active_bass - T_C3;
     while (phase >= 3) phase -= 3;
-    code = music_active_harmony[(u8)(root * 3 + phase)];
+    code = chord_tone(root, phase);
     if (music_section_fx) code = music_fx_lift_lead(code);
     note = fx_freq[code];
     NR10_REG = 0x00;

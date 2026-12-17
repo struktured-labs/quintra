@@ -17,7 +17,7 @@
 extern u8 music_section_fx;      // the current form byte's effect bits
 extern u8 music_pulse_duty;
 extern u8 music_active_bass;     // the bass note as written, before a lift
-extern u8 music_active_harmony[36];
+extern u16 music_scale;          // the track's pitch-class mask
 
 // A score code lifted by the section's key lift: a lead code (T_C5..T_E6)
 // moves up the chromatic table; a bass code (T_C3..T_B3) that passes B3

@@ -67,24 +67,3 @@ void music_load_wave(u8 shape) BANKED {
         *((volatile u8 *)(0xFF30 + i)) = wave_shape[shape][i];
     NR30_REG = 0x80;
 }
-
-static u8 scale_has(u16 scale, u8 pitch) {
-    while (pitch >= 12) pitch -= 12;
-    return (scale & (u16)(1u << pitch)) != 0;
-}
-
-void music_prepare_harmony(u16 scale, u8 *out) BANKED {
-    u8 root;
-    for (root = 0; root < 12; ++root) {
-        u8 pitch;
-        u8 offset = (u8)(root * 3);
-        u8 third = scale_has(scale, (u8)(root + 4)) ? 4 : 3;
-        u8 fifth = scale_has(scale, (u8)(root + 7)) ? 7 : 6;
-        out[offset] = (u8)(T_C5 + root);
-        pitch = root + third;          /* at most 11 + 4 */
-        out[offset + 1] = (u8)(T_C5 + pitch);
-        pitch = root + fifth;
-        if (pitch > 16) pitch -= 12;
-        out[offset + 2] = (u8)(T_C5 + pitch);
-    }
-}

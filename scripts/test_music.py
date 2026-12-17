@@ -673,8 +673,9 @@ def main():
     assert len(set(boss_grooves)) == 9, f"boss drum grooves overlap: {boss_grooves}"
     assert "wave_shape[MUSIC_WAVE_COUNT][16]" in data_engine
     assert "music_read_variant" in data_engine and "BANKED" in data_engine
-    assert "music_prepare_harmony" in data_engine and "scale_has(scale" in data_engine
-    assert "active_harmony" in engine
+    fx_engine = (ROOT / "src/audio/music_fx.c").read_text()
+    assert "chord_tone(" in fx_engine and "scale_has(" in fx_engine
+    assert "music_scale = scale" in engine
     assert "note_code == T_HOLD" in engine and "row_frames" in engine
     stage_door_keeps_phrase()
     village_track_handoff()

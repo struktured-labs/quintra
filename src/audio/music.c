@@ -38,7 +38,10 @@ static u8 wave_level;
 static u8 accent_mask;
 static u8 swing_amount;
 static u8 current_row_frames;
-u8 music_active_harmony[36];
+// The track's scale (a 12-bit pitch-class mask). music_fx.c works out each
+// chord tone from it on demand: a 36-byte chord table no longer fits in
+// WRAM, which sits at the stack floor (#1433).
+u16 music_scale;
 u8 music_drum_timbre;
 u8 music_drum_strong;
 u8 music_drum_soft;
@@ -101,7 +104,7 @@ void music_select_variant(const music_variant_t *v, const u8 *form,
     music_drum_strong = v->drum_strong;
     music_drum_soft = v->drum_soft;
     if (bank && bank != previous_bank) SWITCH_ROM(previous_bank);
-    music_prepare_harmony(scale, music_active_harmony);
+    music_scale = scale;
     score_bank = bank;
     development_bank = development_score_bank;
     cur_form = form;
