@@ -43,5 +43,7 @@ void music_fx_voices(u8 lead, u8 boss) BANKED;
 // set and music_tick calls music_fx_drum_frame once a frame to advance it.
 extern u8 music_drum_hold;
 void music_fx_drum_frame(void) BANKED;
+// #1501: one row of the title, game over or victory cue's drum part.
+void music_fx_home_drums(void) BANKED;
 
 #endif

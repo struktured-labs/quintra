@@ -105,7 +105,9 @@ static const u8 hollow_form[MUSIC_FORM_SECTIONS] = {
 
 static const music_variant_t hollow_music = {
     hollow_melody, hollow_bass,
-    10, 0xC0, 0x72, 0x40, 4, 0x91, 2, 0x05AB, 0x35, 0x91, 0x44,
+    // #1501: its own kit, a dark snare, a boom kick and tom runs (it had
+    // the default kit byte).
+    10, 0xC0, 0x72, 0x40, 4, 0x91, 2, 0x05AB, 0x1F, 0x91, 0x44,
 };
 
 // The Buried Oath: the hidden-den theme (#279). Under a standing stone, a
@@ -157,7 +159,9 @@ static const music_variant_t den_music = {
     den_melody, den_bass,
     // Slow rows, a thin quarter-duty lead that fades, a half-level glass
     // bell, and only a soft drum on the bar line keep the den hushed.
-    12, 0x40, 0x72, 0x40, 3, 0x11, 0, 0x06AD, 0x5C, 0x01, 0x10,
+    // #1501: the kit is a dark snare, a boom kick and a snare roll; the
+    // groove stays this hush (the open-hat bit is dropped).
+    12, 0x40, 0x72, 0x40, 3, 0x11, 0, 0x06AD, 0x0F, 0x01, 0x10,
 };
 
 void music_play_riftwild(void) BANKED {
