@@ -6,6 +6,7 @@ colossus reward must still be on the floor after more than 60 seconds,
 without exhausting the 32-slot entity table or the 40-entry OAM.
 """
 from test_boss_identity import EN, PL, enter_boss
+from quintra_harkstone import keep_open as keep_core_open
 from test_boss_rewards import (
     ENTITY_SIZE, ENT_PICKUP, PICKUP_COIN_5, PICKUP_HEART_HALF, PICKUP_ITEM,
     setup_projectile,
@@ -88,6 +89,7 @@ def inject_ordinary_coin(pb):
 
 def main():
     pb, boss = enter_boss(0, keep_open=True)
+    keep_core_open(pb)            # Harkstone (#1445): its shut stone eats shots
     boss_x, boss_y = pb.memory[boss + 3], pb.memory[boss + 7]
     # Leave the hero at full health and far from the corpse so hearts and
     # coins can sit untouched for the long hold.

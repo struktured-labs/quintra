@@ -4,6 +4,7 @@
 
 #include "core/types.h"
 #include "game/enemy_ai.h"
+#include "game/briar_crown.h"
 #include "game/entity.h"
 #include "game/room.h"
 
@@ -30,10 +31,10 @@ void serpent_draw(void) BANKED {
     head_pal = (flash && (e->ai_data[7] & 1)) ? 0 : pal;
     sx = FIX8_TO_INT(e->x) - room_camera_x + 8;
     sy = FIX8_TO_INT(e->y) - room_camera_y + 16;
-    // The open jaw is the meal approach and the existing storm charge.
-    // Twelve sprites, same places. Bank-1 tiles 128..139 hold that picture.
+    // #1467: the crown shows its bloom (the open heart) exactly while it
+    // can be hurt. Twelve sprites, same places; bank-1 128..139.
     tile = e->sprite_tile;
-    if (e->state == 1 || (e->state == 0 && (u8)e->vy == 3)) {
+    if (br_bloom) {
         tile = 128;
         head_pal |= 0x08;
     }

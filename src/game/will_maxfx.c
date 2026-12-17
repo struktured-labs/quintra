@@ -1,5 +1,6 @@
 #pragma bank 30
 
+#include "game/harkstone.h"
 #include <gb/gb.h>
 #include <string.h>
 
@@ -313,6 +314,7 @@ static void fx_hit(u8 j, u8 dmg) {
     entity_t *c;
     entity_t *ej = &entities[j];
     i16 dx, dy;
+    if (harkstone_shut(j)) return;    // #1445: the shut stone's armour
     if (!carrier_ensure()) return;
     c = &entities[fx_carrier];
     if (fx_heavy(ej, j) && dmg > WILL_MAXFX_HEAVY_CAP)

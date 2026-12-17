@@ -329,6 +329,23 @@ def main():
     after = SYNC.read(floor)
     changed = [c for c, v in snapshot.items() if after[c] != v]
     assert not changed, f"floor not restored under pools: {changed[:6]}"
+    # The same in the far chamber (columns 20..27): room_tilemap stops at
+    # column 19, so room_render_cell rebuilds those cells itself.
+    place_player(pb, 192, 64)
+    pb.memory[CINDER_PATTERN] = 2
+    pb.memory[CINDER_TIMER] = 19
+    run_past(pb, boss, 20)
+    far = [k for k in range(8) if pb.memory[F_TTL + k]
+           and pb.memory[F_TX + k] + 2 >= 20]
+    assert far, "Kiln Stomp by the far wall lit no pool past column 19"
+    for k in range(8):
+        if pb.memory[F_TTL + k]:
+            pb.memory[F_TTL + k] = 2
+    hold(pb, boss, 4, 1, REX_CLOSED)
+    assert not any(pb.memory[F_TTL + k] for k in range(8))
+    after = SYNC.read(floor)
+    changed = [c for c, v in snapshot.items() if after[c] != v]
+    assert not changed, f"far-chamber floor not restored under pools: {changed[:6]}"
 
     # ---- Corner seal: with Rex against a wall, Stomp and the slab-tail slam
     # keep their pools 16px off that wall, so a 16x16 escape strip along the

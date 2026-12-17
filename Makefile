@@ -138,6 +138,7 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
 	@python3 scripts/check_rom_layout.py $(BINDIR)/$(PROJECT)
 	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
+	@python3 scripts/check_queue_leases.py $(OBJDIR) src
 	@python3 scripts/check_sdcc_dropped_compare.py $(OBJDIR)
 	@python3 scripts/check_obj_band.py $(BINDIR)/$(PROJECT)
 	@GBDK=$(GBDK) python3 scripts/check_decl_after_stmt.py $(SRCDIR)
@@ -386,6 +387,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_huge_golem.py
 	uv run --quiet --with pillow python scripts/gen_hydra_huge_art.py --check
 	$(PYBOY_RUN) scripts/test_huge_hydra.py
+	uv run --quiet --with pillow python scripts/gen_harkstone_art.py --check
+	$(PYBOY_RUN) scripts/test_harkstone.py
 	$(PYBOY_RUN) scripts/test_boss_shot_visibility.py
 	$(PYBOY_RUN) scripts/test_reaper_art_entry.py
 	$(PYBOY_RUN) scripts/test_colossal_hydra.py
@@ -582,6 +585,7 @@ check-balance-bot:
 	  echo "check-balance-bot: $(LUAC) is not Lua 5.3+; install lua5.4 (mGBA's Lua)" >&2; exit 1; }
 	@$(LUAC) -p scripts/quintra_balance_bot.lua
 	python3 scripts/test_balance_arena_caps.py
+	python3 scripts/test_final_sigil_rate.py
 
 balance: all check-balance-bot
 	QUINTRA_BALANCE_MIN_SHOP_RUNS=2 \

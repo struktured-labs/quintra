@@ -55,6 +55,10 @@ local WH_ADDR = tonumber(os.getenv("QUINTRA_WORLD_HEIGHT_ADDR") or "0") or 0
 local SX_ADDR = tonumber(os.getenv("QUINTRA_SOCKET_X_ADDR") or "0") or 0
 local SY_ADDR = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
 local MUTE_ADDR = tonumber(os.getenv("QUINTRA_ATTRACT_MUTE_ADDR") or "0") or 0
+-- Harkstone's punish window (#1445). Its core is armoured on six landings in
+-- seven, so a fair kill takes minutes; the smoke holds the core open instead,
+-- as the PyBoy kill tests do, to prove the reward / Pack / return sequence.
+local HK_WINDOW_ADDR = tonumber(os.getenv("QUINTRA_HK_WINDOW_ADDR") or "0") or 0
 local ROW_LEN_ADDR = tonumber(os.getenv("QUINTRA_ROW_LEN_ADDR") or "0") or 0
 local ROW_PHRASE_ADDR = tonumber(os.getenv("QUINTRA_ROW_PHRASE_ADDR") or "0") or 0
 local ROW_ECHO_ADDR = tonumber(os.getenv("QUINTRA_ROW_ECHO_ADDR") or "0") or 0
@@ -235,6 +239,7 @@ local function assault_boss(frames)
             wr8(PL_ADDR + 11, boss_y - 20); wr8(PL_ADDR + 12, 0)
         end
         wr8(PL_ADDR + 15, 60)
+        if HK_WINDOW_ADDR ~= 0 then wr8(HK_WINDOW_ADDR, 34) end
         -- Wolfkin now owns a slow, held-A physical combo (including its
         -- cooldown-gated Max Strike). Keep A held so smoke covers the
         -- player-facing turbo-friendly control path; the cartridge itself
