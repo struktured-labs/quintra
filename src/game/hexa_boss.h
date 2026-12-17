@@ -39,11 +39,17 @@
    remaining foreground: the heart's HP plus HEXA_BROOD_UNIT for every brood
    still owed, so it must fit a u8 with Boss Rush's unscaled heart. */
 #define HEXA_BROOD_CAP 3       // live broods at once (spec section 8)
-#define HEXA_QUOTA_0 6         // broods each phase owes
-#define HEXA_QUOTA_1 8
-#define HEXA_QUOTA_2 10
-#define HEXA_BROOD_UNIT 6      // bar HP per brood owed
-#define HEXA_HEART_HP 60
+#define HEXA_QUOTA_0 12         // broods each phase owes
+#define HEXA_QUOTA_1 16
+#define HEXA_QUOTA_2 20
+#define HEXA_BROOD_UNIT 3      // bar HP per brood owed
+#define HEXA_HEART_HP 80
+// Pressure (#1300 step 7): rests between area attacks per phase, and frames
+// added to every head's reload after its recovery.
+#define HEXA_AREA_REST_0 202
+#define HEXA_AREA_REST_1 154
+#define HEXA_AREA_REST_2 115
+#define HEXA_RELOAD_PAD 10
 typedef char hexa_bar_fits_u8[((HEXA_QUOTA_0 + HEXA_QUOTA_1 + HEXA_QUOTA_2)
     * HEXA_BROOD_UNIT + HEXA_HEART_HP <= 255) ? 1 : -1];
 

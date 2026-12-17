@@ -1,5 +1,7 @@
-#pragma bank 40
-// Banks 1-31 are full; new files live in bank 32 and up.
+#pragma bank 42
+// Banks 1-31 are full; new files live in bank 32 and up. Bank 42 since
+// #1452: bank 40 (oam_cap.c's) had one byte above its emergency floor, and
+// these pick-time caps run once a spawn, never in a frame's hot path.
 //
 // Pick-time species caps for ordinary stage 1-2 rooms (#1010, #1025).
 
