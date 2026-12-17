@@ -36,6 +36,9 @@ FRANTIC_HP = 4  # MUSIC_FRANTIC_HP: two hearts, in half hearts
 BOSSES = ("Crystal Colossus", "Briar Crown", "Kilnback / Cinder Rex",
           "Frost Wyrm", "Mire Sovereign", "Shadow Reaper", "Sun Golem",
           "Blood Hydra", "Void Lord")
+STAGES = ("Crystal Caverns", "Verdant Hollow", "Ember Depths", "Frost Vault",
+          "Toxic Mire", "Shadow Keep", "Golden Temple", "Bloodmoon",
+          "Void Sanctum")
 
 
 def symbols(noi: Path) -> dict[str, int]:
@@ -91,6 +94,7 @@ class Renderer:
         self.pb.memory[self.player + 2] = hp
 
     def start(self, stage: int) -> None:
+        # render_track bit 7 picks the stage theme (src/main.c).
         self.pb.memory[self.track] = stage
         self.pb.memory[self.request] = 1
         for _ in range(4):
@@ -152,6 +156,9 @@ def main() -> int:
     ap.add_argument("--rom", type=Path, default=ROM)
     ap.add_argument("--stage", type=int, action="append",
                     help="stage 1-9, repeatable (default all)")
+    ap.add_argument("--theme", choices=("boss", "stage"), default="boss",
+                    help="the Colossus themes (normal + frantic) or the stage "
+                         "themes (normal only: they have no frantic layer)")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     r = Renderer(args.rom)
@@ -160,10 +167,13 @@ def main() -> int:
     manifest = dict(rom=str(args.rom),
                     rom_sha256=hashlib.sha256(args.rom.read_bytes()).hexdigest(),
                     sfx_hooks=r.hooked, tracks=[])
+    stage_theme = args.theme == "stage"
+    variants = (("normal", 20),) if stage_theme else (
+        ("normal", 20), ("frantic", FRANTIC_HP))
     for stage in stages:
-        name = BOSSES[stage - 1]
-        for variant, hp in (("normal", 20), ("frantic", FRANTIC_HP)):
-            pcm, info = r.full_form(stage - 1, hp)
+        name = (STAGES if stage_theme else BOSSES)[stage - 1]
+        for variant, hp in variants:
+            pcm, info = r.full_form((stage - 1) | (0x80 if stage_theme else 0), hp)
             if variant == "normal" and info["frantic_frames"]:
                 raise RuntimeError(f"{name}: frantic at full HP")
             if variant == "frantic" and info["frantic_frames"] < info["frames"] - 60:
@@ -171,9 +181,12 @@ def main() -> int:
             peak = int(np.abs(pcm.astype(np.int16)).max())
             if peak < 8:
                 raise RuntimeError(f"{name} {variant}: silent take")
-            path = args.out / f"{stage:02d}-{slug(name)}-{variant}.wav"
+            prefix = "stage-" if stage_theme else ""
+            path = args.out / f"{prefix}{stage:02d}-{slug(name)}-{variant}.wav"
             write_wave(path, pcm)
-            info.update(stage=stage, boss=name, variant=variant, file=path.name,
+            info.update(stage=stage, theme=args.theme, variant=variant,
+                        **{"stage_name" if stage_theme else "boss": name},
+                        file=path.name,
                         peak=peak, sfx_calls=len(r.sfx_calls))
             manifest["tracks"].append(info)
             print(f"[render] {path.name} {info['seconds']}s peak {peak} "

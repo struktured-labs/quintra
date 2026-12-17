@@ -235,6 +235,7 @@ void music_tick(void) {
     const u8 *bass_data;
     u16 note;
     if (!playing) return;
+    if (music_drum_hold) music_fx_drum_frame();   // #1456: a hit's next frame
     if (++music_frame_div < current_row_frames) {
         if (music_section_fx & FX_TAP)
             music_fx_tap(0, music_layers & MUSIC_LAYER_FRANTIC);
