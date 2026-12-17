@@ -16,7 +16,12 @@
 #define TRAP_PIT_ATTR(x, y) ((u8)(BGPAL_CRACK | 0x08u \
     | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
 
-#define TRAP_PIT_MAX  3
+// A moving hole cell's quarter (BGT_CRUMBLE..BGT_HATCH_WARN, #1379) takes
+// the same flips in the floor palette its art was drawn for.
+#define TRAP_HOLE_ATTR(x, y) ((u8)(BGPAL_FLOOR | 0x08u \
+    | (((x) & 1) ? 0x20u : 0u) | (((y) & 1) ? 0x40u : 0u)))
+
+#define TRAP_PIT_MAX  3   // #1152's own pits; fields (#1379) add up to 2
 #define TRAP_WALL_MAX 4
 
 #define TRAP_KIND_WALL   0x00
@@ -78,14 +83,37 @@ extern u16 reach_queue[];
 // After the room's terrain, law and stage event are authored, and before
 // enemy spawns are repaired (an enemy on a pit is moved off it).
 void trap_prepare_room(void) BANKED;
+
+// The placers' floor map (#1438). trap_prepare_room starts it before its
+// first placer: bit x of row y (byte x >> 3, bit x & 7) is set while tile
+// (x, y) is plain floor and, in a large room, not a Law cell, which is the
+// test the placers' site rings made one room_tile_at_px call a tile for.
+// Every placement write (set_raw here and in trap_holes.c) keeps it in step,
+// so a later placer reads the floor an earlier one left. Live only inside
+// trap_prepare_room's own placers (trap_floor_bits_live); nothing else
+// reads it.
+// A row is built the first time a placer tests it (trap_floor_row_built).
+#define TRAP_FLOOR_ROWS 31
+extern u8 trap_floor_bits[TRAP_FLOOR_ROWS][4];
+extern u8 trap_floor_row_built[TRAP_FLOOR_ROWS];
+extern u8 trap_floor_bits_live;
+void trap_floor_row(u8 y) BANKED;
 // The tiles wall slot i (< trap_wall_count) ever touches, as an inclusive
 // box written to box[0..3] (x0, y0, x1, y1); an unknown kind answers the
 // whole room. For hazards placed after the traps (trap_drift.c, #1381).
 void trap_slot_box(u8 i, u8 *box) BANKED;
+// 1 when tiles x0..x1, y0..y1 touch no wall slot's box and no sentry dome:
+// the swells', wheel's and thorn bloom's site test (#1439). A slot kind
+// trap_slot_box does not know claims the whole room, so it fails every box.
+u8 trap_box_clear(u8 x0, u8 y0, u8 x1, u8 y1) BANKED;
 // One room frame while the room has traps: steps the wall traps, records
 // the hero's last solid footing and handles a fall when the feet centre
 // (feet_tile) is on a pit. Returns 1 when the fall kills.
 u8 trap_room_tick(u8 feet_tile) BANKED;
+// Drops every room hazard's live state (all of them, not only this file's)
+// without laying new ones: the Vault Hand's foyer warp, a room build that
+// skips the hazards' prepares (#1395). Call it after the build.
+void trap_reset_room(void) BANKED;
 
 // Trap pits are 2x2 holes drawn from one flipped quarter (TRAP_PIT_ATTR).
 // Seam streams run near the frame budget, so a wide-field line gets its
@@ -142,6 +170,9 @@ void trap_pivot_tick(u8 i) BANKED;
 // The Pack-screen return: the pivot's rail art, and trap_fault_resume.
 void trap_set_piece_resume(void) BANKED;
 
+// Monsters keep off pits and live magma through trap_magma.h's
+// trap_monster_step_blocked / trap_monster_floor_blocked (#1415).
+
 // Flyers and Rift Hook holders cross pits (the same rule as other holes).
 #define TRAP_HERO_CROSSES_PITS() (player.class_id == 2 \
     || (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_HOOK)))
@@ -172,5 +203,7 @@ u8 trap_seed(u8 salt) BANKED;
 #define TRAP_SALT_SINK_PLACE   13
 #define TRAP_SALT_THORN_ROLL   26   // trap_thorn.c (#1383)
 #define TRAP_SALT_THORN_PLACE  27
+#define TRAP_SALT_HOLE_FIELD  14   // trap_holes.c (#1379)
+#define TRAP_SALT_HOLE_CELL   15
 
 #endif

@@ -222,6 +222,7 @@ jobs:
           set -euo pipefail
           luac -p scripts/quintra_human_model.lua scripts/quintra_balance_bot.lua
           python3 scripts/test_balance_harness.py
+          python3 scripts/test_balance_arena_caps.py
           export PYTHONPATH="$PWD/scripts/quintra_sitecustomize" QUINTRA_STATE_WAIVE_CHECKS=marked_gate
           mkdir -p tmp/balance-ci
           uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/make_stage_states.py \
@@ -312,6 +313,10 @@ jobs:
       - name: Thorn blooms pulse, grow out and back with a gap, and never near a door (#1383)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_thorn.py
+
+      - name: Pivot floors place wherever their rule allows (#1416)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_pivot_placement.py
 
       - name: PyBoy Colossus signatures fire (Miasma Bloom included)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -671,6 +676,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with pillow python scripts/gen_thorn_art.py --check
 
+      - name: Hexa brood art matches its PNGs (#1300)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_hexa_brood_art.py --check
+
       - name: Splash wordmark matches its PNGs (#1286)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with pillow python scripts/gen_splash_wordmark.py --check
@@ -879,7 +888,10 @@ jobs:
   balance-contracts:
     name: mGBA balance-bot contracts
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # The suite (23-29 min) plus the Victory and Final Sigil win-rate steps
+    # (#1423, #1485: about 8 min each, 25 min caps) must fit, or the job
+    # cancel skips the upload.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -900,6 +912,7 @@ jobs:
       # The contracts drive scripts/quintra_balance_bot.lua through the
       # pinned mGBA and resume the Easy smoke checkpoints (#603).
       - name: Build ROM and mGBA smoke checkpoints
+        id: contract_build
         run: |
           set -euo pipefail
           make gen
@@ -911,6 +924,16 @@ jobs:
           PYBOY_SUITE_OUT: tmp/balance-contracts
           PYBOY_SUITE_TIMEOUT: "900"
         run: scripts/run_pyboy_suite.sh scripts/balance_contracts.txt "$(nproc)"
+
+      - name: Picsean Victory over holds 0-11, at least 10 win, first winner replayed (#1423)
+        if: (success() || failure()) && steps.contract_build.outcome == 'success'
+        timeout-minutes: 25
+        run: bash scripts/test_picsean_victory_replay.sh rom/working/quintra.gbc
+
+      - name: Final Sigil over holds 0-11, at least 9 win (#1485)
+        if: (success() || failure()) && steps.contract_build.outcome == 'success'
+        timeout-minutes: 25
+        run: bash scripts/test_final_sigil_controller.sh rom/working/quintra.gbc
 
       - name: Upload contract logs
         if: failure()

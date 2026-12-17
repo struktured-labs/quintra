@@ -143,9 +143,13 @@ def main():
 
         # coil: time the states of a few waves, and the warning as drawn:
         # from a lit cell turning palette 4 in VRAM to it taking BG priority.
+        # #1300 step 5: the coil wave is one of the area attacks; its runs
+        # are the ones whose kind is HEXA_AREA_COIL (0).
+        kind_at = th.AREA_KIND
         runs, state, count = [], m[rig.coil], 0
+        kinds = [m[kind_at]]
         drawn, cell, warn_at = [], None, None
-        for f in range(1500):
+        for f in range(3000):
             rig.tick()
             s_ = m[rig.coil]
             if s_ == WARN and cell is None and rig.lit():
@@ -162,11 +166,13 @@ def main():
             if s_ == state:
                 count += 1
                 continue
-            runs.append((state, count))
+            runs.append((state, count, kinds[-1]))
+            if s_ == WARN:
+                kinds.append(m[kind_at])
             state, count = s_, 1
-        warns = [c for s_, c in runs[1:] if s_ == WARN]
-        hots = [c for s_, c in runs[1:] if s_ == HOT]
-        order = [s_ for s_, _ in runs]
+        warns = [c for s_, c, k in runs[1:] if s_ == WARN and k == 0]
+        hots = [c for s_, c, k in runs[1:] if s_ == HOT and k == 0]
+        order = [s_ for s_, _, _ in runs]
         print(f"coil: warn lengths {warns}, hot lengths {hots}, order {order[:9]}, "
               f"drawn warnings {drawn}")
         rig.check(warns and min(warns) >= CUE_MIN_WARN and min(warns) >= WARN_FRAMES - 1,
@@ -178,10 +184,13 @@ def main():
                   f"coil: states out of order {order}")
 
         # damage: the hero's feet on a lit cell, in the warning then burning.
-        while m[rig.coil] != OFF:
-            rig.tick()
-        while m[rig.coil] != WARN:
-            rig.tick()
+        while True:
+            while m[rig.coil] != OFF:
+                rig.tick()
+            while m[rig.coil] != WARN:
+                rig.tick()
+            if m[kind_at] == 0:
+                break
         seg = rig.lit()[0]
         cells = [(i % N, i // N) for i in range(N * N) if SEG[i] == seg]
         tx, ty = cells[len(cells) // 2]
@@ -216,9 +225,9 @@ def main():
                 # are cleared.
                 th.clear_to_phase(rig.pb, phase)
             seen = 0
-            for _ in range(900):
+            for _ in range(2400):
                 rig.tick()
-                if m[th.PHASE] == phase and m[rig.coil] == HOT:
+                if m[th.PHASE] == phase and m[rig.coil] == HOT and m[kind_at] == 0:
                     seen = max(seen, len(rig.lit()))
                 if seen and m[rig.coil] == OFF:
                     break

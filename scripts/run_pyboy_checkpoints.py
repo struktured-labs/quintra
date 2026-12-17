@@ -1643,11 +1643,24 @@ def reset_pilot() -> None:
 # dodge-dash is not stopped by it: the feet centre crossing one is a fall.
 BGT_PIT = 5
 DASH_REACH = 24               # px: the ~20 px lunge, with a margin
+WAYGEAR_HOOK_BIT = 4          # player.waygear_owned bit 2: the Rift Hook
+
+
+def crosses_pits(obs: dict) -> bool:
+    """trap_hazards.h TRAP_HERO_CROSSES_PITS: Corvin (class 2), or a hero
+    holding the Hook, crosses a trap pit with no fall (trap_pit_fall returns
+    first), so the pit guards stand down for them. Routes still plan round
+    pits (pose_open); only the guards that drop a harmless step do (#1462).
+    In the Riftwild tile 5 is atlas art, never a pit, and the guards already
+    skip it."""
+    return (obs.get("class_id") == 2
+            or bool(obs.get("waygear_owned", 0) & WAYGEAR_HOOK_BIT))
 
 
 def dash_into_pit(obs: dict, pad: int) -> bool:
-    """True when a dash on `pad` would carry the feet centre over a pit."""
-    if obs.get("world_mode"):
+    """True when a dash on `pad` would carry the feet centre over a pit (a
+    fall: never for a hero who crosses pits)."""
+    if obs.get("world_mode") or crosses_pits(obs):
         return False
     tiles, room_w, room_h = observation_grid(obs)
     dx = (1 if pad & ACTION_RIGHT else 0) - (1 if pad & ACTION_LEFT else 0)
@@ -1889,9 +1902,14 @@ def pit_guard(obs: dict, action: int) -> int:
     (#1397). As rune_guard: a pad step whose feet centre would reach a pit
     within PIT_LOOKAHEAD px turns into the first perpendicular step that
     keeps off it, or into no step; A and B are kept. Already over a pit
-    (knocked there), the step is left alone."""
+    (knocked there), the step is left alone.
+
+    #1462: no guard for a hero who crosses pits (crosses_pits). Corvin over
+    two side-by-side pits in stage-5 room 90 had its route's step LEFT,
+    across the other pit, dropped here every frame (neither side step was an
+    open pose): no input for 3,000 frames."""
     pad = action & 0x0F
-    if not pad or obs.get("world_mode"):
+    if not pad or obs.get("world_mode") or crosses_pits(obs):
         return action
     tiles, room_w, room_h = observation_grid(obs)
     px, py = obs["x"], obs["y"]
@@ -2333,6 +2351,22 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # point where the next one is summoned (observe() chose).
             tx, ty = enemy["hexa_target"]
             enemy = {**enemy, "x": tx, "y": ty}
+        elif enemy.get("briar_target"):
+            # #1467: Briar Crown's shut crown is armour; a ripe bud on its
+            # hedge opens it (observe() chose the nearest). A shot pops it
+            # only on its own 8x8 cell.
+            tx, ty = enemy["briar_target"]
+            bud = {**enemy, "x": tx, "y": ty, "hitbox": 0x88, "giant": False}
+            # A bud is a small, still target, not a body to orbit: fire
+            # from a lane, else walk to one (evade_filter keeps the hero off
+            # the live hedge). Without either, fight the crown as before.
+            reach = FIRE_RANGES[class_id]
+            lane = hostile_firing_action(obs, bud, reach)
+            if lane:
+                return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
+            step = route_to_hostile(obs, bud, reach, 16)
+            if step:
+                return step
         elif enemy.get("hydra_target"):
             # #1391: the huge Hydra's core sits in the coil, which is armour
             # (#1352); only its heads take hits. Aim at the nearest head

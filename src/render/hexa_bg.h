@@ -41,6 +41,10 @@ u8 hexa_bg_pose_shown(u8 limb) BANKED;
 /* Coil hazards: segs is HEXA_COIL_MAX segment ids (0 unused). start warns
    (a flash), hot lights them, end puts them back. */
 void hexa_bg_coil_start(const u8 *segs) BANKED;
+// #1300 step 5: a floor mark (cells x0..x1, y0..y1, columns gap0..gap1
+// left clear) warns like a coil wave; hexa_bg_coil_hot/_end drive it too.
+void hexa_bg_mark_start(u8 x0, u8 y0, u8 x1, u8 y1, u8 gap0, u8 gap1) BANKED;
+u8 hexa_bg_mark_hits(u8 tx, u8 ty) BANKED;
 void hexa_bg_coil_hot(void) BANKED;
 void hexa_bg_coil_end(void) BANKED;
 /* The wave's state once fully drawn, 0xFF while it is being painted. */

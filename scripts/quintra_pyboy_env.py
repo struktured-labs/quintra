@@ -92,10 +92,14 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hexa_heart_open",
                  # #1300 step 4: the coil wave (state in reach_queue).
                  "_hexa_coil_phase", "_reach_queue",
+                 # #1300 step 5: the area attack's floor mark.
+                 "_hexa_area_kind", "_hexa_area_box",
                  # #940: the hero's status and Confusion's d-pad remap.
                  "_player_status_kind", "_confusion_mode",
                  # #1157: the Hue Mimic's live slot and the colour it wears.
                  "_hue_slot", "_hue_colour",
+                 # #1467: Briar Crown's buds and bloom (_mark_briar_target).
+                 "_br_bloom", "_br_bud_phase", "_br_bud_x", "_br_bud_y", "_br_wither",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
                  "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
@@ -427,6 +431,7 @@ class QuintraPyBoyEnv:
 
         self._mark_hexa_target(mem, hostiles, player)
         self._mark_hydra_target(mem, hostiles, player)
+        self._mark_briar_target(mem, hostiles, player)
 
         world_tiles: list[int] = []
         if include_tiles:
@@ -667,6 +672,30 @@ class QuintraPyBoyEnv:
             near = min(heads, key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
             core["hydra_target"] = (near["x"], near["y"])
 
+    BRIAR_SKIN = 1
+    BRIAR_RIPE = 2
+
+    def _mark_briar_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """#1467: Briar Crown's crown is armour until it blooms, and a ripe
+        bud on its hedge (a distinct tile on screen) is what opens it. While
+        the crown is shut and a bud is ripe, give the crown hostile
+        ``briar_target``, the nearest ripe bud's cell (top-left, 8x8)."""
+        a = self.addrs
+        if "_br_bloom" not in a or mem[a["_br_bloom"]]:
+            return
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.BRIAR_SKIN), None)
+        if core is None:
+            return
+        buds = [(mem[a["_br_bud_x"] + k], mem[a["_br_bud_y"] + k]) for k in range(3)
+                if mem[a["_br_bud_phase"] + k] == self.BRIAR_RIPE
+                and mem[a["_br_bud_x"] + k] != 0xFF]
+        if not buds:
+            return
+        px, py = self._u16(mem, player + 9), self._u16(mem, player + 11)
+        bx, by = min(buds, key=lambda b: abs(b[0] * 8 - px) + abs(b[1] * 8 - py))
+        core["briar_target"] = (bx * 8, by * 8)
+
     def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:
         """(index, top-left x, top-left y) of every unbroken Hexa limb."""
         a = self.addrs
@@ -703,6 +732,24 @@ class QuintraPyBoyEnv:
                             "delay": 0 if state == self.HEXA_COIL_HOT else 1})
         return out
 
+    def _hexa_mark_cells(self, mem) -> list[dict[str, int]]:
+        """#1300 step 5: a slam's square or the tail's band (minus its safe
+        lane) while it warns or burns, as feet-point boxes."""
+        a = self.addrs
+        if "_hexa_area_box" not in a or not mem[a["_hexa_boss_active"]]:
+            return []
+        state = mem[a["_hexa_coil_phase"]]
+        if state not in (self.HEXA_COIL_WARN, self.HEXA_COIL_HOT):
+            return []
+        x0, y0, x1, y1, g0, g1 = (mem[a["_hexa_area_box"] + k] for k in range(6))
+        if x0 == 0xFF or mem[a["_hexa_area_kind"]] == 0:
+            return []
+        spans = [(x0, x1)] if g0 > g1 else [(x0, g0 - 1), (g1 + 1, x1)]
+        delay = 0 if state == self.HEXA_COIL_HOT else 1
+        return [{"kind": "mark", "x0": lo * 8, "y0": y0 * 8,
+                 "x1": (hi + 1) * 8, "y1": (y1 + 1) * 8, "delay": delay}
+                for lo, hi in spans if lo <= hi]
+
     def _hazards(self, mem) -> list[dict[str, int]]:
         """On-screen boss threats that are not entities (#202).
 
@@ -720,6 +767,9 @@ class QuintraPyBoyEnv:
             total = mem[a["_serpent_tail_count"]]
             if total and count >= total:
                 count = total - 1
+            if "_br_wither" in a and mem[a["_br_wither"]]:
+                # #1467: Briar Crown's withered hedge never lashes.
+                count = min(count, mem[a["_br_wither"]] - 1)
             for i in range(1, count + 1):
                 tx = (mem[a["_serpent_tail_x"] + i] & 0xF8) + 4
                 ty = (mem[a["_serpent_tail_y"] + i] & 0xF8) + 4
@@ -754,6 +804,7 @@ class QuintraPyBoyEnv:
                         "y0": ly + 8 - half - 2, "x1": lx + 8 + half + 3,
                         "y1": ly + 8 + half + 3, "delay": 0})
         out.extend(self._hexa_coil_cells(mem))
+        out.extend(self._hexa_mark_cells(mem))
         # #1391: the huge Hydra's heads in their tell and strike, from
         # _mark_hydra_target (observe calls it first).
         out.extend(getattr(self, "_hydra_hazards", ()))

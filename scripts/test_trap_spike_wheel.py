@@ -27,9 +27,12 @@ WS, MARK = Q + 608, Q + 667
 WHEEL_MARK = 0x80
 # (stage, seed, cell): rooms these seeds give a wheel.
 FROST = (3, 0xCAFE1234, 11)       # Frost Vault, one arm, counter-clockwise
-# Golden Temple, clockwise, two arms. Toxic Mire rolls thorn blooms first
-# (#1383), and with every hazard in no clockwise room is left one-armed.
-CW = (6, 0x0BADF00D, 3)
+# Void Sanctum, two arms, counter-clockwise. Toxic Mire rolls thorn blooms
+# first (#1383), and pit fields (#1379) took Golden Temple cell 3's open
+# square. Cell 23 of this seed swept its arms across a pendulum's swing
+# until #1439 (it holds a thorn bloom now), and no Void Sanctum cell of six
+# seeds gives a clockwise pair, which TWO covers.
+VOID = (8, 0x0BADF00D, 25)
 TWO = (7, 0xCAFE1234, 17)         # Bloodmoon, two opposite arms (Shadow Keep cell 8 now holds a pivot floor, #1378)
 EMBER = (2, 0xCAFE1234, 3)        # Ember Depths: never a wheel
 
@@ -236,7 +239,7 @@ def never_in_ember():
 
 try:
     rotation(FROST, "frost", want_dir=7, want_arms=1, gif=True)
-    rotation(CW, "cw", want_dir=1, want_arms=2, steps=4)
+    rotation(VOID, "void-two-arms-ccw", want_dir=7, want_arms=2, steps=4)
     rotation(TWO, "two-arms", want_dir=1, want_arms=2, steps=4)
     hurt()
     never_in_ember()
