@@ -226,7 +226,10 @@ u8 room_player_position_clear(i16 x, i16 y) BANKED {
     }
 }
 
-// A floor hazard is a readable positional tax, never a soft-lock.
+// A floor hazard is a readable positional tax, never a soft-lock. The
+// stumble never lands on another hazard: spikes, void, magma, and (#1413)
+// a thorn bloom's thorns or a spike wheel's ball, so a hit on a ring's side
+// band never steps onto the next thorn of the same ring.
 void room_stumble_off_hazard(void) BANKED {
     static const i8 dx[4] = { 0, 8, 0, -8 };
     static const i8 dy[4] = { -8, 0, 8, 0 };
@@ -236,7 +239,8 @@ void room_stumble_off_hazard(void) BANKED {
         ppos_t ny = (ppos_t)(player.y + dy[i]);
         {
             u8 tile = room_tile_at_px(nx + 8, ny + 12);
-            if (tile == BGT_SPIKES || tile == BGT_VOID
+            if (tile == BGT_SPIKES || tile == BGT_VOID || tile == BGT_THORN
+                || tile == BGT_WHEEL_BALL
                 || (u8)(tile - BGT_MAGMA_GLOW)
                     <= (u8)(BGT_MAGMA_MOLTEN - BGT_MAGMA_GLOW))
                 continue;

@@ -209,6 +209,32 @@ def hurt():
         touch = dict(hp=pb.memory[PL + 2], hurt_at=hurt_at)
         pb.screen.image.save(str(out / "hurt.png"))
 
+        # #1413: a side-band thorn whose north neighbour is a thorn too. The
+        # stumble tries north first; it must not land on the same ring, so
+        # standing still after the i-frames costs nothing more. The ring is
+        # held (timer pinned) so it can't recede and hide a second hit.
+        col = p["px"] + 1 + p["reach"] if st["gap"] == 3 else p["px"] - p["reach"]
+        row = p["py"] + p["reach"]
+        assert world_tile(pb, col, row) == THORN, (col, row)
+        assert world_tile(pb, col, row - 1) == THORN, (col, row - 1)
+        pb.memory[PL + 2] = 20
+        pb.memory[PL + 15] = 0
+        park(pb, col, row)
+        side_hit = None
+        for f in range(10):
+            pb.memory[TS + 3] = 40
+            step(pb)
+            if pb.memory[PL + 2] < 20:
+                side_hit = f
+                break
+        landed = feet(pb)
+        landed_tile = world_tile(pb, *landed)
+        for _ in range(90):                  # past the 50 i-frames, no input
+            pb.memory[TS + 3] = 40
+            step(pb)
+        side = dict(cell=(col, row), hit=side_hit, landed=landed,
+                    landed_thorn=landed_tile == THORN, hp=pb.memory[PL + 2])
+
         # The gap is safe floor: stand in it.
         gx, gy = holes[0]
         pb.memory[PL + 2] = 20
@@ -245,10 +271,12 @@ def hurt():
         pb.memory[PL + 2] = 2
         park(pb, *cells[0])
         step(pb, 8)
-        rec = dict(case="hurt", pod=p, touch=touch, gap_hp=gap_hp,
+        rec = dict(case="hurt", pod=p, touch=touch, side=side, gap_hp=gap_hp,
                    pod_feet=pod_feet, death_hp=pb.memory[PL + 2])
         records.append(rec)
         assert hurt_at is not None and touch["hp"] == 18, rec     # one heart
+        assert side["hit"] is not None and not side["landed_thorn"], rec
+        assert side["hp"] == 18, rec      # one touch, one heart (#1413)
         assert gap_hp == 20, rec
         assert pod_feet not in pod_cells(p), rec
         assert rec["death_hp"] == 0, rec

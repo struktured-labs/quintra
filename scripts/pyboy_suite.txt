@@ -86,6 +86,7 @@ scripts/test_colossus_card_barks.py
 scripts/test_bark_door.py
 scripts/test_colossus_checkpoint.py
 scripts/test_balance_hit_source.py
+scripts/test_balance_hit_labels.py
 scripts/test_late_hit_floor.py
 scripts/test_balance_status_names.py
 scripts/test_confusion_fx.py
@@ -358,6 +359,7 @@ scripts/test_pilot_shuttle_column.py
 scripts/test_pilot_dead_end_target.py
 scripts/test_pilot_rune_guard.py
 scripts/test_pilot_pit_guard.py
+scripts/test_pilot_pit_crosser.py
 scripts/test_pilot_spike_edge.py
 scripts/test_pilot_prism_door_lip.py
 scripts/test_pilot_guard_walk.py
@@ -374,6 +376,8 @@ scripts/test_qa_sweep_pos_stall.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
 scripts/test_qa_sweep_tone.py
+scripts/test_qa_sweep_in_wall_pit.py
+scripts/test_qa_sweep_enemy_hover_hole.py
 scripts/test_court_frame_time.py
 scripts/test_riftwild_frame_time.py
 scripts/test_void_lord_blink_visible.py
@@ -387,6 +391,7 @@ scripts/test_hexa_arena.py
 scripts/test_hexa_checkpoint.py
 scripts/test_hexa_carapace.py
 scripts/test_hexa_sanctum.py
+scripts/test_hexa_brood_art.py
 scripts/test_colossus_flag.py
 scripts/test_actor_window.py
 scripts/test_oam_cap_will_over_body.py

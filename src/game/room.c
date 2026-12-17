@@ -1282,6 +1282,13 @@ static screen_id_t room_apply_foyer_warp(void) {
     // after the build (its generator scratch shares the trap bytes). The
     // foyer lays none of its own here: a warp lands mid-fight.
     trap_reset_room();
+    // #1429: and the stage event prepare_events would have cleared. The
+    // foyer is the stage's entry cell, which never holds one, so this is
+    // the state a door entry leaves (a stale roots room paid its surge on a
+    // foyer crystal; a fading floor made foyer void a fading fall).
+    room_stage_event_kind = STAGE_EVENT_NONE;
+    room_stage_event_phase = 0;
+    room_stage_event_remaining = 0;
     room_draw_tilemap();
     place_player_sprite();
     hud_redraw_all();
