@@ -75,7 +75,8 @@ and sweep search.
   descent's Frost Vault read as stage 8.
 - **Placement** uses the wheel's sweep search (`tf_find_sweep`, now with a
   reach argument; the wheel keeps 3): the whole square, 8x8 or 6x6, on
-  plain floor and off the Law cells, every door at least 4
+  plain floor and off the Law cells, clear of every other hazard's
+  footprint (#1439, `trap_box_clear`), every door at least 4
   tiles away, the hero (at the arrival point) at least 3 tiles clear, and
   no enemy on the pod or the cells around it. On placement the square is
   repainted as plain floor.

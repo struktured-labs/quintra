@@ -87,6 +87,10 @@ void trap_prepare_room(void) BANKED;
 // box written to box[0..3] (x0, y0, x1, y1); an unknown kind answers the
 // whole room. For hazards placed after the traps (trap_drift.c, #1381).
 void trap_slot_box(u8 i, u8 *box) BANKED;
+// 1 when tiles x0..x1, y0..y1 touch no wall slot's box and no sentry dome:
+// the swells', wheel's and thorn bloom's site test (#1439). A slot kind
+// trap_slot_box does not know claims the whole room, so it fails every box.
+u8 trap_box_clear(u8 x0, u8 y0, u8 x1, u8 y1) BANKED;
 // One room frame while the room has traps: steps the wall traps, records
 // the hero's last solid footing and handles a fall when the feet centre
 // (feet_tile) is on a pit. Returns 1 when the fall kills.

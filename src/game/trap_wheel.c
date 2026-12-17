@@ -127,6 +127,9 @@ static u8 site_ok(u8 hx, u8 hy, u8 r) {
             if (procgen_current_room_is_large && tf_law_cell(i, j)) return 0;
         }
     if (tf_hero_within(x0, y0, x1, y1, 3)) return 0;
+    // Nor across another hazard's ground (#1439): a press plate or a
+    // pendulum's swing reads as plain floor.
+    if (!trap_box_clear(x0, y0, x1, y1)) return 0;
     if (tf_enemy_near((u8)(hx - 1), (u8)(hy - 1), (u8)(hx + 2), (u8)(hy + 2)))
         return 0;
     if (pickup_near(hx, hy, (u8)(hx + 1), (u8)(hy + 1))) return 0;
