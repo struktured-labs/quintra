@@ -366,3 +366,13 @@ seeds 1–20 (100 fights; Vespine re-run after her share):
 - The Sauran and Wolfkin spread goes to #1481.
 - **Boss Rush** keeps 60% of the campaign share, as before (94 HP).
 - The unused Rex OBJ art (bank 18) is left for a cleanup follow-up.
+
+### WRAM
+
+Main sat at the 384-byte stack floor after Briar Crown (#1478). The kiln
+keeps no copy of the floor under its body (it was 96 bytes). Transparent
+cells and the cells it leaves are rebuilt by `room_floor_cell`
+(room_cell.c, from #1464), which also serves the fire pools. The far
+chamber of the 28-tile arena (columns 20..28) is not in `room_tilemap`;
+`room_floor_cell` repeats `tiles_prepare_crystal_wide_arena`'s floor
+there.

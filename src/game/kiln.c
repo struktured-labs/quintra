@@ -35,8 +35,6 @@ u8 kiln_chim[3];
 u8 kiln_chim_t[3];
 u8 kiln_heat;
 
-static u8 save_t[KILN_W * KILN_H];   // the floor under the body
-static u8 save_a[KILN_W * KILN_H];
 static u8 kset;                      // 0 standing, 1 cracked, 2 wreck
 static u8 act_seen;
 static u8 next_chim;                 // Act II: the next chimney to smoke
@@ -69,19 +67,6 @@ extern u8 cinder_clink_count;
 #define SLAG_WARN    32
 
 // ------------------------------------------------------------ BG cells
-
-static u8 vram_peek(u8 bank, u8 x, u8 y) {
-    volatile u8 *p = (volatile u8 *)(0x9800u
-        + ((u16)ROOM_BG_MAP_Y(y) << 5) + ROOM_BG_MAP_X(x));
-    u8 v;
-    __critical {
-        VBK_REG = bank;
-        while (STAT_REG & 2) ;
-        v = *p;
-        VBK_REG = 0;
-    }
-    return v;
-}
 
 static void put(u8 x, u8 y, u8 t, u8 a) {
     volatile u8 *p = (volatile u8 *)(0x9800u
@@ -176,8 +161,8 @@ static u8 cell_tile(u8 i, u8 *attr) {
 static void draw_cell(u8 i) {
     u8 a, t = cell_tile(i, &a);
     u8 x = (u8)(kiln_tx + (i & 7)), y = (u8)(kiln_ty + (i >> 3));
-    if (t == 0xFF) put(x, y, save_t[i], save_a[i]);
-    else put(x, y, t, a);
+    if (t == 0xFF) room_floor_cell(x, y, &t, &a);   // the floor shows
+    put(x, y, t, a);
 }
 
 static void draw_all(void) {
@@ -197,19 +182,15 @@ static void draw_chimney(u8 c) {
     draw_cell((u8)(2 + c * 2));
 }
 
-static void save_floor(void) {
-    u8 i;
+// The floor under the body, rebuilt as the room draw made it (room_floor_cell):
+// WRAM has no room for a copy. Pools under the body were cleared on arrival.
+static void restore_floor(void) {
+    u8 i, t, a;
     for (i = 0; i < KILN_W * KILN_H; ++i) {
         u8 x = (u8)(kiln_tx + (i & 7)), y = (u8)(kiln_ty + (i >> 3));
-        save_t[i] = vram_peek(0, x, y);
-        save_a[i] = vram_peek(1, x, y);
+        room_floor_cell(x, y, &t, &a);
+        put(x, y, t, a);
     }
-}
-
-static void restore_floor(void) {
-    u8 i;
-    for (i = 0; i < KILN_W * KILN_H; ++i)
-        put((u8)(kiln_tx + (i & 7)), (u8)(kiln_ty + (i >> 3)), save_t[i], save_a[i]);
 }
 
 // ------------------------------------------------------------ geometry
@@ -316,7 +297,6 @@ static void move_to(entity_t *e, u8 tx, u8 ty) {
     restore_floor();
     kiln_tx = tx;
     kiln_ty = ty;
-    save_floor();
     draw_all();
     place_anchor(e);
 }
@@ -676,7 +656,6 @@ void kiln_start(entity_t *e) BANKED {
     clear_pools_at(kiln_tx, kiln_ty);
     upload();
     load_palettes();
-    save_floor();
     draw_all();
     place_anchor(e);
     last_hp = e->hp;
