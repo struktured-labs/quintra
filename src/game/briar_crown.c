@@ -73,7 +73,7 @@
 // 1.5x, capped at 255): ice 120, poison 170 (a prune's), shadow 220.
 #define BLOOM_ICE    140
 #define BLOOM_POISON 200
-#define BLOOM_SHADOW 200
+#define BLOOM_SHADOW 240
 #define ELEM_FIRE    0x01
 // #1481: the elements whose hit lights a creep. Every hero's primary carries
 // its class element (room.c), and fire alone lit one: 43 of Wolfkin's 70
