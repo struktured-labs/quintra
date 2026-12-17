@@ -1533,6 +1533,36 @@ function kiln_hot(x, y)
     return cx >= kx + 2 and cx < kx + 62 and cy >= ky + 10 and cy < ky + 48
 end
 
+-- #1480: the kiln's door is in its south face, and only a shot from below
+-- reaches it (kiln.c armor). Each lurch steps toward the champion, so a
+-- pilot that retreats straight away from the anchor is chased into a strip
+-- between a wall and the brick, where no shot lands (test_wolfkin_shop_exit
+-- after the #1464 merge: 6,450 frames at 4 HP, the door opening every
+-- cycle). The way round: out sideways from over the brick, down beside it,
+-- then under the door. nil at the door itself (the claw route) and once
+-- lined up under it, where the caller's approach takes over.
+function kiln_round_step(px, py)
+    if KILN_ON == 0 or emu:read8(KILN_ON) == 0 then return nil end
+    local kx, ky = emu:read8(KILN_TX) * 8, emu:read8(KILN_TY) * 8
+    local cx, cy = px + 8, py + 12
+    if cy >= ky + 48 then
+        local gx = kx + 24
+        if px < gx - 4 and can_step(px, py, KEY_RIGHT) then return KEY_RIGHT end
+        if px > gx + 4 and can_step(px, py, KEY_LEFT) then return KEY_LEFT end
+        return nil
+    end
+    if cx >= kx - 2 and cx < kx + 66 then
+        if cy >= ky + 10 then return nil end
+        local near = cx < kx + 32 and KEY_LEFT or KEY_RIGHT
+        local far = near == KEY_LEFT and KEY_RIGHT or KEY_LEFT
+        if can_step(px, py, near) then return near end
+        if can_step(px, py, far) then return far end
+        return nil
+    end
+    if can_step(px, py, KEY_DOWN) then return KEY_DOWN end
+    return nil
+end
+
 -- A tile node can be feet-valid while the hero's upper body is tucked under
 -- a pillar. Horizontal movement is intentionally feet-anchored, but turning
 -- north/south from that node may still be impossible. Validate the complete
@@ -5410,12 +5440,16 @@ function quintra_giant_combat_keys(target, dx, dy, aim, held_style, frame, px, p
         -- bright recovery vent opens. Preserve projectiles/MP and circle the
         -- formation at a real ranged buffer instead of attacking the hidden
         -- logical anchor or walking into a rendered body that cannot be hurt.
+        local round = kiln_round_step(px, py)
+        if round then return round end
         if reach < 72 and can_step(px, py, retreat) then return retreat end
         return giant_orbit_step(px, py, aim, retreat)
     elseif target.pattern == 2 and (CINDER_OPEN ~= 0 or KILN_ON ~= 0) then
         -- The vent peels toward the champion for a short punish beat. Commit
         -- the actual held weapon to that moving anchor while it is targetable;
         -- generic orbit correction used to spend the whole window sidestepping.
+        local round = kiln_round_step(px, py)
+        if round then return round end
         if offaxis <= 6 and reach <= 112 then return KEY_A + aim end
         return KEY_A + target_step(px, py, target.x, target.y, aim, 10)
     elseif held_style == "lunge" and CLASS == 1 and reach < SAURAN_GIANT_ESCAPE_RANGE then
