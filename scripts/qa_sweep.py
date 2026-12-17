@@ -173,7 +173,9 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     #1097: ground walkers (ground_walker) are placed and moved by the hero's
     rule, so in a wide court they are judged by it: a 3/4-view pose whose
     feet are on floor while its top overlaps the law crystal row in front of
-    it is legal, and the hitbox centre named it a wall."""
+    it is legal, and the hitbox centre named it a wall.
+
+    #1461: a hovering body (HOVERERS) over a hole (HOLE_TILES) is open."""
     hx, hy = h["x"], h["y"]
     ww, wh = obs.get("world_width") or 160, obs.get("world_height") or 136
     tiles, tw, th = obs["tiles"], 20, 17
@@ -199,8 +201,9 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     held = poses.get(slot) == (hx, hy)
     poses[slot] = (hx, hy)
     flyer = h.get("kind") in WALL_FLYERS
+    hover_hole = h.get("kind") in HOVERERS and t in HOLE_TILES
     from run_pyboy_checkpoints import WALKABLE   # run_task imports it lazily
-    if t is not None and t not in WALKABLE and t != 3 \
+    if t is not None and t not in WALKABLE and t != 3 and not hover_hole \
             and (not wide or (held and not flyer)):
         counts[slot] = counts.get(slot, 0) + 1
         return t if counts[slot] == ENEMY_WALL_FRAMES else None
@@ -243,6 +246,16 @@ def ground_pose_blocked(tiles, tw, th, x, y):
 # content/src/ids.rs flyers: a Flutterbat rests in place, perched over a
 # hedge in a wide court, so a held pose on a solid tile is not stuck there.
 WALL_FLYERS = (2, 12)   # Hornet, Flutterbat
+# Bodies that hover: the Flutterbat (12) and the Fold Star (11), both moved
+# by enemy_try_step's non-ground branch. Over a hole they are not in a wall
+# (#1461: a Fold Star drifting over a fading-floor hole in a stage-6 court
+# held still on it 120 frames). A hole is BGT_VOID (0, a faded floor or
+# chasm) or BGT_PIT (5). Over a wall, pillar or hedge they keep their old
+# rule. The Hornet is not one: for all its "flyer" note it walks by the
+# hero's rule (enemy_ai.c ground_navigation_enemy), and a ground walker over
+# a pit is still flagged (#1415: a monster never walks onto one).
+HOVERERS = (12, 11)
+HOLE_TILES = (0, 5)
 
 
 POS_STALL_FRAMES = 600
