@@ -32,7 +32,7 @@ rosters, so a stage either floods a room with one bruiser species or has none.
 
 ## Rule
 
-`mid_litter_post_spawn()` (bank 49) runs once per generated dungeon room,
+`mid_litter_post_spawn()` (bank 50) runs once per generated dungeon room,
 after `odd_monsters_post_spawn()` has applied the specialist caps.
 
 - Quota per stage: 0 0 0 1 1 2 1 2 2 (stages 1-3 untouched; 2 and 3 are full).
@@ -109,7 +109,7 @@ now carries `damage + 1 + min(bosses_beaten, 8) / 2`:
 | After | 3 | 3 | 4 | 4 | 5 | 5 | 6 | 6 | 7 |
 
 Elite Bombers add 1 on top. #1268 later raised the floor a hit costs after DEF in stages 6-9 (`enemy_curve_hit_bonus`); the spark scaling sits above that floor. A converted body's HP goes through `enemy_curve_retheme_hp`, the same rule as `become_themed`. DEF still soaks it as usual and Easy still takes a
-single half-heart from any hit. The burst moved from bank 3 to bank 49
+single half-heart from any hit. The burst moved from bank 3 to bank 50
 (`bomber_burst.c`), so bank 3 gains a few bytes.
 
 ## Art follow-up (quintra-art)

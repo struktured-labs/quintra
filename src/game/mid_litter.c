@@ -1,4 +1,4 @@
-#pragma bank 49
+#pragma bank 50
 
 // Mid-sized litter (docs/superpowers/specs/2026-12-14-mid-sized-litter.md).
 //
