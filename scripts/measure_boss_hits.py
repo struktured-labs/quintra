@@ -20,6 +20,7 @@ from make_stage_states import (advance_to_boss, advance_to_sanctuary,
                                boot_to_stage, select_rom_topology,
                                symbol_addresses)
 from test_boss_identity import PL, ROM, addr, authored_fight, put16
+from quintra_harkstone import keep_open
 
 ROOT = Path(__file__).resolve().parent.parent
 CLASSES = ['Wolfkin', 'Sauran', 'Corvin', 'Picsean', 'Vespine']
@@ -54,6 +55,7 @@ def measure(stage, class_id, atk, frames=3600, will=False, phase=0):
     ticks that many frames first, so the 6-frame press cadence lands on
     other game frames."""
     pb, boss = enter(stage, class_id)
+    keep_open(pb, stage)          # Harkstone (#1445): measure hits, not armour
     for _ in range(phase):
         pb.tick()
     try:
