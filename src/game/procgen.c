@@ -31,6 +31,7 @@
 #include "game/stat_curve.h"
 #include "game/enemy_curve.h"
 #include "game/golem_huge.h"
+#include "game/harkstone.h"
 #include "game/hydra_huge.h"
 
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
@@ -1465,7 +1466,8 @@ void procgen_generate_room_body(void) BANKED {
             {
                 u8 idx = enemy_spawn(ENEMY_STONE_SENTINEL, (ROOM_W / 2) - 2, (ROOM_H / 2) - 2);
                 if (idx != 0xFF) {
-                    large_boss_index = (skin == 3 || skin == 4 || skin == 6 || skin == 7) ? idx : 255;
+                    large_boss_index = (skin == 3 || skin == 4 || skin == 6 || skin == 7
+                        || skin == HARK_SKIN) ? idx : 255;
                     entities[idx].sprite_tile = boss_sprite_for_stage(skin);
                     entities[idx].palette     = boss_palette_for_stage(skin);
                     // Crystal's stationary tutorial Colossus keeps the
@@ -1521,6 +1523,8 @@ void procgen_generate_room_body(void) BANKED {
                         entities[idx].hp = rush_colossus_hp(stage, entities[idx].hp);
                     entities[idx].damage = (u8)(entities[idx].damage
                         + stage_boss_dmg[pow]);
+                    // After HP: Harkstone scales its share (#1445).
+                    if (skin == 0) harkstone_spawn(&entities[idx]);
                 }
             }
         } else if (is_miniboss) {

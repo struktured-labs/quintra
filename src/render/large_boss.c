@@ -1,4 +1,4 @@
-#pragma bank 37
+#pragma bank 48   /* #1445: moved from 37 (full) for Harkstone's dispatch */
 #include "render/oam_grid.h"
 #include <gb/gb.h>
 #include "render/large_boss.h"
@@ -9,6 +9,7 @@
 #include "game/golem_huge.h"
 #include "game/boss_arena.h"
 #include "game/hydra_huge.h"
+#include "game/harkstone.h"
 
 u8 large_boss_index = 255;
 u8 large_boss_oam_base, large_boss_oam_y, large_boss_oam_rows;
@@ -20,15 +21,22 @@ u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED {
         return shot->x+(shot->hitbox>>4)>GH_PX_X && shot->x<GH_PX_X+GH_PX_W
             && shot->y+(shot->hitbox&15)>GH_PX_Y && shot->y<GH_PX_Y+GH_PX_H;
     if(boss->ai_data[2]==HYDRA_SKIN) return hydra_huge_shot(shot);
+    if(boss->ai_data[2]==HARK_SKIN) {
+        // combat.c sends skin 0 here (HUGE_BG_SKIN): a part body's shots
+        // pass, as boss_box_overlap's (#1301); else the stone, or the box.
+        if (ARENA_BODY) return 1;
+        if (HK_LIVE()) return harkstone_shot(shot);
+    }
     if(boss->ai_data[2]==4) {x+=4;y-=4;w=24;h=40;}
     else {x-=4;y+=4;}
     return shot->x+(shot->hitbox>>4)>x && shot->x<x+w
         && shot->y+(shot->hitbox&15)>y && shot->y<y+h;
 }
 
-// The Golem's and the Hydra's shot test from combat.c (#1352): 1 a hit to
-// apply, 0 a miss. The Hydra's coil (HH_SHOT_COIL) is armour: the shot is
-// spent here (hydra_huge_coil_hit), 2 if that took it, else 0.
+// The Golem's, the Hydra's and Harkstone's shot test from combat.c (#1352):
+// 1 a hit to apply, 0 a miss. The Hydra's coil and Harkstone's shut stone
+// (HH_SHOT_COIL == HK_SHOT_ARMOUR) are armour: the shot is spent here
+// (hydra_huge_coil_hit), 2 if that took it, else 0.
 u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED {
     u8 o = large_boss_shot_overlap(shot, &entities[j]);
     if (o != HH_SHOT_COIL) return o;
@@ -43,6 +51,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED {
     if (ARENA_BODY) return boss_arena_touches_player();
     if(boss->ai_data[2]==GOLEM_SKIN) return golem_huge_contact();
     if(boss->ai_data[2]==HYDRA_SKIN) return hydra_huge_contact();
+    if(boss->ai_data[2]==HARK_SKIN && HK_LIVE()) return harkstone_contact();
     if(boss->ai_data[2]==4) {y-=6;h=36;}
     else {x-=6;w=36;}
     return player.x+11>x && player.x+5<x+w
@@ -65,7 +74,8 @@ u8 large_boss_draw(u8 oam) BANKED {
             if (e->type==ENT_ENEMY && (e->flags&EF_ACTIVE)
                 && e->ai_data[0]==ENEMY_STONE_SENTINEL && (e->ai_data[3]&1)
                 && (e->ai_data[2]==3 || e->ai_data[2]==4 || e->ai_data[2]==6
-                    || e->ai_data[2]==7)) {
+                    || e->ai_data[2]==7
+                    || (e->ai_data[2]==HARK_SKIN && HK_LIVE()))) {
                 large_boss_index=i; break;
             }
         }
@@ -83,6 +93,7 @@ u8 large_boss_draw(u8 oam) BANKED {
     // (stage-5 Hydra off the left edge, lane1 QA sweep, room 110).
     if (e->ai_data[2]==GOLEM_SKIN) return golem_huge_draw(oam);
     if (e->ai_data[2]==HYDRA_SKIN) return hydra_huge_draw(oam);
+    if (e->ai_data[2]==HARK_SKIN && HK_LIVE()) return harkstone_draw(oam);
     if (!(e->flags&EF_ON_SCREEN)) { large_boss_oam_base=255; return oam; }
     width=e->ai_data[2]==4 ? 4:6;
     height=e->ai_data[2]==4 ? 6:4;

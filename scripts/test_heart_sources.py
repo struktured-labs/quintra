@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_boss_identity import EN, PL, addr, enter_boss  # noqa: E402
 from test_boss_rewards import setup_projectile  # noqa: E402
 import test_riftwild_dens as rw  # noqa: E402
+from quintra_harkstone import keep_open  # noqa: E402
 
 ENTITY_SIZE = 28
 ENT_PICKUP, PICKUP_ITEM, PICKUP_BOON_CHOICE = 3, 3, 20
@@ -53,6 +54,7 @@ def pickups(pb, kind):
 
 def kill_colossus(class_id):
     pb, boss = enter_boss(0, keep_open=True)
+    keep_open(pb)              # Harkstone's core: a one-shot kill (#1445)
     pb.memory[PL] = class_id
     pb.memory[boss + 14] = 1
     shot = next(EN + k * ENTITY_SIZE for k in range(32)
