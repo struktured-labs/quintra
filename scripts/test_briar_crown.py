@@ -18,6 +18,14 @@ a shot on a withered cell lives on.
    creeps to the crown, one segment per 8 ticks; there the crown blooms,
    catches the burn status and loses HP, and the burnt hedge withers.
    A plain shot lights nothing.
+7. A ripe bud braces the hedge to half pace, and the hedge still grows to
+   full length and goes on to constrict: braced ticks keep the tail's
+   growth phase (once, every other tick skipped it for good and the crown
+   waited forever for a tail that never filled).
+8. A withered hedge stays withered on screen while it moves: each 8 px
+   step shifts the trail one index, and the cell at the wither boundary
+   must be repainted (once it kept its live plate, and after ~24 steps the
+   whole dead half looked live while it passed shots).
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize \\
        uv run --with pyboy python scripts/test_briar_crown.py
@@ -32,6 +40,7 @@ BLOOM, WITHER = addr("_br_bloom"), addr("_br_wither")
 BUD_SEG, BUD_PHASE = addr("_br_bud_seg"), addr("_br_bud_phase")
 BUD_X, BUD_Y = addr("_br_bud_x"), addr("_br_bud_y")
 BUD_GAP, BUD_HITS = addr("_br_bud_gap"), addr("_br_bud_hits")
+BRACE, ANIM = addr("_br_brace"), addr("_entity_anim_counter")
 HEAD_X, HEAD_Y = 112, 16
 SWELL, RIPE = 1, 2
 T_BUD, T_DEAD = 52, 9
@@ -250,5 +259,89 @@ def main():
           "shots and never lash, the hedge regrows, a fire shot burns to the crown")
 
 
+def brace_check():
+    """Step 7: an unpinned fight with a bud held ripe throughout. The tail
+    grows only on ticks where entity_anim_counter & 3 == 0. The test pins
+    the worst phase: the counter is 0 on braced ticks and 1 on the others,
+    so a brace that skipped the tail update outright never grows it (the
+    live stall needed lag frames to line up the same way)."""
+    pb, boss = enter_boss(1, keep_open=True)
+    pb.memory[boss + 14] = 200
+    hero = PL + 9
+    grown = constricted = False
+    moves = set()
+    for _ in range(3000):
+        # Hold bud 0 ripe on the hedge's first cell, which is always live.
+        pb.memory[BUD_PHASE] = RIPE
+        pb.memory[BUD_X] = pb.memory[TAIL_X + 1] >> 3
+        pb.memory[BUD_Y] = pb.memory[TAIL_Y + 1] >> 3
+        put16(pb, hero, 16)                # parked, out of the hedge's way
+        put16(pb, hero + 2, 120)
+        pb.memory[PL + 15] = 60
+        pb.memory[ANIM] = 0 if pb.memory[BRACE] == 0 else 1
+        pb.tick()
+        moves.add((pb.memory[boss + 3], pb.memory[boss + 7]))
+        grown = grown or pb.memory[VISIBLE] >= 48
+        constricted = constricted or pb.memory[boss + 15] == 1
+        if grown and constricted:
+            break
+    pb.stop(save=False)
+    assert grown, f"braced hedge stalled at {pb.memory[VISIBLE]} segments"
+    assert constricted, "braced crown never reached its constrict"
+    assert len(moves) > 40, f"braced crown barely moved ({len(moves)} poses)"
+
+
+def drift_check():
+    """Step 8: wither from segment 24, then let the hedge roam unpinned."""
+    pb, boss = enter_boss(1, keep_open=True)
+    pb.memory[boss + 14] = 200
+    hero = PL + 9
+    for _ in range(3000):                    # grow to full length
+        put16(pb, hero, 16)
+        put16(pb, hero + 2, 120)
+        pb.memory[PL + 15] = 60
+        pb.memory[BUD_GAP] = 200
+        pb.tick()
+        if pb.memory[VISIBLE] >= 48:
+            break
+    assert pb.memory[VISIBLE] >= 48, "hedge never grew"
+    for k in range(68):                       # one full repaint to start
+        pb.memory[addr("_serpent_body_touch") + k] = 0xFF
+    pb.memory[WITHER] = 24
+    pb.memory[DIRTY] = 1
+    moved = set()
+    # The hedge regrows one segment per 16 ticks meanwhile, as in a fight.
+    for _ in range(300):
+        pb.memory[BUD_GAP] = 200
+        put16(pb, hero, 16)
+        put16(pb, hero + 2, 120)
+        pb.memory[PL + 15] = 60
+        pb.tick()
+        moved.add((pb.memory[TAIL_X], pb.memory[TAIL_Y]))
+    assert len(moved) > 20, f"hedge barely moved ({len(moved)} head cells)"
+    pb.tick()
+    wither = pb.memory[WITHER]
+    assert 24 < wither < 48, f"the boundary ended at {wither}"
+    cells = {}
+    for i in range(1, 48):
+        c = (pb.memory[TAIL_X + i] >> 3, pb.memory[TAIL_Y + i] >> 3)
+        cells.setdefault(c, []).append(i)
+    wrong = []
+    for c, segs in cells.items():
+        if not (1 <= c[1] <= 15):
+            continue
+        tile, at = vram_cell(pb, c)
+        if min(segs) >= wither and at & 0x0F != 0x08:
+            wrong.append((c, segs, "dead drawn live", tile, at))
+        elif max(segs) < wither and at & 0x07 != 6:
+            wrong.append((c, segs, "live drawn dead", tile, at))
+    pb.stop(save=False)
+    assert not wrong, f"{len(wrong)} hedge cells drawn wrong (boundary {wither}): {wrong[:4]}"
+
+
 if __name__ == "__main__":
     main()
+    brace_check()
+    drift_check()
+    print("[briar-crown] PASS a moving withered hedge stays withered on screen")
+    print("[briar-crown] PASS a braced hedge still grows and constricts")

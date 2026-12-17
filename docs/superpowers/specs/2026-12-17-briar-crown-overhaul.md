@@ -406,3 +406,102 @@ Code goes in a **new bank, 51**: `briar_crown.c`, plus `briar_crown_draw.c`
 if needed. This keeps clear of #1464's bank 49 so the two PRs merge in
 either order. Serpent files in full banks (9: 264 B free, 8, 17) get only
 one-line hooks into bank 51.
+
+## 14. As built (what changed from the plan above)
+
+The plan above stands as the design. These are the places the build
+differs, and why.
+
+- **Buds are BG tiles, not OBJ** (bank-1 52/53 on the hedge palette). OBJ
+  buds would break the serpent's OAM layout: entities start at 16 and arms
+  at 32 while the tail is active, and `test_serpent_body` expects 12 shots
+  in OAM 16+. Three buds ride segments 24, 32 and 40.
+- **Act II's storm cross is not built.** The constrict keeps today's
+  storm-pulse FX (harmless) and ends in the lunge. The lunge is the Act II
+  threat.
+- **Act III's bloom is the rose-tile wave only.** BG 6 keeps its palette,
+  and the floor does not lift. The wave (crown to tip, two segments a tick,
+  bank-1 12/13) and the petals carry the moment. Pollen columns are BG
+  tiles (bank-1 14), marked one column a tick so no frame takes 60 VRAM
+  writes. The columns are 5 tiles apart, one on the hero's, so the four
+  columns between two marks are safe.
+- **Burn:** on arrival the crown takes the game's real burn status, not a
+  bespoke 1 HP per 16 ticks, so damage and any kill go through the normal
+  status path. There is a 120-tick cooldown between fronts, so a fire
+  hero's every shot is not a burn.
+- **Coil Tempest is gone** rather than becoming a signature: the four act
+  changes (FOUR_ACTS in `boss_phase.c`) are Briar's crises.
+- **The wreck** is drawn at the kill (`briar_fall`, beside Mire's roots in
+  `combat.c`) and redrawn by `golem_huge_stamp` at every arena draw. That
+  covers redraws in the same arena (the Pack closing), like the Golem's
+  statue. The wilted crown is clamped to columns 1..23 and rows 1..12 of
+  the 28×17 arena, clear of the doors.
+- **Art:** the shut crown, the bloom and the wilted crown are pipeline
+  winners (`gpt-image-2.6-sunburst`, Claude judge). The 8×8 bud, rose,
+  pollen and dead-bramble tiles are hand-made. Two pipeline runs for the
+  bramble tiles (a sparse strip, then three asked-for shapes: straight,
+  curl and knot) scored 2.1/5 at best and lost to the placeholder at 8×8,
+  so the placeholder stays (grokbot's call). The art spend was $3.09.
+- **Easy (§10):** HP 73% of Normal. Buds take 2 hits. Blooms (prune,
+  snag, burn) last 1.5×. Lunge tells are 32 ticks in every act. No Act IV
+  die-back.
+- **A bud stays on its cell.** A bud that rode its trail segment slid
+  8–16 px every few frames, and the trail carried every ripe bud off in
+  2–4 s (55 of 55 measured). A bud now grows on the cell under segment 24,
+  32 or 40 and stays there until the tail passes that cell.
+- **A ripe bud braces the hedge.** While any bud is ripe, the crawl runs at
+  half pace, so a ripe bud keeps its cell for its whole window (about 5 s;
+  measured 297 frames, every one closing on its timer). On a braced tick
+  the tail still updates: its growth runs on `entity_anim_counter & 3`, and
+  skipping the update outright left the crown waiting forever, at full
+  growth, for a tail that never filled (seen as a 900-frame stall in a
+  playtest). `test_briar_crown` step 7 pins that phase.
+- **Tuning (playtest):** `BLOOM_PRUNE` 60 → 170 ticks. A bud sits 24–40
+  segments from the crown, and 60 ticks closed before a hero reached it.
+  Thorn Darts every 56/52/48 ticks by act (planned 46/44/40). Normal HP is
+  36% of 240 = 86 (planned 110); Easy is about 63.
+
+- **Acts I and III keep parts of the old motion.** Act I still runs the
+  96-tick constrict, with its harmless storm-pulse FX; it ends in the
+  unwind, not a bite. The lunge runs in every act from Act II, Act III
+  included (the plan put lunge and snag in Acts II and IV only).
+- **The Last Bloom is open for its tell too:** 66 ticks (16 + 50), not 50.
+- **Fixes from the independent review:**
+  - Withered and flowering are set by trail index, but the body renderer
+    repaints only cells whose occupancy changed. Each 8 px step shifts the
+    trail one index, so the hedge's dead half slowly went back to looking
+    live while it still passed shots. The boundary cells are now repainted
+    on every shift (`hedge_shift`); `test_briar_crown` step 8 checks a
+    roaming hedge.
+  - Act III's petals never spawned (`br_rose` is always odd).
+  - An act change freezes the crown for 40 ticks; its open window now
+    holds through the freeze instead of running out.
+
+### Playtest results (2026-12-17)
+
+`scripts/balance_arena.py --skills average --stages 2 --kinds boss
+--seeds 10 --boss-frames 30000`, Normal, every hero, 50 fights each run.
+
+The pilot needed two fixes to fight this boss at all; these are not
+cartridge changes:
+- `observe()` gives the crown hostile `briar_target`, the nearest ripe
+  bud's cell, while the crown is shut (the bud is a distinct tile on
+  screen). The pilot fires on it from a lane, or walks to one.
+- Withered hedge is no hazard in `observe()`: it never lashes.
+
+Before them, four heroes in five dealt no damage: they shot the shut crown.
+
+| Build | Wins | Fights last | Crown HP left (Wolfkin, Sauran / Corvin, Picsean, Vespine) |
+|---|---|---|---|
+| Pilot fixed, buds anchored, braced (110 HP) | 0/50 | 2.4–8.3 min | 12–93 / 70–110 |
+| 96 HP, bloom 170, slower darts | 0/50 | 1.9–8.3 min | 8–79 / 44–96 |
+| **As tuned: 86 HP** | **2/50 (4%)** | 1.8–8.3 min | 0–75 / 38–86 |
+
+- The two wins are Wolfkin, at 106 s and 192 s. The 192 s win passed every
+  act threshold to reach 0 HP.
+- Wolfkin and Sauran press the crown hard; Corvin, Picsean and Vespine
+  rarely bring it below half (why is not yet measured). The hero spread
+  is like Harkstone's and is left for a balance follow-up.
+- Bursts: no hero took more than 1 HP in any 2 s, except one Sauran fight
+  (2 HP in 2 s). That was two separate hits in a long loss with 190 missed
+  dodges, not one combination.

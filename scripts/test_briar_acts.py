@@ -39,6 +39,7 @@ TAIL_X, TAIL_Y = addr("_serpent_tail_x"), addr("_serpent_tail_y")
 BLOOM, WITHER = addr("_br_bloom"), addr("_br_wither")
 ROSE, ROSE_DIR = addr("_br_rose"), addr("_br_rose_dir")
 POLLEN_T, POLLEN_COL = addr("_br_pollen_t"), addr("_br_pollen_col")
+SCREEN_ROOM, SCREEN_INVENTORY = 5, 9      # src/game/screen.h
 VOLLEYS, UNWINDS = addr("_br_volleys"), addr("_br_unwinds")
 LUNGE_DIR, DIEBACK_T = addr("_br_lunge_dir"), addr("_br_dieback_t")
 BUD_PHASE, BUD_GAP = addr("_br_bud_phase"), addr("_br_bud_gap")
@@ -373,9 +374,18 @@ def check_wreck():
     assert crown >= 8, f"the wilted crown has only {crown} tiles"
     pb.screen.image.save("tmp/briar-wreck.png")
     # The Pack opens and closes: the arena is redrawn, the wreck with it.
-    for button in ("start", "b"):
-        pb.button(button)
-        pb.tick(90, render=True, sound=False)
+    # Wait on the screen itself: a press in the kill's aftermath can be
+    # dropped, and then nothing was redrawn at all.
+    screen = addr("_loop_current_screen")
+    for button, want in (("start", SCREEN_INVENTORY), ("b", SCREEN_ROOM)):
+        for _ in range(12):
+            pb.button(button, 3)
+            pb.tick(30, render=True, sound=False)
+            if pb.memory[screen] == want:
+                break
+        assert pb.memory[screen] == want, (
+            f"{button} left screen {pb.memory[screen]}, not {want}")
+    pb.tick(30, render=True, sound=False)
     after = wreck_counts(pb)
     assert after[0] >= bramble - 2 and after[1] == crown, (
         f"the Pack's redraw lost the wreck: {bramble}/{crown} -> {after[0]}/{after[1]}")

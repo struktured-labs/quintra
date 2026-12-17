@@ -12,12 +12,14 @@
 #define BRIAR_SKIN 1
 // Every Briar hit (shots, lunge, lash) is 1, as Harkstone's (#1445).
 #define BR_HIT 1
-// Normal HP is the stage share in procgen.c (240 x 46% = 110). Easy, which
-// shares that table, is scaled to about 80 here.
+// Normal HP is the stage share in procgen.c (240 x 36% = 86). Easy, which
+// shares that table, is scaled to about 63 here.
 #define BR_EASY_HP_PCT 73
 
 // Ticks the crown stays open.
 extern u8 br_bloom;
+// 1 on the tick after a braced one (a ripe bud halves the hedge's pace).
+extern u8 br_brace;
 
 // Buds (§4): up to BR_BUDS knots ride the hedge at trail segments 24, 32
 // and 40. Each swells, ripens, then closes. Three hits pop a ripe one: the

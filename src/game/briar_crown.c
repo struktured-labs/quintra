@@ -28,10 +28,14 @@
 #define BUD_RIPE_T   240
 #define BUD_CLOSE_T  16
 #define BUD_HITS     3
+#define BUD_HITS_E   2              // Easy (§10)
 #define BUD_FIRST    24             // segments 24, 32, 40 behind the crown
 #define BUD_STEP     8
 #define BUD_GAP_T    150            // a new bud at most this often
-#define BLOOM_PRUNE  60
+#define BLOOM_PRUNE  170
+#if BLOOM_PRUNE + BLOOM_PRUNE / 2 > 255
+#error "Easy's prune bloom (1.5x) must fit br_bloom (u8)"
+#endif
 #define REGROW_T     16             // one withered segment regrows
 
 // Acts (§6), by boss_act 0..3 (boss_phase.c gives Briar four).
@@ -45,6 +49,7 @@
 #define ST_LAST      6              // Last Bloom at the arena centre
 #define LUNGE_TELL   24
 #define LUNGE_TELL_4 20
+#define LUNGE_TELL_E 32             // Easy, every act
 #define LUNGE_SPEED  3              // px a tick
 #define LUNGE_MAX    80             // ticks: a dash always ends
 #define SNAG_BEHIND  12             // segments behind the crown to snag
@@ -89,6 +94,7 @@ u8 br_volleys;
 u8 br_pollen_t;
 u8 br_pollen_col[4];
 static u8 spin, spin_r;
+static u8 bloom_len(u8 t);
 static u8 br_ready;
 u8 br_burn_seg;                     // the burn front's segment, 0 none
 static u8 burn_t, burn_from, burn_cool;
@@ -204,60 +210,70 @@ static void regrow_tick(void) {
     br_wither = seg;
 }
 
+// The lowest live trail segment on cell (x, y), or 0 if none covers it.
+static u8 cell_seg(u8 x, u8 y) {
+    u8 i, lim = serpent_tail_visible;
+    if (br_wither < lim) lim = br_wither;
+    for (i = 1; i < lim && i < SERPENT_TAIL_POINTS; ++i)
+        if ((u8)(serpent_tail_x[i] >> 3) == x && (u8)(serpent_tail_y[i] >> 3) == y)
+            return i;
+    return 0;
+}
+
+// A bud grows on the cell under segment 24, 32 or 40 and stays on that
+// cell: the trail keeps a cell covered until the tail passes it, so the
+// bud is a still target while the crown roams (a bud that rode its
+// segment slid 8-16 px every few frames and could not be hit, #1467
+// playtest).
 static void bud_spawn(void) {
-    u8 k, seg, used, n;
+    u8 k, seg, n, x, y;
     if (br_bud_gap) { br_bud_gap--; return; }
     br_bud_gap = BUD_GAP_T;
     for (k = 0; k < BR_BUDS; ++k) {
         if (br_bud_phase[k] != BR_BUD_NONE) continue;
         seg = (u8)(BUD_FIRST + k * BUD_STEP);
         if (seg >= serpent_tail_visible || seg >= br_wither) return;
-        used = 0;
+        x = (u8)(serpent_tail_x[seg] >> 3);
+        y = (u8)(serpent_tail_y[seg] >> 3);
         for (n = 0; n < BR_BUDS; ++n)
-            if (br_bud_phase[n] != BR_BUD_NONE && br_bud_seg[n] == seg) used = 1;
-        if (used) continue;
+            if (br_bud_phase[n] != BR_BUD_NONE && br_bud_x[n] == x && br_bud_y[n] == y)
+                break;
+        if (n < BR_BUDS) continue;
         br_bud_seg[k] = seg;
         br_bud_phase[k] = BR_BUD_SWELL;
         bud_t[k] = BUD_SWELL_T;
         br_bud_hits[k] = 0;
-        br_bud_x[k] = br_bud_y[k] = 0xFF;
+        br_bud_x[k] = x;
+        br_bud_y[k] = y;
+        touch(x, y);
         return;
     }
 }
 
 static void buds_tick(void) {
-    u8 k, seg, nx, ny, phase;
+    u8 k, seg, phase;
     for (k = 0; k < BR_BUDS; ++k) {
         phase = br_bud_phase[k];
         if (phase == BR_BUD_NONE) continue;
-        seg = br_bud_seg[k];
-        // The hedge shrank or withered under it: the bud is gone.
-        if (seg >= serpent_tail_visible || seg >= br_wither) { bud_clear(k); continue; }
+        // The tail passed its cell, or the hedge withered there: gone.
+        seg = cell_seg(br_bud_x[k], br_bud_y[k]);
+        if (!seg) { bud_clear(k); continue; }
+        br_bud_seg[k] = seg;
         if (bud_t[k]) bud_t[k]--;
         // In flower (Act III) buds swell twice as fast and hold half as long.
         if (br_rose && phase == BR_BUD_SWELL && bud_t[k]) bud_t[k]--;
-        if (!bud_t[k]) {
-            if (phase == BR_BUD_SWELL) {
-                br_bud_phase[k] = BR_BUD_RIPE;
-                bud_t[k] = br_rose ? BUD_RIPE_T / 2 : BUD_RIPE_T;
-                touch(br_bud_x[k], br_bud_y[k]);
-            } else if (phase == BR_BUD_RIPE) {
-                br_bud_phase[k] = BR_BUD_CLOSE; bud_t[k] = BUD_CLOSE_T;
-                touch(br_bud_x[k], br_bud_y[k]);
-            } else {
-                bud_clear(k);
-                continue;
-            }
+        if (bud_t[k]) continue;
+        if (phase == BR_BUD_SWELL) {
+            br_bud_phase[k] = BR_BUD_RIPE;
+            bud_t[k] = br_rose ? BUD_RIPE_T / 2 : BUD_RIPE_T;
+        } else if (phase == BR_BUD_RIPE) {
+            br_bud_phase[k] = BR_BUD_CLOSE;
+            bud_t[k] = BUD_CLOSE_T;
+        } else {
+            bud_clear(k);
+            continue;
         }
-        // The bud rides its segment as the trail shifts.
-        nx = (u8)(serpent_tail_x[seg] >> 3);
-        ny = (u8)(serpent_tail_y[seg] >> 3);
-        if (nx != br_bud_x[k] || ny != br_bud_y[k]) {
-            touch(br_bud_x[k], br_bud_y[k]);
-            br_bud_x[k] = nx;
-            br_bud_y[k] = ny;
-            touch(nx, ny);
-        }
+        touch(br_bud_x[k], br_bud_y[k]);
     }
 }
 
@@ -276,7 +292,8 @@ static void rose_tick(void) {
             rose_t = ROSE_HOLD;
         }
         // Petals lift off the flowering hedge.
-        if (!(br_rose & 7) && br_rose < SERPENT_TAIL_POINTS)
+        // br_rose is always odd here (it starts at 1 and steps by 2).
+        if ((br_rose & 7) == 1 && br_rose < SERPENT_TAIL_POINTS)
             fx_spawn(SPR_SHIELD_AURA, 6, serpent_tail_x[br_rose],
                 (i16)serpent_tail_y[br_rose] - 6, 24);
     } else if (br_rose_dir == 2) {
@@ -378,7 +395,7 @@ static void burn_tick(entity_t *e) {
     // At the crown: it blooms, catches the burn, and the burnt hedge dies.
     br_burn_seg = 0;
     burn_cool = BURN_COOL;
-    if (br_bloom < BLOOM_BURN) br_bloom = BLOOM_BURN;
+    if (br_bloom < bloom_len(BLOOM_BURN)) br_bloom = bloom_len(BLOOM_BURN);
     wither_from(burn_from);
     status_enemy_apply((u8)(e - entities), QSTATUS_BURN, 0);
     e->ai_data[7] = 12;
@@ -412,7 +429,8 @@ static void act_change(entity_t *e) {
 
 static void dieback_tick(void) {
     u8 front;
-    if (boss_act < ACT_WITHER) return;
+    // Easy keeps the whole hedge (§10).
+    if (boss_act < ACT_WITHER || RUN_IS_EASY()) return;
     if (++br_dieback_t < DIEBACK_T) return;
     br_dieback_t = 0;
     front = br_wither == 0xFF ? serpent_tail_visible : br_wither;
@@ -437,11 +455,21 @@ static u8 aim8(entity_t *e) {
     return dy > 0 ? 5 : 7;
 }
 
+static u8 tell_len(void) {
+    if (RUN_IS_EASY()) return LUNGE_TELL_E;
+    return boss_act >= ACT_WITHER ? LUNGE_TELL_4 : LUNGE_TELL;
+}
+
+// Easy blooms last half as long again (§10).
+static u8 bloom_len(u8 t) {
+    return RUN_IS_EASY() ? (u8)(t + (t >> 1)) : t;
+}
+
 static void lunge_start(entity_t *e) {
     e->state = ST_TELL;
     e->vx = e->vy = 0;
     br_lunge_dir = aim8(e);
-    br_lunge_t = boss_act >= ACT_WITHER ? LUNGE_TELL_4 : LUNGE_TELL;
+    br_lunge_t = tell_len();
     e->ai_data[7] = 10;
     boss_voice(1, BOSS_VOICE_ATTACK);
 }
@@ -468,7 +496,7 @@ static void tell_tick(entity_t *e) {
     i16 cx = FIX8_TO_INT(e->x) + 12, cy = FIX8_TO_INT(e->y) + 8;
     // Thorn sprouts run down the fixed lane, one every 4 ticks.
     if (!(br_lunge_t & 3)) {
-        n = (u8)(((boss_act >= ACT_WITHER ? LUNGE_TELL_4 : LUNGE_TELL) - br_lunge_t) >> 2) + 1;
+        n = (u8)((tell_len() - br_lunge_t) >> 2) + 1;
         fx_spawn(SPR_SHIELD_AURA, 6, cx + dir8_dx[br_lunge_dir] * (i16)(n << 4),
             cy + dir8_dy[br_lunge_dir] * (i16)(n << 4), br_lunge_t + 2);
     }
@@ -488,8 +516,8 @@ static void dash_tick(entity_t *e) {
     if (seg) {
         // Tangled in its own briar: open, staggered, the tail side withers.
         e->state = ST_SNAG;
-        br_lunge_t = BLOOM_SNAG;
-        br_bloom = BLOOM_SNAG;
+        br_lunge_t = bloom_len(BLOOM_SNAG);
+        br_bloom = br_lunge_t;
         if (e->ai_data[1] < SNAG_STAGGER) e->ai_data[1] = SNAG_STAGGER;
         e->ai_data[7] = 16;
         wither_from(seg);
@@ -549,6 +577,15 @@ static void last_tick(entity_t *e) {
     to_unwind(e);
 }
 
+u8 br_brace;
+
+static u8 bud_ripe(void) {
+    u8 k;
+    for (k = 0; k < BR_BUDS; ++k)
+        if (br_bud_phase[k] == BR_BUD_RIPE) return 1;
+    return 0;
+}
+
 void briar_motion(entity_t *e) BANKED {
     u8 st = e->state, corner;
     if (!is_crown((u8)(e - entities))) { serpent_motion_tick(e); return; }
@@ -568,6 +605,14 @@ void briar_motion(entity_t *e) BANKED {
         else to_unwind(e);
         return;
     }
+    // A ripe bud braces the hedge: it crawls at half pace so the bud's
+    // cell stays put for its whole ripe window (at full pace the trail
+    // carried a ripe bud off in 2-4 s; #1467 playtest).
+    // Braced ticks still update the tail: its growth runs on
+    // entity_anim_counter phase, and skipping half the updates outright
+    // could miss that phase forever (the crown then waited at full growth
+    // for a tail that never filled: a 900-frame stall).
+    if (bud_ripe() && (br_brace ^= 1)) { serpent_tail_update(e); return; }
     corner = (u8)e->vy;
     serpent_motion_tick(e);
     if (st != 2) return;
@@ -602,7 +647,7 @@ u8 briar_volley(entity_t *e) BANKED {
             BOSS_SHOT_LANE, 0, BR_HIT);
         if (slot != 0xFF) entities[slot].state = 2;
     }
-    return boss_act >= ACT_WITHER ? 40 : boss_act ? 44 : 46;
+    return boss_act >= ACT_WITHER ? 48 : boss_act ? 52 : 56;
 }
 
 static void act_tick(entity_t *e) {
@@ -617,13 +662,33 @@ static void act_tick(entity_t *e) {
     if (ring_t && !--ring_t) ring_fire(e);
 }
 
+// Withered and in-flower are set by trail index, but serpent_body_draw
+// repaints only cells whose occupancy changed or that were touched. Each
+// 8 px the crown moves the trail shifts one index, so the cell that held
+// the last live segment now holds the first withered one, with no
+// occupancy change: repaint the boundary cells on every shift, or a
+// withered hedge drifts back to looking live (#1467 review).
+static u8 head_x, head_y;
+
+static void hedge_shift(void) {
+    if (serpent_tail_x[0] == head_x && serpent_tail_y[0] == head_y) return;
+    head_x = serpent_tail_x[0];
+    head_y = serpent_tail_y[0];
+    if (br_wither < serpent_tail_visible) touch_seg(br_wither);
+    if (br_rose && br_rose <= serpent_tail_visible) touch_seg(br_rose);
+}
+
 void briar_tick(entity_t *e) BANKED {
     u8 j = (u8)(e - entities);
     if (!is_crown(j)) return;
     if (!br_ready) setup(e);
     if (br_clank_cool) br_clank_cool--;
-    if (br_bloom) br_bloom--;
+    // An act change freezes the crown (boss_phase.c x_pad) while its open
+    // window would run on: hold the window too, or a snag or prune spent
+    // it frozen in place (#1467 review).
+    if (br_bloom && !e->x_pad) br_bloom--;
     act_tick(e);
+    hedge_shift();
     // Buds come once the hedge is long enough to carry them (growth 2),
     // until Act IV.
     if (serpent_tail_visible > BUD_FIRST && boss_act < ACT_WITHER) bud_spawn();
@@ -648,12 +713,15 @@ u8 briar_bud_shot(u8 tx, u8 ty) BANKED {
             return 1;
         }
         fx_spawn(SPR_FX_IMPACT, 6, (i16)(tx << 3), (i16)(ty << 3), 8);
-        if (++br_bud_hits[k] < BUD_HITS) { sfx_play(SFX_TICK); return 1; }
+        if (++br_bud_hits[k] < (RUN_IS_EASY() ? BUD_HITS_E : BUD_HITS)) {
+            sfx_play(SFX_TICK);
+            return 1;
+        }
         // Popped: the hedge withers from here and the crown blooms.
         seg = br_bud_seg[k];
         bud_clear(k);
         wither_from(seg);
-        br_bloom = BLOOM_PRUNE;
+        br_bloom = bloom_len(BLOOM_PRUNE);
         sfx_play(SFX_WEAK);
         return 1;
     }
