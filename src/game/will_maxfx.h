@@ -23,6 +23,9 @@
 // never take a hit with them.
 #define WILL_MAXFX_OAM_LO 32
 #define WILL_MAXFX_OAM_N  4
+/* The art's OBJ cells as will_maxfx_draw copies them to WILL_MAXFX_OAM_LO
+   (#1357: oam_cap tells whether the art was drawn last). */
+extern u8 will_maxfx_oam[WILL_MAXFX_OAM_N * 4];
 #define WILL_MAXFX_TILE   200
 
 // Lifetimes in combat ticks.

@@ -1,6 +1,7 @@
 #pragma bank 15
 #include <stddef.h>
 #include "game/boss_projectile.h"
+#include "game/hexa_boss.h"
 #include "game/projectile.h"
 #include "game/procgen.h"
 #include "game/room.h"
@@ -446,6 +447,10 @@ static u8 edges_c(entity_t *e) {
     i16 x = e->x, y = e->y;
     if (x < 8 || y < 8 || x + width > room_world_width - 8
         || y + height > room_world_height - 8) return 1;
+    // #1300 step 4: Hexa's 31x31 sanctum is floor inside its border, so a
+    // shot there needs no tile scan; off the 20x17 grid each cell of it was
+    // a far call (room_tile_at_wide), a sixth of a phase-2 frame.
+    if (hexa_boss_active) return 0;
     return blocked((u8)x, (u8)y, hitbox);
 }
 

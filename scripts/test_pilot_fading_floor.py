@@ -30,7 +30,14 @@ steps off one under its feet (fading_escape). Three arms:
   live     on this ROM, qa_sweep's pilot plays each task and, on the first
            beat a fading-floor room's plates appear (event phase 1), the
            hero is put with its feet centre on the sweep's fatal panel. It
-           must see the drop (phase 4) and not die. The pilot acts per
+           must see the drop (phase 4) and not die from the plant to
+           FALL_WINDOW frames after the drop; the run stops there (#1485).
+           A death later on the route is not the panel's: on #1454's merge
+           the entry task died ~2,300 frames after a clean drop, at 2 HP.
+           A start phase whose route never reaches the plates (main died to
+           attrition in rooms 126/125 at phase_ticks 9 and 22) or leaves
+           the room before the drop proves nothing either way, so the arm
+           tries the next of START_PHASES and needs one proven run. The pilot acts per
            frame, so its route moves with the ROM's speed (#1166: a faster
            build took 126 -> 127 -> 128 -> 117, never 124), so the panel is
            the sweep's by index, in the first fading-floor room reached:
@@ -69,6 +76,17 @@ TASKS = (
      124, 12000, (12, 10), 1),
 )
 PHASE_PLATES, PHASE_DROPPED = 1, 4          # tick_fading
+# Frames after the drop in which a fall would land: the hero falls on the
+# drop tick and qa_sweep sees the death on the next. Ninety is ample.
+FALL_WINDOW = 90
+# phase_ticks to try, in order, until one run reaches the plates and sees the
+# drop (#1485). Over phases 0-23 the entry route failed to get there 2-3
+# times in 24, so four tries leave about 1 in 10,000 unproven.
+START_PHASES = (0, 1, 2, 3)
+
+
+class PanelJudged(Exception):
+    """Ends a sweep task once the panel window is over (the run is done)."""
 # stage_event_prepare_fading: the panel columns, one room wide / wider.
 PANEL_COLS = ((4, 7, 12, 15), (4, 12, 20, 27))
 ROOM_VIEW_W_PX = 160
@@ -103,6 +121,13 @@ def unit_arm() -> list[str]:
         fails.append("unit: escape fired with no fading floor")
     if rp.fading_escape({**obs, "x": 9 * 8, "y": 9 * 8}, walkable):
         fails.append("unit: escape fired with the feet off the plate")
+    beside = {**obs, "x": 5 * 8 - 8 + 1, "y": 10 * 8 - 12 + 2}   # feet (41, 82)
+    if not rp.onto_fading_plate(beside, rp.ACTION_LEFT):
+        fails.append("unit: a step left onto the live plate was not flagged")
+    if rp.onto_fading_plate(beside, rp.ACTION_RIGHT):
+        fails.append("unit: a step away from the plate was flagged")
+    if rp.onto_fading_plate(obs, rp.ACTION_LEFT):
+        fails.append("unit: feet already on the plate were held in place")
     floor = {**obs, "tiles": [1] * (20 * 17)}
     if rp.observation_grid(floor)[0][10 * 20 + 4] != 1:
         fails.append("unit: a panel showing plain floor was remapped")
@@ -148,8 +173,9 @@ def fixture_arm() -> tuple[list[str], list[str]]:
     return fails, notes
 
 
-def live_run(name, state, kind, room, frames, panel, col) -> dict:
-    """One sweep task with the hero put on `panel` as its room's plates appear."""
+def live_run(name, state, kind, room, frames, panel, col, phase=0) -> dict:
+    """One sweep task, `phase` frames late, with the hero put on `panel` as
+    its room's plates appear. Stops FALL_WINDOW frames after the drop."""
     import qa_sweep
     import quintra_pyboy_env as env_mod
 
@@ -160,19 +186,26 @@ def live_run(name, state, kind, room, frames, panel, col) -> dict:
 
     phase_a, pl = sym("_room_stage_event_phase"), sym("_player")
     width_a = sym("_room_world_width")
-    seen = {"planted": None, "dropped": False, "room": None}
+    seen = {"planted": None, "dropped": False, "room": None, "left": False,
+            "after_drop": 0}
     orig = env_mod.QuintraPyBoyEnv.observe
 
     def observe(self, *a, **k):
         obs = orig(self, *a, **k)
+        if seen["dropped"]:
+            seen["after_drop"] += 1
+            if seen["after_drop"] >= FALL_WINDOW:
+                raise PanelJudged
+            return obs
+        if seen["room"] is not None and obs.get("room") != seen["room"]:
+            seen["left"] = True        # walked out before the drop: unproven
+            raise PanelJudged
         if obs.get("stage_event_kind") != rp.STAGE_EVENT_FADING_FLOOR \
                 or obs.get("screen") != rp.SCREEN_ROOM:
             return obs
-        if seen["room"] is not None and obs.get("room") != seen["room"]:
-            return obs
         mem = self.pb.memory
-        phase = mem[phase_a]
-        if seen["planted"] is None and phase == PHASE_PLATES:
+        phase_now = mem[phase_a]
+        if seen["planted"] is None and phase_now == PHASE_PLATES:
             tx = (panel[0] if obs.get("room") == room
                   else PANEL_COLS[mem[width_a] > ROOM_VIEW_W_PX][col])
             x, y = tx * 8 + 4 - 8, panel[1] * 8 + 4 - 12   # feet mid-panel
@@ -182,20 +215,34 @@ def live_run(name, state, kind, room, frames, panel, col) -> dict:
             mem[pl + 11], mem[pl + 12] = y & 0xFF, y >> 8
             seen["planted"] = (x, y)
             obs = orig(self, *a, **k)
-        elif seen["planted"] is not None and phase == PHASE_DROPPED:
+        elif seen["planted"] is not None and phase_now == PHASE_DROPPED:
             seen["dropped"] = True
         return obs
 
     env_mod.QuintraPyBoyEnv.observe = observe
     try:
         task = dict(rom=str(ROM), state=str(STATES / state), kind=kind,
-                    name=f"{name}-p{panel[0]}-{panel[1]}", run_seed=None,
-                    frames=frames, shot_every=10 ** 9,
+                    name=f"{name}-p{panel[0]}-{panel[1]}-t{phase}", run_seed=None,
+                    frames=frames, shot_every=10 ** 9, phase_ticks=phase,
                     out=str(tmp_path("pilot-fading-floor")))
-        r = qa_sweep.run_task(task)
+        try:
+            r = qa_sweep.run_task(task)
+            seen["deaths"] = [e["frame"] for e in r["events"] if e["kind"] == "death"]
+        except PanelJudged:
+            seen["deaths"] = []        # stopped alive at the end of the window
     finally:
         env_mod.QuintraPyBoyEnv.observe = orig
-    seen["deaths"] = [e["frame"] for e in r["events"] if e["kind"] == "death"]
+    # A death before the window closed is the panel's: the plant, the
+    # warning, the drop or the fall. One after it cannot happen (the run
+    # stops), and one before the plant is the route's.
+    if seen["planted"] is None:
+        seen["verdict"] = "unreached"
+    elif seen["deaths"]:
+        seen["verdict"] = "fell"
+    elif seen["dropped"]:
+        seen["verdict"] = "proven"
+    else:
+        seen["verdict"] = "left" if seen["left"] else "no drop"
     return seen
 
 
@@ -205,16 +252,21 @@ def live_arm() -> tuple[list[str], list[str]]:
         if not (STATES / state).exists():
             fails.append(f"missing tmp/stage-states/{state}: run make")
             continue
-        seen = live_run(name, state, kind, room, frames, panel, col)
-        notes.append(f"live {name} (sweep: room {room} panel {panel}): put in room "
-                     f"{seen['room']} on {seen.get('panel')} at {seen['planted']}, "
-                     f"drop seen {seen['dropped']}, deaths {seen['deaths']}")
-        if seen["planted"] is None:
-            fails.append(f"live {name}: never reached a fading floor's plates (nothing proven)")
-        elif seen["deaths"]:
-            fails.append(f"live {name}: died at {seen['deaths']}")
-        elif not seen["dropped"]:
-            fails.append(f"live {name}: the drop never came (nothing proven)")
+        tried = []
+        for phase in START_PHASES:
+            seen = live_run(name, state, kind, room, frames, panel, col, phase)
+            tried.append(f"t{phase} {seen['verdict']}")
+            notes.append(f"live {name} t{phase} (sweep: room {room} panel {panel}): "
+                         f"put in room {seen['room']} on {seen.get('panel')} at "
+                         f"{seen['planted']}, drop seen {seen['dropped']}, "
+                         f"deaths {seen['deaths']}: {seen['verdict']}")
+            if seen["verdict"] in ("proven", "fell"):
+                break
+        if seen["verdict"] == "fell":
+            fails.append(f"live {name}: died on the panel at {seen['deaths']}")
+        elif seen["verdict"] != "proven":
+            fails.append(f"live {name}: no start phase reached the drop ({', '.join(tried)}): "
+                         "nothing proven")
     return fails, notes
 
 

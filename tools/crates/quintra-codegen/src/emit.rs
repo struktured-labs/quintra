@@ -744,8 +744,8 @@ fn write_stages(out: &Path, reg: &Registry) -> Result<()> {
          \n\
          #define N_STAGES {n}\n\
          \n\
-         /* [stage][floor|wall|crystal|door][color 0-3], BGR555 */\n\
-         extern const u16 stage_pal[N_STAGES][4][4];\n\
+         /* [stage][floor|wall|crystal|door][color 0-3], BGR555: see\n\
+            STAGE_PAL_INIT below; src/game/stage_pal.c owns the table. */\n\
          /* Large-boss OBJ tint per stage: [_, rim, body-dark, glow] */\n\
          extern const u16 boss_stage_pal[N_STAGES][4];\n\
          /* Cracked-wall palette — constant across stages */\n\
@@ -787,20 +787,24 @@ fn write_stages(out: &Path, reg: &Registry) -> Result<()> {
         "#define STAGE_FOLD_DEPTH_INIT {{ {} }}\n#endif\n",
         reg.stages.iter().map(|s| format!("{{ {}, {} }}", s.fold_depth[0], s.fold_depth[1]))
             .collect::<Vec<_>>().join(", ")), 1);
+    // The stage BG palettes (#1465): an initializer, not a table, for the
+    // same reason. 288 bytes of cold data had sat in bank 0 with one reader
+    // (room.c, bank 1, too full to take it); src/game/stage_pal.c holds the
+    // table in a roomy bank and copies a stage's 4x4 colours out.
+    let mut init = String::from("/* [stage][floor|wall|crystal|door][color 0-3], BGR555 */\n#define STAGE_PAL_INIT { \\\n");
+    for st in &reg.stages {
+        init.push_str(&format!("    /* {} \u{2014} {} */ \\\n    {{ \\\n", st.id, esc(st.name)));
+        for pal in [&st.floor, &st.wall, &st.crystal, &st.door] {
+            init.push_str(&format!("        {}, \\\n", emit_pal4(pal)));
+        }
+        init.push_str("    }, \\\n");
+    }
+    init.push_str("}\n");
+    let h = h.replacen("#endif\n", &format!("{init}#endif\n"), 1);
     write_if_changed(out.join("stages.h"), h).context("write stages.h")?;
 
     let mut c = String::from(HEADER_NOTE);
     c.push_str("#include \"stages.h\"\n\n");
-
-    c.push_str(&format!("const u16 stage_pal[N_STAGES][4][4] = {{\n"));
-    for s in &reg.stages {
-        c.push_str(&format!("    /* {} — {} */\n    {{\n", s.id, esc(s.name)));
-        for pal in [&s.floor, &s.wall, &s.crystal, &s.door] {
-            c.push_str(&format!("        {},\n", emit_pal4(pal)));
-        }
-        c.push_str("    },\n");
-    }
-    c.push_str("};\n\n");
 
     c.push_str("const u16 boss_stage_pal[N_STAGES][4] = {\n");
     for s in &reg.stages {
