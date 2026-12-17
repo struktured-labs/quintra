@@ -192,6 +192,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_arena_frame_time.py
 	$(PYBOY_RUN) scripts/test_stage_scenery.py
 	$(PYBOY_RUN) scripts/test_stage_events.py
+	$(PYBOY_RUN) scripts/test_fading_floor_monster.py
 	$(PYBOY_RUN) scripts/test_procgen_variety.py
 	$(PYBOY_RUN) scripts/test_stage_entry_pacing.py
 	uv run --quiet --with pyboy python scripts/test_music.py
