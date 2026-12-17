@@ -248,7 +248,8 @@ def apply_typical_build(pyboy: PyBoy, player: int, stage: int) -> None:
     pyboy.memory[player + 3] = pyboy.memory[player + 4] = int(row["mp"])
 
 
-def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> None:
+def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int,
+                            arrival: bool = False) -> None:
     """Model the guaranteed build curve earned before this stage.
 
     A real boss gives one of three class-attuned combat relics.  The fixed
@@ -259,6 +260,14 @@ def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> N
     stage, i.e. after 2, 5 and 8 cleared stages, as run_init.c's stage warp
     models it.  Passive relics coalesce in the Pack, one slot per id, in
     pickup order (relic, then heart), as apply_item_effects() stores them.
+
+    ``arrival`` (#1494) is the hero walking out of the last cleared stage's
+    arena into the Riftwild. That Colossus's relic is in hand (a player picks
+    it up), but a heart due at this stage count is the region's vault heart,
+    which waits in this very Riftwild: the hero has not found it yet. Granting
+    it on arrival put the stage-2 Riftwild state at 10/10 where a real
+    post-Briar hero holds 8, and its sweep column read 0 deaths of 15 while
+    15 of 30 post-Briar runs died there.
     """
     rewards = (22, 27, 29)
     # Max-Will mastery (spec 2026-11-21 §2): a typical run's cumulative
@@ -280,7 +289,7 @@ def apply_prior_progression(pyboy: PyBoy, rs: int, player: int, stage: int) -> N
     pack = []
     for i in range(stage):
         item = rewards[i % len(rewards)]
-        heart = i in (1, 4, 7)
+        heart = i in (1, 4, 7) and not (arrival and i == stage - 1)
         for held in (item, IRON_HEART) if heart else (item,):
             if held not in pack:
                 pack.append(held)
@@ -713,7 +722,8 @@ BOOT_STAGE_CLOCK = 181
 
 
 def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
-                  difficulty: str, class_id: int) -> tuple[PyBoy, io.BytesIO, int]:
+                  difficulty: str, class_id: int,
+                  arrival: bool = False) -> tuple[PyBoy, io.BytesIO, int]:
     """Enter a qualified stage through the live cartridge's dungeon gate."""
     rs, player = addrs["_run_state"], addrs["_player"]
     entities, tilemap = addrs["_entities"], addrs["_room_tilemap"]
@@ -763,7 +773,7 @@ def boot_to_stage(rom: Path, addrs: dict[str, int], stage: int,
     pyboy.memory[rs + 21] = pyboy.memory[rs + 22] = 0
     pyboy.memory[rs + 25] = 0
     pyboy.memory[rs + 26] = 1 if difficulty == "easy" else 0
-    apply_prior_progression(pyboy, rs, player, stage)
+    apply_prior_progression(pyboy, rs, player, stage, arrival)
     apply_typical_build(pyboy, player, stage)
     for i in range(32):
         entity = entities + i * 28
@@ -1036,7 +1046,8 @@ def main() -> None:
                 # curve and bosses_beaten value earned after the requested
                 # boss; advance_to_riftwild then crosses the real old boss exit.
                 pyboy, ram, _ = boot_to_stage(
-                    args.rom, addrs, after_stage, difficulty, class_id)
+                    args.rom, addrs, after_stage, difficulty, class_id,
+                    arrival=True)
                 room = advance_to_riftwild(pyboy, addrs, after_stage)
                 suffix = "" if difficulty == "normal" else "-easy"
                 state_path = args.out / (

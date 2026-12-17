@@ -249,6 +249,7 @@ scripts/test_rift_flail.py
 scripts/test_rift_sigil.py
 scripts/test_riftwell.py
 scripts/test_riftwild_arch_ring.py
+scripts/test_riftwild_arrival.py
 scripts/test_riftwild_discovery.py
 scripts/test_riftwild_fairy_ring.py
 scripts/test_riftwild_secret_rocks.py
