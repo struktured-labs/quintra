@@ -287,7 +287,7 @@ class Cart:
 
     def shot(self, x, y):
         EN = self.tsa.EN
-        free = next(i for i in range(32) if not self.m(EN + i * 28 + 1) & 1)
+        free = next(i for i in range(31, -1, -1) if not self.m(EN + i * 28 + 1) & 1)
         e = EN + free * 28
         for k in range(28):
             self.pb.memory[e + k] = 0
