@@ -27,7 +27,9 @@ Two arms, each judged by hardware OAM (0xFE00) every frame, as the sweep was:
                       stage-4 Spider fight's 6-wide row next to them made 14
                       before #1195, but since #1505 that Colossus is the BG
                       Frost Wyrm and the pilot never casts the vortex there
-                      (nor at stages 6-9); main b30c7bfb5 reached it 71 times;
+                      (nor at stages 6-9); main b30c7bfb5 reached it 71 times,
+                      main f36e72857 43 (900 frames add none: the casts come
+                      early), so the floor is 30;
              short    stage-2 boss: the entity pass ends inside the arms
                       (entity_oam_high 34), so a hole clipped to it kept the
                       last arms, 11;
@@ -65,7 +67,7 @@ STATES = ROOT / "tmp/stage-states"
 # The vortex arm's replay: (state, run seed or None, frames, case, min builds
 # in that case). The other cases are planted (SCENES): their replays drift.
 VORTEX_SCENES = [
-    ("quintra-stage-02-boss-picsean.pyboy", None, 600, "live", 50),
+    ("quintra-stage-02-boss-picsean.pyboy", None, 600, "live", 30),
 ]
 SCENE_BUILDS = 40
 TABLEAU_FRAMES = 120

@@ -115,9 +115,12 @@ JOBS = int(os.environ.get("QUINTRA_ARENA_JOBS", "4"))
 # per-frame `core - entities` division and `% 3` went); the rest of the
 # jump is the hero's blade and shots meeting an 80x48 armoured body far
 # more often than the blinking Spider's core (Wolfkin, Vespine most).
+# The #1505 balance pass (icicle rows, a busier fight) took Sauran's worst
+# 1.067 -> 1.082 (phase 4) on main f36e72857; Wolfkin 1.220, Corvin 1.062,
+# Picsean 1.067, Vespine 1.183 stay under their pins.
 HEROES = [
     ("Wolfkin", 1.33, 1.05),
-    ("Sauran", 1.08, 1.01),
+    ("Sauran", 1.09, 1.01),
     ("Corvin", 1.09, 1.02),
     ("Picsean", 1.09, 1.02),
     ("Vespine", 1.22, 1.03),
