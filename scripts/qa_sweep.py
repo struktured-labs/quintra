@@ -87,15 +87,24 @@ KNOWN_SOLID = {0, 2, 4, 5, 6, 8, 21, 22, 24, 25, 26, 27, 28, 29, 30, 32, 37, 38,
 # hero playing may cross as floor (#892).
 PLAYER_WAYGEAR = 44  # player.waygear_owned: bit 0 Glove, 1 Raft, 2 Hook
 
+# Pits (BGT_PIT 5) and live magma (BGT_MAGMA_GLOW 4, BGT_MAGMA_MOLTEN 6) are
+# hazards, not walls: the cart judges a fall or a burn by the feet tile
+# alone, and the pilot's WALKABLE leaves them out only so it routes round
+# them. A hero beside one with a box corner over its edge is free to move,
+# so the in_wall test reads them as floor (#1440: all six in_wall events of
+# a stage 3-8 sweep on main were a hero beside a pit).
+OPEN_HAZARD = {4, 5, 6}
+
 
 def hero_pose_open(pose_open, obs: dict, px: int, py: int, gates: set[int]) -> bool:
     """pose_open, with the gates this hero may cross read as floor, and spikes
     too: the cart walks them; only the pilot's own movement avoids them
-    (HAZARD_FLOOR, #1062), so a hero knocked onto one is not in a wall."""
+    (HAZARD_FLOOR, #1062), so a hero knocked onto one is not in a wall.
+    Pits and live magma likewise (OPEN_HAZARD, #1440)."""
     if pose_open(obs, px, py):
         return True
     from run_pyboy_checkpoints import HAZARD_FLOOR
-    passable = gates | HAZARD_FLOOR
+    passable = gates | HAZARD_FLOOR | OPEN_HAZARD
     floor = lambda ts: [1 if (t & 0x7F) in passable else t for t in ts]
     return pose_open(dict(obs, tiles=floor(obs["tiles"]),
                           world_tiles=floor(obs.get("world_tiles", []))), px, py)
