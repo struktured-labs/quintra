@@ -14,6 +14,10 @@ a shot on a withered cell lives on.
 4. While it blooms, a shot on the crown does damage; withered cells let
    shots through and never lash, and live hedge still blocks and lashes.
 5. The withered hedge regrows one segment per 16 ticks back to whole.
+6. Burn (way to win 3): a fire shot on live hedge lights it. The front
+   creeps to the crown, one segment per 8 ticks; there the crown blooms,
+   catches the burn status and loses HP, and the burnt hedge withers.
+   A plain shot lights nothing.
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize \\
        uv run --with pyboy python scripts/test_briar_crown.py
@@ -78,7 +82,12 @@ def run(pb, boss, frames, hero=(16, 64), safe=True):
         pb.tick(1, render=True, sound=False)
 
 
-def shot_at(pb, px, py):
+BURN_SEG = addr("_br_burn_seg")
+STATUS_KIND = addr("_enemy_status_kind")
+QSTATUS_BURN = 2
+
+
+def shot_at(pb, px, py, element=0):
     """A stationary player shot whose hit point is pixel (px, py)."""
     for i in range(32):
         e = EN + i * 28
@@ -96,6 +105,7 @@ def shot_at(pb, px, py):
     pb.memory[e + 13] = 2
     pb.memory[e + 14] = 1
     pb.memory[e + 16] = 60
+    pb.memory[e + 18] = element       # ai_data[1]: the shot's element bits
     pb.memory[e + 25] = 0x77
     pb.memory[e + 26] = 4
     return e
@@ -105,8 +115,8 @@ def shot_alive(pb, e):
     return pb.memory[e] == 1 and pb.memory[e + 1] & 0x01
 
 
-def fire(pb, boss, cell, frames=6):
-    e = shot_at(pb, cell[0] * 8 + 4, cell[1] * 8 + 4)
+def fire(pb, boss, cell, frames=6, element=0):
+    e = shot_at(pb, cell[0] * 8 + 4, cell[1] * 8 + 4, element)
     run(pb, boss, frames)
     alive = shot_alive(pb, e)
     pb.memory[e] = pb.memory[e + 1] = 0
@@ -215,10 +225,29 @@ def main():
     assert live(pb, dead), "a regrown cell is not live"
     tile, attr = vram_cell(pb, dead)
     assert 55 <= tile <= 63 and attr == 0x06, f"regrown cell drawn as {tile}/{attr:#x}"
+    # 6. Burn: a plain shot lights nothing; a fire shot lights segment 20.
+    j = (boss - EN) // 28
+    lit = cell_of(20)
+    assert not fire(pb, boss, lit), "live hedge let a shot through"
+    assert pb.memory[BURN_SEG] == 0, "a plain shot lit the hedge"
+    assert not fire(pb, boss, lit, element=1), "live hedge let a fire shot through"
+    assert pb.memory[BURN_SEG] in (19, 20), f"a fire shot lit {pb.memory[BURN_SEG]}, not 20"
+    hp = pb.memory[boss + 14]
+    frames = 0
+    while pb.memory[BURN_SEG] and frames < 400:
+        run(pb, boss, 1)
+        frames += 1
+    assert 150 <= frames < 400, f"the burn reached the crown in {frames} frames"
+    assert pb.memory[BLOOM] > 25, f"the burn bloomed the crown for {pb.memory[BLOOM]}"
+    assert pb.memory[STATUS_KIND + j] == QSTATUS_BURN, (
+        f"the crown caught status {pb.memory[STATUS_KIND + j]}, not burn")
+    assert pb.memory[WITHER] == 20, f"the burnt hedge withered from {pb.memory[WITHER]}"
+    run(pb, boss, 40)
+    assert pb.memory[boss + 14] < hp, "the burning crown lost no HP"
     pb.stop(save=False)
     print("[briar-crown] PASS bud swells and ripens, an unripe bud takes no count, "
           "three hits prune the hedge and bloom the crown, withered cells pass "
-          "shots and never lash, the hedge regrows")
+          "shots and never lash, the hedge regrows, a fire shot burns to the crown")
 
 
 if __name__ == "__main__":

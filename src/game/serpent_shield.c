@@ -90,6 +90,7 @@ u8 serpent_tail_blocks(entity_t *shot) BANKED {
         return 0;
     // A bud on this cell takes the shot instead (three pop a ripe one).
     if (briar_bud_shot(tx, ty)) return 1;
+    briar_burn_shot(tx, ty, shot->ai_data[1]);
     fx_spawn(SPR_FX_IMPACT, 1, (i16)cx - 4, (i16)cy - 4, 8);
     if (!serpent_tail_flash) shield_clink(shot->ai_data[2]);
     serpent_tail_flash = 6;

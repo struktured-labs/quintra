@@ -60,6 +60,11 @@
 #define POLLEN_EVERY 3
 #define POLLEN_TELL  24
 #define POLLEN_FALL  72             // marks stay while the grains fall
+// Burn (§7, way to win 3): a fire hit on live hedge lights it.
+#define BURN_STEP    8              // ticks per segment toward the crown
+#define BLOOM_BURN   40
+#define BURN_COOL    120            // after a burn arrives
+#define ELEM_FIRE    0x01
 
 u8 br_bloom;
 u8 br_bud_seg[BR_BUDS];
@@ -85,6 +90,8 @@ u8 br_pollen_t;
 u8 br_pollen_col[4];
 static u8 spin, spin_r;
 static u8 br_ready;
+u8 br_burn_seg;                     // the burn front's segment, 0 none
+static u8 burn_t, burn_from, burn_cool;
 u8 br_dead;
 static u8 dead_room, wreck_tx, wreck_ty;
 static u8 wreck_cells[68];
@@ -136,6 +143,7 @@ void briar_reset(void) BANKED {
     br_ready = 0;
     br_bloom = 0;
     br_dead = 0;
+    br_burn_seg = burn_t = burn_from = burn_cool = 0;
     br_clank_cool = 0;
     br_wither = 0xFF;
     regrow_t = 0;
@@ -335,6 +343,46 @@ static void pollen_tick(void) {
     }
     // ...and come up one a tick as the storm ends.
     if (br_pollen_t < 4) pollen_mark(br_pollen_t, 0);
+}
+
+// ---- Burn (§7): a fire hit creeps along the hedge to the crown ---------------
+
+u8 briar_burn_shot(u8 tx, u8 ty, u8 element) BANKED {
+    u8 i, lim;
+    if (!(element & ELEM_FIRE) || br_burn_seg || burn_cool) return 0;
+    lim = serpent_tail_visible;
+    if (br_wither < lim) lim = br_wither;
+    for (i = 1; i < lim && i < SERPENT_TAIL_POINTS; ++i) {
+        if ((u8)(serpent_tail_x[i] >> 3) != tx || (u8)(serpent_tail_y[i] >> 3) != ty) continue;
+        br_burn_seg = burn_from = i;
+        burn_t = BURN_STEP;
+        sfx_play(SFX_TICK);
+        return 1;
+    }
+    return 0;
+}
+
+static void burn_tick(entity_t *e) {
+    u8 seg;
+    if (burn_cool) burn_cool--;
+    seg = br_burn_seg;
+    if (!seg) return;
+    // The hedge withered under the front: it goes out.
+    if (seg >= br_wither || seg >= serpent_tail_visible) { br_burn_seg = 0; return; }
+    if (!(burn_t & 3))
+        fx_spawn(SPR_FX_MUZZLE, 4, (i16)serpent_tail_x[seg] - 4,
+            (i16)serpent_tail_y[seg] - 6, 6);
+    if (--burn_t) return;
+    burn_t = BURN_STEP;
+    if (--seg) { br_burn_seg = seg; return; }
+    // At the crown: it blooms, catches the burn, and the burnt hedge dies.
+    br_burn_seg = 0;
+    burn_cool = BURN_COOL;
+    if (br_bloom < BLOOM_BURN) br_bloom = BLOOM_BURN;
+    wither_from(burn_from);
+    status_enemy_apply((u8)(e - entities), QSTATUS_BURN, 0);
+    e->ai_data[7] = 12;
+    sfx_play(SFX_WEAK);
 }
 
 // ---- Act changes ------------------------------------------------------------
@@ -564,6 +612,7 @@ static void act_tick(entity_t *e) {
     }
     rose_tick();
     pollen_tick();
+    burn_tick(e);
     dieback_tick();
     if (ring_t && !--ring_t) ring_fire(e);
 }

@@ -59,6 +59,13 @@ void briar_upload_tiles(void) BANKED;
 // From serpent_tail_blocks (bank 17): a shot on hedge cell (tx, ty). Returns
 // 1 if a bud took it (counted if ripe), 0 if no bud is there.
 u8 briar_bud_shot(u8 tx, u8 ty) BANKED;
+// Also from serpent_tail_blocks: a shot of `element` on live hedge cell
+// (tx, ty). A fire hit lights the hedge (way to win 3, §7): the burn creeps
+// one segment per 8 ticks to the crown, which then blooms 40 ticks and
+// catches the burn status. One front at a time, 120 ticks apart. Returns 1
+// if it lit; the shot is blocked either way.
+u8 briar_burn_shot(u8 tx, u8 ty, u8 element) BANKED;
+extern u8 br_burn_seg;
 
 // The crown's motion (enemy_boss_motion.c, bank 1 case): the Storm Serpent's
 // feed, constrict and unwind (enemy_serpent.c), plus Briar's lunge, snag
