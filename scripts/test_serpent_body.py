@@ -16,6 +16,12 @@ ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get('QUINTRA_TEST_ROM', ROOT / 'rom/working/quintra.gbc'))
 
 
+def body_attr(v):
+    """A hedge cell's attr: palette 6 (a plate, or a bud from VRAM bank 1,
+    0x0E) or a withered cell's dead twigs (floor palette, bank 1: 0x08)."""
+    return v & 7 == 6 or v == 0x08
+
+
 def attrs(pb):
     # Read bank 1 directly, never writing VBK (#1276, #1307). A frame can end
     # mid-upload with VBK=1; forcing it to 0 made the game's next attribute
@@ -67,7 +73,7 @@ def main():
         report['full_body_points'] = points
         assert all(8 <= gap <= 10 for gap in gaps), ('disconnected sampled body', gaps)
         assert sum(gaps) >= 384, ('shortened route', sum(gaps))
-        cells = {i for i, v in enumerate(attrs(pb)) if v == 6}
+        cells = {i for i, v in enumerate(attrs(pb)) if body_attr(v)}
         report['full_body_cells'] = sorted(cells)
         assert len(cells) >= 38, ('full-grown body folded into an overlapping mass', len(cells))
         pb.screen.image.save(str(out / 'full-body.png'))
@@ -102,7 +108,7 @@ def main():
         assert pb.memory[a['_loop_current_screen']] == 5
         report['menu_before_settle'] = dict(
             dirty=pb.memory[a['_serpent_body_dirty']],
-            cells=[i for i,v in enumerate(attrs(pb)) if v==6])
+            cells=[i for i,v in enumerate(attrs(pb)) if body_attr(v)])
         # LCD ticks can stop between trail simulation and its VRAM upload.
         pb.memory[boss+5] = 240
         pb.tick(6)
@@ -113,15 +119,22 @@ def main():
             ty = pb.memory[a['_serpent_tail_y']+i] >> 3
             expected.update(y*32+x for y in (ty,) for x in (tx,)
                             if 0 < x < 27 and 0 < y < 16)
-        restored = {i for i, v in enumerate(attrs(pb)) if v == 6}
+        # #1467: a bud cell is the hedge palette from VRAM bank 1 (0x0E),
+        # a withered cell is dead twigs on the floor palette (0x08).
+        restored = {i for i, v in enumerate(attrs(pb)) if body_attr(v)}
         report['menu_body_cells'] = sorted(restored)
         assert restored == expected, ('menu lost moving body', sorted(expected-restored), sorted(restored-expected))
 
         pb.memory[boss+5] = 240
         pb.tick(6)
-        settled = {i for i,v in enumerate(attrs(pb)) if v == 6}
+        settled = {i for i,v in enumerate(attrs(pb)) if body_attr(v)}
         report['contour_tiles'] = []
+        cell_attrs = attrs(pb)
         for cell in sorted(settled):
+            # #1467: bud and withered cells draw their own art from VRAM
+            # bank 1 (test_briar_crown.py pins it); the plates are bank 0.
+            if cell_attrs[cell] & 0x08:
+                continue
             top, bottom = cell-32 not in settled, cell+32 not in settled
             left, right = cell-1 not in settled, cell+1 not in settled
             variant = (5 if left else 6 if right else 1) if top else (
@@ -225,7 +238,7 @@ def main():
                 break
         assert pb.memory[boss] != 2, 'lethal collision did not retire boss'
         assert pb.memory[a['_serpent_tail_active']] == 0, 'Serpent renderer retained reward slot'
-        assert not any(v == 6 for v in attrs(pb)), 'body remained after defeat'
+        assert not any(body_attr(v) for v in attrs(pb)), 'body remained after defeat'
         report['passed'] = True
         print('[serpent-body] PASS 48 segments, broad BG body, menu restore, 12 shots + head, defeat cleanup')
     finally:

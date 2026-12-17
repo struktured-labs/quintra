@@ -172,15 +172,19 @@ def main():
     max_x, _, _ = fly(pb, boss, 0, vortex, 40)
     assert max_x > WALL_X + 12, f"Tide Vortex was blocked by the plated coil (x={max_x})"
 
-    # 6. Unwinding after a storm charge: plates slack (grey), shots pass.
+    # 6. Briar Crown (#1467): the hedge never goes slack. Unwinding after a
+    # storm charge, the plates stay up (the Verdant ramp) and still block;
+    # buds and withering are its windows (test_briar_crown.py).
     settle(pb, boss, 2, 12)
-    assert bg_palette(pb, 6) == SLACK, f"slack coil palette {bg_palette(pb, 6)}"
+    assert bg_palette(pb, 6) == VERDANT, f"unwinding coil palette {bg_palette(pb, 6)}"
+    assert SLACK != VERDANT
     shot = spawn_shot(pb, 32, 64, 3)
     max_x, flash, _ = fly(pb, boss, 2, shot, 58)
-    assert max_x > WALL_X + 12, f"slack coil still blocked the shot (x={max_x} flash={flash} cells={wall_drawn(pb)} hp={pb.memory[boss+14]} st={pb.memory[boss+15]} {list(pb.memory[shot:shot+28])})"
-    pb.screen.image.save("tmp/serpent-tail-slack.png")
+    assert max_x < WALL_X + 4, f"the unwinding hedge let a shot through (x={max_x})"
+    pb.screen.image.save("tmp/serpent-tail-unwind.png")
     pb.stop(save=False)
-    print("serpent tail shield: block, deflect, hood damage, signature, vortex, slack window OK")
+    print("serpent tail shield: block, deflect, shut and open crown, signature, vortex, "
+          "plated while unwinding OK")
 
 
 if __name__ == "__main__":

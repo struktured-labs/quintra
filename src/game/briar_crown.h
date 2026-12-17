@@ -19,6 +19,40 @@
 // Ticks the crown stays open.
 extern u8 br_bloom;
 
+// Buds (§4): up to BR_BUDS knots ride the hedge at trail segments 24, 32
+// and 40. Each swells, ripens, then closes. Three hits pop a ripe one: the
+// hedge withers from that segment to the tip and the crown blooms.
+#define BR_BUDS 3
+#define BR_BUD_NONE  0
+#define BR_BUD_SWELL 1
+#define BR_BUD_RIPE  2
+#define BR_BUD_CLOSE 3
+extern u8 br_bud_seg[BR_BUDS];     // trail index (serpent_tail_x/y)
+extern u8 br_bud_phase[BR_BUDS];
+extern u8 br_bud_x[BR_BUDS];       // the cell drawn, 0xFF none
+extern u8 br_bud_y[BR_BUDS];
+// The first withered trail segment; 0xFF while the whole hedge lives.
+// Withered segments are dry twigs on the floor: no shot block, no lash.
+extern u8 br_wither;
+
+// VRAM bank-1 BG tiles (boss rooms upload their own art there, as the
+// huge Golem and Harkstone do): two bud frames, three dead-twig variants.
+#define BR_T_BUD    52              // 52 swelling, 53 ripe
+#define BR_T_DEAD   9               // 9..11
+#define BR_ATTR_BUD  (6 | 0x08)     // hedge palette, VRAM bank 1
+#define BR_ATTR_DEAD (0 | 0x08)     // floor palette, VRAM bank 1
+
+// serpent_body.c (bank 15) owns these: which drawn cells are live hedge,
+// and cells to redraw on the next draw though their occupancy is unchanged.
+extern u8 serpent_body_live[68];
+extern u8 serpent_body_touch[68];
+
+// From serpent_body_draw when the hedge art (re)loads.
+void briar_upload_tiles(void) BANKED;
+// From serpent_tail_blocks (bank 17): a shot on hedge cell (tx, ty). Returns
+// 1 if a bud took it (counted if ripe), 0 if no bud is there.
+u8 briar_bud_shot(u8 tx, u8 ty) BANKED;
+
 // Every boss tick, from boss_phase_tick (bank 15), stagger included.
 void briar_tick(entity_t *e) BANKED;
 // The arena was (re)built: the next tick sets the fight up.

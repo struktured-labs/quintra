@@ -3,6 +3,7 @@
 // Split from enemy_serpent_tail.c, whose bank has no room left. Pinned to
 // bank 17 (the roomy art bank) so autobanking does not squeeze bank 7.
 
+#include "game/briar_crown.h"
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
@@ -43,7 +44,10 @@ static const u16 tail_palettes[3][4] = {
 };
 
 void serpent_tail_shield_tick(entity_t *e) BANKED {
-    u8 mode = serpent_tail_flash ? 2 : (e->state == 2 ? 1 : 0);
+    // #1467 Briar Crown: the hedge never goes slack; buds and withering are
+    // its windows (briar_crown.c). Mode 1 (grey) is left for other uses.
+    u8 mode = serpent_tail_flash ? 2 : 0;
+    (void)e;
     if (serpent_tail_flash) serpent_tail_flash--;
     // Re-assert every 32 frames in case a room effect rewrote the slot.
     if (mode != serpent_tail_pal_mode || !(entity_anim_counter & 31)) {
@@ -60,7 +64,7 @@ u8 serpent_tail_blocks(entity_t *shot) BANKED {
     if (serpent_head_index >= MAX_ENTITIES) return 0;
     h = &entities[serpent_head_index];
     // Unwinding after a storm charge: plates slack, shots pass to the hood.
-    if (h->type != ENT_ENEMY || !(h->flags & EF_ACTIVE) || h->state == 2)
+    if (h->type != ENT_ENEMY || !(h->flags & EF_ACTIVE))
         return 0;
     // Bombs and splash bursts are area damage, not a lane the tail can
     // cover; the hookshot is a tool. Max-Will signatures (including
@@ -81,8 +85,11 @@ u8 serpent_tail_blocks(entity_t *shot) BANKED {
     tx = cx >> 3;
     ty = cy >> 3;
     if (ty >= 17) return 0;
-    if (!(serpent_body_cells[(u8)((ty << 2) + (tx >> 3))] & (u8)(1 << (tx & 7))))
+    // Only live hedge blocks: withered cells are dry twigs (#1467).
+    if (!(serpent_body_live[(u8)((ty << 2) + (tx >> 3))] & (u8)(1 << (tx & 7))))
         return 0;
+    // A bud on this cell takes the shot instead (three pop a ripe one).
+    if (briar_bud_shot(tx, ty)) return 1;
     fx_spawn(SPR_FX_IMPACT, 1, (i16)cx - 4, (i16)cy - 4, 8);
     if (!serpent_tail_flash) shield_clink(shot->ai_data[2]);
     serpent_tail_flash = 6;
