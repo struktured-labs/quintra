@@ -391,6 +391,7 @@ scripts/test_pilot_fold_star_window.py
 scripts/test_pilot_detour_contact.py
 scripts/test_pilot_reset.py
 scripts/test_pilot_dither_1186.py
+scripts/test_pilot_room_traps.py
 scripts/test_pilot_fading_floor.py
 scripts/test_pilot_room201.py
 scripts/test_pilot_stale_fold_band.py

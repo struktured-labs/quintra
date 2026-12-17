@@ -72,6 +72,8 @@ _move = {"walkable": WALKABLE}
 # seeded Normal deaths there fell from 10 to 5 of 15. A hero already standing
 # on one gets them back for that beat, so it can always step off.
 HAZARD_FLOOR = {31}
+HAZARD_FLOOR_AS = 31
+THORN_TILE = 107   # BGT_THORN == BGT_WILD_SNOW (render/tiles.h)
 # Firing lanes leave hazard floor out too. The cart's shots do cross spikes,
 # but a firing pose whose lane ran across a spike column held Vespine
 # shuttling beside the column for good (Ember room 55, seed 0xDEC13001: five
@@ -119,6 +121,11 @@ def observation_grid(obs: dict) -> tuple[list[int], int, int]:
         tiles[cy * width + cx] = HYDRA_COIL_AS
     for cx, cy in kiln_body_cells(obs, width, height):
         tiles[cy * width + cx] = KILN_BODY_AS
+    if not obs.get("world_mode"):
+        # #1495: a thorn bloom's ring borrows the Riftwild snow id, which is
+        # walkable ground only in the Riftwild. In a dungeon room it is
+        # always a thorn (trap_thorn.c): spikes to the pilot.
+        tiles = [HAZARD_FLOOR_AS if t == THORN_TILE else t for t in tiles]
     return tiles, width, height
 
 
@@ -1613,7 +1620,10 @@ def will_max_lane(obs: dict) -> int:
 # igniting.
 # A Fold Star cell (#263) hurts if any of the cartridge's five samples,
 # centre +-3 px across and +-2 px down, lands on it: 3 covers both.
-HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2}
+# #1495: a fault lane and a thorn ring come exact from the env (the cart's
+# own hit boxes in hero-centre space), so they need no margin.
+HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2,
+                 "fault": 0, "thorn": 0}
 HAZARD_WARN_FRAMES = 40
 _PAD_STEP = {0: (0, 0), ACTION_UP: (0, -1), ACTION_RIGHT: (1, 0),
              ACTION_DOWN: (0, 1), ACTION_LEFT: (-1, 0)}
