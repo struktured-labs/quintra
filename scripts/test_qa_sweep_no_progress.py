@@ -66,6 +66,25 @@ def main():
     results.append(("a kill counts", qa_sweep.progress_step(low, [star], False)))
     results.append(("a new room is not progress",
                     not qa_sweep.progress_step(low, [{"slot": 5, "hp": 1}], True)))
+    # #1487: the stage-7 golem reads 50 on its spawn frame, then 230 once the
+    # Colossus init runs. The spawn read must not become its low.
+    low = {}
+    golem = {"slot": 0, "hp": 50}
+    qa_sweep.progress_step(low, [golem], True)
+    seq = []
+    for hp in (230, 230, 228, 228, 226):
+        golem["hp"] = hp
+        seq.append(qa_sweep.progress_step(low, [golem], False))
+    results.append(("a body's spawn-frame HP is not its low: the golem's hits count",
+                    seq == [False, False, True, False, True]))
+    low = {}
+    qa_sweep.progress_step(low, [], True)
+    seq = []
+    for hp in (50, 230, 228):                          # spawns mid-room
+        golem["hp"] = hp
+        seq.append(qa_sweep.progress_step(low, [golem], False))
+    results.append(("a body that spawns mid-room settles the same way",
+                    seq == [False, False, True]))
     for label, ok in results:
         print(f"{'PASS' if ok else 'FAIL'} {label}")
     ok = all(ok for _, ok in results)
