@@ -19,6 +19,9 @@ on every flagged event), a contact sheet per task, and these detectors:
   enemy_oob     hostile outside the room/world box
   oam_overflow  more than 10 OBJs on one scanline (hardware drops the rest)
   silence       audio exactly silent 300 frames running on a play screen
+  seed_regen_blank  an lcd_blank run that started while only the --seeds
+                rewrite had left the law-lock cache cold (a rebuild no run
+                pays); kept out of blank_max
   lcd_blank     a play screen shows nothing for LCD_BLANK_FRAMES running: the
                 LCD is off (LCDC bit 7) or the frame is one flat colour. Room
                 builds blank briefly by design; a second is too long (CGB
@@ -260,6 +263,25 @@ HOLE_TILES = (0, 5)
 
 POS_STALL_FRAMES = 600
 LCD_BLANK_FRAMES = 60
+
+
+BOSSES_BEATEN_OFFSET = 11  # run_state.bosses_beaten
+
+
+def seed_forced_regen(law_seed: int, law_tag: int, run_seed: int, bosses_beaten: int,
+                      reseeded: bool) -> bool:
+    """True when only qa_sweep's --seeds rewrite left the law-lock cache cold.
+
+    law_lock_cache_hit (law_lock_gen.c) keys the gate/altar graph on
+    run_seed and on a tag of bosses_beaten + 1. A run never changes its seed
+    mid-stage, but a reseeded task does: the next room that asks for the
+    graph rebuilds it under the veil. On main 973686898 that put 58-88 black
+    frames on the stage-8 court state's first crossing (room 168) for every
+    hero and seed, against 27 with the state's own seed. A stale tag is a
+    real stage change, which pays the rebuild in play too (Riftwild ->
+    dungeon entries, #1071), so that case still counts.
+    """
+    return reseeded and law_seed != run_seed and law_tag == ((bosses_beaten + 1) & 0xFF)
 
 
 def lcd_blank(mem, screen) -> bool:
@@ -510,6 +532,11 @@ def run_task(task: dict) -> dict:
             return stall_context(*(mem[a] if a is not None else 0 for a in ctx_at))
         warp_at = sym("_pending_foyer_warp")
         reward_at = sym("_room_major_reward_pending")
+        law_at, tag_at = sym("_law_lock_seed"), sym("_law_lock_tag")
+        regen_run = False
+
+        def u32(addr):
+            return mem[addr] | mem[addr + 1] << 8 | mem[addr + 2] << 16 | mem[addr + 3] << 24
         was_holding = was_warp = 0
         while frame < task["frames"] and not halted:
             scr = mem[env.addrs["_loop_current_screen"]]
@@ -606,10 +633,17 @@ def run_task(task: dict) -> dict:
                     flagged.add("oam")
                     event(frame, "oam_overflow", f"{sm} OBJs on one line")
             if scr in PLAY and lcd_blank(mem, pb.screen):
+                if blank == 0:
+                    regen_run = law_at is not None and tag_at is not None and seed_forced_regen(
+                        u32(law_at), mem[tag_at], u32(env.addrs["_run_state"] + RUN_SEED_OFFSET),
+                        mem[env.addrs["_run_state"] + BOSSES_BEATEN_OFFSET],
+                        task.get("run_seed") is not None)
                 blank += 1
-                blank_max = max(blank_max, blank)
+                if not regen_run:
+                    blank_max = max(blank_max, blank)
                 if blank == LCD_BLANK_FRAMES:
-                    event(frame, "lcd_blank", f"{blank} blank frames room {last_room}")
+                    event(frame, "seed_regen_blank" if regen_run else "lcd_blank",
+                          f"{blank} blank frames room {last_room}")
             else:
                 blank = 0
             snd = pb.sound.ndarray
