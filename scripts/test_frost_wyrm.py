@@ -214,6 +214,37 @@ def main():
     shown = [bg(pb, 0, tx + c % W, ty + c // W) for c in THROAT_CELLS]
     assert shown == [BODY_MAP[c] for c in THROAT_CELLS], "the throat stayed open after the choke"
 
+    # 5b. The south wall is no refuge (review): a hero against it, under the
+    # jaws, is bitten (hurt() sets i-frames even when the soak rounds the
+    # bite to 0) and the head retracts rather than sticking open.
+    IC_T = addr("_wy_ic_t")
+    tx = pb.memory[WY["tx"]]
+    pb.memory[WY["open"]] = 0
+    freeze(pb, WM["WM_REAR"], 0)
+    put16(pb, PL + 9, tx * 8 + 32)
+    put16(pb, PL + 11, 112)                     # feet on row 15, the last
+    pb.memory[PL + 15] = 0
+    bitten = stuck = False
+    for _ in range(160):
+        clear_hostile_shots(pb)
+        for k in range(3):
+            pb.memory[IC_T + k] = 0             # no icicle confounds it
+        pb.memory[PLAYER_HP] = max(pb.memory[PLAYER_HP], 8)
+        if not bitten:
+            put16(pb, PL + 9, tx * 8 + 32)
+            put16(pb, PL + 11, 112)
+        pb.tick()
+        stuck |= pb.memory[WY["mode"]] == WM["WM_STUCK"] and not bitten
+        if pb.memory[PL + 15]:
+            bitten = True
+            break
+    assert bitten, "a hero against the south wall, under the jaws, was never bitten"
+    assert not stuck, "the fangs stuck in the ice above a hero against the south wall"
+    for _ in range(90):                          # let it climb back
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        pb.tick()
+
     # 6. The acts: 75% -> Act II, 50% -> Act III (the whiteout), 25% -> IV.
     floor_before = palette_word(pb, 0, 1)
     pb.memory[WY["open"]] = 0

@@ -47,7 +47,7 @@ void fight_stop_thaw(void) BANKED {
 // is an extra cost, carried like the cut. Easy and Boss Rush keep 68.
 #define EASY_SUN_GOLEM_PCT 68
 #define COLOSSUS_HIT_STAGES 9
-#define PICSEAN_FROST_PCT 85
+#define PICSEAN_FROST_PCT 60
 #define PICSEAN_MIRE_PCT 80
 #define VESPINE_KEEP_PCT 80
 #define PICSEAN_SUN_PCT 70

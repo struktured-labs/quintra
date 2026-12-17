@@ -248,13 +248,18 @@ static u8 crush(u8 bite) {
     i16 px = player.x, py = player.y;
     i16 cx[4], cy[4];
     u8 k;
-    if (!hero_in(wy_tx, wy_ty)) return 0;
-    // Only the jaws bite: the head's 32 columns (body px 24..56). The coils
-    // either side shove the hero out unhurt. A bite of the whole 80px body
-    // could not be dodged from under the head in the tell (48 px to clear).
-    // A lunge's coils still chill for 1 (#1505 balance): clear of the jaws
-    // is the quick dodge, clear of the whole column the safe one.
-    if (bite && (px + 13 < bx + 24 || px + 2 >= bx + 56)) bite = 2;
+    // The fangs reach the hero's whole sprite, not only the feet box: a
+    // hero against the south wall (feet at y 120, the deepest lunge's edge)
+    // was never bitten, and every bite stuck 0 px above them (review).
+    u8 fangs = bite && !(px + 13 < bx + 24 || px + 2 >= bx + 56
+                         || py + 15 < by || py >= by + bh);
+    if (!fangs && !hero_in(wy_tx, wy_ty)) return 0;
+    // Only the jaws bite: the head's 32 columns (body px 24..56). A bite of
+    // the whole 80px body could not be dodged from under the head in the
+    // tell (48 px to clear). A lunge's coils chill for 2 (#1505 balance):
+    // clear of the jaws is the quick dodge, clear of the whole column the
+    // safe one.
+    if (bite && !fangs) bite = 2;
     cx[0] = px; cy[0] = by + bh + 1;          // south first: the open floor
     cx[1] = bx - 17; cy[1] = py;
     cx[2] = bx + bw + 1; cy[2] = py;
@@ -267,7 +272,7 @@ static u8 crush(u8 bite) {
             break;
         }
     room_shake(2, 10);
-    if (bite == 1) { hurt(EASY ? 2 : 3); return 2; }
+    if (bite == 1) { hurt(3); return 2; }     // hurt() takes 1 on Easy
     if (bite == 2) hurt(2);
     return 1;                       // a shove: the coils, or no bite
 }
@@ -633,6 +638,9 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
         // (room.c): the tiles go up on the first tick.
         // Rise at a post clear of the hero (the arena door can be under one).
         u8 k;
+        // The room draw stamped the body at the centre post: take it back
+        // to floor before rising elsewhere, or it stays as a ghost (review).
+        if (hero_in(wy_tx, wy_ty)) clear_body();
         for (k = 0; k < 3 && hero_in(wy_tx, wy_ty); ++k)
             wy_tx = post_tx[(u8)(2 - k)];
         upload(wy_set);

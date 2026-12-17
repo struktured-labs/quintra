@@ -1,6 +1,6 @@
 # The Frost Wyrm: the stage-4 Colossus, rebuilt (#1505)
 
-Status: **design**. Parent #1444. Related: #1443 (tile bodies after defeat),
+Status: **built** (as-built notes below supersede the first design where they differ). Parent #1444. Related: #1443 (tile bodies after defeat),
 #579 (arena-door CONTINUE), #1481 (the ranged-hero spread), #1095 / #1030
 (the Frost Vault's per-hero shares).
 
@@ -65,15 +65,15 @@ What goes:
 - **Body:** 80x48 px of BG tiles (10x6) on the arena's north half: a head
   (32x32) on a neck, with the coil behind it. Bank-1 tiles, palettes 5 and
   6, uploaded per fight like the kiln's.
-- **The head moves; the coil does not.** The head sits on one of three
-  posts along the coil's front (west, centre, east). It moves between
-  them, and reaches south by its neck (a bite), always in whole tiles.
+- **The body slides between three posts** (west, centre, east) and
+  lunges south to bite, always in whole tiles.
 - **Weak points:** the **head**, and only while it is stuck or choking.
   The coil is armour (shots clink, as on the kiln).
-- **Contact:** the head burns cold (one half-heart, then a push out, as
-  the kiln does). The coil is a wall.
-- **Anchor:** the Colossus entity sits on the head; it is targetable
-  (`EF_ON_SCREEN`) only while the head is open.
+- **Contact:** the body is a wall. Only a lunge hurts: the jaws bite and
+  the coils beside them chill (§4); either pushes the hero clear.
+- **Anchor:** the Colossus entity sits on the head and stays
+  `EF_ON_SCREEN`; `wyrm_shut` turns every damage path away (shots, blades,
+  splash, magic, the vortex, Will MAX, the hookshot) while the head is shut.
 
 ## 4. Acts
 
@@ -83,8 +83,9 @@ What goes:
   warning, 60 on Easy; 2 damage, 1 on Easy). One mark is on the hero;
   from Act II two share the hero's row, and in Act IV all three do, so a
   row is escaped up or down. A drop every 90 ticks, 60 in Act IV.
-- **Bite:** the head rears (a 32-tick tell: it pulls up a row and its eyes
-  flash), then strikes south toward the hero's column, down to row 9.
+- **Bite:** the head rears (a 32-tick tell: its eyes flash), then strikes
+  south toward the hero's column, down to row 9. The fangs reach the
+  hero's whole sprite, so the south wall is no refuge.
   - The jaws (the middle 32 px) bite for 3. The coils beside them shove
     and chill for 2. Out of the whole 80 px column is no damage.
   - A bite that does not land buries its fangs in the ice: the head is
@@ -97,11 +98,9 @@ What goes:
     head slumps for 32 ticks (48 on Easy), and the whole head is open. This is the
     **ranged route**. The throat sits at the head's front, so it is
     reachable from anywhere in the head's column, near or far.
-- **Breath:** an unchoked inhale ends in a cone of frost down the head's
-  column, 3 tiles wide.
-  - The breath leaves **rime patches** on the floor (24x24 pools, the Ember
-    pools' system): stepping on one inflicts SLOW (the existing
-    QSTATUS_SLOW, 28 ticks), not damage. They last 6 s.
+- **Breath:** an unchoked inhale ends in a fan of frost shots from the
+  head, 5 on Normal (3 on Easy), each carrying SLOW (QSTATUS_SLOW). The
+  first design's rime-patch pools were not built.
 - Bites and icicles continue.
 
 ### Act III: whiteout (½ to ¼): the visual-stunner moment
@@ -117,19 +116,19 @@ What goes:
     force it to surface early, stunned (72 ticks, the head open).
 - Icicles keep falling; breath pauses.
 - The act ends when its HP crosses ¼: the wyrm rises back into its coil.
-  The palette restores in a 32-frame thaw.
+  The palette restores at once. Icicles fall every 120 ticks while it is
+  sunk.
 
 ### Act IV: the thaw (¼ to 0)
 - The **cracked** set: the coil splits, meltwater shows through.
-- Everything from Acts I and II, faster: breath every other cycle, a bite
-  every cycle, the inhale cut to 40 ticks, icicle rows. No Easy breath.
-- **Shatter-bite:** a bite that misses cracks the floor around the fangs
-  (a ring of rime patches) as well as sticking.
+- Everything from Acts I and II, faster: inhale and bite cycles alternate,
+  the inhale is cut to 40 ticks, and icicles fall in rows. No Easy breath.
+  (The first design's shatter-bite rime ring was not built.)
 
 ## 5. Ways to win
 
 1. **Close (Wolfkin, Sauran):** bait a bite, step aside, punish the stuck
-   head. Rime patches slow a close hero who stays in the breath's column.
+   head. The breath's SLOW shots catch a close hero who stays in its fan.
 2. **Ranged (Corvin, Picsean, Vespine):** stand in the head's column at
    range and choke every inhale. In the whiteout, shoot the gliding eyes.
 3. **Caster (all):** magic and Will reach the head only while it is open.
@@ -231,7 +230,7 @@ review fix).
 2. Art and the tile generator.
 3. Body drawing, head posts, bite and stuck, contact.
 4. Armour on every hit path; the throat choke.
-5. Acts II–IV: breath and rime patches, whiteout, thaw.
+5. Acts II–IV: breath, whiteout, thaw.
 6. Wreck.
 7. Pilots, tests (`test_frost_wyrm.py`), retired spider tests re-pinned.
 8. Balance (PyBoy, rbm-train-2), contracts, review, PR.

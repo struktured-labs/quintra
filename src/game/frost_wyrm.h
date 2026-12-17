@@ -30,7 +30,8 @@
 // (rows 12..15 free) standing low was a sanctuary: every bite missed, so the
 // head opened on schedule and the arena pilot won 149 of 150 fights in under
 // a minute. Now the dodge is at the tell: out of the 32px jaws (the coils
-// still chill for 2) or out of the whole 80px column (no damage).
+// still chill for 2) or out of the whole 80px column (no damage). The fangs
+// reach the hero's whole sprite, so the south wall is no refuge either.
 #define WYRM_BITE_TY 9
 #define WYRM_HP 255
 #define WYRM_EASY_HP_PCT 30u

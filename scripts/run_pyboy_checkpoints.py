@@ -1278,7 +1278,8 @@ def route_target(obs: dict, enemy: dict) -> dict:
 
 
 WYRM_REAR, WYRM_BITE, WYRM_INHALE, WYRM_BREATH = 2, 3, 6, 8
-WYRM_WAIT_Y = 72      # mid-room: a stuck head then leaves floor under it
+WYRM_WAIT_Y = 72
+WYRM_ARENA_H = 136      # mid-room: a stuck head then leaves floor under it
 
 
 def wyrm_action(w: dict, px: int, py: int, elapsed: int) -> int | None:
@@ -1316,6 +1317,7 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int) -> int | None:
         else:
             gy, fire = WYRM_WAIT_Y, False
             gx += -8 if elapsed % 64 < 32 else 8
+    gy = min(gy, WYRM_ARENA_H - 24)   # the south wall (mirrors the Lua clamp)
     if fire and abs(px - gx) <= 10 and py >= gy - 4 and elapsed % 2 == 0:
         return ACTION_UP | ACTION_A
     if py < gy - 2:
