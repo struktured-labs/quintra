@@ -46,7 +46,9 @@ rules, seed, scratch bytes and tile tricks.
   a prime stride. The salt list in `trap_hazards.h` keeps every hazard's
   rolls apart.
 - The site needs the whole 8x8 sweep on plain floor, off the Law altar
-  cells.
+  cells, sharing no tile with another hazard's footprint (#1439,
+  `trap_box_clear`: every wall slot's `trap_slot_box` and every Glare
+  Sentry dome; a press plate or a pendulum's swing reads as plain floor).
 - Every door, or sealed door, must be at least 4 tiles from the sweep, and
   the hero at least 3.
 - No enemy may start on the hub or the cells around it. The arm's start

@@ -14,6 +14,7 @@
 #include "audio/boss_voice.h"
 #include "core/types.h"
 #include "core/rng.h"
+#include "game/stage_pal.h"
 #include "game/boss_rush.h"
 #include "game/stage_perk.h"
 #include "render/lcd_veil.h"
@@ -320,7 +321,7 @@ static void room_clock_consume(void) {
 }
 
 // Stage themes now live in the Rust content layer (content/src/stages.rs)
-// and arrive as generated BGR555 tables: stage_pal / boss_stage_pal /
+// and arrive as generated BGR555 tables: stage_pal (stage_pal.c, #1465) / boss_stage_pal /
 // stage_pal_crack / stage_names (see src/generated/stages.h). Invalid
 // colors or a wrong stage count fail at cargo build, never here.
 
@@ -539,7 +540,8 @@ static void room_load_environment_palettes(void) {
     if (room_is_outdoor()) {
         riftwild_load_world_palettes(0);
     } else {
-        const u16 (*sp)[4] = stage_pal[room_stage()];
+        u16 sp[4][4];
+        stage_pal_get(room_stage(), sp);
         palette_bg_load(BGPAL_FLOOR,
             room_is_arena() ? boss_arena_floor_palette : sp[0]);
         palette_bg_load(BGPAL_WALL, sp[1]);
@@ -559,11 +561,12 @@ static void palette_bg_load_dimmed(u8 slot, const u16 *pal) {
 }
 
 static void room_apply_pause_palettes(u8 dim) {
-    const u16 (*sp)[4] = stage_pal[room_stage()];
+    u16 sp[4][4];
     if (room_is_outdoor()) {
         riftwild_load_world_palettes(dim);
         return;
     }
+    stage_pal_get(room_stage(), sp);
     if (dim) {
         palette_bg_load_dimmed(BGPAL_FLOOR,
             room_is_arena() ? boss_arena_floor_palette : sp[0]);
@@ -2356,6 +2359,7 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
             || room_world_height > ROOM_VIEW_H_PX);
         u8 source_world_mode = run_state.world_mode;
         u8 seamless_wide = 0;
+        u8 slide = 0;
         u8 from_boss_world = 0;
         if (player.y <= 0) {
             dir = DIR_N; tx = (u8)((player.x + 8) >> 3); ty = 0;
@@ -2564,6 +2568,20 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 if (!seamless_wide) {
                     room_bg_origin_x = room_bg_origin_y = 0;
                 }
+                // A compact step within one stage slides; a wide-to-wide
+                // seam streams. Anything else is rebuilt behind the veil:
+                // raise it now, so the hazards' placement and the rest of
+                // the build run behind black, not under the frozen room
+                // the hero just left (#1438).
+                slide = (!seamless_wide && !source_was_wide
+                    && room_world_width <= ROOM_VIEW_W_PX
+                    && room_world_height <= ROOM_VIEW_H_PX
+                    && !RUN_ROOM_IS_TOWN(run_state.room_counter)
+                    && !procgen_current_room_is_boss
+                    && room_stage() == room_stage_seen
+                    && (dir == DIR_E || dir == DIR_W
+                        || dir == DIR_S || dir == DIR_N)) ? 1 : 0;
+                if (!seamless_wide && !slide) lcd_veil_up();
                 boss_threshold_warned = 0;
                 arrival_sprite_grace = 60;
                 bark_room_change();
@@ -2600,8 +2618,11 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 // room_load_environment_palettes() below lights the plates.
                 if (puzzle_note_slide_handoff() && !room_is_outdoor()
                     && room_stage() == room_stage_seen) {
-                    palette_bg_load(BGPAL_CRYSTAL, stage_pal[room_stage_seen][2]);
-                    palette_bg_load(BGPAL_DOOR, stage_pal[room_stage_seen][3]);
+                    u16 row[4];
+                    stage_pal_get_row(room_stage_seen, 2, row);
+                    palette_bg_load(BGPAL_CRYSTAL, row);
+                    stage_pal_get_row(room_stage_seen, 3, row);
+                    palette_bg_load(BGPAL_DOOR, row);
                 }
                 if (room_encounter_kind == ENCOUNTER_HUNT)
                     play_boss_music();
@@ -2612,36 +2633,16 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 // retain the safe blanked rebuild.
                 if (seamless_wide) {
                     room_stream_wide_seam(dir);
-                } else if (!source_was_wide
-                    && room_world_width <= ROOM_VIEW_W_PX
-                    && room_world_height <= ROOM_VIEW_H_PX
-                    && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_E
-                    && !procgen_current_room_is_boss
-                    && room_stage() == room_stage_seen) {
+                } else if (slide && dir == DIR_E) {
                     OBJ_HIDE();
                     room_slide_east();
-                } else if (!source_was_wide
-                    && room_world_width <= ROOM_VIEW_W_PX
-                    && room_world_height <= ROOM_VIEW_H_PX
-                    && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_W
-                    && !procgen_current_room_is_boss
-                    && room_stage() == room_stage_seen) {
+                } else if (slide && dir == DIR_W) {
                     OBJ_HIDE();
                     room_slide_west();
-                } else if (!source_was_wide
-                    && room_world_width <= ROOM_VIEW_W_PX
-                    && room_world_height <= ROOM_VIEW_H_PX
-                    && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_S
-                    && !procgen_current_room_is_boss
-                    && room_stage() == room_stage_seen) {
+                } else if (slide && dir == DIR_S) {
                     OBJ_HIDE();
                     room_slide_south();
-                } else if (!source_was_wide
-                    && room_world_width <= ROOM_VIEW_W_PX
-                    && room_world_height <= ROOM_VIEW_H_PX
-                    && !RUN_ROOM_IS_TOWN(run_state.room_counter) && dir == DIR_N
-                    && !procgen_current_room_is_boss
-                    && room_stage() == room_stage_seen) {
+                } else if (slide && dir == DIR_N) {
                     OBJ_HIDE();
                     room_slide_north();
                 } else {

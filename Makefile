@@ -293,6 +293,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_stage_states.py
 	$(PYBOY_RUN) scripts/test_colossus_checkpoint.py
 	$(PYBOY_RUN) scripts/test_balance_hit_source.py
+	$(PYBOY_RUN) scripts/test_balance_hit_labels.py
 	$(PYBOY_RUN) scripts/test_balance_status_names.py
 	$(PYBOY_RUN) scripts/test_fold_star_unpin.py
 	$(PYBOY_RUN) scripts/test_sram_compat.py
@@ -580,6 +581,7 @@ check-balance-bot:
 	@$(LUAC) -v 2>&1 | grep -q 'Lua 5\.[34]' || { \
 	  echo "check-balance-bot: $(LUAC) is not Lua 5.3+; install lua5.4 (mGBA's Lua)" >&2; exit 1; }
 	@$(LUAC) -p scripts/quintra_balance_bot.lua
+	python3 scripts/test_balance_arena_caps.py
 
 balance: all check-balance-bot
 	QUINTRA_BALANCE_MIN_SHOP_RUNS=2 \
