@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from test_boss_identity import authored_fight
+from quintra_briar import keep_open  # noqa: E402
 from quintra_vram import vram
 from make_stage_states import (boot_to_stage, advance_to_sanctuary, advance_to_boss,
                                symbol_addresses, select_rom_topology, put16)
@@ -200,6 +201,8 @@ def main():
             assert hp == (9 if offset == 7 else 10), ('body-edge collision', offset, hp)
 
         # Resolve a real lethal collision, including reward-slot reuse.
+        # Briar Crown's crown is shut unless it blooms (#1467): hold it open.
+        keep_open(pb)
         pb.memory[boss+14] = 1
         pb.memory[boss+5] = 40
         shot = slots[0]

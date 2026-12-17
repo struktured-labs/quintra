@@ -86,10 +86,10 @@ the fast, readable detail.
 
 - **Name:** `BRIAR CROWN` everywhere the Serpent is named: `lore_text.c`,
   `rush_card.c`, `boss_rush.c` ("BRIAR"), and both `dialog.c` hints.
-- **Card:** "COIL OF THE ROOTS / ROOTS FED IT RAIN / NOW IT WEARS THE STORM".
-  The first two lines stay.
-- **Hints (`dialog.c`):** "ROOTS REMEMBER FIVE / SPARKS BEFORE KINGS / THE
-  CROWN STAYS SHUT" and "THE BRIAR FEEDS / ^1PRUNE ITS BUDS / ^3SNAG^0 THE
+- **Card:** "COIL OF THE ROOTS / ROOTS FED IT RAIN / IT WEARS THE STORM".
+  The first two lines stay. Card and hint lines fit 19 characters.
+- **Hints (`dialog.c`):** "ROOTS REMEMBER FIVE / SPARKS BEFORE KINGS / A
+  CROWN WAITS SHUT" and "THE BRIAR FEEDS / ^1PRUNE^0 ITS BUDS / ^3SNAG^0 THE
   ^4CROWN".
 - **Look, cute over accurate:**
   - The crown is a fat rose-bud head with a ring of leaf-points like a crown,

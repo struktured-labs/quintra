@@ -1,6 +1,7 @@
 #pragma bank 15
 #include "game/fight_relief.h"
 #include "game/boss_phase.h"
+#include "game/briar_crown.h"
 #include "game/mire_roots.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
@@ -180,6 +181,9 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     boss_phase = boss_act = e->x_frac - 1;
     if (boss_phase && FINALE_STAGE(e)) boss_phase--;
     boss_phase_clock = e->y_frac;
+    // #1467: Briar Crown's armour and bloom run every tick, stagger included.
+    if (e->ai_data[2] == BRIAR_SKIN) briar_tick(e);
+
     // The Reaper's picture follows its timers on every tick, including the
     // stagger and Death Sweep ticks that return before its motion runs.
     if (e->ai_data[2] == 5) reaper_anim_tick(e);

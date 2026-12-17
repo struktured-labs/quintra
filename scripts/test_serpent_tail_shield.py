@@ -10,6 +10,7 @@ are written straight into free entity slots so each case is deterministic.
 from pathlib import Path
 
 from test_boss_identity import addr, enter_boss, put16, EN, PL, TM
+from quintra_briar import hold_open, hold_shut  # noqa: E402
 
 TAIL_X, TAIL_Y = addr("_serpent_tail_x"), addr("_serpent_tail_y")
 VISIBLE, DIRTY = addr("_serpent_tail_visible"), addr("_serpent_body_dirty")
@@ -139,11 +140,20 @@ def main():
     assert max_x < WALL_X + 4 and flash, f"blade passed the plated coil (x={max_x})"
     assert pb.memory[boss + 14] == hp, "a deflected blade damaged the boss"
 
-    # 3. The hood still takes damage while the plates are up.
+    # 3. Briar Crown (#1467): the shut crown turns a shot away; the same
+    # shot into the open crown (blooming) does damage.
     settle(pb, boss, 0, 10)
+    hold_shut(pb)
     shot = spawn_shot(pb, 88, HEAD_Y + 2, 3)
     fly(pb, boss, 0, shot, 30)
-    assert pb.memory[boss + 14] < hp, "the hood did not take damage"
+    assert pb.memory[boss + 14] == hp, "the shut crown took damage"
+    settle(pb, boss, 0, 10)
+    hold_open(pb)
+    shot = spawn_shot(pb, 88, HEAD_Y + 2, 3)
+    for _ in range(30):
+        hold_open(pb)
+        fly(pb, boss, 0, shot, 1)
+    assert pb.memory[boss + 14] < hp, "the open crown did not take damage"
     hp = pb.memory[boss + 14]
 
     # 4. A Will signature / Convergence chord cuts straight through.
