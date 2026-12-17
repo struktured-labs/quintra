@@ -1733,6 +1733,9 @@ def reset_pilot() -> None:
     _orbit.clear()
     _mirror_seen.clear()
     _mirror_real.clear()
+    # #1494's loot memory: a giant room from the last task must not make the
+    # next task's room an arena.
+    _loot.update(room=None, giant_room=None, giant=False, spent=0)
     pilot_puzzles.reset()
 
 
