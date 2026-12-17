@@ -18,6 +18,7 @@
 #include "game/enemy_ai.h"
 #include "generated/enemies.h"
 #include "game/golem_huge.h"
+#include "game/harkstone.h"
 #include "game/hydra_huge.h"
 #include "game/player.h"
 #include "game/room.h"
@@ -96,17 +97,19 @@ void golem_huge_stamp(void) BANKED {
     }
     // #1467: Briar Crown's wreck is redrawn the same way.
     briar_wreck_stamp();
+    // golem_huge_find tags its answer (skin | 0x80): Harkstone is skin 0.
     i = golem_huge_find();
     if (i) {
         gh_statue = GH_STATUE_UP;
         gh_statue_room = run_state.room_counter;
-        gh_statue_skin = i;
+        gh_statue_skin = (u8)(i & 0x7F);
     } else if (gh_statue != GH_STATUE_UP
                || gh_statue_room != run_state.room_counter) {
         gh_statue = 0;
         return;
     }
     if (gh_statue_skin == HYDRA_SKIN) { hydra_huge_stamp(); return; }
+    if (gh_statue_skin == HARK_SKIN) { harkstone_stamp(); return; }
     gh_box_x = GH_X0;
     gh_box_y = GH_Y0;
     gh_box_w = GH_W;
@@ -136,10 +139,11 @@ u8 golem_huge_find(void) BANKED {
     for (i = 0; i < MAX_ENTITIES; ++i, ++e)
         if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
             && e->ai_data[0] == ENEMY_STONE_SENTINEL && (e->ai_data[3] & 1)
-            && (e->ai_data[2] == GOLEM_SKIN || e->ai_data[2] == HYDRA_SKIN))
-            return e->ai_data[2];
+            && HUGE_BG_SKIN(e->ai_data[2]))
+            return (u8)(e->ai_data[2] | 0x80);
     return 0;
 }
+
 
 // Step v toward target by at most s.
 static u8 toward(u8 v, u8 target, u8 s) {
