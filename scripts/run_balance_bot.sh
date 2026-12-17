@@ -87,6 +87,10 @@ WY_EYE_Y=$(awk '/DEF _wy_eye_y / {print $3}' "$NOI")
 WY_IC_X=$(awk '/DEF _wy_ic_x / {print $3}' "$NOI")
 WY_IC_Y=$(awk '/DEF _wy_ic_y / {print $3}' "$NOI")
 WY_IC_T=$(awk '/DEF _wy_ic_t / {print $3}' "$NOI")
+HK_WELL=$(awk '/DEF _hk_well / {print $3}' "$NOI")
+HK_WINDOW=$(awk '/DEF _hk_window / {print $3}' "$NOI")
+HK_BEAT=$(awk '/DEF _hk_beat / {print $3}' "$NOI")
+HK_DEAD=$(awk '/DEF _hk_dead / {print $3}' "$NOI")
 EXIT_CONFIRM=$(awk '/DEF _exit_confirm_state / {print $3}' "$NOI")
 SL_N=$(awk '/DEF _sl_n / {print $3}' "$NOI")
 SL_X=$(awk '/DEF _sl_x / {print $3}' "$NOI")
@@ -212,6 +216,8 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_WY_TX_ADDR="$WY_TX" QUINTRA_WY_TY_ADDR="$WY_TY" QUINTRA_WY_SUNK_ADDR="$WY_SUNK" \
         QUINTRA_WY_EYE_X_ADDR="$WY_EYE_X" QUINTRA_WY_EYE_Y_ADDR="$WY_EYE_Y" \
         QUINTRA_WY_IC_X_ADDR="$WY_IC_X" QUINTRA_WY_IC_Y_ADDR="$WY_IC_Y" QUINTRA_WY_IC_T_ADDR="$WY_IC_T" \
+        QUINTRA_HK_WELL_ADDR="$HK_WELL" QUINTRA_HK_WINDOW_ADDR="$HK_WINDOW" \
+        QUINTRA_HK_BEAT_ADDR="$HK_BEAT" QUINTRA_HK_DEAD_ADDR="$HK_DEAD" \
         QUINTRA_EXIT_CONFIRM_ADDR="$EXIT_CONFIRM" QUINTRA_SL_N_ADDR="$SL_N" \
         QUINTRA_SL_X_ADDR="$SL_X" QUINTRA_SL_Y_ADDR="$SL_Y" QUINTRA_SL_KIND_ADDR="$SL_KIND" \
         QUINTRA_SL_ANG_ADDR="$SL_ANG" QUINTRA_SL_SOLVED_ADDR="$SL_SOLVED" \

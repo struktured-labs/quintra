@@ -54,7 +54,7 @@ static const u8 sl_flat_art[SUN_LATTICE_FLAT_TILE_COUNT * 16] = {
     0x3E, 0x00, 0x3A, 0x1C, 0x3A, 0x1C, 0x3A, 0x1C, 0x3A, 0x1C, 0x3A, 0x1C, 0x3A, 0x1C, 0x3E, 0x00,
 };
 
-static u8 old_h[SL_BITS];
+#define old_h sl_overlay(SL_OVERLAY_OLD_H)   // #1499, see sun_lattice.h
 static u8 old_v[SL_BITS];
 static u8 sl_deb[SL_MAX_FIX];
 static u8 sl_dwell;
