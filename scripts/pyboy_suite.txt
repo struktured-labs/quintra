@@ -86,6 +86,7 @@ scripts/test_colossus_card_barks.py
 scripts/test_bark_door.py
 scripts/test_colossus_checkpoint.py
 scripts/test_balance_hit_source.py
+scripts/test_balance_hit_labels.py
 scripts/test_late_hit_floor.py
 scripts/test_balance_status_names.py
 scripts/test_confusion_fx.py
@@ -375,6 +376,7 @@ scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
 scripts/test_qa_sweep_tone.py
 scripts/test_qa_sweep_in_wall_pit.py
+scripts/test_qa_sweep_enemy_hover_hole.py
 scripts/test_court_frame_time.py
 scripts/test_riftwild_frame_time.py
 scripts/test_void_lord_blink_visible.py

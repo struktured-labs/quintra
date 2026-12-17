@@ -27,15 +27,20 @@ before the room exists, exactly as the ROM fixture tests do; the fight itself
 is input-only.
 
 ``attacker`` is the nearest hostile body or shot at the hit, a guess. Hit
-rows also carry the exact source (#710): ``source`` is ``body`` or ``shot``
-when the hit went through the combat loop's hostile-contact path, read by a
-PyBoy hook on ``status_hostile_damage_taken(idx)`` (its only caller is that
-loop, for every hostile body and enemy projectile); ``hazard`` when a spike
-tile or a fading-floor fall took it (a hook on ``room_stumble_off_hazard``,
-or standing on spikes for the fatal spike, which skips the stumble);
-and ``other`` for HP lost any other way (beams, boss specials, drains).
-``source_kind`` is the enemy id of the body, or of the shot's owner (empty
-when unknown or for a hazard).
+rows also carry the exact source (#710, #1453), read by PyBoy hooks on every
+C line that writes the hero's HP (``damage_sites``): ``body`` or ``shot``
+when the combat loop's hostile-contact path took it (named by the hook on
+``status_hostile_damage_taken(idx)``), else the hazard or special whose
+code wrote it: ``spikes``, ``pit``, ``fault``, ``press``, ``pendulum``,
+``magma``, ``wheel``, ``thorn``, ``sink``, ``fading_floor``,
+``fold_bloom``, ``fold_laser``, ``caster_bolt``, ``reaper_mortal``,
+``rune_penalty``, ``leech``, ``leybeam``, ``fuse_blast``, ``cinder_fire``,
+``serpent_bite``, ``serpent_tail``, ``boss_volley``, ``boss_link``,
+``boss_phase``, ``colossus_signature``, ``rime_jagger`` (see
+DAMAGE_LABELS). A write whose hook ran late in one emulator tick and whose
+store landed in the next keeps its source. ``other`` is left for HP spent on
+purpose (a shrine, a pact). ``source_kind`` is the enemy id of the body, or
+of the shot's owner (empty when unknown or for a hazard).
 """
 from __future__ import annotations
 
@@ -70,8 +75,189 @@ EVENT_FIELDS = ("skill,seed,hero,stage,difficulty,room_id,fixture,frame,event,ki
                 "status_age,source,source_kind").split(",")
 
 
-def hook_hit_sources(pb, syms: dict[str, int], ent: int) -> list[tuple[str, str]]:
-    """Record the exact source of every combat-loop hit on the hero (#710).
+# The label an HP loss gets, by the module and function whose code wrote it
+# (#1453). combat_resolve's writes are the combat loop's body/shot hits,
+# named by the status_hostile_damage_taken record (#710); room_tick's are
+# spikes (and, on Easy only, a fading-floor fall).
+DAMAGE_LABELS = {
+    "boss_link": {"hurt": "boss_link"},
+    "boss_phase": {"hurt": "boss_phase"},
+    "caster_ai": {"hurt_hero": "caster_bolt"},
+    "colossus_signature": {"signature_hurt": "colossus_signature"},
+    "combat": {"combat_resolve": "contact"},
+    "enemy_ai": {"leech_tick": "leech"},
+    "enemy_boss_volley": {"boss_volley_tick": "boss_volley"},
+    "enemy_cinder": {"cinder_hurt_player": "cinder_fire"},
+    "enemy_new_ai": {"fuse_hurt_at": "fuse_blast", "leybeam_tick": "leybeam"},
+    "enemy_patrol": {"stage_reaper_mortal_hit": "reaper_mortal"},
+    "enemy_serpent": {"serpent_motion_tick": "serpent_bite"},
+    "enemy_serpent_tail": {"serpent_tail_contact": "serpent_tail"},
+    "fold_bloom": {"fold_bloom_tick": "fold_bloom"},
+    "fold_laser": {"fold_laser_tick": "fold_laser"},
+    "puzzle": {"update_sequence": "rune_penalty"},
+    "rime_room": {"rime_jagger_hazards": "rime_jagger"},
+    "room": {"room_tick": "spikes"},     # on Easy also a fading-floor fall (one line)
+    "stage_event_hazards": {"stage_event_resolve_fall": "fading_floor"},
+    "status": {"player_status_damage": "dot"},
+    "trap_fault": {"fault_hit": "fault"},
+    "trap_hazards": {"press_slam": "press", "trap_pit_fall": "pit"},
+    "trap_magma": {"tf_hurt": "floor_hazard"},     # magma, wheel or thorn
+    "trap_pendulum": {"pend_hit": "pendulum"},
+    "trap_sink": {"hurt": "sink"},
+}
+# trap_magma.h: the floor hazards share reach_queue bytes; this byte says which.
+MAGMA_COUNT_OFS, WHEEL_MARK, THORN_MARK = 667, 0x80, 0x81
+HP_WRITE = re.compile(r"(?<![\w.])player\.hp\s*(?:=(?!=)|--|\+\+|-=|\+=)|--player\.hp\b")
+
+
+def damage_sites(syms: dict[str, int], rom_byte, root: Path = ROOT) -> dict[int, str]:
+    """Banked address -> label for every C line that writes player.hp.
+
+    The hook goes on the first instruction of the line (from the module's
+    .lst), so it runs just before that line's store: the last site hook that
+    saw the old HP is the line that changed it, even inside a caller after
+    a callee returned. A module's .lst offsets are relative to its banked
+    code area, whose base is an exported label's .noi address minus its
+    .sym offset. Every write is hooked, heals too (a heal is never followed
+    by a loss it could be blamed for); a write outside DAMAGE_LABELS is
+    labelled ``other:<module>``. Every DAMAGE_LABELS function must place at
+    least one site, or this raises: a renamed or moved damage function must
+    not turn its hits into "other". ``rom_byte(addr)`` reads the loaded
+    cartridge: each site's opcode must be the one its listing shows, so an
+    obj/ that does not belong to that ROM raises instead of hooking stray
+    code."""
+    out: dict[int, str] = {}
+    missing: list[str] = []
+    codeless: list[str] = []
+    stale: list[str] = []
+    found: set[tuple[str, str]] = set()
+    for src in sorted((root / "src/game").glob("*.c")):
+        mod = src.stem
+        lines = {i + 1 for i, t in enumerate(src.read_text().splitlines())
+                 if HP_WRITE.search(t.split("//")[0])}
+        if not lines:
+            continue
+        obj = root / "obj/src/game"
+        sym, lst = obj / f"{mod}.sym", obj / f"{mod}.lst"
+        if not (sym.exists() and lst.exists()):
+            if mod in DAMAGE_LABELS:
+                missing.append(mod)
+            continue
+        # The listing's offsets are in the module's code area: a banked
+        # _CODE_<n>, else _CODE (bank 0). Its base comes from an exported
+        # label of that area, never a data label.
+        text = sym.read_text()
+        areas = dict((name, idx) for idx, name, size in re.findall(
+            r"^\s*(\d+) (_CODE(?:_\d+)?)\s+size\s+([0-9A-F]+)", text, re.M) if int(size, 16))
+        code = next((areas[k] for k in areas if k != "_CODE"), areas.get("_CODE"))
+        base = None
+        for idx, name, off in re.findall(r"^\s*(\d+) _(\w+)\s+([0-9A-F]{8}) GR\b", text, re.M):
+            if idx == code and f"_{name}" in syms:
+                base = syms[f"_{name}"] - int(off, 16)
+                break
+        if base is None:
+            missing.append(mod)
+            continue
+        fn, want = "", None
+        for row in lst.read_text().splitlines():
+            m = re.search(r"; Function (\w+)", row)
+            if m:
+                fn = m.group(1)
+                continue
+            m = re.search(rf";src/game/{mod}\.c:(\d+):", row)
+            if m:
+                if want is not None:
+                    codeless.append(f"{mod}.c:{want}")
+                want = int(m.group(1)) if int(m.group(1)) in lines else None
+                continue
+            m = re.match(r"^\s+([0-9A-F]{8}) ([0-9A-F]{2})[0-9A-Fr]*\s", row)
+            if m and want is not None:
+                label = DAMAGE_LABELS.get(mod, {}).get(fn, f"other:{mod}")
+                at = base + int(m.group(1), 16)
+                if rom_byte(at) != int(m.group(2), 16):
+                    stale.append(f"{mod}.c:{want}@{at:#x}")
+                out[at] = label
+                if fn in DAMAGE_LABELS.get(mod, {}):
+                    found.add((mod, fn))
+                want = None
+    missing += [f"{m}.{f}" for m, fns in DAMAGE_LABELS.items() for f in fns
+                if (m, f) not in found and m not in missing]
+    if missing:
+        raise RuntimeError(f"HP write sites not placed (build the ROM in this tree?): {missing}")
+    if stale:
+        raise RuntimeError(f"obj/ listings do not match the loaded ROM at {stale[:5]} "
+                           f"({len(stale)} sites): rebuild, or run the ROM this tree built")
+    if codeless:
+        # A write line with no code under its own comment (SDCC folded it
+        # into a neighbour) cannot be hooked: say so rather than miss it.
+        raise RuntimeError(f"HP write lines with no code of their own: {codeless}")
+    return out
+
+
+class HitSources(list):
+    """What took the hero's HP (#710, #1453).
+
+    As a list (the #710 API): one (``body``/``shot``, enemy id) per combat-loop
+    hit through ``status_hostile_damage_taken(idx)`` and (``hazard``, "") per
+    spike or fall the hero stumbles off, since the last ``clear()``.
+
+    ``attribute(hp_before)`` names an HP loss exactly. Every C line that
+    writes the HP is hooked (damage_sites) and logs its label with the HP it
+    saw; the HP each logged site left is what the next entry (or the HP now)
+    sees. The loss is named by the last site that lowered the HP, so a heal
+    earlier in the tick or a second, killing loss after a first is handled.
+    ``clear()`` carries the last entry into the next tick (and, if that entry
+    is the combat loop's write, the body/shot record before it), so a write
+    whose hook ran at the end of one tick and whose store landed in the next
+    is still named."""
+
+    def __init__(self, mem, hp_addr: int, magma_count: int | None):
+        super().__init__()
+        self.mem, self.hp_addr, self.magma_count = mem, hp_addr, magma_count
+        self.log: list[tuple[str, str, int]] = []
+
+    def clear(self):
+        super().clear()
+        keep = len(self.log) - 1
+        if keep > 0 and self.log[keep][0] == "contact":
+            rec = [i for i, e in enumerate(self.log[:keep]) if e[0] in ("body", "shot")]
+            if rec:
+                keep = rec[-1]
+        del self.log[:max(keep, 0)]
+
+    def enter(self, label: str, kind: str = ""):
+        if label == "floor_hazard":
+            # Read the shared mark now: a room change may reuse it later.
+            mark = self.mem[self.magma_count] if self.magma_count is not None else None
+            label = ("wheel" if mark == WHEEL_MARK else
+                     "thorn" if mark == THORN_MARK else "magma")
+        self.log.append((label, kind, self.mem[self.hp_addr]))
+
+    def attribute(self, hp_before: int) -> tuple[str, str]:
+        seq = self.log + [("<end>", "", self.mem[self.hp_addr])]
+        for i in range(len(seq) - 2, -1, -1):
+            label, kind, hp = seq[i]
+            if seq[i + 1][2] >= hp:
+                continue
+            # A site carried from an earlier tick counts only while its store
+            # is still pending: it saw the HP this tick started with.
+            if i == 0 and hp != hp_before:
+                break
+            if label in ("body", "shot"):
+                continue     # a record, not a write: the write follows it
+            if label == "contact":
+                # The combat loop's write: its body/shot record precedes it.
+                for lb, kd, _h in reversed(seq[:i]):
+                    if lb in ("body", "shot"):
+                        return lb, kd
+                return "hostile", ""
+            return label, kind
+        return "other", ""
+
+
+def hook_hit_sources(pb, syms: dict[str, int], ent: int,
+                     hp_addr: int | None = None) -> HitSources:
+    """Record the exact source of every HP loss on the hero (#710, #1453).
 
     ``status_hostile_damage_taken(u8 idx)`` is called once per hostile body
     or enemy projectile that damages the hero. It is a banked function whose
@@ -79,20 +265,26 @@ def hook_hit_sources(pb, syms: dict[str, int], ent: int) -> list[tuple[str, str]
     compiled body reads it at SP+9 after ``add sp, #-3``). The returned list
     gets (``body``/``shot``, enemy id) appended per call, and
     (``hazard``, "") per spike or fall that ``room_stumble_off_hazard`` moves
-    the hero off; the fight loop clears it every frame.
+    the hero off; the fight loop clears it every frame. With ``hp_addr`` (the
+    hero's HP byte) every line that writes the HP is hooked too and
+    ``attribute`` names each loss (see HitSources).
     """
     addr = syms["_status_hostile_damage_taken"]
-    seen: list[tuple[str, str]] = []
     mem = pb.memory
+    rq = syms.get("_reach_queue")
+    seen = HitSources(mem, hp_addr if hp_addr is not None else syms["_player"] + 2,
+                      rq + MAGMA_COUNT_OFS if rq is not None else None)
 
     def on_hit(_ctx):
         idx = mem[pb.register_file.SP + 6]
         b = ent + (idx & 31) * 28
         if mem[b] == 2:
-            seen.append(("body", str(mem[b + 17])))
+            rec = ("body", str(mem[b + 17]))
         else:
             tag = mem[b + 22]
-            seen.append(("shot", str(tag - 1) if tag and not tag & 0x80 else ""))
+            rec = ("shot", str(tag - 1) if tag and not tag & 0x80 else "")
+        seen.append(rec)
+        seen.enter(*rec)
 
     def on_hazard(_ctx):
         seen.append(("hazard", ""))
@@ -100,6 +292,10 @@ def hook_hit_sources(pb, syms: dict[str, int], ent: int) -> list[tuple[str, str]
     pb.hook_register(addr >> 16, addr & 0xFFFF, on_hit, None)
     haz = syms["_room_stumble_off_hazard"]
     pb.hook_register(haz >> 16, haz & 0xFFFF, on_hazard, None)
+    if hp_addr is not None:
+        sites = damage_sites(syms, lambda a: mem[a >> 16, a & 0xFFFF])
+        for a, label in sites.items():
+            pb.hook_register(a >> 16, a & 0xFFFF, lambda _c, lb=label: seen.enter(lb), None)
     return seen
 
 
@@ -386,7 +582,7 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
         obs = env.load_state(Path(task["dir"]) / fx["file"], require_manifest=False)
         mem = env.pb.memory
         ent = env.addrs["_entities"]
-        hit_src = hook_hit_sources(env.pb, syms, ent)
+        hit_src = hook_hit_sources(env.pb, syms, ent, hp_addr=env.addrs["_player"] + 2)
         cls = CHAMPIONS.index(fx["hero"])
         human = HumanFilter(task["skill"], task["seed"], cls)
         for _ in range(task["seed"] % 7):
@@ -573,10 +769,9 @@ def fight(task: dict) -> tuple[dict, list[dict]]:
                                 kind = (tag & 0x7F) if tag & 0x80 else carriers.get(eid, 0)
                             best, att = d, ("shot:" if mem[b] == 1 else "") + str(eid)
                             carrier = STATUS_NAMES[kind] if 0 < kind < len(STATUS_NAMES) else ""
-                    # A fatal spike ends the run without the stumble (room.c),
-                    # so a hook-less hit standing on spikes is the hazard too.
-                    src, src_kind = hit_src[-1] if hit_src else (
-                        ("hazard", "") if on_feet_tile(obs, HAZARD_TILES) else ("other", ""))
+                    # The function that took the HP, even when its write
+                    # landed a tick after it ran (#1453).
+                    src, src_kind = hit_src.attribute(last_hp)
                     h = dict(base, frame=frame, event="hit", kind="", hp=hp, hp_max=obs["hp_max"],
                              attacker=att, carrier=carrier, procced=0, replaced="",
                              source=src, source_kind=src_kind,
