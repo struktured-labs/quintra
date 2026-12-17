@@ -103,6 +103,13 @@ def unit_arm() -> list[str]:
         fails.append("unit: escape fired with no fading floor")
     if rp.fading_escape({**obs, "x": 9 * 8, "y": 9 * 8}, walkable):
         fails.append("unit: escape fired with the feet off the plate")
+    beside = {**obs, "x": 5 * 8 - 8 + 1, "y": 10 * 8 - 12 + 2}   # feet (41, 82)
+    if not rp.onto_fading_plate(beside, rp.ACTION_LEFT):
+        fails.append("unit: a step left onto the live plate was not flagged")
+    if rp.onto_fading_plate(beside, rp.ACTION_RIGHT):
+        fails.append("unit: a step away from the plate was flagged")
+    if rp.onto_fading_plate(obs, rp.ACTION_LEFT):
+        fails.append("unit: feet already on the plate were held in place")
     floor = {**obs, "tiles": [1] * (20 * 17)}
     if rp.observation_grid(floor)[0][10 * 20 + 4] != 1:
         fails.append("unit: a panel showing plain floor was remapped")

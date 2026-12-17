@@ -24,8 +24,9 @@ BOTTOM_H = WIDE_H - ROOM_H
 BGT_FLOOR, BGT_DOOR = 1, 3
 BGT_FLOOR2, BGT_FLOOR3 = 19, 20
 BGT_PILLAR, BGT_RUBBLE, BGT_SPIKES = 21, 23, 31
+# 105/106: drift lanes (trap_drift.c, #1381), walkable floor that carries.
 PASSABLE = {BGT_FLOOR, BGT_DOOR, BGT_FLOOR2, BGT_FLOOR3,
-            BGT_RUBBLE, BGT_SPIKES, 33, 34}
+            BGT_RUBBLE, BGT_SPIKES, 33, 34, 105, 106}
 
 
 def addr(name):

@@ -16,6 +16,7 @@
 // (and call death_record_now from room_start_death) to revive it.
 #ifdef QUINTRA_DEATH_CARD
 
+#include "render/solmar_art.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include <gbdk/console.h>
@@ -359,6 +360,7 @@ static void ds_card_enter(void) {
     set_bkg_data(DS_BG_BASE, DS_BG_TOTAL, ds_bg_tiles);
     VBK_REG = 0;
     tiles_load_all_class_sprites();
+    solmar_art_load();
     ds_load_hero();
     class_palette_load_obj(1, ds_class);
     palette_obj_load(2, ds_obj_fx);

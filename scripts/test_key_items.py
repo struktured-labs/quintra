@@ -26,7 +26,7 @@ KEY_FIRST = 45
 RIFT_BOMB = 40                      # a consumable tool: one slot per copy
 WARES = ((36, 18, 45, 30), (42, 19, 46, 35), (48, 20, 47, 30), (54, 21, 48, 30))
 NAMES = {45: "Boomerang", 46: "Hookshot", 47: "Morningstar", 48: "Bomb Bag"}
-PLAYER_SIZE = 52
+PLAYER_SIZE = 53                    # + Solmar's byte (#1302)
 
 
 def key_bit(item):

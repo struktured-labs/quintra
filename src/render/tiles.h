@@ -222,6 +222,11 @@
 #define BGT_WILD_HOLE     108 // solid sinkhole / broken earth
 #define BGT_WILD_MOUNTAIN 109 // solid high ridge
 #define BGT_WILD_REEDS    110 // solid wetland growth
+// Pivot-floor rails (#1378): the same ids in dungeon rooms, drawn from VRAM
+// bank 1 (no room uploads bank-1 BG 100..111 there, see BGT_SPAWN_*), so
+// they stay solid without a new collision case. trap_pivot.c uploads them.
+#define BGT_PIVOT_RAIL_H  BGT_WILD_MOUNTAIN
+#define BGT_PIVOT_RAIL_V  BGT_WILD_REEDS
 
 // Rune-sequence pitch plates. SELECT overwrites 110..121 with Compass
 // node art; puzzle_load_note_palettes restores these when play resumes.
@@ -288,6 +293,99 @@
 #define BGT_SPAWN_LIVE       124
 #define BGA_SPAWN_DORMANT    (BGPAL_FLOOR | 0x08)   // BKGF_BANK1
 #define BGA_SPAWN_LIVE       (BGPAL_DOOR | 0x08)
+// Dungeon-only pit (trap_hazards.c), drawn from VRAM bank 1 like the spawn
+// sources. Logical 5 is the half heart in bank 0, which only the HUD and
+// notices draw, never room terrain; bank-1 tile 5 belongs to the Riftwild
+// atlas alone, so tiles_load_dungeon_bg puts the hole back on every dungeon
+// room entry. One rimmed quarter: the four tiles of a 2x2 pit take X/Y
+// flips by cell parity (TRAP_PIT_ATTR). Outside room_tile_walkable, so
+// enemies, pickups and spawns treat it as solid; only the hero's own
+// collision lets the feet step onto it.
+#define BGT_PIT              HUD_HEART_HALF
+// Magma swells (trap_magma.c, #1374), drawn from VRAM bank 1 like the pit,
+// in the amber crack palette. Logical 4 and 6 are the full and empty
+// hearts in bank 0, which only the HUD and notices draw; bank-1 tiles 4 and
+// 6 belong to the Riftwild atlas alone, and trap_magma.c uploads the art on
+// entry to a room with swells and every 12 passes. 4..6 is one range with
+// the pit: only the hero may step there (room_step.c, room_collision.c),
+// and ids under BGT_FLOOR3 let shots fly over (projectile.c). A swell's
+// crust is the stage's own cracked floor, BGT_FLOOR2.
+#define BGT_MAGMA_GLOW       HUD_HEART_FULL
+#define BGT_MAGMA_MOLTEN     HUD_HEART_EMPTY
+#define BGA_MAGMA            (BGPAL_CRACK | 0x08)
+#if BGT_MAGMA_GLOW + 1 != BGT_PIT || BGT_PIT + 1 != BGT_MAGMA_MOLTEN
+#error "the hero-only floor hazards must stay one range (4..6)"
+#endif
+// Drift lanes (trap_drift.c, #1381): a horizontal and a vertical chevron
+// floor. In dungeon rooms they reuse the Riftwild's mud and sand ids, which
+// room_tile_walkable already passes for the hero and for enemies, and draw
+// from VRAM bank 1 in the crystal palette (no room uploads bank-1 BG
+// 99..111, see BGT_SPAWN_*; the Riftwild draws its mud and sand from bank 0
+// and never hosts a lane). trap_drift.c uploads the scrolling art. Shots
+// fly over them. Not in the spawn flood's table: a reward never snaps onto
+// a lane.
+#define BGT_DRIFT_H          BGT_WILD_MUD
+#define BGT_DRIFT_V          BGT_WILD_SAND
+#define BGA_DRIFT            (BGPAL_CRYSTAL | 0x08)
+#if BGT_DRIFT_H + 1 != BGT_DRIFT_V
+#error "the drift lane tiles must stay one range"
+#endif
+// Spike wheels (trap_wheel.c, #1376): an arm's spiked ball and the shadow
+// of where it lands next. Logical 26 and 27 are the Will bar's tiles in
+// bank 0, which only the window draws; their bank-1 slots belong to the
+// Riftwild atlas alone. Both are floor to everyone (room_tile_walkable), so
+// a turning arm never walls an enemy in; only the hero's feet on a ball
+// hurt. Ids above BGT_FLOOR3 still let shots fly over (projectile.c lists
+// what stops a shot).
+#define BGT_WHEEL_BALL       HUD_BAR_FULL
+#define BGT_WHEEL_SHADOW     HUD_BAR_EMPTY
+#define BGA_WHEEL            (BGPAL_CRACK | 0x08)
+#if BGT_WHEEL_BALL + 1 != BGT_WHEEL_SHADOW
+#error "the spike wheel's tiles must stay one range (26..27)"
+#endif
+// Thorn bloom (trap_thorn.c, #1383): the pod and the thorns borrow two
+// Riftwild ids that no dungeon room draws. The pod is a stump (solid to
+// everyone; no Waygear passes it) and the thorns are snow (floor to
+// everyone, so a ring hurts but never walls anyone in). Their art lives at
+// bank-1 tiles 99 and 107 in the amber crack palette, which the Riftwild
+// reloads on entry.
+#define BGT_THORN_POD        BGT_WILD_STUMP
+#define BGT_THORN            BGT_WILD_SNOW
+#define BGA_THORN            (BGPAL_CRACK | 0x08)
+
+// The Rift Sink seal (trap_sink.c, #1380): a 2x2 piece of four tiles, TL TR
+// BL BR, drawn from VRAM bank 1 in the stage's crystal palette. Logical
+// 45..48 are HUD offer icons in bank 0, which only the window draws; bank-1
+// 45..48 belong to the Hexa and huge-Colossus arenas, boss rooms that
+// upload their own art on entry, and the Rift Sink never sits in a boss
+// room. 40..54 is walkable terrain for everyone (room_tile_walkable), shots
+// fly over it (projectile.c lists no stop for it), and spawn_reach does not
+// list it as walkable, so nothing spawns on a seal. Only trap_sink_attrs
+// (tiles_area.c, while a seal is live) gives these ids their bank-1
+// attribute, so no other room's attributes change.
+#define BGT_SINK             HUD_OFFER_SURGE
+#define BGT_SINK_COUNT       4
+#define BGA_SINK             (BGPAL_CRYSTAL | 0x08)
+#if BGT_SINK < 40 || BGT_SINK + BGT_SINK_COUNT > 55
+#error "the Rift Sink seal must stay in the walkable 40..54 range"
+#endif
+
+// Floors with holes (#1379, trap_holes.c): the crumble, cracking, hatch
+// and hatch-warning quarters, each a 2x2 cell drawn from one quarter with the
+// pit's X/Y flips (TRAP_HOLE_ATTR), from VRAM bank 1 in the floor palette.
+// Logical 41..44 are HUD offer icons in bank 0, which only the window draws;
+// bank-1 41..44 belong to the Hexa and huge-Colossus arenas, boss rooms that
+// upload their own art, and a boss room never has holes. 40..54 is walkable
+// for everyone (room_tile_walkable), so a shut cell is floor to enemies too;
+// a cell never opens while an enemy stands on it. An open cell is a plain
+// BGT_PIT.
+#define BGT_CRUMBLE          HUD_OFFER_RELIC
+#define BGT_CRACKING         (BGT_CRUMBLE + 1)
+#define BGT_HATCH            (BGT_CRUMBLE + 2)
+#define BGT_HATCH_WARN       (BGT_CRUMBLE + 3)
+#if BGT_CRUMBLE < 40 || BGT_HATCH_WARN > 54
+#error "the hole quarters must stay in the walkable 40..54 range"
+#endif
 
 // CGB BG palette slot per tile kind (written to VRAM bank 1 attributes)
 #define BGPAL_FLOOR   0
@@ -586,6 +684,8 @@ void tiles_load_dungeon_bg(void) BANKED;          // dungeon tileset (replaces f
 void tiles_load_arena_floor(void) BANKED;         // calm Colossus plane + sparse inlays
 void tiles_load_standard_floor(void) BANKED;      // restore dungeon cracks after a boss
 void tiles_load_stage_scenery(u8 stage) BANKED;   // stage-local pillar/crystal/debris silhouettes
+void tiles_load_stage_look(u8 stage) BANKED;       // per-stage floor/wall/door/pot/block art (bank 44)
+void tiles_load_stage_floor(void) BANKED;         // restore this stage's floors after a boss arena
 void tiles_load_cinder_maw_medium_sprite(void) BANKED;
 void tiles_load_map_bg(void) BANKED;              // dungeon set + Compass glyphs
 void tiles_load_colossus_bg(u8 stage) BANKED;     // nine shared BG tiles, not a mural

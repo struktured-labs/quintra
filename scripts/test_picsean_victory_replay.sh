@@ -33,9 +33,8 @@ MGBA_BIN="${QUINTRA_MGBA_BIN:-mgba-headless}"
 # only; the cartridge's Easy assist, enemies, procgen, and bosses remain real.
 THREAT_POLICY="${QUINTRA_VICTORY_THREAT_POLICY:-collision}"
 FRAME_BUDGET="${QUINTRA_VICTORY_FRAME_BUDGET:-60000}"
-# Several trajectories, every one must win (#914): see the removal check in
-# test_final_sigil_controller.sh, which covers holds 0 7 17. The replay
-# proves the first hold's recorded buttons, idle hold frames included.
+# Several trajectories (#914; since #1423 a win rate, below). The replay
+# proves a winning hold's recorded buttons, idle hold frames included.
 # Hold 11 died in room 212 until #937 taught the bot to step around stage
 # 9's note crawlers on the phase plates (#927).
 # #1161: on one #1145 build hold 3 replayed room 213's phase-switch phrase
@@ -43,8 +42,31 @@ FRAME_BUDGET="${QUINTRA_VICTORY_FRAME_BUDGET:-60000}"
 # the hero (1.75 px a frame) ran onto it, a wrong note every attempt. The
 # route now keeps a frame's travel from the plates; holds 0-11 all win on
 # that build and on main.
-HOLDS="${QUINTRA_VICTORY_HOLDS:-3 11}"
-REPLAY_HOLD="${HOLDS%% *}"
+# #1412: on #1407's build holds 3 and 6 died to Void Halos in rooms 200 and
+# 204, so #1407 ran 0 11. Hold 3 stood in a wide court steering for a seam
+# its pillars block, which pre-empted the stall recovery. The bot now benches
+# a steering rule that has not moved the hero (the seam after three seconds),
+# and Picsean keeps off a Halo volley's eight rays until its shots expire.
+# Holds 0-11 win on #1397's and #1407's builds and on main, so the contract
+# asserts both Halo holds again.
+# #1423: and then #1416's cheaper pivot builds moved frame phase from room
+# 200 on and hold 6 lost to plain attrition. A named hold set flips with
+# every code-layout shift (the bot is deterministic per ROM, chaotic in frame
+# phase), so the contract asserts a win rate over holds 0-11 instead: at least
+# VICTORY_MIN_WINS of them finish all nine bosses inside the frame budget
+# (about 3% of holds lost across six recent builds: P(3+ losses in 12) is
+# about 0.5%). The replay proves the first winning hold's buttons. A hold list
+# given in QUINTRA_VICTORY_HOLDS (a repro) still needs every hold to win.
+ALL_HOLDS="0 1 2 3 4 5 6 7 8 9 10 11"
+VICTORY_MIN_WINS=10
+if [ -n "${QUINTRA_VICTORY_HOLDS:-}" ]; then
+  HOLDS="$QUINTRA_VICTORY_HOLDS"
+  read -ra HOLD_LIST <<< "$HOLDS"
+  MIN_WINS="${QUINTRA_VICTORY_MIN_WINS:-${#HOLD_LIST[@]}}"
+else
+  HOLDS="$ALL_HOLDS"
+  MIN_WINS="${QUINTRA_VICTORY_MIN_WINS:-$VICTORY_MIN_WINS}"
+fi
 
 RS=$(awk '/DEF _run_state / {print $3}' "$NOI")
 PL=$(awk '/DEF _player / {print $3}' "$NOI")
@@ -60,24 +82,44 @@ QUINTRA_MGBA_STATE="$STATE" QUINTRA_BALANCE_RESUME_STATE=1 \
   QUINTRA_BOT_EASY=1 \
   QUINTRA_BOT_THREAT_POLICY="$THREAT_POLICY" \
   QUINTRA_HOLD_TRACE_DIR="$TRACE_DIR" TMPDIR="$TMP" \
+  QUINTRA_HOLD_JOBS="${QUINTRA_HOLD_JOBS:-$(nproc)}" QUINTRA_HOLD_ALLOW_MISSING=1 \
   bash "$ROOT/scripts/balance_holds.sh" "$ROM" "$CSV" $HOLDS
 
-awk -F, -v frame_budget="$FRAME_BUDGET" '
+# One line per hold on stderr; stdout is the first winning hold, or nothing.
+# Keep the rows where CI uploads contract logs on failure.
+mkdir -p "$ROOT/tmp/balance-contracts"
+cp "$CSV" "$ROOT/tmp/balance-contracts/picsean-victory-holds.csv"
+read -ra HOLD_LIST <<< "$HOLDS"
+# A hold with no row (host timeout, crash) was reported by balance_holds.sh
+# and counts as a loss: the rate is over the holds asked for, not rows seen.
+REPLAY_HOLD=$(awk -F, -v frame_budget="$FRAME_BUDGET" -v min_wins="$MIN_WINS" \
+  -v asked="${#HOLD_LIST[@]}" '
   NR == 1 { for (i = 1; i <= NF; ++i) col[$i] = i; next }
   {
     n++
     h = $(col["hold"])
     if ($(col["victory"]) != 1 || $(col["bosses"]) != 9) {
-      printf "[picsean-victory] hold %s: controller did not finish all nine bosses (bosses %s, frames %s, death source %s room %s)\n", \
+      printf "[picsean-victory] hold %s: lost (bosses %s, frames %s, death source %s room %s)\n", \
         h, $(col["bosses"]), $(col["frames"]), $(col["death_source"]), $(col["death_room"]) > "/dev/stderr"
-      bad = 1
     } else if ($(col["frames"]) >= frame_budget) {
       printf "[picsean-victory] hold %s: frame budget exceeded\n", h > "/dev/stderr"
-      bad = 1
+    } else {
+      wins++
+      if (first == "") first = h
+      printf "[picsean-victory] hold %s: won at frame %s, min HP %s\n", \
+        h, $(col["frames"]), $(col["min_hp"]) > "/dev/stderr"
     }
   }
-  END { if (!n || bad) exit 1 }
-' "$CSV"
+  END {
+    printf "[picsean-victory] %d of %d holds won, %d wrote no row (need %d)\n", \
+      wins, asked, asked - n, min_wins > "/dev/stderr"
+    if (n && wins >= min_wins) print first
+  }
+' "$CSV")
+if [ -z "$REPLAY_HOLD" ]; then
+  echo "[picsean-victory] FAIL: fewer than $MIN_WINS of holds $HOLDS won" >&2
+  exit 1
+fi
 TRACE="$TRACE_DIR/hold-$REPLAY_HOLD.trace"
 test -s "$TRACE"
 
@@ -101,4 +143,4 @@ test -s "$RESULT"
 grep -q '^PASS ' "$RESULT"
 grep -q 'bosses=9' "$RESULT"
 grep -q 'won=1' "$RESULT"
-echo "[picsean-victory] PASS holds $HOLDS won; hold $REPLAY_HOLD replay $(cat "$RESULT")"
+echo "[picsean-victory] PASS at least $MIN_WINS of holds $HOLDS won; hold $REPLAY_HOLD replay $(cat "$RESULT")"

@@ -138,9 +138,18 @@ static const char * const rush_boss_name[RUSH_BOSSES] = {
     "DUSKHARROW", "GOLEM", "HYDRA", "THE UNNAMER", "HEXA DRAGMAR",
 };
 
-static const char * const rush_class_name[5] = {
-    "WOLFKIN", "SAURAN", "CORVIN", "PICSEAN", "VESPINE",
+// Index RUSH_HERO_SOLMAR is Solmar (#1302): the record's 3-bit hero field
+// had room for a sixth, so old records (0..4) read as before.
+#define RUSH_HERO_SOLMAR 5u
+static const char * const rush_class_name[6] = {
+    "WOLFKIN", "SAURAN", "CORVIN", "PICSEAN", "VESPINE", "SOLMAR",
 };
+
+// The run's hero for the pages and the record: Solmar, else the class.
+static u8 rush_hero(void) {
+    if (PLAYER_IS_SOLMAR) return RUSH_HERO_SOLMAR;
+    return player.class_id < 5 ? player.class_id : 0;
+}
 
 // Draft names/effects for every id the rush can grant.
 typedef struct { u8 id; const char *name; const char *what; } rush_card_t;
@@ -394,7 +403,7 @@ static void note_record(void) {
         rec.best_k = R->k;
         rec.best_time = t;
         rec.best_seed = R->seed;
-        rec.best_tag = (u8)((player.class_id < 5 ? player.class_id : 0)
+        rec.best_tag = (u8)(rush_hero()
             | (R->picked ? RUSH_TAG_PICKED : 0u)
             | (easy ? RUSH_TAG_EASY : 0u));
     }
@@ -488,7 +497,8 @@ static void render_reveal(void) {
     u8 k, row = 7;
     gotoxy(5, 1); text_write("BOSS  RUSH");
     gotoxy(1, 3); text_write("YOUR VESSEL");
-    gotoxy(13, 3); text_write(rush_class_name[player.class_id < 5 ? player.class_id : 0]);
+    gotoxy(13, 3);
+    text_write(rush_class_name[rush_hero()]);
     // The name gets its own row: "A WEAPON ASTRAL SPEAR" (and Corvin's
     // FEATHERBARB) ran past column 19 and wrapped.
     gotoxy(1, 5); text_write("A WEAPON");
@@ -554,7 +564,7 @@ static void render_results(void) {
     gotoxy(1, 13); text_write("TIME"); gotoxy(7, 13); put_time(total);
     gotoxy(1, 14); text_write("SCORE"); gotoxy(7, 14); text_u16(run_state.score);
     put_seed(1, 16);
-    gotoxy(1, 15); text_write(rush_class_name[player.class_id < 5 ? player.class_id : 0]);
+    gotoxy(1, 15); text_write(rush_class_name[rush_hero()]);
     if (R->picked) text_write(" PICKED");
     if (RUN_IS_EASY()) text_write(" EASY");
     gotoxy(1, 17); text_write("START"); gotoxy(8, 17); text_write("TITLE");
@@ -673,7 +683,8 @@ void rush_records_render(void) BANKED {
         }
         gotoxy(1, 6); text_write("TIME  "); put_time(rec.best_time);
         gotoxy(1, 8); text_write("HERO  ");
-        text_write(rush_class_name[(rec.best_tag & 7u) < 5u ? (rec.best_tag & 7u) : 0u]);
+        text_write(rush_class_name[(rec.best_tag & 7u) <= RUSH_HERO_SOLMAR
+            ? (rec.best_tag & 7u) : 0u]);
         if (rec.best_tag & (RUSH_TAG_PICKED | RUSH_TAG_EASY)) {
             gotoxy(7, 9);
             if (rec.best_tag & RUSH_TAG_PICKED) text_write("PICKED ");

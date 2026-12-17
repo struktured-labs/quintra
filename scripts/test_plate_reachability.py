@@ -31,7 +31,7 @@ BGT_DOOR = 3
 BGT_NOTE_0, BGT_NOTE_FLASH = 111, 121
 
 # Mirror room_tile_walkable() closely enough for dungeon plate courts.
-WALKABLE = {1, 3, 7, 23, 31}
+WALKABLE = {1, 3, 7, 23, 26, 27, 31}
 WALKABLE.update(range(9, 21))       # HUD digits through BGT_FLOOR3
 WALKABLE.update(range(33, 37))      # switch, portal, grass, path
 WALKABLE.update(range(BGT_NOTE_0, BGT_NOTE_FLASH + 1))
