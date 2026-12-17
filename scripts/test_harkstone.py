@@ -775,7 +775,76 @@ def resonance():
           f"a tuned pylon refracts the Lance ({drop} HP and a stagger), else the Lance hits")
 
 
+# Spells that hit a body directly through magic.c hit_body: Sauran's
+# Thunder strike and Corvin's Hex burst (Wolfkin's Moonfire is a shot, which
+# the collision armour already turns).
+SPELL_CLASSES = ((1, "Thunder"), (2, "Hex"))
+
+
+def spell_armour():
+    """#1445 review: hero spells reach the body directly (magic.c hit_body),
+    not through the shot collision that checks the armour. Tap B from below
+    the stone: a shut stone loses nothing while MP is spent, then the same
+    casts into an open core do take HP, so the spells really reach it."""
+    pb, boss = enter_boss(0, keep_open=True, authored_hp=220)
+    for _ in range(10):
+        hold_safe(pb)
+        pb.tick()
+
+    def cast(cls, frames, window):
+        spent = lost = 0
+        pb.button_press("up")                     # face the stone; put16 pins x/y
+        for f in range(frames):
+            hold_safe(pb)
+            clear_hostile_shots(pb)
+            pb.memory[PL] = cls                   # player.class_id
+            w = pb.memory[boss + 15]
+            bx, by = WELLS[w][0] * 8, WELLS[w][1] * 8
+            put16(pb, PL + 9, bx + 16)
+            put16(pb, PL + 11, by + HK * 8 + 2)
+            if pb.memory[boss + 10] > 36:
+                (breathe_next if window else guard_next)(pb)
+            pb.memory[HK_WINDOW] = window
+            pb.memory[PL + 3] = max(pb.memory[PL + 3], 9)
+            if f % 40 == 0:
+                pb.memory[PL + 4] = 9
+            if pb.memory[boss + 14] < 40:         # keep the open core alive
+                pb.memory[boss + 14] = 100
+            mp, hp = pb.memory[PL + 4], pb.memory[boss + 14]
+            if f % 40 < 4:
+                pb.button_press("b")
+            else:
+                pb.button_release("b")
+            pb.tick()
+            pb.memory[HK_WINDOW] = window
+            spent += pb.memory[PL + 4] < mp
+            lost += max(0, hp - pb.memory[boss + 14])
+        pb.button_release("b")
+        pb.button_release("up")
+        for _ in range(30):                       # let a strike in flight resolve
+            hold_safe(pb)
+            pb.memory[HK_WINDOW] = window
+            hp = pb.memory[boss + 14]
+            pb.tick()
+            lost += max(0, hp - pb.memory[boss + 14])
+        return spent, lost
+
+    report = []
+    for cls, name in SPELL_CLASSES:
+        spent, lost = cast(cls, 400, 0)
+        assert spent >= 5, f"{name}: the hero never cast ({spent} casts)"
+        assert lost == 0, f"{name} took {lost} HP off the shut stone"
+        spent_open, lost_open = cast(cls, 400, 34)
+        assert spent_open >= 5 and lost_open > 0, (
+            f"{name} on the open core: {spent_open} casts took {lost_open} HP; "
+            "the shut-stone check proves nothing if the spell never reaches it")
+        report.append(f"{name} {spent}/0 shut, {spent_open}/{lost_open} HP open")
+    pb.stop(save=False)
+    print("[harkstone] PASS spells on the shut stone take nothing: " + "; ".join(report))
+
+
 if __name__ == "__main__":
+    spell_armour()
     main()
     hearing()
     acts()
