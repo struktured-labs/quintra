@@ -43,6 +43,7 @@ static u8 idle_t;                    // the idle cycle's clock
 static u8 charge_dir;                // 0 E, 1 W, 2 S, 3 N
 static u8 clink_cool;
 static u8 dead_room;
+static u8 anchor_j;                  // the Colossus anchor's slot
 static u8 last_hp;
 static u8 hurt_flash;
 // The pack's armour counters (enemy_cinder.c), kept by the kiln's armour
@@ -588,6 +589,7 @@ static u8 soft_hits;
 static void armor(entity_t *e) {
     u8 i, dx0, dy0, dx1, dy1;
     u8 j = (u8)(e - entities);
+    soft_hits = 0;       // the pipeline's per-frame Convergence cap (#1480 review)
     door_box(&dx0, &dy0, &dx1, &dy1);
     (void)dy1;
     for (i = 0; i < MAX_ENTITIES; ++i) {
@@ -638,6 +640,7 @@ static void armor(entity_t *e) {
 void kiln_start(entity_t *e) BANKED {
     kiln_on = 1;
     kiln_dead = 0;
+    anchor_j = (u8)(e - entities);
     kset = 0;
     kiln_heat = 0;
     kiln_door = 0;
@@ -724,4 +727,29 @@ void kiln_fall(void) BANKED {
 
 void kiln_off(void) BANKED {
     kiln_on = 0;
+}
+
+// A new stage-3 fight: no wreck from an earlier one (the boss room's
+// room_counter repeats in the next run and in Boss Rush).
+void kiln_reset(void) BANKED {
+    kiln_on = 0;
+    kiln_dead = 0;
+}
+
+// The shut kiln turns the hookshot away (it calls the shot pipeline
+// directly, so armor() may not have seen it yet).
+u8 kiln_shut(u8 j) BANKED {
+    return kiln_on && j == anchor_j && !kiln_door && kiln_mode != KM_BACKDRAFT;
+}
+
+// The kiln's own cell at (x, y), if the standing kiln or its wreck covers
+// it there: a pool that expires on the body gives back brick, not floor.
+u8 kiln_cell(u8 x, u8 y, u8 *tile, u8 *attr) BANKED {
+    u8 i;
+    if (!kiln_on && !(kiln_dead && dead_room == run_state.room_counter)) return 0;
+    if (x < kiln_tx || x >= (u8)(kiln_tx + KILN_W)
+        || y < kiln_ty || y >= (u8)(kiln_ty + KILN_H)) return 0;
+    i = (u8)(((u8)(y - kiln_ty) << 3) + (u8)(x - kiln_tx));
+    *tile = cell_tile(i, attr);
+    return *tile != 0xFF;
 }

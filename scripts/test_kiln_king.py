@@ -318,6 +318,35 @@ def main():
         assert seen_heat == 4, f"Act III never reached white heat ({seen_heat})"
         assert warned >= 3, f"Act III poured {warned} warned channel pools"
         print(f"5. Act III: white heat, {warned} channel pools warned")
+        # A slag bomb at the champion's feet by the kiln's foot lands on its
+        # bottom row; when it burns out, the brick comes back, not the floor.
+        F_TX, F_TY, F_SZ = addr("_cinder_fire_tx"), addr("_cinder_fire_ty"), addr("_cinder_fire_size")
+        bx, by = box(pb)
+        feet = (bx + 30 - 8, by + 47 - 12)
+        kiln_ids = set(table("kiln_map")) | set(table("kiln_door_shut")) \
+            | set(table("kiln_smoke")) | set(table("kiln_choke"))
+        on_body = False
+        for _ in range(400):
+            run(pb, boss, 1, feet)
+            if pb.memory[MODE] != KM_IDLE:
+                force(pb, KM_IDLE, pb.memory[T])
+            tx, ty = pb.memory[TX], pb.memory[TY]
+            live = [i for i in range(8) if pb.memory[FIRE_TTL + i]]
+            for i in live:
+                fx, fy, sz = pb.memory[F_TX + i], pb.memory[F_TY + i], pb.memory[F_SZ + i]
+                if fx < tx + 8 and fx + sz > tx and fy < ty + 6 and fy + sz > ty:
+                    on_body = True
+            if on_body and not live:
+                break
+        assert on_body, "no slag bomb landed on the kiln's foot"
+        assert not any(pb.memory[FIRE_TTL + i] for i in range(8)), "the pools never burned out"
+        kmap = table("kiln_map")
+        holes = []
+        for i, (t, a) in enumerate(cells(pb)):
+            if kmap[i] != 0xFF and not (a & 0x08 and t in kiln_ids):
+                holes.append((i & 7, i >> 3, t, a))
+        assert not holes, f"a burnt-out pool left floor in the kiln's body: {holes}"
+        print("   a slag bomb on the kiln's foot burns out back to brick")
         # Act IV: the cracked set, then a charge into the east wall.
         pb.memory[boss + 14] = mx >> 2
         for _ in range(80):

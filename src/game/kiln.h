@@ -16,6 +16,7 @@
 #define KILN_H 6
 #define KILN_PAL_BODY 5
 #define KILN_PAL_GLOW 6
+#define KILN_EASY_HP_PCT 30      /* Easy keeps this share of the HP */
 
 /* kiln_mode */
 #define KM_IDLE      0
@@ -46,5 +47,8 @@ void kiln_tick(entity_t *e, u8 damage) BANKED;
 void kiln_repaint(void) BANKED;          /* after the room renderer redrew */
 void kiln_fall(void) BANKED;             /* defeated: leave the wreck */
 void kiln_off(void) BANKED;              /* room left: forget (no VRAM) */
+void kiln_reset(void) BANKED;            /* a new fight: no old wreck */
+u8 kiln_shut(u8 j) BANKED;               /* j is the anchor and the door is shut */
+u8 kiln_cell(u8 x, u8 y, u8 *tile, u8 *attr) BANKED;  /* body cell, if any */
 
 #endif

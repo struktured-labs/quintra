@@ -218,7 +218,9 @@ and keeps the doors clear.
   expect about 100–130, as the kiln's windows are rationed like Harkstone's.
 - **Soak (#661):** stage index 2's share stays 25 to start, tuned per hero
   in playtest.
-- **Easy:** HP 73% of Normal; Stoke and the backdraft open 1.5× longer;
+- **Easy:** HP 30% of Normal (as built; Harkstone's Easy share, for the
+  same reason: at full HP the mGBA Wolfkin pilot left it at 71 of 158
+  after 7,800 frames); Stoke and the backdraft open 1.5× longer;
   chimneys smoke 1.5× longer (more time to choke them); channels warn 60
   ticks; no Act IV charge.
 - **Boss Rush and the post-win descent** keep their own HP scaling; checked

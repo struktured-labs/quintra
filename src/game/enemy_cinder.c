@@ -18,6 +18,7 @@
 #include "render/tiles.h"
 #include "game/cinder_big.h"
 #include "game/kiln.h"
+#include "game/boss_rush.h"
 
 // Five independent 16x16 Kilnbacks (four sprites each, OAM 4..23) own the
 // first act; they fuse into the Kiln King (#1480, kiln.c, bank 52), a BG-tile
@@ -438,6 +439,15 @@ void cinder_pack_reset(void) BANKED {
         }
     }
     if (cinder_boss_index == 0xFF) return;
+    kiln_reset();          // a live stage-3 fight: no wreck from an earlier one
+    // Easy keeps KILN_EASY_HP_PCT of the HP, as Harkstone does: at full HP
+    // the mGBA Wolfkin pilot left the kiln at 71 of 158 after 7,800 frames.
+    // The max is latched on the first tick (enemy_ai.c), so set both.
+    if (RUN_IS_EASY() && !rush_active) {
+        entity_t *b = &entities[cinder_boss_index];
+        b->hp = (u8)((u16)b->hp * KILN_EASY_HP_PCT / 100u);
+        if (b->ai_data[6]) b->ai_data[6] = b->hp;
+    }
     for (i = 0; i < CINDER_KILNBACKS; ++i) {
         cinder_pack_x[i] = start_x[i];
         cinder_pack_y[i] = start_y[i];

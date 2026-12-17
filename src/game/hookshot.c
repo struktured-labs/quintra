@@ -13,6 +13,7 @@
 #include "game/room.h"
 #include "game/status.h"
 #include "game/briar_crown.h"
+#include "game/kiln.h"
 #include "game/sun_lattice.h"
 #include "game/will.h"
 #include "render/tiles.h"
@@ -79,6 +80,7 @@ static u8 hook_turned(const entity_t *t) {
     enemy_def_t def;
     if (boss_link_active || ENEMY_IS_CLEAR_HAZARD(t)) return 1;
     if (briar_shut((u8)(t - entities))) return 1;      // #1467: the shut crown
+    if (kiln_shut((u8)(t - entities))) return 1;       // #1480: the shut kiln
     if (eid == ENEMY_FACET_RAM || eid == ENEMY_FOLD_STAR || eid == ENEMY_HUE_MIMIC) return 1;
     if (eid >= N_ENEMIES) return 0;
     enemy_load_def(eid, &def);
