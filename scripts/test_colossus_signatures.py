@@ -8,9 +8,9 @@ from test_boss_identity import EN, NOI, PL, ROM, addr, enter_boss
 
 
 ENTITY_SIZE = 28
-EXPECTED = (3, 8, 7, 8, 8, 5, 8, 5, 8)
+EXPECTED = (3, 8, 6, 8, 8, 5, 8, 5, 8)
 NAMES = (
-    "Prism Lance", "(Briar Crown: acts)", "Furnace Breath",
+    "Prism Lance", "(Briar Crown: acts)", "Smoke Ring",
     "Web Crucifix", "Miasma Bloom", "Death Sweep",
     "Sunfall", "Threefold Deluge", "Event Horizon",
 )
@@ -86,34 +86,42 @@ def main():
                 report.append("2:Briar Crown acts, no signature")
                 continue
             if stage == 2:
-                # Ember no longer enters the shared one-shot signature
-                # dispatcher: its entire fight is a pack/Rex curriculum. Force
-                # the first Rex attack and prove Furnace Breath creates one
-                # unified wall of parallel lanes after a long warning beat. The
-                # wall parts around the 48px Rex body and the champion's own
-                # gap, so the first wall is 4..7 lanes.
-                phase = addr("_cinder_phase")
-                pattern = addr("_cinder_pattern")
-                timer = addr("_cinder_timer")
-                pb.memory[phase] = 2
-                pb.memory[pattern] = 0
-                pb.memory[timer] = 0
-                pb.memory[boss + 14] = maximum // 2
-                pb.memory[PL + 15] = 255
-                for _ in range(240):
+                # Ember is not on the shared one-shot signature dispatcher:
+                # the Kilnback pack fuses into the Kiln King (#1480), and its
+                # signature is the smoke ring. Fuse it, light the middle
+                # chimney, and prove the first puff is one six-shot ring of
+                # distinct angles (BOSS_SHOT_WAVE).
+                kiln_on, chim = addr("_kiln_on"), addr("_kiln_chim")
+                chim_t, mode = addr("_kiln_chim_t"), addr("_kiln_mode")
+                pb.memory[boss + 14] = maximum - (maximum >> 2)
+                for _ in range(600):
                     pb.memory[PL + 15] = 255
-                    if pb.memory[timer] < 36:
-                        clear_disposable(pb)
-                    snap = sync.read(lambda p: Snap(p, (timer,)))
-                    record['trace'].append([snap.memory[timer], hostile_projectiles(snap)])
-                    if snap.memory[timer] > 36 and hostile_projectiles(snap):
+                    pb.memory[PL + 2] = 16
+                    pb.tick()
+                    if pb.memory[kiln_on]:
                         break
-                shots = hostile_projectiles(snap)
-                assert 4 <= len(shots) <= expected, (
-                    f"Furnace Breath emitted {len(shots)}, expected 4..{expected}")
-                assert len(set(shots)) == 1 and shots[0][0] in (0,16) and shots[0][1] == 6, (
-                    f"Furnace Breath lost its unified vertical wall: {shots}")
-                report.append(f"3:Kilnback/Cinder Rex Furnace Breath={len(shots)}")
+                assert pb.memory[kiln_on], "the Kilnback pack never fused"
+                pb.tick(4)
+                clear_disposable(pb)
+                pb.memory[mode] = 5          # KM_CRACKED: no Stoke, no lurch
+                for k in range(3):
+                    pb.memory[chim + k] = 0
+                    pb.memory[chim_t + k] = 0
+                pb.memory[chim + 1] = 2      # KC_SMOKE
+                shots = []
+                for _ in range(60):
+                    pb.memory[PL + 15] = 255
+                    snap = sync.read(lambda p: Snap(p, (chim + 1,)))
+                    current = hostile_projectiles(snap)
+                    record['trace'].append([snap.memory[chim + 1], current])
+                    if len(current) >= expected:
+                        shots = current
+                        break
+                assert len(shots) == expected, (
+                    f"Smoke Ring emitted {len(shots)}, expected {expected}")
+                assert len({a for a, _ in shots}) == expected and all(p == 1 for _, p in shots), (
+                    f"Smoke Ring lost its ring of distinct wave shots: {shots}")
+                report.append(f"3:Kiln King Smoke Ring={len(shots)}")
                 continue
             pb.memory[boss + 14] = maximum // 2
 

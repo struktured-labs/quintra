@@ -8,12 +8,15 @@ Two nine-slot tables trim the Normal Colossus fights:
 
 test_boss_identity.py pins the HP of stages 1-3 and Frost (stage 4). This
 pins Mire Heart (stage 5, 255 -> 114) and the Reaper (stage 6, 255 -> 102),
-and the hit share of stages 1-6: 50, 27 (#951; was 50), 25 (#661) and 60, 40
+and the hit share of stages 1-6: 50, 27 (#951; was 50), 50 (#1480, the Kiln
+King; was 25 for Cinder Rex, #661) and 60, 40
 (#1354; stage 5 was 50), 42 (#786; stage 6 was 50 until #1079),
 the Sun Golem's 68 (stage 7, #943 took it to 80, #1080 to 68), and stage 8's
 full 100 as the control that a stage-7 change leaves its neighbour alone.
 
-Per hero on stage 2 (player.class_id poked before the shots): Corvin and
+On stage 3 (#1480) Sauran takes 150% of the share (75), Corvin his usual
+3/4 (37) and Vespine 75% of hers (27). Per hero on stage 2 (player.class_id poked before the
+shots): Corvin and
 Vespine keep 3/4 of the share (#815, #936), and on stage 2 only Corvin keeps
 67% and Picsean 60% of that (#957): 27, 27, 13, 16, 20. On stage 4 Picsean
 keeps 85% of the share (#1030): 60, 60, 45, 51, 45. On stage 5 Picsean
@@ -55,12 +58,14 @@ HP_PCT = {4: 114, 5: 102, 6: 230, 8: 55}       # stage index -> Normal HP (#1369
 MIRE_PCT = 80                                      # #1049, Normal Picsean
 CLASS_PCT = {0: (50, 50, 29, 50, 37),            # #1095: Corvin 80% of 37
              1: (27, 27, 13, 16, 20),            # stage index -> per class_id
+             2: (50, 75, 37, 50, 27),            # #1480: the Kiln King; Sauran 150%, Vespine 75% of 37
              3: (60, 60, 42, 51, 38),            # #1095: Corvin 95%, Vespine 85% of 45
              4: (40, 36, 30, 40 * MIRE_PCT // 100, 30),   # #1095: Sauran 90%; #1354: 40
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
              6: (120, 120, 76, 84, 90),           # #1080: Corvin 85% of 3/4, Picsean 70%; #1369: 120
              8: (100, 75, 75, 100, 75)}           # #1260: Sauran's 3/4 at the Void Lord
 EASY_CLASS_PCT = {0: {2: 29},                     # #1095: Easy takes the same share
+                  2: {1: 75, 4: 27},              # #1480
                   3: {2: 42, 4: 38},
                   4: {1: 36, 3: 40},              # #1049: Easy Picsean untouched
                   5: {4: 24},                     # #1079/#1080: Easy takes the same share
@@ -72,7 +77,7 @@ EASY_HP = {6: 92, 8: 44}                        # 230 x 0.40, 220 x 0.20 (#202)
 RUSH_STATE, RUSH_LIVE = addr("_rush_state"), 1
 RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
-HIT_PCT = {0: 50, 1: 27, 2: 25, 3: 60, 4: 40, 5: 42, 6: 120, 7: 100, 8: 100}
+HIT_PCT = {0: 50, 1: 27, 2: 50, 3: 60, 4: 40, 5: 42, 6: 120, 7: 100, 8: 100}
 
 
 def put_fix8(pb, address, pixels):
