@@ -93,6 +93,7 @@ static u8 hk_pylons_up;          // the pylons have been raised this fight
 u8 hk_lance_t;                   // ticks to the Lance (0 none)
 static u8 hk_lance_dir;          // dir8 (0, 2, 4, 6)
 static u8 hk_vol_last;           // the volley timer last tick (HK_VOLLEY_SLOW)
+#define BREATH_EVERY() (RUN_IS_EASY() ? HK_BREATH_EVERY_EASY : HK_BREATH_EVERY)
 static u8 hk_lance_odd;          // landings until the next Lance
 // Breath and guard landings (#1445 §10 playtest): one landing in
 // HK_BREATH_EVERY opens the core; a guard landing keeps it shut, its cracks
@@ -272,7 +273,7 @@ void harkstone_spawn(entity_t *core) BANKED {
     hk_lance_t = 0;
     hk_lance_odd = 0;
     hk_guard = 1;
-    hk_beat = HK_BREATH_EVERY - 1;      // the first decided landing opens
+    hk_beat = BREATH_EVERY() - 1;       // the first decided landing opens
     hk_refract = 0;
     {
         u8 p;
@@ -1044,6 +1045,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         hk_rows = 0;
         set_box(w);
         hk_window = hk_guard ? 0 : hk_noise ? HK_PUNISH_TICKS : HK_QUIET_TICKS;
+        if (hk_window && RUN_IS_EASY()) hk_window = (u8)(hk_window + (hk_window >> 1));
         // The old volley (fired 34 ticks after each landing by the motion)
         // keeps to guard landings: a breath landing is the punish beat.
         if (!hk_guard) core->ai_data[1] = 220;
@@ -1086,7 +1088,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         // The next landing: the next well in turn, or, at a full meter,
         // the well nearest the hero. Its floor cracks now.
         hk_answer = hk_noise >= HK_NOISE_MAX;
-        if (++hk_beat >= HK_BREATH_EVERY) hk_beat = 0;
+        if (++hk_beat >= BREATH_EVERY()) hk_beat = 0;
         hk_guard = hk_beat;
         hk_dest = hk_answer ? nearest_well(w) : (u8)(w == HK_WELLS - 1 ? 0 : w + 1);
         // The Choir stands in every well: no cracks, nor a crush, to give

@@ -281,7 +281,7 @@ def solve_route(r):
 
 def shot_absorbed(r):
     """A player shot that overlaps the Jagger is eaten: no flash, no HP."""
-    free = next(i for i in range(32) if not r.m(EN + i * 28 + 1) & 1)
+    free = next(i for i in range(31, -1, -1) if not r.m(EN + i * 28 + 1) & 1)
     e = EN + free * 28
     for k in range(28):
         r.pb.memory[e + k] = 0
@@ -305,7 +305,7 @@ TRAIL_X = 11 * 8          # RIME_TRAIL_X: far end of the entrance corridor
 
 
 def hostile_shot(r, x, y, vx):
-    free = next(i for i in range(32) if not r.m(EN + i * 28 + 1) & 1)
+    free = next(i for i in range(31, -1, -1) if not r.m(EN + i * 28 + 1) & 1)
     e = EN + free * 28
     for k in range(28):
         r.pb.memory[e + k] = 0
