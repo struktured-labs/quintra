@@ -236,6 +236,11 @@ void harkstone_spawn(entity_t *core) BANKED {
     // share: 88 -> 102): the armour sets the pace (§5). Campaign only.
     if (!run_state.bosses_beaten && !rush_active)
         core->hp = (u8)((u16)core->hp * 255u / 220u);
+    // Easy keeps HK_EASY_HP_PCT of that: at 102 HP an Easy average-tier win
+    // took 2.4-8.3 minutes (PyBoy, 47/50), longer than a Normal win, and
+    // the mGBA balance-bot contracts timed out on it.
+    if (RUN_IS_EASY() && !rush_active)
+        core->hp = (u8)((u16)core->hp * HK_EASY_HP_PCT / 100u);
     core->damage = HK_HIT;              // its volleys and body hit for 1
     hk_vol_last = 0;
     hk_well = 0xFF;

@@ -369,7 +369,12 @@ The playtest bot asserts "no unavoidable hit" (§10).
 - damage is 1, as now;
 - the noise meter fills at half rate;
 - Act III has one echo, not two;
-- Act IV keeps the light: no darkness, only a dimming.
+- Act IV keeps the light: no darkness, only a dimming;
+- HP is 40% of Normal's (41 of 102, `HK_EASY_HP_PCT`, campaign only).
+  At full HP an Easy average-tier win took 2.4–8.3 minutes (PyBoy, 47/50),
+  longer than a Normal win, and the mGBA balance-bot contracts timed out
+  on it: the Lua bot left it at 42–75 HP after 7,000–12,000 frames. At
+  40% PyBoy wins 50/50 in 1.0–3.7 minutes.
 
 ---
 
