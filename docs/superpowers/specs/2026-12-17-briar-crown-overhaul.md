@@ -1,0 +1,408 @@
+# Briar Crown overhaul: the Storm Serpent, rebuilt (#1467)
+
+Status: **design**. Parent #1444. Sibling #1445 (Harkstone, PR #1464).
+Related: #1443 (tile bodies after defeat), #579 (arena-door CONTINUE),
+#661 (stage 1-3 soak).
+
+The stage-2 Colossus, Verdant Hollow's boss, is **BRIAR CROWN**. Its music
+cue has carried that name since the boss scores were written
+(`music_boss_score.c`: "the hollow's rising E-G-B call, now a thorned
+fanfare"). Today the fight itself is the STORM SERPENT, whose door card reads
+"COIL OF THE ROOTS / ROOTS FED IT RAIN / NOW IT EATS STORMS".
+
+This design keeps that card's story and makes it literal: **a briar that
+wears a crown.** The coil is a living thorn hedge drawn in BG tiles across
+the arena. The head is a rose-bud crown that stays shut until the hedge is
+hurt.
+
+---
+
+## 1. The bar: Duskharrow, and what Harkstone added
+
+The Duskharrow lessons are in #1445's doc, §1. In short:
+- every picture is a timer;
+- a three-beat cycle read three ways (pose, HUD, palette);
+- the gimmick turns the player's verb against them;
+- one special projectile;
+- movement with a tell and an arrival;
+- never a still picture;
+- phase changes are events.
+
+What Harkstone (#1464) added, and this boss keeps:
+
+- **Armour with a reason, and a window with a rule.** The core is shut unless
+  the player earns the opening. Damage comes in readable bursts, not chip.
+- **Every hit is 1.** Lethality comes from attrition and position, not
+  spikes. Harkstone's 60-fight run measured a max burst of 1 HP per 2 s.
+- **Armour on every path.** Shot collision is not enough. `magic.c hit_body`,
+  the Picsean Vortex, Max-Will FX (`will_maxfx.c fx_hit`), the hookshot
+  (`hook_strike`), status DoT and splash shots all have to ask the boss.
+  #1464's `harkstone_shut(j)` is the pattern; Briar adds `briar_shut(j)` at
+  the same call sites.
+- **Kill time is one winning attempt** (grokbot, #1445). Target 3–8 minutes
+  showing every act, with 0–10% average-tier first-try wins.
+
+## 2. Today's Storm Serpent, and what stays
+
+Read from `enemy_serpent*.c`, `serpent_shield.c`, `render/serpent_body.c`,
+`colossus_signature.c` case 1 and `enemy_boss_volley.c` case 1.
+
+- **The body is already BG tiles.** 48 trail points at about 8 px spacing go
+  into a 17×32 cell bitmap (`serpent_body_cells`), drawn with 9 plate-edge
+  tiles at 55..63 on BG palette 6. The arena is 28×17 tiles (224×136 px).
+- **The head is 12 OBJ** (32×24, OAM 4..15), closed in VRAM bank 0 and with
+  the open jaw in bank 1 at 128..139.
+- **Feed (state 0):** four turns per growth level. Turn 3 is food. Eating
+  grows the tail by 12, up to 48 segments.
+- **Constrict (state 1, 96 ticks):** storm pulses every 6 ticks, a chase, then
+  a bite within 60 px.
+- **Unwind (state 2):** walks four corners. The plates go slack (grey), and
+  shots pass.
+- **The plated tail blocks shots** unless it is unwinding, or the shot is a
+  bomb, splash, hook, vortex, Convergence, Howl or Will-wave.
+- **Volley:** every 30 ticks, 6 shots from the head, mid-tail and tail tip.
+- **Coil Tempest** fires at ½ and ¼ HP.
+- **HP 76** (240 × 32%). Easy is the same. Two phases.
+
+**Kept:**
+- the trail-history body and its cell bitmap;
+- the 9-tile edge drawing;
+- the head as 12 OBJ;
+- the feed route (renamed: it eats rain clouds, see below);
+- the plated-hedge shot block;
+- the 28×17 arena and its doors.
+
+The body is a real 48-segment BG mass that moves, which is the "large
+BG-tile body". The crown stays OBJ because it moves per pixel and must be
+the fast, readable detail.
+
+**Retired:**
+- unconditional head damage;
+- the slack-plates-on-unwind window (replaced by pruning, §5);
+- the 60 px bite (a near-unavoidable hit);
+- the two-phase structure.
+
+## 3. Name, card and look
+
+- **Name:** `BRIAR CROWN` everywhere the Serpent is named: `lore_text.c`,
+  `rush_card.c`, `boss_rush.c` ("BRIAR"), and both `dialog.c` hints.
+- **Card:** "COIL OF THE ROOTS / ROOTS FED IT RAIN / NOW IT WEARS THE STORM".
+  The first two lines stay.
+- **Hints (`dialog.c`):** "ROOTS REMEMBER FIVE / SPARKS BEFORE KINGS / THE
+  CROWN STAYS SHUT" and "THE BRIAR FEEDS / ^1PRUNE ITS BUDS / ^3SNAG^0 THE
+  ^4CROWN".
+- **Look, cute over accurate:**
+  - The crown is a fat rose-bud head with a ring of leaf-points like a crown,
+    two round eyes peeking out between closed petals, and a tiny thorn
+    "fang" on each side.
+  - Open (bloom), the petals fold back into a pink-white rose, with a glowing
+    yellow heart: the weak point.
+  - The hedge is a braided green briar with hooked thorns. Its edges are
+    the 9 plate tiles, redrawn.
+  - Buds are small round pink knots on the hedge.
+- **Palettes:**
+  - Crown: OBJ 6 (`boss_stage_pal[1]`, the Verdant ramp).
+  - Hedge: BG 6, which it already takes from the Serpent. Three modes,
+    green / withered tan / hit-flash, plus a fourth, bloom (§6, Act III).
+  - No other BG slot is free in the arena. 0–4 are the room (floor, wall,
+    crystal/door/portal, door, crack), and **5 and 7 are the HUD's**
+    (`render/hud.c:118-121`).
+  - Buds: OBJ 7, the shot palette slot.
+
+## 4. Signature gimmick: it grows, and you prune it
+
+The hedge is the boss. It eats rain clouds to grow (the Serpent's feed
+route, with the food cue redrawn as a small cloud). As it grows it sets
+**buds** along itself. The crown is shut (armoured) unless the hedge is
+hurt.
+
+### Buds
+
+- A bud appears on a hedge cell every `BUD_EVERY` landings of the trail
+  head. A landing is the trail head crossing into a new 8 px cell after a
+  turn; in practice this is every ~40–60 ticks.
+- At most 3 buds stand at once. A new bud picks the trail point
+  `24 + 8k` (k = 0, 1, 2) segments behind the head, so the buds are always
+  mid-hedge, never on the crown.
+- A bud is a 16×16 OBJ (4 OAM, OAM 16..27 for three buds). The serpent case
+  already starts other entities at OAM 16, so buds take 12 of the 16
+  shared OBJ. Shots keep OAM 28+, and §9 audits the OAM budget.
+- **Swelling tell:** a bud grows over 32 ticks (frame 0 → frame 1), then
+  holds ripe for 240 ticks, then closes (a 16-tick shrink) and is gone.
+- **Pruning:** a ripe bud takes 3 hits (any player shot, blade, spell or
+  splash; the hedge's shot block does not cover buds).
+  - The bud pops into a petal burst (FX).
+  - The hedge **withers from that bud to the tail tip**: those cells switch
+    to the withered tile set (tan, drooping). Withered cells do not block
+    shots and do not lash.
+  - The crown **blooms** for `BLOOM_PRUNE` = 60 ticks (open, damageable).
+  - Withered segments regrow at 1 segment per 16 ticks, from the bud point
+    outward.
+- An unripe (swelling) bud shrugs off hits with a leaf-flick FX. This shows
+  that the timing matters.
+
+### Bloom
+
+- While blooming, the crown's petals are open (bank-1 open art) and the
+  heart glows (OBJ palette pulse). Any player damage path hits the crown
+  normally.
+- Shut, the crown is armour on every path (§1): it flashes and clinks, and
+  `briar_shut(j)` returns 1.
+- A bloom ends with a 12-tick close (petals fold), then it is shut again.
+- The music's bridge marks the window: `boss2` drops to its B section for a
+  bloom, if the bank allows (stretch).
+
+## 5. Armour, damage and contact
+
+- **Crown (the only damage point):** armoured unless blooming or snagged
+  (§7).
+- **Hedge:**
+  - Blocks player shots unless withered, using the existing
+    `serpent_tail_blocks` plus a withered check.
+  - Convergence, Howl and Will-wave still cut through it (kept). Bombs and
+    splash still pass. Splash at a bud counts as a hit (§4).
+- **Thorn contact:** the hedge lash stays (`serpent_tail_contact`) at **1**,
+  with 24 i-frames. Withered cells never lash.
+- **Every Briar hit is 1** (`BR_HIT`): shots, the lunge and thorn rain. Easy
+  is 1 as well; Easy differs by timing (§10).
+- **Retired:** the 60 px bite. The constrict charge ends in a lunge instead
+  (§6, Act II).
+- **Statuses:** poison or burn on the crown stop when it shuts, as with
+  Harkstone. A burn on a **hedge cell** is the third route (§7).
+
+## 6. The fight: four acts
+
+The acts are by HP, at 75 / 50 / 25%. Each change is the Duskharrow event:
+a 40-tick stagger, shots cleared, a voice cue and a HUD flash. The new act
+also gets a one-line bark in the strip under the HUD (lore A6's wayfarer
+bark strip, `test_colossus_card_barks`), if the bank budget allows.
+
+### Act I: Sprout (100–75%)
+
+- The feed route as today, growing to 48 segments. Buds start at growth 2.
+- **Volley "Thorn Darts":** every 46 ticks, an aimed 3-fan from the crown.
+  Flash + tick 10 ticks before.
+- No constrict yet. Act I teaches pruning: buds are frequent (`BUD_EVERY`
+  2), and the hedge is short enough to walk around.
+
+### Act II: Hedge (75–50%)
+
+- At full growth the cycle becomes feed → constrict → **lunge** → unwind.
+- **Constrict:** the briar draws its coil in for 72 ticks. Storm pulses as
+  today, but they are a 4-way cross at speed 1, and harmless where the hedge
+  is withered.
+- **Lunge (the special projectile):** the crown marks a straight 8-way lane
+  for 24 ticks.
+  - The tell: thorn-sprout FX dots run down the lane every 4 ticks, plus
+    `SFX_TICK` at 12.
+  - Then the crown dashes 3 px/tick down the lane to the arena edge, and the
+    hedge follows it.
+  - Lane hit is 1. The lane is fixed when the tell starts, so a hero who
+    moves off it is safe.
+- **Snag (way to win 2, §7):** if the lunge lane crosses a live hedge cell
+  that is more than 12 segments behind the crown, the crown tangles in its
+  own briar at that cell.
+- **Unwind:** as today, walking the four corners. Buds may still appear.
+  The hedge stays plated (no slack window): pruning and snagging are the
+  windows.
+
+### Act III: Bloom (50–25%), the visual stunner
+
+- On entering the act the whole hedge **bursts into flower**:
+  - BG 6 switches to its bloom mode at once, where index 3 becomes petal
+    pink and white. The green briar tiles use index 3 only for small thorn
+    highlights, so they barely change.
+  - Then a wave runs from the crown to the tail tip, two cells a frame,
+    swapping each cell to a **rose-hedge tile**, which is mostly index 3. The
+    tiles carry the bloom, not a palette, and no new BG slot is needed.
+  - Petals (8×8 FX) drift up from 6 cells.
+  - The room's floor palette lifts by one shade, Harkstone's Act IV in
+    reverse.
+- **Pollen Storm (replaces Coil Tempest):** while the hedge is in bloom,
+  every 3rd volley is a pollen rain.
+  - Four 8 px columns are marked on the floor with pollen-dot BG tiles,
+    24 ticks ahead.
+  - Then a slow drop of pollen shots runs down each marked column, 1 each.
+  - Unmarked columns are always safe, and at least 2 of every 4 columns are
+    a hero-width apart.
+- Buds in bloom ripen 2× faster but hold only 120 ticks.
+- The bloom fades back to the green hedge (the wave in reverse) after 480
+  ticks. It happens once, on entering Act III.
+
+### Act IV: Withering Crown (25–0%)
+
+- The hedge **dies back**: every 32 ticks the tail tip loses a segment, down
+  to 16. The briar is spent, so the crown fights in the open.
+- **Thorn ring:** after each unwind corner, an 8-way ring at speed 2 (the
+  Serpent's ring kept), 1 each.
+- The lunge comes every cycle, with a 20-tick tell (was 24).
+- **No more buds.** The window comes from the **snag** (still possible on
+  the remaining 16 segments; it gets harder as the hedge shrinks), or from
+  the **Last Bloom**:
+  - Every 4th unwind the crown stops at the arena centre and opens for 50
+    ticks, while firing two slow counter-rotating spirals.
+  - The spirals have a fixed gap of 2 directions, so there is always a safe
+    lane.
+
+## 7. Ways to win
+
+1. **Prune (the gardener).** Pop ripe buds (3 hits each) for 60-tick blooms.
+   This is the default route. It needs shot routing round the hedge, since
+   the hedge blocks shots aimed at the buds behind it.
+2. **Snag (the matador).** In Acts II and IV, stand so the lunge lane
+   crosses an older part of the hedge.
+   - The crown tangles for `BLOOM_SNAG` = 120 ticks, open, with a 40-tick
+     stagger at the start (it cannot shoot).
+   - The snagged cell's whole tail-side length withers.
+   - This is the high-skill fast route, like Harkstone's Refraction.
+3. **Burn (the fire-starter).** A burn status or fire-element hit on a live
+   hedge cell lights it:
+   - The burn creeps one segment per 8 ticks toward the crown.
+   - When it arrives, the crown blooms for 40 ticks and takes the burn (1
+     HP every 16 ticks while open).
+   - The burnt segments wither.
+   - Only one burn front at a time. This is the spell-caster's route:
+     Wolfkin's Moonfire, and fire items.
+
+Every route also depends on surviving: the damage is 1 per hit, so it is
+the total of chip over minutes that kills.
+
+## 8. Death: the wreck (#1443)
+
+- On the killing blow the crown **wilts**: its petals drop (a 6-frame FX),
+  and the crown sinks.
+- The wreck is drawn in BG tiles where the head was: a 32×24 **wilted crown**
+  block of 12 tiles. It shows a drooping, browned rose-bud crown on its
+  side, petals scattered.
+- **The whole hedge stays where it died**, each cell swapped to a
+  **dead-bramble** tile set: dry, broken, grey-brown thorns, with gaps
+  between cells. It is a dead hedge, not a palette swap: new tiles, and the
+  silhouette breaks up.
+- **Non-colliding.** The wreck cells and bramble cells keep the floor's
+  collision (BG art only). Shots pass. No lash.
+- **Persistence:** the room records the dead hedge's cell bitmap (68 bytes,
+  the existing `serpent_body_cells`) and the crown's cell in the
+  cleared-arena state. Re-entry redraws them. The redraw uses #1443's wreck
+  hook, as Harkstone's wreck does.
+- **Palettes:**
+  - The wreck uses **BG palette 0 (floor)** with dedicated tiles, Harkstone's
+    lesson: BG 5 is the HUD's and BG 2 is the exit door, crystals and
+    portal.
+  - The crown block uses floor palette indices 2/3 for brown and dark. The
+    tiles carry the look.
+- **Doors:** the existing N/S/W doors open after the kill. The wreck never
+  sits on a door cell, because the hedge's cell range is x 1..26, y 1..15
+  and the door cells are cleared from the bitmap.
+
+## 9. Telegraphs, every attack
+
+| attack | tell | lead | damage | safe answer |
+|---|---|---|---|---|
+| Thorn Darts (3-fan) | crown flash + tick | 10 ticks | 1 | sidestep the aim |
+| Hedge lash | the hedge itself | always visible | 1 | don't touch live hedge |
+| Storm cross | hedge sparks | 6-tick pulses, visible | 1 | stay off the 4 lines |
+| Lunge | thorn-sprout dots down the lane + tick | 24 (Act IV 20) | 1 | step off the lane |
+| Pollen Storm | pollen dots on 4 columns | 24 | 1 | stand in an unmarked column |
+| Thorn ring | crown flash at the corner | 12 | 1 | the ring's 8 gaps |
+| Last Bloom spirals | crown opens at centre | 16 | 1 | the fixed 2-direction gap |
+
+The oracle audit (Harkstone's open item, #1468) runs here from the start:
+- each attack, with the hero reacting on the tell, must hit 0 times in 200
+  trials;
+- a scripted "stand still" hero shows the lead in ticks.
+
+**OAM:**
+- crown 12 (OAM 4..15);
+- buds up to 12 (OAM 16..27);
+- shots and FX from 28;
+- arms and vortex stay at 32 (the existing `oam_cap` serpent case).
+
+Pollen columns are BG tiles, so they cost no OAM. The pollen shots and the
+thorn ring share the remaining entities. The bud cap drops to 2 in Act III
+if the OAM line cap test flags it.
+
+## 10. HP, soak and Easy
+
+- **HP:** cap 255 at stage 1's share. Today the HP is 240 × 32% = 76. The
+  target is about **110** on Normal, tuned in playtest within the 255 cap.
+  As with Harkstone, the scaling is done in the spawn (the content validator
+  forbids stage 1 HP above stage 2's).
+- **#661 soak:** stage 1's `colossus_hit_pct` is tuned like Harkstone's
+  stage 0 (17%), with per-hero cuts measured in playtest.
+- **Easy:**
+  - buds take 2 hits;
+  - blooms last 1.5×;
+  - lunge tells are 32 ticks;
+  - no Act IV die-back (the hedge stays 48);
+  - HP about 80.
+- **Boss Rush and the post-win descent** keep their own HP scaling. The
+  descent version gets the Normal timings. The Harkstone descent concern
+  (#1468) is checked here in playtest, not left open.
+- **CONTINUE:** #579's arena-door save is untouched.
+
+## 11. Playtest and acceptance
+
+- `balance_arena`, average tier, stage index 1, Normal, all 5 heroes × 12
+  seeds.
+  - First-try win rate 0–10%.
+  - A winning attempt of 3–8 minutes that reaches Act IV.
+  - Max burst 1 HP per 2 s.
+- Route coverage, with a scripted bot per route:
+  - Prune only: wins.
+  - Snag only: reaches the window at least 3 times.
+  - Burn only (Wolfkin Moonfire): reaches the crown at least once.
+- Mutation-checked tests:
+  - `briar_shut` on every direct path: spells, vortex, Max-Will, hook, DoT,
+    splash;
+  - bud ripeness;
+  - wither and regrow;
+  - snag geometry;
+  - pollen columns always leave a hero-width gap;
+  - the wreck persists across re-entry, does not collide, and keeps BG 5/2
+    clear.
+- Re-pin existing tests (§2):
+  - `test_serpent_body`: kept, with briar art tiles;
+  - `test_serpent_tail_shield`: plated-hedge rules plus withered;
+  - `test_serpent_jaw`: bloom art;
+  - `test_colossus_signatures`: Coil Tempest becomes Pollen Storm;
+  - `test_boss_identity`: HP and name;
+  - `test_rush_card` and `test_colossus_card_barks`: name and lines;
+  - `test_boss_volley_patterns`;
+  - `test_boss_movement`.
+- The cart smoke and the CI-only PyBoy one-shot kill tests are checked
+  first. Stage 1 isn't the smoke's boss, but `test_boss_rewards`-style kills
+  of stage 1 are in the CI list.
+
+## 12. Art (budget $3–5, GPT Image 2 only, no Gemini)
+
+The sprite-eval pipeline, `gpt-image-2.6-sunburst`, a Claude-only judge,
+cute appeal weighted 3×. Harkstone's runs cost $0.11–0.89 each.
+
+| piece | size | runs | notes |
+|---|---|---|---|
+| Crown, shut | 32×24 (12 OBJ) | 1 | front view, closed rose-bud crown |
+| Crown, bloom | 32×24 | 1 | from the shut winner, petals open |
+| Hedge edge tiles | 9 × 8×8 | 1 | one sheet, braided briar; the green and withered sets come from one sheet + a hand-drawn droop |
+| Bud | 16×16 × 2 frames | (in the hedge sheet) | |
+| Wreck crown + dead bramble | 32×24 + 9 × 8×8 | 1 | |
+| Rose-hedge tiles (Act III) | 9 × 8×8 | hand-made | recoloured petals on the briar tiles, then hand-edited |
+
+That is 4 planned runs (~$3), with 1–2 reruns kept inside $5. grokbot is
+pinged before any spend past $5.
+
+## 13. Build order
+
+1. **Name, card, hints;** HP and `BR_HIT`; `briar_shut` stub at every
+   direct-hit site; tests re-pinned to the shut crown. (No art needed.)
+2. **Buds and pruning:** OBJ buds, the wither/regrow cells, and blooms.
+   Act I playable.
+3. **Act II:** lunge and snag. **Act IV:** die-back, ring, Last Bloom.
+4. **Act III:** the bloom wave (BG 6 bloom mode + rose tiles), pollen columns.
+5. **Burn route.**
+6. **Art pass** (pipeline). **Wreck and persistence.**
+7. Playtest and tune. Independent review. PR to lane1.
+
+Code goes in a **new bank, 51**: `briar_crown.c`, plus `briar_crown_draw.c`
+if needed. This keeps clear of #1464's bank 49 so the two PRs merge in
+either order. Serpent files in full banks (9: 264 B free, 8, 17) get only
+one-line hooks into bank 51.
