@@ -14,6 +14,9 @@ static u8 body_next[68], body_changed[68], body_load;
 // briar_crown.c asks to repaint (a bud moved, ripened or a wither changed).
 u8 serpent_body_live[68];
 u8 serpent_body_touch[68];
+// Act III: live cells drawn as roses. Pollen Storm: floor cells marked.
+u8 serpent_body_rose[68];
+u8 serpent_body_pollen[68];
 /* GPT Image 2.6 pass: each coil cell is one armoured shield plate (yellow
    rim, magenta face, violet seam and point). Order: centre, top, bottom,
    left, right, top-left, top-right, bottom-left, bottom-right edge. */
@@ -36,16 +39,22 @@ static const u16 body_palette[4] = {
 
 void serpent_body_reset(void) BANKED {
     u8 i;
-    for (i=0;i<68;++i) serpent_body_cells[i]=serpent_body_live[i]=serpent_body_touch[i]=0;
+    for (i=0;i<68;++i)
+        serpent_body_cells[i]=serpent_body_live[i]=serpent_body_touch[i]
+            =serpent_body_rose[i]=serpent_body_pollen[i]=0;
     serpent_body_dirty=body_load=1;
 }
 
-static void mark(u8 x, u8 y, u8 live) {
-    u8 bit;
+static void mark(u8 x, u8 y, u8 seg) {
+    u8 bit, at;
     if (!x || x>=27 || !y || y>=16) return;
     bit = (u8)(1 << (x&7));
-    body_next[(y<<2)+(x>>3)] |= bit;
-    if (live) serpent_body_live[(y<<2)+(x>>3)] |= bit;
+    at = (u8)((y<<2)+(x>>3));
+    body_next[at] |= bit;
+    if (seg < br_wither) {
+        serpent_body_live[at] |= bit;
+        if (seg < br_rose) serpent_body_rose[at] |= bit;
+    }
 }
 
 // Dead-twig variant by cell (no u8 %: SDCC's costs ~2600 cycles).
@@ -94,16 +103,12 @@ void serpent_body_draw(void) BANKED {
         return;
     }
     serpent_body_dirty=0;
-    for (i=0;i<68;++i) {
-        body_next[i]=serpent_body_live[i]=0;
-        body_changed[i]=serpent_body_touch[i];
-        serpent_body_touch[i]=0;
-    }
+    for (i=0;i<68;++i) body_next[i]=serpent_body_live[i]=serpent_body_rose[i]=body_changed[i]=0;
     if (alive) {
         for (i=1;i<=serpent_tail_visible && i<serpent_tail_count;++i) {
             x=serpent_tail_x[i]>>3;
             y=serpent_tail_y[i]>>3;
-            mark(x,y,i<br_wither);
+            mark(x,y,i);
         }
     }
     for (i=4;i<64;++i) {
@@ -116,7 +121,10 @@ void serpent_body_draw(void) BANKED {
         if ((i&3)!=3) body_changed[i+1] |= changed>>7;
     }
     for (i=4;i<64;++i) {
-        changed=body_changed[i]&(serpent_body_cells[i]|body_next[i]);
+        // Occupancy edges, plus any cell briar_crown.c asked to repaint (a
+        // bud, a wither or rose front, a pollen mark set or cleared).
+        changed=(body_changed[i]&(serpent_body_cells[i]|body_next[i]))|serpent_body_touch[i];
+        serpent_body_touch[i]=0;
         if (!changed) continue;
         y=i>>2;
         x=(i&3)<<3;
@@ -130,10 +138,16 @@ void serpent_body_draw(void) BANKED {
                     attr=BR_ATTR_DEAD;
                 } else if ((tile=bud_tile(x,y))) {
                     attr=BR_ATTR_BUD;
+                } else if (serpent_body_rose[i]&mask) {
+                    tile=(u8)(BR_T_ROSE+((x^y)&1));
+                    attr=BR_ATTR_BUD;
                 } else {
                     tile=body_tile(i,mask);
                     attr=6;
                 }
+            } else if (serpent_body_pollen[i]&mask) {
+                tile=BR_T_POLLEN;
+                attr=BR_ATTR_DEAD;
             } else {
                 tile=room_tile_at_px((i16)x<<3,(i16)y<<3);
                 attr=tile==BGT_WALL ? BGPAL_WALL

@@ -39,6 +39,8 @@ extern u8 br_wither;
 // huge Golem and Harkstone do): two bud frames, three dead-twig variants.
 #define BR_T_BUD    52              // 52 swelling, 53 ripe
 #define BR_T_DEAD   9               // 9..11
+#define BR_T_ROSE   12              // 12..13, Act III's flowering hedge
+#define BR_T_POLLEN 14              // Pollen Storm's column mark
 #define BR_ATTR_BUD  (6 | 0x08)     // hedge palette, VRAM bank 1
 #define BR_ATTR_DEAD (0 | 0x08)     // floor palette, VRAM bank 1
 
@@ -46,12 +48,24 @@ extern u8 br_wither;
 // and cells to redraw on the next draw though their occupancy is unchanged.
 extern u8 serpent_body_live[68];
 extern u8 serpent_body_touch[68];
+extern u8 serpent_body_rose[68];
+extern u8 serpent_body_pollen[68];
+// Act III's rose front: live trail segments below it are in flower (0 none).
+extern u8 br_rose;
 
 // From serpent_body_draw when the hedge art (re)loads.
 void briar_upload_tiles(void) BANKED;
 // From serpent_tail_blocks (bank 17): a shot on hedge cell (tx, ty). Returns
 // 1 if a bud took it (counted if ripe), 0 if no bud is there.
 u8 briar_bud_shot(u8 tx, u8 ty) BANKED;
+
+// The crown's motion (enemy_boss_motion.c, bank 1 case): the Storm Serpent's
+// feed, constrict and unwind (enemy_serpent.c), plus Briar's lunge, snag
+// and Last Bloom (states 3..6), and the Act IV thorn ring.
+void briar_motion(entity_t *e) BANKED;
+// Its volley (enemy_boss_volley.c): Thorn Darts, or in Act III's bloom a
+// Pollen Storm every third. Returns the cadence.
+u8 briar_volley(entity_t *e) BANKED;
 
 // Every boss tick, from boss_phase_tick (bank 15), stagger included.
 void briar_tick(entity_t *e) BANKED;
