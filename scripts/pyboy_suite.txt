@@ -319,6 +319,7 @@ scripts/test_trap_drift.py
 scripts/test_trap_rift_sink.py
 scripts/test_trap_floor_bodies.py
 scripts/test_trap_pit_fields.py
+scripts/test_hazard_overlap.py
 scripts/test_unlock_feedback.py
 scripts/test_vampiric_sigil.py
 scripts/test_vault_hand.py
@@ -359,6 +360,7 @@ scripts/test_pilot_shuttle_column.py
 scripts/test_pilot_dead_end_target.py
 scripts/test_pilot_rune_guard.py
 scripts/test_pilot_pit_guard.py
+scripts/test_pilot_pit_crosser.py
 scripts/test_pilot_spike_edge.py
 scripts/test_pilot_prism_door_lip.py
 scripts/test_pilot_guard_walk.py

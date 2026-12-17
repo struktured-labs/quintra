@@ -151,6 +151,10 @@ static u8 site_ok(u8 x, u8 y, u8 w, u8 h) {
             if (procgen_current_room_is_large && tf_law_cell(i, j)) return 0;
         }
     if (tf_hero_within(x, y, x1, y1, 5)) return 0;
+    // Nor on another hazard's ground (#1439): a press plate or a pendulum's
+    // swing reads as plain floor. The swell's own tiles only, not its ring,
+    // so a swell beside a plate (no shared tile) stays where it was.
+    if (!trap_box_clear(x, y, x1, y1)) return 0;
     // Never on a spawn: no enemy may start on the swell or its ring.
     if (tf_enemy_near((u8)(x - 1), (u8)(y - 1), (u8)(x1 + 1), (u8)(y1 + 1)))
         return 0;
