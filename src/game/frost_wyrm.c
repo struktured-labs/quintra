@@ -358,7 +358,8 @@ static void breath(entity_t *core) {
         if (slot != 0xFF) entities[slot].ai_data[5] = (u8)(0x80 | QSTATUS_SLOW);
     }
     boss_projectile_batch(0);
-    sfx_play(SFX_ROAR);
+    // Its own voice, never the shared roar (test_boss_motion_voices).
+    boss_voice(WYRM_SKIN, BOSS_VOICE_ATTACK);
 }
 
 // ------------------------------------------------------------ the acts
@@ -371,7 +372,7 @@ static void surface(u8 tx, u8 ty, u8 bite) {
     set_box();
     crush(bite);
     room_shake(2, 16);
-    sfx_play(SFX_ROAR);
+    boss_voice(WYRM_SKIN, BOSS_VOICE_PHASE);
 }
 
 static u8 clamp_tx(i16 v) {
@@ -520,7 +521,7 @@ static void mode_tick(entity_t *core) {
             i16 row = (((i16)player.y + 12) >> 3) - 5;
             if (row < WYRM_REST_TY + 2) row = WYRM_REST_TY + 2;
             wy_goal = clamp_ty(row);
-            sfx_play(SFX_TICK);
+            boss_voice(WYRM_SKIN, BOSS_VOICE_ATTACK);
         }
         if (t >= LONG(WY_REAR_TICKS)) begin(WM_BITE);
         break;
