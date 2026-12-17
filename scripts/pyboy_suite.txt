@@ -358,6 +358,7 @@ scripts/test_pilot_shuttle_column.py
 scripts/test_pilot_dead_end_target.py
 scripts/test_pilot_rune_guard.py
 scripts/test_pilot_pit_guard.py
+scripts/test_pilot_pit_crosser.py
 scripts/test_pilot_spike_edge.py
 scripts/test_pilot_prism_door_lip.py
 scripts/test_pilot_guard_walk.py
