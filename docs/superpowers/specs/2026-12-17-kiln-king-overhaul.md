@@ -367,7 +367,23 @@ seeds 1–20 (100 fights; Vespine re-run after her share):
     her share fixed that.
 - The Sauran and Wolfkin spread goes to #1481.
 - **Boss Rush** keeps 60% of the campaign share, as before (94 HP).
+- **Easy** keeps 30% of the HP (47), as Harkstone does. At full HP the mGBA
+  Wolfkin pilot left the kiln at 71 of 158 after 7,800 frames, and
+  `test_wolfkin_shop_exit`, whose route from the stage-3 sanctuary crosses
+  this fight, failed. With the cut it passes, and the contracts are 34/34.
 - The unused Rex OBJ art (bank 18) is left for a cleanup follow-up.
+
+### Review fixes
+
+The independent review found four bugs, all fixed:
+- A pool that burns out on the body gives back brick (`kiln_cell`), not
+  floor. `test_kiln_king` lands a slag bomb on the kiln's foot.
+- `kiln_dead` clears when a live fight starts. The boss room's
+  `room_counter` repeats in the next run and in Boss Rush, so the old
+  wreck used to show.
+- `armor()` resets its per-frame Convergence cap each frame.
+- The shut kiln turns the hookshot away (`kiln_shut`), as the shut Briar
+  Crown does.
 
 ### WRAM
 
