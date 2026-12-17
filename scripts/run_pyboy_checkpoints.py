@@ -1437,6 +1437,15 @@ def will_max_lane(obs: dict) -> int:
 # centre +-3 px across and +-2 px down, lands on it: 3 covers both.
 HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2}
 HAZARD_WARN_FRAMES = 40
+# #1495: a Fold Star's body hurts in both phases (combat.c's contact walk;
+# the contracted core only differs in taking hits). In the stage 2-8 soak
+# the hero closed 13-83 px of each fatal gap and the star 0-14: the pilot
+# walked into slow or still stars, mostly expanded ones in 9-14-star
+# courts, because evade_filter only knew shots, hazard cells and giants.
+# The cart's test (aabb_overlap_player) puts the hero's 6x6 hurtbox at
+# (x+5, y+9), so with the centre at (x+8, y+12) a touch is a centre within
+# 3 px of the star's hitbox; FOLD_BODY_MARGIN keeps a step more than that.
+FOLD_BODY_MARGIN = 3
 _PAD_STEP = {0: (0, 0), ACTION_UP: (0, -1), ACTION_RIGHT: (1, 0),
              ACTION_DOWN: (0, 1), ACTION_LEFT: (-1, 0)}
 
@@ -1515,6 +1524,12 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
         if g.get("giant") and (g["x"] - 6 <= cx < g["x"] + 34
                                and g["y"] - 2 <= cy < g["y"] + 30):
             hits += 1
+        elif g.get("kind") == ENEMY_FOLD_STAR:
+            hb = g.get("hitbox") or 0xFF
+            m = 3 + FOLD_BODY_MARGIN
+            if (g["x"] - m < cx < g["x"] + (hb >> 4) + m
+                    and g["y"] - m < cy < g["y"] + (hb & 15) + m):
+                hits += 1
     for h in obs.get("hazards", ()):
         if h["delay"] > HAZARD_WARN_FRAMES:
             continue
@@ -1717,7 +1732,8 @@ def evade_filter(obs: dict, action: int) -> int:
     the A/B bits are kept, so a sidestep may still fire.
     """
     if (not obs["projectiles"] and not obs.get("hazards")
-            and not any(g.get("giant") for g in obs["hostiles"])):
+            and not any(g.get("giant") or g.get("kind") == ENEMY_FOLD_STAR
+                        for g in obs["hostiles"])):
         return action
     pad = action & 0x0F
     if pad and action & ACTION_A:
