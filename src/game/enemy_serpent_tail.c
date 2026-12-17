@@ -1,5 +1,6 @@
 #pragma bank 8
 
+#include "game/briar_crown.h"
 #include <gb/gb.h>
 
 #include "audio/sfx.h"
@@ -60,6 +61,8 @@ void serpent_tail_contact(void) BANKED {
     cy = (u8)(player.y + 12);
     count = serpent_tail_visible;
     if (count >= serpent_tail_count) count = serpent_tail_count - 1;
+    // #1467: withered segments are dry twigs and never lash.
+    if (count >= br_wither) count = (u8)(br_wither - 1);
     for (i = count; i; --i, ++xs, ++ys) {
         tx = (*xs & 0xF8) + 4;
         dx = (u8)(cx - tx + 7);

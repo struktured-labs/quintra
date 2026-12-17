@@ -46,8 +46,10 @@ def lum(c):
 
 
 def floor_ramps():
-    src = (ROOT / "src/generated/stages.c").read_text()
-    body = src.split("stage_pal[N_STAGES][4][4] = {", 1)[1].split("};", 1)[0]
+    # #1465: the table is STAGE_PAL_INIT in stages.h (stage_pal.c holds it).
+    src = (ROOT / "src/generated/stages.h").read_text()
+    body = src.split("#define STAGE_PAL_INIT {", 1)[1].split("\n}", 1)[0]
+    body = body.replace("\\", "")
     stages = re.findall(r"/\* (\d+) [^*]*\*/\s*\{\s*\{([^}]*)\}", body)
     out = [(f"stage {int(n) + 1}", [int(v, 16) for v in re.findall(r"0x[0-9A-Fa-f]+", vals)])
            for n, vals in stages]
