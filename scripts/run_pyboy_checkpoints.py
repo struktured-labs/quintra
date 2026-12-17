@@ -725,6 +725,9 @@ DITHER_COMMIT = 40
 DITHER_MIN_TRAVEL = 8
 JITTER_NET = 4
 DETOUR_FRAMES = 240
+# #1495: px kept between a detour target's hitbox and the hero's hurtbox
+# before the detour may hold a firing pose (see detour_too_close).
+DETOUR_CONTACT_MARGIN = 6
 _dither = {"box": None, "since": 0, "count": 0, "room": None, "hp0": {},
            "commit": 0, "pad": 0, "last_pad": 0,
            "trail": [], "detour": None}
@@ -837,13 +840,33 @@ def _dither_nearest(obs: dict, elapsed: int = 0) -> dict:
     return pick_target(obs, elapsed)
 
 
+def detour_too_close(obs: dict, enemy: dict,
+                     margin: int = DETOUR_CONTACT_MARGIN) -> bool:
+    """True when ``enemy``'s hitbox (entity_t.hitbox nibbles from its x, y)
+    comes within ``margin`` px of the hero's x+5..x+11, y+9..y+15 hurtbox."""
+    px, py = obs["x"], obs["y"]
+    hb = enemy.get("hitbox", 0x66) or 0x66
+    ex, ey, ew, eh = enemy["x"], enemy["y"], hb >> 4, hb & 0x0F
+    return (px + 11 + margin > ex and px + 5 - margin < ex + ew
+            and py + 15 + margin > ey and py + 9 - margin < ey + eh)
+
+
 def _dither_detour(obs: dict, action: int, elapsed: int) -> int | None:
     """One beat of a detour: fire from a lane on the detour target, or step
-    along the BFS route to one. None when the target is gone or unreachable."""
+    along the BFS route to one. None when the target is gone or unreachable.
+
+    #1495: a target whose body is on the hero gets the routed beat (the
+    retreat) instead. The detour used to hold its lane at any range, so
+    against the Dread Reaper, a 160-HP hunt that walks at the hero and hits
+    for 2 on contact, the pilot stood still firing point-blank while the
+    Reaper walked onto it every time its invulnerability ran out: 15 soak
+    deaths, Picsean 3/3 in stage-3 room 56 on main b30c7bfb5."""
     slot = _dither["detour"]
     enemy = next((h for h in obs["hostiles"] if h.get("slot", -1) == slot), None)
     if enemy is None:
         return None
+    if detour_too_close(obs, enemy):
+        return action
     reach = FIRE_RANGES[obs.get("class_id", 0) % len(FIRE_RANGES)]
     lane = hostile_firing_action(obs, enemy, reach)
     if lane:
@@ -1641,7 +1664,7 @@ def reset_pilot() -> None:
     the dash cooldown is a loop-counter mark and each save has its own."""
     global _b_release_beats, _will_press, _will_lane
     _b_release_beats = _will_press = _will_lane = 0
-    _signature["armed"] = False
+    _signature.update(armed=False, dir=0, x=0, y=0)
     _pace.update(rate=1.0, last=None)
     _dash.update(seq=[], ready_at=None)
     _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0, still=0)
@@ -1655,6 +1678,14 @@ def reset_pilot() -> None:
     _held_target["key"] = None
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
                    last_pad=0, trail=[], detour=None, hp0={})
+    # #1495: keyed by room and the cart's loop counter, which every state
+    # restarts near the same value, so a previous task's orbit side or Mirror
+    # Moth plan in the same room carried into the next task on that qa_sweep
+    # worker: Sauran's stage-4 court seed 3 stalled in room 66 in a 4-job
+    # sweep and walked on through it when run alone.
+    _orbit.clear()
+    _mirror_seen.clear()
+    _mirror_real.clear()
     pilot_puzzles.reset()
 
 
