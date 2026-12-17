@@ -20,7 +20,7 @@ DEFAULT_ROM = ROOT / "rom/working/quintra.gbc"
 DEFAULT_OUT = ROOT / "docs/media/boss-gallery.png"
 DEFAULT_ANIMATED_OUT = ROOT / "docs/media/boss-gallery.gif"
 NAMES = (
-    "CRYSTAL COLOSSUS", "STORM SERPENT", "KILNBACK > CINDER REX",
+    "CRYSTAL COLOSSUS", "BRIAR CROWN", "KILNBACK > CINDER REX",
     "FROST SPIDER", "MIRE HEART", "SHADOW REAPER",
     "SUN GOLEM", "BLOOD HYDRA", "VOID LORD",
 )
@@ -42,6 +42,81 @@ def symbol_address(rom: Path, name: str) -> int:
     if not match:
         raise RuntimeError(f"missing ROM symbol {name} in {noi}")
     return int(match.group(1), 16)
+
+
+# A huge Colossus body (the Golem, the Hydra's coil, Harkstone) is stamped
+# straight into the hardware BG map with set_bkg_tiles: VRAM bank-1 tiles in
+# the order 40..54, 9..20, 55..63, map attributes with the bank-1 bit, and
+# its tile box published in gh_box_x/y/w/h (SCRATCH_GOLEM[15..18],
+# src/game/golem_huge.h). It never reaches room_tilemap, so the legacy count
+# saw only the Hydra's heads (#1471).
+SCRATCH_GOLEM_OFFSET = 646          # SCRATCH_GOLEM = reach_queue + 646
+GH_STATUE = 12                      # gh_statue; gh_statue_room follows
+GH_STATUE_UP = 0xA5                 # raised by the arena draw that found it
+GH_BOX = 15                         # gh_box_x, _y, _w, _h follow
+HUGE_BODY_IDS = frozenset(range(40, 64)) | frozenset(range(9, 21))
+ATTR_VRAM_BANK1 = 0x08
+
+
+def legacy_bg_body_tiles(mem, tilemap: int) -> int:
+    """Colossus BG cells (55..63) in the WRAM room tilemap."""
+    return sum(55 <= mem[tilemap + index] <= 63 for index in range(ROOM_TILES))
+
+
+def obj_body_tiles(mem) -> int:
+    """On-screen boss-atlas OBJ tiles (40..87, either VRAM bank)."""
+    return sum(
+        1 for slot in range(40)
+        if mem[0xFE00 + slot * 4] and mem[0xFE00 + slot * 4 + 1]
+        and 40 <= mem[0xFE00 + slot * 4 + 2] < 88)
+
+
+def visible_map_cells(mem) -> set[tuple[int, int]]:
+    """Background-map cells (x, y) any pixel of which is on the LCD."""
+    scx, scy = mem[0xFF43], mem[0xFF42]
+    bottom = 143
+    lcdc, wy, wx = mem[0xFF40], mem[0xFF4A], mem[0xFF4B]
+    if lcdc & 0x20 and wy < 144 and wx <= 7:
+        bottom = wy - 1             # a full-width window (the HUD) covers it
+    rows = {((scy + py) >> 3) & 31 for py in range(0, bottom + 1)}
+    cols = {((scx + px) >> 3) & 31 for px in range(160)}
+    return {(x, y) for y in rows for x in cols}
+
+
+def engine_bg_body_tiles(mem, reach_queue: int, room_counter: int) -> int:
+    """Huge-body cells inside gh_box on the shown BG map (#1471).
+
+    SCRATCH_GOLEM is shared scratch (the room traps' state in other rooms),
+    valid only while a huge Colossus lives: read the box only when gh_statue
+    is up for this very room, as the cart's own checks do (HK_LIVE et al).
+    """
+    scratch = reach_queue + SCRATCH_GOLEM_OFFSET
+    if (mem[scratch + GH_STATUE] != GH_STATUE_UP
+            or mem[scratch + GH_STATUE + 1] != room_counter):
+        return 0
+    box = scratch + GH_BOX
+    bx, by, bw, bh = (mem[box + i] for i in range(4))
+    if not (0 < bw <= 32 and 0 < bh <= 32 and bx + bw <= 32 and by + bh <= 32):
+        return 0
+    base = 0x9C00 if mem[0xFF40] & 0x08 else 0x9800
+    shown = visible_map_cells(mem)
+    count = 0
+    for y in range(by, by + bh):
+        for x in range(bx, bx + bw):
+            cell = base + y * 32 + x
+            if ((x, y) in shown and mem[1, cell] & ATTR_VRAM_BANK1
+                    and mem[0, cell] in HUGE_BODY_IDS):
+                count += 1
+    return count
+
+
+def body_tiles_in_frame(mem, tilemap: int, reach_queue: int,
+                        run_state: int) -> int:
+    """Colossus body tiles the next frame shows: BG (whichever source draws
+    it, the WRAM room tilemap or the huge-body stamp) plus boss OBJ."""
+    return (max(legacy_bg_body_tiles(mem, tilemap),
+                engine_bg_body_tiles(mem, reach_queue, mem[run_state + 1]))
+            + obj_body_tiles(mem))
 
 
 def gallery_canvas(panels: list[Image.Image]) -> Image.Image:
@@ -73,6 +148,8 @@ def main() -> None:
     entities = addrs["_entities"]
     player = addrs["_player"]
     screen = addrs["_loop_current_screen"]
+    reach_queue = symbol_address(args.rom, "_reach_queue")
+    run_state = symbol_address(args.rom, "_run_state")
     frame_counter = symbol_address(args.rom, "_loop_frame_counter")
     serpent_tail_visible = symbol_address(args.rom, "_serpent_tail_visible")
     cinder_phase = symbol_address(args.rom, "_cinder_phase")
@@ -127,15 +204,8 @@ def main() -> None:
                 # bank: Crystal is 16 bank-0 tiles, the large bodies 24
                 # bank-1 tiles), or both. Count whichever is in frame (#659);
                 # the old check assumed a BG body for every stage but 2-3.
-                current_tiles = sum(
-                    55 <= pyboy.memory[tilemap + index] <= 63
-                    for index in range(ROOM_TILES)
-                ) + sum(
-                    1 for slot in range(40)
-                    if pyboy.memory[0xFE00 + slot * 4]
-                    and pyboy.memory[0xFE00 + slot * 4 + 1]
-                    and 40 <= pyboy.memory[0xFE00 + slot * 4 + 2] < 88
-                )
+                current_tiles = body_tiles_in_frame(
+                    pyboy.memory, tilemap, reach_queue, run_state)
                 if stage == 2 and pyboy.memory[cinder_phase] != 2:
                     # Select the fully formed Rex for the static panel.
                     current_tiles = 0

@@ -25,7 +25,7 @@ scripts/test_corvin_boss_policy.sh
 scripts/test_corvin_riftwild_pathing.sh
 scripts/test_corvin_spore_policy.sh
 scripts/test_death_telemetry.sh
-scripts/test_final_sigil_controller.sh
+# test_final_sigil_controller.sh is its own CI step (#1485): 12 holds.
 scripts/test_giant_wall_dash.sh
 scripts/test_miniboss_escorts.sh
 scripts/test_picsean_convergence_policy.sh

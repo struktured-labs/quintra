@@ -261,7 +261,7 @@ def outcome_block(fights):
 
 
 def source_block(fights):
-    """Hits and killing hits by exact source (#710): (body|shot|other, enemy id).
+    """Hits and killing hits by exact source (#710, #1453): (source, enemy id).
 
     Needs the ``source`` column balance_rooms.py writes since #710; older
     event files give an empty block. The killing hit is the last hit at or
@@ -387,12 +387,14 @@ def md_difficulty(name, m):
             continue
         total, deaths = sum(src["hits"].values()), sum(src["kills"].values())
         L += [f"### Hit sources, {label} (measured, exact)", "",
-              "`body` and `shot` come from a hook on the combat loop's hostile-contact path; "
-              "`other` is HP lost any other way. Enemy id is the body's, or the shot's owner.", "",
+              "Each hit is named by the code that wrote the HP: `body` and `shot` are the combat "
+              "loop's hostile contact, every other source is the hazard or special that took it "
+              "(`fault`, `pit`, `fold_bloom`, ...); `other` is HP spent on purpose. "
+              "Enemy id is the body's, or the shot's owner.", "",
               "| Source | Enemy id | Hits | Share of hits | Killing hits |",
               "|---|---|---|---|---|"]
         for (s, k), n in sorted(src["hits"].items(), key=lambda t: -t[1]):
-            L.append(f"| {s} | {k or '?'} | {n} | {pct(n / total)} | {src['kills'].get((s, k), 0)}/{deaths} |")
+            L.append(f"| {s} | {k or ('?' if s in ('body', 'shot') else '-')} | {n} | {pct(n / total)} | {src['kills'].get((s, k), 0)}/{deaths} |")
         L.append("")
     L += ["### Chained effects (measured)", "",
           "| Scope | Deaths | Stop→hit at death | Confusion near spikes at death | Blind in crowd (≥3 within 48 px) at death | "
