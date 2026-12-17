@@ -367,7 +367,7 @@ def check_doors(grid):
 
 def shot_at(r, x, y):
     """Place one live player shot on a world pixel and let it resolve."""
-    free = next(i for i in range(32) if not r.m(EN + i * 28 + 1) & 1)
+    free = next(i for i in range(31, -1, -1) if not r.m(EN + i * 28 + 1) & 1)
     e = EN + free * 28
     for k in range(28):
         r.pb.memory[e + k] = 0
