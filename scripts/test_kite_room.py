@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from quintra_topology import (ford_cell_candidates,  # noqa: E402
                               kite_cell_candidates)
 import test_stage_archetypes as tsa  # noqa: E402
+from quintra_pass_input import J_DOWN, J_LEFT, J_RIGHT, J_UP, PassInput  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 STAGE = 3
@@ -62,6 +63,8 @@ LARGE = A("_procgen_current_room_is_large")
 KIND = A("_room_puzzle_kind")
 SCREEN = A("_loop_current_screen")
 FRAME = A("_loop_frame_counter")
+ROOM_TICK = A("_room_tick")      # banked: bank << 16 | address
+ROM = tsa.ROM
 SEL = A("_selected_tool")
 TM, EXT, BOT = (A("_room_tilemap"), A("_room_world_extension"),
                 A("_room_world_bottom"))
@@ -248,32 +251,50 @@ class Run:
 
     def walk(self, lx, ly, limit=500, axis_first="x"):
         """Hold the d-pad until the feet are mid-cell or the hero stalls
-        (held, never re-tapped: a double tap is a dodge-dash)."""
+        (held, never re-tapped: a double tap is a dodge-dash).
+
+        Keys are chosen at each loop pass's entry from the hero's position
+        there (quintra_pass_input), not between frames: a release made
+        between frames can land a pass late, and at ~2.5 px a pass that
+        carried the feet out of a 1 px tolerance into the next cell on one
+        ROM's timing and not another's (#1226)."""
         tx, ty = at(lx, ly)
-        for axis in (axis_first, "y" if axis_first == "x" else "x"):
-            stall, last, held = 0, None, None
-            for _ in range(limit):
-                x, y = self.pos()
-                cur, tgt = (x, tx) if axis == "x" else (y, ty)
-                if abs(cur - tgt) <= 1:
+        axes = [axis_first, "y" if axis_first == "x" else "x"]
+        st = {"axis": 0, "keys": 0, "stall": 0, "last": None, "passes": 0}
+
+        def keys(_):
+            st["passes"] += 1
+            if st["axis"] >= len(axes):
+                return 0
+            x, y = self.pos()
+            cur, tgt = (x, tx) if axes[st["axis"]] == "x" else (y, ty)
+            st["stall"] = st["stall"] + 1 if (x, y) == st["last"] else 0
+            st["last"] = (x, y)
+            if abs(cur - tgt) <= 1 or st["stall"] > 40 \
+                    or st["passes"] > limit * (st["axis"] + 1):
+                # Release for a pass before the other axis.
+                st["axis"] += 1
+                st["stall"], st["last"] = 0, None
+                return 0
+            self.safe()
+            if axes[st["axis"]] == "x":
+                return J_RIGHT if tgt > cur else J_LEFT
+            return J_DOWN if tgt > cur else J_UP
+
+        drive = PassInput(self.pb, ROM, keys=keys)
+        try:
+            for _ in range(limit * 4):
+                if st["axis"] >= len(axes):
                     break
-                btn = (("right" if tgt > cur else "left") if axis == "x"
-                       else ("down" if tgt > cur else "up"))
-                if btn != held:
-                    if held:
-                        self.pb.button_release(held)
-                        self.tick()
-                    self.pb.button_press(btn)
-                    held = btn
-                self.safe()
                 self.tick()
-                stall = stall + 1 if (x, y) == last else 0
-                last = (x, y)
-                if stall > 40:
+            # One released pass, so the hero stands still before returning.
+            n = drive.n
+            for _ in range(8):
+                if drive.n > n:
                     break
-            if held:
-                self.pb.button_release(held)
                 self.tick()
+        finally:
+            self.pb.hook_deregister(ROOM_TICK >> 16, ROOM_TICK & 0xFFFF)
         return self.cell()
 
     def settle(self, n=30):

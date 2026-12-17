@@ -147,10 +147,11 @@ pub const TOUGH_SKIN: Item = Item {
 
 pub const LUCKY_COIN: Item = Item {
     id: ITEM_LUCKY_COIN, name: "Lucky Coin",
-    description: "+2 LCK. Better drops + crit chance.",
+    description: "+1 LCK. Better drops + crit chance.",
     kind: ItemKind::Passive,
     icon_sprite: SPRITE_ITEM_CLAW, palette: OBJ_PAL_ITEM_GOLD, rarity: Rarity::Rare,
-    effects: &[Effect::StatBoost { stat: Stat::Lck, delta: 2 }],
+    // #1268: +1 (was +2); LCK capped by stage 3 of 9.
+    effects: &[Effect::StatBoost { stat: Stat::Lck, delta: 1 }],
 };
 
 pub const MANA_GEM: Item = Item {
@@ -185,20 +186,21 @@ pub const SWIFT_FANG: Item = Item {
 
 pub const HUNTERS_EYE: Item = Item {
     id: ITEM_HUNTERS_EYE, name: "HuntersEye",
-    description: "+3 LCK. Fortune favors the watcher.",
+    description: "+2 LCK. Fortune favors the watcher.",
     kind: ItemKind::Passive,
     icon_sprite: SPRITE_ITEM_CLAW, palette: OBJ_PAL_ITEM_GOLD, rarity: Rarity::Rare,
-    effects: &[Effect::StatBoost { stat: Stat::Lck, delta: 3 }],
+    // #1268: +2 (was +3).
+    effects: &[Effect::StatBoost { stat: Stat::Lck, delta: 2 }],
 };
 
 pub const BLOOD_SIGIL: Item = Item {
     id: ITEM_BLOOD_SIGIL, name: "VampSigil",
-    description: "+1 ATK, +1 max HP. Heal every fifth kill.",
+    description: "+1 ATK. Heal every fifth kill.",
     kind: ItemKind::Passive,
     icon_sprite: SPRITE_ITEM_CLAW, palette: OBJ_PAL_ITEM_GOLD, rarity: Rarity::Rare,
+    // No +1 max HP (#1276): max HP comes from secrets.
     effects: &[
         Effect::StatBoost { stat: Stat::Atk, delta: 1 },
-        Effect::StatBoost { stat: Stat::Hp, delta: 1 },
     ],
 };
 

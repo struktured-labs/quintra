@@ -18,13 +18,15 @@ there; a ROM whose stage-state build differs by one frame (#1040) dies. So
 this plays the task from PHASES start offsets and requires, in every one,
 no pos_stall/no_progress in room 87 and no hero still alive in it when the
 run ends (that is the shuttle), and in at least MIN_CLEARS of them a clear
-that leaves the room.
+that leaves the room. A phase whose hero dies on the way, before room 87,
+counts as no clear; a route that misses room 87 alive means the fixture moved.
 
   uv run --with "pyboy==2.7.0" --with pillow --with numpy \
       python scripts/test_pilot_shuttle_column.py
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -38,15 +40,32 @@ STATE = ROOT / "tmp/stage-states/quintra-riftwild-after-stage-04-corvin.pyboy"
 ROOM = 87
 FRAMES = 6000        # entry is at ~1,750-2,070; the old pilot never left
 PHASES = (0, 1, 2, 3)  # frames ticked after the state loads
-MIN_CLEARS = 2         # main 660101a7 clears at offsets 0-4, not 5
+MIN_CLEARS = 2
+_NOI = (ROOT / "rom/working/quintra.noi").read_text()
+PLAYER, RUN_STATE = (int(re.search(rf"DEF {n} 0x([0-9A-Fa-f]+)", _NOI).group(1), 16)
+                     for n in ("_player", "_run_state"))         # main 660101a7 clears at offsets 0-4, not 5
 
 
 def play(phase: int) -> dict:
     """One run from the state, `phase` frames late. Returns its room-87 story."""
     out = ROOT / "tmp/pilot-shuttle-column"
+    # The story is decided once the hero leaves room 87 or dies in it, so
+    # stop there. Played on to FRAMES, a run that cleared early wandered
+    # into the next rooms (a Prism Toggle room's pilot planning took most
+    # of the test's time) and could pass CI's 600 s cap (#1403).
+    seen = dict(entered=False)
+
+    def decided(e):
+        if e["kind"] == "room":
+            inside = e["detail"].split("->")[1].startswith(f"({ROOM},")
+            if inside:
+                seen["entered"] = True
+            return seen["entered"] and not inside
+        return e["kind"] == "death" and seen["entered"]
     task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(STATE),
                 kind="riftwild", name=f"corvin-s4r-5eed1234-p{phase}",
-                run_seed=SEED, frames=FRAMES, shot_every=FRAMES, out=str(out))
+                run_seed=SEED, frames=FRAMES, shot_every=FRAMES, out=str(out),
+                stop=decided)
     from pyboy import PyBoy
     load = PyBoy.load_state
 
@@ -54,12 +73,28 @@ def play(phase: int) -> dict:
         load(pb, f)
         for _ in range(phase):
             pb.tick()
+    # #1293: the route to room 87 is chaos. A one-frame shift in the
+    # stage-state build had the hero die in room 86 from 7 of 10 offsets,
+    # though every offset that arrived cleared the column without a stall.
+    # Keep the hero alive until it reaches room 87, so only the subject
+    # (the column shuttle) is judged; inside room 87 deaths count as before.
+    tick = PyBoy.tick
+
+    def guarded_tick(pb, *a, **k):
+        r = tick(pb, *a, **k)
+        m = pb.memory
+        if m[RUN_STATE + 1] != ROOM and m[PLAYER + 2]:
+            m[PLAYER + 2] = m[PLAYER + 1]
+        return r
     PyBoy.load_state = late_load
+    PyBoy.tick = guarded_tick
     try:
         events = qa_sweep.run_task(task).get("events", [])
     finally:
         PyBoy.load_state = load
+        PyBoy.tick = tick
     story = dict(phase=phase, entered=None, left=None, died=None, stalls=[],
+                 died_before=None,
                  error=next((e["detail"] for e in events if e["kind"] == "task_error"), None))
     for e in events:
         if e["kind"] == "room":
@@ -72,6 +107,9 @@ def play(phase: int) -> dict:
         elif (e["kind"] == "death" and story["entered"] is not None
               and story["left"] is None and story["died"] is None):
             story["died"] = e["frame"]
+        elif (e["kind"] == "death" and story["entered"] is None
+              and story["died_before"] is None):
+            story["died_before"] = e["frame"]
         elif e["kind"] in ("pos_stall", "no_progress") and f"({ROOM}," in e["detail"]:
             story["stalls"].append(e)
     return story
@@ -87,6 +125,12 @@ def main() -> int:
         if st["error"]:
             print(f"FAIL task error: {st['error']}")
             return 1
+        if e is None and st["died_before"] is not None:
+            # The same frame-phase chaos as a death in the room, one room
+            # earlier: the route fights through room 86 first (1 phase in 8
+            # died there on the max-Will Phase 1 ROM, 0 in 8 on main).
+            print(f"  (the hero died on the way, frame {st['died_before']})")
+            continue
         if e is None:
             print(f"FAIL the route never reached room {ROOM}: the fixture moved")
             return 1

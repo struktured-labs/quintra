@@ -75,11 +75,29 @@ typedef struct {
     u8     curse_flags;
     u8     curse_rooms;
     u8     will_level;    // banked charges; appended for suspend compatibility
+    // Max-Will mastery (will_levels.c): the cap level 1..4 and the XP toward
+    // the next one. Separate from will_level, the banked pips above.
+    u8     maxwill_level;
+    u16    maxwill_xp;
+    // Solmar, the sixth hero (#1302): bit 7 set while he is the hero, low
+    // bits the hero whose magic (B spell) he casts. class_id stays the hero
+    // whose attack, Will, Oath and traits he carries. Appended last, so old
+    // suspend records load with it 0 (one of the five heroes).
+    u8     solmar;
 } player_state_t;
+
+#define SOLMAR_BIT          0x80u
+#define SOLMAR_LOOK         5u      // class palettes' id for Solmar's colours
+#define PLAYER_IS_SOLMAR    ((u8)(player.solmar & SOLMAR_BIT))
+// The hero whose B spell the player casts: Solmar's pick, else the class.
+#define PLAYER_MAGIC_CLASS  ((u8)(PLAYER_IS_SOLMAR \
+    ? (u8)(player.solmar & 0x07u) : player.class_id))
 
 extern player_state_t player;
 
 void player_init_from_class(u8 class_id);
+// Solmar with hero atk's attack and hero mag's magic (solmar.c).
+void player_init_solmar(u8 atk, u8 mag) BANKED;
 void player_clear(void);
 u8 player_fire_delay(u8 base) BANKED;
 

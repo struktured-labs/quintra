@@ -207,7 +207,9 @@ void inventory_enter(void) {
     gotoxy(1, 17); text_write("A USE  HOLD A DROP");
     inventory_prepare_sprites();
 
-    gotoxy(4, 1); write_field(class_name(player.class_id), 7);
+    // Solmar's own name, not his attack hero's (#1302).
+    gotoxy(4, 1);
+    write_field(PLAYER_IS_SOLMAR ? "SOLMAR" : class_name(player.class_id), 7);
     if (player_status_kind != QSTATUS_NONE) status_draw_pack_label();
     else if (player.curse_flags) curse_draw_pack_label();
     else if (room_weapon_surge_ticks || room_transform_ticks
@@ -243,7 +245,7 @@ void inventory_enter(void) {
         ? status_player_effective_stat(QSTATUS_STAT_ATK) : player.atk));
     gotoxy(7, 6); text_write("DEF "); text_u16((u16)(STATUS_PLAYER_INVERTED()
         ? status_player_effective_stat(QSTATUS_STAT_DEF) : player.def));
-    gotoxy(13, 6); text_write("SPD "); text_u16((u16)(STATUS_PLAYER_INVERTED()
+    gotoxy(13, 6); text_write("SPD "); text_u16((u16)(STATUS_PLAYER_SPD_MODIFIED()
         ? status_player_effective_stat(QSTATUS_STAT_SPD) : player.spd));
     gotoxy(1, 7); text_write("LCK "); text_u16((u16)(STATUS_PLAYER_INVERTED()
         ? status_player_effective_stat(QSTATUS_STAT_LCK) : player.lck));
@@ -288,7 +290,7 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
         if (inventory_page == 4) {
             u8 aim = inventory_aim_tick(pressed);
             if (aim == 1) {
-                sfx_play(SFX_COIN);
+                sfx_play_cue(SFX_CUE_CONFIRM);
                 room_request_resume();
                 return SCREEN_ROOM;
             }
@@ -312,7 +314,7 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
         }
         if (inventory_page == 3) {
             if (pressed & (J_START | J_B)) {
-                sfx_play(SFX_COIN);
+                sfx_play_cue(SFX_CUE_CANCEL);
                 room_request_resume();
                 return SCREEN_ROOM;
             }
@@ -333,7 +335,7 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
         }
         if (inventory_page == 2) {
             if (pressed & (J_START | J_B)) {
-                sfx_play(SFX_COIN);
+                sfx_play_cue(SFX_CUE_CANCEL);
                 room_request_resume();
                 return SCREEN_ROOM;
             }
@@ -346,7 +348,7 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
         }
         gear_action = inventory_waygear_tick(pressed);
         if (gear_action == INVENTORY_WAYGEAR_EXIT) {
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_CANCEL);
             room_request_resume();
             return SCREEN_ROOM;
         }
@@ -358,7 +360,7 @@ screen_id_t inventory_tick(u8 keys, u8 pressed) {
         return SCREEN_SELF;
     }
     if (pressed & (J_START | J_B)) {
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_CANCEL);
         room_request_resume();
         return SCREEN_ROOM;
     }

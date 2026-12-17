@@ -181,6 +181,7 @@ typedef struct {
     // Power shrines claimed this run. Bit 0 = this stage's dungeon shrine
     // (cleared at the next dungeon start). Bits 1..3 = Riftwild regions 0..2.
     // Bit 7 = RUN_REAPER_RUN_BIT (a Stage Reaper fell this run; #327).
+    // Bits 4..5 = the regional secret rock B (#1278): RIFT_ROCK_B_*_BIT.
     // Appended so older suspends load as unclaimed (0).
     u8  powerup_shrines;
     // Local-cell bits 0..31: bomb-only walls opened this dungeon (#173).
@@ -210,8 +211,41 @@ typedef struct {
     // Farfold stage relics (#256, spec 2026-11-27-stage-perk-items.md).
     // Bit s: stage s's cache relic is owned this run. Bits 9..15 spare.
     // Appended so older suspends (size 95) load with no relics.
+    // Bits 10..15 are the Riftwild hidden mini dungeons, regional:
+    // RIFT_HIDDEN_*_BIT below, cleared with the region. 10..12 the fairy
+    // ring (#1274), 13..15 secret rock A (#1278).
     u16 stage_perks;
 } run_state_t;
+
+#define RIFT_HIDDEN_RING_OPEN_BIT  ((u16)1u << 10)
+#define RIFT_HIDDEN_RING_CLAIM_BIT ((u16)1u << 11)
+#define RIFT_HIDDEN_RING_GIVEN_BIT ((u16)1u << 12)   // coins + heal laid out
+#define RIFT_HIDDEN_ROCK_A_OPEN_BIT  ((u16)1u << 13)
+#define RIFT_HIDDEN_ROCK_A_CLAIM_BIT ((u16)1u << 14)
+#define RIFT_HIDDEN_ROCK_A_GIVEN_BIT ((u16)1u << 15)
+#define RIFT_HIDDEN_MASK           ((u16)0xFC00u)
+// #1276: secret heart containers, one bit each a region in the spare high
+// bits of rift_sigils (bits 0..8 are the stage sigils; stage_perks' high
+// byte belongs to the Crown and #1274's mini dungeons). Kept for the run.
+// Bits 10..12: the Riftwild regional vault's heart (region = riftwild_region).
+// Bits 13..15: the first dungeon hidden vault's heart (region = the
+// dungeon's three-stage group). Set when the hero takes the heart, so
+// leaving the vault or a Continue inside it never loses the region's heart.
+#define RUN_REGION_CLAMP(r)    ((u8)((r) > 2u ? 2u : (r)))
+#define RUN_HEART_BITS_HI()    ((u8)(run_state.rift_sigils >> 8))
+#define RUN_VAULT_HEART_HI(r)  ((u8)(0x04u << RUN_REGION_CLAMP(r)))
+#define RUN_VAULT_HEART_TAKEN() ((u8)(RUN_HEART_BITS_HI() \
+    & RUN_VAULT_HEART_HI(run_state.riftwild_region)))
+#define RUN_DUNGEON_REGION()   ((u8)(run_state.bosses_beaten >= 6u ? 2u \
+    : run_state.bosses_beaten >= 3u ? 1u : 0u))
+#define RUN_HIDDEN_HEART_HI(r) ((u8)(0x20u << RUN_REGION_CLAMP(r)))
+#define RUN_HIDDEN_HEART_TAKEN() ((u8)(RUN_HEART_BITS_HI() \
+    & RUN_HIDDEN_HEART_HI(RUN_DUNGEON_REGION())))
+// Secret rock B (#1278) in powerup_shrines: opened, claimed (the vault rule:
+// set as the reward appears, so its coins and heal double as the given bit).
+#define RIFT_ROCK_B_OPEN_BIT  ((u8)0x10u)
+#define RIFT_ROCK_B_CLAIM_BIT ((u8)0x20u)
+#define RIFT_ROCK_B_MASK      ((u8)0x30u)
 
 #define RUN_VAULT_LOOTED_MASK  0x0Fu
 #define RUN_VAULT_SLOT_SHIFT   4
@@ -224,11 +258,16 @@ typedef struct {
 #define ROOM_RESPAWN_SLOTS    6
 
 extern u8 room_respawn_bypass;
+// #1087: bodies felled in the current room while some still stand.
+extern u8 room_respawn_kills;
+#define ROOM_RESPAWN_FULL 0xFFu
 
 u8   run_state_room_on_cooldown(void) BANKED;
 void run_state_note_room_visit(void) BANKED;
 void run_state_record_room_clear(void) BANKED;
-void run_state_despawn_cooled_enemies(void) BANKED;
+void run_state_record_room_kills(u8 n) BANKED;
+void run_state_mark_room_bodies(void) BANKED;
+void run_state_despawn_cooled_enemies(u8 n) BANKED;
 
 #define DUNGEON_LAW_KIND_MASK 0x03
 #define DUNGEON_LAW_READY_BIT 0x40
@@ -314,6 +353,6 @@ u8   run_state_riftwild_guard_screen(void) BANKED;
 u8   run_state_riftwild_guard_down(void) BANKED;
 void run_state_ensure_dungeon_law(void) BANKED;
 u16  run_state_enemies_killed_total(void);
-void run_state_record_enemy_kill(void) BANKED;
+void run_state_record_enemy_kill(u8 slot) BANKED;
 
 #endif

@@ -43,6 +43,7 @@ SOURCE_ADDRS = {
 PUZZLE_LOCKED = addr("_room_puzzle_locked")
 COMBAT_SEALED = addr("_room_combat_sealed")
 ROOM_COMMIT = addr("_room_puzzle_kind")
+ROOM_TICK = addr("_room_tick")    # banked: bank << 16 | address
 
 ROOM_ROSTER_MIXED = 0
 # PUZZLE_RIME_ROOM: the Verdant Rime chamber, or on Ember the Crucible, which
@@ -111,40 +112,64 @@ def sample_stage_entry(pb, stage, seed):
     source, direction = dungeon_predecessor(
         local, dungeon_size(stage), seed, stage)
     target = STAGE_START[stage] + local
-    pb.memory[RS + 1] = STAGE_START[stage] + source
-    for offset, byte in enumerate(seed.to_bytes(4, "little")):
-        pb.memory[RS + 2 + offset] = byte
-    pb.memory[RS + 6] = 0xFF       # center entry; no stale directional lane
-    pb.memory[RS + 11] = stage
-    pb.memory[RS + 12] = 0         # pending_unseal
-    pb.memory[RS + 13] = 0         # secret_pending
-    pb.memory[RS + 36] = 0         # rebuild dungeon law for injected seed
-    pb.memory[RS + 37] = 0         # rebuild seed-first mission roles
-    # Each injection models a fresh first visit. The same emulator samples
-    # all stages, so clear prior synthetic visit/hunt history explicitly.
-    for offset in range(52, 57):
-        pb.memory[RS + offset] = 0
-    # The harness empties each sampled room before leaving it, which the
-    # cart records as a clear; a later seed revisiting that cell would then
-    # despawn its pack on the respawn cooldown. Wipe room_clear_tag[6].
-    for offset in range(75, 81):
-        pb.memory[RS + offset] = 0
-    pb.memory[RS + 17] = 0
-    pb.memory[PL + 2] = pb.memory[PL + 1]
-    pb.memory[PL + 15] = 60
-    for slot in range(MAX_ENTITIES):
-        base = EN + slot * ENTITY_SIZE
-        pb.memory[base] = pb.memory[base + 1] = 0
-    pb.memory[PUZZLE_LOCKED] = 0
-    pb.memory[COMBAT_SEALED] = 0
-    # room_counter changes at the start of the banked doorway transaction,
-    # well before a dense 16-body court has finished spawning. The compact
-    # tilemap can remain stable throughout that in-place rebuild, so use the
-    # post-procgen puzzle-role pass as the authoritative commit edge.
-    pb.memory[ROOM_COMMIT] = 0xA5
-    normalize_compact_source(pb, SOURCE_ADDRS)
     direction_name = ("up", "right", "down", "left")[direction]
-    cross_graph_edge(pb, PL, TM, direction_name)
+
+    def inject():
+        pb.memory[RS + 1] = STAGE_START[stage] + source
+        for offset, byte in enumerate(seed.to_bytes(4, "little")):
+            pb.memory[RS + 2 + offset] = byte
+        pb.memory[RS + 6] = 0xFF       # center entry; no stale directional lane
+        pb.memory[RS + 11] = stage
+        pb.memory[RS + 12] = 0         # pending_unseal
+        pb.memory[RS + 13] = 0         # secret_pending
+        pb.memory[RS + 36] = 0         # rebuild dungeon law for injected seed
+        pb.memory[RS + 37] = 0         # rebuild seed-first mission roles
+        # Each injection models a fresh first visit. The same emulator samples
+        # all stages, so clear prior synthetic visit/hunt history explicitly.
+        for offset in range(52, 57):
+            pb.memory[RS + offset] = 0
+        # The harness empties each sampled room before leaving it, which the
+        # cart records as a clear; a later seed revisiting that cell would then
+        # despawn its pack on the respawn cooldown. Wipe room_clear_tag[6].
+        for offset in range(75, 81):
+            pb.memory[RS + offset] = 0
+        pb.memory[RS + 17] = 0
+        pb.memory[PL + 2] = pb.memory[PL + 1]
+        pb.memory[PL + 15] = 60
+        for slot in range(MAX_ENTITIES):
+            base = EN + slot * ENTITY_SIZE
+            pb.memory[base] = pb.memory[base + 1] = 0
+        pb.memory[PUZZLE_LOCKED] = 0
+        pb.memory[COMBAT_SEALED] = 0
+        # room_counter changes at the start of the banked doorway transaction,
+        # well before a dense 16-body court has finished spawning. The compact
+        # tilemap can remain stable throughout that in-place rebuild, so use the
+        # post-procgen puzzle-role pass as the authoritative commit edge.
+        pb.memory[ROOM_COMMIT] = 0xA5
+        normalize_compact_source(pb, SOURCE_ADDRS)
+        cross_graph_edge(pb, PL, TM, direction_name)
+
+    # Inject at a pass boundary (room_tick entry), never mid-pass. pb.tick()
+    # can return after the doorway check has read the source geometry
+    # (room.c's source_was_wide) from the previous sample's wide room; the
+    # hero poked onto the threshold then crossed in that same pass with the
+    # stale value, took the veil-less wide seam, and the settle wait's
+    # 150-frame fallback sampled a hold room ~110 passes late (#1226).
+    injected = []
+
+    def on_pass(_):
+        if not injected:
+            inject()
+            injected.append(1)
+    pb.hook_register(ROOM_TICK >> 16, ROOM_TICK & 0xFFFF, on_pass, None)
+    try:
+        for _ in range(8):
+            pb.tick()
+            if injected:
+                break
+    finally:
+        pb.hook_deregister(ROOM_TICK >> 16, ROOM_TICK & 0xFFFF)
+    assert injected, f"no loop pass to inject stage={stage} seed={seed:#x}"
     for _ in range(120):
         pb.tick()
         if pb.memory[RS + 1] == target:

@@ -31,7 +31,7 @@ BGT_DOOR = 3
 BGT_NOTE_0, BGT_NOTE_FLASH = 111, 121
 
 # Mirror room_tile_walkable() closely enough for dungeon plate courts.
-WALKABLE = {1, 3, 7, 23, 31}
+WALKABLE = {1, 3, 7, 23, 26, 27, 31}
 WALKABLE.update(range(9, 21))       # HUD digits through BGT_FLOOR3
 WALKABLE.update(range(33, 37))      # switch, portal, grass, path
 WALKABLE.update(range(BGT_NOTE_0, BGT_NOTE_FLASH + 1))
@@ -181,8 +181,8 @@ def assert_plates_reachable(label, pb, tiles, expected=None):
     plates = plate_positions(pb)
     assert plates, f"{label}: no rune plates published (kind={kind})"
     if expected is not None:
-        assert plates == list(expected), (
-            f"{label}: plate positions {plates} != {list(expected)}")
+        assert tuple(plates) in [tuple(e) for e in expected], (
+            f"{label}: plate positions {plates} not one of {list(expected)}")
     starts = door_starts(tiles)
     assert starts, f"{label}: no walkable door or wide-court seam to start from"
     from_doors = flood_from(tiles, starts)
@@ -233,13 +233,18 @@ def main():
     assert ROM.is_file() and NOI, f"missing ROM or symbols for {ROM}"
     # Fast source contract: the row-6 aprons must stay next to the existing
     # cardinal roads so a later author cannot drop only the KEEP workaround.
-    puzzle = (ROOT / "src/game/puzzle.c").read_text()
-    assert "floor_rect(3, 6, 3, 1);" in puzzle, \
-        "north plate 0 row-6 apron missing from prepare_phase_switch"
-    assert "floor_rect(11, 6, 3, 1);" in puzzle, \
-        "north plate 2 row-6 apron missing from prepare_phase_switch"
+    row = (ROOT / "src/game/puzzle_layout.c").read_text()
+    assert "n = (y == 7) ? 3 : 8" in row, \
+        "row-6 apron above the north plates missing from rune_row_place"
+    assert "r = (y == 7) ? 6 : 10" in row, \
+        "rows 10-11 apron below the south plates missing from rune_row_place"
 
-    aether_plates = ((4, 7), (8, 9), (12, 7), (16, 9))
+    # The row is mirrored by two seed bits, so the plates are one of four
+    # layouts of the same zig-zag.
+    base = ((4, 7), (8, 9), (12, 7), (16, 9))
+    aether_layouts = [tuple(((20 - x) if mx else x, (16 - y) if my else y)
+                            for x, y in base)
+                      for mx in (0, 1) for my in (0, 1)]
     failed = []
     checked = 0
     for stage, seed, cell, role in cases():
@@ -257,7 +262,7 @@ def main():
             rom_cell = pb.memory[RS + role_off]
             if pb.memory[KIND] != want_kind and rom_cell != wanted[0]:
                 raise MismatchedRole(rom_cell)
-            expected = aether_plates if role == "aether" else None
+            expected = aether_layouts if role == "aether" else None
             assert_plates_reachable(label, pb, tiles, expected)
 
         try:

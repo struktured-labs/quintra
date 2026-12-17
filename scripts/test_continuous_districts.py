@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 from quintra_topology import STAGE_START, dungeon_maze_neighbor, dungeon_size
+from quintra_vram import vram
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -100,14 +101,12 @@ def logical_tile(pb, x, y):
 
 
 def assert_rotated_bg_matches(pb, label):
-    old_vbk = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
     ox, oy = pb.memory[ORIGIN_X], pb.memory[ORIGIN_Y]
     mismatches = []
     for y in range(31):
         for x in range(31):
             physical = 0x9800 + ((oy + y) & 31) * 32 + ((ox + x) & 31)
-            actual, expected = pb.memory[physical], logical_tile(pb, x, y)
+            actual, expected = vram(pb, 0, physical), logical_tile(pb, x, y)
             # The named depth sign is display-only and brief. Pin its letters
             # only during the two-second arrival beat; afterward every byte
             # must match the generated collision terrain beneath it.
@@ -127,11 +126,10 @@ def assert_rotated_bg_matches(pb, label):
                 expected = BGT_DOOR_LOCKED
             if actual != expected:
                 mismatches.append((x, y, actual, expected))
-    pb.memory[0xFF4F] = old_vbk
     assert not mismatches, (
         f"{label}: {len(mismatches)} rotated BG mismatches; "
         f"first={mismatches[:12]}; "
-        f"row1-vram={[pb.memory[0x9800 + ((oy + 1) & 31) * 32 + ((ox + x) & 31)] for x in range(20)]}; "
+        f"row1-vram={[vram(pb, 0, 0x9800 + ((oy + 1) & 31) * 32 + ((ox + x) & 31)) for x in range(20)]}; "
         f"row1-ram={[logical_tile(pb, x, 1) for x in range(20)]}")
 
 

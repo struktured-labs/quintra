@@ -20,7 +20,7 @@ enum {
 #define EF_ACTIVE      0x01
 #define EF_ALIVE       0x02
 #define EF_ON_SCREEN   0x04
-#define EF_DIRTY       0x08
+#define EF_ROOM_BODY   0x08   // #1087: generated with the room (not a wave or split); was the unused EF_DIRTY
 #define EF_PLAYER_PROJ 0x10   // player-owned projectile (vs enemy projectile)
 #define EF_ELITE       0x20   // elite enemy: boss-glow, 2x HP, sure loot
 #define EF_ALPHA       0x40   // one tinted pack leader: tougher + sure loot, normal music
@@ -49,6 +49,12 @@ enum {
 #define ENEMY_IS_NOTE_CRAWLER(e) \
     ((e)->ai_data[0] == ENEMY_BUBBLE \
      && (e)->ai_data[5] == ENEMY_AUX_NOTE_CRAWLER)
+// #1298: the Colossus (stage giant) is ENEMY_STONE_SENTINEL with ai_data[3]
+// bit 0 set (bit 0 clear is a mini-boss). Ordinary AIs keep their own state
+// in ai_data[3] (a heading, a sign, a counter), so the bit alone never names
+// a Colossus. Bit first: it fails fast on most bodies.
+#define ENEMY_IS_COLOSSUS(e) \
+    (((e)->ai_data[3] & 1) && (e)->ai_data[0] == ENEMY_STONE_SENTINEL)
 // #226: an unkillable Bubble (note crawlers included). Never a homing,
 // chain, or mark target: a spell must not spend itself on it.
 #define ENEMY_IS_IMMORTAL_BUBBLE(e) \
@@ -85,7 +91,9 @@ extern u8 entity_enemy_count;
 // Set when a pickup is spawned or observed during this combat pass.
 // combat_resolve clears it, then skips the pickup scan if it stays clear.
 extern u8 entity_pickup_pending;
+extern u8 pickup_list_ok;
 extern u8 entity_anim_counter;
+extern u8 entity_update_pass;
 // Streams the current two-frame enemy beat into OBJ VRAM (enemy_anim_gen.c).
 void enemy_anim_tick(void) BANKED;
 // Uploads one enemy type's current beat now, for a body spawned between
@@ -110,11 +118,17 @@ u8 colossus_oam_draw(u8 oam, u8 sx, u8 sy, u8 tile, u8 pal, u8 side,
     const entity_t *e, u8 hide) BANKED;
 // Mark only enemies inside the current scrolling camera sector as awake.
 void entity_refresh_world_visibility(void) BANKED;
+// #1255: recompute one body's EF_ON_SCREEN now (after a teleport).
+void entity_refresh_visibility_of(entity_t *e) BANKED;
 
 // AABB test: returns 1 if hitboxes overlap. Hitbox interpreted as
 // 4-bit w in high nibble, 4-bit h in low nibble; box anchored at (x,y).
 // Exclusive end of the OAM window generic entities may write this frame.
 extern u8 entity_oam_cap;
+// The cap outside Cinder Rex's fight: 40, or PEND_OAM_LO (34) while a
+// pendulum blade owns 34..39 (trap_hazards.h). Set on room build, so the
+// per-frame cost is one load where a literal 40 was (#1375).
+extern u8 entity_oam_top;
 u8   aabb_overlap_ee(const entity_t *a, const entity_t *b);
 u8   aabb_overlap_player(const entity_t *e);        // small center HURTBOX
 u8   aabb_overlap_player_wide(const entity_t *e) BANKED;   // full visible body (pickups)
@@ -124,5 +138,7 @@ u8   aabb_overlap_player_wide(const entity_t *e) BANKED;   // full visible body 
 u8   fx_spawn(u8 sprite_tile, u8 palette, i16 px, i16 py, u8 ttl);
 // Count of inactive entity slots (fast register-only scan).
 u8   entity_free_slots(void);
+// The next active entity of a type from slot i, or 0xFF (#1226).
+u8   entity_next_of_type_far(u8 i, u8 type) BANKED;
 
 #endif

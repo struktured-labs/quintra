@@ -38,6 +38,7 @@ RS, PL, TM, EN = addr("_run_state"), addr("_player"), addr("_room_tilemap"), add
 KIND, LOCKED = addr("_room_puzzle_kind"), addr("_room_puzzle_locked")
 RAISED = addr("_prism_raised")
 INMATE = addr("_prism_inmate_idx")
+CLASS = addr("_prism_class")   # PRISM_H x PRISM_W, values 0..4
 WALL, FLOOR, FLOOR2, FLOOR3, PILLAR, CRYSTAL = 2, 1, 19, 20, 21, 22
 BGPAL_CRYSTAL, BGPAL_DOOR, BGPAL_CRACK = 2, 3, 4
 ENT_ENEMY, EF_ACTIVE = 2, 0x01
@@ -251,6 +252,10 @@ def run_stage(stage, frames):
                         "G": {FLOOR}, "a": {PILLAR, FLOOR2},
                         "b": {PILLAR, FLOOR2}}[ch]
                 assert t in want, f"ROM {t} at {x},{y} != Rust {ch!r}"
+        # #1344: the goal-pocket flood marks bit 7 of prism_class in place
+        # of a 132-byte array; every mark must be gone once prepare returns.
+        classes = [pb.memory[CLASS + i] for i in range(11 * 12)]
+        assert max(classes) <= 4, f"prism_class kept a flood mark: {classes}"
         raised = pb.memory[RAISED]
         assert raised == r["swap"], "start colour differs from Rust"
         check_barriers(pb, r, raised)

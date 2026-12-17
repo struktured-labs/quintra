@@ -143,13 +143,18 @@ def generated_room(stage, seed=0xCAFE1234, screenshot=None, probe=None,
     return tiles
 
 
-def enter_cell(pb, addrs, stage, seed, local_room=None, dungeon_phase=0, pre_cross=None):
+def enter_cell(pb, addrs, stage, seed, local_room=None, dungeon_phase=0, pre_cross=None,
+               source=None):
     """Walk a live stage run into one graph cell of the seed's dungeon.
 
     The hero is moved to the cell's real predecessor and crosses the shared
     door, so the room is generated and entered as in play. Used by
     generated_room() on a fixture boot and by balance_arena.py's mini-boss
-    slices on a progression-matched checkpoint. Returns the room's tiles."""
+    slices on a progression-matched checkpoint. Returns the room's tiles.
+
+    ``source`` = (local cell, direction id 0-3: up/right/down/left) crosses
+    from that neighbour instead of the graph predecessor, so a fixture can
+    enter through the door a route used (#1121)."""
     # Mission and hidden-secret roles are seed-first. Choose a normal wide
     # court when callers want stage identity, while explicit role/fixture
     # tests can still request an exact local cell.
@@ -169,7 +174,7 @@ def enter_cell(pb, addrs, stage, seed, local_room=None, dungeon_phase=0, pre_cro
     # room's combat/rune seal into a different graph cell.
     pb.memory[addrs["_room_puzzle_locked"]] = 0
     pb.memory[addr("_room_combat_sealed")] = 0
-    source_local, direction_id = dungeon_predecessor(
+    source_local, direction_id = source or dungeon_predecessor(
         local_room, dungeon_size(stage), seed, stage)
     pb.memory[RS + 1] = STAGE_START[stage] + source_local
     pb.memory[RS + 6] = 0xFF
@@ -201,6 +206,30 @@ def enter_cell(pb, addrs, stage, seed, local_room=None, dungeon_phase=0, pre_cro
 
 def tile(tiles, x, y):
     return tiles[y * ROOM_W + x]
+
+
+def pivot_boxes(pb):
+    """The 4x4 boxes of the room's pivot floors (#1378): wall-trap slots of
+    kind 0x80 at _reach_queue + 642 (src/game/trap_hazards.h)."""
+    trap = addr("_reach_queue") + 642
+    n = pb.memory[trap + 5]
+    return [(pb.memory[trap + 6 + i], pb.memory[trap + 10 + i])
+            for i in range(n) if pb.memory[trap + 14 + i] & 0xB0 == 0x80]
+
+
+def without_pivots(tiles, boxes):
+    """The layout under the pivot floors. A pivot is a trap laid over the
+    terrain after procgen; it always keeps a two-tile walkway round it, and
+    test_trap_pivot floods the whole room before and after a turn. This
+    flood sees only the 20x17 compact window, which can cut that walkway
+    off at the window's edge, so it checks the terrain beneath instead."""
+    out = list(tiles)
+    for bx, by in boxes:
+        for y in range(by, by + 4):
+            for x in range(bx, bx + 4):
+                if x < ROOM_W and y < ROOM_H:
+                    out[y * ROOM_W + x] = 19   # BGT_FLOOR2, the pivot's floor
+    return out
 
 
 def assert_no_false_one_tile_gaps(label, tiles):
@@ -237,7 +266,7 @@ def assert_no_false_one_tile_gaps(label, tiles):
 
 
 def reachable_exits(tiles, start):
-    walkable = {1, 3, 7, 19, 20, 23, 31, 33, 34, *range(9, 19)}
+    walkable = {1, 3, 7, 19, 20, 23, 26, 27, 31, 33, 34, *range(9, 19)}
 
     def body_ok(x, y):
         return (1 <= x <= 19 and 1 <= y <= 16
@@ -594,11 +623,14 @@ def main():
     # underhang in the full controller replay: the hero could be knocked into
     # the lower-right pocket but full-sprite vertical collision could not
     # release them. Keep the room-four regression explicit.
-    void_trap = generated_room(8, 2064128163, local_room=4)
+    pivots = []
+    void_trap = generated_room(8, 2064128163, local_room=4,
+                               probe=lambda pb, _t: pivots.extend(pivot_boxes(pb)))
     assert_escape_rails("Void Sanctum room-four replay", void_trap)
     assert_graph_exits(
         "Void Sanctum room-four replay",
-        reachable_exits(void_trap, (18, 9)), 8, 4, 2064128163
+        reachable_exits(without_pivots(void_trap, pivots), (18, 9)),
+        8, 4, 2064128163
     )
     assert len(set(void_signatures)) == 2, (
         "Void Sanctum seed variants collapsed or became unstable"

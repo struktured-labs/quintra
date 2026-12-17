@@ -8,6 +8,7 @@
 #include "game/boss_projectile.h"
 #include "game/entity.h"
 #include "game/finale_acts.h"
+#include "game/hydra_huge.h"
 #include "game/player.h"
 #include "render/tiles.h"
 
@@ -41,14 +42,19 @@ static void shot(i16 x, i16 y, u8 angle, u8 pattern, u8 speed, u8 damage) {
 
 // Three Heads: each neck aims its own lane, so the shots converge on the
 // hero from three origins instead of stacking on one line.
+// #1306: each living head of the huge Hydra spits from its own mouth.
 static void hydra_heads(i16 cx, i16 cy, u8 damage) {
     i16 px = (i16)player.x + 8, py = (i16)player.y + 12;
-    i16 hx;
+    i16 hx, hy;
     u8 k;
+    const u8 *h;
+    (void)cx; (void)cy;
     for (k = 0; k < 3; ++k) {
-        hx = cx + (i16)((i8)k - 1) * 20;
-        shot(hx, k == 1 ? cy : cy - 6, aim32(px - hx, py - cy),
-            BOSS_SHOT_LANE, 2, damage);
+        h = hh_head(k);
+        if (h[HH_HS] == HH_DEAD) continue;
+        hx = (i16)h[HH_HX] + 4;
+        hy = (i16)h[HH_HY] + 8;
+        shot(hx, hy, aim32(px - hx, py - hy), BOSS_SHOT_LANE, 2, damage);
     }
 }
 

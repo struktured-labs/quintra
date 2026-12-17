@@ -96,6 +96,7 @@ static void wayfarer_title(void) {
         case 13: text_write("SEALED ARCH"); break;
         case 14: text_write("REED SINGER"); break;
         case 15: text_write("BELLWATER ECHO"); break;
+        case 16: text_write("FERRY GUIDE"); break;
         default: text_write("MEMORY VAULT"); break;
     }
 }
@@ -149,7 +150,7 @@ static void dialog_title(void) {
 static void wayfarer_lore(void) {
     switch (dialog_topic) {
         case 0: dialog_lines("HE GUARDED THE ROAD", "BEFORE STONE GREW", "OVER HIS EYES"); break;
-        case 1: dialog_lines("ROOTS REMEMBER FIVE", "SPARKS BEFORE KINGS", "THE SERPENT HUNGERS"); break;
+        case 1: dialog_lines("ROOTS REMEMBER FIVE", "SPARKS BEFORE KINGS", "A CROWN WAITS SHUT"); break;
         case 2: dialog_lines("EMBER FED THE OATH", "WHEN THE SKY BROKE", "ASH STILL KNOWS IT"); break;
         case 3: dialog_lines("ICE HOLDS A NAME", "THE VOID CANNOT EAT", "SPEAK IT IN WINTER"); break;
         case 4: dialog_lines("MIRES DREAM OF RAIN", "BENEATH THE ROT", "OLD WATER ENDURES"); break;
@@ -172,6 +173,7 @@ static void wayfarer_lore(void) {
             else dialog_lines("THE WARDEN CLOSED", "THE BELL ROAD", "I STILL SING TO IT");
             break;
         case 15: dialog_lines("HE SEALED THE ROAD", "WHEN THE VOID CAME", "I WAS LEFT BEHIND"); break;
+        case 16: dialog_lines("TAKE THE ^1LURE^0 ORB", "PRESS ^3START^0 THEN ^3A", "DROP IT ANYWHERE"); break;
         default: dialog_lines("ONE VAULT PER WILD", "MEMORY GUARDS GIFT", "CLAIM IT ONLY ONCE"); break;
     }
 }
@@ -179,7 +181,7 @@ static void wayfarer_lore(void) {
 static void wayfarer_advice(void) {
     switch (dialog_topic) {
         case 0: dialog_lines("^3SIDESTEP^0 HIS AIM", "^3SLIP^0 THROUGH RINGS", "STRIKE AS HE RESTS"); break;
-        case 1: dialog_lines("THE SERPENT FEEDS", "DENY ^1FOUR STORMS", "^3FLEE^0 THE ^4FULL COIL"); break;
+        case 1: dialog_lines("THE BRIAR FEEDS", "^1PRUNE^0 ITS BUDS", "^3SNAG^0 THE ^4CROWN"); break;
         case 2: dialog_lines("CINDER MAWS HOLD", "^4THREE BURNING LANES", "CROSS ^3AFTER THE FAN"); break;
         case 3: dialog_lines("WATCH FOR THE ^1BLINK", "THEN ^3CROSS^0 THE WEB", "^4DO NOT WAIT CENTER"); break;
         case 4: dialog_lines("^3LEAVE^0 THE PULSE", "^4BEFORE^0 MIRE SWELLS", "RETURN ^3AFTER IMPACT"); break;
@@ -211,6 +213,7 @@ static void wayfarer_advice(void) {
                 : (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_RAFT))
                 ? "YOUR ^3RAFT^0 CAN CROSS" : "RETURN WITH A ^3RAFT");
             break;
+        case 16: dialog_lines("THE ^1STONE ONE^0 WAKES", "^3FLIP^0 THE BELT WEST", "IT HOLDS THE ^2GATE"); break;
         case 15:
             dialog_lines((run_state.riftwild_flags & 0x20)
                 ? "MY ^1SPARK^0 IS YOURS" : "TAKE THIS ^1SPARK",
@@ -382,7 +385,7 @@ shown:
 
 void dialog_prepare(u8 kind, u8 topic) BANKED {
     dialog_kind = kind;
-    dialog_topic = topic < 16 ? topic : 12;
+    dialog_topic = topic < WAYFARER_TOPICS ? topic : 12;
     dialog_page = 0;
     dialog_is_reward = 0;
     dialog_is_stage = 0;
@@ -461,7 +464,7 @@ screen_id_t dialog_tick(u8 keys, u8 pressed) {
         return SCREEN_SELF;
     }
     if (pressed & (J_A | J_B | J_START)) {
-        sfx_play(SFX_COIN);
+        sfx_play_cue(SFX_CUE_CONFIRM);
         room_request_resume();
         return SCREEN_ROOM;
     }

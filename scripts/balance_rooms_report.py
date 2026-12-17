@@ -30,6 +30,7 @@ import argparse
 import csv
 import json
 import math
+import os
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -260,7 +261,7 @@ def outcome_block(fights):
 
 
 def source_block(fights):
-    """Hits and killing hits by exact source (#710): (body|shot|other, enemy id).
+    """Hits and killing hits by exact source (#710, #1453): (source, enemy id).
 
     Needs the ``source`` column balance_rooms.py writes since #710; older
     event files give an empty block. The killing hit is the last hit at or
@@ -386,12 +387,14 @@ def md_difficulty(name, m):
             continue
         total, deaths = sum(src["hits"].values()), sum(src["kills"].values())
         L += [f"### Hit sources, {label} (measured, exact)", "",
-              "`body` and `shot` come from a hook on the combat loop's hostile-contact path; "
-              "`other` is HP lost any other way. Enemy id is the body's, or the shot's owner.", "",
+              "Each hit is named by the code that wrote the HP: `body` and `shot` are the combat "
+              "loop's hostile contact, every other source is the hazard or special that took it "
+              "(`fault`, `pit`, `fold_bloom`, ...); `other` is HP spent on purpose. "
+              "Enemy id is the body's, or the shot's owner.", "",
               "| Source | Enemy id | Hits | Share of hits | Killing hits |",
               "|---|---|---|---|---|"]
         for (s, k), n in sorted(src["hits"].items(), key=lambda t: -t[1]):
-            L.append(f"| {s} | {k or '?'} | {n} | {pct(n / total)} | {src['kills'].get((s, k), 0)}/{deaths} |")
+            L.append(f"| {s} | {k or ('?' if s in ('body', 'shot') else '-')} | {n} | {pct(n / total)} | {src['kills'].get((s, k), 0)}/{deaths} |")
         L.append("")
     L += ["### Chained effects (measured)", "",
           "| Scope | Deaths | Stop→hit at death | Confusion near spikes at death | Blind in crowd (≥3 within 48 px) at death | "
@@ -607,6 +610,41 @@ def main() -> int:
     # and the estimated status-involved deaths per average run stay >= 1.
     if "normal" in metrics:
         nm = metrics["normal"]
+        # #1103: the stage-3 Normal room death gate. Deaths over ALL fights
+        # (a fight that ran out or left the room still counts), so it
+        # matches the 13% baseline (16/120). Only a rise fails; a lower rate
+        # never does. Past the cap, a sample of at least
+        # stage3_room_strict_fights fails; a smaller one (CI's 60-fight
+        # smoke: about 5 points of noise) is flagged as a GitHub warning,
+        # and fails only past the hard cap.
+        cap = th.get("stage3_room_death_rate_max_normal")
+        tier = th.get("tier", "average")
+        s3 = ((nm.get("stage_tier") or {}).get(f"3:{tier}") or {}).get("outcome") or {}
+        n = s3.get("fights", 0)
+        if cap is not None and n >= th.get("stage3_room_min_fights", 40):
+            rate = s3["death_rate_of_fights"]
+            hard = th.get("stage3_room_death_rate_fail_normal", 1.0)
+            strict = n >= th.get("stage3_room_strict_fights", 300)
+            base = th.get("stage3_room_death_rate_baseline_normal")
+            line = f"stage-3 Normal room death rate {rate:.0%} ({s3['died']}/{n} {tier} fights)"
+            if base is not None:
+                line += f", baseline {base:.0%}"
+            if rate > hard or (rate > cap and strict):
+                fails.append(f"normal: {line} > the {(hard if rate > hard else cap):.0%} "
+                             f"regression gate (#1103)")
+            elif rate > cap:
+                msg = (f"{line} is over the {cap:.0%} regression gate (#1103). {n} fights "
+                       f"is too few to fail on (fails at {hard:.0%}, or past {cap:.0%} with "
+                       f">= {th.get('stage3_room_strict_fights', 300)} fights): run "
+                       f"scripts/check_stage3_room_deaths.sh to confirm")
+                print(f"[rooms-check] FLAG {msg}")
+                if os.environ.get("GITHUB_ACTIONS"):
+                    print(f"::warning title=Stage-3 room deaths (#1103)::{msg}")
+            else:
+                print(f"[rooms-check] {line}, gate {cap:.0%}: ok")
+        elif cap is not None:
+            print(f"[rooms-check] stage-3 Normal room death gate skipped: "
+                  f"{n} fights < {th.get('stage3_room_min_fights', 40)}")
         cinder = nm.get("cinder") or {}
         cout = cinder.get("outcome") or {}
         cap = th.get("cinder_death_rate_max_normal")

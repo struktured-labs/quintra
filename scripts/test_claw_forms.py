@@ -551,13 +551,20 @@ def dive_palette(cap, weapon=None):
     try:
         M.cast(pb, "right")
         pb.button_release("a")
-        seen = None
+        # The dive colour is up for the frame the art reaches t18. The art
+        # counts loop passes, so a pass that ends earlier in its frame can
+        # read t17 on that frame and t19 on the next (#1166): every frame
+        # around t18 is collected, and the caller looks for its colour there.
+        seen = []
+        t = addr("_will_maxfx_t")
         for _ in range(60):
             pb.tick()
-            if pb.memory[addr("_will_maxfx_t")] >= 18:
-                seen = obj_palette(pb, 2)
+            if 17 <= pb.memory[t] <= 19:
+                assert pb.memory[live], "dive fx ended before t19"
+                seen.append(obj_palette(pb, 2))
+            if pb.memory[t] > 19:
                 break
-        assert seen is not None and pb.memory[live], "dive fx never reached t18"
+        assert seen, "dive fx never reached t17-t19"
         return seen
     finally:
         pb.stop(save=False)
@@ -566,10 +573,15 @@ def dive_palette(cap, weapon=None):
 def test_dive_palette():
     for cap in (1, 2, 3, 4):
         got = dive_palette(cap)
-        assert got == DIVE_PAL[cap], (
-            f"cap {cap}: dive OBJ pal 2 {got.hex()} != {DIVE_PAL[cap].hex()}")
+        assert DIVE_PAL[cap] in got, (
+            f"cap {cap}: dive OBJ pal 2 {[g.hex() for g in got]} lacks "
+            f"{DIVE_PAL[cap].hex()}")
+        others = [DIVE_PAL[c] for c in (1, 2, 3, 4) if c != cap]
+        assert not any(o in got for o in others), (
+            f"cap {cap}: another cap's dive colour in {[g.hex() for g in got]}")
     got = dive_palette(3, weapon=RIFT_FLAIL)
-    assert got == DIVE_PAL[1], f"dive after a swap is not violet: {got.hex()}"
+    assert DIVE_PAL[1] in got and DIVE_PAL[3] not in got, (
+        f"dive after a swap is not violet: {[g.hex() for g in got]}")
     print("  MAX: Sword Dive draws violet, crimson, bone, dark brown on caps 1-4")
 
 

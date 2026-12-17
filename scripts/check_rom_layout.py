@@ -12,6 +12,9 @@ Checks (banked build):
      _LIT, _BASE) must end at or below 0x8000. (_CODE spilling past
      0x4000 into the bank-1 window is tolerated only while nothing
      switches banks; with -autobank, home must fit bank 0 -- warn hard.)
+  1c. Bank 0 must keep HOME_RESERVE_FLOOR bytes free (#1465: report_budget's
+     384-byte floor broke on main while this script, then without it,
+     passed every link and CI stayed green).
   2. ___sdcc_bcall_ehl (the banked-call trampoline) must live < 0x4000.
      If it's in the switchable window it unmaps itself on bank switch.
   3. The ROM must have >= 3 populated banks (autobank actually worked;
@@ -30,6 +33,10 @@ def fail(msg):
 
 STACK_RESERVE_FLOOR = 384
 STACK_RESERVE_WARN = 16
+# Always-mapped bank 0 (home): the code every bank can call without a
+# switch. report_budget.py reads this floor too.
+HOME_RESERVE_FLOOR = 384
+HOME_RESERVE_WARN = 64
 
 
 def main(stem):
@@ -54,6 +61,19 @@ def main(stem):
                  f"bank. Boot would run GSINIT/GSFINAL or read initializers "
                  f"from whatever switchable bank is mapped at 0x4000.")
         worst_home_end = max(worst_home_end, end)
+
+    # ---- 1c. bank 0 headroom (#1465)
+    home_reserve = 0x4000 - worst_home_end
+    if home_reserve < HOME_RESERVE_FLOOR:
+        fail(f"bank 0 (home) ends at 0x{worst_home_end:04X}: only "
+             f"{home_reserve} bytes free, less than the "
+             f"{HOME_RESERVE_FLOOR}-byte floor. Move cold, non-ISR code or "
+             "const data into a banked home (e.g. src/game/stage_pal.c) "
+             "rather than lowering the floor.")
+    if home_reserve < HOME_RESERVE_FLOOR + HOME_RESERVE_WARN:
+        print(f"[layout] WARN: bank 0 has {home_reserve} bytes free, within "
+              f"{HOME_RESERVE_WARN} bytes of the {HOME_RESERVE_FLOOR}-byte "
+              "floor; move cold code or data out of bank 0 before adding more.")
 
     # Fixed bank areas are reported with linearized addresses (bank N at
     # N*0x10000 + 0x4000), but their size must still never exceed 0x4000.

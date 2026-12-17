@@ -6,23 +6,43 @@
 #include "game/room.h"
 #include "game/player.h"
 #include "game/mire_roots.h"
+#include "game/golem_huge.h"
+#include "game/boss_arena.h"
+#include "game/hydra_huge.h"
 
 u8 large_boss_index = 255;
-u8 large_boss_oam_live, large_boss_oam_base, large_boss_oam_y;
-u8 large_boss_oam_w, large_boss_oam_rows;
+u8 large_boss_oam_base, large_boss_oam_y, large_boss_oam_rows;
 
 u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED {
     i16 x=boss->x, y=boss->y;
     u8 w=40,h=24;
+    if(boss->ai_data[2]==GOLEM_SKIN)
+        return shot->x+(shot->hitbox>>4)>GH_PX_X && shot->x<GH_PX_X+GH_PX_W
+            && shot->y+(shot->hitbox&15)>GH_PX_Y && shot->y<GH_PX_Y+GH_PX_H;
+    if(boss->ai_data[2]==HYDRA_SKIN) return hydra_huge_shot(shot);
     if(boss->ai_data[2]==4) {x+=4;y-=4;w=24;h=40;}
     else {x-=4;y+=4;}
     return shot->x+(shot->hitbox>>4)>x && shot->x<x+w
         && shot->y+(shot->hitbox&15)>y && shot->y<y+h;
 }
 
+// The Golem's and the Hydra's shot test from combat.c (#1352): 1 a hit to
+// apply, 0 a miss. The Hydra's coil (HH_SHOT_COIL) is armour: the shot is
+// spent here (hydra_huge_coil_hit), 2 if that took it, else 0.
+u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED {
+    u8 o = large_boss_shot_overlap(shot, &entities[j]);
+    if (o != HH_SHOT_COIL) return o;
+    return hydra_huge_coil_hit(shot, i, j) ? 2 : 0;
+}
+
 u8 large_boss_contact(const entity_t *boss) BANKED {
     i16 x=boss->x+4,y=boss->y+4;
     u8 w=24,h=24;
+    // A part body (#1301): its own world boxes. Dispatched here, not in
+    // the contact walk, so that walk keeps main's code.
+    if (ARENA_BODY) return boss_arena_touches_player();
+    if(boss->ai_data[2]==GOLEM_SKIN) return golem_huge_contact();
+    if(boss->ai_data[2]==HYDRA_SKIN) return hydra_huge_contact();
     if(boss->ai_data[2]==4) {y-=6;h=36;}
     else {x-=6;w=36;}
     return player.x+11>x && player.x+5<x+w
@@ -35,23 +55,35 @@ u8 large_boss_draw(u8 oam) BANKED {
     entity_t *e;
     u8 i, width, height, tile=40, pal;
     i16 x,y;
+    // A part body (#1301) draws its own parts. Dispatched here, not in the
+    // entity draw pass, so that pass keeps main's code.
+    if (ARENA_BODY) return boss_arena_body_draw(oam);
     if (large_boss_index==254) {
         large_boss_index=255;
         for(i=0;i<MAX_ENTITIES;++i) {
             e=&entities[i];
             if (e->type==ENT_ENEMY && (e->flags&EF_ACTIVE)
                 && e->ai_data[0]==ENEMY_STONE_SENTINEL && (e->ai_data[3]&1)
-                && (e->ai_data[2]==3 || e->ai_data[2]==4 || e->ai_data[2]==7)) {
+                && (e->ai_data[2]==3 || e->ai_data[2]==4 || e->ai_data[2]==6
+                    || e->ai_data[2]==7)) {
                 large_boss_index=i; break;
             }
         }
     }
     if (large_boss_index>=MAX_ENTITIES) return oam;
     e=&entities[large_boss_index];
-    if(e->type!=ENT_ENEMY || !(e->flags&EF_ACTIVE) || !(e->ai_data[3]&1)) {
+    // #1298: re-check the cached slot by the enemy kind, not ai_data[3] & 1:
+    // a reused slot holds another kind, and an ordinary body's bit is AI
+    // state. One compare, as before (this runs every frame).
+    if(e->type!=ENT_ENEMY || !(e->flags&EF_ACTIVE) || e->ai_data[0]!=ENEMY_STONE_SENTINEL) {
         large_boss_index=255; return oam;
     }
-    if (!(e->flags&EF_ON_SCREEN)) return oam;
+    // Off screen nothing is drawn, so no grid is left for oam_cap to keep:
+    // FX fill these cells, and a grid kept for them held 11 on a line
+    // (stage-5 Hydra off the left edge, lane1 QA sweep, room 110).
+    if (e->ai_data[2]==GOLEM_SKIN) return golem_huge_draw(oam);
+    if (e->ai_data[2]==HYDRA_SKIN) return hydra_huge_draw(oam);
+    if (!(e->flags&EF_ON_SCREEN)) { large_boss_oam_base=255; return oam; }
     width=e->ai_data[2]==4 ? 4:6;
     height=e->ai_data[2]==4 ? 6:4;
     // Mire's test is the original lub-dub. Spider and Hydra only pay the
@@ -85,8 +117,6 @@ u8 large_boss_draw(u8 oam) BANKED {
     __critical { oam_grid(); }
     large_boss_oam_base = oam;
     large_boss_oam_y = (u8)y;
-    large_boss_oam_w = width;
     large_boss_oam_rows = height;
-    large_boss_oam_live = 1;
     return (u8)(oam + 24);              /* 6x4 or 4x6 */
 }

@@ -402,7 +402,7 @@ static u8 spawn_shot(u8 kind, u8 dir, u8 dmg, u8 speed, u8 ttl, u8 pierce,
     entity_t *e;
     for (k = 0; k < SHOTS; ++k) if (shot_slot[k] == 0xFF) break;
     if (k == SHOTS) return 0;
-    g_shot_element = class_elem[player.class_id];
+    g_shot_element = class_elem[PLAYER_MAGIC_CLASS < 5 ? PLAYER_MAGIC_CLASS : 0];
     s = projectile_spawn_player(dir8_dx[dir], dir8_dy[dir], dmg, PROJ_BULLET);
     if (s == 0xFF) return 0;
     e = &entities[s];
@@ -410,7 +410,7 @@ static u8 spawn_shot(u8 kind, u8 dir, u8 dmg, u8 speed, u8 ttl, u8 pierce,
     e->state_timer = ttl;
     e->hp = pierce;
     e->sprite_tile = tile;
-    e->palette = class_pal[player.class_id];
+    e->palette = class_pal[PLAYER_MAGIC_CLASS < 5 ? PLAYER_MAGIC_CLASS : 0];
     e->hitbox = 0x77;
     e->ai_data[2] = 0;
     e->ai_data[3] = 0;   // spells are not relic carriers (no splash/echo)
@@ -892,7 +892,7 @@ static void spend(u8 spell, u8 cost) {
 }
 
 static u8 cast_tap(u8 dir) {
-    u8 c = player.class_id < 5 ? player.class_id : 0;
+    u8 c = PLAYER_MAGIC_CLASS < 5 ? PLAYER_MAGIC_CLASS : 0;
     u8 made = 0;
     switch (c) {
         case 0:   // MOONFIRE
@@ -961,7 +961,7 @@ static u8 cast_tap(u8 dir) {
 static const u8 cure_iframes[4] = { 20, 24, 24, 30 };
 
 static u8 cast_ward(void) {
-    u8 c = player.class_id < 5 ? player.class_id : 0;
+    u8 c = PLAYER_MAGIC_CLASS < 5 ? PLAYER_MAGIC_CLASS : 0;
     u8 i;
     // Attuned (tier II Farfold, #256): this hero's ward grows. Flame Ward,
     // Stoneskin, Shadow Veil and Thorn Mirror last a quarter longer; Cure
@@ -1006,7 +1006,8 @@ static u8 cast_ward(void) {
             v4(0x51, 0x23, 12);
             break;
         case 3: { // CURE
-            u8 harm = STATUS_KIND_IS_HARM(player_status_kind);
+            u8 harm = STATUS_KIND_IS_HARM(player_status_kind)
+                || STATUS_PLAYER_TIRED();   // #1293: Cure ends Tired too
             u8 can_heal = !STATUS_PLAYER_HEALING_BLOCKED()
                 && player.hp < player.hp_max;
             if (magic_cure_used || (!can_heal && !harm)) return 0;
@@ -1014,7 +1015,7 @@ static u8 cast_ward(void) {
                 player.hp = (u8)(player.hp + lv_dmg(2) + att);
                 if (player.hp > player.hp_max) player.hp = player.hp_max;
             }
-            if (harm) status_player_cure();
+            if (harm) { status_player_cure(); status_player_rest(); }
             i = cure_iframes[lv];
             if (player.iframes < i) player.iframes = i;
             hud_redraw_hp();
@@ -1042,7 +1043,7 @@ static u8 cast_ward(void) {
 
 // ---- charge tell (Sword of Mana: the spirit circles the hero) ------------------
 static void charge_tell(void) {
-    u8 c = player.class_id < 5 ? player.class_id : 0;
+    u8 c = PLAYER_MAGIC_CLASS < 5 ? PLAYER_MAGIC_CLASS : 0;
     u8 pal = mp_ok(ward_cost[c]) && !magic_ward_ticks && !magic_ward_cd
         && !(c == 3 && magic_cure_used)
         ? class_pal[c] : (u8)(0 | BANK1);
@@ -1138,7 +1139,7 @@ void magic_input(u8 keys, u8 pressed, u8 damage) BANKED {
         magic_hold = 0;
         lv = will_b_tier();
         if (hold >= MAGIC_HOLD_FRAMES) {
-            u8 c = player.class_id < 5 ? player.class_id : 0;
+            u8 c = PLAYER_MAGIC_CLASS < 5 ? PLAYER_MAGIC_CLASS : 0;
             if (magic_ward_ticks || magic_ward_cd || !mp_ok(ward_cost[c])
                 || !cast_ward()) refuse();
         } else {

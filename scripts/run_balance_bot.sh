@@ -94,6 +94,11 @@ done
 PRISM_CLASS=$(awk '/DEF _prism_class / {print $3}' "$NOI")
 PRISM_RAISED=$(awk '/DEF _prism_raised / {print $3}' "$NOI")
 RUNE_LIT=$(awk '/DEF _room_rune_lit_mask / {print $3}' "$NOI")
+RUNE_N=$(awk '/DEF _room_rune_count / {print $3}' "$NOI")
+RUNE_X=$(awk '/DEF _room_rune_x / {print $3}' "$NOI")
+RUNE_Y=$(awk '/DEF _room_rune_y / {print $3}' "$NOI")
+GLITCH=$(awk '/DEF _room_row_phrase / {print $3}' "$NOI")
+RUNE_PITCH=$(awk '/DEF _room_rune_pitch / {print $3}' "$NOI")
 mkdir -p "$(dirname "$OUT")"
 mkdir -p "$TRIAL_DIR"
 # An endurance matrix can outlive a `make` in the same tree. Pin every trial to
@@ -102,6 +107,19 @@ mkdir -p "$TRIAL_DIR"
 ROM_SNAPSHOT="$TRIAL_DIR/rom-$$.gbc"
 cp "$ROM" "$ROM_SNAPSHOT"
 trap 'rm -f "$ROM_SNAPSHOT"' EXIT
+# The mGBA below runs under `timeout`, which makes its own process group, so
+# a TERM to this wrapper's group (a contract suite's timeout, a caller's own
+# limit) never reached it: mGBA played on for up to HOST_TIMEOUT, loading the
+# host under every later contract (#1475). Pass the signal on, then go.
+pid=""
+stop_mgba() {
+  if [ -n "$pid" ]; then
+    kill -TERM "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
+  exit 143
+}
+trap stop_mgba TERM INT HUP
 ROM="$ROM_SNAPSHOT"
 if [ -n "$TRACE_DIR" ]; then mkdir -p "$TRACE_DIR"; fi
 if [ -n "$DEBUG_DIR" ]; then mkdir -p "$DEBUG_DIR"; fi
@@ -184,6 +202,9 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_SL_ANG_ADDR="$SL_ANG" QUINTRA_SL_SOLVED_ADDR="$SL_SOLVED" \
         QUINTRA_PRISM_CLASS_ADDR="$PRISM_CLASS" QUINTRA_PRISM_RAISED_ADDR="$PRISM_RAISED" \
         QUINTRA_RUNE_LIT_ADDR="$RUNE_LIT" \
+        QUINTRA_RUNE_N_ADDR="$RUNE_N" QUINTRA_RUNE_X_ADDR="$RUNE_X" \
+        QUINTRA_RUNE_Y_ADDR="$RUNE_Y" QUINTRA_GLITCH_ADDR="$GLITCH" \
+        QUINTRA_RUNE_PITCH_ADDR="$RUNE_PITCH" \
         QUINTRA_BOT_RUN="$run" QUINTRA_BOT_CLASS="$class" \
         QUINTRA_BOT_RESUME_STATE="$RESUME_STATE" \
         QUINTRA_BOT_TARGET_FRAME="$TARGET_FRAME" \
@@ -214,6 +235,7 @@ for run in "${RUN_IDS[@]}"; do
       # mistaking its forked parent for a completed emulator.
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
+      pid=""                    # reaped: stop_mgba must not signal it
       grep 'BALANCE' "$log" || true
       if [ "$now" -eq $((before + 1)) ]; then
         # A previous wrapper can finish while a resumed wrapper is already in

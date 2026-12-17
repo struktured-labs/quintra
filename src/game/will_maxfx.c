@@ -58,7 +58,7 @@ static i16 fx_bx, fx_by;     // Sauran pylon B
 static i16 fx_kx, fx_ky;     // carrier park point (floor)
 static u8 hit_a[(MAX_ENTITIES + 7) / 8];
 static u8 hit_b[(MAX_ENTITIES + 7) / 8];
-static u8 fx_oam[WILL_MAXFX_OAM_N * 4];
+u8 will_maxfx_oam[WILL_MAXFX_OAM_N * 4];   // the art's cells; oam_cap reads it (#1357)
 static const i8 sauran_ashock_off4[4] = { -40, -16, 16, 40 };
 /* Diagonal steps are ~0.7x so the wall stays ~40 px Euclidean (40/sqrt(2)). */
 static const i8 sauran_ashock_off4d[4] = { -28, -12, 12, 28 };
@@ -182,16 +182,23 @@ static const u16 wash_moon[8] = {
 };
 
 static void wash(const u16 *w) {
-    // The sanctum owns its BG palettes; Blind keeps its blackout.
-    if (hexa_boss_active || player_status_kind == QSTATUS_BLIND) return;
+    // The sanctum owns its BG palettes. (Blind no longer darkens the room,
+    // #1294, so it no longer skips the wash.)
+    if (hexa_boss_active) return;
+    // Land on a frame boundary: written mid-frame, the wash showed only
+    // below the beam's line for its first frame (#1188).
+    palette_bg_defer = 1;
     palette_bg_load(BGPAL_FLOOR, w);
     palette_bg_load(BGPAL_WALL, w + 4);
+    palette_bg_defer = 0;
     fx_washed = 1;
 }
 
 static void unwash(void) {
     if (!fx_washed) return;
+    palette_bg_defer = 1;
     room_status_blind_visual(player_status_kind == QSTATUS_BLIND);
+    palette_bg_defer = 0;
     fx_washed = 0;
 }
 
@@ -375,7 +382,7 @@ static void put(u8 k, i16 x, i16 y, u8 tile, u8 prop) {
     u8 *o;
     i16 sx, sy;
     if (k >= WILL_MAXFX_OAM_N) return;
-    o = &fx_oam[(u8)(k << 2)];
+    o = &will_maxfx_oam[(u8)(k << 2)];
     sx = (i16)(x - (i16)room_camera_x + 4);
     sy = (i16)(y - (i16)room_camera_y + 12);
     if (sx < 1 || sx > 167 || sy < 9 || sy > 147) { o[0] = 0; return; }
@@ -387,7 +394,7 @@ static void put(u8 k, i16 x, i16 y, u8 tile, u8 prop) {
 
 static void hide_all(void) {
     u8 k;
-    for (k = 0; k < WILL_MAXFX_OAM_N; ++k) fx_oam[(u8)(k << 2)] = 0;
+    for (k = 0; k < WILL_MAXFX_OAM_N; ++k) will_maxfx_oam[(u8)(k << 2)] = 0;
 }
 
 /* Recomputed each aftershock frame from the placed pylons (no BSS). */
@@ -981,11 +988,11 @@ void will_maxfx_draw(void) BANKED {
     // Cinder Rex can own 32..35: leave its cels alone where no FX is lit.
     if (cinder_pack_active) {
         u8 k;
-        const u8 *src = fx_oam;
+        const u8 *src = will_maxfx_oam;
         u8 *dst = (u8 *)&shadow_OAM[WILL_MAXFX_OAM_LO];
         for (k = 0; k < WILL_MAXFX_OAM_N; ++k, src += 4, dst += 4)
             if (*src) memcpy(dst, src, 4);
         return;
     }
-    memcpy(&shadow_OAM[WILL_MAXFX_OAM_LO], fx_oam, sizeof(fx_oam));
+    memcpy(&shadow_OAM[WILL_MAXFX_OAM_LO], will_maxfx_oam, sizeof(will_maxfx_oam));
 }

@@ -23,9 +23,27 @@ stages = int(stage_match.group(1)) if stage_match else "?"
 print(f"[budget] ROM={len(rom)//1024} KiB ({banks} banks), home_end=0x{home_end:04X}, home_headroom={headroom} bytes")
 print("[budget] switchable headroom: " + ", ".join(
     f"bank {bank}={free} bytes" for bank, free in sorted(fixed.items())))
+# WRAM: the stack grows down from 0xE000 into what the linker left
+# (scripts/check_rom_layout.py gates the same number against its floor).
+wram_end = max((int(m.group(2), 16) + int(m.group(3), 16) for m in re.finditer(
+    r"^(_DATA|_BSS|_INITIALIZED|_HEAP)\s+([0-9A-Fa-f]{8})\s+([0-9A-Fa-f]{8})\s+=",
+    text, re.M)), default=0)
+layout_src = (Path(__file__).resolve().parent / "check_rom_layout.py").read_text()
+floor_match = re.search(r"^STACK_RESERVE_FLOOR\s*=\s*(\d+)", layout_src, re.M)
+stack_floor = int(floor_match.group(1)) if floor_match else 384
+# The bank-0 floor, from the link-time guard (#1465), so the two agree.
+home_match = re.search(r"^HOME_RESERVE_FLOOR\s*=\s*(\d+)", layout_src, re.M)
+if not home_match:
+    raise SystemExit("[budget] FAIL: check_rom_layout.py has no HOME_RESERVE_FLOOR")
+home_floor = int(home_match.group(1))
+stack_reserve = 0xE000 - wram_end
+print(f"[budget] WRAM ends 0x{wram_end:04X}: stack reserve {stack_reserve} bytes, "
+      f"{stack_reserve - stack_floor} above the {stack_floor}-byte floor")
 print(f"[budget] gameplay caps: 32 entities, {enemies} enemies, boss HP <=255, {stages} stage themes")
-if home_end > 0x3E80:
-    raise SystemExit("[budget] FAIL: less than 384 bytes remain in always-mapped bank 0")
+if headroom < home_floor:
+    raise SystemExit(f"[budget] FAIL: less than {home_floor} bytes remain in always-mapped bank 0")
+if wram_end and stack_reserve < stack_floor:
+    raise SystemExit(f"[budget] FAIL: stack reserve {stack_reserve} is under the {stack_floor}-byte floor")
 if banks > 64:
     raise SystemExit("[budget] FAIL: ROM grew beyond the 1 MiB (64-bank) image")
 if fixed and min(fixed.values()) < 256:

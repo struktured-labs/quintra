@@ -1,20 +1,26 @@
 #pragma bank 3
 #include <stddef.h>
 #include "audio/sfx.h"
+#include "game/briar_crown.h"
 #include "game/powerup.h"
 #include "audio/boss_voice.h"
 #include "render/large_boss.h"
+#include "game/golem_huge.h"
 
-u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED;
 u8 large_boss_contact(const entity_t *boss) BANKED;
+u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/antidote.h"
 #include "game/combat.h"
 #include "game/claw_knock.h"
 #include "game/hexa_boss.h"
+#include "game/wolfkin_sword.h"
+#include "game/enemy_def.h"
+#include "content.h"
 #include "game/enemy_ai.h"
 #include "game/dungeon_director.h"
+#include "game/puzzle_spawner.h"
 #include "game/entity.h"
 #include "game/enemy_new_ai.h"
 #include "game/rare_enemy.h"
@@ -30,6 +36,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "game/status.h"
 #include "game/waygear.h"
 #include "game/will.h"
+#include "game/will_levels.h"
 #include "game/wolfkin_wave.h"
 #include "game/picsean_vortex.h"
 #include "render/tiles.h"
@@ -37,6 +44,8 @@ u8 large_boss_contact(const entity_t *boss) BANKED;
 #include "content.h"
 #include "game/enemy_def.h"
 #include "game/combat_cut.h"
+#include "game/hue_mimic.h"
+#include "game/boss_arena.h"
 
 u8 status_enemy_effective_poise(u8 idx, u8 poise) BANKED;
 u8 status_enemy_hit_damage(u8 idx, u8 damage) BANKED;
@@ -135,7 +144,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             if (run_state.bosses_beaten >= BOSSES_TO_WIN) pts = (u16)(pts << 1);
             score_add(pts);
         }
-        run_state_record_enemy_kill();
+        run_state_record_enemy_kill(j);
+        will_levels_on_kill(j);
         if (eid == ENEMY_STAGE_REAPER) {
             run_state.dungeon_puzzles |= RUN_REAPER_CLEARED_BIT;
             run_state.powerup_shrines |= RUN_REAPER_RUN_BIT;
@@ -196,6 +206,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             // before effects. Rewards therefore remain real
             // pickups even in a completely saturated fight.
             if (entities[j].ai_data[2] == 4) mire_roots_clear();
+            // #1467: Briar Crown wilts into its wreck where it fell.
+            else if (entities[j].ai_data[2] == BRIAR_SKIN) briar_fall(j);
             entity_kill(j);
             boss_retired_for_rewards = 1;
             boss_link_active = boss_link_pending = 0;
@@ -219,8 +231,9 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
                 hud_redraw_hp();
                 sfx_play(SFX_HEART);
             }
-            // Hearts, coins, the class relic and the heart container
-            // (#207), spawned in bank 13 to keep bank 3 over its floor.
+            // Hearts, coins and the class relic (a heart container only in
+            // a Boss Rush, #1276), spawned in bank 13 to keep bank 3 over
+            // its floor.
             pickup_boss_spoils(boss_x, boss_y);
             // Death explosion: staggered ring of impact FX.
             // These are allowed to drop if a later effect
@@ -315,8 +328,9 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             enemy_load_def(eid, &edef);
             score_add(edef.stats.score);
         }
-    } else if (!antidote_try_drop(eid, entities[j].x, entities[j].y)) {
-        pickup_roll_drop(entities[j].x, entities[j].y);
+    } else {
+        // #1280: spawner bodies, then the Antidote, then the ordinary roll.
+        puzzle_spawner_kill_drop(j, eid);
     }
     {
         // Rift Ooze: the apparent kill is only phase one.
@@ -382,11 +396,18 @@ static u8 shot_list_ready;
     || shot_bottom <= (ej)->y \
     || (i16)((ej)->y + (u8)((ej)->hitbox & 0x0F)) <= shot_sy)
 
+static void combat_box_bytes(void);
+
 static void combat_load_shot_box(const entity_t *shot) {
     shot_sx = shot->x;
     shot_sy = shot->y;
     shot_right = (i16)(shot_sx + (u8)(shot->hitbox >> 4));
     shot_bottom = (i16)(shot_sy + (u8)(shot->hitbox & 0x0F));
+    combat_box_bytes();
+}
+
+// The byte-grid copies of the shot box in shot_sx .. shot_bottom.
+static void combat_box_bytes(void) {
     shot_sx_b = (u8)shot_sx;
     shot_sy_b = (u8)shot_sy;
     shot_right_b = (u8)shot_right;
@@ -453,6 +474,34 @@ static u8 combat_cut_hostile_shot(entity_t *shot, u8 i, entity_t *ej, u8 j) {
 }
 
 // One slot of the melee/splash walk. Returns 1 when the shot is spent.
+// #1166: large_boss_shot_overlap (render/large_boss.c, bank 37) without
+// its far call, read from the same live fields: the wide box is 40x24 at
+// (x - 4, y + 4), the tall one (ai_data[2] == 4) 24x40 at (x + 4, y - 4).
+// Each axis, shot.c + s > b && shot.c < b + n, is the one unsigned test
+// (u16)(shot.c - b + s - 1) < n + s - 1, as aabb_overlap_player_wide does;
+// room coordinates keep every difference far inside i16.
+static u8 boss_box_test(const entity_t *shot, const entity_t *boss) {
+    u8 hb = shot->hitbox, s;
+    u8 tall = (u8)(boss->ai_data[2] == 4);
+    u16 d;
+    s = (u8)(hb >> 4);
+    d = (u16)(shot->x - boss->x) + s;
+    d = tall ? (u16)(d - 5) : (u16)(d + 3);          // - 1 - (+4 or -4)
+    if (d >= (u16)(s + (tall ? 23 : 39))) return 0;
+    s = (u8)(hb & 0x0F);
+    d = (u16)(shot->y - boss->y) + s;
+    d = tall ? (u16)(d + 3) : (u16)(d - 5);          // - 1 - (-4 or +4)
+    return d < (u16)(s + (tall ? 39 : 23));
+}
+
+// A part body (#1301) passes every shot on to combat_apply_player_shot_hit,
+// which tests its parts' world boxes. The box test above keeps main's code,
+// and so do the per-shot walks that call this.
+static u8 boss_box_overlap(const entity_t *shot, const entity_t *boss) {
+    if (ARENA_BODY) return 1;
+    return boss_box_test(shot, boss);
+}
+
 static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
                           u8 *giant_hits) {
     u8 flags = ej->flags;
@@ -466,7 +515,16 @@ static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
     } else if (hexa_boss_active && j == hexa_core_entity) {
         if (!hexa_shot_overlap(shot)) return 0;
     } else if (j == large_boss_index) {
-        if (!large_boss_shot_overlap(shot, ej)) return 0;
+        // #1306: the huge Golem is hit anywhere on its statue and the huge
+        // Hydra on a living head (large_boss_shot_hit, which also spends a
+        // shot the Hydra's coil catches, #1352). Tested here,
+        // not in boss_box_overlap: a branch there made SDCC spill the hot
+        // box test (214 -> 310 asm lines; test_arena_frame_time pins it).
+        if (ej->ai_data[2] == GOLEM_SKIN || ej->ai_data[2] == HYDRA_SKIN) {
+            // #1352: 0 a miss (or the Hydra's coil spent it), 2 gone.
+            u8 o = large_boss_shot_hit(shot, i, j);
+            if (o != 1) return o >> 1;
+        } else if (!boss_box_overlap(shot, ej)) return 0;
     } else if (combat_shot_misses(ej)) return 0;
     cut_list_ok = 0;                // a hit can kill, move or spawn
     if (combat_apply_player_shot_hit(shot, i, ej, j, giant_hits)) return 1;
@@ -513,6 +571,104 @@ static void combat_scan_listed(entity_t *shot, u8 i, u8 *giant_hits) {
     }
 }
 
+// #1166: the long stab is one collider. Its live segments (wolfkin_stab_
+// live, slot order, from wolfkin_stab_update) walk the cut list once, with
+// the box that covers them all, in place of one walk each. Each slot that
+// box reaches is offered to every segment in slot order, through the same
+// combat_scan_one as before, so each hit, parry and pierce is the one a
+// segment of main's walk made. A giant's plain body box is first tested
+// against the covering box: a segment inside it can touch the body only if
+// that box does. What moves is the order: main finished one segment's walk
+// before the next began, this offers each slot to the segments in turn.
+static u8 stab_member(const entity_t *m) {
+    return (m->flags & EF_ACTIVE) && m->type == ENT_PROJECTILE
+        && m->ai_data[6] == PROJ_AUX_WOLFKIN_FANG
+        && m->ai_data[7] == wolfkin_stab_key;
+}
+
+// #1166 round 4: an ordinary enemy this swing has already hit. Every
+// segment's combat_apply_player_shot_hit returns 0 at the sword latch (or
+// earlier, at wolfkin_sword_live) without acting, unless a check before
+// the latch acts first: the immortal Bubble's rejection, or an armoured
+// body's (Facet Ram, Fold Star, Hue Mimic, a counter guard). Skip such a
+// slot for the whole blade, and with it the cut-list rebuild that
+// combat_scan_one's "a hit can kill" would force. The Colossus row is
+// skipped too: boss_arena_shot_part only writes ARENA_HIT_PART, which
+// nothing reads. The huge Golem and Hydra (large_boss_shot_hit spends a
+// shot the coil catches) and the Hexa core are never skipped.
+static enemy_def_t stab_edef;
+static u8 stab_latched(entity_t *ej, u8 j) {
+    u8 eid;
+    if (ej->type != ENT_ENEMY || (hexa_boss_active && j == hexa_core_entity))
+        return 0;
+    if (j == large_boss_index
+        && (ej->ai_data[2] == GOLEM_SKIN || ej->ai_data[2] == HYDRA_SKIN))
+        return 0;
+    if (!wolfkin_sword_already_hit(j)) return 0;
+    eid = ej->ai_data[0];
+    if (eid == ENEMY_BUBBLE && ej->ai_data[2] == ENEMY_AUX_BUBBLE_IMMORTAL)
+        return 0;
+    if (eid == ENEMY_FACET_RAM || eid == ENEMY_FOLD_STAR
+        || eid == ENEMY_HUE_MIMIC)
+        return 0;
+    if (eid < N_ENEMIES) {
+        enemy_load_def(eid, &stab_edef);
+        if (stab_edef.ai_kind == AI_COUNTER_GUARD) return 0;
+    }
+    return 1;
+}
+
+static void combat_stab(u8 lead, u8 *giant_hits) {
+    u8 k = 0, q, j, s, bit, spent = 0;
+    u8 all = (u8)((1 << wolfkin_stab_live_n) - 1);
+    // The covering box, from wolfkin_stab_update this pass: a segment
+    // spent since only makes it larger than needed.
+    i16 x0 = wolfkin_stab_box[0], y0 = wolfkin_stab_box[1];
+    i16 x1 = wolfkin_stab_box[2], y1 = wolfkin_stab_box[3];
+    entity_t *m, *ej;
+    combat_tail_rescan = 0;
+    if (!cut_list_ok) combat_cut_collect();
+    for (;;) {
+        shot_sx = x0; shot_sy = y0; shot_right = x1; shot_bottom = y1;
+        combat_box_bytes();
+        if ((k = combat_next_cut_candidate(lead, k)) == 0xFF) break;
+        j = CUT_SLOT(k);
+        ej = &entities[j];
+        // boss_box_test's boxes: 40x24 at (x - 4, y + 4), tall 24x40 at
+        // (x + 4, y - 4). Only for the plain body (combat_scan_one's
+        // last giant case).
+        if (j == large_boss_index && !ARENA_BODY
+            && !(hexa_boss_active && j == hexa_core_entity)
+            && ej->ai_data[2] != GOLEM_SKIN && ej->ai_data[2] != HYDRA_SKIN) {
+            u8 tall = (u8)(ej->ai_data[2] == 4);
+            i16 bx = (i16)(ej->x + (tall ? 4 : -4));
+            i16 by = (i16)(ej->y + (tall ? -4 : 4));
+            if (x1 <= bx || x0 >= (i16)(bx + (tall ? 24 : 40))
+                || y1 <= by || y0 >= (i16)(by + (tall ? 40 : 24))) goto next;
+        }
+        if (stab_latched(ej, j)) goto next;
+        // A segment whose scan_one returns 1 is spent for this sweep, as
+        // its own walk on main stopped there: each slot still goes to the
+        // first unspent segment that reaches it, in slot order.
+        for (q = 0, bit = 1; q < wolfkin_stab_live_n; ++q, bit <<= 1) {
+            if (spent & bit) continue;
+            s = wolfkin_stab_live[q];
+            m = &entities[s];
+            if (!stab_member(m)) continue;
+            combat_load_shot_box(m);
+            if (combat_scan_one(m, s, ej, j, giant_hits)) spent |= bit;
+        }
+        if (spent == all) break;
+    next:
+        if (cut_list_ok) {
+            ++k;
+            continue;
+        }
+        k = combat_cut_collect_after(j);
+    }
+    shot_list_ready = 0;
+}
+
 // Ordinary bullets only overlap on-screen enemies. Build that slot list
 // once, in ascending order, and test the box inline. A split re-enters
 // the full walk so a new fragment is not skipped.
@@ -531,7 +687,14 @@ static void combat_resolve_ordinary(entity_t *shot, u8 i, u8 *giant_hits) {
         if (hexa_boss_active && j == hexa_core_entity) {
             if (!hexa_shot_overlap(shot)) continue;
         } else if (j == large_boss_index) {
-            if (!large_boss_shot_overlap(shot, ej)) continue;
+            if (ej->ai_data[2] == GOLEM_SKIN
+                || ej->ai_data[2] == HYDRA_SKIN) {   // #1306, as above
+                u8 o = large_boss_shot_hit(shot, i, j);   // #1352
+                if (o != 1) {
+                    if (o) return;
+                    continue;
+                }
+            } else if (!boss_box_overlap(shot, ej)) continue;
         }
         cut_list_ok = 0;            // a hit can kill, move or spawn
         if (combat_apply_player_shot_hit(shot, i, ej, j, giant_hits)) return;
@@ -554,22 +717,87 @@ static void combat_resolve_player_shot(entity_t *shot, u8 i, u8 *giant_hits) {
     shot_list_ready = 0;
 }
 
+// The sweep's slot walk (#1166): from slot i, the next active player
+// projectile, its address left in combat_shot_at; 0xFF past the table.
+// An active pickup on the way arms entity_pickup_pending, as the C walk
+// did. The C loop spent ~4.6k clocks a pass stepping 32 slots.
+// sdcccall(1): i in A.
+static entity_t *combat_shot_at;
+static u8 combat_next_player_shot(u8 i) __naked {
+    (void)i;
+    __asm
+        ld  c, a            ; c = slot
+        ld  l, a
+        ld  h, #0
+        add hl, hl
+        add hl, hl
+        ld  d, h
+        ld  e, l            ; de = 4i
+        add hl, hl
+        add hl, hl
+        add hl, hl          ; hl = 32i
+        ld  a, l
+        sub a, e
+        ld  l, a
+        ld  a, h
+        sbc a, d
+        ld  h, a            ; hl = 28i
+        ld  de, #_entities
+        add hl, de
+    1$:
+        ld  a, c
+        cp  a, #32          ; MAX_ENTITIES
+        jr  nc, 9$
+        ld  a, (hl+)        ; type
+        ld  b, (hl)         ; flags
+        dec hl
+        bit 0, b            ; EF_ACTIVE
+        jr  z, 7$
+        cp  a, #3           ; ENT_PICKUP
+        jr  nz, 2$
+        ld  a, #1
+        ld  (_entity_pickup_pending), a
+        jr  7$
+    2$:
+        dec a               ; ENT_PROJECTILE
+        jr  nz, 7$
+        bit 4, b            ; EF_PLAYER_PROJ
+        jr  z, 7$
+        ld  a, l
+        ld  (_combat_shot_at), a
+        ld  a, h
+        ld  (_combat_shot_at + 1), a
+        ld  a, c
+        ret
+    7$:
+        ld  de, #28         ; sizeof(entity_t)
+        add hl, de
+        inc c
+        jr  1$
+    9$:
+        ld  a, #0xFF
+        ret
+    __endasm;
+}
+
+static u8 stab_listed(u8 i) {
+    u8 q;
+    for (q = 0; q < wolfkin_stab_live_n; ++q)
+        if (wolfkin_stab_live[q] == i) return 1;
+    return 0;
+}
+
 static void combat_player_shots(void) {
     u8 i;
-    entity_t *shot=entities;
+    entity_t *shot;
     // One chord may hit a giant at most four times in this sweep.
     u8 convergence_giant_hits = 0;
+    u8 stab_done = 0;
     shot_list_ready = 0;
     cut_list_ok = 0;                // built on the sweep's first blade
     // 1) Player-projectile -> enemy collisions
-    for (i = 0; i < MAX_ENTITIES; ++i,++shot) {
-        if (!(shot->flags & EF_ACTIVE)) continue;
-        if (shot->type == ENT_PICKUP) {
-            entity_pickup_pending = 1;
-            continue;
-        }
-        if (shot->type != ENT_PROJECTILE) continue;
-        if (!(shot->flags & EF_PLAYER_PROJ)) continue;
+    for (i = 0; (i = combat_next_player_shot(i)) != 0xFF; ++i) {
+        shot = combat_shot_at;
         // The Tide Vortex applies its own hits through its carrier.
         if (shot->ai_data[6] == PROJ_AUX_VORTEX) continue;
         // Splash arming happens in the next frame's projectile update. It then
@@ -595,6 +823,17 @@ static void combat_player_shots(void) {
         // Ordinary bullets only test the on-screen enemy list.
         // Copy-vs-boss cap is applied in combat_apply_player_shot_hit when
         // a boss part is actually overlapped, so mid-air copies stay live.
+        // #1166: a long stab segment: the blade's first one tests it all.
+        if (wolfkin_stab_live_n && wolfkin_stab_pass == entity_update_pass
+            && !serpent_tail_active
+            && shot->ai_data[6] == PROJ_AUX_WOLFKIN_FANG
+            && shot->ai_data[7] == wolfkin_stab_key && stab_listed(i)) {
+            if (!stab_done) {
+                stab_done = 1;
+                combat_stab(i, &convergence_giant_hits);
+            }
+            continue;
+        }
         if (shot->ai_data[2] || shot->ai_data[6] == PROJ_AUX_SPLASH)
             combat_resolve_player_shot(shot, i, &convergence_giant_hits);
         else
@@ -746,8 +985,10 @@ u8 combat_resolve(void) BANKED {
 
     // Wolfkin's Will wave: eat frontal shots, animate, end its flash.
     if (wolfkin_wave_guard_ticks | wolfkin_wave_fx_ticks) wolfkin_wave_tick();
-    // A gear-tier rise: the hero's white blink (#254).
-    if (room_gear_flash_ticks) room_gear_flash_tick();
+    // A gear-tier rise: the hero's white blink (#254). The same call
+    // takes OBJ 1 back from a Hue Mimic that died or left while open
+    // (kept out of this bank, which is near full).
+    if (room_gear_flash_ticks | hue_obj1_dirty) room_gear_flash_tick();
     // Picsean's Tide Vortex: grow, sweep, wash out shots.
     if (picsean_vortex_ticks) picsean_vortex_tick();
 
@@ -767,6 +1008,16 @@ u8 combat_resolve(void) BANKED {
             else if (hexa_boss_active && i == hexa_core_entity)
                 touching = hexa_touches_player();
             else touching=aabb_overlap_player(hostile_entity);
+            // #1119: the Ember Colossus anchor is on screen only while the
+            // Cinder Rex's head is open (combat's targetability bit), and
+            // its generic hitbox then hurt outside the Rex's 36x24 body box.
+            // cinder_body_contact owns all Ember contact, so the anchor's
+            // own box never hurts. Tested only after a touch.
+            if (touching && hostile_entity->type == ENT_ENEMY
+                    && hostile_entity->ai_data[0] == ENEMY_STONE_SENTINEL
+                    && (hostile_entity->ai_data[3] & 1)
+                    && hostile_entity->ai_data[2] == 2)
+                touching = 0;
             // The rush's frontal guard absorbs this contact; sides and
             // back still land below. Nothing is shoved either way.
             if (touching && wolfkin_wave_guard_ticks

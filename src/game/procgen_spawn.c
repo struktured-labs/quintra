@@ -9,7 +9,11 @@
 #include "game/procgen_spawn.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/trap_magma.h"
+#include "game/trap_drift.h"
 #include "content.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
 
 static u8 enemy_spawn_position_clear(entity_t *e, i16 x, i16 y) {
     u8 id = e->ai_data[0];
@@ -17,7 +21,9 @@ static u8 enemy_spawn_position_clear(entity_t *e, i16 x, i16 y) {
     if (id == ENEMY_BLUE_CRAWLER || id == ENEMY_HORNET
         || id == ENEMY_SKELETON || id == ENEMY_GLOAM_LEECH
         || id == ENEMY_RIFT_CANTOR || id >= ENEMY_FACET_RAM)
-        return room_player_position_clear(x, y);
+        // The hero's pose test, without the hero-only floor (#1415).
+        return room_player_position_clear(x, y)
+            && !trap_monster_floor_blocked(x, y);
 
     ext_x = ((e->hitbox >> 4) >= 10) ? 14 : 6;
     ext_y = ((e->hitbox & 0x0F) >= 10) ? 14 : 6;
@@ -67,6 +73,18 @@ static void place_wide_enemy_clear(entity_t *e, i16 px, i16 py) {
     }
 }
 
+void procgen_settle_spawn(u8 idx) BANKED {
+    entity_t *e = &entities[idx];
+    i16 px = FIX8_TO_INT(e->x), py = FIX8_TO_INT(e->y);
+    if (!enemy_spawn_position_clear(e, px, py))
+        place_wide_enemy_clear(e, px, py);
+}
+
+u8 procgen_spawn_clear(u8 idx) BANKED {
+    entity_t *e = &entities[idx];
+    return enemy_spawn_position_clear(e, FIX8_TO_INT(e->x), FIX8_TO_INT(e->y));
+}
+
 void procgen_repair_enemy_spawns(void) BANKED {
     u8 idx;
     for (idx = 0; idx < MAX_ENTITIES; ++idx) {
@@ -81,6 +99,19 @@ void procgen_repair_enemy_spawns(void) BANKED {
     procgen_ensure_required_warden();
     // Late stages swap the Warden Sentinel for a table-driven 32x32 body.
     late_miniboss_convert();
+    // Stages 7-9 convert a 6x6 Bellwarden: settle the 15x15 core it became
+    // with the same clearance rule as every other wide spawn (#1282).
+    if (late_mb_live) {
+        entity_t *e = &entities[(u8)(late_mb_live - 1)];
+        i16 px = FIX8_TO_INT(e->x), py = FIX8_TO_INT(e->y);
+        if (!enemy_spawn_position_clear(e, px, py))
+            place_wide_enemy_clear(e, px, py);
+    }
+    // Drift lanes (#1381) go down last, once every spawn is settled: a lane
+    // is walkable, so a repair above could move a body onto one, and no
+    // lane may start under an enemy. Every room build runs this after
+    // stage_event_prepare_room (the traps and the magma swells).
+    trap_drift_prepare();
 }
 
 // Twenty non-overlapping, body-valid anchors span the central cross and both

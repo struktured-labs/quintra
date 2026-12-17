@@ -5,6 +5,7 @@
 #include "core/types.h"
 #include "game/entity.h"
 #include "game/boss_bar.h"
+#include "game/oam_cap.h"
 #include "game/entity_draw_run.h"
 extern u8 new_monsters_in_room;
 extern u8 confusion_swirl_live;
@@ -19,6 +20,7 @@ void new_monsters_draw(void) BANKED;
 #include "game/boss_projectile.h"
 #include "game/room.h"
 #include "game/status.h"
+#include "game/blind_hide.h"
 #include "render/tiles.h"
 #include "render/large_boss.h"
 #include "game/hexa_boss.h"
@@ -29,6 +31,7 @@ void facet_ram_draw(entity_t *e, u8 oam, u8 bx, u8 by, u8 pal) BANKED;
 extern u8 entity_anim_counter;
 extern u8 entity_oam_high;
 u8 entity_oam_cap = 40;
+u8 entity_oam_top = 40;
 
 static u8 enemy_is_big16(const entity_t *e) {
     u8 eid = e->ai_data[0];

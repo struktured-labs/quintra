@@ -1,9 +1,10 @@
-#pragma bank 255
+#pragma bank 17   // pinned where autobank kept it before #1300 step 4 freed bank 15 (the floor check)
 /* Appended OAM for the bank-25 specialists: the 32x32 basilisk bodies, the
    32x32 bomb burst, and fuse/wind-up blast-edge markers. Split from
    enemy_new_ai.c (bank 25 is full); the AI state it reads is shared through
    game/enemy_new_draw.h. */
 #include <gb/gb.h>
+#include <stddef.h>
 #include "core/types.h"
 #include "game/enemy_new_ai.h"
 #include "game/enemy_new_draw.h"
@@ -84,33 +85,111 @@ static void xo_put(i16 wx, i16 wy, u8 tile, u8 prop) {
     it->prop = prop;
 }
 
-/* 4x4 block of OAM. Fully visible blocks take the u8 fast path; edge
-   blocks clip per sprite. tiles[] is row-major, already mirrored. */
-static void xo_block(i16 wx, i16 wy, const u8 *tiles, const u8 *props) {
-    i16 ox = (i16)(wx - (i16)room_camera_x + 8);
-    i16 oy = (i16)(wy - (i16)room_camera_y + 16);
-    u8 r, c, k = 0;
-    if (ox >= 1 && ox <= 136 && oy >= 1 && oy <= 128 && xo + 16 <= XO_CAP) {
-        OAM_item_t *it = &shadow_OAM[xo];
-        u8 y = (u8)oy;
-        for (r = 0; r < 4; ++r, y += 8) {
-            u8 x = (u8)ox;
-            for (c = 0; c < 4; ++c, ++k, x += 8, ++it) {
-                it->y = y;
-                it->x = x;
-                it->tile = tiles[k];
-                it->prop = props[k];
-            }
-        }
-        xo += 16;
-        return;
-    }
-    for (r = 0; r < 4; ++r)
-        for (c = 0; c < 4; ++c, ++k)
-            xo_put(wx + (i16)(c << 3), wy + (i16)(r << 3), tiles[k], props[k]);
+/* A 4x4 block's tile and attribute bytes, interleaved: xb[2k] is sprite
+   k's tile and xb[2k + 1] its attributes, k row-major and already
+   mirrored. One array of the old two's 32 bytes. */
+static u8 xb[32];
+
+/* #1226: emit the block's visible sprites from xb in SM83. E = x0, D = y0
+   (the top-left sprite's OAM x and y), C = the visible columns, B = the
+   visible rows (bit k = column or row k). Same writes as the C fast path
+   and xo_put's slow path: row-major, each sprite takes the next slot
+   until xo reaches XO_CAP. shadow_OAM is 256-aligned (OAM DMA).
+   sdcccall(1): xy in DE, masks in BC. */
+typedef char xo_emit_layout[(XO_CAP == 35 && sizeof(OAM_item_t) == 4) ? 1 : -1];
+static void xo_emit(u16 xy, u16 masks) __naked {
+    (void)xy; (void)masks;
+    __asm
+        ld  a, c
+        swap a
+        or  a, c
+        ld  c, a            ; the column mask in both nibbles: 4 rrc per row
+        ld  hl, #_xb
+        ld  a, #4
+    51001$:                 ; row
+        push af
+        bit 0, b
+        jr  z, 51005$
+        push bc
+        ld  b, #4
+    51002$:                 ; column
+        bit 0, c
+        jr  z, 51004$
+        ld  a, (_xo)
+        cp  a, #35          ; XO_CAP
+        jr  nc, 51004$
+        inc a
+        ld  (_xo), a
+        dec a
+        add a, a
+        add a, a            ; 4 * slot
+        push bc
+        push hl
+        ld  c, (hl)         ; tile
+        inc hl
+        ld  b, (hl)         ; attributes
+        ld  l, a
+        ld  h, #>_shadow_OAM
+        ld  (hl), d         ; y
+        inc l
+        ld  (hl), e         ; x
+        inc l
+        ld  (hl), c
+        inc l
+        ld  (hl), b
+        pop hl
+        pop bc
+    51004$:
+        inc hl
+        inc hl
+        ld  a, e
+        add a, #8
+        ld  e, a
+        rrc c
+        dec b
+        jr  nz, 51002$
+        pop bc
+        ld  a, e
+        sub a, #32
+        ld  e, a            ; back to x0
+        jr  51006$
+    51005$:                 ; a hidden row: skip its four sprites
+        ld  a, l
+        add a, #8
+        ld  l, a
+        adc a, h
+        sub a, l
+        ld  h, a
+    51006$:
+        srl b
+        ld  a, d
+        add a, #8
+        ld  d, a
+        pop af
+        dec a
+        jr  nz, 51001$
+        ret
+    __endasm;
 }
 
-static u8 xb_tile[16], xb_prop[16];
+/* 4x4 block of OAM from xb at world (wx, wy). A fully visible block that
+   fits takes every sprite; an edge block keeps the sprites whose OAM x is
+   1..167 and y 1..159, as xo_put clips each one. */
+static void xo_block(i16 wx, i16 wy) {
+    i16 ox = (i16)(wx - (i16)room_camera_x + 8);
+    i16 oy = (i16)(wy - (i16)room_camera_y + 16);
+    u8 cm = 0x0F, rm = 0x0F, k;
+    if (!(ox >= 1 && ox <= 136 && oy >= 1 && oy <= 128 && xo + 16 <= XO_CAP)) {
+        cm = rm = 0;
+        for (k = 0; k < 4; ++k) {
+            i16 v = (i16)(ox + (i16)(k << 3));
+            if (v > 0 && v < 168) cm |= (u8)(1 << k);
+            v = (i16)(oy + (i16)(k << 3));
+            if (v > 0 && v < 160) rm |= (u8)(1 << k);
+        }
+    }
+    xo_emit((u16)(((u16)(u8)oy << 8) | (u8)ox), (u16)(((u16)rm << 8) | cm));
+}
 
 /* ---- M1 Rime chamber: Stone Jagger, Pipes pedestals ---- */
 static void xo_quad(i16 wx, i16 wy, u8 t, u8 prop) {
@@ -198,6 +277,8 @@ static void rime_draw(void) {
         return;
     }
     xo_quad(rime_jx, rime_jy, t, (u8)(pal | 0x08));
+    /* Tidewell: the Jagger guards its crossing; the rest is BG tiles. */
+    if (rime_live == 8) return;
     if (rime_live == 3) { ferry_draw(); return; }
     if (rime_live == 2) {
         /* Ember Crucible (#325): one pedestal, the key (on its stand,
@@ -251,12 +332,14 @@ static void basilisk_draw(u8 slot, entity_t *e) {
     if (enemy_status_kind[slot] != QSTATUS_NONE && (entity_anim_counter & 8))
         pal = status_enemy_palette_prop(slot) & 7;
     prop = (u8)(pal | 0x08 | (left ? S_FLIPX : 0));
-    for (k = 0; k < 16; ++k) {
-        xb_tile[k] = (u8)(base + (left ? ((k & 0x0C) | (3 - (k & 3))) : k));
-        xb_prop[k] = prop;
+    {
+        u8 *b = xb;
+        for (k = 0; k < 16; ++k) {
+            *b++ = (u8)(base + (left ? ((k & 0x0C) | (3 - (k & 3))) : k));
+            *b++ = prop;
+        }
     }
-    xo_block(FIX8_TO_INT(e->x) - 8 + dx, FIX8_TO_INT(e->y) - 16 + dy,
-             xb_tile, xb_prop);
+    xo_block(FIX8_TO_INT(e->x) - 8 + dx, FIX8_TO_INT(e->y) - 16 + dy);
 }
 
 /* 32x32 burst from one 16x16 GPT quadrant, mirrored four ways. */
@@ -269,11 +352,12 @@ static const u8 blast_f[16] = {
 static void blast_draw(u8 i) {
     u8 t = fb_timer[i], k;
     u8 f = t < 3 ? 0 : t < 8 ? 1 : t < 14 ? 2 : 3;
+    u8 *b = xb;
     for (k = 0; k < 16; ++k) {
-        xb_tile[k] = BLAST_TILE(f, blast_q[k]);
-        xb_prop[k] = (u8)(BLAST_PAL | 0x08 | blast_f[k]);
+        *b++ = BLAST_TILE(f, blast_q[k]);
+        *b++ = (u8)(BLAST_PAL | 0x08 | blast_f[k]);
     }
-    xo_block(fb_x[i] - 16, fb_y[i] - 16, xb_tile, xb_prop);
+    xo_block(fb_x[i] - 16, fb_y[i] - 16);
 }
 
 /* Fuse tell: the eight edge points of the exact damage square, corners and
@@ -295,20 +379,114 @@ static void fuse_tell_at(i16 x, i16 y, u8 left) {
     }
 }
 
+u8 nm_draw_mask[MAX_ENTITIES / 8], nm_draw_need;
+u8 nm_scan_flags, nm_scan_shadow;
+
+// The scan's slot walk (#1226): from slot i, the next active enemy whose
+// id is a specialist (VEIL_MAGUS..NOX_BASILISK); 0xFF past the table.
+// Specialists are rare, and the C loop spent ~12k clocks a pass stepping
+// 32 slots in a crowded Riftwild field. No static for the address: WRAM's
+// stack reserve is at its floor.
+// sdcccall(1): i in A.
+typedef char nm_next_spec_layout[(ENT_ENEMY == 2 && EF_ACTIVE == 0x01
+    && MAX_ENTITIES == 32 && sizeof(entity_t) == 28
+    && offsetof(entity_t, type) == 0 && offsetof(entity_t, flags) == 1
+    && offsetof(entity_t, ai_data) == 17
+    && ENEMY_VEIL_MAGUS == 35 && ENEMY_NOX_BASILISK == 43) ? 1 : -1];
+static u8 nm_next_spec(u8 i) __naked {
+    (void)i;
+    __asm
+        ld  c, a            ; c = slot
+        ld  l, a
+        ld  h, #0
+        add hl, hl
+        add hl, hl
+        ld  d, h
+        ld  e, l            ; de = 4i
+        add hl, hl
+        add hl, hl
+        add hl, hl          ; hl = 32i
+        ld  a, l
+        sub a, e
+        ld  l, a
+        ld  a, h
+        sbc a, d
+        ld  h, a            ; hl = 28i
+        ld  de, #_entities
+        add hl, de
+    1$:
+        ld  a, c
+        cp  a, #32          ; MAX_ENTITIES
+        jr  nc, 9$
+        ld  a, (hl+)        ; type; hl = e + 1
+        cp  a, #2           ; ENT_ENEMY
+        jr  nz, 7$
+        bit 0, (hl)         ; EF_ACTIVE
+        jr  z, 7$
+        push hl
+        ld  de, #16
+        add hl, de
+        ld  a, (hl)         ; ai_data[0], the enemy id
+        pop hl
+        sub a, #35          ; ENEMY_VEIL_MAGUS
+        cp  a, #9           ; .. ENEMY_NOX_BASILISK
+        jr  nc, 7$
+        ld  a, c
+        ret
+    7$:
+        ld  de, #27         ; e + 1 -> the next slot
+        add hl, de
+        inc c
+        jr  1$
+    9$:
+        ld  a, #0xFF
+        ret
+    __endasm;
+}
+
+/* One enemy scan for the whole draw pass (#1194). Six 32-slot scans
+   (Basilisk count, specialist check, live beam, Hand shadow and the
+   extras' count and draw) were a fifth of a crowded court's frame.
+   Nothing in that pass changes an enemy slot: fuse_bombs_tick hurts only
+   the hero, and its debris fx take free slots. Every specialist id lies in
+   VEIL_MAGUS..NOX_BASILISK. Lives here because bank 25 is full. */
+void nm_scan(void) BANKED {
+    u8 i, need = 0, flags = 0;
+    entity_t *e;
+    nm_draw_mask[0] = nm_draw_mask[1] = nm_draw_mask[2] = nm_draw_mask[3] = 0;
+    nm_scan_shadow = 0xFF;
+    for (i = 0; (i = nm_next_spec(i)) != 0xFF; ++i) {
+        u8 id, *mask = &nm_draw_mask[i >> 3], bit = (u8)(1 << (i & 7));
+        e = &entities[i];
+        id = e->ai_data[0];
+        flags |= NM_SCAN_SPEC;
+        if (is_basilisk(id)) {
+            flags |= NM_SCAN_BAS;
+            if (e->hp) {
+                flags |= NM_SCAN_BAS_LIVE;
+                need += 16;
+                *mask |= bit;
+            }
+        } else if (id == ENEMY_VAULT_HAND) {
+            if (PHASE == 3) { if (e->hp) flags |= NM_SCAN_HOLD; }
+            else if (PHASE <= 1) nm_scan_shadow = i;   /* the last one wins */
+        } else if (id == ENEMY_FUSE_HURLER && PHASE == 3) {
+            need += 4;                                 /* wind-up blast edge */
+            *mask |= bit;
+        }
+    }
+    nm_scan_flags = flags;
+    nm_draw_need = need;
+}
+
 void nm_extras_draw(void) BANKED {
-    u8 i, need = 0, nb = 0, pick;
-    for (i = 0; i < MAX_ENTITIES; ++i)
-        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY
-            && is_basilisk(entities[i].ai_data[0]) && entities[i].hp) need += 16;
+    u8 i, need = nm_draw_need, nb = 0, pick;
+    entity_t *e;
     for (i = 0; i < FUSE_BOMB_MAX; ++i)
         if (fb_live[i]) {
             if (fb_phase[i] == 2) { need += 16; nb++; }
             else if (fb_phase[i] == 1) need += 4;
         }
-    for (i = 0; i < MAX_ENTITIES; ++i)
-        if ((entities[i].flags & EF_ACTIVE) && entities[i].type == ENT_ENEMY
-            && entities[i].ai_data[0] == ENEMY_FUSE_HURLER
-            && entities[i].ai_data[2] == 3) need += 4;
     if (rime_live) need += (rime_live == 3) ? FERRY_XO_NEED : RIME_XO_NEED;
     if (!need) { xo_park(4); return; }
     xo_begin(need > 31 ? 31 : need);
@@ -320,14 +498,17 @@ void nm_extras_draw(void) BANKED {
             if (pick == 0xFF || pick == i) blast_draw(i);
         } else if (fb_phase[i] == 1) fuse_tell_at(fb_x[i], fb_y[i], fb_timer[i]);
     }
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
-        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-        if (is_basilisk(e->ai_data[0]) && e->hp) basilisk_draw(i, e);
-        else if (e->ai_data[0] == ENEMY_FUSE_HURLER && PHASE == 3)
-            /* Close-range wind-up shows the same blast edge as a bomb. */
-            fuse_tell_at(FIX8_TO_INT(e->x) + 4, FIX8_TO_INT(e->y) + 4,
-                (u8)(28 - TIMER));
+    for (i = 0; i < MAX_ENTITIES / 8; ++i) {
+        u8 m = nm_draw_mask[i], slot = (u8)(i << 3);
+        for (; m; m >>= 1, ++slot) {
+            if (!(m & 1)) continue;
+            e = &entities[slot];
+            if (is_basilisk(e->ai_data[0])) basilisk_draw(slot, e);
+            else
+                /* Close-range wind-up shows the same blast edge as a bomb. */
+                fuse_tell_at(FIX8_TO_INT(e->x) + 4, FIX8_TO_INT(e->y) + 4,
+                    (u8)(28 - TIMER));
+        }
     }
     if (rime_live) rime_draw();
     {

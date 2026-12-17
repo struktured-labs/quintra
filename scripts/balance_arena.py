@@ -16,6 +16,13 @@ scripts/quintra_human_model.lua (test_balance_harness.py keeps them equal).
 
 Checkpoint kinds:
   boss  live Colossus arena; ends on the kill, death, or --boss-frames.
+
+  Caps (#1473): --boss-frames, when given, caps every non-entry kind. When
+  not, each kind has its own default (KIND_FRAMES_DEFAULT): 32400 frames for
+  boss (stage-3 kills run past 4 minutes, #1477), 10800 for the mini-bosses,
+  43200 for hexa, whose kills run 4-5 minutes. A
+  slice cut off by its cap is outcome=timeout; the run ends with a per-kind
+  outcome table and a WARNING on stderr for any kind that timed out.
   entry first room of the stage; ends when its hostiles are gone (room
         clear), on death, or --room-frames.
   warden, deep_warden
@@ -24,6 +31,10 @@ Checkpoint kinds:
         is the same progression-matched one, and walks through the real door
         into that run's mini-boss cell (test_stage_archetypes.enter_cell).
         Ends like entry: room clear, death, or --boss-frames.
+  hexa  Hexa Dragmar (#1300 baseline). The stage-9 boss checkpoint's hero
+        (that hero's real end-of-run build) goes through the victory page
+        into the sanctum as a qualified run does. Ends on the kill, death,
+        or --boss-frames. Use --stages 9.
 
 Start jitter (#967): before the pilot's first decision each slice idles a
 number of frames drawn from --jitter-span by a hash of (seed, hero, stage,
@@ -71,8 +82,9 @@ SKILLS = ("bot",) + tuple(PROFILES)
 # missing here crashed every balance_rooms fight it landed in (DISARM, the
 # Bubble's A-lock, in stage 6).
 STATUS_NAMES = ("", "poison", "burn", "slow", "stop", "blind", "confusion", "mute",
-                "brittle", "bleed", "curse", "regen", "haste", "inversion", "disarm")
-HARMFUL = set(range(1, 11)) | {14}
+                "brittle", "bleed", "curse", "regen", "haste", "inversion", "disarm",
+                "seal")
+HARMFUL = set(range(1, 11)) | {14, 15}
 PL_WAYGEAR = 44              # player.waygear_owned (test_claw_forms.py)
 BURST_WINDOW = 120
 BURST_SPIKE_FRACTION = 0.4
@@ -212,7 +224,83 @@ def noi_symbols(rom: Path) -> dict[str, int]:
 
 
 MINIBOSS_KINDS = ("warden", "deep_warden")
-KINDS = ("boss", "entry") + MINIBOSS_KINDS
+KINDS = ("boss", "entry") + MINIBOSS_KINDS + ("hexa",)
+
+# Per-kind slice caps when --boss-frames is not given (#1473). A slice that
+# reaches its cap ends as "timeout", which says nothing about the fight, so
+# each cap must clear that kind's real kill time with room to spare. Since
+# #1458 (#1300 step 7) a Hexa kill takes 4-5.3 minutes (the slowest recorded
+# kill is HEXA_STEP7_KILL_FRAMES_MAX), past the 3-minute boss cap.
+# #1477: Colossus kills also outrun 3 minutes. The slowest measured (stage 3,
+# Vespine, average tier) is BOSS_KILL_FRAMES_MAX; every other stage's slowest
+# was under 7200. Uncapped sweeps, 2026-12-17: 120 stage-3 slices over three
+# tiers and 180 slices over stages 1-9, average tier; all ended (0 timeouts).
+MINIBOSS_FRAMES_DEFAULT = 10800       # 3 minutes
+BOSS_FRAMES_DEFAULT = 32400           # 9 minutes, over 2x BOSS_KILL_FRAMES_MAX
+BOSS_KILL_FRAMES_MAX = 15322          # quintra-artifacts/stage3-timeout (#1477)
+HEXA_STEP7_KILL_FRAMES_MAX = 19142    # quintra-artifacts/hexa-tuning, sweep H3
+KIND_FRAMES_DEFAULT = {"boss": BOSS_FRAMES_DEFAULT, "warden": MINIBOSS_FRAMES_DEFAULT,
+                       "deep_warden": MINIBOSS_FRAMES_DEFAULT, "hexa": 43200}
+
+
+def slice_cap(kind: str, boss_frames, room_frames: int) -> int:
+    """Frames a slice of `kind` may run: --room-frames for entry rooms; an
+    explicit --boss-frames for every other kind; else that kind's default."""
+    if kind == "entry":
+        return room_frames
+    if boss_frames is not None:
+        return boss_frames
+    return KIND_FRAMES_DEFAULT[kind]
+
+
+def outcome_summary(rows, caps) -> tuple[list[str], list[str]]:
+    """Per-kind outcome lines (cleared / died / timeout / other) and the
+    warnings for kinds whose slices ended at their cap. A timeout is neither
+    a win nor a loss: the fight was cut off, so it must never be read as one."""
+    by: dict[str, dict[str, int]] = {}
+    for r in rows:
+        oc = by.setdefault(r["kind"], {})
+        oc[r["outcome"]] = oc.get(r["outcome"], 0) + 1
+    lines, warnings = [], []
+    for kind in sorted(by):
+        oc = by[kind]
+        n = sum(oc.values())
+        other = n - oc.get("cleared", 0) - oc.get("died", 0) - oc.get("timeout", 0)
+        lines.append(f"[arena] {kind:<11} {n:4d} slices: cleared {oc.get('cleared', 0)}, "
+                     f"died {oc.get('died', 0)}, timeout {oc.get('timeout', 0)}"
+                     + (f", other {other}" if other else ""))
+        if oc.get("timeout"):
+            warnings.append(
+                f"[arena] WARNING: {oc['timeout']} of {n} {kind} slices ended at the "
+                f"{caps.get(kind, '?')}-frame cap (outcome=timeout). A timeout is NOT a loss "
+                f"or a win: the fight was cut off. Raise --boss-frames (or --room-frames) "
+                f"and rerun before reading {kind} rates.")
+    return lines, warnings
+
+
+def enter_hexa(env) -> dict:
+    """#1300 baseline: take the stage-9 Void Lord checkpoint's hero (the real
+    end-of-run build for that hero) through the victory page into Hexa
+    Dragmar's sanctum, as a qualified run does (Reaper Cache opened, the
+    companion found). Ends with the core live and the pilot in control."""
+    import test_hexa_dragmar as th
+    assert Path(env.rom).resolve() == th.ROM.resolve(), "hexa slices read rom/working symbols"
+    pb = env.pb
+    pb.button_release("a")
+    th.offer_victory(pb, reaper=True, companion=True)
+    th.skip_to_results(pb)
+    th.enter_sanctum(pb)
+    env._held = 0
+    return env.observe()
+
+
+def hexa_core_hp(env) -> int:
+    """Hexa's core HP, or 0 once the sanctum's fight is over."""
+    a, mem = env.addrs, env.pb.memory
+    if not mem[a["_hexa_boss_active"]]:
+        return 0
+    slot = mem[a["_hexa_core_entity"]]
+    return mem[a["_entities"] + slot * 28 + 14] if slot < 32 else 0
 
 
 def enter_miniboss(env, stage: int, kind: str) -> dict:
@@ -233,7 +321,8 @@ def enter_miniboss(env, stage: int, kind: str) -> dict:
 
 def run_slice(task: dict) -> dict:
     from quintra_pyboy_env import QuintraPyBoyEnv
-    from run_pyboy_checkpoints import controller_action
+    from run_pyboy_checkpoints import (controller_action, door_lip_sidestep,
+                                       steps_out_door)
 
     rom = Path(task["rom"])
     syms = noi_symbols(rom)
@@ -244,6 +333,8 @@ def run_slice(task: dict) -> dict:
         mem = env.pb.memory
         if task["kind"] in MINIBOSS_KINDS:
             obs = enter_miniboss(env, task["stage"], task["kind"])
+        if task["kind"] == "hexa":
+            obs = enter_hexa(env)
         if task.get("will_cap"):
             # #210: force WILL_LEVEL_CAP (1 + Waygear bits 0-2 owned), and
             # with it Wolfkin's Claw Sword form (CLAW_FORM = cap - 1). Other
@@ -263,6 +354,8 @@ def run_slice(task: dict) -> dict:
         kind, cap = task["kind"], task["frames"]
         giants = [e for e in obs["hostiles"] if e["giant"]]
         boss_start = giants[0]["hp"] if giants else 0
+        if kind == "hexa":
+            boss_start = hexa_core_hp(env)
         boss_last = boss_start
         before_bosses = obs["bosses"]
         hp_start = last_hp = hp_min = obs["hp"]
@@ -298,12 +391,25 @@ def run_slice(task: dict) -> dict:
                 max(abs(e["x"] - obs["x"]), abs(e["y"] - obs["y"])) <= 40
                 for e in obs["hostiles"])
             action = human.apply(controller_action(view, frame), threatened)
+            if (kind in MINIBOSS_KINDS and obs["hostiles"]
+                    and steps_out_door(obs, action & 0x0F)):
+                # The pilot's own door guard keeps it in a live room, but a
+                # lapse or a slipped aim replays a stale step past it. A
+                # Warden slice measures the Warden room: walking out handed
+                # the fight to the next cell (stage 3, cell 10 into a
+                # Prism Toggle whose penned inmate never clears).
+                action = (action & ~0x0F) | door_lip_sidestep(obs, action & 0x0F)
             obs, _, terminal, _ = env.step(action, 1)
             frame += 1
             hp, hp_max = obs["hp"], obs["hp_max"]
             boss_alive = any(e["giant"] for e in obs["hostiles"])
             if boss_alive:
                 boss_last = next(e["hp"] for e in obs["hostiles"] if e["giant"])
+            if kind == "hexa":
+                core_hp = hexa_core_hp(env)
+                boss_alive = core_hp > 0
+                if boss_alive:
+                    boss_last = core_hp
             if hp < last_hp:
                 taken = last_hp - hp
                 dmg += taken
@@ -346,8 +452,14 @@ def run_slice(task: dict) -> dict:
             if kind == "boss" and obs["bosses"] > before_bosses:
                 outcome = "cleared"
                 break
+            if kind == "hexa" and hp > 0 and not boss_alive:
+                outcome = "cleared"
+                break
             if hp == 0 or terminal:
+                # A Hexa kill opens the victory page: that is the clear.
                 outcome = "won" if obs["victory"] else "died"
+                if kind == "hexa" and outcome == "won":
+                    outcome = "cleared"
                 break
             if kind == "entry" or kind in MINIBOSS_KINDS:
                 # A mini-boss room is clear only once its Warden is down too.
@@ -366,7 +478,7 @@ def run_slice(task: dict) -> dict:
         row.update(outcome=outcome, frames=frame, dmg_taken=dmg, dmg_dealt=dealt,
                    hits=hits, hp_start=hp_start, hp_end=obs["hp"], hp_min=hp_min,
                    hp_max=obs["hp_max"], boss_hp_start=boss_start,
-                   boss_hp_end=0 if outcome == "cleared" and kind == "boss" else boss_last,
+                   boss_hp_end=0 if outcome == "cleared" and kind in ("boss", "hexa") else boss_last,
                    burst_max_2s=burst_max, burst_spikes=spikes, status_lands=lands,
                    status_harmful=harmful, status_in_boss=in_boss, status_low_hp=low_hp,
                    status_kinds=";".join(f"{k}:{v}" for k, v in sorted(kinds.items())),
@@ -393,7 +505,7 @@ def parse_stages(spec: str) -> list[int]:
     return out
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rom", type=Path, default=ROOT / "rom/working/quintra.gbc")
@@ -406,7 +518,10 @@ def main() -> int:
     ap.add_argument("--seeds", type=int, default=4)
     ap.add_argument("--seed-base", type=int, default=1)
     ap.add_argument("--difficulty", choices=("normal", "easy"), default="normal")
-    ap.add_argument("--boss-frames", type=int, default=10800)
+    ap.add_argument("--boss-frames", type=int, default=None,
+                    help="cap for every non-entry slice; default per kind: "
+                         + ", ".join(f"{k} {v}" for k, v in KIND_FRAMES_DEFAULT.items())
+                         + " (#1473)")
     ap.add_argument("--room-frames", type=int, default=3600)
     ap.add_argument("--will-cap", type=int, choices=(1, 2, 3, 4), default=None,
                     help="force WILL_LEVEL_CAP (Waygear bits 0-2) on every slice; for "
@@ -419,6 +534,11 @@ def main() -> int:
                     help="start phases a jittered seed draws from (default %(default)s frames)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/balance/arena.csv")
+    return ap
+
+
+def main() -> int:
+    ap = build_parser()
     args = ap.parse_args()
     if args.jitter_span < 1:
         ap.error("--jitter-span must be at least 1")
@@ -428,7 +548,10 @@ def main() -> int:
         for hero in args.heroes:
             for stage in parse_stages(args.stages):
                 for kind in args.kinds:
-                    src = "entry" if kind in MINIBOSS_KINDS else kind
+                    src = ("entry" if kind in MINIBOSS_KINDS
+                           else "boss" if kind == "hexa" else kind)
+                    if kind == "hexa" and stage != 9:
+                        continue  # Hexa follows the Void Lord: stage-9 heroes only
                     state = args.state_dir / f"quintra-stage-{stage:02d}-{src}-{hero}{suffix}.pyboy"
                     if not state.exists():
                         raise SystemExit(f"missing {state}; run make_stage_states.py first")
@@ -436,7 +559,7 @@ def main() -> int:
                         tasks.append(dict(rom=str(args.rom), state=str(state), skill=skill,
                                           cls=CHAMPIONS.index(hero), stage=stage, kind=kind,
                                           seed=args.seed_base + i,
-                                          frames=args.room_frames if kind == "entry" else args.boss_frames,
+                                          frames=slice_cap(kind, args.boss_frames, args.room_frames),
                                           will_cap=args.will_cap, start=args.start,
                                           jitter_span=args.jitter_span))
     started = time.time()
@@ -461,8 +584,17 @@ def main() -> int:
             "kinds": args.kinds, "seeds": args.seeds, "difficulty": args.difficulty,
             "will_cap": args.will_cap, "start": args.start,
             "jitter_span": args.jitter_span if args.start == "jitter" else None}
+    caps = {k: slice_cap(k, args.boss_frames, args.room_frames) for k in args.kinds}
+    lines, warnings = outcome_summary(rows, caps)
+    meta["frames_cap"] = caps
+    meta["timeouts"] = {k: sum(r["kind"] == k and r["outcome"] == "timeout" for r in rows)
+                        for k in args.kinds}
     args.out.with_suffix(".json").write_text(json.dumps(meta, indent=2))
     print(f"[arena] {len(rows)} slices in {meta['seconds']}s -> {args.out}")
+    for line in lines:
+        print(line)
+    for line in warnings:
+        print(line, file=sys.stderr)
     return 0
 
 

@@ -8,13 +8,16 @@ Headless proof for the optional Toxic Mire pocket that
     are open, and nothing locked stands between the hero and the exit,
   * a wrong key (or none) is refused at a door and nothing is spent, one
     key of each type is the cap, and a matching key opens its door,
-  * the lure is refused outside the ferry hall and wakes the Stone Jagger,
-    which the east belt keeps carrying back,
+  * a guide inside the entry hall talks (A) about the lure,
+  * the lure drops anywhere in the pocket, START is cued on pickup and
+    again past the Star door, and the lure wakes the Stone Jagger, which
+    the east belt keeps carrying back, even from a drop on the entry side,
   * the flip plate turns the lane west, the belt ferries the Jagger onto
     the weight plate, and the plate holds the gate open,
   * one Heart key buys one of two rooms: the vault restores HP and MP, the
     closet pays 5 coins, each once per room build,
-  * the Jagger never does damage and eats shots,
+  * the Jagger never does damage and eats shots (the cell's own monsters
+    may still land a hit; those are not counted against it),
   * Pack RESET ROOM, the entrance plate and walking out each restore the
     entry state, and a payout never comes back.
 """
@@ -45,10 +48,15 @@ HELD, PED, OPEN, PAID, DIR, GATE, WPRESS, LURE, JST, REFUSE = (A(n) for n in (
     "_ferry_held", "_ferry_ped", "_ferry_open", "_ferry_paid", "_ferry_dir",
     "_ferry_gate", "_ferry_wpress", "_ferry_lure", "_ferry_jst",
     "_ferry_refusals"))
+HINTS = A("_ferry_hints")
+DLG_KIND, DLG_TOPIC = A("_dialog_kind"), A("_dialog_topic")
+SCREEN_DIALOG = 10
+PICKUP_WAYFARER, FERRY_GUIDE = 21, 16
 KIND = A("_room_puzzle_kind")
 SCREEN = A("_loop_current_screen")
 FRAME = A("_loop_frame_counter")
 SEL = A("_selected_tool")
+ENC_PHASE = A("_room_encounter_phase")
 TM, EXT, BOT = (A("_room_tilemap"), A("_room_world_extension"),
                 A("_room_world_bottom"))
 TOOL_LURE, TOOL_RESET = 4, 5
@@ -126,6 +134,7 @@ class Run:
     def __init__(self, pb):
         self.pb = pb
         self.hurts = 0
+        self.other_hurts = 0
         self.lane_violations = 0
 
     def m(self, a):
@@ -152,17 +161,37 @@ class Run:
             e = EN + i * 28
             if self.m(e) == 2:
                 self.pb.memory[e] = self.pb.memory[e + 1] = 0
+        # Retire the room's Director directive too (phase 2 = done, as
+        # finish_directive leaves it). A Wave directive answers an empty room
+        # with Flutterbats, and whether one reaches the hero moved with frame
+        # timing: main failed 2 of 12 start phases on "no damage" (#1098).
+        self.pb.memory[ENC_PHASE] = 2
 
     def tick(self, n=1):
         for _ in range(n):
             hp0 = self.hp()
             self.pb.tick()
             if self.m(SCREEN) == 5 and self.m(LIVE) == 3:
-                if self.hp() < hp0:
-                    self.hurts += 1
                 jx, jy = self.m(JX), self.m(JY)
+                if self.hp() < hp0:
+                    # The cell's own monsters respawn after clear_enemies
+                    # and can land a shot; that is not the Jagger. Count a
+                    # hurt against it only when the hero's hurtbox is within
+                    # a few pixels of the Jagger's touch box (the Crucible's
+                    # rime_jagger_hazards box, jx+2..jx+14, jy+2..jy+16).
+                    if self.near_jagger(jx, jy):
+                        self.hurts += 1
+                    else:
+                        self.other_hurts += 1
                 if not (PX(1) <= jx <= PX(9) and jy == PY(11)):
                     self.lane_violations += 1
+
+    def near_jagger(self, jx, jy, slack=4):
+        x, y = self.pos()
+        hx, hy = x + 5, y + 9                     # hero hurtbox, 6x6
+        bx, by = jx + 2 - slack, jy + 2 - slack
+        return (hx + 6 > bx and hx < bx + 12 + 2 * slack
+                and hy + 6 > by and hy < by + 14 + 2 * slack)
 
     def walk(self, lx, ly, limit=500, axis_first="x"):
         """Hold the d-pad until the hero's feet are mid-cell or it stalls
@@ -191,6 +220,16 @@ class Run:
             if held:
                 self.pb.button_release(held)
                 self.tick()
+        return self.pos()
+
+    def nudge_right(self, lx):
+        """Step right one frame at a time until the hero is at or right of
+        cell lx's centre."""
+        tx = at(lx, 0)[0]
+        for _ in range(30):
+            if self.pos()[0] >= tx:
+                break
+            self.press("right", 1, 6)
         return self.pos()
 
     def press(self, btn, held=5, rel=6):
@@ -314,6 +353,20 @@ def main():
     check_tiles(r, "entry")
     solved0 = r.m(puzzles)
     r.clear_enemies()
+    # The guide: a wayfarer inside the entry hall at (9..10, 4..5). A talks.
+    r.set_pos(PX(9), PY(6))
+    r.tick(2)
+    r.press("up", 3, 4)
+    r.press("a", 4, 30)
+    assert r.m(SCREEN) == SCREEN_DIALOG, f"guide did not talk: screen {r.m(SCREEN)}"
+    assert r.m(DLG_KIND) == PICKUP_WAYFARER and r.m(DLG_TOPIC) == FERRY_GUIDE, (
+        f"guide dialog kind {r.m(DLG_KIND)} topic {r.m(DLG_TOPIC)}")
+    for _ in range(8):
+        if r.m(SCREEN) == 5:
+            break
+        r.press("b", 4, 40)
+    assert r.m(SCREEN) == 5, f"guide dialog did not close: screen {r.m(SCREEN)}"
+    r.tick(30)
     enter(r)
     entry_state(r, "entry")
 
@@ -357,14 +410,13 @@ def main():
     to_ped(6)
     assert r.m(HELD) == HEART | STAR, f"Star key not taken: held={r.m(HELD)}"
 
-    # Lure: carried from its stand, refused in the entry hall.
+    # Lure: carried from its stand, with LURE then START on the HUD.
+    hints = r.m(HINTS)
     to_ped(9)
     assert r.m(LURE) == 1 and r.m(CHARGE) == 1, "lure not carried"
+    assert r.m(HINTS) == hints + 1, f"no START cue on pickup: {r.m(HINTS)}"
     r.walk(9, 3, axis_first="y")
     r.walk(4, 3)
-    refusals = r.m(REFUSE)
-    r.pack(TOOL_LURE)
-    assert r.m(LURE) == 1 and r.m(REFUSE) > refusals, "lure dropped in the entry hall"
 
     # The Star key opens its door and is spent.
     to_star_door()
@@ -372,6 +424,7 @@ def main():
         f"Star door: open={r.m(OPEN)} held={r.m(HELD)}")
     assert tile(r, 5, 8) == FLOOR and tile(r, 6, 8) == FLOOR
     r.walk(5, 9, axis_first="y")
+    assert r.m(HINTS) == hints + 2, f"no START cue past the Star door: {r.m(HINTS)}"
     r.walk(2, 9)
     assert r.cell() == (2, 9), f"not in the ferry hall: {r.cell()}"
     r.pack(TOOL_LURE)
@@ -468,7 +521,13 @@ def main():
     # Back up across the lane at column 3: the east belt drifts the hero
     # right, and the flip plate is at columns 6-7.
     r.walk(5, 13)
+    # At or right of mid-cell: one pixel left of it (inside walk's
+    # tolerance) the hero's feet touch the weight plate column and it cannot
+    # climb column 3, so the next walk crosses row 13 and climbs onto the
+    # flip plate instead. Which side of the cell a walk stops on moves with
+    # how far a pass moves the hero in a frame (#1194).
     r.walk(3, 13)
+    r.nudge_right(3)
     r.walk(3, 9, axis_first="y")
     r.walk(5, 9)
     assert r.m(DIR) == 0, "the climb back stepped on the flip plate"
@@ -496,15 +555,43 @@ def main():
     r.tick(4)
     entry_state(r, "walk out")
 
+    # Anywhere: a lure dropped on the entry side still wakes the Jagger,
+    # and after the flip the belt still ferries it onto the weight plate.
+    enter(r)
+    to_ped(6)
+    to_ped(9)
+    r.walk(9, 3, axis_first="y")
+    r.walk(4, 3)
+    r.pack(TOOL_LURE)
+    assert r.m(LURE) == 2 and r.m(JST) == J_SEEK, (
+        f"entry-side drop: lure={r.m(LURE)} jagger={r.m(JST)}")
+    to_star_door()
+    assert r.m(OPEN) & DOOR_STAR, "Star door did not open for the entry-side run"
+    r.walk(5, 9, axis_first="y")
+    r.walk(6, 9)
+    assert r.m(DIR) == 1, "the flip plate did not turn the belt"
+    for _ in range(300):
+        if r.m(JST) == J_SETTLED:
+            break
+        r.tick()
+    assert r.m(JST) == J_SETTLED and r.m(JX) == PX(1), (
+        f"entry-side lure: Jagger st={r.m(JST)} x={r.m(JX)}")
+    r.walk(5, 9)
+    r.walk(5, 7, axis_first="y")
+    r.walk(-3, 7)
+    r.tick(4)
+    entry_state(r, "walk out after the entry-side drop")
+
     # The Jagger eats shots and only ever shoves.
-    assert r.hurts == 0, f"the hero lost HP {r.hurts} times in the pocket"
+    assert r.hurts == 0, f"the Jagger cost the hero HP {r.hurts} times"
     assert r.lane_violations == 0, f"Jagger left its lane {r.lane_violations}x"
     assert r.m(puzzles) == solved0, (
         f"dungeon_puzzles changed {solved0:#x} -> {r.m(puzzles):#x}")
     r.pb.stop(save=False)
     print(f"[ferry] PASS seed {SEED:#x} cell {cell}: keys refused/spent, lure "
-          "rules, belt struggle, flip ferry, gate, vault + closet once, "
-          "three resets, no damage, no solved bit")
+          "anywhere + cues, guide talks, belt struggle, flip ferry, gate, "
+          "vault + closet once, three resets, "
+          f"no Jagger damage ({r.other_hurts} monster hits), no solved bit")
 
 
 if __name__ == "__main__":

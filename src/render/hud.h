@@ -50,6 +50,10 @@ void hud_show_mp_full(void) BANKED;
 void hud_show_hp_full(void) BANKED;
 // Antidote cue: CURED in green.
 void hud_show_cured(void) BANKED;
+// #1293: hud_show_status(HUD_STATUS_TIRED) shows the TIRED card; Tired is
+// not a slot kind (QSTATUS_COUNT <= it < the 0x75 special notices).
+#define HUD_STATUS_TIRED 0x74
+void hud_show_immune(void) BANKED;   // #1294
 void hud_show_cache_guarded(void) BANKED;
 // Name the capped stat when a boost cannot apply, e.g. SPDMAX.
 void hud_show_stat_max(u8 stat) BANKED;
@@ -81,6 +85,9 @@ enum {
     // The Claw Sword grew a form (#210): Rendclaw, Shardclaw, Reapclaw.
     // Keep in order (indexed by the form).
     NW_CLAW_REND, NW_CLAW_SHARD, NW_CLAW_REAP,
+    // The Turret Churn's Rime Pipes pickup: PIPES, then OPTION, since the
+    // pocket also opens by timing or by shooting the turret (#1265).
+    NW_PIPES, NW_OPTION,
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).

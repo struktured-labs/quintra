@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 from test_boss_identity import ROM, PL, addr, enter_boss
+from quintra_vram import vram
 
 sha=hashlib.sha256(ROM.read_bytes()).hexdigest()
 out=Path('builds')/f'kiln-floor-{sha[:8]}'
@@ -14,10 +15,7 @@ try:
     for frame in range(1200):
         pb.memory[PL+2]=pb.memory[PL+1]
         pb.tick()
-        bank=pb.memory[0xFF4F]
-        pb.memory[0xFF4F]=0
-        cells=[pb.memory[0x9800+y*32+x] for y in range(1,16) for x in range(20,27)]
-        pb.memory[0xFF4F]=bank
+        cells=[vram(pb,0,0x9800+y*32+x) for y in range(1,16) for x in range(20,27)]
         bad=sum(55<=v<=63 for v in cells)
         trace.append([frame,bad])
         if frame==0:pb.screen.image.save(str(out/'entry.png'))
@@ -31,8 +29,7 @@ try:
         pb.tick()
         if pb.memory[addr('_loop_current_screen')]==5:break
     pb.button_release('b');pb.tick(30)
-    pb.memory[0xFF4F]=0
-    assert not any(55<=pb.memory[0x9800+y*32+x]<=63 for y in range(1,16) for x in range(20,27))
+    assert not any(55<=vram(pb,0,0x9800+y*32+x)<=63 for y in range(1,16) for x in range(20,27))
     print('[kiln-floor] PASS far chamber clear through 1200 frames and menu resume')
 finally:
     pb.stop(save=False)

@@ -9,7 +9,9 @@ on every flagged event), a contact sheet per task, and these detectors:
 
   hang          loop_frame_counter frozen 180 frames on a play screen
   pos_stall     hero within 4 px of where it stood 600 frames ago, inside a
-                24 px box, same room, hostiles alive (catches 1-3 px shuttles)
+                24 px box, same room, hostiles alive (catches 1-3 px shuttles);
+                the window restarts during a major-item ceremony (#1146) and
+                on any frame that deals real damage (a melee Colossus fight)
   no_progress   room unchanged 4000 frames with no damage dealt, not counting
                 Colossus-fight frames
   in_wall       hero pose overlaps solid tiles 30 frames running
@@ -18,6 +20,9 @@ on every flagged event), a contact sheet per task, and these detectors:
   enemy_oob     hostile outside the room/world box
   oam_overflow  more than 10 OBJs on one scanline (hardware drops the rest)
   silence       audio exactly silent 300 frames running on a play screen
+  seed_regen_blank  an lcd_blank run that started while only the --seeds
+                rewrite had left the law-lock cache cold (a rebuild no run
+                pays); kept out of blank_max
   lcd_blank     a play screen shows nothing for LCD_BLANK_FRAMES running: the
                 LCD is off (LCDC bit 7) or the frame is one flat colour. Room
                 builds blank briefly by design; a second is too long (CGB
@@ -86,15 +91,24 @@ KNOWN_SOLID = {0, 2, 4, 5, 6, 8, 21, 22, 24, 25, 26, 27, 28, 29, 30, 32, 37, 38,
 # hero playing may cross as floor (#892).
 PLAYER_WAYGEAR = 44  # player.waygear_owned: bit 0 Glove, 1 Raft, 2 Hook
 
+# Pits (BGT_PIT 5) and live magma (BGT_MAGMA_GLOW 4, BGT_MAGMA_MOLTEN 6) are
+# hazards, not walls: the cart judges a fall or a burn by the feet tile
+# alone, and the pilot's WALKABLE leaves them out only so it routes round
+# them. A hero beside one with a box corner over its edge is free to move,
+# so the in_wall test reads them as floor (#1440: all six in_wall events of
+# a stage 3-8 sweep on main were a hero beside a pit).
+OPEN_HAZARD = {4, 5, 6}
+
 
 def hero_pose_open(pose_open, obs: dict, px: int, py: int, gates: set[int]) -> bool:
     """pose_open, with the gates this hero may cross read as floor, and spikes
     too: the cart walks them; only the pilot's own movement avoids them
-    (HAZARD_FLOOR, #1062), so a hero knocked onto one is not in a wall."""
+    (HAZARD_FLOOR, #1062), so a hero knocked onto one is not in a wall.
+    Pits and live magma likewise (OPEN_HAZARD, #1440)."""
     if pose_open(obs, px, py):
         return True
     from run_pyboy_checkpoints import HAZARD_FLOOR
-    passable = gates | HAZARD_FLOOR
+    passable = gates | HAZARD_FLOOR | OPEN_HAZARD
     floor = lambda ts: [1 if (t & 0x7F) in passable else t for t in ts]
     return pose_open(dict(obs, tiles=floor(obs["tiles"]),
                           world_tiles=floor(obs.get("world_tiles", []))), px, py)
@@ -122,22 +136,36 @@ def no_progress_count(count: int, giant: bool, hurt: bool = False) -> int:
     return 0 if giant or hurt else count
 
 
+PROGRESS_SETTLE = 2  # frames a body's HP reads before it sets its low
+
+
 def progress_step(hp_low: dict, live: list, new_room: bool) -> bool:
     """True when this frame dealt real damage: a hostile fell below the
     lowest HP it has shown in this room, or one is gone (a kill). A body
     that regrows and is chipped back down to its old low is no progress, so
     a pilot trading hits with a regenerating enemy still counts as stalled.
-    ``hp_low`` (slot -> lowest HP) is the caller's per-room memory."""
+    ``hp_low`` (slot -> [lowest HP, frames seen]) is the caller's per-room
+    memory.
+
+    A body's first PROGRESS_SETTLE frames only record its HP. The stage-7
+    golem reads 50 on its first frame in room 162, before the Colossus init
+    writes 230; taken as its low, nothing short of HP < 50 was progress, and
+    Corvin's 230 -> 107 fight still read as a pos_stall (#1487, lane 4).
+    """
     slots = {h.get("slot", i): h.get("hp", 0) for i, h in enumerate(live)}
     if new_room:
         hp_low.clear()
-        hp_low.update(slots)
+        hp_low.update({slot: [hp, 1] for slot, hp in slots.items()})
         return False
     hurt = any(slot not in slots for slot in hp_low)
     for slot, hp in slots.items():
-        if slot in hp_low and hp < hp_low[slot]:
-            hurt = True
-        hp_low[slot] = min(hp, hp_low.get(slot, hp))
+        low, seen = hp_low.get(slot, [hp, 0])
+        seen += 1
+        if seen <= PROGRESS_SETTLE:
+            low = hp
+        elif hp < low:
+            hurt, low = True, hp
+        hp_low[slot] = [low, seen]
     for slot in [slot for slot in hp_low if slot not in slots]:
         del hp_low[slot]
     return hurt
@@ -155,7 +183,17 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     for 6,500 frames. There the body's own hitbox centre counts (a 6x6
     fragment's sprite-box centre, +8, sat on open floor beside it), and the
     body must hold one pose: fliers cross hedges, and a Flutterbat perches
-    over one, so flyers are exempt. Compact rooms keep the old rule."""
+    over one, so flyers are exempt. A body asleep off camera holds still by
+    design (entity_visibility.c): sleeping Bombers whose 13x13 box overlaps a
+    hedge were flagged in the stage-2 Ember courts (#1063), so it is skipped.
+    Compact rooms keep the old rule.
+
+    #1097: ground walkers (ground_walker) are placed and moved by the hero's
+    rule, so in a wide court they are judged by it: a 3/4-view pose whose
+    feet are on floor while its top overlaps the law crystal row in front of
+    it is legal, and the hitbox centre named it a wall.
+
+    #1461: a hovering body (HOVERERS) over a hole (HOLE_TILES) is open."""
     hx, hy = h["x"], h["y"]
     ww, wh = obs.get("world_width") or 160, obs.get("world_height") or 136
     tiles, tw, th = obs["tiles"], 20, 17
@@ -171,26 +209,94 @@ def enemy_wall_step(counts: dict, poses: dict, obs: dict, h: dict):
     if (obs.get("world_mode") or len(tiles) != tw * th
             or not (0 <= cx < tw and 0 <= cy < th)):
         return None
-    t = tiles[cy * tw + cx]
     slot = h.get("slot", -1)
+    if wide and not h.get("on_screen", True):
+        counts[slot] = 0        # #1063: asleep off camera, frozen by design
+        return None
+    t = tiles[cy * tw + cx]
+    if wide and ground_walker(h.get("kind")):
+        t = ground_pose_blocked(tiles, tw, th, hx, hy)
     held = poses.get(slot) == (hx, hy)
     poses[slot] = (hx, hy)
     flyer = h.get("kind") in WALL_FLYERS
+    hover_hole = h.get("kind") in HOVERERS and t in HOLE_TILES
     from run_pyboy_checkpoints import WALKABLE   # run_task imports it lazily
-    if t not in WALKABLE and t != 3 and (not wide or (held and not flyer)):
+    if t is not None and t not in WALKABLE and t != 3 and not hover_hole \
+            and (not wide or (held and not flyer)):
         counts[slot] = counts.get(slot, 0) + 1
         return t if counts[slot] == ENEMY_WALL_FRAMES else None
     counts[slot] = 0
     return None
 
 
+def ground_walker(kind) -> bool:
+    """enemy_ai.c ground_navigation_enemy and procgen_spawn.c
+    enemy_spawn_position_clear: Blue Crawler, Hornet, Skeleton, Gloam Leech,
+    Rift Cantor, and every id from Facet Ram (33) on walk by the hero's rule."""
+    return kind is not None and (kind in (0, 2, 3, 13, 32) or kind >= 33)
+
+
+def ground_pose_blocked(tiles, tw, th, x, y):
+    """room_player_position_clear, the 12 probes at x+2/8/13: the feet rows
+    (y+8, y+15) must be walkable, the body rows (y, y+7) may not be a pillar
+    or a block. Returns the first offending tile, else None. Off the map
+    counts as wall (BGT_WALL), as the C refuses it."""
+    from run_pyboy_checkpoints import FULL_BODY_BLOCKERS, WALKABLE
+
+    def at(px, py):
+        tx, ty = px // 8, py // 8
+        return tiles[ty * tw + tx] if 0 <= tx < tw and 0 <= ty < th else 2
+
+    cols = (x + 2, x + 8, x + 13)
+    for py in (y + 8, y + 15):
+        for px in cols:
+            t = at(px, py)
+            if t not in WALKABLE and t != 3:
+                return t
+    for py in (y, y + 7):
+        for px in cols:
+            t = at(px, py)
+            if t in FULL_BODY_BLOCKERS:
+                return t
+    return None
+
+
 # content/src/ids.rs flyers: a Flutterbat rests in place, perched over a
 # hedge in a wide court, so a held pose on a solid tile is not stuck there.
 WALL_FLYERS = (2, 12)   # Hornet, Flutterbat
+# Bodies that hover: the Flutterbat (12) and the Fold Star (11), both moved
+# by enemy_try_step's non-ground branch. Over a hole they are not in a wall
+# (#1461: a Fold Star drifting over a fading-floor hole in a stage-6 court
+# held still on it 120 frames). A hole is BGT_VOID (0, a faded floor or
+# chasm) or BGT_PIT (5). Over a wall, pillar or hedge they keep their old
+# rule. The Hornet is not one: for all its "flyer" note it walks by the
+# hero's rule (enemy_ai.c ground_navigation_enemy), and a ground walker over
+# a pit is still flagged (#1415: a monster never walks onto one).
+HOVERERS = (12, 11)
+HOLE_TILES = (0, 5)
 
 
 POS_STALL_FRAMES = 600
 LCD_BLANK_FRAMES = 60
+
+
+BOSSES_BEATEN_OFFSET = 11  # run_state.bosses_beaten
+
+
+def seed_forced_regen(law_seed: int, law_tag: int, run_seed: int, bosses_beaten: int,
+                      reseeded: bool) -> bool:
+    """True when only qa_sweep's --seeds rewrite left the law-lock cache cold.
+
+    law_lock_cache_hit (law_lock_gen.c) keys the gate/altar graph on
+    run_seed and on a tag of bosses_beaten + 1. A run never changes its seed
+    mid-stage, but a reseeded task does: the next room that asks for the
+    graph rebuilds it under the veil. On main 973686898 that put 58-88 black
+    frames on the stage-8 court state's first crossing (room 168) for every
+    hero and seed, against 27 with the state's own seed. A stale tag is a
+    real stage change, which pays the rebuild in play too (Riftwild ->
+    dungeon entries, #1071), so that case still counts.
+    """
+    return reseeded and law_seed != run_seed and law_tag == ((bosses_beaten + 1) & 0xFF)
 
 
 def lcd_blank(mem, screen) -> bool:
@@ -225,6 +331,37 @@ def pos_stall_step(trail: list, frame: int, pose: tuple[int, int]) -> bool:
         return False
     trail.clear()
     return True
+
+
+def pos_stall_hold(trail: list, held: bool) -> bool:
+    """Restart the pos_stall window while the cart holds the hero (#1146).
+
+    The major-item ceremony (room.c room_major_reward_pending, 120 frames)
+    freezes every actor and input, then a dialog and the room reload follow:
+    about 175 frames the pilot cannot move. After a Riftwild Warden fight on
+    one spot of screen 3 (stage-4 sanctuary, Picsean, seed C0FFEE01) those
+    frames carried the window to 600 and flagged a pos_stall. ``held`` is
+    that flag; while it is set the window is cleared, as on a room change.
+    Returns ``held``.
+    """
+    if held:
+        trail.clear()
+    return held
+
+
+def pos_stall_progress(trail: list, hurt: bool) -> bool:
+    """Restart the pos_stall window when this frame dealt real damage.
+
+    A melee hero holds its lane beside a Colossus for the whole fight: the
+    stage-7 golem pinned Wolfkin's pose inside the 24 px box for 600+
+    frames while its HP fell, a pos_stall on every seed (lane 5's QA soak of
+    973686898), though the fight went on to the kill. ``hurt`` is
+    progress_step's verdict (a hostile reached a new low or died), the same
+    rule that restarts no_progress (#1037). Returns ``hurt``.
+    """
+    if hurt:
+        trail.clear()
+    return hurt
 
 
 PUZZLE_NAMES = {0: "none", 1: "push", 2: "rune", 3: "phase-switch", 4: "phase-gate",
@@ -364,8 +501,13 @@ def run_task(task: dict) -> dict:
         pb.screen.image.convert("RGB").save(p)
         shots.append((frame, tag))
 
+    stop = task.get("stop")         # optional: event dict -> True ends the run
+    halted = []
+
     def event(frame, kind, detail="", snap=True):
         events.append(dict(task=task["name"], frame=frame, kind=kind, detail=str(detail)))
+        if stop is not None and stop(events[-1]):
+            halted.append(frame)
         if snap:
             shot(frame, kind)
 
@@ -387,6 +529,10 @@ def run_task(task: dict) -> dict:
             env.load_state(rime_start(task, out), require_manifest=False)
         else:
             env.load_state(task["state"])
+            # A caller can start the sweep a few frames late: the pilot is
+            # frame-driven, so a repro can check more than one phase (#1121).
+            for _ in range(task.get("phase_ticks", 0)):
+                pb.tick()
             if task.get("run_seed") is not None:
                 seed_run(mem, env.addrs["_run_state"], task["run_seed"])
         frame = 0
@@ -415,8 +561,14 @@ def run_task(task: dict) -> dict:
         def context() -> str:
             return stall_context(*(mem[a] if a is not None else 0 for a in ctx_at))
         warp_at = sym("_pending_foyer_warp")
+        reward_at = sym("_room_major_reward_pending")
+        law_at, tag_at = sym("_law_lock_seed"), sym("_law_lock_tag")
+        regen_run = False
+
+        def u32(addr):
+            return mem[addr] | mem[addr + 1] << 8 | mem[addr + 2] << 16 | mem[addr + 3] << 24
         was_holding = was_warp = 0
-        while frame < task["frames"]:
+        while frame < task["frames"] and not halted:
             scr = mem[env.addrs["_loop_current_screen"]]
             if scr != last_screen:
                 event(frame, "screen", f"{last_screen}->{scr}")
@@ -442,11 +594,14 @@ def run_task(task: dict) -> dict:
                 room_still += 1
                 pose = (obs["x"], obs["y"])
                 live = [h for h in obs["hostiles"]]
-                if pos_stall_step(stall_trail, frame, pose) and live:
+                held = reward_at is not None and bool(mem[reward_at])
+                hurt = progress_step(hp_low, live, moved is not None)
+                if (not pos_stall_hold(stall_trail, held)
+                        and not pos_stall_progress(stall_trail, hurt)
+                        and pos_stall_step(stall_trail, frame, pose) and live):
                     event(frame, "pos_stall",
                           f"pose {pose} room {key} hostiles {len(live)} {context()}")
                 giant = any(h.get("giant") for h in live)
-                hurt = progress_step(hp_low, live, moved is not None)
                 room_still = no_progress_count(room_still, giant, hurt)
                 if room_still == NO_PROGRESS_FRAMES:
                     event(frame, "no_progress", f"room {key} {context()}")
@@ -509,10 +664,17 @@ def run_task(task: dict) -> dict:
                     flagged.add("oam")
                     event(frame, "oam_overflow", f"{sm} OBJs on one line")
             if scr in PLAY and lcd_blank(mem, pb.screen):
+                if blank == 0:
+                    regen_run = law_at is not None and tag_at is not None and seed_forced_regen(
+                        u32(law_at), mem[tag_at], u32(env.addrs["_run_state"] + RUN_SEED_OFFSET),
+                        mem[env.addrs["_run_state"] + BOSSES_BEATEN_OFFSET],
+                        task.get("run_seed") is not None)
                 blank += 1
-                blank_max = max(blank_max, blank)
+                if not regen_run:
+                    blank_max = max(blank_max, blank)
                 if blank == LCD_BLANK_FRAMES:
-                    event(frame, "lcd_blank", f"{blank} blank frames room {last_room}")
+                    event(frame, "seed_regen_blank" if regen_run else "lcd_blank",
+                          f"{blank} blank frames room {last_room}")
             else:
                 blank = 0
             snd = pb.sound.ndarray

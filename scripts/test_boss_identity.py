@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pyboy import PyBoy
 from quintra_vignettes import reach_title, mute_vignettes
+from quintra_vram import vram
 from quintra_topology import (
     STAGE_BOSS_ROOM, STAGE_START, dungeon_direction, dungeon_size,
 )
@@ -41,12 +42,9 @@ def put16(pb, address, value):
 
 def projection_cells(pb, width=28, height=17):
     """BG cells still using the retired colossus mural ids (55..63)."""
-    bank = pb.memory[0xFF4F]
-    pb.memory[0xFF4F] = 0
     count = sum(
-        55 <= pb.memory[0x9800 + y * 32 + x] <= 63
+        55 <= vram(pb, 0, 0x9800 + y * 32 + x) <= 63
         for y in range(height) for x in range(width))
-    pb.memory[0xFF4F] = bank
     return count
 
 
@@ -65,11 +63,12 @@ def authored_fight(pb, boss=None, stage=None):
         pb.memory[boss + 14] = pb.memory[boss + 23] = AUTHORED_COLOSSUS_HP[stage]
 
 
-def enter_boss(stage, keep_open=False, clock=None, authored_hp=None):
+def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False):
     """Warp into stage's Colossus arena. `authored_hp` restores the authored
     fight (HP, the latched max in ai_data[6] and full damage) for mechanics
     tests; see authored_fight(). `clock` pins loop_frame_counter before the
-    confirming A (#572 seed drift)."""
+    confirming A (#572 seed drift). `easy` switches the run to Easy before the
+    arena spawns (#1369's Easy HP pins)."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     pb.button("start")
@@ -94,6 +93,8 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None):
             muted = True
     if not muted:
         mute_vignettes(pb, ROM)
+    if easy:
+        pb.memory[RS + 26] = 1   # run_state.difficulty = DIFFICULTY_EASY
 
     target = STAGE_BOSS_ROOM[stage]
     pb.memory[RS + 1] = target - 1
@@ -177,9 +178,11 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None):
     shot.parent.mkdir(exist_ok=True)
     pb.screen.image.save(shot)
     pb.memory[0xFF40] = pb.memory[0xFF40] & 0x7F
-    pb.memory[0xFF4F] = 0  # OBJ tile bytes live in VRAM bank 0
-    art = bytes(pb.memory[0x8000 + SPR_BOSS_BIG * 16:
-                          0x8000 + (SPR_BOSS_BIG + 16) * 16])
+    # OBJ tile bytes live in VRAM bank 0, except the tall Duskharrow's
+    # (stage 5, bank-1 OBJ 40..59 since #1306).
+    art = bytes(vram(pb, 1 if stage == 5 else 0,
+                     0x8000 + SPR_BOSS_BIG * 16,
+                     0x8000 + (SPR_BOSS_BIG + 16) * 16))
     if keep_open:
         # Restore LCD before handing the live encounter to the phase test.
         pb.memory[0xFF40] = pb.memory[0xFF40] | 0x80
@@ -201,12 +204,12 @@ def main():
     pb, void_lord = enter_boss(8, keep_open=True)
     # The final encounter's authored cap is 220 HP (it avoids a deterministic
     # late-collapse loss after the full World Collapse positioning test);
-    # Normal and Easy keep 20% of it (#202).
-    assert pb.memory[void_lord + 14] == 44, (  # 220 x 0.20
+    # Normal keeps 25% of it (#1369; Easy and Boss Rush 20%, #202).
+    assert pb.memory[void_lord + 14] == 55, (  # 220 x 0.25
         f"Void Lord HP balance cap drifted: {pb.memory[void_lord + 14]}")
     pb.stop(save=False)
     pb, temple = enter_boss(6, keep_open=True)
-    assert pb.memory[temple + 14] == 92, (  # 230 x 0.40 (#202)
+    assert pb.memory[temple + 14] == 230, (  # Normal full HP (#1369; Easy 40%)
         f"Golden Temple HP balance cap drifted: {pb.memory[temple + 14]}")
     pb.stop(save=False)
     pb, hydra = enter_boss(7, keep_open=True)
@@ -272,16 +275,16 @@ def main():
         f"Crystal Colossus did not emit its three-wide Prism Lance: {prism_shots}")
     pb.stop(save=False)
     pb, serpent = enter_boss(1, keep_open=True)
-    assert pb.memory[serpent + 14] == 76, (  # 240 x 0.32 on Normal (#661)
+    assert pb.memory[serpent + 14] == 86, (  # 240 x 0.36 on Normal (#1467)
         f"Verdant Serpent HP pacing drifted: {pb.memory[serpent + 14]}")
     assert pb.memory[serpent + 25] == 0xDD, (
         "Verdant's mobile Serpent did not receive its fair contact body")
     pb.stop(save=False)
     pb, cinder = enter_boss(2, keep_open=True)
     # Ember is now two fights in one: five Kilnback bands followed by Cinder
-    # Rex, with damage restricted to visible vent windows. Normal keeps 27%
-    # of the 240 cap (#661); the Cinder tests drive the authored 240.
-    assert pb.memory[cinder + 14] == 64, (
+    # Rex, with damage restricted to visible vent windows. Normal keeps 24%
+    # of the 240 cap (#661, #1094); the Cinder tests drive the authored 240.
+    assert pb.memory[cinder + 14] == 57, (
         f"Kilnback/Cinder Rex pacing cap drifted: {pb.memory[cinder + 14]}")
     pb.stop(save=False)
     pb, frost = enter_boss(3, keep_open=True)

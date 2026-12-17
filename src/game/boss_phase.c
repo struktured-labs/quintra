@@ -1,6 +1,7 @@
 #pragma bank 15
 #include "game/fight_relief.h"
 #include "game/boss_phase.h"
+#include "game/briar_crown.h"
 #include "game/mire_roots.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
@@ -22,6 +23,8 @@ static u8 summon_sites;
 static u8 area_armed;
 
 #define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
+// Briar Crown (#1467) has the finale's four acts too, at 75 / 50 / 25%.
+#define FOUR_ACTS(e) (FINALE_STAGE(e) || (e)->ai_data[2] == BRIAR_SKIN)
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -149,7 +152,7 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     // Blood Hydra and Void Lord add an act at 3/4 health (#318). x_frac
     // holds act + 1; boss_phase keeps the shared half/quarter meaning.
     // Kept off the common path: room tests are sensitive to its cost.
-    if (FINALE_STAGE(e)) {
+    if (FOUR_ACTS(e)) {
         if (phase) phase++;
         else if (e->hp <= (u8)(e->ai_data[6] - (e->ai_data[6] >> 2))) phase = 1;
     }
@@ -175,11 +178,14 @@ u8 boss_phase_tick(entity_t *e) BANKED {
         boss_voice(e->ai_data[2],BOSS_VOICE_PHASE);
         if (e->ai_data[2] == 5) hud_show_boss_link(2);
         // The shake grows with each act (1, 2, 3).
-        if (FINALE_STAGE(e)) room_shake(phase,24);
+        if (FOUR_ACTS(e)) room_shake(phase,24);
     }
     boss_phase = boss_act = e->x_frac - 1;
-    if (boss_phase && FINALE_STAGE(e)) boss_phase--;
+    if (boss_phase && FOUR_ACTS(e)) boss_phase--;
     boss_phase_clock = e->y_frac;
+    // #1467: Briar Crown's armour and bloom run every tick, stagger included.
+    if (e->ai_data[2] == BRIAR_SKIN) briar_tick(e);
+
     // The Reaper's picture follows its timers on every tick, including the
     // stagger and Death Sweep ticks that return before its motion runs.
     if (e->ai_data[2] == 5) reaper_anim_tick(e);
@@ -214,8 +220,7 @@ u8 boss_phase_tick(entity_t *e) BANKED {
 }
 
 u8 boss_phase_motion(entity_t *e) BANKED {
-    u8 stage = e->ai_data[2], d, clock = boss_phase_clock & 127;
-    i8 dx, dy;
+    u8 stage = e->ai_data[2];
     if (!boss_phase || stage == 1 || stage == 2 || stage == 5) return 0;
     // Crystal wells, Spider blinks, Mire pulses, Hydra bounces, and Void
     // anchors stay active below half health. The shared east/west stepper
@@ -225,27 +230,7 @@ u8 boss_phase_motion(entity_t *e) BANKED {
     // Hexa Dragmar (stage 9) is not this stepper either.
     if (stage == 4 && (mire_root_active
         || (boss_phase_clock >= 112 && boss_phase_clock < 148))) return 1;
-    if (stage != 6) return 0;
-    if (boss_phase_clock >= 64 && boss_phase_clock < 112) return 1;
-    if (stage == 6) {
-        if (clock == 1) {
-            e->vy = magnitude(player.x-e->x)>magnitude(player.y-e->y)
-                ? (player.x>e->x ? 2 : 6) : (player.y>e->y ? 4 : 0);
-            e->ai_data[7]=16;
-        }
-        if (clock>=24 && clock<48) {
-            d=(u8)e->vy&7;
-            enemy_try_step(e,dir8_dx[d],dir8_dy[d]);
-            if (boss_phase==2) enemy_try_step(e,dir8_dx[d],dir8_dy[d]);
-        }
-        if ((clock >= 48 && clock < 64) || clock >= 112) {
-            i16 cx = (room_world_width >> 1) - 16;
-            i16 cy = (room_world_height >> 1) - 16;
-            dx = e->x < cx ? 1 : e->x > cx ? -1 : 0;
-            dy = e->y < cy ? 1 : e->y > cy ? -1 : 0;
-            if (dx) enemy_try_step(e,dx,0);
-            if (dy) enemy_try_step(e,0,dy);
-        }
-    }
-    return 1;
+    // The Golem's charge lived here until #1306 made it a fixed statue
+    // whose fists do the moving (golem_huge.c); no other stage steps here.
+    return 0;
 }

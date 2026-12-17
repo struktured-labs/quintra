@@ -29,6 +29,11 @@ on:
       - "v[0-9].[0-9].[0-9][0-9]-beta[0-9][0-9][0-9]"
       - "v[0-9].[0-9][0-9].[0-9]-beta[0-9][0-9][0-9]"
       - "v[0-9].[0-9][0-9].[0-9][0-9]-beta[0-9][0-9][0-9]"
+  # A tag pushed with GITHUB_TOKEN does not fire the push trigger above, so
+  # auto-release-tag.yml dispatches this workflow on the tag it just made.
+  # Run it by hand from the Actions tab on a tag ref to retry a release. The
+  # first step refuses any ref that is not a release tag.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -46,6 +51,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Run only on a release tag
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          # Same shapes as the push filters: vX.Y.Z or vX.Y.Z-betaN, one or
+          # two digits per component and up to three of beta.
+          if [[ ! "$REF" =~ ^refs/tags/v[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}(-beta[0-9]{1,3})?$ ]]; then
+            echo "::error::Release runs on a release tag (v0.20.37 or v0.20.37-beta108), not $REF."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@1.98.1
@@ -152,12 +168,25 @@ jobs:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
           set -euo pipefail
-          curl -fsSL -o "$RUNNER_TEMP/butler.zip" \
-            https://broth.itch.ovh/butler/linux-amd64/LATEST/archive/default
-          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
-          chmod +x "$RUNNER_TEMP/butler/butler"
-          "$RUNNER_TEMP/butler/butler" push \
-            --if-changed \
-            --userversion "${GITHUB_REF_NAME}" \
-            builds/itch-web \
-            struktured/quintra:web
+          # #1142: a pinned, SHA-256-checked butler from itch's documented
+          # broth.itch.zone host (broth.itch.ovh stopped resolving). It fails
+          # with a ::error naming the URL or the hash before any push.
+          tools/fetch_butler.sh "$RUNNER_TEMP/butler"
+          # #1425: itch's hosts answer 500 for minutes at a time. Three
+          # tries, 30 s then 60 s apart; --if-changed makes a re-push of the
+          # same build a no-op.
+          for try in 1 2 3; do
+            if "$RUNNER_TEMP/butler/butler" push \
+                --if-changed \
+                --userversion "${GITHUB_REF_NAME}" \
+                builds/itch-web \
+                struktured/quintra:web; then
+              break
+            fi
+            if [ "$try" = 3 ]; then
+              echo "::error title=itch.io push failed::butler push failed 3 times; push by hand (docs/ci.md, Local butler fallback)"
+              exit 1
+            fi
+            echo "::warning title=itch.io push retry::butler push attempt $try failed; retrying in $((try * 30))s (#1425)"
+            sleep $((try * 30))
+          done

@@ -20,7 +20,7 @@ u8 player_fire_delay(u8 base) BANKED {
     // free attack-speed relic. Treat that point as part of Fang Forms'
     // authored baseline so only run-earned speed shortens its combo cadence.
     if (player.class_id == 0 && classes[0].passive_perk == 1) start_spd++;
-    effective_spd = STATUS_PLAYER_INVERTED()
+    effective_spd = STATUS_PLAYER_SPD_MODIFIED()
         ? status_player_effective_stat(QSTATUS_STAT_SPD) : player.spd;
     haste = (effective_spd > start_spd)
         ? (u8)(effective_spd - start_spd) : 0;

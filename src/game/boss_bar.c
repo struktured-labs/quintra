@@ -18,9 +18,11 @@ u8 boss_bar_oam = 0xFF;
 static u8 bar_max;
 
 // The emblem and five pip-pair tiles (boss_bar_art.h, GPT Image 2 art via
-// sprite-eval), uploaded each time the bar appears: bank-1 OBJ 245..250
-// has no other owner. VBK is set and restored inside one critical section,
-// so a VBlank can never land the art in bank 0 (#556).
+// sprite-eval), uploaded each time the bar appears: bank-1 OBJ 245..250.
+// The odd shot art (odd_art.c) shares those slots and is reloaded on room
+// entry, so room_enter's resume path hides the bar to force a re-upload.
+// VBK is set and restored inside one critical section, so a VBlank can
+// never land the art in bank 0 (#556).
 static void load_tiles(void) {
     CRITICAL {
         VBK_REG = 1;
@@ -53,28 +55,74 @@ void boss_bar_track(u8 idx, u8 max) BANKED {
     show(entities[idx].hp, max);
 }
 
-u8 boss_bar_draw(u8 oam) BANKED {
-    OAM_item_t *it;
-    u8 k, fill = boss_bar_on;
-    if ((u8)(oam + 4) > entity_oam_cap) {
-        boss_bar_oam = 0xFF;
-        return oam;
-    }
-    boss_bar_oam = oam;
-    it = &shadow_OAM[oam];
-    // Cell 0 is the emblem; cells 1..3 hold two pips (four half steps) each,
-    // filled left to right. Pair tile 1 + (4 - s) shows s half steps.
-    for (k = 0; k < 4; ++k, ++it) {
-        u8 t = BOSS_BAR_TILE;
-        if (k) {
-            u8 s = fill > 4 ? 4 : fill;
-            fill = (u8)(fill - s);
-            t = (u8)(BOSS_BAR_TILE + 5 - s);
-        }
-        it->y = BOSS_BAR_OAM_Y;
-        it->x = (u8)(BOSS_BAR_OAM_X + (k << 3));
-        it->tile = t;
-        it->prop = BOSS_BAR_PROP;
-    }
-    return (u8)(oam + 4);
+// Cell 0 is the emblem; cells 1..3 hold two pips (four half steps) each,
+// filled left to right. Pair tile 1 + (4 - s) shows s half steps.
+// #1166: SM83 (oam at SP+6 in the banked frame): the C loop cost ~2.5k
+// clocks every arena pass. shadow_OAM is page aligned (oam_cap.c).
+typedef char boss_bar_draw_layout[(BOSS_BAR_OAM_X + 24 < 256
+    && BOSS_BAR_TILE + 5 < 256) ? 1 : -1];
+u8 boss_bar_draw(u8 oam) BANKED __naked {
+    (void)oam;
+    __asm
+    ldhl sp, #6
+    ld  c, (hl)                     ; oam
+    ld  a, c
+    add a, #4
+    ld  b, a
+    ld  a, (_entity_oam_cap)
+    cp  a, b
+    jr  nc, 00201$                  ; oam + 4 <= entity_oam_cap
+    ld  a, #0xFF
+    ld  (_boss_bar_oam), a
+    ld  a, c
+    ret
+00201$:
+    ld  a, c
+    ld  (_boss_bar_oam), a
+    add a, a
+    add a, a
+    ld  l, a
+    ld  h, #>_shadow_OAM
+    ld  a, (_boss_bar_on)
+    ld  b, a                        ; fill
+    ld  (hl), #BOSS_BAR_OAM_Y       ; the emblem
+    inc l
+    ld  (hl), #BOSS_BAR_OAM_X
+    inc l
+    ld  (hl), #BOSS_BAR_TILE
+    inc l
+    ld  (hl), #BOSS_BAR_PROP
+    inc l
+    ld  d, #(BOSS_BAR_OAM_X + 8)
+    ld  e, #3
+00202$:                             ; a pip pair
+    ld  a, b
+    cp  a, #4
+    jr  c, 00203$
+    ld  a, #4
+00203$:
+    ld  c, a                        ; s = min(fill, 4)
+    ld  a, b
+    sub a, c
+    ld  b, a                        ; fill -= s
+    ld  (hl), #BOSS_BAR_OAM_Y
+    inc l
+    ld  (hl), d
+    inc l
+    ld  a, #(BOSS_BAR_TILE + 5)
+    sub a, c
+    ld  (hl), a
+    inc l
+    ld  (hl), #BOSS_BAR_PROP
+    inc l
+    ld  a, d
+    add a, #8
+    ld  d, a
+    dec e
+    jr  nz, 00202$
+    ldhl sp, #6
+    ld  a, (hl)
+    add a, #4
+    ret
+    __endasm;
 }

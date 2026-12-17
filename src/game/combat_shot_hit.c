@@ -1,6 +1,7 @@
 #pragma bank 16
 // Cold player-shot damage. The miss scan stays in bank 3 and must not carry
 // this frame: SDCC spills every local of the function that contains both.
+#include "game/briar_crown.h"
 #include "audio/sfx.h"
 #include "game/hexa_boss.h"
 #include "render/large_boss.h"
@@ -30,6 +31,7 @@
 #include "game/colossus_guard.h"
 #include "game/claw_knock.h"
 #include "game/claw_forms.h"
+#include "game/boss_arena.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -59,8 +61,17 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     u8 weak, guarded = 0;
 
     eid = ej->ai_data[0];
-    if (shot->ai_data[6] == PROJ_AUX_HOOKSHOT
+    // A part body (#1301): boss_box_overlap passed the shot through; only a
+    // live PART_HURT part takes it (ARENA_HIT_PART names which).
+    if (ARENA_BODY && j == large_boss_index && !boss_arena_shot_part(shot))
+        return 0;
+    // #1266: the hookshot strikes once, from hookshot.c as it latches; the
+    // body scan never hurts with it.
+    if ((shot->ai_data[6] == PROJ_AUX_HOOKSHOT && shot->ai_data[4] != HOOK_STRIKE)
         || shot->ai_data[6] == PROJ_AUX_FUSE_BOMB) return 0;
+    // #1467: Briar Crown's shut crown turns every path away here: shots,
+    // blades, splash, and the spell, Vortex and Max-Will carriers.
+    if (briar_reject(i, j)) return 1;
     // Per-volley cap of 2 copy hits on boss parts, counted only when the
     // copy actually overlaps a boss/miniboss body (not mid-air, not minions).
     if (shot->ai_data[3] & PROJ_FLAG_PU_COPY) {
@@ -90,7 +101,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     // helper is entered only for authored armor, shell, or projection
     // bodies—not every ordinary contact.
     {
-        u8 armor = (eid == ENEMY_FACET_RAM || eid == ENEMY_FOLD_STAR);
+        u8 armor = (eid == ENEMY_FACET_RAM || eid == ENEMY_FOLD_STAR
+            || eid == ENEMY_HUE_MIMIC);
         if (!armor && eid < N_ENEMIES) {
             enemy_load_def(eid, &combat_edef);
             armor = (combat_edef.ai_kind == AI_COUNTER_GUARD);

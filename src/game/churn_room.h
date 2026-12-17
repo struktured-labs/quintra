@@ -12,6 +12,8 @@
 //   - Time it: walk through while the door stands open.
 //   - Freeze it: the hall's Rime pedestal gives one Pipes charge, and a
 //     freeze holds the turret's cadence, so the door keeps its state.
+//     The pickup shows PIPES then OPTION: the freeze is one way, never
+//     the only one (#1265, scripts/test_puzzle_tool_cues.py).
 //   - Silence it: shoot the turret's muzzle from its own firing lane. Four
 //     hits destroy it and the door opens for good.
 // Nothing can softlock: a shut never lands on the hero, a hero shut in the

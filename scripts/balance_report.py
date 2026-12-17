@@ -356,11 +356,21 @@ def main() -> int:
     md.append(f"{len(rows)} human-model slices; tiers {', '.join(tiers)}; stages "
               f"{stages[0]}-{stages[-1]}. Times in seconds unless noted; "
               "`median (p25-p75)`. Model numbers are **estimates**.\n")
+    # A timeout is a fight cut off by the slice cap, neither a win nor a loss
+    # (#1473): name it loudly before any table reads its rate.
+    from balance_arena import outcome_summary
+    meta_path = args.arena.with_suffix(".json")
+    caps = (json.loads(meta_path.read_text()).get("frames_cap", {})
+            if meta_path.exists() else {})
+    _, timeout_warnings = outcome_summary(rows, caps)
+    for line in timeout_warnings:
+        print(line.replace("[arena]", "[report]"), file=sys.stderr)
+        md.append("> **" + line.replace("[arena] ", "") + "**\n")
 
     # --- Stage 3 boss ------------------------------------------------------
     md.append("## Stage 3 Colossus (flagged by playtest)\n")
-    md.append("| tier | fights | win rate | deaths | time-to-kill s (wins) | attempt s | dmg taken | max 2 s burst (% max HP) | burst spikes/fight | boss HP left when lost | mean boss HP removed |")
-    md.append("|---|---|---|---|---|---|---|---|---|---|---|")
+    md.append("| tier | fights | win rate | deaths | timeouts (cut off, not losses) | time-to-kill s (wins) | attempt s | dmg taken | max 2 s burst (% max HP) | burst spikes/fight | boss HP left when lost | mean boss HP removed |")
+    md.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
     metrics["stage3_boss"] = {}
     for t in tiers:
         b = boss_summary(stats.get(t, 3, "boss"))
@@ -374,7 +384,7 @@ def main() -> int:
         metrics["stage3_boss"][t]["spikes_per_fight"] = (statistics.mean(b["spikes"])
                                                          if b["spikes"] else float("nan"))
         md.append(f"| {t} | {b['n']} | {fmt(100 * b['win_rate'], 0)}% | {b['deaths']} | "
-                  f"{band(b['ttk_s'])} | {band(b['attempt_s'])} | {band(b['dmg'], 0)} | "
+                  f"{b['timeouts']} | {band(b['ttk_s'])} | {band(b['attempt_s'])} | {band(b['dmg'], 0)} | "
                   f"{band(b['burst_frac'], 0, 100)} | {band(b['spikes'], 1)} | "
                   f"{band(b['boss_hp_left'], 0, 100)}% | "
                   f"{fmt(100 * statistics.mean(b['progress']), 0) if b['progress'] else 'n/a'}% |")
@@ -446,7 +456,7 @@ def main() -> int:
     metrics["curve"] = {}
     for t in tiers:
         md.append(f"### {t}\n")
-        md.append("| stage | boss win | boss TTK s | boss attempt s | boss dmg | room death | room clear s | room dmg/min | dealt:taken | est. stage min | est. P(pass stage) |")
+        md.append("| stage | boss win (timeouts) | boss TTK s | boss attempt s | boss dmg | room death | room clear s | room dmg/min | dealt:taken | est. stage min | est. P(pass stage) |")
         md.append("|---|---|---|---|---|---|---|---|---|---|---|")
         metrics["curve"][t] = {}
         for s in stages:
@@ -459,11 +469,13 @@ def main() -> int:
                                       "boss_ttk_s": q(b["ttk_s"], .5),
                                       "boss_progress": (statistics.mean(b["progress"])
                                                         if b["progress"] else float("nan"))}
-            md.append(f"| {s} | {b['wins']}/{b['n']} | {band(b['ttk_s'])} | {band(b['attempt_s'])} | "
+            tmo = f" ({b['timeouts']} timed out)" if b["timeouts"] else ""
+            md.append(f"| {s} | {b['wins']}/{b['n']}{tmo} | {band(b['ttk_s'])} | {band(b['attempt_s'])} | "
                       f"{band(b['dmg'], 0)} | {rm['deaths']}/{rm['n']} | {band(rm['time_s'])} | "
                       f"{band(rm['dmg_per_min'])} | {band(rm['dealt_ratio'])} | "
                       f"{fmt(m['time_s'] / 60)} | {fmt(100 * m['p_stage'], 0)}% |")
             curve_rows.append({"tier": t, "stage": s, "boss_n": b["n"], "boss_wins": b["wins"],
+                               "boss_timeouts": b["timeouts"],
                                "boss_ttk_p25": q(b["ttk_s"], .25), "boss_ttk_p50": q(b["ttk_s"], .5),
                                "boss_ttk_p75": q(b["ttk_s"], .75),
                                "boss_dmg_p50": q(b["dmg"], .5), "room_n": rm["n"],

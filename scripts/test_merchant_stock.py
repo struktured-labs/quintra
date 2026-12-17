@@ -94,7 +94,11 @@ def buy_at(pb, x):
     pb.memory[PL + 15] = 120
     for _ in range(24):
         pb.tick()
-        if pb.memory[ware] == 0:
+        # Bought means the slot no longer holds this shop ware. A freed slot
+        # can be reused by a visual FX in the same frame on a faster loop
+        # (#1075), so "type == 0" alone misses a real purchase.
+        if (pb.memory[ware] != 3
+                or pb.memory[ware + 17] != PICKUP_SHOP):
             return
     raise AssertionError(f"shelf at x={x} was not bought")
 

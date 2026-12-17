@@ -63,6 +63,13 @@ def check(easy, stage=0):
                 pb.memory[TM + y * 20 + x] = 1
         put16(pb, target + 3, 80)
         put16(pb, target + 7, 64)
+        # #1298: bring the camera to the staging spot. A return cell can be a
+        # scrolling room whose camera sits right of x 80; the Reaper then
+        # ticked off screen only because ai_data[3] = 1 below read as the
+        # Colossus flag. An ordinary off-screen body does not tick.
+        from test_will_max import addr as symbol
+        pb.memory[symbol("_room_camera_x")] = 0     # u8 each
+        pb.memory[symbol("_room_camera_y")] = 0
         # Hero centre 40 px right and 16 px below the Reaper's casting point:
         # an off-axis spot the old eight-way cast could only miss.
         put16(pb, PL + 9, 117)

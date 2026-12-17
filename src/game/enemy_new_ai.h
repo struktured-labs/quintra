@@ -14,6 +14,9 @@ void bane_brute_apply_knockback(i8 kx, i8 ky) BANKED;
 void leybeam_clear_beam(void) BANKED;
 void leybeam_vblank_flush(void) BANKED;
 u8   vault_hand_may_act(void) BANKED;
+// wayfarer_window.c: a court with a wayfarer keeps OBJ 208..211 for it.
+void wayfarer_claim_window(void) BANKED;
+void actor_window_reprime(void) BANKED;
 
 extern u8 pending_foyer_warp;
 extern u8 vault_hand_holding;

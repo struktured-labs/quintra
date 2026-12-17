@@ -77,6 +77,19 @@ jobs:
           node tools/test_itch_pad_calibration.mjs web/itch/player.js
           node tools/test_itch_telemetry.mjs web/itch/player.js
 
+      # #1142: the release's itch step downloads butler. Fetch and verify the
+      # same pinned build here (no key, no push) so a moved host or a changed
+      # archive fails a PR, not the next release tag.
+      # #1425: the download retries transient host errors (5xx, 429, no
+      # answer) with back-off and fails fast on a moved archive.
+      - name: Butler fetch retries an itch outage, fails fast on a moved host
+        run: tools/test_fetch_butler.sh
+
+      - name: Butler fetch for the itch release step (dry run)
+        run: |
+          tools/fetch_butler.sh "$RUNNER_TEMP/butler"
+          "$RUNNER_TEMP/butler/butler" -V
+
   rom:
     name: ROM build and cart smoke
     runs-on: ubuntu-24.04
@@ -103,6 +116,14 @@ jobs:
 
       - name: Scripts never hard-code /tmp (#1073)
         run: python3 scripts/check_no_tmp.py
+
+      - name: Tests never write the VRAM bank register (#1307)
+        run: |
+          python3 scripts/check_vbk_pokes.py --selftest
+          python3 scripts/check_vbk_pokes.py
+
+      - name: Auto release tag picks one due tag, never a reused beta
+        run: python3 tools/test_release_tag.py
 
       - name: Pilot WALKABLE matches the cart's room_tile_walkable (#861)
         run: python3 scripts/test_pilot_walkable.py
@@ -132,6 +153,12 @@ jobs:
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_stall_fixes.py
       - name: PyBoy pilot breaks a 1-2 px route shuttle (#975)
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_dither.py
+      - name: PyBoy pilot keeps a giant orbit's side, routes to a Mirror Moth's meeting point, skips a Sun puzzle with no lattice (#1146)
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_stall_1146.py
+      - name: PyBoy pilot's Sun Lattice solver gives up an unreachable stance, waits out a vane's debounce (#1164)
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_sun_1164.py
+      - name: PyBoy pilot rules out Sun collateral and dead stances, latches a Mirror Moth's pinned axis (QA beta113)
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_qa113.py
       - name: PyBoy pilot fires only down lanes a real shot travels, every kit on the retreat beat (#977, #978)
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_pilot_lane_path.py
 
@@ -200,6 +227,7 @@ jobs:
           set -euo pipefail
           luac -p scripts/quintra_human_model.lua scripts/quintra_balance_bot.lua
           python3 scripts/test_balance_harness.py
+          python3 scripts/test_balance_arena_caps.py
           export PYTHONPATH="$PWD/scripts/quintra_sitecustomize" QUINTRA_STATE_WAIVE_CHECKS=marked_gate
           mkdir -p tmp/balance-ci
           uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/make_stage_states.py \
@@ -258,6 +286,43 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_mire_roots.py
 
+      - name: PyBoy room traps (pits, Phoenix save, wall spikes)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_hazards.py
+
+      - name: PyBoy Glare Sentry sweep, lock, telegraph, bolt, cover (#1377)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_sentry.py
+
+      - name: Magma swells glow, melt, burn and sink back (#1374)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_magma.py
+
+      - name: Spike wheels turn behind a shadow, hurt and never wall a door (#1376)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_spike_wheel.py
+
+      - name: PyBoy crusher presses and door shears (#1372, #1373)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_press_shears.py
+
+      - name: PyBoy pendulum blades (#1375)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_pendulum.py
+      - name: Pivot floors turn a quarter on a telegraphed beat (#1378)
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_pivot.py
+      - name: Fault lines crack in amber, then erupt along one lane (#1382)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_fault.py
+
+      - name: Thorn blooms pulse, grow out and back with a gap, and never near a door (#1383)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_thorn.py
+
+      - name: Pivot floors place wherever their rule allows (#1416)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_pivot_placement.py
+
       - name: PyBoy Colossus signatures fire (Miasma Bloom included)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_colossus_signatures.py
@@ -269,6 +334,10 @@ jobs:
       - name: PyBoy no line over 10 OBJs just after a Colossus falls (#1054)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_oam_post_defeat.py
+
+      - name: PyBoy stage-4 arena loop pass does not slow down (#1075)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_arena_frame_time.py
 
       - name: PyBoy secret door seal
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -306,6 +375,8 @@ jobs:
         run: uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
       - name: Balance bot gives up on a sleeper it cannot get closer to (#962)
         run: uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
+      - name: Balance bot keeps out of a Fold Star bloom for its window (#1115)
+        run: uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
       - name: Fixed-room A/B harness scores replays (#203)
         run: uv run --quiet python scripts/test_room_harness.py
       - name: qa_sweep knows every solid tile (no false unknown_tile)
@@ -330,6 +401,10 @@ jobs:
 
       - name: PyBoy post-boss Riftwild landing (all heroes, feet-clear spawn)
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_boss_exit_landing.py
+
+      - name: PyBoy Boss Rush arrivals stay clear of every boss
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_rush_spawn_gap.py
 
       - name: PyBoy Cinder Rex pose
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -407,6 +482,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_picsean_tide_vortex.py
 
+      - name: PyBoy max-Will levels (Picsean L1-L4)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_will_max_levels.py
+
       - name: PyBoy max-Will v2 arts
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_will_max_v2.py
@@ -445,6 +524,14 @@ jobs:
       - name: PyBoy Riftwild dens
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_riftwild_dens.py
+
+      - name: PyBoy den and cave stairs keep the hero visible when the veil lands in the HUD band
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_portal_veil_band.py
+
+      - name: PyBoy Riftwild field secrets
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_riftwild_secrets.py
 
       - name: PyBoy secret merchants (Veil vaults and Riftwild caves)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -570,9 +657,37 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_crystal_pose.py
 
-      - name: PyBoy Sun Golem pose
+      - name: Huge Golem art matches its PNGs (#1306)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
-        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_golem_pose.py
+        run: uv run --quiet --with pillow python scripts/gen_golem_huge_art.py --check
+
+      - name: Caster FX art matches its PNGs (#1304)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_caster_fx_art.py --check
+
+      - name: Glare Sentry art matches its JSON (#1377)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: python3 scripts/gen_sentry_art.py --check
+
+      - name: Magma swell art matches its PNGs (#1374)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_magma_art.py --check
+
+      - name: Spike wheel art matches its PNGs (#1376)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_wheel_art.py --check
+
+      - name: Thorn bloom art matches its PNGs (#1383)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_thorn_art.py --check
+
+      - name: Hexa brood art matches its PNGs (#1300)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_hexa_brood_art.py --check
+
+      - name: Splash wordmark matches its PNGs (#1286)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_splash_wordmark.py --check
 
       - name: PyBoy Void Lord pose
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
@@ -651,6 +766,7 @@ jobs:
           uv run --quiet --with "pyboy==2.7.0" python scripts/test_law_lock_readable.py
           uv run --quiet --with "pyboy==2.7.0" python scripts/test_stat_max_pickup.py
           python3 scripts/test_stat_drop_curve.py
+          python3 scripts/test_stat_curve.py
           uv run --quiet --with "pyboy==2.7.0" python scripts/test_pickup_feedback.py
 
       - name: PyBoy temporary power-ups
@@ -777,7 +893,10 @@ jobs:
   balance-contracts:
     name: mGBA balance-bot contracts
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # The suite (23-29 min) plus the Victory and Final Sigil win-rate steps
+    # (#1423, #1485: about 8 min each, 25 min caps) must fit, or the job
+    # cancel skips the upload.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -798,6 +917,7 @@ jobs:
       # The contracts drive scripts/quintra_balance_bot.lua through the
       # pinned mGBA and resume the Easy smoke checkpoints (#603).
       - name: Build ROM and mGBA smoke checkpoints
+        id: contract_build
         run: |
           set -euo pipefail
           make gen
@@ -809,6 +929,16 @@ jobs:
           PYBOY_SUITE_OUT: tmp/balance-contracts
           PYBOY_SUITE_TIMEOUT: "900"
         run: scripts/run_pyboy_suite.sh scripts/balance_contracts.txt "$(nproc)"
+
+      - name: Picsean Victory over holds 0-11, at least 10 win, first winner replayed (#1423)
+        if: (success() || failure()) && steps.contract_build.outcome == 'success'
+        timeout-minutes: 25
+        run: bash scripts/test_picsean_victory_replay.sh rom/working/quintra.gbc
+
+      - name: Final Sigil over holds 0-11, at least 9 win (#1485)
+        if: (success() || failure()) && steps.contract_build.outcome == 'success'
+        timeout-minutes: 25
+        run: bash scripts/test_final_sigil_controller.sh rom/working/quintra.gbc
 
       - name: Upload contract logs
         if: failure()

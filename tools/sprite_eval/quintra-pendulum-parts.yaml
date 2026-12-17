@@ -1,0 +1,75 @@
+# Quintra pendulum blade (#1375): the 8x8 pivot (the ceiling anchor, seen from
+# above) and the 8x8 chain link drawn between pivot and blade.
+# Refs: $QUINTRA_SPRITE_REFS (floor.png); the Rift Flail pickup glyph is the
+# style anchor. Winners -> assets/pendulum/{pivot,chain}.png.
+project: quintra-pendulum-parts
+target: {width: 8, height: 8, colors: 3}
+outline_index: 2
+render_scale: 8
+background: {png: "${QUINTRA_SPRITE_REFS}/floor.png"}
+style: >-
+  Retro Game Boy Color dungeon trap sprite sheet, true low-resolution pixel art shown enlarged with
+  big crisp square pixels, no anti-aliasing, no gradients, no glow, flat solid black background.
+prompt: |-
+  {style}
+  The reference image ({reference_names}) is an {width}x{height} pixel icon from the same game, for scale and style only.
+  Exactly {frames} frames in one row, each in its own square of equal size, with a wide gap between them:
+  Frame 1 (left): the {first_reference} reference, redrawn exactly as it is.
+  Frame 2 (right): a NEW {width}x{height} pixel sprite: {look}. {view_desc} {variant}{features_line}
+  Frame 2 fills its {width}x{height} pixel square, readable at 1x on a tiny Game Boy screen, CUTE and chunky.
+  Only {color_count} colours plus the background: {colors_desc}. Big simple readable shapes, strong clean
+  silhouette, no texture noise. No text, no borders.{critique}
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2
+  output_frame: 1
+  style_refs: false
+judges:
+  panel: [claude]
+  claude_model: opus
+budget:
+  n: 6
+  top: 3
+  refine_passes: 1
+  refine_n: 3
+  max_usd: 10
+  cap_usd: 300
+  ledger: ~/.local/share/argon_usage.jsonl
+views:
+  top:
+    desc: "Seen from straight above (top-down), centred, symmetric left to right."
+    beats: none
+    symmetric: true
+gates:
+  palette_mean_max: 52
+  height_tol: 3
+  mass_lo: 0.25
+  mass_hi: 3.0   # the Rift Flail anchor is sparse (mass 20); a solid 8x8 part measures 2-2.8x
+  width_min: 0.5
+  speckle_max: 4
+  orphans_max: 0
+  outline_ring_min: 0.5
+  contrast_min: 20  # OBJ palette 0 (the skeleton's) outline vs the floor measures 25
+  symmetry_max: 0.1
+  symmetrize_max: 0.25
+subjects:
+  pivot:
+    palette: ["#e6e6d6", "#6b6b7b", "#f7a594"]   # OBJ palette 0: steel white, slate outline, salmon glint
+    look: "the iron ceiling anchor a pendulum hangs from, seen from below/above: a round bolted iron ring or bracket"
+    colors_desc: "ONE dark slate grey (the 1-pixel outline), ONE pale steel white (the ring), ONE warm salmon (a single rivet glint)"
+    anchor: "../../assets/pickup_glyphs/rift-flail.png"
+    references: {FLAIL ICON: "../../assets/pickup_glyphs/rift-flail.png"}
+    context: {FLAIL ICON: "../../assets/pickup_glyphs/rift-flail.png"}
+    asymmetric_views: [anchor, FLAIL ICON]
+    notes: ["a solid round shape that reads as a fixed iron anchor point"]
+  chain:
+    palette: ["#e6e6d6", "#6b6b7b", "#f7a594"]
+    look: "one thick oval chain link of a heavy pendulum chain, standing upright"
+    colors_desc: "ONE dark slate grey (the 1-pixel outline), ONE pale steel white (the link), ONE warm salmon (a tiny glint)"
+    anchor: "../../assets/pickup_glyphs/rift-flail.png"
+    references: {FLAIL ICON: "../../assets/pickup_glyphs/rift-flail.png"}
+    context: {FLAIL ICON: "../../assets/pickup_glyphs/rift-flail.png"}
+    asymmetric_views: [anchor, FLAIL ICON]
+    notes: ["a small chunky link with a clear hole in the middle, not a thin wire"]

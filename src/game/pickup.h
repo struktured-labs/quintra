@@ -46,15 +46,20 @@
 #define PICKUP_SECRET_TIMER_MARK 0x80
 // Boss and mini-boss rewards stay until collected or the player leaves the room.
 #define PICKUP_VISIT_PERSIST_MARK 0x40
+// The Riftwild regional vault's heart container (#1276): taking it, not
+// generating the vault, spends the region's heart (RUN_VAULT_HEART_*).
+#define PICKUP_VAULT_HEART_MARK 0x20
+// The region's first dungeon hidden-vault heart (#1276), the same way.
+#define PICKUP_HIDDEN_HEART_MARK 0x10
 
 // Shop ware kinds
 #define WARE_HEART   0   // +2 HP refill, 10 coins
 #define WARE_ITEM    1   // random stat item, 25 coins
-#define WARE_BIG     2   // Iron Heart (+2 max HP), 40 coins
+#define WARE_BIG     2   // Iron Heart (+2 max HP); unstocked since #1276
 #define WARE_FORGE   3   // Power Stone (+1 ATK), village forge only
 #define WARE_RUNE    4   // Mana Gem (+2 max MP), village apothecary only
 #define WARE_SURGE   5   // 15-second weapon burst, dungeon premium stock
-#define WARE_VAMP    6   // Vampiric Sigil (+ATK/+max HP; heal every fifth kill)
+#define WARE_VAMP    6   // Vampiric Sigil (+1 ATK; heal every fifth kill)
 #define WARE_CHART   7   // Cartographer's Chart (reveal active/next dungeon)
 #define WARE_WEAPON  8   // seed-stable alternate A-weapon; town market trade
 #define WARE_GLASS   9   // Glass Fang pact: -2 max HP, +2 ATK, +1 SPD
@@ -118,6 +123,9 @@ u8   pickup_boss_relic_for_class(void) BANKED;
 // A Colossus's persistent spoils around (x, y): two half hearts, two coins,
 // the class relic and a heart container (#207), in that spawn order.
 void pickup_boss_spoils(fix8_t x, fix8_t y) BANKED;
+// The Crux room's prize at pixel (x, y): a tool charge, and a relic 16 px
+// below it (treasure_guard.c).
+void pickup_crux_rewards(u8 x, u8 y) BANKED;
 // Seed-pure counterpart used by the optional Farfold Cache. `roll` selects
 // one of the active champion's same three useful build branches.
 u8   pickup_farfold_relic_for_class(u8 roll) BANKED;
@@ -127,6 +135,7 @@ u8   pickup_roll_stat_relic(void) BANKED;
 u8   pickup_map_stat_relic(u8 r) BANKED;
 // Director boon: one entry from the 5-item sustain/utility table (roll wraps).
 u8   pickup_boon_relic(u8 roll) BANKED;
+u8   pickup_relic_room(u8 item) BANKED;
 
 // Spawn a weapon orb (generated weapon item index). Permanent, never magnetizes;
 // overlap it and press A to swap the A-weapon, dropping the old one in place.
@@ -162,6 +171,12 @@ u8   pickup_spawn_waykeeper(fix8_t x, fix8_t y) BANKED;
 u8   pickup_spawn_lorekeeper(fix8_t x, fix8_t y) BANKED;
 u8   pickup_spawn_bellkeeper(fix8_t x, fix8_t y) BANKED;
 u8   pickup_spawn_wayfarer(u8 stage, fix8_t x, fix8_t y) BANKED;
+// Wayfarer topics: 0..8 stages, 9..15 Riftwild and vault speakers, 16 the
+// Mire Ferry's guide (#996). Keep WAYFARER_TOPICS one past the last.
+#define WAYFARER_FERRY_GUIDE 16
+#define WAYFARER_TOPICS 17
+// Set by pickup_spawn_wayfarer; wayfarer_claim_window clears it.
+extern u8 wayfarer_in_room;
 u8   pickup_spawn_riftwell(fix8_t x, fix8_t y) BANKED;
 u8   pickup_spawn_shop_tag(fix8_t x, fix8_t y) BANKED;
 
@@ -194,6 +209,6 @@ void shop_note_bought(u8 x) BANKED;
 // Name why a ware the champion can afford still stays on the counter.
 void shop_refuse_explain(u8 ware) BANKED;
 // Iron Heart at the max-HP cap mends 2 HP if hurt (bank 17, pickup_notice.c).
-u8   pickup_iron_heart_overflow(u8 item_idx) BANKED;
+u8   pickup_iron_heart_overflow(u8 idx) BANKED;   // entity index
 
 #endif

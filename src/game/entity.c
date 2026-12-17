@@ -25,6 +25,7 @@ void new_monsters_draw(void) BANKED;
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/status.h"
+#include "game/blind_hide.h"
 #include "render/tiles.h"
 #include "render/large_boss.h"
 #include "game/hexa_boss.h"
@@ -39,6 +40,8 @@ entity_t entities[MAX_ENTITIES];
 // keep paying the banked camera-sector scan while its last bullets expire.
 u8 entity_enemy_count;
 u8 entity_pickup_pending;
+// #1166: pickup_scan_slots still lists every pickup from slot 0 (pickup.c).
+u8 pickup_list_ok;
 // Visibility is a camera-sector concern, not an animation concern. A sentinel
 // forces the first wide-field population scan; subsequent scans happen only
 // after the camera crosses a 16px sector boundary.
@@ -49,6 +52,8 @@ static u8 visibility_sector_y;
 // sprite is X-flipped (OAM attr bit 5), reading as a 2-frame idle/walk motion
 // with no extra tile art.
 u8 entity_anim_counter;
+// #1166: one tick per entity_update_all (wolfkin_stab_update's pass stamp).
+u8 entity_update_pass;
 // Highest OAM cursor used by the previous entity draw. Only slots that became
 // unused need parking; rewriting every remaining hardware sprite each frame
 // wastes a large share of the Riftwild video budget.
@@ -92,7 +97,7 @@ u8 entity_spawn(u8 type) {
     enemy_status_kind[i] = QSTATUS_NONE;
     slot->type    = type;
     slot->flags   = EF_ACTIVE | EF_ALIVE;
-    if (type == ENT_PICKUP) entity_pickup_pending = 1;
+    if (type == ENT_PICKUP) entity_pickup_pending = 1, pickup_list_ok = 0;
     if (type == ENT_ENEMY) {
         // Compact-room bodies are visible immediately. Wide fields
         // run the forced first camera-sector refresh below and clear
@@ -119,11 +124,13 @@ void entity_kill(u8 idx) {
         if (entities[idx].ai_data[0] == ENEMY_VAULT_HAND
             && entities[idx].ai_data[2] == 3)
             vault_hand_holding = 0;
-        /* A Fold Star is open to hits while it fires (#263): put its
-           lanes back to the room's tiles. */
+        /* A Fold Star can die while it fires (#263) or blooms (#1290).
+           Shots bounce off a bloom, but room mechanics (a ford's current,
+           a churn, the crux) remove bodies whatever their phase: put its
+           lanes and tendril cells back to the room's tiles. */
         if (entities[idx].ai_data[0] == ENEMY_FOLD_STAR
-            && (entities[idx].ai_data[5] & FOLD_LASING))
-            fold_laser_abort(&entities[idx]);
+            && (entities[idx].ai_data[5] & (FOLD_LASING | FOLD_BLOOMING)))
+            fold_star_kill_cleanup(&entities[idx]);
         if (entity_enemy_count)
             entity_enemy_count--;
     }
@@ -184,23 +191,27 @@ void entity_update_nonprojectile(u8 idx) {
         case ENT_ENEMY:
             if ((room_world_width <= ROOM_VIEW_W_PX
                     && room_world_height <= ROOM_VIEW_H_PX)
+                // On camera first: the common case, so a body never pays the
+                // off-screen exceptions below (#1298).
+                || (e->flags & EF_ON_SCREEN)
                 // A Colossus owns the complete scrolling arena. Its pattern
                 // cannot freeze merely because a blink, weave, or player
                 // camera move puts its body beyond the current viewport.
-                || (e->ai_data[3] & 1)
+                || ENEMY_IS_COLOSSUS(e)
                 // A Shade deliberately clears EF_ON_SCREEN while vanished;
                 // its hidden return timer must still reach materialization.
                 || (e->ai_data[0] == ENEMY_SHADE
                     && e->ai_data[2] != 0)
                 // So does a vanished Veil Magus (phase 2): only its own tick
                 // brings it back, and a still camera never re-flags it (#777).
+                // Its rare off-screen teleport (bit 5, #1279) ticks too, so
+                // the next teleport always brings it back into view.
                 || (e->ai_data[0] == ENEMY_VEIL_MAGUS
-                    && e->ai_data[2] == 2)
+                    && ((e->ai_data[2] & 3) == 2 || (e->ai_data[2] & 0x20)))
                 // A Vault Hand hides off-camera between drops and surfaces
                 // on the hero by its own timer. Gated here, a wide room
                 // ticked it once per camera sector: hidden for good (#940).
-                || e->ai_data[0] == ENEMY_VAULT_HAND
-                || (e->flags & EF_ON_SCREEN)) {
+                || e->ai_data[0] == ENEMY_VAULT_HAND) {
                 if (enemy_status_kind[idx] == QSTATUS_NONE) {
                     status_enemy_actor = idx;
                     enemy_update(e, idx);
@@ -227,6 +238,8 @@ void entity_update_nonprojectile(u8 idx) {
 void entity_update_all(void) {
     u8 i;
     entity_t *e=entities;
+    ++entity_update_pass;
+    pickup_list_ok = 0;    // the pickup list lasts one pass (pickup.c)
     // Scrolling fields can hold a full district population, but only the
     // current camera cluster spends AI/projectile time. Refresh when either
     // camera axis enters a new 16px sector. This keeps activation responsive
@@ -299,6 +312,9 @@ static u8 enemy_is_big16(const entity_t *e) {
         || eid >= ENEMY_CINDER_HOPPER);
 }
 
+// #1294: the Blind hide pass lives in blind_hide.c (bank 43); see
+// game/blind_hide.h.
+
 #define ENTITY_DRAW_SX(e) \
     ((u8)(FIX8_TO_INT((e)->x) - room_camera_x + 8))
 #define ENTITY_DRAW_SY(e) \
@@ -336,8 +352,5 @@ void entity_draw_all(void) {
     if (new_monsters_in_room || player_status_kind == QSTATUS_CONFUSION
         || confusion_swirl_live)
         new_monsters_draw();
-    if (own) {
-        oam_cap_apply();
-        oam_guard_end();
-    }
+    if (own) oam_cap_end();
 }

@@ -20,6 +20,7 @@ void entity_init_room(void) BANKED {
     u8 dir;
     u8 large;
     memset(entities, 0, sizeof(entities));
+    pickup_list_ok = 0;    // a new room, a new pickup list (pickup.c)
     magic_room_serial++;   // spells drop room-bound state (magic.c)
     status_clear_enemies();
     entity_enemy_count = 0;
@@ -63,33 +64,5 @@ void entity_init_room(void) BANKED {
         // collision contract would then (correctly) reject every escape step.
         player.x = 72;
         player.y = 60;
-    }
-}
-
-// Scrolling-field bodies persist across a 248x248 district, but should not
-// march or shoot from an unseen camera sector. The shared flag gates AI,
-// collision, and OAM allocation until exploration reaches that cluster.
-void entity_refresh_world_visibility(void) BANKED {
-    u8 i;
-    // entity_update_all() calls this only when the camera enters a new 16px
-    // sector. Cover every camera position inside that sector, not only the
-    // exact boundary position at which the refresh happened. Otherwise a
-    // camera that settles later in the same sector can visibly expose an
-    // enemy while leaving EF_ON_SCREEN clear forever. Signed bounds avoid
-    // wrapping the padded east/south edge of a 248px district.
-    i16 left = (i16)room_camera_x - 15;
-    i16 top = (i16)room_camera_y - 15;
-    i16 right = (i16)room_camera_x + ROOM_VIEW_W_PX + 15;
-    i16 bottom = (i16)room_camera_y + ROOM_VIEW_H_PX + 15;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
-        entity_t *e = &entities[i];
-        i16 x, y;
-        if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-        x = FIX8_TO_INT(e->x);
-        y = FIX8_TO_INT(e->y);
-        if (x >= left && x < right && y >= top && y < bottom)
-            e->flags |= EF_ON_SCREEN;
-        else
-            e->flags &= (u8)~EF_ON_SCREEN;
     }
 }

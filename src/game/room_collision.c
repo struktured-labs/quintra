@@ -14,6 +14,9 @@
 #include "render/tiles.h"
 #include "game/puzzle.h"
 #include "game/run_state.h"
+#include "game/golem_huge.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
 #include "zelda_overworld.h"
 
 // player.x+16 > e->x && e->x+w > player.x is -w < dx < 16, which is one
@@ -35,7 +38,13 @@ u8 aabb_overlap_player_wide(const entity_t *e) BANKED {
 
 static u8 masked_walkable(u8 tile) {
     tile = (u8)(tile & 0x7F);
-    return room_tile_walkable(tile) || WAYGEAR_TILE_PASSABLE(tile);
+    // A pit is open air: only the hero may step out over it (and fall).
+    // The Waygear gates are tiles BGT_WILD_WATER..BGT_WILD_HOLE (range
+    // checked in room_step.c): one test spares walls the seven compares.
+    return room_tile_walkable(tile)
+        || (u8)(tile - BGT_MAGMA_GLOW) <= (u8)(BGT_MAGMA_MOLTEN - BGT_MAGMA_GLOW)
+        || ((u8)(tile - BGT_WILD_WATER) <= (u8)(BGT_WILD_HOLE - BGT_WILD_WATER)
+            && WAYGEAR_TILE_PASSABLE(tile));
 }
 
 static u8 masked_body_block(u8 tile) {
@@ -69,23 +78,28 @@ static u8 wide_tile(u8 tx, u8 ty) {
 // The three probe columns of one row; a repeated column is copied. In a
 // world wide on both axes (courts, Riftwild) every in-range row is stored
 // (room_tile_at_wide's layout), so one row pointer replaces a banked call
-// and a software multiply per tile. Other shapes keep the per-tile lookup.
+// and a software multiply per tile. A row of the bottom strip is read in
+// place whenever the world is taller than the view, wide or not:
+// room_tile_at_wide answers it from the stored row without looking at the
+// width, and a tall sanctuary paid a far call per tile there (#1226).
+// Other shapes keep the per-tile lookup.
 static void wide_row(u8 *t, u8 ty, u8 tx0, u8 tx1, u8 tx2) {
+    if (ty >= ROOM_H && room_world_height > ROOM_VIEW_H_PX
+        && ty < ROOM_WIDE_H_TILES && tx2 < ROOM_WIDE_W_TILES) {
+        const u8 *r = room_world_bottom[ty - ROOM_H];
+        t[0] = (u8)(r[tx0] & 0x7F);
+        t[1] = (u8)(r[tx1] & 0x7F);
+        t[2] = (u8)(r[tx2] & 0x7F);
+        return;
+    }
     if (room_world_width > ROOM_VIEW_W_PX
         && room_world_height > ROOM_VIEW_H_PX
-        && ty < ROOM_WIDE_H_TILES && tx2 < ROOM_WIDE_W_TILES) {
-        if (ty >= ROOM_H) {
-            const u8 *r = room_world_bottom[ty - ROOM_H];
-            t[0] = (u8)(r[tx0] & 0x7F);
-            t[1] = (u8)(r[tx1] & 0x7F);
-            t[2] = (u8)(r[tx2] & 0x7F);
-        } else {
-            const u8 *c = room_tilemap[ty];
-            const u8 *e = room_world_extension[ty];
-            t[0] = (u8)((tx0 < ROOM_W ? c[tx0] : e[tx0 - ROOM_W]) & 0x7F);
-            t[1] = (u8)((tx1 < ROOM_W ? c[tx1] : e[tx1 - ROOM_W]) & 0x7F);
-            t[2] = (u8)((tx2 < ROOM_W ? c[tx2] : e[tx2 - ROOM_W]) & 0x7F);
-        }
+        && ty < ROOM_H && tx2 < ROOM_WIDE_W_TILES) {
+        const u8 *c = room_tilemap[ty];
+        const u8 *e = room_world_extension[ty];
+        t[0] = (u8)((tx0 < ROOM_W ? c[tx0] : e[tx0 - ROOM_W]) & 0x7F);
+        t[1] = (u8)((tx1 < ROOM_W ? c[tx1] : e[tx1 - ROOM_W]) & 0x7F);
+        t[2] = (u8)((tx2 < ROOM_W ? c[tx2] : e[tx2 - ROOM_W]) & 0x7F);
         return;
     }
     t[0] = wide_tile(tx0, ty);
@@ -127,13 +141,29 @@ u8 room_player_push_clear(i16 x, i16 y) BANKED {
     }
     if (dir != DIR_NONE && x >= 0 && y >= 0
         && room_exit_tile_at(dir, tx, ty)) return 0;
+    // A shove stops at a pit's lip: walking or dashing in is the hero's own
+    // choice, a knockback or a stumble never throws them in. Only rooms with
+    // pits pay the probe (a boss room's trap bytes are its arena's). A shove
+    // onto a magma swell is allowed (bank 35 has no room for the probe): the
+    // hit's i-frames cover it, and a burn stumbles the hero back off.
+    if (!procgen_current_room_is_boss && trap_pit_count
+        && x >= 0 && y >= 0 && room_tile_at_px(x + 8, y + 12) == BGT_PIT)
+        return 0;
     return room_player_position_clear(x, y);
+}
+
+// #1306: out of line on purpose (golem_huge.h, GOLEM_STATUE_FLAG).
+static u8 golem_statue_box(i16 x, i16 y) {
+    return GOLEM_STATUE_BOX(x, y) ? 1 : 0;
 }
 
 u8 room_player_position_clear(i16 x, i16 y) BANKED {
     if (x < 0 || y < 0
         || x > (i16)(room_world_width - 16)
         || y > (i16)(room_world_height - 16)) return 0;
+    // #1306: the huge Golem's statue is a wall to the hero (its tiles are
+    // drawn straight to VRAM, so the tile probes below never see it).
+    if (GOLEM_STATUE_FLAG() && golem_statue_box(x, y)) return 0;
     // The 12 probes: feet at y+8/y+15 must be walkable, the body at y/y+7
     // must not be a pillar or block, each at x+2/x+8/x+13. Inside the compact
     // map each row pointer replaces three tile lookups, and a repeated row is
@@ -196,7 +226,10 @@ u8 room_player_position_clear(i16 x, i16 y) BANKED {
     }
 }
 
-// A floor hazard is a readable positional tax, never a soft-lock.
+// A floor hazard is a readable positional tax, never a soft-lock. The
+// stumble never lands on another hazard: spikes, void, magma, and (#1413)
+// a thorn bloom's thorns or a spike wheel's ball, so a hit on a ring's side
+// band never steps onto the next thorn of the same ring.
 void room_stumble_off_hazard(void) BANKED {
     static const i8 dx[4] = { 0, 8, 0, -8 };
     static const i8 dy[4] = { -8, 0, 8, 0 };
@@ -206,7 +239,11 @@ void room_stumble_off_hazard(void) BANKED {
         ppos_t ny = (ppos_t)(player.y + dy[i]);
         {
             u8 tile = room_tile_at_px(nx + 8, ny + 12);
-            if (tile == BGT_SPIKES || tile == BGT_VOID) continue;
+            if (tile == BGT_SPIKES || tile == BGT_VOID || tile == BGT_THORN
+                || tile == BGT_WHEEL_BALL
+                || (u8)(tile - BGT_MAGMA_GLOW)
+                    <= (u8)(BGT_MAGMA_MOLTEN - BGT_MAGMA_GLOW))
+                continue;
         }
         if (room_player_push_clear(nx, ny)) {
             player.x = nx;

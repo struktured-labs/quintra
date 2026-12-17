@@ -13,12 +13,13 @@ Prints one JSON row per run and writes tmp/boss-hits-<sha8>.json.
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from make_stage_states import (advance_to_boss, advance_to_sanctuary,
                                boot_to_stage, select_rom_topology,
                                symbol_addresses)
-from test_boss_identity import PL, ROM, authored_fight, put16
+from test_boss_identity import PL, ROM, addr, authored_fight, put16
 
 ROOT = Path(__file__).resolve().parent.parent
 CLASSES = ['Wolfkin', 'Sauran', 'Corvin', 'Picsean', 'Vespine']
@@ -38,12 +39,23 @@ def enter(stage, class_id):
 
 
 WILL_OFFSET, LEVEL_OFFSET, WILL_MAX = 42, 48, 90
+# #1306: only a living head takes the huge Blood Hydra's hits, so its hero
+# stands under the middle head (it never withers, and in the freeze it idles
+# at its rest). Head state: x, y, state, timer per head in borrowed scratch.
+HYDRA_STAGE = 7
+SCRATCH_OFFSET = int(re.search(
+    r"SCRATCH_GOLEM\s+\(\(u8 \*\)reach_queue \+ (\d+)\)",
+    (ROOT / 'src/game/spawn_reach.h').read_text()).group(1))
 
 
-def measure(stage, class_id, atk, frames=3600, will=False):
+def measure(stage, class_id, atk, frames=3600, will=False, phase=0):
     """atk 0 keeps the stage-state progression ATK. will=True refills Will
-    before every press, so each press is that class's full-Will MAX."""
+    before every press, so each press is that class's full-Will MAX. phase
+    ticks that many frames first, so the 6-frame press cadence lands on
+    other game frames."""
     pb, boss = enter(stage, class_id)
+    for _ in range(phase):
+        pb.tick()
     try:
         for _ in range(300):
             if pb.memory[boss + 23]:
@@ -60,13 +72,20 @@ def measure(stage, class_id, atk, frames=3600, will=False):
         drops = []
         frame = 0
         # Hold Up so every class aims north; the hero is re-pinned each frame.
+        head = None
+        if stage == HYDRA_STAGE:
+            head = addr('_reach_queue') + SCRATCH_OFFSET + 4
         pb.button_press('up')
         for frame in range(frames):
             pb.memory[boss + 5] = 200            # hold the transition freeze
             put16(pb, boss + 3, bx)
             put16(pb, boss + 7, by)
-            put16(pb, PL + 9, bx + 8)
-            put16(pb, PL + 11, by + 40)
+            if head is None:
+                put16(pb, PL + 9, bx + 8)
+                put16(pb, PL + 11, by + 40)
+            else:
+                put16(pb, PL + 9, pb.memory[head])
+                put16(pb, PL + 11, pb.memory[head + 1] + 24)
             pb.memory[PL + 13] = 2               # FACE_N
             pb.memory[PL + 15] = 200
             pb.memory[PL + 2] = pb.memory[PL + 1]

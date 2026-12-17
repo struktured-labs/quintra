@@ -24,6 +24,7 @@
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/rush_gift.h"
 #include "game/title.h"
 #include "render/hud.h"
 #include "render/palette.h"
@@ -133,13 +134,22 @@ static const u16 rush_palette[4] = {
 
 // Final picks from /tmp/quintra-lore-drafts.md (pending owner review).
 static const char * const rush_boss_name[RUSH_BOSSES] = {
-    "HARKSTONE", "SERPENT", "CINDER REX", "RIMEWEAVER", "BOGHEART",
+    "HARKSTONE", "BRIAR", "CINDER REX", "RIMEWEAVER", "BOGHEART",
     "DUSKHARROW", "GOLEM", "HYDRA", "THE UNNAMER", "HEXA DRAGMAR",
 };
 
-static const char * const rush_class_name[5] = {
-    "WOLFKIN", "SAURAN", "CORVIN", "PICSEAN", "VESPINE",
+// Index RUSH_HERO_SOLMAR is Solmar (#1302): the record's 3-bit hero field
+// had room for a sixth, so old records (0..4) read as before.
+#define RUSH_HERO_SOLMAR 5u
+static const char * const rush_class_name[6] = {
+    "WOLFKIN", "SAURAN", "CORVIN", "PICSEAN", "VESPINE", "SOLMAR",
 };
+
+// The run's hero for the pages and the record: Solmar, else the class.
+static u8 rush_hero(void) {
+    if (PLAYER_IS_SOLMAR) return RUSH_HERO_SOLMAR;
+    return player.class_id < 5 ? player.class_id : 0;
+}
 
 // Draft names/effects for every id the rush can grant.
 typedef struct { u8 id; const char *name; const char *what; } rush_card_t;
@@ -331,8 +341,8 @@ static void run_init_body(void) {
     apply_kit();
 }
 
-// The Colossus spoils (two half-hearts, coins, the class relic and the #207
-// heart container) land around the boss. The campaign hero can walk over at
+// The Colossus spoils (two half-hearts, coins, the class relic and, in a
+// rush only since #1276, the #207 heart container) land around the boss. The campaign hero can walk over at
 // leisure; the rush gives a 3 s beat before the intermission, which a hero
 // across the arena cannot use. Gather them onto the hero so the normal pickup
 // touch collects them: the rush keeps the campaign's per-Colossus power curve.
@@ -375,7 +385,7 @@ static void note_record(void) {
         rec.best_k = R->k;
         rec.best_time = t;
         rec.best_seed = R->seed;
-        rec.best_tag = (u8)((player.class_id < 5 ? player.class_id : 0)
+        rec.best_tag = (u8)(rush_hero()
             | (R->picked ? RUSH_TAG_PICKED : 0u)
             | (easy ? RUSH_TAG_EASY : 0u));
     }
@@ -469,7 +479,8 @@ static void render_reveal(void) {
     u8 k, row = 7;
     gotoxy(5, 1); text_write("BOSS  RUSH");
     gotoxy(1, 3); text_write("YOUR VESSEL");
-    gotoxy(13, 3); text_write(rush_class_name[player.class_id < 5 ? player.class_id : 0]);
+    gotoxy(13, 3);
+    text_write(rush_class_name[rush_hero()]);
     // The name gets its own row: "A WEAPON ASTRAL SPEAR" (and Corvin's
     // FEATHERBARB) ran past column 19 and wrapped.
     gotoxy(1, 5); text_write("A WEAPON");
@@ -493,50 +504,52 @@ static void render_reveal(void) {
     gotoxy(1, 17); text_write("SELECT  PICK HERO");
 }
 
+// Gift cards: framed rows with a 16x16 icon on the left (game/rush_gift.c).
+// The lit card is the cursor; moving it only recolours (rush_gift_select).
 static void render_cards(void) {
     u8 i;
     for (i = 0; i < 3; ++i) {
         const rush_card_t *c = card_for(R->offer[i]);
-        gotoxy(1, (u8)(7 + i * 2));
-        text_write(i == R->cursor ? ">" : " ");
+        u8 top = RUSH_CARD_TOP(i);
+        gotoxy(RUSH_CARD_TEXT_X, (u8)(top + 1u));
         text_write(c->name);
-        gotoxy(3, (u8)(8 + i * 2));
+        gotoxy(RUSH_CARD_TEXT_X, (u8)(top + 2u));
         text_write(c->what);
-        text_write("     ");
     }
 }
 
 static void render_intermission(void) {
-    gotoxy(1, 1); text_u16(R->k); text_write(" OF 10 DOWN");
-    gotoxy(1, 2); text_write(rush_boss_name[R->k - 1]);
-    gotoxy(1, 3); text_write("TIME "); put_time(R->split[R->k - 1]);
-    gotoxy(1, 5); text_write("CHOOSE ONE");
+    u16 t = R->split[R->k - 1];
+    gotoxy(4, 0); text_u16(R->k); text_write(" OF 10 DOWN");
+    gotoxy(1, 1); text_write(rush_boss_name[R->k - 1]);
+    gotoxy(t >= 600u ? 14u : 15u, 1); put_time(t);
+    gotoxy(3, 2); text_write("CHOOSE A GIFT");
     render_cards();
-    put_stats(14);
-    gotoxy(1, 15); text_write("NEXT  "); text_write(rush_boss_name[R->k]);
-    gotoxy(1, 17); text_write("UP DOWN  A TAKE");
+    put_stats(16);
+    gotoxy(1, 17); text_write("NEXT");
+    gotoxy(7, 17); text_write(rush_boss_name[R->k]);
 }
 
 static void render_results(void) {
     u8 k;
     u16 total = 0;
-    gotoxy(3, 0);
-    text_write(R->failed ? "RUSH  FALLEN" : "RUSH  CLEARED");
+    gotoxy(4, 0);
+    text_write(R->failed ? "RUSH  FALLEN" : "RUSH CLEARED");
     for (k = 0; k < RUSH_BOSSES; ++k) {
-        gotoxy(1, (u8)(2 + k));
+        gotoxy(2, (u8)(2 + k));
         text_write(rush_boss_name[k]);
         gotoxy(14, (u8)(2 + k));
         if (k < R->k) { put_time(R->split[k]); total = (u16)(total + R->split[k]); }
         else if (k == R->k && R->failed) text_write("DIED");
         else text_write("--");
     }
-    gotoxy(1, 13); text_write("TIME  "); put_time(total);
-    gotoxy(1, 14); text_write("SCORE "); text_u16(run_state.score);
+    gotoxy(1, 13); text_write("TIME"); gotoxy(7, 13); put_time(total);
+    gotoxy(1, 14); text_write("SCORE"); gotoxy(7, 14); text_u16(run_state.score);
     put_seed(1, 16);
-    gotoxy(1, 15); text_write(rush_class_name[player.class_id < 5 ? player.class_id : 0]);
+    gotoxy(1, 15); text_write(rush_class_name[rush_hero()]);
     if (R->picked) text_write(" PICKED");
     if (RUN_IS_EASY()) text_write(" EASY");
-    gotoxy(1, 17); text_write("START  TITLE");
+    gotoxy(1, 17); text_write("START"); gotoxy(8, 17); text_write("TITLE");
 }
 
 static void enter_body(void) {
@@ -556,11 +569,13 @@ static void enter_body(void) {
         music_play_gameover();
     }
     palette_bg_fill_attrs(0);
+    if (R->page == RUSH_PAGE_INTERMISSION) rush_gift_dress_cards(R->offer, R->cursor);
+    else if (R->page == RUSH_PAGE_RESULTS) rush_gift_dress_results(R->k, R->failed);
     SHOW_BKG;
     DISPLAY_ON;
 }
 
-void rush_exit(void) {}
+void rush_exit(void) { rush_gift_hide(); }
 
 static screen_id_t tick_body(u8 pressed) {
     if (R->page == RUSH_PAGE_REVEAL) {
@@ -568,11 +583,11 @@ static screen_id_t tick_body(u8 pressed) {
             // PICK: class select (Easy toggles there), then RUN_INIT rerolls
             // the kit for that hero. The results page tags the run.
             R->picked = 1;
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_CONFIRM);
             return SCREEN_CLASS_SELECT;
         }
         if (pressed & (J_A | J_START)) {
-            sfx_play(SFX_COIN);
+            sfx_play_cue(SFX_CUE_CONFIRM);
             R->fight_start = run_state.run_timer;
             room_stage_seen = 0xFF;
             return SCREEN_ROOM;
@@ -580,10 +595,10 @@ static screen_id_t tick_body(u8 pressed) {
     } else if (R->page == RUSH_PAGE_INTERMISSION) {
         if (pressed & J_UP) {
             R->cursor = R->cursor ? (u8)(R->cursor - 1) : 2u;
-            render_cards(); sfx_play(SFX_DOOR);
+            rush_gift_select(R->cursor); sfx_play(SFX_DOOR);
         } else if (pressed & J_DOWN) {
             R->cursor = (R->cursor < 2u) ? (u8)(R->cursor + 1) : 0u;
-            render_cards(); sfx_play(SFX_DOOR);
+            rush_gift_select(R->cursor); sfx_play(SFX_DOOR);
         } else if (pressed & J_A) {
             grant(R->offer[R->cursor]);
             sfx_play(SFX_HEART);
@@ -650,7 +665,8 @@ void rush_records_render(void) BANKED {
         }
         gotoxy(1, 6); text_write("TIME  "); put_time(rec.best_time);
         gotoxy(1, 8); text_write("HERO  ");
-        text_write(rush_class_name[(rec.best_tag & 7u) < 5u ? (rec.best_tag & 7u) : 0u]);
+        text_write(rush_class_name[(rec.best_tag & 7u) <= RUSH_HERO_SOLMAR
+            ? (rec.best_tag & 7u) : 0u]);
         if (rec.best_tag & (RUSH_TAG_PICKED | RUSH_TAG_EASY)) {
             gotoxy(7, 9);
             if (rec.best_tag & RUSH_TAG_PICKED) text_write("PICKED ");

@@ -15,6 +15,7 @@
 #include "game/wolfkin_wave.h"
 #include "game/wolfkin_max.h"
 #include "game/will_maxfx.h"
+#include "game/will_levels.h"
 #include "render/tiles.h"
 #include "content.h"
 
@@ -56,7 +57,7 @@ static u8 corvin_mark_aimed(u8 dir, u8 damage) {
         i16 dot, cross;
         u16 score;
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY) continue;
-        if (!(e->flags & EF_ON_SCREEN) && !(e->ai_data[3] & 1)) continue;
+        if (!(e->flags & EF_ON_SCREEN) && !ENEMY_IS_COLOSSUS(e)) continue;
         if (ENEMY_IS_IMMORTAL_BUBBLE(e)) continue;   // #226: never a mark
         dx = (i16)(FIX8_TO_INT(e->x) + 4) - (i16)(player.x + 8);
         dy = (i16)(FIX8_TO_INT(e->y) + 4) - (i16)(player.y + 8);
@@ -222,6 +223,7 @@ u8 will_fire_max(u8 weapon_index, u8 dir, u8 damage) BANKED {
         picsean_vortex_begin(damage);
         room_shake(2, 12);
         sfx_play(SFX_ROAR);
+        will_levels_on_max_cast();   // the art fired is the cap's (§3.3)
         return 1;
     // Stinger — Royal Stinger and Venom Sac.
     } else if (player.class_id == 4) {

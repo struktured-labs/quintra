@@ -12,7 +12,9 @@ frame:
           page's VRAM (both banks) and screen must equal a control run whose
           lcd_veil_up switches the LCD off as the old code did, so every
           STAT-paced write landed.
-  slide   a compact east door (Zelda slide, staging + settle)
+  door    a compact east door into a stage-2 court. The court is 31x31,
+          so this is the veiled rebuild, not a Zelda slide (a slide's
+          motion is test_note_palette_handoff's and test_doors')
   portal  a rift well under the hero (the blanked procgen rebuild)
 
 GBDK's font_init and font_load switch the LCD off themselves; dialogs now
@@ -31,6 +33,7 @@ from pyboy import PyBoy
 
 import test_dialogue as td
 import test_doors as tdr
+from quintra_vram import vram as vram_bank
 from quintra_topology import STAGE_START, dungeon_maze_neighbor, dungeon_size
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,9 +42,11 @@ NOI = ROM.with_suffix(".noi").read_text()
 SCREEN_ROOM, SCREEN_DIALOG = 5, 10
 BGT_PORTAL = 34
 # A veil lasts as long as the rebuild it hides. Measured on the branch:
-# dialog close 29-34 frames, slide settle 7-19, portal 77. The bounds only
-# catch a veil that never comes down.
-BLACK_LIMIT = {"dialog": 60, "slide": 40, "portal": 120}
+# dialog close 29-34 frames, door 68, portal 77. The door was 11 until
+# #1438 raised its veil before the build instead of after it, so the
+# frames the old room used to stand frozen now count as black. The bounds
+# only catch a veil that never comes down.
+BLACK_LIMIT = {"dialog": 60, "door": 120, "portal": 120}
 ROM_BYTES = ROM.read_bytes()
 
 
@@ -135,14 +140,8 @@ def check_gbdk_font():
 
 
 def page_snapshot(pb):
-    m = pb.memory
-    keep = m[0xFF4F]
-    vram = []
-    for bank in (0, 1):
-        m[0xFF4F] = bank
-        vram.append(bytes(m[0x8000:0xA000]))
-    m[0xFF4F] = keep
-    return vram, pb.screen.ndarray[:, :, :3].copy()
+    banks = [bytes(vram_bank(pb, bank, 0x8000, 0xA000)) for bank in (0, 1)]
+    return banks, pb.screen.ndarray[:, :, :3].copy()
 
 
 def wait_page(pb, rec, page):
@@ -242,8 +241,8 @@ def portal_arm(pb):
     assert_settled(pb, rec, "portal")
 
 
-def slide_arm():
-    """test_doors' compact east crossing: staging, slide and settle."""
+def door_arm():
+    """test_doors' compact east crossing into a court: the veiled rebuild."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     for _ in range(240): pb.tick()
     pb.button("start")
@@ -275,8 +274,8 @@ def slide_arm():
         if pb.memory[RS + 1] == target_room:
             td.clear_hostiles(pb)
     assert pb.memory[RS + 1] == target_room, "the east door did not cross"
-    assert pb.memory[0xFF40] & 0x02, "sprites stayed hidden after the slide"
-    assert_settled(pb, rec, "slide")
+    assert pb.memory[0xFF40] & 0x02, "sprites stayed hidden after the door"
+    assert_settled(pb, rec, "door")
     pb.stop(save=False)
 
 
@@ -285,8 +284,8 @@ def main():
     pb = dialog_arm()
     portal_arm(pb)
     pb.stop(save=False)
-    slide_arm()
-    print("[lcd-on] PASS dialog open, page turn and close, door slide and rift"
+    door_arm()
+    print("[lcd-on] PASS dialog open, page turn and close, door and rift"
           " portal keep the LCD on")
 
 

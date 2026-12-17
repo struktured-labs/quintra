@@ -1,5 +1,6 @@
 #pragma bank 2
 #include "game/rime_room.h"
+#include "game/basilisk_place.h"
 #include "game/ferry_room.h"
 #include "game/ford_room.h"
 #include "game/kite_room.h"
@@ -21,9 +22,14 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/boss_phase.h"
+#include "game/golem_huge.h"
+#include "game/hydra_huge.h"
 #include "game/mire_roots.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
+#include "game/trap_magma.h"
 #include "game/status.h"
 #include "render/hud.h"
 #include "render/tiles.h"
@@ -31,6 +37,8 @@
 #include "game/enemy_def.h"
 #include "game/note_crawler.h"
 #include "game/leech_release.h"
+#include "game/procgen.h"
+#include "game/trap_hazards.h"
 
 // Per-AI scratch layout in entity_t:
 //   ai_data[0] = content enemy id (all AIs)
@@ -101,6 +109,22 @@ u8 enemy_try_step(entity_t *e, i8 dx, i8 dy) BANKED {
         // into a pocket no champion or cardinal projectile could reach,
         // leaving an otherwise-cleared sealed room permanently locked.
         if (!room_player_position_clear(nx, ny)) return 0;
+        // That test lets the hero step onto a pit or live magma (and fall
+        // or burn); a monster never walks onto one (#1415), and one put
+        // there some other way may walk off.
+        // Inline only the cheap half of TRAP_FLOOR_HAZARD_LIVE (bank 2 is
+        // full); the call tests the rest. A boss room pays nothing.
+        if (!procgen_current_room_is_boss
+            && (u8)(trap_pit_count | magma_count)
+            && trap_monster_step_blocked(e, nx, ny))
+            return 0;
+        // A Basilisk's 32x32 body is wider than the coil the hero's rule
+        // tests: knockback pushed its art onto a stage-9 court pillar while
+        // the coil stayed legal (#1197). It takes its drift rule here too.
+        if ((e->ai_data[0] == ENEMY_LEYBEAM
+                || e->ai_data[0] == ENEMY_SUN_BASILISK
+                || e->ai_data[0] == ENEMY_NOX_BASILISK)
+            && !basilisk_body_clear(nx, ny)) return 0;
     } else {
         if (!room_tile_walkable(room_tile_at_px(nx + 1,     ny + 1))
             || !room_tile_walkable(room_tile_at_px(nx + ext_x, ny + 1))
@@ -525,7 +549,13 @@ static void boss_tick(entity_t *e) {
         hexa_boss_tick(e);
         return;
     }
-    if ((e->ai_data[3] & 1) && boss_phase_tick(e)) return;
+    if ((e->ai_data[3] & 1) && boss_phase_tick(e)) {
+        // The phase-change stagger holds the core, not a fist mid-attack: a
+        // frozen sweep or landed fist would keep hurting for 40 frames.
+        if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, 1);
+        else if (e->ai_data[2] == HYDRA_SKIN) hydra_huge_tick(e, 1);
+        return;
+    }
 
     // Ember is a bespoke two-act encounter. Its five physical Kilnbacks,
     // formation windows, metamorphosis, and Cinder Rex attacks own the full
@@ -556,7 +586,16 @@ static void boss_tick(entity_t *e) {
     // The old shared four-shot riftbreak has become nine authored, warned
     // screen-shaping attacks. The banked dispatcher owns its countdown and
     // freezes ordinary movement/volleys until the announced geometry fires.
-    if (colossus_signature_tick(e)) return;
+    {
+        u8 busy = colossus_signature_tick(e);
+        // #1306: the huge Golem's fists keep moving through a signature;
+        // they only hold back a new attack until it has fired.
+        if (e->ai_data[3] & 1) {
+            if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, busy);
+            else if (e->ai_data[2] == HYDRA_SKIN) hydra_huge_tick(e, busy);
+        }
+        if (busy) return;
+    }
 
     boss_motion_tick(e);
 

@@ -43,6 +43,7 @@ Read from main `500b4c87` (after #713).
 | bank 1 120-127 | Hexa limbs (88-127) | `enemy_hexa.c:243` |
 | bank 1 158 | Wolfkin sword frames (144-159) | `wolfkin_sword_art.c:33` |
 | bank 0 200-203 | MAX-art effects: Wolfkin wave, Picsean vortex, `will_maxfx` | `wolfkin_wave.c:72`, `picsean_vortex.c:349`, `will_maxfx.c:777` |
+| bank 0 255, bank 1 255 | Claimed 2026-12-15 by the boss arena's off-screen cue arrows (#1301): down at bank 0, right at bank 1, uploaded on every boss-room entry and resume. The death screen, title, intro and vignettes also write 255, but none of them runs in a boss room | `boss_arena.c` (`boss_arena_cue_tiles_load`), `room_music.c` |
 | both banks 255 | Vignette borrowed BG slot, blanked on vignette exit | `vignette.c:129`, `vignette_data.h:15` |
 
 So no tile is free everywhere.
@@ -76,8 +77,16 @@ shot (Hornet volleys, Oath Arts) cannot strand a shape in bank 0, and a
 Basilisk arriving mid-room turns shots in flight back into capsules.
 `ESHOT_SHAPES` in `enemy_shot_art.h` is the off switch.
 `scripts/test_enemy_shot_shapes.py` checks all nine stages and the
-fallback. Tiles 19-25 (the rest of the Basilisk fire pose) and 26-39 (its
-blast, shared with the Fuse Hurler) stay unused outside those fights.
+fallback. Tiles 19-22 now hold the hero shot shapes and 23-25 the Rime art.
+
+Tiles 26-29 of the blast (shared with the Fuse Hurler) now hold the casters'
+FX art (#1304): the Hex Walker's wave head, its trail, the aim spark and the
+ring bead (`src/render/caster_fx_art.c`, generated from `assets/caster_fx/`).
+Room entry loads them when no Basilisk or blast art is loaded, and
+`bas_art_need` clears `cfx_loaded` when it takes the tiles. Casters fall back
+to the shared tiles 158, 159 and 32 without them.
+`scripts/test_caster_fx_art.py` checks both cases. Tiles 30-39 stay unused
+outside those fights.
 
 ## Reproduce
 

@@ -14,7 +14,7 @@ ROM = ROOT / "rom/working/quintra.gbc"
 NOI = ROM.with_suffix(".noi").read_text()
 SRAM_SIZE = 32 * 1024
 PLAYER_SIZE = 42       # accepted pre-Will player layout
-CURRENT_PLAYER_SIZE = 49
+CURRENT_PLAYER_SIZE = 53   # + max-Will level and XP, + Solmar's byte (#1302)
 CURRENT_RUN_SIZE = 97
 SCREEN_ROOM = 5
 
@@ -110,6 +110,9 @@ def main():
                     break
             assert pb.memory[SCREEN] == SCREEN_ROOM
             assert pb.memory[PL + 48] == expected, (size, charge, level)
+            # Every pre-max-Will record resumes at mastery L1 with no XP.
+            assert pb.memory[PL + 49] == 1, ("maxwill level", size)
+            assert pb.memory[PL + 50] == pb.memory[PL + 51] == 0, ("maxwill xp", size)
             if size == 49:
                 assert 70 <= pb.memory[PL + 42] < 80
             elif charge == 120:
@@ -117,6 +120,38 @@ def main():
         finally:
             pb.stop(save=False)
     print("[sram-compat] PASS legacy Will migration and tiered suspend")
+    # #1302: a 52-byte (pre-Solmar) record resumes as one of the five heroes
+    # with its mastery intact, and the next room entry rewrites it at 53.
+    run = bytearray(CURRENT_RUN_SIZE)
+    run[6] = 0xFF
+    player = bytearray(52)
+    player[:9] = bytes((2, 8, 8, 6, 6, 4, 2, 5, 2))
+    player[24:40] = bytes((0xFF,)) * 16
+    player[44] = 7
+    player[49], player[50] = 2, 9
+    payload = run + player
+    record = b"QS" + bytes((1, len(run), 52)) + payload
+    record += bytes((sum(payload) & 255,))
+    battery = io.BytesIO(record + bytes(SRAM_SIZE - len(record)))
+    pb = PyBoy(str(ROM), window="null", cgb=True, ram_file=battery)
+    try:
+        pb.tick(240)
+        press(pb, "a")
+        for _ in range(360):
+            pb.tick()
+            if pb.memory[SCREEN] == SCREEN_ROOM:
+                break
+        assert pb.memory[SCREEN] == SCREEN_ROOM, "a 52-byte suspend did not resume"
+        assert pb.memory[PL] == 2 and pb.memory[PL + 52] == 0, \
+            ("52-byte resume", pb.memory[PL], pb.memory[PL + 52])
+        assert (pb.memory[PL + 49], pb.memory[PL + 50]) == (2, 9), "mastery lost"
+        for _ in range(180):
+            pb.tick()
+        assert sram_byte(pb, SUSPEND_BANK, 0xA004) == CURRENT_PLAYER_SIZE, \
+            "a 52-byte suspend was not rewritten at the current size"
+    finally:
+        pb.stop(save=False)
+    print("[sram-compat] PASS a 52-byte (pre-Solmar) suspend resumes as its hero")
 
 
 if __name__ == "__main__":

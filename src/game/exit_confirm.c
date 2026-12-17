@@ -13,6 +13,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/exit_confirm.h"
+#include "game/riftwild_mission.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -76,12 +77,21 @@ static u8 destination_stage(void) {
 
 // 1 = hold the hero at this exit this frame; 0 = let the exit commit.
 static u8 confirm(u8 stage, u8 is_portal) {
-    if ((attract_mute & ATTRACT_MUTE_EXIT_SKIP) || stage == 0xFF) return 0;
+    if (stage == 0xFF) return 0;
+    if (attract_mute & ATTRACT_MUTE_EXIT_SKIP) {
+        // The test skip still pays the solve on the visible frame, so PyBoy
+        // runs count the same black frames players see.
+        if (is_portal) riftwild_gate_prepare_law_lock();
+        return 0;
+    }
     if (EXIT_CONFIRM_PHASE() == EXIT_CONFIRM_IDLE) {
         exit_confirm_state = EXIT_CONFIRM_SHOWN | EXIT_CONFIRM_TOUCHED;
         draw_line(PROMPT_ROW_NAME, stage_names[stage]);
         draw_line(PROMPT_ROW_HINT, "A TWICE");
         sfx_play(SFX_TICK);
+        // Solve the next maze while the player reads the prompt (#1147):
+        // the prompt is already on screen, and two A presses come later.
+        if (is_portal) riftwild_gate_prepare_law_lock();
         return 1;
     }
     exit_confirm_state |= EXIT_CONFIRM_TOUCHED;

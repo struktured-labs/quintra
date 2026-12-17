@@ -77,7 +77,6 @@ u8   powerup_copy_hit_ok(void) BANKED;
 // Roulette lock: 1 once the face is awarded (caller may despawn), 0 if
 // the capsule is still spinning or frozen on the winning face.
 u8   powerup_roulette_try_lock(u8 idx) BANKED;
-void powerup_confusion_stars(void) BANKED;
 // Visual-only: bounce is added to the icon's OAM Y; decorate writes
 // the 16x16 bezel, smear overlay, and lock sparkles (bank 1 tiles).
 extern i8 powerup_roulette_bob;

@@ -61,10 +61,11 @@ pub fn make_boss_big() -> Grid {
 /// head as a 4x3 metasprite; the route-following tail is the BG plate set in
 /// `src/render/serpent_body.c`.
 ///
-/// GPT Image 2.6 pass: hand-reduced from a `gpt-image-2.6-sunburst` storm
-/// cobra. Verdant boss OBJ indices: 1 violet rim, 2 magenta hood, 3 yellow
-/// lightning. Lightning bolts run down both flares, an arrow crest tops the
-/// hood, and the slanted eyes sit under a heavy brow.
+/// #1467 Briar Crown: the head is a rose-bud crown, shut (SERPENT_HEAD) and
+/// in bloom (SERPENT_JAW, bank-1 128..139), from the boss lane's
+/// sprite-eval pipeline (`gpt-image-2.6-sunburst`, Claude judge; winners in
+/// quintra-artifacts/boss-lane/art/briar). Verdant boss OBJ indices: 1
+/// violet outline, 2 magenta petals, 3 yellow eyes, fangs and the heart.
 fn stamp(g: &mut Grid, ox: usize, oy: usize, art: &[&str]) {
     for (y, row) in art.iter().enumerate() {
         for (x, pixel) in row.bytes().enumerate() {
@@ -74,57 +75,57 @@ fn stamp(g: &mut Grid, ox: usize, oy: usize, art: &[&str]) {
 }
 
 const SERPENT_HEAD: [&str; 24] = [
-    "..............1111..............",
-    ".........11121333312111.........",
-    ".......122222333333222221.......",
-    "...11112223222333322232221111...",
-    ".113321222233223322332222123311.",
-    "12233321222223233232222212333221",
-    "12223332111122333322111123332221",
-    "12222333122211233211222133322221",
-    "12333333312222222222221333333321",
-    "11233311111112222221111111333211",
-    ".122333133311222222113331333221.",
-    "..1223331133122222213311333221..",
-    "...12233311122222222111333221...",
-    "....122231222222222222132221....",
-    ".....1222312212222122132221.....",
-    ".......122112222222211221.......",
-    "........1211111111111121........",
-    "..........122222222221..........",
-    "...........1222222221...........",
-    "............12211221............",
-    ".............113311.............",
-    "...............33...............",
-    "..............3..3..............",
-    ".............3....3.............",
+    "................1...............",
+    "..........11...121...11.........",
+    "......1..1221.12221.1221..1.....",
+    ".....121.122211222112221.121....",
+    "....1222122221122211222212221...",
+    "....1222122221122211222212221...",
+    "....1222111112212122111112221...",
+    ".....12222222221112222222221....",
+    "......122221122222221122221.....",
+    "......112211112222211112211.....",
+    ".....12212133112221133121221....",
+    ".....12222133111211133122221....",
+    ".....12222211121212111222221....",
+    "....1222222222221222222222221...",
+    "...112222222222212222222222211..",
+    "..13322222222222122222222222331.",
+    "...112222222222212222222222211..",
+    ".....12222222222122222222221....",
+    ".....12222222222122222222221....",
+    "......122222222212222222221.....",
+    ".......1222222221222222221......",
+    "........11222222122222211.......",
+    "..........1222221222221.........",
+    "...........11111.11111..........",
 ];
 
 const SERPENT_JAW: [&str; 24] = [
-    "..............1111..............",
-    ".........11121333312111.........",
-    ".......122222333333222221.......",
-    "...11112223222333322232221111...",
-    ".113321222233223322332222123311.",
-    "12233321222223233232222212333221",
-    "12223332111122333322111123332221",
-    "12222333122211233211222133322221",
-    "12333333312222222222221333333321",
-    "11233311111112222221111111333211",
-    ".122333133311222222113331333221.",
-    "..1223331133122222213311333221..",
-    "...12233311122222222111333221...",
-    "....122231122222222221132221....",
-    ".....1221111111111111111221.....",
-    "......12211311111111311221......",
-    ".......121131111111131121.......",
-    "........1213111111113121........",
-    ".........12111111111121.........",
-    "..........121111111121..........",
-    "...........1221331221...........",
-    "............12333321............",
-    ".............123321.............",
-    "..............1331..............",
+    "..........11..111..11...........",
+    ".......1.1221122211221.1........",
+    "......1211222122212221121.......",
+    ".....122122221222122221221......",
+    ".....122111112121211111221......",
+    "......1222222211122222221.......",
+    ".......12223322222332221........",
+    "......1112233122213322111.......",
+    ".....122222222222222222221......",
+    "....11222111222122211122211.....",
+    "...1332212222121212222122331....",
+    "....11212221121112112221211.....",
+    "....11112212233333221221111.....",
+    "...1222121211333331121212221....",
+    "..122222212133333331212222221...",
+    "..122221112333333333211122221...",
+    "...1221222113333333112221221....",
+    "....12212221333333312221221.....",
+    ".....122222213333312222221......",
+    ".....122122222111222221221......",
+    "......1122211122211122211.......",
+    ".......12222122222122221........",
+    ".......12222222222222221........",
+    "........111111111111111.........",
 ];
 
 fn serpent_tail_frames(g: &mut Grid) {
@@ -149,8 +150,8 @@ fn boss_serpent() -> Grid {
     g
 }
 
-/// The same hood with the jaws gaping: two long fangs over a dark throat.
-/// Rows 24..31 stay the tail frames.
+/// The same crown in bloom: petals folded back round a glowing heart, its
+/// weak point. Rows 24..31 stay the tail frames.
 pub fn serpent_jaw() -> Grid {
     let mut g = blank();
     stamp(&mut g, 0, 0, &SERPENT_JAW);
@@ -559,17 +560,51 @@ pub const REAPER_WISP: [&str; 32] = [
     "................2...............",
 ];
 
-/// Idle sway: rows 24..31 of every standing pose with the hem blown one
-/// pixel aside and the tatter lengths swapped.
-pub const REAPER_HEM_SWAY: [&str; 8] = [
-    "......21111222211111111112......",
-    ".....2111112222111111111112.....",
-    "......2111112222111111111112....",
-    "......2121112122111211111212....",
-    "......2121112122111211111212....",
-    ".....211211121221112111112112...",
-    ".......121........121...121.....",
-    ".......121........121...........",
+/// The tall Duskharrow's body (#1306), 32x40: the sprite-eval pipeline's
+/// pick (gpt-image-2.6-sunburst, Claude judges, cute appeal weighted 3x),
+/// quantized to the Shadow Keep boss palette. No scythe and no arms: the
+/// standing poses draw those over it (`reaper_scythe`).
+pub const REAPER_TALL_ART: [&str; 40] = [
+    "...............222..............",
+    "..............21112.............",
+    ".............2111112............",
+    "............211111112...........",
+    "...........21111111112..........",
+    "..........2111122211112.........",
+    ".........211122333221112........",
+    "........21122333333322112.......",
+    "........21122333333322112.......",
+    ".......2111232233322321112......",
+    ".......2112332233322332112......",
+    ".......2112333333333332112......",
+    ".......2111233322233321112......",
+    ".......2111223333333221112......",
+    "........21112223332221112.......",
+    ".........221112232211122........",
+    ".........211112222211112........",
+    "........21111111211111112.......",
+    ".......2111111112111111112......",
+    ".......2111111112111111112......",
+    ".......2111111112111111112......",
+    ".......2111111112111111112......",
+    ".......2111111112111111112......",
+    "......211111111121111111112.....",
+    "......211111111121111111112.....",
+    "......211111111121111111112.....",
+    ".....21111111111211111111112....",
+    ".....21111111111211111111112....",
+    ".....21111111111211111111112....",
+    ".....21111111111211111111112....",
+    "....2111111111112111111111112...",
+    "....2111111111112111111111112...",
+    "....2111111111112111111111112...",
+    "....2111111111112111111111112...",
+    "....2111111111112111111111112...",
+    "....2111122111112111112211112...",
+    ".....2112.211122.221112.2112....",
+    ".....2112..2112...2112..2112....",
+    "......212..2112...2112..212.....",
+    ".......2....22.....22....2......",
 ];
 
 /// Number of whole-body Reaper frames `reaper_pose` can return.
@@ -581,9 +616,25 @@ fn ascii_grid(art: &[&str]) -> Grid {
         .collect()
 }
 
-/// The swayed hem as a 32x8 strip (four tiles).
-pub fn reaper_hem_sway() -> Grid {
-    ascii_grid(&REAPER_HEM_SWAY)
+/// Rows of the tall Duskharrow (#1306): 32x40, five tile rows. Six (48)
+/// drew 24 OBJ and left the fight's shots too few slots: 14.5% of hostile
+/// shot-frames went undrawn against 0% at 32x32.
+pub const REAPER_TALL_H: usize = 40;
+
+/// The tall Duskharrow (#1306) from a 32x32 frame: the hood and crescent
+/// (rows 0..11) as drawn, the robe (rows 12..23) lengthened by
+/// `REAPER_TALL_H - 32` rows, and the hem (rows 24..31) as the bottom tile
+/// row, so the sway strip still joins it. The head stays over the entity's
+/// hitbox; the robe hangs lower than the 32x32 body did.
+pub fn reaper_tall(g: &Grid) -> Grid {
+    let robe = REAPER_TALL_H - 20;
+    (0..REAPER_TALL_H)
+        .map(|r| match r {
+            0..=11 => g[r].clone(),
+            _ if r < 12 + robe => g[12 + (r - 12) * 12 / robe].clone(),
+            _ => g[r + 32 - REAPER_TALL_H].clone(),
+        })
+        .collect()
 }
 
 /// Pose 0 rests the scythe on the shoulder. Pose 1 lifts the crescent.
@@ -615,32 +666,75 @@ pub fn reaper_pose(pose: u8) -> Grid {
         span(&mut g, y, 18, 19, 1, 1);
     }
     paint(&mut g, 1, &[(10,15),(10,16),(12,14),(12,17)]);
+    reaper_scythe(&mut g, pose);
+    g
+}
+
+/// The scythe and link arm of standing poses 0..2, drawn over a body.
+fn reaper_scythe(g: &mut Grid, pose: u8) {
     match pose {
         1 => {
-            reaper_haft(&mut g, 4, 22, 20, 22);
-            reaper_crescent(&mut g, &[
+            reaper_haft(g, 4, 22, 20, 22);
+            reaper_crescent(g, &[
                 (1, 10, 22), (2, 9, 12), (2, 20, 23), (3, 10, 11), (3, 21, 22), (4, 11, 18),
             ]);
         }
         2 => {
-            reaper_haft(&mut g, 16, 4, 16, 12);
-            reaper_haft(&mut g, 15, 18, 15, 26);
-            reaper_crescent(&mut g, &[
+            reaper_haft(g, 16, 4, 16, 12);
+            reaper_haft(g, 15, 18, 15, 26);
+            reaper_crescent(g, &[
                 (11, 26, 31), (12, 25, 27), (12, 30, 31), (13, 26, 26), (13, 31, 31), (14, 28, 31),
             ]);
             for x in 6..11 { g[17][x] = 3; }
         }
         _ => {
             // Haft stays on the cloak's right edge so the blade does not
-            // cross the eyes. It stops at row 23: rows 24..31 are the hem
-            // every standing pose shares with the sway frame.
-            reaper_haft(&mut g, 6, 26, 23, 26);
-            reaper_crescent(&mut g, &[
+            // cross the eyes. It stops at row 23, above the hem every
+            // standing pose shares with the sway frame (rows 24..31 of the
+            // 32x32 body, rows 32..39 of the tall one).
+            reaper_haft(g, 6, 26, 23, 26);
+            reaper_crescent(g, &[
                 (2, 20, 30), (3, 19, 22), (3, 28, 31), (4, 20, 21), (4, 29, 30),
             ]);
         }
     }
+}
+
+/// A standing or narrow pose of the tall Duskharrow (#1306), 32x40.
+/// Poses 0..2 are the generated body with the scythe drawn over it; the
+/// cast (3) sweeps the cast frame's blade across it. All four keep the
+/// body's bottom tile row, which the idle sway swaps. The fold (4) and the
+/// wisp (5) are the hand-drawn frames, stretched.
+pub fn reaper_tall_pose(pose: u8) -> Grid {
+    match pose {
+        4 | 5 => return reaper_tall(&reaper_pose(pose)),
+        _ => {}
+    }
+    let mut g = ascii_grid(&REAPER_TALL_ART);
+    match pose {
+        3 => {
+            let cast = ascii_grid(&REAPER_CAST);
+            for y in 11..22 {
+                for x in 0..32 {
+                    if cast[y][x] == 3 { g[y][x] = 3; }
+                }
+            }
+        }
+        _ => reaper_scythe(&mut g, pose),
+    }
     g
+}
+
+/// The tall body's idle sway: its bottom tile row with the lower six rows
+/// blown one pixel aside.
+pub fn reaper_tall_hem_sway() -> Grid {
+    let base = ascii_grid(&REAPER_TALL_ART);
+    base[REAPER_TALL_H - 8..].iter().enumerate()
+        .map(|(i, row)| match i < 2 {
+            true => row.clone(),
+            false => std::iter::once(0).chain(row[..31].iter().copied()).collect(),
+        })
+        .collect()
 }
 
 /// Stage 6 — Golem: separated limbs, temple crown, and a sun-heart.

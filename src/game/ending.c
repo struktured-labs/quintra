@@ -56,8 +56,11 @@
 #define HIDE_Y 0xF0      // screen y that is below the visible area
 
 // Arc where the champions stop (top-left of each 16x16), and the regroup line.
+// #1225: the outer pair stands at 104 (bottom line 119, just above the text
+// on row 15), below any line a drawn sun row reaches (see SUN_ROW_CUT), so a
+// sun row shares a line with at most the centre and inner three: 6 + 3 OBJs.
 static const u8 champ_x[5]  = { 20, 46, 72, 98, 124 };
-static const u8 champ_y[5]  = { 100, 96, 92, 96, 100 };
+static const u8 champ_y[5]  = { 104, 96, 92, 96, 104 };
 static const u8 line_x[5]   = { 40, 56, 72, 88, 104 };
 static const u8 walk_in[5]  = { 20, 10, 0, 10, 20 };
 #define LINE_Y 100
@@ -70,6 +73,14 @@ static const u8 walk_in[5]  = { 20, 10, 0, 10, 20 };
 #define SUN_HIGH_Y 60
 #define SUN_CX 76
 #define SUN_CY 68
+// A sun row whose top is below this line is not drawn: under the sun the
+// hill's outline and fill (BG colours 1-3, lines 99-111) cover it, and the
+// ground below (colour 0) would show it under the hill (#1225).
+#define SUN_ROW_CUT 96
+// The outer pair joins the dawn hop on a hop-cycle start once the sun's
+// bottom row has cleared their hop (sun y 74, bottom line 97; a hop lifts
+// their top to 98 at most).
+#define OUTER_HOP_FROM 704
 
 // sin(2*pi*i/32) * 64.
 static const i8 sin32[32] = {
@@ -121,8 +132,11 @@ static void spark_at(u8 id, i16 x, i16 y, u8 pose) {
 
 static void sun_at(i16 y) {
     u8 t;
-    for (t = 0; t < 9; ++t)
-        obj_at((u8)(OAM_SUN + t), (i16)(SUN_X + (t % 3) * 8), (i16)(y + (t / 3) * 8));
+    for (t = 0; t < 9; ++t) {
+        i16 ty = (i16)(y + (t / 3) * 8);
+        if (ty > SUN_ROW_CUT) move_sprite((u8)(OAM_SUN + t), 0, 0);
+        else obj_at((u8)(OAM_SUN + t), (i16)(SUN_X + (t % 3) * 8), ty);
+    }
 }
 
 static void park_all(void) {
@@ -173,6 +187,16 @@ static void text_row(u8 row, const char *s) {
             if (c >= 'A' && c <= 'Z') buf[x] = (u8)(11 + (c - 'A'));
             else if (c >= '0' && c <= '9') buf[x] = (u8)(1 + (c - '0'));
         }
+    }
+    // #1182: write while the LCD is away from this row. ending_step's
+    // palette ramp can push the write out of VBlank, and a write while the
+    // LCD draws these lines showed half the old line and half the new one
+    // for a frame at every beat. A row is 8 lines and the write takes about
+    // 2, so wait out the 8 lines above it and the row itself. Not with the
+    // LCD off: ending_start draws its rows then, and LY reads 0.
+    if (LCDC_REG & LCDCF_ON) {
+        u8 top = (u8)(row << 3);
+        while ((u8)(LY_REG - (u8)(top - 8u)) < 16u) {}
     }
     set_bkg_tiles(0, row, 20, 1, buf);
 }
@@ -282,7 +306,8 @@ static void void_frame(u16 f) {
                 }
             }
         } else if (f < 810) {
-            y = (i16)(y - hop[(u8)((u8)f + (u8)(i * 16)) & 31]);
+            if (f >= OUTER_HOP_FROM || (i != 0 && i != 4))
+                y = (i16)(y - hop[(u8)((u8)f + (u8)(i * 16)) & 31]);
         } else {
             u16 t = f - 810;
             if (t > 64) t = 64;
