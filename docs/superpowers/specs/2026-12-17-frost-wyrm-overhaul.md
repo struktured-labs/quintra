@@ -1,0 +1,221 @@
+# The Frost Wyrm: the stage-4 Colossus, rebuilt (#1505)
+
+Status: **design**. Parent #1444. Related: #1443 (tile bodies after defeat),
+#579 (arena-door CONTINUE), #1481 (the ranged-hero spread), #1095 / #1030
+(the Frost Vault's per-hero shares).
+
+The stage-4 Colossus (Frost Vault) is **Rimeweaver**, in code still the
+"Frost Spider": a 48x32 OBJ sprite on the generic boss path. It blinks
+next to the hero every 92 ticks, fires 4-shot webs, summons Hornets, and
+has one signature, the Web Crucifix. It has no module, no arena of its own,
+no wreck, and no frost in the fight.
+
+This overhaul replaces it with **the Frost Wyrm**: a great ice serpent
+coiled in the vault, its head and coil drawn in BG tiles. The card keeps
+the stage's name (RIMEWEAVER), and its epithet becomes "THE FROST WYRM".
+
+As with the Kiln King, every act has **a close route and a ranged route**
+from day one, and the pilots' view of both is part of the build (§11).
+
+---
+
+## 1. The bar
+
+Duskharrow's lessons are in the Harkstone doc (§1). This design leans on:
+
+- **Every picture is a timer.** The wyrm's head poses (sway, rear, inhale,
+  bite, stuck, submerged) are each one countdown in the fight.
+- **The gimmick turns the player's verb.** The frost breath freezes the
+  floor; but a shot down its throat *while it inhales* chokes the breath
+  back into it.
+- **One special projectile:** the icicle (§4), dodge-only, marked by its
+  shadow.
+- **Phase changes are events:** a freeze, shots cleared, a voice cue.
+
+From the Kiln King:
+- Give the ranged heroes their own window, not a share of the melee one.
+- A window that opens far from the hero needs about 3 s.
+- Pool-style floor marks rebuild the floor from `room_floor_cell`, never
+  from a VRAM copy (the stack is at its floor).
+
+## 2. Today's fight, and what stays
+
+Today (survey, main b30c7bfb5):
+- `procgen.c` skin 3, HP share 75 (112 HP), hitbox 0xDD.
+- `enemy_boss_motion.c` case 3: the 92-tick blink.
+- `enemy_boss_volley.c`: alternating 4-shot webs.
+- `boss_phase.c` `summon()`: Hornets.
+- `colossus_signature.c`: the Web Crucifix at ½ and ¼.
+- `large_boss.c`: the 6x4 OBJ spider and its pose toggle.
+- `fight_relief.c`: hit share 60; Picsean 85, Corvin 95, Vespine 85.
+
+What stays:
+- The 28-tile wide arena and the arena-door CONTINUE save.
+- The card name RIMEWEAVER, and Boss Rush slot 4.
+- The Frost Vault's hero cuts (Picsean, Corvin, Vespine) as a starting
+  point. They are retuned in playtest.
+
+What goes:
+- The blink, the webs, the Hornet summons and the Web Crucifix (the
+  wyrm opts out of the signature and of `area_tick`, as Briar does).
+- The OBJ spider art; `large_boss.c` stops drawing skin 3.
+
+## 3. The Frost Wyrm
+
+- **Body:** 80x48 px of BG tiles (10x6) on the arena's north half: a head
+  (32x32) on a neck, with the coil behind it. Bank-1 tiles, palettes 5 and
+  6, uploaded per fight like the kiln's.
+- **The head moves; the coil does not.** The head sits on one of three
+  posts along the coil's front (west, centre, east). It moves between
+  them, and reaches south by its neck (a bite), always in whole tiles.
+- **Weak points:** the **head**, and only while it is stuck or choking.
+  The coil is armour (shots clink, as on the kiln).
+- **Contact:** the head burns cold (one half-heart, then a push out, as
+  the kiln does). The coil is a wall.
+- **Anchor:** the Colossus entity sits on the head; it is targetable
+  (`EF_ON_SCREEN`) only while the head is open.
+
+## 4. Acts
+
+### Act I: the vault wakes (full to ¾)
+- **Sway:** the head moves post to post (a 16-tick lean tell).
+- **Icicle rain:** 3–5 shadows mark the floor, then icicles land
+  (40-tick warning, 60 on Easy). An icicle is dodge-only.
+- **Bite:** the head rears (a 24-tick tell: it pulls up a row and its eyes
+  flash), then strikes south by 2–4 tiles toward the hero's column.
+  - A bite that misses buries its fangs in the ice: the head is **stuck**
+    for 90 ticks (135 on Easy). This is the **close route**.
+
+### Act II: frost breath (¾ to ½)
+- **Inhale:** the head rears and glows; its throat opens for 72 ticks
+  (108 on Easy). Frost particles stream toward it, which is the tell.
+  - A shot into the open throat **chokes** it: the breath fizzles, the
+    head slumps for 72 ticks, and the whole head is open. This is the
+    **ranged route**. The throat sits at the head's front, so it is
+    reachable from anywhere in the head's column, near or far.
+- **Breath:** an unchoked inhale ends in a cone of frost down the head's
+  column, 3 tiles wide.
+  - The breath leaves **rime patches** on the floor (24x24 pools, the Ember
+    pools' system): stepping on one inflicts SLOW (the existing
+    QSTATUS_SLOW, 28 ticks), not damage. They last 6 s.
+- Bites and icicles continue.
+
+### Act III: whiteout (½ to ¼): the visual-stunner moment
+- The vault goes white: the BG palettes fade to a blizzard, and the wyrm
+  **submerges**. Its head and coil vanish under the ice (the floor redraws
+  over them) and only its **two eyes** show, gliding under the floor as a
+  pair of sprites.
+- **Surfacing bite:** a crack line runs across the ice toward the hero
+  (40-tick tell), then the head bursts up there and bites. It stays up,
+  stuck, for 72 ticks.
+  - Close route: hit the head while it is stuck.
+  - Ranged route: shoot the **eyes** while they glide. Three eye hits
+    force it to surface early, stunned (72 ticks, the head open).
+- Icicles keep falling; breath pauses.
+- The act ends when its HP crosses ¼: the wyrm rises back into its coil.
+  The palette restores in a 32-frame thaw.
+
+### Act IV: the thaw (¼ to 0)
+- The **cracked** set: the coil splits, meltwater shows through.
+- Everything from Acts I and II, faster: breath every other cycle, a bite
+  every cycle, icicles in pairs. No Easy breath.
+- **Shatter-bite:** a bite that misses cracks the floor around the fangs
+  (a ring of rime patches) as well as sticking.
+
+## 5. Ways to win
+
+1. **Close (Wolfkin, Sauran):** bait a bite, step aside, punish the stuck
+   head. Rime patches slow a close hero who stays in the breath's column.
+2. **Ranged (Corvin, Picsean, Vespine):** stand in the head's column at
+   range and choke every inhale. In the whiteout, shoot the gliding eyes.
+3. **Caster (all):** magic and Will reach the head only while it is open.
+   Spells on the coil clink like shots.
+
+Every armour hole is checked on every direct-hit path (Harkstone's lesson):
+the shot pipeline, `magic.c` hit_body, the Picsean vortex, Will MAX FX,
+the hookshot, status DoT, splash shots.
+
+## 6. Telegraphs
+
+| attack | tell | length (Easy) |
+|---|---|---|
+| sway | head leans | 16 |
+| icicle | floor shadow | 40 (60) |
+| bite | head rears, eyes flash | 24 (36) |
+| inhale | throat glows, frost streams in | 72 (108) |
+| breath | the cone row flashes | 16 |
+| surfacing bite | crack line | 40 (60) |
+
+No attack is unavoidable. A bite never reaches the bottom 4 rows. Icicles
+never land within 16 px of every free tile at once.
+
+## 7. The visual-stunner moment
+
+Act III's whiteout. The palette fades to white, the coil sinks out of
+sight a row at a time, and the screen is empty ice with two eyes moving
+under it. It is the only time a Colossus leaves the screen.
+
+## 8. The body: BG tiles
+
+- 10x6 cells, drawn straight to VRAM (never into `room_tilemap`), as the
+  kiln is. Transparent cells show `room_floor_cell`.
+- Head poses are tile swaps inside the head's 4x4 block: idle, rear,
+  inhale, bite, stuck, choke.
+- The neck reaches south by stamping 2x1 neck cells under the head. When
+  it retracts, those cells take the floor back from `room_floor_cell`.
+- The submerge (Act III) redraws the body's cells as floor a row at a time.
+- WRAM: under 64 bytes of state. No floor copies.
+- Bank: a new `src/game/frost_wyrm.c` in bank 53 (the Kiln has 52).
+
+## 9. The wreck
+
+The wyrm freezes solid and shatters: the coil becomes a broken ring of ice
+blocks with the head lying on its side, cracked, eyes dark. It is its own
+tile set (not a palette swap, not cleared to floor). It survives the Pack
+and a room redraw. It is cleared when a new live fight starts (the Kiln's
+review fix).
+
+## 10. HP, soak and Easy
+
+- **HP:** today 112 (75% of 150). Target set in playtest, expected 120–160:
+  its windows are rationed like the Kiln's.
+- **Soak:** stage index 3's share starts at 60, tuned per hero.
+- **Easy:** 30% of the HP, applied at spawn (the Harkstone and Kiln
+  precedent: the mGBA pilot crosses this fight). All tells 1.5× longer,
+  no Act IV breath.
+- **Boss Rush** keeps its own scaling (80%).
+
+## 11. The bot, and playtest
+
+- PyBoy pilot (`quintra_pyboy_env.py` observe): expose `wyrm_open` (head
+  open), the head's post and column, the throat (inhale), and the eyes'
+  position in the whiteout. Precedent: `kiln_target`.
+- Lua bot: dodge the head's column during the breath; shoot the throat
+  from range during the inhale; treat the coil as a wall.
+- Targets: 0–10% average-tier first-try wins; one winning attempt 3–8
+  min showing all four acts; no unavoidable damage.
+- Gates: the mGBA contracts, Easy included.
+
+## 12. Art (budget $2.50–3.50, GPT Image 2 only, no Gemini)
+
+- The sprite-eval pipeline with gpt-image-2.6-sunburst: one sheet for the
+  standing wyrm (head poses on the coil), one for the cracked set and
+  wreck.
+- Cute over accurate: a round-headed ice wyrm with big eyes, icy blue and
+  white, a deep-blue throat glow.
+- Quantised to 2 CGB palettes of 4 colours by `gen_*_tiles.py`, as the
+  Kiln's were.
+- Stop and ask grokbot before passing $4.
+
+## 13. Build order
+
+1. Module skeleton: spawn, reset, tick, fall, repaint, opt out of the
+   signature and of `area_tick`; join FOUR_ACTS. The OBJ spider no longer
+   draws.
+2. Art and the tile generator.
+3. Body drawing, head posts, bite and stuck, contact.
+4. Armour on every hit path; the throat choke.
+5. Acts II–IV: breath and rime patches, whiteout, thaw.
+6. Wreck.
+7. Pilots, tests (`test_frost_wyrm.py`), retired spider tests re-pinned.
+8. Balance (PyBoy, rbm-train-2), contracts, review, PR.
