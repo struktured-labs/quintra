@@ -34,6 +34,13 @@ DC_HZ = 20.0            # high-pass before any level: the console's output capac
 SECTION_COS = 0.50      # rule (c): console chroma change vs take's, at each take section start
 SECTION_HALF = 2        # bars each side of a section start
 DRUM_TOL = 0.050
+LEAD_TOL_MIN = 0.050    # a lead onset's window is max(1 row, 50 ms), as CHORD_WINDOW and drums (#1565, grokbot)
+
+
+def lead_tol(grid: Grid) -> float:
+    """One row, but never under 50 ms: above 150 BPM a 32nd row is shorter
+    than the grid's rounding plus a frame of console timing."""
+    return max(grid.row_sec, LEAD_TOL_MIN)
 APEX_BARS = 8
 # Kit pieces -> the class a take onset is scored against.
 PIECE_CLASS = {
@@ -92,6 +99,7 @@ class Verdict:
     bass_agg: float = 1.0                       # reported, not gated
     heard: list[float] = field(default_factory=list)
     heard_r: float = 0.0                        # gated at HEARD_R (#1557)
+    lead_skyline: float | None = None           # #1528's onset-skyline lead, reported (#1565)
 
     @property
     def passed(self) -> bool:
@@ -254,7 +262,7 @@ def gate(name: str, grid: Grid, ref: dict, out: dict, take: Path,
     end = grid.t0 + bars * grid.bar_sec
     lead_ref = [(t, m) for t, m in ref["lead"] if grid.t0 - grid.row_sec / 2 <= t < end]
     drum_ref = [(t, c) for t, c in ref["drums"] if grid.t0 - DRUM_TOL <= t < end]
-    hits = match_lead(lead_ref, sorted(out["lead"]), grid.row_sec, fold_ok)
+    hits = match_lead(lead_ref, sorted(out["lead"]), lead_tol(grid), fold_ok)
     out_drums = sorted((t, p) for t, p in out["drums"] if t < end)
     pairs = match_drums(drum_ref, out_drums)
     t0 = grid.t0 if take_t0 is None else take_t0
@@ -361,6 +369,10 @@ def gate(name: str, grid: Grid, ref: dict, out: dict, take: Path,
     v.heard = [float(x) for x in heard]
     v.heard_r = heard_r
     v.bass_agg = sum(bass_hits) / len(bass_hits) if bass_hits else 1.0
+    if "lead_skyline" in ref:
+        sky = [(t, m) for t, m in ref["lead_skyline"] if grid.t0 - grid.row_sec / 2 <= t < end]
+        sky_hits = match_lead(sky, sorted(out["lead"]), lead_tol(grid), fold_ok)
+        v.lead_skyline = sum(sky_hits) / len(sky_hits) if sky_hits else 1.0
     return v
 
 

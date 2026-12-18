@@ -2,20 +2,21 @@
  "slug": "sun_golem",
  "passed": true,
  "failures": [],
- "lead": 0.9961,
+ "lead": 1.0,
  "drum_f1": 0.9985,
  "drum_class": 1.0,
  "length_ratio": 1.0092,
- "loudness_r": 0.3928,
- "bass_reported": 0.8938,
- "heard_r": 0.8308,
+ "loudness_r": 0.4295,
+ "bass_reported": 0.6144,
+ "heard_r": 0.8201,
+ "lead_skyline_reported": 0.5564,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
   "lead": 0,
-  "drum": 2
+  "drum": 1
  },
  "lead_merged": 1290,
  "chord_window": 0.05,
@@ -31,27 +32,27 @@
  "sections": [
   [
    15,
-   0.864
-  ],
-  [
-   26,
    0.89
   ],
   [
+   26,
+   0.908
+  ],
+  [
    44,
-   0.891
+   0.754
   ],
   [
    50,
-   0.682
+   0.958
   ],
   [
    55,
-   0.841
+   0.869
   ],
   [
    83,
-   0.786
+   0.871
   ]
  ],
  "seconds": 139.73462677001953,
