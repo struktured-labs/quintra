@@ -17,6 +17,7 @@
 #include "render/text.h"
 #include "render/tiles.h"
 #include "content.h"
+#include "game/harkstone.h"
 
 static const char *const oath_names[OATH_ART_COUNT] = {
     "SHARD WAKE", "ROOT CALL", "CINDERSTEP", "STILL WAVE",
@@ -185,6 +186,7 @@ static u8 miasma(void) {
         u8 loss;
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY || e->hp <= 1)
             continue;
+        if (harkstone_shut(i)) continue;    // #1468: the shut stone's armour
         loss = (u8)(e->hp >> 3);
         if (!loss) loss = 1;
         if (loss > 6) loss = 6;
@@ -252,6 +254,7 @@ static u8 red_harvest(void) {
         entity_t *e = &entities[i];
         if (!(e->flags & EF_ACTIVE) || e->type != ENT_ENEMY || e->hp <= 1)
             continue;
+        if (harkstone_shut(i)) continue;    // #1468: the shut stone's armour
         e->hp--;
         e->ai_data[7] = 8;
         drained++;

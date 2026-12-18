@@ -13,6 +13,7 @@
 #include "game/cinder_big.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/town_layout.h"
 #include "render/tiles.h"
 #include "render/gate_boulder.h"
 #include "game/golem_huge.h"
@@ -96,7 +97,7 @@ static void present_labels(void) {
     }
     if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
         hold_static_sign();
-        tiles_draw_area_label((u8)(2 + run_state.world_return_screen));
+        town_draw_area_label();   // #1533, #1534
         return;
     }
     directive = arrival_directive();

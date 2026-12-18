@@ -35,6 +35,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   bytes   0..63   intro.c fade buffer (in_cur)
 //   bytes   0..63   also spawn_reachable_enemy's enemy origins, inside one
 //                   call after the flood (#1192)
+//   bytes   0..23   also a huge boss wreck's box row, tiles and attrs
+//                   (boss_wreck.c, #1443): written and read inside one
+//                   stamp or slump call, which never floods
 //   bytes  64..183  class select palette rows (cs_row_names, cs_row_stats)
 //   bytes 184..194  dungeon Compass view and scroll state (map_frame.h)
 //   byte   195      class select selected-name length (#282 freed its byte)
@@ -126,6 +129,14 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   of the arena's part body (668), so only the Riftwild fit
 //                   maps (inside procgen) ever write it, and the swell tick
 //                   drops it in the Riftwild
+//   bytes 364..518  also the trap placers' floor map (trap_hazards.h,
+//                   #1499): trap_floor_bits 364..487, trap_floor_row_built
+//                   488..518. A cache rebuilt from the tiles on every use,
+//                   live only inside stage_event_prepare_room, a room build
+//                   step that runs after procgen (so after the fit maps) and
+//                   reaches no flood, reward snap, shot sweep, Law Lock
+//                   generator or vignette; writes outside it are gated by
+//                   trap_floor_bits_live (WRAM), which it leaves at 0
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood
@@ -174,5 +185,7 @@ extern u16 reach_queue[];
 #define SCRATCH_KITE        ((u8 *)reach_queue + 608)
 #define SCRATCH_GOLEM       ((u8 *)reach_queue + 646)
 #define SCRATCH_VIGNETTE    ((u8 *)reach_queue + 364)
+#define SCRATCH_WRECK_ROWS  ((u8 *)reach_queue)
+// SCRATCH_TRAP_FLOOR: trap_hazards.h's TRAP_FLOOR_BITS_OFS / _BUILT_OFS.
 
 #endif

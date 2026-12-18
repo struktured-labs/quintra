@@ -36,6 +36,11 @@ MUSIC_FORM_STEP = addr("_music_form_step")
 MUSIC_PATTERN_ROW = addr("_music_pattern_row")
 MUSIC_MOTIF = addr("_music_motif")
 PROC_BOSS = addr("_procgen_current_room_is_boss")
+MUSIC_LAYERS = addr("_music_layers")
+SONG_ROW = addr("_music_song_row")
+SONG_COUNT = addr("_music_song_count")
+SONG_Q12 = addr("_music_song_row_q12")
+LAYER_SONG = 0x08  # music_song.h: a converted take plays whole (#1528)
 
 
 def put16(pb, address, value):
@@ -312,6 +317,8 @@ def live_form_frame_count(stage, boss, tempo):
                 if not bodies or pb.memory[bodies[0] + 23]:
                     break
                 tick_alive()
+        if pb.memory[MUSIC_LAYERS] & LAYER_SONG:
+            return live_song_frame_count(pb, tick_alive)
         pb.memory[MUSIC_FORM_STEP] = 0
         pb.memory[MUSIC_PATTERN_ROW] = 0
         pb.memory[MUSIC_ROW] = 0
@@ -342,6 +349,37 @@ def live_form_frame_count(stage, boss, tempo):
         f"{'boss' if boss else 'stage'} {stage} music drifted to "
         f"{frames} VBlanks; expected {expected}"
     )
+    return frames
+
+
+def live_song_frame_count(pb, tick_alive):
+    """A converted take (song mode, #1528) has no form: time one whole pass,
+    from the next row round to that row again, in live VBlanks against the
+    song's own 4.12 tempo."""
+    def r16(a):
+        return pb.memory[a] | pb.memory[a + 1] << 8
+    rows, q12 = r16(SONG_COUNT), r16(SONG_Q12)
+    start = (r16(SONG_ROW) + 1) % rows
+    for _ in range(60):
+        tick_alive()
+        if r16(SONG_ROW) == start:
+            break
+    else:
+        raise AssertionError(f"song never reached row {start}")
+    frames, left = 1, False
+    for _ in range(60 * 200):
+        tick_alive()
+        row = r16(SONG_ROW)
+        if row != start:
+            left = True
+        elif left:
+            break
+        frames += 1
+    else:
+        raise AssertionError("song never wrapped")
+    expected = rows * q12 / 4096
+    assert abs(frames - expected) <= 12, (
+        f"song drifted to {frames} VBlanks; expected {expected:.0f} ({rows} rows)")
     return frames
 
 
