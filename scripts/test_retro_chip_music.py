@@ -57,6 +57,18 @@ def voice_checks() -> None:
     check([n.midi for n in counter] == [64, 62, 65],
           f"counter follows the nearest inner voice {[n.midi for n in counter]}")
     check(lead[0].length == 2, f"a lead note holds to the next onset ({lead[0].length})")
+    # Void Lord bar 7 (#1528): after a low pedal (D3) the counter used to
+    # walk to D4 under an A4 lead, doubling the D bass, and the F# chord
+    # tone went unplayed. A pitch class the lead and bass are not sounding wins.
+    pedal = [Event(0.0, 0.1, 72, 90), Event(0.0, 0.1, 50, 80),
+             Event(0.1, 0.3, 69, 90), Event(0.1, 0.3, 66, 80), Event(0.1, 0.3, 62, 80)]
+    from retro_chip_music.ir import Note as _Note
+    _, c2 = voices.lead_and_counter(pedal, g, [_Note(row=0, length=8, midi=38)])
+    check([n.midi for n in c2] == [50, 66],
+          f"the counter takes the chord tone nobody else plays, not a doubling ({[n.midi for n in c2]})")
+    _, c3 = voices.lead_and_counter(pedal, g)
+    check([n.midi for n in c3] == [50, 62],
+          f"control: without the bass line, voice-leading picks D4 ({[n.midi for n in c3]})")
     bass = voices.bass_line([Event(0.0, 0.05, 40, 90), Event(0.05, 0.1, 43, 90)], g)
     check([n.midi for n in bass] == [40, 43], "the bass keeps an eighth-note figure")
     roll = [Event(1.0, 1.2, 37, 90), Event(1.034, 1.2, 68, 90), Event(1.2, 1.3, 70, 90)]
@@ -154,12 +166,65 @@ def gate_checks() -> None:
           "a render that never changes level reports heard_r 0 (reported, not gated)")
 
 
+def section_checks() -> None:
+    import numpy as np
+    print("sections (rule (c), synthetic chroma)")
+    bars = 16
+
+    def song(change_at: int, to: int) -> np.ndarray:
+        """13-column bar features: chroma of C major until change_at, then
+        the triad on pitch class `to` (log RMS column flat)."""
+        f = np.zeros((bars, 13))
+        for b in range(bars):
+            root = 0 if b < change_at else to
+            for k in (0, 4, 7):
+                f[b, (root + k) % 12] = 1.0
+            f[b, :12] /= np.linalg.norm(f[b, :12])
+        return f
+    take = song(8, 5)                                       # C -> F at bar 8
+    check(score.boundaries(take[:, :12]) == [8], f"the take's section start is found ({score.boundaries(take[:, :12])})")
+    same = score.section_agreement([8], take, song(8, 5))[0][1]
+    check(same > 0.99, f"a console that changes with the take agrees (cos {same:.2f})")
+    for k in (-2, 2):
+        late = score.section_agreement([8], take, song(8 + k, 5))[0][1]
+        check(late < score.SECTION_COS, f"a console {abs(k)} bars {'late' if k > 0 else 'early'} fails (cos {late:.2f})")
+    one = score.section_agreement([8], take, song(9, 5))[0][1]
+    check(one >= score.SECTION_COS,
+          f"tolerance, pinned: a console 1 bar late still follows the change (cos {one:.2f})")
+    back = song(8, 5)[::-1].copy()                          # F -> C where the take goes C -> F
+    opp = score.section_agreement([8], take, back)[0][1]
+    check(opp < -0.9, f"a console changing the opposite way scores a real negative cos ({opp:.2f})")
+    wrong = score.section_agreement([8], take, song(8, 7))[0][1]
+    check(wrong < score.SECTION_COS, f"a console that changes to the wrong harmony fails (cos {wrong:.2f})")
+    flat = score.section_agreement([8], take, song(99, 5))[0][1]
+    check(flat == 0.0, f"a console that never changes scores 0 (cos {flat})")
+    # Through the gate: the same take, the console late by 2 bars.
+    g = Grid(bpm=150.0, t0=0.0, rows_per_beat=8)
+    rows = np.arange(0, bars * 32, 4)
+    lead = [(float(r) * g.row_sec, 60 + int(r) % 12) for r in rows]
+    drums = [(float(r) * g.row_sec, "kick") for r in rows[::2]]
+    energy = np.linspace(0.5, 1.0, bars)
+    ref = {"lead": lead, "bass": [], "drums": drums, "duration": bars * g.bar_sec}
+    def out(feats):
+        return {"lead": lead, "drums": [(t, "kick_punch") for t, _ in drums],
+                "seconds": bars * g.bar_sec, "bars": bars, "features": feats,
+                "rms": energy * 0.3, "gains": [int(5 + 10 * e) for e in energy]}
+    v = score.gate("sec-ok", g, ref, out(song(8, 5)), Path("unused"), take_features=(energy, take))
+    check(v.passed and v.sections[0][0] == 8, f"the gate passes a console that follows the section ({v.failures})")
+    v = score.gate("sec-late", g, ref, out(song(10, 5)), Path("unused"), take_features=(energy, take))
+    check(any("section" in f for f in v.failures), f"the gate fails a console 2 bars late ({v.failures})")
+    v = score.gate("sec-opp", g, ref, out(back), Path("unused"), take_features=(energy, take))
+    msg = next((f for f in v.failures if "section" in f), "")
+    check(msg.endswith("{8: -1.000}"), f"the failure prints the cosine floored to 3 places ({msg})")
+
+
 def main() -> int:
     grid_checks()
     voice_checks()
     gbc_checks()
     score_checks()
     gate_checks()
+    section_checks()
     if failures:
         print(f"[retro-chip-music] FAIL {len(failures)}: {failures}")
         return 1

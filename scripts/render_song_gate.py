@@ -208,8 +208,8 @@ def main() -> int:
             "silent_lane_bytes": out["silent"], "late_frame_onsets": out["late_frame"],
             "lead_merged": ref.get("lead_merged"),
             "chord_window": ref.get("chord_window"),
-            "bars": v.bar_count, "apex": v.apex, "sections": v.sections,
-            "console_novelty": [round(float(x), 3) for x in score.novelty(np.asarray(out["features"]))],
+            "bars": v.bar_count, "apex": v.apex,
+            "sections": [[b, round(c, 3)] for b, c in v.sections],
             "seconds": out["seconds"], "take_seconds": ref_c["duration"]}, indent=1))
         print(f"[song-gate] {slug}: {'PASS' if v.passed else 'FAIL'} lead {v.lead_agg:.3f} "
               f"drums F1 {v.drum_f1:.3f} class {v.drum_class:.3f} length {v.length_ratio:.3f} "

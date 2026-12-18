@@ -14,6 +14,8 @@ the matched pairs.
 """
 from __future__ import annotations
 
+import math
+
 import csv
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,6 +28,8 @@ LEAD_AGG, LEAD_BAR, LEAD_PAIR, LEAD_APEX = 0.90, 0.75, 0.90, 0.90
 DRUM_F1, DRUM_BAR, DRUM_PAIR, DRUM_CLASS = 0.85, 0.70, 0.85, 0.80
 LENGTH_MIN = 0.98
 LOUD_R = 0.90           # per-bar Pearson r, cart gain as played vs take RMS
+SECTION_COS = 0.50      # rule (c): console chroma change vs take's, at each take section start
+SECTION_HALF = 2        # bars each side of a section start
 DRUM_TOL = 0.050
 APEX_BARS = 8
 # Kit pieces -> the class a take onset is scored against.
@@ -78,7 +82,7 @@ class Verdict:
     length_ratio: float
     bar_count: tuple[int, int]
     apex: tuple[int, int, float]
-    sections: list[tuple[int, int | None]]
+    sections: list[tuple[int, float]]           # (take section start, cos)
     loudness_r: float
     failures: list[str] = field(default_factory=list)
     gains: list[int] = field(default_factory=list)
@@ -189,20 +193,26 @@ def boundaries(feats: np.ndarray, half: int = 4, min_gap: int = 4) -> list[int]:
     return sorted(picks)
 
 
-def section_match(take_b: list[int], out_feats: np.ndarray, half: int = 4,
-                  tol: int = 1) -> list[tuple[int, int | None]]:
-    """For each take section start, the console's own novelty peak within
-    tol bars: a local maximum (over +-2 bars) above the console's mean
-    novelty. None when the console marks no change there."""
-    nov = novelty(out_feats, half)
-    core = nov[half:len(nov) - half + 1]
-    floor = core.mean() if len(core) else 0.0
+def section_agreement(take_b: list[int], take_feats: np.ndarray, out_feats: np.ndarray,
+                      half: int = SECTION_HALF) -> list[tuple[int, float]]:
+    """Rule (c), a #1528 grokbot call: at each take section start b, does the
+    console's harmony change the way the take's does? cos(dConsole, dTake),
+    where d = the mean chroma of bars [b, b + half) minus that of
+    [b - half, b). A 4-voice render's chroma moves with the melody every
+    bar, so its novelty peaks say little; the direction of the change across
+    the take's own boundary is what the console must follow. Bars past
+    either end shrink the windows; an empty side scores 0."""
+    n = min(len(take_feats), len(out_feats))
     out = []
     for b in take_b:
-        cands = [c for c in range(b - tol, b + tol + 1)
-                 if 0 <= c < len(nov) and nov[c] > floor
-                 and nov[c] == nov[max(0, c - 2):c + 3].max()]
-        out.append((b, min(cands, key=lambda c: abs(c - b)) if cands else None))
+        lo, hi = max(0, b - half), min(n, b + half)
+        if not (lo < b < hi):
+            out.append((b, 0.0))
+            continue
+        dt = take_feats[b:hi, :12].mean(0) - take_feats[lo:b, :12].mean(0)
+        dc = out_feats[b:hi, :12].mean(0) - out_feats[lo:b, :12].mean(0)
+        den = float(np.linalg.norm(dt) * np.linalg.norm(dc))
+        out.append((b, float(dt @ dc) / den if den > 1e-12 else 0.0))
     return out
 
 
@@ -269,10 +279,11 @@ def gate(name: str, grid: Grid, ref: dict, out: dict, take: Path,
     ah = sum(r.lead_hit for r in rows[a0:a0 + w])
     apex = (a0, a0 + w, ah / ar if ar else 1.0)
 
-    # Section starts are harmony: chroma novelty only. Loudness is gated on
-    # its own below, as a per-bar correlation of the cart's gain.
-    sections = section_match(boundaries(take_feats[:, :12]),
-                             np.asarray(out["features"])[:bars, :12])
+    # Section starts are harmony: chroma only (loudness is gated on its own
+    # below). The take's boundaries are its chroma novelty peaks; the console
+    # must change its harmony the same way across each (rule (c)).
+    sections = section_agreement(boundaries(take_feats[:, :12]), take_feats[:, :12],
+                                 np.asarray(out["features"])[:bars, :12])
     # Loudness (#1528 ruling): the gain the cart PLAYED each bar, read from
     # its RAM, against the take's RMS. It proves the converter and the
     # per-bar reads, not that the voices make the gain audible, so the
@@ -313,9 +324,11 @@ def gate(name: str, grid: Grid, ref: dict, out: dict, take: Path,
         fails.append(f"loudness: cart gain vs take RMS r {loudness_r:.3f} < {LOUD_R}")
     if abs(out["bars"] - bars) > 1:
         fails.append(f"bar count {out['bars']} vs take {bars}")
-    off = [b for b, o in sections if o is None]
+    # Floored to 3 places so a printed value never reads as the threshold.
+    off = ", ".join(f"{b}: {math.floor(c * 1000) / 1000:.3f}" for b, c in sections if c < SECTION_COS)
     if off:
-        fails.append(f"take section starts with no console change within 1 bar: {off}")
+        fails.append(f"take section changes the console does not follow (chroma-change cos < "
+                     f"{SECTION_COS}): {{{off}}}")
     v = Verdict(name, rows, lead_agg, drum_f1, drum_class, length_ratio,
                 (out["bars"], bars), apex, sections, loudness_r, fails)
     v.gains = [int(g) for g in gains]
