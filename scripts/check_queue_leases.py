@@ -26,6 +26,22 @@ assumption fails the link instead of corrupting a room:
      or a callee-cleanup return (`pop hl`), and a `pop rr; push rr; ret`
      return, are not pointer calls.
 
+It also checks the trap placers' floor map (trap_hazards.h, #1499 part 2),
+reach_queue bytes 364..518, a cache rebuilt on every use:
+
+  6. trap_hazards.h declares the offsets this check expects, the range
+     misses every byte ROOM and MAP keep, and the floor modules name the
+     queue inside it only at those two offsets.
+  7. Every function that names the floor map is reachable from a screen,
+     the main loop or an interrupt only through stage_event_prepare_room.
+     (The placement writers also test trap_floor_bits_live, which
+     stage_event_prepare_room leaves at 0, as a second guard; the gate
+     does not rely on it.)
+  8. stage_event_prepare_room reaches no other borrower of those bytes (the
+     single-call ones above, the Law Lock generator, the vignette) and no
+     other function that names a queue byte in 364..518; none of them
+     reaches stage_event_prepare_room.
+
 usage: check_queue_leases.py OBJDIR [SRCDIR]
 """
 import collections
@@ -60,6 +76,14 @@ ONE_CALL = ("mark_spawn_reachable", "mark_enemy_spawn_reachable",
             "snap_major_pickup_to_reachable", "riftwild_setpiece_apply",
             "combat_player_shots", "escape_ok", "boss_projectile_batch")
 ISRS = ("obj_band_isr", "loop_vbl_isr")
+
+# The trap placers' floor map (trap_hazards.h).
+FLOOR = {"BITS": (364, 124), "BUILT": (488, 31)}
+FLOOR_SPAN = (364, 518)
+FLOOR_MODULES = ("game/trap_hazards", "game/trap_holes", "game/trap_wheel")
+FLOOR_ENTRY = "stage_event_prepare_room"
+# Other borrowers of bytes in FLOOR_SPAN, live only on their own screen.
+FLOOR_OTHERS = ("vignette_enter",)
 DISPATCH = {("game/loop", "loop_run"), ("game/loop", "loop_switch"),
             ("game/loop", "loop_init")}
 
@@ -106,6 +130,7 @@ def listings(objdir):
 def load(objdir):
     defs = collections.defaultdict(set)
     raw, indirect, qrefs = {}, set(), collections.defaultdict(set)
+    fqrefs = collections.defaultdict(set)
     for mod, path in listings(objdir):
         cur, insns = None, []
         with open(path, errors="replace") as fh:
@@ -118,7 +143,10 @@ def load(objdir):
                 code = line.split(";")[0]
                 if ".globl" not in code and ".ds" not in code:
                     for m in QREF.finditer(code):
-                        qrefs[mod].add(int(m.group(1), 0) if m.group(1) else 0)
+                        off = int(m.group(1), 0) if m.group(1) else 0
+                        qrefs[mod].add(off)
+                        if cur is not None:
+                            fqrefs[cur].add(off)
                 m = FUNC.search(line)
                 if m:
                     cur = (mod, m.group(1))
@@ -139,7 +167,7 @@ def load(objdir):
             if mods:
                 out.add((mod, c) if mod in mods else (sorted(mods)[0], c))
         graph[(mod, fn)] = out
-    return graph, defs, indirect, qrefs
+    return graph, defs, indirect, qrefs, fqrefs
 
 
 def named(graph, names):
@@ -192,10 +220,77 @@ def screens(srcdir):
     return out
 
 
+def floor_offsets(srcdir):
+    text = open(os.path.join(srcdir, "game/trap_hazards.h")).read()
+    got = {k: int(v) for k, v in re.findall(r"#define\s+TRAP_FLOOR_(BITS|BUILT)_OFS\s+(\d+)", text)}
+    want = {k: o for k, (o, _) in FLOOR.items()}
+    if got != want:
+        fail(f"trap_hazards.h declares the floor map at {got}, this check expects {want}")
+
+
+def without(graph, node):
+    return {k: {c for c in v if c != node} for k, v in graph.items() if k != node}
+
+
+def check_floor(graph, srcdir, qrefs, fqrefs):
+    lo, hi = FLOOR_SPAN
+    floor_offsets(srcdir)
+    for name, (o, n) in FLOOR.items():
+        if not lo <= o and o + n - 1 <= hi:
+            fail(f"the floor map's {name} ({o}..{o + n - 1}) leaves {lo}..{hi}")
+    # 6. Clear of the kept bytes; the floor modules use the declared offsets.
+    for name, ((k0, k1), _) in KEPT.items():
+        if lo <= k1 and k0 <= hi:
+            fail(f"the floor map ({lo}..{hi}) overlaps the {name} ({k0}..{k1})")
+    bases = {o for o, _ in FLOOR.values()}
+    for mod in FLOOR_MODULES:
+        inside = {o for o in qrefs.get(mod, ()) if lo <= o <= hi}
+        if inside - bases:
+            fail(f"{mod} names queue bytes {sorted(inside - bases)} inside the floor map, "
+                 f"not at its declared offsets {sorted(bases)}")
+    users = {fn for fn, offs in fqrefs.items() if fn[0] in FLOOR_MODULES and offs & bases}
+    if not any(u[1] == "trap_floor_row" for u in users):
+        fail("trap_floor_row no longer names the floor map: the offsets moved; update this check")
+    entry = named(graph, {FLOOR_ENTRY})
+    if len(entry) != 1:
+        fail(f"{FLOOR_ENTRY} is not in the listings")
+        return
+    (entry,) = entry
+    # 7. Reachable only through stage_event_prepare_room.
+    cut = without(graph, entry)
+    roots = DISPATCH & set(cut)
+    for fns in screens(srcdir).values():
+        roots |= named(cut, set(fns))
+    roots |= named(cut, set(ISRS))
+    outside = reach(cut, roots)
+    for u in sorted(users):
+        if u in outside:
+            fail(f"{u[0]}:{u[1]} names the floor map and is reachable without "
+                 f"{FLOOR_ENTRY}: {path(cut, roots, {u})}")
+    if not users & reach(graph, {entry}):
+        fail(f"{FLOOR_ENTRY} reaches no floor map user: the check is vacuous")
+    # 8. No other borrower of the bytes inside the window, in either direction.
+    inner = reach(graph, {entry})
+    others = named(graph, set(ONE_CALL) | set(LAW_ENTRIES) | set(FLOOR_OTHERS))
+    for o in sorted(others):
+        if o in inner:
+            fail(f"{FLOOR_ENTRY} reaches {o[1]}, which borrows the floor map's bytes: "
+                 f"{path(graph, {entry}, {o})}")
+        p = path(graph, {o}, {entry})
+        if p:
+            fail(f"{o[1]} reaches {FLOOR_ENTRY}: {p}")
+    for fn in sorted(inner):
+        clash = sorted(off for off in fqrefs.get(fn, ()) if lo <= off <= hi) if fn not in users else []
+        if clash:
+            fail(f"{fn[0]}:{fn[1]} runs inside {FLOOR_ENTRY} and names queue bytes {clash}")
+    print(f"[queue-leases] trap floor map {lo}..{hi}: {len(users)} users, "
+          f"reachable only through {FLOOR_ENTRY}")
+
+
 def main():
     objdir = sys.argv[1] if len(sys.argv) > 1 else "obj"
     srcdir = sys.argv[2] if len(sys.argv) > 2 else "src"
-    graph, defs, indirect, qrefs = load(objdir)
+    graph, defs, indirect, qrefs, fqrefs = load(objdir)
     if not graph:
         fail(f"no listings under {objdir}/src")
 
@@ -252,6 +347,8 @@ def main():
     p = path(graph, DISPATCH & set(graph), law)
     if p:
         fail(f"the main loop reaches the Law Lock generator outside a screen: {p}")
+
+    check_floor(graph, srcdir, qrefs, fqrefs)
 
     # 5. Completeness.
     others = sorted(f"{m}:{f}" for m, f in indirect if (m, f) not in DISPATCH)
