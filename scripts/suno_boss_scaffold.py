@@ -17,6 +17,11 @@ themes on round 2's form and judges each with the real boss contract
        [--bpm N] [--t0 SEC] [--from-key K] [--shift S] [--climax-shift S2]
        [--hook-bar N] [--climax-bar N] [--out DIR]
 
+Run with `uv run --with mido` (the MIDI reader needs mido), after a `make`:
+test_music, imported for the stage modes, reads rom/working/quintra.noi.
+For a .json IR input, --bpm and --t0 are ignored (the IR carries its own
+grid); for a stem, a note that starts before --t0 is dropped, not cut.
+
 `drop` transposes each take by the shift that lands most of its notes in
 the stage's mode (or --shift; or, with --from-key, the shift that puts the
 take's tonic on the stage's, mapping its scale degrees onto the stage
@@ -112,29 +117,42 @@ MODES = {"m": [0, 2, 3, 5, 7, 8, 10], "": [0, 2, 4, 5, 7, 9, 11],
 TAKE_MODE: list[int] | None = None   # set by --from-key
 
 
+FLATS = {"DB": "C#", "EB": "D#", "GB": "F#", "AB": "G#", "BB": "A#", "CB": "B", "FB": "E"}
+
+
 def parse_key(key: str) -> tuple[int, list[int]]:
-    """'D#m' -> (3, natural minor); 'F#' -> major; 'D:hminor' -> that mode."""
-    root, _, mode = key.partition(":")
-    if not mode:
-        mode = "m" if root.endswith("m") else ""
-        root = root[:-1] if root.endswith("m") else root
-    return NAMES.index(root), MODES[mode]
+    """'D#m' / 'Ebm' -> natural minor; 'F#' -> major; 'D:hminor' -> that
+    mode (one of MODES, 'minor' and 'major' accepted)."""
+    root, _, mode = key.strip().partition(":")
+    mode = {"minor": "m", "major": ""}.get(mode.lower(), mode.lower())
+    if root.endswith("m") and len(root) > 1:
+        if _ and mode not in ("", "m"):
+            raise SystemExit(f"--from-key {key!r}: give the mode once (D#m or D#:hminor)")
+        root, mode = root[:-1], mode or "m"
+    up = root[:1].upper() + root[1:].upper().replace("♯", "#").replace("♭", "B")
+    up = FLATS.get(up, up)
+    if up not in NAMES or mode not in MODES:
+        raise SystemExit(f"--from-key {key!r}: want a root C..B with # or b, then m or "
+                         f":{'/'.join(m or 'major' for m in MODES)}")
+    return NAMES.index(up), MODES[mode]
 
 
-def modal(n: int, shift: int, tonic: int, scale: list[int]) -> int:
+def modal(n: int, shift: int, tonic: int, scale: list[int], degrees: bool = True) -> int:
     """Transpose by shift, then move a note of the take's mode to the same
     degree of the stage's mode (minor's b3 becomes Lydian's 3, its 4 the
     #4), keeping the octave; anything else snaps as conv.adapt does."""
     m = n + shift
     rel = (m - tonic) % 12
-    if TAKE_MODE is not None and len(scale) == 7 and rel in TAKE_MODE:
+    if degrees and TAKE_MODE is not None and len(scale) == 7 and rel in TAKE_MODE:
         return m + scale[TAKE_MODE.index(rel)] - rel
     return conv.adapt(n, shift, tonic, scale)
 
 
-def cut(lead, bass, s: int, shift: int, start: int):
+def cut(lead, bass, s: int, shift: int, start: int, degrees: bool = True):
+    """degrees: map the take's scale degrees (only meaningful when shift
+    puts the --from-key tonic on the stage's; otherwise notes just snap)."""
     tonic, scale = STAGE_TONIC[s], scale_rel(s)
-    fix = lambda n: modal(n, shift, tonic, scale)
+    fix = lambda n: modal(n, shift, tonic, scale, degrees)
     bars = conv.lead_bars(lead, start, fix)[:4]
     bassb = conv.bass_bars(bass, start, conv.name(48 + tonic), fix)[:4]
     return bars, bassb
@@ -147,7 +165,7 @@ def judge(s: int, theme: dict) -> dict:
     try:
         tables = [mc.theme_tables(t) for t in themes]
     except ValueError as e:
-        return dict(fails=[str(e)], leitmotif=None)
+        return dict(fails=[str(e)], leitmotif=None, rests=None, ties=None)
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         fails = mc.contract("boss", tables)
@@ -196,8 +214,14 @@ def drop(s: int, a) -> int:
     hook_last = max(r for r, _, _ in lead) // 16
     hook_bar = a.hook_bar if a.hook_bar is not None else densest(lead, 0, hook_last // 2)
     climax_bar = a.climax_bar if a.climax_bar is not None else densest(clead, int(last * 0.6), last)
-    hook, hook_bass = cut(lead, bass, s, shift, hook_bar)
-    clim, clim_bass = cut(clead, cbass, s, cshift, climax_bar)
+    hook_deg = key_shift is not None and shift == key_shift
+    clim_deg = key_shift is not None and cshift == key_shift
+    for label, on, sh in (("hook", hook_deg, shift), ("climax", clim_deg, cshift)):
+        if key_shift is not None and not on:
+            print(f"  note: {label} shift {sh:+d} is not the --from-key shift {key_shift:+d};"
+                  f" its notes snap into the mode, no degree map")
+    hook, hook_bass = cut(lead, bass, s, shift, hook_bar, hook_deg)
+    clim, clim_bass = cut(clead, cbass, s, cshift, climax_bar, clim_deg)
     cands = {
         "suno": (hook + clim, hook_bass + clim_bass),
         "keep_hook": (r2["bars"][:4] + clim, r2["bass"][:4] + clim_bass),
@@ -242,6 +266,11 @@ def apply(s: int, path: Path) -> int:
     for i, b in enumerate(bass):
         if len(b.split()) != 4:
             raise SystemExit(f"{path}: bass bar {'ABCDEFGH'[i]} has {len(b.split())} notes, not 4")
+    candidate = dict(mt.BOSS_THEMES[s], bars=bars, bass=bass)
+    try:
+        mc.theme_tables(candidate)          # notes and ranges, before touching the file
+    except ValueError as e:
+        raise SystemExit(f"{path}: {e} (music_themes.py not changed)")
     src_path = ROOT / "scripts/music_themes.py"
     src = src_path.read_text()
     name = mt.BOSS_THEMES[s]["name"]
@@ -250,7 +279,7 @@ def apply(s: int, path: Path) -> int:
     old = src[start:end]
     lore = arr.get("lore", mt.BOSS_THEMES[s]["lore"])
     pad = " " * 9
-    new = (f'dict(name="{name}",\n{pad}lore="{lore}",\n{pad}bars=[\n'
+    new = (f'dict(name="{name}",\n{pad}lore={json.dumps(lore, ensure_ascii=False)},\n{pad}bars=[\n'
            + "".join(f'{pad}    "{b}",\n' for b in bars)
            + f"{pad}],\n{pad}bass=["
            + ", ".join(f'"{b}"' for b in bass[:4]) + ",\n" + pad + "      "
@@ -261,7 +290,7 @@ def apply(s: int, path: Path) -> int:
     BOSS_THEMES = mt.BOSS_THEMES
     v = judge(s, dict(BOSS_THEMES[s]))
     print(f"{s} {name}: {'PASS' if not v['fails'] else str(len(v['fails'])) + ' to arrange'};"
-          f" leitmotif {v['leitmotif']:.2f}, rests {v['rests']}, ties {v['ties']}")
+          f" leitmotif {v['leitmotif']}, rests {v['rests']}, ties {v['ties']}")
     for f in v["fails"]:
         print(f"    - {f}")
     return 1 if v["fails"] else 0
