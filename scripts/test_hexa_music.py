@@ -91,7 +91,7 @@ def sanctum_theme(pb):
 
 def frantic(pb):
     full = pb.memory[PL + 1] or 8
-    # The layer is re-read every half bar (8 rows of 5 frames).
+    # The layer is re-read every 8 rows: ~19 frames of the song (#1529).
     assert hold(pb, FRANTIC_HP, 240, lambda p: p.memory[LAYERS] & FRANTIC), \
         "two hearts never turned Hexa's theme frantic"
     assert hold(pb, full, 240, lambda p: not p.memory[LAYERS] & FRANTIC), \

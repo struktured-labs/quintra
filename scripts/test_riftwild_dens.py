@@ -209,6 +209,32 @@ DEN_SONG = song_header(MUSIC_RIFTWILD_DEN)
 den_rows_heard = []
 
 
+NR52, NR12 = 0xFF26, 0xFF12
+
+
+def leave_den_song(pb, frames, where):
+    """Tick through a den exit. The den song's counter-line holds on CH1 with
+    no decay; when the field theme takes over, CH1 must not keep the den's
+    last note (it held for up to half a second before the release)."""
+    m = pb.memory
+    last = (m[MUSIC], m[NR52] & 1, m[NR12])
+    seen = {last[0]}
+    for _ in range(frames):
+        pb.tick()
+        m = pb.memory
+        now = (m[MUSIC], m[NR52] & 1, m[NR12])
+        if last[0] == MUSIC_RIFTWILD_DEN and now[0] != MUSIC_RIFTWILD_DEN:
+            held = now[1] and now[2] == last[2] and last[1]
+            assert not held, (
+                f"the den's counter note (NR12 0x{now[2]:02X}) still sounds on CH1 "
+                f"after the switch to track {now[0]} ({where})")
+            print(f"  {where}: CH1 {'on' if last[1] else 'off'} (NR12 0x{last[2]:02X}) "
+                  f"-> {'on' if now[1] else 'off'} (NR12 0x{now[2]:02X}) at the switch")
+        last = now
+        seen.add(now[0])
+    return seen
+
+
 def assert_den_room(pb, screen):
     assert ws(pb) == screen, f"expected den screen {screen}, got {ws(pb)}"
     assert_music(pb, MUSIC_RIFTWILD_DEN, f"den room {screen}")
@@ -354,7 +380,8 @@ def cairn(pb, frames):
     inv = bytes(pb.memory[PL + PL_INV:PL + PL_INV + 16])
     assert RIFT_BOMB_ID in inv, f"Rift Bomb reward not collected: {inv.hex()}"
 
-    feet_on(pb, 17, 12); tick(pb, 150)
+    feet_on(pb, 17, 12)
+    leave_den_song(pb, 150, "CAIRN exit portal")
     assert ws(pb) == CAIRN_FIELD and pb.memory[WORLD_W] == 248, "exit portal failed"
     assert_music(pb, MUSIC_RIFTWILD, "CAIRN exit portal")
     assert wide_tile(pb, 24, 22) == PORTAL, "found stair resealed"
@@ -411,8 +438,8 @@ def den_death(pb):
     dead.load_state(state)
     assert ws(dead) == DEN_BASE + 1 and dead.memory[SCREEN] == SCREEN_ROOM
     dead.memory[PL + 2] = 0
-    silenced = False
-    for _ in range(600):
+    silenced = MUSIC_STOPPED in leave_den_song(dead, 120, "a death's fall beat")
+    for _ in range(480):
         dead.tick()
         # room_start_death's music_stop: the fall beat is silent before
         # Game Over starts its own track.
@@ -486,7 +513,8 @@ def drowned(pb, frames):
     assert_den_room(pb, DEN_BASE + 4)
     # Leave by the entry stair, look from the next field: the found,
     # unclaimed den is now marked as loot on the Compass.
-    feet_on(pb, 4, 4); tick(pb, 150)
+    feet_on(pb, 4, 4)
+    leave_den_song(pb, 150, "DROWNED entry stair")
     assert ws(pb) == DROWNED_FIELD, "den entry stair did not lead home"
     assert_music(pb, field_track(pb), "DROWNED entry stair home")
     teleport_field(pb, DROWNED_FIELD - 1)
@@ -570,7 +598,8 @@ def scar(pb, frames):
     assert room_tile(pb, 15, 12) == PORTAL, "no exit after the keeper"
     no_stat_rewards(pb)
     frames["scar_reward"] = pb.screen.image.copy()
-    feet_on(pb, 15, 12); tick(pb, 150)
+    feet_on(pb, 15, 12)
+    leave_den_song(pb, 150, "SCAR keeper exit")
     assert ws(pb) == SCAR_FIELD, (
         f"keeper exit failed: ws={ws(pb)} screen={pb.memory[SCREEN]} "
         f"hp={pb.memory[PL + 2]} xy=({pb.memory[PL + PL_X]},{pb.memory[PL + PL_Y]}) "
