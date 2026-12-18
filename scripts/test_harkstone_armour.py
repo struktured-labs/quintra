@@ -6,9 +6,6 @@ test_harkstone pins shots, hero spells, the Vortex, Max-Will FX and the
 hookshot (they all ask harkstone_shut). These paths hurt an enemy without
 going through that collision, and each now asks it too:
 
-  splash    a PROJ_AUX_SPLASH burst (the splash powerup, the heavy
-            secondary): combat_scan_one tests its radius against the core's
-            anchor, which sits inside the stone.
   miasma    Oath Art 4: every enemy loses hp/8 (at most 6).
   harvest   Oath Art 7: every enemy loses 1.
   confused  a confused hostile shot (status_resolve_confused_projectiles)
@@ -17,6 +14,9 @@ going through that collision, and each now asks it too:
 Each path is driven twice: into the shut stone, where the core must lose
 nothing, then into the open core (the punish window held), where it must
 lose HP; the second run proves the first reached the stone at all.
+
+A PROJ_AUX_SPLASH burst is #1522's (#1550): its gate sits in
+combat_apply_player_shot_hit, and test_harkstone.py's splash_armour pins it.
 
 usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
        uv run --with pyboy python scripts/test_harkstone_armour.py
@@ -27,7 +27,7 @@ from quintra_harkstone import HK_WINDOW, PUNISH_TICKS
 CONFUSED = addr("_status_confused_projectiles")
 ENT_PROJECTILE, ENT_ENEMY = 1, 2
 EF_ACTIVE, EF_ALIVE, EF_ON_SCREEN, EF_PLAYER_PROJ = 0x01, 0x02, 0x04, 0x10
-PROJ_AUX_SPLASH, PROJ_HOSTILE_CONFUSED = 0xF2, 0x80
+PROJ_HOSTILE_CONFUSED = 0x80
 PL_MP, PL_MP_MAX, PL_IFRAMES, PL_CHARGE, PL_WILL, PL_OATH = 4, 3, 15, 19, 42, 43
 OATH_MIASMA, OATH_HARVEST = 4, 7
 
@@ -104,15 +104,6 @@ def lost_to(pb, boss, window, fire, frames):
     return LOST[0]
 
 
-def splash(pb, boss):
-    cx, cy = ent16(pb, boss, 3), ent16(pb, boss, 7)
-    # splash_reaches_enemy: the burst's centre (x+7) within 18 px of the
-    # core's (x+4); ai[5] 0xFF avoids no slot; ai[7] 1 arms next frame.
-    return plant(pb, ENT_PROJECTILE, EF_ACTIVE | EF_ALIVE | EF_PLAYER_PROJ,
-                 cx - 3, cy - 3, 0xFF, 8, {5: 0xFF, 6: PROJ_AUX_SPLASH, 7: 1},
-                 hp=8, timer=3)
-
-
 def confused(pb, boss):
     cx, cy = ent16(pb, boss, 3), ent16(pb, boss, 7)
     e = plant(pb, ENT_PROJECTILE, EF_ACTIVE | EF_ALIVE | EF_ON_SCREEN,
@@ -153,7 +144,7 @@ def oath(art):
     return cast
 
 
-PATHS = (("splash", splash, 6), ("confused", confused, 6),
+PATHS = (("confused", confused, 6),
          ("miasma", oath(OATH_MIASMA), 4), ("harvest", oath(OATH_HARVEST), 4))
 
 

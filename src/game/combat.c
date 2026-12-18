@@ -516,12 +516,7 @@ static u8 combat_scan_one(entity_t *shot, u8 i, entity_t *ej, u8 j,
     if (combat_cut_hostile_shot(shot, i, ej, j)) return 1;
     if (ej->type != ENT_ENEMY) return 0;
     if (shot->ai_data[6] == PROJ_AUX_SPLASH) {
-        // #1468: a splash reaches the core's anchor through the stone, so
-        // the shut stone's armour turns it, as it turns shots and spells
-        // (harkstone_shut knows the core itself: large_boss_index can still
-        // be a room draw's rescan marker).
-        if (shot->ai_data[5] == j || !splash_reaches_enemy(shot, ej)
-            || harkstone_shut(j))
+        if (shot->ai_data[5] == j || !splash_reaches_enemy(shot, ej))
             return 0;
     } else if (hexa_boss_active && j == hexa_core_entity) {
         if (!hexa_shot_overlap(shot)) return 0;

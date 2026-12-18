@@ -517,13 +517,14 @@ Rhythm works but pays for its noise. At a full meter every answer jumps
 onto the hero (the crush to dodge) and opens the short 34-tick window. This
 is §4's "quiet pays", and the route is left as designed.
 
-**Splash and other non-shot damage** went past the shut stone's armour. Each
-path now asks `harkstone_shut`, and `test_harkstone_armour.py` drives each
-one into the shut stone and the open core:
-- a splash burst (`PROJ_AUX_SPLASH`, tested against the core's anchor, which
-  sits inside the stone);
+**Non-shot damage** went past the shut stone's armour. Each path now asks
+`harkstone_shut`, and `test_harkstone_armour.py` drives each one into the
+shut stone and the open core:
 - Oath Miasma (hp/8) and Red Harvest (1);
 - a confused hostile shot.
+
+A splash burst (`PROJ_AUX_SPLASH`) went past it too. That is #1522, fixed
+by #1550's gate in `combat_apply_player_shot_hit`, which every hit passes.
 
 **A refraction's stagger crossing an act threshold.** If a refracted Lance's
 chunk crossed an act threshold, the open stagger ran on into the act
