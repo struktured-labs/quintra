@@ -483,8 +483,59 @@ The tuning:
 - **Hit share (#661): stage 1 pays 17% of raw hits** (was 50), and Sauran
   130% of that (`SAURAN_HARK_PCT`: at 115 it won 5 of 12; at 130, 0 of 10).
 
-Not yet done from this section: the oracle bot's unavoidable-hit audit and
-the scripted Rhythm/Hush/Refraction route runs.
+### Follow-ups (#1468)
+
+**Unavoidable-hit audit: none found.** `scripts/quintra_harkstone_oracle.py`
+searches with the emulator. Every 4 frames it saves the state, replays
+candidate plans for 40 frames (stand, 8 walks, 8 dodge-dashes, firing
+throughout) and keeps a plan that costs no HP. Each act is held by HP for 20
+landings, Normal campaign HP, with two goals:
+- chasing the live stone, which meets the fans, the ring, the Echo, the
+  Ripple, the Lance and the Choir;
+- waiting in the next well's footprint, which meets the crush.
+
+| | Act I | Act II | Act III | Act IV |
+|---|---|---|---|---|
+| Oracle hits (chase / bait) | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Same goals, no search (control) | 1 / 2 | 2 / 3 | 1 / 2 | 2 / 3 |
+| Threats met and dodged (chase + bait) | 19 | 52 | 43 | 59 |
+
+The dodged threats include 49 crushes, 24 Ripples, the Lance and Shard
+volleys. `test_harkstone_oracle.py` runs a short version of this audit (8
+landings an act) on every build.
+
+**Route runs: all three finish** (Normal campaign HP 102, oracle dodging).
+`--route` in the same script.
+
+| Route | Kill | Hits | Note |
+|---|---|---|---|
+| Hush: fire only into an open core, no dash; pylons held down | 3.4 min | 1 | an Act III shard dodgeable only by a dash |
+| Refraction: tune an aligned pylon, wait beyond it | 13.3 min | 0 | 4 refracted Lances |
+| Rhythm: fire constantly; pylons held down | 28.4 min | 0 | the stone answers every full meter |
+
+Rhythm works but pays for its noise. At a full meter every answer jumps
+onto the hero (the crush to dodge) and opens the short 34-tick window. This
+is §4's "quiet pays", and the route is left as designed.
+
+**Splash and other non-shot damage** went past the shut stone's armour. Each
+path now asks `harkstone_shut`, and `test_harkstone_armour.py` drives each
+one into the shut stone and the open core:
+- a splash burst (`PROJ_AUX_SPLASH`, tested against the core's anchor, which
+  sits inside the stone);
+- Oath Miasma (hp/8) and Red Harvest (1);
+- a confused hostile shot.
+
+**A refraction's stagger crossing an act threshold.** If a refracted Lance's
+chunk crossed an act threshold, the open stagger ran on into the act
+change's: up to 88 ticks open, though an act change's stunner stays shut.
+`act_begin` now ends the refraction's opening.
+
+**Post-win descent (bosses_beaten >= 9): no change.** The descent Harkstone
+has 255 HP. Average-tier heroes with stage-9 kits deal 11.8 HP a minute and
+survive 92 s. The descent Briar, at the same 255 HP, takes 9.6 HP a minute
+with 91 s survival. The fear that Harkstone's armour makes this fight run
+very long does not hold against its descent peer. The descent as a whole is
+a wall (#1523).
 
 ## 11. Art
 
