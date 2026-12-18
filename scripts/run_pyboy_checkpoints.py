@@ -1620,6 +1620,53 @@ _evade = {"best_hit": EVADE_HORIZON + 1, "best_pad": 0, "still": 0}
 EVADE_FREEZE_FRAMES = 20
 EVADE_NEAR = 4
 _dash = {"seq": [], "ready_at": None}   # None: ready now
+
+# #1494: a cleared room's loot. The pilot routed only to Sigils, so after
+# every Colossus it walked out past the boss relic (PICKUP_ITEM) and its
+# hearts, and it never drank a Riftwell: 15 of 30 runs that beat Briar
+# Crown reached the next Riftwild without either and died there. A player
+# takes both. The relic and hearts count only in the room where a giant
+# was alive (its arena), hearts and a well only while they would heal, and
+# each room gets LOOT_BUDGET beats so a drop the pilot cannot reach never
+# holds it in place.
+PICKUP_HEART_HALF, PICKUP_ITEM, PICKUP_RIFTWELL = 0, 3, 16
+LOOT_BUDGET = 900
+_loot = {"room": None, "giant_room": None, "giant": False, "spent": 0}
+
+
+def loot_note(obs: dict) -> None:
+    """Track the room and whether a giant is, or has been, alive in it.
+
+    Read the raw hostiles, before controller_action hides a blinking Void
+    Lord (#1253): while it is gone the fight is not over, and the first
+    version of this rule sent the pilot after hearts mid-fight (stage-9
+    boss deaths 3 -> 9 of 15)."""
+    key = (obs.get("room"), obs.get("world_screen"), obs.get("world_mode"))
+    if _loot["room"] != key:
+        _loot["room"], _loot["spent"] = key, 0
+    _loot["giant"] = any(enemy.get("giant") for enemy in obs["hostiles"])
+    if _loot["giant"]:
+        _loot["giant_room"] = key
+
+
+def loot_target(obs: dict) -> dict | None:
+    """The nearest loot worth a detour in a cleared room, or None."""
+    if _loot["spent"] >= LOOT_BUDGET or _loot["giant"]:
+        return None
+    hurt = obs["hp"] < obs["hp_max"]
+    arena = _loot["room"] == _loot["giant_room"]
+    wanted = []
+    for pickup in obs.get("pickups", []):
+        kind = pickup["kind"]
+        if arena and (kind == PICKUP_ITEM or (kind == PICKUP_HEART_HALF and hurt)):
+            wanted.append(pickup)
+        elif (kind == PICKUP_RIFTWELL and obs.get("world_mode")
+              and (hurt or obs["mp"] < obs["mp_max"])):
+            wanted.append(pickup)
+    if not wanted:
+        return None
+    return min(wanted, key=lambda item: abs(item["x"] - obs["x"])
+               + abs(item["y"] - obs["y"]))
 # Pad press edges, for spotting an accidental dodge-dash double tap.
 _taps = {"last_pad": 0, "press_at": {}}
 DASH_TAP_WINDOW = 14       # room.c: room_tap_age <= 12 loop passes
@@ -2013,6 +2060,7 @@ def controller_action(obs: dict, elapsed: int) -> int:
     hostiles are alive, or when it would lunge over a trap pit (#1152);
     dashes queued by dash_macro are deliberate and kept.
     """
+    loot_note(obs)
     if any(is_clear_hazard(enemy) for enemy in obs["hostiles"]):
         # #893: the nearest-target fight chased an immortal Bubble for 4000+
         # frames in the stage 3/4 courts (rooms 44 and 67) while a killable
@@ -2509,6 +2557,10 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # preserve the lane without continuously walking into the boss.
             return aim | ACTION_A
         return ACTION_A
+    loot = loot_target(obs)
+    if loot is not None:
+        _loot["spent"] += 1
+        return route_to_pickup(obs, loot)
     sigils = [pickup for pickup in obs.get("pickups", [])
               if pickup["kind"] == 11]
     if sigils:
