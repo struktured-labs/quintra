@@ -3,8 +3,10 @@
 The `other` stem is usually polyphonic. The lead is its onset skyline: at
 each onset row the highest note that starts there, held to its own end or
 the next lead onset. The counter-line is taken from what is left: at each
-onset row the note nearest the previous counter note (voice-leading
-continuity), strictly below the lead sounding then. The bass stem is
+onset row a note strictly below the lead sounding then, preferring a pitch
+class the lead and bass are not already sounding (a fourth voice that
+doubles them adds no harmony), and among those the note nearest the
+previous counter note (voice-leading continuity). The bass stem is
 monophonic in practice; the lowest onset of a row wins, and every onset is
 kept (eighth-note figures survive).
 
@@ -49,7 +51,9 @@ def _line(onsets: list[tuple[int, int, int, int]]) -> list[Note]:
     return notes
 
 
-def lead_and_counter(events: list[Event], grid: Grid) -> tuple[list[Note], list[Note]]:
+def lead_and_counter(events: list[Event], grid: Grid, bass: list[Note] | None = None
+                     ) -> tuple[list[Note], list[Note]]:
+    """bass: the bass line, so the counter can avoid doubling its pitch class."""
     rows = _rows(events, grid)
     lead_on = []
     rest: dict[int, list[tuple[int, int, int]]] = {}
@@ -65,6 +69,10 @@ def lead_and_counter(events: list[Event], grid: Grid) -> tuple[list[Note], list[
     for n in lead:
         for r in range(n.row, n.row + n.length):
             lead_at[r] = n.midi
+    bass_at: dict[int, int] = {}
+    for n in bass or []:
+        for r in range(n.row, n.row + n.length):
+            bass_at[r] = n.midi
     counter_on = []
     prev = None
     for r in sorted(rest):
@@ -72,6 +80,9 @@ def lead_and_counter(events: list[Event], grid: Grid) -> tuple[list[Note], list[
         cands = [c for c in rest[r] if c[0] < cap]
         if not cands:
             continue
+        sounding = {cap % 12} | ({bass_at[r] % 12} if r in bass_at else set())
+        fresh = [c for c in cands if c[0] % 12 not in sounding]
+        cands = fresh or cands
         if prev is None:
             pick = cands[0]                         # the highest inner voice
         else:

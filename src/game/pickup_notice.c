@@ -261,6 +261,8 @@ u8 pickup_iron_heart_overflow(u8 idx) BANKED {
         if (entities[idx].ai_data[7] & PICKUP_HIDDEN_HEART_MARK)
             run_state.rift_sigils |= (u16)RUN_HIDDEN_HEART_HI(
                 RUN_DUNGEON_REGION()) << 8;
+        if (entities[idx].ai_data[7] & PICKUP_DUSK_HEART_MARK)
+            run_state.village_dusk |= VILLAGE_DUSK_HEART;
     }
     if (player.hp_max < HP_CAP || player.hp >= player.hp_max
         || STATUS_PLAYER_HEALING_BLOCKED()) return 0;

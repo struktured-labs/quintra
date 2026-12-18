@@ -194,6 +194,9 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_dialogue.py
 	$(PYBOY_RUN) scripts/test_companion.py
 	$(PYBOY_RUN) scripts/test_town_compass.py
+	$(PYBOY_RUN) scripts/test_village_size.py
+	$(PYBOY_RUN) scripts/test_village_second_visit.py
+	$(PYBOY_RUN) scripts/test_duskwild.py
 	uv run --quiet --with pyboy python scripts/test_cartographer_scout.py
 	uv run --quiet --with pyboy python scripts/test_village_chart.py
 	uv run --quiet --with pyboy python scripts/test_stage_archetypes.py

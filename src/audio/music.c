@@ -115,11 +115,22 @@ void music_song_read4(const u8 *src, u8 *dst) {
     SWITCH_ROM(previous_bank);
 }
 
+// A song's counter-line holds on CH1 with no decay (#1528), and a form
+// theme writes CH1 only at its next harmony note, so leaving a song
+// mid-note held that note on for up to half a second (a den exit, #1530).
+// Cut it when a song gives way, unless an SFX has CH1.
+static void song_release_ch1(void) {
+    if (!(music_layers & LAYER_SONG) || !sfx_music_ch1_clear()) return;
+    NR12_REG = 0x00;
+    NR14_REG = 0x80;
+}
+
 void music_select_variant(const music_variant_t *v, const u8 *form,
     const u8 *development_melody, const u8 *development_bass,
     u8 bank, u8 development_score_bank, u8 id) BANKED {
     u8 previous_bank = CURRENT_BANK;
     u16 scale;
+    song_release_ch1();
     // Cold scores may own both their A and B phrases in a bank other than
     // the core stage tables. Read the descriptor under its declared bank;
     // its pointed-to score bytes remain lazy and are switched per row.
@@ -189,6 +200,7 @@ void music_play_boss(void) {
 
 static void select_home_theme(const u8 *melody_data, const u8 *bass_data,
     u8 tempo, u8 duty, u8 envelope, u8 wave, u8 id) {
+    song_release_ch1();
     music_load_wave(id == MUSIC_GAMEOVER ? 4 : 1);
     cur_melody = melody_data;
     cur_bass = bass_data;
@@ -222,6 +234,7 @@ void music_play_title(void) {
 }
 
 void music_play_victory(void) {
+    song_release_ch1();
     // The victorious cadence borrows the Golden Temple development bass.
     music_load_wave(3);
     cur_melody = victory_melody;
@@ -248,6 +261,7 @@ void music_play_gameover(void) {
 }
 
 void music_stop(void) {
+    song_release_ch1();
     music_playing = 0;
     music_track_id = MUSIC_STOPPED;
     NR22_REG = 0x00; NR24_REG = 0x80;

@@ -215,6 +215,8 @@ u8 music_drum_hold;
 static u8 drum_piece;
 static u8 drum_step;
 
+static u8 song_env(u8 env);
+
 static void drum_run(void) {
     const u8 *p = &drum_program[drum_piece & 0x7F][drum_step];
     u8 env = p[0];
@@ -237,6 +239,11 @@ static void drum_run(void) {
             u8 vol = env >> 4;
             vol = (u8)((vol >> 1) + (vol >> 3));    // 15 -> 8, 12 -> 7, 6 -> 3
             env = (u8)((vol << 4) | (env & 0x0F));
+        }
+        // #1557: a song's hit follows the bar's gain, as its voices do.
+        if (music_layers & LAYER_SONG) {
+            env = song_env(env);
+            if (!env) env = 0x08;               // silent, DAC kept on (no pop)
         }
         NR42_REG = env;
         NR43_REG = p[1];
@@ -413,19 +420,54 @@ static u16 song_freq(u8 semis) {
 }
 
 // An envelope's start volume scaled by this bar's gain: vol * gain / 15,
-// rounded (x17/256), so gain 15 keeps every volume exactly.
+// rounded (x17/256), so gain 15 keeps every volume exactly. A voice or hit
+// that sounds keeps volume 1 in any bar whose gain is above 0: a quiet bar
+// plays its notes and hits quietly, it does not drop them (#1557).
 static u8 song_env(u8 env) {
     u8 vol = (u8)(((u16)(u8)((env >> 4) * music_song_gain) * 17u + 128u) >> 8);
+    if (!vol && music_song_gain && (env >> 4)) vol = 1;
     return vol ? (u8)((vol << 4) | (env & 0x0F)) : 0;
 }
 
-// The wave level for this bar: full, half or a quarter of the song's, or off.
+// #1557: the wave channel's output level has 4 steps, too coarse for a
+// bar's gain, so the gain scales the wave's samples instead: each 4-bit
+// sample about the midpoint, s' = 8 + (s - 8) * gain / 15 (gain 15 keeps the
+// song's wave exactly). song_wave_base holds the song's wave as loaded;
+// song_wave_gain is the gain the wave RAM holds now. Rewritten only on a
+// bass trigger in a bar whose gain differs, with the channel stopped first.
+u8 song_wave_base[16];
+u8 song_wave_gain;
+
+// The rewrite runs on most bar starts (calibrated gains move bar to bar),
+// so it multiplies nothing: a 16-entry nibble map for this gain, built by
+// adding gain * 17 once per step out from the midpoint. With C's
+// truncating division the scale is symmetric, so for k = 1..8
+// map[8 +- k] = 8 +- ((k * gain * 17 + 128) >> 8): exactly
+// 8 + (d * gain * 17 +- 128) / 256 at d = +-k.
+static void song_wave_scale(void) {
+    u8 map[16];
+    u8 i, b, v;
+    u16 acc = 0;
+    u8 step = (u8)((music_song_gain << 4) + music_song_gain);   // gain * 17 <= 255
+    map[8] = 8;
+    for (i = 1; i <= 8; ++i) {
+        acc += step;
+        v = (u8)((acc + 128u) >> 8);
+        map[(u8)(8 - i)] = (u8)(8 - v);
+        if (i < 8) map[(u8)(8 + i)] = (u8)(8 + v);
+    }
+    NR30_REG = 0x00;
+    for (i = 0; i < 16; ++i) {
+        b = song_wave_base[i];
+        *((volatile u8 *)(0xFF30 + i)) = (u8)((map[b >> 4] << 4) | map[b & 0x0F]);
+    }
+    NR30_REG = 0x80;
+    song_wave_gain = music_song_gain;
+}
+
+// The wave level: the song's own, or off at gain 0.
 static u8 song_wave_level(void) {
-    u8 level = music_song_voice[SONG_WAVE_LEVEL];
-    u8 step;
-    if (music_song_gain < 2 || !level) return 0;
-    step = music_song_gain < 6 ? 0x60 : (music_song_gain < 11 ? 0x40 : 0x20);
-    return step > level ? step : level;
+    return music_song_gain ? music_song_voice[SONG_WAVE_LEVEL] : 0;
 }
 
 void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
@@ -454,21 +496,26 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
             NR14_REG = (u8)(0x80 | (note >> 8));
         }
     }
+    // The hit before the bass: a bar start's wave rewrite (song_wave_scale)
+    // then cannot push the drum's APU write past the frame edge (#1557).
+    piece = (u8)(drum & 0x7F);
+    if (piece && piece <= DR_COUNT && sfx_music_ch4_clear()) {
+        // #1557: the bar's gain scales the hit itself (drum_run); soft is
+        // the take's own accent only.
+        drum_soft = (drum & SONG_DRUM_SOFT) ? DRUM_SOFT : 0;
+        drum_hit((u8)(piece - 1));
+    }
     if (bass != SONG_HOLD) {
         if (bass == SONG_REST || (u8)(bass + 22) < SONG_WAVE_FLOOR) {
             NR32_REG = 0x00;
         } else {
             note = song_freq((u8)(bass + 22 - SONG_WAVE_FLOOR));
+            if (song_wave_gain != music_song_gain) song_wave_scale();
             NR31_REG = 0x00;
             NR32_REG = song_wave_level();
             NR33_REG = (u8)(note & 0xFF);
             NR34_REG = (u8)(0x80 | (note >> 8));
         }
-    }
-    piece = (u8)(drum & 0x7F);
-    if (piece && piece <= DR_COUNT && sfx_music_ch4_clear()) {
-        drum_soft = ((drum & SONG_DRUM_SOFT) || music_song_gain < 8) ? DRUM_SOFT : 0;
-        drum_hit((u8)(piece - 1));
     }
 }
 
