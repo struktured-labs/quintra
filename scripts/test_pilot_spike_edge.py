@@ -30,7 +30,11 @@ import run_pyboy_checkpoints as pilot  # noqa: E402
 FAILS: list[str] = []
 SPIKES = 31                 # BGT_SPIKES (src/render/tiles.h)
 ROOM = 87
-FRAMES = 5200               # main left room 87 at 6151 after a 2,000-frame freeze
+FRAMES = 6000               # main left room 87 at 6151 after a 2,000-frame freeze
+# 6000, not 5200: the route there and the room itself are frame-phase
+# sensitive. On #1541's build a run started 0..3 ticks later left room 87
+# at 5262 / 4124 / 3931 / 4324, none of them stalled. The freeze still fails
+# it (6151), and "no pos_stall" below is the direct check.
 PHASES = range(8)           # start phases the run tries, in order (#1454): the
                             # route out of the Riftwild dies at some phases and
                             # which ones moves with code size (main c2195bb67:

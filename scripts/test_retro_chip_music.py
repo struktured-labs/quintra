@@ -9,7 +9,9 @@
   score    lead and drum matching are one-to-one inside their windows;
   gate     on synthetic bars: alignment is fixed (a shifted console fails),
            a pair across a bar edge stays in one bar, loudness reads the
-           gain played (heard_r reported beside it).
+           gain played, and what the render sounds is gated (heard_r, #1557);
+  dc       the DC block levels ignore an offset (#1557);
+  calib    density-compensated gains are heard following the take (#1557).
 
   uv run --with numpy python scripts/test_retro_chip_music.py
 """
@@ -21,6 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "retro_chip_music"))
+sys.path.insert(0, str(ROOT / "scripts"))
 from retro_chip_music import score, voices                # noqa: E402
 from retro_chip_music.grid import Grid                    # noqa: E402
 from retro_chip_music.ir import Hit, Note, Song           # noqa: E402
@@ -57,6 +60,18 @@ def voice_checks() -> None:
     check([n.midi for n in counter] == [64, 62, 65],
           f"counter follows the nearest inner voice {[n.midi for n in counter]}")
     check(lead[0].length == 2, f"a lead note holds to the next onset ({lead[0].length})")
+    # Void Lord bar 7 (#1528): after a low pedal (D3) the counter used to
+    # walk to D4 under an A4 lead, doubling the D bass, and the F# chord
+    # tone went unplayed. A pitch class the lead and bass are not sounding wins.
+    pedal = [Event(0.0, 0.1, 72, 90), Event(0.0, 0.1, 50, 80),
+             Event(0.1, 0.3, 69, 90), Event(0.1, 0.3, 66, 80), Event(0.1, 0.3, 62, 80)]
+    from retro_chip_music.ir import Note as _Note
+    _, c2 = voices.lead_and_counter(pedal, g, [_Note(row=0, length=8, midi=38)])
+    check([n.midi for n in c2] == [50, 66],
+          f"the counter takes the chord tone nobody else plays, not a doubling ({[n.midi for n in c2]})")
+    _, c3 = voices.lead_and_counter(pedal, g)
+    check([n.midi for n in c3] == [50, 62],
+          f"control: without the bass line, voice-leading picks D4 ({[n.midi for n in c3]})")
     bass = voices.bass_line([Event(0.0, 0.05, 40, 90), Event(0.05, 0.1, 43, 90)], g)
     check([n.midi for n in bass] == [40, 43], "the bass keeps an eighth-note figure")
     roll = [Event(1.0, 1.2, 37, 90), Event(1.034, 1.2, 68, 90), Event(1.2, 1.3, 70, 90)]
@@ -146,12 +161,160 @@ def gate_checks() -> None:
           f"a pair across a bar edge counts in one bar (max bar F1 {max(r.drum_f1 for r in v.bars)})")
     flat = dict(console(0), gains=[15] * bars)
     v = score.gate("flat", g, ref, flat, Path("unused"), take_features=(energy, feats))
-    check(any("loudness" in f for f in v.failures),
-          "a cart that plays one gain throughout fails the loudness rule")
+    check(v.loudness_r == 0.0 and v.passed,
+          f"cart gain vs take r is reported, not gated (#1557 grokbot call: r {v.loudness_r}, {v.failures})")
     v = score.gate("deaf", g, ref, dict(console(0), rms=np.full(bars, 0.3)), Path("unused"),
                    take_features=(energy, feats))
-    check(v.heard_r == 0.0 and v.passed,
-          "a render that never changes level reports heard_r 0 (reported, not gated)")
+    check(v.heard_r == 0.0 and any("heard loudness" in f for f in v.failures),
+          f"a render that never changes level fails the heard rule (#1557: {v.failures})")
+    v = score.gate("half-heard", g, ref, dict(console(0), rms=0.3 + 0.01 * np.sin(np.arange(bars))
+                                               + 0.02 * energy), Path("unused"),
+                   take_features=(energy, feats))
+    check(v.heard_r < score.HEARD_R and any("heard loudness" in f for f in v.failures),
+          f"a render that barely follows the take fails at heard_r {v.heard_r:.2f} < {score.HEARD_R}")
+    check(not score.LOUD_R_GATED, "the gain rule stays reported only (#1557 grokbot call)")
+
+
+def dc_checks() -> None:
+    import numpy as np
+    print("DC block (#1557)")
+    sr = 22_050
+    t = np.arange(sr * 2) / sr
+    for hz in (55, 220, 880):
+        tone = 0.2 * np.sin(2 * np.pi * hz * t)
+        a = score.dc_block(tone, sr)[sr // 10:-sr // 10]
+        b = score.dc_block(tone + 0.4, sr)[sr // 10:-sr // 10]
+        r_t, r_a = float(np.sqrt(np.mean(tone ** 2))), float(np.sqrt(np.mean(a ** 2)))
+        check(np.allclose(a, b, atol=1e-9) and abs(r_a / r_t - 1) < 0.1,
+              f"a constant offset does not move the RMS of a {hz} Hz tone "
+              f"({r_a:.4f} vs {r_t:.4f}, raw with offset {float(np.sqrt(np.mean((tone + 0.4) ** 2))):.4f})")
+    pulse = np.where((t * 440) % 1 < 0.5, 0.3, 0.0)             # a unipolar square, as CH2 plays
+    blocked = score.dc_block(pulse, sr)[sr // 10:-sr // 10]
+    check(abs(float(blocked.mean())) < 1e-3 and abs(float(np.sqrt(np.mean(blocked ** 2))) - 0.15) < 0.01,
+          f"a unipolar pulse keeps its swing and loses its offset "
+          f"(RMS {float(np.sqrt(np.mean(blocked ** 2))):.3f}, raw {float(np.sqrt(np.mean(pulse ** 2))):.3f})")
+    try:
+        import librosa  # noqa: F401
+        import soundfile as sf
+    except ImportError:
+        print("  skip bar_features on audio files (needs librosa, soundfile)")
+        return
+    from quintra_tmp import tmp_path
+    tone = 0.2 * np.sin(2 * np.pi * 220 * np.arange(sr * 4) / sr)
+    p0, p1 = tmp_path("rcm_dc0.wav"), tmp_path("rcm_dc1.wav")
+    sf.write(p0, tone, sr)
+    sf.write(p1, tone + 0.4, sr)
+    r0, f0 = score.bar_features(p0, [0.0, 1.0, 2.0, 3.0, 4.0])
+    r1, f1 = score.bar_features(p1, [0.0, 1.0, 2.0, 3.0, 4.0])
+    p0.unlink(); p1.unlink()
+    check(np.allclose(r0, r1, rtol=0.01) and np.allclose(f0[:, :12], f1[:, :12], atol=0.01),
+          f"bar_features reads a tone on an offset as the tone, RMS and chroma ({r0.round(4)} vs {r1.round(4)})")
+
+
+def calibration_checks() -> None:
+    import numpy as np
+    from retro_chip_music import calibration
+    print("calibration (#1557, density compensation)")
+    rng = np.random.default_rng(7)
+    bars = 48
+    # Gentle dynamics against a busy arrangement: what a bar sounds at full
+    # gain swings more with its notes than the take does with its mix.
+    take = np.concatenate([np.full(16, 0.7), np.full(16, 1.0), np.full(16, 0.85)]) + rng.normal(0, 0.03, bars)
+    density = rng.uniform(0.4, 1.6, bars)            # notes a bar: not the take's shape
+    full = 0.1 * density
+    cal = {"take": take.tolist(), "full": full.tolist()}
+    g = np.asarray(calibration.gains(cal))
+    heard = g / 15 * full
+    r_flat = float(np.corrcoef(full, take)[0, 1])
+    r_raw = float(np.corrcoef(np.clip(np.round(15 * take / take.max()), 1, 15) / 15 * full, take)[0, 1])
+    r = float(np.corrcoef(heard, take)[0, 1])
+    check(r > 0.7 and r > r_raw + 0.2,
+          f"compensated gains are heard following the take (r {r:.2f}; full gain {r_flat:.2f}, "
+          f"gains from take RMS alone {r_raw:.2f})")
+    check(g.max() == 15 and g.min() >= 1, f"the loudest bars stay at 15, none drops to 0 ({g.min()}..{g.max()})")
+    check(heard.mean() / full.mean() >= calibration.FLOOR - 1e-9,
+          f"the mean level keeps the floor ({heard.mean() / full.mean():.2f} >= {calibration.FLOOR})")
+    quiet = dict(cal, take=np.where(np.arange(bars) < 4, 0.0, take).tolist())
+    check(calibration.gains(quiet)[:4] == [0, 0, 0, 0], "a silent take bar is gain 0")
+    check(calibration.gains(cal) == list(g), "the same calibration gives the same gains")
+    try:
+        calibration.gains(dict(cal, take=[float("nan")] + cal["take"][1:]))
+        check(False, "a calibration with a NaN level is refused")
+    except ValueError:
+        check(True, "a calibration with a NaN level is refused")
+    # The pass render: a bar that sounded at half its share gets its gain raised.
+    pg = list(g)
+    sounded = (np.asarray(pg) / 15 * full)
+    b = int(np.argmin(g))
+    sounded[b] *= 0.5
+    eff = calibration.effective_full(dict(cal, pass_gains=pg, **{"pass": sounded.tolist()}))
+    others = np.arange(bars) != b
+    check(g[b] > 0 and abs(eff[b] / full[b] - 0.5) < 1e-6 and np.allclose(eff[others], full[others]),
+          f"a bar that sounded at half its share is predicted at half by the pass render "
+          f"(bar {b}: {eff[b] / full[b]:.2f} of full; the others unchanged)")
+    from retro_chip_music.ir import Song
+    from retro_chip_music.grid import Grid
+    song = Song(name="cal", grid=Grid(bpm=120.0, t0=0.0, rows_per_beat=8), rows=bars * 32, duration=bars * 2.0,
+                bar_gain=[0.5] * bars)
+    check(gbc.bar_gains(song, full_gain=True)[:bars] == [15] * bars, "--full-gain plays every bar at 15")
+    check(gbc.bar_gains(song, cal)[:bars] == list(g), "a stored calibration sets the emitted gains")
+    try:
+        gbc.bar_gains(song, dict(cal, take=cal["take"][:-1], full=cal["full"][:-1]))
+        check(False, "a calibration of the wrong length is refused")
+    except ValueError:
+        check(True, "a calibration of the wrong length is refused")
+
+
+def section_checks() -> None:
+    import numpy as np
+    print("sections (rule (c), synthetic chroma)")
+    bars = 16
+
+    def song(change_at: int, to: int) -> np.ndarray:
+        """13-column bar features: chroma of C major until change_at, then
+        the triad on pitch class `to` (log RMS column flat)."""
+        f = np.zeros((bars, 13))
+        for b in range(bars):
+            root = 0 if b < change_at else to
+            for k in (0, 4, 7):
+                f[b, (root + k) % 12] = 1.0
+            f[b, :12] /= np.linalg.norm(f[b, :12])
+        return f
+    take = song(8, 5)                                       # C -> F at bar 8
+    check(score.boundaries(take[:, :12]) == [8], f"the take's section start is found ({score.boundaries(take[:, :12])})")
+    same = score.section_agreement([8], take, song(8, 5))[0][1]
+    check(same > 0.99, f"a console that changes with the take agrees (cos {same:.2f})")
+    for k in (-2, 2):
+        late = score.section_agreement([8], take, song(8 + k, 5))[0][1]
+        check(late < score.SECTION_COS, f"a console {abs(k)} bars {'late' if k > 0 else 'early'} fails (cos {late:.2f})")
+    one = score.section_agreement([8], take, song(9, 5))[0][1]
+    check(one >= score.SECTION_COS,
+          f"tolerance, pinned: a console 1 bar late still follows the change (cos {one:.2f})")
+    back = song(8, 5)[::-1].copy()                          # F -> C where the take goes C -> F
+    opp = score.section_agreement([8], take, back)[0][1]
+    check(opp < -0.9, f"a console changing the opposite way scores a real negative cos ({opp:.2f})")
+    wrong = score.section_agreement([8], take, song(8, 7))[0][1]
+    check(wrong < score.SECTION_COS, f"a console that changes to the wrong harmony fails (cos {wrong:.2f})")
+    flat = score.section_agreement([8], take, song(99, 5))[0][1]
+    check(flat == 0.0, f"a console that never changes scores 0 (cos {flat})")
+    # Through the gate: the same take, the console late by 2 bars.
+    g = Grid(bpm=150.0, t0=0.0, rows_per_beat=8)
+    rows = np.arange(0, bars * 32, 4)
+    lead = [(float(r) * g.row_sec, 60 + int(r) % 12) for r in rows]
+    drums = [(float(r) * g.row_sec, "kick") for r in rows[::2]]
+    energy = np.linspace(0.5, 1.0, bars)
+    ref = {"lead": lead, "bass": [], "drums": drums, "duration": bars * g.bar_sec}
+    def out(feats):
+        return {"lead": lead, "drums": [(t, "kick_punch") for t, _ in drums],
+                "seconds": bars * g.bar_sec, "bars": bars, "features": feats,
+                "rms": energy * 0.3, "gains": [int(5 + 10 * e) for e in energy]}
+    v = score.gate("sec-ok", g, ref, out(song(8, 5)), Path("unused"), take_features=(energy, take))
+    check(v.passed and v.sections[0][0] == 8, f"the gate passes a console that follows the section ({v.failures})")
+    v = score.gate("sec-late", g, ref, out(song(10, 5)), Path("unused"), take_features=(energy, take))
+    check(any("section" in f for f in v.failures), f"the gate fails a console 2 bars late ({v.failures})")
+    v = score.gate("sec-opp", g, ref, out(back), Path("unused"), take_features=(energy, take))
+    msg = next((f for f in v.failures if "section" in f), "")
+    check(msg.endswith("{8: -1.000}"), f"the failure prints the cosine floored to 3 places ({msg})")
 
 
 def main() -> int:
@@ -160,6 +323,9 @@ def main() -> int:
     gbc_checks()
     score_checks()
     gate_checks()
+    section_checks()
+    dc_checks()
+    calibration_checks()
     if failures:
         print(f"[retro-chip-music] FAIL {len(failures)}: {failures}")
         return 1
