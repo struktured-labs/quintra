@@ -869,15 +869,20 @@ mod tests {
     }
 
     #[test]
-    fn serpent_jaw_opens_the_hood_and_keeps_the_tail() {
+    fn briar_bloom_opens_the_crown_and_keeps_the_tail() {
+        // #1467: bank-1 128..139 is Briar Crown in bloom, the picture shown
+        // exactly while the crown can be hurt. The shut crown has a seam at
+        // its centre; the bloom opens it to a yellow heart.
         let idle = bosses::boss_stages()[1].clone();
         let open = bosses::serpent_jaw();
         let changed = idle.iter().take(24).flatten()
             .zip(open.iter().take(24).flatten())
             .filter(|(a, b)| a != b).count();
-        assert!(changed > 20, "serpent jaw is too close to the closed hood ({changed})");
-        assert_ne!(open[15][15], idle[15][15], "mouth did not open");
-        assert_eq!(open[18][15], 1, "lower jaw did not drop");
+        assert!(changed > 20, "the bloom is too close to the shut crown ({changed})");
+        let heart = |g: &[Vec<u8>]| g[12..19].iter()
+            .map(|row| row[12..20].iter().filter(|&&p| p == 3).count()).sum::<usize>();
+        assert!(heart(&idle) == 0, "the shut crown shows its heart");
+        assert!(heart(&open) >= 24, "the bloom has no heart ({})", heart(&open));
         assert_eq!(idle[24..], open[24..], "tail frames moved");
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
         assert_eq!(generate_serpent_jaw(), std::fs::read_to_string(

@@ -10,6 +10,7 @@ are written straight into free entity slots so each case is deterministic.
 from pathlib import Path
 
 from test_boss_identity import addr, enter_boss, put16, EN, PL, TM
+from quintra_briar import hold_open, hold_shut  # noqa: E402
 
 TAIL_X, TAIL_Y = addr("_serpent_tail_x"), addr("_serpent_tail_y")
 VISIBLE, DIRTY = addr("_serpent_tail_visible"), addr("_serpent_body_dirty")
@@ -59,7 +60,11 @@ def wall_drawn(pb):
 
 
 def spawn_shot(pb, x, y, vx, melee=False, flags=0, aux=0):
-    for i in range(32):
+    # From the top of the table: pb.tick() can stop mid-frame, after
+    # entity_spawn (lowest free slot first) has picked a slot but before it
+    # fills it. A shot written there is overwritten when the frame resumes
+    # (#1433: a boss projectile took slot 2 at one frame phase).
+    for i in range(31, -1, -1):
         e = EN + i * 28
         if pb.memory[e] == 0:
             break
@@ -139,11 +144,20 @@ def main():
     assert max_x < WALL_X + 4 and flash, f"blade passed the plated coil (x={max_x})"
     assert pb.memory[boss + 14] == hp, "a deflected blade damaged the boss"
 
-    # 3. The hood still takes damage while the plates are up.
+    # 3. Briar Crown (#1467): the shut crown turns a shot away; the same
+    # shot into the open crown (blooming) does damage.
     settle(pb, boss, 0, 10)
+    hold_shut(pb)
     shot = spawn_shot(pb, 88, HEAD_Y + 2, 3)
     fly(pb, boss, 0, shot, 30)
-    assert pb.memory[boss + 14] < hp, "the hood did not take damage"
+    assert pb.memory[boss + 14] == hp, "the shut crown took damage"
+    settle(pb, boss, 0, 10)
+    hold_open(pb)
+    shot = spawn_shot(pb, 88, HEAD_Y + 2, 3)
+    for _ in range(30):
+        hold_open(pb)
+        fly(pb, boss, 0, shot, 1)
+    assert pb.memory[boss + 14] < hp, "the open crown did not take damage"
     hp = pb.memory[boss + 14]
 
     # 4. A Will signature / Convergence chord cuts straight through.
@@ -162,15 +176,19 @@ def main():
     max_x, _, _ = fly(pb, boss, 0, vortex, 40)
     assert max_x > WALL_X + 12, f"Tide Vortex was blocked by the plated coil (x={max_x})"
 
-    # 6. Unwinding after a storm charge: plates slack (grey), shots pass.
+    # 6. Briar Crown (#1467): the hedge never goes slack. Unwinding after a
+    # storm charge, the plates stay up (the Verdant ramp) and still block;
+    # buds and withering are its windows (test_briar_crown.py).
     settle(pb, boss, 2, 12)
-    assert bg_palette(pb, 6) == SLACK, f"slack coil palette {bg_palette(pb, 6)}"
+    assert bg_palette(pb, 6) == VERDANT, f"unwinding coil palette {bg_palette(pb, 6)}"
+    assert SLACK != VERDANT
     shot = spawn_shot(pb, 32, 64, 3)
     max_x, flash, _ = fly(pb, boss, 2, shot, 58)
-    assert max_x > WALL_X + 12, f"slack coil still blocked the shot (x={max_x} flash={flash} cells={wall_drawn(pb)} hp={pb.memory[boss+14]} st={pb.memory[boss+15]} {list(pb.memory[shot:shot+28])})"
-    pb.screen.image.save("tmp/serpent-tail-slack.png")
+    assert max_x < WALL_X + 4, f"the unwinding hedge let a shot through (x={max_x})"
+    pb.screen.image.save("tmp/serpent-tail-unwind.png")
     pb.stop(save=False)
-    print("serpent tail shield: block, deflect, hood damage, signature, vortex, slack window OK")
+    print("serpent tail shield: block, deflect, shut and open crown, signature, vortex, "
+          "plated while unwinding OK")
 
 
 if __name__ == "__main__":

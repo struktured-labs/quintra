@@ -18,25 +18,11 @@
 #include "game/golem_huge.h"
 
 u8 room_district_label_ticks;
-static u8 room_district_label_kind;
-static u8 room_district_label_stage;
+// Shared with room_label.c (the district callout moved out of this full bank).
+u8 room_district_label_kind;
+u8 room_district_label_stage;
 u8 room_label_phase;
 u8 room_pending_directive;
-
-void room_show_district_label(u8 kind) BANKED {
-    if (kind != room_district_label_kind
-        || run_state.bosses_beaten != room_district_label_stage) {
-        room_district_label_kind = kind;
-        room_district_label_stage = run_state.bosses_beaten;
-        room_district_label_ticks = 120; // two-second Zelda-style arrival beat
-        tiles_draw_area_label(kind);
-    } else {
-        // A redraw or a seam within the same district restores ordinary
-        // terrain. Do not turn the callout into permanent map signage.
-        room_district_label_ticks = 0;
-        tiles_stream_wide_row(1, ROOM_BG_MAP_Y(1));
-    }
-}
 
 static void paint_directive(u8 kind) {
     // Unlike a district name, a directive is a new first-visit event even if
@@ -254,6 +240,17 @@ static u8 compact_door_locked(u8 x, u8 y) {
         }
     }
     return 1;
+}
+
+// One cell of the compact 20x17 map as room_draw_tilemap draws it: the map's
+// tile (a locked door's when the door is shut) and render_attr's attribute.
+// room_floor_cell (room_cell.c) is the entry point; it adds the wide arena's
+// far chamber, which room_tilemap does not hold.
+void room_render_cell(u8 x, u8 y, u8 *tile, u8 *attr) BANKED {
+    u8 t = room_tilemap[y][x];
+    if (t == BGT_DOOR && compact_door_locked(x, y)) t = BGT_DOOR_LOCKED;
+    *tile = t;
+    *attr = render_attr(x, y, t);
 }
 
 void room_draw_tilemap(void) BANKED {

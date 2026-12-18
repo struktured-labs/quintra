@@ -1,6 +1,7 @@
 #pragma bank 18
 
 #include <gb/gb.h>
+#include "game/harkstone.h"
 #include "game/boss_bar.h"
 #include <string.h>
 
@@ -278,6 +279,7 @@ static u8 carrier_ensure(void) {
 static void vortex_hit(u8 j, u8 dmg, i16 dx, i16 dy) {
     entity_t *c = &entities[vortex_carrier];
     entity_t *ej = &entities[j];
+    if (harkstone_shut(j)) return;      // #1445: the armour turns it
     // Max-Will level factor and heavy-body cap (spec §4).
     dmg = will_levels_vortex_damage(dmg, vortex_heavy(ej, j));
     c->damage = dmg;
