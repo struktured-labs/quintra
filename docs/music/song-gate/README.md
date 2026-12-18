@@ -8,7 +8,7 @@ alignment.
 For each song:
 - `<slug>.bars.csv`: lead, bass and drums for every bar (bass is reported, not gated);
 - `<slug>.heatmap.png`: the same, as a picture;
-- `<slug>.gate.json`: the aggregates, failures, apex, section starts, the
+- `<slug>.gate.json`: the aggregates, failures, apex, section starts with their rule (c) cosines, the
   loudness r (gain played vs take) and `heard_r` (rendered audio vs take,
   reported), and the count of lane bytes the APU left silent or sounded a
   frame late.
