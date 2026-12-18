@@ -45,13 +45,30 @@ u8 ll_law_tour;
 #define LL_MODE_FROZEN 1   // gates honoured, altars ignored
 #define LL_MODE_LAW    2   // gates honoured, altars flip
 
-static u8 ll_dist[LL_CELLS * 2];   // product BFS: steps + 1, 0 = unseen
-static u8 ll_from[LL_CELLS * 2];   // product BFS parent node
+// Search scratch: every array below is written before it is read inside
+// one call of ll_generate or ll_route_first, and nothing outside this file
+// reads it. On the cartridge eight of them borrow the spawn flood's queue
+// (spawn_reach.h, #1499); the host build keeps them as arrays.
+#ifdef LL_HOST
+static u8 ll_dist[LL_CELLS * 2];
+static u8 ll_from[LL_CELLS * 2];
 static u8 ll_queue[LL_CELLS * 2];
 static u8 ll_par[LL_CELLS];
 static u8 ll_path[LL_CELLS];
 static u8 ll_cand[LL_CELLS];
 static u8 ll_comp[LL_CELLS];
+static u8 ll_block[2 * LL_CELLS];     // [state * LL_CELLS + cell]
+#else
+#include "game/spawn_reach.h"
+#define ll_dist   ((u8 *)reach_queue + LL_SCRATCH_DIST)    // steps + 1, 0 = unseen
+#define ll_from   ((u8 *)reach_queue + LL_SCRATCH_FROM)    // BFS parent node
+#define ll_queue  ((u8 *)reach_queue + LL_SCRATCH_QUEUE)
+#define ll_par    ((u8 *)reach_queue + LL_SCRATCH_PAR)
+#define ll_path   ((u8 *)reach_queue + LL_SCRATCH_PATH)
+#define ll_cand   ((u8 *)reach_queue + LL_SCRATCH_CAND)
+#define ll_comp   ((u8 *)reach_queue + LL_SCRATCH_COMP)
+#define ll_block  ((u8 *)reach_queue + LL_SCRATCH_BLOCK)   // [state * LL_CELLS + cell]
+#endif
 static u8 ll_depth[LL_CELLS];
 static u8 ll_cand_n;
 
@@ -142,8 +159,8 @@ static u8 ll_altar_cell_ok(u8 cell) {
 }
 
 // Per-BFS lookup tables (rebuilt on every call; gates and altars change
-// between calls): doorways closed in each state, and altar cells.
-static u8 ll_block[2][LL_CELLS];
+// between calls): doorways closed in each state (ll_block, above), and
+// altar cells.
 static u8 ll_alt[LL_CELLS];
 
 // Breadth-first search over (cell, state). Returns steps to `goal` in any
@@ -156,16 +173,17 @@ static u8 ll_bfs(u8 start, u8 state, u8 mode, u8 goal, u8 full) {
     u8 g0 = (u8)(goal * 2);
     for (i = 0; i < (u8)(LL_CELLS * 2); ++i) ll_dist[i] = 0;
     for (i = 0; i < LL_CELLS; ++i) {
-        ll_block[0][i] = 0;
-        ll_block[1][i] = 0;
+        ll_block[i] = 0;
+        ll_block[(u8)(LL_CELLS + i)] = 0;
         ll_alt[i] = 0;
     }
     if (mode != LL_MODE_PLAIN)
         for (i = 0; i < ll_gate_n; ++i) {
             u8 shut = (u8)(ll_gate_open[i] ^ 1);
             u8 da = ll_gate_dir[i];
-            ll_block[shut][ll_gate_a[i]] |= (u8)(1 << da);
-            ll_block[shut][ll_gate_b[i]] |= (u8)(1 << ((u8)(da + 2) & 3));
+            u8 row = shut ? LL_CELLS : 0;
+            ll_block[(u8)(row + ll_gate_a[i])] |= (u8)(1 << da);
+            ll_block[(u8)(row + ll_gate_b[i])] |= (u8)(1 << ((u8)(da + 2) & 3));
         }
     if (mode == LL_MODE_LAW)
         for (i = 0; i < ll_altar_n; ++i) ll_alt[ll_altar[i]] = 1;
@@ -176,7 +194,7 @@ static u8 ll_bfs(u8 start, u8 state, u8 mode, u8 goal, u8 full) {
         u8 node = ll_queue[head++];
         u8 cell = (u8)(node >> 1), st = (u8)(node & 1), d;
         u8 step = (u8)(ll_dist[node] + 1);
-        u8 blk = ll_block[st][cell];
+        u8 blk = ll_block[(u8)((st ? LL_CELLS : 0) + cell)];
         for (d = 0; d < 6; ++d) {
             u8 next, nst = st, idx;
             if (d < 4) {

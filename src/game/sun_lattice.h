@@ -47,7 +47,26 @@ extern u8 sl_lit[SL_MAX_FIX];     // obelisk lit this trace
 extern u8 sl_crystal_x, sl_crystal_y; // 0xFF when the room has no blocker
 extern u8 sl_beam_h[SL_BITS];
 extern u8 sl_beam_v[SL_BITS];
+#ifdef SL_HOST
 extern u8 sl_fixbits[SL_BITS];
+#else
+// #1499: three Sun Lattice bitmaps live inside the Prism Toggle's class map.
+// A room is one puzzle kind or the other (room_puzzle_kind), every reader
+// of either side is behind that kind, and each side's prepare rewrites its
+// bytes on room entry before anything reads them, so the two never hold
+// live data at once. prism_class is the real symbol (scripts read it by
+// name); sl_beam_h/v stay real for the same reason.
+// scripts/check_puzzle_overlay.py gates this at link time.
+#include "game/prism_toggle.h"
+#define SL_OVERLAY_FIXBITS 0
+#define SL_OVERLAY_OCC     SL_BITS
+#define SL_OVERLAY_OLD_H   (2 * SL_BITS)
+#define SL_OVERLAY_END     (3 * SL_BITS)
+#define sl_overlay(off)    (&prism_class[0][0] + (off))
+#define sl_fixbits         sl_overlay(SL_OVERLAY_FIXBITS)
+// The overlay must fit the class map.
+typedef char sl_overlay_fits[(SL_OVERLAY_END <= PRISM_H * PRISM_W) ? 1 : -1];
+#endif
 #define SL_TOUCH_BYTES 3          // ceil(SL_MAX_FIX / 8)
 extern u8 sl_touch[SL_TOUCH_BYTES]; // bit i: the last trace reached vane i
 #define SL_TOUCHED(b, i) ((b)[(u8)((i) >> 3)] & (u8)(1u << (u8)((i) & 7)))
