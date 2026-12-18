@@ -47,13 +47,13 @@ void fight_stop_thaw(void) BANKED {
 // is an extra cost, carried like the cut. Easy and Boss Rush keep 68.
 #define EASY_SUN_GOLEM_PCT 68
 #define COLOSSUS_HIT_STAGES 9
-#define PICSEAN_FROST_PCT 85
+#define PICSEAN_FROST_PCT 60
 #define PICSEAN_MIRE_PCT 80
 #define VESPINE_KEEP_PCT 80
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    17, 27, 50,  60, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50
+    17, 27, 50,  19, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 19
 // #1480: Sauran's guard and Tail Spike won 8 of 10 average-tier Kiln King
 // fights at the 50 share (Wolfkin 0, Corvin 1, Picsean 3, Vespine 1); it
 // takes the whole hit there.
@@ -62,7 +62,7 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 // (Corvin 15, Picsean 14); she keeps 75% of her 3/4 share there.
 #define VESPINE_KILN_PCT 75
 #define CORVIN_CRYSTAL_PCT 80
-#define CORVIN_FROST_PCT 95
+#define CORVIN_FROST_PCT 70
 #define VESPINE_FROST_PCT 85
 #define SAURAN_MIRE_PCT 90
 // { stage, class_id, percent of the share }: the per-hero Colossus cuts.

@@ -2,6 +2,7 @@
 // Cold player-shot damage. The miss scan stays in bank 3 and must not carry
 // this frame: SDCC spills every local of the function that contains both.
 #include "game/briar_crown.h"
+#include "game/frost_wyrm.h"
 #include "game/harkstone.h"
 #include "audio/sfx.h"
 #include "game/hexa_boss.h"
@@ -73,6 +74,9 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     // #1467: Briar Crown's shut crown turns every path away here: shots,
     // blades, splash, and the spell, Vortex and Max-Will carriers.
     if (briar_reject(i, j)) return 1;
+    // #1505: the Frost Wyrm's shut head (and its eyes' pin in the whiteout)
+    // turns splash away too; a blast skips the body scan's wyrm_shot.
+    if (wyrm_shut(j)) return 1;
     // #1522: so does Harkstone's shut stone. A splash blast never reaches
     // the large-boss branch that asks the armour (#1445), so the gate is
     // here, where every path to the body passes. 0, not 1: the stone takes

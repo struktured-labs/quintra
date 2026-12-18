@@ -9,6 +9,11 @@ line, rotating each frame, with the hero's OAM 0..3 and the body never
 hidden. Since #1145 the every-line pass does this for the body rows too
 (#1028's own row walk is gone), so the control turns that pass off.
 
+#1505: the Spider became the BG-tile Frost Wyrm (no OBJ body), so the fight
+is stage 5's Mire Heart, the last OBJ-bodied large Colossus. Measured on
+it: uncapped body lines over 10 on 34/1500 frames (worst 14), capped 0
+(worst 10), 1047 vs 1096 loop frames.
+
 The fight is played twice from the same save, with the same inputs:
 
   capped    the ROM as built;
@@ -68,7 +73,7 @@ PATTERN = ["left", "up", "right", "down"]
 
 
 def fight(capped):
-    pb, _boss = enter_boss(3, keep_open=True)
+    pb, _boss = enter_boss(4, keep_open=True)
     mem = pb.memory
     base_a, y_a, rows_a = (addr(n) for n in (
         "_large_boss_oam_base", "_large_boss_oam_y", "_large_boss_oam_rows"))

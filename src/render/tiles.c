@@ -296,7 +296,9 @@ void tiles_load_boss_big(u8 stage) BANKED {
     // slot range (SPR_BOSS_BIG). Only the active stage's art is resident.
     stage = (stage < 9) ? stage : 8;
     large_boss_reset();
-    if (stage==3 || stage==4 || stage==7) large_boss_load(stage);
+    // #1505: stage 4's Colossus is the BG-tile Frost Wyrm (frost_wyrm.c),
+    // whose body uses bank-1 tiles 72..: the old Spider's OBJ art is gone.
+    if (stage==4 || stage==7) large_boss_load(stage);
     if (stage == 5) { reaper_pose_load(255); return; }
     // Cast before shifting: SDCC otherwise keeps the u8 arithmetic and a
     // 256-byte row stride wraps to zero, selecting stage 0 every time.

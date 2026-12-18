@@ -38,10 +38,9 @@ import qa_sweep  # noqa: E402
 SEED = 0x5EED1234
 STATE = ROOT / "tmp/stage-states/quintra-riftwild-after-stage-04-corvin.pyboy"
 ROOM = 87
-# Entry is at ~1,750-2,800 and a clear takes up to ~3,450 frames in the
-# room (#1550: phase +0 entered at 2,757 and left at 6,186, no stall), so a
-# late entry needs more than 6,000. A run stops once room 87 is decided, so
-# only a pilot still in the room pays for it; the old one never left.
+# Entry is at ~1,750-2,070, but the route is chaos: on #1505 merged with
+# main bf615e3d9 phase 0 arrived at 2,757 and cleared at 6,000, with no
+# stall, one frame past the old 6,000 cap. The old pilot never left.
 FRAMES = 7200
 PHASES = (0, 1, 2, 3)  # frames ticked after the state loads
 MIN_CLEARS = 2

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """#1054: no line holds more than 10 OBJs just after a Colossus falls.
 
-When the stage-4 Colossus dies, combat_defeat_enemy spawns its spoils
+When a Colossus dies, combat_defeat_enemy spawns its spoils
 (hearts, coins, the class relic; the #207 heart container only in a Boss
 Rush since #1276) and a ring of five
 impact FX around the body, beside the hero and any shots still in flight.
@@ -10,7 +10,10 @@ QA sweep logged 11-12 OBJs on one line for 8-16 frames in that window
 (#1054). #1038's any-line pass (oam_cap.c, FX and pickups rotate out
 first) covers it where it runs; this test pins that window.
 
-The fight is entered from test_boss_identity.enter_boss(3) and played with
+The fight was stage 4's until #1505 made that Colossus the BG-tile Frost
+Wyrm, whose fall no longer crowds a line (control worst 9-10); it is now
+stage 5's Mire Heart (control T=800 worst 11, capped 9).
+The fight is entered from test_boss_identity.enter_boss(4) and played with
 input keyed to loop passes (quintra_pass_input; the hero is kept alive),
 so every ROM plays the same game whatever a pass costs. At pass T the
 Colossus is set to 1 HP, so the next hero hit kills it. Then hardware OAM
@@ -57,7 +60,7 @@ def worst_line(mem):
 
 
 def run(kill_at, capped):
-    pb, boss = enter_boss(3, keep_open=True)
+    pb, boss = enter_boss(4, keep_open=True)
     mem = pb.memory
     beaten = mem[RUN_STATE + RS_BOSSES]
     st = {"killed": None}

@@ -39,8 +39,9 @@ Two arms:
           stage-3 Rex arm left with the Rex, #1480: the Kiln King is BG
           tiles, its fight keeps cinder_oam_limit 40 like the "pack" scene,
           so the rex scenes now pin a planted, unreachable guard):
-            colossus  the stage-4 Colossus (Vespine boss checkpoint, the
-                      6x4 Frost Spider), pinned at large_boss_draw.
+            colossus  the stage-5 Colossus (Vespine boss checkpoint, the
+                      4x6 Mire Heart; the 6x4 Frost Spider until #1505),
+                      pinned at large_boss_draw.
           Judged on hardware OAM (0xFE00) after
           every frame, so a build that a loop overrun shows twice counts
           twice: no line over 10, the hero and the body never hidden by the
@@ -78,9 +79,10 @@ BAR_OAM = addr("_boss_bar_oam")
 LATE_LIVE = addr("_late_mb_live")
 LB_INDEX, LB_BASE, LB_ROWS = addr("_large_boss_index"), addr("_large_boss_oam_base"), \
     addr("_large_boss_oam_rows")
-# The Frost Spider (stage 4): since #1306 the Blood Hydra (stage 8) is a BG
-# coil with sprite heads far below the bar, so the Spider is the 6x4 body.
-STATE4 = ROOT / "tmp/stage-states/quintra-stage-04-boss-vespine.pyboy"
+# The Mire Heart (stage 5): since #1306 the Blood Hydra (stage 8) is a BG
+# coil with sprite heads far below the bar, and since #1505 the Frost
+# Spider (stage 4) is the BG-tile Frost Wyrm, so Mire's 4x6 is the body.
+STATE4 = ROOT / "tmp/stage-states/quintra-stage-05-boss-vespine.pyboy"
 LB = (40, 0x0E)             # a large boss grid cell (lane6: tiles 40-45, attr 0x8/0xE)
 BAR_Y, BAR_X = 18, 132      # boss_bar.h
 BAR = (245, 0x0C)
@@ -281,6 +283,13 @@ def col_up(mem) -> bool:
     return mem[LB_INDEX] < 32 and 4 <= mem[LB_BASE] <= 16
 
 
+# Fights whose pinned body row is wide enough that the bar must share its
+# line. None is left: the Rex fight went with the Kiln King (#1480), and
+# #1505's Frost Wyrm is BG tiles, so the colossus fight is Mire's 4-wide row
+# + the hero + the bar, exactly 10 OBJs: the bar fits and is never turned
+# (the 6-wide case is the colossus12 scene's). The arm still pins no line
+# over 10 and the body and hero never hidden, with shots crowding past 10.
+BAR_SHARE_FIGHTS: frozenset[str] = frozenset()
 FIGHTS = {
     # name: (state, setup, pin hook symbol, pin, body is up, body OAM cells)
     "colossus": (STATE4, lambda mem: None, LB_DRAW, col_pin, col_up,
@@ -365,7 +374,7 @@ def fight_arm() -> tuple[list[str], str]:
                          "body up with the hero on the bar's line")
         if r["bar_drawn"] < FIGHT_FRAMES * 9 // 10:
             fails.append(f"{tag}: the bar was drawn on only {r['bar_drawn']} frames")
-        if f.flicker < FIGHT_MIN_FLICKER:
+        if name in BAR_SHARE_FIGHTS and f.flicker < FIGHT_MIN_FLICKER:
             fails.append(f"{tag}: a bar cell was hidden on only {f.flicker} frames "
                          f"(< {FIGHT_MIN_FLICKER})")
         if r["over"]:
@@ -390,7 +399,7 @@ def fight_arm() -> tuple[list[str], str]:
         if f.flicker and max(f.hid) > MAX_SHARE * f.flicker:
             fails.append(f"{tag}: a bar cell was hidden on {max(f.hid)} of {f.flicker} frames "
                          f"(> {MAX_SHARE:.0%}): the turn is not fair")
-        if not all(f.shown):
+        if name in BAR_SHARE_FIGHTS and not all(f.shown):
             fails.append(f"{tag}: a bar cell was never shown")
     return fails, "\n  ".join(notes)
 

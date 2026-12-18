@@ -8,10 +8,10 @@ from test_boss_identity import EN, NOI, PL, ROM, addr, enter_boss
 
 
 ENTITY_SIZE = 28
-EXPECTED = (3, 8, 6, 8, 8, 5, 8, 5, 8)
+EXPECTED = (3, 8, 6, 5, 8, 5, 8, 5, 8)
 NAMES = (
     "Prism Lance", "(Briar Crown: acts)", "Smoke Ring",
-    "Web Crucifix", "Miasma Bloom", "Death Sweep",
+    "Frost Breath", "Miasma Bloom", "Death Sweep",
     "Sunfall", "Threefold Deluge", "Event Horizon",
 )
 
@@ -148,6 +148,43 @@ def main():
                     f"stage 1 {name} lost its unified fat lane: {shots}")
                 report.append(f"1:{name}={len(shots)}")
                 continue
+            if stage == 3:
+                # The Frost Wyrm (#1505) replaced the Spider's Web Crucifix:
+                # the shared signature is spent at spawn (its acts are its
+                # crises), and its own Frost Breath (Acts II and IV) is a
+                # 72-tick inhale with the throat open, then a five-shot SLOW
+                # cone due south. Act II starts at 3/4 HP.
+                assert pb.memory[boss + 20] & 0xA0 == 0xA0, (
+                    f"Frost Wyrm left the shared signature armed: {pb.memory[boss + 20]:#x}")
+                mode, wy_t, inhale = addr("_wy_mode"), addr("_wy_t"), 6
+                pb.memory[boss + 14] = maximum * 3 // 4 - 2
+                inhaled, shots = 0, []
+                for _ in range(2400):
+                    pb.memory[PL + 15] = 255
+                    pb.memory[PL + 2] = 16
+                    if pb.memory[mode] == inhale:
+                        # Its own tick count: sync.read below spans frames.
+                        inhaled = max(inhaled, pb.memory[wy_t])
+                        clear_disposable(pb)   # icicle shadows are not the breath
+                    pb.tick()
+                    armed = pb.memory[boss + 20] & 0x40
+                    assert not armed, "Frost Wyrm armed the shared signature"
+                    if inhaled:
+                        snap = sync.read(Snap)
+                        shots = hostile_projectiles(snap)
+                        if len(shots) >= expected:
+                            break
+                assert inhaled >= 40, f"stage 4 {name} lost its long warning: {inhaled}"
+                assert len(shots) == expected and {p for _, p in shots} == {1}, (
+                    f"stage 4 {name} is not a {expected}-shot wave cone: {shots}")
+                assert sorted(a for a, _ in shots) == list(range(14, 19)), (
+                    f"stage 4 {name} lost its southward fan: {shots}")
+                slow = [snap.memory[EN + i * ENTITY_SIZE + 22] for i in range(32)
+                        if snap.memory[EN + i * ENTITY_SIZE] == 1
+                        and snap.memory[EN + i * ENTITY_SIZE + 1] & 1]
+                assert all(v & 0x80 for v in slow), f"stage 4 {name} carries no status: {slow}"
+                report.append(f"4:{name}={len(shots)}")
+                continue
             pb.memory[boss + 14] = maximum // 2
 
             saw_warning = False
@@ -185,9 +222,6 @@ def main():
                     "Death Sweep no longer crosses one horizontal row")
             elif stage in (1, 4, 6, 8):
                 assert len(set(shots)) == 8, f"{name} lost its complete radial bloom"
-            else:
-                assert len(set(shots)) == 4, (
-                    "Web Crucifix lost one of its cardinal directions")
             report.append(f"{stage + 1}:{name}={len(shots)}")
         finally:
             pb.stop(save=False)

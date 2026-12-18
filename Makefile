@@ -389,7 +389,6 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_cinder_phase_heal.py
 	$(PYBOY_RUN) scripts/test_cinder_hit_feedback.py
 	$(PYBOY_RUN) scripts/test_cinder_kill_hearts.py
-	$(PYBOY_RUN) scripts/test_colossal_spider.py
 	$(PYBOY_RUN) scripts/test_colossal_mire.py
 	$(PYBOY_RUN) scripts/test_mire_roots.py
 	$(PYBOY_RUN) scripts/test_colossal_reaper.py
@@ -409,6 +408,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_huge_hydra.py
 	uv run --quiet --with pillow python scripts/gen_harkstone_art.py --check
 	$(PYBOY_RUN) scripts/test_harkstone.py
+	uv run --quiet python scripts/gen_wyrm_tiles.py --check
+	$(PYBOY_RUN) scripts/test_frost_wyrm.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
 	$(PYBOY_RUN) scripts/test_boss_shot_visibility.py
 	$(PYBOY_RUN) scripts/test_reaper_art_entry.py

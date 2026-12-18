@@ -32,6 +32,7 @@
 #include "game/enemy_curve.h"
 #include "game/golem_huge.h"
 #include "game/harkstone.h"
+#include "game/frost_wyrm.h"
 #include "game/hydra_huge.h"
 
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
@@ -1508,7 +1509,8 @@ void procgen_generate_room_body(void) BANKED {
                             + stage_boss_hp[pow]);
                     if (entities[idx].hp > hp_cap) entities[idx].hp = hp_cap;
                     // #579/#661/#202: each Colossus keeps its stage's share
-                    // of that HP (stages 1-3: 220/240/240 -> 88/86/158;
+                    // of that HP (stages 1-3: 220/240/240 -> 88/100/158,
+                    // the Briar 86 on Easy;
                     // 7-9 on Normal: 230/150/220 -> 230/67/55, #1369), on
                     // Easy too so Easy stays the easier mode. Post-win
                     // descent stages (>= 9) keep the full cap.
@@ -1528,8 +1530,9 @@ void procgen_generate_room_body(void) BANKED {
                         entities[idx].hp = rush_colossus_hp(stage, entities[idx].hp);
                     entities[idx].damage = (u8)(entities[idx].damage
                         + stage_boss_dmg[pow]);
-                    // After HP: Harkstone scales its share (#1445).
-                    if (skin == 0) harkstone_spawn(&entities[idx]);
+                    // After HP: Harkstone (#1445) and the Frost Wyrm
+                    // (#1505) scale their shares; one call, bank 4 is full.
+                    colossus_body_spawn(&entities[idx]);
                 }
             }
         } else if (is_miniboss) {
