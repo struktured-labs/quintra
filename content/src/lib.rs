@@ -258,7 +258,9 @@ mod tests {
         // Silhouettes 3-7 (the fourth to eighth) fall at 190-340 HP a minute
         // at full damage, so their u8 HP ceiling lasted about a minute: they
         // take a third or less of the hero's damage and pay back a hit share
-        // cut as far, for 2-3 min fights at average-tier wins 3-6 in 10.
+        // cut as far, for 2-3 min fights at average-tier wins 3-6 in 10. The
+        // Frost Wyrm (silhouette 3) is armoured outside its open head and
+        // takes two thirds: about 4 min, average tier 7 in 10.
         assert_eq!(
             stages::STAGES.map(|stage| stage.descent_hit_pct),
             [30, 30, 30, 8, 6, 8, 20, 18, 20],
@@ -266,7 +268,7 @@ mod tests {
         );
         assert_eq!(
             stages::STAGES.map(|stage| stage.descent_dealt_pct),
-            [100, 100, 100, 33, 33, 33, 25, 22, 100],
+            [100, 100, 100, 67, 33, 33, 25, 22, 100],
             "descent damage-dealt share drifted from the measured #1545 table",
         );
 

@@ -99,7 +99,9 @@ pub const STAGES: [StageTheme; 9] = [
         // The Frost Wyrm (#1505) sets its own 255 at spawn outside Boss Rush,
         // descent included, so its descent HP is that 255.
         boss_hp_bonus: 205, boss_hp_cap: 150, endless_boss_hp_cap: 255, descent_boss_hp: 255,
-        descent_hit_pct: 8, descent_dealt_pct: 33,
+        // The Frost Wyrm (#1505) takes hits only on its open head, so its
+        // armour already stretches the fight: 67, not 33 (33 ran 8 min, 2/10).
+        descent_hit_pct: 8, descent_dealt_pct: 67,
         boss_dmg_bonus: 2, mb_variant: 3, room_archetype: 3,
         fold_depth: [2, 1],
         // Frost is led by moving pressure; its 10% rotating Sentry is a

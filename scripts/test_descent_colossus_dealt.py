@@ -12,7 +12,8 @@ Measured, not read: one hero shot (a Convergence-flagged volley shot, which
 the Colossus guard credit never meters) lands on the Colossus with the share
 off (FIGHT_SOAK_OFF in descent_dealt_carry) for the raw loss T, then the
 same shot with an empty carry: pct = (100 * loss + carry) / T. Both control
-shots must agree. Descent Colossi 4-9 of the first lap are checked, and
+shots must agree. The Frost Wyrm (silhouette 3) is held with its head open
+and shot there, as test_frost_wyrm.py does. Descent Colossi 4-9 of the first lap are checked, and
 lap 2's fourth (beaten 21), and Boss Rush (exempt: 100). Harkstone, Briar
 and Cinder Rex (silhouettes 0-2) refuse a planted shot behind their own
 armour, acts and head window; their 100 is pinned by content's registry
@@ -24,16 +25,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_boss_identity import EN, PL, addr, enter_boss  # noqa: E402
+from test_frost_wyrm import WM, WY, freeze  # noqa: E402
 
 DESCENT_STAGE = 9
 VOID_LORD_STAGE = 8                    # its arena (room 220) hosts the descent
 # content/src/stages.rs descent_dealt_pct, per silhouette (bosses_beaten % 9)
-DESCENT_DEALT_PCT = (100, 100, 100, 33, 33, 33, 25, 22, 100)
+DESCENT_DEALT_PCT = (100, 100, 100, 67, 33, 33, 25, 22, 100)
 CARRY = addr("_descent_dealt_carry")
 OFF = 0xFF
 RUSH_STATE, RUSH_LIVE = addr("_rush_state"), 1
 CONVERGENCE = 0x01                     # PROJ_FLAG_CONVERGENCE (ai_data[3])
 SHOT_DAMAGE = 3                        # under every giant's per-hit cap
+WYRM_SKIN = 3                          # frost_wyrm.h: the BG-tile Colossus
 
 
 def plant_shot(mem, x, y):
@@ -63,21 +66,39 @@ OFFSETS = ((8, 8), (16, 40), (8, 32), (16, 24))
 offset = [OFFSETS[0]]
 
 
+def hold_wyrm_open(pb, boss):
+    """The Frost Wyrm takes hits only on its open head (#1505): hold it there."""
+    if pb.memory[boss + 19] != WYRM_SKIN:
+        return
+    freeze(pb, WM["WM_STUCK"])
+    pb.memory[WY["open"]] = 60
+
+
+def anchor(mem, boss):
+    """Where the shot is planted from: the wyrm's head, else the boss anchor."""
+    if mem[boss + 19] == WYRM_SKIN:     # body px 24..56 x 24..48 is the head
+        return mem[WY["tx"]] * 8 + 24, mem[WY["ty"]] * 8 + 16
+    return (mem[boss + 3] | (mem[boss + 4] << 8),
+            mem[boss + 7] | (mem[boss + 8] << 8))
+
+
 def hit_once(pb, boss, carry):
     """Land one hero shot on the Colossus; return (HP lost, carry after)."""
     mem = pb.memory
     mem[PL + 2] = mem[PL + 1]           # full HP: no last-stand bonus
     mem[boss + 14] = 150
     mem[CARRY] = carry
-    bx = mem[boss + 3] | (mem[boss + 4] << 8)
-    by = mem[boss + 7] | (mem[boss + 8] << 8)
+    hold_wyrm_open(pb, boss)
+    bx, by = anchor(mem, boss)
     shot = plant_shot(mem, bx + offset[0][0], by + offset[0][1])
     for _ in range(4):
+        hold_wyrm_open(pb, boss)
         pb.tick()
         if not (mem[shot + 1] & 1) or mem[boss + 14] != 150:
             break
     lost, after = 150 - mem[boss + 14], mem[CARRY]
     for _ in range(30):                 # let the flash and any guard settle
+        hold_wyrm_open(pb, boss)
         pb.tick()
     mem[boss + 14] = 150
     return lost, after
