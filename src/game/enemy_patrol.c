@@ -249,13 +249,23 @@ static u8 facet_choose_facing(entity_t *e) {
 
 void facet_ram_anim_tick(void) BANKED;
 
+// The rear shot's tell (blink + click) comes when ai_data[1] reaches
+// FACET_RAM_TELL, and the shot leaves backwards along the facing the Ram
+// has on the frame it fires. A turn in between swung the announced lane
+// onto a hero who had stood on the flank or in front: Sauran and Vespine
+// stage-1 courts died to a 6-damage shot 1-6 frames after a turn the tell
+// never showed (#1495). While a shot is announced (from the frame before
+// the tell through the firing frame) a due turn waits; it happens on the
+// frame after the shot, so the patrol rhythm is otherwise unchanged.
+#define FACET_RAM_TELL 14
+
 void facet_ram_update(entity_t *e) BANKED {
     u8 facing = (u8)(e->state & 6);
 
     facet_ram_anim_tick();
 
     if (e->state_timer) e->state_timer--;
-    if (e->state_timer == 0) {
+    if (e->state_timer == 0 && e->ai_data[1] > FACET_RAM_TELL + 1) {
         e->state = facet_choose_facing(e);
         facing = (u8)(e->state & 6);
         e->state_timer = (u8)(56 + (rng_next_u8() & 0x3F));
@@ -271,7 +281,7 @@ void facet_ram_update(entity_t *e) BANKED {
 
     if (e->ai_data[1]) {
         e->ai_data[1]--;
-        if (e->ai_data[1] == 14) {
+        if (e->ai_data[1] == FACET_RAM_TELL) {
             // A blink/click makes the high-damage reversal learnable. The
             // projectile still emerges behind the creature, contrary to the
             // familiar front-facing armored-patrol expectation.
