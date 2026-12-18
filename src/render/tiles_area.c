@@ -375,10 +375,17 @@ static u8 ir_put(u8 *dst, const u8 *src, u8 n, u8 px) {
     return (u8)((px + n) & 31);
 }
 
+// A puzzle's override can answer for any cell, so a puzzle room sends every
+// cell to wide_attr. The law lock's answers only pillars (its gates) and
+// switches (its altar), so a law room without a puzzle sends just those:
+// every other tile's wide_attr is its table entry, or 0xFF (a door), which
+// goes there anyway. Sending all 1024 cells cost a law court ~15 frames of
+// black on entry (#1490).
 static void indoor_row(u8 y, u8 *tiles, u8 *attrs) {
     u8 origin = ROOM_BG_MAP_X(0);
-    u8 live = (PUZZLE_ATTR_LIVE() || law_lock_gate_dirs
-        || law_lock_has_altar) ? 1 : 0;
+    u8 live = PUZZLE_ATTR_LIVE() ? 1 : 0;
+    u8 law_pillar = law_lock_gate_dirs ? BGT_PILLAR : BGT_DOOR;
+    u8 law_switch = law_lock_has_altar ? BGT_SWITCH : BGT_DOOR;
     u8 px, n;
     const u8 *t;
     u8 *a;
@@ -399,6 +406,18 @@ static void indoor_row(u8 y, u8 *tiles, u8 *attrs) {
     do {
         *a++ = indoor_attr_lut[*t++];
     } while (--n);
+    // A law room marks its pillars and switches 0xFF first, so the pass
+    // below stays one test a cell in every other room.
+    if (law_pillar != law_switch) {
+        t = tiles;
+        a = attrs;
+        n = 32;
+        do {
+            if (*t == law_pillar || *t == law_switch) *a = 0xFF;
+            ++t;
+            ++a;
+        } while (--n);
+    }
     a = attrs;
     for (px = 0; px < 32; ++px, ++a) {
         if (live || *a == 0xFF) {
@@ -406,7 +425,7 @@ static void indoor_row(u8 y, u8 *tiles, u8 *attrs) {
             u8 tile = tiles[px];
             if (tile == BGT_DOOR && wide_door_locked(x, y))
                 tiles[px] = tile = BGT_DOOR_LOCKED;
-            attrs[px] = wide_attr(tile, 0, x, y);
+            *a = wide_attr(tile, 0, x, y);
         }
     }
     if (TRAP_FLOOR_ATTRS_LIVE()) trap_pit_flips(tiles, attrs, y, 0);

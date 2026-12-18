@@ -505,3 +505,35 @@ Before them, four heroes in five dealt no damage: they shot the shut crown.
 - Bursts: no hero took more than 1 HP in any 2 s, except one Sauran fight
   (2 HP in 2 s). That was two separate hits in a long loss with 190 missed
   dodges, not one combination.
+
+### #1481: every element creeps (ranged spread)
+
+Measured with a per-frame probe: every hero did about the same damage per
+opening (~6), but Corvin, Picsean and Vespine opened the crown 0.7–0.9 times
+a minute against Wolfkin's 4.0. 70% of Wolfkin's openings were burns. Fire
+was the only element that lit the hedge, so the shooters had pruning alone.
+
+- Ice, shadow and poison shots on live hedge now light a creep, the same
+  front a burn uses (8 ticks a segment, withers the hedge behind it, 120-tick
+  cooldown). On arrival it opens the crown for that element's bloom: ice
+  140, poison 200, shadow 240. Fire keeps its 40-tick burn plus the burn
+  status. Lightning (Sauran) lights nothing; his route is snag and prune.
+  The front glows in the element's OBJ palette.
+- Normal Briar HP share 36 → 42 (86 → 100 HP), so parity stays in the
+  0–10% band. Easy and Boss Rush keep 36.
+- Tried and dropped: letting a shot one cell off a ripe bud prune it (no
+  gain once creeps exist), and slack in the hedge block during a bloom (no
+  change).
+
+Average tier, Normal, 24 seeds per hero (`balance_arena` pilot):
+
+| Briar | Wolfkin | Sauran | Corvin | Picsean | Vespine | Total |
+|---|---|---|---|---|---|---|
+| Before: wins | 6 | 2 | 0 | 0 | 0 | 8/120 |
+| Before: median HP left | 10% | 24% | 81% | 84% | 92% | |
+| After: wins | 2 | 0 (6 timeouts) | 3 | 2 | 1 | 8/120 |
+| After: median HP left | 34% | 23% | 20% | 32% | 30% | |
+
+Harkstone is unchanged: at 24 seeds main is already 8/120 and every ranged
+hero wins (Corvin 2, Picsean 2, Vespine 1). Two longer punish windows were
+tried and overshot (17/120 and above).
