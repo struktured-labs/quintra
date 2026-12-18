@@ -673,6 +673,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_frost_wyrm.py
 
+      - name: Huge boss wreck art matches its PNGs (#1443)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with pillow python scripts/gen_boss_wreck_art.py --check
+
       - name: Caster FX art matches its PNGs (#1304)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with pillow python scripts/gen_caster_fx_art.py --check

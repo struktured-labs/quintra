@@ -11,6 +11,7 @@
 #include "game/hydra_huge.h"
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
+#include "game/boss_wreck.h"
 
 u8 large_boss_index = 255;
 u8 large_boss_oam_base, large_boss_oam_y, large_boss_oam_rows;
@@ -93,7 +94,11 @@ u8 large_boss_draw(u8 oam) BANKED {
     // a reused slot holds another kind, and an ordinary body's bit is AI
     // state. One compare, as before (this runs every frame).
     if(e->type!=ENT_ENEMY || !(e->flags&EF_ACTIVE) || e->ai_data[0]!=ENEMY_STONE_SENTINEL) {
-        large_boss_index=255; return oam;
+        large_boss_index=255;
+        // #1443: a huge Golem or Hydra just fell; its BG body collapses
+        // into its wreck (boss_wreck.c, ticked by room_draw_overlays).
+        if (GOLEM_STATUE_FLAG()) { boss_wreck_step=1; boss_wreck_wait=0; }
+        return oam;
     }
     // Off screen nothing is drawn, so no grid is left for oam_cap to keep:
     // FX fill these cells, and a grid kept for them held 11 on a line
