@@ -244,6 +244,13 @@ mod tests {
             [255, 255, 240, 255, 255, 255, 230, 150, 220],
             "endless boss windows drifted from the authored pacing contract",
         );
+        // #1523: the post-win descent's first lap, measured per silhouette
+        // (average tier wins ~3 in 10, bot tier ~7 in 10, stage-9 kits).
+        assert_eq!(
+            stages::STAGES.map(|stage| stage.descent_boss_hp),
+            [14, 38, 56, 63, 38, 55, 130, 118, 36],
+            "descent boss HP drifted from the measured #1523 table",
+        );
 
         // The first colossus is deliberately the run's pattern tutorial.
         // Keep it below the later attrition ramp: input-only starter runs

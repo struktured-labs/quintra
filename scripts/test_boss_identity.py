@@ -63,12 +63,14 @@ def authored_fight(pb, boss=None, stage=None):
         pb.memory[boss + 14] = pb.memory[boss + 23] = AUTHORED_COLOSSUS_HP[stage]
 
 
-def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False):
+def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False,
+               beaten=None):
     """Warp into stage's Colossus arena. `authored_hp` restores the authored
     fight (HP, the latched max in ai_data[6] and full damage) for mechanics
     tests; see authored_fight(). `clock` pins loop_frame_counter before the
     confirming A (#572 seed drift). `easy` switches the run to Easy before the
-    arena spawns (#1369's Easy HP pins)."""
+    arena spawns (#1369's Easy HP pins). `beaten` overrides bosses_beaten
+    (stage 8's arena with beaten >= 9 is the post-win descent, #1523)."""
     pb = PyBoy(str(ROM), window="null", cgb=True)
     reach_title(pb, ROM)
     pb.button("start")
@@ -98,7 +100,7 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False)
 
     target = STAGE_BOSS_ROOM[stage]
     pb.memory[RS + 1] = target - 1
-    pb.memory[RS + 11] = stage
+    pb.memory[RS + 11] = stage if beaten is None else beaten
     pb.memory[RS + 6] = 0xFF
     # Boss identity begins at an authored compact sanctuary threshold after
     # rewriting only the logical counter. Normalize the real wide foyer state
@@ -111,7 +113,8 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False)
     # Sigil. This identity harness is sampling an already-qualified stage,
     # so grant that objective instead of mistaking its progression gate for
     # a failed room transition.
-    put16(pb, RS + 23, 1 << stage)
+    # The descent's sanctuary wants every sigil (the run has all nine).
+    put16(pb, RS + 23, (1 << stage) if beaten is None else 0x1FF)
     pb.memory[RS + 27] = (1 << 0) | (1 << 3) | (1 << 6) | (1 << 7)
     pb.memory[RS + 28] |= (1 << 2) | (1 << 7)
     for i in range(32):
@@ -169,7 +172,8 @@ def enter_boss(stage, keep_open=False, clock=None, authored_hp=None, easy=False)
         pb.memory[boss + 14] = pb.memory[boss + 23] = authored_hp
     assert pb.memory[boss + 12] == SPR_BOSS_BIG, "large boss tile slot drifted"
     assert pb.memory[boss + 20] & 1, "boss giant flag missing"
-    assert pb.memory[boss + 19] == stage, "boss attack variant does not match stage"
+    variant = stage if beaten is None else beaten % 9
+    assert pb.memory[boss + 19] == variant, "boss attack variant does not match stage"
 
     # CPU-visible VRAM reads are blocked during active LCD transfer. This
     # disposable test instance can disable the LCD after taking its screenshot
