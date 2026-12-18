@@ -222,8 +222,9 @@ def main():
         f"Bloodmoon Hydra endurance window drifted: {pb.memory[hydra + 14]}")
     pb.stop(save=False)
     pb, boss = enter_boss(0, keep_open=True)
-    # Stages 1-3 on Normal keep 40/32/27% of the authored cap (#579/#661).
-    assert pb.memory[boss + 14] == 88, (  # 220 x 0.40
+    # Stages 1-3 on Normal keep 40/32/27% of the authored cap (#579/#661);
+    # Harkstone scales its share to the design doc's 255 cap (#1445).
+    assert pb.memory[boss + 14] == 102, (  # 220 x 0.40 = 88, x 255/220
         f"starter Colossus pacing drifted: {pb.memory[boss + 14]}")
     assert pb.memory[boss + 25] == 0xFF, "early Colossus contact body drifted"
     max_hp = pb.memory[boss + 23]  # ai_data[6], captured by boss_tick
@@ -250,32 +251,35 @@ def main():
     # Exercise the phase break in the new eastern chamber, where the warning
     # must remain a real world-space projectile pattern rather than depending
     # on the compact projection's decorative tile footprint.
-    put16(pb, boss + 3, 160)
-    put16(pb, boss + 7, 64)
-    pb.memory[boss + 14] = max_hp // 2
-    saw_warning = False
+    # Harkstone (#1445) casts its own Prism Lance on every other landing
+    # from Act II (harkstone.c), with a 48-tick tell, in place of the shared
+    # half-health signature (marked spent at spawn).
+    assert pb.memory[boss + 20] & 0xA0 == 0xA0, "shared signature not retired"
+    lance = addr("_hk_lance_t")
+    pb.memory[boss + 14] = max_hp * 3 // 4 - 2
+    saw_warning = 0
     prism_shots = 0
-    # The signature announces its captured lane for 48 gameplay beats before
-    # firing. Keep the observer invulnerable and wait for that complete event.
-    for _ in range(160):
+    for _ in range(600):
         pb.memory[PL + 15] = 255
         pb.memory[ENEMY_STATUS + (boss - EN) // 28] = 0
+        if saw_warning:
+            for i in range(32):     # the volley's shots are not the Lance
+                ep = EN + i * 28
+                if (pb.memory[ep] == 1 and pb.memory[ep + 1] & 1
+                        and not (pb.memory[ep + 1] & 0x10)):
+                    pb.memory[ep] = pb.memory[ep + 1] = 0
         pb.tick()
-        if pb.memory[boss + 20] & 0x40:
-            saw_warning = True
-        if (saw_warning and not (pb.memory[boss + 20] & 0x40)
-                and pb.memory[boss + 18] >= 30
-                and hostile_count() >= 3):
+        if pb.memory[lance] > 1:
+            saw_warning = max(saw_warning, pb.memory[lance])
+        if saw_warning and not pb.memory[lance]:
             prism_shots = hostile_count()
             break
-    assert saw_warning, "boss did not telegraph its half-health signature"
-    assert pb.memory[boss + 20] & 0x80, "boss signature did not latch as spent"
-    assert pb.memory[boss + 18] >= 30, "signature lost its readable recovery beat"
+    assert saw_warning >= 40, f"Harkstone did not telegraph its Prism Lance: {saw_warning}"
     assert prism_shots == 3, (
-        f"Crystal Colossus did not emit its three-wide Prism Lance: {prism_shots}")
+        f"Harkstone did not emit its three-wide Prism Lance: {prism_shots}")
     pb.stop(save=False)
     pb, serpent = enter_boss(1, keep_open=True)
-    assert pb.memory[serpent + 14] == 76, (  # 240 x 0.32 on Normal (#661)
+    assert pb.memory[serpent + 14] == 100, (  # 240 x 0.42 on Normal (#1481)
         f"Verdant Serpent HP pacing drifted: {pb.memory[serpent + 14]}")
     assert pb.memory[serpent + 25] == 0xDD, (
         "Verdant's mobile Serpent did not receive its fair contact body")

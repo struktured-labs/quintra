@@ -150,7 +150,7 @@ static void dialog_title(void) {
 static void wayfarer_lore(void) {
     switch (dialog_topic) {
         case 0: dialog_lines("HE GUARDED THE ROAD", "BEFORE STONE GREW", "OVER HIS EYES"); break;
-        case 1: dialog_lines("ROOTS REMEMBER FIVE", "SPARKS BEFORE KINGS", "THE SERPENT HUNGERS"); break;
+        case 1: dialog_lines("ROOTS REMEMBER FIVE", "SPARKS BEFORE KINGS", "A CROWN WAITS SHUT"); break;
         case 2: dialog_lines("EMBER FED THE OATH", "WHEN THE SKY BROKE", "ASH STILL KNOWS IT"); break;
         case 3: dialog_lines("ICE HOLDS A NAME", "THE VOID CANNOT EAT", "SPEAK IT IN WINTER"); break;
         case 4: dialog_lines("MIRES DREAM OF RAIN", "BENEATH THE ROT", "OLD WATER ENDURES"); break;
@@ -181,7 +181,7 @@ static void wayfarer_lore(void) {
 static void wayfarer_advice(void) {
     switch (dialog_topic) {
         case 0: dialog_lines("^3SIDESTEP^0 HIS AIM", "^3SLIP^0 THROUGH RINGS", "STRIKE AS HE RESTS"); break;
-        case 1: dialog_lines("THE SERPENT FEEDS", "DENY ^1FOUR STORMS", "^3FLEE^0 THE ^4FULL COIL"); break;
+        case 1: dialog_lines("THE BRIAR FEEDS", "^1PRUNE^0 ITS BUDS", "^3SNAG^0 THE ^4CROWN"); break;
         case 2: dialog_lines("CINDER MAWS HOLD", "^4THREE BURNING LANES", "CROSS ^3AFTER THE FAN"); break;
         case 3: dialog_lines("WATCH FOR THE ^1BLINK", "THEN ^3CROSS^0 THE WEB", "^4DO NOT WAIT CENTER"); break;
         case 4: dialog_lines("^3LEAVE^0 THE PULSE", "^4BEFORE^0 MIRE SWELLS", "RETURN ^3AFTER IMPACT"); break;

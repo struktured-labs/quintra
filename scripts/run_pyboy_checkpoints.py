@@ -1524,6 +1524,27 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
     return hits
 
 
+def hazard_depth(obs: dict, px: int, py: int) -> int:
+    """How far the pose at (px, py) is inside the hazard rectangles that
+    hold it: for each, the distance to its nearest edge (#1483).
+
+    A Hexa slam marks a 5x5-cell square on the hero's feet and the tail a
+    3-row band; from the middle no move leaves within EVADE_HORIZON frames,
+    so every candidate scored the same and standing still won the tie,
+    until the mark went hot under the hero. Depth breaks that tie toward
+    the shortest way out."""
+    cx, cy = px + 8, py + 12
+    depth = 0
+    for h in obs.get("hazards", ()):
+        if h["delay"] > HAZARD_WARN_FRAMES:
+            continue
+        m = HAZARD_MARGIN.get(h["kind"], 4)
+        x0, y0, x1, y1 = h["x0"] - m, h["y0"] - m, h["x1"] + m, h["y1"] + m
+        if x0 <= cx < x1 and y0 <= cy < y1:
+            depth += min(cx - x0 + 1, x1 - cx, cy - y0 + 1, y1 - cy)
+    return depth
+
+
 EVADE_HORIZON = 24          # frames a candidate move is simulated
 EVADE_REACT = 24            # dodge any shot inside the horizon
 HERO_SPEED = 1.0            # px/frame, measured 0.85-1.15 across classes
@@ -1709,6 +1730,8 @@ def evade_filter(obs: dict, action: int) -> int:
                 and not hazard_score(obs, *poses[1])):
             return action
 
+    depth: dict[int, int] = {}
+
     def judge(cand: int) -> tuple:
         poses = _path(obs, cand)
         hit = _first_hit(obs, poses)
@@ -1731,6 +1754,7 @@ def evade_filter(obs: dict, action: int) -> int:
                 ex, ey = poses[-1]
                 away = -max(abs(ex + 8 - giant["x"] - 12),
                             abs(ey + 12 - giant["y"] - 12))
+        depth[cand] = hazard_depth(obs, *poses[-1])
         return (-min(hit, EVADE_HORIZON + 1), haz, away)
 
     base = judge(pad)
@@ -1741,12 +1765,23 @@ def evade_filter(obs: dict, action: int) -> int:
             obs, obs["x"], obs["y"]):
         return action
     best, best_key = pad, base + (0,)
+    keys = {pad: best_key}
     for cand in _CANDIDATES:
         if cand == pad:
             continue
-        key = judge(cand) + (1,)
+        key = keys[cand] = judge(cand) + (1,)
         if key < best_key:
             best, best_key = cand, key
+    here = hazard_depth(obs, obs["x"], obs["y"])
+    if best == 0 and here:
+        # #1483: standing on warned or hot ground only won a tie because no
+        # move leaves it within the horizon (a Hexa slam on the hero's
+        # feet). Among the moves as safe as standing, take the one that
+        # ends nearest an edge, so the hero walks out before it burns.
+        out = min((c for c, k in keys.items() if c and k[:2] == best_key[:2]
+                   and depth[c] < here), key=lambda c: (depth[c], keys[c]), default=0)
+        if out:
+            best, best_key = out, keys[out]
     _evade["best_hit"] = -best_key[0]
     _evade["best_pad"] = best
     # #976: standing still wins every tie, so a hazard far along every route
@@ -2351,6 +2386,22 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # point where the next one is summoned (observe() chose).
             tx, ty = enemy["hexa_target"]
             enemy = {**enemy, "x": tx, "y": ty}
+        elif enemy.get("briar_target"):
+            # #1467: Briar Crown's shut crown is armour; a ripe bud on its
+            # hedge opens it (observe() chose the nearest). A shot pops it
+            # only on its own 8x8 cell.
+            tx, ty = enemy["briar_target"]
+            bud = {**enemy, "x": tx, "y": ty, "hitbox": 0x88, "giant": False}
+            # A bud is a small, still target, not a body to orbit: fire
+            # from a lane, else walk to one (evade_filter keeps the hero off
+            # the live hedge). Without either, fight the crown as before.
+            reach = FIRE_RANGES[class_id]
+            lane = hostile_firing_action(obs, bud, reach)
+            if lane:
+                return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
+            step = route_to_hostile(obs, bud, reach, 16)
+            if step:
+                return step
         elif enemy.get("hydra_target"):
             # #1391: the huge Hydra's core sits in the coil, which is armour
             # (#1352); only its heads take hits. Aim at the nearest head

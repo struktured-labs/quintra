@@ -8,7 +8,9 @@ from make_stage_states import (boot_to_stage, advance_to_sanctuary, advance_to_b
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = ROOT / 'rom/working/quintra.gbc'
-PATTERNS = ((0,5,3),(1,4,1),(5,0,3),(3,1,3),(1,2,3),(4,4,3),(5,5,4),(1,3,1),(3,4,3))
+# Stage 2 is Briar Crown (#1467): Thorn Darts are straight lanes (6) in every
+# act; its Pollen Storm grains are seeds (2) and need the Act III bloom.
+PATTERNS = ((0,5,3),(6,6,6),(5,0,3),(3,1,3),(1,2,3),(4,4,3),(5,5,4),(1,3,1),(3,4,3))
 
 
 def main():
