@@ -49,6 +49,7 @@ scripts/test_heart_sources.py
 scripts/test_boss_rush.py
 scripts/test_hue_mimic.py
 scripts/test_pilot_hue_mimic.py
+scripts/test_retro_chip_music.py
 scripts/test_rush_gift_screen.py
 scripts/test_lcd_on_transitions.py
 scripts/test_rush_hero_hp.py
@@ -82,7 +83,7 @@ scripts/test_colossal_hydra.py
 scripts/test_colossal_mire.py
 scripts/test_colossal_reaper.py
 scripts/test_colossal_serpent.py
-scripts/test_colossal_spider.py
+scripts/test_frost_wyrm.py
 scripts/test_colossal_void.py
 scripts/test_colossus_card_barks.py
 scripts/test_bark_door.py
@@ -250,6 +251,7 @@ scripts/test_rift_flail.py
 scripts/test_rift_sigil.py
 scripts/test_riftwell.py
 scripts/test_riftwild_arch_ring.py
+scripts/test_riftwild_arrival.py
 scripts/test_riftwild_discovery.py
 scripts/test_riftwild_fairy_ring.py
 scripts/test_riftwild_secret_rocks.py
@@ -375,6 +377,8 @@ scripts/test_fold_laser_knockback.py
 scripts/test_toxic_veil.py
 scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
+scripts/test_pilot_detour_contact.py
+scripts/test_pilot_reset.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_fading_floor.py
 scripts/test_pilot_room201.py
@@ -397,6 +401,7 @@ scripts/test_boss_arena_cues.py
 scripts/test_status_controls.py
 scripts/test_hexa_arena.py
 scripts/test_hexa_checkpoint.py
+scripts/test_hexa_music.py
 scripts/test_hexa_carapace.py
 scripts/test_hexa_sanctum.py
 scripts/test_hexa_brood_art.py
@@ -419,3 +424,4 @@ scripts/test_qa_sweep_law_wall.py
 scripts/test_qa_sweep_no_progress.py
 scripts/test_qa_sweep_seeds.py
 scripts/test_verify_in_ci.py
+scripts/test_music_song_mode.py

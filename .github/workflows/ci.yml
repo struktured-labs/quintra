@@ -406,15 +406,15 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" python scripts/test_rush_spawn_gap.py
 
-      - name: PyBoy Cinder Rex pose
+      - name: PyBoy Kiln King body, door, chimneys, acts and wreck
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
-        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_cinder_rex_pose.py
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_kiln_king.py
 
-      - name: PyBoy bigger Cinder Rex and fire pools
+      - name: PyBoy Kilnback pack and fire pools
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_cinder_big.py
 
-      - name: PyBoy Cinder Rex late-fight armor feedback
+      - name: PyBoy Kiln King armor feedback
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_cinder_absorb.py
 
@@ -664,6 +664,14 @@ jobs:
       - name: PyBoy Harkstone stone, jumps, armour and wreck (#1445)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_harkstone.py
+
+      - name: Frost Wyrm tiles match their sources (#1505)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet python scripts/gen_wyrm_tiles.py --check
+
+      - name: PyBoy Frost Wyrm body, armour, acts and wreck (#1505)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_frost_wyrm.py
 
       - name: Caster FX art matches its PNGs (#1304)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'

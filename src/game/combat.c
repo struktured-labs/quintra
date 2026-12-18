@@ -7,6 +7,7 @@
 #include "render/large_boss.h"
 #include "game/golem_huge.h"
 #include "game/harkstone.h"
+#include "game/frost_wyrm.h"
 
 u8 large_boss_contact(const entity_t *boss) BANKED;
 u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
@@ -209,6 +210,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             if (entities[j].ai_data[2] == 4) mire_roots_clear();
             // #1445: Harkstone cracks into its wreck where it stood.
             else if (entities[j].ai_data[2] == HARK_SKIN) harkstone_fall();
+            // #1505: the Frost Wyrm shatters into its ice-block wreck.
+            else if (entities[j].ai_data[2] == WYRM_SKIN) wyrm_fall();
             // #1467: Briar Crown wilts into its wreck where it fell.
             else if (entities[j].ai_data[2] == BRIAR_SKIN) briar_fall(j);
             entity_kill(j);
