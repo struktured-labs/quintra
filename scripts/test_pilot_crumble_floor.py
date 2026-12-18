@@ -22,7 +22,8 @@ trap_holes.count) reads 42/44 that way. Two arms:
   unit  a compact room with one 2x2 cell: a cracking cell or a warning hatch
         reads as HAZARD_FLOOR, fading_escape takes an edge off it (from a
         corner quarter walled in by pits, through the cell), a step onto it
-        is refused. Intact loose floor, a room without moving cells
+        is refused; a shut hatch too (#1548: it opens on its own timer).
+        Intact loose floor, a room without moving cells
         (Hexa's art) and the Riftwild change nothing.
   live  on this ROM, qa_sweep's pilot plays each TASKS run. SETTLE frames
         after it enters a room with moving cells (room 165 on all three),
@@ -87,7 +88,8 @@ def cell_tiles(obs: dict) -> list[int]:
 
 def unit_arm() -> list[str]:
     errors = []
-    for tile in (CRACKING, HATCH_WARN):
+    # #1548: a shut hatch opens on its own timer, so it is warning floor too.
+    for tile in (CRACKING, HATCH, HATCH_WARN):
         on = room(tile)
         if cell_tiles(on) != [rp.FADING_PLATE_AS] * 4:
             errors.append(f"tile {tile}: observation_grid reads the cell as "
@@ -116,7 +118,6 @@ def unit_arm() -> list[str]:
         errors.append(f"corner quarter in a pit field: fading_escape gave {esc}, "
                       "not a way through the cell (LEFT or UP)")
     for name, obs in (("intact loose floor", room(CRUMBLE)),
-                      ("a shut hatch", room(HATCH)),
                       ("no moving cells (Hexa art)", room(CRACKING, hole_count=0)),
                       ("the Riftwild", room(CRACKING, world_mode=True))):
         if cell_tiles(obs) != [obs["tiles"][CELL[1] * rp.ROOM_W + CELL[0]]] * 4:

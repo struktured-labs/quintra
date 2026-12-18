@@ -216,7 +216,15 @@ def fading_plate_cells(obs: dict, tiles: list[int], width: int,
 # firing at Shades until it fell from 14 HP (normal-sauran-s8-court seed 1,
 # Bloodmoon room 165): every one of the lane 5 soak's three pit deaths.
 BGT_CRACKING, BGT_HATCH_WARN = 42, 44
-HOLE_WARNING_TILES = {BGT_CRACKING, BGT_HATCH_WARN}
+# #1548: a shut trapdoor (BGT_HATCH) opens on its own timer, shut -> warning
+# -> open, whoever stands on it: safe to cross, not to stand on. It reads as
+# warning floor too. Intact loose floor (BGT_CRUMBLE) only cracks under the
+# feet, so routes may cross it, but no route to a firing pose or pickup pose
+# ends on it while a firm one will do (prefer_firm). A lane that opens while
+# the hero crosses it still stops the hero there: the cart cracks the cell at
+# once and fading_escape (#1527) takes it off.
+BGT_CRUMBLE, BGT_HATCH = 41, 43
+HOLE_WARNING_TILES = {BGT_CRACKING, BGT_HATCH, BGT_HATCH_WARN}
 
 
 def hole_warning_cells(obs: dict, tiles: list[int],
@@ -228,6 +236,24 @@ def hole_warning_cells(obs: dict, tiles: list[int],
         return []
     return [(i % width, i // width) for i, tile in enumerate(tiles)
             if tile in HOLE_WARNING_TILES]
+
+
+def crumble_cells(obs: dict, tiles: list[int], width: int) -> set[tuple[int, int]]:
+    """#1548: intact loose floor in a room with moving cells. A goal cell
+    (x, y) stands at pose (8x - 2, 8y - 8), whose feet centre is on tile
+    (x, y): standing there starts the crack."""
+    if not obs.get("hole_count") or obs.get("world_mode"):
+        return set()
+    return {(i % width, i // width) for i, tile in enumerate(tiles)
+            if tile == BGT_CRUMBLE}
+
+
+def prefer_firm(obs: dict, tiles: list[int], width: int,
+                goals: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    """#1548: the goal cells not on intact loose floor, or all of them when
+    every one is."""
+    loose = crumble_cells(obs, tiles, width)
+    return (goals - loose) or goals if loose else goals
 
 
 def warning_floor_cells(obs: dict, tiles: list[int], width: int,
@@ -1389,6 +1415,9 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
         outside = {cell for cell in goals if outside_cell(cell)}
         _route_outside["found"] = bool(outside)
         goals = outside or goals
+    # #1548: after the retreat radius, which outranks it. Dropping loose
+    # poses first could empty `outside` and bring back the #893 shuttle.
+    goals = prefer_firm(obs, tiles, room_w, goals)
     if start in goals:
         # The caller owns the separate aim/fire beat once a real cardinal lane
         # exists. Do not walk out of it here. Goals are tested at the cell's
@@ -1448,6 +1477,7 @@ def route_to_pickup(obs: dict, pickup: dict) -> int:
                     and py + 16 > pickup["y"]
                     and py < pickup["y"] + 6):
                 goals.add((x, y))
+    goals = prefer_firm(obs, tiles, room_w, goals)
     start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
              max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
     if start in goals:
