@@ -954,6 +954,10 @@ static void lance_tick(entity_t *core) {
 // A new act: Act III sings, Act IV goes dark (and its echoes fall silent).
 static void act_begin(u8 act) {
     hk_act = act;
+    // #1468: a refracted Lance whose chunk crosses an act threshold hands
+    // its stagger straight to the act's: that stunner stays shut (§10), so
+    // the refraction's opening ends here, not 40 ticks later.
+    hk_refract = 0;
     if (act >= 1 && !hk_pylons_up) pylons_raise();
     if (act == 2 && !hk_choir) {
         hk_choir = 1;

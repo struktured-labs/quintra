@@ -45,6 +45,8 @@ scripts/test_boss_rewards.py
 scripts/test_briar_reach.py
 scripts/test_caster_fx_art.py
 scripts/test_foyer_warp_traps.py
+scripts/test_harkstone_armour.py
+scripts/test_harkstone_oracle.py
 scripts/test_heart_sources.py
 scripts/test_boss_rush.py
 scripts/test_hue_mimic.py

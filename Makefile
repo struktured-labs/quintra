@@ -414,6 +414,8 @@ verify: all check-balance-bot
 	uv run --quiet python scripts/gen_wyrm_tiles.py --check
 	$(PYBOY_RUN) scripts/test_frost_wyrm.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
+	$(PYBOY_RUN) scripts/test_harkstone_armour.py
+	$(PYBOY_RUN) scripts/test_harkstone_oracle.py
 	$(PYBOY_RUN) scripts/test_boss_shot_visibility.py
 	$(PYBOY_RUN) scripts/test_reaper_art_entry.py
 	$(PYBOY_RUN) scripts/test_colossal_hydra.py
