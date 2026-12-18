@@ -153,7 +153,8 @@ static const u8 den_development_bass[16] = {
 };
 
 // Step 12 is the sequencer's exposed bridge (bass out, lead three steps
-// down), so it carries the spaced oath restatement, as the field scores do.
+// down). #279's form is kept for the provisional cut (#1530): its
+// development bars (4-7) are now the take's late climax, bars 56-59.
 static const u8 den_form[MUSIC_FORM_SECTIONS] = {
     0,1,4,0, 2,1,3,0, 5,2,7,3, 6,1,2,3,
     4,5,4,5, 2,6,7,3, 0,1,4,5, 6,7,3,0,

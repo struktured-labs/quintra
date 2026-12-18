@@ -365,7 +365,7 @@ def power_cycle(pb):
 
 
 SCREEN_ROOM, SCREEN_MAP, SCREEN_INVENTORY, SCREEN_GAMEOVER = 5, 8, 9, 11
-MUSIC_GAMEOVER = 20
+MUSIC_GAMEOVER, MUSIC_STOPPED = 20, 0xFF
 
 
 def den_menus(pb):
@@ -395,11 +395,13 @@ def den_death(pb):
     silenced = False
     for _ in range(600):
         dead.tick()
-        if dead.memory[MUSIC] != MUSIC_RIFTWILD_DEN:
+        # room_start_death's music_stop: the fall beat is silent before
+        # Game Over starts its own track.
+        if dead.memory[MUSIC] == MUSIC_STOPPED:
             silenced = True
         if dead.memory[SCREEN] == SCREEN_GAMEOVER and dead.memory[MUSIC] == MUSIC_GAMEOVER:
             break
-    assert silenced, "the den theme kept playing through the fall"
+    assert silenced, "the den theme never stopped for the fall beat"
     assert dead.memory[SCREEN] == SCREEN_GAMEOVER, \
         f"a death in a den never reached Game Over: screen {dead.memory[SCREEN]}"
     assert_music(dead, MUSIC_GAMEOVER, "Game Over after a death in a den")
