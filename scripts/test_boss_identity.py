@@ -285,11 +285,13 @@ def main():
         "Verdant's mobile Serpent did not receive its fair contact body")
     pb.stop(save=False)
     pb, cinder = enter_boss(2, keep_open=True)
-    # Ember is now two fights in one: five Kilnback bands followed by Cinder
-    # Rex, with damage restricted to visible vent windows. Normal keeps 24%
-    # of the 240 cap (#661, #1094); the Cinder tests drive the authored 240.
-    assert pb.memory[cinder + 14] == 57, (
-        f"Kilnback/Cinder Rex pacing cap drifted: {pb.memory[cinder + 14]}")
+    # Ember is two fights in one: five Kilnback bands over the top quarter,
+    # then the Kiln King, hurt only through its open door or, in a
+    # backdraft, its soft brick. Normal keeps 66% of the 240 cap (#1480;
+    # was 24% for Cinder Rex, #661, #1094); the Cinder tests drive the
+    # authored 240.
+    assert pb.memory[cinder + 14] == 158, (
+        f"Kilnback/Kiln King pacing cap drifted: {pb.memory[cinder + 14]}")
     pb.stop(save=False)
     pb, frost = enter_boss(3, keep_open=True)
     assert pb.memory[frost + 14] == 112, (  # 150 x 0.75 on Normal (#202)
