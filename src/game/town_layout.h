@@ -3,7 +3,8 @@
 
 #include "core/types.h"
 
-// #1533: each village is a 3x3 grid of screens. world_return_screen holds
+// #1533: each village is a 3x3 grid of screens; #1534: room 63 and
+// room 136 have their own tables. world_return_screen holds
 // the screen id while in a village (TOWN_ARRIVAL 0, TOWN_MARKET 1,
 // TOWN_QUARTER 2 keep their ids; 3..8 are the new streets). The tables
 // live in bank 52 (town_layout.c); nothing here costs WRAM.
@@ -25,11 +26,12 @@ u8 town_step(u8 dir) BANKED;
 u8 town_cell(u8 screen) BANKED;
 u8 town_link(u8 screen, u8 dir) BANKED;
 u8 town_icon(u8 screen) BANKED;
-// The area label kind for the current screen (tiles_draw_area_label).
-u8 town_area_label(void) BANKED;
+// Draw the current screen's area label (the civic row through
+// tiles_draw_area_label, the streets from bank 52's own names).
+void town_draw_area_label(void) BANKED;
 // Dialog of every town resident (titles and both pages). The Bellkeeper's
 // kind doubles as the streets' visual-only townsfolk: topic 0 is the
-// arrival Bellkeeper, topics 1..7 the townsfolk.
+// arrival Bellkeeper, topics 1..7 room 63's townsfolk, 8..14 room 136's.
 void town_dialog_title(u8 kind, u8 topic) BANKED;
 void town_dialog_lines(u8 kind, u8 topic, u8 page) BANKED;
 
