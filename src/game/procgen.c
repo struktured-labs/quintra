@@ -1256,7 +1256,10 @@ void procgen_generate_room_body(void) BANKED {
             && procgen_current_room_is_large), room_was_visited);
 
         if (is_town) {
-            if (run_state.world_return_screen == TOWN_ARRIVAL) {
+            if (RUN_TOWN_DUSKWILD()) {
+                // #1535: Duskwild is empty but for its hidden reward.
+                town_spawn_duskwild();
+            } else if (run_state.world_return_screen == TOWN_ARRIVAL) {
                 pickup_spawn_villager(FIX8(80), FIX8(64));
                 pickup_spawn_cartographer(FIX8(48), FIX8(64));
                 // A one-dungeon full chart is a tactical alternative to

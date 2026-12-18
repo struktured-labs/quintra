@@ -70,6 +70,7 @@ def symbols():
 S = symbols()
 RS, PL, EN, TM = S["_run_state"], S["_player"], S["_entities"], S["_room_tilemap"]
 SCREEN, VEIL = S["_loop_current_screen"], S["_palette_veil"]
+BG_SHADOW = S["_palette_bg_shadow"]
 
 
 def walkable(t):
@@ -193,13 +194,15 @@ def enter_village(pb, after_stage):
     assert pb.memory[RS + 19] == ARRIVAL, "village did not open on its arrival square"
 
 
-def explore(pb, after_stage, check_continue=False):
+def explore(pb, after_stage, check_continue=False, dusk=False):
+    """Walk every screen. dusk: the village is in Duskwild (#1535), where
+    no one lives; the sheet is saved as village-<room>-dusk.png."""
     town = VILLAGE_ROOM[after_stage]
     seed = int.from_bytes(bytes(pb.memory[RS + 2:RS + 6]), "little")
     next_room = dungeon_entry_room(after_stage, seed)
     start = snapshot(pb)
     states, links, gates, shots, continued = {ARRIVAL: start}, {}, [], {}, []
-    maps, kinds = {}, {}
+    maps, kinds, pals = {}, {}, {}
     queue = deque([ARRIVAL])
     while queue:
         s = queue.popleft()
@@ -208,6 +211,7 @@ def explore(pb, after_stage, check_continue=False):
             pb.tick()
         tiles = bytes(pb.memory[TM:TM + ROOM_W * ROOM_H])
         maps[s] = tiles
+        pals[s] = bytes(pb.memory[BG_SHADOW:BG_SHADOW + 40])   # BG slots 0-4
         doors, cut = door_reach(tiles)
         assert not cut, f"village {town} screen {s}: doors {cut} unreachable from {doors[0]}"
         shots[s] = pb.screen.image.copy()
@@ -222,7 +226,7 @@ def explore(pb, after_stage, check_continue=False):
         folk = residents(pb)
         kinds[s] = sorted({r[0] for r in folk})
         wares = [r for r in folk if r[0] == PICKUP_SHOP]
-        if s >= 3:
+        if s >= 3 and not dusk:
             assert not wares, f"village {town} street {s} sells wares {wares}"
             topics = [r[1] for r in folk if r[0] == PICKUP_BELLKEEPER]
             assert topics and all(t in FOLK_TOPICS[after_stage] for t in topics), \
@@ -254,12 +258,12 @@ def explore(pb, after_stage, check_continue=False):
     for s, img in shots.items():
         r, c = divmod(CELL[s], 3)
         sheet.paste(img.convert("RGB"), (c * 164, r * 148))
-    out = tmp_path(f"village-{town}-contact.png")
+    out = tmp_path(f"village-{town}-{'dusk' if dusk else 'contact'}.png")
     sheet.save(out)
     if check_continue:
         assert sorted(continued) == list(range(SCREENS)), continued
-    return {"links": links, "maps": maps, "kinds": kinds, "shots": shots,
-            "sheet": out}
+    return {"links": links, "maps": maps, "kinds": kinds, "pals": pals,
+            "shots": shots, "sheet": out}
 
 
 def boot():

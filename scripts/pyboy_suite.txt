@@ -321,6 +321,7 @@ scripts/test_town.py
 scripts/test_town_compass.py
 scripts/test_village_size.py
 scripts/test_village_second_visit.py
+scripts/test_duskwild.py
 scripts/test_town_entry_lanes.py
 scripts/test_transition_audio.py
 scripts/test_trap_boss_unstick.py
