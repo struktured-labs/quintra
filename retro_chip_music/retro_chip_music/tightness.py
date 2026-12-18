@@ -25,7 +25,7 @@ from .grid import Grid
 from .ir import Note, Song
 from .salience import PitchEnergy
 from .transcribe import Event
-from .voices import MIN_VELOCITY
+from .voices import MIN_VELOCITY, _onset_times
 
 STEAL_DROP = 5
 SHORT_ROWS = 2
@@ -37,11 +37,14 @@ def _sounding(events: list[Event], midi: int, t: float) -> bool:
     return any(e.midi == midi and e.t < t - 0.01 and e.end > t + 0.01 for e in events)
 
 
-def split_repeats(line: list[Note], grid: Grid, pe: PitchEnergy) -> int:
+def split_repeats(line: list[Note], grid: Grid, pe: PitchEnergy,
+                  at: dict[tuple[int, int], float] | None = None) -> int:
+    """`at`: (row, midi) -> the take's onset time, where the re-attack is read
+    (the converter's own rule); a note without one is read at its row."""
     n = 0
     for p, q in zip(line, line[1:]):
-        if q.midi == p.midi and q.row - (p.row + p.length) <= 1 \
-                and not pe.reattacked(q.midi, grid.time_of(q.row)):
+        t = (at or {}).get((q.row, q.midi), grid.time_of(q.row))
+        if q.midi == p.midi and q.row - (p.row + p.length) <= 1 and not pe.reattacked(q.midi, t):
             n += 1
     return n
 
@@ -86,7 +89,7 @@ def melody_agreement(lead: list[Note], grid: Grid, pe: PitchEnergy) -> float:
 
 
 def measure(song: Song, other: list[Event], pe_other: PitchEnergy,
-            pe_bass: PitchEnergy) -> dict:
+            pe_bass: PitchEnergy, bass_ev: list[Event] | None = None) -> dict:
     g = song.grid
     ev = [e for e in other if e.velocity >= MIN_VELOCITY]
     lead = sorted(song.lead, key=lambda n: n.row)
@@ -102,9 +105,10 @@ def measure(song: Song, other: list[Event], pe_other: PitchEnergy,
         "stolen": stolen, "stolen_pct": round(100 * stolen / n, 1),
         "short_pct": round(100 * sum(1 for x in lead if x.length <= SHORT_ROWS) / n, 1),
         "blips": sum(1 for x in lead if x.length == 1),
-        "lead_split_repeats": split_repeats(lead, g, pe_other),
+        "lead_split_repeats": split_repeats(lead, g, pe_other, _onset_times(other, g)),
         "bass_notes": len(song.bass),
-        "bass_split_repeats": split_repeats(sorted(song.bass, key=lambda x: x.row), g, pe_bass),
+        "bass_split_repeats": split_repeats(sorted(song.bass, key=lambda x: x.row), g, pe_bass,
+                                            _onset_times(bass_ev or [], g)),
         "counter_notes": len(counter),
         "counter_on_lead_onset_pct": round(100 * sum(1 for x in counter if x.row in lead_on)
                                            / max(1, len(counter)), 1),

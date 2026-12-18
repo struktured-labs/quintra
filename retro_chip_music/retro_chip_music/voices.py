@@ -28,11 +28,13 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+import numpy as np
+
 from dataclasses import replace
 
 from .grid import Grid
 from .ir import Note
-from .salience import PitchEnergy
+from .salience import WEAK_DB, PitchEnergy
 from .transcribe import Event
 
 MIN_VELOCITY = 20        # Basic Pitch's faint ghost notes
@@ -58,6 +60,37 @@ def _rows(events: list[Event], grid: Grid) -> dict[int, list[tuple[int, int, int
             by_row[r][e.midi] = (end, e.velocity)
     return {r: sorted(((m, end, v) for m, (end, v) in d.items()), reverse=True)
             for r, d in by_row.items()}
+
+
+def _onset_times(events: list[Event], grid: Grid) -> dict[tuple[int, int], float]:
+    """(row, midi) -> the take's onset time of the loudest such event, so a
+    re-attack is read where the note starts, not at its rounded row."""
+    best: dict[tuple[int, int], tuple[int, float]] = {}
+    for e in events:
+        if e.velocity < MIN_VELOCITY:
+            continue
+        k = (grid.row_of(e.t), e.midi)
+        if k not in best or e.velocity > best[k][0]:
+            best[k] = (e.velocity, e.t)
+    return {k: t for k, (_, t) in best.items()}
+
+
+def _ghosts(evs: list[Event], pe: PitchEnergy) -> set[int]:
+    """Indexes of events more than WEAK_DB under the loudest transcribed note
+    sounding with them (not under any bin: an overtone or an untranscribed
+    pad cannot silence the only note there is)."""
+    if not evs:
+        return set()
+    starts = np.array([e.t for e in evs])
+    ends = np.array([e.end for e in evs])
+    out = set()
+    for i, e in enumerate(evs):
+        a, b = e.t, min(e.end, e.t + 0.1)
+        near = {evs[j].midi for j in np.nonzero((starts < b) & (ends > a))[0]}
+        top = max(pe.level(m, a, b) for m in near | {e.midi})
+        if pe.level(e.midi, a, b) < top - WEAK_DB:
+            out.add(i)
+    return out
 
 
 def _line(onsets: list[tuple[int, int, int, int]]) -> list[Note]:
@@ -90,7 +123,8 @@ def top_voice(events: list[Event], row_sec: float, pe: PitchEnergy | None = None
     every other kept event (the counter's candidates)."""
     evs = sorted((e for e in events if e.velocity >= MIN_VELOCITY), key=lambda e: (e.t, -e.midi))
     if pe is not None:
-        evs = [e for e in evs if not pe.weak(e.midi, e.t, min(e.end, e.t + 0.1))]
+        ghosts = _ghosts(evs, pe)
+        evs = [e for i, e in enumerate(evs) if i not in ghosts]
     lead: list[Event] = []
     pool: list[Event] = []
     eps = row_sec / 2
@@ -119,22 +153,24 @@ def top_voice(events: list[Event], row_sec: float, pe: PitchEnergy | None = None
     return merged, pool
 
 
-def _quantize(evs: list[Event], grid: Grid) -> list[tuple[Event, Note]]:
+def _quantize(evs: list[Event], grid: Grid) -> tuple[list[tuple[Event, Note]], list[Event]]:
     """Events -> (event, note) on the grid, monophonic: a note ends at its
-    own end or the next onset; of two onsets on one row the later stays."""
+    own end or the next onset; of two onsets on one row the later stays,
+    and the earlier is returned (the counter can still use it)."""
     out: list[tuple[Event, Note]] = []
+    dropped: list[Event] = []
     for e in evs:
         r = grid.row_of(e.t)
         if r < 0:
             continue
         end = max(r + 1, grid.row_of(e.end))
         if out and out[-1][1].row == r:
-            out.pop()
+            dropped.append(out.pop()[0])
         if out:
             pev, pn = out[-1]
             out[-1] = (pev, replace(pn, length=max(1, min(pn.length, r - pn.row))))
         out.append((e, Note(row=r, length=end - r, midi=e.midi, velocity=e.velocity)))
-    return out
+    return out, dropped
 
 
 def lead_line(events: list[Event], grid: Grid, pe: PitchEnergy | None = None
@@ -142,7 +178,8 @@ def lead_line(events: list[Event], grid: Grid, pe: PitchEnergy | None = None
     """The lead as (take event, console note) pairs after the blip and rest
     rules, and the counter's pool."""
     lead, pool = top_voice(events, grid.row_sec, pe)
-    q = _quantize(lead, grid)
+    q, dropped = _quantize(lead, grid)
+    pool = pool + dropped
     if pe is None:
         return q, pool
     keep: list[tuple[Event, Note]] = []
@@ -170,7 +207,7 @@ def lead_line(events: list[Event], grid: Grid, pe: PitchEnergy | None = None
     held: list[tuple[Event, Note]] = []
     for e, n in keep:
         if held and held[-1][1].midi == n.midi and n.row - (held[-1][1].row + held[-1][1].length) <= 1 \
-                and not pe.reattacked(n.midi, grid.time_of(n.row)):
+                and not pe.reattacked(n.midi, e.t):
             pev, pn = held[-1]
             held[-1] = (pev, replace(pn, length=n.row + n.length - pn.row))
         else:
@@ -214,16 +251,18 @@ def lead_and_counter(events: list[Event], grid: Grid, bass: list[Note] | None = 
     return lead, _hold_repeats(_line(counter_on))
 
 
-def _hold_repeats(line: list[Note], grid: Grid | None = None, pe: PitchEnergy | None = None
-                  ) -> list[Note]:
+def _hold_repeats(line: list[Note], grid: Grid | None = None, pe: PitchEnergy | None = None,
+                  at: dict[tuple[int, int], float] | None = None) -> list[Note]:
     """Join a same-pitch note to the one before it when it follows within a
-    row. With pe, only when the stem shows no re-attack (a split note);
-    without it (the counter), always: a repeated chord tone is held."""
+    row. With pe, only when the stem shows no re-attack (a split note), read
+    at the note's own onset (`at`, else its row); without pe (the counter),
+    always: a repeated chord tone is held."""
     out: list[Note] = []
     for n in line:
         p = out[-1] if out else None
+        t = (at or {}).get((n.row, n.midi), grid.time_of(n.row) if grid else 0.0)
         if (p is not None and n.midi == p.midi and n.row - (p.row + p.length) <= 1
-                and (pe is None or not pe.reattacked(n.midi, grid.time_of(n.row)))):
+                and (pe is None or not pe.reattacked(n.midi, t))):
             out[-1] = replace(p, length=n.row + n.length - p.row)
         else:
             out.append(n)
@@ -234,7 +273,16 @@ def bass_line(events: list[Event], grid: Grid, pe: PitchEnergy | None = None) ->
     """pe: the bass stem's pitch energy; with it, split repeats are held."""
     rows = _rows(events, grid)
     line = _line([(r, *min(rows[r])) for r in sorted(rows)])
-    return _hold_repeats(line, grid, pe) if pe is not None else line
+    return _hold_repeats(line, grid, pe, _onset_times(events, grid)) if pe is not None else line
+
+
+def bass_reference(events: list[Event], grid: Grid, pe: PitchEnergy | None = None
+                   ) -> list[tuple[float, int]]:
+    """The bass the gate reports against: the onsets, in the take's seconds,
+    of the notes bass_line plays (a held split repeat is one onset)."""
+    at = _onset_times(events, grid)
+    return [(at.get((n.row, n.midi), grid.time_of(n.row)), n.midi)
+            for n in bass_line(events, grid, pe)]
 
 
 def lead_reference(events: list[Event], grid: Grid, pe: PitchEnergy | None = None

@@ -63,7 +63,8 @@ def convert(inp: TakeInputs, rows_per_beat: int = 8) -> tuple[Song, dict]:
     bass_ev = transcribe.read_midi(inp.bass_midi)
     stems = inp.stems or inp.drums.parent
     pe_other = PitchEnergy.of(stems / "other.wav")
-    bass = voices.bass_line(bass_ev, grid, PitchEnergy.of(stems / "bass.wav"))
+    pe_bass = PitchEnergy.of(stems / "bass.wav")
+    bass = voices.bass_line(bass_ev, grid, pe_bass)
     lead, counter = voices.lead_and_counter(other, grid, bass, pe_other)
     onsets = drums.detect(str(inp.drums), delta=DRUM_DELTA)
     song = Song(name=inp.name, grid=grid, rows=rows, duration=duration,
@@ -75,7 +76,7 @@ def convert(inp: TakeInputs, rows_per_beat: int = 8) -> tuple[Song, dict]:
                        "drums": str(inp.drums), "drum_delta": DRUM_DELTA,
                        "stems": str(stems),
                        "before_first_downbeat": {
-                           "lead": sum(1 for t, _ in voices.skyline_reference(other) if t < grid.t0 - grid.row_sec / 2),
+                           "lead_skyline": sum(1 for t, _ in voices.skyline_reference(other) if t < grid.t0 - grid.row_sec / 2),
                            "drums": sum(1 for o in onsets if o.t < grid.t0 - grid.row_sec / 2)}})
     song.bar_gain = bar_gain(inp.take, grid, song.bars)
     merged: list[int] = []
@@ -84,7 +85,7 @@ def convert(inp: TakeInputs, rows_per_beat: int = 8) -> tuple[Song, dict]:
         "lead_skyline": voices.skyline_reference(other, merged),   # #1528's, reported
         "lead_merged": merged[0],
         "chord_window": voices.CHORD_WINDOW,
-        "bass": [(e.t, e.midi) for e in bass_ev if e.velocity >= voices.MIN_VELOCITY],
+        "bass": voices.bass_reference(bass_ev, grid, pe_bass),
         "drums": [(o.t, o.cls) for o in onsets],
         "duration": duration,
     }

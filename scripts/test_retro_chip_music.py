@@ -168,6 +168,33 @@ def tight_checks() -> None:
           "a blip inside a held note leaves one note, not a split repeat")
 
     g = Grid(bpm=150.0, t0=0.0, rows_per_beat=8)
+    # Review of #1573: a re-attack is read at the note's onset, not its row.
+    # At 80 BPM a row is 94 ms; an onset 0.49 row early sits 46 ms before its
+    # row, past the 40 ms rise window, so the row time would miss the attack.
+    g80 = Grid(bpm=80.0, t0=0.0, rows_per_beat=8)
+    R80 = g80.row_sec
+    rep = [Event(0.0, 1.4 * R80, 40, 90), Event(1.51 * R80, 4 * R80, 40, 90)]
+    dip = _energy([(40, 0.0, 0.10, -10.0), (40, 0.10, 1.51 * R80, -30.0), (40, 1.51 * R80, 4 * R80, -10.0)])
+    check(len(voices.bass_line(rep, g80, dip)) == 2,
+          "a repeat re-attacked 46 ms before its row is two notes (read at the onset)")
+    check(len(voices.bass_line(rep, g80, _energy([(40, 0.0, 4 * R80, -10.0)]))) == 1,
+          "control: the same repeat with no re-attack is held")
+    check(len(voices.bass_reference(rep, g80, _energy([(40, 0.0, 4 * R80, -10.0)]))) == 1,
+          "the bass reference holds the split repeat too")
+    # Review: only transcribed notes can make a note a ghost.
+    alone = [Event(0.0, 0.4, 60, 90)]
+    lead = voices.lead_and_counter(alone, g, pe=_energy([(60, 0.0, 0.4, -20.0), (72, 0.0, 0.4, -5.0)]))[0]
+    check([n.midi for n in lead] == [60], "an untranscribed louder bin (overtone, pad) does not silence the only note")
+    both = [Event(0.0, 0.4, 72, 90), Event(0.0, 0.4, 60, 80)]
+    _, c = voices.lead_and_counter(both, g, pe=_energy([(60, 0.0, 0.4, -20.0), (72, 0.0, 0.4, -5.0)]))
+    check(c == [], "control: a transcribed note 15 dB louder still makes it a ghost")
+    # Review: of two lead onsets on one row the earlier goes to the counter.
+    g60 = Grid(bpm=60.0, t0=0.0, rows_per_beat=8)          # 125 ms rows
+    same = [Event(0.0, 0.5, 72, 90), Event(0.06, 0.5, 76, 90)]
+    lead, c = voices.lead_and_counter(same, g60)
+    check([n.midi for n in lead] == [76] and [n.midi for n in c] == [72],
+          f"two lead onsets on one row: the later leads, the earlier joins the counter ({lead}, {c})")
+
     chord = [Event(0.0, 0.1, 76, 90), Event(0.0, 0.1, 64, 80), Event(0.1, 0.2, 77, 90),
              Event(0.1, 0.2, 64, 80), Event(0.2, 0.3, 79, 90), Event(0.2, 0.3, 64, 80)]
     _, c = voices.lead_and_counter(chord, g)

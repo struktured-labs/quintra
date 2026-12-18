@@ -6,10 +6,10 @@
  "drum_f1": 1.0,
  "drum_class": 1.0,
  "length_ratio": 1.0089,
- "loudness_r": 0.5203,
- "bass_reported": 0.6915,
- "heard_r": 0.9884,
- "lead_skyline_reported": 0.5835,
+ "loudness_r": 0.507,
+ "bass_reported": 1.0,
+ "heard_r": 0.9833,
+ "lead_skyline_reported": 0.5962,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
@@ -32,23 +32,23 @@
  "sections": [
   [
    6,
-   0.985
+   0.987
   ],
   [
    10,
-   0.86
+   0.812
   ],
   [
    26,
-   0.975
+   0.954
   ],
   [
    31,
-   0.91
+   0.899
   ],
   [
    42,
-   0.945
+   0.95
   ]
  ],
  "seconds": 71.20672988891602,

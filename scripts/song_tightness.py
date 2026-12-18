@@ -33,7 +33,8 @@ def main() -> int:
         song = Song.load(p)
         stems = Path(song.notes["drums"]).parent
         m = tightness.measure(song, transcribe.read_midi(Path(song.notes["other_midi"])),
-                              PitchEnergy.of(stems / "other.wav"), PitchEnergy.of(stems / "bass.wav"))
+                              PitchEnergy.of(stems / "other.wav"), PitchEnergy.of(stems / "bass.wav"),
+                              transcribe.read_midi(Path(song.notes["bass_midi"])))
         res[song.name] = m
         print(song.name, " ".join(f"{k}={m[k]}" for k in COLS), flush=True)
     if a.out:
