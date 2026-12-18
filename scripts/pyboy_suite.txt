@@ -294,6 +294,7 @@ scripts/test_stage8_sigil_path.py
 scripts/test_stage_archetypes.py
 scripts/test_stage_entry_pacing.py
 scripts/test_stage_events.py
+scripts/test_fading_floor_monster.py
 scripts/test_stage_perks.py
 scripts/test_stage_perks_slice2.py
 scripts/test_stage_perks_slice3.py
