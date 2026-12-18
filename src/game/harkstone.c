@@ -71,7 +71,7 @@ static u8 hk_stagger;      // the core's stagger this tick: it is open
 static u8 hk_rip_w;        // the Floor Ripple's well (0xFF none)
 static u8 hk_rip_t;        // ticks since its landing
 u8 hk_dark;                // Act IV: the room palettes are dimmed
-static u16 hk_bright[3][4];// the room's own floor, wall and door colours
+extern u16 hk_bright[3][4];   // #1499: in boss_overlay (boss_overlay.h);// the room's own floor, wall and door colours
 // Act III, the Choir: 0 off, 1 the stunner (in the act's stagger), 2 live.
 static u8 hk_choir;
 static u8 hk_choir_t;      // stunner ticks
