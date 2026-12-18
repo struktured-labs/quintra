@@ -14,11 +14,13 @@ themes on round 2's form and judges each with the real boss contract
        [--climax-lead L2 --climax-bass B2]
                                  a second take for the development, as the
                                  pilot mixed two
-       [--bpm N] [--t0 SEC] [--shift S] [--climax-shift S2]
+       [--bpm N] [--t0 SEC] [--from-key K] [--shift S] [--climax-shift S2]
        [--hook-bar N] [--climax-bar N] [--out DIR]
 
 `drop` transposes each take by the shift that lands most of its notes in
-the stage's mode (or --shift), snaps the rest into it, takes the hook from
+the stage's mode (or --shift; or, with --from-key, the shift that puts the
+take's tonic on the stage's, mapping its scale degrees onto the stage
+mode's), snaps the rest into it, takes the hook from
 the densest 4 bars of the take's first half (or --hook-bar) and the climax from the densest 4 bars
 of the take's last 40% (or --climax-bar), and folds each bar by octaves as
 one phrase (suno_ir_to_theme.py). It then writes three candidates:
@@ -103,9 +105,36 @@ def densest(notes, lo_bar: int, hi_bar: int, width: int = 4) -> int:
                key=lambda b: sum(per.get(b + k, 0) for k in range(width)))
 
 
+NAMES = "C C# D D# E F F# G G# A A# B".split()
+MODES = {"m": [0, 2, 3, 5, 7, 8, 10], "": [0, 2, 4, 5, 7, 9, 11],
+         "dorian": [0, 2, 3, 5, 7, 9, 10], "phrygian": [0, 1, 3, 5, 7, 8, 10],
+         "lydian": [0, 2, 4, 6, 7, 9, 11], "hminor": [0, 2, 3, 5, 7, 8, 11]}
+TAKE_MODE: list[int] | None = None   # set by --from-key
+
+
+def parse_key(key: str) -> tuple[int, list[int]]:
+    """'D#m' -> (3, natural minor); 'F#' -> major; 'D:hminor' -> that mode."""
+    root, _, mode = key.partition(":")
+    if not mode:
+        mode = "m" if root.endswith("m") else ""
+        root = root[:-1] if root.endswith("m") else root
+    return NAMES.index(root), MODES[mode]
+
+
+def modal(n: int, shift: int, tonic: int, scale: list[int]) -> int:
+    """Transpose by shift, then move a note of the take's mode to the same
+    degree of the stage's mode (minor's b3 becomes Lydian's 3, its 4 the
+    #4), keeping the octave; anything else snaps as conv.adapt does."""
+    m = n + shift
+    rel = (m - tonic) % 12
+    if TAKE_MODE is not None and len(scale) == 7 and rel in TAKE_MODE:
+        return m + scale[TAKE_MODE.index(rel)] - rel
+    return conv.adapt(n, shift, tonic, scale)
+
+
 def cut(lead, bass, s: int, shift: int, start: int):
     tonic, scale = STAGE_TONIC[s], scale_rel(s)
-    fix = lambda n: conv.adapt(n, shift, tonic, scale)
+    fix = lambda n: modal(n, shift, tonic, scale)
     bars = conv.lead_bars(lead, start, fix)[:4]
     bassb = conv.bass_bars(bass, start, conv.name(48 + tonic), fix)[:4]
     return bars, bassb
@@ -154,7 +183,13 @@ def drop(s: int, a) -> int:
     if a.climax_lead:
         _, clead = load(a.climax_lead, "top", a.bpm, a.t0)
         _, cbass = load(a.climax_bass or a.bass, "bottom", a.bpm, a.t0)
-    shift = a.shift if a.shift is not None else best_shift(lead, s)
+    global TAKE_MODE
+    key_shift = None
+    if a.from_key:
+        root, TAKE_MODE = parse_key(a.from_key)
+        key_shift = (STAGE_TONIC[s] - root + 6) % 12 - 6    # -6..+5, the tonic onto the stage's
+    shift = (a.shift if a.shift is not None
+             else key_shift if key_shift is not None else best_shift(lead, s))
     cshift = (a.climax_shift if a.climax_shift is not None
               else shift if not a.climax_lead else best_shift(clead, s))
     last = max(r for r, _, _ in clead) // 16 if clead else 0
@@ -245,6 +280,9 @@ def main() -> int:
     ap.add_argument("--t0", type=float, default=0.0,
                     help="seconds of the take's first downbeat (stems only)")
     ap.add_argument("--shift", type=int)
+    ap.add_argument("--from-key",
+                    help="the take's key (D#m, F#, D:hminor): its tonic moves onto the "
+                         "stage's and its scale degrees onto the stage mode's")
     ap.add_argument("--climax-shift", type=int)
     ap.add_argument("--hook-bar", type=int)
     ap.add_argument("--climax-bar", type=int)
