@@ -28,12 +28,17 @@
 u8 sword_vane_n;
 static u8 sword_vane_x[SWING_VANES], sword_vane_y[SWING_VANES];
 
-static void strike_vane_once(u8 tx, u8 ty, u8 orb) {
+/* The swing may still turn the fixture at (tx, ty). Each caller strikes it
+ * itself, behind its own puzzle kind (scripts/check_puzzle_overlay.py), and
+ * then vane_mark()s it. */
+static u8 vane_free(u8 tx, u8 ty) {
     u8 i;
     for (i = 0; i < sword_vane_n; ++i)
-        if (sword_vane_x[i] == tx && sword_vane_y[i] == ty) return;
-    if (sword_vane_n >= SWING_VANES) return;
-    if (orb ? !prism_strike(tx, ty) : !sun_lattice_strike(tx, ty)) return;
+        if (sword_vane_x[i] == tx && sword_vane_y[i] == ty) return 0;
+    return sword_vane_n < SWING_VANES;
+}
+
+static void vane_mark(u8 tx, u8 ty) {
     sword_vane_x[sword_vane_n] = tx;
     sword_vane_y[sword_vane_n] = ty;
     sword_vane_n++;
@@ -55,9 +60,9 @@ static void touch_px(entity_t *e, i16 sx, i16 sy) {
      * through prism_shot_tile, so the blade must strike it too or
      * Wolfkin's A can never flip the chamber (#203). */
     if (t == BGT_CRYSTAL && room_puzzle_kind == PUZZLE_PRISM_TOGGLE
-        && PRISM_IS_ORB(tx, ty))
-        strike_vane_once(tx, ty, 1);
-    else if (t == BGT_CRYSTAL) room_break_crystal(tx, ty);
+        && PRISM_IS_ORB(tx, ty)) {
+        if (vane_free(tx, ty) && prism_strike(tx, ty)) vane_mark(tx, ty);
+    } else if (t == BGT_CRYSTAL) room_break_crystal(tx, ty);
     else if (t == BGT_POT) room_break_pot(tx, ty);
     // Shardclaw (#210) bites the amber cracked walls it overlaps.
     // Plain walls and cover stay bomb-only. A MAX blade does so only
@@ -65,8 +70,9 @@ static void touch_px(entity_t *e, i16 sx, i16 sy) {
     else if (t == BGT_WALL_CRACK && CLAW_FORM() == CLAW_SHARD
         && (!(e->ai_data[7] & SWORD_MAX_BLADE) || player_has_claw_sword()))
         room_open_secret(tx, ty);
-    else if (t == BGT_PILLAR && room_puzzle_kind == PUZZLE_SUN_LATTICE)
-        strike_vane_once(tx, ty, 0);
+    else if (t == BGT_PILLAR && room_puzzle_kind == PUZZLE_SUN_LATTICE) {
+        if (vane_free(tx, ty) && sun_lattice_strike(tx, ty)) vane_mark(tx, ty);
+    }
 }
 
 /* #1166: the byte-grid path. touch_px acts only on the four tiles above

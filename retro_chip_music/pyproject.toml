@@ -1,0 +1,16 @@
+[project]
+name = "retro-chip-music"
+version = "0.1.0"
+description = "Suno take -> retro console song: literal, full-length mapping with a per-bar fidelity gate"
+requires-python = ">=3.11"
+dependencies = ["numpy", "scipy", "soundfile", "mido", "librosa", "matplotlib"]
+
+[project.scripts]
+retro-chip-music = "retro_chip_music.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["retro_chip_music", "retro_chip_music.profiles"]

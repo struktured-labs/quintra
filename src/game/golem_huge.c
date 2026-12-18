@@ -17,7 +17,10 @@
 #include "game/entity.h"
 #include "game/enemy_ai.h"
 #include "generated/enemies.h"
+#include "game/boss_wreck.h"
 #include "game/golem_huge.h"
+#include "game/harkstone.h"
+#include "game/frost_wyrm.h"
 #include "game/hydra_huge.h"
 #include "game/player.h"
 #include "game/room.h"
@@ -86,8 +89,9 @@ void golem_huge_spawn(entity_t *core) BANKED {
 void golem_huge_stamp(void) BANKED {
     u8 x, y, i, t = gh_torso_count;
     const u8 *src = gh_torso_tiles;
-    // Still standing after the kill, until the hero leaves: a redraw in the
-    // same arena (the Pack closing) keeps the body as scenery.
+    // After the kill the body stays as scenery until the hero leaves, drawn
+    // as its wreck (#1443): a redraw in the same arena (the Pack closing)
+    // stamps the wreck, never the live body.
     // Outside a boss room these bytes may be the room traps' (spawn_reach.h):
     // lower only a raised flag, so a trap slot's state is never zeroed.
     if (!procgen_current_room_is_boss) {
@@ -96,17 +100,28 @@ void golem_huge_stamp(void) BANKED {
     }
     // #1467: Briar Crown's wreck is redrawn the same way.
     briar_wreck_stamp();
+    // golem_huge_find tags its answer (skin | 0x80): Harkstone is skin 0.
     i = golem_huge_find();
     if (i) {
         gh_statue = GH_STATUE_UP;
         gh_statue_room = run_state.room_counter;
-        gh_statue_skin = i;
+        gh_statue_skin = (u8)(i & 0x7F);
     } else if (gh_statue != GH_STATUE_UP
                || gh_statue_room != run_state.room_counter) {
         gh_statue = 0;
         return;
     }
+    if (!i && (gh_statue_skin == GOLEM_SKIN || gh_statue_skin == HYDRA_SKIN)) {
+        // The same arena after the kill: the box is the one the live stamp
+        // recorded; the room draw has just laid the floor under it. Other
+        // skins that borrow the statue flag draw their own aftermath.
+        // boss_wreck_stamp clears the step: a redraw ends a collapse.
+        boss_wreck_stamp(0);
+        return;
+    }
     if (gh_statue_skin == HYDRA_SKIN) { hydra_huge_stamp(); return; }
+    if (gh_statue_skin == HARK_SKIN) { harkstone_stamp(); return; }
+    if (gh_statue_skin == WYRM_SKIN) { wyrm_stamp(); return; }
     gh_box_x = GH_X0;
     gh_box_y = GH_Y0;
     gh_box_w = GH_W;
@@ -136,10 +151,11 @@ u8 golem_huge_find(void) BANKED {
     for (i = 0; i < MAX_ENTITIES; ++i, ++e)
         if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
             && e->ai_data[0] == ENEMY_STONE_SENTINEL && (e->ai_data[3] & 1)
-            && (e->ai_data[2] == GOLEM_SKIN || e->ai_data[2] == HYDRA_SKIN))
-            return e->ai_data[2];
+            && HUGE_BG_SKIN(e->ai_data[2]))
+            return (u8)(e->ai_data[2] | 0x80);
     return 0;
 }
+
 
 // Step v toward target by at most s.
 static u8 toward(u8 v, u8 target, u8 s) {

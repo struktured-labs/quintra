@@ -7,6 +7,7 @@
 #include "core/types.h"
 #include "game/cinder_big.h"
 #include "game/entity.h"
+#include "game/kiln.h"
 #include "game/boss_projectile.h"
 #include "game/player.h"
 #include "game/room.h"
@@ -20,8 +21,6 @@ u8 cinder_fire_size[8];
 u8 cinder_fire_delay[8];
 u8 cinder_fire_ttl[8];
 static u8 fire_painted[8];      /* 0 none, 1 warning ring, 2 burning */
-static u8 fire_save_t[8][9];    /* floor under the pool, from VRAM */
-static u8 fire_save_a[8][9];
 static u8 fire_cursor;
 
 /* Warning: dark scorched square with a dotted orange ring and an ember.
@@ -115,55 +114,21 @@ static void fire_stamp(u8 i) {
 }
 
 /* Restore one pool's footprint. Cells still under another live pool show
-   that pool instead, so overlapping brands never punch holes. */
+   that pool instead, so overlapping brands never punch holes; the rest get
+   the floor back from the room draw (room_floor_cell), not a saved copy. */
 static void fire_unstamp(u8 i) {
-    u8 cx, cy, k = 0, s = cinder_fire_size[i];
+    u8 cx, cy, s = cinder_fire_size[i];
     if (!fire_painted[i]) return;
     fire_painted[i] = 0;
     for (cy = 0; cy < s; ++cy) {
-        for (cx = 0; cx < s; ++cx, ++k) {
-            u8 x = (u8)(cinder_fire_tx[i] + cx), y = (u8)(cinder_fire_ty[i] + cy);
+        for (cx = 0; cx < s; ++cx) {
+            u8 a, t, x = (u8)(cinder_fire_tx[i] + cx), y = (u8)(cinder_fire_ty[i] + cy);
             u8 j = fire_owner(i, x, y);
-            if (j != 0xFF) {
-                u8 a, t = fire_cell(j, (u8)(x - cinder_fire_tx[j]),
+            if (j != 0xFF)
+                t = fire_cell(j, (u8)(x - cinder_fire_tx[j]),
                     (u8)(y - cinder_fire_ty[j]), &a);
-                put_cell(x, y, t, a);
-            } else put_cell(x, y, fire_save_t[i][k], fire_save_a[i][k]);
-        }
-    }
-}
-
-/* Read one live map byte. GBDK's get_bkg_tiles would pull ~100 bytes into
-   the nearly full home bank, so wait for a non-busy STAT mode here. */
-static u8 vram_peek(u8 bank, u8 x, u8 y) {
-    volatile u8 *p = (volatile u8 *)(0x9800u
-        + ((u16)ROOM_BG_MAP_Y(y) << 5) + ROOM_BG_MAP_X(x));
-    u8 v;
-    __critical {
-        VBK_REG = bank;
-        while (STAT_REG & 2) ;
-        v = *p;
-        VBK_REG = 0;
-    }
-    return v;
-}
-
-static void fire_save(u8 i) {
-    u8 cx, cy, k = 0, s = cinder_fire_size[i];
-    for (cy = 0; cy < s; ++cy) {
-        for (cx = 0; cx < s; ++cx, ++k) {
-            u8 x = (u8)(cinder_fire_tx[i] + cx), y = (u8)(cinder_fire_ty[i] + cy);
-            u8 j = fire_owner(i, x, y);
-            if (j != 0xFF) {
-                /* Already under another pool: inherit its saved floor. */
-                u8 jk = (u8)((y - cinder_fire_ty[j]) * cinder_fire_size[j]
-                    + (x - cinder_fire_tx[j]));
-                fire_save_t[i][k] = fire_save_t[j][jk];
-                fire_save_a[i][k] = fire_save_a[j][jk];
-            } else {
-                fire_save_t[i][k] = vram_peek(0, x, y);
-                fire_save_a[i][k] = vram_peek(1, x, y);
-            }
+            else if (!kiln_cell(x, y, &t, &a)) room_floor_cell(x, y, &t, &a);
+            put_cell(x, y, t, a);
         }
     }
 }
@@ -196,9 +161,23 @@ void cinder_fire_add(u8 x, u8 y, u8 delay, u8 ttl, u8 size) BANKED {
     cinder_fire_size[i] = size;
     cinder_fire_delay[i] = delay;
     cinder_fire_ttl[i] = ttl;
-    fire_save(i);
     fire_painted[i] = delay ? 1 : 2;
     fire_stamp(i);
+}
+
+/* The Kiln King (#1480): put the floor back under every pool that overlaps
+   the tile rectangle, before the kiln's body is drawn there. */
+void cinder_fire_clear_rect(u8 tx, u8 ty, u8 w, u8 h) BANKED {
+    u8 i;
+    for (i = 0; i < 8; ++i) {
+        u8 s = cinder_fire_size[i];
+        if (!fire_painted[i]) continue;
+        if ((u8)(cinder_fire_tx[i] + s) <= tx || cinder_fire_tx[i] >= (u8)(tx + w)
+            || (u8)(cinder_fire_ty[i] + s) <= ty || cinder_fire_ty[i] >= (u8)(ty + h))
+            continue;
+        fire_unstamp(i);
+        cinder_fire_ttl[i] = cinder_fire_delay[i] = 0;
+    }
 }
 
 u8 cinder_fire_tick(void) BANKED {

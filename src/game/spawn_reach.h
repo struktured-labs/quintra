@@ -35,6 +35,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   bytes   0..63   intro.c fade buffer (in_cur)
 //   bytes   0..63   also spawn_reachable_enemy's enemy origins, inside one
 //                   call after the flood (#1192)
+//   bytes   0..23   also a huge boss wreck's box row, tiles and attrs
+//                   (boss_wreck.c, #1443): written and read inside one
+//                   stamp or slump call, which never floods
 //   bytes  64..183  class select palette rows (cs_row_names, cs_row_stats)
 //   bytes 184..194  dungeon Compass view and scroll state (map_frame.h)
 //   byte   195      class select selected-name length (#282 freed its byte)
@@ -129,10 +132,33 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   bytes 672..679  the flood's own read/write pointers and current cell
 //                   (spawn_reach.c): the queue holds at most 19 x 16 cells,
 //                   608 bytes, so its tail is free during a flood
+//   bytes   0..59   also the Law Lock generator's search scratch
+//   bytes 282..581   (law_lock_gen.c, #1499): written before it is read
+//                   inside one call of ll_generate or ll_route_first, which
+//                   reach no function outside law_lock_gen.c. They run only
+//                   on SCREEN_ROOM and SCREEN_MAP, never inside the flood,
+//                   a reward snap, the fit maps, a shot sweep, the Mire
+//                   escape search or a boss volley, and so they skip the
+//                   bytes those two screens keep between frames: the Compass
+//                   (184..194, 278..280), the pack (262..264), the title
+//                   pulse (281) and everything from 608. They also skip
+//                   class select's rows (64..261), which the VBlank job
+//                   reads. scripts/check_queue_leases.py checks each claim
+//                   at link time; ll_alt and ll_depth stay in WRAM.
 // A screen borrower must be rebuilt on its screen's entry and must not be read
 // while a room is being built or a reward snapped (the flood's only
 // callers); the Compass opens over a paused room and runs neither.
 extern u16 reach_queue[];
+// The Law Lock generator's leases (law_lock_gen.c, #1499), 30 or 60 bytes
+// each (LL_CELLS cells, or two Law states a cell).
+#define LL_SCRATCH_DIST    0     // 60
+#define LL_SCRATCH_FROM  282     // 60
+#define LL_SCRATCH_QUEUE 342     // 60
+#define LL_SCRATCH_BLOCK 402     // 60
+#define LL_SCRATCH_PAR   462     // 30
+#define LL_SCRATCH_PATH  492     // 30
+#define LL_SCRATCH_CAND  522     // 30
+#define LL_SCRATCH_COMP  552     // 30, ends at byte 581
 #define SCRATCH_INTRO_CUR   (reach_queue)
 #define SCRATCH_CS_ROWS     ((u8 *)(reach_queue + 32))
 #define SCRATCH_MAP_VIEW    ((u8 *)(reach_queue + 92))
@@ -151,5 +177,6 @@ extern u16 reach_queue[];
 #define SCRATCH_KITE        ((u8 *)reach_queue + 608)
 #define SCRATCH_GOLEM       ((u8 *)reach_queue + 646)
 #define SCRATCH_VIGNETTE    ((u8 *)reach_queue + 364)
+#define SCRATCH_WRECK_ROWS  ((u8 *)reach_queue)
 
 #endif

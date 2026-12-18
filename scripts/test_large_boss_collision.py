@@ -13,8 +13,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     try:
         # #1306: the Blood Hydra (7) is a BG coil with sprite heads, not a
-        # sprite body; test_huge_hydra.py covers its hit boxes.
-        for stage in (3, 4):
+        # sprite body; test_huge_hydra.py covers its hit boxes. #1505: so is
+        # the Frost Wyrm (3), a BG body whose head box test_frost_wyrm.py pins.
+        for stage in (4,):
             for hit in (True, False):
                 pb, boss = enter_boss(stage, keep_open=True)
                 try:
@@ -50,7 +51,7 @@ def main():
                     assert (pb.memory[boss+14] < 100) == hit, records[-1]
                 finally:
                     pb.stop(save=False)
-        print('[large-boss-collision] PASS 3 enlarged edges and 3 outside misses')
+        print('[large-boss-collision] PASS the Mire body: enlarged edge hit, outside miss')
     finally:
         (out/'capture.json').write_text(json.dumps(dict(rom_sha256=sha,
             script_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

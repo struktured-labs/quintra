@@ -76,6 +76,9 @@ static const char *bark_resident(u8 kind) {
 
 static const char *bark_line(entity_t *e) {
     u8 kind = e->ai_data[0];
+    // #1533: the streets' townsfolk share the Bellkeeper's kind and talk
+    // only on A; the arrival Bellkeeper is topic 0.
+    if (kind == PICKUP_BELLKEEPER && e->ai_data[1]) return 0;
     if (kind != PICKUP_WAYFARER) return bark_resident(kind);
     {
         u8 topic = e->ai_data[1] < WAYFARER_TOPICS ? e->ai_data[1] : 12;

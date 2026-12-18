@@ -1,9 +1,11 @@
 #pragma bank 7
 
+#include "game/golem_huge.h"
 #include <gb/gb.h>
 #include <gb/cgb.h>
 
 #include "game/dungeon_director.h"
+#include "game/boss_wreck.h"
 #include "game/law_lock.h"
 #include "game/procgen.h"
 #include "game/puzzle.h"
@@ -42,8 +44,12 @@ void room_unseal_doors(void) BANKED {
                     VBK_REG = 1; set_bkg_tiles(x, y, 1, 1, &attr);
                 }
         VBK_REG = 0;
-        if (room_world_width > ROOM_VIEW_W_PX)
+        if (room_world_width > ROOM_VIEW_W_PX) {
             tiles_prepare_crystal_wide_arena();
+            // #1445: that repaints columns 20..28, where Harkstone's third
+            // well stands; put a huge boss's body (its wreck) back.
+            golem_huge_stamp();
+        }
     }
     // Ordinary exits already retain BGT_DOOR beneath their amber seal, so
     // releasing a puzzle/combat room is only a palette change. A defeated
@@ -88,8 +94,11 @@ void room_unseal_doors(void) BANKED {
             // so their doors stay on the amber slot, as every redraw
             // paints them (puzzle_rune_attr). Otherwise the opened
             // objective door picked up the plates' blue (#252).
+            // A dead huge boss's wreck owns the crystal slot as well, so
+            // its objective door is amber too (#1443).
             attr = PUZZLE_KIND_HAS_NOTES(room_puzzle_kind) ? BGPAL_CRACK
-                : (dir == room_objective_dir) ? BGPAL_CRYSTAL : BGPAL_DOOR;
+                : (dir != room_objective_dir) ? BGPAL_DOOR
+                : boss_wreck_up() ? BGPAL_CRACK : BGPAL_CRYSTAL;
             for (half = 0; half < 2; ++half) {
                 u8 x = unseal_x(dir, half,
                     cleared_boss ? (ROOM_W - 1) : east);

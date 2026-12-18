@@ -198,6 +198,12 @@ def main():
         cey = m[rig.ce + 7] | (m[rig.ce + 8] << 8)
         for _attempt in range(40):
             x, y = cex + 4, cey + 4
+            # A hit is a drop from the HP read now, not from the 50 poked
+            # above: pb.tick can stop mid-frame inside a write of the core's
+            # HP, which then lands over the poke (seen in CI on #1433: the
+            # poke read back 224 and every shot struck, 224 -> 185, while
+            # the check waited for HP below 50).
+            hp0 = m[rig.ce + 14]
             if True:
                 for i in range(31, -1, -1):
                     ep = th.EN + i * ENTITY

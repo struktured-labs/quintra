@@ -6,6 +6,8 @@
 #include "audio/sfx.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/harkstone.h"
+#include "game/frost_wyrm.h"
 #include "game/boss_projectile.h"
 #include "game/combat.h"
 #include "game/entity.h"
@@ -298,6 +300,8 @@ static u8 hit_body(u8 j, u8 dmg, u8 elem, u8 kind, u8 ticks) {
     entity_t *c;
     entity_t *ej = &entities[j];
     i16 dx, dy;
+    // #1445: Harkstone's armour turns spells as it turns shots.
+    if ((harkstone_shut(j) || wyrm_shut(j))) { sfx_play(SFX_TICK); return 1; }
     if (!carrier_open()) return 0;
     c = &entities[carrier];
     dx = (i16)(ej->x - hit_cx);

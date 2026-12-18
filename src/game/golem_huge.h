@@ -49,8 +49,8 @@
 #define GH_HURT_LANDED  6
 
 // A huge boss's BG body (the Golem's statue, the Hydra's coil) is a wall
-// to the hero while its boss lives. After the kill it is scenery, so the
-// reward at the core is in reach. gh_statue is raised by the arena draw that
+// to the hero while its boss lives. After the kill it is scenery, drawn as
+// its wreck (#1443, boss_wreck.c), so the reward at the core is in reach. gh_statue is raised by the arena draw that
 // found the boss, kept by a redraw of that same arena, and lowered by any
 // other room draw; the magic value guards against another borrower's
 // leftovers. The stamp records the skin and the body's box (in tiles).
@@ -63,6 +63,10 @@
 #define gh_box_w        (SCRATCH_GOLEM[17])
 #define gh_box_h        (SCRATCH_GOLEM[18])
 #define HYDRA_SKIN      7
+// #1445: the huge bosses with a BG body: Golem, Hydra, Harkstone (skin 0,
+// harkstone.h) and the Frost Wyrm (skin 3, frost_wyrm.h, #1505). Only ever
+// tested on the large boss's own skin.
+#define HUGE_BG_SKIN(s) ((s) == 6 || (s) == 7 || (s) == 0 || (s) == 3)
 // gh_statue is tested first: it is one byte compare on the hero's step path,
 // which test_arena_frame_time pins in every other arena.
 #define GOLEM_STATUE_STANDS() (gh_statue == GH_STATUE_UP \
@@ -91,8 +95,8 @@ void golem_huge_stamp(void) BANKED;
 // (8 OBJ from oam; returns the next free slot).
 u8 golem_huge_contact(void) BANKED;
 u8 golem_huge_draw(u8 oam) BANKED;
-// The skin (GOLEM_SKIN or HYDRA_SKIN) of a live huge boss core in the
-// entity table, else 0.
+// The skin of a live huge BG-body boss core in the entity table, tagged
+// with 0x80 (Harkstone is skin 0), else 0.
 u8 golem_huge_find(void) BANKED;
 // boss_tick, every update: pin the core to the sun-heart and move the fists.
 // While `busy` (a signature or the phase stagger) a resting fist does not
