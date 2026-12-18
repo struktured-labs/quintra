@@ -61,6 +61,16 @@ u8 run_state_riftwild_gate_screen(void) BANKED {
     return regional_gate_screen[current_region_step()];
 }
 
+// #1494: the field a post-boss crossing lands on, when its Riftwell waits
+// there. The first crossing of a region lands on screen 0, beside the
+// authored well on RIFTWELL_WORLD_SCREEN, so it has none of its own (0xFF).
+// The second and third land seven or more screens from that well, past
+// their Warden's road, with no town until the region's last dungeon.
+u8 run_state_riftwild_arrival_screen(void) BANKED {
+    u8 step = current_region_step();
+    return step ? regional_return_screen[step] : 0xFF;
+}
+
 u8 run_state_riftwild_gate_active(u8 screen) BANKED {
     u8 step = current_region_step();
     return (screen == regional_gate_screen[step]
@@ -126,6 +136,13 @@ void run_state_begin_world(void) BANKED {
     run_state.chart_flags = 0;  // the Chart ends with its dungeon (#283)
     run_state.world_screen = regional_return_screen[step];
     run_state.world_return_screen = 0;
+    // #1494: one Riftwell drink per crossing, not per region. The well is
+    // "the one fixed post-boss refuge in each Riftwild crossing" (pickup.c),
+    // but its bit outlived the crossing: a hero who drank after stage 1 met
+    // the stage-2 crossing's Orc fields with nothing, and 15 of 30 pilot
+    // runs that beat Briar Crown died there. A Continue does not come
+    // through here; only a boss clear (room.c) or the descent (victory.c).
+    run_state.riftwild_flags &= (u8)~RIFT_REGION_WELL_USED_BIT;
     run_state_reveal_world_cell(run_state.world_screen);
     run_state.mission_ready = 0;
 }
