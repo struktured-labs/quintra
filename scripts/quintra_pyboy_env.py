@@ -104,6 +104,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
                  "_room_stage_event_kind",
+                 # #1495: pit fields' moving cells (trap_holes.c).
+                 "_trap_holes",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
                  *PUZZLE_SYMBOLS):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -503,6 +505,14 @@ class QuintraPyBoyEnv:
             # plates are on screen and the event starts with a tick SFX.
             "stage_event_kind": (mem[self.addrs["_room_stage_event_kind"]]
                                  if "_room_stage_event_kind" in self.addrs else 0),
+            # #1495: trap_holes.count (trap_holes.h: cell, state and timer
+            # rows of HOLE_MAX = 4, then the count). Nonzero only in a room
+            # whose pit fields have moving cells, the one place tiles 42/44
+            # are loose floor cracking and a trapdoor warning (elsewhere
+            # 40..54 are Hexa's body art); the cart zeroes it in a boss room
+            # and in the Riftwild.
+            "hole_count": (mem[self.addrs["_trap_holes"] + 3 * 4]
+                           if "_trap_holes" in self.addrs else 0),
             "coins": self._u16(mem, player + 16),
             "weapon": mem[player + 21],
             "active_charge": mem[player + 19],
