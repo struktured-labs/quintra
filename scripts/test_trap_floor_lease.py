@@ -19,7 +19,12 @@ watches the same two claims on real rooms:
 * trap_floor_bits_live is 0 whenever the window is closed;
 * it is not vacuous: in every case the floor map is used inside the window,
   and the hero's walk, a Pack and a Compass (which runs the Law Lock
-  router, a borrower of the same bytes) run outside it.
+  router, a borrower of the same bytes) run outside it. The harness enters
+  each case's room through room_tick, and the walk keeps going through
+  doors, so both of room_tick's call sites (the portal path, room.c's
+  in-place build, and the door crossing) open windows. (The third site,
+  room_enter's, builds a run's first room or a CONTINUE, while the harness
+  boots, before the hooks exist; the link gate covers it.)
 
 Run: uv run --with pyboy python scripts/test_trap_floor_lease.py
 """
@@ -141,21 +146,22 @@ def menu(pb, open_button, screen):
     assert pb.memory[SCREEN] == SCREEN_ROOM, "B did not return to the room"
 
 
-def run_case(stage, cell, sites, users, others):
+def run_case(stage, cell, sites, users, others, opened_sites):
     st = {"open": 0, "windows": 0, "in": 0, "out_others": 0, "bad": [], "live_bad": 0}
 
     def hooks(pb, _addrs):
-        def opened(_c):
+        def opened(_c, k=None):
             st["open"] += 1
             st["windows"] += 1
+            opened_sites.add(k)
 
         def closed(_c):
             st["open"] -= 1
             if not st["open"] and pb.memory[LIVE]:
                 st["live_bad"] += 1
 
-        for bank, before, after in sites:
-            pb.hook_register(bank, before, opened, None)
+        for k, (bank, before, after) in enumerate(sites):
+            pb.hook_register(bank, before, lambda c, k=k: opened(c, k), None)
             pb.hook_register(bank, after, closed, None)
 
         def user(_c, n=None):
@@ -184,7 +190,6 @@ def run_case(stage, cell, sites, users, others):
                 break
             pb.tick()
         st["in_at_entry"] = st["in"]
-        room0 = pb.memory[ROOM]
         moves = ("right", "down", "left", "up")
         for k in range(12):
             pb.button_press(moves[k % 4])
@@ -192,12 +197,20 @@ def run_case(stage, cell, sites, users, others):
                 pb.memory[PLAYER + 2] = max(pb.memory[PLAYER + 2], 8)
                 pb.tick()
             pb.button_release(moves[k % 4])
-            if pb.memory[SCREEN] != SCREEN_ROOM or pb.memory[ROOM] != room0:
-                break
             if k == 3:
                 menu(pb, "start", SCREEN_INVENTORY)
             if k == 6:
                 menu(pb, "select", SCREEN_MAP)
+        # Then walk on through doors: each crossing builds a room through
+        # room_tick's door path (the second call site).
+        for k in range(48):
+            pb.button_press(moves[(k // 3) % 4])
+            for _ in range(24):
+                pb.memory[PLAYER + 2] = max(pb.memory[PLAYER + 2], 8)
+                pb.tick()
+            pb.button_release(moves[(k // 3) % 4])
+            if pb.memory[SCREEN] not in (SCREEN_ROOM,):
+                pb.tick(60)
         st["live_end"] = pb.memory[LIVE]
 
     generated_room(stage, SEED, local_room=cell, pre_cross=hooks, probe=probe)
@@ -215,8 +228,15 @@ def main():
     sites, users, others = call_sites(), floor_users(), other_borrowers()
     print(f"[trap-floor-lease] {len(sites)} call sites, {len(users)} floor-map users, "
           f"{len(others)} other borrowers hooked")
+    assert len(sites) == 3, f"room.c calls stage_event_prepare_room {len(sites)} times: update this test"
+    opened_sites = set()
     for stage, cell in CASES:
-        run_case(stage, cell, sites, users, others)
+        run_case(stage, cell, sites, users, others, opened_sites)
+    # Listing order = source order: room_enter's, then room_tick's portal
+    # path, then room_tick's door crossing (room.c).
+    assert {1, 2} <= opened_sites, f"call sites that opened a window: {sorted(opened_sites)}"
+    print(f"[trap-floor-lease] call sites exercised: {sorted(opened_sites)} "
+          f"(0 room_enter, 1 room_tick portal, 2 room_tick door)")
     print(f"[trap-floor-lease] PASS {len(CASES)} trap rooms: the floor map is used only "
           f"inside stage_event_prepare_room, and no other borrower runs there")
 
