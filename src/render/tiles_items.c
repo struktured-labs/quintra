@@ -149,6 +149,10 @@ void tiles_copy_gift_icon(u8 id, u8 *dst) BANKED {
         src = sprite_item_icons[26 + (SPR_WAYGEAR_HOOK - SPR_WAYGEAR_GLOVE)];
     else if (id == ITEM_ID_MORNINGSTAR) src = sprite_morningstar;
     else if (id == ITEM_ID_BOMBS) src = sprite_bomb_bag;
+    // Rift Bomb .. Rift Lens (40..44): pickup icons 152..156.
+    else if (id >= ITEM_ID_RIFT_BOMB && id <= ITEM_ID_RIFT_LENS)
+        src = sprite_item_icons[(SPR_ITEM_RIFT_BOMB - SPR_ITEM_IRON_HEART)
+            + (u8)(id - ITEM_ID_RIFT_BOMB)];
     for (i = 0; i < 16u; ++i) dst[i] = src[i];
 }
 

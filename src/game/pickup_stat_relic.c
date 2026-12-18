@@ -69,7 +69,9 @@ u8 pickup_map_stat_relic(u8 r) BANKED {
     w[2] = atk_w;              /* Power Stone */
     w[3] = def_w;              /* Tough Skin */
     w[4] = lck_w;              /* Lucky Coin */
-    w[6] = (def_w < lck_w) ? def_w : lck_w;   /* Ward Charm: DEF and LCK */
+    /* Ward Charm: DEF and LCK. A Boss Rush keeps it at full weight, as
+       before #1268 (with LCK 6+ the rush draft had moved off its mirror). */
+    w[6] = rush_active ? W_FULL : ((def_w < lck_w) ? def_w : lck_w);
     w[8] = lck_w;              /* Hunter's Eye */
     w[9] = atk_w;              /* Blood Sigil */
     /* Swift Fang grants ATK and SPD; drop it entirely once either line is
