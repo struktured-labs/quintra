@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Drop a Suno take into a Colossus theme (#1509, after the Blood Hydra pilot).
+
+For one boss of music_themes.BOSS_THEMES, this turns a take into candidate
+themes on round 2's form and judges each with the real boss contract
+(music_compose.contract, the same check `music_compose.py check boss` runs):
+
+  show BOSS                      the boss's stage, mode, character tones,
+                                 round-2 hook and form, current leitmotif
+  drop BOSS --lead L --bass B    one take (Suno MIDI stems, or a pilot IR)
+       [--climax-lead L2 --climax-bass B2]
+                                 a second take for the development, as the
+                                 pilot mixed two
+       [--bpm N] [--shift S] [--climax-shift S2]
+       [--hook-bar N] [--climax-bar N] [--out DIR]
+
+`drop` transposes each take by the shift that lands most of its notes in
+the stage's mode (or --shift), snaps the rest into it, takes the hook from
+the densest 4 bars of the take's first half (or --hook-bar) and the climax from the densest 4 bars
+of the take's last 40% (or --climax-bar), and folds each bar by octaves as
+one phrase (suno_ir_to_theme.py). It then writes three candidates:
+
+  suno         Suno's hook (A-D) and Suno's climax (E-H), Suno's bass
+  keep_hook    round 2's hook and bass (A-D), Suno's climax (E-H): the
+               design call when Suno's hook is weaker than round 2's
+  keep_dev     Suno's hook (A-D), round 2's development (E-H)
+
+each on the boss's round-2 form, with the contract's failures for that
+boss, its leitmotif overlap and its rests/ties. Arranging (rests, a
+leitmotif quote, the loop seam) is still done by hand on the chosen one,
+as in the pilot; this gets a take to that point in one command.
+
+Boss names match on a case-insensitive prefix ("crystal", "briar", ...).
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import copy
+import io
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import music_compose as mc          # noqa: E402
+import suno_ir_to_theme as conv     # noqa: E402
+import test_music as tm             # noqa: E402
+from music_themes import BOSS_THEMES  # noqa: E402
+
+STAGE_TONIC = (2, 4, 9, 7, 5, 2, 0, 9, 0)   # D E A G F D C A C (test_music.STAGE_SCALES)
+
+
+def boss_index(name: str) -> int:
+    hits = [i for i, t in enumerate(BOSS_THEMES)
+            if t["name"].lower().startswith(name.lower())]
+    if len(hits) != 1:
+        raise SystemExit(f"{name!r} matches {[BOSS_THEMES[i]['name'] for i in hits]}")
+    return hits[0]
+
+
+def scale_rel(s: int) -> list[int]:
+    mask, tonic = tm.STAGE_SCALES[s], STAGE_TONIC[s]
+    return sorted((p - tonic) % 12 for p in range(12) if mask & (1 << p))
+
+
+def load(path: Path, pick: str, bpm: float | None):
+    """(bpm, [(row, rows, midi)]) from a Suno .mid stem or a song IR .json."""
+    if path.suffix == ".json":
+        return conv.notes(path)
+    import suno_midi_to_ir as m2i
+    if bpm is None:
+        raise SystemExit(f"{path}: a MIDI stem needs --bpm")
+    six = 60.0 / bpm / 4
+    line = m2i.one_line(m2i.midi_notes(path), pick, 0.03, 0.05)
+    return bpm, sorted((round(s / six), max(1, round(d / six)), n) for s, d, n in line)
+
+
+def best_shift(notes, s: int) -> int:
+    """The transposition (-6..+5) that puts the most note time in the
+    stage's mode; ties go to the smaller move."""
+    mask = tm.STAGE_SCALES[s]
+    def fit(k):
+        return sum(rows for _, rows, n in notes if mask & (1 << ((n + k) % 12)))
+    return max(range(-6, 6), key=lambda k: (fit(k), -abs(k)))
+
+
+def densest(notes, lo_bar: int, hi_bar: int, width: int = 4) -> int:
+    per = {}
+    for row, _, _ in notes:
+        per[row // 16] = per.get(row // 16, 0) + 1
+    hi_bar = max(lo_bar, hi_bar - width + 1)
+    return max(range(lo_bar, hi_bar + 1),
+               key=lambda b: sum(per.get(b + k, 0) for k in range(width)))
+
+
+def cut(lead, bass, s: int, shift: int, start: int):
+    tonic, scale = STAGE_TONIC[s], scale_rel(s)
+    fix = lambda n: conv.adapt(n, shift, tonic, scale)
+    bars = conv.lead_bars(lead, start, fix)[:4]
+    bassb = conv.bass_bars(bass, start, conv.name(48 + tonic), fix)[:4]
+    return bars, bassb
+
+
+def judge(s: int, theme: dict) -> dict:
+    themes = copy.deepcopy(BOSS_THEMES)
+    themes[s] = theme
+    mc.THEMES_BY_KIND["boss"] = themes
+    try:
+        tables = [mc.theme_tables(t) for t in themes]
+    except ValueError as e:
+        return dict(fails=[str(e)], leitmotif=None)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        fails = mc.contract("boss", tables)
+    mine = [f for f in fails if f.startswith(f"boss {s} ") or "boss" not in f
+            or f"'boss', {s}" in f]
+    leit = None
+    for line in out.getvalue().splitlines():
+        if line.strip().startswith(f"{s} "):
+            leit = float(line.rsplit(" ", 1)[1])
+    score = tables[s]["opening"] + tables[s]["development"]
+    return dict(fails=mine, leitmotif=leit, rests=score.count("T_REST"),
+                ties=score.count("T_HOLD"))
+
+
+def show(s: int) -> None:
+    t = BOSS_THEMES[s]
+    rel = scale_rel(s)
+    names = [conv.NAMES[(STAGE_TONIC[s] + r) % 12] for r in rel]
+    print(f"{s} {t['name']}: stage mode {conv.NAMES[STAGE_TONIC[s]]} "
+          f"{' '.join(names)}  character {sorted(tm.CHARACTER_TONES[s])}")
+    print(f"  lore: {t.get('lore', '')}")
+    for k, b in zip("ABCDEFGH", t["bars"]):
+        print(f"  {k}: {b}")
+    print(f"  form: {' '.join(t['form'])}")
+    print(f"  current: {judge(s, t)}")
+
+
+def drop(s: int, a) -> int:
+    r2 = BOSS_THEMES[s]
+    bpm, lead = load(a.lead, "top", a.bpm)
+    _, bass = load(a.bass, "bottom", a.bpm)
+    clead, cbass = lead, bass
+    if a.climax_lead:
+        _, clead = load(a.climax_lead, "top", a.bpm)
+        _, cbass = load(a.climax_bass or a.bass, "bottom", a.bpm)
+    shift = a.shift if a.shift is not None else best_shift(lead, s)
+    cshift = (a.climax_shift if a.climax_shift is not None
+              else shift if not a.climax_lead else best_shift(clead, s))
+    last = max(r for r, _, _ in clead) // 16 if clead else 0
+    hook_last = max(r for r, _, _ in lead) // 16
+    hook_bar = a.hook_bar if a.hook_bar is not None else densest(lead, 0, hook_last // 2)
+    climax_bar = a.climax_bar if a.climax_bar is not None else densest(clead, int(last * 0.6), last)
+    hook, hook_bass = cut(lead, bass, s, shift, hook_bar)
+    clim, clim_bass = cut(clead, cbass, s, cshift, climax_bar)
+    cands = {
+        "suno": (hook + clim, hook_bass + clim_bass),
+        "keep_hook": (r2["bars"][:4] + clim, r2["bass"][:4] + clim_bass),
+        "keep_dev": (hook + r2["bars"][4:], hook_bass + r2["bass"][4:]),
+    }
+    out_dir = a.out or (Path.home() / "projects/quintra-artifacts/suno-chip/scaffold")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    slug = r2["name"].split()[0].lower()
+    print(f"{s} {r2['name']}: hook bars {hook_bar}-{hook_bar + 3} shift {shift:+d}; "
+          f"climax bars {climax_bar}-{climax_bar + 3} shift {cshift:+d}; take bpm {bpm:g}")
+    report = {}
+    for key, (bars, bassb) in cands.items():
+        theme = dict(r2, name=r2["name"], bars=bars, bass=bassb)
+        verdict = judge(s, theme)
+        report[key] = dict(bars=bars, bass=bassb, **verdict)
+        state = "PASS" if not verdict["fails"] else f"{len(verdict['fails'])} to arrange"
+        print(f"  {key:9s} {state}; leitmotif {verdict['leitmotif']}, rests {verdict['rests']}, "
+              f"ties {verdict['ties']}")
+        for f in verdict["fails"]:
+            print(f"      - {f}")
+    meta = dict(boss=r2["name"], index=s, hook_bar=hook_bar, climax_bar=climax_bar,
+                shift=shift, climax_shift=cshift, bpm=bpm,
+                takes=[str(a.lead), str(a.bass), str(a.climax_lead or ""), str(a.climax_bass or "")])
+    path = out_dir / f"{slug}.json"
+    path.write_text(json.dumps(dict(meta=meta, candidates=report), indent=1))
+    print(f"  -> {path}")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("action", choices=("show", "drop"))
+    ap.add_argument("boss")
+    ap.add_argument("--lead", type=Path)
+    ap.add_argument("--bass", type=Path)
+    ap.add_argument("--climax-lead", type=Path)
+    ap.add_argument("--climax-bass", type=Path)
+    ap.add_argument("--bpm", type=float)
+    ap.add_argument("--shift", type=int)
+    ap.add_argument("--climax-shift", type=int)
+    ap.add_argument("--hook-bar", type=int)
+    ap.add_argument("--climax-bar", type=int)
+    ap.add_argument("--out", type=Path)
+    a = ap.parse_args()
+    s = boss_index(a.boss)
+    if a.action == "show":
+        show(s)
+        return 0
+    if not (a.lead and a.bass):
+        raise SystemExit("drop needs --lead and --bass")
+    return drop(s, a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
