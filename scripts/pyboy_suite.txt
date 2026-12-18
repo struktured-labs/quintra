@@ -372,6 +372,7 @@ scripts/test_fold_laser_knockback.py
 scripts/test_toxic_veil.py
 scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
+scripts/test_pilot_fold_body.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_fading_floor.py
 scripts/test_pilot_room201.py
