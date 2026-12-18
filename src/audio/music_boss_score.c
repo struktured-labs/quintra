@@ -12,18 +12,18 @@ BANKREF(music_boss_score)
 
 // Crystal Colossus: the cavern's ringing D-A-F cell, struck twice like a bell and carried upward
 const u8 boss_melody[64] = {
-    T_D5,T_D5,T_A5,T_F5, T_REST,T_D5,T_A5,T_F5,
-    T_C6,T_HOLD,T_B5,T_A5, T_G5,T_HOLD,T_A5,T_HOLD,
-    T_A5,T_REST,T_A5,T_D6, T_REST,T_C6,T_D6,T_HOLD,
-    T_E6,T_HOLD,T_D6,T_C6, T_B5,T_HOLD,T_A5,T_REST,
-    T_D5,T_D5,T_A5,T_F5, T_REST,T_D5,T_A5,T_F5,
-    T_C6,T_HOLD,T_D6,T_REST, T_E6,T_D6,T_C6,T_HOLD,
-    T_B5,T_G5,T_C6,T_A5, T_D6,T_B5,T_E6,T_C6,
-    T_B5,T_G5,T_A5,T_F5, T_E5,T_HOLD,T_D5,T_REST,
+    T_F5,T_D6,T_F5,T_HOLD, T_A5,T_REST,T_D5,T_HOLD,
+    T_D6,T_HOLD,T_D5,T_HOLD, T_A5,T_HOLD,T_G5,T_A5,
+    T_A5,T_D6,T_F5,T_A5, T_D6,T_A5,T_D5,T_D5,
+    T_G5,T_D6,T_HOLD,T_G5, T_HOLD,T_HOLD,T_A5,T_HOLD,
+    T_D5,T_REST,T_A5,T_D5, T_A5,T_HOLD,T_A5,T_F5,
+    T_G5,T_A5,T_D5,T_E6, T_B5,T_HOLD,T_B5,T_D5,
+    T_A5,T_A5,T_D5,T_D6, T_D5,T_F5,T_A5,T_HOLD,
+    T_D5,T_HOLD,T_A5,T_F5, T_C6,T_A5,T_G5,T_REST,
 };
 const u8 boss_bass[16] = {
-    T_D3,T_D3,T_F3,T_G3, T_F3,T_F3,T_C3,T_G3,
-    T_D3,T_D3,T_A3,T_C3, T_G3,T_G3,T_A3,T_D3,
+    T_D3,T_D3,T_D3,T_D3, T_D3,T_D3,T_D3,T_D3,
+    T_D3,T_D3,T_A3,T_C3, T_D3,T_F3,T_G3,T_A3,
 };
 
 // Briar Crown: the hollow's rising E-G-B call, now a fanfare stabbed through with thorns

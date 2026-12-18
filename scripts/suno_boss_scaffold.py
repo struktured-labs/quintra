@@ -7,11 +7,14 @@ themes on round 2's form and judges each with the real boss contract
 
   show BOSS                      the boss's stage, mode, character tones,
                                  round-2 hook and form, current leitmotif
+  apply BOSS --arrangement F     write an arranged theme (JSON: lore,
+                                 bars, bass; form stays round 2's) into
+                                 scripts/music_themes.py, then judge it
   drop BOSS --lead L --bass B    one take (Suno MIDI stems, or a pilot IR)
        [--climax-lead L2 --climax-bass B2]
                                  a second take for the development, as the
                                  pilot mixed two
-       [--bpm N] [--shift S] [--climax-shift S2]
+       [--bpm N] [--t0 SEC] [--shift S] [--climax-shift S2]
        [--hook-bar N] [--climax-bar N] [--out DIR]
 
 `drop` transposes each take by the shift that lands most of its notes in
@@ -66,8 +69,11 @@ def scale_rel(s: int) -> list[int]:
     return sorted((p - tonic) % 12 for p in range(12) if mask & (1 << p))
 
 
-def load(path: Path, pick: str, bpm: float | None):
-    """(bpm, [(row, rows, midi)]) from a Suno .mid stem or a song IR .json."""
+def load(path: Path, pick: str, bpm: float | None, t0: float = 0.0):
+    """(bpm, [(row, rows, midi)]) from a Suno .mid stem or a song IR .json.
+
+    For a stem, row 0 is the take's downbeat at t0 seconds (from the drum
+    stem's beat grid); notes before it are dropped."""
     if path.suffix == ".json":
         return conv.notes(path)
     import suno_midi_to_ir as m2i
@@ -75,7 +81,8 @@ def load(path: Path, pick: str, bpm: float | None):
         raise SystemExit(f"{path}: a MIDI stem needs --bpm")
     six = 60.0 / bpm / 4
     line = m2i.one_line(m2i.midi_notes(path), pick, 0.03, 0.05)
-    return bpm, sorted((round(s / six), max(1, round(d / six)), n) for s, d, n in line)
+    rows = ((round((s - t0) / six), max(1, round(d / six)), n) for s, d, n in line)
+    return bpm, sorted(r for r in rows if r[0] >= 0)
 
 
 def best_shift(notes, s: int) -> int:
@@ -141,12 +148,12 @@ def show(s: int) -> None:
 
 def drop(s: int, a) -> int:
     r2 = BOSS_THEMES[s]
-    bpm, lead = load(a.lead, "top", a.bpm)
-    _, bass = load(a.bass, "bottom", a.bpm)
+    bpm, lead = load(a.lead, "top", a.bpm, a.t0)
+    _, bass = load(a.bass, "bottom", a.bpm, a.t0)
     clead, cbass = lead, bass
     if a.climax_lead:
-        _, clead = load(a.climax_lead, "top", a.bpm)
-        _, cbass = load(a.climax_bass or a.bass, "bottom", a.bpm)
+        _, clead = load(a.climax_lead, "top", a.bpm, a.t0)
+        _, cbass = load(a.climax_bass or a.bass, "bottom", a.bpm, a.t0)
     shift = a.shift if a.shift is not None else best_shift(lead, s)
     cshift = (a.climax_shift if a.climax_shift is not None
               else shift if not a.climax_lead else best_shift(clead, s))
@@ -185,26 +192,73 @@ def drop(s: int, a) -> int:
     return 0
 
 
+def apply(s: int, path: Path) -> int:
+    """Replace BOSS_THEMES[s]'s lore, bars and bass in music_themes.py with an
+    arrangement file; the form is left as round 2 wrote it."""
+    import importlib
+    import music_themes as mt
+    arr = json.loads(path.read_text())
+    bars, bass = arr["bars"], arr["bass"]
+    if len(bars) != 8 or len(bass) != 8:
+        raise SystemExit(f"{path}: need 8 bars and 8 bass bars")
+    for i, b in enumerate(bars):
+        if len(b.split()) != 16:
+            raise SystemExit(f"{path}: bar {'ABCDEFGH'[i]} has {len(b.split())} rows, not 16")
+    for i, b in enumerate(bass):
+        if len(b.split()) != 4:
+            raise SystemExit(f"{path}: bass bar {'ABCDEFGH'[i]} has {len(b.split())} notes, not 4")
+    src_path = ROOT / "scripts/music_themes.py"
+    src = src_path.read_text()
+    name = mt.BOSS_THEMES[s]["name"]
+    start = src.index(f'dict(name="{name}",')
+    end = src.index("form=", start)
+    old = src[start:end]
+    lore = arr.get("lore", mt.BOSS_THEMES[s]["lore"])
+    pad = " " * 9
+    new = (f'dict(name="{name}",\n{pad}lore="{lore}",\n{pad}bars=[\n'
+           + "".join(f'{pad}    "{b}",\n' for b in bars)
+           + f"{pad}],\n{pad}bass=["
+           + ", ".join(f'"{b}"' for b in bass[:4]) + ",\n" + pad + "      "
+           + ", ".join(f'"{b}"' for b in bass[4:]) + f"],\n{pad}")
+    src_path.write_text(src[:start] + new + src[end:])
+    importlib.reload(mt)
+    global BOSS_THEMES
+    BOSS_THEMES = mt.BOSS_THEMES
+    v = judge(s, dict(BOSS_THEMES[s]))
+    print(f"{s} {name}: {'PASS' if not v['fails'] else str(len(v['fails'])) + ' to arrange'};"
+          f" leitmotif {v['leitmotif']:.2f}, rests {v['rests']}, ties {v['ties']}")
+    for f in v["fails"]:
+        print(f"    - {f}")
+    return 1 if v["fails"] else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("action", choices=("show", "drop"))
+    ap.add_argument("action", choices=("show", "drop", "apply"))
     ap.add_argument("boss")
     ap.add_argument("--lead", type=Path)
     ap.add_argument("--bass", type=Path)
     ap.add_argument("--climax-lead", type=Path)
     ap.add_argument("--climax-bass", type=Path)
     ap.add_argument("--bpm", type=float)
+    ap.add_argument("--t0", type=float, default=0.0,
+                    help="seconds of the take's first downbeat (stems only)")
     ap.add_argument("--shift", type=int)
     ap.add_argument("--climax-shift", type=int)
     ap.add_argument("--hook-bar", type=int)
     ap.add_argument("--climax-bar", type=int)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--arrangement", type=Path)
     a = ap.parse_args()
     s = boss_index(a.boss)
     if a.action == "show":
         show(s)
         return 0
+    if a.action == "apply":
+        if not a.arrangement:
+            raise SystemExit("apply needs --arrangement")
+        return apply(s, a.arrangement)
     if not (a.lead and a.bass):
         raise SystemExit("drop needs --lead and --bass")
     return drop(s, a)
