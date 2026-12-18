@@ -6,7 +6,10 @@ the LCD is off (LCDC 0xFF40 bit 7 clear) or the frame is one flat colour.
 It is False for an ordinary lit frame, and for a mostly flat frame with a
 single other pixel (a hero on a dark floor is still a picture). The event
 fires at one second: the stage 4-5 sweep found a 104-frame white stretch at
-a Riftwild -> dungeon entry (#1040), which a two-second bar missed. No ROM.
+a Riftwild -> dungeon entry (#1040), which a two-second bar missed.
+seed_forced_regen names the blank that only a --seeds rewrite causes: the
+law-lock cache keyed on the state's old seed, rebuilt in the next room
+(stage-8 court, 58-88 frames against 27). A stage change still counts. No ROM.
 
   uv run --with numpy python3 scripts/test_qa_sweep_lcd_blank.py
 """
@@ -18,7 +21,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from qa_sweep import LCD_BLANK_FRAMES, lcd_blank  # noqa: E402
+from qa_sweep import LCD_BLANK_FRAMES, lcd_blank, seed_forced_regen  # noqa: E402
 
 
 class Screen:
@@ -41,6 +44,15 @@ def main() -> int:
         ("LCD on with one flat colour reads blank", lcd_blank(on, flat), True),
         ("LCD on with a single other pixel is a picture", lcd_blank(on, lit), False),
         ("threshold is one second", LCD_BLANK_FRAMES, 60),
+        # law seed, law tag, run seed, bosses_beaten, reseeded
+        ("a reseeded task whose cache still holds the old seed is the harness's rebuild",
+         seed_forced_regen(0x1111, 8, 0xBEEF, 7, True), True),
+        ("a warm cache is not", seed_forced_regen(0xBEEF, 8, 0xBEEF, 7, True), False),
+        ("a stale tag is a real stage change, paid in play too",
+         seed_forced_regen(0x1111, 7, 0xBEEF, 7, True), False),
+        ("a task on the state's own seed is never the harness's",
+         seed_forced_regen(0x1111, 8, 0xBEEF, 7, False), False),
+        ("the tag wraps like the cart's u8", seed_forced_regen(1, 0, 2, 255, True), True),
     ]
     bad = 0
     for label, got, want in cases:

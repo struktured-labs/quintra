@@ -52,7 +52,10 @@ static const u8 village_form[MUSIC_FORM_SECTIONS] = {
 
 static const music_variant_t village_music = {
     village_melody, village_bass,
-    10, 0x80, 0x63, 0x40, 1, 0x11, 0, 0x0AD5, 0x25, 0x11, 0x44,
+    // #1501: a light skipping groove (kick on 1 and the "and" of 3 and 4,
+    // clap on 2 and 4), a punchy kick and a two-hit pickup into each fourth
+    // bar. It was the stock kick-on-1-and-3 the home cues used.
+    10, 0x80, 0x63, 0x40, 1, 0x11, 0, 0x0AD5, 0x22, 0xA1, 0x44,
 };
 
 void music_play_village(void) BANKED {
