@@ -16,6 +16,7 @@ from collections import deque
 from pathlib import Path
 
 from pyboy import PyBoy
+from quintra_song_index import LAYER_SONG, song_header
 from quintra_topology import STAGE_BOSS_ROOM
 from quintra_vignettes import mute_vignettes
 
@@ -195,18 +196,31 @@ def enter_riftwild(pb, clock=None):
     assert_music(pb, MUSIC_RIFTWILD, "Riftwild field")
 
 
-MUSIC_SCALE = addr("_music_scale")
-# #1530: the den plays the Riftwild secret dungeon's Suno original, in its
-# own key, F# Dorian (F# G# A B C# D# E): the sequencer's scale mask.
-DEN_SCALE = 0x0B5A
+# #1530: the den plays the Riftwild secret dungeon's Suno original whole,
+# in song mode (#1528): the song index's rows and bank for track 24. It is
+# a field theme, so no low-HP tempo step (LAYER_FRANTIC_OK stays clear),
+# and the song carries on from room to room instead of restarting.
+MUSIC_LAYERS = addr("_music_layers")
+SONG_COUNT = addr("_music_song_count")
+SONG_BANK = addr("_music_song_bank")
+SONG_ROW = addr("_music_song_row")
+FRANTIC_OK = 0x02
+DEN_SONG = song_header(MUSIC_RIFTWILD_DEN)
+den_rows_heard = []
 
 
 def assert_den_room(pb, screen):
     assert ws(pb) == screen, f"expected den screen {screen}, got {ws(pb)}"
     assert_music(pb, MUSIC_RIFTWILD_DEN, f"den room {screen}")
-    scale = pb.memory[MUSIC_SCALE] | pb.memory[MUSIC_SCALE + 1] << 8
-    assert scale == DEN_SCALE, \
-        f"den room {screen}: scale 0x{scale:04X}, not the secret-dungeon theme's F# Dorian"
+    m = pb.memory
+    layers = m[MUSIC_LAYERS]
+    count = m[SONG_COUNT] | m[SONG_COUNT + 1] << 8
+    assert layers & LAYER_SONG, f"den room {screen}: the provisional cut, not the song"
+    assert count == DEN_SONG["rows"] and m[SONG_BANK] == DEN_SONG["bank"], (
+        f"den room {screen}: a song of {count} rows in bank {m[SONG_BANK]}, not "
+        f"{DEN_SONG['slug']}'s {DEN_SONG['rows']} in bank {DEN_SONG['bank']}")
+    assert not layers & FRANTIC_OK, f"den room {screen}: a field theme opted in to frantic"
+    den_rows_heard.append(m[SONG_ROW] | m[SONG_ROW + 1] << 8)
     # The harness skips real fights; keep the hero alive between rooms.
     pb.memory[PL + 2] = pb.memory[PL + 1]
     assert pb.memory[WORLD_W] == 160 and pb.memory[LARGE] == 0, \
@@ -306,6 +320,11 @@ def cairn(pb, frames):
 
     at(pb, 144, 60); tick(pb, 150)
     assert_den_room(pb, DEN_BASE + 1)
+    # The song carries on through the door (150 frames is ~43 rows), not
+    # from row 0 again.
+    assert den_rows_heard[-1] > den_rows_heard[-2] + 20, (
+        f"the den's song restarted at the door: row {den_rows_heard[-2]} "
+        f"then {den_rows_heard[-1]}")
     assert room_tile(pb, 5, 11) == BLOCK, "puzzle crate missing"
     assert room_tile(pb, 15, 8) == PILLAR, "alcove must start sealed"
     assert not pb.memory[RS + RS_SHADOW] & 0x10

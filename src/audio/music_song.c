@@ -53,7 +53,8 @@ void music_song_frame(void) BANKED {
     music_form_step = (u8)bar;
     if ((music_song_row & 0x07) == 0) {
         music_layers &= (u8)~MUSIC_LAYER_FRANTIC;
-        if (player.hp && player.hp <= MUSIC_FRANTIC_HP)
+        if ((music_layers & LAYER_FRANTIC_OK)
+            && player.hp && player.hp <= MUSIC_FRANTIC_HP)
             music_layers |= MUSIC_LAYER_FRANTIC;
     }
     music_row++;

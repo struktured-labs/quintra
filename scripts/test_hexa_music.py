@@ -4,8 +4,10 @@
 The sanctum borrowed the Crystal Colossus theme (play_boss_music picks
 MUSIC_BOSS_BASE + bosses_beaten % 9, and bosses_beaten is 9 there). Now:
 
-  * the qualified sanctum plays MUSIC_HEXA (25) in the take's own key
-    (B Aeolian, the sequencer's scale mask), opted in to the boss layers;
+  * the qualified sanctum plays MUSIC_HEXA (25): the Suno take whole in
+    song mode (#1528, the song index's rows and bank for track 25, its row
+    advancing), opted in to the frantic layer. The provisional 8-bar cut in
+    the take's key (B Aeolian) plays only for a ROM without the song;
   * at two hearts the frantic layer comes in, and a heal takes it out,
     on the same unbroken track (#1283);
   * opening and closing the Pack mid-fight keeps the theme;
@@ -31,18 +33,20 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import test_hexa_dragmar as th  # noqa: E402
 import test_music as tm  # noqa: E402
+from quintra_song_index import LAYER_SONG, song_header  # noqa: E402
 from quintra_topology import (  # noqa: E402
     STAGE_BOSS_ROOM, STAGE_START, dungeon_predecessor, dungeon_size,
 )
 
 MUSIC = th.addr("_music_track_id")
 LAYERS = th.addr("_music_layers")
-SCALE = th.addr("_music_scale")
+SONG_COUNT = th.addr("_music_song_count")
+SONG_BANK = th.addr("_music_song_bank")
+SONG_ROW = th.addr("_music_song_row")
 PL = th.PL
 MUSIC_HEXA, MUSIC_BOSS_BASE = 25, 9
 SANCTUM_BIT = 1 << 4
 VOID = len(STAGE_BOSS_ROOM) - 1         # the ninth dungeon, stage index 8
-HEXA_SCALE = 0x0AD6           # B Aeolian: B C# D E F# G A
 FRANTIC_OK, FRANTIC = 0x02, 0x80
 FRANTIC_HP = 4                # MUSIC_FRANTIC_HP, half hearts
 SCREEN_ROOM, SCREEN_INVENTORY = 5, 9
@@ -65,12 +69,24 @@ def hold(pb, hp, frames, until):
     return False
 
 
+def u16(pb, at):
+    return pb.memory[at] | pb.memory[at + 1] << 8
+
+
 def sanctum_theme(pb):
-    scale = pb.memory[SCALE] | pb.memory[SCALE + 1] << 8
+    """#1529: the sanctum plays Hexa's take whole, in song mode."""
+    song = song_header(MUSIC_HEXA)
     assert track(pb) == MUSIC_HEXA, (
         f"Hexa's sanctum plays track {track(pb)}, not its own theme ({MUSIC_HEXA})")
-    assert scale == HEXA_SCALE, f"sanctum scale 0x{scale:04X}, not B Aeolian"
+    assert pb.memory[LAYERS] & LAYER_SONG, \
+        "Hexa's sanctum plays the provisional cut, not the song"
+    assert u16(pb, SONG_COUNT) == song["rows"] and pb.memory[SONG_BANK] == song["bank"], (
+        f"the song playing has {u16(pb, SONG_COUNT)} rows in bank {pb.memory[SONG_BANK]}, "
+        f"not {song['slug']}'s {song['rows']} in bank {song['bank']}")
     assert pb.memory[LAYERS] & FRANTIC_OK, "Hexa's theme is not opted in to the frantic layer"
+    row = u16(pb, SONG_ROW)
+    assert hold(pb, pb.memory[PL + 1] or 8, 60, lambda p: u16(p, SONG_ROW) != row), \
+        f"Hexa's song is stuck on row {row}"
 
 
 def frantic(pb):
@@ -164,7 +180,7 @@ def main():
     finally:
         pb.stop(save=False)
     bit_alone()
-    print("[hexa-music] PASS Hexa's own theme in the sanctum, the frantic layer at "
+    print("[hexa-music] PASS Hexa's own theme (the song, whole) in the sanctum, the frantic layer at "
           "two hearts and out on a heal, through the Pack; the bit alone keeps the "
           "Void Lord's theme")
     return 0
