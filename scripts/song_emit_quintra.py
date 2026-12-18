@@ -80,7 +80,7 @@ def emit(manifest: list[dict], out: Path, full_gain: bool = False) -> list[dict]
         lanes = gbc.lay_out(song, None if full_gain else calibration.load(Path(entry["ir"])),
                             full_gain)
         data = lanes.interleaved()
-        if len(data) + len(lanes.gains) > BANK_BYTES:
+        if len(data) + len(lanes.gains) + len(lanes.styles) > BANK_BYTES:
             raise SystemExit(f"{entry['slug']}: {len(data)} B does not fit a bank")
         slug = entry["slug"]
         rows = ",\n".join(
@@ -98,13 +98,19 @@ def emit(manifest: list[dict], out: Path, full_gain: bool = False) -> list[dict]
             f"const u8 song_{slug}_gains[{len(lanes.gains)}] = {{\n"
             + ",\n".join("    " + ",".join(f"{v:2d}" for v in lanes.gains[k:k + 16])
                           for k in range(0, len(lanes.gains), 16))
-            + "\n};\n")
+            + "\n};\n"
+            + ("" if not lanes.styles else
+               "\n// Per-bar timbre/vibrato style byte (music_song.h).\n"
+               f"const u8 song_{slug}_styles[{len(lanes.styles)}] = {{\n"
+               + ",\n".join("    " + ",".join(f"0x{v:02X}" for v in lanes.styles[k:k + 16])
+                             for k in range(0, len(lanes.styles), 16))
+               + "\n};\n"))
         voice = {k: entry.get(k, v) for k, v in VOICE.items()}
         rpb = song.grid.rows_per_bar
         if rpb & (rpb - 1):
             raise SystemExit(f"{slug}: {rpb} rows a bar is not a power of two")
         headers.append((entry["track"], slug, lanes.rows(), song.loop_row, q12(song), bank, voice,
-                        rpb.bit_length() - 1))
+                        rpb.bit_length() - 1, bool(lanes.styles)))
         (out / f"{slug}.lanes.json").write_text(json.dumps({
             "slug": slug, "track": entry["track"], "bank": bank, "rows": lanes.rows(),
             "row_frames_q12": q12(song), "bytes": len(data), "voice": voice,
@@ -120,16 +126,19 @@ def emit(manifest: list[dict], out: Path, full_gain: bool = False) -> list[dict]
         "#ifndef QUINTRA_AUDIO_SONGS_SONG_INDEX_H",
         "#define QUINTRA_AUDIO_SONGS_SONG_INDEX_H", "",
         '#include "audio/music_song.h"', ""]
-    for track, slug, rows, loop, rq12, bank, v, shift in headers:
+    for track, slug, rows, loop, rq12, bank, v, shift, has_style in headers:
         lines.append(f"extern const u8 song_{slug}_rows[];")
         lines.append(f"extern const u8 song_{slug}_gains[];")
+        if has_style:
+            lines.append(f"extern const u8 song_{slug}_styles[];")
     lines.append("")
-    for track, slug, rows, loop, rq12, bank, v, shift in headers:
+    for track, slug, rows, loop, rq12, bank, v, shift, has_style in headers:
+        style_ptr = f"song_{slug}_styles" if has_style else "0"
         lines.append(
             f"static const music_song_t song_{slug} = {{ song_{slug}_rows, {rows}, {loop}, "
             f"0x{rq12:04X}, {bank}, 0x{v['lead_duty']:02X}, 0x{v['lead_envelope']:02X}, "
             f"0x{v['counter_duty']:02X}, 0x{v['counter_envelope']:02X}, "
-            f"0x{v['wave_level']:02X}, {v['wave_shape']}, song_{slug}_gains, {shift} }};")
+            f"0x{v['wave_level']:02X}, {v['wave_shape']}, song_{slug}_gains, {shift}, {style_ptr} }};")
     n = len(headers)
     lines += ["", f"#define SONG_INDEX_COUNT {n}"]
     if n:

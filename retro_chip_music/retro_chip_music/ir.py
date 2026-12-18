@@ -23,6 +23,7 @@ class Note:
     length: int     # rows it sounds (>= 1)
     midi: int
     velocity: int = 100
+    artic: bool = False
 
 
 @dataclass
@@ -46,6 +47,7 @@ class Song:
     # Each bar's loudness, 0..1 of the take's loud bars (its 95th-percentile
     # bar RMS): the console follows the take's dynamics, its fades included.
     bar_gain: list[float] = field(default_factory=list)
+    bar_style: list[int] = field(default_factory=list)
     notes: dict = field(default_factory=dict)   # provenance: stems, models, decisions
 
     @property
@@ -67,6 +69,7 @@ class Song:
             bass=[Note(**n) for n in d["bass"]],
             drums=[Hit(**h) for h in d["drums"]],
             loop_row=d.get("loop_row", 0), bar_gain=d.get("bar_gain", []),
+            bar_style=d.get("bar_style", []),
             notes=d.get("notes", {}))
 
     def save(self, path: Path) -> None:

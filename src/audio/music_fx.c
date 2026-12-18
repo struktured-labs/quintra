@@ -470,32 +470,60 @@ static u8 song_wave_level(void) {
     return music_song_gain ? music_song_voice[SONG_WAVE_LEVEL] : 0;
 }
 
+// Song-mode expressiveness state (Bank 48 code, 7 B WRAM): timed staccato
+// gates on CH2/CH3 and delayed pitch-register vibrato on held CH2 lead notes.
+static u8 song_lead_gate;
+static u8 song_bass_gate;
+static u8 song_vib_active;
+static u8 song_vib_timer;
+static u8 song_vib_phase;
+static u16 song_vib_freq;
+
+static const i8 song_vib_lfo[12] = {
+    0, 1, 2, 2, 1, 0, 0, -1, -2, -2, -1, 0
+};
+static const u8 song_lead_pace[4] = { 0, 5, 3, 2 };
+
+void music_song_expr_reset(void) BANKED {
+    song_lead_gate = 0;
+    song_bass_gate = 0;
+    song_vib_active = 0;
+    song_vib_timer = 0;
+    song_vib_phase = 0;
+}
+
+void music_song_expr_frame(void) BANKED {
+    i8 d;
+    u16 f;
+    if (song_lead_gate) {
+        if (--song_lead_gate == 0) {
+            NR22_REG = 0x00;
+            song_vib_active = 0;
+        }
+    }
+    if (song_bass_gate) {
+        if (--song_bass_gate == 0) {
+            NR32_REG = 0x00;
+        }
+    }
+    if (song_vib_active) {
+        if (song_vib_timer) {
+            song_vib_timer--;
+        } else {
+            d = song_vib_lfo[song_vib_phase];
+            if (++song_vib_phase >= 12) song_vib_phase = 0;
+            f = (u16)(song_vib_freq + d);
+            if (f > 2047u) f = (d < 0) ? 0u : 2047u;
+            // Write pitch registers without bit 7 (no retrigger, no click).
+            NR23_REG = (u8)(f & 0xFF);
+            NR24_REG = (u8)((f >> 8) & 0x07);
+        }
+    }
+}
+
 void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
     u16 note;
-    u8 piece;
-    if (lead != SONG_HOLD) {
-        if (lead == SONG_REST || (u8)(lead + 22) < SONG_PULSE_FLOOR) {
-            NR22_REG = 0x00;
-        } else {
-            note = song_freq((u8)(lead + 22 - SONG_PULSE_FLOOR));
-            NR21_REG = music_song_voice[SONG_LEAD_DUTY];
-            NR22_REG = song_env(music_song_voice[SONG_LEAD_ENV]);
-            NR23_REG = (u8)(note & 0xFF);
-            NR24_REG = (u8)(0x80 | (note >> 8));
-        }
-    }
-    if (counter != SONG_HOLD && sfx_music_ch1_clear()) {
-        if (counter == SONG_REST || (u8)(counter + 22) < SONG_PULSE_FLOOR) {
-            NR12_REG = 0x00;
-        } else {
-            note = song_freq((u8)(counter + 22 - SONG_PULSE_FLOOR));
-            NR10_REG = 0x00;
-            NR11_REG = music_song_voice[SONG_COUNTER_DUTY];
-            NR12_REG = song_env(music_song_voice[SONG_COUNTER_ENV]);
-            NR13_REG = (u8)(note & 0xFF);
-            NR14_REG = (u8)(0x80 | (note >> 8));
-        }
-    }
+    u8 piece, code, artic, duty, env;
     // The hit before the bass: a bar start's wave rewrite (song_wave_scale)
     // then cannot push the drum's APU write past the frame edge (#1557).
     piece = (u8)(drum & 0x7F);
@@ -505,16 +533,85 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
         drum_soft = (drum & SONG_DRUM_SOFT) ? DRUM_SOFT : 0;
         drum_hit((u8)(piece - 1));
     }
-    if (bass != SONG_HOLD) {
-        if (bass == SONG_REST || (u8)(bass + 22) < SONG_WAVE_FLOOR) {
+    code = (u8)(lead & SONG_NOTE_MASK);
+    artic = (u8)(lead & SONG_ARTIC);
+    if (code != SONG_HOLD) {
+        song_lead_gate = 0;
+        song_vib_active = 0;
+        if (code == SONG_REST || (u8)(code + 22) < SONG_PULSE_FLOOR) {
+            NR22_REG = 0x00;
+        } else {
+            note = song_freq((u8)(code + 22 - SONG_PULSE_FLOOR));
+            if (music_song_styles) {
+                duty = (u8)(music_song_style & 0xC0);
+                env = (u8)(music_song_voice[SONG_LEAD_ENV] & 0xF0);
+                if (artic) {
+                    env |= 0x02;
+                    song_lead_gate = 3;
+                } else {
+                    env |= song_lead_pace[(music_song_style >> 2) & 0x03];
+                    if (music_song_style & SONG_STYLE_VIB) {
+                        song_vib_freq = note;
+                        song_vib_timer = 11;
+                        song_vib_phase = 0;
+                        song_vib_active = 1;
+                    }
+                }
+            } else {
+                duty = music_song_voice[SONG_LEAD_DUTY];
+                env = music_song_voice[SONG_LEAD_ENV];
+                if (artic) {
+                    env = (u8)((env & 0xF0) | 0x02);
+                    song_lead_gate = 3;
+                }
+            }
+            NR21_REG = duty;
+            NR22_REG = song_env(env);
+            NR23_REG = (u8)(note & 0xFF);
+            NR24_REG = (u8)(0x80 | (note >> 8));
+        }
+    }
+    code = (u8)(counter & SONG_NOTE_MASK);
+    artic = (u8)(counter & SONG_ARTIC);
+    if (code != SONG_HOLD && sfx_music_ch1_clear()) {
+        if (code == SONG_REST || (u8)(code + 22) < SONG_PULSE_FLOOR) {
+            NR12_REG = 0x00;
+        } else {
+            note = song_freq((u8)(code + 22 - SONG_PULSE_FLOOR));
+            if (music_song_styles) {
+                duty = (u8)((music_song_style & 0x30) << 2);
+                env = (u8)(music_song_voice[SONG_COUNTER_ENV] & 0xF0);
+                if (artic) {
+                    env |= (music_song_style & 0x02) ? 0x01 : 0x02;
+                } else {
+                    env |= 0x03;
+                }
+            } else {
+                duty = music_song_voice[SONG_COUNTER_DUTY];
+                env = music_song_voice[SONG_COUNTER_ENV];
+                if (artic) env = (u8)((env & 0xF0) | 0x01);
+            }
+            NR10_REG = 0x00;
+            NR11_REG = duty;
+            NR12_REG = song_env(env);
+            NR13_REG = (u8)(note & 0xFF);
+            NR14_REG = (u8)(0x80 | (note >> 8));
+        }
+    }
+    code = (u8)(bass & SONG_NOTE_MASK);
+    artic = (u8)(bass & SONG_ARTIC);
+    if (code != SONG_HOLD) {
+        song_bass_gate = 0;
+        if (code == SONG_REST || (u8)(code + 22) < SONG_WAVE_FLOOR) {
             NR32_REG = 0x00;
         } else {
-            note = song_freq((u8)(bass + 22 - SONG_WAVE_FLOOR));
+            note = song_freq((u8)(code + 22 - SONG_WAVE_FLOOR));
             if (song_wave_gain != music_song_gain) song_wave_scale();
             NR31_REG = 0x00;
             NR32_REG = song_wave_level();
             NR33_REG = (u8)(note & 0xFF);
             NR34_REG = (u8)(0x80 | (note >> 8));
+            if (artic) song_bass_gate = 3;
         }
     }
 }
