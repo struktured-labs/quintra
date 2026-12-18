@@ -118,14 +118,13 @@ static u8 pickup_near(u8 x0, u8 y0, u8 x1, u8 y1) {
 
 static u8 site_ok(u8 hx, u8 hy, u8 r) {
     u8 x0 = (u8)(hx - r), y0 = (u8)(hy - r);
-    u8 x1 = (u8)(hx + 1 + r), y1 = (u8)(hy + 1 + r), i, j;
+    u8 x1 = (u8)(hx + 1 + r), y1 = (u8)(hy + 1 + r);
     if (x0 < 1 || y0 < 1 || (u8)(x1 + 2) > tf_world_w
         || (u8)(y1 + 2) > tf_world_h) return 0;
-    for (j = y0; j <= y1; ++j)
-        for (i = x0; i <= x1; ++i) {
-            if (!tf_plain_floor(tf_tile_at(i, j))) return 0;
-            if (procgen_current_room_is_large && tf_law_cell(i, j)) return 0;
-        }
+    // Plain floor off the Law cells, a row of the floor map at a time
+    // (#1490): the same test as tf_plain_floor(tf_tile_at) and tf_law_cell
+    // a tile, which cost a Toxic Mire court ~35 frames of black.
+    if (!trap_floor_box_ok(x0, y0, x1, y1)) return 0;
     if (tf_hero_within(x0, y0, x1, y1, 3)) return 0;
     // Nor across another hazard's ground (#1439): a press plate or a
     // pendulum's swing reads as plain floor.
@@ -139,20 +138,39 @@ static u8 site_ok(u8 hx, u8 hy, u8 r) {
 // The first square of reach r, walking a grid of every other tile (hx from
 // r + 1) from seed s with a prime stride, whose 2x2 centre (*hx, *hy)
 // passes site_ok; 0 when the room has none.
+//
+// The walk visits c = (start + k * step) % n split into (c % cols,
+// c / cols). It steps c and its split together, dividing only when c
+// wraps (about `step` times a walk), not three u16 divisions a candidate
+// (#1490). n >= 25 > step, so one subtraction wraps it.
 u8 tf_find_sweep(u8 s, u8 r, u8 *hx, u8 *hy) {
-    u8 cols, rows, step, lo = (u8)(r + 1), span = (u8)(2 * r + 4);
-    u16 n, k, start, c;
+    u8 cols, rows, step, cx, cy, lo = (u8)(r + 1), span = (u8)(2 * r + 4);
+    u16 n, k, c;
     if (tf_world_w < (u8)(span + 8) || tf_world_h < (u8)(span + 8)) return 0;
     cols = (u8)(((tf_world_w - span) >> 1) + 1);
     rows = (u8)(((tf_world_h - span) >> 1) + 1);
     n = (u16)cols * rows;
-    start = (u16)(s % n);
+    c = (u16)(s % n);
     step = (n % 7u) ? 7 : (n % 11u) ? 11 : 1;
+    cx = (u8)(c % cols);
+    cy = (u8)(c / cols);
+    trap_floor_restart();
     for (k = 0; k < n; ++k) {
-        c = (u16)((start + k * step) % n);
-        *hx = (u8)(lo + ((c % cols) << 1));
-        *hy = (u8)(lo + ((c / cols) << 1));
+        *hx = (u8)(lo + (cx << 1));
+        *hy = (u8)(lo + (cy << 1));
         if (site_ok(*hx, *hy, r)) return 1;
+        c += step;
+        if (c >= n) {
+            c -= n;
+            cx = (u8)(c % cols);
+            cy = (u8)(c / cols);
+        } else {
+            cx += step;
+            while (cx >= cols) {
+                cx -= cols;
+                ++cy;
+            }
+        }
     }
     return 0;
 }
