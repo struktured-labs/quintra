@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ROM contract (#1533): each village is a connected 3x3 grid of screens.
+"""ROM contract (#1533, #1534): each village is a connected 3x3 grid of screens.
 
 For both villages (room 63 after stage 3, room 136 after stage 6) this
 walks the door graph breadth-first from the arrival square. Each screen is
@@ -13,10 +13,12 @@ Asserts:
     2x2-tile body over the game's walkable tiles, room_world.c), so no
     street traps the hero;
   * the six new streets carry their visual-only townsfolk (the Bellkeeper's
-    kind, topics 1..7) and no wares; the arrival square, market and quarter
-    keep their residents and wares (test_town.py pins those in detail);
-  * room 63: the suspend record written on entering each screen CONTINUEs
-    (a fresh boot on that battery, A at the title) into the same screen.
+    kind; topics 1..7 in room 63, 8..14 in room 136) and no wares; the
+    arrival square, market and quarter keep their residents and wares
+    (test_town.py pins those in detail);
+  * the suspend record written on entering each screen CONTINUEs (a fresh
+    boot on that battery, A at the title) into the same village and screen.
+test_village_second_visit.py pins how the two villages differ.
 A contact sheet of the nine screens per village is saved for review.
 """
 import io
@@ -50,7 +52,9 @@ DOOR_TILES = {
     "south": ((9, 16), (10, 16)), "west": ((0, 8), (0, 9)),
 }
 EXIT_AT = {"north": (72, 0), "east": (144, 60), "south": (72, 120), "west": (0, 60)}
-PICKUP_SHOP, PICKUP_BELLKEEPER = 3, 18
+PICKUP_SHOP, PICKUP_BELLKEEPER = 4, 18   # game/pickup.h
+# Townsfolk topics per village (town_layout.c folk[]).
+FOLK_TOPICS = {3: range(1, 8), 6: range(8, 15)}
 BGT_DOOR = 3
 
 
@@ -71,7 +75,7 @@ SCREEN, VEIL = S["_loop_current_screen"], S["_palette_veil"]
 def walkable(t):
     """room_world.c room_tile_walkable for the tiles a village uses."""
     return (t in (1, 3) or 9 <= t <= 20 or t == 23 or t == 31
-            or 33 <= t <= 36 or t == 96)
+            or 33 <= t <= 36 or t == 96 or 105 <= t <= 107)
 
 
 def door_reach(tiles):
@@ -102,7 +106,7 @@ def settle(pb, limit=240):
         pb.tick()
         if pb.memory[SCREEN] == 5 and not pb.memory[VEIL]:
             break
-    for _ in range(20):
+    for _ in range(60):         # past the door's palette fade-in
         pb.tick()
 
 
@@ -195,6 +199,7 @@ def explore(pb, after_stage, check_continue=False):
     next_room = dungeon_entry_room(after_stage, seed)
     start = snapshot(pb)
     states, links, gates, shots, continued = {ARRIVAL: start}, {}, [], {}, []
+    maps, kinds = {}, {}
     queue = deque([ARRIVAL])
     while queue:
         s = queue.popleft()
@@ -202,6 +207,7 @@ def explore(pb, after_stage, check_continue=False):
         for _ in range(4):      # a restored state redraws on its next frames
             pb.tick()
         tiles = bytes(pb.memory[TM:TM + ROOM_W * ROOM_H])
+        maps[s] = tiles
         doors, cut = door_reach(tiles)
         assert not cut, f"village {town} screen {s}: doors {cut} unreachable from {doors[0]}"
         shots[s] = pb.screen.image.copy()
@@ -214,11 +220,12 @@ def explore(pb, after_stage, check_continue=False):
                 f"village {town} screen {s}: CONTINUE resumed room/screen {got}"
             continued.append(s)
         folk = residents(pb)
+        kinds[s] = sorted({r[0] for r in folk})
         wares = [r for r in folk if r[0] == PICKUP_SHOP]
         if s >= 3:
             assert not wares, f"village {town} street {s} sells wares {wares}"
             topics = [r[1] for r in folk if r[0] == PICKUP_BELLKEEPER]
-            assert topics and all(1 <= t <= 7 for t in topics), \
+            assert topics and all(t in FOLK_TOPICS[after_stage] for t in topics), \
                 f"village {town} street {s} lacks its townsfolk: {folk}"
         for d in DIRS:
             if d not in doors:
@@ -251,30 +258,37 @@ def explore(pb, after_stage, check_continue=False):
     sheet.save(out)
     if check_continue:
         assert sorted(continued) == list(range(SCREENS)), continued
-    return len(links) // 2, out
+    return {"links": links, "maps": maps, "kinds": kinds, "shots": shots,
+            "sheet": out}
+
+
+def boot():
+    """A fresh New Game in a run, ready for enter_village."""
+    pb = PyBoy(str(ROM), window="null", cgb=True)
+    for _ in range(240):
+        pb.tick()
+    pb.button("start")
+    for _ in range(30):
+        pb.tick()
+    pb.button("a")
+    for _ in range(60):
+        pb.tick()
+    assert pb.memory[SCREEN] == 5, "run did not start"
+    return pb
 
 
 def main():
-    pb = PyBoy(str(ROM), window="null", cgb=True)
+    pb = boot()
     try:
-        for _ in range(240):
-            pb.tick()
-        pb.button("start")
-        for _ in range(30):
-            pb.tick()
-        pb.button("a")
-        for _ in range(60):
-            pb.tick()
-        assert pb.memory[SCREEN] == 5, "run did not start"
-        boot = snapshot(pb)
+        start = snapshot(pb)
         report = []
         for after_stage in sorted(VILLAGE_ROOM):
-            restore(pb, boot)
+            restore(pb, start)
             enter_village(pb, after_stage)
-            n_links, sheet = explore(pb, after_stage, check_continue=after_stage == 3)
-            report.append(f"room {VILLAGE_ROOM[after_stage]}: 9 screens, {n_links} two-way streets"
-                          + (", CONTINUE restores each" if after_stage == 3 else "")
-                          + f" ({sheet.name})")
+            got = explore(pb, after_stage, check_continue=True)
+            report.append(f"room {VILLAGE_ROOM[after_stage]}: 9 screens,"
+                          f" {len(got['links']) // 2} two-way streets,"
+                          f" CONTINUE restores each ({got['sheet'].name})")
     finally:
         pb.stop(save=False)
     print("[village-size] PASS " + "; ".join(report))

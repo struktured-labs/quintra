@@ -97,7 +97,7 @@ static void present_labels(void) {
     }
     if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
         hold_static_sign();
-        tiles_draw_area_label(town_area_label());   // #1533
+        town_draw_area_label();   // #1533, #1534
         return;
     }
     directive = arrival_directive();
