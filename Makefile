@@ -196,6 +196,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_companion.py
 	$(PYBOY_RUN) scripts/test_town_compass.py
 	$(PYBOY_RUN) scripts/test_village_size.py
+	$(PYBOY_RUN) scripts/test_village_second_visit.py
+	$(PYBOY_RUN) scripts/test_duskwild.py
 	uv run --quiet --with pyboy python scripts/test_cartographer_scout.py
 	uv run --quiet --with pyboy python scripts/test_village_chart.py
 	uv run --quiet --with pyboy python scripts/test_stage_archetypes.py
@@ -415,6 +417,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_briar_reach.py
 	uv run --quiet --with pillow python scripts/gen_boss_wreck_art.py --check
 	$(PYBOY_RUN) scripts/test_boss_wrecks.py
+	$(PYBOY_RUN) scripts/test_harkstone_armour.py
+	$(PYBOY_RUN) scripts/test_harkstone_oracle.py
 	$(PYBOY_RUN) scripts/test_boss_shot_visibility.py
 	$(PYBOY_RUN) scripts/test_reaper_art_entry.py
 	$(PYBOY_RUN) scripts/test_colossal_hydra.py

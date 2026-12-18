@@ -561,18 +561,6 @@ static void draw_area_label(u8 kind) {
     static const u8 maw[3] = { BGT_AREA_M, BGT_AREA_A, BGT_AREA_W };
     static const u8 warded[6] = { BGT_AREA_W, BGT_AREA_A, BGT_AREA_R,
         BGT_AREA_D, BGT_AREA_E, BGT_AREA_D };
-    // #1533: the village's six new streets (town_layout.c).
-    static const u8 garden[6] = { BGT_AREA_G, BGT_AREA_A, BGT_AREA_R,
-        BGT_AREA_D, BGT_AREA_E, BGT_AREA_N };
-    static const u8 green[5] = { BGT_AREA_G, BGT_AREA_R, BGT_AREA_E,
-        BGT_AREA_E, BGT_AREA_N };
-    static const u8 row[3] = { BGT_AREA_R, BGT_AREA_O, BGT_AREA_W };
-    static const u8 pond[4] = { BGT_AREA_P, BGT_AREA_O, BGT_AREA_N,
-        BGT_AREA_D };
-    static const u8 lane[4] = { BGT_AREA_L, BGT_AREA_A, BGT_AREA_N,
-        BGT_AREA_E };
-    static const u8 meadow[6] = { BGT_AREA_M, BGT_AREA_E, BGT_AREA_A,
-        BGT_AREA_D, BGT_AREA_O, BGT_AREA_W };
     static const u8 attrs[8] = {
         BGPAL_DOOR, BGPAL_DOOR, BGPAL_DOOR, BGPAL_DOOR,
         BGPAL_DOOR, BGPAL_DOOR, BGPAL_DOOR, BGPAL_DOOR
@@ -599,12 +587,6 @@ static void draw_area_label(u8 kind) {
     else if (kind == 18) { letters = weaver; x = 7; width = 6; }
     else if (kind == 19) { letters = maw; x = 9; width = 3; }
     else if (kind == 20) { letters = warded; x = 7; width = 6; }
-    else if (kind == 21) { letters = garden; x = 7; width = 6; }
-    else if (kind == 22) { letters = green; x = 8; width = 5; }
-    else if (kind == 23) { letters = row; x = 9; width = 3; }
-    else if (kind == 24) { letters = pond; x = 8; width = 4; }
-    else if (kind == 25) { letters = lane; x = 8; width = 4; }
-    else if (kind == 26) { letters = meadow; x = 7; width = 6; }
     else return;
     // A Riftwild field may have crossed several continuous seams. Project the
     // display-only sign through the same logical-to-physical origin instead

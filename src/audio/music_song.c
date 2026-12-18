@@ -53,7 +53,8 @@ void music_song_frame(void) BANKED {
     music_form_step = (u8)bar;
     if ((music_song_row & 0x07) == 0) {
         music_layers &= (u8)~MUSIC_LAYER_FRANTIC;
-        if (player.hp && player.hp <= MUSIC_FRANTIC_HP)
+        if ((music_layers & LAYER_FRANTIC_OK)
+            && player.hp && player.hp <= MUSIC_FRANTIC_HP)
             music_layers |= MUSIC_LAYER_FRANTIC;
     }
     music_row++;
@@ -67,7 +68,7 @@ void music_song_frame(void) BANKED {
 }
 
 u8 music_song_select(u8 track_id) BANKED {
-    u8 i;
+    u8 i, k;
     const music_song_t *song;
     for (i = 0; i < SONG_INDEX_COUNT; i++) {
         if (song_index_track[i] != track_id) continue;
@@ -85,6 +86,12 @@ u8 music_song_select(u8 track_id) BANKED {
         music_song_gains = song->bar_gain;
         music_song_bar_shift = song->bar_shift;
         music_load_wave(song->wave_shape);
+        // #1557: keep the wave as loaded; the player scales it per bar.
+        NR30_REG = 0x00;
+        for (k = 0; k < 16; ++k)
+            song_wave_base[k] = *((volatile u8 *)(0xFF30 + k));
+        NR30_REG = 0x80;
+        song_wave_gain = SONG_GAIN_FULL;
         music_song_begin(track_id);
         return 1;
     }

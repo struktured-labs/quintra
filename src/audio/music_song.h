@@ -70,6 +70,8 @@ extern u8 music_song_bar_shift;      // rows a bar = 1 << it
 enum { SONG_LEAD_DUTY, SONG_LEAD_ENV, SONG_COUNTER_DUTY, SONG_COUNTER_ENV,
     SONG_WAVE_LEVEL, SONG_VOICE_COUNT };
 extern u8 music_song_voice[SONG_VOICE_COUNT];
+extern u8 song_wave_base[16];        // #1557: the song's wave as loaded
+extern u8 song_wave_gain;            // the gain the wave RAM holds
 
 // Start a song if this track has one (music_song.c); 0 when it has none and
 // the caller plays its form as before.

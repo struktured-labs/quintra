@@ -29,6 +29,7 @@
 #include "game/enemy_def.h"
 #include "game/note_crawler.h"
 #include "game/enemy_curve.h"
+#include "game/harkstone.h"
 
 u8 player_status_kind;
 u8 status_apply_req;
@@ -143,6 +144,8 @@ void status_resolve_confused_projectiles(void) BANKED {
             if (!(target->flags & EF_ACTIVE) || target->type != ENT_ENEMY
                 || !(target->flags & EF_ON_SCREEN)) continue;
             if (!aabb_overlap_ee(shot, target)) continue;
+            // #1468: the shut stone's armour spends a turned shot unhurt.
+            if (harkstone_shut(j)) { entity_kill(i); sfx_play(SFX_TICK); break; }
             if (target->hp > shot->damage)
                 target->hp = (u8)(target->hp - shot->damage);
             else target->hp = 1;

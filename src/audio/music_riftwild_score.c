@@ -3,7 +3,9 @@
 #include <gb/gb.h>
 
 #include "audio/music.h"
+#include "audio/music_song.h"
 #include "audio/music_data.h"
+#include "audio/music_fx.h"
 #include "audio/music_score.h"
 
 BANKREF(music_riftwild_score)
@@ -187,6 +189,14 @@ void music_play_hollow_riftwild(void) BANKED {
 }
 
 void music_play_riftwild_den(void) BANKED {
+    // #1530: the den's Suno take whole, in song mode (#1528); this
+    // provisional 8-bar cut plays only without it.
+    // A field theme: no low-HP tempo step, as the form version
+    // never opts in (LAYER_FRANTIC_OK is a boss's).
+    if (music_song_select(MUSIC_RIFTWILD_DEN)) {
+        music_layers &= (u8)~LAYER_FRANTIC_OK;
+        return;
+    }
     music_load_wave(den_music.wave_shape);
     music_select_variant(&den_music, den_form,
         den_development_melody, den_development_bass,
