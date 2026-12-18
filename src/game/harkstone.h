@@ -60,6 +60,11 @@
 // well move round.
 #define HK_LANCE_EVERY 4
 #define HK_BREATH_EVERY 7
+// Easy opens one landing in five, and its windows last half again as long:
+// at one in seven the mGBA Wolfkin pilot (test_wolfkin_boss_policy) spent
+// 5,028 frames in the Choir at 1 HP a window, and a music-only ROM change
+// was enough to push it past the contract's stall limit.
+#define HK_BREATH_EVERY_EASY 5
 #define HK_CRACK_TICKS      36
 
 extern u8 hk_well;           // the well whose body is drawn (0xFF none)

@@ -5310,6 +5310,209 @@ end
 -- Giant tactics are isolated from the rollout loop so policy changes do not
 -- consume its scarce local-variable budget. This remains a pure input choice:
 -- it reads the live target and returns an ordinary button mask.
+-- #1511: Harkstone, the stage-1 Colossus (spec 2026-12-16), is stone except
+-- in the window after a breath landing, and a breath comes one landing in
+-- five on Easy (seven otherwise). The generic giant orbit chased the core it
+-- could see: it clanked on the shut stone (every third clank is a noise step;
+-- a full meter turns the next jump on the hero), and was most often across
+-- the room when a window opened, so one Easy hold spent 4,848 frames between
+-- hits. This reads the cartridge's own state (hk_well, hk_window, hk_beat,
+-- hk_dead, as CINDER_OPEN reads the Cinder Rex vent), counts the landings to
+-- the next breath, waits beside that well out of every Floor Ripple arm, and
+-- fires only while the core is open. Input policy only; QUINTRA_BOT_HARK=0
+-- restores the generic giant policy.
+HK_WELL_ADDR = tonumber(os.getenv("QUINTRA_HK_WELL_ADDR") or "0") or 0
+HK_WINDOW_ADDR = tonumber(os.getenv("QUINTRA_HK_WINDOW_ADDR") or "0") or 0
+HK_BEAT_ADDR = tonumber(os.getenv("QUINTRA_HK_BEAT_ADDR") or "0") or 0
+HK_DEAD_ADDR = tonumber(os.getenv("QUINTRA_HK_DEAD_ADDR") or "0") or 0
+HARK_POLICY = os.getenv("QUINTRA_BOT_HARK") ~= "0"
+-- harkstone.c's wells: the core's anchor and the 6x6-tile statue box.
+HK_ANCHOR_X, HK_ANCHOR_Y = {24, 96, 176}, {48, 32, 72}
+HK_TX, HK_TY = {2, 11, 21}, {5, 3, 8}
+HK_BODY = 48
+HK_GAP = 4
+hark_seen_well, hark_land_beat, hark_fields = nil, 0, {}
+hark_active = false
+
+-- A hero pose (player.x, player.y) the cartridge lets the hero stand on,
+-- with its feet box clear of every well's statue box: an empty well is
+-- where a jump lands, and a Choir echo stands in it.
+function hark_pose_free(x, y)
+    if x < 0 or y < 0 or x > QUINTRA_ARENA_W - 16 or y > QUINTRA_ARENA_H - 16 then
+        return false
+    end
+    if pixel_feet_blocked(x, y) > 0 or pixel_body_obstacles(x, y) > 0 then return false end
+    for k = 1, 3 do
+        local bx, by = HK_TX[k] * 8, HK_TY[k] * 8
+        if x + 13 >= bx - 2 and x + 2 < bx + HK_BODY + 2
+            and y + 15 >= by - 2 and y + 8 < by + HK_BODY + 2 then
+            return false
+        end
+    end
+    return true
+end
+
+-- The Floor Ripple's cells (harkstone.c rip_cell) for every well: a cross,
+-- two tiles wide, out to five tiles from the statue box. A pose waits
+-- through landings at the other wells too, so it keeps off all of them;
+-- a walk may cross them.
+hark_rip = nil
+function hark_on_ripple(x, y)
+    if not hark_rip then
+        hark_rip = {}
+        for k = 1, 3 do
+            local tx, ty = HK_TX[k], HK_TY[k]
+            for r = 1, 5 do
+                for half = 0, 1 do
+                    hark_rip[#hark_rip + 1] = {tx + 2 + half, ty - r}
+                    hark_rip[#hark_rip + 1] = {tx + 2 + half, ty + 5 + r}
+                    hark_rip[#hark_rip + 1] = {tx - r, ty + 2 + half}
+                    hark_rip[#hark_rip + 1] = {tx + 5 + r, ty + 2 + half}
+                end
+            end
+        end
+    end
+    for _, c in ipairs(hark_rip) do
+        if x + 13 >= c[1] * 8 and x + 2 < c[1] * 8 + 8
+            and y + 15 >= c[2] * 8 and y + 8 < c[2] * 8 + 8 then
+            return true
+        end
+    end
+    return false
+end
+
+-- The firing poses beside well k (1-based), HK_GAP px off its statue box and
+-- in line with its outer columns or rows: the Floor Ripple's arms are the
+-- box's two centre tiles (harkstone.c rip_cell), and rip_touch tests the
+-- feet box. The whole box takes a hit (box_hit), so an outer lane is a lane.
+function hark_poses(k)
+    local bx, by = HK_TX[k] * 8, HK_TY[k] * 8
+    local south, north = by + HK_BODY - 8 + HK_GAP, by - 16 - HK_GAP
+    local west, east = bx - 14 - HK_GAP, bx + HK_BODY - 1 + HK_GAP
+    return {
+        {bx + 31, south, KEY_UP}, {bx, south, KEY_UP},
+        {bx + 31, north, KEY_DOWN}, {bx, north, KEY_DOWN},
+        {west, by, KEY_RIGHT}, {west, by + 26, KEY_RIGHT},
+        {east, by, KEY_LEFT}, {east, by + 26, KEY_LEFT},
+    }
+end
+
+-- Breadth-first distances to (gx, gy) over a 4 px lattice of free poses,
+-- cached per goal: the statue boxes are not in the room tilemap, so the
+-- tile BFS (target_step) would walk into a standing stone.
+function hark_field(gx, gy)
+    local key = gx * 1024 + gy
+    local field = hark_fields[key]
+    if field then return field end
+    field = {}
+    local qi, qj, head = {0}, {0}, 1
+    field[0] = 0
+    while head <= #qi do
+        local i, j = qi[head], qj[head]; head = head + 1
+        local d = field[i * 256 + j]
+        for n = 1, 4 do
+            local ni, nj = i + CARD_DX[n], j + CARD_DY[n]
+            local nk = ni * 256 + nj
+            if field[nk] == nil and math.abs(ni) < 64 and math.abs(nj) < 64 then
+                local x, y = gx + ni * 4, gy + nj * 4
+                if hark_pose_free(x, y)
+                    and hark_pose_free(gx + i * 4 + CARD_DX[n] * 2, gy + j * 4 + CARD_DY[n] * 2) then
+                    field[nk] = d + 1
+                    qi[#qi + 1], qj[#qj + 1] = ni, nj
+                else
+                    field[nk] = false
+                end
+            end
+        end
+    end
+    hark_fields[key] = field
+    return field
+end
+
+-- One step of the hero toward pose (gx, gy) along the cached field. The
+-- hero is rarely on a lattice node, so it heads for the nearby node with the
+-- shortest way on (steps to the goal plus pixels to the node): the margin
+-- round a statue box holds no node, and a hero standing in it still finds one.
+function hark_walk(px, py, gx, gy)
+    if math.abs(gx - px) <= 1 and math.abs(gy - py) <= 1 then return 0 end
+    local field = hark_field(gx, gy)
+    local fi, fj = math.floor((px - gx) / 4), math.floor((py - gy) / 4)
+    local bi, bj, best = nil, nil, nil
+    for r = 1, 6 do
+        for i = fi - r, fi + 1 + r do
+            for j = fj - r, fj + 1 + r do
+                local d = field[i * 256 + j]
+                if d then
+                    local cost = d * 4 + math.abs(gx + i * 4 - px) + math.abs(gy + j * 4 - py)
+                    if not best or cost < best then bi, bj, best = i, j, cost end
+                end
+            end
+        end
+        if bi then break end
+    end
+    local nx, ny = gx, gy
+    if bi then
+        nx, ny = gx + bi * 4, gy + bj * 4
+        local d = field[bi * 256 + bj]
+        if nx == px and ny == py and d > 0 then
+            -- On the node: on to a neighbour one step nearer.
+            for n = 1, 4 do
+                local m = field[(bi + CARD_DX[n]) * 256 + (bj + CARD_DY[n])]
+                if m and m < d then return CARD_KEYS[n] end
+            end
+        end
+    end
+    local h = nx > px and KEY_RIGHT or KEY_LEFT
+    local v = ny > py and KEY_DOWN or KEY_UP
+    local hx, vy = math.abs(nx - px), math.abs(ny - py)
+    if hx >= vy and hx > 0 and can_step(px, py, h) then return h end
+    if vy > 0 and can_step(px, py, v) then return v end
+    if hx > 0 and can_step(px, py, h) then return h end
+    return 0
+end
+
+-- The well (0-based) whose landing opens next: w itself while it is open.
+-- A breath is every period-th landing (harkstone.c BREATH_EVERY: hk_beat
+-- counts landings and the core opens on 0), and a quiet stone steps the
+-- wells in turn, so the next breath lands (5 - beat) % 5 wells on. A full
+-- noise meter sends a jump at the hero instead; the next landing re-reads.
+function hark_goal_well(w, open)
+    if hark_seen_well ~= w then
+        hark_seen_well, hark_land_beat = w, emu:read8(HK_BEAT_ADDR)
+    end
+    if open then return w end
+    local period = EASY and 5 or 7
+    local n = (period - hark_land_beat) % period
+    if n == 0 then n = period end
+    return (w + n) % 3
+end
+
+function hark_keys(target, px, py, frame)
+    hark_active = false
+    if not HARK_POLICY or HK_WELL_ADDR == 0 or HK_BEAT_ADDR == 0 then return nil end
+    local w = emu:read8(HK_WELL_ADDR)
+    if w > 2 or emu:read8(HK_DEAD_ADDR) ~= 0 then return nil end
+    if target.x ~= HK_ANCHOR_X[w + 1] or target.y ~= HK_ANCHOR_Y[w + 1] then return nil end
+    hark_active = true
+    local open = emu:read8(HK_WINDOW_ADDR) > 0
+    local k = hark_goal_well(w, open)
+    -- The nearest free pose beside well k.
+    local best, best_d = nil, 0x7FFF
+    for _, p in ipairs(hark_poses(k + 1)) do
+        if hark_pose_free(p[1], p[2]) and not hark_on_ripple(p[1], p[2]) then
+            local d = math.abs(p[1] - px) + math.abs(p[2] - py)
+            if d < best_d then best, best_d = p, d end
+        end
+    end
+    if not best then return nil end
+    local step = hark_walk(px, py, best[1], best[2])
+    if open and k == w and best_d <= 6 then
+        -- In the lane: strike on alternate frames for a fresh A edge.
+        return (frame % 2 == 0) and (KEY_A + best[3]) or best[3]
+    end
+    return step
+end
+
 function quintra_giant_combat_keys(target, dx, dy, aim, held_style, frame, px, py)
     local adx, ady = math.abs(dx), math.abs(dy)
     local reach = (adx > ady) and adx or ady
@@ -7314,7 +7517,8 @@ while frames < LIMIT do
         -- than four seconds, and then needs to resume its live orbit/pulse
         -- logic rather than be mistaken for an ordinary stuck caster.
         elseif target.kind == 1 and target.giant ~= 0 then
-            keys = quintra_giant_combat_keys(target, dx, dy, aim, held_style,
+            keys = hark_keys(target, px, py, frames)
+                or quintra_giant_combat_keys(target, dx, dy, aim, held_style,
                 frames, px, py)
         -- A no-damage stall recovery (flank_timer, below) runs an exact
         -- firing-lane search over the whole court, so the seam heuristic

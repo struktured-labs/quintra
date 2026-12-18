@@ -83,6 +83,10 @@ KILN_DOOR=$(awk '/DEF _kiln_door / {print $3}' "$NOI")
 KILN_MODE=$(awk '/DEF _kiln_mode / {print $3}' "$NOI")
 KILN_TX=$(awk '/DEF _kiln_tx / {print $3}' "$NOI")
 KILN_TY=$(awk '/DEF _kiln_ty / {print $3}' "$NOI")
+HK_WELL=$(awk '/DEF _hk_well / {print $3}' "$NOI")
+HK_WINDOW=$(awk '/DEF _hk_window / {print $3}' "$NOI")
+HK_BEAT=$(awk '/DEF _hk_beat / {print $3}' "$NOI")
+HK_DEAD=$(awk '/DEF _hk_dead / {print $3}' "$NOI")
 EXIT_CONFIRM=$(awk '/DEF _exit_confirm_state / {print $3}' "$NOI")
 SL_N=$(awk '/DEF _sl_n / {print $3}' "$NOI")
 SL_X=$(awk '/DEF _sl_x / {print $3}' "$NOI")
@@ -206,6 +210,8 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_CINDER_OPEN_ADDR="$CINDER_OPEN" \
         QUINTRA_KILN_ON_ADDR="$KILN_ON" QUINTRA_KILN_DOOR_ADDR="$KILN_DOOR" \
         QUINTRA_KILN_MODE_ADDR="$KILN_MODE" QUINTRA_KILN_TX_ADDR="$KILN_TX" QUINTRA_KILN_TY_ADDR="$KILN_TY" \
+        QUINTRA_HK_WELL_ADDR="$HK_WELL" QUINTRA_HK_WINDOW_ADDR="$HK_WINDOW" \
+        QUINTRA_HK_BEAT_ADDR="$HK_BEAT" QUINTRA_HK_DEAD_ADDR="$HK_DEAD" \
         QUINTRA_EXIT_CONFIRM_ADDR="$EXIT_CONFIRM" QUINTRA_SL_N_ADDR="$SL_N" \
         QUINTRA_SL_X_ADDR="$SL_X" QUINTRA_SL_Y_ADDR="$SL_Y" QUINTRA_SL_KIND_ADDR="$SL_KIND" \
         QUINTRA_SL_ANG_ADDR="$SL_ANG" QUINTRA_SL_SOLVED_ADDR="$SL_SOLVED" \
