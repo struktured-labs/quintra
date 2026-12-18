@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""ROM contract: Cinder Rex drops two reachable half-hearts at the transform.
+"""ROM contract: the Kilnback pack drops two reachable half-hearts as it fuses
+into the Kiln King (#1480).
 
 Phase 1 can chip the champion down, and the 64-tick metamorphosis used to
 heal nothing. This locks the mid-transform pair: both hearts spawn, sit on
@@ -146,7 +147,7 @@ def drive_to_transform(pb, boss):
     pb.memory[PL + 1] = pb.memory[PL + 2] = 255
     pb.memory[PL + 15] = 255
     clear_hostiles(pb)
-    pb.memory[boss + HP] = 120
+    pb.memory[boss + HP] = 180     # 3/4 of 240: the pack's last band ends
     for _ in range(80):
         keep_alive(pb, 1)
         if pb.memory[CINDER_PHASE] == 1:
@@ -178,7 +179,7 @@ def main():
     assert pb.memory[CINDER_PHASE] == 1
 
     # The transform pair drops on the first metamorphosis tick. Crossing
-    # half HP (the five 24-HP Kilnbacks are the first 120) also runs the
+    # 3/4 HP (the five 12-HP Kilnbacks are the first 60, #1480) runs the
     # shared Colossus phase beat, which holds the Cinder driver for ~40
     # frames; depending on frame phase it lands before or after the pack's
     # last death (#369). Wait, bounded, for that first transform tick.

@@ -103,6 +103,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1505: the Frost Wyrm's state (_mark_wyrm_target).
                  "_wy_mode", "_wy_open", "_wy_dead", "_wy_tx", "_wy_ty", "_wy_sunk",
                  "_wy_eye_x", "_wy_eye_y", "_wy_ic_x", "_wy_ic_y", "_wy_ic_t",
+                 # #1480: the Kiln King's body, door and chimneys.
+                 "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
+                 "_kiln_mode",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
                  "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
@@ -432,10 +435,11 @@ class QuintraPyBoyEnv:
                 if enemy["kind"] == ENEMY_HUE_MIMIC and enemy["slot"] == hue_slot:
                     enemy["hue_open"] = mem[self.addrs["_hue_colour"]] == 1
 
+        self._mark_wyrm_target(mem, hostiles, player)
         self._mark_hexa_target(mem, hostiles, player)
         self._mark_hydra_target(mem, hostiles, player)
         self._mark_briar_target(mem, hostiles, player)
-        self._mark_wyrm_target(mem, hostiles, player)
+        self._mark_kiln_target(mem, hostiles, player)
 
         world_tiles: list[int] = []
         if include_tiles:
@@ -495,6 +499,8 @@ class QuintraPyBoyEnv:
             "x": self._u16(mem, player + 9),
             "y": self._u16(mem, player + 11),
             "iframes": mem[player + 15],
+            # player.facing: FACE_S 0, E 1, N 2, W 3 (player.h).
+            "facing": mem[player + 13],
             # #940: the HUD names the hero's status ("CONFUS"), and a
             # confused d-pad is remapped (status_kind.c remap_dirs). A
             # player learns the turn within a step; the pilot reads it.
@@ -700,6 +706,61 @@ class QuintraPyBoyEnv:
         bx, by = min(buds, key=lambda b: abs(b[0] * 8 - px) + abs(b[1] * 8 - py))
         core["briar_target"] = (bx * 8, by * 8)
 
+    KILN_SKIN = 2
+    KC_SMOKE = 2
+    KM_BACKDRAFT = 2
+
+    def _kiln_box(self, mem):
+        """The Kiln King's 64x48 body top-left (world px), or None."""
+        a = self.addrs
+        if "_kiln_on" not in a or not mem[a["_kiln_on"]]:
+            return None
+        return mem[a["_kiln_tx"]] * 8, mem[a["_kiln_ty"]] * 8
+
+    def _mark_kiln_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """#1480: the Kiln King's anchor sits on its firebox door and takes
+        hits only while the door is open; its other bricks are armour, but a
+        shot into a smoking chimney chokes it (three choked: the door blows
+        open). Give the Colossus hostile ``kiln_target`` = (x, y, hitbox):
+        the open door, else the nearest smoking chimney mouth, else the shut
+        door (wait in front of it). The shut kiln is kept as a hostile: its
+        anchor lacks EF_ON_SCREEN, which would read as vanished."""
+        box = self._kiln_box(mem)
+        if box is None:
+            return
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.KILN_SKIN), None)
+        if core is None:
+            return
+        a = self.addrs
+        bx, by = box
+        core["on_screen"] = True
+        core["kiln_box"] = box
+        core["kiln_open"] = bool(mem[a["_kiln_door"]])
+        # A backdraft staggers the kiln: its whole brick below the chimney
+        # band takes hits (kiln.c armor), so aim at the nearest brick.
+        core["kiln_soft"] = mem[a["_kiln_mode"]] == self.KM_BACKDRAFT
+        if core["kiln_soft"]:
+            cx = self._u16(mem, player + 9) + 8
+            cy = self._u16(mem, player + 11) + 12
+            tx = min(max(cx, bx + 4), bx + 59) - 7
+            ty = min(max(cy, by + 12), by + 45) - 7
+            core["kiln_target"] = (min(max(tx, bx + 4), bx + 45),
+                                   min(max(ty, by + 12), by + 31), 0xFF)
+            return
+        if core["kiln_open"]:
+            core["kiln_target"] = (core["x"], core["y"], 0xFF)
+            return
+        smoking = [k for k in range(3) if mem[a["_kiln_chim"] + k] == self.KC_SMOKE]
+        if smoking:
+            px = self._u16(mem, player + 9)
+            k = min(smoking, key=lambda c: abs(bx + 10 + 15 * c - px))
+            # kiln.c armor(): chimney k catches shots at x 10+15k..25+15k,
+            # above the brick line (y < 12).
+            core["kiln_target"] = (bx + 10 + 15 * k, by + 1, 0xEA)
+            return
+        core["kiln_target"] = (core["x"], core["y"], 0xFF)
+
     WYRM_SKIN = 3
 
     def _mark_wyrm_target(self, mem, hostiles: list[dict], player: int) -> None:
@@ -806,6 +867,12 @@ class QuintraPyBoyEnv:
                 ty = (mem[a["_serpent_tail_y"] + i] & 0xF8) + 4
                 out.append({"kind": "tail", "x0": tx - 7, "y0": ty - 7,
                             "x1": tx + 8, "y1": ty + 8, "delay": 0})
+        kiln = self._kiln_box(mem)
+        if kiln is not None:
+            # #1480: kiln.c body_touches_player, hero-centre space.
+            kx, ky = kiln
+            out.append({"kind": "kiln", "x0": kx + 4, "y0": ky + 12,
+                        "x1": kx + 60, "y1": ky + 46, "delay": 0})
         if "_cinder_pack_active" in a and mem[a["_cinder_pack_active"]]:
             phase = mem[a["_cinder_phase"]]
             if phase != 2:

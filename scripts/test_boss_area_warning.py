@@ -14,9 +14,11 @@ def main():
     report = dict(rom_sha256=sha,script_sha256=script,records=[],
         fixture='Fresh entry; half HP, clock 63, fixed positions. Unrelated volleys/signatures suppressed. Escape uses held Right. Crowded case fills other slots with long-lived FX.')
     try:
-        # #1505: stage 4's Frost Wyrm has no shared area strike (boss_phase.c
-        # returns before area_tick; its own icicles and breath replace it).
-        for stage in (0,2,6,7,8):
+        # Ember (2) left the shared area attack with the Kiln King (#1480):
+        # its lava channels and slag bombs are its own warned ground. Stage
+        # 4's Frost Wyrm (#1505) has none either (boss_phase.c returns before
+        # area_tick; its own icicles and breath replace it).
+        for stage in (0,6,7,8):
             for mode in ('hold','escape','crowded','late-crowded'):
                 pb,boss=enter_boss(stage,keep_open=True)
                 authored_fight(pb,boss,stage)  # authored HP and area damage (#661)

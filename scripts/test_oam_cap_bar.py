@@ -34,10 +34,11 @@ Two arms:
           Every build: no line over 10 in the large-body scenes, the hero and
           the body never hidden, never the whole bar, and no bar cell hidden
           two builds in a row; every bar cell shown on some build.
-  fight   two real fights, each for FIGHT_FRAMES with the hero held on
-          screen lines 2-9 and a hook putting the body's top row there too:
-            rex       the stage-3 Cinder fight (Wolfkin boss checkpoint)
-                      sent into the Rex phase, pinned at cinder_draw;
+  fight   a real fight for FIGHT_FRAMES with the hero held on screen
+          lines 2-9 and a hook putting the body's top row there too (the
+          stage-3 Rex arm left with the Rex, #1480: the Kiln King is BG
+          tiles, its fight keeps cinder_oam_limit 40 like the "pack" scene,
+          so the rex scenes now pin a planted, unreachable guard):
             colossus  the stage-5 Colossus (Vespine boss checkpoint, the
                       4x6 Mire Heart; the 6x4 Frost Spider until #1505),
                       pinned at large_boss_draw.
@@ -65,16 +66,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_oam_cap_pack import (  # noqa: E402
-    ALIVE, APPLY, BAR_ON, CDRAW, CINDER, C_END, C_LIMIT, CAM_X, CAM_Y, CLEAR, ENT, GEN_LO,
-    GUARD_END, HERO, HID_Y, HIGH, HW_OAM, LINES_OFF, PHASE, PL, REX, ROM, ROOT, SHADOW, SHOT,
-    STATE, addr, line_max)
+    APPLY, BAR_ON, CINDER, C_END, C_LIMIT, CAM_Y, CLEAR, ENT, GEN_LO,
+    GUARD_END, HERO, HID_Y, HIGH, HW_OAM, LINES_OFF, PL, REX, ROM, ROOT, SHADOW, SHOT,
+    addr, line_max)
 
 SCENE_BUILDS = 40
 FIGHT_FRAMES = 600
 FIGHT_MIN_FLICKER = 100     # frames with a bar cell hidden: the case is live
 MAX_SHARE = 0.6             # of the frames with a bar cell hidden, per cell
 
-BAR_OAM, TIMER, BOSS = addr("_boss_bar_oam"), addr("_cinder_timer"), addr("_cinder_boss_index")
+BAR_OAM = addr("_boss_bar_oam")
 LATE_LIVE = addr("_late_mb_live")
 LB_INDEX, LB_BASE, LB_ROWS = addr("_large_boss_index"), addr("_large_boss_oam_base"), \
     addr("_large_boss_oam_rows")
@@ -270,20 +271,6 @@ def get16(mem, a: int) -> int:
 
 # Each fight: its checkpoint, the hook that pins the body's top row to the
 # bar's lines, and the test that the body is up.
-def rex_setup(mem):
-    mem[PHASE], mem[TIMER] = 1, 0          # the unfold runs 64 frames, then the Rex
-
-
-def rex_pin(mem):
-    if mem[PHASE] == 2 and mem[BOSS] < 32:
-        # rex_by = y - 9; its top row's OAM y is rex_by - camera + 16.
-        put16(mem, ENT + mem[BOSS] * 28 + 7, mem[CAM_Y] + 2 + 9)
-
-
-def rex_up(mem) -> bool:
-    return bool(mem[CINDER] and mem[PHASE] == 2 and mem[C_LIMIT] == 16)
-
-
 def col_pin(mem):
     i = mem[LB_INDEX]
     if i < 32:
@@ -297,14 +284,14 @@ def col_up(mem) -> bool:
 
 
 # Fights whose pinned body row is wide enough that the bar must share its
-# line. #1505: Mire's 4-wide row + the hero + the bar is exactly 10 OBJs, so
-# in its fight the bar fits and is never turned (the 6-wide case is the
-# colossus12 scene's); the arm still pins no line over 10 and the body and
-# hero never hidden, with shots crowding the control past 10.
-BAR_SHARE_FIGHTS = {"rex"}
+# line. None is left: the Rex fight went with the Kiln King (#1480), and
+# #1505's Frost Wyrm is BG tiles, so the colossus fight is Mire's 4-wide row
+# + the hero + the bar, exactly 10 OBJs: the bar fits and is never turned
+# (the 6-wide case is the colossus12 scene's). The arm still pins no line
+# over 10 and the body and hero never hidden, with shots crowding past 10.
+BAR_SHARE_FIGHTS: frozenset[str] = frozenset()
 FIGHTS = {
     # name: (state, setup, pin hook symbol, pin, body is up, body OAM cells)
-    "rex": (STATE, rex_setup, CDRAW, rex_pin, rex_up, lambda mem: range(16, 40)),
     "colossus": (STATE4, lambda mem: None, LB_DRAW, col_pin, col_up,
                  lambda mem: range(mem[LB_BASE], mem[LB_BASE] + 24)),
 }

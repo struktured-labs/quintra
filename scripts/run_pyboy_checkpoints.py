@@ -77,6 +77,11 @@ HAZARD_FLOOR = {31}
 # shuttling beside the column for good (Ember room 55, seed 0xDEC13001: five
 # poses, 400 frames); without such lanes it walks round to a clear one.
 SHOT_LANE_TILES = WALKABLE - HAZARD_FLOOR
+# #1480: the Kiln King's body is BG art over plain floor. To the pilot its
+# cells are no floor (a 64x48 contact hazard to route round), but shots fly
+# over them: kiln_lane_clear decides which brick stops a shot.
+KILN_BODY_AS = 126
+SHOT_LANE_TILES = SHOT_LANE_TILES | {KILN_BODY_AS}
 
 
 def move_walkable(obs: dict, gates: set[int]) -> set[int]:
@@ -112,7 +117,40 @@ def observation_grid(obs: dict) -> tuple[list[int], int, int]:
         tiles[cy * width + cx] = HYDRA_COIL_AS
     for cx, cy in hexa_limb_cells(obs, width, height):
         tiles[cy * width + cx] = HYDRA_COIL_AS
+    for cx, cy in kiln_body_cells(obs, width, height):
+        tiles[cy * width + cx] = KILN_BODY_AS
     return tiles, width, height
+
+
+def kiln_body_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]:
+    """#1480: the Kiln King's hurt box as tiles. kiln.c body_touches_player
+    hurts a hero centre in x+4..x+60, y+12..y+46; the aligned pose of cell
+    (x, y) has its centre at (8x+6, 8y+4) and its feet on columns x, x+1,
+    so the tiles under columns tx+1..tx+6, rows ty+1..ty+5 keep every such
+    pose out (and leave the body's 4 px rim, where a hero squeezed against a
+    wall may stand, open)."""
+    box = next((h["kiln_box"] for h in obs.get("hostiles", []) if "kiln_box" in h), None)
+    if box is None:
+        return []
+    tx, ty = box[0] // 8, box[1] // 8
+    return [(cx, cy) for cy in range(ty + 1, ty + 6) for cx in range(tx + 1, tx + 7)
+            if cx < width and cy < height]
+
+
+def kiln_escape(obs: dict, box: tuple) -> int:
+    """Step out of the Kiln King's hurt box (a lurch or a charge can end
+    beside the hero, a knockback can throw it in): toward the nearest edge."""
+    bx, by = box
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+    if not (bx + 2 <= cx < bx + 62 and by + 10 <= cy < by + 48):
+        return 0
+    exits = ((cx - bx, ACTION_LEFT), (bx + 64 - cx, ACTION_RIGHT),
+             (by + 48 - cy, ACTION_DOWN), (cy - by, ACTION_UP))
+    for _, pad in sorted(exits):
+        dx, dy = pad_delta(pad)
+        if pose_open(obs, obs["x"] + dx, obs["y"] + dy):
+            return pad
+    return 0
 
 
 # #1300 step 4: Hexa's limbs are no targets but their 24x24 boxes hurt on
@@ -725,6 +763,9 @@ DITHER_COMMIT = 40
 DITHER_MIN_TRAVEL = 8
 JITTER_NET = 4
 DETOUR_FRAMES = 240
+# #1495: px kept between a detour target's hitbox and the hero's hurtbox
+# before the detour may hold a firing pose (see detour_too_close).
+DETOUR_CONTACT_MARGIN = 6
 _dither = {"box": None, "since": 0, "count": 0, "room": None, "hp0": {},
            "commit": 0, "pad": 0, "last_pad": 0,
            "trail": [], "detour": None}
@@ -837,13 +878,33 @@ def _dither_nearest(obs: dict, elapsed: int = 0) -> dict:
     return pick_target(obs, elapsed)
 
 
+def detour_too_close(obs: dict, enemy: dict,
+                     margin: int = DETOUR_CONTACT_MARGIN) -> bool:
+    """True when ``enemy``'s hitbox (entity_t.hitbox nibbles from its x, y)
+    comes within ``margin`` px of the hero's x+5..x+11, y+9..y+15 hurtbox."""
+    px, py = obs["x"], obs["y"]
+    hb = enemy.get("hitbox", 0x66) or 0x66
+    ex, ey, ew, eh = enemy["x"], enemy["y"], hb >> 4, hb & 0x0F
+    return (px + 11 + margin > ex and px + 5 - margin < ex + ew
+            and py + 15 + margin > ey and py + 9 - margin < ey + eh)
+
+
 def _dither_detour(obs: dict, action: int, elapsed: int) -> int | None:
     """One beat of a detour: fire from a lane on the detour target, or step
-    along the BFS route to one. None when the target is gone or unreachable."""
+    along the BFS route to one. None when the target is gone or unreachable.
+
+    #1495: a target whose body is on the hero gets the routed beat (the
+    retreat) instead. The detour used to hold its lane at any range, so
+    against the Dread Reaper, a 160-HP hunt that walks at the hero and hits
+    for 2 on contact, the pilot stood still firing point-blank while the
+    Reaper walked onto it every time its invulnerability ran out: 15 soak
+    deaths, Picsean 3/3 in stage-3 room 56 on main b30c7bfb5."""
     slot = _dither["detour"]
     enemy = next((h for h in obs["hostiles"] if h.get("slot", -1) == slot), None)
     if enemy is None:
         return None
+    if detour_too_close(obs, enemy):
+        return action
     reach = FIRE_RANGES[obs.get("class_id", 0) % len(FIRE_RANGES)]
     lane = hostile_firing_action(obs, enemy, reach)
     if lane:
@@ -1277,6 +1338,64 @@ def route_target(obs: dict, enemy: dict) -> dict:
     return out if out != enemy else enemy
 
 
+def onto_kiln(obs: dict, pad: int, travel: int = 2) -> bool:
+    """#1480: does `pad` carry the hero centre from outside the Kiln King's
+    contact box (kiln.c body_touches_player: x+4..x+60, y+12..y+46) into it
+    within `travel` px? Already inside, kiln_escape steers."""
+    box = next((h["kiln_box"] for h in obs.get("hostiles", ()) if "kiln_box" in h), None)
+    if box is None:
+        return False
+    bx, by = box
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+
+    def inside(x, y):
+        return bx + 4 <= x < bx + 60 and by + 12 <= y < by + 46
+
+    if inside(cx, cy):
+        return False
+    dx, dy = pad_delta(pad)
+    return any(inside(cx + dx * k, cy + dy * k) for k in range(1, travel + 1))
+
+
+# A pad direction's player.facing (player.h: FACE_S 0, E 1, N 2, W 3).
+KILN_FACE = {ACTION_DOWN: 0, ACTION_RIGHT: 1, ACTION_UP: 2, ACTION_LEFT: 3}
+
+
+def kiln_in_brick(x: int, y: int, box: tuple, opened: bool) -> bool:
+    """kiln.c armor(): a shot point (centre) the Kiln King's brick stops:
+    below the brick line and inside the body, but not in the open door."""
+    bx, by = box
+    if not (bx + 4 <= x < bx + 60 and by + 12 <= y < by + 46):
+        return False
+    # The open door and its sill (kiln.c: door columns from the door's top).
+    return not (opened and bx + 22 <= x < bx + 42 and y >= by + 24)
+
+
+def kiln_lane_clear(obs: dict, spot: dict, reach: int, px: int, py: int,
+                    box: tuple, opened: bool, soft: bool = False) -> bool:
+    """#1480: the lane from pose (px, py) at ``spot`` carries a shot to it
+    without brick in the way, and the pose is not inside the kiln."""
+    bx, by = box
+    if bx - 4 <= px + 8 < bx + 64 and by + 4 <= py + 12 < by + 50:
+        return False
+    aim = hostile_firing_action(obs, spot, reach, player_x=px, player_y=py)
+    dx = (1 if aim & ACTION_RIGHT else 0) - (1 if aim & ACTION_LEFT else 0)
+    dy = (1 if aim & ACTION_DOWN else 0) - (1 if aim & ACTION_UP else 0)
+    if not (dx or dy):
+        return False
+    x, y = px + 6, py + 6
+    w, h = spot["hitbox"] >> 4, spot["hitbox"] & 15
+    for _ in range(0, reach + 24, 2):
+        if spot["x"] <= x < spot["x"] + w and spot["y"] <= y < spot["y"] + h:
+            return True
+        if kiln_in_brick(x, y, box, opened):
+            # A backdraft's soft brick takes the shot (kiln.c armor).
+            return soft
+        x += 2 * dx
+        y += 2 * dy
+    return False
+
+
 WYRM_REAR, WYRM_BITE, WYRM_INHALE, WYRM_BREATH = 2, 3, 6, 8
 WYRM_WAIT_Y = 72
 WYRM_ARENA_H = 136      # mid-room: a stuck head then leaves floor under it
@@ -1332,14 +1451,14 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int) -> int | None:
 
 
 def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
-                     min_reach: int = 0) -> int:
+                     min_reach: int = 0, lane_ok=None) -> int:
     """Walk around hard cover until the primary attack has a clear lane
     (_route_to_lane). A Mirror Moth is planned at its meeting point first
     (#1146); a plan that holds there while the caller, which only routes
     without a real lane, still has none is planned again at the moth."""
     planned = route_target(obs, enemy)
     if planned is not enemy:
-        step = _route_to_lane(obs, planned, max_range, min_reach)
+        step = _route_to_lane(obs, planned, max_range, min_reach, lane_ok)
         if step:
             return step
         # Holding at the meeting point without a real lane: the moth did not
@@ -1347,11 +1466,11 @@ def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
         # next step off the hold re-plans the meeting point and walks back.
         if obs.get("loop_counter") is not None:
             _mirror_real[_mirror_key(obs, enemy)] = obs["loop_counter"]
-    return _route_to_lane(obs, enemy, max_range, min_reach)
+    return _route_to_lane(obs, enemy, max_range, min_reach, lane_ok)
 
 
 def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
-                   min_reach: int = 0) -> int:
+                   min_reach: int = 0, lane_ok=None) -> int:
     """Walk around hard cover until the primary attack has a clear lane.
 
     ``min_reach`` is the caller's retreat distance. A firing pose closer than
@@ -1359,6 +1478,9 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
     fire 96) shuttled a pixel either side of 56 px under a Frost Lancer for
     4000 frames (stage 4 room 77, #893). Prefer poses outside it; keep the
     nearer goals when there are none.
+
+    ``lane_ok(px, py)``, when given, also gates a goal pose: a lane the
+    weapon has but whose shot cover stops (#1480's kiln brick).
     """
     tiles, room_w, room_h = observation_grid(obs)
 
@@ -1368,7 +1490,8 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
              if cell_open(tiles, room_w, room_h, x, y)
              and hostile_firing_action(obs, enemy, max_range,
                                        player_x=x * 8 - 2,
-                                       player_y=y * 8 - 8)}
+                                       player_y=y * 8 - 8)
+             and (lane_ok is None or lane_ok(x * 8 - 2, y * 8 - 8))}
     def outside_cell(cell: tuple[int, int]) -> bool:
         return max(abs(enemy["x"] - (cell[0] * 8 - 2)),
                    abs(enemy["y"] - (cell[1] * 8 - 8))) >= min_reach
@@ -1385,7 +1508,8 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
         # for good (#720 follow-up). Step onto the aligned pose first.
         ax, ay = start[0] * 8 - 2, start[1] * 8 - 8
         if ((obs["x"], obs["y"]) != (ax, ay)
-                and not hostile_firing_action(obs, enemy, max_range)):
+                and not (hostile_firing_action(obs, enemy, max_range)
+                         and (lane_ok is None or lane_ok(obs["x"], obs["y"])))):
             step = axis_action(ax - obs["x"], ay - obs["y"])
             dx, dy = pad_delta(step)
             if pose_open(obs, obs["x"] + dx, obs["y"] + dy):
@@ -1742,7 +1866,7 @@ def reset_pilot() -> None:
     the dash cooldown is a loop-counter mark and each save has its own."""
     global _b_release_beats, _will_press, _will_lane
     _b_release_beats = _will_press = _will_lane = 0
-    _signature["armed"] = False
+    _signature.update(armed=False, dir=0, x=0, y=0)
     _pace.update(rate=1.0, last=None)
     _dash.update(seq=[], ready_at=None)
     _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0, still=0)
@@ -1756,6 +1880,17 @@ def reset_pilot() -> None:
     _held_target["key"] = None
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
                    last_pad=0, trail=[], detour=None, hp0={})
+    # #1495: keyed by room and the cart's loop counter, which every state
+    # restarts near the same value, so a previous task's orbit side or Mirror
+    # Moth plan in the same room carried into the next task on that qa_sweep
+    # worker: Sauran's stage-4 court seed 3 stalled in room 66 in a 4-job
+    # sweep and walked on through it when run alone.
+    _orbit.clear()
+    _mirror_seen.clear()
+    _mirror_real.clear()
+    # #1494's loot memory: a giant room from the last task must not make the
+    # next task's room an arena.
+    _loot.update(room=None, giant_room=None, giant=False, spent=0)
     pilot_puzzles.reset()
 
 
@@ -2145,6 +2280,15 @@ def controller_action(obs: dict, elapsed: int) -> int:
                 action &= ~bit
         if action & 0x0F and onto_fading_plate(obs, action & 0x0F):
             action &= ~0x0F
+        # #1480: never step into the Kiln King's hot brick. The planner's
+        # walls are its cells, but an aim tap, a route step toward a door
+        # with no lane-legal pose (a short reach) or a fallback chase can
+        # still press into the body.
+        for bit in DIR_ACTIONS:
+            if action & bit and onto_kiln(obs, bit):
+                action &= ~bit
+        if action & 0x0F and onto_kiln(obs, action & 0x0F):
+            action &= ~0x0F
     deliberate = deliberate or bool(_dash["seq"])
     pad = action & 0x0F
     counter = obs.get("loop_counter")
@@ -2163,7 +2307,8 @@ def controller_action(obs: dict, elapsed: int) -> int:
         if (not deliberate and recent
                 and ((obs["hostiles"] and steps_out_door(
                         obs, bit, DOOR_EXIT_MARGIN + DASH_TRAVEL))
-                     or dash_into_pit(obs, bit))):
+                     or dash_into_pit(obs, bit)
+                     or onto_kiln(obs, bit, DASH_TRAVEL + 4))):
             action &= ~bit
             if obs.get("world_mode") and not action & 0x0F:
                 # #883: on a field the same drop pinned the hero beside an
@@ -2502,6 +2647,36 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             if lane:
                 return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
             step = route_to_hostile(obs, bud, reach, 16)
+            if step:
+                return step
+        elif enemy.get("kiln_target"):
+            # #1480: the Kiln King's bricks are armour. Its firebox door
+            # (open) takes hits, and a smoking chimney chokes on a shot
+            # (observe() chose which). A shut door with no smoke is still the
+            # spot to hold a lane on: it opens there.
+            tx, ty, hb = enemy["kiln_target"]
+            spot = {**enemy, "x": tx, "y": ty, "hitbox": hb, "giant": False}
+            reach = FIRE_RANGES[class_id]
+            out = kiln_escape(obs, enemy["kiln_box"])
+            if out:
+                return out
+
+            def lane_ok(px, py, spot=spot, box=enemy["kiln_box"],
+                        opened=enemy["kiln_open"],
+                        soft=enemy.get("kiln_soft", False)):
+                return kiln_lane_clear(obs, spot, reach, px, py, box, opened,
+                                       soft)
+
+            lane = hostile_firing_action(obs, spot, reach)
+            if lane and lane_ok(obs["x"], obs["y"]):
+                # Tap the pad only to turn: an aim tap also walks a pixel,
+                # and the planner's walls (observation_grid) are not the
+                # cart's, so taps toward the door from right under it
+                # walked a melee hero into the burning body.
+                if KILN_FACE.get(lane) == obs.get("facing"):
+                    return ACTION_A
+                return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
+            step = route_to_hostile(obs, spot, reach, 16, lane_ok)
             if step:
                 return step
         elif enemy.get("wyrm_target"):

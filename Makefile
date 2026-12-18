@@ -235,6 +235,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_qa113.py
 	$(PYBOY_RUN) scripts/test_pilot_dither.py
 	$(PYBOY_RUN) scripts/test_pilot_dither_1186.py
+	$(PYBOY_RUN) scripts/test_pilot_detour_contact.py
+	$(PYBOY_RUN) scripts/test_pilot_reset.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
@@ -382,6 +384,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_colossal_serpent.py
 	$(PYBOY_RUN) scripts/test_colossal_cinder.py
 	$(PYBOY_RUN) scripts/test_cinder_big.py
+	$(PYBOY_RUN) scripts/test_kiln_king.py
 	$(PYBOY_RUN) scripts/test_cinder_absorb.py
 	$(PYBOY_RUN) scripts/test_cinder_phase_heal.py
 	$(PYBOY_RUN) scripts/test_cinder_hit_feedback.py

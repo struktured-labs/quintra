@@ -38,9 +38,10 @@
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
 // and Easy); the average-tier pilot could not win them.
 // #202: stages 4-9 joined the table; 100 keeps that Colossus's full HP.
-// #1094: stage 3 keeps 24 (was 27: 64 -> 57 HP). With the Rex's wider
-// window this takes average-tier Normal timeouts under 10%; neither change
-// alone does.
+// #1094: stage 3 kept 24 (57 HP) for Cinder Rex. #1480: the Kiln King keeps
+// 66 (158 HP): its door and backdraft windows are wider than Rex's vents,
+// with the 50% hit share (fight_relief.c) average-tier wins were 6/100 and a
+// winning attempt ran 2-4 minutes through all four acts.
 #define COLOSSUS_HP_STAGES 9
 // #1369 (Normal, average tier, balance_arena 16 seeds a hero): the stage-7
 // Sun Golem keeps its full 230 HP (was 40%: 92 HP fell in ~1,000 frames
@@ -49,7 +50,7 @@
 // below, so Easy stays the easier mode and its contracts keep their fights;
 // Boss Rush keeps them too (its own shares, #840, were tuned on 92 and 44).
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 42, 24,  75, 45, 40,  100, 45, 25 };   // #1481: Briar Crown 42 (100 HP)
+    40, 42, 66,  75, 45, 40,  100, 45, 25 };   // #1481 Briar Crown 42 (100 HP), #1480 Kiln King 66
 #define EASY_SUN_GOLEM_HP_PCT 40
 // #1481: Normal Briar went 36 -> 42 when every hero's element began to creep
 // the hedge; Easy keeps #1467's 36 (86 HP), so Easy gets no harder.
@@ -1508,7 +1509,8 @@ void procgen_generate_room_body(void) BANKED {
                             + stage_boss_hp[pow]);
                     if (entities[idx].hp > hp_cap) entities[idx].hp = hp_cap;
                     // #579/#661/#202: each Colossus keeps its stage's share
-                    // of that HP (stages 1-3: 220/240/240 -> 88/76/57;
+                    // of that HP (stages 1-3: 220/240/240 -> 88/100/158,
+                    // the Briar 86 on Easy;
                     // 7-9 on Normal: 230/150/220 -> 230/67/55, #1369), on
                     // Easy too so Easy stays the easier mode. Post-win
                     // descent stages (>= 9) keep the full cap.
