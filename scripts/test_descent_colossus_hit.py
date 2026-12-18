@@ -23,8 +23,8 @@ from test_colossus_relief import (EASY, RS_BOSSES, RS_DIFFICULTY, RUN_STATE,  # 
 
 DESCENT_STAGE = 9
 VOID_LORD_STAGE = 8                    # its arena (room 220) hosts the descent
-# fight_relief.c descent_hit_pct, per silhouette (bosses_beaten % 9)
-DESCENT_HIT_PCT = (30, 30, 30, 25, 18, 12, 60, 100, 20)
+# content/src/stages.rs descent_hit_pct, per silhouette (bosses_beaten % 9)
+DESCENT_HIT_PCT = (30, 30, 30, 8, 6, 8, 20, 18, 20)
 
 
 def share(pb):

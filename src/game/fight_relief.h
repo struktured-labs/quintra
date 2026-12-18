@@ -17,7 +17,8 @@ void fight_stop_thaw(void) BANKED;
 // Damage the hero takes in a campaign Colossus fight (stages 1-9), scaled
 // by colossus_hit_pct[stage] with a carried remainder (so 1-damage hits are
 // cut too, on average); in the post-win descent, by
-// descent_hit_pct[silhouette] (#1545). Everything else is unchanged.
+// content's descent_hit_pct for its silhouette (#1545). Everything else
+// is unchanged.
 u8 fight_colossus_soak(u8 taken) BANKED;
 // #710: a Fold Star's touch grants at least this many i-frames (a normal
 // contact grants 30) and shoves the star 8 px off the hero, so it cannot pin

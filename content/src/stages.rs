@@ -22,6 +22,7 @@ pub const STAGES: [StageTheme; 9] = [
         // check. With the Sentinel's 50 base this lands at 220 HP: enough
         // time to see both signature crises, its ring, and body spacing.
         boss_hp_bonus: 170, boss_hp_cap: 220, endless_boss_hp_cap: 255, descent_boss_hp: 36,
+        descent_hit_pct: 30, descent_dealt_pct: 100,
         boss_dmg_bonus: 1, mb_variant: 0, room_archetype: 0,
         fold_depth: [1, 1],
         // Stage 1 now asks for movement immediately: Hornets close distance,
@@ -45,6 +46,7 @@ pub const STAGES: [StageTheme; 9] = [
         // magenta, and yellow body ramp keeps the extra pressure readable
         // against Verdant Hollow's green arena architecture.
         boss_hp_bonus: 190, boss_hp_cap: 240, endless_boss_hp_cap: 255, descent_boss_hp: 90,
+        descent_hit_pct: 30, descent_dealt_pct: 100,
         boss_dmg_bonus: 2, mb_variant: 1, room_archetype: 1,
         fold_depth: [1, 1],
         // Vine Coils replace part of the Flutterbat band with a slow,
@@ -68,6 +70,7 @@ pub const STAGES: [StageTheme; 9] = [
         // cycles rather than a featureless sponge. Endless Ember keeps the
         // same readable contract.
         boss_hp_bonus: 190, boss_hp_cap: 240, endless_boss_hp_cap: 240, descent_boss_hp: 110,
+        descent_hit_pct: 30, descent_dealt_pct: 100,
         boss_dmg_bonus: 2, mb_variant: 2, room_archetype: 2,
         fold_depth: [2, 1],
         // Cinder Kites add a mobile, low-damage fan to the heavy Maw's
@@ -96,6 +99,7 @@ pub const STAGES: [StageTheme; 9] = [
         // The Frost Wyrm (#1505) sets its own 255 at spawn outside Boss Rush,
         // descent included, so its descent HP is that 255.
         boss_hp_bonus: 205, boss_hp_cap: 150, endless_boss_hp_cap: 255, descent_boss_hp: 255,
+        descent_hit_pct: 8, descent_dealt_pct: 33,
         boss_dmg_bonus: 2, mb_variant: 3, room_archetype: 3,
         fold_depth: [2, 1],
         // Frost is led by moving pressure; its 10% rotating Sentry is a
@@ -114,6 +118,7 @@ pub const STAGES: [StageTheme; 9] = [
         door:    [c( 2, 2, 0), c(11, 9, 2), c(20,16, 4), c(29,25, 9)],
         boss:    [c(0,0,0), c(16,20, 4), c( 4, 6, 1), c(31,31,14)],
         boss_hp_bonus: 220, boss_hp_cap: 255, endless_boss_hp_cap: 255, descent_boss_hp: 200,
+        descent_hit_pct: 6, descent_dealt_pct: 33,
         boss_dmg_bonus: 3, mb_variant: 4, room_archetype: 4,
         fold_depth: [2, 1],
         // Bog Toad replaces a slice of the old passive pool: a telegraphed
@@ -133,6 +138,7 @@ pub const STAGES: [StageTheme; 9] = [
         door:    [c( 2, 2, 3), c(10, 8, 6), c(19,15, 8), c(28,24,14)],
         boss:    [c(0,0,0), c(13,11,20), c( 3, 3, 6), c(28,22,31)],
         boss_hp_bonus: 230, boss_hp_cap: 255, endless_boss_hp_cap: 255, descent_boss_hp: 140,
+        descent_hit_pct: 8, descent_dealt_pct: 33,
         boss_dmg_bonus: 3, mb_variant: 2, room_archetype: 5,
         fold_depth: [3, 1],
         // Gloam Bramble replaces a small Prism Skitter slice with a slower
@@ -157,6 +163,7 @@ pub const STAGES: [StageTheme; 9] = [
         door:    [c( 3, 2, 0), c(14,11, 2), c(24,19, 4), c(31,28,10)],
         boss:    [c(0,0,0), c(22,17, 5), c( 6, 4, 1), c(31,30,18)],
         boss_hp_bonus: 240, boss_hp_cap: 230, endless_boss_hp_cap: 230, descent_boss_hp: 230,
+        descent_hit_pct: 20, descent_dealt_pct: 25,
         boss_dmg_bonus: 4, mb_variant: 3, room_archetype: 6,
         fold_depth: [3, 1],
         // The Sunwheel makes the Temple a positioning test: it maintains a
@@ -180,6 +187,7 @@ pub const STAGES: [StageTheme; 9] = [
         // 150-HP cap gives the strongest base kit an 8.3-second ideal lane;
         // real weaving and the three-head animation extend it naturally.
         boss_hp_bonus: 248, boss_hp_cap: 150, endless_boss_hp_cap: 150, descent_boss_hp: 118,
+        descent_hit_pct: 18, descent_dealt_pct: 22,
         boss_dmg_bonus: 4, mb_variant: 0, room_archetype: 7,
         fold_depth: [3, 1],
         // Lane 13: the odd band (carved from the Hand and Brute bands) went
@@ -195,6 +203,7 @@ pub const STAGES: [StageTheme; 9] = [
         door:    [c( 2, 0, 3), c( 8, 4,10), c(16,10,20), c(26,18,30)],
         boss:    [c(0,0,0), c(13, 6,20), c( 3, 1, 7), c(20,31,18)],
         boss_hp_bonus: 255, boss_hp_cap: 220, endless_boss_hp_cap: 220, descent_boss_hp: 220,
+        descent_hit_pct: 20, descent_dealt_pct: 100,
         boss_dmg_bonus: 5, mb_variant: 4, room_archetype: 8,
         fold_depth: [3, 1],
         // Void Halo replaces Void Sanctum's fast Dusk Midge band with a
