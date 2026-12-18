@@ -68,9 +68,10 @@ static const music_variant_t hexa_music = {
     // frantic layer steps the tempo. The Void Lord's voicing, straight
     // (the take does not swing). Scale: B Aeolian, 95% of its note
     // time. The kit (#1459/#1503) is read off the take's drum stem: kick
-    // on eighths 1, 5 and 6, the snare's backbeat on 3 and 7; a fat snare,
-    // the boom kick, toms and a roll in turn for fills, and an open hat.
-    5, 0x40, 0xC2, 0x20, 5, 0xA5, 0, 0x0AD6, 0x7D, 0x31, 0x44,
+    // on eighths 1, 5, 6 and 8 (the pickup into the next bar, its next
+    // strongest kick), the snare's backbeat on 3 and 7; a fat snare, the
+    // boom kick, toms and a roll in turn for fills, and an open hat.
+    5, 0x40, 0xC2, 0x20, 5, 0xA5, 0, 0x0AD6, 0x7D, 0xB1, 0x44,
 };
 
 void music_play_hexa(void) BANKED {

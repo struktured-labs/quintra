@@ -9,8 +9,13 @@ MUSIC_BOSS_BASE + bosses_beaten % 9, and bosses_beaten is 9 there). Now:
   * at two hearts the frantic layer comes in, and a heal takes it out,
     on the same unbroken track (#1283);
   * opening and closing the Pack mid-fight keeps the theme;
-  * an unqualified victory's post-win descent goes to the Riftwild score,
-    never Hexa's (the sanctum bit is what selects it).
+  * the sanctum bit alone does not pick it: with eight Colossi down (the
+    Void Lord's own fight) the arena plays the Void Lord's theme.
+
+The other half (nine down without the bit, the post-win descent) is not
+driven here: the Void arena does not admit the hero at nine down (the
+victory screen sends the descent to Riftwild instead), and no fixture
+drives a descent hunt encounter, the other play_boss_music caller.
 
 CONTINUE from the sanctum checkpoint is pinned in test_hexa_checkpoint.py.
 
@@ -25,12 +30,18 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import test_hexa_dragmar as th  # noqa: E402
+import test_music as tm  # noqa: E402
+from quintra_topology import (  # noqa: E402
+    STAGE_BOSS_ROOM, STAGE_START, dungeon_predecessor, dungeon_size,
+)
 
 MUSIC = th.addr("_music_track_id")
 LAYERS = th.addr("_music_layers")
 SCALE = th.addr("_music_scale")
 PL = th.PL
-MUSIC_HEXA, MUSIC_RIFTWILD = 25, 22
+MUSIC_HEXA, MUSIC_BOSS_BASE = 25, 9
+SANCTUM_BIT = 1 << 4
+VOID = len(STAGE_BOSS_ROOM) - 1         # the ninth dungeon, stage index 8
 HEXA_SCALE = 0x0AD6           # B Aeolian: B C# D E F# G A
 FRANTIC_OK, FRANTIC = 0x02, 0x80
 FRANTIC_HP = 4                # MUSIC_FRANTIC_HP, half hearts
@@ -90,23 +101,58 @@ def pack(pb):
     sanctum_theme(pb)
 
 
-def descent():
-    pb = th.boot_room()
-    try:
-        th.offer_victory(pb)            # nine Colossi, not qualified for Hexa
-        th.skip_to_results(pb)
-        th.press(pb, "a")
-        for _ in range(240):
-            pb.tick()
-            if pb.memory[th.SCREEN] == SCREEN_ROOM and pb.memory[th.HEXA_ON] == 0 \
-                    and track(pb) != 0xFF:
-                break
-        pb.tick(30)
-        assert pb.memory[th.SCREEN] == SCREEN_ROOM, "the descent did not reach a room"
-        assert track(pb) == MUSIC_RIFTWILD, (
-            f"the post-win descent plays track {track(pb)}, not the Riftwild score")
-    finally:
-        pb.stop(save=False)
+def colossus_arena(bosses, sanctum_bit):
+    """test_music's boss-room route into the Void arena (room 220), with
+    bosses_beaten and the sanctum bit planted: the music selector runs on
+    that entry. The predecessor and door come from the run's own maze."""
+    pb = tm.boot_run()
+    m = pb.memory
+    room = STAGE_BOSS_ROOM[VOID]
+    size = dungeon_size(VOID)
+    seed = int.from_bytes(bytes(m[tm.RS + 2:tm.RS + 6]), "little")
+    source, direction = dungeon_predecessor(room - STAGE_START[VOID], size, seed, bosses)
+    m[tm.RS + 1] = STAGE_START[VOID] + source
+    m[tm.RS + 11] = bosses
+    m[tm.RS + 12] = m[tm.RS + 13] = 0
+    sigils = (m[tm.RS + 23] | m[tm.RS + 24] << 8) | (1 << VOID)
+    m[tm.RS + 23], m[tm.RS + 24] = sigils & 0xFF, sigils >> 8
+    # The Void route's full prerequisite chain (test_music's runtime_track).
+    m[tm.RS + 27] = (1 << 0) | (1 << 3) | (1 << 6) | (1 << 7) \
+        | (SANCTUM_BIT if sanctum_bit else 0)
+    m[tm.RS + 28] |= (1 << 7) | (1 << 2)
+    for i in range(32):
+        if m[tm.EN + i * 28] == 2:
+            m[tm.EN + i * 28] = m[tm.EN + i * 28 + 1] = 0
+    m[tm.RS + 6], m[tm.RS + 17] = 0xFF, 0
+    m[tm.LARGE] = 0
+    m[tm.WORLD_W], m[tm.WORLD_H] = 160, 136
+    m[tm.CAMERA_X] = m[tm.CAMERA_Y] = 0
+    m[0xFF43] = m[0xFF42] = 0
+    for tx, ty in {0: ((9, 0), (10, 0)), 1: ((19, 8), (19, 9)),
+                   2: ((9, 16), (10, 16)), 3: ((0, 8), (0, 9))}[direction]:
+        m[tm.TM + ty * tm.ROOM_W + tx] = 3
+    x, y = {0: (72, 0), 1: (144, 60), 2: (72, 120), 3: (0, 60)}[direction]
+    tm.put16(pb, tm.PL + 9, x)
+    tm.put16(pb, tm.PL + 11, y)
+    for _ in range(150):
+        pb.tick()
+        if m[tm.RS + 1] == room and m[tm.PROC_BOSS] and track(pb) != 0xFF:
+            break
+    pb.tick(30)
+    state = (f"room {m[tm.RS + 1]} boss {m[tm.PROC_BOSS]} via local {source} "
+             f"dir {direction}, bosses {bosses}, bit {sanctum_bit}")
+    entered = m[tm.RS + 1] == room and m[tm.PROC_BOSS]
+    got = track(pb)
+    pb.stop(save=False)
+    assert entered, f"could not enter the Void arena: {state}"
+    return got
+
+
+def bit_alone():
+    got = colossus_arena(8, True)
+    assert got == MUSIC_BOSS_BASE + VOID, (
+        f"the sanctum bit with eight Colossi down plays track {got}, "
+        f"not the Void Lord's ({MUSIC_BOSS_BASE + VOID})")
 
 
 def main():
@@ -117,9 +163,10 @@ def main():
         pack(pb)
     finally:
         pb.stop(save=False)
-    descent()
+    bit_alone()
     print("[hexa-music] PASS Hexa's own theme in the sanctum, the frantic layer at "
-          "two hearts and out on a heal, through the Pack; the descent keeps Riftwild's")
+          "two hearts and out on a heal, through the Pack; the bit alone keeps the "
+          "Void Lord's theme")
     return 0
 
 
