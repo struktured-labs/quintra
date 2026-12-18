@@ -29,9 +29,11 @@ assumption fails the link instead of corrupting a room:
 It also checks the trap placers' floor map (trap_hazards.h, #1499 part 2),
 reach_queue bytes 364..518, a cache rebuilt on every use:
 
-  6. trap_hazards.h declares the offsets this check expects, the range
-     misses every byte ROOM and MAP keep, and the floor modules name the
-     queue inside it only at those two offsets.
+  6. trap_hazards.h declares the offsets and row count this check
+     expects, the two arrays fit the range without meeting, the range
+     misses every byte ROOM and MAP keep, the floor modules name the queue
+     inside it only at those two offsets, and no module but them and the
+     known borrowers in FLOOR_SHARERS names a byte in it.
   7. Every function that names the floor map is reachable from a screen,
      the main loop or an interrupt only through stage_event_prepare_room.
      (The placement writers also test trap_floor_bits_live, which
@@ -84,6 +86,16 @@ FLOOR_MODULES = ("game/trap_hazards", "game/trap_holes", "game/trap_wheel")
 FLOOR_ENTRY = "stage_event_prepare_room"
 # Other borrowers of bytes in FLOOR_SPAN, live only on their own screen.
 FLOOR_OTHERS = ("vignette_enter",)
+# The other modules that may name bytes in FLOOR_SPAN, each a borrower
+# already in ONE_CALL, LAW_ENTRIES or FLOOR_OTHERS (spawn_reach.h's table).
+# Rule 8 keeps every function of theirs that names the span out of the window.
+FLOOR_SHARERS = {
+    "game/riftwild_setpiece": "the Riftwild fit maps",
+    "game/combat": "the shot sweep's cut list",
+    "game/combat_cut": "the melee cut list",
+    "game/law_lock_gen": "the Law Lock search scratch",
+    "game/vignette": "the stage vignette",
+}
 DISPATCH = {("game/loop", "loop_run"), ("game/loop", "loop_switch"),
             ("game/loop", "loop_init")}
 
@@ -221,11 +233,16 @@ def screens(srcdir):
 
 
 def floor_offsets(srcdir):
+    """The floor map's (offset, bytes) per array, as trap_hazards.h has them."""
     text = open(os.path.join(srcdir, "game/trap_hazards.h")).read()
     got = {k: int(v) for k, v in re.findall(r"#define\s+TRAP_FLOOR_(BITS|BUILT)_OFS\s+(\d+)", text)}
+    rows = re.search(r"#define\s+TRAP_FLOOR_ROWS\s+(\d+)", text)
     want = {k: o for k, (o, _) in FLOOR.items()}
-    if got != want:
+    if got != want or not rows:
         fail(f"trap_hazards.h declares the floor map at {got}, this check expects {want}")
+        return FLOOR
+    n = int(rows.group(1))
+    return {"BITS": (got["BITS"], 4 * n), "BUILT": (got["BUILT"], n)}
 
 
 def without(graph, node):
@@ -234,10 +251,13 @@ def without(graph, node):
 
 def check_floor(graph, srcdir, qrefs, fqrefs):
     lo, hi = FLOOR_SPAN
-    floor_offsets(srcdir)
-    for name, (o, n) in FLOOR.items():
-        if not lo <= o and o + n - 1 <= hi:
+    arrays = floor_offsets(srcdir)
+    for name, (o, n) in arrays.items():
+        if not (lo <= o and o + n - 1 <= hi):
             fail(f"the floor map's {name} ({o}..{o + n - 1}) leaves {lo}..{hi}")
+    (b0, bn), (r0, rn) = arrays["BITS"], arrays["BUILT"]
+    if b0 <= r0 + rn - 1 and r0 <= b0 + bn - 1:
+        fail(f"the floor map's BITS ({b0}..{b0 + bn - 1}) and BUILT ({r0}..{r0 + rn - 1}) meet")
     # 6. Clear of the kept bytes; the floor modules use the declared offsets.
     for name, ((k0, k1), _) in KEPT.items():
         if lo <= k1 and k0 <= hi:
@@ -248,6 +268,14 @@ def check_floor(graph, srcdir, qrefs, fqrefs):
         if inside - bases:
             fail(f"{mod} names queue bytes {sorted(inside - bases)} inside the floor map, "
                  f"not at its declared offsets {sorted(bases)}")
+    for mod, offs in sorted(qrefs.items()):
+        if mod in FLOOR_MODULES or mod in FLOOR_SHARERS:
+            continue
+        inside = sorted(o for o in offs if lo <= o <= hi)
+        if inside:
+            fail(f"{mod} names queue bytes {inside} inside the floor map's {lo}..{hi}: "
+                 f"a new user or sharer; add it to FLOOR_MODULES or FLOOR_SHARERS "
+                 f"with its lifetime")
     users = {fn for fn, offs in fqrefs.items() if fn[0] in FLOOR_MODULES and offs & bases}
     if not any(u[1] == "trap_floor_row" for u in users):
         fail("trap_floor_row no longer names the floor map: the offsets moved; update this check")
