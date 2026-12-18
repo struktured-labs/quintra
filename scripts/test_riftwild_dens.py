@@ -195,9 +195,18 @@ def enter_riftwild(pb, clock=None):
     assert_music(pb, MUSIC_RIFTWILD, "Riftwild field")
 
 
+MUSIC_SCALE = addr("_music_scale")
+# #1530: the den plays the Riftwild secret dungeon's Suno original, in its
+# own key, F# Dorian (F# G# A B C# D# E): the sequencer's scale mask.
+DEN_SCALE = 0x0B5A
+
+
 def assert_den_room(pb, screen):
     assert ws(pb) == screen, f"expected den screen {screen}, got {ws(pb)}"
     assert_music(pb, MUSIC_RIFTWILD_DEN, f"den room {screen}")
+    scale = pb.memory[MUSIC_SCALE] | pb.memory[MUSIC_SCALE + 1] << 8
+    assert scale == DEN_SCALE, \
+        f"den room {screen}: scale 0x{scale:04X}, not the secret-dungeon theme's F# Dorian"
     # The harness skips real fights; keep the hero alive between rooms.
     pb.memory[PL + 2] = pb.memory[PL + 1]
     assert pb.memory[WORLD_W] == 160 and pb.memory[LARGE] == 0, \
