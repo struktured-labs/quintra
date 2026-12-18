@@ -1,6 +1,7 @@
 #pragma bank 3
 #include <stddef.h>
 #include "audio/sfx.h"
+#include "game/bomber_burst.h"
 #include "game/briar_crown.h"
 #include "game/powerup.h"
 #include "audio/boss_voice.h"
@@ -255,12 +256,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
         } else if (eid == ENEMY_BOMBER) {
             // Bomber: death detonation — a 4-way revenge
             // burst. Kill it from a diagonal, or eat sparks.
-            i16 dx2 = FIX8_TO_INT(entities[j].x);
-            i16 dy2 = FIX8_TO_INT(entities[j].y);
-            projectile_spawn_enemy(dx2, dy2, 0, -2, entities[j].damage);
-            projectile_spawn_enemy(dx2, dy2, 0,  2, entities[j].damage);
-            projectile_spawn_enemy(dx2, dy2, -2, 0, entities[j].damage);
-            projectile_spawn_enemy(dx2, dy2,  2, 0, entities[j].damage);
+            // Sparks hit harder each stage (bank 44).
+            bomber_burst(j);
         } else if ((eid == ENEMY_STONE_SENTINEL)
                    || (eid == ENEMY_DREAD_BELL
                        && entities[j].ai_data[2] == ENEMY_AUX_BELLWARDEN)) {
