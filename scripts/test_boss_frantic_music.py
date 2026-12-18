@@ -7,7 +7,7 @@ a frantic layer (music.c): at MUSIC_FRANTIC_HP half-hearts or less (2
 hearts) a tempo step, a sixteenth-note CH1 arpeggio and CH4 hi-hats. It is
 re-read every half bar (8 rows), and it is the same song: no restart.
 
-Per boss route (stages 0, 4, 8, test_music's real route into the arena),
+Per boss route (stages 0, 1, 4, 8, test_music's real route into the arena),
 the hero held alive (iframes) for:
   healthy  HP_MAX: the frantic bit stays 0, rows take the authored tempo
            (swing pairs average to it);
@@ -17,6 +17,10 @@ the hero held alive (iframes) for:
            authored row time returns.
 Through all three the track id never changes and the form keeps moving
 forward (form_step * 16 + row only advances, modulo the loop): no restart.
+
+A Colossus converted from its take (song mode, #1528) has no form and no
+whole-frame tempo: its rows take the song's own 4.12 time, and LOW HP plays
+them an eighth faster (the same tempo step). Its position is the song row.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" python scripts/test_boss_frantic_music.py
@@ -28,13 +32,22 @@ import test_music as tm
 FRANTIC = tm.addr("_music_layers")
 FRANTIC_HP = 4
 HP_MAX = 16
-STAGES = (0, 4, 8)
+STAGES = (0, 1, 4, 8)   # 1: Briar Crown plays its converted take (#1528)
 
 
 def run(stage: int, tempo: int) -> list[str]:
     fails = []
     pb, track = tm.runtime_track(stage, True, keep_emulator=True)
     mem = pb.memory
+
+    def r16(a):
+        return mem[a] | mem[a + 1] << 8
+    song = bool(mem[tm.MUSIC_LAYERS] & tm.LAYER_SONG)
+    if song:
+        q12 = r16(tm.SONG_Q12)
+        calm, fast = q12 / 4096, (q12 - (q12 >> 3)) / 4096
+    else:
+        calm, fast = tempo, tempo - 1
     hp = [HP_MAX]
     pos = [None]
     wraps = [0]
@@ -47,7 +60,8 @@ def run(stage: int, tempo: int) -> list[str]:
         pb.tick()
         if mem[tm.MUSIC] != track:
             fails.append(f"stage {stage}: the track changed to {mem[tm.MUSIC]}")
-        p = mem[tm.MUSIC_FORM_STEP] * 16 + mem[tm.MUSIC_PATTERN_ROW]
+        p = (r16(tm.SONG_ROW) if song
+             else mem[tm.MUSIC_FORM_STEP] * 16 + mem[tm.MUSIC_PATTERN_ROW])
         if pos[0] is not None and p < pos[0]:
             if pos[0] - p < 400:
                 fails.append(f"stage {stage}: the form went back {pos[0]} -> {p}")
@@ -89,19 +103,20 @@ def run(stage: int, tempo: int) -> list[str]:
         hp[0] = HP_MAX
         off = settle(0)
         back = row_frames(32) if off >= 0 else 0
-        print(f"[boss-frantic] stage {stage}: tempo {tempo}, healthy {healthy:.2f} "
+        print(f"[boss-frantic] stage {stage}: {'song' if song else 'form'} tempo "
+              f"{calm:.2f}, healthy {healthy:.2f} "
               f"frames a row, frantic after {on} frames at {low:.2f}, calm after {off} "
               f"frames at {back:.2f}, loop wraps {wraps[0]}")
         if on < 0:
             fails.append(f"stage {stage}: never turned frantic at {FRANTIC_HP} HP")
         if off < 0:
             fails.append(f"stage {stage}: never calmed after a heal")
-        if abs(healthy - tempo) > 0.1:
-            fails.append(f"stage {stage}: healthy rows {healthy:.2f}, want {tempo}")
-        if on >= 0 and abs(low - (tempo - 1)) > 0.1:
-            fails.append(f"stage {stage}: frantic rows {low:.2f}, want {tempo - 1}")
-        if off >= 0 and abs(back - tempo) > 0.1:
-            fails.append(f"stage {stage}: healed rows {back:.2f}, want {tempo}")
+        if abs(healthy - calm) > 0.1:
+            fails.append(f"stage {stage}: healthy rows {healthy:.2f}, want {calm:.2f}")
+        if on >= 0 and abs(low - fast) > 0.1:
+            fails.append(f"stage {stage}: frantic rows {low:.2f}, want {fast:.2f}")
+        if off >= 0 and abs(back - calm) > 0.1:
+            fails.append(f"stage {stage}: healed rows {back:.2f}, want {calm:.2f}")
     finally:
         pb.stop(save=False)
     return fails

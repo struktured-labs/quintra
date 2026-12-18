@@ -215,7 +215,18 @@ typedef struct {
     // RIFT_HIDDEN_*_BIT below, cleared with the region. 10..12 the fairy
     // ring (#1274), 13..15 secret rock A (#1278).
     u16 stage_perks;
+    // Duskwild (#1535): the Worldglass turns a village into its dark
+    // counterpart. Bit 0 = active on this visit (cleared whenever a village
+    // is entered or left), bit 1 = room 63's Iron Heart taken, bit 2 =
+    // room 136's Hollow relic taken (both kept for the run). Appended so
+    // older suspends (size 97) load with none of them.
+    u8  village_dusk;
 } run_state_t;
+
+#define VILLAGE_DUSK_ACTIVE  ((u8)0x01u)
+#define VILLAGE_DUSK_HEART   ((u8)0x02u)
+#define VILLAGE_DUSK_RELIC   ((u8)0x04u)
+#define RUN_TOWN_DUSKWILD()  (run_state.village_dusk & VILLAGE_DUSK_ACTIVE)
 
 #define RIFT_HIDDEN_RING_OPEN_BIT  ((u16)1u << 10)
 #define RIFT_HIDDEN_RING_CLAIM_BIT ((u16)1u << 11)
@@ -344,6 +355,7 @@ void run_state_reveal_world_cell(u8 cell) BANKED;
 void run_state_begin_world(void) BANKED;
 void run_state_begin_dungeon(void) BANKED;
 u8   run_state_riftwild_gate_screen(void) BANKED;
+u8   run_state_riftwild_arrival_screen(void) BANKED;
 u8   run_state_riftwild_gate_active(u8 screen) BANKED;
 u8   run_state_riftwild_guard_active(u8 screen) BANKED;
 u8   run_state_riftwild_guard_cleared(u8 screen) BANKED;

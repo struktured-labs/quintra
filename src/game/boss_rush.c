@@ -134,7 +134,7 @@ static const u16 rush_palette[4] = {
 
 // Final picks from /tmp/quintra-lore-drafts.md (pending owner review).
 static const char * const rush_boss_name[RUSH_BOSSES] = {
-    "HARKSTONE", "BRIAR", "CINDER REX", "RIMEWEAVER", "BOGHEART",
+    "HARKSTONE", "BRIAR", "KILN KING", "RIMEWEAVER", "BOGHEART",
     "DUSKHARROW", "GOLEM", "HYDRA", "THE UNNAMER", "HEXA DRAGMAR",
 };
 
@@ -253,8 +253,9 @@ static void roll_offers(void) {
 // RUSH_HP_FLOOR half-hearts (Vespine's 6 was the first death in 15 of 20
 // pilot rushes), and each fight keeps rush_colossus_hp_pct of the campaign
 // Colossus HP. Motion, patterns and contact damage are the campaign's.
-// Fight 3 (Cinder Rex) keeps less: it is only hittable in short vent/head
-// windows, and at 80% the pilot ran to the frame cap or died close.
+// Fight 3 keeps less: Cinder Rex was only hittable in short vent/head
+// windows, and at 80% the pilot ran to the frame cap or died close. Its
+// Kiln King (#1480) keeps that 60% of the new campaign share (158 -> 94).
 // After #786 cut the campaign Mire Heart, fight 5 cleared 21/21 and the walls
 // moved to fight 2 (Serpent, 12 of 39 died, mostly with it on 9-17 HP) and
 // fight 6 (Reaper, 8 of 21): they keep 65% and 70%.

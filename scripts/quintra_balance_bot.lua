@@ -335,6 +335,33 @@ SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
 PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
 PRISM_RAISED_ADDR = tonumber(os.getenv("QUINTRA_PRISM_RAISED_ADDR") or "0") or 0
 CINDER_OPEN = tonumber(os.getenv("QUINTRA_CINDER_OPEN_ADDR") or "0") or 0
+-- #1505: the Frost Wyrm's state (frost_wyrm.h), 0 when the build lacks it.
+WY_MODE = tonumber(os.getenv("QUINTRA_WY_MODE_ADDR") or "") or 0
+WY_OPEN = tonumber(os.getenv("QUINTRA_WY_OPEN_ADDR") or "") or 0
+WY_DEAD = tonumber(os.getenv("QUINTRA_WY_DEAD_ADDR") or "") or 0
+WY_TX = tonumber(os.getenv("QUINTRA_WY_TX_ADDR") or "") or 0
+WY_TY = tonumber(os.getenv("QUINTRA_WY_TY_ADDR") or "") or 0
+WY_SUNK = tonumber(os.getenv("QUINTRA_WY_SUNK_ADDR") or "") or 0
+WY_EYE_X = tonumber(os.getenv("QUINTRA_WY_EYE_X_ADDR") or "") or 0
+WY_EYE_Y = tonumber(os.getenv("QUINTRA_WY_EYE_Y_ADDR") or "") or 0
+WY_IC_X = tonumber(os.getenv("QUINTRA_WY_IC_X_ADDR") or "") or 0
+WY_IC_Y = tonumber(os.getenv("QUINTRA_WY_IC_Y_ADDR") or "") or 0
+WY_IC_T = tonumber(os.getenv("QUINTRA_WY_IC_T_ADDR") or "") or 0
+KILN_ON = tonumber(os.getenv("QUINTRA_KILN_ON_ADDR") or "") or 0
+KILN_DOOR = tonumber(os.getenv("QUINTRA_KILN_DOOR_ADDR") or "") or 0
+KILN_MODE = tonumber(os.getenv("QUINTRA_KILN_MODE_ADDR") or "") or 0
+KILN_TX = tonumber(os.getenv("QUINTRA_KILN_TX_ADDR") or "") or 0
+KILN_TY = tonumber(os.getenv("QUINTRA_KILN_TY_ADDR") or "") or 0
+
+-- Is the stage-3 Colossus hurtable now? The Kiln King (#1480) takes hits
+-- through its open door, or on any brick while a backdraft staggers it
+-- (kiln_mode 2); Cinder Rex kept cinder_damage_open.
+function cinder_open()
+    if KILN_ON ~= 0 and emu:read8(KILN_ON) ~= 0 then
+        return emu:read8(KILN_DOOR) ~= 0 or emu:read8(KILN_MODE) == 2
+    end
+    return CINDER_OPEN ~= 0 and emu:read8(CINDER_OPEN) ~= 0
+end
 -- #282: stage gates and the village exit hold the hero on "A TWICE" until
 -- two A presses; B, START or SELECT cancels. exit_confirm_state & 3 is the
 -- phase (0 idle, 1 shown, 2 armed).
@@ -1501,7 +1528,51 @@ function can_step(px, py, key)
     -- Damage knockback now uses the exact same complete-body contract, so a
     -- legal run cannot begin a controller frame embedded in scenery. Never
     -- model an overlap escape: that was the source of one-pixel wall tunnels.
+    if next_blocked == 0 and kiln_hot(nx, ny) and not kiln_hot(px, py) then
+        return false
+    end
     return next_blocked == 0
+end
+
+-- #1480: the Kiln King's brick is floor to room.c but burns on touch
+-- (kiln.c body_touches_player: the hero centre x+8, y+12 inside the body's
+-- x+4..x+60, y+12..y+46), so a step into it is never a legal plan. A 2px
+-- margin keeps the walk off its edge.
+function kiln_hot(x, y)
+    if KILN_ON == 0 or emu:read8(KILN_ON) == 0 then return false end
+    local kx, ky = emu:read8(KILN_TX) * 8, emu:read8(KILN_TY) * 8
+    local cx, cy = x + 8, y + 12
+    return cx >= kx + 2 and cx < kx + 62 and cy >= ky + 10 and cy < ky + 48
+end
+
+-- #1480: the kiln's door is in its south face, and only a shot from below
+-- reaches it (kiln.c armor). Each lurch steps toward the champion, so a
+-- pilot that retreats straight away from the anchor is chased into a strip
+-- between a wall and the brick, where no shot lands (test_wolfkin_shop_exit
+-- after the #1464 merge: 6,450 frames at 4 HP, the door opening every
+-- cycle). The way round: out sideways from over the brick, down beside it,
+-- then under the door. nil at the door itself (the claw route) and once
+-- lined up under it, where the caller's approach takes over.
+function kiln_round_step(px, py)
+    if KILN_ON == 0 or emu:read8(KILN_ON) == 0 then return nil end
+    local kx, ky = emu:read8(KILN_TX) * 8, emu:read8(KILN_TY) * 8
+    local cx, cy = px + 8, py + 12
+    if cy >= ky + 48 then
+        local gx = kx + 24
+        if px < gx - 4 and can_step(px, py, KEY_RIGHT) then return KEY_RIGHT end
+        if px > gx + 4 and can_step(px, py, KEY_LEFT) then return KEY_LEFT end
+        return nil
+    end
+    if cx >= kx - 2 and cx < kx + 66 then
+        if cy >= ky + 10 then return nil end
+        local near = cx < kx + 32 and KEY_LEFT or KEY_RIGHT
+        local far = near == KEY_LEFT and KEY_RIGHT or KEY_LEFT
+        if can_step(px, py, near) then return near end
+        if can_step(px, py, far) then return far end
+        return nil
+    end
+    if can_step(px, py, KEY_DOWN) then return KEY_DOWN end
+    return nil
 end
 
 -- A tile node can be feet-valid while the hero's upper body is tucked under
@@ -5251,7 +5322,283 @@ end
 -- Giant tactics are isolated from the rollout loop so policy changes do not
 -- consume its scarce local-variable budget. This remains a pure input choice:
 -- it reads the live target and returns an ordinary button mask.
+-- #1511: Harkstone, the stage-1 Colossus (spec 2026-12-16), is stone except
+-- in the window after a breath landing, and a breath comes one landing in
+-- five on Easy (seven otherwise). The generic giant orbit chased the core it
+-- could see: it clanked on the shut stone (every third clank is a noise step;
+-- a full meter turns the next jump on the hero), and was most often across
+-- the room when a window opened, so one Easy hold spent 4,848 frames between
+-- hits. This reads the cartridge's own state (hk_well, hk_window, hk_beat,
+-- hk_dead, as CINDER_OPEN reads the Cinder Rex vent), counts the landings to
+-- the next breath, waits beside that well out of every Floor Ripple arm, and
+-- fires only while the core is open. Input policy only; QUINTRA_BOT_HARK=0
+-- restores the generic giant policy.
+HK_WELL_ADDR = tonumber(os.getenv("QUINTRA_HK_WELL_ADDR") or "0") or 0
+HK_WINDOW_ADDR = tonumber(os.getenv("QUINTRA_HK_WINDOW_ADDR") or "0") or 0
+HK_BEAT_ADDR = tonumber(os.getenv("QUINTRA_HK_BEAT_ADDR") or "0") or 0
+HK_DEAD_ADDR = tonumber(os.getenv("QUINTRA_HK_DEAD_ADDR") or "0") or 0
+HARK_POLICY = os.getenv("QUINTRA_BOT_HARK") ~= "0"
+-- harkstone.c's wells: the core's anchor and the 6x6-tile statue box.
+HK_ANCHOR_X, HK_ANCHOR_Y = {24, 96, 176}, {48, 32, 72}
+HK_TX, HK_TY = {2, 11, 21}, {5, 3, 8}
+HK_BODY = 48
+HK_GAP = 4
+hark_seen_well, hark_land_beat, hark_fields = nil, 0, {}
+hark_active = false
+
+-- A hero pose (player.x, player.y) the cartridge lets the hero stand on,
+-- with its feet box clear of every well's statue box: an empty well is
+-- where a jump lands, and a Choir echo stands in it.
+function hark_pose_free(x, y)
+    if x < 0 or y < 0 or x > QUINTRA_ARENA_W - 16 or y > QUINTRA_ARENA_H - 16 then
+        return false
+    end
+    if pixel_feet_blocked(x, y) > 0 or pixel_body_obstacles(x, y) > 0 then return false end
+    for k = 1, 3 do
+        local bx, by = HK_TX[k] * 8, HK_TY[k] * 8
+        if x + 13 >= bx - 2 and x + 2 < bx + HK_BODY + 2
+            and y + 15 >= by - 2 and y + 8 < by + HK_BODY + 2 then
+            return false
+        end
+    end
+    return true
+end
+
+-- The Floor Ripple's cells (harkstone.c rip_cell) for every well: a cross,
+-- two tiles wide, out to five tiles from the statue box. A pose waits
+-- through landings at the other wells too, so it keeps off all of them;
+-- a walk may cross them.
+hark_rip = nil
+function hark_on_ripple(x, y)
+    if not hark_rip then
+        hark_rip = {}
+        for k = 1, 3 do
+            local tx, ty = HK_TX[k], HK_TY[k]
+            for r = 1, 5 do
+                for half = 0, 1 do
+                    hark_rip[#hark_rip + 1] = {tx + 2 + half, ty - r}
+                    hark_rip[#hark_rip + 1] = {tx + 2 + half, ty + 5 + r}
+                    hark_rip[#hark_rip + 1] = {tx - r, ty + 2 + half}
+                    hark_rip[#hark_rip + 1] = {tx + 5 + r, ty + 2 + half}
+                end
+            end
+        end
+    end
+    for _, c in ipairs(hark_rip) do
+        if x + 13 >= c[1] * 8 and x + 2 < c[1] * 8 + 8
+            and y + 15 >= c[2] * 8 and y + 8 < c[2] * 8 + 8 then
+            return true
+        end
+    end
+    return false
+end
+
+-- The firing poses beside well k (1-based), HK_GAP px off its statue box and
+-- in line with its outer columns or rows: the Floor Ripple's arms are the
+-- box's two centre tiles (harkstone.c rip_cell), and rip_touch tests the
+-- feet box. The whole box takes a hit (box_hit), so an outer lane is a lane.
+function hark_poses(k)
+    local bx, by = HK_TX[k] * 8, HK_TY[k] * 8
+    local south, north = by + HK_BODY - 8 + HK_GAP, by - 16 - HK_GAP
+    local west, east = bx - 14 - HK_GAP, bx + HK_BODY - 1 + HK_GAP
+    return {
+        {bx + 31, south, KEY_UP}, {bx, south, KEY_UP},
+        {bx + 31, north, KEY_DOWN}, {bx, north, KEY_DOWN},
+        {west, by, KEY_RIGHT}, {west, by + 26, KEY_RIGHT},
+        {east, by, KEY_LEFT}, {east, by + 26, KEY_LEFT},
+    }
+end
+
+-- Breadth-first distances to (gx, gy) over a 4 px lattice of free poses,
+-- cached per goal: the statue boxes are not in the room tilemap, so the
+-- tile BFS (target_step) would walk into a standing stone.
+function hark_field(gx, gy)
+    local key = gx * 1024 + gy
+    local field = hark_fields[key]
+    if field then return field end
+    field = {}
+    local qi, qj, head = {0}, {0}, 1
+    field[0] = 0
+    while head <= #qi do
+        local i, j = qi[head], qj[head]; head = head + 1
+        local d = field[i * 256 + j]
+        for n = 1, 4 do
+            local ni, nj = i + CARD_DX[n], j + CARD_DY[n]
+            local nk = ni * 256 + nj
+            if field[nk] == nil and math.abs(ni) < 64 and math.abs(nj) < 64 then
+                local x, y = gx + ni * 4, gy + nj * 4
+                if hark_pose_free(x, y)
+                    and hark_pose_free(gx + i * 4 + CARD_DX[n] * 2, gy + j * 4 + CARD_DY[n] * 2) then
+                    field[nk] = d + 1
+                    qi[#qi + 1], qj[#qj + 1] = ni, nj
+                else
+                    field[nk] = false
+                end
+            end
+        end
+    end
+    hark_fields[key] = field
+    return field
+end
+
+-- One step of the hero toward pose (gx, gy) along the cached field. The
+-- hero is rarely on a lattice node, so it heads for the nearby node with the
+-- shortest way on (steps to the goal plus pixels to the node): the margin
+-- round a statue box holds no node, and a hero standing in it still finds one.
+function hark_walk(px, py, gx, gy)
+    if math.abs(gx - px) <= 1 and math.abs(gy - py) <= 1 then return 0 end
+    local field = hark_field(gx, gy)
+    local fi, fj = math.floor((px - gx) / 4), math.floor((py - gy) / 4)
+    local bi, bj, best = nil, nil, nil
+    for r = 1, 6 do
+        for i = fi - r, fi + 1 + r do
+            for j = fj - r, fj + 1 + r do
+                local d = field[i * 256 + j]
+                if d then
+                    local cost = d * 4 + math.abs(gx + i * 4 - px) + math.abs(gy + j * 4 - py)
+                    if not best or cost < best then bi, bj, best = i, j, cost end
+                end
+            end
+        end
+        if bi then break end
+    end
+    local nx, ny = gx, gy
+    if bi then
+        nx, ny = gx + bi * 4, gy + bj * 4
+        local d = field[bi * 256 + bj]
+        if nx == px and ny == py and d > 0 then
+            -- On the node: on to a neighbour one step nearer.
+            for n = 1, 4 do
+                local m = field[(bi + CARD_DX[n]) * 256 + (bj + CARD_DY[n])]
+                if m and m < d then return CARD_KEYS[n] end
+            end
+        end
+    end
+    local h = nx > px and KEY_RIGHT or KEY_LEFT
+    local v = ny > py and KEY_DOWN or KEY_UP
+    local hx, vy = math.abs(nx - px), math.abs(ny - py)
+    if hx >= vy and hx > 0 and can_step(px, py, h) then return h end
+    if vy > 0 and can_step(px, py, v) then return v end
+    if hx > 0 and can_step(px, py, h) then return h end
+    return 0
+end
+
+-- The well (0-based) whose landing opens next: w itself while it is open.
+-- A breath is every period-th landing (harkstone.c BREATH_EVERY: hk_beat
+-- counts landings and the core opens on 0), and a quiet stone steps the
+-- wells in turn, so the next breath lands (5 - beat) % 5 wells on. A full
+-- noise meter sends a jump at the hero instead; the next landing re-reads.
+function hark_goal_well(w, open)
+    if hark_seen_well ~= w then
+        hark_seen_well, hark_land_beat = w, emu:read8(HK_BEAT_ADDR)
+    end
+    if open then return w end
+    local period = EASY and 5 or 7
+    local n = (period - hark_land_beat) % period
+    if n == 0 then n = period end
+    return (w + n) % 3
+end
+
+function hark_keys(target, px, py, frame)
+    hark_active = false
+    if not HARK_POLICY or HK_WELL_ADDR == 0 or HK_BEAT_ADDR == 0 then return nil end
+    local w = emu:read8(HK_WELL_ADDR)
+    if w > 2 or emu:read8(HK_DEAD_ADDR) ~= 0 then return nil end
+    if target.x ~= HK_ANCHOR_X[w + 1] or target.y ~= HK_ANCHOR_Y[w + 1] then return nil end
+    hark_active = true
+    local open = emu:read8(HK_WINDOW_ADDR) > 0
+    local k = hark_goal_well(w, open)
+    -- The nearest free pose beside well k.
+    local best, best_d = nil, 0x7FFF
+    for _, p in ipairs(hark_poses(k + 1)) do
+        if hark_pose_free(p[1], p[2]) and not hark_on_ripple(p[1], p[2]) then
+            local d = math.abs(p[1] - px) + math.abs(p[2] - py)
+            if d < best_d then best, best_d = p, d end
+        end
+    end
+    if not best then return nil end
+    local step = hark_walk(px, py, best[1], best[2])
+    if open and k == w and best_d <= 6 then
+        -- In the lane: strike on alternate frames for a fresh A edge.
+        return (frame % 2 == 0) and (KEY_A + best[3]) or best[3]
+    end
+    return step
+end
+
+-- #1505: the Frost Wyrm (stage 4, pattern 3). Its 80px body is armour and
+-- lunges down to the row the hero stood on at the tell; only the jaws (the
+-- head's 32 columns) bite, so the pilot steps clear of them at the tell
+-- (and of the breath's fan),
+-- then shoots up from under the stuck head. It waits mid-room, swaying 8px
+-- every 32 frames off an icicle's mark, and shoots the throat while the
+-- wyrm inhales. In the whiteout only the eyes show: stand just south of
+-- where the body would surface round them and shoot up. Mirrors
+-- run_pyboy_checkpoints.wyrm_action. nil when the wyrm is not live.
+function wyrm_combat_keys(px, py, frame)
+    if WY_MODE == 0 or target_wyrm_live() == false then return nil end
+    local gx, gy, fire
+    if WY_IC_T ~= 0 and wyrm_on_mark(px + 8, py + 12) then
+        -- On a mark (from Act II in a row): the first step whose spot
+        -- 12 px on is clear of every mark.
+        if not wyrm_on_mark(px + 8, py + 24) then return KEY_DOWN end
+        if not wyrm_on_mark(px + 8, py) then return KEY_UP end
+        if not wyrm_on_mark(px + 20, py + 12) then return KEY_RIGHT end
+        if not wyrm_on_mark(px - 4, py + 12) then return KEY_LEFT end
+        return KEY_DOWN
+    end
+    if emu:read8(WY_SUNK) ~= 0 then
+        gx = emu:read8(WY_EYE_X) - 1
+        gy = emu:read8(WY_EYE_Y) + 16
+        fire = true
+    else
+        local bx, by = emu:read8(WY_TX) * 8, emu:read8(WY_TY) * 8
+        local m = emu:read8(WY_MODE)
+        -- Only the jaws bite (body px 24..56): step clear at the tell.
+        if m == 2 or m == 3 or m == 8 then
+            if px + 13 >= bx + 20 and px + 2 < bx + 60 then
+                return (px + 8 < bx + 40) and KEY_LEFT or KEY_RIGHT
+            end
+            return 0          -- clear of the jaws: hold until the lunge lands
+        end
+        gx = bx + 32
+        if emu:read8(WY_OPEN) ~= 0 or m == 6 then
+            gy, fire = by + 44, true
+        else
+            gy, fire = 72, false
+            gx = gx + ((math.floor(frame / 32) % 2 == 0) and -8 or 8)
+        end
+    end
+    if gy > QUINTRA_ARENA_H - 24 then gy = QUINTRA_ARENA_H - 24 end
+    if fire and math.abs(px - gx) <= 10 and py >= gy - 4 and frame % 2 == 0 then
+        return KEY_A + KEY_UP
+    end
+    if py < gy - 2 and can_step(px, py, KEY_DOWN) then return KEY_DOWN end
+    if py > gy + 6 and can_step(px, py, KEY_UP) then return KEY_UP end
+    if px < gx - 2 and can_step(px, py, KEY_RIGHT) then return KEY_RIGHT end
+    if px > gx + 2 and can_step(px, py, KEY_LEFT) then return KEY_LEFT end
+    return 0
+end
+
+function wyrm_on_mark(cx, cy)
+    for k = 0, 2 do
+        if emu:read8(WY_IC_T + k) ~= 0
+            and math.abs(cx - emu:read8(WY_IC_X + k)) < 12
+            and math.abs(cy - emu:read8(WY_IC_Y + k)) < 12 then
+            return true
+        end
+    end
+    return false
+end
+
+function target_wyrm_live()
+    return emu:read8(WY_DEAD) == 0
+end
+
 function quintra_giant_combat_keys(target, dx, dy, aim, held_style, frame, px, py)
+    if target.pattern == 3 then
+        local w = wyrm_combat_keys(px, py, frame)
+        if w then return w end
+    end
     local adx, ady = math.abs(dx), math.abs(dy)
     local reach = (adx > ady) and adx or ady
     local offaxis = (aim == KEY_UP or aim == KEY_DOWN) and adx or ady
@@ -5375,18 +5722,22 @@ function quintra_giant_combat_keys(target, dx, dy, aim, held_style, frame, px, p
             frame, CINDER_OPEN ~= 0 and emu:read8(CINDER_OPEN) or 255,
             px, py, target.x, target.y, target.hp, reach, offaxis))
     end
-    if target.pattern == 2 and CINDER_OPEN ~= 0
-        and emu:read8(CINDER_OPEN) == 0 then
+    if target.pattern == 2 and (CINDER_OPEN ~= 0 or KILN_ON ~= 0)
+        and not cinder_open() then
         -- The five Kilnbacks and Cinder Rex are furnace armor until their
         -- bright recovery vent opens. Preserve projectiles/MP and circle the
         -- formation at a real ranged buffer instead of attacking the hidden
         -- logical anchor or walking into a rendered body that cannot be hurt.
+        local round = kiln_round_step(px, py)
+        if round then return round end
         if reach < 72 and can_step(px, py, retreat) then return retreat end
         return giant_orbit_step(px, py, aim, retreat)
-    elseif target.pattern == 2 and CINDER_OPEN ~= 0 then
+    elseif target.pattern == 2 and (CINDER_OPEN ~= 0 or KILN_ON ~= 0) then
         -- The vent peels toward the champion for a short punish beat. Commit
         -- the actual held weapon to that moving anchor while it is targetable;
         -- generic orbit correction used to spend the whole window sidestepping.
+        local round = kiln_round_step(px, py)
+        if round then return round end
         if offaxis <= 6 and reach <= 112 then return KEY_A + aim end
         return KEY_A + target_step(px, py, target.x, target.y, aim, 10)
     elseif held_style == "lunge" and CLASS == 1 and reach < SAURAN_GIANT_ESCAPE_RANGE then
@@ -7251,7 +7602,8 @@ while frames < LIMIT do
         -- than four seconds, and then needs to resume its live orbit/pulse
         -- logic rather than be mistaken for an ordinary stuck caster.
         elseif target.kind == 1 and target.giant ~= 0 then
-            keys = quintra_giant_combat_keys(target, dx, dy, aim, held_style,
+            keys = hark_keys(target, px, py, frames)
+                or quintra_giant_combat_keys(target, dx, dy, aim, held_style,
                 frames, px, py)
         -- A no-damage stall recovery (flank_timer, below) runs an exact
         -- firing-lane search over the whole court, so the seam heuristic

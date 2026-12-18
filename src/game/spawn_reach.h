@@ -35,6 +35,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //   bytes   0..63   intro.c fade buffer (in_cur)
 //   bytes   0..63   also spawn_reachable_enemy's enemy origins, inside one
 //                   call after the flood (#1192)
+//   bytes   0..23   also a huge boss wreck's box row, tiles and attrs
+//                   (boss_wreck.c, #1443): written and read inside one
+//                   stamp or slump call, which never floods
 //   bytes  64..183  class select palette rows (cs_row_names, cs_row_stats)
 //   bytes 184..194  dungeon Compass view and scroll state (map_frame.h)
 //   byte   195      class select selected-name length (#282 freed its byte)
@@ -182,5 +185,6 @@ extern u16 reach_queue[];
 #define SCRATCH_GOLEM       ((u8 *)reach_queue + 646)
 #define SCRATCH_VIGNETTE    ((u8 *)reach_queue + 364)
 #define SCRATCH_RUSH_ESC    ((u8 *)reach_queue + 614)
+#define SCRATCH_WRECK_ROWS  ((u8 *)reach_queue)
 
 #endif

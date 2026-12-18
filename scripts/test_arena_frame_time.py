@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """#1075: the stage-4 Colossus arena's loop pass, in frames, does not regress.
 
+Since #1505 the stage-4 Colossus is the Frost Wyrm (pins re-measured on it,
+see HEROES); from KILL_PASS its head is held open so every hero's 1-HP kill
+lands.
+
 The arena loop takes more than one frame a pass, so #1050's line cap is
 skipped there (test_oam_post_defeat carves those passes out). This pins
 how long a pass takes, so a change that slows the arena fails here.
@@ -52,6 +56,10 @@ from test_boss_identity import ROM, PL, addr  # noqa: E402
 from quintra_pass_input import PassInput  # noqa: E402
 
 LBI = addr("_large_boss_index")
+# #1505: the stage-4 Colossus is the Frost Wyrm, whose head is shut but for
+# its punish windows; from KILL_PASS on it is held open so the 1-HP kill
+# lands for every hero (the fight phase is measured as played).
+WY_OPEN = addr("_wy_open")
 CURSOR = addr("_class_select_cursor")
 FIGHT_PASSES = 600
 KILL_PASS = 700
@@ -98,12 +106,24 @@ JOBS = int(os.environ.get("QUINTRA_ARENA_JOBS", "4"))
 # hit; the hero's step check probes tile cells): worst of phases Wolfkin
 # 1.127 -> 1.113 / 1.037 -> 1.033, Corvin 1.015 -> 1.012, Vespine 1.015 ->
 # 1.013, Sauran and Picsean unchanged.
+# #1505: the stage-4 Colossus is now the Frost Wyrm, a different fight in
+# the same arena, so the pins are re-measured on it (worst of PHASES, by the
+# rule above). Spider -> Wyrm, fight / post: Wolfkin 1.113 -> 1.318 / 1.033,
+# Sauran 1.027 -> 1.067 / 1.003, Corvin 1.012 -> 1.072 / 1.007, Picsean
+# 1.010 -> 1.073 / 1.007, Vespine 1.013 -> 1.208 / 0.997 -> 1.020. The
+# wyrm's own tick is ~4% of a frame (profile_calls boss 3; ~6% before its
+# per-frame `core - entities` division and `% 3` went); the rest of the
+# jump is the hero's blade and shots meeting an 80x48 armoured body far
+# more often than the blinking Spider's core (Wolfkin, Vespine most).
+# The #1505 balance pass (icicle rows, a busier fight) took Sauran's worst
+# 1.067 -> 1.082 (phase 4) on main f36e72857; Wolfkin 1.220, Corvin 1.062,
+# Picsean 1.067, Vespine 1.183 stay under their pins.
 HEROES = [
-    ("Wolfkin", 1.13, 1.05),
-    ("Sauran", 1.04, 1.01),
-    ("Corvin", 1.03, 1.02),
-    ("Picsean", 1.02, 1.02),
-    ("Vespine", 1.03, 1.01),
+    ("Wolfkin", 1.33, 1.05),
+    ("Sauran", 1.09, 1.01),
+    ("Corvin", 1.09, 1.02),
+    ("Picsean", 1.09, 1.02),
+    ("Vespine", 1.22, 1.03),
 ]
 
 
@@ -147,6 +167,8 @@ def measure(cid, phase=0):
             st["down"] = n
         if n >= KILL_PASS and mem[LBI] != 255 and mem[boss + 14] > 1:
             mem[boss + 14] = 1                 # the next hit kills it
+        if n >= KILL_PASS and mem[LBI] != 255:
+            mem[WY_OPEN] = 60                  # the wyrm's head held open
         st["frame_at"][n] = st["frame"]
 
     drive = PassInput(pb, ROM, on_pass)

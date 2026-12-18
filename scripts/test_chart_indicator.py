@@ -58,7 +58,9 @@ RS_QUEUED = (25, 30, 32, 34)
 FULL = (0xFF, 0xFF, 0xFF, 0x3F)
 OLD_RUN_SIZE = 93          # run_state before chart_flags
 RS_CHART_FLAGS = 93        # appended byte
-CURRENT_RUN_SIZE = 97
+CURRENT_RUN_SIZE = 98      # + village_dusk (#1535)
+PRE_DUSK_RUN_SIZE = 97
+RS_VILLAGE_DUSK = 97
 PLAYER_SIZE = 49
 SRAM_SIZE = 32 * 1024
 ROOM_W, ROOM_H = 20, 17
@@ -394,8 +396,20 @@ def suspend_flow(shots):
         assert_tag(pb, TAG_Y, PAL_ACTIVE, "resumed charted dungeon")
     finally:
         pb.stop(save=False)
+    # #1535: a 97-byte suspend (before the Duskwild byte) still resumes,
+    # keeps its Chart flag, and is rewritten in the current format.
+    pb = resume(PRE_DUSK_RUN_SIZE, 1)
+    try:
+        assert pb.memory[RS + RS_CHART_FLAGS] == 1
+        assert pb.memory[RS + RS_VILLAGE_DUSK] == 0, \
+            "a pre-Duskwild suspend loaded a Duskwild byte it never had"
+        size, data = saved_run(pb)
+        assert size == CURRENT_RUN_SIZE and data[RS_VILLAGE_DUSK] == 0, \
+            "the 97-byte suspend was not rewritten in the current format"
+    finally:
+        pb.stop(save=False)
     print("[chart-indicator] PASS 93-byte suspend loads without the flag; "
-          "current-size suspend keeps it")
+          "current-size suspend keeps it; a 97-byte one still resumes")
 
 
 def main():

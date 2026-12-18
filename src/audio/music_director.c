@@ -102,7 +102,13 @@ void music_adaptive_prepare_section(u8 base, u8 base_wave,
     music_power_tier = music_power_target;
     music_relic_tier = music_relic_target;
 
-    if (form < 2) {
+    if (boss) {
+        // #1430: a Colossus opens at full strength and only climbs: one
+        // step at the key lift (section 16), another at the peak (24). No
+        // soft intro, no dead bridge, nothing that sags mid-fight.
+        if (form >= 16 && volume < 0xF0) volume += 0x10;
+        if (form >= 24 && volume < 0xF0) volume += 0x10;
+    } else if (form < 2) {
         if (volume >= 0x30) volume -= 0x20;
     } else if (form == 12) {
         if (volume >= 0x40) volume -= 0x30;
@@ -119,7 +125,8 @@ void music_adaptive_prepare_section(u8 base, u8 base_wave,
     if (music_power_tier && volume < 0xF0) volume += 0x10;
     music_mix_lead_envelope = volume | (base & 0x0F);
 
-    if (form == 12) music_mix_wave_level = 0;
+    if (boss) music_mix_wave_level = form >= 16 ? 0x20 : base_wave;
+    else if (form == 12) music_mix_wave_level = 0;
     else if (music_context == MUSIC_CONTEXT_SANCTUARY
         || music_context == MUSIC_CONTEXT_MERCHANT) music_mix_wave_level = 0x60;
     else if (music_context == MUSIC_CONTEXT_MINIBOSS
@@ -155,6 +162,9 @@ void music_adaptive_prepare_section(u8 base, u8 base_wave,
         music_mix_harmony_envelope = music_relic_tier >= 2 ? 0x55 : 0x35;
     if (music_power_tier && music_mix_harmony_envelope < 0xE2)
         music_mix_harmony_envelope += 0x20;
-    if (form < 2) music_mix_harmony_envelope = 0x32;
+    if (boss) {
+        if (form >= 24) music_mix_harmony_envelope += 0x20;
+        else if (form >= 16) music_mix_harmony_envelope += 0x10;
+    } else if (form < 2) music_mix_harmony_envelope = 0x32;
     else if (form >= 28) music_mix_harmony_envelope += 0x20;
 }

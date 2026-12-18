@@ -73,7 +73,10 @@ static void load_palette_set(const u16 palettes[5][4], u8 dim) {
 }
 
 void riftwild_load_world_palettes(u8 dim) BANKED {
-    load_palette_set(run_state.world_mode && RUN_RIFTWILD_IS_HOLLOW()
+    // Duskwild (#1535) wears the Hollow's colours; the village keeps its
+    // authored per-slot backgrounds (load_palette_set's town path).
+    load_palette_set((run_state.world_mode && RUN_RIFTWILD_IS_HOLLOW())
+            || RUN_TOWN_DUSKWILD()
         ? hollow_palettes : waking_palettes, dim);
 }
 
@@ -162,8 +165,10 @@ static void restore_nearest_position(i16 old_x, i16 old_y) {
 u8 riftwild_shift_execute(u8 keys, u8 pressed) BANKED {
     i16 old_x, old_y;
     u8 camera_x, camera_y, scroll_x, scroll_y;
-    // Dens are caves under one reality; the Worldglass sleeps inside.
-    if (!run_state.world_mode || RUN_IN_RIFT_DEN()
+    u8 town = RUN_ROOM_IS_TOWN(run_state.room_counter);
+    // Dens are caves under one reality; the Worldglass sleeps inside. A
+    // village has a counterpart too (Duskwild, #1535), told to no one.
+    if ((!run_state.world_mode && !town) || RUN_IN_RIFT_DEN()
         || !(player.waygear_owned & WAYGEAR_BIT(WAYGEAR_WORLDGLASS))
         || !((keys & J_SELECT) && (keys & J_B))
         || !(pressed & (J_SELECT | J_B))) return 0;
@@ -177,7 +182,8 @@ u8 riftwild_shift_execute(u8 keys, u8 pressed) BANKED {
     animate_shear(1, scroll_x, scroll_y);
 
     lcd_veil_up();   // black LCD-on rebuild, not white (#1029)
-    run_state.riftwild_shadow ^= RIFT_SHADOW_HOLLOW_BIT;
+    if (town) run_state.village_dusk ^= VILLAGE_DUSK_ACTIVE;
+    else run_state.riftwild_shadow ^= RIFT_SHADOW_HOLLOW_BIT;
     // Keep same cell/direction, but rebuild every terrain, encounter, and
     // reward fixture from the counterpart's deterministic contract.
     procgen_generate_current_room();
@@ -192,7 +198,10 @@ u8 riftwild_shift_execute(u8 keys, u8 pressed) BANKED {
     hud_redraw_all();
     entity_draw_all();
     status_player_refresh_visual();
-    if (RUN_RIFTWILD_IS_HOLLOW()) music_play_hollow_riftwild();
+    if (town) {
+        if (RUN_TOWN_DUSKWILD()) music_play_hollow_riftwild();
+        else music_play_village();
+    } else if (RUN_RIFTWILD_IS_HOLLOW()) music_play_hollow_riftwild();
     else music_play_riftwild();
     SHOW_BKG;
     lcd_veil_down_sprites();
@@ -262,21 +271,26 @@ void riftwild_harden_enemy(u8 idx, u8 spawn_ordinal) BANKED {
     if (spawn_ordinal & 1) entities[idx].palette = 0x06;
 }
 
+// claim_bit 0 is Duskwild's relic (#1535), claimed in village_dusk so the
+// Riftwild's regional relic bits stay untouched.
 u8 riftwild_claim_hollow_relic(u8 item_id, u8 claim_bit) BANKED {
     u8 i;
     u8 free = 0xFF;
-    if (run_state.riftwild_shadow & claim_bit) return 0;
+    u8 *claims = claim_bit ? &run_state.riftwild_shadow
+        : &run_state.village_dusk;
+    if (!claim_bit) claim_bit = VILLAGE_DUSK_RELIC;
+    if (*claims & claim_bit) return 0;
     for (i = 0; i < INVENTORY_SLOTS; ++i) {
         if (player.inventory[i] == item_id
             && item_id != ITEM_ID_MIRROR_SHARD) {
-            run_state.riftwild_shadow |= claim_bit;
+            *claims |= claim_bit;
             return 1;
         }
         if (free == 0xFF && player.inventory[i] == 0xFF) free = i;
     }
     if (free == 0xFF) return 0;
     player.inventory[free] = item_id;
-    run_state.riftwild_shadow |= claim_bit;
+    *claims |= claim_bit;
     projectile_sync_player_relics();
     room_refresh_player_appearance(1);
     return 1;

@@ -28,18 +28,21 @@
 #include "render/large_boss.h"
 #include "content.h"
 #include "game/boss_rush.h"
+#include "game/town_layout.h"
 #include "game/stat_curve.h"
 #include "game/enemy_curve.h"
 #include "game/golem_huge.h"
 #include "game/harkstone.h"
+#include "game/frost_wyrm.h"
 #include "game/hydra_huge.h"
 
 // #579/#661: the first three Colossi keep this percent of their HP (Normal
 // and Easy); the average-tier pilot could not win them.
 // #202: stages 4-9 joined the table; 100 keeps that Colossus's full HP.
-// #1094: stage 3 keeps 24 (was 27: 64 -> 57 HP). With the Rex's wider
-// window this takes average-tier Normal timeouts under 10%; neither change
-// alone does.
+// #1094: stage 3 kept 24 (57 HP) for Cinder Rex. #1480: the Kiln King keeps
+// 66 (158 HP): its door and backdraft windows are wider than Rex's vents,
+// with the 50% hit share (fight_relief.c) average-tier wins were 6/100 and a
+// winning attempt ran 2-4 minutes through all four acts.
 #define COLOSSUS_HP_STAGES 9
 // #1369 (Normal, average tier, balance_arena 16 seeds a hero): the stage-7
 // Sun Golem keeps its full 230 HP (was 40%: 92 HP fell in ~1,000 frames
@@ -48,8 +51,11 @@
 // below, so Easy stays the easier mode and its contracts keep their fights;
 // Boss Rush keeps them too (its own shares, #840, were tuned on 92 and 44).
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 36, 24,  75, 45, 40,  100, 45, 25 };   // #1467: Briar Crown 36
+    40, 42, 66,  75, 45, 40,  100, 45, 25 };   // #1481 Briar Crown 42 (100 HP), #1480 Kiln King 66
 #define EASY_SUN_GOLEM_HP_PCT 40
+// #1481: Normal Briar went 36 -> 42 when every hero's element began to creep
+// the hedge; Easy keeps #1467's 36 (86 HP), so Easy gets no harder.
+#define EASY_BRIAR_HP_PCT 36
 #define EASY_VOID_LORD_HP_PCT 20
 
 u8 procgen_current_room_is_boss;
@@ -1061,67 +1067,9 @@ void procgen_generate_room_body(void) BANKED {
         room_reopen_dungeon_court_seams(seed);
     }
 
-    // Three-screen village: arrival square branches west to the elder/forge
-    // quarter and east to the market; only its north gate continues the run.
-    if (is_town) {
-        u8 x, y;
-        for (y = 0; y < ROOM_H; ++y)
-            for (x = 0; x < ROOM_W; ++x)
-                room_tilemap[y][x] = (y == 0 || y == ROOM_H - 1
-                    || x == 0 || x == ROOM_W - 1) ? BGT_FENCE : BGT_GRASS;
-        // Close the generic four exits, then expose only authored town edges.
-        if (run_state.world_return_screen == TOWN_ARRIVAL) {
-            room_tilemap[0][9] = room_tilemap[0][10] = BGT_DOOR;
-            room_tilemap[8][0] = room_tilemap[9][0] = BGT_DOOR;
-            room_tilemap[8][ROOM_W - 1] = room_tilemap[9][ROOM_W - 1] = BGT_DOOR;
-            // Fountain and processional road make arrival unmistakably civic.
-            for (y = 1; y < ROOM_H - 1; ++y)
-                room_tilemap[y][9] = room_tilemap[y][10] = BGT_PATH;
-            for (x = 1; x < ROOM_W - 1; ++x)
-                room_tilemap[8][x] = room_tilemap[9][x] = BGT_PATH;
-            room_tilemap[7][8] = room_tilemap[7][11] = BGT_CRYSTAL;
-            room_tilemap[10][8] = room_tilemap[10][11] = BGT_CRYSTAL;
-            // The square needs readable civic architecture, not only a
-            // grass-and-NPC clearing. These two small rooflines frame the
-            // fountain without blocking the north/market/forge routes; their
-            // doorstep paths make the arrival screen unmistakably a village.
-            for (x = 2; x <= 5; ++x) {
-                room_tilemap[3][x] = BGT_ROOF;
-                room_tilemap[4][x] = BGT_ROOF;
-            }
-            room_tilemap[5][3] = room_tilemap[5][4] = BGT_DOOR;
-            room_tilemap[6][3] = room_tilemap[6][4] = BGT_PATH;
-            for (x = 14; x <= 17; ++x) {
-                room_tilemap[12][x] = BGT_ROOF;
-                room_tilemap[13][x] = BGT_ROOF;
-            }
-            room_tilemap[14][15] = room_tilemap[14][16] = BGT_DOOR;
-            room_tilemap[11][15] = room_tilemap[11][16] = BGT_PATH;
-            room_tilemap[3][16] = BGT_TREE;
-            room_tilemap[13][3] = BGT_TREE;
-        } else if (run_state.world_return_screen == TOWN_MARKET) {
-            room_tilemap[8][0] = room_tilemap[9][0] = BGT_DOOR;
-            // Two roofed stall rows around an open shopping lane.
-            for (x = 3; x <= 16; ++x) {
-                if (x == 6 || x == 10 || x == 14) continue;
-                room_tilemap[4][x] = BGT_ROOF;
-                room_tilemap[12][x] = BGT_ROOF;
-            }
-            for (x = 1; x <= 10; ++x)
-                room_tilemap[8][x] = room_tilemap[9][x] = BGT_PATH;
-        } else {
-            room_tilemap[8][ROOM_W - 1] = room_tilemap[9][ROOM_W - 1] = BGT_DOOR;
-            // Forge and apothecary houses face a small shared courtyard.
-            for (x = 2; x <= 7; ++x) {
-                room_tilemap[3][x] = room_tilemap[4][x] = BGT_ROOF;
-                room_tilemap[11][x + 10] = room_tilemap[12][x + 10] = BGT_ROOF;
-            }
-            room_tilemap[5][4] = room_tilemap[5][5] = BGT_DOOR;
-            room_tilemap[10][14] = room_tilemap[10][15] = BGT_DOOR;
-            for (x = 9; x < ROOM_W - 1; ++x)
-                room_tilemap[8][x] = room_tilemap[9][x] = BGT_PATH;
-        }
-    }
+    // #1533: the village is a 3x3 grid of screens, painted from bank-52
+    // tables (town_layout.c); only the arrival's north gate leaves it.
+    if (is_town) town_paint_terrain();
 
     // Clear entities and place the player before spawn-avoidance checks.
     entity_init_room();
@@ -1308,7 +1256,10 @@ void procgen_generate_room_body(void) BANKED {
             && procgen_current_room_is_large), room_was_visited);
 
         if (is_town) {
-            if (run_state.world_return_screen == TOWN_ARRIVAL) {
+            if (RUN_TOWN_DUSKWILD()) {
+                // #1535: Duskwild is empty but for its hidden reward.
+                town_spawn_duskwild();
+            } else if (run_state.world_return_screen == TOWN_ARRIVAL) {
                 pickup_spawn_villager(FIX8(80), FIX8(64));
                 pickup_spawn_cartographer(FIX8(48), FIX8(64));
                 // A one-dungeon full chart is a tactical alternative to
@@ -1349,6 +1300,8 @@ void procgen_generate_room_body(void) BANKED {
                     spawn_shop_ware(144, 72, WARE_SURGE, 20);
                     paint_shop_price(16, 20);
                 }
+            } else if (run_state.world_return_screen != TOWN_QUARTER) {
+                town_spawn_folk();     // #1533: the new streets
             } else {
                 pickup_spawn_smith(FIX8(40), FIX8(48));
                 pickup_spawn_apothecary(FIX8(120), FIX8(96));
@@ -1504,7 +1457,8 @@ void procgen_generate_room_body(void) BANKED {
                             + stage_boss_hp[pow]);
                     if (entities[idx].hp > hp_cap) entities[idx].hp = hp_cap;
                     // #579/#661/#202: each Colossus keeps its stage's share
-                    // of that HP (stages 1-3: 220/240/240 -> 88/76/57;
+                    // of that HP (stages 1-3: 220/240/240 -> 88/100/158,
+                    // the Briar 86 on Easy;
                     // 7-9 on Normal: 230/150/220 -> 230/67/55, #1369), on
                     // Easy too so Easy stays the easier mode. Post-win
                     // descent stages (>= 9) keep the full cap.
@@ -1513,7 +1467,8 @@ void procgen_generate_room_body(void) BANKED {
                         // #1369: Normal campaign only. Easy and Boss Rush
                         // (whose shares were tuned on 92/44) keep the old.
                         if (RUN_IS_EASY() || rush_active) {
-                            if (stage == 6) pct = EASY_SUN_GOLEM_HP_PCT;
+                            if (stage == 1) pct = EASY_BRIAR_HP_PCT;
+                            else if (stage == 6) pct = EASY_SUN_GOLEM_HP_PCT;
                             else if (stage == 8) pct = EASY_VOID_LORD_HP_PCT;
                         }
                         entities[idx].hp = (u8)((u16)entities[idx].hp
@@ -1523,8 +1478,9 @@ void procgen_generate_room_body(void) BANKED {
                         entities[idx].hp = rush_colossus_hp(stage, entities[idx].hp);
                     entities[idx].damage = (u8)(entities[idx].damage
                         + stage_boss_dmg[pow]);
-                    // After HP: Harkstone scales its share (#1445).
-                    if (skin == 0) harkstone_spawn(&entities[idx]);
+                    // After HP: Harkstone (#1445) and the Frost Wyrm
+                    // (#1505) scale their shares; one call, bank 4 is full.
+                    colossus_body_spawn(&entities[idx]);
                 }
             }
         } else if (is_miniboss) {

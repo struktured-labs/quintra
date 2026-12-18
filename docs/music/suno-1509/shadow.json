@@ -1,0 +1,24 @@
+{
+ "source": "boss6_shadow_reaper.wav (Suno v6.1). The take is in C# harmonic minor at 150.0 bpm, not the prompt's D at 172; onset-coherence grid, bar phase from the bass. Moved up a semitone, degree for degree, into D harmonic minor. Its recurring phrase (bars 14-17, 9-10 returns) is a D-F-A arpeggio without the cell's C#, and shares 41% of its trigrams with Crystal Colossus's new D-A-F hook (the contract's unrelated-track check), so the hook stays round 2's (design call). Development: bars 54-57, its harmonic-minor climax (C#6, Bb5).",
+ "edits": "A-D and bass: round 2. E-H: Suno, as transcribed and mapped.",
+ "bars": [
+  "D5 . D5 F5 A5 - C#6 D6 . A5 F5 . E5 F5 D5 .",
+  "A#5 . A#5 A5 G5 - F5 E5 . C#6 D6 . E6 D6 C#6 .",
+  "D5 . D5 F5 A5 - C#6 D6 . E6 - D6 C#6 A#5 A5 .",
+  "G5 F5 E5 F5 G5 A5 A#5 C#6 D6 - A#5 A5 G5 E5 D5 .",
+  "C#6 . D6 - A5 - A5 D6 A5 - G5 - G5 F5 A#5 -",
+  "A#5 - D6 - A5 - A5 D6 A5 . E5 G5 C#6 - G5 -",
+  "E6 A5 - D6 - D6 - D6 D5 F5 D6 F5 A5 A5 . D6",
+  "A5 A5 D6 A5 D5 F5 - D6 D5 F5 E5 A#5 C#6 E6 G5 C#6"
+ ],
+ "bass": [
+  "D3 D3 A3 A3",
+  "A#3 A#3 G3 A3",
+  "D3 D3 F3 A3",
+  "G3 G3 A3 D3",
+  "D3 D3 A3 A3",
+  "A3 D3 D3 D3",
+  "G3 G3 G3 G3",
+  "G3 D3 D3 D3"
+ ]
+}

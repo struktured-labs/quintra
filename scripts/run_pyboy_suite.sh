@@ -47,8 +47,9 @@ run_one() {
     # mGBA balance-bot contracts (#603) take the ROM as their argument.
     *.sh) timeout "$TIMEOUT" bash "$script" rom/working/quintra.gbc \
             >"$OUT/$name.log" 2>&1 ;;
+    # lupa: the balance-bot unit tests load quintra_balance_bot.lua (#1442).
     *) timeout "$TIMEOUT" uv run --quiet --with "$PYBOY_SPEC" --with pillow \
-         --with numpy python "$script" >"$OUT/$name.log" 2>&1 ;;
+         --with numpy --with lupa python "$script" >"$OUT/$name.log" 2>&1 ;;
   esac
   rc=$?
   printf '%s %d %d\n' "$name" "$rc" "$((SECONDS - start))" >>"$OUT/results.txt"

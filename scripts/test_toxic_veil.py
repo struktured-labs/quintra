@@ -49,16 +49,17 @@ WORLD_MODE = RUN_STATE + 17   # quintra_pyboy_env reads world_mode here
 
 
 ENTRIES = ((4, "Toxic Mire"), (7, "Bloodmoon"))   # Riftwild after stage N
-# The pilot only has to get the hero to the gate; the black frames at the flip
-# are what is judged. Its Riftwild route is chaotic in frame phase: a one-frame
-# lag shift from an unrelated code-layout change killed Wolfkin on the way
-# (#1130, phase 0 only; phases 1-5 reached the gate). So each run tries these
-# start phases in turn and judges the first that reaches a dungeon.
-START_PHASES = (0, 1, 2, 3)
 
 
-def play(hero: str, stage: int = 4, phase: int = 0) -> tuple[list, int | None]:
-    """Run the Riftwild task; return per-frame (black, lcd_off) and the flip frame."""
+PHASES = 4             # start delays tried when the pilot dies before the gate
+
+
+def play(hero: str, stage: int = 4, delay: int = 0) -> tuple[list, int | None]:
+    """Run the Riftwild task; return per-frame (black, lcd_off) and the flip
+    frame. delay ticks that many frames after the state loads, before the
+    pilot starts: the walk to the gate is lag-phase fragile (#1544: Toxic
+    Mire corvin died on the way at delay 0 and reached the gate at 1-3,
+    with main also landing between frames 1654 and 2511 across delays)."""
     from pyboy import PyBoy
     frames: list[tuple[bool, bool]] = []
     flip: list[int] = []
@@ -84,13 +85,21 @@ def play(hero: str, stage: int = 4, phase: int = 0) -> tuple[list, int | None]:
     task = dict(rom=str(ROOT / "rom/working/quintra.gbc"),
                 state=str(STATES / f"quintra-riftwild-after-stage-{stage:02d}-{hero}.pyboy"),
                 kind="riftwild", name=f"toxic-veil-{stage}-{hero}", run_seed=None,
-                frames=FRAMES, shot_every=FRAMES, out=str(ROOT / "tmp/toxic-veil"),
-                phase_ticks=phase)
+                frames=FRAMES, shot_every=FRAMES, out=str(ROOT / "tmp/toxic-veil"))
+    load = PyBoy.load_state
+
+    def delayed(pb, f):
+        r = load(pb, f)
+        for _ in range(delay):
+            tick(pb)
+        return r
     PyBoy.tick = watched
+    PyBoy.load_state = delayed
     try:
         qa_sweep.run_task(task)
     finally:
         PyBoy.tick = tick
+        PyBoy.load_state = load
     return frames, (flip[0] if flip else None)
 
 
@@ -108,16 +117,20 @@ def runs(window: list[tuple[bool, bool]]) -> list[tuple[int, int]]:
 def main() -> int:
     failures = []
     for (stage, dungeon), hero in [(e, h) for e in ENTRIES for h in HEROES]:
-        for phase in START_PHASES:
-            frames, flip = play(hero, stage, phase)
+        # The contract is the entry's black frames, not the pilot's walk: if
+        # it dies before the gate, retry one frame later (unmeasured delay
+        # frames are not in the window).
+        for delay in range(PHASES):
+            frames, flip = play(hero, stage, delay)
             if flip is not None:
                 break
-            print(f"{dungeon} {hero}: phase {phase} never left the Riftwild; next phase")
         hero = f"{dungeon} {hero}"
         if flip is None:
-            failures.append(f"{hero}: no start phase in {START_PHASES} left the"
-                            " Riftwild for a dungeon")
+            failures.append(f"{hero}: the run never left the Riftwild for a dungeon "
+                            f"at any of {PHASES} start phases")
             continue
+        if delay:
+            print(f"{hero}: the pilot reached the gate with a {delay}-frame start delay")
         lo = max(0, flip - WINDOW_BEFORE)
         window = frames[lo:flip + WINDOW_AFTER]
         black = sum(1 for b, _ in window if b)

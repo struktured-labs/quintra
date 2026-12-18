@@ -1,0 +1,25 @@
+{
+ "source": "boss3_kilnback.wav (Suno v6.1). The take is in D#m at 153.18 bpm, not the prompt's A Phrygian at 168; onset-coherence grid, bar phase from the bass. Mapped degree for degree into A Phrygian (its 2nd becomes the Bb sting). The take is 32 bars and its best phrase recurs twice, so the hook stays round 2's anvil figure (design call).",
+ "edits": "A-D and bass: round 2. E-F: the take's melodic phrase (bars 3-4). G: its hammered-A build (bar 30). H: its closing climax bar (bar 31). Suno's bars 28-30 are three bars of hammered A; one is kept.",
+ "lore": "the forge's A-E hammer on the anvil, and its Phrygian B-flat sting",
+ "bars": [
+  "A5 A5 E5 . A5 A5 F5 . A5 A5 A#5 - A5 - E5 .",
+  "C6 C6 G5 . C6 C6 A5 . C6 C6 D6 - C6 - A#5 .",
+  "A5 A5 E5 . A5 A5 F5 . E6 - D6 C6 A#5 - A5 .",
+  "E6 A5 D6 A5 C6 A5 A#5 A5 G5 E5 F5 D5 E5 - - .",
+  "E5 E6 E5 - . F5 - . G5 - - G5 . . G5 G5",
+  "D6 - E6 - . A5 - - A5 - E5 A5 E5 - E6 .",
+  "A5 A5 A5 - A5 A5 A5 - A5 A5 A5 A5 A5 A5 E5 A5",
+  "A5 F5 - - - A5 F5 - - D5 G5 - - D6 G5 -"
+ ],
+ "bass": [
+  "A3 A3 A#3 A3",
+  "C3 C3 G3 G3",
+  "A3 A3 G3 F3",
+  "G3 F3 E3 E3",
+  "A3 F3 G3 D3",
+  "G3 A3 A3 A3",
+  "A3 A3 A3 A3",
+  "A3 F3 F3 G3"
+ ]
+}
