@@ -347,6 +347,47 @@ static void play_percussion(u8 boss) {
     if (dense && !(crash && row < 4)) drum_hit(DR_HAT_GHOST);
 }
 
+// #1501: the home cues (title, game over, victory and the ending/credits
+// behind it) have no form, so play_percussion never runs for them. Each
+// gets a two-bar part of its own, one piece a sixteenth (32 rows, the cue's
+// whole loop); HD_REST is silence. Title and game over play soft (5/8
+// volume, under the melody); victory is a full-volume march.
+#define HD_REST 0xFF
+static const u8 home_drums[3][32] = {
+    // Title: a slow half-time pulse, deep kick, dark backbeat on 3, hats on
+    // the quarters, a tom pickup into the loop.
+    { DR_KICK_DEEP, HD_REST, HD_REST, HD_REST, DR_HAT, HD_REST, HD_REST, HD_REST,
+      DR_SNARE_DARK, HD_REST, DR_HAT_GHOST, HD_REST, DR_HAT, HD_REST, HD_REST, HD_REST,
+      DR_KICK_DEEP, HD_REST, HD_REST, HD_REST, DR_HAT, HD_REST, DR_KICK_DEEP, HD_REST,
+      DR_SNARE_DARK, HD_REST, DR_HAT_GHOST, HD_REST, DR_TOM_MID, HD_REST, DR_TOM_LO, HD_REST },
+    // Game over: a boom on each bar line and a low tom answer; nothing
+    // bright.
+    { DR_KICK_BOOM, HD_REST, HD_REST, HD_REST, HD_REST, HD_REST, HD_REST, HD_REST,
+      HD_REST, HD_REST, HD_REST, HD_REST, DR_TOM_LO, HD_REST, HD_REST, HD_REST,
+      DR_KICK_BOOM, HD_REST, HD_REST, HD_REST, HD_REST, HD_REST, HD_REST, HD_REST,
+      DR_TOM_MID, HD_REST, HD_REST, HD_REST, DR_TOM_LO, HD_REST, HD_REST, HD_REST },
+    // Victory: a crash, a march snare with ghost drags, kicks on the
+    // beats; the final C chords are stabbed (crash, two cracks, a boom)
+    // and toms roll back into the loop.
+    { DR_CRASH, HD_REST, HD_REST, HD_REST, DR_SNARE_CRISP, HD_REST, DR_SNARE_GHOST, HD_REST,
+      DR_KICK_PUNCH, HD_REST, DR_KICK_PUNCH, HD_REST, DR_SNARE_CRISP, HD_REST, DR_SNARE_GHOST, DR_SNARE_GHOST,
+      DR_KICK_PUNCH, HD_REST, DR_HAT, HD_REST, DR_SNARE_CRISP, HD_REST, DR_KICK_PUNCH, HD_REST,
+      DR_CRASH, DR_SNARE_CRISP, DR_SNARE_CRISP, HD_REST, DR_KICK_BOOM, HD_REST, DR_TOM_MID, DR_TOM_LO },
+};
+
+void music_fx_home_drums(void) BANKED {
+    u8 cue, piece;
+    if (music_track_id == MUSIC_TITLE) cue = 0;
+    else if (music_track_id == MUSIC_GAMEOVER) cue = 1;
+    else if (music_track_id == MUSIC_VICTORY) cue = 2;
+    else return;
+    if (!sfx_music_ch4_clear()) return;
+    piece = home_drums[cue][music_row & 31];
+    if (piece == HD_REST) return;
+    drum_soft = (cue == 2) ? 0 : DRUM_SOFT;
+    drum_hit(piece);
+}
+
 void music_fx_voices(u8 lead, u8 boss) BANKED {
     play_harmony(lead);
     play_percussion(boss);

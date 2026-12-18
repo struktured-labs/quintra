@@ -69,7 +69,20 @@
 #define BURN_STEP    8              // ticks per segment toward the crown
 #define BLOOM_BURN   40
 #define BURN_COOL    120            // after a burn arrives
+// #1481: each element's creep opens the crown for its own length (Easy
+// 1.5x, capped at 255): ice 120, poison 170 (a prune's), shadow 220.
+#define BLOOM_ICE    140
+#define BLOOM_POISON 200
+#define BLOOM_SHADOW 240
 #define ELEM_FIRE    0x01
+// #1481: the elements whose hit lights a creep. Every hero's primary carries
+// its class element (room.c), and fire alone lit one: 43 of Wolfkin's 70
+// openings in 6 fights were burns, while the shooters (ice, shadow, poison)
+// had only pruning. Now each element's front creeps the same way; only fire
+// burns the crown on arrival.
+#ifndef BRIAR_CREEP_ELEMS
+#define BRIAR_CREEP_ELEMS 0x1B      // fire 1, ice 2, shadow 8, poison 16 (not lightning 4)
+#endif
 
 u8 br_bloom;
 u8 br_bud_seg[BR_BUDS];
@@ -97,7 +110,7 @@ static u8 spin, spin_r;
 static u8 bloom_len(u8 t);
 static u8 br_ready;
 u8 br_burn_seg;                     // the burn front's segment, 0 none
-static u8 burn_t, burn_from, burn_cool;
+static u8 burn_t, burn_from, burn_cool, burn_fire, burn_pal, burn_bloom;
 u8 br_dead;
 static u8 dead_room, wreck_tx, wreck_ty;
 static u8 wreck_cells[68];
@@ -366,12 +379,18 @@ static void pollen_tick(void) {
 
 u8 briar_burn_shot(u8 tx, u8 ty, u8 element) BANKED {
     u8 i, lim;
-    if (!(element & ELEM_FIRE) || br_burn_seg || burn_cool) return 0;
+    if (!(element & BRIAR_CREEP_ELEMS) || br_burn_seg || burn_cool) return 0;
     lim = serpent_tail_visible;
     if (br_wither < lim) lim = br_wither;
     for (i = 1; i < lim && i < SERPENT_TAIL_POINTS; ++i) {
         if ((u8)(serpent_tail_x[i] >> 3) != tx || (u8)(serpent_tail_y[i] >> 3) != ty) continue;
         br_burn_seg = burn_from = i;
+        burn_fire = element & ELEM_FIRE;
+        // The front glows in its element's OBJ palette (magic.c's): fire 4,
+        // shadow and ice 1, poison 7.
+        burn_pal = burn_fire ? 4 : (element & 0x10) ? 7 : 1;
+        burn_bloom = burn_fire ? BLOOM_BURN : (element & 0x10) ? BLOOM_POISON
+            : (element & 0x08) ? BLOOM_SHADOW : BLOOM_ICE;
         burn_t = BURN_STEP;
         sfx_play(SFX_TICK);
         return 1;
@@ -387,7 +406,7 @@ static void burn_tick(entity_t *e) {
     // The hedge withered under the front: it goes out.
     if (seg >= br_wither || seg >= serpent_tail_visible) { br_burn_seg = 0; return; }
     if (!(burn_t & 3))
-        fx_spawn(SPR_FX_MUZZLE, 4, (i16)serpent_tail_x[seg] - 4,
+        fx_spawn(SPR_FX_MUZZLE, burn_pal, (i16)serpent_tail_x[seg] - 4,
             (i16)serpent_tail_y[seg] - 6, 6);
     if (--burn_t) return;
     burn_t = BURN_STEP;
@@ -395,9 +414,12 @@ static void burn_tick(entity_t *e) {
     // At the crown: it blooms, catches the burn, and the burnt hedge dies.
     br_burn_seg = 0;
     burn_cool = BURN_COOL;
-    if (br_bloom < bloom_len(BLOOM_BURN)) br_bloom = bloom_len(BLOOM_BURN);
+    {
+        u8 len = bloom_len(burn_bloom);
+        if (br_bloom < len) br_bloom = len;
+    }
     wither_from(burn_from);
-    status_enemy_apply((u8)(e - entities), QSTATUS_BURN, 0);
+    if (burn_fire) status_enemy_apply((u8)(e - entities), QSTATUS_BURN, 0);
     e->ai_data[7] = 12;
     sfx_play(SFX_WEAK);
 }
@@ -462,7 +484,8 @@ static u8 tell_len(void) {
 
 // Easy blooms last half as long again (§10).
 static u8 bloom_len(u8 t) {
-    return RUN_IS_EASY() ? (u8)(t + (t >> 1)) : t;
+    u16 v = RUN_IS_EASY() ? (u16)t + (t >> 1) : t;
+    return v > 255 ? 255 : (u8)v;
 }
 
 static void lunge_start(entity_t *e) {

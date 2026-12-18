@@ -42,6 +42,7 @@ scripts/test_boss_phases.py
 scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
+scripts/test_briar_reach.py
 scripts/test_caster_fx_art.py
 scripts/test_foyer_warp_traps.py
 scripts/test_heart_sources.py
@@ -294,6 +295,7 @@ scripts/test_stage8_sigil_path.py
 scripts/test_stage_archetypes.py
 scripts/test_stage_entry_pacing.py
 scripts/test_stage_events.py
+scripts/test_fading_floor_monster.py
 scripts/test_stage_perks.py
 scripts/test_stage_perks_slice2.py
 scripts/test_stage_perks_slice3.py
@@ -403,3 +405,19 @@ scripts/test_hexa_brood_art.py
 scripts/test_colossus_flag.py
 scripts/test_actor_window.py
 scripts/test_oam_cap_will_over_body.py
+# `make verify` contracts that had no CI step (#1442). The balance-bot unit
+# tests need lupa, which scripts/run_pyboy_suite.sh now provides.
+scripts/test_bot_glitch_avoid.py
+scripts/test_bot_harkstone_windows.py
+scripts/test_bot_lane_clear.py
+scripts/test_bot_lattice_avoid.py
+scripts/test_bot_quantum_route.py
+scripts/test_bot_seam_goal.py
+scripts/test_enemy_coverage_config.sh
+scripts/test_ford_room.py
+scripts/test_oam_line_cap_fx.py
+scripts/test_pilot_spike_cost.py
+scripts/test_qa_sweep_law_wall.py
+scripts/test_qa_sweep_no_progress.py
+scripts/test_qa_sweep_seeds.py
+scripts/test_verify_in_ci.py

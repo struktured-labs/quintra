@@ -65,17 +65,9 @@ u8 trap_floor_row_built[TRAP_FLOOR_ROWS];
 u8 trap_floor_bits_live;
 
 static const u8 bit8[8] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
-// floor_lo[k]: bits 0..k-1.
-static const u32 floor_lo[33] = {
-    0x00000000UL, 0x00000001UL, 0x00000003UL, 0x00000007UL,
-    0x0000000FUL, 0x0000001FUL, 0x0000003FUL, 0x0000007FUL,
-    0x000000FFUL, 0x000001FFUL, 0x000003FFUL, 0x000007FFUL,
-    0x00000FFFUL, 0x00001FFFUL, 0x00003FFFUL, 0x00007FFFUL,
-    0x0000FFFFUL, 0x0001FFFFUL, 0x0003FFFFUL, 0x0007FFFFUL,
-    0x000FFFFFUL, 0x001FFFFFUL, 0x003FFFFFUL, 0x007FFFFFUL,
-    0x00FFFFFFUL, 0x01FFFFFFUL, 0x03FFFFFFUL, 0x07FFFFFFUL,
-    0x0FFFFFFFUL, 0x1FFFFFFFUL, 0x3FFFFFFFUL, 0x7FFFFFFFUL,
-    0xFFFFFFFFUL
+// bits_from[k]: bits k..7 of a map byte (k = 8: none).
+static const u8 bits_from[9] = {
+    0xFF, 0xFE, 0xFC, 0xF8, 0xF0, 0xE0, 0xC0, 0x80, 0x00
 };
 
 static void floor_bit_put(u8 x, u8 y, u8 tile) {
@@ -93,10 +85,20 @@ static u8 floor_bit(u8 x, u8 y) {
 // Every tile of x0..x1, y0..y1 is plain floor off the Law cells. The box
 // must lie in the room (x1 < 32, y1 < TRAP_FLOOR_ROWS).
 static u8 floor_box_ok(u8 x0, u8 y0, u8 x1, u8 y1) {
-    u32 mask = floor_lo[(u8)(x1 + 1)] & ~floor_lo[x0];
+    // A byte at a time (#1490): masks for the first and last byte, 0xFF
+    // between. The u32 mask and compare cost ~25 frames of a Toxic Mire
+    // court's presses, sentries and sweep.
+    u8 b0 = (u8)(x0 >> 3), b1 = (u8)(x1 >> 3), b;
+    u8 m0 = bits_from[x0 & 7], m1 = (u8)~bits_from[(u8)((x1 & 7) + 1)];
+    if (b0 == b1) m0 &= m1;
     for (; y0 <= y1; ++y0) {
+        const u8 *row = trap_floor_bits[y0];
         if (!trap_floor_row_built[y0]) trap_floor_row(y0);
-        if ((*(const u32 *)trap_floor_bits[y0] & mask) != mask) return 0;
+        if ((u8)(row[b0] & m0) != m0) return 0;
+        if (b0 == b1) continue;
+        for (b = (u8)(b0 + 1); b < b1; ++b)
+            if (row[b] != 0xFF) return 0;
+        if ((u8)(row[b1] & m1) != m1) return 0;
     }
     return 1;
 }
@@ -124,13 +126,15 @@ static u8 fb_byte(const u8 *t) {
 }
 
 // One row, the first time a placer tests it: a placer that tries few
-// sites reads few rows.
+// sites reads few rows. The room's own size, not TRAP_S's copy: the sweep
+// (tf_find_sweep) reads rows in rooms trap_prepare_room left early.
 void trap_floor_row(u8 y) BANKED {
-    u8 w = world_w > 32 ? 32 : world_w;
+    u8 ww = (u8)(room_world_width >> 3);
+    u8 w = ww > 32 ? 32 : ww;
     u8 row[32];
     u8 *out = trap_floor_bits[y];
     trap_floor_row_built[y] = 1;
-    if (y >= world_h) {
+    if (y >= (u8)(room_world_height >> 3)) {
         out[0] = out[1] = out[2] = out[3] = 0;
         return;
     }
@@ -149,16 +153,29 @@ void trap_floor_row(u8 y) BANKED {
     out[3] = fb_byte(row + 24);
     // law_cell: rows 3-7 from column 19, columns 24-28 from row 22.
     if (procgen_current_room_is_large) {
-        if (y >= 3 && y <= 7)
-            *(u32 *)out &= floor_lo[19];
-        else if (y >= 22)
-            *(u32 *)out &= ~(floor_lo[29] & ~floor_lo[24]);
+        if (y >= 3 && y <= 7) {
+            out[2] &= 0x07;          // columns 16-18 stay
+            out[3] = 0;
+        } else if (y >= 22)
+            out[3] &= 0xE0;          // columns 24-28 go
     }
 }
 
 static void floor_bits_build(void) {
     memset(trap_floor_row_built, 0, TRAP_FLOOR_ROWS);
     trap_floor_bits_live = 1;
+}
+
+// The floor hazards' sweep (tf_find_sweep, bank 44) reads the map too
+// (#1490). Their placers write tiles without keeping it in step, so each
+// sweep restarts it: rows rebuild from the tiles as they now stand. It
+// stays read-only (trap_floor_bits_live is not set).
+void trap_floor_restart(void) BANKED {
+    memset(trap_floor_row_built, 0, TRAP_FLOOR_ROWS);
+}
+
+u8 trap_floor_box_ok(u8 x0, u8 y0, u8 x1, u8 y1) BANKED {
+    return floor_box_ok(x0, y0, x1, y1);
 }
 
 static void set_raw(u8 x, u8 y, u8 tile) {
@@ -1261,18 +1278,26 @@ u8 trap_room_tick(u8 feet_tile) BANKED {
 void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED {
     u8 i, rotate = column ? ROOM_BG_MAP_Y(0) : ROOM_BG_MAP_X(0);
     u8 holes = trap_holes.count;   // plain pit rooms skip the hole test
-    for (i = 0; i < 32; ++i) {
-        u8 p = (u8)((i + rotate) & 31);
-        u8 t = tiles[p];
-        if (t == BGT_PIT)
-            attrs[p] = column ? TRAP_PIT_ATTR(line, i)
-                              : TRAP_PIT_ATTR(i, line);
+    // Hardware cell p walked in order through local pointers; its logical
+    // index i = (p - rotate) & 31 is worked out only for a matching cell.
+    // Indexing the caller's arrays through the banked call's arguments
+    // cost ~5000 cycles a line: ~4.5 frames of a court's draw (#1490).
+    const u8 *tp = tiles;
+    u8 *ap = attrs;
+    u8 p, t;
+    for (p = 0; p < 32; ++p, ++tp, ++ap) {
+        t = *tp;
+        if (t == BGT_PIT) {
+            i = (u8)((u8)(p - rotate) & 31);
+            *ap = column ? TRAP_PIT_ATTR(line, i) : TRAP_PIT_ATTR(i, line);
+        }
         // The Rift Sink's seal (trap_sink.c, #1380): four plain tiles.
         else if ((u8)(t - BGT_SINK) < BGT_SINK_COUNT)
-            attrs[p] = BGA_SINK;
-        else if (holes && t >= BGT_CRUMBLE && t <= BGT_HATCH_WARN)
-            attrs[p] = column ? TRAP_HOLE_ATTR(line, i)
-                              : TRAP_HOLE_ATTR(i, line);
+            *ap = BGA_SINK;
+        else if (holes && t >= BGT_CRUMBLE && t <= BGT_HATCH_WARN) {
+            i = (u8)((u8)(p - rotate) & 31);
+            *ap = column ? TRAP_HOLE_ATTR(line, i) : TRAP_HOLE_ATTR(i, line);
+        }
     }
     // Sentry domes: only inside a dome's own 2x2, so tile 8 anywhere else
     // (a price tag's blank) keeps its own attribute.
