@@ -250,6 +250,7 @@ scripts/test_rift_flail.py
 scripts/test_rift_sigil.py
 scripts/test_riftwell.py
 scripts/test_riftwild_arch_ring.py
+scripts/test_riftwild_arrival.py
 scripts/test_riftwild_discovery.py
 scripts/test_riftwild_fairy_ring.py
 scripts/test_riftwild_secret_rocks.py
@@ -374,6 +375,8 @@ scripts/test_fold_laser_knockback.py
 scripts/test_toxic_veil.py
 scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
+scripts/test_pilot_detour_contact.py
+scripts/test_pilot_reset.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_fading_floor.py
 scripts/test_pilot_room201.py

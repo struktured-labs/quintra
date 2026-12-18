@@ -520,19 +520,25 @@ static u8 status_player_stat_view(u8 stat) {
 }
 
 // One damage-over-time tick. Burn never takes the last half-heart: a
-// hit, not Burn, ends a run. Poison and Bleed can kill. At 1 HP a
-// carried Antidote still breaks and cures any of the three. Every tick
-// re-shows the condition so the drain is never silent.
+// hit, not Burn, ends a run. Neither does Bleed in the first two
+// dungeons (#1493): the Rope's Bleed tick was the killing blow in 6 of
+// 13 stage-1 Normal pilot deaths, so there it drains to half a heart
+// and a hit has to finish the job. Poison, and Bleed from stage 3 on,
+// can kill. At 1 HP a carried Antidote still breaks and cures any of
+// them. Every tick re-shows the condition so the drain is never silent.
 // Returns 0 when the condition was cured (the caller must stop).
+#define BLEED_SPARES_BELOW_STAGE 2   // bosses_beaten 0..1: stages 1-2
 static u8 player_status_damage(void) {
     u8 kind = player_status_kind;
     if (player.hp <= 1) {
         if (antidote_try_rescue()) return 0;
-        if (kind == QSTATUS_BURN || player.hp == 0) {
+        if (kind == QSTATUS_BURN || player.hp == 0
+            || (kind == QSTATUS_BLEED
+                && run_state.bosses_beaten < BLEED_SPARES_BELOW_STAGE)) {
             hud_show_status(kind);
             return 1;
         }
-        // Poison and Bleed: fall through and take the last half-heart.
+        // Poison, and Bleed from stage 3: take the last half-heart.
         // room.c sees hp == 0 after this tick and takes the normal death path.
     }
     player.hp--;
