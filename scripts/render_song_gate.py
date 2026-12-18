@@ -76,7 +76,11 @@ class SongRender:
             if played and len(played[-1][4]) == 1:
                 played[-1][4].append(apu)       # the frame after the row
             # A play bumps music_row by one; begin() zeroing it is not one.
-            if m[self.sym["_music_layers"]] & 0x08 and (mr - prev_mr) & 0xFF == 1:
+            # begin() and row 0 can land in one frame (0x55 straight to 1):
+            # that is row 0's play too (#1557: the select's phase in the frame
+            # moves with its length).
+            first = start is None and prev_mr == 0x55 and mr == 1
+            if m[self.sym["_music_layers"]] & 0x08 and ((mr - prev_mr) & 0xFF == 1 or first):
                 if start is None:
                     start = frame
                 after = self.u16("_music_song_row")
@@ -184,7 +188,11 @@ def main() -> int:
                  "duration": ref["duration"] - g.t0}
         grid0 = type(g)(bpm=g.bpm, t0=0.0, rows_per_beat=g.rows_per_beat,
                         beats_per_bar=g.beats_per_bar)
-        r = SongRender(a.rom).play(entry["track"] - 9, song.rows)
+        # A Colossus plays from its boss slot (track - 9). Any other track
+        # names its own render_track byte ("render": "0x47" is Hexa's,
+        # main.c's 0x40 | k), so it is gated through its real play path.
+        slot = int(entry["render"], 0) if "render" in entry else entry["track"] - 9
+        r = SongRender(a.rom).play(slot, song.rows)
         out = console_events(r["played"], song.rows, g.rows_per_bar)
         slug = entry["slug"]
         write_wave(a.out / f"{slug}.wav", r["pcm"])
@@ -204,8 +212,8 @@ def main() -> int:
             "silent_lane_bytes": out["silent"], "late_frame_onsets": out["late_frame"],
             "lead_merged": ref.get("lead_merged"),
             "chord_window": ref.get("chord_window"),
-            "bars": v.bar_count, "apex": v.apex, "sections": v.sections,
-            "console_novelty": [round(float(x), 3) for x in score.novelty(np.asarray(out["features"]))],
+            "bars": v.bar_count, "apex": v.apex,
+            "sections": [[b, round(c, 3)] for b, c in v.sections],
             "seconds": out["seconds"], "take_seconds": ref_c["duration"]}, indent=1))
         print(f"[song-gate] {slug}: {'PASS' if v.passed else 'FAIL'} lead {v.lead_agg:.3f} "
               f"drums F1 {v.drum_f1:.3f} class {v.drum_class:.3f} length {v.length_ratio:.3f} "

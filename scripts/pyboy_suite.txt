@@ -52,6 +52,7 @@ scripts/test_boss_rush.py
 scripts/test_hue_mimic.py
 scripts/test_pilot_hue_mimic.py
 scripts/test_retro_chip_music.py
+scripts/test_song_gain_mutations.py
 scripts/test_rush_gift_screen.py
 scripts/test_lcd_on_transitions.py
 scripts/test_rush_hero_hp.py
@@ -321,6 +322,9 @@ scripts/test_title_stage_warp.py
 scripts/test_title_version.py
 scripts/test_town.py
 scripts/test_town_compass.py
+scripts/test_village_size.py
+scripts/test_village_second_visit.py
+scripts/test_duskwild.py
 scripts/test_town_entry_lanes.py
 scripts/test_transition_audio.py
 scripts/test_trap_boss_unstick.py

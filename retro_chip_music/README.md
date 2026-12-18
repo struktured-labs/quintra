@@ -10,11 +10,12 @@ emitter for its own driver; Quintra's is `scripts/song_emit_quintra.py`.
 |---|---|
 | `grid.py` | the take's grid: BPM, first downbeat, rows (32nds by default) |
 | `transcribe.py` | stem MIDI (Basic Pitch or Suno's stem export) as timed events |
-| `voices.py` | lead = onset skyline of the `other` stem; counter = nearest inner voice below it; bass = every bass onset |
+| `voices.py` | lead = onset skyline of the `other` stem; counter = an inner voice below it, preferring a pitch class the lead and bass are not sounding, then voice-leading; bass = every bass onset |
 | `drums.py` | drum-stem onsets, classified into kit classes |
 | `ir.py` | the console-neutral song: notes, hits, per-bar loudness |
 | `convert.py` | one take to an IR plus the reference the gate scores against |
 | `profiles/gbc.py` | GB/GBC: CH2 lead, CH1 counter, CH3 bass, CH4 drums; folds only out-of-range notes; one drum a row by priority |
+| `calibration.py` | per-bar gains a listener hears: density compensation from a stored calibration (#1557) |
 | `score.py` | the gate, per-bar CSV and heatmap |
 
 ## The gate (#1528)
@@ -35,15 +36,35 @@ is timed when it sounds.
 - **Drums:** onset F1 within ±50 ms ≥ 0.85; every bar ≥ 0.70; no two
   consecutive bars < 0.85; class agreement ≥ 0.80.
 - **Length and structure:** length ratio ≥ 0.98, and the bar count within
-  ±1. Each section start in the take (chroma novelty) needs a console
-  change within one bar (novelty on the rendered audio). Loudness:
-  per-bar Pearson r between the gain the cart played (read from its RAM)
-  and the take's RMS ≥ 0.90.
-- **Heard loudness (reported, not gated):** `heard_r`, the same r with the
-  rendered audio's per-bar RMS in place of the gain. It is low today (0.20
-  to 0.75 on the shipped three): bars at full gain are at most ~20% louder
-  than quiet bars, and note density moves the level more than the gain
-  does. The gain is right; the voices barely make it heard.
+  ±1. At each section start in the take (a chroma novelty peak),
+  the console's harmony must change the same way: cos(Δconsole, Δtake)
+  ≥ 0.50, where Δ is the mean chroma of the 2 bars from the start minus
+  the 2 bars before it, on the rendered audio (rule (c), grokbot's call on
+  #1528). A 4-voice render's chroma moves with its melody every bar, so its
+  own novelty peaks say little. The same change 2 bars late scores about 0.
+- **Loudness (#1557, grokbot's call):** `heard_r`, the per-bar Pearson r
+  between the rendered audio's RMS and the take's, ≥ 0.80. Both are
+  DC-blocked first (`score.dc_block`, a 1/20 s moving-mean high-pass):
+  PyBoy's raw samples keep each channel's unipolar offset, which the
+  console's output capacitor removes, and an unfiltered RMS counts it as
+  loudness. #1528's rule, r between the gain the cart played (read from
+  its RAM) and the take's RMS, is reported as `loudness_r`, not gated: the
+  gains below follow the take as heard, not its RMS.
+
+**Gains a listener hears (#1557).** A bar's level on the console follows
+its note density far more than its gain: with every bar at gain 15, the
+render's per-bar RMS correlates with the take's at 0.01 to 0.55 on the
+shipped songs. So `scripts/song_calibrate.py MANIFEST` measures, per song,
+the take's per-bar level, the cart's with every bar at 15, and the cart's at
+the first compensated gains, and stores them beside the IR as
+`<song>.cal.json`. `song_emit_quintra.py` then emits each bar the gain that
+puts its heard level on a line through the take's (`calibration.gains`):
+the loudest bars stay at 15, so nothing plays louder than at full gain, and
+the song's mean level stays at ≥ 0.60 of full. The gate never calibrates.
+On the cart, a bar's gain scales the pulses' and the kit's start volumes
+(a sounding voice keeps at least volume 1 above gain 0) and the wave's
+samples about their midpoint; gain 15 is the song's own voices, byte for
+byte.
 
 **Drum ceiling.** The drum reference is this package's own onset detector,
 run on the Demucs drum stem. So drum F1 measures how faithfully the console
@@ -51,5 +72,7 @@ keeps those hits; it does not measure detection. Against Suno's own labelled
 drum MIDI (Blood Hydra v1, offset 0.21 s), the detector scores onset F1
 0.85 and class agreement 0.94. That is the real ceiling.
 
-Tests: `scripts/test_retro_chip_music.py` (core, no audio) and
+Tests: `scripts/test_retro_chip_music.py` (core, no audio),
+`scripts/test_song_gain_mutations.py` (#1557: no DC block, gains from the
+take's RMS alone, and an ungated heard_r each go red by name) and
 `scripts/test_music_song_mode.py` (Quintra's driver).

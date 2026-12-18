@@ -65,6 +65,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
 #include "game/run_state.h"
+#include "game/town_layout.h"
 #include "game/trap_hazards.h"
 #include "game/trap_magma.h"
 #include "game/trap_sink.h"
@@ -426,7 +427,10 @@ static void play_stage_music(void) {
     // next dungeon. Give them their own complete score; leaving through the
     // north gate then necessarily selects and restarts the upcoming stage.
     if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
-        if (music_track_id != MUSIC_VILLAGE) music_play_village();
+        if (RUN_TOWN_DUSKWILD()) {
+            if (music_track_id != MUSIC_HOLLOW_RIFTWILD)
+                music_play_hollow_riftwild();
+        } else if (music_track_id != MUSIC_VILLAGE) music_play_village();
         return;
     }
     // Doorways within a stage must not reset the exploration loop.  Besides
@@ -1372,8 +1376,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     room_clock_consume();
     // ---- START opens PACK; SELECT opens the generated field compass.
     // Worldglass owns SELECT+B before either single-button screen action.
-    // Its cold bank performs the complete frozen counterpart transition.
-    if (run_state.world_mode
+    // Its cold bank performs the complete frozen counterpart transition,
+    // in the Riftwild and (#1535, unannounced) in a village.
+    if ((run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter))
         && (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_WORLDGLASS))
         && (keys & J_SELECT) && (keys & J_B)
         && (pressed & (J_SELECT | J_B))
@@ -2510,20 +2515,12 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                         else if (dir == DIR_S) run_state.world_screen += ZELDA_WORLD_W;
                         else run_state.world_screen--;
                     } else if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
-                        if (run_state.world_return_screen == TOWN_ARRIVAL) {
-                            if (dir == DIR_E) run_state.world_return_screen = TOWN_MARKET;
-                            else if (dir == DIR_W) run_state.world_return_screen = TOWN_QUARTER;
-                            else {
-                                // Town route knowledge is queued separately
-                                // from the current compass. Entering north is
-                                // a genuine dungeon transition, so consume it
-                                // here just as Riftwild cave gates do.
-                                // #282: unless the two-A prompt holds.
-                                if (run_state_leave_town()) return SCREEN_SELF;
-                            }
-                        } else {
-                            run_state.world_return_screen = TOWN_ARRIVAL;
-                        }
+                        // #1533: a street door moves to its neighbour
+                        // screen. The arrival's north gate is a genuine
+                        // dungeon transition (#282: unless the two-A
+                        // prompt holds).
+                        if (!town_step(dir) && run_state_leave_town())
+                            return SCREEN_SELF;
                     } else if (run_state_was_cleared_boss()) {
                         // A defeated dungeon opens into a nonlinear overworld;
                         // locate its authored dungeon gate to begin the next.

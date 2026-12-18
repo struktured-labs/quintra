@@ -704,5 +704,5 @@ void tiles_load_boss_cue_bg(void) BANKED;         // sanctuary skull/barred thre
 void tiles_draw_boss_cue(u8 entered_from) BANKED; // project its 16x16 edge seal
 void tiles_load_area_labels(void) BANKED;          // RIFTWILD + village quarter landmarks
 void tiles_load_hud_b_icon(u8 item_id) BANKED;     // window tiles for the equipped-B box
-void tiles_draw_area_label(u8 kind) BANKED;        // 1 Riftwild, 2 Village, 3 Market, 4 Forge
+void tiles_draw_area_label(u8 kind) BANKED;        // 1 Riftwild, 2 Village, 3 Market, 4 Forge; the village streets draw their own (town_layout.c)
 #endif

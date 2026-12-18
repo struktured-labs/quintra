@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .. import calibration
 from ..ir import Hit, Note, Song
 
 REST, HOLD = 0, 1
@@ -112,22 +113,35 @@ def drum_lane(hits: list[Hit], rows: int) -> tuple[list[int], list[dict]]:
     return codes, log
 
 
-def lay_out(song: Song) -> Lanes:
+def lay_out(song: Song, cal: dict | None = None, full_gain: bool = False) -> Lanes:
+    """cal: the song's stored calibration (calibration.load), if any.
+    full_gain: every bar at 15, for the calibration's own full render."""
     rpb = song.grid.rows_per_bar
     lead, f1 = fold_line(song.lead, "lead", rpb)
     counter, f2 = fold_line(song.counter, "counter", rpb)
     bass, f3 = fold_line(song.bass, "bass", rpb)
     drum, coll = drum_lane(song.drums, song.rows)
     return Lanes(lane(lead, song.rows), lane(counter, song.rows),
-                 lane(bass, song.rows), drum, bar_gains(song), f1 + f2 + f3, coll)
+                 lane(bass, song.rows), drum, bar_gains(song, cal, full_gain),
+                 f1 + f2 + f3, coll)
 
 
-def bar_gains(song: Song) -> list[int]:
-    """A 4-bit volume a bar from the IR's bar_gain (15 when it has none),
-    padded with 15 to a multiple of 4 (the driver reads four at a time)."""
+def bar_gains(song: Song, cal: dict | None = None, full_gain: bool = False) -> list[int]:
+    """A 4-bit volume a bar, padded with 15 to a multiple of 4 (the driver
+    reads four at a time). With a calibration, the density-compensated gains
+    (calibration.gains, #1557); without, the IR's bar_gain (15 when it has
+    none)."""
     g = [GAIN_FULL] * song.bars
-    for b, v in enumerate(song.bar_gain[:song.bars]):
-        g[b] = max(1, round(GAIN_FULL * v)) if v > 0.02 else 0
+    if full_gain:
+        pass
+    elif cal is not None:
+        cg = calibration.gains(cal)
+        if len(cg) != song.bars:
+            raise ValueError(f"{song.name}: calibration has {len(cg)} bars, the song {song.bars}")
+        g = cg
+    else:
+        for b, v in enumerate(song.bar_gain[:song.bars]):
+            g[b] = max(1, round(GAIN_FULL * v)) if v > 0.02 else 0
     return g + [GAIN_FULL] * (-len(g) % 4)
 
 

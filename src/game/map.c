@@ -11,6 +11,7 @@
 #include "game/mission_graph.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/town_layout.h"
 #include "game/secret_merchant.h"
 #include "game/powerup.h"
 #include "game/riftwild_den.h"
@@ -227,14 +228,12 @@ static void map_frame_begin(void) {
 }
 
 // Towns are a fixed, legible respite between procedural regions. Unlike a
-// dungeon's fogged graph, show all three civic nodes at once: their routes
-// are safe information, and the player should never mistake a village for a
-// single merchant room.  The centre icon moves with the hero; roof, crystal,
-// and door respectively mean craft quarter, market, and onward gate.
+// dungeon's fogged graph, show every street at once: their routes are safe
+// information. #1533: the village is a 3x3 grid (town_layout.c owns the
+// cells, links and icons); boxes sit at x = 1, 8, 15 and y = 3, 8, 13 with
+// their links between them, the hero's pin on the current screen, the
+// market's coin, and the arrival's north gate above the board.
 static void draw_town_grid(void) {
-    static const u8 tx[3] = { 2, 8, 14 };
-    static const u8 ty[3] = { 8, 8, 8 };
-    static const u8 icon[3] = { BGT_ROOF, BGT_FLOOR3, BGT_CRYSTAL };
     static const u8 forge[5] = {
         BGT_AREA_F, BGT_AREA_O, BGT_AREA_R, BGT_AREA_G, BGT_AREA_E
     };
@@ -246,34 +245,29 @@ static void draw_town_grid(void) {
         BGT_AREA_M, BGT_AREA_A, BGT_AREA_R,
         BGT_AREA_K, BGT_AREA_E, BGT_AREA_T
     };
-    // Local IDs follow travel dispatch (arrival=0, market=1, quarter=2),
-    // whereas the visual order is quarter, arrival, market.
-    static const u8 plaza_node[3] = { 1, 2, 0 };
-    u8 plaza = run_state.world_return_screen;
-    u8 here;
-    u8 i;
-    if (plaza > TOWN_QUARTER) plaza = TOWN_ARRIVAL;
-    here = plaza_node[plaza];
-    for (i = 0; i < 3; ++i) {
-        map_room_box(tx[i], ty[i],
-            map_town_shop_center(i, here, icon[i]));
+    u8 here = run_state.world_return_screen;
+    u8 s, i;
+    for (s = 0; s < TOWN_SCREENS; ++s) {
+        u8 cell = town_cell(s);
+        u8 x = (u8)(1 + (cell % TOWN_GRID_W) * 7);
+        u8 y = (u8)(3 + (cell / TOWN_GRID_W) * 5);
+        map_room_box(x, y, map_town_node_center(s == TOWN_MARKET, s == here,
+            town_icon(s), (u8)(x + 1), (u8)(y + 1)));
+        // Each link once, from its west or north end.
+        if (town_link(s, DIR_E) < TOWN_SCREENS)
+            for (i = 3; i < 7; ++i) map_put((u8)(x + i), (u8)(y + 1), BGT_FLOOR2);
+        if (town_link(s, DIR_S) < TOWN_SCREENS)
+            for (i = 3; i < 5; ++i) map_put((u8)(x + 1), (u8)(y + i), BGT_FLOOR2);
+        if (town_link(s, DIR_N) == TOWN_GATE) {
+            map_put((u8)(x + 1), (u8)(y - 2), BGT_DOOR);
+            map_put((u8)(x + 1), (u8)(y - 1), BGT_FLOOR2);
+        }
     }
-    // East/west civic lanes and the north route back into the next dungeon.
-    for (i = 0; i < 3; ++i) {
-        map_put((u8)(5 + i), 9, BGT_FLOOR2);
-        map_put((u8)(11 + i), 9, BGT_FLOOR2);
-    }
-    map_put(9, 4, BGT_DOOR);
-    map_put(9, 5, BGT_FLOOR2);
-    map_put(9, 6, BGT_FLOOR2);
-    map_put(9, 7, BGT_FLOOR2);
-    // The former roof/crystal shorthand still asked a new player to guess
-    // which civic branch was the Forge or Market. Reuse the already-loaded
-    // in-play landmark alphabet beneath the compact graph; the centre label
-    // sits one row lower so all three words remain visually separated.
-    for (i = 0; i < 5; ++i) map_put((u8)(1 + i), 13, forge[i]);
-    for (i = 0; i < 7; ++i) map_put((u8)(7 + i), 15, village[i]);
-    for (i = 0; i < 6; ++i) map_put((u8)(14 + i), 13, market[i]);
+    // The landmark alphabet names the services: FORGE and MARKET above
+    // their boxes, VILLAGE beneath the board.
+    for (i = 0; i < 5; ++i) map_put(i, 2, forge[i]);
+    for (i = 0; i < 6; ++i) map_put((u8)(14 + i), 2, market[i]);
+    for (i = 0; i < 7; ++i) map_put((u8)(7 + i), 17, village[i]);
 }
 
 void map_enter(void) {
