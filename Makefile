@@ -507,6 +507,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_powerups.py
 	$(PYBOY_RUN) scripts/test_longreach_trail.py
 	$(PYBOY_RUN) scripts/test_enemy_wall_samples.py
+	$(PYBOY_RUN) scripts/test_shade_clear.py
 	$(PYBOY_RUN) scripts/test_balance_arena_wardens.py
 	$(PYBOY_RUN) scripts/test_cinder_peel_holds.py
 	$(PYBOY_RUN) scripts/test_powerup_phase2.py
