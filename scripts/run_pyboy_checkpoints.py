@@ -763,6 +763,9 @@ DITHER_COMMIT = 40
 DITHER_MIN_TRAVEL = 8
 JITTER_NET = 4
 DETOUR_FRAMES = 240
+# #1495: px kept between a detour target's hitbox and the hero's hurtbox
+# before the detour may hold a firing pose (see detour_too_close).
+DETOUR_CONTACT_MARGIN = 6
 _dither = {"box": None, "since": 0, "count": 0, "room": None, "hp0": {},
            "commit": 0, "pad": 0, "last_pad": 0,
            "trail": [], "detour": None}
@@ -875,13 +878,33 @@ def _dither_nearest(obs: dict, elapsed: int = 0) -> dict:
     return pick_target(obs, elapsed)
 
 
+def detour_too_close(obs: dict, enemy: dict,
+                     margin: int = DETOUR_CONTACT_MARGIN) -> bool:
+    """True when ``enemy``'s hitbox (entity_t.hitbox nibbles from its x, y)
+    comes within ``margin`` px of the hero's x+5..x+11, y+9..y+15 hurtbox."""
+    px, py = obs["x"], obs["y"]
+    hb = enemy.get("hitbox", 0x66) or 0x66
+    ex, ey, ew, eh = enemy["x"], enemy["y"], hb >> 4, hb & 0x0F
+    return (px + 11 + margin > ex and px + 5 - margin < ex + ew
+            and py + 15 + margin > ey and py + 9 - margin < ey + eh)
+
+
 def _dither_detour(obs: dict, action: int, elapsed: int) -> int | None:
     """One beat of a detour: fire from a lane on the detour target, or step
-    along the BFS route to one. None when the target is gone or unreachable."""
+    along the BFS route to one. None when the target is gone or unreachable.
+
+    #1495: a target whose body is on the hero gets the routed beat (the
+    retreat) instead. The detour used to hold its lane at any range, so
+    against the Dread Reaper, a 160-HP hunt that walks at the hero and hits
+    for 2 on contact, the pilot stood still firing point-blank while the
+    Reaper walked onto it every time its invulnerability ran out: 15 soak
+    deaths, Picsean 3/3 in stage-3 room 56 on main b30c7bfb5."""
     slot = _dither["detour"]
     enemy = next((h for h in obs["hostiles"] if h.get("slot", -1) == slot), None)
     if enemy is None:
         return None
+    if detour_too_close(obs, enemy):
+        return action
     reach = FIRE_RANGES[obs.get("class_id", 0) % len(FIRE_RANGES)]
     lane = hostile_firing_action(obs, enemy, reach)
     if lane:
@@ -1721,6 +1744,53 @@ _evade = {"best_hit": EVADE_HORIZON + 1, "best_pad": 0, "still": 0}
 EVADE_FREEZE_FRAMES = 20
 EVADE_NEAR = 4
 _dash = {"seq": [], "ready_at": None}   # None: ready now
+
+# #1494: a cleared room's loot. The pilot routed only to Sigils, so after
+# every Colossus it walked out past the boss relic (PICKUP_ITEM) and its
+# hearts, and it never drank a Riftwell: 15 of 30 runs that beat Briar
+# Crown reached the next Riftwild without either and died there. A player
+# takes both. The relic and hearts count only in the room where a giant
+# was alive (its arena), hearts and a well only while they would heal, and
+# each room gets LOOT_BUDGET beats so a drop the pilot cannot reach never
+# holds it in place.
+PICKUP_HEART_HALF, PICKUP_ITEM, PICKUP_RIFTWELL = 0, 3, 16
+LOOT_BUDGET = 900
+_loot = {"room": None, "giant_room": None, "giant": False, "spent": 0}
+
+
+def loot_note(obs: dict) -> None:
+    """Track the room and whether a giant is, or has been, alive in it.
+
+    Read the raw hostiles, before controller_action hides a blinking Void
+    Lord (#1253): while it is gone the fight is not over, and the first
+    version of this rule sent the pilot after hearts mid-fight (stage-9
+    boss deaths 3 -> 9 of 15)."""
+    key = (obs.get("room"), obs.get("world_screen"), obs.get("world_mode"))
+    if _loot["room"] != key:
+        _loot["room"], _loot["spent"] = key, 0
+    _loot["giant"] = any(enemy.get("giant") for enemy in obs["hostiles"])
+    if _loot["giant"]:
+        _loot["giant_room"] = key
+
+
+def loot_target(obs: dict) -> dict | None:
+    """The nearest loot worth a detour in a cleared room, or None."""
+    if _loot["spent"] >= LOOT_BUDGET or _loot["giant"]:
+        return None
+    hurt = obs["hp"] < obs["hp_max"]
+    arena = _loot["room"] == _loot["giant_room"]
+    wanted = []
+    for pickup in obs.get("pickups", []):
+        kind = pickup["kind"]
+        if arena and (kind == PICKUP_ITEM or (kind == PICKUP_HEART_HALF and hurt)):
+            wanted.append(pickup)
+        elif (kind == PICKUP_RIFTWELL and obs.get("world_mode")
+              and (hurt or obs["mp"] < obs["mp_max"])):
+            wanted.append(pickup)
+    if not wanted:
+        return None
+    return min(wanted, key=lambda item: abs(item["x"] - obs["x"])
+               + abs(item["y"] - obs["y"]))
 # Pad press edges, for spotting an accidental dodge-dash double tap.
 _taps = {"last_pad": 0, "press_at": {}}
 DASH_TAP_WINDOW = 14       # room.c: room_tap_age <= 12 loop passes
@@ -1742,7 +1812,7 @@ def reset_pilot() -> None:
     the dash cooldown is a loop-counter mark and each save has its own."""
     global _b_release_beats, _will_press, _will_lane
     _b_release_beats = _will_press = _will_lane = 0
-    _signature["armed"] = False
+    _signature.update(armed=False, dir=0, x=0, y=0)
     _pace.update(rate=1.0, last=None)
     _dash.update(seq=[], ready_at=None)
     _evade.update(best_hit=EVADE_HORIZON + 1, best_pad=0, still=0)
@@ -1756,6 +1826,17 @@ def reset_pilot() -> None:
     _held_target["key"] = None
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
                    last_pad=0, trail=[], detour=None, hp0={})
+    # #1495: keyed by room and the cart's loop counter, which every state
+    # restarts near the same value, so a previous task's orbit side or Mirror
+    # Moth plan in the same room carried into the next task on that qa_sweep
+    # worker: Sauran's stage-4 court seed 3 stalled in room 66 in a 4-job
+    # sweep and walked on through it when run alone.
+    _orbit.clear()
+    _mirror_seen.clear()
+    _mirror_real.clear()
+    # #1494's loot memory: a giant room from the last task must not make the
+    # next task's room an arena.
+    _loot.update(room=None, giant_room=None, giant=False, spent=0)
     pilot_puzzles.reset()
 
 
@@ -2114,6 +2195,7 @@ def controller_action(obs: dict, elapsed: int) -> int:
     hostiles are alive, or when it would lunge over a trap pit (#1152);
     dashes queued by dash_macro are deliberate and kept.
     """
+    loot_note(obs)
     if any(is_clear_hazard(enemy) for enemy in obs["hostiles"]):
         # #893: the nearest-target fight chased an immortal Bubble for 4000+
         # frames in the stage 3/4 courts (rooms 44 and 67) while a killable
@@ -2650,6 +2732,10 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # preserve the lane without continuously walking into the boss.
             return aim | ACTION_A
         return ACTION_A
+    loot = loot_target(obs)
+    if loot is not None:
+        _loot["spent"] += 1
+        return route_to_pickup(obs, loot)
     sigils = [pickup for pickup in obs.get("pickups", [])
               if pickup["kind"] == 11]
     if sigils:

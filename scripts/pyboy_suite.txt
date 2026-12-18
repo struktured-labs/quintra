@@ -42,6 +42,7 @@ scripts/test_boss_phases.py
 scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
+scripts/test_briar_reach.py
 scripts/test_caster_fx_art.py
 scripts/test_foyer_warp_traps.py
 scripts/test_heart_sources.py
@@ -249,6 +250,7 @@ scripts/test_rift_flail.py
 scripts/test_rift_sigil.py
 scripts/test_riftwell.py
 scripts/test_riftwild_arch_ring.py
+scripts/test_riftwild_arrival.py
 scripts/test_riftwild_discovery.py
 scripts/test_riftwild_fairy_ring.py
 scripts/test_riftwild_secret_rocks.py
@@ -293,6 +295,7 @@ scripts/test_stage8_sigil_path.py
 scripts/test_stage_archetypes.py
 scripts/test_stage_entry_pacing.py
 scripts/test_stage_events.py
+scripts/test_fading_floor_monster.py
 scripts/test_stage_perks.py
 scripts/test_stage_perks_slice2.py
 scripts/test_stage_perks_slice3.py
@@ -372,6 +375,8 @@ scripts/test_fold_laser_knockback.py
 scripts/test_toxic_veil.py
 scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
+scripts/test_pilot_detour_contact.py
+scripts/test_pilot_reset.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_fading_floor.py
 scripts/test_pilot_room201.py

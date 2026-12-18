@@ -344,6 +344,7 @@ void run_state_reveal_world_cell(u8 cell) BANKED;
 void run_state_begin_world(void) BANKED;
 void run_state_begin_dungeon(void) BANKED;
 u8   run_state_riftwild_gate_screen(void) BANKED;
+u8   run_state_riftwild_arrival_screen(void) BANKED;
 u8   run_state_riftwild_gate_active(u8 screen) BANKED;
 u8   run_state_riftwild_guard_active(u8 screen) BANKED;
 u8   run_state_riftwild_guard_cleared(u8 screen) BANKED;
