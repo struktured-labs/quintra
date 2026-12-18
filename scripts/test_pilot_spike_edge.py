@@ -31,6 +31,13 @@ FAILS: list[str] = []
 SPIKES = 31                 # BGT_SPIKES (src/render/tiles.h)
 ROOM = 87
 FRAMES = 5200               # main left room 87 at 6151 after a 2,000-frame freeze
+PHASES = range(8)           # start phases the run tries, in order (#1454): the
+                            # route out of the Riftwild dies at some phases and
+                            # which ones moves with code size (main c2195bb67:
+                            # 2 and 3 die; #1454's build: 0 dies). The checks
+                            # are made on the first phase whose run reaches
+                            # room 87, and a phase that never reaches it is
+                            # the fixture's failure, not room 87's.
 
 
 def check(cond: bool, msg: str) -> None:
@@ -68,15 +75,20 @@ def live() -> None:
     print(f"[live] Normal Wolfkin, after-stage-4 Riftwild, room {ROOM}")
     import qa_sweep
     state = ROOT / "tmp/stage-states/quintra-riftwild-after-stage-04-wolfkin.pyboy"
-    task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(state),
-                kind="riftwild", name="spike-edge-wolfkin", run_seed=None,
-                frames=FRAMES, shot_every=FRAMES,
-                out=str(ROOT / "tmp/pilot-spike-edge"))
-    events = qa_sweep.run_task(task).get("events", [])
-    errors = [e["detail"] for e in events if e["kind"] == "task_error"]
-    rooms = [e for e in events if e["kind"] == "room"]
-    entered = next((e["frame"] for e in rooms
-                    if e["detail"].split("->")[1].startswith(f"({ROOM},")), None)
+    for phase in PHASES:
+        task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(state),
+                    kind="riftwild", name=f"spike-edge-wolfkin-p{phase}", run_seed=None,
+                    frames=FRAMES, shot_every=FRAMES, phase_ticks=phase,
+                    out=str(ROOT / "tmp/pilot-spike-edge"))
+        events = qa_sweep.run_task(task).get("events", [])
+        errors = [e["detail"] for e in events if e["kind"] == "task_error"]
+        rooms = [e for e in events if e["kind"] == "room"]
+        entered = next((e["frame"] for e in rooms
+                        if e["detail"].split("->")[1].startswith(f"({ROOM},")), None)
+        deaths = [e["frame"] for e in events if e["kind"] == "death"]
+        print(f"  phase {phase}: entered {entered}, death {deaths[:1]}")
+        if entered is not None or errors:
+            break
     left = next((e["frame"] for e in rooms
                  if e["detail"].split("->")[0].startswith(f"({ROOM},")), None)
     stalls = [e for e in events if e["kind"] == "pos_stall"
