@@ -22,7 +22,7 @@ GRIDS = (ROOT / "tools/crates/quintra-assets/src/grids.rs").read_text()
 # OBJ palettes as loaded in dungeon rooms (src/game/room.c, stages.c):
 # index 1 body, 2 outline/dark, 3 accent, as BGR555 (r, g, b) 5-bit.
 PALETTES = {
-    "veil_magus": [(13, 11, 20), (3, 3, 6), (28, 22, 31)],    # OBJ 6, Shadow Keep stage pal
+    "veil_magus": [(13, 11, 20), (9, 4, 15), (28, 22, 31)],    # OBJ 6, Shadow Keep stage pal
     "hex_walker": [(8, 12, 28), (4, 6, 20), (20, 24, 31)],    # OBJ 3 crawler
     "zag_dart": [(31, 24, 4), (18, 12, 0), (31, 31, 14)],     # OBJ 5 coin
     "fuse_hurler": [(31, 12, 12), (16, 4, 4), (31, 26, 6)],   # OBJ 4 heart

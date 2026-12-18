@@ -6,6 +6,11 @@ use quintra_content::{Registry, Rgb5, StageTheme};
 
 const fn c(r: u8, g: u8, b: u8) -> Rgb5 { Rgb5(r, g, b) }
 
+// Boss palettes are [transparent, rim, body shade, glow]. Every Colossus is
+// fought on the shared slate arena floor (boss_arena_floor_palette in
+// src/render/palette.c), so the body shade must stand clear of it: a
+// near-black shade there reads as a hole in the sprite. The
+// `colossus_body_shade_stands_off_the_arena_floor` test pins that.
 pub const STAGES: [StageTheme; 9] = [
     // 0 — Crystal Caverns (cool blue)
     StageTheme {
@@ -60,7 +65,7 @@ pub const STAGES: [StageTheme; 9] = [
         wall:    [c( 3, 0, 0), c(11, 3, 2), c(17, 6, 3), c(26,12, 6)],
         crystal: [c( 5, 1, 0), c(28,10, 2), c(31,22, 4), c(31,31,20)],
         door:    [c( 2, 1, 0), c(12, 8, 2), c(22,15, 3), c(31,26, 8)],
-        boss:    [c(0,0,0), c(22, 9, 4), c( 6, 2, 1), c(31,27,10)],
+        boss:    [c(0,0,0), c(22, 9, 4), c(11, 3, 2), c(31,27,10)],
         // Five Kilnback furnace segments occupy the top quarter of this
         // four-act fight; the rest belongs to the Kiln King (#1480), hurt
         // only through its open firebox door. Damage is accepted only
@@ -87,7 +92,7 @@ pub const STAGES: [StageTheme; 9] = [
         wall:    [c( 3, 5, 8), c( 8,13,18), c(13,20,25), c(20,27,31)],
         crystal: [c( 4, 8,12), c(12,26,31), c(22,31,31), c(31,31,31)],
         door:    [c( 2, 3, 4), c(10, 9, 4), c(20,16, 6), c(30,26,12)],
-        boss:    [c(0,0,0), c(12,18,24), c( 3, 5, 9), c(31,31,31)],
+        boss:    [c(0,0,0), c(12,18,24), c( 5,12,22), c(31,31,31)],
         // Frost is a first-campaign movement lesson, but its former 130-HP
         // cap let the strongest base kit erase the new screen-scale Spider
         // in a 7.3-second uninterrupted lane. 150 preserves the blink/web
@@ -110,7 +115,7 @@ pub const STAGES: [StageTheme; 9] = [
         wall:    [c( 2, 3, 0), c( 7, 8, 1), c(11,13, 3), c(17,19, 6)],
         crystal: [c( 3, 5, 0), c(16,26, 2), c(26,31, 6), c(31,31,18)],
         door:    [c( 2, 2, 0), c(11, 9, 2), c(20,16, 4), c(29,25, 9)],
-        boss:    [c(0,0,0), c(16,20, 4), c( 4, 6, 1), c(31,31,14)],
+        boss:    [c(0,0,0), c(16,20, 4), c( 6,11, 2), c(31,31,14)],
         boss_hp_bonus: 220, boss_hp_cap: 255, endless_boss_hp_cap: 255,
         boss_dmg_bonus: 3, mb_variant: 4, room_archetype: 4,
         fold_depth: [2, 1],
@@ -129,7 +134,7 @@ pub const STAGES: [StageTheme; 9] = [
         wall:    [c( 2, 2, 3), c( 6, 6, 9), c(10,10,14), c(16,16,22)],
         crystal: [c( 3, 1, 5), c(14, 8,22), c(22,16,30), c(30,28,31)],
         door:    [c( 2, 2, 3), c(10, 8, 6), c(19,15, 8), c(28,24,14)],
-        boss:    [c(0,0,0), c(13,11,20), c( 3, 3, 6), c(28,22,31)],
+        boss:    [c(0,0,0), c(13,11,20), c( 9, 4,15), c(28,22,31)],
         boss_hp_bonus: 230, boss_hp_cap: 255, endless_boss_hp_cap: 255,
         boss_dmg_bonus: 3, mb_variant: 2, room_archetype: 5,
         fold_depth: [3, 1],
@@ -153,7 +158,7 @@ pub const STAGES: [StageTheme; 9] = [
         wall:    [c( 4, 3, 1), c(12, 9, 3), c(18,14, 5), c(26,21, 9)],
         crystal: [c( 6, 4, 0), c(28,22, 4), c(31,29, 8), c(31,31,22)],
         door:    [c( 3, 2, 0), c(14,11, 2), c(24,19, 4), c(31,28,10)],
-        boss:    [c(0,0,0), c(22,17, 5), c( 6, 4, 1), c(31,30,18)],
+        boss:    [c(0,0,0), c(22,17, 5), c(12, 7, 2), c(31,30,18)],
         boss_hp_bonus: 240, boss_hp_cap: 230, endless_boss_hp_cap: 230,
         boss_dmg_bonus: 4, mb_variant: 3, room_archetype: 6,
         fold_depth: [3, 1],
@@ -172,7 +177,7 @@ pub const STAGES: [StageTheme; 9] = [
         wall:    [c( 3, 0, 1), c( 8, 1, 2), c(13, 2, 4), c(20, 6, 8)],
         crystal: [c( 5, 0, 1), c(24, 2, 6), c(31, 6,10), c(31,22,20)],
         door:    [c( 3, 1, 1), c(13, 6, 3), c(23,12, 5), c(31,22,10)],
-        boss:    [c(0,0,0), c(20, 4, 6), c( 6, 1, 2), c(31,20,16)],
+        boss:    [c(0,0,0), c(20, 4, 6), c(12, 2, 5), c(31,20,16)],
         // Hydra's five mixed-speed streams should create the late-game
         // spectacle, not compensate for a five-second health window. A
         // 150-HP cap gives the strongest base kit an 8.3-second ideal lane;
@@ -191,7 +196,7 @@ pub const STAGES: [StageTheme; 9] = [
         wall:    [c( 2, 0, 4), c( 7, 2,10), c(11, 5,15), c(18,10,24)],
         crystal: [c( 0, 4, 2), c( 6,22, 8), c(14,31,12), c(28,31,24)],
         door:    [c( 2, 0, 3), c( 8, 4,10), c(16,10,20), c(26,18,30)],
-        boss:    [c(0,0,0), c(13, 6,20), c( 3, 1, 7), c(20,31,18)],
+        boss:    [c(0,0,0), c(13, 6,20), c( 7, 2,13), c(20,31,18)],
         boss_hp_bonus: 255, boss_hp_cap: 220, endless_boss_hp_cap: 220,
         boss_dmg_bonus: 5, mb_variant: 4, room_archetype: 8,
         fold_depth: [3, 1],
@@ -216,5 +221,46 @@ pub const CRACK_PAL: [Rgb5; 4] = [
 pub fn register(reg: &mut Registry) {
     for s in STAGES {
         reg.add_stage(s);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// CIELAB from a GBC 5-bit colour (sRGB primaries, D65).
+    fn lab(c: Rgb5) -> [f64; 3] {
+        let lin = |v: u8| {
+            let u = v as f64 / 31.0;
+            if u > 0.04045 { ((u + 0.055) / 1.055).powf(2.4) } else { u / 12.92 }
+        };
+        let (r, g, b) = (lin(c.0), lin(c.1), lin(c.2));
+        let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
+        let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+        let f = |t: f64| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+        [116.0 * f(y) - 16.0, 500.0 * (f(x) - f(y)), 200.0 * (f(y) - f(z))]
+    }
+
+    fn delta_e(a: Rgb5, b: Rgb5) -> f64 {
+        let (p, q) = (lab(a), lab(b));
+        ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
+    }
+
+    #[test]
+    fn colossus_body_shade_stands_off_the_arena_floor() {
+        // The arena floor's main tone (boss_arena_floor_palette[2]).
+        let arena = Rgb5(6, 7, 10);
+        for s in STAGES {
+            for (i, &c) in s.boss.iter().enumerate().skip(1) {
+                let d = delta_e(c, arena);
+                assert!(d >= 25.0,
+                    "{} boss colour {i} {:?} melts into the arena floor (dE {d:.1})",
+                    s.name, (c.0, c.1, c.2));
+            }
+            // The body shade still sits darker than the rim and the glow.
+            let l = |c: Rgb5| lab(c)[0];
+            assert!(l(s.boss[2]) < l(s.boss[3]), "{} body shade outshines its glow", s.name);
+        }
     }
 }

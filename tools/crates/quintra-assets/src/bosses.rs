@@ -169,7 +169,7 @@ pub fn serpent_jaw() -> Grid {
 /// tile {0,2,8,10}[k]; its four tiles are base, base+1, base+4, base+5.
 ///
 /// Ember's live OBJ palette is not "1 = darkest". Index 1 is the rust brick
-/// (`BGR555` 22,9,4), index 2 is the near-black iron (6,2,1), and index 3 is
+/// (`BGR555` 22,9,4), index 2 is the dark iron-red (11,3,2), and index 3 is
 /// the yellow heat (31,27,10).
 fn boss_maw() -> Grid {
     let mut g = blank();
