@@ -235,6 +235,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_dither.py
 	$(PYBOY_RUN) scripts/test_pilot_dither_1186.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
+	$(PYBOY_RUN) scripts/test_pilot_charge_lane.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
 	$(PYBOY_RUN) scripts/test_hero_gear_word.py
