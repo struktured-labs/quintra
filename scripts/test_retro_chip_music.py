@@ -9,7 +9,9 @@
   score    lead and drum matching are one-to-one inside their windows;
   gate     on synthetic bars: alignment is fixed (a shifted console fails),
            a pair across a bar edge stays in one bar, loudness reads the
-           gain played (heard_r reported beside it).
+           gain played, and what the render sounds is gated (heard_r, #1557);
+  dc       the DC block levels ignore an offset (#1557);
+  calib    density-compensated gains are heard following the take (#1557).
 
   uv run --with numpy python scripts/test_retro_chip_music.py
 """
@@ -21,6 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "retro_chip_music"))
+sys.path.insert(0, str(ROOT / "scripts"))
 from retro_chip_music import score, voices                # noqa: E402
 from retro_chip_music.grid import Grid                    # noqa: E402
 from retro_chip_music.ir import Hit, Note, Song           # noqa: E402
@@ -158,12 +161,108 @@ def gate_checks() -> None:
           f"a pair across a bar edge counts in one bar (max bar F1 {max(r.drum_f1 for r in v.bars)})")
     flat = dict(console(0), gains=[15] * bars)
     v = score.gate("flat", g, ref, flat, Path("unused"), take_features=(energy, feats))
-    check(any("loudness" in f for f in v.failures),
-          "a cart that plays one gain throughout fails the loudness rule")
+    check(v.loudness_r == 0.0 and v.passed,
+          f"cart gain vs take r is reported, not gated (#1557 grokbot call: r {v.loudness_r}, {v.failures})")
     v = score.gate("deaf", g, ref, dict(console(0), rms=np.full(bars, 0.3)), Path("unused"),
                    take_features=(energy, feats))
-    check(v.heard_r == 0.0 and v.passed,
-          "a render that never changes level reports heard_r 0 (reported, not gated)")
+    check(v.heard_r == 0.0 and any("heard loudness" in f for f in v.failures),
+          f"a render that never changes level fails the heard rule (#1557: {v.failures})")
+    v = score.gate("half-heard", g, ref, dict(console(0), rms=0.3 + 0.01 * np.sin(np.arange(bars))
+                                               + 0.02 * energy), Path("unused"),
+                   take_features=(energy, feats))
+    check(v.heard_r < score.HEARD_R and any("heard loudness" in f for f in v.failures),
+          f"a render that barely follows the take fails at heard_r {v.heard_r:.2f} < {score.HEARD_R}")
+    check(not score.LOUD_R_GATED, "the gain rule stays reported only (#1557 grokbot call)")
+
+
+def dc_checks() -> None:
+    import numpy as np
+    print("DC block (#1557)")
+    sr = 22_050
+    t = np.arange(sr * 2) / sr
+    for hz in (55, 220, 880):
+        tone = 0.2 * np.sin(2 * np.pi * hz * t)
+        a = score.dc_block(tone, sr)[sr // 10:-sr // 10]
+        b = score.dc_block(tone + 0.4, sr)[sr // 10:-sr // 10]
+        r_t, r_a = float(np.sqrt(np.mean(tone ** 2))), float(np.sqrt(np.mean(a ** 2)))
+        check(np.allclose(a, b, atol=1e-9) and abs(r_a / r_t - 1) < 0.1,
+              f"a constant offset does not move the RMS of a {hz} Hz tone "
+              f"({r_a:.4f} vs {r_t:.4f}, raw with offset {float(np.sqrt(np.mean((tone + 0.4) ** 2))):.4f})")
+    pulse = np.where((t * 440) % 1 < 0.5, 0.3, 0.0)             # a unipolar square, as CH2 plays
+    blocked = score.dc_block(pulse, sr)[sr // 10:-sr // 10]
+    check(abs(float(blocked.mean())) < 1e-3 and abs(float(np.sqrt(np.mean(blocked ** 2))) - 0.15) < 0.01,
+          f"a unipolar pulse keeps its swing and loses its offset "
+          f"(RMS {float(np.sqrt(np.mean(blocked ** 2))):.3f}, raw {float(np.sqrt(np.mean(pulse ** 2))):.3f})")
+    try:
+        import librosa  # noqa: F401
+        import soundfile as sf
+    except ImportError:
+        print("  skip bar_features on audio files (needs librosa, soundfile)")
+        return
+    from quintra_tmp import tmp_path
+    tone = 0.2 * np.sin(2 * np.pi * 220 * np.arange(sr * 4) / sr)
+    p0, p1 = tmp_path("rcm_dc0.wav"), tmp_path("rcm_dc1.wav")
+    sf.write(p0, tone, sr)
+    sf.write(p1, tone + 0.4, sr)
+    r0, f0 = score.bar_features(p0, [0.0, 1.0, 2.0, 3.0, 4.0])
+    r1, f1 = score.bar_features(p1, [0.0, 1.0, 2.0, 3.0, 4.0])
+    p0.unlink(); p1.unlink()
+    check(np.allclose(r0, r1, rtol=0.01) and np.allclose(f0[:, :12], f1[:, :12], atol=0.01),
+          f"bar_features reads a tone on an offset as the tone, RMS and chroma ({r0.round(4)} vs {r1.round(4)})")
+
+
+def calibration_checks() -> None:
+    import numpy as np
+    from retro_chip_music import calibration
+    print("calibration (#1557, density compensation)")
+    rng = np.random.default_rng(7)
+    bars = 48
+    # Gentle dynamics against a busy arrangement: what a bar sounds at full
+    # gain swings more with its notes than the take does with its mix.
+    take = np.concatenate([np.full(16, 0.7), np.full(16, 1.0), np.full(16, 0.85)]) + rng.normal(0, 0.03, bars)
+    density = rng.uniform(0.4, 1.6, bars)            # notes a bar: not the take's shape
+    full = 0.1 * density
+    cal = {"take": take.tolist(), "full": full.tolist()}
+    g = np.asarray(calibration.gains(cal))
+    heard = g / 15 * full
+    r_flat = float(np.corrcoef(full, take)[0, 1])
+    r_raw = float(np.corrcoef(np.clip(np.round(15 * take / take.max()), 1, 15) / 15 * full, take)[0, 1])
+    r = float(np.corrcoef(heard, take)[0, 1])
+    check(r > 0.7 and r > r_raw + 0.2,
+          f"compensated gains are heard following the take (r {r:.2f}; full gain {r_flat:.2f}, "
+          f"gains from take RMS alone {r_raw:.2f})")
+    check(g.max() == 15 and g.min() >= 1, f"the loudest bars stay at 15, none drops to 0 ({g.min()}..{g.max()})")
+    check(heard.mean() / full.mean() >= calibration.FLOOR - 1e-9,
+          f"the mean level keeps the floor ({heard.mean() / full.mean():.2f} >= {calibration.FLOOR})")
+    quiet = dict(cal, take=np.where(np.arange(bars) < 4, 0.0, take).tolist())
+    check(calibration.gains(quiet)[:4] == [0, 0, 0, 0], "a silent take bar is gain 0")
+    check(calibration.gains(cal) == list(g), "the same calibration gives the same gains")
+    try:
+        calibration.gains(dict(cal, take=[float("nan")] + cal["take"][1:]))
+        check(False, "a calibration with a NaN level is refused")
+    except ValueError:
+        check(True, "a calibration with a NaN level is refused")
+    # The pass render: a bar that sounded at half its share gets its gain raised.
+    pg = list(g)
+    sounded = (np.asarray(pg) / 15 * full)
+    b = int(np.argmin(g))
+    sounded[b] *= 0.5
+    eff = calibration.effective_full(dict(cal, pass_gains=pg, **{"pass": sounded.tolist()}))
+    others = np.arange(bars) != b
+    check(g[b] > 0 and abs(eff[b] / full[b] - 0.5) < 1e-6 and np.allclose(eff[others], full[others]),
+          f"a bar that sounded at half its share is predicted at half by the pass render "
+          f"(bar {b}: {eff[b] / full[b]:.2f} of full; the others unchanged)")
+    from retro_chip_music.ir import Song
+    from retro_chip_music.grid import Grid
+    song = Song(name="cal", grid=Grid(bpm=120.0, t0=0.0, rows_per_beat=8), rows=bars * 32, duration=bars * 2.0,
+                bar_gain=[0.5] * bars)
+    check(gbc.bar_gains(song, full_gain=True)[:bars] == [15] * bars, "--full-gain plays every bar at 15")
+    check(gbc.bar_gains(song, cal)[:bars] == list(g), "a stored calibration sets the emitted gains")
+    try:
+        gbc.bar_gains(song, dict(cal, take=cal["take"][:-1], full=cal["full"][:-1]))
+        check(False, "a calibration of the wrong length is refused")
+    except ValueError:
+        check(True, "a calibration of the wrong length is refused")
 
 
 def section_checks() -> None:
@@ -225,6 +324,8 @@ def main() -> int:
     score_checks()
     gate_checks()
     section_checks()
+    dc_checks()
+    calibration_checks()
     if failures:
         print(f"[retro-chip-music] FAIL {len(failures)}: {failures}")
         return 1
