@@ -76,7 +76,11 @@ class SongRender:
             if played and len(played[-1][4]) == 1:
                 played[-1][4].append(apu)       # the frame after the row
             # A play bumps music_row by one; begin() zeroing it is not one.
-            if m[self.sym["_music_layers"]] & 0x08 and (mr - prev_mr) & 0xFF == 1:
+            # begin() and row 0 can land in one frame (0x55 straight to 1):
+            # that is row 0's play too (#1557: the select's phase in the frame
+            # moves with its length).
+            first = start is None and prev_mr == 0x55 and mr == 1
+            if m[self.sym["_music_layers"]] & 0x08 and ((mr - prev_mr) & 0xFF == 1 or first):
                 if start is None:
                     start = frame
                 after = self.u16("_music_song_row")
