@@ -254,9 +254,10 @@ void facet_ram_anim_tick(void) BANKED;
 // has on the frame it fires. A turn in between swung the announced lane
 // onto a hero who had stood on the flank or in front: Sauran and Vespine
 // stage-1 courts died to a 6-damage shot 1-6 frames after a turn the tell
-// never showed (#1495). While a shot is announced (from the frame before
-// the tell through the firing frame) a due turn waits; it happens on the
-// frame after the shot, so the patrol rhythm is otherwise unchanged.
+// never showed (#1495). While a shot is announced (from the tell frame
+// through the firing frame: ai_data[1] <= FACET_RAM_TELL + 1 before its
+// decrement) a due turn, wall bumps included, waits at most 16 frames and
+// happens on the frame after the shot, starting its fresh timer then.
 #define FACET_RAM_TELL 14
 
 void facet_ram_update(entity_t *e) BANKED {
@@ -272,7 +273,8 @@ void facet_ram_update(entity_t *e) BANKED {
     }
 
     // Deliberate cardinal patrol: one pixel every three frames. A blocked
-    // face turns next frame instead of scraping forever along the obstacle.
+    // face turns next frame (after the shot, if one is announced) instead
+    // of scraping forever along the obstacle.
     if (++e->ai_data[2] >= 3) {
         e->ai_data[2] = 0;
         if (!enemy_try_step(e, dir8_dx[facing], dir8_dy[facing]))

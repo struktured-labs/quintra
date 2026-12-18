@@ -75,9 +75,11 @@ def trial(pb, facing: int, turn_in: int) -> dict:
 def test_shot_follows_the_told_lane():
     pb = boot(0)
     try:
-        cases, wrong, deferred = 0, [], 0
+        cases, wrong, deferred, expect_deferred = 0, [], 0, 0
         for facing in (0, 2, 4, 6):
-            for turn_in in (3, 6, 9, 12, 13):
+            # 1: due the frame before the tell, so it turns first (not
+            # deferred); 2: due on the tell frame, the window's first.
+            for turn_in in (1, 2, 3, 6, 9, 12, 13):
                 r = trial(pb, facing, turn_in)
                 assert r["tell_face"] is not None, f"no tell ({facing}, {turn_in})"
                 assert r["fire"] is not None, f"no shot ({facing}, {turn_in})"
@@ -87,11 +89,12 @@ def test_shot_follows_the_told_lane():
                     wrong.append((facing, turn_in, r["tell_face"], r["fire"]))
                 # The turn that fell due was deferred, not dropped: the frame
                 # after the shot re-rolls it and starts a fresh patrol timer.
-                if r["fire"]["timer_after"] >= 56:
-                    deferred += 1
+                if turn_in >= 2:
+                    deferred += r["fire"]["timer_after"] >= 56
+                    expect_deferred += 1
         assert not wrong, (f"{len(wrong)}/{cases} shots left along a lane the tell "
                            f"did not show: {wrong[:4]}")
-        assert deferred == cases, f"only {deferred}/{cases} deferred turns happened after the shot"
+        assert deferred == expect_deferred, f"only {deferred}/{expect_deferred} deferred turns happened after the shot"
     finally:
         pb.stop(save=False)
 
