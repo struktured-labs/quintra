@@ -24,12 +24,16 @@ trap_holes.count) reads 42/44 that way. Two arms:
         corner quarter walled in by pits, through the cell), a step onto it
         is refused. Intact loose floor, a room without moving cells
         (Hexa's art) and the Riftwild change nothing.
-  live  on this ROM, qa_sweep's pilot plays each TASKS run. The hero must
-        stand with its feet on a cracking cell at least once (the proof that
-        the run met the hazard) and never fall into a pit, up to PROOF_TAIL
-        frames after that first crack. One proven run is enough; a run whose
-        route never meets a cracking cell, or that dies off the holes,
-        proves nothing, and the arm tries the next. On main the first task falls at frame 3648.
+  live  on this ROM, qa_sweep's pilot plays each TASKS run. SETTLE frames
+        after it enters a room with moving cells (room 165 on all three),
+        the hero's feet are put on an intact loose-floor cell, which cracks
+        (the proof the run met the hazard). The pilot must then step off:
+        no fall up to PROOF_TAIL frames after the crack. A plant keeps the
+        arm off the route: #1498's faster room build moved every route past
+        the cells the soak fell through. Every run plays, a fall in any one
+        fails (main's pilot walks off by chance in two and falls in
+        Picsean's), and at least one must be proven; a run with no intact
+        loose floor, or that dies off the holes, proves nothing.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_pilot_crumble_floor.py
@@ -47,11 +51,14 @@ import run_pyboy_checkpoints as rp  # noqa: E402
 FLOOR, WALL = 1, 2
 CRUMBLE, CRACKING, HATCH, HATCH_WARN = 41, 42, 43, 44
 CELL = (8, 8)                 # top-left tile of the 2x2 hole cell
-# (hero, state kind, seed): the soak's three room-165 falls, Sauran's first: it still
-# falls on main 28beb8d36.
+# (hero, state kind, seed): the soak's three room-165 falls. Each route
+# reaches room 165's crumble field; the plant puts the feet on its loose
+# floor whatever path the pilot takes there.
 TASKS = (("sauran", "court", 1), ("picsean", "court", 1), ("vespine", "entry", 1))
 MAX_FRAMES = 4800
+SETTLE = 60                   # frames in a hole room before the plant
 PROOF_TAIL = 240              # frames: CRUMBLE_CRACK_PASSES is 30, with room
+HOLE_MAX = 4                  # trap_holes.h
 
 
 def room(cell_tile: int, hole_count: int = 1, world_mode: bool = False,
@@ -123,6 +130,22 @@ def unit_arm() -> list[str]:
     return errors
 
 
+def intact_crumble(mem, holes: int, tiles: list[int], width: int):
+    """The top-left tile of a moving cell that is intact loose floor (state
+    HOLE_CRUMBLE << 4 | HOLE_SHUT, all four quarters BGT_CRUMBLE), or None.
+    trap_holes_t: cell, state and timer rows of HOLE_MAX, then the count; a
+    cell is its top-left tile x >> 1 | (y >> 1) << 4."""
+    for i in range(mem[holes + 3 * HOLE_MAX]):
+        if mem[holes + HOLE_MAX + i] != 0:
+            continue
+        cell = mem[holes + i]
+        cx, cy = (cell & 0x0F) * 2, (cell >> 4) * 2
+        if all(tiles[(cy + dy) * width + cx + dx] == CRUMBLE
+               for dy in (0, 1) for dx in (0, 1)):
+            return cx, cy
+    return None
+
+
 def live_run(hero: str, kind: str, seed: int) -> tuple[str, str]:
     """('proven' | 'unproven' | 'fell', detail)."""
     from quintra_pyboy_env import QuintraPyBoyEnv
@@ -133,8 +156,10 @@ def live_run(hero: str, kind: str, seed: int) -> tuple[str, str]:
     env.load_state(state)
     pb, mem = env.pb, env.pb.memory
     seed_run(mem, env.addrs["_run_state"], seed)
+    player, holes = env.addrs["_player"], env.addrs["_trap_holes"]
     rp.reset_pilot()
-    cracked_at = None
+    name = f"{hero} {kind} seed {seed}"
+    hole_room, since, planted, cracked_at = None, 0, None, None
     for frame in range(MAX_FRAMES):
         screen = mem[env.addrs["_loop_current_screen"]]
         action = 0
@@ -144,25 +169,38 @@ def live_run(hero: str, kind: str, seed: int) -> tuple[str, str]:
             fx, fy = (obs["x"] + 8) // 8, (obs["y"] + 12) // 8
             on = tiles[fy * width + fx] if obs.get("hole_count") else -1
             if on == rp.BGT_PIT:
-                return "fell", (f"{hero} {kind} seed {seed}: feet on an open hole in "
-                                f"room {obs['room']} at frame {frame}")
+                return "fell", f"{name}: feet on an open hole in room {obs['room']} at frame {frame}"
             if obs["hp"] == 0:
                 # A death off the holes (the Shades) is not this test's.
-                return "unproven", (f"{hero} {kind} seed {seed}: died off the holes "
-                                    f"in room {obs['room']} at frame {frame}")
-            if on == rp.BGT_CRACKING and cracked_at is None:
+                return "unproven", f"{name}: died off the holes in room {obs['room']} at frame {frame}"
+            if planted is None and obs.get("hole_count"):
+                if hole_room != obs["room"]:
+                    hole_room, since = obs["room"], frame
+                elif frame - since >= SETTLE:
+                    cell = intact_crumble(mem, holes, tiles, width)
+                    if cell is not None:
+                        # Feet centre mid the cell's top-left quarter.
+                        x, y = cell[0] * 8 + 4 - 8, cell[1] * 8 + 4 - 12
+                        mem[player + 9], mem[player + 10] = x & 0xFF, x >> 8
+                        mem[player + 11], mem[player + 12] = y & 0xFF, y >> 8
+                        planted = (frame, obs["room"], cell)
+                        obs = env.observe()
+            if planted and cracked_at is None and on == rp.BGT_CRACKING:
                 cracked_at = frame
             if cracked_at is not None and frame - cracked_at >= PROOF_TAIL:
-                return "proven", (f"{hero} {kind} seed {seed}: cracked a cell at frame "
-                                  f"{cracked_at} in room {obs['room']} and stepped off")
+                return "proven", (f"{name}: planted on loose floor {planted[2]} in room "
+                                  f"{planted[1]} at frame {planted[0]}, it cracked at "
+                                  f"{cracked_at} and the pilot stepped off")
             action = rp.controller_action(obs, frame)
         elif screen == DIALOG and frame % 16 < 4:
             action = 0x10
         env._set_action(action)
         pb.tick()
     if cracked_at is not None:
-        return "proven", f"{hero} {kind} seed {seed}: cracked a cell at frame {cracked_at}, ran out the clock"
-    return "unproven", f"{hero} {kind} seed {seed}: never stood on a cracking cell"
+        return "proven", f"{name}: the planted cell cracked at frame {cracked_at}, ran out the clock"
+    if planted is not None:
+        return "unproven", f"{name}: planted at frame {planted[0]}, the cell never cracked"
+    return "unproven", f"{name}: never settled in a room with intact loose floor"
 
 
 def main() -> int:
@@ -171,18 +209,19 @@ def main() -> int:
         print("FAIL unit:\n  " + "\n  ".join(errors))
         return 1
     print("unit: a cracking cell or warning hatch is hazard floor, left and kept off")
-    notes = []
+    proven, notes = [], []
     for hero, kind, seed in TASKS:
         verdict, detail = live_run(hero, kind, seed)
         if verdict == "fell":
             print(f"FAIL live: {detail} (#1495)")
             return 1
-        notes.append(detail)
-        if verdict == "proven":
-            print(f"PASS: {detail}")
-            return 0
-    print("FAIL live: no run met a cracking cell; re-pin TASKS:\n  " + "\n  ".join(notes))
-    return 1
+        (proven if verdict == "proven" else notes).append(detail)
+    if not proven:
+        print("FAIL live: no run cracked a planted cell; re-pin TASKS:\n  "
+              + "\n  ".join(notes))
+        return 1
+    print("PASS: " + "\n      ".join(proven + notes))
+    return 0
 
 
 if __name__ == "__main__":
