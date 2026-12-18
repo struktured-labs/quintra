@@ -895,9 +895,18 @@ def test_area_attacks():
                         f"{name} was fully drawn only {warn - painted if painted is not False else 0} "
                         f"updates before it burned (< {MIN_WARN})")
                     drawn_warn.append(warn - painted)
-                landed = sum(1 for i in range(32)
-                             if (pb.memory[EN + i * ENTITY + 1] & 1) and pb.memory[EN + i * ENTITY] == 1
-                             and pb.memory[EN + i * ENTITY + 22] & 0x87 == 0x85)
+                def waves():
+                    return sum(1 for i in range(32)
+                               if (pb.memory[EN + i * ENTITY + 1] & 1) and pb.memory[EN + i * ENTITY] == 1
+                               and pb.memory[EN + i * ENTITY + 22] & 0x87 == 0x85)
+                landed = waves()
+                if kind == 3:
+                    # The burn's spawn loop can straddle a PyBoy frame: a wave
+                    # whose slot is claimed but not yet tagged lands on the
+                    # next frame (ttl 80, so none has expired by then).
+                    hold_safe(pb)
+                    pb.tick()
+                    landed = max(landed, waves())
                 if kind == 3:
                     assert landed >= 6, f"the shockwave threw only {landed} waves"
                 if kind:

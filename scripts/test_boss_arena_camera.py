@@ -45,6 +45,8 @@ class Rig:
         self.ww, self.wh = a["_room_world_width"], a["_room_world_height"]
         noi = Path(DEFAULT_ROM).with_suffix(".noi").read_text()
         self.arena = int(re.search(r"DEF _reach_queue 0x([0-9A-Fa-f]+)", noi).group(1), 16) + 642
+        # gh_statue (golem_huge.h): SCRATCH_GOLEM (reach_queue + 646) [12].
+        self.statue = self.arena - 642 + 646 + 12
         self.fails: list[str] = []
         self.bar_pos = None
 
@@ -70,6 +72,10 @@ class Rig:
         m[p + 2] = m[p + 1]            # full HP: a stray hit never ends it
 
     def pin_body(self, slot, x, y):
+        # This fight is only a host. Harkstone (#1445) holds its core on a
+        # well anchor every tick; with its statue flag down (HK_LIVE() 0)
+        # the core is a plain anchor this test can place.
+        self.mem[self.statue] = 0
         e = self.en + slot * 28
         self.mem[e + 3], self.mem[e + 4] = x & 0xFF, 0
         self.mem[e + 7], self.mem[e + 8] = y & 0xFF, 0

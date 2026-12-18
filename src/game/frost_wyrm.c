@@ -1,0 +1,788 @@
+#pragma bank 53   /* pinned: banks 1-31 are full (CLAUDE.md) */
+// The Frost Wyrm (#1505): the stage-4 Colossus as an 80x48 BG-tile wyrm.
+// Spec: docs/superpowers/specs/2026-12-17-frost-wyrm-overhaul.md
+//
+// The body is the pipeline art (scripts/gen_wyrm_tiles.py) on bank-1 BG
+// tiles 72.., drawn straight to VRAM and never into room_tilemap: procgen
+// parity and tile behaviour are untouched, the hero is kept out by the
+// statue box (golem_huge.h), and a cell the body leaves is rebuilt by
+// room_floor_cell. The as-built fight moves the whole 10x6 body: it slides
+// between three posts on the north wall (the sway) and lunges south (the
+// bite). Its head opens when a bite misses (fangs in the ice), when a throat
+// shot chokes an inhale, and when it surfaces in the whiteout.
+#include <gb/gb.h>
+#include <gb/cgb.h>
+
+#include "audio/sfx.h"
+#include "audio/boss_voice.h"
+#include "core/rng.h"
+#include "core/types.h"
+#include "game/boss_phase.h"
+#include "game/boss_projectile.h"
+#include "game/boss_rush.h"
+#include "game/entity.h"
+#include "game/enemy_ai.h"
+#include "game/fight_relief.h"
+#include "game/frost_wyrm.h"
+#include "game/harkstone.h"
+#include "game/player.h"
+#include "game/room.h"
+#include "game/run_state.h"
+#include "game/status.h"
+#include "render/hud.h"
+#include "render/large_boss.h"
+#include "render/palette.h"
+#include "render/tiles.h"
+#include "generated/enemies.h"
+#include "generated/stages.h"
+
+#include "game/frost_wyrm_tiles_gen.h"
+
+#define EASY RUN_IS_EASY()
+#define LONG(t) (EASY ? (u8)((t) + ((t) >> 1)) : (u8)(t))
+#define ATTR_BODY (0x08 | 5)
+#define ATTR_HEAD (0x08 | 6)
+#define ATTR_WRECK (0x08 | BGPAL_FLOOR)
+// The eyes' OBJ tiles: the top of the stage's SPR_BOSS_BIG slot, whose
+// generic 32x32 art no Frost draw uses.
+#define EYE_TILE (SPR_BOSS_BIG + 14)
+#define EYE_GAP 14                       // the right eye, px right of the left
+#define TX_MIN 1
+#define TX_MAX 17                        // 17 + 10: the east wall at 27
+#define ICICLES 3
+
+static const u8 post_tx[3] = { 2, 9, 16 };
+
+u8 wy_mode;
+u8 wy_open;
+u8 wy_dead;
+u8 wy_tx, wy_ty;
+u8 wy_sunk;
+u8 wy_set;
+u8 wy_eye_x, wy_eye_y;
+u8 wy_eye_hits;
+u8 wy_t;                     // ticks in this mode (tests pin it)
+static u8 wy_goal;           // the sway's post / the bite's row
+static u8 wy_next;           // what follows a sway (WM_REAR or WM_INHALE)
+static u8 wy_beat;           // cycles: picks bite or breath
+static u8 wy_act;            // the act the wyrm has set up
+static u8 wy_loaded;         // the body's tiles are in VRAM (and the eyes)
+static u8 wy_lit;            // palette state loaded
+static u8 wy_clock;
+static u8 wy_rows;           // Act III: rows still standing while it sinks
+static u8 wy_clink;          // clink cool-down
+static u8 wy_white;          // the room palettes are the blizzard's
+static u8 wy_ice_t;          // ticks to the next icicle volley
+static u8 wy_tri;            // 0..2 each tick: a third-tick cadence with no %
+// Global for the pilots: the marks are on screen (SPR_SHIELD_AURA).
+u8 wy_ic_x[ICICLES], wy_ic_y[ICICLES], wy_ic_t[ICICLES];
+#define ic_x wy_ic_x
+#define ic_y wy_ic_y
+#define ic_t wy_ic_t
+static u16 wy_bright[3][4];  // the room's own floor, wall and door colours
+
+// ------------------------------------------------------------ palettes
+
+// Colour 0 is the live floor palette's base (stage 4 has its own floor, so
+// the generic boss_arena_floor_palette left a lighter box round the body),
+// so the art's open pixels read as floor; 1 ice, 2 outline, 3 frost (the stage's boss ramp). Palette 6 is the
+// head's: it glows while the head is open and flashes on a tell.
+static void load_palettes(u8 lit) {
+    u16 body[4], head[4];
+    const u16 *pal = boss_stage_pal[WYRM_SKIN];
+    body[0] = head[0] = palette_bg_shadow[BGPAL_FLOOR][0];
+    body[1] = head[1] = pal[2];
+    body[2] = head[2] = pal[1];
+    body[3] = head[3] = pal[3];
+    if (lit & 2) {                       // the hit flash
+        body[1] = head[1] = 0x7FFF;
+        head[3] = 0x7FFF;
+    } else if (lit & 4) {                // a tell: the eyes and the jaw flash
+        head[1] = 0x5EFF;
+        head[3] = 0x7FFF;
+    } else if (lit & 1) {                // open: the head burns near white
+        head[1] = 0x7FF4;
+        head[3] = 0x7FFF;
+    }
+    palette_bg_load(5, body);
+    palette_bg_load(6, head);
+    wy_lit = lit;
+}
+
+static u16 whiten(u16 c) {
+    u16 r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+    r = (u16)((r + 93u) >> 2);
+    g = (u16)((g + 93u) >> 2);
+    b = (u16)((b + 93u) >> 2);
+    return (u16)(r | (g << 5) | (b << 10));
+}
+
+static const u8 white_slots[3] = { BGPAL_FLOOR, BGPAL_WALL, BGPAL_DOOR };
+
+// Act III's whiteout: the floor, wall and door palettes go to a blizzard.
+static void whiteout(u8 on) {
+    u8 i, k;
+    u16 c[4];
+    palette_bg_defer = 1;
+    for (i = 0; i < 3; ++i) {
+        if (on) {
+            for (k = 0; k < 4; ++k) {
+                if (!wy_white) wy_bright[i][k] = palette_bg_shadow[white_slots[i]][k];
+                c[k] = whiten(wy_bright[i][k]);
+            }
+            palette_bg_load(white_slots[i], c);
+        } else if (wy_white) {
+            palette_bg_load(white_slots[i], wy_bright[i]);
+        }
+    }
+    palette_bg_defer = 0;
+    wy_white = on;
+}
+
+// ------------------------------------------------------------ the body
+
+static void upload(u8 set) {
+    const u8 *src = set == 2 ? wwreck_tiles : set ? wcrack_tiles : wyrm_tiles;
+    const u8 *runs = set == 2 ? wwreck_runs : set ? wcrack_runs : wyrm_runs;
+    u8 n = set == 2 ? WWRECK_RUNS : set ? WCRACK_RUNS : WYRM_RUNS;
+    VBK_REG = 1;
+    while (n--) {
+        set_bkg_data(runs[0], runs[1], src);
+        src += (u16)runs[1] * 16;
+        runs += 2;
+    }
+    VBK_REG = 0;
+    set_sprite_data(EYE_TILE, 2, wyrm_eye_obj);
+}
+
+static u8 is_head(u8 i) {
+    u8 k;
+    for (k = 0; k < 12; ++k)
+        if (wyrm_head_cells[k] == i) return 1;
+    return 0;
+}
+
+// The tile at map cell i of the current picture: the set, the open throat
+// while it inhales.
+static u8 cell_tile(u8 i, u8 wreck) {
+    u8 k;
+    if (wreck) return wwreck_map[i];
+    if (wy_mode == WM_INHALE || wy_mode == WM_BREATH) {
+        const u8 *cells = wy_set ? wcrack_throat_cells : wyrm_throat_cells;
+        const u8 *ids = wy_set ? wcrack_throat : wyrm_throat;
+        for (k = 0; k < 4; ++k)
+            if (cells[k] == i) return ids[k];
+    }
+    return wy_set ? wcrack_map[i] : wyrm_map[i];
+}
+
+// One body row r at (tx, ty + r); blank cells show the room's own floor.
+static void draw_row(u8 tx, u8 ty, u8 r, u8 wreck) {
+    u8 x, tile[WYRM_W], at[WYRM_W];
+    u8 i = (u8)(r * WYRM_W);
+    for (x = 0; x < WYRM_W; ++x, ++i) {
+        u8 t = cell_tile(i, wreck);
+        if (t == 0xFF) {
+            room_floor_cell((u8)(tx + x), (u8)(ty + r), &tile[x], &at[x]);
+            continue;
+        }
+        tile[x] = t;
+        at[x] = wreck ? ATTR_WRECK : is_head(i) ? ATTR_HEAD : ATTR_BODY;
+    }
+    VBK_REG = 0; set_bkg_tiles(tx, (u8)(ty + r), WYRM_W, 1, tile);
+    VBK_REG = 1; set_bkg_tiles(tx, (u8)(ty + r), WYRM_W, 1, at);
+    VBK_REG = 0;
+}
+
+// The room's own cells back over row y, columns x0..x0+w-1.
+static void floor_row(u8 x0, u8 y, u8 w) {
+    u8 x, tile[WYRM_W], at[WYRM_W];
+    for (x = 0; x < w; ++x)
+        room_floor_cell((u8)(x0 + x), y, &tile[x], &at[x]);
+    VBK_REG = 0; set_bkg_tiles(x0, y, w, 1, tile);
+    VBK_REG = 1; set_bkg_tiles(x0, y, w, 1, at);
+    VBK_REG = 0;
+}
+
+static void draw_body(void) {
+    u8 r;
+    for (r = 0; r < WYRM_H; ++r) draw_row(wy_tx, wy_ty, r, 0);
+}
+
+static void clear_body(void) {
+    u8 r;
+    for (r = 0; r < WYRM_H; ++r) floor_row(wy_tx, (u8)(wy_ty + r), WYRM_W);
+}
+
+static void set_box(void) {
+    gh_box_x = wy_tx;
+    gh_box_y = wy_ty;
+    gh_box_w = wy_sunk ? 0 : WYRM_W;
+    gh_box_h = wy_sunk ? 0 : WYRM_H;
+}
+
+// ------------------------------------------------------------ the hero
+
+static void hurt(u8 damage) {
+    if (player.iframes || player.shield_timer) return;
+    if (EASY) damage = 1;
+    damage = fight_colossus_soak(damage);
+    player.hp = player.hp > damage ? (u8)(player.hp - damage) : 0;
+    player.iframes = 50;
+    hud_redraw_hp();
+    sfx_play(SFX_HURT);
+}
+
+// The body came down on the hero: put them beside it (the nearest clear
+// side) and, if `bite`, bite. The statue box's own test.
+static u8 hero_in(u8 tx, u8 ty) {
+    i16 bx = (i16)tx * 8, by = (i16)ty * 8;
+    i16 px = player.x, py = player.y;
+    return !(px + 13 < bx || px + 2 >= bx + WYRM_W * 8
+             || py + 15 < by || py + 8 >= by + WYRM_H * 8);
+}
+
+static u8 crush(u8 bite) {
+    i16 bx = (i16)wy_tx * 8, by = (i16)wy_ty * 8;
+    i16 bw = WYRM_W * 8, bh = WYRM_H * 8;
+    i16 px = player.x, py = player.y;
+    i16 cx[4], cy[4];
+    u8 k;
+    // The fangs reach the hero's whole sprite, not only the feet box: a
+    // hero against the south wall (feet at y 120, the deepest lunge's edge)
+    // was never bitten, and every bite stuck 0 px above them (review).
+    u8 fangs = bite && !(px + 13 < bx + 24 || px + 2 >= bx + 56
+                         || py + 15 < by || py >= by + bh);
+    if (!fangs && !hero_in(wy_tx, wy_ty)) return 0;
+    // Only the jaws bite: the head's 32 columns (body px 24..56). A bite of
+    // the whole 80px body could not be dodged from under the head in the
+    // tell (48 px to clear). A lunge's coils chill for 2 (#1505 balance):
+    // clear of the jaws is the quick dodge, clear of the whole column the
+    // safe one.
+    if (bite && !fangs) bite = 2;
+    cx[0] = px; cy[0] = by + bh + 1;          // south first: the open floor
+    cx[1] = bx - 17; cy[1] = py;
+    cx[2] = bx + bw + 1; cy[2] = py;
+    cx[3] = px; cy[3] = by - 17;
+    if (px + 8 > bx + (bw >> 1)) { cx[1] = bx + bw + 1; cx[2] = bx - 17; }
+    for (k = 0; k < 4; ++k)
+        if (room_player_position_clear(cx[k], cy[k])) {
+            player.x = cx[k];
+            player.y = cy[k];
+            break;
+        }
+    room_shake(2, 10);
+    if (bite == 1) { hurt(3); return 2; }     // hurt() takes 1 on Easy
+    if (bite == 2) hurt(2);
+    return 1;                       // a shove: the coils, or no bite
+}
+
+// ------------------------------------------------------------ moves
+
+// Move the body to (tx, ty): the new picture over the old, the uncovered
+// cells back to floor. One tile at a time (a sway or a lunge step).
+static u8 move_to(u8 tx, u8 ty, u8 bite) {
+    u8 otx = wy_tx, oty = wy_ty, r;
+    wy_tx = tx;
+    wy_ty = ty;
+    for (r = 0; r < WYRM_H; ++r) draw_row(tx, ty, r, 0);
+    if (tx > otx) for (r = 0; r < WYRM_H; ++r) floor_row(otx, (u8)(oty + r), (u8)(tx - otx));
+    else if (tx < otx) for (r = 0; r < WYRM_H; ++r)
+        floor_row((u8)(tx + WYRM_W), (u8)(oty + r), (u8)(otx - tx));
+    if (ty > oty) for (r = oty; r < ty; ++r) floor_row(tx, r, WYRM_W);
+    else if (ty < oty) for (r = (u8)(ty + WYRM_H); r < (u8)(oty + WYRM_H); ++r)
+        floor_row(tx, r, WYRM_W);
+    set_box();
+    return crush(bite);
+}
+
+static u8 hero_col(void) { return (u8)((player.x + 8) >> 3); }
+
+// The post nearest the hero: the head's column (body x + 3..6) on them.
+static u8 nearest_post(void) {
+    u8 c = hero_col(), k, best = 0, bd = 255;
+    for (k = 0; k < 3; ++k) {
+        u8 h = (u8)(post_tx[k] + 5);
+        u8 d = c > h ? (u8)(c - h) : (u8)(h - c);
+        if (d < bd) { bd = d; best = k; }
+    }
+    return post_tx[best];
+}
+
+// Pin the core on the head (or the eyes, under the ice).
+static void pin(entity_t *core) {
+    if (wy_sunk) {
+        core->x = wy_eye_x;
+        core->y = wy_eye_y;
+    } else {
+        core->x = (i16)wy_tx * 8 + 28;
+        core->y = (i16)wy_ty * 8 + 26;
+    }
+}
+
+static void begin(u8 mode) {
+    wy_mode = mode;
+    wy_t = 0;
+}
+
+// ------------------------------------------------------------ icicles
+
+static void icicles_drop(void) {
+    u8 k, n = EASY ? 2 : 3;
+    // Marks on the hero's row: one in Act I (and on Easy), a pair from
+    // Act II, the whole row in Act IV. A row is escaped up or down.
+    u8 aimed = EASY ? 1 : wy_act >= 3 ? 3 : wy_act >= 1 ? 2 : 1;
+    for (k = 0; k < n; ++k) {
+        if (ic_t[k]) continue;
+        if (k < aimed) {                 // on the hero's row: they must move
+            u8 x = (u8)(player.x + 8);
+            if (k == 1) x = x < 200 ? (u8)(x + 16) : (u8)(x - 32);
+            else if (k == 2) x = x > 24 ? (u8)(x - 16) : (u8)(x + 32);
+            ic_x[k] = x;
+            ic_y[k] = (u8)(player.y + 12);
+        } else {
+            ic_x[k] = (u8)(16 + (rng_next_u8() % 192u));
+            ic_y[k] = (u8)(64 + (rng_next_u8() & 63));
+        }
+        ic_t[k] = LONG(WY_ICICLE_TICKS);
+    }
+}
+
+static void icicles_tick(void) {
+    u8 k;
+    for (k = 0; k < ICICLES; ++k) {
+        if (!ic_t[k]) continue;
+        if ((ic_t[k] & 7) == 0)
+            fx_spawn(SPR_SHIELD_AURA, 2, (i16)ic_x[k] - 4, (i16)ic_y[k] - 4, 8);
+        if (--ic_t[k]) continue;
+        fx_spawn(SPR_FX_IMPACT, 2, (i16)ic_x[k] - 4, (i16)ic_y[k] - 4, 12);
+        sfx_play(SFX_TICK);
+        {
+            i16 dx = (i16)player.x + 8 - ic_x[k], dy = (i16)player.y + 12 - ic_y[k];
+            if (dx > -9 && dx < 9 && dy > -9 && dy < 9) hurt(EASY ? 1 : 2);
+        }
+    }
+}
+
+static void icicles_clear(void) {
+    u8 k;
+    for (k = 0; k < ICICLES; ++k) ic_t[k] = 0;
+}
+
+// ------------------------------------------------------------ breath
+
+static void breath(entity_t *core) {
+    u8 a, slot, lo = EASY ? 15 : 14, hi = EASY ? 17 : 18;
+    i16 x = (i16)wy_tx * 8 + 40, y = (i16)wy_ty * 8 + 48;
+    (void)core;
+    boss_projectile_batch(1);
+    for (a = lo; a <= hi; ++a) {
+        slot = boss_projectile_spawn(x, y, a, BOSS_SHOT_WAVE, 0, 1);
+        if (slot != 0xFF) entities[slot].ai_data[5] = (u8)(0x80 | QSTATUS_SLOW);
+    }
+    boss_projectile_batch(0);
+    // Its own voice, never the shared roar (test_boss_motion_voices).
+    boss_voice(WYRM_SKIN, BOSS_VOICE_ATTACK);
+}
+
+// ------------------------------------------------------------ the acts
+
+static void surface(u8 tx, u8 ty, u8 bite) {
+    wy_sunk = 0;
+    wy_tx = tx;
+    wy_ty = ty;
+    draw_body();
+    set_box();
+    crush(bite);
+    room_shake(2, 16);
+    boss_voice(WYRM_SKIN, BOSS_VOICE_PHASE);
+}
+
+static u8 clamp_tx(i16 v) {
+    if (v < TX_MIN) return TX_MIN;
+    if (v > TX_MAX) return TX_MAX;
+    return (u8)v;
+}
+
+static u8 clamp_ty(i16 v) {
+    if (v < WYRM_REST_TY) return WYRM_REST_TY;
+    if (v > WYRM_BITE_TY) return WYRM_BITE_TY;
+    return (u8)v;
+}
+
+// Surface with the head on the eyes (the head's cells are body x 3..6,
+// y 3..5; the left eye sits at body px 29, 28).
+static void surface_at_eyes(u8 bite) {
+    surface(clamp_tx(((i16)wy_eye_x - 29) >> 3), clamp_ty(((i16)wy_eye_y - 28) >> 3), bite);
+    wy_open = LONG(WY_SURFACE_TICKS);
+    begin(WM_STUCK);
+}
+
+static void act_begin(u8 act) {
+    wy_act = act;
+    if (act == 2 && !wy_sunk) {
+        whiteout(1);
+        wy_rows = WYRM_H;
+        wy_open = 0;
+        begin(WM_SINK);
+        wy_eye_hits = 0;
+    }
+    if (act == 3) {
+        if (wy_white) whiteout(0);
+        wy_set = 1;
+        upload(1);
+        wy_open = 0;
+        begin(WM_IDLE);
+        if (wy_sunk) surface(post_tx[1], WYRM_REST_TY, 0);
+        else draw_body();
+        if (wy_ty > WYRM_REST_TY) begin(WM_RETRACT);
+    }
+}
+
+// ------------------------------------------------------------ the fight
+
+void wyrm_spawn(entity_t *core) BANKED {
+    // The generic Crucifix and its quarter-health repeat are spent: the
+    // wyrm's acts are its crises (colossus_signature.c, bits 7 and 5).
+    core->ai_data[3] |= 0xA0;
+    // The table's 112 lasted a minute against the arena pilot once it read
+    // the fight (#1505 balance): the wyrm takes WYRM_HP outside Boss Rush.
+    if (!rush_active) {
+        core->hp = WYRM_HP;
+        if (core->ai_data[6]) core->ai_data[6] = core->hp;
+    }
+    if (RUN_IS_EASY() && !rush_active) {
+        core->hp = (u8)((u16)core->hp * WYRM_EASY_HP_PCT / 100u);
+        if (core->ai_data[6]) core->ai_data[6] = core->hp;
+    }
+    wy_mode = WM_IDLE;
+    wy_t = 0;
+    wy_open = 0;
+    wy_dead = 0;
+    wy_sunk = 0;
+    wy_set = 0;
+    wy_beat = 0;
+    wy_act = 0;
+    wy_loaded = 0;
+    wy_lit = 0;
+    wy_clock = 0;
+    wy_rows = 0;
+    wy_clink = 0;
+    wy_white = 0;
+    wy_eye_hits = 0;
+    wy_ice_t = 120;
+    wy_tx = post_tx[1];
+    wy_ty = WYRM_REST_TY;
+    icicles_clear();
+    pin(core);
+}
+
+void colossus_body_spawn(entity_t *core) BANKED {
+    if (core->ai_data[2] == HARK_SKIN) harkstone_spawn(core);
+    else if (core->ai_data[2] == WYRM_SKIN) wyrm_spawn(core);
+}
+
+static entity_t *find_core(void) {
+    u8 i;
+    entity_t *e = entities;
+    for (i = 0; i < MAX_ENTITIES; ++i, ++e)
+        if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
+            && e->ai_data[0] == ENEMY_STONE_SENTINEL && (e->ai_data[3] & 1)
+            && e->ai_data[2] == WYRM_SKIN)
+            return e;
+    return 0;
+}
+
+void wyrm_stamp(void) BANKED {
+    u8 r;
+    if (wy_dead) {
+        upload(2);
+        for (r = 0; r < WYRM_H; ++r) draw_row(wy_tx, wy_ty, r, 1);
+        return;
+    }
+    if (!find_core()) return;
+    upload(wy_set);
+    load_palettes(wy_open ? 1 : 0);
+    if (!wy_sunk) {
+        if (wy_mode == WM_SINK) {
+            for (r = (u8)(WYRM_H - wy_rows); r < WYRM_H; ++r) draw_row(wy_tx, wy_ty, r, 0);
+        } else {
+            draw_body();
+        }
+    }
+    set_box();
+    if (wy_white) {
+        wy_white = 0;                    // the room draw relit the room
+        whiteout(1);
+    }
+}
+
+// The next cycle: sway to the hero's post if the head is not on them, then
+// a bite, or (Act II on, every other cycle) an inhale.
+static void next_cycle(void) {
+    u8 breathes = wy_act == 1 || (wy_act == 3 && !EASY);
+    wy_beat++;
+    wy_next = (breathes && (wy_beat & 1)) ? WM_INHALE : WM_REAR;
+    wy_goal = nearest_post();
+    if (wy_goal != wy_tx) begin(WM_SWAY);
+    else begin(wy_next);
+}
+
+static void mode_tick(entity_t *core) {
+    u8 t = ++wy_t;
+    if (++wy_tri >= 3) wy_tri = 0;
+    switch (wy_mode) {
+    case WM_IDLE:
+        if (t >= (wy_act >= 3 ? LONG(30) : LONG(54))) next_cycle();
+        break;
+    case WM_SWAY:
+        if (t < 16) break;                       // the lean
+        if (t & 3) break;                        // a tile every 4 ticks
+        if (wy_tx != wy_goal) {
+            move_to(wy_tx < wy_goal ? (u8)(wy_tx + 1) : (u8)(wy_tx - 1), wy_ty, 0);
+        } else {
+            begin(wy_next);
+        }
+        break;
+    case WM_REAR:
+        if (t == 1) {
+            // The bite's row: the head's lowest row onto the hero's.
+            i16 row = (((i16)player.y + 12) >> 3) - 5;
+            if (row < WYRM_REST_TY + 2) row = WYRM_REST_TY + 2;
+            wy_goal = clamp_ty(row);
+            boss_voice(WYRM_SKIN, BOSS_VOICE_ATTACK);
+        }
+        if (t >= LONG(WY_REAR_TICKS)) begin(WM_BITE);
+        break;
+    case WM_BITE:
+        if (t & 1) break;                        // a row every 2 ticks
+        // The jaws bit (2): back it goes. A coil shove (1) is a miss, and
+        // the lunge goes on to its row: fangs in the ice.
+        if (move_to(wy_tx, (u8)(wy_ty + 1), 1) == 2) {
+            begin(WM_RETRACT);
+        } else if (wy_ty >= wy_goal) {
+            wy_open = LONG(WY_STUCK_TICKS);      // fangs in the ice
+            room_shake(1, 8);
+            sfx_play(SFX_DEATH);
+            begin(WM_STUCK);
+        }
+        break;
+    case WM_STUCK:
+    case WM_CHOKE:
+        if (!wy_open) begin(wy_sunk ? WM_GLIDE : wy_act == 2 ? WM_SINK : WM_RETRACT);
+        if (wy_mode == WM_SINK) wy_rows = WYRM_H;
+        break;
+    case WM_RETRACT:
+        if (wy_tri) break;
+        if (wy_ty > WYRM_REST_TY) move_to(wy_tx, (u8)(wy_ty - 1), 0);
+        else begin(WM_IDLE);
+        break;
+    case WM_INHALE:
+        if (t == 1) { draw_body(); sfx_play(SFX_TICK); }
+        if ((t & 7) == 0) {
+            i16 x = (i16)wy_tx * 8 + 40, y = (i16)wy_ty * 8 + 56;
+            fx_spawn(SPR_SHIELD_AURA, 5, x - 4 + (i16)(rng_next_u8() & 15) - 8,
+                     y + (i16)(rng_next_u8() & 15), 8);
+        }
+        // Act IV's thaw breathes sooner: a choke needs the hero in place.
+        if (t >= (wy_act >= 3 && !EASY ? 40 : LONG(WY_INHALE_TICKS))) begin(WM_BREATH);
+        break;
+    case WM_BREATH:
+        if (t == 16) breath(core);
+        if (t >= 20) { begin(WM_IDLE); draw_body(); }
+        break;
+    case WM_SINK:
+        // One row a 3 ticks goes under, top first.
+        if (wy_tri) break;
+        if (wy_rows) {
+            floor_row(wy_tx, (u8)(wy_ty + WYRM_H - wy_rows), WYRM_W);
+            --wy_rows;
+        }
+        if (!wy_rows) {
+            wy_sunk = 1;
+            set_box();
+            wy_eye_x = (u8)(wy_tx * 8 + 29);
+            wy_eye_y = (u8)(wy_ty * 8 + 28);
+            begin(WM_GLIDE);
+        }
+        break;
+    case WM_GLIDE:
+        // The eyes glide toward the hero, a pixel every other tick.
+        if (!(t & 1)) {
+            u8 hx = (u8)(player.x + 1), hy = (u8)(player.y + 4);
+            if (wy_eye_x < hx) wy_eye_x++; else if (wy_eye_x > hx) wy_eye_x--;
+            if (wy_eye_y < hy) wy_eye_y++; else if (wy_eye_y > hy) wy_eye_y--;
+            if (wy_eye_y < 36) wy_eye_y = 36;
+            if (wy_eye_y > 76) wy_eye_y = 76;
+        }
+        if (t >= LONG(90)) begin(WM_CRACK);
+        break;
+    case WM_CRACK:
+        if ((t & 7) == 0)
+            fx_spawn(SPR_FX_IMPACT, 1, (i16)wy_eye_x + 3, (i16)wy_eye_y + 12, 10);
+        if (t == 1) sfx_play(SFX_TICK);
+        if (t >= LONG(WY_CRACK_TICKS)) surface_at_eyes(1);
+        break;
+    }
+}
+
+void wyrm_tick(entity_t *core, u8 busy) BANKED {
+    u8 lit;
+    if (!WYRM_LIVE()) return;
+    // The old Spider's blink (enemy_boss_motion.c case 3) and web volley
+    // never run: their timers are held.
+    core->vx = 90;
+    core->ai_data[1] = 200;
+    if (!wy_loaded) {
+        // The stage's art lands after the room draw on a stage change
+        // (room.c): the tiles go up on the first tick.
+        // Rise at a post clear of the hero (the arena door can be under one).
+        u8 k;
+        // The room draw stamped the body at the centre post: take it back
+        // to floor before rising elsewhere, or it stays as a ghost (review).
+        if (hero_in(wy_tx, wy_ty)) clear_body();
+        for (k = 0; k < 3 && hero_in(wy_tx, wy_ty); ++k)
+            wy_tx = post_tx[(u8)(2 - k)];
+        upload(wy_set);
+        draw_body();
+        set_box();
+        load_palettes(0);
+        wy_loaded = 1;
+    }
+    if (boss_act != wy_act) act_begin(boss_act);
+    if (wy_open) --wy_open;
+    if (wy_clink) --wy_clink;
+    icicles_tick();
+    if (!busy || wy_mode == WM_SINK) {
+        if (!busy && !wy_sunk && --wy_ice_t == 0) {
+            wy_ice_t = wy_act >= 3 ? LONG(60) : LONG(90);
+            icicles_drop();
+        } else if (!busy && wy_sunk && --wy_ice_t == 0) {
+            wy_ice_t = LONG(120);
+            icicles_drop();
+        }
+        mode_tick(core);
+    }
+    pin(core);
+    if (!wy_open) {
+        // Shut, the wyrm shrugs off a poison or a burn.
+        // The core is the large boss (procgen.c): its index, not
+        // core - entities, which SDCC divides by 28 every frame.
+        u8 j = large_boss_index;
+        if (j < MAX_ENTITIES) {
+            enemy_status_kind[j] = 0;
+            enemy_status_ticks[j] = 0;
+        }
+    }
+    lit = wy_open ? 1 : 0;
+    if ((wy_mode == WM_REAR || wy_mode == WM_INHALE || (wy_mode == WM_SWAY && wy_t < 16))
+        && (wy_t & 4)) lit = 4;
+    if (core->ai_data[7] & 1) lit = 2;
+    if (lit != wy_lit || !(++wy_clock & 7)) {
+        load_palettes(lit);
+        // A Will wash or a Pack close reloads the room's palettes.
+        if (wy_white && palette_bg_shadow[BGPAL_FLOOR][3] != whiten(wy_bright[0][3])) {
+            wy_white = 0;
+            whiteout(1);
+        }
+    }
+}
+
+// ------------------------------------------------------------ combat
+
+static u8 overlap(const entity_t *s, i16 x0, i16 y0, i16 w, i16 h) {
+    i16 sx = s->x, sy = s->y;
+    return sx + (s->hitbox >> 4) > x0 && sx < x0 + w
+        && sy + (s->hitbox & 15) > y0 && sy < y0 + h;
+}
+
+static void clink(void) {
+    if (wy_clink) return;
+    wy_clink = 8;
+    sfx_play(SFX_TICK);
+}
+
+u8 wyrm_shot(const entity_t *shot) BANKED {
+    i16 bx = (i16)wy_tx * 8, by = (i16)wy_ty * 8;
+    if (wy_dead) return 0;
+    if (wy_sunk) {
+        if (wy_mode != WM_GLIDE && wy_mode != WM_CRACK) return 0;
+        if (!overlap(shot, wy_eye_x, wy_eye_y, EYE_GAP + 8, 8)) return 0;
+        sfx_play(SFX_WEAK);
+        if (++wy_eye_hits >= WY_EYE_HITS) {
+            wy_eye_hits = 0;
+            surface_at_eyes(0);              // stunned: no bite
+        }
+        return WYRM_SHOT_ARMOUR;
+    }
+    if (wy_mode == WM_SINK && wy_rows < WYRM_H)
+        by += (i16)(WYRM_H - wy_rows) * 8;   // only what still stands
+    if (!overlap(shot, bx, by, WYRM_W * 8, (i16)(wy_ty * 8 + WYRM_H * 8) - by)) return 0;
+    // The head: body px 24..56 x 24..48.
+    if (overlap(shot, bx + 24, (i16)wy_ty * 8 + 24, 32, 24)) {
+        if (wy_open) return 1;
+        // The open throat (the head's lowest row) chokes the inhale.
+        if (wy_mode == WM_INHALE
+            && overlap(shot, bx + 24, (i16)wy_ty * 8 + 40, 32, 8)) {
+            wy_mode = WM_CHOKE;
+            wy_t = 0;
+            wy_open = LONG(WY_CHOKE_TICKS);
+            draw_body();                         // the throat shuts
+            sfx_play(SFX_WEAK);
+            room_shake(1, 8);
+            return WYRM_SHOT_ARMOUR;
+        }
+    }
+    clink();
+    return WYRM_SHOT_ARMOUR;
+}
+
+u8 wyrm_contact(void) BANKED {
+    return 0;
+}
+
+u8 wyrm_draw(u8 oam) BANKED {
+    entity_t *e = &entities[large_boss_index];
+    i16 x, y;
+    large_boss_oam_base = 255;
+    if (e->ai_data[7]) --e->ai_data[7];
+    if (!wy_sunk) return oam;
+    x = (i16)wy_eye_x - room_camera_x + 8;
+    y = (i16)wy_eye_y - room_camera_y + 16;
+    if (x < 0 || x > 160 + EYE_GAP || y < 8 || y > 160) return oam;
+    set_sprite_tile(oam, EYE_TILE);
+    set_sprite_prop(oam, e->palette);
+    move_sprite(oam, (u8)x, (u8)y);
+    set_sprite_tile((u8)(oam + 1), EYE_TILE + 1);
+    set_sprite_prop((u8)(oam + 1), e->palette);
+    move_sprite((u8)(oam + 1), (u8)(x + EYE_GAP), (u8)y);
+    return (u8)(oam + 2);
+}
+
+u8 wyrm_shut(u8 j) BANKED {
+    entity_t *e = &entities[j];
+    if (!WYRM_LIVE() || e->ai_data[0] != ENEMY_STONE_SENTINEL
+        || !(e->ai_data[3] & 1) || e->ai_data[2] != WYRM_SKIN) return 0;
+    return !wy_open;
+}
+
+void wyrm_fall(void) BANKED {
+    u8 r;
+    if (!WYRM_LIVE() || wy_dead) return;
+    icicles_clear();
+    if (wy_white) whiteout(0);
+    if (!wy_sunk) clear_body();
+    wy_dead = 1;
+    wy_open = 0;
+    wy_sunk = 0;
+    // The wreck stands where the body was (or, under the ice, where the
+    // head would have surfaced), in the floor palette: 5 and 6 are the
+    // HUD's again.
+    if (wy_mode == WM_GLIDE || wy_mode == WM_CRACK) {
+        wy_tx = clamp_tx(((i16)wy_eye_x - 29) >> 3);
+        wy_ty = clamp_ty(((i16)wy_eye_y - 28) >> 3);
+    }
+    upload(2);
+    for (r = 0; r < WYRM_H; ++r) draw_row(wy_tx, wy_ty, r, 1);
+    gh_box_w = gh_box_h = 0;
+}

@@ -36,6 +36,11 @@ MUSIC_FORM_STEP = addr("_music_form_step")
 MUSIC_PATTERN_ROW = addr("_music_pattern_row")
 MUSIC_MOTIF = addr("_music_motif")
 PROC_BOSS = addr("_procgen_current_room_is_boss")
+MUSIC_LAYERS = addr("_music_layers")
+SONG_ROW = addr("_music_song_row")
+SONG_COUNT = addr("_music_song_count")
+SONG_Q12 = addr("_music_song_row_q12")
+LAYER_SONG = 0x08  # music_song.h: a converted take plays whole (#1528)
 
 
 def put16(pb, address, value):
@@ -312,6 +317,8 @@ def live_form_frame_count(stage, boss, tempo):
                 if not bodies or pb.memory[bodies[0] + 23]:
                     break
                 tick_alive()
+        if pb.memory[MUSIC_LAYERS] & LAYER_SONG:
+            return live_song_frame_count(pb, tick_alive)
         pb.memory[MUSIC_FORM_STEP] = 0
         pb.memory[MUSIC_PATTERN_ROW] = 0
         pb.memory[MUSIC_ROW] = 0
@@ -342,6 +349,37 @@ def live_form_frame_count(stage, boss, tempo):
         f"{'boss' if boss else 'stage'} {stage} music drifted to "
         f"{frames} VBlanks; expected {expected}"
     )
+    return frames
+
+
+def live_song_frame_count(pb, tick_alive):
+    """A converted take (song mode, #1528) has no form: time one whole pass,
+    from the next row round to that row again, in live VBlanks against the
+    song's own 4.12 tempo."""
+    def r16(a):
+        return pb.memory[a] | pb.memory[a + 1] << 8
+    rows, q12 = r16(SONG_COUNT), r16(SONG_Q12)
+    start = (r16(SONG_ROW) + 1) % rows
+    for _ in range(60):
+        tick_alive()
+        if r16(SONG_ROW) == start:
+            break
+    else:
+        raise AssertionError(f"song never reached row {start}")
+    frames, left = 1, False
+    for _ in range(60 * 200):
+        tick_alive()
+        row = r16(SONG_ROW)
+        if row != start:
+            left = True
+        elif left:
+            break
+        frames += 1
+    else:
+        raise AssertionError("song never wrapped")
+    expected = rows * q12 / 4096
+    assert abs(frames - expected) <= 12, (
+        f"song drifted to {frames} VBlanks; expected {expected:.0f} ({rows} rows)")
     return frames
 
 
@@ -389,7 +427,11 @@ def authored_forms(filename, name):
     )
     assert match, f"missing {name}"
     rows = re.findall(r"\{([^{}]+)\}", match.group(1))
-    forms = [[int(value) for value in re.findall(r"\b[0-7]\b", row)]
+    # A boss form byte carries section effects above its motif (#1430,
+    # music_score.h FX_*): the motif is the low three bits.
+    forms = [[int(value, 0) & 0x07
+              for value in re.findall(r"\b(?:0x[0-9A-Fa-f]+|\d+)\b",
+                                      re.sub(r"//[^\n]*", "", row))]
              for row in rows]
     assert len(forms) == 9 and all(len(row) == 32 for row in forms), (
         f"{name} must contain nine authored 32-section forms: {forms}"
@@ -649,8 +691,12 @@ def main():
     engine = (ROOT / "src/audio/music.c").read_text()
     director = (ROOT / "src/audio/music_director.c").read_text()
     data_engine = (ROOT / "src/audio/music_data.c").read_text()
-    assert "play_harmony()" in engine and "play_percussion(boss)" in engine
-    assert "sfx_music_ch1_clear()" in engine and "sfx_music_ch4_clear()" in engine
+    # #1430: the CH1 harmony and CH4 drum voices live in banked music_fx.c,
+    # called once a row through music_fx_voices.
+    voices = (ROOT / "src/audio/music_fx.c").read_text()
+    assert "music_fx_voices(note_code, boss)" in engine
+    assert "play_harmony(lead)" in voices and "play_percussion(boss)" in voices
+    assert "sfx_music_ch1_clear()" in voices and "sfx_music_ch4_clear()" in voices
     assert "music_adaptive_prepare_section" in engine
     for layer in ("health", "threat", "context", "power", "relic"):
         assert f"music_{layer}_target" in director, (
@@ -665,8 +711,9 @@ def main():
     assert len(set(boss_grooves)) == 9, f"boss drum grooves overlap: {boss_grooves}"
     assert "wave_shape[MUSIC_WAVE_COUNT][16]" in data_engine
     assert "music_read_variant" in data_engine and "BANKED" in data_engine
-    assert "music_prepare_harmony" in data_engine and "scale_has(scale" in data_engine
-    assert "active_harmony" in engine
+    fx_engine = (ROOT / "src/audio/music_fx.c").read_text()
+    assert "chord_tone(" in fx_engine and "scale_has(" in fx_engine
+    assert "music_scale = scale" in engine
     assert "note_code == T_HOLD" in engine and "row_frames" in engine
     stage_door_keeps_phrase()
     village_track_handoff()

@@ -36,6 +36,7 @@ WH_ADDR=$(grep 'DEF _room_world_height ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{p
 SX_ADDR=$(grep 'DEF _room_socket_x ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 SY_ADDR=$(grep 'DEF _room_socket_y ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 MUTE_ADDR=$(grep 'DEF _attract_mute ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
+HK_WINDOW_ADDR=$(grep 'DEF _hk_window ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 RLEN_ADDR=$(grep 'DEF _room_row_len ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 RPH_ADDR=$(grep 'DEF _room_row_phrase ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
 RECHO_ADDR=$(grep 'DEF _room_echo_mode ' "${ROM%.gbc}.noi" 2>/dev/null | awk '{print $3}')
@@ -58,6 +59,7 @@ QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy \
     QUINTRA_WORLD_WIDTH_ADDR="$WW_ADDR" QUINTRA_WORLD_HEIGHT_ADDR="$WH_ADDR" \
     QUINTRA_SOCKET_X_ADDR="$SX_ADDR" QUINTRA_SOCKET_Y_ADDR="$SY_ADDR" \
     QUINTRA_ATTRACT_MUTE_ADDR="$MUTE_ADDR" \
+    QUINTRA_HK_WINDOW_ADDR="$HK_WINDOW_ADDR" \
     QUINTRA_ROW_LEN_ADDR="$RLEN_ADDR" QUINTRA_ROW_PHRASE_ADDR="$RPH_ADDR" \
     QUINTRA_ROW_ECHO_ADDR="$RECHO_ADDR" \
     QUINTRA_PRISM_CLASS_ADDR="$PC_ADDR" QUINTRA_LFC_ADDR="$LFC_ADDR" \

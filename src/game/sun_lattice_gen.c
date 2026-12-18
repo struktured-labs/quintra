@@ -43,7 +43,9 @@ u8 sl_lit[SL_MAX_FIX];
 u8 sl_crystal_x, sl_crystal_y;
 u8 sl_beam_h[SL_BITS];
 u8 sl_beam_v[SL_BITS];
+#ifdef SL_HOST
 u8 sl_fixbits[SL_BITS];
+#endif
 u8 sl_touch[SL_TOUCH_BYTES];
 u8 sl_attempts;
 
@@ -54,7 +56,11 @@ static const u8 sl_prev_ang[4] = { 3, 2, 0, 1 };
 static const u8 sl_ang_pos[4]  = { 0, 2, 1, 3 };
 
 static u16 sl_rs;
+#ifdef SL_HOST
 static u8 sl_occ[SL_BITS];
+#else
+#define sl_occ sl_overlay(SL_OVERLAY_OCC)   // #1499, see sun_lattice.h
+#endif
 static u8 sl_end_d;   // travel direction into the last placed terminator
 // Pending branches: start fixture cell, direction, vanes, terminator.
 static u8 pq_x[SL_QUEUE], pq_y[SL_QUEUE], pq_d[SL_QUEUE], pq_v[SL_QUEUE], pq_t[SL_QUEUE];

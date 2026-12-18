@@ -51,6 +51,8 @@
 #define PICKUP_VAULT_HEART_MARK 0x20
 // The region's first dungeon hidden-vault heart (#1276), the same way.
 #define PICKUP_HIDDEN_HEART_MARK 0x10
+// Duskwild's Iron Heart (#1535): taking it sets VILLAGE_DUSK_HEART.
+#define PICKUP_DUSK_HEART_MARK 0x08
 
 // Shop ware kinds
 #define WARE_HEART   0   // +2 HP refill, 10 coins

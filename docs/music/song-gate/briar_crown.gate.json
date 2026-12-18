@@ -1,0 +1,55 @@
+{
+ "slug": "briar_crown",
+ "passed": true,
+ "failures": [],
+ "lead": 0.9958,
+ "drum_f1": 1.0,
+ "drum_class": 1.0,
+ "length_ratio": 1.0089,
+ "loudness_r": 0.5117,
+ "bass_reported": 0.922,
+ "heard_r": 0.9901,
+ "silent_lane_bytes": {
+  "lead": 0,
+  "drum": 0
+ },
+ "late_frame_onsets": {
+  "lead": 0,
+  "drum": 0
+ },
+ "lead_merged": 603,
+ "chord_window": 0.05,
+ "bars": [
+  49,
+  49
+ ],
+ "apex": [
+  34,
+  42,
+  1.0
+ ],
+ "sections": [
+  [
+   6,
+   0.863
+  ],
+  [
+   10,
+   0.878
+  ],
+  [
+   26,
+   0.962
+  ],
+  [
+   31,
+   0.928
+  ],
+  [
+   42,
+   0.944
+  ]
+ ],
+ "seconds": 71.20672988891602,
+ "take_seconds": 70.58
+}

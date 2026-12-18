@@ -60,7 +60,11 @@ def wall_drawn(pb):
 
 
 def spawn_shot(pb, x, y, vx, melee=False, flags=0, aux=0):
-    for i in range(32):
+    # From the top of the table: pb.tick() can stop mid-frame, after
+    # entity_spawn (lowest free slot first) has picked a slot but before it
+    # fills it. A shot written there is overwritten when the frame resumes
+    # (#1433: a boss projectile took slot 2 at one frame phase).
+    for i in range(31, -1, -1):
         e = EN + i * 28
         if pb.memory[e] == 0:
             break

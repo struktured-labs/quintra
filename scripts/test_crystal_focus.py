@@ -20,12 +20,15 @@ def mural_cells(pb):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--stage', type=int, choices=(0,3,4,6,7,8), default=0)
+    # Stage 1 (0) left this test with #1445: Harkstone is BG, with no OBJ body;
+    # stage 4 (3) with #1505: the Frost Wyrm is BG too. The no-argument run
+    # (the suite's) is the Void Lord's 16-OBJ body.
+    parser.add_argument('--stage', type=int, choices=(4,6,7,8), default=8)
     stage = parser.parse_args().stage
-    large = stage in (3,4,7)
+    large = stage in (4,7)
     tile_count = 24 if large else 16
     atlas_size = (48 if stage == 4 else tile_count) * 16
-    name = {0:'crystal',3:'spider',4:'mire',6:'golem',7:'hydra',8:'void'}[stage]
+    name = {4:'mire',6:'golem',7:'hydra',8:'void'}[stage]
     sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
     script_sha = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     out = ROOT / 'builds' / f'{name}-focus-{sha[:8]}-{script_sha[:8]}'
@@ -45,35 +48,21 @@ def main():
             record['mantle_gap'] = [pixel(x,26) for x in range(12,20)]
             assert record['mantle_gap'] == [0]*8, 'Void still uses the solid Crystal torso'
             assert all(pixel(x,15) == 3 for x in range(8,24)), 'Void horizon mask missing'
-        if stage == 3:
-            assert pixels.count(3) >= 64 and pixels.count(2) >= 150, ('missing ice-leg planes',record['colors'])
-        else:
-            assert pixels.count(3) >= 100, ('missing broad body highlights', record['colors'])
+        assert pixels.count(3) >= 100, ('missing broad body highlights', record['colors'])
         assert not mural_cells(pb), 'detached boss silhouette remains in arena'
         maximum = pb.memory[boss+23]
         poses = set()
         for phase in range(3):
             pb.memory[boss+14] = maximum >> phase
-            if stage == 3:
-                # The Spider blinks to a flank of the held hero, starting
-                # from an RNG-picked direction. Held near a wall, only one or
-                # two flanks are legal, so which one it lands on is RNG luck,
-                # and a few cycles anywhere in the frame (#741) changed that
-                # luck. Hold the hero mid-arena so every flank is open.
-                cx = pb.memory[addr('_room_world_width')] // 2 - 8
-                cy = pb.memory[addr('_room_world_height')] // 2 - 8
-                pb.memory[PL+9], pb.memory[PL+10] = cx & 255, cx >> 8
-                pb.memory[PL+11], pb.memory[PL+12] = cy & 255, cy >> 8
             visible, positions = 0, set()
             poster = False
             visible_streak = 0
-            blinks, countdown = 0, pb.memory[boss+10]
             for frame in range(480):
                 pb.memory[PL+2] = pb.memory[PL+1]
                 pb.tick()
                 oam = [list(pb.memory[0xFE00+i*4:0xFE04+i*4]) for i in range(40)]
                 # Large bodies alternate two authored poses, OBJ 40.. and
-                # 64.. (render/large_boss.c: Spider/Hydra every 16 anim
+                # 64.. (render/large_boss.c: Hydra every 16 anim
                 # frames, Mire on its lub-dub; #35).
                 tiles = [r for r in oam if r[0] and (
                     (40 <= r[2] < (88 if large else 40+tile_count) and bool(r[3]&8) == large)
@@ -93,10 +82,6 @@ def main():
                         assert (row[1]-anchor[1])%256 == offset%width*8, (phase,frame,anchor,row,tiles)
                         assert (row[0]-anchor[0])%256 == offset//width*8, (phase,frame,anchor,row,tiles)
                 positions.add((pb.memory[boss+3],pb.memory[boss+7]))
-                # The Spider's blink countdown (vx) restarts at 92 on every
-                # warp (enemy_boss_motion.c case 3).
-                blinks += pb.memory[boss+10] > countdown + 1
-                countdown = pb.memory[boss+10]
                 assert not mural_cells(pb), (phase,frame,'projection returned')
                 record['trace'].append([phase,frame,pb.memory[boss+3],pb.memory[boss+7],len(tiles)])
                 on_camera = sum(8 <= r[0] < 152 and 1 <= r[1] < 168 for r in tiles)
@@ -118,18 +103,6 @@ def main():
             # phase; only walking bosses owe eight distinct positions.
             if stage == 0:
                 assert len(positions) >= 3 and max(x for x,y in positions)-min(x for x,y in positions) >= 72
-            elif stage == 3:
-                # The Spider blink-steps to a flank of a still player in
-                # every phase (enemy_boss_motion.c case 3), so it visits only
-                # a few flanks. Near a wall the later flanks clamp close
-                # together, so the 32 px spread is owed in phase 0 only.
-                # Count the warps themselves: with a still player near a wall
-                # only one or two flanks are legal, and the random start
-                # direction can land every blink of a phase on the same one,
-                # which an RNG-order change flipped (#508).
-                assert blinks >= 2, (phase, 'Spider never blinked', blinks)
-                assert phase or max(abs(x-a)+abs(y-b)
-                    for x,y in positions for a,b in positions) >= 32, 'Spider did not blink to a distinct flank'
             elif stage == 8:
                 assert {(40,32),(104,32),(160,64),(104,40)} <= positions, 'Void did not visit its four warp anchors'
             else:

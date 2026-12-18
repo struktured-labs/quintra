@@ -14,7 +14,11 @@ def main():
     report = dict(rom_sha256=sha,script_sha256=script,records=[],
         fixture='Fresh entry; half HP, clock 63, fixed positions. Unrelated volleys/signatures suppressed. Escape uses held Right. Crowded case fills other slots with long-lived FX.')
     try:
-        for stage in (0,2,3,6,7,8):
+        # Ember (2) left the shared area attack with the Kiln King (#1480):
+        # its lava channels and slag bombs are its own warned ground. Stage
+        # 4's Frost Wyrm (#1505) has none either (boss_phase.c returns before
+        # area_tick; its own icicles and breath replace it).
+        for stage in (0,6,7,8):
             for mode in ('hold','escape','crowded','late-crowded'):
                 pb,boss=enter_boss(stage,keep_open=True)
                 authored_fight(pb,boss,stage)  # authored HP and area damage (#661)
@@ -43,7 +47,7 @@ def main():
                     put16(pb,boss+3,160); put16(pb,boss+7,24)
                     pb.memory[boss+14]=pb.memory[boss+23]//2
                     # Half HP is act 3 of the four-act Hydra/Void (#318).
-                    pb.memory[boss+2]=3 if stage in (7,8) else 2
+                    pb.memory[boss+2]=3 if stage in (0,7,8) else 2   # four-act fights (#318, #1445)
                     pb.memory[boss+5]=0
                     pb.memory[boss+6]=63
                     pb.memory[PL+2]=pb.memory[PL+1]
@@ -56,6 +60,11 @@ def main():
                     for frame in range(140):
                         pb.memory[boss+18]=250
                         pb.memory[boss+20]=1
+                        # Harkstone's own Act IV (#1445: landings, Name Call)
+                        # is unrelated here: with its statue flag down
+                        # (gh_statue, reach_queue + 646 + 12) the stage-1
+                        # core is a plain, pinnable Colossus.
+                        if stage==0: pb.memory[addr('_reach_queue')+646+12]=0
                         pb.tick()
                         clock=pb.memory[addr('_boss_phase_clock')]
                         marks=[(pb.memory[EN+i*28+3],pb.memory[EN+i*28+7]) for i in range(32)

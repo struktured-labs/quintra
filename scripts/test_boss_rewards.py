@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Live-ROM regression: a saturated boss kill still pays every guaranteed reward."""
 from test_boss_identity import EN, PL, addr, enter_boss
+from quintra_harkstone import keep_open as keep_core_open
 
 
 ENTITY_SIZE = 28
@@ -47,6 +48,7 @@ def setup_projectile(pb, address, x, y, player_owned=False):
 def relic_for_class(class_id, stage=0):
     """Kill a live stage boss after selecting the supplied runtime champion ID."""
     pb, boss = enter_boss(stage, keep_open=True)
+    keep_core_open(pb, stage)     # Harkstone (#1445): its shut stone eats shots
     pb.memory[PL] = class_id
     pb.memory[boss + 14] = 1
     shot = next(EN + index * ENTITY_SIZE for index in range(32)
@@ -71,6 +73,7 @@ def relic_for_class(class_id, stage=0):
 
 def main():
     pb, boss = enter_boss(0, keep_open=True)
+    keep_core_open(pb)
     boss_x, boss_y = pb.memory[boss + 3], pb.memory[boss + 7]
     pb.memory[boss + 14] = 1
     # The post-fight recovery beat is distinct from physical floor hearts:
