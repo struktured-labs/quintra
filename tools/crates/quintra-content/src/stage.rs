@@ -60,8 +60,9 @@ pub struct StageTheme {
     /// Descent Colossus d (0 = the first, `bosses_beaten` 9) spawns with
     /// this plus procgen.c's DESCENT_HP_RAMP percent per descent Colossus
     /// before it, never above `endless_boss_hp_cap`. Sized per silhouette
-    /// by measurement: an average-tier hero with a stage-9 kit survives
-    /// 10 s against some patterns and 90 s against others.
+    /// by measurement together with fight_relief.c's descent_hit_pct
+    /// (#1545): where the u8 HP allows, an average-tier win takes 2-3.5
+    /// min; the fastest-falling silhouettes take about one.
     pub descent_boss_hp: u8,
     pub boss_dmg_bonus: u8,
     /// Mini-boss silhouette: 0 Sentinel / 1 Orc / 2 Skeleton /

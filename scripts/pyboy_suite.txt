@@ -36,6 +36,7 @@ scripts/test_boss_dense_performance.py
 scripts/test_boss_guard.py
 scripts/test_boss_identity.py
 scripts/test_descent_colossus_hp.py
+scripts/test_descent_colossus_hit.py
 scripts/test_boss_late_motion.py
 scripts/test_boss_motion_voices.py
 scripts/test_boss_movement.py
