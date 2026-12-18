@@ -6,6 +6,7 @@
 #include "audio/music.h"
 #include "audio/music_director.h"
 #include "audio/music_fx.h"
+#include "audio/music_song.h"
 #include "audio/music_score.h"
 #include "audio/sfx.h"
 
@@ -386,6 +387,89 @@ void music_fx_home_drums(void) BANKED {
     if (piece == HD_REST) return;
     drum_soft = (cue == 2) ? 0 : DRUM_SOFT;
     drum_hit(piece);
+}
+
+// ---- Song mode (#1528) -----------------------------------------------
+//
+// A song row names real pitches (music_song.h: a MIDI note minus 22), not
+// the form's C3-B3 / C5-E6 score codes, so a converted take keeps its range.
+// The pulse period of the lowest octave, x16: 131072 * 16 / f for C2..B2.
+// The wave channel's 65536 / f is the same table an octave lower, so one
+// table serves both: each octave up halves the period.
+static const u16 song_period16[12] = {
+    32063, 30264, 28565, 26962, 25449, 24020,
+    22672, 21400, 20199, 19065, 17995, 16985,
+};
+
+// The register value for a note `semis` semitones above the voice's floor.
+static u16 song_freq(u8 semis) {
+    u8 octave = 0;
+    u16 period;
+    while (semis >= 12) { semis -= 12; octave++; }
+    period = song_period16[semis];
+    octave += 4;                    // the table is x16
+    period = (u16)((period + (u16)(1u << (octave - 1))) >> octave);
+    return (u16)(2048 - period);
+}
+
+// An envelope's start volume scaled by this bar's gain: vol * gain / 15,
+// rounded (x17/256), so gain 15 keeps every volume exactly.
+static u8 song_env(u8 env) {
+    u8 vol = (u8)(((u16)(u8)((env >> 4) * music_song_gain) * 17u + 128u) >> 8);
+    return vol ? (u8)((vol << 4) | (env & 0x0F)) : 0;
+}
+
+// The wave level for this bar: full, half or a quarter of the song's, or off.
+static u8 song_wave_level(void) {
+    u8 level = music_song_voice[SONG_WAVE_LEVEL];
+    u8 step;
+    if (music_song_gain < 2 || !level) return 0;
+    step = music_song_gain < 6 ? 0x60 : (music_song_gain < 11 ? 0x40 : 0x20);
+    return step > level ? step : level;
+}
+
+void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
+    u16 note;
+    u8 piece;
+    if (lead != SONG_HOLD) {
+        if (lead == SONG_REST || (u8)(lead + 22) < SONG_PULSE_FLOOR) {
+            NR22_REG = 0x00;
+        } else {
+            note = song_freq((u8)(lead + 22 - SONG_PULSE_FLOOR));
+            NR21_REG = music_song_voice[SONG_LEAD_DUTY];
+            NR22_REG = song_env(music_song_voice[SONG_LEAD_ENV]);
+            NR23_REG = (u8)(note & 0xFF);
+            NR24_REG = (u8)(0x80 | (note >> 8));
+        }
+    }
+    if (counter != SONG_HOLD && sfx_music_ch1_clear()) {
+        if (counter == SONG_REST || (u8)(counter + 22) < SONG_PULSE_FLOOR) {
+            NR12_REG = 0x00;
+        } else {
+            note = song_freq((u8)(counter + 22 - SONG_PULSE_FLOOR));
+            NR10_REG = 0x00;
+            NR11_REG = music_song_voice[SONG_COUNTER_DUTY];
+            NR12_REG = song_env(music_song_voice[SONG_COUNTER_ENV]);
+            NR13_REG = (u8)(note & 0xFF);
+            NR14_REG = (u8)(0x80 | (note >> 8));
+        }
+    }
+    if (bass != SONG_HOLD) {
+        if (bass == SONG_REST || (u8)(bass + 22) < SONG_WAVE_FLOOR) {
+            NR32_REG = 0x00;
+        } else {
+            note = song_freq((u8)(bass + 22 - SONG_WAVE_FLOOR));
+            NR31_REG = 0x00;
+            NR32_REG = song_wave_level();
+            NR33_REG = (u8)(note & 0xFF);
+            NR34_REG = (u8)(0x80 | (note >> 8));
+        }
+    }
+    piece = (u8)(drum & 0x7F);
+    if (piece && piece <= DR_COUNT && sfx_music_ch4_clear()) {
+        drum_soft = ((drum & SONG_DRUM_SOFT) || music_song_gain < 8) ? DRUM_SOFT : 0;
+        drum_hit((u8)(piece - 1));
+    }
 }
 
 void music_fx_voices(u8 lead, u8 boss) BANKED {

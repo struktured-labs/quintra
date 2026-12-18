@@ -5,6 +5,7 @@
 #include "audio/music_director.h"
 #include "audio/music_fx.h"
 #include "audio/music_score.h"
+#include "audio/music_song.h"
 #include "audio/sfx.h"
 #include "game/player.h"
 
@@ -23,7 +24,9 @@ static const u16 tone_freq[T_COUNT] = {
     1923,1930,1936,1943,1949,1954,1959,1964,
 };
 
-static u8 playing;
+// Plain WRAM (#1528): a test starts a song by writing the song state and
+// this flag, without a song in ROM.
+u8 music_playing;
 // Row timer. Exported so the walk-in ditty (#435) can hold the sequencer
 // on its current row without a home-bank check here.
 u8 music_frame_div;
@@ -81,6 +84,37 @@ u8 music_stage_number;
 // plays the per-row harmony and percussion.
 u8 music_layers;
 
+// Song mode (#1528, music_song.h): a converted take's rows. The accumulator
+// counts frames in 4.12, so a take keeps its own tempo between whole frames a
+// row and drifts under 5 ms over a two-minute song.
+u8 music_song_bank;
+const u8 *music_song_rows;
+const u8 *music_song_ptr;
+u16 music_song_row;
+u16 music_song_count;
+u16 music_song_loop;
+u16 music_song_row_q12;
+u16 music_song_acc;
+u8 music_song_voice[SONG_VOICE_COUNT];
+const u8 *music_song_gains;
+u8 music_song_gain;
+u8 music_song_bar_shift;
+
+// The one part of song mode the home bank must run: read under the song's
+// bank (switchable-bank code cannot switch banks). music_song.c does the
+// rest.
+u8 music_song_cur[SONG_LANES];
+
+void music_song_read4(const u8 *src, u8 *dst) {
+    u8 previous_bank = CURRENT_BANK;
+    if (music_song_bank) SWITCH_ROM(music_song_bank);
+    dst[0] = src[0];
+    dst[1] = src[1];
+    dst[2] = src[2];
+    dst[3] = src[3];
+    SWITCH_ROM(previous_bank);
+}
+
 void music_select_variant(const music_variant_t *v, const u8 *form,
     const u8 *development_melody, const u8 *development_bass,
     u8 bank, u8 development_score_bank, u8 id) BANKED {
@@ -112,7 +146,7 @@ void music_select_variant(const music_variant_t *v, const u8 *form,
     cur_development_bass = development_bass;
     music_layers = LAYER_LONG;
     music_track_id = id;
-    playing = 1;
+    music_playing = 1;
     music_frame_div = 0;
     music_row = 0;
     music_form_step = 0;
@@ -142,6 +176,8 @@ void music_play_boss(void) {
     u8 stage = music_stage_number;
     music_variant_t variant;
     while (stage >= MUSIC_STAGE_COUNT) stage -= MUSIC_STAGE_COUNT;
+    // #1528: a Colossus with a converted take plays it whole.
+    if (music_song_select((u8)(MUSIC_BOSS_BASE + stage))) return;
     music_read_variant(stage, 1, &variant);
     music_load_wave(variant.wave_shape);
     music_select_variant(&variant, boss_forms[stage],
@@ -170,7 +206,7 @@ static void select_home_theme(const u8 *melody_data, const u8 *bass_data,
     music_drum_soft = 0x44;
     music_layers = 0;
     music_track_id = id;
-    playing = 1;
+    music_playing = 1;
     music_frame_div = 0;
     music_row = 0;
     music_form_step = 0;
@@ -199,7 +235,7 @@ void music_play_victory(void) {
     phrase_rows = 32;
     music_layers = 0;
     music_track_id = MUSIC_VICTORY;
-    playing = 1; music_frame_div = 0; music_row = 0;
+    music_playing = 1; music_frame_div = 0; music_row = 0;
     music_form_step = 0; music_pattern_row = 0;
     music_active_bass = T_REST;
     music_motif = 0;
@@ -212,7 +248,7 @@ void music_play_gameover(void) {
 }
 
 void music_stop(void) {
-    playing = 0;
+    music_playing = 0;
     music_track_id = MUSIC_STOPPED;
     NR22_REG = 0x00; NR24_REG = 0x80;
     NR30_REG = 0x00;
@@ -234,8 +270,12 @@ void music_tick(void) {
     const u8 *melody_data;
     const u8 *bass_data;
     u16 note;
-    if (!playing) return;
+    if (!music_playing) return;
     if (music_drum_hold) music_fx_drum_frame();   // #1456: a hit's next frame
+    if (music_layers & LAYER_SONG) {
+        music_song_frame();
+        return;
+    }
     if (++music_frame_div < current_row_frames) {
         if (music_section_fx & FX_TAP)
             music_fx_tap(0, music_layers & MUSIC_LAYER_FRANTIC);
