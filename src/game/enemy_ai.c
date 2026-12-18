@@ -22,6 +22,8 @@
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/boss_phase.h"
+#include "game/boss_rush.h"
+#include "game/rush_escalate.h"
 #include "game/golem_huge.h"
 #include "game/hydra_huge.h"
 #include "game/mire_roots.h"
@@ -539,17 +541,22 @@ static void boss_shot(i16 cx, i16 cy, u8 d, i8 spd, u8 dmg) {
 }
 
 static void boss_tick(entity_t *e) {
+    u8 giant;
     // Late-game 32x32 Wardens run their own table (game/late_miniboss.c).
     if (e->ai_data[2] & LATE_MB_TAG) { late_miniboss_tick(e); return; }
+    // The giant bit is set at spawn and never cleared here; read it once.
+    giant = e->ai_data[3] & 1;
     if (e->ai_data[6] == 0) e->ai_data[6] = e->hp;
-    if (!(e->ai_data[3] & 1)) miniboss_anim_tick(e);
+    if (!giant) miniboss_anim_tick(e);
     // Hexa Dragmar owns its limbs. The shared phase driver would freeze
     // the body and add a generic area blast on top of them.
-    if ((e->ai_data[3] & 1) && e->ai_data[2] == HEXA_STAGE) {
+    if (giant && e->ai_data[2] == HEXA_STAGE) {
         hexa_boss_tick(e);
         return;
     }
-    if ((e->ai_data[3] & 1) && boss_phase_tick(e)) {
+    // Boss Rush only: rallies, wards and arena closers (rush_escalate.c).
+    if (rush_active && rush_esc_tick(e)) return;
+    if (giant && boss_phase_tick(e)) {
         // The phase-change stagger holds the core, not a fist mid-attack: a
         // frozen sweep or landed fist would keep hurting for 40 frames.
         if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, 1);
@@ -561,7 +568,7 @@ static void boss_tick(entity_t *e) {
     // formation windows, metamorphosis, and Cinder Rex attacks own the full
     // update rather than layering another sprite over the shared Colossus
     // chase/volley/signature driver.
-    if ((e->ai_data[3] & 1) && e->ai_data[2] == 2) {
+    if (giant && e->ai_data[2] == 2) {
         cinder_boss_tick(e);
         return;
     }
@@ -569,7 +576,7 @@ static void boss_tick(entity_t *e) {
     // The Void Lord slowly knits itself back together. One HP every six
     // seconds is visible in a stalled fight without erasing decisive damage;
     // its locomotion leaves `vy` free, so save states retain the partial beat.
-    if ((e->ai_data[3] & 1) && e->ai_data[2] == 8) {
+    if (giant && e->ai_data[2] == 8) {
         if (e->hp < e->ai_data[6]) {
             u8 regen = (u8)e->vy + 1;
             e->vy = (i8)regen;
@@ -580,7 +587,7 @@ static void boss_tick(entity_t *e) {
     // Verdant's articulated body remains a live contact hazard even while
     // the signature dispatcher freezes ordinary movement and volleys. Keeping
     // this before the early return closes the former harmless warning phase.
-    if ((e->ai_data[3] & 1) && e->ai_data[2] == 1)
+    if (giant && e->ai_data[2] == 1)
         serpent_tail_contact();
 
     // The old shared four-shot riftbreak has become nine authored, warned
@@ -590,7 +597,7 @@ static void boss_tick(entity_t *e) {
         u8 busy = colossus_signature_tick(e);
         // #1306: the huge Golem's fists keep moving through a signature;
         // they only hold back a new attack until it has fired.
-        if (e->ai_data[3] & 1) {
+        if (giant) {
             if (e->ai_data[2] == GOLEM_SKIN) golem_huge_tick(e, busy);
             else if (e->ai_data[2] == HYDRA_SKIN) hydra_huge_tick(e, busy);
         }
@@ -599,14 +606,14 @@ static void boss_tick(entity_t *e) {
 
     boss_motion_tick(e);
 
-    if (mire_root_active && e->ai_data[2] == 4 && (e->ai_data[3] & 1)) {
+    if (mire_root_active && e->ai_data[2] == 4 && giant) {
         // Hold the volley countdown while the heart is rooted.
     } else if (e->ai_data[1] != 0) {
         e->ai_data[1]--;
         // World Collapse's one survivable corner flickers throughout the
         // charge from the actual large-boss driver. ai_data[4] is the charge
         // flag and ai_data[5] remains the announced/resolved corner slot.
-        if ((e->ai_data[3] & 1) && e->ai_data[2] == 8 && e->ai_data[4] == 1
+        if (giant && e->ai_data[2] == 8 && e->ai_data[4] == 1
             && (e->ai_data[1] & 7) == 0) {
             static const u8 safe_x[4] = { 20, 188, 20, 188 };
             static const u8 safe_y[4] = { 20, 20, 100, 100 };
@@ -627,7 +634,7 @@ static void boss_tick(entity_t *e) {
     // Giant projectile identities live with the bespoke encounter code in
     // roomy bank 9. Bank 2 retains only miniboss volleys and roster AI; this
     // also leaves enough emergency headroom for cartridge-safe hot fixes.
-    if (e->ai_data[3] & 1) {
+    if (giant) {
         boss_volley_tick(e);
         return;
     }
