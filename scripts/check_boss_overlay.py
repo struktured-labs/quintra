@@ -203,17 +203,32 @@ def main():
         if name not in refs:
             fail(f"_{name} is referenced nowhere: drop it from the overlay or fix this gate")
 
-    # 4. What stays out.
+    # 4. What stays out. Only an alias defined in boss_overlay.c can sit in
+    # the block (any other variable gets its own linker space), so a static
+    # (dead_room, Mire's cell_count) is outside by construction; a global is
+    # checked by address.
+    aliases = set()
+    for line in open(block_lst, errors="replace"):
+        m = re.search(r"\b_(\w+)\s*==\s*_boss_overlay\b", line)
+        if m:
+            aliases.add(m.group(1))
+    if aliases != set(MEMBERS):
+        fail(f"boss_overlay.c aliases {sorted(aliases ^ set(MEMBERS))} differ from MEMBERS")
     for name in OUTSIDE:
         addr = syms.get(name)
-        if addr is not None and base <= addr < base + size:
+        if name in aliases or (addr is not None and base <= addr < base + size):
             fail(f"_{name} is inside boss_overlay; it must outlive or guard a fight")
 
     # 5. The stale-cast guard.
     world = open(os.path.join(srcdir, "game/room_world.c")).read()
     m = re.search(r"u8 room_apply_world_arena\(void\) BANKED \{(.*?)\n\}", world, re.S)
-    if not m or not re.search(r"\bmire_roots_forget\(\);", m.group(1)):
+    body = m.group(1) if m else ""
+    call = body.find("mire_roots_forget();")
+    ret = re.search(r"\breturn\b", body)
+    if call < 0:
         fail("room_apply_world_arena no longer calls mire_roots_forget()")
+    elif ret and ret.start() < call:
+        fail("room_apply_world_arena can return before mire_roots_forget(); call it first")
     return report(size, base)
 
 
