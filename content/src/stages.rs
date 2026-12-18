@@ -93,7 +93,9 @@ pub const STAGES: [StageTheme; 9] = [
         // in a 7.3-second uninterrupted lane. 150 preserves the blink/web
         // danger while guaranteeing enough time to read more than one cycle.
         // Its returning endless silhouette resumes the one-byte ceiling.
-        boss_hp_bonus: 205, boss_hp_cap: 150, endless_boss_hp_cap: 255, descent_boss_hp: 63,
+        // The Frost Wyrm (#1505) sets its own 255 at spawn outside Boss Rush,
+        // descent included, so its descent HP is that 255.
+        boss_hp_bonus: 205, boss_hp_cap: 150, endless_boss_hp_cap: 255, descent_boss_hp: 255,
         boss_dmg_bonus: 2, mb_variant: 3, room_archetype: 3,
         fold_depth: [2, 1],
         // Frost is led by moving pressure; its 10% rotating Sentry is a

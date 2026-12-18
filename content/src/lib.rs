@@ -248,7 +248,7 @@ mod tests {
         // (average tier wins ~3 in 10, bot tier ~7 in 10, stage-9 kits).
         assert_eq!(
             stages::STAGES.map(|stage| stage.descent_boss_hp),
-            [14, 38, 56, 63, 38, 55, 130, 118, 36],
+            [14, 38, 56, 255, 38, 55, 130, 118, 36],
             "descent boss HP drifted from the measured #1523 table",
         );
 
