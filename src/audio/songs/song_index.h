@@ -12,13 +12,19 @@ extern const u8 song_shadow_reaper_rows[];
 extern const u8 song_shadow_reaper_gains[];
 extern const u8 song_sun_golem_rows[];
 extern const u8 song_sun_golem_gains[];
+extern const u8 song_hexa_dragmar_rows[];
+extern const u8 song_hexa_dragmar_gains[];
+extern const u8 song_riftwild_den_rows[];
+extern const u8 song_riftwild_den_gains[];
 
 static const music_song_t song_briar_crown = { song_briar_crown_rows, 1568, 0, 0x2B68, 63, 0x80, 0xB0, 0x40, 0x70, 0x20, 1, song_briar_crown_gains, 5 };
 static const music_song_t song_shadow_reaper = { song_shadow_reaper_rows, 2624, 0, 0x2FC9, 62, 0x80, 0xB0, 0x40, 0x70, 0x20, 1, song_shadow_reaper_gains, 5 };
 static const music_song_t song_sun_golem = { song_sun_golem_rows, 2976, 0, 0x2CE0, 61, 0x80, 0xB0, 0x40, 0x70, 0x20, 1, song_sun_golem_gains, 5 };
+static const music_song_t song_hexa_dragmar = { song_hexa_dragmar_rows, 1568, 0, 0x263C, 60, 0x80, 0xB0, 0x40, 0x70, 0x20, 1, song_hexa_dragmar_gains, 5 };
+static const music_song_t song_riftwild_den = { song_riftwild_den_rows, 2112, 0, 0x3774, 59, 0x80, 0xB0, 0x40, 0x70, 0x20, 1, song_riftwild_den_gains, 5 };
 
-#define SONG_INDEX_COUNT 3
-static const u8 song_index_track[3] = { 10, 14, 15 };
-static const music_song_t *const song_index_header[3] = { &song_briar_crown, &song_shadow_reaper, &song_sun_golem };
+#define SONG_INDEX_COUNT 5
+static const u8 song_index_track[5] = { 10, 14, 15, 25, 24 };
+static const music_song_t *const song_index_header[5] = { &song_briar_crown, &song_shadow_reaper, &song_sun_golem, &song_hexa_dragmar, &song_riftwild_den };
 
 #endif

@@ -184,7 +184,11 @@ def main() -> int:
                  "duration": ref["duration"] - g.t0}
         grid0 = type(g)(bpm=g.bpm, t0=0.0, rows_per_beat=g.rows_per_beat,
                         beats_per_bar=g.beats_per_bar)
-        r = SongRender(a.rom).play(entry["track"] - 9, song.rows)
+        # A Colossus plays from its boss slot (track - 9). Any other track
+        # names its own render_track byte ("render": "0x47" is Hexa's,
+        # main.c's 0x40 | k), so it is gated through its real play path.
+        slot = int(entry["render"], 0) if "render" in entry else entry["track"] - 9
+        r = SongRender(a.rom).play(slot, song.rows)
         out = console_events(r["played"], song.rows, g.rows_per_bar)
         slug = entry["slug"]
         write_wave(a.out / f"{slug}.wav", r["pcm"])
