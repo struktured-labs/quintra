@@ -59,8 +59,8 @@ def convert(inp: TakeInputs, rows_per_beat: int = 8) -> tuple[Song, dict]:
     rows = grid.bars_spanning(duration) * grid.rows_per_bar
     other = transcribe.read_midi(inp.other_midi)
     bass_ev = transcribe.read_midi(inp.bass_midi)
-    lead, counter = voices.lead_and_counter(other, grid)
     bass = voices.bass_line(bass_ev, grid)
+    lead, counter = voices.lead_and_counter(other, grid, bass)
     onsets = drums.detect(str(inp.drums), delta=DRUM_DELTA)
     song = Song(name=inp.name, grid=grid, rows=rows, duration=duration,
                 lead=[n for n in lead if n.row < rows],

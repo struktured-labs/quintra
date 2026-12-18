@@ -10,7 +10,7 @@ emitter for its own driver; Quintra's is `scripts/song_emit_quintra.py`.
 |---|---|
 | `grid.py` | the take's grid: BPM, first downbeat, rows (32nds by default) |
 | `transcribe.py` | stem MIDI (Basic Pitch or Suno's stem export) as timed events |
-| `voices.py` | lead = onset skyline of the `other` stem; counter = nearest inner voice below it; bass = every bass onset |
+| `voices.py` | lead = onset skyline of the `other` stem; counter = an inner voice below it, preferring a pitch class the lead and bass are not sounding, then voice-leading; bass = every bass onset |
 | `drums.py` | drum-stem onsets, classified into kit classes |
 | `ir.py` | the console-neutral song: notes, hits, per-bar loudness |
 | `convert.py` | one take to an IR plus the reference the gate scores against |
@@ -35,8 +35,12 @@ is timed when it sounds.
 - **Drums:** onset F1 within ±50 ms ≥ 0.85; every bar ≥ 0.70; no two
   consecutive bars < 0.85; class agreement ≥ 0.80.
 - **Length and structure:** length ratio ≥ 0.98, and the bar count within
-  ±1. Each section start in the take (chroma novelty) needs a console
-  change within one bar (novelty on the rendered audio). Loudness:
+  ±1. At each section start in the take (a chroma novelty peak),
+  the console's harmony must change the same way: cos(Δconsole, Δtake)
+  ≥ 0.50, where Δ is the mean chroma of the 2 bars from the start minus
+  the 2 bars before it, on the rendered audio (rule (c), grokbot's call on
+  #1528). A 4-voice render's chroma moves with its melody every bar, so its
+  own novelty peaks say little. The same change 2 bars late scores about 0. Loudness:
   per-bar Pearson r between the gain the cart played (read from its RAM)
   and the take's RMS ≥ 0.90.
 - **Heard loudness (reported, not gated):** `heard_r`, the same r with the

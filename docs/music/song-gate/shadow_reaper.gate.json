@@ -1,0 +1,59 @@
+{
+ "slug": "shadow_reaper",
+ "passed": true,
+ "failures": [],
+ "lead": 0.999,
+ "drum_f1": 0.9976,
+ "drum_class": 0.9984,
+ "length_ratio": 1.0122,
+ "loudness_r": 0.9877,
+ "bass_reported": 0.8464,
+ "heard_r": 0.4004,
+ "silent_lane_bytes": {
+  "lead": 0,
+  "drum": 0
+ },
+ "late_frame_onsets": {
+  "lead": 0,
+  "drum": 43
+ },
+ "lead_merged": 1339,
+ "chord_window": 0.05,
+ "bars": [
+  82,
+  82
+ ],
+ "apex": [
+  68,
+  76,
+  0.9897959183673469
+ ],
+ "sections": [
+  [
+   10,
+   0.912
+  ],
+  [
+   14,
+   0.933
+  ],
+  [
+   18,
+   0.906
+  ],
+  [
+   22,
+   0.934
+  ],
+  [
+   70,
+   0.808
+  ],
+  [
+   74,
+   0.884
+  ]
+ ],
+ "seconds": 131.1958465576172,
+ "take_seconds": 129.61360000000002
+}
