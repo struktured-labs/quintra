@@ -8,10 +8,10 @@ main() runs the sequencer and nothing else. Every SFX entry point in that
 ROM is hooked, and a single call fails the render, so "no SFX" is measured,
 not assumed.
 
-For each boss it writes one complete 32-section form, normal, then the
-frantic variant (the hero held at two hearts) over the same complete form,
-as 16-bit 48 kHz stereo WAVs plus a manifest.json with the timings and the
-section-0 sync proof.
+For each boss (and Hexa Dragmar, #1529) it writes one complete 32-section
+form, normal, then the frantic variant (the hero held at two hearts) over
+the same complete form, as 16-bit 48 kHz stereo WAVs plus a manifest.json
+with the timings and the section-0 sync proof.
 
   uv run --with pyboy==2.7.0 --with numpy python scripts/render_boss_music.py \\
       --out ~/projects/quintra-artifacts/lane6/music2/render
@@ -35,7 +35,7 @@ SAMPLE_RATE = 48_000
 FRANTIC_HP = 4  # MUSIC_FRANTIC_HP: two hearts, in half hearts
 BOSSES = ("Crystal Colossus", "Briar Crown", "Kilnback / Cinder Rex",
           "Frost Wyrm", "Mire Sovereign", "Shadow Reaper", "Sun Golem",
-          "Blood Hydra", "Void Lord")
+          "Blood Hydra", "Void Lord", "Hexa Dragmar")  # Hexa: 0x40 | 7 (#1529)
 CUES = ("Title", "Game Over", "Victory")                 # 0x40 | 0..2
 FIELDS = ("Village", "Riftwild", "Hollow Riftwild", "Riftwild Den")  # 0x40 | 3..6
 STAGES = ("Crystal Caverns", "Verdant Hollow", "Ember Depths", "Frost Vault",
@@ -194,7 +194,8 @@ def main() -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--rom", type=Path, default=ROM)
     ap.add_argument("--stage", type=int, action="append",
-                    help="stage 1-9, repeatable (default all)")
+                    help="stage 1-9 (boss 10: Hexa Dragmar), repeatable "
+                         "(default all)")
     ap.add_argument("--theme", choices=("boss", "stage", "miniboss", "cue", "field"),
                     default="boss",
                     help="the Colossus themes (normal + frantic), the stage "
@@ -223,6 +224,8 @@ def main() -> int:
                 pcm, info = r.full_form(0x40 | (stage + 2), hp)
             elif args.theme == "miniboss":
                 pcm, info = r.full_form(0x80 | (stage - 1), hp, context=3)
+            elif args.theme == "boss" and stage == 10:
+                pcm, info = r.full_form(0x40 | 7, hp)    # Hexa's own theme
             else:
                 pcm, info = r.full_form((stage - 1) | (0x80 if args.theme == "stage" else 0), hp)
             r.context = None

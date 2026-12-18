@@ -246,8 +246,7 @@ void music_tick(void) {
     // Sample live room state and cache the whole 16-row arrangement in one
     // cold-bank crossing. Every row below then consumes only WRAM values.
     if ((music_layers & LAYER_LONG) && music_pattern_row == 0) {
-        u8 boss_track = (u8)(music_track_id - MUSIC_BOSS_BASE)
-            < MUSIC_STAGE_COUNT;
+        u8 boss_track = MUSIC_IS_BOSS(music_track_id);
         music_adaptive_prepare_section(pulse_envelope, wave_level,
             music_form_step, boss_track);
     }
@@ -312,8 +311,7 @@ void music_tick(void) {
     }
 
     if ((source_row & 0x03) == 0) music_active_bass = bass_code;
-    boss = (music_layers & LAYER_LONG) && (u8)(music_track_id - MUSIC_BOSS_BASE)
-        < MUSIC_STAGE_COUNT;
+    boss = (music_layers & LAYER_LONG) && MUSIC_IS_BOSS(music_track_id);
 
     if (music_section_fx) note_code = music_fx_lift_lead(note_code);
     // A tapping section sweeps its chord on CH1 (music_fx.c) under the

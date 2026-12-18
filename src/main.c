@@ -32,8 +32,8 @@ const u8 quintra_n_rooms   = N_ROOM_TEMPLATES;
 // score alone. scripts/render_boss_music.py writes the theme to play into
 // render_track (a stage index; bit 7 picks the stage theme over the boss
 // one; 0x40 | k picks title, game over, victory, village, Riftwild, Hollow
-// Riftwild or the Den, #1501) and the hero's HP (the frantic layer reads
-// it), then sets render_request.
+// Riftwild or the Den, #1501, or Hexa Dragmar's theme, 0x40 | 7, #1529) and
+// the hero's HP (the frantic layer reads it), then sets render_request.
 volatile u8 render_track;
 volatile u8 render_request;
 
@@ -59,6 +59,7 @@ void main(void) {
                     case 3: music_play_village(); break;
                     case 4: music_play_riftwild(); break;
                     case 5: music_play_hollow_riftwild(); break;
+                    case 7: music_play_hexa(); break;
                     default: music_play_riftwild_den(); break;
                 }
             } else if (render_track & 0x80) music_play_stage();

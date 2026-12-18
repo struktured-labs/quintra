@@ -23,8 +23,9 @@ Static, no ROM. From src/audio/music_fx.c and the variant tables:
   * every piece exploration can play decays one envelope step a volume
     (#192's surf hiss); the open hat and crash are kept to a boss, a crowd
     or a dense section;
-  * #1501, every track: the village and the three Riftwild scores follow
-    the groove rules with a kit of their own (not the default 0x35); the
+  * #1501, every track: the village and the three Riftwild scores (and
+    Hexa Dragmar's theme, #1529) follow the groove rules with a kit of
+    their own (not the default 0x35); the
     title, game over and victory cues (no form, so play_percussion never
     runs) each play a 32-row part of real kit pieces: title and game over
     soft with no ringing crash or open hat (game over nothing bright),
@@ -50,6 +51,7 @@ FX = (ROOT / "src/audio/music_fx.c").read_text()
 DATA = (ROOT / "src/audio/music_data.c").read_text()
 RIFT = (ROOT / "src/audio/music_riftwild_score.c").read_text()
 VILLAGE = (ROOT / "src/audio/music_village_score.c").read_text()
+HEXA = (ROOT / "src/audio/music_hexa_score.c").read_text()
 ENGINE = (ROOT / "src/audio/music.c").read_text()
 failures: list[str] = []
 
@@ -125,6 +127,8 @@ def main() -> int:
               "boss": variant_drums(DATA, "boss_music")}
     tables["field"] = [single_drums(RIFT, n) for n in ("riftwild_music", "hollow_music", "den_music")] \
         + [single_drums(VILLAGE, "village_music")]
+    # #1529: Hexa Dragmar's own theme, the groove rules and a kit of its own.
+    tables["final"] = [single_drums(HEXA, "hexa_music")]
     check(all(kit != 0x35 for kit, _, _ in tables["field"]),
           f"the village and Riftwild scores each set a kit of their own "
           f"({[hex(k) for k, _, _ in tables['field']]})")
