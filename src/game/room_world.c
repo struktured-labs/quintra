@@ -10,6 +10,7 @@
 #include "game/run_state.h"
 #include "game/boss_rush.h"
 #include "game/briar_crown.h"
+#include "game/mire_roots.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 #include "content.h"
@@ -61,6 +62,7 @@ u8 room_apply_world_arena(void) BANKED {
         for (oam = 4; oam < 32; ++oam) move_sprite(oam, 0, 0);
     }
     if (cinder_pack_active) cinder_pack_retire();
+    mire_roots_forget();    // #1499: the cells are boss_overlay bytes
     serpent_tail_active = 0;
     serpent_head_index = 0xFF;
     // Generation always returns to the one-screen contract first. The pack
