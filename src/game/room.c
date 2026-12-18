@@ -427,7 +427,10 @@ static void play_stage_music(void) {
     // next dungeon. Give them their own complete score; leaving through the
     // north gate then necessarily selects and restarts the upcoming stage.
     if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
-        if (music_track_id != MUSIC_VILLAGE) music_play_village();
+        if (RUN_TOWN_DUSKWILD()) {
+            if (music_track_id != MUSIC_HOLLOW_RIFTWILD)
+                music_play_hollow_riftwild();
+        } else if (music_track_id != MUSIC_VILLAGE) music_play_village();
         return;
     }
     // Doorways within a stage must not reset the exploration loop.  Besides
@@ -1373,8 +1376,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     room_clock_consume();
     // ---- START opens PACK; SELECT opens the generated field compass.
     // Worldglass owns SELECT+B before either single-button screen action.
-    // Its cold bank performs the complete frozen counterpart transition.
-    if (run_state.world_mode
+    // Its cold bank performs the complete frozen counterpart transition,
+    // in the Riftwild and (#1535, unannounced) in a village.
+    if ((run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter))
         && (player.waygear_owned & WAYGEAR_BIT(WAYGEAR_WORLDGLASS))
         && (keys & J_SELECT) && (keys & J_B)
         && (pressed & (J_SELECT | J_B))

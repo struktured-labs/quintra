@@ -25,6 +25,8 @@
 #include "core/types.h"
 #include "game/entity.h"
 #include "game/pickup.h"
+#include "game/player.h"
+#include "content.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/town_layout.h"
@@ -285,6 +287,79 @@ static u8 screen_now(void) {
     return s < TOWN_SCREENS ? s : TOWN_ARRIVAL;
 }
 
+// ---- Duskwild (#1535) ------------------------------------------------
+// The Worldglass shows the village's counterpart: the same streets, with
+// dead trees, crystals gone to stone, doors boarded and the water gone.
+// Each village hides one reward where something stands in the waking
+// world: room 63's well runs dry around an Iron Heart, and room 136's
+// hermit's hut is gone, a Hollow relic where it stood.
+#define DUSK_HEART_SCREEN 4      // room 63, the well green
+#define DUSK_HEART_X      72
+#define DUSK_HEART_Y      56
+#define DUSK_RELIC_SCREEN 3      // room 136, the grove
+#define DUSK_RELIC_X      112
+#define DUSK_RELIC_Y      88
+
+static void fill(u8 tile, u8 x0, u8 y0, u8 x1, u8 y1) {
+    u8 x, y;
+    for (y = y0; y <= y1; ++y)
+        for (x = x0; x <= x1; ++x)
+            room_tilemap[y][x] = tile;
+}
+
+static void dusk_terrain(u8 v, u8 s) {
+    u8 x, y;
+    for (y = 1; y < ROOM_H - 1; ++y) {
+        for (x = 1; x < ROOM_W - 1; ++x) {
+            u8 t = room_tilemap[y][x];
+            if (t == BGT_TREE) t = BGT_WILD_STUMP;
+            else if (t == BGT_CRYSTAL) t = BGT_WILD_STONE;
+            else if (t == BGT_WILD_WATER) t = BGT_WILD_MUD;
+            else if (t == BGT_DOOR) t = BGT_FENCE;
+            room_tilemap[y][x] = t;
+        }
+    }
+    // The dry well opens to the south lane; the hut's ground lies bare.
+    if (!v && s == DUSK_HEART_SCREEN) fill(BGT_PATH, 9, 10, 10, 10);
+    if (v && s == DUSK_RELIC_SCREEN) fill(BGT_WILD_MUD, 13, 10, 16, 13);
+}
+
+void town_spawn_duskwild(void) BANKED {
+    u8 s = screen_now();
+    u8 idx, item, i;
+    if (!village()) {
+        if (s != DUSK_HEART_SCREEN
+            || (run_state.village_dusk & VILLAGE_DUSK_HEART)) return;
+        idx = pickup_spawn_item(ITEM_INDEX_IRON_HEART,
+            FIX8(DUSK_HEART_X), FIX8(DUSK_HEART_Y));
+        if (idx == 0xFF) return;
+        entities[idx].ai_data[5] = 0xB2;    // never expires
+        entities[idx].ai_data[7] |= PICKUP_DUSK_HEART_MARK;
+        return;
+    }
+    if (s != DUSK_RELIC_SCREEN
+        || (run_state.village_dusk & VILLAGE_DUSK_RELIC)) return;
+    // The first Hollow relic the hero lacks; the Mirror Shard stacks.
+    item = ITEM_ID_BLAST_SEED;
+    for (i = 0; i < INVENTORY_SLOTS; ++i)
+        if (player.inventory[i] == ITEM_ID_BLAST_SEED) item = ITEM_ID_RIFT_LENS;
+    if (item == ITEM_ID_RIFT_LENS)
+        for (i = 0; i < INVENTORY_SLOTS; ++i)
+            if (player.inventory[i] == ITEM_ID_RIFT_LENS)
+                item = ITEM_ID_MIRROR_SHARD;
+    idx = pickup_spawn(PICKUP_HOLLOW_RELIC, FIX8(DUSK_RELIC_X),
+        FIX8(DUSK_RELIC_Y));
+    if (idx == 0xFF) return;
+    entities[idx].ai_data[1] = item;
+    entities[idx].ai_data[2] = 0;           // claimed in village_dusk
+    entities[idx].sprite_tile = item == ITEM_ID_BLAST_SEED
+        ? SPR_ITEM_BLAST_SEED : item == ITEM_ID_RIFT_LENS
+        ? SPR_ITEM_RIFT_LENS : SPR_ITEM_MIRROR_SHARD;
+    entities[idx].palette = 0x06;
+    entities[idx].hitbox = 0x88;
+    entities[idx].state_timer = 0;
+}
+
 void town_paint_terrain(void) BANKED {
     u8 s = screen_now();
     u8 v = village();
@@ -309,6 +384,7 @@ void town_paint_terrain(void) BANKED {
         for (y = op[2]; y <= op[4]; ++y)
             for (x = op[1]; x <= op[3]; ++x)
                 room_tilemap[y][x] = op[0];
+    if (RUN_TOWN_DUSKWILD()) dusk_terrain(v, s);
 }
 
 // Townsfolk of the streets: { village, screen, x, y, sprite tile, OBJ
@@ -456,12 +532,12 @@ static const char *const folk_lines[FOLK_COUNT + 1][2][3] = {
       { "ODD WALLS MAY OPEN", "^3SHOOT PUSH OR WALK", "HEAR SECRET CHIME" } },
     { { "EVERY TREE HERE", "GREW FROM A SEED", "A HERO CARRIED" },
       { "THE ^1POND^0 LIES SOUTH", "THE ^1GREEN^0 LIES EAST", "PICK NOTHING GREEN" } },
-    { { "THIS WELL NEVER", "RAN DRY IN THE RIFT", "SO WE STAYED" },
+    { { "THIS WELL IS OLDER", "THAN THE VILLAGE", "SO WE STAYED" },
       { "^3NORTH^0 IS THE SQUARE", "THE LANE RUNS SOUTH", "TANNERS WORK EAST" } },
     { { "WE CURE THE HIDES", "THE MARKET SELLS", "WE NEVER HAGGLE" },
       { "THE ^1MEADOW^0 IS SOUTH", "THE GREEN IS WEST", "MIND THE OLD STUMP" } },
     { { "THE POND IS DEEP", "AND VERY PATIENT", "SO AM I" },
-      { "FISH BITE AT DUSK", "BUT NEVER FOR ME", "^2REST^0 IS THE CATCH" } },
+      { "FISH BITE AT DAWN", "BUT NEVER FOR ME", "^2REST^0 IS THE CATCH" } },
     { { "FIVE HOUSES STAND", "WHERE ONE WAS ASH", "WE BUILT THEM BACK" },
       { "THE SQUARE IS NORTH", "PAST THE ^1WELL", "THE ELDER ^2HEALS" } },
     { { "I LIGHT THE LANE", "EACH NIGHT THE RIFT", "TRIES TO DIM IT" },

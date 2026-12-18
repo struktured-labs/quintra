@@ -18,6 +18,8 @@ void town_paint_terrain(void) BANKED;
 // The townsfolk of the new streets (screens 3..8); the services of
 // arrival, market and quarter stay in procgen.c.
 void town_spawn_folk(void) BANKED;
+// Duskwild (#1535): the counterpart's only spawn, its unclaimed reward.
+void town_spawn_duskwild(void) BANKED;
 // Leave the current screen through dir: moves world_return_screen to the
 // neighbouring screen and returns 1, or returns 0 at the north gate.
 u8 town_step(u8 dir) BANKED;

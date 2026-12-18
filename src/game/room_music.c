@@ -149,7 +149,10 @@ void play_stage_music(void) BANKED {
         return;
     }
     if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
-        if (music_track_id != MUSIC_VILLAGE) music_play_village();
+        if (RUN_TOWN_DUSKWILD()) {   // #1535
+            if (music_track_id != MUSIC_HOLLOW_RIFTWILD)
+                music_play_hollow_riftwild();
+        } else if (music_track_id != MUSIC_VILLAGE) music_play_village();
         return;
     }
     if (music_track_id == stage) return;
