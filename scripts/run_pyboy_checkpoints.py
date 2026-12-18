@@ -264,7 +264,43 @@ def fading_escape(obs: dict, walkable: set[int]) -> int:
         if tile in walkable and tile not in HAZARD_FLOOR:
             if best is None or dist < best[0]:
                 best = (dist, bit)
-    return best[1] if best else 0
+    if best:
+        return best[1]
+    # #1495: a moving hole is a 2x2 cell, and a field joins several. On a
+    # quarter whose outer neighbours are pit or wall and inner ones are the
+    # cell's own cracking quarters, no single step lands on safe floor: walk
+    # through the warning floor to the nearest safe tile instead.
+    return _escape_path(tiles, width, height, tx, ty, walkable)
+
+
+ESCAPE_DEPTH = 8              # tiles: past a 4x4 hole block with room
+
+
+def _escape_path(tiles: list[int], width: int, height: int, tx: int, ty: int,
+                 walkable: set[int]) -> int:
+    """The first step of the shortest path from (tx, ty), through warning
+    floor (HAZARD_FLOOR) but never a pit or a wall, to safe walkable floor;
+    0 if there is none within ESCAPE_DEPTH tiles."""
+    steps = ((ACTION_LEFT, -1, 0), (ACTION_RIGHT, 1, 0),
+             (ACTION_UP, 0, -1), (ACTION_DOWN, 0, 1))
+    seen = {(tx, ty)}
+    frontier = [(tx, ty, 0)]
+    for _ in range(ESCAPE_DEPTH):
+        nxt = []
+        for x, y, first in frontier:
+            for bit, dx, dy in steps:
+                nx, ny = x + dx, y + dy
+                if not (0 <= nx < width and 0 <= ny < height) or (nx, ny) in seen:
+                    continue
+                seen.add((nx, ny))
+                tile = tiles[ny * width + nx]
+                if tile not in walkable:
+                    continue
+                if tile not in HAZARD_FLOOR:
+                    return first or bit
+                nxt.append((nx, ny, first or bit))
+        frontier = nxt
+    return 0
 
 
 def onto_fading_plate(obs: dict, pad: int, reach: int = 4) -> bool:

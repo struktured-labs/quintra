@@ -20,15 +20,16 @@ Only a room with moving cells (the observation's hole_count,
 trap_holes.count) reads 42/44 that way. Two arms:
 
   unit  a compact room with one 2x2 cell: a cracking cell or a warning hatch
-        reads as HAZARD_FLOOR, fading_escape takes an edge off it, a step
-        onto it is refused. Intact loose floor, a room without moving cells
+        reads as HAZARD_FLOOR, fading_escape takes an edge off it (from a
+        corner quarter walled in by pits, through the cell), a step onto it
+        is refused. Intact loose floor, a room without moving cells
         (Hexa's art) and the Riftwild change nothing.
   live  on this ROM, qa_sweep's pilot plays each TASKS run. The hero must
         stand with its feet on a cracking cell at least once (the proof that
         the run met the hazard) and never fall into a pit, up to PROOF_TAIL
         frames after that first crack. One proven run is enough; a run whose
-        route never meets a cracking cell proves nothing, and the arm tries
-        the next. On main the first task falls at frame 3648.
+        route never meets a cracking cell, or that dies off the holes,
+        proves nothing, and the arm tries the next. On main the first task falls at frame 3648.
 
     PYTHONPATH=scripts/quintra_sitecustomize \\
         uv run --with "pyboy==2.7.0" --with pillow --with numpy python scripts/test_pilot_crumble_floor.py
@@ -46,9 +47,9 @@ import run_pyboy_checkpoints as rp  # noqa: E402
 FLOOR, WALL = 1, 2
 CRUMBLE, CRACKING, HATCH, HATCH_WARN = 41, 42, 43, 44
 CELL = (8, 8)                 # top-left tile of the 2x2 hole cell
-# (hero, seed): the soak's three room-165 falls, Sauran's first: it still
+# (hero, state kind, seed): the soak's three room-165 falls, Sauran's first: it still
 # falls on main 28beb8d36.
-TASKS = (("sauran", 1), ("picsean", 1), ("vespine", 1))
+TASKS = (("sauran", "court", 1), ("picsean", "court", 1), ("vespine", "entry", 1))
 MAX_FRAMES = 4800
 PROOF_TAIL = 240              # frames: CRUMBLE_CRACK_PASSES is 30, with room
 
@@ -98,6 +99,15 @@ def unit_arm() -> list[str]:
             errors.append(f"tile {tile}: a step LEFT, away from the cell, was refused")
         if rp.onto_fading_plate(on, rp.ACTION_LEFT):
             errors.append(f"tile {tile}: a step off the cell was refused")
+    # A corner quarter of a cell inside a pit field: outward is pit, inward
+    # the cell's own cracking quarters. Feet centre (77, 77): tile (9, 9).
+    corner = room(CRACKING, feet=(77, 77))
+    for x, y in ((10, 8), (10, 9), (10, 10), (9, 10), (8, 10), (7, 10)):
+        corner["tiles"][y * rp.ROOM_W + x] = rp.BGT_PIT
+    esc = rp.fading_escape(corner, rp.move_walkable(corner, set()))
+    if esc not in (rp.ACTION_LEFT, rp.ACTION_UP):
+        errors.append(f"corner quarter in a pit field: fading_escape gave {esc}, "
+                      "not a way through the cell (LEFT or UP)")
     for name, obs in (("intact loose floor", room(CRUMBLE)),
                       ("a shut hatch", room(HATCH)),
                       ("no moving cells (Hexa art)", room(CRACKING, hole_count=0)),
@@ -113,12 +123,12 @@ def unit_arm() -> list[str]:
     return errors
 
 
-def live_run(hero: str, seed: int) -> tuple[str, str]:
+def live_run(hero: str, kind: str, seed: int) -> tuple[str, str]:
     """('proven' | 'unproven' | 'fell', detail)."""
     from quintra_pyboy_env import QuintraPyBoyEnv
     from qa_sweep import DIALOG, ROOM, seed_run
 
-    state = ROOT / "tmp" / "stage-states" / f"quintra-stage-08-court-{hero}.pyboy"
+    state = ROOT / "tmp" / "stage-states" / f"quintra-stage-08-{kind}-{hero}.pyboy"
     env = QuintraPyBoyEnv(ROOT / "rom" / "working" / "quintra.gbc")
     env.load_state(state)
     pb, mem = env.pb, env.pb.memory
@@ -130,18 +140,20 @@ def live_run(hero: str, seed: int) -> tuple[str, str]:
         action = 0
         if screen == ROOM:
             obs = env.observe()
-            if obs["hp"] == 0:
-                return "fell", f"{hero} seed {seed}: died in room {obs['room']} at frame {frame}"
             tiles, width, _ = rp.raw_grid(obs)
             fx, fy = (obs["x"] + 8) // 8, (obs["y"] + 12) // 8
             on = tiles[fy * width + fx] if obs.get("hole_count") else -1
             if on == rp.BGT_PIT:
-                return "fell", (f"{hero} seed {seed}: feet on an open hole in room "
-                                f"{obs['room']} at frame {frame}")
+                return "fell", (f"{hero} {kind} seed {seed}: feet on an open hole in "
+                                f"room {obs['room']} at frame {frame}")
+            if obs["hp"] == 0:
+                # A death off the holes (the Shades) is not this test's.
+                return "unproven", (f"{hero} {kind} seed {seed}: died off the holes "
+                                    f"in room {obs['room']} at frame {frame}")
             if on == rp.BGT_CRACKING and cracked_at is None:
                 cracked_at = frame
             if cracked_at is not None and frame - cracked_at >= PROOF_TAIL:
-                return "proven", (f"{hero} seed {seed}: cracked a cell at frame "
+                return "proven", (f"{hero} {kind} seed {seed}: cracked a cell at frame "
                                   f"{cracked_at} in room {obs['room']} and stepped off")
             action = rp.controller_action(obs, frame)
         elif screen == DIALOG and frame % 16 < 4:
@@ -149,8 +161,8 @@ def live_run(hero: str, seed: int) -> tuple[str, str]:
         env._set_action(action)
         pb.tick()
     if cracked_at is not None:
-        return "proven", f"{hero} seed {seed}: cracked a cell at frame {cracked_at}, ran out the clock"
-    return "unproven", f"{hero} seed {seed}: never stood on a cracking cell"
+        return "proven", f"{hero} {kind} seed {seed}: cracked a cell at frame {cracked_at}, ran out the clock"
+    return "unproven", f"{hero} {kind} seed {seed}: never stood on a cracking cell"
 
 
 def main() -> int:
@@ -160,8 +172,8 @@ def main() -> int:
         return 1
     print("unit: a cracking cell or warning hatch is hazard floor, left and kept off")
     notes = []
-    for hero, seed in TASKS:
-        verdict, detail = live_run(hero, seed)
+    for hero, kind, seed in TASKS:
+        verdict, detail = live_run(hero, kind, seed)
         if verdict == "fell":
             print(f"FAIL live: {detail} (#1495)")
             return 1
