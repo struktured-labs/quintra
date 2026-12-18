@@ -1,0 +1,25 @@
+{
+ "source": "boss5_mire_sovereign.wav (Suno v6.1), in F minor as asked, 148.97 bpm on the onset-coherence grid, bar phase from the bass. Hook: take bars 3-6, the take's opening phrase, which it comes back to 12-13 times (chroma recurrence). Climax: bars 55-58, a recurring window of its last third. Mapped degree for degree into F Dorian.",
+ "edits": "D: Suno's rows 0-7, then stage 4's opening rows 8-15 (C5 D#5 F5 G#5 G5 F5 - .) in place of Suno's F5/G#5 tail: the leitmotif quote, and the turnaround ends on a rest. F: three ties become rests (articulation), for the rest count. Bass: Suno's F pedal; D and H walk down to C for the turnaround.",
+ "lore": "the mire's F-A-flat sway, crowned and marched in heavy boots",
+ "bars": [
+  "A#5 - - D#6 - . F5 F5 C5 F5 - C5 - C6 F5 C6",
+  ". C6 - F5 F5 F5 - G#5 C6 F5 - - F5 C6 F5 C6",
+  "D#6 - F5 - A#5 - F5 - C5 F5 - C5 G#5 C5 - C5",
+  "G#5 C6 - C6 - C6 - F5 C5 D#5 F5 G#5 G5 F5 - .",
+  "G5 - . C6 C5 C5 F5 G#5 - F5 - C6 - F5 - C6",
+  "G#5 F5 . F5 G#5 F5 . F5 G#5 F5 - G#5 . F5 - G#5",
+  "C6 F5 - - D#5 - F5 C5 - F5 - C6 G#5 F5 - G#5",
+  "G#5 F5 - G#5 . F5 - F5 - F5 - G#5 F5 . . C5"
+ ],
+ "bass": [
+  "C3 D#3 F3 F3",
+  "F3 F3 F3 F3",
+  "F3 D#3 F3 F3",
+  "F3 D#3 C3 C3",
+  "C3 C3 F3 F3",
+  "F3 F3 F3 F3",
+  "F3 F3 F3 F3",
+  "F3 D#3 C3 C3"
+ ]
+}

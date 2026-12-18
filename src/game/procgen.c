@@ -49,8 +49,11 @@
 // below, so Easy stays the easier mode and its contracts keep their fights;
 // Boss Rush keeps them too (its own shares, #840, were tuned on 92 and 44).
 static const u8 normal_colossus_hp_pct[COLOSSUS_HP_STAGES] = {
-    40, 36, 24,  75, 45, 40,  100, 45, 25 };   // #1467: Briar Crown 36
+    40, 42, 24,  75, 45, 40,  100, 45, 25 };   // #1481: Briar Crown 42 (100 HP)
 #define EASY_SUN_GOLEM_HP_PCT 40
+// #1481: Normal Briar went 36 -> 42 when every hero's element began to creep
+// the hedge; Easy keeps #1467's 36 (86 HP), so Easy gets no harder.
+#define EASY_BRIAR_HP_PCT 36
 #define EASY_VOID_LORD_HP_PCT 20
 
 u8 procgen_current_room_is_boss;
@@ -1514,7 +1517,8 @@ void procgen_generate_room_body(void) BANKED {
                         // #1369: Normal campaign only. Easy and Boss Rush
                         // (whose shares were tuned on 92/44) keep the old.
                         if (RUN_IS_EASY() || rush_active) {
-                            if (stage == 6) pct = EASY_SUN_GOLEM_HP_PCT;
+                            if (stage == 1) pct = EASY_BRIAR_HP_PCT;
+                            else if (stage == 6) pct = EASY_SUN_GOLEM_HP_PCT;
                             else if (stage == 8) pct = EASY_VOID_LORD_HP_PCT;
                         }
                         entities[idx].hp = (u8)((u16)entities[idx].hp

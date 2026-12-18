@@ -206,6 +206,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_arena_frame_time.py
 	$(PYBOY_RUN) scripts/test_stage_scenery.py
 	$(PYBOY_RUN) scripts/test_stage_events.py
+	$(PYBOY_RUN) scripts/test_fading_floor_monster.py
 	$(PYBOY_RUN) scripts/test_procgen_variety.py
 	$(PYBOY_RUN) scripts/test_stage_entry_pacing.py
 	uv run --quiet --with pyboy python scripts/test_music.py
@@ -337,6 +338,7 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
 	uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
 	uv run --quiet --with lupa python scripts/test_bot_seam_goal.py
+	python3 scripts/test_verify_in_ci.py
 	uv run --quiet python scripts/test_room_harness.py
 	python3 scripts/test_qa_sweep_tiles.py
 	python3 scripts/test_qa_sweep_no_progress.py
@@ -405,6 +407,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_harkstone.py
 	uv run --quiet python scripts/gen_wyrm_tiles.py --check
 	$(PYBOY_RUN) scripts/test_frost_wyrm.py
+	$(PYBOY_RUN) scripts/test_briar_reach.py
 	$(PYBOY_RUN) scripts/test_boss_shot_visibility.py
 	$(PYBOY_RUN) scripts/test_reaper_art_entry.py
 	$(PYBOY_RUN) scripts/test_colossal_hydra.py

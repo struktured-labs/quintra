@@ -90,14 +90,19 @@ void trap_prepare_room(void) BANKED;
 // test the placers' site rings made one room_tile_at_px call a tile for.
 // Every placement write (set_raw here and in trap_holes.c) keeps it in step,
 // so a later placer reads the floor an earlier one left. Live only inside
-// trap_prepare_room's own placers (trap_floor_bits_live); nothing else
-// reads it.
+// trap_prepare_room's own placers (trap_floor_bits_live); the floor
+// hazards' sweep (tf_find_sweep, #1490) only reads it, after restarting it
+// (trap_floor_restart) so its rows rebuild from the tiles.
 // A row is built the first time a placer tests it (trap_floor_row_built).
 #define TRAP_FLOOR_ROWS 31
 extern u8 trap_floor_bits[TRAP_FLOOR_ROWS][4];
 extern u8 trap_floor_row_built[TRAP_FLOOR_ROWS];
 extern u8 trap_floor_bits_live;
 void trap_floor_row(u8 y) BANKED;
+// The sweep's read-only use (tf_find_sweep, #1490): restart the map from
+// the tiles, then test boxes (x1 < 32, y1 < TRAP_FLOOR_ROWS) against it.
+void trap_floor_restart(void) BANKED;
+u8 trap_floor_box_ok(u8 x0, u8 y0, u8 x1, u8 y1) BANKED;
 // The tiles wall slot i (< trap_wall_count) ever touches, as an inclusive
 // box written to box[0..3] (x0, y0, x1, y1); an unknown kind answers the
 // whole room. For hazards placed after the traps (trap_drift.c, #1381).
