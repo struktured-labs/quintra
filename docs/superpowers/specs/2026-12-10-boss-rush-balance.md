@@ -96,3 +96,49 @@ Fight 5 (Bogheart) still ends every rush that reaches it, with 67–180 HP left 
 | 60% | 39 | 25 | 25 / 8 / 1 |
 
 Fights 1, 2 and 5 are unchanged. Fight 5 (Bogheart) still ends every rush that reaches it.
+
+## Late-rush pass (2026-12-13, owner playtests)
+
+The owner: "the boss rush is cool however I slaughtered the last 4 or 5 enemies so balancing is prob off", then "the collision damage is way too low on these bosses should hurt much more" and "I think their def or hp is too low". Two Normal rushes from the owner: Corvin (Astral Spear) cleared in 6:05, with Rimeweaver through Hexa Dragmar at 8-21 s each except Duskharrow (49 s); Wolfkin died at The Unnamer after 8-51 s fights.
+
+**Why the late fights fall off.** A rush Colossus keeps the campaign HP × `normal_colossus_hp_pct` (procgen.c) × `rush_colossus_hp_pct` × `rush_hero_hp_pct`. Its hits keep the campaign's `colossus_hit_pct` (fight_relief.c), because the rush sets `bosses_beaten` to the fight index. The #840 shares (fight 6 at 70%, fight 7 at 45%) were set while those fights hit at 50% and 100%; the campaign relief since (#943, #1079/#1080: 42% and 68%) also runs in the rush, so fights 6 and 7 got both cuts. The ATK floor climbs one per fight and `gather_spoils()` fills the heart cap by about fight 5.
+
+**HP, not DEF.** Colossi have no DEF stat (shot damage is weapon + ATK, no armour for giants). A new boss DEF would sit in the bank-tight shot path, and a flat cut per hit punishes fast, low-ATK heroes (Picsean) far more than heavy hitters, while HP scales every hero the same.
+
+**The Unnamer.** Its World Collapse (enemy_boss_volley.c, skin 8) announces a safe corner pocket; a player more than 20 px from it takes damage + 1 = 8 half-hearts, ignoring DEF (only the 100% stage-8 soak applies; Corvin and Vespine 75%). With 16 max HP two missed Collapses kill; after the 60% heal floor, one miss and one hit do. That is the likely Wolfkin death. More HP there means more Collapses, so its share stays at 70%.
+
+**Change.**
+- `rush_colossus_hp_pct`: fights 4-9 go from 80/80/70/45/80/70 to 110/110/80/80/100/70. Fights 1-3 and the Hexa finale (35%) are unchanged.
+- Boss contact on Normal rushes: after the campaign's halving and soak, fights 6-9 add one half-heart (`rush_body_extra`, boss_rush.c; hook in `fight_body_share`, fight_relief.c). Easy is unchanged.
+
+**Pilot sweeps** (`balance_rush.py --heroes wolfkin sauran corvin picsean vespine --skills skilled average --seeds 4 --seed-base 101 --continue`, Normal, main's player start spot, not #1123). Clears of 40 per fight, median clear time in seconds in brackets:
+
+| fight | Colossus | main | HP 110/120/180/250 on 6-9 | full body hit, floors 2-4 | body x2, floors 1-3 | HP only | shipped (HP + 1 on 6-9) |
+|---|---|---|---|---|---|---|---|
+| 4 | Rimeweaver | 40 (28) | 40 | 17 | 22 | 40 (38) | 38 (38) |
+| 5 | Bogheart | 40 (29) | 40 | 0 | 2 | 34 (35) | 35 (36) |
+| 6 | Duskharrow | 36 (33) | 28 | 5 | 12 | 34 (35) | 25 (35) |
+| 7 | Golem | 40 (22) | 22 | 6 | 9 | 29 (29) | 14 (29) |
+| 8 | Hydra | 30 (20) | 10 | 1 | 5 | 26 (24) | 11 (23) |
+| 9 | The Unnamer | 20 (20) | 0 | 18 | 12 | 25 (23) | 18 (22) |
+| 10 | Hexa Dragmar | 17 (16) | 20 | 20 | 19 | 26 (23) | 18 (16) |
+
+The contact columns show that the pilot, which stands close, is very sensitive to the body hit: doubling it walls fight 5. In the shipped version the melee heroes pay most (Golem: Sauran 0/8, Wolfkin 1/8; Hydra: Corvin 0/8). If that reads as too much in play, zero `rush_body_extra` to get the HP-only column.
+
+ROM cost: bank 39 grows by the two tables and `rush_body_hit`; bank 34 (fight_relief.c) by the hook. combat.c is untouched: a first version put the hook in its contact loop, and the extra work there shifted campaign timing enough to fail `test_late_minibosses` (a Warden missed its one-frame enrage switch).
+
+### Re-run on main 9b5b9cb (2026-12-15)
+
+Main since added the huge Golem and Hydra (#1306) and Sauran's 3/4 share at the Void Lord (#1261). Same pilot sweep, clears of 40 (median clear seconds):
+
+| fight | Colossus | main 9b5b9cb | Dec 14 shares (Golem 80, Hydra 100) | shipped (Golem 120, Hydra 80) |
+|---|---|---|---|---|
+| 6 | Duskharrow | 38 (33) | 25 (28) | 25 (28) |
+| 7 | Golem | 40 (14) | 39 (20) | 32 (26) |
+| 8 | Hydra | 16 (36) | 7 (50) | 9 (37) |
+| 9 | The Unnamer | 27 (20) | 26 (18) | 16 (21) |
+| 10 | Hexa Dragmar | 19 (17) | 21 (16) | 23 (18) |
+
+The new Golem dies fast, so its share goes from 80% to 120%. The new Hydra is already the pilot's hardest fight on main (Wolfkin 0/8, Corvin 1/8), so it keeps main's 80%. Dropping the extra touch half-heart at Hydra alone left it at 9 of 40, so the touch change stays on fights 6-9. Hydra itself may want a look once the owner has played the new version.
+
+After the hook moved to `fight_body_share` the same sweep cleared fights 6-10 in 29/32/9/21/19 of 40, the same as the combat.c version within run-to-run noise.
