@@ -365,6 +365,7 @@ scripts/test_corvin_full_health.py
 scripts/test_pilot_shuttle_column.py
 scripts/test_pilot_dead_end_target.py
 scripts/test_pilot_rune_guard.py
+scripts/test_pilot_rune_margin.py
 scripts/test_pilot_pit_guard.py
 scripts/test_pilot_pit_crosser.py
 scripts/test_pilot_spike_edge.py

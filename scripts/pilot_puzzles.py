@@ -620,10 +620,46 @@ def rune_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
         return 0
     if start == goal:
         return _settle_beat(obs, goal)
-    step = _route(tiles, room_w, room_h, start, {goal}, frozenset(forbidden))
+    # #1537: rune_guard refuses a step whose RUNE_LOOKAHEAD px reach a trap,
+    # so a route through a cell beside one was turned aside every beat and
+    # re-planned every beat: Corvin and Picsean shuttled 2 px on room 23's
+    # (14, 4), beside trap (15, 4), for 3,000+ frames. Route round the
+    # guard's margin; the old route only if the margin closes every path.
+    # The margin follows the guard's own traps (rune_trap_cells): with
+    # nothing lit, the far end of the scale is forbidden as a goal but is no
+    # trap to the guard, so it gets no margin.
+    margin = rune_guard_margin(rune_trap_cells(obs), rp.RUNE_LOOKAHEAD) - {goal}
+    step = _route(tiles, room_w, room_h, start, {goal},
+                  frozenset(forbidden | margin))
+    if step is None:
+        step = _route(tiles, room_w, room_h, start, {goal}, frozenset(forbidden))
     if step is None:
         return None
     return _walk_beat(obs, start, step)
+
+
+def rune_guard_margin(traps, look: int) -> set:
+    """#1537: route cells whose grid pose (_settle_beat's, x = 8c - 2,
+    y = 8r - 8) rune_guard would turn back from: a pad step of up to
+    ``look`` px along either axis puts the cart's contact cell
+    ((x + 8) >> 3, (y + 12) >> 3) on a trap. The cart's rounding makes it
+    one-sided: the cells left of and above a trap, not right or below.
+    Only the eight cells round a trap are tried, which holds while a step
+    looks under one cell (7 px) ahead."""
+    assert look < 8, "rune_guard_margin only tries the cells next to a trap"
+    out = set()
+    for tx, ty in traps:
+        for cx in range(tx - 1, tx + 2):
+            for cy in range(ty - 1, ty + 2):
+                if (cx, cy) == (tx, ty):
+                    continue
+                px, py = cx * 8 - 2, cy * 8 - 8
+                for d in range(-look, look + 1):
+                    if (((px + d + 8) >> 3, (py + 12) >> 3) == (tx, ty)
+                            or ((px + 8) >> 3, (py + d + 12) >> 3) == (tx, ty)):
+                        out.add((cx, cy))
+                        break
+    return out
 
 
 def rune_trap_cells(obs: dict) -> frozenset:
