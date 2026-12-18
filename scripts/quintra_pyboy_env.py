@@ -976,8 +976,9 @@ class QuintraPyBoyEnv:
         return out
 
     def _thorn_cells(self, mem) -> list[dict[str, int]]:
-        """A thorn bloom's ring as drawn (delay 0) and the next ring while
-        the beat is on its way to it (delay = passes left in the step).
+        """A thorn bloom's ring as drawn (delay 0), the ring a repaint job is
+        drawing (delay 1), else the next ring while the beat is on its way
+        to it (delay = passes left in the step).
 
         A thorn hurts when the hero's feet centre (x+8, y+12) is on one:
         each ring is four strips of tiles round the 2x2 pod. The 2-tile gap
@@ -986,8 +987,9 @@ class QuintraPyBoyEnv:
         if mem[q + self.MAGMA_COUNT_OFS] != self.THORN_MARK:
             return []
         b = q + self.THORN_OFS
-        px, py, step, timer, radius, reach = (
-            mem[b], mem[b + 1], mem[b + 2], mem[b + 3], mem[b + 4], mem[b + 8])
+        px, py, step, timer, radius, job, want, reach = (
+            mem[b], mem[b + 1], mem[b + 2], mem[b + 3], mem[b + 4],
+            mem[b + 6], mem[b + 7], mem[b + 8])
         out = []
 
         def ring(d: int, delay: int) -> None:
@@ -1001,7 +1003,11 @@ class QuintraPyBoyEnv:
 
         if radius:
             ring(radius, 0)
-        if step < self.THORN_STEPS:
+        if job and want and want != radius:
+            # A repaint job is in hand (one a pass): the step has already
+            # moved on, and its ring is drawn within the next few passes.
+            ring(want, 1)
+        elif step < self.THORN_STEPS:
             nxt = min(self.THORN_STEP_RADIUS[(step + 1) % self.THORN_STEPS], reach)
             if nxt and nxt != radius:
                 ring(nxt, max(timer, 1))

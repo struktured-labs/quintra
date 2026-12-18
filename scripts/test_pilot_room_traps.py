@@ -18,7 +18,9 @@ trap_thorn.c's feet-tile test) brute-forced over hero poses:
   4. the next ring is reported with the step's passes left as its delay;
   5. nothing is read in a boss room or the Riftwild (shared scratch);
   6. the grid makes a dungeon thorn HAZARD_FLOOR and leaves Riftwild snow;
-  7. a hero standing on a drawn ring, routed along it, steps off it.
+  7. a hero standing on a drawn ring, routed along it, steps off it;
+  8. mid-lane in an erupting fault, every routed pad leaves by the nearer
+     side (no shuttle).
 """
 
 import run_pyboy_checkpoints as pilot
@@ -140,6 +142,17 @@ check(bool(coming) and all(b["delay"] == 12 for b in coming)
       and all(inside(coming, x * 8 + 4, y * 8 + 4) for x, y in ring3),
       "the next ring is reported with the step's passes left as its delay")
 
+# 4b. A repaint job in hand (job 3, want 1): the step has moved on to its
+# 20-pass count, but the radius-1 ring is drawn within a few passes (the
+# stage 8 entry, seed 1, thorn hit). It is reported now, at delay 1.
+mem = thorn_mem(step=2, timer=20, radius=0)
+mem[TH + 6], mem[TH + 7] = 3, 1
+cells = env_with(mem)._thorn_cells(mem)
+ring1, _ = ring_cells(8, 6, 1, 0)
+check(all(inside([b for b in cells if b["delay"] == 1], x * 8 + 4, y * 8 + 4)
+          for x, y in ring1),
+      "a ring a repaint job is drawing is reported at once (delay 1)")
+
 # 5. Boss room, Riftwild.
 for label, poke in (("boss room", BOSS), ("Riftwild", RS + 17)):
     m = thorn_mem(3, 12, 2)
@@ -169,6 +182,20 @@ out = pilot.evade_filter(hero, ACTION_LEFT)
 after = pilot._path(hero, out & 0x0F)[7]
 check(on > 0 and pilot.hazard_score(hero, *after) == 0,
       f"a hero on a drawn ring steps off it (on={on}, pad={out:#x}, pose {after})")
+
+# 8. Mid-lane in an erupting fault, whatever the route says (it alternated
+# LEFT and DOWN in stage 7 court, seed 3), the hero leaves by the shortest
+# side every beat instead of shuttling. Lane rows 9-10: out is 12 px down
+# and 16 px up from y 72.
+pilot.reset_pilot()
+mem = fault_mem(0x90 | 2, 9, 6, 1)    # running east, band at 5: on its way
+lane = {"x": 117, "y": 72, "tiles": [1] * (20 * 17), "hostiles": [],
+        "projectiles": [], "world_mode": False,
+        "hazards": env_with(mem)._room_trap_cells(mem)}
+outs = {pad: pilot.evade_filter(lane, pad) & 0x0F
+        for pad in (ACTION_LEFT, pilot.ACTION_DOWN, pilot.ACTION_UP, 0)}
+check(set(outs.values()) == {pilot.ACTION_DOWN},
+      f"mid-lane, every routed pad leaves the fault by its nearer side ({outs})")
 
 print(f"[pilot-room-traps] {'FAIL' if failures else 'PASS'} "
       f"{len(checks) - len(failures)}/{len(checks)}")
