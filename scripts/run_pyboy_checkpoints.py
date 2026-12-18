@@ -2366,6 +2366,26 @@ def dash_into_strike(obs: dict, bit: int) -> bool:
     return False
 
 
+# #1495: room traps (env _room_trap_cells). Never in a boss room.
+ROOM_TRAP_KINDS = ("fault", "thorn")
+
+
+def trap_exposure(obs: dict, poses: list[tuple[int, int]]) -> int:
+    """Frames along `poses` inside a warned or hot room-trap box (#1495).
+
+    judge samples three poses, so every way out of a fault lane scored
+    alike and the routed pad won the tie: a route alternating LEFT (made
+    UP) and DOWN shuttled Corvin mid-lane until the band came (stage 7
+    court, seed 3). Counting every frame breaks the tie toward the shortest
+    way out. Only room traps count, so Colossus fights are unchanged."""
+    boxes = [h for h in obs.get("hazards", ())
+             if h["kind"] in ROOM_TRAP_KINDS and h["delay"] <= HAZARD_WARN_FRAMES]
+    if not boxes:
+        return 0
+    return sum(any(h["x0"] <= x + 8 < h["x1"] and h["y0"] <= y + 12 < h["y1"]
+                   for h in boxes) for x, y in poses)
+
+
 def hazard_depth(obs: dict, px: int, py: int) -> int:
     """How far the pose at (px, py) is inside the hazard rectangles that
     hold it: for each, the distance to its nearest edge (#1483).
@@ -2662,7 +2682,7 @@ def evade_filter(obs: dict, action: int) -> int:
                 away = -max(abs(ex + 8 - giant["x"] - 12),
                             abs(ey + 12 - giant["y"] - 12))
         depth[cand] = hazard_depth(obs, *poses[-1])
-        return (-min(hit, EVADE_HORIZON + 1), haz, away)
+        return (-min(hit, EVADE_HORIZON + 1), haz, away, trap_exposure(obs, poses))
 
     base = judge(pad)
     _evade["best_hit"] = -base[0]
