@@ -15,8 +15,10 @@ def main():
         fixture='Fresh entry; half HP, clock 63, fixed positions. Unrelated volleys/signatures suppressed. Escape uses held Right. Crowded case fills other slots with long-lived FX.')
     try:
         # Ember (2) left the shared area attack with the Kiln King (#1480):
-        # its lava channels and slag bombs are its own warned ground.
-        for stage in (0,3,6,7,8):
+        # its lava channels and slag bombs are its own warned ground. Stage
+        # 4's Frost Wyrm (#1505) has none either (boss_phase.c returns before
+        # area_tick; its own icicles and breath replace it).
+        for stage in (0,6,7,8):
             for mode in ('hold','escape','crowded','late-crowded'):
                 pb,boss=enter_boss(stage,keep_open=True)
                 authored_fight(pb,boss,stage)  # authored HP and area damage (#661)

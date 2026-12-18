@@ -2,8 +2,10 @@
 """Live-ROM contract (#741): a large Colossus never draws into the south
 wall row or the HUD.
 
-large_boss_draw places the Spider (stage 4) and Mire (stage 5) art from the
-entity (the Blood Hydra, stage 8, was one until #1306 made it a BG coil), and movement only clears the hitbox, so a
+large_boss_draw places the Mire (stage 5) art from the entity (the Blood
+Hydra, stage 8, was one until #1306 made it a BG coil, and the Frost Spider,
+stage 4, until #1505 replaced it with the BG Frost Wyrm), and movement only
+clears the hitbox, so a
 boss standing on the south edge used to draw its bottom row over the wall
 row and 1 px into the HUD window. The draw now lifts the art (never the
 entity) so its bottom row ends where the wall row begins.
@@ -30,8 +32,9 @@ ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM",
                          ROOT / "rom/working/quintra.gbc")).resolve()
 # #1306: the Blood Hydra (7) is a BG coil with sprite heads, not a sprite
-# body; test_huge_hydra.py covers it.
-STAGES = {3: "Spider", 4: "Mire"}
+# body; test_huge_hydra.py covers it. #1505: so is stage 4's Frost Wyrm
+# (test_frost_wyrm.py), whose BG body never leaves its north rows.
+STAGES = {4: "Mire"}
 
 failures = []
 

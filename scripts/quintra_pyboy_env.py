@@ -100,6 +100,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hue_slot", "_hue_colour",
                  # #1467: Briar Crown's buds and bloom (_mark_briar_target).
                  "_br_bloom", "_br_bud_phase", "_br_bud_x", "_br_bud_y", "_br_wither",
+                 # #1505: the Frost Wyrm's state (_mark_wyrm_target).
+                 "_wy_mode", "_wy_open", "_wy_dead", "_wy_tx", "_wy_ty", "_wy_sunk",
+                 "_wy_eye_x", "_wy_eye_y", "_wy_ic_x", "_wy_ic_y", "_wy_ic_t",
                  # #1480: the Kiln King's body, door and chimneys.
                  "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
                  "_kiln_mode",
@@ -432,6 +435,7 @@ class QuintraPyBoyEnv:
                 if enemy["kind"] == ENEMY_HUE_MIMIC and enemy["slot"] == hue_slot:
                     enemy["hue_open"] = mem[self.addrs["_hue_colour"]] == 1
 
+        self._mark_wyrm_target(mem, hostiles, player)
         self._mark_hexa_target(mem, hostiles, player)
         self._mark_hydra_target(mem, hostiles, player)
         self._mark_briar_target(mem, hostiles, player)
@@ -756,6 +760,33 @@ class QuintraPyBoyEnv:
             core["kiln_target"] = (bx + 10 + 15 * k, by + 1, 0xEA)
             return
         core["kiln_target"] = (core["x"], core["y"], 0xFF)
+
+    WYRM_SKIN = 3
+
+    def _mark_wyrm_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """#1505: the Frost Wyrm's body is armour; its head opens when a bite
+        misses (fangs in the ice) or a throat shot chokes the inhale, and in
+        the whiteout only its eyes take hits. Give the core hostile
+        ``wyrm_target``, the state a player reads off the screen: the body's
+        top-left px, the move (frost_wyrm.h WM_*), whether the head is open,
+        and while it is under the ice the left eye's px (else None)."""
+        a = self.addrs
+        if "_wy_dead" not in a or mem[a["_wy_dead"]]:
+            return
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.WYRM_SKIN), None)
+        if core is None:
+            return
+        eyes = ((mem[a["_wy_eye_x"]], mem[a["_wy_eye_y"]])
+                if mem[a["_wy_sunk"]] else None)
+        core["wyrm_target"] = {
+            "x": mem[a["_wy_tx"]] * 8, "y": mem[a["_wy_ty"]] * 8,
+            "mode": mem[a["_wy_mode"]], "open": bool(mem[a["_wy_open"]]),
+            "eyes": eyes,
+            # The icicle marks on the floor (each falls when its ticks run out).
+            "icicles": [(mem[a["_wy_ic_x"] + k], mem[a["_wy_ic_y"] + k])
+                        for k in range(3) if mem[a["_wy_ic_t"] + k]],
+        }
 
     def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:
         """(index, top-left x, top-left y) of every unbroken Hexa limb."""

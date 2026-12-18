@@ -76,6 +76,17 @@ PUZZLE_PHASE_BIT=$(awk '/DEF _room_puzzle_phase_bit / {print $3}' "$NOI")
 SOCKET_X=$(awk '/DEF _room_socket_x / {print $3}' "$NOI")
 SOCKET_Y=$(awk '/DEF _room_socket_y / {print $3}' "$NOI")
 CINDER_OPEN=$(awk '/DEF _cinder_damage_open / {print $3}' "$NOI")
+WY_MODE=$(awk '/DEF _wy_mode / {print $3}' "$NOI")
+WY_OPEN=$(awk '/DEF _wy_open / {print $3}' "$NOI")
+WY_DEAD=$(awk '/DEF _wy_dead / {print $3}' "$NOI")
+WY_TX=$(awk '/DEF _wy_tx / {print $3}' "$NOI")
+WY_TY=$(awk '/DEF _wy_ty / {print $3}' "$NOI")
+WY_SUNK=$(awk '/DEF _wy_sunk / {print $3}' "$NOI")
+WY_EYE_X=$(awk '/DEF _wy_eye_x / {print $3}' "$NOI")
+WY_EYE_Y=$(awk '/DEF _wy_eye_y / {print $3}' "$NOI")
+WY_IC_X=$(awk '/DEF _wy_ic_x / {print $3}' "$NOI")
+WY_IC_Y=$(awk '/DEF _wy_ic_y / {print $3}' "$NOI")
+WY_IC_T=$(awk '/DEF _wy_ic_t / {print $3}' "$NOI")
 # The Kiln King (#1480): live while kiln_on; hurt through its open door, and
 # through any brick during a backdraft (kiln_mode 2).
 KILN_ON=$(awk '/DEF _kiln_on / {print $3}' "$NOI")
@@ -201,6 +212,10 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_CAMERA_X_ADDR="$CAMX" QUINTRA_CAMERA_Y_ADDR="$CAMY" \
         QUINTRA_SCREEN_ADDR="$LS" \
         QUINTRA_FRAME_ADDR="$FC" \
+        QUINTRA_WY_MODE_ADDR="$WY_MODE" QUINTRA_WY_OPEN_ADDR="$WY_OPEN" QUINTRA_WY_DEAD_ADDR="$WY_DEAD" \
+        QUINTRA_WY_TX_ADDR="$WY_TX" QUINTRA_WY_TY_ADDR="$WY_TY" QUINTRA_WY_SUNK_ADDR="$WY_SUNK" \
+        QUINTRA_WY_EYE_X_ADDR="$WY_EYE_X" QUINTRA_WY_EYE_Y_ADDR="$WY_EYE_Y" \
+        QUINTRA_WY_IC_X_ADDR="$WY_IC_X" QUINTRA_WY_IC_Y_ADDR="$WY_IC_Y" QUINTRA_WY_IC_T_ADDR="$WY_IC_T" \
         QUINTRA_HITSTOP_ADDR="$GH" \
         QUINTRA_SEALED_ADDR="$SEALED" \
         QUINTRA_PUZZLE_KIND_ADDR="$PUZZLE_KIND" \

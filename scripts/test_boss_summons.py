@@ -13,9 +13,12 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     report = dict(rom_sha256=sha, script_sha256=script, records=[])
     try:
-        for stage, mode in [(3,'normal'), (4,'normal'), (8,'normal'),
-                            (3,'late'), (4,'late'), (8,'late'),
-                            (3,'occupied'), (4,'blocked')]:
+        # #1505: stage 4's Frost Wyrm summons no escorts (the Spider's
+        # Hornets are gone): it is pinned to warn and spawn nothing, and the
+        # occupied-cell fixture moved to stage 9.
+        for stage, mode in [(3,'none'), (4,'normal'), (8,'normal'),
+                            (4,'late'), (8,'late'),
+                            (8,'occupied'), (4,'blocked')]:
             pb, boss = enter_boss(stage, keep_open=True)
             record = dict(stage=stage, mode=mode, trace=[], warnings={}, born=[])
             report['records'].append(record)
@@ -63,6 +66,11 @@ def main():
                         break
                 else:
                     raise AssertionError('summon cycle did not complete')
+                if mode == 'none':
+                    assert not record['warnings'] and not record['born'], (
+                        'the Frost Wyrm summoned', record['warnings'], record['born'])
+                    print('[boss-summons]',stage,mode,'PASS',flush=True)
+                    continue
                 assert record['warnings'], ('no advance warning', stage, mode)
                 if mode in ('normal','late'):
                     assert 1 <= len(record['born']) <= 2, record['born']
@@ -75,9 +83,8 @@ def main():
                     assert matches and elapsed-matches[0][1] >= 30, ('unwarned spawn', record['born'])
                     if mode not in ('normal','late'):
                         assert abs(target[0]-x)>2 or abs(target[1]-y)>2, ('unsafe spawn',mode,target)
-                    assert kind == (2 if stage == 3 else 0)
-                    if stage != 3:
-                        assert pattern == (2 if stage == 4 else 3), ('wrong escort cast', stage,pattern)
+                    assert kind == 0
+                    assert pattern == (2 if stage == 4 else 3), ('wrong escort cast', stage,pattern)
                 print('[boss-summons]',stage,mode,'PASS',flush=True)
             finally:
                 pb.stop(save=False)
