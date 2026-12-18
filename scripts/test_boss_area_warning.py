@@ -14,7 +14,9 @@ def main():
     report = dict(rom_sha256=sha,script_sha256=script,records=[],
         fixture='Fresh entry; half HP, clock 63, fixed positions. Unrelated volleys/signatures suppressed. Escape uses held Right. Crowded case fills other slots with long-lived FX.')
     try:
-        for stage in (0,2,3,6,7,8):
+        # Ember (2) left the shared area attack with the Kiln King (#1480):
+        # its lava channels and slag bombs are its own warned ground.
+        for stage in (0,3,6,7,8):
             for mode in ('hold','escape','crowded','late-crowded'):
                 pb,boss=enter_boss(stage,keep_open=True)
                 authored_fight(pb,boss,stage)  # authored HP and area damage (#661)

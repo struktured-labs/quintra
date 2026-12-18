@@ -76,6 +76,13 @@ PUZZLE_PHASE_BIT=$(awk '/DEF _room_puzzle_phase_bit / {print $3}' "$NOI")
 SOCKET_X=$(awk '/DEF _room_socket_x / {print $3}' "$NOI")
 SOCKET_Y=$(awk '/DEF _room_socket_y / {print $3}' "$NOI")
 CINDER_OPEN=$(awk '/DEF _cinder_damage_open / {print $3}' "$NOI")
+# The Kiln King (#1480): live while kiln_on; hurt through its open door, and
+# through any brick during a backdraft (kiln_mode 2).
+KILN_ON=$(awk '/DEF _kiln_on / {print $3}' "$NOI")
+KILN_DOOR=$(awk '/DEF _kiln_door / {print $3}' "$NOI")
+KILN_MODE=$(awk '/DEF _kiln_mode / {print $3}' "$NOI")
+KILN_TX=$(awk '/DEF _kiln_tx / {print $3}' "$NOI")
+KILN_TY=$(awk '/DEF _kiln_ty / {print $3}' "$NOI")
 HK_WELL=$(awk '/DEF _hk_well / {print $3}' "$NOI")
 HK_WINDOW=$(awk '/DEF _hk_window / {print $3}' "$NOI")
 HK_BEAT=$(awk '/DEF _hk_beat / {print $3}' "$NOI")
@@ -201,6 +208,8 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_PUZZLE_PHASE_BIT_ADDR="$PUZZLE_PHASE_BIT" \
         QUINTRA_SOCKET_X_ADDR="$SOCKET_X" QUINTRA_SOCKET_Y_ADDR="$SOCKET_Y" \
         QUINTRA_CINDER_OPEN_ADDR="$CINDER_OPEN" \
+        QUINTRA_KILN_ON_ADDR="$KILN_ON" QUINTRA_KILN_DOOR_ADDR="$KILN_DOOR" \
+        QUINTRA_KILN_MODE_ADDR="$KILN_MODE" QUINTRA_KILN_TX_ADDR="$KILN_TX" QUINTRA_KILN_TY_ADDR="$KILN_TY" \
         QUINTRA_HK_WELL_ADDR="$HK_WELL" QUINTRA_HK_WINDOW_ADDR="$HK_WINDOW" \
         QUINTRA_HK_BEAT_ADDR="$HK_BEAT" QUINTRA_HK_DEAD_ADDR="$HK_DEAD" \
         QUINTRA_EXIT_CONFIRM_ADDR="$EXIT_CONFIRM" QUINTRA_SL_N_ADDR="$SL_N" \

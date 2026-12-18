@@ -5,6 +5,9 @@ Covers each den gate (CAIRN stone, DROWNED pond island, Hollow-only SCAR
 sinkhole island), den completion and its reward, claim persistence across
 backtracking, a dungeon trip and a power cycle, the Compass reveal, the Echo
 Chime hint state, and that every den room keeps a way home (no softlock).
+The den theme (#279, #1530) plays in every den room, through a power cycle,
+the Pack and the map, and gives way to the field track on every exit and to
+Game Over on a death.
 """
 import io
 import os
@@ -192,9 +195,18 @@ def enter_riftwild(pb, clock=None):
     assert_music(pb, MUSIC_RIFTWILD, "Riftwild field")
 
 
+MUSIC_SCALE = addr("_music_scale")
+# #1530: the den plays the Riftwild secret dungeon's Suno original, in its
+# own key, F# Dorian (F# G# A B C# D# E): the sequencer's scale mask.
+DEN_SCALE = 0x0B5A
+
+
 def assert_den_room(pb, screen):
     assert ws(pb) == screen, f"expected den screen {screen}, got {ws(pb)}"
     assert_music(pb, MUSIC_RIFTWILD_DEN, f"den room {screen}")
+    scale = pb.memory[MUSIC_SCALE] | pb.memory[MUSIC_SCALE + 1] << 8
+    assert scale == DEN_SCALE, \
+        f"den room {screen}: scale 0x{scale:04X}, not the secret-dungeon theme's F# Dorian"
     # The harness skips real fights; keep the hero alive between rooms.
     pb.memory[PL + 2] = pb.memory[PL + 1]
     assert pb.memory[WORLD_W] == 160 and pb.memory[LARGE] == 0, \
@@ -350,6 +362,50 @@ def power_cycle(pb):
     assert_den_room(second, DEN_BASE + 1)
     assert second.memory[RS + RS_SHADOW] & 0x10 and second.memory[RS + RS_XXHI] & 0x10
     return second
+
+
+SCREEN_ROOM, SCREEN_MAP, SCREEN_INVENTORY, SCREEN_GAMEOVER = 5, 8, 9, 11
+MUSIC_GAMEOVER, MUSIC_STOPPED = 20, 0xFF
+
+
+def den_menus(pb):
+    """#1530: the Pack and the map, opened and closed in a den, keep the den's
+    own theme: neither screen picks a track, and the room resume goes back
+    through play_stage_music."""
+    for button, screen in (("start", SCREEN_INVENTORY), ("select", SCREEN_MAP)):
+        press_until(pb, button, screen)
+        tick(pb, 30)
+        assert_music(pb, MUSIC_RIFTWILD_DEN, f"den {button} screen")
+        press_until(pb, "b" if button == "start" else "select", SCREEN_ROOM)
+        tick(pb, 60)
+        assert_den_room(pb, DEN_BASE + 1)
+
+
+def den_death(pb):
+    """#1530: a fall in a den ends its theme. A copy of the run dies there
+    (the room loop reads hp 0 as a death) and must reach Game Over's own
+    track, the den theme silenced on the way."""
+    state = io.BytesIO()
+    pb.save_state(state)
+    state.seek(0)
+    dead = PyBoy(str(ROM), window="null", cgb=True)
+    dead.load_state(state)
+    assert ws(dead) == DEN_BASE + 1 and dead.memory[SCREEN] == SCREEN_ROOM
+    dead.memory[PL + 2] = 0
+    silenced = False
+    for _ in range(600):
+        dead.tick()
+        # room_start_death's music_stop: the fall beat is silent before
+        # Game Over starts its own track.
+        if dead.memory[MUSIC] == MUSIC_STOPPED:
+            silenced = True
+        if dead.memory[SCREEN] == SCREEN_GAMEOVER and dead.memory[MUSIC] == MUSIC_GAMEOVER:
+            break
+    assert silenced, "the den theme never stopped for the fall beat"
+    assert dead.memory[SCREEN] == SCREEN_GAMEOVER, \
+        f"a death in a den never reached Game Over: screen {dead.memory[SCREEN]}"
+    assert_music(dead, MUSIC_GAMEOVER, "Game Over after a death in a den")
+    dead.stop(save=False)
 
 
 def dungeon_trip(pb):
@@ -550,13 +606,16 @@ def main(frames=None):
     enter_riftwild(pb)
     cairn(pb, frames)
     pb = power_cycle(pb)
+    den_menus(pb)
+    den_death(pb)
     dungeon_trip(pb)
     drowned(pb, frames)
     scar(pb, frames)
     pb.stop(save=False)
     chime(frames)
     print("[riftwild-dens] PASS gated discovery, completion, rewards, "
-          "persistence, Compass reveal and exits for all three dens")
+          "persistence, Compass reveal, exits, the den theme through the Pack, "
+          "map and a death, for all three dens")
     return frames
 
 
