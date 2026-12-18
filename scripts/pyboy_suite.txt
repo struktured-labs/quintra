@@ -73,6 +73,7 @@ scripts/test_colossal_cinder.py
 scripts/test_colossal_crystal.py
 scripts/test_huge_golem.py
 scripts/test_huge_hydra.py
+scripts/test_boss_wrecks.py
 scripts/test_hydra_coil.py
 scripts/test_hydra_flanks.py
 scripts/test_hydra_reach.py

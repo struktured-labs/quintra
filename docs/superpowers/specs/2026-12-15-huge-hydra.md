@@ -71,6 +71,9 @@ weaving 48x32 sprite. Part A, the huge Golem
 - The coil is a wall to the hero while the Hydra lives and scenery after the
   kill, through the Golem's statue flag. That flag now records the skin and
   the box (`gh_statue_skin`, `gh_box_*`).
+- After the kill the scenery is the coil's **wreck** (#1443), as for the
+  Golem (see the Golem spec's "After the kill"): slumped flat, the neck stumps
+  drooping, X eyes and a tongue out.
 
 ## Scratch
 

@@ -59,6 +59,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/bomb_wall.h"
 #include "game/vignette.h"
 #include "game/room.h"
+#include "game/boss_wreck.h"
 #include "game/room_sweep.h"
 #include "game/exit_confirm.h"
 #include "game/law_lock.h"
@@ -550,6 +551,7 @@ static void room_load_environment_palettes(void) {
         palette_bg_load(BGPAL_DOOR, sp[3]);
         palette_bg_load(BGPAL_CRACK, stage_pal_crack);
         puzzle_apply_note_palettes(0);
+        boss_wreck_reload_palette(0);   // a dead boss's wreck owns 2 (#1443)
     }
 }
 
@@ -582,6 +584,7 @@ static void room_apply_pause_palettes(u8 dim) {
         palette_bg_load(BGPAL_DOOR,    sp[3]);
     }
     puzzle_apply_note_palettes(dim);
+    boss_wreck_reload_palette(dim);   // a dead boss's wreck owns 2 (#1443)
 }
 
 void room_status_blind_visual(u8 blind) BANKED {
