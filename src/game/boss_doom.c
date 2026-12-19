@@ -125,6 +125,19 @@ static void floor_check(void) {
 
 // ------------------------------------------------------------ safe cells
 
+// The safe cells' calm, the same cool blue in every stage (an Ember stage's
+// own crystal colour is orange, which reads as lava). BG palette 2 is the
+// stage's crystal slot; room_reload_crystal_palette gives it back.
+static const u16 calm[4] = {
+    BGR555(3, 8, 12), BGR555(6, 15, 20), BGR555(12, 23, 28), BGR555(24, 31, 31)
+};
+
+static void calm_load(void) {
+    palette_bg_defer = 1;
+    palette_bg_load(SAFE_PAL, calm);
+    palette_bg_defer = 0;
+}
+
 /* Direct map writes with the usual non-busy STAT wait (cinder_big.c's):
    a whole safe rectangle lands in one frame, with no wait_vbl_done each. */
 static void vram_poke(u8 bank, u8 x, u8 y, u8 v) {
@@ -216,6 +229,7 @@ static void finish(void) {
     if (D_JOB == JOB_PAINT) job_start(JOB_RESTORE);
     if (D_JOB == JOB_RESTORE) job_step(0);
     if (D_SAVED) floor_load(0, 0);
+    if (D_STATE != DOOM_IDLE) room_reload_crystal_palette();
     D_STATE = DOOM_IDLE;
     D_N = 0;
     D_FLASH = 0;
@@ -245,6 +259,7 @@ void boss_doom_begin_len(u8 ticks) BANKED {
     D_STATE = DOOM_OMEN;
     floor_save();
     floor_load(1, 0);
+    calm_load();
     job_start(JOB_PAINT);
     job_step(JOB_CELLS);
     hud_show_word(NW_DOOM);
@@ -275,6 +290,7 @@ void boss_doom_repaint(void) BANKED {
     SET_SAVED(0);
     floor_save();
     floor_load(D_STEP, 0);
+    calm_load();
     job_start(JOB_PAINT);
     job_step(0);
 }
@@ -292,6 +308,7 @@ u8 boss_doom_tick(void) BANKED {
         return D_STATE;
     }
     floor_check();
+    if (palette_bg_shadow[SAFE_PAL][3] != calm[3]) calm_load();   // a redraw
     third = (u8)(D_LEN / 3);
     // Three steps toward amber, a tick on each: the skull count-down.
     if (D_T == (u8)(third * 2) || D_T == third) {
