@@ -1041,6 +1041,12 @@ def shut_fold_star(enemy: dict) -> bool:
     return enemy.get("kind") == _rp().ENEMY_FOLD_STAR and not _rp().fold_open(enemy)
 
 
+# A shut star this close (box distance, px) still counts: its body hurts in
+# both phases, and a contracted one steps toward the hero every 4 frames, so
+# beside it the fight's retreat keeps the beat, not the solver's route.
+FOLD_TOUCH_PX = 16
+
+
 def threatened(obs: dict, puzzle: dict) -> bool:
     """A hostile the hero can walk up to is close (the penned inmate of a
     Prism chamber never counts). A guard 39 px away behind the chamber's
@@ -1065,8 +1071,8 @@ def threatened(obs: dict, puzzle: dict) -> bool:
     radius = THREAT_PX + (THREAT_HOLD_PX if held else 0)
     near = [h for h in obs.get("hostiles", [])
             if h.get("slot") != inmate
-            and not shut_fold_star(h)
-            and max(abs(h["x"] - px), abs(h["y"] - py)) <= radius]
+            and max(abs(h["x"] - px), abs(h["y"] - py)) <= (
+                FOLD_TOUCH_PX if shut_fold_star(h) else radius)]
     _threat.update(room=room, on=False)
     if not near:
         return False

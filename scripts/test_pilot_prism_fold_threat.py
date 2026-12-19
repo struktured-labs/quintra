@@ -41,6 +41,11 @@ def shut(h):
     return h["kind"] == FOLD and not rp.fold_open(h)
 
 
+def touching(obs, h):
+    """Within the body margin the fight keeps (pilot_puzzles.FOLD_TOUCH_PX)."""
+    return max(abs(h["x"] - obs["x"]), abs(h["y"] - obs["y"])) <= 16
+
+
 def near(obs, radius):
     inmate = obs["puzzle"].get("prism_inmate", 0xFF)
     return [h for h in obs["hostiles"] if h.get("slot") != inmate
@@ -57,12 +62,14 @@ def main():
     for r in rows:
         obs = r["obs"]
         ring = near(obs, pp.THREAT_PX + pp.THREAT_HOLD_PX)
-        if not ring or not all(shut(h) for h in ring):
+        if not ring or not all(shut(h) and not touching(obs, h) for h in ring):
             continue
         only_shut += 1
-        if pp.threatened(obs, obs["puzzle"]) or pp.puzzle_action(obs, r["elapsed"]) is None:
-            handoffs.append((r["elapsed"], [(h["x"], h["y"], h["state"], h["phase_timer"])
-                                            for h in ring]))
+        why = ("threatened" if pp.threatened(obs, obs["puzzle"])
+               else "no solver beat" if pp.puzzle_action(obs, r["elapsed"]) is None else None)
+        if why:
+            handoffs.append((r["elapsed"], why, [(h["x"], h["y"], h["state"], h["phase_timer"])
+                                                 for h in ring]))
     # The fixture must exercise the case, or the check proves nothing.
     assert only_shut >= 10, f"only {only_shut} beats with nothing but shut Fold Stars near"
     assert not handoffs, (
@@ -79,15 +86,17 @@ def main():
                     x=obs["x"] + 8, y=obs["y"] - 16)
         pp._threat.clear()
         assert pp.threatened(obs, obs["puzzle"]), f"an {label} beside the hero no longer counts"
-    # ...and a shut one there does not.
-    obs = copy.deepcopy(base)
-    obs["hostiles"] = [h for h in obs["hostiles"] if h["kind"] == FOLD][:1]
-    obs["hostiles"][0].update(state=1, phase_timer=40, x=obs["x"] + 8, y=obs["y"] - 16)
-    pp._threat.clear()
-    assert not pp.threatened(obs, obs["puzzle"]), "an expanded Fold Star beside the hero counts"
+    # ...and a shut one a short walk off does not; one touching the hero does.
+    for dx, dy, want in ((8, -32, False), (8, -16, True)):
+        obs = copy.deepcopy(base)
+        obs["hostiles"] = [h for h in obs["hostiles"] if h["kind"] == FOLD][:1]
+        obs["hostiles"][0].update(state=1, phase_timer=40, x=obs["x"] + dx, y=obs["y"] + dy)
+        pp._threat.clear()
+        assert pp.threatened(obs, obs["puzzle"]) == want, (
+            f"an expanded Fold Star at ({dx},{dy}) from the hero: threat should be {want}")
     print(f"[pilot-prism-fold] PASS {len(rows)} beats, {only_shut} with only shut Fold Stars "
-          f"near stay with the Prism solver; an open star or a crawler beside the hero "
-          f"is still fought")
+          f"near stay with the Prism solver; an open star or a crawler beside the hero, "
+          f"or a shut star touching it, is still fought")
 
 
 if __name__ == "__main__":
