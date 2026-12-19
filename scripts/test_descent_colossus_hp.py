@@ -22,7 +22,7 @@ from test_boss_identity import enter_boss  # noqa: E402
 DESCENT_STAGE = 9
 VOID_LORD_STAGE = 8                    # its arena (room 220) hosts the descent
 # content/src/stages.rs, per silhouette (skin = bosses_beaten % 9)
-DESCENT_BOSS_HP = (14, 38, 56, 255, 38, 55, 130, 118, 36)
+DESCENT_BOSS_HP = (36, 90, 110, 255, 200, 140, 230, 118, 220)
 ENDLESS_CAP = (255, 255, 240, 255, 255, 255, 230, 150, 220)
 RAMP_DIV = 25
 
