@@ -240,6 +240,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_dither.py
 	$(PYBOY_RUN) scripts/test_pilot_dither_1186.py
 	$(PYBOY_RUN) scripts/test_pilot_detour_contact.py
+	$(PYBOY_RUN) scripts/test_pilot_still_body.py
 	$(PYBOY_RUN) scripts/test_pilot_reset.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
@@ -273,6 +274,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_bubble_untargetable.py
 	$(PYBOY_RUN) scripts/test_bubble_clear.py
 	$(PYBOY_RUN) scripts/test_note_crawlers.py
+	$(PYBOY_RUN) scripts/test_note_crawler_spawn_pose.py
 	$(PYBOY_RUN) scripts/test_dungeon_tools.py
 	$(PYBOY_RUN) scripts/test_world_interactions.py
 	$(PYBOY_RUN) scripts/test_oath_arts.py
@@ -334,6 +336,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_glitch_avoid.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_lattice_avoid.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_facet_ram.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_doom_shelter.py
 	uv run --quiet --with lupa python scripts/test_bot_prism_strike.py
 	uv run --quiet --with lupa python scripts/test_bot_quantum_route.py
 	uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py

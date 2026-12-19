@@ -915,10 +915,125 @@ def _dither_nearest(obs: dict, elapsed: int = 0) -> dict:
     return pick_target(obs, elapsed)
 
 
+# #1596: a body that holds still and is hittable only from inside the
+# retreat radius. Wolfkin's Claw lanes on a Nox Basilisk wedged in Void room
+# 191's corner all lay 8-16 px from it (Wolfkin retreats at 24), so the route
+# stepped in, the retreat stepped out, and the hero shuttled 8 px for 5,000
+# frames at 1 HP (the beam leaves the last half-heart, enemy_new_ai.c) with
+# no hit either way. The dither breaker tripped every ~540 frames, but its
+# detour handed the retreat back (#1495's contact margin covers every one of
+# those lanes) and shunning the room's only body re-picked it. Backing off
+# can never hit a body that does not move and has no lane outside the
+# radius, and the sealed room never opens: engage instead, from a lane pose
+# STILL_CONTACT_MARGIN px off the body's hitbox, never stepping into contact
+# (scripts/test_pilot_still_body.py).
+STILL_FRAMES = 90           # unmoved (within STILL_DRIFT px) this long
+STILL_DRIFT = 1
+STILL_CONTACT_MARGIN = 1    # px a firing pose keeps off its hitbox
+_still: dict = {}
+_outside_seen: dict = {}  # (target, pose, reach, radius) -> a lane outside
+
+
+def target_still(obs: dict, enemy: dict, elapsed: int) -> bool:
+    """True once ``enemy`` has stayed within STILL_DRIFT px of one spot for
+    STILL_FRAMES frames (observed positions only; no AI state)."""
+    key = _target_key(obs, enemy)
+    x, y = enemy["x"], enemy["y"]
+    seen = _still.get(key)
+    if (seen is None or abs(seen[0] - x) > STILL_DRIFT
+            or abs(seen[1] - y) > STILL_DRIFT or elapsed < seen[2]):
+        _still[key] = (x, y, elapsed)
+        return False
+    return elapsed - seen[2] >= STILL_FRAMES
+
+
+def _centre_away(obs: dict, enemy: dict) -> int:
+    """A pad that walks the hero's hurtbox centre away from the body's hitbox
+    centre (open poses only; 0 when boxed in). ordinary_retreat_action works
+    from the body's top-left, which points the wrong way once the hero's feet
+    are inside a 15 px box (#1596: it stepped DOWN into a Nox Basilisk)."""
+    hb = enemy.get("hitbox", 0x66) or 0x66
+    dx = enemy["x"] + (hb >> 4) // 2 - (obs["x"] + 8)
+    dy = enemy["y"] + (hb & 0x0F) // 2 - (obs["y"] + 12)
+    away = axis_action(dx, dy, away=True)
+    side = ((ACTION_LEFT, ACTION_RIGHT) if away & (ACTION_UP | ACTION_DOWN)
+            else (ACTION_UP, ACTION_DOWN))
+    for pad in (away, *side):
+        sx, sy = pad_delta(pad)
+        if (pose_open(obs, obs["x"] + sx, obs["y"] + sy)
+                and not detour_too_close({**obs, "x": obs["x"] + sx,
+                                          "y": obs["y"] + sy}, enemy, -1)):
+            return pad
+    for pad in (away, *side):
+        sx, sy = pad_delta(pad)
+        if pose_open(obs, obs["x"] + sx, obs["y"] + sy):
+            return pad
+    return 0
+
+
+def _clear_step(obs: dict, enemy: dict, pad: int, margin: int = 0) -> bool:
+    """True when a press of ``pad`` keeps the hero ``margin`` px off contact.
+    One press can move 2 px: room.c carries player.move_acc across frames
+    (5 per px), so Wolfkin (SPD 6) gains a second pixel one press in five."""
+    sx, sy = pad_delta(pad & 0x0F)
+    return not detour_too_close({**obs, "x": obs["x"] + 2 * sx,
+                                 "y": obs["y"] + 2 * sy}, enemy, margin)
+
+
+def _lane_outside(obs: dict, enemy: dict, reach: int, retreat: int) -> bool:
+    """route_to_hostile's verdict on a lane outside the radius, kept per body
+    pose: the goal scan is ~8 ms, and a still body asks it every beat."""
+    key = (_target_key(obs, enemy), enemy["x"], enemy["y"], reach, retreat)
+    if key not in _outside_seen:
+        _route_outside["found"] = False
+        route_to_hostile(obs, enemy, reach, retreat)
+        _outside_seen[key] = _route_outside["found"]
+    return _outside_seen[key]
+
+
+def engage_still(obs: dict, enemy: dict, reach: int, retreat: int,
+                 elapsed: int, still: bool) -> int | None:
+    """One beat against a still body with no lane outside the retreat radius
+    (#1596): strike from a lane, or step toward one, never onto the body.
+    None keeps the ordinary beat (the target moves, or a lane outside the
+    radius exists)."""
+    if enemy.get("kind") == ENEMY_FOLD_STAR or not still:
+        return None
+    if detour_too_close(obs, enemy, 0):
+        # Touching it (a dodge or a knock can land the hero inside the box):
+        # get out by the centres first.
+        return _centre_away(obs, enemy) or None
+    if _lane_outside(obs, enemy, reach, retreat):
+        return None
+    lane = hostile_firing_action(obs, enemy, reach)
+    if lane:
+        # A d-pad press both aims and walks, and from these poses a press or
+        # two closer is contact. Press the lane only while that stays clear.
+        clear = _clear_step(obs, enemy, lane)
+        if obs.get("class_id") == 0:
+            # Wolfkin: a pad + A is the stab (+6); neutral A is the spin (+2),
+            # which needs no aim (wolfkin_sword.c), so it never walks in.
+            return (lane | ACTION_A) if clear and elapsed % 8 < 2 else ACTION_A
+        if _taps.get("aim") == lane:
+            return ACTION_A          # every pad press re-aims (room.c)
+        if clear:
+            return lane | ACTION_A
+        return _centre_away(obs, enemy) or ACTION_A
+    # A goal pose keeps STILL_CONTACT_MARGIN px off the body; the walk there
+    # never touches it.
+    step = route_to_hostile(
+        obs, enemy, reach, lane_ok=lambda x, y: not detour_too_close(
+            {**obs, "x": x, "y": y}, enemy, STILL_CONTACT_MARGIN)) & 0x0F
+    if not step or not _clear_step(obs, enemy, step):
+        return None
+    return step
+
+
 def detour_too_close(obs: dict, enemy: dict,
                      margin: int = DETOUR_CONTACT_MARGIN) -> bool:
     """True when ``enemy``'s hitbox (entity_t.hitbox nibbles from its x, y)
-    comes within ``margin`` px of the hero's x+5..x+11, y+9..y+15 hurtbox."""
+    comes within ``margin`` px of the hero's hurtbox, x+5..x+10 and y+9..y+14
+    inclusive (entity.c aabb_overlap_player); margin 0 is the cart's contact."""
     px, py = obs["x"], obs["y"]
     hb = enemy.get("hitbox", 0x66) or 0x66
     ex, ey, ew, eh = enemy["x"], enemy["y"], hb >> 4, hb & 0x0F
@@ -2074,7 +2189,7 @@ def loot_target(obs: dict) -> dict | None:
     return min(wanted, key=lambda item: abs(item["x"] - obs["x"])
                + abs(item["y"] - obs["y"]))
 # Pad press edges, for spotting an accidental dodge-dash double tap.
-_taps = {"last_pad": 0, "press_at": {}}
+_taps = {"last_pad": 0, "press_at": {}, "aim": 0}
 DASH_TAP_WINDOW = 14       # room.c: room_tap_age <= 12 loop passes
 # The same window in loop passes. Under load a pass takes 2-3 frames, so a
 # 14-frame window let a re-press through that the cart still counted as the
@@ -2102,10 +2217,12 @@ def reset_pilot() -> None:
     _blocked_world_edges.clear()
     _world_arrival.update(screen=None, calls=0)
     _door_push.update(key=None, since=0)
-    _taps.update(last_pad=0, press_at={})
+    _taps.update(last_pad=0, press_at={}, aim=0)
     _shunned.clear()
     _trips.clear()
     _held_target["key"] = None
+    _still.clear()
+    _outside_seen.clear()
     _doom.update(key=None, target=None)
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
                    last_pad=0, trail=[], detour=None, hp0={})
@@ -2809,7 +2926,10 @@ def controller_action(obs: dict, elapsed: int) -> int:
         else:
             _taps["press_at"][bit] = (elapsed, counter)
     _taps["last_pad"] = action & 0x0F
-    return confusion_premap(obs, action)
+    action = confusion_premap(obs, action)
+    if action & 0x0F:
+        _taps["aim"] = action & 0x0F    # room.c re-aims on every pad frame
+    return action
 
 
 def _pilot_action(obs: dict, elapsed: int) -> int:
@@ -3197,6 +3317,7 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             enemy = {**enemy, "x": enemy["x"] + 8, "y": enemy["y"] + 8}
         dx, dy = enemy["x"] - px, enemy["y"] - py
         reach = max(abs(dx), abs(dy))
+        still = target_still(obs, enemy, elapsed)   # every beat (#1596)
         # These are controller safety lanes, not ROM buffs. They mirror the
         # measured per-class spacing used by the full mGBA victory pilot:
         # Wolfkin can work inside its 64px Fang lane, while ranged kits should
@@ -3245,6 +3366,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # lane is already open, spend one beat in four facing/firing and
             # use the other three to preserve space. This is ordinary
             # controller kiting, not hidden aim or a cartridge-side assist.
+            # #1596: a still body hittable only from in here is engaged,
+            # not backed off from; that beat owns the lane tap too (the tap
+            # below walks a pixel in, and nothing would walk it back out).
+            beat = engage_still(obs, enemy, fire_ranges[class_id], retreat,
+                                elapsed, still)
+            if beat is not None:
+                return beat
             lane = hostile_firing_action(obs, enemy, fire_ranges[class_id])
             # #978: every kit takes the lane beat, not only Corvin/Picsean.
             # A chasing Orc holds itself inside Sauran's and Vespine's 24 px
