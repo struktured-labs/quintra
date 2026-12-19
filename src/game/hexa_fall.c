@@ -97,9 +97,6 @@ void hexa_fall_start(void) BANKED {
     hexa_bg_core_blink(0);
 }
 
-void hexa_fall_clear(void) BANKED {
-    hexa_fall_t = 0;
-}
 
 void hexa_fall_tick(void) BANKED {
     u8 t = hexa_fall_t, k, h, d;

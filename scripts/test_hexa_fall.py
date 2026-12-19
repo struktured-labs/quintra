@@ -10,6 +10,11 @@ does). Then:
     floored face cells are the sanctum floor, and the ids it reuses hold its
     tiles; once it pops, its box is the idle coil with the face floored;
   * a popped head's debris (the chunk tile, OBJ 3) is drawn while it flies;
+  * on every frame from t 10, over the whole 31x31 map: a cell showing an id
+    the beat reloaded is an art cell of the head that last loaded it, and a
+    cell outside every head's box and floored face is the idle sanctum (a
+    stray writer, such as the kill's door unseal, shows foreign art);
+  * the same scan holds for a heart killed mid-fight, with limbs posed;
   * the card follows with Hexa's ending beat and clean attributes.
 """
 import re
@@ -54,6 +59,23 @@ FLOOR = array("hexa_ko_floor")
 FOFS = array("hexa_ko_floor_ofs")
 DEBRIS = array("hexa_ko_debris")
 NAMES = ["Wolfkin", "Sauran", "Corvin", "Picsean", "Vespine"]
+SANCTUM_C = (ROOT / "src/render/hexa_sanctum_art.c").read_text()
+N = 31
+
+
+def sanctum_array(name):
+    body = re.search(rf"\b{name}\[\d+\] = \{{([^}}]*)\}}", SANCTUM_C).group(1)
+    return [int(v, 0) for v in body.replace("\n", " ").split(",") if v.strip()]
+
+
+IDLE_MAP = sanctum_array("hexa31_map")
+IDLE_ATTR = sanctum_array("hexa31_attr")
+# Per head: the (bank, id) pairs its art reuses, and its box cells.
+REUSED = {h: {(IDS[2 * t + 1], IDS[2 * t]) for t in range(TOFS[h], TOFS[h + 1])} for h in range(5)}
+BOXES = {h: {(ORIGIN[2 * h] + cx, ORIGIN[2 * h + 1] + cy): cy * CELLS + cx
+             for cy in range(CELLS) for cx in range(CELLS)} for h in range(5)}
+FACES = {(FLOOR[2 * k], FLOOR[2 * k + 1]) for h in range(5) for k in range(FOFS[h], FOFS[h + 1])}
+OWN_CELLS = set().union(*[set(b) for b in BOXES.values()]) | FACES
 
 
 def bg_base(pb):
@@ -120,6 +142,27 @@ def check_popped(pb, h):
     return [f"popped box not the faceless coil at {bad[:4]}"] if bad else []
 
 
+def scan_map(pb, t, owner, bad):
+    """The whole map against the reuse rule (owner: (bank, id) -> the head
+    that last loaded it) and the idle sanctum outside the heads' cells."""
+    for k, h in enumerate(ORDER):
+        if t > HEAD0 + k * GAP + 2:
+            for p in REUSED[h]:
+                owner[p] = h
+    base = bg_base(pb)
+    for y in range(N):
+        for x in range(N):
+            a = base + y * 32 + x
+            tid, attr = pb.memory[0, a], pb.memory[1, a]
+            h = owner.get(((attr >> 3) & 1, tid))
+            if h is not None:
+                i = BOXES[h].get((x, y))
+                if i is None or MAP[h * CELLS * CELLS * 2 + 2 * i] != tid:
+                    bad.setdefault((x, y), f"t {t}: shows {NAMES[h]}'s reused id {tid}")
+            elif (x, y) not in OWN_CELLS and (tid, attr) != (IDLE_MAP[y * N + x], IDLE_ATTR[y * N + x]):
+                bad.setdefault((x, y), f"t {t}: ({tid},{attr}) is not the idle sanctum")
+
+
 def debris_drawn(pb):
     for s in range(4, 24):
         y, x, tile, prop = (pb.memory[0xFE00 + 4 * s + i] for i in range(4))
@@ -166,6 +209,7 @@ def main():
         assert DEBRIS == tile_bytes_obj(pb, DEBRIS_TILE), "debris tile not loaded"
         broken = set()
         popped = set()
+        owner, bad = {}, {}
         debris = 0
         pressed = 0
         frames = 0
@@ -183,6 +227,9 @@ def main():
                 continue
             if t and debris_drawn(pb):
                 debris += 1
+            # The start's repaint and the first load span frame boundaries.
+            if t >= 10:
+                scan_map(pb, t, owner, bad)
             # A head shows its broken art from 2 ticks after its stamp (d 3)
             # until it pops (d KO); its box is floor from 2 ticks after that.
             for k, h in enumerate(ORDER):
@@ -198,6 +245,8 @@ def main():
                         fails.append(f"{NAMES[h]} popped: " + "; ".join(errs[:4]))
                     popped.add(h)
             pb.tick()
+        for (x, y), why in list(bad.items())[:6]:
+            fails.append(f"entry kill: cell ({x},{y}) {why}")
         assert pb.memory[th.SCREEN] == th.SCREEN_VICTORY, (
             f"no victory card after the beat (screen {pb.memory[th.SCREEN]}, t={pb.memory[FALL_T]})")
         assert broken == set(range(5)), f"heads checked broken: {sorted(broken)}"
@@ -209,13 +258,48 @@ def main():
         th.assert_clean_victory_attrs(pb, "Hexa card after the beat", ending=True)
     finally:
         pb.stop(save=False)
+    fails += warm_kill()
     if fails:
         for f in fails:
             print(f"[hexa-fall] FAIL {f}")
         return 1
     print(f"[hexa-fall] PASS five heads show their broken art then pop, debris drawn on {debris} frames, "
-          f"START/SELECT held, card after {frames} frames")
+          f"START/SELECT held, card after {frames} frames; the map held the reuse rule "
+          f"for a kill at entry and one after {WARM} frames of fight")
     return 0
+
+
+WARM = 900
+
+
+def warm_kill():
+    """A heart killed after WARM frames of fight, limbs mid-pose: the
+    start's repaint must leave no live pose cell on an id a head reuses."""
+    pb = th.qualified_sanctum()
+    fails = []
+    try:
+        for _ in range(WARM):
+            th.hold_safe(pb)
+            pb.tick()
+        posed = sum(1 for i in range(6) if pb.memory[th.LIMB_STATE + i])
+        kill_heart(pb)
+        owner, bad = {}, {}
+        started = False
+        for _ in range(1200):
+            pb.tick()
+            t = pb.memory[FALL_T]
+            started = started or bool(t)
+            if started and not t:
+                break
+            if t >= 10:
+                scan_map(pb, t, owner, bad)
+        if not started:
+            fails.append("warm kill: no death beat")
+        for (x, y), why in list(bad.items())[:6]:
+            fails.append(f"warm kill ({posed} limbs posed): cell ({x},{y}) {why}")
+    finally:
+        pb.stop(save=False)
+    return fails
 
 
 def tile_bytes_obj(pb, tile):

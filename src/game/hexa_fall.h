@@ -4,6 +4,7 @@
 
 #include <gb/gb.h>
 #include "core/types.h"
+#include "game/boss_rush.h"
 
 // Frames into the beat; 0 when none runs. While it runs the room holds the
 // victory card and the Pack and map buttons, and the sanctum keeps its
@@ -20,6 +21,9 @@ extern u8 hexa_fall_t;
 typedef char hexa_fall_ids_free[(HEXA_FALL_KO < 2 * HEXA_FALL_GAP - 2) ? 1 : -1];
 typedef char hexa_fall_one_debris[(HEXA_FALL_DEBRIS <= HEXA_FALL_GAP) ? 1 : -1];
 typedef char hexa_fall_fits_u8[(HEXA_FALL_END < 255) ? 1 : -1];
+// Boss Rush moves on RUSH_POST_KILL_FRAMES after the kill; the beat must have
+// handed the sanctum back by then (it ends 2 frames before, at the latest).
+typedef char hexa_fall_before_rush[(HEXA_FALL_END + 2 <= RUSH_POST_KILL_FRAMES) ? 1 : -1];
 
 // The heart has died (combat.c's Colossus kill).
 void hexa_fall_start(void) BANKED;
@@ -27,7 +31,5 @@ void hexa_fall_start(void) BANKED;
 void hexa_fall_tick(void) BANKED;
 // The debris into OAM from `oam` up to `end`; returns the next free slot.
 u8 hexa_fall_draw(u8 oam, u8 end) BANKED;
-// Room load: no beat survives leaving the sanctum.
-void hexa_fall_clear(void) BANKED;
 
 #endif

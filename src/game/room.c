@@ -2075,7 +2075,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
     // The gate lives in bank 13 so bank 1 stays on its emergency floor.
     // Idle frames only increment the free-running clock; the 32-slot scan
     // still runs only when a status, power-up, roulette, or immunity is live.
-    status_tick_gate();
+    // #1300: statuses wait out Hexa Dragmar's death beat (a DoT must not
+    // turn a won run into GAME OVER on the way to the card).
+    if (!hexa_fall_t) status_tick_gate();
 
     // ---- Combat
     if (combat_resolve() || player.hp == 0) {
@@ -2203,7 +2205,9 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         // Boss Rush keeps the arena sealed; a short beat lets the hero
         // grab the Colossus drops before the intermission page.
         if (rush_active) rush_on_boss_down();
-        else room_unseal_doors();
+        // The sanctum has no doors to open (the card follows its beat), and
+        // a door cell would show a head's art once the beat reuses its id.
+        else if (!hexa_boss_active) room_unseal_doors();
         music_play_victory();
     }
     // #1300: Hexa Dragmar's death beat holds the card (Boss Rush's 180-frame

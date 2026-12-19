@@ -296,6 +296,7 @@ void hexa_sanctum_enter(void) BANKED {
     room_camera_y = (u8)(HERO_START_Y + 8 - ROOM_VIEW_H_PX / 2);
     room_bg_origin_x = 0;
     room_bg_origin_y = 0;
+    hexa_fall_t = 0;   // a beat cut short by a death never resumes on a live fight
     procgen_current_room_is_boss = 1;
     ARENA_ON = 0;   // #1301: never a stale arena byte
     ARENA_BODY = 0;
