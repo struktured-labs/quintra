@@ -21,6 +21,7 @@
 #include "game/golem_huge.h"
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
+#include "game/bogheart.h"
 #include "game/hydra_huge.h"
 #include "game/player.h"
 #include "game/room.h"
@@ -125,6 +126,7 @@ void golem_huge_stamp(void) BANKED {
     if (gh_statue_skin == HYDRA_SKIN) { hydra_huge_stamp(); return; }
     if (gh_statue_skin == HARK_SKIN) { harkstone_stamp(); return; }
     if (gh_statue_skin == WYRM_SKIN) { wyrm_stamp(); return; }
+    if (gh_statue_skin == BOG_SKIN) { bog_stamp(); return; }
     gh_box_x = GH_X0;
     gh_box_y = GH_Y0;
     gh_box_w = GH_W;

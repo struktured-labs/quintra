@@ -79,6 +79,9 @@ def gains(cal: dict, floor: float = FLOOR) -> list[int]:
     """The gain (0..15) a bar. A silent take bar is 0; every other bar is at
     least 1. Over offsets o and scales c that keep the mean level >= floor,
     the gains whose predicted heard levels best follow the take."""
+    # A song's calibration may raise its own floor (Briar v3: louder bars);
+    # the others keep FLOOR.
+    floor = float(cal.get("floor", floor))
     take = np.asarray(cal["take"], dtype=float)
     full = effective_full(cal)
     if not (np.isfinite(take).all() and np.isfinite(full).all()):

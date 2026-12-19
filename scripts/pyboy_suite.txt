@@ -92,6 +92,7 @@ scripts/test_colossal_mire.py
 scripts/test_colossal_reaper.py
 scripts/test_colossal_serpent.py
 scripts/test_frost_wyrm.py
+scripts/test_bogheart.py
 scripts/test_duskharrow.py
 scripts/test_colossal_void.py
 scripts/test_colossus_card_barks.py
@@ -130,7 +131,6 @@ scripts/test_fuse_hurler.py
 scripts/test_hex_walker.py
 scripts/test_kill_oam_holes.py
 scripts/test_orb_ring_dedup.py
-scripts/test_large_boss_focus.py
 scripts/test_damage_hud.py
 scripts/test_diagonal_dash.py
 scripts/test_dialogue.py
@@ -188,8 +188,6 @@ scripts/test_hud_hearts_agree.py
 scripts/test_hud_obj_band.py
 scripts/test_inventory_action_tip.py
 scripts/test_kiln_floor.py
-scripts/test_large_boss_collision.py
-scripts/test_large_boss_south_wall.py
 scripts/test_hornet_cap.py
 scripts/test_lattice_guards.py
 scripts/test_law_lock.py
@@ -204,13 +202,13 @@ scripts/test_melee_visual.py
 scripts/test_meta_saturation.py
 scripts/test_miniboss_spawn_reach.py
 scripts/test_spawn_reachable_scan.py
-scripts/test_mire_ring.py
 scripts/test_mission_graph.py
 scripts/test_music.py
 scripts/test_music_drums.py
 scripts/test_boss_frantic_music.py
 scripts/test_no_basilisk_in_sun_lattice.py
 scripts/test_no_roulette_in_merchant_rooms.py
+scripts/test_note_crawler_spawn_pose.py
 scripts/test_note_palette_handoff.py
 scripts/test_oam_guard_bank2_reads.py
 scripts/test_oam_line_cap_all.py
@@ -387,17 +385,21 @@ scripts/test_pilot_pit_crosser.py
 scripts/test_pilot_spike_edge.py
 scripts/test_pilot_prism_door_lip.py
 scripts/test_pilot_guard_walk.py
+scripts/test_pilot_prism_fold_threat.py
 scripts/test_fold_laser_knockback.py
 scripts/test_toxic_veil.py
 scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
+scripts/test_pilot_fold_body.py
 scripts/test_pilot_detour_contact.py
+scripts/test_pilot_still_body.py
 scripts/test_pilot_reset.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_fading_floor.py
 scripts/test_pilot_room201.py
 scripts/test_pilot_stale_fold_band.py
 scripts/test_pilot_void_collapse.py
+scripts/test_pilot_doom.py
 scripts/test_qa_sweep_pos_stall.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
@@ -425,6 +427,7 @@ scripts/test_actor_window.py
 scripts/test_oam_cap_will_over_body.py
 # `make verify` contracts that had no CI step (#1442). The balance-bot unit
 # tests need lupa, which scripts/run_pyboy_suite.sh now provides.
+scripts/test_bot_doom_shelter.py
 scripts/test_bot_glitch_avoid.py
 scripts/test_bot_harkstone_windows.py
 scripts/test_bot_lane_clear.py
