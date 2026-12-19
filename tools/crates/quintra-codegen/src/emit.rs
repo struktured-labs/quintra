@@ -759,6 +759,8 @@ fn write_stages(out: &Path, reg: &Registry) -> Result<()> {
          extern const u8 stage_boss_endless_hp_cap[N_STAGES];\n\
          /* First post-win descent HP per silhouette (#1523). */\n\
          extern const u8 stage_boss_descent_hp[N_STAGES];\n\
+         extern const u8 stage_boss_descent_hit_pct[N_STAGES];\n\
+         extern const u8 stage_boss_descent_dealt_pct[N_STAGES];\n\
          extern const u8 stage_boss_dmg[N_STAGES];\n\
          /* Mini-boss silhouette per stage: 0 Sentinel, 1 Orc, 2 Skeleton.\n\
             Single source for BOTH the art loader and the palette pick. */\n\
@@ -834,6 +836,10 @@ fn write_stages(out: &Path, reg: &Registry) -> Result<()> {
         list(&|s| s.endless_boss_hp_cap)));
     c.push_str(&format!("const u8 stage_boss_descent_hp[N_STAGES] = {{ {} }};\n",
         list(&|s| s.descent_boss_hp)));
+    c.push_str(&format!("const u8 stage_boss_descent_hit_pct[N_STAGES] = {{ {} }};\n",
+        list(&|s| s.descent_hit_pct)));
+    c.push_str(&format!("const u8 stage_boss_descent_dealt_pct[N_STAGES] = {{ {} }};\n",
+        list(&|s| s.descent_dealt_pct)));
     c.push_str(&format!("const u8 stage_boss_dmg[N_STAGES] = {{ {} }};\n",
         list(&|s| s.boss_dmg_bonus)));
     c.push_str(&format!("const u8 stage_mb_variant[N_STAGES] = {{ {} }};\n",
