@@ -371,6 +371,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_prism_toggle.py
 	$(PYBOY_RUN) scripts/test_pilot_puzzles.py
 	$(PYBOY_RUN) scripts/test_pilot_puzzle_rooms.py
+	$(PYBOY_RUN) scripts/test_pilot_doom.py
 	$(PYBOY_RUN) scripts/test_law_lock.py
 	$(PYBOY_RUN) scripts/test_hidden_secrets.py
 	$(PYBOY_RUN) scripts/test_hidden_secret_reentry.py
