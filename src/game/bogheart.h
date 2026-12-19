@@ -46,6 +46,11 @@
 #define BOG_ISLES 3
 #define BOG_ISLE_W 4
 #define BOG_ISLE_H 4
+// Bog water (#1639, boss_floor's BF_WATER): in Acts I-II a vein's run
+// floods on every fourth beat, warned BOG_WATER_WARN ticks, live
+// BOG_WATER_LIVE. It slows the hero and stings once a second.
+#define BOG_WATER_WARN 40
+#define BOG_WATER_LIVE 120
 #define BOG_DESCENT_STAGE 9u    // boss_rush.c DESCENT_STAGE: the post-win descent
 
 // bog_shot's answers, as wyrm_shot's: 0 a miss, 1 a hit on the open core,
@@ -75,6 +80,7 @@ extern u8 bog_bl_x[BOG_BLADDERS], bog_bl_y[BOG_BLADDERS]; // top-left tiles
 extern u8 bog_sp_x[BOG_SPORES], bog_sp_y[BOG_SPORES], bog_sp_t[BOG_SPORES];
 extern u8 bog_doom;              // 1 omen, 2 after it (recover / cancel), 0 none
 extern u8 bog_doom_burst;        // veins burst in this omen
+extern u8 bog_water_t;           // ticks until the flooded vein is drawn again (0 none)
 extern const u8 bog_isle_x[BOG_ISLES], bog_isle_y[BOG_ISLES];
 
 void bog_spawn(entity_t *core) BANKED;

@@ -15,7 +15,10 @@ Spec: docs/superpowers/specs/2026-12-19-boss-bar-v2.md (Bogheart) and
   - the vein answer: the omen ripens the west and east bladders, and two
     bursts in the omen cancel it (no strike) and the heart gasps;
   - after either end the act's bladders are back on the floor, and the act
-    has no second Swallow.
+    has no second Swallow;
+  - bog water (boss_floor BF_WATER): in Act I a vein's run floods on the
+    beat, warned first; standing in it slows the hero and stings; when it
+    drains the vein and the floor round it are drawn exactly as before.
 """
 from pathlib import Path
 
@@ -44,7 +47,13 @@ IW, IH = const("BOG_ISLE_W"), const("BOG_ISLE_H")
 SPORE_T = addr("_bog_sp_t")
 FIRE_TTL = addr("_cinder_fire_ttl")
 CRYSTAL_PAL = 2
-SLOWEST_PX_PER_FRAME = 0.8        # SPD 4: 4 of 5 sub-steps (test_boss_doom.py)
+SLOWEST_PX_PER_FRAME = 0.8
+BF_KIND, BF_PAINTED = addr("_bf_kind"), addr("_bf_painted")
+BF_TX, BF_TY, BF_W, BF_H = (addr(f"_bf_{k}") for k in ("tx", "ty", "w", "h"))
+BF_WATER, BF_LIVE = 2, 2
+WATER_T = addr("_bog_water_t")
+STATUS_KIND = addr("_player_status_kind")
+        # SPD 4: 4 of 5 sub-steps (test_boss_doom.py)
 SHOTS = ROOT / "tmp"
 
 
@@ -217,8 +226,84 @@ def scenario_veins():
         pb.stop(save=False)
 
 
+def water_rects():
+    import re
+    out = []
+    for n in ("water_x", "water_y", "water_w", "water_h"):
+        body = re.search(rf"{n}\[BOG_BLADDERS\] = \{{(.*?)\}};", SRC, re.S).group(1)
+        out.append([int(v) for v in re.findall(r"\d+", body)])
+    return list(zip(*out))
+
+
+def rect_cells(pb, rect):
+    x, y, w, h = rect
+    return [(bg(pb, 0, x + c, y + r), bg(pb, 1, x + c, y + r)) for r in range(h) for c in range(w)]
+
+
+def scenario_water():
+    pb, boss = enter_boss(4, keep_open=True)
+    try:
+        for _ in range(20):
+            safe_hold(pb)
+            pb.tick()
+        rects = water_rects()
+        before = [rect_cells(pb, r) for r in rects]
+        slot = None
+        for f in range(1500):
+            safe_hold(pb)
+            pb.tick()
+            live = [i for i in range(4) if pb.memory[BF_KIND + i] == BF_WATER]
+            if live:
+                slot = live[0]
+                break
+        assert slot is not None, "no bog water in Act I"
+        rect = (pb.memory[BF_TX + slot], pb.memory[BF_TY + slot],
+                pb.memory[BF_W + slot], pb.memory[BF_H + slot])
+        assert rect in rects, f"the water is not a vein's run: {rect}"
+        assert pb.memory[BF_PAINTED + slot] != BF_LIVE, "the water came with no warning"
+        for _ in range(120):
+            safe_hold(pb)
+            pb.tick()
+            if pb.memory[BF_PAINTED + slot] == BF_LIVE:
+                break
+        assert pb.memory[BF_PAINTED + slot] == BF_LIVE, "the water never went live"
+        x, y, w, h = rect
+        hp0, slowed = 10, False
+        pb.memory[HP] = hp0
+        pb.memory[IFRAMES] = 0
+        # The water's own cadence, unforced, over its whole live time. A
+        # sting is a hurt(1, 30): its i-frames show it even when the stage's
+        # hit share carries the point to a later hit.
+        stung = False
+        while pb.memory[BF_KIND + slot] == BF_WATER:
+            hero_at_tile(pb, x + w // 2, y + h // 2)
+            pb.tick()
+            slowed |= pb.memory[STATUS_KIND] != 0
+            stung |= pb.memory[IFRAMES] > 0 or pb.memory[HP] < hp0
+        assert slowed, "the bog water did not slow the hero"
+        assert stung, "the bog water never stung"
+        put16(pb, PL + 9, 40)
+        put16(pb, PL + 11, 120)
+        for _ in range(400):
+            safe_hold(pb)
+            pb.tick()
+            if not pb.memory[WATER_T] and not any(pb.memory[BF_KIND + i] for i in range(4)):
+                break
+        for _ in range(4):
+            safe_hold(pb)
+            pb.tick()
+        k = rects.index(rect)
+        after = rect_cells(pb, rect)
+        diff = [i for i, (a, b) in enumerate(zip(before[k], after)) if a != b]
+        assert not diff, f"the drained vein {k} is not as before: cells {diff[:6]}"
+        return k
+    finally:
+        pb.stop(save=False)
+
+
 def main():
     SHOTS.mkdir(exist_ok=True)
+    vein = scenario_water()
     frames, isle = scenario_strike()
     worst = reachability(isle)
     scenario_strike(easy=True)
@@ -226,7 +311,8 @@ def main():
     scenario_veins()
     print(f"[bog-swallow] PASS omen {frames + 1} frames, quiet; islands {isle} calm, "
           f"worst walk {worst} px; strike to one heart, island spared, Easy keeps a heart; "
-          f"two veins cancel it into a gasp; the bladders come back, one Swallow an act")
+          f"two veins cancel it into a gasp; the bladders come back, one Swallow an act; "
+          f"bog water warned on vein {vein}, slows and stings, drains back exactly")
 
 
 if __name__ == "__main__":

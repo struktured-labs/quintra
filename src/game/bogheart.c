@@ -18,6 +18,7 @@
 #include "core/types.h"
 #include "game/bogheart.h"
 #include "game/boss_doom.h"
+#include "game/boss_floor.h"
 #include "game/boss_phase.h"
 #include "game/boss_projectile.h"
 #include "game/boss_rush.h"
@@ -97,6 +98,8 @@ u8 bog_doom;
 u8 bog_doom_burst;
 static u8 bog_doomed;        // Swallows this act
 static u16 bog_doom_wait;    // ticks before another may start
+u8 bog_water_t;
+static u8 bog_water_k;       // the next vein to flood
 
 // Swallow's safe islands (tiles): west, east and south, round bladders
 // 0, 1 and 2 and clear of the heart's body and its thump rows.
@@ -374,6 +377,45 @@ static void spores_clear(void) {
     for (k = 0; k < BOG_SPORES; ++k) bog_sp_t[k] = 0;
 }
 
+// ------------------------------------------------------------ bog water
+
+// A vein's run as a rectangle of whole tiles: the root cells and the row
+// (or column) beside them, never the heart's body or the bladder.
+static const u8 water_x[BOG_BLADDERS] = { 5, 19, 13, 6 };
+static const u8 water_y[BOG_BLADDERS] = { 8, 8, 9, 9 };
+static const u8 water_w[BOG_BLADDERS] = { 4, 4, 2, 3 };
+static const u8 water_h[BOG_BLADDERS] = { 2, 2, 3, 3 };
+
+// Every fourth beat of Acts I-II: the next of the act's veins runs with bog.
+static void water_beat(void) {
+    u8 k, b, warn;
+    if (bog_water_t || bog_act >= 2) return;
+    for (k = 0; k < BOG_BLADDERS; ++k) {
+        b = (u8)((bog_water_k + k) & 3);
+        if (act_mask[bog_act] >> b & 1) break;
+    }
+    if (k == BOG_BLADDERS) return;
+    bog_water_k = (u8)(b + 1);
+    if (boss_floor_add(BF_WATER, water_x[b], water_y[b], water_w[b], water_h[b],
+                       BOG_WATER_WARN, BOG_WATER_LIVE) == 0xFF)
+        return;
+    warn = LONG(BOG_WATER_WARN);
+    bog_water_t = (u8)(warn + BOG_WATER_LIVE + 2);
+}
+
+// The patch put the room's floor back over the vein: draw the act's own.
+static void water_tick(void) {
+    if (bog_water_t && --bog_water_t == 0) draw_floor();
+}
+
+static void water_clear(void) {
+    boss_floor_clear_all();
+    if (bog_water_t) {
+        bog_water_t = 0;
+        draw_floor();
+    }
+}
+
 // ------------------------------------------------------------ the flood
 
 // Act III: eight 24px pools of bog, in two patterns that each leave the
@@ -491,6 +533,7 @@ static void beat_start(void) {
     // Act II on: the miasma's bombs land on the beat (every third; every
     // second in Act IV, three wide).
     if (bog_act == 1 && bog_tri == 0) spores_drop(1);
+    if ((bog_beats & 3) == 2) water_beat();
     if (bog_act == 3 && !(bog_beats & 1)) spores_drop(EASY ? 1 : 3);
 }
 
@@ -541,6 +584,8 @@ static void act_begin(u8 act) {
         bog_doom_wait = BOG_DOOM_GAP;
     }
     bog_doomed = 0;
+    boss_floor_clear_all();
+    bog_water_t = 0;
     bog_act = act;
     bog_beats = 0;
     bog_tri = 0;
@@ -576,6 +621,7 @@ static void act_begin(u8 act) {
 static void doom_begin(void) {
     u8 b;
     spores_clear();
+    water_clear();
     if (bog_act == 2) {
         cinder_fire_clear_all();
         cinder_fire_reset();
@@ -696,7 +742,10 @@ void bog_spawn(entity_t *core) BANKED {
     bog_doom_burst = 0;
     bog_doomed = 0;
     bog_doom_wait = 0;
+    bog_water_t = 0;
+    bog_water_k = 0;
     boss_doom_reset();
+    boss_floor_reset();
     {
         u8 b;
         for (b = 0; b < 5; ++b) bog_hurts[b] = 0;
@@ -739,6 +788,7 @@ void bog_stamp(void) BANKED {
         cinder_fire_repaint();
     }
     if (bog_doom == 1) boss_doom_repaint();
+    else boss_floor_repaint();
 }
 
 void bog_tick(entity_t *core, u8 busy) BANKED {
@@ -778,6 +828,8 @@ void bog_tick(entity_t *core, u8 busy) BANKED {
         return;
     }
     spores_tick();
+    boss_floor_tick();
+    water_tick();
     if (bog_act == 2 && bog_flood_t && --bog_flood_t == 0) {
         flood();
         bog_flood_t = FLOOD_EVERY;
@@ -874,6 +926,9 @@ void bog_fall(void) BANKED {
         bog_doom = 0;
     }
     spores_clear();
+    boss_floor_clear_all();
+    boss_floor_live = 0;
+    bog_water_t = 0;
     cinder_fire_clear_all();
     cinder_fire_reset();
     bog_palette(0);

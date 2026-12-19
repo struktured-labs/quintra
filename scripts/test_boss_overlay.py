@@ -69,9 +69,10 @@ FRAMES = 3600
 # stage index (0-based) → the owners of its arena.
 # A fight may own more than one guest (Harkstone: its colours and the
 # FLOOR patches, which sit at separate offsets). Bogheart's "BOG" is the
-# CINDER range under no owner flag (#1607).
+# CINDER range under no owner flag (#1607); its bog water (#1639) is the
+# FLOOR guest's.
 FIGHTS = ((0, ("HARK", "FLOOR")), (1, ("SERPENT",)), (2, ("CINDER", "FLOOR")), (3, ("FLOOR",)),
-          (4, ("BOG",)))
+          (4, ("BOG", "FLOOR")))
 
 
 def keep_alive(pb):
@@ -143,14 +144,16 @@ def fight(stage, owner):
             if step == 1:
                 pack_round_trip(pb, seen, owner)
         hit = [i for i in foreign if m[BLOCK + i] != MARK]
-        name = "Bogheart (the pools)" if owner == ("BOG",) else "/".join(owner)
+        bog = "BOG" in owner
+        name = "Bogheart (the pools, the water)" if bog else "/".join(owner)
         if "SERPENT" not in owner:
             assert not hit, (
                 f"stage {stage + 1}: {name} wrote boss_overlay bytes outside its range: "
                 f"{hit[:8]}{'...' if len(hit) > 8 else ''}")
-        if owner == ("BOG",):
-            assert not seen, f"stage 5: an owner flag went live under Bogheart: {seen}"
-            assert [m[BLOCK + i] for o in owner for i in range(*RANGES[o])] != own, (
+        if bog:
+            assert seen <= {"FLOOR"}, f"stage 5: a foreign owner flag went live under Bogheart: {seen}"
+            assert "FLOOR" in seen, "stage 5: Bogheart's bog water never went live"
+            assert [m[BLOCK + i] for i in range(*RANGES["BOG"])] != own[:RANGES["BOG"][1] - RANGES["BOG"][0]], (
                 "stage 5: Bogheart's flood never reached the pool tables")
         else:
             for o in owner:
