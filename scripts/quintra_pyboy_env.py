@@ -105,6 +105,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1505: the Frost Wyrm's state (_mark_wyrm_target).
                  "_wy_mode", "_wy_open", "_wy_dead", "_wy_tx", "_wy_ty", "_wy_sunk",
                  "_wy_eye_x", "_wy_eye_y", "_wy_ic_x", "_wy_ic_y", "_wy_ic_t",
+                 # #1575: Bogheart's beat, valve, bladders and spores.
+                 "_bog_mode", "_bog_open", "_bog_dead", "_large_boss_index", "_bog_bl", "_bog_bl_x",
+                 "_bog_bl_y", "_bog_sp_x", "_bog_sp_y", "_bog_sp_t",
                  # #1480: the Kiln King's body, door and chimneys.
                  "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
                  "_kiln_mode",
@@ -117,6 +120,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_room_stage_event_kind",
                  # #1595: the huge boss's statue wall (statue_box).
                  "_large_boss_index", "_procgen_current_room_is_boss",
+                 # #1621: Briar Crown's Bramble Creep bands (briar_bar.c).
+                 "_bb_phase", "_bb_side",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
                  *PUZZLE_SYMBOLS):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -165,6 +170,9 @@ class QuintraPyBoyEnv:
         self._last_bosses = 0
 
     def _new_emulator(self) -> None:
+        # #1621: the Bramble Creep bands the observation has seen start.
+        self._bb_bands: list = [None, None]
+        self._bb_seen_idle = [False, False]
         if self.pb is not None:
             self.pb.stop(save=False)
         # RL/checkpoint runs must not inherit a developer's adjacent .ram file.
@@ -267,6 +275,9 @@ class QuintraPyBoyEnv:
         """
         path = Path(state_path)
         manifest_path = path.parent / "manifest.json"
+        # A band seen in an earlier state is no part of this one (#1621).
+        self._bb_bands = [None, None]
+        self._bb_seen_idle = [False, False]
         record = None
         if not manifest_path.exists() and require_manifest:
             raise RuntimeError(f"checkpoint manifest is missing: {manifest_path}")
@@ -467,6 +478,7 @@ class QuintraPyBoyEnv:
                     enemy["hue_open"] = mem[self.addrs["_hue_colour"]] == 1
 
         self._mark_wyrm_target(mem, hostiles, player)
+        self._mark_bog_target(mem, hostiles)
         self._mark_hexa_target(mem, hostiles, player)
         self._mark_hydra_target(mem, hostiles, player)
         self._mark_briar_target(mem, hostiles, player)
@@ -578,6 +590,8 @@ class QuintraPyBoyEnv:
             "projectiles": projectiles,
             "pickups": pickups,
             "hazards": self._hazards(mem),
+            # #1621: the Doom Strike's omen and its safe rectangles, or None.
+            "doom": self._doom(mem),
             "dusk": self._dusk(mem, hostiles),
             # #1061: the room's Trial puzzle (Prism Toggle barriers, Rune
             # Sequence plates, Sun Lattice vanes), as drawn on screen.
@@ -852,6 +866,39 @@ class QuintraPyBoyEnv:
                         for k in range(3) if mem[a["_wy_ic_t"] + k]],
         }
 
+    BOG_SKIN = 4
+
+    def _bog_live(self, mem) -> bool:
+        a = self.addrs
+        if "_bog_dead" not in a or mem[a["_bog_dead"]]:
+            return False
+        idx = mem[a["_large_boss_index"]]
+        return idx < 32 and mem[a["_entities"] + idx * 28 + 19] == self.BOG_SKIN
+
+    def _mark_bog_target(self, mem, hostiles: list[dict]) -> None:
+        """#1575: Bogheart's bark is armour; its valve (the core's spot) opens
+        on the slack after each thump and wide in a gasp. Give the core
+        hostile ``bog_target``, the state a player reads off the screen: the
+        beat (bogheart.h BM_*), whether the valve is open, the sap bladders
+        (top-left px and stage, 3 ripe) and the spore marks."""
+        a = self.addrs
+        if "_bog_dead" not in a or mem[a["_bog_dead"]]:
+            return
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.BOG_SKIN), None)
+        if core is None:
+            return
+        core["bog_target"] = {
+            "vx": core["x"] + 4, "vy": core["y"] + 8,
+            # The hero's top row right under the valve: the bark stops it.
+            "foot": core["y"] + 13,
+            "mode": mem[a["_bog_mode"]], "open": bool(mem[a["_bog_open"]]),
+            "bladders": [(mem[a["_bog_bl_x"] + k] * 8, mem[a["_bog_bl_y"] + k] * 8,
+                          mem[a["_bog_bl"] + k]) for k in range(4) if mem[a["_bog_bl"] + k]],
+            "spores": [(mem[a["_bog_sp_x"] + k], mem[a["_bog_sp_y"] + k])
+                       for k in range(3) if mem[a["_bog_sp_t"] + k]],
+        }
+
     def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:
         """(index, top-left x, top-left y) of every unbroken Hexa limb."""
         a = self.addrs
@@ -906,6 +953,126 @@ class QuintraPyBoyEnv:
                  "x1": (hi + 1) * 8, "y1": (y1 + 1) * 8, "delay": delay}
                 for lo, hi in spans if lo <= hi]
 
+    # #1621: the Doom Strike (boss_doom.c, #1577). Its state is SCRATCH_DOOM
+    # = reach_queue + 614, leased to boss rooms only (spawn_reach.h); Hexa's
+    # sanctum keeps its coil state at the same bytes, so neither a non-boss
+    # room nor Hexa reads it. D[0] state, D[1] ticks left, D[2] the omen's
+    # length, D[3] safe rectangles, D[4 + 4i] tx, ty, w, h (tiles). A hero is
+    # safe when the feet cell ((x + 8) >> 3, (y + 12) >> 3) is in one.
+    # Nothing clears these bytes on a boss-room build (only a doom boss's
+    # spawn does), and other borrowers leave values there (the Kite Kennel,
+    # the Riftwild fit maps, Hexa's sanctum after the kill). So an omen is
+    # believed only when every field is one boss_doom_begin_len can write.
+    DOOM_OFS = 614
+    DOOM_OMEN = 1
+    DOOM_SAFE_MAX = 3
+    DOOM_SAFE_SIDE = 7
+    DOOM_OMEN_TICKS = 150
+
+    def _doom(self, mem) -> dict[str, Any] | None:
+        a = self.addrs
+        if ("_reach_queue" not in a or "_procgen_current_room_is_boss" not in a
+                or not mem[a["_procgen_current_room_is_boss"]]
+                or ("_hexa_boss_active" in a and mem[a["_hexa_boss_active"]])):
+            return None
+        d = a["_reach_queue"] + self.DOOM_OFS
+        if mem[d] != self.DOOM_OMEN:
+            return None
+        left, length, n = mem[d + 1], mem[d + 2], mem[d + 3]
+        if (not 1 <= n <= self.DOOM_SAFE_MAX or length < self.DOOM_OMEN_TICKS
+                or not 1 <= left <= length):
+            return None
+        room_w = (mem[a["_room_world_width"]] or 160) >> 3
+        room_h = (mem[a["_room_world_height"]] or 128) >> 3
+        rects = [tuple(mem[d + 4 + 4 * i + k] for k in range(4)) for i in range(n)]
+        if not all(1 <= w <= self.DOOM_SAFE_SIDE and 1 <= h <= self.DOOM_SAFE_SIDE
+                   and x + w <= room_w and y + h <= room_h for x, y, w, h in rects):
+            return None
+        return {"left": left, "length": length, "rects": rects}
+
+    # #1621: Briar Crown's Bramble Creep (briar_bar.c). A band grows from a
+    # wall, BB_CREEP_ALONG cells along it and up to BB_CREEP_DEEP deep, as
+    # dry twigs for BB_CREEP_WARN frames (Easy x1.5) and then as live thorn
+    # that bites the hero whose feet cell is in it. Its first cell and depth
+    # are static in the cart, so they are rebuilt here as creep_start does,
+    # from bb_side and the hero's feet when the band starts; a band already
+    # running when observation began is the whole wall strip at full depth.
+    # The warning is timed in loop passes (_loop_frame_counter), as the
+    # crown counts it: qa_sweep ticks the emulator itself, so episode_frames
+    # does not move there.
+    BB_CREEPS = 2
+    BB_CREEP_ALONG = 10
+    BB_CREEP_DEEP = 6
+    BB_CREEP_WARN = 48
+    BBC_NONE, BBC_WARN, BBC_GROW, BBC_HOLD = 0, 1, 2, 3
+
+    def _bramble_bands(self, mem) -> list[dict[str, int]]:
+        a = self.addrs
+        if "_bb_phase" not in a or "_bb_side" not in a:
+            return []
+        # Briar's fight only: bb_phase is cleared at its spawn and kill, so a
+        # hero who fell mid-creep leaves it set for a later run's boss room.
+        if ("_procgen_current_room_is_boss" not in a
+                or not mem[a["_procgen_current_room_is_boss"]]
+                or "_serpent_tail_active" not in a
+                or not mem[a["_serpent_tail_active"]]):
+            self._bb_bands = [None, None]
+            self._bb_seen_idle = [False, False]
+            return []
+        at_w = (mem[a["_room_world_width"]] or 160) >> 3
+        at_h = (mem[a["_room_world_height"]] or 128) >> 3
+        player = a["_player"]
+        hx = ((self._u16(mem, player + 9) + 8) & 0xFF) >> 3
+        hy = ((self._u16(mem, player + 11) + 12) & 0xFF) >> 3
+        easy = bool(mem[a["_run_state"] + 26])
+        warn = self.BB_CREEP_WARN + (self.BB_CREEP_WARN >> 1 if easy else 0)
+        now = self._u16(mem, a["_loop_frame_counter"])
+        out = []
+        for k in range(self.BB_CREEPS):
+            ph = mem[a["_bb_phase"] + k]
+            side = mem[a["_bb_side"] + k] & 3
+            band = self._bb_bands[k]
+            if ph == self.BBC_NONE:
+                self._bb_bands[k] = None
+                continue
+            if band is None or band["side"] != side:
+                along_n = at_w if side < 2 else at_h
+                if ph == self.BBC_WARN and band is None and self._bb_seen_idle[k]:
+                    h = hx if side < 2 else hy
+                    d = (hy - 1, at_h - 2 - hy, hx - 1, at_w - 2 - hx)[side]
+                    deep = max(3, min(self.BB_CREEP_DEEP, d + 2))
+                    a0 = h - self.BB_CREEP_ALONG // 2 if h > self.BB_CREEP_ALONG // 2 + 1 else 1
+                    if a0 + self.BB_CREEP_ALONG > along_n - 1:
+                        a0 = along_n - 1 - self.BB_CREEP_ALONG
+                    # One cell of slack all round: the hero may have crossed
+                    # a cell between creep() and this observation.
+                    lo, hi, deep = a0 - 1, a0 + self.BB_CREEP_ALONG + 1, deep + 1
+                else:
+                    deep, lo, hi = self.BB_CREEP_DEEP, 1, along_n - 1
+                band = {"side": side, "deep": deep, "lo": lo, "hi": hi,
+                        "start": now}
+                self._bb_bands[k] = band
+            if ph not in (self.BBC_WARN, self.BBC_GROW, self.BBC_HOLD):
+                continue                        # receding: the bite is over
+            deep, lo, hi = band["deep"], band["lo"], band["hi"]
+            if side == 0:
+                cells = (lo, 1, hi, 1 + deep)
+            elif side == 1:
+                cells = (lo, at_h - 1 - deep, hi, at_h - 1)
+            elif side == 2:
+                cells = (1, lo, 1 + deep, hi)
+            else:
+                cells = (at_w - 1 - deep, lo, at_w - 1, hi)
+            x0, y0, x1, y1 = cells
+            delay = (max(0, warn - ((now - band["start"]) & 0xFFFF))
+                     if ph == self.BBC_WARN else 0)
+            # Feet-cell test, in the hero-centre space hazard_score uses.
+            out.append({"kind": "thorn", "x0": x0 * 8, "y0": y0 * 8,
+                        "x1": x1 * 8, "y1": y1 * 8, "delay": delay})
+        for k in range(self.BB_CREEPS):
+            self._bb_seen_idle[k] = mem[a["_bb_phase"] + k] == self.BBC_NONE
+        return out
+
     def _hazards(self, mem) -> list[dict[str, int]]:
         """On-screen boss threats that are not entities (#202).
 
@@ -946,6 +1113,9 @@ class QuintraPyBoyEnv:
                     ky = mem[a["_cinder_pack_y"] + i]
                     out.append({"kind": "kilnback", "x0": kx + 1, "y0": ky + 4,
                                 "x1": kx + 15, "y1": ky + 18, "delay": 0})
+        # #1575: Bogheart's Act III flood lays the same pools. Only these two
+        # fights own those boss_overlay bytes (Briar's tail spans them).
+        if ("_cinder_pack_active" in a and mem[a["_cinder_pack_active"]]) or self._bog_live(mem):
             for i in range(8):
                 if not mem[a["_cinder_fire_ttl"] + i]:
                     continue
@@ -966,6 +1136,7 @@ class QuintraPyBoyEnv:
                         "y0": ly + 8 - half - 2, "x1": lx + 8 + half + 3,
                         "y1": ly + 8 + half + 3, "delay": 0})
         out.extend(self._hexa_coil_cells(mem))
+        out.extend(self._bramble_bands(mem))
         out.extend(self._hexa_mark_cells(mem))
         # #1391: the huge Hydra's heads in their tell and strike, from
         # _mark_hydra_target (observe calls it first).

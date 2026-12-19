@@ -1,0 +1,83 @@
+#ifndef QUINTRA_BOGHEART_H
+#define QUINTRA_BOGHEART_H
+// Bogheart (#1575): the stage-5 Colossus as an 80x56 BG-tile swamp heart.
+// Spec: docs/superpowers/specs/2026-12-18-bogheart-overhaul.md
+//
+// The core entity (ENEMY_STONE_SENTINEL, skin 4) owns HP, the bar and the
+// acts; it is pinned to the heart's valve. The body is drawn on bank-1 BG
+// tiles, straight to VRAM like the Frost Wyrm's, and is a wall to the hero
+// through the statue box (golem_huge.h). It never moves: it beats. Each beat
+// sends a pulse down the floor veins to the sap bladders; a ripe bladder a
+// shot bursts splits the bark, one left alone heals the heart, and with
+// every bladder of the act burst the heart gasps (the core opens wide).
+#include <gb/gb.h>
+#include "core/types.h"
+#include "game/entity.h"
+#include "game/golem_huge.h"
+#include "game/procgen.h"
+#include "game/boss_arena.h"
+
+#define BOG_SKIN 4
+
+// 1 while this boss room's huge body is the heart's.
+#define BOG_LIVE() (procgen_current_room_is_boss && gh_statue == GH_STATUE_UP \
+    && gh_statue_skin == BOG_SKIN && !ARENA_BODY)
+
+#define BOG_W 10                 // body tiles
+#define BOG_H 7
+#define BOG_TX 9                 // the body's top-left tile: centred, north
+#define BOG_TY 2
+#define BOG_HP 255
+// Phase HP (the Wyrm's rule): each new act the heart regains this much
+// (Normal only; the act is latched, so it never goes back an act).
+#define BOG_PHASE_HP 85
+// A ripe bladder left alone drains back up its vein and heals this much
+// (Normal only).
+#define BOG_HEAL 4
+#define BOG_ACT_HEAL 32          // the most the drains give back in one act
+#define BOG_BURST_DMG 3      /* a burst splits the bark (#1575 balance) */
+#define BOG_EASY_HP_PCT 30u
+#define BOG_DESCENT_STAGE 9u    // boss_rush.c DESCENT_STAGE: the post-win descent
+
+// bog_shot's answers, as wyrm_shot's: 0 a miss, 1 a hit on the open core,
+// BOG_SHOT_ARMOUR the bark (or a bladder) caught it.
+#define BOG_SHOT_ARMOUR 2
+
+// The beat (bog_mode; tests read it).
+#define BM_REST   0              // between beats
+#define BM_SWELL  1              // the tell: the heart swells
+#define BM_SLACK  2              // after the thump: the valve is open
+#define BM_GASP   3              // every bladder burst: the core is wide open
+#define BM_TEAR   4              // Act IV's start: the roots rip out
+
+#define BOG_BLADDERS 4
+#define BL_DEAD   0              // burst (or not grown this act)
+#define BL_RIPE   3              // stages 1..2 swell; 3 glows and takes a hit
+#define BOG_SPORES 3
+
+extern u8 bog_mode;
+extern u8 bog_t;                 // ticks in this mode
+extern u8 bog_open;              // ticks the core stays open (tests pin it)
+extern u8 bog_dead;              // 1 after the kill: the wreck stands
+extern u8 bog_set;               // the uploaded art: 0 bark, 1 gasp, 2 raw, 3 wreck
+extern u8 bog_bl[BOG_BLADDERS];  // each bladder's stage (BL_*)
+extern u8 bog_bl_t[BOG_BLADDERS];// a ripe bladder's ticks left
+extern u8 bog_bl_x[BOG_BLADDERS], bog_bl_y[BOG_BLADDERS]; // top-left tiles
+extern u8 bog_sp_x[BOG_SPORES], bog_sp_y[BOG_SPORES], bog_sp_t[BOG_SPORES];
+
+void bog_spawn(entity_t *core) BANKED;
+// golem_huge_stamp, in the heart's arena (live or just won).
+void bog_stamp(void) BANKED;
+// boss_phase_tick, every update (the stagger included: `busy`).
+void bog_tick(entity_t *core, u8 busy) BANKED;
+u8 bog_shot(const entity_t *shot) BANKED;
+u8 bog_contact(void) BANKED;
+u8 bog_draw(u8 oam) BANKED;
+// combat_defeat_enemy, on the kill: the heart dries into its wreck.
+void bog_fall(void) BANKED;
+// 1 if slot j is the heart's core and it is covered.
+u8 bog_shut(u8 j) BANKED;
+// mire_roots: 1 if the tile is under the heart's body.
+u8 bog_covers(u8 tx, u8 ty) BANKED;
+
+#endif
