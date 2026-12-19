@@ -1408,6 +1408,13 @@ end
 -- route_spikes_ok lifts that preference for one wide door route that has
 -- no safe lane at all (see wide_cardinal_route_step).
 route_spikes_ok = false
+-- #1536: set for the frame when a door route had no spike-free lane and was
+-- planned across spikes (wide_cardinal_route_step). The general hazard
+-- sanitizer then lets that step onto the spikes: stripping it pinned Sauran
+-- for 25k frames in a stage-1 court whose only exit from a spike-ringed
+-- pocket was up through the spikes the Stage Reaper fight left (fixed seed
+-- 2064128163, room 10).
+door_spike_crossing = false
 function path_walkable(tile)
     return (tile ~= 31 or route_spikes_ok) and walkable(tile)
 end
@@ -3257,6 +3264,7 @@ function wide_cardinal_route_step(px, py, wanted)
     elseif wanted == 2 then goal_y = QUINTRA_ARENA_H - 12
     else goal_x = 4 end
     local step = target_step(px, py, goal_x, goal_y, CARD_KEYS[wanted + 1], 0)
+    door_spike_crossing = false
     if target_step_reached then return step end
     -- #603: no spike-free lane reaches this door. Ember Depths' room 48 on
     -- the town_continuation seed walls its east half off with a column of
@@ -3266,6 +3274,7 @@ function wide_cardinal_route_step(px, py, wanted)
     route_spikes_ok = true
     step = target_step(px, py, goal_x, goal_y, CARD_KEYS[wanted + 1], 0)
     route_spikes_ok = false
+    door_spike_crossing = target_step_reached and step ~= nil and step ~= 0
     return step
 end
 
@@ -8853,7 +8862,8 @@ while frames < LIMIT do
                 end
             end
         end
-    elseif not sigil_pixel_active and not edge_hazard_crossing then
+    elseif not sigil_pixel_active and not edge_hazard_crossing
+        and not door_spike_crossing then
         spike_escape_dir = 0
         if math.floor(keys / KEY_RIGHT) % 2 == 1
             and body_on_spike(px + 1, py) then keys = keys - KEY_RIGHT end
@@ -8883,6 +8893,7 @@ while frames < LIMIT do
             end
         end
     end
+    door_spike_crossing = false     -- one frame: the router sets it afresh
     -- An expanded Fold Star is a temporary positioning lesson, not a target
     -- to face-tank while a nearby Bomber/Leech owns the normal selection.
     -- Preserve an already-committed dodge; otherwise take the legal outward
