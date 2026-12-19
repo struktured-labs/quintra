@@ -5663,6 +5663,8 @@ end
 -- #1575: the walkable way (eight, 14 px out) that ends farthest from every
 -- spore mark: not into a wall (centre x 16..208, y 20..124), nor up into
 -- the bark (run_pyboy_checkpoints.bog_spore_step).
+-- In its own block: the main chunk is at Lua 5.4's 200-local limit.
+do
 local BOG_STEPS = {
     {KEY_DOWN, 0, 1}, {KEY_LEFT, -1, 0}, {KEY_RIGHT, 1, 0}, {KEY_UP, 0, -1},
     {KEY_DOWN + KEY_LEFT, -1, 1}, {KEY_DOWN + KEY_RIGHT, 1, 1},
@@ -5685,6 +5687,7 @@ function bog_spore_step(cx, cy, vx, foot_y)
         end
     end
     return best
+end
 end
 
 function bog_combat_keys(target, px, py, frame)
