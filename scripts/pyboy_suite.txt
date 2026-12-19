@@ -207,6 +207,7 @@ scripts/test_music_drums.py
 scripts/test_boss_frantic_music.py
 scripts/test_no_basilisk_in_sun_lattice.py
 scripts/test_no_roulette_in_merchant_rooms.py
+scripts/test_note_crawler_spawn_pose.py
 scripts/test_note_palette_handoff.py
 scripts/test_oam_guard_bank2_reads.py
 scripts/test_oam_line_cap_all.py
