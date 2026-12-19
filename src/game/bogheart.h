@@ -30,7 +30,11 @@
 #define BOG_HP 255
 // Phase HP (the Wyrm's rule): each new act the heart regains this much
 // (Normal only; the act is latched, so it never goes back an act).
-#define BOG_PHASE_HP 85
+// 120 with the bar-v2 retrofit (#1639; 85 before): Swallow's quiet omens
+// and the leeches' kills eased the fight. Stage-5 arena, 8 seeds a hero:
+// 85 -> average 10/40, 110 -> 5/40, 120 -> 2/40 (skilled 6/40, four heroes),
+// 130 -> skilled 2/40.
+#define BOG_PHASE_HP 120
 // A ripe bladder left alone drains back up its vein and heals this much
 // (Normal only).
 #define BOG_HEAL 4

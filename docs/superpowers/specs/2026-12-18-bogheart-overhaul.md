@@ -371,3 +371,9 @@ shared systems, so its doom looks and kills like the other Colossi's.
     and frames.
 - **Pilot:** the generic doom shelter (#1621) answers Swallow. The bog-water
   floor read joins the per-fight list once #1627 lands.
+- **Balance:** `BOG_PHASE_HP` 85 → 120, the length knob (never hero
+  damage). Stage-5 arena, 8 seeds a hero, two leeches an act:
+  phase 85 gave average 10/40 wins (median 5.4 min), 110 gave 5/40, 120
+  gives **2/40 (median 6.6 min) and skilled 6/40 across four heroes**, and
+  130 cut skilled to 2/40. Main before the retrofit: average 3/40, skilled
+  12/40.
