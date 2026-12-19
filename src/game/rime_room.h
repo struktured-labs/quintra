@@ -39,9 +39,13 @@
 // vault plate is pressed so the reward is not farmable by leaving.
 // Pixel rect (entity centre) no ordinary enemy may enter: the chamber and
 // the tile column in front of its doorway. Checked inline by enemy_try_step.
+// It runs to the field's bottom wall (#1601): the chamber ends on row 28,
+// and the one-tile strip under it is no place for a monster. Procgen can
+// leave a pack there that the chamber's wall and a pillar run seal off, so
+// the room could never be cleared; evict_enemies now moves it out.
 #define RIME_KEEP_X0 ((RIME_X0 - 1) * 8)
 #define RIME_KEEP_Y0 (RIME_Y0 * 8)
-#define RIME_KEEP_Y1 ((RIME_Y0 + RIME_H) * 8)
+#define RIME_KEEP_Y1 ((RIME_Y0 + RIME_H + 1) * 8)
 
 #define RUN_RIME_SOLVED_BIT ((u8)(1u << 5))
 

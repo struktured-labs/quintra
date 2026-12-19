@@ -274,6 +274,7 @@ scripts/test_riftwild_hook_gaps.py
 scripts/test_kite_room.py
 scripts/test_rime_room.py
 scripts/test_ferry_room.py
+scripts/test_pocket_south_strip.py
 scripts/test_puzzle_tool_cues.py
 scripts/test_glitch_tiles.py
 scripts/test_lattice_glitch.py
