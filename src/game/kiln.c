@@ -14,8 +14,10 @@
 #include "game/boss_projectile.h"
 #include "game/cinder_big.h"
 #include "game/entity.h"
+#include "game/boss_doom.h"
 #include "game/fight_relief.h"
 #include "game/kiln.h"
+#include "game/kiln_bar.h"
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/room.h"
@@ -46,6 +48,7 @@ static u8 dead_room;
 static u8 anchor_j;                  // the Colossus anchor's slot
 static u8 last_hp;
 static u8 hurt_flash;
+static u8 doom_d;                    // kiln_bar_tick's answer this frame
 // The pack's armour counters (enemy_cinder.c), kept by the kiln's armour
 // too: headless tests tell a clink from SFX_HIT by them.
 extern u8 cinder_armor_sparks;
@@ -128,6 +131,9 @@ static void load_palettes(void) {
         door[3] = (sys_time & 4) ? BGR555(31, 31, 31) : BGR555(31, 31, 20);
     } else if (kiln_mode == KM_STOKE && (kiln_t & 4)) {
         door[3] = BGR555(31, 12, 2);
+    } else if (kiln_mode == KM_DOOM) {
+        door[1] = BGR555(31, 26, 8);
+        door[3] = (kiln_t & 4) ? BGR555(31, 31, 31) : BGR555(31, 20, 4);
     }
     palette_bg_load(KILN_PAL_BODY, body);
     palette_bg_load(KILN_PAL_GLOW, kset == 2 ? body : door);
@@ -446,6 +452,7 @@ static void act_change(entity_t *e) {
     set_door(0);
     begin(KM_IDLE);
     beat = 0;
+    kiln_bar_act();
     if (boss_act >= 3) {
         // Act IV: bricks fall off, the chimneys collapse: the cracked kiln.
         clear_pools_at(kiln_tx, kiln_ty);
@@ -461,6 +468,38 @@ static void act_change(entity_t *e) {
         kiln_heat = 0;
     }
     load_palettes();
+}
+
+// Kiln Eruption (#1580, boss bar v2): the door burns white, every chimney
+// smokes, and the floor floods with lava but for three slag islands.
+// Choking all three chimneys smothers it (armor()); Act IV has none.
+static void doom_begin(void) {
+    u8 c;
+    begin(KM_DOOM);
+    kiln_bar_doom_begin();
+    if (kset == 0)
+        for (c = 0; c < 3; ++c) {
+            kiln_chim[c] = KC_SMOKE;
+            kiln_chim_t[c] = 0;
+            draw_chimney(c);
+        }
+    load_palettes();
+}
+
+static void doom_tick(void) {
+    if (kiln_t < 255) kiln_t++;
+    if ((kiln_t & 3) == 0) load_palettes();
+    if ((kiln_t & 15) == 0) room_shake(1, 4);
+    if (doom_d == DOOM_STRUCK || doom_d == DOOM_SPARED) {
+        // Spent: it stands split open, the door wide.
+        chimneys_reset();
+        begin(KM_CRACKED);
+        set_door(1);
+        load_palettes();
+    } else if (!boss_doom_live()) {
+        chimneys_reset();
+        begin(KM_IDLE);
+    }
 }
 
 static void idle_tick(entity_t *e) {
@@ -481,6 +520,7 @@ static void idle_tick(entity_t *e) {
     if (act == 2 && t == 20) channels();
     if (act == 2 && (t == 70 || (!EASY && t == 86))) bomb(2, 40);
     if (act >= 3 && (t & 31) == 16) bomb(2, 24);
+    if (act >= 3 && t == 60) kiln_bar_brick_fall();      // #1580
     if (t == 40 || t == 100) {
         // The lurch keeps idle_t: the cycle resumes where it left off.
         kiln_mode = KM_LURCH;
@@ -489,6 +529,10 @@ static void idle_tick(entity_t *e) {
     }
     if (t >= 120) {
         beat++;
+        if (kiln_bar_doom_due(beat)) {
+            doom_begin();
+            return;
+        }
         if (act >= 3 && !EASY && (beat & 1)) begin(KM_CHARGE);
         else begin(KM_STOKE);
         boss_voice(2, BOSS_VOICE_ATTACK);
@@ -613,8 +657,10 @@ static void armor(entity_t *e) {
                     sfx_play(SFX_WEAK);
                     fx_spawn(SPR_FX_IMPACT, 3, (i16)x - 3, (i16)y - 3, 10);
                     if (kiln_chim[0] == KC_CHOKED && kiln_chim[1] == KC_CHOKED
-                        && kiln_chim[2] == KC_CHOKED && kiln_mode != KM_CHARGE)
+                        && kiln_chim[2] == KC_CHOKED && kiln_mode != KM_CHARGE) {
+                        if (kiln_mode == KM_DOOM) kiln_bar_smother(e);
                         begin(KM_BACKDRAFT);
+                    }
                 }
             }
             continue;
@@ -650,6 +696,7 @@ void kiln_start(entity_t *e) BANKED {
     beat = 0;
     act_seen = boss_act;
     begin(KM_IDLE);
+    kiln_bar_start();
     kiln_chim[0] = kiln_chim[1] = kiln_chim[2] = KC_COLD;
     kiln_chim_t[0] = kiln_chim_t[1] = kiln_chim_t[2] = 0;
     // Stand up mid-arena, north of the champion's usual lane.
@@ -680,8 +727,9 @@ void kiln_tick(entity_t *e, u8 damage) BANKED {
         load_palettes();
     }
     if (clink_cool) clink_cool--;
+    doom_d = kiln_bar_tick();
     if (boss_act == 1 || boss_act == 2) {
-        if (kiln_mode != KM_BACKDRAFT) chimneys_tick();
+        if (kiln_mode != KM_BACKDRAFT && kiln_mode != KM_DOOM) chimneys_tick();
     }
     switch (kiln_mode) {
         case KM_STOKE: stoke_tick(); break;
@@ -689,6 +737,7 @@ void kiln_tick(entity_t *e, u8 damage) BANKED {
         case KM_LURCH: lurch_tick(e); break;
         case KM_CHARGE: charge_tick(e); break;
         case KM_CRACKED: cracked_tick(); break;
+        case KM_DOOM: doom_tick(); break;
         default: idle_tick(e); break;
     }
     e->state = kiln_mode;
@@ -708,10 +757,12 @@ void kiln_repaint(void) BANKED {
     upload();
     load_palettes();
     draw_all();
+    if (kiln_on) kiln_bar_repaint();
 }
 
 void kiln_fall(void) BANKED {
     if (!kiln_on) return;
+    kiln_bar_off();
     clear_pools_at(kiln_tx, kiln_ty);
     kiln_door = 0;
     kiln_heat = 0;
@@ -726,6 +777,7 @@ void kiln_fall(void) BANKED {
 }
 
 void kiln_off(void) BANKED {
+    if (kiln_on) kiln_bar_forget();
     kiln_on = 0;
 }
 

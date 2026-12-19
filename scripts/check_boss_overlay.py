@@ -72,7 +72,7 @@ OWNERS = {
     "MIRE": ("game/mire_roots",),
     # The Kiln King reaches the fire tables only through cinder_big's
     # functions, inside cinder_boss_tick (cinder_pack_active).
-    "CINDER": ("game/cinder_big", "game/cinder_heal"),
+    "CINDER": ("game/cinder_big", "game/cinder_heal", "game/kiln_bar"),
     "HARK": ("game/harkstone",),
     # Every caller reaches the patches through boss_floor's functions,
     # which return at once unless boss_floor_live and a boss room.
