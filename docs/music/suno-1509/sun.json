@@ -1,0 +1,25 @@
+{
+ "source": "boss7_sun_golem.wav (Suno v6.1). The take is in F minor at 159.72 bpm, not the prompt's C Lydian; onset-coherence grid, bar phase from the bass. Mapped degree for degree into C Lydian (its 4th becomes the F#). Hook: take bars 7-10, a phrase it comes back to 9-11 times. Climax: bars 61-64, its strongest recurring window late in the take.",
+ "edits": "D: Suno's rows 0-7, then stage 6's opening cell (C5 - G5 B5 C6 D6 F#5 .) in place of Suno's tail: the leitmotif quote, and the turnaround ends on a rest (loop seam). G: its last C6 becomes a rest. Bass: Suno's, unchanged.",
+ "lore": "the temple's C-G-B sunrise, raised into a golden march",
+ "bars": [
+  "B5 - - F#5 - D6 - . B5 B5 B5 B5 F#5 . C6 .",
+  "C5 G5 - C6 G5 G5 F#5 G5 C6 E6 - . D6 - F#5 G5",
+  "G5 D6 - G5 E6 G5 - G5 G5 G5 . G5 C5 C5 C6 -",
+  "C5 - E6 - G5 C5 F#5 - C5 - G5 B5 C6 D6 F#5 .",
+  "A5 - A5 - E6 G5 - - F#5 C6 C5 B5 G5 . C5 C6",
+  "C5 C5 G5 - C6 G5 C5 C6 - G5 C5 B5 G5 F#5 G5 -",
+  "G5 . G5 - G5 . E6 - G5 - G5 G5 C5 G5 C6 .",
+  "E6 E5 A5 - C5 C6 C5 E6 C5 - C6 G5 E5 - C5 F#5"
+ ],
+ "bass": [
+  "B3 B3 B3 B3",
+  "C3 C3 C3 C3",
+  "C3 C3 C3 C3",
+  "A3 A3 B3 B3",
+  "C3 C3 C3 C3",
+  "C3 C3 C3 C3",
+  "C3 C3 C3 C3",
+  "A3 A3 A3 A3"
+ ]
+}

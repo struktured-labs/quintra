@@ -12,6 +12,8 @@
 #include "game/player.h"
 #include "game/room.h"
 #include "core/types.h"
+#include "game/boss_doom.h"
+#include "game/briar_bar.h"
 #include "game/briar_crown.h"
 #include "game/boss_rush.h"
 #include "game/enemy_ai.h"
@@ -47,6 +49,7 @@
 #define ST_DASH      4
 #define ST_SNAG      5              // tangled in its own briar, open
 #define ST_LAST      6              // Last Bloom at the arena centre
+#define ST_DOOM      7              // Crown of Thorns' omen (briar_bar.c, #1579)
 #define LUNGE_TELL   24
 #define LUNGE_TELL_4 20
 #define LUNGE_TELL_E 32             // Easy, every act
@@ -69,7 +72,20 @@
 #define BURN_STEP    8              // ticks per segment toward the crown
 #define BLOOM_BURN   40
 #define BURN_COOL    120            // after a burn arrives
+// #1481: each element's creep opens the crown for its own length (Easy
+// 1.5x, capped at 255): ice 120, poison 170 (a prune's), shadow 220.
+#define BLOOM_ICE    140
+#define BLOOM_POISON 200
+#define BLOOM_SHADOW 240
 #define ELEM_FIRE    0x01
+// #1481: the elements whose hit lights a creep. Every hero's primary carries
+// its class element (room.c), and fire alone lit one: 43 of Wolfkin's 70
+// openings in 6 fights were burns, while the shooters (ice, shadow, poison)
+// had only pruning. Now each element's front creeps the same way; only fire
+// burns the crown on arrival.
+#ifndef BRIAR_CREEP_ELEMS
+#define BRIAR_CREEP_ELEMS 0x1B      // fire 1, ice 2, shadow 8, poison 16 (not lightning 4)
+#endif
 
 u8 br_bloom;
 u8 br_bud_seg[BR_BUDS];
@@ -95,9 +111,10 @@ u8 br_pollen_t;
 u8 br_pollen_col[4];
 static u8 spin, spin_r;
 static u8 bloom_len(u8 t);
+static void to_unwind(entity_t *e);
 static u8 br_ready;
 u8 br_burn_seg;                     // the burn front's segment, 0 none
-static u8 burn_t, burn_from, burn_cool;
+static u8 burn_t, burn_from, burn_cool, burn_fire, burn_pal, burn_bloom;
 u8 br_dead;
 static u8 dead_room, wreck_tx, wreck_ty;
 static u8 wreck_cells[68];
@@ -158,6 +175,7 @@ void briar_reset(void) BANKED {
     rose_t = 0;
     br_dieback_t = br_lunge_dir = br_lunge_t = ring_t = br_unwinds = br_volleys = br_pollen_t = 0;
     br_bud_gap = BUD_GAP_T;
+    briar_bar_reset();
     for (k = 0; k < BR_BUDS; ++k) {
         br_bud_phase[k] = BR_BUD_NONE;
         br_bud_seg[k] = 0;
@@ -366,12 +384,18 @@ static void pollen_tick(void) {
 
 u8 briar_burn_shot(u8 tx, u8 ty, u8 element) BANKED {
     u8 i, lim;
-    if (!(element & ELEM_FIRE) || br_burn_seg || burn_cool) return 0;
+    if (!(element & BRIAR_CREEP_ELEMS) || br_burn_seg || burn_cool) return 0;
     lim = serpent_tail_visible;
     if (br_wither < lim) lim = br_wither;
     for (i = 1; i < lim && i < SERPENT_TAIL_POINTS; ++i) {
         if ((u8)(serpent_tail_x[i] >> 3) != tx || (u8)(serpent_tail_y[i] >> 3) != ty) continue;
         br_burn_seg = burn_from = i;
+        burn_fire = element & ELEM_FIRE;
+        // The front glows in its element's OBJ palette (magic.c's): fire 4,
+        // shadow and ice 1, poison 7.
+        burn_pal = burn_fire ? 4 : (element & 0x10) ? 7 : 1;
+        burn_bloom = burn_fire ? BLOOM_BURN : (element & 0x10) ? BLOOM_POISON
+            : (element & 0x08) ? BLOOM_SHADOW : BLOOM_ICE;
         burn_t = BURN_STEP;
         sfx_play(SFX_TICK);
         return 1;
@@ -387,7 +411,7 @@ static void burn_tick(entity_t *e) {
     // The hedge withered under the front: it goes out.
     if (seg >= br_wither || seg >= serpent_tail_visible) { br_burn_seg = 0; return; }
     if (!(burn_t & 3))
-        fx_spawn(SPR_FX_MUZZLE, 4, (i16)serpent_tail_x[seg] - 4,
+        fx_spawn(SPR_FX_MUZZLE, burn_pal, (i16)serpent_tail_x[seg] - 4,
             (i16)serpent_tail_y[seg] - 6, 6);
     if (--burn_t) return;
     burn_t = BURN_STEP;
@@ -395,9 +419,12 @@ static void burn_tick(entity_t *e) {
     // At the crown: it blooms, catches the burn, and the burnt hedge dies.
     br_burn_seg = 0;
     burn_cool = BURN_COOL;
-    if (br_bloom < bloom_len(BLOOM_BURN)) br_bloom = bloom_len(BLOOM_BURN);
+    {
+        u8 len = bloom_len(burn_bloom);
+        if (br_bloom < len) br_bloom = len;
+    }
     wither_from(burn_from);
-    status_enemy_apply((u8)(e - entities), QSTATUS_BURN, 0);
+    if (burn_fire) status_enemy_apply((u8)(e - entities), QSTATUS_BURN, 0);
     e->ai_data[7] = 12;
     sfx_play(SFX_WEAK);
 }
@@ -406,6 +433,8 @@ static void burn_tick(entity_t *e) {
 
 static void act_change(entity_t *e) {
     u8 k;
+    briar_bar_act();
+    if (e->state == ST_DOOM) to_unwind(e);
     if (boss_act == ACT_BLOOM && !br_rose_dir) {
         // The stunner: the whole hedge bursts into flower, crown to tip.
         br_rose_dir = 1;
@@ -462,7 +491,8 @@ static u8 tell_len(void) {
 
 // Easy blooms last half as long again (§10).
 static u8 bloom_len(u8 t) {
-    return RUN_IS_EASY() ? (u8)(t + (t >> 1)) : t;
+    u16 v = RUN_IS_EASY() ? (u16)t + (t >> 1) : t;
+    return v > 255 ? 255 : (u8)v;
 }
 
 static void lunge_start(entity_t *e) {
@@ -599,8 +629,16 @@ void briar_motion(entity_t *e) BANKED {
     }
     // The bite is retired (§5): the constrict ends in the lunge from Act II,
     // and before that simply br_unwinds.
+    if (st == ST_DOOM) { serpent_tail_update(e); return; }
     if (st == 1 && (u8)e->vx == 1) {
         serpent_tail_update(e);
+        if (boss_act >= ACT_HEDGE && briar_bar_doom_due() && briar_bar_doom_begin(e)) {
+            // Crown of Thorns: it holds and roars; the roses are safe.
+            e->state = ST_DOOM;
+            e->vx = e->vy = 0;
+            e->ai_data[7] = 12;
+            return;
+        }
         if (boss_act >= ACT_HEDGE) lunge_start(e);
         else to_unwind(e);
         return;
@@ -688,6 +726,20 @@ void briar_tick(entity_t *e) BANKED {
     // it frozen in place (#1467 review).
     if (br_bloom && !e->x_pad) br_bloom--;
     act_tick(e);
+    // Act I has no eruption, creep or adds: no call (the S2 fps floor).
+    if (boss_act || e->state == ST_DOOM) {
+        u8 d = briar_bar_tick(e);
+        if (e->state == ST_DOOM && d != DOOM_OMEN) {
+            // Spent, or wilted by a popped bud: the crown stands open,
+            // tangled in its own thorns, then unwinds.
+            if (d == DOOM_STRUCK || d == DOOM_SPARED) br_bloom = bloom_len(BB_OPEN);
+            if (!br_bloom) br_bloom = 1;
+            e->state = ST_SNAG;
+            br_lunge_t = br_bloom;
+            e->ai_data[7] = 16;
+            touch_range(1, serpent_tail_visible);   // the omen's cells under the hedge
+        }
+    }
     hedge_shift();
     // Buds come once the hedge is long enough to carry them (growth 2),
     // until Act IV.
@@ -722,6 +774,7 @@ u8 briar_bud_shot(u8 tx, u8 ty) BANKED {
         bud_clear(k);
         wither_from(seg);
         br_bloom = bloom_len(BLOOM_PRUNE);
+        briar_bar_wilt();                // in the omen: the thorns wilt
         sfx_play(SFX_WEAK);
         return 1;
     }
@@ -762,6 +815,7 @@ void briar_fall(u8 j) BANKED {
     u8 i, x, y, mask, bit, t;
     if (!is_crown(j)) return;
     e = &entities[j];
+    briar_bar_off();
     for (i = 0; i < 68; ++i) wreck_cells[i] = serpent_body_cells[i];
     // Pollen marks go back to floor: the wreck covers only the hedge.
     for (i = 4; i < 64; ++i) {
@@ -803,8 +857,9 @@ void briar_fall(u8 j) BANKED {
 }
 
 void briar_wreck_stamp(void) BANKED {
-    if (!br_dead || dead_room != run_state.room_counter
-        || !procgen_current_room_is_boss) return;
+    if (!procgen_current_room_is_boss) return;
+    if (!br_dead) { briar_bar_repaint(); return; }   // checks its own arena
+    if (dead_room != run_state.room_counter) return;
     wreck_draw();
 }
 

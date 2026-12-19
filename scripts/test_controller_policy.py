@@ -287,9 +287,29 @@ def main() -> None:
     assert ACTION_RIGHT not in pads, "a hazard within the next frames keeps holding"
     pilot.reset_pilot()
 
+    # #1483: a Hexa slam warns a 40x40 square centred on the hero's feet.
+    # No move leaves it within the evade horizon, so every candidate tied
+    # and the hero stood in the middle until it went hot. It must walk the
+    # shortest way out instead, whatever the route wanted. The sanctum runs
+    # below one room-loop pass a frame, so the horizon covers about 12 px.
+    pilot.reset_pilot()
+    pilot._pace["rate"] = 0.5
+    hero = {"x": 72, "y": 60, "tiles": [1] * (20 * 17), "hostiles": [], "projectiles": []}
+    fx, fy = hero["x"] + 8, hero["y"] + 12
+    slam = dict(kind="mark", delay=1, x0=fx - 20, x1=fx + 20, y0=fy - 21, y1=fy + 19)
+    obs = dict(hero, hazards=[slam])
+    for wanted in (0, ACTION_A, ACTION_UP, ACTION_LEFT):
+        out = pilot.evade_filter(obs, wanted) & 0x0F
+        assert out, f"standing in a warned slam (route {wanted:#x}) must step out, got {out:#x}"
+        dx, dy = pilot.pad_delta(out)
+        assert pilot.hazard_depth(obs, hero["x"] + dx * 20, hero["y"] + dy * 20) < \
+            pilot.hazard_depth(obs, hero["x"], hero["y"]), f"step {out:#x} must head out"
+    pilot.reset_pilot()
+    pilot._pace["rate"] = 1.0
+
     print("[controller-policy] PASS cardinal aim + honest approach/retreat"
           " + no routes under full-body blockers + dialogs closed"
-          " + evasion holds only for near hazards")
+          " + evasion holds only for near hazards + walks out of a slam")
 
 
 if __name__ == "__main__":

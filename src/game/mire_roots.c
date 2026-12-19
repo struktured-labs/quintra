@@ -24,10 +24,12 @@ static u8 root_variant;
 static u8 cell_count;
 static u8 draw_stamp;
 static i16 anchor_x, anchor_y;
-static u8 cell_tx[24];
-static u8 cell_ty[24];
-static u8 cell_kind[24];
-static u8 cell_step[24];
+// #1499: in boss_overlay (boss_overlay.h), shared with the other Colossi's tables.
+extern u8 mire_cell_tx[24], mire_cell_ty[24], mire_cell_kind[24], mire_cell_step[24];
+#define cell_tx mire_cell_tx
+#define cell_ty mire_cell_ty
+#define cell_kind mire_cell_kind
+#define cell_step mire_cell_step
 
 // Two patterns, four branches, six steps. Variants 2 and 3 rotate these.
 // Steps 1..4 are the continuous inner vein. Steps 5..6 are the outer fork,
@@ -380,6 +382,14 @@ static entity_t *mire_boss(void) {
 
 void mire_roots_clear(void) BANKED {
     clear_entity(mire_boss());
+}
+
+void mire_roots_forget(void) BANKED {
+    cell_count = 0;
+    mire_root_active = 0;
+    mire_root_windup = 0;
+    mire_root_u = 0;
+    draw_stamp = 0;
 }
 
 void mire_roots_redraw(void) BANKED {

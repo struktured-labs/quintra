@@ -18,6 +18,7 @@
 #include "game/dialog.h"
 #include "game/companion.h"
 #include "game/pickup.h"
+#include "game/town_layout.h"
 #include "game/player.h"
 #include "game/run_state.h"
 #include "game/riftwild_mission.h"
@@ -135,14 +136,12 @@ static void dialog_title(void) {
             else if (dialog_topic == ITEM_ID_RIFT_LENS) text_write("RIFT LENS");
             else text_write("MIRROR SHARD");
             break;
-        case PICKUP_VILLAGER: text_write("HEARTH ELDER"); break;
-        case PICKUP_MERCHANT: text_write("RIFT MERCHANT"); break;
-        case PICKUP_SMITH: text_write("FORGE KEEPER"); break;
-        case PICKUP_APOTHECARY: text_write("RUNE TENDER"); break;
-        case PICKUP_CARTOGRAPHER: text_write("CHARTWRIGHT"); break;
-        case PICKUP_WAYKEEPER: text_write("WAYKEEPER"); break;
-        case PICKUP_LOREKEEPER: text_write("LORE WITNESS"); break;
-        case PICKUP_BELLKEEPER: text_write("BELL KEEPER"); break;
+        // #1533: every town resident's words live in bank 52.
+        case PICKUP_VILLAGER: case PICKUP_MERCHANT: case PICKUP_SMITH:
+        case PICKUP_APOTHECARY: case PICKUP_CARTOGRAPHER:
+        case PICKUP_WAYKEEPER: case PICKUP_LOREKEEPER: case PICKUP_BELLKEEPER:
+            town_dialog_title(dialog_kind, dialog_topic);
+            break;
         default: wayfarer_title(); break;
     }
 }
@@ -290,29 +289,10 @@ static void resident_copy(void) {
                 "^4ONE USE^0 IN ^3PACK");
         return;
     }
-    if (!dialog_page) {
-        switch (dialog_kind) {
-            case PICKUP_VILLAGER: dialog_lines("FIVE SPARKS PASS ON", "WE KEEP THEIR FIRE", "REST BEFORE NORTH"); break;
-            case PICKUP_MERCHANT: dialog_lines("STAND NEAR A WARE", "HUD SHOWS ICON+COST", "A TALKS TOUCH BUYS"); break;
-            case PICKUP_SMITH: dialog_lines("FANG ONCE CUT STONE", "STEEL REMEMBERS IT", "POWER SHAPES COLOR"); break;
-            case PICKUP_APOTHECARY: dialog_lines("FIN TAUGHT WATER", "TO CARRY MEMORY", "SIGILS DRINK MAGIC"); break;
-            case PICKUP_CARTOGRAPHER: dialog_lines("ROADS SHIFT PER RUN", "LANDMARKS HOLD FAST", "I MARK WHAT I CAN"); break;
-            case PICKUP_WAYKEEPER: dialog_lines("NORTH LEAVES HAVEN", "THE NEXT RIFT WAITS", "RETURN WHEN WEARY"); break;
-            case PICKUP_LOREKEEPER: dialog_lines("FANG SCALE WING FIN", "AND STING BORE FIRE", "FIVE DEFY UNNAMING"); break;
-            default: dialog_lines("BELLS NAME THE LOST", "SO VOID CANNOT", "MAKE THEM NEVER BE"); break;
-        }
-    } else {
-        switch (dialog_kind) {
-            case PICKUP_VILLAGER: dialog_lines("TOUCH ME FOR REST", "^2HP AND MAGIC^0 REFILL", "BLESSING IS FREE"); break;
-            case PICKUP_MERCHANT: shop_write_live_stock(); break;
-            case PICKUP_SMITH: dialog_lines("POWER RAISES ATTACK", "^1WEAPONS^0 CHANGE ^3A", "GOLD MEANS STRONG"); break;
-            case PICKUP_APOTHECARY: dialog_lines("VAMP HEALS ON KILLS", "RUNES RAISE MAGIC", "SURGE IS ^4TEMPORARY"); break;
-            case PICKUP_CARTOGRAPHER: dialog_lines("TOUCH TO SCOUT", "^3SELECT^0 OPENS MAP", "FOG RESETS NEXT STG"); break;
-            case PICKUP_WAYKEEPER: dialog_lines("GO NORTH TO LEAVE", "TOWN EACH 3 BOSSES", "SIDE ROADS: SHOPS"); break;
-            case PICKUP_LOREKEEPER: dialog_lines("^1SIGIL^0 OPENS GATE", "SECRET ROOMS HIDE", "TRY ORDINARY WALLS"); break;
-            default: dialog_lines("ODD WALLS MAY OPEN", "^3SHOOT PUSH OR WALK", "HEAR SECRET CHIME"); break;
-        }
-    }
+    // #1533: the town residents' lines (and the streets' townsfolk) live
+    // in bank 52; only the merchant's live stock is drawn here.
+    if (dialog_kind == PICKUP_MERCHANT && dialog_page) shop_write_live_stock();
+    else town_dialog_lines(dialog_kind, dialog_topic, dialog_page);
 }
 
 // Opening and page turns paint behind the black palette veil with the

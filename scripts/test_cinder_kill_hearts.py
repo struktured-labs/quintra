@@ -4,7 +4,7 @@
 Carmelo's design call: in the pack phase, each of the five Kilnback kills
 must always drop a heart. PICKUP_HEART_HALF is the only heart pickup. The
 drop sits beside the fallen body, on walkable floor, clear of the fire
-pool the body leaves. The two half-hearts at the pack-to-Rex transform
+pool the body leaves. The two half-hearts at the pack-to-kiln transform
 are kept, so a full pack clear is worth 5 + 2 heals.
 
 #527 phase-2 budget: at most CINDER_HEART_BUDGET hearts lie on the floor
@@ -59,7 +59,8 @@ def main():
 
     max_hp = pb.memory[boss + MAX_HP]
     assert max_hp == 240, f"boss max HP changed: {max_hp}"
-    step = (max_hp - max_hp // 2) // KILNBACKS
+    # The pack spans the top quarter of the bar since the Kiln King (#1480).
+    step = (max_hp - (max_hp - (max_hp >> 2))) // KILNBACKS
     known, drops = set(), []
     for kill in range(1, KILNBACKS + 1):
         fallen = KILNBACKS - kill
@@ -67,7 +68,7 @@ def main():
         clear_hostiles(pb)
         # One Kilnback's worth of HP: exactly one component dies.
         pb.memory[boss + HP] = max_hp - step * kill
-        # The last kill crosses half HP, where the shared boss-phase beat
+        # The last kill crosses 3/4 HP, where the shared boss-phase beat
         # holds the fight for 40 frames before the body falls.
         for _ in range(80):
             park_player(pb)

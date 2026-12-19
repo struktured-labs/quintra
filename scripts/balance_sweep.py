@@ -57,6 +57,10 @@ ADDR_ENV = {
     "QUINTRA_GLITCH_ADDR": "_room_row_phrase",
     "QUINTRA_RUNE_PITCH_ADDR": "_room_rune_pitch",
     "QUINTRA_CINDER_OPEN_ADDR": "_cinder_damage_open",
+    "QUINTRA_HK_WELL_ADDR": "_hk_well",
+    "QUINTRA_HK_WINDOW_ADDR": "_hk_window",
+    "QUINTRA_HK_BEAT_ADDR": "_hk_beat",
+    "QUINTRA_HK_DEAD_ADDR": "_hk_dead",
 }
 STATUS_HEADER = "skill,run,class,stage,frame,status,in_boss,low_hp,hp,hp_max"
 

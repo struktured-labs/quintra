@@ -149,7 +149,10 @@ void play_stage_music(void) BANKED {
         return;
     }
     if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
-        if (music_track_id != MUSIC_VILLAGE) music_play_village();
+        if (RUN_TOWN_DUSKWILD()) {   // #1535
+            if (music_track_id != MUSIC_HOLLOW_RIFTWILD)
+                music_play_hollow_riftwild();
+        } else if (music_track_id != MUSIC_VILLAGE) music_play_village();
         return;
     }
     if (music_track_id == stage) return;
@@ -159,6 +162,15 @@ void play_stage_music(void) BANKED {
 
 void play_boss_music(void) BANKED {
     u8 stage = (u8)(run_state.bosses_beaten % MUSIC_STAGE_COUNT);
+    // #1529: Hexa Dragmar's sanctum has its own theme, not the Crystal
+    // Colossus's (bosses_beaten is 9 there). This is room_enter's sanctum
+    // condition, so the door, a resume and CONTINUE all pick it; a Hexa
+    // clear moves bosses_beaten on and the descent's Colossi keep theirs.
+    if ((run_state.dungeon_puzzles & RUN_HEXA_SANCTUM_BIT)
+        && run_state.bosses_beaten == BOSSES_TO_WIN) {
+        if (music_track_id != MUSIC_HEXA) music_play_hexa();
+        return;
+    }
     if (music_track_id == (u8)(MUSIC_BOSS_BASE + stage)) return;
     music_stage_number = stage;
     music_play_boss();

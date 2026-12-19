@@ -16,10 +16,15 @@
 #define MUSIC_RIFTWILD    22
 #define MUSIC_HOLLOW_RIFTWILD 23
 #define MUSIC_RIFTWILD_DEN 24     // hidden mini-dungeons (#279)
+#define MUSIC_HEXA        25      // Hexa Dragmar's sanctum, the final boss (#1529)
 #define MUSIC_STOPPED     0xFF
 // #1283: at or below this many half-hearts (2 hearts) a boss theme turns
 // frantic; above it, back to the heroic arrangement.
 #define MUSIC_FRANTIC_HP  4
+// A boss theme: the nine Colossi (9..17) and Hexa Dragmar. The sequencer
+// drums from the first bar and arranges the sections as a fight for these.
+#define MUSIC_IS_BOSS(id) ((u8)((id) - MUSIC_BOSS_BASE) < MUSIC_STAGE_COUNT \
+    || (id) == MUSIC_HEXA)
 
 enum {
     MUSIC_CONTEXT_EXPLORE = 0,
@@ -47,6 +52,8 @@ extern u8 music_threat_target;
 extern u8 music_context_target;
 extern u8 music_power_target;
 extern u8 music_relic_target;
+// The track's drums (#1456, music_data.c): the kit byte, then the kick and
+// snare grooves, one bit an eighth of the bar.
 extern u8 music_drum_timbre;
 extern u8 music_drum_strong;
 extern u8 music_drum_soft;
@@ -59,6 +66,7 @@ void music_play_village(void) BANKED;
 void music_play_riftwild(void) BANKED;
 void music_play_hollow_riftwild(void) BANKED;
 void music_play_riftwild_den(void) BANKED;
+void music_play_hexa(void) BANKED;
 void music_play_title(void);
 void music_play_victory(void);
 void music_play_gameover(void);

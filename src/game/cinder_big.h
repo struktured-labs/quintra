@@ -57,6 +57,8 @@ void cinder_fire_add_fair(u8 x, u8 y, u8 delay, u8 ttl, u8 size,
     u8 bx, u8 by) BANKED;
 /* Furnace Breath lanes that reach the Rex body hop to its far edge. */
 void cinder_lanes_skip_body(i16 bx, i16 by) BANKED;
+/* Floor back under every pool overlapping the tile rectangle (#1480). */
+void cinder_fire_clear_rect(u8 tx, u8 ty, u8 w, u8 h) BANKED;
 /* Ages pools; returns 1 when the champion's feet stand in a lit pool. */
 u8 cinder_fire_tick(void) BANKED;
 /* Re-stamp every pool after the room renderer redrew the background. */

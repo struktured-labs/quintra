@@ -109,6 +109,9 @@ def main():
               "CONTINUE did not resume in the sanctum")
         check(hp_now == core_hp, f"the retried Hexa is not fresh: {hp_now} vs {core_hp}")
         check(m[pl + 2] == door_hp, f"the retry did not restore the entry HP: {m[pl + 2]} vs {door_hp}")
+        # #1529: the retried fight plays Hexa's own theme (MUSIC_HEXA).
+        track = m[th.addr("_music_track_id")]
+        check(track == 25, f"the retried sanctum plays track {track}, not Hexa's theme (25)")
     finally:
         pb.stop(save=False)
     for f in fails:

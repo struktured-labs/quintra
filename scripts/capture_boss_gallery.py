@@ -20,7 +20,7 @@ DEFAULT_ROM = ROOT / "rom/working/quintra.gbc"
 DEFAULT_OUT = ROOT / "docs/media/boss-gallery.png"
 DEFAULT_ANIMATED_OUT = ROOT / "docs/media/boss-gallery.gif"
 NAMES = (
-    "CRYSTAL COLOSSUS", "BRIAR CROWN", "KILNBACK > CINDER REX",
+    "CRYSTAL COLOSSUS", "BRIAR CROWN", "KILNBACK > KILN KING",
     "FROST SPIDER", "MIRE HEART", "SHADOW REAPER",
     "SUN GOLEM", "BLOOD HYDRA", "VOID LORD",
 )

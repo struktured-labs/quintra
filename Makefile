@@ -63,6 +63,10 @@ LCCFLAGS += -Wm-ya4             # 4 SRAM banks (32KB)
 LCCFLAGS += -Wm-yC              # CGB only (Quintra is GBC-native)
 LCCFLAGS += -Wm-yn"QUINTRA"     # cart/flash-tool header title
 LCCFLAGS += -I$(SRCDIR) -I$(GENDIR)
+# Extra defines for an alternate build in its own OBJDIR/BINDIR, such as the
+# music-only render ROM (make music-render, #1431).
+EXTRA_CFLAGS ?=
+LCCFLAGS += $(EXTRA_CFLAGS)
 # Prototype swirl look for Picsean's Tide Vortex (gameplay unchanged).
 #   make VORTEX_SWIRL=1 rom/working/quintra.gbc
 ifeq ($(VORTEX_SWIRL),1)
@@ -73,7 +77,7 @@ endif
 # first, so pin the default explicitly instead of relying on order.
 .DEFAULT_GOAL := all
 
-.PHONY: endurance-report all clean cleangen cleanall dirs gen build force-link force-title test verify preflight repro-check demo-check balance endurance fatal-report fixed-controller-matrix boss-pacing boss-curriculum-audit room-curriculum-audit picsean-endurance victory-proof final-sigil-proof media media-check showcase showcase-check play play-state play-mgba-state play-timed-state play-timed-mgba-state info check-balance-bot agent-events stall-maps stage-states pocket-test-saves demo-kit mgba-states mgba-state-smoke timed-states timed-mgba-states manual pyboy-suite
+.PHONY: endurance-report all clean cleangen cleanall dirs gen build force-link force-title test verify preflight repro-check demo-check balance endurance fatal-report fixed-controller-matrix boss-pacing boss-curriculum-audit room-curriculum-audit picsean-endurance victory-proof final-sigil-proof media media-check showcase showcase-check play play-state play-mgba-state play-timed-state play-timed-mgba-state info check-balance-bot agent-events stall-maps stage-states pocket-test-saves demo-kit mgba-states mgba-state-smoke timed-states timed-mgba-states manual pyboy-suite music-render
 
 # Print booklet and local HTML preview. Does not link the cartridge.
 # Requires typst on PATH (or ~/.local/bin/typst) plus Pillow and pypdf.
@@ -138,9 +142,20 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
 	@python3 scripts/check_rom_layout.py $(BINDIR)/$(PROJECT)
 	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
+	@python3 scripts/check_queue_leases.py $(OBJDIR) src
+	@python3 scripts/check_puzzle_overlay.py $(OBJDIR) src
+	@python3 scripts/check_boss_overlay.py $(OBJDIR) $(BINDIR)/$(PROJECT).noi src
 	@python3 scripts/check_sdcc_dropped_compare.py $(OBJDIR)
 	@python3 scripts/check_obj_band.py $(BINDIR)/$(PROJECT)
 	@GBDK=$(GBDK) python3 scripts/check_decl_after_stmt.py $(SRCDIR)
+
+# #1431: the music-only render ROM. Its main runs the sequencer and nothing
+# else (src/main.c, QUINTRA_MUSIC_RENDER), so scripts/render_boss_music.py
+# captures scores with no SFX or gameplay in the mix. Its own objects and
+# output, never rom/working.
+music-render: gen
+	@$(MAKE) --no-print-directory OBJDIR=obj-music-render BINDIR=rom/music-render \
+		EXTRA_CFLAGS=-DQUINTRA_MUSIC_RENDER=1 rom/music-render/$(PROJECT).gbc
 
 clean:
 	rm -rf $(OBJDIR) $(BINDIR)/$(PROJECT).gbc $(BINDIR)/$(PROJECT).map $(BINDIR)/$(PROJECT).noi
@@ -180,6 +195,9 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_dialogue.py
 	$(PYBOY_RUN) scripts/test_companion.py
 	$(PYBOY_RUN) scripts/test_town_compass.py
+	$(PYBOY_RUN) scripts/test_village_size.py
+	$(PYBOY_RUN) scripts/test_village_second_visit.py
+	$(PYBOY_RUN) scripts/test_duskwild.py
 	uv run --quiet --with pyboy python scripts/test_cartographer_scout.py
 	uv run --quiet --with pyboy python scripts/test_village_chart.py
 	uv run --quiet --with pyboy python scripts/test_stage_archetypes.py
@@ -192,9 +210,11 @@ verify: all check-balance-bot
 	uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_arena_frame_time.py
 	$(PYBOY_RUN) scripts/test_stage_scenery.py
 	$(PYBOY_RUN) scripts/test_stage_events.py
+	$(PYBOY_RUN) scripts/test_fading_floor_monster.py
 	$(PYBOY_RUN) scripts/test_procgen_variety.py
 	$(PYBOY_RUN) scripts/test_stage_entry_pacing.py
 	uv run --quiet --with pyboy python scripts/test_music.py
+	python3 scripts/test_music_drums.py
 	$(PYBOY_RUN) scripts/test_sfx_priority.py
 	$(PYBOY_RUN) scripts/test_portal_sfx.py
 	uv run --quiet --with pyboy python scripts/test_adaptive_music.py
@@ -219,6 +239,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_qa113.py
 	$(PYBOY_RUN) scripts/test_pilot_dither.py
 	$(PYBOY_RUN) scripts/test_pilot_dither_1186.py
+	$(PYBOY_RUN) scripts/test_pilot_detour_contact.py
+	$(PYBOY_RUN) scripts/test_pilot_reset.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
@@ -317,10 +339,12 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py
 	uv run --quiet --with lupa python scripts/test_bot_bubble_reaper.py
 	uv run --quiet --with lupa python scripts/test_bot_lane_clear.py
+	uv run --quiet --with lupa python scripts/test_bot_harkstone_windows.py
 	uv run --quiet --with lupa python scripts/test_bot_cache_exit.py
 	uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
 	uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
 	uv run --quiet --with lupa python scripts/test_bot_seam_goal.py
+	python3 scripts/test_verify_in_ci.py
 	uv run --quiet python scripts/test_room_harness.py
 	python3 scripts/test_qa_sweep_tiles.py
 	python3 scripts/test_qa_sweep_no_progress.py
@@ -364,11 +388,11 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_colossal_serpent.py
 	$(PYBOY_RUN) scripts/test_colossal_cinder.py
 	$(PYBOY_RUN) scripts/test_cinder_big.py
+	$(PYBOY_RUN) scripts/test_kiln_king.py
 	$(PYBOY_RUN) scripts/test_cinder_absorb.py
 	$(PYBOY_RUN) scripts/test_cinder_phase_heal.py
 	$(PYBOY_RUN) scripts/test_cinder_hit_feedback.py
 	$(PYBOY_RUN) scripts/test_cinder_kill_hearts.py
-	$(PYBOY_RUN) scripts/test_colossal_spider.py
 	$(PYBOY_RUN) scripts/test_colossal_mire.py
 	$(PYBOY_RUN) scripts/test_mire_roots.py
 	$(PYBOY_RUN) scripts/test_colossal_reaper.py
@@ -388,6 +412,13 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_huge_hydra.py
 	uv run --quiet --with pillow python scripts/gen_harkstone_art.py --check
 	$(PYBOY_RUN) scripts/test_harkstone.py
+	uv run --quiet python scripts/gen_wyrm_tiles.py --check
+	$(PYBOY_RUN) scripts/test_frost_wyrm.py
+	$(PYBOY_RUN) scripts/test_briar_reach.py
+	uv run --quiet --with pillow python scripts/gen_boss_wreck_art.py --check
+	$(PYBOY_RUN) scripts/test_boss_wrecks.py
+	$(PYBOY_RUN) scripts/test_harkstone_armour.py
+	$(PYBOY_RUN) scripts/test_harkstone_oracle.py
 	$(PYBOY_RUN) scripts/test_boss_shot_visibility.py
 	$(PYBOY_RUN) scripts/test_reaper_art_entry.py
 	$(PYBOY_RUN) scripts/test_colossal_hydra.py
@@ -539,6 +570,9 @@ demo-check: demo-kit
 	$(PYBOY_RUN) scripts/test_shop_surge.py
 	$(PYBOY_RUN) scripts/test_magic.py
 	$(PYBOY_RUN) scripts/test_boss_identity.py
+	$(PYBOY_RUN) scripts/test_descent_colossus_hp.py
+	$(PYBOY_RUN) scripts/test_descent_colossus_hit.py
+	$(PYBOY_RUN) scripts/test_descent_colossus_dealt.py
 	$(PYBOY_RUN) scripts/test_boss_rewards.py
 	$(PYBOY_RUN) scripts/test_boss_drop_persist.py
 	$(PYBOY_RUN) scripts/test_performance.py

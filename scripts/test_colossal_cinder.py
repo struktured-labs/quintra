@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live-ROM contract for Ember's Kilnback pack -> Cinder Rex encounter."""
+"""Live-ROM contract for Ember's Kilnback pack -> Kiln King encounter."""
 from pathlib import Path
 
 from test_boss_identity import EN, PL, TM, addr, enter_boss, put16
@@ -21,6 +21,9 @@ ANIM_COUNTER = addr("_entity_anim_counter")
 # Fire pools are background tiles now (cinder_big.c); check their exported
 # lifetimes rather than any OAM snapshot.
 CINDER_HAZARD_TTL = addr("_cinder_fire_ttl")
+KILN_ON, KILN_DEAD, KILN_TX = addr("_kiln_on"), addr("_kiln_dead"), addr("_kiln_tx")
+KILN_TY, KILN_DOOR = addr("_kiln_ty"), addr("_kiln_door")
+KILN_MODE, KILN_T = addr("_kiln_mode"), addr("_kiln_t")
 
 
 def hostile_count(pb):
@@ -158,13 +161,14 @@ def main():
         f"pack={[(pb.memory[CINDER_X+i], pb.memory[CINDER_Y+i]) for i in range(5)]}; "
         f"player={(pb.memory[PL+9], pb.memory[PL+11])}")
 
-    # Each 24-HP band removes one animal. Crossing the 120-HP midpoint begins
-    # the visible five-husk metamorphosis, then produces a native 6x4 Rex:
-    # 48x32, 24 bank-1 sprites at the OAM tail (16..39).
-    pb.memory[boss + 14] = 216
+    # The pack spans the top quarter of the bar (#1480): 240 -> 180 in five
+    # 12-HP bands, one animal each. Crossing 180 begins the visible five-husk
+    # metamorphosis, which fuses into the Kiln King, a 64x48 BG-tile body
+    # (test_kiln_king.py covers the kiln itself).
+    pb.memory[boss + 14] = 222
     keep_alive(pb, 2)
     assert pb.memory[CINDER_ALIVE] == 4, "first Kilnback segment did not break"
-    pb.memory[boss + 14] = 120
+    pb.memory[boss + 14] = 180
     for _ in range(80):
         keep_alive(pb, 1)
         if pb.memory[CINDER_PHASE] == 1:
@@ -179,75 +183,40 @@ def main():
         if pb.memory[CINDER_PHASE] == 2:
             break
         keep_alive(pb, 1)
-    assert pb.memory[CINDER_PHASE] == 2, "Cinder Rex did not unfold"
+    assert pb.memory[CINDER_PHASE] == 2, "the pack did not fuse"
     keep_alive(pb, 2)
-    rex_tiles = [pb.memory[OAM + i * 4 + 2] for i in range(16, 40)
-                 if pb.memory[OAM + i * 4] and pb.memory[OAM + i * 4 + 1]
-                 and pb.memory[OAM + i * 4 + 3] & 0x08]
-    assert len(rex_tiles) == 24 and all(64 <= t < 112 for t in rex_tiles), (
-        f"native 48x32 Cinder Rex is not a 24-sprite body: {rex_tiles}")
-    assert len(set(rex_tiles)) == 24, (
-        f"Cinder Rex repeated a tile: {rex_tiles}")
-
-    # Furnace Breath is a broad wall with one traversable gap, followed later
-    # by a reverse wall. Seven projectiles prove this is arena geometry, not
-    # the former generic aimed triple shot.
-    clear_hostiles(pb)
-    pb.memory[CINDER_PATTERN] = 0
-    pb.memory[CINDER_TIMER] = 35
-    keep_alive(pb, 3)
-    # The wall parts around the 48px body, so 4..7 lanes depending on where
-    # Rex stands; the champion's own lane is always the one gap.
-    assert 4 <= hostile_count(pb) <= 7, (
-        f"Furnace Breath lost its lane wall: {hostile_count(pb)}")
-
-    clear_hostiles(pb)
-    pb.memory[CINDER_PATTERN] = 1
-    pb.memory[CINDER_TIMER] = 27
-    keep_alive(pb, 3)
-    assert hostile_count(pb) == 2, "Slag Spit lost its mixed-speed paired globs"
-
-    clear_hostiles(pb)
-    pb.memory[CINDER_PATTERN] = 2
-    pb.memory[CINDER_TIMER] = 19
-    keep_alive(pb, 3)
-    assert sum(bool(pb.memory[CINDER_HAZARD_TTL + i]) for i in range(8)) >= 5, (
-        "Kiln Stomp lost its five delayed footprint tells")
-
-    clear_hostiles(pb)
-    pb.memory[CINDER_PATTERN] = 3
-    pb.memory[CINDER_TIMER] = 15
-    rex_before = (pb.memory[boss + 3] | pb.memory[boss + 4] << 8,
-                  pb.memory[boss + 7] | pb.memory[boss + 8] << 8)
-    keep_alive(pb, 65)
-    rex_after = (pb.memory[boss + 3] | pb.memory[boss + 4] << 8,
-                 pb.memory[boss + 7] | pb.memory[boss + 8] << 8)
-    assert rex_before != rex_after, f"Rex Charge did not cross the arena: {rex_before}"
-
-    # At critical HP, Rex explodes into five fast Brandwalk silhouettes, then
-    # recombines instead of simply gaining projectile speed.
-    clear_hostiles(pb)
-    pb.memory[boss + 14] = 40
-    # A PyBoy tick can end mid room-iteration, after the phase byte flips
-    # but before the five silhouettes are counted; wait for both.
-    for _ in range(80):
+    assert pb.memory[KILN_ON] == 1, "the Kiln King did not stand up"
+    pack = [pb.memory[OAM + i * 4 + 2] for i in range(4, 40)
+            if pb.memory[OAM + i * 4] and 40 <= pb.memory[OAM + i * 4 + 2] <= 55]
+    assert not pack, f"Kilnback sprites survived the fuse: {pack}"
+    # The kiln walks: a lurch moves its tile anchor.
+    tx0 = pb.memory[KILN_TX]
+    for _ in range(200):
         keep_alive(pb, 1)
-        if pb.memory[CINDER_PHASE] == 3 and pb.memory[CINDER_ALIVE] == 5:
+        if pb.memory[KILN_TX] != tx0:
             break
-    assert pb.memory[CINDER_PHASE] == 3 and pb.memory[CINDER_ALIVE] == 5, (
-        "critical Rex did not split into five fire silhouettes")
-    for _ in range(180):
-        if pb.memory[CINDER_PHASE] == 2:
-            break
+    assert pb.memory[KILN_TX] != tx0, "the Kiln King never lurched"
+    # Its fall leaves the wreck standing in the arena: one door hit at 1 HP.
+    clear_hostiles(pb)
+    pb.memory[boss + 14] = 1
+    pb.memory[KILN_MODE], pb.memory[KILN_T] = 2, 0    # a backdraft: door open
+    for _ in range(600):
+        if pb.memory[KILN_ON] and pb.memory[KILN_MODE] != 2:
+            pb.memory[KILN_MODE], pb.memory[KILN_T] = 2, 0
+        if pb.memory[KILN_ON] and pb.memory[KILN_DOOR]:
+            bx, by = pb.memory[KILN_TX] * 8, pb.memory[KILN_TY] * 8
+            place_player_shot(pb, bx + 31, by + 35)
         keep_alive(pb, 1)
-    assert pb.memory[CINDER_PHASE] == 2, "fire pack did not recombine into Rex"
+        if pb.memory[KILN_DEAD]:
+            break
+    assert pb.memory[KILN_DEAD] == 1, "the Kiln King never fell to its wreck"
 
-    final_shot = ROOT / "tmp" / "cinder-rex-live.png"
+    final_shot = ROOT / "tmp" / "cinder-kiln-live.png"
     pb.screen.image.save(final_shot)
     pb.stop(save=False)
     print("[colossal-cinder] PASS five 16x16 Kilnbacks; Wheel, Press, "
-          "Brandwalk, Broken Cadence; armored/open vent; 5->Rex metamorphosis; "
-          "48x32 Rex; Furnace, Slag, Stomp, Charge; critical Brandwalk reprise")
+          "Brandwalk, Broken Cadence; armored/open vent; 5-band pack over the "
+          "top quarter; metamorphosis fuses the Kiln King; it lurches; wreck")
 
 
 if __name__ == "__main__":

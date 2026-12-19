@@ -6,7 +6,7 @@
 // stays dimmed from its entry drama, and the light pops as the band leaves.
 //
 //   row 1  COLOSSUS    3 OF 10      (Will violet; MP blue for Hexa)
-//   row 2       CINDER REX          (HUD gold / red)
+//   row 2       KILN KING           (HUD gold / red)
 //   row 3     THE KILN KING         (MP blue)
 //
 // Window, not BG: the HUD is window row 0 at WY 136; lowering WY to 104
@@ -54,7 +54,7 @@
 // Names: lane 15's finals (as on the Colossus door card). Epithets: the
 // lore drafts' NAME / EPITHET card rule; Hexa keeps "THE SIXTH".
 static const char *const rc_name[RUSH_BOSSES] = {
-    "HARKSTONE", "BRIAR CROWN", "CINDER REX", "RIMEWEAVER", "BOGHEART",
+    "HARKSTONE", "BRIAR CROWN", "KILN KING", "RIMEWEAVER", "BOGHEART",
     "DUSKHARROW", "SUN GOLEM", "BLOOD HYDRA", "THE UNNAMER", "HEXA DRAGMAR",
 };
 static const char *const rc_epithet[RUSH_BOSSES] = {

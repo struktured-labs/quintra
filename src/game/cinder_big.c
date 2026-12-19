@@ -7,6 +7,7 @@
 #include "core/types.h"
 #include "game/cinder_big.h"
 #include "game/entity.h"
+#include "game/kiln.h"
 #include "game/boss_projectile.h"
 #include "game/player.h"
 #include "game/room.h"
@@ -14,12 +15,15 @@
 
 u8 cinder_oam_end;
 u8 cinder_oam_limit;
-u8 cinder_fire_tx[8];
-u8 cinder_fire_ty[8];
-u8 cinder_fire_size[8];
-u8 cinder_fire_delay[8];
-u8 cinder_fire_ttl[8];
-static u8 fire_painted[8];      /* 0 none, 1 warning ring, 2 burning */
+// #1499: in boss_overlay (boss_overlay.h), shared with the other Colossi's tables.
+extern u8 cinder_fire_tx[8];
+extern u8 cinder_fire_ty[8];
+extern u8 cinder_fire_size[8];
+extern u8 cinder_fire_delay[8];
+extern u8 cinder_fire_ttl[8];
+extern u8 cinder_fire_painted[8];
+#define fire_painted cinder_fire_painted
+//      /* 0 none, 1 warning ring, 2 burning */
 static u8 fire_cursor;
 
 /* Warning: dark scorched square with a dotted orange ring and an ember.
@@ -126,7 +130,7 @@ static void fire_unstamp(u8 i) {
             if (j != 0xFF)
                 t = fire_cell(j, (u8)(x - cinder_fire_tx[j]),
                     (u8)(y - cinder_fire_ty[j]), &a);
-            else room_floor_cell(x, y, &t, &a);
+            else if (!kiln_cell(x, y, &t, &a)) room_floor_cell(x, y, &t, &a);
             put_cell(x, y, t, a);
         }
     }
@@ -162,6 +166,21 @@ void cinder_fire_add(u8 x, u8 y, u8 delay, u8 ttl, u8 size) BANKED {
     cinder_fire_ttl[i] = ttl;
     fire_painted[i] = delay ? 1 : 2;
     fire_stamp(i);
+}
+
+/* The Kiln King (#1480): put the floor back under every pool that overlaps
+   the tile rectangle, before the kiln's body is drawn there. */
+void cinder_fire_clear_rect(u8 tx, u8 ty, u8 w, u8 h) BANKED {
+    u8 i;
+    for (i = 0; i < 8; ++i) {
+        u8 s = cinder_fire_size[i];
+        if (!fire_painted[i]) continue;
+        if ((u8)(cinder_fire_tx[i] + s) <= tx || cinder_fire_tx[i] >= (u8)(tx + w)
+            || (u8)(cinder_fire_ty[i] + s) <= ty || cinder_fire_ty[i] >= (u8)(ty + h))
+            continue;
+        fire_unstamp(i);
+        cinder_fire_ttl[i] = cinder_fire_delay[i] = 0;
+    }
 }
 
 u8 cinder_fire_tick(void) BANKED {

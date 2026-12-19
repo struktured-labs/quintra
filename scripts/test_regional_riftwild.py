@@ -150,8 +150,11 @@ def main():
         return_after_boss(pb, 2)
         assert (pb.memory[RS + REGION], pb.memory[RS + WORLD_SCREEN]) == (0, 8)
         assert world_seen(pb) == (0xFFFF, 0xFF, 0xFF, 0x0F)
+        # #1494: the vault and guards stay spent for the region, but each
+        # crossing refills the Riftwell, so its bit is clear on return.
         pb.memory[RS + FLAGS] |= GUARD_2
-        assert pb.memory[RS + FLAGS] == READY | WELL | VAULT | GUARD_1 | GUARD_2
+        assert pb.memory[RS + FLAGS] == READY | VAULT | GUARD_1 | GUARD_2
+        pb.memory[RS + FLAGS] |= WELL
         assert_gate_map(pb, 21)
 
         # Gate eight remains visible geography but is inert; gate twenty-one is the
@@ -170,7 +173,7 @@ def main():
         assert (pb.memory[RS + REGION], pb.memory[RS + WORLD_SCREEN]) == (0, 21)
         assert world_seen(pb) == (0xFFFF, 0xFF, 0xFF, 0x0F)
         pb.memory[RS + FLAGS] |= GUARD_3
-        assert pb.memory[RS + FLAGS] == (READY | WELL | VAULT
+        assert pb.memory[RS + FLAGS] == (READY | VAULT
                                          | GUARD_1 | GUARD_2 | GUARD_3)
         assert_gate_map(pb, 34)
         assert pb.memory[TM + 8 * ROOM_W + 10] != BGT_PORTAL

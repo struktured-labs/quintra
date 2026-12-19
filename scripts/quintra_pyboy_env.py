@@ -49,6 +49,8 @@ _BUTTONS = (
 SCREEN_GAMEOVER = 11
 SCREEN_VICTORY = 12
 ROOM_PIXEL_W = 20 * 8
+# run_state_room_is_town (run_state.c): the two villages' room counters.
+TOWN_ROOMS = (63, 136)
 ROOM_PIXEL_H = 17 * 8
 ROOM_W = 20
 ROOM_H = 17
@@ -100,10 +102,18 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hue_slot", "_hue_colour",
                  # #1467: Briar Crown's buds and bloom (_mark_briar_target).
                  "_br_bloom", "_br_bud_phase", "_br_bud_x", "_br_bud_y", "_br_wither",
+                 # #1505: the Frost Wyrm's state (_mark_wyrm_target).
+                 "_wy_mode", "_wy_open", "_wy_dead", "_wy_tx", "_wy_ty", "_wy_sunk",
+                 "_wy_eye_x", "_wy_eye_y", "_wy_ic_x", "_wy_ic_y", "_wy_ic_t",
+                 # #1480: the Kiln King's body, door and chimneys.
+                 "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
+                 "_kiln_mode",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
                  "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
                  "_room_stage_event_kind",
+                 # #1595: the huge boss's statue wall (statue_box).
+                 "_large_boss_index", "_procgen_current_room_is_boss",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
                  *PUZZLE_SYMBOLS):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -322,13 +332,37 @@ class QuintraPyBoyEnv:
         self._last_room = obs["room"]
         self._last_bosses = obs["bosses"]
 
+    def _statue_box(self, mem, entities: int) -> tuple[int, int, int, int] | None:
+        """The huge boss's statue as a wall box in tiles (x, y, w, h), or None.
+
+        golem_huge.h's GOLEM_STATUE_BOX: while the Golem, Hydra, Harkstone or
+        Frost Wyrm stands, room_player_position_clear refuses any hero whose
+        feet box (x+2..x+13, y+8..y+15) meets gh_box. Its tiles are drawn
+        straight to VRAM, so room_tilemap shows floor there (#1595)."""
+        need = ("_reach_queue", "_large_boss_index", "_procgen_current_room_is_boss")
+        if not all(n in self.addrs for n in need):
+            return None
+        g = self.addrs["_reach_queue"] + 646        # SCRATCH_GOLEM (spawn_reach.h)
+        if mem[g + 12] != 0xA5:                     # gh_statue != GH_STATUE_UP
+            return None
+        boss = mem[self.addrs["_large_boss_index"]]
+        if not mem[self.addrs["_procgen_current_room_is_boss"]] or boss >= 32:
+            return None
+        base = entities + boss * 28
+        if not mem[base + 1] & 0x01 or mem[base + 17 + 2] != mem[g + 14]:
+            return None                             # EF_ACTIVE, ai_data[2] == skin
+        box = (mem[g + 15], mem[g + 16], mem[g + 17], mem[g + 18])
+        return box if box[2] and box[3] else None
+
     def observe(self, *, include_tiles: bool = True) -> dict[str, Any]:
         """Return the complete current-world player-visible observation.
 
         ``tiles`` retains the compact 20x17 compatibility view while
         ``world_tiles`` spans the live generated field or Colossus arena.
         Enemy bodies are public world entities; no private RNG, future rooms,
-        or collision hooks are exposed.
+        or collision hooks are exposed. ``statue_box`` is the one piece of
+        collision state: a standing huge boss's statue, a wall drawn on
+        screen but missing from room_tilemap (#1595).
         """
         mem = self.pb.memory
         rs = self.addrs["_run_state"]
@@ -429,9 +463,11 @@ class QuintraPyBoyEnv:
                 if enemy["kind"] == ENEMY_HUE_MIMIC and enemy["slot"] == hue_slot:
                     enemy["hue_open"] = mem[self.addrs["_hue_colour"]] == 1
 
+        self._mark_wyrm_target(mem, hostiles, player)
         self._mark_hexa_target(mem, hostiles, player)
         self._mark_hydra_target(mem, hostiles, player)
         self._mark_briar_target(mem, hostiles, player)
+        self._mark_kiln_target(mem, hostiles, player)
 
         world_tiles: list[int] = []
         if include_tiles:
@@ -472,6 +508,11 @@ class QuintraPyBoyEnv:
             "stage": min(9, mem[rs + 11] + 1),
             "world_mode": bool(mem[rs + 17]),
             "world_screen": mem[rs + 18],
+            # #1597: a village's 3x3 streets share one room counter (63 or
+            # 136, run_state_room_is_town); world_return_screen holds the
+            # street (town_layout.h). None outside a village.
+            "town_screen": (mem[rs + 19] if mem[rs + 1] in TOWN_ROOMS
+                            and not mem[rs + 17] else None),
             # #883: regional Warden bits (RIFT_REGION_GUARD_n_BIT 0x04/
             # 0x08/0x10). A cleared Warden wakes its region's arch; the
             # compass shows the same fact as its next target.
@@ -491,6 +532,8 @@ class QuintraPyBoyEnv:
             "x": self._u16(mem, player + 9),
             "y": self._u16(mem, player + 11),
             "iframes": mem[player + 15],
+            # player.facing: FACE_S 0, E 1, N 2, W 3 (player.h).
+            "facing": mem[player + 13],
             # #940: the HUD names the hero's status ("CONFUS"), and a
             # confused d-pad is remapped (status_kind.c remap_dirs). A
             # player learns the turn within a step; the pilot reads it.
@@ -501,6 +544,7 @@ class QuintraPyBoyEnv:
             # #1227: the room's stage event. 4 is Stage 6's fading floor,
             # whose panels show a gold warning plate before they drop; the
             # plates are on screen and the event starts with a tick SFX.
+            "statue_box": self._statue_box(mem, entities),
             "stage_event_kind": (mem[self.addrs["_room_stage_event_kind"]]
                                  if "_room_stage_event_kind" in self.addrs else 0),
             "coins": self._u16(mem, player + 16),
@@ -696,6 +740,88 @@ class QuintraPyBoyEnv:
         bx, by = min(buds, key=lambda b: abs(b[0] * 8 - px) + abs(b[1] * 8 - py))
         core["briar_target"] = (bx * 8, by * 8)
 
+    KILN_SKIN = 2
+    KC_SMOKE = 2
+    KM_BACKDRAFT = 2
+
+    def _kiln_box(self, mem):
+        """The Kiln King's 64x48 body top-left (world px), or None."""
+        a = self.addrs
+        if "_kiln_on" not in a or not mem[a["_kiln_on"]]:
+            return None
+        return mem[a["_kiln_tx"]] * 8, mem[a["_kiln_ty"]] * 8
+
+    def _mark_kiln_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """#1480: the Kiln King's anchor sits on its firebox door and takes
+        hits only while the door is open; its other bricks are armour, but a
+        shot into a smoking chimney chokes it (three choked: the door blows
+        open). Give the Colossus hostile ``kiln_target`` = (x, y, hitbox):
+        the open door, else the nearest smoking chimney mouth, else the shut
+        door (wait in front of it). The shut kiln is kept as a hostile: its
+        anchor lacks EF_ON_SCREEN, which would read as vanished."""
+        box = self._kiln_box(mem)
+        if box is None:
+            return
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.KILN_SKIN), None)
+        if core is None:
+            return
+        a = self.addrs
+        bx, by = box
+        core["on_screen"] = True
+        core["kiln_box"] = box
+        core["kiln_open"] = bool(mem[a["_kiln_door"]])
+        # A backdraft staggers the kiln: its whole brick below the chimney
+        # band takes hits (kiln.c armor), so aim at the nearest brick.
+        core["kiln_soft"] = mem[a["_kiln_mode"]] == self.KM_BACKDRAFT
+        if core["kiln_soft"]:
+            cx = self._u16(mem, player + 9) + 8
+            cy = self._u16(mem, player + 11) + 12
+            tx = min(max(cx, bx + 4), bx + 59) - 7
+            ty = min(max(cy, by + 12), by + 45) - 7
+            core["kiln_target"] = (min(max(tx, bx + 4), bx + 45),
+                                   min(max(ty, by + 12), by + 31), 0xFF)
+            return
+        if core["kiln_open"]:
+            core["kiln_target"] = (core["x"], core["y"], 0xFF)
+            return
+        smoking = [k for k in range(3) if mem[a["_kiln_chim"] + k] == self.KC_SMOKE]
+        if smoking:
+            px = self._u16(mem, player + 9)
+            k = min(smoking, key=lambda c: abs(bx + 10 + 15 * c - px))
+            # kiln.c armor(): chimney k catches shots at x 10+15k..25+15k,
+            # above the brick line (y < 12).
+            core["kiln_target"] = (bx + 10 + 15 * k, by + 1, 0xEA)
+            return
+        core["kiln_target"] = (core["x"], core["y"], 0xFF)
+
+    WYRM_SKIN = 3
+
+    def _mark_wyrm_target(self, mem, hostiles: list[dict], player: int) -> None:
+        """#1505: the Frost Wyrm's body is armour; its head opens when a bite
+        misses (fangs in the ice) or a throat shot chokes the inhale, and in
+        the whiteout only its eyes take hits. Give the core hostile
+        ``wyrm_target``, the state a player reads off the screen: the body's
+        top-left px, the move (frost_wyrm.h WM_*), whether the head is open,
+        and while it is under the ice the left eye's px (else None)."""
+        a = self.addrs
+        if "_wy_dead" not in a or mem[a["_wy_dead"]]:
+            return
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.WYRM_SKIN), None)
+        if core is None:
+            return
+        eyes = ((mem[a["_wy_eye_x"]], mem[a["_wy_eye_y"]])
+                if mem[a["_wy_sunk"]] else None)
+        core["wyrm_target"] = {
+            "x": mem[a["_wy_tx"]] * 8, "y": mem[a["_wy_ty"]] * 8,
+            "mode": mem[a["_wy_mode"]], "open": bool(mem[a["_wy_open"]]),
+            "eyes": eyes,
+            # The icicle marks on the floor (each falls when its ticks run out).
+            "icicles": [(mem[a["_wy_ic_x"] + k], mem[a["_wy_ic_y"] + k])
+                        for k in range(3) if mem[a["_wy_ic_t"] + k]],
+        }
+
     def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:
         """(index, top-left x, top-left y) of every unbroken Hexa limb."""
         a = self.addrs
@@ -775,6 +901,12 @@ class QuintraPyBoyEnv:
                 ty = (mem[a["_serpent_tail_y"] + i] & 0xF8) + 4
                 out.append({"kind": "tail", "x0": tx - 7, "y0": ty - 7,
                             "x1": tx + 8, "y1": ty + 8, "delay": 0})
+        kiln = self._kiln_box(mem)
+        if kiln is not None:
+            # #1480: kiln.c body_touches_player, hero-centre space.
+            kx, ky = kiln
+            out.append({"kind": "kiln", "x0": kx + 4, "y0": ky + 12,
+                        "x1": kx + 60, "y1": ky + 46, "delay": 0})
         if "_cinder_pack_active" in a and mem[a["_cinder_pack_active"]]:
             phase = mem[a["_cinder_phase"]]
             if phase != 2:
