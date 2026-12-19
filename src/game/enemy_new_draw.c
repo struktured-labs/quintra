@@ -18,6 +18,7 @@
 #include "game/churn_room.h"
 #include "game/crux_room.h"
 #include "game/keyhall_room.h"
+#include "game/tide_room.h"
 #include "game/ferry_room.h"
 #include "game/ford_room.h"
 #include "game/kite_room.h"
@@ -319,8 +320,34 @@ static void rime_draw(void) {
         return;
     }
     xo_quad(rime_jx, rime_jy, t, (u8)(pal | 0x08));
-    /* Tidewell: the Jagger guards its crossing; the rest is BG tiles. */
-    if (rime_live == 8) return;
+    /* Tidewell: the Jagger guards its crossing; the rest is BG tiles but
+       the current, which shows itself while the basin is flooded as three
+       motes of foam riding it the way it carries a raft. */
+    if (rime_live == 8) {
+        u8 k, t;
+        if (!tide_level) return;
+        t = (u8)(entity_anim_counter >> 1);
+        for (k = 0; k < 3; ++k) {
+            u8 d = (u8)((u8)(t + k * 43) % TIDE_CUR_LEN);
+            i16 x, y;
+            if (d < (u8)((TIDE_CUR_X1 - TIDE_CUR_X0) << 4)) {
+                x = (i16)((u8)TIDE_TX(TIDE_CUR_X0) << 3) + d;
+                y = (i16)((u8)TIDE_TY(TIDE_CUR_Y0) << 3);
+            } else if (d < (u8)(((TIDE_CUR_X1 - TIDE_CUR_X0)
+                    + (TIDE_CUR_Y1 - TIDE_CUR_Y0)) << 4)) {
+                x = (i16)((u8)TIDE_TX(TIDE_CUR_X1) << 3);
+                y = (i16)((u8)TIDE_TY(TIDE_CUR_Y0) << 3)
+                    + (u8)(d - ((TIDE_CUR_X1 - TIDE_CUR_X0) << 4));
+            } else {
+                x = (i16)((u8)TIDE_TX(TIDE_CUR_X1) << 3)
+                    - (u8)(d - (((TIDE_CUR_X1 - TIDE_CUR_X0)
+                        + (TIDE_CUR_Y1 - TIDE_CUR_Y0)) << 4));
+                y = (i16)((u8)TIDE_TY(TIDE_CUR_Y1) << 3);
+            }
+            xo_put(x + 4, y + 4, RIME_TILE_PIP, 3 | 0x08);
+        }
+        return;
+    }
     if (rime_live == 3) { ferry_draw(); return; }
     if (rime_live == 2) {
         /* Ember Crucible (#325): one pedestal, the key (on its stand,

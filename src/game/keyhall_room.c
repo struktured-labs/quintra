@@ -171,8 +171,7 @@ static u8 cell_tile(u8 cx, u8 cy) {
     if (is_crate(cx, cy)) return 0;
     switch (c) {
     case '#': return BGT_WALL;
-    case 'W': return BGT_PILLAR;
-    case 'O': return BGT_PILLAR;
+    case 'W': case 'O': return BGT_CRYSTAL;
     case 'a': if (barrier_up(c)) return BGT_PILLAR; break;
     case 'z': if (barrier_up(c)) return BGT_CRYSTAL; break;
     case 'H': case 'h': case 'S': case 'M': case 'm':
