@@ -25,6 +25,7 @@
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/duskharrow.h"
 #include "render/palette.h"
 #include "render/tiles.h"
 #include "generated/stages.h"
@@ -100,6 +101,8 @@ void golem_huge_stamp(void) BANKED {
     }
     // #1467: Briar Crown's wreck is redrawn the same way.
     briar_wreck_stamp();
+    // #1582: Duskharrow's wreck, or its fight's dark, lanterns and pools.
+    dusk_stamp();
     // golem_huge_find tags its answer (skin | 0x80): Harkstone is skin 0.
     i = golem_huge_find();
     if (i) {

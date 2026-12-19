@@ -4,6 +4,7 @@
 #include "game/boss_doom.h"
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
+#include "game/duskharrow.h"
 #include "game/briar_crown.h"
 #include "game/mire_roots.h"
 #include "game/boss_projectile.h"
@@ -31,7 +32,7 @@ static u8 area_armed;
 // Wyrm (#1505, skin 3) have the finale's four acts too, at 75 / 50 / 25%.
 #define FOUR_ACTS(e) (FINALE_STAGE(e) || !(e)->ai_data[2] \
     || (e)->ai_data[2] == BRIAR_SKIN || (e)->ai_data[2] == 2 \
-    || (e)->ai_data[2] == WYRM_SKIN)
+    || (e)->ai_data[2] == WYRM_SKIN || (e)->ai_data[2] == DUSK_SKIN)
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -153,6 +154,25 @@ static void area_tick(entity_t *e) {
         boss_projectile_spawn(area_x,area_y,i*8,BOSS_SHOT_ARC,0,1);
 }
 
+// #1582: a Harvest returns before the link code below, but its omen holds
+// the Soul Link (duskharrow.c sets boss_link_active). Show it the same way:
+// the HUD icon, the linked palette, and hero shots already flying are
+// PRELINK on the tick it comes on, as they are at a clock link.
+static void dusk_link_show(entity_t *e) {
+    u8 i;
+    if (boss_link_active) {
+        if (e->palette != 3)
+            for (i = 0; i < MAX_ENTITIES; ++i)
+                if (entities[i].type == ENT_PROJECTILE && (entities[i].flags & EF_PLAYER_PROJ))
+                    entities[i].ai_data[4] |= PROJ_PRELINK;
+        hud_show_boss_link(1);
+        e->palette = 3;
+    } else {
+        hud_show_boss_link(2);
+        e->palette = 6;
+    }
+}
+
 u8 boss_phase_tick(entity_t *e) BANKED {
     u8 phase = 0, i, linked;
     if (!(e->ai_data[3] & 1)) return 0;
@@ -197,7 +217,14 @@ u8 boss_phase_tick(entity_t *e) BANKED {
 
     // The Reaper's picture follows its timers on every tick, including the
     // stagger and Death Sweep ticks that return before its motion runs.
-    if (e->ai_data[2] == 5) reaper_anim_tick(e);
+    // #1582: Duskharrow's Harvest holds it (no motion, volley or sweep).
+    if (e->ai_data[2] == 5) {
+        reaper_anim_tick(e);
+        if (dusk_tick(e)) {
+            dusk_link_show(e);
+            return 1;
+        }
+    }
     // #1445: Harkstone's stone (harkstone.c) runs every tick, the stagger
     // included. boss_tick's bank is full, so it is called from here, before
     // the jump: a landing is seen the tick after it.
@@ -213,7 +240,9 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     if (e->x_pad) { e->x_pad--; return 1; }
     boss_phase_clock = ++e->y_frac;
     if (e->ai_data[2] == 4 && mire_roots_service(e)) hurt(2);
-    if (e->ai_data[2] == 5 && boss_phase) {
+    // #1582: the Soul Link from Act II (four acts: boss_act, not the
+    // shared half-health phase).
+    if (e->ai_data[2] == 5 && boss_act) {
         linked = boss_phase_clock >= 128 && boss_phase_clock < 224;
         if (linked && !boss_link_active) {
             for (i=0;i<MAX_ENTITIES;++i)
