@@ -340,6 +340,7 @@ _RIME_LANDMARKS = (0, 2, 5, 8, 11, 15, 17, 23)
 
 FORD_STAGE = 3
 TIDE_STAGE = 7
+KEYHALL_STAGE = 8
 
 
 def rime_cell_candidates(run_seed: int, stage: int) -> list[int]:
@@ -349,9 +350,10 @@ def rime_cell_candidates(run_seed: int, stage: int) -> list[int]:
     altar owns it the floor has no chamber at all (altars are not mirrored
     here, so treat the first candidate as reserved either way). The Frost
     Ford (#994) uses the same rule in Frost Vault: ford_cell_candidates,
-    and so does Bloodmoon's Tidewell: tide_cell_candidates.
+    and so does Bloodmoon's Tidewell: tide_cell_candidates, and Void
+    Sanctum's Keywright Hall: keyhall_cell_candidates.
     """
-    if stage not in (RIME_STAGE, FORD_STAGE, TIDE_STAGE):
+    if stage not in (RIME_STAGE, FORD_STAGE, TIDE_STAGE, KEYHALL_STAGE):
         return []
     return _deepest_free_cells(run_seed, stage)
 
@@ -436,3 +438,8 @@ def rime_reserved_cells(run_seed: int, stage: int) -> set[int]:
             | set(crux_cell_candidates(run_seed, stage)[:1])
             | set(ferry_cell_candidates(run_seed, stage)[:1])
             | set(kite_cell_candidates(run_seed, stage)[:1]))
+
+
+def keyhall_cell_candidates(run_seed: int, stage: int) -> list[int]:
+    """Mirror Keywright Hall's pick: the Rime rule in Void Sanctum."""
+    return rime_cell_candidates(run_seed, stage) if stage == KEYHALL_STAGE else []
