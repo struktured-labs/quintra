@@ -98,6 +98,7 @@ static u8 bog_bog_pal;
 u8 bog_doom;
 u8 bog_doom_burst;
 static u8 bog_doomed;        // Swallows this act
+static u8 bog_leeches_risen; // leeches raised this act (BOG_LEECHES at most)
 static u16 bog_doom_wait;    // ticks before another may start
 u8 bog_water_t;
 static u8 bog_water_k;       // the next vein to flood
@@ -420,15 +421,6 @@ static void water_clear(void) {
 
 // ------------------------------------------------------------ leeches
 
-static u8 leeches_alive(void) {
-    u8 i, n = 0;
-    entity_t *e = entities;
-    for (i = 0; i < MAX_ENTITIES; ++i, ++e)
-        if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
-            && e->ai_data[0] == ENEMY_GLOAM_LEECH) n++;
-    return n;
-}
-
 static void leeches_clear(void) {
     u8 i;
     entity_t *e = entities;
@@ -445,10 +437,14 @@ static void leech_rise(u8 b) {
     u8 x = bog_bl_x[b], y = (u8)(bog_bl_y[b] + 2), idx;
     i16 dx = (i16)x * 8 - player.x, dy = (i16)y * 8 - player.y;
     if (bog_act < 1 || bog_act > 2 || bog_doom == 1) return;
-    if (leeches_alive() >= BOG_LEECHES) return;
+    // BOG_LEECHES an act, not alive at once: a leech per drain fed the
+    // hero ~20 kills a fight (Vampiric Sigil heals, Will XP) and took the
+    // average tier from 5 to 17 wins of 40 (#1639 arena A/B).
+    if (bog_leeches_risen >= BOG_LEECHES) return;
     if (dx > -32 && dx < 32 && dy > -32 && dy < 32) return;
     idx = enemy_spawn(ENEMY_GLOAM_LEECH, x, y);
     if (idx == 0xFF) return;
+    ++bog_leeches_risen;
     entities[idx].hp = EASY ? BOG_LEECH_HP / 2 : BOG_LEECH_HP;
     // A summoned body: a coin at most, never a heart (puzzle_spawner's tag).
     // Untagged, the leeches were a heart farm: heroes healed 8x main's HP
@@ -628,6 +624,7 @@ static void act_begin(u8 act) {
         bog_doom_wait = BOG_DOOM_GAP;
     }
     bog_doomed = 0;
+    bog_leeches_risen = 0;
     boss_floor_clear_all();
     bog_water_t = 0;
     if (act >= 3) leeches_clear();
@@ -802,6 +799,7 @@ void bog_spawn(entity_t *core) BANKED {
     bog_doom = 0;
     bog_doom_burst = 0;
     bog_doomed = 0;
+    bog_leeches_risen = 0;
     bog_doom_wait = 0;
     bog_water_t = 0;
     bog_water_k = 0;

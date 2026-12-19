@@ -345,6 +345,19 @@ def scenario_leeches():
             counts.append(leeches(pb))
         assert counts[0] == 1, f"a drained bladder raised {counts[0]} leeches"
         assert max(counts) == 2, f"leeches past the cap: {counts}"
+        # Two an act, not two alive: with both gone a drain raises none (a
+        # leech per drain fed on-kill heals and Will XP).
+        for i in range(32):
+            e = EN + i * 28
+            if pb.memory[e] == 2 and pb.memory[e + 1] & 1 and pb.memory[e + 17] == LEECH:
+                pb.memory[e + 1] = 0
+        drain(pb, 0)
+        for _ in range(6):
+            safe_hold(pb)
+            hero_at_tile(pb, 22, 14)
+            pb.tick()
+        assert leeches(pb) == 0, f"a third leech rose in one act ({leeches(pb)} live)"
+        counts.append(0)
         tile = bytes(vram(pb, 0, 0x8000 + SPR_LEECH * 16, 0x8000 + (SPR_LEECH + 1) * 16))
         assert tile in frames, f"the leech's OBJ slot holds another tile: {tile.hex()}"
         wait_omen(pb, lambda pb: (safe_hold(pb), hero_at_tile(pb, 22, 14)))
@@ -375,7 +388,7 @@ def main():
           f"worst walk {worst} px; strike to one heart, island spared, Easy keeps a heart; "
           f"two veins cancel it into a gasp; the bladders come back, one Swallow an act; "
           f"bog water warned on vein {vein}, slows and stings, drains back exactly; "
-          f"leeches {lc} (cap 2), none in the omen")
+          f"leeches {lc} (two an act), none in the omen")
 
 
 if __name__ == "__main__":
