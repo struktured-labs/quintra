@@ -3,6 +3,7 @@
 // this frame: SDCC spills every local of the function that contains both.
 #include "game/briar_crown.h"
 #include "game/frost_wyrm.h"
+#include "game/bogheart.h"
 #include "game/harkstone.h"
 #include "audio/sfx.h"
 #include "game/hexa_boss.h"
@@ -97,7 +98,7 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     if (briar_reject(i, j)) return 1;
     // #1505: the Frost Wyrm's shut head (and its eyes' pin in the whiteout)
     // turns splash away too; a blast skips the body scan's wyrm_shot.
-    if (wyrm_shut(j)) return 1;
+    if (wyrm_shut(j) || bog_shut(j)) return 1;
     // #1522: so does Harkstone's shut stone. A splash blast never reaches
     // the large-boss branch that asks the armour (#1445), so the gate is
     // here, where every path to the body passes. 0, not 1: the stone takes
@@ -281,8 +282,10 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
 
     // #1582: Duskharrow's Harvest recovery takes every shot double.
     dmg = dusk_dealt(j, dmg);
-    // #1583: the Sun Golem's heart lies open after a Solar Judgment.
-    dmg = sun_dealt(j, dmg);
+    // #1583: the Sun Golem's heart lies open after a Solar Judgment. The
+    // WRAM flag keeps the bank-58 call out of every other fight's hits
+    // (Briar Crown's frame floor, test_perf_survey).
+    if (sg_live) dmg = sun_dealt(j, dmg);
     magic_hit_status(j, i, ej->hp > dmg);
     if (ej->hp > dmg) {
         ej->hp = (u8)(ej->hp - dmg);

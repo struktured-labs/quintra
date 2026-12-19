@@ -29,6 +29,7 @@ u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "game/rare_enemy.h"
 #include "game/boss_phase.h"
 #include "game/mire_roots.h"
+#include "game/bogheart.h"
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/procgen.h"
@@ -209,7 +210,8 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             // The giant and its bullets release their slots
             // before effects. Rewards therefore remain real
             // pickups even in a completely saturated fight.
-            if (entities[j].ai_data[2] == 4) mire_roots_clear();
+            // #1575: Bogheart dries into its husk (its roots first).
+            if (entities[j].ai_data[2] == 4) { mire_roots_clear(); bog_fall(); }
             // #1445: Harkstone cracks into its wreck where it stood.
             else if (entities[j].ai_data[2] == HARK_SKIN) harkstone_fall();
             // #1505: the Frost Wyrm shatters into its ice-block wreck.

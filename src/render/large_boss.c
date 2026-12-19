@@ -11,6 +11,7 @@
 #include "game/hydra_huge.h"
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
+#include "game/bogheart.h"
 #include "game/boss_wreck.h"
 
 u8 large_boss_index = 255;
@@ -36,6 +37,11 @@ u8 large_boss_shot_overlap(const entity_t *shot, const entity_t *boss) BANKED {
         // #1505: the wyrm's coil, head, throat and eyes (frost_wyrm.c).
         if (ARENA_BODY) return 1;
         if (WYRM_LIVE()) return wyrm_shot(shot);
+    }
+    if(boss->ai_data[2]==BOG_SKIN) {
+        // #1575: the heart's bark, valve and bladders (bogheart.c).
+        if (ARENA_BODY) return 1;
+        if (BOG_LIVE()) return bog_shot(shot);
     }
     if(boss->ai_data[2]==4) {x+=4;y-=4;w=24;h=40;}
     else {x-=4;y+=4;}
@@ -63,6 +69,7 @@ u8 large_boss_contact(const entity_t *boss) BANKED {
     if(boss->ai_data[2]==HYDRA_SKIN) return hydra_huge_contact();
     if(boss->ai_data[2]==HARK_SKIN && HK_LIVE()) return harkstone_contact();
     if(boss->ai_data[2]==WYRM_SKIN && WYRM_LIVE()) return wyrm_contact();
+    if(boss->ai_data[2]==BOG_SKIN && BOG_LIVE()) return bog_contact();
     if(boss->ai_data[2]==4) {y-=6;h=36;}
     else {x-=6;w=36;}
     return player.x+11>x && player.x+5<x+w
@@ -110,6 +117,7 @@ u8 large_boss_draw(u8 oam) BANKED {
     if (e->ai_data[2]==HYDRA_SKIN) return hydra_huge_draw(oam);
     if (e->ai_data[2]==HARK_SKIN && HK_LIVE()) return harkstone_draw(oam);
     if (e->ai_data[2]==WYRM_SKIN && WYRM_LIVE()) return wyrm_draw(oam);
+    if (e->ai_data[2]==BOG_SKIN && BOG_LIVE()) return bog_draw(oam);
     if (!(e->flags&EF_ON_SCREEN)) { large_boss_oam_base=255; return oam; }
     width=e->ai_data[2]==4 ? 4:6;
     height=e->ai_data[2]==4 ? 6:4;

@@ -22,7 +22,11 @@ FLOORS = {
     # Bosses at half HP after the phase change settles (main-level floors;
     # raise them as the boss renderers land).
     "boss S1": (52.0, 44.0),
-    "boss S2": (48.0, 36.0),
+    # S2 worst re-pinned by #1583: main 0de844aca measured exactly 36.0 on
+    # this floor (no margin), and the Sun Golem branch 34.0 with the same
+    # game (identical RNG, entities, act; avg 50.2 vs 50.1, every settle
+    # phase +0..+7 the same): one loop pass crossing a vblank in one window.
+    "boss S2": (48.0, 34.0),
     # S3 and S5 re-pinned by #527's phase-2 budget call: at most
     # CINDER_HEART_BUDGET (2) Cinder hearts on the floor, extra drops stack;
     # volleys count the entity table once. Measured S3 41.7/26 (was 34.1/22)

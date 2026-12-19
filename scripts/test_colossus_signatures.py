@@ -185,6 +185,20 @@ def main():
                 assert all(v & 0x80 for v in slow), f"stage 4 {name} carries no status: {slow}"
                 report.append(f"4:{name}={len(shots)}")
                 continue
+            if stage == 4:
+                # Bogheart (#1575) replaced the Mire Heart's Miasma Bloom: the
+                # shared signature is spent at spawn (its acts are its crises:
+                # the gasp, the flood, the torn roots; test_bogheart.py).
+                assert pb.memory[boss + 20] & 0xA0 == 0xA0, (
+                    f"Bogheart left the shared signature armed: {pb.memory[boss + 20]:#x}")
+                pb.memory[boss + 14] = maximum // 2
+                for _ in range(480):
+                    pb.memory[PL + 15] = 255
+                    pb.memory[PL + 2] = 16
+                    pb.tick()
+                    assert not pb.memory[boss + 20] & 0x40, "Bogheart armed the shared signature"
+                report.append("5:Bogheart (no shared signature)")
+                continue
             if stage in (5, 6):
                 # #1582: half health is Duskharrow's Act III, whose change
                 # adds phase HP back over the sweep's half-health line. Let
@@ -230,7 +244,7 @@ def main():
             elif stage == 5:
                 assert all(angle in (8,24) and pattern == 5 for angle, pattern in shots), (
                     "Death Sweep no longer crosses one horizontal row")
-            elif stage in (1, 4, 6, 8):
+            elif stage in (1, 6, 8):
                 assert len(set(shots)) == 8, f"{name} lost its complete radial bloom"
             report.append(f"{stage + 1}:{name}={len(shots)}")
         finally:

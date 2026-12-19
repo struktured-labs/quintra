@@ -2,6 +2,7 @@
 
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
+#include "game/bogheart.h"
 #include <gb/gb.h>
 #include <string.h>
 
@@ -315,7 +316,7 @@ static void fx_hit(u8 j, u8 dmg) {
     entity_t *c;
     entity_t *ej = &entities[j];
     i16 dx, dy;
-    if ((harkstone_shut(j) || wyrm_shut(j))) return;    // #1445: the shut stone's armour
+    if ((harkstone_shut(j) || wyrm_shut(j) || bog_shut(j))) return;    // #1445: the shut stone's armour
     if (!carrier_ensure()) return;
     c = &entities[fx_carrier];
     if (fx_heavy(ej, j) && dmg > WILL_MAXFX_HEAVY_CAP)

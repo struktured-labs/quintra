@@ -109,9 +109,10 @@ def main():
                 # fights with an extra act at 3/4 health (#318), and so is
                 # Harkstone (stage index 0, #1445), Briar Crown (1, #1467) and
                 # the Kiln King (2, #1480; the Kilnback pack is its first act),
-                # the Frost Wyrm (3, #1505), Duskharrow (5, #1582) and the Sun
-                # Golem (6, #1583): FOUR_ACTS in boss_phase.c.
-                if stage in (0, 1, 2, 3, 5, 6, 7, 8):
+                # the Frost Wyrm (3, #1505), Bogheart (4, #1575), Duskharrow
+                # (5, #1582) and the Sun Golem (6, #1583): FOUR_ACTS in
+                # boss_phase.c.
+                if stage in (0, 1, 2, 3, 4, 5, 6, 7, 8):
                     levels = [maximum, maximum - (maximum >> 2), maximum >> 1, maximum >> 2]
                 else:
                     levels = [maximum >> phase for phase in range(3)]
