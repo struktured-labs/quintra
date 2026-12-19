@@ -89,11 +89,24 @@ def anchor(mem, boss):
             mem[boss + 7] | (mem[boss + 8] << 8))
 
 
+DUSK_SKIN = 5                          # duskharrow.h
+
+
+def probe_hp(mem, boss):
+    """The HP a shot is measured from. Campaign Duskharrow (#1582) is a
+    255-HP four-act fight: 150 is its Act II, whose act change adds phase HP
+    and whose Soul Link turns hero shots back. Stay in Act I there."""
+    if mem[boss + 19] == DUSK_SKIN and mem[boss + 23] == 255:
+        return 240
+    return 150
+
+
 def hit_once(pb, boss, carry):
     """Land one hero shot on the Colossus; return (HP lost, carry after)."""
     mem = pb.memory
+    hp = probe_hp(mem, boss)
     mem[PL + 2] = mem[PL + 1]           # full HP: no last-stand bonus
-    mem[boss + 14] = 150
+    mem[boss + 14] = hp
     mem[CARRY] = carry
     hold_wyrm_open(pb, boss)
     bx, by = anchor(mem, boss)
@@ -101,13 +114,13 @@ def hit_once(pb, boss, carry):
     for _ in range(4):
         hold_wyrm_open(pb, boss)
         pb.tick()
-        if not (mem[shot + 1] & 1) or mem[boss + 14] != 150:
+        if not (mem[shot + 1] & 1) or mem[boss + 14] != hp:
             break
-    lost, after = 150 - mem[boss + 14], mem[CARRY]
+    lost, after = hp - mem[boss + 14], mem[CARRY]
     for _ in range(30):                 # let the flash and any guard settle
         hold_wyrm_open(pb, boss)
         pb.tick()
-    mem[boss + 14] = 150
+    mem[boss + 14] = hp
     return lost, after
 
 

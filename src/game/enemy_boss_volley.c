@@ -32,9 +32,12 @@ static u8 volley_aim(i16 cx, i16 cy) {
 static u8 volley_stage;
 static u8 volley_split_dir;
 static void volley_shot(i16 x, i16 y, u8 d, i8 speed, u8 damage) {
+    // #1582: Duskharrow's hunt fires plain bolts (5), not boomerangs (4):
+    // a returning shot passed the hero twice, and the ranged kits, standing
+    // past its turn, took most of their hits from the way back.
     static const u8 patterns[9][3] = {
         {0,5,3}, {1,4,1}, {5,0,3}, {3,1,3}, {1,2,3},
-        {4,4,3}, {5,5,4}, {1,3,1}, {3,4,3}
+        {5,5,3}, {5,5,4}, {1,3,1}, {3,4,3}
     };
     u8 seed_dir = volley_stage == 6 ? (x < room_world_width / 2 ? 2 : 6) : volley_stage & 7;
     u8 seed = (d == seed_dir && speed == 1)
@@ -90,7 +93,9 @@ void boss_volley_tick(entity_t *e) BANKED {
                 cadence = 54;
                 break;
             }
-            volley_shot(cx, cy, volley_aim(cx, cy), 3, damage);
+            // #1582: the hunt's bolts fly at 2, not 3: with the fight four
+            // acts long, a speed-3 aimed burst was half of every death.
+            volley_shot(cx, cy, volley_aim(cx, cy), 2, damage);
             e->ai_data[4]++;
             if (e->ai_data[4] < 3) {
                 e->ai_data[1] = 8;

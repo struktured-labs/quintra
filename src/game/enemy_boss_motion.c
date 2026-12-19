@@ -79,6 +79,14 @@ static u8 boss_warp_near_player(entity_t *e) {
         // hitbox extent here could put a perfectly legal body at y=104 while
         // the lower half of the Spider rendered beyond the room edge.
         i16 ext = ((e->ai_data[3] & 1) != 0) ? 30 : 6;
+        // #1582: a flank that is where the body already stands is no
+        // teleport (Duskharrow stalks at 40 px, close to this ring).
+        {
+            i16 mx = nx - FIX8_TO_INT(e->x), my = ny - FIX8_TO_INT(e->y);
+            if (mx < 0) mx = -mx;
+            if (my < 0) my = -my;
+            if (mx + my < 24) continue;
+        }
         if (nx < 8 || ny < 8
             || nx + ext >= (i16)(room_world_width - 8)
             || ny + ext >= (i16)(room_world_height - 8)) continue;

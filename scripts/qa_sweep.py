@@ -404,6 +404,17 @@ def seed_run(mem, run_state: int, seed: int) -> None:
         mem[run_state + RUN_SEED_OFFSET + i] = (seed >> (8 * i)) & 0xFF
 
 
+def room_key(obs: dict) -> tuple:
+    """The room a frame is in, for the room timeline and the per-room
+    detectors: (room, world_screen, world_mode), plus the street in a
+    village. A village's nine streets share one room counter, so without
+    the street no_progress counted a whole walk through the village as one
+    room's loitering (#1597: Wolfkin crossing streets for 4,900 frames)."""
+    key = (obs["room"], obs["world_screen"], obs["world_mode"])
+    town = obs.get("town_screen")
+    return key if town is None else key + (town,)
+
+
 def room_event_detail(last_room, key) -> str | None:
     """The room event's detail when the room key changed, else None."""
     if last_room is None or key == last_room:
@@ -588,7 +599,7 @@ def run_task(task: dict) -> dict:
                 env._set_action(action)
                 if obs["tiles"]:
                     obs["tiles"] = [t & 0x7F for t in obs["tiles"]]
-                key = (obs["room"], obs["world_screen"], obs["world_mode"])
+                key = room_key(obs)
                 moved = room_event_detail(last_room, key)
                 if moved is not None:
                     event(frame, "room", moved)  # same f*-room.png as before
