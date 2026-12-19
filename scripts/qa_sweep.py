@@ -104,14 +104,18 @@ def hero_pose_open(pose_open, obs: dict, px: int, py: int, gates: set[int]) -> b
     """pose_open, with the gates this hero may cross read as floor, and spikes
     too: the cart walks them; only the pilot's own movement avoids them
     (HAZARD_FLOOR, #1062), so a hero knocked onto one is not in a wall.
-    Pits and live magma likewise (OPEN_HAZARD, #1440)."""
-    if pose_open(obs, px, py):
+    Pits and live magma likewise (OPEN_HAZARD, #1440). It judges the
+    cart's collision without the pilot's keep-out overlays (the Kiln King's
+    body, the Hydra coil, Hexa's limbs): a hero thrown into one stands on
+    floor (#1595)."""
+    if pose_open(obs, px, py, overlays=False):
         return True
     from run_pyboy_checkpoints import HAZARD_FLOOR
     passable = gates | HAZARD_FLOOR | OPEN_HAZARD
     floor = lambda ts: [1 if (t & 0x7F) in passable else t for t in ts]
     return pose_open(dict(obs, tiles=floor(obs["tiles"]),
-                          world_tiles=floor(obs.get("world_tiles", []))), px, py)
+                          world_tiles=floor(obs.get("world_tiles", []))), px, py,
+                     overlays=False)
 
 
 NO_PROGRESS_FRAMES = 4000
