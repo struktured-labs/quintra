@@ -19,10 +19,14 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ROM = ROOT / "rom/working/quintra.gbc"
 DEFAULT_OUT = ROOT / "docs/media/boss-gallery.png"
 DEFAULT_ANIMATED_OUT = ROOT / "docs/media/boss-gallery.gif"
+# The Colossi's in-game names (boss_card_name, lore_text.c). Bogheart
+# replaced the Mire Heart (#1575), Harkstone the Crystal Colossus (#1445),
+# Rimeweaver the Frost Spider, Duskharrow the Shadow Reaper (#1582) and The
+# Unnamer the Void Lord.
 NAMES = (
-    "CRYSTAL COLOSSUS", "BRIAR CROWN", "KILNBACK > KILN KING",
-    "FROST SPIDER", "MIRE HEART", "SHADOW REAPER",
-    "SUN GOLEM", "BLOOD HYDRA", "VOID LORD",
+    "HARKSTONE", "BRIAR CROWN", "KILNBACK > KILN KING",
+    "RIMEWEAVER", "BOGHEART", "DUSKHARROW",
+    "SUN GOLEM", "BLOOD HYDRA", "THE UNNAMER",
 )
 ROOM_TILES = 20 * 17
 ANIMATION_STRIDE = 8
