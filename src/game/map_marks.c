@@ -141,13 +141,13 @@ u8 map_world_shop_icon(u8 cell, u8 icon) BANKED {
     return secret_cave_map_icon(cell, icon);
 }
 
-// Town nodes are 3x3 boxes at x = 2, 8, 14 on row 8; the icon is the centre.
-// The market's coin is a real mark, so the hero shares that cell with it.
-// The forge roof and arrival floor are the node's own decoration, named by
-// the labels beneath, and simply give way to the hero.
-u8 map_town_shop_center(u8 visual_i, u8 here, u8 fallback) BANKED {
-    u8 under = (visual_i == 2) ? BGT_MAP_SHOP : fallback;
-    if (visual_i != here) return under;
-    if (visual_i != 2) return BGT_MAP_HERE;
-    return map_here_over(15, 9, BGT_MAP_SHOP, BGPAL_SHOP);
+// A town node's centre (#1533: any of the nine boxes, centre cx, cy). The
+// market's coin is a real mark, so the hero shares that cell with it; any
+// other node's icon simply gives way to the hero.
+u8 map_town_node_center(u8 is_market, u8 is_here, u8 fallback,
+    u8 cx, u8 cy) BANKED {
+    if (is_market)
+        return is_here ? map_here_over(cx, cy, BGT_MAP_SHOP, BGPAL_SHOP)
+            : BGT_MAP_SHOP;
+    return is_here ? BGT_MAP_HERE : fallback;
 }

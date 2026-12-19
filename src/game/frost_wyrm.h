@@ -34,6 +34,10 @@
 // reach the hero's whole sprite, so the south wall is no refuge either.
 #define WYRM_BITE_TY 9
 #define WYRM_HP 255
+// Phase HP: each new act the vault refreezes the wyrm and it regains this
+// much (Normal only; the act is latched, so it never goes back an act).
+// The 255 cap is a u8's; this is how its fight reaches 3-8 minutes.
+#define WY_PHASE_HP 45
 #define WYRM_EASY_HP_PCT 30u
 
 // wyrm_shot's answers, as harkstone_shot's: 0 a miss, 1 a hit on the open

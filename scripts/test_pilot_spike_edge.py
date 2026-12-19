@@ -30,7 +30,18 @@ import run_pyboy_checkpoints as pilot  # noqa: E402
 FAILS: list[str] = []
 SPIKES = 31                 # BGT_SPIKES (src/render/tiles.h)
 ROOM = 87
-FRAMES = 5200               # main left room 87 at 6151 after a 2,000-frame freeze
+FRAMES = 6000               # main left room 87 at 6151 after a 2,000-frame freeze
+# 6000, not 5200: the route there and the room itself are frame-phase
+# sensitive. On #1541's build a run started 0..3 ticks later left room 87
+# at 5262 / 4124 / 3931 / 4324, none of them stalled. The freeze still fails
+# it (6151), and "no pos_stall" below is the direct check.
+PHASES = range(8)           # start phases the run tries, in order (#1454): the
+                            # route out of the Riftwild dies at some phases and
+                            # which ones moves with code size (main c2195bb67:
+                            # 2 and 3 die; #1454's build: 0 dies). The checks
+                            # are made on the first phase whose run reaches
+                            # room 87, and a phase that never reaches it is
+                            # the fixture's failure, not room 87's.
 
 
 def check(cond: bool, msg: str) -> None:
@@ -64,52 +75,24 @@ def units() -> None:
     pilot._move["walkable"] = pilot.WALKABLE
 
 
-PHASES = 4   # start delays tried when the pilot dies before room 87
-
-
-def run_from(delay: int) -> list:
-    """The task with the pilot's start delayed `delay` frames after the
-    state loads. The walk to room 87 is lag-phase fragile (#1550: Wolfkin
-    died on Riftwild screen 3 at delays 0 and 3 and reached room 87 at 1, 2,
-    4 and 5, on a build whose change never ran there)."""
-    import qa_sweep
-    from pyboy import PyBoy
-    state = ROOT / "tmp/stage-states/quintra-riftwild-after-stage-04-wolfkin.pyboy"
-    task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(state),
-                kind="riftwild", name="spike-edge-wolfkin", run_seed=None,
-                frames=FRAMES, shot_every=FRAMES,
-                out=str(ROOT / "tmp/pilot-spike-edge"))
-    load, tick = PyBoy.load_state, PyBoy.tick
-
-    def delayed(pb, f):
-        r = load(pb, f)
-        for _ in range(delay):
-            tick(pb)
-        return r
-    PyBoy.load_state = delayed
-    try:
-        return qa_sweep.run_task(task).get("events", [])
-    finally:
-        PyBoy.load_state = load
-
-
 def live() -> None:
     print(f"[live] Normal Wolfkin, after-stage-4 Riftwild, room {ROOM}")
-    # The contract is the pilot inside room 87, not the walk to it: a death
-    # before the room retries one frame later.
-    for delay in range(PHASES):
-        events = run_from(delay)
-        reached = any(e["kind"] == "room"
-                      and e["detail"].split("->")[1].startswith(f"({ROOM},")
-                      for e in events)
-        if reached or not any(e["kind"] == "death" for e in events):
+    import qa_sweep
+    state = ROOT / "tmp/stage-states/quintra-riftwild-after-stage-04-wolfkin.pyboy"
+    for phase in PHASES:
+        task = dict(rom=str(ROOT / "rom/working/quintra.gbc"), state=str(state),
+                    kind="riftwild", name=f"spike-edge-wolfkin-p{phase}", run_seed=None,
+                    frames=FRAMES, shot_every=FRAMES, phase_ticks=phase,
+                    out=str(ROOT / "tmp/pilot-spike-edge"))
+        events = qa_sweep.run_task(task).get("events", [])
+        errors = [e["detail"] for e in events if e["kind"] == "task_error"]
+        rooms = [e for e in events if e["kind"] == "room"]
+        entered = next((e["frame"] for e in rooms
+                        if e["detail"].split("->")[1].startswith(f"({ROOM},")), None)
+        deaths = [e["frame"] for e in events if e["kind"] == "death"]
+        print(f"  phase {phase}: entered {entered}, death {deaths[:1]}")
+        if entered is not None or errors:
             break
-    if delay:
-        print(f"  the walk reached room {ROOM} with a {delay}-frame start delay")
-    errors = [e["detail"] for e in events if e["kind"] == "task_error"]
-    rooms = [e for e in events if e["kind"] == "room"]
-    entered = next((e["frame"] for e in rooms
-                    if e["detail"].split("->")[1].startswith(f"({ROOM},")), None)
     left = next((e["frame"] for e in rooms
                  if e["detail"].split("->")[0].startswith(f"({ROOM},")), None)
     stalls = [e for e in events if e["kind"] == "pos_stall"
