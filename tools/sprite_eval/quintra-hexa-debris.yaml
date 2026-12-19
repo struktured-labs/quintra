@@ -1,0 +1,76 @@
+# #1306 / #1300: the chunk that tumbles off a Hexa Dragmar head as it breaks in
+# the death beat. One 8x8 OBJ tile (index 0 clear, 1 dark, 2 mid, 3 light),
+# drawn in the breaking head's palette and flipped as it tumbles, so it must
+# read as a broken piece in any of the five heads' colours.
+# Refs: assets/hexa/refs (floor.png = the sanctum floor; the anchor is the
+# placeholder chunk assets/hexa/ko/debris.png).
+# Judges: Claude only (claude -p); the Dec 16 spend rule allows paid image
+# generation and nothing else.
+# Run: QUINTRA_HEXA_REFS=$PWD/assets/hexa/refs QUINTRA_HEXA_KO=$PWD/assets/hexa/ko \
+#        SPRITE_EVAL_CONFIG=tools/sprite_eval/quintra-hexa-debris.yaml SPRITE_EVAL_NO_EXPORT=1 \
+#        scripts/sprite_eval.sh run --subject chunk --view tumble --out tmp/sprite_eval/hexa-debris
+# Winner -> scripts/gen_hexa_ko_art.py --import debris:RUN:ID
+project: quintra-hexa-debris
+target: {width: 8, height: 8, colors: 3}
+outline_index: 0
+render_scale: 8
+background: {png: "${QUINTRA_HEXA_REFS}/floor.png"}
+style: >-
+  Retro Game Boy Color top-down action game sprite, true low-resolution pixel art shown
+  enlarged with big crisp square pixels, no anti-aliasing, no gradients, no glow, flat solid black background.
+prompt: |-
+  {style}
+  The reference image ({reference_names}) is a tiny {width}x{height} pixel sprite from a Game Boy game.
+  Exactly {frames} frames in one row, each in its own square of equal size, with a wide gap between them:
+  Frame 1 (left): the {first_reference} reference, redrawn exactly as it is.
+  Frame 2 (right): {look}, at the same {width}x{height} pixel size. {view_desc} {variant}{features_line}
+  It must read at 1x as a chunk breaking off a monster. Only {color_count} colours plus the background:
+  {colors_desc}. No stray pixels, no text, no labels, no borders, no effects outside its square.{critique}
+generate:
+  model: gpt-image-2.6-sunburst
+  size: 1536x1024
+  quality: high
+  frames: 2
+  output_frame: 1
+  style_refs: false
+views:
+  tumble:
+    desc: "A single chunky broken fragment, as if knocked off a cartoon dragon's head, mid-tumble."
+    beats: none
+    symmetric: false
+    variants:
+      shard: "An angular cracked shard with one bright chipped face and a dark outline."
+      lump: "A round lumpy chunk with a little zigzag crack and a bright highlight on top."
+gates:
+  palette_mean_max: 55
+  height_tol: 2
+  mass_lo: 0.6
+  mass_hi: 1.5
+  width_min: 0.6
+  speckle_max: 7   # a chipped highlight is 1-px features at 8x8
+  orphans_max: 0
+  outline_ring_min: 0.4
+  contrast_min: 0
+judges:
+  panel: [claude]
+  claude_model: opus
+appeal:
+  weight: 3
+  desc: "cute and readable at a glance: a chunky cartoon fragment flying off a broken monster head, never gory"
+  games: ["The Legend of Zelda: Link's Awakening (GB)", "Kirby's Dream Land (GB)"]
+budget:
+  n: 6
+  top: 3
+  refine_passes: 1
+  refine_n: 3
+  max_usd: 3.2
+  cap_usd: 400   # grokbot, Dec 18: Carmelo raised the shared art budget to $400
+  ledger: ~/.local/share/argon_usage.jsonl
+subjects:
+  chunk:
+    palette: ["#7b4a39", "#ee9431", "#f6e6c5"]   # previewed in the Wolfkin head's BG 1; flies in each head's
+    look: "one chunky broken fragment knocked off a cartoon monster's head: a rough cracked lump with a dark outline, a mid-tone face and a bright chipped edge"
+    colors_desc: "ONE dark colour (outline), ONE mid colour (body), ONE light colour (chipped edge highlight)"
+    anchor: "${QUINTRA_HEXA_KO}/debris.png"
+    references: {REFERENCE: "${QUINTRA_HEXA_KO}/debris.png"}
+    features: {names: [chipped edge]}
