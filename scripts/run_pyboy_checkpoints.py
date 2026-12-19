@@ -1608,33 +1608,59 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
                 return step
         return 0
 
-    found = None
-    if min_reach and _route_outside["found"]:
-        # #1186: the shortest walk to a pose outside the retreat radius can
-        # cut through it. The caller backs out of every step inside, so the
-        # hero shuttled across the radius line for 600+ frames without a
-        # swing (Wolfkin at (112,152) in stage-9 room 201, three stacked
-        # Fold Stars below-left: left along the floor, then up, where up
-        # first, then left, stays outside). Walk around the radius when a
-        # route does; otherwise take the shortest one as before.
-        found, parent = _bfs(tiles, room_w, room_h, start, goals,
-                             allow=outside_cell)
-    if found is None:
-        found, parent = _bfs(tiles, room_w, room_h, start, goals)
-    if found is None:
-        # No reachable firing pose (#720). Holding the straight-line
-        # direction pushed the hero into a wall forever. Walk to the
-        # reachable pose nearest the target instead, and once there, step
-        # toward it only where that step is actually open.
-        found = min(parent, key=lambda c: abs(c[0] * 8 - 2 - enemy["x"])
-                    + abs(c[1] * 8 - 8 - enemy["y"]))
-        if found == start:
-            step = axis_action(enemy["x"] - obs["x"], enemy["y"] - obs["y"])
-            dx, dy = pad_delta(step)
-            return step if pose_open(obs, obs["x"] + dx, obs["y"] + dy) else 0
-    while parent[found] != start:
-        found = parent[found]
-    return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
+    def plan(forbidden: frozenset) -> tuple[int, tuple[int, int] | None]:
+        """The route's first beat and the cell it leads to (None: none)."""
+        def allowed(cell: tuple[int, int]) -> bool:
+            return cell not in forbidden
+
+        found = None
+        if min_reach and _route_outside["found"]:
+            # #1186: the shortest walk to a pose outside the retreat radius
+            # can cut through it. The caller backs out of every step inside,
+            # so the hero shuttled across the radius line for 600+ frames
+            # without a swing (Wolfkin at (112,152) in stage-9 room 201,
+            # three stacked Fold Stars below-left: left along the floor, then
+            # up, where up first, then left, stays outside). Walk around the
+            # radius when a route does; otherwise take the shortest one.
+            found, parent = _bfs(tiles, room_w, room_h, start, goals,
+                                 allow=lambda c: outside_cell(c) and allowed(c))
+        if found is None:
+            found, parent = _bfs(tiles, room_w, room_h, start, goals,
+                                 allow=allowed if forbidden else None)
+        if found is None:
+            # No reachable firing pose (#720). Holding the straight-line
+            # direction pushed the hero into a wall forever. Walk to the
+            # reachable pose nearest the target instead, and once there, step
+            # toward it only where that step is actually open.
+            found = min(parent, key=lambda c: abs(c[0] * 8 - 2 - enemy["x"])
+                        + abs(c[1] * 8 - 8 - enemy["y"]))
+            if found == start:
+                step = axis_action(enemy["x"] - obs["x"], enemy["y"] - obs["y"])
+                dx, dy = pad_delta(step)
+                return (step if pose_open(obs, obs["x"] + dx, obs["y"] + dy)
+                        else 0), None
+        while parent[found] != start:
+            found = parent[found]
+        return grid_step_action(obs, start, found[0] - start[0],
+                                found[1] - start[1]), found
+
+    # #1630: the route plans from the start cell ((x + 2) >> 3) and knows no
+    # Rune plates, so it can lead across a dark one. rune_guard turns that
+    # step aside each beat and the next beat routes straight back: stage-4
+    # room 82, Corvin, seed 0x9C1F0A37, shuttled x 68-71 for 2,300 frames
+    # toward a Frost Lancer 150 px south through the phrase. As in rune_beat
+    # (#1508), a step the guard refuses is a forbidden cell: route round it.
+    forbidden: set[tuple[int, int]] = set()
+    step, cell = plan(frozenset())
+    for _ in range(4):
+        if not step or cell is None or rune_guard(obs, step) == step:
+            break
+        forbidden.add(cell)
+        retry, nxt = plan(frozenset(forbidden))
+        if not retry:
+            break
+        step, cell = retry, nxt
+    return step
 
 
 def route_to_pickup(obs: dict, pickup: dict) -> int:
@@ -1708,7 +1734,14 @@ def will_max_lane(obs: dict) -> int:
 HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2,
                  # #1621: a Bramble Creep band bites the feet cell, and the
                  # band is already one cell wider than the cart's.
-                 "thorn": 1}
+                 "thorn": 1,
+                 # #1630: an immortal Bubble or note crawler (bubble_hazard).
+                 # Kept tight: two crawlers charging the hero along a column
+                 # stall under the next note's plate (plates are walls to
+                 # them), and a 6 px berth there covered the plate's trigger
+                 # rows, so evasion held the hero above it for good (stage-7
+                 # room 140, Vespine). Evasion re-reads it every frame.
+                 "bubble": 2}
 HAZARD_WARN_FRAMES = 40
 # #1495: a Fold Star's body hurts in both phases (combat.c's contact walk;
 # the contracted core only differs in taking hits). In the stage 2-8 soak
@@ -2178,6 +2211,21 @@ def is_clear_hazard(enemy: dict) -> bool:
     return enemy.get("kind") == ENEMY_BUBBLE and enemy.get("pattern") == BUBBLE_IMMORTAL
 
 
+def bubble_hazard(enemy: dict) -> dict:
+    """#1630: an immortal Bubble's body as an obs["hazards"] rectangle.
+
+    #893 hides it from the fight (no hit lands), but its contact still costs
+    a heart, and a note crawler's also locks A (#316). Hidden, nothing in the
+    pilot steered round it: freed from a 2-px rune shuttle in stage-4 room
+    82, Corvin walked across the phrase into the crawler three times and
+    died. The cart's touch is its 6x6 body (hitbox 0x66 at x, y) on the
+    hero's 6x6 hurtbox at (x+5, y+9), so in hero-centre space (x+8, y+12)
+    the rectangle is the body grown by 3 px left/up and 3 px right/down."""
+    x, y = enemy["x"], enemy["y"]
+    return {"kind": "bubble", "x0": x - 3, "y0": y - 3, "x1": x + 9, "y1": y + 9,
+            "delay": 0}
+
+
 def is_vanished(obs: dict, enemy: dict) -> bool:
     """A body the cart hid on purpose: inside the real camera view, yet
     without EF_ON_SCREEN.
@@ -2599,8 +2647,13 @@ def controller_action(obs: dict, elapsed: int) -> int:
         # Bomber waited, and the mid-fight door guards then held the hero
         # inside a cleared room. It is no fight: hide it from the pilot.
         # Evasion only reads giant bodies, so dodging is unchanged.
-        obs = {**obs, "hostiles": [enemy for enemy in obs["hostiles"]
-                                   if not is_clear_hazard(enemy)]}
+        # #1630: its contact still hurts, so it stays a hazard rectangle.
+        obs = {**obs,
+               "hostiles": [enemy for enemy in obs["hostiles"]
+                            if not is_clear_hazard(enemy)],
+               "hazards": list(obs.get("hazards") or ())
+               + [bubble_hazard(enemy) for enemy in obs["hostiles"]
+                  if is_clear_hazard(enemy)]}
     if any(is_vanished(obs, enemy) for enemy in obs["hostiles"]):
         # #1253: not a Void Lord charging World Collapse. Its blink can
         # leave EF_ON_SCREEN clear in full view (#1255) and the body goes
