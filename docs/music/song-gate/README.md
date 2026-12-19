@@ -24,11 +24,13 @@ Reaper, Sun Golem, Void Lord, Hexa Dragmar and the Riftwild den) now ship
 arrangements built from Suno's per-stem MIDI instead of the Demucs
 conversion. They were approved by ear. The gate scores them against the full
 Suno mix and is kept here for reference. It does not block them, and most of
-them fail it:
-- Seven fail only the section rule (c), in passages a vocal carries that the
-  console doesn't play.
-- Kilnback, Mire Sovereign and the den have short runs of lead or drum bars
-  below threshold.
-- Sun Golem's heard r is 0.76, under 0.80.
+all nine fail it:
+- Five fail only the section rule (c), in passages a vocal carries that the
+  console doesn't play: Crystal Colossus, Frost Wyrm, Shadow Reaper, Void
+  Lord and Hexa Dragmar.
+- Kilnback and Mire Sovereign also fail the section rule, and they have short
+  runs of lead or drum bars below threshold.
+- The den fails only on short runs of lead and drum bars.
+- Sun Golem fails only on heard r, which is 0.76, under 0.80.
 
 Briar Crown and Blood Hydra keep their v3 conversions, and both pass.
