@@ -399,7 +399,9 @@ def main() -> None:
                 )
                 image = pyboy.screen.image.convert("RGB").copy()
             if stage == 2:
-                assert body_tiles, \
+                # The module count sees the Kiln King's BG body (#1637): it
+                # meets the same 16-tile floor as every other Colossus.
+                assert body_tiles >= 16, \
                     ("stage 3 never raised its Kiln King from the Kilnback "
                      f"pack: phase={pyboy.memory[cinder_phase]} "
                      f"timer={pyboy.memory[cinder_timer]} "

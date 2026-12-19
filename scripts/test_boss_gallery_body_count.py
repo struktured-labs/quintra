@@ -217,12 +217,16 @@ def live_all(rom, addrs) -> None:
         try:
             advance_to_sanctuary(pyboy, addrs, stage)
             advance_to_boss(pyboy, addrs, stage)
-            core = next(entities + k * 28 for k in range(32)
-                        if pyboy.memory[entities + k * 28] == 2
-                        and pyboy.memory[entities + k * 28 + 1] & 1
-                        and pyboy.memory[entities + k * 28 + 20] & 1)
+            core = next((entities + k * 28 for k in range(32)
+                         if pyboy.memory[entities + k * 28] == 2
+                         and pyboy.memory[entities + k * 28 + 1] & 1
+                         and pyboy.memory[entities + k * 28 + 20] & 1), None)
+            if core is None:
+                check(False, f"stage {stage + 1} {name}: no live weak point")
+                continue
             best = 0
-            for frame in range(240 if stage == 2 else 60):
+            # The gallery's own window: 121 frames (stage 3 at two ticks each).
+            for frame in range(240 if stage == 2 else 121):
                 pyboy.memory[player + 15] = 255
                 if stage == 2 and frame == 10:
                     # Cross the pack's half-HP line: the husks fuse and the
