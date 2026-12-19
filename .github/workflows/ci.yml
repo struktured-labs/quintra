@@ -701,6 +701,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_boss_doom.py
 
+      - name: PyBoy Blood Hydra bar v2 (Bloodtide doom, blood pools, Hydralings; #1584)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_hydra_bloodtide.py
+
       - name: Huge boss wreck art matches its PNGs (#1443)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with pillow python scripts/gen_boss_wreck_art.py --check

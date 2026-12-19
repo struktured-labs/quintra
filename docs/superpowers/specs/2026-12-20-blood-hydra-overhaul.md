@@ -60,15 +60,18 @@ lane are gone, and its stump keeps the fight changing (§5, §6).
   as blood flooding in, and the shared calm cells are the island. Every head
   draws back to its rest and holds; the volleys hold; blood pools, vents and
   Hydralings clear at its start. Nothing else hurts during the omen.
-- **Safe cells:** one island under the coil's heart, south of the heads'
-  rests (a fixed rectangle, `HY_ISLE`). A test walks from every feet cell
-  (rows 2..15, cols 1..26) and requires the island within the omen at base
-  speed.
+- **Safe cells:** one island, chosen when the omen starts from three
+  candidates south of the heads' rests: south-west (2,11 5×4), south (11,12
+  6×3) and south-east (21,11 5×4). The omen takes the farthest one within
+  `HY_ISLE_REACH` (88 px, eight-way walk from the hero's feet), so the hero
+  always has to move but never further than 3/4 of the omen at the slowest
+  walk (SPD 4: 0.8 px a frame, 120 px over 150 frames). The test walks every
+  feet cell (rows 2..15, cols 1..26, coil excluded); the worst is 72 px.
   - The bar-v2 design asked for an island that shrinks over the omen. The
-    shared doom paints its safe rectangles once, so the island is fixed; the
-    shrinking reads from the omen's own countdown pips instead.
+    shared doom paints its safe rectangles once, so the island is fixed for
+    the omen; it moves between omens instead, because the hero does.
 - **The answer: wither a head during the omen.** Its stump opens a second
-  island under it (a second `boss_doom_safe` rectangle, repainted at once).
+  island under it (`boss_doom_safe_now`, new in `boss_doom.c`: it appends the rectangle and restarts the paint job, keeping the pre-omen floor colours).
   A head can wither in the omen only if two or more live (§3).
 - **The strike:** every live head bites the flood at once (the shared strike:
   one heart left, or the kill on one heart; Easy never kills).

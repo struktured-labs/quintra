@@ -219,7 +219,11 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     // stagger included; its Bloodtide omen holds the coil. It keeps the
     // shared area strike.
     else if (e->ai_data[2] == HYDRA_SKIN) {
-        if (hydra_bar_tick(e)) return 1;
+        // The stagger keeps counting down while the doom holds the coil.
+        if (hydra_bar_tick(e)) {
+            if (e->x_pad) e->x_pad--;
+            return 1;
+        }
     }
     else if (e->ai_data[2] == BOG_SKIN && BOG_LIVE()) {
         bog_tick(e, e->x_pad);

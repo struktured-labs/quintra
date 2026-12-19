@@ -184,17 +184,18 @@ static void doom_done(void) {
     hy_vent_t = HY_VENT_EVERY;
 }
 
-// 1 while the omen holds the coil.
+// 1 while the omen holds the coil, and through the recover: the heads hang
+// limp (no new strike, no volley, no area strike), open to fire.
 static u8 doom_tick(void) {
     u8 r = boss_doom_tick();
     if (r == DOOM_OMEN) return 1;
     if (r == DOOM_STRUCK || r == DOOM_SPARED) {
-        // Every live head bit the flood; they hang limp for the recover.
         hy_doom = 2;
         room_shake(3, 20);
-        return 0;
+        return 1;
     }
-    if (r == DOOM_IDLE) doom_done();
+    if (r == DOOM_RECOVER) return 1;
+    doom_done();
     return 0;
 }
 

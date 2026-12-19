@@ -27,7 +27,7 @@
 // HY_ISLE_REACH px of the hero's feet; the south one is within 80 px of
 // every feet cell, so one always qualifies.
 #define HY_ISLES 3
-#define HY_ISLE_REACH 96
+#define HY_ISLE_REACH 88   // 3/4 of the omen at the slowest walk (SPD 4: 0.8 px a frame), 8-way
 // Blood pools under the stumps: re-poured every HY_POOL_EVERY ticks.
 #define HY_POOL_LIVE 180
 #define HY_POOL_EVERY 300u
@@ -49,8 +49,8 @@ extern const u8 hy_isle_w[HY_ISLES], hy_isle_h[HY_ISLES];
 
 // hydra_huge_spawn: a fresh fight.
 void hydra_bar_spawn(entity_t *core) BANKED;
-// boss_phase_tick, every tick (stagger included). Returns 1 while the omen
-// holds the coil: no volley, no new strike.
+// boss_phase_tick, every tick (stagger included). Returns 1 while the
+// Bloodtide holds the coil (omen and recover): no volley, no new strike.
 u8 hydra_bar_tick(entity_t *core) BANKED;
 // hydra_huge_stamp: the room redrew the background (Pack close, resume).
 void hydra_bar_stamp(void) BANKED;
