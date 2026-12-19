@@ -1545,6 +1545,45 @@ function kiln_hot(x, y)
     return cx >= kx + 2 and cx < kx + 62 and cy >= ky + 10 and cy < ky + 48
 end
 
+-- #1577 (boss bar v2): a Doom Strike's omen. boss_doom.c keeps its state in
+-- reach_queue 614..640: state (1 omen), T, LEN, N, then N safe rectangles
+-- (tx, ty, w, h in tiles). A player reads the calm floor and walks onto it;
+-- outside it the strike leaves one heart, or kills on one. Returns 0 (hold
+-- still) inside a safe rectangle, a step toward the nearest one otherwise,
+-- or nil when no omen runs.
+DOOM = tonumber(os.getenv("QUINTRA_DOOM_ADDR") or "") or 0
+function doom_shelter_keys(px, py)
+    if DOOM == 0 or emu:read8(DOOM) ~= 1 then return nil end
+    local n = emu:read8(DOOM + 3)
+    if n == 0 then return nil end
+    if n > 3 then n = 3 end
+    local fx, fy = px + 8, py + 12
+    local best, bx, by = nil, 0, 0
+    for k = 0, n - 1 do
+        local a = DOOM + 4 + k * 4
+        local tx, ty = emu:read8(a), emu:read8(a + 1)
+        local w, h = emu:read8(a + 2), emu:read8(a + 3)
+        if fx >= tx * 8 + 3 and fx < (tx + w) * 8 - 3
+            and fy >= ty * 8 + 3 and fy < (ty + h) * 8 - 3 then
+            return 0
+        end
+        local cx, cy = tx * 8 + w * 4, ty * 8 + h * 4
+        local d = math.abs(cx - fx) + math.abs(cy - fy)
+        if best == nil or d < best then best, bx, by = d, cx, cy end
+    end
+    local hk = (fx < bx - 2 and KEY_RIGHT) or (fx > bx + 2 and KEY_LEFT) or nil
+    local vk = (fy < by - 2 and KEY_DOWN) or (fy > by + 2 and KEY_UP) or nil
+    local hs = hk and can_step(px, py, hk)
+    local vs = vk and can_step(px, py, vk)
+    if hs and vs then return hk + vk end
+    if hs then return hk end
+    if vs then return vk end
+    -- Walled that way: slide along the other axis toward the open side.
+    local alt = (vk and (can_step(px, py, KEY_LEFT) and KEY_LEFT or KEY_RIGHT))
+        or (hk and (can_step(px, py, KEY_UP) and KEY_UP or KEY_DOWN))
+    return alt or 0
+end
+
 -- #1480: the kiln's door is in its south face, and only a shot from below
 -- reaches it (kiln.c armor). Each lurch steps toward the champion, so a
 -- pilot that retreats straight away from the anchor is chased into a strip
@@ -9147,6 +9186,9 @@ while frames < LIMIT do
     else
         b_tap_phase = 0
     end
+    -- A Doom Strike's omen outranks every other plan (#1577).
+    local doom_keys = doom_shelter_keys(px, py)
+    if doom_keys ~= nil then keys = doom_keys end
     observe_trace(frames, room, world_mode, world_screen, px, py, hp, hp_max,
         mp, mp_max, target, observed_threat, keys, room_age,
         equipped_weapon, active_charge, observed_shield_timer, iframes)
