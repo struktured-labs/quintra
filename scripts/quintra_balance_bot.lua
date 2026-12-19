@@ -1612,7 +1612,7 @@ end
 -- from the live giant. This is still ordinary D-pad input; it only prevents
 -- the controller from selecting a visibly doomed wall dash.
 function quintra_giant_body_dash_dir(px, py, target, fallback)
-    local best_key, best_clearance = nil, -1
+    local best_key, best_clearance, best_spread = nil, -1, -1
     for _, key in ipairs({fallback, KEY_UP, KEY_RIGHT, KEY_DOWN, KEY_LEFT}) do
         local dx = key == KEY_RIGHT and 1 or key == KEY_LEFT and -1 or 0
         local dy = key == KEY_DOWN and 1 or key == KEY_UP and -1 or 0
@@ -1627,10 +1627,17 @@ function quintra_giant_body_dash_dir(px, py, target, fallback)
             end
         end
         if legal then
-            local clearance = math.max(math.abs(px + dx * 8 - target.x),
-                math.abs(py + dy * 8 - target.y))
-            if clearance > best_clearance then
-                best_key, best_clearance = key, clearance
+            local gx = math.abs(px + dx * 8 - target.x)
+            local gy = math.abs(py + dy * 8 - target.y)
+            local clearance = math.max(gx, gy)
+            -- On a wall the major-axis gap usually decides, so both sidesteps
+            -- tie and key order picked one: at #1551's north-wall pin it was
+            -- RIGHT, ending one pixel off the Rope's column (#1561). Break
+            -- the tie by the other gap too, so the sidestep opens it.
+            local spread = gx + gy
+            if clearance > best_clearance
+                or (clearance == best_clearance and spread > best_spread) then
+                best_key, best_clearance, best_spread = key, clearance, spread
             end
         end
     end
@@ -1652,6 +1659,30 @@ function quintra_giant_body_dash_dir(px, py, target, fallback)
     if px <= 7 then return KEY_RIGHT end
     if px >= QUINTRA_ARENA_W - 24 then return KEY_LEFT end
     return fallback
+end
+
+-- The body-pin dash's direction (#1561). Every body, not only the giants
+-- (kind 1), goes through the eight-pixel lane check above. The old choice,
+-- away along the major axis and turned aside when one pixel of that is
+-- walled, is its fallback: it wins ties, and it is the first one-pixel
+-- release tried when no whole lane is open. A Rope pinning Vespine to the north wall at y=3 got a
+-- one-pixel-legal UP that spent the whole dash in the wall. In the open the
+-- away lane already has the most clearance, so the answer there is unchanged.
+function body_dash_dir(px, py, target)
+    local dx, dy = px - target.x, py - target.y
+    local dir
+    if math.abs(dx) >= math.abs(dy) then
+        dir = dx >= 0 and KEY_RIGHT or KEY_LEFT
+        if not can_step(px, py, dir) then
+            dir = can_step(px, py, KEY_UP) and KEY_UP or KEY_DOWN
+        end
+    else
+        dir = dy >= 0 and KEY_DOWN or KEY_UP
+        if not can_step(px, py, dir) then
+            dir = can_step(px, py, KEY_LEFT) and KEY_LEFT or KEY_RIGHT
+        end
+    end
+    return quintra_giant_body_dash_dir(px, py, target, dir)
 end
 
 -- Projectile dodges use the same ordinary eight-pixel double tap as a body
@@ -8436,24 +8467,7 @@ while frames < LIMIT do
             target and target.kind == 33 and target.slot or nil)
             | (keys & (KEY_A | KEY_B))
     elseif body_dash_ready and target and world_mode == 0 and dodge_phase == 0 then
-        local dx, dy = px - target.x, py - target.y
-        if math.abs(dx) >= math.abs(dy) then
-            dodge_dir = dx >= 0 and KEY_RIGHT or KEY_LEFT
-            if not can_step(px, py, dodge_dir) then
-                dodge_dir = can_step(px, py, KEY_UP) and KEY_UP or KEY_DOWN
-            end
-        else
-            dodge_dir = dy >= 0 and KEY_DOWN or KEY_UP
-            if not can_step(px, py, dodge_dir) then
-                dodge_dir = can_step(px, py, KEY_LEFT) and KEY_LEFT or KEY_RIGHT
-            end
-        end
-        -- Both full stage colossi and the required Warden use the giant
-        -- entity body (kind 1). The Warden has no colossal variant byte, but
-        -- can pin the same screen edge and needs the same full-lane check.
-        if target.kind == 1 then
-            dodge_dir = quintra_giant_body_dash_dir(px, py, target, dodge_dir)
-        end
+        dodge_dir = body_dash_dir(px, py, target)
         dodge_phase, dodge_count = 1, dodge_count + 1
         body_dash_frames, body_dash_source = 0, 255
         if DEBUG then
