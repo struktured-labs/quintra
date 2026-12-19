@@ -18,7 +18,7 @@ extern const u8 song_hexa_dragmar_gains[];
 extern const u8 song_riftwild_den_rows[];
 extern const u8 song_riftwild_den_gains[];
 
-static const music_song_t song_briar_crown = { song_briar_crown_rows, 1568, 0, 0x2B68, 63, 0x80, 0xB0, 0x40, 0x70, 0x20, 1, song_briar_crown_gains, 5, song_briar_crown_styles };
+static const music_song_t song_briar_crown = { song_briar_crown_rows, 1568, 0, 0x2B69, 63, 0x80, 0xF0, 0x00, 0x90, 0x20, 1, song_briar_crown_gains, 5, song_briar_crown_styles };
 static const music_song_t song_shadow_reaper = { song_shadow_reaper_rows, 2624, 0, 0x2FC9, 62, 0x80, 0xB0, 0x40, 0x70, 0x20, 1, song_shadow_reaper_gains, 5, 0 };
 static const music_song_t song_sun_golem = { song_sun_golem_rows, 2976, 0, 0x2CE0, 61, 0x80, 0xB0, 0x40, 0x70, 0x20, 1, song_sun_golem_gains, 5, 0 };
 static const music_song_t song_hexa_dragmar = { song_hexa_dragmar_rows, 1568, 0, 0x263C, 60, 0x80, 0xB0, 0x40, 0x70, 0x20, 1, song_hexa_dragmar_gains, 5, 0 };

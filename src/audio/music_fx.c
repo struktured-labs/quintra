@@ -482,7 +482,7 @@ static u16 song_vib_freq;
 static const i8 song_vib_lfo[12] = {
     0, 1, 2, 2, 1, 0, 0, -1, -2, -2, -1, 0
 };
-static const u8 song_lead_pace[4] = { 0, 5, 3, 2 };
+static const u8 song_lead_pace[4] = { 0, 7, 5, 3 };
 
 void music_song_expr_reset(void) BANKED {
     song_lead_gate = 0;
@@ -546,8 +546,11 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
                 duty = (u8)(music_song_style & 0xC0);
                 env = (u8)(music_song_voice[SONG_LEAD_ENV] & 0xF0);
                 if (artic) {
-                    env |= 0x02;
-                    song_lead_gate = 3;
+                    // A detached note: a quicker decay and a cut just short
+                    // of a 16th (5 frames at ~165 BPM), so it separates
+                    // without turning into a blip.
+                    env |= 0x03;
+                    song_lead_gate = 5;
                 } else {
                     env |= song_lead_pace[(music_song_style >> 2) & 0x03];
                     if (music_song_style & SONG_STYLE_VIB) {
@@ -611,7 +614,8 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
             NR32_REG = song_wave_level();
             NR33_REG = (u8)(note & 0xFF);
             NR34_REG = (u8)(0x80 | (note >> 8));
-            if (artic) song_bass_gate = 3;
+            // Style songs: a 7-frame chug (~2/3 of an 8th at ~165 BPM).
+            if (artic) song_bass_gate = music_song_styles ? 7 : 3;
         }
     }
 }

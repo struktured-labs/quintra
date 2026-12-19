@@ -29,7 +29,7 @@
 // Per-bar style byte (optional bar_style table in rows_bank; 0 = legacy flat):
 //   bits 7..6: CH2 lead duty (0x00=12.5%, 0x40=25%, 0x80=50%, 0xC0=75%)
 //   bits 5..4: CH1 counter duty (shifted << 2 for NR11)
-//   bits 3..2: CH2 sustain envelope pace (0=flat, 1=pace 5, 2=pace 3, 3=pace 2)
+//   bits 3..2: CH2 sustain envelope pace (0=flat, 1=pace 7, 2=pace 5, 3=pace 3)
 //   bit  1:    CH1 pluck mode (0=pace 2, 1=crisp pace 1)
 //   bit  0:    CH2 delayed vibrato enable on held lead notes
 #define SONG_STYLE_VIB  0x01
