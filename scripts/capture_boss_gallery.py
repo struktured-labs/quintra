@@ -110,12 +110,52 @@ def engine_bg_body_tiles(mem, reach_queue: int, room_counter: int) -> int:
     return count
 
 
+# The bar-v2 Colossi (#1637): the Kiln King (kiln.c, 8x6 at kiln_tx/ty),
+# the Frost Wyrm (frost_wyrm.c, 10x6 at wy_tx/ty) and Bogheart (bogheart.c,
+# 10x7 fixed at 9,2) draw their own bodies in BG tiles they upload to VRAM
+# bank 1, with palettes 5 (body) and 6 (glow, core, head). None of them is
+# the huge-body stamp, so neither count above saw them.
+MODULE_BODY_PALETTES = frozenset((5, 6))
+
+
+def module_bg_body_tiles(mem, boxes) -> int:
+    """Bank-1, palette 5/6 cells inside the given body boxes on the shown
+    BG map. A box comes from the live module's own symbols (module_boxes)."""
+    base = 0x9C00 if mem[0xFF40] & 0x08 else 0x9800
+    shown = visible_map_cells(mem)
+    count = 0
+    for bx, by, bw, bh in boxes:
+        if not (0 < bw <= 32 and 0 < bh <= 32):
+            continue
+        for y in range(by, by + bh):
+            for x in range(bx, bx + bw):
+                key = (x & 31, y & 31)
+                attr = mem[1, base + key[1] * 32 + key[0]]
+                if (key in shown and attr & ATTR_VRAM_BANK1
+                        and attr & 7 in MODULE_BODY_PALETTES):
+                    count += 1
+    return count
+
+
+def module_boxes(mem, syms: dict[str, int], stage: int) -> list:
+    """The body box of stage's bar-v2 Colossus while it stands, else []."""
+    if stage == 2 and mem[syms["_kiln_on"]] and not mem[syms["_kiln_dead"]]:
+        return [(mem[syms["_kiln_tx"]], mem[syms["_kiln_ty"]], 8, 6)]
+    if stage == 3 and not mem[syms["_wy_dead"]] and not mem[syms["_wy_sunk"]]:
+        return [(mem[syms["_wy_tx"]], mem[syms["_wy_ty"]], 10, 6)]
+    if stage == 4 and not mem[syms["_bog_dead"]]:
+        return [(9, 2, 10, 7)]
+    return []
+
+
 def body_tiles_in_frame(mem, tilemap: int, reach_queue: int,
-                        run_state: int) -> int:
+                        run_state: int, boxes=()) -> int:
     """Colossus body tiles the next frame shows: BG (whichever source draws
-    it, the WRAM room tilemap or the huge-body stamp) plus boss OBJ."""
+    it: the WRAM room tilemap, the huge-body stamp or a bar-v2 module's own
+    body in boxes) plus boss OBJ."""
     return (max(legacy_bg_body_tiles(mem, tilemap),
-                engine_bg_body_tiles(mem, reach_queue, mem[run_state + 1]))
+                engine_bg_body_tiles(mem, reach_queue, mem[run_state + 1]),
+                module_bg_body_tiles(mem, boxes))
             + obj_body_tiles(mem))
 
 
@@ -154,6 +194,9 @@ def main() -> None:
     serpent_tail_visible = symbol_address(args.rom, "_serpent_tail_visible")
     cinder_phase = symbol_address(args.rom, "_cinder_phase")
     cinder_timer = symbol_address(args.rom, "_cinder_timer")
+    module_syms = {name: symbol_address(args.rom, name) for name in (
+        "_kiln_on", "_kiln_dead", "_kiln_tx", "_kiln_ty", "_wy_dead",
+        "_wy_sunk", "_wy_tx", "_wy_ty", "_bog_dead")}
 
     panels: list[Image.Image] = []
     animated_panels: list[list[Image.Image]] = []
@@ -189,7 +232,7 @@ def main() -> None:
                     # A full fair fight takes far longer than a gallery loop.
                     # Cross the real half-health threshold after five sampled
                     # pack frames, then let the cartridge execute its complete
-                    # five-husk convergence and Cinder Rex metamorphosis.
+                    # five-husk convergence and the Kiln King rising from it.
                     pyboy.memory[player + 15] = 255
                     if frame == 40:
                         # Just under the latched max HP's midpoint (ai_data[6]):
@@ -205,9 +248,11 @@ def main() -> None:
                 # bank-1 tiles), or both. Count whichever is in frame (#659);
                 # the old check assumed a BG body for every stage but 2-3.
                 current_tiles = body_tiles_in_frame(
-                    pyboy.memory, tilemap, reach_queue, run_state)
+                    pyboy.memory, tilemap, reach_queue, run_state,
+                    module_boxes(pyboy.memory, module_syms, stage))
                 if stage == 2 and pyboy.memory[cinder_phase] != 2:
-                    # Select the fully formed Rex for the static panel.
+                    # Select the Kiln King, risen from the fused pack, for
+                    # the static panel.
                     current_tiles = 0
                 # The OAM read here is what the next tick draws; the screen
                 # in hand was drawn from the previous tick's OAM. Judge the
@@ -351,14 +396,15 @@ def main() -> None:
                 image = pyboy.screen.image.convert("RGB").copy()
             if stage == 2:
                 assert body_tiles, \
-                    ("stage 3 never completed its live Kilnback-to-Rex "
-                     f"metamorphosis: phase={pyboy.memory[cinder_phase]} "
+                    ("stage 3 never raised its Kiln King from the Kilnback "
+                     f"pack: phase={pyboy.memory[cinder_phase]} "
                      f"timer={pyboy.memory[cinder_timer]} "
                      f"hp={pyboy.memory[giants[0] + 14]}")
             else:
                 assert body_tiles >= 16, \
                     (f"stage {stage + 1} drew no Colossus body in frame "
-                     f"(BG 55..63 cells + boss OBJ tiles): {body_tiles}")
+                     f"(BG 55..63 cells, huge-body stamp, bar-v2 body, boss OBJ): "
+                     f"{body_tiles}")
             assert len(stage_animation) == ANIMATION_FRAMES
             assert image.size == (160, 144)
             panels.append(image)
