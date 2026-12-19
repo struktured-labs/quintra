@@ -99,7 +99,7 @@ u8 music_song_select(u8 track_id) BANKED {
         // #1557: keep the wave as loaded; the player scales it per bar.
         NR30_REG = 0x00;
         for (k = 0; k < 16; ++k)
-            song_wave_base[k] = *((volatile u8 *)(0xFF30 + k));
+            song_wave_now[k] = song_wave_base[k] = *((volatile u8 *)(0xFF30 + k));
         NR30_REG = 0x80;
         song_wave_gain = SONG_GAIN_FULL;
         music_song_begin(track_id);

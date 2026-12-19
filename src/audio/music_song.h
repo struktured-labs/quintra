@@ -87,6 +87,11 @@ enum { SONG_LEAD_DUTY, SONG_LEAD_ENV, SONG_COUNTER_DUTY, SONG_COUNTER_ENV,
 extern u8 music_song_voice[SONG_VOICE_COUNT];
 extern u8 song_wave_base[16];        // #1557: the song's wave as loaded
 extern u8 song_wave_gain;            // the gain the wave RAM holds
+extern u8 song_wave_now[16];         // #1603: the wave RAM as last written
+
+// #1603: a silent pulse/noise envelope that keeps the channel's DAC on
+// (volume 0, increase, no sweep). NRx2 = 0x00 turns the DAC off: a pop.
+#define SONG_SILENT_ENV 0x08
 
 // Start a song if this track has one (music_song.c); 0 when it has none and
 // the caller plays its form as before.

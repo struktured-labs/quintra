@@ -1,16 +1,14 @@
 {
  "slug": "void_lord",
- "passed": false,
- "failures": [
-  "take section changes the console does not follow (chroma-change cos < 0.5): {7: 0.491}"
- ],
+ "passed": true,
+ "failures": [],
  "lead": 0.9983,
  "drum_f1": 0.9966,
  "drum_class": 1.0,
  "length_ratio": 1.005,
  "loudness_r": 0.8425,
  "bass_reported": 0.7952,
- "heard_r": 0.96,
+ "heard_r": 0.9571,
  "lead_skyline_reported": 0.3897,
  "silent_lane_bytes": {
   "lead": 0,
@@ -34,27 +32,27 @@
  "sections": [
   [
    7,
-   0.491
+   0.502
   ],
   [
    11,
-   0.753
+   0.752
   ],
   [
    15,
-   0.801
+   0.813
   ],
   [
    20,
-   0.786
+   0.769
   ],
   [
    27,
-   0.788
+   0.791
   ],
   [
    31,
-   0.888
+   0.884
   ]
  ],
  "seconds": 123.17609024047852,

@@ -47,6 +47,8 @@ REST, HOLD = 0, 1
 DR_KICK_PUNCH, DR_SNARE_CRISP = 0, 4
 NR12, NR22, NR30, NR32, NR42 = 0xFF12, 0xFF17, 0xFF1A, 0xFF1C, 0xFF21
 NR21 = 0xFF16
+NR52 = 0xFF26
+SILENT = 0x08          # #1603: volume 0 with the DAC on; 0x00 turns it off (a pop)
 WAVE = (0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,       # the crystal triangle
         0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10)
 
@@ -252,8 +254,10 @@ def voices(rig: Rig) -> None:
     rig.until_row(2)
     check(m[NR22] == 0xA0 and m[NR12] == 0x70, "a hold row leaves CH2 and CH1 as they were")
     rig.until_row(3)
-    check(m[NR22] == 0x00 and m[NR12] == 0x00 and m[NR32] & 0x60 == 0,
+    check(m[NR22] == SILENT and m[NR12] == SILENT and m[NR32] & 0x60 == 0,
           f"a rest row cuts CH2, CH1 and CH3 (NR22 {m[NR22]:02X} NR12 {m[NR12]:02X} NR32 {m[NR32]:02X})")
+    check(m[NR52] & 0x03 == 0x03,
+          f"a rest keeps CH1 and CH2 on, DACs powered: no pop (NR52 0x{m[NR52]:02X})")
     check((m[NR42] >> 4) == 7, f"a soft snare plays at 5/8 volume (NR42 0x{m[NR42]:02X}, crisp is 0xC1)")
 
 
@@ -283,7 +287,8 @@ def expressive(rig: Rig) -> None:
     rig.until_row(5)
     check(m[NR22] == 0xA3, f"a staccato lead note decays at pace 3 (NR22 0x{m[NR22]:02X})")
     rig.pb.tick(6)
-    check(m[NR22] == 0x00, f"a staccato lead note is cut after 5 frames (NR22 0x{m[NR22]:02X})")
+    check(m[NR22] == SILENT and m[NR52] & 0x02,
+          f"a staccato lead note is cut after 5 frames, DAC on (NR22 0x{m[NR22]:02X} NR52 0x{m[NR52]:02X})")
     # The same rows without a style table keep the legacy voices.
     rig.play(rows * 2, q8=0x0C00, voice=(0x40, 0xA0, 0x40, 0x70, 0x20))
     rig.until_row(1)
@@ -326,8 +331,8 @@ def dynamics(rig: Rig) -> None:
     check((m[NR12] >> 4) == 1,
           f"gain 1 keeps the counter (volume 7) at 1, not silent (#1557: NR12 0x{m[NR12]:02X})")
     rig.until_row(49)
-    check(m[NR22] == 0x00 and m[NR12] == 0x00 and m[NR32] & 0x60 == 0,
-          f"gain 0 is silent (NR22 {m[NR22]:02X} NR32 {m[NR32]:02X})")
+    check(m[NR22] == SILENT and m[NR12] == SILENT and m[NR32] & 0x60 == 0 and m[NR52] & 0x03 == 0x03,
+          f"gain 0 is silent, DACs on (NR22 {m[NR22]:02X} NR12 {m[NR12]:02X} NR32 {m[NR32]:02X} NR52 {m[NR52]:02X})")
     # Back to full: the wave comes back exactly.
     rig.play(bar * 4, q8=0x0300, voice=(0x80, 0xA0, 0x40, 0x70, 0x20), gains=[6, 15, 15, 15])
     rig.until_row(17)

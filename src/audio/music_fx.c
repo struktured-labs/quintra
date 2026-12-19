@@ -49,7 +49,7 @@ static void ch1_note(u8 code, u8 envelope) {
 void music_fx_lead_ch1(u8 code) BANKED {
     if (code == T_HOLD) return;              // the tie keeps CH1 sounding
     if (code < T_C5 || code >= T_COUNT) {    // a rest cuts it
-        NR12_REG = 0x00;
+        NR12_REG = 0x08;                     // volume 0, DAC kept on (no pop)
         NR14_REG = 0x80;
         return;
     }
@@ -216,6 +216,7 @@ static u8 drum_piece;
 static u8 drum_step;
 
 static u8 song_env(u8 env);
+void song_wave_write(void);
 
 static void drum_run(void) {
     const u8 *p = &drum_program[drum_piece & 0x7F][drum_step];
@@ -426,7 +427,22 @@ static u16 song_freq(u8 semis) {
 static u8 song_env(u8 env) {
     u8 vol = (u8)(((u16)(u8)((env >> 4) * music_song_gain) * 17u + 128u) >> 8);
     if (!vol && music_song_gain && (env >> 4)) vol = 1;
-    return vol ? (u8)((vol << 4) | (env & 0x0F)) : 0;
+    return vol ? (u8)((vol << 4) | (env & 0x0F)) : SONG_SILENT_ENV;
+}
+
+// #1603: a pulse rest or cut retriggers at volume 0 with the DAC kept on.
+// NRx2 = 0x00 turns the channel's DAC off, a full-scale step to the analog
+// midpoint and back at the next note: a pop on every rest (Carmelo heard
+// 300-440 a track). 0x08 alone would not do: without a trigger the channel
+// keeps its current volume. CH4 has always muted this way.
+static void song_ch2_mute(void) {
+    NR22_REG = SONG_SILENT_ENV;
+    NR24_REG = 0x80;
+}
+
+static void song_ch1_mute(void) {
+    NR12_REG = SONG_SILENT_ENV;
+    NR14_REG = 0x80;
 }
 
 // #1557: the wave channel's output level has 4 steps, too coarse for a
@@ -437,6 +453,11 @@ static u8 song_env(u8 env) {
 // bass trigger in a bar whose gain differs, with the channel stopped first.
 u8 song_wave_base[16];
 u8 song_wave_gain;
+// #1603: the wave RAM as last written. Stopping CH3 to write it turns its
+// DAC off for ~0.7 ms (a click), which real CGB needs: wave RAM written
+// while the channel plays lands on whatever byte it is reading. So the
+// write happens only when the scaled bytes differ from these.
+u8 song_wave_now[16];
 
 // The rewrite runs on most bar starts (calibrated gains move bar to bar),
 // so it multiplies nothing: a 16-entry nibble map for this gain, built by
@@ -456,13 +477,33 @@ static void song_wave_scale(void) {
         map[(u8)(8 - i)] = (u8)(8 - v);
         if (i < 8) map[(u8)(8 + i)] = (u8)(8 + v);
     }
-    NR30_REG = 0x00;
+    song_wave_gain = music_song_gain;
+    v = 0;
     for (i = 0; i < 16; ++i) {
         b = song_wave_base[i];
-        *((volatile u8 *)(0xFF30 + i)) = (u8)((map[b >> 4] << 4) | map[b & 0x0F]);
+        b = (u8)((map[b >> 4] << 4) | map[b & 0x0F]);
+        if (b != song_wave_now[i]) {
+            song_wave_now[i] = b;
+            v = 1;
+        }
     }
+    if (!v) return;                 // same samples: leave CH3 running
+    song_wave_write();
+}
+
+// The one place song mode stops CH3 (DAC off) mid-song: a real change of
+// samples (#1603 counts these).
+// The samples are scaled before the DAC goes off, and the copy is unrolled
+// (16 absolute loads and stores, ~450 cycles), so the window is ~0.1 ms
+// where it was ~0.7 ms with the scaling inside it.
+#define WAVE_PUT(k) (*((volatile u8 *)(0xFF30 + (k))) = song_wave_now[(k)])
+void song_wave_write(void) {
+    NR30_REG = 0x00;
+    WAVE_PUT(0);  WAVE_PUT(1);  WAVE_PUT(2);  WAVE_PUT(3);
+    WAVE_PUT(4);  WAVE_PUT(5);  WAVE_PUT(6);  WAVE_PUT(7);
+    WAVE_PUT(8);  WAVE_PUT(9);  WAVE_PUT(10); WAVE_PUT(11);
+    WAVE_PUT(12); WAVE_PUT(13); WAVE_PUT(14); WAVE_PUT(15);
     NR30_REG = 0x80;
-    song_wave_gain = music_song_gain;
 }
 
 // The wave level: the song's own, or off at gain 0.
@@ -497,7 +538,7 @@ void music_song_expr_frame(void) BANKED {
     u16 f;
     if (song_lead_gate) {
         if (--song_lead_gate == 0) {
-            NR22_REG = 0x00;
+            song_ch2_mute();
             song_vib_active = 0;
         }
     }
@@ -539,7 +580,7 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
         song_lead_gate = 0;
         song_vib_active = 0;
         if (code == SONG_REST || (u8)(code + 22) < SONG_PULSE_FLOOR) {
-            NR22_REG = 0x00;
+            song_ch2_mute();
         } else {
             note = song_freq((u8)(code + 22 - SONG_PULSE_FLOOR));
             if (music_song_styles) {
@@ -578,7 +619,7 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
     artic = (u8)(counter & SONG_ARTIC);
     if (code != SONG_HOLD && sfx_music_ch1_clear()) {
         if (code == SONG_REST || (u8)(code + 22) < SONG_PULSE_FLOOR) {
-            NR12_REG = 0x00;
+            song_ch1_mute();
         } else {
             note = song_freq((u8)(code + 22 - SONG_PULSE_FLOOR));
             if (music_song_styles) {
