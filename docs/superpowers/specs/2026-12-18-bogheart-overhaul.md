@@ -367,7 +367,7 @@ shared systems, so its doom looks and kills like the other Colossi's.
   (stage-5 arena A/B, 8 seeds a hero). They carry the puzzle-spawn tag,
   so a kill leaves a coin at most, never a heart.
   - **Deviation from #1639:** the leech keeps its own status, a curse
-    (healing blocked), not the issue's slow. It also keeps its own palette
+    (QSTATUS_CURSE), not the issue's slow. It also keeps its own red palette
     and frames.
 - **Pilot:** the generic doom shelter (#1621) answers Swallow. The bog-water
   floor read joins the per-fight list once #1627 lands.
