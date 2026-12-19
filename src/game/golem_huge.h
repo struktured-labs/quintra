@@ -66,7 +66,7 @@
 // #1445: the huge bosses with a BG body: Golem, Hydra, Harkstone (skin 0,
 // harkstone.h) and the Frost Wyrm (skin 3, frost_wyrm.h, #1505). Only ever
 // tested on the large boss's own skin.
-#define HUGE_BG_SKIN(s) ((s) == 6 || (s) == 7 || (s) == 0 || (s) == 3)
+#define HUGE_BG_SKIN(s) ((s) == 6 || (s) == 7 || (s) == 0 || (s) == 3 || (s) == 4)
 // gh_statue is tested first: it is one byte compare on the hero's step path,
 // which test_arena_frame_time pins in every other arena.
 #define GOLEM_STATUE_STANDS() (gh_statue == GH_STATUE_UP \

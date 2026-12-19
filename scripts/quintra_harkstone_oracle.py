@@ -57,6 +57,15 @@ WELLS = [(2, 5), (11, 3), (21, 8)]       # harkstone.c well_tx/ty (body top-left
 
 
 BAIT = [False]
+# The audit judges Harkstone's attacks, not the hero's kit: it holds the Will
+# level at 0 so no plan casts a MAX. Wolfkin's d-pad + A at full Will is the
+# Sword Dive, which flies him 104 px out and back with no steering (~130
+# frames in this lagging fight). A 40-frame look launched one that landed in
+# the next well's footprint, and every plan after it was crushed: a false
+# "unavoidable" hit that a 1-frame timing shift moved in or out (#1607).
+# Route runs (run_route) keep the MAX: they time the whole kit.
+NO_MAX = [True]
+WILL_LEVEL = 48                          # player_state_t offset (player.h)
 ROUTE = [None]                           # rhythm | hush | refraction
 NO_PYLONS = [False]                      # pure Rhythm/Hush: pylons held down
 PYLONS = [(8, 12), (13, 11), (18, 5)]    # harkstone.c pylon_tx/ty (2x2)
@@ -201,6 +210,10 @@ class Oracle:
             self.pb.button_release(b)
         self.held = set()
 
+    def no_max(self):
+        if NO_MAX[0]:
+            self.m[PL + WILL_LEVEL] = 0
+
     def pylons_down(self):
         if NO_PYLONS[0]:
             for k in range(3):
@@ -219,6 +232,7 @@ class Oracle:
             self.m[self.SRC] = 0
             self.press(seq_fn(i))
             self.pylons_down()
+            self.no_max()
             self.pb.tick(1, False, False)
             self.sims += 1
             if self.hp() < hp0:
@@ -303,6 +317,7 @@ def run_act(o, act, landings, log, blind=False):
         hp0 = o.hp()
         m[o.SRC] = 0
         o.press(plan(off))
+        o.no_max()
         o.pb.tick(1, False, False)
         off += 1
         frames += 1
@@ -327,6 +342,7 @@ def run_route(o, cap, log):
     """A whole campaign fight to the kill on one route; hits are refilled
     (and counted), so the run measures whether the route finishes."""
     m, boss = o.m, o.boss
+    NO_MAX[0] = False
     DEAD = addr("_hk_dead")
     frames, hits, chunks = 0, [], 0
     plan, off, safe = None, 0, True
