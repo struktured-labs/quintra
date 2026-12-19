@@ -18,7 +18,7 @@
 // A head's pool: core damage it soaks before it withers early (Easy half).
 #define HY_HEAD_HP 64
 // Normal: HP the core regains at each act (the length knob, #1444).
-#define HY_PHASE_HP 0
+#define HY_PHASE_HP 128
 // Bloodtide: HY_DOOM_AFTER ticks into Acts II-IV with no head striking,
 // never within HY_DOOM_GAP (20 s) of the last.
 #define HY_DOOM_AFTER 360u

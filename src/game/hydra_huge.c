@@ -315,8 +315,16 @@ static u8 coil_box(i16 x0, i16 y0, i16 x1, i16 y1) {
     return 0;
 }
 
+// #1584: an idle head's scales are closed: a shot on it is refused like a
+// coil catch (spark, no damage). A head is open while it aims, strikes and
+// draws back, and every living head rears open through a Bloodtide (its
+// omen, where withering one opens a second island, and its recover).
+static u8 head_open(const u8 *h) {
+    return h[HH_HS] != HH_IDLE || hy_doom;
+}
+
 static u8 head_hit(const entity_t *shot) {
-    u8 i;
+    u8 i, shut = 0;
     const u8 *h;
     i16 sx = shot->x, sy = shot->y;
     u8 sw = (u8)(shot->hitbox >> 4), sh = (u8)(shot->hitbox & 15);
@@ -326,18 +334,20 @@ static u8 head_hit(const entity_t *shot) {
         // A generous 24x24 box round the 16x16 head, which sways.
         if (sx + sw > (i16)h[HH_HX] - 4 && sx < (i16)h[HH_HX] + 20
             && sy + sh > (i16)h[HH_HY] - 4 && sy < (i16)h[HH_HY] + 20) {
+            if (!head_open(h)) { shut = 1; continue; }
             hy_hit_head = i;        // #1584: the damage spends this head's pool
             return 1;
         }
     }
-    return 0;
+    return shut ? HH_SHOT_COIL : 0;
 }
 
 // A living head first, then the coil: a shot into the coil is armour that
 // combat.c spends through hydra_huge_coil_hit (#1352); it used to fly on
 // through the body unseen.
 u8 hydra_huge_shot(const entity_t *shot) BANKED {
-    if (head_hit(shot)) return 1;
+    u8 r = head_hit(shot);
+    if (r) return r;
     return coil_box(shot->x, shot->y, shot->x + (shot->hitbox >> 4),
                     shot->y + (shot->hitbox & 15)) ? HH_SHOT_COIL : 0;
 }

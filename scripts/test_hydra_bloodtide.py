@@ -173,6 +173,38 @@ def calm(pb, x, y, w, h):
                for r in range(h) for c in range(w))
 
 
+def wake(pb, i):
+    """An idle head's scales are shut (#1584): send head i at the hero now,
+    so it opens (aim, strike, draw back)."""
+    if pb.memory[SCRATCH + i * 4 + 2] == 0 and pb.memory[SCRATCH + i * 4 + 3] > 1:
+        pb.memory[SCRATCH + i * 4 + 3] = 1
+
+
+def fire_at(pb, i, frames, until=None):
+    """Stand under head i and fire up; wake it whenever it idles."""
+    for t in range(frames):
+        h = SCRATCH + i * 4
+        pb.memory[IFRAMES] = 255
+        pb.memory[HP] = max(pb.memory[HP], 8)
+        clear_hostile_shots(pb)
+        put16(pb, PL + 9, pb.memory[h])
+        put16(pb, PL + 11, pb.memory[h + 1] + 40)
+        hold_others(pb, i)
+        wake(pb, i)
+        if t % 2 == 0:
+            pb.button_press("up")
+            pb.button_press("a")
+        else:
+            pb.button_release("a")
+            pb.button_release("up")
+        pb.tick()
+        if until and until(pb):
+            break
+    pb.button_release("a")
+    pb.button_release("up")
+    return t
+
+
 def hold_others(pb, i):
     """Keep the other idle heads idle (an aiming head comes over the hero
     and takes the shots meant for head i; test_huge_hydra.hold_heads)."""
@@ -181,36 +213,14 @@ def hold_others(pb, i):
             pb.memory[SCRATCH + k * 4 + 3] = 200
 
 
-def wither_by_pool(pb, i, aim_hold=None):
+def wither_by_pool(pb, i):
     """Spend head i's pool through the real shot path: pool 1, then fire at
     the head from below until it falls."""
     pb.memory[HEAD_HP + i] = 1
-    for t in range(600):
-        h = SCRATCH + i * 4
-        hx, hy = pb.memory[h], pb.memory[h + 1]
-        pb.memory[IFRAMES] = 255
-        pb.memory[HP] = max(pb.memory[HP], 8)
-        clear_hostile_shots(pb)
-        put16(pb, PL + 9, hx)
-        put16(pb, PL + 11, hy + 40)
-        hold_others(pb, i)
-        if aim_hold:
-            aim_hold(pb)
-        if t % 2 == 0:
-            pb.button_press("up")
-            pb.button_press("a")
-        else:
-            pb.button_release("a")
-            pb.button_release("up")
-        pb.tick()
-        if heads(pb)[i] == DEAD:
-            pb.button_release("a")
-            pb.button_release("up")
-            return t
-    pb.button_release("a")
-    pb.button_release("up")
-    raise AssertionError(f"head {i} never withered (pool {pb.memory[HEAD_HP + i]}, "
-                         f"heads {heads(pb)})")
+    t = fire_at(pb, i, 600, until=lambda pb: heads(pb)[i] == DEAD)
+    assert heads(pb)[i] == DEAD, (f"head {i} never withered (pool "
+                                  f"{pb.memory[HEAD_HP + i]}, heads {heads(pb)})")
+    return t
 
 
 def scenario_pools():
@@ -221,19 +231,15 @@ def scenario_pools():
             safe_hold(pb)
             pb.tick()
         assert heads(pb).count(DEAD) == 0
-        hp0 = pb.memory[boss + 14]
-        wither_by_pool(pb, 0)
-        assert pb.memory[boss + 14] < hp0, "the head's damage never reached the core"
-        assert pb.memory[BOSS_ACT] == 0, "the test crossed an act"
-        wither_by_pool(pb, 2)
-        # The middle head is the last: its pool stops at 1 and it lives.
-        pb.memory[HEAD_HP + 1] = 1
-        hp1 = pb.memory[boss + 14]
-        for t in range(240):
-            h = SCRATCH + 4
+        # The scales: shots on an idle head are refused.
+        hp_idle = pb.memory[boss + 14]
+        for t in range(120):
             safe_hold(pb)
-            put16(pb, PL + 9, pb.memory[h])
-            put16(pb, PL + 11, pb.memory[h + 1] + 40)
+            for k in range(3):
+                if pb.memory[SCRATCH + k * 4 + 2] == 0:
+                    pb.memory[SCRATCH + k * 4 + 3] = 200
+            put16(pb, PL + 9, pb.memory[SCRATCH + 4])
+            put16(pb, PL + 11, pb.memory[SCRATCH + 5] + 40)
             if t % 2 == 0:
                 pb.button_press("up")
                 pb.button_press("a")
@@ -243,6 +249,17 @@ def scenario_pools():
             pb.tick()
         pb.button_release("a")
         pb.button_release("up")
+        assert heads(pb)[1] == 0, f"the held head left its rest: {heads(pb)}"
+        assert pb.memory[boss + 14] == hp_idle, "a shot on an idle (shut) head hurt"
+        hp0 = pb.memory[boss + 14]
+        wither_by_pool(pb, 0)
+        assert pb.memory[boss + 14] < hp0, "the head's damage never reached the core"
+        assert pb.memory[BOSS_ACT] == 0, "the test crossed an act"
+        wither_by_pool(pb, 2)
+        # The middle head is the last: its pool stops at 1 and it lives.
+        pb.memory[HEAD_HP + 1] = 1
+        hp1 = pb.memory[boss + 14]
+        fire_at(pb, 1, 240)
         assert pb.memory[boss + 14] < hp1, "shots at the last head stopped hurting"
         assert heads(pb)[1] != DEAD, "the last head withered"
         assert pb.memory[HEAD_HP + 1] >= 1, "the last head's pool ran out"

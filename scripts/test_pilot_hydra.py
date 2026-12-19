@@ -14,7 +14,8 @@ hazard; observation_grid walls the coil and the row under it. For each
 hero's Normal stage-8 boss state:
 
   1. observe() reports the living heads and a target among them.
-  2. The pilot kills the Hydra within PLAY_FRAMES (measured 631-1,229).
+  2. The pilot kills the Hydra, or takes MIN_DEALT off its core, within
+     PLAY_FRAMES (#1584: 255 HP behind shut scales; 67 was the old fight).
   3. No HP is lost while the hero's sprite is on the coil's art.
 
     uv run --with pyboy python scripts/test_pilot_hydra.py
@@ -42,6 +43,10 @@ PLAY_FRAMES = 2400
 # offsets and must kill in at least MIN_KILLS; no phase may lose HP to the coil.
 PHASES = (0, 1, 2)
 MIN_KILLS = 2
+# #1584: the bar-v2 Hydra has 255 HP behind shut scales (an idle head
+# refuses shots), a fight of minutes. A phase passes when the pilot kills or
+# takes the old fight's whole 67 HP off the core within PLAY_FRAMES.
+MIN_DEALT = 67
 CELLS = coil_cells()
 FAILS: list[str] = []
 
@@ -86,10 +91,10 @@ def contact_hook(env: QuintraPyBoyEnv) -> list[bool]:
     return seen
 
 
-def play(state: Path, phase: int) -> tuple[dict | None, int | None, int, int]:
+def play(state: Path, phase: int) -> tuple[dict | None, int | None, int, int, int]:
     """One fight from `phase` frames after the state: (first obs, kill frame
     or None, HP left, HP lost on the coil: lost on a frame the hero was on
-    the coil when the cart tested contact)."""
+    the coil when the cart tested contact, core HP dealt)."""
     env = QuintraPyBoyEnv(ROM)
     try:
         env.load_state(state)
@@ -98,8 +103,9 @@ def play(state: Path, phase: int) -> tuple[dict | None, int | None, int, int]:
             env.pb.tick()
         obs = first = env.observe()
         if the_hydra(obs) is None:
-            return None, None, obs["hp"], 0
+            return None, None, obs["hp"], 0, 0
         hp, coil_hp, killed = obs["hp"], 0, None
+        core_start = core_last = the_hydra(obs)["hp"]
         for frame in range(PLAY_FRAMES):
             env._set_action(controller_action(obs, frame))
             touched[0] = False
@@ -108,10 +114,13 @@ def play(state: Path, phase: int) -> tuple[dict | None, int | None, int, int]:
             if obs["hp"] < hp and touched[0]:
                 coil_hp += hp - obs["hp"]
             hp = obs["hp"]
+            if the_hydra(obs) is not None:
+                core_last = the_hydra(obs)["hp"]
             if hp == 0 or the_hydra(obs) is None:
                 killed = frame if hp else None
                 break
-        return first, killed, hp, coil_hp
+        dealt = core_start if killed is not None else core_start - core_last
+        return first, killed, hp, coil_hp, dealt
     finally:
         env.close()
 
@@ -132,13 +141,13 @@ def fight(hero: str) -> None:
     target = hydra.get("hydra_target")
     check(len(heads) == 3 and target in [(h["x"], h["y"]) for h in heads],
           f"observe() reports 3 heads and targets one ({target})")
-    story = [(p, k, hp) for p, (_, k, hp, _) in zip(PHASES, runs)]
-    kills = sum(k is not None for _, k, _ in story)
+    story = [(p, k, hp, d) for p, (_, k, hp, _, d) in zip(PHASES, runs)]
+    kills = sum(k is not None or d >= MIN_DEALT for _, k, _, d in story)
     check(kills >= MIN_KILLS,
-          f"the pilot kills the Hydra within {PLAY_FRAMES} frames from "
-          f"{kills} of {len(PHASES)} start phases, want {MIN_KILLS} "
-          f"(phase, frame, HP left: {story})")
-    coil = [c for *_, c in runs]
+          f"the pilot kills the Hydra or deals {MIN_DEALT} within {PLAY_FRAMES} "
+          f"frames from {kills} of {len(PHASES)} start phases, want {MIN_KILLS} "
+          f"(phase, kill frame, HP left, core HP dealt: {story})")
+    coil = [r[3] for r in runs]
     check(not any(coil), f"no HP lost on the coil ({coil})")
 
 

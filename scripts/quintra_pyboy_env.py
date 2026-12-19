@@ -709,6 +709,7 @@ class QuintraPyBoyEnv:
     # head. The heads are on screen, and a striking head opens its jaws.
     HYDRA_SKIN = 7
     HYDRA_DEAD = 5
+    HYDRA_IDLE = 0
     HYDRA_AIM = 1
     HYDRA_STRIKING = (2, 3)        # HH_LUNGE, HH_BITE
 
@@ -752,8 +753,11 @@ class QuintraPyBoyEnv:
             hx, hy, state, timer = (mem[base + i * 4 + k] for k in range(4))
             if state == self.HYDRA_DEAD:
                 continue
+            # #1584: an idle head's scales are shut (open again in a
+            # Bloodtide's recover, which the pilot does not read).
             heads.append({"x": hx, "y": hy,
-                          "striking": state in self.HYDRA_STRIKING})
+                          "striking": state in self.HYDRA_STRIKING,
+                          "open": state != self.HYDRA_IDLE})
             # hydra_huge_contact, in hero-centre space: a head at (hx, hy)
             # touches a centre in hx-3..hx+18, hy+1..hy+16. The tell (the
             # last HH_TELL aim frames, the head still over the hero) marks the
@@ -773,7 +777,9 @@ class QuintraPyBoyEnv:
         core["hydra_heads"] = heads
         if heads:
             px, py = self._u16(mem, player + 9), self._u16(mem, player + 11)
-            near = min(heads, key=lambda h: abs(h["x"] - px) + abs(h["y"] - py))
+            # An open head first: a shot on a shut one is refused.
+            near = min(heads, key=lambda h: (not h["open"],
+                                             abs(h["x"] - px) + abs(h["y"] - py)))
             core["hydra_target"] = (near["x"], near["y"])
 
     BRIAR_SKIN = 1

@@ -216,14 +216,15 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     // #1575: Bogheart (bogheart.c) beats on its own clock: no root cast,
     // no area strike, no summons.
     // #1584: the Blood Hydra's bar v2 (hydra_bar.c) runs every tick, the
-    // stagger included; its Bloodtide omen holds the coil. It keeps the
-    // shared area strike.
+    // stagger included; its Bloodtide holds the coil. Its blood pools and
+    // vents replace the shared area strike, whose burst spawned on the hero
+    // (most of the arena's shot hits, all of them at age 0).
     else if (e->ai_data[2] == HYDRA_SKIN) {
-        // The stagger keeps counting down while the doom holds the coil.
-        if (hydra_bar_tick(e)) {
-            if (e->x_pad) e->x_pad--;
-            return 1;
-        }
+        u8 held = hydra_bar_tick(e);
+        if (e->x_pad) { e->x_pad--; return 1; }
+        if (held) return 1;
+        boss_phase_clock = ++e->y_frac;
+        return 0;
     }
     else if (e->ai_data[2] == BOG_SKIN && BOG_LIVE()) {
         bog_tick(e, e->x_pad);

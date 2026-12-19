@@ -24,7 +24,7 @@ from pathlib import Path
 
 from test_boss_identity import PL, addr, enter_boss, put16
 from test_huge_golem import clear_hostile_shots, ent16
-from test_huge_hydra import BMAP, COIL, HH_H, HH_W, HH_X0, HH_Y0, head, hold_heads, states
+from test_huge_hydra import BMAP, COIL, HH_H, HH_W, HH_X0, HH_Y0, SCRATCH, head, hold_heads, states
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAYER_HP = PL + 2
@@ -144,11 +144,12 @@ def parked(pb, x, y, frames=150):
     return hits
 
 
-def sparks_at(pb, x, y, frames=120):
+def sparks_at(pb, x, y, frames=120, follow=None):
     """Fire (tap A) from a safe spot and move every live player shot to
     (x, y) before each frame, as test_huge_hydra plants its shots (Wolfkin's
     blade follows the hero, so it is re-planted every frame). Returns
-    (impact sparks spawned, shots planted)."""
+    (impact sparks spawned, shots planted). `follow` returns (x, y) each
+    frame instead, for a moving target."""
     pin(pb, 24, 120)
     sparks, planted = [0], 0
     pb.hook_register(0, FX_SPAWN & 0xFFFF,
@@ -160,6 +161,8 @@ def sparks_at(pb, x, y, frames=120):
             pb.button_press("a")
         else:
             pb.button_release("a")
+        if follow:
+            x, y = follow(pb)
         for k in player_shots(pb):
             e = EN + k * 28
             put16(pb, e + 3, x)
@@ -210,10 +213,14 @@ def main():
         f"the floor beside the coil sparked as much ({floor}) as the coil {coil_sparks}")
 
     # 4. Right after the coil volleys, shots on the middle head still hurt.
+    # An idle head's scales are shut (#1584), so it is sent into its aim
+    # (open) and the shots follow it as it drifts.
     settle(pb)
     hp_h = pb.memory[boss + 14]
-    mid = head(pb, 1)
-    sparks_at(pb, mid[0] + 4, mid[1] + 4, frames=60)
+    pb.memory[SCRATCH + 4 + 2] = 1          # HH_AIM
+    pb.memory[SCRATCH + 4 + 3] = 200
+    sparks_at(pb, 0, 0, frames=60,
+              follow=lambda pb: (head(pb, 1)[0] + 4, head(pb, 1)[1] + 4))
     assert pb.memory[boss + 14] < hp_h, (
         f"shots on the middle head did no damage after the coil volleys ({hp_h})")
 

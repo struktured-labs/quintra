@@ -76,6 +76,16 @@ def main():
     home = (ent16(pb, boss, 3), ent16(pb, boss, 7))
     seen, line_max, tells, prev_tell = set(), 0, 0, 0
     prev_x, jump = [head(pb, i)[0] for i in range(3)], (0, 0, 0)
+    # Sample the heads at each hydra_huge_tick entry, one logic tick apart.
+    # Read between PyBoy frames, a tick that overran the frame (a lag frame)
+    # shows two ticks of motion at once (#1584: the slower volleys moved
+    # that phase into this window; main lags more, 176 vs 110 frames in
+    # 1500, and passed only on the phase).
+    tick_at = addr("_hydra_huge_tick")
+    samples = []
+    pb.hook_register(tick_at >> 16, tick_at & 0xFFFF,
+                     lambda log: log.append([head(pb, i)[:3] for i in range(3)]),
+                     samples)
     for f in range(500):
         hold_safe(pb)
         pb.tick()
@@ -88,16 +98,19 @@ def main():
         # A head glides home: no frame moves it more than 4 px across
         # (#1330: idle used to snap a head still out to the side; 4 is the
         # idle sway picking up its phase, root-7..root from rest root-4).
-        for i in range(3):
-            x = head(pb, i)[0]
-            if st[i] != DEAD and abs(x - prev_x[i]) > jump[0]:
-                jump = (abs(x - prev_x[i]), i, f)
-            prev_x[i] = x
+        for heads_now in samples:
+            for i in range(3):
+                x = heads_now[i][0]
+                if heads_now[i][2] != DEAD and abs(x - prev_x[i]) > jump[0]:
+                    jump = (abs(x - prev_x[i]), i, f)
+                prev_x[i] = x
+        samples.clear()
         active = [s for s in st if s not in (IDLE, DEAD)]
         assert len(active) <= 1, f"two heads striking at once: {st}"
         line_max = max(line_max, oam_line_max(pb))
         if f == 250:
             pb.screen.image.save(SHOTS / "huge-hydra-fight.png")
+    pb.hook_deregister(tick_at >> 16, tick_at & 0xFFFF)
     assert {AIM, LUNGE, BITE, BACK}.issubset(seen), seen
     # The volley tell re-arms only once the draw has counted the last down.
     assert tells >= 2, f"the volley tell armed {tells} time(s) in 500 frames"
@@ -189,6 +202,9 @@ def main():
         hold_safe(pb)
         clear_hostile_shots(pb)
         put16(pb, PL + 9, head(pb, 1)[0])
+        # An idle head's scales are shut (#1584): send it at the hero.
+        if head(pb, 1)[2] == IDLE and head(pb, 1)[3] > 1:
+            pb.memory[SCRATCH + 4 + 3] = 1
         pb.button_press("a")
         pb.tick()
         pb.button_release("a")
