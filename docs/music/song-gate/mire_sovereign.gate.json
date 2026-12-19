@@ -1,0 +1,64 @@
+{
+ "slug": "mire_sovereign",
+ "passed": true,
+ "failures": [],
+ "lead": 1.0,
+ "drum_f1": 0.9967,
+ "drum_class": 1.0,
+ "length_ratio": 1.0057,
+ "loudness_r": 0.7815,
+ "bass_reported": 0.7732,
+ "heard_r": 0.9388,
+ "lead_skyline_reported": 0.4334,
+ "silent_lane_bytes": {
+  "lead": 0,
+  "drum": 0
+ },
+ "late_frame_onsets": {
+  "lead": 16,
+  "drum": 0
+ },
+ "lead_merged": 1129,
+ "chord_window": 0.05,
+ "bars": [
+  85,
+  85
+ ],
+ "apex": [
+  68,
+  76,
+  1.0
+ ],
+ "sections": [
+  [
+   10,
+   0.707
+  ],
+  [
+   14,
+   0.625
+  ],
+  [
+   33,
+   0.769
+  ],
+  [
+   38,
+   0.857
+  ],
+  [
+   52,
+   0.658
+  ],
+  [
+   56,
+   0.715
+  ],
+  [
+   62,
+   0.811
+  ]
+ ],
+ "seconds": 136.9720802307129,
+ "take_seconds": 136.1986507554466
+}
