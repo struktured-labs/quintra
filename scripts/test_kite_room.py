@@ -557,6 +557,9 @@ def main():
         if not r.m(LOCKED):
             break
         r.tick()
+    # kite_tick clears the lock flag, then repaints the block live across a
+    # vblank, so a frame can end between the two: let the write finish.
+    r.tick(4)
     assert r.m(LOCKED) == 0 and block(r, *LOCK) == FLOOR, (
         f"the lock held ({r.m(BREATHS)} breaths in {frames} frames)")
     assert frames >= BREATH - 2, f"the lock broke early ({frames} frames)"

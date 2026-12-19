@@ -14,12 +14,15 @@
 #include "game/run_state.h"
 #include "game/status.h"
 #include "game/tide_room.h"
+#include "game/waygear.h"
 #include "render/tiles.h"
 #include "content.h"
 
 extern u8 new_monsters_in_room;
 
 #define T (TIDE_S)
+// The last stand of a swimmer off the water (WRAM; see swim_step).
+static i16 tide_safe_x, tide_safe_y;
 #define PUSH_HOLD   10          // frames of contact before a shove (room.c)
 #define DRIFT_EVERY 20          // frames per current step
 #define WHEEL_EVERY 60          // a held wheel turns again after this
@@ -443,6 +446,23 @@ static void spout_step(void) {
     sfx_play(SFX_FIRE);
 }
 
+// ---- swimmers ----
+
+// A Picsean or a Tide Raft owner may walk on water everywhere else. Here
+// the water turns them back to their last dry stand, as it does everyone,
+// so the rafts and the crate logistics stay the puzzle.
+static void swim_step(void) {
+    u8 t = room_tile_at_px(player.x + 8, player.y + 12);
+    if (t != BGT_WILD_WATER || !WAYGEAR_TILE_PASSABLE(BGT_WILD_WATER)) {
+        tide_safe_x = player.x;
+        tide_safe_y = player.y;
+        return;
+    }
+    player.x = tide_safe_x;
+    player.y = tide_safe_y;
+    if (!T->cool) refuse();
+}
+
 // ---- state ----
 
 static void restore(void) {
@@ -537,6 +557,8 @@ u8 tide_prepare(void) BANKED {
     T->fire_n = 0;
     rime_charge = 0;
     room_freeze_beats = 0;
+    tide_safe_x = player.x;
+    tide_safe_y = player.y;
     rime_live = 8;
     new_monsters_in_room = 1;
     return 1;
@@ -550,6 +572,8 @@ void tide_reset(void) BANKED {
     if (player.iframes < 45) player.iframes = 45;
     T->on_r = T->on_l = 0;
     T->inside = 0;
+    tide_safe_x = player.x;
+    tide_safe_y = player.y;
     T->resets++;
     sfx_play(SFX_PORTAL);
     room_shake(1, 10);
@@ -591,6 +615,7 @@ void tide_tick(void) BANKED {
     rime_jagger_hazards(in_lane);
 
     if (!inside) return;
+    swim_step();
     spout_step();
 
     // Wheels: a step turns one, a held wheel turns again every second, and
