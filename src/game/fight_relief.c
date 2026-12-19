@@ -47,6 +47,20 @@ void fight_stop_thaw(void) BANKED {
 // deaths; Wolfkin's frontal guard wins it at any share. A share over 100
 // is an extra cost, carried like the cut. Easy and Boss Rush keep 68.
 #define EASY_SUN_GOLEM_PCT 68
+// #1642: Boss Rush fight 1 (stage-1 Harkstone) takes its own share. At the
+// campaign's 17 (#1445) a 1-damage Harkstone hit is soaked to 0 five times
+// in six, yet still flashes, sounds and grants i-frames: a playtester took
+// "tons of damage" and lost half a heart. The campaign fight keeps 17.
+// Swept with HK_BREATH_EVERY_RUSH (balance_rush.py fight 1, average tier,
+// 5 heroes x 8 seeds, --seed-base 1): at 25 with the stone open one
+// landing in 3, 31 clears / 6 deaths / 3 timeouts and 3.3 HP lost a
+// minute; main's 17 at one in 7 gave 7 / 3 / 30 and 2.2. 33 gave 11
+// deaths, 50 gave 27, 100 37. On fresh seeds (--seed-base 101) 25 cost
+// more: 28 / 11 / 1 and 3.4 (17 at one in 7: 10 / 2 / 28 and 2.1), so
+// fight 1 of a one-life rush now loses about one average run in four.
+#ifndef RUSH_HARKSTONE_PCT
+#define RUSH_HARKSTONE_PCT 25
+#endif
 #define COLOSSUS_HIT_STAGES 9
 #define PICSEAN_FROST_PCT 60
 #define VESPINE_KEEP_PCT 80
@@ -133,6 +147,8 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     v = colossus_hit_pct[stage];
     if (stage == 6 && (RUN_IS_EASY() || rush_active))   // #1369
         v = EASY_SUN_GOLEM_PCT;
+    if (stage == 0 && rush_active)                       // #1642
+        v = RUSH_HARKSTONE_PCT;
     // #815: Corvin's three hearts (#214) stretch to four in a Colossus fight;
     // rooms keep the glass cannon's price. #936: Vespine too, whose stinger
     // must close to a Colossus that her room relief (fight_body_share) skips.

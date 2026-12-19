@@ -93,7 +93,8 @@ static u8 hk_pylons_up;          // the pylons have been raised this fight
 u8 hk_lance_t;                   // ticks to the Lance (0 none)
 static u8 hk_lance_dir;          // dir8 (0, 2, 4, 6)
 static u8 hk_vol_last;           // the volley timer last tick (HK_VOLLEY_SLOW)
-#define BREATH_EVERY() (RUN_IS_EASY() ? HK_BREATH_EVERY_EASY : HK_BREATH_EVERY)
+#define BREATH_EVERY() (rush_active ? HK_BREATH_EVERY_RUSH \
+                        : RUN_IS_EASY() ? HK_BREATH_EVERY_EASY : HK_BREATH_EVERY)
 static u8 hk_lance_odd;          // landings until the next Lance
 // Breath and guard landings (#1445 §10 playtest): one landing in
 // HK_BREATH_EVERY opens the core; a guard landing keeps it shut, its cracks
