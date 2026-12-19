@@ -42,7 +42,9 @@ extern volatile u8 palette_obj_pending_commit;
 // Cached BG palettes. Class select fills this (and obj_pal_cache) and
 // class_select_vblank_step() commits both in four-palette half-bursts,
 // PALETTE_OBJ_COMMIT_PASSES rotating passes each, one half per frame.
-extern u16 bg_pal_cache[8][4];
+// It lives in the spawn flood's queue bytes 0..63 (spawn_reach.h, #1499).
+#include "game/spawn_reach.h"
+#define bg_pal_cache SCRATCH_CS_BG_PAL
 
 // Shadow of the last colours requested for every BG slot. palette_bg_load
 // arms palette_bg_dirty/palette_bg_pending_commit when a room slot (0..4)

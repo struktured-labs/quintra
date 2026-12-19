@@ -14,7 +14,6 @@
 
 u16 obj_pal_cache[8][4];
 volatile u8 palette_obj_pending_commit;
-u16 bg_pal_cache[8][4];
 
 // Called only after loop_run actually waited for VBlank (not on frames
 // that already crossed LY=144 during draw). Write each color once per
