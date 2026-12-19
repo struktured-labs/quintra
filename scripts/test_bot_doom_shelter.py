@@ -151,7 +151,7 @@ def omen_case(name, setup, keep):
             deepest = max(d for _, d in reach.values())
             b, pad = Bot(pb.memory, live_env(), MUTATE), Pad(pb)
             rects = obs["doom"]["rects"]
-            stall = longest = 0
+            stall = longest = idle = 0
             last = at_strike = keys = None
             for n in range(400):
                 keep(pb, boss)
@@ -162,6 +162,10 @@ def omen_case(name, setup, keep):
                     keys = 0
                 stall = stall + 1 if keys & 0xF0 and pose == last else 0
                 longest = max(longest, stall)
+                # No pad at all while still outside every safe rect: a guard
+                # that over-blocks (a turn read as a dash) stands the hero
+                # still on the way.
+                idle += not keys & 0xF0 and P.depth_of(feet(pose), rects) < 0
                 last, at_strike = pose, (feet(pose), keys)
                 pad.set(keys)
                 pb.tick(1, render=False, sound=False)
@@ -179,6 +183,7 @@ def omen_case(name, setup, keep):
             check(hp == 10, f"{name}: the bot from {start} is spared (hp {hp})")
             check(longest <= P.STALL_MAX,
                   f"{name}: no pad held against a wall (longest {longest} frames)")
+            check(idle == 0, f"{name}: no frame without a pad before shelter ({idle})")
             check(P.depth_of(cell, rects) >= min(deepest, 1),
                   f"{name}: it stands in from the edge at {cell} "
                   f"(depth {P.depth_of(cell, rects)}, deepest {deepest})")
@@ -307,9 +312,20 @@ def rom_free_gates():
         taps.append(int(g.DoomPilot.filter(40, 40, want, frame)) & 0xF0)
     check(taps == [KEY_RIGHT, 0, 0, 0, KEY_RIGHT],
           f"through an omen a re-press within the dash window is dropped: {taps}")
+    # room.c taps on the last FRESH press: a turn in between is a new tap.
+    turn = []
+    for frame, k in ((40, KEY_LEFT), (41, KEY_UP), (42, KEY_LEFT), (43, KEY_UP | KEY_LEFT)):
+        g.DP_NEXT = k
+        turn.append(int(g.DoomPilot.filter(40, 40, 0, frame)) & 0xF0)
+    check(turn == [KEY_LEFT, KEY_UP, KEY_LEFT, KEY_UP | KEY_LEFT],
+          f"through an omen a turn (L, U, L) costs no frame: {turn}")
+    g.DP_NEXT = KEY_RIGHT
+    held = int(g.DoomPilot.filter(40, 40, KEY_A | KEY_B, 60))
+    check(held == KEY_RIGHT | KEY_B,
+          f"walking to shelter, B stays held (a ward) and A is let go: {held:#x}")
     g.DP_NEXT = None
     out = [int(g.DoomPilot.filter(40, 40, k, f)) & 0xF0
-           for f, k in ((30, KEY_LEFT), (31, 0), (32, KEY_LEFT))]
+           for f, k in ((80, KEY_LEFT), (81, 0), (82, KEY_LEFT))]
     check(out == [KEY_LEFT, 0, KEY_LEFT], f"with no omen the bot's own dash goes through: {out}")
     for f in ("scripts/run_balance_bot.sh", "scripts/balance_sweep.py"):
         text = (ROOT / f).read_text()

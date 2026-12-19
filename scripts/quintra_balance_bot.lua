@@ -1572,21 +1572,26 @@ DoomPilot = {
     SAFE_SIDE = 7,
     PX_PER_FRAME = 0.8, -- a walk, with a margin for turns and pushes
     ARRIVE_SPARE = 16,  -- frames kept in hand at the safe cell
-    TAP_PASSES = 16,    -- room.c double tap: a re-press this soon dashes
+    TAP_PASSES = 16,    -- room.c: room_tap_age <= 12 passes, with a margin
+    TAP_ORDER = {0x20, 0x10, 0x40, 0x80},   -- room.c's td priority: L, R, U, D
     DASH_REACH = 28,    -- a dash's ~20 px lunge, with a margin
+    DASH_DIAG = 18,     -- per axis, a diagonal dash's ~14 px
     CREEP_ALONG = 10, CREEP_DEEP = 6,
     key = nil, target = nil,
     bands = {}, idle = {false, false},
-    held = 0, released = {},
+    held = 0, tap_dir = nil, tap_frame = 0,
+    cache = nil,
 }
 if DOOM == 0 and DoomPilot.REACH ~= 0 then DOOM = DoomPilot.REACH + 614 end
 if DoomPilot.REACH == 0 and DOOM ~= 0 then DoomPilot.REACH = DOOM - 614 end
 
 function DoomPilot.room_tiles()
+    -- The frame loop's own extents (224 wide in a boss arena) when the
+    -- launcher passed no WW/WH: 160 would throw out every far-side rect.
     local w = (WW ~= 0 and emu:read8(WW) or 0)
     local h = (WH ~= 0 and emu:read8(WH) or 0)
-    if w == 0 then w = 160 end
-    if h == 0 then h = 128 end
+    if w == 0 then w = QUINTRA_ARENA_W end
+    if h == 0 then h = QUINTRA_ARENA_H end
     return math.floor(w / 8), math.floor(h / 8)
 end
 
@@ -1718,17 +1723,34 @@ end
 function DoomPilot.doom_pad(px, py)
     local om = DoomPilot.omen()
     if not om then
-        DoomPilot.key, DoomPilot.target = nil, nil
+        DoomPilot.key, DoomPilot.target, DoomPilot.cache = nil, nil, nil
         return nil
     end
+    local key = om.length
+    for _, r in ipairs(om.rects) do
+        key = key .. ":" .. r[1] .. "," .. r[2] .. "," .. r[3] .. "," .. r[4]
+    end
+    -- One walk per omen and start cell: the BFS is ~1.5k pose checks.
     local box = DoomPilot.statue_box()
-    local dist, parent, start, ok = DoomPilot.walk(px, py, box, nil)
+    local bkey = key .. (box and (":" .. box[1] .. "," .. box[2]) or "")
+    local C = DoomPilot.cache
+    local rw, rh = DoomPilot.room_tiles()
+    local sx = math.max(1, math.min(rw - 2, math.floor((px + 2) / 8)))
+    local sy = math.max(1, math.min(rh - 2, math.floor((py + 8) / 8)))
+    if not (C and C.key == bkey and C.start == sy * 64 + sx) then
+        local d, par, st, ok = DoomPilot.walk(px, py, box, nil)
+        C = {key = bkey, start = st, dist = d, parent = par, ok = ok}
+        DoomPilot.cache = C
+    end
+    local dist, parent, start, ok = C.dist, C.parent, C.start, C.ok
     local cells = {}
     for _, r in ipairs(om.rects) do
         for cy = r[2], r[2] + r[4] - 1 do
             for cx = r[1], r[1] + r[3] - 1 do
                 local c = cy * 64 + cx
-                if dist[c] then
+                -- The start cell is in the walk whatever its pose; it is
+                -- a shelter only if the cart lets the hero stand there.
+                if dist[c] and (c ~= start or ok(cx, cy)) then
                     local depth = math.min(cx - r[1], r[1] + r[3] - 1 - cx,
                         cy - r[2], r[2] + r[4] - 1 - cy)
                     if (cells[c] or -1) < depth then cells[c] = depth end
@@ -1737,10 +1759,6 @@ function DoomPilot.doom_pad(px, py)
         end
     end
     if next(cells) == nil then return nil end
-    local key = om.length
-    for _, r in ipairs(om.rects) do
-        key = key .. ":" .. r[1] .. "," .. r[2] .. "," .. r[3] .. "," .. r[4]
-    end
     local fx, fy = DoomPilot.feet(px, py)
     local here = fy * 64 + fx
     local budget = math.max(0, om.left - DoomPilot.ARRIVE_SPARE) * DoomPilot.PX_PER_FRAME
@@ -1864,8 +1882,9 @@ function DoomPilot.filter(px, py, keys, frame)
     local boxes = P.thorn_boxes(px, py)
     if doom ~= nil then
         -- The omen outranks every goal. On the safe cell keep firing; on the
-        -- way there, only walk.
-        if doom == 0 then keys = keys % 16 else keys = doom end
+        -- way there, walk (no A: Wolfkin's held stab roots it).
+        -- B stays held: a Stoneskin ward let go early casts Thunder instead.
+        if doom == 0 then keys = keys % 16 else keys = doom + keys % 4 - keys % 2 end
         pad = keys - keys % 16
     elseif #boxes > 0 then
         local fx, fy = P.feet(px, py)
@@ -1893,20 +1912,27 @@ function DoomPilot.filter(px, py, keys, frame)
             keys = pad + keys % 16
         end
     end
-    -- A re-press of a direction just let go is the cart's dodge-dash: it
-    -- lunges off a shelter, or into a band.
-    for _, bit in ipairs(CARD_KEYS) do
-        local now_on = pad % (bit * 2) >= bit
-        local was_on = P.held % (bit * 2) >= bit
-        if now_on and not was_on then
-            local rel = P.released[bit]
-            if rel and frame - rel <= P.TAP_PASSES
-                and (doom ~= nil or (#boxes > 0 and P.onto(boxes, px, py, bit, P.DASH_REACH))) then
-                pad, keys = pad - bit, keys - bit
-                now_on = false
-            end
-        elseif was_on and not now_on then
-            P.released[bit] = frame
+    -- room.c's dodge-dash: the frame's fresh press (priority L, R, U, D) is
+    -- the same cardinal as the last fresh press, within 12 loop passes. It
+    -- lunges ~20 px (diagonal with the perpendicular held): off a shelter,
+    -- or into a band. Only that press is dropped; a turn (L, U, L) is a new
+    -- tap each time and costs nothing.
+    while true do
+        local td = nil
+        for _, bit in ipairs(P.TAP_ORDER) do
+            if pad % (bit * 2) >= bit and P.held % (bit * 2) < bit then td = bit; break end
+        end
+        if not td then break end
+        local again = td == P.tap_dir and frame >= P.tap_frame
+            and frame - P.tap_frame <= P.TAP_PASSES
+        if again and (doom ~= nil or (#boxes > 0
+                and (P.onto(boxes, px, py, td, P.DASH_REACH)
+                     or P.onto(boxes, px, py, pad, P.DASH_DIAG)))) then
+            pad, keys = pad - td, keys - td     -- no fresh press: no tap
+        else
+            if again then P.tap_dir = nil       -- the cart dashes
+            else P.tap_dir, P.tap_frame = td, frame end
+            break
         end
     end
     P.held = pad
