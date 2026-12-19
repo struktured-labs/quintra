@@ -726,7 +726,8 @@ void briar_tick(entity_t *e) BANKED {
     // it frozen in place (#1467 review).
     if (br_bloom && !e->x_pad) br_bloom--;
     act_tick(e);
-    {
+    // Act I has no eruption, creep or adds: no call (the S2 fps floor).
+    if (boss_act || e->state == ST_DOOM) {
         u8 d = briar_bar_tick(e);
         if (e->state == ST_DOOM && d != DOOM_OMEN) {
             // Spent, or wilted by a popped bud: the crown stands open,

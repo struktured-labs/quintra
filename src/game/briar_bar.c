@@ -16,6 +16,7 @@
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/spawn_reach.h"
 #include "render/hud.h"
 #include "render/tiles.h"
 #include "generated/enemies.h"
@@ -39,7 +40,8 @@ static u8 bb_mask[BB_CREEPS][8]; // cells this band painted (60 bits)
 #define LONG(n) (EASY ? (u8)((n) + ((n) >> 1)) : (u8)(n))
 #define AT_W ((u8)(room_world_width >> 3))
 #define AT_H ((u8)(room_world_height >> 3))
-#define JOB 10                   // cells a tick
+#define JOB 4                    // cells a tick: the S2 fps floor (#1579)
+#define JOB_RESTORE 2            // room_floor_cell is dearer: fewer a tick
 #define ATTR_DRY  (0 | 0x08)     // floor palette, VRAM bank 1 (BR_ATTR_DEAD)
 #define ATTR_LIVE (6 | 0x08)     // hedge palette, VRAM bank 1 (BR_ATTR_BUD)
 
@@ -75,16 +77,6 @@ static u8 plain_floor(u8 x, u8 y) {
     return (peek(1, x, y) & 0x0F) == BGPAL_FLOOR;
 }
 
-// A live hedge segment's cell.
-static u8 hedge_at(u8 x, u8 y) {
-    u8 i, lim = serpent_tail_visible;
-    if (br_wither < lim) lim = br_wither;
-    for (i = 0; i < lim && i < SERPENT_TAIL_POINTS; ++i)
-        if ((u8)(serpent_tail_x[i] >> 3) == x && (u8)(serpent_tail_y[i] >> 3) == y)
-            return 1;
-    return 0;
-}
-
 static void hurt(void) {
     u8 taken;
     if (player.iframes || player.shield_timer) return;
@@ -92,7 +84,6 @@ static void hurt(void) {
     player.hp = player.hp > taken ? (u8)(player.hp - taken) : 0;
     player.iframes = EASY ? 150 : 36;
     hud_redraw_hp();
-    room_shake(1, 8);
     sfx_play(SFX_HURT);
 }
 
@@ -118,7 +109,9 @@ static void band_job(u8 k, u8 i, u8 phase) {
     u8 x, y, t, a;
     band_cell(k, i, &x, &y);
     if (phase == BBC_WARN) {
-        if (!plain_floor(x, y) || hedge_at(x, y)) return;
+        // Bare floor only (palette 0, no flips), so the floor comes back
+        // as tile + 0 without room_floor_cell's full render (#1579 fps).
+        if (peek(1, x, y)) return;          // hedge, bud, rose: all bank 1
         bb_mask[k][i >> 3] |= (u8)(1 << (i & 7));
         poke(0, x, y, (u8)(BR_T_DEAD + (u8)((x + y) % 3)));
         poke(1, x, y, ATTR_DRY);
@@ -128,10 +121,14 @@ static void band_job(u8 k, u8 i, u8 phase) {
         poke(1, x, y, ATTR_LIVE);
     } else {
         bb_mask[k][i >> 3] &= (u8)~(1 << (i & 7));
-        if (hedge_at(x, y)) return;          // the hedge drew over it
-        room_floor_cell(x, y, &t, &a);
+        // Still our twig? The hedge may have drawn over it since (its live
+        // tiles are others; a withered twig looks the same and goes too).
+        t = peek(0, x, y);
+        if (t < BR_T_DEAD || t > BR_T_DEAD + 2) return;
+        if (x < ROOM_W) t = room_tilemap[y][x];
+        else room_floor_cell(x, y, &t, &a);  // the far chamber: a formula
         poke(0, x, y, t);
-        poke(1, x, y, a);
+        poke(1, x, y, 0);
     }
 }
 
@@ -184,19 +181,25 @@ static void creep(void) {
     sfx_play(SFX_TICK);
 }
 
+static u8 creep_odd;
+
 static void creep_tick(void) {
-    u8 k, n, i, step;
+    u8 k, n, i, step, work;
+    // Cell work on every other frame only: the S2 fps floor (#1579).
+    work = (creep_odd ^= 1);
     for (k = 0; k < BB_CREEPS; ++k) {
         u8 ph = bb_phase[k];
         if (ph == BBC_NONE) continue;
         n = band_cells(k);
-        if (ph == BBC_RECEDE) {
-            for (step = 0; step < JOB && bb_cur[k]; ++step)
+        if (!work) {
+            /* the clocks and the bite still run */
+        } else if (ph == BBC_RECEDE) {
+            for (step = 0; step < JOB_RESTORE && bb_cur[k]; ++step)
                 band_job(k, --bb_cur[k], BBC_RECEDE);
             if (!bb_cur[k]) bb_phase[k] = BBC_NONE;
         } else if (bb_cur[k] < n) {
-            // A row a tick: the twigs (then the thorns) grow from the wall.
-            for (step = 0; step < BB_CREEP_ALONG && bb_cur[k] < n; ++step)
+            // The twigs (then the thorns) grow from the wall, JOB cells a tick.
+            for (step = 0; step < JOB && bb_cur[k] < n; ++step)
                 band_job(k, bb_cur[k]++, ph);
         }
         if (bb_t[k]) bb_t[k]--;
@@ -386,11 +389,15 @@ void briar_bar_wilt(void) BANKED {
     room_shake(1, 10);
 }
 
+// The doom's state byte (boss_doom.c's D[0], SCRATCH_DOOM): read here so an
+// idle fight frame makes no call into the doom.
+#define DOOM_STATE (SCRATCH_DOOM[0])
+
 u8 briar_bar_tick(entity_t *e) BANKED {
-    u8 d = boss_doom_tick();
+    u8 d = DOOM_STATE ? boss_doom_tick() : DOOM_IDLE;
     (void)e;
-    creep_tick();
-    if (boss_doom_live() || !boss_act || bb_force == 0xFF) return d;
+    if (bb_phase[0] | bb_phase[1]) creep_tick();
+    if (DOOM_STATE == DOOM_OMEN || !boss_act || bb_force == 0xFF) return d;
     if (bb_phase[0] == BBC_NONE && bb_phase[1] == BBC_NONE) {
         if (bb_creep_t) bb_creep_t--;
         else {

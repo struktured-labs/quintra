@@ -78,7 +78,17 @@ def erupt(f, hp, wither=True):
     pb = f.pb
     pb.memory[CREEP_T] = 250
     pb.memory[FORCE] = 1
-    st = f.constrict_end(hp, wither_all=wither)
+    # The constrict's last ticks (Fight.constrict_end's, with room for a
+    # braced hedge: a ripe bud halves the crown's pace).
+    pb.memory[f.boss + 15] = 1
+    pb.memory[f.boss + 10] = 3
+    for _ in range(20):
+        if wither:
+            pb.memory[WITHER] = 1
+        f.tick(hp=hp)
+        if pb.memory[f.boss + 15] != 1:
+            break
+    st = pb.memory[f.boss + 15]
     assert st == ST_DOOM, f"the constrict ended in state {st}, not Crown of Thorns"
     assert pb.memory[DOOM] == 1, f"no omen (doom {pb.memory[DOOM]})"
     f.tick(6, hp=hp)                       # the patch cells recolour
