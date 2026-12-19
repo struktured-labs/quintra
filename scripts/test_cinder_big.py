@@ -152,6 +152,9 @@ def run_past(pb, boss, timer, hp=110):
 def main():
     global SYNC
     pb, boss = enter_boss(2, keep_open=True, authored_hp=240)
+    # The Kiln King's boss bar v2 moves (#1580: eruption, Brick Fall,
+    # Cinderlings that relight pools) have their own test; hold them off here.
+    pb.memory[addr("_kb_force")] = 0xFF
     SYNC = LoopSync(pb, NOI)
 
     # ---- Act 1: five 16x16 Kilnbacks, four sprites each, OAM 4..23.
