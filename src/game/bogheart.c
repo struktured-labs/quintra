@@ -416,6 +416,41 @@ static void water_clear(void) {
     }
 }
 
+// ------------------------------------------------------------ leeches
+
+static u8 leeches_alive(void) {
+    u8 i, n = 0;
+    entity_t *e = entities;
+    for (i = 0; i < MAX_ENTITIES; ++i, ++e)
+        if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
+            && e->ai_data[0] == ENEMY_GLOAM_LEECH) n++;
+    return n;
+}
+
+static void leeches_clear(void) {
+    u8 i;
+    entity_t *e = entities;
+    for (i = 0; i < MAX_ENTITIES; ++i, ++e)
+        if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
+            && e->ai_data[0] == ENEMY_GLOAM_LEECH) {
+            fx_spawn(SPR_FX_IMPACT, 5, e->x, e->y, 10);
+            entity_kill(i);
+        }
+}
+
+// A drained bladder's island raises a leech beside it (not on the hero).
+static void leech_rise(u8 b) {
+    u8 x = bog_bl_x[b], y = (u8)(bog_bl_y[b] + 2), idx;
+    i16 dx = (i16)x * 8 - player.x, dy = (i16)y * 8 - player.y;
+    if (bog_act < 1 || bog_act > 2 || bog_doom == 1) return;
+    if (leeches_alive() >= BOG_LEECHES) return;
+    if (dx > -32 && dx < 32 && dy > -32 && dy < 32) return;
+    idx = enemy_spawn(ENEMY_GLOAM_LEECH, x, y);
+    if (idx == 0xFF) return;
+    entities[idx].hp = EASY ? BOG_LEECH_HP / 2 : BOG_LEECH_HP;
+    fx_spawn(SPR_SHIELD_AURA, 5, (i16)x * 8, (i16)y * 8, 20);
+}
+
 // ------------------------------------------------------------ the flood
 
 // Act III: eight 24px pools of bog, in two patterns that each leave the
@@ -505,6 +540,7 @@ static void drain(entity_t *core, u8 b) {
         core->hp = h > top ? top : (u8)h;
     }
     if (bog_act >= 1) spores_drop(1);
+    leech_rise(b);
 }
 
 static void pulses_tick(void) {
@@ -586,6 +622,7 @@ static void act_begin(u8 act) {
     bog_doomed = 0;
     boss_floor_clear_all();
     bog_water_t = 0;
+    if (act >= 3) leeches_clear();
     bog_act = act;
     bog_beats = 0;
     bog_tri = 0;
@@ -622,6 +659,7 @@ static void doom_begin(void) {
     u8 b;
     spores_clear();
     water_clear();
+    leeches_clear();
     if (bog_act == 2) {
         cinder_fire_clear_all();
         cinder_fire_reset();
@@ -929,6 +967,7 @@ void bog_fall(void) BANKED {
     boss_floor_clear_all();
     boss_floor_live = 0;
     bog_water_t = 0;
+    leeches_clear();
     cinder_fire_clear_all();
     cinder_fire_reset();
     bog_palette(0);

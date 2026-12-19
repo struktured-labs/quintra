@@ -51,6 +51,10 @@
 // BOG_WATER_LIVE. It slows the hero and stings once a second.
 #define BOG_WATER_WARN 40
 #define BOG_WATER_LIVE 120
+// Bog leeches (#1639): in Acts II-III a drained bladder's island raises a
+// GloomLeech, two at most, never in a Swallow omen.
+#define BOG_LEECHES 2
+#define BOG_LEECH_HP 8
 #define BOG_DESCENT_STAGE 9u    // boss_rush.c DESCENT_STAGE: the post-win descent
 
 // bog_shot's answers, as wyrm_shot's: 0 a miss, 1 a hit on the open core,

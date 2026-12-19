@@ -18,7 +18,10 @@ Spec: docs/superpowers/specs/2026-12-19-boss-bar-v2.md (Bogheart) and
     has no second Swallow;
   - bog water (boss_floor BF_WATER): in Act I a vein's run floods on the
     beat, warned first; standing in it slows the hero and stings; when it
-    drains the vein and the floor round it are drawn exactly as before.
+    drains the vein and the floor round it are drawn exactly as before;
+  - leeches: in Acts II-III a drained bladder raises a GloomLeech (its OBJ
+    tile intact), two at most; the omen clears them and raises none; Act
+    IV starts with none.
 """
 from pathlib import Path
 
@@ -301,8 +304,67 @@ def scenario_water():
         pb.stop(save=False)
 
 
+LEECH = 13                       # ENEMY_GLOAM_LEECH
+SPR_LEECH = 74
+
+
+def leeches(pb):
+    return sum(1 for i in range(32) if pb.memory[EN + i * 28] == 2
+               and pb.memory[EN + i * 28 + 1] & 1 and pb.memory[EN + i * 28 + 17] == LEECH)
+
+
+def drain(pb, b):
+    """Ripen bladder b with its glow about to run out (the hero far off)."""
+    pb.memory[BOG["bl"] + b] = BL_RIPE
+    pb.memory[BOG["bl_t"] + b] = 2
+
+
+def scenario_leeches():
+    import re
+    from quintra_vram import vram
+    gen = (ROOT / "src/render/sprites_gen.c").read_text()
+    art = bytes(int(v, 16) for v in re.findall(
+        r"0x([0-9A-F]{2})", re.search(r"sprite_enemy_gloam_leech\[16\] = \{(.*?)\}", gen).group(1)))
+    # A live leech animates in its slot: its frames are enemy_anim_atlas's,
+    # the first of them the base sprite.
+    atlas = bytes(int(v, 16) for v in re.findall(
+        r"0x([0-9A-F]{2})", (ROOT / "src/render/enemy_anim_gen.c").read_text()))
+    at = atlas.find(art)
+    frames = {art, atlas[at + 16:at + 32]} if at >= 0 else {art}
+    pb, boss = enter_boss(4, keep_open=True)
+    try:
+        to_act(pb, boss, 1)
+        hero_at_tile(pb, 22, 14)
+        counts = []
+        for b in (0, 2, 0):
+            drain(pb, b)
+            for _ in range(6):
+                safe_hold(pb)
+                hero_at_tile(pb, 22, 14)
+                pb.tick()
+            counts.append(leeches(pb))
+        assert counts[0] == 1, f"a drained bladder raised {counts[0]} leeches"
+        assert max(counts) == 2, f"leeches past the cap: {counts}"
+        tile = bytes(vram(pb, 0, 0x8000 + SPR_LEECH * 16, 0x8000 + (SPR_LEECH + 1) * 16))
+        assert tile in frames, f"the leech's OBJ slot holds another tile: {tile.hex()}"
+        wait_omen(pb, lambda pb: (safe_hold(pb), hero_at_tile(pb, 22, 14)))
+        for _ in range(3):
+            safe_hold(pb)
+            pb.tick()
+        assert leeches(pb) == 0, f"{leeches(pb)} leeches live in the omen"
+        drain(pb, 2)
+        for _ in range(20):
+            safe_hold(pb)
+            pb.tick()
+            assert leeches(pb) == 0, "a leech rose in the omen"
+        return counts
+    finally:
+        pb.stop(save=False)
+
+
 def main():
     SHOTS.mkdir(exist_ok=True)
+    lc = scenario_leeches()
     vein = scenario_water()
     frames, isle = scenario_strike()
     worst = reachability(isle)
@@ -312,7 +374,8 @@ def main():
     print(f"[bog-swallow] PASS omen {frames + 1} frames, quiet; islands {isle} calm, "
           f"worst walk {worst} px; strike to one heart, island spared, Easy keeps a heart; "
           f"two veins cancel it into a gasp; the bladders come back, one Swallow an act; "
-          f"bog water warned on vein {vein}, slows and stings, drains back exactly")
+          f"bog water warned on vein {vein}, slows and stings, drains back exactly; "
+          f"leeches {lc} (cap 2), none in the omen")
 
 
 if __name__ == "__main__":
