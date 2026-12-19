@@ -39,9 +39,9 @@ Two arms:
           stage-3 Rex arm left with the Rex, #1480: the Kiln King is BG
           tiles, its fight keeps cinder_oam_limit 40 like the "pack" scene,
           so the rex scenes now pin a planted, unreachable guard):
-            colossus  the stage-5 Colossus (Vespine boss checkpoint, the
-                      4x6 Mire Heart; the 6x4 Frost Spider until #1505),
-                      pinned at large_boss_draw.
+            (none left: the stage-5 Mire Heart was the last OBJ grid
+                      Colossus, and Bogheart, #1575, is BG tiles; the
+                      6x4 Frost Spider went with #1505.)
           Judged on hardware OAM (0xFE00) after
           every frame, so a build that a loop overrun shows twice counts
           twice: no line over 10, the hero and the body never hidden by the
@@ -66,7 +66,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_oam_cap_pack import (  # noqa: E402
-    APPLY, BAR_ON, CINDER, C_END, C_LIMIT, CAM_Y, CLEAR, ENT, GEN_LO,
+    APPLY, BAR_ON, CINDER, C_END, C_LIMIT, CLEAR, GEN_LO,
     GUARD_END, HERO, HID_Y, HIGH, HW_OAM, LINES_OFF, PL, REX, ROM, ROOT, SHADOW, SHOT,
     addr, line_max)
 
@@ -79,10 +79,6 @@ BAR_OAM = addr("_boss_bar_oam")
 LATE_LIVE = addr("_late_mb_live")
 LB_INDEX, LB_BASE, LB_ROWS = addr("_large_boss_index"), addr("_large_boss_oam_base"), \
     addr("_large_boss_oam_rows")
-# The Mire Heart (stage 5): since #1306 the Blood Hydra (stage 8) is a BG
-# coil with sprite heads far below the bar, and since #1505 the Frost
-# Spider (stage 4) is the BG-tile Frost Wyrm, so Mire's 4x6 is the body.
-STATE4 = ROOT / "tmp/stage-states/quintra-stage-05-boss-vespine.pyboy"
 LB = (40, 0x0E)             # a large boss grid cell (lane6: tiles 40-45, attr 0x8/0xE)
 BAR_Y, BAR_X = 18, 132      # boss_bar.h
 BAR = (245, 0x0C)
@@ -269,32 +265,15 @@ def get16(mem, a: int) -> int:
     return v - 0x10000 if v & 0x8000 else v
 
 
-# Each fight: its checkpoint, the hook that pins the body's top row to the
-# bar's lines, and the test that the body is up.
-def col_pin(mem):
-    i = mem[LB_INDEX]
-    if i < 32:
-        # large_boss_draw: top OAM y = y - (8 if 4x6) - camera + 16.
-        tall = 8 if mem[ENT + i * 28 + 19] == 4 else 0
-        put16(mem, ENT + i * 28 + 7, mem[CAM_Y] + 2 + tall)
-
-
-def col_up(mem) -> bool:
-    return mem[LB_INDEX] < 32 and 4 <= mem[LB_BASE] <= 16
-
-
 # Fights whose pinned body row is wide enough that the bar must share its
 # line. None is left: the Rex fight went with the Kiln King (#1480), and
-# #1505's Frost Wyrm is BG tiles, so the colossus fight is Mire's 4-wide row
-# + the hero + the bar, exactly 10 OBJs: the bar fits and is never turned
-# (the 6-wide case is the colossus12 scene's). The arm still pins no line
-# over 10 and the body and hero never hidden, with shots crowding past 10.
+# the Frost Wyrm (#1505) and Bogheart (#1575) are BG tiles. Bogheart took the
+# last live OBJ grid body (the 4x6 Mire Heart), so no fight reaches
+# large_boss_draw's grid any more and the fight arm has no subject; the
+# planted scenes above (colossus10/12, rex, late miniboss) still pin the
+# cap on that grid.
 BAR_SHARE_FIGHTS: frozenset[str] = frozenset()
-FIGHTS = {
-    # name: (state, setup, pin hook symbol, pin, body is up, body OAM cells)
-    "colossus": (STATE4, lambda mem: None, LB_DRAW, col_pin, col_up,
-                 lambda mem: range(mem[LB_BASE], mem[LB_BASE] + 24)),
-}
+FIGHTS: dict = {}
 
 
 def fight_run(name: str, capped: bool) -> dict:

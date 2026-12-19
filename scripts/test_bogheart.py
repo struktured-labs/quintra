@@ -43,11 +43,15 @@ MAPS = [array(f"bog_map_{k}") for k in range(4)]
 CORE = set(array("bog_core_cells"))
 VALVE_CELLS, VALVE_OPEN = array("bog_valve_cells"), array("bog_valve_open")
 WRECK_TILES = bytes(array("bog_tiles_3"))
+WRECK_RUNS = array("bog_runs_3")
+HUD_B = (126, 127)               # tiles.h HUD_B_LETTER / HUD_B_ICON (bank 1)
 BM = {k: const(k) for k in ("BM_REST", "BM_SWELL", "BM_SLACK", "BM_GASP", "BM_TEAR")}
 BL_RIPE = const("BL_RIPE")
 BOG = {n: addr(f"_bog_{n}") for n in ("mode", "t", "open", "dead", "set", "bl", "bl_t",
                                       "bl_x", "bl_y")}
 BOSS_ACT = addr("_boss_act")
+SPORE = {n: addr(f"_bog_sp_{n}") for n in ("x", "y", "t")}
+FIRE_TTL, FIRE_DELAY = addr("_cinder_fire_ttl"), addr("_cinder_fire_delay")
 
 
 def ent16(pb, e, off):
@@ -57,6 +61,15 @@ def ent16(pb, e, off):
 
 def bg(pb, bank, x, y):
     return vram(pb, bank, 0x9800 + y * 32 + x)
+
+
+def hud_tiles(pb):
+    lcdc = pb.memory[0xFF40]
+    pb.memory[0xFF40] = lcdc & 0x7F
+    base = 0x8000 if lcdc & 0x10 else 0x9000
+    data = bytes(vram(pb, 1, base + HUD_B[0] * 16, base + (HUD_B[1] + 1) * 16))
+    pb.memory[0xFF40] = lcdc
+    return data
 
 
 def hold_safe(pb):
@@ -229,6 +242,30 @@ def main():
     assert pb.memory[boss + 14] >= want - 6, (
         f"no phase HP at Act II: HP {pb.memory[boss + 14]}, want {want}")
     assert pb.memory[BOG["bl"] + 2], "Act II grew no third bladder"
+    # Act II's single beat bomb lands on the hero's tile (#1575 review: it
+    # used to fall 20px aside, so a hero standing still was never hit).
+    put16(pb, PL + 9, 40)
+    put16(pb, PL + 11, (TY + H) * 8 + 40)
+    for b in range(4):
+        pb.memory[BOG["bl"] + b] = 0          # no drain bombs in the read
+    for k in range(3):
+        pb.memory[SPORE["t"] + k] = 0
+    marked = None
+    for _ in range(400):
+        hold_safe(pb)
+        pb.memory[boss + 14] = max(pb.memory[boss + 14], max_hp * 3 // 4 - 20)
+        pb.tick()
+        live = [k for k in range(3) if pb.memory[SPORE["t"] + k]]
+        if live:
+            k = live[0]
+            marked = (pb.memory[SPORE["x"] + k], pb.memory[SPORE["y"] + k])
+            break
+    assert marked, "Act II dropped no spore in 400 frames"
+    hx, hy = ent16(pb, PL, 9) + 8, ent16(pb, PL, 11) + 12
+    assert abs(marked[0] - hx) < 10 and abs(marked[1] - hy) < 10, (
+        f"the Act II bomb missed the hero: {marked} vs {(hx, hy)}")
+    for k in range(3):
+        pb.memory[SPORE["t"] + k] = 0
     pb.memory[boss + 14] = max_hp // 2 - 1
     settle(pb, 60)
     assert pb.memory[BOSS_ACT] == 2, f"no Act III at 50% (act {pb.memory[BOSS_ACT]})"
@@ -245,6 +282,7 @@ def main():
     pb.screen.image.save(SHOTS / "bogheart-raw.png")
 
     # 8. The kill: the husk stands where the heart was, from its own tiles.
+    hud_b = hud_tiles(pb)
     pb.memory[boss + 14] = 1
     for _ in range(60):
         fire(pb, 1, UNDER_VALVE, lambda pb: pb.memory[BOG["dead"]] or freeze(pb, BM["BM_SLACK"], 2, 60))
@@ -256,9 +294,12 @@ def main():
     lcdc = pb.memory[0xFF40]
     pb.memory[0xFF40] = lcdc & 0x7F
     base = 0x8000 if lcdc & 0x10 else 0x9000
-    loaded = bytes(vram(pb, 1, base + 72 * 16, base + 72 * 16 + len(WRECK_TILES)))
+    loaded = b""
+    for first, count in zip(WRECK_RUNS[::2], WRECK_RUNS[1::2]):
+        loaded += bytes(vram(pb, 1, base + first * 16, base + (first + count) * 16))
     pb.memory[0xFF40] = lcdc
-    assert loaded == WRECK_TILES, "husk tiles not loaded at ids 72.."
+    assert loaded == WRECK_TILES, f"husk tiles not loaded at runs {WRECK_RUNS}"
+    assert hud_tiles(pb) == hud_b, "the husk overwrote the HUD's B box tiles (126/127)"
     pb.screen.image.save(SHOTS / "bogheart-wreck.png")
     put16(pb, PL + 9, UNDER_VALVE[0])
     put16(pb, PL + 11, (TY + H) * 8 + 4)
@@ -291,9 +332,45 @@ def main():
     easy = pb.memory[boss + 14]
     assert easy == max_hp * 30 // 100, f"Easy HP {easy}, want {max_hp * 30 // 100}"
     assert pb.memory[boss + 23] == easy, "Easy max HP latch drifted"
+    # Easy stretches the timers by half, clamped: a ripe glow, the gasp and
+    # the flood must not wrap a u8 (180 -> 14, 240 -> 104, 260 -> 4).
+    pb.memory[BOG["bl"]] = BL_RIPE - 1
+    pb.memory[BOG["bl"] + 1] = BL_RIPE - 1
+    for _ in range(400):
+        hold_safe(pb)
+        pb.tick()
+        if pb.memory[BOG["bl"]] == BL_RIPE or pb.memory[BOG["bl"] + 1] == BL_RIPE:
+            break
+    b = 0 if pb.memory[BOG["bl"]] == BL_RIPE else 1
+    assert pb.memory[BOG["bl"] + b] == BL_RIPE, "no bladder ripened on Easy"
+    assert pb.memory[BOG["bl_t"] + b] >= 170, (
+        f"Easy ripe glow wrapped: {pb.memory[BOG['bl_t'] + b]} ticks")
+    def ripe(b):
+        def f(pb):
+            if pb.memory[BOG["mode"]] != BM["BM_GASP"]:
+                freeze(pb, BM["BM_REST"])
+                if pb.memory[BOG["bl"] + b]:
+                    pb.memory[BOG["bl"] + b] = BL_RIPE
+                    pb.memory[BOG["bl_t"] + b] = 200
+        return f
+    for b in (0, 1):
+        settle(pb, 2, ripe(b))
+        fire(pb, 20, under_bladder(pb, b), ripe(b))
+    assert pb.memory[BOG["mode"]] == BM["BM_GASP"], "no Easy gasp"
+    # 255 less the frames since the burst; a wrapped gasp would read <= 104.
+    assert pb.memory[BOG["open"]] >= 180, f"Easy gasp wrapped: {pb.memory[BOG['open']]}"
+    pb.memory[BOG["open"]] = 1
+    settle(pb, 4)
+    pb.memory[boss + 14] = easy // 2 - 1
+    settle(pb, 60)
+    assert pb.memory[BOSS_ACT] == 2, f"no Easy Act III (act {pb.memory[BOSS_ACT]})"
+    pools = [(pb.memory[FIRE_DELAY + i], pb.memory[FIRE_TTL + i]) for i in range(8)]
+    assert all(t > d for d, t in pools if t), f"an Easy pool dies before it ignites: {pools}"
+    assert sum(1 for _, t in pools if t) >= 6, f"Easy flood laid no pools: {pools}"
     pb.stop(save=False)
     print(f"[bogheart] PASS body, wall, armour, valve ({hp0 - hp1} damage), drain heal, "
-          f"bladder bursts + gasp, acts II-IV (phase HP, flood, raw), husk, Easy {easy} HP")
+          f"bladder bursts + gasp, Act II bomb on the hero, acts II-IV (phase HP, flood, raw), "
+          f"husk (HUD B box kept), Easy {easy} HP + unwrapped timers")
 
 
 if __name__ == "__main__":

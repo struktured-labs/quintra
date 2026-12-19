@@ -34,7 +34,7 @@ ART = ROOT / "assets/bog"
 SETS = ["heart", "gasp", "raw", "wreck"]
 W, H = 10, 7                     # tiles
 BL_IDS = list(range(52, 64))     # the bladder's 12, consecutive
-TILE_IDS = list(range(72, 128)) + list(range(28, 52))
+TILE_IDS = list(range(72, 126)) + list(range(28, 52))   # 126/127: the HUD B box
 
 
 def load(name, w, h):

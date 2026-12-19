@@ -39,7 +39,7 @@
 #include "game/bogheart_tiles_gen.h"
 
 #define EASY RUN_IS_EASY()
-#define LONG(t) (EASY ? (u8)((t) + ((t) >> 1)) : (u8)(t))
+#define LONG(t) (EASY ? stretch(t) : (u8)(t))
 #define ATTR_BODY (0x08 | 5)
 #define ATTR_CORE (0x08 | 6)
 #define ATTR_WRECK (0x08 | BGPAL_FLOOR)
@@ -318,6 +318,13 @@ static void thump(u8 ring) {
 
 // ------------------------------------------------------------ spores
 
+// Easy's timers run half again as long, clamped: 180 and 240 tick timers
+// must not wrap a u8 (a 180-tick ripe glow wrapped to 14).
+static u8 stretch(u8 t) {
+    u16 v = (u16)t + (t >> 1);
+    return v > 255u ? 255u : (u8)v;
+}
+
 static void spore_mark(u8 k, u8 x, u8 y) {
     bog_sp_x[k] = x;
     bog_sp_y[k] = y;
@@ -326,13 +333,13 @@ static void spore_mark(u8 k, u8 x, u8 y) {
 
 // A bomb on the hero (and, in Act IV, one either side).
 static void spores_drop(u8 n) {
-    u8 k, x = (u8)(player.x + 8), y = (u8)(player.y + 12);
-    for (k = 0; k < BOG_SPORES && n; ++k) {
+    u8 k, i = 0, x = (u8)(player.x + 8), y = (u8)(player.y + 12);
+    for (k = 0; k < BOG_SPORES && i < n; ++k) {
         if (bog_sp_t[k]) continue;
-        if (n == 3) spore_mark(k, x, y);
-        else if (n == 2) spore_mark(k, x < 200 ? (u8)(x + 20) : (u8)(x - 40), y);
+        if (i == 0) spore_mark(k, x, y);
+        else if (i == 1) spore_mark(k, x < 200 ? (u8)(x + 20) : (u8)(x - 40), y);
         else spore_mark(k, x > 28 ? (u8)(x - 20) : (u8)(x + 40), y);
-        --n;
+        ++i;
     }
 }
 
@@ -364,15 +371,17 @@ static const u8 flood_x[2][8] = {
     { 36, 60, 84, 196, 172, 148, 100, 132 },
     { 28, 52, 196, 220, 76, 172, 60, 172 } };
 static const u8 flood_y[2][8] = {
-    { 100, 100, 116, 100, 100, 116, 76, 76 },
+    { 100, 100, 116, 100, 100, 116, 84, 84 },
     { 84, 124, 84, 124, 100, 100, 76, 76 } };
 
 static void flood(void) {
     u8 k, warn = LONG(40), p = bog_flood_k & 1;
+    u16 end = (u16)warn + FLOOD_BURN;    // Easy's 60 + 200 must not wrap
+    u8 ttl = end > 255u ? 255u : (u8)end;
     cinder_fire_tiles_load();
     bog_palette(1);
     for (k = 0; k < 8; ++k)
-        cinder_fire_add(flood_x[p][k], flood_y[p][k], warn, (u8)(warn + FLOOD_BURN), 3);
+        cinder_fire_add(flood_x[p][k], flood_y[p][k], warn, ttl, 3);
     ++bog_flood_k;
     room_shake(1, 12);
     boss_voice(BOG_SKIN, BOSS_VOICE_ATTACK);
@@ -520,6 +529,7 @@ static void act_begin(u8 act) {
         cinder_fire_reset();
         bog_palette(0);
         begin(BM_TEAR);
+        draw_body();                     // a gasp's or slack's cells: set 0 now
         boss_voice(BOG_SKIN, BOSS_VOICE_PHASE);
         return;
     }
@@ -547,6 +557,7 @@ void bog_spawn(entity_t *core) BANKED {
         core->hp = (u8)((u16)core->hp * BOG_EASY_HP_PCT / 100u);
         if (core->ai_data[6]) core->ai_data[6] = core->hp;
     }
+    cinder_fire_reset();                 // boss_overlay rule 4: the pools are ours
     bog_mode = BM_REST;
     bog_t = 0;
     bog_open = 0;
@@ -680,6 +691,11 @@ u8 bog_shot(const entity_t *shot) BANKED {
         draw_vein(b, 0);
         fx_spawn(SPR_FX_IMPACT, 6, (i16)bog_bl_x[b] * 8 + 4, (i16)bog_bl_y[b] * 8 + 4, 12);
         sfx_play(SFX_WEAK);
+        {   // the vein withers back into the bark and splits it (never the kill)
+            entity_t *c = &entities[large_boss_index];
+            c->hp = c->hp > BOG_BURST_DMG ? (u8)(c->hp - BOG_BURST_DMG) : 1;
+            c->ai_data[7] = 8;
+        }
         if (all_burst() && bog_act < 3) gasp();
         return BOG_SHOT_ARMOUR;
     }

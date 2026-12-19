@@ -48,12 +48,11 @@ void fight_stop_thaw(void) BANKED {
 #define EASY_SUN_GOLEM_PCT 68
 #define COLOSSUS_HIT_STAGES 9
 #define PICSEAN_FROST_PCT 60
-#define PICSEAN_MIRE_PCT 80
 #define VESPINE_KEEP_PCT 80
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    17, 27, 50,  15, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 15
+    17, 27, 50,  15, 50, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 15; #1575: Bogheart 50
 // #1480: Sauran's guard and Tail Spike won 8 of 10 average-tier Kiln King
 // fights at the 50 share (Wolfkin 0, Corvin 1, Picsean 3, Vespine 1); it
 // takes the whole hit there.
@@ -64,13 +63,17 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 #define CORVIN_CRYSTAL_PCT 80
 #define CORVIN_FROST_PCT 70
 #define VESPINE_FROST_PCT 85
-#define SAURAN_MIRE_PCT 90
+// #1575: Bogheart's valve is a melee target (it opens at the heart's foot):
+// Wolfkin won 7 of 8 and Sauran 8 of 8 average/skilled fights at the plain
+// share, against 1 of 24 for the ranged three. Both pay 150% of it there.
+#define SAURAN_MIRE_PCT 150
+#define WOLFKIN_MIRE_PCT 150
 // { stage, class_id, percent of the share }: the per-hero Colossus cuts.
 // #1445: Harkstone at 17 (one winning average-tier attempt lasts minutes):
 // Sauran's ten hearts won 4 of 10 against 1 of 40 for the rest (balance_arena,
 // 10 seeds); it pays 130% of the share there (115: 5 of 12; 130: 0 of 10).
 #define SAURAN_HARK_PCT 130
-#define HERO_STAGE_CUTS 11
+#define HERO_STAGE_CUTS 12
 static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 2, 1, SAURAN_KILN_PCT },      // #1480
     { 2, 4, VESPINE_KILN_PCT },     // #1480
@@ -79,7 +82,8 @@ static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 3, 3, PICSEAN_FROST_PCT },    // #1030
     { 3, 2, CORVIN_FROST_PCT },     // #1095
     { 3, 4, VESPINE_FROST_PCT },    // #1095
-    { 4, 1, SAURAN_MIRE_PCT },      // #1095
+    { 4, 1, SAURAN_MIRE_PCT },      // #1095, #1575
+    { 4, 0, WOLFKIN_MIRE_PCT },     // #1575
     { 5, 4, VESPINE_KEEP_PCT },     // #1079
     { 6, 3, PICSEAN_SUN_PCT },      // #1080
     { 6, 2, CORVIN_SUN_PCT },       // #1080
@@ -115,8 +119,8 @@ u8 fight_colossus_soak(u8 taken) BANKED {
     // average-tier fights lost at 50, against Wolfkin 14, Sauran 28, Corvin 14
     // and Vespine 23. At 80% of the share: 18 (70%: 11, 85%: 19; the cliff is
     // past 85). Easy keeps the plain share: no Easy Picsean died there.
-    if (stage == 4 && player.class_id == 3 && !RUN_IS_EASY())
-        v = (u16)((v * PICSEAN_MIRE_PCT) / 100u);
+    // (#1575: the Mire Heart's Picsean cut, PICSEAN_MIRE_PCT, went with it:
+    // Picsean won 4 of 4 average-tier Bogheart fights at the plain share.)
     // #1079: Vespine at the stage-6 (Shadow Keep) Colossus keeps 80% of her
     // 3/4 share; #1080: at the stage-7 Sun Golem Picsean keeps 70% and
     // Corvin 85% of his 3/4 (hero_stage_cut). Easy takes the same shares of

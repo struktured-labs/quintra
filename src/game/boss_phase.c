@@ -95,41 +95,11 @@ static void summon(entity_t *boss) {
     if (boss_phase_clock == 192) summon_sites = 0;
 }
 
-static void mire_ring_tick(void) {
-    static const i8 dx[8] = { 0,17,24,17,0,-17,-24,-17 };
-    static const i8 dy[8] = { -24,-17,0,17,24,17,0,-17 };
-    u8 i;
-    i16 x, y, distance;
-    if (boss_phase_clock == 112) {
-        area_x = player.x + 8;
-        area_y = player.y + 12;
-        area_armed = 1;
-        boss_voice(4,BOSS_VOICE_ATTACK);
-    }
-    if (area_armed && boss_phase_clock >= 112 && boss_phase_clock < 144 && !(boss_phase_clock & 7))
-        for (i=0;i<8;++i)
-            if (fx_spawn(SPR_SHIELD_AURA,3,(i16)area_x+dx[i]-4,(i16)area_y+dy[i]-4,7) == 0xFF)
-                area_armed = 0;
-    if (boss_phase_clock != 144 || !area_armed) return;
-    area_armed = 0;
-    for (i=0;i<8;++i)
-        fx_spawn(SPR_FX_IMPACT,3,(i16)area_x+dx[i]-4,(i16)area_y+dy[i]-4,16);
-    x = magnitude(player.x + 8 - area_x);
-    y = magnitude(player.y + 12 - area_y);
-    if (x < 30 && y < 30) {
-        distance = x*x + y*y;
-        if (distance >= 16*16 && distance < 30*30) hurt(2);
-    }
-    for (i=0;i<8;i+=2)
-        boss_projectile_spawn((i16)area_x+dx[i],(i16)area_y+dy[i],i*4,BOSS_SHOT_WAVE,0,1);
-}
-
 static void area_tick(entity_t *e) {
     static const i8 dx[4] = { -16,16,0,0 };
     static const i8 dy[4] = { 0,0,-16,16 };
     u8 i, stage = e->ai_data[2];
     i16 x, y;
-    if (stage == 4) { mire_ring_tick(); return; }
     if (boss_phase_clock == 64) {
         area_x = player.x + 8;
         area_y = player.y + 12;

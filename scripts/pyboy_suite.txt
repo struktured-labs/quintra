@@ -126,7 +126,6 @@ scripts/test_fuse_hurler.py
 scripts/test_hex_walker.py
 scripts/test_kill_oam_holes.py
 scripts/test_orb_ring_dedup.py
-scripts/test_large_boss_focus.py
 scripts/test_damage_hud.py
 scripts/test_diagonal_dash.py
 scripts/test_dialogue.py
@@ -184,8 +183,6 @@ scripts/test_hud_hearts_agree.py
 scripts/test_hud_obj_band.py
 scripts/test_inventory_action_tip.py
 scripts/test_kiln_floor.py
-scripts/test_large_boss_collision.py
-scripts/test_large_boss_south_wall.py
 scripts/test_hornet_cap.py
 scripts/test_lattice_guards.py
 scripts/test_law_lock.py
@@ -200,7 +197,6 @@ scripts/test_melee_visual.py
 scripts/test_meta_saturation.py
 scripts/test_miniboss_spawn_reach.py
 scripts/test_spawn_reachable_scan.py
-scripts/test_mire_ring.py
 scripts/test_mission_graph.py
 scripts/test_music.py
 scripts/test_music_drums.py

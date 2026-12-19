@@ -30,10 +30,11 @@
 #define BOG_HP 255
 // Phase HP (the Wyrm's rule): each new act the heart regains this much
 // (Normal only; the act is latched, so it never goes back an act).
-#define BOG_PHASE_HP 45
+#define BOG_PHASE_HP 70
 // A ripe bladder left alone drains back up its vein and heals this much
 // (Normal only).
 #define BOG_HEAL 4
+#define BOG_BURST_DMG 3      /* a burst splits the bark (#1575 balance) */
 #define BOG_EASY_HP_PCT 30u
 
 // bog_shot's answers, as wyrm_shot's: 0 a miss, 1 a hit on the open core,
