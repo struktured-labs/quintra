@@ -19,7 +19,10 @@ Synthetic, no ROM:
 
 Live, on the ROM: the soak's slow task (Wolfkin, the riftwild state after
 stage 6, run seed 0xB0A75EED) leaves village 2 within VILLAGE_FRAMES of
-entering it, through the gate, and no_progress stays quiet.
+entering it, through the gate, and no_progress stays quiet. Then the same
+run deep in the village: on arrival the street byte is set to the oasis pool
+(8), so the arrival's north door leads to the potters' yard (5), three
+doors from the gate; the pilot walks 5 -> 4 -> 0 -> gate within DEEP_FRAMES.
 """
 from __future__ import annotations
 
@@ -37,6 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 W, H = rpc.ROOM_W, rpc.ROOM_H
 FLOOR, DOOR = 1, 3
 VILLAGE_FRAMES = 900
+DEEP_FRAMES = 1500
 failures: list[str] = []
 
 
@@ -113,26 +117,61 @@ def synthetic() -> None:
           "qa_sweep.room_key is unchanged outside a village")
 
 
-def live() -> None:
-    args = types.SimpleNamespace(
+def village_run(deep: bool) -> tuple[list[dict], list[int]]:
+    """Run the soak's slow village task; with deep, start it at street 8."""
+    import quintra_pyboy_env as qe
+    orig = qe.QuintraPyBoyEnv.observe
+    streets: list[int] = []
+    poked = [False]
+
+    def observe(self, *a, **k):
+        obs = orig(self, *a, **k)
+        town = obs.get("town_screen")
+        if deep and town == 0 and not poked[0] and obs["room"] == 136:
+            self.pb.memory[self.addrs["_run_state"] + 19] = 8   # world_return_screen
+            poked[0] = True
+            obs = orig(self, *a, **k)
+            town = obs.get("town_screen")
+        if town is not None and (not streets or streets[-1] != town):
+            streets.append(town)
+        return obs
+
+    qe.QuintraPyBoyEnv.observe = observe
+    try:
+        args = types.SimpleNamespace(
         rom=ROOT / "rom/working/quintra.gbc", state_dir=ROOT / "tmp/stage-states",
         heroes=["wolfkin"], difficulty=["normal"], stages="6", kinds=["riftwild"],
         frames=4000, boss_frames=4000, seeds=[0xB0A75EED], shot_every=100000,
         out=ROOT / "tmp/test_pilot_village_exit")
-    tasks = qa_sweep.state_tasks(args)
-    check(len(tasks) == 1, f"one task for the soak's slow village run ({len(tasks)})")
-    if not tasks:
-        return
-    events = qa_sweep.run_task(tasks[0])["events"]
+        tasks = qa_sweep.state_tasks(args)
+        check(len(tasks) == 1, f"one task for the soak's slow village run ({len(tasks)})")
+        events = qa_sweep.run_task(tasks[0])["events"] if tasks else []
+    finally:
+        qe.QuintraPyBoyEnv.observe = orig
+    return events, streets
+
+
+def village_frames(events: list[dict]) -> int | None:
     rooms = [(e["frame"], e["detail"]) for e in events if e["kind"] == "room"]
     enter = next((f for f, d in rooms if d.split("->")[1].startswith("(136,")), None)
     leave = next((f for f, d in rooms if enter is not None and f > enter
                   and not d.split("->")[1].startswith("(136,")), None)
-    check(enter is not None, "the run reaches village 2")
-    check(leave is not None and leave - enter <= VILLAGE_FRAMES,
-          f"Wolfkin leaves village 2 in {None if leave is None else leave - enter} frames "
-          f"(<= {VILLAGE_FRAMES}; ~4,900 before #1597)")
+    return None if enter is None or leave is None else leave - enter
+
+
+def live() -> None:
+    events, _ = village_run(deep=False)
+    took = village_frames(events)
+    check(took is not None and took <= VILLAGE_FRAMES,
+          f"Wolfkin leaves village 2 in {took} frames (<= {VILLAGE_FRAMES}; ~4,900 before #1597)")
     check(not any(e["kind"] == "no_progress" for e in events), "no no_progress event")
+    events, streets = village_run(deep=True)
+    took = village_frames(events)
+    # The poke lands before street 0 is logged, so the walk starts at 8.
+    check(streets == [8, 5, 4, 0],
+          f"from the potters' yard the pilot walks the road home: streets {streets}")
+    check(took is not None and took <= DEEP_FRAMES,
+          f"and leaves through the gate in {took} frames (<= {DEEP_FRAMES})")
 
 
 def main() -> int:
