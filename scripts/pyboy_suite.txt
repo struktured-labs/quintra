@@ -397,6 +397,7 @@ scripts/test_pilot_room201.py
 scripts/test_pilot_stale_fold_band.py
 scripts/test_pilot_void_collapse.py
 scripts/test_pilot_doom.py
+scripts/test_pilot_wyrm_icicles.py
 scripts/test_qa_sweep_pos_stall.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
