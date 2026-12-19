@@ -557,6 +557,12 @@ def main():
         if not r.m(LOCKED):
             break
         r.tick()
+    # The flag clears in kite_tick; the floor it puts may reach the map a
+    # frame later, depending on where in the frame the room tick lands.
+    for _ in range(2):
+        if block(r, *LOCK) == FLOOR:
+            break
+        r.tick()
     assert r.m(LOCKED) == 0 and block(r, *LOCK) == FLOOR, (
         f"the lock held ({r.m(BREATHS)} breaths in {frames} frames)")
     assert frames >= BREATH - 2, f"the lock broke early ({frames} frames)"
