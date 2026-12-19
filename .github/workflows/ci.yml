@@ -410,6 +410,14 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_kiln_king.py
 
+      - name: PyBoy Kiln King boss bar v2 (#1580)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_kiln_bar.py
+
+      - name: PyBoy Briar Crown boss bar v2 (#1579)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_briar_bar.py
+
       - name: PyBoy Kilnback pack and fire pools
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_cinder_big.py
@@ -665,6 +673,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_harkstone.py
 
+      - name: PyBoy Harkstone boss bar v2 (#1578)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_harkstone_bar.py
+
       - name: Frost Wyrm tiles match their sources (#1505)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet python scripts/gen_wyrm_tiles.py --check
@@ -672,6 +684,10 @@ jobs:
       - name: PyBoy Frost Wyrm body, armour, acts and wreck (#1505)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_frost_wyrm.py
+
+      - name: PyBoy Doom Strike on the Frost Wyrm (#1577, #1581)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_boss_doom.py
 
       - name: Huge boss wreck art matches its PNGs (#1443)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
