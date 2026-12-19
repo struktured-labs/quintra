@@ -6,11 +6,13 @@ QUINTRA_COURT_ROWS (no mGBA) and pins each verdict at its boundary:
 
   rate mode   (QUINTRA_COURT_MIN_OK=k): passes with exactly k holds at or
               over QUINTRA_COURT_HOLD_HP, fails with k - 1; ignores the
-              median (a bimodal set whose median is 0 still passes);
+              median (a bimodal set whose median, 6.5, is under the
+              median floor still passes on the count);
   median mode (unset, the Sauran edge floor): median min HP >= 7;
   both        a missing row fails; the guarded enemy must be met on a
               majority; the median live-target stall must be <= 3600;
-              a non-numeric setting exits 2.
+              a missing column fails; a non-numeric setting exits 2;
+              the verdict says the rows were judged, not played.
 
 usage: python3 scripts/test_court_floor_judge.py
 """
@@ -44,7 +46,9 @@ def judge(text, holds=None, **env):
     with tempfile.NamedTemporaryFile("w", suffix=".csv", dir=tmp_root(), delete=False) as f:
         f.write(text)
     try:
-        e = dict(os.environ, QUINTRA_COURT_ROWS=f.name,
+        # The caller's own QUINTRA_COURT_* exports must not change a case.
+        e = {k: v for k, v in os.environ.items() if not k.startswith("QUINTRA_COURT_")}
+        e.update(QUINTRA_COURT_ROWS=f.name,
                  QUINTRA_COURT_HOLDS=" ".join(str(h) for h in range(holds)),
                  **{k: str(v) for k, v in env.items()})
         r = subprocess.run(["bash", str(SCRIPT), "unused.gbc", "judge", "vespine", "4", str(BIT)],
@@ -64,7 +68,7 @@ def check(name, got, want, out):
 
 def main():
     rate = dict(QUINTRA_COURT_MIN_OK=4, QUINTRA_COURT_HOLD_HP=2)
-    # Rate mode: 4 of 6 at >= 2 HP passes, the median (1.0) does not matter.
+    # Rate mode: 4 of 6 at >= 2 HP passes; one hold sits exactly on the floor.
     rc, out = judge(rows([0, 0, 2, 13, 13, 13]), **rate)
     check("rate: exactly k holds at the floor", rc, 0, out)
     rc, out = judge(rows([0, 0, 1, 13, 13, 13]), **rate)
@@ -85,6 +89,12 @@ def main():
     check("median stall over 3600", rc, 1, out)
     rc, out = judge(rows([13] * 6), QUINTRA_COURT_MIN_OK="many")
     check("non-numeric MIN_OK", rc, 2, out)
+    rc, out = judge(rows([13] * 6).replace("min_hp", "hp_min"), **rate)
+    check("no min_hp column", rc, 1, out)
+    rc, out = judge(rows([13] * 6), **rate)
+    check("judged rows pass", rc, 0, out)
+    verdict = [line for line in out.splitlines() if " PASS " in line]
+    check("the PASS line says no mGBA ran", bool(verdict) and "no mGBA run" in verdict[0], True, out)
     print(f"test_court_floor_judge: {'PASS' if not failures else 'FAIL'} ({failures} failure(s))")
     return 1 if failures else 0
 

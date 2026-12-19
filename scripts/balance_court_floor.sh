@@ -6,7 +6,8 @@
 #   each hold in QUINTRA_COURT_HOLDS (default "0 3 5 7 11 13") for 20,000
 #   frames and asserts, across the holds:
 #     - the guarded enemy kind <enemy-bit> is met on a majority of holds,
-#     - the median of min HP is at least QUINTRA_COURT_MEDIAN_HP (7),
+#     - the median of min HP is at least QUINTRA_COURT_MEDIAN_HP (7), or in
+#       rate mode (below) enough holds keep a floor,
 #     - the median of the longest live-target stall is at most 3,600 frames.
 #   One trajectory is the wrong unit here: min HP is bimodal per hold (a
 #   single unlucky Reaper scythe or Skeleton volley drops it to 2), so a
@@ -19,6 +20,10 @@
 #   QUINTRA_COURT_HOLD_HP (default 2). A median of six bimodal holds is a
 #   coin flip near the floor; a count over many holds moves by one hold per
 #   unlucky trajectory. The met and stall checks are unchanged.
+#
+#   QUINTRA_COURT_ROWS=<holds.csv> judges rows already played and runs no
+#   mGBA. It says so on stderr and in the verdict line, so a stale export
+#   cannot pass as a real run.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,8 +40,10 @@ done
 
 # QUINTRA_COURT_ROWS=<holds.csv> judges rows already played (a sweep's
 # output, or the ROM-free self-test) instead of running mGBA.
+SOURCE=played
 if [ -n "${QUINTRA_COURT_ROWS:-}" ]; then
-  ROWS="$QUINTRA_COURT_ROWS"
+  ROWS="$QUINTRA_COURT_ROWS"; SOURCE="judged from $ROWS, no mGBA run"
+  echo "[$TAG] QUINTRA_COURT_ROWS is set: judging $ROWS, no mGBA run" >&2
 else
   STATE="$ROOT/tmp/mgba-states-smoke/quintra-stage-04-court-$HERO-easy.ss0"
   if [ ! -s "$STATE" ]; then
@@ -54,13 +61,20 @@ else
 fi
 
 awk -F, -v bit="$BIT" -v tag="$TAG" -v floor="$MEDIAN_HP" -v min_ok="$MIN_OK" \
-  -v hold_hp="$HOLD_HP" -v want="$(echo $HOLDS | wc -w)" '
+  -v hold_hp="$HOLD_HP" -v want="$(echo $HOLDS | wc -w)" -v source="$SOURCE" '
   function median(a, n,    i, j, t) {
     for (i = 2; i <= n; ++i)
       for (j = i; j > 1 && a[j - 1] > a[j]; --j) { t = a[j]; a[j] = a[j - 1]; a[j - 1] = t }
     return n % 2 ? a[(n + 1) / 2] : (a[n / 2] + a[n / 2 + 1]) / 2
   }
-  NR == 1 { for (i = 1; i <= NF; ++i) col[$i] = i; next }
+  NR == 1 {
+    for (i = 1; i <= NF; ++i) col[$i] = i
+    split("hold min_hp max_target_stall_frames max_target_stall_enemy death_source enemy_mask", need, " ")
+    for (i in need) if (!(need[i] in col)) {
+      printf "[%s] holds CSV has no %s column\n", tag, need[i] > "/dev/stderr"; bad = 1; exit 1
+    }
+    next
+  }
   {
     n++
     hp[n] = $(col["min_hp"]) + 0
@@ -72,6 +86,7 @@ awk -F, -v bit="$BIT" -v tag="$TAG" -v floor="$MEDIAN_HP" -v min_ok="$MIN_OK" \
       $(col["max_target_stall_enemy"]), $(col["death_source"]))
   }
   END {
+    if (bad) exit 1
     if (!n) { print "[" tag "] no result rows" > "/dev/stderr"; exit 1 }
     if (n != want) {
       printf "[%s] %d result rows for %d holds\n", tag, n, want > "/dev/stderr"; exit 1
@@ -90,6 +105,6 @@ awk -F, -v bit="$BIT" -v tag="$TAG" -v floor="$MEDIAN_HP" -v min_ok="$MIN_OK" \
     if (ms > 3600) {
       printf "[%s] median live target stall %s frames > 3600\n", tag, ms > "/dev/stderr"; exit 1
     }
-    printf "[%s] PASS %d holds: median min HP %s, %d kept >= %d HP, median stall %s, guarded kind %s met on %d\n", tag, n, mh, ok, hold_hp, ms, bit, met
+    printf "[%s] PASS %d holds (%s): median min HP %s, %d kept >= %d HP, median stall %s, guarded kind %s met on %d\n", tag, n, source, mh, ok, hold_hp, ms, bit, met
   }
 ' "$ROWS"
