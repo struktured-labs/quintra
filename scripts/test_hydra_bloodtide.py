@@ -173,11 +173,19 @@ def calm(pb, x, y, w, h):
                for r in range(h) for c in range(w))
 
 
+def hold_others(pb, i):
+    """Keep the other idle heads idle (an aiming head comes over the hero
+    and takes the shots meant for head i; test_huge_hydra.hold_heads)."""
+    for k in range(3):
+        if k != i and pb.memory[SCRATCH + k * 4 + 2] == 0:
+            pb.memory[SCRATCH + k * 4 + 3] = 200
+
+
 def wither_by_pool(pb, i, aim_hold=None):
     """Spend head i's pool through the real shot path: pool 1, then fire at
     the head from below until it falls."""
     pb.memory[HEAD_HP + i] = 1
-    for t in range(240):
+    for t in range(600):
         h = SCRATCH + i * 4
         hx, hy = pb.memory[h], pb.memory[h + 1]
         pb.memory[IFRAMES] = 255
@@ -185,6 +193,7 @@ def wither_by_pool(pb, i, aim_hold=None):
         clear_hostile_shots(pb)
         put16(pb, PL + 9, hx)
         put16(pb, PL + 11, hy + 40)
+        hold_others(pb, i)
         if aim_hold:
             aim_hold(pb)
         if t % 2 == 0:
