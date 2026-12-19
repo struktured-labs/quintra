@@ -207,6 +207,7 @@ scripts/test_music_drums.py
 scripts/test_boss_frantic_music.py
 scripts/test_no_basilisk_in_sun_lattice.py
 scripts/test_no_roulette_in_merchant_rooms.py
+scripts/test_note_crawler_spawn_pose.py
 scripts/test_note_palette_handoff.py
 scripts/test_oam_guard_bank2_reads.py
 scripts/test_oam_line_cap_all.py
@@ -390,6 +391,7 @@ scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
 scripts/test_pilot_fold_body.py
 scripts/test_pilot_detour_contact.py
+scripts/test_pilot_still_body.py
 scripts/test_pilot_reset.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_fading_floor.py
