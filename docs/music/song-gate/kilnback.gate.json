@@ -1,0 +1,52 @@
+{
+ "slug": "kilnback",
+ "passed": true,
+ "failures": [],
+ "lead": 1.0,
+ "drum_f1": 1.0,
+ "drum_class": 1.0,
+ "length_ratio": 1.0116,
+ "loudness_r": 0.8527,
+ "bass_reported": 0.9012,
+ "heard_r": 0.963,
+ "lead_skyline_reported": 0.5054,
+ "silent_lane_bytes": {
+  "lead": 0,
+  "drum": 0
+ },
+ "late_frame_onsets": {
+  "lead": 2,
+  "drum": 0
+ },
+ "lead_merged": 374,
+ "chord_window": 0.05,
+ "bars": [
+  33,
+  33
+ ],
+ "apex": [
+  23,
+  31,
+  1.0
+ ],
+ "sections": [
+  [
+   5,
+   0.895
+  ],
+  [
+   15,
+   0.906
+  ],
+  [
+   23,
+   0.827
+  ],
+  [
+   27,
+   0.812
+  ]
+ ],
+ "seconds": 51.70147705078125,
+ "take_seconds": 51.10846805504291
+}

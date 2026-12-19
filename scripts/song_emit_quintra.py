@@ -4,7 +4,7 @@
 retro_chip_music turns a take into a song IR and the GBC profile lays it
 out as four lanes a row; this writes Quintra's side of it:
 
-  src/audio/songs/song_<slug>.c   the rows, one bank each (the highest free)
+  src/audio/songs/song_<slug>.c   the rows, packed into the highest free banks
   src/audio/songs/song_index.h    each song's header and its track id,
                                   included by music_song.c (bank 48)
   <out>/<slug>.lanes.json         the lanes, folds and drum collisions
@@ -56,6 +56,23 @@ VOICE = {"lead_duty": 0x80, "lead_envelope": 0xB0, "counter_duty": 0x40,
          "counter_envelope": 0x70, "wave_level": 0x20, "wave_shape": 1}
 
 
+def pack(sizes: list[int], banks: list[int], limit: int = BANK_BYTES) -> list[int]:
+    """A bank for each song: first fit, largest first, into the free banks
+    highest first. A bank may hold several songs (each its own file pinned
+    to it); 11 songs share the 10 banks the cart has free (54-63)."""
+    used: dict[int, int] = {}
+    out = [0] * len(sizes)
+    for i in sorted(range(len(sizes)), key=lambda i: -sizes[i]):
+        for b in banks:
+            if used.get(b, 0) + sizes[i] <= limit:
+                used[b] = used.get(b, 0) + sizes[i]
+                out[i] = b
+                break
+        else:
+            raise SystemExit(f"no free bank left for song {i} ({sizes[i]} B); free banks {banks}")
+    return out
+
+
 def q12(song: Song) -> int:
     """Frames a row in 4.12; the driver's u16 accumulator needs < 15."""
     v = round(song.grid.row_sec * FRAME_HZ * 4096)
@@ -70,11 +87,8 @@ def emit(manifest: list[dict], out: Path, full_gain: bool = False) -> list[dict]
     for old in SONGS.glob("song_*.c"):
         old.unlink()
     headers, report = [], []
-    banks = free_banks()
-    for i, entry in enumerate(manifest):
-        if i >= len(banks):
-            raise SystemExit(f"no free bank left for {entry['slug']}")
-        bank = banks[i]
+    laid = []
+    for entry in manifest:
         song = Song.load(Path(entry["ir"]))
         # A stored calibration beside the IR sets the gains (#1557).
         lanes = gbc.lay_out(song, None if full_gain else calibration.load(Path(entry["ir"])),
@@ -82,6 +96,9 @@ def emit(manifest: list[dict], out: Path, full_gain: bool = False) -> list[dict]
         data = lanes.interleaved()
         if len(data) + len(lanes.gains) + len(lanes.styles) > BANK_BYTES:
             raise SystemExit(f"{entry['slug']}: {len(data)} B does not fit a bank")
+        laid.append((entry, song, lanes, data))
+    where = pack([len(d) + len(l.gains) + len(l.styles) for _, _, l, d in laid], free_banks())
+    for (entry, song, lanes, data), bank in zip(laid, where):
         slug = entry["slug"]
         rows = ",\n".join(
             "    " + ",".join(f"0x{b:02X}" for b in data[k:k + 16])

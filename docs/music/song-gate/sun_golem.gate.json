@@ -2,21 +2,21 @@
  "slug": "sun_golem",
  "passed": true,
  "failures": [],
- "lead": 1.0,
- "drum_f1": 0.9985,
+ "lead": 0.9986,
+ "drum_f1": 1.0,
  "drum_class": 1.0,
- "length_ratio": 1.0092,
- "loudness_r": 0.3849,
- "bass_reported": 0.9922,
- "heard_r": 0.8249,
- "lead_skyline_reported": 0.5604,
+ "length_ratio": 1.0082,
+ "loudness_r": 0.4438,
+ "bass_reported": 0.8322,
+ "heard_r": 0.8825,
+ "lead_skyline_reported": 0.4033,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
-  "lead": 0,
-  "drum": 1
+  "lead": 1,
+  "drum": 0
  },
  "lead_merged": 1290,
  "chord_window": 0.05,
@@ -31,30 +31,38 @@
  ],
  "sections": [
   [
+   6,
+   0.6
+  ],
+  [
    15,
-   0.884
+   0.947
   ],
   [
    26,
-   0.904
+   0.907
+  ],
+  [
+   31,
+   0.754
   ],
   [
    44,
-   0.844
+   0.921
   ],
   [
    50,
-   0.96
+   0.956
   ],
   [
    55,
-   0.89
+   0.845
   ],
   [
    83,
-   0.886
+   0.806
   ]
  ],
- "seconds": 139.73462677001953,
- "take_seconds": 138.4647
+ "seconds": 139.7681121826172,
+ "take_seconds": 138.6373598535203
 }

@@ -2,27 +2,27 @@
  "slug": "shadow_reaper",
  "passed": true,
  "failures": [],
- "lead": 1.0,
- "drum_f1": 0.9976,
- "drum_class": 0.9984,
- "length_ratio": 1.0122,
- "loudness_r": 0.7686,
- "bass_reported": 1.0,
- "heard_r": 0.8778,
- "lead_skyline_reported": 0.5758,
+ "lead": 0.9974,
+ "drum_f1": 0.9992,
+ "drum_class": 1.0,
+ "length_ratio": 1.0032,
+ "loudness_r": 0.9264,
+ "bass_reported": 0.7582,
+ "heard_r": 0.9276,
+ "lead_skyline_reported": 0.5056,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
-  "lead": 0,
-  "drum": 13
+  "lead": 5,
+  "drum": 0
  },
  "lead_merged": 1339,
  "chord_window": 0.05,
  "bars": [
-  82,
-  82
+  81,
+  81
  ],
  "apex": [
   68,
@@ -32,29 +32,29 @@
  "sections": [
   [
    10,
-   0.979
+   0.675
   ],
   [
    14,
-   0.92
-  ],
-  [
-   18,
-   0.791
-  ],
-  [
-   22,
    0.831
   ],
   [
-   70,
-   0.904
+   18,
+   0.86
+  ],
+  [
+   22,
+   0.781
+  ],
+  [
+   69,
+   0.736
   ],
   [
    74,
-   0.893
+   0.77
   ]
  ],
- "seconds": 131.1958465576172,
- "take_seconds": 129.61360000000002
+ "seconds": 129.60528945922852,
+ "take_seconds": 129.1934998640004
 }

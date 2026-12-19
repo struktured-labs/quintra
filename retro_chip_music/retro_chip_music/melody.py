@@ -33,7 +33,7 @@ from .grid import Grid
 from .ir import Hit, Note
 from .salience import PitchEnergy
 from .transcribe import Event
-from .voices import MIN_VELOCITY
+from .voices import CHORD_WINDOW, MIN_VELOCITY
 
 SNAP = 2                 # rows a 16th (32nd rows)
 LEAD_FLOOR = 52          # E3: the lead's lowest candidate
@@ -42,9 +42,35 @@ PEDAL_SHARE = 0.28       # of the window's onset slots
 OCT_ALT_DB = 3.0         # an octave alternate this close in level is offered
 
 
-def snap(t: float, grid: Grid, lat: float = 0.0) -> int:
+def lat_at(lat, t: float) -> float:
+    """A stem's latency at take time t: a constant, or a function of t (a
+    take whose tempo drifts, melody_convert.Drift)."""
+    return lat(t) if callable(lat) else lat
+
+
+class _AtTake:
+    """The stem's energy read where the take is: a grid time t plus the
+    stem's latency there. The lines are arranged on the grid, but a take that
+    drifts from it (melody_convert.Drift) sounds a slot's note up to a 16th
+    or more away from the slot's grid time."""
+
+    def __init__(self, pe: PitchEnergy, lat):
+        self.pe, self.lat = pe, lat
+
+    def _t(self, t: float) -> float:
+        return t + lat_at(self.lat, t)
+
+    def level(self, midi: int, a: float, b: float) -> float:
+        d = lat_at(self.lat, a)
+        return self.pe.level(midi, a + d, b + d)
+
+    def reattacked(self, midi: int, t: float) -> bool:
+        return self.pe.reattacked(midi, self._t(t))
+
+
+def snap(t: float, grid: Grid, lat=0.0) -> int:
     q = SNAP * grid.row_sec
-    return SNAP * int(math.floor((t - lat - grid.t0) / q + 0.5))
+    return SNAP * int(math.floor((t - lat_at(lat, t) - grid.t0) / q + 0.5))
 
 
 def _slots(events: list[Event], grid: Grid, rows: int, lat: float) -> dict[int, list[Event]]:
@@ -97,6 +123,7 @@ def lead_dp(events: list[Event], grid: Grid, rows: int, pe: PitchEnergy,
     slots = _slots(evs, grid, rows, lat)
     ped = pedals(slots, grid, rows)
     rpb = grid.rows_per_bar
+    gp = _AtTake(pe, lat)       # energy at a grid time, read where the take is
     n = -(-rows // SNAP)
 
     # Candidates per slot: (midi, score, event or None for an octave alternate).
@@ -107,7 +134,7 @@ def lead_dp(events: list[Event], grid: Grid, rows: int, pe: PitchEnergy,
         hi = [e for e in es if e.midi >= LEAD_FLOOR]
         if not hi:
             continue
-        lv = {e.midi: pe.level(e.midi, t, t + grid.row_sec * 3) for e in hi}
+        lv = {e.midi: gp.level(e.midi, t, t + grid.row_sec * 3) for e in hi}
         top = max(lv.values())
         pm = ped.get(r // rpb)
         has_other = any(e.midi != pm for e in hi)
@@ -121,7 +148,7 @@ def lead_dp(events: list[Event], grid: Grid, rows: int, pe: PitchEnergy,
             for alt in (e.midi - 12, e.midi + 12):
                 if alt < LEAD_FLOOR or alt > 91 or alt in seen:
                     continue
-                la = pe.level(alt, t, t + grid.row_sec * 3)
+                la = gp.level(alt, t, t + grid.row_sec * 3)
                 if la >= lv[e.midi] - OCT_ALT_DB:
                     cands[s].append((alt, (la - top) / 6.0 + height_k * (alt - LEAD_FLOOR) - 0.4, None))
                     seen.add(alt)
@@ -159,7 +186,7 @@ def lead_dp(events: list[Event], grid: Grid, rows: int, pe: PitchEnergy,
                 if hold_by == "event":
                     sounding = t0 < ends.get(p, -1.0) - 0.25 * (t1 - t0)
                 else:
-                    ring = pe.level(p, t0, t1)
+                    ring = gp.level(p, t0, t1)
                     sounding = ring >= peak.get(p, ring) - ring_db
                 v = sc + (hold_bonus if sounding else -0.25)
             if v > nxt.get(p, -1e9):
@@ -171,7 +198,7 @@ def lead_dp(events: list[Event], grid: Grid, rows: int, pe: PitchEnergy,
             for p, sc in cur.items():
                 v = sc + ONSET_BONUS + base - (0.0 if p == REST else leap(p, m))
                 if p == m:
-                    if not pe.reattacked(m, t0):
+                    if not gp.reattacked(m, t0):
                         continue        # a split note: holding covers it
                     v -= 0.6
                 if v > bv:
@@ -187,10 +214,10 @@ def lead_dp(events: list[Event], grid: Grid, rows: int, pe: PitchEnergy,
         cur = dict(sorted(nxt.items(), key=lambda kv: -kv[1])[:24])
         for p in cur:
             if p != REST and back[p][1]:
-                peak[p] = pe.level(p, t0, t1)
+                peak[p] = gp.level(p, t0, t1)
                 src = next((e for m, _b, e in cands[s] if m == p and e is not None), None) or \
                     next((e for m, _b, e in cands[s] if e is not None and abs(e.midi - p) == 12), None)
-                ends[p] = (src.end - lat) if src is not None else t1
+                ends[p] = (src.end - lat_at(lat, src.end)) if src is not None else t1
         trail.append({k: back[k] for k in cur})
     # Backtrack.
     state = max(cur.items(), key=lambda kv: kv[1])[0]
@@ -205,6 +232,16 @@ def lead_dp(events: list[Event], grid: Grid, rows: int, pe: PitchEnergy,
         r = s * SNAP
         if p == REST:
             continue
+        if onset and notes and notes[-1].midi == p and notes[-1].row + notes[-1].length == r and ref \
+                and ref[-1][1] == p:
+            # A re-attack whose take onset is within one attack (CHORD_WINDOW)
+            # of the last is the same note heard twice (an octave alternate
+            # 22 ms after the real onset, Hexa bar 45): hold it instead.
+            ev = next((e for m, _b, e in cands[s] if m == p and e is not None), None) or \
+                next((e for m, _b, e in cands[s] if e is not None and abs(e.midi - p) == 12), None)
+            if ev is not None and ev.t - ref[-1][0] < CHORD_WINDOW:
+                notes[-1] = replace(notes[-1], length=notes[-1].length + SNAP)
+                continue
         if onset or not notes or notes[-1].midi != p or notes[-1].row + notes[-1].length != r:
             ev = next((e for m, _b, e in cands[s] if m == p and e is not None), None)
             notes.append(Note(row=r, length=SNAP, midi=p, velocity=ev.velocity if ev else 90))
@@ -222,10 +259,11 @@ def lead_dp(events: list[Event], grid: Grid, rows: int, pe: PitchEnergy,
 
 
 def articulate(line: list[Note], grid: Grid, pe: PitchEnergy, max_rows: int = 6,
-               drop_db: float = 9.0) -> list[Note]:
+               drop_db: float = 9.0, lat=0.0) -> list[Note]:
     """Staccato (bit 7) where the stem's own energy for the note has fallen
     drop_db under its attack peak by 60% of the note's length: the take
     released it. Long notes (> max_rows) always sing."""
+    pe = _AtTake(pe, lat)
     out = []
     for n in line:
         art = False
@@ -300,7 +338,7 @@ def bass_snap(events: list[Event], grid: Grid, rows: int, pe: PitchEnergy, lat: 
         end = max(r + SNAP, snap(e.end, grid, lat))
         nxt = keys[i + 1] if i + 1 < len(keys) else rows
         if merge_repeats and out and out[-1].midi == e.midi and out[-1].row + out[-1].length >= r \
-                and not pe.reattacked(e.midi, grid.time_of(r)):
+                and not _AtTake(pe, lat).reattacked(e.midi, grid.time_of(r)):
             out[-1] = replace(out[-1], length=min(end, nxt) - out[-1].row)
             continue
         out.append(Note(row=r, length=max(SNAP, min(end, nxt) - r), midi=e.midi, velocity=e.velocity))
