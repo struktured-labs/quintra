@@ -1,4 +1,4 @@
-#pragma bank 255
+#pragma bank 50   /* pinned: banks 1-31 are full, and autobank squeezes 7 and 9 */
 // The Doom Strike (#1577). See boss_doom.h and
 // docs/superpowers/specs/2026-12-19-boss-bar-v2.md.
 #include <gb/gb.h>

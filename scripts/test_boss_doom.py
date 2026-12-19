@@ -3,7 +3,7 @@
 
 Spec: docs/superpowers/specs/2026-12-19-boss-bar-v2.md
   - Absolute Zero's omen: the hostile shots clear, the floor palette turns
-    amber in steps, the two shelters keep the calm (crystal) palette, the
+    amber in steps, the three shelters keep the calm (crystal) palette, the
     pillars stand, and the omen lasts at least DOOM_OMEN_TICKS;
   - the strike: a hero outside the shelters above one heart drops to one
     heart (hp 2), skipping the Colossus soak and post-hit i-frames; a hero
@@ -14,7 +14,11 @@ Spec: docs/superpowers/specs/2026-12-19-boss-bar-v2.md
     the head stands open (WY_DOOM_OPEN);
   - a throat shot in the omen chokes it: no strike, the floor comes back;
   - Easy never kills: a hero on one heart keeps it;
-  - every floor cell outside the wyrm's body can reach a shelter in time.
+  - every floor cell outside the wyrm's body can reach a shelter in time;
+  - Rimelings: Act II brings Frost Lancers (two adds at most);
+  - Thin Ice (boss_floor.c): under the whiteout the floor round the hero
+    warns, opens as water in the crystal palette and slows the hero, and the
+    floor comes back when the wyrm surfaces.
 """
 import re
 from pathlib import Path
@@ -37,17 +41,31 @@ WM_DOOM = const(HDR, "WM_DOOM")
 WM_STUCK = const(HDR, "WM_STUCK")
 WM_CHOKE = const(HDR, "WM_CHOKE")
 WM_IDLE = const(HDR, "WM_IDLE")
-TX0, TX1, TY = (const(HDR, n) for n in ("WY_DOOM_TX0", "WY_DOOM_TX1", "WY_DOOM_TY"))
 SW, SH = const(HDR, "WY_DOOM_W"), const(HDR, "WY_DOOM_H")
 OMEN = const(DOOM_H, "DOOM_OMEN_TICKS")
 DOOM = addr("_reach_queue") + 614
 HP, IFRAMES, SHIELD = PL + 2, PL + 15, PL + 20
 DASH = addr("_room_dash_timer")
 BOSS_ACT = addr("_boss_act")
-SHELTERS = [(TX0, TY), (TX1, TY)]
+SHELTERS = [(const(HDR, f"WY_DOOM_TX{k}"), const(HDR, f"WY_DOOM_TY{k}")) for k in range(3)]
 CRYSTAL_PAL = 2
 # The slowest hero walks 0.8 px a frame (SPD 4: 4 of 5 sub-steps).
 SLOWEST_PX_PER_FRAME = 0.8
+FROST_LANCER = 28
+WM_GLIDE = const(HDR, "WM_GLIDE")
+BF_KIND, BF_PAINTED = addr("_bf_kind"), addr("_bf_painted")
+BF_TX, BF_TY = addr("_bf_tx"), addr("_bf_ty")
+STATUS_KIND = addr("_player_status_kind")
+STATUS_H = (ROOT / "src/game/status.h").read_text()
+QSTATUS = re.search(r"enum\s*\{(.*?)\}", STATUS_H, re.S).group(1)
+QSTATUS_SLOW = [n.strip().split("=")[0].strip() for n in
+                re.sub(r"//[^\n]*", "", QSTATUS).split(",") if n.strip()].index("QSTATUS_SLOW")
+
+
+def lancers(pb):
+    return sum(1 for i in range(32)
+               if pb.memory[EN + i * 28] == 2 and pb.memory[EN + i * 28 + 1] & 1
+               and pb.memory[EN + i * 28 + 17] == FROST_LANCER)
 
 
 def hero_at_tile(pb, tx, ty):
@@ -79,7 +97,12 @@ def run_omen(pb, setup, limit=OMEN + 120):
         frames += 1
         if pb.memory[DOOM] != 1:
             return frames, pb.memory[HP]
-    raise AssertionError("the omen never struck")
+    raise AssertionError(
+        f"the omen never struck: doom {pb.memory[DOOM]} t {pb.memory[DOOM + 1]} "
+        f"mode {pb.memory[WY['mode']]} hp {pb.memory[HP]} screen {pb.memory[addr('_loop_current_screen')]} "
+        f"act {pb.memory[BOSS_ACT]} dead {pb.memory[WY['dead']]} "
+        f"ents {[(pb.memory[EN + i * 28], pb.memory[EN + i * 28 + 17]) for i in range(32) if pb.memory[EN + i * 28]]} "
+        f"hitstop {pb.memory[addr('_g_hitstop')]}")
 
 
 def settle(pb, frames=90):
@@ -92,7 +115,7 @@ def settle(pb, frames=90):
 
 def in_danger(hp, shield=0, dash=0):
     def f(pb):
-        hero_at_tile(pb, 13, 13)          # open floor, south of the wyrm
+        hero_at_tile(pb, 8, 13)           # open floor, south-west of the wyrm
         pb.memory[IFRAMES] = 0
         pb.memory[SHIELD] = shield
         pb.memory[DASH] = dash
@@ -128,12 +151,15 @@ def main():
     pb.memory[boss + 14] = max_hp * 3 // 4 - 1
     settle(pb, 60)
     assert pb.memory[BOSS_ACT] == 1, f"no Act II (act {pb.memory[BOSS_ACT]})"
+    adds = lancers(pb)
+    assert 1 <= adds <= 2, f"Act II brought {adds} Rimelings (Frost Lancers), want 1-2"
     floor = [palette_word(pb, 0, k) for k in range(4)]
 
     # 1. The omen: amber floor, calm shelters, pillars, no hostile shots.
     start_doom(pb)
+    assert lancers(pb) == 0, "Rimelings stand in the omen"
     for _ in range(OMEN // 2):
-        hero_at_tile(pb, TX0, TY + 2)
+        hero_at_tile(pb, SHELTERS[0][0], SHELTERS[0][1] + 2)
         pb.memory[IFRAMES] = 255
         pb.tick()
     assert [palette_word(pb, 0, k) for k in range(4)] != floor, "the floor never turned amber"
@@ -146,7 +172,7 @@ def main():
 
     # 2. Spared in a shelter.
     def sheltered(pb):
-        hero_at_tile(pb, TX1, TY + 3)
+        hero_at_tile(pb, SHELTERS[1][0], SHELTERS[1][1] + 3)
         pb.memory[IFRAMES] = 0
         if pb.memory[DOOM] == 1:
             pb.memory[HP] = 10
@@ -207,10 +233,69 @@ def main():
     frames, hp = run_omen(pb, in_danger(2))
     assert hp == 2, f"Easy: a one-heart hero fell to the doom (hp {hp})"
     assert frames + 1 > OMEN, f"Easy omen {frames + 1} frames, want longer than {OMEN}"
+    settle(pb, 90)
+    max_hp = pb.memory[boss + 23]
+    # 9. Thin Ice (Easy run): Act III's whiteout, the eyes gliding.
+    pb.memory[boss + 14] = max_hp // 2 - 1
+    for _ in range(240):
+        settle(pb, 1)
+        if pb.memory[WY["sunk"]]:
+            break
+    assert pb.memory[WY["sunk"]], "the wyrm never went under the ice"
+    for _ in range(50):                  # past the act's stagger, still gliding
+        freeze(pb, WM_GLIDE, 5)
+        settle(pb, 1)
+    hero_at_tile(pb, 6, 12)
+    freeze(pb, WM_GLIDE, 29)
+    settle(pb, 2)
+    kinds = [pb.memory[BF_KIND + k] for k in range(4)]
+    assert 2 in kinds, f"no Thin Ice patch at glide tick 30: kinds {kinds}"
+    slot = kinds.index(2)
+    tx, ty = pb.memory[BF_TX + slot], pb.memory[BF_TY + slot]
+    for _ in range(110):                 # warn 72 (Easy), then water
+        hero_at_tile(pb, tx + 1, ty)
+        pb.memory[IFRAMES] = 255
+        pb.memory[HP] = 10
+        if pb.memory[WY["mode"]] != WM_GLIDE:
+            freeze(pb, WM_GLIDE, 40)
+        pb.tick()
+    assert pb.memory[BF_PAINTED + slot] == 2, f"the patch never opened ({pb.memory[BF_PAINTED + slot]})"
+    assert bg(pb, 1, tx + 1, ty) & 7 == CRYSTAL_PAL, (
+        f"open water is not in the crystal palette: patch ({tx},{ty}) attrs "
+        f"{[[bg(pb, 1, tx + c, ty + r) for c in range(3)] for r in range(2)]} tiles "
+        f"{[[bg(pb, 0, tx + c, ty + r) for c in range(3)] for r in range(2)]} "
+        f"scx {pb.memory[0xFF43]} scy {pb.memory[0xFF42]}")
+    assert pb.memory[STATUS_KIND] == QSTATUS_SLOW, (
+        f"standing in the water did not slow the hero (status {pb.memory[STATUS_KIND]})")
+    pb.screen.image.save(SHOTS / "boss-floor-thin-ice.png")
+    # Three eye hits bring it up: the ice closes.
+    pb.memory[WY["eye_hits"]] = 2
+    hero_at_tile(pb, 6, 12)
+    surfaced = False
+    for _ in range(200):
+        settle(pb, 1)
+        if not pb.memory[WY["sunk"]]:
+            surfaced = True
+            break
+        freeze(pb, WM_GLIDE, 40)
+        pb.memory[WY["eye_x"]], pb.memory[WY["eye_y"]] = 60, 60
+    if not surfaced:
+        pb.memory[WY["mode"]] = const(HDR, "WM_CRACK")
+        for _ in range(120):
+            settle(pb, 1)
+            if not pb.memory[WY["sunk"]]:
+                surfaced = True
+                break
+    assert surfaced, "the wyrm never surfaced"
+    settle(pb, 4)
+    assert not any(pb.memory[BF_KIND + k] for k in range(4)), "Thin Ice outlived the surfacing"
+    assert bg(pb, 1, tx + 1, ty) & 7 != CRYSTAL_PAL, "the water stayed painted after the surfacing"
+    settle(pb, 90)
+
     pb.stop(save=False)
     print(f"[boss-doom] PASS omen (amber floor, calm shelters, no shots), spared in shelter, "
           f"10->2 in the open over {OMEN} frames, dash and ward, choke cancel, one-heart fall, "
-          f"Easy keeps one heart; worst shelter walk {worst} px")
+          f"Easy keeps one heart; Rimelings; Thin Ice slows and closes; worst shelter walk {worst} px")
 
 
 if __name__ == "__main__":
