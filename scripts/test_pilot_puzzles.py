@@ -202,9 +202,10 @@ def rune_obs(px, py, runes, lit):
                        "runes": runes, "rune_lit": lit}}
 
 
-def walk(obs_fn, steps=400, lag=0):
+def walk(obs_fn, steps=400, lag=0, guard=False):
     """Drive rune_beat on a 1 px/frame model; return the cells visited.
-    ``lag`` frames of input delay make the hero overshoot as on the cart."""
+    ``lag`` frames of input delay make the hero overshoot as on the cart;
+    ``guard`` passes each beat through rune_guard as the pilot does."""
     pp.reset()
     obs = obs_fn()
     visited = []
@@ -213,6 +214,8 @@ def walk(obs_fn, steps=400, lag=0):
         action = pp.puzzle_action(obs, f)
         if action is None:
             break
+        if guard:
+            action = rp.rune_guard(obs, action)
         queue.append(action)
         action = queue.pop(0)
         dx, dy = rp.pad_delta(action & 0x0F)
@@ -268,6 +271,42 @@ def rune_checks() -> None:
     walk(make_falling, 1200, lag=2)
     check(state["lit"] == 0b111 and state["wrong"] == 1,
           f"falling phrase with 2 frames of input lag ({state})")
+
+    # #1487: off the grid pose the route's start cell ((x + 2) >> 3) and the
+    # cart's contact cell ((x + 8) >> 3) differ. The stage-2 rune court
+    # (Picsean, seed 0x1) left the hero at x 108 with the low plate lit and
+    # the dark top plate one column east: the route's Right was vetoed by
+    # rune_guard every frame and the hero shuttled 2 px until the run ended
+    # (a pillar block above made the guard's substitute flip Up/Down).
+    near = [(3, 12, 2), (16, 12, 1), (4, 4, 0), (15, 4, 3)]
+    nstate = {"lit": 0b100, "wrong": 0, "last": None, "frames": 0}
+
+    def make_near(obs=None, trigger=None, f=0):
+        if obs is None:
+            nstate.update(lit=0b100, wrong=0, last=None, frames=0)
+            obs = rune_obs(108, 24, near, 0b100)
+            for x, y in ((12, 1), (13, 1), (12, 2), (13, 2)):
+                obs["tiles"][y * W + x] = 21     # the court's pillar block
+            return obs
+        entered = trigger != nstate["last"]
+        nstate["last"] = trigger
+        lit = nstate["lit"]
+        for i, (x, y, _) in enumerate(near):
+            if entered and trigger == (x, y) and not lit >> i & 1:
+                if i == 1 and lit == 0b100:
+                    lit |= 1 << i
+                else:
+                    nstate["wrong"] += 1
+        nstate["lit"], nstate["frames"] = lit, f
+        if lit != 0b100:
+            obs["puzzle"] = {**obs["puzzle"], "locked": 0}
+        obs["puzzle"] = {**obs["puzzle"], "rune_lit": lit}
+        return obs
+
+    walk(make_near, 600, lag=2, guard=True)
+    check(nstate["lit"] == 0b110 and nstate["wrong"] == 0,
+          f"off the grid pose beside a dark plate the next plate is still "
+          f"reached through rune_guard, no wrong plate ({nstate})")
 
 
 def sun_checks() -> None:

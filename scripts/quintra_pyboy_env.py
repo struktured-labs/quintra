@@ -108,6 +108,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1480: the Kiln King's body, door and chimneys.
                  "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
                  "_kiln_mode",
+                 # #1582: Duskharrow's Harvest (its omen's safe cells are
+                 # the Doom Strike's, reach_queue + 614).
+                 "_dk_mode", "_boss_link_active",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
                  "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
@@ -585,10 +588,37 @@ class QuintraPyBoyEnv:
             "hazards": self._hazards(mem),
             # #1621: the Doom Strike's omen and its safe rectangles, or None.
             "doom": self._doom(mem),
+            "dusk": self._dusk(mem, hostiles),
             # #1061: the room's Trial puzzle (Prism Toggle barriers, Rune
             # Sequence plates, Sun Lattice vanes), as drawn on screen.
             "puzzle": read_puzzle(mem, self.addrs),
         }
+
+    # #1582: Duskharrow's Harvest. dk_mode 2 is the omen; the lantern path is
+    # the Doom Strike's safe rectangles (boss_doom.c: SCRATCH_DOOM at
+    # reach_queue + 614; byte 3 the count, then tx, ty, w, h each).
+    DUSK_SKIN = 5                     # duskharrow.h
+
+    def _dusk(self, mem, hostiles: list[dict]) -> dict[str, Any] | None:
+        a = self.addrs.get("_dk_mode")
+        if a is None:
+            return None
+        mode = mem[a]
+        base = self.addrs["_reach_queue"] + 614
+        # dk_mode outlives a death mid-omen (it is reset at the next fight):
+        # only a doom in its omen (state 1) beside a live reaper is a Harvest,
+        # else the "rects" are another room's scratch (review, #1582).
+        if mode == 2 and (mem[base] != 1 or not any(
+                h["giant"] and h["pattern"] == self.DUSK_SKIN for h in hostiles)):
+            mode = 0
+        # The Soul Link (boss_phase.c): the HUD shows it; a hero shot on the
+        # linked reaper comes back at the hero (boss_link_reflect).
+        link = bool(mem[self.addrs["_boss_link_active"]]) if "_boss_link_active" in self.addrs else False
+        if mode != 2:
+            return {"mode": mode, "rects": [], "link": link}
+        n = min(mem[base + 3], 3)
+        return {"mode": mode, "link": link,
+                "rects": [tuple(mem[base + 4 + i * 4 + k] for k in range(4)) for i in range(n)]}
 
     # Hexa Dragmar (#839). In phase 0 only the five limbs take hits
     # (enemy_hexa.c hexa_shot_overlap): the core box opens from phase 1. The
