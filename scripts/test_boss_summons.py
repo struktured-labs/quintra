@@ -15,10 +15,11 @@ def main():
     try:
         # #1505: stage 4's Frost Wyrm summons no escorts (the Spider's
         # Hornets are gone): it is pinned to warn and spawn nothing, and the
-        # occupied-cell fixture moved to stage 9.
-        for stage, mode in [(3,'none'), (4,'normal'), (8,'normal'),
-                            (4,'late'), (8,'late'),
-                            (8,'occupied'), (4,'blocked')]:
+        # occupied-cell fixture moved to stage 9. #1575: so is stage 5's
+        # Bogheart (the Mire's escorts are gone), and the blocked-cell
+        # fixture moved to stage 9 too.
+        for stage, mode in [(3,'none'), (4,'none'), (8,'normal'),
+                            (8,'late'), (8,'occupied'), (8,'blocked')]:
             pb, boss = enter_boss(stage, keep_open=True)
             record = dict(stage=stage, mode=mode, trace=[], warnings={}, born=[])
             report['records'].append(record)
@@ -67,8 +68,10 @@ def main():
                 else:
                     raise AssertionError('summon cycle did not complete')
                 if mode == 'none':
-                    assert not record['warnings'] and not record['born'], (
-                        'the Frost Wyrm summoned', record['warnings'], record['born'])
+                    # Bogheart's vein pulses wear the summon marker's sprite
+                    # (bogheart.c pulses_tick), so it is judged on births.
+                    assert not record['born'] and (stage == 4 or not record['warnings']), (
+                        'a BG Colossus summoned', stage, record['warnings'], record['born'])
                     print('[boss-summons]',stage,mode,'PASS',flush=True)
                     continue
                 assert record['warnings'], ('no advance warning', stage, mode)

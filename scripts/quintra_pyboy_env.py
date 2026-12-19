@@ -105,6 +105,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1505: the Frost Wyrm's state (_mark_wyrm_target).
                  "_wy_mode", "_wy_open", "_wy_dead", "_wy_tx", "_wy_ty", "_wy_sunk",
                  "_wy_eye_x", "_wy_eye_y", "_wy_ic_x", "_wy_ic_y", "_wy_ic_t",
+                 # #1575: Bogheart's beat, valve, bladders and spores.
+                 "_bog_mode", "_bog_open", "_bog_dead", "_large_boss_index", "_bog_bl", "_bog_bl_x",
+                 "_bog_bl_y", "_bog_sp_x", "_bog_sp_y", "_bog_sp_t",
                  # #1480: the Kiln King's body, door and chimneys.
                  "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
                  "_kiln_mode",
@@ -475,6 +478,7 @@ class QuintraPyBoyEnv:
                     enemy["hue_open"] = mem[self.addrs["_hue_colour"]] == 1
 
         self._mark_wyrm_target(mem, hostiles, player)
+        self._mark_bog_target(mem, hostiles)
         self._mark_hexa_target(mem, hostiles, player)
         self._mark_hydra_target(mem, hostiles, player)
         self._mark_briar_target(mem, hostiles, player)
@@ -862,6 +866,39 @@ class QuintraPyBoyEnv:
                         for k in range(3) if mem[a["_wy_ic_t"] + k]],
         }
 
+    BOG_SKIN = 4
+
+    def _bog_live(self, mem) -> bool:
+        a = self.addrs
+        if "_bog_dead" not in a or mem[a["_bog_dead"]]:
+            return False
+        idx = mem[a["_large_boss_index"]]
+        return idx < 32 and mem[a["_entities"] + idx * 28 + 19] == self.BOG_SKIN
+
+    def _mark_bog_target(self, mem, hostiles: list[dict]) -> None:
+        """#1575: Bogheart's bark is armour; its valve (the core's spot) opens
+        on the slack after each thump and wide in a gasp. Give the core
+        hostile ``bog_target``, the state a player reads off the screen: the
+        beat (bogheart.h BM_*), whether the valve is open, the sap bladders
+        (top-left px and stage, 3 ripe) and the spore marks."""
+        a = self.addrs
+        if "_bog_dead" not in a or mem[a["_bog_dead"]]:
+            return
+        core = next((h for h in hostiles
+                     if h["giant"] and h["pattern"] == self.BOG_SKIN), None)
+        if core is None:
+            return
+        core["bog_target"] = {
+            "vx": core["x"] + 4, "vy": core["y"] + 8,
+            # The hero's top row right under the valve: the bark stops it.
+            "foot": core["y"] + 13,
+            "mode": mem[a["_bog_mode"]], "open": bool(mem[a["_bog_open"]]),
+            "bladders": [(mem[a["_bog_bl_x"] + k] * 8, mem[a["_bog_bl_y"] + k] * 8,
+                          mem[a["_bog_bl"] + k]) for k in range(4) if mem[a["_bog_bl"] + k]],
+            "spores": [(mem[a["_bog_sp_x"] + k], mem[a["_bog_sp_y"] + k])
+                       for k in range(3) if mem[a["_bog_sp_t"] + k]],
+        }
+
     def _hexa_live_limbs(self, mem) -> list[tuple[int, int, int]]:
         """(index, top-left x, top-left y) of every unbroken Hexa limb."""
         a = self.addrs
@@ -1076,6 +1113,9 @@ class QuintraPyBoyEnv:
                     ky = mem[a["_cinder_pack_y"] + i]
                     out.append({"kind": "kilnback", "x0": kx + 1, "y0": ky + 4,
                                 "x1": kx + 15, "y1": ky + 18, "delay": 0})
+        # #1575: Bogheart's Act III flood lays the same pools. Only these two
+        # fights own those boss_overlay bytes (Briar's tail spans them).
+        if ("_cinder_pack_active" in a and mem[a["_cinder_pack_active"]]) or self._bog_live(mem):
             for i in range(8):
                 if not mem[a["_cinder_fire_ttl"] + i]:
                     continue

@@ -49,6 +49,14 @@ void cinder_big_load(void) BANKED {
     VBK_REG = 0;
 }
 
+/* #1575: Bogheart's flood borrows the pools; it loads their tiles alone
+   (the Rex OBJ art would land on the heart arena's sprites). */
+void cinder_fire_tiles_load(void) BANKED {
+    VBK_REG = 1;
+    set_bkg_data(CINDER_FIRE_TILE, CINDER_FIRE_TILES, fire_art);
+    VBK_REG = 0;
+}
+
 void cinder_fire_reset(void) BANKED {
     u8 i;
     for (i = 0; i < 8; ++i)
