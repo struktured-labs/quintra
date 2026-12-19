@@ -425,6 +425,7 @@ scripts/test_bot_glitch_avoid.py
 scripts/test_bot_harkstone_windows.py
 scripts/test_bot_lane_clear.py
 scripts/test_bot_lattice_avoid.py
+scripts/test_bot_loot_give_up.py
 scripts/test_bot_quantum_route.py
 scripts/test_bot_seam_goal.py
 scripts/test_enemy_coverage_config.sh
