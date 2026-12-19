@@ -116,6 +116,27 @@ def refraction_goal(o, i):
     return want
 
 
+DOOM = addr("_reach_queue") + 614      # boss_doom.c SCRATCH_DOOM: state, T, LEN, N, rects
+
+
+def doom_goal(m):
+    """Prism Cataclysm's omen (#1578): walk into the nearest safe rectangle
+    (the empty wells) and wait there; a player reads the calm floor."""
+    if m[DOOM] != 1 or not m[DOOM + 3]:
+        return None
+    px, py = hero_xy(m)
+    fx, fy = px + 8, py + 12
+    best = None
+    for k in range(min(3, m[DOOM + 3])):
+        tx, ty, w, h = (m[DOOM + 4 + k * 4 + j] for j in range(4))
+        cx, cy = tx * 8 + w * 4, ty * 8 + h * 4
+        dist = abs(cx - fx) + abs(cy - fy)
+        if best is None or dist < best[0]:
+            best = (dist, cx, cy)
+    _, cx, cy = best
+    return steer(m, cx - 8, cy - 12, 2)
+
+
 def make_goal(o):
     """Engage like a player: stand just below the live stone, firing up."""
     m = o.m
@@ -124,6 +145,9 @@ def make_goal(o):
             r = refraction_goal(o, i)
             if r is not None:
                 return r
+        d = doom_goal(m)
+        if d is not None:
+            return d
         w = m[o.WELL]
         if w >= 3:
             return {"a"} if i % 2 == 0 else set()
