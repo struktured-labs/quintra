@@ -4388,16 +4388,25 @@ fold_star_pixel_route = nil
 fold_star_seam_escape_dir, fold_star_seam_escape_ticks = 0, 0
 counter_cover_dir, counter_cover_ticks, counter_cover_active = 0, 0, false
 mirror_route_active, mirror_route_x, mirror_route_y = false, 0, 0
+-- #1513: the band a strike covers across its lane, from the hero's x or y.
+-- The shot model is [+2, +9). Wolfkin's Fang Stab is not a shot: its
+-- segments sit at the body edge +4, 8 px wide (wolfkin_sword.c body_edge_x/y,
+-- hitbox 0x88), so it covers [+4, +12). A hero 3 px below a Rope's 6 px box
+-- was a lane to the shot model and a 1 px miss to the cartridge: 3,400
+-- frames of stabs under a Rope in stage-1 room 29 (hold 1).
+FANG_LANE = false
 function fold_star_shot_lane(px, py, ex, ey, max_range)
     local sx, sy = px + 6, py + 6
     local gx, gy = ex + 4, ey + 4
-    if py + 9 > ey and ey + 6 > py + 2
+    local lo, hi = 2, 9
+    if FANG_LANE then lo, hi = 4, 12 end
+    if py + hi > ey and ey + 6 > py + lo
         and math.abs(gx - sx) <= max_range
         and projectile_lane_clear(px, py, ex, ey,
             gx > sx and KEY_RIGHT or KEY_LEFT) then
         return gx > sx and KEY_RIGHT or KEY_LEFT
     end
-    if px + 9 > ex and ex + 6 > px + 2
+    if px + hi > ex and ex + 6 > px + lo
         and math.abs(gy - sy) <= max_range
         and projectile_lane_clear(px, py, ex, ey,
             gy > sy and KEY_DOWN or KEY_UP) then
@@ -6262,6 +6271,7 @@ while frames < LIMIT do
     observed_shield_timer = PL ~= 0 and emu:read8(PL + 20) or 0
     local equipped_weapon = PL ~= 0 and emu:read8(PL + 21) or 0
     local held_style = weapon_style(equipped_weapon)
+    FANG_LANE = CLASS == 0 and held_style == "claw"
     if equipped_weapon ~= last_weapon then
         if last_weapon ~= 255 then weapon_swaps = weapon_swaps + 1 end
         if DEBUG then debug_log(string.format(
@@ -8724,7 +8734,20 @@ while frames < LIMIT do
         local counter_contact = (target.kind == 18 or target.kind == 30)
             and math.max(math.abs(target.x - px),
                 math.abs(target.y - py)) <= 12
-        if py <= 12 and target.y <= 12 and not counter_contact then
+        if FANG_LANE and not counter_contact
+            and math.max(math.abs(target.x - px), math.abs(target.y - py)) <= 12
+            and ((py <= 12 and target.y <= 12)
+                or (py >= QUINTRA_ARENA_H - 20 and target.y >= QUINTRA_ARENA_H - 20)
+                or (px <= 12 and target.x <= 12)
+                or (px >= QUINTRA_ARENA_W - 28 and target.x >= QUINTRA_ARENA_W - 28)) then
+            -- #1513: a body inside the hero's own box at a wall. A Fang Stab
+            -- starts at the body edge (+16 down), so it cannot reach it, and
+            -- the inward step walks into it: a Hornet wingmate parked 5-9 px
+            -- below Wolfkin at the north wall of stage-1 room 27 (hold 10)
+            -- stung it from 14 HP to 0 while every input was DOWN or A+UP.
+            -- The Sweep (A, no direction) covers the body: pulse it.
+            keys = (frames % 8 < 4) and KEY_A or 0
+        elseif py <= 12 and target.y <= 12 and not counter_contact then
             local toward = target.x < px and KEY_LEFT or KEY_RIGHT
             keys = safe_edge_step(px, py, KEY_DOWN, toward,
                 toward == KEY_LEFT and KEY_RIGHT or KEY_LEFT)
