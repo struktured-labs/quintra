@@ -358,7 +358,9 @@ class QuintraPyBoyEnv:
         ``tiles`` retains the compact 20x17 compatibility view while
         ``world_tiles`` spans the live generated field or Colossus arena.
         Enemy bodies are public world entities; no private RNG, future rooms,
-        or collision hooks are exposed.
+        or collision hooks are exposed. ``statue_box`` is the one piece of
+        collision state: a standing huge boss's statue, a wall drawn on
+        screen but missing from room_tilemap (#1595).
         """
         mem = self.pb.memory
         rs = self.addrs["_run_state"]
