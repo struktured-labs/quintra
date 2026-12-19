@@ -88,6 +88,8 @@ enum {
     // The Turret Churn's Rime Pipes pickup: PIPES, then OPTION, since the
     // pocket also opens by timing or by shooting the turret (#1265).
     NW_PIPES, NW_OPTION,
+    // A Colossus's Doom Strike omen (#1577, boss_doom.c).
+    NW_DOOM,
     NW_COUNT
 };
 // Pickup notice kinds (below the 0x80 status flag, above the stat ids).

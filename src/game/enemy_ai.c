@@ -93,7 +93,7 @@ u8 enemy_try_step(entity_t *e, i8 dx, i8 dy) BANKED {
     // The Mire Ferry (#996) keeps its pocket and doorway column the same way.
     if (rime_live == 3 && nx + 8 >= (i16)((FERRY_X0 - 1) * 8)
         && ny + 8 >= (i16)(FERRY_Y0 * 8)
-        && ny + 8 < (i16)((FERRY_Y0 + FERRY_H) * 8)) return 0;
+        && ny + 8 < (i16)FERRY_KEEP_Y1) return 0;
     // The Frost Ford (#994) runs to the field's bottom wall.
     if (rime_live == 5 && nx + 8 >= FORD_KEEP_X0 && ny + 8 >= FORD_KEEP_Y0)
         return 0;
