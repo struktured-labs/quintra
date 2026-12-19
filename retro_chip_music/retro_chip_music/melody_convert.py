@@ -148,19 +148,24 @@ def sources(events, grid: Grid, lat, key) -> dict:
     return {k: t for k, (_, t) in out.items()}
 
 
-def place(line, grid: Grid, src: dict, key, alt=None):
+def place(line, grid: Grid, src: dict, key, alt=None, bias: float = 0.0):
     """Each note on the row the console plays it. A note stays on its 16th
     when that sounds within half a row of the take's onset; otherwise (a
     loose or drifting take: Suno is not on a click) it moves to the 32nd
     row nearest the onset. No note is then more than half a row from the
     take, and the take's tight passages keep every voice on the 16th.
-    The console sounds row r at grid.time_of(r) - CONSOLE_LEAD."""
+    The console sounds row r at grid.time_of(r) - CONSOLE_LEAD. bias: a
+    stem's constant lag behind the others (its transcription's latency, the
+    bass's against `other`'s), taken off its onsets first, so a late
+    transcription does not push it behind the voices sharing its 16th."""
     half = grid.row_sec / 2
     out = []
     for n in sorted(line, key=lambda n: n.row):
         t = src.get((n.row, key(n)))
         if t is None and alt is not None:
             t = next((src[(n.row, a)] for a in alt(n) if (n.row, a) in src), None)
+        if t is not None:
+            t -= bias
         r = n.row
         if t is not None and abs(grid.time_of(r) - CONSOLE_LEAD - t) > half:
             r = int(round((t + CONSOLE_LEAD - grid.t0) / grid.row_sec))
@@ -236,8 +241,9 @@ def convert_melody(inp, drum_grid: tuple[float, float] | None = None,
         octv = lambda n: (n.midi - 12, n.midi + 12)
         lead = place(lead, grid, o_src, pitch, octv)
         counter = place(counter, grid, o_src, pitch, octv)
+        b_bias = (offs[1] - offs[0]) if drift is not None else (fit.lat_bass - fit.lat_other)
         bass = place(bass, grid, sources([e for e in bass_ev if e.velocity >= voices.MIN_VELOCITY],
-                                         grid, lat_b, pitch), pitch)
+                                         grid, lat_b, pitch), pitch, bias=b_bias)
         hits = place(hits, grid, sources(ons, grid, lat_d, lambda h: h.cls), lambda h: h.cls)
         lead, counter, bass = ([n for n in x if 0 <= n.row < rows] for x in (lead, counter, bass))
         hits = [h for h in hits if 0 <= h.row < rows]

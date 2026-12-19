@@ -478,6 +478,11 @@ def melody_v3_checks() -> None:
     d = mc.Drift(tt, bpm, phase, tt[-1])
     check(abs((d(tt[-50]) - d(tt[50])) - 0.040 * 540 / 640) < 0.006,
           f"Drift tracks a 40 ms slide bar by bar ({1000 * (d(tt[-50]) - d(tt[50])):.1f} ms over 540 16ths)")
+    # Past a wrap: a 120 ms slide is more than half a 16th (50 ms); the tracker follows it.
+    tt = phase + slots * six + 0.120 * slots / len(slots)
+    d = mc.Drift(tt, bpm, phase, tt[-1])
+    check(abs((d(tt[-50]) - d(tt[50])) - 0.120 * 540 / 640) < 0.010,
+          f"Drift follows a slide past half a 16th ({1000 * (d(tt[-50]) - d(tt[50])):.1f} ms, want 101)")
     # place: a note stays on its 16th within half a row of the take, else it
     # moves to the nearest 32nd row; the line stays monophonic.
     g = Grid(bpm=150.0, t0=0.0 + mc.CONSOLE_LEAD, rows_per_beat=8)
@@ -487,6 +492,16 @@ def melody_v3_checks() -> None:
     out = mc.place(line, g, src, lambda n: n.midi)
     check([n.row for n in out] == [8, 13], f"place keeps a near 16th and moves a far one a row ({out})")
     check(out[0].row + out[0].length <= out[1].row, "placed notes do not overlap")
+    # A note moved earlier into the one before cuts it; two on one row keep the later.
+    line = [Note(row=8, length=4, midi=60), Note(row=12, length=4, midi=62), Note(row=14, length=2, midi=64)]
+    src = {(8, 60): 8 * g.row_sec, (12, 62): 10.9 * g.row_sec, (14, 64): 11.1 * g.row_sec}
+    out = mc.place(line, g, src, lambda n: n.midi)
+    check([(n.row, n.midi) for n in out] == [(8, 60), (11, 64)] and out[0].length == 3,
+          f"place: a moved note cuts the one before, and of two on a row the later stays ({out})")
+    # bias: a stem transcribed 1.6 half-rows late stays on its 16th once its lag is taken off.
+    out = mc.place([Note(row=12, length=4, midi=40)], g, {(12, 40): 12 * g.row_sec + 1.6 * half},
+                   lambda n: n.midi, bias=1.6 * half)
+    check([n.row for n in out] == [12], f"place with the stem's lag removed keeps its 16th ({out})")
     hits = mc.place([Hit(row=4, cls="kick")], g, {(4, "kick"): 4 * g.row_sec - 1.4 * half}, lambda h: h.cls)
     check([h.row for h in hits] == [3], f"a drum hit moves the same way ({hits})")
     # A transcription double trigger (22 ms) is one note; 60 ms apart are two.
@@ -496,8 +511,7 @@ def melody_v3_checks() -> None:
           f"merge_retriggers joins a 22 ms double trigger, keeps a 60 ms repeat ({m})")
     # pack: first fit, largest first, highest bank first; fails when full.
     where = pack([12000, 9000, 6000, 4000, 3000], [63, 62, 61])
-    check(where == [63, 62, 62, 63, 61] or sum(1 for b in set(where)) <= 3,
-          f"pack fills the highest banks first ({where})")
+    check(where == [63, 62, 62, 63, 61], f"pack: first fit, largest first, highest bank first ({where})")
     used = {}
     for size, b in zip([12000, 9000, 6000, 4000, 3000], where):
         used[b] = used.get(b, 0) + size

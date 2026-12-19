@@ -43,7 +43,7 @@ def free_banks() -> list[int]:
     for c in (ROOT / "src").rglob("*.c"):
         if c.parent == SONGS:
             continue
-        m = re.match(r"\s*#pragma bank (\d+)", c.read_text(errors="replace"))
+        m = re.search(r"^\s*#pragma bank (\d+)", c.read_text(errors="replace"), re.M)
         if m:
             pinned.add(int(m.group(1)))
     return [b for b in range(LAST_BANK, FIRST_BANK - 1, -1) if b not in pinned]
@@ -96,6 +96,9 @@ def emit(manifest: list[dict], out: Path, full_gain: bool = False) -> list[dict]
         data = lanes.interleaved()
         if len(data) + len(lanes.gains) + len(lanes.styles) > BANK_BYTES:
             raise SystemExit(f"{entry['slug']}: {len(data)} B does not fit a bank")
+        if lanes.styles and len(lanes.styles) < -(-song.bars // 4) * 4:
+            raise SystemExit(f"{entry['slug']}: {len(lanes.styles)} style bytes for {song.bars} bars "
+                             "(the driver reads a style a bar, four at a time)")
         laid.append((entry, song, lanes, data))
     where = pack([len(d) + len(l.gains) + len(l.styles) for _, _, l, d in laid], free_banks())
     for (entry, song, lanes, data), bank in zip(laid, where):

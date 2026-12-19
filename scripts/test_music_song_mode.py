@@ -46,6 +46,7 @@ LAYER_SONG, LAYER_FRANTIC_OK, LAYER_FRANTIC = 0x08, 0x02, 0x80
 REST, HOLD = 0, 1
 DR_KICK_PUNCH, DR_SNARE_CRISP = 0, 4
 NR12, NR22, NR30, NR32, NR42 = 0xFF12, 0xFF17, 0xFF1A, 0xFF1C, 0xFF21
+NR21 = 0xFF16
 WAVE = (0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,       # the crystal triangle
         0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10)
 
@@ -129,6 +130,7 @@ class Rig:
             "_music_song_count", "_music_song_loop", "_music_song_row_q12",
             "_music_song_acc", "_music_song_voice", "_music_track_id",
             "_music_song_gains", "_music_song_gain", "_music_song_bar_shift",
+            "_music_song_styles", "_music_song_style",
             "_song_wave_base", "_song_wave_gain",
             "_room_tilemap", "_player")}
 
@@ -144,13 +146,21 @@ class Rig:
         return self.pb.memory[a] | (self.pb.memory[a + 1] << 8)
 
     def play(self, rows: list[tuple[int, int, int, int]], q8: int, loop: int = 0,
-             voice=(0x80, 0xA0, 0x40, 0x80, 0x20), gains: list[int] | None = None) -> None:
+             voice=(0x80, 0xA0, 0x40, 0x80, 0x20), gains: list[int] | None = None,
+             styles: list[int] | None = None) -> None:
         """Start a WRAM song: stop the sequencer, write, then start it.
-        gains: a volume a bar (after the rows), or None for none (all 15)."""
+        gains: a volume a bar (after the rows), or None for none (all 15).
+        styles: a style byte a bar (#1588, after the gains), or None for the
+        legacy flat voices (and no stale pointer from an earlier song)."""
         self.w8("_music_playing", 0)
         buf = self.a["_room_tilemap"]
         g = gains or []
-        assert len(rows) * 4 + len(g) <= 20 * 17 and len(g) % 4 == 0
+        st = styles or []
+        assert len(rows) * 4 + len(g) + len(st) <= 20 * 17 and len(g) % 4 == 0 and len(st) % 4 == 0
+        for i, v in enumerate(st):
+            self.pb.memory[buf + len(rows) * 4 + len(g) + i] = v
+        self.w16("_music_song_styles", buf + len(rows) * 4 + len(g) if styles else 0)
+        self.w8("_music_song_style", 0)
         for i, row in enumerate(rows):
             for k, b in enumerate(row):
                 self.pb.memory[buf + i * 4 + k] = b
@@ -247,6 +257,40 @@ def voices(rig: Rig) -> None:
     check((m[NR42] >> 4) == 7, f"a soft snare plays at 5/8 volume (NR42 0x{m[NR42]:02X}, crisp is 0xC1)")
 
 
+def expressive(rig: Rig) -> None:
+    """#1588 (Melody v3 driver): a song with a style table takes its lead
+    duty and sustain pace from the bar's style byte; bit 7 on a lead note is
+    staccato (pace 3, cut after 5 frames); on a bass note a chug (cut after 7)."""
+    print("expressive")
+    ART = 0x80
+    rows = [
+        (note(69), REST, note(45) | ART, 0),
+        (HOLD, HOLD, HOLD, 0),
+        (HOLD, HOLD, HOLD, 0),
+        (HOLD, HOLD, HOLD, 0),
+        (note(71) | ART, HOLD, HOLD, 0),
+    ] + [(HOLD, HOLD, HOLD, 0)] * 11
+    # Style 0x85: lead 50% duty, sustain pace index 1 (pace 7), vibrato on.
+    rig.play(rows * 2, q8=0x0C00, voice=(0x40, 0xA0, 0x40, 0x70, 0x20), styles=[0x85] * 4)
+    m = rig.pb.memory
+    rig.until_row(1)
+    check(m[NR21] & 0xC0 == 0x80, f"the bar's style sets the lead duty, not the song's (NR21 0x{m[NR21]:02X})")
+    check(m[NR22] == 0xA7, f"the style's sustain pace 7 on a held lead note (NR22 0x{m[NR22]:02X})")
+    check(m[NR32] & 0x60 == 0x20, f"a chugged bass note sounds (NR32 0x{m[NR32]:02X})")
+    rig.pb.tick(8)
+    check(m[NR32] & 0x60 == 0, f"the bass chug is cut after 7 frames (NR32 0x{m[NR32]:02X})")
+    check(m[NR22] == 0xA7, "a held lead note is not cut")
+    rig.until_row(5)
+    check(m[NR22] == 0xA3, f"a staccato lead note decays at pace 3 (NR22 0x{m[NR22]:02X})")
+    rig.pb.tick(6)
+    check(m[NR22] == 0x00, f"a staccato lead note is cut after 5 frames (NR22 0x{m[NR22]:02X})")
+    # The same rows without a style table keep the legacy voices.
+    rig.play(rows * 2, q8=0x0C00, voice=(0x40, 0xA0, 0x40, 0x70, 0x20))
+    rig.until_row(1)
+    check(m[NR21] & 0xC0 == 0x40 and m[NR22] == 0xA0,
+          f"no style table: the song's own duty and flat envelope (NR21 0x{m[NR21]:02X} NR22 0x{m[NR22]:02X})")
+
+
 def dynamics(rig: Rig) -> None:
     print("dynamics (a gain a bar)")
     bar = [(note(69), note(64), note(45), drum(DR_KICK_PUNCH))] + [(HOLD, HOLD, HOLD, 0)] * 15
@@ -316,6 +360,7 @@ def main() -> int:
     try:
         tempo_and_loop(rig)
         voices(rig)
+        expressive(rig)
         dynamics(rig)
         audible_pitch(rig)
     finally:

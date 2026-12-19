@@ -6,9 +6,9 @@
  "drum_f1": 0.998,
  "drum_class": 1.0,
  "length_ratio": 1.0075,
- "loudness_r": 0.83,
- "bass_reported": 0.7719,
- "heard_r": 0.9573,
+ "loudness_r": 0.827,
+ "bass_reported": 0.774,
+ "heard_r": 0.9579,
  "lead_skyline_reported": 0.4706,
  "silent_lane_bytes": {
   "lead": 0,
@@ -32,15 +32,15 @@
  "sections": [
   [
    12,
-   0.575
+   0.56
   ],
   [
    23,
-   0.873
+   0.871
   ],
   [
    52,
-   0.661
+   0.65
   ],
   [
    64,
