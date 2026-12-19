@@ -925,7 +925,7 @@ u8 wyrm_shut(u8 j) BANKED {
 void wyrm_fall(void) BANKED {
     u8 r;
     if (!WYRM_LIVE() || wy_dead) return;
-    boss_doom_cancel();
+    boss_doom_cancel_now();
     boss_floor_clear_all();
     boss_floor_live = 0;                 // the FLOOR guest is free again
     icicles_clear();

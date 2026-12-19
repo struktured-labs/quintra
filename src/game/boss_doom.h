@@ -19,7 +19,7 @@
 // skips the Colossus soak. A dodge-dash in flight avoids it; a held ward
 // turns it into an ordinary 2 and breaks; Easy never kills (hp <= 2 stays).
 //
-// State is reach_queue bytes 614..638 (SCRATCH_DOOM, spawn_reach.h): boss
+// State is reach_queue bytes 614..640 (SCRATCH_DOOM, spawn_reach.h): boss
 // rooms only, cleared on every boss-room build.
 #include <gb/gb.h>
 #include "core/types.h"
@@ -32,6 +32,8 @@
 #define DOOM_SPARED  4
 
 #define DOOM_SAFE_MAX 3
+#define DOOM_SAFE_SIDE 7          // a safe rectangle's largest side (tiles)
+#define DOOM_CANCEL_TICKS 8       // a cancelled omen's cells come back
 #define DOOM_OMEN_TICKS 150       // Easy: x1.4 (210)
 #define DOOM_RECOVER_TICKS 60
 #define DOOM_FLASH_TICKS 6
@@ -42,12 +44,17 @@ void boss_doom_reset(void) BANKED;
 void boss_doom_safe(u8 tx, u8 ty, u8 w, u8 h) BANKED;
 // Start the omen (DOOM_OMEN_TICKS; Easy longer). Paints the safe cells.
 void boss_doom_begin(void) BANKED;
+// The same with a longer omen of `ticks` (Easy: x1.4, at most 255).
+void boss_doom_begin_len(u8 ticks) BANKED;
 // Call every boss tick. Returns DOOM_IDLE / DOOM_OMEN / DOOM_RECOVER, or
 // DOOM_STRUCK / DOOM_SPARED on the strike frame (then DOOM_RECOVER).
 u8 boss_doom_tick(void) BANKED;
-// The gimmick answer (or an act change, or the kill): floor and palette
-// back, no strike. Safe to call when idle.
+// The gimmick answer or an act change: no strike; the floor colours come
+// back now, the safe cells over the next DOOM_CANCEL_TICKS ticks (keep
+// calling boss_doom_tick). Safe to call when idle.
 void boss_doom_cancel(void) BANKED;
+// The kill: everything back at once (no tick follows).
+void boss_doom_cancel_now(void) BANKED;
 // After the room renderer redrew the background (Pack close, resume).
 void boss_doom_repaint(void) BANKED;
 // 1 while the omen runs (the boss holds its other attacks).

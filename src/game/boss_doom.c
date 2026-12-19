@@ -25,11 +25,26 @@
 #define D_LEN        (D[2])       // this omen's length
 #define D_N          (D[3])       // safe rectangles
 #define D_RECT(i)    (D + 4 + ((i) << 2))   // tx, ty, w, h; 4..15
-#define D_STEP       (D[16])      // 0..3: how amber the floor is now
+#define D_CUR        (D[16])      // the cell job's cursor: rect<<6 | y<<3 | x
 #define D_FLASH      (D[17])      // strike flash ticks left
 #define D_PAL        ((u16 *)(D + 18))      // 18..25: the floor's 4 colours
-#define D_SAVED      (D[26])      // 1: D_PAL holds the room's own floor
+#define D_FLAGS      (D[26])      // bit 0 saved, bits 1-2 job, bits 3-4 step
 #define D_BYTES      27           // 614..640: byte 641 is the drift lanes'
+
+// D_PAL holds the room's own floor colours.
+#define D_SAVED      (D_FLAGS & 1)
+#define SET_SAVED(v) (D_FLAGS = (u8)((D_FLAGS & 0xFE) | ((v) ? 1 : 0)))
+// The cell job: safe cells painted, or the floor put back, a few a tick so a
+// big safe area never stalls a frame.
+#define JOB_NONE     0
+#define JOB_PAINT    1
+#define JOB_RESTORE  2
+#define D_JOB        ((u8)((D_FLAGS >> 1) & 3))
+#define SET_JOB(j)   (D_FLAGS = (u8)((D_FLAGS & 0xF9) | ((j) << 1)))
+// 0..3: how amber the floor is now.
+#define D_STEP       ((u8)((D_FLAGS >> 3) & 3))
+#define SET_STEP(s)  (D_FLAGS = (u8)((D_FLAGS & 0xE7) | ((s) << 3)))
+#define JOB_CELLS    12           // cells a tick
 
 #define EASY RUN_IS_EASY()
 #define AMBER_R 31u
@@ -64,7 +79,9 @@ void boss_doom_reset(void) BANKED {
 
 void boss_doom_safe(u8 tx, u8 ty, u8 w, u8 h) BANKED {
     u8 *r;
-    if (D_N >= DOOM_SAFE_MAX) return;
+    if (D_N >= DOOM_SAFE_MAX || !w || !h) return;
+    if (w > DOOM_SAFE_SIDE) w = DOOM_SAFE_SIDE;   // the job cursor's 3 bits
+    if (h > DOOM_SAFE_SIDE) h = DOOM_SAFE_SIDE;
     r = D_RECT(D_N);
     r[0] = tx; r[1] = ty; r[2] = w; r[3] = h;
     D_N++;
@@ -95,7 +112,7 @@ static void floor_load(u8 step, u8 white) {
 static void floor_save(void) {
     u8 k;
     for (k = 0; k < 4; ++k) D_PAL[k] = palette_bg_shadow[BGPAL_FLOOR][k];
-    D_SAVED = 1;
+    SET_SAVED(1);
 }
 
 // The room draw (or a Will wash) relit the floor: take its colours again.
@@ -121,19 +138,55 @@ static void vram_poke(u8 bank, u8 x, u8 y, u8 v) {
     }
 }
 
-static void cells(u8 safe) {
-    u8 i, x, y, t, a;
-    for (i = 0; i < D_N; ++i) {
-        const u8 *r = D_RECT(i);
-        for (y = 0; y < r[3]; ++y)
-            for (x = 0; x < r[2]; ++x) {
-                u8 cx = (u8)(r[0] + x), cy = (u8)(r[1] + y);
-                room_floor_cell(cx, cy, &t, &a);
-                if (safe) a = (u8)((a & 0xF8) | SAFE_PAL);
-                vram_poke(0, cx, cy, t);
-                vram_poke(1, cx, cy, a);
-            }
+static u8 vram_peek(u8 bank, u8 x, u8 y) {
+    volatile u8 *p = (volatile u8 *)(0x9800u
+        + ((u16)ROOM_BG_MAP_Y(y) << 5) + ROOM_BG_MAP_X(x));
+    u8 v;
+    __critical {
+        VBK_REG = bank;
+        while (STAT_REG & 2) ;
+        v = *p;
+        VBK_REG = 0;
     }
+    return v;
+}
+
+// One cell of the job: paint recolours what is drawn there (a boss's own
+// tiles on a safe cell, its pillars, keep their picture); restore puts the
+// room's own cell back.
+static void cell(u8 job, u8 cx, u8 cy) {
+    u8 t, a;
+    if (job == JOB_PAINT) {
+        a = vram_peek(1, cx, cy);
+        vram_poke(1, cx, cy, (u8)((a & 0xF8) | SAFE_PAL));
+        return;
+    }
+    room_floor_cell(cx, cy, &t, &a);
+    vram_poke(0, cx, cy, t);
+    vram_poke(1, cx, cy, a);
+}
+
+// Run the cell job for up to `budget` cells (0: to the end).
+static void job_step(u8 budget) {
+    u8 job = D_JOB;
+    while (job != JOB_NONE) {
+        u8 ri = (u8)(D_CUR >> 6), y = (u8)((D_CUR >> 3) & 7), x = (u8)(D_CUR & 7);
+        const u8 *r;
+        if (ri >= D_N) { SET_JOB(JOB_NONE); return; }
+        r = D_RECT(ri);
+        cell(job, (u8)(r[0] + x), (u8)(r[1] + y));
+        if (++x >= r[2]) {
+            x = 0;
+            if (++y >= r[3]) { y = 0; ri++; }
+        }
+        D_CUR = (u8)((ri << 6) | (y << 3) | x);
+        if (budget && !--budget) return;
+    }
+}
+
+static void job_start(u8 job) {
+    SET_JOB(job);
+    D_CUR = 0;
 }
 
 // ------------------------------------------------------------ the strike
@@ -158,52 +211,83 @@ static void strike(void) {
     sfx_play(SFX_HURT);
 }
 
+// Done: any cells still to restore go back now, then the floor colours.
 static void finish(void) {
-    if (D_N) cells(0);
+    if (D_JOB == JOB_PAINT) job_start(JOB_RESTORE);
+    if (D_JOB == JOB_RESTORE) job_step(0);
     if (D_SAVED) floor_load(0, 0);
     D_STATE = DOOM_IDLE;
     D_N = 0;
-    D_STEP = 0;
     D_FLASH = 0;
-    D_SAVED = 0;
+    D_FLAGS = 0;
 }
 
 void boss_doom_begin(void) BANKED {
+    boss_doom_begin_len(DOOM_OMEN_TICKS);
+}
+
+void boss_doom_begin_len(u8 ticks) BANKED {
     u8 i;
     if (!procgen_current_room_is_boss) return;
     for (i = 0; i < MAX_ENTITIES; ++i)
         if (entities[i].type == ENT_PROJECTILE && !(entities[i].flags & EF_PLAYER_PROJ))
             entity_kill(i);
-    D_LEN = EASY ? (u8)(DOOM_OMEN_TICKS + (DOOM_OMEN_TICKS * 2 / 5)) : DOOM_OMEN_TICKS;
+    if (ticks < DOOM_OMEN_TICKS) ticks = DOOM_OMEN_TICKS;
+    if (EASY) {
+        u16 l = (u16)ticks + (u16)ticks * 2u / 5u;
+        ticks = l > 255u ? 255u : (u8)l;
+    }
+    D_LEN = ticks;
     D_T = D_LEN;
-    D_STEP = 1;
+    D_FLAGS = 0;
+    SET_STEP(1);
     D_FLASH = 0;
     D_STATE = DOOM_OMEN;
     floor_save();
     floor_load(1, 0);
-    cells(1);
+    job_start(JOB_PAINT);
+    job_step(JOB_CELLS);
     hud_show_word(NW_DOOM);
     sfx_play(SFX_TICK);
 }
 
+// The light goes out now; the cells come back over the next few ticks
+// (boss_doom_tick keeps running the job through a short recovery).
 void boss_doom_cancel(void) BANKED {
-    if (D_STATE == DOOM_IDLE && !D_SAVED) { D_N = 0; return; }
+    if (D_STATE == DOOM_IDLE) { if (!D_JOB) D_N = 0; return; }
+    if (D_SAVED) floor_load(0, 0);
+    SET_SAVED(0);
+    D_FLASH = 0;
+    if (D_STATE == DOOM_OMEN) {
+        job_start(JOB_RESTORE);
+        D_STATE = DOOM_RECOVER;
+        D_T = DOOM_CANCEL_TICKS;
+    }
+}
+
+void boss_doom_cancel_now(void) BANKED {
+    if (D_STATE == DOOM_IDLE && !D_JOB) { D_N = 0; return; }
     finish();
 }
 
 void boss_doom_repaint(void) BANKED {
     if (D_STATE != DOOM_OMEN) return;
-    D_SAVED = 0;
+    SET_SAVED(0);
     floor_save();
     floor_load(D_STEP, 0);
-    cells(1);
+    job_start(JOB_PAINT);
+    job_step(0);
 }
 
 u8 boss_doom_tick(void) BANKED {
     u8 third;
     if (D_STATE == DOOM_IDLE) return DOOM_IDLE;
+    if (D_JOB) job_step(JOB_CELLS);
     if (D_STATE == DOOM_RECOVER) {
-        if (D_FLASH && !--D_FLASH) floor_load(0, 0);
+        if (D_FLASH && !--D_FLASH) {
+            if (D_SAVED) floor_load(0, 0);
+            SET_SAVED(0);
+        }
         if (!--D_T) finish();
         return D_STATE;
     }
@@ -211,7 +295,7 @@ u8 boss_doom_tick(void) BANKED {
     third = (u8)(D_LEN / 3);
     // Three steps toward amber, a tick on each: the skull count-down.
     if (D_T == (u8)(third * 2) || D_T == third) {
-        D_STEP++;
+        SET_STEP(D_STEP + 1);
         floor_load(D_STEP, 0);
         sfx_play(SFX_TICK);
     } else if (D_T < third && !(D_T & 7)) {
@@ -221,8 +305,7 @@ u8 boss_doom_tick(void) BANKED {
     // The strike.
     {
         u8 safe = boss_doom_hero_safe();
-        if (D_N) cells(0);
-        D_N = 0;
+        job_start(JOB_RESTORE);          // over the recovery's first ticks
         D_FLASH = DOOM_FLASH_TICKS;
         floor_load(0, 1);
         room_shake(3, 20);
