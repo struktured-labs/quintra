@@ -123,21 +123,23 @@ extern keyhall_state_t keyhall;
 
 // Inside the pocket, the tiles the hall draws in its own colours. Read by
 // ferry_attr_at (rime_live 9) so a live repaint and a BG reload agree:
-// the sun window and a lit obelisk are gold, a dark obelisk is stone, the
-// amber barriers (raised pillar, lowered rubble) amber, a lowered azure
-// barrier crystal blue, and the beam gold. 0xFF: the ordinary palette.
+// the sun window is a gold crystal and the obelisk a crystal that is dark
+// until the beam lights it gold; the amber barriers (raised pillar,
+// lowered rubble) and the beam are amber; a lowered azure barrier is
+// crystal coloured. 0xFF: the ordinary palette (a raised azure barrier is
+// an ordinary crystal).
 #define KH_IN(x, y) ((u8)((u8)(x) - KEYHALL_X0) < (u8)(2 + 2 * KEYHALL_CW) \
     && (u8)((u8)(y) - KEYHALL_Y0) < (u8)(2 + 2 * KEYHALL_CH))
 #define KH_ON(x, y, cx, cy) ((u8)((u8)(x) - KEYHALL_TX(cx)) < 2 \
     && (u8)((u8)(y) - KEYHALL_TY(cy)) < 2)
 #define KEYHALL_ATTR_AT(x, y, tile) (!KH_IN(x, y) ? 0xFF \
-    : (tile) == BGT_PILLAR ? (KH_ON(x, y, KH_W_CX, KH_W_CY) ? BGPAL_DOOR \
+    : (tile) == BGT_CRYSTAL ? (KH_ON(x, y, KH_W_CX, KH_W_CY) ? BGPAL_CRACK \
         : KH_ON(x, y, KH_O_CX, KH_O_CY) \
-            ? ((keyhall.flags & KF_LIT) ? BGPAL_DOOR : BGPAL_WALL) \
-        : BGPAL_CRACK) \
-    : (tile) == BGT_RUBBLE ? BGPAL_CRACK \
-    : (tile) == BGT_FLOOR3 ? BGPAL_CRYSTAL \
-    : (tile) == BGT_PATH ? BGPAL_DOOR : 0xFF)
+            ? ((keyhall.flags & KF_LIT) ? BGPAL_CRACK : BGPAL_WALL) \
+        : 0xFF) \
+    : ((tile) == BGT_PILLAR || (tile) == BGT_RUBBLE || (tile) == BGT_PATH) \
+        ? BGPAL_CRACK \
+    : (tile) == BGT_FLOOR3 ? BGPAL_CRYSTAL : 0xFF)
 
 u8 keyhall_prepare(void) BANKED;
 void keyhall_tick(void) BANKED;
