@@ -1,0 +1,60 @@
+#ifndef QUINTRA_BOSS_DOOM_H
+#define QUINTRA_BOSS_DOOM_H
+// The Doom Strike (#1577, boss bar v2): every Colossus has one telegraphed
+// attack that leaves the hero on one heart, or kills a hero already on one
+// heart. Spec: docs/superpowers/specs/2026-12-19-boss-bar-v2.md
+//
+// One look and one rule for every boss, so the player learns it once:
+//   OMEN     boss_doom_begin: shots clear, the HUD shows DOOM, the floor
+//            palette turns amber in three steps (a tick on each), and the
+//            safe cells the boss gave keep a calm palette. The boss pauses
+//            its other attacks while boss_doom_live().
+//   STRIKE   the last omen frame: white flash, shake; a hero whose feet are
+//            outside every safe cell is struck (boss_doom_tick returns
+//            DOOM_STRUCK or DOOM_SPARED once).
+//   RECOVER  DOOM_RECOVER_TICKS: the boss is meant to stand open.
+//
+// The hit: hp > 2 -> 2 (one heart); hp <= 2 -> 0, and room.c's death check
+// gives Phoenix Thread / Last Light / the Farfold Crown their chance. It
+// skips the Colossus soak. A dodge-dash in flight avoids it; a held ward
+// turns it into an ordinary 2 and breaks; Easy never kills (hp <= 2 stays).
+//
+// State is reach_queue bytes 614..638 (SCRATCH_DOOM, spawn_reach.h): boss
+// rooms only, cleared on every boss-room build.
+#include <gb/gb.h>
+#include "core/types.h"
+
+#define DOOM_IDLE    0
+#define DOOM_OMEN    1
+#define DOOM_RECOVER 2
+// boss_doom_tick's one-frame answers on the strike frame.
+#define DOOM_STRUCK  3
+#define DOOM_SPARED  4
+
+#define DOOM_SAFE_MAX 3
+#define DOOM_OMEN_TICKS 150       // Easy: x1.4 (210)
+#define DOOM_RECOVER_TICKS 60
+#define DOOM_FLASH_TICKS 6
+
+// Forget any doom (no VRAM): a boss-room build, a fight's spawn.
+void boss_doom_reset(void) BANKED;
+// Add a safe rectangle (tiles) before boss_doom_begin. At most 3.
+void boss_doom_safe(u8 tx, u8 ty, u8 w, u8 h) BANKED;
+// Start the omen (DOOM_OMEN_TICKS; Easy longer). Paints the safe cells.
+void boss_doom_begin(void) BANKED;
+// Call every boss tick. Returns DOOM_IDLE / DOOM_OMEN / DOOM_RECOVER, or
+// DOOM_STRUCK / DOOM_SPARED on the strike frame (then DOOM_RECOVER).
+u8 boss_doom_tick(void) BANKED;
+// The gimmick answer (or an act change, or the kill): floor and palette
+// back, no strike. Safe to call when idle.
+void boss_doom_cancel(void) BANKED;
+// After the room renderer redrew the background (Pack close, resume).
+void boss_doom_repaint(void) BANKED;
+// 1 while the omen runs (the boss holds its other attacks).
+u8 boss_doom_live(void) BANKED;
+// Omen ticks left (0 when not in the omen): tests and pose timing.
+u8 boss_doom_left(void) BANKED;
+// 1 if the hero's feet are on a safe cell now (tests, pilots).
+u8 boss_doom_hero_safe(void) BANKED;
+
+#endif
