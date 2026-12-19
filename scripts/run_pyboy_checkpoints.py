@@ -2220,7 +2220,8 @@ def bubble_hazard(enemy: dict) -> dict:
     82, Corvin walked across the phrase into the crawler three times and
     died. The cart's touch is its 6x6 body (hitbox 0x66 at x, y) on the
     hero's 6x6 hurtbox at (x+5, y+9), so in hero-centre space (x+8, y+12)
-    the rectangle is the body grown by 3 px left/up and 3 px right/down."""
+    a touch is ex-2 <= cx <= ex+8 (and the same in y). The rectangle is that
+    span with 1 px spare on the left/top edge; HAZARD_MARGIN adds the rest."""
     x, y = enemy["x"], enemy["y"]
     return {"kind": "bubble", "x0": x - 3, "y0": y - 3, "x1": x + 9, "y1": y + 9,
             "delay": 0}
@@ -2646,8 +2647,8 @@ def controller_action(obs: dict, elapsed: int) -> int:
         # frames in the stage 3/4 courts (rooms 44 and 67) while a killable
         # Bomber waited, and the mid-fight door guards then held the hero
         # inside a cleared room. It is no fight: hide it from the pilot.
-        # Evasion only reads giant bodies, so dodging is unchanged.
-        # #1630: its contact still hurts, so it stays a hazard rectangle.
+        # #1630: its contact still hurts (and a note crawler's locks A), so
+        # evasion still sees it, as a hazard rectangle (bubble_hazard).
         obs = {**obs,
                "hostiles": [enemy for enemy in obs["hostiles"]
                             if not is_clear_hazard(enemy)],

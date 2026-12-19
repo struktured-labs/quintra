@@ -94,15 +94,46 @@ def bubble_box() -> None:
             if touch and not inside:
                 bad.append((x, y))
     check(not bad, f"every pose the cart counts as a touch is inside bubble_hazard ({bad[:3]})")
+    # ... and the box is not loose: 2 px clear of the touch span is outside.
+    loose = [(cx, cy) for cx, cy in ((ex - 5, ey + 3), (ex + 11, ey + 3),
+                                     (ex + 3, ey - 5), (ex + 3, ey + 11))
+             if h["x0"] <= cx < h["x1"] and h["y0"] <= cy < h["y1"]]
+    check(not loose, f"poses 3 px clear of the touch span are outside it ({loose})")
     obs = {"hostiles": [{"kind": rp.ENEMY_BUBBLE, "pattern": rp.BUBBLE_IMMORTAL,
                          "x": ex, "y": ey}], "hazards": []}
     check(rp.hazard_score({**obs, "hostiles": [], "hazards": [h]}, ex - 8, ey - 12) == 1,
           "a pose centred on the Bubble scores as a hazard")
 
 
+def wiring() -> None:
+    """controller_action hands an immortal Bubble to the pilot as a hazard,
+    not a hostile (#893 kept it out of the fight; #1630 keeps its contact)."""
+    obs = json.loads(FIXTURE.read_text())
+    crawler = next(h for h in obs["hostiles"] if rp.is_clear_hazard(h))
+    seen = {}
+    real = rp._pilot_action
+
+    def spy(o, elapsed):
+        seen["obs"] = o
+        return real(o, elapsed)
+    rp.reset_pilot()
+    rp._pilot_action = spy
+    try:
+        rp.controller_action(obs, 1)
+    finally:
+        rp._pilot_action = real
+    o = seen.get("obs") or {}
+    check(not any(rp.is_clear_hazard(e) for e in o.get("hostiles", [])),
+          "the crawler is not a hostile to the pilot (#893)")
+    check(rp.bubble_hazard(crawler) in (o.get("hazards") or []),
+          "the crawler reaches the pilot as a bubble_hazard rectangle")
+
+
 def main() -> int:
     route_walk()
     bubble_box()
+    if hasattr(rp, "bubble_hazard"):
+        wiring()
     ok = not failures
     print(f"[pilot-rune-route] {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
