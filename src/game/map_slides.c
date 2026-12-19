@@ -28,9 +28,12 @@ static const u8 map_hero_mini[5][16] = {
 //
 // WRAM is nearly full: the stack grows down from 0xE000 into whatever the
 // linker placed last, and the deepest room paths already reach ~240 bytes.
-// So this state costs no new WRAM. It borrows intro_pal, which only the
-// intro cutscene uses and which the intro rewrites whenever it starts; the
-// Compass cannot be open during it.
+// So this state costs no new WRAM. It borrows intro_pal, the intro
+// cutscene's palette set, which the intro rewrites whenever it starts; the
+// Compass cannot be open during it. intro_pal is the spawn flood's queue
+// bytes 64..127 (spawn_reach.h): class select's rows and a room's flood also
+// write them, but never on the Compass, and map_marks_begin resets this
+// state on every Compass entry.
 #define SLIDE_CELLS  5
 #define SLIDE_ICONS  4
 #define SLIDE_FRAMES 30
@@ -50,7 +53,7 @@ struct slide_state {
     u8 overlay_tile[OVERLAYS], overlay_attr[OVERLAYS];
     u8 n, phase;                // cells in the show; turn counter (#572)
 };
-typedef char slide_state_fits[(sizeof(struct slide_state) <= sizeof(intro_pal)) ? 1 : -1];
+typedef char slide_state_fits[(sizeof(struct slide_state) <= SCRATCH_INTRO_PAL_BYTES) ? 1 : -1];
 #define ST (*(struct slide_state *)intro_pal)
 #define map_slide_n     (ST.n)
 #define map_slide_phase (ST.phase)

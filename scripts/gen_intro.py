@@ -617,7 +617,9 @@ def emit_h(scenes, banks):
         "#define IOP_BLOCK 1   // a = block, b = 4-row part; returns 1 if more parts",
         "#define IOP_PAL   2   // a = palette set -> intro_pal",
         "",
-        "extern u16 intro_pal[32];",
+        "// The palette set lives in the spawn flood's queue (spawn_reach.h, #1499).",
+        '#include "game/spawn_reach.h"',
+        "#define intro_pal SCRATCH_INTRO_PAL",
         "",
     ]
     for sid, sc in enumerate(scenes):
