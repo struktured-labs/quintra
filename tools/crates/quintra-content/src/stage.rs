@@ -56,6 +56,13 @@ pub struct StageTheme {
     /// descent. Frost's early 130-HP teaching cap is intentionally not
     /// repeated after the first nine-stage campaign.
     pub endless_boss_hp_cap: u8,
+    /// HP of this silhouette's first post-win descent Colossus (#1523).
+    /// Descent Colossus d (0 = the first, `bosses_beaten` 9) spawns with
+    /// this plus procgen.c's DESCENT_HP_RAMP percent per descent Colossus
+    /// before it, never above `endless_boss_hp_cap`. Sized per silhouette
+    /// by measurement: an average-tier hero with a stage-9 kit survives
+    /// 10 s against some patterns and 90 s against others.
+    pub descent_boss_hp: u8,
     pub boss_dmg_bonus: u8,
     /// Mini-boss silhouette: 0 Sentinel / 1 Orc / 2 Skeleton /
     /// 3 Bomber / 4 Warlock. One
@@ -120,6 +127,10 @@ impl StageTheme {
         if self.boss_hp_cap < 50 || self.endless_boss_hp_cap < 50 {
             return Err(format!("stage {} boss HP cap must be at least base HP 50",
                 self.id));
+        }
+        if self.descent_boss_hp == 0 || self.descent_boss_hp > self.endless_boss_hp_cap {
+            return Err(format!("stage {} descent_boss_hp {} outside 1..={} (endless cap)",
+                self.id, self.descent_boss_hp, self.endless_boss_hp_cap));
         }
         if self.enemy_pool.is_empty() || self.enemy_pool.len() > MAX_POOL {
             return Err(format!("stage {} enemy_pool size {} out of range 1..={}",
