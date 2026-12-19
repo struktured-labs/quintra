@@ -6,6 +6,11 @@ systems (damage caps, rewards, Convergence, Flag hooks) that shoot the stage-1
 Colossus where it stands call hold_open() each frame: the core stays open and
 takes hits exactly as an unarmoured Colossus would. Armour itself is pinned by
 test_harkstone.py.
+
+The Frost Wyrm (stage 4's, #1505) is armoured the same way: its head opens
+only when a bite misses, a throat shot chokes it, or it surfaces. With stage 3
+the same helpers hold its head open (wy_open); test_frost_wyrm.py pins the
+armour.
 """
 import os
 import re
@@ -25,13 +30,26 @@ def _window_addr(rom=ROM):
 HK_WINDOW = _window_addr()
 
 
+def _wyrm_addr(rom=ROM):
+    noi = Path(rom).with_suffix(".noi").read_text()
+    match = re.search(r"DEF _wy_open 0x([0-9A-Fa-f]+)", noi)
+    return int(match.group(1), 16) if match else None
+
+
+WY_OPEN = _wyrm_addr()
+WYRM_STAGE = 3
+
+
 def _require():
     if HK_WINDOW is None:
         raise RuntimeError(f"{ROM}: no _hk_window symbol; this ROM has no Harkstone")
 
 
 def hold_open(pb, stage=0):
-    """Keep Harkstone's core open this frame (a no-op off stage 1)."""
+    """Keep Harkstone's core (or, stage 3, the Frost Wyrm's head) open this
+    frame (a no-op on other stages)."""
+    if stage == WYRM_STAGE and WY_OPEN is not None:
+        pb.memory[WY_OPEN] = 60
     if stage == 0:
         _require()
         pb.memory[HK_WINDOW] = PUNISH_TICKS
@@ -39,13 +57,17 @@ def hold_open(pb, stage=0):
 
 def keep_open(pb, stage=0):
     """Hold the core open on every later pb.tick() of this PyBoy instance."""
-    if stage != 0:
+    if stage == WYRM_STAGE and WY_OPEN is not None:
+        addr, value = WY_OPEN, 60
+    elif stage != 0:
         return pb
-    _require()
+    else:
+        _require()
+        addr, value = HK_WINDOW, PUNISH_TICKS
     tick = pb.tick
 
     def open_tick(*args, **kwargs):
-        pb.memory[HK_WINDOW] = PUNISH_TICKS
+        pb.memory[addr] = value
         return tick(*args, **kwargs)
 
     pb.tick = open_tick

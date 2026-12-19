@@ -57,8 +57,13 @@ FRAME_BUDGET="${QUINTRA_VICTORY_FRAME_BUDGET:-60000}"
 # (about 3% of holds lost across six recent builds: P(3+ losses in 12) is
 # about 0.5%). The replay proves the first winning hold's buttons. A hold list
 # given in QUINTRA_VICTORY_HOLDS (a repro) still needs every hold to win.
-ALL_HOLDS="0 1 2 3 4 5 6 7 8 9 10 11"
-VICTORY_MIN_WINS=10
+# #1495: 12 holds with a floor of 10 went red at 9/12 on a Facet Ram fix and
+# on its layout-only null build alike: three losses of 12 is that noise, not
+# a regression. Widened to 24 holds; measured: main db306960e 23/24, main
+# 0f0529a86 23/24, the Ram fix 21/24, the null build 21/24. A floor of 19
+# keeps main's margin.
+ALL_HOLDS="$(seq -s ' ' 0 23)"
+VICTORY_MIN_WINS=19
 if [ -n "${QUINTRA_VICTORY_HOLDS:-}" ]; then
   HOLDS="$QUINTRA_VICTORY_HOLDS"
   read -ra HOLD_LIST <<< "$HOLDS"

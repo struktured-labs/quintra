@@ -124,53 +124,37 @@ def main():
         f"Kiln Press stopped advancing top to bottom: {press_start}->{press_end}")
     pb.stop(save=False)
 
-    # Stage 4's Spider gets a forced imminent blink; it must relocate a
-    # meaningful distance and not blink into collision geometry.
-    pb, spider = enter_boss(3, keep_open=True)
-    put16(pb, PL + 9, 80)
-    put16(pb, PL + 11, 72)
-    before = pos(pb, spider)
-    pb.memory[spider + 10] = 1  # private blink countdown (vx)
-    # The gameplay loop advances its entity table on alternating displayed
-    # frames in this harness; allow the countdown and resolved move through.
-    for _ in range(4):
+    # Stage 4's Frost Wyrm (#1505) replaced the blinking Spider: its BG body
+    # sways between three posts toward the hero's column, and the core (the
+    # entity, pinned at the head) moves with it. The Spider's blink and web
+    # timers are held so neither ever fires.
+    pb, wyrm = enter_boss(3, keep_open=True)
+    wait_boss_live(pb, wyrm)
+    wy_tx, wy_mode, wy_t = addr("_wy_tx"), addr("_wy_mode"), addr("_wy_t")
+    put16(pb, PL + 9, 21 * 8)          # under the east post's head (16 + 5)
+    put16(pb, PL + 11, 104)
+    before = pos(pb, wyrm)
+    start_tx = pb.memory[wy_tx]
+    pb.memory[wy_mode] = 0             # idle, its wait spent: the next beat
+    pb.memory[wy_t] = 200
+    for _ in range(300):
+        pb.memory[PL + 15] = 255
+        pb.memory[PL + 2] = pb.memory[PL + 1]
         pb.tick()
-    after = pos(pb, spider)
-    leap = abs(after[0] - before[0]) + abs(after[1] - before[1])
-    assert leap >= 20, f"Spider blink did not relocate: {before} -> {after}"
-    assert 8 <= after[0] <= 129 and 8 <= after[1] <= 105, (
-        f"Spider blink escaped room bounds: {after}")
-    flank = max(abs((after[0] + 12) - 80), abs((after[1] + 12) - 72))
-    assert flank >= 40, f"Spider blink landed inside its fair flank band: {flank}px"
-    assert pb.memory[spider + 18] >= 14, (
-        f"Spider fired through its post-blink re-engagement beat: {pb.memory[spider + 18]}")
-
-    # Frost's danger is an alternating normal-speed web plus the blink, not
-    # a hidden fast aimed bolt that fills its own lane gap. Boss shots keep
-    # direction in the 32-step angle and speed in state. The vx/vy bytes are
-    # the subpixel step and stay 0 on the spawn frame.
-    for i in range(32):
-        ep = EN + i * 28
-        if pb.memory[ep] == 1:
-            pb.memory[ep] = pb.memory[ep + 1] = 0
-    pb.memory[spider + 18] = 0  # volley cadence, ai_data[1]
-    pb.memory[spider + 22] = 0  # even phase: cardinal lanes
-    web = []
-    for _ in range(20):
-        pb.tick()
-        web = []
-        for i in range(32):
-            ep = EN + i * 28
-            if (pb.memory[ep] == 1 and pb.memory[ep + 1] & 1
-                    and not (pb.memory[ep + 1] & 0x10)):
-                web.append((pb.memory[ep + 17] & 31, pb.memory[ep + 15]))
-        if len(web) >= 4:
+        if pb.memory[wy_tx] == 16:
             break
-    assert len(web) == 4, f"Spider web lost its four lanes: {web}"
-    assert {angle for angle, _speed in web} == {0, 8, 16, 24}, (
-        f"Spider web left the cardinal lanes: {web}")
-    assert all(speed == 2 for _angle, speed in web), (
-        f"Spider web left normal speed: {web}")
+    pb.tick(4)
+    after = pos(pb, wyrm)
+    leap = abs(after[0] - before[0])
+    assert start_tx != 16 and pb.memory[wy_tx] == 16, (
+        f"Frost Wyrm did not sway to the hero's post: {start_tx}->{pb.memory[wy_tx]}")
+    assert leap >= 40, f"Frost Wyrm core did not ride the sway: {before} -> {after}"
+    # Re-held at 90 / 200 each tick; the shared motion and volley code may
+    # step them once after (89 / 199), never down to a blink or a volley.
+    assert pb.memory[wyrm + 10] >= 88 and pb.memory[wyrm + 18] >= 198, (
+        "the Spider's blink/volley timers run under the wyrm: "
+        f"{pb.memory[wyrm + 10]} / {pb.memory[wyrm + 18]}")
+    flank = pb.memory[wy_tx]
     pb.stop(save=False)
 
     # Stage 5's Toxic Mire keeps its six mixed-speed scatter bolts, but must
@@ -202,7 +186,7 @@ def main():
     print(f"[boss-motion] PASS Serpent cardinal spiral "
           f"{serpent_before}->{serpent_after}; "
           f"Hydra core pinned ({hydra_steps} re-pins); five-body Wheel + descending Kiln Press; "
-          f"Spider blink {leap}px/{flank}px flank + four-lane web; "
+          f"Frost Wyrm sway {leap}px to post {flank}; "
           f"Mire recovery 34; Hydra recovery 30")
 
 

@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import run_pyboy_checkpoints as rpc  # noqa: E402
 from quintra_pyboy_env import ACTION_RIGHT  # noqa: E402
-from run_pyboy_checkpoints import (HAZARD_FLOOR, SHOT_LANE_TILES, WALKABLE,  # noqa: E402
+from run_pyboy_checkpoints import (HAZARD_FLOOR, KILN_BODY_AS, SHOT_LANE_TILES, WALKABLE,  # noqa: E402
                                    _bfs, hostile_firing_action, move_walkable,
                                    pose_open)
 
@@ -92,8 +92,11 @@ def main() -> int:
 
     # Firing lanes skip spike floor (a firing pose across a spike column held
     # Vespine shuttling beside it in Ember room 55).
-    check(SPIKE not in SHOT_LANE_TILES and SHOT_LANE_TILES == WALKABLE - HAZARD_FLOOR,
-          "SHOT_LANE_TILES is WALKABLE less hazard floor")
+    # #1480 adds exactly one non-floor tile: shots fly over the Kiln King's
+    # BG body (kiln_lane_clear decides which brick stops them).
+    check(SPIKE not in SHOT_LANE_TILES and KILN_BODY_AS not in HAZARD_FLOOR
+          and SHOT_LANE_TILES == (WALKABLE - HAZARD_FLOOR) | {KILN_BODY_AS},
+          "SHOT_LANE_TILES is WALKABLE less hazard floor, plus the Kiln body")
     tiles = [1] * (W * H)
     obs = {"x": 40, "y": 56, "tiles": tiles}
     enemy = {"x": 120, "y": 56}

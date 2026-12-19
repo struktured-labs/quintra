@@ -11,8 +11,9 @@
 #include "game/room.h"
 #include "render/hud.h"
 
-u8 serpent_tail_x[SERPENT_TAIL_POINTS];
-u8 serpent_tail_y[SERPENT_TAIL_POINTS];
+// #1499: in boss_overlay (boss_overlay.h), shared with the other Colossi's tables.
+extern u8 serpent_tail_x[SERPENT_TAIL_POINTS];
+extern u8 serpent_tail_y[SERPENT_TAIL_POINTS];
 u8 serpent_tail_count;
 u8 serpent_tail_visible;
 u8 serpent_tail_active;
