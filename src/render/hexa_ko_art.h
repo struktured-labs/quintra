@@ -3,7 +3,7 @@
 #define QUINTRA_RENDER_HEXA_KO_ART_H
 
 // Hexa Dragmar's five broken heads (#1306), in cart limb order (0 Wolfkin,
-// 1 Sauran, 2 Corvin, 3 Picsean, 4 Vespine). Bank 50, read only by
+// 1 Sauran, 2 Corvin, 3 Picsean, 4 Vespine). Bank 54, read only by
 // hexa_fall.c, which shares the bank.
 #define HEXA_KO_HEADS 5
 #define HEXA_KO_CELLS 6          // a head's art is CELLS x CELLS cells

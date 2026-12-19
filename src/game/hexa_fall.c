@@ -1,4 +1,4 @@
-#pragma bank 50   // pinned with its art (render/hexa_ko_art.c): banks 1-31 are full
+#pragma bank 54   // pinned with its art (render/hexa_ko_art.c): banks 1-31 are full
 // Hexa Dragmar's death beat (#1300; the parts art of #1306). The heart dies
 // and the five heads are knocked out one at a time, clockwise from the
 // Wolfkin: a burst and a shake, the live face is floored and the head's

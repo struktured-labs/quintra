@@ -38,7 +38,7 @@ SRC = ROOT / "assets" / "hexa" / "sanctum31.json"
 ASSETS = ROOT / "assets" / "hexa" / "ko"
 OUT_C = ROOT / "src" / "render" / "hexa_ko_art.c"
 OUT_H = ROOT / "src" / "render" / "hexa_ko_art.h"
-BANK = 50
+BANK = 54   # with hexa_fall.c; bank 50 filled with the boss bars (#1577-#1580)
 SIZE = 48
 CELLS = SIZE // 8
 # Cart limb order (enemy_hexa.c), the five heads; the tail never breaks.
