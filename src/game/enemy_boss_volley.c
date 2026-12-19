@@ -9,6 +9,7 @@
 #include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/briar_crown.h"
+#include "game/bogheart.h"
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -56,6 +57,8 @@ void boss_volley_tick(entity_t *e) BANKED {
     i16 cx = FIX8_TO_INT(e->x) + 12;
     i16 cy = FIX8_TO_INT(e->y) + 12;
     if (!damage) damage = 1;
+    // #1575: Bogheart's own beat, spores and flood replace the Mire's lanes.
+    if (e->ai_data[2] == 4 && BOG_LIVE()) return;
     volley_stage = e->ai_data[2];
     volley_split_dir = (u8)((e->ai_data[5] + volley_stage) & 7);
     boss_voice(volley_stage, BOSS_VOICE_ATTACK);
