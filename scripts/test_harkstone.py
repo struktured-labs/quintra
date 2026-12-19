@@ -590,7 +590,14 @@ def acts():
             pb.memory[addr("_hk_noise")] = 0
     assert fans >= 3, f"no echo fan in two landings ({fans} shots)"
     # 4. A quarter: Act IV goes dark and calls a Shard Ring on each landing;
-    # the echoes go back to floor.
+    # the echoes go back to floor. Let a Prism Cataclysm omen (#1578) end
+    # first: its amber floor is not the room's own colour.
+    doom = addr("_reach_queue") + 614
+    for _ in range(300):
+        if not pb.memory[doom]:
+            break
+        hold_safe(pb)
+        pb.tick()
     bright = palette_word(pb, 0, 3)
     pb.memory[boss + 14] = top // 4 - 2
     for _ in range(4):

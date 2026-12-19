@@ -174,7 +174,12 @@ def grid_pose_open(tiles: list[int], room_w: int, room_h: int,
         if not (0 <= x < limit_x and 0 <= y < limit_y) \
                 or tiles[(y >> 3) * room_w + (x >> 3)] not in walkable:
             return False
-    for x, y in ((px + 2, py), (px + 13, py), (px + 2, py + 7), (px + 13, py + 7)):
+    for y in (py + 8, py + 15):      # #1487: the cart's centre column
+        t = tiles[(y >> 3) * room_w + ((px + 8) >> 3)]
+        if t not in walkable and t != rp.BGT_PIT:
+            return False
+    for x, y in ((px + 2, py), (px + 8, py), (px + 13, py),
+                 (px + 2, py + 7), (px + 8, py + 7), (px + 13, py + 7)):
         if 0 <= x < limit_x and 0 <= y < limit_y \
                 and tiles[(y >> 3) * room_w + (x >> 3)] in rp.FULL_BODY_BLOCKERS:
             return False
@@ -623,7 +628,26 @@ def rune_beat(obs: dict, puzzle: dict, elapsed: int) -> int | None:
     step = _route(tiles, room_w, room_h, start, {goal}, frozenset(forbidden))
     if step is None:
         return None
-    return _walk_beat(obs, start, step)
+    beat = _walk_beat(obs, start, step)
+    # #1487: the route plans from the pilot's start cell ((x + 2) >> 3) and
+    # the plates answer to the cart's contact cell ((x + 8) >> 3), so off
+    # the grid pose a step the route calls safe can carry the feet onto a
+    # dark plate. Stage-2 rune court, Picsean, seed 0x1: from column 13 the
+    # route's Right led to column 14, but rune_guard vetoes Right from x 108
+    # (its look-ahead reaches the plate in column 15) while the start cell
+    # turns 14 only at x 110. Up or Down, the guard's substitute, flipped
+    # with the open side and the hero shuttled 2 px for 2,700 frames. A step
+    # the guard refuses is a forbidden cell: route round it instead.
+    guard = _rp().rune_guard
+    for _ in range(4):
+        if guard(obs, beat) == beat:
+            break
+        forbidden.add(step)
+        nxt = _route(tiles, room_w, room_h, start, {goal}, frozenset(forbidden))
+        if nxt is None:
+            break
+        step, beat = nxt, _walk_beat(obs, start, nxt)
+    return beat
 
 
 def rune_trap_cells(obs: dict) -> frozenset:

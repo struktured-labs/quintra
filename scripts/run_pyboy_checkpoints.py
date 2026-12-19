@@ -8,6 +8,7 @@ import heapq
 import json
 import os
 import re
+from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
 
@@ -81,6 +82,9 @@ SHOT_LANE_TILES = WALKABLE - HAZARD_FLOOR
 # cells are no floor (a 64x48 contact hazard to route round), but shots fly
 # over them: kiln_lane_clear decides which brick stops a shot.
 KILN_BODY_AS = 126
+# #1595: a standing huge boss's statue (GOLEM_STATUE_BOX), for the cart-only
+# grid: BGT_WALL stops the feet probes and, like the statue, no body probe.
+STATUE_WALL_AS = 2
 SHOT_LANE_TILES = SHOT_LANE_TILES | {KILN_BODY_AS}
 
 
@@ -97,12 +101,20 @@ def move_walkable(obs: dict, gates: set[int]) -> set[int]:
     return walkable
 
 
-def observation_grid(obs: dict) -> tuple[list[int], int, int]:
+def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, int]:
     """Return the complete public collision field carried by an observation.
 
     #1227: a Stage 6 fading-floor panel showing its gold warning plate reads
     as HAZARD_FLOOR here (fading_plate_cells), so routes, stances and kiting
-    go round it like spikes."""
+    go round it like spikes.
+
+    The fading plates, the Hydra coil, Hexa's limbs and the Kiln King's body
+    are the pilot's own keep-out cells, painted over floor the cart walks.
+    overlays=False leaves them out: the cart's collision alone, which is what
+    qa_sweep's in_wall test must judge (#1595). The cart's collision includes
+    a standing huge boss's statue box (statue_box), drawn to VRAM only, so
+    that is painted as wall instead: it stops the feet probes as
+    GOLEM_STATUE_BOX does, and no body probe."""
     world = obs.get("world_tiles", [])
     width = max(ROOM_W, obs.get("world_width", ROOM_W * 8) // 8)
     height = max(ROOM_H, obs.get("world_height", ROOM_H * 8) // 8)
@@ -111,6 +123,14 @@ def observation_grid(obs: dict) -> tuple[list[int], int, int]:
     else:
         # Compatibility with older recorded observations and compact unit fixtures.
         tiles, width, height = [tile & 0x7F for tile in obs["tiles"]], ROOM_W, ROOM_H
+    if not overlays:
+        box = obs.get("statue_box")
+        if box:
+            bx, by, bw, bh = box
+            for cy in range(by, min(by + bh, height)):
+                for cx in range(bx, min(bx + bw, width)):
+                    tiles[cy * width + cx] = STATUE_WALL_AS
+        return tiles, width, height
     for cx, cy in fading_plate_cells(obs, tiles, width, height):
         tiles[cy * width + cx] = FADING_PLATE_AS
     for cx, cy in hydra_coil_cells(obs, width, height):
@@ -490,17 +510,30 @@ def shot_inside_border(centre_x: int, centre_y: int,
     return 8 <= x <= room_w * 8 - 8 and 8 <= y <= room_h * 8 - 8
 
 
-def pose_open(obs: dict, px: int, py: int) -> bool:
-    """Match the trainer's champion-sized wall probes for a candidate pose."""
-    tiles, room_w, room_h = observation_grid(obs)
+def pose_open(obs: dict, px: int, py: int, overlays: bool = True) -> bool:
+    """The cart's own step test (room_step.c room_player_step_allowed).
+
+    Columns x + 2, x + 8 and x + 13; feet rows y + 8 and y + 15 must be
+    walkable, body rows y and y + 7 free of full-body blockers. #1487: the
+    pilot sampled only the two edge columns, so a one-tile pillar under the
+    body's centre (x 99 over a column-13 pillar, Void room 213) read open:
+    Sauran held Up into it for 1,200 frames beside a Fold Star, which hit
+    it from 13 HP to 1. A pit stays closed at the edge columns only, as
+    before: on the cart it is open air under the feet (a fall is the feet
+    centre's business, pit_guard), so the centre column passes over one."""
+    tiles, room_w, room_h = observation_grid(obs, overlays)
     feet = ((px + 2, py + 8), (px + 13, py + 8),
             (px + 2, py + 15), (px + 13, py + 15))
     if any(not (0 <= x < room_w * 8 and 0 <= y < room_h * 8)
            or tiles[(y // 8) * room_w + x // 8] not in _move["walkable"]
            for x, y in feet):
         return False
-    body = ((px + 2, py), (px + 13, py),
-            (px + 2, py + 7), (px + 13, py + 7))
+    if any(0 <= y < room_h * 8 and tiles[(y // 8) * room_w + (px + 8) // 8]
+           not in _move["walkable"] and tiles[(y // 8) * room_w + (px + 8) // 8] != BGT_PIT
+           for y in (py + 8, py + 15)):
+        return False
+    body = ((px + 2, py), (px + 8, py), (px + 13, py),
+            (px + 2, py + 7), (px + 8, py + 7), (px + 13, py + 7))
     return all(not (0 <= x < room_w * 8 and 0 <= y < room_h * 8)
                or tiles[(y // 8) * room_w + x // 8]
                not in FULL_BODY_BLOCKERS for x, y in body)
@@ -863,6 +896,10 @@ def pick_target(obs: dict, elapsed: int = 0) -> dict:
     # stall with the last brood asleep off view, bot Wolfkin seed 1).
     pool = ([h for h in pool if not h.get("hexa_idle")]
             or [h for h in obs["hostiles"] if not h.get("hexa_idle")] or pool)
+    if dusk_linked(obs):
+        # #1582: shots on the linked reaper come back; its wisps are the
+        # target while the link holds.
+        pool = [h for h in pool if not h.get("giant")] or pool
     best = min(pool, key=lambda h: target_cost(obs, h))
     held = next((h for h in pool
                  if _target_key(obs, h) == _held_target["key"]), None)
@@ -1204,6 +1241,55 @@ def route_world(obs: dict) -> int | None:
     return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
 
 
+# #1597: a village is a 3x3 grid of streets on one room counter, left only
+# by the arrival square's north gate (town_layout.c). route_to_exit's door
+# choice is per room, so in a village it picked a street door by the clock
+# and walked village 2's road end to end, up to five times, before the gate
+# came up. In a village the pilot takes the next door on the shortest street
+# path to the arrival square, then the gate. The links come from the cart's
+# own table, both villages.
+TOWN_GATE, TOWN_NO_LINK = 0xFE, 0xFF
+
+
+@lru_cache(maxsize=1)
+def town_links() -> tuple:
+    """town_layout.c's links[2][9][4]: each street's neighbour N, E, S, W."""
+    text = (Path(__file__).resolve().parent.parent
+            / "src/game/town_layout.c").read_text()
+    body = text[text.index("links[2][TOWN_SCREENS][4]"):]
+    body = body[:body.index("};")]
+    rows = re.findall(r"\{\s*([GX\d]+)\s*,\s*([GX\d]+)\s*,\s*([GX\d]+)\s*,\s*([GX\d]+)\s*\}",
+                      body)
+    value = {"G": TOWN_GATE, "X": TOWN_NO_LINK}
+    cells = [tuple(value.get(v, None) if v in value else int(v) for v in row) for row in rows]
+    assert len(cells) == 18, f"town_layout.c links: {len(cells)} rows, want 18"
+    return (tuple(cells[:9]), tuple(cells[9:]))
+
+
+def town_exit_dir(room: int, screen: int) -> int | None:
+    """The door (0 N .. 3 W) on the shortest street path to the gate, or None."""
+    links = town_links()[1 if room > 63 else 0]     # town_layout.c village()
+    if not 0 <= screen < len(links):
+        return None
+    dist = {0: 0}
+    frontier = [0]
+    while frontier:
+        nxt = []
+        for s in frontier:
+            for t in range(len(links)):
+                if t not in dist and s in links[t]:
+                    dist[t] = dist[s] + 1
+                    nxt.append(t)
+        frontier = nxt
+    if screen == 0:
+        return links[0].index(TOWN_GATE)
+    if screen not in dist:
+        return None
+    best = [d for d, t in enumerate(links[screen])
+            if t < len(links) and dist.get(t, 99) == dist[screen] - 1]
+    return best[0] if best else None
+
+
 def route_to_exit(obs: dict, elapsed: int) -> int:
     """Path a champion-sized footprint to a non-return boundary door."""
     if obs.get("world_mode"):
@@ -1231,8 +1317,14 @@ def route_to_exit(obs: dict, elapsed: int) -> int:
     # old ordering.
     _, reachable = _bfs(tiles, room_w, room_h, start, set())
     room = obs.get("room")
+    town = obs.get("town_screen")
+    if town is not None:
+        room = (room, town)         # one key per village street (#1597)
     doors = [direction for direction in range(4) if edge_goals[direction]]
     doors = [d for d in doors if (room, d) not in _blocked_doors] or doors
+    way = town_exit_dir(obs.get("room"), town) if town is not None else None
+    if way in doors and any(g in reachable for g in edge_goals[way]):
+        doors = [way]
     candidates = ([d for d in doors if d != back
                    and any(g in reachable for g in edge_goals[d])]
                   or [d for d in doors
@@ -1613,8 +1705,20 @@ def will_max_lane(obs: dict) -> int:
 # igniting.
 # A Fold Star cell (#263) hurts if any of the cartridge's five samples,
 # centre +-3 px across and +-2 px down, lands on it: 3 covers both.
-HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2}
+HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2,
+                 # #1621: a Bramble Creep band bites the feet cell, and the
+                 # band is already one cell wider than the cart's.
+                 "thorn": 1}
 HAZARD_WARN_FRAMES = 40
+# #1495: a Fold Star's body hurts in both phases (combat.c's contact walk;
+# the contracted core only differs in taking hits). In the stage 2-8 soak
+# the hero closed 13-83 px of each fatal gap and the star 0-14: the pilot
+# walked into slow or still stars, mostly expanded ones in 9-14-star
+# courts, because evade_filter only knew shots, hazard cells and giants.
+# The cart's test (aabb_overlap_player) puts the hero's 6x6 hurtbox at
+# (x+5, y+9), so with the centre at (x+8, y+12) a touch is a centre within
+# 3 px of the star's hitbox; FOLD_BODY_MARGIN keeps a step more than that.
+FOLD_BODY_MARGIN = 3
 _PAD_STEP = {0: (0, 0), ACTION_UP: (0, -1), ACTION_RIGHT: (1, 0),
              ACTION_DOWN: (0, 1), ACTION_LEFT: (-1, 0)}
 
@@ -1693,6 +1797,12 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
         if g.get("giant") and (g["x"] - 6 <= cx < g["x"] + 34
                                and g["y"] - 2 <= cy < g["y"] + 30):
             hits += 1
+        elif g.get("kind") == ENEMY_FOLD_STAR:
+            hb = g.get("hitbox") or 0xFF
+            m = 3 + FOLD_BODY_MARGIN
+            if (g["x"] - m < cx < g["x"] + (hb >> 4) + m
+                    and g["y"] - m < cy < g["y"] + (hb & 15) + m):
+                hits += 1
     for h in obs.get("hazards", ()):
         if h["delay"] > HAZARD_WARN_FRAMES:
             continue
@@ -1878,6 +1988,7 @@ def reset_pilot() -> None:
     _shunned.clear()
     _trips.clear()
     _held_target["key"] = None
+    _doom.update(key=None, target=None)
     _dither.update(box=None, since=0, count=0, room=None, commit=0, pad=0,
                    last_pad=0, trail=[], detour=None, hp0={})
     # #1495: keyed by room and the cart's loop counter, which every state
@@ -1953,7 +2064,8 @@ def evade_filter(obs: dict, action: int) -> int:
     the A/B bits are kept, so a sidestep may still fire.
     """
     if (not obs["projectiles"] and not obs.get("hazards")
-            and not any(g.get("giant") for g in obs["hostiles"])):
+            and not any(g.get("giant") or g.get("kind") == ENEMY_FOLD_STAR
+                        for g in obs["hostiles"])):
         return action
     pad = action & 0x0F
     if pad and action & ACTION_A:
@@ -2163,6 +2275,60 @@ def rune_guard(obs: dict, action: int) -> int:
 PIT_LOOKAHEAD = 4
 
 
+DUSK_SKIN = 5             # ai_data[2] of Duskharrow (src/game/duskharrow.h)
+
+
+def dusk_linked(obs: dict) -> bool:
+    """#1582: Duskharrow's Soul Link holds (the HUD shows the link icon)."""
+    dusk = obs.get("dusk")
+    return bool(dusk and dusk.get("link")) and any(
+        h.get("giant") and h.get("pattern") == DUSK_SKIN for h in obs["hostiles"])
+
+
+def link_guard(obs: dict, action: int) -> int:
+    """#1582: no attack while the Soul Link holds and only the reaper is left
+    to hit: a player who sees the link holds fire and keeps moving. With a
+    wisp alive the pilot targets it (pick_target) and fires on. B is kept:
+    held, it is the ward, and the barriers dodge with it."""
+    if not dusk_linked(obs) or any(not h.get("giant") for h in obs["hostiles"]):
+        return action
+    return action & ~ACTION_A
+
+
+def harvest_guard(obs: dict, action: int) -> int:
+    """#1582: in Duskharrow's Harvest omen, walk the feet onto the lantern
+    path (the Doom Strike's safe rectangles) and hold there.
+
+    A player reads the darkened room, the lit lanterns and the DOOM on the
+    HUD, and walks to the nearest light. The pilot does that and no more: it
+    does not fire (the Soul Link holds through the omen, so shots on the
+    reaper come back), and it does not try the link reversal (taking two
+    hits on purpose), which is left to skilled players."""
+    dusk = obs.get("dusk")
+    if not dusk or dusk.get("mode") != 2 or not dusk.get("rects"):
+        return action
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    best = None
+    for tx, ty, w, h in dusk["rects"]:
+        # The nearest point of the rectangle, a few px inside its edge.
+        gx = min(max(fx, tx * 8 + 4), (tx + w) * 8 - 4)
+        gy = min(max(fy, ty * 8 + 4), (ty + h) * 8 - 4)
+        d = abs(gx - fx) + abs(gy - fy)
+        if best is None or d < best[0]:
+            best = (d, gx, gy)
+    _, gx, gy = best
+    pad = 0
+    if gx > fx + 1:
+        pad |= ACTION_RIGHT
+    elif gx < fx - 1:
+        pad |= ACTION_LEFT
+    if gy > fy + 1:
+        pad |= ACTION_DOWN
+    elif gy < fy - 1:
+        pad |= ACTION_UP
+    return pad
+
+
 def pit_guard(obs: dict, action: int) -> int:
     """#1152: never walk the feet centre onto a trap pit.
 
@@ -2239,6 +2405,183 @@ def unstick_step(obs: dict) -> int:
     return 0
 
 
+# #1621: the Doom Strike (boss_doom.c). Through the omen every other goal
+# waits: the pilot walks to a safe cell, then stands on the deepest one it can
+# reach in time (a cell on a safe rectangle's edge can sit inside a part's
+# contact reach, #1622) and fires from there without moving. The target is
+# chosen once an omen and kept: re-choosing every beat flipped between two
+# equally deep cells and the re-presses became a dodge-dash off the shelter.
+# The slowest hero walks 0.8 px a frame; DOOM_ARRIVE_SPARE frames are kept
+# for the last alignment and a slip.
+DOOM_PX_PER_FRAME = 0.8
+DOOM_ARRIVE_SPARE = 16
+_doom = {"key": None, "target": None}
+
+
+def _doom_pose(cell: tuple[int, int]) -> tuple[int, int]:
+    return cell[0] * 8 - 2, cell[1] * 8 - 8
+
+
+def doom_feet_cell(obs: dict) -> tuple[int, int]:
+    """boss_doom.c hero_tx / hero_ty: the cart works in u8."""
+    return ((obs["x"] + 8) & 0xFF) >> 3, ((obs["y"] + 12) & 0xFF) >> 3
+
+
+def doom_grid(obs: dict) -> tuple[list[int], int, int]:
+    """The pilot's grid plus a standing huge boss's statue box as wall: the
+    cart refuses any pose whose feet meet it (GOLEM_STATUE_BOX), and a route
+    under Harkstone's stone pressed into it for the whole omen."""
+    tiles, room_w, room_h = observation_grid(obs)
+    box = obs.get("statue_box")
+    if box:
+        tiles = list(tiles)
+        bx, by, bw, bh = box
+        for cy in range(by, min(by + bh, room_h)):
+            for cx in range(bx, min(bx + bw, room_w)):
+                tiles[cy * room_w + cx] = STATUE_WALL_AS
+    return tiles, room_w, room_h
+
+
+def doom_safe_cells(obs: dict, grid=None, clear=None) -> dict:
+    """Open cells of the omen's safe rectangles -> (hazard free, depth):
+    depth is the cell's distance in from its rectangle's nearest edge."""
+    doom = obs.get("doom")
+    if not doom:
+        return {}
+    tiles, room_w, room_h = grid or doom_grid(obs)
+    clear = clear or _hazard_free(obs)
+    cells = {}
+    for tx, ty, rw, rh in doom["rects"]:
+        for y in range(ty, ty + rh):
+            for x in range(tx, tx + rw):
+                if 0 < x < room_w - 1 and 0 < y < room_h - 1 \
+                        and cell_open(tiles, room_w, room_h, x, y):
+                    depth = min(x - tx, tx + rw - 1 - x, y - ty, ty + rh - 1 - y)
+                    best = cells.get((x, y), (False, -1))
+                    cells[(x, y)] = max(best, (clear((x, y)), depth))
+    return cells
+
+
+def _hazard_free(obs: dict):
+    """cell -> no visible part at its grid pose, memoised for one beat."""
+    memo = {}
+
+    def free(cell):
+        if cell not in memo:
+            memo[cell] = not hazard_score(obs, *_doom_pose(cell))
+        return memo[cell]
+    return free
+
+
+def _doom_walk(grid, cells, start, free):
+    tiles, room_w, room_h = grid
+    dist, parent, queue = {start: 0}, {start: None}, [start]
+    for cur in queue:
+        x, y = cur
+        for nxt in ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)):
+            if (nxt not in parent and cell_open(tiles, room_w, room_h, *nxt)
+                    and (free is None or nxt in cells or free(nxt))):
+                parent[nxt] = cur
+                dist[nxt] = dist[cur] + 1
+                queue.append(nxt)
+    return dist, parent
+
+
+def doom_action(obs: dict) -> int | None:
+    """The pad for this beat of a Doom Strike omen, or None when no omen is
+    live. 0 means stand (the feet are on the chosen safe cell)."""
+    doom = obs.get("doom")
+    if not doom:
+        _doom.update(key=None, target=None)
+        return None
+    grid = doom_grid(obs)
+    free = _hazard_free(obs)
+    cells = doom_safe_cells(obs, grid, free)
+    if not cells:
+        _doom.update(key=None, target=None)
+        return None
+    _, room_w, room_h = grid
+    start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
+             max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
+    # Round the parts on the way when there is a way round.
+    dist, parent = _doom_walk(grid, cells, start, free)
+    if not any(c in dist for c in cells):
+        dist, parent = _doom_walk(grid, cells, start, None)
+    reach = [c for c in cells if c in dist]
+    if not reach:
+        return None
+    budget = max(0, doom["left"] - DOOM_ARRIVE_SPARE) * DOOM_PX_PER_FRAME
+    key = (doom["length"], tuple(doom["rects"]))
+    target = _doom["target"] if _doom["key"] == key else None
+    if target not in reach or (dist[target] * 8 > budget
+                               and doom_feet_cell(obs) != target):
+        # A new omen, or the kept cell is out of time now (a knock-back, a
+        # dropped re-press): the deepest cell in reach, else the nearest.
+        in_time = [c for c in reach if dist[c] * 8 <= budget] or \
+            [min(reach, key=lambda c: (dist[c], c))]
+        target = max(in_time, key=lambda c: (cells[c], -dist[c], c))
+        _doom.update(key=key, target=target)
+    if doom_feet_cell(obs) == target:
+        return 0
+    if start == target:
+        px, py = _doom_pose(target)
+        return axis_action(px - obs["x"], py - obs["y"])
+    step = target
+    while parent[step] != start:
+        step = parent[step]
+    return grid_step_action(obs, start, step[0] - start[0], step[1] - start[1])
+
+
+# #1621: Briar Crown's Bramble Creep bands (obs["hazards"] kind "thorn",
+# already one cell wider than the cart's). A band bites the feet cell, so it
+# is a floor rule like the Kiln's body: once one is warned within
+# HAZARD_WARN_FRAMES the pilot walks out the shortest way, and outside one no
+# pad bit may carry the feet into it. The generic evade only breaks ties, and
+# in a corner band every candidate tied while the fight walked the hero in.
+def thorn_boxes(obs: dict) -> list[tuple[int, int, int, int]]:
+    """Warned or live bands as feet-cell boxes (x0, y0, x1, y1), half-open."""
+    return [(h["x0"] // 8, h["y0"] // 8, h["x1"] // 8, h["y1"] // 8)
+            for h in obs.get("hazards", ())
+            if h["kind"] == "thorn" and h["delay"] <= HAZARD_WARN_FRAMES]
+
+
+def _in_thorn(boxes, cell) -> bool:
+    return any(x0 <= cell[0] < x1 and y0 <= cell[1] < y1 for x0, y0, x1, y1 in boxes)
+
+
+def thorn_escape(obs: dict) -> int | None:
+    """The pad out of a band under the feet, else None."""
+    boxes = thorn_boxes(obs)
+    if not boxes or not _in_thorn(boxes, doom_feet_cell(obs)):
+        return None
+    tiles, room_w, room_h = doom_grid(obs)
+    start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
+             max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
+    goals = {(x, y) for y in range(1, room_h - 1) for x in range(1, room_w - 1)
+             if not _in_thorn(boxes, (x, y))}
+    found, parent = _bfs(tiles, room_w, room_h, start, goals)
+    if found is None:
+        return None
+    if found == start:
+        px, py = _doom_pose(found)
+        return axis_action(px - obs["x"], py - obs["y"])
+    while parent[found] != start:
+        found = parent[found]
+    return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
+
+
+def onto_thorn(obs: dict, pad: int, travel: int = 4) -> bool:
+    """Would `pad` carry the feet from outside every band into one within
+    `travel` px? Already inside, thorn_escape steers."""
+    boxes = thorn_boxes(obs)
+    if not boxes or _in_thorn(boxes, doom_feet_cell(obs)):
+        return False
+    dx, dy = pad_delta(pad)
+    return any(_in_thorn(boxes, doom_feet_cell({"x": obs["x"] + dx * k,
+                                                 "y": obs["y"] + dy * k}))
+               for k in range(1, travel + 1))
+
+
 def controller_action(obs: dict, elapsed: int) -> int:
     """Pilot beat plus press-edge bookkeeping (see _pilot_action).
 
@@ -2269,6 +2612,30 @@ def controller_action(obs: dict, elapsed: int) -> int:
     _move["walkable"] = move_walkable(obs, gates)
     deliberate = bool(_dash["seq"]) if elapsed else False
     action = _pilot_action(obs, elapsed)
+    # #1621: only in a room (a dialog beat is the pilot's A pulse).
+    in_room = obs.get("screen", SCREEN_ROOM) != SCREEN_DIALOG
+    doom = doom_action(obs) if in_room else None
+    if doom is not None:
+        # The omen outranks every goal. On the safe cell keep firing (A/B)
+        # without a pad bit; on the way there, only walk. A queued dodge
+        # (dash_macro, evade) would lunge past a 3x3 shelter: drop it.
+        action = doom if doom else action & (ACTION_A | ACTION_B)
+        _dash["seq"] = []
+        deliberate = False
+    elif in_room:
+        thorn = thorn_escape(obs)
+        if thorn:
+            action = thorn | (action & ACTION_B)
+        else:
+            # Pad + A is Wolfkin's stab, a lunge of ~14 px (an aim tap for
+            # the other kits): look as far as a dash reaches then.
+            stab = action & ACTION_A and obs.get("class_id") == 0
+            reach = DASH_REACH if stab else 4
+            for bit in DIR_ACTIONS:
+                if action & bit and onto_thorn(obs, bit, reach):
+                    action &= ~bit
+            if action & 0x0F and onto_thorn(obs, action & 0x0F, reach):
+                action &= ~0x0F
     escape = fading_escape(obs, _move["walkable"]) or hydra_coil_escape(obs)
     if escape:
         action = (action & ~0x0F) | escape
@@ -2308,7 +2675,11 @@ def controller_action(obs: dict, elapsed: int) -> int:
                 and ((obs["hostiles"] and steps_out_door(
                         obs, bit, DOOR_EXIT_MARGIN + DASH_TRAVEL))
                      or dash_into_pit(obs, bit)
-                     or onto_kiln(obs, bit, DASH_TRAVEL + 4))):
+                     or onto_kiln(obs, bit, DASH_TRAVEL + 4)
+                     # #1621: a lunge carries the hero off the shelter, or
+                     # into a thorn band.
+                     or doom is not None
+                     or onto_thorn(obs, bit, DASH_TRAVEL + 4))):
             action &= ~bit
             if obs.get("world_mode") and not action & 0x0F:
                 # #883: on a field the same drop pinned the hero beside an
@@ -2362,6 +2733,8 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = collapse_guard(obs, routed, action)
     action = rune_guard(obs, action)
     action = pit_guard(obs, action)
+    action = harvest_guard(obs, action)
+    action = link_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the
@@ -2689,6 +3062,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # observe() chose; observation_grid walls the coil off.
             tx, ty = enemy["hydra_target"]
             enemy = {**enemy, "x": tx, "y": ty}
+        elif enemy.get("giant") and enemy.get("pattern") == DUSK_SKIN:
+            # #1582: Duskharrow's contact box is 36x24 about (x + 16, y + 16)
+            # (large_boss_contact), but spacing below is measured from the
+            # body's top-left. From the east or south flank a hero 16 px
+            # "out" stood inside the robe: half of all hits were the body.
+            # Measure from the robe's centre, as a player reads it.
+            enemy = {**enemy, "x": enemy["x"] + 8, "y": enemy["y"] + 8}
         dx, dy = enemy["x"] - px, enemy["y"] - py
         reach = max(abs(dx), abs(dy))
         # These are controller safety lanes, not ROM buffs. They mirror the
