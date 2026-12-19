@@ -3,6 +3,7 @@
 #include <gb/gb.h>
 
 #include "audio/music.h"
+#include "audio/music_song.h"
 #include "audio/music_data.h"
 #include "audio/music_fx.h"
 #include "audio/music_score.h"
@@ -75,6 +76,10 @@ static const music_variant_t hexa_music = {
 };
 
 void music_play_hexa(void) BANKED {
+    // #1529: the Suno take whole, in song mode (#1528), once it is
+    // converted; this provisional 8-bar cut plays only without it.
+    // The song carries its own drums, so no drive layer.
+    if (music_song_select(MUSIC_HEXA)) return;
     music_load_wave(hexa_music.wave_shape);
     music_select_variant(&hexa_music, hexa_form,
         hexa_development_melody, hexa_development_bass,

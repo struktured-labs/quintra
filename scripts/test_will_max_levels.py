@@ -158,8 +158,14 @@ def charge_gain(class_id, level, frames=40):
         pb.memory[PLAYER + WILL_OFFSET] = 0
         pb.memory[PLAYER + LEVEL_OFFSET] = 0
         pb.memory[FRACTION] = 0
+        # The pokes above can race a write the frame still owes (PyBoy stops
+        # mid-frame): on one build the first frame after them banked 16 extra
+        # charge at L1 (64 vs 48-49 from any later start). Measure the gain
+        # from a fresh read one frame on instead of from the poked zero.
+        pb.tick(1)
+        start = pb.memory[PLAYER + WILL_OFFSET]
         pb.tick(frames)
-        return pb.memory[PLAYER + WILL_OFFSET]
+        return pb.memory[PLAYER + WILL_OFFSET] - start
     finally:
         pb.stop(save=False)
 

@@ -9,7 +9,11 @@ out as four lanes a row; this writes Quintra's side of it:
                                   included by music_song.c (bank 48)
   <out>/<slug>.lanes.json         the lanes, folds and drum collisions
 
-usage: song_emit_quintra.py MANIFEST.json [--out DIR]
+A song whose IR has a stored calibration beside it (<song>.cal.json, from
+scripts/song_calibrate.py) gets its density-compensated bar gains (#1557).
+
+usage: song_emit_quintra.py MANIFEST.json [--out DIR] [--full-gain]
+  --full-gain  every bar at gain 15 (the calibration's own full render)
   MANIFEST: [{"track": 9, "slug": "crystal_colossus", "ir": "path.json",
               "lead_duty": 128, ...}, ...]
 """
@@ -23,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "retro_chip_music"))
+from retro_chip_music import calibration                 # noqa: E402
 from retro_chip_music.ir import Song                     # noqa: E402
 from retro_chip_music.profiles import gbc                # noqa: E402
 
@@ -59,7 +64,7 @@ def q12(song: Song) -> int:
     return v
 
 
-def emit(manifest: list[dict], out: Path) -> list[dict]:
+def emit(manifest: list[dict], out: Path, full_gain: bool = False) -> list[dict]:
     SONGS.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     for old in SONGS.glob("song_*.c"):
@@ -71,7 +76,9 @@ def emit(manifest: list[dict], out: Path) -> list[dict]:
             raise SystemExit(f"no free bank left for {entry['slug']}")
         bank = banks[i]
         song = Song.load(Path(entry["ir"]))
-        lanes = gbc.lay_out(song)
+        # A stored calibration beside the IR sets the gains (#1557).
+        lanes = gbc.lay_out(song, None if full_gain else calibration.load(Path(entry["ir"])),
+                            full_gain)
         data = lanes.interleaved()
         if len(data) + len(lanes.gains) > BANK_BYTES:
             raise SystemExit(f"{entry['slug']}: {len(data)} B does not fit a bank")
@@ -142,8 +149,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("manifest", type=Path)
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/songs")
+    ap.add_argument("--full-gain", action="store_true")
     a = ap.parse_args()
-    for r in emit(json.loads(a.manifest.read_text()), a.out):
+    for r in emit(json.loads(a.manifest.read_text()), a.out, a.full_gain):
         print(f"[song-emit] {r['slug']}: bank {r['bank']}, {r['rows']} rows, "
               f"{r['bytes']} B, {r['folds']} folds, {r['collisions']} drum collisions")
     return 0

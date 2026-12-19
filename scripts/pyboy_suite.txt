@@ -46,11 +46,14 @@ scripts/test_boss_rewards.py
 scripts/test_briar_reach.py
 scripts/test_caster_fx_art.py
 scripts/test_foyer_warp_traps.py
+scripts/test_harkstone_armour.py
+scripts/test_harkstone_oracle.py
 scripts/test_heart_sources.py
 scripts/test_boss_rush.py
 scripts/test_hue_mimic.py
 scripts/test_pilot_hue_mimic.py
 scripts/test_retro_chip_music.py
+scripts/test_song_gain_mutations.py
 scripts/test_rush_gift_screen.py
 scripts/test_lcd_on_transitions.py
 scripts/test_rush_hero_hp.py
@@ -74,6 +77,7 @@ scripts/test_colossal_cinder.py
 scripts/test_colossal_crystal.py
 scripts/test_huge_golem.py
 scripts/test_huge_hydra.py
+scripts/test_boss_wrecks.py
 scripts/test_hydra_coil.py
 scripts/test_hydra_flanks.py
 scripts/test_hydra_reach.py
@@ -186,6 +190,7 @@ scripts/test_hornet_cap.py
 scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_law_scratch_lease.py
+scripts/test_trap_floor_lease.py
 scripts/test_leech_detach.py
 scripts/test_chaser_hurtbox.py
 scripts/test_lethal_floor.py
@@ -229,6 +234,7 @@ scripts/test_powerup_roulette.py
 scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py
 scripts/test_puzzle_overlay.py
+scripts/test_boss_overlay.py
 scripts/test_pilot_puzzles.py
 scripts/test_pilot_puzzle_rooms.py
 scripts/test_procgen_parity.py
@@ -320,6 +326,9 @@ scripts/test_title_stage_warp.py
 scripts/test_title_version.py
 scripts/test_town.py
 scripts/test_town_compass.py
+scripts/test_village_size.py
+scripts/test_village_second_visit.py
+scripts/test_duskwild.py
 scripts/test_town_entry_lanes.py
 scripts/test_transition_audio.py
 scripts/test_trap_boss_unstick.py
