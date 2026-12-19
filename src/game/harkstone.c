@@ -71,7 +71,7 @@ static u8 hk_stagger;      // the core's stagger this tick: it is open
 static u8 hk_rip_w;        // the Floor Ripple's well (0xFF none)
 static u8 hk_rip_t;        // ticks since its landing
 u8 hk_dark;                // Act IV: the room palettes are dimmed
-static u16 hk_bright[3][4];// the room's own floor, wall and door colours
+extern u16 hk_bright[3][4];   // #1499: in boss_overlay (boss_overlay.h);// the room's own floor, wall and door colours
 // Act III, the Choir: 0 off, 1 the stunner (in the act's stagger), 2 live.
 static u8 hk_choir;
 static u8 hk_choir_t;      // stunner ticks
@@ -954,6 +954,10 @@ static void lance_tick(entity_t *core) {
 // A new act: Act III sings, Act IV goes dark (and its echoes fall silent).
 static void act_begin(u8 act) {
     hk_act = act;
+    // #1468: a refracted Lance whose chunk crosses an act threshold hands
+    // its stagger straight to the act's: that stunner stays shut (§10), so
+    // the refraction's opening ends here, not 40 ticks later.
+    hk_refract = 0;
     if (act >= 1 && !hk_pylons_up) pylons_raise();
     if (act == 2 && !hk_choir) {
         hk_choir = 1;

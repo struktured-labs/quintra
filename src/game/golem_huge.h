@@ -49,8 +49,8 @@
 #define GH_HURT_LANDED  6
 
 // A huge boss's BG body (the Golem's statue, the Hydra's coil) is a wall
-// to the hero while its boss lives. After the kill it is scenery, so the
-// reward at the core is in reach. gh_statue is raised by the arena draw that
+// to the hero while its boss lives. After the kill it is scenery, drawn as
+// its wreck (#1443, boss_wreck.c), so the reward at the core is in reach. gh_statue is raised by the arena draw that
 // found the boss, kept by a redraw of that same arena, and lowered by any
 // other room draw; the magic value guards against another borrower's
 // leftovers. The stamp records the skin and the body's box (in tiles).

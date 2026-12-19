@@ -77,7 +77,7 @@ static u8 floor_box_ok(u8 x0, u8 y0, u8 x1, u8 y1) {
     u8 m0 = bits_from[x0 & 7], m1 = (u8)~bits_from[(u8)((x1 & 7) + 1)];
     if (b0 == b1) m0 &= m1;
     for (; y0 <= y1; ++y0) {
-        const u8 *row = trap_floor_bits[y0];
+        const u8 *row = TRAP_FLOOR_BITS_ROW(y0);
         if (!trap_floor_row_built[y0]) trap_floor_row(y0);
         if ((u8)(row[b0] & m0) != m0) return 0;
         if (b0 == b1) continue;
@@ -100,7 +100,7 @@ static void set_raw(u8 x, u8 y, u8 tile) {
 static void set_placed(u8 x, u8 y, u8 tile) {
     set_raw(x, y, tile);
     if (trap_floor_bits_live && trap_floor_row_built[y]) {
-        u8 *b = &trap_floor_bits[y][x >> 3];
+        u8 *b = (TRAP_FLOOR_BITS_ROW(y) + (x >> 3));
         if (plain_floor(tile)
             && !(procgen_current_room_is_large && law_cell(x, y)))
             *b |= bit8[x & 7];
