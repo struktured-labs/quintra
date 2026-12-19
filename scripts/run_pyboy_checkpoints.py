@@ -8,6 +8,7 @@ import heapq
 import json
 import os
 import re
+from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
 
@@ -1204,6 +1205,55 @@ def route_world(obs: dict) -> int | None:
     return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
 
 
+# #1597: a village is a 3x3 grid of streets on one room counter, left only
+# by the arrival square's north gate (town_layout.c). route_to_exit's door
+# choice is per room, so in a village it picked a street door by the clock
+# and walked village 2's road end to end, up to five times, before the gate
+# came up. In a village the pilot takes the next door on the shortest street
+# path to the arrival square, then the gate. The links come from the cart's
+# own table, both villages.
+TOWN_GATE, TOWN_NO_LINK = 0xFE, 0xFF
+
+
+@lru_cache(maxsize=1)
+def town_links() -> tuple:
+    """town_layout.c's links[2][9][4]: each street's neighbour N, E, S, W."""
+    text = (Path(__file__).resolve().parent.parent
+            / "src/game/town_layout.c").read_text()
+    body = text[text.index("links[2][TOWN_SCREENS][4]"):]
+    body = body[:body.index("};")]
+    rows = re.findall(r"\{\s*([GX\d]+)\s*,\s*([GX\d]+)\s*,\s*([GX\d]+)\s*,\s*([GX\d]+)\s*\}",
+                      body)
+    value = {"G": TOWN_GATE, "X": TOWN_NO_LINK}
+    cells = [tuple(value.get(v, None) if v in value else int(v) for v in row) for row in rows]
+    assert len(cells) == 18, f"town_layout.c links: {len(cells)} rows, want 18"
+    return (tuple(cells[:9]), tuple(cells[9:]))
+
+
+def town_exit_dir(room: int, screen: int) -> int | None:
+    """The door (0 N .. 3 W) on the shortest street path to the gate, or None."""
+    links = town_links()[1 if room > 63 else 0]     # town_layout.c village()
+    if not 0 <= screen < len(links):
+        return None
+    dist = {0: 0}
+    frontier = [0]
+    while frontier:
+        nxt = []
+        for s in frontier:
+            for t in range(len(links)):
+                if t not in dist and s in links[t]:
+                    dist[t] = dist[s] + 1
+                    nxt.append(t)
+        frontier = nxt
+    if screen == 0:
+        return links[0].index(TOWN_GATE)
+    if screen not in dist:
+        return None
+    best = [d for d, t in enumerate(links[screen])
+            if t < len(links) and dist.get(t, 99) == dist[screen] - 1]
+    return best[0] if best else None
+
+
 def route_to_exit(obs: dict, elapsed: int) -> int:
     """Path a champion-sized footprint to a non-return boundary door."""
     if obs.get("world_mode"):
@@ -1231,8 +1281,14 @@ def route_to_exit(obs: dict, elapsed: int) -> int:
     # old ordering.
     _, reachable = _bfs(tiles, room_w, room_h, start, set())
     room = obs.get("room")
+    town = obs.get("town_screen")
+    if town is not None:
+        room = (room, town)         # one key per village street (#1597)
     doors = [direction for direction in range(4) if edge_goals[direction]]
     doors = [d for d in doors if (room, d) not in _blocked_doors] or doors
+    way = town_exit_dir(obs.get("room"), town) if town is not None else None
+    if way in doors and any(g in reachable for g in edge_goals[way]):
+        doors = [way]
     candidates = ([d for d in doors if d != back
                    and any(g in reachable for g in edge_goals[d])]
                   or [d for d in doors
