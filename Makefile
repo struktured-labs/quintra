@@ -144,6 +144,7 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
 	@python3 scripts/check_queue_leases.py $(OBJDIR) src
 	@python3 scripts/check_puzzle_overlay.py $(OBJDIR) src
+	@python3 scripts/check_boss_overlay.py $(OBJDIR) $(BINDIR)/$(PROJECT).noi src
 	@python3 scripts/check_sdcc_dropped_compare.py $(OBJDIR)
 	@python3 scripts/check_obj_band.py $(BINDIR)/$(PROJECT)
 	@GBDK=$(GBDK) python3 scripts/check_decl_after_stmt.py $(SRCDIR)
@@ -569,6 +570,9 @@ demo-check: demo-kit
 	$(PYBOY_RUN) scripts/test_shop_surge.py
 	$(PYBOY_RUN) scripts/test_magic.py
 	$(PYBOY_RUN) scripts/test_boss_identity.py
+	$(PYBOY_RUN) scripts/test_descent_colossus_hp.py
+	$(PYBOY_RUN) scripts/test_descent_colossus_hit.py
+	$(PYBOY_RUN) scripts/test_descent_colossus_dealt.py
 	$(PYBOY_RUN) scripts/test_boss_rewards.py
 	$(PYBOY_RUN) scripts/test_boss_drop_persist.py
 	$(PYBOY_RUN) scripts/test_performance.py

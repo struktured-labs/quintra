@@ -183,8 +183,11 @@ review fix).
 
 - **HP:** 255 on Normal (set by `wyrm_spawn`, outside Boss Rush). The
   old 112 lasted about a minute once the pilot read the fight.
-- **Soak:** stage index 3's share is 19 (the share of a hit the hero
-  takes). Corvin keeps 70% of it at Frost (was 95), Picsean and Vespine
+- **Phase HP:** 255 is a u8's cap, so each new act the vault refreezes
+  the wyrm: it regains `WY_PHASE_HP` (45) when Acts II, III and IV begin
+  (Normal only; the act is latched, so it never goes back one).
+- **Soak:** stage index 3's share is 15 (the share of a hit the hero
+  takes; 19 before the phase HP). Corvin keeps 70% of it at Frost (was 95), Picsean and Vespine
   their 85%. The share is a cliff: 10 gave 98% average-tier wins, 22 gave
   6%, 45 gave none.
 - **Easy:** 30% of the HP, applied at spawn (the Harkstone and Kiln
@@ -201,10 +204,12 @@ review fix).
   from range during the inhale; treat the coil as a wall.
 - Targets: 0–10% average-tier first-try wins; one winning attempt 3–8
   min showing all four acts; no unavoidable damage.
-- Result (`balance_arena --stages 4 --kinds boss --seeds 10`, Normal,
-  150 fights): average tier 4/50 (8%), skilled 14/50, nonexpert 1/50.
-  Every hero wins at some tier; wins take 2.0–3.9 min. Easy (60 fights,
-  average and nonexpert): 60/60 at 76 HP.
+- Result at #1524 (share 19, no phase HP), 200 average-tier fights (40
+  seeds): 14 wins (7%), **median win 2.31 min**, under the 3–8 target.
+- Length follow-up (phase HP 45, share 15): 200 average-tier fights,
+  9 wins (4.5%), **median win 3.79 min** (3.3–5.2); skilled 9/50, every
+  hero wins; nonexpert 0/50; Easy 30/30 (median 0.8 min, unchanged:
+  Easy has no phase HP).
 - Pilots: `wyrm_action` (PyBoy) and `wyrm_combat_keys` (Lua) wait below
   the head, hold still during the tell when clear of the jaws (else step
   out of them), step off icicle marks up or down first, and shoot the

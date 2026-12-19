@@ -60,8 +60,7 @@ static u8 law_cell(u8 x, u8 y);
 // candidate site, and a stage-8 court tries hundreds (141 frames on one
 // door). The map answers a whole row of a ring at once.
 
-u8 trap_floor_bits[TRAP_FLOOR_ROWS][4];
-u8 trap_floor_row_built[TRAP_FLOOR_ROWS];
+// trap_floor_bits and trap_floor_row_built are reach_queue bytes (#1499).
 u8 trap_floor_bits_live;
 
 static const u8 bit8[8] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
@@ -71,7 +70,7 @@ static const u8 bits_from[9] = {
 };
 
 static void floor_bit_put(u8 x, u8 y, u8 tile) {
-    u8 *b = &trap_floor_bits[y][x >> 3];
+    u8 *b = (TRAP_FLOOR_BITS_ROW(y) + (x >> 3));
     if (plain_floor(tile) && !law_cell(x, y)) *b |= bit8[x & 7];
     else *b &= (u8)~bit8[x & 7];
 }
@@ -79,7 +78,7 @@ static void floor_bit_put(u8 x, u8 y, u8 tile) {
 // Tile (x, y) is plain floor off the Law cells. In the room only.
 static u8 floor_bit(u8 x, u8 y) {
     if (!trap_floor_row_built[y]) trap_floor_row(y);
-    return trap_floor_bits[y][x >> 3] & bit8[x & 7];
+    return TRAP_FLOOR_BITS_ROW(y)[x >> 3] & bit8[x & 7];
 }
 
 // Every tile of x0..x1, y0..y1 is plain floor off the Law cells. The box
@@ -92,7 +91,7 @@ static u8 floor_box_ok(u8 x0, u8 y0, u8 x1, u8 y1) {
     u8 m0 = bits_from[x0 & 7], m1 = (u8)~bits_from[(u8)((x1 & 7) + 1)];
     if (b0 == b1) m0 &= m1;
     for (; y0 <= y1; ++y0) {
-        const u8 *row = trap_floor_bits[y0];
+        const u8 *row = TRAP_FLOOR_BITS_ROW(y0);
         if (!trap_floor_row_built[y0]) trap_floor_row(y0);
         if ((u8)(row[b0] & m0) != m0) return 0;
         if (b0 == b1) continue;
@@ -132,7 +131,7 @@ void trap_floor_row(u8 y) BANKED {
     u8 ww = (u8)(room_world_width >> 3);
     u8 w = ww > 32 ? 32 : ww;
     u8 row[32];
-    u8 *out = trap_floor_bits[y];
+    u8 *out = TRAP_FLOOR_BITS_ROW(y);
     trap_floor_row_built[y] = 1;
     if (y >= (u8)(room_world_height >> 3)) {
         out[0] = out[1] = out[2] = out[3] = 0;

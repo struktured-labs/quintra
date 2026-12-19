@@ -8,7 +8,8 @@
  "length_ratio": 1.012,
  "loudness_r": 0.7238,
  "bass_reported": 0.875,
- "heard_r": 0.9549,
+ "heard_r": 0.9369,
+ "lead_skyline_reported": null,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
@@ -31,23 +32,23 @@
  "sections": [
   [
    16,
-   0.924
+   0.938
   ],
   [
    32,
-   0.872
+   0.874
   ],
   [
    39,
-   0.923
+   0.909
   ],
   [
    51,
-   0.901
+   0.903
   ],
   [
    60,
-   0.65
+   0.646
   ]
  ],
  "seconds": 122.53986740112305,

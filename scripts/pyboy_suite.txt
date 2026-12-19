@@ -35,6 +35,9 @@ scripts/test_boss_defeat_art.py
 scripts/test_boss_dense_performance.py
 scripts/test_boss_guard.py
 scripts/test_boss_identity.py
+scripts/test_descent_colossus_hp.py
+scripts/test_descent_colossus_hit.py
+scripts/test_descent_colossus_dealt.py
 scripts/test_boss_late_motion.py
 scripts/test_boss_motion_voices.py
 scripts/test_boss_movement.py
@@ -189,6 +192,7 @@ scripts/test_hornet_cap.py
 scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_law_scratch_lease.py
+scripts/test_trap_floor_lease.py
 scripts/test_leech_detach.py
 scripts/test_chaser_hurtbox.py
 scripts/test_lethal_floor.py
@@ -232,6 +236,7 @@ scripts/test_powerup_roulette.py
 scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py
 scripts/test_puzzle_overlay.py
+scripts/test_boss_overlay.py
 scripts/test_pilot_puzzles.py
 scripts/test_pilot_puzzle_rooms.py
 scripts/test_procgen_parity.py
