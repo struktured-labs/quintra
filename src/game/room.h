@@ -173,6 +173,9 @@ u8 room_elemental_tile(u8 tx, u8 ty, u8 element) BANKED;
 void room_shake(u8 mag, u8 frames) BANKED;
 // Blind dims only the playfield palettes; HUD and silhouettes stay readable.
 void room_status_blind_visual(u8 blind) BANKED;
+// The stage's crystal colours back in BG palette 2 (and a wreck's), after a
+// Doom Strike's calm safe cells borrowed it (#1577).
+void room_reload_crystal_palette(void) BANKED;
 void room_start_weapon_surge(void) BANKED;
 // Pause into the one-page major-objective claim tableau after collision has
 // committed the item. `kind` is the pickup identity; `topic` is its stage or
