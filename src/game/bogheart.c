@@ -28,6 +28,7 @@
 #include "game/fight_relief.h"
 #include "game/mire_roots.h"
 #include "game/player.h"
+#include "game/puzzle_spawner.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "game/status.h"
@@ -272,6 +273,7 @@ static void draw_floor(void) {
         draw_vein(b, bog_bl[b] != BL_DEAD);
         draw_bladder(b);
     }
+    boss_floor_repaint();                // bog water stays over its vein (#1639)
 }
 
 static void grow_bladders(void) {
@@ -448,6 +450,10 @@ static void leech_rise(u8 b) {
     idx = enemy_spawn(ENEMY_GLOAM_LEECH, x, y);
     if (idx == 0xFF) return;
     entities[idx].hp = EASY ? BOG_LEECH_HP / 2 : BOG_LEECH_HP;
+    // A summoned body: a coin at most, never a heart (puzzle_spawner's tag).
+    // Untagged, the leeches were a heart farm: heroes healed 8x main's HP
+    // and won 29 of 40 average-tier fights (#1639 arena).
+    entities[idx].x_frac = PUZZLE_SPAWN_TAG;
     fx_spawn(SPR_SHIELD_AURA, 5, (i16)x * 8, (i16)y * 8, 20);
 }
 
@@ -597,7 +603,9 @@ static void mode_tick(entity_t *core) {
         }
         break;
     case BM_GASP:
-        if (!bog_open) end_gasp();
+        if (bog_open) break;
+        if (bog_act >= 3) begin(BM_REST);   // Act IV's answered Swallow
+        else end_gasp();
         break;
     case BM_TEAR:
         // The roots rip out a vein a step at a time, then the raw heart beats.
@@ -707,13 +715,28 @@ static void doom_done(void) {
 // A vein burst in the omen. The second drains the bog: no strike, and the
 // heart gasps (Act IV's raw heart, with no bladders of its own, opens).
 static void doom_burst(void) {
-    if (++bog_doom_burst < 2) return;
+    u8 b;
+    if (++bog_doom_burst < 2) {
+        boss_doom_repaint();             // the burst's floor keeps the island's calm
+        return;
+    }
     boss_doom_cancel();
     bog_doom = 2;
+    // The bog drains: every bladder left goes with it, so none is ripe in
+    // the gasp (a second burst there would gasp again).
+    for (b = 0; b < BOG_BLADDERS; ++b) {
+        bog_pulse[b] = 0;
+        if (bog_bl[b] == BL_DEAD) continue;
+        bog_bl[b] = BL_DEAD;
+        draw_bladder(b);
+        draw_vein(b, 0);
+    }
     if (bog_act < 3) {
         gasp();
         return;
     }
+    // The raw heart has no gasp art: it holds the beat, wide open.
+    begin(BM_GASP);
     bog_open = LONG(GASP_TICKS);
     room_shake(2, 16);
     boss_voice(BOG_SKIN, BOSS_VOICE_PHASE);
@@ -825,8 +848,17 @@ void bog_stamp(void) BANKED {
         bog_palette(1);
         cinder_fire_repaint();
     }
-    if (bog_doom == 1) boss_doom_repaint();
-    else boss_floor_repaint();
+    if (bog_doom == 1) {
+        u8 b;
+        for (b = 0; b < 2; ++b)
+            if (bog_bl[b] != BL_DEAD) {
+                draw_vein(b, 1);
+                draw_bladder(b);
+            }
+        boss_doom_repaint();
+    } else {
+        boss_floor_repaint();
+    }
 }
 
 void bog_tick(entity_t *core, u8 busy) BANKED {
@@ -919,6 +951,7 @@ u8 bog_shot(const entity_t *shot) BANKED {
         bog_bl[b] = BL_DEAD;
         draw_bladder(b);
         draw_vein(b, 0);
+        boss_floor_repaint();            // a vein under bog water stays water
         fx_spawn(SPR_FX_IMPACT, 6, (i16)bog_bl_x[b] * 8 + 4, (i16)bog_bl_y[b] * 8 + 4, 12);
         sfx_play(SFX_WEAK);
         {   // the vein withers back into the bark and splits it (never the kill)
