@@ -39,6 +39,7 @@
 #include "game/claw_forms.h"
 #include "game/boss_arena.h"
 #include "game/duskharrow.h"
+#include "game/sun_golem.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -281,6 +282,10 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
 
     // #1582: Duskharrow's Harvest recovery takes every shot double.
     dmg = dusk_dealt(j, dmg);
+    // #1583: the Sun Golem's heart lies open after a Solar Judgment. The
+    // WRAM flag keeps the bank-58 call out of every other fight's hits
+    // (Briar Crown's frame floor, test_perf_survey).
+    if (sg_live) dmg = sun_dealt(j, dmg);
     magic_hit_status(j, i, ej->hp > dmg);
     if (ej->hp > dmg) {
         ej->hp = (u8)(ej->hp - dmg);

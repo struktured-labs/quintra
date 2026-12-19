@@ -199,10 +199,11 @@ def main():
                     assert not pb.memory[boss + 20] & 0x40, "Bogheart armed the shared signature"
                 report.append("5:Bogheart (no shared signature)")
                 continue
-            if stage == 5:
+            if stage in (5, 6):
                 # #1582: half health is Duskharrow's Act III, whose change
                 # adds phase HP back over the sweep's half-health line. Let
-                # the act settle, then set the half again.
+                # the act settle, then set the half again. The Sun Golem's
+                # Sunfall (#1583) is the same.
                 pb.memory[boss + 14] = maximum // 2
                 for _ in range(60):
                     pb.memory[PL + 15] = 255

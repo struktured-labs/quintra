@@ -5,6 +5,8 @@
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
 #include "game/duskharrow.h"
+#include "game/golem_huge.h"
+#include "game/sun_golem.h"
 #include "game/briar_crown.h"
 #include "game/mire_roots.h"
 #include "game/bogheart.h"
@@ -30,12 +32,13 @@ static u8 area_armed;
 #define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
 // Harkstone (#1445, stage 1, skin 0), Briar Crown (#1467), the Kiln King
 // (#1480, skin 2: the Kilnback pack, then the kiln's three), the Frost
-// Wyrm (#1505, skin 3), Bogheart (#1575, skin 4) and Duskharrow (#1582,
-// skin 5) have the finale's four acts too, at 75 / 50 / 25%.
+// Wyrm (#1505, skin 3), Bogheart (#1575, skin 4), Duskharrow (#1582,
+// skin 5) and the Sun Golem (#1583, skin 6) have the finale's four acts
+// too, at 75 / 50 / 25%.
 #define FOUR_ACTS(e) (FINALE_STAGE(e) || !(e)->ai_data[2] \
     || (e)->ai_data[2] == BRIAR_SKIN || (e)->ai_data[2] == 2 \
     || (e)->ai_data[2] == WYRM_SKIN || (e)->ai_data[2] == BOG_SKIN \
-    || (e)->ai_data[2] == DUSK_SKIN)
+    || (e)->ai_data[2] == DUSK_SKIN || (e)->ai_data[2] == GOLEM_SKIN)
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -199,6 +202,9 @@ u8 boss_phase_tick(entity_t *e) BANKED {
             return 1;
         }
     }
+    // #1583: the Sun Golem's temple (sun_golem.c): a Solar Judgment holds
+    // the statue (no volley, no Sunfall), the fists answer to it.
+    else if (e->ai_data[2] == GOLEM_SKIN && sun_tick(e)) return 1;
     // #1445: Harkstone's stone (harkstone.c) runs every tick, the stagger
     // included. boss_tick's bank is full, so it is called from here, before
     // the jump: a landing is seen the tick after it.
@@ -246,7 +252,9 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     }
     boss_link_active = 0;
     // The Kiln King's own attacks replace the area blast (#1480).
-    if (boss_phase && e->ai_data[2] != 1 && e->ai_data[2] != 2) area_tick(e);
+    // The Sun Golem's meteors and grid replace it too (#1583).
+    if (boss_phase && e->ai_data[2] != 1 && e->ai_data[2] != 2
+        && e->ai_data[2] != GOLEM_SKIN) area_tick(e);
     if (boss_phase && (boss_phase_clock == 160 || boss_phase_clock == 192)
         && (e->ai_data[2] == 3 || e->ai_data[2] == 4 || e->ai_data[2] == 8)) summon(e);
     return 0;
