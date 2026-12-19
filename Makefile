@@ -242,6 +242,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_detour_contact.py
 	$(PYBOY_RUN) scripts/test_pilot_reset.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
+	$(PYBOY_RUN) scripts/test_pilot_charge_lane.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
 	$(PYBOY_RUN) scripts/test_pickup_notices.py
 	$(PYBOY_RUN) scripts/test_hero_gear_word.py
@@ -358,6 +359,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_toxic_veil.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_law_switch_hitbox.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_pilot_fold_star_window.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_pilot_fold_body.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
@@ -515,6 +517,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_powerups.py
 	$(PYBOY_RUN) scripts/test_longreach_trail.py
 	$(PYBOY_RUN) scripts/test_enemy_wall_samples.py
+	$(PYBOY_RUN) scripts/test_shade_clear.py
 	$(PYBOY_RUN) scripts/test_balance_arena_wardens.py
 	$(PYBOY_RUN) scripts/test_cinder_peel_holds.py
 	$(PYBOY_RUN) scripts/test_powerup_phase2.py

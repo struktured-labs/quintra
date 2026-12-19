@@ -169,6 +169,7 @@ scripts/test_fractal_laser.py
 scripts/test_enemy_patterns.py
 scripts/test_enemy_spawn_terrain.py
 scripts/test_enemy_wall_samples.py
+scripts/test_shade_clear.py
 scripts/test_balance_arena_wardens.py
 scripts/test_cinder_peel_holds.py
 scripts/test_farfold_cache.py
@@ -390,6 +391,7 @@ scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
 scripts/test_pilot_detour_contact.py
 scripts/test_pilot_reset.py
+scripts/test_pilot_fold_body.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_fading_floor.py
 scripts/test_pilot_room201.py
@@ -431,6 +433,7 @@ scripts/test_enemy_coverage_config.sh
 scripts/test_ford_room.py
 scripts/test_oam_line_cap_fx.py
 scripts/test_pilot_spike_cost.py
+scripts/test_pilot_charge_lane.py
 scripts/test_qa_sweep_law_wall.py
 scripts/test_qa_sweep_no_progress.py
 scripts/test_qa_sweep_seeds.py
