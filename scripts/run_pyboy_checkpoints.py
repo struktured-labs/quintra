@@ -1859,6 +1859,16 @@ def route_to_pickup(obs: dict, pickup: dict) -> int:
 _b_release_beats = 0
 _will_press = 0
 _will_lane = 0
+# #1619: every kit's hold-B ward (magic.c cast_ward). The cart casts on the
+# B release after MAGIC_HOLD_FRAMES (24) held, and A during the hold is the
+# A+B chord, which cancels it. WARD_COST is ward_cost[] by class.
+MAGIC_HOLD_FRAMES = 24
+WARD_HOLD = MAGIC_HOLD_FRAMES + 2
+WARD_COST = (2, 2, 2, 5, 2)
+SECONDARY_ITEMS = range(45, 49)       # Boomerang, Hookshot, Morningstar, Bombs
+WARD_SOON = 60          # a shot on course this many frames out starts a long ward
+VEIL_SOON = (WARD_HOLD, WARD_HOLD + 22)   # Shadow Veil's 20+ i-frames meet it
+_ward = {"hold": 0, "release": 0, "at": None, "n": 0}
 # Per-class primary reach, shared by the pilot and the MAX trigger.
 FIRE_RANGES = (36, 52, 96, 96, 52)
 SAURAN_ROOM_RETREAT = int(os.environ.get("QUINTRA_SAURAN_ROOM_RETREAT", "24"))
@@ -2171,6 +2181,7 @@ def reset_pilot() -> None:
     the dash cooldown is a loop-counter mark and each save has its own."""
     global _b_release_beats, _will_press, _will_lane
     _b_release_beats = _will_press = _will_lane = 0
+    _ward.update(hold=0, release=0, at=None, n=0)
     _signature.update(armed=False, dir=0, x=0, y=0)
     _pace.update(rate=1.0, last=None)
     _dash.update(seq=[], ready_at=None)
@@ -2888,9 +2899,86 @@ def controller_action(obs: dict, elapsed: int) -> int:
         else:
             _taps["press_at"][bit] = (elapsed, counter)
     _taps["last_pad"] = action & 0x0F
+    if in_room:
+        action = ward_overlay(obs, action)
     action = confusion_premap(obs, action)
     if action & 0x0F:
         _taps["aim"] = action & 0x0F    # room.c re-aims on every pad frame
+    return action
+
+
+def shot_eta(obs: dict, horizon: int) -> int | None:
+    """Frames until the nearest hostile shot's straight path meets the
+    hero's hurtbox (x+5..x+10, y+9..y+14, a pixel of margin), or None."""
+    px, py = obs["x"], obs["y"]
+    best = None
+    for shot in obs["projectiles"]:
+        for eta in range(1, horizon + 1):
+            sx = shot["x"] + shot["vx"] * eta
+            sy = shot["y"] + shot["vy"] * eta
+            if sx + 6 > px + 4 and sx < px + 12 and sy + 6 > py + 8 and sy < py + 16:
+                if best is None or eta < best:
+                    best = eta
+                break
+    return best
+
+
+def ward_wanted(obs: dict) -> bool:
+    """#1619: start a hold-B ward now (each kit's own, magic.c cast_ward).
+
+    Flame Ward (Wolfkin, 180 frames of shot-eating wisps), Stoneskin
+    (Sauran, a 90+ frame shield) and Thorn Mirror (Vespine, reflects shots)
+    last long: any shot on course within WARD_SOON frames starts one.
+    Shadow Veil (Corvin) is i-frames for 20+ frames from the cast and eats
+    shots within 20 px of it, so the hold starts when the shot is 26-48
+    frames out and the release lands just before it. Cure (Picsean) is a
+    once-a-room heal: at half HP or below, in a fight."""
+    c = obs.get("class_id", -1)
+    if not 0 <= c < 5 or obs.get("ward_ticks") or obs.get("ward_cd"):
+        return False
+    if obs["mp"] < WARD_COST[c] or obs.get("active_item") in SECONDARY_ITEMS:
+        return False
+    if c == 3:
+        return (not obs.get("cure_used") and bool(obs["hostiles"])
+                and obs["hp"] * 2 <= obs["hp_max"])
+    if not obs["projectiles"]:
+        return False
+    if c == 2:
+        eta = shot_eta(obs, VEIL_SOON[1])
+        return eta is not None and eta >= VEIL_SOON[0]
+    return shot_eta(obs, WARD_SOON) is not None
+
+
+def _ward_passes(obs: dict) -> int:
+    """Room-loop passes since the phase began (magic_hold counts passes,
+    and a dense room takes 1-3 video frames a pass); frames without one."""
+    now = obs.get("loop_counter")
+    if now is None or _ward["at"] is None:
+        _ward["n"] += 1
+        return _ward["n"]
+    return (now - _ward["at"]) & 0xFFFF
+
+
+def _ward_phase(obs: dict, phase: str) -> None:
+    _ward.update(hold=0, release=0, at=obs.get("loop_counter"), n=0)
+    _ward[phase] = 1
+
+
+def ward_overlay(obs: dict, action: int) -> int:
+    """Hold B with A up for WARD_HOLD room passes, then let it go (the cast)
+    with A still up for two passes. The pad bits are the pilot's own, so
+    evasion and routing go on during the hold."""
+    if _ward["release"]:
+        if _ward_passes(obs) >= 2:
+            _ward["release"] = 0
+        return action & 0x0F
+    if not _ward["hold"] and ward_wanted(obs):
+        _ward_phase(obs, "hold")
+    if _ward["hold"]:
+        if _ward_passes(obs) >= WARD_HOLD:
+            _ward_phase(obs, "release")
+            return action & 0x0F
+        return (action & 0x0F) | ACTION_B
     return action
 
 

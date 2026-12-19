@@ -80,7 +80,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
             raise RuntimeError(f"missing ROM symbol {name}")
         result[name] = int(found.group(1), 16)
     # Optional boss-part arrays (#202 hazards): older ROMs simply lack them.
-    for name in ("_serpent_tail_active", "_serpent_tail_visible",
+    for name in (# #1619: the hold-B ward's state (magic.c).
+                 "_magic_ward_ticks", "_magic_ward_cd", "_magic_cure_used",
+                 "_serpent_tail_active", "_serpent_tail_visible",
                  "_serpent_tail_count", "_serpent_tail_x", "_serpent_tail_y",
                  "_cinder_pack_active", "_cinder_phase", "_cinder_pack_alive",
                  "_cinder_pack_x", "_cinder_pack_y", "_cinder_fire_tx",
@@ -566,6 +568,15 @@ class QuintraPyBoyEnv:
             "weapon": mem[player + 21],
             "active_charge": mem[player + 19],
             "shield_timer": mem[player + 20],
+            # #1619: the hold-B ward (magic.c). A secondary weapon on B
+            # (player.active_item 45..48) fires instead of the hero power.
+            "active_item": mem[player + 18],
+            "ward_ticks": (mem[self.addrs["_magic_ward_ticks"]]
+                           if "_magic_ward_ticks" in self.addrs else 0),
+            "ward_cd": (mem[self.addrs["_magic_ward_cd"]]
+                        if "_magic_ward_cd" in self.addrs else 0),
+            "cure_used": (mem[self.addrs["_magic_cure_used"]]
+                          if "_magic_cure_used" in self.addrs else 0),
             # #202: the HUD Will meter. A banked level fires the class MAX
             # attack on the next fresh A press.
             # Room-loop passes so far: shots and bodies move once a pass,
