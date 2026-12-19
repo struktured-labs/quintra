@@ -245,13 +245,31 @@ mod tests {
             "endless boss windows drifted from the authored pacing contract",
         );
         // #1523/#1545: the post-win descent's first lap, measured per
-        // silhouette with fight_relief.c's descent_hit_pct (average tier wins
-        // ~3-7 in 10, bot tier ~6-10 in 10, stage-9 kits, 2-3.5 min wins where
-        // the u8 HP allows).
+        // silhouette with descent_hit_pct and descent_dealt_pct below
+        // (average tier wins ~3-6 in 10, bot tier ~6-10 in 10, stage-9 kits,
+        // median average-tier wins of 2-3.5 min).
         assert_eq!(
             stages::STAGES.map(|stage| stage.descent_boss_hp),
             [36, 90, 110, 255, 200, 140, 230, 118, 220],
             "descent boss HP drifted from the measured #1545 table",
+        );
+        // #1545: the share of each raw hit a descent Colossus costs the hero,
+        // and the share of each hero hit it loses HP to, per silhouette.
+        // Silhouettes 3-7 (the fourth to eighth) fall at 190-340 HP a minute
+        // at full damage, so their u8 HP ceiling lasted about a minute: they
+        // take a third or less of the hero's damage and pay back a hit share
+        // cut as far, for 2-3 min fights at average-tier wins 3-6 in 10. The
+        // Frost Wyrm (silhouette 3) is armoured outside its open head and
+        // takes two thirds: about 4 min, average tier 7 in 10.
+        assert_eq!(
+            stages::STAGES.map(|stage| stage.descent_hit_pct),
+            [30, 30, 30, 8, 6, 8, 20, 18, 20],
+            "descent hit share drifted from the measured #1545 table",
+        );
+        assert_eq!(
+            stages::STAGES.map(|stage| stage.descent_dealt_pct),
+            [100, 100, 100, 67, 33, 33, 25, 22, 100],
+            "descent damage-dealt share drifted from the measured #1545 table",
         );
 
         // The first colossus is deliberately the run's pattern tutorial.

@@ -572,6 +572,7 @@ demo-check: demo-kit
 	$(PYBOY_RUN) scripts/test_boss_identity.py
 	$(PYBOY_RUN) scripts/test_descent_colossus_hp.py
 	$(PYBOY_RUN) scripts/test_descent_colossus_hit.py
+	$(PYBOY_RUN) scripts/test_descent_colossus_dealt.py
 	$(PYBOY_RUN) scripts/test_boss_rewards.py
 	$(PYBOY_RUN) scripts/test_boss_drop_persist.py
 	$(PYBOY_RUN) scripts/test_performance.py
