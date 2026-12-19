@@ -892,9 +892,15 @@ class QuintraPyBoyEnv:
     # room nor Hexa reads it. D[0] state, D[1] ticks left, D[2] the omen's
     # length, D[3] safe rectangles, D[4 + 4i] tx, ty, w, h (tiles). A hero is
     # safe when the feet cell ((x + 8) >> 3, (y + 12) >> 3) is in one.
+    # Nothing clears these bytes on a boss-room build (only a doom boss's
+    # spawn does), and other borrowers leave values there (the Kite Kennel,
+    # the Riftwild fit maps, Hexa's sanctum after the kill). So an omen is
+    # believed only when every field is one boss_doom_begin_len can write.
     DOOM_OFS = 614
     DOOM_OMEN = 1
     DOOM_SAFE_MAX = 3
+    DOOM_SAFE_SIDE = 7
+    DOOM_OMEN_TICKS = 150
 
     def _doom(self, mem) -> dict[str, Any] | None:
         a = self.addrs
@@ -905,12 +911,17 @@ class QuintraPyBoyEnv:
         d = a["_reach_queue"] + self.DOOM_OFS
         if mem[d] != self.DOOM_OMEN:
             return None
-        n = mem[d + 3]
-        if not 1 <= n <= self.DOOM_SAFE_MAX:
+        left, length, n = mem[d + 1], mem[d + 2], mem[d + 3]
+        if (not 1 <= n <= self.DOOM_SAFE_MAX or length < self.DOOM_OMEN_TICKS
+                or not 1 <= left <= length):
             return None
+        room_w = (mem[a["_room_world_width"]] or 160) >> 3
+        room_h = (mem[a["_room_world_height"]] or 128) >> 3
         rects = [tuple(mem[d + 4 + 4 * i + k] for k in range(4)) for i in range(n)]
-        return {"left": mem[d + 1], "length": mem[d + 2],
-                "rects": [r for r in rects if r[2] and r[3]]}
+        if not all(1 <= w <= self.DOOM_SAFE_SIDE and 1 <= h <= self.DOOM_SAFE_SIDE
+                   and x + w <= room_w and y + h <= room_h for x, y, w, h in rects):
+            return None
+        return {"left": left, "length": length, "rects": rects}
 
     # #1621: Briar Crown's Bramble Creep (briar_bar.c). A band grows from a
     # wall, BB_CREEP_ALONG cells along it and up to BB_CREEP_DEEP deep, as
@@ -919,6 +930,9 @@ class QuintraPyBoyEnv:
     # are static in the cart, so they are rebuilt here as creep_start does,
     # from bb_side and the hero's feet when the band starts; a band already
     # running when observation began is the whole wall strip at full depth.
+    # The warning is timed in loop passes (_loop_frame_counter), as the
+    # crown counts it: qa_sweep ticks the emulator itself, so episode_frames
+    # does not move there.
     BB_CREEPS = 2
     BB_CREEP_ALONG = 10
     BB_CREEP_DEEP = 6
@@ -929,8 +943,12 @@ class QuintraPyBoyEnv:
         a = self.addrs
         if "_bb_phase" not in a or "_bb_side" not in a:
             return []
+        # Briar's fight only: bb_phase is cleared at its spawn and kill, so a
+        # hero who fell mid-creep leaves it set for a later run's boss room.
         if ("_procgen_current_room_is_boss" not in a
-                or not mem[a["_procgen_current_room_is_boss"]]):
+                or not mem[a["_procgen_current_room_is_boss"]]
+                or "_serpent_tail_active" not in a
+                or not mem[a["_serpent_tail_active"]]):
             self._bb_bands = [None, None]
             self._bb_seen_idle = [False, False]
             return []
@@ -941,6 +959,7 @@ class QuintraPyBoyEnv:
         hy = ((self._u16(mem, player + 11) + 12) & 0xFF) >> 3
         easy = bool(mem[a["_run_state"] + 26])
         warn = self.BB_CREEP_WARN + (self.BB_CREEP_WARN >> 1 if easy else 0)
+        now = self._u16(mem, a["_loop_frame_counter"])
         out = []
         for k in range(self.BB_CREEPS):
             ph = mem[a["_bb_phase"] + k]
@@ -964,7 +983,7 @@ class QuintraPyBoyEnv:
                 else:
                     deep, lo, hi = self.BB_CREEP_DEEP, 1, along_n - 1
                 band = {"side": side, "deep": deep, "lo": lo, "hi": hi,
-                        "start": self.episode_frames}
+                        "start": now}
                 self._bb_bands[k] = band
             if ph not in (self.BBC_WARN, self.BBC_GROW, self.BBC_HOLD):
                 continue                        # receding: the bite is over
@@ -978,7 +997,7 @@ class QuintraPyBoyEnv:
             else:
                 cells = (at_w - 1 - deep, lo, at_w - 1, hi)
             x0, y0, x1, y1 = cells
-            delay = (max(0, warn - (self.episode_frames - band["start"]))
+            delay = (max(0, warn - ((now - band["start"]) & 0xFFFF))
                      if ph == self.BBC_WARN else 0)
             # Feet-cell test, in the hero-centre space hazard_score uses.
             out.append({"kind": "thorn", "x0": x0 * 8, "y0": y0 * 8,

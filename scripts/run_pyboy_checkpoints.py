@@ -2356,13 +2356,14 @@ def doom_grid(obs: dict) -> tuple[list[int], int, int]:
     return tiles, room_w, room_h
 
 
-def doom_safe_cells(obs: dict) -> dict:
+def doom_safe_cells(obs: dict, grid=None, clear=None) -> dict:
     """Open cells of the omen's safe rectangles -> (hazard free, depth):
     depth is the cell's distance in from its rectangle's nearest edge."""
     doom = obs.get("doom")
     if not doom:
         return {}
-    tiles, room_w, room_h = doom_grid(obs)
+    tiles, room_w, room_h = grid or doom_grid(obs)
+    clear = clear or _hazard_free(obs)
     cells = {}
     for tx, ty, rw, rh in doom["rects"]:
         for y in range(ty, ty + rh):
@@ -2370,21 +2371,30 @@ def doom_safe_cells(obs: dict) -> dict:
                 if 0 < x < room_w - 1 and 0 < y < room_h - 1 \
                         and cell_open(tiles, room_w, room_h, x, y):
                     depth = min(x - tx, tx + rw - 1 - x, y - ty, ty + rh - 1 - y)
-                    clear = not hazard_score(obs, *_doom_pose((x, y)))
                     best = cells.get((x, y), (False, -1))
-                    cells[(x, y)] = max(best, (clear, depth))
+                    cells[(x, y)] = max(best, (clear((x, y)), depth))
     return cells
 
 
-def _doom_walk(obs, cells, start, safe_only):
-    tiles, room_w, room_h = doom_grid(obs)
+def _hazard_free(obs: dict):
+    """cell -> no visible part at its grid pose, memoised for one beat."""
+    memo = {}
+
+    def free(cell):
+        if cell not in memo:
+            memo[cell] = not hazard_score(obs, *_doom_pose(cell))
+        return memo[cell]
+    return free
+
+
+def _doom_walk(grid, cells, start, free):
+    tiles, room_w, room_h = grid
     dist, parent, queue = {start: 0}, {start: None}, [start]
     for cur in queue:
         x, y = cur
         for nxt in ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)):
             if (nxt not in parent and cell_open(tiles, room_w, room_h, *nxt)
-                    and (not safe_only or nxt in cells
-                         or not hazard_score(obs, *_doom_pose(nxt)))):
+                    and (free is None or nxt in cells or free(nxt))):
                 parent[nxt] = cur
                 dist[nxt] = dist[cur] + 1
                 queue.append(nxt)
@@ -2395,26 +2405,34 @@ def doom_action(obs: dict) -> int | None:
     """The pad for this beat of a Doom Strike omen, or None when no omen is
     live. 0 means stand (the feet are on the chosen safe cell)."""
     doom = obs.get("doom")
-    cells = doom_safe_cells(obs) if doom else {}
+    if not doom:
+        _doom.update(key=None, target=None)
+        return None
+    grid = doom_grid(obs)
+    free = _hazard_free(obs)
+    cells = doom_safe_cells(obs, grid, free)
     if not cells:
         _doom.update(key=None, target=None)
         return None
-    _, room_w, room_h = doom_grid(obs)
+    _, room_w, room_h = grid
     start = (max(0, min(room_w - 2, (obs["x"] + 2) // 8)),
              max(0, min(room_h - 2, (obs["y"] + 8) // 8)))
     # Round the parts on the way when there is a way round.
-    dist, parent = _doom_walk(obs, cells, start, True)
+    dist, parent = _doom_walk(grid, cells, start, free)
     if not any(c in dist for c in cells):
-        dist, parent = _doom_walk(obs, cells, start, False)
+        dist, parent = _doom_walk(grid, cells, start, None)
     reach = [c for c in cells if c in dist]
     if not reach:
         return None
+    budget = max(0, doom["left"] - DOOM_ARRIVE_SPARE) * DOOM_PX_PER_FRAME
     key = (doom["length"], tuple(doom["rects"]))
     target = _doom["target"] if _doom["key"] == key else None
-    if target not in reach:
-        budget = max(0, doom["left"] - DOOM_ARRIVE_SPARE) * DOOM_PX_PER_FRAME
+    if target not in reach or (dist[target] * 8 > budget
+                               and doom_feet_cell(obs) != target):
+        # A new omen, or the kept cell is out of time now (a knock-back, a
+        # dropped re-press): the deepest cell in reach, else the nearest.
         in_time = [c for c in reach if dist[c] * 8 <= budget] or \
-            [min(reach, key=lambda c: dist[c])]
+            [min(reach, key=lambda c: (dist[c], c))]
         target = max(in_time, key=lambda c: (cells[c], -dist[c], c))
         _doom.update(key=key, target=target)
     if doom_feet_cell(obs) == target:
@@ -2508,22 +2526,30 @@ def controller_action(obs: dict, elapsed: int) -> int:
     _move["walkable"] = move_walkable(obs, gates)
     deliberate = bool(_dash["seq"]) if elapsed else False
     action = _pilot_action(obs, elapsed)
-    doom = doom_action(obs)
+    # #1621: only in a room (a dialog beat is the pilot's A pulse).
+    in_room = obs.get("screen", SCREEN_ROOM) != SCREEN_DIALOG
+    doom = doom_action(obs) if in_room else None
     if doom is not None:
-        # #1621: the omen outranks every goal. On the safe cell keep firing
-        # (A/B) without a pad bit; on the way there, only walk.
+        # The omen outranks every goal. On the safe cell keep firing (A/B)
+        # without a pad bit; on the way there, only walk. A queued dodge
+        # (dash_macro, evade) would lunge past a 3x3 shelter: drop it.
         action = doom if doom else action & (ACTION_A | ACTION_B)
-    else:
+        _dash["seq"] = []
+        deliberate = False
+    elif in_room:
         thorn = thorn_escape(obs)
         if thorn:
-            action = thorn
+            action = thorn | (action & ACTION_B)
         else:
-            # Pad + A is Wolfkin's stab, a lunge of ~14 px (an aim tap
-            # for the rest): look as far as a dash reaches then.
-            reach = DASH_REACH if action & ACTION_A else 4
+            # Pad + A is Wolfkin's stab, a lunge of ~14 px (an aim tap for
+            # the other kits): look as far as a dash reaches then.
+            stab = action & ACTION_A and obs.get("class_id") == 0
+            reach = DASH_REACH if stab else 4
             for bit in DIR_ACTIONS:
                 if action & bit and onto_thorn(obs, bit, reach):
                     action &= ~bit
+            if action & 0x0F and onto_thorn(obs, action & 0x0F, reach):
+                action &= ~0x0F
     escape = fading_escape(obs, _move["walkable"]) or hydra_coil_escape(obs)
     if escape:
         action = (action & ~0x0F) | escape
@@ -2564,8 +2590,10 @@ def controller_action(obs: dict, elapsed: int) -> int:
                         obs, bit, DOOR_EXIT_MARGIN + DASH_TRAVEL))
                      or dash_into_pit(obs, bit)
                      or onto_kiln(obs, bit, DASH_TRAVEL + 4)
-                     # #1621: a lunge carries the hero off the shelter.
-                     or doom is not None)):
+                     # #1621: a lunge carries the hero off the shelter, or
+                     # into a thorn band.
+                     or doom is not None
+                     or onto_thorn(obs, bit, DASH_TRAVEL + 4))):
             action &= ~bit
             if obs.get("world_mode") and not action & 0x0F:
                 # #883: on a field the same drop pinned the hero beside an

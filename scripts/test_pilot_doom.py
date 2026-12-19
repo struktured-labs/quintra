@@ -20,6 +20,7 @@ and in Hexa's sanctum, whose coil state shares SCRATCH_DOOM's bytes.
 usage: PYTHONPATH=scripts/quintra_sitecustomize \\
        uv run --with pyboy python scripts/test_pilot_doom.py
 """
+import re
 import sys
 from pathlib import Path
 
@@ -34,7 +35,10 @@ DOOM = addr("_reach_queue") + 614
 HP, IFRAMES = PL + 2, PL + 15
 BUTTONS = ((0x01, "up"), (0x02, "right"), (0x04, "down"), (0x08, "left"),
            (0x10, "a"), (0x20, "b"))
-FAR_CELLS = 7           # the hero starts at least this many steps from shelter
+DOOM_H = (ROOT / "src/game/boss_doom.h").read_text()
+RECOVER = int(re.search(r"#define DOOM_RECOVER_TICKS +(\d+)", DOOM_H).group(1))
+FAR_CELLS = 7
+STALL_MAX = 8           # frames a held pad may fail to move the hero           # the hero starts at least this many steps from shelter
 failures = 0
 
 
@@ -70,9 +74,10 @@ class Pad:
 
 
 def tick(env, pad, action):
+    """One frame, the way qa_sweep drives the cart: the emulator ticks and
+    env.episode_frames does not move (the env must not lean on it)."""
     pad.set(action)
     env.pb.tick(1, render=False, sound=False)
-    env.episode_frames += 1
 
 
 def hero_at_cell(pb, cell):
@@ -86,7 +91,7 @@ def far_cell(obs):
     cell, but well inside the omen's reach at the slowest walk."""
     cells = rpc.doom_safe_cells(obs)
     assert cells, "the omen has no open safe cell"
-    tiles, w, h = rpc.observation_grid(obs)
+    tiles, w, h = rpc.doom_grid(obs)
     dist, queue = {c: 0 for c in cells}, list(cells)
     for cur in queue:
         x, y = cur
@@ -107,6 +112,8 @@ def run_omen(env, pad, pilot, keep):
     pb = env.pb
     rpc.reset_pilot()
     rects, feet = env.observe()["doom"]["rects"], None
+    stall = run_omen.stall = 0
+    last = None
     for n in range(400):
         keep(pb)
         pb.memory[HP] = 10
@@ -115,8 +122,18 @@ def run_omen(env, pad, pilot, keep):
         if obs["doom"] is None:
             break
         feet = rpc.doom_feet_cell(obs)
-        tick(env, pad, rpc.controller_action(obs, n) if pilot else 0)
+        action = rpc.controller_action(obs, n) if pilot else 0
+        here = (obs["x"], obs["y"])
+        stall = stall + 1 if action & 0x0F and here == last else 0
+        run_omen.stall = max(run_omen.stall, stall)
+        last = here
+        tick(env, pad, action)
         if pb.memory[DOOM] != 1:
+            # A strike leaves DOOM_RECOVER_TICKS; a cancel (a popped bud, a
+            # gimmick answer) leaves DOOM_CANCEL_TICKS and is no "spared".
+            assert pb.memory[DOOM] == 2 and pb.memory[DOOM + 1] == RECOVER, (
+                f"the omen ended without a strike (state {pb.memory[DOOM]}, "
+                f"t {pb.memory[DOOM + 1]})")
             return pb.memory[HP], feet, rects
     raise AssertionError("the omen never struck")
 
@@ -149,6 +166,10 @@ def omen_case(name, setup, keep):
             reach = rpc.doom_safe_cells(obs)
             deepest = max(d for _, d in reach.values())
             check(hp == 10, f"{name}: the pilot from {start} is spared (hp {hp})")
+            # Under Harkstone's stone the route pressed into the statue box
+            # (no step) for ~45 frames before the box was a wall.
+            check(run_omen.stall <= STALL_MAX,
+                  f"{name}: no pad held against a wall (longest {run_omen.stall} frames)")
             check(depth_of(feet, rects) >= min(deepest, 1),
                   f"{name}: it stands in from the edge at {feet} "
                   f"(depth {depth_of(feet, rects)}, deepest {deepest})")
@@ -228,18 +249,14 @@ def bramble_case():
                 snap.seek(0)
                 pb.load_state(snap)
                 f.hero = spot
-                pb.memory[T.CREEP_T] = 1
-                for _ in range(120):
-                    f.tick(hp=hp)
-                    if pb.memory[T.PHASE] != 0:
-                        break
-                assert pb.memory[T.PHASE] == 1, f"no Bramble Creep warning (phase {pb.memory[T.PHASE]})"
+                f.tick(hp=hp)
                 f.hero = None
                 env, pad = env_for(pb), Pad(pb)
                 rpc.reset_pilot()
-                # The band started one observation ago: the env saw it idle.
-                env._bb_seen_idle = [True, True]
+                env.observe()                    # the env sees the walls idle
+                pb.memory[T.CREEP_T] = 1         # the creep starts on the hero
                 on_thorn = frames = 0
+                out_at_live = None
                 for n in range(2 * 48 + T.HOLD + 200):
                     pb.memory[HP] = 10
                     pb.memory[boss + 14] = hp
@@ -248,16 +265,27 @@ def bramble_case():
                     tick(env, pad, rpc.controller_action(obs, n) if pilot else 0)
                     ph = pb.memory[T.PHASE]
                     if ph in (2, 3):
+                        if out_at_live is None:
+                            # The first live frame: the warned band, whatever
+                            # its delay, must no longer hold the feet.
+                            o = env.observe()
+                            out_at_live = not any(
+                                h["kind"] == "thorn" and h["x0"] <= o["x"] + 8 < h["x1"]
+                                and h["y0"] <= o["y"] + 12 < h["y1"] for h in o["hazards"])
                         frames += 1
                         _, a = vram_cell(pb, rpc.doom_feet_cell(env.observe()))
                         on_thorn += a == T.ATTR_LIVE
                     if frames and ph == 0:
                         break
+                    if n == 60 and not frames and ph == 0:
+                        raise AssertionError("no Bramble Creep started")
                 who = "pilot" if pilot else "control"
                 check(frames > 0, f"bramble {spot} ({who}): the thorns went live")
                 if pilot:
                     check(on_thorn == 0, f"bramble {spot}: the pilot's feet were on live "
                           f"thorn {on_thorn} frames")
+                    check(out_at_live, f"bramble {spot}: the pilot left the band in its "
+                          f"warning, before the thorns went live")
                 else:
                     check(on_thorn > 0, f"bramble {spot}: control, a hero standing there is "
                           f"on live thorn ({on_thorn} frames)")
@@ -272,7 +300,8 @@ def observation_gates():
             return self.get(k, 0)
     env = QuintraPyBoyEnv.__new__(QuintraPyBoyEnv)
     env.addrs = {"_reach_queue": 0xD000, "_procgen_current_room_is_boss": 0xC000,
-                 "_hexa_boss_active": 0xC001}
+                 "_hexa_boss_active": 0xC001, "_room_world_width": 0xC002,
+                 "_room_world_height": 0xC003}
     mem = Mem()
     base = 0xD000 + env.DOOM_OFS
     for k, v in enumerate((1, 150, 150, 1, 4, 5, 3, 3)):
@@ -282,6 +311,13 @@ def observation_gates():
     got = env._doom(mem)
     check(got == {"left": 150, "length": 150, "rects": [(4, 5, 3, 3)]},
           f"obs['doom'] in a boss room: {got}")
+    for k, v, what in ((2, 1, "a length no omen has"), (1, 0, "no ticks left"),
+                       (6, 0xF0, "a rect wider than DOOM_SAFE_SIDE"),
+                       (4, 30, "a rect past the room")):
+        keep = mem[base + k]
+        mem[base + k] = v
+        check(env._doom(mem) is None, f"obs['doom'] ignores stale bytes: {what}")
+        mem[base + k] = keep
     mem[0xC001] = 1
     check(env._doom(mem) is None, "obs['doom'] is None in Hexa's sanctum")
 
