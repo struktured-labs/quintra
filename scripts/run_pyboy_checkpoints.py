@@ -1471,14 +1471,14 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int) -> int | None:
 
 
 def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
-                     min_reach: int = 0, lane_ok=None) -> int:
+                     min_reach: int = 0, lane_ok=None, allow=None) -> int:
     """Walk around hard cover until the primary attack has a clear lane
     (_route_to_lane). A Mirror Moth is planned at its meeting point first
     (#1146); a plan that holds there while the caller, which only routes
     without a real lane, still has none is planned again at the moth."""
     planned = route_target(obs, enemy)
     if planned is not enemy:
-        step = _route_to_lane(obs, planned, max_range, min_reach, lane_ok)
+        step = _route_to_lane(obs, planned, max_range, min_reach, lane_ok, allow)
         if step:
             return step
         # Holding at the meeting point without a real lane: the moth did not
@@ -1486,11 +1486,11 @@ def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
         # next step off the hold re-plans the meeting point and walks back.
         if obs.get("loop_counter") is not None:
             _mirror_real[_mirror_key(obs, enemy)] = obs["loop_counter"]
-    return _route_to_lane(obs, enemy, max_range, min_reach, lane_ok)
+    return _route_to_lane(obs, enemy, max_range, min_reach, lane_ok, allow)
 
 
 def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
-                   min_reach: int = 0, lane_ok=None) -> int:
+                   min_reach: int = 0, lane_ok=None, allow=None) -> int:
     """Walk around hard cover until the primary attack has a clear lane.
 
     ``min_reach`` is the caller's retreat distance. A firing pose closer than
@@ -1501,6 +1501,9 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
 
     ``lane_ok(px, py)``, when given, also gates a goal pose: a lane the
     weapon has but whose shot cover stops (#1480's kiln brick).
+
+    ``allow(cell)``, when given, gates every cell the walk crosses (#1599:
+    around Briar Crown's live hedge, which evade_filter will not walk into).
     """
     tiles, room_w, room_h = observation_grid(obs)
 
@@ -1546,9 +1549,10 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
         # first, then left, stays outside). Walk around the radius when a
         # route does; otherwise take the shortest one as before.
         found, parent = _bfs(tiles, room_w, room_h, start, goals,
-                             allow=outside_cell)
+                             allow=(outside_cell if allow is None else
+                                    lambda c: outside_cell(c) and allow(c)))
     if found is None:
-        found, parent = _bfs(tiles, room_w, room_h, start, goals)
+        found, parent = _bfs(tiles, room_w, room_h, start, goals, allow=allow)
     if found is None:
         # No reachable firing pose (#720). Holding the straight-line
         # direction pushed the hero into a wall forever. Walk to the
@@ -1563,6 +1567,58 @@ def _route_to_lane(obs: dict, enemy: dict, max_range: int = 30,
     while parent[found] != start:
         found = parent[found]
     return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
+
+
+def briar_lane_guards(obs: dict, bud: dict, reach: int):
+    """#1599: a bud sits on Briar Crown's live hedge, and evade_filter keeps
+    the hero out of the hedge's reach. A firing pose whose aim tap (pad + A,
+    which also walks a pixel) steps into that reach lost its pad to
+    evade_filter, and bare A fired along the old heading: 600+ frames into
+    the east wall from the top-right corner (13 pos_stalls). A route along
+    the hedge row was cancelled step by step the same way. ``lane_ok`` keeps
+    firing poses whose pose and aim tap are both clear; ``clear`` keeps the
+    walk to one off every hazard."""
+
+    def lane_ok(px: int, py: int) -> bool:
+        if hazard_score(obs, px, py):
+            return False
+        lane = hostile_firing_action(obs, bud, reach, player_x=px, player_y=py)
+        dx, dy = pad_delta(lane)
+        return not hazard_score(obs, px + dx, py + dy)
+
+    def clear(cell: tuple[int, int]) -> bool:
+        return not hazard_score(obs, cell[0] * 8 - 2, cell[1] * 8 - 8)
+
+    return lane_ok, clear
+
+
+HAZARD_ALIGN_LOOK = 8
+
+
+def hazard_aligned_step(obs: dict, step: int) -> int:
+    """#1599: a BFS edge is checked from its cell's aligned pose, but the
+    hero walks from wherever it stands. A step that runs into a hazard's
+    reach within HAZARD_ALIGN_LOOK px is one evade_filter cancels: 7 px
+    below the top row,
+    LEFT along it brushed the hedge and the hero held still. Slide onto the
+    start cell's aligned pose first, a pixel at a time, while that is
+    clear."""
+    dx, dy = pad_delta(step)
+    # evade_filter judges the move 3 and 7 px out: look as far.
+    if not any(hazard_score(obs, obs["x"] + dx * k, obs["y"] + dy * k)
+               for k in range(1, HAZARD_ALIGN_LOOK + 1)):
+        return step
+    ax = (obs["x"] + 2) // 8 * 8 - 2
+    ay = (obs["y"] + 8) // 8 * 8 - 8
+    for pad in (axis_action(0, ay - obs["y"]) if ay != obs["y"] else 0,
+                axis_action(ax - obs["x"], 0) if ax != obs["x"] else 0):
+        if not pad:
+            continue
+        mx, my = pad_delta(pad)
+        if (pose_open(obs, obs["x"] + mx, obs["y"] + my)
+                and not hazard_score(obs, obs["x"] + mx, obs["y"] + my)):
+            return pad
+    return step
 
 
 def route_to_pickup(obs: dict, pickup: dict) -> int:
@@ -2663,12 +2719,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # from a lane, else walk to one (evade_filter keeps the hero off
             # the live hedge). Without either, fight the crown as before.
             reach = FIRE_RANGES[class_id]
+            lane_ok, clear = briar_lane_guards(obs, bud, reach)
             lane = hostile_firing_action(obs, bud, reach)
-            if lane:
+            if lane and lane_ok(obs["x"], obs["y"]):
                 return (lane | ACTION_A) if elapsed % 8 < 2 else ACTION_A
-            step = route_to_hostile(obs, bud, reach, 16)
+            step = route_to_hostile(obs, bud, reach, 16, lane_ok, clear)
             if step:
-                return step
+                return hazard_aligned_step(obs, step)
         elif enemy.get("kiln_target"):
             # #1480: the Kiln King's bricks are armour. Its firebox door
             # (open) takes hits, and a smoking chimney chokes on a shot
