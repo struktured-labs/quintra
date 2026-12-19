@@ -61,6 +61,14 @@ ADDR_ENV = {
     "QUINTRA_HK_WINDOW_ADDR": "_hk_window",
     "QUINTRA_HK_BEAT_ADDR": "_hk_beat",
     "QUINTRA_HK_DEAD_ADDR": "_hk_dead",
+    # #1623: the Doom Strike omen (reach_queue + 614) and Bramble Creep.
+    "QUINTRA_REACH_QUEUE_ADDR": "_reach_queue",
+    "QUINTRA_BOSS_ROOM_ADDR": "_procgen_current_room_is_boss",
+    "QUINTRA_HEXA_ACTIVE_ADDR": "_hexa_boss_active",
+    "QUINTRA_LARGE_BOSS_ADDR": "_large_boss_index",
+    "QUINTRA_BB_PHASE_ADDR": "_bb_phase",
+    "QUINTRA_BB_SIDE_ADDR": "_bb_side",
+    "QUINTRA_SERPENT_TAIL_ADDR": "_serpent_tail_active",
 }
 STATUS_HEADER = "skill,run,class,stage,frame,status,in_boss,low_hp,hp,hp_max"
 
