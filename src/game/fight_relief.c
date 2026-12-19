@@ -5,6 +5,7 @@
 #include "game/run_state.h"
 #include "game/boss_rush.h"
 #include "game/sram.h"
+#include "game/hexa_boss.h"
 #include "content.h"
 
 // Stop was the top status killer: the frozen hero was hit as it thawed.
@@ -103,11 +104,32 @@ static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
 // carry is always under 100.
 u8 colossus_soak_carry;
 
+// #1545: the post-win descent's Colossi (bosses_beaten >= 9, outside Boss
+// Rush and Hexa Dragmar's sanctum) cost content's descent_hit_pct of their
+// raw hits (stage_boss_descent_hit_pct, one slot per silhouette =
+// bosses_beaten % 9), on every difficulty. The descent hits at its full
+// damage tier, so with #1523's HP the first lap's fights were over in 10-90
+// s. Tuned with descent_boss_hp and, for silhouettes 3-7 whose u8 HP fell in
+// a minute, descent_dealt_pct (combat_shot_hit.c): balance_arena, stage-9
+// kits, 5 heroes x 2 seeds a Colossus, median average-tier wins of 2-3.5 min
+// at 3-6 in 10. The registry test and test_descent_colossus_hit.py pin it.
+
+// The share with its carried remainder, so 1-damage hits are cut too.
+static u8 soak(u16 v, u8 taken) {
+    v = (u16)((u16)taken * v + colossus_soak_carry);
+    colossus_soak_carry = (u8)(v % 100);
+    return (u8)(v / 100);
+}
+
 u8 fight_colossus_soak(u8 taken) BANKED {
     u16 v;
     u8 stage = run_state.bosses_beaten;
-    if (stage >= COLOSSUS_HIT_STAGES || colossus_soak_carry == FIGHT_SOAK_OFF
-        || !run_state_is_boss_room()) return taken;
+    if (colossus_soak_carry == FIGHT_SOAK_OFF || !run_state_is_boss_room())
+        return taken;
+    if (stage >= COLOSSUS_HIT_STAGES) {
+        if (rush_active || hexa_boss_active) return taken;
+        return soak(stage_boss_descent_hit_pct[(u8)(stage % N_STAGES)], taken);
+    }
     v = colossus_hit_pct[stage];
     if (stage == 6 && (RUN_IS_EASY() || rush_active))   // #1369
         v = EASY_SUN_GOLEM_PCT;
@@ -149,9 +171,7 @@ u8 fight_colossus_soak(u8 taken) BANKED {
                 break;
             }
     }
-    v = (u16)((u16)taken * v + colossus_soak_carry);
-    colossus_soak_carry = (u8)(v % 100);
-    return (u8)(v / 100);
+    return soak(v, taken);
 }
 
 // #710: Vespine 25 (was 50): with 8 HP and 75% shots she still died in 48%

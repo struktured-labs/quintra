@@ -2,20 +2,21 @@
  "slug": "hexa_dragmar",
  "passed": true,
  "failures": [],
- "lead": 0.9904,
+ "lead": 1.0,
  "drum_f1": 1.0,
  "drum_class": 1.0,
  "length_ratio": 1.0014,
- "loudness_r": 0.924,
- "bass_reported": 0.8544,
- "heard_r": 0.9878,
+ "loudness_r": 0.8374,
+ "bass_reported": 0.9818,
+ "heard_r": 0.9841,
+ "lead_skyline_reported": 0.6482,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
   "lead": 0,
-  "drum": 21
+  "drum": 16
  },
  "lead_merged": 567,
  "chord_window": 0.05,
@@ -26,24 +27,24 @@
  "apex": [
   27,
   35,
-  0.9508196721311475
+  1.0
  ],
  "sections": [
   [
    8,
-   0.899
+   0.665
   ],
   [
    12,
-   0.905
+   0.947
   ],
   [
    18,
-   0.97
+   0.943
   ],
   [
    33,
-   0.772
+   0.968
   ]
  ],
  "seconds": 62.718177795410156,

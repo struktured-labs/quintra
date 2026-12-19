@@ -1474,8 +1474,8 @@ void procgen_generate_room_body(void) BANKED {
                         entities[idx].hp = (u8)((u16)entities[idx].hp
                             * pct / 100);
                     }
-                    if (rush_active)   // #757: Boss Rush HP share
-                        entities[idx].hp = rush_colossus_hp(stage, entities[idx].hp);
+                    // #757 Boss Rush share; #1523 post-win descent ramp.
+                    entities[idx].hp = colossus_spawn_hp(stage, entities[idx].hp);
                     entities[idx].damage = (u8)(entities[idx].damage
                         + stage_boss_dmg[pow]);
                     // After HP: Harkstone (#1445) and the Frost Wyrm
