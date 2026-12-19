@@ -18,7 +18,8 @@
 #define KB_ADD_EVERY 128         // frames between Cinderling hops
 #define KB_RELIGHT 96            // a Cinderling relights its pool
 
-extern u8 kb_force;              // tests: the next idle cycle erupts
+extern u8 kb_force;              // tests: 1 the next idle cycle erupts;
+                                 // 0xFF: no eruption, bricks or adds
 extern u8 kb_layout;             // the island layout the last omen used
 extern u8 kb_dooms;              // eruptions this act
 

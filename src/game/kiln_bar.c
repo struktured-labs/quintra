@@ -69,7 +69,7 @@ void kiln_bar_act(void) BANKED {
 // Acts II and III erupt once, Act IV twice: on the second stoke of the act
 // and, in Act IV, the sixth.
 u8 kiln_bar_doom_due(u8 beat) BANKED {
-    if (boss_act == 0) return 0;
+    if (boss_act == 0 || kb_force == 0xFF) return 0;   // 0xFF: the older moves' tests
     if (kb_force) { kb_force = 0; return 1; }
     if (kb_dooms >= (boss_act >= 3 ? 2 : 1)) return 0;
     return beat == (u8)(2 + kb_dooms * 4);
@@ -146,7 +146,7 @@ static void cinderlings(void) {
 u8 kiln_bar_tick(void) BANKED {
     u8 d = boss_doom_tick();
     boss_floor_tick();
-    if (boss_act == 2 && !boss_doom_live()) cinderlings();
+    if (boss_act == 2 && !boss_doom_live() && kb_force != 0xFF) cinderlings();
     return d;
 }
 
@@ -157,7 +157,7 @@ void kiln_bar_brick_fall(void) BANKED {
     u8 hx = (u8)((player.x + 8) >> 3), hy = (u8)((player.y + 12) >> 3);
     u8 k, ty, west = hx >= 14;
     i16 tx;
-    if (boss_doom_live()) return;
+    if (boss_doom_live() || kb_force == 0xFF) return;
     ty = hy > 1 ? (u8)(hy - 1) : 1;
     if (ty > 14) ty = 14;
     for (k = 0; k < 3; ++k) {
