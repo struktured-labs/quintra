@@ -240,6 +240,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_dither.py
 	$(PYBOY_RUN) scripts/test_pilot_dither_1186.py
 	$(PYBOY_RUN) scripts/test_pilot_detour_contact.py
+	$(PYBOY_RUN) scripts/test_pilot_still_body.py
 	$(PYBOY_RUN) scripts/test_pilot_reset.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
