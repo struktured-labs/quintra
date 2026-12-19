@@ -14,6 +14,7 @@
 #include "game/entity.h"
 #include "game/hexa_boss.h"
 #include "game/hexa_brood_art.h"
+#include "game/hexa_fall.h"
 #include "game/player.h"
 #include "game/procgen.h"
 #include "game/room.h"
@@ -282,6 +283,7 @@ void hexa_refresh_attrs(void) BANKED {
 
 void hexa_boss_clear(void) BANKED {
     hexa_boss_active = 0;
+    hexa_fall_t = 0;   // a death beat never outlives its room
 }
 
 void hexa_sanctum_enter(void) BANKED {

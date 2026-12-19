@@ -400,6 +400,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pillow python scripts/gen_pendulum_art.py --check
 	uv run --quiet --with pillow python scripts/gen_pivot_art.py --check
 	uv run --quiet --with pillow python scripts/gen_hexa_brood_art.py --check
+	uv run --quiet --with pillow python scripts/gen_hexa_ko_art.py --check
 	uv run --quiet --with pillow python scripts/gen_rift_sink_art.py --check
 	python3 scripts/gen_solmar_art.py --check
 	python3 scripts/gen_sentry_art.py --check
@@ -427,6 +428,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_hexa_dragmar.py
 	uv run --quiet --with pyboy python scripts/test_hexa_pilot_aim.py
 	$(PYBOY_RUN) scripts/test_hexa_unlock_run.py
+	$(PYBOY_RUN) scripts/test_hexa_fall.py
 	python3 scripts/gen_ending_art.py --check
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_ending.py
 	uv run --quiet --with pyboy python scripts/test_hexa_body_art_and_contrast.py

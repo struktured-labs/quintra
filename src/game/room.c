@@ -36,6 +36,7 @@ extern u8 new_monsters_in_room;
 extern u8 rime_live;
 void new_monsters_foyer_warp(void) BANKED;
 #include "game/hexa_boss.h"
+#include "game/hexa_fall.h"
 #include "game/hero_dir.h"
 #include "game/loop.h"
 #include "game/oam_guard.h"
@@ -1397,10 +1398,11 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         return vignette_after_shift();
     if (riftwild_den_armed) riftwild_den_tick();
     if (riftwild_secret_armed) riftwild_secret_tick();
-    if (pressed & J_START) {
+    // Not in Hexa's death beat: the Pack's resume would repaint the live body.
+    if ((pressed & J_START) && !hexa_fall_t) {
         return SCREEN_INVENTORY;
     }
-    if (pressed & J_SELECT) {
+    if ((pressed & J_SELECT) && !hexa_fall_t) {
         return SCREEN_MAP;
     }
     // Screen controls stay trustworthy; only in-world movement/actions are
@@ -2204,12 +2206,15 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         else room_unseal_doors();
         music_play_victory();
     }
+    // #1300: Hexa Dragmar's death beat holds the card (Boss Rush's 180-frame
+    // countdown outlasts it); its last frame hands the sanctum back.
+    if (hexa_fall_t) hexa_fall_tick();
     if (rush_active) {
         if (rush_state > RUSH_LIVE && --rush_state == RUSH_LIVE)
             return SCREEN_BOSS;
     } else
     // ---- Final victory: all bosses down
-    if (run_state.victory) {
+    if (run_state.victory && !hexa_fall_t) {
         return SCREEN_VICTORY;
     }
 
