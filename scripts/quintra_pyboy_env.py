@@ -589,7 +589,7 @@ class QuintraPyBoyEnv:
             "hostiles": hostiles,
             "projectiles": projectiles,
             "pickups": pickups,
-            "hazards": self._hazards(mem),
+            "hazards": self._hazards(mem) + self._wyrm_icicles(hostiles),
             # #1621: the Doom Strike's omen and its safe rectangles, or None.
             "doom": self._doom(mem),
             "dusk": self._dusk(mem, hostiles),
@@ -864,7 +864,25 @@ class QuintraPyBoyEnv:
             # The icicle marks on the floor (each falls when its ticks run out).
             "icicles": [(mem[a["_wy_ic_x"] + k], mem[a["_wy_ic_y"] + k])
                         for k in range(3) if mem[a["_wy_ic_t"] + k]],
+            "icicle_ticks": [(mem[a["_wy_ic_x"] + k], mem[a["_wy_ic_y"] + k],
+                              mem[a["_wy_ic_t"] + k])
+                             for k in range(3) if mem[a["_wy_ic_t"] + k]],
         }
+
+    @staticmethod
+    def _wyrm_icicles(hostiles: list[dict]) -> list[dict[str, int]]:
+        """#1628: the Frost Wyrm's icicle marks as hazards. frost_wyrm.c
+        icicles_tick hits a hero whose centre is within 8 px of a mark on
+        both axes, the tick its count runs out (``delay``, ticks to go). The
+        evade layer did not see them: a walk out past the eyes' contact box
+        scored worse than standing on a mark, so it stood there 12 frames
+        before its freeze cap let the step through."""
+        core = next((h for h in hostiles if h.get("wyrm_target")), None)
+        if core is None:
+            return []
+        return [{"kind": "icicle", "x0": mx - 8, "y0": my - 8, "x1": mx + 9,
+                 "y1": my + 9, "delay": t - 1}
+                for mx, my, t in core["wyrm_target"]["icicle_ticks"]]
 
     BOG_SKIN = 4
 

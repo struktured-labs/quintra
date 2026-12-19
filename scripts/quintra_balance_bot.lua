@@ -5587,13 +5587,8 @@ function wyrm_combat_keys(px, py, frame)
     if WY_MODE == 0 or target_wyrm_live() == false then return nil end
     local gx, gy, fire
     if WY_IC_T ~= 0 and wyrm_on_mark(px + 8, py + 12) then
-        -- On a mark (from Act II in a row): the first step whose spot
-        -- 12 px on is clear of every mark.
-        if not wyrm_on_mark(px + 8, py + 24) then return KEY_DOWN end
-        if not wyrm_on_mark(px + 8, py) then return KEY_UP end
-        if not wyrm_on_mark(px + 20, py + 12) then return KEY_RIGHT end
-        if not wyrm_on_mark(px - 4, py + 12) then return KEY_LEFT end
-        return KEY_DOWN
+        -- On a mark (from Act II in a row): wyrm_mark_step (#1628).
+        return wyrm_mark_step(px, py)
     end
     if emu:read8(WY_SUNK) ~= 0 then
         gx = emu:read8(WY_EYE_X) - 1
@@ -5626,6 +5621,55 @@ function wyrm_combat_keys(px, py, frame)
     if px < gx - 2 and can_step(px, py, KEY_RIGHT) then return KEY_RIGHT end
     if px > gx + 2 and can_step(px, py, KEY_LEFT) then return KEY_LEFT end
     return 0
+end
+
+-- #1628: the step off the icicle marks, as run_pyboy_checkpoints
+-- wyrm_mark_step. A step was clear only 12 px from every mark (the cart
+-- hits within 8), so with Act II+'s two aimed icicles 16 px apart on the
+-- hero's row Down failed and the pilot took Up, into the stuck head's
+-- body, where the cart holds it on the mark until the icicle falls. Only
+-- walkable steps count (the room, and the body while it stands); of those
+-- the first that leaves every hit box, else the one ending farthest off.
+WYRM_MARK_STEPS = {
+    {KEY_DOWN, 0, 1}, {KEY_UP, 0, -1}, {KEY_RIGHT, 1, 0}, {KEY_LEFT, -1, 0},
+    {KEY_DOWN + KEY_RIGHT, 1, 1}, {KEY_DOWN + KEY_LEFT, -1, 1},
+    {KEY_UP + KEY_RIGHT, 1, -1}, {KEY_UP + KEY_LEFT, -1, -1},
+}
+
+function wyrm_pose_ok(x, y)
+    if x < 0 or y < 0 or x > QUINTRA_ARENA_W - 16 or y > QUINTRA_ARENA_H - 16 then
+        return false
+    end
+    if pixel_feet_blocked(x, y) ~= 0 or pixel_body_obstacles(x, y) ~= 0 then return false end
+    if emu:read8(WY_SUNK) == 0 then
+        -- frost_wyrm.c hero_in: the standing body (drawn to VRAM only).
+        local bx, by = emu:read8(WY_TX) * 8, emu:read8(WY_TY) * 8
+        if not (x + 13 < bx or x + 2 >= bx + 80 or y + 15 < by or y + 8 >= by + 48) then
+            return false
+        end
+    end
+    return true
+end
+
+function wyrm_mark_step(px, py)
+    local best, best_d = nil, -1
+    for i = 1, #WYRM_MARK_STEPS do
+        local s = WYRM_MARK_STEPS[i]
+        local sx, sy = s[2] * 12, s[3] * 12
+        if wyrm_pose_ok(px + sx // 2, py + sy // 2) and wyrm_pose_ok(px + sx, py + sy) then
+            local d = 999
+            for k = 0, 2 do
+                if emu:read8(WY_IC_T + k) ~= 0 then
+                    local m = math.max(math.abs(px + 8 + sx - emu:read8(WY_IC_X + k)),
+                                       math.abs(py + 12 + sy - emu:read8(WY_IC_Y + k)))
+                    if m < d then d = m end
+                end
+            end
+            if d >= 10 then return s[1] end
+            if d > best_d then best, best_d = s[1], d end
+        end
+    end
+    return best or KEY_DOWN
 end
 
 function wyrm_on_mark(cx, cy)
