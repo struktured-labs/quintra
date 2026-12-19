@@ -39,13 +39,15 @@
 // vault plate is pressed so the reward is not farmable by leaving.
 // Pixel rect (entity centre) no ordinary enemy may enter: the chamber and
 // the tile column in front of its doorway. Checked inline by enemy_try_step.
-// It runs to the field's bottom wall (#1601): the chamber ends on row 28,
-// and the one-tile strip under it is no place for a monster. Procgen can
-// leave a pack there that the chamber's wall and a pillar run seal off, so
-// the room could never be cleared; evict_enemies now moves it out.
+// It runs to the bottom of the 31-row field, like the Frost Ford's (#1601):
+// the chamber ends on row 28, and the one-tile strip under it is no place
+// for a monster. Procgen can leave a pack there that the chamber's wall and
+// a pillar run seal off, so the room could never be cleared; evict_enemies
+// now moves it out. A small flier can stand at y 232 (centre 240, the
+// border row), so the bound is the field's height, not row 30.
 #define RIME_KEEP_X0 ((RIME_X0 - 1) * 8)
 #define RIME_KEEP_Y0 (RIME_Y0 * 8)
-#define RIME_KEEP_Y1 ((RIME_Y0 + RIME_H + 1) * 8)
+#define RIME_KEEP_Y1 ((RIME_Y0 + RIME_H + 2) * 8)
 
 #define RUN_RIME_SOLVED_BIT ((u8)(1u << 5))
 

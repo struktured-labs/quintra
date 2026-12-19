@@ -16,9 +16,10 @@
 #define FERRY_Y0 11
 #define FERRY_W 12
 #define FERRY_H 18
-// Bottom of the enemy keep-out (entity centre, px): the field's bottom wall,
-// so the one-tile strip under the pocket holds no monster either (#1601).
-#define FERRY_KEEP_Y1 ((FERRY_Y0 + FERRY_H + 1) * 8)
+// Bottom of the enemy keep-out (entity centre, px): the bottom of the 31-row
+// field, so the one-tile strip under the pocket holds no monster either,
+// a small flier centred on the border row included (#1601, see rime_room.h).
+#define FERRY_KEEP_Y1 ((FERRY_Y0 + FERRY_H + 2) * 8)
 #define FERRY_ENTRY_Y 6         // west-wall entrance rows 6..7
 
 // Local cells (add FERRY_X0 / FERRY_Y0 for world tiles).

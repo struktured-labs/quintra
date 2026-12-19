@@ -14,7 +14,10 @@ runs to the field's bottom wall, so the pocket's eviction moves them out.
 For each pocket and sampled seed this checks, 16 frames after the room is
 built (two eviction beats):
   * no live monster is centred on the strip under the footprint, and
-  * every live monster in the room stands on a tile the hero can reach.
+  * every live monster in the room stands on a tile the hero can reach, and
+  * a monster planted on the strip (y 224, and a flier's y 231 and 232) with
+    AI frozen is moved out by the pocket's eviction. This is the case every
+    seed exercises, Ferry included; the soak seed is the natural one.
 """
 import os
 import sys
@@ -42,6 +45,7 @@ POCKETS = (
 A = tsa.addr
 EN, PL = tsa.EN, tsa.PL
 LIVE, CELL, KIND = A("_rime_live"), A("_rime_cell"), A("_room_puzzle_kind")
+FREEZE = A("_room_freeze_beats")
 TM, EXT, BOT = A("_room_tilemap"), A("_room_world_extension"), A("_room_world_bottom")
 
 
@@ -87,6 +91,35 @@ def reach(grid, start):
     return seen
 
 
+# Under both pockets (x 208 is column 26). A ground walker can only stand at
+# y 224 in the strip; a small flier (6 px envelope) also at y 231..233, which
+# centres it on the border row (#1601 review). Each must be moved out.
+PLANT_X = 208
+PLANT_YS = (224, 231, 232)
+
+
+def planted(pb, name, seed):
+    """Set a live monster down on the strip with AI frozen (eviction still
+    runs) and check the pocket moves it out within two eviction beats."""
+    for y in PLANT_YS:
+        live = monsters(pb)
+        assert live, f"{name} {seed:08X}: no live monster to plant"
+        slot = live[0][0]
+        e = EN + slot * 28
+        tsa.put16(pb, e + 3, PLANT_X)
+        tsa.put16(pb, e + 7, y)
+        for _ in range(16):
+            pb.memory[FREEZE] = 40
+            pb.tick()
+        mem = pb.memory
+        x2, y2 = s16(mem[e + 3], mem[e + 4]), s16(mem[e + 7], mem[e + 8])
+        assert mem[e] == 2 and mem[e + 1] & 1, (
+            f"{name} {seed:08X}: planted slot {slot} at y {y} was killed, not moved")
+        assert (x2, y2) != (PLANT_X, y), (
+            f"{name} {seed:08X}: a monster planted at ({PLANT_X},{y}) under the "
+            f"pocket was never evicted")
+
+
 def check(name, stage, cands_of, live, x0, y0, w, h, seed):
     cands = cands_of(seed, stage)
     assert cands, f"{name} {seed:08X}: no candidate cell"
@@ -110,12 +143,13 @@ def check(name, stage, cands_of, live, x0, y0, w, h, seed):
         assert not stuck, (f"{name} {seed:08X}: monsters (slot, kind, x, y) on tiles the "
                            f"hero cannot reach: {stuck}")
         strip = y0 + h
-        under = [m for m in monsters(pb) if (m[3] + 8) >> 3 == strip
+        under = [m for m in monsters(pb) if (m[3] + 8) >> 3 >= strip
                  and (m[2] + 8) >> 3 >= x0 - 1]
         assert not under, (f"{name} {seed:08X}: monsters (slot, kind, x, y) on row "
                            f"{strip} under the pocket: {under}")
+        planted(pb, name, seed)
         print(f"[pocket-strip] {name} {seed:08X} cell {cands[0]}: strip clear, "
-              f"{len(monsters(pb))} monsters all reachable")
+              f"{len(monsters(pb))} monsters all reachable, planted bodies evicted")
         return 1
     finally:
         pb.stop(save=False)
