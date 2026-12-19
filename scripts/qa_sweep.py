@@ -475,6 +475,25 @@ def rime_start(task: dict, out: Path) -> Path:
     return path
 
 
+# #1610: events --stop-on may end a task on. The stall detectors only
+# reported: a task idle beside one body ran on to its frame cap (~5,000
+# frames in Void room 191), and its 6 pos_stall + 1 no_progress read as a
+# slow fight. Opt-in; a soak that wants the full picture leaves it off.
+STOP_KINDS = ("no_progress", "pos_stall", "in_wall", "hang")
+
+
+def stop_rule(task: dict):
+    """The task's stop callback: an explicit ``stop`` callable, else one
+    built from its ``stop_on`` kinds (a list, so a task still pickles into
+    the process pool), else None."""
+    if task.get("stop") is not None:
+        return task["stop"]
+    kinds = frozenset(task.get("stop_on") or ())
+    if not kinds:
+        return None
+    return lambda e: e["kind"] in kinds
+
+
 def run_task(task: dict) -> dict:
     from PIL import Image
     from pyboy import PyBoy
@@ -501,7 +520,7 @@ def run_task(task: dict) -> dict:
         pb.screen.image.convert("RGB").save(p)
         shots.append((frame, tag))
 
-    stop = task.get("stop")         # optional: event dict -> True ends the run
+    stop = stop_rule(task)          # optional: event dict -> True ends the run
     halted = []
 
     def event(frame, kind, detail="", snap=True):
@@ -696,6 +715,11 @@ def run_task(task: dict) -> dict:
                 pb.tick(120)
                 shot(frame + 120, "after-death")
                 break
+        if halted:
+            # #1610: say so, or a stopped task reads as one that ran clean.
+            cause = next(e for e in reversed(events) if stop(e))
+            stop = None
+            event(halted[0], "stopped", f"on {cause['kind']} ({cause['detail']})", snap=False)
         unknown = sorted(t for t in tiles_seen if t not in WALKABLE and t not in KNOWN_SOLID)
         if unknown:
             event(frame, "unknown_tile", " ".join(map(str, unknown)), snap=False)
@@ -771,6 +795,9 @@ def main() -> int:
     ap.add_argument("--shot-every", type=int, default=300)
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/qa")
+    ap.add_argument("--stop-on", nargs="+", default=[], choices=STOP_KINDS,
+                    help="end a task at the first of these events, logging a 'stopped' "
+                         "event (#1610); by default every task runs to its frame cap")
     args = ap.parse_args()
     tasks = state_tasks(args)
     for diff in args.difficulty:
@@ -789,6 +816,8 @@ def main() -> int:
         tasks.append(dict(rom=str(args.rom), kind="rush", seed=seed, name=f"rush-{seed}",
                           frames=args.rush_frames, shot_every=args.shot_every * 2,
                           out=str(args.out)))
+    for t in tasks:
+        t["stop_on"] = list(args.stop_on)
     args.out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     results = []
