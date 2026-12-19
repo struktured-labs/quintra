@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""#1495: the pilot sees a fault line and a thorn bloom (no ROM needed).
+
+Stage 5's court start room (92) killed Corvin, Picsean and Vespine on every
+seed. The hits were room traps the pilot could not see: a thorn ring borrows
+the Riftwild snow id (walkable to the pilot), and a fault line's crack is
+BG-only (never in the tile grid). The env now reports both as hazard boxes
+read from the trap state, and the pilot's grid makes a dungeon thorn spikes.
+
+Checks, against the cartridge's own hit tests (trap_fault.c fault_hit,
+trap_thorn.c's feet-tile test) brute-forced over hero poses:
+  1. an erupting fault's box holds every pose the band hits, and no pose
+     behind the band;
+  2. a crawling fault warns the whole lane with a delay, and a fault that
+     has hit (or is idle) reports nothing;
+  3. a thorn ring's boxes hold every pose whose feet are on a ring cell, and
+     nothing off the ring but its gap;
+  4. the next ring is reported with the step's passes left as its delay;
+  5. nothing is read in a boss room or the Riftwild (shared scratch);
+  6. the grid makes a dungeon thorn HAZARD_FLOOR and leaves Riftwild snow;
+  7. a hero standing on a drawn ring, routed along it, steps off it;
+  8. mid-lane in an erupting fault, every routed pad leaves by the nearer
+     side (no shuttle).
+"""
+
+import run_pyboy_checkpoints as pilot
+from quintra_pyboy_env import ACTION_LEFT, QuintraPyBoyEnv
+
+RQ, BOSS, RS = 0xC800, 0xCA32, 0xC000
+T, TH = RQ + QuintraPyBoyEnv.TRAP_OFS, RQ + QuintraPyBoyEnv.THORN_OFS
+WORLD_W = 20
+
+failures = []
+checks = []
+
+
+def check(ok: bool, label: str) -> None:
+    checks.append(label)
+    print(("PASS " if ok else "FAIL ") + label)
+    if not ok:
+        failures.append(label)
+
+
+def env_with(mem: bytearray) -> QuintraPyBoyEnv:
+    env = QuintraPyBoyEnv.__new__(QuintraPyBoyEnv)
+    env.addrs = {"_reach_queue": RQ, "_procgen_current_room_is_boss": BOSS,
+                 "_run_state": RS}
+    return env
+
+
+def fault_mem(state: int, row: int, head: int, timer: int) -> bytearray:
+    mem = bytearray(0x10000)
+    mem[T + 5] = 1
+    mem[T + 6], mem[T + 10], mem[T + 14], mem[T + 18] = row, head, state, timer
+    mem[T + 22] = WORLD_W
+    return mem
+
+
+def inside(boxes, cx: int, cy: int) -> bool:
+    return any(b["x0"] <= cx < b["x1"] and b["y0"] <= cy < b["y1"] for b in boxes)
+
+
+def cart_fault_hits(px: int, py: int, row: int, band: int, west: bool) -> bool:
+    """trap_fault.c fault_hit's box test (the floor test aside)."""
+    top = row << 3
+    lx = band << 3 if west else (band - 1) << 3
+    return not (px + 12 < lx or px + 3 >= lx + 16
+                or py + 15 < top or py + 4 >= top + 16)
+
+
+POSES = [(px, py) for px in range(-8, WORLD_W * 8) for py in range(0, 17 * 8)]
+
+# 1. Erupting, both ways. trap_wall_y is the next head to paint.
+ok = True
+for west, head in ((False, 9), (True, 9)):
+    state = 0x90 | 2 | (0x04 if west else 0)
+    boxes = env_with(fault_mem(state, 7, head, 1))._fault_cells(fault_mem(state, 7, head, 1))
+    band = head + 1 if west else head - 1
+    for px, py in POSES:
+        hit = cart_fault_hits(px, py, 7, band, west)
+        if hit and not inside(boxes, px + 8, py + 12):
+            ok = False
+        # The band's trailing edge, exactly: lx + 21 running west (lx = band
+        # * 8), lx - 4 running east (lx = (band - 1) * 8).
+        behind = (px + 8 >= band * 8 + 21) if west else (px + 8 < (band - 1) * 8 - 4)
+        if behind and inside(boxes, px + 8, py + 12):
+            ok = False
+    if not all(b["delay"] == 0 for b in boxes):
+        ok = False
+check(ok, "an erupting fault's box holds every band hit and nothing behind it")
+
+# 2. Crawling: the whole lane, with a delay; hit or idle: nothing.
+mem = fault_mem(0x90 | 1, 7, 5, 10)
+boxes = env_with(mem)._fault_cells(mem)
+# Every pose any band position along the lane would hit is in the box.
+crawl_ok = (len(boxes) == 1 and boxes[0]["delay"] == max(64 - 10, (WORLD_W - 5) * 2)
+            and all(inside(boxes, px + 8, py + 12) for px, py in POSES
+                    if any(cart_fault_hits(px, py, 7, band, False)
+                           for band in range(1, WORLD_W))))
+mem_hit = fault_mem(0x90 | 2 | 0x08, 7, 9, 1)
+mem_idle = fault_mem(0x90, 7, 9, 100)
+check(crawl_ok and not env_with(mem_hit)._fault_cells(mem_hit)
+      and not env_with(mem_idle)._fault_cells(mem_idle),
+      "a crawling fault warns its lane with a delay; a spent or idle one is silent")
+
+
+# 3-4. A thorn bloom: pod (8, 6), reach 3.
+def thorn_mem(step: int, timer: int, radius: int, gap: int = 0) -> bytearray:
+    mem = bytearray(0x10000)
+    mem[RQ + QuintraPyBoyEnv.MAGMA_COUNT_OFS] = QuintraPyBoyEnv.THORN_MARK
+    for k, v in enumerate((8, 6, step, timer, radius, gap, 0, 0, 3)):
+        mem[TH + k] = v
+    return mem
+
+
+def ring_cells(px: int, py: int, d: int, gap: int) -> set:
+    cells = set()
+    for x in range(px - d, px + 2 + d):
+        cells |= {(x, py - d), (x, py + 1 + d)}
+    for y in range(py - d + 1, py + 1 + d):
+        cells |= {(px - d, y), (px + 1 + d, y)}
+    gaps = {0: {(px, py - d), (px + 1, py - d)}, 1: {(px + 1 + d, py), (px + 1 + d, py + 1)},
+            2: {(px, py + 1 + d), (px + 1, py + 1 + d)}, 3: {(px - d, py), (px - d, py + 1)}}
+    return cells - gaps[gap], gaps[gap]
+
+
+mem = thorn_mem(step=3, timer=12, radius=2)    # radius 2 drawn, 3 is next
+cells = env_with(mem)._thorn_cells(mem)
+drawn = [b for b in cells if b["delay"] == 0]
+coming = [b for b in cells if b["delay"]]
+ring, gap = ring_cells(8, 6, 2, 0)
+ok = True
+for px, py in POSES:
+    feet = ((px + 8) >> 3, (py + 12) >> 3)
+    if feet in ring and not inside(drawn, px + 8, py + 12):
+        ok = False
+    if feet not in ring and feet not in gap and inside(drawn, px + 8, py + 12):
+        ok = False
+check(ok, "a drawn thorn ring's boxes are exactly its cells (and its gap)")
+ring3, _ = ring_cells(8, 6, 3, 0)
+check(bool(coming) and all(b["delay"] == 12 for b in coming)
+      and all(inside(coming, x * 8 + 4, y * 8 + 4) for x, y in ring3),
+      "the next ring is reported with the step's passes left as its delay")
+
+# 4b. A repaint job in hand (job 3, want 1): the step has moved on to its
+# 20-pass count, but the radius-1 ring is drawn within a few passes (the
+# stage 8 entry, seed 1, thorn hit). It is reported now, at delay 1.
+mem = thorn_mem(step=2, timer=20, radius=0)
+mem[TH + 6], mem[TH + 7] = 3, 1
+cells = env_with(mem)._thorn_cells(mem)
+ring1, _ = ring_cells(8, 6, 1, 0)
+check(all(inside([b for b in cells if b["delay"] == 1], x * 8 + 4, y * 8 + 4)
+          for x, y in ring1),
+      "a ring a repaint job is drawing is reported at once (delay 1)")
+
+# 5. Boss room, Riftwild.
+for label, poke in (("boss room", BOSS), ("Riftwild", RS + 17)):
+    m = thorn_mem(3, 12, 2)
+    m[T + 5] = 1
+    m[T + 14] = 0x90 | 2
+    m[poke] = 1
+    check(env_with(m)._room_trap_cells(m) == [], f"nothing is read in a {label}")
+
+# 6. The grid.
+tiles = [1] * (20 * 17)
+tiles[5 * 20 + 5] = pilot.THORN_TILE
+grid, _, _ = pilot.observation_grid({"tiles": tiles, "world_mode": False})
+wild, _, _ = pilot.observation_grid({"tiles": tiles, "world_mode": True})
+check(grid[5 * 20 + 5] in pilot.HAZARD_FLOOR and wild[5 * 20 + 5] == pilot.THORN_TILE,
+      "a dungeon thorn is HAZARD_FLOOR to the pilot; Riftwild snow is not")
+
+# 7. On a drawn ring (radius 2, top row y = 4), routed along it: step off.
+pilot.reset_pilot()
+mem = thorn_mem(step=3, timer=12, radius=2)
+tiles = [1] * (20 * 17)
+for x, y in ring:
+    tiles[y * 20 + x] = pilot.THORN_TILE
+hero = {"x": 70, "y": 22, "tiles": tiles, "hostiles": [], "projectiles": [],
+        "world_mode": False, "hazards": env_with(mem)._room_trap_cells(mem)}
+on = pilot.hazard_score(hero, hero["x"], hero["y"])
+out = pilot.evade_filter(hero, ACTION_LEFT)
+after = pilot._path(hero, out & 0x0F)[7]
+check(on > 0 and pilot.hazard_score(hero, *after) == 0,
+      f"a hero on a drawn ring steps off it (on={on}, pad={out:#x}, pose {after})")
+
+# 8. Mid-lane in an erupting fault, whatever the route says (it alternated
+# LEFT and DOWN in stage 7 court, seed 3), the hero leaves by the shortest
+# side every beat instead of shuttling. Lane rows 9-10: out is 12 px down
+# and 16 px up from y 72.
+pilot.reset_pilot()
+mem = fault_mem(0x90 | 2, 9, 6, 1)    # running east, band at 5: on its way
+lane = {"x": 117, "y": 72, "tiles": [1] * (20 * 17), "hostiles": [],
+        "projectiles": [], "world_mode": False,
+        "hazards": env_with(mem)._room_trap_cells(mem)}
+outs = {pad: pilot.evade_filter(lane, pad) & 0x0F
+        for pad in (ACTION_LEFT, pilot.ACTION_DOWN, pilot.ACTION_UP, 0)}
+check(set(outs.values()) == {pilot.ACTION_DOWN},
+      f"mid-lane, every routed pad leaves the fault by its nearer side ({outs})")
+
+print(f"[pilot-room-traps] {'FAIL' if failures else 'PASS'} "
+      f"{len(checks) - len(failures)}/{len(checks)}")
+raise SystemExit(1 if failures else 0)

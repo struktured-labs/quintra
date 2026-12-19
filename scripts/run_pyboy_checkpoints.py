@@ -72,6 +72,8 @@ _move = {"walkable": WALKABLE}
 # seeded Normal deaths there fell from 10 to 5 of 15. A hero already standing
 # on one gets them back for that beat, so it can always step off.
 HAZARD_FLOOR = {31}
+HAZARD_FLOOR_AS = 31
+THORN_TILE = 107   # BGT_THORN == BGT_WILD_SNOW (render/tiles.h)
 # Firing lanes leave hazard floor out too. The cart's shots do cross spikes,
 # but a firing pose whose lane ran across a spike column held Vespine
 # shuttling beside the column for good (Ember room 55, seed 0xDEC13001: five
@@ -119,6 +121,11 @@ def observation_grid(obs: dict) -> tuple[list[int], int, int]:
         tiles[cy * width + cx] = HYDRA_COIL_AS
     for cx, cy in kiln_body_cells(obs, width, height):
         tiles[cy * width + cx] = KILN_BODY_AS
+    if not obs.get("world_mode"):
+        # #1495: a thorn bloom's ring borrows the Riftwild snow id, which is
+        # walkable ground only in the Riftwild. In a dungeon room it is
+        # always a thorn (trap_thorn.c): spikes to the pilot.
+        tiles = [HAZARD_FLOOR_AS if t == THORN_TILE else t for t in tiles]
     return tiles, width, height
 
 
@@ -1613,7 +1620,10 @@ def will_max_lane(obs: dict) -> int:
 # igniting.
 # A Fold Star cell (#263) hurts if any of the cartridge's five samples,
 # centre +-3 px across and +-2 px down, lands on it: 3 covers both.
-HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2}
+# #1495: a fault lane and a thorn ring come exact from the env (the cart's
+# own hit boxes in hero-centre space), so they need no margin.
+HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2,
+                 "fault": 0, "thorn": 0}
 HAZARD_WARN_FRAMES = 40
 _PAD_STEP = {0: (0, 0), ACTION_UP: (0, -1), ACTION_RIGHT: (1, 0),
              ACTION_DOWN: (0, 1), ACTION_LEFT: (-1, 0)}
@@ -1700,6 +1710,26 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
         if h["x0"] - m <= cx < h["x1"] + m and h["y0"] - m <= cy < h["y1"] + m:
             hits += 1
     return hits
+
+
+# #1495: room traps (env _room_trap_cells). Never in a boss room.
+ROOM_TRAP_KINDS = ("fault", "thorn")
+
+
+def trap_exposure(obs: dict, poses: list[tuple[int, int]]) -> int:
+    """Frames along `poses` inside a warned or hot room-trap box (#1495).
+
+    judge samples three poses, so every way out of a fault lane scored
+    alike and the routed pad won the tie: a route alternating LEFT (made
+    UP) and DOWN shuttled Corvin mid-lane until the band came (stage 7
+    court, seed 3). Counting every frame breaks the tie toward the shortest
+    way out. Only room traps count, so Colossus fights are unchanged."""
+    boxes = [h for h in obs.get("hazards", ())
+             if h["kind"] in ROOM_TRAP_KINDS and h["delay"] <= HAZARD_WARN_FRAMES]
+    if not boxes:
+        return 0
+    return sum(any(h["x0"] <= x + 8 < h["x1"] and h["y0"] <= y + 12 < h["y1"]
+                   for h in boxes) for x, y in poses)
 
 
 def hazard_depth(obs: dict, px: int, py: int) -> int:
@@ -1991,7 +2021,7 @@ def evade_filter(obs: dict, action: int) -> int:
                 away = -max(abs(ex + 8 - giant["x"] - 12),
                             abs(ey + 12 - giant["y"] - 12))
         depth[cand] = hazard_depth(obs, *poses[-1])
-        return (-min(hit, EVADE_HORIZON + 1), haz, away)
+        return (-min(hit, EVADE_HORIZON + 1), haz, away, trap_exposure(obs, poses))
 
     base = judge(pad)
     _evade["best_hit"] = -base[0]

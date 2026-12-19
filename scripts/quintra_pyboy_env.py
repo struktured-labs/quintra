@@ -110,6 +110,9 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
                  "_room_stage_event_kind",
+                 # #1495: room traps share reach_queue with boss arenas, so
+                 # they are read only outside a boss room.
+                 "_procgen_current_room_is_boss",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
                  *PUZZLE_SYMBOLS):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -908,6 +911,106 @@ class QuintraPyBoyEnv:
         out.extend(getattr(self, "_hydra_hazards", ()))
         if self.report_fold_cells:
             out.extend(self._fold_cells(mem))
+        out.extend(self._room_trap_cells(mem))
+        return out
+
+    # #1495: room traps the cartridge draws on the BG map. A fault line's
+    # crack (trap_fault.c) is BG-only, so the tile grid never shows it, and
+    # a thorn bloom's ring (trap_thorn.c) borrows the walkable Riftwild snow
+    # id. Both live in reach_queue scratch, which boss arenas reuse: read
+    # them only in a dungeon room that is not a boss room.
+    TRAP_OFS, MAGMA_COUNT_OFS, THORN_OFS = 642, 667, 608
+    TRAP_KIND_MASK, TRAP_KIND_FAULT = 0xB0, 0x90
+    FAULT_WARN_MIN, FAULT_CRAWL_STEP = 64, 2
+    FAULT_ST_WEST, FAULT_ST_HIT, FAULT_ST_CRAWLED = 0x04, 0x08, 0x40
+    THORN_MARK, THORN_STEPS = 0x81, 7
+    THORN_STEP_RADIUS = (0, 0, 1, 2, 3, 2, 1)
+
+    def _room_trap_cells(self, mem) -> list[dict[str, int]]:
+        a = self.addrs
+        if ("_reach_queue" not in a or "_procgen_current_room_is_boss" not in a
+                or mem[a["_procgen_current_room_is_boss"]]
+                or mem[a["_run_state"] + 17]):
+            return []
+        return self._fault_cells(mem) + self._thorn_cells(mem)
+
+    def _fault_cells(self, mem) -> list[dict[str, int]]:
+        """A live fault lane, in hero-centre space (x+8, y+12).
+
+        fault_hit tests the band (16x16 at lx, top) against the body
+        x+3..x+12, y+4..y+15: the centre is hit for cx in [lx-4, lx+21)
+        and cy in [top-3, top+24). While the crack crawls the whole lane
+        is coming (delay = frames to the eruption, at least); once it
+        erupts, the lane from the band onward in its run is hot."""
+        t = self.addrs["_reach_queue"] + self.TRAP_OFS
+        count, world_w = mem[t + 5], mem[t + 22]
+        out = []
+        for i in range(min(count, 4)):
+            state = mem[t + 14 + i]
+            phase = state & 3
+            if (state & self.TRAP_KIND_MASK != self.TRAP_KIND_FAULT
+                    or phase not in (1, 2) or state & self.FAULT_ST_HIT):
+                continue
+            row, head, timer = mem[t + 6 + i], mem[t + 10 + i], mem[t + 18 + i]
+            west = bool(state & self.FAULT_ST_WEST)
+            top = row * 8
+            x0, x1 = -4, world_w * 8 + 21
+            if phase == 1:
+                delay = max(self.FAULT_WARN_MIN - timer, 1)
+                if not state & self.FAULT_ST_CRAWLED:
+                    left = (head + 1) if west else (world_w - head)
+                    delay = max(delay, left * self.FAULT_CRAWL_STEP)
+            else:
+                delay = 0
+                # The band is the last head painted and the one behind it
+                # (the head has already stepped on): fault_hit's lx is
+                # band * 8 running west, (band - 1) * 8 running east. Ahead
+                # of it the lane is still to come; behind it is safe.
+                band = head + 1 if west else head - 1
+                if west:
+                    x1 = band * 8 + 21
+                else:
+                    x0 = (band - 1) * 8 - 4
+            out.append({"kind": "fault", "x0": x0, "y0": top - 3,
+                        "x1": x1, "y1": top + 24, "delay": delay})
+        return out
+
+    def _thorn_cells(self, mem) -> list[dict[str, int]]:
+        """A thorn bloom's ring as drawn (delay 0), the ring a repaint job is
+        drawing (delay 1), else the next ring while the beat is on its way
+        to it (delay = passes left in the step).
+
+        A thorn hurts when the hero's feet centre (x+8, y+12) is on one:
+        each ring is four strips of tiles round the 2x2 pod. The 2-tile gap
+        is left in (it is a way through, so it is a small loss of room)."""
+        q = self.addrs["_reach_queue"]
+        if mem[q + self.MAGMA_COUNT_OFS] != self.THORN_MARK:
+            return []
+        b = q + self.THORN_OFS
+        px, py, step, timer, radius, job, want, reach = (
+            mem[b], mem[b + 1], mem[b + 2], mem[b + 3], mem[b + 4],
+            mem[b + 6], mem[b + 7], mem[b + 8])
+        out = []
+
+        def ring(d: int, delay: int) -> None:
+            x0, x1 = (px - d) * 8, (px + 2 + d) * 8
+            y0, y1 = (py - d) * 8, (py + 2 + d) * 8
+            for box in ((x0, y0, x1, y0 + 8), (x0, y1 - 8, x1, y1),
+                        (x0, y0 + 8, x0 + 8, y1 - 8),
+                        (x1 - 8, y0 + 8, x1, y1 - 8)):
+                out.append({"kind": "thorn", "x0": box[0], "y0": box[1],
+                            "x1": box[2], "y1": box[3], "delay": delay})
+
+        if radius:
+            ring(radius, 0)
+        if job and want and want != radius:
+            # A repaint job is in hand (one a pass): the step has already
+            # moved on, and its ring is drawn within the next few passes.
+            ring(want, 1)
+        elif step < self.THORN_STEPS:
+            nxt = min(self.THORN_STEP_RADIUS[(step + 1) % self.THORN_STEPS], reach)
+            if nxt and nxt != radius:
+                ring(nxt, max(timer, 1))
         return out
 
     # Fold Star (#263): the fractal bloom and the laser paint the room's BG
