@@ -396,6 +396,7 @@ def check_wreck():
 def main():
     bramble, crown = check_wreck()
     f = Fight()
+    f.pb.memory[addr("_bb_force")] = 0xFF   # the boss bar v2 moves (#1579) have their own test
     hp = f.set_act(1)
     f.full_growth(hp)
     tell = check_lunge(f, hp)

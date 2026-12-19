@@ -12,6 +12,8 @@
 //   MIRE     the Mire Sovereign's root cells (skin 4).
 //   CINDER   the Cinder pack's / Kiln King's fire tables (skin 2).
 //   HARK     Harkstone's saved room colours while the room is dark (skin 0).
+//   FLOOR    the arena tile attacks' patches (boss_floor.c, #1577), for any
+//            Colossus but the host's two (never the serpent or Briar Crown).
 //
 // The three guests sit at separate offsets, so they overlap only the host.
 // The names stay the ones the fight code and the PyBoy tests already use:
@@ -60,5 +62,14 @@
 #define BOV_CINDER_PAINTED  136     // cinder_fire_painted[8]
 // HARK: 144..167.
 #define BOV_HARK_BRIGHT     144     // hk_bright[3][4] (u16)
+// FLOOR: 168..199 (boss_floor_live, outside the block, guards it).
+#define BOV_FLOOR_TX        168     // bf_tx[4]
+#define BOV_FLOOR_TY        172     // bf_ty[4]
+#define BOV_FLOOR_W         176     // bf_w[4]
+#define BOV_FLOOR_H         180     // bf_h[4]
+#define BOV_FLOOR_KIND      184     // bf_kind[4]
+#define BOV_FLOOR_WARN      188     // bf_warn[4]
+#define BOV_FLOOR_LIVE      192     // bf_live[4]
+#define BOV_FLOOR_PAINTED   196     // bf_painted[4]
 
 #endif

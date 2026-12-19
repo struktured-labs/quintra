@@ -53,6 +53,14 @@ MEMBERS = {
     "cinder_fire_ttl":      ("BOV_CINDER_TTL", 8, "CINDER"),
     "cinder_fire_painted":  ("BOV_CINDER_PAINTED", 8, "CINDER"),
     "hk_bright":            ("BOV_HARK_BRIGHT", 24, "HARK"),
+    "bf_tx":                ("BOV_FLOOR_TX", 4, "FLOOR"),
+    "bf_ty":                ("BOV_FLOOR_TY", 4, "FLOOR"),
+    "bf_w":                 ("BOV_FLOOR_W", 4, "FLOOR"),
+    "bf_h":                 ("BOV_FLOOR_H", 4, "FLOOR"),
+    "bf_kind":              ("BOV_FLOOR_KIND", 4, "FLOOR"),
+    "bf_warn":              ("BOV_FLOOR_WARN", 4, "FLOOR"),
+    "bf_live":              ("BOV_FLOOR_LIVE", 4, "FLOOR"),
+    "bf_painted":           ("BOV_FLOOR_PAINTED", 4, "FLOOR"),
 }
 HOST = "SERPENT"
 
@@ -60,12 +68,15 @@ HOST = "SERPENT"
 # access behind that owner's live flag (boss_overlay.h rule 4; #1499 audit).
 OWNERS = {
     "SERPENT": ("render/serpent_body", "game/enemy_serpent_tail", "game/enemy_serpent_pulse",
-                "game/briar_crown", "game/serpent_shield", "game/room_world"),
+                "game/briar_crown", "game/briar_bar", "game/serpent_shield", "game/room_world"),
     "MIRE": ("game/mire_roots",),
     # The Kiln King reaches the fire tables only through cinder_big's
     # functions, inside cinder_boss_tick (cinder_pack_active).
-    "CINDER": ("game/cinder_big", "game/cinder_heal"),
+    "CINDER": ("game/cinder_big", "game/cinder_heal", "game/kiln_bar"),
     "HARK": ("game/harkstone",),
+    # Every caller reaches the patches through boss_floor's functions,
+    # which return at once unless boss_floor_live and a boss room.
+    "FLOOR": ("game/boss_floor",),
 }
 BLOCK = "boss_overlay"
 BLOCK_MODULE = "game/boss_overlay"
@@ -75,7 +86,7 @@ BLOCK_MODULE = "game/boss_overlay"
 OUTSIDE = ("br_dead", "hk_dead", "kiln_dead", "wy_dead", "dead_room",
            "serpent_tail_active", "serpent_tail_visible", "serpent_tail_count",
            "mire_root_active", "mire_root_u", "cinder_pack_active", "kiln_on",
-           "hk_dark", "reach_queue")
+           "hk_dark", "boss_floor_live", "reach_queue")
 
 REF = re.compile(r"_(\w+)\b")
 INSN = re.compile(r"^\s+[0-9A-F]{8}\s+(?:[0-9A-F]{2}\s+)*\[\s*\d+\]\s+\d+\s+([^;]*)"

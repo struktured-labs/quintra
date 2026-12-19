@@ -49,6 +49,8 @@ _BUTTONS = (
 SCREEN_GAMEOVER = 11
 SCREEN_VICTORY = 12
 ROOM_PIXEL_W = 20 * 8
+# run_state_room_is_town (run_state.c): the two villages' room counters.
+TOWN_ROOMS = (63, 136)
 ROOM_PIXEL_H = 17 * 8
 ROOM_W = 20
 ROOM_H = 17
@@ -106,10 +108,15 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1480: the Kiln King's body, door and chimneys.
                  "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
                  "_kiln_mode",
+                 # #1582: Duskharrow's Harvest (its omen's safe cells are
+                 # the Doom Strike's, reach_queue + 614).
+                 "_dk_mode", "_boss_link_active",
                  # #1391: borrowed scratch holding the huge Hydra's heads.
                  "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
                  "_room_stage_event_kind",
+                 # #1595: the huge boss's statue wall (statue_box).
+                 "_large_boss_index", "_procgen_current_room_is_boss",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
                  *PUZZLE_SYMBOLS):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -328,13 +335,37 @@ class QuintraPyBoyEnv:
         self._last_room = obs["room"]
         self._last_bosses = obs["bosses"]
 
+    def _statue_box(self, mem, entities: int) -> tuple[int, int, int, int] | None:
+        """The huge boss's statue as a wall box in tiles (x, y, w, h), or None.
+
+        golem_huge.h's GOLEM_STATUE_BOX: while the Golem, Hydra, Harkstone or
+        Frost Wyrm stands, room_player_position_clear refuses any hero whose
+        feet box (x+2..x+13, y+8..y+15) meets gh_box. Its tiles are drawn
+        straight to VRAM, so room_tilemap shows floor there (#1595)."""
+        need = ("_reach_queue", "_large_boss_index", "_procgen_current_room_is_boss")
+        if not all(n in self.addrs for n in need):
+            return None
+        g = self.addrs["_reach_queue"] + 646        # SCRATCH_GOLEM (spawn_reach.h)
+        if mem[g + 12] != 0xA5:                     # gh_statue != GH_STATUE_UP
+            return None
+        boss = mem[self.addrs["_large_boss_index"]]
+        if not mem[self.addrs["_procgen_current_room_is_boss"]] or boss >= 32:
+            return None
+        base = entities + boss * 28
+        if not mem[base + 1] & 0x01 or mem[base + 17 + 2] != mem[g + 14]:
+            return None                             # EF_ACTIVE, ai_data[2] == skin
+        box = (mem[g + 15], mem[g + 16], mem[g + 17], mem[g + 18])
+        return box if box[2] and box[3] else None
+
     def observe(self, *, include_tiles: bool = True) -> dict[str, Any]:
         """Return the complete current-world player-visible observation.
 
         ``tiles`` retains the compact 20x17 compatibility view while
         ``world_tiles`` spans the live generated field or Colossus arena.
         Enemy bodies are public world entities; no private RNG, future rooms,
-        or collision hooks are exposed.
+        or collision hooks are exposed. ``statue_box`` is the one piece of
+        collision state: a standing huge boss's statue, a wall drawn on
+        screen but missing from room_tilemap (#1595).
         """
         mem = self.pb.memory
         rs = self.addrs["_run_state"]
@@ -480,6 +511,11 @@ class QuintraPyBoyEnv:
             "stage": min(9, mem[rs + 11] + 1),
             "world_mode": bool(mem[rs + 17]),
             "world_screen": mem[rs + 18],
+            # #1597: a village's 3x3 streets share one room counter (63 or
+            # 136, run_state_room_is_town); world_return_screen holds the
+            # street (town_layout.h). None outside a village.
+            "town_screen": (mem[rs + 19] if mem[rs + 1] in TOWN_ROOMS
+                            and not mem[rs + 17] else None),
             # #883: regional Warden bits (RIFT_REGION_GUARD_n_BIT 0x04/
             # 0x08/0x10). A cleared Warden wakes its region's arch; the
             # compass shows the same fact as its next target.
@@ -511,6 +547,7 @@ class QuintraPyBoyEnv:
             # #1227: the room's stage event. 4 is Stage 6's fading floor,
             # whose panels show a gold warning plate before they drop; the
             # plates are on screen and the event starts with a tick SFX.
+            "statue_box": self._statue_box(mem, entities),
             "stage_event_kind": (mem[self.addrs["_room_stage_event_kind"]]
                                  if "_room_stage_event_kind" in self.addrs else 0),
             "coins": self._u16(mem, player + 16),
@@ -541,10 +578,37 @@ class QuintraPyBoyEnv:
             "projectiles": projectiles,
             "pickups": pickups,
             "hazards": self._hazards(mem),
+            "dusk": self._dusk(mem, hostiles),
             # #1061: the room's Trial puzzle (Prism Toggle barriers, Rune
             # Sequence plates, Sun Lattice vanes), as drawn on screen.
             "puzzle": read_puzzle(mem, self.addrs),
         }
+
+    # #1582: Duskharrow's Harvest. dk_mode 2 is the omen; the lantern path is
+    # the Doom Strike's safe rectangles (boss_doom.c: SCRATCH_DOOM at
+    # reach_queue + 614; byte 3 the count, then tx, ty, w, h each).
+    DUSK_SKIN = 5                     # duskharrow.h
+
+    def _dusk(self, mem, hostiles: list[dict]) -> dict[str, Any] | None:
+        a = self.addrs.get("_dk_mode")
+        if a is None:
+            return None
+        mode = mem[a]
+        base = self.addrs["_reach_queue"] + 614
+        # dk_mode outlives a death mid-omen (it is reset at the next fight):
+        # only a doom in its omen (state 1) beside a live reaper is a Harvest,
+        # else the "rects" are another room's scratch (review, #1582).
+        if mode == 2 and (mem[base] != 1 or not any(
+                h["giant"] and h["pattern"] == self.DUSK_SKIN for h in hostiles)):
+            mode = 0
+        # The Soul Link (boss_phase.c): the HUD shows it; a hero shot on the
+        # linked reaper comes back at the hero (boss_link_reflect).
+        link = bool(mem[self.addrs["_boss_link_active"]]) if "_boss_link_active" in self.addrs else False
+        if mode != 2:
+            return {"mode": mode, "rects": [], "link": link}
+        n = min(mem[base + 3], 3)
+        return {"mode": mode, "link": link,
+                "rects": [tuple(mem[base + 4 + i * 4 + k] for k in range(4)) for i in range(n)]}
 
     # Hexa Dragmar (#839). In phase 0 only the five limbs take hits
     # (enemy_hexa.c hexa_shot_overlap): the core box opens from phase 1. The

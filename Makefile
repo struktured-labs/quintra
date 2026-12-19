@@ -358,6 +358,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_toxic_veil.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_law_switch_hitbox.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_pilot_fold_star_window.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_pilot_fold_body.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
@@ -414,6 +415,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_harkstone.py
 	uv run --quiet python scripts/gen_wyrm_tiles.py --check
 	$(PYBOY_RUN) scripts/test_frost_wyrm.py
+	uv run --quiet python scripts/gen_dusk_tiles.py --check
+	$(PYBOY_RUN) scripts/test_duskharrow.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
 	uv run --quiet --with pillow python scripts/gen_boss_wreck_art.py --check
 	$(PYBOY_RUN) scripts/test_boss_wrecks.py
