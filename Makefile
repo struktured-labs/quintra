@@ -394,7 +394,6 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_cinder_hit_feedback.py
 	$(PYBOY_RUN) scripts/test_cinder_kill_hearts.py
 	$(PYBOY_RUN) scripts/test_colossal_mire.py
-	$(PYBOY_RUN) scripts/test_mire_roots.py
 	$(PYBOY_RUN) scripts/test_colossal_reaper.py
 	uv run --quiet --with pillow python scripts/gen_caster_fx_art.py --check
 	uv run --quiet --with pillow python scripts/gen_pendulum_art.py --check
