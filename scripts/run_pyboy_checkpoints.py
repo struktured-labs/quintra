@@ -1863,12 +1863,18 @@ _will_lane = 0
 # B release after MAGIC_HOLD_FRAMES (24) held, and A during the hold is the
 # A+B chord, which cancels it. WARD_COST is ward_cost[] by class.
 MAGIC_HOLD_FRAMES = 24
-WARD_HOLD = MAGIC_HOLD_FRAMES + 2
+WARD_HOLD = MAGIC_HOLD_FRAMES + 8     # passes, when the ROM has no _magic_hold
+WARD_HOLD_GIVE_UP = 64    # the cart dropped the charge (a room change, a gap)
+WARD_RETRY = 120          # passes after a release before the next hold
 WARD_COST = (2, 2, 2, 5, 2)
 SECONDARY_ITEMS = range(45, 49)       # Boomerang, Hookshot, Morningstar, Bombs
-WARD_SOON = 60          # a shot on course this many frames out starts a long ward
-VEIL_SOON = (WARD_HOLD, WARD_HOLD + 22)   # Shadow Veil's 20+ i-frames meet it
-_ward = {"hold": 0, "release": 0, "at": None, "n": 0}
+WARD_BLOCKED = (7, 15)    # QSTATUS_MUTE and QSTATUS_SEAL refuse every B cast
+# Shot ETAs, in room passes (hostile shots move vx, vy a pass). A long ward
+# starts on any shot on course within WARD_SOON. Shadow Veil's cast lands
+# 25-29 passes into the hold and its 20+ i-frames run from there.
+WARD_SOON = 60
+VEIL_SOON = (MAGIC_HOLD_FRAMES + 8, MAGIC_HOLD_FRAMES + 24)
+_ward = {"hold": 0, "release": 0, "at": None, "n": 0, "last": None}
 # Per-class primary reach, shared by the pilot and the MAX trigger.
 FIRE_RANGES = (36, 52, 96, 96, 52)
 SAURAN_ROOM_RETREAT = int(os.environ.get("QUINTRA_SAURAN_ROOM_RETREAT", "24"))
@@ -2181,7 +2187,7 @@ def reset_pilot() -> None:
     the dash cooldown is a loop-counter mark and each save has its own."""
     global _b_release_beats, _will_press, _will_lane
     _b_release_beats = _will_press = _will_lane = 0
-    _ward.update(hold=0, release=0, at=None, n=0)
+    _ward.update(hold=0, release=0, at=None, n=0, last=None)
     _signature.update(armed=False, dir=0, x=0, y=0)
     _pace.update(rate=1.0, last=None)
     _dash.update(seq=[], ready_at=None)
@@ -2936,6 +2942,14 @@ def ward_wanted(obs: dict) -> bool:
     c = obs.get("class_id", -1)
     if not 0 <= c < 5 or obs.get("ward_ticks") or obs.get("ward_cd"):
         return False
+    if obs.get("status_kind") in WARD_BLOCKED:
+        return False
+    now, last = obs.get("loop_counter"), _ward["last"]
+    if last is not None and now is not None and (now - last) & 0xFFFF < WARD_RETRY:
+        # A refused cast (Cure with healing blocked and nothing to cure, a
+        # status the overlay cannot see) changes none of the gates above:
+        # without this, the pilot would hold B, with A up, over and over.
+        return False
     if obs["mp"] < WARD_COST[c] or obs.get("active_item") in SECONDARY_ITEMS:
         return False
     if c == 3:
@@ -2964,8 +2978,17 @@ def _ward_phase(obs: dict, phase: str) -> None:
     _ward[phase] = 1
 
 
+def _ward_charged(obs: dict) -> bool:
+    """The cart's own charge (magic_hold) is past MAGIC_HOLD_FRAMES with a
+    pass to spare; a hitstop pass holds it back while loop_counter runs."""
+    held = obs.get("magic_hold")
+    if held is not None:
+        return held > MAGIC_HOLD_FRAMES
+    return _ward_passes(obs) >= WARD_HOLD
+
+
 def ward_overlay(obs: dict, action: int) -> int:
-    """Hold B with A up for WARD_HOLD room passes, then let it go (the cast)
+    """Hold B with A up until the charge is full, then let it go (the cast)
     with A still up for two passes. The pad bits are the pilot's own, so
     evasion and routing go on during the hold."""
     if _ward["release"]:
@@ -2975,8 +2998,9 @@ def ward_overlay(obs: dict, action: int) -> int:
     if not _ward["hold"] and ward_wanted(obs):
         _ward_phase(obs, "hold")
     if _ward["hold"]:
-        if _ward_passes(obs) >= WARD_HOLD:
+        if _ward_charged(obs) or _ward_passes(obs) >= WARD_HOLD_GIVE_UP:
             _ward_phase(obs, "release")
+            _ward["last"] = obs.get("loop_counter")
             return action & 0x0F
         return (action & 0x0F) | ACTION_B
     return action
@@ -3255,27 +3279,10 @@ def _controller_action(obs: dict, elapsed: int) -> int:
     if void is not None:
         return collapse_action(obs, void)
     # #202: plain dodging lives in evade_filter (every shot, every
-    # direction), so this beat keeps attacking. Sauran and Picsean keep
-    # their genuine B barrier: on an approaching lane they raise it with
-    # the edge alone while stepping perpendicular, as before.
-    if (class_id in (1, 3) and obs["active_charge"] == 0
-            and obs["shield_timer"] == 0 and obs["mp"] >= 2):
-        threats = []
-        for shot in obs["projectiles"]:
-            for eta in range(1, 31):
-                sx = shot["x"] + shot["vx"] * eta
-                sy = shot["y"] + shot["vy"] * eta
-                if (sx + 6 > px + 4 and sx < px + 12
-                        and sy + 6 > py + 5 and sy < py + 13):
-                    threats.append((eta, shot))
-                    break
-        if threats:
-            _, shot = min(threats, key=lambda item: item[0])
-            if abs(shot["vx"]) >= abs(shot["vy"]):
-                dodge = ACTION_DOWN if shot["y"] < py + 8 else ACTION_UP
-            else:
-                dodge = ACTION_RIGHT if shot["x"] < px + 8 else ACTION_LEFT
-            return dodge | ACTION_B
+    # direction), so this beat keeps attacking. #1619: the Sauran/Picsean
+    # "B barrier" that stood here pressed B for one beat, which the cart
+    # casts as the tap spell (1 MP), not the ward. Every kit's hold-B ward
+    # is ward_overlay's, in controller_action.
     if obs["hostiles"] and obs.get("world_mode") and (
             obs.get("world_screen") != world_goal_screen(obs)[0]
             or world_goal_screen(obs)[1]):

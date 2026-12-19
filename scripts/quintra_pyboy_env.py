@@ -82,6 +82,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
     # Optional boss-part arrays (#202 hazards): older ROMs simply lack them.
     for name in (# #1619: the hold-B ward's state (magic.c).
                  "_magic_ward_ticks", "_magic_ward_cd", "_magic_cure_used",
+                 "_magic_hold",
                  "_serpent_tail_active", "_serpent_tail_visible",
                  "_serpent_tail_count", "_serpent_tail_x", "_serpent_tail_y",
                  "_cinder_pack_active", "_cinder_phase", "_cinder_pack_alive",
@@ -577,6 +578,10 @@ class QuintraPyBoyEnv:
                         if "_magic_ward_cd" in self.addrs else 0),
             "cure_used": (mem[self.addrs["_magic_cure_used"]]
                           if "_magic_cure_used" in self.addrs else 0),
+            # Passes B has been held for the hold spell (a hitstop pass
+            # skips magic_input, so it can trail loop_counter).
+            "magic_hold": (mem[self.addrs["_magic_hold"]]
+                           if "_magic_hold" in self.addrs else None),
             # #202: the HUD Will meter. A banked level fires the class MAX
             # attack on the next fresh A press.
             # Room-loop passes so far: shots and bodies move once a pass,
