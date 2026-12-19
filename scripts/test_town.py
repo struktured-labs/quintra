@@ -202,11 +202,12 @@ def main():
     assert pb.memory[chart_ware + 12] == 142 and pb.memory[chart_ware + 13] == 6
     assert pb.memory[chart_ware + 19] == 15, "Cartographer's Chart price drifted"
     arrival = bytes(pb.memory[addr("_room_tilemap"):addr("_room_tilemap") + 340])
-    arrival_gate_cells = (9, 10, 8 * 20, 8 * 20 + 19, 9 * 20, 9 * 20 + 19)
+    # #1533: N gate, E market, W quarter, and the south road into the
+    # village's six streets (test_village_size.py walks the whole grid).
+    arrival_gate_cells = (9, 10, 8 * 20, 8 * 20 + 19, 9 * 20, 9 * 20 + 19,
+                          16 * 20 + 9, 16 * 20 + 10)
     assert all(arrival[cell] == 3 for cell in arrival_gate_cells), \
-        "arrival square does not expose its N/E/W village gates"
-    assert arrival[16 * 20 + 9] != 3 and arrival[16 * 20 + 10] != 3, \
-        "arrival square unexpectedly gained a south gate"
+        "arrival square does not expose its N/E/S/W village gates"
     # The arrival screen must visually read as a settlement, not just a
     # grass clearing with NPCs. Its two small rooflines frame the fountain;
     # doorstep paths keep the civic routes open around both buildings.
@@ -235,20 +236,20 @@ def main():
             break
     assert shown, "nearby Lorekeeper did not show its distinct scroll cue"
 
-    # SELECT stays a graphical compass in a village too. The old text-only
-    # town report made a three-screen settlement read like one strange room;
-    # this tile graph exposes its craft quarter, arrival square, market, and
-    # onward north gate at a glance.
+    # SELECT stays a graphical compass in a village too: #1533's 3x3 board
+    # (boxes at x 1/8/15, y 3/8/13) exposes the craft quarter, arrival
+    # square, market, the six streets and the onward north gate at a glance.
     pb.button_press("select"); tick(6)
     pb.button_release("select"); tick(114)
     assert pb.memory[screen] == 8, (
         f"SELECT did not open town compass (screen={pb.memory[screen]})")
     bg = 0x9800
-    assert vram(pb, 0, bg + 9 * 32 + 9) == BGT_MAP_HERE, \
-        f"arrival square lacks current marker (got {vram(pb, 0, bg + 9 * 32 + 9)})"
-    assert vram(pb, 0, bg + 9 * 32 + 3) == 37, "craft quarter lacks roof marker"
-    assert vram(pb, 0, bg + 9 * 32 + 15) == BGT_MAP_SHOP, "market lacks shop coin marker"
-    assert vram(pb, 0, bg + 4 * 32 + 9) == 3, "town compass lacks north gate"
+    assert vram(pb, 0, bg + 4 * 32 + 9) == BGT_MAP_HERE, \
+        f"arrival square lacks current marker (got {vram(pb, 0, bg + 4 * 32 + 9)})"
+    assert vram(pb, 0, bg + 4 * 32 + 2) == 37, "craft quarter lacks roof marker"
+    assert vram(pb, 0, bg + 4 * 32 + 16) == BGT_MAP_SHOP, "market lacks shop coin marker"
+    assert vram(pb, 0, bg + 1 * 32 + 9) == 3, "town compass lacks north gate"
+    assert vram(pb, 0, bg + 6 * 32 + 9) == 19, "town compass lacks the south road"
     pb.screen.image.save(ROOT / "tmp" / "town-tile-map.png")
     pb.button_press("b"); tick(6)
     pb.button_release("b"); tick(24)

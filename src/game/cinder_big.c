@@ -15,12 +15,15 @@
 
 u8 cinder_oam_end;
 u8 cinder_oam_limit;
-u8 cinder_fire_tx[8];
-u8 cinder_fire_ty[8];
-u8 cinder_fire_size[8];
-u8 cinder_fire_delay[8];
-u8 cinder_fire_ttl[8];
-static u8 fire_painted[8];      /* 0 none, 1 warning ring, 2 burning */
+// #1499: in boss_overlay (boss_overlay.h), shared with the other Colossi's tables.
+extern u8 cinder_fire_tx[8];
+extern u8 cinder_fire_ty[8];
+extern u8 cinder_fire_size[8];
+extern u8 cinder_fire_delay[8];
+extern u8 cinder_fire_ttl[8];
+extern u8 cinder_fire_painted[8];
+#define fire_painted cinder_fire_painted
+//      /* 0 none, 1 warning ring, 2 burning */
 static u8 fire_cursor;
 
 /* Warning: dark scorched square with a dotted orange ring and an ember.

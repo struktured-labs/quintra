@@ -105,6 +105,9 @@ def main():
                 pb.memory[boss+2] = 4 if stage in (7, 8) else 3  # four-act finales (#318)
                 pb.memory[boss+5] = 240
                 pb.tick(4)
+                # The Frost Wyrm (#1505) regains WY_PHASE_HP as its act
+                # jumps to IV in that settle: put the one HP back.
+                pb.memory[boss+14] = 1
                 r['settled_anchor'] = list(pb.memory[boss:boss+28])
                 pb.memory[boss+1] |= 4
                 pb.memory[boss+25] = 0xEE

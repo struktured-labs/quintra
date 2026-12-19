@@ -150,6 +150,8 @@ void run_state_begin_world(void) BANKED {
 void run_state_begin_dungeon(void) BANKED {
     run_state.world_mode = 0;
     run_state.world_return_screen = TOWN_ARRIVAL;
+    // Into a village or out of its gate, the world is the waking one (#1535).
+    run_state.village_dusk &= (u8)~VILLAGE_DUSK_ACTIVE;
     // Town chart knowledge intentionally survives the doorway. The prior
     // chartwright wrote directly to dungeon_seen here, so its visible
     // blessing was silently erased during the transition.

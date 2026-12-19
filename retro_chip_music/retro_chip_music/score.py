@@ -14,6 +14,8 @@ the matched pairs.
 """
 from __future__ import annotations
 
+import math
+
 import csv
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,7 +28,19 @@ LEAD_AGG, LEAD_BAR, LEAD_PAIR, LEAD_APEX = 0.90, 0.75, 0.90, 0.90
 DRUM_F1, DRUM_BAR, DRUM_PAIR, DRUM_CLASS = 0.85, 0.70, 0.85, 0.80
 LENGTH_MIN = 0.98
 LOUD_R = 0.90           # per-bar Pearson r, cart gain as played vs take RMS
+LOUD_R_GATED = False    # #1557 (grokbot call): reported only; heard_r is the gated rule
+HEARD_R = 0.80          # #1557: per-bar r, the render's RMS vs the take's (both DC-blocked)
+DC_HZ = 20.0            # high-pass before any level: the console's output capacitor
+SECTION_COS = 0.50      # rule (c): console chroma change vs take's, at each take section start
+SECTION_HALF = 2        # bars each side of a section start
 DRUM_TOL = 0.050
+LEAD_TOL_MIN = 0.050    # a lead onset's window is max(1 row, 50 ms), as CHORD_WINDOW and drums (#1565, grokbot)
+
+
+def lead_tol(grid: Grid) -> float:
+    """One row, but never under 50 ms: above 150 BPM a 32nd row is shorter
+    than the grid's rounding plus a frame of console timing."""
+    return max(grid.row_sec, LEAD_TOL_MIN)
 APEX_BARS = 8
 # Kit pieces -> the class a take onset is scored against.
 PIECE_CLASS = {
@@ -78,13 +92,14 @@ class Verdict:
     length_ratio: float
     bar_count: tuple[int, int]
     apex: tuple[int, int, float]
-    sections: list[tuple[int, int | None]]
+    sections: list[tuple[int, float]]           # (take section start, cos)
     loudness_r: float
     failures: list[str] = field(default_factory=list)
     gains: list[int] = field(default_factory=list)
     bass_agg: float = 1.0                       # reported, not gated
     heard: list[float] = field(default_factory=list)
-    heard_r: float = 0.0                        # reported, not gated
+    heard_r: float = 0.0                        # gated at HEARD_R (#1557)
+    lead_skyline: float | None = None           # #1528's onset-skyline lead, reported (#1565)
 
     @property
     def passed(self) -> bool:
@@ -134,11 +149,33 @@ def match_drums(ref: list[tuple[float, str]], out: list[tuple[float, str]],
     return pairs
 
 
+def dc_block(y: np.ndarray, sr: int) -> np.ndarray:
+    """y less its centred 1/DC_HZ-second moving mean: a high-pass that
+    removes DC exactly and passes the music (the moving mean of a tone
+    above 2 * DC_HZ is under a quarter of its amplitude). The Game Boy's
+    channels are unipolar (a pulse sits at 0..vol, the wave around its
+    midpoint), and the console's output capacitor removes that offset
+    before anyone hears it; PyBoy's raw samples keep it, so an unfiltered
+    RMS counts silence-level DC as loudness (#1557). numpy only, so the
+    suite tests it without scipy."""
+    y = np.asarray(y, dtype=np.float64)
+    w = max(1, int(round(sr / DC_HZ)))
+    if len(y) < 2:
+        return y - y.mean() if len(y) else y
+    c = np.concatenate([[0.0], np.cumsum(y)])
+    i = np.arange(len(y))
+    lo = np.clip(i - w // 2, 0, len(y))
+    hi = np.clip(i - w // 2 + w, 0, len(y))
+    return y - (c[hi] - c[lo]) / (hi - lo)
+
+
 def bar_features(audio: Path, bar_starts: list[float]) -> tuple[np.ndarray, np.ndarray]:
     """Per bar: RMS, and a feature row (12 chroma + log RMS, z-scored) for
-    section novelty. bar_starts has bars + 1 times (seconds in the file)."""
+    section novelty. bar_starts has bars + 1 times (seconds in the file).
+    Both read the DC-blocked audio (dc_block), the take's and the cart's."""
     import librosa
     y, sr = librosa.load(str(audio), sr=22_050, mono=True)
+    y = dc_block(y, sr).astype(np.float32)
     hop = 512
     chroma = librosa.feature.chroma_stft(y=y, sr=sr, hop_length=hop)
     rms = librosa.feature.rms(y=y, hop_length=hop)[0]
@@ -189,20 +226,26 @@ def boundaries(feats: np.ndarray, half: int = 4, min_gap: int = 4) -> list[int]:
     return sorted(picks)
 
 
-def section_match(take_b: list[int], out_feats: np.ndarray, half: int = 4,
-                  tol: int = 1) -> list[tuple[int, int | None]]:
-    """For each take section start, the console's own novelty peak within
-    tol bars: a local maximum (over +-2 bars) above the console's mean
-    novelty. None when the console marks no change there."""
-    nov = novelty(out_feats, half)
-    core = nov[half:len(nov) - half + 1]
-    floor = core.mean() if len(core) else 0.0
+def section_agreement(take_b: list[int], take_feats: np.ndarray, out_feats: np.ndarray,
+                      half: int = SECTION_HALF) -> list[tuple[int, float]]:
+    """Rule (c), a #1528 grokbot call: at each take section start b, does the
+    console's harmony change the way the take's does? cos(dConsole, dTake),
+    where d = the mean chroma of bars [b, b + half) minus that of
+    [b - half, b). A 4-voice render's chroma moves with the melody every
+    bar, so its novelty peaks say little; the direction of the change across
+    the take's own boundary is what the console must follow. Bars past
+    either end shrink the windows; an empty side scores 0."""
+    n = min(len(take_feats), len(out_feats))
     out = []
     for b in take_b:
-        cands = [c for c in range(b - tol, b + tol + 1)
-                 if 0 <= c < len(nov) and nov[c] > floor
-                 and nov[c] == nov[max(0, c - 2):c + 3].max()]
-        out.append((b, min(cands, key=lambda c: abs(c - b)) if cands else None))
+        lo, hi = max(0, b - half), min(n, b + half)
+        if not (lo < b < hi):
+            out.append((b, 0.0))
+            continue
+        dt = take_feats[b:hi, :12].mean(0) - take_feats[lo:b, :12].mean(0)
+        dc = out_feats[b:hi, :12].mean(0) - out_feats[lo:b, :12].mean(0)
+        den = float(np.linalg.norm(dt) * np.linalg.norm(dc))
+        out.append((b, float(dt @ dc) / den if den > 1e-12 else 0.0))
     return out
 
 
@@ -219,7 +262,7 @@ def gate(name: str, grid: Grid, ref: dict, out: dict, take: Path,
     end = grid.t0 + bars * grid.bar_sec
     lead_ref = [(t, m) for t, m in ref["lead"] if grid.t0 - grid.row_sec / 2 <= t < end]
     drum_ref = [(t, c) for t, c in ref["drums"] if grid.t0 - DRUM_TOL <= t < end]
-    hits = match_lead(lead_ref, sorted(out["lead"]), grid.row_sec, fold_ok)
+    hits = match_lead(lead_ref, sorted(out["lead"]), lead_tol(grid), fold_ok)
     out_drums = sorted((t, p) for t, p in out["drums"] if t < end)
     pairs = match_drums(drum_ref, out_drums)
     t0 = grid.t0 if take_t0 is None else take_t0
@@ -269,15 +312,15 @@ def gate(name: str, grid: Grid, ref: dict, out: dict, take: Path,
     ah = sum(r.lead_hit for r in rows[a0:a0 + w])
     apex = (a0, a0 + w, ah / ar if ar else 1.0)
 
-    # Section starts are harmony: chroma novelty only. Loudness is gated on
-    # its own below, as a per-bar correlation of the cart's gain.
-    sections = section_match(boundaries(take_feats[:, :12]),
-                             np.asarray(out["features"])[:bars, :12])
-    # Loudness (#1528 ruling): the gain the cart PLAYED each bar, read from
-    # its RAM, against the take's RMS. It proves the converter and the
-    # per-bar reads, not that the voices make the gain audible, so the
-    # render's own per-bar RMS against the take is reported beside it
-    # (heard_r); a cart whose dynamics nobody hears shows up there.
+    # Section starts are harmony: chroma only (loudness is gated on its own
+    # below). The take's boundaries are its chroma novelty peaks; the console
+    # must change its harmony the same way across each (rule (c)).
+    sections = section_agreement(boundaries(take_feats[:, :12]), take_feats[:, :12],
+                                 np.asarray(out["features"])[:bars, :12])
+    # Loudness, two rules. #1528's: the gain the cart PLAYED each bar, read
+    # from its RAM, against the take's RMS; it proves the converter and the
+    # per-bar reads. #1557's: what the render SOUNDS each bar (its DC-blocked
+    # RMS) against the take's, so a gain nobody hears fails (heard_r).
     gains = np.asarray(out.get("gains", [])[:bars], dtype=float)
     heard = np.asarray(out["rms"][:bars], dtype=float)
 
@@ -309,19 +352,27 @@ def gate(name: str, grid: Grid, ref: dict, out: dict, take: Path,
         fails.append(f"drum class agreement {drum_class:.3f} < {DRUM_CLASS}")
     if length_ratio < LENGTH_MIN:
         fails.append(f"length ratio {length_ratio:.3f} < {LENGTH_MIN}")
-    if loudness_r < LOUD_R:
+    if LOUD_R_GATED and loudness_r < LOUD_R:
         fails.append(f"loudness: cart gain vs take RMS r {loudness_r:.3f} < {LOUD_R}")
+    if heard_r < HEARD_R:
+        fails.append(f"heard loudness: render RMS vs take RMS r {heard_r:.3f} < {HEARD_R}")
     if abs(out["bars"] - bars) > 1:
         fails.append(f"bar count {out['bars']} vs take {bars}")
-    off = [b for b, o in sections if o is None]
+    # Floored to 3 places so a printed value never reads as the threshold.
+    off = ", ".join(f"{b}: {math.floor(c * 1000) / 1000:.3f}" for b, c in sections if c < SECTION_COS)
     if off:
-        fails.append(f"take section starts with no console change within 1 bar: {off}")
+        fails.append(f"take section changes the console does not follow (chroma-change cos < "
+                     f"{SECTION_COS}): {{{off}}}")
     v = Verdict(name, rows, lead_agg, drum_f1, drum_class, length_ratio,
                 (out["bars"], bars), apex, sections, loudness_r, fails)
     v.gains = [int(g) for g in gains]
     v.heard = [float(x) for x in heard]
     v.heard_r = heard_r
     v.bass_agg = sum(bass_hits) / len(bass_hits) if bass_hits else 1.0
+    if "lead_skyline" in ref:
+        sky = [(t, m) for t, m in ref["lead_skyline"] if grid.t0 - grid.row_sec / 2 <= t < end]
+        sky_hits = match_lead(sky, sorted(out["lead"]), lead_tol(grid), fold_ok)
+        v.lead_skyline = sum(sky_hits) / len(sky_hits) if sky_hits else 1.0
     return v
 
 

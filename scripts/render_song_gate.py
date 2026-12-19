@@ -48,6 +48,8 @@ class SongRender:
         self.pb = PyBoy(str(rom), window="null", cgb=True,
                         sound_emulated=True, sound_sample_rate=SAMPLE_RATE)
         self.pb.set_emulation_speed(0)
+        self.nr51: int | None = None       # diagnostics: force which channels reach the mix
+        self.pin: dict[str, int] = {}      # diagnostics: hold these RAM bytes every frame
         for _ in range(120):
             self.pb.tick()
 
@@ -69,6 +71,10 @@ class SongRender:
         played, chunks = [], []
         prev_mr, frame, start = 0x55, 0, None
         for _ in range(int(FRAME_HZ * 600)):
+            if self.nr51 is not None:
+                m[0xFF25] = self.nr51
+            for name, v in self.pin.items():
+                m[self.sym[name]] = v
             self.pb.tick()
             snd = self.pb.sound.ndarray
             mr = m[self.sym["_music_row"]]
@@ -76,7 +82,11 @@ class SongRender:
             if played and len(played[-1][4]) == 1:
                 played[-1][4].append(apu)       # the frame after the row
             # A play bumps music_row by one; begin() zeroing it is not one.
-            if m[self.sym["_music_layers"]] & 0x08 and (mr - prev_mr) & 0xFF == 1:
+            # begin() and row 0 can land in one frame (0x55 straight to 1):
+            # that is row 0's play too (#1557: the select's phase in the frame
+            # moves with its length).
+            first = start is None and prev_mr == 0x55 and mr == 1
+            if m[self.sym["_music_layers"]] & 0x08 and ((mr - prev_mr) & 0xFF == 1 or first):
                 if start is None:
                     start = frame
                 after = self.u16("_music_song_row")
@@ -170,6 +180,8 @@ def main() -> int:
     ap.add_argument("manifest", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--rom", type=Path, default=ROM)
+    ap.add_argument("--dump", action="store_true",
+                    help="also write <slug>.events.json: the console's lead/bass/drum onsets")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     failed = 0
@@ -182,9 +194,15 @@ def main() -> int:
                  "bass": [(t - g.t0, m) for t, m in ref["bass"]],
                  "drums": [(t - g.t0, c) for t, c in ref["drums"]],
                  "duration": ref["duration"] - g.t0}
+        if "lead_skyline" in ref:
+            ref_c["lead_skyline"] = [(t - g.t0, m) for t, m in ref["lead_skyline"]]
         grid0 = type(g)(bpm=g.bpm, t0=0.0, rows_per_beat=g.rows_per_beat,
                         beats_per_bar=g.beats_per_bar)
-        r = SongRender(a.rom).play(entry["track"] - 9, song.rows)
+        # A Colossus plays from its boss slot (track - 9). Any other track
+        # names its own render_track byte ("render": "0x47" is Hexa's,
+        # main.c's 0x40 | k), so it is gated through its real play path.
+        slot = int(entry["render"], 0) if "render" in entry else entry["track"] - 9
+        r = SongRender(a.rom).play(slot, song.rows)
         out = console_events(r["played"], song.rows, g.rows_per_bar)
         slug = entry["slug"]
         write_wave(a.out / f"{slug}.wav", r["pcm"])
@@ -193,6 +211,9 @@ def main() -> int:
         v = score.gate(slug, grid0, ref_c, out, take, take_t0=g.t0,
                        fold_ok=lambda m: not gbc.in_range("lead", m),
                        bass_fold_ok=lambda m: not gbc.in_range("bass", m))
+        if a.dump:
+            (a.out / f"{slug}.events.json").write_text(json.dumps(
+                {k: out[k] for k in ("lead", "bass", "drums", "bar_starts")}))
         score.write_csv(v, a.out / f"{slug}.bars.csv")
         score.write_heatmap(v, a.out / f"{slug}.heatmap.png")
         (a.out / f"{slug}.gate.json").write_text(json.dumps({
@@ -201,16 +222,18 @@ def main() -> int:
             "drum_class": round(v.drum_class, 4), "length_ratio": round(v.length_ratio, 4),
             "loudness_r": round(v.loudness_r, 4), "bass_reported": round(v.bass_agg, 4),
             "heard_r": round(v.heard_r, 4),
+            "lead_skyline_reported": None if v.lead_skyline is None else round(v.lead_skyline, 4),
             "silent_lane_bytes": out["silent"], "late_frame_onsets": out["late_frame"],
             "lead_merged": ref.get("lead_merged"),
             "chord_window": ref.get("chord_window"),
-            "bars": v.bar_count, "apex": v.apex, "sections": v.sections,
-            "console_novelty": [round(float(x), 3) for x in score.novelty(np.asarray(out["features"]))],
+            "bars": v.bar_count, "apex": v.apex,
+            "sections": [[b, round(c, 3)] for b, c in v.sections],
             "seconds": out["seconds"], "take_seconds": ref_c["duration"]}, indent=1))
         print(f"[song-gate] {slug}: {'PASS' if v.passed else 'FAIL'} lead {v.lead_agg:.3f} "
               f"drums F1 {v.drum_f1:.3f} class {v.drum_class:.3f} length {v.length_ratio:.3f} "
               f"bars {v.bar_count[0]}/{v.bar_count[1]} apex {v.apex[0]}-{v.apex[1] - 1} "
-              f"{v.apex[2]:.3f} loudness r {v.loudness_r:.3f} (heard {v.heard_r:.3f}) merged {ref.get('lead_merged')}",
+              f"{v.apex[2]:.3f} loudness r {v.loudness_r:.3f} (heard {v.heard_r:.3f}) "
+              f"skyline lead {'-' if v.lead_skyline is None else f'{v.lead_skyline:.3f}'} merged {ref.get('lead_merged')}",
               flush=True)
         for f in v.failures:
             print(f"  - {f}")

@@ -254,6 +254,10 @@ def main():
         clear_hostile_shots(pb)
         pb.tick()
     assert pb.memory[BOSS_ACT] == 1, f"no Act II at 75% (act {pb.memory[BOSS_ACT]})"
+    # Phase HP: the vault refreezes it at each new act (Normal only).
+    want = max_hp * 3 // 4 - 1 + const("WY_PHASE_HP")
+    assert pb.memory[boss + 14] == want, (
+        f"no refreeze at Act II: HP {pb.memory[boss + 14]}, want {want}")
     pb.memory[boss + 14] = max_hp // 2 - 1
     sunk = False
     for _ in range(120):
@@ -393,7 +397,7 @@ def main():
     assert pb.memory[boss + 23] == easy, "Easy max HP latch drifted"
     pb.stop(save=False)
     print(f"[frost-wyrm] PASS body, wall, armour, {hp0 - hp1} open-head damage, throat choke, "
-          f"acts II-IV (whiteout, eye hits, surfacing, cracked), wreck, Easy {easy} HP")
+          f"acts II-IV (refreeze, whiteout, eye hits, surfacing, cracked), wreck, Easy {easy} HP")
 
 
 if __name__ == "__main__":
