@@ -56,6 +56,23 @@ pub struct StageTheme {
     /// descent. Frost's early 130-HP teaching cap is intentionally not
     /// repeated after the first nine-stage campaign.
     pub endless_boss_hp_cap: u8,
+    /// HP of this silhouette's first post-win descent Colossus (#1523).
+    /// Descent Colossus d (0 = the first, `bosses_beaten` 9) spawns with
+    /// this plus procgen.c's DESCENT_HP_RAMP percent per descent Colossus
+    /// before it, never above `endless_boss_hp_cap`. Sized per silhouette
+    /// by measurement together with descent_hit_pct and descent_dealt_pct
+    /// (#1545): where the u8 HP allows, an average-tier win takes 2-3.5
+    /// min; the fastest-falling silhouettes take about one.
+    pub descent_boss_hp: u8,
+    /// Percent of each raw hit a descent Colossus of this silhouette costs
+    /// the hero (#1545), applied by fight_relief.c's fight_colossus_soak
+    /// with a carried remainder. 1..=100.
+    pub descent_hit_pct: u8,
+    /// Percent of each hero hit a descent Colossus of this silhouette loses
+    /// HP to (#1545), applied in combat_shot_hit.c with a carried remainder.
+    /// Lets the fast-falling silhouettes last minutes where their u8 HP
+    /// cannot. 1..=100.
+    pub descent_dealt_pct: u8,
     pub boss_dmg_bonus: u8,
     /// Mini-boss silhouette: 0 Sentinel / 1 Orc / 2 Skeleton /
     /// 3 Bomber / 4 Warlock. One
@@ -120,6 +137,16 @@ impl StageTheme {
         if self.boss_hp_cap < 50 || self.endless_boss_hp_cap < 50 {
             return Err(format!("stage {} boss HP cap must be at least base HP 50",
                 self.id));
+        }
+        if self.descent_boss_hp == 0 || self.descent_boss_hp > self.endless_boss_hp_cap {
+            return Err(format!("stage {} descent_boss_hp {} outside 1..={} (endless cap)",
+                self.id, self.descent_boss_hp, self.endless_boss_hp_cap));
+        }
+        for (name, pct) in [("descent_hit_pct", self.descent_hit_pct),
+                            ("descent_dealt_pct", self.descent_dealt_pct)] {
+            if pct == 0 || pct > 100 {
+                return Err(format!("stage {} {} {} outside 1..=100", self.id, name, pct));
+            }
         }
         if self.enemy_pool.is_empty() || self.enemy_pool.len() > MAX_POOL {
             return Err(format!("stage {} enemy_pool size {} out of range 1..={}",

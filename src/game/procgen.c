@@ -28,6 +28,7 @@
 #include "render/large_boss.h"
 #include "content.h"
 #include "game/boss_rush.h"
+#include "game/town_layout.h"
 #include "game/stat_curve.h"
 #include "game/enemy_curve.h"
 #include "game/golem_huge.h"
@@ -1066,67 +1067,9 @@ void procgen_generate_room_body(void) BANKED {
         room_reopen_dungeon_court_seams(seed);
     }
 
-    // Three-screen village: arrival square branches west to the elder/forge
-    // quarter and east to the market; only its north gate continues the run.
-    if (is_town) {
-        u8 x, y;
-        for (y = 0; y < ROOM_H; ++y)
-            for (x = 0; x < ROOM_W; ++x)
-                room_tilemap[y][x] = (y == 0 || y == ROOM_H - 1
-                    || x == 0 || x == ROOM_W - 1) ? BGT_FENCE : BGT_GRASS;
-        // Close the generic four exits, then expose only authored town edges.
-        if (run_state.world_return_screen == TOWN_ARRIVAL) {
-            room_tilemap[0][9] = room_tilemap[0][10] = BGT_DOOR;
-            room_tilemap[8][0] = room_tilemap[9][0] = BGT_DOOR;
-            room_tilemap[8][ROOM_W - 1] = room_tilemap[9][ROOM_W - 1] = BGT_DOOR;
-            // Fountain and processional road make arrival unmistakably civic.
-            for (y = 1; y < ROOM_H - 1; ++y)
-                room_tilemap[y][9] = room_tilemap[y][10] = BGT_PATH;
-            for (x = 1; x < ROOM_W - 1; ++x)
-                room_tilemap[8][x] = room_tilemap[9][x] = BGT_PATH;
-            room_tilemap[7][8] = room_tilemap[7][11] = BGT_CRYSTAL;
-            room_tilemap[10][8] = room_tilemap[10][11] = BGT_CRYSTAL;
-            // The square needs readable civic architecture, not only a
-            // grass-and-NPC clearing. These two small rooflines frame the
-            // fountain without blocking the north/market/forge routes; their
-            // doorstep paths make the arrival screen unmistakably a village.
-            for (x = 2; x <= 5; ++x) {
-                room_tilemap[3][x] = BGT_ROOF;
-                room_tilemap[4][x] = BGT_ROOF;
-            }
-            room_tilemap[5][3] = room_tilemap[5][4] = BGT_DOOR;
-            room_tilemap[6][3] = room_tilemap[6][4] = BGT_PATH;
-            for (x = 14; x <= 17; ++x) {
-                room_tilemap[12][x] = BGT_ROOF;
-                room_tilemap[13][x] = BGT_ROOF;
-            }
-            room_tilemap[14][15] = room_tilemap[14][16] = BGT_DOOR;
-            room_tilemap[11][15] = room_tilemap[11][16] = BGT_PATH;
-            room_tilemap[3][16] = BGT_TREE;
-            room_tilemap[13][3] = BGT_TREE;
-        } else if (run_state.world_return_screen == TOWN_MARKET) {
-            room_tilemap[8][0] = room_tilemap[9][0] = BGT_DOOR;
-            // Two roofed stall rows around an open shopping lane.
-            for (x = 3; x <= 16; ++x) {
-                if (x == 6 || x == 10 || x == 14) continue;
-                room_tilemap[4][x] = BGT_ROOF;
-                room_tilemap[12][x] = BGT_ROOF;
-            }
-            for (x = 1; x <= 10; ++x)
-                room_tilemap[8][x] = room_tilemap[9][x] = BGT_PATH;
-        } else {
-            room_tilemap[8][ROOM_W - 1] = room_tilemap[9][ROOM_W - 1] = BGT_DOOR;
-            // Forge and apothecary houses face a small shared courtyard.
-            for (x = 2; x <= 7; ++x) {
-                room_tilemap[3][x] = room_tilemap[4][x] = BGT_ROOF;
-                room_tilemap[11][x + 10] = room_tilemap[12][x + 10] = BGT_ROOF;
-            }
-            room_tilemap[5][4] = room_tilemap[5][5] = BGT_DOOR;
-            room_tilemap[10][14] = room_tilemap[10][15] = BGT_DOOR;
-            for (x = 9; x < ROOM_W - 1; ++x)
-                room_tilemap[8][x] = room_tilemap[9][x] = BGT_PATH;
-        }
-    }
+    // #1533: the village is a 3x3 grid of screens, painted from bank-52
+    // tables (town_layout.c); only the arrival's north gate leaves it.
+    if (is_town) town_paint_terrain();
 
     // Clear entities and place the player before spawn-avoidance checks.
     entity_init_room();
@@ -1313,7 +1256,10 @@ void procgen_generate_room_body(void) BANKED {
             && procgen_current_room_is_large), room_was_visited);
 
         if (is_town) {
-            if (run_state.world_return_screen == TOWN_ARRIVAL) {
+            if (RUN_TOWN_DUSKWILD()) {
+                // #1535: Duskwild is empty but for its hidden reward.
+                town_spawn_duskwild();
+            } else if (run_state.world_return_screen == TOWN_ARRIVAL) {
                 pickup_spawn_villager(FIX8(80), FIX8(64));
                 pickup_spawn_cartographer(FIX8(48), FIX8(64));
                 // A one-dungeon full chart is a tactical alternative to
@@ -1354,6 +1300,8 @@ void procgen_generate_room_body(void) BANKED {
                     spawn_shop_ware(144, 72, WARE_SURGE, 20);
                     paint_shop_price(16, 20);
                 }
+            } else if (run_state.world_return_screen != TOWN_QUARTER) {
+                town_spawn_folk();     // #1533: the new streets
             } else {
                 pickup_spawn_smith(FIX8(40), FIX8(48));
                 pickup_spawn_apothecary(FIX8(120), FIX8(96));
@@ -1526,8 +1474,8 @@ void procgen_generate_room_body(void) BANKED {
                         entities[idx].hp = (u8)((u16)entities[idx].hp
                             * pct / 100);
                     }
-                    if (rush_active)   // #757: Boss Rush HP share
-                        entities[idx].hp = rush_colossus_hp(stage, entities[idx].hp);
+                    // #757 Boss Rush share; #1523 post-win descent ramp.
+                    entities[idx].hp = colossus_spawn_hp(stage, entities[idx].hp);
                     entities[idx].damage = (u8)(entities[idx].damage
                         + stage_boss_dmg[pow]);
                     // After HP: Harkstone (#1445) and the Frost Wyrm

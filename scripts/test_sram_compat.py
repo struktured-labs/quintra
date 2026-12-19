@@ -15,7 +15,7 @@ NOI = ROM.with_suffix(".noi").read_text()
 SRAM_SIZE = 32 * 1024
 PLAYER_SIZE = 42       # accepted pre-Will player layout
 CURRENT_PLAYER_SIZE = 53   # + max-Will level and XP, + Solmar's byte (#1302)
-CURRENT_RUN_SIZE = 97
+CURRENT_RUN_SIZE = 98      # + village_dusk (#1535)
 SCREEN_ROOM = 5
 
 
