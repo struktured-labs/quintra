@@ -1657,6 +1657,82 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int) -> int | None:
     return 0
 
 
+BOG_SWELL, BOG_GASP = 1, 3          # bogheart.h BM_*
+
+
+# #1575: the Bogheart arena (28x17 tiles) in hero-centre space, and the
+# heart's half-width: a step off a spore mark must stay walkable.
+BOG_CX, BOG_CY = (16, 208), (20, 124)
+BOG_HALF_W = 48
+_BOG_STEPS = ((ACTION_DOWN, 0, 1), (ACTION_LEFT, -1, 0), (ACTION_RIGHT, 1, 0),
+              (ACTION_UP, 0, -1), (ACTION_DOWN | ACTION_LEFT, -1, 1),
+              (ACTION_DOWN | ACTION_RIGHT, 1, 1), (ACTION_UP | ACTION_LEFT, -1, -1),
+              (ACTION_UP | ACTION_RIGHT, 1, -1))
+
+
+def bog_spore_step(marks, cx: int, cy: int, vx: int, foot_y: int) -> int:
+    """The walkable way (eight, 14 px out) that ends farthest from every
+    spore mark: not into a wall, nor up into the bark (a mark at the
+    heart's foot or by a wall pinned the old four-way step in place)."""
+    best, best_d = ACTION_DOWN, -1
+    for act, ux, uy in _BOG_STEPS:
+        x, y = cx + 14 * ux, cy + 14 * uy
+        if not (BOG_CX[0] <= x <= BOG_CX[1] and BOG_CY[0] <= y <= BOG_CY[1]):
+            continue
+        if abs(x - vx) < BOG_HALF_W and y < foot_y + 12:
+            continue
+        d = min(max(abs(x - mx), abs(y - my)) for mx, my in marks)
+        if d > best_d:
+            best, best_d = act, d
+    return best
+
+
+def bog_action(b: dict, px: int, py: int, elapsed: int) -> int | None:
+    """#1575: Bogheart's bark is armour and each beat thumps the rows at its
+    foot, so the pilot waits below the ring and steps in under the valve
+    while it is open (the slack after a thump, or a gasp), backing out on
+    the swell. A ripe sap bladder is burst first (all burst: the gasp), from
+    just south of it. Spore marks are stepped off like the Wyrm's icicles."""
+    cx, cy = px + 8, py + 12
+    # Right under the valve (the bark stops a climb there), and clear of the
+    # thump's ring, the rows under the heart.
+    foot_y, safe_y = b["foot"], b["foot"] + 24
+    marks = b.get("spores", ())
+    if any(abs(cx - mx) < 12 and abs(cy - my) < 12 for mx, my in marks):
+        return bog_spore_step(marks, cx, cy, b["vx"], foot_y)
+    # The ring is a tile wider than the heart each side.
+    in_ring = py < safe_y - 4 and b["vx"] - 56 <= cx <= b["vx"] + 56
+    ripe = [(x, y) for x, y, st in b["bladders"] if st >= 3]
+    if b["mode"] == BOG_SWELL and not b["open"] and in_ring:
+        return ACTION_DOWN                    # the tell: out of the ring first
+    if ripe and b["mode"] != BOG_GASP:
+        bx, by = min(ripe, key=lambda r: abs(r[0] - px) + abs(r[1] - py))
+        gx, gy, fire = bx, by + 18, True
+        if abs(px - gx) > 10:
+            gy = max(gy, safe_y)          # cross below the ring, then climb
+    elif b["mode"] == BOG_SWELL and not b["open"]:
+        gx, gy, fire = b["vx"] - 8, safe_y, False
+    elif b["open"]:
+        gx, gy, fire = b["vx"] - 8, foot_y, True
+    else:
+        gx, gy, fire = b["vx"] - 8, safe_y, False
+        gx += -8 if elapsed % 64 < 32 else 8
+    if fire and abs(px - gx) <= 6 and abs(py - gy) <= 10 and elapsed % 2 == 0:
+        return ACTION_UP | ACTION_A
+    # Near the row already: line up first (the bark stops a climb short).
+    if abs(py - gy) <= 8 and abs(px - gx) > 2:
+        return ACTION_RIGHT if px < gx else ACTION_LEFT
+    if py < gy - 2:
+        return ACTION_DOWN
+    if py > gy + 2:
+        return ACTION_UP
+    if px < gx - 2:
+        return ACTION_RIGHT
+    if px > gx + 2:
+        return ACTION_LEFT
+    return 0
+
+
 def route_to_hostile(obs: dict, enemy: dict, max_range: int = 30,
                      min_reach: int = 0, lane_ok=None) -> int:
     """Walk around hard cover until the primary attack has a clear lane
@@ -1805,6 +1881,10 @@ def will_max_lane(obs: dict) -> int:
         return 0
     giant = next((g for g in obs["hostiles"] if g.get("giant")), None)
     if giant is None:
+        return 0
+    # #1575: Bogheart's bark turns a MAX and keeps the level banked, so the
+    # beat repeated every other frame and walked the hero into the thump.
+    if giant.get("bog_target") and not giant["bog_target"]["open"]:
         return 0
     lane = hostile_firing_action(obs, giant, FIRE_RANGES[obs["class_id"]])
     if not lane:
@@ -3174,6 +3254,10 @@ def _controller_action(obs: dict, elapsed: int) -> int:
                 return step
         elif enemy.get("wyrm_target"):
             action = wyrm_action(enemy["wyrm_target"], px, py, elapsed)
+            if action is not None:
+                return action
+        elif enemy.get("bog_target"):
+            action = bog_action(enemy["bog_target"], px, py, elapsed)
             if action is not None:
                 return action
         elif enemy.get("hydra_target"):

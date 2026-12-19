@@ -11,6 +11,7 @@
 #include "game/entity.h"
 #include "game/boss_phase.h"
 #include "game/golem_huge.h"
+#include "game/bogheart.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "render/hud.h"
@@ -136,6 +137,8 @@ void boss_motion_tick(entity_t *e) BANKED {
     // #1306: the huge Golem's core is a statue; its fists move from
     // boss_tick (enemy_ai.c), which runs them through signatures too.
     if (e->ai_data[2] == GOLEM_SKIN || e->ai_data[2] == HYDRA_SKIN) return;
+    // #1575: Bogheart is rooted; it beats (bogheart.c) and never walks.
+    if (e->ai_data[2] == BOG_SKIN && BOG_LIVE()) return;
     if (boss_phase_motion(e)) return;
 
     switch (e->ai_data[2]) {

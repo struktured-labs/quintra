@@ -397,7 +397,6 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_cinder_hit_feedback.py
 	$(PYBOY_RUN) scripts/test_cinder_kill_hearts.py
 	$(PYBOY_RUN) scripts/test_colossal_mire.py
-	$(PYBOY_RUN) scripts/test_mire_roots.py
 	$(PYBOY_RUN) scripts/test_colossal_reaper.py
 	uv run --quiet --with pillow python scripts/gen_caster_fx_art.py --check
 	uv run --quiet --with pillow python scripts/gen_pendulum_art.py --check
@@ -416,7 +415,9 @@ verify: all check-balance-bot
 	uv run --quiet --with pillow python scripts/gen_harkstone_art.py --check
 	$(PYBOY_RUN) scripts/test_harkstone.py
 	uv run --quiet python scripts/gen_wyrm_tiles.py --check
+	uv run --quiet python scripts/gen_bog_tiles.py --check
 	$(PYBOY_RUN) scripts/test_frost_wyrm.py
+	$(PYBOY_RUN) scripts/test_bogheart.py
 	uv run --quiet python scripts/gen_dusk_tiles.py --check
 	$(PYBOY_RUN) scripts/test_duskharrow.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py

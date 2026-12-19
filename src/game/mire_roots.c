@@ -11,6 +11,7 @@
 #include "content.h"
 #include "game/boss_phase.h"
 #include "game/mire_roots.h"
+#include "game/bogheart.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/spawn_reach.h"
@@ -100,6 +101,8 @@ static u8 body_covers(u8 tx, u8 ty) {
     i16 y0 = (i16)(anchor_y - 2);
     i16 px = (i16)tx << 3;
     i16 py = (i16)ty << 3;
+    // #1575: Bogheart's BG body is the whole 10x7 box, not the old OBJ's.
+    if (bog_covers(tx, ty)) return 1;
     return (px < x0 + 24 && px + 8 > x0 && py < y0 + 36 && py + 8 > y0) ? 1 : 0;
 }
 
@@ -134,6 +137,9 @@ static u8 build(entity_t *e, u8 variant, u8 prune) {
             ty = (i16)cy + dy;
             if (tx < 1 || ty < 1 || tx > 30 || ty > 30) break;
             if (!in_arena((u8)tx, (u8)ty)) break;
+            // #1575: Bogheart's core is inside its BG body; a root starts
+            // at the body's edge and never paints over the heart.
+            if (bog_covers((u8)tx, (u8)ty)) continue;
             if (cell_count >= 24) break;
             cell_tx[cell_count] = (u8)tx;
             cell_ty[cell_count] = (u8)ty;
