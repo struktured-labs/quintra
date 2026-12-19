@@ -14,8 +14,8 @@ link time; this plays each fight and proves the runtime half:
   * a guest writes only its own bytes: every other byte of the block is
     filled with a marker when the fight starts and must still hold it after
     the fight runs, through a Pack open and close (the arena redraw);
-  * a fight that owns nothing (the Frost Wyrm, stage 4) writes no byte of
-    the block at all;
+  * the Frost Wyrm (stage 4) writes only the FLOOR guest (boss_floor.c's
+    arena tile attacks, #1577), and only once it reaches the whiteout;
   * each owner actually reached its tables (its flag went live), so no arm
     passes on a fight that never started.
 
@@ -46,6 +46,7 @@ RANGES = {
     "MIRE": (OFF["BOV_MIRE_TX"], OFF["BOV_MIRE_STEP"] + 24),
     "CINDER": (OFF["BOV_CINDER_TX"], OFF["BOV_CINDER_PAINTED"] + 8),
     "HARK": (OFF["BOV_HARK_BRIGHT"], OFF["BOV_HARK_BRIGHT"] + 24),
+    "FLOOR": (OFF["BOV_FLOOR_TX"], OFF["BOV_FLOOR_PAINTED"] + 4),
     "SERPENT": (0, SIZE),
     None: (0, 0),
 }
@@ -54,6 +55,7 @@ FLAGS = {
     "CINDER": addr("_cinder_pack_active"),
     "MIRE": addr("_mire_root_active"),
     "HARK": addr("_hk_dark"),
+    "FLOOR": addr("_boss_floor_live"),
 }
 SCREEN = addr("_loop_current_screen")
 SCREEN_ROOM, SCREEN_INVENTORY = 5, 9
@@ -61,7 +63,7 @@ MARK = 0xA5
 FRAMES = 3600
 
 # stage index (0-based) → the owner of its arena; None owns nothing.
-FIGHTS = ((0, "HARK"), (1, "SERPENT"), (2, "CINDER"), (3, None), (4, "MIRE"))
+FIGHTS = ((0, "HARK"), (1, "SERPENT"), (2, "CINDER"), (3, "FLOOR"), (4, "MIRE"))
 
 
 def keep_alive(pb):
@@ -133,7 +135,7 @@ def fight(stage, owner):
             if step == 1:
                 pack_round_trip(pb, seen, owner)
         hit = [i for i in foreign if m[BLOCK + i] != MARK]
-        name = {None: "the Frost Wyrm (no owner)"}.get(owner, owner)
+        name = {None: "a fight with no owner", "FLOOR": "FLOOR (the Frost Wyrm)"}.get(owner, owner)
         if owner != "SERPENT":
             assert not hit, (
                 f"stage {stage + 1}: {name} wrote boss_overlay bytes outside its range: "
@@ -150,8 +152,8 @@ def fight(stage, owner):
 def main():
     for stage, owner in FIGHTS:
         fight(stage, owner)
-    print("[boss-overlay] PASS one owner live at a time; Harkstone, the Kiln and the Mire "
-          "write only their own ranges and the Frost Wyrm none, through a Pack round trip")
+    print("[boss-overlay] PASS one owner live at a time; Harkstone, the Kiln, the Mire and "
+          "the Frost Wyrm's floor write only their own ranges, through a Pack round trip")
     return 0
 
 
