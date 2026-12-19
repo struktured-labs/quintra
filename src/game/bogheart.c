@@ -557,11 +557,14 @@ void bog_spawn(entity_t *core) BANKED {
     // The generic Miasma Bloom and its quarter-health repeat are spent: the
     // heart's acts are its crises (colossus_signature.c, bits 7 and 5).
     core->ai_data[3] |= 0xA0;
-    if (!rush_active) {
+    // The campaign heart is BOG_HP (Easy keeps BOG_EASY_HP_PCT of it). Boss
+    // Rush and the post-win descent (bosses_beaten >= 9, #1523) keep the HP
+    // colossus_spawn_hp gave it.
+    if (!rush_active && run_state.bosses_beaten < BOG_DESCENT_STAGE) {
         core->hp = BOG_HP;
         if (core->ai_data[6]) core->ai_data[6] = core->hp;
     }
-    if (RUN_IS_EASY() && !rush_active) {
+    if (RUN_IS_EASY() && !rush_active && run_state.bosses_beaten < BOG_DESCENT_STAGE) {
         core->hp = (u8)((u16)core->hp * BOG_EASY_HP_PCT / 100u);
         if (core->ai_data[6]) core->ai_data[6] = core->hp;
     }

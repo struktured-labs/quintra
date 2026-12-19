@@ -37,6 +37,7 @@
 #define BOG_ACT_HEAL 32          // the most the drains give back in one act
 #define BOG_BURST_DMG 3      /* a burst splits the bark (#1575 balance) */
 #define BOG_EASY_HP_PCT 30u
+#define BOG_DESCENT_STAGE 9u    // boss_rush.c DESCENT_STAGE: the post-win descent
 
 // bog_shot's answers, as wyrm_shot's: 0 a miss, 1 a hit on the open core,
 // BOG_SHOT_ARMOUR the bark (or a bladder) caught it.

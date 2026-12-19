@@ -37,6 +37,9 @@ RUSH_STATE, RUSH_LIVE = addr("_rush_state"), 1
 CONVERGENCE = 0x01                     # PROJ_FLAG_CONVERGENCE (ai_data[3])
 SHOT_DAMAGE = 3                        # under every giant's per-hit cap
 WYRM_SKIN = 3                          # frost_wyrm.h: the BG-tile Colossus
+BOG_SKIN = 4                           # bogheart.h: the stage-5 heart (#1575)
+BOG_MODE, BOG_OPEN, BOG_T = addr("_bog_mode"), addr("_bog_open"), addr("_bog_t")
+BM_SLACK = 2                           # bogheart.h: the valve hangs open
 
 
 def plant_shot(mem, x, y):
@@ -67,7 +70,11 @@ offset = [OFFSETS[0]]
 
 
 def hold_wyrm_open(pb, boss):
-    """The Frost Wyrm takes hits only on its open head (#1505): hold it there."""
+    """The Frost Wyrm takes hits only on its open head (#1505), and Bogheart
+    only on its open valve (#1575): hold them there."""
+    if pb.memory[boss + 19] == BOG_SKIN:
+        pb.memory[BOG_MODE], pb.memory[BOG_T], pb.memory[BOG_OPEN] = BM_SLACK, 2, 60
+        return
     if pb.memory[boss + 19] != WYRM_SKIN:
         return
     freeze(pb, WM["WM_STUCK"])
