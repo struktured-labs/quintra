@@ -347,6 +347,16 @@ WY_EYE_Y = tonumber(os.getenv("QUINTRA_WY_EYE_Y_ADDR") or "") or 0
 WY_IC_X = tonumber(os.getenv("QUINTRA_WY_IC_X_ADDR") or "") or 0
 WY_IC_Y = tonumber(os.getenv("QUINTRA_WY_IC_Y_ADDR") or "") or 0
 WY_IC_T = tonumber(os.getenv("QUINTRA_WY_IC_T_ADDR") or "") or 0
+-- #1575: Bogheart's state (bogheart.h), 0 when the build lacks it.
+BOG_MODE = tonumber(os.getenv("QUINTRA_BOG_MODE_ADDR") or "") or 0
+BOG_OPEN = tonumber(os.getenv("QUINTRA_BOG_OPEN_ADDR") or "") or 0
+BOG_DEAD = tonumber(os.getenv("QUINTRA_BOG_DEAD_ADDR") or "") or 0
+BOG_BL = tonumber(os.getenv("QUINTRA_BOG_BL_ADDR") or "") or 0
+BOG_BL_X = tonumber(os.getenv("QUINTRA_BOG_BL_X_ADDR") or "") or 0
+BOG_BL_Y = tonumber(os.getenv("QUINTRA_BOG_BL_Y_ADDR") or "") or 0
+BOG_SP_X = tonumber(os.getenv("QUINTRA_BOG_SP_X_ADDR") or "") or 0
+BOG_SP_Y = tonumber(os.getenv("QUINTRA_BOG_SP_Y_ADDR") or "") or 0
+BOG_SP_T = tonumber(os.getenv("QUINTRA_BOG_SP_T_ADDR") or "") or 0
 KILN_ON = tonumber(os.getenv("QUINTRA_KILN_ON_ADDR") or "") or 0
 KILN_DOOR = tonumber(os.getenv("QUINTRA_KILN_DOOR_ADDR") or "") or 0
 KILN_MODE = tonumber(os.getenv("QUINTRA_KILN_MODE_ADDR") or "") or 0
@@ -5633,10 +5643,107 @@ function target_wyrm_live()
     return emu:read8(WY_DEAD) == 0
 end
 
+-- #1575: Bogheart (stage 5, pattern 4). Its bark is armour and each beat
+-- thumps the rows at its foot, so the pilot waits below the ring and steps
+-- in under the valve while it is open (the slack, or a gasp), leaving the
+-- ring on the swell. A ripe sap bladder is burst first, crossing below the
+-- ring and climbing once lined up; spore marks are stepped off. Mirrors
+-- run_pyboy_checkpoints.bog_action. nil when the heart is not live.
+function bog_on_mark(cx, cy)
+    for k = 0, 2 do
+        if emu:read8(BOG_SP_T + k) ~= 0
+            and math.abs(cx - emu:read8(BOG_SP_X + k)) < 12
+            and math.abs(cy - emu:read8(BOG_SP_Y + k)) < 12 then
+            return true
+        end
+    end
+    return false
+end
+
+-- #1575: the walkable way (eight, 14 px out) that ends farthest from every
+-- spore mark: not into a wall (centre x 16..208, y 20..124), nor up into
+-- the bark (run_pyboy_checkpoints.bog_spore_step).
+-- In its own block: the main chunk is at Lua 5.4's 200-local limit.
+do
+local BOG_STEPS = {
+    {KEY_DOWN, 0, 1}, {KEY_LEFT, -1, 0}, {KEY_RIGHT, 1, 0}, {KEY_UP, 0, -1},
+    {KEY_DOWN + KEY_LEFT, -1, 1}, {KEY_DOWN + KEY_RIGHT, 1, 1},
+    {KEY_UP + KEY_LEFT, -1, -1}, {KEY_UP + KEY_RIGHT, 1, -1}}
+function bog_spore_step(cx, cy, vx, foot_y)
+    local best, best_d = KEY_DOWN, -1
+    for _, s in ipairs(BOG_STEPS) do
+        local x, y = cx + 14 * s[2], cy + 14 * s[3]
+        if x >= 16 and x <= 208 and y >= 20 and y <= 124
+                and not (math.abs(x - vx) < 48 and y < foot_y + 12) then
+            local d = 9999
+            for k = 0, 2 do
+                if emu:read8(BOG_SP_T + k) ~= 0 then
+                    local e = math.max(math.abs(x - emu:read8(BOG_SP_X + k)),
+                                       math.abs(y - emu:read8(BOG_SP_Y + k)))
+                    if e < d then d = e end
+                end
+            end
+            if d > best_d then best, best_d = s[1], d end
+        end
+    end
+    return best
+end
+end
+
+function bog_combat_keys(target, px, py, frame)
+    if BOG_MODE == 0 or emu:read8(BOG_DEAD) ~= 0 then return nil end
+    local cx, cy = px + 8, py + 12
+    if bog_on_mark(cx, cy) then
+        return bog_spore_step(cx, cy, target.x + 4, target.y + 13)
+    end
+    local m, open = emu:read8(BOG_MODE), emu:read8(BOG_OPEN) ~= 0
+    local vx = target.x + 4
+    local foot_y = target.y + 13
+    local safe_y = foot_y + 24
+    local in_ring = py < safe_y - 4 and cx >= vx - 56 and cx <= vx + 56
+    if m == 1 and not open and in_ring then return KEY_DOWN end
+    local gx, gy, fire
+    local best, best_d = nil, 9999
+    if m ~= 3 then
+        for k = 0, 3 do
+            if emu:read8(BOG_BL + k) >= 3 then
+                local bx, by = emu:read8(BOG_BL_X + k) * 8, emu:read8(BOG_BL_Y + k) * 8
+                local d = math.abs(bx - px) + math.abs(by - py)
+                if d < best_d then best, best_d = {bx, by}, d end
+            end
+        end
+    end
+    if best then
+        gx, gy, fire = best[1], best[2] + 18, true
+        if math.abs(px - gx) > 10 and gy < safe_y then gy = safe_y end
+    elseif open then
+        gx, gy, fire = vx - 8, foot_y, true
+    else
+        gx, gy, fire = vx - 8, safe_y, false
+        if m ~= 1 then gx = gx + ((math.floor(frame / 32) % 2 == 0) and -8 or 8) end
+    end
+    if fire and math.abs(px - gx) <= 6 and math.abs(py - gy) <= 10 and frame % 2 == 0 then
+        return KEY_A + KEY_UP
+    end
+    if math.abs(py - gy) <= 8 and math.abs(px - gx) > 2 then
+        local k = (px < gx) and KEY_RIGHT or KEY_LEFT
+        if can_step(px, py, k) then return k end
+    end
+    if py < gy - 2 and can_step(px, py, KEY_DOWN) then return KEY_DOWN end
+    if py > gy + 2 and can_step(px, py, KEY_UP) then return KEY_UP end
+    if px < gx - 2 and can_step(px, py, KEY_RIGHT) then return KEY_RIGHT end
+    if px > gx + 2 and can_step(px, py, KEY_LEFT) then return KEY_LEFT end
+    return 0
+end
+
 function quintra_giant_combat_keys(target, dx, dy, aim, held_style, frame, px, py)
     if target.pattern == 3 then
         local w = wyrm_combat_keys(px, py, frame)
         if w then return w end
+    end
+    if target.pattern == 4 then
+        local b = bog_combat_keys(target, px, py, frame)
+        if b then return b end
     end
     local adx, ady = math.abs(dx), math.abs(dy)
     local reach = (adx > ady) and adx or ady
