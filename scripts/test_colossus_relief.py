@@ -7,7 +7,7 @@ Two nine-slot tables trim the Normal Colossus fights:
     the remainder carried in colossus_soak_carry.
 
 test_boss_identity.py pins the HP of stages 1-3 and Frost (stage 4). This
-pins Mire Heart (stage 5, 255 -> 114) and the Reaper (stage 6, 255 -> 102),
+pins Mire Heart (stage 5, 255 -> 114) and Duskharrow (stage 6, 255; #1582),
 and the hit share of stages 1-6: 17 (#1445 Harkstone; was 50), 27 (#951; was 50),
 50 (#1480, the Kiln King; was 25 for Cinder Rex, #661) and 15 (#1505 Frost
 Wyrm; was 60), 40
@@ -56,7 +56,9 @@ SHOT_DAMAGE = 8
 # and the measurement dies on GAMEOVER. A smaller shot still reads the
 # share exactly through the carry.
 STAGE_SHOT_DAMAGE = {6: 4}
-HP_PCT = {4: 114, 5: 102, 6: 230, 8: 55}       # stage index -> Normal HP (#1369: 7, 9)
+# #1582: Duskharrow (stage 6) is 255 on Normal (DK_HP, duskharrow.h), the
+# u8 cap, with 80 phase HP an act on top; it was 102.
+HP_PCT = {4: 114, 5: 255, 6: 230, 8: 55}       # stage index -> Normal HP (#1369: 7, 9)
 MIRE_PCT = 80                                      # #1049, Normal Picsean
 CLASS_PCT = {0: (17, 22, 9, 17, 12),             # #1095: Corvin 80% of 12; #1445 Sauran 130%
              1: (27, 27, 13, 16, 20),            # stage index -> per class_id

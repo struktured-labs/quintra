@@ -96,6 +96,11 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   #1301): set by boss_arena_begin in a boss room and
 //                   cleared on every boss-room entry; a Riftwild room (the
 //                   fit maps' only user) is never a boss room
+//   bytes 614..640  the boss Doom Strike's state (boss_doom.h, #1577): live
+//                   only in a boss room, where none of the other 608..641
+//                   borrowers (Kennel, Tone Path, sentries, magma) runs and
+//                   the flood never queues past byte 607; each Colossus fight
+//                   that uses it calls boss_doom_reset when it spawns
 //   bytes 646..666  the huge Golem's / Hydra's parts, statue flag and box,
 //                   clock and tile-load flag
 //                   (golem_huge.h, hydra_huge.h, #1306): written when the
@@ -183,6 +188,7 @@ extern u16 reach_queue[];
 #define SCRATCH_FIT_MAPS    ((u8 *)reach_queue + 364)
 #define SCRATCH_CUT_LIST    ((u8 *)reach_queue + 364)
 #define SCRATCH_KITE        ((u8 *)reach_queue + 608)
+#define SCRATCH_DOOM        ((u8 *)reach_queue + 614)
 #define SCRATCH_GOLEM       ((u8 *)reach_queue + 646)
 #define SCRATCH_VIGNETTE    ((u8 *)reach_queue + 364)
 #define SCRATCH_WRECK_ROWS  ((u8 *)reach_queue)

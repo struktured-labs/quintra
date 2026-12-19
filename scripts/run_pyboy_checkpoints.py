@@ -8,6 +8,7 @@ import heapq
 import json
 import os
 import re
+from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
 
@@ -81,6 +82,9 @@ SHOT_LANE_TILES = WALKABLE - HAZARD_FLOOR
 # cells are no floor (a 64x48 contact hazard to route round), but shots fly
 # over them: kiln_lane_clear decides which brick stops a shot.
 KILN_BODY_AS = 126
+# #1595: a standing huge boss's statue (GOLEM_STATUE_BOX), for the cart-only
+# grid: BGT_WALL stops the feet probes and, like the statue, no body probe.
+STATUE_WALL_AS = 2
 SHOT_LANE_TILES = SHOT_LANE_TILES | {KILN_BODY_AS}
 
 
@@ -97,12 +101,20 @@ def move_walkable(obs: dict, gates: set[int]) -> set[int]:
     return walkable
 
 
-def observation_grid(obs: dict) -> tuple[list[int], int, int]:
+def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, int]:
     """Return the complete public collision field carried by an observation.
 
     #1227: a Stage 6 fading-floor panel showing its gold warning plate reads
     as HAZARD_FLOOR here (fading_plate_cells), so routes, stances and kiting
-    go round it like spikes."""
+    go round it like spikes.
+
+    The fading plates, the Hydra coil, Hexa's limbs and the Kiln King's body
+    are the pilot's own keep-out cells, painted over floor the cart walks.
+    overlays=False leaves them out: the cart's collision alone, which is what
+    qa_sweep's in_wall test must judge (#1595). The cart's collision includes
+    a standing huge boss's statue box (statue_box), drawn to VRAM only, so
+    that is painted as wall instead: it stops the feet probes as
+    GOLEM_STATUE_BOX does, and no body probe."""
     world = obs.get("world_tiles", [])
     width = max(ROOM_W, obs.get("world_width", ROOM_W * 8) // 8)
     height = max(ROOM_H, obs.get("world_height", ROOM_H * 8) // 8)
@@ -111,6 +123,14 @@ def observation_grid(obs: dict) -> tuple[list[int], int, int]:
     else:
         # Compatibility with older recorded observations and compact unit fixtures.
         tiles, width, height = [tile & 0x7F for tile in obs["tiles"]], ROOM_W, ROOM_H
+    if not overlays:
+        box = obs.get("statue_box")
+        if box:
+            bx, by, bw, bh = box
+            for cy in range(by, min(by + bh, height)):
+                for cx in range(bx, min(bx + bw, width)):
+                    tiles[cy * width + cx] = STATUE_WALL_AS
+        return tiles, width, height
     for cx, cy in fading_plate_cells(obs, tiles, width, height):
         tiles[cy * width + cx] = FADING_PLATE_AS
     for cx, cy in hydra_coil_cells(obs, width, height):
@@ -490,9 +510,10 @@ def shot_inside_border(centre_x: int, centre_y: int,
     return 8 <= x <= room_w * 8 - 8 and 8 <= y <= room_h * 8 - 8
 
 
-def pose_open(obs: dict, px: int, py: int) -> bool:
-    """Match the trainer's champion-sized wall probes for a candidate pose."""
-    tiles, room_w, room_h = observation_grid(obs)
+def pose_open(obs: dict, px: int, py: int, overlays: bool = True) -> bool:
+    """Match the trainer's champion-sized wall probes for a candidate pose.
+    overlays=False judges the cart's collision alone (observation_grid)."""
+    tiles, room_w, room_h = observation_grid(obs, overlays)
     feet = ((px + 2, py + 8), (px + 13, py + 8),
             (px + 2, py + 15), (px + 13, py + 15))
     if any(not (0 <= x < room_w * 8 and 0 <= y < room_h * 8)
@@ -863,6 +884,10 @@ def pick_target(obs: dict, elapsed: int = 0) -> dict:
     # stall with the last brood asleep off view, bot Wolfkin seed 1).
     pool = ([h for h in pool if not h.get("hexa_idle")]
             or [h for h in obs["hostiles"] if not h.get("hexa_idle")] or pool)
+    if dusk_linked(obs):
+        # #1582: shots on the linked reaper come back; its wisps are the
+        # target while the link holds.
+        pool = [h for h in pool if not h.get("giant")] or pool
     best = min(pool, key=lambda h: target_cost(obs, h))
     held = next((h for h in pool
                  if _target_key(obs, h) == _held_target["key"]), None)
@@ -1204,6 +1229,55 @@ def route_world(obs: dict) -> int | None:
     return grid_step_action(obs, start, found[0] - start[0], found[1] - start[1])
 
 
+# #1597: a village is a 3x3 grid of streets on one room counter, left only
+# by the arrival square's north gate (town_layout.c). route_to_exit's door
+# choice is per room, so in a village it picked a street door by the clock
+# and walked village 2's road end to end, up to five times, before the gate
+# came up. In a village the pilot takes the next door on the shortest street
+# path to the arrival square, then the gate. The links come from the cart's
+# own table, both villages.
+TOWN_GATE, TOWN_NO_LINK = 0xFE, 0xFF
+
+
+@lru_cache(maxsize=1)
+def town_links() -> tuple:
+    """town_layout.c's links[2][9][4]: each street's neighbour N, E, S, W."""
+    text = (Path(__file__).resolve().parent.parent
+            / "src/game/town_layout.c").read_text()
+    body = text[text.index("links[2][TOWN_SCREENS][4]"):]
+    body = body[:body.index("};")]
+    rows = re.findall(r"\{\s*([GX\d]+)\s*,\s*([GX\d]+)\s*,\s*([GX\d]+)\s*,\s*([GX\d]+)\s*\}",
+                      body)
+    value = {"G": TOWN_GATE, "X": TOWN_NO_LINK}
+    cells = [tuple(value.get(v, None) if v in value else int(v) for v in row) for row in rows]
+    assert len(cells) == 18, f"town_layout.c links: {len(cells)} rows, want 18"
+    return (tuple(cells[:9]), tuple(cells[9:]))
+
+
+def town_exit_dir(room: int, screen: int) -> int | None:
+    """The door (0 N .. 3 W) on the shortest street path to the gate, or None."""
+    links = town_links()[1 if room > 63 else 0]     # town_layout.c village()
+    if not 0 <= screen < len(links):
+        return None
+    dist = {0: 0}
+    frontier = [0]
+    while frontier:
+        nxt = []
+        for s in frontier:
+            for t in range(len(links)):
+                if t not in dist and s in links[t]:
+                    dist[t] = dist[s] + 1
+                    nxt.append(t)
+        frontier = nxt
+    if screen == 0:
+        return links[0].index(TOWN_GATE)
+    if screen not in dist:
+        return None
+    best = [d for d, t in enumerate(links[screen])
+            if t < len(links) and dist.get(t, 99) == dist[screen] - 1]
+    return best[0] if best else None
+
+
 def route_to_exit(obs: dict, elapsed: int) -> int:
     """Path a champion-sized footprint to a non-return boundary door."""
     if obs.get("world_mode"):
@@ -1231,8 +1305,14 @@ def route_to_exit(obs: dict, elapsed: int) -> int:
     # old ordering.
     _, reachable = _bfs(tiles, room_w, room_h, start, set())
     room = obs.get("room")
+    town = obs.get("town_screen")
+    if town is not None:
+        room = (room, town)         # one key per village street (#1597)
     doors = [direction for direction in range(4) if edge_goals[direction]]
     doors = [d for d in doors if (room, d) not in _blocked_doors] or doors
+    way = town_exit_dir(obs.get("room"), town) if town is not None else None
+    if way in doors and any(g in reachable for g in edge_goals[way]):
+        doors = [way]
     candidates = ([d for d in doors if d != back
                    and any(g in reachable for g in edge_goals[d])]
                   or [d for d in doors
@@ -2163,6 +2243,60 @@ def rune_guard(obs: dict, action: int) -> int:
 PIT_LOOKAHEAD = 4
 
 
+DUSK_SKIN = 5             # ai_data[2] of Duskharrow (src/game/duskharrow.h)
+
+
+def dusk_linked(obs: dict) -> bool:
+    """#1582: Duskharrow's Soul Link holds (the HUD shows the link icon)."""
+    dusk = obs.get("dusk")
+    return bool(dusk and dusk.get("link")) and any(
+        h.get("giant") and h.get("pattern") == DUSK_SKIN for h in obs["hostiles"])
+
+
+def link_guard(obs: dict, action: int) -> int:
+    """#1582: no attack while the Soul Link holds and only the reaper is left
+    to hit: a player who sees the link holds fire and keeps moving. With a
+    wisp alive the pilot targets it (pick_target) and fires on. B is kept:
+    held, it is the ward, and the barriers dodge with it."""
+    if not dusk_linked(obs) or any(not h.get("giant") for h in obs["hostiles"]):
+        return action
+    return action & ~ACTION_A
+
+
+def harvest_guard(obs: dict, action: int) -> int:
+    """#1582: in Duskharrow's Harvest omen, walk the feet onto the lantern
+    path (the Doom Strike's safe rectangles) and hold there.
+
+    A player reads the darkened room, the lit lanterns and the DOOM on the
+    HUD, and walks to the nearest light. The pilot does that and no more: it
+    does not fire (the Soul Link holds through the omen, so shots on the
+    reaper come back), and it does not try the link reversal (taking two
+    hits on purpose), which is left to skilled players."""
+    dusk = obs.get("dusk")
+    if not dusk or dusk.get("mode") != 2 or not dusk.get("rects"):
+        return action
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    best = None
+    for tx, ty, w, h in dusk["rects"]:
+        # The nearest point of the rectangle, a few px inside its edge.
+        gx = min(max(fx, tx * 8 + 4), (tx + w) * 8 - 4)
+        gy = min(max(fy, ty * 8 + 4), (ty + h) * 8 - 4)
+        d = abs(gx - fx) + abs(gy - fy)
+        if best is None or d < best[0]:
+            best = (d, gx, gy)
+    _, gx, gy = best
+    pad = 0
+    if gx > fx + 1:
+        pad |= ACTION_RIGHT
+    elif gx < fx - 1:
+        pad |= ACTION_LEFT
+    if gy > fy + 1:
+        pad |= ACTION_DOWN
+    elif gy < fy - 1:
+        pad |= ACTION_UP
+    return pad
+
+
 def pit_guard(obs: dict, action: int) -> int:
     """#1152: never walk the feet centre onto a trap pit.
 
@@ -2362,6 +2496,8 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = collapse_guard(obs, routed, action)
     action = rune_guard(obs, action)
     action = pit_guard(obs, action)
+    action = harvest_guard(obs, action)
+    action = link_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the
@@ -2689,6 +2825,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # observe() chose; observation_grid walls the coil off.
             tx, ty = enemy["hydra_target"]
             enemy = {**enemy, "x": tx, "y": ty}
+        elif enemy.get("giant") and enemy.get("pattern") == DUSK_SKIN:
+            # #1582: Duskharrow's contact box is 36x24 about (x + 16, y + 16)
+            # (large_boss_contact), but spacing below is measured from the
+            # body's top-left. From the east or south flank a hero 16 px
+            # "out" stood inside the robe: half of all hits were the body.
+            # Measure from the robe's centre, as a player reads it.
+            enemy = {**enemy, "x": enemy["x"] + 8, "y": enemy["y"] + 8}
         dx, dy = enemy["x"] - px, enemy["y"] - py
         reach = max(abs(dx), abs(dy))
         # These are controller safety lanes, not ROM buffs. They mirror the

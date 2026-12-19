@@ -5,8 +5,9 @@ trap_pivot_place used to try 128 strided sites out of a 22x22 grid and miss
 most rooms' few valid sites: on seeds 0xCAFE1234/0x1378BEEF/0x0BADF00D,
 stages 4-8, cells 2-17, it placed 2 pivots in 240 rooms. It now sweeps the
 whole room once. For each fixture room this hooks trap_pivot_place's entry,
-evaluates the placement rule in Python on the state it is called with (a copy
-of pivot_site_ok plus the 8x8 floor box the sweep proves), and checks:
+evaluates the placement rule in Python on the state it is called with
+(pivot_rule.rule_sites: a copy of pivot_site_ok plus the floor box the sweep
+proves, 6x8 or 8x6 since #1421), and checks:
 
   every placing fixture  called with a free wall slot, at least one site
                          passes the rule, and the section lands on one of
@@ -22,7 +23,14 @@ of pivot_site_ok plus the 8x8 floor box the sweep proves), and checks:
                          (profile_calls.Profiler): the sweep keeps a room
                          with no site under NO_SITE_FRAMES (the 128 tries
                          took up to 10 VBL ticks), a placing room under
-                         PLACE_FRAMES. Since #1420 the sentries, and a
+                         PLACE_FRAMES. #1421's boxes send far more sites to
+                         pivot_site_ok, so nearly every rolled room now pays
+                         for the door list and the body tests: over the
+                         census (24 seeds, 150 rolls), a median 8.7 frames
+                         and at most 11.8, where the 8x8 rule's rooms took a
+                         median 3.5 and at most 8.2 (most of them failed in
+                         the sweep: on 4 seeds it placed 10 pivots in 34
+                         rolls where #1421 places 27). Both budgets are 12. Since #1420 the sentries, and a
                          top-up when the pivot finds no site, run after the
                          pivot, so a span to the next call would count them.
                          The retry itself costs a room build at most +3.5
@@ -42,8 +50,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pyboy import PyBoy  # noqa: E402
 
 from test_stage_archetypes import ROM, generated_room  # noqa: E402
-from test_stage_events import PL, addr, world_tile  # noqa: E402
+from test_stage_events import addr  # noqa: E402
 from profile_calls import CYCLES_PER_FRAME, Profiler  # noqa: E402
+from pivot_rule import TS, rule_sites  # noqa: E402
 
 PLACING = [
     (0x1378BEEF, 8, 4),   # test_trap_pivot's fixtures: the old search found these
@@ -52,65 +61,18 @@ PLACING = [
     (0xCAFE1234, 8, 8),
     (0x1378BEEF, 4, 5),   # #1420: three spikes and a press filled the slots
 ]
-RETRY = (0x1378BEEF, 4, 17)        # #1420: the held slot, no site, a press takes it back
-NO_SITE = (0x0BADF00D, 4, 7)       # a free slot, no site: the sweep runs in full
-NO_SITE_FRAMES = 6.0
-PLACE_FRAMES = 10.0
+# #1421 gave the old retry and no-site rooms sites; these are from a natural-
+# roll census of 24 seeds, stages 4-8, cells 2-17 (150 pivot rolls).
+RETRY = (0x11111111, 6, 12)        # #1420: the held slot, no site, a press takes it back
+NO_SITE = (0x0BADF00D, 7, 7)       # a free slot, no site: the sweep runs in full
+NO_SITE_FRAMES = 12.0
+PLACE_FRAMES = 12.0
 
 NOI = {line.split()[1]: int(line.split()[2], 16)
        for line in open(str(ROM)[:-4] + ".noi") if line.startswith("DEF ")}
 PLACE = NOI["_trap_pivot_place"]
-TS = addr("_reach_queue") + 642          # trap_state_t (trap_hazards.h)
 LIVE = addr("_trap_pivot_live")
-LARGE = addr("_procgen_current_room_is_large")
-EN = addr("_entities")
-FLOOR = {1, 19, 20}                       # BGT_FLOOR, BGT_FLOOR2, BGT_FLOOR3
-DOOR, PILLAR = 3, 21
 TRAP_WALL_MAX = 4
-
-
-def rule_sites(pb) -> list[tuple[int, int]]:
-    """Every (x, y) pivot_site_ok and the sweep's floor box accept."""
-    m = pb.memory
-    w, h = m[TS + 22], m[TS + 23]
-    large = m[LARGE]
-    t = [[world_tile(pb, x, y) & 0x7F for x in range(w)] for y in range(h)]
-    walls = [(m[TS + 6 + i], m[TS + 10 + i]) for i in range(m[TS + 5])]
-    hx = ((m[PL + 9] | m[PL + 10] << 8) + 8) >> 3
-    hy = ((m[PL + 11] | m[PL + 12] << 8) + 12) >> 3
-    doors = [(x, y) for y in range(h) for x in range(w)
-             if t[y][x] == DOOR or (t[y][x] == PILLAR
-                                    and (x in (0, w - 1) or y in (0, h - 1)))]
-    bodies = []
-    for i in range(32):
-        p = EN + i * 28
-        if m[p + 1] & 1 and m[p] not in (1, 4):   # not ENT_PROJECTILE / ENT_FX
-            bodies.append((m[p + 3] | m[p + 4] << 8, m[p + 7] | m[p + 8] << 8))
-
-    def law(x, y):
-        return large and ((3 <= y <= 7 and x >= 19) or (24 <= x <= 28 and y >= 22))
-
-    def ok(x, y):
-        if x < 3 or y < 3 or x + 6 >= w - 1 or y + 6 >= h - 1:
-            return False
-        if abs(hx - (x + 2)) + abs(hy - (y + 2)) < 10:
-            return False
-        for wx, wy in walls:
-            if abs(wx - x) + abs(wy - y) < 9:
-                return False
-            if wx + 4 >= x and wx <= x + 7 and wy + 4 >= y and wy <= y + 7:
-                return False
-        if any(t[j][i] not in FLOOR or law(i, j)
-               for j in range(y - 2, y + 6) for i in range(x - 2, x + 6)):
-            return False
-        left, top = (x - 2) * 8, (y - 2) * 8
-        right, bottom = (x + 5) * 8 + 8, (y + 5) * 8 + 8
-        if any(ex + 16 > left and ex < right and ey + 16 > top and ey < bottom
-               for ex, ey in bodies):
-            return False
-        return not any(x - 5 <= dx <= x + 8 and y - 5 <= dy <= y + 8 for dx, dy in doors)
-
-    return [(x, y) for y in range(h) for x in range(w) if ok(x, y)]
 
 
 calls: list[dict] = []
