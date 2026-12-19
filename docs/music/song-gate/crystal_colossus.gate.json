@@ -1,0 +1,64 @@
+{
+ "slug": "crystal_colossus",
+ "passed": true,
+ "failures": [],
+ "lead": 1.0,
+ "drum_f1": 0.999,
+ "drum_class": 1.0,
+ "length_ratio": 1.0037,
+ "loudness_r": 0.8073,
+ "bass_reported": 1.0,
+ "heard_r": 0.9667,
+ "lead_skyline_reported": 0.5962,
+ "silent_lane_bytes": {
+  "lead": 0,
+  "drum": 0
+ },
+ "late_frame_onsets": {
+  "lead": 0,
+  "drum": 0
+ },
+ "lead_merged": 1112,
+ "chord_window": 0.05,
+ "bars": [
+  71,
+  71
+ ],
+ "apex": [
+  56,
+  64,
+  1.0
+ ],
+ "sections": [
+  [
+   11,
+   0.98
+  ],
+  [
+   18,
+   0.876
+  ],
+  [
+   27,
+   0.907
+  ],
+  [
+   31,
+   0.753
+  ],
+  [
+   47,
+   0.744
+  ],
+  [
+   62,
+   0.504
+  ],
+  [
+   67,
+   0.689
+  ]
+ ],
+ "seconds": 108.96153259277344,
+ "take_seconds": 108.5578
+}
