@@ -1,0 +1,284 @@
+# Bogheart: the stage-5 Colossus, rebuilt (#1575)
+
+Status: **design**. Parent #1444. Related: #1443 (tile bodies after
+defeat), #579 (arena-door CONTINUE), #1481 (the ranged-hero spread),
+#1354 / #1095 (the Mire's hit share and per-hero cuts).
+
+The stage-5 Colossus (Toxic Mire) is **Bogheart**, in code still the
+"Mire Heart": a 32x48 OBJ sprite (4x6) on the generic boss path. It
+pulses toward the hero and back, casts floor roots in an X or a plus
+(`mire_roots.c`), drops the miasma ring on the hero (`boss_phase.c`
+`mire_ring_tick`), and has one signature, the Miasma Bloom spiral. It
+has no acts, no arena of its own and no wreck, and nothing about the
+fight is a heart.
+
+This overhaul makes it **a heart**: a colossal, half-sunk swamp heart in
+BG tiles, crusted in peat bark, beating. It is fed through veins in the
+floor by **sap bladders** around the arena, and the fight is about its
+heartbeat. The card keeps the name BOGHEART; its epithet becomes "THE
+ROOTED HEART".
+
+As with the Kiln King and the Frost Wyrm, every act has **a close route
+and a ranged route** from day one, and the pilots' view of both is part
+of the build (§11).
+
+---
+
+## 1. The bar
+
+Duskharrow's lessons are in the Harkstone doc (§1). This design leans on:
+
+- **Every picture is a timer.** The heart's beat is the fight's clock:
+  swell (systole) is the tell, the thump is the hit, the slack after it
+  (diastole) is the opening. The player learns the rhythm, and the rhythm
+  speeds up by act.
+- **The gimmick turns the player's verb.** Each beat pumps sap down the
+  veins to the bladders. Left alone, a ripe bladder heals the heart; shot,
+  it bursts and the bark over it splits. Ignoring the gimmick costs HP
+  back; playing it opens the heart.
+- **One special hazard per act**, each marked before it lands.
+- **Phase changes are events:** a stop, shots cleared, a voice cue, and a
+  visible change to the body.
+
+From the Kiln King and the Frost Wyrm:
+- Give the ranged heroes their own window, not a share of the melee one.
+- A window that opens far from the hero needs about 3 s.
+- Floor marks rebuild from `room_floor_cell`, never from a VRAM copy (the
+  stack is at its floor).
+- A u8 HP of 255 is not enough for 3-8 minutes by itself: plan phase HP
+  from the start (the Wyrm's `WY_PHASE_HP`), and run the full PyBoy suite
+  before every push (HP-writing fixtures see the refill).
+
+## 2. Today's fight, and what stays
+
+Today (survey, main 9941a76fe):
+- `procgen.c` skin 4, HP share 45.
+- `enemy_boss_motion.c` case 4: the 48-tick pulse out and crush in.
+- `mire_roots.c`: the floor-root cast (X or plus veins, 48-tick windup,
+  `hurt(2)`), drawn in the nine Colossus BG slots.
+- `boss_phase.c` `mire_ring_tick`: the miasma ring on the hero (32 ticks
+  of warning, `hurt(2)` in the ring band, four wave shots).
+- `colossus_signature.c` case 4: the Miasma Bloom spiral at ½ and ¼.
+- `large_boss.c`: the 4x6 OBJ heart and its root-windup pulse.
+- `fight_relief.c`: hit share 40; Picsean 80, Sauran 90.
+
+What stays:
+- The arena, the arena-door CONTINUE save, the card name and Boss Rush
+  slot 5.
+- **The floor-root cast**, kept as Act I's attack: it is warned, readable
+  and on theme. Its cells become the heart's own veins (§4).
+- **The miasma ring**, kept for Acts II and IV, moved onto the beat.
+- The Mire's per-hero cuts (Picsean, Sauran) as a starting point,
+  retuned in playtest.
+
+What goes:
+- The pulse-and-crush motion (the heart is rooted and never walks).
+- The Miasma Bloom signature (Bogheart opts out of the signature and of
+  the generic `area_tick`, as Briar and the Wyrm do; it calls the ring
+  itself).
+- The OBJ heart; `large_boss.c` stops drawing skin 4.
+
+## 3. Bogheart
+
+- **Body:** 80x56 px of BG tiles (10x7) on the arena's north half: a
+  swollen heart, crusted in peat bark, sunk to its middle in a black bog
+  pool, with root-veins running from its base. Bank-1 tiles, palettes 5
+  and 6, uploaded per fight like the Kiln's and the Wyrm's.
+- **The heart beats.** Two body poses swap in its centre block: swollen
+  and slack. The thump is a sound, a one-tile body shake and a ring of
+  sludge at its foot.
+- **The valve:** a mouth-like valve on the heart's front, at the bottom
+  of the body. It opens on the slack after each beat and shows the glowing
+  core behind it.
+- **Weak point:** the **core**, only while the valve is open or the bark
+  is split (§4, the gasp). The bark is armour: shots clink.
+- **Contact:** the body is a wall. The thump's sludge ring hurts at the
+  heart's foot (one tile out from the body's front row), and pushes the
+  hero clear.
+- **Anchor:** the Colossus entity sits on the core and stays
+  `EF_ON_SCREEN`; `bog_shut` turns every damage path away (shots, blades,
+  splash, magic, the vortex, Will MAX, the hookshot) while the core is
+  covered, as `wyrm_shut` does.
+
+### The veins and the bladders (the gimmick)
+
+- **Veins:** lines of BG vein tiles on the floor, from the heart's base
+  to each bladder. Walkable; shots pass over them. On each beat a pulse of
+  light runs down every live vein, one tile a frame-step, so the player
+  sees the sap travel.
+- **Bladders:** 2x2 BG bulbs on the floor at the end of each vein. Each
+  pulse that reaches a bladder swells it one stage (three stages). A full
+  bladder is **ripe**: it glows for about 3 s.
+  - **Burst it** (any hit: shot, blade, magic) while ripe: it pops in a
+    small ring of spores, its vein withers (grey dead tiles), and the bark
+    over that side of the heart splits (a body tile swap).
+  - **Leave it:** when its glow runs out it drains back up the vein, and
+    the heart heals (`BOG_HEAL`, tuned in playtest) and swells for one
+    beat.
+  - A bladder that is not ripe takes no hit (it is stiff).
+- **The gasp:** when every live bladder of the act has burst, the heart
+  gasps. Its bark falls open and the core is exposed for about 4 s,
+  wide, from every side. Then the bladders regrow (the act's count) and
+  the bark closes.
+- The bursting spores hurt only on the bladder's own 2x2 plus one tile
+  (marked by the ripe glow), so a ranged hero pops them safely, and a
+  melee hero pops them with a dodge-dash or eats a hit.
+
+## 4. Acts
+
+Four acts at ¾, ½ and ¼ (`FOUR_ACTS` gains skin 4). Every act change is
+an event: the heart stops for a beat, the floor shots clear, the voice
+cue plays, and the next act's body change shows.
+
+### Act I: the slow pulse (full to ¾)
+
+- Beat every ~2.0 s. Two bladders (west, east).
+- The valve opens on every slack (about 0.7 s).
+- **Attack: the floor-root cast**, every fourth beat, as today (48-tick
+  windup, X or plus). Its cells now spread from the heart's base, so the
+  roots read as the heart reaching out.
+
+### Act II: spore bloom (¾ to ½)
+
+- Beat every ~1.7 s. Three bladders.
+- **Attack: spore bombs.** A ripe bladder that is not burst lobs a spore
+  bomb onto the hero's tile before it drains: a shadow marks the landing
+  for 40 ticks (the Wyrm's icicle mark).
+- **The miasma ring** on the hero every third beat (today's ring, on the
+  beat).
+
+### Act III: the mire rises (½ to ¼): the visual-stunner moment
+
+- On entry the heart heaves and the bog **rises**: from its pool,
+  sludge pours out across the floor in waves, rows of bog tiles flooding
+  outward from the heart (marked by bubbles for 40 ticks before each
+  wave), leaving islands. The flood is the Kiln's warned-pool slots
+  re-skinned as bog (`cinder_fire_add` family: 8 slots), so standing in
+  bog hurts on the same terms as the Kiln's lava.
+- Beat every ~1.5 s. Four bladders, one on each island.
+- The flood recedes after ~10 s and rises again in another pattern.
+- The roots keep casting every fourth beat.
+
+### Act IV: the racing heart (¼ to 0)
+
+- The heart **tears loose**: its roots rip up out of the floor (the veins
+  retract into its base, a tile at a time), the bark sloughs off, and it
+  heaves up one tile row, raw and pulsing.
+- No bladders. The core is open on every slack, but the beat is fast
+  (~1.0 s), each thump throws a double sludge ring, and every second beat
+  the miasma ring lands on the hero.
+- This is the sprint to the end: short windows, often.
+
+## 5. Ways to win
+
+1. **Close (the valve):** stand at the heart's foot, step out on the
+   swell (the thump hurts at the foot), and step in on the slack to hit
+   the core through the open valve. Small damage per window, many
+   windows. Melee does the most here.
+2. **Ranged (the bladders):** pop the ripe bladders from range as the
+   pulses arrive, then shoot the core in the gasp. Fewer, much larger
+   windows. Corvin, Picsean and Vespine do the most here.
+3. **Both:** a skilled hero runs bladders and valves together; the gasp
+   and the valve stack.
+4. **Brute force fails by design:** a hero who never bursts a bladder
+   faces a heart that heals each time one drains. It can still be won
+   through the valve, slowly, which is the average route's floor.
+
+## 6. Telegraphs
+
+| Threat | Tell | Time |
+|---|---|---|
+| Thump (sludge ring at the foot) | The heart swells (pose swap) + rising throb sound | ~30 ticks (I), ~20 (IV) |
+| Floor roots | Today's anchored windup: the lobes pulse, root cells drawn dim | 48 ticks |
+| Bladder spores | The ripe glow (it only bursts when hit) | while ripe |
+| Spore bomb | Shadow on the landing tile | 40 ticks |
+| Miasma ring | Today's 8-point marker ring around the hero | 32 ticks |
+| Flood wave | Bubbles on the tiles about to flood | 40 ticks |
+| Heal | The bladder's glow fades, the sap runs back up the vein | ~1 s |
+
+Easy: every tell 1.5× longer, as on the Kiln and the Wyrm.
+
+## 7. The visual-stunner moment
+
+Act III's rising mire: the heart heaves, the screen shakes, and the
+black bog pours out across the arena in waves, tile rows flooding
+outward from the heart, leaving islands with a bladder on each. Act IV
+then tears the roots out of the floor and lifts the raw heart a row.
+
+## 8. The body: BG tiles
+
+- 10x7 cells, drawn straight to VRAM (never into `room_tilemap`), as the
+  Kiln and the Wyrm are. Transparent cells show `room_floor_cell`.
+- Beat poses are tile swaps inside the heart's 4x4 centre block (swollen,
+  slack, valve open, gasp, raw).
+- Veins and bladders: floor-layer BG cells stamped over `room_floor_cell`
+  and restored from it. The roots' existing cell tables (`mire_cell_*` in
+  `boss_overlay`) are the precedent.
+- WRAM: under 64 bytes of state. No floor copies.
+- Bank: a new `src/game/bogheart.c` in bank 54 (the Kiln has 52, the
+  Wyrm 53).
+
+## 9. The wreck
+
+The heart stops and dries: a split, shrivelled husk of grey peat, its
+valve hanging open, its veins dead grey lines on the floor, the bog under
+it drained to cracked mud. It is its own tile set (not a palette swap,
+not cleared to floor). It survives the Pack and a room redraw, and it is
+cleared when a new live fight starts (the Kiln's review fix).
+
+## 10. HP, soak and Easy
+
+- **HP:** 255 on Normal (set by `bog_spawn`, outside Boss Rush), with
+  **phase HP** at each new act from the start (the Wyrm's rule; the
+  amount is tuned in playtest).
+- **Heal:** each drained bladder heals `BOG_HEAL` (Normal only).
+- **Soak:** stage index 4's share starts at 40 (today's), retuned to the
+  target. The share is a cliff; measure it in steps (the Wyrm's 10 / 16 /
+  19 / 22 sweep).
+- **Easy:** 30% of the HP, applied at spawn; tells 1.5× longer; no heal;
+  no Act IV double ring.
+- **Boss Rush** keeps its own scaling (80%).
+
+## 11. The bot, and playtest
+
+- PyBoy pilot (`quintra_pyboy_env.py` observe): expose the beat state
+  (swell or slack), the valve and the gasp, the core's spot, and each
+  bladder's spot and ripeness. Precedent: `kiln_target`, `wyrm_target`.
+- Lua bot: step out of the foot ring on the swell; hit the core on the
+  slack; shoot ripe bladders in range; stand on islands in Act III; step
+  off spore-bomb marks.
+- Targets: 0–10% average-tier first-try wins; the median average-tier
+  win in 3–8 min showing all four acts; no unavoidable damage; every hero
+  wins at the skilled tier.
+- Gates: the mGBA contracts, Easy included; the full PyBoy suite before
+  every push.
+
+## 12. Art (budget under $6, GPT Image only, no Gemini)
+
+- The sprite-eval pipeline with gpt-image-2.6-sunburst, a multi-candidate
+  judge loop, cute over accurate:
+  1. the heart sheet: swollen, slack, valve open, gasp (bark split, core
+     out), raw (Act IV);
+  2. the floor sheet: bladder in three swell stages, ripe, burst; vein
+     tiles live, pulsing and dead; bog tiles;
+  3. the wreck: the dried husk on cracked mud.
+- Cute over accurate: a round, plump heart with a sleepy face in the
+  bark, mossy greens and peat browns, a pink-violet core glow.
+- Quantised to 2 CGB palettes of 4 colours by a `gen_*_tiles.py`, as the
+  Kiln's and the Wyrm's were.
+- Stop and ask grokbot before passing $6.
+
+## 13. Build order
+
+1. Module skeleton: spawn, reset, tick, fall, repaint; opt out of the
+   signature and of `area_tick`; join `FOUR_ACTS`. The OBJ heart no
+   longer draws.
+2. Art and the tile generator.
+3. Body drawing and the beat; the valve; contact and the foot ring.
+4. Armour on every hit path (`bog_shut`).
+5. Veins, bladders, burst, drain and heal, the gasp.
+6. Acts II–IV: spore bombs and the ring; the flood; the tear-loose.
+7. Wreck.
+8. Pilots; tests (`test_bogheart.py`); retired Mire Heart tests
+   re-pinned.
+9. Balance (PyBoy, rbm-train-2), contracts, the full suite, review, PR.
