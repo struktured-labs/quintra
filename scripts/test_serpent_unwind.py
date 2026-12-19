@@ -16,7 +16,8 @@ def main():
     sha = hashlib.sha256(ROM.read_bytes()).hexdigest()
     a = symbol_addresses(ROM)
     noi = ROM.with_suffix('.noi').read_text()
-    for name in ('_serpent_tail_visible', '_serpent_tail_x', '_serpent_tail_y'):
+    for name in ('_serpent_tail_visible', '_serpent_tail_x', '_serpent_tail_y',
+                 '_loop_frame_counter'):
         a[name] = int(re.search(rf'DEF {name} 0x([0-9A-Fa-f]+)', noi)[1], 16)
     select_rom_topology(ROM)
     pb, _, _ = boot_to_stage(ROM, a, 1, 'normal', 0)
@@ -35,9 +36,22 @@ def main():
         cycles = 0
         previous_state = 0
         unwinding_positions = set()
-        for frame in range(4200):
+        # #1603: the budget is the game's own frames, not emulator ticks. This
+        # fight already drops ~38% of ticks as lag frames, so any CPU cost
+        # elsewhere (a music driver, an effect) stretched the second cycle
+        # past a 4200-tick budget it cleared by 19 ticks, with the Serpent
+        # identical per game frame (cycle 2 at game frame 3425 vs 3427).
+        GAME_FRAMES = 3800                      # cycle 2 ends at ~3425
+        game_frames = 0
+        clock = pb.memory[a['_loop_frame_counter']]
+        for frame in range(9000):               # backstop only
+            if game_frames >= GAME_FRAMES:
+                break
             pb.memory[pl+2] = pb.memory[pl+1]
             pb.tick()
+            if pb.memory[a['_loop_frame_counter']] != clock:
+                clock = pb.memory[a['_loop_frame_counter']]
+                game_frames += 1
             length = pb.memory[a['_serpent_tail_visible']]
             state = pb.memory[boss+15]
             x, y = pb.memory[boss+3], pb.memory[boss+7]
@@ -54,10 +68,11 @@ def main():
             if cycles >= 2:
                 break
         assert longest == 48, ('never grew full body', longest)
-        assert cycles >= 2, ('did not complete two unwind cycles', cycles)
+        assert cycles >= 2, ('did not complete two unwind cycles', cycles, 'game frames', game_frames)
         assert len(unwinding_positions) >= 250, ('stationary recovery', len(unwinding_positions))
         print(f'[serpent-unwind] PASS length={longest}, cycles={cycles}, '
-              f'unwind_positions={len(unwinding_positions)}, frames={len(trace)}')
+              f'unwind_positions={len(unwinding_positions)}, frames={len(trace)}, '
+              f'game_frames={game_frames}')
     finally:
         pb.stop(save=False)
         (out / 'capture.json').write_text(json.dumps(dict(rom_sha256=sha,
