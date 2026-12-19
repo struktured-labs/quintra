@@ -5994,6 +5994,9 @@ reaper_dashing, reaper_prev_cut, reaper_prev_frame, reaper_rate = false, nil, 0,
 -- HP, position, or iframe write.
 local body_dash_frames, body_dash_source = 0, 255
 local last_body_hit_source, last_body_hit_frame, body_hit_streak = 255, -120, 0
+-- i-frames the cart granted at that hit (#1551); a global, not a local:
+-- the main chunk is at Lua's 200-local limit.
+last_body_hit_iframes = 0
 -- Once a feet box lands on spikes, keep one escape lane until it has truly
 -- crossed a safe tile. Re-choosing every pixel can ping-pong on a wall seam.
 local spike_escape_dir = 0
@@ -6338,13 +6341,20 @@ while frames < LIMIT do
                 -- wall-pin signature for Sauran/Vespine; Wolfkin instead
                 -- spends the first recovery beat immediately because its
                 -- basic attack owns the tightest contact lane.
+                -- The window runs from the end of the hit's recovery: the
+                -- cart grants 30 i-frames on Normal, so a re-contact lands
+                -- 30-90 frames on. Easy grants 120 (EASY_IFRAME_MULTIPLIER),
+                -- which a flat 90 never reached: the dash was dead on every
+                -- Easy hold (#1551). Normal keeps exactly 90.
                 if threat.kind == last_body_hit_source
-                    and frames - last_body_hit_frame <= 90 then
+                    and frames - last_body_hit_frame
+                        <= math.max(90, last_body_hit_iframes + 60) then
                     body_hit_streak = body_hit_streak + 1
                 else
                     body_hit_streak = 1
                 end
                 last_body_hit_source, last_body_hit_frame = threat.kind, frames
+                last_body_hit_iframes = iframes
                 -- Wolfkin is the one physical-contact kit whose basic
                 -- weapon needs a body-adjacent lane. A controller that waits
                 -- for a second scrape before using its normal dodge spends

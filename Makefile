@@ -334,6 +334,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_glitch_avoid.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_lattice_avoid.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_facet_ram.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_rope_body_pin.py
 	uv run --quiet --with lupa python scripts/test_bot_prism_strike.py
 	uv run --quiet --with lupa python scripts/test_bot_quantum_route.py
 	uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py
