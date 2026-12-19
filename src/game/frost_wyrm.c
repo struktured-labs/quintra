@@ -17,6 +17,8 @@
 #include "audio/boss_voice.h"
 #include "core/rng.h"
 #include "core/types.h"
+#include "game/boss_doom.h"
+#include "game/boss_floor.h"
 #include "game/boss_phase.h"
 #include "game/boss_projectile.h"
 #include "game/boss_rush.h"
@@ -75,12 +77,15 @@ static u8 wy_clink;          // clink cool-down
 static u8 wy_white;          // the room palettes are the blizzard's
 static u8 wy_ice_t;          // ticks to the next icicle volley
 static u8 wy_tri;            // 0..2 each tick: a third-tick cadence with no %
+static u8 wy_act_cycles;     // cycles begun in this act (the doom's clock)
+static u8 wy_dooms;          // Doom Strikes this act
 // Global for the pilots: the marks are on screen (SPR_SHIELD_AURA).
 u8 wy_ic_x[ICICLES], wy_ic_y[ICICLES], wy_ic_t[ICICLES];
 #define ic_x wy_ic_x
 #define ic_y wy_ic_y
 #define ic_t wy_ic_t
 static u16 wy_bright[3][4];  // the room's own floor, wall and door colours
+static void pillars_paint(void);
 
 // ------------------------------------------------------------ palettes
 
@@ -168,7 +173,7 @@ static u8 is_head(u8 i) {
 static u8 cell_tile(u8 i, u8 wreck) {
     u8 k;
     if (wreck) return wwreck_map[i];
-    if (wy_mode == WM_INHALE || wy_mode == WM_BREATH) {
+    if (wy_mode == WM_INHALE || wy_mode == WM_BREATH || wy_mode == WM_DOOM) {
         const u8 *cells = wy_set ? wcrack_throat_cells : wyrm_throat_cells;
         const u8 *ids = wy_set ? wcrack_throat : wyrm_throat;
         for (k = 0; k < 4; ++k)
@@ -389,6 +394,7 @@ static void breath(entity_t *core) {
 // ------------------------------------------------------------ the acts
 
 static void surface(u8 tx, u8 ty, u8 bite) {
+    boss_floor_clear_all();              // the ice closes as it breaks out
     wy_sunk = 0;
     wy_tx = tx;
     wy_ty = ty;
@@ -419,8 +425,50 @@ static void surface_at_eyes(u8 bite) {
     begin(WM_STUCK);
 }
 
+// Thin Ice (#1581): under the whiteout, the floor cracks round the hero and
+// opens as freezing water (boss_floor BF_WATER: it slows, and chills for 1
+// every second). Three by two tiles centred on the hero's feet.
+static void thin_ice(void) {
+    i16 tx = (((i16)player.x + 8) >> 3) - 1, ty = (((i16)player.y + 12) >> 3);
+    if (tx < 1) tx = 1;
+    if (tx > 24) tx = 24;
+    if (ty < 2) ty = 2;
+    if (ty > 14) ty = 14;
+    boss_floor_add(BF_WATER, (u8)tx, (u8)ty, 3, 2, 48, 150);
+}
+
+// Rimelings (#1581): two Frost Lancers come out of the north corners when
+// Acts II and IV begin, unless two adds already stand. Each keeps its own
+// telegraphed ice charge; a lancer's hit slows.
+static void rimelings(void) {
+    static const u8 rx[2] = { 3, 24 };
+    u8 i, k, alive = 0;
+    entity_t *e = entities;
+    for (i = 0; i < MAX_ENTITIES; ++i, ++e)
+        if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
+            && e->ai_data[0] != ENEMY_STONE_SENTINEL) alive++;
+    if (alive >= 2) return;
+    tiles_load_frost_lancer_sprite();
+    for (k = 0; k < 2 && alive < 2; ++k) {
+        i16 dx = (i16)rx[k] * 8 - player.x, dy = 13 * 8 - player.y;
+        u8 idx;
+        if (dx > -32 && dx < 32 && dy > -32 && dy < 32) continue;
+        idx = enemy_spawn(ENEMY_FROST_LANCER, rx[k], 13);
+        if (idx == 0xFF) break;
+        entities[idx].hp = EASY ? 4 : 8;
+        fx_spawn(SPR_SHIELD_AURA, 5, (i16)rx[k] * 8, 13 * 8, 24);
+        alive++;
+    }
+}
+
 static void act_begin(u8 act) {
+    boss_doom_cancel();                  // the vault refreezes: no strike
+    boss_floor_clear_all();
+    if (wy_mode == WM_DOOM) begin(WM_IDLE);
+    if (act == 1 || act == 3) rimelings();
     wy_act = act;
+    wy_act_cycles = 0;
+    wy_dooms = 0;
     if (act == 2 && !wy_sunk) {
         whiteout(1);
         wy_rows = WYRM_H;
@@ -472,6 +520,10 @@ void wyrm_spawn(entity_t *core) BANKED {
     wy_white = 0;
     wy_eye_hits = 0;
     wy_ice_t = 120;
+    wy_act_cycles = 0;
+    wy_dooms = 0;
+    boss_doom_reset();
+    boss_floor_reset();
     wy_tx = post_tx[1];
     wy_ty = WYRM_REST_TY;
     icicles_clear();
@@ -517,13 +569,79 @@ void wyrm_stamp(void) BANKED {
         wy_white = 0;                    // the room draw relit the room
         whiteout(1);
     }
+    boss_floor_repaint();
+    if (wy_mode == WM_DOOM && boss_doom_live()) {
+        boss_doom_repaint();
+        pillars_paint();
+    }
+}
+
+// ------------------------------------------------------------ Absolute Zero
+
+// The three ice pillars: crystal tiles in the doom's calm palette, the top
+// two rows of each shelter (the doom's own cells() paints the floor below).
+static const u8 shelter_tx[3] = { WY_DOOM_TX0, WY_DOOM_TX1, WY_DOOM_TX2 };
+static const u8 shelter_ty[3] = { WY_DOOM_TY0, WY_DOOM_TY1, WY_DOOM_TY2 };
+
+static void pillars_paint(void) {
+    u8 tile[WY_DOOM_W], at[WY_DOOM_W], k, r;
+    tile[0] = tile[1] = BGT_CRYSTAL;
+    at[0] = at[1] = BGPAL_CRYSTAL;
+    for (k = 0; k < 3; ++k)
+        for (r = 0; r < 2; ++r) {
+            u8 tx = shelter_tx[k], ty = (u8)(shelter_ty[k] + r);
+            VBK_REG = 0; set_bkg_tiles(ROOM_BG_MAP_X(tx), ROOM_BG_MAP_Y(ty), WY_DOOM_W, 1, tile);
+            VBK_REG = 1; set_bkg_tiles(ROOM_BG_MAP_X(tx), ROOM_BG_MAP_Y(ty), WY_DOOM_W, 1, at);
+            VBK_REG = 0;
+        }
+}
+
+// Acts II and IV (not the whiteout), on the act's third cycle; Act IV's
+// thaw brings it a second time three cycles later. Never on a sunk wyrm.
+static u8 doom_due(void) {
+    if (wy_sunk || (wy_act != 1 && wy_act != 3)) return 0;
+    if (wy_dooms >= (wy_act == 3 ? 2 : 1)) return 0;
+    return wy_act_cycles == (u8)(WY_DOOM_CYCLE + wy_dooms * WY_DOOM_CYCLE);
+}
+
+static void doom_start(void) {
+    u8 i;
+    entity_t *e = entities;
+    // The cold takes the Rimelings: the omen is the only thing to read.
+    for (i = 0; i < MAX_ENTITIES; ++i, ++e)
+        if (e->type == ENT_ENEMY && (e->flags & EF_ACTIVE)
+            && e->ai_data[0] == ENEMY_FROST_LANCER) {
+            fx_spawn(SPR_FX_IMPACT, 5, e->x, e->y, 10);
+            entity_kill(i);
+        }
+    icicles_clear();
+    wy_dooms++;
+    {
+        u8 k;
+        for (k = 0; k < 3; ++k)
+            boss_doom_safe(shelter_tx[k], shelter_ty[k], WY_DOOM_W, WY_DOOM_H);
+    }
+    boss_doom_begin();
+    pillars_paint();
+    draw_body();                         // the throat opens
+    room_shake(1, 12);
+    boss_voice(WYRM_SKIN, BOSS_VOICE_PHASE);
 }
 
 // The next cycle: sway to the hero's post if the head is not on them, then
-// a bite, or (Act II on, every other cycle) an inhale.
+// a bite, or (Act II on, every other cycle) an inhale. The act's doom cycle
+// sways to the centre post and breathes Absolute Zero instead.
 static void next_cycle(void) {
     u8 breathes = wy_act == 1 || (wy_act == 3 && !EASY);
     wy_beat++;
+    wy_act_cycles++;
+    if (doom_due()) {
+        wy_next = WM_DOOM;
+        wy_goal = post_tx[1];
+        if (wy_goal != wy_tx) begin(WM_SWAY);
+        else begin(WM_DOOM);
+        return;
+    }
     wy_next = (breathes && (wy_beat & 1)) ? WM_INHALE : WM_REAR;
     wy_goal = nearest_post();
     if (wy_goal != wy_tx) begin(WM_SWAY);
@@ -589,6 +707,16 @@ static void mode_tick(entity_t *core) {
         // Act IV's thaw breathes sooner: a choke needs the hero in place.
         if (t >= (wy_act >= 3 && !EASY ? 40 : LONG(WY_INHALE_TICKS))) begin(WM_BREATH);
         break;
+    case WM_DOOM:
+        // boss_doom_tick (wyrm_tick) runs the omen and the strike; the
+        // frost gathers in front of the jaws meanwhile.
+        if (t == 1) doom_start();
+        if ((t & 3) == 0) {
+            i16 x = (i16)wy_tx * 8 + 40, y = (i16)wy_ty * 8 + 56;
+            fx_spawn(SPR_SHIELD_AURA, 5, x - 12 + (i16)(rng_next_u8() & 31) - 8,
+                     y + (i16)(rng_next_u8() & 31), 8);
+        }
+        break;
     case WM_BREATH:
         if (t == 16) breath(core);
         if (t >= 20) { begin(WM_IDLE); draw_body(); }
@@ -609,6 +737,7 @@ static void mode_tick(entity_t *core) {
         }
         break;
     case WM_GLIDE:
+        if (t == 30 || t == 70) thin_ice();
         // The eyes glide toward the hero, a pixel every other tick.
         if (!(t & 1)) {
             u8 hx = (u8)(player.x + 1), hy = (u8)(player.y + 4);
@@ -661,9 +790,22 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
     }
     if (wy_open) --wy_open;
     if (wy_clink) --wy_clink;
+    {
+        u8 d = boss_doom_tick();
+        if (wy_mode == WM_DOOM && (d == DOOM_STRUCK || d == DOOM_SPARED)) {
+            // The breath froze the room: the jaws hang open, spent.
+            boss_voice(WYRM_SKIN, BOSS_VOICE_ATTACK);
+            wy_open = LONG(WY_DOOM_OPEN);
+            begin(WM_STUCK);
+            draw_body();
+        }
+    }
     icicles_tick();
+    boss_floor_tick();
     if (!busy || wy_mode == WM_SINK) {
-        if (!busy && !wy_sunk && --wy_ice_t == 0) {
+        if (wy_mode == WM_DOOM) {
+            // No icicles under the omen: it is the only thing to read.
+        } else if (!busy && !wy_sunk && --wy_ice_t == 0) {
             wy_ice_t = wy_act >= 3 ? LONG(60) : LONG(90);
             icicles_drop();
         } else if (!busy && wy_sunk && --wy_ice_t == 0) {
@@ -684,7 +826,8 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
         }
     }
     lit = wy_open ? 1 : 0;
-    if ((wy_mode == WM_REAR || wy_mode == WM_INHALE || (wy_mode == WM_SWAY && wy_t < 16))
+    if ((wy_mode == WM_REAR || wy_mode == WM_INHALE || wy_mode == WM_DOOM
+         || (wy_mode == WM_SWAY && wy_t < 16))
         && (wy_t & 4)) lit = 4;
     if (core->ai_data[7] & 1) lit = 2;
     if (lit != wy_lit || !(++wy_clock & 7)) {
@@ -731,11 +874,17 @@ u8 wyrm_shot(const entity_t *shot) BANKED {
     if (overlap(shot, bx + 24, (i16)wy_ty * 8 + 24, 32, 24)) {
         if (wy_open) return 1;
         // The open throat (the head's lowest row) chokes the inhale.
-        if (wy_mode == WM_INHALE
+        if ((wy_mode == WM_INHALE || (wy_mode == WM_DOOM && boss_doom_live()))
             && overlap(shot, bx + 24, (i16)wy_ty * 8 + 40, 32, 8)) {
+            // Absolute Zero chokes too (#1581): no strike, a longer stun.
+            if (wy_mode == WM_DOOM) {
+                boss_doom_cancel();
+                wy_open = LONG(WY_CHOKE_TICKS * 2);
+            } else {
+                wy_open = LONG(WY_CHOKE_TICKS);
+            }
             wy_mode = WM_CHOKE;
             wy_t = 0;
-            wy_open = LONG(WY_CHOKE_TICKS);
             draw_body();                         // the throat shuts
             sfx_play(SFX_WEAK);
             room_shake(1, 8);
@@ -778,6 +927,9 @@ u8 wyrm_shut(u8 j) BANKED {
 void wyrm_fall(void) BANKED {
     u8 r;
     if (!WYRM_LIVE() || wy_dead) return;
+    boss_doom_cancel_now();
+    boss_floor_clear_all();
+    boss_floor_live = 0;                 // the FLOOR guest is free again
     icicles_clear();
     if (wy_white) whiteout(0);
     if (!wy_sunk) clear_body();

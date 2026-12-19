@@ -104,6 +104,11 @@ KILN_DOOR=$(awk '/DEF _kiln_door / {print $3}' "$NOI")
 KILN_MODE=$(awk '/DEF _kiln_mode / {print $3}' "$NOI")
 KILN_TX=$(awk '/DEF _kiln_tx / {print $3}' "$NOI")
 KILN_TY=$(awk '/DEF _kiln_ty / {print $3}' "$NOI")
+# Boss bar v2 (#1577): the Doom Strike's state, reach_queue bytes 614..640
+# (boss_doom.c SCRATCH_DOOM: state, T, LEN, N, three tx,ty,w,h safe rects).
+REACH_QUEUE=$(awk '/DEF _reach_queue / {print $3}' "$NOI")
+DOOM_ADDR=""
+if [ -n "$REACH_QUEUE" ]; then DOOM_ADDR=$(printf '0x%X' $((REACH_QUEUE + 614))); fi
 HK_WELL=$(awk '/DEF _hk_well / {print $3}' "$NOI")
 HK_WINDOW=$(awk '/DEF _hk_window / {print $3}' "$NOI")
 HK_BEAT=$(awk '/DEF _hk_beat / {print $3}' "$NOI")
@@ -238,6 +243,7 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_CINDER_OPEN_ADDR="$CINDER_OPEN" \
         QUINTRA_KILN_ON_ADDR="$KILN_ON" QUINTRA_KILN_DOOR_ADDR="$KILN_DOOR" \
         QUINTRA_KILN_MODE_ADDR="$KILN_MODE" QUINTRA_KILN_TX_ADDR="$KILN_TX" QUINTRA_KILN_TY_ADDR="$KILN_TY" \
+        QUINTRA_DOOM_ADDR="$DOOM_ADDR" \
         QUINTRA_HK_WELL_ADDR="$HK_WELL" QUINTRA_HK_WINDOW_ADDR="$HK_WINDOW" \
         QUINTRA_HK_BEAT_ADDR="$HK_BEAT" QUINTRA_HK_DEAD_ADDR="$HK_DEAD" \
         QUINTRA_EXIT_CONFIRM_ADDR="$EXIT_CONFIRM" QUINTRA_SL_N_ADDR="$SL_N" \
