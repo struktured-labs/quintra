@@ -50,7 +50,7 @@ def park(pb, boss):
 
 def show(pb, boss, clock):
     pb.memory[boss + 14] = 1
-    pb.memory[boss + 2] = 3
+    pb.memory[boss + 2] = 4    # #1582: four acts; 1 HP is Act IV (x_frac 4)
     pb.memory[boss + 5] = 0
     pb.memory[boss + 6] = clock
     for _ in range(3):

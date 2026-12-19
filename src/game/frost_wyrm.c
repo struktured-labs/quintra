@@ -39,6 +39,7 @@
 #include "generated/stages.h"
 
 #include "game/frost_wyrm_tiles_gen.h"
+#include "game/duskharrow.h"
 
 #define EASY RUN_IS_EASY()
 #define LONG(t) (EASY ? (u8)((t) + ((t) >> 1)) : (u8)(t))
@@ -532,6 +533,8 @@ void wyrm_spawn(entity_t *core) BANKED {
 void colossus_body_spawn(entity_t *core) BANKED {
     if (core->ai_data[2] == HARK_SKIN) harkstone_spawn(core);
     else if (core->ai_data[2] == WYRM_SKIN) wyrm_spawn(core);
+    // #1582: Duskharrow keeps its OBJ body; the module runs the room.
+    else if (core->ai_data[2] == DUSK_SKIN) dusk_spawn(core);
 }
 
 static entity_t *find_core(void) {

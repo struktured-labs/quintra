@@ -863,6 +863,10 @@ def pick_target(obs: dict, elapsed: int = 0) -> dict:
     # stall with the last brood asleep off view, bot Wolfkin seed 1).
     pool = ([h for h in pool if not h.get("hexa_idle")]
             or [h for h in obs["hostiles"] if not h.get("hexa_idle")] or pool)
+    if dusk_linked(obs):
+        # #1582: shots on the linked reaper come back; its wisps are the
+        # target while the link holds.
+        pool = [h for h in pool if not h.get("giant")] or pool
     best = min(pool, key=lambda h: target_cost(obs, h))
     held = next((h for h in pool
                  if _target_key(obs, h) == _held_target["key"]), None)
@@ -2163,6 +2167,60 @@ def rune_guard(obs: dict, action: int) -> int:
 PIT_LOOKAHEAD = 4
 
 
+DUSK_SKIN = 5             # ai_data[2] of Duskharrow (src/game/duskharrow.h)
+
+
+def dusk_linked(obs: dict) -> bool:
+    """#1582: Duskharrow's Soul Link holds (the HUD shows the link icon)."""
+    dusk = obs.get("dusk")
+    return bool(dusk and dusk.get("link")) and any(
+        h.get("giant") and h.get("pattern") == DUSK_SKIN for h in obs["hostiles"])
+
+
+def link_guard(obs: dict, action: int) -> int:
+    """#1582: no attack while the Soul Link holds and only the reaper is left
+    to hit: a player who sees the link holds fire and keeps moving. With a
+    wisp alive the pilot targets it (pick_target) and fires on. B is kept:
+    held, it is the ward, and the barriers dodge with it."""
+    if not dusk_linked(obs) or any(not h.get("giant") for h in obs["hostiles"]):
+        return action
+    return action & ~ACTION_A
+
+
+def harvest_guard(obs: dict, action: int) -> int:
+    """#1582: in Duskharrow's Harvest omen, walk the feet onto the lantern
+    path (the Doom Strike's safe rectangles) and hold there.
+
+    A player reads the darkened room, the lit lanterns and the DOOM on the
+    HUD, and walks to the nearest light. The pilot does that and no more: it
+    does not fire (the Soul Link holds through the omen, so shots on the
+    reaper come back), and it does not try the link reversal (taking two
+    hits on purpose), which is left to skilled players."""
+    dusk = obs.get("dusk")
+    if not dusk or dusk.get("mode") != 2 or not dusk.get("rects"):
+        return action
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    best = None
+    for tx, ty, w, h in dusk["rects"]:
+        # The nearest point of the rectangle, a few px inside its edge.
+        gx = min(max(fx, tx * 8 + 4), (tx + w) * 8 - 4)
+        gy = min(max(fy, ty * 8 + 4), (ty + h) * 8 - 4)
+        d = abs(gx - fx) + abs(gy - fy)
+        if best is None or d < best[0]:
+            best = (d, gx, gy)
+    _, gx, gy = best
+    pad = 0
+    if gx > fx + 1:
+        pad |= ACTION_RIGHT
+    elif gx < fx - 1:
+        pad |= ACTION_LEFT
+    if gy > fy + 1:
+        pad |= ACTION_DOWN
+    elif gy < fy - 1:
+        pad |= ACTION_UP
+    return pad
+
+
 def pit_guard(obs: dict, action: int) -> int:
     """#1152: never walk the feet centre onto a trap pit.
 
@@ -2362,6 +2420,8 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = collapse_guard(obs, routed, action)
     action = rune_guard(obs, action)
     action = pit_guard(obs, action)
+    action = harvest_guard(obs, action)
+    action = link_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked
         # the hero out of the room. It re-entered into the same pack at the
@@ -2689,6 +2749,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # observe() chose; observation_grid walls the coil off.
             tx, ty = enemy["hydra_target"]
             enemy = {**enemy, "x": tx, "y": ty}
+        elif enemy.get("giant") and enemy.get("pattern") == DUSK_SKIN:
+            # #1582: Duskharrow's contact box is 36x24 about (x + 16, y + 16)
+            # (large_boss_contact), but spacing below is measured from the
+            # body's top-left. From the east or south flank a hero 16 px
+            # "out" stood inside the robe: half of all hits were the body.
+            # Measure from the robe's centre, as a player reads it.
+            enemy = {**enemy, "x": enemy["x"] + 8, "y": enemy["y"] + 8}
         dx, dy = enemy["x"] - px, enemy["y"] - py
         reach = max(abs(dx), abs(dy))
         # These are controller safety lanes, not ROM buffs. They mirror the
