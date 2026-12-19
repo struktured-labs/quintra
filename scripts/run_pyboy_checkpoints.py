@@ -1705,7 +1705,8 @@ def will_max_lane(obs: dict) -> int:
 # igniting.
 # A Fold Star cell (#263) hurts if any of the cartridge's five samples,
 # centre +-3 px across and +-2 px down, lands on it: 3 covers both.
-HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2}
+HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2,
+                 "fist": 3, "floor": 2}
 HAZARD_WARN_FRAMES = 40
 _PAD_STEP = {0: (0, 0), ACTION_UP: (0, -1), ACTION_RIGHT: (1, 0),
              ACTION_DOWN: (0, 1), ACTION_LEFT: (-1, 0)}
@@ -2309,6 +2310,52 @@ def harvest_guard(obs: dict, action: int) -> int:
     return pad
 
 
+def sun_grid_burns(cx: int, cy: int, par: int) -> bool:
+    """#1583: a cell the Solar Grid's current cast burns (sun_golem.c)."""
+    return 1 <= cx <= 26 and 2 <= cy <= 14 and ((cx >> 2) + (cy >> 2) + par) & 1 == 1
+
+
+def grid_guard(obs: dict, action: int) -> int:
+    """#1583: off the Sun Golem's warned squares before they burn.
+
+    A player sees the cracked sunlit squares of the Solar Grid and steps onto
+    a plain one. With the feet on a warned or burning square, the pad heads
+    for the nearest square of the other parity that the hero can stand on;
+    A and B are kept (the pilot fires on while it moves)."""
+    grid = obs.get("sun_grid")
+    if not grid:
+        return action
+    fx, fy = obs["x"] + 8, obs["y"] + 12
+    par = grid["par"]
+    if not sun_grid_burns(fx >> 3, fy >> 3, par):
+        return action
+    best = None
+    for dy in range(-6, 7):
+        for dx in range(-6, 7):
+            cx, cy = (fx >> 3) + dx, (fy >> 3) + dy
+            if sun_grid_burns(cx, cy, par) or not (1 <= cx <= 26 and 2 <= cy <= 14):
+                continue
+            gx, gy = cx * 8 + 4, cy * 8 + 4
+            if not pose_open(obs, gx - 8, gy - 12):
+                continue
+            d = abs(gx - fx) + abs(gy - fy)
+            if best is None or d < best[0]:
+                best = (d, gx, gy)
+    if best is None:
+        return action
+    _, gx, gy = best
+    pad = 0
+    if gx > fx + 1:
+        pad |= ACTION_RIGHT
+    elif gx < fx - 1:
+        pad |= ACTION_LEFT
+    if gy > fy + 1:
+        pad |= ACTION_DOWN
+    elif gy < fy - 1:
+        pad |= ACTION_UP
+    return (action & ~0x0F) | pad
+
+
 def pit_guard(obs: dict, action: int) -> int:
     """#1152: never walk the feet centre onto a trap pit.
 
@@ -2509,6 +2556,7 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = rune_guard(obs, action)
     action = pit_guard(obs, action)
     action = harvest_guard(obs, action)
+    action = grid_guard(obs, action)
     action = link_guard(obs, action)
     if obs["hostiles"] and steps_out_door(obs, action & 0x0F):
         # Mid-fight, a retreat, firing tap or dodge at the entry door walked

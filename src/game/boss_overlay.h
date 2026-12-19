@@ -14,8 +14,10 @@
 //   HARK     Harkstone's saved room colours while the room is dark (skin 0).
 //   FLOOR    the arena tile attacks' patches (boss_floor.c, #1577), for any
 //            Colossus but the host's two (never the serpent or Briar Crown).
+//   SUN      the Sun Golem's Judgment, grid, meteors, idols and walk
+//            (sun_golem.c, #1583), guarded by sg_live.
 //
-// The three guests sit at separate offsets, so they overlap only the host.
+// The guests sit at separate offsets, so they overlap only the host.
 // The names stay the ones the fight code and the PyBoy tests already use:
 // boss_overlay.c defines each as an assembler alias into the block, and the
 // owner modules declare them extern (their old definitions are gone).
@@ -71,5 +73,8 @@
 #define BOV_FLOOR_WARN      188     // bf_warn[4]
 #define BOV_FLOOR_LIVE      192     // bf_live[4]
 #define BOV_FLOOR_PAINTED   196     // bf_painted[4]
+// SUN: 200..255 (sg_live, outside the block, guards it).
+#define BOV_SUN             200     // sun_state[56]
+#define BOV_SUN_BYTES        56
 
 #endif
