@@ -8,9 +8,9 @@ King's fire, stage 3) and MIRE (the Mire Sovereign's roots, stage 5).
 check_boss_overlay.py proves the layout and who may name each table at
 link time; this plays each fight and proves the runtime half:
 
-  * one owner at a time: in every frame at most one owner's live flag is
-    set (serpent_tail_active, cinder_pack_active, mire_root_active, hk_dark),
-    and the owner of the arena is the only one ever set in it;
+  * only the arena's own owners: in every frame no live flag is set
+    (serpent_tail_active, cinder_pack_active, mire_root_active, hk_dark,
+    boss_floor_live) but those of the guests the arena's fight owns;
   * a guest writes only its own bytes: every other byte of the block is
     filled with a marker when the fight starts and must still hold it after
     the fight runs, through a Pack open and close (the arena redraw);
@@ -62,8 +62,11 @@ SCREEN_ROOM, SCREEN_INVENTORY = 5, 9
 MARK = 0xA5
 FRAMES = 3600
 
-# stage index (0-based) → the owner of its arena; None owns nothing.
-FIGHTS = ((0, "HARK"), (1, "SERPENT"), (2, "CINDER"), (3, "FLOOR"), (4, "MIRE"))
+# stage index (0-based) → the owners of its arena.
+# A fight may own more than one guest (Harkstone: its colours and the
+# FLOOR patches, which sit at separate offsets).
+FIGHTS = ((0, ("HARK", "FLOOR")), (1, ("SERPENT",)), (2, ("CINDER",)), (3, ("FLOOR",)),
+          (4, ("MIRE",)))
 
 
 def keep_alive(pb):
@@ -89,9 +92,8 @@ def tick(pb, frames, seen, owner, boss=None):
         pb.tick()
         live = [k for k, a in FLAGS.items() if pb.memory[a]]
         seen.update(live)
-        assert len(live) <= 1, f"two owners live at once: {live}"
-        assert not live or live[0] == owner, (
-            f"{live[0]}'s flag is live in {owner or 'a non-owner'}'s arena")
+        stray = [k for k in live if k not in owner]
+        assert not stray, f"{stray}'s flag is live in {'/'.join(owner)}'s arena"
 
 
 def pack_round_trip(pb, seen, owner):
@@ -120,8 +122,8 @@ def fight(stage, owner):
     pb, boss = enter_boss(stage, keep_open=True, authored_hp=220)
     try:
         m = pb.memory
-        lo, hi = RANGES[owner]
-        foreign = [i for i in range(SIZE) if not lo <= i < hi]
+        foreign = [i for i in range(SIZE)
+                   if not any(RANGES[o][0] <= i < RANGES[o][1] for o in owner)]
         for i in foreign:
             m[BLOCK + i] = MARK
         seen = set()
@@ -135,16 +137,16 @@ def fight(stage, owner):
             if step == 1:
                 pack_round_trip(pb, seen, owner)
         hit = [i for i in foreign if m[BLOCK + i] != MARK]
-        name = {None: "a fight with no owner", "FLOOR": "FLOOR (the Frost Wyrm)"}.get(owner, owner)
-        if owner != "SERPENT":
+        name = "/".join(owner)
+        if "SERPENT" not in owner:
             assert not hit, (
                 f"stage {stage + 1}: {name} wrote boss_overlay bytes outside its range: "
                 f"{hit[:8]}{'...' if len(hit) > 8 else ''}")
-        if owner is not None:
-            assert owner in seen, f"stage {stage + 1}: {owner}'s fight never went live"
+        for o in owner:
+            assert o in seen, f"stage {stage + 1}: {o}'s fight never went live"
         print(f"  stage {stage + 1} {name}: flags {sorted(seen) or 'none'}, "
               f"{len(foreign)} foreign bytes "
-              f"{'untouched' if owner != 'SERPENT' else '(host: spans the block)'}")
+              f"{'untouched' if 'SERPENT' not in owner else '(host: spans the block)'}")
     finally:
         pb.stop(save=False)
 
@@ -152,8 +154,8 @@ def fight(stage, owner):
 def main():
     for stage, owner in FIGHTS:
         fight(stage, owner)
-    print("[boss-overlay] PASS one owner live at a time; Harkstone, the Kiln, the Mire and "
-          "the Frost Wyrm's floor write only their own ranges, through a Pack round trip")
+    print("[boss-overlay] PASS only an arena's own owners live; Harkstone (with its floor), the "
+          "Kiln, the Mire and the Frost Wyrm's floor write only their own ranges, through a Pack round trip")
     return 0
 
 
