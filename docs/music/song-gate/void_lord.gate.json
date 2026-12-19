@@ -1,24 +1,26 @@
 {
  "slug": "void_lord",
- "passed": true,
- "failures": [],
- "lead": 0.9983,
- "drum_f1": 0.9966,
+ "passed": false,
+ "failures": [
+  "take section changes the console does not follow (chroma-change cos < 0.5): {7: 0.477, 11: 0.219, 20: 0.133}"
+ ],
+ "lead": 1.0,
+ "drum_f1": 0.988,
  "drum_class": 1.0,
- "length_ratio": 1.005,
- "loudness_r": 0.8425,
- "bass_reported": 0.7952,
- "heard_r": 0.9571,
- "lead_skyline_reported": 0.3897,
+ "length_ratio": 1.0048,
+ "loudness_r": 0.764,
+ "bass_reported": 0.9289,
+ "heard_r": 0.9083,
+ "lead_skyline_reported": 0.1637,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
-  "lead": 2,
+  "lead": 1,
   "drum": 0
  },
- "lead_merged": 858,
+ "lead_merged": 1665,
  "chord_window": 0.05,
  "bars": [
   77,
@@ -32,29 +34,29 @@
  "sections": [
   [
    7,
-   0.502
+   0.477
   ],
   [
    11,
-   0.752
+   0.219
   ],
   [
    15,
-   0.813
+   0.595
   ],
   [
    20,
-   0.769
+   0.134
   ],
   [
    27,
-   0.791
+   0.532
   ],
   [
    31,
-   0.884
+   0.768
   ]
  ],
  "seconds": 123.17609024047852,
- "take_seconds": 122.56818855928508
+ "take_seconds": 122.59018855928507
 }

@@ -1,24 +1,26 @@
 {
  "slug": "shadow_reaper",
- "passed": true,
- "failures": [],
- "lead": 0.9974,
- "drum_f1": 0.9992,
- "drum_class": 1.0,
- "length_ratio": 1.0032,
- "loudness_r": 0.9277,
- "bass_reported": 0.7598,
- "heard_r": 0.9276,
- "lead_skyline_reported": 0.5056,
+ "passed": false,
+ "failures": [
+  "take section changes the console does not follow (chroma-change cos < 0.5): {69: 0.358}"
+ ],
+ "lead": 1.0,
+ "drum_f1": 0.9947,
+ "drum_class": 0.9987,
+ "length_ratio": 1.0036,
+ "loudness_r": 0.9102,
+ "bass_reported": 0.6849,
+ "heard_r": 0.9436,
+ "lead_skyline_reported": 0.2722,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
-  "lead": 5,
+  "lead": 0,
   "drum": 0
  },
- "lead_merged": 1339,
+ "lead_merged": 1923,
  "chord_window": 0.05,
  "bars": [
   81,
@@ -32,29 +34,29 @@
  "sections": [
   [
    10,
-   0.673
+   0.895
   ],
   [
    14,
-   0.823
+   0.842
   ],
   [
    18,
-   0.861
+   0.719
   ],
   [
    22,
-   0.767
+   0.528
   ],
   [
    69,
-   0.731
+   0.359
   ],
   [
    74,
-   0.771
+   0.689
   ]
  ],
  "seconds": 129.60528945922852,
- "take_seconds": 129.1934998640004
+ "take_seconds": 129.14399986400036
 }

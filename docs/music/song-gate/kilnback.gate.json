@@ -1,24 +1,27 @@
 {
  "slug": "kilnback",
- "passed": true,
- "failures": [],
- "lead": 1.0,
- "drum_f1": 1.0,
- "drum_class": 1.0,
- "length_ratio": 1.0116,
- "loudness_r": 0.8305,
- "bass_reported": 0.9012,
- "heard_r": 0.9545,
- "lead_skyline_reported": 0.5054,
+ "passed": false,
+ "failures": [
+  "lead: consecutive bars < 0.9 starting at [28]",
+  "take section changes the console does not follow (chroma-change cos < 0.5): {5: 0.290, 27: 0.498}"
+ ],
+ "lead": 0.9837,
+ "drum_f1": 0.9876,
+ "drum_class": 0.9979,
+ "length_ratio": 1.011,
+ "loudness_r": 0.2009,
+ "bass_reported": 0.5748,
+ "heard_r": 0.8241,
+ "lead_skyline_reported": 0.1524,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
-  "lead": 2,
+  "lead": 0,
   "drum": 0
  },
- "lead_merged": 374,
+ "lead_merged": 726,
  "chord_window": 0.05,
  "bars": [
   33,
@@ -27,26 +30,26 @@
  "apex": [
   23,
   31,
-  1.0
+  0.9375
  ],
  "sections": [
   [
    5,
-   0.883
+   0.291
   ],
   [
    15,
-   0.905
+   0.599
   ],
   [
    23,
-   0.836
+   0.706
   ],
   [
    27,
-   0.804
+   0.499
   ]
  ],
  "seconds": 51.70147705078125,
- "take_seconds": 51.10846805504291
+ "take_seconds": 51.13646805504292
 }
