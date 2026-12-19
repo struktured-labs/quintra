@@ -1,6 +1,7 @@
 #pragma bank 15
 #include "game/fight_relief.h"
 #include "game/boss_phase.h"
+#include "game/boss_doom.h"
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
 #include "game/briar_crown.h"
@@ -127,6 +128,8 @@ static void area_tick(entity_t *e) {
     static const i8 dy[4] = { 0,0,-16,16 };
     u8 i, stage = e->ai_data[2];
     i16 x, y;
+    // A Doom Strike's omen is the only thing to read (#1577).
+    if (boss_doom_live()) { area_armed = 0; return; }
     if (stage == 4) { mire_ring_tick(); return; }
     if (boss_phase_clock == 64) {
         area_x = player.x + 8;
