@@ -1,24 +1,29 @@
 {
  "slug": "riftwild_den",
- "passed": true,
- "failures": [],
- "lead": 0.992,
- "drum_f1": 0.9872,
- "drum_class": 0.9957,
- "length_ratio": 1.012,
- "loudness_r": 0.7238,
- "bass_reported": 0.875,
- "heard_r": 0.9369,
- "lead_skyline_reported": null,
+ "passed": false,
+ "failures": [
+  "lead bars < 0.75: [39, 53]",
+  "lead: consecutive bars < 0.9 starting at [38, 39]",
+  "drum bars F1 < 0.7: [39, 40, 41, 52, 53, 54]",
+  "drums: consecutive bars < 0.85 starting at [39, 40, 52, 53, 54]"
+ ],
+ "lead": 0.9881,
+ "drum_f1": 0.9431,
+ "drum_class": 0.9944,
+ "length_ratio": 1.0137,
+ "loudness_r": 0.7236,
+ "bass_reported": 0.7044,
+ "heard_r": 0.9337,
+ "lead_skyline_reported": 0.2444,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
-  "lead": 0,
-  "drum": 31
+  "lead": 2,
+  "drum": 0
  },
- "lead_merged": 803,
+ "lead_merged": 2033,
  "chord_window": 0.05,
  "bars": [
   66,
@@ -27,30 +32,30 @@
  "apex": [
   51,
   59,
-  1.0
+  0.9649122807017544
  ],
  "sections": [
   [
    16,
-   0.938
+   0.839
   ],
   [
-   32,
-   0.874
+   31,
+   0.86
   ],
   [
    39,
-   0.909
+   0.725
   ],
   [
    51,
-   0.903
+   0.669
   ],
   [
    60,
-   0.646
+   0.645
   ]
  ],
- "seconds": 122.53986740112305,
- "take_seconds": 121.0891
+ "seconds": 122.65706634521484,
+ "take_seconds": 120.99566450114465
 }

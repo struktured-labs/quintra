@@ -7224,6 +7224,13 @@ while frames < LIMIT do
     if loot and loot.kind == 11 and not pursuer_guard(target, px, py, frames) then
         target = nil
     end
+    -- The guaranteed Colossus relic lingers for four seconds, so it outranks
+    -- an enemy that outlived the boss in the same way (#1641: a faster
+    -- stage-1 kill left one hostile, and the counter fight let the orb expire).
+    if loot and loot.kind == 3 and boss_relic_pending ~= 0
+        and not pursuer_guard(target, px, py, frames) then
+        target = nil
+    end
     local shop = (not target and not loot and world_mode == 0)
         and shop_target(px, py, hp, hp_max, mp_max, coins) or nil
     local room_age = frames - room_enter_frame
