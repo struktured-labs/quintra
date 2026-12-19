@@ -5,6 +5,7 @@
 #include "game/frost_wyrm.h"
 #include "game/briar_crown.h"
 #include "game/mire_roots.h"
+#include "game/bogheart.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
 #include "game/player.h"
@@ -26,11 +27,12 @@ static u8 area_armed;
 
 #define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
 // Harkstone (#1445, stage 1, skin 0), Briar Crown (#1467), the Kiln King
-// (#1480, skin 2: the Kilnback pack, then the kiln's three) and the Frost
-// Wyrm (#1505, skin 3) have the finale's four acts too, at 75 / 50 / 25%.
+// (#1480, skin 2: the Kilnback pack, then the kiln's three), the Frost
+// Wyrm (#1505, skin 3) and Bogheart (#1575, skin 4) have the finale's four
+// acts too, at 75 / 50 / 25%.
 #define FOUR_ACTS(e) (FINALE_STAGE(e) || !(e)->ai_data[2] \
     || (e)->ai_data[2] == BRIAR_SKIN || (e)->ai_data[2] == 2 \
-    || (e)->ai_data[2] == WYRM_SKIN)
+    || (e)->ai_data[2] == WYRM_SKIN || (e)->ai_data[2] == BOG_SKIN)
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -203,6 +205,14 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     // strike, no Hornet summons.
     else if (e->ai_data[2] == WYRM_SKIN) {
         wyrm_tick(e, e->x_pad);
+        if (e->x_pad) { e->x_pad--; return 1; }
+        boss_phase_clock = ++e->y_frac;
+        return 0;
+    }
+    // #1575: Bogheart (bogheart.c) beats on its own clock: no root cast,
+    // no area strike, no summons.
+    else if (e->ai_data[2] == BOG_SKIN && BOG_LIVE()) {
+        bog_tick(e, e->x_pad);
         if (e->x_pad) { e->x_pad--; return 1; }
         boss_phase_clock = ++e->y_frac;
         return 0;

@@ -282,3 +282,25 @@ cleared when a new live fight starts (the Kiln's review fix).
 8. Pilots; tests (`test_bogheart.py`); retired Mire Heart tests
    re-pinned.
 9. Balance (PyBoy, rbm-train-2), contracts, the full suite, review, PR.
+
+## 14. As built (playtest changes)
+
+- **No floor-root cast.** The bot and the first PyBoy reads showed the old
+  X/plus root lines sprawling over the veins and bladders, and they were the
+  largest damage source after the thump. The thump, spores, bladders and
+  flood carry the fight; `mire_roots_service` is not called for Bogheart
+  (`mire_roots.c` still skips the heart's box if a cast is ever started).
+- **No burst splash.** A melee hero must stand next to a bladder to burst
+  it, so a splash there was unavoidable damage. The burst keeps its FX.
+- **`BOG_HEAL` 4** (from 6): ranged heroes lose the race to the east
+  bladder more often than melee, and paid the heal for it.
+- **The heart sits on row 2** (`BOG_TY` 2). The arrival label restreams map
+  row 1 from the room tiles when it finishes, which erased the top row.
+  The east and west bladders and their veins moved down a row with it.
+- **Melee bursts bladders too**: swings reach `bog_shot` through the huge
+  body path, so the bladder route is open to every hero.
+- **Pilots** (`bog_action`, `bog_combat_keys`): wait below the ring, step
+  in under the valve while it is open, leave the ring on the swell, burst
+  ripe bladders crossing below the ring. `will_max_lane` holds while the
+  valve is shut: the bark turns a MAX and keeps the level banked, and the
+  repeated MAX beat walked the hero into every thump.

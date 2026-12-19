@@ -413,7 +413,9 @@ verify: all check-balance-bot
 	uv run --quiet --with pillow python scripts/gen_harkstone_art.py --check
 	$(PYBOY_RUN) scripts/test_harkstone.py
 	uv run --quiet python scripts/gen_wyrm_tiles.py --check
+	uv run --quiet python scripts/gen_bog_tiles.py --check
 	$(PYBOY_RUN) scripts/test_frost_wyrm.py
+	$(PYBOY_RUN) scripts/test_bogheart.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
 	uv run --quiet --with pillow python scripts/gen_boss_wreck_art.py --check
 	$(PYBOY_RUN) scripts/test_boss_wrecks.py

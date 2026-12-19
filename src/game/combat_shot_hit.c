@@ -3,6 +3,7 @@
 // this frame: SDCC spills every local of the function that contains both.
 #include "game/briar_crown.h"
 #include "game/frost_wyrm.h"
+#include "game/bogheart.h"
 #include "audio/sfx.h"
 #include "game/hexa_boss.h"
 #include "render/large_boss.h"
@@ -75,7 +76,7 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     if (briar_reject(i, j)) return 1;
     // #1505: the Frost Wyrm's shut head (and its eyes' pin in the whiteout)
     // turns splash away too; a blast skips the body scan's wyrm_shot.
-    if (wyrm_shut(j)) return 1;
+    if (wyrm_shut(j) || bog_shut(j)) return 1;
     // Per-volley cap of 2 copy hits on boss parts, counted only when the
     // copy actually overlaps a boss/miniboss body (not mid-air, not minions).
     if (shot->ai_data[3] & PROJ_FLAG_PU_COPY) {

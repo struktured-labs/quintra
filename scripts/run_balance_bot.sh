@@ -87,6 +87,16 @@ WY_EYE_Y=$(awk '/DEF _wy_eye_y / {print $3}' "$NOI")
 WY_IC_X=$(awk '/DEF _wy_ic_x / {print $3}' "$NOI")
 WY_IC_Y=$(awk '/DEF _wy_ic_y / {print $3}' "$NOI")
 WY_IC_T=$(awk '/DEF _wy_ic_t / {print $3}' "$NOI")
+# Bogheart (#1575): its beat, valve, bladders and spore marks.
+BOG_MODE=$(awk '/DEF _bog_mode / {print $3}' "$NOI")
+BOG_OPEN=$(awk '/DEF _bog_open / {print $3}' "$NOI")
+BOG_DEAD=$(awk '/DEF _bog_dead / {print $3}' "$NOI")
+BOG_BL=$(awk '/DEF _bog_bl / {print $3}' "$NOI")
+BOG_BL_X=$(awk '/DEF _bog_bl_x / {print $3}' "$NOI")
+BOG_BL_Y=$(awk '/DEF _bog_bl_y / {print $3}' "$NOI")
+BOG_SP_X=$(awk '/DEF _bog_sp_x / {print $3}' "$NOI")
+BOG_SP_Y=$(awk '/DEF _bog_sp_y / {print $3}' "$NOI")
+BOG_SP_T=$(awk '/DEF _bog_sp_t / {print $3}' "$NOI")
 # The Kiln King (#1480): live while kiln_on; hurt through its open door, and
 # through any brick during a backdraft (kiln_mode 2).
 KILN_ON=$(awk '/DEF _kiln_on / {print $3}' "$NOI")
@@ -216,6 +226,9 @@ for run in "${RUN_IDS[@]}"; do
         QUINTRA_WY_TX_ADDR="$WY_TX" QUINTRA_WY_TY_ADDR="$WY_TY" QUINTRA_WY_SUNK_ADDR="$WY_SUNK" \
         QUINTRA_WY_EYE_X_ADDR="$WY_EYE_X" QUINTRA_WY_EYE_Y_ADDR="$WY_EYE_Y" \
         QUINTRA_WY_IC_X_ADDR="$WY_IC_X" QUINTRA_WY_IC_Y_ADDR="$WY_IC_Y" QUINTRA_WY_IC_T_ADDR="$WY_IC_T" \
+        QUINTRA_BOG_MODE_ADDR="$BOG_MODE" QUINTRA_BOG_OPEN_ADDR="$BOG_OPEN" QUINTRA_BOG_DEAD_ADDR="$BOG_DEAD" \
+        QUINTRA_BOG_BL_ADDR="$BOG_BL" QUINTRA_BOG_BL_X_ADDR="$BOG_BL_X" QUINTRA_BOG_BL_Y_ADDR="$BOG_BL_Y" \
+        QUINTRA_BOG_SP_X_ADDR="$BOG_SP_X" QUINTRA_BOG_SP_Y_ADDR="$BOG_SP_Y" QUINTRA_BOG_SP_T_ADDR="$BOG_SP_T" \
         QUINTRA_HITSTOP_ADDR="$GH" \
         QUINTRA_SEALED_ADDR="$SEALED" \
         QUINTRA_PUZZLE_KIND_ADDR="$PUZZLE_KIND" \
