@@ -1453,6 +1453,33 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int) -> int | None:
 BOG_SWELL, BOG_GASP = 1, 3          # bogheart.h BM_*
 
 
+# #1575: the Bogheart arena (28x17 tiles) in hero-centre space, and the
+# heart's half-width: a step off a spore mark must stay walkable.
+BOG_CX, BOG_CY = (16, 208), (20, 124)
+BOG_HALF_W = 48
+_BOG_STEPS = ((ACTION_DOWN, 0, 1), (ACTION_LEFT, -1, 0), (ACTION_RIGHT, 1, 0),
+              (ACTION_UP, 0, -1), (ACTION_DOWN | ACTION_LEFT, -1, 1),
+              (ACTION_DOWN | ACTION_RIGHT, 1, 1), (ACTION_UP | ACTION_LEFT, -1, -1),
+              (ACTION_UP | ACTION_RIGHT, 1, -1))
+
+
+def bog_spore_step(marks, cx: int, cy: int, vx: int, foot_y: int) -> int:
+    """The walkable way (eight, 14 px out) that ends farthest from every
+    spore mark: not into a wall, nor up into the bark (a mark at the
+    heart's foot or by a wall pinned the old four-way step in place)."""
+    best, best_d = ACTION_DOWN, -1
+    for act, ux, uy in _BOG_STEPS:
+        x, y = cx + 14 * ux, cy + 14 * uy
+        if not (BOG_CX[0] <= x <= BOG_CX[1] and BOG_CY[0] <= y <= BOG_CY[1]):
+            continue
+        if abs(x - vx) < BOG_HALF_W and y < foot_y + 12:
+            continue
+        d = min(max(abs(x - mx), abs(y - my)) for mx, my in marks)
+        if d > best_d:
+            best, best_d = act, d
+    return best
+
+
 def bog_action(b: dict, px: int, py: int, elapsed: int) -> int | None:
     """#1575: Bogheart's bark is armour and each beat thumps the rows at its
     foot, so the pilot waits below the ring and steps in under the valve
@@ -1465,12 +1492,7 @@ def bog_action(b: dict, px: int, py: int, elapsed: int) -> int | None:
     foot_y, safe_y = b["foot"], b["foot"] + 24
     marks = b.get("spores", ())
     if any(abs(cx - mx) < 12 and abs(cy - my) < 12 for mx, my in marks):
-        for act, sx, sy in ((ACTION_DOWN, 0, 12), (ACTION_UP, 0, -12),
-                            (ACTION_RIGHT, 12, 0), (ACTION_LEFT, -12, 0)):
-            if not any(abs(cx + sx - mx) < 12 and abs(cy + sy - my) < 12
-                       for mx, my in marks):
-                return act
-        return ACTION_DOWN
+        return bog_spore_step(marks, cx, cy, b["vx"], foot_y)
     # The ring is a tile wider than the heart each side.
     in_ring = py < safe_y - 4 and b["vx"] - 56 <= cx <= b["vx"] + 56
     ripe = [(x, y) for x, y, st in b["bladders"] if st >= 3]

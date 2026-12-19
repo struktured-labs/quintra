@@ -304,3 +304,26 @@ cleared when a new live fight starts (the Kiln's review fix).
   ripe bladders crossing below the ring. `will_max_lane` holds while the
   valve is shut: the bark turns a MAX and keeps the level banked, and the
   repeated MAX beat walked the hero into every thump.
+- **A burst costs the heart 3 HP** (`BOG_BURST_DMG`): the bladder route is
+  a second way to win, so it must move the bar, not only open the gasp.
+- **The drains give back at most `BOG_ACT_HEAL` (32) each act.** Uncapped,
+  Act III's four bladders healed about what a hero dealt (one trace: 358
+  healed against 375 dealt) and the fight stalled at the 50% line. Past the
+  cap a drain still drops its bomb: a missed bladder costs time, not the
+  fight.
+- **Phase HP** (`BOG_PHASE_HP`) is the length knob, per the boss-length
+  rule: never more damage to the hero.
+- **Flood pools stay off the heart and the valve's approach.** Pattern 0's
+  two north pools painted over the heart's bottom row and then sat on the
+  valve's waiting line; they take the south corners. The pilots now see
+  the pools as hazards (the Kiln's brands, which only the Kiln exposed).
+- **Spore bombs land on the hero's tile** for a single bomb too (it fell
+  20 px aside, so a hero who stood still was never hit). The pilots step
+  off a mark the walkable way that ends farthest from every mark, never
+  into a wall or up into the bark.
+- **Per-hero shares** (`fight_relief.c`): Sauran pays 140% of the stage
+  share (40), Corvin 115% of his, Wolfkin and Vespine keep 60%, Picsean
+  takes it plain. The swing is steep (a 60/130 swap flipped Wolfkin and Vespine from
+  1 of 16 to 9 and 12 of 16 wins); see the balance record on #1575.
+- **Easy's half-again timers clamp** at 255 (a 180-tick ripe glow wrapped
+  to 14, the flood's 260-tick pools to 4).

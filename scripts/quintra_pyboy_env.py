@@ -104,7 +104,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_wy_mode", "_wy_open", "_wy_dead", "_wy_tx", "_wy_ty", "_wy_sunk",
                  "_wy_eye_x", "_wy_eye_y", "_wy_ic_x", "_wy_ic_y", "_wy_ic_t",
                  # #1575: Bogheart's beat, valve, bladders and spores.
-                 "_bog_mode", "_bog_open", "_bog_dead", "_bog_bl", "_bog_bl_x",
+                 "_bog_mode", "_bog_open", "_bog_dead", "_large_boss_index", "_bog_bl", "_bog_bl_x",
                  "_bog_bl_y", "_bog_sp_x", "_bog_sp_y", "_bog_sp_t",
                  # #1480: the Kiln King's body, door and chimneys.
                  "_kiln_on", "_kiln_tx", "_kiln_ty", "_kiln_door", "_kiln_chim",
@@ -794,6 +794,13 @@ class QuintraPyBoyEnv:
 
     BOG_SKIN = 4
 
+    def _bog_live(self, mem) -> bool:
+        a = self.addrs
+        if "_bog_dead" not in a or mem[a["_bog_dead"]]:
+            return False
+        idx = mem[a["_large_boss_index"]]
+        return idx < 32 and mem[a["_entities"] + idx * 28 + 19] == self.BOG_SKIN
+
     def _mark_bog_target(self, mem, hostiles: list[dict]) -> None:
         """#1575: Bogheart's bark is armour; its valve (the core's spot) opens
         on the slack after each thump and wide in a gasp. Give the core
@@ -912,6 +919,9 @@ class QuintraPyBoyEnv:
                     ky = mem[a["_cinder_pack_y"] + i]
                     out.append({"kind": "kilnback", "x0": kx + 1, "y0": ky + 4,
                                 "x1": kx + 15, "y1": ky + 18, "delay": 0})
+        # #1575: Bogheart's Act III flood lays the same pools. Only these two
+        # fights own those boss_overlay bytes (Briar's tail spans them).
+        if ("_cinder_pack_active" in a and mem[a["_cinder_pack_active"]]) or self._bog_live(mem):
             for i in range(8):
                 if not mem[a["_cinder_fire_ttl"] + i]:
                     continue

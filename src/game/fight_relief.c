@@ -52,7 +52,7 @@ void fight_stop_thaw(void) BANKED {
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    17, 27, 50,  15, 50, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 15; #1575: Bogheart 50
+    17, 27, 50,  15, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 15; #1575: Bogheart 40
 // #1480: Sauran's guard and Tail Spike won 8 of 10 average-tier Kiln King
 // fights at the 50 share (Wolfkin 0, Corvin 1, Picsean 3, Vespine 1); it
 // takes the whole hit there.
@@ -63,17 +63,25 @@ static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
 #define CORVIN_CRYSTAL_PCT 80
 #define CORVIN_FROST_PCT 70
 #define VESPINE_FROST_PCT 85
-// #1575: Bogheart's valve is a melee target (it opens at the heart's foot):
-// Wolfkin won 7 of 8 and Sauran 8 of 8 average/skilled fights at the plain
-// share, against 1 of 24 for the ranged three. Both pay 150% of it there.
-#define SAURAN_MIRE_PCT 150
-#define WOLFKIN_MIRE_PCT 150
+// #1575: Bogheart's per-hero shares of its 40 (balance_arena, 8 seeds a
+// hero and tier, with the drain cap and the pilots' pool/spore dodges).
+// Before any cut Wolfkin and Sauran won 7 and 8 of 8 while the ranged three
+// won 1 of 24; once the drains were capped the spread turned over (Corvin 11
+// and Picsean 8 of 16, Wolfkin 1 and Vespine 0: dead in Act IV to the spore
+// rows at the valve). The cuts are steep: a 60/130 swap flipped Wolfkin and
+// Vespine to 9 and 12 of 16. Sauran pays 140%, Corvin 115% (Picsean at 115
+// won 0 of 8 skilled: it takes the share plain), Wolfkin and Vespine keep
+// 60%. Average tier 3 of 40, every hero winning skilled.
+#define SAURAN_MIRE_PCT 140
+#define WOLFKIN_BOG_PCT 60
+#define VESPINE_BOG_PCT 60
+#define CORVIN_BOG_PCT 115
 // { stage, class_id, percent of the share }: the per-hero Colossus cuts.
 // #1445: Harkstone at 17 (one winning average-tier attempt lasts minutes):
 // Sauran's ten hearts won 4 of 10 against 1 of 40 for the rest (balance_arena,
 // 10 seeds); it pays 130% of the share there (115: 5 of 12; 130: 0 of 10).
 #define SAURAN_HARK_PCT 130
-#define HERO_STAGE_CUTS 12
+#define HERO_STAGE_CUTS 14
 static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 2, 1, SAURAN_KILN_PCT },      // #1480
     { 2, 4, VESPINE_KILN_PCT },     // #1480
@@ -83,7 +91,9 @@ static const u8 hero_stage_cut[HERO_STAGE_CUTS][3] = {
     { 3, 2, CORVIN_FROST_PCT },     // #1095
     { 3, 4, VESPINE_FROST_PCT },    // #1095
     { 4, 1, SAURAN_MIRE_PCT },      // #1095, #1575
-    { 4, 0, WOLFKIN_MIRE_PCT },     // #1575
+    { 4, 0, WOLFKIN_BOG_PCT },      // #1575
+    { 4, 4, VESPINE_BOG_PCT },      // #1575
+    { 4, 2, CORVIN_BOG_PCT },       // #1575
     { 5, 4, VESPINE_KEEP_PCT },     // #1079
     { 6, 3, PICSEAN_SUN_PCT },      // #1080
     { 6, 2, CORVIN_SUN_PCT },       // #1080

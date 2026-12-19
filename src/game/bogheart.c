@@ -86,6 +86,7 @@ static u8 bog_clock;
 static u8 bog_clink;
 static u8 bog_beats;         // beats this act: spores by count
 static u8 bog_tri;           // 0..2 each beat: a third-beat cadence with no %
+static u8 bog_drunk;         // HP the drains gave back this act
 static u8 bog_pulse[BOG_BLADDERS];   // the pulse's cell + 1 down each vein (0 none)
 static u8 bog_flood_t;
 static u8 bog_flood_k;
@@ -367,11 +368,13 @@ static void spores_clear(void) {
 
 // Act III: eight 24px pools of bog, in two patterns that each leave the
 // bladders' islands and a lane to them dry. 40 ticks of bubbles first.
+// Neither pattern floods the valve's approach (the bladder route is the
+// alternative, not a forced one): pattern 0's last two take the corners.
 static const u8 flood_x[2][8] = {
-    { 36, 60, 84, 196, 172, 148, 100, 132 },
+    { 36, 60, 84, 196, 172, 148, 20, 220 },
     { 28, 52, 196, 220, 76, 172, 60, 172 } };
 static const u8 flood_y[2][8] = {
-    { 100, 100, 116, 100, 100, 116, 84, 84 },
+    { 100, 100, 116, 100, 100, 116, 124, 124 },
     { 84, 124, 84, 124, 100, 100, 76, 76 } };
 
 static void flood(void) {
@@ -440,9 +443,13 @@ static void swell_bladder(u8 b) {
 static void drain(entity_t *core, u8 b) {
     bog_bl[b] = 1;
     draw_bladder(b);
-    if (!EASY && !rush_active) {
+    // Each act the heart drinks back at most BOG_ACT_HEAL: past that a
+    // drain only drops its bomb, so a missed bladder costs time, never the
+    // fight (uncapped, Act III's four drains matched a hero's damage).
+    if (!EASY && !rush_active && bog_drunk < BOG_ACT_HEAL) {
         u16 h = (u16)core->hp + BOG_HEAL;
         u8 top = core->ai_data[6] ? core->ai_data[6] : BOG_HP;
+        bog_drunk += BOG_HEAL;
         core->hp = h > top ? top : (u8)h;
     }
     if (bog_act >= 1) spores_drop(1);
@@ -521,6 +528,7 @@ static void act_begin(u8 act) {
     bog_act = act;
     bog_beats = 0;
     bog_tri = 0;
+    bog_drunk = 0;
     bog_open = 0;
     spores_clear();
     if (bog_set == 1) upload(0);
@@ -570,6 +578,7 @@ void bog_spawn(entity_t *core) BANKED {
     bog_clink = 0;
     bog_beats = 0;
     bog_tri = 0;
+    bog_drunk = 0;
     bog_flood_t = 0;
     bog_flood_k = 0;
     bog_bog_pal = 0;

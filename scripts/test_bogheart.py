@@ -203,6 +203,16 @@ def main():
     assert pb.memory[BOG["bl"]] != BL_RIPE, "the ripe bladder never drained"
     healed = pb.memory[boss + 14] - hp_drain
     assert healed == const("BOG_HEAL"), f"the drain healed {healed}"
+    # ... and the act's drains give back at most BOG_ACT_HEAL in all.
+    total = healed
+    for _ in range(const("BOG_ACT_HEAL") // const("BOG_HEAL") + 3):
+        pb.memory[boss + 14] = hp_drain
+        pb.memory[BOG["bl"]] = BL_RIPE
+        pb.memory[BOG["bl_t"]] = 2
+        settle(pb, 4, lambda pb: freeze(pb, BM["BM_REST"]))
+        total += pb.memory[boss + 14] - hp_drain
+    assert total == const("BOG_ACT_HEAL"), f"an act's drains healed {total}"
+    pb.memory[boss + 14] = hp_drain
 
     # 6. Shots burst the act's two bladders; the heart gasps, wide open.
     def ripe(b):
@@ -238,7 +248,7 @@ def main():
     pb.memory[boss + 14] = max_hp * 3 // 4 - 1
     settle(pb, 60)
     assert pb.memory[BOSS_ACT] == 1, f"no Act II at 75% (act {pb.memory[BOSS_ACT]})"
-    want = max_hp * 3 // 4 - 1 + const("BOG_PHASE_HP")
+    want = min(255, max_hp * 3 // 4 - 1 + const("BOG_PHASE_HP"))   # a u8: clamped
     assert pb.memory[boss + 14] >= want - 6, (
         f"no phase HP at Act II: HP {pb.memory[boss + 14]}, want {want}")
     assert pb.memory[BOG["bl"] + 2], "Act II grew no third bladder"
@@ -368,7 +378,7 @@ def main():
     assert all(t > d for d, t in pools if t), f"an Easy pool dies before it ignites: {pools}"
     assert sum(1 for _, t in pools if t) >= 6, f"Easy flood laid no pools: {pools}"
     pb.stop(save=False)
-    print(f"[bogheart] PASS body, wall, armour, valve ({hp0 - hp1} damage), drain heal, "
+    print(f"[bogheart] PASS body, wall, armour, valve ({hp0 - hp1} damage), drain heal (capped), "
           f"bladder bursts + gasp, Act II bomb on the hero, acts II-IV (phase HP, flood, raw), "
           f"husk (HUD B box kept), Easy {easy} HP + unwrapped timers")
 

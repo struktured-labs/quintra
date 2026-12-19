@@ -5621,15 +5621,38 @@ function bog_on_mark(cx, cy)
     return false
 end
 
+-- #1575: the walkable way (eight, 14 px out) that ends farthest from every
+-- spore mark: not into a wall (centre x 16..208, y 20..124), nor up into
+-- the bark (run_pyboy_checkpoints.bog_spore_step).
+local BOG_STEPS = {
+    {KEY_DOWN, 0, 1}, {KEY_LEFT, -1, 0}, {KEY_RIGHT, 1, 0}, {KEY_UP, 0, -1},
+    {KEY_DOWN + KEY_LEFT, -1, 1}, {KEY_DOWN + KEY_RIGHT, 1, 1},
+    {KEY_UP + KEY_LEFT, -1, -1}, {KEY_UP + KEY_RIGHT, 1, -1}}
+function bog_spore_step(cx, cy, vx, foot_y)
+    local best, best_d = KEY_DOWN, -1
+    for _, s in ipairs(BOG_STEPS) do
+        local x, y = cx + 14 * s[2], cy + 14 * s[3]
+        if x >= 16 and x <= 208 and y >= 20 and y <= 124
+                and not (math.abs(x - vx) < 48 and y < foot_y + 12) then
+            local d = 9999
+            for k = 0, 2 do
+                if emu:read8(BOG_SP_T + k) ~= 0 then
+                    local e = math.max(math.abs(x - emu:read8(BOG_SP_X + k)),
+                                       math.abs(y - emu:read8(BOG_SP_Y + k)))
+                    if e < d then d = e end
+                end
+            end
+            if d > best_d then best, best_d = s[1], d end
+        end
+    end
+    return best
+end
+
 function bog_combat_keys(target, px, py, frame)
     if BOG_MODE == 0 or emu:read8(BOG_DEAD) ~= 0 then return nil end
     local cx, cy = px + 8, py + 12
     if bog_on_mark(cx, cy) then
-        if not bog_on_mark(cx, cy + 12) then return KEY_DOWN end
-        if not bog_on_mark(cx, cy - 12) then return KEY_UP end
-        if not bog_on_mark(cx + 12, cy) then return KEY_RIGHT end
-        if not bog_on_mark(cx - 12, cy) then return KEY_LEFT end
-        return KEY_DOWN
+        return bog_spore_step(cx, cy, target.x + 4, target.y + 13)
     end
     local m, open = emu:read8(BOG_MODE), emu:read8(BOG_OPEN) ~= 0
     local vx = target.x + 4
