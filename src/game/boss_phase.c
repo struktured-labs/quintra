@@ -8,6 +8,8 @@
 #include "game/briar_crown.h"
 #include "game/mire_roots.h"
 #include "game/bogheart.h"
+#include "game/hydra_bar.h"
+#include "game/golem_huge.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
 #include "game/player.h"
@@ -213,6 +215,12 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     }
     // #1575: Bogheart (bogheart.c) beats on its own clock: no root cast,
     // no area strike, no summons.
+    // #1584: the Blood Hydra's bar v2 (hydra_bar.c) runs every tick, the
+    // stagger included; its Bloodtide omen holds the coil. It keeps the
+    // shared area strike.
+    else if (e->ai_data[2] == HYDRA_SKIN) {
+        if (hydra_bar_tick(e)) return 1;
+    }
     else if (e->ai_data[2] == BOG_SKIN && BOG_LIVE()) {
         bog_tick(e, e->x_pad);
         if (e->x_pad) { e->x_pad--; return 1; }

@@ -49,6 +49,10 @@ void hydra_huge_spawn(entity_t *core) BANKED;
 void hydra_huge_stamp(void) BANKED;
 // boss_tick: pin the core, wither heads by act, move the heads.
 void hydra_huge_tick(entity_t *core, u8 busy) BANKED;
+// #1584 (hydra_bar.c): wither head i early (refused for the last one), and
+// 1 while any head aims, strikes or draws back.
+void hydra_huge_wither(u8 i) BANKED;
+u8 hydra_huge_heads_busy(void) BANKED;
 // large_boss.c: shots hit a living head; a striking head hurts on touch;
 // the heads and necks draw from oam (24 OBJ at most).
 u8 hydra_huge_shot(const entity_t *shot) BANKED;

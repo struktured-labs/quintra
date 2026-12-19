@@ -285,6 +285,17 @@ void boss_doom_cancel_now(void) BANKED {
     finish();
 }
 
+void boss_doom_safe_now(u8 tx, u8 ty, u8 w, u8 h) BANKED {
+    u8 n = D_N;
+    boss_doom_safe(tx, ty, w, h);
+    if (D_STATE != DOOM_OMEN || D_N == n) return;
+    // Repaint every rectangle from the first (painting is idempotent); the
+    // saved floor colours stay the pre-omen ones, unlike boss_doom_repaint,
+    // which re-reads them after a room redraw.
+    job_start(JOB_PAINT);
+    job_step(0);
+}
+
 void boss_doom_repaint(void) BANKED {
     if (D_STATE != DOOM_OMEN) return;
     SET_SAVED(0);

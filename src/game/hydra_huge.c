@@ -13,6 +13,7 @@
 #include "game/boss_phase.h"
 #include "game/entity.h"
 #include "game/hydra_huge.h"
+#include "game/hydra_bar.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/magic.h"
@@ -61,6 +62,7 @@ static void pin_core(entity_t *core) {
 void hydra_huge_spawn(entity_t *core) BANKED {
     u8 i;
     pin_core(core);
+    hydra_bar_spawn(core);          // #1584: pools, doom, floor, adds
     for (i = 0; i < 3; ++i) {
         u8 *h = hh_head(i);
         h[HH_HX] = (u8)(root_x[i] - 4);
@@ -108,6 +110,7 @@ void hydra_huge_stamp(void) BANKED {
             if (!hh_body_map[i]) continue;
             put_tile((u8)(HH_X0 + x), (u8)(HH_Y0 + y), hh_body_map[i], hh_body_attr[i]);
         }
+    hydra_bar_stamp();              // #1584: the doom's or the floor's cells
 }
 
 static u8 toward(u8 v, u8 target, u8 s) {
@@ -174,6 +177,36 @@ static void wither(u8 i) {
     h[HH_HS] = HH_DEAD;
     room_shake(2, 16);
     sfx_play(SFX_DEATH);
+}
+
+static u8 heads_alive(void) {
+    u8 i, n = 0;
+    for (i = 0; i < 3; ++i)
+        if (hh_head(i)[HH_HS] != HH_DEAD) ++n;
+    return n;
+}
+
+// #1584: a head whose pool ran out (hydra_bar.c). Never the last one: shots
+// on a living head are the only way to hurt the core.
+void hydra_huge_wither(u8 i) BANKED {
+    if (heads_alive() <= 1) return;
+    wither(i);
+}
+
+u8 hydra_huge_heads_busy(void) BANKED {
+    return busy_head();
+}
+
+// The act's schedule (#1584): at most `keep` heads live after it, the left
+// head going first, then the right; a head already spent counts.
+static void cull(u8 keep) {
+    static const u8 order[3] = { 0, 2, 1 };
+    u8 k, n = heads_alive();
+    for (k = 0; k < 3 && n > keep; ++k)
+        if (hh_head(order[k])[HH_HS] != HH_DEAD) {
+            wither(order[k]);
+            --n;
+        }
 }
 
 static void head_tick(u8 i, u8 busy) {
@@ -246,10 +279,11 @@ void hydra_huge_tick(entity_t *core, u8 busy) BANKED {
     // The arena's fades restore the stage palettes over BG 5 and 6; the
     // Golem's glow re-asserts its own every 8 ticks, and so does the coil.
     if (!(++gh_glow & 7)) load_palette();
-    // Acts II and III each take a head: the left, then the right. The
-    // middle one rages through Act IV.
-    if (boss_act >= 1) wither(0);
-    if (boss_act >= 2) wither(2);
+    // Acts II and III each leave one head fewer: the left goes first, then
+    // the right, and the middle one rages through Act IV. A head spent
+    // early under fire (#1584, hydra_bar.c) counts toward the schedule.
+    if (boss_act >= 1) cull(2);
+    if (boss_act >= 2) cull(1);
     head_tick(0, busy);
     head_tick(1, busy);
     head_tick(2, busy);
@@ -283,7 +317,10 @@ static u8 head_hit(const entity_t *shot) {
         if (h[HH_HS] == HH_DEAD) continue;
         // A generous 24x24 box round the 16x16 head, which sways.
         if (sx + sw > (i16)h[HH_HX] - 4 && sx < (i16)h[HH_HX] + 20
-            && sy + sh > (i16)h[HH_HY] - 4 && sy < (i16)h[HH_HY] + 20) return 1;
+            && sy + sh > (i16)h[HH_HY] - 4 && sy < (i16)h[HH_HY] + 20) {
+            hy_hit_head = i;        // #1584: the damage spends this head's pool
+            return 1;
+        }
     }
     return 0;
 }

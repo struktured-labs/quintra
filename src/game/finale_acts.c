@@ -58,7 +58,8 @@ static void hydra_heads(i16 cx, i16 cy, u8 damage) {
     }
 }
 
-// Bloodtide: a four-arm cross of curving shots. The cross turns 45 degrees
+// The blood cross: a four-arm cross of curving shots (it was "Bloodtide";
+// that is the Doom Strike's name since #1584). The cross turns 45 degrees
 // per cast (+ then x), so no straight line stays safe. One Colossus exists
 // at a time, so one byte counts the casts.
 static u8 tide_turn;

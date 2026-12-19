@@ -42,6 +42,10 @@
 void boss_doom_reset(void) BANKED;
 // Add a safe rectangle (tiles) before boss_doom_begin. At most 3.
 void boss_doom_safe(u8 tx, u8 ty, u8 w, u8 h) BANKED;
+// Add a safe rectangle during the omen (a gimmick answer that opens cover,
+// #1584): painted calm at once, spared by the strike. At most 3 in all;
+// before the omen it is boss_doom_safe.
+void boss_doom_safe_now(u8 tx, u8 ty, u8 w, u8 h) BANKED;
 // Start the omen (DOOM_OMEN_TICKS; Easy longer). Paints the safe cells.
 void boss_doom_begin(void) BANKED;
 // The same with a longer omen of `ticks` (Easy: x1.4, at most 255).
