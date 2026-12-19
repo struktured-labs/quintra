@@ -49,6 +49,8 @@ _BUTTONS = (
 SCREEN_GAMEOVER = 11
 SCREEN_VICTORY = 12
 ROOM_PIXEL_W = 20 * 8
+# run_state_room_is_town (run_state.c): the two villages' room counters.
+TOWN_ROOMS = (63, 136)
 ROOM_PIXEL_H = 17 * 8
 ROOM_W = 20
 ROOM_H = 17
@@ -509,6 +511,11 @@ class QuintraPyBoyEnv:
             "stage": min(9, mem[rs + 11] + 1),
             "world_mode": bool(mem[rs + 17]),
             "world_screen": mem[rs + 18],
+            # #1597: a village's 3x3 streets share one room counter (63 or
+            # 136, run_state_room_is_town); world_return_screen holds the
+            # street (town_layout.h). None outside a village.
+            "town_screen": (mem[rs + 19] if mem[rs + 1] in TOWN_ROOMS
+                            and not mem[rs + 17] else None),
             # #883: regional Warden bits (RIFT_REGION_GUARD_n_BIT 0x04/
             # 0x08/0x10). A cleared Warden wakes its region's arch; the
             # compass shows the same fact as its next target.
