@@ -511,8 +511,16 @@ def shot_inside_border(centre_x: int, centre_y: int,
 
 
 def pose_open(obs: dict, px: int, py: int, overlays: bool = True) -> bool:
-    """Match the trainer's champion-sized wall probes for a candidate pose.
-    overlays=False judges the cart's collision alone (observation_grid)."""
+    """The cart's own step test (room_step.c room_player_step_allowed).
+
+    Columns x + 2, x + 8 and x + 13; feet rows y + 8 and y + 15 must be
+    walkable, body rows y and y + 7 free of full-body blockers. #1487: the
+    pilot sampled only the two edge columns, so a one-tile pillar under the
+    body's centre (x 99 over a column-13 pillar, Void room 213) read open:
+    Sauran held Up into it for 1,200 frames beside a Fold Star, which hit
+    it from 13 HP to 1. A pit stays closed at the edge columns only, as
+    before: on the cart it is open air under the feet (a fall is the feet
+    centre's business, pit_guard), so the centre column passes over one."""
     tiles, room_w, room_h = observation_grid(obs, overlays)
     feet = ((px + 2, py + 8), (px + 13, py + 8),
             (px + 2, py + 15), (px + 13, py + 15))
@@ -520,8 +528,12 @@ def pose_open(obs: dict, px: int, py: int, overlays: bool = True) -> bool:
            or tiles[(y // 8) * room_w + x // 8] not in _move["walkable"]
            for x, y in feet):
         return False
-    body = ((px + 2, py), (px + 13, py),
-            (px + 2, py + 7), (px + 13, py + 7))
+    if any(0 <= y < room_h * 8 and tiles[(y // 8) * room_w + (px + 8) // 8]
+           not in _move["walkable"] and tiles[(y // 8) * room_w + (px + 8) // 8] != BGT_PIT
+           for y in (py + 8, py + 15)):
+        return False
+    body = ((px + 2, py), (px + 8, py), (px + 13, py),
+            (px + 2, py + 7), (px + 8, py + 7), (px + 13, py + 7))
     return all(not (0 <= x < room_w * 8 and 0 <= y < room_h * 8)
                or tiles[(y // 8) * room_w + x // 8]
                not in FULL_BODY_BLOCKERS for x, y in body)
