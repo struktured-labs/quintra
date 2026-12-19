@@ -218,3 +218,48 @@ wards as Sauran and Picsean).
 - The kill: the wreck where it stopped; no grid, rubble, idol or meteor
   left; a Pack redraw keeps it so.
 - Re-pinned shared tests for the four-act Golem.
+
+## Playtest (as built)
+
+`balance_arena --stages 7 --kinds boss`, 8 seeds a hero, Normal:
+
+| Tier | Wins | Median win | Winning heroes |
+|---|---|---|---|
+| Average | 2/40 (5%) | 3.3 min | Wolfkin, Vespine |
+| Skilled | 6/40 (15%) | 3.6 min | Wolfkin, Sauran, Vespine |
+
+Losses run 1-4 minutes and reach Acts III-IV. Corvin and Picsean won no
+slice at either tier here; their spread is a follow-up (as #1619 is for
+Duskharrow), not a reason to hold.
+
+How it got there. The first build was the baseline's sprint again (wins in
+about 1 minute). The length came from windows, not hero damage (#1444):
+
+- **The heart's stone:** outside the open window the sun-heart takes a
+  third of a hit, the remainder carried (`sun_dealt`, `SS_CARRY`), so a
+  1-damage kit lands every third shot; open, it takes double. Normal only.
+- **Phase HP 100** an act (was 40 in the plan).
+
+The pressure on the hero came down so a fight can last that long:
+
+- each volley pause stretched twice by `SG_VOLLEY_SLACK` (240; Act IV 150);
+- fist rests 170 / 130 / 100 (Act I / II-III / IV; were 90 / 70 / 50);
+- **the fist tell is 24 frames, was 12** (`SG_FIST_TELL`): a hero at 1 px a
+  frame needs about 12 frames to leave the fist's box, so 12 frames of
+  stillness was no tell at all (unavoidable damage);
+- meteors 420 / 300 ticks and **only in Acts II and IV** (the grid has the
+  floor in Act III); grid 480 / 360; idol beams every 210.
+
+## Deviations from the plan
+
+- The idols' warning is a blink of the OBJ, not a `BF_WALL` patch.
+- The torso redraws whole at once on a step (no column wipe).
+- Meteors skip Act III (above).
+- The pilot learned the fight as a player reads it
+  (`quintra_pyboy_env.py`, `run_pyboy_checkpoints.py`): the Judgment's
+  shadows through the Doom Strike observation Duskharrow's Harvest uses,
+  the Solar Grid's warned squares (`grid_guard`), the fists' tell, slam,
+  landing and sweep as hazard boxes, and the Golem's floor patches. Before
+  that it read none of them and stood in the strike. The floor patches are
+  read in this fight only: the other Colossi's pools were tuned on a pilot
+  blind to them.

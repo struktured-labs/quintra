@@ -2328,7 +2328,23 @@ def grid_guard(obs: dict, action: int) -> int:
     fx, fy = obs["x"] + 8, obs["y"] + 12
     par = grid["par"]
     if not sun_grid_burns(fx >> 3, fy >> 3, par):
-        return action
+        # Off the warned squares: no step onto one (a few px ahead), as
+        # pit_guard keeps the feet off a pit.
+        pad = action & 0x0F
+        if not pad:
+            return action
+        dx, dy = pad_delta(pad)
+        if not any(sun_grid_burns((fx + dx * k) >> 3, (fy + dy * k) >> 3, par)
+                   for k in (2, 4, 6)):
+            return action
+        for side in (pad & (ACTION_LEFT | ACTION_RIGHT), pad & (ACTION_UP | ACTION_DOWN)):
+            if not side:
+                continue
+            sx, sy = pad_delta(side)
+            if not any(sun_grid_burns((fx + sx * k) >> 3, (fy + sy * k) >> 3, par)
+                       for k in (2, 4, 6)):
+                return (action & ~0x0F) | side
+        return action & ~0x0F
     best = None
     for dy in range(-6, 7):
         for dx in range(-6, 7):

@@ -67,7 +67,7 @@ extern u8 sun_state[];
 #define SS_SAFE_Y    41
 #define SS_HALF      42          // the fists were struck down: half strike
 #define SS_CARRY     43          // the stone's remainder, carried
-#define SS_SLACKED   44          // this volley pause has had its slack
+#define SS_SLACKED   44          // slack given to this volley pause (0-2)
 #define SS_BYTES     45          // used of the guest's BOV_SUN_BYTES
 #define S(i)  (sun_state[i])
 #define S16(i) (*(u16 *)(sun_state + (i)))
@@ -609,6 +609,7 @@ static void act_begin(entity_t *e, u8 act) {
     idols_hide(1);
     if (act == 1 || act == 3) idols_raise();
     if (act == 1) S16(SS_MET_CD) = 120;
+    if (act == 3) S16(SS_MET_CD) = 180;   // a breath after the cracks
     if (act == 2) {
         pillars_fall();
         S16(SS_GRID_CD) = 150;
@@ -626,14 +627,18 @@ static void act_begin(entity_t *e, u8 act) {
 // The heart's volley pauses longer (#1583 balance): the old Golem's volley
 // and fists killed an average hero in 30 seconds, before the temple woke.
 // boss_volley_tick sets the pause (ai_data[1], over 30); the burst's own
-// gaps are 8. Stretch each pause once, less in the later acts.
+// gaps are 8. Stretch each pause twice (the pause is a u8: once is capped
+// at 250), less in the later acts.
 static void volley_slack(entity_t *e) {
+    u8 slack = S(SS_ACT) >= 3 ? SG_VOLLEY_SLACK_IV : SG_VOLLEY_SLACK;
     if (e->ai_data[1] > 30) {
         if (!S(SS_SLACKED)) {
-            u16 c = (u16)e->ai_data[1]
-                + (S(SS_ACT) >= 3 ? SG_VOLLEY_SLACK_IV : SG_VOLLEY_SLACK);
+            u16 c = (u16)e->ai_data[1] + slack;
             e->ai_data[1] = c > 250 ? 250 : (u8)c;
             S(SS_SLACKED) = 1;
+        } else if (S(SS_SLACKED) == 1 && e->ai_data[1] == 31) {
+            e->ai_data[1] = slack;        // the second stretch
+            S(SS_SLACKED) = 2;
         }
     } else S(SS_SLACKED) = 0;
 }
@@ -668,7 +673,8 @@ u8 sun_tick(entity_t *e) BANKED {
     }
     volley_slack(e);
     trail_tick();
-    if (S(SS_ACT) >= 1) meteor_tick();
+    // Meteors in Acts II and IV: in Act III the grid has the floor.
+    if (S(SS_ACT) == 1 || S(SS_ACT) == 3) meteor_tick();
     if (S(SS_ACT) >= 2) grid_tick();
     pillars_tick();
     idols_tick();

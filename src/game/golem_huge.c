@@ -312,13 +312,15 @@ static void fist_tick(u8 i, u8 busy) {
         } else {
             f[GH_FS] = (u8)(GH_TRACK | next_sweep);
             f[GH_FH] = GH_RISE;
-            f[GH_FT] = boss_act >= 3 ? 30 : boss_act >= 1 ? 40 : 48;
+            f[GH_FT] = (u8)(SG_FIST_TELL + (boss_act >= 3 ? 18 : boss_act >= 1 ? 28 : 36));
             sfx_play(SFX_TICK);
         }
         return;
     case GH_TRACK:
-        // Hover over the hero; the last 12 frames hold still (the tell).
-        if (f[GH_FT] > 12) {
+        // Hover over the hero; the last SG_FIST_TELL frames hold still (the
+        // tell). #1583: 24, was 12: a hero at 1 px a frame needs about 12 to
+        // leave the fist's box, so 12 frames was no tell at all.
+        if (f[GH_FT] > SG_FIST_TELL) {
             f[GH_FX] = toward(f[GH_FX], clamp_x(player.x), 3);
             f[GH_FY] = toward(f[GH_FY], clamp_y(player.y), 3);
         }

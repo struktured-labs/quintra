@@ -775,12 +775,12 @@ class QuintraPyBoyEnv:
 
     # #1583: the huge Golem's two fists (golem_huge.c), 5 bytes each in
     # SCRATCH_GOLEM: x, y (16x16 mark, top-left), height, state, timer. A
-    # player sees the fist hold still over its mark (the last 12 tracking
+    # player sees the fist hold still over its mark (the last 24 tracking
     # frames), the drop, the dust of the landing and the sweep along a row.
     # golem_huge_contact in hero-centre space (x+8, y+12) is the half-open box
     # fx-2..fx+19, fy-h+2..fy-h+19.
     GH_TRACK, GH_DROP, GH_LANDED, GH_SWEEP = 1, 2, 3, 5
-    GH_LANDED_TICKS, GH_HURT_LANDED, GH_TELL = 36, 6, 12
+    GH_LANDED_TICKS, GH_HURT_LANDED, GH_TELL = 36, 6, 24   # SG_FIST_TELL
 
     def _golem_fists(self, mem) -> list[dict[str, int]]:
         base = self._hydra_heads_at()
