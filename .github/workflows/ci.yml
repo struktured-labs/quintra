@@ -954,10 +954,16 @@ jobs:
           PYBOY_SUITE_TIMEOUT: "900"
         run: scripts/run_pyboy_suite.sh scripts/balance_contracts.txt "$(nproc)"
 
-      - name: Picsean Victory over holds 0-11, at least 10 win, first winner replayed (#1423)
+      - name: Picsean Victory over holds 0-23, at least 19 win, first winner replayed (#1423, #1495)
         if: (success() || failure()) && steps.contract_build.outcome == 'success'
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: bash scripts/test_picsean_victory_replay.sh rom/working/quintra.gbc
+
+      # 24 parallel holds: its own step, clear of the suite's 900 s per-script cap.
+      - name: Vespine Rope route over holds 0-23, at least 21 reach the threshold (#1495)
+        if: (success() || failure()) && steps.contract_build.outcome == 'success'
+        timeout-minutes: 40
+        run: bash scripts/test_vespine_rope_escape.sh rom/working/quintra.gbc
 
       - name: Final Sigil over holds 0-11, at least 9 win (#1485)
         if: (success() || failure()) && steps.contract_build.outcome == 'success'
