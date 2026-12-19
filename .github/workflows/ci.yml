@@ -418,6 +418,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_briar_bar.py
 
+      - name: PyBoy The Unnamer boss bar v2 (#1585)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_unnamer_bar.py
+
       - name: PyBoy Kilnback pack and fire pools
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_cinder_big.py
