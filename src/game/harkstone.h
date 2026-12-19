@@ -77,6 +77,15 @@
 // 5,028 frames in the Choir at 1 HP a window, and a music-only ROM change
 // was enough to push it past the contract's stall limit.
 #define HK_BREATH_EVERY_EASY 5
+// #1642: Boss Rush opens the stone on more landings. At one in seven a
+// player who has not learned the window sees most shots clank off and the
+// bar barely move ("invincible"). The campaign keeps HK_BREATH_EVERY.
+// One in 3, with RUSH_HARKSTONE_PCT (fight_relief.c): Boss Rush fight 1 at
+// the average tier left the boss a median 3 HP of 54 (was 26, 30 of 40
+// fights timed out); one in 4 left 4 HP but timed out 9.
+#ifndef HK_BREATH_EVERY_RUSH
+#define HK_BREATH_EVERY_RUSH 3
+#endif
 #define HK_CRACK_TICKS      36
 
 // Boss bar v2 (#1578). Prism Cataclysm, the Doom Strike: from the act's
