@@ -244,12 +244,14 @@ mod tests {
             [255, 255, 240, 255, 255, 255, 230, 150, 220],
             "endless boss windows drifted from the authored pacing contract",
         );
-        // #1523: the post-win descent's first lap, measured per silhouette
-        // (average tier wins ~3 in 10, bot tier ~7 in 10, stage-9 kits).
+        // #1523/#1545: the post-win descent's first lap, measured per
+        // silhouette with fight_relief.c's descent_hit_pct (average tier wins
+        // ~3-7 in 10, bot tier ~6-10 in 10, stage-9 kits, 2-3.5 min wins where
+        // the u8 HP allows).
         assert_eq!(
             stages::STAGES.map(|stage| stage.descent_boss_hp),
-            [14, 38, 56, 255, 38, 55, 130, 118, 36],
-            "descent boss HP drifted from the measured #1523 table",
+            [36, 90, 110, 255, 200, 140, 230, 118, 220],
+            "descent boss HP drifted from the measured #1545 table",
         );
 
         // The first colossus is deliberately the run's pattern tutorial.
