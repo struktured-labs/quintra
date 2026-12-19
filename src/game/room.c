@@ -590,6 +590,14 @@ static void room_apply_pause_palettes(u8 dim) {
     boss_wreck_reload_palette(dim);   // a dead boss's wreck owns 2 (#1443)
 }
 
+void room_reload_crystal_palette(void) BANKED {
+    u16 row[4];
+    if (room_is_outdoor()) return;
+    stage_pal_get_row(room_stage(), 2, row);
+    palette_bg_load(BGPAL_CRYSTAL, row);
+    boss_wreck_reload_palette(0);
+}
+
 void room_status_blind_visual(u8 blind) BANKED {
     // #1294: Blind no longer darkens the room; it hides enemies instead
     // (game/blind_hide.h). Callers still use this as "put the room's own
