@@ -94,6 +94,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hexa_heart_open",
                  # #1300 step 4: the coil wave (state in reach_queue).
                  "_hexa_coil_phase", "_reach_queue",
+                 # #1584: the Hydra's tell shortens in Act IV's rage.
+                 "_boss_act",
                  # #1300 step 5: the area attack's floor mark.
                  "_hexa_area_kind", "_hexa_area_box",
                  # #940: the hero's status and Confusion's d-pad remap.
@@ -710,6 +712,19 @@ class QuintraPyBoyEnv:
     HYDRA_AIM = 1
     HYDRA_STRIKING = (2, 3)        # HH_LUNGE, HH_BITE
 
+    def _hydra_tell(self, mem) -> int:
+        """The aim's still frames (HH_TELL, Act IV's HH_TELL_RAGE), from
+        hydra_huge.c: the pilot sees the whole tell, as a person does."""
+        if not hasattr(self, "_hydra_tells"):
+            text = (Path(__file__).resolve().parents[1]
+                    / "src/game/hydra_huge.c").read_text()
+            tell = re.search(r"#define HH_TELL\s+(\d+)", text)
+            rage = re.search(r"#define HH_TELL_RAGE\s+(\d+)", text)
+            self._hydra_tells = (int(tell.group(1)) if tell else 10,
+                                 int(rage.group(1)) if rage else 10)
+        act = mem[self.addrs["_boss_act"]] if "_boss_act" in self.addrs else 0
+        return self._hydra_tells[1] if act >= 3 else self._hydra_tells[0]
+
     def _hydra_heads_at(self) -> int | None:
         if not hasattr(self, "_hydra_scratch"):
             self._hydra_scratch = None
@@ -732,6 +747,7 @@ class QuintraPyBoyEnv:
         if core is None or base is None:
             return
         heads = []
+        tell = self._hydra_tell(mem)
         for i in range(3):
             hx, hy, state, timer = (mem[base + i * 4 + k] for k in range(4))
             if state == self.HYDRA_DEAD:
@@ -740,10 +756,10 @@ class QuintraPyBoyEnv:
                           "striking": state in self.HYDRA_STRIKING})
             # hydra_huge_contact, in hero-centre space: a head at (hx, hy)
             # touches a centre in hx-3..hx+18, hy+1..hy+16. The tell (the
-            # last 10 aim frames, the head still over the hero) marks the
+            # last HH_TELL aim frames, the head still over the hero) marks the
             # column it is about to strike, since a strike reaches any y;
             # a lunge marks its path to the depth in its timer.
-            if state == self.HYDRA_AIM and timer <= 10:
+            if state == self.HYDRA_AIM and timer <= tell:
                 y0, y1 = 9, 128
             elif state == self.HYDRA_STRIKING[0]:
                 y0, y1 = min(hy, timer) + 1, max(hy, timer) + 17

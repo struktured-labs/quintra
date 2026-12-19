@@ -16,7 +16,7 @@
 #define HY_HP 255
 #define HY_EASY_HP_PCT 30u
 // A head's pool: core damage it soaks before it withers early (Easy half).
-#define HY_HEAD_HP 40
+#define HY_HEAD_HP 64
 // Normal: HP the core regains at each act (the length knob, #1444).
 #define HY_PHASE_HP 0
 // Bloodtide: HY_DOOM_AFTER ticks into Acts II-IV with no head striking,
@@ -49,6 +49,8 @@ extern const u8 hy_isle_w[HY_ISLES], hy_isle_h[HY_ISLES];
 
 // hydra_huge_spawn: a fresh fight.
 void hydra_bar_spawn(entity_t *core) BANKED;
+// colossus_body_spawn, after the stage's HP share: the campaign HP.
+void hydra_bar_hp(entity_t *core) BANKED;
 // boss_phase_tick, every tick (stagger included). Returns 1 while the
 // Bloodtide holds the coil (omen and recover): no volley, no new strike.
 u8 hydra_bar_tick(entity_t *core) BANKED;

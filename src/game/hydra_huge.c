@@ -31,6 +31,12 @@
 // floor above the arena's south wall) less aim_y's 2. At 104 the strip
 // y 109..112 was out of every strike (#1391).
 #define HH_BITE_MAX  110
+// The tell: the aim's last frames, the head held still over its mark. It
+// was 10, shorter than any reaction the balance model gives a person (15
+// skilled, 21 average), so a bite was all but unavoidable; #1584 makes it
+// readable (Act IV's rage keeps a shorter one).
+#define HH_TELL      24
+#define HH_TELL_RAGE 18
 
 // Neck roots (the top segment's top-left) and head rests (16x16 top-left).
 // The rests sit at three heights so no more than two heads share a line.
@@ -225,18 +231,20 @@ static void head_tick(u8 i, u8 busy) {
         // A side head rests 16 px further in than before #1330: 8 more
         // frames of aim (at the same 2 px a frame) carry it as far out as
         // it reached from the old rest. The tell is still the last 10.
-        h[HH_HT] = (u8)((rage ? 22 : 32) + (i == 1 ? 0 : 8));
+        h[HH_HT] = (u8)((rage ? 22 - 10 + HH_TELL_RAGE : 32 - 10 + HH_TELL)
+                        + (i == 1 ? 0 : 8));
         sfx_play(SFX_TICK);
         return;
     }
     case HH_AIM:
-        // Drift over the hero; the last 10 frames hold still (the tell).
-        if (h[HH_HT] > 10) {
+        // Drift over the hero; the last frames hold still (the tell).
+        if (h[HH_HT] > (rage ? HH_TELL_RAGE : HH_TELL)) {
             u8 ax = aim_x(i);
             h[HH_HX] = toward(h[HH_HX], ax, 2);
             // A stretch past the windows (#1391) can be longer than the aim:
             // the tell waits until the head is over the hero.
-            if (h[HH_HT] == 11 && h[HH_HX] != ax && out_of_reach()) return;
+            if (h[HH_HT] == (u8)((rage ? HH_TELL_RAGE : HH_TELL) + 1)
+                && h[HH_HX] != ax && out_of_reach()) return;
         }
         if (--h[HH_HT]) return;
         h[HH_HS] = HH_LUNGE;

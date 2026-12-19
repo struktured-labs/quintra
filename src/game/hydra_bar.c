@@ -203,11 +203,6 @@ static u8 doom_tick(void) {
 
 void hydra_bar_spawn(entity_t *core) BANKED {
     u8 i, pool = EASY ? HY_HEAD_HP / 2 : HY_HEAD_HP;
-    if (!rush_active && run_state.bosses_beaten < BOSSES_TO_WIN) {
-        core->hp = HY_HP;
-        if (EASY) core->hp = (u8)((u16)HY_HP * HY_EASY_HP_PCT / 100u);
-        if (core->ai_data[6]) core->ai_data[6] = core->hp;
-    }
     for (i = 0; i < 3; ++i) hy_head_hp[i] = pool;
     hy_doom = hy_doomed = hy_act = hy_lings_risen = hy_vent_side = 0;
     hy_hit_head = 0xFF;
@@ -219,6 +214,15 @@ void hydra_bar_spawn(entity_t *core) BANKED {
     hy_ling_t = HY_LING_EVERY;
     boss_doom_reset();
     boss_floor_reset();
+}
+
+void hydra_bar_hp(entity_t *core) BANKED {
+    if (!rush_active && run_state.bosses_beaten < BOSSES_TO_WIN) {
+        core->hp = HY_HP;
+        if (EASY) core->hp = (u8)((u16)HY_HP * HY_EASY_HP_PCT / 100u);
+        if (core->ai_data[6]) core->ai_data[6] = core->hp;
+    }
+    hy_last_hp = core->hp;
 }
 
 u8 hydra_bar_tick(entity_t *core) BANKED {

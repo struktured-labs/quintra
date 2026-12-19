@@ -26,6 +26,8 @@
 #include "game/enemy_ai.h"
 #include "game/fight_relief.h"
 #include "game/frost_wyrm.h"
+#include "game/golem_huge.h"
+#include "game/hydra_bar.h"
 #include "game/bogheart.h"
 #include "game/harkstone.h"
 #include "game/player.h"
@@ -537,6 +539,8 @@ void colossus_body_spawn(entity_t *core) BANKED {
     else if (core->ai_data[2] == BOG_SKIN) bog_spawn(core);
     // #1582: Duskharrow keeps its OBJ body; the module runs the room.
     else if (core->ai_data[2] == DUSK_SKIN) dusk_spawn(core);
+    // #1584: the Blood Hydra's campaign HP (hydra_bar.c).
+    else if (core->ai_data[2] == HYDRA_SKIN) hydra_bar_hp(core);
 }
 
 static entity_t *find_core(void) {
