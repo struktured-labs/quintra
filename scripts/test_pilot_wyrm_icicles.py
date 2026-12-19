@@ -17,8 +17,11 @@ key until the icicle fell (QA soak: Picsean and Corvin, room 86).
      where the pilot fires, two aimed marks on its row.
   2. Submerged: the eyes glide, the hero under them, the same marks.
   3. Submerged, the hero against the south wall: Down is no step.
-Control: a hero that stands there is struck. Pilot: not struck, and from
-the first frame on a mark to the strike it never holds a still pad.
+  4. Stuck head low in the arena, the hero against the south wall: Down
+     is the wall, Up is the body (the statue box, drawn to VRAM only).
+Control: a hero that stands there is struck. Pilot: not struck, and after
+its first tick on a mark it is never still there (no pad, or a pad the
+cart refuses).
 
 Also the mGBA balance bot's copy (quintra_balance_bot.lua wyrm_mark_step,
 under lupa): the same pose, the body standing, picks Down, never Up.
@@ -54,6 +57,7 @@ WM_STUCK, WM_GLIDE, WM_CRACK = const("WM_STUCK"), const("WM_GLIDE"), const("WM_C
 ICICLE_TICKS = const("WY_ICICLE_TICKS")
 EN, PL = SYM["_entities"], SYM["_player"]
 HP, IFRAMES = PL + 2, PL + 15
+WILL = PL + 48          # player.will_level (the observation's will_level)
 WY = {n: SYM[f"_wy_{n}"] for n in ("mode", "sunk", "eye_x", "eye_y", "eye_hits",
                                   "tx", "ty", "open", "t", "ic_x", "ic_y", "ic_t")}
 # The QA soak's park: the pose it stood on, the eyes it stood under.
@@ -62,6 +66,9 @@ EYES = (95, 76)
 # The marks it stood on: dropped on its row two pixels lower, so the old
 # 12 px test failed Down (10 px off) and passed Up, into the body.
 SOAK_MARKS = ((102, 107), (118, 107))
+# The first cart tick on a fresh mark is the pilot's reaction (a player's
+# too); main's pilot stood 35, the evade layer blind to marks 5-18.
+REACT_TICKS = 1
 failures = 0
 
 
@@ -104,13 +111,14 @@ def act_three(env):
 
 # The arena's south wall: the pilot's lowest goal row (WYRM_ARENA_H - 24).
 SOUTH = (HERO[0], rpc.WYRM_ARENA_H - 24)
-pose = HERO
+EYES_LOW = (95, 100)        # the body surfaces at ty 9: its foot meets SOUTH
+pose, eyes = HERO, EYES
 
 
 def place(mem):
     put16(mem, PL + 9, pose[0])
     put16(mem, PL + 11, pose[1])
-    mem[WY["eye_x"]], mem[WY["eye_y"]] = EYES
+    mem[WY["eye_x"]], mem[WY["eye_y"]] = eyes
 
 
 def stuck(env):
@@ -144,16 +152,17 @@ def submerged(env):
 def hold(env, name):
     """Hold the wyrm in its mode while the icicles fall."""
     mem = env.pb.memory
-    if name != "stuck head":
+    if name.startswith("submerged"):
         mem[WY["mode"]], mem[WY["t"]] = WM_GLIDE, 2
-        mem[WY["eye_x"]], mem[WY["eye_y"]] = EYES
+        mem[WY["eye_x"]], mem[WY["eye_y"]] = eyes
     else:
         mem[WY["mode"]], mem[WY["t"]], mem[WY["open"]] = WM_STUCK, 2, 60
 
 
 def plant(mem):
-    """Act II+'s two aimed icicles (icicles_start, k < aimed)."""
-    x, y = pose[0] + 8, pose[1] + 12
+    """Act II+'s two aimed icicles (icicles_start, k < aimed), dropped on
+    the hero's row while it stood 2 px lower: the soak's marks."""
+    x, y = pose[0] + 8, pose[1] + 14
     for k, mx in enumerate((x, x + 16)):
         mem[WY["ic_x"] + k], mem[WY["ic_y"] + k] = mx, y
         mem[WY["ic_t"] + k] = ICICLE_TICKS
@@ -161,8 +170,10 @@ def plant(mem):
 
 
 def run(env, name, setup, pilot):
-    """Returns (icicle strikes taken, frames on a mark with a still pad).
-    A strike is read off the i-frames it sets: fight_colossus_soak can
+    """Returns (icicle strikes taken, cart ticks the hero stood on a mark
+    without moving: no pad, or a pad the cart refuses). The arena ticks every other
+    frame here, so a pose is compared across cart ticks (the fuse counts
+    them). A strike is read off the i-frames it sets: fight_colossus_soak can
     scale the 2 HP to 0 (a carried fraction), the hit itself still lands."""
     pb, mem = env.pb, env.pb.memory
     act_three(env)
@@ -172,8 +183,12 @@ def run(env, name, setup, pilot):
     b = boss(mem)
     plant(mem)
     still = struck = 0
+    last, fuse = None, None
     for n in range(ICICLE_TICKS + 4):
         mem[HP], mem[IFRAMES] = 10, 0
+        # A level banked, as late in the fight: the pilot's MAX beat (Up +
+        # A at the head) outranked the step off and held the hero there.
+        mem[WILL] = 1
         hold(env, name)
         mem[b + 14] = max(mem[b + 14], mem[b + 23] // 4 + 8)   # stays Act III
         obs = env.observe()
@@ -184,7 +199,10 @@ def run(env, name, setup, pilot):
             cx, cy = obs["x"] + 8, obs["y"] + 12
             on = any(abs(cx - mx) < rpc.WYRM_ICICLE_HIT and abs(cy - my) < rpc.WYRM_ICICLE_HIT
                      for mx, my in marks)
-            still += on and not action & 0x0F
+            here, now = (obs["x"], obs["y"]), mem[WY["ic_t"]]
+            if now != fuse:                  # a cart tick since the last
+                still += on and here == last
+                last, fuse = here, now
         env._set_action(action)
         falling = any(mem[WY["ic_t"] + k] == 1 for k in range(3))
         pb.tick()
@@ -231,9 +249,9 @@ def main():
     check("return wyrm_mark_step(px, py)" in on_mark,
           "Lua bot: wyrm_combat_keys steps off a mark with wyrm_mark_step")
     rpc_src = (ROOT / "scripts/run_pyboy_checkpoints.py").read_text()
-    check(re.search(r"wyrm_action\(enemy\[\"wyrm_target\"\], px, py, elapsed,\s*"
-                    r"lambda x, y: pose_open\(obs, x, y\)\)", rpc_src) is not None,
-          "pilot: wyrm_action gets the cart's step test (pose_open)")
+    check(re.search(r"lambda x, y: \(pose_open\(obs, x, y, False\)\s*"
+                    r"and pose_open\(obs, x, y\)\)", rpc_src) is not None,
+          "pilot: wyrm_action gets the cart's step test (statue box included)")
     for sunk in (False, True):
         key = lua_bot_step(sunk)
         check(key == 0x80, f"Lua bot, {'submerged' if sunk else 'stuck head'}: "
@@ -245,16 +263,19 @@ def main():
     # make builds tmp/stage-states; a missing checkpoint is a failure, not
     # a quiet pass.
     assert STATE.exists(), f"no stage state {STATE} (run make)"
-    global pose
+    global pose, eyes
     env = QuintraPyBoyEnv(ROM)
-    for name, setup, at in (("stuck head", stuck, HERO), ("submerged", submerged, HERO),
-                            ("submerged, south wall", submerged, SOUTH)):
+    for name, setup, at, eyes in (
+            ("stuck head", stuck, HERO, EYES), ("submerged", submerged, HERO, EYES),
+            ("submerged, south wall", submerged, SOUTH, EYES),
+            ("stuck head, south wall", stuck, SOUTH, EYES_LOW)):
         pose = at
         struck, _ = run(env, name, setup, pilot=False)
         check(struck > 0, f"{name}: control, a hero standing there is struck")
         struck, still = run(env, name, setup, pilot=True)
         check(struck == 0, f"{name}: the pilot steps off the marks (struck {struck})")
-        check(still == 0, f"{name}: never a still pad on a mark ({still} frames)")
+        check(still <= REACT_TICKS,
+              f"{name}: never still on a mark past its first tick ({still} ticks)")
     # ROM-free, the soak's pose and marks.
     act = rpc.wyrm_mark_step(SOAK_MARKS, *HERO)
     check(act == rpc.ACTION_DOWN,

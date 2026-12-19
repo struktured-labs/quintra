@@ -1509,8 +1509,8 @@ def wyrm_mark_step(marks, px: int, py: int, open_at=None) -> int:
     pilot took Up: into the stuck head's body, a press the cart (and the
     pilot's own wall filter) refuses. The hero stood on the mark, no key
     held, until the icicle fell (Picsean and Corvin in Act III, room 86).
-    Only walkable steps (open_at: the cart's step test with the statue box)
-    count; of those, the first that leaves every hit box, else the one that
+    Only walkable steps (open_at: the cart's step test, the standing
+    body's statue box included) count; of those, the first that leaves every hit box, else the one that
     ends farthest from the marks."""
     cx, cy = px + 8, py + 12
     best, best_d = None, -1
@@ -1800,6 +1800,12 @@ def will_max_lane(obs: dict) -> int:
     # #1575: Bogheart's bark turns a MAX and keeps the level banked, so the
     # beat repeated every other frame and walked the hero into the thump.
     if giant.get("bog_target") and not giant["bog_target"]["open"]:
+        return 0
+    # #1628: on a Frost Wyrm icicle mark the step off comes first; the MAX
+    # beat (Up + A at the head) outranked it and held the hero on the mark.
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+    if any(h["kind"] == "icicle" and h["x0"] <= cx < h["x1"] and h["y0"] <= cy < h["y1"]
+           for h in obs.get("hazards", ())):
         return 0
     lane = hostile_firing_action(obs, giant, FIRE_RANGES[obs["class_id"]])
     if not lane:
@@ -3165,8 +3171,11 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             if step:
                 return step
         elif enemy.get("wyrm_target"):
+            # The cart's collision (the standing body's statue box is
+            # painted only without overlays) and the pilot's keep-outs.
             action = wyrm_action(enemy["wyrm_target"], px, py, elapsed,
-                                 lambda x, y: pose_open(obs, x, y))
+                                 lambda x, y: (pose_open(obs, x, y, False)
+                                               and pose_open(obs, x, y)))
             if action is not None:
                 return action
         elif enemy.get("bog_target"):
