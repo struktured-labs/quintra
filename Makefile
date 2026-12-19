@@ -413,6 +413,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_huge_golem.py
 	uv run --quiet --with pillow python scripts/gen_hydra_huge_art.py --check
 	$(PYBOY_RUN) scripts/test_huge_hydra.py
+	$(PYBOY_RUN) scripts/test_hydra_bloodtide.py
 	uv run --quiet --with pillow python scripts/gen_harkstone_art.py --check
 	$(PYBOY_RUN) scripts/test_harkstone.py
 	uv run --quiet python scripts/gen_wyrm_tiles.py --check
