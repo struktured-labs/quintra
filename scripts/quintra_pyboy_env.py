@@ -110,6 +110,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_reach_queue",
                  # #1227: the room's stage event (4 = Stage 6's fading floor).
                  "_room_stage_event_kind",
+                 # #1595: the huge boss's statue wall (statue_box).
+                 "_large_boss_index", "_procgen_current_room_is_boss",
                  # #1061: Trial puzzles (pilot_puzzles.read_puzzle).
                  *PUZZLE_SYMBOLS):
         found = re.search(rf"DEF {re.escape(name)} 0x([0-9A-Fa-f]+)", noi)
@@ -328,13 +330,37 @@ class QuintraPyBoyEnv:
         self._last_room = obs["room"]
         self._last_bosses = obs["bosses"]
 
+    def _statue_box(self, mem, entities: int) -> tuple[int, int, int, int] | None:
+        """The huge boss's statue as a wall box in tiles (x, y, w, h), or None.
+
+        golem_huge.h's GOLEM_STATUE_BOX: while the Golem, Hydra, Harkstone or
+        Frost Wyrm stands, room_player_position_clear refuses any hero whose
+        feet box (x+2..x+13, y+8..y+15) meets gh_box. Its tiles are drawn
+        straight to VRAM, so room_tilemap shows floor there (#1595)."""
+        need = ("_reach_queue", "_large_boss_index", "_procgen_current_room_is_boss")
+        if not all(n in self.addrs for n in need):
+            return None
+        g = self.addrs["_reach_queue"] + 646        # SCRATCH_GOLEM (spawn_reach.h)
+        if mem[g + 12] != 0xA5:                     # gh_statue != GH_STATUE_UP
+            return None
+        boss = mem[self.addrs["_large_boss_index"]]
+        if not mem[self.addrs["_procgen_current_room_is_boss"]] or boss >= 32:
+            return None
+        base = entities + boss * 28
+        if not mem[base + 1] & 0x01 or mem[base + 17 + 2] != mem[g + 14]:
+            return None                             # EF_ACTIVE, ai_data[2] == skin
+        box = (mem[g + 15], mem[g + 16], mem[g + 17], mem[g + 18])
+        return box if box[2] and box[3] else None
+
     def observe(self, *, include_tiles: bool = True) -> dict[str, Any]:
         """Return the complete current-world player-visible observation.
 
         ``tiles`` retains the compact 20x17 compatibility view while
         ``world_tiles`` spans the live generated field or Colossus arena.
         Enemy bodies are public world entities; no private RNG, future rooms,
-        or collision hooks are exposed.
+        or collision hooks are exposed. ``statue_box`` is the one piece of
+        collision state: a standing huge boss's statue, a wall drawn on
+        screen but missing from room_tilemap (#1595).
         """
         mem = self.pb.memory
         rs = self.addrs["_run_state"]
@@ -511,6 +537,7 @@ class QuintraPyBoyEnv:
             # #1227: the room's stage event. 4 is Stage 6's fading floor,
             # whose panels show a gold warning plate before they drop; the
             # plates are on screen and the event starts with a tick SFX.
+            "statue_box": self._statue_box(mem, entities),
             "stage_event_kind": (mem[self.addrs["_room_stage_event_kind"]]
                                  if "_room_stage_event_kind" in self.addrs else 0),
             "coins": self._u16(mem, player + 16),

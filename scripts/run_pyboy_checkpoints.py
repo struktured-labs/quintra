@@ -81,6 +81,9 @@ SHOT_LANE_TILES = WALKABLE - HAZARD_FLOOR
 # cells are no floor (a 64x48 contact hazard to route round), but shots fly
 # over them: kiln_lane_clear decides which brick stops a shot.
 KILN_BODY_AS = 126
+# #1595: a standing huge boss's statue (GOLEM_STATUE_BOX), for the cart-only
+# grid: BGT_WALL stops the feet probes and, like the statue, no body probe.
+STATUE_WALL_AS = 2
 SHOT_LANE_TILES = SHOT_LANE_TILES | {KILN_BODY_AS}
 
 
@@ -97,12 +100,20 @@ def move_walkable(obs: dict, gates: set[int]) -> set[int]:
     return walkable
 
 
-def observation_grid(obs: dict) -> tuple[list[int], int, int]:
+def observation_grid(obs: dict, overlays: bool = True) -> tuple[list[int], int, int]:
     """Return the complete public collision field carried by an observation.
 
     #1227: a Stage 6 fading-floor panel showing its gold warning plate reads
     as HAZARD_FLOOR here (fading_plate_cells), so routes, stances and kiting
-    go round it like spikes."""
+    go round it like spikes.
+
+    The fading plates, the Hydra coil, Hexa's limbs and the Kiln King's body
+    are the pilot's own keep-out cells, painted over floor the cart walks.
+    overlays=False leaves them out: the cart's collision alone, which is what
+    qa_sweep's in_wall test must judge (#1595). The cart's collision includes
+    a standing huge boss's statue box (statue_box), drawn to VRAM only, so
+    that is painted as wall instead: it stops the feet probes as
+    GOLEM_STATUE_BOX does, and no body probe."""
     world = obs.get("world_tiles", [])
     width = max(ROOM_W, obs.get("world_width", ROOM_W * 8) // 8)
     height = max(ROOM_H, obs.get("world_height", ROOM_H * 8) // 8)
@@ -111,6 +122,14 @@ def observation_grid(obs: dict) -> tuple[list[int], int, int]:
     else:
         # Compatibility with older recorded observations and compact unit fixtures.
         tiles, width, height = [tile & 0x7F for tile in obs["tiles"]], ROOM_W, ROOM_H
+    if not overlays:
+        box = obs.get("statue_box")
+        if box:
+            bx, by, bw, bh = box
+            for cy in range(by, min(by + bh, height)):
+                for cx in range(bx, min(bx + bw, width)):
+                    tiles[cy * width + cx] = STATUE_WALL_AS
+        return tiles, width, height
     for cx, cy in fading_plate_cells(obs, tiles, width, height):
         tiles[cy * width + cx] = FADING_PLATE_AS
     for cx, cy in hydra_coil_cells(obs, width, height):
@@ -490,9 +509,10 @@ def shot_inside_border(centre_x: int, centre_y: int,
     return 8 <= x <= room_w * 8 - 8 and 8 <= y <= room_h * 8 - 8
 
 
-def pose_open(obs: dict, px: int, py: int) -> bool:
-    """Match the trainer's champion-sized wall probes for a candidate pose."""
-    tiles, room_w, room_h = observation_grid(obs)
+def pose_open(obs: dict, px: int, py: int, overlays: bool = True) -> bool:
+    """Match the trainer's champion-sized wall probes for a candidate pose.
+    overlays=False judges the cart's collision alone (observation_grid)."""
+    tiles, room_w, room_h = observation_grid(obs, overlays)
     feet = ((px + 2, py + 8), (px + 13, py + 8),
             (px + 2, py + 15), (px + 13, py + 15))
     if any(not (0 <= x < room_w * 8 and 0 <= y < room_h * 8)
