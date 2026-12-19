@@ -649,7 +649,14 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
         load_palettes(0);
         wy_loaded = 1;
     }
-    if (boss_act != wy_act) act_begin(boss_act);
+    if (boss_act != wy_act) {
+        if (boss_act > wy_act && !EASY && !rush_active) {
+            u16 h = (u16)core->hp + WY_PHASE_HP;
+            u8 top = core->ai_data[6] ? core->ai_data[6] : WYRM_HP;
+            core->hp = h > top ? top : (u8)h;     // the vault refreezes it
+        }
+        act_begin(boss_act);
+    }
     if (wy_open) --wy_open;
     if (wy_clink) --wy_clink;
     icicles_tick();

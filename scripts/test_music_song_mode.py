@@ -15,7 +15,9 @@ title screen (the room tilemap is unused there), so it needs no song in ROM:
   * loop: after its last row the song continues at its loop row;
   * voices: a note row writes the song's envelopes (NR22, NR12, NR32's level)
     and a kit piece starts the #1459/#1503 drum program (NR42 = its first
-    envelope; the soft bit plays it at 5/8 volume); a rest row cuts CH2,
+    envelope; the soft bit plays it at 5/8 volume); a bar's gain scales the
+    pulses' and the kit's start volumes and the wave's samples about their
+    midpoint (#1557; gain 15 is the song's own voices, byte for byte); a rest row cuts CH2,
     CH1 and CH3; a hold row leaves them ringing;
   * pitch, audible: a held lead A4 (MIDI 69) sounds at 440 Hz in the APU's
     own output, and A5 at 880 Hz;
@@ -43,7 +45,19 @@ RATE = 48_000
 LAYER_SONG, LAYER_FRANTIC_OK, LAYER_FRANTIC = 0x08, 0x02, 0x80
 REST, HOLD = 0, 1
 DR_KICK_PUNCH, DR_SNARE_CRISP = 0, 4
-NR12, NR22, NR32, NR42 = 0xFF12, 0xFF17, 0xFF1C, 0xFF21
+NR12, NR22, NR30, NR32, NR42 = 0xFF12, 0xFF17, 0xFF1A, 0xFF1C, 0xFF21
+WAVE = (0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,       # the crystal triangle
+        0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10)
+
+
+def wave_at(gain: int) -> list[int]:
+    """music_fx.c song_wave_nibble on every sample: 8 + (s - 8) * gain / 15,
+    as (d * gain * 17 +- 128) / 256 with C's truncating division."""
+    def nib(v: int) -> int:
+        d = v - 8
+        x = d * gain * 17 + (-128 if d < 0 else 128)
+        return 8 + int(x / 256)
+    return [(nib(b >> 4) << 4) | nib(b & 0x0F) for b in WAVE]
 failures: list[str] = []
 
 
@@ -115,6 +129,7 @@ class Rig:
             "_music_song_count", "_music_song_loop", "_music_song_row_q12",
             "_music_song_acc", "_music_song_voice", "_music_track_id",
             "_music_song_gains", "_music_song_gain", "_music_song_bar_shift",
+            "_song_wave_base", "_song_wave_gain",
             "_room_tilemap", "_player")}
 
     def w8(self, name: str, v: int, off: int = 0) -> None:
@@ -143,6 +158,14 @@ class Rig:
             self.pb.memory[buf + len(rows) * 4 + i] = v
         self.w16("_music_song_gains", buf + len(rows) * 4 if gains else 0)
         self.w8("_music_song_gain", 15)
+        # The song's wave as music_song_select leaves it: loaded in wave RAM,
+        # kept in song_wave_base, the RAM at gain 15 (#1557).
+        self.pb.memory[NR30] = 0x00
+        for i, b in enumerate(WAVE):
+            self.pb.memory[0xFF30 + i] = b
+            self.w8("_song_wave_base", b, i)
+        self.pb.memory[NR30] = 0x80
+        self.w8("_song_wave_gain", 15)
         self.w8("_music_song_bar_shift", 4)           # 16 rows a bar
         self.w8("_music_song_bank", 0)
         self.w16("_music_song_rows", buf)
@@ -229,22 +252,42 @@ def dynamics(rig: Rig) -> None:
     bar = [(note(69), note(64), note(45), drum(DR_KICK_PUNCH))] + [(HOLD, HOLD, HOLD, 0)] * 15
     rig.play(bar * 4, q8=0x0300, voice=(0x80, 0xA0, 0x40, 0x70, 0x20), gains=[15, 6, 1, 0])
     m = rig.pb.memory
+    def wave_ram() -> list[int]:
+        """Wave RAM as stored. While CH3 plays, a read returns the sample
+        being played (every address alike), so stop the DAC to read it, as
+        the cart does to write it; the next bar's bass note retriggers CH3."""
+        m[NR30] = 0x00
+        got = [m[0xFF30 + i] for i in range(16)]
+        m[NR30] = 0x80
+        return got
     rig.until_row(1)
     check(m[NR22] == 0xA0 and m[NR12] == 0x70 and m[NR32] & 0x60 == 0x20 and m[NR42] == 0xF1,
           f"gain 15 plays the song's own voices (NR22 {m[NR22]:02X} NR12 {m[NR12]:02X} "
           f"NR32 {m[NR32]:02X} NR42 {m[NR42]:02X})")
+    check(wave_ram() == list(WAVE), f"gain 15 keeps the song's wave byte for byte ({wave_ram()})")
     rig.until_row(17)
-    # 10 x 6 / 15 = 4, 7 x 6 / 15 = 2.8 -> 3; the wave steps to half.
-    check(m[NR22] == 0x40 and m[NR12] == 0x30 and m[NR32] & 0x60 == 0x40,
-          f"gain 6 scales the pulses and halves the wave (NR22 {m[NR22]:02X} NR12 "
+    # 10 x 6 / 15 = 4, 7 x 6 / 15 = 2.8 -> 3; 15 x 6 / 15 = 6 for the kick.
+    check(m[NR22] == 0x40 and m[NR12] == 0x30 and m[NR32] & 0x60 == 0x20,
+          f"gain 6 scales the pulses, the wave keeps its level (NR22 {m[NR22]:02X} NR12 "
           f"{m[NR12]:02X} NR32 {m[NR32]:02X})")
-    check((m[NR42] >> 4) < 0xF, f"a quiet bar plays its kick soft (NR42 0x{m[NR42]:02X})")
+    check(wave_ram() == wave_at(6) and wave_ram() != list(WAVE),
+          f"gain 6 scales the wave's samples about the midpoint (#1557: {wave_ram()} "
+          f"want {wave_at(6)})")
+    check((m[NR42] >> 4) == 6, f"gain 6 scales the kick's start volume to 6 (#1557: NR42 0x{m[NR42]:02X})")
     rig.until_row(33)
-    check(m[NR22] == 0x10 and m[NR32] & 0x60 == 0,
-          f"gain 1 leaves the lead at volume 1 and mutes the wave (NR22 {m[NR22]:02X} "
-          f"NR32 {m[NR32]:02X})")
+    check(m[NR22] == 0x10 and m[NR32] & 0x60 == 0x20 and wave_ram() == wave_at(1),
+          f"gain 1 leaves the lead at volume 1 and the wave near flat (NR22 {m[NR22]:02X} "
+          f"NR32 {m[NR32]:02X} wave {wave_ram()})")
+    check((m[NR42] >> 4) == 1, f"gain 1 plays the kick at volume 1 (NR42 0x{m[NR42]:02X})")
+    check((m[NR12] >> 4) == 1,
+          f"gain 1 keeps the counter (volume 7) at 1, not silent (#1557: NR12 0x{m[NR12]:02X})")
     rig.until_row(49)
-    check(m[NR22] == 0x00 and m[NR12] == 0x00, f"gain 0 is silent (NR22 {m[NR22]:02X})")
+    check(m[NR22] == 0x00 and m[NR12] == 0x00 and m[NR32] & 0x60 == 0,
+          f"gain 0 is silent (NR22 {m[NR22]:02X} NR32 {m[NR32]:02X})")
+    # Back to full: the wave comes back exactly.
+    rig.play(bar * 4, q8=0x0300, voice=(0x80, 0xA0, 0x40, 0x70, 0x20), gains=[6, 15, 15, 15])
+    rig.until_row(17)
+    check(wave_ram() == list(WAVE), f"a bar back at 15 restores the wave byte for byte ({wave_ram()})")
 
 
 def audible_pitch(rig: Rig) -> None:

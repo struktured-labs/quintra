@@ -51,7 +51,7 @@ build a dungeon room. It is rebuilt when the boss spawns.
 - Hero vs torso: while the Golem lives, the torso box blocks the hero like a
   wall (`room_player_position_clear`); shots and enemies pass. After the kill
   the statue is scenery the hero can cross, so the reward at the core is in
-  reach.
+  reach; it is drawn as its wreck (see "After the kill").
 - Shots: any player shot inside the torso box hits the core.
 - Fists (each on its own timer, offset so they alternate):
   - rest beside the torso, bobbing;
@@ -63,6 +63,36 @@ build a dungeon room. It is rebuilt when the boss spawns.
 - Contact damage: a fist that is dropping, landed or sweeping. A resting
   fist is harmless.
 - Endless descent (`bosses_beaten % 9 == 6`) gets the same fight.
+
+## After the kill (#1443)
+
+The statue (and the huge Hydra's coil) stays in the arena after the kill,
+redrawn as a **wreck**, so it reads as destroyed by its shape, not only its
+colour (Carmelo: "it's a good idea if they look ruined or killed... not just a
+diff color"). `src/game/boss_wreck.c`, bank 48:
+
+- **Art:** `assets/boss_wrecks/<boss>_wreck_left.png`, the left half (mirrored
+  like the live art), from `gpt-image-2.6-sunburst` through sprite-eval
+  (`tools/sprite_eval/quintra-wreck-*.yaml`, Claude judges). The Golem's:
+  X eyes, a cracked chest, crumbling shoulders. The Hydra's: slumped flat,
+  drooping stumps, X eyes, tongue out. `scripts/gen_boss_wreck_art.py`
+  writes `src/render/boss_wreck_gen.c` (`--check` in CI and `make verify`).
+- **VRAM:** the wreck's tiles go into the live body's bank-1 ids (40..54,
+  9..20, 55..63; 24 of 36 each). After the kill nothing live uses them.
+- **Collapse:** `large_boss_draw` starts it on the frame it finds the core
+  gone (`boss_wreck_step`); `room_draw_overlays` ticks it. The live body sinks
+  3 rows into the floor, one every 5 frames (only live tiles, so no cell is
+  half-swapped), then the wreck is uploaded and stamped.
+- **Palette:** BG 2 (`BGPAL_CRYSTAL`): the floor shade plus the boss's ramp.
+  The live body's BG 5 and 6 are the HUD's (the Will meter reloads 5 after
+  the kill, which turned the dead body purple on black), and the arena draws
+  no crystal tiles once the kill floors the Colossus projection.
+- **Redraw:** a room draw in the same arena (the Pack closing) stamps the
+  finished wreck, never the live body; any room draw ends a collapse.
+- **Collision:** none, as before (`GOLEM_STATUE_STANDS` needs the live core).
+- Other skins that borrow the statue flag are left to their own aftermath.
+- Test: `scripts/test_boss_wrecks.py` (real kill, slump, wreck cells and tile
+  data, walk-through, palette 2 ownership, a Pack redraw, 600 frames on).
 
 ## Limits
 
