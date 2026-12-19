@@ -1769,6 +1769,10 @@ function DoomPilot.doom_pad(px, py)
         local best, bd, bdist = nil, -1, nil
         for c, depth in pairs(cells) do
             local d = dist[c]
+            -- One cell in from the edge is enough (#1622's hedge lash); a
+            -- deeper cell is a longer walk off the fight (fewer boss wins
+            -- over 150 holds on rbm-train-2, #1623).
+            if depth > 1 then depth = 1 end
             if d * 8 <= budget and (depth > bd or (depth == bd and d < bdist)
                 or (depth == bd and d == bdist and c < best)) then
                 best, bd, bdist = c, depth, d
@@ -1881,10 +1885,12 @@ function DoomPilot.filter(px, py, keys, frame)
     local doom = P.doom_pad(px, py)
     local boxes = P.thorn_boxes(px, py)
     if doom ~= nil then
-        -- The omen outranks every goal. On the safe cell keep firing; on the
-        -- way there, walk (no A: Wolfkin's held stab roots it).
-        -- B stays held: a Stoneskin ward let go early casts Thunder instead.
-        if doom == 0 then keys = keys % 16 else keys = doom + keys % 4 - keys % 2 end
+        -- The omen outranks every goal. On the way to the safe cell walk (no
+        -- A: Wolfkin's held stab roots it; B stays held, as a Stoneskin ward
+        -- let go early casts Thunder instead). On the cell stand with no key:
+        -- the plan's own keys there (A+B is the Oath chord) cost 17 of 48
+        -- Harkstone wins over 150 holds, standing still none (#1623).
+        if doom == 0 then keys = 0 else keys = doom + keys % 4 - keys % 2 end
         pad = keys - keys % 16
     elseif #boxes > 0 then
         local fx, fy = P.feet(px, py)

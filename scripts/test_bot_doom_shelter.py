@@ -11,7 +11,8 @@ ROM, closed loop: every frame DoomPilot.filter's keys press the PyBoy pad.
      own plan holds A. Control: unfiltered, the hero is struck (10 -> 2 HP).
      Bot: it is spared by a real strike (not a cancel), on a cell in from the
      rect's edge, never pressing a pad that does not move it (the statue box
-     under Harkstone's stone), and still holding A on the cell.
+     under Harkstone's stone), and standing on the cell with no key held
+     (the plan's keys there cost boss wins on rbm-train-2).
   2. Bramble Creep on the hero in a corner. The bot's plan pushes toward the
      band's wall, stabbing. Control: the feet are on live thorn. Bot: off
      the twigs by the warning's end, never on live thorn.
@@ -187,8 +188,8 @@ def omen_case(name, setup, keep):
             check(P.depth_of(cell, rects) >= min(deepest, 1),
                   f"{name}: it stands in from the edge at {cell} "
                   f"(depth {P.depth_of(cell, rects)}, deepest {deepest})")
-            check(last_keys == KEY_A,
-                  f"{name}: on the safe cell it stands and keeps firing (keys {last_keys:#x})")
+            check(last_keys == 0,
+                  f"{name}: on the safe cell it stands with no key held (keys {last_keys:#x})")
         finally:
             pb.stop(save=False)
 
