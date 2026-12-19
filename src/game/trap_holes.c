@@ -63,25 +63,27 @@ static u8 law_cell(u8 x, u8 y) {
 // trap_prepare_room's floor map (trap_hazards.h, #1438), live while the
 // fields are placed: the rings test a row of it at a time.
 static const u8 bit8[8] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
-// floor_lo[k]: bits 0..k-1.
-static const u32 floor_lo[33] = {
-    0x00000000UL, 0x00000001UL, 0x00000003UL, 0x00000007UL,
-    0x0000000FUL, 0x0000001FUL, 0x0000003FUL, 0x0000007FUL,
-    0x000000FFUL, 0x000001FFUL, 0x000003FFUL, 0x000007FFUL,
-    0x00000FFFUL, 0x00001FFFUL, 0x00003FFFUL, 0x00007FFFUL,
-    0x0000FFFFUL, 0x0001FFFFUL, 0x0003FFFFUL, 0x0007FFFFUL,
-    0x000FFFFFUL, 0x001FFFFFUL, 0x003FFFFFUL, 0x007FFFFFUL,
-    0x00FFFFFFUL, 0x01FFFFFFUL, 0x03FFFFFFUL, 0x07FFFFFFUL,
-    0x0FFFFFFFUL, 0x1FFFFFFFUL, 0x3FFFFFFFUL, 0x7FFFFFFFUL,
-    0xFFFFFFFFUL
+// bits_from[k]: bits k..7 of a map byte (k = 8: none).
+static const u8 bits_from[9] = {
+    0xFF, 0xFE, 0xFC, 0xF8, 0xF0, 0xE0, 0xC0, 0x80, 0x00
 };
 
 // Every tile of x0..x1, y0..y1 is plain floor off the Law cells.
 static u8 floor_box_ok(u8 x0, u8 y0, u8 x1, u8 y1) {
-    u32 mask = floor_lo[(u8)(x1 + 1)] & ~floor_lo[x0];
+    // A byte at a time (#1490): masks for the first and last byte, 0xFF
+    // between. The u32 mask and compare cost ~25 frames of a Toxic Mire
+    // court's presses, sentries and sweep.
+    u8 b0 = (u8)(x0 >> 3), b1 = (u8)(x1 >> 3), b;
+    u8 m0 = bits_from[x0 & 7], m1 = (u8)~bits_from[(u8)((x1 & 7) + 1)];
+    if (b0 == b1) m0 &= m1;
     for (; y0 <= y1; ++y0) {
+        const u8 *row = TRAP_FLOOR_BITS_ROW(y0);
         if (!trap_floor_row_built[y0]) trap_floor_row(y0);
-        if ((*(const u32 *)trap_floor_bits[y0] & mask) != mask) return 0;
+        if ((u8)(row[b0] & m0) != m0) return 0;
+        if (b0 == b1) continue;
+        for (b = (u8)(b0 + 1); b < b1; ++b)
+            if (row[b] != 0xFF) return 0;
+        if ((u8)(row[b1] & m1) != m1) return 0;
     }
     return 1;
 }
@@ -98,7 +100,7 @@ static void set_raw(u8 x, u8 y, u8 tile) {
 static void set_placed(u8 x, u8 y, u8 tile) {
     set_raw(x, y, tile);
     if (trap_floor_bits_live && trap_floor_row_built[y]) {
-        u8 *b = &trap_floor_bits[y][x >> 3];
+        u8 *b = (TRAP_FLOOR_BITS_ROW(y) + (x >> 3));
         if (plain_floor(tile)
             && !(procgen_current_room_is_large && law_cell(x, y)))
             *b |= bit8[x & 7];

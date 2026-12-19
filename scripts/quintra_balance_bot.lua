@@ -335,6 +335,33 @@ SOCKET_Y = tonumber(os.getenv("QUINTRA_SOCKET_Y_ADDR") or "0") or 0
 PRISM_CLASS_ADDR = tonumber(os.getenv("QUINTRA_PRISM_CLASS_ADDR") or "0") or 0
 PRISM_RAISED_ADDR = tonumber(os.getenv("QUINTRA_PRISM_RAISED_ADDR") or "0") or 0
 CINDER_OPEN = tonumber(os.getenv("QUINTRA_CINDER_OPEN_ADDR") or "0") or 0
+-- #1505: the Frost Wyrm's state (frost_wyrm.h), 0 when the build lacks it.
+WY_MODE = tonumber(os.getenv("QUINTRA_WY_MODE_ADDR") or "") or 0
+WY_OPEN = tonumber(os.getenv("QUINTRA_WY_OPEN_ADDR") or "") or 0
+WY_DEAD = tonumber(os.getenv("QUINTRA_WY_DEAD_ADDR") or "") or 0
+WY_TX = tonumber(os.getenv("QUINTRA_WY_TX_ADDR") or "") or 0
+WY_TY = tonumber(os.getenv("QUINTRA_WY_TY_ADDR") or "") or 0
+WY_SUNK = tonumber(os.getenv("QUINTRA_WY_SUNK_ADDR") or "") or 0
+WY_EYE_X = tonumber(os.getenv("QUINTRA_WY_EYE_X_ADDR") or "") or 0
+WY_EYE_Y = tonumber(os.getenv("QUINTRA_WY_EYE_Y_ADDR") or "") or 0
+WY_IC_X = tonumber(os.getenv("QUINTRA_WY_IC_X_ADDR") or "") or 0
+WY_IC_Y = tonumber(os.getenv("QUINTRA_WY_IC_Y_ADDR") or "") or 0
+WY_IC_T = tonumber(os.getenv("QUINTRA_WY_IC_T_ADDR") or "") or 0
+KILN_ON = tonumber(os.getenv("QUINTRA_KILN_ON_ADDR") or "") or 0
+KILN_DOOR = tonumber(os.getenv("QUINTRA_KILN_DOOR_ADDR") or "") or 0
+KILN_MODE = tonumber(os.getenv("QUINTRA_KILN_MODE_ADDR") or "") or 0
+KILN_TX = tonumber(os.getenv("QUINTRA_KILN_TX_ADDR") or "") or 0
+KILN_TY = tonumber(os.getenv("QUINTRA_KILN_TY_ADDR") or "") or 0
+
+-- Is the stage-3 Colossus hurtable now? The Kiln King (#1480) takes hits
+-- through its open door, or on any brick while a backdraft staggers it
+-- (kiln_mode 2); Cinder Rex kept cinder_damage_open.
+function cinder_open()
+    if KILN_ON ~= 0 and emu:read8(KILN_ON) ~= 0 then
+        return emu:read8(KILN_DOOR) ~= 0 or emu:read8(KILN_MODE) == 2
+    end
+    return CINDER_OPEN ~= 0 and emu:read8(CINDER_OPEN) ~= 0
+end
 -- #282: stage gates and the village exit hold the hero on "A TWICE" until
 -- two A presses; B, START or SELECT cancels. exit_confirm_state & 3 is the
 -- phase (0 idle, 1 shown, 2 armed).
@@ -1501,7 +1528,51 @@ function can_step(px, py, key)
     -- Damage knockback now uses the exact same complete-body contract, so a
     -- legal run cannot begin a controller frame embedded in scenery. Never
     -- model an overlap escape: that was the source of one-pixel wall tunnels.
+    if next_blocked == 0 and kiln_hot(nx, ny) and not kiln_hot(px, py) then
+        return false
+    end
     return next_blocked == 0
+end
+
+-- #1480: the Kiln King's brick is floor to room.c but burns on touch
+-- (kiln.c body_touches_player: the hero centre x+8, y+12 inside the body's
+-- x+4..x+60, y+12..y+46), so a step into it is never a legal plan. A 2px
+-- margin keeps the walk off its edge.
+function kiln_hot(x, y)
+    if KILN_ON == 0 or emu:read8(KILN_ON) == 0 then return false end
+    local kx, ky = emu:read8(KILN_TX) * 8, emu:read8(KILN_TY) * 8
+    local cx, cy = x + 8, y + 12
+    return cx >= kx + 2 and cx < kx + 62 and cy >= ky + 10 and cy < ky + 48
+end
+
+-- #1480: the kiln's door is in its south face, and only a shot from below
+-- reaches it (kiln.c armor). Each lurch steps toward the champion, so a
+-- pilot that retreats straight away from the anchor is chased into a strip
+-- between a wall and the brick, where no shot lands (test_wolfkin_shop_exit
+-- after the #1464 merge: 6,450 frames at 4 HP, the door opening every
+-- cycle). The way round: out sideways from over the brick, down beside it,
+-- then under the door. nil at the door itself (the claw route) and once
+-- lined up under it, where the caller's approach takes over.
+function kiln_round_step(px, py)
+    if KILN_ON == 0 or emu:read8(KILN_ON) == 0 then return nil end
+    local kx, ky = emu:read8(KILN_TX) * 8, emu:read8(KILN_TY) * 8
+    local cx, cy = px + 8, py + 12
+    if cy >= ky + 48 then
+        local gx = kx + 24
+        if px < gx - 4 and can_step(px, py, KEY_RIGHT) then return KEY_RIGHT end
+        if px > gx + 4 and can_step(px, py, KEY_LEFT) then return KEY_LEFT end
+        return nil
+    end
+    if cx >= kx - 2 and cx < kx + 66 then
+        if cy >= ky + 10 then return nil end
+        local near = cx < kx + 32 and KEY_LEFT or KEY_RIGHT
+        local far = near == KEY_LEFT and KEY_RIGHT or KEY_LEFT
+        if can_step(px, py, near) then return near end
+        if can_step(px, py, far) then return far end
+        return nil
+    end
+    if can_step(px, py, KEY_DOWN) then return KEY_DOWN end
+    return nil
 end
 
 -- A tile node can be feet-valid while the hero's upper body is tucked under
@@ -5454,7 +5525,80 @@ function hark_keys(target, px, py, frame)
     return step
 end
 
+-- #1505: the Frost Wyrm (stage 4, pattern 3). Its 80px body is armour and
+-- lunges down to the row the hero stood on at the tell; only the jaws (the
+-- head's 32 columns) bite, so the pilot steps clear of them at the tell
+-- (and of the breath's fan),
+-- then shoots up from under the stuck head. It waits mid-room, swaying 8px
+-- every 32 frames off an icicle's mark, and shoots the throat while the
+-- wyrm inhales. In the whiteout only the eyes show: stand just south of
+-- where the body would surface round them and shoot up. Mirrors
+-- run_pyboy_checkpoints.wyrm_action. nil when the wyrm is not live.
+function wyrm_combat_keys(px, py, frame)
+    if WY_MODE == 0 or target_wyrm_live() == false then return nil end
+    local gx, gy, fire
+    if WY_IC_T ~= 0 and wyrm_on_mark(px + 8, py + 12) then
+        -- On a mark (from Act II in a row): the first step whose spot
+        -- 12 px on is clear of every mark.
+        if not wyrm_on_mark(px + 8, py + 24) then return KEY_DOWN end
+        if not wyrm_on_mark(px + 8, py) then return KEY_UP end
+        if not wyrm_on_mark(px + 20, py + 12) then return KEY_RIGHT end
+        if not wyrm_on_mark(px - 4, py + 12) then return KEY_LEFT end
+        return KEY_DOWN
+    end
+    if emu:read8(WY_SUNK) ~= 0 then
+        gx = emu:read8(WY_EYE_X) - 1
+        gy = emu:read8(WY_EYE_Y) + 16
+        fire = true
+    else
+        local bx, by = emu:read8(WY_TX) * 8, emu:read8(WY_TY) * 8
+        local m = emu:read8(WY_MODE)
+        -- Only the jaws bite (body px 24..56): step clear at the tell.
+        if m == 2 or m == 3 or m == 8 then
+            if px + 13 >= bx + 20 and px + 2 < bx + 60 then
+                return (px + 8 < bx + 40) and KEY_LEFT or KEY_RIGHT
+            end
+            return 0          -- clear of the jaws: hold until the lunge lands
+        end
+        gx = bx + 32
+        if emu:read8(WY_OPEN) ~= 0 or m == 6 then
+            gy, fire = by + 44, true
+        else
+            gy, fire = 72, false
+            gx = gx + ((math.floor(frame / 32) % 2 == 0) and -8 or 8)
+        end
+    end
+    if gy > QUINTRA_ARENA_H - 24 then gy = QUINTRA_ARENA_H - 24 end
+    if fire and math.abs(px - gx) <= 10 and py >= gy - 4 and frame % 2 == 0 then
+        return KEY_A + KEY_UP
+    end
+    if py < gy - 2 and can_step(px, py, KEY_DOWN) then return KEY_DOWN end
+    if py > gy + 6 and can_step(px, py, KEY_UP) then return KEY_UP end
+    if px < gx - 2 and can_step(px, py, KEY_RIGHT) then return KEY_RIGHT end
+    if px > gx + 2 and can_step(px, py, KEY_LEFT) then return KEY_LEFT end
+    return 0
+end
+
+function wyrm_on_mark(cx, cy)
+    for k = 0, 2 do
+        if emu:read8(WY_IC_T + k) ~= 0
+            and math.abs(cx - emu:read8(WY_IC_X + k)) < 12
+            and math.abs(cy - emu:read8(WY_IC_Y + k)) < 12 then
+            return true
+        end
+    end
+    return false
+end
+
+function target_wyrm_live()
+    return emu:read8(WY_DEAD) == 0
+end
+
 function quintra_giant_combat_keys(target, dx, dy, aim, held_style, frame, px, py)
+    if target.pattern == 3 then
+        local w = wyrm_combat_keys(px, py, frame)
+        if w then return w end
+    end
     local adx, ady = math.abs(dx), math.abs(dy)
     local reach = (adx > ady) and adx or ady
     local offaxis = (aim == KEY_UP or aim == KEY_DOWN) and adx or ady
@@ -5578,18 +5722,22 @@ function quintra_giant_combat_keys(target, dx, dy, aim, held_style, frame, px, p
             frame, CINDER_OPEN ~= 0 and emu:read8(CINDER_OPEN) or 255,
             px, py, target.x, target.y, target.hp, reach, offaxis))
     end
-    if target.pattern == 2 and CINDER_OPEN ~= 0
-        and emu:read8(CINDER_OPEN) == 0 then
+    if target.pattern == 2 and (CINDER_OPEN ~= 0 or KILN_ON ~= 0)
+        and not cinder_open() then
         -- The five Kilnbacks and Cinder Rex are furnace armor until their
         -- bright recovery vent opens. Preserve projectiles/MP and circle the
         -- formation at a real ranged buffer instead of attacking the hidden
         -- logical anchor or walking into a rendered body that cannot be hurt.
+        local round = kiln_round_step(px, py)
+        if round then return round end
         if reach < 72 and can_step(px, py, retreat) then return retreat end
         return giant_orbit_step(px, py, aim, retreat)
-    elseif target.pattern == 2 and CINDER_OPEN ~= 0 then
+    elseif target.pattern == 2 and (CINDER_OPEN ~= 0 or KILN_ON ~= 0) then
         -- The vent peels toward the champion for a short punish beat. Commit
         -- the actual held weapon to that moving anchor while it is targetable;
         -- generic orbit correction used to spend the whole window sidestepping.
+        local round = kiln_round_step(px, py)
+        if round then return round end
         if offaxis <= 6 and reach <= 112 then return KEY_A + aim end
         return KEY_A + target_step(px, py, target.x, target.y, aim, 10)
     elseif held_style == "lunge" and CLASS == 1 and reach < SAURAN_GIANT_ESCAPE_RANGE then

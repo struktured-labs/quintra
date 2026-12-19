@@ -9,7 +9,7 @@ and one bass note a beat (four a bar, range C3-B3), plus a 32-section form
 over the eight bars. A form section is a bar letter A-H, then optional
 effects (#1430, music_score.h FX_*):
   1 2 3  key lift: the section sounds that many semitones up
-  d      dense drums: kick every beat, snare between, hats
+  d      dense drums: kick on 1 and 3, snare on 2 and 4, sixteenth hats, fills
   x      doubled lead: CH1 plays the lead an octave below
   t      tapping: CH1 taps a fast chord arpeggio under the lead
 e.g. "A", "C2x", "A3td". A-D are the opening (`<name>_melody` / `_bass`), E-H the

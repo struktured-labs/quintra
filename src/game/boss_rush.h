@@ -37,6 +37,9 @@ screen_id_t rush_on_death(void) BANKED;
 // are the Colossi (procgen's boss spawn); 9 is Hexa Dragmar, fight 10
 // (hexa_sanctum_enter, #813).
 u8 rush_colossus_hp(u8 stage, u8 hp) BANKED;
+// A Colossus's spawn HP after the campaign share: Boss Rush's share, or
+// the post-win descent's ramp (#1523); else hp unchanged.
+u8 colossus_spawn_hp(u8 stage, u8 hp) BANKED;
 
 // Records > RIGHT: the best rush so far (cart SRAM bank 2, checksummed),
 // drawn onto the title's text field (title page 4).

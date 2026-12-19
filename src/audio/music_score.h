@@ -33,7 +33,7 @@ enum {
 // in the top five bits, so a theme can twist and double down in its second
 // half instead of replaying the same arrangement.
 #define FX_MOTIF   0x07
-#define FX_DENSE   0x08   // kick every beat, snare on the off-eighths, hats between
+#define FX_DENSE   0x08   // kick on 1 and 3, snare on 2 and 4, sixteenth hats, fills (#1456)
 #define FX_DOUBLE  0x10   // CH1 doubles the lead an octave below
 #define FX_TAP     0x20   // CH1 taps a fast chord arpeggio under the CH2 lead
 #define FX_LIFT1   0x40   // key lift: the top two bits are 0..3 semitones up

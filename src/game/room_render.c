@@ -13,9 +13,11 @@
 #include "game/cinder_big.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/town_layout.h"
 #include "render/tiles.h"
 #include "render/gate_boulder.h"
 #include "game/golem_huge.h"
+#include "game/kiln.h"
 
 u8 room_district_label_ticks;
 // Shared with room_label.c (the district callout moved out of this full bank).
@@ -95,7 +97,7 @@ static void present_labels(void) {
     }
     if (RUN_ROOM_IS_TOWN(run_state.room_counter)) {
         hold_static_sign();
-        tiles_draw_area_label((u8)(2 + run_state.world_return_screen));
+        town_draw_area_label();   // #1533, #1534
         return;
     }
     directive = arrival_directive();
@@ -294,6 +296,7 @@ void room_draw_tilemap(void) BANKED {
         tiles_prepare_colossal_edges();
     if (room_puzzle_kind == PUZZLE_SUN_LATTICE) sun_lattice_paint_all();
     if (cinder_pack_active) cinder_fire_repaint();
+    kiln_repaint();   // the Kiln King, or its wreck, over the pools (#1480)
     golem_huge_stamp();
     VBK_REG = 0;
     present_labels();

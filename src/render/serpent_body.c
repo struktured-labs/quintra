@@ -8,15 +8,19 @@
 #include "game/briar_crown.h"
 
 u8 serpent_body_dirty;
-u8 serpent_body_cells[68];
-static u8 body_next[68], body_changed[68], body_load;
+// #1499: in boss_overlay (boss_overlay.h), shared with the other Colossi's tables.
+extern u8 serpent_body_cells[68];
+extern u8 serpent_body_next[68], serpent_body_changed[68];
+#define body_next serpent_body_next
+#define body_changed serpent_body_changed
+static u8 body_load;
 // #1467 Briar Crown: cells holding a live (unwithered) segment, and cells
 // briar_crown.c asks to repaint (a bud moved, ripened or a wither changed).
-u8 serpent_body_live[68];
-u8 serpent_body_touch[68];
+extern u8 serpent_body_live[68];
+extern u8 serpent_body_touch[68];
 // Act III: live cells drawn as roses. Pollen Storm: floor cells marked.
-u8 serpent_body_rose[68];
-u8 serpent_body_pollen[68];
+extern u8 serpent_body_rose[68];
+extern u8 serpent_body_pollen[68];
 /* GPT Image 2.6 pass: each coil cell is one armoured shield plate (yellow
    rim, magenta face, violet seam and point). Order: centre, top, bottom,
    left, right, top-left, top-right, bottom-left, bottom-right edge. */

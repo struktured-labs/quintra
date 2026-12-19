@@ -12,18 +12,18 @@ BANKREF(music_boss_score)
 
 // Crystal Colossus: the cavern's ringing D-A-F cell, struck twice like a bell and carried upward
 const u8 boss_melody[64] = {
-    T_D5,T_D5,T_A5,T_F5, T_REST,T_D5,T_A5,T_F5,
-    T_C6,T_HOLD,T_B5,T_A5, T_G5,T_HOLD,T_A5,T_HOLD,
-    T_A5,T_REST,T_A5,T_D6, T_REST,T_C6,T_D6,T_HOLD,
-    T_E6,T_HOLD,T_D6,T_C6, T_B5,T_HOLD,T_A5,T_REST,
-    T_D5,T_D5,T_A5,T_F5, T_REST,T_D5,T_A5,T_F5,
-    T_C6,T_HOLD,T_D6,T_REST, T_E6,T_D6,T_C6,T_HOLD,
-    T_B5,T_G5,T_C6,T_A5, T_D6,T_B5,T_E6,T_C6,
-    T_B5,T_G5,T_A5,T_F5, T_E5,T_HOLD,T_D5,T_REST,
+    T_F5,T_D6,T_F5,T_HOLD, T_A5,T_REST,T_D5,T_HOLD,
+    T_D6,T_HOLD,T_D5,T_HOLD, T_A5,T_HOLD,T_G5,T_A5,
+    T_A5,T_D6,T_F5,T_A5, T_D6,T_A5,T_D5,T_D5,
+    T_G5,T_D6,T_HOLD,T_G5, T_HOLD,T_HOLD,T_A5,T_HOLD,
+    T_D5,T_REST,T_A5,T_D5, T_A5,T_HOLD,T_A5,T_F5,
+    T_G5,T_A5,T_D5,T_E6, T_B5,T_HOLD,T_B5,T_D5,
+    T_A5,T_A5,T_D5,T_D6, T_D5,T_F5,T_A5,T_HOLD,
+    T_D5,T_HOLD,T_A5,T_F5, T_C6,T_A5,T_G5,T_REST,
 };
 const u8 boss_bass[16] = {
-    T_D3,T_D3,T_F3,T_G3, T_F3,T_F3,T_C3,T_G3,
-    T_D3,T_D3,T_A3,T_C3, T_G3,T_G3,T_A3,T_D3,
+    T_D3,T_D3,T_D3,T_D3, T_D3,T_D3,T_D3,T_D3,
+    T_D3,T_D3,T_A3,T_C3, T_D3,T_F3,T_G3,T_A3,
 };
 
 // Briar Crown: the hollow's rising E-G-B call, now a fanfare stabbed through with thorns
@@ -76,18 +76,18 @@ const u8 boss4_bass[16] = {
 
 // Mire Sovereign: the mire's F-A-flat sway, crowned and marched in heavy boots
 const u8 boss5_melody[64] = {
-    T_F5,T_REST,T_F5,T_GS5, T_C6,T_HOLD,T_AS5,T_REST,
-    T_GS5,T_REST,T_F5,T_GS5, T_DS5,T_HOLD,T_F5,T_REST,
-    T_GS5,T_REST,T_GS5,T_C6, T_DS6,T_HOLD,T_C6,T_REST,
-    T_AS5,T_REST,T_GS5,T_AS5, T_G5,T_HOLD,T_GS5,T_REST,
-    T_F5,T_REST,T_F5,T_GS5, T_C6,T_HOLD,T_AS5,T_REST,
-    T_D6,T_HOLD,T_C6,T_REST, T_AS5,T_HOLD,T_GS5,T_REST,
-    T_G5,T_GS5,T_AS5,T_C6, T_AS5,T_GS5,T_G5,T_F5,
-    T_DS5,T_F5,T_G5,T_DS5, T_F5,T_HOLD,T_HOLD,T_REST,
+    T_AS5,T_HOLD,T_HOLD,T_DS6, T_HOLD,T_REST,T_F5,T_F5,
+    T_C5,T_F5,T_HOLD,T_C5, T_HOLD,T_C6,T_F5,T_C6,
+    T_REST,T_C6,T_HOLD,T_F5, T_F5,T_F5,T_HOLD,T_GS5,
+    T_C6,T_F5,T_HOLD,T_HOLD, T_F5,T_C6,T_F5,T_C6,
+    T_DS6,T_HOLD,T_F5,T_HOLD, T_AS5,T_HOLD,T_F5,T_HOLD,
+    T_C5,T_F5,T_HOLD,T_C5, T_GS5,T_C5,T_HOLD,T_C5,
+    T_GS5,T_C6,T_HOLD,T_C6, T_HOLD,T_C6,T_HOLD,T_F5,
+    T_C5,T_DS5,T_F5,T_GS5, T_G5,T_F5,T_HOLD,T_REST,
 };
 const u8 boss5_bass[16] = {
-    T_F3,T_F3,T_DS3,T_F3, T_GS3,T_GS3,T_DS3,T_DS3,
-    T_F3,T_F3,T_AS3,T_AS3, T_DS3,T_DS3,T_C3,T_F3,
+    T_C3,T_DS3,T_F3,T_F3, T_F3,T_F3,T_F3,T_F3,
+    T_F3,T_DS3,T_F3,T_F3, T_F3,T_DS3,T_C3,T_C3,
 };
 
 // Shadow Reaper: the keep's D-F-A-C# minor arc, swung low and fast like a scythe
@@ -108,18 +108,18 @@ const u8 boss6_bass[16] = {
 
 // Sun Golem: the temple's C-G-B sunrise, raised into a golden march
 const u8 boss7_melody[64] = {
-    T_C5,T_C5,T_G5,T_B5, T_C6,T_HOLD,T_D6,T_REST,
-    T_C5,T_C5,T_G5,T_B5, T_E6,T_HOLD,T_D6,T_REST,
-    T_E6,T_REST,T_D6,T_REST, T_C6,T_HOLD,T_B5,T_A5,
-    T_REST,T_G5,T_HOLD,T_FS5, T_G5,T_HOLD,T_HOLD,T_REST,
-    T_C5,T_C5,T_G5,T_B5, T_C6,T_HOLD,T_D6,T_REST,
-    T_E6,T_D6,T_C6,T_B5, T_A5,T_HOLD,T_G5,T_REST,
-    T_G5,T_C6,T_B5,T_G5, T_A5,T_D6,T_C6,T_A5,
-    T_B5,T_E6,T_D6,T_B5, T_C6,T_HOLD,T_G5,T_REST,
+    T_B5,T_HOLD,T_HOLD,T_FS5, T_HOLD,T_D6,T_HOLD,T_REST,
+    T_B5,T_B5,T_B5,T_B5, T_FS5,T_REST,T_C6,T_REST,
+    T_C5,T_G5,T_HOLD,T_C6, T_G5,T_G5,T_FS5,T_G5,
+    T_C6,T_E6,T_HOLD,T_REST, T_D6,T_HOLD,T_FS5,T_G5,
+    T_G5,T_D6,T_HOLD,T_G5, T_E6,T_G5,T_HOLD,T_G5,
+    T_G5,T_G5,T_REST,T_G5, T_C5,T_C5,T_C6,T_HOLD,
+    T_C5,T_HOLD,T_E6,T_HOLD, T_G5,T_C5,T_FS5,T_HOLD,
+    T_C5,T_HOLD,T_G5,T_B5, T_C6,T_D6,T_FS5,T_REST,
 };
 const u8 boss7_bass[16] = {
-    T_C3,T_C3,T_C3,T_G3, T_C3,T_C3,T_D3,T_G3,
-    T_C3,T_C3,T_E3,T_A3, T_D3,T_D3,T_G3,T_G3,
+    T_B3,T_B3,T_B3,T_B3, T_C3,T_C3,T_C3,T_C3,
+    T_C3,T_C3,T_C3,T_C3, T_A3,T_A3,T_B3,T_B3,
 };
 
 // Blood Hydra: the bloodmoon's A-C-E-G# omen, three heads in harmonic minor, tapped to a frenzy
@@ -140,16 +140,16 @@ const u8 boss8_bass[16] = {
 
 // Void Lord: the sanctum's octatonic C-F#-C fracture, stacked in minor thirds into a last stand
 const u8 boss9_melody[64] = {
-    T_C5,T_REST,T_C6,T_FS5, T_REST,T_C6,T_DS5,T_REST,
-    T_A5,T_REST,T_D6,T_C6, T_B5,T_HOLD,T_A5,T_REST,
-    T_FS5,T_REST,T_DS6,T_C6, T_REST,T_A5,T_FS5,T_REST,
-    T_DS5,T_REST,T_F5,T_FS5, T_GS5,T_HOLD,T_HOLD,T_REST,
-    T_C5,T_REST,T_C6,T_FS5, T_REST,T_C6,T_DS5,T_REST,
-    T_A5,T_REST,T_D6,T_REST, T_DS6,T_HOLD,T_D6,T_REST,
-    T_C6,T_B5,T_A5,T_GS5, T_FS5,T_F5,T_DS5,T_D5,
-    T_C5,T_D5,T_DS5,T_F5, T_FS5,T_HOLD,T_C5,T_REST,
+    T_REST,T_FS5,T_HOLD,T_FS5, T_HOLD,T_C5,T_HOLD,T_A5,
+    T_FS5,T_HOLD,T_REST,T_C5, T_HOLD,T_C5,T_HOLD,T_FS5,
+    T_FS5,T_FS5,T_HOLD,T_C5, T_HOLD,T_C5,T_REST,T_A5,
+    T_C5,T_C6,T_F5,T_HOLD, T_A5,T_HOLD,T_C5,T_FS5,
+    T_C5,T_FS5,T_C5,T_C5, T_HOLD,T_FS5,T_HOLD,T_C6,
+    T_DS6,T_FS5,T_HOLD,T_HOLD, T_REST,T_REST,T_REST,T_C5,
+    T_C5,T_FS5,T_HOLD,T_REST, T_FS5,T_C5,T_HOLD,T_F5,
+    T_HOLD,T_REST,T_C5,T_C5, T_F5,T_HOLD,T_HOLD,T_FS5,
 };
 const u8 boss9_bass[16] = {
-    T_C3,T_C3,T_FS3,T_FS3, T_FS3,T_FS3,T_DS3,T_DS3,
-    T_C3,T_C3,T_A3,T_A3, T_A3,T_FS3,T_D3,T_C3,
+    T_C3,T_C3,T_C3,T_C3, T_C3,T_C3,T_C3,T_DS3,
+    T_C3,T_C3,T_F3,T_C3, T_C3,T_C3,T_F3,T_C3,
 };

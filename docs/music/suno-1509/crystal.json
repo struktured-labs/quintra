@@ -1,0 +1,17 @@
+{
+ "source": "boss1_crystal_colossus.wav (Suno v6.1). Grid 156.37 bpm, downbeat 0.2532 s, from the Demucs drum stem. Hook: take bars 0-3, where the take states the phrase it comes back to most (chroma recurrence: bars 12-13 recur 16x). Climax: take bars 42-45, the strongest recurring window of its second half. No transposition: the take is in D.",
+ "edits": "D: Suno's rows 0-7, then stage 0's opening cell D5 - A5 F5 C6 A5 G5 . in place of its trailing rests and stray C5; the quote lifts leitmotif overlap and ends the turnaround on a rest (loop seam). Bass A-B: Suno's D pedal; C-D: moved toward the turnaround.",
+ "lore": "the cavern's ringing D-A-F cell, struck twice like a bell and carried upward",
+ "bars": [
+  "F5 D6 F5 - A5 . D5 - D6 - D5 - A5 - G5 A5",
+  "A5 D6 F5 A5 D6 A5 D5 D5 G5 D6 - G5 - - A5 -",
+  "D5 . A5 D5 A5 - A5 F5 G5 A5 D5 E6 B5 - B5 D5",
+  "A5 A5 D5 D6 D5 F5 A5 - D5 - A5 F5 C6 A5 G5 .",
+  "A5 D6 A5 D5 - D5 D5 - . C5 - . . . D5 -",
+  "D6 D5 D6 A5 - . . . G5 - D6 G5 - . F5 A5",
+  "A5 D6 D5 D6 - F5 D6 F5 D6 A5 D6 F5 G5 F5 D6 F5",
+  "F5 A5 D6 A5 - - A5 - C5 C6 E6 G5 C6 E6 G5 -"
+ ],
+ "bass": ["D3 D3 D3 D3", "D3 D3 D3 D3", "D3 D3 A3 C3", "D3 F3 G3 A3",
+          "D3 D3 D3 C3", "A3 F3 D3 G3", "F3 D3 D3 A3", "A3 D3 C3 C3"]
+}
