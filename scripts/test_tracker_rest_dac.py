@@ -7,8 +7,8 @@ Main played 223 of them in 30 s across the nine stage themes.
 
 Runtime: stage 3's theme (the most rests) plays 30 s; CH2's DAC must never
 switch off, and at least 10 rests must sound so the check cannot pass on a
-theme that never rests. Static: no NR12/NR22 = 0x00 in the tracker or the
-jingle, and music_stop silences CH3 by level, not by NR30."""
+theme that never rests. Static: no NR12/NR22 = 0x00 anywhere in src/audio,
+and music_stop silences CH3 by level, not by NR30."""
 import re
 import sys
 from pathlib import Path
@@ -29,10 +29,13 @@ def check(ok, what):
 
 
 def static_checks():
-    for name in ("src/audio/music.c", "src/audio/jingle.c"):
-        src = (ROOT / name).read_text()
-        bad = re.findall(r"NR[12]2_REG\s*=\s*0(?:x00)?\s*;", src)
-        check(not bad, f"{name} never writes NR12/NR22 = 0x00 (DAC off): {bad}")
+    offenders = {}
+    for path in sorted((ROOT / "src/audio").rglob("*.c")):
+        bad = re.findall(r"NR[12]2_REG\s*=\s*(?:\(u8\)\s*)?0(?:[xX]0{1,2})?[uU]?\s*;",
+                         path.read_text())
+        if bad:
+            offenders[str(path.relative_to(ROOT))] = bad
+    check(not offenders, f"no audio source writes NR12/NR22 = 0x00 (DAC off): {offenders}")
     stop = re.search(r"void music_stop\(void\) \{(.*?)\n\}", (ROOT / "src/audio/music.c").read_text(), re.S)
     check(stop is not None and "NR30_REG" not in stop.group(1),
           "music_stop mutes CH3 by its level, not by switching its DAC off (NR30)")
