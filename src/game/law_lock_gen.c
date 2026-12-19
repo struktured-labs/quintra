@@ -69,7 +69,19 @@ static u8 ll_block[2 * LL_CELLS];     // [state * LL_CELLS + cell]
 #define ll_comp   ((u8 *)reach_queue + LL_SCRATCH_COMP)
 #define ll_block  ((u8 *)reach_queue + LL_SCRATCH_BLOCK)   // [state * LL_CELLS + cell]
 #endif
-static u8 ll_depth[LL_CELLS];
+// Two more scratch arrays share those leases (#1499 item 3), on the host as
+// on the cartridge so law_lock_parity checks the sharing on every seed:
+// * ll_alt (altar cells, ll_bfs only) lives in ll_path, which only
+//   ll_find_candidates uses; that clears it first and never calls ll_bfs.
+// * ll_depth (region depth, ll_label only) lives in ll_dist's first 30
+//   bytes. ll_dist is read only after the ll_bfs that wrote it (ll_tour,
+//   ll_try's ll_reached checks, ll_route_first); ll_label runs inside
+//   ll_place_altars, which ll_try calls before its searches, and nothing
+//   that reads ll_dist after a search labels after it.
+//   scripts/check_queue_leases.py checks both; law_lock_parity runs
+//   ll_generate (not ll_route_first, which rebuilds ll_alt itself).
+#define ll_alt    ll_path
+#define ll_depth  ll_dist
 static u8 ll_cand_n;
 
 static u8 ll_portal_peer(u8 cell) {
@@ -160,8 +172,7 @@ static u8 ll_altar_cell_ok(u8 cell) {
 
 // Per-BFS lookup tables (rebuilt on every call; gates and altars change
 // between calls): doorways closed in each state (ll_block, above), and
-// altar cells.
-static u8 ll_alt[LL_CELLS];
+// altar cells (ll_alt, which shares ll_path's bytes, above).
 
 // Breadth-first search over (cell, state). Returns steps to `goal` in any
 // state (a flip costs one step) or LL_NONE; ll_dist keeps every visit.
