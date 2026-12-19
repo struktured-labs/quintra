@@ -327,3 +327,53 @@ cleared when a new live fight starts (the Kiln's review fix).
   1 of 16 to 9 and 12 of 16 wins); see the balance record on #1575.
 - **Easy's half-again timers clamp** at 255 (a 180-tick ripe glow wrapped
   to 14, the flood's 260-tick pools to 4).
+
+## 15. Bar v2 retrofit (#1639)
+
+Bogheart gains the boss bar v2 pieces (`2026-12-19-boss-bar-v2.md`) on the
+shared systems, so its doom looks and kills like the other Colossi's.
+
+- **Swallow, the Doom Strike** (`boss_doom.c`). Once each in Acts II, III
+  and IV, on the act's third beat (`BOG_DOOM_BEAT`), never within
+  `BOG_DOOM_GAP` (1200 ticks, 20 s) of the last. The omen is the shared 150
+  frames (Easy 210): the heart holds its swell and flushes, and the beat,
+  spores, Act III flood, bog water and leeches all stop or clear at its
+  start. The safe cells are three 4×4 root islands (`bog_isle_x/y`: west,
+  east and south bladder islands, never the heart's foot);
+  `test_bog_swallow.py` walks from every feet cell (rows 2..15) and the
+  worst walk is 64 px, well inside the omen.
+  - **The answer: burst two veins.** The omen ripens the west and east
+    bladders. Two bursts during the omen cancel it (`boss_doom_cancel`)
+    and the bog drains: every bladder left dies, so none is ripe in the
+    gasp, and the heart gasps. In Act IV, which has no gasp art, the heart
+    holds its beat wide open for the full gasp window instead.
+  - **Struck or spared**, the heart lies open for 60 ticks. The restore job
+    writes `room_floor_cell` over the islands, so `doom_done` redraws the
+    act's bladders and veins (and a Pack screen during the omen redraws
+    the ripe pair before the doom repaint).
+- **Bog water** (`boss_floor.c`, `BF_WATER`). In Acts I–II, on every
+  fourth beat, one vein's run (`water_x/y/w/h`) turns to bog water: warned
+  40 ticks, live 120. It slows and stings once a second through the shared
+  soak. `bog_water_t` redraws the veins two ticks after the patch's
+  unstamp; a burst or end-of-gasp vein redraw repaints the live patch on
+  top. A vein patch can touch a root island's edge, which is safe because
+  the water clears at an omen's start and never runs during one.
+- **Bog leeches** (`ENEMY_GLOAM_LEECH`). In Acts II–III a drained bladder
+  raises a leech beside its island, never in an omen and never within
+  32 px of the hero. They clear at an omen's start, at Act IV and on the
+  kill. **Two an act** (`BOG_LEECHES`), not two alive: a leech per drain
+  gave the hero about 20 kills a fight, and the kill hooks (Vampiric
+  Sigil heals, Will XP) took the average tier from 5 to 17 wins of 40
+  (stage-5 arena A/B, 8 seeds a hero). They carry the puzzle-spawn tag,
+  so a kill leaves a coin at most, never a heart.
+  - **Deviation from #1639:** the leech keeps its own status, a curse
+    (QSTATUS_CURSE), not the issue's slow. It also keeps its own red palette
+    and frames.
+- **Pilot:** the generic doom shelter (#1621) answers Swallow. The bog-water
+  floor read joins the per-fight list once #1627 lands.
+- **Balance:** `BOG_PHASE_HP` 85 → 120, the length knob (never hero
+  damage). Stage-5 arena, 8 seeds a hero, two leeches an act:
+  phase 85 gave average 10/40 wins (median 5.4 min), 110 gave 5/40, 120
+  gives **2/40 (median 6.6 min) and skilled 6/40 across four heroes**, and
+  130 cut skilled to 2/40. Main before the retrofit: average 3/40, skilled
+  12/40.

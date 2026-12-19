@@ -689,6 +689,10 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_bogheart.py
 
+      - name: PyBoy Bogheart bar v2 (Swallow doom, bog water, leeches; #1639)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_bog_swallow.py
+
       - name: Duskharrow tiles match their sources (#1582)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet python scripts/gen_dusk_tiles.py --check

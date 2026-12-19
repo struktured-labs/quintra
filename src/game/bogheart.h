@@ -30,13 +30,36 @@
 #define BOG_HP 255
 // Phase HP (the Wyrm's rule): each new act the heart regains this much
 // (Normal only; the act is latched, so it never goes back an act).
-#define BOG_PHASE_HP 85
+// 120 with the bar-v2 retrofit (#1639; 85 before): Swallow's quiet omens
+// and the leeches' kills eased the fight. Stage-5 arena, 8 seeds a hero:
+// 85 -> average 10/40, 110 -> 5/40, 120 -> 2/40 (skilled 6/40, four heroes),
+// 130 -> skilled 2/40.
+#define BOG_PHASE_HP 120
 // A ripe bladder left alone drains back up its vein and heals this much
 // (Normal only).
 #define BOG_HEAL 4
 #define BOG_ACT_HEAL 32          // the most the drains give back in one act
 #define BOG_BURST_DMG 3      /* a burst splits the bark (#1575 balance) */
 #define BOG_EASY_HP_PCT 30u
+// Swallow, the heart's Doom Strike (#1639, boss bar v2): once in each of
+// Acts II-IV, from the act's BOG_DOOM_BEAT-th beat, never within
+// BOG_DOOM_GAP ticks (20 s) of the last. The root islands are safe; two
+// veins burst during the omen drain the bog and cancel it.
+#define BOG_DOOM_BEAT 3
+#define BOG_DOOM_GAP 1200u
+#define BOG_ISLES 3
+#define BOG_ISLE_W 4
+#define BOG_ISLE_H 4
+// Bog water (#1639, boss_floor's BF_WATER): in Acts I-II a vein's run
+// floods on every fourth beat, warned BOG_WATER_WARN ticks, live
+// BOG_WATER_LIVE. It slows the hero and stings once a second.
+#define BOG_WATER_WARN 40
+#define BOG_WATER_LIVE 120
+// Bog leeches (#1639): in Acts II-III a drained bladder's island raises a
+// GloomLeech, two an act at most (more fed on-kill heals), never in a
+// Swallow omen.
+#define BOG_LEECHES 2
+#define BOG_LEECH_HP 8
 #define BOG_DESCENT_STAGE 9u    // boss_rush.c DESCENT_STAGE: the post-win descent
 
 // bog_shot's answers, as wyrm_shot's: 0 a miss, 1 a hit on the open core,
@@ -64,6 +87,10 @@ extern u8 bog_bl[BOG_BLADDERS];  // each bladder's stage (BL_*)
 extern u8 bog_bl_t[BOG_BLADDERS];// a ripe bladder's ticks left
 extern u8 bog_bl_x[BOG_BLADDERS], bog_bl_y[BOG_BLADDERS]; // top-left tiles
 extern u8 bog_sp_x[BOG_SPORES], bog_sp_y[BOG_SPORES], bog_sp_t[BOG_SPORES];
+extern u8 bog_doom;              // 1 omen, 2 after it (recover / cancel), 0 none
+extern u8 bog_doom_burst;        // veins burst in this omen
+extern u8 bog_water_t;           // ticks until the flooded vein is drawn again (0 none)
+extern const u8 bog_isle_x[BOG_ISLES], bog_isle_y[BOG_ISLES];
 
 void bog_spawn(entity_t *core) BANKED;
 // golem_huge_stamp, in the heart's arena (live or just won).
