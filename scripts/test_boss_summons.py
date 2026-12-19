@@ -20,6 +20,11 @@ def main():
                             (4,'late'), (8,'late'),
                             (8,'occupied'), (4,'blocked')]:
             pb, boss = enter_boss(stage, keep_open=True)
+            if stage == 8:
+                # #1585: The Unnamer's own Void Halos, rifts and doom
+                # Collapse are test_unnamer_bar.py's; this checks the
+                # summon ritual alone.
+                pb.memory[addr('_ub_force')] = 0xFF
             record = dict(stage=stage, mode=mode, trace=[], warnings={}, born=[])
             report['records'].append(record)
             try:
