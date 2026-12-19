@@ -225,12 +225,12 @@ wards as Sauran and Picsean).
 
 | Tier | Wins | Median win | Winning heroes |
 |---|---|---|---|
-| Average | 2/40 (5%) | 3.3 min | Wolfkin, Vespine |
-| Skilled | 6/40 (15%) | 3.6 min | Wolfkin, Sauran, Vespine |
+| Average | 4/40 (10%) | 3.8 min | Wolfkin 3/8, Sauran 1/8 |
+| Skilled | 7/40 (18%) | 3.6 min | Wolfkin, Sauran, Picsean, Vespine |
 
-Losses run 1-4 minutes and reach Acts III-IV. Corvin and Picsean won no
-slice at either tier here; their spread is a follow-up (as #1619 is for
-Duskharrow), not a reason to hold.
+Losses run 1.5-4 minutes and most reach Acts III-IV. Corvin won no slice at
+either tier, and Picsean and Vespine none at the average tier; that spread
+is a follow-up (as #1619 is for Duskharrow), not a reason to hold.
 
 How it got there. The first build was the baseline's sprint again (wins in
 about 1 minute). The length came from windows, not hero damage (#1444):
@@ -238,7 +238,7 @@ about 1 minute). The length came from windows, not hero damage (#1444):
 - **The heart's stone:** outside the open window the sun-heart takes a
   third of a hit, the remainder carried (`sun_dealt`, `SS_CARRY`), so a
   1-damage kit lands every third shot; open, it takes double. Normal only.
-- **Phase HP 100** an act (was 40 in the plan).
+- **Phase HP 120** an act (was 40 in the plan).
 
 The pressure on the hero came down so a fight can last that long:
 
@@ -263,3 +263,17 @@ The pressure on the hero came down so a fight can last that long:
   that it read none of them and stood in the strike. The floor patches are
   read in this fight only: the other Colossi's pools were tuned on a pilot
   blind to them.
+
+## Review fixes (independent review before the PR)
+
+- The shot box follows the walk (`large_boss.c`): it stayed on the plinth,
+  so shots hit empty floor and missed the walked torso.
+- The grid's stumble goes back to a pose the hero stood in, and only if it
+  is clear (it could pin the hero in the torso or a wall).
+- On Easy the pillars wait out the 1.5x warning before they are drawn.
+- Meteors never mark the torso or the column a step takes, and the walk
+  never steps onto a patch (`boss_floor_in_column`), so no stamp punches
+  floor into the statue.
+- The wreck's empty cells read `room_floor_cell` (a walked box can end past
+  `ROOM_W`).
+- `grid_paint` divides once a pass; `sun_fall` frees the FLOOR guest.

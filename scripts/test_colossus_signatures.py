@@ -185,10 +185,11 @@ def main():
                 assert all(v & 0x80 for v in slow), f"stage 4 {name} carries no status: {slow}"
                 report.append(f"4:{name}={len(shots)}")
                 continue
-            if stage == 5:
+            if stage in (5, 6):
                 # #1582: half health is Duskharrow's Act III, whose change
                 # adds phase HP back over the sweep's half-health line. Let
-                # the act settle, then set the half again.
+                # the act settle, then set the half again. The Sun Golem's
+                # Sunfall (#1583) is the same.
                 pb.memory[boss + 14] = maximum // 2
                 for _ in range(60):
                     pb.memory[PL + 15] = 255

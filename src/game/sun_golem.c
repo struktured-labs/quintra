@@ -63,8 +63,8 @@ extern u8 sun_state[];
 #define SS_PILLAR_T  37
 #define SS_WALK_T    38
 #define SS_CRACK_T   39
-#define SS_SAFE_X    40          // the last tile clear of the grid's fire
-#define SS_SAFE_Y    41
+#define SS_SAFE_X    40          // the hero's last pose clear of the grid's
+#define SS_SAFE_Y    41          // fire (px; x 0: none yet)
 #define SS_HALF      42          // the fists were struck down: half strike
 #define SS_CARRY     43          // the stone's remainder, carried
 #define SS_SLACKED   44          // slack given to this volley pause (0-2)
@@ -206,15 +206,18 @@ static void grid_look(u8 x, u8 y, u8 *t, u8 *a) {
 static u8 grid_paint(void) {
     u8 n, x, y, t, a;
     u16 c = S16(SS_GRID_CUR);
+    if (c >= GRID_N) return 1;
+    // One division a pass, then step x and y (review: frame time).
+    y = (u8)(c / GRID_W);
+    x = (u8)((u8)(c - (u16)y * GRID_W) + GRID_X0);
+    y += GRID_Y0;
     for (n = 0; n < SG_GRID_CELLS && c < GRID_N; ++n, ++c) {
-        y = (u8)(c / GRID_W);
-        x = (u8)(c - (u16)y * GRID_W);
-        x += GRID_X0;
-        y += GRID_Y0;
-        if (!grid_cell_ok(x, y)) continue;
-        grid_look(x, y, &t, &a);
-        vram_poke(0, x, y, t);
-        vram_poke(1, x, y, a);
+        if (grid_cell_ok(x, y)) {
+            grid_look(x, y, &t, &a);
+            vram_poke(0, x, y, t);
+            vram_poke(1, x, y, a);
+        }
+        if (++x == GRID_X0 + GRID_W) { x = GRID_X0; ++y; }
     }
     S16(SS_GRID_CUR) = c;
     return c >= GRID_N;
@@ -243,15 +246,20 @@ static void grid_tick(void) {
     if (S16(SS_GRID_CUR) < GRID_N) grid_paint();
     if (S(SS_GRID)) {
         if (grid_burns_hero()) {
-            if (hurt(2, 50) && S(SS_SAFE_X)) {
-                // Stumbled back out, as on lava.
-                player.x = (i16)S(SS_SAFE_X) * 8 - 4;
-                player.y = (i16)S(SS_SAFE_Y) * 8 - 8;
+            // Stumbled back out, as on lava, to a pose the hero stood in
+            // (never into the torso or a wall, review).
+            if (hurt(2, 50) && S(SS_SAFE_X)
+                && room_player_position_clear(S(SS_SAFE_X), S(SS_SAFE_Y))) {
+                player.x = S(SS_SAFE_X);
+                player.y = S(SS_SAFE_Y);
             }
         } else if (S(SS_GRID) == 2) {
             x = hero_tx();
             y = hero_ty();
-            if (!grid_parity(x, y)) { S(SS_SAFE_X) = x; S(SS_SAFE_Y) = y; }
+            if (!grid_parity(x, y)) {
+                S(SS_SAFE_X) = (u8)player.x;
+                S(SS_SAFE_Y) = (u8)player.y;
+            }
         }
         if (--S(SS_GRID_T)) return;
         if (S(SS_GRID) == 1) {
@@ -264,6 +272,7 @@ static void grid_tick(void) {
         if (S(SS_GRID_FLIP)) {
             S(SS_GRID_FLIP) = 0;
             S(SS_GRID_PAR) ^= 1;
+            S(SS_SAFE_X) = 0;                 // the old safe squares burn now
             grid_set(1, EASY ? 90 : SG_GRID_WARN);
             sfx_play(SFX_TICK);
             return;
@@ -317,6 +326,16 @@ static void meteor_tick(void) {
     if (ox > 25) ox = 25;
     if (oy < 3) oy = 3;
     if (oy > 14) oy = 14;
+    // Never on the torso, nor the column a step would take (review): the
+    // patch's stamp and unstamp would punch floor into the statue. Below it
+    // instead.
+    if ((u8)(ox + 1 - gh_box_x) < (u8)(gh_box_w + 2) && oy - 1 < gh_box_y + gh_box_h) {
+        oy = (u8)(gh_box_y + gh_box_h + 1);
+        if ((u8)(ox - hx + 2) < 5 && (u8)(oy - hy + 2) < 5) {
+            S16(SS_MET_CD) = 40;
+            return;
+        }
+    }
     boss_floor_add(BF_COMET, (u8)(ox - 1), (u8)(oy - 1), 2, 2,
                    SG_METEOR_WARN, SG_METEOR_LIVE);
 }
@@ -338,7 +357,8 @@ static void pillars_fall(void) {
     u8 k;
     S(SS_PILLAR) = 1;
     // Drawn once the impact's rubble is gone: its unstamp puts floor back.
-    S(SS_PILLAR_T) = SG_METEOR_WARN + 8 + 2;
+    // boss_floor_add stretches a warning 1.5x on Easy (review).
+    S(SS_PILLAR_T) = (u8)((EASY ? SG_METEOR_WARN + (SG_METEOR_WARN >> 1) : SG_METEOR_WARN) + 8 + 2);
     for (k = 0; k < 2; ++k)
         boss_floor_add(BF_COMET, pil_x[k], PIL_Y, 2, 2, SG_METEOR_WARN, 8);
 }
@@ -583,6 +603,9 @@ static void walk_tick(void) {
     if (!d) return;
     if (d < 0 && (i8)gh_walk <= -SG_WALK_MAX) return;
     if (d > 0 && (i8)gh_walk >= SG_WALK_MAX) return;
+    // Never onto a floor patch: its stamp would punch the torso (review).
+    if (boss_floor_in_column(d < 0 ? (u8)(gh_box_x - 1) : (u8)(gh_box_x + gh_box_w),
+                             gh_box_y, gh_box_h)) return;
     golem_huge_step(d);
     room_shake(1, 8);
     sfx_play(SFX_HIT);
@@ -750,6 +773,7 @@ void sun_fall(void) BANKED {
     sg_open = 0;
     sg_hold = 0;
     sg_live = 0;
+    boss_floor_live = 0;                  // the FLOOR guest is free again
 }
 
 // The sun-heart behind its stone takes a third of a hit (the remainder

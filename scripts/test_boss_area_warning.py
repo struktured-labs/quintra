@@ -18,7 +18,9 @@ def main():
         # its lava channels and slag bombs are its own warned ground. Stage
         # 4's Frost Wyrm (#1505) has none either (boss_phase.c returns before
         # area_tick; its own icicles and breath replace it).
-        for stage in (0,6,7,8):
+        # The Sun Golem (stage 7, #1583) has none either: its meteors and
+        # Solar Grid replace it.
+        for stage in (0,7,8):
             for mode in ('hold','escape','crowded','late-crowded'):
                 pb,boss=enter_boss(stage,keep_open=True)
                 authored_fight(pb,boss,stage)  # authored HP and area damage (#661)
