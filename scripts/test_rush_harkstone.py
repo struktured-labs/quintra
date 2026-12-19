@@ -48,11 +48,6 @@ RUSH_EVERY = _header_int("HK_BREATH_EVERY_RUSH")
 CAMPAIGN_EVERY = _header_int("HK_BREATH_EVERY")
 HK_BEAT, HK_WINDOW, HK_NOISE = addr("_hk_beat"), addr("_hk_window"), addr("_hk_noise")
 LANDINGS = 2 * RUSH_EVERY
-# A share over 100 (Sauran's 130% of the rush share) lets the 8-damage
-# planted shot take the whole bar, and a Boss Rush death leaves the arena
-# for the results page. A smaller shot still reads the share exactly
-# through the carry (as test_colossus_relief does for stage 7).
-cr.STAGE_SHOT_DAMAGE[0] = 4
 failures = 0
 
 
@@ -92,10 +87,10 @@ def measured(pb, cls):
 
 
 def hold(pb):
-    cr_safe = pb.memory
-    cr_safe[PL + 15] = 60                  # i-frames: the probe must not die
-    cr_safe[PL + 2] = max(cr_safe[PL + 2], 8)
-    cr_safe[HK_NOISE] = 0                  # a full meter jumps at the hero
+    mem = pb.memory
+    mem[PL + 15] = 60                      # i-frames: the probe must not die
+    mem[PL + 2] = mem[PL + 1]              # full HP
+    mem[HK_NOISE] = 0                      # a full meter jumps at the hero
 
 
 def wait_jump(pb, boss, limit=400):
@@ -120,7 +115,30 @@ def opened(pb, boss):
     return out
 
 
+def real_rush_spawn_beat():
+    """hk_beat as a real Boss Rush (title B, reveal A) spawns fight 1.
+
+    The other checks poke rush_state into a campaign arena; this one boots
+    the rush itself, so it also pins rush_active being set before
+    harkstone_spawn seeds hk_beat = BREATH_EVERY() - 1 (the first decided
+    landing opens). The beat only moves at a crack tick, long after the
+    giant appears, so the first frame with a giant reads the spawn value."""
+    import test_boss_rush as tb
+    e = tb.Emu()
+    try:
+        assert tb.start_rush(e) is not False, "the Boss Rush did not start"
+        if e.until(lambda: e.giant() is not None, 1200) < 0:
+            raise AssertionError("no fight-1 giant after the reveal page")
+        return e.m[tb.RUSH_STATE], e.m[HK_BEAT]
+    finally:
+        e.pb.stop(save=False)
+
+
 def main():
+    rush, beat = real_rush_spawn_beat()
+    check(rush != 0 and beat == RUSH_EVERY - 1,
+          f"a real Boss Rush spawns Harkstone at beat {beat} (want {RUSH_EVERY - 1}, "
+          f"rush_state {rush}): its first landing opens")
     # The share formula reproduces the campaign's pinned per-hero values.
     assert tuple(share(c, CAMPAIGN_PCT) for c in range(5)) == cr.CLASS_PCT[0], (
         "share() no longer mirrors fight_colossus_soak's stage-1 cuts")

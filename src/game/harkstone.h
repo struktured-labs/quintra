@@ -81,8 +81,9 @@
 // player who has not learned the window sees most shots clank off and the
 // bar barely move ("invincible"). The campaign keeps HK_BREATH_EVERY.
 // One in 3, with RUSH_HARKSTONE_PCT (fight_relief.c): Boss Rush fight 1 at
-// the average tier left the boss a median 3 HP of 54 (was 26, 30 of 40
-// fights timed out); one in 4 left 4 HP but timed out 9.
+// the average tier (40 fights, --seed-base 1) left the boss a median 3 HP
+// of 54 (was 26, with 30 of 40 timed out); one in 4 left 4 HP but timed
+// out 9. Fresh seeds (--seed-base 101): 4 HP left (was 21, 28 timed out).
 #ifndef HK_BREATH_EVERY_RUSH
 #define HK_BREATH_EVERY_RUSH 3
 #endif
