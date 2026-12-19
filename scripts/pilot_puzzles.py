@@ -1029,6 +1029,18 @@ def _reachable(tiles, room_w: int, room_h: int, start) -> dict:
     return seen
 
 
+def shut_fold_star(enemy: dict) -> bool:
+    """A Fold Star that cannot take a hit now: expanded, or contracted with
+    too little of its window left to strike (fold_open). There is nothing to
+    fight in it (#1600). Stage-5 Prism room 125 (0xB0A75EED): three Fold
+    Stars of 44-88 HP kept the chamber "threatened" for 2,800+ frames, so the
+    solver never had a beat while the fight waited out their windows (about
+    31 HP in 2,000 frames) and three heroes stalled locked in the room. The
+    solver now works through a shut phase; an open star within reach is
+    still fought first."""
+    return enemy.get("kind") == _rp().ENEMY_FOLD_STAR and not _rp().fold_open(enemy)
+
+
 def threatened(obs: dict, puzzle: dict) -> bool:
     """A hostile the hero can walk up to is close (the penned inmate of a
     Prism chamber never counts). A guard 39 px away behind the chamber's
@@ -1053,6 +1065,7 @@ def threatened(obs: dict, puzzle: dict) -> bool:
     radius = THREAT_PX + (THREAT_HOLD_PX if held else 0)
     near = [h for h in obs.get("hostiles", [])
             if h.get("slot") != inmate
+            and not shut_fold_star(h)
             and max(abs(h["x"] - px), abs(h["y"] - py)) <= radius]
     _threat.update(room=room, on=False)
     if not near:
