@@ -221,6 +221,13 @@ void note_crawler_room_prepare(void) BANKED {
                 if (fx != 0xFF && crawl_dist(tx, fx) + crawl_dist(ty, fy) < 4)
                     continue;
                 if (!crawl_cell_ok(tx, ty)) continue;
+                // #1629: a Bubble id (44 >= ENEMY_FACET_RAM) steps by the
+                // hero's pose rule (ground_navigation_enemy), so the cell
+                // must pass it too. Stage-6 room 118 put a crawler at tile
+                // (3, 14): floor, but a pose there overlaps the pillar east
+                // of it, so every 1 px step was refused and it never moved.
+                if (!room_player_position_clear((i16)(tx << 3), (i16)(ty << 3)))
+                    continue;
                 best = d;
                 bx = tx;
                 by = ty;
