@@ -68,7 +68,7 @@ HOST = "SERPENT"
 # access behind that owner's live flag (boss_overlay.h rule 4; #1499 audit).
 OWNERS = {
     "SERPENT": ("render/serpent_body", "game/enemy_serpent_tail", "game/enemy_serpent_pulse",
-                "game/briar_crown", "game/serpent_shield", "game/room_world"),
+                "game/briar_crown", "game/briar_bar", "game/serpent_shield", "game/room_world"),
     "MIRE": ("game/mire_roots",),
     # The Kiln King reaches the fire tables only through cinder_big's
     # functions, inside cinder_boss_tick (cinder_pack_active).
