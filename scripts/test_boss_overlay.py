@@ -65,7 +65,7 @@ FRAMES = 3600
 # stage index (0-based) → the owners of its arena.
 # A fight may own more than one guest (Harkstone: its colours and the
 # FLOOR patches, which sit at separate offsets).
-FIGHTS = ((0, ("HARK", "FLOOR")), (1, ("SERPENT",)), (2, ("CINDER",)), (3, ("FLOOR",)),
+FIGHTS = ((0, ("HARK", "FLOOR")), (1, ("SERPENT",)), (2, ("CINDER", "FLOOR")), (3, ("FLOOR",)),
           (4, ("MIRE",)))
 
 
