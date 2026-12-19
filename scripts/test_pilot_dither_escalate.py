@@ -33,7 +33,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import run_pyboy_checkpoints as pilot  # noqa: E402
-from quintra_pyboy_env import ACTION_DOWN, ACTION_UP  # noqa: E402
+from quintra_pyboy_env import (  # noqa: E402
+    ACTION_DOWN, ACTION_LEFT, ACTION_RIGHT, ACTION_UP)
 
 TILES = [1] * (20 * 17)
 WOLFKIN = 0
@@ -84,10 +85,24 @@ def escape_run(rows):
     return None, 0, 0
 
 
+def touches(pad, body):
+    """Poses of the pad's path with the hurtbox on the body (no margin)."""
+    return sum(pilot.detour_too_close({"x": x, "y": y}, body, 0)
+               for x, y in pilot._path(obs([body]), pad))
+
+
 def moves_off(pad, body):
-    path = pilot._path(obs([body]), pad)
-    ex, ey = path[-1]
-    return centre_gap(ex, ey, body) >= centre_gap(*HERO, body)
+    """The pad ends farther off and out of contact, and touches the body on
+    the fewest poses of any cardinal pad that does (the review's case: RIGHT
+    crossed the 15x15 body to its far side, 15 of 24 poses in contact)."""
+    def ok(p):
+        path = pilot._path(obs([body]), p)
+        ex, ey = path[-1]
+        return (abs(ex - HERO[0]) + abs(ey - HERO[1]) >= pilot.DITHER_MIN_TRAVEL
+                and centre_gap(ex, ey, body) > centre_gap(*HERO, body)
+                and not pilot.detour_too_close({"x": ex, "y": ey}, body, 0))
+    fair = [p for p in (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT) if ok(p)]
+    return pad in fair and touches(pad, body) == min(touches(p, body) for p in fair)
 
 
 def main() -> int:
@@ -102,8 +117,11 @@ def main() -> int:
                     f"(defer limit {limit}), held {held} beats",
                     at is not None and limit is not None and at <= limit
                     and held >= pilot.DITHER_COMMIT))
-    results.append((f"the escape step {pad:#04x} does not close on the body",
-                    at is not None and moves_off(pad, BODY)))
+    results.append((f"the escape step {pad:#04x} leaves the body by the shortest contact "
+                    f"({touches(pad, BODY) if pad else '-'} poses; RIGHT, through it, "
+                    f"{touches(ACTION_RIGHT, BODY)})",
+                    at is not None and moves_off(pad, BODY)
+                    and touches(pad, BODY) < touches(ACTION_RIGHT, BODY)))
 
     # 2. No damage, the only hostile: the shun re-picks it; no detour.
     rows = drive([BODY])

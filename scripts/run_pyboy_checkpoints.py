@@ -928,8 +928,9 @@ def _dither_escape(obs: dict, last_pad: int, elapsed: int = 0,
                    away: dict | None = None) -> int:
     """A cardinal pad that moves the hero DITHER_MIN_TRAVEL px or more.
 
-    #1610: with ``away`` (a body the hero is on) a pad whose end closes on
-    that body's centre is never taken."""
+    #1610: with ``away`` (a body the hero is on) see _escape_off instead."""
+    if away is not None:
+        return _escape_off(obs, away)
     px, py = obs["x"], obs["y"]
     near = pick_target(obs, elapsed)
     if last_pad & (ACTION_UP | ACTION_DOWN):
@@ -943,21 +944,44 @@ def _dither_escape(obs: dict, last_pad: int, elapsed: int = 0,
         back = (ACTION_LEFT if last_pad & ACTION_RIGHT else ACTION_RIGHT) \
             if last_pad else toward
         order = (toward, side, back)
-    def gap(x: int, y: int) -> int:
-        return abs(x + 8 - away["x"] - 8) + abs(y + 12 - away["y"] - 8)
     for pad in order:
         ex, ey = _path(obs, pad)[-1]
-        if abs(ex - px) + abs(ey - py) < DITHER_MIN_TRAVEL:
-            continue
-        if away is not None and gap(ex, ey) < gap(px, py):
-            continue
-        return pad
+        if abs(ex - px) + abs(ey - py) >= DITHER_MIN_TRAVEL:
+            return pad
     return 0
+
+
+def _escape_off(obs: dict, body: dict) -> int:
+    """#1610: the cardinal pad that takes the hero off ``body``: it moves
+    DITHER_MIN_TRAVEL px or more, ends farther from the body's centre and
+    out of contact, and touches the body (hurtbox on hitbox, no margin) on
+    the fewest poses of its path, then ends farthest off. Judging by the
+    end alone let a pad cross a 15x15 body to its far side (the review's
+    case: 15 of 24 poses in contact). 0 when no pad qualifies."""
+    px, py = obs["x"], obs["y"]
+
+    def gap(x: int, y: int) -> int:
+        return abs(x + 8 - body["x"] - 8) + abs(y + 12 - body["y"] - 8)
+
+    def touch(x: int, y: int) -> bool:
+        return detour_too_close({"x": x, "y": y}, body, 0)
+    best, best_key = 0, None
+    for pad in (ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT):
+        path = _path(obs, pad)
+        ex, ey = path[-1]
+        if (abs(ex - px) + abs(ey - py) < DITHER_MIN_TRAVEL
+                or gap(ex, ey) <= gap(px, py) or touch(ex, ey)):
+            continue
+        key = (sum(touch(x, y) for x, y in path), -gap(ex, ey))
+        if best_key is None or key < best_key:
+            best, best_key = pad, key
+    return best
 
 
 def _dither_escalate(obs: dict, action: int, elapsed: int, away: dict) -> int | None:
     """#1610: drop the detour and commit to an escape step off ``away``.
-    None when no such step moves the hero."""
+    None when no such step moves the hero; the detour stays dropped, and a
+    trip falls back to the plain escape step (walls on every side)."""
     _dither.update(detour=None, deferred=0)
     escape = _dither_escape(obs, _dither["last_pad"], elapsed, away)
     if not escape:
@@ -1043,7 +1067,8 @@ def break_dither(obs: dict, action: int, elapsed: int) -> int:
             key = _target_key(obs, target)
         _trips[key] = target.get("hp", 0)
         _dither.update(box=None, detour=target.get("slot"), deferred=0)
-        if key == first and key in _shunned and detour_too_close(obs, target):
+        if (key == first and _shunned.get(key, -1) > elapsed
+                and detour_too_close(obs, target)):
             # #1610: the shun left this body the only pick (every hostile
             # shunned: the nearest wins), and it is on the hero, so a detour
             # would only hand back the routed beat (DETOUR_DEFER_LIMIT). Step

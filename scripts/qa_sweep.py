@@ -526,7 +526,7 @@ def run_task(task: dict) -> dict:
     def event(frame, kind, detail="", snap=True):
         events.append(dict(task=task["name"], frame=frame, kind=kind, detail=str(detail)))
         if stop is not None and stop(events[-1]):
-            halted.append(frame)
+            halted.append(events[-1])
         if snap:
             shot(frame, kind)
 
@@ -717,9 +717,9 @@ def run_task(task: dict) -> dict:
                 break
         if halted:
             # #1610: say so, or a stopped task reads as one that ran clean.
-            cause = next(e for e in reversed(events) if stop(e))
+            cause = halted[0]
             stop = None
-            event(halted[0], "stopped", f"on {cause['kind']} ({cause['detail']})", snap=False)
+            event(cause["frame"], "stopped", f"on {cause['kind']} ({cause['detail']})", snap=False)
         unknown = sorted(t for t in tiles_seen if t not in WALKABLE and t not in KNOWN_SOLID)
         if unknown:
             event(frame, "unknown_tile", " ".join(map(str, unknown)), snap=False)
