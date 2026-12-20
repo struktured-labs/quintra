@@ -323,21 +323,34 @@ static u8 rects_meet(u8 ax, u8 ay, u8 aw, u8 ah, u8 bx, u8 by, u8 bw, u8 bh) {
     return ax < (u8)(bx + bw) && bx < (u8)(ax + aw) && ay < (u8)(by + bh) && by < (u8)(ay + ah);
 }
 
-// A 3x3 patch of plain floor, clear of the hedge, the crown and the bands.
+// A 3x3 patch of plain floor, clear of the bands, and out of reach of the
+// crown and the hedge through the whole omen (#1622): the hero is spared
+// with their feet on the patch, so no feet point on it may be touched.
 static u8 patch_clear(entity_t *e, u8 tx, u8 ty) {
     u8 x, y, k, lim, bx, by, bw, bh;
-    u8 cx = (u8)(FIX8_TO_INT(e->x) >> 3), cy = (u8)(FIX8_TO_INT(e->y) >> 3);
-    if (rects_meet(tx, ty, BB_ROSE, BB_ROSE, cx, cy, 5, 4)) return 0;
+    // The crown holds still in its omen. Its body is its hitbox (combat's
+    // aabb_overlap_player: the Briar skin is not a large_boss_contact one),
+    // met by the hero's 6x6 box around the feet point for feet at
+    // x-2..x+w+2, y-2..y+h+2. The arena keeps it off the edges.
+    u8 cx = (u8)((u8)(e->x - 2) >> 3), cy = (u8)((u8)(e->y - 2) >> 3);
+    if (rects_meet(tx, ty, BB_ROSE, BB_ROSE, cx, cy,
+                   (u8)(((u8)(e->x + (e->hitbox >> 4) + 2) >> 3) - cx + 1),
+                   (u8)(((u8)(e->y + (e->hitbox & 15) + 2) >> 3) - cy + 1)))
+        return 0;
     for (k = 0; k < BB_CREEPS; ++k) {
         if (bb_phase[k] == BBC_NONE) continue;
         band_rect(k, &bx, &by, &bw, &bh);
         if (rects_meet(tx, ty, BB_ROSE, BB_ROSE, bx, by, bw, bh)) return 0;
     }
+    // A segment lashes a feet point up to one tile past its own
+    // (serpent_tail_contact: within 7 px of the tile's centre), the tip
+    // (index visible) included. A withered one regrows within the omen
+    // until Act IV, so it counts until then.
     lim = serpent_tail_visible;
-    if (br_wither < lim) lim = br_wither;
-    for (k = 0; k < lim && k < SERPENT_TAIL_POINTS; ++k) {
-        u8 sx = (u8)((serpent_tail_x[k] >> 3) - tx), sy = (u8)((serpent_tail_y[k] >> 3) - ty);
-        if (sx < BB_ROSE && sy < BB_ROSE) return 0;
+    if (boss_act >= BR_ACT_WITHER && br_wither <= lim) lim = (u8)(br_wither - 1);
+    for (k = 0; k <= lim && k < SERPENT_TAIL_POINTS; ++k) {
+        u8 sx = (u8)((serpent_tail_x[k] >> 3) + 1 - tx), sy = (u8)((serpent_tail_y[k] >> 3) + 1 - ty);
+        if (sx < BB_ROSE + 2 && sy < BB_ROSE + 2) return 0;
     }
     for (y = ty; y < (u8)(ty + BB_ROSE); ++y)
         for (x = tx; x < (u8)(tx + BB_ROSE); ++x)
@@ -364,7 +377,11 @@ u8 briar_bar_doom_begin(entity_t *e) BANKED {
             if (d < 5) d = (u8)(d + 40);     // too near: a last resort
             if (d < best) { best = d; bb_rose_tx[0] = x; bb_rose_ty[0] = y; }
         }
-    if (best == 0xFF) return 0;
+    if (best == 0xFF) {
+        // No patch out of reach: the eruption waits for the next constrict.
+        if (bb_constricts == (u8)(2 + bb_dooms * 4)) bb_constricts--;
+        return 0;
+    }
     for (c = 0, y = 2; (u8)(y + BB_ROSE) < AT_H; y += 3)
         for (x = 2; (u8)(x + BB_ROSE) < AT_W && c < 64; x += 3, ++c) {
             if (!(ok[c >> 3] & (1 << (c & 7)))) continue;
