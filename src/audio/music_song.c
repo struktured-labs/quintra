@@ -36,17 +36,26 @@ void music_song_begin(u8 id) BANKED {
 
 // One frame of a song: the next row when its time is due. LOW HP plays the
 // same song an eighth faster (the form's tempo step) and nothing else.
+// A row's place in its bar, by mask (#1669): rows a bar = 1 << bar_shift.
+static const u8 song_bar_mask[8] = { 0, 1, 3, 7, 15, 31, 63, 127 };
+// The current bar, refreshed at each bar start and at the loop wrap, so a
+// row pays a u16 shift by a variable amount only there.
+static u8 song_bar;
+
 void music_song_frame(void) BANKED {
     u16 step = music_song_row_q12;
     u16 bar;
     u8 four[4];
+    u8 in_bar;
     music_song_expr_frame();
     if (music_layers & MUSIC_LAYER_FRANTIC) step -= step >> 3;
     music_song_acc += 0x1000;
     if (music_song_acc < step) return;
     music_song_acc -= step;
-    bar = music_song_row >> music_song_bar_shift;
-    if ((bar << music_song_bar_shift) == music_song_row) {
+    in_bar = (u8)((u8)music_song_row & song_bar_mask[music_song_bar_shift & 7]);
+    if (!in_bar) {
+        bar = music_song_row >> music_song_bar_shift;
+        song_bar = (u8)bar;
         if (music_song_gains) {
             music_song_read4(music_song_gains + (bar & ~3u), four);
             music_song_gain = four[bar & 3];
@@ -58,8 +67,8 @@ void music_song_frame(void) BANKED {
     }
     music_song_read4(music_song_ptr, music_song_cur);
     // Telemetry for the row being played: its row in the bar, and the bar.
-    music_pattern_row = (u8)(music_song_row - (bar << music_song_bar_shift));
-    music_form_step = (u8)bar;
+    music_pattern_row = in_bar;
+    music_form_step = song_bar;
     if ((music_song_row & 0x07) == 0) {
         music_layers &= (u8)~MUSIC_LAYER_FRANTIC;
         if ((music_layers & LAYER_FRANTIC_OK)
@@ -71,6 +80,7 @@ void music_song_frame(void) BANKED {
     if (++music_song_row >= music_song_count) {
         music_song_row = music_song_loop;
         music_song_ptr = music_song_rows + (music_song_loop << 2);
+        song_bar = (u8)(music_song_loop >> music_song_bar_shift);
     }
     music_song_play_row(music_song_cur[0], music_song_cur[1],
         music_song_cur[2], music_song_cur[3]);
