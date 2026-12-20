@@ -124,6 +124,12 @@ of damage, none adding damage to the hero.
   (`HH_TELL_RAGE` 32 in Act IV), and the strike's depth is read as the tell
   starts (`hy_depth`), so a step off the marked spot on either axis dodges.
   It still reaches the hero's row at the tell, so no spot is out of reach.
+- **The punish window.** A head that has bitten stays in the ground,
+  open and harmless (only the lunge and bite hurt), for `HH_STUCK` 48
+  frames (`HH_STUCK_RAGE` 32 in Act IV) before it draws back: the hero who
+  dodged the strike shoots it there. Before it, a head drew back at once
+  (about 30 open frames) and the ranged kits had to shoot aiming heads,
+  standing in the strike to do it.
 - **Volleys sized for minutes, not 12 s.** Act I fires three stacked
   streams every 160 frames (was five every 30); Three Heads / the blood
   cross fire every 150 / 140 / 120 frames in Acts II / III / IV (was 40 /
@@ -137,7 +143,8 @@ of damage, none adding damage to the hero.
   stumps' pools never fill the floor's four slots.
 - **Pilot** (`quintra_pyboy_env.py`, `run_pyboy_checkpoints.py`):
   it reads `HH_TELL` and the locked depth, so a tell marks the strike's own
-  box; it targets an open head first; and an aim tap re-pressed in a tell
+  box; it targets a spent head first (stuck or drawing back), then any open
+  one, as a person waits out a bite and then punishes it; and an aim tap re-pressed in a tell
   no longer dodge-dashes the hero back into the strike (Corvin took 29 of 43
   damage that way); the coil's walls reach feet row 7, since a sprite top at
   y 44-47 touches row 5's art and a tell now sends the pilot up as well as
@@ -169,14 +176,20 @@ of damage, none adding damage to the hero.
 | + volleys 96-120, no point-blank spit, tell 36 | 11/40 | 3.4 | 8/40 | 3.3 |
 | + tell 44 locked depth, pilot dash fix, Act I 3 streams | 7/40 | 2.4 | 12/40 | 3.0 |
 | narrow window (from the tell), phase 64 / 96 / 128 | 0-1/40 | 3.0-3.6 | 0-5/40 | 2.9-3.8 |
-| **wide window, phase 192 (shipped)** | **3/40** | **3.5** | **6/40** | **3.3** |
+| wide window, phase 192 | 3/40 | 3.5 | 6/40 | 3.3 |
 | wide window, phase 255 | 6/40 | 3.5 | 3/40 | 3.2 |
+| + spells ask `hydra_shut`, pilot coil row 7 (phase 192) | 2/40 | 3.4 | 3/40 | 3.1 |
+| + punish window, pilot punishes spent heads (phase 192) | 7/40 | 3.0 | 6/40 | 2.6 |
+| **+ phase 255 (shipped)** | **4/40** | **3.0** | **10/40** | **2.8** |
 
-Shipped: average 3/40 (7.5%), median win 3.5 min; skilled 6/40 across
-Wolfkin, Sauran and Picsean. Phase 192 and 255 differ inside the 8-seed
-noise (~7 points a hero). Corvin wins in no variant (it dies at 1.2-1.3 min
-median to the heads' strikes even with the pilot fixes) and Vespine wins only in
-some: a follow-up for the ranged kits, as Bogheart's was.
+Shipped: average 4/40 (10%) across Wolfkin and Sauran, median win 3.0
+min; skilled 10/40 across Wolfkin, Picsean and Vespine. Every row is 8
+seeds a hero, so a hero's rate carries about 7 points of noise. The median
+average-tier win sits at 3.0 min, under the bar's 3.5: the length knob is
+spent (255 HP, full refill each act), so more length is a follow-up (the
+Bloodtide's gap, the idle between strikes). Corvin wins in no variant: it
+dies at 1.0-1.5 min median, mostly to bites. A ranged follow-up, as
+Bogheart's was.
 
 ## 8. Build order
 

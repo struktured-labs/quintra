@@ -49,7 +49,10 @@ def main():
                     families=set()
                     visible_beats={}
                     pictured=set()
-                    for frame in range(1200 if stage == 8 else 720):
+                    # The Hydra (#1584): Act IV's base volley is every fourth
+                    # 120-frame beat, and a Bloodtide (from act frame 360)
+                    # holds volleys ~210 frames, so it needs the long window.
+                    for frame in range(1200 if stage in (7, 8) else 720):
                         pb.memory[pl+2]=pb.memory[pl+1]
                         pb.tick()
                         shots=[]
