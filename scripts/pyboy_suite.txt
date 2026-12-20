@@ -390,6 +390,7 @@ scripts/test_pilot_pit_crosser.py
 scripts/test_pilot_spike_edge.py
 scripts/test_pilot_prism_door_lip.py
 scripts/test_pilot_guard_walk.py
+scripts/test_pilot_cornered_lane.py
 scripts/test_pilot_prism_fold_threat.py
 scripts/test_fold_laser_knockback.py
 scripts/test_toxic_veil.py
