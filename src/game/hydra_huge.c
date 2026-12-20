@@ -38,6 +38,11 @@
 // out of the strike's 22 px column (Act IV's rage keeps a shorter one).
 #define HH_TELL      44
 #define HH_TELL_RAGE 32
+// #1584: the punish window. A head that has bitten stays in the ground,
+// open and harmless (only the lunge and bite hurt), before it draws back:
+// the hero who dodged the strike shoots it there.
+#define HH_STUCK      48
+#define HH_STUCK_RAGE 32
 
 // Neck roots (the top segment's top-left) and head rests (16x16 top-left).
 // The rests sit at three heights so no more than two heads share a line.
@@ -283,8 +288,10 @@ static void head_tick(u8 i, u8 busy) {
     case HH_BITE:
         if (--h[HH_HT]) return;
         h[HH_HS] = HH_BACK;
+        h[HH_HT] = rage ? HH_STUCK_RAGE : HH_STUCK;
         return;
     case HH_BACK:
+        if (h[HH_HT]) { --h[HH_HT]; return; }      // stuck: the punish window
         // Home on both axes before idling: idle sets x outright, so a head
         // still out to the side would jump there in one frame (#1330). A side
         // head comes back 3 px a frame, its strike reaching up to 56 px out.

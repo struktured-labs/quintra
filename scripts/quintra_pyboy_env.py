@@ -714,6 +714,7 @@ class QuintraPyBoyEnv:
     HYDRA_IDLE = 0
     HYDRA_AIM = 1
     HYDRA_STRIKING = (2, 3)        # HH_LUNGE, HH_BITE
+    HYDRA_BACK = 4                 # stuck in the ground, then drawing back
 
     def _hydra_tell(self, mem) -> int:
         """The aim's still frames (HH_TELL, Act IV's HH_TELL_RAGE), from
@@ -759,7 +760,10 @@ class QuintraPyBoyEnv:
             # Bloodtide, which the pilot does not read).
             heads.append({"x": hx, "y": hy,
                           "striking": state in self.HYDRA_STRIKING,
-                          "open": state != self.HYDRA_IDLE})
+                          "open": state != self.HYDRA_IDLE,
+                          # #1584: drawn back or stuck after its bite: open
+                          # and harmless, the head a person punishes.
+                          "spent": state == self.HYDRA_BACK})
             # hydra_huge_contact, in hero-centre space: a head at (hx, hy)
             # touches a centre in hx-3..hx+18, hy+1..hy+16. The tell (the
             # last HH_TELL aim frames, the head still over the hero) marks the
@@ -782,8 +786,10 @@ class QuintraPyBoyEnv:
         core["hydra_heads"] = heads
         if heads:
             px, py = self._u16(mem, player + 9), self._u16(mem, player + 11)
-            # An open head first: a shot on a shut one is refused.
-            near = min(heads, key=lambda h: (not h["open"],
+            # A spent head first (it has bitten: open and harmless), then any
+            # open one (a shot on a shut head is refused). An aiming head is
+            # open too, but walking under it is walking into its strike.
+            near = min(heads, key=lambda h: (not h["spent"], not h["open"],
                                              abs(h["x"] - px) + abs(h["y"] - py)))
             core["hydra_target"] = (near["x"], near["y"])
 

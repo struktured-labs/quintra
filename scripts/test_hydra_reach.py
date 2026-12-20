@@ -16,7 +16,9 @@ two; the middle one; its rage), this pins the hero at every standable spot
 on a grid, off the coil's art (hostile shots cleared, the Hydra's HP held),
 and requires a head's strike (hydra_huge_contact's own box) to land and cost
 HP within FRAMES.
-Measured worst first strike: 318 frames.
+Measured worst first strike: 318 frames. #1584 lengthens a head's cycle (a
+44-frame tell and a 48-frame stuck window after each bite), so the window
+is 700 frames.
 """
 import io
 
@@ -26,7 +28,7 @@ from test_huge_hydra import COIL, states
 from test_hydra_coil import coil_cells
 from test_hydra_flanks import CLOCK, landed
 
-FRAMES = 500
+FRAMES = 700
 PX, PY, PW, PH = COIL
 LOWEST_Y = 112                      # the floor above the arena's south wall
 XS = list(range(8, 209, 16)) + [208]
