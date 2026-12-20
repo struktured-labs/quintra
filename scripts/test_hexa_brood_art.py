@@ -69,7 +69,7 @@ def boot(cls):
             H.offer_victory(pb, reaper=True, companion=True)
             H.skip_to_results(pb)
             H.enter_sanctum(pb)
-            return pb
+            return H.as_run(pb)
     raise AssertionError("boot did not reach a room")
 
 

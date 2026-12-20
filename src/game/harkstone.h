@@ -30,6 +30,18 @@
 // The three wells: the core's anchor (the old 32x32 top-left, kept from the
 // original jump table) and the body's top-left tile, 8 px up and left.
 #define HK_WELLS 3
+#define HK_ANCHOR_X { 24, 96, 176 }
+#define HK_ANCHOR_Y { 48, 32, 72 }
+#define HK_WELL_TX  { 2, 11, 21 }
+#define HK_WELL_TY  { 5, 3, 8 }
+// Act II on: the tuning pylons (2x2 tiles at HK_PYLON_TX/TY).
+#define HK_PYLONS 3
+#define HK_PYLON_TX { 8, 13, 18 }
+#define HK_PYLON_TY { 12, 11, 5 }
+#define PYLON_DOWN   0
+#define PYLON_UP     1
+#define PYLON_TUNED  2
+#define PYLON_REGROW 3          // + landings left (3, 4: two to go)
 #define HK_BODY_PX (HK_W * 8)
 
 // hk_shot's answers, as hydra_huge_shot's: 0 a miss, 1 a hit on the open
@@ -65,13 +77,42 @@
 // 5,028 frames in the Choir at 1 HP a window, and a music-only ROM change
 // was enough to push it past the contract's stall limit.
 #define HK_BREATH_EVERY_EASY 5
+// #1642: Boss Rush opens the stone on more landings. At one in seven a
+// player who has not learned the window sees most shots clank off and the
+// bar barely move ("invincible"). The campaign keeps HK_BREATH_EVERY.
+// One in 3, with RUSH_HARKSTONE_PCT (fight_relief.c): Boss Rush fight 1 at
+// the average tier (40 fights, --seed-base 1) left the boss a median 3 HP
+// of 54 (was 26, with 30 of 40 timed out); one in 4 left 4 HP but timed
+// out 9. Fresh seeds (--seed-base 101): 4 HP left (was 21, 28 timed out).
+#ifndef HK_BREATH_EVERY_RUSH
+#define HK_BREATH_EVERY_RUSH 3
+#endif
 #define HK_CRACK_TICKS      36
+
+// Boss bar v2 (#1578). Prism Cataclysm, the Doom Strike: from the act's
+// HK_DOOM_LANDING-th landing in Acts II-IV (Act IV: twice), at the first
+// landing in the centre well with at least two pylons standing, the stone
+// drinks the light for HK_DOOM_OMEN ticks. Only the two empty wells, deep in
+// the rock, stay dark: the slowest hero reaches one from anywhere in 96 px.
+// Tuning every standing pylon during the omen turns the light back into the
+// stone: no strike, the pylons burst, the stone takes a tenth of its HP and
+// staggers open, as a refracted Lance.
+#define HK_DOOM_LANDING 3
+#define HK_DOOM_WELL    1         // the centre well
+#define HK_DOOM_SETTLE  12        // ticks after the landing: the stone stands
+#define HK_DOOM_OMEN    180       // the stage-1 lesson: longer than the rest
+#define HK_DOOM_OPEN    68        // the stone's window after the strike
+// Geode Rain: every other landing in Acts II-IV, crystals fall on the hero
+// and two more cells (boss_floor BF_COMET: shadow, impact 2, rubble).
+#define HK_GEODE_WARN   48
+#define HK_GEODE_LIVE   90
 
 extern u8 hk_well;           // the well whose body is drawn (0xFF none)
 extern u8 hk_window;         // ticks the core stays open
 extern u8 hk_dead;           // 1 after the kill: the wreck stands
 extern u8 hk_noise;          // the hearing meter, 0..HK_NOISE_MAX
 extern u8 hk_dark;           // Act IV: the room palettes are dimmed
+extern u8 hk_pylon[3];       // PYLON_* (harkstone.c)
 
 // procgen: reset the stone for a new fight (the core already sits at well B).
 void harkstone_spawn(entity_t *core) BANKED;

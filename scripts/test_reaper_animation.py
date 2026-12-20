@@ -24,7 +24,12 @@ from test_boss_identity import ROM, ROOT, EN, PL, RS, enter_boss, put16
 from quintra_vram import vram
 
 NOI = ROM.with_suffix(".noi").read_text()
-FRAMES = 620                  # seven teleports, six volley bursts
+import re as _re
+# #1582: Duskharrow stretches every volley pause by DK_VOLLEY_SLACK ticks.
+SLACK = int(_re.search(r"#define DK_VOLLEY_SLACK +(\d+)",
+                       (Path(__file__).resolve().parent.parent
+                        / "src/game/duskharrow.h").read_text()).group(1))
+FRAMES = 1400                 # sixteen teleports, five volley bursts
 WARP, TELL, ARRIVE, CAST = 84, 16, 12, 8
 REST, RAISE, LINK, CAST_POSE, FOLD, WISP = range(6)
 # entity_t offsets
@@ -149,6 +154,9 @@ def run():
             pb.tick(1, render=False, sound=False)
         assert pb.memory[RS + 11] == wins and pb.memory[boss + 1] & 1, (
             "the Reaper was already gone before the lethal shot")
+        # #1582: 1 HP is Duskharrow's Act IV, whose change (in the settle
+        # above) adds phase HP: set the one health again.
+        pb.memory[boss + HP] = 1
         plant_shot(pb, boss, 10)
         died_after = None
         for frame in range(400):
@@ -204,7 +212,12 @@ def volleys(result):
     out, previous = [], None
     for record in result["frames"]:
         if previous is not None and record["ai1"] > previous["ai1"] and tick_at[record["frame"]] >= 0:
-            out.append((tick_at[record["frame"]], "gap" if record["ai1"] <= CAST else "pause"))
+            kind = "gap" if record["ai1"] <= CAST else "pause"
+            # #1582: Duskharrow stretches a pause the tick after the volley
+            # sets it (DK_VOLLEY_SLACK): one pause, reloaded twice.
+            if not (kind == "pause" and out and out[-1][1] == "pause"
+                    and tick_at[record["frame"]] - out[-1][0] <= 2):
+                out.append((tick_at[record["frame"]], kind))
         previous = record
     return out
 
@@ -229,8 +242,9 @@ def check_candidate(result):
     assert kinds == ["gap", "gap", "pause"] * 5, f"volley cadence changed: {kinds}"
     bursts = [tick for tick, kind in shots if kind == "pause"]
     cycle = {b - a for a, b in zip(bursts, bursts[1:])}
-    # 72 pause + 8 + 8 between shots + the three firing ticks.
-    assert cycle <= {90, 91, 92}, f"volley cycle is not 91 ticks: {sorted(cycle)}"
+    # 72 pause + SLACK + 8 + 8 between shots + the three firing ticks.
+    want = 91 + SLACK
+    assert cycle <= {want - 1, want, want + 1}, f"volley cycle is not {want} ticks: {sorted(cycle)}"
 
     # --- every tick shows the picture its timers call for -------------------
     for i, t in enumerate(steps):

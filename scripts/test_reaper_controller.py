@@ -40,6 +40,12 @@ def main():
         boss = next(en+i*28 for i in range(32) if pb.memory[en+i*28] == 2
                     and pb.memory[en+i*28+1]&1 and pb.memory[en+i*28+20]&1)
         pb.memory[boss+14] = pb.memory[boss+23] // 2
+        # #1582: half health is Duskharrow's Act III, whose change adds phase
+        # HP. Let the act settle, then set the half again.
+        for _ in range(60):
+            pb.memory[pl+2] = pb.memory[pl+1]
+            pb.tick()
+        pb.memory[boss+14] = pb.memory[boss+23] // 2
         report['initial_player'] = list(pb.memory[pl:pl+24])
         report['initial_boss_hp'] = pb.memory[boss+14]
         held, steering = set(), set()

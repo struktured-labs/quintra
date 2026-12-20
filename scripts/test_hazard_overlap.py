@@ -76,10 +76,13 @@ FULL_SEEDS = (0xCAFE1234, 0x5EED1395, 0xB0A710AD)
 # test_trap_pivot.py's seed, what overlapped there and the kinds each room
 # holds with the fix. Where no clean site is left the late hazard is not
 # laid (the Rift Sink, rolled after it, may take the room instead).
+# #1421's 6x8 / 8x6 pivot walkway fits a pivot floor into two of them
+# (stage 8 0xCAFE1234 cell 24, stage 7 0x5EED1395 cell 13), still with no
+# overlap.
 FOUND = {
     (2, 0x5EED1395, 8): ("press plate inside a swell", "magma,magma,press"),
     (8, 0xCAFE1234, 24): ("press plate inside a swell",
-                          "magma,magma,press,press,press"),
+                          "magma,magma,pivot,press,press,press"),
     (5, 0x5EED1395, 8): ("press plate inside a swell", "magma,press,press,sentry"),
     (7, 0xCAFE1234, 3): ("pendulum swing over a swell",
                          "magma,pendulum,sentry,sentry"),
@@ -89,7 +92,7 @@ FOUND = {
                           "pendulum,sentry,sink"),
     (6, 0xB0A710AD, 13): ("press plate in a thorn bloom", "press,press,sentry,thorns"),
     (7, 0x5EED1395, 13): ("press plate in a thorn bloom",
-                          "hole,press,press,press,sentry,thorns"),
+                          "hole,pivot,press,press,press,sentry,thorns"),
     (7, 0xB0A710AD, 23): ("spike apron in a thorn bloom",
                           "hole,sentry,spikes,spikes,spikes,spikes,thorns"),
     (8, 0xCAFE1234, 2): ("spike apron in a thorn bloom", "fault,spikes,spikes,thorns"),

@@ -9,12 +9,15 @@
 #include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/briar_crown.h"
+#include "game/bogheart.h"
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/projectile.h"
 #include "game/boss_projectile.h"
 #include "game/boss_phase.h"
 #include "game/finale_acts.h"
+#include "game/boss_doom.h"
+#include "game/unnamer_bar.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/hud.h"
@@ -31,9 +34,12 @@ static u8 volley_aim(i16 cx, i16 cy) {
 static u8 volley_stage;
 static u8 volley_split_dir;
 static void volley_shot(i16 x, i16 y, u8 d, i8 speed, u8 damage) {
+    // #1582: Duskharrow's hunt fires plain bolts (5), not boomerangs (4):
+    // a returning shot passed the hero twice, and the ranged kits, standing
+    // past its turn, took most of their hits from the way back.
     static const u8 patterns[9][3] = {
         {0,5,3}, {1,4,1}, {5,0,3}, {3,1,3}, {1,2,3},
-        {4,4,3}, {5,5,4}, {1,3,1}, {3,4,3}
+        {5,5,3}, {5,5,4}, {1,3,1}, {3,4,3}
     };
     u8 seed_dir = volley_stage == 6 ? (x < room_world_width / 2 ? 2 : 6) : volley_stage & 7;
     u8 seed = (d == seed_dir && speed == 1)
@@ -53,6 +59,8 @@ void boss_volley_tick(entity_t *e) BANKED {
     i16 cx = FIX8_TO_INT(e->x) + 12;
     i16 cy = FIX8_TO_INT(e->y) + 12;
     if (!damage) damage = 1;
+    // #1575: Bogheart's own beat, spores and flood replace the Mire's lanes.
+    if (e->ai_data[2] == 4 && BOG_LIVE()) return;
     volley_stage = e->ai_data[2];
     volley_split_dir = (u8)((e->ai_data[5] + volley_stage) & 7);
     boss_voice(volley_stage, BOSS_VOICE_ATTACK);
@@ -87,7 +95,9 @@ void boss_volley_tick(entity_t *e) BANKED {
                 cadence = 54;
                 break;
             }
-            volley_shot(cx, cy, volley_aim(cx, cy), 3, damage);
+            // #1582: the hunt's bolts fly at 2, not 3: with the fight four
+            // acts long, a speed-3 aimed burst was half of every death.
+            volley_shot(cx, cy, volley_aim(cx, cy), 2, damage);
             e->ai_data[4]++;
             if (e->ai_data[4] < 3) {
                 e->ai_data[1] = 8;
@@ -120,6 +130,10 @@ void boss_volley_tick(entity_t *e) BANKED {
                 e->ai_data[5] = (player.x >= (ROOM_COLOSSUS_W_PX >> 1)) ? 1 : 0;
                 e->ai_data[5] |= (u8)(rng_next_u8() & 2);
                 cadence = 132;
+                // #1585: once an act it is the Doom Strike; the blast lands
+                // on the omen's last frame.
+                if (unnamer_bar_collapse(e, e->ai_data[5] & 3))
+                    cadence = (u8)(boss_doom_left() + 1);
             } else {
                 static const u8 safe_x[4] = { 20,188,20,188 };
                 static const u8 safe_y[4] = { 20,20,100,100 };
@@ -130,13 +144,14 @@ void boss_volley_tick(entity_t *e) BANKED {
                 if (dy < 0) dy = -dy;
                 room_shake(3, 40);
                 for (d = 0; d < 8; ++d) volley_shot(cx, cy, d, 3, damage);
-                if ((u16)(dx + dy) > 20 && !player.shield_timer) {
+                if (unnamer_bar_owns_blast()) {
+                    // The Doom Strike dealt it (or a broken Collapse).
+                } else if ((u16)(dx + dy) > 20 && !player.shield_timer) {
                     if (RUN_IS_EASY()) blast = 1;
                     blast = fight_colossus_soak(blast);   // #661
                     player.hp = player.hp > blast ? (u8)(player.hp - blast) : 0;
                     player.iframes = 60;
-                    hud_redraw_hp();
-                    sfx_play(SFX_DEATH);
+                    fight_hurt_feedback(blast, SFX_DEATH);   // #1645
                 } else sfx_play(SFX_CLEAR);
                 e->ai_data[4] = 0;
                 // Acts II-IV fit a rift volley before the next Collapse.

@@ -949,8 +949,9 @@ static u8 sentry_site_ok(u8 x, u8 y) {
             : (u8)(y - trap_wall_y[k]);
         if ((u8)(ddx + ddy) < 5) return 0;
         // A pivot floor (placed before the domes since #1420) keeps its 4x4
-        // section and two-tile walkway, (px-2, py-2)-(px+5, py+5), to
-        // itself: the dome's window stays out of that box.
+        // section and walkway to itself: the dome's window stays out of the
+        // 8x8 box (px-2, py-2)-(px+5, py+5), which holds both of #1421's
+        // 6x8 and 8x6 walkways.
         if ((trap_wall_state[k] & TRAP_KIND_MASK) == TRAP_KIND_PIVOT
             && (u8)(x + 3) >= (u8)(trap_wall_x[k] - 2)
             && (u8)(x - 2) <= (u8)(trap_wall_x[k] + 5)

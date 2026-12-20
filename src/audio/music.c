@@ -99,6 +99,8 @@ u8 music_song_voice[SONG_VOICE_COUNT];
 const u8 *music_song_gains;
 u8 music_song_gain;
 u8 music_song_bar_shift;
+const u8 *music_song_styles;
+u8 music_song_style;
 
 // The one part of song mode the home bank must run: read under the song's
 // bank (switchable-bank code cannot switch banks). music_song.c does the
@@ -121,7 +123,9 @@ void music_song_read4(const u8 *src, u8 *dst) {
 // Cut it when a song gives way, unless an SFX has CH1.
 static void song_release_ch1(void) {
     if (!(music_layers & LAYER_SONG) || !sfx_music_ch1_clear()) return;
-    NR12_REG = 0x00;
+    // Volume 0 with the DAC on (#1618, as #1603): 0x00 would switch the DAC
+    // off, a step to the analog midpoint heard as a pop.
+    NR12_REG = SONG_SILENT_ENV;
     NR14_REG = 0x80;
 }
 
@@ -264,8 +268,11 @@ void music_stop(void) {
     song_release_ch1();
     music_playing = 0;
     music_track_id = MUSIC_STOPPED;
-    NR22_REG = 0x00; NR24_REG = 0x80;
-    NR30_REG = 0x00;
+    // Silence CH2 and CH3 with their DACs on (#1618): volume 0 plus a
+    // retrigger, and the wave's output level 0. Every wave-RAM writer
+    // stops CH3 itself before it writes.
+    NR22_REG = SONG_SILENT_ENV; NR24_REG = 0x80;
+    NR32_REG = 0x00;
 }
 
 static u8 adaptive_lead_envelope(void) {
@@ -388,7 +395,10 @@ void music_tick(void) {
     } else {
         // Real rests stop the prior pluck; without this every sparse score
         // smeared into the same drone even though its note table said REST.
-        NR22_REG = 0x00;
+        // Volume 0 with the DAC on, retriggered to load it (#1618): 0x00
+        // switched the DAC off, a pop on every rest.
+        NR22_REG = SONG_SILENT_ENV;
+        NR24_REG = 0x80;
     }
 
     if ((source_row & 0x03) == 0) {

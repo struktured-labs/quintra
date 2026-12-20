@@ -37,6 +37,9 @@ RUSH_STATE, RUSH_LIVE = addr("_rush_state"), 1
 CONVERGENCE = 0x01                     # PROJ_FLAG_CONVERGENCE (ai_data[3])
 SHOT_DAMAGE = 3                        # under every giant's per-hit cap
 WYRM_SKIN = 3                          # frost_wyrm.h: the BG-tile Colossus
+BOG_SKIN = 4                           # bogheart.h: the stage-5 heart (#1575)
+BOG_MODE, BOG_OPEN, BOG_T = addr("_bog_mode"), addr("_bog_open"), addr("_bog_t")
+BM_SLACK = 2                           # bogheart.h: the valve hangs open
 
 
 def plant_shot(mem, x, y):
@@ -67,7 +70,11 @@ offset = [OFFSETS[0]]
 
 
 def hold_wyrm_open(pb, boss):
-    """The Frost Wyrm takes hits only on its open head (#1505): hold it there."""
+    """The Frost Wyrm takes hits only on its open head (#1505), and Bogheart
+    only on its open valve (#1575): hold them there."""
+    if pb.memory[boss + 19] == BOG_SKIN:
+        pb.memory[BOG_MODE], pb.memory[BOG_T], pb.memory[BOG_OPEN] = BM_SLACK, 2, 60
+        return
     if pb.memory[boss + 19] != WYRM_SKIN:
         return
     freeze(pb, WM["WM_STUCK"])
@@ -82,11 +89,24 @@ def anchor(mem, boss):
             mem[boss + 7] | (mem[boss + 8] << 8))
 
 
+DUSK_SKIN = 5                          # duskharrow.h
+
+
+def probe_hp(mem, boss):
+    """The HP a shot is measured from. Campaign Duskharrow (#1582) is a
+    255-HP four-act fight: 150 is its Act II, whose act change adds phase HP
+    and whose Soul Link turns hero shots back. Stay in Act I there."""
+    if mem[boss + 19] == DUSK_SKIN and mem[boss + 23] == 255:
+        return 240
+    return 150
+
+
 def hit_once(pb, boss, carry):
     """Land one hero shot on the Colossus; return (HP lost, carry after)."""
     mem = pb.memory
+    hp = probe_hp(mem, boss)
     mem[PL + 2] = mem[PL + 1]           # full HP: no last-stand bonus
-    mem[boss + 14] = 150
+    mem[boss + 14] = hp
     mem[CARRY] = carry
     hold_wyrm_open(pb, boss)
     bx, by = anchor(mem, boss)
@@ -94,13 +114,13 @@ def hit_once(pb, boss, carry):
     for _ in range(4):
         hold_wyrm_open(pb, boss)
         pb.tick()
-        if not (mem[shot + 1] & 1) or mem[boss + 14] != 150:
+        if not (mem[shot + 1] & 1) or mem[boss + 14] != hp:
             break
-    lost, after = 150 - mem[boss + 14], mem[CARRY]
+    lost, after = hp - mem[boss + 14], mem[CARRY]
     for _ in range(30):                 # let the flash and any guard settle
         hold_wyrm_open(pb, boss)
         pb.tick()
-    mem[boss + 14] = 150
+    mem[boss + 14] = hp
     return lost, after
 
 
