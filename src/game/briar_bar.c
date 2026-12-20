@@ -83,8 +83,7 @@ static void hurt(void) {
     taken = fight_colossus_soak(BR_HIT);
     player.hp = player.hp > taken ? (u8)(player.hp - taken) : 0;
     player.iframes = EASY ? 150 : 36;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(taken, SFX_HURT);   // #1645: 0 is a block
 }
 
 // ------------------------------------------------------------ Bramble Creep

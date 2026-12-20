@@ -12,6 +12,17 @@
 // colossus_soak_carry value that turns the damage cut off (test hook only).
 #define FIGHT_SOAK_OFF 0xFF
 
+// #1645: a hit the soak (or the room share) cut to 0 is a block. It keeps
+// the i-frames a hit grants, so the hit cadence and balance are unchanged,
+// but it reads as a block: SFX_BLOCK, no HP redraw, no shake, no hitstop,
+// and no flicker while this is set. Cleared when the i-frames run out, by
+// a real hit, and by the Stop thaw grace.
+extern u8 fight_soak_quiet;
+// The feedback for a hurt that has already set its HP and i-frames. A real
+// hit (taken > 0) redraws the hearts and plays `hurt_sfx`, and returns 1
+// (the caller adds its shake or hitstop). A block plays SFX_BLOCK and
+// returns 0.
+u8 fight_hurt_feedback(u8 taken, u8 hurt_sfx) BANKED;
 // A thawing hero gets STOP_END_IFRAMES to move before the next hit.
 void fight_stop_thaw(void) BANKED;
 // Damage the hero takes in a campaign Colossus fight (stages 1-9), scaled

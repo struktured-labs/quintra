@@ -237,9 +237,8 @@ static void hurt(void) {
     taken = fight_colossus_soak(1);
     player.hp = (player.hp > taken) ? (u8)(player.hp - taken) : 0;
     player.iframes = EASY ? 150 : 36;
-    hud_redraw_hp();
-    room_shake(1, 8);
-    sfx_play(SFX_HURT);
+    if (fight_hurt_feedback(taken, SFX_HURT))   // #1645: 0 is a block
+        room_shake(1, 8);
 }
 
 // A burned champion is shoved out of the kiln to its nearest open face, so a

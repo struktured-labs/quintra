@@ -28,6 +28,7 @@ enum {
     SFX_REFUSE,       // can't take that: dull two-note falling "nuh-uh"
     SFX_WILL,         // full Will meter: short rising power-up on CH1
     SFX_WILL_TIER,    // Will tier gained below the cap: low rising zip
+    SFX_BLOCK,        // a Colossus hit soaked to 0: short metallic clink (#1645)
 };
 
 // Banked reward voices keep pickups mechanically legible without bloating the

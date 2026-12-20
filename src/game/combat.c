@@ -968,6 +968,7 @@ u8 combat_resolve(void) BANKED {
 
     // Tick down per-frame timers
     if (player.iframes > 0) player.iframes--;
+    if (!player.iframes) fight_soak_quiet = 0;   // #1645
     if (status_confused_projectiles)
         status_resolve_confused_projectiles();
 
@@ -1102,9 +1103,13 @@ u8 combat_resolve(void) BANKED {
                         projectile_spawn_player(0, 1, counter, PROJ_BULLET);
                         projectile_spawn_player(-1, 0, counter, PROJ_BULLET);
                     }
-                    g_hitstop = 3;
-                    room_shake(1, 6);   // small jolt: that one hurt
-                    sfx_play(SFX_HURT);
+                    // #1645: a hit the soak or the room share cut to 0 is
+                    // a block: the same recovery, knockback and counter,
+                    // but a clink, no hitstop, shake or flicker.
+                    if (fight_hurt_feedback(taken, SFX_HURT)) {
+                        g_hitstop = 3;
+                        room_shake(1, 6);   // small jolt: that one hurt
+                    }
                     // Knockback: shove the player up to 6px away from the
                     // source, one wall-checked pixel at a time (Zelda feel +
                     // breaks contact so iframes aren't instantly re-spent).
@@ -1118,11 +1123,10 @@ u8 combat_resolve(void) BANKED {
                 } else {
                     player.hp = 0;
                     player_died = 1;
+                    // HP mutation and its visible contract belong to the
+                    // same hit (fight_hurt_feedback redraws a survived one).
+                    hud_redraw_hp();
                 }
-                // HP mutation and its visible contract belong to the same hit.
-                // Without this, ordinary contact/projectile damage stayed on
-                // the old heart row until a later pickup or room redraw.
-                hud_redraw_hp();
                 // #213: a hit shatters a Stop. Normal's 30-frame grace is
                 // shorter than Stop, so a frozen hero was hit again in 79%
                 // of Stops; now one follow-up hit can land, never a chain,

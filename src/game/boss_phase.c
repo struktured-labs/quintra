@@ -45,8 +45,7 @@ static void hurt(u8 damage) {
     damage = fight_colossus_soak(damage);   // #661: Normal stages 1-3
     player.hp = player.hp > damage ? player.hp - damage : 0;
     player.iframes = 45;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
 
 static u8 summon_clear(u8 x, u8 y) {
