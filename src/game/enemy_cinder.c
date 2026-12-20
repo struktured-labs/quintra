@@ -83,9 +83,8 @@ static void cinder_hurt_player(void) {
     // epoch, so give testers a full 2.5-second read without changing Normal's
     // authored 36-frame pressure or removing any pattern.
     player.iframes = RUN_IS_EASY() ? 150 : 36;
-    hud_redraw_hp();
-    room_shake(1, 8);
-    sfx_play(SFX_HURT);
+    if (fight_hurt_feedback(taken, SFX_HURT))   // #1645: 0 is a block
+        room_shake(1, 8);
 }
 
 // The pack's brands are 16x16 pools. Fairness (Argon review): every pool

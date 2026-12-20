@@ -103,7 +103,8 @@ def clear_other_shots(mem, keep):
 
 
 def hit_once(pb, carry):
-    """Land one hostile shot on the hero; return (hp lost, carry after).
+    """Land one hostile shot on the hero; return (hp lost, carry after), or
+    None when something else hit first (our shot still flying).
 
     The Colossus keeps fighting meanwhile, and one of its own shots could
     land first (#1055: a 2-damage boss shot read as Picsean's stage-2
@@ -132,6 +133,10 @@ def hit_once(pb, carry):
         if mem[PL + 15]:
             break
     assert mem[PL + 15], "the hostile shot never reached the hero"
+    # #1588: the Colossus's body can touch the hero in the same frame. On the
+    # descent's Sun Golem it hit Sauran for a halved 3, which read as a 7.7%
+    # share. If our shot is still live, the hit was not ours.
+    ours = not (mem[shot] == 1 and mem[shot + 1] & 1 and mem[shot + 25] == 0x77)
     lost, after = hp - mem[PL + 2], mem[CARRY]
     # Let the i-frames run out before the next shot.
     for _ in range(90):
@@ -139,6 +144,9 @@ def hit_once(pb, carry):
         if not mem[PL + 15]:
             break
         pb.tick()
+    if not ours:
+        mem[shot + 1] = 0          # retire the stray before the retry
+        return None
     return lost, after
 
 
@@ -148,13 +156,15 @@ def measure(pb):
     The hero's raw loss can change mid-fight (on the stage-7 Sun Golem a
     shot cost 7 and then 3 from Sauran's check on), and a share read
     against the wrong raw is garbage: retry until both controls agree."""
-    for _ in range(4):
-        raw, _ = hit_once(pb, SOAK_OFF)
-        lost, carry = hit_once(pb, 0)
-        again, _ = hit_once(pb, SOAK_OFF)
+    for _ in range(6):
+        hits = [hit_once(pb, SOAK_OFF), hit_once(pb, 0), hit_once(pb, SOAK_OFF)]
+        if None in hits:
+            continue               # another body hit first: measure again
+        (raw, _), (lost, carry), (again, _) = hits
         if raw == again:
             return raw, lost, carry
-    raise AssertionError(f"raw loss kept changing ({raw} then {again})")
+    raise AssertionError("no clean bracketed hit in 6 tries (raw kept changing "
+                         "or another body kept hitting first)")
 
 
 def main():

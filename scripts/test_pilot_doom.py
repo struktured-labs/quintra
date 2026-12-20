@@ -37,8 +37,8 @@ BUTTONS = ((0x01, "up"), (0x02, "right"), (0x04, "down"), (0x08, "left"),
            (0x10, "a"), (0x20, "b"))
 DOOM_H = (ROOT / "src/game/boss_doom.h").read_text()
 RECOVER = int(re.search(r"#define DOOM_RECOVER_TICKS +(\d+)", DOOM_H).group(1))
-FAR_CELLS = 7
-STALL_MAX = 8           # frames a held pad may fail to move the hero           # the hero starts at least this many steps from shelter
+FAR_CELLS = 7           # the hero starts at least this many steps from shelter
+STALL_MAX = 8           # frames a held pad may fail to move the hero
 failures = 0
 
 

@@ -5,17 +5,17 @@
  "lead": 1.0,
  "drum_f1": 1.0,
  "drum_class": 1.0,
- "length_ratio": 1.0089,
- "loudness_r": 0.507,
- "bass_reported": 1.0,
- "heard_r": 0.9833,
- "lead_skyline_reported": 0.5962,
+ "length_ratio": 1.008,
+ "loudness_r": 0.7707,
+ "bass_reported": 0.878,
+ "heard_r": 0.9918,
+ "lead_skyline_reported": 0.4419,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
-  "lead": 0,
+  "lead": 3,
   "drum": 0
  },
  "lead_merged": 603,
@@ -32,25 +32,25 @@
  "sections": [
   [
    6,
-   0.987
+   0.926
   ],
   [
    10,
-   0.812
+   0.55
   ],
   [
    26,
-   0.954
+   0.948
   ],
   [
    31,
-   0.899
+   0.798
   ],
   [
    42,
-   0.95
+   0.969
   ]
  ],
  "seconds": 71.20672988891602,
- "take_seconds": 70.58
+ "take_seconds": 70.64251361485157
 }
