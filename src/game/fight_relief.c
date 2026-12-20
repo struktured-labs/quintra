@@ -92,8 +92,11 @@ void fight_stop_thaw(void) BANKED {
 #define VESPINE_KEEP_PCT 80
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
+#ifndef HARKSTONE_PCT
+#define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
+#endif
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    17, 27, 50,  15, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 15; #1575: Bogheart 40
+    HARKSTONE_PCT, 27, 50,  15, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 15; #1575: Bogheart 40
 // #1480: Sauran's guard and Tail Spike won 8 of 10 average-tier Kiln King
 // fights at the 50 share (Wolfkin 0, Corvin 1, Picsean 3, Vespine 1); it
 // takes the whole hit there.
