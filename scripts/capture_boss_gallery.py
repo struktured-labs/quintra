@@ -229,7 +229,8 @@ def body_pixels_in_frame(mem, tilemap: int, reach_queue: int,
                          run_state: int, boxes=()) -> int:
     """Colossus body pixels the next frame shows, from the same sources as
     body_tiles_in_frame. A legacy room-tilemap body (cells 55..63 in WRAM,
-    with no VRAM cell to decode) counts as whole cells."""
+    with no VRAM cell to decode) counts as whole cells, whether on screen
+    or not: it bypasses the pixel decoder, as the tile count did."""
     return (max(legacy_bg_body_tiles(mem, tilemap) * 64,
                 engine_bg_body_tiles(mem, reach_queue, mem[run_state + 1], True),
                 module_bg_body_tiles(mem, boxes, True))
@@ -304,7 +305,7 @@ def main() -> None:
             # single entry-frame capture falsely presented it as the roster's
             # one small boss. Sample two seconds and retain the live frame
             # with the largest Colossus body on screen.
-            measured = (0, 0, (0, 0))
+            measured = (0, 0, False, (0, 0))
             for frame in range(121):
                 assert pyboy.memory[screen] == 5, \
                     f"stage {stage + 1} left its live boss room during capture"
@@ -336,24 +337,30 @@ def main() -> None:
                     # Select the Kiln King, risen from the fused pack, for
                     # the static panel.
                     current_tiles = current_pixels = 0
-                if stage == 5 and pyboy.memory[reaper_loaded] >= REAPER_POSE_FOLD:
-                    # #1649: the teleport tell and arrival (fold, wisp) are
-                    # the reaper's own 20 tiles drawn thin. Keep the still
-                    # to a standing pose; the animation keeps the warp.
-                    current_tiles = current_pixels = 0
+                # #1649: the teleport tell and arrival (fold, wisp) are the
+                # reaper's own 20 tiles drawn thin. Keep the still to a
+                # standing pose; the animation keeps the warp. The fold (435
+                # pixels) clears BODY_PIXEL_FLOOR: this gate, not the floor,
+                # keeps it out. A pose's tiles are uploaded in the boss tick,
+                # so the screen can already show the next pose: accept a
+                # frame only when both its own sample and the next one stand.
+                standing = (stage != 5
+                            or pyboy.memory[reaper_loaded] < REAPER_POSE_FOLD)
                 # The OAM read here is what the next tick draws; the screen
                 # in hand was drawn from the previous tick's OAM. Judge the
                 # screen by the OAM it actually shows, or a panel can be
                 # saved one frame before its body appears (Void Lord did).
-                (shown_tiles, shown_pixels, shown_core), measured = measured, (
-                    current_tiles, current_pixels,
+                (shown_tiles, shown_pixels, shown_stands, shown_core), \
+                    measured = measured, (
+                    current_tiles, current_pixels, standing,
                     (pyboy.memory[giants[0] + 3]
                      | pyboy.memory[giants[0] + 4] << 8,
                      pyboy.memory[giants[0] + 7]
                      | pyboy.memory[giants[0] + 8] << 8),
                 )
                 # The most drawn body wins (#1649); tiles break a tie.
-                if (shown_pixels, shown_tiles) > (body_pixels, body_tiles):
+                if (shown_stands and standing and
+                        (shown_pixels, shown_tiles) > (body_pixels, body_tiles)):
                     body_tiles = shown_tiles
                     body_pixels = shown_pixels
                     selected_frame = frame
@@ -475,8 +482,10 @@ def main() -> None:
                     pyboy.memory[player + 15] = 255
                     pyboy.tick()
                 body_tiles = max(body_tiles, pyboy.memory[serpent_tail_visible])
-                body_pixels = max(body_pixels, body_pixels_in_frame(
-                    pyboy.memory, tilemap, reach_queue, run_state))
+                # The staged coil is the still: judge its own pixels, not the
+                # best of the unstaged window (#1649 review).
+                body_pixels = body_pixels_in_frame(
+                    pyboy.memory, tilemap, reach_queue, run_state)
                 selected_frame = 121
                 selected_core = (
                     pyboy.memory[giants[0] + 3]
