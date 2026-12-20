@@ -117,7 +117,7 @@ u8 finale_volley(entity_t *e) BANKED {
             // Act II alternates the Act I stack with Three Heads.
             if (beat) return 0;
             hydra_heads(cx, cy, damage);
-            e->ai_data[1] = 120;            // #1584: was 40 (a 12 s fight)
+            e->ai_data[1] = 150;            // #1584: was 40 (a 12 s fight)
         } else if (boss_act == 2) {
             // Act III: heads, tide, then the base volley, whose half-health
             // spiral seeds still belong to this act.
@@ -125,13 +125,13 @@ u8 finale_volley(entity_t *e) BANKED {
             if (beat == 2) return 0;
             if (beat) hydra_tide(cx, cy, damage);
             else hydra_heads(cx, cy, damage);
-            e->ai_data[1] = 110;            // #1584: was 36
+            e->ai_data[1] = 140;            // #1584: was 36
         } else {
             // Act IV: every fourth beat is the base quarter-health volley.
             if ((e->ai_data[5] & 3) == 3) return 0;
             hydra_heads(cx, cy, damage);
             hydra_tide(cx, cy, damage);
-            e->ai_data[1] = 96;             // #1584: was 34
+            e->ai_data[1] = 120;            // #1584: was 34
         }
         e->ai_data[5]++;
         return 1;

@@ -118,11 +118,10 @@ void boss_volley_tick(entity_t *e) BANKED {
             volley_shot(cx, cy, d, 1, damage);
             volley_shot(cx, cy, d, 2, damage);
             volley_shot(cx, cy, d, 3, damage);
-            volley_shot(cx, cy, (u8)((d + 1) & 7), 2, damage);
-            volley_shot(cx, cy, (u8)((d + 7) & 7), 2, damage);
-            // #1584: 30 was sized for a 67-HP fight over in 12 s; the bar-v2
-            // Hydra lasts minutes and its heads carry the pressure.
-            cadence = 120;
+            // #1584: three streams, not five, at 160 frames, not 30: that
+            // was sized for a 67-HP fight over in 12 s; the bar-v2 Hydra
+            // lasts minutes and its heads carry the pressure.
+            cadence = 160;
             break;
         case 8: // Void Lord: World Collapse, one announced safe pocket.
             if (!e->ai_data[4]) {
