@@ -74,9 +74,8 @@ void serpent_tail_contact(void) BANKED {
             u8 lash = fight_colossus_soak(1);   // #661: Normal stages 1-3
             player.hp = (player.hp > lash) ? (u8)(player.hp - lash) : 0;
             player.iframes = 24;
-            hud_redraw_hp();
-            room_shake(1, 10);
-            sfx_play(SFX_HURT);
+            if (fight_hurt_feedback(lash, SFX_HURT))   // #1645: 0 is a block
+                room_shake(1, 10);
             return;
         }
     }

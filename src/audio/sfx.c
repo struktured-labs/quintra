@@ -243,6 +243,15 @@ void sfx_play(u8 id) {
             ch1(0x25, 0x80, 0xB2, 1379);
             sfx_claim_channels(14, 0);
             break;
+        case SFX_BLOCK:
+            // #1645: a hit the Colossus share cut to nothing: a shield
+            // taking it. A soft G5 on a 25% pulse, no sweep, over a dull
+            // low noise thud, about a tenth of a second. Lower than the
+            // Kiln/Cinder armour clink (a rejected shot, ~3.3 kHz), with
+            // no second note (SFX_WEAK) and no falling snap (SFX_HURT).
+            ch1(0x00, 0x40, 0x71, 1881);
+            ch4(0x61, 0x51);
+            break;
         case SFX_WILL:
             // Rising power-up on the harmony pulse. The figure itself lives
             // in the banked reward voice. No melody lock, so the next combat
