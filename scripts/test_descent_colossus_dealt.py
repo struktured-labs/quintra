@@ -98,6 +98,10 @@ def probe_hp(mem, boss):
     and whose Soul Link turns hero shots back. Stay in Act I there."""
     if mem[boss + 19] == DUSK_SKIN and mem[boss + 23] == 255:
         return 240
+    # The campaign Blood Hydra (#1659) is the same shape: 255 HP, phase HP
+    # at each act. Stay in Act I there too.
+    if mem[boss + 19] == 7 and mem[boss + 23] == 255:
+        return 240
     return 150
 
 

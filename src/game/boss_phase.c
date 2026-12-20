@@ -222,6 +222,16 @@ u8 boss_phase_tick(entity_t *e) BANKED {
         boss_phase_clock = ++e->y_frac;
         return 0;
     }
+#ifndef HY_KEEP_PRESSURE
+    // #1659: the Blood Hydra's pools, vents and Bloodtide (hydra_bar.c)
+    // replace the shared area strike, whose burst spawned on the hero, and
+    // its Hydralings replace the summons.
+    else if (e->ai_data[2] == HYDRA_SKIN) {
+        if (e->x_pad) { e->x_pad--; return 1; }
+        boss_phase_clock = ++e->y_frac;
+        return 0;
+    }
+#endif
     if (e->x_pad) { e->x_pad--; return 1; }
     boss_phase_clock = ++e->y_frac;
     if (e->ai_data[2] == 4 && mire_roots_service(e)) hurt(2);
