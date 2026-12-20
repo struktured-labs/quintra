@@ -13,14 +13,14 @@
  "length_ratio": 1.0137,
  "loudness_r": 0.7236,
  "bass_reported": 0.7044,
- "heard_r": 0.9337,
+ "heard_r": 0.9313,
  "lead_skyline_reported": 0.2444,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
-  "lead": 2,
+  "lead": 4,
   "drum": 0
  },
  "lead_merged": 2033,
@@ -37,23 +37,23 @@
  "sections": [
   [
    16,
-   0.839
+   0.834
   ],
   [
    31,
-   0.86
+   0.867
   ],
   [
    39,
-   0.725
+   0.724
   ],
   [
    51,
-   0.669
+   0.676
   ],
   [
    60,
-   0.645
+   0.634
   ]
  ],
  "seconds": 122.65706634521484,
