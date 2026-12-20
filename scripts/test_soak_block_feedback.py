@@ -9,8 +9,9 @@ the flicker, while the hearts stayed put ("lost like half heart but took
 tons of damage", #1642).
 
 Now fight_hurt_feedback() plays a 0 as a block: SFX_BLOCK, no SFX_HURT, no
-shake, no hitstop, no flicker. It keeps the i-frames a hit grants, so the
-hit cadence, and balance, are unchanged. A hit that costs HP plays exactly
+HP redraw, no shake, no flicker. It keeps the i-frames and the contact
+hitstop a hit grants, so the hit cadence, balance and the fight's timeline
+are unchanged. A hit that costs HP plays exactly
 as before.
 
 Live, from the stage-1 Colossus state (Wolfkin, Normal, share 17), a
@@ -175,8 +176,9 @@ def main() -> int:
     check(block["lost"] == 0, f"a soaked shot costs no HP ({block['lost']})")
     check(block["block_sfx"] and not block["hurt_sfx"],
           "a block plays SFX_BLOCK, not SFX_HURT")
-    check(block["shake"] == 0 and block["hitstop"] == 0,
-          f"a block neither shakes nor stops time "
+    check(block["shake"] == 0 and block["hitstop"] == hit["hitstop"],
+          f"a block does not shake, and keeps the hit's hitstop, so the "
+          f"fight's timeline is unchanged "
           f"(shake {block['shake']}, hitstop {block['hitstop']})")
     check(block["quiet"] == block["iframes"] and block["hidden_frames"] == 0,
           f"a block does not flicker the hero "
