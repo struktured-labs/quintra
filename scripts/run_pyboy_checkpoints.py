@@ -206,11 +206,14 @@ def hexa_limb_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]
 # above y 48, so a hero at y 40..46 under the coil stood in the art and was
 # hurt there again and again, as the pilot was: 9-12 of its 12 HP in the
 # Normal stage-8 boss tasks. Its cells (rows 1-2: tile columns 11-16, rows
-# 3-5: 10-17) and the row under it are walls to the pilot, so the feet stay
-# at y >= 56 and the sprite clear of the art.
+# 3-5: 10-17) and the two rows under it are walls to the pilot, so the feet
+# stay on row 8 or lower (sprite top y >= 52) and the sprite clear of the
+# art. One row (feet row 7) left the sprite top at y 44-47, inside row 5's
+# art; #1584's tell, which a step up or down also dodges, sent the pilot
+# there (Corvin, 2 HP). Row 7 spans the contact box's x reach (9-18).
 HYDRA_COIL_AS = 2                    # BGT_WALL
 HYDRA_COIL_ROWS = ((1, 11, 16), (2, 11, 16), (3, 10, 17), (4, 10, 17),
-                   (5, 10, 17), (6, 10, 17))
+                   (5, 10, 17), (6, 10, 17), (7, 9, 18))
 
 
 def hydra_coil_cells(obs: dict, width: int, height: int) -> list[tuple[int, int]]:

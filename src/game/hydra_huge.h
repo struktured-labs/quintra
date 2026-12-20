@@ -53,6 +53,7 @@ void hydra_huge_tick(entity_t *core, u8 busy) BANKED;
 // 1 while any head aims, strikes or draws back.
 void hydra_huge_wither(u8 i) BANKED;
 u8 hydra_huge_heads_busy(void) BANKED;
+u8 hydra_shut(u8 j) BANKED;      // #1584: every head shut (no box to hit)
 // large_boss.c: shots hit a living head; a striking head hurts on touch;
 // the heads and necks draw from oam (24 OBJ at most).
 u8 hydra_huge_shot(const entity_t *shot) BANKED;

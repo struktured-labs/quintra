@@ -11,12 +11,14 @@ act's own volley shows up:
   Void   I: World Collapse only II: Rift Lances (fast lanes)
          III: Gravity Well (slow lanes)  IV: lances and well per cycle
 """
-from test_boss_identity import EN, PL, addr, enter_boss
+from test_boss_identity import EN, PL, addr, enter_boss, put16
 
 ENT = 28
 SHOT_ARC, SHOT_LANE = 0, 6
 BOSS_ACT = addr("_boss_act")
 BOSS_PHASE = addr("_boss_phase")
+HYDRA_HEADS = addr("_reach_queue") + 646   # hydra_huge.c: 4 bytes a head
+HYDRA_DEAD = 5
 
 
 def shots(pb, seen):
@@ -45,6 +47,17 @@ def run(stage, act):
             pb.memory[boss + 14] = max(1, hp)
             pb.memory[PL + 2] = pb.memory[PL + 1]
             pb.memory[PL + 15] = 60
+            if stage == 7:
+                # A head within 40 px of the hero does not spit (#1584,
+                # hy_close), and a lone head aims and lunges at a hero
+                # standing still: keep the hero in the far corner and the
+                # living heads idle at home, out of that range.
+                put16(pb, PL + 9, 16)
+                put16(pb, PL + 11, 112)
+                for k in range(3):
+                    if pb.memory[HYDRA_HEADS + k * 4 + 2] != HYDRA_DEAD:
+                        pb.memory[HYDRA_HEADS + k * 4 + 2] = 0     # HH_IDLE
+                        pb.memory[HYDRA_HEADS + k * 4 + 3] = 255
             pb.tick()
             shots(pb, seen)
         phase_byte = pb.memory[boss + 2]

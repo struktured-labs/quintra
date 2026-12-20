@@ -39,6 +39,7 @@
 #include "game/claw_forms.h"
 #include "game/boss_arena.h"
 #include "game/duskharrow.h"
+#include "game/hydra_huge.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -97,7 +98,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     if (briar_reject(i, j)) return 1;
     // #1505: the Frost Wyrm's shut head (and its eyes' pin in the whiteout)
     // turns splash away too; a blast skips the body scan's wyrm_shot.
-    if (wyrm_shut(j) || bog_shut(j)) return 1;
+    // #1584: and the Blood Hydra while every head is shut.
+    if (wyrm_shut(j) || bog_shut(j) || hydra_shut(j)) return 1;
     // #1522: so does Harkstone's shut stone. A splash blast never reaches
     // the large-boss branch that asks the armour (#1445), so the gate is
     // here, where every path to the body passes. 0, not 1: the stone takes

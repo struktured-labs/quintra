@@ -127,7 +127,11 @@ def check_menu_round_trip(pb, boss, label):
 
 def check_stage(stage, label):
     # Ember's bar steps are checked on the authored 240-HP fight (#661).
-    pb, boss = enter_boss(stage, keep_open=True, authored_hp=240 if stage == 2 else None)
+    # The Hydra's acts refill its core on Normal (#1584: HY_PHASE_HP), so an
+    # HP written across an act line reads back higher. Easy skips the refill;
+    # the bar is a fraction of the latched maximum either way.
+    pb, boss = enter_boss(stage, keep_open=True, authored_hp=240 if stage == 2 else None,
+                          easy=stage == 7)
     max_hp, seen = check_bar(pb, boss, label)
     if stage == 0:
         check_menu_round_trip(pb, boss, label)

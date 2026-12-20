@@ -76,6 +76,8 @@ def main():
                     keep_core_open(pb, 3)
                 elif stage in (5, 6, 7, 8):
                     assert r['initial_projection_cells'] == 0, 'Moving boss still has a detached mural'
+                    if stage == 7:
+                        keep_core_open(pb, 7)   # #1584: the Hydra's idle heads are shut
                     r['entry_oam_trace'] = []
                     stable = 0
                     for frame in range(60):

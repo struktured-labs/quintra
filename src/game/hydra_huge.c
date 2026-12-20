@@ -204,6 +204,23 @@ u8 hydra_huge_heads_busy(void) BANKED {
     return busy_head();
 }
 
+// #1584: every path that hurts a body without a shot's box (spells, splash,
+// Vortex, Will arts, the hookshot strike) asks this first, as it asks
+// Harkstone, the Wyrm and Bogheart: the Hydra is shut while every living
+// head idles and no Bloodtide runs. The damage it lets through spends the
+// first open head's pool (hydra_bar_tick).
+u8 hydra_shut(u8 j) BANKED {
+    entity_t *e = &entities[j];
+    u8 i;
+    if (j != large_boss_index || e->ai_data[2] != HYDRA_SKIN
+        || !(e->flags & EF_ACTIVE) || hy_doom) return 0;
+    for (i = 0; i < 3; ++i) {
+        u8 s = hh_head(i)[HH_HS];
+        if (s != HH_IDLE && s != HH_DEAD) return 0;
+    }
+    return 1;
+}
+
 // The act's schedule (#1584): at most `keep` heads live after it, the left
 // head going first, then the right; a head already spent counts.
 static void cull(u8 keep) {

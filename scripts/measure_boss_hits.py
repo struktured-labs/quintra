@@ -78,7 +78,18 @@ def measure(stage, class_id, atk, frames=3600, will=False, phase=0):
         if stage == HYDRA_STAGE:
             head = addr('_reach_queue') + SCRATCH_OFFSET + 4
         pb.button_press('up')
+        bar = None
+        if stage == HYDRA_STAGE:
+            # #1584: the guard is measured on the authored fight, without
+            # the bar v2 layer: head pools held full (no head withers early)
+            # and the bar's act mirror held at Act IV (no act refill and no
+            # Bloodtide). The heads are held open by keep_open.
+            bar = (addr('_hy_act'), addr('_hy_head_hp'))
         for frame in range(frames):
+            if bar:
+                pb.memory[bar[0]] = 3
+                for k in range(3):
+                    pb.memory[bar[1] + k] = 40
             pb.memory[boss + 5] = 200            # hold the transition freeze
             put16(pb, boss + 3, bx)
             put16(pb, boss + 7, by)

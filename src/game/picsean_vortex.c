@@ -26,6 +26,7 @@
 #include "game/rush_card.h"
 #include "game/status.h"
 #include "game/loop.h"
+#include "game/hydra_huge.h"
 #include "render/large_boss.h"
 #include "render/palette.h"
 #include "render/tiles.h"
@@ -282,7 +283,7 @@ static u8 carrier_ensure(void) {
 static void vortex_hit(u8 j, u8 dmg, i16 dx, i16 dy) {
     entity_t *c = &entities[vortex_carrier];
     entity_t *ej = &entities[j];
-    if ((harkstone_shut(j) || wyrm_shut(j) || bog_shut(j))) return;      // #1445: the armour turns it
+    if ((harkstone_shut(j) || wyrm_shut(j) || bog_shut(j) || hydra_shut(j))) return;      // #1445: the armour turns it
     // Max-Will level factor and heavy-body cap (spec §4).
     dmg = will_levels_vortex_damage(dmg, vortex_heavy(ej, j));
     c->damage = dmg;

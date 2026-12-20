@@ -108,11 +108,13 @@ of damage, none adding damage to the hero.
   `colossus_body_spawn` after the stage's HP share; Boss Rush and the
   post-win descent keep theirs. **Phase HP** `HY_PHASE_HP` refills the core
   (capped at its maximum) at each act, Normal only: the length knob.
-- **The window: closed scales.** A head is armoured while it idles and
-  drifts into its aim; a shot on it is refused like a coil catch (spark, no
-  damage). It opens as it holds still for its tell and stays open through
-  the lunge, bite and draw back. Every living head is open through a
-  Bloodtide (omen and recover), so the answer in §4 stays possible.
+- **The window: closed scales.** An idle head is armoured; a shot on it is
+  refused like a coil catch (spark, no damage). A head opens as it rises to
+  aim and stays open through the tell, lunge, bite and draw back. Every
+  living head is open through a Bloodtide (omen and recover), so the answer
+  in §4 stays possible. Closing the aim's drift as well (open from the tell
+  only) left the ranged kits too little time to land hits: 0-5/40 skilled
+  wins at any phase HP.
 - **A readable tell that marks the spot.** The tell was 10 frames, shorter
   than any reaction the balance model gives a person (15 skilled, 21
   average): bites were 15 of 21 traced hits. `HH_TELL` is 44 frames
@@ -144,6 +146,25 @@ of damage, none adding damage to the hero.
   window: `test_huge_hydra` samples head motion per logic tick (a lag frame
   showed two ticks at once), `test_hydra_coil` fires at an open head,
   `test_pilot_hydra` passes a phase on a kill or 67 HP dealt in 40 s.
+
+## 7a. Balance, as built (stage-8 `balance_arena`, 8 seeds a hero)
+
+| build | average wins | median | skilled wins | median |
+|---|---|---|---|---|
+| main (67 HP) | 37/40 | 0.2 min | 40/40 | 0.2 min |
+| 255 HP, tell 10 | 0/40 | - | 4/40 | 0.9 min |
+| + tell 24, scales, volleys x2, no area strike, phase 128 | 0/40 | - | 0/40 | - |
+| + volleys 96-120, no point-blank spit, tell 36 | 11/40 | 3.4 | 8/40 | 3.3 |
+| + tell 44 locked depth, pilot dash fix, Act I 3 streams | 7/40 | 2.4 | 12/40 | 3.0 |
+| narrow window (from the tell), phase 64 / 96 / 128 | 0-1/40 | 3.0-3.6 | 0-5/40 | 2.9-3.8 |
+| **wide window, phase 192 (shipped)** | **3/40** | **3.5** | **6/40** | **3.3** |
+| wide window, phase 255 | 6/40 | 3.5 | 3/40 | 3.2 |
+
+Shipped: average 3/40 (7.5%), median win 3.5 min; skilled 6/40 across
+Wolfkin, Sauran and Picsean. Phase 192 and 255 differ inside the 8-seed
+noise (~7 points a hero). Corvin wins in no variant (it dies at 1.2-1.3 min
+median to the heads' strikes even with the pilot fixes) and Vespine wins only in
+some: a follow-up for the ranged kits, as Bogheart's was.
 
 ## 8. Build order
 

@@ -31,6 +31,9 @@
 // Blood pools under the stumps: re-poured every HY_POOL_EVERY ticks.
 #define HY_POOL_LIVE 180
 #define HY_POOL_EVERY 300u
+// Easy's pool lasts 60 warn + 270 live: its re-pour waits past that, so two
+// stumps' pools never overlap a generation and fill the floor's 4 slots.
+#define HY_POOL_EVERY_EASY 360u
 // South-wall vents, Acts III-IV.
 #define HY_VENT_EVERY 360u
 #define HY_VENT_LIVE 60

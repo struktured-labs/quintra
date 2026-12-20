@@ -19,6 +19,7 @@
 #include "game/kiln.h"
 #include "game/sun_lattice.h"
 #include "game/will.h"
+#include "game/hydra_huge.h"
 #include "render/tiles.h"
 
 void secondary_fire(u8 dir,u8 moving,u8 damage) BANKED {
@@ -98,7 +99,7 @@ static u8 hook_strike(entity_t *e, u8 idx, u8 i) {
     entity_t *t = &entities[i];
     u8 tier = e->ai_data[1] & 3, tough = hook_tough(t), giant = 0, hp = t->hp;
     // #1445: Harkstone's shut stone turns the hook like armour.
-    if (hook_turned(t) || (harkstone_shut(i) || wyrm_shut(i) || bog_shut(i))) {
+    if (hook_turned(t) || (harkstone_shut(i) || wyrm_shut(i) || bog_shut(i) || hydra_shut(i))) {
         status_enemy_apply(i, QSTATUS_STOP, 4);
         return 1;
     }

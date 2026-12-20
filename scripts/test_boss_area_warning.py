@@ -17,8 +17,9 @@ def main():
         # Ember (2) left the shared area attack with the Kiln King (#1480):
         # its lava channels and slag bombs are its own warned ground. Stage
         # 4's Frost Wyrm (#1505) has none either (boss_phase.c returns before
-        # area_tick; its own icicles and breath replace it).
-        for stage in (0,6,7,8):
+        # area_tick; its own icicles and breath replace it). Nor does stage
+        # 7's Blood Hydra (#1584): its blood pools and vents are its floor.
+        for stage in (0,6,8):
             for mode in ('hold','escape','crowded','late-crowded'):
                 pb,boss=enter_boss(stage,keep_open=True)
                 authored_fight(pb,boss,stage)  # authored HP and area damage (#661)

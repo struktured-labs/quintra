@@ -81,7 +81,18 @@ def heads(pb):
     return [pb.memory[SCRATCH + i * 4 + 2] for i in range(3)]
 
 
+WILL_OFFSET = 42                            # test_will_max.py: player.will
+
+
+def no_will(pb):
+    """Keep the Will meter empty: these runs fire for long stretches, and a
+    full meter turns an A press into a Will art (Wolfkin's Sword Dive flies
+    the hero off the cell the scenario put it on)."""
+    pb.memory[PL + WILL_OFFSET] = 0
+
+
 def safe_hold(pb):
+    no_will(pb)
     pb.memory[IFRAMES] = 255
     pb.memory[HP] = max(pb.memory[HP], 8)
     clear_hostile_shots(pb)
@@ -184,6 +195,7 @@ def fire_at(pb, i, frames, until=None):
     """Stand under head i and fire up; wake it whenever it idles."""
     for t in range(frames):
         h = SCRATCH + i * 4
+        no_will(pb)
         pb.memory[IFRAMES] = 255
         pb.memory[HP] = max(pb.memory[HP], 8)
         clear_hostile_shots(pb)
@@ -191,17 +203,20 @@ def fire_at(pb, i, frames, until=None):
         put16(pb, PL + 11, pb.memory[h + 1] + 40)
         hold_others(pb, i)
         wake(pb, i)
-        if t % 2 == 0:
+        # Up is held, not tapped: a tapped direction is a double-tap dash
+        # (Wolfkin's Sword Dive), which carried the hero off later islands.
+        if t == 0:
             pb.button_press("up")
+        if t % 2 == 0:
             pb.button_press("a")
         else:
             pb.button_release("a")
-            pb.button_release("up")
         pb.tick()
         if until and until(pb):
             break
     pb.button_release("a")
     pb.button_release("up")
+    pb.tick()
     return t
 
 
@@ -362,6 +377,7 @@ def scenario_answer():
         pb.screen.image.save(SHOTS / "hydra-bloodtide-answer.png")
 
         def on_stump(pb):
+            no_will(pb)
             pb.memory[IFRAMES] = 0
             pb.memory[HP] = 10
             clear_hostile_shots(pb)
@@ -374,6 +390,59 @@ def scenario_answer():
         pb.stop(save=False)
 
 
+def scenario_splash():
+    """Splash reaches the core without a shot's box, so it asks hydra_shut
+    (as spells, the Vortex, Will arts and the hookshot do): with every head
+    idle the blasts take nothing; with a head open they take HP, and the
+    damage spends that open head's pool."""
+    from test_harkstone import plant_splash
+    pb, boss = enter_boss(7, keep_open=True)
+    tell = int(re.search(r"#define HH_TELL\s+(\d+)",
+                         (ROOT / "src/game/hydra_huge.c").read_text()).group(1))
+
+    def blasts(open_head, count=12):
+        lost = 0
+        for _ in range(count):
+            e = None
+            for f in range(10):
+                safe_hold(pb)
+                if f == 0:
+                    pb.memory[boss + 14] = 240      # Act I: no act change
+                for k in range(3):
+                    if k != open_head:
+                        pb.memory[HEAD_HP + k] = 40     # no head withers
+                    h = SCRATCH + k * 4
+                    if k == open_head:
+                        pb.memory[h + 2], pb.memory[h + 3] = 1, tell   # HH_AIM
+                    else:
+                        pb.memory[h + 2], pb.memory[h + 3] = 0, 255    # HH_IDLE
+                if f == 1:
+                    e = plant_splash(pb, boss)
+                hp = pb.memory[boss + 14]
+                pb.tick()
+                lost += max(0, hp - pb.memory[boss + 14])
+            if e is not None and pb.memory[e] == 1:
+                pb.memory[e] = pb.memory[e + 1] = 0
+        return lost
+
+    try:
+        for _ in range(30):
+            safe_hold(pb)
+            pb.tick()
+        shut = blasts(None)
+        pb.memory[HEAD_HP + 1] = 200
+        opened = blasts(1)
+        pool = pb.memory[HEAD_HP + 1]
+    finally:
+        pb.stop(save=False)
+    assert shut == 0, f"splash took {shut} HP off a Hydra with every head shut"
+    assert opened > 0, ("splash on the open Hydra took no HP: the shut run "
+                        "proves nothing if the blast never reaches the core")
+    assert pool == 200 - opened, (
+        f"the open head's pool is {pool} after {opened} splash damage from 200")
+    return opened
+
+
 def scenario_floor_and_lings():
     """Pools pour under a stump and restore exactly; Hydralings rise, two an
     act, red and tagged; vents run in Act III."""
@@ -384,8 +453,11 @@ def scenario_floor_and_lings():
                   for x in range(STUMP_X[0], STUMP_X[0] + STUMP_W)
                   for y in range(STUMP_Y, STUMP_Y + 2)}
         to_act(pb, boss, 1)
-        pool_seen = ling_max = 0
-        # Hold the doom off: this scenario is the floor and the adds.
+        pool_seen = ling_max = spawned = 0
+        prev = set()
+        # Hold the doom off: this scenario is the floor and the adds. (The
+        # omen's amber is left on the floor palette; the tile check below
+        # reads the map, not colours.)
         for f in range(1500):
             safe_hold(pb)
             hero_at_tile(pb, 24, 14)
@@ -395,13 +467,18 @@ def scenario_floor_and_lings():
                 pool_seen += 1
             ls = lings(pb, rope)
             ling_max = max(ling_max, len(ls))
+            spawned += len(set(ls) - prev)      # a slot newly a Hydraling
+            prev = set(ls)
             for e in ls:
                 assert pb.memory[e + 2] == PUZZLE_TAG, \
                     f"a Hydraling is not tagged as summoned ({pb.memory[e + 2]:#x})"
         assert pool_seen, "no blood pool under the stump"
         ls_now = lings(pb, rope)
         risen = pb.memory[addr("_hy_lings_risen")]
-        assert 1 <= risen <= LINGS, f"{risen} Hydralings this act"
+        # Counted from the entity table, not the game's own counter, which
+        # is the one ling_rise gates on.
+        assert 1 <= spawned <= LINGS, f"{spawned} Hydralings rose this act"
+        assert ling_max <= LINGS, f"{ling_max} Hydralings at once"
         for e in ls_now:
             assert pb.memory[e + 13] == 4, "a Hydraling is not red"
         # The pools drain: the floor is back exactly.
@@ -414,7 +491,17 @@ def scenario_floor_and_lings():
                 break
         after = {k: (bg(pb, 0, *k), bg(pb, 1, *k)) for k in before}
         assert after == before, "the floor under the pool is not as it was"
-        return pool_seen, risen
+        # Act III adds the vents along the south wall (BF_WALL).
+        to_act(pb, boss, 2)
+        vent_seen = 0
+        for _ in range(900):
+            safe_hold(pb)
+            hero_at_tile(pb, 10, 10)
+            pb.memory[DOOM] = 0 if pb.memory[DOOM] == 1 else pb.memory[DOOM]
+            pb.tick()
+            vent_seen += bool(live_patches(pb, BF_WALL))
+        assert vent_seen, "no vent in Act III"
+        return pool_seen, spawned, vent_seen
     finally:
         pb.stop(save=False)
 
@@ -427,13 +514,15 @@ def main():
     scenario_strike(easy=True)
     scenario_spared()
     target = scenario_answer()
-    pools, risen = scenario_floor_and_lings()
+    splash = scenario_splash()
+    pools, risen, vents = scenario_floor_and_lings()
     print(f"[hydra-bloodtide] PASS pools wither heads early, never the last "
           f"(core {hp_after}); omen {frames} frames, quiet; islands within "
           f"{worst} px of every feet cell; strike to one heart, island spared, "
           f"Easy keeps a heart; head {target} withered in the omen opens its "
-          f"stump island; blood pools pour and drain exactly ({pools} live "
-          f"frames); {risen} red Hydralings this act")
+          f"stump island; splash turned by shut heads, {splash} HP through an "
+          f"open one (its pool); blood pools pour and drain exactly ({pools} live "
+          f"frames); {risen} red Hydralings this act; Act III vents live {vents} frames")
 
 
 if __name__ == "__main__":

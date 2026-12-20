@@ -50,6 +50,25 @@ BOG_OPEN = _bog_addr()     # #1575: Bogheart's valve (stage 5)
 BOG_STAGE = 4
 
 
+def _hydra_heads(rom=ROM):
+    noi = Path(rom).with_suffix(".noi").read_text()
+    match = re.search(r"DEF _reach_queue 0x([0-9A-Fa-f]+)", noi)
+    src = ROOT / "src/game/hydra_huge.c"
+    if not match or not src.exists() or "_hy_close" not in noi:
+        return None, None
+    tell = re.search(r"#define HH_TELL\s+(\d+)", src.read_text())
+    return int(match.group(1), 16) + 646, int(tell.group(1))
+
+
+# #1584: the Blood Hydra's idle heads are shut; a head is open from its aim
+# through its strike. HYDRA_HEADS is hydra_huge.c's scratch (4 bytes a head:
+# x, y, state, timer); a head held at its tell's first frame aims, open and
+# still, and never lunges.
+HYDRA_HEADS, HYDRA_TELL = _hydra_heads()
+HYDRA_STAGE = 7
+HH_AIM, HH_DEAD = 1, 5
+
+
 def _require():
     if HK_WINDOW is None:
         raise RuntimeError(f"{ROM}: no _hk_window symbol; this ROM has no Harkstone")
@@ -73,6 +92,19 @@ def keep_open(pb, stage=0):
         addr, value = WY_OPEN, 60
     elif stage == BOG_STAGE and BOG_OPEN is not None:
         addr, value = BOG_OPEN, 60
+    elif stage == HYDRA_STAGE and HYDRA_HEADS is not None:
+        tick = pb.tick
+
+        def heads_tick(*args, **kwargs):
+            for k in range(3):
+                h = HYDRA_HEADS + k * 4
+                if pb.memory[h + 2] != HH_DEAD:
+                    pb.memory[h + 2] = HH_AIM
+                    pb.memory[h + 3] = HYDRA_TELL
+            return tick(*args, **kwargs)
+
+        pb.tick = heads_tick
+        return pb
     elif stage != 0:
         return pb
     else:

@@ -217,13 +217,14 @@ def main():
         f"Golden Temple HP balance cap drifted: {pb.memory[temple + 14]}")
     pb.stop(save=False)
     pb, hydra = enter_boss(7, keep_open=True)
-    # Bloodmoon's Hydra is the high-damage, sustained-weave endurance boss.
-    # Its finite 150-HP window is still deliberately lower than the static
-    # late-game caps because its streams remain live for the entire fight,
-    # while keeping the strongest base kit above an eight-second ideal floor.
-    # Normal and Easy keep 45% of it (#202).
-    assert pb.memory[hydra + 14] == 67, (  # 150 x 0.45
-        f"Bloodmoon Hydra endurance window drifted: {pb.memory[hydra + 14]}")
+    # Bloodmoon's Hydra (bar v2, #1584) sets its own HP in the campaign:
+    # HY_HP 255 on Normal, refilled at each act, and 30% on Easy.
+    assert pb.memory[hydra + 14] == 255, (
+        f"Bloodmoon Hydra HP drifted: {pb.memory[hydra + 14]}")
+    pb.stop(save=False)
+    pb, hydra = enter_boss(7, keep_open=True, easy=True)
+    assert pb.memory[hydra + 14] == 76, (  # 255 x 30%
+        f"Bloodmoon Hydra Easy HP drifted: {pb.memory[hydra + 14]}")
     pb.stop(save=False)
     pb, boss = enter_boss(0, keep_open=True)
     # Stages 1-3 on Normal keep 40/32/27% of the authored cap (#579/#661);

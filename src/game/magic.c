@@ -52,6 +52,7 @@ void secondary_fire(u8 dir, u8 moving, u8 damage) BANKED;
 u8 room_input_dir8(u8 keys, u8 facing) BANKED;
 
 #include "game/magic_art.inc"
+#include "game/hydra_huge.h"
 
 u8 magic_hold;
 u8 magic_last_spell;
@@ -302,7 +303,7 @@ static u8 hit_body(u8 j, u8 dmg, u8 elem, u8 kind, u8 ticks) {
     entity_t *ej = &entities[j];
     i16 dx, dy;
     // #1445: Harkstone's armour turns spells as it turns shots.
-    if ((harkstone_shut(j) || wyrm_shut(j) || bog_shut(j))) { sfx_play(SFX_TICK); return 1; }
+    if ((harkstone_shut(j) || wyrm_shut(j) || bog_shut(j) || hydra_shut(j))) { sfx_play(SFX_TICK); return 1; }
     if (!carrier_open()) return 0;
     c = &entities[carrier];
     dx = (i16)(ej->x - hit_cx);

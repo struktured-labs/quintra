@@ -41,7 +41,7 @@ u8 hy_hit_head = 0xFF;
 u8 hy_lings_risen;
 u8 hy_close;
 u8 hy_depth[3];
-static u8 hy_act;             // the act this module last saw
+u8 hy_act;                    // the act this module last saw (tests pin it)
 static u8 hy_doomed;          // a Bloodtide ran this act
 static u8 hy_alive;           // living heads, a bit each (stumps = the rest)
 static u8 hy_last_hp;         // the core's HP last tick (damage credit)
@@ -101,7 +101,9 @@ static void mark_close(void) {
 // ---------------------------------------------------------------- pools
 
 // Core damage dealt through head i spends its pool; a spent head withers
-// unless it is the last (shots on a head are the only way to hurt the core).
+// unless it is the last. A shot credits the head it touched (hy_hit_head);
+// damage with no head (a spell, splash, a Will art: hydra_shut lets those
+// through only while a head is open) spends the first open head's pool.
 static void spend(u8 i, u8 d) {
     u8 p = hy_head_hp[i];
     if (hh_head(i)[HH_HS] == HH_DEAD) return;
@@ -261,9 +263,17 @@ u8 hydra_bar_tick(entity_t *core) BANKED {
         boss_floor_clear_all();
     }
     mark_close();
-    // Credit the core's damage to the head the shot touched.
-    if (core->hp < hy_last_hp && hy_hit_head < 3)
-        spend(hy_hit_head, (u8)(hy_last_hp - core->hp));
+    // Credit the core's damage to the head the shot touched, else to the
+    // first open head.
+    if (core->hp < hy_last_hp) {
+        if (hy_hit_head >= 3) {
+            for (i = 0; i < 3; ++i) {
+                u8 s = hh_head(i)[HH_HS];
+                if (s != HH_IDLE && s != HH_DEAD) { hy_hit_head = i; break; }
+            }
+        }
+        if (hy_hit_head < 3) spend(hy_hit_head, (u8)(hy_last_hp - core->hp));
+    }
     hy_hit_head = 0xFF;
     hy_last_hp = core->hp;
     // A head that withered (its pool, or the act's schedule): its stump.
@@ -288,7 +298,7 @@ u8 hydra_bar_tick(entity_t *core) BANKED {
     if (hy_doom) return 0;              // the recover: no new floor or adds
     if (!(~hy_alive & 7)) return 0;     // no stump yet
     if (hy_pool_t) --hy_pool_t;
-    else { pour(); hy_pool_t = HY_POOL_EVERY; }
+    else { pour(); hy_pool_t = EASY ? HY_POOL_EVERY_EASY : HY_POOL_EVERY; }
     if (hy_act >= 2) {
         if (hy_vent_t) --hy_vent_t;
         else { vent(); hy_vent_t = HY_VENT_EVERY; }

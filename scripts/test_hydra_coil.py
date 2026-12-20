@@ -215,42 +215,64 @@ def main():
 
     # 4. Right after the coil volleys, shots on the middle head still hurt.
     # A head's scales are shut until its tell (#1584), so it is sent into
-    # its aim at the tell's first frame (open; it holds still there).
+    # its aim on the frame its tell starts (open; it holds still there).
     settle(pb)
     hp_h = pb.memory[boss + 14]
     tell = int(re.search(r"#define HH_TELL\s+(\d+)",
                          (ROOT / "src/game/hydra_huge.c").read_text()).group(1))
     pb.memory[SCRATCH + 4 + 2] = 1          # HH_AIM
-    pb.memory[SCRATCH + 4 + 3] = tell
+    pb.memory[SCRATCH + 4 + 3] = tell + 1   # the tell's first frame latches its depth
     sparks_at(pb, 0, 0, frames=60,
               follow=lambda pb: (head(pb, 1)[0] + 4, head(pb, 1)[1] + 4))
     assert pb.memory[boss + 14] < hp_h, (
         f"shots on the middle head did no damage after the coil volleys ({hp_h})")
 
-    # 5. A carrier hit at the core still hurts: Sauran's Thunder, cast up.
+    # 5. A carrier hit at the core (Sauran's Thunder, cast up) has no shot
+    # box, so it asks hydra_shut (#1584): every head shut, it takes nothing;
+    # a head open (the middle one, held at its tell), it hurts.
     settle(pb)
     pb.memory[PL] = 1                 # the tap spell follows class_id (magic.c)
-    hp_t, casts0 = pb.memory[boss + 14], pb.memory[CASTS]
-    for _ in range(3):
-        pin(pb, 100, 100)
-        pb.memory[PL + 4] = 9         # MP
-        pb.memory[TAP_CD] = 0
-        pb.button_press("up")
-        pb.button_press("b")
-        for _ in range(4):
-            pb.memory[IFRAMES] = 255
-            quiet(pb)
-            pb.tick()
-        pb.button_release("b")
-        pb.button_release("up")
-        for _ in range(40):
+
+    def hold_heads(pb, open_head):
+        for k in range(3):
+            h = SCRATCH + k * 4
+            if pb.memory[h + 2] == 5:            # HH_DEAD
+                continue
+            if k == open_head:
+                pb.memory[h + 2], pb.memory[h + 3] = 1, tell   # HH_AIM, still
+            else:
+                pb.memory[h + 2], pb.memory[h + 3] = 0, 255    # HH_IDLE
+
+    def thunder(open_head):
+        hp0, casts0 = pb.memory[boss + 14], pb.memory[CASTS]
+        for _ in range(3):
             pin(pb, 100, 100)
-            pb.memory[IFRAMES] = 255
-            quiet(pb)
-            pb.tick()
-    casts = (pb.memory[CASTS] - casts0) & 0xFF
+            pb.memory[PL + 4] = 9         # MP
+            pb.memory[TAP_CD] = 0
+            pb.button_press("up")
+            pb.button_press("b")
+            for _ in range(4):
+                pb.memory[IFRAMES] = 255
+                hold_heads(pb, open_head)
+                quiet(pb)
+                pb.tick()
+            pb.button_release("b")
+            pb.button_release("up")
+            for _ in range(40):
+                pin(pb, 100, 100)
+                pb.memory[IFRAMES] = 255
+                hold_heads(pb, open_head)
+                quiet(pb)
+                pb.tick()
+        return hp0 - pb.memory[boss + 14], (pb.memory[CASTS] - casts0) & 0xFF
+
+    shut_lost, shut_casts = thunder(None)
+    assert shut_casts >= 2, f"Thunder cast {shut_casts} time(s) at the shut Hydra"
+    assert shut_lost == 0, f"Thunder took {shut_lost} HP with every head shut"
+    hp_t = pb.memory[boss + 14]
+    lost, casts = thunder(1)
     assert casts >= 2, f"Thunder cast {casts} time(s)"
-    assert pb.memory[boss + 14] < hp_t, (
+    assert lost > 0, (
         f"{casts} Thunder casts at the Hydra did no damage ({hp_t})")
 
     hp_end = pb.memory[boss + 14]

@@ -46,7 +46,7 @@ MIN_KILLS = 2
 # #1584: the bar-v2 Hydra has 255 HP behind shut scales (an idle head
 # refuses shots), a fight of minutes. A phase passes when the pilot kills or
 # takes the old fight's whole 67 HP off the core within PLAY_FRAMES.
-MIN_DEALT = 67
+MIN_DEALT = 100
 CELLS = coil_cells()
 FAILS: list[str] = []
 
@@ -105,7 +105,10 @@ def play(state: Path, phase: int) -> tuple[dict | None, int | None, int, int, in
         if the_hydra(obs) is None:
             return None, None, obs["hp"], 0, 0
         hp, coil_hp, killed = obs["hp"], 0, None
-        core_start = core_last = the_hydra(obs)["hp"]
+        # Dealt is the sum of every drop in the core's HP: an act's refill
+        # (#1584: HY_PHASE_HP) would hide the damage from start - last.
+        core_last = the_hydra(obs)["hp"]
+        dealt = 0
         for frame in range(PLAY_FRAMES):
             env._set_action(controller_action(obs, frame))
             touched[0] = False
@@ -115,11 +118,14 @@ def play(state: Path, phase: int) -> tuple[dict | None, int | None, int, int, in
                 coil_hp += hp - obs["hp"]
             hp = obs["hp"]
             if the_hydra(obs) is not None:
-                core_last = the_hydra(obs)["hp"]
+                now = the_hydra(obs)["hp"]
+                dealt += max(0, core_last - now)
+                core_last = now
             if hp == 0 or the_hydra(obs) is None:
                 killed = frame if hp else None
                 break
-        dealt = core_start if killed is not None else core_start - core_last
+        if killed is not None:
+            dealt += core_last              # the killing blow
         return first, killed, hp, coil_hp, dealt
     finally:
         env.close()
