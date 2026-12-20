@@ -11,6 +11,7 @@
 #include "content.h"
 #include "game/boss_phase.h"
 #include "game/mire_roots.h"
+#include "game/bogheart.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/spawn_reach.h"
@@ -24,10 +25,12 @@ static u8 root_variant;
 static u8 cell_count;
 static u8 draw_stamp;
 static i16 anchor_x, anchor_y;
-static u8 cell_tx[24];
-static u8 cell_ty[24];
-static u8 cell_kind[24];
-static u8 cell_step[24];
+// #1499: in boss_overlay (boss_overlay.h), shared with the other Colossi's tables.
+extern u8 mire_cell_tx[24], mire_cell_ty[24], mire_cell_kind[24], mire_cell_step[24];
+#define cell_tx mire_cell_tx
+#define cell_ty mire_cell_ty
+#define cell_kind mire_cell_kind
+#define cell_step mire_cell_step
 
 // Two patterns, four branches, six steps. Variants 2 and 3 rotate these.
 // Steps 1..4 are the continuous inner vein. Steps 5..6 are the outer fork,
@@ -98,6 +101,8 @@ static u8 body_covers(u8 tx, u8 ty) {
     i16 y0 = (i16)(anchor_y - 2);
     i16 px = (i16)tx << 3;
     i16 py = (i16)ty << 3;
+    // #1575: Bogheart's BG body is the whole 10x7 box, not the old OBJ's.
+    if (bog_covers(tx, ty)) return 1;
     return (px < x0 + 24 && px + 8 > x0 && py < y0 + 36 && py + 8 > y0) ? 1 : 0;
 }
 
@@ -132,6 +137,9 @@ static u8 build(entity_t *e, u8 variant, u8 prune) {
             ty = (i16)cy + dy;
             if (tx < 1 || ty < 1 || tx > 30 || ty > 30) break;
             if (!in_arena((u8)tx, (u8)ty)) break;
+            // #1575: Bogheart's core is inside its BG body; a root starts
+            // at the body's edge and never paints over the heart.
+            if (bog_covers((u8)tx, (u8)ty)) continue;
             if (cell_count >= 24) break;
             cell_tx[cell_count] = (u8)tx;
             cell_ty[cell_count] = (u8)ty;
@@ -380,6 +388,14 @@ static entity_t *mire_boss(void) {
 
 void mire_roots_clear(void) BANKED {
     clear_entity(mire_boss());
+}
+
+void mire_roots_forget(void) BANKED {
+    cell_count = 0;
+    mire_root_active = 0;
+    mire_root_windup = 0;
+    mire_root_u = 0;
+    draw_stamp = 0;
 }
 
 void mire_roots_redraw(void) BANKED {

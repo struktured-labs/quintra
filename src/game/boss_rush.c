@@ -16,6 +16,7 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/boss_rush.h"
+#include "generated/stages.h"
 #include "game/class_select.h"
 #include "game/entity.h"
 #include "game/hexa_boss.h"
@@ -285,12 +286,37 @@ static const u8 rush_colossus_hp_pct[10] = {
 #define RUSH_HERO_STAGES 9u
 static const u8 rush_hero_hp_pct[5] = { 100, 100, 90, 82, 80 };
 
-u8 rush_colossus_hp(u8 stage, u8 hp) BANKED {
+static u8 rush_hp(u8 stage, u8 hp) {
     if (stage >= 10u) return hp;
     hp = (u8)((u16)hp * rush_colossus_hp_pct[stage] / 100u);
     if (stage < RUSH_HERO_STAGES && player.class_id < 5u)
         hp = (u8)((u16)hp * rush_hero_hp_pct[player.class_id] / 100u);
     return hp ? hp : 1u;
+}
+
+u8 rush_colossus_hp(u8 stage, u8 hp) BANKED {
+    return rush_hp(stage, hp);
+}
+
+// #1523: the post-win descent (bosses_beaten >= 9) opened every Colossus at
+// its endless cap (150..255 HP); an average-tier hero with a stage-9 kit
+// survived 10-90 s of a 22-27 minute fight. Descent Colossus d (0 = the
+// first) now spawns with its silhouette's measured first-lap HP (content
+// descent_boss_hp) plus 1/DESCENT_HP_RAMP_DIV of it per descent Colossus
+// before it (4%, about +36% a lap), never above the endless cap that
+// procgen.c already applied to hp.
+#define DESCENT_STAGE        9u
+#define DESCENT_HP_RAMP_DIV 25u
+
+u8 colossus_spawn_hp(u8 stage, u8 hp) BANKED {
+    u8 d, base;
+    u16 ramped;
+    if (rush_active) return rush_hp(stage, hp);
+    if (stage < DESCENT_STAGE) return hp;
+    d = (u8)(stage - DESCENT_STAGE);
+    base = stage_boss_descent_hp[(u8)(stage % N_STAGES)];
+    ramped = (u16)base + (u16)((u16)base * d / DESCENT_HP_RAMP_DIV);
+    return ramped < hp ? (u8)ramped : hp;
 }
 
 static void apply_kit(void) {

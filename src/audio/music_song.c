@@ -20,6 +20,8 @@ void music_song_begin(u8 id) BANKED {
     // on its nearest frame instead of the frame after.
     music_song_acc = music_song_row_q12 - 0x0800;
     music_song_gain = SONG_GAIN_FULL;
+    music_song_style = 0;
+    music_song_expr_reset();
     music_layers = LAYER_SONG | LAYER_FRANTIC_OK;
     music_track_id = id;
     music_section_fx = 0;
@@ -38,14 +40,21 @@ void music_song_frame(void) BANKED {
     u16 step = music_song_row_q12;
     u16 bar;
     u8 four[4];
+    music_song_expr_frame();
     if (music_layers & MUSIC_LAYER_FRANTIC) step -= step >> 3;
     music_song_acc += 0x1000;
     if (music_song_acc < step) return;
     music_song_acc -= step;
     bar = music_song_row >> music_song_bar_shift;
-    if (music_song_gains && (bar << music_song_bar_shift) == music_song_row) {
-        music_song_read4(music_song_gains + (bar & ~3u), four);
-        music_song_gain = four[bar & 3];
+    if ((bar << music_song_bar_shift) == music_song_row) {
+        if (music_song_gains) {
+            music_song_read4(music_song_gains + (bar & ~3u), four);
+            music_song_gain = four[bar & 3];
+        }
+        if (music_song_styles) {
+            music_song_read4(music_song_styles + (bar & ~3u), four);
+            music_song_style = four[bar & 3];
+        }
     }
     music_song_read4(music_song_ptr, music_song_cur);
     // Telemetry for the row being played: its row in the bar, and the bar.
@@ -85,11 +94,12 @@ u8 music_song_select(u8 track_id) BANKED {
         music_song_voice[SONG_WAVE_LEVEL] = song->wave_level;
         music_song_gains = song->bar_gain;
         music_song_bar_shift = song->bar_shift;
+        music_song_styles = song->bar_style;
         music_load_wave(song->wave_shape);
         // #1557: keep the wave as loaded; the player scales it per bar.
         NR30_REG = 0x00;
         for (k = 0; k < 16; ++k)
-            song_wave_base[k] = *((volatile u8 *)(0xFF30 + k));
+            song_wave_now[k] = song_wave_base[k] = *((volatile u8 *)(0xFF30 + k));
         NR30_REG = 0x80;
         song_wave_gain = SONG_GAIN_FULL;
         music_song_begin(track_id);

@@ -17,13 +17,16 @@
 #include "game/entity.h"
 #include "game/enemy_ai.h"
 #include "generated/enemies.h"
+#include "game/boss_wreck.h"
 #include "game/golem_huge.h"
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
+#include "game/bogheart.h"
 #include "game/hydra_huge.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
+#include "game/duskharrow.h"
 #include "render/palette.h"
 #include "render/tiles.h"
 #include "generated/stages.h"
@@ -88,8 +91,9 @@ void golem_huge_spawn(entity_t *core) BANKED {
 void golem_huge_stamp(void) BANKED {
     u8 x, y, i, t = gh_torso_count;
     const u8 *src = gh_torso_tiles;
-    // Still standing after the kill, until the hero leaves: a redraw in the
-    // same arena (the Pack closing) keeps the body as scenery.
+    // After the kill the body stays as scenery until the hero leaves, drawn
+    // as its wreck (#1443): a redraw in the same arena (the Pack closing)
+    // stamps the wreck, never the live body.
     // Outside a boss room these bytes may be the room traps' (spawn_reach.h):
     // lower only a raised flag, so a trap slot's state is never zeroed.
     if (!procgen_current_room_is_boss) {
@@ -98,6 +102,8 @@ void golem_huge_stamp(void) BANKED {
     }
     // #1467: Briar Crown's wreck is redrawn the same way.
     briar_wreck_stamp();
+    // #1582: Duskharrow's wreck, or its fight's dark, lanterns and pools.
+    dusk_stamp();
     // golem_huge_find tags its answer (skin | 0x80): Harkstone is skin 0.
     i = golem_huge_find();
     if (i) {
@@ -109,9 +115,18 @@ void golem_huge_stamp(void) BANKED {
         gh_statue = 0;
         return;
     }
+    if (!i && (gh_statue_skin == GOLEM_SKIN || gh_statue_skin == HYDRA_SKIN)) {
+        // The same arena after the kill: the box is the one the live stamp
+        // recorded; the room draw has just laid the floor under it. Other
+        // skins that borrow the statue flag draw their own aftermath.
+        // boss_wreck_stamp clears the step: a redraw ends a collapse.
+        boss_wreck_stamp(0);
+        return;
+    }
     if (gh_statue_skin == HYDRA_SKIN) { hydra_huge_stamp(); return; }
     if (gh_statue_skin == HARK_SKIN) { harkstone_stamp(); return; }
     if (gh_statue_skin == WYRM_SKIN) { wyrm_stamp(); return; }
+    if (gh_statue_skin == BOG_SKIN) { bog_stamp(); return; }
     gh_box_x = GH_X0;
     gh_box_y = GH_Y0;
     gh_box_w = GH_W;

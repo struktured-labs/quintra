@@ -22,6 +22,7 @@ scripts/test_basilisk_pillar.py
 scripts/test_bank1_obj_owners.py
 scripts/test_basilisk_laser.py
 scripts/test_bellwarden.py
+scripts/test_warden_stays_beaten.py
 scripts/test_block_lower_edge.py
 scripts/test_bog_toad.py
 scripts/test_bomb_mp.py
@@ -35,6 +36,9 @@ scripts/test_boss_defeat_art.py
 scripts/test_boss_dense_performance.py
 scripts/test_boss_guard.py
 scripts/test_boss_identity.py
+scripts/test_descent_colossus_hp.py
+scripts/test_descent_colossus_hit.py
+scripts/test_descent_colossus_dealt.py
 scripts/test_boss_late_motion.py
 scripts/test_boss_motion_voices.py
 scripts/test_boss_movement.py
@@ -43,13 +47,17 @@ scripts/test_boss_projectile_art.py
 scripts/test_boss_projectiles.py
 scripts/test_boss_rewards.py
 scripts/test_briar_reach.py
+scripts/test_briar_rose_reach.py
 scripts/test_caster_fx_art.py
 scripts/test_foyer_warp_traps.py
+scripts/test_harkstone_armour.py
+scripts/test_harkstone_oracle.py
 scripts/test_heart_sources.py
 scripts/test_boss_rush.py
 scripts/test_hue_mimic.py
 scripts/test_pilot_hue_mimic.py
 scripts/test_retro_chip_music.py
+scripts/test_soak_block_feedback.py
 scripts/test_song_gain_mutations.py
 scripts/test_rush_gift_screen.py
 scripts/test_lcd_on_transitions.py
@@ -74,6 +82,7 @@ scripts/test_colossal_cinder.py
 scripts/test_colossal_crystal.py
 scripts/test_huge_golem.py
 scripts/test_huge_hydra.py
+scripts/test_boss_wrecks.py
 scripts/test_hydra_coil.py
 scripts/test_hydra_flanks.py
 scripts/test_hydra_reach.py
@@ -85,6 +94,8 @@ scripts/test_colossal_mire.py
 scripts/test_colossal_reaper.py
 scripts/test_colossal_serpent.py
 scripts/test_frost_wyrm.py
+scripts/test_bogheart.py
+scripts/test_duskharrow.py
 scripts/test_colossal_void.py
 scripts/test_colossus_card_barks.py
 scripts/test_bark_door.py
@@ -122,7 +133,6 @@ scripts/test_fuse_hurler.py
 scripts/test_hex_walker.py
 scripts/test_kill_oam_holes.py
 scripts/test_orb_ring_dedup.py
-scripts/test_large_boss_focus.py
 scripts/test_damage_hud.py
 scripts/test_diagonal_dash.py
 scripts/test_dialogue.py
@@ -180,12 +190,11 @@ scripts/test_hud_hearts_agree.py
 scripts/test_hud_obj_band.py
 scripts/test_inventory_action_tip.py
 scripts/test_kiln_floor.py
-scripts/test_large_boss_collision.py
-scripts/test_large_boss_south_wall.py
 scripts/test_hornet_cap.py
 scripts/test_lattice_guards.py
 scripts/test_law_lock.py
 scripts/test_law_scratch_lease.py
+scripts/test_trap_floor_lease.py
 scripts/test_leech_detach.py
 scripts/test_chaser_hurtbox.py
 scripts/test_lethal_floor.py
@@ -195,13 +204,13 @@ scripts/test_melee_visual.py
 scripts/test_meta_saturation.py
 scripts/test_miniboss_spawn_reach.py
 scripts/test_spawn_reachable_scan.py
-scripts/test_mire_ring.py
 scripts/test_mission_graph.py
 scripts/test_music.py
 scripts/test_music_drums.py
 scripts/test_boss_frantic_music.py
 scripts/test_no_basilisk_in_sun_lattice.py
 scripts/test_no_roulette_in_merchant_rooms.py
+scripts/test_note_crawler_spawn_pose.py
 scripts/test_note_palette_handoff.py
 scripts/test_oam_guard_bank2_reads.py
 scripts/test_oam_line_cap_all.py
@@ -229,7 +238,9 @@ scripts/test_powerup_roulette.py
 scripts/test_powerup_shrine.py
 scripts/test_prism_toggle.py
 scripts/test_puzzle_overlay.py
+scripts/test_boss_overlay.py
 scripts/test_pilot_puzzles.py
+scripts/test_pilot_kit_wards.py
 scripts/test_pilot_puzzle_rooms.py
 scripts/test_procgen_parity.py
 scripts/test_puzzle_spawner.py
@@ -266,6 +277,7 @@ scripts/test_riftwild_hook_gaps.py
 scripts/test_kite_room.py
 scripts/test_rime_room.py
 scripts/test_ferry_room.py
+scripts/test_pocket_south_strip.py
 scripts/test_puzzle_tool_cues.py
 scripts/test_glitch_tiles.py
 scripts/test_lattice_glitch.py
@@ -364,6 +376,7 @@ scripts/test_wolfkin_stab_collider.py
 scripts/test_world_interactions.py
 scripts/test_zag_dart.py
 scripts/test_colossus_relief.py
+scripts/test_rush_harkstone.py
 scripts/test_tail_fan.py
 scripts/test_hexa_pilot_aim.py
 scripts/test_picsean_mending.py
@@ -376,22 +389,28 @@ scripts/test_pilot_pit_crosser.py
 scripts/test_pilot_spike_edge.py
 scripts/test_pilot_prism_door_lip.py
 scripts/test_pilot_guard_walk.py
+scripts/test_pilot_prism_fold_threat.py
 scripts/test_fold_laser_knockback.py
 scripts/test_toxic_veil.py
 scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
+scripts/test_pilot_fold_body.py
 scripts/test_pilot_detour_contact.py
+scripts/test_pilot_still_body.py
 scripts/test_pilot_reset.py
 scripts/test_pilot_dither_1186.py
 scripts/test_pilot_fading_floor.py
 scripts/test_pilot_room201.py
 scripts/test_pilot_stale_fold_band.py
 scripts/test_pilot_void_collapse.py
+scripts/test_pilot_doom.py
+scripts/test_pilot_wyrm_icicles.py
 scripts/test_qa_sweep_pos_stall.py
 scripts/test_longreach_trail.py
 scripts/test_qa_sweep_lcd_blank.py
 scripts/test_qa_sweep_tone.py
 scripts/test_qa_sweep_in_wall_pit.py
+scripts/test_qa_sweep_in_wall_overlay.py
 scripts/test_qa_sweep_enemy_hover_hole.py
 scripts/test_court_frame_time.py
 scripts/test_riftwild_frame_time.py
@@ -413,6 +432,7 @@ scripts/test_actor_window.py
 scripts/test_oam_cap_will_over_body.py
 # `make verify` contracts that had no CI step (#1442). The balance-bot unit
 # tests need lupa, which scripts/run_pyboy_suite.sh now provides.
+scripts/test_bot_doom_shelter.py
 scripts/test_bot_glitch_avoid.py
 scripts/test_bot_harkstone_windows.py
 scripts/test_bot_lane_clear.py
@@ -428,3 +448,4 @@ scripts/test_qa_sweep_no_progress.py
 scripts/test_qa_sweep_seeds.py
 scripts/test_verify_in_ci.py
 scripts/test_music_song_mode.py
+scripts/test_pilot_village_exit.py

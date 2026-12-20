@@ -1474,8 +1474,8 @@ void procgen_generate_room_body(void) BANKED {
                         entities[idx].hp = (u8)((u16)entities[idx].hp
                             * pct / 100);
                     }
-                    if (rush_active)   // #757: Boss Rush HP share
-                        entities[idx].hp = rush_colossus_hp(stage, entities[idx].hp);
+                    // #757 Boss Rush share; #1523 post-win descent ramp.
+                    entities[idx].hp = colossus_spawn_hp(stage, entities[idx].hp);
                     entities[idx].damage = (u8)(entities[idx].damage
                         + stage_boss_dmg[pow]);
                     // After HP: Harkstone (#1445) and the Frost Wyrm
@@ -1483,6 +1483,16 @@ void procgen_generate_room_body(void) BANKED {
                     colossus_body_spawn(&entities[idx]);
                 }
             }
+        } else if (is_miniboss && !run_state.world_mode
+                   && ((puzzle_local == run_state.mission_warden_cell
+                        && (run_state.dungeon_puzzles & RUN_WARDEN_BOON_BIT))
+                    || (puzzle_local == run_state.mission_deep_warden_cell
+                        && (run_state.dungeon_phase & RUN_DEEP_WARDEN_BIT)))) {
+            // #1516: a beaten Warden stays beaten for the run. Its cell is
+            // kept out of the respawn cooldown, so without this every
+            // re-entry rebuilt the Warden, its escorts and its rewards. Same
+            // bits procgen_ensure_required_warden honours; a first visit
+            // never has them, so procgen parity is unchanged.
         } else if (is_miniboss) {
             u8 stage = run_state.bosses_beaten;
             // MINI-BOSS: early dungeons use a beefed 16x16 Sentinel and two

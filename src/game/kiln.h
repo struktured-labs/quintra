@@ -25,6 +25,7 @@
 #define KM_LURCH     3           /* leans (tell), then steps one tile */
 #define KM_CHARGE    4           /* Act IV: tell, then a straight run */
 #define KM_CRACKED   5           /* a charge hit the wall: split open */
+#define KM_DOOM      6           /* Kiln Eruption's omen (kiln_bar.c, #1580) */
 
 /* Chimney states (kiln_chim[k]) */
 #define KC_COLD   0

@@ -143,6 +143,9 @@ void stage_event_prepare_room(void) BANKED {
     prepare_events();
     trap_prepare_room();
     trap_floor_prepare();   // magma swells, then the Rift Sink
+    // The floor map's reach_queue lease ends here (#1499): no write after
+    // this may touch it, whichever placer returned early.
+    trap_floor_bits_live = 0;
 }
 
 void stage_event_on_crystal_break(u8 tx, u8 ty) BANKED {

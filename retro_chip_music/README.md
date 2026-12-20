@@ -10,7 +10,12 @@ emitter for its own driver; Quintra's is `scripts/song_emit_quintra.py`.
 |---|---|
 | `grid.py` | the take's grid: BPM, first downbeat, rows (32nds by default) |
 | `transcribe.py` | stem MIDI (Basic Pitch or Suno's stem export) as timed events |
-| `voices.py` | lead = onset skyline of the `other` stem; counter = an inner voice below it, preferring a pitch class the lead and bass are not sounding, then voice-leading; bass = every bass onset |
+| `voices.py` | lead = the sounding top voice of the `other` stem: a note keeps the lead to its own end, and a lower onset while it rings goes to the counter; split repeats with no re-attack in the stem are held, one-row blips off the contour are absorbed, ghost notes 12 dB under the loudest pitch drop, short rests are held (#1565). Counter = an inner voice below the lead, preferring a pitch class the lead and bass are not sounding, then voice-leading, holding a repeated chord tone. Bass = every attacked bass onset, split repeats held |
+| `melody.py` | Melody v3 (Briar, grokbot): every line on the take's 16th grid, a pedal finder, a DP lead tracker that keeps the lead off the tapped pedal, CH1 plays the tapped figure, the bass keeps every onset with staccato 8th pulses (#1588) |
+| `melody_convert.py` | Melody v3 for any take: the 16th grid fitted near the drum grid, each stem's latency, the take's drift bar by bar, and placement (a note stays on its 16th within half a row of the take, else the nearest 32nd row) (#1588) |
+| `arrange.py` | the expressive pass: articulation flags and per-bar style bytes the driver reads (bit 7 staccato, duty, sustain pace, delayed vibrato) |
+| `salience.py` | the stems' pitch energy (constant-Q, a bin a semitone): re-attack, still ringing, weak (#1565) |
+| `tightness.py` | the #1565 numbers: stolen lead, short notes and blips, split repeats, ringing rests, continuity, melody agreement (`scripts/song_tightness.py`) |
 | `drums.py` | drum-stem onsets, classified into kit classes |
 | `ir.py` | the console-neutral song: notes, hits, per-bar loudness |
 | `convert.py` | one take to an IR plus the reference the gate scores against |
@@ -28,8 +33,12 @@ whose channel stays silent counts as missed; one the driver sounds a frame
 later (a bar start's gain read can push its APU write past the frame edge)
 is timed when it sounds.
 
-- **Lead:** a take onset counts when the console starts the same pitch
-  within one row. An octave counts only where the profile had to fold.
+- **Lead:** scored against the take's top voice (voices.lead_reference:
+  the same rules the converter plays, on the take's own onset times; #1565).
+  A take onset counts when the console starts the same pitch within one row,
+  or 50 ms above 150 BPM, where a 32nd row is shorter than the grid's rounding
+  plus a frame (#1565, grokbot). An octave counts only where the profile had
+  to fold. The #1528 onset-skyline score is reported beside it, not gated.
   Rules: aggregate ≥ 0.90; every bar ≥ 0.75; no two consecutive bars
   < 0.90; the loudest 8 bars ≥ 0.90. Take onsets within 50 ms are one
   attack (a console row, a 32nd, cannot voice a roll).

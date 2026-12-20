@@ -44,6 +44,7 @@ void new_monsters_foyer_warp(void) BANKED;
 #include "game/oath_arts.h"
 #include "game/pickup.h"
 #include "game/player.h"
+#include "game/fight_relief.h"
 #include "game/procgen.h"
 #include "game/boss_arena.h"
 #include "game/projectile.h"
@@ -59,6 +60,7 @@ void stage_event_resolve_fall(void) BANKED;
 #include "game/bomb_wall.h"
 #include "game/vignette.h"
 #include "game/room.h"
+#include "game/boss_wreck.h"
 #include "game/room_sweep.h"
 #include "game/exit_confirm.h"
 #include "game/law_lock.h"
@@ -553,6 +555,7 @@ static void room_load_environment_palettes(void) {
         palette_bg_load(BGPAL_DOOR, sp[3]);
         palette_bg_load(BGPAL_CRACK, stage_pal_crack);
         puzzle_apply_note_palettes(0);
+        boss_wreck_reload_palette(0);   // a dead boss's wreck owns 2 (#1443)
     }
 }
 
@@ -585,6 +588,15 @@ static void room_apply_pause_palettes(u8 dim) {
         palette_bg_load(BGPAL_DOOR,    sp[3]);
     }
     puzzle_apply_note_palettes(dim);
+    boss_wreck_reload_palette(dim);   // a dead boss's wreck owns 2 (#1443)
+}
+
+void room_reload_crystal_palette(void) BANKED {
+    u16 row[4];
+    if (room_is_outdoor()) return;
+    stage_pal_get_row(room_stage(), 2, row);
+    palette_bg_load(BGPAL_CRYSTAL, row);
+    boss_wreck_reload_palette(0);
 }
 
 void room_status_blind_visual(u8 blind) BANKED {
@@ -935,7 +947,7 @@ static void room_slide_north(void) {
 static void place_player_sprite(void) {
     // 16x16 player metasprite — 4 OAM slots, anchored at (x+8, y+16) per GBDK
     if (!room_major_reward_pending && arrival_sprite_grace == 0
-        && player.iframes > 0
+        && player.iframes > fight_soak_quiet   // #1645: not a block's
         && (player.iframes & 0x04)) {
         move_sprite(0, 0, 0);
         move_sprite(1, 0, 0);
@@ -2112,6 +2124,10 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 && !RUN_ROOM_IS_TOWN(run_state.room_counter)
                 && !run_state_is_boss_room() && !run_state_is_shop()
                 && !run_state_is_sanctuary()
+                // #1516: a secret vault keeps its parent's cell and has no
+                // hostiles, so it would mark a live Warden beaten, and a
+                // beaten Warden's cell now stays empty.
+                && !run_state.secret_pending
                 && run_state.mission_ready == MISSION_GRAPH_READY) {
                 u8 wlocal = run_state_dungeon_local();
                 if (wlocal == run_state.mission_deep_warden_cell)

@@ -49,8 +49,8 @@
 #define GH_HURT_LANDED  6
 
 // A huge boss's BG body (the Golem's statue, the Hydra's coil) is a wall
-// to the hero while its boss lives. After the kill it is scenery, so the
-// reward at the core is in reach. gh_statue is raised by the arena draw that
+// to the hero while its boss lives. After the kill it is scenery, drawn as
+// its wreck (#1443, boss_wreck.c), so the reward at the core is in reach. gh_statue is raised by the arena draw that
 // found the boss, kept by a redraw of that same arena, and lowered by any
 // other room draw; the magic value guards against another borrower's
 // leftovers. The stamp records the skin and the body's box (in tiles).
@@ -66,7 +66,7 @@
 // #1445: the huge bosses with a BG body: Golem, Hydra, Harkstone (skin 0,
 // harkstone.h) and the Frost Wyrm (skin 3, frost_wyrm.h, #1505). Only ever
 // tested on the large boss's own skin.
-#define HUGE_BG_SKIN(s) ((s) == 6 || (s) == 7 || (s) == 0 || (s) == 3)
+#define HUGE_BG_SKIN(s) ((s) == 6 || (s) == 7 || (s) == 0 || (s) == 3 || (s) == 4)
 // gh_statue is tested first: it is one byte compare on the hero's step path,
 // which test_arena_frame_time pins in every other arena.
 #define GOLEM_STATUE_STANDS() (gh_statue == GH_STATUE_UP \

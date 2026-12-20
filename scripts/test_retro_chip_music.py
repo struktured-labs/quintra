@@ -2,8 +2,11 @@
 """Unit contracts for retro_chip_music's core (#1528), no ROM and no audio.
 
   grid     rows sit on the take's own tempo and first downbeat;
-  voices   the lead is the onset skyline, the counter stays under it, the
-           bass keeps every onset; 50 ms groups one attack;
+  voices   the lead is the sounding top voice (a lower onset under a held
+           note is not lead), split repeats are held, blips and weak notes
+           go, short rests are held, the counter holds a repeated chord
+           tone and stays under the lead, the bass keeps every attacked
+           onset; 50 ms groups one attack (#1565);
   gbc      lanes encode note/hold/rest, fold only out-of-range notes,
            one drum a row by priority, soft hits, the #1503 kit order;
   score    lead and drum matching are one-to-one inside their windows;
@@ -76,11 +79,146 @@ def voice_checks() -> None:
     check([n.midi for n in bass] == [40, 43], "the bass keeps an eighth-note figure")
     roll = [Event(1.0, 1.2, 37, 90), Event(1.034, 1.2, 68, 90), Event(1.2, 1.3, 70, 90)]
     merged: list[int] = []
-    ref = voices.lead_reference(roll, merged)
+    ref = voices.skyline_reference(roll, merged)
     check([m for _, m in ref] == [68, 70] and merged == [1],
           f"a 34 ms roll is one attack, its top note ({ref}, merged {merged})")
-    faint = voices.lead_reference([Event(0.0, 0.1, 80, 10)])
+    faint = voices.skyline_reference([Event(0.0, 0.1, 80, 10)])
     check(faint == [], "ghost notes below the velocity floor are not lead")
+
+
+def _energy(segs, dur=2.0):
+    """A synthetic stem: (midi, a, b, dB) segments on a -80 dB floor, 10 ms hops."""
+    import numpy as np
+    from retro_chip_music.salience import MIDI_LO, N_BINS, PitchEnergy
+    db = np.full((N_BINS, int(dur / 0.01)), -80.0)
+    for m, a, b, lvl in segs:
+        db[m - MIDI_LO, int(round(a / 0.01)):int(round(b / 0.01))] = lvl
+    return PitchEnergy(db=db, hop_sec=0.01)
+
+
+def tight_checks() -> None:
+    print("tight voices (#1565)")
+    g = Grid(bpm=150.0, t0=0.0, rows_per_beat=8)           # 50 ms rows
+    held = [Event(0.0, 0.4, 76, 90), Event(0.1, 0.2, 60, 80)]
+    lead, counter = voices.lead_and_counter(held, g)
+    check([(n.midi, n.length) for n in lead] == [(76, 8)] and [n.midi for n in counter] == [60],
+          f"a lower onset under a ringing lead note goes to the counter ({lead}, {counter})")
+    check(voices.lead_reference(held, g) == [(0.0, 76)], "the gate's lead reference is that top voice")
+    check([m for _, m in voices.skyline_reference(held)] == [76, 60],
+          "control: the #1528 skyline hands the lead to the lower onset")
+    up = [Event(0.0, 0.4, 72, 90), Event(0.1, 0.3, 76, 90)]
+    check([n.midi for n in voices.lead_and_counter(up, g)[0]] == [72, 76],
+          "an onset above the held note takes the lead")
+    pad = [Event(0.0, 0.1, 76, 90), Event(0.0, 0.6, 60, 70), Event(0.2, 0.4, 45, 80)]
+    check([n.midi for n in voices.lead_and_counter(pad, g)[0]] == [76],
+          "a note below E3 under a sounding higher note is a chord tone, not lead")
+    check([n.midi for n in voices.lead_and_counter([pad[0], pad[2]], g)[0]] == [76, 45],
+          "control: alone, a low note can be the lead")
+
+    split = [Event(0.0, 0.2, 72, 90), Event(0.2, 0.4, 72, 90)]
+    flat = _energy([(72, 0.0, 0.4, -10.0)])
+    hit = _energy([(72, 0.0, 0.16, -10.0), (72, 0.16, 0.2, -30.0), (72, 0.2, 0.4, -10.0)])
+    check([(n.midi, n.length) for n in voices.lead_and_counter(split, g, pe=flat)[0]] == [(72, 8)],
+          "a repeat with no re-attack in the stem is one held note")
+    check(len(voices.lead_and_counter(split, g, pe=hit)[0]) == 2,
+          "control: a repeat the stem re-attacks stays two notes")
+    check(voices.lead_reference(split, g, flat) == [(0.0, 72)],
+          "the reference holds the split note too (a held console note matches)")
+    bsplit = [Event(0.0, 0.2, 40, 90), Event(0.2, 0.4, 40, 90)]
+    check(len(voices.bass_line(bsplit, g, _energy([(40, 0.0, 0.4, -10.0)]))) == 1
+          and len(voices.bass_line(bsplit, g)) == 2,
+          "the bass holds a split repeat (without stem evidence it keeps both)")
+
+    weak = [Event(0.0, 0.4, 72, 90), Event(0.1, 0.3, 60, 80)]
+    _, c = voices.lead_and_counter(weak, g, pe=_energy([(72, 0.0, 0.4, -10.0), (60, 0.1, 0.3, -30.0)]))
+    check(c == [], "a note 20 dB under the strongest pitch is a ghost, not a voice")
+    _, c = voices.lead_and_counter(weak, g, pe=_energy([(72, 0.0, 0.4, -10.0), (60, 0.1, 0.3, -15.0)]))
+    check([n.midi for n in c] == [60], "control: a note 5 dB under it is a voice")
+
+    # 75 ms rows: a 1-row note is longer than the 50 ms chord window here.
+    g = Grid(bpm=100.0, t0=0.0, rows_per_beat=8)
+    R = g.row_sec
+    blip = [Event(0, 2 * R, 72, 90), Event(2 * R, 3 * R, 79, 90), Event(3 * R, 6 * R, 74, 90)]
+    e3 = _energy([(72, 0, 2 * R, -10.0), (79, 2 * R, 3 * R, -10.0), (74, 3 * R, 6 * R, -10.0)])
+    lead, _ = voices.lead_and_counter(blip, g, pe=e3)
+    check([(n.midi, n.length) for n in lead] == [(72, 3), (74, 3)],
+          f"a one-row note off the contour is absorbed by the note before it ({lead})")
+    check([m for _, m in voices.lead_reference(blip, g, e3)] == [72, 74], "and leaves the reference")
+    near = [Event(0, 2 * R, 72, 90), Event(2 * R, 3 * R, 73, 90), Event(3 * R, 6 * R, 74, 90)]
+    e4 = _energy([(72, 0, 2 * R, -10.0), (73, 2 * R, 3 * R, -10.0), (74, 3 * R, 6 * R, -10.0)])
+    check([n.midi for n in voices.lead_and_counter(near, g, pe=e4)[0]] == [72, 73, 74],
+          "control: a one-row passing note on the contour stays")
+
+    gap1 = [Event(0, 2 * R, 72, 90), Event(3 * R, 6 * R, 74, 90)]
+    e5 = _energy([(72, 0, 2 * R, -10.0), (74, 3 * R, 6 * R, -10.0)])
+    check(voices.lead_and_counter(gap1, g, pe=e5)[0][0].length == 3, "a one-row rest is held")
+    gap2 = [Event(0, 2 * R, 72, 90), Event(4 * R, 6 * R, 74, 90)]
+    ring = _energy([(72, 0, 4 * R, -10.0), (74, 4 * R, 6 * R, -10.0)])
+    dead = _energy([(72, 0, 2 * R, -10.0), (74, 4 * R, 6 * R, -10.0)])
+    check(voices.lead_and_counter(gap2, g, pe=ring)[0][0].length == 4,
+          "a two-row rest while the note still rings is held")
+    check(voices.lead_and_counter(gap2, g, pe=dead)[0][0].length == 2,
+          "control: a two-row rest after the note dies stays a rest")
+    gap3 = [Event(0, 2 * R, 72, 90), Event(5 * R, 7 * R, 74, 90)]
+    check(voices.lead_and_counter(gap3, g, pe=_energy([(72, 0, 5 * R, -10.0), (74, 5 * R, 7 * R, -10.0)]))[0][0].length == 2,
+          "a three-row rest stays a rest even while the note rings")
+    back = [Event(0, 2 * R, 72, 90), Event(2 * R, 3 * R, 79, 90), Event(3 * R, 6 * R, 72, 90)]
+    eb = _energy([(72, 0, 6 * R, -10.0), (79, 2 * R, 3 * R, -10.0)])   # 72 rings under the blip
+    check([(n.midi, n.length) for n in voices.lead_and_counter(back, g, pe=eb)[0]] == [(72, 6)],
+          "a blip inside a held note leaves one note, not a split repeat")
+
+    g = Grid(bpm=150.0, t0=0.0, rows_per_beat=8)
+    # Review of #1573: a re-attack is read at the note's onset, not its row.
+    # At 80 BPM a row is 94 ms; an onset 0.49 row early sits 46 ms before its
+    # row, past the 40 ms rise window, so the row time would miss the attack.
+    g80 = Grid(bpm=80.0, t0=0.0, rows_per_beat=8)
+    R80 = g80.row_sec
+    rep = [Event(0.0, 1.4 * R80, 40, 90), Event(1.51 * R80, 4 * R80, 40, 90)]
+    dip = _energy([(40, 0.0, 0.10, -10.0), (40, 0.10, 1.51 * R80, -30.0), (40, 1.51 * R80, 4 * R80, -10.0)])
+    check(len(voices.bass_line(rep, g80, dip)) == 2,
+          "a repeat re-attacked 46 ms before its row is two notes (read at the onset)")
+    check(len(voices.bass_line(rep, g80, _energy([(40, 0.0, 4 * R80, -10.0)]))) == 1,
+          "control: the same repeat with no re-attack is held")
+    check(len(voices.bass_reference(rep, g80, _energy([(40, 0.0, 4 * R80, -10.0)]))) == 1,
+          "the bass reference holds the split repeat too")
+    # Review: only transcribed notes can make a note a ghost.
+    alone = [Event(0.0, 0.4, 60, 90)]
+    lead = voices.lead_and_counter(alone, g, pe=_energy([(60, 0.0, 0.4, -20.0), (72, 0.0, 0.4, -5.0)]))[0]
+    check([n.midi for n in lead] == [60], "an untranscribed louder bin (overtone, pad) does not silence the only note")
+    both = [Event(0.0, 0.4, 72, 90), Event(0.0, 0.4, 60, 80)]
+    _, c = voices.lead_and_counter(both, g, pe=_energy([(60, 0.0, 0.4, -20.0), (72, 0.0, 0.4, -5.0)]))
+    check(c == [], "control: a transcribed note 15 dB louder still makes it a ghost")
+    # Review: of two lead onsets on one row the earlier goes to the counter.
+    g60 = Grid(bpm=60.0, t0=0.0, rows_per_beat=8)          # 125 ms rows
+    same = [Event(0.0, 0.5, 72, 90), Event(0.06, 0.5, 76, 90)]
+    lead, c = voices.lead_and_counter(same, g60)
+    check([n.midi for n in lead] == [76] and [n.midi for n in c] == [72],
+          f"two lead onsets on one row: the later leads, the earlier joins the counter ({lead}, {c})")
+
+    chord = [Event(0.0, 0.1, 76, 90), Event(0.0, 0.1, 64, 80), Event(0.1, 0.2, 77, 90),
+             Event(0.1, 0.2, 64, 80), Event(0.2, 0.3, 79, 90), Event(0.2, 0.3, 64, 80)]
+    _, c = voices.lead_and_counter(chord, g)
+    check([(n.midi, n.length) for n in c] == [(64, 6)],
+          f"the counter holds a repeated chord tone instead of re-attacking it ({c})")
+
+
+def lead_window_checks() -> None:
+    print("lead window (#1565)")
+    for bpm in (100.0, 129.25, 150.0):
+        g = Grid(bpm=bpm, t0=0.0, rows_per_beat=8)
+        check(score.lead_tol(g) == g.row_sec, f"at {bpm} BPM the window is one row, unchanged ({score.lead_tol(g):.4f})")
+    hexa = Grid(bpm=187.464, t0=0.0, rows_per_beat=8)
+    check(abs(score.lead_tol(hexa) - 0.050) < 1e-12, f"at 187 BPM it is 50 ms, not a {hexa.row_sec * 1000:.1f} ms row")
+    off = 1.01 * hexa.row_sec                               # Hexa bar 32's B5
+    check(score.match_lead([(1.0, 83)], [(1.0 - off, 83)], score.lead_tol(hexa)) == [True],
+          "Hexa: an onset 1.01 rows (40.5 ms) early is the same note")
+    check(score.match_lead([(1.0, 83)], [(1.0 - off, 83)], hexa.row_sec) == [False],
+          "control: the old one-row window missed it")
+    g150 = Grid(bpm=150.0, t0=0.0, rows_per_beat=8)
+    check(score.match_lead([(1.0, 72)], [(1.0 - 0.051, 72)], score.lead_tol(g150)) == [False],
+          "at 150 BPM an onset 51 ms off still misses")
+    check(score.match_lead([(1.0, 83)], [(1.0 - 0.051, 83)], score.lead_tol(hexa)) == [False],
+          "and at 187 BPM so does one 51 ms off")
 
 
 def gbc_checks() -> None:
@@ -317,9 +455,80 @@ def section_checks() -> None:
     check(msg.endswith("{8: -1.000}"), f"the failure prints the cosine floored to 3 places ({msg})")
 
 
+def melody_v3_checks() -> None:
+    """#1588: Melody v3 for any take (melody_convert) and the bank packer."""
+    import numpy as np
+    from retro_chip_music import melody_convert as mc
+    from song_emit_quintra import pack
+    rng = np.random.default_rng(7)
+    # fit_grid finds a take's 16th grid near its drum grid.
+    bpm, phase, six = 150.0, 0.30, 60.0 / 150.0 / 4
+    ts = phase + six * np.sort(rng.choice(np.arange(400), 300, replace=False)) + rng.normal(0, 0.008, 300)
+    f = mc.fit_grid(ts + 0.010, ts, ts, 150.1, 0.31)
+    # The phase is fitted to both stems at once, so phase + a stem's latency
+    # is that stem's grid, and the latencies differ by the stems' offset.
+    check(abs(f.bpm - bpm) < 0.02 and abs(f.phase + f.lat_other - phase) < 0.003,
+          f"fit_grid recovers 150 BPM and the `other` grid at 0.300 ({f.bpm:.3f}, {f.phase + f.lat_other:.4f})")
+    check(abs((f.lat_drums - f.lat_other) - 0.010) < 0.003,
+          f"the drums' latency is 10 ms over `other`'s ({1000 * (f.lat_drums - f.lat_other):.1f} ms)")
+    # Drift follows a take that slides 40 ms over 40 bars.
+    bar = 16 * six
+    slots = np.arange(0, 40 * 16)
+    tt = phase + slots * six + 0.040 * slots / len(slots)
+    d = mc.Drift(tt, bpm, phase, tt[-1])
+    check(abs((d(tt[-50]) - d(tt[50])) - 0.040 * 540 / 640) < 0.006,
+          f"Drift tracks a 40 ms slide bar by bar ({1000 * (d(tt[-50]) - d(tt[50])):.1f} ms over 540 16ths)")
+    # Past a wrap: a 120 ms slide is more than half a 16th (50 ms); the tracker follows it.
+    tt = phase + slots * six + 0.120 * slots / len(slots)
+    d = mc.Drift(tt, bpm, phase, tt[-1])
+    check(abs((d(tt[-50]) - d(tt[50])) - 0.120 * 540 / 640) < 0.010,
+          f"Drift follows a slide past half a 16th ({1000 * (d(tt[-50]) - d(tt[50])):.1f} ms, want 101)")
+    # place: a note stays on its 16th within half a row of the take, else it
+    # moves to the nearest 32nd row; the line stays monophonic.
+    g = Grid(bpm=150.0, t0=0.0 + mc.CONSOLE_LEAD, rows_per_beat=8)
+    half = g.row_sec / 2
+    line = [Note(row=8, length=4, midi=60), Note(row=12, length=4, midi=62)]
+    src = {(8, 60): 8 * g.row_sec + 0.4 * half, (12, 62): 12 * g.row_sec + 1.6 * half}
+    out = mc.place(line, g, src, lambda n: n.midi)
+    check([n.row for n in out] == [8, 13], f"place keeps a near 16th and moves a far one a row ({out})")
+    check(out[0].row + out[0].length <= out[1].row, "placed notes do not overlap")
+    # A note moved earlier into the one before cuts it; two on one row keep the later.
+    line = [Note(row=8, length=4, midi=60), Note(row=12, length=4, midi=62), Note(row=14, length=2, midi=64)]
+    src = {(8, 60): 8 * g.row_sec, (12, 62): 10.9 * g.row_sec, (14, 64): 11.1 * g.row_sec}
+    out = mc.place(line, g, src, lambda n: n.midi)
+    check([(n.row, n.midi) for n in out] == [(8, 60), (11, 64)] and out[0].length == 3,
+          f"place: a moved note cuts the one before, and of two on a row the later stays ({out})")
+    # bias: a stem transcribed 1.6 half-rows late stays on its 16th once its lag is taken off.
+    out = mc.place([Note(row=12, length=4, midi=40)], g, {(12, 40): 12 * g.row_sec + 1.6 * half},
+                   lambda n: n.midi, bias=1.6 * half)
+    check([n.row for n in out] == [12], f"place with the stem's lag removed keeps its 16th ({out})")
+    hits = mc.place([Hit(row=4, cls="kick")], g, {(4, "kick"): 4 * g.row_sec - 1.4 * half}, lambda h: h.cls)
+    check([h.row for h in hits] == [3], f"a drum hit moves the same way ({hits})")
+    # A transcription double trigger (22 ms) is one note; 60 ms apart are two.
+    ev = [Event(1.000, 1.2, 71, 80), Event(1.022, 1.3, 71, 90), Event(1.5, 1.6, 71, 80), Event(1.56, 1.7, 71, 80)]
+    m = mc.merge_retriggers(ev)
+    check(len(m) == 3 and m[0].end == 1.3 and m[0].velocity == 90,
+          f"merge_retriggers joins a 22 ms double trigger, keeps a 60 ms repeat ({m})")
+    # pack: first fit, largest first, highest bank first; fails when full.
+    where = pack([12000, 9000, 6000, 4000, 3000], [63, 62, 61])
+    check(where == [63, 62, 62, 63, 61], f"pack: first fit, largest first, highest bank first ({where})")
+    used = {}
+    for size, b in zip([12000, 9000, 6000, 4000, 3000], where):
+        used[b] = used.get(b, 0) + size
+    check(all(v <= 16384 for v in used.values()), f"no bank holds more than 16 KiB ({used})")
+    try:
+        pack([16000, 16000], [63])
+        check(False, "pack refuses songs that do not fit")
+    except SystemExit:
+        check(True, "pack refuses songs that do not fit")
+
+
 def main() -> int:
     grid_checks()
+    melody_v3_checks()
     voice_checks()
+    tight_checks()
+    lead_window_checks()
     gbc_checks()
     score_checks()
     gate_checks()

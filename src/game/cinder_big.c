@@ -15,12 +15,15 @@
 
 u8 cinder_oam_end;
 u8 cinder_oam_limit;
-u8 cinder_fire_tx[8];
-u8 cinder_fire_ty[8];
-u8 cinder_fire_size[8];
-u8 cinder_fire_delay[8];
-u8 cinder_fire_ttl[8];
-static u8 fire_painted[8];      /* 0 none, 1 warning ring, 2 burning */
+// #1499: in boss_overlay (boss_overlay.h), shared with the other Colossi's tables.
+extern u8 cinder_fire_tx[8];
+extern u8 cinder_fire_ty[8];
+extern u8 cinder_fire_size[8];
+extern u8 cinder_fire_delay[8];
+extern u8 cinder_fire_ttl[8];
+extern u8 cinder_fire_painted[8];
+#define fire_painted cinder_fire_painted
+//      /* 0 none, 1 warning ring, 2 burning */
 static u8 fire_cursor;
 
 /* Warning: dark scorched square with a dotted orange ring and an ember.
@@ -41,6 +44,14 @@ static const u8 fire_art[128] = {
 
 void cinder_big_load(void) BANKED {
     cinder_rex_big_load();
+    VBK_REG = 1;
+    set_bkg_data(CINDER_FIRE_TILE, CINDER_FIRE_TILES, fire_art);
+    VBK_REG = 0;
+}
+
+/* #1575: Bogheart's flood borrows the pools; it loads their tiles alone
+   (the Rex OBJ art would land on the heart arena's sprites). */
+void cinder_fire_tiles_load(void) BANKED {
     VBK_REG = 1;
     set_bkg_data(CINDER_FIRE_TILE, CINDER_FIRE_TILES, fire_art);
     VBK_REG = 0;

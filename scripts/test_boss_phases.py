@@ -108,9 +108,10 @@ def main():
                 # Blood Hydra and Void Lord (stage indexes 7, 8) are four-act
                 # fights with an extra act at 3/4 health (#318), and so is
                 # Harkstone (stage index 0, #1445), Briar Crown (1, #1467) and
-                # the Kiln King (2, #1480; the Kilnback pack is its first act)
-                # and the Frost Wyrm (3, #1505): FOUR_ACTS in boss_phase.c.
-                if stage in (0, 1, 2, 3, 7, 8):
+                # the Kiln King (2, #1480; the Kilnback pack is its first act),
+                # the Frost Wyrm (3, #1505), Bogheart (4, #1575) and Duskharrow
+                # (5, #1582): FOUR_ACTS in boss_phase.c.
+                if stage in (0, 1, 2, 3, 4, 5, 7, 8):
                     levels = [maximum, maximum - (maximum >> 2), maximum >> 1, maximum >> 2]
                 else:
                     levels = [maximum >> phase for phase in range(3)]

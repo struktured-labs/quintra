@@ -52,10 +52,16 @@ def main():
             try:
                 r['initial_projection_cells'] = projection_count(pb)
                 if stage == 4:
-                    # Roots reuse tiles 55..63 on the hardware map only. The
-                    # logical arena must stay floor so the overlay is not terrain.
+                    # Bogheart's body is BG and uses no OBJ (#1575). Its live
+                    # veins and sap bladders sit on map ids 55..63 (the
+                    # hardware map only: the logical arena stays floor), and
+                    # the defeat below must clear every one. Its bark is shut
+                    # but for the valve's slack: hold it open.
                     logical = sum(55 <= v <= 63 for v in pb.memory[TM:TM + 20 * 17])
-                    assert logical == 0, 'Mire roots wrote the logical map'
+                    assert logical == 0, 'Bogheart veins wrote the logical map'
+                    assert r['initial_projection_cells'] > 0, 'Bogheart has no veins'
+                    assert pb.memory[addr('_bog_dead')] == 0, 'Bogheart not standing'
+                    keep_core_open(pb, 4)
                 elif stage == 0:
                     # Harkstone's stone is BG and uses no OBJ (#1445).
                     assert r['initial_projection_cells'] == 0, 'Harkstone still has a detached mural'
@@ -105,6 +111,9 @@ def main():
                 pb.memory[boss+2] = 4 if stage in (7, 8) else 3  # four-act finales (#318)
                 pb.memory[boss+5] = 240
                 pb.tick(4)
+                # The Frost Wyrm (#1505) and Bogheart (#1575) regain phase HP
+                # as the act jumps to IV in that settle: put the one HP back.
+                pb.memory[boss+14] = 1
                 r['settled_anchor'] = list(pb.memory[boss:boss+28])
                 pb.memory[boss+1] |= 4
                 pb.memory[boss+25] = 0xEE

@@ -3,7 +3,9 @@
 #include <gb/gb.h>
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
+#include "game/bogheart.h"
 #include "game/boss_bar.h"
+#include "game/boss_wreck.h"
 #include <string.h>
 
 #include "audio/sfx.h"
@@ -280,7 +282,7 @@ static u8 carrier_ensure(void) {
 static void vortex_hit(u8 j, u8 dmg, i16 dx, i16 dy) {
     entity_t *c = &entities[vortex_carrier];
     entity_t *ej = &entities[j];
-    if ((harkstone_shut(j) || wyrm_shut(j))) return;      // #1445: the armour turns it
+    if ((harkstone_shut(j) || wyrm_shut(j) || bog_shut(j))) return;      // #1445: the armour turns it
     // Max-Will level factor and heavy-body cap (spec §4).
     dmg = will_levels_vortex_damage(dmg, vortex_heavy(ej, j));
     c->damage = dmg;
@@ -687,4 +689,9 @@ void room_draw_overlays(void) BANKED {
     if (picsean_vortex_ticks) picsean_vortex_draw();
     if (late_mb_live) late_miniboss_draw();
     if (rush_active) rush_card_hold();   // Boss Rush title band (bank 35)
+    // A huge boss's collapse (#1443). The step byte is a living boss's
+    // clock and other rooms' trap state, so the boss must be gone and its
+    // statue flag up.
+    if (GOLEM_STATUE_FLAG() && large_boss_index == 255 && boss_wreck_step)
+        boss_wreck_tick();
 }
