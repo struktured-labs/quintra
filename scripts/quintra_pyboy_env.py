@@ -91,6 +91,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # #1619: the hold-B ward's state (magic.c).
                  "_magic_ward_ticks", "_magic_ward_cd", "_magic_cure_used",
                  "_magic_hold",
+                 # #1672: a Basilisk's leybeam is locked (tell or burn).
+                 "_leybeam_beam_live",
                  "_serpent_tail_active", "_serpent_tail_visible",
                  "_serpent_tail_count", "_serpent_tail_x", "_serpent_tail_y",
                  "_cinder_pack_active", "_cinder_phase", "_cinder_pack_alive",
@@ -566,9 +568,10 @@ class QuintraPyBoyEnv:
         self._mark_briar_target(mem, hostiles, player)
         self._mark_kiln_target(mem, hostiles, player)
 
-        world_tiles: list[int] = []
-        if include_tiles:
-            giant_alive = any(enemy["giant"] for enemy in hostiles)
+        giant_alive = any(enemy["giant"] for enemy in hostiles)
+
+        def tile_grid() -> list[int]:
+            grid: list[int] = []
             for y in range(world_tile_h):
                 for x in range(world_tile_w):
                     if y < ROOM_H and x < ROOM_W:
@@ -591,7 +594,12 @@ class QuintraPyBoyEnv:
                             tile = BGT_WALL
                         else:
                             tile = BGT_FLOOR
-                    world_tiles.append(tile)
+                    grid.append(tile)
+            return grid
+
+        world_tiles: list[int] = tile_grid() if include_tiles else []
+        leybeam = self._leybeam_hazards(
+            mem, lambda: world_tiles or tile_grid(), world_tile_w, world_tile_h)
 
         return {
             "screen": mem[self.addrs["_loop_current_screen"]],
@@ -701,7 +709,8 @@ class QuintraPyBoyEnv:
                         + self._bog_spores(hostiles)
                         + self._harkstone(mem, hostiles)
                         + self._solid_body(mem, hostiles)
-                        + self._sprite_body(mem, hostiles)),
+                        + self._sprite_body(mem, hostiles)
+                        + leybeam),
             # #1621: the Doom Strike's omen and its safe rectangles, or None.
             "doom": self._doom(mem),
             "dusk": self._dusk(mem, hostiles),
@@ -1817,6 +1826,111 @@ class QuintraPyBoyEnv:
                     out.append({"kind": "fold", "x0": tx * 8, "y0": ty * 8,
                                 "x1": tx * 8 + 8, "y1": ty * 8 + 8,
                                 "delay": 0 if tile in self.FOLD_HOT else 20})
+        return out
+
+    # #1672: Basilisk leybeams (enemy_new_ai.c leybeam_tick). The lanes are
+    # module statics the .noi does not list, so they are rebuilt from the
+    # caster the way leybeam_lock builds them, once, when the lock is first
+    # seen: the cart never moves a locked beam, but a hit still knocks the
+    # caster (poise 1) 3 px during the tell and the burn, so rebuilding
+    # every frame would slide the boxes a lane off the burn. Only one caster
+    # holds a beam (a second waits in phase 0), and the lanes stop at the
+    # first non-floor cell of the RAM tile map, which the beam's stamp (VRAM
+    # only) leaves alone. Entity bytes: ai_data
+    # starts at +17: [0] tier id, [1] timer, [2] phase (1 tell, 2 burn),
+    # [3] direction (0 N, 1 E, 2 S, 3 W), [4] bit 0 facing left.
+    BASILISK_LANES = {40: 2, 42: 3, 43: 4}      # Ley, Sun, Nox Basilisk
+    LEY_FLOOR = (1, 19, 20, 23)                 # BGT_FLOOR/2/3, BGT_RUBBLE
+    PUZZLE_SPAWN_TAG = 0xA5       # puzzle_spawner.h: such a body never sleeps
+    # tell_ticks by tier (content/src/enemies.rs BeamCaster); Easy adds a
+    # quarter (leybeam_tick).
+    LEY_TELL = {40: 40, 42: 44, 43: 48}
+
+    def _leybeam_hazards(self, mem, tiles, tw: int, th: int) -> list[dict[str, int]]:
+        """One half-open hero-centre box per locked lane, exactly the cells
+        leybeam_hits_player tests. delay is room passes until the burn (0
+        while burning); the pilot heeds a box once delay <= its warning
+        window (HAZARD_WARN_FRAMES), i.e. the last 40 passes of the tell."""
+        a = self.addrs
+        if "_leybeam_beam_live" not in a or not mem[a["_leybeam_beam_live"]]:
+            self._ley_lock = None
+            return []
+        ent = a["_entities"]
+        caster = None
+        for s in range(32):
+            b = ent + s * 28
+            kind = mem[b + 17]
+            if (mem[b] == 2 and mem[b + 1] & 0x01 and mem[b + 14]
+                    and kind in self.BASILISK_LANES and mem[b + 19] in (1, 2)):
+                caster = b
+                break
+        if caster is None:
+            self._ley_lock = None
+            return []
+        b = caster
+        timer, phase = mem[b + 18], mem[b + 19]
+        tell = self.LEY_TELL[mem[b + 17]]
+        if mem[a["_run_state"] + 26]:
+            tell += tell >> 2
+        delay = max(1, tell - timer) if phase == 1 else 0
+        lock = getattr(self, "_ley_lock", None)
+        # A new lock: another caster, or a tell that started again (the
+        # timer went back, or a burn was followed by a tell).
+        if (lock is None or lock["slot"] != b
+                or (phase == 1 and (lock["phase"] == 2 or timer < lock["timer"]))):
+            lock = {"slot": b, "boxes": self._leybeam_lanes(mem, b, tiles, tw, th)}
+        lock["phase"], lock["timer"] = phase, timer
+        self._ley_lock = lock
+        if ((tw > ROOM_W or th > ROOM_H) and not mem[b + 1] & 0x04
+                and mem[b + 2] != self.PUZZLE_SPAWN_TAG):
+            # Asleep off camera in a wide room (entity.c entity_update_
+            # nonprojectile): the countdown stands still and a burn cannot
+            # hurt. Vespine and Picsean waited 3,000 frames in room 194 for a
+            # beam 8 passes from its burn.
+            return []
+        return [dict(box, delay=delay) for box in lock["boxes"]]
+
+    def _leybeam_lanes(self, mem, b: int, tiles, tw: int, th: int) -> list[dict[str, int]]:
+        """leybeam_lock's lanes for the caster at b, as hero-centre boxes."""
+        width = self.BASILISK_LANES[mem[b + 17]]
+        d = mem[b + 20] & 3
+        x, y = self._i16(mem, b + 3), self._i16(mem, b + 7)
+        cx = x + (-2 if mem[b + 21] & 1 else 18)
+        cy = y - 6
+        vert = d in (0, 2)
+        step = 1 if d in (1, 2) else -1
+        across = cx if vert else cy
+        first = max(0, (across + 4 - width * 4) >> 3)
+        if vert:
+            tx0, ty0 = first & 0xFF, (cy >> 3) & 0xFF
+        else:
+            tx0, ty0 = (cx >> 3) & 0xFF, first & 0xFF
+        grid = tiles()
+        out = []
+        for k in range(width):
+            n = 0
+            while n < 24:
+                tx = tx0 + k if vert else ((tx0 + n * step) & 0xFF)
+                ty = ((ty0 + n * step) & 0xFF) if vert else ty0 + k
+                if tx < 1 or ty < 1 or tx >= tw - 1 or ty >= th - 1:
+                    break
+                if (grid[ty * tw + tx] & 0x7F) not in self.LEY_FLOOR:
+                    break
+                n += 1
+            if not n:
+                continue
+            l0 = ((tx0 if vert else ty0) + k) * 8
+            a0 = ty0 if vert else tx0
+            lo, hi = (a0, a0 + n) if step > 0 else (a0 - n + 1, a0 + 1)
+            # Across: the cart's 4 px band (x+6..x+9 or y+10..y+13) meets
+            # the lane's 8 px, so the centre (x+8, y+12) is in [l0-1, l0+10).
+            # Along: the centre's own cell, (y+12)>>3 or (x+8)>>3.
+            if vert:
+                box = (l0 - 1, lo * 8, l0 + 10, hi * 8)
+            else:
+                box = (lo * 8, l0 - 1, hi * 8, l0 + 10)
+            out.append({"kind": "leybeam", "x0": box[0], "y0": box[1],
+                        "x1": box[2], "y1": box[3]})
         return out
 
     @staticmethod

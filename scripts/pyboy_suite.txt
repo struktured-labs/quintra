@@ -197,6 +197,7 @@ scripts/test_solmar_crown.py
 scripts/test_stage_looks.py
 scripts/test_wave_site_law.py
 scripts/test_leybeam.py
+scripts/test_leybeam_obs.py
 scripts/test_lore_copy.py
 scripts/test_pgm_demo.py
 scripts/test_playtest_readability.py
@@ -283,6 +284,7 @@ scripts/test_boss_overlay.py
 scripts/test_pilot_puzzles.py timeout=1200
 scripts/test_pilot_kit_wards.py
 scripts/test_pilot_rune_route.py
+scripts/test_pilot_leybeam.py
 scripts/test_pilot_puzzle_rooms.py
 scripts/test_procgen_parity.py
 scripts/test_puzzle_spawner.py

@@ -2564,7 +2564,10 @@ HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "kiln_charge": 2, "brand": 2, "fold":
                  # them), and a 6 px berth there covered the plate's trigger
                  # rows, so evasion held the hero above it for good (stage-7
                  # room 140, Vespine). Evasion re-reads it every frame.
-                 "bubble": 2}
+                 "bubble": 2,
+                 # #1672: a Basilisk lane, already the cart's exact cells
+                 # (leybeam_hits_player) in hero-centre space.
+                 "leybeam": 2}
 HAZARD_WARN_FRAMES = 40
 # #1495: a Fold Star's body hurts in both phases (combat.c's contact walk;
 # the contracted core only differs in taking hits). In the stage 2-8 soak
