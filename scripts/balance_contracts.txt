@@ -42,6 +42,7 @@ scripts/test_sigil_sanctuary_return.sh
 scripts/test_town_continuation.sh
 scripts/test_vespine_boss_policy.sh
 scripts/test_vespine_flutterbat_pathing.sh
+scripts/test_court_floor_judge.py
 scripts/test_vespine_mirror_moth.sh
 scripts/test_weapon_trade_policy.sh
 scripts/test_wolfkin_boss_policy.sh
