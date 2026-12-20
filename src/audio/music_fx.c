@@ -511,7 +511,7 @@ static u8 song_wave_level(void) {
     return music_song_gain ? music_song_voice[SONG_WAVE_LEVEL] : 0;
 }
 
-// Song-mode expressiveness state (Bank 48 code, 7 B WRAM): timed staccato
+// Song-mode expressiveness state (Bank 48 code, 12 B WRAM): timed staccato
 // gates on CH2/CH3 and delayed pitch-register vibrato on held CH2 lead notes.
 static u8 song_lead_gate;
 static u8 song_bass_gate;
@@ -520,10 +520,27 @@ static u8 song_vib_timer;
 static u8 song_vib_phase;
 static u16 song_vib_freq;
 
-static const i8 song_vib_lfo[12] = {
-    0, 1, 2, 2, 1, 0, 0, -1, -2, -2, -1, 0
+// The vibrato is a constant depth in cents (#1617), about +/-15.5, so a
+// high note no longer wavers wider than a low one. f = 131072 / (2048 - x),
+// so a pitch step of c cents needs a register step proportional to
+// (2048 - x). Note-on sets the half and full swing; each frame then walks
+// the 12-step shape through this index table with no multiply.
+static i8 song_vib_amp[5];               // 0, +half, +full, -half, -full
+static const u8 song_vib_lfo[12] = {
+    0, 1, 2, 2, 1, 0, 0, 3, 4, 4, 3, 0
 };
 static const u8 song_lead_pace[4] = { 0, 7, 5, 3 };
+
+// d = 2048 - x. Full swing (9d + 512) >> 10 and half swing
+// (9d + 1024) >> 11, about d/114: +/-2 and +/-1 at D5 (x = 1825), the
+// median held lead note, which is exactly the old fixed depth.
+static void song_vib_depth(u16 d) {
+    d = (u16)(d * 9u);
+    song_vib_amp[2] = (i8)((u16)(d + 512u) >> 10);
+    song_vib_amp[1] = (i8)((u16)(d + 1024u) >> 11);
+    song_vib_amp[4] = (i8)-song_vib_amp[2];
+    song_vib_amp[3] = (i8)-song_vib_amp[1];
+}
 
 void music_song_expr_reset(void) BANKED {
     song_lead_gate = 0;
@@ -551,7 +568,7 @@ void music_song_expr_frame(void) BANKED {
         if (song_vib_timer) {
             song_vib_timer--;
         } else {
-            d = song_vib_lfo[song_vib_phase];
+            d = song_vib_amp[song_vib_lfo[song_vib_phase]];
             if (++song_vib_phase >= 12) song_vib_phase = 0;
             f = (u16)(song_vib_freq + d);
             if (f > 2047u) f = (d < 0) ? 0u : 2047u;
@@ -596,6 +613,7 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
                     env |= song_lead_pace[(music_song_style >> 2) & 0x03];
                     if (music_song_style & SONG_STYLE_VIB) {
                         song_vib_freq = note;
+                        song_vib_depth((u16)(2048u - note));
                         song_vib_timer = 11;
                         song_vib_phase = 0;
                         song_vib_active = 1;
