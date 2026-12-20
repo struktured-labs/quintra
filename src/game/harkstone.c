@@ -372,8 +372,7 @@ static void hurt(u8 damage) {
     damage = fight_colossus_soak(damage);   // #661: Normal stages 1-3
     player.hp = player.hp > damage ? (u8)(player.hp - damage) : 0;
     player.iframes = 50;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
 
 // The stone landed on the hero: put them beside it, nearest side first, and

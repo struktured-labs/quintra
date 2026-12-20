@@ -39,8 +39,7 @@ static void signature_hurt(entity_t *e) {
     if (boss_link_active) boss_link_share((u8)(e-entities), damage);
     player.hp = (player.hp > damage) ? (u8)(player.hp - damage) : 0;
     player.iframes = 50;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
 
 static u8 signature_damage(const entity_t *e) {

@@ -151,8 +151,7 @@ void boss_volley_tick(entity_t *e) BANKED {
                     blast = fight_colossus_soak(blast);   // #661
                     player.hp = player.hp > blast ? (u8)(player.hp - blast) : 0;
                     player.iframes = 60;
-                    hud_redraw_hp();
-                    sfx_play(SFX_DEATH);
+                    fight_hurt_feedback(blast, SFX_DEATH);   // #1645
                 } else sfx_play(SFX_CLEAR);
                 e->ai_data[4] = 0;
                 // Acts II-IV fit a rift volley before the next Collapse.

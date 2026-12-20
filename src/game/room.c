@@ -44,6 +44,7 @@ void new_monsters_foyer_warp(void) BANKED;
 #include "game/oath_arts.h"
 #include "game/pickup.h"
 #include "game/player.h"
+#include "game/fight_relief.h"
 #include "game/procgen.h"
 #include "game/boss_arena.h"
 #include "game/projectile.h"
@@ -946,7 +947,7 @@ static void room_slide_north(void) {
 static void place_player_sprite(void) {
     // 16x16 player metasprite — 4 OAM slots, anchored at (x+8, y+16) per GBDK
     if (!room_major_reward_pending && arrival_sprite_grace == 0
-        && player.iframes > 0
+        && player.iframes > fight_soak_quiet   // #1645: not a block's
         && (player.iframes & 0x04)) {
         move_sprite(0, 0, 0);
         move_sprite(1, 0, 0);

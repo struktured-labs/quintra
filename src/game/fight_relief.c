@@ -7,11 +7,37 @@
 #include "game/sram.h"
 #include "game/hexa_boss.h"
 #include "content.h"
+#include "audio/sfx.h"
+#include "render/hud.h"
+
+u8 fight_soak_quiet;
+static u8 block_sfx_at;
+
+void fight_block_sfx(void) BANKED {
+    u8 now = (u8)sys_time;
+    if ((u8)(now - block_sfx_at) < FIGHT_BLOCK_SFX_GAP) return;
+    block_sfx_at = now;
+    sfx_play(SFX_BLOCK);
+}
+
+u8 fight_hurt_feedback(u8 taken, u8 hurt_sfx) BANKED {
+    if (taken) {
+        fight_soak_quiet = 0;
+        hud_redraw_hp();
+        sfx_play(hurt_sfx);
+        return 1;
+    }
+    fight_soak_quiet = player.iframes;
+    fight_block_sfx();
+    return 0;
+}
 
 // Stop was the top status killer: the frozen hero was hit as it thawed.
 // Normal and Easy both get the grace; it never shortens existing i-frames.
 void fight_stop_thaw(void) BANKED {
-    if (player.iframes < STOP_END_IFRAMES) player.iframes = STOP_END_IFRAMES;
+    if (player.iframes < STOP_END_IFRAMES) {
+        player.iframes = STOP_END_IFRAMES;
+    }
 }
 
 // Normal's first three Colossus fights cost this percent of their raw hits
