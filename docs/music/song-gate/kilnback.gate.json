@@ -3,7 +3,7 @@
  "passed": false,
  "failures": [
   "lead: consecutive bars < 0.9 starting at [28]",
-  "take section changes the console does not follow (chroma-change cos < 0.5): {5: 0.290, 27: 0.498}"
+  "take section changes the console does not follow (chroma-change cos < 0.5): {5: 0.325, 27: 0.471}"
  ],
  "lead": 0.9837,
  "drum_f1": 0.9876,
@@ -11,7 +11,7 @@
  "length_ratio": 1.011,
  "loudness_r": 0.2009,
  "bass_reported": 0.5748,
- "heard_r": 0.8241,
+ "heard_r": 0.833,
  "lead_skyline_reported": 0.1524,
  "silent_lane_bytes": {
   "lead": 0,
@@ -35,19 +35,19 @@
  "sections": [
   [
    5,
-   0.291
+   0.326
   ],
   [
    15,
-   0.599
+   0.612
   ],
   [
    23,
-   0.706
+   0.689
   ],
   [
    27,
-   0.499
+   0.471
   ]
  ],
  "seconds": 51.70147705078125,

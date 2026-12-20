@@ -376,6 +376,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_puzzles.py
 	$(PYBOY_RUN) scripts/test_pilot_puzzle_rooms.py
 	$(PYBOY_RUN) scripts/test_pilot_doom.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_pilot_wyrm_icicles.py
 	$(PYBOY_RUN) scripts/test_law_lock.py
 	$(PYBOY_RUN) scripts/test_hidden_secrets.py
 	$(PYBOY_RUN) scripts/test_hidden_secret_reentry.py
@@ -423,6 +424,7 @@ verify: all check-balance-bot
 	uv run --quiet python scripts/gen_dusk_tiles.py --check
 	$(PYBOY_RUN) scripts/test_duskharrow.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
+	$(PYBOY_RUN) scripts/test_briar_rose_reach.py
 	uv run --quiet --with pillow python scripts/gen_boss_wreck_art.py --check
 	$(PYBOY_RUN) scripts/test_boss_wrecks.py
 	$(PYBOY_RUN) scripts/test_harkstone_armour.py
