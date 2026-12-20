@@ -114,7 +114,10 @@ of damage, none adding damage to the hero.
   living head is open through a Bloodtide (omen and recover), so the answer
   in §4 stays possible. Closing the aim's drift as well (open from the tell
   only) left the ranged kits too little time to land hits: 0-5/40 skilled
-  wins at any phase HP.
+  wins at any phase HP. Damage with no shot box (B spells, splash, the
+  Vortex, Will arts, the hookshot strike) asks `hydra_shut`, as it asks
+  Harkstone, the Wyrm and Bogheart: shut while every living head idles,
+  and when it lands it spends the first open head's pool.
 - **A readable tell that marks the spot.** The tell was 10 frames, shorter
   than any reaction the balance model gives a person (15 skilled, 21
   average): bites were 15 of 21 traced hits. `HH_TELL` is 44 frames
@@ -129,12 +132,16 @@ of damage, none adding damage to the hero.
 - **No shared area strike.** Its burst spawned on the hero (most shot hits
   at 255 HP, all at age 0). The blood pools and vents are the Hydra's floor
   attacks instead, as Bogheart's flood and the Wyrm's ice replace it.
-- **Easy** keeps half head pools, 30% HP and the shared Easy doom rules.
+- **Easy** keeps half head pools, 30% HP and the shared Easy doom rules;
+  its pools live 1.5x and re-pour every 360 ticks (not 300), so two
+  stumps' pools never fill the floor's four slots.
 - **Pilot** (`quintra_pyboy_env.py`, `run_pyboy_checkpoints.py`):
   it reads `HH_TELL` and the locked depth, so a tell marks the strike's own
   box; it targets an open head first; and an aim tap re-pressed in a tell
   no longer dodge-dashes the hero back into the strike (Corvin took 29 of 43
-  damage that way). The generic doom shelter (#1621) takes the island.
+  damage that way); the coil's walls reach feet row 7, since a sprite top at
+  y 44-47 touches row 5's art and a tell now sends the pilot up as well as
+  sideways. The generic doom shelter (#1621) takes the island.
 - **Tests:** `test_hydra_bloodtide.py`, modelled on `test_bog_swallow.py`:
   closed scales refuse shots; head pools wither early but never the last
   head; omen ≥ 150 frames and quiet (no shot, floor patch, Hydraling or
@@ -144,8 +151,13 @@ of damage, none adding damage to the hero.
   withered in the omen opens the second island; pools pour and drain
   exactly; Hydralings are red, tagged, two an act. Existing tests follow the
   window: `test_huge_hydra` samples head motion per logic tick (a lag frame
-  showed two ticks at once), `test_hydra_coil` fires at an open head,
-  `test_pilot_hydra` passes a phase on a kill or 67 HP dealt in 40 s.
+  showed two ticks at once), `test_hydra_coil` fires at an open head and
+  checks Thunder on shut and open heads, `test_hydra_bloodtide` checks
+  splash the same way, and `test_pilot_hydra` passes a phase on a kill or
+  100 HP dealt in 40 s (the sum of drops, as an act refill hides damage).
+  Shared tests hold the heads open as they hold Harkstone, the Wyrm and
+  Bogheart (`quintra_harkstone.keep_open`); the hit guard (#323) is measured
+  without the bar (pools held, the act mirror `hy_act` held at Act IV).
 
 ## 7a. Balance, as built (stage-8 `balance_arena`, 8 seeds a hero)
 
