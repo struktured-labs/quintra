@@ -244,13 +244,13 @@ void sfx_play(u8 id) {
             sfx_claim_channels(14, 0);
             break;
         case SFX_BLOCK:
-            // #1645: a hit the Colossus share cut to nothing. A quiet E7
-            // on a thin 25% pulse that dies in about a tenth of a second,
-            // over a soft 7-bit metallic noise tick: armour ringing, not
-            // a wound. No sweep and no second note, so it is not
-            // SFX_WEAK's crystal ping, and nothing like SFX_HURT's snap.
-            ch1(0x00, 0x40, 0x81, 1998);
-            ch4(0x2C, 0x41);
+            // #1645: a hit the Colossus share cut to nothing: a shield
+            // taking it. A soft G5 on a 25% pulse, no sweep, over a dull
+            // low noise thud, about a tenth of a second. Lower than the
+            // Kiln/Cinder armour clink (a rejected shot, ~3.3 kHz), with
+            // no second note (SFX_WEAK) and no falling snap (SFX_HURT).
+            ch1(0x00, 0x40, 0x71, 1881);
+            ch4(0x61, 0x51);
             break;
         case SFX_WILL:
             // Rising power-up on the harmony pulse. The figure itself lives

@@ -968,7 +968,9 @@ u8 combat_resolve(void) BANKED {
 
     // Tick down per-frame timers
     if (player.iframes > 0) player.iframes--;
-    if (!player.iframes) fight_soak_quiet = 0;   // #1645
+    // #1645: the block's quiet share of the i-frames runs down with them.
+    if (fight_soak_quiet) fight_soak_quiet--;
+    if (fight_soak_quiet > player.iframes) fight_soak_quiet = player.iframes;
     if (status_confused_projectiles)
         status_resolve_confused_projectiles();
 

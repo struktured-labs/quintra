@@ -11,6 +11,14 @@
 #include "render/hud.h"
 
 u8 fight_soak_quiet;
+static u8 block_sfx_at;
+
+void fight_block_sfx(void) BANKED {
+    u8 now = (u8)sys_time;
+    if ((u8)(now - block_sfx_at) < FIGHT_BLOCK_SFX_GAP) return;
+    block_sfx_at = now;
+    sfx_play(SFX_BLOCK);
+}
 
 u8 fight_hurt_feedback(u8 taken, u8 hurt_sfx) BANKED {
     if (taken) {
@@ -19,8 +27,8 @@ u8 fight_hurt_feedback(u8 taken, u8 hurt_sfx) BANKED {
         sfx_play(hurt_sfx);
         return 1;
     }
-    fight_soak_quiet = 1;
-    sfx_play(SFX_BLOCK);
+    fight_soak_quiet = player.iframes;
+    fight_block_sfx();
     return 0;
 }
 
@@ -29,7 +37,6 @@ u8 fight_hurt_feedback(u8 taken, u8 hurt_sfx) BANKED {
 void fight_stop_thaw(void) BANKED {
     if (player.iframes < STOP_END_IFRAMES) {
         player.iframes = STOP_END_IFRAMES;
-        fight_soak_quiet = 0;   // #1645: the thaw grace flickers
     }
 }
 

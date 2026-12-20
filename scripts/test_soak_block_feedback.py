@@ -72,19 +72,21 @@ def source_contract() -> None:
         for m in re.finditer(r"fight_colossus_soak\(", text):
             callers += 1
             end = text.find("\n}\n", m.end())
+            assert end > 0, f"{path.name}: no function end after a soak call"
             span = text[m.end():end]
             fed = span.find("fight_hurt_feedback(")
-            blocked = span.find("SFX_BLOCK")
+            blocked = span.find("fight_block_sfx(")
             hurt = span.find("sfx_play(SFX_HURT)")
             where = f"{path.name}:{text.count(chr(10), 0, m.start()) + 1}"
             ok = (fed >= 0 or blocked >= 0) and (
                 hurt < 0 or hurt > max(fed, blocked))
             check(ok, f"{where}: a soaked 0 gets block feedback, never SFX_HURT")
-    check(callers >= 13, f"found every soak caller ({callers})")
+    check(callers == 14, f"found every soak caller ({callers})")
     sfx = (ROOT / "src/audio/sfx.c").read_text()
     check("case SFX_BLOCK:" in sfx, "sfx.c voices SFX_BLOCK")
     room = (ROOT / "src/game/room.c").read_text()
-    check("!fight_soak_quiet" in room, "the hero's flicker skips a block")
+    check("player.iframes > fight_soak_quiet" in room,
+          "the hero's flicker skips a block's own i-frames")
 
 
 def one_hit(env, noi, ids, carry_value):
@@ -176,7 +178,7 @@ def main() -> int:
     check(block["shake"] == 0 and block["hitstop"] == 0,
           f"a block neither shakes nor stops time "
           f"(shake {block['shake']}, hitstop {block['hitstop']})")
-    check(block["quiet"] == 1 and block["hidden_frames"] == 0,
+    check(block["quiet"] == block["iframes"] and block["hidden_frames"] == 0,
           f"a block does not flicker the hero "
           f"({block['hidden_frames']} hidden of {block['window']})")
     check(block["iframes"] == hit["iframes"],

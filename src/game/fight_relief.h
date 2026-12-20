@@ -15,9 +15,15 @@
 // #1645: a hit the soak (or the room share) cut to 0 is a block. It keeps
 // the i-frames a hit grants, so the hit cadence and balance are unchanged,
 // but it reads as a block: SFX_BLOCK, no HP redraw, no shake, no hitstop,
-// and no flicker while this is set. Cleared when the i-frames run out, by
-// a real hit, and by the Stop thaw grace.
+// and no flicker for the block's own i-frames: this holds what is left of
+// them, and the hero flickers only while player.iframes is above it, so a
+// later grant (a real hit, a Will art, a Stop thaw) still shows.
 extern u8 fight_soak_quiet;
+// SFX_BLOCK at most once every this many frames (a no-i-frame reflect can
+// be struck by a whole volley).
+#define FIGHT_BLOCK_SFX_GAP 8
+// The block voice alone, with that gap (boss_link's reflect).
+void fight_block_sfx(void) BANKED;
 // The feedback for a hurt that has already set its HP and i-frames. A real
 // hit (taken > 0) redraws the hearts and plays `hurt_sfx`, and returns 1
 // (the caller adds its shake or hitstop). A block plays SFX_BLOCK and

@@ -33,7 +33,7 @@ u8 boss_link_reflect(entity_t *boss, entity_t *shot, u8 damage) BANKED {
     if (run_state.bosses_beaten >= BOSSES_TO_WIN && !rush_active) {
         damage = fight_colossus_soak(damage);
         if (!damage) {
-            sfx_play(SFX_BLOCK);   // #1645: heard as a block
+            fight_block_sfx();   // #1645: heard as a block
             return 1;
         }
     }
