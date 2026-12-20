@@ -39,6 +39,7 @@ u8 hy_doom;
 u8 hy_isle;
 u8 hy_hit_head = 0xFF;
 u8 hy_lings_risen;
+u8 hy_close;
 static u8 hy_act;             // the act this module last saw
 static u8 hy_doomed;          // a Bloodtide ran this act
 static u8 hy_alive;           // living heads, a bit each (stumps = the rest)
@@ -79,6 +80,21 @@ static u8 living(void) {
 
 static u8 count(u8 m) {
     return (u8)((m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1));
+}
+
+// The heads whose mouth (x + 4, y + 8) is within 40 px of the hero's centre:
+// finale_acts.c's Three Heads skips their lanes (bank 32 has no room).
+static void mark_close(void) {
+    u8 i, m = 0;
+    const u8 *h;
+    i16 dx, dy;
+    for (i = 0; i < 3; ++i) {
+        h = hh_head(i);
+        dx = (i16)h[HH_HX] + 4 - ((i16)player.x + 8);
+        dy = (i16)h[HH_HY] + 8 - ((i16)player.y + 12);
+        if (dx > -40 && dx < 40 && dy > -40 && dy < 40) m |= (u8)(1 << i);
+    }
+    hy_close = m;
 }
 
 // ---------------------------------------------------------------- pools
@@ -243,6 +259,7 @@ u8 hydra_bar_tick(entity_t *core) BANKED {
         hy_lings_risen = 0;
         boss_floor_clear_all();
     }
+    mark_close();
     // Credit the core's damage to the head the shot touched.
     if (core->hp < hy_last_hp && hy_hit_head < 3)
         spend(hy_hit_head, (u8)(hy_last_hp - core->hp));

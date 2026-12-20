@@ -9,6 +9,7 @@
 #include "game/entity.h"
 #include "game/finale_acts.h"
 #include "game/hydra_huge.h"
+#include "game/hydra_bar.h"
 #include "game/player.h"
 #include "render/tiles.h"
 
@@ -54,6 +55,9 @@ static void hydra_heads(i16 cx, i16 cy, u8 damage) {
         if (h[HH_HS] == HH_DEAD) continue;
         hx = (i16)h[HH_HX] + 4;
         hy = (i16)h[HH_HY] + 8;
+        // #1584: no spit point-blank (hydra_bar.c marks the heads within
+        // 40 px of the hero, whose lane hit on the frame it spawned).
+        if (hy_close & (u8)(1 << k)) continue;
         shot(hx, hy, aim32(px - hx, py - hy), BOSS_SHOT_LANE, 2, damage);
     }
 }
@@ -113,7 +117,7 @@ u8 finale_volley(entity_t *e) BANKED {
             // Act II alternates the Act I stack with Three Heads.
             if (beat) return 0;
             hydra_heads(cx, cy, damage);
-            e->ai_data[1] = 72;             // #1584: was 40 (a 12 s fight)
+            e->ai_data[1] = 120;            // #1584: was 40 (a 12 s fight)
         } else if (boss_act == 2) {
             // Act III: heads, tide, then the base volley, whose half-health
             // spiral seeds still belong to this act.
@@ -121,13 +125,13 @@ u8 finale_volley(entity_t *e) BANKED {
             if (beat == 2) return 0;
             if (beat) hydra_tide(cx, cy, damage);
             else hydra_heads(cx, cy, damage);
-            e->ai_data[1] = 64;             // #1584: was 36
+            e->ai_data[1] = 110;            // #1584: was 36
         } else {
             // Act IV: every fourth beat is the base quarter-health volley.
             if ((e->ai_data[5] & 3) == 3) return 0;
             hydra_heads(cx, cy, damage);
             hydra_tide(cx, cy, damage);
-            e->ai_data[1] = 56;             // #1584: was 34
+            e->ai_data[1] = 96;             // #1584: was 34
         }
         e->ai_data[5]++;
         return 1;

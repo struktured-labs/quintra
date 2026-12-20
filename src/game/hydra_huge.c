@@ -33,10 +33,11 @@
 #define HH_BITE_MAX  110
 // The tell: the aim's last frames, the head held still over its mark. It
 // was 10, shorter than any reaction the balance model gives a person (15
-// skilled, 21 average), so a bite was all but unavoidable; #1584 makes it
-// readable (Act IV's rage keeps a shorter one).
-#define HH_TELL      24
-#define HH_TELL_RAGE 18
+// skilled, 21 average), so a bite was all but unavoidable. #1584: the tell
+// covers an average reaction (21) plus the ~14 frames a hero needs to walk
+// out of the strike's 22 px column (Act IV's rage keeps a shorter one).
+#define HH_TELL      36
+#define HH_TELL_RAGE 28
 
 // Neck roots (the top segment's top-left) and head rests (16x16 top-left).
 // The rests sit at three heights so no more than two heads share a line.
