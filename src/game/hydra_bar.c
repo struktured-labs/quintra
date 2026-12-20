@@ -40,6 +40,7 @@ u8 hy_isle;
 u8 hy_hit_head = 0xFF;
 u8 hy_lings_risen;
 u8 hy_close;
+u8 hy_depth[3];
 static u8 hy_act;             // the act this module last saw
 static u8 hy_doomed;          // a Bloodtide ran this act
 static u8 hy_alive;           // living heads, a bit each (stumps = the rest)

@@ -247,9 +247,14 @@ static void head_tick(u8 i, u8 busy) {
             if (h[HH_HT] == (u8)((rage ? HH_TELL_RAGE : HH_TELL) + 1)
                 && h[HH_HX] != ax && out_of_reach()) return;
         }
+        // #1584: the tell marks the spot. The strike's depth is read as the
+        // head stops (the tell's first frame), not as it lunges, so a step
+        // away on any axis dodges; it still reaches the hero's row then.
+        if (h[HH_HT] == (u8)((rage ? HH_TELL_RAGE : HH_TELL) + 1))
+            hy_depth[i] = aim_y();
         if (--h[HH_HT]) return;
         h[HH_HS] = HH_LUNGE;
-        h[HH_HT] = aim_y();                // the strike's depth
+        h[HH_HT] = hy_depth[i];            // the strike's depth
         return;
     case HH_LUNGE:
         h[HH_HY] = toward(h[HH_HY], h[HH_HT], 5);

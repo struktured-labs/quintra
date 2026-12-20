@@ -44,6 +44,7 @@ extern u8 hy_doom;            // 0 none, 1 the omen, 2 the recover
 extern u8 hy_isle;            // the omen's island (index)
 extern u8 hy_hit_head;        // the head the last landed shot touched (0xFF none)
 extern u8 hy_lings_risen;     // Hydralings this act
+extern u8 hy_depth[3];        // each head's strike depth, read as its tell starts
 extern u8 hy_close;           // a bit a head whose mouth is within 40 px of the hero
 extern const u8 hy_isle_x[HY_ISLES], hy_isle_y[HY_ISLES];
 extern const u8 hy_isle_w[HY_ISLES], hy_isle_h[HY_ISLES];

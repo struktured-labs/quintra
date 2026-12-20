@@ -96,6 +96,8 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  "_hexa_coil_phase", "_reach_queue",
                  # #1584: the Hydra's tell shortens in Act IV's rage.
                  "_boss_act",
+                 # #1584: each head's strike depth, locked at its tell.
+                 "_hy_depth",
                  # #1300 step 5: the area attack's floor mark.
                  "_hexa_area_kind", "_hexa_area_box",
                  # #940: the hero's status and Confusion's d-pad remap.
@@ -764,7 +766,10 @@ class QuintraPyBoyEnv:
             # column it is about to strike, since a strike reaches any y;
             # a lunge marks its path to the depth in its timer.
             if state == self.HYDRA_AIM and timer <= tell:
-                y0, y1 = 9, 128
+                # #1584: the depth is locked as the tell starts (hy_depth),
+                # so the tell marks the lunge's own box.
+                depth = mem[self.addrs["_hy_depth"] + i] if "_hy_depth" in self.addrs else 128
+                y0, y1 = min(hy, depth) + 1, max(hy, depth) + 17
             elif state == self.HYDRA_STRIKING[0]:
                 y0, y1 = min(hy, timer) + 1, max(hy, timer) + 17
             elif state == self.HYDRA_STRIKING[1]:

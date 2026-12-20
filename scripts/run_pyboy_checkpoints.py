@@ -2007,6 +2007,23 @@ def hazard_score(obs: dict, px: int, py: int) -> int:
     return hits
 
 
+def dash_into_strike(obs: dict, bit: int) -> bool:
+    """#1584: a dodge-dash along `bit` (DASH_TRAVEL px) would end in, or
+    cross, a Hydra head's marked strike (its tell or lunge column). Corvin
+    stepped out of a tell and its aim taps, 8 frames apart, dashed it 20 px
+    back under the head for the bite: 29 of its 43 damage in four fights."""
+    marks = [h for h in obs.get("hazards", ()) if h.get("kind") == "hydra_head"]
+    if not marks:
+        return False
+    dx, dy = pad_delta(bit)
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+    for step in (8, 16, DASH_TRAVEL):
+        x, y = cx + dx * step, cy + dy * step
+        if any(h["x0"] <= x < h["x1"] and h["y0"] <= y < h["y1"] for h in marks):
+            return True
+    return False
+
+
 def hazard_depth(obs: dict, px: int, py: int) -> int:
     """How far the pose at (px, py) is inside the hazard rectangles that
     hold it: for each, the distance to its nearest edge (#1483).
@@ -2876,7 +2893,10 @@ def controller_action(obs: dict, elapsed: int) -> int:
                      # #1621: a lunge carries the hero off the shelter, or
                      # into a thorn band.
                      or doom is not None
-                     or onto_thorn(obs, bit, DASH_TRAVEL + 4))):
+                     or onto_thorn(obs, bit, DASH_TRAVEL + 4)
+                     # #1584: an aim tap re-pressed in the Hydra's tell
+                     # dashed the hero back into the strike's column.
+                     or dash_into_strike(obs, bit))):
             action &= ~bit
             if obs.get("world_mode") and not action & 0x0F:
                 # #883: on a field the same drop pinned the hero beside an
