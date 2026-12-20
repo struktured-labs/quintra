@@ -8,6 +8,7 @@ import heapq
 import json
 import os
 import re
+from collections import deque
 from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
@@ -596,6 +597,94 @@ def orbit_remember(obs: dict, action: int) -> None:
     counter = obs.get("loop_counter")
     if counter is not None:
         _orbit.update(key=_orbit_key(obs), counter=counter, pad=action)
+
+
+# #1661: a cornered retreat looks this many pixels (4-way steps) round the
+# hero for a pose with a firing lane before giving up to a wall press.
+CORNER_LANE_REACH = 8
+# #1661: once cornered, keep fighting that target from its corner for this
+# many frames: a step off the wall makes the plain retreat open again (back
+# into the pocket), and it undid the step on the next beat.
+CORNER_COMMIT = 90
+_corner = {"key": None, "until": 0}
+
+
+def cart_safe_pose(obs: dict, px: int, py: int) -> bool:
+    """#1661: the cart's own rule for standing at (px, py), not the pilot's.
+
+    pose_open with move_walkable drops HAZARD_FLOOR (spikes) at every foot
+    probe. The cart walks spikes (room_step) and its spike damage reads only
+    the feet centre, (x + 8, y + 12) (room.c feet_tile), so a pose with one
+    probe on a spike tile and the centre off it is free on the cart."""
+    saved = _move["walkable"]
+    _move["walkable"] = saved | HAZARD_FLOOR
+    try:
+        if not pose_open(obs, px, py):
+            return False
+    finally:
+        _move["walkable"] = saved
+    tiles, room_w, room_h = observation_grid(obs)
+    fx, fy = (px + 8) // 8, (py + 12) // 8
+    return not (0 <= fx < room_w and 0 <= fy < room_h
+                and tiles[fy * room_w + fx] in HAZARD_FLOOR)
+
+
+def cornered_lane_action(obs: dict, enemy: dict, max_range: int) -> int:
+    """#1661: fight from a corner the room retreat cannot leave.
+
+    Sauran sat 1,400 frames in a one-tile pocket on Ember room 49's north
+    wall beside a Fold Star, pressing the lava to its left: left, up and
+    every pose below read closed (a foot probe on spikes), and from y 0 no
+    shot lives (projectile.c despawns fire born inside the 8 px border,
+    #1146). Fire the lane from here if there is one: turn with a tap, then
+    A alone (an aim tap also walks a pixel, toward the body). Otherwise step
+    toward the nearest cart-safe pose, within CORNER_LANE_REACH and touching
+    no hazard, that has one. Returns 0 when there is none."""
+    px, py = obs["x"], obs["y"]
+
+    def lane_from(x: int, y: int) -> int:
+        """A lane from (x, y) whose turn tap (it walks a pixel) is safe."""
+        lane = hostile_firing_action(obs, enemy, max_range,
+                                     player_x=x, player_y=y)
+        tx, ty = pad_delta(lane)
+        return lane if lane and cart_safe_pose(obs, x + tx, y + ty) else 0
+
+    lane = hostile_firing_action(obs, enemy, max_range)
+    if lane and KILN_FACE.get(lane) == obs.get("facing"):
+        return ACTION_A
+    lane = lane_from(px, py) if lane else 0
+    if lane:
+        return lane | ACTION_A
+    steps = ((ACTION_DOWN, 0, 1), (ACTION_UP, 0, -1),
+             (ACTION_RIGHT, 1, 0), (ACTION_LEFT, -1, 0))
+    seen = {(px, py)}
+    queue = deque([(px, py, 0)])
+    while queue:
+        x, y, first = queue.popleft()
+        for action, sx, sy in steps:
+            nx, ny = x + sx, y + sy
+            if ((nx, ny) in seen
+                    or abs(nx - px) + abs(ny - py) > CORNER_LANE_REACH):
+                continue
+            seen.add((nx, ny))
+            if not cart_safe_pose(obs, nx, ny) or hazard_score(obs, nx, ny):
+                continue
+            step = first or action
+            if lane_from(nx, ny):
+                return step
+            queue.append((nx, ny, step))
+    return 0
+
+
+def corner_holding(obs: dict, elapsed: int) -> bool:
+    """#1661: a cornered fight is live in this room and the hero stands on a
+    cart-safe pose of it. unstick_step (#1178) would walk it back to a pose
+    the pilot calls legal: the pocket, where no shot lives."""
+    key = _corner["key"]
+    return (key is not None
+            and key[:2] == (obs.get("room"), obs.get("world_screen"))
+            and 0 <= _corner["until"] - elapsed <= CORNER_COMMIT
+            and cart_safe_pose(obs, obs["x"], obs["y"]))
 
 
 def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
@@ -2221,6 +2310,7 @@ def reset_pilot() -> None:
     _shunned.clear()
     _trips.clear()
     _held_target["key"] = None
+    _corner.update(key=None, until=0)
     _still.clear()
     _outside_seen.clear()
     _doom.update(key=None, target=None)
@@ -2964,7 +3054,8 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = pilot_puzzles.puzzle_action(obs, elapsed)
     if action is None:
         action = break_dither(obs, _controller_action(obs, elapsed), elapsed)
-        if not action & 0x0F and obs["hostiles"]:
+        if (not action & 0x0F and obs["hostiles"]
+                and not corner_holding(obs, elapsed)):
             action |= unstick_step(obs)
     routed = action
     action = evade_filter(obs, action)
@@ -3384,7 +3475,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # every beat there added Normal deaths in the stage-2/3 courts.
             if lane and (elapsed % 4 == 0
                          or (class_id != 0 and fold_open(enemy))):
-                return lane | ACTION_A
+                # #1661: an aim tap walks a pixel. Already facing the lane,
+                # never let it walk the feet centre onto spikes: fire alone.
+                tx, ty = pad_delta(lane)
+                if cart_safe_pose(obs, px + tx, py + ty):
+                    return lane | ACTION_A
+                if KILN_FACE.get(lane) == obs.get("facing"):
+                    return ACTION_A
             if (class_id in (2, 3) and not lane
                     and not enemy["vx"] and not enemy["vy"]):
                 # #912: path-aware retreat (room-range kits; Sauran held a
@@ -3404,7 +3501,21 @@ def _controller_action(obs: dict, elapsed: int) -> int:
                         return step
             # Retreating while holding A aims the attack away from the target.
             # Preserve spacing first, then reacquire a cardinal lane.
-            return ordinary_retreat_action(obs, enemy)
+            back = ordinary_retreat_action(obs, enemy)
+            bx, by = pad_delta(back)
+            key = _target_key(obs, enemy)
+            committed = (_corner["key"] == key
+                         and 0 <= _corner["until"] - elapsed <= CORNER_COMMIT)
+            if committed or not pose_open(obs, px + bx, py + by):
+                # #1661: cornered, so this retreat is a wall press (or was,
+                # a few beats ago). Fight from here instead.
+                corner = cornered_lane_action(obs, enemy,
+                                              fire_ranges[class_id])
+                if corner:
+                    if not committed:
+                        _corner.update(key=key, until=elapsed + CORNER_COMMIT)
+                    return corner
+            return back
 
         aim = hostile_firing_action(obs, enemy, fire_ranges[class_id])
         if not aim:
