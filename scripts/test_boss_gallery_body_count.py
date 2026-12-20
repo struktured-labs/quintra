@@ -222,6 +222,11 @@ def bar_v2() -> None:
 
 def pixels() -> None:
     floor = gallery.BODY_PIXEL_FLOOR
+    header = (ROOT / "src/render/reaper_anim.h").read_text()
+    import re
+    fold = int(re.search(r"#define REAPER_POSE_FOLD\s+(\d+)", header).group(1))
+    check(gallery.REAPER_POSE_FOLD == fold,
+          f"the gallery's REAPER_POSE_FOLD matches reaper_anim.h ({fold})")
     mem = FakeMemory()
     mem.tile_data(1, 0x8000 + 40 * 16, 0xFF, 0xFF)       # full
     mem.tile_data(1, 0x8000 + 41 * 16, 0x01, 0x00)       # one column, colour 1
@@ -245,6 +250,14 @@ def pixels() -> None:
     mem.obj(0, 40, 0x08, x=4)
     got = gallery.obj_body_pixels(mem)
     check(got == 32, f"an OBJ half off the left edge draws its right half ({got})")
+    # Bit 0 is the tile's rightmost column: half off the left edge it still
+    # draws; half off the right edge it does not (pins bit -> x).
+    mem.obj(0, 41, 0x08, x=4)
+    got = gallery.obj_body_pixels(mem)
+    check(got == 8, f"a right-column tile half off the left edge draws 8 ({got})")
+    mem.obj(0, 41, 0x08, x=164)
+    got = gallery.obj_body_pixels(mem)
+    check(got == 0, f"...and 0 half off the right edge ({got})")
     mem.obj(0, 40, 0x08)
     mem.tile_data(1, 0x8000 + 41 * 16, 0xFF, 0x00)
     mem.flat[0xFF40] |= 0x04
@@ -271,6 +284,11 @@ def pixels() -> None:
         mem.tile_data(1, 0x9000 + t * 16, 0xF0, 0x00)
     got = gallery.engine_bg_body_tiles(mem, REACH, ROOM, True)
     check(got == 52 * 32, f"the Golem stamp's 52 half-filled cells draw {52 * 32} ({got})")
+    # A signed id (>= 128) reads below 0x9000 under LCDC bit 4 clear.
+    mem.cell(0, 0, 200, 0x08)
+    mem.tile_data(1, 0x9000 + (200 - 256) * 16, 0xFF, 0xFF)
+    got = gallery.bg_cell_pixels(mem, 0x9800)
+    check(got == 64, f"tile id 200 reads 0x9000 - 56*16 (signed) ({got})")
     mem.flat[0xFF40] |= 0x10
     got = gallery.engine_bg_body_tiles(mem, REACH, ROOM, True)
     check(got == 0, f"...and 0 from 0x8000 once LCDC bit 4 is set (empty there) ({got})")
@@ -316,8 +334,8 @@ def live_all(rom, addrs) -> None:
                         1, (pyboy.memory[core + 23] >> 1) - 8)
                 pyboy.tick()
                 if stage == 5:
-                    # The screen shows the previous tick's OAM: judge that
-                    # frame's pose with its pixels.
+                    # Each sample pairs a pose with its own pixels; it is
+                    # classified on the next pass (the last sample is not).
                     if shown_pose is not None:
                         if shown_pose >= gallery.REAPER_POSE_FOLD + 1:
                             wisp = max(wisp, shown_px)
