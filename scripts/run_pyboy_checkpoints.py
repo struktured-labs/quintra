@@ -1606,9 +1606,44 @@ def kiln_lane_clear(obs: dict, spot: dict, reach: int, px: int, py: int,
 WYRM_REAR, WYRM_BITE, WYRM_INHALE, WYRM_BREATH = 2, 3, 6, 8
 WYRM_WAIT_Y = 72
 WYRM_ARENA_H = 136      # mid-room: a stuck head then leaves floor under it
+# frost_wyrm.c icicles_tick: an icicle hits a hero whose centre (x + 8,
+# y + 12) is within 8 px of its mark on both axes.
+WYRM_ICICLE_HIT = 9
+WYRM_MARK_NEAR = 12     # the pilot leaves a mark this close (a margin)
+WYRM_MARK_STEP = 12
+_WYRM_MARK_STEPS = ((ACTION_DOWN, 0, 1), (ACTION_UP, 0, -1), (ACTION_RIGHT, 1, 0),
+                    (ACTION_LEFT, -1, 0), (ACTION_DOWN | ACTION_RIGHT, 1, 1),
+                    (ACTION_DOWN | ACTION_LEFT, -1, 1), (ACTION_UP | ACTION_RIGHT, 1, -1),
+                    (ACTION_UP | ACTION_LEFT, -1, -1))
 
 
-def wyrm_action(w: dict, px: int, py: int, elapsed: int) -> int | None:
+def wyrm_mark_step(marks, px: int, py: int, open_at=None) -> int:
+    """#1628: the step off the icicle marks. A step was clear only 12 px
+    from every mark (the cart hits within 8), and Act II+ drops two aimed
+    icicles 16 px apart on the hero's row, so Down failed that test and the
+    pilot took Up: into the stuck head's body, a press the cart (and the
+    pilot's own wall filter) refuses. The hero stood on the mark, no key
+    held, until the icicle fell (Picsean and Corvin in Act III, room 86).
+    Only walkable steps (open_at: the cart's step test, the standing
+    body's statue box included) count; of those, the first that leaves every hit box, else the one that
+    ends farthest from the marks."""
+    cx, cy = px + 8, py + 12
+    best, best_d = None, -1
+    for act, ux, uy in _WYRM_MARK_STEPS:
+        sx, sy = ux * WYRM_MARK_STEP, uy * WYRM_MARK_STEP
+        if open_at is not None and not (open_at(px + sx // 2, py + sy // 2)
+                                        and open_at(px + sx, py + sy)):
+            continue
+        d = min(max(abs(cx + sx - mx), abs(cy + sy - my)) for mx, my in marks)
+        if d >= WYRM_ICICLE_HIT + 1:
+            return act
+        if d > best_d:
+            best, best_d = act, d
+    return best if best is not None else ACTION_DOWN
+
+
+def wyrm_action(w: dict, px: int, py: int, elapsed: int,
+                open_at=None) -> int | None:
     """#1505: the Frost Wyrm's body is armour and bites down the 80 px column
     to the hero's row, so the pilot steps out of the column at the tell (and
     out of the breath's fan), then shoots up from under the stuck head. It
@@ -1617,15 +1652,10 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int) -> int | None:
     the eyes from just south of where the body would surface round them."""
     cx, cy = px + 8, py + 12
     marks = w.get("icicles", ())
-    if any(abs(cx - mx) < 12 and abs(cy - my) < 12 for mx, my in marks):
-        # On a mark (they fall in ~40 ticks, from Act II in a row): take
-        # the first step whose spot 12 px on is clear of every mark.
-        for act, sx, sy in ((ACTION_DOWN, 0, 12), (ACTION_UP, 0, -12),
-                            (ACTION_RIGHT, 12, 0), (ACTION_LEFT, -12, 0)):
-            if not any(abs(cx + sx - mx) < 12 and abs(cy + sy - my) < 12
-                       for mx, my in marks):
-                return act
-        return ACTION_DOWN
+    if any(abs(cx - mx) < WYRM_MARK_NEAR and abs(cy - my) < WYRM_MARK_NEAR
+           for mx, my in marks):
+        # On a mark (they fall in ~40 ticks, from Act II in a row).
+        return wyrm_mark_step(marks, px, py, open_at)
     if w["eyes"] is not None:
         gx, gy, fire = w["eyes"][0] - 1, w["eyes"][1] + 16, True
     else:
@@ -1886,6 +1916,12 @@ def will_max_lane(obs: dict) -> int:
     # beat repeated every other frame and walked the hero into the thump.
     if giant.get("bog_target") and not giant["bog_target"]["open"]:
         return 0
+    # #1628: on a Frost Wyrm icicle mark the step off comes first; the MAX
+    # beat (Up + A at the head) outranked it and held the hero on the mark.
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+    if any(h["kind"] == "icicle" and h["x0"] <= cx < h["x1"] and h["y0"] <= cy < h["y1"]
+           for h in obs.get("hazards", ())):
+        return 0
     lane = hostile_firing_action(obs, giant, FIRE_RANGES[obs["class_id"]])
     if not lane:
         return 0
@@ -1903,7 +1939,9 @@ def will_max_lane(obs: dict) -> int:
 HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2,
                  # #1621: a Bramble Creep band bites the feet cell, and the
                  # band is already one cell wider than the cart's.
-                 "thorn": 1}
+                 "thorn": 1,
+                 # #1628: the obs box is the cart's own; 2 px of margin.
+                 "icicle": 2}
 HAZARD_WARN_FRAMES = 40
 # #1495: a Fold Star's body hurts in both phases (combat.c's contact walk;
 # the contracted core only differs in taking hits). In the stage 2-8 soak
@@ -3253,7 +3291,11 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             if step:
                 return step
         elif enemy.get("wyrm_target"):
-            action = wyrm_action(enemy["wyrm_target"], px, py, elapsed)
+            # The cart's collision (the standing body's statue box is
+            # painted only without overlays) and the pilot's keep-outs.
+            action = wyrm_action(enemy["wyrm_target"], px, py, elapsed,
+                                 lambda x, y: (pose_open(obs, x, y, False)
+                                               and pose_open(obs, x, y)))
             if action is not None:
                 return action
         elif enemy.get("bog_target"):
