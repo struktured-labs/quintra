@@ -46,6 +46,7 @@ from quintra_harkstone import _header_int, breathe_next, guard_next
 ROOT = Path(__file__).resolve().parent.parent
 BREATH_EVERY = _header_int("HK_BREATH_EVERY")
 QUIET = _header_int("HK_QUIET_TICKS")
+PUNISH = _header_int("HK_PUNISH_TICKS")
 HOLD = _header_int("HK_BREATH_HOLD")
 CLOSE_WARN = _header_int("HK_CLOSE_WARN")
 HK = int(re.search(r"#define HK_W\s+(\d+)",
@@ -64,6 +65,8 @@ BAR_Y0 = 18                                 # BOSS_BAR_OAM_Y
 GLOW = addr("_palette_bg_shadow") + (6 * 4 + 1) * 2    # BG 6, colour 1
 LIT = 0x7FF4                                # harkstone.c: the open visor
 HP, IFRAMES = PL + 2, PL + 15
+NR43 = 0xFF22
+RICOCHET, IMPACT = 0x19, 0x63               # sfx_impact.c's NR43 values
 
 
 def hooks(pb):
@@ -121,6 +124,10 @@ def wait_landing(pb, boss, limit=260):
 
 
 def cadence():
+    # #1657's bar: the stone opens on one landing in 2-3, for 1.5-2 s.
+    assert BREATH_EVERY in (2, 3), f"HK_BREATH_EVERY {BREATH_EVERY}: want 2-3"
+    assert 90 <= PUNISH <= 120 and 90 <= QUIET <= 120, (
+        f"windows {PUNISH}/{QUIET} ticks: want 1.5-2 s")
     pb, boss = enter_boss(0, keep_open=True)
     seen = hooks(pb)
     try:
@@ -154,6 +161,8 @@ def cadence():
             if not w:
                 break
             glow = pb.memory[GLOW] | pb.memory[GLOW + 1] << 8
+            if pb.memory[boss + 24]:
+                continue                    # a flash (the crack tell) owns it
             (late if w < CLOSE_WARN else early).append(glow == LIT)
         # The landing's white flash comes first; then the glow burns steady.
         # (it may hand over with a flicker in the first ticks).
@@ -276,6 +285,7 @@ def armour_vs_hit():
             bx, by, side = stone_box(pb)
             hp0, a0, h0 = pb.memory[boss + 14], seen["armour"], seen["hit"]
             flash = jolt = 0
+            noise = set()
             plant_shot(pb, bx + side // 2, by + side - 4)
             for _ in range(12):
                 hold_safe(pb)
@@ -286,8 +296,9 @@ def armour_vs_hit():
                 pb.tick()
                 flash = max(flash, pb.memory[boss + 24])
                 jolt = max(jolt, pb.memory[BAR_Y] - BAR_Y0)
+                noise.add(pb.memory[NR43])
             return (hp0 - pb.memory[boss + 14], seen["armour"] - a0,
-                    seen["hit"] - h0, flash, jolt)
+                    seen["hit"] - h0, flash, jolt, noise)
 
         shut = one(False)
         opened = one(True)
@@ -300,6 +311,11 @@ def armour_vs_hit():
             f"open core: hit {opened[2]}, armour {opened[1]}")
         assert opened[3] > 0, "the open core did not flash on a hit"
         assert opened[4] > 0, "the boss bar did not jolt on a hit"
+        # The two reach the APU: the noise channel holds the ricochet's
+        # 7-bit rattle on a clank and the impact's low crunch on a hit.
+        assert RICOCHET in shut[5] and IMPACT not in shut[5], (
+            f"shut stone NR43 {sorted(map(hex, shut[5]))}")
+        assert IMPACT in opened[5], f"open core NR43 {sorted(map(hex, opened[5]))}"
         return shut, opened
     finally:
         pb.stop(save=False)

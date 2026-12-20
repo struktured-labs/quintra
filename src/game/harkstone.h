@@ -77,7 +77,11 @@
 #ifndef HK_HP_NORMAL
 #define HK_HP_NORMAL 255
 #endif
-#define HK_EASY_HP_PCT 30u
+// Easy keeps 15% (38 HP; was 30% of 102: 30). #1657 gives Easy about four
+// times the open time (one landing in 2, windows half again as long), and
+// test_harkstone_easy_holds wants the whole Easy fight inside the 3600-frame
+// stall cap (12 holds fell in 1,384-2,586 frames at 30 HP).
+#define HK_EASY_HP_PCT 15u
 #define HK_VOLLEY_SLOW 120
 // Neither is a multiple of the three wells, so the open well and the Lance's
 // well move round.
