@@ -464,6 +464,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_void_halo.py
 	uv run --quiet --with pyboy python scripts/test_sunwheel.py
 	uv run --quiet --with pyboy python scripts/test_bellwarden.py
+	uv run --quiet --with pyboy python scripts/test_warden_stays_beaten.py
 	uv run --quiet --with pyboy python scripts/test_enemy_density.py
 	$(PYBOY_RUN) scripts/test_dungeon_director.py
 	$(PYBOY_RUN) scripts/test_return_echo.py
