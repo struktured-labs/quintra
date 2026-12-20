@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc"))
-PUNISH_TICKS = 34
+PUNISH_TICKS = None                      # HK_PUNISH_TICKS, set below from harkstone.h
 
 
 def _window_addr(rom=ROM):
@@ -94,6 +94,7 @@ def _header_int(name):
 
 
 BREATH_EVERY = _header_int("HK_BREATH_EVERY")
+PUNISH_TICKS = _header_int("HK_PUNISH_TICKS")      # #1657: 90 (was a stale 34)
 
 
 def _beat_addr(rom=ROM):

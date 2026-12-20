@@ -1106,12 +1106,21 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         if (hk_window) {
             // #1657: the stone stays in its well for the window, and it
             // cracks open loudly: the weak point's crystal ping and a burst
-            // at the core, on top of the glow.
+            // at the core, on top of the glow. Not in the Choir: there they
+            // would mark the real stone among its echoes.
             core->vx = (i8)(core->vx + HK_BREATH_HOLD);
-            sfx_play(SFX_WEAK);
-            fx_spawn(SPR_FX_IMPACT, 3, (i16)anchor_x[w] + 12,
-                     (i16)anchor_y[w] + 12, 16);
-            if (RUN_IS_EASY()) hk_window = (u8)(hk_window + (hk_window >> 1));
+            if (!hk_choir) {
+                sfx_play(SFX_WEAK);
+                fx_spawn(SPR_FX_IMPACT, 3, (i16)anchor_x[w] + 12,
+                         (i16)anchor_y[w] + 12, 16);
+            }
+            // Easy: half again as long, up to HK_EASY_WINDOW_MAX, which
+            // ends inside the hold (96 + HK_BREATH_HOLD) so the next landing
+            // never cuts it short and its closing blink always shows.
+            if (RUN_IS_EASY()) {
+                hk_window = (u8)(hk_window + (hk_window >> 1));
+                if (hk_window > HK_EASY_WINDOW_MAX) hk_window = HK_EASY_WINDOW_MAX;
+            }
         }
         // The old volley (fired 34 ticks after each landing by the motion)
         // keeps to guard landings: a breath landing is the punish beat.

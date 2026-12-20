@@ -59,6 +59,8 @@
 #define HK_PUNISH_TICKS 90
 #define HK_QUIET_TICKS  110
 #define HK_BREATH_HOLD  24
+// Easy's windows (half again as long) stop here: inside the 96 + 24 hold.
+#define HK_EASY_WINDOW_MAX 112
 // The window's last ticks blink the glow: it is about to shut.
 #define HK_CLOSE_WARN   24
 

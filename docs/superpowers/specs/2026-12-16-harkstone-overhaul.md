@@ -590,7 +590,7 @@ move and land a volley.
 | | before | #1657 |
 |---|---|---|
 | landings that open, Normal | 1 in 7 | 1 in 3 (as Boss Rush, #1642) |
-| landings that open, Easy | 1 in 5 | 1 in 2 |
+| landings that open, Easy | 1 in 5 | 1 in 2 (windows half again as long, capped at `HK_EASY_WINDOW_MAX` 112 so they end inside the hold) |
 | loud window (`HK_PUNISH_TICKS`) | 34 | 90 (1.5 s) |
 | quiet window (`HK_QUIET_TICKS`) | 50 | 110 (1.8 s) |
 | stone held in the well after an opening landing | 0 | `HK_BREATH_HOLD` 24 |
@@ -602,6 +602,8 @@ waits 96 + 24 ticks before the next jump.
 
 - The landing that opens it plays the weak point's crystal ping (`SFX_WEAK`)
   and throws a bright burst at the core, on top of the visor and prism glow.
+  Not in the Choir (Act III): there they would mark the real stone among
+  its echoes.
 - The glow burns steady while it is open, and blinks off and on in the last
   `HK_CLOSE_WARN` (24) ticks: it is about to shut.
 
@@ -618,23 +620,44 @@ The two must never be mistaken for each other.
 | boss bar | still | jolts 2 px, twice |
 
 Both sounds are banked (`src/audio/sfx_impact.c`, bank 55), so `sfx.c` and
-its enum are untouched (#1658 adds `SFX_BLOCK` there). The ricochet is the
-armour sound for every armoured Colossus that goes through the coil catch
-(`hydra_huge_coil_hit`) and for spells on a shut body (`magic.c`); the
-impact is every Colossus hit that lands.
+its enum are untouched (#1658 adds `SFX_BLOCK` there). Their CH1 half plays
+at most once per 24 frames and claims CH1 for 6, and never under a melody
+lock: CH1 is the melody's, and a held volley clanks several times a second.
+
+Scope:
+- The ricochet is the armour sound for every body that goes through the
+  coil catch (`hydra_huge_coil_hit`: Harkstone's shut stone and the Hydra's
+  coil) and for spells on a shut body (`magic.c`).
+- A shot the colossus guard refuses (`colossus_guard.c`, a rate meter) keeps
+  the quiet `SFX_TICK`: it refuses a volley's later shots into an OPEN core,
+  which must never sound shut.
+- The impact sound, the 7-tick flash and the second beat of hit-stop are
+  Harkstone's. The other giants keep `SFX_HIT`, a 4-tick flash and one beat:
+  a 7-tick flash would mask their volley tell (`enemy_ai.c` arms it at flash
+  0), and their fights were tuned on one beat. The bar jolt is every
+  Colossus's.
 
 ### Contact
 
 `harkstone_contact()` returned 0. The shut stone now bites a hero pressed to
-it: half a hit and a shove, as any Colossus body. The open stone does not:
-that is the moment to close in. The hero's box is x − 1..x + 17,
-y + 7..y + 17; measured against where the stone's tiles stop the hero on
-each face, it overlaps by 1 px pressed and misses at 2 px off.
+its left, right or back face: half a hit and a shove, as any Colossus body.
+The open stone does not: that is the moment to close in. The hero's box is
+x − 1..x + 17, y + 9..y + 17; measured against where the stone's tiles stop
+the hero, it overlaps by 1 px pressed and misses at 2 px off.
+
+The front does not bite. y + 9 is every Colossus's hurtbox top (the hero's
+lower body, `large_boss.c`), and pressed to the front the hero's feet stop
+at the stone's base. That is where a hero fights the stone from, and below
+the third well, by the room's bottom wall, it is the only floor: with
+y + 7 the oracle (`test_harkstone_oracle`) took an unavoidable hit there in
+Act IV.
 
 `test_harkstone_feedback` walks the hero into all four faces (well 1: left,
-right, bottom; well 0: top; well 2 stands against the room's right wall)
-and checks contact there, and that a Wolfkin stab and a Corvin shot fired
-pressed to each face land on the open core.
+right, bottom; well 0: top; well 2 stands against the room's right wall).
+It checks contact on the shut sides and back, never the front, the open
+stone or 2 px off, that 16 touches cost HP (a half hit at the stage-1 share
+mostly soaks to 0), and that a Wolfkin stab and a Corvin shot fired pressed
+to each face land on the open core.
 
 ### HP and the hit share
 

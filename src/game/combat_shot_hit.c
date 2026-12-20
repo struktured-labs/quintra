@@ -258,9 +258,10 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         return 1;
     }
     if (guarded) {
-        // Spent like a hit (pierce, blade lockout) but no damage. #1657: a
-        // refused hit is an ineffective one: the armour's ricochet.
-        sfx_play_armour();
+        // Spent like a hit (pierce, blade lockout) but no damage. Not the
+        // armour's ricochet (#1657 review): the guard refuses a volley's
+        // later shots into an OPEN core, which must never sound shut.
+        sfx_play(SFX_TICK);
         goto spent;
     }
     if (shot->ai_data[3] & PROJ_FLAG_SPLASH) {
@@ -288,12 +289,17 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         ej->hp = (u8)(ej->hp - dmg);
         ej->ai_data[7] = weak ? 7 : 4;
         // #1657: a hit that lands on a Colossus is an impact, never a tick:
-        // a heavier sound, a longer white flash, a beat of hit-stop and the
-        // bar jolts. Its armour's catch is the opposite (sfx_play_armour).
+        // the heavier sound (below) and the bar jolts. Its armour's catch
+        // is the opposite (sfx_play_armour). Harkstone alone also flashes
+        // longer and holds a second beat: a 7-tick flash on the other giants
+        // would mask their volley tell (enemy_ai.c arms it at flash 0), and
+        // their fights were tuned on one beat of hit-stop.
         if (ej->ai_data[0] == ENEMY_STONE_SENTINEL && (ej->ai_data[3] & 1)) {
-            ej->ai_data[7] = 7;
             boss_bar_jolt_start();
-            if (g_hitstop < 2) g_hitstop = 2;
+            if (ej->ai_data[2] == HARK_SKIN) {
+                ej->ai_data[7] = 7;
+                if (g_hitstop < 2) g_hitstop = 2;
+            }
         }
         if (!(shot->ai_data[3] & PROJ_FLAG_WILL_WAVE)) {
             i8 kvx = shot->vx, kvy = shot->vy;
@@ -315,8 +321,16 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
             sfx_play(SFX_WEAK);
         } else if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
                    && (ej->ai_data[3] & 1)) {
-            sfx_play_boss_hit();
-            boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
+            // #1657: Harkstone's hit is the impact; the other giants keep
+            // SFX_HIT (their cues were tuned and tested on it, #1119). The
+            // voice first: its CH4 growl would overwrite the crunch.
+            if (ej->ai_data[2] == HARK_SKIN) {
+                boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
+                sfx_play_boss_hit();
+            } else {
+                sfx_play(SFX_HIT);
+                boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
+            }
         } else {
             sfx_play(SFX_HIT);
         }

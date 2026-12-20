@@ -29,10 +29,9 @@ void boss_bar_track(u8 idx, u8 max) BANKED;
 // Writes the four cells at oam when they fit under entity_oam_cap.
 u8 boss_bar_draw(u8 oam) BANKED;
 
-// #1657: a hit that lands jolts the bar (sfx_impact.c, bank 55): its cells
-// draw at boss_bar_y, BOSS_BAR_OAM_Y but for a few frames after a hit.
+// #1657: a hit that lands jolts the bar: its cells draw at boss_bar_y,
+// BOSS_BAR_OAM_Y but for a few frames after a hit (boss_bar_track ticks it).
 extern u8 boss_bar_y;
 void boss_bar_jolt_start(void) BANKED;
-void boss_bar_jolt_tick(void) BANKED;      // once a room frame
 
 #endif

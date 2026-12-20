@@ -58,7 +58,8 @@ WELL_TX = [int(v) for v in re.search(
 WELL_TY = [int(v) for v in re.search(
     r"#define HK_WELL_TY\s+\{([^}]*)\}",
     (ROOT / "src/game/harkstone.h").read_text()).group(1).split(",")]
-SFX_WEAK = 11                               # sfx.h's enum
+SFX_WEAK = [m.group(1) for m in re.finditer(
+    r"^\s*(SFX_\w+)", (ROOT / "src/audio/sfx.h").read_text(), re.M)].index("SFX_WEAK")
 HK_WINDOW, HK_WELL, HK_NOISE = addr("_hk_window"), addr("_hk_well"), addr("_hk_noise")
 BAR_Y = addr("_boss_bar_y")
 BAR_Y0 = 18                                 # BOSS_BAR_OAM_Y
@@ -357,6 +358,17 @@ def contact():
                 assert shut[0], f"{face[0]}: pressed to the shut stone, nothing touched the hero"
             assert not opened[0], f"{face[0]}: the open stone touched the hero"
             assert not short[0], f"{face[0]}: the stone touched a hero 2 px off its face"
+        # Contact costs HP, not only i-frames: a half hit at the stage-1
+        # share soaks to 0 most touches (the carry keeps the rest), so
+        # press the left face again until the carry spends.
+        face = FACES[0]
+        goto_well(pb, boss, face[1])
+        lost = 0
+        for _ in range(16):
+            walk_in(pb, boss, face, open_=False)
+            lost += touched(pb, boss, False)[1]
+        assert lost > 0, "16 touches of the shut stone cost the hero no HP"
+        out["hp_over_16"] = lost
         return out
     finally:
         pb.stop(save=False)
@@ -404,7 +416,7 @@ def main():
           f"(one in {BREATH_EVERY}), window {window} ticks, ping on opening, closing "
           f"blink; shut: clank, 0 HP, no flash, bar still; open: impact, "
           f"{opened[0]} HP, flash {opened[3]}, bar jolt {opened[4]} px; contact "
-          f"on the shut sides and back (HP {[v[0][1] for v in touch.values()]}), "
+          f"on the shut sides and back ({touch['hp_over_16']} HP over 16 touches), "
           f"never the front, open or 2 px off; pressed hits Wolfkin {wolf}, Corvin {corv}")
 
 

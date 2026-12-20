@@ -7,8 +7,9 @@
 //           noise rattle: a ricochet. No hurt flash, no hit-stop, the bar
 //           stays still (the callers).
 //   hit:    a low thump dropping in pitch under a long, heavy noise crunch:
-//           an impact. The body flashes white, the world stops a beat and
-//           the boss bar jolts (boss_bar_jolt_start).
+//           an impact. The boss bar jolts (boss_bar_jolt_start); on
+//           Harkstone the body also flashes longer and the world stops a
+//           second beat (combat_shot_hit.c).
 //
 // Banked, as the rune and Tone Path voices are, so the resident dispatcher
 // (sfx.c) and its enum stay as they are.
@@ -16,68 +17,61 @@
 #include <gb/gb.h>
 #include "audio/sfx.h"
 #include "core/types.h"
-#include "game/boss_bar.h"
 
-u8 boss_bar_y = BOSS_BAR_OAM_Y;
-static u8 jolt;
+// CH1 is the melody's. A volley held on the stone clanks or lands several
+// times a second, so the CH1 half of each sound plays at most once per
+// CH1_EVERY frames and claims CH1 for CH1_CLAIM (#1657 review: one per 12,
+// claiming 10, held the melody off CH1 most of the fight). A melody lock
+// (a fanfare, cue_sfx.c) keeps CH1 outright. The CH4 half plays every time.
+#define CH1_EVERY 24u
+#define CH1_CLAIM 6
 
-static u8 ting_at;
+static u8 ting_at, thump_at;
+
+static u8 ch1_free(u8 *at) {
+    u8 now = (u8)sys_time;
+    if (sfx_melody_locked() || (u8)(now - *at) < CH1_EVERY) return 0;
+    *at = now;
+    return 1;
+}
 
 void sfx_play_armour(void) BANKED {
-    u8 now = (u8)sys_time;
     sfx_will_active = 0;
-    // CH4: 7-bit (metallic) noise, fast clock, short: every clank.
+    // CH4: 7-bit (metallic) noise, fast clock; envelope 9 falling every
+    // 1/64 s: ~140 ms, inside the 8-frame claim.
     NR42_REG = 0x91;
     NR43_REG = 0x19;
     NR44_REG = 0x80;
-    // CH1: duty 25%, ~2.1 kHz, sweep down fast (time 1, decrease, shift 2),
-    // envelope 12 falling every step: a ting gone in ~10 frames. At most
-    // one per 12 frames: a volley held on the shut stone clanks several
-    // times a second, and CH1 is the melody's.
-    if ((u8)(now - ting_at) >= 12u) {
-        ting_at = now;
+    sfx_claim_channels(0, 8);
+    if (ch1_free(&ting_at)) {
+        // CH1: duty 25%, ~2.08 kHz, sweep down fast (time 1, decrease,
+        // shift 2), envelope 12 falling every 1/64 s: a ting of ~190 ms.
         NR10_REG = 0x1A;
         NR11_REG = 0x40;
         NR12_REG = 0xC1;
         NR13_REG = (u8)(1985u & 0xFF);
         NR14_REG = (u8)(0x80 | (1985u >> 8));
-        sfx_claim_channels(10, 8);
-    } else {
-        sfx_claim_channels(0, 8);
+        sfx_claim_channels(CH1_CLAIM, 0);
     }
 }
-
-static u8 thump_at;
 
 void sfx_play_boss_hit(void) BANKED {
-    u8 now = (u8)sys_time;
     sfx_will_active = 0;
-    // CH4: 15-bit noise, low clock, loud and slow to fall (~150 ms):
-    // heavier and longer than SFX_HIT's dry 70 ms crunch. Every hit.
-    NR42_REG = 0xF3;
+    // CH4: 15-bit noise, low clock (~1.4 kHz), full volume falling every
+    // 1/64 s: a ~230 ms crunch, inside the 14-frame claim; heavier and
+    // longer than SFX_HIT's dry one.
+    NR42_REG = 0xF1;
     NR43_REG = 0x63;
     NR44_REG = 0x80;
-    // CH1: duty 50%, ~290 Hz, swept down: a thump under the crunch, at
-    // most one per 12 frames (CH1 is the melody's; see the ting).
-    if ((u8)(now - thump_at) >= 12u) {
-        thump_at = now;
+    sfx_claim_channels(0, 14);
+    if (ch1_free(&thump_at)) {
+        // CH1: duty 50%, ~290 Hz swept down, full volume falling every
+        // 1/64 s: a thump under the crunch.
         NR10_REG = 0x1A;
         NR11_REG = 0x80;
-        NR12_REG = 0xF2;
+        NR12_REG = 0xF1;
         NR13_REG = (u8)(1600u & 0xFF);
         NR14_REG = (u8)(0x80 | (1600u >> 8));
-        sfx_claim_channels(12, 14);
-    } else {
-        sfx_claim_channels(0, 14);
+        sfx_claim_channels(CH1_CLAIM, 0);
     }
-}
-
-// The boss bar jolts down 2 px and back, twice, when a hit lands.
-void boss_bar_jolt_start(void) BANKED {
-    jolt = 8;
-}
-
-void boss_bar_jolt_tick(void) BANKED {
-    if (jolt) --jolt;
-    boss_bar_y = (u8)(BOSS_BAR_OAM_Y + ((jolt & 2) ? 2 : 0));
 }

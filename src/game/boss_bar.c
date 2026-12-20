@@ -15,7 +15,14 @@
 u8 boss_bar_on;
 u8 boss_bar_hp;
 u8 boss_bar_oam = 0xFF;
+u8 boss_bar_y = BOSS_BAR_OAM_Y;
 static u8 bar_max;
+static u8 jolt;
+
+// #1657: a hit that lands jolts the bar down 2 px and back, twice.
+void boss_bar_jolt_start(void) BANKED {
+    jolt = 8;
+}
 
 // The emblem and five pip-pair tiles (boss_bar_art.h, GPT Image 2 art via
 // sprite-eval), uploaded each time the bar appears: bank-1 OBJ 245..250.
@@ -48,7 +55,13 @@ static void show(u8 cur, u8 max) {
 }
 
 void boss_bar_track(u8 idx, u8 max) BANKED {
-    boss_bar_jolt_tick();               // #1657: settle a hit's jolt
+    // #1657: settle a hit's jolt. One test when idle: this runs every room
+    // frame, and a busy Fold Star room has no cycles to spare
+    // (test_fold_bloom_busy lost two loops in 180 to an unconditional tick).
+    if (jolt) {
+        --jolt;
+        boss_bar_y = (jolt & 2) ? (u8)(BOSS_BAR_OAM_Y + 2) : BOSS_BAR_OAM_Y;
+    }
     if (idx == 0xFF || !entities[idx].hp) {
         boss_bar_on = 0;
         return;
