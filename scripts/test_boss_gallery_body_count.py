@@ -20,9 +20,16 @@ Synthetic part (no ROM): a fake memory holding a body only on the BG map.
     full-width HUD window, and an unset (0x0) or garbage box all count 0;
   * the other BG map (LCDC bit 3) is the one read when it is shown.
 
-Live part (needs rom/working/quintra.gbc): boot to the stage 7 and stage 8
-bosses with the gallery's own helpers and require at least 16 BG body tiles
-from the stamp alone.
+Bar-v2 bodies (#1637): the Kiln King, the Frost Wyrm and Bogheart draw
+their own bodies in bank-1 BG tiles on palettes 5 and 6, in a box their
+module publishes (kiln_tx/ty 8x6, wy_tx/ty 10x6, Bogheart fixed at 9,2
+10x7). Synthetic: such a body counts through module_bg_body_tiles; the same
+cells on another palette, outside the box, or with no box count 0.
+
+Live part (needs rom/working/quintra.gbc):
+  * stages 7 and 8: at least 16 BG body tiles from the stamp alone;
+  * all nine stages: at least 16 body tiles through the gallery's own
+    body_tiles_in_frame and module_boxes (stage 3 after the pack fuses).
 """
 from __future__ import annotations
 
@@ -169,6 +176,79 @@ def synthetic() -> None:
     check(count(mem) == 52, f"...and 52 when LCDC shows that map ({count(mem)})")
 
 
+def bar_v2() -> None:
+    mem = FakeMemory()
+    for y in range(2, 9):
+        for x in range(9, 19):
+            mem.cell(x, y, 100 + x, 0x08 | (6 if y == 5 else 5))
+    box = [(9, 2, 10, 7)]
+    got = gallery.module_bg_body_tiles(mem, box)
+    check(got == 70, f"a bar-v2 body (10x7, palettes 5/6) counts 70 ({got})")
+    check(count(mem) == 0, "...which no other count sees")
+    got = gallery.body_tiles_in_frame(mem, TILEMAP, REACH, RUN_STATE, box)
+    check(got == 70, f"body_tiles_in_frame counts it with its box ({got})")
+    check(gallery.module_bg_body_tiles(mem, []) == 0, "no box counts 0")
+    check(gallery.module_bg_body_tiles(mem, [(0, 10, 10, 7)]) == 0,
+          "bank-1 palette-5 cells outside the box count 0")
+    for y in range(2, 9):
+        for x in range(9, 19):
+            mem.vram[1][0x9800 + y * 32 + x] = 0x08 | 2
+    check(gallery.module_bg_body_tiles(mem, box) == 0,
+          "bank-1 cells on another palette (floor, doom paint) count 0")
+    for y in range(2, 9):
+        for x in range(9, 19):
+            mem.vram[1][0x9800 + y * 32 + x] = 5
+    check(gallery.module_bg_body_tiles(mem, box) == 0,
+          "bank-0 cells inside the box count 0")
+
+
+def live_all(rom, addrs) -> None:
+    from make_stage_states import advance_to_boss, advance_to_sanctuary, boot_to_stage
+    tilemap, entities, player = (addrs["_room_tilemap"], addrs["_entities"],
+                                 addrs["_player"])
+    reach = gallery.symbol_address(rom, "_reach_queue")
+    run_state = gallery.symbol_address(rom, "_run_state")
+    phase = gallery.symbol_address(rom, "_cinder_phase")
+    syms = {n: gallery.symbol_address(rom, n) for n in (
+        "_kiln_on", "_kiln_dead", "_kiln_tx", "_kiln_ty", "_wy_dead",
+        "_wy_sunk", "_wy_tx", "_wy_ty", "_bog_dead")}
+    for stage, name in enumerate(gallery.NAMES):
+        pyboy, _, _ = boot_to_stage(rom, addrs, stage, "normal", 0)
+        try:
+            advance_to_sanctuary(pyboy, addrs, stage)
+            advance_to_boss(pyboy, addrs, stage)
+            core = next((entities + k * 28 for k in range(32)
+                         if pyboy.memory[entities + k * 28] == 2
+                         and pyboy.memory[entities + k * 28 + 1] & 1
+                         and pyboy.memory[entities + k * 28 + 20] & 1), None)
+            if core is None:
+                check(False, f"stage {stage + 1} {name}: no live weak point")
+                continue
+            best = 0
+            # The gallery's own window: 121 frames (stage 3 at two ticks each).
+            for frame in range(240 if stage == 2 else 121):
+                pyboy.memory[player + 15] = 255
+                if stage == 2 and frame == 10:
+                    # Cross the pack's half-HP line: the husks fuse and the
+                    # Kiln King rises 64 ticks later (the gallery's staging).
+                    pyboy.memory[core + 14] = max(
+                        1, (pyboy.memory[core + 23] >> 1) - 8)
+                pyboy.tick()
+                if stage == 2 and pyboy.memory[phase] != 2:
+                    continue
+                best = max(best, gallery.body_tiles_in_frame(
+                    pyboy.memory, tilemap, reach, run_state,
+                    gallery.module_boxes(pyboy.memory, syms, stage)))
+            if stage == 1:
+                # Briar grows its crown meal by meal; the gallery stages it.
+                check(best > 0, f"stage 2 {name}: {best} body tiles (> 0)")
+                continue
+            check(best >= 16, f"stage {stage + 1} {name}: {best} body tiles "
+                  "in frame (>= 16)")
+        finally:
+            pyboy.stop(save=False)
+
+
 def live() -> None:
     if not ROM.exists():
         print("  skip live part: no rom/working/quintra.gbc")
@@ -195,10 +275,12 @@ def live() -> None:
                   "body tiles in frame (>= 16)")
         finally:
             pyboy.stop(save=False)
+    live_all(rom, addrs)
 
 
 def main() -> int:
     synthetic()
+    bar_v2()
     live()
     print(f"{'FAIL' if failures else 'PASS'} test_boss_gallery_body_count "
           f"({len(failures)} failure{'s' if len(failures) != 1 else ''})")

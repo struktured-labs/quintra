@@ -224,7 +224,9 @@ def leave_den_song(pb, frames, where):
         m = pb.memory
         now = (m[MUSIC], m[NR52] & 1, m[NR12])
         if last[0] == MUSIC_RIFTWILD_DEN and now[0] != MUSIC_RIFTWILD_DEN:
-            held = now[1] and now[2] == last[2] and last[1]
+            # Volume 0 with the DAC on (NR12 0x08) is a rest, not a held
+            # note: since #1603/#1618 a mute keeps CH1 enabled (no pop).
+            held = now[1] and now[2] == last[2] and last[1] and (now[2] & 0xF0)
             assert not held, (
                 f"the den's counter note (NR12 0x{now[2]:02X}) still sounds on CH1 "
                 f"after the switch to track {now[0]} ({where})")
