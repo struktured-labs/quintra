@@ -76,6 +76,7 @@ BOSS_LO, BOSS_HI = addr("_oam_cap_boss_lo"), addr("_oam_cap_boss_hi")
 # A live Will MAX art's cels (WILL_MAXFX_OAM_LO..+3) are cosmetic: oam_cap's
 # hole_take puts them in the low tier with the FX (#1175), untagged.
 VORTEX, MAXFX_LIVE, MAXFX_LO = addr("_picsean_vortex_ticks"), addr("_will_maxfx_live"), 32
+MAXFX_OAM = addr("_will_maxfx_oam")    # the art's own copy of its 4 cels
 GUARD_END = sym("_oam_guard_end")
 
 
@@ -119,6 +120,18 @@ def run(capped: bool) -> dict:
             boss = range(mem[BOSS_LO], mem[BOSS_HI])
             art = (range(MAXFX_LO, MAXFX_LO + 4)
                    if mem[VORTEX] and mem[MAXFX_LIVE] else range(0))
+            # A Will MAX art drawn after the body owns its cels even inside
+            # [boss_lo, boss_hi): oam_cap's maxfx_on_top ends the body below
+            # them (#1357), so hiding one is not hiding the body. Same test
+            # as the cart: the shadow cels (y as drawn, before the cap hid
+            # them) equal the art's copy byte for byte (#1655: Corvin's
+            # ward filled the Will meter in the stage-6 Colossus fight).
+            art_owned = range(0)
+            if mem[MAXFX_LIVE] and all(
+                    (mem[HID_Y + MAXFX_LO + k // 4] or mem[SHADOW + MAXFX_LO * 4 + k]
+                     if k % 4 == 0 else mem[SHADOW + MAXFX_LO * 4 + k])
+                    == mem[MAXFX_OAM + k] for k in range(16)):
+                art_owned = range(MAXFX_LO, MAXFX_LO + 4)
             shown_tag_bands = set()
             hid_bands = set()
             for i in range(40):
@@ -130,7 +143,7 @@ def run(capped: bool) -> dict:
                     k = "max_run_tag" if tagged else "max_run"
                     res[k] = max(res[k], run_len[i])
                     res["hero_hidden"] += i < 4
-                    res["boss_hidden"] += i in boss
+                    res["boss_hidden"] += i in boss and i not in art_owned
                     res["pre_hidden"] += 4 <= i < mem[GEN_LO]
                     if not tagged:
                         hid_bands.add(band(hy))
