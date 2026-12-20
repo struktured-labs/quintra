@@ -93,7 +93,7 @@ void fight_stop_thaw(void) BANKED {
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
 #ifndef HARKSTONE_PCT
-#define HARKSTONE_PCT 17
+#define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
 #endif
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
     HARKSTONE_PCT, 27, 50,  15, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 15; #1575: Bogheart 40

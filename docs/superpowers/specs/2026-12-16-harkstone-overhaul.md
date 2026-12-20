@@ -635,3 +635,31 @@ each face, it overlaps by 1 px pressed and misses at 2 px off.
 right, bottom; well 0: top; well 2 stands against the room's right wall)
 and checks contact there, and that a Wolfkin stab and a Corvin shot fired
 pressed to each face land on the open core.
+
+### HP and the hit share
+
+The wider windows land about twice the hits a minute: at the old 102 HP and
+17% share the stage-1 arena (8 seeds a hero) went from 2/40 average-tier
+wins (median 2.8 min) to 40/40 with no deaths (1.2 min). The campaign stone
+now keeps `HK_HP_NORMAL` 255 (the u8 cap) and Easy 15% of it (38 HP).
+Stage-1 arena, campaign Normal, 255 HP, front exempt:
+
+| share | average wins | skilled wins | median win |
+|---|---|---|---|
+| 17 | 6/40 (Wolfkin 1, Sauran 2, Corvin 1, Picsean 2) | 14/40 (all five) | 2.1 min |
+| 18 | 6/40 (Sauran, Corvin 3, Picsean, Vespine) | 7/40 | 1.9 min |
+| **19 (shipped)** | **4/40 (Wolfkin, Corvin, Picsean 2)** | **5/40 (four heroes)** | **1.8 min** |
+| 20 | 2/40 | 1/40 (skilled below average: the cliff) | 2.0 min |
+| 25 | 0/40 | 1/40 | — |
+
+With the front biting (the `y + 7` box), 30 and 45 lost all 80 fights in
+about a minute: the bot fights from below the stone.
+
+19 is the highest share in the 0-10% average-tier band (addendum 1: raise
+17) where the skilled tier still wins at least as often as the average one.
+Per-class stage-1 shares: Wolfkin 19, Sauran 24 (130%), Corvin 11 (3/4,
+then 80%), Picsean 19, Vespine 14 (3/4).
+
+Follow-up: the median win (1.8 min) is under the 3.5-6 min bar, and HP is
+at the u8 cap. Length needs phase HP (an act refill, as Duskharrow's 80) or
+shorter windows, never more damage to the hero.
