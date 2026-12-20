@@ -84,7 +84,7 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
                  # each head's strike depth is locked at its tell.
                  "_boss_act", "_hh_depth",
                  # #1659: boss bar v2 floor patches (boss_floor.h).
-                 "_boss_floor_live", "_bf_tx", "_bf_ty", "_bf_w", "_bf_h",
+                 "_boss_floor_live", "_procgen_current_room_is_boss", "_bf_tx", "_bf_ty", "_bf_w", "_bf_h",
                  "_bf_kind", "_bf_painted",
                  # #1619: the hold-B ward's state (magic.c).
                  "_magic_ward_ticks", "_magic_ward_cd", "_magic_cure_used",
@@ -356,9 +356,23 @@ class QuintraPyBoyEnv:
         self._last_bosses = obs["bosses"]
 
     def _floor_patches(self, mem) -> list[tuple[int, int, int, int, int]]:
-        """(tx, ty, w, h, kind) for each painted boss_floor patch (#1659)."""
+        """(tx, ty, w, h, kind) for each painted boss_floor patch (#1659).
+
+        boss_floor_live stays set after a bar-v2 fight, and the tables are
+        boss_overlay bytes the serpent Colossus and Briar Crown (skin 1)
+        reuse, so the cart reads them only in a boss room
+        (procgen_current_room_is_boss); the pilot also wants a live Colossus
+        that is not skin 1."""
         a = self.addrs
         if "_boss_floor_live" not in a or not mem[a["_boss_floor_live"]]:
+            return []
+        if not mem[a["_procgen_current_room_is_boss"]]:
+            return []
+        en = a["_entities"]
+        skins = [mem[en + i * 28 + 19] for i in range(32)
+                 if mem[en + i * 28] == 2 and mem[en + i * 28 + 1] & 1
+                 and mem[en + i * 28 + 20] & 1]
+        if not skins or 1 in skins:
             return []
         out = []
         for i in range(4):                       # BF_SLOTS
