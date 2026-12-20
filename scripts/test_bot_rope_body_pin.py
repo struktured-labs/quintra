@@ -24,6 +24,8 @@ pins her to the north wall.
           with 30 i-frames, so no dash is armed: the window there is still
           90, not widened for everyone.
 
+  #1561: the Easy dash from the north wall must not point UP into it.
+
 Run: uv run --with "pyboy==2.7.0" --with pillow --with numpy --with lupa \
          python scripts/test_bot_rope_body_pin.py
 """
@@ -182,6 +184,20 @@ def main() -> int:
         check(on_wall and any(h[0] == f0 for h in rope_hits),
               f"Easy: it fires on a repeated Rope hit while she is on the wall "
               f"(f{f0} at {px},{py})")
+        # #1561: the dash is an 8-px double tap; from the wall strip it
+        # must not point into that wall (UP from y=3 went nowhere).
+        # The bot's own edge rule (quintra_giant_body_dash_dir).
+        into = {0x40: py <= 7, 0x80: py >= 136 - 16,
+                0x20: px <= 7, 0x10: px >= 160 - 24}
+        d = int(rope_dash[0][6], 16)
+        tx, ty = map(int, rope_dash[0][4:6])
+        sx, sy = {0x40: (0, -8), 0x80: (0, 8), 0x20: (-8, 0),
+                  0x10: (8, 0)}.get(d, (0, 0))
+        opens = (abs(px + sx - tx) + abs(py + sy - ty)
+                 > abs(px - tx) + abs(py - ty))
+        check(not into.get(d, False) and opens,
+              f"Easy: the dash leaves along the wall, not into it, and opens "
+              f"the gap to the Rope (dir={d:02X} at {px},{py}, Rope {tx},{ty})")
         away = [f for f, x, y in track[f0:f0 + 45]
                 if max(abs(x - px), abs(y - py)) >= 8]
         later = [h[0] for h in rope_hits if f0 < h[0] <= f0 + 120]
@@ -198,7 +214,7 @@ def main() -> int:
           f"Normal: hits {min(gaps or [0])}+ frames apart arm no dash "
           f"(gaps {gaps}, {len(dashes)} dash(es))")
     print(f"[bot-rope-body-pin] {'FAIL' if failures else 'PASS'} "
-          f"{5 - len(failures)}/5")
+          f"{6 - len(failures)}/6")
     return 1 if failures else 0
 
 
