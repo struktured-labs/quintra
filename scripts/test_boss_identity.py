@@ -227,9 +227,12 @@ def main():
     pb.stop(save=False)
     pb, boss = enter_boss(0, keep_open=True)
     # Stages 1-3 on Normal keep 40/32/27% of the authored cap (#579/#661);
-    # Harkstone scales its share to the design doc's 255 cap (#1445).
-    assert pb.memory[boss + 14] == 102, (  # 220 x 0.40 = 88, x 255/220
-        f"starter Colossus pacing drifted: {pb.memory[boss + 14]}")
+    # the campaign Harkstone keeps HK_HP_NORMAL outright (#1657; was 102,
+    # 220 x 0.40 = 88 x 255/220).
+    hk_hp = int(re.search(r"#define HK_HP_NORMAL\s+(\d+)",
+                          (ROOT / "src/game/harkstone.h").read_text()).group(1))
+    assert pb.memory[boss + 14] == hk_hp, (
+        f"starter Colossus pacing drifted: {pb.memory[boss + 14]}, want {hk_hp}")
     assert pb.memory[boss + 25] == 0xFF, "early Colossus contact body drifted"
     max_hp = pb.memory[boss + 23]  # ai_data[6], captured by boss_tick
     assert max_hp > 1, "boss never captured its starting HP for enrage"

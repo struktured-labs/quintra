@@ -5896,14 +5896,16 @@ end
 -- The well (0-based) whose landing opens next: w itself while it is open.
 -- A breath is every period-th landing (harkstone.c BREATH_EVERY: hk_beat
 -- counts landings and the core opens on 0), and a quiet stone steps the
--- wells in turn, so the next breath lands (5 - beat) % 5 wells on. A full
--- noise meter sends a jump at the hero instead; the next landing re-reads.
+-- wells in turn, so the next breath lands (period - beat) % period wells on.
+-- A full noise meter sends a jump at the hero instead; the next landing
+-- re-reads. #1657: one landing in 2 on Easy, 3 on Normal (was 5 and 7);
+-- Boss Rush is 3 too (HK_BREATH_EVERY_RUSH).
 function hark_goal_well(w, open)
     if hark_seen_well ~= w then
         hark_seen_well, hark_land_beat = w, emu:read8(HK_BEAT_ADDR)
     end
     if open then return w end
-    local period = EASY and 5 or 7
+    local period = EASY and 2 or 3
     local n = (period - hark_land_beat) % period
     if n == 0 then n = period end
     return (w + n) % 3
