@@ -80,7 +80,7 @@ static void fresh(void) {
 
 static void act_change(entity_t *core) {
     // #1659: the act refill (Normal campaign only), before hb_act moves on.
-    if (boss_act > hb_act && !EASY && !rush_active
+    if (boss_act > hb_act && !EASY && !rush_active && hb_force != 0xFF
         && run_state.bosses_beaten < BOSSES_TO_WIN) {
         u16 h = (u16)core->hp + HY_PHASE_HP;
         u8 top = core->ai_data[6];

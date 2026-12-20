@@ -38,8 +38,8 @@
 #define HB_SPIT_GAP 150
 #endif
 
-extern u8 hb_force;
-extern u8 hb_close;              // #1659: heads within 40 px of the hero              // tests: 1 erupt now; 0xFF no doom, tiles or adds
+extern u8 hb_force;              // tests: 1 erupt now; 0xFF no doom, tiles, adds or act refill
+extern u8 hb_close;              // #1659: heads within 40 px of the hero
 extern u8 hb_dooms;
 
 // Every Hydra tick, from hydra_huge_tick. Returns 1 while the omen runs
