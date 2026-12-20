@@ -2036,10 +2036,116 @@ def signature_danger(obs: dict, px: int, py: int, margin: int = 4) -> bool:
     return abs(hx - cx) < 96 + margin and abs(hy - cy) < 96 + margin
 
 
+# #1662: the Dread Reaper hunt (kind 34). Its 14x14 body deals contact
+# damage in every phase, and the room stays sealed until it dies. The mGBA
+# balance bot keeps four px off it (#881, reaper_body_away); this pilot had
+# only #1495's detour yield, and walked into it. Stage-3 Corvin (room 56)
+# lost all 8 HP to the body, three hits of four while it stood still.
+ENEMY_STAGE_REAPER = 34
+REAPER_BODY_MARGIN = 4      # px between the hurtbox and the body (#881)
+# In stages 3, 6 and 9 the hunt Reaper charges (enemy_patterns.c
+# enemy_return_variant, variant bosses_beaten % 3 == 2): a 32-frame tell
+# (ai_data[2] 1) locks a cardinal, ai_data[4], then 24 frames of up to two
+# 1-px steps a frame (ai_data[2] 2). The hero leaves the swept lane.
+REAPER_CHARGE_REACH = 52    # 24 x 2 px, and a little
+REAPER_LANE_MARGIN = 3
+DIR8 = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
+
+
+def reaper_boxes(obs: dict) -> list[tuple[int, int, int, int, int]]:
+    """(x0, y0, x1, y1, margin) contact boxes the hero keeps off: each live
+    Reaper's body and, while a charge is told or under way, its lane."""
+    boxes = []
+    for g in obs.get("hostiles", ()):
+        if g.get("kind") != ENEMY_STAGE_REAPER:
+            continue
+        hb = g.get("hitbox") or 0xEE
+        x0, y0 = g["x"], g["y"]
+        x1, y1 = x0 + (hb >> 4), y0 + (hb & 15)
+        boxes.append((x0, y0, x1, y1, REAPER_BODY_MARGIN))
+        if ((obs.get("stage", 1) - 1) % 3 == 2 and g.get("pattern") in (1, 2)):
+            dx, dy = DIR8[g.get("collapse", 0) & 7]
+            r = REAPER_CHARGE_REACH
+            boxes.append((min(x0, x0 + dx * r), min(y0, y0 + dy * r),
+                          max(x1, x1 + dx * r), max(y1, y1 + dy * r),
+                          REAPER_LANE_MARGIN))
+    return boxes
+
+
+def reaper_touch(obs: dict, px: int, py: int, body_only: bool = False,
+                 margin: int | None = None) -> bool:
+    """The hero's hurtbox at (px, py), x+5..x+10 and y+9..y+14 (entity.c
+    aabb_overlap_player), within a box's margin of a Reaper box."""
+    for x0, y0, x1, y1, m in reaper_boxes(obs):
+        if body_only and m != REAPER_BODY_MARGIN:
+            continue
+        m = m if margin is None else margin
+        if (px + 11 + m > x0 and px + 5 - m < x1
+                and py + 15 + m > y0 and py + 9 - m < y1):
+            return True
+    return False
+
+
+def onto_reaper(obs: dict, pad: int, travel: int) -> bool:
+    """#1662: does a `travel`-px lunge on `pad` carry the hurtbox into a
+    Reaper's body or told charge lane? Already in one, only a lunge that
+    ends in one counts: a dash out is the escape."""
+    dx, dy = pad_delta(pad)
+    px, py = obs["x"], obs["y"]
+    if not (dx or dy):
+        return False
+    if reaper_touch(obs, px, py, margin=0):
+        return reaper_touch(obs, px + dx * travel, py + dy * travel, margin=0)
+    return any(reaper_touch(obs, px + dx * k, py + dy * k, margin=0)
+               for k in range(1, travel + 1))
+
+
+REAPER_ESCAPE_HORIZON = 48   # frames: leaving a lane can take 20 px
+REAPER_STEP_LOOK = 4         # frames of a step checked for entering a box
+
+
+def reaper_guard(obs: dict, action: int) -> int:
+    """#1662: keep the hurtbox out of every Reaper box (reaper_boxes).
+
+    Inside one, take the pad that leaves it soonest (evade_filter's 24-frame
+    horizon is too short to leave a charge lane, so every pad tied and the
+    routed retreat ran along it). Outside, drop a pad whose next poses enter
+    one. A/B bits are kept, so a lined-up shot still fires."""
+    if not any(g.get("kind") == ENEMY_STAGE_REAPER for g in obs["hostiles"]):
+        return action
+    px, py = obs["x"], obs["y"]
+    pad = action & 0x0F
+
+    def exit_frame(cand):
+        if not cand:
+            return REAPER_ESCAPE_HORIZON + 1
+        for t, (x, y) in enumerate(_path(obs, cand, REAPER_ESCAPE_HORIZON), 1):
+            if not reaper_touch(obs, x, y):
+                return t
+        return REAPER_ESCAPE_HORIZON + 1
+
+    if reaper_touch(obs, px, py):
+        best = min(_CANDIDATES, key=lambda c: (exit_frame(c), c != pad))
+        if exit_frame(best) > REAPER_ESCAPE_HORIZON:
+            return action
+        return (action & ~0x0F) | best
+
+    def enters(cand):
+        return any(reaper_touch(obs, x, y)
+                   for x, y in _path(obs, cand)[:REAPER_STEP_LOOK])
+
+    if pad and enters(pad):
+        keep = [b for b in DIR_ACTIONS if pad & b and not enters(b)]
+        return (action & ~0x0F) | (keep[0] if keep else 0)
+    return action
+
+
 def hazard_score(obs: dict, px: int, py: int) -> int:
     """How many visible boss-part hazards the pose at (px, py) touches."""
     cx, cy = px + 8, py + 12
     hits = 2 if signature_danger(obs, px, py) else 0
+    if reaper_touch(obs, px, py):
+        hits += 1
     # A Colossus body is contact damage too: its 16px anchor sits inside a
     # roughly 36x24 contact box (large_boss_contact / the anchor hitbox).
     for g in obs["hostiles"]:
@@ -2090,15 +2196,16 @@ _CANDIDATES = (0, ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT,
                ACTION_DOWN | ACTION_RIGHT, ACTION_DOWN | ACTION_LEFT)
 
 
-def _path(obs: dict, pad: int) -> list[tuple[int, int]]:
-    """Hero poses for frames 1..EVADE_HORIZON holding `pad`, stopping at
+def _path(obs: dict, pad: int,
+          horizon: int = EVADE_HORIZON) -> list[tuple[int, int]]:
+    """Hero poses for frames 1..horizon holding `pad`, stopping at
     walls (the same feet/body probes as routing)."""
     dx, dy = pad_delta(pad)
     # The hero, like every body, moves once per room-loop pass.
     scale = HERO_SPEED * _pace["rate"] * (0.75 if dx and dy else 1.0)
     px, py = obs["x"], obs["y"]
     poses, last = [], (px, py)
-    for t in range(1, EVADE_HORIZON + 1):
+    for t in range(1, horizon + 1):
         nx = round(px + dx * scale * t)
         ny = round(py + dy * scale * t)
         if (nx, ny) != last and not pose_open(obs, nx, ny):
@@ -2316,8 +2423,8 @@ def evade_filter(obs: dict, action: int) -> int:
     the A/B bits are kept, so a sidestep may still fire.
     """
     if (not obs["projectiles"] and not obs.get("hazards")
-            and not any(g.get("giant") or g.get("kind") == ENEMY_FOLD_STAR
-                        for g in obs["hostiles"])):
+            and not any(g.get("giant") or g.get("kind") in (
+                ENEMY_FOLD_STAR, ENEMY_STAGE_REAPER) for g in obs["hostiles"])):
         return action
     pad = action & 0x0F
     if pad and action & ACTION_A:
@@ -2931,7 +3038,11 @@ def controller_action(obs: dict, elapsed: int) -> int:
                      # #1621: a lunge carries the hero off the shelter, or
                      # into a thorn band.
                      or doom is not None
-                     or onto_thorn(obs, bit, DASH_TRAVEL + 4))):
+                     or onto_thorn(obs, bit, DASH_TRAVEL + 4)
+                     # #1662: an aim tap's double tap lunged into a resting
+                     # Reaper's body.
+                     or onto_reaper(obs, bit, DASH_TRAVEL + 4)
+                     or onto_reaper(obs, pad, DASH_TRAVEL + 4))):
             action &= ~bit
             if obs.get("world_mode") and not action & 0x0F:
                 # #883: on a field the same drop pinned the hero beside an
@@ -3080,6 +3191,7 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
             action |= unstick_step(obs)
     routed = action
     action = evade_filter(obs, action)
+    action = reaper_guard(obs, action)
     action = collapse_guard(obs, routed, action)
     action = rune_guard(obs, action)
     action = pit_guard(obs, action)
@@ -3126,6 +3238,9 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
         if pad and dash_into_pit(obs, pad):
             # #1152: a trap pit is open air, so the lunge does not stop at
             # its lip the way it stops at a wall; the hero falls and dies.
+            pad = 0
+        if pad and onto_reaper(obs, pad, DASH_REACH):
+            # #1662: nor into a Reaper's body.
             pad = 0
         dash_macro(obs, pad)
         if _dash["seq"]:
