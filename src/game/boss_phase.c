@@ -5,8 +5,10 @@
 #include "game/unnamer_bar.h"
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
+#include "game/duskharrow.h"
 #include "game/briar_crown.h"
 #include "game/mire_roots.h"
+#include "game/bogheart.h"
 #include "game/boss_projectile.h"
 #include "game/enemy_ai.h"
 #include "game/player.h"
@@ -28,11 +30,13 @@ static u8 area_armed;
 
 #define FINALE_STAGE(e) ((u8)((e)->ai_data[2] - 7) < 2)
 // Harkstone (#1445, stage 1, skin 0), Briar Crown (#1467), the Kiln King
-// (#1480, skin 2: the Kilnback pack, then the kiln's three) and the Frost
-// Wyrm (#1505, skin 3) have the finale's four acts too, at 75 / 50 / 25%.
+// (#1480, skin 2: the Kilnback pack, then the kiln's three), the Frost
+// Wyrm (#1505, skin 3), Bogheart (#1575, skin 4) and Duskharrow (#1582,
+// skin 5) have the finale's four acts too, at 75 / 50 / 25%.
 #define FOUR_ACTS(e) (FINALE_STAGE(e) || !(e)->ai_data[2] \
     || (e)->ai_data[2] == BRIAR_SKIN || (e)->ai_data[2] == 2 \
-    || (e)->ai_data[2] == WYRM_SKIN)
+    || (e)->ai_data[2] == WYRM_SKIN || (e)->ai_data[2] == BOG_SKIN \
+    || (e)->ai_data[2] == DUSK_SKIN)
 
 static i16 magnitude(i16 n) { return n < 0 ? -n : n; }
 
@@ -95,43 +99,14 @@ static void summon(entity_t *boss) {
     if (boss_phase_clock == 192) summon_sites = 0;
 }
 
-static void mire_ring_tick(void) {
-    static const i8 dx[8] = { 0,17,24,17,0,-17,-24,-17 };
-    static const i8 dy[8] = { -24,-17,0,17,24,17,0,-17 };
-    u8 i;
-    i16 x, y, distance;
-    if (boss_phase_clock == 112) {
-        area_x = player.x + 8;
-        area_y = player.y + 12;
-        area_armed = 1;
-        boss_voice(4,BOSS_VOICE_ATTACK);
-    }
-    if (area_armed && boss_phase_clock >= 112 && boss_phase_clock < 144 && !(boss_phase_clock & 7))
-        for (i=0;i<8;++i)
-            if (fx_spawn(SPR_SHIELD_AURA,3,(i16)area_x+dx[i]-4,(i16)area_y+dy[i]-4,7) == 0xFF)
-                area_armed = 0;
-    if (boss_phase_clock != 144 || !area_armed) return;
-    area_armed = 0;
-    for (i=0;i<8;++i)
-        fx_spawn(SPR_FX_IMPACT,3,(i16)area_x+dx[i]-4,(i16)area_y+dy[i]-4,16);
-    x = magnitude(player.x + 8 - area_x);
-    y = magnitude(player.y + 12 - area_y);
-    if (x < 30 && y < 30) {
-        distance = x*x + y*y;
-        if (distance >= 16*16 && distance < 30*30) hurt(2);
-    }
-    for (i=0;i<8;i+=2)
-        boss_projectile_spawn((i16)area_x+dx[i],(i16)area_y+dy[i],i*4,BOSS_SHOT_WAVE,0,1);
-}
-
 static void area_tick(entity_t *e) {
     static const i8 dx[4] = { -16,16,0,0 };
     static const i8 dy[4] = { 0,0,-16,16 };
     u8 i, stage = e->ai_data[2];
     i16 x, y;
-    // A Doom Strike's omen is the only thing to read (#1577).
+    // A Doom Strike's omen is the only thing to read (#1577). Bogheart's
+    // stage-4 roots and bog stay below (#1607 replaced the mire ring).
     if (boss_doom_live()) { area_armed = 0; return; }
-    if (stage == 4) { mire_ring_tick(); return; }
     if (boss_phase_clock == 64) {
         area_x = player.x + 8;
         area_y = player.y + 12;
@@ -152,6 +127,25 @@ static void area_tick(entity_t *e) {
     if (x < 18 && y < 18 && x*x+y*y < 18*18) hurt(2);
     for (i=0;i<4;++i)
         boss_projectile_spawn(area_x,area_y,i*8,BOSS_SHOT_ARC,0,1);
+}
+
+// #1582: a Harvest returns before the link code below, but its omen holds
+// the Soul Link (duskharrow.c sets boss_link_active). Show it the same way:
+// the HUD icon, the linked palette, and hero shots already flying are
+// PRELINK on the tick it comes on, as they are at a clock link.
+static void dusk_link_show(entity_t *e) {
+    u8 i;
+    if (boss_link_active) {
+        if (e->palette != 3)
+            for (i = 0; i < MAX_ENTITIES; ++i)
+                if (entities[i].type == ENT_PROJECTILE && (entities[i].flags & EF_PLAYER_PROJ))
+                    entities[i].ai_data[4] |= PROJ_PRELINK;
+        hud_show_boss_link(1);
+        e->palette = 3;
+    } else {
+        hud_show_boss_link(2);
+        e->palette = 6;
+    }
 }
 
 u8 boss_phase_tick(entity_t *e) BANKED {
@@ -198,7 +192,14 @@ u8 boss_phase_tick(entity_t *e) BANKED {
 
     // The Reaper's picture follows its timers on every tick, including the
     // stagger and Death Sweep ticks that return before its motion runs.
-    if (e->ai_data[2] == 5) reaper_anim_tick(e);
+    // #1582: Duskharrow's Harvest holds it (no motion, volley or sweep).
+    if (e->ai_data[2] == 5) {
+        reaper_anim_tick(e);
+        if (dusk_tick(e)) {
+            dusk_link_show(e);
+            return 1;
+        }
+    }
     // #1445: Harkstone's stone (harkstone.c) runs every tick, the stagger
     // included. boss_tick's bank is full, so it is called from here, before
     // the jump: a landing is seen the tick after it.
@@ -214,10 +215,20 @@ u8 boss_phase_tick(entity_t *e) BANKED {
         boss_phase_clock = ++e->y_frac;
         return 0;
     }
+    // #1575: Bogheart (bogheart.c) beats on its own clock: no root cast,
+    // no area strike, no summons.
+    else if (e->ai_data[2] == BOG_SKIN && BOG_LIVE()) {
+        bog_tick(e, e->x_pad);
+        if (e->x_pad) { e->x_pad--; return 1; }
+        boss_phase_clock = ++e->y_frac;
+        return 0;
+    }
     if (e->x_pad) { e->x_pad--; return 1; }
     boss_phase_clock = ++e->y_frac;
     if (e->ai_data[2] == 4 && mire_roots_service(e)) hurt(2);
-    if (e->ai_data[2] == 5 && boss_phase) {
+    // #1582: the Soul Link from Act II (four acts: boss_act, not the
+    // shared half-health phase).
+    if (e->ai_data[2] == 5 && boss_act) {
         linked = boss_phase_clock >= 128 && boss_phase_clock < 224;
         if (linked && !boss_link_active) {
             for (i=0;i<MAX_ENTITIES;++i)

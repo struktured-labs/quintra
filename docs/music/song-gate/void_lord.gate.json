@@ -1,0 +1,62 @@
+{
+ "slug": "void_lord",
+ "passed": false,
+ "failures": [
+  "take section changes the console does not follow (chroma-change cos < 0.5): {7: 0.473, 11: 0.206, 20: 0.136}"
+ ],
+ "lead": 1.0,
+ "drum_f1": 0.988,
+ "drum_class": 1.0,
+ "length_ratio": 1.0048,
+ "loudness_r": 0.764,
+ "bass_reported": 0.9289,
+ "heard_r": 0.9061,
+ "lead_skyline_reported": 0.1637,
+ "silent_lane_bytes": {
+  "lead": 0,
+  "drum": 0
+ },
+ "late_frame_onsets": {
+  "lead": 1,
+  "drum": 0
+ },
+ "lead_merged": 1665,
+ "chord_window": 0.05,
+ "bars": [
+  77,
+  77
+ ],
+ "apex": [
+  64,
+  72,
+  1.0
+ ],
+ "sections": [
+  [
+   7,
+   0.474
+  ],
+  [
+   11,
+   0.206
+  ],
+  [
+   15,
+   0.594
+  ],
+  [
+   20,
+   0.136
+  ],
+  [
+   27,
+   0.546
+  ],
+  [
+   31,
+   0.767
+  ]
+ ],
+ "seconds": 123.17609024047852,
+ "take_seconds": 122.59018855928507
+}

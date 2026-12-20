@@ -481,7 +481,7 @@ static void evict_and_absorb(void) {
             if (ferry_frame & 7) continue;
             cx = e->x + 8; cy = e->y + 8;
             if (cx < (i16)((FERRY_X0 - 1) * 8) || cy < (i16)(FERRY_Y0 * 8)
-                || cy >= (i16)((FERRY_Y0 + FERRY_H) * 8)) continue;
+                || cy >= (i16)FERRY_KEEP_Y1) continue;
             e->x = (i16)PX(-4);
             e->y = (i16)PY(FERRY_ENTRY_Y);
         } else if (e->type == ENT_PROJECTILE && (e->flags & EF_PLAYER_PROJ)) {

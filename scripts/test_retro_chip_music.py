@@ -455,8 +455,77 @@ def section_checks() -> None:
     check(msg.endswith("{8: -1.000}"), f"the failure prints the cosine floored to 3 places ({msg})")
 
 
+def melody_v3_checks() -> None:
+    """#1588: Melody v3 for any take (melody_convert) and the bank packer."""
+    import numpy as np
+    from retro_chip_music import melody_convert as mc
+    from song_emit_quintra import pack
+    rng = np.random.default_rng(7)
+    # fit_grid finds a take's 16th grid near its drum grid.
+    bpm, phase, six = 150.0, 0.30, 60.0 / 150.0 / 4
+    ts = phase + six * np.sort(rng.choice(np.arange(400), 300, replace=False)) + rng.normal(0, 0.008, 300)
+    f = mc.fit_grid(ts + 0.010, ts, ts, 150.1, 0.31)
+    # The phase is fitted to both stems at once, so phase + a stem's latency
+    # is that stem's grid, and the latencies differ by the stems' offset.
+    check(abs(f.bpm - bpm) < 0.02 and abs(f.phase + f.lat_other - phase) < 0.003,
+          f"fit_grid recovers 150 BPM and the `other` grid at 0.300 ({f.bpm:.3f}, {f.phase + f.lat_other:.4f})")
+    check(abs((f.lat_drums - f.lat_other) - 0.010) < 0.003,
+          f"the drums' latency is 10 ms over `other`'s ({1000 * (f.lat_drums - f.lat_other):.1f} ms)")
+    # Drift follows a take that slides 40 ms over 40 bars.
+    bar = 16 * six
+    slots = np.arange(0, 40 * 16)
+    tt = phase + slots * six + 0.040 * slots / len(slots)
+    d = mc.Drift(tt, bpm, phase, tt[-1])
+    check(abs((d(tt[-50]) - d(tt[50])) - 0.040 * 540 / 640) < 0.006,
+          f"Drift tracks a 40 ms slide bar by bar ({1000 * (d(tt[-50]) - d(tt[50])):.1f} ms over 540 16ths)")
+    # Past a wrap: a 120 ms slide is more than half a 16th (50 ms); the tracker follows it.
+    tt = phase + slots * six + 0.120 * slots / len(slots)
+    d = mc.Drift(tt, bpm, phase, tt[-1])
+    check(abs((d(tt[-50]) - d(tt[50])) - 0.120 * 540 / 640) < 0.010,
+          f"Drift follows a slide past half a 16th ({1000 * (d(tt[-50]) - d(tt[50])):.1f} ms, want 101)")
+    # place: a note stays on its 16th within half a row of the take, else it
+    # moves to the nearest 32nd row; the line stays monophonic.
+    g = Grid(bpm=150.0, t0=0.0 + mc.CONSOLE_LEAD, rows_per_beat=8)
+    half = g.row_sec / 2
+    line = [Note(row=8, length=4, midi=60), Note(row=12, length=4, midi=62)]
+    src = {(8, 60): 8 * g.row_sec + 0.4 * half, (12, 62): 12 * g.row_sec + 1.6 * half}
+    out = mc.place(line, g, src, lambda n: n.midi)
+    check([n.row for n in out] == [8, 13], f"place keeps a near 16th and moves a far one a row ({out})")
+    check(out[0].row + out[0].length <= out[1].row, "placed notes do not overlap")
+    # A note moved earlier into the one before cuts it; two on one row keep the later.
+    line = [Note(row=8, length=4, midi=60), Note(row=12, length=4, midi=62), Note(row=14, length=2, midi=64)]
+    src = {(8, 60): 8 * g.row_sec, (12, 62): 10.9 * g.row_sec, (14, 64): 11.1 * g.row_sec}
+    out = mc.place(line, g, src, lambda n: n.midi)
+    check([(n.row, n.midi) for n in out] == [(8, 60), (11, 64)] and out[0].length == 3,
+          f"place: a moved note cuts the one before, and of two on a row the later stays ({out})")
+    # bias: a stem transcribed 1.6 half-rows late stays on its 16th once its lag is taken off.
+    out = mc.place([Note(row=12, length=4, midi=40)], g, {(12, 40): 12 * g.row_sec + 1.6 * half},
+                   lambda n: n.midi, bias=1.6 * half)
+    check([n.row for n in out] == [12], f"place with the stem's lag removed keeps its 16th ({out})")
+    hits = mc.place([Hit(row=4, cls="kick")], g, {(4, "kick"): 4 * g.row_sec - 1.4 * half}, lambda h: h.cls)
+    check([h.row for h in hits] == [3], f"a drum hit moves the same way ({hits})")
+    # A transcription double trigger (22 ms) is one note; 60 ms apart are two.
+    ev = [Event(1.000, 1.2, 71, 80), Event(1.022, 1.3, 71, 90), Event(1.5, 1.6, 71, 80), Event(1.56, 1.7, 71, 80)]
+    m = mc.merge_retriggers(ev)
+    check(len(m) == 3 and m[0].end == 1.3 and m[0].velocity == 90,
+          f"merge_retriggers joins a 22 ms double trigger, keeps a 60 ms repeat ({m})")
+    # pack: first fit, largest first, highest bank first; fails when full.
+    where = pack([12000, 9000, 6000, 4000, 3000], [63, 62, 61])
+    check(where == [63, 62, 62, 63, 61], f"pack: first fit, largest first, highest bank first ({where})")
+    used = {}
+    for size, b in zip([12000, 9000, 6000, 4000, 3000], where):
+        used[b] = used.get(b, 0) + size
+    check(all(v <= 16384 for v in used.values()), f"no bank holds more than 16 KiB ({used})")
+    try:
+        pack([16000, 16000], [63])
+        check(False, "pack refuses songs that do not fit")
+    except SystemExit:
+        check(True, "pack refuses songs that do not fit")
+
+
 def main() -> int:
     grid_checks()
+    melody_v3_checks()
     voice_checks()
     tight_checks()
     lead_window_checks()

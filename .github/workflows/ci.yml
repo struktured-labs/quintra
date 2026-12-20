@@ -282,10 +282,6 @@ jobs:
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_persistent_aim.py
 
-      - name: PyBoy Mire Heart roots
-        if: (success() || failure()) && steps.link_rom.outcome == 'success'
-        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_mire_roots.py
-
       - name: PyBoy room traps (pits, Phoenix save, wall spikes)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_trap_hazards.py
@@ -692,6 +688,22 @@ jobs:
       - name: PyBoy Frost Wyrm body, armour, acts and wreck (#1505)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'
         run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_frost_wyrm.py
+
+      - name: Bogheart tiles match their sources (#1575)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet python scripts/gen_bog_tiles.py --check
+
+      - name: PyBoy Bogheart body, valve, bladders, acts and husk (#1575)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_bogheart.py
+
+      - name: Duskharrow tiles match their sources (#1582)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet python scripts/gen_dusk_tiles.py --check
+
+      - name: PyBoy Duskharrow acts, wisps, Harvest, pools, Nightfall and wreck (#1582)
+        if: (success() || failure()) && steps.link_rom.outcome == 'success'
+        run: uv run --quiet --with "pyboy==2.7.0" --with pillow python scripts/test_duskharrow.py
 
       - name: PyBoy Doom Strike on the Frost Wyrm (#1577, #1581)
         if: (success() || failure()) && steps.link_rom.outcome == 'success'

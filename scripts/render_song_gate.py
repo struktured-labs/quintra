@@ -149,14 +149,14 @@ def console_events(played: list, rows: int, rows_per_bar: int) -> dict:
         # a start volume above 0 (gain 0, a code under the voice's floor or
         # a cut would leave it silent). Pitch per code is pinned by
         # test_music_song_mode's FFT.
-        if cur[0] > gbc.HOLD:
+        if (cur[0] & 0x7F) > gbc.HOLD:
             k = sounds(apus, 0x02, lambda a: a[1])
             if k is None:
                 silent["lead"] += 1
             else:
                 lead.append((t + k / FRAME_HZ, gbc.midi_of(cur[0])))
                 late["lead"] += k
-        if cur[2] > gbc.HOLD:
+        if (cur[2] & 0x7F) > gbc.HOLD:
             bass.append((t, gbc.midi_of(cur[2])))
         if cur[3] & 0x7F:
             k = sounds(apus, 0x08, lambda a: a[2])

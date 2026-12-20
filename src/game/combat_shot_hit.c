@@ -3,6 +3,7 @@
 // this frame: SDCC spills every local of the function that contains both.
 #include "game/briar_crown.h"
 #include "game/frost_wyrm.h"
+#include "game/bogheart.h"
 #include "game/harkstone.h"
 #include "audio/sfx.h"
 #include "game/hexa_boss.h"
@@ -37,6 +38,7 @@
 #include "game/claw_knock.h"
 #include "game/claw_forms.h"
 #include "game/boss_arena.h"
+#include "game/duskharrow.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -95,7 +97,7 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     if (briar_reject(i, j)) return 1;
     // #1505: the Frost Wyrm's shut head (and its eyes' pin in the whiteout)
     // turns splash away too; a blast skips the body scan's wyrm_shot.
-    if (wyrm_shut(j)) return 1;
+    if (wyrm_shut(j) || bog_shut(j)) return 1;
     // #1522: so does Harkstone's shut stone. A splash blast never reaches
     // the large-boss branch that asks the armour (#1445), so the gate is
     // here, where every path to the body passes. 0, not 1: the stone takes
@@ -277,6 +279,8 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         && run_state.bosses_beaten >= BOSSES_TO_WIN && !rush_active)
         dmg = descent_dealt(dmg);
 
+    // #1582: Duskharrow's Harvest recovery takes every shot double.
+    dmg = dusk_dealt(j, dmg);
     magic_hit_status(j, i, ej->hp > dmg);
     if (ej->hp > dmg) {
         ej->hp = (u8)(ej->hp - dmg);
