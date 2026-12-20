@@ -1290,13 +1290,18 @@ u8 harkstone_contact(void) BANKED {
     // harkstone_tick. #1657: the shut stone also bites a hero pressed to it
     // (Carmelo: walking up to it cost nothing). The stone's tiles stop the
     // hero at x - 14 / x + 46 and y - 16 / y + 40 of its box (measured,
-    // test_harkstone_feedback), so this box, x - 1..x + 17 and
-    // y + 7..y + 17, overlaps the stone by 1 px on every face when pressed
-    // (box_hit's sides are inset 2 px) and misses a hero 2 px off. Half a hit and a
+    // test_harkstone_feedback). This box, x - 1..x + 17 and y + 9..y + 17,
+    // overlaps the stone by 1 px pressed to its left, right and back faces
+    // (box_hit's sides are inset 2 px) and misses a hero 2 px off. Its top,
+    // y + 9, is every Colossus's hurtbox (large_boss.c): the hero's lower
+    // body. So the front does not bite: a hero there fights the stone from
+    // its base, and below the third well, by the room's bottom wall, the
+    // only floor is that pressed row (the oracle took an unavoidable hit
+    // there in Act IV with y + 7). Half a hit and a
     // shove, as any Colossus body (combat.c). The open stone does not bite:
     // that is the moment to close in and punish it.
     if (hk_window || hk_stagger || hk_rows < HK_H || hk_choir) return 0;
-    return box_hit((i16)player.x - 1, (i16)player.y + 7,
+    return box_hit((i16)player.x - 1, (i16)player.y + 9,
                    (i16)player.x + 17, (i16)player.y + 17);
 }
 

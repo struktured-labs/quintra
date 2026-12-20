@@ -41,8 +41,7 @@ def relief_int(name):
 
 
 RUSH_PCT = relief_int("RUSH_HARKSTONE_PCT")
-CAMPAIGN_PCT = int(re.search(r"colossus_hit_pct\[COLOSSUS_HIT_STAGES\] = \{\s*(\d+)",
-                             RELIEF).group(1))
+CAMPAIGN_PCT = relief_int("HARKSTONE_PCT")      # #1657: the table's first entry
 CUTS = {2: relief_int("CORVIN_CRYSTAL_PCT"), 1: relief_int("SAURAN_HARK_PCT")}
 RUSH_EVERY = _header_int("HK_BREATH_EVERY_RUSH")
 CAMPAIGN_EVERY = _header_int("HK_BREATH_EVERY")

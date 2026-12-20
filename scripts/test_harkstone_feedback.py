@@ -18,10 +18,13 @@ then, as Sauran: walking right up to the stone cost nothing.
      flash and leaves the boss bar still; on the open core it plays the
      impact (sfx_play_boss_hit), costs HP, flashes the stone and jolts the
      bar (boss_bar_y).
-  4. Contact: walked into each of the stone's four faces until its tiles
-     stop them, the hero is touched by the shut stone (i-frames, and HP
-     once the share lets a half hit through), never by the open one, and
-     not a pixel back from the face.
+  4. Contact: walked into each of the stone's faces until its tiles stop
+     them, the hero is touched by the shut stone on its left, right and
+     back (i-frames, and HP once the share lets a half hit through), never
+     by the open one, and not 2 px back from the face. The front never
+     bites: the hero fights the stone from its base, and below well 2 that
+     pressed row is the only floor (test_harkstone_oracle found the hit
+     unavoidable there).
   5. Pressed to each face with the core open, a Wolfkin stab and a Corvin
      shot fired into the stone both land.
 
@@ -332,7 +335,10 @@ def contact():
             walk_in(pb, boss, face, open_=False, back=2)
             short = touched(pb, boss, False)
             out[face[0]] = (shut, opened, short)
-            assert shut[0], f"{face[0]}: pressed to the shut stone, nothing touched the hero"
+            if face[0] == "bottom":
+                assert not shut[0], "the stone's front bit a hero at its base"
+            else:
+                assert shut[0], f"{face[0]}: pressed to the shut stone, nothing touched the hero"
             assert not opened[0], f"{face[0]}: the open stone touched the hero"
             assert not short[0], f"{face[0]}: the stone touched a hero 2 px off its face"
         return out
@@ -382,8 +388,8 @@ def main():
           f"(one in {BREATH_EVERY}), window {window} ticks, ping on opening, closing "
           f"blink; shut: clank, 0 HP, no flash, bar still; open: impact, "
           f"{opened[0]} HP, flash {opened[3]}, bar jolt {opened[4]} px; contact "
-          f"on every shut face (HP {[v[0][1] for v in touch.values()]}), never "
-          f"open or 2 px off; pressed hits Wolfkin {wolf}, Corvin {corv}")
+          f"on the shut sides and back (HP {[v[0][1] for v in touch.values()]}), "
+          f"never the front, open or 2 px off; pressed hits Wolfkin {wolf}, Corvin {corv}")
 
 
 if __name__ == "__main__":
