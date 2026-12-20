@@ -43,7 +43,7 @@
 // Acts (§6), by boss_act 0..3 (boss_phase.c gives Briar four).
 #define ACT_HEDGE    1
 #define ACT_BLOOM    2
-#define ACT_WITHER   3
+#define ACT_WITHER   BR_ACT_WITHER
 // States past the Storm Serpent's feed 0, constrict 1 and unwind 2.
 #define ST_TELL      3              // the lunge lane is marked
 #define ST_DASH      4
@@ -361,6 +361,15 @@ static void pollen_start(void) {
     sfx_play(SFX_TICK);
 }
 
+// A storm whose grains have not fallen yet ends (the omen's roses must stay
+// clear): its marks come up.
+static void pollen_cancel(void) {
+    u8 c;
+    if (!br_pollen_t) return;
+    for (c = 0; c < 4; ++c) pollen_mark(c, 0);
+    br_pollen_t = 0;
+}
+
 static void pollen_tick(void) {
     u8 c, x;
     if (!br_pollen_t) return;
@@ -634,6 +643,7 @@ void briar_motion(entity_t *e) BANKED {
         serpent_tail_update(e);
         if (boss_act >= ACT_HEDGE && briar_bar_doom_due() && briar_bar_doom_begin(e)) {
             // Crown of Thorns: it holds and roars; the roses are safe.
+            pollen_cancel();   // #1622: no grain falls through the omen
             e->state = ST_DOOM;
             e->vx = e->vy = 0;
             e->ai_data[7] = 12;

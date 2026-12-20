@@ -17,6 +17,7 @@ from .. import calibration
 from ..ir import Hit, Note, Song
 
 REST, HOLD = 0, 1
+ARTIC = 0x80
 NOTE_OFFSET = 22
 
 # Voice ranges in MIDI. Pulse periods hold within 15 cents of equal
@@ -49,6 +50,7 @@ class Lanes:
     bass: list[int]
     drum: list[int]
     gains: list[int] = field(default_factory=list)   # 0..15 a bar
+    styles: list[int] = field(default_factory=list)  # per-bar style byte (optional)
     folds: list[dict] = field(default_factory=list)
     collisions: list[dict] = field(default_factory=list)
 
@@ -76,7 +78,7 @@ def fold_line(notes: list[Note], voice: str, rows_per_bar: int) -> tuple[list[No
         if m != n.midi:
             log.append({"voice": voice, "bar": n.row // rows_per_bar, "row": n.row,
                         "midi": n.midi, "shift": m - n.midi})
-        out.append(Note(n.row, n.length, m, n.velocity))
+        out.append(Note(n.row, n.length, m, n.velocity, n.artic))
     return out, log
 
 
@@ -90,7 +92,7 @@ def lane(notes: list[Note], rows: int) -> list[int]:
     for n in sorted(notes, key=lambda n: n.row):
         if not 0 <= n.row < rows:
             continue
-        codes[n.row] = n.midi - NOTE_OFFSET
+        codes[n.row] = (n.midi - NOTE_OFFSET) | (ARTIC if n.artic else 0)
         for r in range(n.row + 1, min(rows, n.row + n.length)):
             codes[r] = HOLD
     # A rest after a rest is the same cut; keep it so every row is explicit.
@@ -121,9 +123,13 @@ def lay_out(song: Song, cal: dict | None = None, full_gain: bool = False) -> Lan
     counter, f2 = fold_line(song.counter, "counter", rpb)
     bass, f3 = fold_line(song.bass, "bass", rpb)
     drum, coll = drum_lane(song.drums, song.rows)
+    styles = list(song.bar_style[:song.bars])
+    if styles:
+        pad = styles[-1]
+        styles += [pad] * (-len(styles) % 4)
     return Lanes(lane(lead, song.rows), lane(counter, song.rows),
                  lane(bass, song.rows), drum, bar_gains(song, cal, full_gain),
-                 f1 + f2 + f3, coll)
+                 styles, f1 + f2 + f3, coll)
 
 
 def bar_gains(song: Song, cal: dict | None = None, full_gain: bool = False) -> list[int]:
@@ -151,4 +157,5 @@ def piece_of(code: int) -> str | None:
 
 
 def midi_of(code: int) -> int | None:
-    return code + NOTE_OFFSET if code > HOLD else None
+    c = code & 0x7F
+    return c + NOTE_OFFSET if c > HOLD else None

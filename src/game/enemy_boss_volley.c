@@ -9,6 +9,7 @@
 #include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/briar_crown.h"
+#include "game/bogheart.h"
 #include "game/entity.h"
 #include "game/player.h"
 #include "game/projectile.h"
@@ -33,9 +34,12 @@ static u8 volley_aim(i16 cx, i16 cy) {
 static u8 volley_stage;
 static u8 volley_split_dir;
 static void volley_shot(i16 x, i16 y, u8 d, i8 speed, u8 damage) {
+    // #1582: Duskharrow's hunt fires plain bolts (5), not boomerangs (4):
+    // a returning shot passed the hero twice, and the ranged kits, standing
+    // past its turn, took most of their hits from the way back.
     static const u8 patterns[9][3] = {
         {0,5,3}, {1,4,1}, {5,0,3}, {3,1,3}, {1,2,3},
-        {4,4,3}, {5,5,4}, {1,3,1}, {3,4,3}
+        {5,5,3}, {5,5,4}, {1,3,1}, {3,4,3}
     };
     u8 seed_dir = volley_stage == 6 ? (x < room_world_width / 2 ? 2 : 6) : volley_stage & 7;
     u8 seed = (d == seed_dir && speed == 1)
@@ -55,6 +59,8 @@ void boss_volley_tick(entity_t *e) BANKED {
     i16 cx = FIX8_TO_INT(e->x) + 12;
     i16 cy = FIX8_TO_INT(e->y) + 12;
     if (!damage) damage = 1;
+    // #1575: Bogheart's own beat, spores and flood replace the Mire's lanes.
+    if (e->ai_data[2] == 4 && BOG_LIVE()) return;
     volley_stage = e->ai_data[2];
     volley_split_dir = (u8)((e->ai_data[5] + volley_stage) & 7);
     boss_voice(volley_stage, BOSS_VOICE_ATTACK);
@@ -89,7 +95,9 @@ void boss_volley_tick(entity_t *e) BANKED {
                 cadence = 54;
                 break;
             }
-            volley_shot(cx, cy, volley_aim(cx, cy), 3, damage);
+            // #1582: the hunt's bolts fly at 2, not 3: with the fight four
+            // acts long, a speed-3 aimed burst was half of every death.
+            volley_shot(cx, cy, volley_aim(cx, cy), 2, damage);
             e->ai_data[4]++;
             if (e->ai_data[4] < 3) {
                 e->ai_data[1] = 8;

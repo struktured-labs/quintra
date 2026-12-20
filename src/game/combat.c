@@ -28,6 +28,7 @@ u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "game/rare_enemy.h"
 #include "game/boss_phase.h"
 #include "game/mire_roots.h"
+#include "game/bogheart.h"
 #include "game/pickup.h"
 #include "game/player.h"
 #include "game/procgen.h"
@@ -48,6 +49,7 @@ u8 large_boss_shot_hit(entity_t *shot, u8 i, u8 j) BANKED;
 #include "game/combat_cut.h"
 #include "game/hue_mimic.h"
 #include "game/boss_arena.h"
+#include "game/duskharrow.h"
 
 u8 status_enemy_effective_poise(u8 idx, u8 poise) BANKED;
 u8 status_enemy_hit_damage(u8 idx, u8 damage) BANKED;
@@ -207,13 +209,16 @@ u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED {
             // The giant and its bullets release their slots
             // before effects. Rewards therefore remain real
             // pickups even in a completely saturated fight.
-            if (entities[j].ai_data[2] == 4) mire_roots_clear();
+            // #1575: Bogheart dries into its husk (its roots first).
+            if (entities[j].ai_data[2] == 4) { mire_roots_clear(); bog_fall(); }
             // #1445: Harkstone cracks into its wreck where it stood.
             else if (entities[j].ai_data[2] == HARK_SKIN) harkstone_fall();
             // #1505: the Frost Wyrm shatters into its ice-block wreck.
             else if (entities[j].ai_data[2] == WYRM_SKIN) wyrm_fall();
             // #1467: Briar Crown wilts into its wreck where it fell.
             else if (entities[j].ai_data[2] == BRIAR_SKIN) briar_fall(j);
+            // #1582: Duskharrow leaves its robe and scythe where it fell.
+            else if (entities[j].ai_data[2] == DUSK_SKIN) dusk_fall(j);
             entity_kill(j);
             boss_retired_for_rewards = 1;
             boss_link_active = boss_link_pending = 0;

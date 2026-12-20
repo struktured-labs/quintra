@@ -4,7 +4,7 @@
 Four fights keep their tables in one WRAM block (boss_overlay.h): the
 SERPENT host (Briar Crown, skin 1) spans it, and three guests sit at
 separate offsets inside it: HARK (Harkstone, stage 1), CINDER (the Kiln
-King's fire, stage 3) and MIRE (the Mire Sovereign's roots, stage 5).
+King's fire, stage 3) and MIRE (the Mire Sovereign's roots, until #1575).
 check_boss_overlay.py proves the layout and who may name each table at
 link time; this plays each fight and proves the runtime half:
 
@@ -16,6 +16,9 @@ link time; this plays each fight and proves the runtime half:
     the fight runs, through a Pack open and close (the arena redraw);
   * the Frost Wyrm (stage 4) writes only the FLOOR guest (boss_floor.c's
     arena tile attacks, #1577), and only once it reaches the whiteout;
+  * Bogheart (stage 5, #1575) floods its Act III through the Kiln's pool
+    tables: it writes only the CINDER range, raises no owner flag, and its
+    flood must reach those tables;
   * each owner actually reached its tables (its flag went live), so no arm
     passes on a fight that never started.
 
@@ -48,6 +51,7 @@ RANGES = {
     "HARK": (OFF["BOV_HARK_BRIGHT"], OFF["BOV_HARK_BRIGHT"] + 24),
     "FLOOR": (OFF["BOV_FLOOR_TX"], OFF["BOV_FLOOR_PAINTED"] + 4),
     "SERPENT": (0, SIZE),
+    "BOG": (OFF["BOV_CINDER_TX"], OFF["BOV_CINDER_PAINTED"] + 8),
     None: (0, 0),
 }
 FLAGS = {
@@ -64,9 +68,10 @@ FRAMES = 3600
 
 # stage index (0-based) → the owners of its arena.
 # A fight may own more than one guest (Harkstone: its colours and the
-# FLOOR patches, which sit at separate offsets).
+# FLOOR patches, which sit at separate offsets). Bogheart's "BOG" is the
+# CINDER range under no owner flag (#1607).
 FIGHTS = ((0, ("HARK", "FLOOR")), (1, ("SERPENT",)), (2, ("CINDER", "FLOOR")), (3, ("FLOOR",)),
-          (4, ("MIRE",)))
+          (4, ("BOG",)))
 
 
 def keep_alive(pb):
@@ -126,6 +131,7 @@ def fight(stage, owner):
                    if not any(RANGES[o][0] <= i < RANGES[o][1] for o in owner)]
         for i in foreign:
             m[BLOCK + i] = MARK
+        own = [m[BLOCK + i] for o in owner for i in range(*RANGES[o])]
         seen = set()
         top = m[boss + 23] or m[boss + 14]
         # Step the boss through its acts (3/4, 1/2, 1/4 HP, never 0) so the
@@ -137,13 +143,18 @@ def fight(stage, owner):
             if step == 1:
                 pack_round_trip(pb, seen, owner)
         hit = [i for i in foreign if m[BLOCK + i] != MARK]
-        name = "/".join(owner)
+        name = "Bogheart (the pools)" if owner == ("BOG",) else "/".join(owner)
         if "SERPENT" not in owner:
             assert not hit, (
                 f"stage {stage + 1}: {name} wrote boss_overlay bytes outside its range: "
                 f"{hit[:8]}{'...' if len(hit) > 8 else ''}")
-        for o in owner:
-            assert o in seen, f"stage {stage + 1}: {o}'s fight never went live"
+        if owner == ("BOG",):
+            assert not seen, f"stage 5: an owner flag went live under Bogheart: {seen}"
+            assert [m[BLOCK + i] for o in owner for i in range(*RANGES[o])] != own, (
+                "stage 5: Bogheart's flood never reached the pool tables")
+        else:
+            for o in owner:
+                assert o in seen, f"stage {stage + 1}: {o}'s fight never went live"
         print(f"  stage {stage + 1} {name}: flags {sorted(seen) or 'none'}, "
               f"{len(foreign)} foreign bytes "
               f"{'untouched' if 'SERPENT' not in owner else '(host: spans the block)'}")
@@ -155,7 +166,8 @@ def main():
     for stage, owner in FIGHTS:
         fight(stage, owner)
     print("[boss-overlay] PASS only an arena's own owners live; Harkstone (with its floor), the "
-          "Kiln, the Mire and the Frost Wyrm's floor write only their own ranges, through a Pack round trip")
+          "Kiln, the Frost Wyrm's floor and Bogheart's flood write only their own ranges, "
+          "through a Pack round trip")
     return 0
 
 

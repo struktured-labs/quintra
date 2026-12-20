@@ -2123,6 +2123,10 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 && !RUN_ROOM_IS_TOWN(run_state.room_counter)
                 && !run_state_is_boss_room() && !run_state_is_shop()
                 && !run_state_is_sanctuary()
+                // #1516: a secret vault keeps its parent's cell and has no
+                // hostiles, so it would mark a live Warden beaten, and a
+                // beaten Warden's cell now stays empty.
+                && !run_state.secret_pending
                 && run_state.mission_ready == MISSION_GRAPH_READY) {
                 u8 wlocal = run_state_dungeon_local();
                 if (wlocal == run_state.mission_deep_warden_cell)
