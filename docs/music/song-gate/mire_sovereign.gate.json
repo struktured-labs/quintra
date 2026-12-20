@@ -6,7 +6,7 @@
   "lead: consecutive bars < 0.9 starting at [62, 74, 75, 81]",
   "drum bars F1 < 0.7: [79, 80]",
   "drums: consecutive bars < 0.85 starting at [79]",
-  "take section changes the console does not follow (chroma-change cos < 0.5): {33: 0.379, 38: 0.456, 52: 0.340}"
+  "take section changes the console does not follow (chroma-change cos < 0.5): {33: 0.369, 38: 0.445, 52: 0.338}"
  ],
  "lead": 0.9731,
  "drum_f1": 0.9764,
@@ -14,7 +14,7 @@
  "length_ratio": 1.0053,
  "loudness_r": 0.6971,
  "bass_reported": 0.5604,
- "heard_r": 0.9102,
+ "heard_r": 0.9103,
  "lead_skyline_reported": 0.1399,
  "silent_lane_bytes": {
   "lead": 0,
@@ -38,7 +38,7 @@
  "sections": [
   [
    10,
-   0.764
+   0.759
   ],
   [
    14,
@@ -46,19 +46,19 @@
   ],
   [
    33,
-   0.379
+   0.37
   ],
   [
    38,
-   0.457
+   0.446
   ],
   [
    52,
-   0.34
+   0.338
   ],
   [
    56,
-   0.717
+   0.729
   ],
   [
    62,
