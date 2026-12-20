@@ -623,10 +623,30 @@ def cart_safe_pose(obs: dict, px: int, py: int) -> bool:
             return False
     finally:
         _move["walkable"] = saved
+    return not feet_on_hazard(obs, px, py)
+
+
+def feet_on_hazard(obs: dict, px: int, py: int) -> bool:
+    """The feet centre at pose (px, py) is on spikes or a pit (room.c's
+    feet_tile: spike damage, a fall)."""
     tiles, room_w, room_h = observation_grid(obs)
     fx, fy = (px + 8) // 8, (py + 12) // 8
-    return not (0 <= fx < room_w and 0 <= fy < room_h
-                and tiles[fy * room_w + fx] in HAZARD_FLOOR)
+    return (0 <= fx < room_w and 0 <= fy < room_h
+            and tiles[fy * room_w + fx] in HAZARD_FLOOR | {BGT_PIT})
+
+
+def lands_on_hazard(obs: dict, px: int, py: int) -> bool:
+    """#1661: a tap to (px, py) would put the feet centre on a hazard. A tap
+    the cart blocks (a wall) only turns the hero (room.c sets facing either
+    way), so it is not one."""
+    saved = _move["walkable"]
+    _move["walkable"] = saved | HAZARD_FLOOR
+    try:
+        if not pose_open(obs, px, py):
+            return False
+    finally:
+        _move["walkable"] = saved
+    return feet_on_hazard(obs, px, py)
 
 
 def cornered_lane_action(obs: dict, enemy: dict, max_range: int) -> int:
@@ -647,7 +667,8 @@ def cornered_lane_action(obs: dict, enemy: dict, max_range: int) -> int:
         lane = hostile_firing_action(obs, enemy, max_range,
                                      player_x=x, player_y=y)
         tx, ty = pad_delta(lane)
-        return lane if lane and cart_safe_pose(obs, x + tx, y + ty) else 0
+        return lane if lane and not lands_on_hazard(obs, x + tx, y + ty) \
+            else 0
 
     lane = hostile_firing_action(obs, enemy, max_range)
     if lane and KILN_FACE.get(lane) == obs.get("facing"):
@@ -667,7 +688,9 @@ def cornered_lane_action(obs: dict, enemy: dict, max_range: int) -> int:
                     or abs(nx - px) + abs(ny - py) > CORNER_LANE_REACH):
                 continue
             seen.add((nx, ny))
-            if not cart_safe_pose(obs, nx, ny) or hazard_score(obs, nx, ny):
+            if (not cart_safe_pose(obs, nx, ny) or hazard_score(obs, nx, ny)
+                    or any(detour_too_close({**obs, "x": nx, "y": ny}, h, 0)
+                           for h in obs["hostiles"])):
                 continue
             step = first or action
             if lane_from(nx, ny):
@@ -3478,7 +3501,7 @@ def _controller_action(obs: dict, elapsed: int) -> int:
                 # #1661: an aim tap walks a pixel. Already facing the lane,
                 # never let it walk the feet centre onto spikes: fire alone.
                 tx, ty = pad_delta(lane)
-                if cart_safe_pose(obs, px + tx, py + ty):
+                if not lands_on_hazard(obs, px + tx, py + ty):
                     return lane | ACTION_A
                 if KILN_FACE.get(lane) == obs.get("facing"):
                     return ACTION_A
