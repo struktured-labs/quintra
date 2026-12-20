@@ -55,16 +55,16 @@ static void show(u8 cur, u8 max) {
 }
 
 void boss_bar_track(u8 idx, u8 max) BANKED {
-    // #1657: settle a hit's jolt. One test when idle: this runs every room
-    // frame, and a busy Fold Star room has no cycles to spare
-    // (test_fold_bloom_busy lost two loops in 180 to an unconditional tick).
-    if (jolt) {
-        --jolt;
-        boss_bar_y = (jolt & 2) ? (u8)(BOSS_BAR_OAM_Y + 2) : BOSS_BAR_OAM_Y;
-    }
     if (idx == 0xFF || !entities[idx].hp) {
         boss_bar_on = 0;
         return;
+    }
+    // #1657: settle a hit's jolt, only while a (mini)boss is tracked: this
+    // runs every room frame, and a busy Fold Star room has no cycles to
+    // spare (test_fold_bloom_busy lost a loop in 180 even to an idle test).
+    if (jolt) {
+        --jolt;
+        boss_bar_y = (jolt & 2) ? (u8)(BOSS_BAR_OAM_Y + 2) : BOSS_BAR_OAM_Y;
     }
     show(entities[idx].hp, max);
 }
