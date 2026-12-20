@@ -20,6 +20,7 @@ so nobody could hurt anybody. Now:
 The heads' own reach and hit windows are test_huge_hydra.py's.
 """
 import os
+import re
 from pathlib import Path
 
 from test_boss_identity import PL, addr, enter_boss, put16
@@ -213,12 +214,14 @@ def main():
         f"the floor beside the coil sparked as much ({floor}) as the coil {coil_sparks}")
 
     # 4. Right after the coil volleys, shots on the middle head still hurt.
-    # An idle head's scales are shut (#1584), so it is sent into its aim
-    # (open) and the shots follow it as it drifts.
+    # A head's scales are shut until its tell (#1584), so it is sent into
+    # its aim at the tell's first frame (open; it holds still there).
     settle(pb)
     hp_h = pb.memory[boss + 14]
+    tell = int(re.search(r"#define HH_TELL\s+(\d+)",
+                         (ROOT / "src/game/hydra_huge.c").read_text()).group(1))
     pb.memory[SCRATCH + 4 + 2] = 1          # HH_AIM
-    pb.memory[SCRATCH + 4 + 3] = 200
+    pb.memory[SCRATCH + 4 + 3] = tell
     sparks_at(pb, 0, 0, frames=60,
               follow=lambda pb: (head(pb, 1)[0] + 4, head(pb, 1)[1] + 4))
     assert pb.memory[boss + 14] < hp_h, (
