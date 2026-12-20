@@ -404,29 +404,66 @@ void music_fx_home_drums(void) BANKED {
 // The pulse period of the lowest octave, x16: 131072 * 16 / f for C2..B2.
 // The wave channel's 65536 / f is the same table an octave lower, so one
 // table serves both: each octave up halves the period.
-static const u16 song_period16[12] = {
-    32063, 30264, 28565, 26962, 25449, 24020,
-    22672, 21400, 20199, 19065, 17995, 16985,
-};
+// The reference the table below was computed from, and that
+// test_music_song_mode checks it against (#1669):
+//   song_period16[12] = {
+//       32063, 30264, 28565, 26962, 25449, 24020,
+//       22672, 21400, 20199, 19065, 17995, 16985,
+//   }
+// register = 2048 - ((song_period16[s % 12] + (1 << (o - 1))) >> o),
+// o = 4 + s / 12.
 
 // The register value for a note `semis` semitones above the voice's floor.
-static u16 song_freq(u8 semis) {
-    u8 octave = 0;
-    u16 period;
-    while (semis >= 12) { semis -= 12; octave++; }
-    period = song_period16[semis];
-    octave += 4;                    // the table is x16
-    period = (u16)((period + (u16)(1u << (octave - 1))) >> octave);
-    return (u16)(2048 - period);
-}
+// #1669: song_freq's octave loop and variable shift, precomputed for
+// every semitone a lane byte can reach (pulse 0..113, wave 0..125).
+// test_music_song_mode checks it entry by entry against song_period16.
+static const u16 song_period[126] = {
+    44, 156, 263, 363, 457, 547, 631, 710, 786,
+    856, 923, 986, 1046, 1102, 1155, 1205, 1253, 1297,
+    1339, 1379, 1417, 1452, 1486, 1517, 1547, 1575, 1602,
+    1627, 1650, 1673, 1694, 1714, 1732, 1750, 1767, 1783,
+    1798, 1812, 1825, 1837, 1849, 1860, 1871, 1881, 1890,
+    1899, 1907, 1915, 1923, 1930, 1936, 1943, 1949, 1954,
+    1959, 1964, 1969, 1974, 1978, 1982, 1985, 1989, 1992,
+    1995, 1998, 2001, 2004, 2006, 2009, 2011, 2013, 2015,
+    2017, 2018, 2020, 2022, 2023, 2025, 2026, 2027, 2028,
+    2029, 2030, 2031, 2032, 2033, 2034, 2035, 2036, 2036,
+    2037, 2038, 2038, 2039, 2039, 2040, 2040, 2041, 2041,
+    2041, 2042, 2042, 2042, 2043, 2043, 2043, 2044, 2044,
+    2044, 2044, 2045, 2045, 2045, 2045, 2045, 2045, 2046,
+    2046, 2046, 2046, 2046, 2046, 2046, 2046, 2046, 2047,
+};
+
+// #1669: song_env's vol * gain / 15 (x17/256, rounded; a sounding voice
+// keeps volume 1 at any gain above 0), tabled as [gain << 4 | vol].
+static const u8 song_gain_vol[256] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2,
+    0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3,
+    0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4,
+    0, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5,
+    0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6,
+    0, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7,
+    0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8,
+    0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 7, 8, 8, 9,
+    0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10,
+    0, 1, 1, 2, 3, 4, 4, 5, 6, 7, 7, 8, 9, 9, 10, 11,
+    0, 1, 2, 2, 3, 4, 5, 6, 6, 7, 8, 9, 10, 10, 11, 12,
+    0, 1, 2, 3, 3, 4, 5, 6, 7, 8, 9, 9, 10, 11, 12, 13,
+    0, 1, 2, 3, 4, 5, 6, 7, 7, 8, 9, 10, 11, 12, 13, 14,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+};
+
+// semis: 0..125 (a lane byte's note code, 2..127, less its channel floor).
+#define song_freq(semis) (song_period[(semis)])
 
 // An envelope's start volume scaled by this bar's gain: vol * gain / 15,
 // rounded (x17/256), so gain 15 keeps every volume exactly. A voice or hit
 // that sounds keeps volume 1 in any bar whose gain is above 0: a quiet bar
 // plays its notes and hits quietly, it does not drop them (#1557).
 static u8 song_env(u8 env) {
-    u8 vol = (u8)(((u16)(u8)((env >> 4) * music_song_gain) * 17u + 128u) >> 8);
-    if (!vol && music_song_gain && (env >> 4)) vol = 1;
+    u8 vol = song_gain_vol[(u8)((u8)(music_song_gain << 4) | (env >> 4))];
     return vol ? (u8)((vol << 4) | (env & 0x0F)) : SONG_SILENT_ENV;
 }
 
@@ -550,7 +587,7 @@ void music_song_expr_reset(void) BANKED {
     song_vib_phase = 0;
 }
 
-void music_song_expr_frame(void) BANKED {
+void music_song_expr_frame(void) {
     i8 d;
     u16 f;
     if (song_lead_gate) {
@@ -579,7 +616,7 @@ void music_song_expr_frame(void) BANKED {
     }
 }
 
-void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
+void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) {
     u16 note;
     u8 piece, code, artic, duty, env;
     // The hit before the bass: a bar start's wave rewrite (song_wave_scale)
