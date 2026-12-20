@@ -3279,10 +3279,33 @@ def _controller_action(obs: dict, elapsed: int) -> int:
     if void is not None:
         return collapse_action(obs, void)
     # #202: plain dodging lives in evade_filter (every shot, every
-    # direction), so this beat keeps attacking. #1619: the Sauran/Picsean
-    # "B barrier" that stood here pressed B for one beat, which the cart
-    # casts as the tap spell (1 MP), not the ward. Every kit's hold-B ward
-    # is ward_overlay's, in controller_action.
+    # direction), so this beat keeps attacking. Sauran taps B on an
+    # approaching lane while stepping perpendicular. #1619: a one-beat B is
+    # the tap spell (1 MP), not the ward. For Sauran it is worth keeping:
+    # with it gone, the stage-9 boss fell 3 times in 32 seeds, against 16.
+    # Picsean no longer taps here: its taps spent the MP that Cure needs,
+    # and with them it beat the stage-4 boss 11 times in 32, against 19
+    # without (main, which never cast Cure: 2). The hold-B wards are
+    # ward_overlay's (controller_action).
+    if (class_id == 1 and obs["active_charge"] == 0
+            and obs["shield_timer"] == 0 and obs["mp"] >= 2
+            and not _ward["hold"]):
+        threats = []
+        for shot in obs["projectiles"]:
+            for eta in range(1, 31):
+                sx = shot["x"] + shot["vx"] * eta
+                sy = shot["y"] + shot["vy"] * eta
+                if (sx + 6 > px + 4 and sx < px + 12
+                        and sy + 6 > py + 5 and sy < py + 13):
+                    threats.append((eta, shot))
+                    break
+        if threats:
+            _, shot = min(threats, key=lambda item: item[0])
+            if abs(shot["vx"]) >= abs(shot["vy"]):
+                dodge = ACTION_DOWN if shot["y"] < py + 8 else ACTION_UP
+            else:
+                dodge = ACTION_RIGHT if shot["x"] < px + 8 else ACTION_LEFT
+            return dodge | ACTION_B
     if obs["hostiles"] and obs.get("world_mode") and (
             obs.get("world_screen") != world_goal_screen(obs)[0]
             or world_goal_screen(obs)[1]):
