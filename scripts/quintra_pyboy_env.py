@@ -80,7 +80,10 @@ def _symbol_addresses(rom: Path) -> dict[str, int]:
             raise RuntimeError(f"missing ROM symbol {name}")
         result[name] = int(found.group(1), 16)
     # Optional boss-part arrays (#202 hazards): older ROMs simply lack them.
-    for name in ("_serpent_tail_active", "_serpent_tail_visible",
+    for name in (# #1619: the hold-B ward's state (magic.c).
+                 "_magic_ward_ticks", "_magic_ward_cd", "_magic_cure_used",
+                 "_magic_hold",
+                 "_serpent_tail_active", "_serpent_tail_visible",
                  "_serpent_tail_count", "_serpent_tail_x", "_serpent_tail_y",
                  "_cinder_pack_active", "_cinder_phase", "_cinder_pack_alive",
                  "_cinder_pack_x", "_cinder_pack_y", "_cinder_fire_tx",
@@ -566,6 +569,19 @@ class QuintraPyBoyEnv:
             "weapon": mem[player + 21],
             "active_charge": mem[player + 19],
             "shield_timer": mem[player + 20],
+            # #1619: the hold-B ward (magic.c). A secondary weapon on B
+            # (player.active_item 45..48) fires instead of the hero power.
+            "active_item": mem[player + 18],
+            "ward_ticks": (mem[self.addrs["_magic_ward_ticks"]]
+                           if "_magic_ward_ticks" in self.addrs else 0),
+            "ward_cd": (mem[self.addrs["_magic_ward_cd"]]
+                        if "_magic_ward_cd" in self.addrs else 0),
+            "cure_used": (mem[self.addrs["_magic_cure_used"]]
+                          if "_magic_cure_used" in self.addrs else 0),
+            # Passes B has been held for the hold spell (a hitstop pass
+            # skips magic_input, so it can trail loop_counter).
+            "magic_hold": (mem[self.addrs["_magic_hold"]]
+                           if "_magic_hold" in self.addrs else None),
             # #202: the HUD Will meter. A banked level fires the class MAX
             # attack on the next fresh A press.
             # Room-loop passes so far: shots and bodies move once a pass,
@@ -589,7 +605,7 @@ class QuintraPyBoyEnv:
             "hostiles": hostiles,
             "projectiles": projectiles,
             "pickups": pickups,
-            "hazards": self._hazards(mem),
+            "hazards": self._hazards(mem) + self._wyrm_icicles(hostiles),
             # #1621: the Doom Strike's omen and its safe rectangles, or None.
             "doom": self._doom(mem),
             "dusk": self._dusk(mem, hostiles),
@@ -864,7 +880,25 @@ class QuintraPyBoyEnv:
             # The icicle marks on the floor (each falls when its ticks run out).
             "icicles": [(mem[a["_wy_ic_x"] + k], mem[a["_wy_ic_y"] + k])
                         for k in range(3) if mem[a["_wy_ic_t"] + k]],
+            "icicle_ticks": [(mem[a["_wy_ic_x"] + k], mem[a["_wy_ic_y"] + k],
+                              mem[a["_wy_ic_t"] + k])
+                             for k in range(3) if mem[a["_wy_ic_t"] + k]],
         }
+
+    @staticmethod
+    def _wyrm_icicles(hostiles: list[dict]) -> list[dict[str, int]]:
+        """#1628: the Frost Wyrm's icicle marks as hazards. frost_wyrm.c
+        icicles_tick hits a hero whose centre is within 8 px of a mark on
+        both axes, the tick its count runs out (``delay``, ticks to go). The
+        evade layer did not see them: a walk out past the eyes' contact box
+        scored worse than standing on a mark, so it stood there 12 frames
+        before its freeze cap let the step through."""
+        core = next((h for h in hostiles if h.get("wyrm_target")), None)
+        if core is None:
+            return []
+        return [{"kind": "icicle", "x0": mx - 8, "y0": my - 8, "x1": mx + 9,
+                 "y1": my + 9, "delay": t - 1}
+                for mx, my, t in core["wyrm_target"]["icicle_ticks"]]
 
     BOG_SKIN = 4
 

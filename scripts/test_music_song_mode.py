@@ -46,6 +46,9 @@ LAYER_SONG, LAYER_FRANTIC_OK, LAYER_FRANTIC = 0x08, 0x02, 0x80
 REST, HOLD = 0, 1
 DR_KICK_PUNCH, DR_SNARE_CRISP = 0, 4
 NR12, NR22, NR30, NR32, NR42 = 0xFF12, 0xFF17, 0xFF1A, 0xFF1C, 0xFF21
+NR21 = 0xFF16
+NR52 = 0xFF26
+SILENT = 0x08          # #1603: volume 0 with the DAC on; 0x00 turns it off (a pop)
 WAVE = (0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,       # the crystal triangle
         0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10)
 
@@ -129,6 +132,7 @@ class Rig:
             "_music_song_count", "_music_song_loop", "_music_song_row_q12",
             "_music_song_acc", "_music_song_voice", "_music_track_id",
             "_music_song_gains", "_music_song_gain", "_music_song_bar_shift",
+            "_music_song_styles", "_music_song_style",
             "_song_wave_base", "_song_wave_gain",
             "_room_tilemap", "_player")}
 
@@ -144,13 +148,21 @@ class Rig:
         return self.pb.memory[a] | (self.pb.memory[a + 1] << 8)
 
     def play(self, rows: list[tuple[int, int, int, int]], q8: int, loop: int = 0,
-             voice=(0x80, 0xA0, 0x40, 0x80, 0x20), gains: list[int] | None = None) -> None:
+             voice=(0x80, 0xA0, 0x40, 0x80, 0x20), gains: list[int] | None = None,
+             styles: list[int] | None = None) -> None:
         """Start a WRAM song: stop the sequencer, write, then start it.
-        gains: a volume a bar (after the rows), or None for none (all 15)."""
+        gains: a volume a bar (after the rows), or None for none (all 15).
+        styles: a style byte a bar (#1588, after the gains), or None for the
+        legacy flat voices (and no stale pointer from an earlier song)."""
         self.w8("_music_playing", 0)
         buf = self.a["_room_tilemap"]
         g = gains or []
-        assert len(rows) * 4 + len(g) <= 20 * 17 and len(g) % 4 == 0
+        st = styles or []
+        assert len(rows) * 4 + len(g) + len(st) <= 20 * 17 and len(g) % 4 == 0 and len(st) % 4 == 0
+        for i, v in enumerate(st):
+            self.pb.memory[buf + len(rows) * 4 + len(g) + i] = v
+        self.w16("_music_song_styles", buf + len(rows) * 4 + len(g) if styles else 0)
+        self.w8("_music_song_style", 0)
         for i, row in enumerate(rows):
             for k, b in enumerate(row):
                 self.pb.memory[buf + i * 4 + k] = b
@@ -242,9 +254,46 @@ def voices(rig: Rig) -> None:
     rig.until_row(2)
     check(m[NR22] == 0xA0 and m[NR12] == 0x70, "a hold row leaves CH2 and CH1 as they were")
     rig.until_row(3)
-    check(m[NR22] == 0x00 and m[NR12] == 0x00 and m[NR32] & 0x60 == 0,
+    check(m[NR22] == SILENT and m[NR12] == SILENT and m[NR32] & 0x60 == 0,
           f"a rest row cuts CH2, CH1 and CH3 (NR22 {m[NR22]:02X} NR12 {m[NR12]:02X} NR32 {m[NR32]:02X})")
+    check(m[NR52] & 0x03 == 0x03,
+          f"a rest keeps CH1 and CH2 on, DACs powered: no pop (NR52 0x{m[NR52]:02X})")
     check((m[NR42] >> 4) == 7, f"a soft snare plays at 5/8 volume (NR42 0x{m[NR42]:02X}, crisp is 0xC1)")
+
+
+def expressive(rig: Rig) -> None:
+    """#1588 (Melody v3 driver): a song with a style table takes its lead
+    duty and sustain pace from the bar's style byte; bit 7 on a lead note is
+    staccato (pace 3, cut after 5 frames); on a bass note a chug (cut after 7)."""
+    print("expressive")
+    ART = 0x80
+    rows = [
+        (note(69), REST, note(45) | ART, 0),
+        (HOLD, HOLD, HOLD, 0),
+        (HOLD, HOLD, HOLD, 0),
+        (HOLD, HOLD, HOLD, 0),
+        (note(71) | ART, HOLD, HOLD, 0),
+    ] + [(HOLD, HOLD, HOLD, 0)] * 11
+    # Style 0x85: lead 50% duty, sustain pace index 1 (pace 7), vibrato on.
+    rig.play(rows * 2, q8=0x0C00, voice=(0x40, 0xA0, 0x40, 0x70, 0x20), styles=[0x85] * 4)
+    m = rig.pb.memory
+    rig.until_row(1)
+    check(m[NR21] & 0xC0 == 0x80, f"the bar's style sets the lead duty, not the song's (NR21 0x{m[NR21]:02X})")
+    check(m[NR22] == 0xA7, f"the style's sustain pace 7 on a held lead note (NR22 0x{m[NR22]:02X})")
+    check(m[NR32] & 0x60 == 0x20, f"a chugged bass note sounds (NR32 0x{m[NR32]:02X})")
+    rig.pb.tick(8)
+    check(m[NR32] & 0x60 == 0, f"the bass chug is cut after 7 frames (NR32 0x{m[NR32]:02X})")
+    check(m[NR22] == 0xA7, "a held lead note is not cut")
+    rig.until_row(5)
+    check(m[NR22] == 0xA3, f"a staccato lead note decays at pace 3 (NR22 0x{m[NR22]:02X})")
+    rig.pb.tick(6)
+    check(m[NR22] == SILENT and m[NR52] & 0x02,
+          f"a staccato lead note is cut after 5 frames, DAC on (NR22 0x{m[NR22]:02X} NR52 0x{m[NR52]:02X})")
+    # The same rows without a style table keep the legacy voices.
+    rig.play(rows * 2, q8=0x0C00, voice=(0x40, 0xA0, 0x40, 0x70, 0x20))
+    rig.until_row(1)
+    check(m[NR21] & 0xC0 == 0x40 and m[NR22] == 0xA0,
+          f"no style table: the song's own duty and flat envelope (NR21 0x{m[NR21]:02X} NR22 0x{m[NR22]:02X})")
 
 
 def dynamics(rig: Rig) -> None:
@@ -282,12 +331,76 @@ def dynamics(rig: Rig) -> None:
     check((m[NR12] >> 4) == 1,
           f"gain 1 keeps the counter (volume 7) at 1, not silent (#1557: NR12 0x{m[NR12]:02X})")
     rig.until_row(49)
-    check(m[NR22] == 0x00 and m[NR12] == 0x00 and m[NR32] & 0x60 == 0,
-          f"gain 0 is silent (NR22 {m[NR22]:02X} NR32 {m[NR32]:02X})")
+    check(m[NR22] == SILENT and m[NR12] == SILENT and m[NR32] & 0x60 == 0 and m[NR52] & 0x03 == 0x03,
+          f"gain 0 is silent, DACs on (NR22 {m[NR22]:02X} NR12 {m[NR12]:02X} NR32 {m[NR32]:02X} NR52 {m[NR52]:02X})")
     # Back to full: the wave comes back exactly.
     rig.play(bar * 4, q8=0x0300, voice=(0x80, 0xA0, 0x40, 0x70, 0x20), gains=[6, 15, 15, 15])
     rig.until_row(17)
     check(wave_ram() == list(WAVE), f"a bar back at 15 restores the wave byte for byte ({wave_ram()})")
+
+
+def expr_frame_writes() -> tuple[int, int]:
+    """music_song_expr_frame's NR23 and NR24 writes (the vibrato), as offsets
+    from the function, read from the listing so a rebuild can't stale them.
+    The registers are write-only, so a hook there is the only way to see
+    the period the driver actually writes."""
+    lst = (ROOT / "obj/src/audio/music_fx.lst").read_text().splitlines()
+    start = next(i for i, l in enumerate(lst) if "_music_song_expr_frame::" in l)
+    base = int(lst[start].split()[0], 16)
+    offs = {}
+    for l in lst[start + 1:]:
+        if "; Function " in l:
+            break
+        for reg in ("NR23", "NR24"):
+            if f"ldh\t(_{reg}_REG" in l and reg not in offs:
+                offs[reg] = int(l.split()[0], 16) - base
+    assert set(offs) == {"NR23", "NR24"}, f"vibrato writes not found in the listing: {offs}"
+    return offs["NR23"], offs["NR24"]
+
+
+VIB_CENTS = 15.5      # #1617: the swing at D5 with the old fixed +/-2
+
+
+def vibrato_depth(rig: Rig) -> None:
+    """#1617: the lead vibrato swings a constant depth in cents, not a fixed
+    register step that is ten times wider on high notes than on low ones.
+    Each note's swing must be +/-15.5 cents within half a register unit (the
+    finest step that note has)."""
+    print("vibrato depth (cents)")
+    fn = addr("_music_song_expr_frame")
+    bank = int(re.search(r"DEF b_music_song_expr_frame 0x([0-9A-Fa-f]+)", NOI).group(1), 16)
+    o23, o24 = expr_frame_writes()
+    seen: list[int] = []
+    lo = [0]
+
+    def on23(_c):
+        lo[0] = rig.pb.register_file.A
+
+    def on24(_c):
+        seen.append(lo[0] | ((rig.pb.register_file.A & 7) << 8))
+
+    base = fn & 0xFFFF
+    rig.pb.hook_register(bank, base + o23, on23, None)
+    rig.pb.hook_register(bank, base + o24, on24, None)
+    try:
+        for midi in (52, 60, 64, 69, 74, 79, 84, 89, 93):
+            rig.play([(note(midi), REST, REST, 0)] + [(HOLD, REST, REST, 0)] * 40,
+                     q8=0x0800, voice=(0x80, 0xF0, 0x40, 0x00, 0x00), styles=[0x85] * 4)
+            rig.until_row(1)
+            seen.clear()
+            rig.pb.tick(60)                  # 11 frames' delay + four 12-frame cycles
+            if len(seen) < 36:
+                check(False, f"MIDI {midi}: the vibrato wrote the period only {len(seen)} times")
+                continue
+            hi_x, lo_x = max(seen), min(seen)
+            half = cents(2048 - lo_x, 2048 - hi_x) / 2
+            unit = 1200 / math.log(2) / (2048 - (hi_x + lo_x) / 2)
+            check(abs(half - VIB_CENTS) <= unit / 2 + 0.5,
+                  f"MIDI {midi}: vibrato +/-{half:.1f} cents (want {VIB_CENTS} "
+                  f"within {unit / 2 + 0.5:.1f}; period {lo_x}..{hi_x})")
+    finally:
+        rig.pb.hook_deregister(bank, base + o23)
+        rig.pb.hook_deregister(bank, base + o24)
 
 
 def audible_pitch(rig: Rig) -> None:
@@ -316,6 +429,8 @@ def main() -> int:
     try:
         tempo_and_loop(rig)
         voices(rig)
+        expressive(rig)
+        vibrato_depth(rig)
         dynamics(rig)
         audible_pitch(rig)
     finally:

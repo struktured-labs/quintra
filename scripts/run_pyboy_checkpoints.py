@@ -1606,9 +1606,44 @@ def kiln_lane_clear(obs: dict, spot: dict, reach: int, px: int, py: int,
 WYRM_REAR, WYRM_BITE, WYRM_INHALE, WYRM_BREATH = 2, 3, 6, 8
 WYRM_WAIT_Y = 72
 WYRM_ARENA_H = 136      # mid-room: a stuck head then leaves floor under it
+# frost_wyrm.c icicles_tick: an icicle hits a hero whose centre (x + 8,
+# y + 12) is within 8 px of its mark on both axes.
+WYRM_ICICLE_HIT = 9
+WYRM_MARK_NEAR = 12     # the pilot leaves a mark this close (a margin)
+WYRM_MARK_STEP = 12
+_WYRM_MARK_STEPS = ((ACTION_DOWN, 0, 1), (ACTION_UP, 0, -1), (ACTION_RIGHT, 1, 0),
+                    (ACTION_LEFT, -1, 0), (ACTION_DOWN | ACTION_RIGHT, 1, 1),
+                    (ACTION_DOWN | ACTION_LEFT, -1, 1), (ACTION_UP | ACTION_RIGHT, 1, -1),
+                    (ACTION_UP | ACTION_LEFT, -1, -1))
 
 
-def wyrm_action(w: dict, px: int, py: int, elapsed: int) -> int | None:
+def wyrm_mark_step(marks, px: int, py: int, open_at=None) -> int:
+    """#1628: the step off the icicle marks. A step was clear only 12 px
+    from every mark (the cart hits within 8), and Act II+ drops two aimed
+    icicles 16 px apart on the hero's row, so Down failed that test and the
+    pilot took Up: into the stuck head's body, a press the cart (and the
+    pilot's own wall filter) refuses. The hero stood on the mark, no key
+    held, until the icicle fell (Picsean and Corvin in Act III, room 86).
+    Only walkable steps (open_at: the cart's step test, the standing
+    body's statue box included) count; of those, the first that leaves every hit box, else the one that
+    ends farthest from the marks."""
+    cx, cy = px + 8, py + 12
+    best, best_d = None, -1
+    for act, ux, uy in _WYRM_MARK_STEPS:
+        sx, sy = ux * WYRM_MARK_STEP, uy * WYRM_MARK_STEP
+        if open_at is not None and not (open_at(px + sx // 2, py + sy // 2)
+                                        and open_at(px + sx, py + sy)):
+            continue
+        d = min(max(abs(cx + sx - mx), abs(cy + sy - my)) for mx, my in marks)
+        if d >= WYRM_ICICLE_HIT + 1:
+            return act
+        if d > best_d:
+            best, best_d = act, d
+    return best if best is not None else ACTION_DOWN
+
+
+def wyrm_action(w: dict, px: int, py: int, elapsed: int,
+                open_at=None) -> int | None:
     """#1505: the Frost Wyrm's body is armour and bites down the 80 px column
     to the hero's row, so the pilot steps out of the column at the tell (and
     out of the breath's fan), then shoots up from under the stuck head. It
@@ -1617,15 +1652,10 @@ def wyrm_action(w: dict, px: int, py: int, elapsed: int) -> int | None:
     the eyes from just south of where the body would surface round them."""
     cx, cy = px + 8, py + 12
     marks = w.get("icicles", ())
-    if any(abs(cx - mx) < 12 and abs(cy - my) < 12 for mx, my in marks):
-        # On a mark (they fall in ~40 ticks, from Act II in a row): take
-        # the first step whose spot 12 px on is clear of every mark.
-        for act, sx, sy in ((ACTION_DOWN, 0, 12), (ACTION_UP, 0, -12),
-                            (ACTION_RIGHT, 12, 0), (ACTION_LEFT, -12, 0)):
-            if not any(abs(cx + sx - mx) < 12 and abs(cy + sy - my) < 12
-                       for mx, my in marks):
-                return act
-        return ACTION_DOWN
+    if any(abs(cx - mx) < WYRM_MARK_NEAR and abs(cy - my) < WYRM_MARK_NEAR
+           for mx, my in marks):
+        # On a mark (they fall in ~40 ticks, from Act II in a row).
+        return wyrm_mark_step(marks, px, py, open_at)
     if w["eyes"] is not None:
         gx, gy, fire = w["eyes"][0] - 1, w["eyes"][1] + 16, True
     else:
@@ -1859,6 +1889,22 @@ def route_to_pickup(obs: dict, pickup: dict) -> int:
 _b_release_beats = 0
 _will_press = 0
 _will_lane = 0
+# #1619: every kit's hold-B ward (magic.c cast_ward). The cart casts on the
+# B release after MAGIC_HOLD_FRAMES (24) held, and A during the hold is the
+# A+B chord, which cancels it. WARD_COST is ward_cost[] by class.
+MAGIC_HOLD_FRAMES = 24
+WARD_HOLD = MAGIC_HOLD_FRAMES + 8     # passes, when the ROM has no _magic_hold
+WARD_HOLD_GIVE_UP = 64    # the cart dropped the charge (a room change, a gap)
+WARD_RETRY = 120          # passes after a release before the next hold
+WARD_COST = (2, 2, 2, 5, 2)
+SECONDARY_ITEMS = range(45, 49)       # Boomerang, Hookshot, Morningstar, Bombs
+WARD_BLOCKED = (7, 15)    # QSTATUS_MUTE and QSTATUS_SEAL refuse every B cast
+# Shot ETAs, in room passes (hostile shots move vx, vy a pass). A long ward
+# starts on any shot on course within WARD_SOON. Shadow Veil's cast lands
+# 25-29 passes into the hold and its 20+ i-frames run from there.
+WARD_SOON = 60
+VEIL_SOON = (MAGIC_HOLD_FRAMES + 8, MAGIC_HOLD_FRAMES + 24)
+_ward = {"hold": 0, "release": 0, "at": None, "n": 0, "last": None}
 # Per-class primary reach, shared by the pilot and the MAX trigger.
 FIRE_RANGES = (36, 52, 96, 96, 52)
 SAURAN_ROOM_RETREAT = int(os.environ.get("QUINTRA_SAURAN_ROOM_RETREAT", "24"))
@@ -1886,6 +1932,12 @@ def will_max_lane(obs: dict) -> int:
     # beat repeated every other frame and walked the hero into the thump.
     if giant.get("bog_target") and not giant["bog_target"]["open"]:
         return 0
+    # #1628: on a Frost Wyrm icicle mark the step off comes first; the MAX
+    # beat (Up + A at the head) outranked it and held the hero on the mark.
+    cx, cy = obs["x"] + 8, obs["y"] + 12
+    if any(h["kind"] == "icicle" and h["x0"] <= cx < h["x1"] and h["y0"] <= cy < h["y1"]
+           for h in obs.get("hazards", ())):
+        return 0
     lane = hostile_firing_action(obs, giant, FIRE_RANGES[obs["class_id"]])
     if not lane:
         return 0
@@ -1903,7 +1955,9 @@ def will_max_lane(obs: dict) -> int:
 HAZARD_MARGIN = {"tail": 5, "kilnback": 6, "brand": 2, "fold": 3, "limb": 2,
                  # #1621: a Bramble Creep band bites the feet cell, and the
                  # band is already one cell wider than the cart's.
-                 "thorn": 1}
+                 "thorn": 1,
+                 # #1628: the obs box is the cart's own; 2 px of margin.
+                 "icicle": 2}
 HAZARD_WARN_FRAMES = 40
 # #1495: a Fold Star's body hurts in both phases (combat.c's contact walk;
 # the contracted core only differs in taking hits). In the stage 2-8 soak
@@ -2171,6 +2225,7 @@ def reset_pilot() -> None:
     the dash cooldown is a loop-counter mark and each save has its own."""
     global _b_release_beats, _will_press, _will_lane
     _b_release_beats = _will_press = _will_lane = 0
+    _ward.update(hold=0, release=0, at=None, n=0, last=None)
     _signature.update(armed=False, dir=0, x=0, y=0)
     _pace.update(rate=1.0, last=None)
     _dash.update(seq=[], ready_at=None)
@@ -2888,9 +2943,104 @@ def controller_action(obs: dict, elapsed: int) -> int:
         else:
             _taps["press_at"][bit] = (elapsed, counter)
     _taps["last_pad"] = action & 0x0F
+    if in_room:
+        action = ward_overlay(obs, action)
     action = confusion_premap(obs, action)
     if action & 0x0F:
         _taps["aim"] = action & 0x0F    # room.c re-aims on every pad frame
+    return action
+
+
+def shot_eta(obs: dict, horizon: int) -> int | None:
+    """Frames until the nearest hostile shot's straight path meets the
+    hero's hurtbox (x+5..x+10, y+9..y+14, a pixel of margin), or None."""
+    px, py = obs["x"], obs["y"]
+    best = None
+    for shot in obs["projectiles"]:
+        for eta in range(1, horizon + 1):
+            sx = shot["x"] + shot["vx"] * eta
+            sy = shot["y"] + shot["vy"] * eta
+            if sx + 6 > px + 4 and sx < px + 12 and sy + 6 > py + 8 and sy < py + 16:
+                if best is None or eta < best:
+                    best = eta
+                break
+    return best
+
+
+def ward_wanted(obs: dict) -> bool:
+    """#1619: start a hold-B ward now (each kit's own, magic.c cast_ward).
+
+    Flame Ward (Wolfkin, 180 frames of shot-eating wisps), Stoneskin
+    (Sauran, a 90+ frame shield) and Thorn Mirror (Vespine, reflects shots)
+    last long: any shot on course within WARD_SOON frames starts one.
+    Shadow Veil (Corvin) is i-frames for 20+ frames from the cast and eats
+    shots within 20 px of it, so the hold starts when the shot is 26-48
+    frames out and the release lands just before it. Cure (Picsean) is a
+    once-a-room heal: at half HP or below, in a fight."""
+    c = obs.get("class_id", -1)
+    if not 0 <= c < 5 or obs.get("ward_ticks") or obs.get("ward_cd"):
+        return False
+    if obs.get("status_kind") in WARD_BLOCKED:
+        return False
+    now, last = obs.get("loop_counter"), _ward["last"]
+    if last is not None and now is not None and (now - last) & 0xFFFF < WARD_RETRY:
+        # A refused cast (Cure with healing blocked and nothing to cure, a
+        # status the overlay cannot see) changes none of the gates above:
+        # without this, the pilot would hold B, with A up, over and over.
+        return False
+    if obs["mp"] < WARD_COST[c] or obs.get("active_item") in SECONDARY_ITEMS:
+        return False
+    if c == 3:
+        return (not obs.get("cure_used") and bool(obs["hostiles"])
+                and obs["hp"] * 2 <= obs["hp_max"])
+    if not obs["projectiles"]:
+        return False
+    if c == 2:
+        eta = shot_eta(obs, VEIL_SOON[1])
+        return eta is not None and eta >= VEIL_SOON[0]
+    return shot_eta(obs, WARD_SOON) is not None
+
+
+def _ward_passes(obs: dict) -> int:
+    """Room-loop passes since the phase began (magic_hold counts passes,
+    and a dense room takes 1-3 video frames a pass); frames without one."""
+    now = obs.get("loop_counter")
+    if now is None or _ward["at"] is None:
+        _ward["n"] += 1
+        return _ward["n"]
+    return (now - _ward["at"]) & 0xFFFF
+
+
+def _ward_phase(obs: dict, phase: str) -> None:
+    _ward.update(hold=0, release=0, at=obs.get("loop_counter"), n=0)
+    _ward[phase] = 1
+
+
+def _ward_charged(obs: dict) -> bool:
+    """The cart's own charge (magic_hold) is past MAGIC_HOLD_FRAMES with a
+    pass to spare; a hitstop pass holds it back while loop_counter runs."""
+    held = obs.get("magic_hold")
+    if held is not None:
+        return held > MAGIC_HOLD_FRAMES
+    return _ward_passes(obs) >= WARD_HOLD
+
+
+def ward_overlay(obs: dict, action: int) -> int:
+    """Hold B with A up until the charge is full, then let it go (the cast)
+    with A still up for two passes. The pad bits are the pilot's own, so
+    evasion and routing go on during the hold."""
+    if _ward["release"]:
+        if _ward_passes(obs) >= 2:
+            _ward["release"] = 0
+        return action & 0x0F
+    if not _ward["hold"] and ward_wanted(obs):
+        _ward_phase(obs, "hold")
+    if _ward["hold"]:
+        if _ward_charged(obs) or _ward_passes(obs) >= WARD_HOLD_GIVE_UP:
+            _ward_phase(obs, "release")
+            _ward["last"] = obs.get("loop_counter")
+            return action & 0x0F
+        return (action & 0x0F) | ACTION_B
     return action
 
 
@@ -3167,11 +3317,17 @@ def _controller_action(obs: dict, elapsed: int) -> int:
     if void is not None:
         return collapse_action(obs, void)
     # #202: plain dodging lives in evade_filter (every shot, every
-    # direction), so this beat keeps attacking. Sauran and Picsean keep
-    # their genuine B barrier: on an approaching lane they raise it with
-    # the edge alone while stepping perpendicular, as before.
-    if (class_id in (1, 3) and obs["active_charge"] == 0
-            and obs["shield_timer"] == 0 and obs["mp"] >= 2):
+    # direction), so this beat keeps attacking. Sauran taps B on an
+    # approaching lane while stepping perpendicular. #1619: a one-beat B is
+    # the tap spell (1 MP), not the ward. For Sauran it is worth keeping:
+    # with it gone, the stage-9 boss fell 3 times in 32 seeds, against 16.
+    # Picsean no longer taps here: its taps spent the MP that Cure needs,
+    # and with them it beat the stage-4 boss 11 times in 32, against 19
+    # without (main, which never cast Cure: 2). The hold-B wards are
+    # ward_overlay's (controller_action).
+    if (class_id == 1 and obs["active_charge"] == 0
+            and obs["shield_timer"] == 0 and obs["mp"] >= 2
+            and not _ward["hold"]):
         threats = []
         for shot in obs["projectiles"]:
             for eta in range(1, 31):
@@ -3253,7 +3409,11 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             if step:
                 return step
         elif enemy.get("wyrm_target"):
-            action = wyrm_action(enemy["wyrm_target"], px, py, elapsed)
+            # The cart's collision (the standing body's statue box is
+            # painted only without overlays) and the pilot's keep-outs.
+            action = wyrm_action(enemy["wyrm_target"], px, py, elapsed,
+                                 lambda x, y: (pose_open(obs, x, y, False)
+                                               and pose_open(obs, x, y)))
             if action is not None:
                 return action
         elif enemy.get("bog_target"):

@@ -173,8 +173,7 @@ static u8 hurt(u8 damage, u8 iframes) {
     damage = fight_colossus_soak(damage);
     player.hp = player.hp > damage ? (u8)(player.hp - damage) : 0;
     player.iframes = iframes;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
     return 1;
 }
 

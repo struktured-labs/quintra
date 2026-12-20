@@ -93,7 +93,8 @@ static u8 hk_pylons_up;          // the pylons have been raised this fight
 u8 hk_lance_t;                   // ticks to the Lance (0 none)
 static u8 hk_lance_dir;          // dir8 (0, 2, 4, 6)
 static u8 hk_vol_last;           // the volley timer last tick (HK_VOLLEY_SLOW)
-#define BREATH_EVERY() (RUN_IS_EASY() ? HK_BREATH_EVERY_EASY : HK_BREATH_EVERY)
+#define BREATH_EVERY() (rush_active ? HK_BREATH_EVERY_RUSH \
+                        : RUN_IS_EASY() ? HK_BREATH_EVERY_EASY : HK_BREATH_EVERY)
 static u8 hk_lance_odd;          // landings until the next Lance
 // Breath and guard landings (#1445 §10 playtest): one landing in
 // HK_BREATH_EVERY opens the core; a guard landing keeps it shut, its cracks
@@ -371,8 +372,7 @@ static void hurt(u8 damage) {
     damage = fight_colossus_soak(damage);   // #661: Normal stages 1-3
     player.hp = player.hp > damage ? (u8)(player.hp - damage) : 0;
     player.iframes = 50;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
 
 // The stone landed on the hero: put them beside it, nearest side first, and

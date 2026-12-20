@@ -2,6 +2,7 @@
 #include "game/fight_relief.h"
 #include "game/boss_phase.h"
 #include "game/boss_doom.h"
+#include "game/unnamer_bar.h"
 #include "game/harkstone.h"
 #include "game/frost_wyrm.h"
 #include "game/duskharrow.h"
@@ -45,8 +46,7 @@ static void hurt(u8 damage) {
     damage = fight_colossus_soak(damage);   // #661: Normal stages 1-3
     player.hp = player.hp > damage ? player.hp - damage : 0;
     player.iframes = 45;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
 
 static u8 summon_clear(u8 x, u8 y) {
@@ -203,6 +203,9 @@ u8 boss_phase_tick(entity_t *e) BANKED {
     // included. boss_tick's bank is full, so it is called from here, before
     // the jump: a landing is seen the tick after it.
     else if (e->ai_data[2] == HARK_SKIN) harkstone_tick(e, e->x_pad);
+    // #1585: the Unnamer's doom, Falling Stars, Void Rifts and Halos, every
+    // tick (enemy_ai.c's bank is full).
+    else if (e->ai_data[2] == 8 && (e->ai_data[3] & 1)) unnamer_bar_tick(e);
     // #1505: the Frost Wyrm (frost_wyrm.c) owns its attacks: no area
     // strike, no Hornet summons.
     else if (e->ai_data[2] == WYRM_SKIN) {
