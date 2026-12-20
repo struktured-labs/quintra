@@ -1,4 +1,4 @@
-#pragma bank 34
+#pragma bank 42   /* #1593: bank 34 filled up; pinned (banks 1-31 are full) */
 #include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/player.h"
