@@ -16,6 +16,8 @@
 #include "game/boss_projectile.h"
 #include "game/boss_phase.h"
 #include "game/finale_acts.h"
+#include "game/boss_doom.h"
+#include "game/unnamer_bar.h"
 #include "game/room.h"
 #include "game/run_state.h"
 #include "render/hud.h"
@@ -128,6 +130,10 @@ void boss_volley_tick(entity_t *e) BANKED {
                 e->ai_data[5] = (player.x >= (ROOM_COLOSSUS_W_PX >> 1)) ? 1 : 0;
                 e->ai_data[5] |= (u8)(rng_next_u8() & 2);
                 cadence = 132;
+                // #1585: once an act it is the Doom Strike; the blast lands
+                // on the omen's last frame.
+                if (unnamer_bar_collapse(e, e->ai_data[5] & 3))
+                    cadence = (u8)(boss_doom_left() + 1);
             } else {
                 static const u8 safe_x[4] = { 20,188,20,188 };
                 static const u8 safe_y[4] = { 20,20,100,100 };
@@ -138,13 +144,14 @@ void boss_volley_tick(entity_t *e) BANKED {
                 if (dy < 0) dy = -dy;
                 room_shake(3, 40);
                 for (d = 0; d < 8; ++d) volley_shot(cx, cy, d, 3, damage);
-                if ((u16)(dx + dy) > 20 && !player.shield_timer) {
+                if (unnamer_bar_owns_blast()) {
+                    // The Doom Strike dealt it (or a broken Collapse).
+                } else if ((u16)(dx + dy) > 20 && !player.shield_timer) {
                     if (RUN_IS_EASY()) blast = 1;
                     blast = fight_colossus_soak(blast);   // #661
                     player.hp = player.hp > blast ? (u8)(player.hp - blast) : 0;
                     player.iframes = 60;
-                    hud_redraw_hp();
-                    sfx_play(SFX_DEATH);
+                    fight_hurt_feedback(blast, SFX_DEATH);   // #1645
                 } else sfx_play(SFX_CLEAR);
                 e->ai_data[4] = 0;
                 // Acts II-IV fit a rift volley before the next Collapse.

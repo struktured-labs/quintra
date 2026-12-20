@@ -35,7 +35,9 @@ extern u8 br_bud_x[BR_BUDS];       // the cell drawn, 0xFF none
 extern u8 br_bud_y[BR_BUDS];
 // The first withered trail segment; 0xFF while the whole hedge lives.
 // Withered segments are dry twigs on the floor: no shot block, no lash.
+// Before Act IV (boss_act BR_ACT_WITHER) they regrow, one every 16 frames.
 extern u8 br_wither;
+#define BR_ACT_WITHER 3
 
 // VRAM bank-1 BG tiles (boss rooms upload their own art there, as the
 // huge Golem and Harkstone do): two bud frames, three dead-twig variants.
