@@ -90,7 +90,7 @@ def keep_open(pb, stage=0):
 
 def _header_int(name):
     h = (Path(__file__).resolve().parent.parent / "src/game/harkstone.h").read_text()
-    return int(re.search(rf"#define {name} (\d+)", h).group(1))
+    return int(re.search(rf"#define {name}\s+(\d+)", h).group(1))
 
 
 BREATH_EVERY = _header_int("HK_BREATH_EVERY")

@@ -169,8 +169,11 @@ def main():
             check(got == want, f"Boss Rush: the stone opens on one landing in {RUSH_EVERY} "
                                f"({got})")
         else:
-            check(not any(got), f"campaign: none of the same {LANDINGS} landings opens "
-                                f"(one in {CAMPAIGN_EVERY}; {got})")
+            # #1657: the campaign opens on one landing in HK_BREATH_EVERY
+            # too (3 since #1657; it was 7).
+            want = [(n + 1) % CAMPAIGN_EVERY == 0 for n in range(LANDINGS)]
+            check(got == want, f"campaign: the stone opens on one landing in "
+                               f"{CAMPAIGN_EVERY} ({got})")
     print(f"test_rush_harkstone: {'PASS' if not failures else 'FAIL'} ({failures} failure(s))")
     return 1 if failures else 0
 

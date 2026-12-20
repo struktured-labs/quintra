@@ -573,3 +573,65 @@ Golem's generator does.
 5. Wreck (#1443 sync).
 6. Art pass, then the bot playtest and tuning, then an independent review,
    then the PR through lane1.
+
+## 13. Punish windows, the open state, armour against a hit (#1657)
+
+Carmelo, beta125: "I can't land a hit on the first colossus where is this
+alleged weak point", and "its really hard to tell if the hit lands we need
+to make it painfully obvious whether its ineffective or not". As Sauran,
+walking right up to the stone cost nothing.
+
+### Windows
+
+The stone lands every 96 ticks. It opened on one landing in 7, for 34 ticks
+(loud) or 50 (quiet): about 6% of the fight, and too short to see the crack,
+move and land a volley.
+
+| | before | #1657 |
+|---|---|---|
+| landings that open, Normal | 1 in 7 | 1 in 3 (as Boss Rush, #1642) |
+| landings that open, Easy | 1 in 5 | 1 in 2 |
+| loud window (`HK_PUNISH_TICKS`) | 34 | 90 (1.5 s) |
+| quiet window (`HK_QUIET_TICKS`) | 50 | 110 (1.8 s) |
+| stone held in the well after an opening landing | 0 | `HK_BREATH_HOLD` 24 |
+
+The hold keeps the next jump from cutting a window short: an opening landing
+waits 96 + 24 ticks before the next jump.
+
+### The open state reads
+
+- The landing that opens it plays the weak point's crystal ping (`SFX_WEAK`)
+  and throws a bright burst at the core, on top of the visor and prism glow.
+- The glow burns steady while it is open, and blinks off and on in the last
+  `HK_CLOSE_WARN` (24) ticks: it is about to shut.
+
+### Armour against a hit
+
+The two must never be mistaken for each other.
+
+| | the shut stone turns it | the open core takes it |
+|---|---|---|
+| sound | `sfx_play_armour`: a thin falling metallic ting over bright 7-bit noise (a ricochet) | `sfx_play_boss_hit`: a low falling thump under a long, heavy crunch |
+| spark | at the stone, and a second flung back the way the shot came | the impact burst |
+| body | no flash | white flash (7 ticks) |
+| world | no hit-stop | 2 ticks of hit-stop |
+| boss bar | still | jolts 2 px, twice |
+
+Both sounds are banked (`src/audio/sfx_impact.c`, bank 55), so `sfx.c` and
+its enum are untouched (#1658 adds `SFX_BLOCK` there). The ricochet is the
+armour sound for every armoured Colossus that goes through the coil catch
+(`hydra_huge_coil_hit`) and for spells on a shut body (`magic.c`); the
+impact is every Colossus hit that lands.
+
+### Contact
+
+`harkstone_contact()` returned 0. The shut stone now bites a hero pressed to
+it: half a hit and a shove, as any Colossus body. The open stone does not:
+that is the moment to close in. The hero's box is x − 1..x + 17,
+y + 7..y + 17; measured against where the stone's tiles stop the hero on
+each face, it overlaps by 1 px pressed and misses at 2 px off.
+
+`test_harkstone_feedback` walks the hero into all four faces (well 1: left,
+right, bottom; well 0: top; well 2 stands against the room's right wall)
+and checks contact there, and that a Wolfkin stab and a Corvin shot fired
+pressed to each face land on the open core.

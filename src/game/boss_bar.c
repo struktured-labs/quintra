@@ -48,6 +48,7 @@ static void show(u8 cur, u8 max) {
 }
 
 void boss_bar_track(u8 idx, u8 max) BANKED {
+    boss_bar_jolt_tick();               // #1657: settle a hit's jolt
     if (idx == 0xFF || !entities[idx].hp) {
         boss_bar_on = 0;
         return;
@@ -85,7 +86,8 @@ u8 boss_bar_draw(u8 oam) BANKED __naked {
     ld  h, #>_shadow_OAM
     ld  a, (_boss_bar_on)
     ld  b, a                        ; fill
-    ld  (hl), #BOSS_BAR_OAM_Y       ; the emblem
+    ld  a, (_boss_bar_y)            ; #1657: the jolt on a hit
+    ld  (hl), a                     ; the emblem
     inc l
     ld  (hl), #BOSS_BAR_OAM_X
     inc l
@@ -105,7 +107,8 @@ u8 boss_bar_draw(u8 oam) BANKED __naked {
     ld  a, b
     sub a, c
     ld  b, a                        ; fill -= s
-    ld  (hl), #BOSS_BAR_OAM_Y
+    ld  a, (_boss_bar_y)
+    ld  (hl), a
     inc l
     ld  (hl), d
     inc l

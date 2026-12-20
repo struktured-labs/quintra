@@ -39,6 +39,7 @@
 #include "game/claw_forms.h"
 #include "game/boss_arena.h"
 #include "game/duskharrow.h"
+#include "game/boss_bar.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -257,8 +258,9 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         return 1;
     }
     if (guarded) {
-        // Spent like a hit (pierce, blade lockout) but no damage.
-        sfx_play(SFX_TICK);
+        // Spent like a hit (pierce, blade lockout) but no damage. #1657: a
+        // refused hit is an ineffective one: the armour's ricochet.
+        sfx_play_armour();
         goto spent;
     }
     if (shot->ai_data[3] & PROJ_FLAG_SPLASH) {
@@ -285,6 +287,14 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     if (ej->hp > dmg) {
         ej->hp = (u8)(ej->hp - dmg);
         ej->ai_data[7] = weak ? 7 : 4;
+        // #1657: a hit that lands on a Colossus is an impact, never a tick:
+        // a heavier sound, a longer white flash, a beat of hit-stop and the
+        // bar jolts. Its armour's catch is the opposite (sfx_play_armour).
+        if (ej->ai_data[0] == ENEMY_STONE_SENTINEL && (ej->ai_data[3] & 1)) {
+            ej->ai_data[7] = 7;
+            boss_bar_jolt_start();
+            if (g_hitstop < 2) g_hitstop = 2;
+        }
         if (!(shot->ai_data[3] & PROJ_FLAG_WILL_WAVE)) {
             i8 kvx = shot->vx, kvy = shot->vy;
             if (!kvx && !kvy) {   /* #447: see claw_knock.c */
@@ -303,11 +313,12 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
             i16 hy = FIX8_TO_INT(ej->y) + 4;
             fx_spawn(SPR_FX_IMPACT, 3, hx, hy, 10);
             sfx_play(SFX_WEAK);
+        } else if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
+                   && (ej->ai_data[3] & 1)) {
+            sfx_play_boss_hit();
+            boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
         } else {
             sfx_play(SFX_HIT);
-            if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
-                && (ej->ai_data[3] & 1))
-                boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
         }
     } else {
         shot_spent_for_split = combat_defeat_enemy(j, i, weak);
