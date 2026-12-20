@@ -19,7 +19,9 @@ frames 2362, 2380 and 2440). Each scene is played closed-loop through
 controller_action: the hero walks at Corvin's 0.8 px a frame by the cart's
 step rule, a re-press of a pad bit within the cart's tap window lunges like
 room.c's dodge-dash, and the Reaper moves as the replay showed it (charging
-west about 1 px a frame, or standing). Shots are dropped: this is about the
+west about 1 px a frame, or standing). The cart charges two 1-px steps a
+room-loop pass; in this loaded room a pass took about two frames, so the
+replay's 1 px a frame is the speed the hero actually faced. Shots are dropped: this is about the
 body. A frame with the hurtbox in the body and no i-frames is a hit.
 
     uv run --with pyboy==2.7.0 --with numpy python scripts/test_pilot_reaper_body.py
