@@ -321,17 +321,14 @@ static u8 coil_box(i16 x0, i16 y0, i16 x1, i16 y1) {
     return 0;
 }
 
-// #1584: a head's scales are closed while it idles and drifts into its
-// aim: a shot on it is refused like a coil catch (spark, no damage). It
-// opens as it holds still for the tell and stays open through the strike
-// and the draw back; every living head rears open through a Bloodtide (its
-// omen, where withering one opens a second island, and its recover).
+// #1584: an idle head's scales are closed: a shot on it is refused like a
+// coil catch (spark, no damage). A head opens as it rises to aim and stays
+// open through the strike and the draw back; every living head rears open
+// through a Bloodtide (its omen, where withering one opens a second island,
+// and its recover). Closing the aim's drift too left the ranged kits too
+// little time to land their hits (0-5/40 skilled wins at any phase HP).
 static u8 head_open(const u8 *h) {
-    if (hy_doom) return 1;
-    if (h[HH_HS] == HH_IDLE) return 0;
-    if (h[HH_HS] == HH_AIM)
-        return h[HH_HT] <= (u8)(boss_act >= 3 ? HH_TELL_RAGE : HH_TELL);
-    return 1;
+    return h[HH_HS] != HH_IDLE || hy_doom;
 }
 
 static u8 head_hit(const entity_t *shot) {

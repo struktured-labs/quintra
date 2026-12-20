@@ -755,12 +755,11 @@ class QuintraPyBoyEnv:
             hx, hy, state, timer = (mem[base + i * 4 + k] for k in range(4))
             if state == self.HYDRA_DEAD:
                 continue
-            # #1584: a head's scales are shut while it idles and drifts
-            # into its aim (open in a Bloodtide, which the pilot does not read).
+            # #1584: an idle head's scales are shut (open again in a
+            # Bloodtide, which the pilot does not read).
             heads.append({"x": hx, "y": hy,
                           "striking": state in self.HYDRA_STRIKING,
-                          "open": state != self.HYDRA_IDLE and not (
-                              state == self.HYDRA_AIM and timer > tell)})
+                          "open": state != self.HYDRA_IDLE})
             # hydra_huge_contact, in hero-centre space: a head at (hx, hy)
             # touches a centre in hx-3..hx+18, hy+1..hy+16. The tell (the
             # last HH_TELL aim frames, the head still over the hero) marks the

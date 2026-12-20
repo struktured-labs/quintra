@@ -96,21 +96,54 @@ Bloodmoon red, sprouts beside a stump.
   cleared at its start; never within 32 px of the hero; Acts II–IV.
 - The puzzle-spawn tag: a kill leaves a coin at most, never a heart.
 
-## 7. HP, Easy, pilot, tests
+## 7. HP, the window, pressure, Easy, pilot, tests
 
-- **Phase HP** `HY_PHASE_HP` added at each act (Normal only), the length
-  knob. Easy keeps half head pools and the shared Easy doom rules.
-- **Pilot:** the generic doom shelter (#1621) takes the island; the
-  per-fight floor read (#1627) takes the pools and vents. The pilot targets
-  the nearest living head already (`hydra_target`).
+The stage-8 arena on main (67 HP) ended in 12 s: 37/40 average-tier wins,
+before the Hydra could kill anyone. At 255 HP the same fight killed every
+hero inside a minute. Tracing each hit (`tmp/hydra_trace.py`,
+`tmp/hit_tally.py`) gave the changes below, each aimed at a measured source
+of damage, none adding damage to the hero.
+
+- **HP.** `HY_HP` 255 in the campaign (Easy `HY_EASY_HP_PCT` 30%), set in
+  `colossus_body_spawn` after the stage's HP share; Boss Rush and the
+  post-win descent keep theirs. **Phase HP** `HY_PHASE_HP` refills the core
+  (capped at its maximum) at each act, Normal only: the length knob.
+- **The window: closed scales.** A head is armoured while it idles and
+  drifts into its aim; a shot on it is refused like a coil catch (spark, no
+  damage). It opens as it holds still for its tell and stays open through
+  the lunge, bite and draw back. Every living head is open through a
+  Bloodtide (omen and recover), so the answer in §4 stays possible.
+- **A readable tell that marks the spot.** The tell was 10 frames, shorter
+  than any reaction the balance model gives a person (15 skilled, 21
+  average): bites were 15 of 21 traced hits. `HH_TELL` is 44 frames
+  (`HH_TELL_RAGE` 32 in Act IV), and the strike's depth is read as the tell
+  starts (`hy_depth`), so a step off the marked spot on either axis dodges.
+  It still reaches the hero's row at the tell, so no spot is out of reach.
+- **Volleys sized for minutes, not 12 s.** Act I fires three stacked
+  streams every 160 frames (was five every 30); Three Heads / the blood
+  cross fire every 150 / 140 / 120 frames in Acts II / III / IV (was 40 /
+  36 / 34). A head within 40 px of the hero does not spit (`hy_close`):
+  that lane hit on the frame it spawned.
+- **No shared area strike.** Its burst spawned on the hero (most shot hits
+  at 255 HP, all at age 0). The blood pools and vents are the Hydra's floor
+  attacks instead, as Bogheart's flood and the Wyrm's ice replace it.
+- **Easy** keeps half head pools, 30% HP and the shared Easy doom rules.
+- **Pilot** (`quintra_pyboy_env.py`, `run_pyboy_checkpoints.py`):
+  it reads `HH_TELL` and the locked depth, so a tell marks the strike's own
+  box; it targets an open head first; and an aim tap re-pressed in a tell
+  no longer dodge-dashes the hero back into the strike (Corvin took 29 of 43
+  damage that way). The generic doom shelter (#1621) takes the island.
 - **Tests:** `test_hydra_bloodtide.py`, modelled on `test_bog_swallow.py`:
-  omen ≥ 150 frames and quiet; island reachable from every feet cell; strike
-  to one heart, Easy keeps a heart, island spared; a head withered in the
-  omen opens the second island; head pools wither early but never the last
-  head; pools and vents restore exactly; two Hydralings an act, none in an
-  omen, no hearts. The existing Hydra tests keep passing.
-- **Balance:** stage-8 `balance_arena`, 8 seeds a hero, both tiers, against
-  main's baseline.
+  closed scales refuse shots; head pools wither early but never the last
+  head; omen ≥ 150 frames and quiet (no shot, floor patch, Hydraling or
+  strike) and the recover too; the island the omen picks is the farthest
+  within reach, and some island is within 3/4 of the omen from every feet
+  cell; strike to one heart, Easy keeps a heart, the island spares; a head
+  withered in the omen opens the second island; pools pour and drain
+  exactly; Hydralings are red, tagged, two an act. Existing tests follow the
+  window: `test_huge_hydra` samples head motion per logic tick (a lag frame
+  showed two ticks at once), `test_hydra_coil` fires at an open head,
+  `test_pilot_hydra` passes a phase on a kill or 67 HP dealt in 40 s.
 
 ## 8. Build order
 
