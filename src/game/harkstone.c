@@ -17,6 +17,7 @@
 #include <gb/cgb.h>
 
 #include "audio/sfx.h"
+#include "input/input.h"
 #include "core/rng.h"
 #include "core/types.h"
 #include "game/boss_doom.h"
@@ -237,10 +238,7 @@ void harkstone_spawn(entity_t *core) BANKED {
     // with the pylons): the generic signature's two casts are marked spent
     // (colossus_signature.c, bits 7 and 5).
     core->ai_data[3] |= 0xA0;
-    // The design doc's HP cap, 255 for the authored 220 (Normal's 40%
-    // share: 88 -> 102): the armour sets the pace (§5). Campaign only.
-    // #1657: the wider windows land about twice the hits a minute, so the
-    // campaign stone keeps HK_HP_NORMAL outright (spec §13).
+    // Keep the campaign's pre-overhaul HP. Rush has its own tuning.
     if (!run_state.bosses_beaten && !rush_active)
         core->hp = HK_HP_NORMAL;
     // Easy keeps HK_EASY_HP_PCT of that: at 102 HP an Easy average-tier win
@@ -1295,22 +1293,14 @@ u8 harkstone_shot(const entity_t *shot) BANKED {
 }
 
 u8 harkstone_contact(void) BANKED {
-    // The stone is a wall (the statue box); a landing's crush is dealt in
-    // harkstone_tick. #1657: the shut stone also bites a hero pressed to it
-    // (Carmelo: walking up to it cost nothing). The stone's tiles stop the
-    // hero at x - 14 / x + 46 and y - 16 / y + 40 of its box (measured,
-    // test_harkstone_feedback). This box, x - 1..x + 17 and y + 9..y + 17,
-    // overlaps the stone by 1 px pressed to its left, right and back faces
-    // (box_hit's sides are inset 2 px) and misses a hero 2 px off. Its top,
-    // y + 9, is every Colossus's hurtbox (large_boss.c): the hero's lower
-    // body. So the front does not bite: a hero there fights the stone from
-    // its base, and below the third well, by the room's bottom wall, the
-    // only floor is that pressed row (the oracle took an unavoidable hit
-    // there in Act IV with y + 7). Half a hit and a
-    // shove, as any Colossus body (combat.c). The open stone does not bite:
-    // that is the moment to close in and punish it.
+    // A one-pixel overlap at the four movement stops. Keep the melee
+    // opening safe and don't identify the real stone among Choir echoes.
     if (hk_window || hk_stagger || hk_rows < HK_H || hk_choir) return 0;
-    return box_hit((i16)player.x - 1, (i16)player.y + 9,
+    // The last well leaves only one walkable row underneath it. Allow
+    // escape along that row, but pushing up into the armour still hurts.
+    if (hk_well == HK_WELLS - 1 && !(input_keys & J_UP)
+        && player.y >= (u8)(well_ty[HK_WELLS - 1] * 8 + HK_BODY_PX - 8)) return 0;
+    return box_hit((i16)player.x - 1, (i16)player.y + 7,
                    (i16)player.x + 17, (i16)player.y + 17);
 }
 

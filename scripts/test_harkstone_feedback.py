@@ -18,13 +18,9 @@ then, as Sauran: walking right up to the stone cost nothing.
      flash and leaves the boss bar still; on the open core it plays the
      impact (sfx_play_boss_hit), costs HP, flashes the stone and jolts the
      bar (boss_bar_y).
-  4. Contact: walked into each of the stone's faces until its tiles stop
-     them, the hero is touched by the shut stone on its left, right and
-     back (i-frames, and HP once the share lets a half hit through), never
-     by the open one, and not 2 px back from the face. The front never
-     bites: the hero fights the stone from its base, and below well 2 that
-     pressed row is the only floor (test_harkstone_oracle found the hit
-     unavoidable there).
+  4. All four faces of the closed stone cost half a heart on the first
+     unguarded touch. Open armour and a two-pixel gap are safe. The narrow
+     exit below the last well permits passing sideways.
   5. Pressed to each face with the core open, a Wolfkin stab and a Corvin
      shot fired into the stone both land.
 
@@ -342,34 +338,36 @@ def touched(pb, boss, open_):
 def contact():
     pb, boss = enter_boss(0, keep_open=True)
     try:
-        out = {}
+        carry = addr("_colossus_soak_carry")
         for face in FACES:
             goto_well(pb, boss, face[1])
             walk_in(pb, boss, face, open_=False)
+            pb.memory[carry] = 0
             shut = touched(pb, boss, False)
+            assert pb.memory[carry] == 0, "body contact changed projectile damage carry"
             walk_in(pb, boss, face, open_=True)
             opened = touched(pb, boss, True)
             walk_in(pb, boss, face, open_=False, back=2)
             short = touched(pb, boss, False)
-            out[face[0]] = (shut, opened, short)
-            if face[0] == "bottom":
-                assert not shut[0], "the stone's front bit a hero at its base"
-            else:
-                assert shut[0], f"{face[0]}: pressed to the shut stone, nothing touched the hero"
-            assert not opened[0], f"{face[0]}: the open stone touched the hero"
-            assert not short[0], f"{face[0]}: the stone touched a hero 2 px off its face"
-        # Contact costs HP, not only i-frames: a half hit at the stage-1
-        # share soaks to 0 most touches (the carry keeps the rest), so
-        # press the left face again until the carry spends.
-        face = FACES[0]
-        goto_well(pb, boss, face[1])
-        lost = 0
-        for _ in range(16):
-            walk_in(pb, boss, face, open_=False)
-            lost += touched(pb, boss, False)[1]
-        assert lost > 0, "16 touches of the shut stone cost the hero no HP"
-        out["hp_over_16"] = lost
-        return out
+            assert shut == (1, 1), f"{face[0]}: expected one half-heart and recovery, got {shut}"
+            assert opened == (0, 0), f"{face[0]}: hit during the melee window"
+            assert short == (0, 0), f"{face[0]}: hit from two pixels away"
+        goto_well(pb, boss, 1)
+        walk_in(pb, boss, FACES[0], open_=False)
+        pb.memory[PL] = 1  # Sauran
+        shield = PL + 20
+        pb.memory[shield] = 24
+        assert touched(pb, boss, False) == (0, 0), "guarded contact damaged Sauran"
+        pb.memory[shield] = 0
+        assert touched(pb, boss, False) == (1, 1), "unguarded Sauran took no damage"
+        goto_well(pb, boss, 2)
+        bx, by, side = stone_box(pb)
+        put16(pb, PL + 9, bx + 16)
+        put16(pb, PL + 11, by + side - 8)
+        assert touched(pb, boss, False) == (0, 0), "no escape under well 2"
+        pb.button_press("up")
+        assert touched(pb, boss, False) == (1, 1), "walking into well 2 from below"
+        pb.button_release("up")
     finally:
         pb.stop(save=False)
 
@@ -406,18 +404,58 @@ def pressed_melee(cls):
         pb.stop(save=False)
 
 
+def react_after_cue(easy):
+    """Give the player half a second to react, then walk in and use A.
+
+    Start 26 px from the left movement stop. Leave the opening timer and
+    the boss motion alone. Clear bullets to isolate the approach.
+    """
+    pb, boss = enter_boss(0, keep_open=True, easy=easy)
+    try:
+        hp = pb.memory[boss + 14]
+        assert hp == (30 if easy else 102), f"unexpected starting HP {hp}"
+        for _ in range(10):
+            wait_landing(pb, boss)
+            if pb.memory[HK_WINDOW] and pb.memory[HK_WELL] != 0:
+                break
+        else:
+            raise AssertionError("no accessible opening")
+        bx, by, _ = stone_box(pb)
+        put16(pb, PL + 9, bx - 40)
+        put16(pb, PL + 11, by + 16)
+        pb.memory[IFRAMES] = 0
+        pb.memory[HP] = 10
+        for frame in range(pb.memory[HK_WINDOW]):
+            clear_hostile_shots(pb)
+            if frame == 30:
+                pb.button_press("right")
+            if frame >= 46 and frame % 8 == 6:
+                pb.button_press("a")
+            if frame >= 49 and frame % 8 == 1:
+                pb.button_release("a")
+            pb.tick()
+            if pb.memory[boss + 14] < hp:
+                assert frame >= 46 and pb.memory[HK_WINDOW] > 0
+                return
+        raise AssertionError(f"missed the opening after a 30-frame reaction (easy={easy})")
+    finally:
+        pb.stop(save=False)
+
+
 def main():
     n_open, window = cadence()
     shut, opened = armour_vs_hit()
-    touch = contact()
+    contact()
+    react_after_cue(False)
+    react_after_cue(True)
     wolf = pressed_melee(0)
     corv = pressed_melee(2)
     print(f"[harkstone-feedback] PASS {n_open} of {2 * BREATH_EVERY} landings open "
           f"(one in {BREATH_EVERY}), window {window} ticks, ping on opening, closing "
           f"blink; shut: clank, 0 HP, no flash, bar still; open: impact, "
           f"{opened[0]} HP, flash {opened[3]}, bar jolt {opened[4]} px; contact "
-          f"on the shut sides and back ({touch['hp_over_16']} HP over 16 touches), "
-          f"never the front, open or 2 px off; pressed hits Wolfkin {wolf}, Corvin {corv}")
+          f"on all shut faces costs 1 HP, safe while open or 2 px off; "
+          f"pressed hits Wolfkin {wolf}, Corvin {corv}")
 
 
 if __name__ == "__main__":

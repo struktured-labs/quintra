@@ -686,3 +686,21 @@ then 80%), Picsean 19, Vespine 14 (3/4).
 Follow-up: the median win (1.8 min) is under the 3.5-6 min bar, and HP is
 at the u8 cap. Length needs phase HP (an act refill, as Duskharrow's 80) or
 shorter windows, never more damage to the hero.
+
+### Beta126 music build follow-up
+
+This build keeps beta126 campaign health at 102 HP on Normal and 30 on Easy.
+Projectile damage still uses the stage-one 17% share and class modifiers.
+The wider openings, glow, closing blink and distinct hit sounds described
+above stay in place.
+
+Touching the fully formed, closed stone on any face costs one half-heart
+immediately, with normal knockback and recovery. It leaves the fractional
+damage carry for projectiles unchanged. The shield and other existing
+guards still protect the hero. The hero can approach the open core or a
+staggered stone for melee. Choir echoes do not reveal the real stone
+through contact.
+
+The third well leaves a single row of floor below the stone. A hero can
+move along that row to escape. Pressing up into the closed stone costs
+the same half-heart as walking into any other face.
