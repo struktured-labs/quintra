@@ -1333,7 +1333,9 @@ class QuintraPyBoyEnv:
             for box in ((x0, y0, x1, y0 + 8), (x0, y1 - 8, x1, y1),
                         (x0, y0 + 8, x0 + 8, y1 - 8),
                         (x1 - 8, y0 + 8, x1, y1 - 8)):
-                out.append({"kind": "thorn", "x0": box[0], "y0": box[1],
+                # #1673: "thorn_bloom", not "thorn": Briar Crown's Bramble
+                # Creep bands (#1621) already report as "thorn".
+                out.append({"kind": "thorn_bloom", "x0": box[0], "y0": box[1],
                             "x1": box[2], "y1": box[3], "delay": delay})
 
         if radius:

@@ -2366,8 +2366,10 @@ def dash_into_strike(obs: dict, bit: int) -> bool:
     return False
 
 
-# #1495: room traps (env _room_trap_cells). Never in a boss room.
-ROOM_TRAP_KINDS = ("fault", "thorn")
+# #1495: room traps (env _room_trap_cells). Never in a boss room. evade_filter
+# breaks its ties by the frames a move spends in one of these; another
+# floor hazard that should weigh the same is one more kind here (#1673).
+ROOM_TRAP_KINDS = frozenset({"fault", "thorn_bloom"})
 
 
 def trap_exposure(obs: dict, poses: list[tuple[int, int]]) -> int:
