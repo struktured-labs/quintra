@@ -14,16 +14,6 @@
 #include "game/run_state.h"
 #include "render/tiles.h"
 
-// Goal-pocket flood marks live in bit 7 of prism_class (#1344): a 132-byte
-// array here cost the WRAM the stack needs, and a local would blow the call
-// stack during room prepare. PRISM_CLASS_* are 0..4, so the bit is free;
-// prism_mark_goal_pocket() clears every mark before it returns, so no other
-// reader (render attrs, strike, tick) ever sees one.
-#define POCKET_MARK 0x80
-#define prism_marked(y, x) (prism_class[(y)][(x)] & POCKET_MARK)
-#define prism_mark(y, x) (prism_class[(y)][(x)] |= POCKET_MARK)
-#define prism_cls(y, x) ((u8)(prism_class[(y)][(x)] & (u8)~POCKET_MARK))
-
 static u8 prism_inmate_ok(u8 id) {
     return (u8)(id == ENEMY_BLUE_CRAWLER
         || id == ENEMY_SKELETON
@@ -34,116 +24,18 @@ static u8 prism_inmate_ok(u8 id) {
         || id == ENEMY_ECHO_GUARD);
 }
 
-static u8 prism_is_pocket_floor(u8 lx, u8 ly) {
-    u8 cls, tile;
-    if (lx >= PRISM_W || ly >= PRISM_H) return 0;
-    cls = prism_cls(ly, lx);
-    tile = room_tilemap[(u8)(PRISM_Y0 + ly)][(u8)(PRISM_X0 + lx)];
-    if (tile == BGT_WALL || tile == BGT_PILLAR) return 0;
-    if (cls == PRISM_CLASS_ORB || cls == PRISM_CLASS_AMBER
-        || cls == PRISM_CLASS_AZURE) return 0;
-    return 1;
-}
-
-static void prism_mark_goal_pocket_marked(void) {
-    u8 x, y, changed, lx, ly;
-    for (y = 0; y < PRISM_H; ++y)
-        for (x = 0; x < PRISM_W; ++x)
-            if (prism_cls(y, x) == PRISM_CLASS_GOAL) prism_mark(y, x);
-    changed = 1;
-    while (changed) {
-        changed = 0;
-        for (y = 0; y < PRISM_H; ++y) {
-            for (x = 0; x < PRISM_W; ++x) {
-                if (!prism_marked(y, x)) continue;
-                if (x && prism_is_pocket_floor((u8)(x - 1), y)
-                    && !prism_marked(y, x - 1)) {
-                    prism_mark(y, x - 1); changed = 1;
-                }
-                if ((u8)(x + 1) < PRISM_W && prism_is_pocket_floor((u8)(x + 1), y)
-                    && !prism_marked(y, x + 1)) {
-                    prism_mark(y, x + 1); changed = 1;
-                }
-                if (y && prism_is_pocket_floor(x, (u8)(y - 1))
-                    && !prism_marked(y - 1, x)) {
-                    prism_mark(y - 1, x); changed = 1;
-                }
-                if ((u8)(y + 1) < PRISM_H && prism_is_pocket_floor(x, (u8)(y + 1))
-                    && !prism_marked(y + 1, x)) {
-                    prism_mark(y + 1, x); changed = 1;
-                }
-            }
-        }
-    }
-    prism_pocket_x0 = 0xFF;
-    prism_pocket_x1 = 0;
-    prism_pocket_y0 = 0xFF;
-    prism_pocket_y1 = 0;
-    prism_inmate_tx = 0xFF;
-    prism_inmate_ty = 0xFF;
-    for (y = 0; y < PRISM_H; ++y) {
-        for (x = 0; x < PRISM_W; ++x) {
-            if (!prism_marked(y, x)) continue;
-            lx = (u8)(PRISM_X0 + x);
-            ly = (u8)(PRISM_Y0 + y);
-            if (lx < prism_pocket_x0) prism_pocket_x0 = lx;
-            if (lx > prism_pocket_x1) prism_pocket_x1 = lx;
-            if (ly < prism_pocket_y0) prism_pocket_y0 = ly;
-            if (ly > prism_pocket_y1) prism_pocket_y1 = ly;
-        }
-    }
-    // Prefer a 2x2 of non-goal floor so a 16px body stays off the seal.
-    // Tight tier-2 pockets are only one floor tile around a 2x2 gold plate;
-    // fall back to the non-goal floor cell farthest from every seal tile.
-    for (y = 0; y + 1 < PRISM_H; ++y) {
-        for (x = 0; x + 1 < PRISM_W; ++x) {
-            if (!prism_marked(y, x) || !prism_marked(y, x + 1)
-                || !prism_marked(y + 1, x) || !prism_marked(y + 1, x + 1)) continue;
-            if (prism_cls(y, x) == PRISM_CLASS_GOAL
-                || prism_cls(y, x + 1) == PRISM_CLASS_GOAL
-                || prism_cls(y + 1, x) == PRISM_CLASS_GOAL
-                || prism_cls(y + 1, x + 1) == PRISM_CLASS_GOAL)
-                continue;
-            prism_inmate_tx = (u8)(PRISM_X0 + x);
-            prism_inmate_ty = (u8)(PRISM_Y0 + y);
-            return;
-        }
-    }
-    {
-        u8 best = 0;
-        for (y = 0; y < PRISM_H; ++y) {
-            for (x = 0; x < PRISM_W; ++x) {
-                u8 gy, gx, d, min_d;
-                if (!prism_marked(y, x)) continue;
-                if (prism_cls(y, x) == PRISM_CLASS_GOAL) continue;
-                min_d = 0xFF;
-                for (gy = 0; gy < PRISM_H; ++gy) {
-                    for (gx = 0; gx < PRISM_W; ++gx) {
-                        u8 dx, dy;
-                        if (prism_cls(gy, gx) != PRISM_CLASS_GOAL) continue;
-                        dx = (gx > x) ? (u8)(gx - x) : (u8)(x - gx);
-                        dy = (gy > y) ? (u8)(gy - y) : (u8)(y - gy);
-                        d = (u8)(dx + dy);
-                        if (d < min_d) min_d = d;
-                    }
-                }
-                if (min_d > best) {
-                    best = min_d;
-                    prism_inmate_tx = (u8)(PRISM_X0 + x);
-                    prism_inmate_ty = (u8)(PRISM_Y0 + y);
-                }
-            }
-        }
-    }
-}
-
-// The flood above returns from several places; clearing here covers all.
+// The first gold cell has a full 2x2 floor directly above it in
+// every template. Reserve that stand for the goal sentinel.
 static void prism_mark_goal_pocket(void) {
     u8 x, y;
-    prism_mark_goal_pocket_marked();
+    prism_inmate_tx = 0xFF;
     for (y = 0; y < PRISM_H; ++y)
         for (x = 0; x < PRISM_W; ++x)
-            prism_class[y][x] &= (u8)~POCKET_MARK;
+            if (prism_class[y][x] == PRISM_CLASS_GOAL) {
+                prism_inmate_tx = PRISM_X0 + 2*x;
+                prism_inmate_ty = PRISM_Y0 + 2*y - 2;
+                return;
+            }
 }
 
 static u8 prism_body_in_chamber(u8 idx) {
@@ -153,17 +45,17 @@ static u8 prism_body_in_chamber(u8 idx) {
     y = FIX8_TO_INT(entities[idx].y);
     x0 = (u8)(x >> 3); y0 = (u8)(y >> 3);
     x1 = (u8)((x + 15) >> 3); y1 = (u8)((y + 15) >> 3);
-    if (x1 < PRISM_X0 || x0 > (u8)(PRISM_X0 + PRISM_W - 1)) return 0;
-    if (y1 < PRISM_Y0 || y0 > (u8)(PRISM_Y0 + PRISM_H - 1)) return 0;
+    if (x1 < PRISM_X0 || x0 > (u8)(PRISM_X0 + 2*PRISM_W - 1)) return 0;
+    if (y1 < PRISM_Y0 || y0 > (u8)(PRISM_Y0 + 2*PRISM_H - 1)) return 0;
     return 1;
 }
 
 static u8 prism_floor_2x2(u8 tx, u8 ty) {
     u8 x, y, t;
-    if ((u8)(tx + 1) >= ROOM_W || (u8)(ty + 1) >= ROOM_H) return 0;
+    if ((u8)(tx + 1) >= ROOM_WIDE_W_TILES || (u8)(ty + 1) >= ROOM_WIDE_H_TILES) return 0;
     for (y = ty; y <= (u8)(ty + 1); ++y) {
         for (x = tx; x <= (u8)(tx + 1); ++x) {
-            t = room_tilemap[y][x];
+            t = room_tile_at_px((i16)x * 8, (i16)y * 8);
             if (t != BGT_FLOOR && t != BGT_FLOOR2 && t != BGT_FLOOR3
                 && t != BGT_GRASS && t != BGT_PATH)
                 return 0;
@@ -203,11 +95,15 @@ static u8 prism_pick_inmate(void) {
 
 void prism_place_flavor_guards(void) BANKED {
     static const u8 ring_x[12] = {
-        1, 8, 17, 1, 17, 1, 17, 1, 8, 17, 4, 14
+        1, 8, 27, 1, 27, 1, 27, 1, 8, 27, 16, 20
     };
     static const u8 ring_y[12] = {
-        1, 1, 1, 7, 7, 10, 10, 14, 14, 14, 1, 14
+        1, 1, 1, 7, 7, 18, 18, 27, 27, 27, 1, 27
     };
+    // Place a mobile nuisance on each approach. These four positions
+    // are away from the doors and switches in both mirrored layouts.
+    static const u8 guard_x[] = { 7, 21, 7, 21 };
+    static const u8 guard_y[] = { 8, 20, 20, 8 };
     u8 i, ring, target, start, tries, idx, tx, ty, id, ordinal;
     prism_inmate_idx = 0xFF;
     prism_mark_goal_pocket();
@@ -233,6 +129,17 @@ void prism_place_flavor_guards(void) BANKED {
             || entities[i].type != ENT_ENEMY) continue;
         if (i == prism_inmate_idx) continue;
         if (!prism_body_in_chamber(i)) ring++;
+    }
+    if (room_puzzle_locked) {
+        for (i = 0; i < 4; ++i) {
+            tx = guard_x[i];
+            ty = guard_y[i];
+            if (RUN_IS_EASY() && i >= 2) break;
+            if (PRISM_CLASS(tx, ty) != PRISM_CLASS_NONE ||
+                !prism_floor_2x2(tx, ty) || !prism_site_free(tx, ty)) continue;
+            idx = enemy_spawn(i & 1 ? ENEMY_ROPE : ENEMY_BLUE_CRAWLER, tx, ty);
+            if (idx != 0xFF) dungeon_director_configure_initial(idx, ring + i);
+        }
     }
     // Intended puzzle-room band was 3/4 (+1 from Stage 4). The chamber carve
     // used to cull most of that pack. Restore a slightly denser apron and

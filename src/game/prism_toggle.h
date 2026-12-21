@@ -4,12 +4,12 @@
 #include <gb/gb.h>
 #include "core/types.h"
 
-// Prism Toggle: a crystal-switch chamber laid over the compact 20x17 court.
+// Prism Toggle: a crystal-switch chamber laid over the wide 31x31 court.
 // Two barrier colours (amber, azure); striking any prism orb raises one set
 // and lowers the other. Templates and the solver live in the Rust mirror
 // tools/crates/quintra-procgen/src/prism_toggle.rs.
-#define PRISM_X0 4
-#define PRISM_Y0 3
+#define PRISM_X0 3
+#define PRISM_Y0 4
 #define PRISM_W 12
 #define PRISM_H 11
 
@@ -19,7 +19,7 @@
 #define PRISM_CLASS_ORB   3
 #define PRISM_CLASS_GOAL  4
 
-// Per-chamber-tile class, written by prism_prepare. Render paths read it
+// One class per 2x2 cell, written by prism_prepare. Render paths read it
 // inline (no far call per tile) through PRISM_ATTR below.
 extern u8 prism_class[PRISM_H][PRISM_W];
 // Colour currently raised: 0 amber, 1 azure.
@@ -28,10 +28,10 @@ extern u8 prism_raised;
 // Palette for one chamber tile, or 0xFF when the tile is ordinary terrain.
 // Barriers keep their colour whether raised (pillar) or lowered (floor), so
 // both sets stay readable; an orb glows in the colour that is up right now.
-#define PRISM_IN(x, y) ((u8)((u8)(x) - PRISM_X0) < PRISM_W \
-    && (u8)((u8)(y) - PRISM_Y0) < PRISM_H)
+#define PRISM_IN(x, y) ((u8)((u8)(x) - PRISM_X0) < 2 * PRISM_W \
+    && (u8)((u8)(y) - PRISM_Y0) < 2 * PRISM_H)
 #define PRISM_CLASS(x, y) (PRISM_IN(x, y) \
-    ? prism_class[(u8)((u8)(y) - PRISM_Y0)][(u8)((u8)(x) - PRISM_X0)] \
+    ? prism_class[(u8)((u8)(y) - PRISM_Y0) >> 1][(u8)((u8)(x) - PRISM_X0) >> 1] \
     : PRISM_CLASS_NONE)
 #define PRISM_ATTR_OF(c) ((c) == PRISM_CLASS_AMBER ? BGPAL_CRACK \
     : (c) == PRISM_CLASS_AZURE ? BGPAL_CRYSTAL \
@@ -56,7 +56,6 @@ void prism_place_flavor_guards(void) BANKED;
 // 0xFF when this visit has no contained center inmate.
 extern u8 prism_inmate_idx;
 extern u8 prism_inmate_tx, prism_inmate_ty;
-extern u8 prism_pocket_x0, prism_pocket_x1;
-extern u8 prism_pocket_y0, prism_pocket_y1;
+
 
 #endif

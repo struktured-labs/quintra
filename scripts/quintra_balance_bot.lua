@@ -4367,7 +4367,7 @@ end
 -- BFS over (body tile, raised colour), and a flip from any cell whose
 -- orthogonal neighbour is an orb. The class grid is read from WRAM like the
 -- tilemap; the strike itself is an ordinary facing + A input.
-PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 4, 3, 12, 11
+PRISM_X0, PRISM_Y0, PRISM_W, PRISM_H = 3, 4, 12, 11
 prism_grid_room, prism_grid, prism_raised_seen = nil, nil, 0
 prism_strike_until = -1
 prism_plan_cache = {}
@@ -4388,10 +4388,10 @@ function prism_build_grid(room)
         return nil
     end
     local grid = {}
-    for y = 0, 16 do
-        for x = 0, 19 do
+    for y = 0, 30 do
+        for x = 0, 30 do
             local cell
-            local cx, cy = x - PRISM_X0, y - PRISM_Y0
+            local cx, cy = math.floor((x - PRISM_X0)/2), math.floor((y - PRISM_Y0)/2)
             local cls = 0
             if cx >= 0 and cx < PRISM_W and cy >= 0 and cy < PRISM_H then
                 cls = emu:read8(PRISM_CLASS_ADDR + cy * PRISM_W + cx)
@@ -4401,9 +4401,9 @@ function prism_build_grid(room)
             elseif cls == 3 then cell = "o"
             elseif cls == 4 then cell = "g"
             else
-                cell = walkable(emu:read8(TM + y * 20 + x)) and "f" or "w"
+                cell = walkable(tile_at_px_read(x * 8, y * 8)) and "f" or "w"
             end
-            grid[y * 20 + x] = cell
+            grid[y * 31 + x] = cell
         end
     end
     prism_grid_room, prism_grid = room, grid
@@ -4413,8 +4413,8 @@ function prism_build_grid(room)
 end
 
 function prism_walk(grid, x, y, c)
-    if x < 0 or y < 0 or x > 19 or y > 16 then return false end
-    local cell = grid[y * 20 + x]
+    if x < 0 or y < 0 or x > 30 or y > 30 then return false end
+    local cell = grid[y * 31 + x]
     if cell == "f" or cell == "g" then return true end
     if cell == 0 or cell == 1 then return cell ~= c end
     return false
@@ -4441,8 +4441,8 @@ function prism_adjacent_orb(grid, x, y, c)
         {x, y + 2, KEY_DOWN}, {x + 1, y + 2, KEY_DOWN},
     }
     for _, p in ipairs(probes) do
-        if p[1] >= 0 and p[2] >= 0 and p[1] <= 19 and p[2] <= 16
-            and grid[p[2] * 20 + p[1]] == "o"
+        if p[1] >= 0 and p[2] >= 0 and p[1] <= 30 and p[2] <= 30
+            and grid[p[2] * 31 + p[1]] == "o"
             and not prism_failed[string.format("%d,%d,%d,%d,%d",
                 x, y, c or 0, p[1], p[2])] then
             return p[3], p[1], p[2]
@@ -4457,10 +4457,10 @@ end
 -- Returns the first action toward the nearest goal state: "move" to a
 -- neighbouring body cell or "strike" from the current one; nil if unsolvable.
 function prism_plan(grid, sx, sy, c0)
-    local ck = (sy * 20 + sx) * 2 + c0
+    local ck = (sy * 31 + sx) * 2 + c0
     local hit = prism_plan_cache[ck]
     if hit then return hit[1], hit[2], hit[3] end
-    local function key(x, y, c) return (y * 20 + x) * 2 + c end
+    local function key(x, y, c) return (y * 31 + x) * 2 + c end
     local dist, parent = {}, {}
     local heap = {}
     local function push(d, x, y, c)
@@ -4501,7 +4501,7 @@ function prism_plan(grid, sx, sy, c0)
         local k = key(x, y, c)
         if d == dist[k] then
             -- The cart's goal test is the feet point (x+8, y+12): tile (x+1, y+1).
-            if grid[(y + 1) * 20 + x + 1] == "g" then goal = k; break end
+            if grid[(y + 1) * 31 + x + 1] == "g" then goal = k; break end
             for dir = 1, 4 do
                 local nx, ny = x + CARD_DX[dir], y + CARD_DY[dir]
                 if prism_body_ok(grid, nx, ny, c) then
@@ -4563,8 +4563,8 @@ function prism_toggle_step(room, px, py, frame)
             -- Path back with the exact pixel search to the nearest open
             -- ring cells, trying the closest few that are reachable.
             local cands = {}
-            for gy = 0, 16 do
-                for gx = 0, 19 do
+            for gy = 0, 30 do
+                for gx = 0, 30 do
                     if prism_body_ok(grid, gx, gy, c) then
                         cands[#cands + 1] = {gx, gy,
                             math.abs(gx * 8 - px) + math.abs(gy * 8 - py)}
@@ -4587,7 +4587,7 @@ function prism_toggle_step(room, px, py, frame)
             for i = 1, math.min(6, #cands) do
                 local gx, gy = cands[i][1], cands[i][2]
                 if prism_plan(grid, gx, gy, c)
-                    or grid[(gy + 1) * 20 + gx + 1] == "g" then
+                    or grid[(gy + 1) * 31 + gx + 1] == "g" then
                     useful = true
                     local key = exact_body_goal_step(px, py, gx * 8, gy * 8)
                     if key ~= nil and key ~= 0 then return key end
@@ -4616,7 +4616,7 @@ function prism_toggle_step(room, px, py, frame)
     if not action then
         -- Already on a goal cell in the model: the cart tests the feet tile
         -- (px+8, py+12) >> 3, so settle on the exact cell pixel to trip it.
-        if grid[(sy + 1) * 20 + sx + 1] == "g" then
+        if grid[(sy + 1) * 31 + sx + 1] == "g" then
             if px == sx * 8 and py == sy * 8 then return 0 end
             return body_goal_step(px, py, sx * 8, sy * 8)
         end

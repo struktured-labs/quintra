@@ -24,7 +24,6 @@ import os
 import subprocess
 from pathlib import Path
 
-import sun_lattice_harness as slh
 from quintra_topology import (
     PUZZLE_PRISM_TOGGLE, STAGE_START, dungeon_size, mission_graph,
     puzzle_slot_kind, room_seed,
@@ -66,7 +65,35 @@ def reference(seed, stage):
     out = subprocess.run([str(DUMP), str(seed), str(stage)], check=True,
                          capture_output=True, text=True).stdout.split("\n")
     tpl, mirror, swap, flips = map(int, out[0].split())
-    return dict(tpl=tpl, swap=swap, flips=flips, rows=out[1:18])
+    return dict(tpl=tpl, swap=swap, flips=flips, rows=out[1:32])
+
+
+def tile(pb, x, y):
+    if y >= 17:
+        return pb.memory[addr("_room_world_bottom") + (y - 17)*31 + x]
+    if x >= 20:
+        return pb.memory[addr("_room_world_extension") + y*11 + x - 20]
+    return pb.memory[TM + y*20 + x]
+
+
+def strike(pb, x, y, changed, hold=True):
+    # Aim at the middle of a two-tile face, including beyond both seams.
+    for button, tx in (("right", x-2), ("left", x+2)):
+        if not all(tile(pb, tx+i, y+j) == FLOOR for i in range(2) for j in range(2)):
+            continue
+        put16(pb, PL+9, tx*8)
+        put16(pb, PL+11, y*8)
+        pb.button_press(button)
+        pb.tick(4)
+        if not hold:
+            pb.button_release(button)
+        pb.button_press("a")
+        pb.tick(4)
+        pb.button_release("a")
+        pb.button_release(button)
+        pb.tick(30)
+        if changed():
+            return button
 
 
 def attr(pb, x, y):
@@ -84,7 +111,7 @@ def check_barriers(pb, ref, raised, solved=False):
                 continue
             colour = 0 if ch == "a" else 1
             want = FLOOR2 if solved or colour != raised else PILLAR
-            got = pb.memory[TM + y * 20 + x]
+            got = tile(pb, x, y)
             assert got == want, (
                 f"barrier {ch} at {x},{y}: tile {got}, want {want} "
                 f"(raised {raised}, solved {solved})")
@@ -158,12 +185,16 @@ def check_encounters(pb, ref, stage, frames):
         f"inmate stand {(stx, sty)} is on the seal {goals}")
 
     ring = []
+    inside = []
     for i, _ep, x, y in enemies:
         if i == inmate_i:
             continue
         cx, cy = (x + 8) >> 3, (y + 8) >> 3
-        assert (cx, cy) not in pocket, f"ring guard {i} spawned in the goal pocket at {(cx, cy)}"
+        if 3 <= cx < 27 and 4 <= cy < 26:
+            inside.append(i)
+            continue
         ring.append(i)
+    assert inside, "no mobile enemies inside the chamber"
     want = ring_target(stage)
     assert len(ring) >= want, (
         f"stage {stage + 1} ring pack too thin: {len(ring)} < {want} "
@@ -196,14 +227,14 @@ def check_encounters(pb, ref, stage, frames):
             (tx, ty - 1, tx * 8 - 8, (ty - 2) * 8),
             (tx, ty + 1, tx * 8 - 8, (ty + 1) * 8),
         ):
-            if not (0 <= nx < 20 and 0 <= ny < 17):
+            if not (0 <= nx < 31 and 0 <= ny < 31):
                 continue
             if (nx, ny) in pocket:
                 continue
-            tile = pb.memory[TM + ny * 20 + nx]
-            if tile not in (WALL, PILLAR):
+            obstacle = tile(pb, nx, ny)
+            if obstacle not in (WALL, PILLAR):
                 continue
-            if not (0 <= px <= 144 and 0 <= py <= 120):
+            if not (0 <= px <= 232 and 0 <= py <= 232):
                 continue
             wall_side = (px, py, nx, ny)
             break
@@ -243,17 +274,16 @@ def run_stage(stage, frames):
         assert pb.memory[LOCKED] == 1
         rseed = room_seed(seed, pb.memory[RS], pb.memory[RS + 1])
         r = reference(rseed, stage)
-        tiles = [pb.memory[TM + i] for i in range(20 * 17)]
-        for y in range(1, 16):
-            for x in range(1, 19):
+        for y in range(1, 30):
+            for x in range(1, 30):
                 ch = r["rows"][y][x]
-                t = tiles[y * 20 + x]
+                t = tile(pb, x, y)
                 want = {"#": {WALL}, ".": {FLOOR}, "o": {CRYSTAL},
                         "G": {FLOOR}, "a": {PILLAR, FLOOR2},
                         "b": {PILLAR, FLOOR2}}[ch]
                 assert t in want, f"ROM {t} at {x},{y} != Rust {ch!r}"
-        # #1344: the goal-pocket flood marks bit 7 of prism_class in place
-        # of a 132-byte array; every mark must be gone once prepare returns.
+        # Class storage is shared with Sun Lattice. Only the five
+        # switch-room classes may survive room generation.
         classes = [pb.memory[CLASS + i] for i in range(11 * 12)]
         assert max(classes) <= 4, f"prism_class kept a flood mark: {classes}"
         raised = pb.memory[RAISED]
@@ -269,27 +299,56 @@ def run_stage(stage, frames):
         save_scaled(pb.screen.image, f"prism-stage{stage + 1}-arrival.png")
         enc = check_encounters(pb, r, stage, frames)
         # Melee strike flips the chamber and the orb survives.
-        ox, oy = orbs[0]
-        side = slh.strike(pb, PL, TM, ox, oy,
-                          lambda: pb.memory[RAISED] != raised, frames=60)
+        ox, oy = next((x,y) for x,y in orbs if x in (3,25) and y % 2 == 0)
+        side = strike(pb, ox, oy,
+                          lambda: pb.memory[RAISED] != raised)
         assert side, f"melee strike at orb {ox},{oy} did not flip"
         for _ in range(40):
             pb.tick()
-        assert pb.memory[TM + oy * 20 + ox] == CRYSTAL, "orb shattered"
+        assert tile(pb, ox, oy) == CRYSTAL, "orb shattered"
         check_barriers(pb, r, raised ^ 1)
         frames.append(pb.screen.image.copy())
         save_scaled(pb.screen.image, f"prism-stage{stage + 1}-flipped.png")
+        clock = addr("_prism_seconds")
+        assert pb.memory[clock] > 0
+        assert pb.memory[0, 0x9C0F] == 9 + pb.memory[clock] % 10, "clock hidden"
+        for _ in range(1600):
+            if not pb.memory[clock]:
+                break
+            pb.tick()
+        pb.tick(35)
+        assert not pb.memory[clock] and pb.memory[LOCKED] and pb.memory[RAISED] == raised
+        assert pb.memory[PL+9] == (8 if ox == 3 else 216)
+        check_barriers(pb, r, raised)
+        assert strike(pb, ox, oy, lambda: pb.memory[RAISED] != raised)
         # Wolfkin's standing attack is the parented blade (a spin), not a
         # travelling stab; it must strike the orb too, exactly once per
-        # swing: the 21-frame spin outlasts the orb's 20-frame cooldown.
-        side = slh.strike(pb, PL, TM, ox, oy,
-                          lambda: pb.memory[RAISED] == raised, frames=60,
+        # swing: the 21-frame spin outlasts the old orb cooldown.
+        side = strike(pb, ox, oy,
+                          lambda: pb.memory[RAISED] == raised,
                           hold=False)
         assert side, f"standing strike at orb {ox},{oy} did not flip back"
         for _ in range(40):
             pb.tick()
-        assert pb.memory[TM + oy * 20 + ox] == CRYSTAL, "orb shattered"
+        assert tile(pb, ox, oy) == CRYSTAL, "orb shattered"
         check_barriers(pb, r, raised)
+        # Exercise every open face of the former corner switches, using
+        # actual directed sword strikes. No orb or timer pokes.
+        for x,y in orbs:
+            if x % 2 == 0 or y % 2 or x in (3,25):
+                continue
+            for key, dx, dy in (("right",-2,0), ("left",2,0), ("down",0,-2), ("up",0,2)):
+                put16(pb, PL+9, (x+dx)*8)
+                put16(pb, PL+11, (y+dy)*8)
+                before = pb.memory[RAISED]
+                pb.button_press(key)
+                pb.tick(4)
+                pb.button_press("a")
+                pb.tick(5)
+                pb.button_release("a")
+                pb.button_release(key)
+                pb.tick(38)
+                assert pb.memory[RAISED] != before, (stage, x, y, key)
         # The seal: feet on the gold plate. The inmate must not block this.
         gx, gy = goal
         put16(pb, PL + 9, gx * 8 - 8 + 8)
@@ -298,6 +357,7 @@ def run_stage(stage, frames):
             pb.tick()
             if pb.memory[LOCKED] == 0:
                 break
+        assert not pb.memory[clock]
         assert pb.memory[LOCKED] == 0, "seal did not open the room"
         bit = 1 if role == "trial" else 0x80
         assert pb.memory[RS + 27] & bit, "solve did not persist its slot bit"
