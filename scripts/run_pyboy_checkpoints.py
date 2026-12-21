@@ -2323,7 +2323,7 @@ def reaper_guard(obs: dict, action: int) -> int:
 
 
 def hazard_score(obs: dict, px: int, py: int) -> int:
-    """How many visible boss-part hazards the pose at (px, py) touches."""
+    """How many visible hazards (boss parts, room traps) the pose at (px, py) touches."""
     cx, cy = px + 8, py + 12
     hits = 2 if signature_danger(obs, px, py) else 0
     if reaper_touch(obs, px, py):

@@ -89,6 +89,22 @@ for west, head in ((False, 9), (True, 9)):
         ok = False
 check(ok, "an erupting fault's box holds every band hit and nothing behind it")
 
+# 1b. #1673 review: the head is a u8. Past column 0 running west it wraps to
+# 255 (then 254, 253) and the cart's band, (u8)(head + 1), is 0 and then off
+# the map: no hit. The lane must not read hot after the band has left.
+wrap_ok = True
+for head, want_band in ((255, 0), (254, None), (253, None)):
+    state = 0x90 | 2 | 0x04
+    mem = fault_mem(state, 7, head, 1)
+    boxes = env_with(mem)._fault_cells(mem)
+    if want_band is None:
+        wrap_ok &= boxes == []
+    else:
+        wrap_ok &= (len(boxes) == 1 and boxes[0]["x1"] == want_band * 8 + 21
+                    and all(inside(boxes, px + 8, py + 12) for px, py in POSES
+                            if cart_fault_hits(px, py, 7, want_band, True)))
+check(wrap_ok, "a westward band past column 0 wraps as the cart's u8 does")
+
 # 2. Crawling: the whole lane, with a delay; hit or idle: nothing.
 mem = fault_mem(0x90 | 1, 7, 5, 10)
 boxes = env_with(mem)._fault_cells(mem)
@@ -196,6 +212,18 @@ outs = {pad: pilot.evade_filter(lane, pad) & 0x0F
         for pad in (ACTION_LEFT, pilot.ACTION_DOWN, pilot.ACTION_UP, 0)}
 check(set(outs.values()) == {pilot.ACTION_DOWN},
       f"mid-lane, every routed pad leaves the fault by its nearer side ({outs})")
+
+
+# 1c. #1673: a room bloom is "thorn_bloom", apart from Briar Crown's Bramble
+# Creep bands ("thorn", #1621): their margin, Briar's thorn-only checks and
+# the room-trap tie-break must not mix them up.
+mem = thorn_mem(step=3, timer=12, radius=2)
+bloom = env_with(mem)._thorn_cells(mem)
+check(bool(bloom) and all(b["kind"] == "thorn_bloom" for b in bloom)
+      and pilot.thorn_boxes({"hazards": bloom}) == []
+      and "thorn" not in pilot.ROOM_TRAP_KINDS and "thorn_bloom" in pilot.ROOM_TRAP_KINDS
+      and pilot.HAZARD_MARGIN["thorn"] == 1 and pilot.HAZARD_MARGIN["thorn_bloom"] == 0,
+      "a room bloom is thorn_bloom, never Briar's thorn band")
 
 print(f"[pilot-room-traps] {'FAIL' if failures else 'PASS'} "
       f"{len(checks) - len(failures)}/{len(checks)}")

@@ -1301,8 +1301,16 @@ class QuintraPyBoyEnv:
                 # (the head has already stepped on): fault_hit's lx is
                 # band * 8 running west, (band - 1) * 8 running east. Ahead
                 # of it the lane is still to come; behind it is safe.
-                band = head + 1 if west else head - 1
-                if west:
+                # A u8 on the cart (trap_fault.c): past column 0 running west
+                # the head wraps to 255, and a band at or past world_w hits
+                # nothing (#1673 review: the lane read hot for ~9 passes
+                # after the band had left). Running east, head 0 at the
+                # eruption's start has the whole lane still ahead.
+                band = ((head + 1) if west else (head - 1)) & 0xFF
+                if band >= world_w:
+                    if west:
+                        continue
+                elif west:
                     x1 = band * 8 + 21
                 else:
                     x0 = (band - 1) * 8 - 4
