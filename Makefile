@@ -142,6 +142,7 @@ $(BINDIR)/$(PROJECT).gbc: $(OBJS) Makefile force-link
 	@mkdir -p $(BINDIR)
 	@$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
 	$(LCC) $(LCCFLAGS) -o $@ $(OBJS)
+	@python3 scripts/check_song_runs.py
 	@python3 scripts/check_rom_layout.py $(BINDIR)/$(PROJECT)
 	@python3 scripts/check_sdcc_hl_reuse.py $(OBJDIR)
 	@python3 scripts/check_queue_leases.py $(OBJDIR) src
