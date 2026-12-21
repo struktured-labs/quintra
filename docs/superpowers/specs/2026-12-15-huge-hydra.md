@@ -134,7 +134,7 @@ won 36/40 in a median 0.3 min. The bar asks for 0-10% average-tier wins and
 a 3.5-6 min median win, with no unavoidable damage.
 
 **HP** (`hydra_bar.h`). Campaign Normal `HY_HP` 255; each act refills
-`HY_PHASE_HP` (255), up to the latched maximum. Easy keeps `HY_EASY_HP_PCT`
+`HY_PHASE_HP` (128), up to the latched maximum. Easy keeps `HY_EASY_HP_PCT`
 (30%) and no refill. Boss Rush and the post-win descent keep the spawn's HP.
 HP alone killed every hero (0/80): the pressure was sized for an 18 s fight.
 
@@ -173,9 +173,15 @@ floor, so it had stood in Blood Rain: 46% of the arena's damage.
 | + pilot reads the tell | 0/40 | - | 0/40 |
 | + spit cadence, no point-blank spit | 0/40 | - | 0/40 |
 | + pilot walks off floor patches | 9/40 | 2.3 min | 15/40 |
-| **+ head armour (shipped)** | **3/40** | **2.6 min** | **9/40** |
+| + head armour | 3/40 | 2.6 min | 9/40 |
+| **+ `HY_PHASE_HP` 128 (shipped)** | **3/40** | **2.3 min** | **15/40** (bot 16/40) |
 
-Follow-ups: the median win is 2.6 min against the 3.5 bar, with HP at the
-u8 cap and a full refill per act; the next lever is the window (a shorter
+The coordinator's gate is that the skilled or bot tier wins within about three
+tries (~33%). With a full refill (255) that was skilled 7/40 and bot 10/40, so
+the refill came down to 128: skilled 15/40 (every hero wins), bot 16/40, while
+the average tier holds Duskharrow's bar.
+
+Follow-ups: the median win is 2.3 min against the 3.5 bar, with HP at the
+u8 cap; the next lever is the window (a shorter
 stuck window, or a longer idle between strikes). Corvin wins only on the
-skilled tier (1/8).
+skilled and bot tiers (3/8, 1/8).

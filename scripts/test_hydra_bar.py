@@ -124,9 +124,9 @@ def main():
     SHOTS.mkdir(exist_ok=True)
     worst = reachability()
     phase = const("HY_PHASE_HP")
-    hp, got, top = refill()
-    assert got == min(top, hp + phase), (
-        f"Normal Act II refill: {hp} -> {got}, want {min(top, hp + phase)} (max {top})")
+    r_set, r_got, r_top = refill()
+    assert r_got == min(r_top, r_set + phase), (
+        f"Normal Act II refill: {r_set} -> {r_got}, want {min(r_top, r_set + phase)} (max {r_top})")
     e_hp, e_got, _ = refill(easy=True)
     assert e_got == e_hp, f"Easy refilled at Act II: {e_hp} -> {e_got}"
     f_hp, f_got, _ = refill(force=0xFF)
@@ -193,7 +193,7 @@ def main():
         pb.screen.image.save(SHOTS / "hydra-wall-vent.png")
     finally:
         pb.stop(save=False)
-    print(f"[hydra-bar] PASS Act II refill {hp} -> {got} of {top} (none on Easy or the "
+    print(f"[hydra-bar] PASS Act II refill {r_set} -> {r_got} of {r_top} (none on Easy or the "
           f"authored fight); Bloodtide (islands safe, open -> one heart, a torn Hydra breaks it), "
           f"Blood Rain in Act II, wall vent in Act III, Hydralings at Act II; worst island walk "
           f"{worst} px of a {OMEN}-tick omen")
