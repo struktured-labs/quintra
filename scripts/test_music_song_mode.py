@@ -118,6 +118,37 @@ def static_checks() -> None:
         x = song_freq(table, midi - 24)
         worst = max(worst, abs(cents(65536 / (2048 - x), 440 * 2 ** ((midi - 69) / 12))))
     check(worst < 15, f"wave C1-G5 within 15 cents (worst {worst:.1f})")
+    lookup_tables(table)
+
+
+def c_table(name: str) -> list[int]:
+    m = re.search(rf"static const u(?:8|16) {name}\[(\d+)\] = \{{([^}}]*)\}}", FX)
+    assert m, f"{name} not found in music_fx.c"
+    vals = [int(v) for v in re.findall(r"\d+", m.group(2))]
+    assert len(vals) == int(m.group(1)), f"{name}: {len(vals)} values for [{m.group(1)}]"
+    return vals
+
+
+def lookup_tables(table: list[int]) -> None:
+    """#1669: the driver reads pitch and gain from tables; each entry must be
+    what the formulas they replaced computed."""
+    print("lookup tables (static)")
+    period = c_table("song_period")
+    bad = [s for s in range(len(period)) if period[s] != song_freq(table, s)]
+    check(len(period) == 126 and not bad,
+          f"song_period is song_freq for semis 0..125 ({len(period)} entries, wrong at {bad[:5]})")
+
+    def env_vol(v: int, g: int) -> int:
+        x = ((((v * g) & 0xFF) * 17 + 128) >> 8)
+        return 1 if (not x and g and v) else x
+    gv = c_table("song_gain_vol")
+    bad = [i for i in range(256) if gv[i] != env_vol(i & 15, i >> 4)]
+    check(len(gv) == 256 and not bad,
+          f"song_gain_vol is vol * gain / 15 rounded, 1 at the floor ({len(gv)} entries, wrong at {bad[:5]})")
+    banks = {f: re.search(r"#pragma bank (\d+)", (ROOT / f).read_text()).group(1)
+             for f in ("src/audio/music_fx.c", "src/audio/music_song.c")}
+    check(len(set(banks.values())) == 1,
+          f"music_fx.c and music_song.c share a bank, so their plain calls are safe ({banks})")
 
 
 # ------------------------------------------------------------------ ROM
@@ -368,7 +399,7 @@ def vibrato_depth(rig: Rig) -> None:
     finest step that note has)."""
     print("vibrato depth (cents)")
     fn = addr("_music_song_expr_frame")
-    bank = int(re.search(r"DEF b_music_song_expr_frame 0x([0-9A-Fa-f]+)", NOI).group(1), 16)
+    bank = fn >> 16                      # a plain (not BANKED) call since #1669
     o23, o24 = expr_frame_writes()
     seen: list[int] = []
     lo = [0]
