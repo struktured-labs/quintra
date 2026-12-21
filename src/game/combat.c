@@ -1069,7 +1069,11 @@ u8 combat_resolve(void) BANKED {
                 // inexpensive: one half-heart, regardless of late-game power.
                 // Normal reaches this point unchanged.
                 if (RUN_IS_EASY()) taken = 1;
-                taken = fight_colossus_soak(taken);   // #661: Normal stages 1-3
+                // Harkstone's closed body always costs one half-heart.
+                // Guards and i-frames were checked above. Leave the damage
+                // carry alone so body contact cannot prime the next volley.
+                if (i == large_boss_index && HK_LIVE()) taken = 1;
+                else taken = fight_colossus_soak(taken);   // #661: Normal stages 1-3
                 taken = fight_body_share(i, taken);   // #710: melee classes
                 if (boss_link_active) boss_link_share(i,taken);
                 if (player.hp > taken) {
