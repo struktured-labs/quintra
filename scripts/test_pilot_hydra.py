@@ -15,7 +15,7 @@ hero's Normal stage-8 boss state:
 
   1. observe() reports the living heads and a target among them.
   2. The pilot kills the Hydra, or takes MIN_DEALT off its core, within
-     PLAY_FRAMES (#1659: 255 HP behind shut scales; 67 was the old fight).
+     PLAY_FRAMES (#1659: 255 HP behind shut scales; MIN_DEALT is the old fight's 67).
   3. No HP is lost while the hero's sprite is on the coil's art.
 
     uv run --with pyboy python scripts/test_pilot_hydra.py
@@ -46,7 +46,7 @@ MIN_KILLS = 2
 # #1659: the bar-v2 Hydra has 255 HP behind shut scales (an idle head
 # refuses shots), a fight of minutes. A phase passes when the pilot kills or
 # takes the old fight's whole 67 HP off the core within PLAY_FRAMES.
-MIN_DEALT = 100
+MIN_DEALT = 67                   # the old fight's whole HP (Wolfkin, melee, deals ~85)
 CELLS = coil_cells()
 FAILS: list[str] = []
 
