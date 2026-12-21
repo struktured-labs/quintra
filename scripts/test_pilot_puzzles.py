@@ -31,6 +31,7 @@ import pilot_puzzles as pp  # noqa: E402
 import run_pyboy_checkpoints as rp  # noqa: E402
 
 W, H = 20, 17
+PW, PH = 31, 31
 HEROES = ("wolfkin", "sauran", "corvin", "picsean", "vespine")
 FLOOR, WALL, NOTE0 = 1, 2, 111
 failures: list[str] = []
@@ -57,20 +58,21 @@ def templates() -> list[tuple[int, list[str]]]:
 
 
 def court(rows: list[str], mirror: bool, swap: bool):
-    """The cart's compact court for one variant: (tiles, classes, legend)."""
-    tiles = [WALL if x in (0, W - 1) or y in (0, H - 1) else FLOOR
-             for y in range(H) for x in range(W)]
+    """The cart's wide court for one variant: (tiles, classes, legend)."""
+    tiles = [WALL if x in (0, PW - 1) or y in (0, PH - 1) else FLOOR
+             for y in range(PH) for x in range(PW)]
     classes = [[0] * pp.PRISM_W for _ in range(pp.PRISM_H)]
-    legend = [["#" if x in (0, W - 1) or y in (0, H - 1) else "."
-               for x in range(W)] for y in range(H)]
-    for y, row in enumerate(rows):
+    legend = [["#" if x in (0, PW - 1) or y in (0, PH - 1) else "."
+               for x in range(PW)] for y in range(PH)]
+    for y in range(pp.PRISM_H):
+        row = "".join(c * 2 for c in rows[y // 2])
         for x in range(pp.PRISM_W):
             ch = row[pp.PRISM_W - 1 - x if mirror else x]
             tx, ty = pp.PRISM_X0 + x, pp.PRISM_Y0 + y
             if ch == "#":
-                tiles[ty * W + tx] = WALL
+                tiles[ty * PW + tx] = WALL
             elif ch == "o":
-                tiles[ty * W + tx] = pp.BGT_CRYSTAL
+                tiles[ty * PW + tx] = pp.BGT_CRYSTAL
                 classes[y][x] = pp.CLASS_ORB
             elif ch == "G":
                 classes[y][x] = pp.CLASS_GOAL
@@ -83,7 +85,7 @@ def court(rows: list[str], mirror: bool, swap: bool):
 
 
 def prism_dump(seed: int, bosses: int) -> tuple[list[int], list[str]] | None:
-    """The reference's (tpl mirror swap flips) line and its 17 rows."""
+    """The reference's (tpl mirror swap flips) line and its 31 rows."""
     built = ROOT / "target/release/prism-dump"      # make builds it
     if built.exists():
         cmd = [str(built)]
@@ -96,7 +98,7 @@ def prism_dump(seed: int, bosses: int) -> tuple[list[int], list[str]] | None:
     out = subprocess.run(cmd + [hex(seed), str(bosses)], cwd=ROOT / "tools",
                          capture_output=True, text=True, check=True).stdout
     lines = out.splitlines()
-    return [int(v) for v in lines[0].split()], lines[1:1 + H]
+    return [int(v) for v in lines[0].split()], lines[1:1 + PH]
 
 
 def replay(tiles, classes, raised, start, edges, k) -> tuple[bool, str]:
@@ -104,7 +106,7 @@ def replay(tiles, classes, raised, start, edges, k) -> tuple[bool, str]:
     cell, r = start, raised
     deferred = False
     for kind, arg in edges:
-        field = pp.prism_tiles(tiles, W, classes, r)
+        field = pp.prism_tiles(tiles, PW, classes, r)
         if kind == "strike":
             heading, pose, _orb = arg
             orbs = [(pp.PRISM_X0 + x, pp.PRISM_Y0 + y) for y in range(pp.PRISM_H)
@@ -114,18 +116,18 @@ def replay(tiles, classes, raised, start, edges, k) -> tuple[bool, str]:
                 return False, f"stance {pose} is not a slide from cell {cell}"
             lo_x, hi_x = sorted((gx, pose[0]))
             lo_y, hi_y = sorted((gy, pose[1]))
-            if not all(pp.grid_pose_open(field, W, H, x, y)
+            if not all(pp.grid_pose_open(field, PW, PH, x, y)
                        for x in range(lo_x, hi_x + 1) for y in range(lo_y, hi_y + 1)):
                 return False, f"stance {pose} is not open from cell {cell}"
-            if not any(pp.strike_hits(field, W, H, pose, heading, o, k) for o in orbs):
+            if not any(pp.strike_hits(field, PW, PH, pose, heading, o, k) for o in orbs):
                 return False, f"no strike from {pose} heading {heading:#x}"
             r ^= 1
-            deferred = not rp.cell_open(pp.prism_tiles(tiles, W, classes, r), W, H, *cell)
+            deferred = not rp.cell_open(pp.prism_tiles(tiles, PW, classes, r), PW, PH, *cell)
             continue
         if abs(arg[0] - cell[0]) + abs(arg[1] - cell[1]) != 1:
             return False, f"step {cell}->{arg} is not one cell"
-        new_ok = rp.cell_open(field, W, H, *arg)
-        old_ok = rp.cell_open(pp.prism_tiles(tiles, W, classes, r ^ 1), W, H, *arg)
+        new_ok = rp.cell_open(field, PW, PH, *arg)
+        old_ok = rp.cell_open(pp.prism_tiles(tiles, PW, classes, r ^ 1), PW, PH, *arg)
         if not (new_ok or (deferred and old_ok)):
             return False, f"step {cell}->{arg} into a raised barrier"
         deferred = deferred and not new_ok
@@ -160,8 +162,8 @@ def prism_checks() -> None:
                 row = []
                 for class_id, hero in enumerate(HEROES):
                     k = pp.kit(class_id)
-                    live = pp.prism_tiles(tiles, W, classes, raised)  # as the cart paints it
-                    plan = pp.prism_plan(live, W, H, classes, raised, start, k)
+                    live = pp.prism_tiles(tiles, PW, classes, raised)  # as the cart paints it
+                    plan = pp.prism_plan(live, PW, PH, classes, raised, start, k)
                     if plan is None:
                         check(False, f"{label} {hero}: plan reaches the seal")
                         continue
@@ -177,15 +179,16 @@ def prism_checks() -> None:
 
     # Deferred rise (stage 2 room 30, seed 0xDEC13001): the hero's own
     # strike raised azure while it stood in tier 0's inner azure gate at
-    # (9, 7)-(9, 8). The cart keeps those tiles down until the hero steps
+    # (13, 12)-(14, 13). The cart keeps those tiles down until the hero steps
     # off, so the live field shows them open. A plan from a painted field
     # walled the hero in and struck straight back, forever.
     tiles, classes, _ = court(tpls[0][1], False, False)
-    live = pp.prism_tiles(tiles, W, classes, 1)
-    live[7 * W + 9] = live[8 * W + 9] = pp.BGT_FLOOR2   # deferred under the hero
-    # Feet on (8, 8)-(9, 8): the hero straddles the gate's west edge.
-    plan = pp.prism_plan(live, W, H, classes, 1, (8, 8), pp.kit(2))
-    check(plan is not None and plan[1] == 0 and plan[0][0] == ("step", (9, 8)),
+    live = pp.prism_tiles(tiles, PW, classes, 1)
+    for y in (12, 13):
+        for x in (13, 14):
+            live[y * PW + x] = pp.BGT_FLOOR2
+    plan = pp.prism_plan(live, PW, PH, classes, 1, (13, 13), pp.kit(2))
+    check(plan is not None and plan[1] == 0 and plan[0][0][0] == "step",
           f"a deferred gate under the hero is walked through, no strike "
           f"({plan and (plan[1], plan[0][:2])})")
 

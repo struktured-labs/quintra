@@ -76,7 +76,7 @@ def harness():
     grid = lua.table()
     for y, row in enumerate(CHAMBER.splitlines()):
         for x, ch in enumerate(row):
-            grid[y * 20 + x] = int(ch) if ch in "01" else ch
+            grid[y * 31 + x] = int(ch) if ch in "01" else ch
     g.prism_grid_room, g.prism_grid = 3, grid
     g.prism_raised_seen = 1        # azure blocks: the inner strike is next
     # The inner strike is committed from body cell (13,10): the orb (15,11)

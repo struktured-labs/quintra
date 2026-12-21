@@ -504,8 +504,8 @@ void puzzle_prepare_room(void) BANKED {
     } else if (room_puzzle_kind == PUZZLE_PRISM_TOGGLE) {
         u8 solved = puzzle_solved();
         clear_all_cairns();
-        prism_prepare(seed, run_state.bosses_beaten, solved);
         room_puzzle_locked = solved ? 0 : 1;
+        prism_prepare(seed, run_state.bosses_beaten, solved);
     } else if (room_puzzle_kind == PUZZLE_SUN_LATTICE) {
         u8 solved = puzzle_solved();
         clear_all_cairns();
