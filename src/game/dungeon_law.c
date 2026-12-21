@@ -176,8 +176,8 @@ static u8 law_try_toggle_at(u8 tx, u8 ty) {
     return 1;
 }
 
-// #1092: the hero's feet point (x + 8, y + 12) counts anywhere in the 16x16 px
-// square centred on the switch tile: four times the tile's area, same shape,
+// #1092: the hero's feet point (x + 8, y + 12) counts anywhere in the 24x24 px
+// square centred on the switch tile: three tiles wide, same shape,
 // and it still holds the tile itself. Shots keep the exact tile
 // (dungeon_law_try_toggle_at).
 static u8 law_player_on_switch(void) {
@@ -191,7 +191,7 @@ static u8 law_player_on_switch(void) {
     } else return 0;
     dx = (i16)(player.x + 8) - (i16)((i16)law_switch_x * 8 + 4);
     dy = (i16)(player.y + 12) - (i16)((i16)law_switch_y * 8 + 4);
-    return dx >= -8 && dx < 8 && dy >= -8 && dy < 8;
+    return dx >= -12 && dx < 12 && dy >= -12 && dy < 12;
 }
 
 // #226: is the hero standing on the room's law altar or switch?
@@ -208,15 +208,15 @@ u8 dungeon_law_try_player_toggle(void) BANKED {
     return law_try_toggle_at(law_switch_x, law_switch_y);
 }
 
-// #1092: the switch pulses so it reads as something to press. Only the tile's
-// own attribute byte changes; no palette, tile or art is altered. A law
+// #1092: the switch pulses so it reads as something to press. The 3x3 pad
+// tints only bare floor around the central latch. A law
 // switch alternates gold and the stage's glowing crystal colours every 16
 // frames. A Law Lock altar wears its state's colour (crystal = WAX, amber =
 // WANE), so it keeps that colour and flashes switch gold for 16 of every 64
 // frames: the flash never shows the other state's colour.
 void dungeon_law_switch_pulse(void) BANKED {
     u8 x = law_switch_x, y = law_switch_y;
-    u8 t, attr;
+    u8 t, attr, i, j;
     if (run_state.world_mode || RUN_ROOM_IS_TOWN(run_state.room_counter))
         return;
     if (y < ROOM_H) t = (x < ROOM_W) ? room_tilemap[y][x]
@@ -228,7 +228,12 @@ void dungeon_law_switch_pulse(void) BANKED {
             ? BGPAL_DOOR : law_lock_attr_at(x, y);
     else attr = (entity_anim_counter & 0x10) ? BGPAL_CRYSTAL : BGPAL_DOOR;
     VBK_REG = 1;
-    set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y(y), 1, 1, &attr);
+    for (j = y - 1; j <= y + 1; ++j)
+        for (i = x - 1; i <= x + 1; ++i) {
+            t = room_tile_at_px((i16)i * 8, (i16)j * 8);
+            if ((i == x && j == y) || t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3)
+                set_bkg_tiles(ROOM_BG_MAP_X(i), ROOM_BG_MAP_Y(j), 1, 1, &attr);
+        }
     VBK_REG = 0;
 }
 

@@ -71,7 +71,10 @@ def frames(e, tag):
         a, b = 2, 2 + len(label)
         ok = (top[0] == TL and top[-1] == TR and top[a:b] == font_tiles(label)
               and set(top[1:a] + top[b:-1]) == {HT}
-              and e.row(y1, x0, x1 - x0 + 1) == [BL] + [HB] * (x1 - x0 - 1) + [BR]
+              # The foe panel's bottom edge carries the practice hint.
+              and e.row(y1, x0, x1 - x0 + 1) == [BL] + ([HB] * (x1 - x0 - 1)
+                  if label != "FIRST FOE" else
+                  [HB] + font_tiles("LEFT RIGHT  BOSS") + [HB]) + [BR]
               and all(e.row(y, x0, 1) == [VL] and e.row(y, x1, 1) == [VR]
                       for y in range(y0 + 1, y1)))
         check(ok, f"{tag}: {label} frame is whole")

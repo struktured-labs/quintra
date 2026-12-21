@@ -1,6 +1,6 @@
-#pragma bank 39
+#pragma bank 54
 // The Kite Kennel (#995). See kite_room.h for the room's contract. Banks
-// 1-31 are full, so this file is pinned to cold bank 39.
+// 1-31 are full, so this file is pinned to cold bank 54.
 #include <gb/gb.h>
 #include "audio/sfx.h"
 #include "core/types.h"

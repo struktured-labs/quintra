@@ -490,7 +490,7 @@ static void echo(entity_t *core) {
     boss_projectile_batch(1);
     for (k = 0; k < 3; ++k) {
         u8 dk = (u8)((d + k + 7) & 7);
-        slot = boss_projectile_spawn(cx, cy, (u8)(dk << 2), BOSS_SHOT_ARC, 0, damage);
+        slot = boss_projectile_spawn(cx, cy, (u8)(dk << 2), rush_active && !RUN_IS_EASY() ? BOSS_SHOT_LANE : BOSS_SHOT_ARC, 0, damage);
         if (slot != 0xFF) entities[slot].state = k == 1 ? 3 : 2;
     }
     boss_projectile_batch(0);
@@ -770,7 +770,7 @@ static void echo_fan(entity_t *core) {
     d &= 7;
     boss_projectile_batch(1);
     for (k = 0; k < 3; ++k) {
-        slot = boss_projectile_spawn(cx, cy, (u8)(((d + k + 7) & 7) << 2), BOSS_SHOT_ARC, 0, damage);
+        slot = boss_projectile_spawn(cx, cy, (u8)(((d + k + 7) & 7) << 2), rush_active && !RUN_IS_EASY() ? BOSS_SHOT_LANE : BOSS_SHOT_ARC, 0, damage);
         if (slot != 0xFF) entities[slot].state = 2;
     }
     boss_projectile_batch(0);
@@ -1047,7 +1047,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
     hk_stagger = busy && hk_refract;
     // The old Crystal volley still fires under Harkstone, later: when its
     // timer was just re-armed, it waits HK_VOLLEY_SLOW more (#1445 §10).
-    if (core->ai_data[1] > hk_vol_last && core->ai_data[1] < 200)
+    if ((!rush_active || RUN_IS_EASY()) && core->ai_data[1] > hk_vol_last && core->ai_data[1] < 200)
         core->ai_data[1] = (u8)(core->ai_data[1] + HK_VOLLEY_SLOW);
     hk_vol_last = core->ai_data[1];
     if (boss_act != hk_act) act_begin(boss_act);
@@ -1124,6 +1124,8 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         // The old volley (fired 34 ticks after each landing by the motion)
         // keeps to guard landings: a breath landing is the punish beat.
         if (!hk_guard) core->ai_data[1] = 220;
+        else if (rush_active && !RUN_IS_EASY())
+            core->ai_data[1] = 24 + rng_range(20); // keep the eight-tick tell
         if (hk_choir) {
             // The Choir reshuffles: every body sinks and rises in place
             // (one row of each a tick); the real one is wherever the core
