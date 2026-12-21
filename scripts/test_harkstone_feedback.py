@@ -1,0 +1,424 @@
+#!/usr/bin/env python3
+"""#1657: Harkstone's weak point can be found and punished, and a hit that
+lands never reads like one its armour turned. Live ROM, Normal stage 1.
+
+Carmelo, playtesting beta125: "I can't land a hit on the first colossus
+where is this alleged weak point" and "its really hard to tell if the hit
+lands we need to make it painfully obvious whether its ineffective or not";
+then, as Sauran: walking right up to the stone cost nothing.
+
+  1. Cadence: of six landings in a row, the stone opens on every
+     HK_BREATH_EVERY-th (3; was 7), and a quiet opening landing opens for
+     HK_QUIET_TICKS (110; was 50) and holds the stone HK_BREATH_HOLD longer.
+  2. The opening is loud: the weak point's ping (sfx_play(SFX_WEAK)) on the
+     landing that opens; the glow burns while open and blinks off in the
+     last HK_CLOSE_WARN ticks.
+  3. Armour vs hit, shot for shot at the same spot: on the shut stone a
+     shot plays the ricochet (sfx_play_armour), costs no HP, sets no hurt
+     flash and leaves the boss bar still; on the open core it plays the
+     impact (sfx_play_boss_hit), costs HP, flashes the stone and jolts the
+     bar (boss_bar_y).
+  4. Contact: walked into each of the stone's faces until its tiles stop
+     them, the hero is touched by the shut stone on its left, right and
+     back (i-frames, and HP once the share lets a half hit through), never
+     by the open one, and not 2 px back from the face. The front never
+     bites: the hero fights the stone from its base, and below well 2 that
+     pressed row is the only floor (test_harkstone_oracle found the hit
+     unavoidable there).
+  5. Pressed to each face with the core open, a Wolfkin stab and a Corvin
+     shot fired into the stone both land.
+
+Faces: well 2 sits against the room's right wall, and well 1 near the top
+wall. Well 1 gives the left, right and bottom faces, well 0 the top.
+
+enter_boss(keep_open=True) only hands back the live arena; the tests never
+use quintra_harkstone.keep_open, which rewrites hk_window every tick.
+
+usage: PYTHONPATH=scripts/quintra_sitecustomize:scripts \\
+       uv run --with pyboy python scripts/test_harkstone_feedback.py
+"""
+import re
+from pathlib import Path
+
+from test_boss_identity import EN, PL, addr, enter_boss, put16
+from quintra_harkstone import _header_int, breathe_next, guard_next
+
+ROOT = Path(__file__).resolve().parent.parent
+BREATH_EVERY = _header_int("HK_BREATH_EVERY")
+QUIET = _header_int("HK_QUIET_TICKS")
+PUNISH = _header_int("HK_PUNISH_TICKS")
+HOLD = _header_int("HK_BREATH_HOLD")
+CLOSE_WARN = _header_int("HK_CLOSE_WARN")
+HK = int(re.search(r"#define HK_W\s+(\d+)",
+                   (ROOT / "src/render/harkstone_gen.h").read_text()).group(1))
+SIDE = HK * 8                               # the stone is 6x6 tiles: 48 px
+WELL_TX = [int(v) for v in re.search(
+    r"#define HK_WELL_TX\s+\{([^}]*)\}",
+    (ROOT / "src/game/harkstone.h").read_text()).group(1).split(",")]
+WELL_TY = [int(v) for v in re.search(
+    r"#define HK_WELL_TY\s+\{([^}]*)\}",
+    (ROOT / "src/game/harkstone.h").read_text()).group(1).split(",")]
+SFX_WEAK = [m.group(1) for m in re.finditer(
+    r"^\s*(SFX_\w+)", (ROOT / "src/audio/sfx.h").read_text(), re.M)].index("SFX_WEAK")
+HK_WINDOW, HK_WELL, HK_NOISE = addr("_hk_window"), addr("_hk_well"), addr("_hk_noise")
+BAR_Y = addr("_boss_bar_y")
+BAR_Y0 = 18                                 # BOSS_BAR_OAM_Y
+GLOW = addr("_palette_bg_shadow") + (6 * 4 + 1) * 2    # BG 6, colour 1
+LIT = 0x7FF4                                # harkstone.c: the open visor
+HP, IFRAMES = PL + 2, PL + 15
+NR43 = 0xFF22
+RICOCHET, IMPACT = 0x19, 0x63               # sfx_impact.c's NR43 values
+
+
+def hooks(pb):
+    """Count sfx_play(SFX_WEAK), sfx_play_armour and sfx_play_boss_hit."""
+    seen = {"weak": 0, "armour": 0, "hit": 0}
+
+    def on_play(_):
+        if pb.register_file.A == SFX_WEAK:
+            seen["weak"] += 1
+
+    def bump(key):
+        def f(_):
+            seen[key] += 1
+        return f
+    a = addr("_sfx_play")
+    pb.hook_register(a >> 16, a & 0xFFFF, on_play, None)
+    for name, key in (("_sfx_play_armour", "armour"), ("_sfx_play_boss_hit", "hit")):
+        a = addr(name)
+        pb.hook_register(a >> 16, a & 0xFFFF, bump(key), None)
+    return seen
+
+
+def hold_safe(pb):
+    pb.memory[IFRAMES] = 255
+    pb.memory[HP] = max(pb.memory[HP], 10)
+    pb.memory[HK_NOISE] = 0                 # quiet: the long window
+
+
+def clear_hostile_shots(pb):
+    for i in range(32):
+        e = EN + i * 28
+        if pb.memory[e] == 1 and not pb.memory[e + 1] & 0x10:
+            pb.memory[e] = pb.memory[e + 1] = 0
+
+
+def park(pb):
+    put16(pb, PL + 9, 8)
+    put16(pb, PL + 11, 112)
+
+
+def wait_landing(pb, boss, limit=260):
+    start = pb.memory[boss + 15]
+    for f in range(limit):
+        hold_safe(pb)
+        clear_hostile_shots(pb)
+        park(pb)
+        pb.tick()
+        if pb.memory[boss + 15] != start:
+            for _ in range(2):              # the landing's tick opens it
+                hold_safe(pb)
+                park(pb)
+                pb.tick()
+            return f + 3
+    raise AssertionError("the stone never landed")
+
+
+def cadence():
+    # #1657's bar: the stone opens on one landing in 2-3, for 1.5-2 s.
+    assert BREATH_EVERY in (2, 3), f"HK_BREATH_EVERY {BREATH_EVERY}: want 2-3"
+    assert 90 <= PUNISH <= 120 and 90 <= QUIET <= 120, (
+        f"windows {PUNISH}/{QUIET} ticks: want 1.5-2 s")
+    pb, boss = enter_boss(0, keep_open=True)
+    seen = hooks(pb)
+    try:
+        wait_landing(pb, boss)
+        opened, gaps = [], []
+        for _ in range(2 * BREATH_EVERY):
+            weak0 = seen["weak"]
+            gaps.append(wait_landing(pb, boss))
+            opened.append(pb.memory[HK_WINDOW])
+            assert (seen["weak"] > weak0) == bool(pb.memory[HK_WINDOW]), (
+                "the opening ping does not follow the window", opened)
+        n_open = sum(1 for w in opened if w)
+        assert n_open == 2, f"{n_open} of {len(opened)} landings opened: {opened}"
+        k = next(i for i, w in enumerate(opened) if w)
+        assert opened[k + BREATH_EVERY] if k + BREATH_EVERY < len(opened) else True, opened
+        assert max(opened) >= QUIET - 3, f"a quiet window opened {max(opened)}, want {QUIET}"
+        # The landing after an opening one comes HOLD ticks late.
+        assert gaps[k + 1] >= 96 + HOLD - 3, f"gaps {gaps}, opened {opened}"
+        # The glow burns while open and blinks in the last ticks.
+        breathe_next(pb)
+        while not pb.memory[HK_WINDOW]:
+            hold_safe(pb)
+            park(pb)
+            pb.tick()
+        early, late = [], []
+        while pb.memory[HK_WINDOW]:
+            hold_safe(pb)
+            park(pb)
+            pb.tick()
+            w = pb.memory[HK_WINDOW]         # the palette shows this tick's
+            if not w:
+                break
+            glow = pb.memory[GLOW] | pb.memory[GLOW + 1] << 8
+            if pb.memory[boss + 24]:
+                continue                    # a flash (the crack tell) owns it
+            (late if w < CLOSE_WARN else early).append(glow == LIT)
+        # The landing's white flash comes first; then the glow burns steady.
+        # (it may hand over with a flicker in the first ticks).
+        assert any(early[:16]), "the open glow never lit in the first 16 ticks"
+        assert all(early[16:]), (
+            f"the open glow went out before the closing blink: {early}")
+        assert any(late) and not all(late), f"no closing blink: {late}"
+        return n_open, max(opened)
+    finally:
+        pb.stop(save=False)
+
+
+def stone_box(pb):
+    w = pb.memory[HK_WELL]
+    return WELL_TX[w] * 8, WELL_TY[w] * 8, SIDE
+
+
+# The well, the hero's start (offsets from the stone's box) and the pad that
+# walks them in; then where the stone's tiles stop them (measured).
+FACES = (("left", 1, (-30, 16), "right", ("x", -14)),
+         ("right", 1, (SIDE + 16, 16), "left", ("x", SIDE - 2)),
+         ("bottom", 1, (16, SIDE + 16), "up", ("y", SIDE - 8)),
+         ("top", 0, (16, -30), "down", ("y", -16)))
+
+
+def hero_xy(pb):
+    return (pb.memory[PL + 9] | pb.memory[PL + 10] << 8,
+            pb.memory[PL + 11] | pb.memory[PL + 12] << 8)
+
+
+def goto_well(pb, boss, want):
+    for _ in range(8):
+        if pb.memory[HK_WELL] == want:
+            return
+        wait_landing(pb, boss)
+    raise AssertionError(f"the stone never stood at well {want}")
+
+
+def walk_in(pb, boss, face, open_, back=0):
+    """Walk the hero into a face; back > 0 stops them that many px short.
+    The stone stays put (motion timer held), shut or open as asked."""
+    name, _, (dx, dy), pad, (axis, stop) = face
+    bx, by, _ = stone_box(pb)
+    put16(pb, PL + 9, bx + dx)
+    put16(pb, PL + 11, by + dy)
+    pb.button_press(pad)
+    for _ in range(40):
+        pb.memory[IFRAMES] = 255
+        pb.memory[HP] = 10
+        pb.memory[HK_WINDOW] = 60 if open_ else 0
+        pb.memory[HK_NOISE] = 0
+        pb.memory[boss + 10] = 90
+        pb.memory[boss + 18] = 150
+        clear_hostile_shots(pb)
+        pb.tick()
+    pb.button_release(pad)
+    for _ in range(2):                      # the release lands a tick late
+        pb.memory[HK_WINDOW] = 60 if open_ else 0
+        pb.memory[boss + 10] = 90
+        pb.memory[IFRAMES] = 255
+        pb.tick()
+    x, y = hero_xy(pb)
+    want = (bx if axis == "x" else by) + stop
+    got = x if axis == "x" else y
+    assert got == want, f"{name}: the stone stopped the hero at {got}, want {want}"
+    if back:
+        sign = -1 if (dx < 0 or dy < 0) else 1
+        if axis == "x":
+            put16(pb, PL + 9, x + sign * back)
+        else:
+            put16(pb, PL + 11, y + sign * back)
+
+
+def plant_shot(pb, x, y, damage=3):
+    """A plain hero shot at (x, y), flying up into the stone."""
+    for slot in range(31, -1, -1):
+        e = EN + slot * 28
+        if pb.memory[e] == 0:
+            break
+    for k in range(28):
+        pb.memory[e + k] = 0
+    put16(pb, e + 3, x)
+    put16(pb, e + 7, y)
+    pb.memory[e + 10] = 0
+    pb.memory[e + 11] = 0xFE                # vy -2
+    pb.memory[e + 14] = 1
+    pb.memory[e + 16] = 30
+    pb.memory[e + 25] = 0x44
+    pb.memory[e + 26] = damage
+    pb.memory[e + 1] = 0x17                 # active, alive, on screen, player
+    pb.memory[e] = 1
+    return e
+
+
+def armour_vs_hit():
+    pb, boss = enter_boss(0, keep_open=True)
+    seen = hooks(pb)
+    try:
+        wait_landing(pb, boss)
+
+        def one(open_):
+            guard = guard_next if not open_ else breathe_next
+            for _ in range(400):
+                hold_safe(pb)
+                guard(pb)
+                park(pb)
+                pb.tick()
+                if bool(pb.memory[HK_WINDOW]) == open_ and pb.memory[boss + 10] > 40:
+                    break
+            # The old Crystal volley's tell (enemy_ai.c, ai_data[7] = 8 at
+            # volley timer 8) flashes the stone too: hold the volley off so
+            # only a hit can set the flash byte.
+            for _ in range(20):             # the bar settles, the flash ends
+                hold_safe(pb)
+                park(pb)
+                pb.memory[boss + 18] = 150
+                if open_:
+                    pb.memory[HK_WINDOW] = 60
+                pb.tick()
+            bx, by, side = stone_box(pb)
+            hp0, a0, h0 = pb.memory[boss + 14], seen["armour"], seen["hit"]
+            flash = jolt = 0
+            noise = set()
+            plant_shot(pb, bx + side // 2, by + side - 4)
+            for _ in range(12):
+                hold_safe(pb)
+                park(pb)
+                pb.memory[boss + 18] = 150
+                if open_:
+                    pb.memory[HK_WINDOW] = 60
+                pb.tick()
+                flash = max(flash, pb.memory[boss + 24])
+                jolt = max(jolt, pb.memory[BAR_Y] - BAR_Y0)
+                noise.add(pb.memory[NR43])
+            return (hp0 - pb.memory[boss + 14], seen["armour"] - a0,
+                    seen["hit"] - h0, flash, jolt, noise)
+
+        shut = one(False)
+        opened = one(True)
+        assert shut[0] == 0, f"a shot on the shut stone cost {shut[0]} HP"
+        assert shut[1] >= 1 and shut[2] == 0, f"shut stone: armour {shut[1]}, hit {shut[2]}"
+        assert shut[3] == 0, f"the shut stone flashed ({shut[3]})"
+        assert shut[4] == 0, "the boss bar jolted on a clank"
+        assert opened[0] > 0, "a shot on the open core cost nothing"
+        assert opened[2] >= 1 and opened[1] == 0, (
+            f"open core: hit {opened[2]}, armour {opened[1]}")
+        assert opened[3] > 0, "the open core did not flash on a hit"
+        assert opened[4] > 0, "the boss bar did not jolt on a hit"
+        # The two reach the APU: the noise channel holds the ricochet's
+        # 7-bit rattle on a clank and the impact's low crunch on a hit.
+        assert RICOCHET in shut[5] and IMPACT not in shut[5], (
+            f"shut stone NR43 {sorted(map(hex, shut[5]))}")
+        assert IMPACT in opened[5], f"open core NR43 {sorted(map(hex, opened[5]))}"
+        return shut, opened
+    finally:
+        pb.stop(save=False)
+
+
+def touched(pb, boss, open_):
+    """Hold still 6 ticks with the hero's i-frames off: 1 if anything set
+    them (the stone's contact; hostile shots are cleared), and the HP lost."""
+    pb.memory[HP] = 10
+    hp0 = pb.memory[HP]
+    pb.memory[IFRAMES] = 0
+    hit = 0
+    for _ in range(6):
+        pb.memory[HK_WINDOW] = 60 if open_ else 0
+        pb.memory[boss + 10] = 90
+        pb.memory[boss + 18] = 150
+        clear_hostile_shots(pb)
+        pb.tick()
+        hit |= pb.memory[IFRAMES] > 0
+    return hit, hp0 - pb.memory[HP]
+
+
+def contact():
+    pb, boss = enter_boss(0, keep_open=True)
+    try:
+        out = {}
+        for face in FACES:
+            goto_well(pb, boss, face[1])
+            walk_in(pb, boss, face, open_=False)
+            shut = touched(pb, boss, False)
+            walk_in(pb, boss, face, open_=True)
+            opened = touched(pb, boss, True)
+            walk_in(pb, boss, face, open_=False, back=2)
+            short = touched(pb, boss, False)
+            out[face[0]] = (shut, opened, short)
+            if face[0] == "bottom":
+                assert not shut[0], "the stone's front bit a hero at its base"
+            else:
+                assert shut[0], f"{face[0]}: pressed to the shut stone, nothing touched the hero"
+            assert not opened[0], f"{face[0]}: the open stone touched the hero"
+            assert not short[0], f"{face[0]}: the stone touched a hero 2 px off its face"
+        # Contact costs HP, not only i-frames: a half hit at the stage-1
+        # share soaks to 0 most touches (the carry keeps the rest), so
+        # press the left face again until the carry spends.
+        face = FACES[0]
+        goto_well(pb, boss, face[1])
+        lost = 0
+        for _ in range(16):
+            walk_in(pb, boss, face, open_=False)
+            lost += touched(pb, boss, False)[1]
+        assert lost > 0, "16 touches of the shut stone cost the hero no HP"
+        out["hp_over_16"] = lost
+        return out
+    finally:
+        pb.stop(save=False)
+
+
+def pressed_melee(cls):
+    pb, boss = enter_boss(0, keep_open=True)
+    try:
+        pb.memory[PL] = cls
+        landed = {}
+        for face in FACES:
+            goto_well(pb, boss, face[1])
+            walk_in(pb, boss, face, open_=True)
+            hp0 = pb.memory[boss + 14]
+            for f in range(40):
+                pb.memory[HK_WINDOW] = 60
+                pb.memory[IFRAMES] = 255
+                pb.memory[HP] = 10
+                pb.memory[boss + 10] = 90
+                pb.memory[boss + 18] = 150
+                pb.memory[PL + 42] = 0              # no Will move
+                clear_hostile_shots(pb)
+                if f % 8 == 0:
+                    pb.button_press("a")
+                elif f % 8 == 3:
+                    pb.button_release("a")
+                pb.tick()
+            pb.button_release("a")
+            landed[face[0]] = hp0 - pb.memory[boss + 14]
+            pb.memory[boss + 14] = hp0
+        missed = [k for k, v in landed.items() if v <= 0]
+        assert not missed, f"class {cls} pressed to the open stone missed on {missed}: {landed}"
+        return landed
+    finally:
+        pb.stop(save=False)
+
+
+def main():
+    n_open, window = cadence()
+    shut, opened = armour_vs_hit()
+    touch = contact()
+    wolf = pressed_melee(0)
+    corv = pressed_melee(2)
+    print(f"[harkstone-feedback] PASS {n_open} of {2 * BREATH_EVERY} landings open "
+          f"(one in {BREATH_EVERY}), window {window} ticks, ping on opening, closing "
+          f"blink; shut: clank, 0 HP, no flash, bar still; open: impact, "
+          f"{opened[0]} HP, flash {opened[3]}, bar jolt {opened[4]} px; contact "
+          f"on the shut sides and back ({touch['hp_over_16']} HP over 16 touches), "
+          f"never the front, open or 2 px off; pressed hits Wolfkin {wolf}, Corvin {corv}")
+
+
+if __name__ == "__main__":
+    main()

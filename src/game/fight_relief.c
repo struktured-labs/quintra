@@ -1,11 +1,11 @@
-#pragma bank 34
+#pragma bank 42   /* #1593: bank 34 filled up; pinned (banks 1-31 are full) */
 #include "game/fight_relief.h"
 #include "game/enemy_ai.h"
 #include "game/player.h"
 #include "game/run_state.h"
 #include "game/boss_rush.h"
-#include "game/sram.h"
 #include "game/hexa_boss.h"
+#include "game/sram.h"
 #include "content.h"
 #include "audio/sfx.h"
 #include "render/hud.h"
@@ -92,8 +92,11 @@ void fight_stop_thaw(void) BANKED {
 #define VESPINE_KEEP_PCT 80
 #define PICSEAN_SUN_PCT 70
 #define CORVIN_SUN_PCT 85
+#ifndef HARKSTONE_PCT
+#define HARKSTONE_PCT 19   // #1657: was 17 (spec §13)
+#endif
 static const u8 colossus_hit_pct[COLOSSUS_HIT_STAGES] = {
-    17, 27, 50,  15, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 15; #1575: Bogheart 40
+    HARKSTONE_PCT, 27, 50,  15, 40, 42,  120, 100, 100 };   // #1445: Harkstone 17; #1480: Kiln 50; #1505: Wyrm 15; #1575: Bogheart 40
 // #1480: Sauran's guard and Tail Spike won 8 of 10 average-tier Kiln King
 // fights at the 50 share (Wolfkin 0, Corvin 1, Picsean 3, Vespine 1); it
 // takes the whole hit there.
@@ -223,14 +226,32 @@ static const u8 body_hit_pct[5] = { 100, 50, 100, 100, 25 };
 // (#906; was 75), once shots were her top killer in stages 1 and 3.
 static const u8 shot_hit_pct[5] = { 100, 100, 100, 100, 50 };
 #define WOLFKIN_VERDANT_WARDEN_PCT 70
+// #1300 (grokbot call): Hexa Dragmar is outside the Colossus table, and a
+// run reaches the sanctum from the Void Lord's room, so it still counts as the
+// boss room and no share runs there: every hero pays the whole hit. Sauran won
+// 9 of 24 average-tier Hexa fights on Normal (main c2195bb67) against about
+// 1 in 10 for the rest. In the sanctum she pays this percent of every hit,
+// shots and bodies, on this share's carry. 48 seeds, average / bot tier wins:
+// 130 8/24 / 11/24 (24 seeds), 160 6/48 / 25/48, 180 5/48 / 23/48, the
+// others' 10% / 17-83%. Easy, Boss Rush's Hexa (#840) and the other heroes
+// are unchanged.
+#define SAURAN_HEXA_PCT 180
 // No WRAM of its own (the stack floor has no byte to spare): it shares
 // colossus_soak_carry. The two never touch the same hit, since this skips
-// boss rooms, where the soak runs.
+// boss rooms, where the soak runs; Sauran's Hexa share runs in the sanctum,
+// where the soak stands aside (#1545 skips Hexa).
 
 u8 fight_body_share(u8 idx, u8 taken) BANKED {
     entity_t *e = &entities[idx];
     u16 v;
     u8 pct;
+    // Ahead of the boss-room test: the sanctum is one on a run and not on a
+    // fixture, and Sauran pays the same there either way.
+    if (hexa_boss_active && player.class_id == 1 && !RUN_IS_EASY()
+        && !rush_active && colossus_soak_carry != FIGHT_SOAK_OFF) {
+        pct = SAURAN_HEXA_PCT;
+        goto share;
+    }
     if (RUN_IS_EASY() || run_state.world_mode
         || player.class_id >= 5 || colossus_soak_carry == FIGHT_SOAK_OFF
         || run_state_is_boss_room()) return taken;
@@ -248,6 +269,7 @@ u8 fight_body_share(u8 idx, u8 taken) BANKED {
     // Rounds up: the byte holds 99 minus the remainder, so a fresh carry of
     // 0 always lands the hit: one-damage shots at 75% go hit, hit, hit,
     // absorbed, and the first touch after the reset is never free.
+share:
     v = (u16)((u16)taken * pct + (u8)(99u - colossus_soak_carry));
     colossus_soak_carry = (u8)(99u - (u8)(v % 100));
     return (u8)(v / 100);

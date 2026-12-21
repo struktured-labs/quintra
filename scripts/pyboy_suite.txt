@@ -240,9 +240,11 @@ scripts/test_prism_toggle.py
 scripts/test_puzzle_overlay.py
 scripts/test_boss_overlay.py
 scripts/test_pilot_puzzles.py
+scripts/test_pilot_kit_wards.py
 scripts/test_pilot_puzzle_rooms.py
 scripts/test_procgen_parity.py
 scripts/test_puzzle_spawner.py
+scripts/test_spawner_body_site.py
 scripts/test_pyboy_env.py
 scripts/test_quest_guidance.py
 scripts/test_ram_room0.py
@@ -388,6 +390,7 @@ scripts/test_pilot_pit_crosser.py
 scripts/test_pilot_spike_edge.py
 scripts/test_pilot_prism_door_lip.py
 scripts/test_pilot_guard_walk.py
+scripts/test_pilot_cornered_lane.py
 scripts/test_pilot_prism_fold_threat.py
 scripts/test_fold_laser_knockback.py
 scripts/test_toxic_veil.py
@@ -395,6 +398,7 @@ scripts/test_law_switch_hitbox.py
 scripts/test_pilot_fold_star_window.py
 scripts/test_pilot_fold_body.py
 scripts/test_pilot_detour_contact.py
+scripts/test_pilot_reaper_body.py
 scripts/test_pilot_still_body.py
 scripts/test_pilot_reset.py
 scripts/test_pilot_dither_1186.py
@@ -422,6 +426,7 @@ scripts/test_boss_arena_cues.py
 scripts/test_status_controls.py
 scripts/test_hexa_arena.py
 scripts/test_hexa_checkpoint.py
+scripts/test_hexa_sauran_share.py
 scripts/test_hexa_music.py
 scripts/test_hexa_carapace.py
 scripts/test_hexa_sanctum.py
@@ -436,6 +441,7 @@ scripts/test_bot_glitch_avoid.py
 scripts/test_bot_harkstone_windows.py
 scripts/test_bot_lane_clear.py
 scripts/test_bot_lattice_avoid.py
+scripts/test_bot_loot_give_up.py
 scripts/test_bot_quantum_route.py
 scripts/test_bot_seam_goal.py
 scripts/test_enemy_coverage_config.sh
@@ -448,4 +454,5 @@ scripts/test_qa_sweep_seeds.py
 scripts/test_verify_in_ci.py
 scripts/test_music_song_mode.py
 scripts/test_orc_late_windup.py
+scripts/test_tracker_rest_dac.py
 scripts/test_pilot_village_exit.py

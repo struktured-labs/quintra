@@ -1159,6 +1159,46 @@ function pickup_note_overlap(i, ex, ey, px, py, kind)
     return false
 end
 
+-- #1546: a drop the route can never reach. target_step plans in 8px body
+-- cells from the drop's own cell, (ey + 4) / 8; a drop against the north
+-- wall sits in row 1, which no body cell can occupy, so the route stops on
+-- the nearest cell and dithers UP/DOWN beside it for the rest of the run
+-- (vespine-rope, room 16: hero (55,11), coin (75,11), 20,000 frames), though
+-- the cart's pickup box is five pixels away. When the hero's distance to the
+-- loot it is walking to has not improved for LOOT_GIVE_UP_FRAMES, that drop
+-- joins pickup_refused for the rest of the room, as a refused one does.
+-- Rift Sigils and Colossus relics keep their own routes and are not judged.
+LOOT_GIVE_UP_FRAMES = 600
+LOOT_PURSUIT_GAP = 30     -- a pursuit interrupted this long starts over
+loot_pursuit = nil
+function loot_pursuit_stale(loot, px, py, now)
+    if loot.key == nil then return false end
+    local room_now = RS ~= 0 and emu:read8(RS + 1) or 0
+    local d = math.abs(loot.x - px) + math.abs(loot.y - py)
+    local p = loot_pursuit
+    if p == nil or p.room ~= room_now or p.key ~= loot.key
+        or now - p.seen > LOOT_PURSUIT_GAP then
+        loot_pursuit = {room=room_now, key=loot.key, best=d, since=now, seen=now}
+        return false
+    end
+    p.seen = now
+    if d < p.best then
+        p.best, p.since = d, now
+        return false
+    end
+    if now - p.since < LOOT_GIVE_UP_FRAMES then return false end
+    if room_now ~= pickup_refused_room then
+        pickup_refused, pickup_refused_room, pickup_overlap = {}, room_now, {}
+    end
+    pickup_refused[loot.key] = true
+    loot_pursuit = nil
+    if DEBUG then
+        debug_log(string.format("BOTLOOTGIVEUP room=%d pos=%d,%d loot=%d,%d best=%d",
+            room_now, px, py, loot.x, loot.y, p.best))
+    end
+    return true
+end
+
 function pickup_target(px, py, hp, hp_max, coins, hearts_only)
     local best, bestd = nil, 65535
     local sigil, sigild = nil, 65535
@@ -1217,7 +1257,8 @@ function pickup_target(px, py, hp, hp_max, coins, hearts_only)
                         sigil, sigild = {x=ex, y=target_y, kind=kind}, d
                     end
                 elseif d < bestd then
-                    best, bestd = {x=ex, y=target_y}, d
+                    best, bestd = {x=ex, y=target_y,
+                        key=i * 65536 + ex * 256 + ey}, d
                 end
             end
         end
@@ -5896,14 +5937,16 @@ end
 -- The well (0-based) whose landing opens next: w itself while it is open.
 -- A breath is every period-th landing (harkstone.c BREATH_EVERY: hk_beat
 -- counts landings and the core opens on 0), and a quiet stone steps the
--- wells in turn, so the next breath lands (5 - beat) % 5 wells on. A full
--- noise meter sends a jump at the hero instead; the next landing re-reads.
+-- wells in turn, so the next breath lands (period - beat) % period wells on.
+-- A full noise meter sends a jump at the hero instead; the next landing
+-- re-reads. #1657: one landing in 2 on Easy, 3 on Normal (was 5 and 7);
+-- Boss Rush is 3 too (HK_BREATH_EVERY_RUSH).
 function hark_goal_well(w, open)
     if hark_seen_well ~= w then
         hark_seen_well, hark_land_beat = w, emu:read8(HK_BEAT_ADDR)
     end
     if open then return w end
-    local period = EASY and 5 or 7
+    local period = EASY and 2 or 3
     local n = (period - hark_land_beat) % period
     if n == 0 then n = period end
     return (w + n) % 3
@@ -8722,6 +8765,9 @@ while frames < LIMIT do
             end
         else
             keys = target_step(px, py, loot.x, loot.y, direct, 0)
+            -- #1546: give up on a drop the route never closes on; the next
+            -- frame's pickup_target skips it.
+            if boss_relic_pending == 0 then loot_pursuit_stale(loot, px, py, frames) end
             if DEBUG and boss_relic_pending ~= 0 and frames % 120 == 0 then
                 debug_log(string.format(
                     "BOTRELICROUTE f=%d room=%d pos=%d,%d relic=%d,%d step=%02X",

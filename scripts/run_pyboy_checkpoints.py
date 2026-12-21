@@ -8,6 +8,7 @@ import heapq
 import json
 import os
 import re
+from collections import deque
 from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
@@ -596,6 +597,117 @@ def orbit_remember(obs: dict, action: int) -> None:
     counter = obs.get("loop_counter")
     if counter is not None:
         _orbit.update(key=_orbit_key(obs), counter=counter, pad=action)
+
+
+# #1661: a cornered retreat looks this many pixels (4-way steps) round the
+# hero for a pose with a firing lane before giving up to a wall press.
+CORNER_LANE_REACH = 8
+# #1661: once cornered, keep fighting that target from its corner for this
+# many frames: a step off the wall makes the plain retreat open again (back
+# into the pocket), and it undid the step on the next beat.
+CORNER_COMMIT = 90
+_corner = {"key": None, "until": 0}
+
+
+def cart_safe_pose(obs: dict, px: int, py: int) -> bool:
+    """#1661: the cart's own rule for standing at (px, py), not the pilot's.
+
+    pose_open with move_walkable drops HAZARD_FLOOR (spikes) at every foot
+    probe. The cart walks spikes (room_step) and its spike damage reads only
+    the feet centre, (x + 8, y + 12) (room.c feet_tile), so a pose with one
+    probe on a spike tile and the centre off it is free on the cart."""
+    saved = _move["walkable"]
+    _move["walkable"] = saved | HAZARD_FLOOR
+    try:
+        if not pose_open(obs, px, py):
+            return False
+    finally:
+        _move["walkable"] = saved
+    return not feet_on_hazard(obs, px, py)
+
+
+def feet_on_hazard(obs: dict, px: int, py: int) -> bool:
+    """The feet centre at pose (px, py) is on spikes or a pit (room.c's
+    feet_tile: spike damage, a fall)."""
+    tiles, room_w, room_h = observation_grid(obs)
+    fx, fy = (px + 8) // 8, (py + 12) // 8
+    return (0 <= fx < room_w and 0 <= fy < room_h
+            and tiles[fy * room_w + fx] in HAZARD_FLOOR | {BGT_PIT})
+
+
+def lands_on_hazard(obs: dict, px: int, py: int) -> bool:
+    """#1661: a tap to (px, py) would put the feet centre on a hazard. A tap
+    the cart blocks (a wall) only turns the hero (room.c sets facing either
+    way), so it is not one."""
+    saved = _move["walkable"]
+    _move["walkable"] = saved | HAZARD_FLOOR
+    try:
+        if not pose_open(obs, px, py):
+            return False
+    finally:
+        _move["walkable"] = saved
+    return feet_on_hazard(obs, px, py)
+
+
+def cornered_lane_action(obs: dict, enemy: dict, max_range: int) -> int:
+    """#1661: fight from a corner the room retreat cannot leave.
+
+    Sauran sat 1,400 frames in a one-tile pocket on Ember room 49's north
+    wall beside a Fold Star, pressing the lava to its left: left, up and
+    every pose below read closed (a foot probe on spikes), and from y 0 no
+    shot lives (projectile.c despawns fire born inside the 8 px border,
+    #1146). Fire the lane from here if there is one: turn with a tap, then
+    A alone (an aim tap also walks a pixel, toward the body). Otherwise step
+    toward the nearest cart-safe pose, within CORNER_LANE_REACH and touching
+    no hazard, that has one. Returns 0 when there is none."""
+    px, py = obs["x"], obs["y"]
+
+    def lane_from(x: int, y: int) -> int:
+        """A lane from (x, y) whose turn tap (it walks a pixel) is safe."""
+        lane = hostile_firing_action(obs, enemy, max_range,
+                                     player_x=x, player_y=y)
+        tx, ty = pad_delta(lane)
+        return lane if lane and not lands_on_hazard(obs, x + tx, y + ty) \
+            else 0
+
+    lane = hostile_firing_action(obs, enemy, max_range)
+    if lane and KILN_FACE.get(lane) == obs.get("facing"):
+        return ACTION_A
+    lane = lane_from(px, py) if lane else 0
+    if lane:
+        return lane | ACTION_A
+    steps = ((ACTION_DOWN, 0, 1), (ACTION_UP, 0, -1),
+             (ACTION_RIGHT, 1, 0), (ACTION_LEFT, -1, 0))
+    seen = {(px, py)}
+    queue = deque([(px, py, 0)])
+    while queue:
+        x, y, first = queue.popleft()
+        for action, sx, sy in steps:
+            nx, ny = x + sx, y + sy
+            if ((nx, ny) in seen
+                    or abs(nx - px) + abs(ny - py) > CORNER_LANE_REACH):
+                continue
+            seen.add((nx, ny))
+            if (not cart_safe_pose(obs, nx, ny) or hazard_score(obs, nx, ny)
+                    or any(detour_too_close({**obs, "x": nx, "y": ny}, h, 0)
+                           for h in obs["hostiles"])):
+                continue
+            step = first or action
+            if lane_from(nx, ny):
+                return step
+            queue.append((nx, ny, step))
+    return 0
+
+
+def corner_holding(obs: dict, elapsed: int) -> bool:
+    """#1661: a cornered fight is live in this room and the hero stands on a
+    cart-safe pose of it. unstick_step (#1178) would walk it back to a pose
+    the pilot calls legal: the pocket, where no shot lives."""
+    key = _corner["key"]
+    return (key is not None
+            and key[:2] == (obs.get("room"), obs.get("world_screen"))
+            and 0 <= _corner["until"] - elapsed <= CORNER_COMMIT
+            and cart_safe_pose(obs, obs["x"], obs["y"]))
 
 
 def ordinary_retreat_action(obs: dict, enemy: dict) -> int:
@@ -1889,6 +2001,22 @@ def route_to_pickup(obs: dict, pickup: dict) -> int:
 _b_release_beats = 0
 _will_press = 0
 _will_lane = 0
+# #1619: every kit's hold-B ward (magic.c cast_ward). The cart casts on the
+# B release after MAGIC_HOLD_FRAMES (24) held, and A during the hold is the
+# A+B chord, which cancels it. WARD_COST is ward_cost[] by class.
+MAGIC_HOLD_FRAMES = 24
+WARD_HOLD = MAGIC_HOLD_FRAMES + 8     # passes, when the ROM has no _magic_hold
+WARD_HOLD_GIVE_UP = 64    # the cart dropped the charge (a room change, a gap)
+WARD_RETRY = 120          # passes after a release before the next hold
+WARD_COST = (2, 2, 2, 5, 2)
+SECONDARY_ITEMS = range(45, 49)       # Boomerang, Hookshot, Morningstar, Bombs
+WARD_BLOCKED = (7, 15)    # QSTATUS_MUTE and QSTATUS_SEAL refuse every B cast
+# Shot ETAs, in room passes (hostile shots move vx, vy a pass). A long ward
+# starts on any shot on course within WARD_SOON. Shadow Veil's cast lands
+# 25-29 passes into the hold and its 20+ i-frames run from there.
+WARD_SOON = 60
+VEIL_SOON = (MAGIC_HOLD_FRAMES + 8, MAGIC_HOLD_FRAMES + 24)
+_ward = {"hold": 0, "release": 0, "at": None, "n": 0, "last": None}
 # Per-class primary reach, shared by the pilot and the MAX trigger.
 FIRE_RANGES = (36, 52, 96, 96, 52)
 SAURAN_ROOM_RETREAT = int(os.environ.get("QUINTRA_SAURAN_ROOM_RETREAT", "24"))
@@ -2020,10 +2148,124 @@ def signature_danger(obs: dict, px: int, py: int, margin: int = 4) -> bool:
     return abs(hx - cx) < 96 + margin and abs(hy - cy) < 96 + margin
 
 
+# #1662: the Dread Reaper hunt (kind 34). Its 14x14 body deals contact
+# damage in every phase, and the room stays sealed until it dies. The mGBA
+# balance bot keeps four px off it (#881, reaper_body_away); this pilot had
+# only #1495's detour yield, and walked into it. Stage-3 Corvin (room 56)
+# lost all 8 HP to the body, three hits of four while it stood still.
+ENEMY_STAGE_REAPER = 34
+REAPER_BODY_MARGIN = 4      # px between the hurtbox and the body (#881)
+# In stages 3, 6 and 9 the hunt Reaper charges (enemy_patterns.c
+# enemy_return_variant, variant bosses_beaten % 3 == 2): a 32-frame tell
+# (ai_data[2] 1) locks a cardinal, ai_data[4], then 24 frames of up to two
+# 1-px steps a frame (ai_data[2] 2). The hero leaves the swept lane.
+REAPER_CHARGE_REACH = 52    # 24 x 2 px, and a little
+REAPER_LANE_MARGIN = 3
+DIR8 = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
+
+
+def reaper_boxes(obs: dict) -> list[tuple[int, int, int, int, int]]:
+    """(x0, y0, x1, y1, margin) contact boxes the hero keeps off: each live
+    Reaper's body and, while a charge is told or under way, its lane."""
+    boxes = []
+    for g in obs.get("hostiles", ()):
+        if g.get("kind") != ENEMY_STAGE_REAPER:
+            continue
+        hb = g.get("hitbox") or 0xEE
+        x0, y0 = g["x"], g["y"]
+        x1, y1 = x0 + (hb >> 4), y0 + (hb & 15)
+        boxes.append((x0, y0, x1, y1, REAPER_BODY_MARGIN))
+        # The variant is run_state.bosses_beaten % 3. obs["stage"] stops at
+        # 9, but the post-win descent keeps counting bosses.
+        bosses = obs.get("bosses", obs.get("stage", 1) - 1)
+        if bosses % 3 == 2 and g.get("pattern") in (1, 2):
+            dx, dy = DIR8[g.get("collapse", 0) & 7]
+            r = REAPER_CHARGE_REACH
+            boxes.append((min(x0, x0 + dx * r), min(y0, y0 + dy * r),
+                          max(x1, x1 + dx * r), max(y1, y1 + dy * r),
+                          REAPER_LANE_MARGIN))
+    return boxes
+
+
+def reaper_touch(obs: dict, px: int, py: int,
+                 margin: int | None = None) -> bool:
+    """The hero's hurtbox at (px, py), x+5..x+10 and y+9..y+14 (entity.c
+    aabb_overlap_player), within a box's margin of a Reaper box."""
+    for x0, y0, x1, y1, m in reaper_boxes(obs):
+        m = m if margin is None else margin
+        if (px + 11 + m > x0 and px + 5 - m < x1
+                and py + 15 + m > y0 and py + 9 - m < y1):
+            return True
+    return False
+
+
+def onto_reaper(obs: dict, pad: int, travel: int) -> bool:
+    """#1662: does a `travel`-px lunge on `pad` carry the hurtbox into a
+    Reaper's body or told charge lane? Already in one, only a lunge that
+    ends in one counts: a dash out is the escape."""
+    dx, dy = pad_delta(pad)
+    px, py = obs["x"], obs["y"]
+    if not (dx or dy):
+        return False
+    if reaper_touch(obs, px, py, margin=0):
+        return reaper_touch(obs, px + dx * travel, py + dy * travel, margin=0)
+    return any(reaper_touch(obs, px + dx * k, py + dy * k, margin=0)
+               for k in range(1, travel + 1))
+
+
+REAPER_ESCAPE_HORIZON = 48   # frames: leaving a lane can take 20 px
+REAPER_STEP_LOOK = 4         # frames of a step checked for entering a box
+
+
+def reaper_guard(obs: dict, action: int) -> int:
+    """#1662: keep the hurtbox out of every Reaper box (reaper_boxes).
+
+    Inside one, take the pad that leaves it soonest (evade_filter's 24-frame
+    horizon is too short to leave a charge lane, so every pad tied and the
+    routed retreat ran along it). Outside, drop a pad whose next poses enter
+    one. A/B bits are kept, so a lined-up shot still fires. Neither pick
+    walks into a shot evade_filter dodged: the variant-2 charge throws arcs
+    at d+2 and d+6 every 8 frames, square across the sidestep."""
+    if not any(g.get("kind") == ENEMY_STAGE_REAPER for g in obs["hostiles"]):
+        return action
+    px, py = obs["x"], obs["y"]
+    pad = action & 0x0F
+
+    def exit_frame(cand):
+        if not cand:
+            return REAPER_ESCAPE_HORIZON + 1
+        for t, (x, y) in enumerate(_path(obs, cand, REAPER_ESCAPE_HORIZON), 1):
+            if not reaper_touch(obs, x, y):
+                return t
+        return REAPER_ESCAPE_HORIZON + 1
+
+    def shot_soon(cand):
+        return _first_hit(obs, _path(obs, cand)) <= DASH_TRIGGER
+
+    if reaper_touch(obs, px, py):
+        exits = {c: exit_frame(c) for c in _CANDIDATES}
+        best = min(_CANDIDATES, key=lambda c: (shot_soon(c), exits[c], c != pad))
+        if exits[best] > REAPER_ESCAPE_HORIZON:
+            return action
+        return (action & ~0x0F) | best
+
+    def enters(cand):
+        return any(reaper_touch(obs, x, y)
+                   for x, y in _path(obs, cand)[:REAPER_STEP_LOOK])
+
+    if pad and enters(pad):
+        for cand in [b for b in DIR_ACTIONS if pad & b] + [0]:
+            if not (cand and enters(cand)) and not shot_soon(cand):
+                return (action & ~0x0F) | cand
+    return action
+
+
 def hazard_score(obs: dict, px: int, py: int) -> int:
     """How many visible boss-part hazards the pose at (px, py) touches."""
     cx, cy = px + 8, py + 12
     hits = 2 if signature_danger(obs, px, py) else 0
+    if reaper_touch(obs, px, py):
+        hits += 1
     # A Colossus body is contact damage too: its 16px anchor sits inside a
     # roughly 36x24 contact box (large_boss_contact / the anchor hitbox).
     for g in obs["hostiles"]:
@@ -2074,15 +2316,16 @@ _CANDIDATES = (0, ACTION_UP, ACTION_RIGHT, ACTION_DOWN, ACTION_LEFT,
                ACTION_DOWN | ACTION_RIGHT, ACTION_DOWN | ACTION_LEFT)
 
 
-def _path(obs: dict, pad: int) -> list[tuple[int, int]]:
-    """Hero poses for frames 1..EVADE_HORIZON holding `pad`, stopping at
+def _path(obs: dict, pad: int,
+          horizon: int = EVADE_HORIZON) -> list[tuple[int, int]]:
+    """Hero poses for frames 1..horizon holding `pad`, stopping at
     walls (the same feet/body probes as routing)."""
     dx, dy = pad_delta(pad)
     # The hero, like every body, moves once per room-loop pass.
     scale = HERO_SPEED * _pace["rate"] * (0.75 if dx and dy else 1.0)
     px, py = obs["x"], obs["y"]
     poses, last = [], (px, py)
-    for t in range(1, EVADE_HORIZON + 1):
+    for t in range(1, horizon + 1):
         nx = round(px + dx * scale * t)
         ny = round(py + dy * scale * t)
         if (nx, ny) != last and not pose_open(obs, nx, ny):
@@ -2209,6 +2452,7 @@ def reset_pilot() -> None:
     the dash cooldown is a loop-counter mark and each save has its own."""
     global _b_release_beats, _will_press, _will_lane
     _b_release_beats = _will_press = _will_lane = 0
+    _ward.update(hold=0, release=0, at=None, n=0, last=None)
     _signature.update(armed=False, dir=0, x=0, y=0)
     _pace.update(rate=1.0, last=None)
     _dash.update(seq=[], ready_at=None)
@@ -2221,6 +2465,7 @@ def reset_pilot() -> None:
     _shunned.clear()
     _trips.clear()
     _held_target["key"] = None
+    _corner.update(key=None, until=0)
     _still.clear()
     _outside_seen.clear()
     _doom.update(key=None, target=None)
@@ -2299,8 +2544,8 @@ def evade_filter(obs: dict, action: int) -> int:
     the A/B bits are kept, so a sidestep may still fire.
     """
     if (not obs["projectiles"] and not obs.get("hazards")
-            and not any(g.get("giant") or g.get("kind") == ENEMY_FOLD_STAR
-                        for g in obs["hostiles"])):
+            and not any(g.get("giant") or g.get("kind") in (
+                ENEMY_FOLD_STAR, ENEMY_STAGE_REAPER) for g in obs["hostiles"])):
         return action
     pad = action & 0x0F
     if pad and action & ACTION_A:
@@ -2914,7 +3159,11 @@ def controller_action(obs: dict, elapsed: int) -> int:
                      # #1621: a lunge carries the hero off the shelter, or
                      # into a thorn band.
                      or doom is not None
-                     or onto_thorn(obs, bit, DASH_TRAVEL + 4))):
+                     or onto_thorn(obs, bit, DASH_TRAVEL + 4)
+                     # #1662: an aim tap's double tap lunged into a resting
+                     # Reaper's body.
+                     or onto_reaper(obs, bit, DASH_TRAVEL + 4)
+                     or onto_reaper(obs, pad, DASH_TRAVEL + 4))):
             action &= ~bit
             if obs.get("world_mode") and not action & 0x0F:
                 # #883: on a field the same drop pinned the hero beside an
@@ -2926,9 +3175,104 @@ def controller_action(obs: dict, elapsed: int) -> int:
         else:
             _taps["press_at"][bit] = (elapsed, counter)
     _taps["last_pad"] = action & 0x0F
+    if in_room:
+        action = ward_overlay(obs, action)
     action = confusion_premap(obs, action)
     if action & 0x0F:
         _taps["aim"] = action & 0x0F    # room.c re-aims on every pad frame
+    return action
+
+
+def shot_eta(obs: dict, horizon: int) -> int | None:
+    """Frames until the nearest hostile shot's straight path meets the
+    hero's hurtbox (x+5..x+10, y+9..y+14, a pixel of margin), or None."""
+    px, py = obs["x"], obs["y"]
+    best = None
+    for shot in obs["projectiles"]:
+        for eta in range(1, horizon + 1):
+            sx = shot["x"] + shot["vx"] * eta
+            sy = shot["y"] + shot["vy"] * eta
+            if sx + 6 > px + 4 and sx < px + 12 and sy + 6 > py + 8 and sy < py + 16:
+                if best is None or eta < best:
+                    best = eta
+                break
+    return best
+
+
+def ward_wanted(obs: dict) -> bool:
+    """#1619: start a hold-B ward now (each kit's own, magic.c cast_ward).
+
+    Flame Ward (Wolfkin, 180 frames of shot-eating wisps), Stoneskin
+    (Sauran, a 90+ frame shield) and Thorn Mirror (Vespine, reflects shots)
+    last long: any shot on course within WARD_SOON frames starts one.
+    Shadow Veil (Corvin) is i-frames for 20+ frames from the cast and eats
+    shots within 20 px of it, so the hold starts when the shot is 26-48
+    frames out and the release lands just before it. Cure (Picsean) is a
+    once-a-room heal: at half HP or below, in a fight."""
+    c = obs.get("class_id", -1)
+    if not 0 <= c < 5 or obs.get("ward_ticks") or obs.get("ward_cd"):
+        return False
+    if obs.get("status_kind") in WARD_BLOCKED:
+        return False
+    now, last = obs.get("loop_counter"), _ward["last"]
+    if last is not None and now is not None and (now - last) & 0xFFFF < WARD_RETRY:
+        # A refused cast (Cure with healing blocked and nothing to cure, a
+        # status the overlay cannot see) changes none of the gates above:
+        # without this, the pilot would hold B, with A up, over and over.
+        return False
+    if obs["mp"] < WARD_COST[c] or obs.get("active_item") in SECONDARY_ITEMS:
+        return False
+    if c == 3:
+        return (not obs.get("cure_used") and bool(obs["hostiles"])
+                and obs["hp"] * 2 <= obs["hp_max"])
+    if not obs["projectiles"]:
+        return False
+    if c == 2:
+        eta = shot_eta(obs, VEIL_SOON[1])
+        return eta is not None and eta >= VEIL_SOON[0]
+    return shot_eta(obs, WARD_SOON) is not None
+
+
+def _ward_passes(obs: dict) -> int:
+    """Room-loop passes since the phase began (magic_hold counts passes,
+    and a dense room takes 1-3 video frames a pass); frames without one."""
+    now = obs.get("loop_counter")
+    if now is None or _ward["at"] is None:
+        _ward["n"] += 1
+        return _ward["n"]
+    return (now - _ward["at"]) & 0xFFFF
+
+
+def _ward_phase(obs: dict, phase: str) -> None:
+    _ward.update(hold=0, release=0, at=obs.get("loop_counter"), n=0)
+    _ward[phase] = 1
+
+
+def _ward_charged(obs: dict) -> bool:
+    """The cart's own charge (magic_hold) is past MAGIC_HOLD_FRAMES with a
+    pass to spare; a hitstop pass holds it back while loop_counter runs."""
+    held = obs.get("magic_hold")
+    if held is not None:
+        return held > MAGIC_HOLD_FRAMES
+    return _ward_passes(obs) >= WARD_HOLD
+
+
+def ward_overlay(obs: dict, action: int) -> int:
+    """Hold B with A up until the charge is full, then let it go (the cast)
+    with A still up for two passes. The pad bits are the pilot's own, so
+    evasion and routing go on during the hold."""
+    if _ward["release"]:
+        if _ward_passes(obs) >= 2:
+            _ward["release"] = 0
+        return action & 0x0F
+    if not _ward["hold"] and ward_wanted(obs):
+        _ward_phase(obs, "hold")
+    if _ward["hold"]:
+        if _ward_charged(obs) or _ward_passes(obs) >= WARD_HOLD_GIVE_UP:
+            _ward_phase(obs, "release")
+            _ward["last"] = obs.get("loop_counter")
+            return action & 0x0F
+        return (action & 0x0F) | ACTION_B
     return action
 
 
@@ -2964,10 +3308,12 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
     action = pilot_puzzles.puzzle_action(obs, elapsed)
     if action is None:
         action = break_dither(obs, _controller_action(obs, elapsed), elapsed)
-        if not action & 0x0F and obs["hostiles"]:
+        if (not action & 0x0F and obs["hostiles"]
+                and not corner_holding(obs, elapsed)):
             action |= unstick_step(obs)
     routed = action
     action = evade_filter(obs, action)
+    action = reaper_guard(obs, action)
     action = collapse_guard(obs, routed, action)
     action = rune_guard(obs, action)
     action = pit_guard(obs, action)
@@ -3015,6 +3361,12 @@ def _pilot_action(obs: dict, elapsed: int) -> int:
             # #1152: a trap pit is open air, so the lunge does not stop at
             # its lip the way it stops at a wall; the hero falls and dies.
             pad = 0
+        if pad and onto_reaper(obs, pad, DASH_REACH):
+            # #1662: nor into a Reaper's body or told lane; the pad
+            # reaper_guard chose is the next best.
+            alt = action & 0x0F
+            pad = alt if alt and not onto_reaper(obs, alt, DASH_REACH) \
+                and not dash_into_pit(obs, alt) else 0
         dash_macro(obs, pad)
         if _dash["seq"]:
             return _dash["seq"].pop(0)
@@ -3205,11 +3557,17 @@ def _controller_action(obs: dict, elapsed: int) -> int:
     if void is not None:
         return collapse_action(obs, void)
     # #202: plain dodging lives in evade_filter (every shot, every
-    # direction), so this beat keeps attacking. Sauran and Picsean keep
-    # their genuine B barrier: on an approaching lane they raise it with
-    # the edge alone while stepping perpendicular, as before.
-    if (class_id in (1, 3) and obs["active_charge"] == 0
-            and obs["shield_timer"] == 0 and obs["mp"] >= 2):
+    # direction), so this beat keeps attacking. Sauran taps B on an
+    # approaching lane while stepping perpendicular. #1619: a one-beat B is
+    # the tap spell (1 MP), not the ward. For Sauran it is worth keeping:
+    # with it gone, the stage-9 boss fell 3 times in 32 seeds, against 16.
+    # Picsean no longer taps here: its taps spent the MP that Cure needs,
+    # and with them it beat the stage-4 boss 11 times in 32, against 19
+    # without (main, which never cast Cure: 2). The hold-B wards are
+    # ward_overlay's (controller_action).
+    if (class_id == 1 and obs["active_charge"] == 0
+            and obs["shield_timer"] == 0 and obs["mp"] >= 2
+            and not _ward["hold"]):
         threats = []
         for shot in obs["projectiles"]:
             for eta in range(1, 31):
@@ -3384,7 +3742,13 @@ def _controller_action(obs: dict, elapsed: int) -> int:
             # every beat there added Normal deaths in the stage-2/3 courts.
             if lane and (elapsed % 4 == 0
                          or (class_id != 0 and fold_open(enemy))):
-                return lane | ACTION_A
+                # #1661: an aim tap walks a pixel. Already facing the lane,
+                # never let it walk the feet centre onto spikes: fire alone.
+                tx, ty = pad_delta(lane)
+                if not lands_on_hazard(obs, px + tx, py + ty):
+                    return lane | ACTION_A
+                if KILN_FACE.get(lane) == obs.get("facing"):
+                    return ACTION_A
             if (class_id in (2, 3) and not lane
                     and not enemy["vx"] and not enemy["vy"]):
                 # #912: path-aware retreat (room-range kits; Sauran held a
@@ -3404,7 +3768,21 @@ def _controller_action(obs: dict, elapsed: int) -> int:
                         return step
             # Retreating while holding A aims the attack away from the target.
             # Preserve spacing first, then reacquire a cardinal lane.
-            return ordinary_retreat_action(obs, enemy)
+            back = ordinary_retreat_action(obs, enemy)
+            bx, by = pad_delta(back)
+            key = _target_key(obs, enemy)
+            committed = (_corner["key"] == key
+                         and 0 <= _corner["until"] - elapsed <= CORNER_COMMIT)
+            if committed or not pose_open(obs, px + bx, py + by):
+                # #1661: cornered, so this retreat is a wall press (or was,
+                # a few beats ago). Fight from here instead.
+                corner = cornered_lane_action(obs, enemy,
+                                              fire_ranges[class_id])
+                if corner:
+                    if not committed:
+                        _corner.update(key=key, until=elapsed + CORNER_COMMIT)
+                    return corner
+            return back
 
         aim = hostile_firing_action(obs, enemy, fire_ranges[class_id])
         if not aim:

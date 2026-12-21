@@ -97,9 +97,13 @@ extern u8 song_wave_now[16];         // #1603: the wave RAM as last written
 // the caller plays its form as before.
 u8 music_song_select(u8 track_id) BANKED;
 // Play one row (music_fx.c): each voice when SFX have released it.
-void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED;
-// Per-frame song expressiveness (music_fx.c): staccato gates + CH2 delayed vibrato.
-void music_song_expr_frame(void) BANKED;
+// Per-frame song expressiveness (music_fx.c): staccato gates + CH2 delayed
+// vibrato. Both are plain calls, not BANKED (#1669): music_song_frame is
+// their only caller, and music_fx.c and music_song.c are both pinned to
+// bank 48, so the BANKED trampoline was pure overhead every frame.
+// test_music_song_mode checks the two files share a bank.
+void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum);
+void music_song_expr_frame(void);
 void music_song_expr_reset(void) BANKED;
 // Reset the sequencer onto the song state already written (music_song.c).
 void music_song_begin(u8 id) BANKED;
