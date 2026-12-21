@@ -56,7 +56,7 @@ static u8 hue_refuse_cd;
 static u16 hue_rng;
 
 /* Per hero, decoys in order of preference (OBJ palette slots). The first
-   three that do not match the worn armour tier are used. Each list leaves
+   three remaining after the tier rotation are used. Each list leaves
    out the room colours that sit close to that hero's starting colour:
    Wolfkin tan / gold, Sauran green / green, Corvin violet / blue,
    Picsean blue / blue and green, Vespine amber / gold. */
@@ -67,8 +67,8 @@ static const u8 hue_prefs[5][4] = {
     { 0, 4, 5, 7 },   /* Picsean: bone, red, gold, green */
     { 3, 0, 4, 7 },   /* Vespine: blue, bone, red, green */
 };
-/* Armour tier 1 is blue, 2 red, 3 pearl: the room colour each resembles. */
-static const u8 tier_lookalike[4] = { 0xFF, 3, 4, 0 };
+/* Retain the original tier rotation of decoys. Class hue is excluded above. */
+static const u8 tier_skip[4] = { 0xFF, 3, 4, 0 };
 
 static u8 hue_rand(void) {
     hue_rng = (u16)(hue_rng * 25173u + 13849u);
@@ -86,7 +86,7 @@ static u8 decoys(u8 *out) {
     u8 t = room_appearance_tier < 4 ? room_appearance_tier : 3;
     u8 i, n = 0;
     for (i = 0; i < 4 && n < 3; ++i)
-        if (hue_prefs[c][i] != tier_lookalike[t]) out[n++] = hue_prefs[c][i];
+        if (hue_prefs[c][i] != tier_skip[t]) out[n++] = hue_prefs[c][i];
     return n;
 }
 

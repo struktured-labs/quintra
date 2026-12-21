@@ -9,7 +9,7 @@
   3. Every hero, at tier 0 and with tier-2 armour: open = that hero's
      starting palette on OBJ 1, the body draws OBJ 1 with the open frame;
      closing and dying both put the worn tier back; decoys never use the
-     worn tier's look-alike.
+     tier-specific excluded colour.
   4. Real rooms: mimics appear only in stages 5-9, one at most, only in
      rooms the placement hash picks, with the slot-B art resident.
 
@@ -58,13 +58,13 @@ def class_palettes():
 
 
 BASE, UPGRADE = class_palettes()
-# hue_mimic.c: decoy preference per hero; tier look-alikes 1 blue, 2 red, 3 bone.
+# hue_mimic.c: decoy preference per hero; rotate one decoy out per gear tier.
 PREFS = [(3, 4, 7, 0), (3, 0, 4, 5), (0, 5, 7, 4), (0, 4, 5, 7), (3, 0, 4, 7)]
-LOOKALIKE = {0: None, 1: 3, 2: 4, 3: 0}
+TIER_SKIP = {0: None, 1: 3, 2: 4, 3: 0}
 
 
 def decoys(cls, tier):
-    return [p for p in PREFS[cls] if p != LOOKALIKE[tier]][:3]
+    return [p for p in PREFS[cls] if p != TIER_SKIP[tier]][:3]
 
 
 def obj_pal(pb, n):
@@ -258,7 +258,7 @@ def test_hero(cls, tier):
     if tier:
         check(closed_ok >= 1 and bad_close == 0,
               f"closing puts tier {tier} back ({closed_ok} closes, {bad_close} wrong)")
-        check(LOOKALIKE[tier] not in used, f"no tier look-alike decoy (used {sorted(used)})")
+        check(TIER_SKIP[tier] not in used, f"tier rotation excludes its skipped decoy (used {sorted(used)})")
     check(used <= want, f"decoys {sorted(used)} within {sorted(want)}")
     if tier:
         # Kill it while open: the worn tier comes back.

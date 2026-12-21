@@ -7,9 +7,9 @@
 
 // [class_id][color 0-3]; color 0 = transparent.
 extern const u16 class_obj_palettes[5][4];
-// Three visible run-progression tiers. The champion silhouette remains
-// class-authored while relics/stage clears earn blue, red, then pearl-gold
-// equipment colors.
+// Three earned colour ramps in the hero's own hue.
+void gear_art_load(u8 tier, u8 portrait) BANKED;
+void gear_sparks(void) BANKED;
 extern const u16 class_obj_upgrade_palettes[5][3][4];
 // Primary-attack palettes: spirit/ranged, steel, Rift Flail, Astral Spear.
 #define N_WEAPON_OBJ_PALETTES 11

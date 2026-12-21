@@ -277,6 +277,7 @@ void rush_gift_dress_results(u8 beaten, u8 failed) BANKED {
     // The hero's portrait beside the totals, greyed down for a fall.
     tiles_load_all_class_sprites();
     solmar_art_load();
+    if (room_appearance_tier >= 2) gear_art_load(room_appearance_tier, 1);
     class_palette_load_hero(player.class_id, room_appearance_tier, 0);
     if (failed) {
         u16 p[4];

@@ -23,35 +23,33 @@ const u16 class_obj_palettes[5][4] = {
     { BGR555(0,0,0), BGR555(30,26, 6), BGR555(12,10, 2), BGR555(30,14, 4) },
 };
 
-// Run-earned equipment colors deliberately echo the immediately readable
-// Blue Ring / Red Ring language without erasing each vessel's accent color.
-// Tier 3 is a shared pearl-gold champion state distinct from the temporary
-// full-sprite Spirit Convergence transformation.
+// Keep each hero's hue through every milestone. The last two tiers
+// also change the upper sprite tiles in gear_art.c.
 const u16 class_obj_upgrade_palettes[5][3][4] = {
-    { // Wolfkin: tan accent survives the blue/red armor
-        { BGR555(0,0,0), BGR555( 8,17,30), BGR555( 3, 7,17), BGR555(30,23,13) },
-        { BGR555(0,0,0), BGR555(29, 8, 7), BGR555(13, 3, 3), BGR555(31,22,10) },
-        { BGR555(0,0,0), BGR555(30,30,27), BGR555(18,14, 7), BGR555(31,25, 7) },
+    { // Wolfkin: copper to honey gold
+        { BGR555(0,0,0), BGR555(28,18,10), BGR555(13, 6, 3), BGR555(31,28,21) },
+        { BGR555(0,0,0), BGR555(30,19, 8), BGR555(11, 5, 3), BGR555(31,30,24) },
+        { BGR555(0,0,0), BGR555(31,23, 8), BGR555(12, 5, 2), BGR555(31,31,29) },
     },
-    { // Sauran: lime scale accent
-        { BGR555(0,0,0), BGR555( 7,18,29), BGR555( 3, 8,16), BGR555(18,30,10) },
-        { BGR555(0,0,0), BGR555(28, 7, 6), BGR555(12, 3, 3), BGR555(19,30, 9) },
-        { BGR555(0,0,0), BGR555(29,30,25), BGR555(12,18, 7), BGR555(30,25, 6) },
+    { // Sauran: emerald and jade
+        { BGR555(0,0,0), BGR555( 7,25,11), BGR555( 3,11, 5), BGR555(24,31,14) },
+        { BGR555(0,0,0), BGR555( 5,26,15), BGR555( 2, 9, 6), BGR555(29,31,14) },
+        { BGR555(0,0,0), BGR555( 5,24,13), BGR555( 1, 8, 6), BGR555(31,26, 6) },
     },
-    { // Corvin: violet feather accent
-        { BGR555(0,0,0), BGR555( 8,15,28), BGR555( 3, 5,14), BGR555(25,18,31) },
-        { BGR555(0,0,0), BGR555(27, 6, 8), BGR555(11, 2, 5), BGR555(26,18,31) },
-        { BGR555(0,0,0), BGR555(29,29,31), BGR555(14,10,19), BGR555(31,24, 8) },
+    { // Corvin: amethyst and midnight
+        { BGR555(0,0,0), BGR555(17,11,25), BGR555( 6, 3,12), BGR555(27,23,31) },
+        { BGR555(0,0,0), BGR555(18,10,29), BGR555( 5, 2,11), BGR555(30,22,31) },
+        { BGR555(0,0,0), BGR555(14, 8,24), BGR555( 3, 2, 8), BGR555(29,21,31) },
     },
-    { // Picsean: cyan river accent
-        { BGR555(0,0,0), BGR555( 6,17,30), BGR555( 2, 7,17), BGR555(15,30,31) },
-        { BGR555(0,0,0), BGR555(28, 7, 8), BGR555(12, 2, 4), BGR555(14,29,31) },
-        { BGR555(0,0,0), BGR555(29,31,31), BGR555( 8,15,20), BGR555(31,25, 7) },
+    { // Picsean: sapphire and sea foam
+        { BGR555(0,0,0), BGR555( 7,19,30), BGR555( 3, 7,17), BGR555(16,31,31) },
+        { BGR555(0,0,0), BGR555( 6,16,31), BGR555( 2, 6,15), BGR555(11,31,31) },
+        { BGR555(0,0,0), BGR555( 5,15,28), BGR555( 1, 4,12), BGR555(18,31,31) },
     },
-    { // Vespine: amber hornet accent
-        { BGR555(0,0,0), BGR555( 8,17,29), BGR555( 3, 7,15), BGR555(31,24, 5) },
-        { BGR555(0,0,0), BGR555(29, 7, 5), BGR555(13, 3, 2), BGR555(31,23, 4) },
-        { BGR555(0,0,0), BGR555(31,30,24), BGR555(17,12, 3), BGR555(31,24, 4) },
+    { // Vespine: honey and flame
+        { BGR555(0,0,0), BGR555(31,24, 5), BGR555(12, 8, 2), BGR555(29,12, 3) },
+        { BGR555(0,0,0), BGR555(31,25, 3), BGR555(10, 6, 1), BGR555(30,10, 2) },
+        { BGR555(0,0,0), BGR555(31,27, 7), BGR555( 9, 5, 1), BGR555(31, 9, 1) },
     },
 };
 

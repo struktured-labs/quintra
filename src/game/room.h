@@ -89,7 +89,7 @@ extern u8 room_combat_sealed;
 // Progression-fixture transaction marker for emulator contract tests.
 // 5 means the current dungeon's Rift Sigil was successfully placed.
 extern u8 room_sigil_status;
-// Visible run equipment tier: 0 base, 1 blue, 2 red, 3 pearl-gold.
+// Visible run equipment tier: 0 base, 1 richer hues, 2 markings, 3 crest.
 // Kept resident so combat can size shields without a cross-bank scan.
 extern u8 room_appearance_tier;
 // Last 8-way aim (dir8 index: 0 N .. 7 NW). Directional input replaces it.
