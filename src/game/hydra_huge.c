@@ -12,6 +12,7 @@
 #include "core/types.h"
 #include "game/boss_phase.h"
 #include "game/entity.h"
+#include "game/hydra_bar.h"
 #include "game/hydra_huge.h"
 #include "game/player.h"
 #include "game/room.h"
@@ -250,6 +251,8 @@ void hydra_huge_tick(entity_t *core, u8 busy) BANKED {
     // middle one rages through Act IV.
     if (boss_act >= 1) wither(0);
     if (boss_act >= 2) wither(2);
+    // #1584: Bloodtide's omen holds every head (no new strike).
+    if (hydra_bar_tick(core)) busy = 1;
     head_tick(0, busy);
     head_tick(1, busy);
     head_tick(2, busy);
@@ -311,9 +314,14 @@ u8 hydra_huge_coil_hit(entity_t *shot, u8 i, u8 j) BANKED {
         if (shot->ai_data[5] == j) return 0;
         shot->ai_data[5] = j;
     }
-    sfx_play(SFX_TICK);
+    // #1657: the armour's answer is a ricochet, never a hit's: a metallic
+    // ting, a spark at the stone and a second flung back the way the shot
+    // came. No flash, no hit-stop, the bar stays still.
+    sfx_play_armour();
     fx_spawn(SPR_FX_IMPACT, 2, (i16)FIX8_TO_INT(shot->x),
              (i16)FIX8_TO_INT(shot->y), 4);
+    fx_spawn(SPR_FX_IMPACT, 5, (i16)FIX8_TO_INT(shot->x) - (i16)(shot->vx * 4),
+             (i16)FIX8_TO_INT(shot->y) - (i16)(shot->vy * 4), 6);
     if (shot->hp <= 1) {
         entity_kill(i);
         return 1;

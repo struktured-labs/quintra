@@ -18,7 +18,11 @@ from pathlib import Path
 
 from test_boss_identity import EN, ENEMY_STATUS as STATUS, PL, TM, addr, enter_boss, put16
 from quintra_vram import vram
-from quintra_harkstone import breathe_next, guard_next
+from quintra_harkstone import _header_int, breathe_next, guard_next
+
+BREATH_HOLD = _header_int("HK_BREATH_HOLD")      # #1657
+PUNISH = _header_int("HK_PUNISH_TICKS")          # #1657: 90 (was 34)
+QUIET = _header_int("HK_QUIET_TICKS")            # #1657: 110 (was 50)
 
 ROOT = Path(__file__).resolve().parent.parent
 GEN = (ROOT / "src/render/harkstone_gen.c").read_text()
@@ -27,7 +31,6 @@ ANCHORS = [(24, 48), (96, 32), (176, 72)]
 WELLS = [(2, 5), (11, 3), (21, 8)]          # body top-left tile
 HK = 6                                       # body tiles a side
 ROOM_W, BGT_FLOOR = 20, 1
-PUNISH = 34
 PLAYER_HP = PL + 2
 
 
@@ -119,12 +122,18 @@ def main():
     assert pb.memory[HK_WELL] == w, (pb.memory[HK_WELL], w)
     assert not stone_at(pb, w), f"stone cells wrong at well {w}: {stone_at(pb, w)[:4]}"
 
-    # 2. Jumps: the original 96-frame cycle; the core sits on its anchor; the
-    # new stone is complete and the old well is floor again 8 frames later.
+    # 2. Jumps: the original 96-frame cycle, held HK_BREATH_HOLD longer after
+    # a landing that opened the core (#1657); the core sits on its anchor;
+    # the new stone is complete and the old well is floor again 8 frames
+    # later.
     wait_jump(pb, boss)
-    gaps, settle = [], 0
+    for _ in range(2):              # the landing's own tick opens the window
+        hold_safe(pb)
+        pb.tick()
+    gaps, want, settle = [], [], 2
     for _ in range(3):
         old = pb.memory[boss + 15]
+        want.append(96 + (BREATH_HOLD if pb.memory[HK_WINDOW] else 0))
         gaps.append(wait_jump(pb, boss) + settle)
         settle = 8
         new = pb.memory[boss + 15]
@@ -135,7 +144,9 @@ def main():
             pb.tick()
         assert not stone_at(pb, new), f"stone incomplete at well {new}"
         assert not floor_at(pb, old), f"well {old} not floor again: {floor_at(pb, old)[:4]}"
-    assert gaps == [96, 96, 96], f"jump cycle drifted: {gaps}"
+    assert gaps == want, f"jump cycle drifted: {gaps}, want {want}"
+    # One landing in HK_BREATH_EVERY (3) opens: of three, exactly one held.
+    assert want.count(96 + BREATH_HOLD) == 1, f"breath landings: {want}"
     pb.screen.image.save(SHOTS / "harkstone-stone.png")
 
     # 3. The stone is a wall: walking north from under well B stops at its foot.
@@ -450,7 +461,7 @@ def hearing():
         pb.tick()
     assert pb.memory[noise] == 0, "noise never decayed"
     pb.stop(save=False)
-    print("[harkstone] PASS cracks mark the landing, quiet landing opens 50, clanks fill "
+    print(f"[harkstone] PASS cracks mark the landing, quiet landing opens {QUIET}, clanks fill "
           "the meter, a full meter turns the jump to the hero and fires the Echo, quiet decays it")
 
 
@@ -590,7 +601,14 @@ def acts():
             pb.memory[addr("_hk_noise")] = 0
     assert fans >= 3, f"no echo fan in two landings ({fans} shots)"
     # 4. A quarter: Act IV goes dark and calls a Shard Ring on each landing;
-    # the echoes go back to floor.
+    # the echoes go back to floor. Let a Prism Cataclysm omen (#1578) end
+    # first: its amber floor is not the room's own colour.
+    doom = addr("_reach_queue") + 614
+    for _ in range(300):
+        if not pb.memory[doom]:
+            break
+        hold_safe(pb)
+        pb.tick()
     bright = palette_word(pb, 0, 3)
     pb.memory[boss + 14] = top // 4 - 2
     for _ in range(4):

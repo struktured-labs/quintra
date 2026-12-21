@@ -22,6 +22,7 @@
 #include "game/boss_phase.h"
 #include "game/entity.h"
 #include "render/reaper_anim.h"
+#include "game/duskharrow.h"
 
 void reaper_pose_load(u8 pose) BANKED;
 void reaper_narrow_load(u8 pose) BANKED;
@@ -43,13 +44,15 @@ void reaper_anim_tick(const entity_t *e) {
     } else if (!charging && wait > REAPER_WARP_TICKS - REAPER_ARRIVE_TICKS) {
         pose = wait > REAPER_WARP_TICKS - (REAPER_ARRIVE_TICKS >> 1)
             ? REAPER_POSE_WISP : REAPER_POSE_FOLD;
-    } else if (boss_phase && clock >= 128 && clock < 224) {
+    } else if (boss_act && clock >= 128 && clock < 224) {
         pose = REAPER_POSE_LINK;
-    } else if (boss_phase && clock >= 96 && clock < 128) {
+    } else if (boss_act && clock >= 96 && clock < 128) {
         pose = REAPER_POSE_RAISE;
     } else if (charging || e->ai_data[1] <= REAPER_CAST_TICKS) {
         pose = REAPER_POSE_CAST;
     }
+    // #1582: the Harvest picks its own (fold, wisp, raise, cast).
+    if (dusk_pose != 0xFF) pose = dusk_pose;
     // Nearly every tick keeps its picture; only a change pays a banked call.
     if (pose == reaper_loaded) return;
     if (pose >= REAPER_POSE_FOLD) reaper_narrow_load(pose);

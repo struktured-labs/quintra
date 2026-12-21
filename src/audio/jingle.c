@@ -17,6 +17,7 @@
 
 #include "audio/jingle.h"
 #include "audio/music.h"
+#include "audio/music_song.h"
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/loop.h"
@@ -137,8 +138,9 @@ static void emit(u8 i) {
 static void start(void) {
     // Silence whatever the frozen sequencer left sounding. The bass plays
     // on the wave the current track loaded, so each dungeon's ditty takes
-    // its instrument, and nothing needs restoring afterwards.
-    NR22_REG = 0x00; NR24_REG = 0x80;
+    // its instrument, and nothing needs restoring afterwards. Volume 0 with
+    // the DAC on (#1618): a retrigger cannot revive a DAC that 0x00 turned off.
+    NR22_REG = SONG_SILENT_ENV; NR24_REG = 0x80;
     // Keep the music's generated CH1/CH4 voices off the ditty.
     sfx_claim_channels(JINGLE_FRAMES, JINGLE_FRAMES);
     // audio_tick catches up after a long frame (a room load) by calling
@@ -155,7 +157,7 @@ void jingle_play(void) BANKED {
 void jingle_queue(void) BANKED {
     // Also restarts a ditty cut short by a vignette skip: the room load
     // turns the LCD off, which stops VBlank and would stall it mid-tune.
-    NR22_REG = 0x00; NR24_REG = 0x80;
+    NR22_REG = SONG_SILENT_ENV; NR24_REG = 0x80;
     NR32_REG = 0x00;
     jingle_state = JINGLE_WAITING;
     jingle_t = 0;

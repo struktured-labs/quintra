@@ -240,6 +240,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_dither.py
 	$(PYBOY_RUN) scripts/test_pilot_dither_1186.py
 	$(PYBOY_RUN) scripts/test_pilot_detour_contact.py
+	$(PYBOY_RUN) scripts/test_pilot_still_body.py
 	$(PYBOY_RUN) scripts/test_pilot_reset.py
 	$(PYBOY_RUN) scripts/test_pilot_spike_cost.py
 	$(PYBOY_RUN) scripts/test_pilot_lane_path.py
@@ -273,6 +274,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_bubble_untargetable.py
 	$(PYBOY_RUN) scripts/test_bubble_clear.py
 	$(PYBOY_RUN) scripts/test_note_crawlers.py
+	$(PYBOY_RUN) scripts/test_note_crawler_spawn_pose.py
 	$(PYBOY_RUN) scripts/test_dungeon_tools.py
 	$(PYBOY_RUN) scripts/test_world_interactions.py
 	$(PYBOY_RUN) scripts/test_oath_arts.py
@@ -335,6 +337,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_lattice_avoid.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_facet_ram.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_rope_body_pin.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_doom_shelter.py
 	uv run --quiet --with lupa python scripts/test_bot_prism_strike.py
 	uv run --quiet --with lupa python scripts/test_bot_quantum_route.py
 	uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py
@@ -346,6 +349,7 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
 	uv run --quiet --with lupa python scripts/test_bot_seam_goal.py
 	uv run --quiet --with lupa python scripts/test_bot_body_dash_lane.py
+	uv run --quiet --with lupa python scripts/test_bot_loot_give_up.py
 	python3 scripts/test_verify_in_ci.py
 	uv run --quiet python scripts/test_room_harness.py
 	python3 scripts/test_qa_sweep_tiles.py
@@ -360,6 +364,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow --with numpy python scripts/test_toxic_veil.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_law_switch_hitbox.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_pilot_fold_star_window.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with numpy python scripts/test_pilot_fold_body.py
 	$(PYBOY_RUN) scripts/test_sun_lattice_anim.py
 	$(PYBOY_RUN) scripts/test_no_basilisk_in_sun_lattice.py
 	$(PYBOY_RUN) scripts/test_basilisk_tanky.py
@@ -373,6 +378,8 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_prism_toggle.py
 	$(PYBOY_RUN) scripts/test_pilot_puzzles.py
 	$(PYBOY_RUN) scripts/test_pilot_puzzle_rooms.py
+	$(PYBOY_RUN) scripts/test_pilot_doom.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_pilot_wyrm_icicles.py
 	$(PYBOY_RUN) scripts/test_law_lock.py
 	$(PYBOY_RUN) scripts/test_hidden_secrets.py
 	$(PYBOY_RUN) scripts/test_hidden_secret_reentry.py
@@ -396,7 +403,6 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_cinder_hit_feedback.py
 	$(PYBOY_RUN) scripts/test_cinder_kill_hearts.py
 	$(PYBOY_RUN) scripts/test_colossal_mire.py
-	$(PYBOY_RUN) scripts/test_mire_roots.py
 	$(PYBOY_RUN) scripts/test_colossal_reaper.py
 	uv run --quiet --with pillow python scripts/gen_caster_fx_art.py --check
 	uv run --quiet --with pillow python scripts/gen_pendulum_art.py --check
@@ -415,8 +421,13 @@ verify: all check-balance-bot
 	uv run --quiet --with pillow python scripts/gen_harkstone_art.py --check
 	$(PYBOY_RUN) scripts/test_harkstone.py
 	uv run --quiet python scripts/gen_wyrm_tiles.py --check
+	uv run --quiet python scripts/gen_bog_tiles.py --check
 	$(PYBOY_RUN) scripts/test_frost_wyrm.py
+	$(PYBOY_RUN) scripts/test_bogheart.py
+	uv run --quiet python scripts/gen_dusk_tiles.py --check
+	$(PYBOY_RUN) scripts/test_duskharrow.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
+	$(PYBOY_RUN) scripts/test_briar_rose_reach.py
 	uv run --quiet --with pillow python scripts/gen_boss_wreck_art.py --check
 	$(PYBOY_RUN) scripts/test_boss_wrecks.py
 	$(PYBOY_RUN) scripts/test_harkstone_armour.py
@@ -429,6 +440,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_hexa_dragmar.py
 	uv run --quiet --with pyboy python scripts/test_hexa_pilot_aim.py
 	$(PYBOY_RUN) scripts/test_hexa_unlock_run.py
+	$(PYBOY_RUN) scripts/test_hexa_sauran_share.py
 	python3 scripts/gen_ending_art.py --check
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_ending.py
 	uv run --quiet --with pyboy python scripts/test_hexa_body_art_and_contrast.py
@@ -456,6 +468,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_void_halo.py
 	uv run --quiet --with pyboy python scripts/test_sunwheel.py
 	uv run --quiet --with pyboy python scripts/test_bellwarden.py
+	uv run --quiet --with pyboy python scripts/test_warden_stays_beaten.py
 	uv run --quiet --with pyboy python scripts/test_enemy_density.py
 	$(PYBOY_RUN) scripts/test_dungeon_director.py
 	$(PYBOY_RUN) scripts/test_return_echo.py

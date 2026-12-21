@@ -219,7 +219,8 @@ def pivot_boxes(pb):
 
 def without_pivots(tiles, boxes):
     """The layout under the pivot floors. A pivot is a trap laid over the
-    terrain after procgen; it always keeps a two-tile walkway round it, and
+    terrain after procgen; it always keeps a walkway round it (two tiles on
+    one axis, one or two on the other since #1421), and
     test_trap_pivot floods the whole room before and after a turn. This
     flood sees only the 20x17 compact window, which can cut that walkway
     off at the window's edge, so it checks the terrain beneath instead."""
@@ -598,23 +599,29 @@ def main():
     for index, seed in enumerate((0xA01D0000, 0xA01D0001,
                                   0xA01D0002, 0xA01D0003)):
         sample_cell = archetype_sample_cell(8, seed)
+        void_pivots = []
         void = generated_room(
             8, seed,
             screenshot=ROOT / "tmp" / "void-sanctum.png" if index == 0 else None,
+            probe=lambda pb, _t: void_pivots.extend(pivot_boxes(pb)),
         )
+        # What the player sees, pivot posts included, has no false slits.
         assert_no_false_one_tile_gaps(
             f"Void Sanctum seed={seed:#x}", void)
-        signature = tuple(tile(void, x, y) for x, y in void_sites)
+        # The archetype is the terrain: since #1421 a pivot can sit on the
+        # open cross lanes, and its corner posts are pillar tiles.
+        terrain = without_pivots(void, void_pivots)
+        signature = tuple(tile(terrain, x, y) for x, y in void_sites)
         assert all(t in (BGT_PILLAR, BGT_CRYSTAL) for t in signature), (
             f"Void event horizon missing seed={seed:#x}"
         )
         assert signature.count(BGT_PILLAR) == 4
         assert signature.count(BGT_CRYSTAL) == 4
-        assert all(tile(void, x, y) not in (BGT_PILLAR, BGT_CRYSTAL)
+        assert all(tile(terrain, x, y) not in (BGT_PILLAR, BGT_CRYSTAL)
                    for x in (9, 10) for y in range(3, 15))
-        assert all(tile(void, x, y) not in (BGT_PILLAR, BGT_CRYSTAL)
+        assert all(tile(terrain, x, y) not in (BGT_PILLAR, BGT_CRYSTAL)
                    for x in range(3, 17) for y in (8, 9))
-        void_exits = reachable_exits(void, (18, 9))
+        void_exits = reachable_exits(terrain, (18, 9))
         assert_graph_exits(f"Void Sanctum seed={seed:#x}",
                            void_exits, 8, sample_cell, seed, wide=True)
         assert_escape_rails(f"Void Sanctum seed={seed:#x}", void)

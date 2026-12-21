@@ -3,6 +3,7 @@
 // this frame: SDCC spills every local of the function that contains both.
 #include "game/briar_crown.h"
 #include "game/frost_wyrm.h"
+#include "game/bogheart.h"
 #include "game/harkstone.h"
 #include "audio/sfx.h"
 #include "game/hexa_boss.h"
@@ -37,6 +38,8 @@
 #include "game/claw_knock.h"
 #include "game/claw_forms.h"
 #include "game/boss_arena.h"
+#include "game/duskharrow.h"
+#include "game/boss_bar.h"
 extern u8 large_boss_index;
 
 u8 combat_defeat_enemy(u8 j, u8 i, u8 weak) BANKED;
@@ -95,7 +98,7 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
     if (briar_reject(i, j)) return 1;
     // #1505: the Frost Wyrm's shut head (and its eyes' pin in the whiteout)
     // turns splash away too; a blast skips the body scan's wyrm_shot.
-    if (wyrm_shut(j)) return 1;
+    if (wyrm_shut(j) || bog_shut(j)) return 1;
     // #1522: so does Harkstone's shut stone. A splash blast never reaches
     // the large-boss branch that asks the armour (#1445), so the gate is
     // here, where every path to the body passes. 0, not 1: the stone takes
@@ -255,7 +258,9 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         return 1;
     }
     if (guarded) {
-        // Spent like a hit (pierce, blade lockout) but no damage.
+        // Spent like a hit (pierce, blade lockout) but no damage. Not the
+        // armour's ricochet (#1657 review): the guard refuses a volley's
+        // later shots into an OPEN core, which must never sound shut.
         sfx_play(SFX_TICK);
         goto spent;
     }
@@ -277,10 +282,25 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
         && run_state.bosses_beaten >= BOSSES_TO_WIN && !rush_active)
         dmg = descent_dealt(dmg);
 
+    // #1582: Duskharrow's Harvest recovery takes every shot double.
+    dmg = dusk_dealt(j, dmg);
     magic_hit_status(j, i, ej->hp > dmg);
     if (ej->hp > dmg) {
         ej->hp = (u8)(ej->hp - dmg);
         ej->ai_data[7] = weak ? 7 : 4;
+        // #1657: a hit that lands on a Colossus is an impact, never a tick:
+        // the heavier sound (below) and the bar jolts. Its armour's catch
+        // is the opposite (sfx_play_armour). Harkstone alone also flashes
+        // longer and holds a second beat: a 7-tick flash on the other giants
+        // would mask their volley tell (enemy_ai.c arms it at flash 0), and
+        // their fights were tuned on one beat of hit-stop.
+        if (ej->ai_data[0] == ENEMY_STONE_SENTINEL && (ej->ai_data[3] & 1)) {
+            boss_bar_jolt_start();
+            if (ej->ai_data[2] == HARK_SKIN) {
+                ej->ai_data[7] = 7;
+                if (g_hitstop < 2) g_hitstop = 2;
+            }
+        }
         if (!(shot->ai_data[3] & PROJ_FLAG_WILL_WAVE)) {
             i8 kvx = shot->vx, kvy = shot->vy;
             if (!kvx && !kvy) {   /* #447: see claw_knock.c */
@@ -299,11 +319,20 @@ u8 combat_apply_player_shot_hit(entity_t *shot, u8 i, entity_t *ej,
             i16 hy = FIX8_TO_INT(ej->y) + 4;
             fx_spawn(SPR_FX_IMPACT, 3, hx, hy, 10);
             sfx_play(SFX_WEAK);
+        } else if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
+                   && (ej->ai_data[3] & 1)) {
+            // #1657: Harkstone's hit is the impact; the other giants keep
+            // SFX_HIT (their cues were tuned and tested on it, #1119). The
+            // voice first: its CH4 growl would overwrite the crunch.
+            if (ej->ai_data[2] == HARK_SKIN) {
+                boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
+                sfx_play_boss_hit();
+            } else {
+                sfx_play(SFX_HIT);
+                boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
+            }
         } else {
             sfx_play(SFX_HIT);
-            if (ej->ai_data[0] == ENEMY_STONE_SENTINEL
-                && (ej->ai_data[3] & 1))
-                boss_voice(ej->ai_data[2], BOSS_VOICE_PAIN);
         }
     } else {
         shot_spent_for_split = combat_defeat_enemy(j, i, weak);

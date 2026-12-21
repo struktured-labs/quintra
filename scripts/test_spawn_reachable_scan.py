@@ -36,6 +36,7 @@ STATE = ROOT / "tmp/stage-states/quintra-stage-05-court-sauran.pyboy"
 # their knockback), so the walk gets room to spare; the scan limits below
 # are what this test measures.
 FRAMES = 2000
+WARDEN_BOON_BIT = 1 << 3   # run_state.h RUN_WARDEN_BOON_BIT, in run_state.dungeon_puzzles (+27)
 MAX_LINES = 600            # ~4 frames; main took ~1,970-2,080 lines a call, this ~320-410
 
 
@@ -72,6 +73,11 @@ def main() -> int:
     pb.hook_register(spawn >> 16, spawn & 0xFFFF, on_spawn, None)
     try:
         env.load_state(STATE)
+        # The court checkpoint starts with room 91's Warden already beaten
+        # (dungeon_puzzles bit 3). Since #1516 a beaten Warden's cell stays
+        # empty, so clear the bit: this test times the placement scans of a
+        # live Warden and its escorts, not the beaten-Warden rule.
+        mem[sym("_run_state") + 27] &= ~WARDEN_BOON_BIT & 0xFF
         scr = env.addrs["_loop_current_screen"]
         for frame in range(FRAMES):
             if mem[scr] == 5:

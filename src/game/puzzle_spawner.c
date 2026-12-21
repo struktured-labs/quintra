@@ -16,9 +16,9 @@
 // room_puzzle_locked clear, so it gets no crystals at all. Spawned bodies
 // drop at most a coin, so the source cannot be farmed.
 //
-// Placement is a pure function of the run seed, the dungeon cell and the
-// stage (no rng draw), so a room keeps its crystals across visits and the
-// procgen RNG order is untouched. The rates live in stat_curve.h, beside the
+// Placement draws no rng: it follows the run seed, the dungeon cell and the
+// stage, and the room as it is prepared (the hero's entry tile, pickups and
+// the bodies' spawn tiles, #1633), so the procgen RNG order is untouched. The rates live in stat_curve.h, beside the
 // #1268 enemy curve they ramp with.
 
 #include <gb/gb.h>
@@ -145,8 +145,41 @@ static u8 near(u8 a, u8 b, u8 r) {
 
 // A crystal needs a 5x5 apron of plain floor (so it never sits on or beside
 // a plate, socket, cairn, lattice or prism cell or a pillar),
-// 6 tiles from the hero and 4 from any pickup (the room's guard packs sit on
-// the court lanes; a body never lands on another, so they need no margin).
+// 6 tiles from the hero and 4 from any pickup, and off the tiles each body's
+// own step test reads (#1633). A crystal is not walkable, and a body standing
+// on one can be pinned: a 1 px step keeps most of the tiles it stood on. A
+// door entry's procgen_repair_enemy_spawns moves such a body afterwards, but
+// a foyer warp (room_apply_foyer_warp, the Vault Hand carry) runs no repair,
+// and a note crawler (#1629) froze that way. The tiles are those of
+// enemy_spawn_position_clear's rule:
+//  - a ground body (ground_navigation_enemy, enemy_ai.c): the hero's feet
+//    probes, x+2..x+13 by y+8..y+15 (room_player_position_clear);
+//  - any other walker: its corners, x+1..x+ext by y+1..y+ext, ext 14 on a
+//    wide axis (6 otherwise) and 14 for the Flutterbat.
+// Only those tiles: beside them a body can still step away, and the guard
+// packs stand that close on the court lanes, so a wider berth would cost a
+// Trial its sources. A Basilisk's 32x32 drift rule (basilisk_body_clear) is
+// wider than its feet box and not covered here.
+static u8 body_on(u8 x, u8 y, const entity_t *e) {
+    u8 px = (u8)FIX8_TO_INT(e->x), py = (u8)FIX8_TO_INT(e->y);
+    u8 id = e->ai_data[0], x0, x1, y0, y1;
+    if (id == ENEMY_BLUE_CRAWLER || id == ENEMY_HORNET
+        || id == ENEMY_SKELETON || id == ENEMY_GLOAM_LEECH
+        || id == ENEMY_RIFT_CANTOR || id >= ENEMY_FACET_RAM) {
+        x0 = (u8)(px + 2); x1 = (u8)(px + 13);
+        y0 = (u8)(py + 8); y1 = (u8)(py + 15);
+    } else {
+        u8 ext_x = ((e->hitbox >> 4) >= 10) ? 14 : 6;
+        u8 ext_y = ((e->hitbox & 0x0F) >= 10) ? 14 : 6;
+        if (id == ENEMY_FLUTTERBAT) ext_x = ext_y = 14;
+        x0 = (u8)(px + 1); x1 = (u8)(px + ext_x);
+        y0 = (u8)(py + 1); y1 = (u8)(py + ext_y);
+    }
+    x0 >>= 3; y0 >>= 3;
+    return (u8)(x - x0) <= (u8)((u8)(x1 >> 3) - x0)
+        && (u8)(y - y0) <= (u8)((u8)(y1 >> 3) - y0);
+}
+
 static u8 site_ok(u8 x, u8 y) {
     u8 dx, dy, i;
     u8 hx = (u8)((player.x + 8) >> 3), hy = (u8)((player.y + 12) >> 3);
@@ -158,8 +191,12 @@ static u8 site_ok(u8 x, u8 y) {
     for (i = 0; i < MAX_ENTITIES; ++i) {
         entity_t *e = &entities[i];
         u8 ex, ey;
-        if (!(e->flags & EF_ACTIVE)
-            || e->type != ENT_PICKUP) continue;
+        if (!(e->flags & EF_ACTIVE)) continue;
+        if (e->type == ENT_ENEMY) {
+            if (body_on(x, y, e)) return 0;
+            continue;
+        }
+        if (e->type != ENT_PICKUP) continue;
         ex = (u8)((FIX8_TO_INT(e->x) + 8) >> 3);
         ey = (u8)((FIX8_TO_INT(e->y) + 8) >> 3);
         if (near(x, ex, 4) && near(y, ey, 4)) return 0;

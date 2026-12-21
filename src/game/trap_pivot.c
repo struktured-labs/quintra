@@ -11,9 +11,15 @@
 // (trap_prepare_room) and steps it (trap_wall_tick). The tile helpers below
 // are copies of trap_hazards.c's, as in trap_pendulum.c.
 //
-// Fair by construction: the section sits in an 8x8 box of plain floor, so a
-// two-tile walkway always runs round it, clear of doors, the hero's entry
-// and the other traps. The turn only changes which way through it is open.
+// Fair by construction: the section sits in a box of plain floor, a walkway
+// round it clear of doors, the hero's entry and the other traps. The walkway
+// is two tiles wide on at least one axis and one tile on the other (#1421):
+// 6x8 or 8x6, or the full 8x8. The hero's feet are 12 px wide (x+2..x+13),
+// so a one-tile side is never a path; the two-tile sides and the open
+// channel are, and test_trap_pivot proves the doors stay connected for a
+// 2x2-tile body in both turns, and that a hero the turn shuts out always
+// has a clear spot to go.
+// The turn only changes which way through it is open.
 // A hero inside turns with it (an open cell always maps to an open cell);
 // a body on it holds the turn, as one under a press does.
 
@@ -83,16 +89,19 @@ static u8 door_near(i8 x0, i8 y0, i8 x1, i8 y1) {
 }
 
 static u8 body_near(u8 x0, u8 y0, u8 x1, u8 y1) {
+    // A walking pointer: entities[i].field multiplies i by the 28-byte stride
+    // for every field, ~0.1 frame a call, and #1421's boxes call this for
+    // many more sites.
     u8 i;
     i16 l = (i16)x0 << 3, t = (i16)y0 << 3;
     i16 r = ((i16)x1 << 3) + 8, b = ((i16)y1 << 3) + 8;
-    for (i = 0; i < MAX_ENTITIES; ++i) {
+    const entity_t *e = entities;
+    for (i = 0; i < MAX_ENTITIES; ++i, ++e) {
         i16 ex, ey;
-        if (!(entities[i].flags & EF_ACTIVE)) continue;
-        if (entities[i].type == ENT_PROJECTILE || entities[i].type == ENT_FX)
-            continue;
-        ex = FIX8_TO_INT(entities[i].x);
-        ey = FIX8_TO_INT(entities[i].y);
+        if (!(e->flags & EF_ACTIVE)) continue;
+        if (e->type == ENT_PROJECTILE || e->type == ENT_FX) continue;
+        ex = FIX8_TO_INT(e->x);
+        ey = FIX8_TO_INT(e->y);
         if (ex + 16 > l && ex < r && ey + 16 > t && ey < b) return 1;
     }
     return 0;
@@ -116,19 +125,37 @@ typedef struct {
     u8 x[DOOR_LIST_MAX], y[DOOR_LIST_MAX];
 } door_list_t;
 
+// One run of a row's cells, n of them from column x0. The common case, a
+// cell that is neither a door nor a pillar, is a single masked compare.
+static void door_list_run(door_list_t *d, const u8 *p, u8 n, u8 x0, u8 y) {
+    u8 k, t, x;
+    for (k = 0; k < n; ++k, ++p) {
+        t = (u8)(*p & 0x7F);
+        if (t != BGT_DOOR && t != BGT_PILLAR) continue;
+        x = (u8)(x0 + k);
+        if (t == BGT_PILLAR && x != 0 && y != 0 && x != (u8)(world_w - 1)
+            && y != (u8)(world_h - 1)) continue;
+        if (d->n >= DOOR_LIST_MAX) { d->n = 0xFF; return; }
+        d->x[d->n] = x;
+        d->y[d->n] = y;
+        d->n++;
+    }
+}
+
 static void door_list_gather(door_list_t *d) {
-    u8 x, y, t;
+    // Each row as one or two plain runs (the tile map's 20 columns, then
+    // the extension), so the per-cell work is a read and a compare:
+    // through raw_at the gather was ~3.8 frames, half a placement's cost
+    // once #1421's boxes sent more sites to the door test.
+    u8 y, w = world_w, h = world_h, n;
     d->n = 0;
-    for (y = 0; y < world_h; ++y)
-        for (x = 0; x < world_w; ++x) {
-            t = raw_at(x, y);
-            if (t != BGT_DOOR && !(t == BGT_PILLAR && (x == 0 || y == 0
-                || x == (u8)(world_w - 1) || y == (u8)(world_h - 1)))) continue;
-            if (d->n >= DOOR_LIST_MAX) { d->n = 0xFF; return; }
-            d->x[d->n] = x;
-            d->y[d->n] = y;
-            d->n++;
-        }
+    for (y = 0; y < h && d->n != 0xFF; ++y) {
+        if (y >= ROOM_H) { door_list_run(d, room_world_bottom[y - ROOM_H], w, 0, y); continue; }
+        n = w < ROOM_W ? w : ROOM_W;
+        door_list_run(d, room_tilemap[y], n, 0, y);
+        if (w > ROOM_W && d->n != 0xFF)
+            door_list_run(d, room_world_extension[y], (u8)(w - ROOM_W), ROOM_W, y);
+    }
 }
 
 // door_near over the listed cells (the same rectangle, the same tiles).
@@ -185,15 +212,34 @@ static void pivot_paint(u8 i, u8 ch, u8 warn, u8 live) {
     }
 }
 
-// The 4x4 section and a two-tile walkway round it: plain floor, away from
-// doors, the hero's arrival, bodies and the other traps. trap_pivot_place's
-// sweep has already proved the 8x8 floor box (no law cells) of every site it
-// asks about, so only the bounds and the rest are tested here.
-static u8 pivot_site_ok(u8 x, u8 y, door_list_t *doors) {
-    u8 i;
-    if (x < 3 || y < 3) return 0;
-    if ((u8)(x + 6) >= (u8)(world_w - 1) || (u8)(y + 6) >= (u8)(world_h - 1))
+// A wall, pillar or crystal: the hard scenery a one-tile slit runs between
+// (test_stage_archetypes' false one-tile gaps).
+static u8 hard_at(u8 x, u8 y) {
+    u8 t = raw_at(x, y);
+    return t == BGT_WALL || t == BGT_PILLAR || t == BGT_CRYSTAL;
+}
+
+// The 4x4 section and its walkway (wx tiles left and right, wy above and
+// below; one of them 2, the other 1 or 2): plain floor, away from doors, the
+// hero's arrival, bodies and the other traps. trap_pivot_place's sweep has
+// already proved the floor box x-wx..x+3+wx, y-wy..y+3+wy (no law cells) of
+// every site it asks about, so only the bounds and the rest are tested here.
+static u8 pivot_site_ok(u8 x, u8 y, u8 wx, u8 wy, door_list_t *doors) {
+    u8 i, x0, y0, x1, y1;
+    if (x <= wx || y <= wy) return 0;
+    x0 = (u8)(x - wx);
+    y0 = (u8)(y - wy);
+    x1 = (u8)(x + 3 + wx);
+    y1 = (u8)(y + 3 + wy);
+    if ((u8)(x1 + 1) >= (u8)(world_w - 1) || (u8)(y1 + 1) >= (u8)(world_h - 1))
         return 0;
+    // A one-tile side's cell beside a corner post is a slit if hard scenery
+    // stands just beyond it: a gap the 12 px feet can't use that reads as a
+    // route. 6 of 130 census rooms lose their sites to this.
+    if (wx == 1 && (hard_at((u8)(x - 2), y) || hard_at((u8)(x - 2), (u8)(y + 3))
+        || hard_at((u8)(x + 5), y) || hard_at((u8)(x + 5), (u8)(y + 3)))) return 0;
+    if (wy == 1 && (hard_at(x, (u8)(y - 2)) || hard_at((u8)(x + 3), (u8)(y - 2))
+        || hard_at(x, (u8)(y + 5)) || hard_at((u8)(x + 3), (u8)(y + 5)))) return 0;
     if (near_hero((u8)(x + 2), (u8)(y + 2), 10)) return 0;
     for (i = 0; i < trap_wall_count; ++i) {
         u8 ddx = trap_wall_x[i] > x ? (u8)(trap_wall_x[i] - x)
@@ -202,58 +248,98 @@ static u8 pivot_site_ok(u8 x, u8 y, door_list_t *doors) {
             : (u8)(y - trap_wall_y[i]);
         if ((u8)(ddx + ddy) < 9) return 0;
         // Nor a press plate or a spike apron (up to 2 tiles from its
-        // origin) inside the walkway box x-2..x+5.
-        if ((u8)(trap_wall_x[i] + 4) >= x && trap_wall_x[i] <= (u8)(x + 7)
-            && (u8)(trap_wall_y[i] + 4) >= y && trap_wall_y[i] <= (u8)(y + 7))
+        // origin) inside the walkway box.
+        if ((u8)(trap_wall_x[i] + 2) >= x0 && trap_wall_x[i] <= (u8)(x1 + 2)
+            && (u8)(trap_wall_y[i] + 2) >= y0 && trap_wall_y[i] <= (u8)(y1 + 2))
             return 0;
     }
-    // The entity walk (32 slots) and the door scan last: few sites get here.
-    if (body_near((u8)(x - 2), (u8)(y - 2), (u8)(x + 5), (u8)(y + 5))) return 0;
-    return !door_listed_near(doors, (i8)(x - 5), (i8)(y - 5), (i8)(x + 8), (i8)(y + 8));
+    // No door within three tiles of the box (a short list, gathered the
+    // first time a site gets this far), then no body on it.
+    if (door_listed_near(doors, (i8)(x0 - 3), (i8)(y0 - 3), (i8)(x1 + 3), (i8)(y1 + 3)))
+        return 0;
+    return !body_near(x0, y0, x1, y1);
 }
 
 void trap_pivot_place(u8 seed) BANKED {
-    // #1416: one pass over the room finds every site whose 8x8 box
-    // (x-2..x+5, y-2..y+5) is plain floor with no law cell. run counts the
-    // clear cells ending at column i of this row; col[i] the rows in a row,
-    // up to 8, whose run at i reached 8. col[i] == 8 means the box ending at
-    // (i, j) is clear: its site is (i - 5, j - 5). About 961 tile reads, one
-    // each, where 128 strided tries (a quarter of the sites) read up to 64
-    // apiece and missed most rooms' few sites. Of the sites that pass the
-    // rest of the rule, the one with the lowest seeded key is used, so the
-    // section still moves with the seed.
-    u8 col[ROOM_WIDE_W_TILES];
+    // #1416: one pass over the room finds every site whose floor box is plain
+    // floor with no law cell. run counts the clear cells ending at column i
+    // of this row. #1421: two boxes, so the walkway is two tiles on one axis
+    // and one on the other:
+    //   tall, 6x8 (x-1..x+4, y-2..y+5): col6[i] counts the rows in a row, up
+    //     to 8, whose run at i reached 6; at 8 the site is (i - 4, j - 5);
+    //   wide, 8x6 (x-2..x+5, y-1..y+4): col8[i] counts the rows whose run
+    //     reached 8, up to 6; at 6 the site is (i - 5, j - 4).
+    // About 961 tile reads, one each. Of the sites that pass the rest of the
+    // rule, the one with the lowest seeded key is used, so the section still
+    // moves with the seed.
+
     u8 slot = trap_wall_count, x, y, j, i, run, t, key, best = 0;
+    u8 ki, kj;   // i * 37 and j * 101 in u8, kept by adding (#1421)
+    u8 w = world_w, law_lo, law_hi;
+    u8 col6[ROOM_WIDE_W_TILES], col8[ROOM_WIDE_W_TILES], *c6, *c8;
     u8 bx = 0, by = 0, found = 0, large = procgen_current_room_is_large;
-    const u8 *row, *ext;
+    const u8 *row, *ext, *p;
     door_list_t doors;
     if (slot >= TRAP_WALL_MAX || world_w < 12 || world_h < 12
         || world_w > ROOM_WIDE_W_TILES) return;
     doors.n = 0xFE;
-    for (i = 0; i < world_w; ++i) col[i] = 0;
-    for (j = 0; j < world_h; ++j) {
+    for (i = 0; i < w; ++i) col6[i] = col8[i] = 0;
+    // A site's key is (u8)(x * 37) ^ (u8)(y * 101) ^ seed. #1421's boxes ask
+    // it of several hundred cells a room, and a multiply is SDCC's 16-bit
+    // helper call, so both products are kept by adding instead.
+    kj = 0;
+    for (j = 0; j < world_h; ++j, kj += 101) {
         if (j < ROOM_H) { row = room_tilemap[j]; ext = room_world_extension[j]; }
         else { row = room_world_bottom[j - ROOM_H]; ext = row + ROOM_W; }
+        // This row's law cells (trap_hazards.c's law_cell), as a column
+        // range: x >= 19 in rows 3-7, x 24-28 from row 22, of a large room.
+        law_lo = 0xFF;
+        law_hi = 0xFF;
+        if (large) {
+            if (j >= 3 && j <= 7) law_lo = 19;
+            else if (j >= 22) { law_lo = 24; law_hi = 28; }
+        }
         run = 0;
-        for (i = 0; i < world_w; ++i) {
-            t = (u8)((i < ROOM_W ? row[i] : ext[i - ROOM_W]) & 0x7F);
-            // Plain floor, and not a law cell (trap_hazards.c's law_cell).
+        ki = 0;
+        // Walking pointers, not row[i] / col6[i]: the sweep reads every cell,
+        // and SDCC indexes through the stack each time.
+        p = row;
+        c6 = col6;
+        c8 = col8;
+        for (i = 0; i < w; ++i, ki += 37, ++p, ++c6, ++c8) {
+            if (i == ROOM_W) p = ext;
+            t = (u8)(*p & 0x7F);
+            // Plain floor, and not a law cell.
             if ((t == BGT_FLOOR || t == BGT_FLOOR2 || t == BGT_FLOOR3)
-                && !(large && ((j >= 3 && j <= 7 && i >= 19)
-                    || (i >= 24 && i <= 28 && j >= 22)))) {
+                && !(i >= law_lo && i <= law_hi)) {
                 if (run < 8) ++run;
             } else run = 0;
-            if (run < 8) { col[i] = 0; continue; }
-            if (col[i] < 8) ++col[i];
-            if (col[i] < 8) continue;
-            x = (u8)(i - 5);
-            y = (u8)(j - 5);
-            key = (u8)((u8)(x * 37u) ^ (u8)(y * 101u) ^ seed);
-            if ((found && key >= best) || !pivot_site_ok(x, y, &doors)) continue;
-            found = 1;
-            best = key;
-            bx = x;
-            by = y;
+            if (run < 6) { *c6 = 0; *c8 = 0; continue; }
+            if (*c6 < 8) ++*c6;
+            if (run < 8) *c8 = 0;
+            else if (*c8 < 6) ++*c8;
+            if (*c6 == 8) {               // tall box: one tile left and right
+                x = (u8)(i - 4);
+                y = (u8)(j - 5);
+                key = (u8)((u8)(ki - 148) ^ (u8)(kj - 505) ^ seed);  // x*37, y*101
+                if ((!found || key < best) && pivot_site_ok(x, y, 1, 2, &doors)) {
+                    found = 1;
+                    best = key;
+                    bx = x;
+                    by = y;
+                }
+            }
+            if (*c8 == 6) {               // wide box: one tile above and below
+                x = (u8)(i - 5);
+                y = (u8)(j - 4);
+                key = (u8)((u8)(ki - 185) ^ (u8)(kj - 404) ^ seed);
+                if ((!found || key < best) && pivot_site_ok(x, y, 2, 1, &doors)) {
+                    found = 1;
+                    best = key;
+                    bx = x;
+                    by = y;
+                }
+            }
         }
     }
     if (!found) return;

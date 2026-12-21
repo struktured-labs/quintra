@@ -160,9 +160,15 @@ def main():
     link = addr("_boss_link_active")
     pb, boss = enter_boss(5, keep_open=True)
     half_health(pb, boss)
-    pb.memory[boss + 2] = 2
+    # #1582: Duskharrow is a four-act fight (FOUR_ACTS): half health is
+    # Act III, x_frac 3. A 2 here starts the act change, which resets the
+    # phase clock before the link window.
+    pb.memory[boss + 2] = 3
     pb.memory[boss + 6] = 127
     pb.memory[boss + 5] = 0
+    # Duskharrow's volley pause is 150 ticks longer (DK_VOLLEY_SLACK): due
+    # the next volley inside this window.
+    pb.memory[boss + 18] = 12
     angles = set()
     linked = False
     for _ in range(90):

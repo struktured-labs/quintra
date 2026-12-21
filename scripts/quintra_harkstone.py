@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(os.environ.get("QUINTRA_TEST_ROM", ROOT / "rom/working/quintra.gbc"))
-PUNISH_TICKS = 34
+PUNISH_TICKS = None                      # HK_PUNISH_TICKS, set below from harkstone.h
 
 
 def _window_addr(rom=ROM):
@@ -40,16 +40,28 @@ WY_OPEN = _wyrm_addr()
 WYRM_STAGE = 3
 
 
+def _bog_addr(rom=ROM):
+    noi = Path(rom).with_suffix(".noi").read_text()
+    match = re.search(r"DEF _bog_open 0x([0-9A-Fa-f]+)", noi)
+    return int(match.group(1), 16) if match else None
+
+
+BOG_OPEN = _bog_addr()     # #1575: Bogheart's valve (stage 5)
+BOG_STAGE = 4
+
+
 def _require():
     if HK_WINDOW is None:
         raise RuntimeError(f"{ROM}: no _hk_window symbol; this ROM has no Harkstone")
 
 
 def hold_open(pb, stage=0):
-    """Keep Harkstone's core (or, stage 3, the Frost Wyrm's head) open this
+    """Keep Harkstone's core (or, stage 3, the Frost Wyrm's head; stage 4, Bogheart's valve) open this
     frame (a no-op on other stages)."""
     if stage == WYRM_STAGE and WY_OPEN is not None:
         pb.memory[WY_OPEN] = 60
+    if stage == BOG_STAGE and BOG_OPEN is not None:
+        pb.memory[BOG_OPEN] = 60
     if stage == 0:
         _require()
         pb.memory[HK_WINDOW] = PUNISH_TICKS
@@ -59,6 +71,8 @@ def keep_open(pb, stage=0):
     """Hold the core open on every later pb.tick() of this PyBoy instance."""
     if stage == WYRM_STAGE and WY_OPEN is not None:
         addr, value = WY_OPEN, 60
+    elif stage == BOG_STAGE and BOG_OPEN is not None:
+        addr, value = BOG_OPEN, 60
     elif stage != 0:
         return pb
     else:
@@ -76,10 +90,11 @@ def keep_open(pb, stage=0):
 
 def _header_int(name):
     h = (Path(__file__).resolve().parent.parent / "src/game/harkstone.h").read_text()
-    return int(re.search(rf"#define {name} (\d+)", h).group(1))
+    return int(re.search(rf"#define {name}\s+(\d+)", h).group(1))
 
 
 BREATH_EVERY = _header_int("HK_BREATH_EVERY")
+PUNISH_TICKS = _header_int("HK_PUNISH_TICKS")      # #1657: 90 (was a stale 34)
 
 
 def _beat_addr(rom=ROM):
