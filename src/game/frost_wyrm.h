@@ -36,8 +36,8 @@
 #define WYRM_HP 255
 // Phase HP: each new act the vault refreezes the wyrm and it regains this
 // much (Normal only; the act is latched, so it never goes back an act).
-// The 255 cap is a u8's; this is how its fight reaches 3-8 minutes.
-#define WY_PHASE_HP 45
+// Keep the refreeze below a half-pip (255 HP over 12 bar steps).
+#define WY_PHASE_HP 18
 #define WYRM_EASY_HP_PCT 30u
 
 // wyrm_shot's answers, as harkstone_shot's: 0 a miss, 1 a hit on the open
@@ -58,6 +58,7 @@
 #define WM_SINK    9             // Act III: the body goes under the ice
 #define WM_GLIDE   10            // only the eyes show
 #define WM_CRACK   11            // the surfacing bite's crack line
+#define WM_RECOVER 13            // pull the jaws clear of the south wall
 #define WM_DOOM    12            // Absolute Zero (#1581): the Doom Strike omen
 
 // Absolute Zero (#1581, boss bar v2): three ice pillars fall in front of
@@ -75,12 +76,16 @@
 #define WY_DOOM_W   2
 #define WY_DOOM_H   4
 #define WY_DOOM_CYCLE 3          // the act's cycle that brings the doom
-#define WY_DOOM_OPEN 60          // the head stands open after the strike
+#define WY_DOOM_OPEN 90          // the head stands open after the strike
 
 // The windows (ticks; Easy x1.5).
-#define WY_STUCK_TICKS   32
-#define WY_CHOKE_TICKS   32
-#define WY_SURFACE_TICKS 72
+#define WY_STUCK_TICKS  120
+#define WY_BITTEN_TICKS  90
+#define WY_RECOVER_TY    6    // leave four rows for the counterattack
+#define WY_CLOSE_WARN    24
+#define WY_CHOKE_TICKS  105
+#define WY_DOOM_CHOKE   140   // Easy x1.5 must still fit in wy_open
+#define WY_SURFACE_TICKS 96
 #define WY_INHALE_TICKS  72
 #define WY_REAR_TICKS    32   // a human reaction plus a 24px step clear of the jaws
 #define WY_CRACK_TICKS   40
