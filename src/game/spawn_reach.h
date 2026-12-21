@@ -157,7 +157,9 @@ void snap_major_pickup_to_reachable(u8 kind, fix8_t *x, fix8_t *y) BANKED;
 //                   pulse (281) and everything from 608. They also skip
 //                   class select's rows (64..261), which the VBlank job
 //                   reads. scripts/check_queue_leases.py checks each claim
-//                   at link time; ll_alt and ll_depth stay in WRAM.
+//                   at link time. ll_alt shares LL_SCRATCH_PATH and
+//                   ll_depth the first 30 bytes of LL_SCRATCH_DIST, each
+//                   with a user it never overlaps in time (law_lock_gen.c).
 // A screen borrower must be rebuilt on its screen's entry and must not be read
 // while a room is being built or a reward snapped (the flood's only
 // callers); the Compass opens over a paused room and runs neither.

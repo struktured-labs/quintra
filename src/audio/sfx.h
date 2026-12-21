@@ -77,6 +77,10 @@ void sfx_play_rune_echo(u8 step) BANKED;
 void sfx_play_rune_final(u8 step) BANKED;
 // The Tone Path's wrong shove (#1013): a sour F5-E5 pair, 24-frame claim.
 void sfx_play_tone_miss(void) BANKED;
+// #1657 (sfx_impact.c): a shot a Colossus's armour turns (a ricochet), and
+// a hit that lands on one (an impact). They must never sound alike.
+void sfx_play_armour(void) BANKED;
+void sfx_play_boss_hit(void) BANKED;
 void sfx_arm_tone_miss_note2(void);
 // Sequence puzzles call this instead of sfx_play(SFX_PUZZLE) so the last
 // floor note is audible before the fanfare takes CH1. Gameplay is not delayed.

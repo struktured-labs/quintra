@@ -29,7 +29,7 @@
 // Normal campaign: HP the core regains at each act, up to its latched max
 // (the length knob; boss-length rule: phase HP, never hero damage).
 #ifndef HY_PHASE_HP
-#define HY_PHASE_HP 255
+#define HY_PHASE_HP 128      // 255 left skilled 7/40, bot 10/40 (gate: ~1 in 3)
 #endif
 
 // #1659: Three Heads' cadence (finale_acts.c), Act II; Acts III and IV

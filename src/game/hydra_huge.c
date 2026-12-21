@@ -377,9 +377,14 @@ u8 hydra_huge_coil_hit(entity_t *shot, u8 i, u8 j) BANKED {
         if (shot->ai_data[5] == j) return 0;
         shot->ai_data[5] = j;
     }
-    sfx_play(SFX_TICK);
+    // #1657: the armour's answer is a ricochet, never a hit's: a metallic
+    // ting, a spark at the stone and a second flung back the way the shot
+    // came. No flash, no hit-stop, the bar stays still.
+    sfx_play_armour();
     fx_spawn(SPR_FX_IMPACT, 2, (i16)FIX8_TO_INT(shot->x),
              (i16)FIX8_TO_INT(shot->y), 4);
+    fx_spawn(SPR_FX_IMPACT, 5, (i16)FIX8_TO_INT(shot->x) - (i16)(shot->vx * 4),
+             (i16)FIX8_TO_INT(shot->y) - (i16)(shot->vy * 4), 6);
     if (shot->hp <= 1) {
         entity_kill(i);
         return 1;

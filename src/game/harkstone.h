@@ -49,11 +49,20 @@
 // hydra_huge_coil_hit: a tick and a spark, no damage).
 #define HK_SHOT_ARMOUR 2
 
-// The windows the stone opens: the punish window after a landing (34 ticks,
-// as the volley lockout in enemy_boss_motion.c), and the long window after a
-// quiet landing (the spec's 50).
-#define HK_PUNISH_TICKS 34
-#define HK_QUIET_TICKS  50
+// The windows the stone opens: the punish window after a landing, and the
+// long window after a quiet landing. #1657 (Carmelo, beta125: "I can't land
+// a hit on the first colossus where is this alleged weak point"): they were
+// 34 and 50 ticks (0.57 / 0.83 s) on one landing in 7, about 6% of the
+// fight. A window is now long enough to see the stone crack open, move and
+// land a volley (1.5 / 1.8 s); a breath landing holds the stone in its well
+// HK_BREATH_HOLD ticks longer than the motion's 96, so the window fits.
+#define HK_PUNISH_TICKS 90
+#define HK_QUIET_TICKS  110
+#define HK_BREATH_HOLD  24
+// Easy's windows (half again as long) stop here: inside the 96 + 24 hold.
+#define HK_EASY_WINDOW_MAX 112
+// The window's last ticks blink the glow: it is about to shut.
+#define HK_CLOSE_WARN   24
 
 // The hearing (spec §4): a 0..3 meter. Every third clank, each dodge-dash
 // and each spell is a step; 192 quiet ticks take one off. A full meter turns
@@ -66,17 +75,26 @@
 // minutes, not seconds. Every Harkstone hit is 1, and the old Crystal
 // volley under it fires HK_VOLLEY_SLOW ticks later than its own cadence.
 #define HK_HIT 1
-#define HK_EASY_HP_PCT 30u
+// #1657: the campaign stone's HP (was 255/220 of the content's 88: 102).
+#ifndef HK_HP_NORMAL
+#define HK_HP_NORMAL 255
+#endif
+// Easy keeps 15% (38 HP; was 30% of 102: 30). #1657 gives Easy about four
+// times the open time (one landing in 2, windows half again as long), and
+// test_harkstone_easy_holds wants the whole Easy fight inside the 3600-frame
+// stall cap (12 holds fell in 1,384-2,586 frames at 30 HP).
+#define HK_EASY_HP_PCT 15u
 #define HK_VOLLEY_SLOW 120
 // Neither is a multiple of the three wells, so the open well and the Lance's
 // well move round.
 #define HK_LANCE_EVERY 4
-#define HK_BREATH_EVERY 7
-// Easy opens one landing in five, and its windows last half again as long:
+// #1657: one landing in 3 on Normal (was 7), as Boss Rush (#1642).
+#define HK_BREATH_EVERY 3
+// Easy opens one landing in two (was 5), and its windows last half again as long:
 // at one in seven the mGBA Wolfkin pilot (test_wolfkin_boss_policy) spent
 // 5,028 frames in the Choir at 1 HP a window, and a music-only ROM change
 // was enough to push it past the contract's stall limit.
-#define HK_BREATH_EVERY_EASY 5
+#define HK_BREATH_EVERY_EASY 2
 // #1642: Boss Rush opens the stone on more landings. At one in seven a
 // player who has not learned the window sees most shots clank off and the
 // bar barely move ("invincible"). The campaign keeps HK_BREATH_EVERY.
