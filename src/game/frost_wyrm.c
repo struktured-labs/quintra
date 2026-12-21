@@ -8,7 +8,7 @@
 // statue box (golem_huge.h), and a cell the body leaves is rebuilt by
 // room_floor_cell. The as-built fight moves the whole 10x6 body: it slides
 // between three posts on the north wall (the sway) and lunges south (the
-// bite). Its head opens when a bite misses (fangs in the ice), when a throat
+// bite). Its head opens after a bite (longer on a miss), when a throat
 // shot chokes an inhale, and when it surfaces in the whiteout.
 #include <gb/gb.h>
 #include <gb/cgb.h>
@@ -66,7 +66,7 @@ u8 wy_set;
 u8 wy_eye_x, wy_eye_y;
 u8 wy_eye_hits;
 u8 wy_t;                     // ticks in this mode (tests pin it)
-static u8 wy_goal;           // the sway's post / the bite's row
+static u8 wy_goal;           // post, bite row or pending recovery duration
 static u8 wy_next;           // what follows a sway (WM_REAR or WM_INHALE)
 static u8 wy_beat;           // cycles: picks bite or breath
 static u8 wy_act;            // the act the wyrm has set up
@@ -101,14 +101,18 @@ static void load_palettes(u8 lit) {
     body[1] = head[1] = pal[2];
     body[2] = head[2] = pal[1];
     body[3] = head[3] = pal[3];
-    if (lit & 2) {                       // the hit flash
+    if (lit & 1) {
+        // Only the centre 4x3 tiles take damage. Keep the coils icy and
+        // the head gold through the closing pulse and white hit flash.
+        head[1] = (lit & 8) ? 0x37BF : 0x069F;
+        head[2] = 0x2007;
+        head[3] = 0x7FFF;
+        if (lit & 2) body[1] = 0x7FFF;
+    } else if (lit & 2) {                // the hit flash
         body[1] = head[1] = 0x7FFF;
         head[3] = 0x7FFF;
     } else if (lit & 4) {                // a tell: the eyes and the jaw flash
-        head[1] = 0x5EFF;
-        head[3] = 0x7FFF;
-    } else if (lit & 1) {                // open: the head burns near white
-        head[1] = 0x7FF4;
+        head[1] = 0x7F40;
         head[3] = 0x7FFF;
     }
     palette_bg_load(5, body);
@@ -678,16 +682,26 @@ static void mode_tick(entity_t *core) {
         break;
     case WM_BITE:
         if (t & 1) break;                        // a row every 2 ticks
-        // The jaws bit (2): back it goes. A coil shove (1) is a miss, and
-        // the lunge goes on to its row: fangs in the ice.
+        // A clean dodge earns a longer counter. Even a landed bite has
+        // a recovery so a player learning the fight sees the target.
         if (move_to(wy_tx, (u8)(wy_ty + 1), 1) == 2) {
-            begin(WM_RETRACT);
+            wy_goal = LONG(WY_BITTEN_TICKS);
         } else if (wy_ty >= wy_goal) {
-            wy_open = LONG(WY_STUCK_TICKS);      // fangs in the ice
+            wy_goal = LONG(WY_STUCK_TICKS);
             room_shake(1, 8);
-            sfx_play(SFX_DEATH);
-            begin(WM_STUCK);
+        } else break;
+        begin(WM_RECOVER);
+        break;
+    case WM_RECOVER:
+        // The lunge still reaches the back wall. Pull clear before
+        // starting the timer so the player can actually get underneath.
+        if (wy_ty > WY_RECOVER_TY) {
+            if (!(t & 1)) move_to(wy_tx, (u8)(wy_ty - 1), 0);
+            break;
         }
+        wy_open = wy_goal;
+        sfx_play(SFX_WEAK);
+        begin(WM_STUCK);
         break;
     case WM_STUCK:
     case WM_CHOKE:
@@ -828,10 +842,11 @@ void wyrm_tick(entity_t *core, u8 busy) BANKED {
         }
     }
     lit = wy_open ? 1 : 0;
-    if ((wy_mode == WM_REAR || wy_mode == WM_INHALE || wy_mode == WM_DOOM
+    if (wy_open && wy_open <= WY_CLOSE_WARN && (wy_open & 4)) lit |= 8;
+    if (!wy_open && (wy_mode == WM_REAR || wy_mode == WM_INHALE || wy_mode == WM_DOOM
          || (wy_mode == WM_SWAY && wy_t < 16))
         && (wy_t & 4)) lit = 4;
-    if (core->ai_data[7] & 1) lit = 2;
+    if (core->ai_data[7] & 1) lit |= 2;
     if (lit != wy_lit || !(++wy_clock & 7)) {
         load_palettes(lit);
         // A Will wash or a Pack close reloads the room's palettes.
@@ -881,7 +896,7 @@ u8 wyrm_shot(const entity_t *shot) BANKED {
             // Absolute Zero chokes too (#1581): no strike, a longer stun.
             if (wy_mode == WM_DOOM) {
                 boss_doom_cancel();
-                wy_open = LONG(WY_CHOKE_TICKS * 2);
+                wy_open = LONG(WY_DOOM_CHOKE);
             } else {
                 wy_open = LONG(WY_CHOKE_TICKS);
             }
@@ -901,10 +916,13 @@ u8 wyrm_contact(void) BANKED {
     return 0;
 }
 
+extern u8 boss_bar_prop;  // reset by boss_bar_track before every draw
+
 u8 wyrm_draw(u8 oam) BANKED {
     entity_t *e = &entities[large_boss_index];
     i16 x, y;
     large_boss_oam_base = 255;
+    if (wy_open) boss_bar_prop = 0x0D;  // Harkstone's gold bar, even off camera
     if (e->ai_data[7]) --e->ai_data[7];
     if (!wy_sunk) return oam;
     x = (i16)wy_eye_x - room_camera_x + 8;
