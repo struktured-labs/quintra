@@ -336,6 +336,7 @@ verify: all check-balance-bot
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_glitch_avoid.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_lattice_avoid.py
 	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_facet_ram.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_bot_doom_shelter.py
 	uv run --quiet --with lupa python scripts/test_bot_prism_strike.py
 	uv run --quiet --with lupa python scripts/test_bot_quantum_route.py
 	uv run --quiet --with lupa python scripts/test_bot_scythe_sidestep.py
@@ -346,6 +347,7 @@ verify: all check-balance-bot
 	uv run --quiet --with lupa python scripts/test_bot_sleeper_progress.py
 	uv run --quiet --with lupa python scripts/test_bot_bloom_window.py
 	uv run --quiet --with lupa python scripts/test_bot_seam_goal.py
+	uv run --quiet --with lupa python scripts/test_bot_loot_give_up.py
 	python3 scripts/test_verify_in_ci.py
 	uv run --quiet python scripts/test_room_harness.py
 	python3 scripts/test_qa_sweep_tiles.py
@@ -375,6 +377,7 @@ verify: all check-balance-bot
 	$(PYBOY_RUN) scripts/test_pilot_puzzles.py
 	$(PYBOY_RUN) scripts/test_pilot_puzzle_rooms.py
 	$(PYBOY_RUN) scripts/test_pilot_doom.py
+	uv run --quiet --with "$(PYBOY_SPEC)" --with lupa python scripts/test_pilot_wyrm_icicles.py
 	$(PYBOY_RUN) scripts/test_law_lock.py
 	$(PYBOY_RUN) scripts/test_hidden_secrets.py
 	$(PYBOY_RUN) scripts/test_hidden_secret_reentry.py
@@ -423,6 +426,7 @@ verify: all check-balance-bot
 	uv run --quiet python scripts/gen_dusk_tiles.py --check
 	$(PYBOY_RUN) scripts/test_duskharrow.py
 	$(PYBOY_RUN) scripts/test_briar_reach.py
+	$(PYBOY_RUN) scripts/test_briar_rose_reach.py
 	uv run --quiet --with pillow python scripts/gen_boss_wreck_art.py --check
 	$(PYBOY_RUN) scripts/test_boss_wrecks.py
 	$(PYBOY_RUN) scripts/test_harkstone_armour.py
@@ -435,6 +439,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_hexa_dragmar.py
 	uv run --quiet --with pyboy python scripts/test_hexa_pilot_aim.py
 	$(PYBOY_RUN) scripts/test_hexa_unlock_run.py
+	$(PYBOY_RUN) scripts/test_hexa_sauran_share.py
 	python3 scripts/gen_ending_art.py --check
 	uv run --quiet --with "$(PYBOY_SPEC)" --with pillow python scripts/test_ending.py
 	uv run --quiet --with pyboy python scripts/test_hexa_body_art_and_contrast.py
@@ -462,6 +467,7 @@ verify: all check-balance-bot
 	uv run --quiet --with pyboy python scripts/test_void_halo.py
 	uv run --quiet --with pyboy python scripts/test_sunwheel.py
 	uv run --quiet --with pyboy python scripts/test_bellwarden.py
+	uv run --quiet --with pyboy python scripts/test_warden_stays_beaten.py
 	uv run --quiet --with pyboy python scripts/test_enemy_density.py
 	$(PYBOY_RUN) scripts/test_dungeon_director.py
 	$(PYBOY_RUN) scripts/test_return_echo.py

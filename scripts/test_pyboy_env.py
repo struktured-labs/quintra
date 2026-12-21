@@ -210,9 +210,12 @@ def main():
                 "active_charge": 1, "projectiles": [],
             })
             # The shield probe above ended on a B beat, and the pilot keeps
-            # A up for two calls after B so the spell releases. This is a
-            # fresh, unrelated encounter, so start without that carry-over.
+            # A up for two calls after B so the spell releases. That probe
+            # also starts Stoneskin's hold-B ward (#1619), which keeps A up
+            # until the charge is cast. This is a fresh, unrelated
+            # encounter, so start without either carry-over.
             run_pyboy_checkpoints._b_release_beats = 0
+            run_pyboy_checkpoints._ward.update(hold=0, release=0, at=None, n=0, last=None)
             # Stage four's giant is the Frost Wyrm (#1505), whose own pilot
             # (wyrm_action) stands it off below the head. This probe is about
             # the generic giant aim across the seam, so drop the Wyrm marker.

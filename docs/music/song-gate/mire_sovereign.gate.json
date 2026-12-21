@@ -1,24 +1,30 @@
 {
  "slug": "mire_sovereign",
- "passed": true,
- "failures": [],
- "lead": 1.0,
- "drum_f1": 0.9967,
- "drum_class": 1.0,
- "length_ratio": 1.0057,
- "loudness_r": 0.7815,
- "bass_reported": 0.7732,
- "heard_r": 0.9388,
- "lead_skyline_reported": 0.4334,
+ "passed": false,
+ "failures": [
+  "lead bars < 0.75: [63, 74, 75, 82]",
+  "lead: consecutive bars < 0.9 starting at [62, 74, 75, 81]",
+  "drum bars F1 < 0.7: [79, 80]",
+  "drums: consecutive bars < 0.85 starting at [79]",
+  "take section changes the console does not follow (chroma-change cos < 0.5): {33: 0.369, 38: 0.445, 52: 0.338}"
+ ],
+ "lead": 0.9731,
+ "drum_f1": 0.9764,
+ "drum_class": 0.9985,
+ "length_ratio": 1.0053,
+ "loudness_r": 0.6971,
+ "bass_reported": 0.5604,
+ "heard_r": 0.9103,
+ "lead_skyline_reported": 0.1399,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
-  "lead": 16,
+  "lead": 7,
   "drum": 0
  },
- "lead_merged": 1129,
+ "lead_merged": 1107,
  "chord_window": 0.05,
  "bars": [
   85,
@@ -27,38 +33,38 @@
  "apex": [
   68,
   76,
-  1.0
+  0.9333333333333333
  ],
  "sections": [
   [
    10,
-   0.707
+   0.759
   ],
   [
    14,
-   0.625
+   0.638
   ],
   [
    33,
-   0.769
+   0.37
   ],
   [
    38,
-   0.857
+   0.446
   ],
   [
    52,
-   0.658
+   0.338
   ],
   [
    56,
-   0.715
+   0.729
   ],
   [
    62,
-   0.811
+   0.595
   ]
  ],
- "seconds": 136.9720802307129,
- "take_seconds": 136.1986507554466
+ "seconds": 136.95533752441406,
+ "take_seconds": 136.2376439958247
 }

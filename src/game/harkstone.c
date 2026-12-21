@@ -93,7 +93,8 @@ static u8 hk_pylons_up;          // the pylons have been raised this fight
 u8 hk_lance_t;                   // ticks to the Lance (0 none)
 static u8 hk_lance_dir;          // dir8 (0, 2, 4, 6)
 static u8 hk_vol_last;           // the volley timer last tick (HK_VOLLEY_SLOW)
-#define BREATH_EVERY() (RUN_IS_EASY() ? HK_BREATH_EVERY_EASY : HK_BREATH_EVERY)
+#define BREATH_EVERY() (rush_active ? HK_BREATH_EVERY_RUSH \
+                        : RUN_IS_EASY() ? HK_BREATH_EVERY_EASY : HK_BREATH_EVERY)
 static u8 hk_lance_odd;          // landings until the next Lance
 // Breath and guard landings (#1445 §10 playtest): one landing in
 // HK_BREATH_EVERY opens the core; a guard landing keeps it shut, its cracks
@@ -238,8 +239,10 @@ void harkstone_spawn(entity_t *core) BANKED {
     core->ai_data[3] |= 0xA0;
     // The design doc's HP cap, 255 for the authored 220 (Normal's 40%
     // share: 88 -> 102): the armour sets the pace (§5). Campaign only.
+    // #1657: the wider windows land about twice the hits a minute, so the
+    // campaign stone keeps HK_HP_NORMAL outright (spec §13).
     if (!run_state.bosses_beaten && !rush_active)
-        core->hp = (u8)((u16)core->hp * 255u / 220u);
+        core->hp = HK_HP_NORMAL;
     // Easy keeps HK_EASY_HP_PCT of that: at 102 HP an Easy average-tier win
     // took 2.4-8.3 minutes (PyBoy, 47/50), longer than a Normal win, and
     // the mGBA balance-bot contracts timed out on it.
@@ -371,8 +374,7 @@ static void hurt(u8 damage) {
     damage = fight_colossus_soak(damage);   // #661: Normal stages 1-3
     player.hp = player.hp > damage ? (u8)(player.hp - damage) : 0;
     player.iframes = 50;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
 
 // The stone landed on the hero: put them beside it, nearest side first, and
@@ -1101,7 +1103,25 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
         hk_rows = 0;
         set_box(w);
         hk_window = hk_guard ? 0 : hk_noise ? HK_PUNISH_TICKS : HK_QUIET_TICKS;
-        if (hk_window && RUN_IS_EASY()) hk_window = (u8)(hk_window + (hk_window >> 1));
+        if (hk_window) {
+            // #1657: the stone stays in its well for the window, and it
+            // cracks open loudly: the weak point's crystal ping and a burst
+            // at the core, on top of the glow. Not in the Choir: there they
+            // would mark the real stone among its echoes.
+            core->vx = (i8)(core->vx + HK_BREATH_HOLD);
+            if (!hk_choir) {
+                sfx_play(SFX_WEAK);
+                fx_spawn(SPR_FX_IMPACT, 3, (i16)anchor_x[w] + 12,
+                         (i16)anchor_y[w] + 12, 16);
+            }
+            // Easy: half again as long, up to HK_EASY_WINDOW_MAX, which
+            // ends inside the hold (96 + HK_BREATH_HOLD) so the next landing
+            // never cuts it short and its closing blink always shows.
+            if (RUN_IS_EASY()) {
+                hk_window = (u8)(hk_window + (hk_window >> 1));
+                if (hk_window > HK_EASY_WINDOW_MAX) hk_window = HK_EASY_WINDOW_MAX;
+            }
+        }
         // The old volley (fired 34 ticks after each landing by the motion)
         // keeps to guard landings: a breath landing is the punish beat.
         if (!hk_guard) core->ai_data[1] = 220;
@@ -1220,6 +1240,9 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
     // Will colours (BG 5 and 6) write these slots, so they are re-asserted
     // every 8 ticks, as the Golem's.
     lit = (hk_window || hk_stagger) ? 1 : 0;
+    // #1657: the window's last ticks blink: it is about to shut.
+    if (hk_window && hk_window < HK_CLOSE_WARN && !hk_stagger && (hk_window & 4))
+        lit = 0;
     if (core->ai_data[7] & 1) lit = 2;
     if (lit != hk_lit || !(++hk_clock & 7)) {
         load_palettes(lit);
@@ -1273,8 +1296,22 @@ u8 harkstone_shot(const entity_t *shot) BANKED {
 
 u8 harkstone_contact(void) BANKED {
     // The stone is a wall (the statue box); a landing's crush is dealt in
-    // harkstone_tick.
-    return 0;
+    // harkstone_tick. #1657: the shut stone also bites a hero pressed to it
+    // (Carmelo: walking up to it cost nothing). The stone's tiles stop the
+    // hero at x - 14 / x + 46 and y - 16 / y + 40 of its box (measured,
+    // test_harkstone_feedback). This box, x - 1..x + 17 and y + 9..y + 17,
+    // overlaps the stone by 1 px pressed to its left, right and back faces
+    // (box_hit's sides are inset 2 px) and misses a hero 2 px off. Its top,
+    // y + 9, is every Colossus's hurtbox (large_boss.c): the hero's lower
+    // body. So the front does not bite: a hero there fights the stone from
+    // its base, and below the third well, by the room's bottom wall, the
+    // only floor is that pressed row (the oracle took an unavoidable hit
+    // there in Act IV with y + 7). Half a hit and a
+    // shove, as any Colossus body (combat.c). The open stone does not bite:
+    // that is the moment to close in and punish it.
+    if (hk_window || hk_stagger || hk_rows < HK_H || hk_choir) return 0;
+    return box_hit((i16)player.x - 1, (i16)player.y + 9,
+                   (i16)player.x + 17, (i16)player.y + 17);
 }
 
 u8 harkstone_draw(u8 oam) BANKED {

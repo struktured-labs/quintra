@@ -120,8 +120,7 @@ void serpent_motion_tick(entity_t *e) BANKED {
             u8 bite = fight_colossus_soak(2);   // #661: Normal stages 1-3
             player.hp = (player.hp > bite) ? (u8)(player.hp - bite) : 0;
             player.iframes = 45;
-            hud_redraw_hp();
-            sfx_play(SFX_HURT);
+            fight_hurt_feedback(bite, SFX_HURT);   // #1645: 0 is a block
         } else sfx_play(SFX_CLEAR);
         e->state = 2; e->vx = 0; e->vy = 0; e->state_timer = 0;
         return;

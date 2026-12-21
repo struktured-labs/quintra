@@ -118,6 +118,37 @@ def static_checks() -> None:
         x = song_freq(table, midi - 24)
         worst = max(worst, abs(cents(65536 / (2048 - x), 440 * 2 ** ((midi - 69) / 12))))
     check(worst < 15, f"wave C1-G5 within 15 cents (worst {worst:.1f})")
+    lookup_tables(table)
+
+
+def c_table(name: str) -> list[int]:
+    m = re.search(rf"static const u(?:8|16) {name}\[(\d+)\] = \{{([^}}]*)\}}", FX)
+    assert m, f"{name} not found in music_fx.c"
+    vals = [int(v) for v in re.findall(r"\d+", m.group(2))]
+    assert len(vals) == int(m.group(1)), f"{name}: {len(vals)} values for [{m.group(1)}]"
+    return vals
+
+
+def lookup_tables(table: list[int]) -> None:
+    """#1669: the driver reads pitch and gain from tables; each entry must be
+    what the formulas they replaced computed."""
+    print("lookup tables (static)")
+    period = c_table("song_period")
+    bad = [s for s in range(len(period)) if period[s] != song_freq(table, s)]
+    check(len(period) == 126 and not bad,
+          f"song_period is song_freq for semis 0..125 ({len(period)} entries, wrong at {bad[:5]})")
+
+    def env_vol(v: int, g: int) -> int:
+        x = ((((v * g) & 0xFF) * 17 + 128) >> 8)
+        return 1 if (not x and g and v) else x
+    gv = c_table("song_gain_vol")
+    bad = [i for i in range(256) if gv[i] != env_vol(i & 15, i >> 4)]
+    check(len(gv) == 256 and not bad,
+          f"song_gain_vol is vol * gain / 15 rounded, 1 at the floor ({len(gv)} entries, wrong at {bad[:5]})")
+    banks = {f: re.search(r"#pragma bank (\d+)", (ROOT / f).read_text()).group(1)
+             for f in ("src/audio/music_fx.c", "src/audio/music_song.c")}
+    check(len(set(banks.values())) == 1,
+          f"music_fx.c and music_song.c share a bank, so their plain calls are safe ({banks})")
 
 
 # ------------------------------------------------------------------ ROM
@@ -339,6 +370,70 @@ def dynamics(rig: Rig) -> None:
     check(wave_ram() == list(WAVE), f"a bar back at 15 restores the wave byte for byte ({wave_ram()})")
 
 
+def expr_frame_writes() -> tuple[int, int]:
+    """music_song_expr_frame's NR23 and NR24 writes (the vibrato), as offsets
+    from the function, read from the listing so a rebuild can't stale them.
+    The registers are write-only, so a hook there is the only way to see
+    the period the driver actually writes."""
+    lst = (ROOT / "obj/src/audio/music_fx.lst").read_text().splitlines()
+    start = next(i for i, l in enumerate(lst) if "_music_song_expr_frame::" in l)
+    base = int(lst[start].split()[0], 16)
+    offs = {}
+    for l in lst[start + 1:]:
+        if "; Function " in l:
+            break
+        for reg in ("NR23", "NR24"):
+            if f"ldh\t(_{reg}_REG" in l and reg not in offs:
+                offs[reg] = int(l.split()[0], 16) - base
+    assert set(offs) == {"NR23", "NR24"}, f"vibrato writes not found in the listing: {offs}"
+    return offs["NR23"], offs["NR24"]
+
+
+VIB_CENTS = 15.5      # #1617: the swing at D5 with the old fixed +/-2
+
+
+def vibrato_depth(rig: Rig) -> None:
+    """#1617: the lead vibrato swings a constant depth in cents, not a fixed
+    register step that is ten times wider on high notes than on low ones.
+    Each note's swing must be +/-15.5 cents within half a register unit (the
+    finest step that note has)."""
+    print("vibrato depth (cents)")
+    fn = addr("_music_song_expr_frame")
+    bank = fn >> 16                      # a plain (not BANKED) call since #1669
+    o23, o24 = expr_frame_writes()
+    seen: list[int] = []
+    lo = [0]
+
+    def on23(_c):
+        lo[0] = rig.pb.register_file.A
+
+    def on24(_c):
+        seen.append(lo[0] | ((rig.pb.register_file.A & 7) << 8))
+
+    base = fn & 0xFFFF
+    rig.pb.hook_register(bank, base + o23, on23, None)
+    rig.pb.hook_register(bank, base + o24, on24, None)
+    try:
+        for midi in (52, 60, 64, 69, 74, 79, 84, 89, 93):
+            rig.play([(note(midi), REST, REST, 0)] + [(HOLD, REST, REST, 0)] * 40,
+                     q8=0x0800, voice=(0x80, 0xF0, 0x40, 0x00, 0x00), styles=[0x85] * 4)
+            rig.until_row(1)
+            seen.clear()
+            rig.pb.tick(60)                  # 11 frames' delay + four 12-frame cycles
+            if len(seen) < 36:
+                check(False, f"MIDI {midi}: the vibrato wrote the period only {len(seen)} times")
+                continue
+            hi_x, lo_x = max(seen), min(seen)
+            half = cents(2048 - lo_x, 2048 - hi_x) / 2
+            unit = 1200 / math.log(2) / (2048 - (hi_x + lo_x) / 2)
+            check(abs(half - VIB_CENTS) <= unit / 2 + 0.5,
+                  f"MIDI {midi}: vibrato +/-{half:.1f} cents (want {VIB_CENTS} "
+                  f"within {unit / 2 + 0.5:.1f}; period {lo_x}..{hi_x})")
+    finally:
+        rig.pb.hook_deregister(bank, base + o23)
+        rig.pb.hook_deregister(bank, base + o24)
+
+
 def audible_pitch(rig: Rig) -> None:
     print("pitch (audible)")
     for midi, hz in ((69, 440.0), (81, 880.0)):
@@ -366,6 +461,7 @@ def main() -> int:
         tempo_and_loop(rig)
         voices(rig)
         expressive(rig)
+        vibrato_depth(rig)
         dynamics(rig)
         audible_pitch(rig)
     finally:

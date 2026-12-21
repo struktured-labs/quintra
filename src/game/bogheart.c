@@ -311,8 +311,7 @@ static void hurt(u8 damage, u8 src) {
     damage = fight_colossus_soak(damage);
     player.hp = player.hp > damage ? (u8)(player.hp - damage) : 0;
     player.iframes = 50;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
 
 static u8 hero_foot_ty(void) { return (u8)((player.y + 12) >> 3); }

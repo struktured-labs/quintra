@@ -1,24 +1,26 @@
 {
  "slug": "frost_wyrm",
- "passed": true,
- "failures": [],
- "lead": 0.9954,
- "drum_f1": 0.998,
- "drum_class": 1.0,
- "length_ratio": 1.0075,
- "loudness_r": 0.827,
- "bass_reported": 0.774,
- "heard_r": 0.9549,
- "lead_skyline_reported": 0.4706,
+ "passed": false,
+ "failures": [
+  "take section changes the console does not follow (chroma-change cos < 0.5): {12: 0.106, 23: 0.110, 52: 0.066}"
+ ],
+ "lead": 1.0,
+ "drum_f1": 0.9888,
+ "drum_class": 0.983,
+ "length_ratio": 1.0082,
+ "loudness_r": 0.59,
+ "bass_reported": 0.561,
+ "heard_r": 0.8925,
+ "lead_skyline_reported": 0.1403,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
-  "lead": 0,
+  "lead": 1,
   "drum": 0
  },
- "lead_merged": 970,
+ "lead_merged": 1575,
  "chord_window": 0.05,
  "bars": [
   69,
@@ -27,26 +29,26 @@
  "apex": [
   60,
   68,
-  0.9746835443037974
+  1.0
  ],
  "sections": [
   [
    12,
-   0.607
+   0.106
   ],
   [
    23,
-   0.868
+   0.111
   ],
   [
    52,
-   0.648
+   0.066
   ],
   [
    64,
-   0.589
+   0.686
   ]
  ],
  "seconds": 110.38466262817383,
- "take_seconds": 109.56229280570197
+ "take_seconds": 109.49029280570197
 }

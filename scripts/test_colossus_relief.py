@@ -9,7 +9,7 @@ Two nine-slot tables trim the Normal Colossus fights:
 test_boss_identity.py pins the HP of stages 1-3 and Frost (stage 4). This
 pins Bogheart (stage 5, #1575: its authored 255, as the Mire Heart's 114
 cut went with it) and Duskharrow (stage 6, 255; #1582),
-and the hit share of stages 1-6: 17 (#1445 Harkstone; was 50), 27 (#951; was 50),
+and the hit share of stages 1-6: 19 (#1657 Harkstone; #1445 17, was 50), 27 (#951; was 50),
 50 (#1480, the Kiln King; was 25 for Cinder Rex, #661) and 15 (#1505 Frost
 Wyrm; was 60), 40
 (#1575 Bogheart, as the Mire Heart's #1354), 42 (#786; stage 6 was 50 until #1079),
@@ -28,7 +28,7 @@ Picsean cut, #1049, went with it): 24, 56, 34, 40, 18. On stage 6 Vespine keeps 
 of her 3/4 share (#1079): 42, 42, 31, 42, 24. On stage 7 Corvin keeps 85% of
 his 3/4 share and Picsean 70% (#1080): 68, 68, 43, 47, 51. #1095: Corvin
 keeps 80% of his stage-1 3/4 share and #1445 Sauran pays 130% of the
-stage-1 share (17, 22, 9, 17, 12); on stage 4 Corvin
+stage-1 share (19, 24, 11, 19, 14); on stage 4 Corvin
 keeps 70% (#1505; was 95) and Vespine 85% of theirs (15, 15, 7, 9, 9). #1260: at the Void Lord (stage 9) Sauran
 joins Corvin and Vespine in the 3/4 share (100, 75, 75, 100, 75; #1253 left
 it the stage-9 outlier, 3 of 8 Normal deaths). Easy takes those same
@@ -62,7 +62,7 @@ STAGE_SHOT_DAMAGE = {6: 4}
 # (stage 5) keeps its authored 255, and the Mire Heart's Normal Picsean cut
 # (MIRE_PCT, #1049) went with it.
 HP_PCT = {4: 255, 5: 255, 6: 230, 8: 55}       # stage index -> Normal HP (#1369: 7, 9; #1575: 5)
-CLASS_PCT = {0: (17, 22, 9, 17, 12),             # #1095: Corvin 80% of 12; #1445 Sauran 130%
+CLASS_PCT = {0: (19, 24, 11, 19, 14),            # #1657: 19 (was 17); #1095: Corvin 80% of 14; #1445 Sauran 130%
              1: (27, 27, 13, 16, 20),            # stage index -> per class_id
              2: (50, 75, 37, 50, 27),            # #1480: the Kiln King; Sauran 150%, Vespine 75% of 37
              3: (15, 15, 7, 9, 9),               # #1505: Wyrm 15; Corvin 70%, Picsean 60%, Vespine 85% of 11
@@ -70,7 +70,7 @@ CLASS_PCT = {0: (17, 22, 9, 17, 12),             # #1095: Corvin 80% of 12; #144
              5: (42, 42, 31, 42, 24),             # #1079: Vespine 80% of 31
              6: (120, 120, 76, 84, 90),           # #1080: Corvin 85% of 3/4, Picsean 70%; #1369: 120
              8: (100, 75, 75, 100, 75)}           # #1260: Sauran's 3/4 at the Void Lord
-EASY_CLASS_PCT = {0: {1: 22, 2: 9},              # #1095/#1445: Easy takes the same share
+EASY_CLASS_PCT = {0: {1: 24, 2: 11},             # #1095/#1445/#1657: Easy takes the same share
                   2: {1: 75, 4: 27},              # #1480
                   3: {2: 7, 4: 9},
                   4: {0: 24, 1: 56, 2: 34, 4: 18},  # #1575
@@ -85,7 +85,7 @@ RUN_STATE = addr("_run_state")
 RS_BOSSES, RS_DIFFICULTY, EASY = 11, 26, 1         # run_state_t offsets
 # Measured with the entering hero (Wolfkin); on stage 5 (#1575) Wolfkin
 # keeps 60% of Bogheart's 40.
-HIT_PCT = {0: 17, 1: 27, 2: 50, 3: 15, 4: 24, 5: 42, 6: 120, 7: 100, 8: 100}
+HIT_PCT = {0: 19, 1: 27, 2: 50, 3: 15, 4: 24, 5: 42, 6: 120, 7: 100, 8: 100}
 
 
 def put_fix8(pb, address, pixels):

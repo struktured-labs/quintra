@@ -129,6 +129,10 @@ def emit(manifest: list[dict], out: Path, full_gain: bool = False) -> list[dict]
         rpb = song.grid.rows_per_bar
         if rpb & (rpb - 1):
             raise SystemExit(f"{slug}: {rpb} rows a bar is not a power of two")
+        if rpb > 128:
+            # music_song_frame finds a bar start with a u8 mask
+            # (song_bar_mask[bar_shift & 7], #1669): 128 rows a bar at most.
+            raise SystemExit(f"{slug}: {rpb} rows a bar is over the driver's 128")
         headers.append((entry["track"], slug, lanes.rows(), song.loop_row, q12(song), bank, voice,
                         rpb.bit_length() - 1, bool(lanes.styles)))
         (out / f"{slug}.lanes.json").write_text(json.dumps({

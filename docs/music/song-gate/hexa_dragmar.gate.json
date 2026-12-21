@@ -1,52 +1,54 @@
 {
  "slug": "hexa_dragmar",
- "passed": true,
- "failures": [],
+ "passed": false,
+ "failures": [
+  "take section changes the console does not follow (chroma-change cos < 0.5): {8: 0.356, 12: 0.344}"
+ ],
  "lead": 1.0,
- "drum_f1": 0.9985,
+ "drum_f1": 0.999,
  "drum_class": 1.0,
- "length_ratio": 1.002,
- "loudness_r": 0.9138,
- "bass_reported": 0.7791,
- "heard_r": 0.995,
- "lead_skyline_reported": 0.401,
+ "length_ratio": 1.0137,
+ "loudness_r": 0.7515,
+ "bass_reported": 0.4958,
+ "heard_r": 0.9782,
+ "lead_skyline_reported": 0.2776,
  "silent_lane_bytes": {
   "lead": 0,
   "drum": 0
  },
  "late_frame_onsets": {
-  "lead": 3,
+  "lead": 1,
   "drum": 0
  },
- "lead_merged": 567,
+ "lead_merged": 1928,
  "chord_window": 0.05,
  "bars": [
-  49,
-  49
+  50,
+  50
  ],
  "apex": [
-  27,
-  35,
+  28,
+  36,
   1.0
  ],
  "sections": [
   [
    8,
-   0.935
+   0.356
   ],
   [
    12,
-   0.737
+   0.344
   ],
   [
    18,
-   0.936
+   0.804
   ],
   [
-   33,
-   0.89
+   34,
+   0.53
   ]
  ],
- "seconds": 62.734920501708984,
- "take_seconds": 62.61180873321298
+ "seconds": 63.990623474121094,
+ "take_seconds": 63.123496800255985
 }
