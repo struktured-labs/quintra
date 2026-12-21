@@ -119,6 +119,12 @@ u8 br_dead;
 static u8 dead_room, wreck_tx, wreck_ty;
 static u8 wreck_cells[68];
 static u8 br_clank_cool;
+// Boss Rush kits cannot count on a particular element. Direct hits bank
+// pressure and a clear firing lane supplies the rest while the hero holds it.
+#define BR_PRESSURE 24
+#define BR_IMPACT 8
+#define BR_RUSH_OPEN 96
+static u8 br_pressure, br_lure;
 
 // The crown is live only in a skin-1 Colossus arena, where the serpent body
 // is bound to it (room_world.c, stage = bosses_beaten % 9). That includes
@@ -168,6 +174,7 @@ void briar_reset(void) BANKED {
     br_dead = 0;
     br_burn_seg = burn_t = burn_from = burn_cool = 0;
     br_clank_cool = 0;
+    br_pressure = br_lure = 0;
     br_wither = 0xFF;
     regrow_t = 0;
     br_rose = 0;
@@ -493,6 +500,35 @@ static u8 aim8(entity_t *e) {
     return dy > 0 ? 5 : 7;
 }
 
+// The opening uses the same heart art and damage gate as a pruned bud.
+// A burst of pellets counts once, using the armour sound's debounce.
+static void rush_pressure(entity_t *e, u8 hit) {
+    i16 dx, dy;
+    if (br_bloom || e->state == ST_DOOM) {
+        br_pressure = br_lure = 0;
+        return;
+    }
+    if (e->x_pad) return;
+    if (hit) {
+        br_pressure += BR_IMPACT;
+        e->ai_data[7] = 6;
+    } else {
+        dx = iabs((i16)player.x - FIX8_TO_INT(e->x) - 8);
+        dy = iabs((i16)player.y - FIX8_TO_INT(e->y));
+        if ((dx <= 12 && dy >= 32) || (dy <= 12 && dx >= 32)) {
+            ++br_lure;
+            if (br_lure == 8 || br_lure == 16) e->ai_data[7] = 6;
+        } else if (br_lure) {
+            --br_lure;
+        }
+    }
+    if (br_pressure + br_lure < BR_PRESSURE) return;
+    br_bloom = BR_RUSH_OPEN;
+    br_pressure = br_lure = 0;
+    e->ai_data[7] = 12;
+    sfx_play(SFX_WEAK);
+}
+
 static u8 tell_len(void) {
     if (RUN_IS_EASY()) return LUNGE_TELL_E;
     return boss_act >= ACT_WITHER ? LUNGE_TELL_4 : LUNGE_TELL;
@@ -736,6 +772,7 @@ void briar_tick(entity_t *e) BANKED {
     // it frozen in place (#1467 review).
     if (br_bloom && !e->x_pad) br_bloom--;
     act_tick(e);
+    if (rush_active) rush_pressure(e, 0);
     // Act I has no eruption, creep or adds: no call (the S2 fps floor).
     if (boss_act || e->state == ST_DOOM) {
         u8 d = briar_bar_tick(e);
@@ -883,7 +920,8 @@ u8 briar_reject(u8 i, u8 j) BANKED {
     s = &entities[i];
     if (!br_clank_cool) {
         br_clank_cool = 6;
-        sfx_play(SFX_TICK);
+        if (rush_active) rush_pressure(&entities[j], 1);
+        if (!br_bloom) sfx_play(SFX_TICK);
         fx_spawn(SPR_FX_IMPACT, 0, FIX8_TO_INT(s->x), FIX8_TO_INT(s->y), 5);
     }
     s->flags &= (u8)~(EF_ACTIVE | EF_ALIVE);
