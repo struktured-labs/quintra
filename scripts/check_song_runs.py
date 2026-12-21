@@ -20,12 +20,22 @@ def pitch(code):
     return value + 22 if value > 1 else None
 
 
-def read_lead(path):
+def read_pulses(path):
     body = path.read_text().split('_rows[', 1)[1].split('};', 1)[0]
     data = bytes(int(x, 16) for x in re.findall(r'0x([0-9a-fA-F]{2})', body))
     if not data or len(data) % 4:
         raise ValueError(f'Invalid song rows in {path}')
-    return list(map(pitch, data[::4]))
+    return list(map(pitch, data[::4])), list(map(pitch, data[1::4]))
+
+
+def read_lead(path):
+    return read_pulses(path)[0]
+
+
+def check_counter(counter, ref):
+    for row, note in ref.get('counter', []):
+        if row >= len(counter) or counter[row] != note:
+            yield f'row {row} lost the second pulse onset at MIDI {note}'
 
 
 def check(lead, ref):
@@ -46,13 +56,15 @@ def main():
     refs = json.loads(REFERENCE.read_text())
     failures = []
     for slug, ref in refs.items():
-        lead = read_lead(SONGS / f'song_{slug}.c')
+        lead, counter = read_pulses(SONGS / f'song_{slug}.c')
+        failures.extend(f'{slug} {issue}' for issue in check_counter(counter, ref))
         failures.extend(f'{slug} {issue}' for issue in check(lead, ref))
     if failures:
         raise SystemExit('\n'.join(failures))
     print(f'[song-runs] OK {len(refs)} songs, '
           f'{sum(len(r["phrases"]) for r in refs.values())} reviewed phrases, '
-          f'{sum(len(r["moving"]) for r in refs.values())} rapid windows')
+          f'{sum(len(r["moving"]) for r in refs.values())} rapid windows, '
+          f'{sum(len(r.get("counter", [])) for r in refs.values())} second pulse notes')
 
 
 if __name__ == '__main__':
