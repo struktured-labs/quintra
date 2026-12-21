@@ -331,6 +331,7 @@ pub const VARIANTS: [StageVariant; 11] = [
 pub const VARIANT_EIDS: [u8; 3] = [RIFT_CANTOR, FOLD_STAR, VEIL_MAGUS];
 
 /// The original frames of `eid`, from the shared animation table.
+#[cfg(test)]
 pub fn base_frames(eid: u8) -> (&'static [&'static str], &'static [&'static str]) {
     let e = grids::ENEMY_ANIM.iter().find(|e| e.eid == eid).expect("enemy in ENEMY_ANIM");
     (e.a, e.b.expect("variant enemies animate with an authored frame B"))

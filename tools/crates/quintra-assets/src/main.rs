@@ -345,6 +345,11 @@ pub fn generate_enemy_anim() -> String {
     let _ = writeln!(o, "static const u8 enemy_anim_tiles[{N_EIDS}] = {{ {} }};", list(&tiles_n));
     let _ = writeln!(o, "static const u8 enemy_anim_slot[{N_EIDS}] = {{ {} }};", list(&slot));
     let _ = writeln!(o, "static const u8 enemy_anim_var[{N_EIDS}] = {{ {} }};", list(&var_row));
+    for &eid in enemy_variants::VARIANT_EIDS.iter() {
+        let names: Vec<String> = enemy_variants::VARIANTS.iter().filter(|v| v.eid == eid)
+            .map(|v| format!("{} {}", v.stage, v.name)).collect();
+        let _ = writeln!(o, "// enemy {eid} per-dungeon looks: {}", names.join(", "));
+    }
     let _ = writeln!(o, "static const u8 enemy_anim_stage_unit[{}] = {{ {} }};", stage_unit.len(), list(&stage_unit));
     o.push_str(r#"static const u8 enemy_anim_bit[8] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
 
