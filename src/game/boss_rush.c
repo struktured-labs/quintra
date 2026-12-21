@@ -54,6 +54,7 @@ typedef struct {
     u16 split[RUSH_BOSSES];
     u32 rs;
     u32 seed;            // shown as the run's 8-hex-digit code
+    u8  first;           // zero for a ranked run, else first arena in practice
 } rush_sav_t;
 #define RUSH_SRAM ((rush_sav_t *)0xA000)
 static rush_sav_t *R;
@@ -348,6 +349,7 @@ static screen_id_t start_body(void) {
     if (!R->rs) R->rs = 0x5EED1A2BUL;
     R->seed = R->rs;
     R->picked = 0;
+    R->first = 0;
     class_select_easy_mode = 0;
     title_stage_warp = 0xFF;
     player_init_from_class(rmod(5));
@@ -388,7 +390,7 @@ static void gather_spoils(void) {
 static u16 rush_total_time(void) {
     u8 i, n = R->k;
     u16 t = 0;
-    for (i = 0; i < n; ++i) t = (u16)(t + R->split[i]);
+    for (i = R->first; i < n; ++i) t = (u16)(t + R->split[i]);
     return t;
 }
 
@@ -400,6 +402,7 @@ static void note_record(void) {
     u8 old_easy;
     u16 t = rush_total_time();
     u8 better;
+    if (R->first) return;   // practice never updates tries, clears or bests
     rec_load(&rec);
     old_easy = (rec.best_tag & RUSH_TAG_EASY) ? 1u : 0u;
     if (rec.tries == 0) better = 1;
@@ -468,6 +471,24 @@ static screen_id_t next_fight(void) {
     return SCREEN_ROOM;
 }
 
+// Spend the seeded draws only on confirmation. Browsing back to Harkstone
+// leaves the original hero, kit, RNG stream and ranked run intact.
+static screen_id_t practice_start(void) {
+    for (R->k = 1; R->k <= R->first; ++R->k) {
+        grant((u8)(pickup_farfold_relic_for_class(rmod(3)) + 10u));
+        grant(ITEM_ID_IRON_HEART);
+        roll_offers();
+        grant(R->offer[rmod(3)]);
+    }
+    R->k = R->first;
+    player.hp = player.hp_max;
+    player.coins = (u16)(10u * R->k);
+    player.maxwill_xp = (u16)(8u * R->k);  // boss kills, at most 72 of 80
+    if (R->k == BOSSES_TO_WIN)
+        run_state.room_counter = run_state_boss_room(BOSSES_TO_WIN - 1);
+    return next_fight();
+}
+
 static void put_time(u16 t) {
     text_u16((u16)(t / 60u));
     text_write(":");
@@ -504,7 +525,7 @@ static const char * const rush_starter_name[5] = {
 
 static void render_reveal(void) {
     u8 k, row = 7;
-    gotoxy(5, 1); text_write("BOSS  RUSH");
+    gotoxy(5, 1); text_write(R->first ? " PRACTICE" : "BOSS  RUSH");
     gotoxy(1, 3); text_write("YOUR VESSEL");
     gotoxy(13, 3);
     text_write(rush_class_name[rush_hero()]);
@@ -525,10 +546,18 @@ static void render_reveal(void) {
             text_write(card_for(player.inventory[k])->name);
         }
     put_stats(12);
-    gotoxy(1, 14); text_write("FIRST  "); text_write(rush_boss_name[0]);
-    put_seed(1, 15);
-    gotoxy(1, 16); text_write("A FIGHT  10 BOSSES");
-    gotoxy(1, 17); text_write("SELECT  PICK HERO");
+    gotoxy(1, 13); text_write("LEFT RIGHT  BOSS");
+    if (R->first) {
+        gotoxy(1, 14); text_u16(R->first + 1u); text_write("/10  ");
+        text_write(rush_boss_name[R->first]);
+        gotoxy(1, 15); text_write("AUTO GIFTS  "); text_u16(R->first);
+        gotoxy(1, 16); text_write("A FIGHT  B RESET");
+    } else {
+        gotoxy(1, 14); text_write("FIRST  "); text_write(rush_boss_name[0]);
+        put_seed(1, 15);
+        gotoxy(1, 16); text_write("A FIGHT  10 BOSSES");
+    }
+    if (!R->picked) { gotoxy(1, 17); text_write("SELECT  PICK HERO"); }
 }
 
 // Gift cards: framed rows with a 16x16 icon on the left (game/rush_gift.c).
@@ -547,7 +576,11 @@ static void render_cards(void) {
 
 static void render_intermission(void) {
     u16 t = R->split[R->k - 1];
-    gotoxy(4, 0); text_u16(R->k); text_write(" OF 10 DOWN");
+    if (R->first) {
+        gotoxy(2, 0); text_write("PRACTICE  "); text_u16(R->k); text_write(" OF 10");
+    } else {
+        gotoxy(4, 0); text_u16(R->k); text_write(" OF 10 DOWN");
+    }
     gotoxy(1, 1); text_write(rush_boss_name[R->k - 1]);
     gotoxy(t >= 600u ? 14u : 15u, 1); put_time(t);
     gotoxy(3, 2); text_write("CHOOSE A GIFT");
@@ -561,12 +594,14 @@ static void render_results(void) {
     u8 k;
     u16 total = 0;
     gotoxy(4, 0);
-    text_write(R->failed ? "RUSH  FALLEN" : "RUSH CLEARED");
+    if (R->first) text_write("PRACTICE");
+    else text_write(R->failed ? "RUSH  FALLEN" : "RUSH CLEARED");
     for (k = 0; k < RUSH_BOSSES; ++k) {
         gotoxy(2, (u8)(2 + k));
         text_write(rush_boss_name[k]);
         gotoxy(14, (u8)(2 + k));
-        if (k < R->k) { put_time(R->split[k]); total = (u16)(total + R->split[k]); }
+        if (k < R->first) text_write("SKIP");
+        else if (k < R->k) { put_time(R->split[k]); total = (u16)(total + R->split[k]); }
         else if (k == R->k && R->failed) text_write("DIED");
         else text_write("--");
     }
@@ -597,7 +632,7 @@ static void enter_body(void) {
     }
     palette_bg_fill_attrs(0);
     if (R->page == RUSH_PAGE_INTERMISSION) rush_gift_dress_cards(R->offer, R->cursor);
-    else if (R->page == RUSH_PAGE_RESULTS) rush_gift_dress_results(R->k, R->failed);
+    else if (R->page == RUSH_PAGE_RESULTS) rush_gift_dress_results(R->k, R->failed, R->first);
     SHOW_BKG;
     DISPLAY_ON;
 }
@@ -606,6 +641,18 @@ void rush_exit(void) { rush_gift_hide(); }
 
 static screen_id_t tick_body(u8 pressed) {
     if (R->page == RUSH_PAGE_REVEAL) {
+        if ((pressed & (J_LEFT | J_RIGHT)) || ((pressed & J_B) && R->first)) {
+            if (pressed & J_B) R->first = 0;
+            else if (pressed & J_LEFT)
+                R->first = R->first ? (u8)(R->first - 1) : RUSH_BOSSES - 1;
+            else if (++R->first >= RUSH_BOSSES) R->first = 0;
+            sfx_play_cue(SFX_CUE_CURSOR);
+            DISPLAY_OFF;
+            cls();
+            render_reveal();
+            DISPLAY_ON;
+            return SCREEN_SELF;
+        }
         if ((pressed & J_SELECT) && !R->picked) {
             // PICK: class select (Easy toggles there), then RUN_INIT rerolls
             // the kit for that hero. The results page tags the run.
@@ -616,6 +663,7 @@ static screen_id_t tick_body(u8 pressed) {
         if (pressed & (J_A | J_START)) {
             sfx_play_cue(SFX_CUE_CONFIRM);
             R->fight_start = run_state.run_timer;
+            if (R->first) return practice_start();
             room_stage_seen = 0xFF;
             return SCREEN_ROOM;
         }

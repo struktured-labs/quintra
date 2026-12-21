@@ -245,7 +245,7 @@ void rush_gift_dress_cards(const u8 *offer, u8 cursor) BANKED {
 
 // ---- results ---------------------------------------------------------------
 
-void rush_gift_dress_results(u8 beaten, u8 failed) BANKED {
+void rush_gift_dress_results(u8 beaten, u8 failed, u8 first) BANKED {
     u8 k, y, edge = failed ? P_RED : P_GOLD;
     u8 base = (u8)(SPR_CLASS_BASE + (u8)((player.class_id < 5u ? player.class_id : 0u)
         * SPR_CLASS_STRIDE));
@@ -258,7 +258,7 @@ void rush_gift_dress_results(u8 beaten, u8 failed) BANKED {
         y = (u8)(2u + k);
         paint(0, y, 1, edge);
         paint(19, y, 1, edge);
-        if (k < beaten) {
+        if (k >= first && k < beaten) {
             put_tile(1, y, T_GEM);
             paint(1, y, 1, P_GOLD);
             paint(14, y, 5, P_GOLD);

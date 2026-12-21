@@ -144,21 +144,13 @@ static void floor_rect(u8 x0, u8 y0, u8 w, u8 h) {
             room_tilemap[y][x] = BGT_FLOOR;
 }
 
-static void set_tile_live(u8 x, u8 y, u8 tile, u8 attr) {
-    room_tilemap[y][x] = tile;
-    wait_vbl_done();
-    VBK_REG = 0;
-    set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y(y), 1, 1, &tile);
-    VBK_REG = 1;
-    set_bkg_tiles(ROOM_BG_MAP_X(x), ROOM_BG_MAP_Y(y), 1, 1, &attr);
-    VBK_REG = 0;
-}
+void push_seal_hint(const u8 *route) BANKED;
+u8 push_seal_step(u8 *route, u8 *bx, u8 *by) BANKED;
 
 // Push Seal: the crate must be shoved onto a 2x2 gold socket along an
 // L-shaped route (two legs of 2-3 shoves). The Rust mirror
 // (quintra-procgen push_seal.rs) proves every variant solvable from any
-// tile of the cleared apron under the push rules in room.c. A crate wedged
-// off-route is reset by stepping out through the always-open return door.
+// tile of the cleared apron under the push rules in room.c. Wrong shoves rewind the phrase.
 static void prepare_push(u32 seed) {
     u8 sel = (u8)(seed >> 4) & 3;
     u8 sx = (sel & 1) ? 10 : 8;
@@ -188,6 +180,16 @@ static void prepare_push(u32 seed) {
     room_tilemap[y][x + 1] = BGT_BLOCK_TR;
     room_tilemap[y + 1][x] = BGT_BLOCK_BL;
     room_tilemap[y + 1][x + 1] = BGT_BLOCK_BR;
+    // The pebbled square marks the turn. Both legs are at least two
+    // tiles long so it never overlaps the starting stone or gold socket.
+    rune_order[0] = x;
+    rune_order[1] = y;
+    rune_order[2] = (seed & 64) ? x : sx;
+    rune_order[3] = (seed & 64) ? sy : y;
+    rune_order[4] = 0;
+    for (x0 = rune_order[2]; x0 < rune_order[2] + 2; ++x0)
+        for (y0 = rune_order[3]; y0 < rune_order[3] + 2; ++y0)
+            room_tilemap[y0][x0] = BGT_FLOOR3;
     puzzle_block_x = x;
     puzzle_block_y = y;
     room_puzzle_locked = 1;
@@ -541,35 +543,8 @@ u8 puzzle_on_block_moved(u8 old_x, u8 old_y) BANKED {
     }
     if (room_puzzle_kind != PUZZLE_PUSH_SEAL || !room_puzzle_locked) return 0;
     if (old_x != puzzle_block_x || old_y != puzzle_block_y) return 0;
-    {
-        // Follow the crate one tile, then repaint any socket quadrant the
-        // shove floored. Only a crate seated exactly on the socket solves.
-        u8 nx = old_x, ny = old_y, i, j;
-        if (old_x + 1 < ROOM_W && room_tilemap[old_y][old_x + 1] == BGT_BLOCK)
-            nx = (u8)(old_x + 1);
-        else if (old_x && room_tilemap[old_y][old_x - 1] == BGT_BLOCK)
-            nx = (u8)(old_x - 1);
-        else if (old_y + 1 < ROOM_H && room_tilemap[old_y + 1][old_x] == BGT_BLOCK)
-            ny = (u8)(old_y + 1);
-        else if (old_y && room_tilemap[old_y - 1][old_x] == BGT_BLOCK)
-            ny = (u8)(old_y - 1);
-        puzzle_block_x = nx;
-        puzzle_block_y = ny;
-        for (j = 0; j < 2; ++j)
-            for (i = 0; i < 2; ++i) {
-                u8 tx = (u8)(room_socket_x + i), ty = (u8)(room_socket_y + j);
-                // The shove redraw used plain terrain colours; restore the
-                // gold socket on every quadrant the crate does not cover.
-                if (room_tilemap[ty][tx] == BGT_FLOOR
-                    || room_tilemap[ty][tx] == BGT_FLOOR3)
-                    set_tile_live(tx, ty, BGT_FLOOR, BGPAL_DOOR);
-            }
-        if (nx != room_socket_x || ny != room_socket_y) {
-            sfx_play_rune((u8)((nx + ny) & 3));
-            return 0;
-        }
-    }
-    mark_puzzle_solved(0);
+    if (!push_seal_step(rune_order, &puzzle_block_x, &puzzle_block_y)) return 0;
+    mark_puzzle_solved(1);
     return 1;
 }
 
@@ -678,6 +653,8 @@ static u8 update_sequence(u8 tx, u8 ty) {
 u8 puzzle_update_player(void) BANKED {
     u8 tx = (u8)((player.x + 8) >> 3);
     u8 ty = (u8)((player.y + 12) >> 3);
+    if (room_puzzle_kind == PUZZLE_PUSH_SEAL && room_puzzle_locked
+        && !(entity_anim_counter & 7)) push_seal_hint(rune_order);
     puzzle_spawner_tick();
     tick_rune_flash();
     rune_echo_tick();

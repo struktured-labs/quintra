@@ -412,17 +412,30 @@ def push_seal_contract():
             pb.tick()
         assert cairn() != (bx, by), f"cairn at {bx},{by} would not move {direction}"
 
+    bx, by = cairn()
+    horizontal = ["right" if bx < sx else "left"] * abs(bx - sx)
+    vertical = ["down" if by < sy else "up"] * abs(by - sy)
+    if pb.memory[TM + by * 20 + sx] == 20:
+        first, second = horizontal, vertical
+    else:
+        assert pb.memory[TM + sy * 20 + bx] == 20, "missing turn cue"
+        first, second = vertical, horizontal
+
+    # Turning early used to solve via another shortest path.
+    shove(first[0])
+    shove(second[0])
+    assert cairn() == (bx, by) and pb.memory[LOCKED], "miss did not rewind"
+    assert not pb.memory[RS + 27] & 1, "wrong path paid the reward"
     shoves = 0
-    while cairn()[0] != sx:
-        shove("right" if cairn()[0] < sx else "left")
+    for direction in first + second:
+        shove(direction)
         shoves += 1
+        if shoves < len(first + second):
+            assert pb.memory[LOCKED], "a partial melody released the seal"
         if shoves == 1:
-            assert pb.memory[LOCKED] == 1, "an off-socket shove released the seal"
             frames.append(pb.screen.image.copy())
             frames[-1].save(out / "push-seal-mid.png")
-    while cairn()[1] != sy and pb.memory[LOCKED]:
-        shove("down" if cairn()[1] < sy else "up")
-        shoves += 1
+    assert cairn() == (sx, sy)
     for _ in range(30):
         pb.tick()
     assert shoves >= 4, f"socket route was trivial ({shoves} shoves)"

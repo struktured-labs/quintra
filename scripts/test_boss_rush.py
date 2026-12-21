@@ -156,7 +156,9 @@ def start_rush(e):
         return False
     check(e.m[RUSH_STATE] != 0, "rush_active set by title B")
     check(e.m[PL + PL_HP] == e.m[PL + PL_HP_MAX], "rush starts at full HP")
-    e.tick(10)
+    # Unmuted transitions can still be clearing VRAM at frame ten.
+    e.until(lambda: e.shows(5, 1, "A WEAPON") and e.row(6, 3, 1)[0] != 0, 40)
+    e.tick(3)
     # The weapon name has its own row: "A WEAPON ASTRAL SPEAR" (21 chars)
     # and Corvin's FEATHERBARB wrapped past column 19 (lane 5 QA).
     blank = font_tiles(" ")[0]

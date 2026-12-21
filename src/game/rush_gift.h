@@ -18,7 +18,7 @@ void rush_gift_dress_cards(const u8 *offer, u8 cursor) BANKED;
 // LCD on: recolour the cards and icons for a new cursor (attrs + OAM only).
 void rush_gift_select(u8 cursor) BANKED;
 // LCD off. beaten = fights won; failed = died at fight `beaten`.
-void rush_gift_dress_results(u8 beaten, u8 failed) BANKED;
+void rush_gift_dress_results(u8 beaten, u8 failed, u8 first) BANKED;
 // Park the OAM slots these pages use.
 void rush_gift_hide(void) BANKED;
 
