@@ -57,7 +57,7 @@ u8 hk_dead;
 static u8 hk_from;         // the well a jump leaves (0xFF none)
 static u8 hk_rows;         // rows of the new body drawn (0..HK_H)
 static u8 hk_clock;        // palette beat
-static u8 hk_lit;          // palette state loaded: bit 0 glow, bit 1 flash
+static u8 hk_lit;          // palette state loaded: 0 shut, 1 open, 2 hit, 3 closing pulse
 static u8 hk_loaded;       // the body's tiles are in VRAM
 // Milestone 2 (spec §4): where the next jump lands, and the hearing.
 static u8 hk_dest;         // the well the next jump lands in (0xFF unchosen)
@@ -115,27 +115,28 @@ static u8 choir_role(u8 k, u8 w);
 // ------------------------------------------------------------ palettes
 
 // Colour 0 is the arena floor's main shade, so the stone's open pixels read
-// as floor (as the Golem's). Tile colours: 1 the cyan body, 2 the navy
-// outline, 3 the cream highlight; the stage's boss ramp is navy, cyan,
-// cream at 1, 2, 3.
+// as floor (as the Golem's). The whole silhouette changes value and hue
+// on opening, so the player can watch incoming attacks and still see it.
 static void load_palettes(u8 lit) {
     u16 body[4], glow[4];
     const u16 *pal = boss_stage_pal[HARK_SKIN];
     body[0] = glow[0] = boss_arena_floor_palette[2];
-    if (lit & 2) {
+    if (lit == 2) {
         // The hit flash: the whole stone goes pale for a beat.
         body[1] = glow[1] = 0x7FFF;
         body[2] = glow[2] = pal[2];
         body[3] = glow[3] = 0x7FFF;
+    } else if (lit) {
+        // Gold armour, bright visor. Pulse to lighter gold near the end,
+        // keeping the warm cue for every remaining damageable tick.
+        body[1] = lit == 3 ? 0x37BF : 0x069F;
+        glow[1] = lit == 3 ? 0x7FFF : 0x17DF;
+        body[2] = glow[2] = 0x2007;
+        body[3] = glow[3] = 0x7FFF;
     } else {
-        body[1] = glow[1] = pal[2];
+        body[1] = glow[1] = 0x51C9;  // steel blue
         body[2] = glow[2] = pal[1];
-        body[3] = glow[3] = pal[3];
-        if (lit & 1) {
-            // The core is open: the visor and the prism burn near white.
-            glow[1] = 0x7FF4;
-            glow[3] = 0x7FFF;
-        }
+        body[3] = glow[3] = 0x7F34;
     }
     palette_bg_load(5, body);
     palette_bg_load(6, glow);
@@ -1240,7 +1241,7 @@ void harkstone_tick(entity_t *core, u8 busy) BANKED {
     lit = (hk_window || hk_stagger) ? 1 : 0;
     // #1657: the window's last ticks blink: it is about to shut.
     if (hk_window && hk_window < HK_CLOSE_WARN && !hk_stagger && (hk_window & 4))
-        lit = 0;
+        lit = 3;
     if (core->ai_data[7] & 1) lit = 2;
     if (lit != hk_lit || !(++hk_clock & 7)) {
         load_palettes(lit);
@@ -1304,9 +1305,14 @@ u8 harkstone_contact(void) BANKED {
                    (i16)player.x + 17, (i16)player.y + 17);
 }
 
+extern u8 boss_bar_prop;  // boss_bar.c, reset by boss_bar_track each frame
+
 u8 harkstone_draw(u8 oam) BANKED {
     entity_t *e = &entities[large_boss_index];
     large_boss_oam_base = 255;
+    // The third well can be off camera. Mirror the open state on the
+    // health bar in coin gold (OBJ 5, tile bank 1), even during a flash.
+    if (hk_window || hk_stagger) boss_bar_prop = 0x0D;
     // The hit flash / volley tell counts down in the boss draw (enemy_ai.c
     // re-arms the tell only at 0); the stone shows it through its palette.
     if (e->ai_data[7]) --e->ai_data[7];
