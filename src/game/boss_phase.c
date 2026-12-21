@@ -103,6 +103,13 @@ static void area_tick(entity_t *e) {
     static const i8 dy[4] = { 0,0,-16,16 };
     u8 i, stage = e->ai_data[2];
     i16 x, y;
+#ifndef HY_KEEP_PRESSURE
+    // #1659: the Blood Hydra's pools, vents and Bloodtide (hydra_bar.c)
+    // replace the shared area strike, whose burst spawned on the hero. The
+    // test lives here, not on boss_phase_tick's path: one compare there on
+    // every boss tick cost Harkstone's room lag frames (boss_frantic_music).
+    if (stage == HYDRA_SKIN) return;
+#endif
     // A Doom Strike's omen is the only thing to read (#1577). Bogheart's
     // stage-4 roots and bog stay below (#1607 replaced the mire ring).
     if (boss_doom_live()) { area_armed = 0; return; }
@@ -222,16 +229,6 @@ u8 boss_phase_tick(entity_t *e) BANKED {
         boss_phase_clock = ++e->y_frac;
         return 0;
     }
-#ifndef HY_KEEP_PRESSURE
-    // #1659: the Blood Hydra's pools, vents and Bloodtide (hydra_bar.c)
-    // replace the shared area strike, whose burst spawned on the hero, and
-    // its Hydralings replace the summons.
-    else if (e->ai_data[2] == HYDRA_SKIN) {
-        if (e->x_pad) { e->x_pad--; return 1; }
-        boss_phase_clock = ++e->y_frac;
-        return 0;
-    }
-#endif
     if (e->x_pad) { e->x_pad--; return 1; }
     boss_phase_clock = ++e->y_frac;
     if (e->ai_data[2] == 4 && mire_roots_service(e)) hurt(2);
