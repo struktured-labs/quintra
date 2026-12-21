@@ -78,15 +78,32 @@ def main():
     assert pb.memory[rs + 1] == dungeon_entry_room(8, seed), \
         f"Stage 9 opened in wrong room: {pb.memory[rs + 1]} " \
         f"expected {dungeon_entry_room(8, seed)} seed={seed:#x}"
+
+    weapons, tools = set(), set()
+
     def check_build(stage):
         items = [pb.memory[player + 24 + i] for i in range(stage)]
         assert len(set(items)) == stage and all(21 <= i <= 29 for i in items), items
-        assert pb.memory[player + 24 + stage] == 255
+        count = 0 if not stage else 1 + (stage - 1) // 3
+        supplies = [pb.memory[player + 24 + stage + i] for i in range(count)]
+        assert len(set(supplies)) == count and set(supplies) <= {40, 41, 42}, supplies
+        assert all(pb.memory[player + 24 + i] == 255 for i in range(stage + count, 16))
+        primary, secondary = pb.memory[player + 21], pb.memory[player + 18]
+        owned = pb.memory[player + 44] >> 4
+        assert owned.bit_count() == count
+        assert not (owned & (pb.memory[player + 45] >> 4)), "Pack diverted to B Items"
+        if stage:
+            assert primary in (0, 1, 2, 3, 4, 20, 21) and primary != pb.memory[player]
+            assert 45 <= secondary <= 48 and owned & (1 << (secondary - 45))
+            weapons.add(primary)
+            tools.add(secondary)
+        else:
+            assert (primary, secondary) == (0, 10), "stage 1 lost Wolfkin's starter gear"
         assert pb.memory[player + 49] == (1, 2, 3, 3, 4, 4, 4, 4, 4)[stage]
         assert pb.memory[player + 50] == (0, 40, 25, 170, 0, 0, 0, 0, 0)[stage]
         assert pb.memory[player + 2] == pb.memory[player + 1]
         assert stage <= pb.memory[player + 5] <= 15
-        return items
+        return items, primary, secondary, owned, supplies
 
     easy = check_build(8)
     assert pb.memory[rs + 26] == 1, "Easy selection was lost during warp"
@@ -132,6 +149,9 @@ def main():
         for _ in range(stage):
             press(pb, "down")
         press(pb, "a", 20)
+        hero = stage % 5
+        for _ in range(hero):
+            press(pb, "down", 8)
         press(pb, "a")
         for _ in range(900):
             pb.tick()
@@ -145,9 +165,20 @@ def main():
         assert pb.memory[rs + 1] == dungeon_entry_room(stage, seed), \
             f"Stage {stage + 1} opened in room {pb.memory[rs + 1]} " \
             f"expected {dungeon_entry_room(stage, seed)} seed={seed:#x}"
+        assert pb.memory[player] == hero
         check_build(stage)
+        if stage == 1:
+            # A single granted B tool cycles back to the class spell.
+            pb.tick(100)
+            press(pb, "start", 55)
+            assert pb.memory[screen] == 9
+            press(pb, "select", 40)
+            press(pb, "left", 12)
+            assert pb.memory[player + 18] == 10 + hero
         pb.stop(save=False)
 
+    assert len(weapons) > 1 and len(tools) > 1, (weapons, tools)
+    print("A weapons", sorted(weapons), "B tools", sorted(tools))
     print("[title-stage-warp] PASS code, cancel, all 9 stages, class/Easy flow, progression")
 
 

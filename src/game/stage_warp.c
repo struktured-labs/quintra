@@ -6,6 +6,39 @@
 #include "game/player.h"
 #include "render/hud.h"
 
+// A warp simulates gear already found on the way here. Draw without
+// replacement so even the last stage leaves five Pack slots free.
+static void warp_gear(u8 stage) {
+    u8 tools[KEY_ITEM_COUNT] = {
+        ITEM_ID_BOOMERANG, ITEM_ID_HOOKSHOT, ITEM_ID_MORNINGSTAR, ITEM_ID_BOMBS
+    };
+    u8 supplies[3] = { ITEM_ID_RIFT_BOMB, ITEM_ID_ECHO_CHIME, ITEM_ID_MIRROR_SHARD };
+    u8 count = stage >= 7 ? 3 : stage >= 4 ? 2 : 1;
+    u8 weapons = pickup_weapon_count();
+    u8 i, j, weapon;
+
+    // Roll from the same weapon table as an orb. Exclude the class starter
+    // by substituting the last entry if the roll lands on the starter.
+    if (weapons > 1) {
+        weapon = pickup_weapon_from_roll(rng_range((u8)(weapons - 1)));
+        if (weapon == player.starter_weapon)
+            weapon = pickup_weapon_from_roll((u8)(weapons - 1));
+        player.starter_weapon = weapon;
+    }
+    for (i = 0; i < count; ++i) {
+        j = rng_range((u8)(KEY_ITEM_COUNT - i));
+        pickup_regrant(tools[j]);
+        if (!i) player.active_item = tools[j];
+        tools[j] = tools[KEY_ITEM_COUNT - 1 - i];
+
+        j = rng_range((u8)(3 - i));
+        pickup_regrant(supplies[j]);
+        supplies[j] = supplies[2 - i];
+    }
+    // Already equipped, so START still opens the main Pack (and Rift Index).
+    player.waygear_equipped &= (u8)~(player.waygear_owned & 0xF0u);
+}
+
 // Match the deep-stage checkpoints' minimum attack, speed, heart and
 // mastery curves. Roll real relic effects on top, using the campaign taper.
 void apply_stage_warp_progression(u8 stage) BANKED {
@@ -29,6 +62,7 @@ void apply_stage_warp_progression(u8 stage) BANKED {
         if (player.atk < atk) player.atk = atk;
         if (player.spd < spd) player.spd = spd;
     }
+    if (stage) warp_gear(stage);
     player.hp = player.hp_max;
     player.mp = player.mp_max;
     player.coins = (u16)(stage * 8u);
