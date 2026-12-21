@@ -219,8 +219,8 @@ def main():
         tier = addr("_room_appearance_tier")
 
         def no_tier_rise(then=None):
-            # A gear-tier rise (1/3/6 relics) correctly plays its own Sigil
-            # fanfare through a melody lock, muting any pickup voice that
+            # A gear-tier rise (1/3/6 relics) plays its own three-note
+            # fanfare with a melody lock, muting any pickup voice that
             # frame. Pin the shown tier at the top so these pickups are
             # heard as themselves (the equip ping that plays instead is
             # overwritten by the pickup voice later in the same frame).

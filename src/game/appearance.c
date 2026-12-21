@@ -93,23 +93,26 @@ void room_refresh_player_appearance(u8 celebrate) BANKED {
     if (!celebrate) room_gear_flash_ticks = 0;
     // Bank 7 tables: load them from bank 7, never dereference here (#347).
     class_palette_load_hero(class_id, tier, weapon_palette_kind());
+    // A palette restore after a spell needs no VRAM writes.
+    // A drop back to tier one must restore the original top tiles too.
+    if (tier_changed && (tier >= 2 || old_tier >= 2))
+        gear_art_load(tier, 0);
     tiles_load_weapon_sprite(player.starter_weapon);
     tiles_load_shield_sprite(class_id);
     if (celebrate && (tier_changed || weapon_changed)) {
-        fx_spawn(SPR_FX_IMPACT, 0x06,
-            (i16)player.x - 3, (i16)player.y - 3, 14);
-        fx_spawn(SPR_FX_IMPACT, 0x06,
-            (i16)player.x + 11, (i16)player.y + 9, 18);
-        // A new colour gets its own name and chime, not the weapon-swap
-        // ping (#254). The reward chime also plays through a melody lock.
         if (tier > old_tier) {
             // Cause, then effect: RELIC3 / BOSS 3, then GEAR 2.
             hud_show_word(gear_cause_word(tier));
             hud_show_word((u8)(NW_GEAR1 - 1 + tier));
-            sfx_play_reward(SFX_REWARD_SIGIL);
+            gear_sparks();
+            sfx_play_gear();
             palette_obj_load(1, gear_flash_palette);
             room_gear_flash_ticks = GEAR_FLASH_FRAMES;
         } else {
+            fx_spawn(SPR_FX_IMPACT, 0x06,
+                (i16)player.x - 3, (i16)player.y - 3, 14);
+            fx_spawn(SPR_FX_IMPACT, 0x06,
+                (i16)player.x + 11, (i16)player.y + 9, 18);
             sfx_play_equip();
         }
     }
