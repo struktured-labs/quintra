@@ -1943,11 +1943,14 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
         if (wolfkin_melee && !(keys & J_B)) {
             if ((keys & J_A) && !max_fired)
                 wolfkin_sword_try_fire(keys, effective_atk, w->p1, w->p0, muted);
-        } else if ((keys & J_A) && !(keys & J_B) && !max_fired) {
+        } else if ((keys & J_A) && !(keys & J_B) &&
+                   (!max_fired || player.class_id == 3)) {
             // The ranged path shares the same contextual TALK edge. Checking
             // it before the cooldown gate means a resident always answers,
             // even if the prior turbo shot has not cooled down yet.
-            if (player.fire_cooldown == 0) {
+            // Tide Vortex includes a regular aimed shot at every tier,
+            // even on the cast frame when MAX just set the cooldown.
+            if (max_fired || player.fire_cooldown == 0) {
                 u8 dir = room_input_dir8(keys, player.facing);
                 u8 dmg = (u8)(w->p1 + effective_atk);
                 u8 cooldown = player_fire_delay(w->p0);

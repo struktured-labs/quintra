@@ -73,7 +73,7 @@ def near_damage(level):
     pb = boot(3, maxwill=level)
     try:
         arm(pb)
-        body = make_crawler(pb, 10, 96, 64)
+        body = make_crawler(pb, 10, 76, 44)
         pb.memory[COUNT] = 1
         hp0 = pb.memory[body + 14]
         fire_max(pb)
@@ -98,11 +98,15 @@ def l1_vortex():
     try:
         arm(pb)
         set_level(pb, 1, 77)
-        near = make_crawler(pb, 10, 96, 64)
+        near = make_crawler(pb, 10, 76, 44)
         far = make_crawler(pb, 11, 140, 116)
         weak = make_crawler(pb, 12, 60, 64, hp=1)
+        # fire_max aims east. Only the normal shot can reach this target
+        # beyond the L1 radius. Keep vortex-only targets out of its lane.
+        lane = make_crawler(pb, 13, 144, 64)
+        lane_hp = pb.memory[lane + 14]
         shot = make_shot(pb, 22, 100, 70)
-        pb.memory[COUNT] = 3
+        pb.memory[COUNT] = 4
         far_hp, near_hp = pb.memory[far + 14], pb.memory[near + 14]
         fire_max(pb)
         lock = (get16(pb, READY_AT) - get16(pb, FRAME)) & 0xFFFF
@@ -120,6 +124,9 @@ def l1_vortex():
               pb.memory[far + 14] == far_hp)
         check("L1 does not wash hostile shots",
               pb.memory[shot] == 1 and pb.memory[shot + 1] & 0x01)
+        pb.tick(20)
+        check("L1 aimed shot reaches beyond the vortex",
+              pb.memory[lane + 14] < lane_hp and pb.memory[far + 14] == far_hp)
         # 77 + 2 (cap-level cast) + 1 (the weak body's kill) = 80 -> L2.
         check("cast +2 and kill +1 cross 80 XP to L2 with 0 left",
               not pb.memory[weak + 1] & 0x02

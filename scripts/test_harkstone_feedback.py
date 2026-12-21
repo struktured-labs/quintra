@@ -11,7 +11,7 @@ then, as Sauran: walking right up to the stone cost nothing.
      HK_BREATH_EVERY-th (3; was 7), and a quiet opening landing opens for
      HK_QUIET_TICKS (110; was 50) and holds the stone HK_BREATH_HOLD longer.
   2. The opening is loud: the weak point's ping (sfx_play(SFX_WEAK)) on the
-     landing that opens; the glow burns while open and blinks off in the
+     landing that opens; the glow burns while open and pulses in the
      last HK_CLOSE_WARN ticks.
   3. Armour vs hit, shot for shot at the same spot: on the shut stone a
      shot plays the ricochet (sfx_play_armour), costs no HP, sets no hurt
@@ -57,10 +57,12 @@ WELL_TY = [int(v) for v in re.search(
 SFX_WEAK = [m.group(1) for m in re.finditer(
     r"^\s*(SFX_\w+)", (ROOT / "src/audio/sfx.h").read_text(), re.M)].index("SFX_WEAK")
 HK_WINDOW, HK_WELL, HK_NOISE = addr("_hk_window"), addr("_hk_well"), addr("_hk_noise")
+BAR_OAM = addr("_boss_bar_oam")
 BAR_Y = addr("_boss_bar_y")
 BAR_Y0 = 18                                 # BOSS_BAR_OAM_Y
 GLOW = addr("_palette_bg_shadow") + (6 * 4 + 1) * 2    # BG 6, colour 1
-LIT = 0x7FF4                                # harkstone.c: the open visor
+BODY = GLOW - 8                             # BG 5, colour 1
+LIT = 0x17DF                                # harkstone.c: the open visor
 HP, IFRAMES = PL + 2, PL + 15
 NR43 = 0xFF22
 RICOCHET, IMPACT = 0x19, 0x63               # sfx_impact.c's NR43 values
@@ -134,6 +136,13 @@ def cadence():
             weak0 = seen["weak"]
             gaps.append(wait_landing(pb, boss))
             opened.append(pb.memory[HK_WINDOW])
+            # The far well can be off camera. Check the actual health bar
+            # cells on both guard and breath landings with the hero at left.
+            prop = 0x0D if opened[-1] else 0x0C
+            base = pb.memory[BAR_OAM]
+            assert base <= 36
+            attrs = [pb.memory[0xFE03 + 4 * (base + i)] for i in range(4)]
+            assert attrs == [prop] * 4, (opened[-1], attrs)
             assert (seen["weak"] > weak0) == bool(pb.memory[HK_WINDOW]), (
                 "the opening ping does not follow the window", opened)
         n_open = sum(1 for w in opened if w)
@@ -160,6 +169,10 @@ def cadence():
             glow = pb.memory[GLOW] | pb.memory[GLOW + 1] << 8
             if pb.memory[boss + 24]:
                 continue                    # a flash (the crack tell) owns it
+            body = pb.memory[BODY] | pb.memory[BODY + 1] << 8
+            if w < CLOSE_WARN or len(early) >= 16:
+                assert (body, glow) in ((0x069F, LIT), (0x37BF, 0x7FFF)), (
+                    "vulnerable armour lost its gold cue", w, hex(body), hex(glow))
             (late if w < CLOSE_WARN else early).append(glow == LIT)
         # The landing's white flash comes first; then the glow burns steady.
         # (it may hand over with a flicker in the first ticks).
