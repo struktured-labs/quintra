@@ -22,28 +22,7 @@
 
 BANKREF(run_init_enter)
 
-// A stage warp approximates the prior-Colossus reward curve used by the
-// external deep-stage checkpoints. It deliberately grants no rare optional
-// relics: this is a credible late-run baseline, not god mode. Max HP comes
-// from secrets (#1276): it models one heart container found a region, the
-// first by the third stage (after 2, 5 and 8 cleared), as
-// scripts/make_stage_states.py does.
-static void apply_stage_warp_progression(u8 stage) {
-    static const u8 rewards[3] = {
-        ITEM_ID_POWER_STONE, ITEM_ID_SWIFT_FANG, ITEM_ID_BLOOD_SIGIL,
-    };
-    u8 i;
-    for (i = 0; i < stage; ++i) {
-        u8 item = rewards[i % 3];
-        if (i == 1 || i == 4 || i == 7)
-            player.hp_max = (u8)(player.hp_max + 2 > HP_CAP ? HP_CAP : player.hp_max + 2);
-        player.inventory[i] = item;
-        if (player.atk < 15) player.atk++;
-        if (item == ITEM_ID_SWIFT_FANG && player.spd < PLAYER_SPD_MAX) player.spd++;
-    }
-    player.hp = player.hp_max;
-    player.coins = (u16)(stage * 8u);
-}
+void apply_stage_warp_progression(u8 stage) BANKED;
 
 void run_init_enter(void) {
     u32 seed = (u32)loop_frame_counter ^ 0xA5A5A5A5UL;

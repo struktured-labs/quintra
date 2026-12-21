@@ -13,6 +13,8 @@
 #include "audio/sfx.h"
 #include "core/types.h"
 #include "game/inventory.h"
+#include "game/title.h"
+#include "game/boss_rush.h"
 #include "game/inventory_copy.h"
 #include "game/inventory_visual.h"
 #include "game/inventory_aim.h"
@@ -285,7 +287,19 @@ void inventory_exit(void) {
 
 screen_id_t inventory_tick(u8 keys, u8 pressed) {
     u8 tool_action, gear_action;
-    keys;
+    // Hold UP and tap START on Pack to draft a fresh campaign.
+    if (inventory_page == 6) {
+        screen_id_t next = title_cheat_tick(pressed);
+        if (next != SCREEN_TITLE) return next;
+        inventory_enter();
+        return SCREEN_SELF;
+    }
+    if (!inventory_page && (pressed & J_START) && (keys & J_UP) && !rush_active) {
+        inventory_page = 6;
+        OBJ_HIDE();
+        title_cheat_begin();
+        return SCREEN_SELF;
+    }
     if (inventory_page) {
         if (inventory_page == 4) {
             u8 aim = inventory_aim_tick(pressed);

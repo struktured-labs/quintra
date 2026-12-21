@@ -78,13 +78,48 @@ def main():
     assert pb.memory[rs + 1] == dungeon_entry_room(8, seed), \
         f"Stage 9 opened in wrong room: {pb.memory[rs + 1]} " \
         f"expected {dungeon_entry_room(8, seed)} seed={seed:#x}"
-    assert list(pb.memory[player + 24:player + 32]) == \
-        [22, 27, 29, 22, 27, 29, 22, 27], \
-        "Stage 9 did not receive its deterministic prior-boss build"
-    assert pb.memory[player + 2] == pb.memory[player + 1], \
-        "warped champion did not begin at full health"
+    def check_build(stage):
+        items = [pb.memory[player + 24 + i] for i in range(stage)]
+        assert len(set(items)) == stage and all(21 <= i <= 29 for i in items), items
+        assert pb.memory[player + 24 + stage] == 255
+        assert pb.memory[player + 49] == (1, 2, 3, 3, 4, 4, 4, 4, 4)[stage]
+        assert pb.memory[player + 50] == (0, 40, 25, 170, 0, 0, 0, 0, 0)[stage]
+        assert pb.memory[player + 2] == pb.memory[player + 1]
+        assert stage <= pb.memory[player + 5] <= 15
+        return items
+
+    easy = check_build(8)
     assert pb.memory[rs + 26] == 1, "Easy selection was lost during warp"
 
+    pb.tick(100)
+    for _ in range(5):
+        press(pb, "start", 15)
+        if pb.memory[screen] == 9:
+            break
+    assert pb.memory[screen] == 9, pb.memory[screen]
+    for cancel in [True, False]:
+        pb.tick(50)
+        pb.button_press("up")
+        pb.tick(3)
+        press(pb, "start", 30)
+        pb.button_release("up")
+        pb.tick(5)
+        assert pb.memory[screen] == 9, pb.memory[screen]
+        row = 0x9800 + 32
+        assert list(pb.memory[row + 5:row + 9]) == [28, 19, 16, 30]
+        if cancel:
+            press(pb, "b", 50)
+            assert pb.memory[screen] == 9 and check_build(8) == easy
+    press(pb, "up")
+    press(pb, "a", 20)
+    assert pb.memory[screen] == 2
+    press(pb, "a")
+    for _ in range(900):
+        pb.tick()
+        if pb.memory[screen] == 5:
+            break
+    assert pb.memory[screen] == 5 and pb.memory[rs + 11] == 8
+    assert check_build(8) != easy
     pb.stop(save=False)
 
     # Exercise every remaining destination through the same public controller
@@ -110,6 +145,7 @@ def main():
         assert pb.memory[rs + 1] == dungeon_entry_room(stage, seed), \
             f"Stage {stage + 1} opened in room {pb.memory[rs + 1]} " \
             f"expected {dungeon_entry_room(stage, seed)} seed={seed:#x}"
+        check_build(stage)
         pb.stop(save=False)
 
     print("[title-stage-warp] PASS code, cancel, all 9 stages, class/Easy flow, progression")

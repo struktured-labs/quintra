@@ -27,14 +27,15 @@ static const u8 code[10] = {
 static void render(void) {
     cls();
     gotoxy(3, 1);  text_write("- RIFT INDEX -");
-    gotoxy(2, 3);  text_write("A FORBIDDEN PATH");
+    gotoxy(2, 3);  text_write("START A NEW RUN");
+    gotoxy(1, 4);  text_write("REPLACES YOUR SAVE");
 
     gotoxy(5, 6);  text_write("STAGE ");
     text_digit((u8)(stage_cursor + 1));
     text_write(" OF 9");
     gotoxy(2, 8);  text_write(stage_names[stage_cursor]);
 
-    gotoxy(3, 11); text_write("STAGE-READY BUILD");
+    gotoxy(2, 11); text_write(stage_cursor ? "RANDOMIZED BUILD" : "STARTING BUILD");
     gotoxy(3, 13); text_write("UP/DOWN    ONE");
     gotoxy(3, 14); text_write("LEFT/RIGHT THREE");
     gotoxy(2, 16); text_write("A CHOOSE  B CLOSE");
