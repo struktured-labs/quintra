@@ -107,3 +107,24 @@ u8 music_song_select(u8 track_id) BANKED {
     }
     return 0;
 }
+
+#ifdef QUINTRA_MUSIC_RENDER
+// Keep the render-only selection switch out of the home bank.
+void render_select_track(u8 track) BANKED {
+    music_stage_number = track & 0x3F;
+    if ((track & 0xC0) == 0x40) {
+        // #1501: the other tracks, by 0x40 | k.
+        switch (track & 0x3F) {
+            case 0: music_play_title(); break;
+            case 1: music_play_gameover(); break;
+            case 2: music_play_victory(); break;
+            case 3: music_play_village(); break;
+            case 4: music_play_riftwild(); break;
+            case 5: music_play_hollow_riftwild(); break;
+            case 7: music_play_hexa(); break;
+            default: music_play_riftwild_den(); break;
+        }
+    } else if (track & 0x80) music_play_stage();
+    else music_play_boss();
+}
+#endif

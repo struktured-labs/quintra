@@ -296,6 +296,19 @@ def expressive(rig: Rig) -> None:
           f"no style table: the song's own duty and flat envelope (NR21 0x{m[NR21]:02X} NR22 0x{m[NR22]:02X})")
 
 
+def soft_pulses(rig: Rig) -> None:
+    ART = 0x80
+    rows = [((note(69) + 56) | ART, note(64) + 56, note(45), 0)]
+    rows += [(HOLD, HOLD, HOLD, 0)] * 31
+    rig.play(rows, q8=0x0C00, voice=(0x40, 0xA0, 0x40, 0x70, 0x20), styles=[0x85] * 4)
+    rig.until_row(1)
+    m = rig.pb.memory
+    check(m[NR22] == 0x83, "soft lead keeps articulation and drops two volume steps")
+    check(m[NR12] == 0x43, "soft counter drops three volume steps")
+    rig.pb.tick(6)
+    check(m[NR22] == SILENT, "soft staccato lead still cuts after five frames")
+
+
 def dynamics(rig: Rig) -> None:
     print("dynamics (a gain a bar)")
     bar = [(note(69), note(64), note(45), drum(DR_KICK_PUNCH))] + [(HOLD, HOLD, HOLD, 0)] * 15
@@ -431,6 +444,7 @@ def main() -> int:
         voices(rig)
         expressive(rig)
         vibrato_depth(rig)
+        soft_pulses(rig)
         dynamics(rig)
         audible_pitch(rig)
     finally:

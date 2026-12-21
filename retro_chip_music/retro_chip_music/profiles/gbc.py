@@ -158,4 +158,6 @@ def piece_of(code: int) -> str | None:
 
 def midi_of(code: int) -> int | None:
     c = code & 0x7F
+    if 70 <= c <= 125:  # soft pulse attack
+        c -= 56
     return c + NOTE_OFFSET if c > HOLD else None

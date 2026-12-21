@@ -36,6 +36,7 @@ const u8 quintra_n_rooms   = N_ROOM_TEMPLATES;
 // the hero's HP (the frantic layer reads it), then sets render_request.
 volatile u8 render_track;
 volatile u8 render_request;
+void render_select_track(u8 track) BANKED;
 
 void main(void) {
     // The LCD stays on: GBDK's wait_vbl_done returns at once with it off,
@@ -49,21 +50,7 @@ void main(void) {
         wait_vbl_done();
         if (render_request) {
             render_request = 0;
-            music_stage_number = render_track & 0x3F;
-            if ((render_track & 0xC0) == 0x40) {
-                // #1501: the other tracks, by 0x40 | k.
-                switch (render_track & 0x3F) {
-                    case 0: music_play_title(); break;
-                    case 1: music_play_gameover(); break;
-                    case 2: music_play_victory(); break;
-                    case 3: music_play_village(); break;
-                    case 4: music_play_riftwild(); break;
-                    case 5: music_play_hollow_riftwild(); break;
-                    case 7: music_play_hexa(); break;
-                    default: music_play_riftwild_den(); break;
-                }
-            } else if (render_track & 0x80) music_play_stage();
-            else music_play_boss();
+            render_select_track(render_track);
         }
         music_tick();
     }

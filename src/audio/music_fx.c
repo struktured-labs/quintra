@@ -581,7 +581,9 @@ void music_song_expr_frame(void) BANKED {
 
 void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
     u16 note;
-    u8 piece, code, artic, duty, env;
+    u8 piece, code, artic, duty, env, soft;
+    // Pulse codes 70..125 play the same MIDI 36..91 with a softer attack.
+    // Bit 7 remains independent, and bass and kit use their own formats.
     // The hit before the bass: a bar start's wave rewrite (song_wave_scale)
     // then cannot push the drum's APU write past the frame edge (#1557).
     piece = (u8)(drum & 0x7F);
@@ -592,6 +594,8 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
         drum_hit((u8)(piece - 1));
     }
     code = (u8)(lead & SONG_NOTE_MASK);
+    soft = code >= 70u && code <= 125u;
+    if (soft) code -= 56u;
     artic = (u8)(lead & SONG_ARTIC);
     if (code != SONG_HOLD) {
         song_lead_gate = 0;
@@ -628,12 +632,15 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
                 }
             }
             NR21_REG = duty;
+            if (soft && (env >> 4) > 2u) env -= 0x20;
             NR22_REG = song_env(env);
             NR23_REG = (u8)(note & 0xFF);
             NR24_REG = (u8)(0x80 | (note >> 8));
         }
     }
     code = (u8)(counter & SONG_NOTE_MASK);
+    soft = code >= 70u && code <= 125u;
+    if (soft) code -= 56u;
     artic = (u8)(counter & SONG_ARTIC);
     if (code != SONG_HOLD && sfx_music_ch1_clear()) {
         if (code == SONG_REST || (u8)(code + 22) < SONG_PULSE_FLOOR) {
@@ -655,6 +662,7 @@ void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED {
             }
             NR10_REG = 0x00;
             NR11_REG = duty;
+            if (soft && (env >> 4) > 3u) env -= 0x30;
             NR12_REG = song_env(env);
             NR13_REG = (u8)(note & 0xFF);
             NR14_REG = (u8)(0x80 | (note >> 8));
