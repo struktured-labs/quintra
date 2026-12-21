@@ -10,7 +10,6 @@
 //! `generate_enemy_anim` appends these frames to the animation atlas and
 //! emits a per-stage unit table that the tick and the spawn prime read.
 
-use crate::grids;
 
 pub struct StageVariant {
     pub eid: u8,
@@ -333,7 +332,7 @@ pub const VARIANT_EIDS: [u8; 3] = [RIFT_CANTOR, FOLD_STAR, VEIL_MAGUS];
 /// The original frames of `eid`, from the shared animation table.
 #[cfg(test)]
 pub fn base_frames(eid: u8) -> (&'static [&'static str], &'static [&'static str]) {
-    let e = grids::ENEMY_ANIM.iter().find(|e| e.eid == eid).expect("enemy in ENEMY_ANIM");
+    let e = crate::grids::ENEMY_ANIM.iter().find(|e| e.eid == eid).expect("enemy in ENEMY_ANIM");
     (e.a, e.b.expect("variant enemies animate with an authored frame B"))
 }
 
