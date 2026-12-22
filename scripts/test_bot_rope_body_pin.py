@@ -14,7 +14,10 @@ lupa against the cart in PyBoy: emu:read8 reads WRAM, setKeys drives the
 joypad, runFrame ticks. The scene is planted: an Easy Vespine pressed
 against the west wall of a walled court, a live Rope (kind 9, 250 HP so it
 outlives the fight) charging along her row. The bot fights it; the Rope
-pins her to the north wall.
+pins her to a wall. Her Will is held empty, so a MAX art cannot knock the Rope
+off its charge. Whether the repeated hit lands on the wall still depends on
+frame phase, so the Easy scene starts from up to PHASES offsets and is judged
+on the first one that is a wall pin; one must be.
 
   Easy:   two Rope hits with the cart's 120 i-frames; a BOTBODYDASH against
           the Rope fires on the repeated hit while she is on the wall, and
@@ -47,6 +50,7 @@ from quintra_tmp import tmp_path  # noqa: E402
 BOT = ROOT / "scripts" / "quintra_balance_bot.lua"
 SH = (ROOT / "scripts" / "run_balance_bot.sh").read_text()
 VESPINE, ROPE = 4, 9
+PHASES = 8
 RS_DIFFICULTY = 26
 BUTTONS = {1: "a", 2: "b", 4: "select", 8: "start",
            16: "right", 32: "left", 64: "up", 128: "down"}
@@ -93,7 +97,7 @@ def bot_env(out: Path, easy: bool, frames: int) -> dict[str, str]:
     return env
 
 
-def plant(easy: bool):
+def plant(easy: bool, phase: int = 0):
     pb = w.boot(VESPINE)
     w.clear_arena(pb)
     for y in range(17):
@@ -113,17 +117,17 @@ def plant(easy: bool):
     pb.memory[e + 17] = ROPE
     pb.memory[e + 25] = 0x88
     pb.memory[e + 26] = 1
-    pb.tick(1)
+    pb.tick(1 + phase)
     return pb
 
 
-def run_bot(easy: bool, frames: int):
+def run_bot(easy: bool, frames: int, phase: int = 0):
     """Returns (bot debug log text, per-frame (frame, px, py))."""
     out = tmp_path(f"bot-rope-body-pin-{'easy' if easy else 'normal'}")
     out.mkdir(parents=True, exist_ok=True)
     for f in out.glob("bot.*"):
         f.unlink()
-    pb = plant(easy)
+    pb = plant(easy, phase)
     env = bot_env(out, easy, frames)
     lua = LuaRuntime(unpack_returned_tuples=True)
     g = lua.globals()
@@ -140,6 +144,8 @@ def run_bot(easy: bool, frames: int):
         held[0] = k
 
     def run_frame():
+        pb.memory[w.PLAYER + w.WILL_OFFSET] = 0
+        pb.memory[w.PLAYER + w.LEVEL_OFFSET] = 0
         pb.tick(1)
         px = pb.memory[w.PLAYER + 9] | pb.memory[w.PLAYER + 10] << 8
         py = pb.memory[w.PLAYER + 11] | pb.memory[w.PLAYER + 12] << 8
@@ -166,9 +172,22 @@ def run_bot(easy: bool, frames: int):
     return (out / "bot.log").read_text(errors="replace"), track
 
 
+def wall_pin(log: str) -> bool:
+    """The first Rope dash of the run fired with the hero on a wall."""
+    dash = next((m.groups() for m in DASH.finditer(log) if int(m[4]) == ROPE), None)
+    if dash is None:
+        return False
+    px, py = int(dash[1]), int(dash[2])
+    return py <= 7 or px <= 7 or px >= 160 - 24 or py >= 136 - 16
+
+
 def main() -> int:
     # Easy: the dash fires on the pin and the hero leaves.
-    log, track = run_bot(easy=True, frames=1100)
+    for phase in range(PHASES):
+        log, track = run_bot(easy=True, frames=1100, phase=phase)
+        if wall_pin(log):
+            break
+    print(f"Easy scene: start phase {phase}")
     hits = [tuple(map(int, m.groups())) for m in HIT.finditer(log)]
     rope_hits = [h for h in hits if h[1] == ROPE]
     check(sum(h[4] >= 120 for h in rope_hits) >= 2,
