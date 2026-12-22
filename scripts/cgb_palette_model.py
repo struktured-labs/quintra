@@ -1,0 +1,61 @@
+"""Palette RAM as a real CGB would hold it.
+
+A CGB ignores a palette byte written while the LCD draws a line (STAT mode 3);
+the index still steps on. PyBoy keeps every byte, so its screenshots and its
+palette RAM hide a page that loads colours with the LCD on (#1708). This hooks
+the cartridge's palette writers and drops what hardware would drop.
+
+  model = PaletteModel(pyboy, noi_text)   # before the screen under test
+  model.lost(slots_bg, slots_obj)         # after: slots that differ
+"""
+import re
+
+WRITERS = [  # (first symbol, last symbol or None, bytes past it): code only
+    ("_palette_bg_load", "_palette_obj_load", 0x80, 0x50),
+    ("_lcd_veil_up", "_lcd_veil_font_min", 0, 0x50),   # static veil_write
+    ("_palette_bg_commit_vblank", None, 0x80, 0),
+    ("_palette_obj_commit_vblank", None, 0x80, 0),
+]
+
+
+class PaletteModel:
+    def __init__(self, pb, noi):
+        self.pb, self.m = pb, pb.memory
+        self.ram = {0x69: [None] * 64, 0x6B: [None] * 64}
+        self.dropped = 0
+        self.sites = 0
+
+        def sym(name):
+            v = int(re.search(rf"DEF {name} 0x([0-9A-F]+)", noi).group(1), 16)
+            return v >> 16, v & 0xFFFF
+        self.shadow = {0x69: sym("_palette_bg_shadow")[1],
+                       0x6B: sym("_palette_obj_shadow")[1]}
+        for first, last, after, before in WRITERS:
+            bank, lo = sym(first)
+            hi = (sym(last)[1] if last else lo) + after
+            lo -= before
+            code = [self.m[bank, a] for a in range(lo, hi)]
+            for i in range(len(code) - 2):
+                # ldh (n), a and ld (nn), a: SDCC emits both.
+                if code[i + 1] in self.ram and (code[i] == 0xE0 or (
+                        code[i] == 0xEA and code[i + 2] == 0xFF)):
+                    pb.hook_register(bank, lo + i, self._write, code[i + 1])
+                    self.sites += 1
+
+    def _write(self, port):
+        m = self.m
+        index = m[0xFF00 + port - 1] & 0x3F
+        if m[0xFF40] & 0x80 and m[0xFF41] & 3 == 3:
+            self.dropped += 1
+            return
+        self.ram[port][index] = self.pb.register_file.A
+
+    def _lost(self, port, slots):
+        want = [self.m[self.shadow[port] + i] for i in range(64)]
+        return [s for s in slots
+                if self.ram[port][s * 8:s * 8 + 8] != want[s * 8:s * 8 + 8]]
+
+    def lost(self, bg=(), obj=()):
+        """[("BG", slot), ...] whose hardware colours are not the asked ones."""
+        return [("BG", s) for s in self._lost(0x69, bg)] + \
+               [("OBJ", s) for s in self._lost(0x6B, obj)]
