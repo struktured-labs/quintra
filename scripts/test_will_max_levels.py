@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Max-Will levels for Picsean's Tide Vortex and Corvin's Murderstorm Eclipse.
+"""Max-Will levels for Picsean's Tide Vortex, Corvin's Murderstorm Eclipse
+and Vespine's Royal Stinger.
 
 Spec: docs/superpowers/specs/2026-11-21-max-will-levels.md (§3.3-§3.8, §4).
 
@@ -15,8 +16,10 @@ Checks on the live ROM:
   or eclipse; L3 adds the veil, a 24-tick Effigy, the snap and a 14 px
   eclipse; L4 is the full 48-tick art with a 26 px eclipse, the Mark
   extension and the corona in OAM 24..31;
-- Picsean's and Corvin's first Will pip charges faster at L1 (spend 16 vs 40), while
-  another hero keeps the full-art clock at any level;
+- Vespine (#1680) grows from a short dart (L1) to a lodged stinger (L2), the
+  Venom Sac (L3) and Brood Rupture's four droplet pops (L4);
+- their first Will pips charge faster at L1 (spend 16 vs 40), while another
+  hero keeps the full-art clock at any level;
 - Continue keeps the level and XP, an older 49-byte player save resumes
   at L1 / 0, and an out-of-range level is clamped to L4.
 """
@@ -310,6 +313,177 @@ def corvin_levels():
                   hit == base + level and back == 0, f"ahead={hit} behind={back}")
 
 
+# Vespine's cast centre in the flat 160x136 court, and the crawler fixture's
+# body point: a 0x77 hitbox puts it (+3, +3) from the entity's x, y.
+VX, VY = 48, 72
+BODY = 3
+POISON = 1
+STATUS_KIND = addr("_enemy_status_kind")
+
+
+def vespine_cast(level, bodies, on_pass=None, xp=0, shots=()):
+    """One right-facing MAX at `level`. bodies are body points relative to
+    the cast centre, held still for the whole art. Returns a dict with each
+    body's HP loss by tick, the poisoned slots, and the art's telemetry."""
+    pb = boot(4, maxwill=level)
+    try:
+        clear_arena(pb)
+        put16(pb, PLAYER + 9, VX - 8)
+        put16(pb, PLAYER + 11, VY - 8)
+        spots = [(VX + dx - BODY, VY + dy - BODY) for dx, dy in bodies]
+        ents = [fx.crawler(pb, i, x, y) for i, (x, y) in enumerate(spots, 10)]
+        fx.arm(pb)
+        set_level(pb, level, xp)
+        assert press_max_held(pb, "right"), f"Vespine L{level} did not fire"
+        lock = (get16(pb, READY_AT) - get16(pb, FRAME)) & 0xFFFF
+        planted = [fx.hostile_shot(pb, 24 + i, VX + dx - 3, VY + dy - 3)
+                   for i, (dx, dy) in enumerate(shots)]
+        hits = [[] for _ in ents]
+        last = [200] * len(ents)
+        out = {"poison": set(), "cels": {}, "carrier": set()}
+
+        def sample():
+            t = pb.memory[fx.TICK]
+            for i, (e, (x, y)) in enumerate(zip(ents, spots)):
+                hp = pb.memory[e + 14]
+                if hp != last[i]:
+                    # room_tick entry: this pass still has to run tick t, so
+                    # the loss belongs to the tick before it.
+                    hits[i].append((t - 1, last[i] - hp))
+                    last[i] = hp
+                if pb.memory[STATUS_KIND + 10 + i] == POISON:
+                    out["poison"].add(i)
+                    # Poison's own damage would blur the art's hits.
+                    pb.memory[STATUS_KIND + 10 + i] = 0
+                pin(pb, e, x, y)
+            if pb.memory[fx.LIVE]:
+                for c in fx.carriers(pb):
+                    out["carrier"].add(t)
+                out["cels"][t] = sum(bool(pb.memory[OAM + k * 4])
+                                     for k in range(32, 36))
+            if on_pass:
+                on_pass(pb, t)
+
+        run_art_by_pass(pb, sample)
+        assert not pb.memory[fx.LIVE], f"Vespine L{level} never ended"
+        sample()
+        out.update(hits=hits, lock=lock, life=pb.memory[fx.TICK],
+                   level=pb.memory[LEVEL], xp=get16(pb, XP),
+                   eaten=[not (pb.memory[s] == 1 and pb.memory[s + 1] & 1
+                               and not pb.memory[s + 1] & 0x10)
+                          for s in planted],
+                   leaked=len(fx.carriers(pb)))
+        return out
+    finally:
+        pb.stop(save=False)
+
+
+def loss(hits, lo=0, hi=99):
+    return sum(d for t, d in hits if lo <= t <= hi)
+
+
+def vespine_levels():
+    # In the short dart's reach; beside it (pincers' 14px nip only); at the
+    # far end of the full flight; on a droplet; and past the whole ring.
+    near, nip = (26, 0), (26, 13)
+    far = (60, 0)
+    first = []
+    for level, life in enumerate((18, 28, 54, 54), 1):
+        # A cast pays its XP after the art latches: 78 + 2 crosses to L2 at
+        # L1, and the art and the lock must still be L1's.
+        got = vespine_cast(level, [near, nip], xp=78 if level == 1 else 0,
+                           shots=[(18, -8)])
+        check(f"Vespine L{level} lasts {life} ticks", got["life"] == life,
+              f"ticks={got['life']}")
+        want = 120 + 60 * level
+        check(f"Vespine L{level} recast lock is ~{want} frames",
+              want - 20 <= got["lock"] <= want, f"lock={got['lock']}")
+        stinger = loss(got["hits"][0], hi=12)
+        first.append(stinger)
+        check(f"Vespine L{level} stinger poisons", 0 in got["poison"])
+        check(f"Vespine L{level} pincers {'nip' if level >= 3 else 'absent'}",
+              bool(loss(got["hits"][1], hi=12)) == (level >= 3),
+              str(got["hits"][1]))
+        check(f"Vespine L{level} front guard", got["eaten"] == [level >= 3])
+        burst = loss(got["hits"][0], 40, 48)
+        check(f"Vespine L{level} sac {'bursts' if level >= 3 else 'absent'}",
+              burst == (stinger if level >= 3 else 0),
+              f"stinger={stinger} burst={burst}")
+        check(f"Vespine L{level} leaks no carrier", not got["leaked"])
+        lodged = max(got["carrier"])
+        check(f"Vespine L{level} {'lodges' if level > 1 else 'never lodges'}",
+              lodged >= life - 2 if level > 1 else lodged <= 6,
+              f"carrier last seen at tick {lodged}")
+        if level == 1:
+            check("Vespine cap cast pays 2 XP",
+                  (got["level"], got["xp"]) == (2, 0),
+                  f"level={got['level']} xp={got['xp']}")
+        reach = vespine_cast(level, [far])
+        check(f"Vespine L{level} dart reach", bool(
+            loss(reach["hits"][0], hi=12)) == (level > 1),
+            str(reach["hits"][0]))
+    base = first[0] - 1
+    check("Vespine stinger bonuses +1/+2/+4/+4",
+          first == [base + n for n in (1, 2, 4, 4)], str(first))
+    return base
+
+
+def brood_rupture(base):
+    # A miss plants the sac 56px ahead (8 + eight 6px steps).
+    sx = 56
+    ne, sw, se, nw = (sx + 24, -24), (sx - 24, 24), (sx + 24, 24), (sx - 24, -24)
+    # Outside the 28px burst (vdist) but inside a 16px pop.
+    drops = [ne, sw, se, nw]
+    outside = (sx, 44)
+    seen = {}
+
+    def swarm(pb, t):
+        # A live Swarm run nearly dry just before the droplets land.
+        if t == 49 and "set" not in seen:
+            pb.memory[fx.SWARM] = seen["set"] = 20
+        elif t == 53:
+            seen["after"] = pb.memory[fx.SWARM]
+
+    for level in (3, 4):
+        seen.clear()
+        got = vespine_cast(level, drops + [outside], on_pass=swarm,
+                           shots=[(sx + 24, -30)])
+        pops = [loss(h, 49, 53) for h in got["hits"]]
+        if level == 3:
+            check("L3 droplets are visual only", pops == [0] * 5
+                  and not got["poison"], f"{pops} {got['poison']}")
+            check("L3 does not refresh the Swarm at the droplets",
+                  seen["after"] < 20, str(seen))
+            continue
+        check("a missed L4 sac still pops all four droplets for MAX+1",
+              pops[:4] == [base + 1] * 4, f"{pops} {got['hits']}")
+        ticks = [[t for t, d in h if t >= 49] for h in got["hits"][:4]]
+        check("the pops stagger NE/SW then NW/SE",
+              ticks == [[50], [50], [51], [51]], str(ticks))
+        check("every popped body is poisoned",
+              got["poison"] == {0, 1, 2, 3}, str(got["poison"]))
+        check("a body past the ring is safe", pops[4] == 0)
+        check("the pops wash no shot", got["eaten"] == [False])
+        check("a pop refreshes a live Swarm", 85 <= seen["after"] <= 97,
+              str(seen))
+        check("the droplets hold at the pops on the 32..35 tail",
+              got["cels"].get(52) == 4, str(got["cels"]))
+    # A body between two droplets of different ticks is popped once, and no
+    # Swarm is started where none was live.
+    got = vespine_cast(4, [(sx + 32, 0)],
+                       on_pass=lambda pb, t: seen.__setitem__(
+                           "idle", pb.memory[fx.SWARM]))
+    late = [d for t, d in got["hits"][0] if t >= 49]
+    check("a body between two droplets is popped at most once",
+          len(late) <= 1, str(got["hits"]))
+    check("the pops do not start a Swarm", seen["idle"] == 0)
+    # Lodged in a body: that body takes the stinger and the burst, no pop.
+    got = vespine_cast(4, [(40, 0), (64, 24)])
+    check("a lodged sac rings its host with pops",
+          loss(got["hits"][0], 49) == 0
+          and loss(got["hits"][1], 49, 53) == base + 1, str(got["hits"]))
+
+
 def charge_clock():
     c1, c4 = charge_gain(2, 1), charge_gain(2, 4)
     check("Corvin L1 charges ~2.5x faster than L4",
@@ -317,6 +491,9 @@ def charge_clock():
     l1, l4 = charge_gain(3, 1), charge_gain(3, 4)
     check("Picsean L1 charges ~2.5x faster than L4",
           l4 > 0 and 2.0 <= l1 / l4 <= 3.0, f"l1={l1} l4={l4}")
+    v1, v4 = charge_gain(4, 1), charge_gain(4, 4)
+    check("Vespine L1 charges ~2.5x faster than L4",
+          v4 > 0 and 2.0 <= v1 / v4 <= 3.0, f"l1={v1} l4={v4}")
     w1, w4 = charge_gain(0, 1), charge_gain(0, 4)
     check("Wolfkin keeps the full-art clock at L1", w1 == w4,
           f"l1={w1} l4={w4}")
@@ -383,9 +560,10 @@ def main():
     damage_ratio()
     l4_caps_xp()
     corvin_levels()
+    brood_rupture(vespine_levels())
     charge_clock()
     continue_compat()
-    print("[will-max-levels] PASS Corvin and Picsean L1-L4 mastery: XP, art scale, "
+    print("[will-max-levels] PASS Corvin, Picsean and Vespine L1-L4 mastery: XP, art scale, "
           "charge clock and Continue")
 
 

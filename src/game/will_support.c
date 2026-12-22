@@ -34,9 +34,11 @@ void will_charge_tick(void) BANKED {
     // #1293: Tired charges Will at half rate.
     if (STATUS_PLAYER_TIRED()) speed >>= 1;
     will_charge_fraction += speed;
-    // Only Corvin's and Picsean's clocks are levelled (will_levels_clock):
-    // the others keep the full-art spend of 40 inline, with no far call.
-    if (player.class_id != 2 && player.class_id != 3) {
+    // Only Corvin's, Picsean's and Vespine's clocks are levelled
+    // (will_levels_clock): the others keep the full-art spend of 40 inline,
+    // with no far call.
+    if (player.class_id != 2 && player.class_id != 3
+        && player.class_id != 4) {
         if (will_charge_fraction < 40) return;
         will_charge_fraction -= 40;
         if (++player.will_charge >= WILL_NEXT_MAX) will_bank_charge();

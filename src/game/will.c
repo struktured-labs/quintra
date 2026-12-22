@@ -162,7 +162,7 @@ u8 will_fire_signature(u8 dir, u8 damage) BANKED {
             if (room_weapon_surge_ticks) will_vespine_swarm_damage++;
             // 97 lets this frame's update launch the first aimed stinger,
             // followed by five turns at sixteen-frame intervals.
-            will_vespine_swarm_ticks = 97;
+            will_vespine_swarm_ticks = VESPINE_SWARM_TICKS;
             if (player.iframes < (room_weapon_surge_ticks ? 28 : 18))
                 player.iframes = room_weapon_surge_ticks ? 28 : 18;
             sfx_play_weapon(PROJ_SPIKE);
