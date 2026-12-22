@@ -27,6 +27,13 @@ def enter():
     boss = next(en+i*28 for i in range(32) if pb.memory[en+i*28] == 2
                 and pb.memory[en+i*28+1]&1 and pb.memory[en+i*28+20]&1)
     pb.memory[boss+14] = pb.memory[boss+23]//2
+    # #1582: half health is Duskharrow's Act III, whose change adds phase HP
+    # (and so lifts it back over the Death Sweep's half-health line). Let
+    # the act settle, then set the half again.
+    for _ in range(60):
+        pb.memory[a['_player']+2] = pb.memory[a['_player']+1]
+        pb.tick()
+    pb.memory[boss+14] = pb.memory[boss+23]//2
     # The link shares authored damage 1:1; turn the Normal Colossus damage
     # cut off (FIGHT_SOAK_OFF, fight_relief.h) as authored_fight() does.
     pb.memory[a['_colossus_soak_carry']] = 0xFF
@@ -59,7 +66,14 @@ def sweep(record, mode):
         victories = pb.memory[a['_run_state']+11]
         if mode == 'lethal':
             pb.memory[boss+14] = 1
-            pb.memory[boss+2] = 3
+            # #1582: Duskharrow is four acts; 1 HP is Act IV, x_frac 4. Its
+            # own act change adds phase HP on the next tick: let that land,
+            # then set the 1 HP again.
+            pb.memory[boss+2] = 4
+            for _ in range(2):
+                pb.memory[pl+2] = pb.memory[pl+1]
+                pb.tick()
+            pb.memory[boss+14] = 1
         pb.memory[pl+15] = pb.memory[pl+20] = 0
         hp, boss_hp = pb.memory[pl+2], pb.memory[boss+14]
         trace = record['sweep_'+mode] = []
@@ -163,7 +177,15 @@ def lethal(record, mutual=False, grace=False):
             raise AssertionError('linked window not reached')
         clear(pb, en, boss)
         pb.memory[boss+14] = 1
-        pb.memory[boss+2] = 3  # Already in the final HP phase; isolate its fatal hit.
+        # Already in the final HP phase; isolate its fatal hit. #1582:
+        # Duskharrow is four acts, so that is x_frac 4, and its own act
+        # change adds phase HP on the next tick: let it land, then 1 HP again.
+        pb.memory[boss+2] = 4
+        for _ in range(2):
+            pb.memory[pl+2] = pb.memory[pl+1]
+            pb.tick()
+        clear(pb, en, boss)
+        pb.memory[boss+14] = 1
         pb.memory[boss+5] = 240
         put16(pb, boss+3, 128)
         put16(pb, boss+7, 24)

@@ -21,6 +21,18 @@
 #define SONG_NOTE(midi) ((u8)((midi) - 22))
 #define SONG_PULSE_FLOOR 36
 #define SONG_WAVE_FLOOR  24
+// Bit 7 on CH2/CH1/CH3 note lanes selects plucked/staccato articulation
+// (decaying envelope + short timed gate cut); zero extra ROM bytes per row.
+#define SONG_ARTIC      0x80
+#define SONG_NOTE_MASK  0x7F
+
+// Per-bar style byte (optional bar_style table in rows_bank; 0 = legacy flat):
+//   bits 7..6: CH2 lead duty (0x00=12.5%, 0x40=25%, 0x80=50%, 0xC0=75%)
+//   bits 5..4: CH1 counter duty (shifted << 2 for NR11)
+//   bits 3..2: CH2 sustain envelope pace (0=flat, 1=pace 7, 2=pace 5, 3=pace 3)
+//   bit  1:    CH1 pluck mode (0=pace 2, 1=crisp pace 1)
+//   bit  0:    CH2 delayed vibrato enable on held lead notes
+#define SONG_STYLE_VIB  0x01
 
 // Drum lane (CH4): 0 is no hit (the last hit finishes), otherwise a
 // music_fx.c kit piece (DR_*) plus one; bit 7 plays it at 5/8 volume.
@@ -44,6 +56,7 @@ typedef struct {
     u8 wave_shape;           // music_load_wave
     const u8 *bar_gain;      // a volume 0..15 a bar, in rows_bank (0: all 15)
     u8 bar_shift;            // rows a bar = 1 << bar_shift (16 or 32)
+    const u8 *bar_style;     // optional per-bar timbre/vibrato in rows_bank (0: legacy flat)
 } music_song_t;
 
 // A bar's volume: the take's own loudness that bar, 15 at its loud bars.
@@ -66,18 +79,32 @@ extern u16 music_song_acc;
 extern const u8 *music_song_gains;   // 0: every bar at full volume
 extern u8 music_song_gain;           // this bar's
 extern u8 music_song_bar_shift;      // rows a bar = 1 << it
+extern const u8 *music_song_styles;  // 0: legacy flat envelopes/duties
+extern u8 music_song_style;          // this bar's style byte
 // The voices' registers for this song, copied from its header.
 enum { SONG_LEAD_DUTY, SONG_LEAD_ENV, SONG_COUNTER_DUTY, SONG_COUNTER_ENV,
     SONG_WAVE_LEVEL, SONG_VOICE_COUNT };
 extern u8 music_song_voice[SONG_VOICE_COUNT];
 extern u8 song_wave_base[16];        // #1557: the song's wave as loaded
 extern u8 song_wave_gain;            // the gain the wave RAM holds
+extern u8 song_wave_now[16];         // #1603: the wave RAM as last written
+
+// #1603: a silent pulse/noise envelope that keeps the channel's DAC on
+// (volume 0, increase, no sweep). NRx2 = 0x00 turns the DAC off: a pop.
+#define SONG_SILENT_ENV 0x08
 
 // Start a song if this track has one (music_song.c); 0 when it has none and
 // the caller plays its form as before.
 u8 music_song_select(u8 track_id) BANKED;
 // Play one row (music_fx.c): each voice when SFX have released it.
-void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum) BANKED;
+// Per-frame song expressiveness (music_fx.c): staccato gates + CH2 delayed
+// vibrato. Both are plain calls, not BANKED (#1669): music_song_frame is
+// their only caller, and music_fx.c and music_song.c are both pinned to
+// bank 48, so the BANKED trampoline was pure overhead every frame.
+// test_music_song_mode checks the two files share a bank.
+void music_song_play_row(u8 lead, u8 counter, u8 bass, u8 drum);
+void music_song_expr_frame(void);
+void music_song_expr_reset(void) BANKED;
 // Reset the sequencer onto the song state already written (music_song.c).
 void music_song_begin(u8 id) BANKED;
 // One frame of a song (music_song.c): the next row when its time is due.

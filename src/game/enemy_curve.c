@@ -12,6 +12,7 @@
 #include "game/procgen.h"
 #include "game/run_state.h"
 #include "game/stat_curve.h"
+#include "enemies.h"
 #include "game/pickup.h"
 
 static u8 stage_index(void) {
@@ -75,6 +76,18 @@ u8 enemy_curve_hit_bonus(void) BANKED {
     // the stage 6-9 fights lopsided with both.
     if (RUN_IS_EASY() || procgen_current_room_is_boss) return 0;
     return bonus[stage_index()];
+}
+
+// #1660: from Shadow Keep on the late hit floor makes every Orc charge cost
+// two hearts, and in the Golden Temple's first rooms 144 of 167 Orc hits on
+// the hero landed mid-charge. A charge keeps the heading it locked at the
+// wind-up, so while that floor applies an Orc winds up longer: more time to
+// leave the lane. Stages 1-5 and Easy (and the attract demos) keep the
+// authored cadence.
+u8 enemy_curve_windup(u8 id, u8 ticks) BANKED {
+    if (id == ENEMY_ORC && enemy_curve_hit_bonus())
+        ticks = (u8)(ticks + ORC_LATE_WINDUP);
+    return ticks;
 }
 
 void enemy_curve_make_alpha(u8 idx) BANKED {

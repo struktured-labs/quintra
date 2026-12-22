@@ -45,6 +45,7 @@ void new_monsters_foyer_warp(void) BANKED;
 #include "game/oath_arts.h"
 #include "game/pickup.h"
 #include "game/player.h"
+#include "game/fight_relief.h"
 #include "game/procgen.h"
 #include "game/boss_arena.h"
 #include "game/projectile.h"
@@ -947,7 +948,7 @@ static void room_slide_north(void) {
 static void place_player_sprite(void) {
     // 16x16 player metasprite — 4 OAM slots, anchored at (x+8, y+16) per GBDK
     if (!room_major_reward_pending && arrival_sprite_grace == 0
-        && player.iframes > 0
+        && player.iframes > fight_soak_quiet   // #1645: not a block's
         && (player.iframes & 0x04)) {
         move_sprite(0, 0, 0);
         move_sprite(1, 0, 0);
@@ -2127,6 +2128,10 @@ screen_id_t room_tick(u8 keys, u8 pressed) {
                 && !RUN_ROOM_IS_TOWN(run_state.room_counter)
                 && !run_state_is_boss_room() && !run_state_is_shop()
                 && !run_state_is_sanctuary()
+                // #1516: a secret vault keeps its parent's cell and has no
+                // hostiles, so it would mark a live Warden beaten, and a
+                // beaten Warden's cell now stays empty.
+                && !run_state.secret_pending
                 && run_state.mission_ready == MISSION_GRAPH_READY) {
                 u8 wlocal = run_state_dungeon_local();
                 if (wlocal == run_state.mission_deep_warden_cell)
@@ -2774,6 +2779,8 @@ void room_draw(void) {
         entity_draw_all();
         place_player_sprite();
     }
+    // The pendulum (34..39) inside the build, so the cap counts it (#1631).
+    if (trap_pend_live) trap_pendulum_draw();
     // Serpent, Cinder pack and Tide Vortex art (one banked call keeps
     // bank 1 above its emergency floor).
     room_draw_overlays();

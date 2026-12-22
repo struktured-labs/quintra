@@ -70,18 +70,26 @@ def run(stage: int, tempo: int) -> list[str]:
         pos[0] = p
 
     def row_frames(n_rows: int) -> float:
-        """Average frames a row over n_rows whole rows."""
+        """Average frames a row over at least n_rows whole rows.
+
+        A loop pass that spans two VBlanks makes audio_tick catch the music
+        up by two frames at once (#1695), so one emulator frame can move it
+        two rows. Count every row it moved, from the form position, not one
+        per frame in which it moved: the tempo is the same, and counting
+        changes read a catch-up as a slow row."""
         start = mem[tm.MUSIC_ROW]
         while mem[tm.MUSIC_ROW] == start:
             tick()
-        frames, rows, last = 0, 0, mem[tm.MUSIC_ROW]
+        frames, rows, last = 0, 0, pos[0]
         while rows < n_rows:
             tick()
             frames += 1
-            if mem[tm.MUSIC_ROW] != last:
-                rows += 1
-                last = mem[tm.MUSIC_ROW]
-        return frames / n_rows
+            step = pos[0] - last
+            if step:
+                # A loop wrap reads as a big step back: one row, as before.
+                rows += step if 0 < step < 8 else 1
+                last = pos[0]
+        return frames / rows
 
     def settle(want: int) -> int:
         """Frames until music_frantic reads `want` (bounded by 2 half bars)."""

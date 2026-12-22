@@ -189,6 +189,9 @@ def main():
         hold_safe(pb)
         clear_hostile_shots(pb)
         put16(pb, PL + 9, head(pb, 1)[0])
+        # An idle head's scales are shut (#1659): send it at the hero.
+        if head(pb, 1)[2] == IDLE and head(pb, 1)[3] > 1:
+            pb.memory[SCRATCH + 4 + 3] = 1
         pb.button_press("a")
         pb.tick()
         pb.button_release("a")

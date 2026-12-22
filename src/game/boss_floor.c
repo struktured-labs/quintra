@@ -165,6 +165,18 @@ u8 boss_floor_at(u8 kind, u8 tx, u8 ty) BANKED {
     return 0;
 }
 
+// 1 if any patch, warning or live, touches column tx in rows ty..ty+h-1
+// (#1583: a walking Sun Golem must not step onto one).
+u8 boss_floor_in_column(u8 tx, u8 ty, u8 h) BANKED {
+    u8 i;
+    if (!boss_floor_live) return 0;
+    for (i = 0; i < BF_SLOTS; ++i)
+        if (bf_kind[i] && (u8)(tx - bf_tx[i]) < bf_w[i]
+            && bf_ty[i] < (u8)(ty + h) && (u8)(bf_ty[i] + bf_h[i]) > ty)
+            return 1;
+    return 0;
+}
+
 // ------------------------------------------------------------ the hero
 
 static u8 hurt(u8 damage, u8 iframes) {
@@ -173,8 +185,7 @@ static u8 hurt(u8 damage, u8 iframes) {
     damage = fight_colossus_soak(damage);
     player.hp = player.hp > damage ? (u8)(player.hp - damage) : 0;
     player.iframes = iframes;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
     return 1;
 }
 

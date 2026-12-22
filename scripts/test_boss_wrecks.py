@@ -86,13 +86,24 @@ def clear_hostile_shots(pb):
 def kill(pb, boss, stage, art, frames):
     """Shoot the boss down from 1 HP; `frames` collects each box after the kill."""
     pb.memory[boss + 14] = 1
+    if stage == 6:
+        # #1583: 1 HP is the Sun Golem's Act IV, whose change adds phase HP
+        # back. Let the act settle, then set 1 HP again.
+        for _ in range(8):
+            hold_safe(pb)
+            pb.tick()
+        pb.memory[boss + 14] = 1
     hydra_head = None
     if stage == 7:
         import test_huge_hydra as th
+        from quintra_harkstone import keep_open
         hydra_head = th.head
+        keep_open(pb, 7)     # #1659: the idle heads are shut
     dead_at = None
     for f in range(900):
         hold_safe(pb)
+        if dead_at is None:
+            pb.memory[boss + 14] = 1    # an act's refill (#1659) must not lift it
         clear_hostile_shots(pb)
         if dead_at is None:
             if hydra_head:   # only the heads take hits (#1306)

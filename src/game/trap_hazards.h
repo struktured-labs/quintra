@@ -157,7 +157,8 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 #define TRAP_SALT_PIVOT_PLACE  23
 
 // The pendulum (#1375) owns OAM 34..39: the pivot, the 2x2 head and a chain
-// link, drawn from its tick before the entity pass. While one is live
+// link, drawn by trap_pendulum_draw in room_draw's build, after the entity
+// pass and before the overlays and the line cap (#1631). While one is live
 // entity_oam_top (entity.h) is 34, so the entity pass and the line cap stop
 // below it. trap_pend_live is the pendulum's wall slot + 1, or 0: a plain
 // WRAM byte, cleared with entity_oam_top on every room build, boss rooms
@@ -165,9 +166,12 @@ void trap_pit_flips(const u8 *tiles, u8 *attrs, u8 line, u8 column) BANKED;
 #define PEND_OAM_LO 34
 extern u8 trap_pend_live;
 // trap_pendulum.c (bank 48): placed last in trap_prepare_room, in a free
-// wall slot; stepped and drawn by trap_wall_tick (returns 1 on a fatal hit).
+// wall slot; stepped by trap_wall_tick (returns 1 on a fatal hit) and drawn
+// by trap_pendulum_draw from room_draw.
 void trap_pendulum_place(u8 seed) BANKED;
 u8 trap_pendulum_tick(u8 i) BANKED;
+// Draws the pose the tick last stepped to; call only while trap_pend_live.
+void trap_pendulum_draw(void) BANKED;
 
 // trap_fault.c (bank 42): a fault line (#1382), placed last in
 // trap_prepare_room and stepped by trap_wall_tick (returns 1 on a fatal

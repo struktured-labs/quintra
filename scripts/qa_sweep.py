@@ -104,14 +104,18 @@ def hero_pose_open(pose_open, obs: dict, px: int, py: int, gates: set[int]) -> b
     """pose_open, with the gates this hero may cross read as floor, and spikes
     too: the cart walks them; only the pilot's own movement avoids them
     (HAZARD_FLOOR, #1062), so a hero knocked onto one is not in a wall.
-    Pits and live magma likewise (OPEN_HAZARD, #1440)."""
-    if pose_open(obs, px, py):
+    Pits and live magma likewise (OPEN_HAZARD, #1440). It judges the
+    cart's collision without the pilot's keep-out overlays (the Kiln King's
+    body, the Hydra coil, Hexa's limbs): a hero thrown into one stands on
+    floor (#1595)."""
+    if pose_open(obs, px, py, overlays=False):
         return True
     from run_pyboy_checkpoints import HAZARD_FLOOR
     passable = gates | HAZARD_FLOOR | OPEN_HAZARD
     floor = lambda ts: [1 if (t & 0x7F) in passable else t for t in ts]
     return pose_open(dict(obs, tiles=floor(obs["tiles"]),
-                          world_tiles=floor(obs.get("world_tiles", []))), px, py)
+                          world_tiles=floor(obs.get("world_tiles", []))), px, py,
+                     overlays=False)
 
 
 NO_PROGRESS_FRAMES = 4000
@@ -400,6 +404,17 @@ def seed_run(mem, run_state: int, seed: int) -> None:
         mem[run_state + RUN_SEED_OFFSET + i] = (seed >> (8 * i)) & 0xFF
 
 
+def room_key(obs: dict) -> tuple:
+    """The room a frame is in, for the room timeline and the per-room
+    detectors: (room, world_screen, world_mode), plus the street in a
+    village. A village's nine streets share one room counter, so without
+    the street no_progress counted a whole walk through the village as one
+    room's loitering (#1597: Wolfkin crossing streets for 4,900 frames)."""
+    key = (obs["room"], obs["world_screen"], obs["world_mode"])
+    town = obs.get("town_screen")
+    return key if town is None else key + (town,)
+
+
 def room_event_detail(last_room, key) -> str | None:
     """The room event's detail when the room key changed, else None."""
     if last_room is None or key == last_room:
@@ -475,6 +490,25 @@ def rime_start(task: dict, out: Path) -> Path:
     return path
 
 
+# #1610: events --stop-on may end a task on. The stall detectors only
+# reported: a task idle beside one body ran on to its frame cap (~5,000
+# frames in Void room 191), and its 6 pos_stall + 1 no_progress read as a
+# slow fight. Opt-in; a soak that wants the full picture leaves it off.
+STOP_KINDS = ("no_progress", "pos_stall", "in_wall", "hang")
+
+
+def stop_rule(task: dict):
+    """The task's stop callback: an explicit ``stop`` callable, else one
+    built from its ``stop_on`` kinds (a list, so a task still pickles into
+    the process pool), else None."""
+    if task.get("stop") is not None:
+        return task["stop"]
+    kinds = frozenset(task.get("stop_on") or ())
+    if not kinds:
+        return None
+    return lambda e: e["kind"] in kinds
+
+
 def run_task(task: dict) -> dict:
     from PIL import Image
     from pyboy import PyBoy
@@ -501,13 +535,13 @@ def run_task(task: dict) -> dict:
         pb.screen.image.convert("RGB").save(p)
         shots.append((frame, tag))
 
-    stop = task.get("stop")         # optional: event dict -> True ends the run
+    stop = stop_rule(task)          # optional: event dict -> True ends the run
     halted = []
 
     def event(frame, kind, detail="", snap=True):
         events.append(dict(task=task["name"], frame=frame, kind=kind, detail=str(detail)))
         if stop is not None and stop(events[-1]):
-            halted.append(frame)
+            halted.append(events[-1])
         if snap:
             shot(frame, kind)
 
@@ -584,7 +618,7 @@ def run_task(task: dict) -> dict:
                 env._set_action(action)
                 if obs["tiles"]:
                     obs["tiles"] = [t & 0x7F for t in obs["tiles"]]
-                key = (obs["room"], obs["world_screen"], obs["world_mode"])
+                key = room_key(obs)
                 moved = room_event_detail(last_room, key)
                 if moved is not None:
                     event(frame, "room", moved)  # same f*-room.png as before
@@ -696,6 +730,11 @@ def run_task(task: dict) -> dict:
                 pb.tick(120)
                 shot(frame + 120, "after-death")
                 break
+        if halted:
+            # #1610: say so, or a stopped task reads as one that ran clean.
+            cause = halted[0]
+            stop = None
+            event(cause["frame"], "stopped", f"on {cause['kind']} ({cause['detail']})", snap=False)
         unknown = sorted(t for t in tiles_seen if t not in WALKABLE and t not in KNOWN_SOLID)
         if unknown:
             event(frame, "unknown_tile", " ".join(map(str, unknown)), snap=False)
@@ -771,6 +810,9 @@ def main() -> int:
     ap.add_argument("--shot-every", type=int, default=300)
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--out", type=Path, default=ROOT / "tmp/qa")
+    ap.add_argument("--stop-on", nargs="+", default=[], choices=STOP_KINDS,
+                    help="end a task at the first of these events, logging a 'stopped' "
+                         "event (#1610); by default every task runs to its frame cap")
     args = ap.parse_args()
     tasks = state_tasks(args)
     for diff in args.difficulty:
@@ -789,6 +831,8 @@ def main() -> int:
         tasks.append(dict(rom=str(args.rom), kind="rush", seed=seed, name=f"rush-{seed}",
                           frames=args.rush_frames, shot_every=args.shot_every * 2,
                           out=str(args.out)))
+    for t in tasks:
+        t["stop_on"] = list(args.stop_on)
     args.out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     results = []

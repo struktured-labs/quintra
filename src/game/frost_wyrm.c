@@ -26,7 +26,9 @@
 #include "game/enemy_ai.h"
 #include "game/fight_relief.h"
 #include "game/frost_wyrm.h"
+#include "game/bogheart.h"
 #include "game/harkstone.h"
+#include "game/hydra_bar.h"
 #include "game/player.h"
 #include "game/room.h"
 #include "game/run_state.h"
@@ -39,6 +41,7 @@
 #include "generated/stages.h"
 
 #include "game/frost_wyrm_tiles_gen.h"
+#include "game/duskharrow.h"
 
 #define EASY RUN_IS_EASY()
 #define LONG(t) (EASY ? (u8)((t) + ((t) >> 1)) : (u8)(t))
@@ -234,8 +237,7 @@ static void hurt(u8 damage) {
     damage = fight_colossus_soak(damage);
     player.hp = player.hp > damage ? (u8)(player.hp - damage) : 0;
     player.iframes = 50;
-    hud_redraw_hp();
-    sfx_play(SFX_HURT);
+    fight_hurt_feedback(damage, SFX_HURT);   // #1645: 0 is a block
 }
 
 // The body came down on the hero: put them beside it (the nearest clear
@@ -532,6 +534,11 @@ void wyrm_spawn(entity_t *core) BANKED {
 void colossus_body_spawn(entity_t *core) BANKED {
     if (core->ai_data[2] == HARK_SKIN) harkstone_spawn(core);
     else if (core->ai_data[2] == WYRM_SKIN) wyrm_spawn(core);
+    else if (core->ai_data[2] == BOG_SKIN) bog_spawn(core);
+    // #1582: Duskharrow keeps its OBJ body; the module runs the room.
+    else if (core->ai_data[2] == DUSK_SKIN) dusk_spawn(core);
+    // #1659: the Blood Hydra's campaign HP (hydra_bar.c).
+    else if (core->ai_data[2] == HYDRA_SKIN) hydra_bar_hp(core);
 }
 
 static entity_t *find_core(void) {

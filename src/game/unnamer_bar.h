@@ -1,0 +1,30 @@
+#ifndef QUINTRA_GAME_UNNAMER_BAR_H
+#define QUINTRA_GAME_UNNAMER_BAR_H
+// The Unnamer's boss bar v2 pieces (#1585), on top of its shared large-boss
+// fight (enemy_boss_volley.c case 8, finale_acts.c). World Collapse already
+// names one safe corner; once an act (twice in Act IV) it becomes the Doom
+// Strike, the one-heart rule. Falling Stars and Void Rifts (boss_floor) and
+// Void Halo adds round it out. Spec:
+// docs/superpowers/specs/2026-12-19-boss-bar-v2.md
+#include <gb/gb.h>
+#include "core/types.h"
+#include "game/entity.h"
+
+#define UB_CORNER 5              // the safe corner's side (tiles)
+#define UB_STARS_EVERY 200       // Falling Stars, Acts II-IV
+#define UB_RIFT_EVERY 255        // a Void Rift, Acts III-IV
+#define UB_ADDS 2                // Void Halos alive at once
+
+extern u8 ub_force;              // tests: 1 the next Collapse is the doom; 0xFF none, no tiles or adds
+extern u8 ub_dooms;              // dooms this act
+
+// Every Unnamer tick (enemy_ai.c, the large-boss path).
+void unnamer_bar_tick(entity_t *e) BANKED;
+// World Collapse begins with safe corner k (0..3): returns 1 if this one is
+// the Doom Strike (its omen started), and the caller times the blast by
+// boss_doom_left().
+u8 unnamer_bar_collapse(entity_t *e, u8 k) BANKED;
+// At the blast: 1 if the doom owns its damage (the caller deals none).
+u8 unnamer_bar_owns_blast(void) BANKED;
+
+#endif
